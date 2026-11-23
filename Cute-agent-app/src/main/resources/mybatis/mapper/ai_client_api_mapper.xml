@@ -8,6 +8,8 @@
         <result column="base_url" property="baseUrl"/>
         <result column="api_key" property="apiKey"/>
         <result column="completions_path" property="completionsPath"/>
+        <result column="api_mode" property="apiMode"/>
+        <result column="responses_path" property="responsesPath"/>
         <result column="embeddings_path" property="embeddingsPath"/>
         <result column="status" property="status"/>
         <result column="create_time" property="createTime"/>
@@ -16,9 +18,11 @@
 
     <insert id="insert" parameterType="org.wwz.ai.infrastructure.dao.po.AiClientApi" useGeneratedKeys="true" keyProperty="id">
         INSERT INTO ai_client_api (
-            api_id, base_url, api_key, completions_path, embeddings_path, status, create_time, update_time
+            api_id, base_url, api_key, completions_path, api_mode, responses_path,
+            embeddings_path, status, create_time, update_time
         ) VALUES (
-            #{apiId}, #{baseUrl}, #{apiKey}, #{completionsPath}, #{embeddingsPath}, #{status}, #{createTime}, #{updateTime}
+            #{apiId}, #{baseUrl}, #{apiKey}, #{completionsPath}, #{apiMode}, #{responsesPath},
+            #{embeddingsPath}, #{status}, #{createTime}, #{updateTime}
         )
     </insert>
 
@@ -28,6 +32,8 @@
             base_url = #{baseUrl},
             api_key = #{apiKey},
             completions_path = #{completionsPath},
+            api_mode = #{apiMode},
+            responses_path = #{responsesPath},
             embeddings_path = #{embeddingsPath},
             status = #{status},
             update_time = #{updateTime}
@@ -39,6 +45,8 @@
             base_url = #{baseUrl},
             api_key = #{apiKey},
             completions_path = #{completionsPath},
+            api_mode = #{apiMode},
+            responses_path = #{responsesPath},
             embeddings_path = #{embeddingsPath},
             status = #{status},
             update_time = #{updateTime}
@@ -54,26 +62,30 @@
     </delete>
 
     <select id="queryById" parameterType="java.lang.Long" resultMap="AiClientApiMap">
-        SELECT id, api_id, base_url, api_key, completions_path, embeddings_path, status, create_time, update_time
+        SELECT id, api_id, base_url, api_key, completions_path, api_mode, responses_path,
+               embeddings_path, status, create_time, update_time
         FROM ai_client_api
         WHERE id = #{id}
     </select>
 
     <select id="queryByApiId" parameterType="java.lang.String" resultMap="AiClientApiMap">
-        SELECT id, api_id, base_url, api_key, completions_path, embeddings_path, status, create_time, update_time
+        SELECT id, api_id, base_url, api_key, completions_path, api_mode, responses_path,
+               embeddings_path, status, create_time, update_time
         FROM ai_client_api
         WHERE api_id = #{apiId}
     </select>
 
     <select id="queryEnabledApis" resultMap="AiClientApiMap">
-        SELECT id, api_id, base_url, api_key, completions_path, embeddings_path, status, create_time, update_time
+        SELECT id, api_id, base_url, api_key, completions_path, api_mode, responses_path,
+               embeddings_path, status, create_time, update_time
         FROM ai_client_api
         WHERE status = 1
         ORDER BY create_time DESC
     </select>
 
     <select id="queryAll" resultMap="AiClientApiMap">
-        SELECT id, api_id, base_url, api_key, completions_path, embeddings_path, status, create_time, update_time
+        SELECT id, api_id, base_url, api_key, completions_path, api_mode, responses_path,
+               embeddings_path, status, create_time, update_time
         FROM ai_client_api
         ORDER BY create_time DESC
     </select>

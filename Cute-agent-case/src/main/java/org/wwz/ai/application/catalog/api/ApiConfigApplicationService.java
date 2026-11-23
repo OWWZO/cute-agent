@@ -4,12 +4,16 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Service;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.wwz.ai.application.catalog.api.ApiConfigCommand;
 import org.wwz.ai.application.catalog.api.ApiConfigQueryCommand;
 import org.wwz.ai.application.catalog.ApplicationResult;
 import org.wwz.ai.domain.agent.catalog.model.AiClientApiConfig;
+import org.wwz.ai.domain.agent.catalog.model.AiClientModelConfig;
 import org.wwz.ai.domain.agent.catalog.port.IAiClientApiConfigRepository;
+import org.wwz.ai.domain.agent.catalog.port.IAiClientModelConfigRepository;
 import org.wwz.ai.domain.agent.catalog.port.ICatalogModelRuntimePort;
+import org.wwz.ai.domain.agent.runtime.llm.ApiMode;
 import org.wwz.ai.types.enums.ResponseCode;
 
 import java.time.LocalDateTime;
@@ -26,6 +30,8 @@ public class ApiConfigApplicationService {
 
     private final IAiClientApiConfigRepository repository;
     private final ICatalogModelRuntimePort modelRuntimePort;
+    @Autowired(required = false)
+    private IAiClientModelConfigRepository modelRepository;
 
     public ApplicationResult<Boolean> create(ApiConfigCommand command) {
         if (command == null || StringUtils.isBlank(command.apiId())) {
@@ -33,6 +39,7 @@ public class ApiConfigApplicationService {
         }
         try {
             assertApiIdAvailable(command);
+            assertApiContract(command);
             LocalDateTime now = LocalDateTime.now();
             AiClientApiConfig config = toConfig(command);
             config.setCreateTime(now);
@@ -55,10 +62,14 @@ public class ApiConfigApplicationService {
             return ApplicationResult.failure(ResponseCode.ILLEGAL_PARAMETER, "ID不能为空", false);
         }
         try {
+            AiClientApiConfig existing = repository.findById(command.id()).orElse(null);
             AiClientApiConfig config = toConfig(command);
+            mergeMissingApiFields(config, existing);
+            assertApiContract(config);
             config.setUpdateTime(LocalDateTime.now());
             boolean changed = repository.updateById(config);
             if (changed) {
+                invalidateProbeIfProtocolChanged(existing, config);
                 modelRuntimePort.invalidateAll();
             }
             return ApplicationResult.success(changed);
@@ -73,10 +84,14 @@ public class ApiConfigApplicationService {
             return ApplicationResult.failure(ResponseCode.ILLEGAL_PARAMETER, "API ID不能为空", false);
         }
         try {
+            AiClientApiConfig existing = repository.findByApiId(command.apiId()).orElse(null);
             AiClientApiConfig config = toConfig(command);
+            mergeMissingApiFields(config, existing);
+            assertApiContract(config);
             config.setUpdateTime(LocalDateTime.now());
             boolean changed = repository.updateByApiId(config);
             if (changed) {
+                invalidateProbeIfProtocolChanged(existing, config);
                 modelRuntimePort.invalidateAll();
             }
             return ApplicationResult.success(changed);
@@ -191,6 +206,8 @@ public class ApiConfigApplicationService {
                 .baseUrl(command.baseUrl())
                 .apiKey(command.apiKey())
                 .completionsPath(command.completionsPath())
+                .apiMode(StringUtils.trimToNull(command.apiMode()))
+                .responsesPath(StringUtils.trimToNull(command.responsesPath()))
                 .embeddingsPath(command.embeddingsPath())
                 .status(command.status())
                 .build();
@@ -200,6 +217,76 @@ public class ApiConfigApplicationService {
         if (command != null && StringUtils.isNotBlank(command.apiId())
                 && repository.findByApiId(command.apiId()).isPresent()) {
             throw new IllegalArgumentException("API ID 已存在: " + command.apiId());
+        }
+    }
+
+    private static String normalizeApiMode(String value) {
+        return ApiMode.fromValue(value).value();
+    }
+
+    private static void assertApiContract(ApiConfigCommand command) {
+        AiClientApiConfig config = toConfig(command);
+        assertApiContract(config);
+    }
+
+    private static void assertApiContract(AiClientApiConfig config) {
+        ApiMode mode = ApiMode.fromValue(config.getApiMode());
+        config.setApiMode(mode.value());
+        if (mode == ApiMode.RESPONSES && StringUtils.isBlank(config.getResponsesPath())) {
+            throw new IllegalArgumentException("Responses 模式下 responsesPath 不能为空");
+        }
+    }
+
+    private static void mergeMissingApiFields(AiClientApiConfig target, AiClientApiConfig existing) {
+        if (target == null || existing == null) {
+            return;
+        }
+        if (StringUtils.isBlank(target.getApiId())) {
+            target.setApiId(existing.getApiId());
+        }
+        if (target.getBaseUrl() == null) {
+            target.setBaseUrl(existing.getBaseUrl());
+        }
+        if (target.getApiKey() == null) {
+            target.setApiKey(existing.getApiKey());
+        }
+        if (target.getCompletionsPath() == null) {
+            target.setCompletionsPath(existing.getCompletionsPath());
+        }
+        if (target.getApiMode() == null) {
+            target.setApiMode(existing.getApiMode());
+        }
+        if (target.getResponsesPath() == null) {
+            target.setResponsesPath(existing.getResponsesPath());
+        }
+        if (target.getEmbeddingsPath() == null) {
+            target.setEmbeddingsPath(existing.getEmbeddingsPath());
+        }
+        if (target.getStatus() == null) {
+            target.setStatus(existing.getStatus());
+        }
+    }
+
+    private void invalidateProbeIfProtocolChanged(AiClientApiConfig before, AiClientApiConfig after) {
+        if (modelRepository == null || after == null) {
+            return;
+        }
+        boolean changed = before == null
+                || !Objects.equals(normalizeApiMode(before.getApiMode()), normalizeApiMode(after.getApiMode()))
+                || !Objects.equals(StringUtils.defaultString(before.getResponsesPath()),
+                        StringUtils.defaultString(after.getResponsesPath()));
+        if (!changed) {
+            return;
+        }
+        for (AiClientModelConfig model : modelRepository.findByApiId(after.getApiId())) {
+            if (model == null || model.getId() == null) {
+                continue;
+            }
+            model.setResponsesProbeStatus(ApiMode.RESPONSES == ApiMode.fromValue(after.getApiMode())
+                    ? "NOT_CHECKED" : "NOT_REQUIRED");
+            model.setResponsesProbeAt(null);
+            model.setResponsesProbeError(null);
+            modelRepository.updateById(model);
         }
     }
 }

@@ -11,6 +11,7 @@ import org.wwz.ai.domain.agent.runtime.command.AgentExecutionCommand;
 import org.wwz.ai.domain.agent.runtime.desktopcontrol.IDesktopControlRepository;
 import org.wwz.ai.domain.agent.runtime.dto.Message;
 import org.wwz.ai.domain.agent.runtime.planmode.IPlanApprovalRepository;
+import org.wwz.ai.domain.agent.runtime.tool.mcp.port.McpToolExecutor;
 
 import java.util.List;
 
@@ -39,6 +40,17 @@ public final class WorkingMemoryHydration {
                                        IUserQuestionRepository userQuestionRepository,
                                        IDesktopControlRepository desktopControlRepository,
                                        IPlanApprovalRepository planApprovalRepository) {
+        return enrich(request, sessionWorkingMemoryService, sessionContextMemoryService,
+                userQuestionRepository, desktopControlRepository, planApprovalRepository, null);
+    }
+
+    public static List<Message> enrich(AgentExecutionCommand request,
+                                       SessionWorkingMemoryService sessionWorkingMemoryService,
+                                       SessionContextMemoryService sessionContextMemoryService,
+                                       IUserQuestionRepository userQuestionRepository,
+                                       IDesktopControlRepository desktopControlRepository,
+                                       IPlanApprovalRepository planApprovalRepository,
+                                       McpToolExecutor mcpToolExecutor) {
         if (request == null) {
             return List.of();
         }
@@ -52,10 +64,15 @@ public final class WorkingMemoryHydration {
             working = sessionContextMemoryService.hydrateWorkingMessages(request.getSessionId(), request.getRequestId());
         }
         if (StringUtils.isNotBlank(request.getResumeQuestionId()) && userQuestionRepository != null) {
-            working = AskUserResumeApplicationService.appendAnswerObservation(
-                    working,
-                    userQuestionRepository.findByQuestionId(request.getResumeQuestionId()).orElse(null)
-            );
+            var question = userQuestionRepository.findByQuestionId(request.getResumeQuestionId()).orElse(null);
+            if (question != null) {
+                var resumeContext = org.wwz.ai.domain.agent.runtime.askuser.UserQuestionResumeContext
+                        .fromJson(question.getResumeContextJson());
+                working = resumeContext.getMcpInput() == null
+                        ? AskUserResumeApplicationService.appendAnswerObservation(working, question)
+                        : AskUserResumeApplicationService.appendMcpResumeObservation(
+                                working, question, resumeContext.getMcpInput(), mcpToolExecutor);
+            }
         }
         if (StringUtils.isNotBlank(request.getResumeDesktopControlId()) && desktopControlRepository != null) {
             working = DesktopControlResumeApplicationService.appendCompletedObservation(

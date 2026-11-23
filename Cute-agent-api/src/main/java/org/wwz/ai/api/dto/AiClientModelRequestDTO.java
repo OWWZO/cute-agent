@@ -57,6 +57,11 @@ public class AiClientModelRequestDTO implements Serializable {
     /** 上下文窗口 token */
     private Integer contextWindow;
 
+    /** 可选：仅后台探测流程使用，普通 CRUD 可省略。 */
+    private String responsesProbeStatus;
+    private java.time.LocalDateTime responsesProbeAt;
+    private String responsesProbeError;
+
     /**
      * 状态：0-禁用，1-启用
      */

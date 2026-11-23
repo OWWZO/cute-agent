@@ -44,6 +44,22 @@ public class LLMSettings {
     @JSONField(name = "interface_url")
     private String interfaceUrl;
 
+    /** chat_completions | responses；旧配置为空时按 responses。 */
+    @JSONField(name = "api_mode")
+    private String apiMode;
+
+    /** responses 协议使用的请求路径。 */
+    @JSONField(name = "responses_path")
+    private String responsesPath;
+
+    /** API 连接标识，用于校验隐藏续接状态是否仍属于同一连接。 */
+    @JSONField(name = "api_id")
+    private String apiId;
+
+    /** 模型级 Responses 探测状态。 */
+    @JSONField(name = "responses_probe_status")
+    private String responsesProbeStatus;
+
     @JSONField(name = "function_call_type")
     private String functionCallType;
 

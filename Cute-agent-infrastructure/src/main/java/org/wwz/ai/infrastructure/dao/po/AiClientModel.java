@@ -50,6 +50,10 @@ public class AiClientModel {
     /** 是否支持深度思考（reasoning_effort） */
     private Integer supportsThinking;
 
+    private String responsesProbeStatus;
+    private LocalDateTime responsesProbeAt;
+    private String responsesProbeError;
+
     /** 上下文窗口（输入侧 token 上限） */
     private Integer contextWindow;
 

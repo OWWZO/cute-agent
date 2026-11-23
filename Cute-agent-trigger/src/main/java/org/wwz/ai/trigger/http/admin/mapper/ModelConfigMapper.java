@@ -10,6 +10,7 @@ import org.wwz.ai.application.catalog.model.ModelConfigCommand;
 import org.wwz.ai.application.catalog.model.ModelConfigQueryCommand;
 import org.wwz.ai.domain.agent.catalog.model.AiClientModelConfig;
 import org.wwz.ai.domain.agent.catalog.model.ModelConnectionTestResult;
+import org.wwz.ai.domain.agent.catalog.model.ResponsesProbeResult;
 
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -32,7 +33,10 @@ public class ModelConfigMapper {
                 request.getModelUsage(),
                 request.getSupportsThinking(),
                 request.getContextWindow(),
-                request.getStatus());
+                request.getStatus(),
+                request.getResponsesProbeStatus(),
+                request.getResponsesProbeAt(),
+                request.getResponsesProbeError());
     }
 
     public ModelConfigQueryCommand toQueryCommand(AiClientModelQueryRequestDTO request) {
@@ -53,6 +57,27 @@ public class ModelConfigMapper {
             body.put("ok", test.ok());
             body.put("ms", test.ms());
             body.put("message", test.message());
+        }
+        return Response.<Map<String, Object>>builder()
+                .code(result.code())
+                .info(result.info())
+                .data(body)
+                .build();
+    }
+
+    public Response<Map<String, Object>> toProbeResponse(ApplicationResult<ResponsesProbeResult> result) {
+        ResponsesProbeResult probe = result.data();
+        Map<String, Object> body = new LinkedHashMap<>();
+        if (probe != null) {
+            body.put("modelId", probe.modelId());
+            body.put("apiId", probe.apiId());
+            body.put("status", probe.status());
+            body.put("probedAt", probe.probedAt());
+            body.put("error", probe.error());
+            // 保留旧管理台读取的字段，新增契约字段不回退旧客户端。
+            body.put("ok", probe.ok());
+            body.put("ms", probe.ms());
+            body.put("message", probe.error());
         }
         return Response.<Map<String, Object>>builder()
                 .code(result.code())
@@ -101,6 +126,9 @@ public class ModelConfigMapper {
                 .modelType(config.getModelType())
                 .modelUsage(config.getModelUsage())
                 .supportsThinking(config.getSupportsThinking())
+                .responsesProbeStatus(config.getResponsesProbeStatus())
+                .responsesProbeAt(config.getResponsesProbeAt())
+                .responsesProbeError(config.getResponsesProbeError())
                 .contextWindow(config.getContextWindow())
                 .status(config.getStatus())
                 .createTime(config.getCreateTime())

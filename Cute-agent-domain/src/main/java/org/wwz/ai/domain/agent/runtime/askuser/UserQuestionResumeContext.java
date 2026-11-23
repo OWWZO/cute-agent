@@ -25,6 +25,8 @@ public class UserQuestionResumeContext {
     private Boolean thinking;
     private String thinkingEffort;
     private PlanModeSnapshot planMode;
+    /** MCP InputRequired 的隐藏续跑凭据；普通 AskUserQuestion 为 null。 */
+    private McpInput mcpInput;
 
     @Data
     @Builder
@@ -44,6 +46,13 @@ public class UserQuestionResumeContext {
     }
 
     public static UserQuestionResumeContext from(AgentContext context, AgentExecutionCommand request, String entryAgent) {
+        return from(context, request, entryAgent, null);
+    }
+
+    public static UserQuestionResumeContext from(AgentContext context,
+                                                 AgentExecutionCommand request,
+                                                 String entryAgent,
+                                                 McpInput mcpInput) {
         PlanModeState state = context == null ? null : context.getPlanModeState();
         PlanModeSnapshot snapshot = null;
         if (state != null) {
@@ -77,6 +86,7 @@ public class UserQuestionResumeContext {
                         request == null ? null : request.getThinkingEffort(),
                         context == null ? null : context.getThinkingEffort()))
                 .planMode(snapshot)
+                .mcpInput(mcpInput)
                 .build();
     }
 

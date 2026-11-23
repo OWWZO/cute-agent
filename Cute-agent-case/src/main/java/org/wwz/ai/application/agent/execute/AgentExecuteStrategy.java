@@ -19,6 +19,7 @@ import org.wwz.ai.domain.agent.runtime.command.AgentExecutionCommand;
 import org.wwz.ai.domain.agent.runtime.desktopcontrol.IDesktopControlRepository;
 import org.wwz.ai.domain.agent.runtime.enums.AgentType;
 import org.wwz.ai.domain.agent.runtime.planmode.IPlanApprovalRepository;
+import org.wwz.ai.domain.agent.runtime.tool.mcp.port.McpToolExecutor;
 import org.wwz.ai.domain.agent.service.execute.planexecute.step.factory.DefaultPlanSolveAgentExecuteStrategyFactory;
 import org.wwz.ai.domain.agent.service.execute.react.step.factory.DefaultReactAgentExecuteStrategyFactory;
 
@@ -69,6 +70,9 @@ public class AgentExecuteStrategy implements IExecuteStrategy {
 
     @Resource
     private IPlanApprovalRepository planApprovalRepository;
+
+    @Resource
+    private McpToolExecutor mcpToolExecutor;
 
     @Resource
     private ChannelTerminalPushService channelTerminalPushService;
@@ -191,6 +195,7 @@ public class AgentExecuteStrategy implements IExecuteStrategy {
                 sessionContextMemoryService,
                 userQuestionRepository,
                 desktopControlRepository,
-                planApprovalRepository);
+                planApprovalRepository,
+                mcpToolExecutor);
     }
 }

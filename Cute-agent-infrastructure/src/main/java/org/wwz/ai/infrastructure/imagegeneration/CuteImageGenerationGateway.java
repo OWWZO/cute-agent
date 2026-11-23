@@ -15,7 +15,7 @@ import org.wwz.ai.infrastructure.gateway.CuteFileGateway;
 import org.wwz.ai.types.agent.config.ImageGenerationProperties;
 import org.wwz.ai.infrastructure.gateway.dto.ConversationUploadFileDTO;
 
-import javax.annotation.Resource;
+import jakarta.annotation.Resource;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;

@@ -31,6 +31,8 @@ public class CatalogMcpConfigRepository implements IAiClientToolMcpConfigReposit
     private static AiClientToolMcpPO toPO(AiClientToolMcpConfig c) {
         return AiClientToolMcpPO.builder().id(c.getId()).mcpId(c.getMcpId()).mcpName(c.getMcpName())
                 .transportType(c.getTransportType()).transportConfig(c.getTransportConfig()).requestTimeout(c.getRequestTimeout())
+                .clientScope(c.getClientScope()).requiredCapabilitiesJson(c.getRequiredCapabilitiesJson())
+                .cooldownSeconds(c.getCooldownSeconds())
                 .status(c.getStatus()).createTime(c.getCreateTime()).updateTime(c.getUpdateTime()).build();
     }
 
@@ -38,6 +40,8 @@ public class CatalogMcpConfigRepository implements IAiClientToolMcpConfigReposit
         if (p == null) return null;
         return AiClientToolMcpConfig.builder().id(p.getId()).mcpId(p.getMcpId()).mcpName(p.getMcpName())
                 .transportType(p.getTransportType()).transportConfig(p.getTransportConfig()).requestTimeout(p.getRequestTimeout())
+                .clientScope(p.getClientScope()).requiredCapabilitiesJson(p.getRequiredCapabilitiesJson())
+                .cooldownSeconds(p.getCooldownSeconds())
                 .status(p.getStatus()).createTime(p.getCreateTime()).updateTime(p.getUpdateTime()).build();
     }
 

@@ -12,7 +12,7 @@ import org.wwz.ai.domain.agent.cute.config.CuteConfig;
 import org.wwz.ai.infrastructure.gateway.dto.ConversationUploadFileDTO;
 import okio.BufferedSink;
 
-import javax.annotation.Resource;
+import jakarta.annotation.Resource;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.Locale;

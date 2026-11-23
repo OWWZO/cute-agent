@@ -267,6 +267,202 @@ public class StreamResponseHandlerTest {
     }
 
     @Test
+    public void test_handleToolCallStreamCarriesResponsesProviderState() throws Exception {
+        StreamResponseHandler handler = handler();
+        LLM.ToolCallResponse response = handler.handleToolCallStream(
+                AgentContext.builder().requestId("req-provider-state").build(),
+                eventStreamCall(Flux.just(LlmStreamEvent.builder()
+                        .toolCalls(List.of(org.wwz.ai.domain.agent.runtime.llm.LlmToolCall.builder()
+                                .id("call-1")
+                                .type("function")
+                                .name("read_file")
+                                .arguments("{}")
+                                .build()))
+                        .providerStateJson("{\"version\":1}")
+                        .build())),
+                System.currentTimeMillis() - 10
+        ).get(5, TimeUnit.SECONDS);
+
+        Assert.assertEquals("{\"version\":1}", response.getProviderStateJson());
+    }
+
+    @Test
+    public void test_handleToolCallStreamEmitsCumulativeToolArgumentDeltas() throws Exception {
+        StreamResponseHandler handler = handler();
+        RecordingPrinter printer = new RecordingPrinter();
+        AgentContext context = AgentContext.builder()
+                .requestId("req-tool-delta")
+                .isStream(true)
+                .streamMessageType("tool_thought")
+                .printer(printer)
+                .build();
+
+        Flux<ChatResponse> stream = Flux.just(toolChunk("",
+                        new AssistantMessage.ToolCall("call-d", "function", "write_file", "{\"path\":"),
+                        null, null))
+                .concatWith(Flux.just(toolChunk("",
+                                new AssistantMessage.ToolCall("call-d", "function", "write_file", "\"a.md\"}"),
+                                "tool_calls", 12))
+                        .delayElements(java.time.Duration.ofMillis(80)));
+
+        handler.handleToolCallStream(
+                context,
+                streamCall(stream),
+                System.currentTimeMillis() - 10
+        ).get(5, TimeUnit.SECONDS);
+
+        List<Object> deltas = printer.messages.stream()
+                .filter(message -> "tool_call_delta".equals(message.messageType))
+                .map(message -> message.message)
+                .toList();
+        Assert.assertEquals(2, deltas.size());
+        Map<?, ?> last = (Map<?, ?>) deltas.get(deltas.size() - 1);
+        Assert.assertEquals("{\"path\":\"a.md\"}", last.get("argumentsText"));
+        Assert.assertTrue(String.valueOf(last.get("streamToolKey")).startsWith("stream:"));
+        Assert.assertEquals(Boolean.TRUE, last.get("argsStreaming"));
+        Assert.assertEquals(Boolean.FALSE, last.get("truncated"));
+    }
+
+    @Test
+    public void test_handleToolCallStreamEmitsCumulativeDeltasForResponsesEvents() throws Exception {
+        StreamResponseHandler handler = handler();
+        RecordingPrinter printer = new RecordingPrinter();
+        AgentContext context = AgentContext.builder()
+                .requestId("req-responses-tool-delta")
+                .isStream(true)
+                .streamMessageType("tool_thought")
+                .printer(printer)
+                .build();
+
+        Flux<LlmStreamEvent> stream = Flux.just(
+                        LlmStreamEvent.builder()
+                                .toolCalls(List.of(org.wwz.ai.domain.agent.runtime.llm.LlmToolCall.builder()
+                                        .id("call-responses")
+                                        .type("function")
+                                        .name("read_file")
+                                        .arguments("{\"path\":")
+                                        .build()))
+                                .build())
+                .concatWith(Flux.just(LlmStreamEvent.builder()
+                                        .toolCalls(List.of(org.wwz.ai.domain.agent.runtime.llm.LlmToolCall.builder()
+                                                .id("call-responses")
+                                                .type("function")
+                                                .name("read_file")
+                                                .arguments("{\"path\":\"notes.md\"}")
+                                                .build()))
+                                        .build())
+                        .delayElements(java.time.Duration.ofMillis(80)));
+
+        handler.handleToolCallStream(
+                context,
+                eventStreamCall(stream),
+                System.currentTimeMillis() - 10
+        ).get(5, TimeUnit.SECONDS);
+
+        List<Object> deltas = printer.messages.stream()
+                .filter(message -> "tool_call_delta".equals(message.messageType))
+                .map(message -> message.message)
+                .toList();
+        Assert.assertEquals(2, deltas.size());
+        Map<?, ?> first = (Map<?, ?>) deltas.get(0);
+        Map<?, ?> last = (Map<?, ?>) deltas.get(deltas.size() - 1);
+        Assert.assertEquals("call-responses", first.get("toolCallId"));
+        Assert.assertEquals("{\"path\":\"notes.md\"}",
+                last.get("argumentsText"));
+        Assert.assertEquals(Boolean.TRUE, last.get("argsStreaming"));
+    }
+
+    @Test
+    public void test_handleToolCallStreamKeepsInterleavedChatCompletionArgumentsSeparate() throws Exception {
+        StreamResponseHandler handler = handler();
+        RecordingPrinter printer = new RecordingPrinter();
+        AgentContext context = AgentContext.builder()
+                .requestId("req-chat-interleaved")
+                .isStream(true)
+                .streamMessageType("tool_thought")
+                .printer(printer)
+                .build();
+
+        Flux<ChatResponse> stream = Flux.just(
+                        toolCallsChunk(List.of(
+                                new AssistantMessage.ToolCall("call-a", "function", "write_file", "{\"path\":\"a"),
+                                new AssistantMessage.ToolCall("call-b", "function", "write_file", "{\"path\":\"b")
+                        )),
+                        toolCallsChunk(List.of(
+                                new AssistantMessage.ToolCall("call-b", "function", "write_file", "\"}"),
+                                new AssistantMessage.ToolCall("call-a", "function", "write_file", "\"}")
+                        )))
+                .delayElements(java.time.Duration.ofMillis(80));
+
+        LLM.ToolCallResponse response = handler.handleToolCallStream(
+                context,
+                streamCall(stream),
+                System.currentTimeMillis() - 10
+        ).get(5, TimeUnit.SECONDS);
+
+        Assert.assertEquals(2, response.getToolCalls().size());
+        Map<String, String> argumentsById = response.getToolCalls().stream()
+                .collect(java.util.stream.Collectors.toMap(
+                        org.wwz.ai.domain.agent.runtime.dto.tool.ToolCall::getId,
+                        call -> call.getFunction().getArguments()));
+        Assert.assertEquals("{\"path\":\"a\"}", argumentsById.get("call-a"));
+        Assert.assertEquals("{\"path\":\"b\"}", argumentsById.get("call-b"));
+        Map<String, Object> deltaByA = lastDeltaForTool(printer, "call-a");
+        Map<String, Object> deltaByB = lastDeltaForTool(printer, "call-b");
+        Assert.assertNotEquals(deltaByA.get("streamToolKey"), deltaByB.get("streamToolKey"));
+    }
+
+    @Test
+    public void test_handleToolCallStreamKeepsInterleavedResponsesIndexesSeparate() throws Exception {
+        StreamResponseHandler handler = handler();
+        Flux<LlmStreamEvent> stream = Flux.just(
+                        LlmStreamEvent.builder()
+                                .toolCalls(List.of(
+                                        org.wwz.ai.domain.agent.runtime.llm.LlmToolCall.builder()
+                                                .index(0).name("read_file").arguments("{\"path\":\"a").build(),
+                                        org.wwz.ai.domain.agent.runtime.llm.LlmToolCall.builder()
+                                                .index(1).name("read_file").arguments("{\"path\":\"b").build()))
+                                .build(),
+                        LlmStreamEvent.builder()
+                                .toolCalls(List.of(
+                                        org.wwz.ai.domain.agent.runtime.llm.LlmToolCall.builder()
+                                                .index(1).arguments("\"}").build(),
+                                        org.wwz.ai.domain.agent.runtime.llm.LlmToolCall.builder()
+                                                .index(0).arguments("\"}").build()))
+                                .build())
+                .delayElements(java.time.Duration.ofMillis(80));
+
+        LLM.ToolCallResponse response = handler.handleToolCallStream(
+                AgentContext.builder().requestId("req-responses-interleaved").build(),
+                eventStreamCall(stream),
+                System.currentTimeMillis() - 10
+        ).get(5, TimeUnit.SECONDS);
+
+        Assert.assertEquals(2, response.getToolCalls().size());
+        Assert.assertEquals("{\"path\":\"a\"}", response.getToolCalls().get(0).getFunction().getArguments());
+        Assert.assertEquals("{\"path\":\"b\"}", response.getToolCalls().get(1).getFunction().getArguments());
+        Assert.assertNotEquals(
+                response.getToolCalls().get(0).getStreamKey(),
+                response.getToolCalls().get(1).getStreamKey());
+    }
+
+    @Test
+    public void test_springAiStreamMapperPreservesBlankDeltaIdentity() {
+        SpringAiResponseMapper mapper = new SpringAiResponseMapper();
+        ChatResponse chunk = toolCallsChunk(List.of(
+                new AssistantMessage.ToolCall("", "function", "", "{\"path\":")
+        ));
+
+        LlmStreamEvent event = mapper.toStreamEvent(chunk);
+
+        Assert.assertEquals(1, event.getToolCalls().size());
+        Assert.assertNull(event.getToolCalls().get(0).getId());
+        Assert.assertTrue(event.getToolCalls().get(0).getName() == null
+                || event.getToolCalls().get(0).getName().isBlank());
+        Assert.assertEquals("{\"path\":", event.getToolCalls().get(0).getArguments());
+    }
+
+    @Test
     public void test_handleToolCallStreamTimeoutDisposesAndIgnoresLateChunks() throws Exception {
         StreamResponseHandler handler = new StreamResponseHandler();
         CuteConfig cuteConfig = new CuteConfig();
@@ -461,6 +657,26 @@ public class StreamResponseHandlerTest {
         };
     }
 
+    private LlmCompletionPort.StreamCall eventStreamCall(Flux<LlmStreamEvent> source) {
+        AtomicReference<Disposable> subscription = new AtomicReference<>();
+        return new LlmCompletionPort.StreamCall() {
+            @Override
+            public void subscribe(java.util.function.Consumer<LlmStreamEvent> onEvent,
+                                  java.util.function.Consumer<Throwable> onError,
+                                  Runnable onComplete) {
+                subscription.set(source.subscribe(onEvent, onError, onComplete));
+            }
+
+            @Override
+            public void cancel() {
+                Disposable active = subscription.getAndSet(null);
+                if (active != null && !active.isDisposed()) {
+                    active.dispose();
+                }
+            }
+        };
+    }
+
     private static void awaitCancelled(AtomicBoolean cancelled) throws InterruptedException {
         long deadline = System.currentTimeMillis() + 1000L;
         while (!cancelled.get() && System.currentTimeMillis() < deadline) {
@@ -513,6 +729,29 @@ public class StreamResponseHandlerTest {
                                    String finishReason,
                                    Integer totalTokens) {
         return reasoningChunk(content, null, toolCall, finishReason, totalTokens);
+    }
+
+    private ChatResponse toolCallsChunk(List<AssistantMessage.ToolCall> toolCalls) {
+        AssistantMessage assistantMessage = AssistantMessage.builder()
+                .content("")
+                .properties(Map.of())
+                .toolCalls(toolCalls)
+                .build();
+        return new ChatResponse(List.of(new Generation(assistantMessage)));
+    }
+
+    private static Map<String, Object> lastDeltaForTool(RecordingPrinter printer, String toolCallId) {
+        return printer.messages.stream()
+                .filter(message -> "tool_call_delta".equals(message.messageType))
+                .map(message -> (Map<?, ?>) message.message)
+                .filter(payload -> toolCallId.equals(payload.get("toolCallId")))
+                .reduce((first, second) -> second)
+                .map(payload -> {
+                    Map<String, Object> copied = new java.util.LinkedHashMap<>();
+                    payload.forEach((key, value) -> copied.put(String.valueOf(key), value));
+                    return copied;
+                })
+                .orElseThrow();
     }
 
     private static class RecordingPrinter implements Printer {

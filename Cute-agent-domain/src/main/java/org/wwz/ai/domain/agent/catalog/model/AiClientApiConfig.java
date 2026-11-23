@@ -26,6 +26,10 @@ public class AiClientApiConfig {
     @EqualsAndHashCode.Exclude
     private String apiKey;
     private String completionsPath;
+    /** chat_completions | responses；null/空按 responses 处理。 */
+    private String apiMode;
+    /** Responses API 路径；Responses 模式启用前必须非空。 */
+    private String responsesPath;
     private String embeddingsPath;
     private Integer status;
     private LocalDateTime createTime;

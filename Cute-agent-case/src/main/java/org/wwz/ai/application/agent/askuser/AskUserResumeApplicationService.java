@@ -1,5 +1,6 @@
 package org.wwz.ai.application.agent.askuser;
 
+import com.alibaba.fastjson.JSON;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
@@ -21,10 +22,14 @@ import org.wwz.ai.domain.agent.adapter.port.BackgroundTaskWakePort;
 import org.wwz.ai.domain.agent.runtime.command.AgentExecutionCommand;
 import org.wwz.ai.domain.agent.runtime.askuser.AskUserQuestionObservationSupport;
 import org.wwz.ai.domain.agent.runtime.askuser.IUserQuestionRepository;
+import org.wwz.ai.domain.agent.runtime.askuser.McpInput;
 import org.wwz.ai.domain.agent.runtime.askuser.UserQuestionRecord;
 import org.wwz.ai.domain.agent.runtime.askuser.UserQuestionResumeContext;
 import org.wwz.ai.domain.agent.runtime.askuser.UserQuestionStatuses;
 import org.wwz.ai.domain.agent.runtime.dto.Message;
+import org.wwz.ai.domain.agent.runtime.tool.mcp.port.McpProgressListener;
+import org.wwz.ai.domain.agent.runtime.tool.mcp.port.McpToolExecutor;
+import org.wwz.ai.domain.agent.runtime.tool.mcp.model.McpRequestFingerprint;
 import org.wwz.ai.domain.agent.runtime.cancel.ActiveAgentRunRegistry;
 import org.wwz.ai.domain.agent.runtime.enums.AgentType;
 import org.wwz.ai.domain.agent.runtime.executor.AgentExecutorSupport;
@@ -35,8 +40,9 @@ import org.wwz.ai.types.agent.exception.AgentConcurrentRunException;
 import org.wwz.ai.types.agent.exception.AgentExecutorBusyException;
 import org.wwz.ai.types.agent.user.UserRequestContext;
 
-import javax.annotation.Resource;
+import jakarta.annotation.Resource;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Executor;
@@ -276,5 +282,77 @@ public class AskUserResumeApplicationService {
                 && toolCallId.equals(message.getToolCallId()));
         messages.add(Message.toolMessage(observation, toolCallId, null));
         return messages;
+    }
+
+    /**
+     * MCP InputRequired 的续跑不是“把答案写回 AskUserQuestion”，而是用原始
+     * toolCallId 恢复同一次 MCP 调用，并用真实工具结果替换 waiting 占位。
+     */
+    public static List<Message> appendMcpResumeObservation(List<Message> working,
+                                                            UserQuestionRecord record,
+                                                            McpInput mcpInput,
+                                                            McpToolExecutor mcpToolExecutor) {
+        if (record == null || mcpInput == null) {
+            return working == null ? new ArrayList<>() : new ArrayList<>(working);
+        }
+        if (mcpToolExecutor == null) {
+            throw new IllegalStateException("MCP InputRequired 续跑缺少 McpToolExecutor");
+        }
+        String toolCallId = StringUtils.defaultIfBlank(record.getToolCallId(), mcpInput.getToolCallId());
+        if (StringUtils.isBlank(toolCallId)) {
+            throw new IllegalStateException("MCP InputRequired 续跑缺少 toolCallId");
+        }
+        if (StringUtils.isBlank(record.getToolCallId()) || StringUtils.isBlank(mcpInput.getToolCallId())
+                || !StringUtils.equals(record.getToolCallId(), mcpInput.getToolCallId())) {
+            throw new IllegalStateException("MCP InputRequired 续跑 toolCallId 不匹配");
+        }
+        if (StringUtils.isBlank(mcpInput.getMcpId())
+                || StringUtils.isBlank(mcpInput.getToolName())
+                || StringUtils.isBlank(mcpInput.getArgumentsJson())
+                || StringUtils.isBlank(mcpInput.getRequestState())
+                || StringUtils.isBlank(mcpInput.getRequestFingerprint())) {
+            throw new IllegalStateException("MCP InputRequired 续跑上下文不完整");
+        }
+        String actualFingerprint = McpRequestFingerprint.of(
+                mcpInput.getMcpId(), mcpInput.getToolName(), mcpInput.getArgumentsJson());
+        if (!StringUtils.equals(actualFingerprint, mcpInput.getRequestFingerprint())) {
+            throw new IllegalStateException("MCP InputRequired 续跑上下文 fingerprint 不匹配");
+        }
+        try {
+            JSON.parseObject(mcpInput.getArgumentsJson());
+        } catch (Exception e) {
+            throw new IllegalStateException("MCP InputRequired 续跑参数快照损坏", e);
+        }
+        Map<String, Object> inputResponses = buildMcpInputResponses(record);
+        String observation = mcpToolExecutor.resumeTool(
+                mcpInput, inputResponses, McpProgressListener.NOOP);
+        if (StringUtils.isBlank(observation)) {
+            observation = "MCP tool returned no result.";
+        }
+        List<Message> messages = working == null ? new ArrayList<>() : new ArrayList<>(working);
+        messages.removeIf(message -> message != null
+                && message.getRole() == org.wwz.ai.domain.agent.runtime.enums.RoleType.TOOL
+                && toolCallId.equals(message.getToolCallId()));
+        messages.add(Message.toolMessage(observation, toolCallId, null));
+        return messages;
+    }
+
+    private static Map<String, Object> buildMcpInputResponses(UserQuestionRecord record) {
+        Map<String, Object> responses = new LinkedHashMap<>();
+        if (record == null || record.getQuestions() == null) {
+            return responses;
+        }
+        Map<String, String> answers = record.getAnswers() == null ? Map.of() : record.getAnswers();
+        for (Map<String, Object> question : record.getQuestions()) {
+            if (question == null || question.get("mcpInputKey") == null) {
+                continue;
+            }
+            String key = String.valueOf(question.get("mcpInputKey"));
+            String answer = answers.get(String.valueOf(question.get("question")));
+            if (StringUtils.isNotBlank(answer)) {
+                responses.put(key, answer);
+            }
+        }
+        return responses;
     }
 }

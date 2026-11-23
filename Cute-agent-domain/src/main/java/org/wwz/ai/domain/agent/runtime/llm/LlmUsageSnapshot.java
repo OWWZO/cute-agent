@@ -129,14 +129,20 @@ public class LlmUsageSnapshot {
         if (raw.getClass().isRecord()) {
             return fromObject(recordToMap(raw));
         }
+        if (isOpenAiResponseUsage(raw)) {
+            return fromObject(openAiResponseUsageToMap(raw));
+        }
         if (raw instanceof Map<?, ?> map) {
             LlmUsageSnapshot snapshot = empty();
-            snapshot.setPromptTokens(firstNumber(map, "prompt_tokens", "input_tokens", "promptTokens"));
-            snapshot.setCompletionTokens(firstNumber(map, "completion_tokens", "output_tokens", "completionTokens"));
+            snapshot.setPromptTokens(firstNumber(map,
+                    "prompt_tokens", "input_tokens", "promptTokens", "inputTokens"));
+            snapshot.setCompletionTokens(firstNumber(map,
+                    "completion_tokens", "output_tokens", "completionTokens", "outputTokens"));
             snapshot.setTotalTokens(firstNumber(map, "total_tokens", "totalTokens"));
 
             Object promptDetails = normalizeStructuredObject(
-                    firstValue(map, "prompt_tokens_details", "input_tokens_details", "promptTokensDetails"));
+                    firstValue(map, "prompt_tokens_details", "input_tokens_details",
+                            "promptTokensDetails", "inputTokensDetails"));
             if (promptDetails instanceof Map<?, ?> details) {
                 snapshot.setCachedPromptTokens(firstNumber(details, "cached_tokens", "cachedTokens"));
                 snapshot.setPromptTextTokens(firstNumber(details, "text_tokens", "textTokens"));
@@ -155,7 +161,8 @@ public class LlmUsageSnapshot {
             }
 
             Object completionDetails = normalizeStructuredObject(firstValue(map,
-                    "completion_tokens_details", "output_tokens_details", "completionTokensDetails", "completionTokenDetails"));
+                    "completion_tokens_details", "output_tokens_details", "completionTokensDetails",
+                    "completionTokenDetails", "outputTokensDetails"));
             if (completionDetails instanceof Map<?, ?> details) {
                 snapshot.setCompletionTextTokens(firstNumber(details, "text_tokens", "textTokens"));
                 snapshot.setCompletionAudioTokens(firstNumber(details, "audio_tokens", "audioTokens"));
@@ -206,7 +213,35 @@ public class LlmUsageSnapshot {
         if (raw.getClass().isRecord()) {
             return recordToMap(raw);
         }
+        String className = raw.getClass().getName();
+        if (className.equals("com.openai.models.responses.ResponseUsage$InputTokensDetails")) {
+            return accessorMap(raw, "cachedTokens");
+        }
+        if (className.equals("com.openai.models.responses.ResponseUsage$OutputTokensDetails")) {
+            return accessorMap(raw, "reasoningTokens");
+        }
         return raw;
+    }
+
+    private static boolean isOpenAiResponseUsage(Object raw) {
+        return raw.getClass().getName().equals("com.openai.models.responses.ResponseUsage");
+    }
+
+    private static Map<String, Object> openAiResponseUsageToMap(Object usage) {
+        return accessorMap(usage,
+                "inputTokens", "outputTokens", "totalTokens",
+                "inputTokensDetails", "outputTokensDetails");
+    }
+
+    private static Map<String, Object> accessorMap(Object source, String... accessors) {
+        Map<String, Object> values = new java.util.LinkedHashMap<>();
+        for (String accessor : accessors) {
+            try {
+                values.put(accessor, source.getClass().getMethod(accessor).invoke(source));
+            } catch (ReflectiveOperationException ignored) {
+            }
+        }
+        return values;
     }
 
     /**

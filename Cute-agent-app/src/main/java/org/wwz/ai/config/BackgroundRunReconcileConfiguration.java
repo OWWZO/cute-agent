@@ -9,7 +9,7 @@ import org.wwz.ai.domain.agent.ledger.reconcile.BackgroundRunReconciler;
 import org.wwz.ai.domain.agent.ledger.reconcile.IExecutionLedgerReconcileRepository;
 import org.wwz.ai.domain.agent.runtime.tasklist.TasklistPersistencePort;
 
-import javax.annotation.Resource;
+import jakarta.annotation.Resource;
 
 /**
  * 启动完成后对账一次运行态孤儿（kill -9 / OOM / 滚动发布留下的「账本说在跑、世上已无人执行」）。

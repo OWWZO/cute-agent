@@ -10,6 +10,7 @@ import org.wwz.ai.domain.agent.ledger.entity.DialogueRun;
 import org.wwz.ai.domain.agent.ledger.model.DialogueRunFinishRecord;
 import org.wwz.ai.domain.agent.ledger.model.ExecutionLedgerConstants;
 import org.wwz.ai.domain.agent.ledger.tooloutput.ToolOutputWriter;
+import org.wwz.ai.domain.agent.memory.ProviderContinuationStateCleaner;
 
 import java.util.List;
 
@@ -21,6 +22,8 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+
+import org.mockito.ArgumentMatchers;
 
 /**
  * finishRun 的终态写入必须先把可空字段收口：status=null 不能在 run 落终态后才炸，
@@ -75,6 +78,34 @@ public class AgentExecutionRecorderFinishRunNullTest {
                 eq(1),
                 eq(0),
                 any());
+    }
+
+    @Test
+    public void terminalRunShouldClearProviderContinuationState() {
+        stubRun("session-1");
+        ProviderContinuationStateCleaner cleaner = mock(ProviderContinuationStateCleaner.class);
+        AgentExecutionRecorderImpl recorderWithCleaner = new AgentExecutionRecorderImpl(
+                repository, mock(ToolOutputWriter.class), null, cleaner);
+
+        recorderWithCleaner.finishRun(successRecord());
+
+        verify(cleaner).clearByRunId(1L);
+    }
+
+    @Test
+    public void waitingInputRunShouldKeepContinuationStateForResume() {
+        stubRun("session-1");
+        ProviderContinuationStateCleaner cleaner = mock(ProviderContinuationStateCleaner.class);
+        AgentExecutionRecorderImpl recorderWithCleaner = new AgentExecutionRecorderImpl(
+                repository, mock(ToolOutputWriter.class), null, cleaner);
+
+        recorderWithCleaner.finishRun(DialogueRunFinishRecord.builder()
+                .runId(1L)
+                .requestId("req-1")
+                .status(ExecutionLedgerConstants.STATUS_WAITING_INPUT)
+                .build());
+
+        verify(cleaner, never()).clearByRunId(ArgumentMatchers.any());
     }
 
     private void stubRun(String sessionId) {

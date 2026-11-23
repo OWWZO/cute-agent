@@ -48,6 +48,16 @@ public class AiClientModelAdminController {
         return mapper.toTestResponse(applicationService.testConnectionById(id));
     }
 
+    @PostMapping("/{modelId}/probe-responses")
+    public Response<Map<String, Object>> probeResponses(@PathVariable("modelId") String modelId) {
+        return mapper.toProbeResponse(applicationService.probeResponsesByModelId(modelId));
+    }
+
+    @PostMapping("/probe-responses-by-id/{id}")
+    public Response<Map<String, Object>> probeResponsesById(@PathVariable("id") Long id) {
+        return mapper.toProbeResponse(applicationService.probeResponsesById(id));
+    }
+
     @PostMapping("/create")
     public Response<Boolean> createAiClientModel(@RequestBody AiClientModelRequestDTO request) {
         return mapper.toBooleanResponse(applicationService.create(mapper.toCommand(request)));

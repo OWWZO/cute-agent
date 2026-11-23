@@ -5,6 +5,7 @@ import jakarta.servlet.Filter;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.apache.commons.collections4.CollectionUtils;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -24,6 +25,12 @@ import org.wwz.ai.types.agent.config.AgentExecutorProperties;
 @EnableConfigurationProperties(AgentExecutorProperties.class)
 public class BaseFilterConfig {
 	public BaseFilterConfig() {
+	}
+
+	@Bean
+	@ConditionalOnMissingBean(ObjectMapper.class)
+	public ObjectMapper jackson2ObjectMapper() {
+		return new ObjectMapper().findAndRegisterModules();
 	}
 
 	@Bean

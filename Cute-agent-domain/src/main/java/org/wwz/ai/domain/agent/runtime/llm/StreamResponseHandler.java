@@ -1,5 +1,7 @@
 package org.wwz.ai.domain.agent.runtime.llm;
 
+import com.alibaba.fastjson.JSON;
+import com.alibaba.fastjson.JSONObject;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.extern.slf4j.Slf4j;
@@ -10,11 +12,14 @@ import org.wwz.ai.domain.agent.runtime.dto.tool.ToolCall;
 import org.wwz.ai.domain.agent.cute.config.CuteConfig;
 import org.wwz.ai.domain.agent.runtime.util.StringUtil;
 
-import javax.annotation.Resource;
+import jakarta.annotation.Resource;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
@@ -239,7 +244,10 @@ public class StreamResponseHandler {
         // shouldFlush 恒真，等于每个 reasoning delta 都单独推送。
         int[] reasoningIndex = new int[]{1};
         Map<String, ToolCallAccumulator> toolCallAccumulators = new LinkedHashMap<>();
+        Map<String, Long> lastToolDeltaAt = new LinkedHashMap<>();
+        Map<String, String> lastToolDeltaFingerprint = new LinkedHashMap<>();
         String[] finishReason = new String[1];
+        String[] providerStateJson = new String[1];
         LlmUsageSnapshot[] usageHolder = new LlmUsageSnapshot[]{LlmUsageSnapshot.empty()};
         int[] chunkCount = new int[]{0};
         int[] toolDeltaCount = new int[]{0};
@@ -259,6 +267,10 @@ public class StreamResponseHandler {
                         mergeToolCalls(toolCalls, toolCallAccumulators);
                         if (!toolCalls.isEmpty() && runtimeTiming != null) {
                             runtimeTiming.markFirstToken();
+                        }
+                        if (!toolCalls.isEmpty()) {
+                            emitToolCallDeltas(context, toolCallAccumulators, lastToolDeltaAt,
+                                    lastToolDeltaFingerprint, pushToClient, llmInvocationId, false);
                         }
                     }
 
@@ -311,6 +323,9 @@ public class StreamResponseHandler {
                     if (event != null && StringUtils.isNotBlank(event.getFinishReason())) {
                         finishReason[0] = event.getFinishReason();
                     }
+                    if (event != null && StringUtils.isNotBlank(event.getProviderStateJson())) {
+                        providerStateJson[0] = event.getProviderStateJson();
+                    }
                     usageHolder[0] = usageHolder[0].mergeLatest(
                             LlmUsageSnapshot.resolve(event == null ? null : event.getUsage()));
                 } catch (Exception e) {
@@ -328,6 +343,8 @@ public class StreamResponseHandler {
                     if (abortIfInactive(context, future, streamCall, partialContent)) {
                         return;
                     }
+                    emitToolCallDeltas(context, toolCallAccumulators, lastToolDeltaAt,
+                            lastToolDeltaFingerprint, pushToClient, llmInvocationId, true);
                     List<ToolCall> toolCalls = buildToolCalls(toolCallAccumulators);
                     ReasoningContentExtractor.SplitResult finalSplit =
                             ReasoningContentExtractor.split(allContent.toString(), allReasoning.toString());
@@ -379,6 +396,7 @@ public class StreamResponseHandler {
                             .content(hasContent ? content : null)
                             .reasoningContent(hasReasoning ? reasoningContent : null)
                             .toolCalls(toolCalls)
+                            .providerStateJson(providerStateJson[0])
                             .streamMessageId(messageId)
                             .finishReason(finishReason[0])
                             .duration(System.currentTimeMillis() - startTimeMs)
@@ -657,20 +675,108 @@ public class StreamResponseHandler {
 
     static void mergeToolCalls(List<LlmToolCall> toolCalls,
                                Map<String, ToolCallAccumulator> toolCallAccumulators) {
-        // 始终按该 chunk 内的位置归并：供应商只在首个 delta 带 id，后续 delta 没有 id；
-        // 以 id 为键会让后续 delta 另起累加器，最终丢掉 name/arguments。
-        // id 作为累加器的一个属性合并，顺序天然稳定。
-        int index = 0;
+        if (toolCalls == null || toolCalls.isEmpty()) {
+            return;
+        }
+        List<ToolCallAccumulator> current = new ArrayList<>(toolCallAccumulators.values());
+        Set<ToolCallAccumulator> usedInChunk = Collections.newSetFromMap(new IdentityHashMap<>());
+        int position = 0;
         for (LlmToolCall toolCall : toolCalls) {
             if (toolCall == null) {
-                index++;
+                position++;
                 continue;
             }
-            ToolCallAccumulator accumulator = toolCallAccumulators.computeIfAbsent(
-                    "idx#" + index, ignored -> new ToolCallAccumulator());
+            ToolCallAccumulator accumulator = findAccumulator(
+                    current, toolCall, position, toolCalls.size(), usedInChunk);
+            if (accumulator == null) {
+                accumulator = new ToolCallAccumulator();
+                toolCallAccumulators.put(accumulator.streamKey, accumulator);
+                current.add(accumulator);
+            }
             accumulator.merge(toolCall);
-            index++;
+            usedInChunk.add(accumulator);
+            position++;
         }
+    }
+
+    private static ToolCallAccumulator findAccumulator(List<ToolCallAccumulator> current,
+                                                       LlmToolCall toolCall,
+                                                       int position,
+                                                       int chunkSize,
+                                                       Set<ToolCallAccumulator> usedInChunk) {
+        if (toolCall.getIndex() != null) {
+            for (ToolCallAccumulator accumulator : current) {
+                if (!usedInChunk.contains(accumulator)
+                        && toolCall.getIndex().equals(accumulator.index)) {
+                    return accumulator;
+                }
+            }
+            ToolCallAccumulator rebind = findSingleRebindCandidate(
+                    current, usedInChunk, toolCall.getName(), accumulator -> accumulator.index == null);
+            if (rebind != null) {
+                return rebind;
+            }
+            return null;
+        }
+        if (StringUtils.isNotBlank(toolCall.getId())) {
+            for (ToolCallAccumulator accumulator : current) {
+                if (!usedInChunk.contains(accumulator)
+                        && StringUtils.equals(toolCall.getId(), accumulator.id)) {
+                    return accumulator;
+                }
+            }
+            ToolCallAccumulator rebind = findSingleRebindCandidate(
+                    current, usedInChunk, toolCall.getName(), accumulator -> StringUtils.isBlank(accumulator.id));
+            if (rebind != null) {
+                return rebind;
+            }
+            return null;
+        }
+        if (StringUtils.isNotBlank(toolCall.getName())) {
+            List<ToolCallAccumulator> sameName = current.stream()
+                    .filter(accumulator -> !usedInChunk.contains(accumulator))
+                    .filter(accumulator -> StringUtils.equals(toolCall.getName(), accumulator.name))
+                    .toList();
+            if (sameName.size() == 1) {
+                return sameName.get(0);
+            }
+            if (sameName.size() > 1 && chunkSize > 1 && position < sameName.size()) {
+                return sameName.get(position);
+            }
+            if (sameName.size() > 1 && chunkSize == 1) {
+                throw new IllegalStateException("Ambiguous same-name tool-call delta without stable identity");
+            }
+        }
+        List<ToolCallAccumulator> unused = current.stream()
+                .filter(accumulator -> !usedInChunk.contains(accumulator))
+                .toList();
+        if (unused.size() == 1) {
+            return unused.get(0);
+        }
+        // chunk 内有两个以上无身份 delta 时，供应商顺序是唯一可用的归属线索；
+        // 只有单个 delta 时不能把局部下标 0 当成 provider index。
+        if (chunkSize > 1 && position < unused.size()) {
+            return unused.get(position);
+        }
+        if (unused.size() > 1 && chunkSize == 1) {
+            throw new IllegalStateException("Ambiguous tool-call delta without stable identity");
+        }
+        return null;
+    }
+
+    private static ToolCallAccumulator findSingleRebindCandidate(
+            List<ToolCallAccumulator> current,
+            Set<ToolCallAccumulator> usedInChunk,
+            String name,
+            java.util.function.Predicate<ToolCallAccumulator> unbound) {
+        List<ToolCallAccumulator> candidates = current.stream()
+                .filter(accumulator -> !usedInChunk.contains(accumulator))
+                .filter(unbound)
+                .filter(accumulator -> StringUtils.isBlank(name)
+                        || StringUtils.isBlank(accumulator.name)
+                        || StringUtils.equals(name, accumulator.name))
+                .toList();
+        return candidates.size() == 1 ? candidates.get(0) : null;
     }
 
     private List<ToolCall> buildToolCalls(Map<String, ToolCallAccumulator> accumulators) {
@@ -684,17 +790,75 @@ public class StreamResponseHandler {
         return toolCalls;
     }
 
+    /**
+     * 发送累计工具参数预览。预览是瞬时 UI 数据，不进入工作记忆或执行账本。
+     */
+    private void emitToolCallDeltas(AgentContext context,
+                                    Map<String, ToolCallAccumulator> accumulators,
+                                    Map<String, Long> lastEmittedAt,
+                                    Map<String, String> lastFingerprint,
+                                    boolean pushToClient,
+                                    Long llmInvocationId,
+                                    boolean force) {
+        if (!pushToClient || context == null || context.getPrinter() == null || accumulators == null) {
+            return;
+        }
+        long now = System.nanoTime();
+        long minIntervalNanos = 50_000_000L;
+        for (Map.Entry<String, ToolCallAccumulator> entry : accumulators.entrySet()) {
+            ToolCallAccumulator accumulator = entry.getValue();
+            if (accumulator == null || StringUtils.isBlank(accumulator.name)) {
+                continue;
+            }
+            String raw = StringUtils.defaultString(accumulator.arguments);
+            String sanitized = ToolArgumentPreviewSanitizer.sanitize(raw);
+            String fingerprint = accumulator.streamKey + "|" + accumulator.id + "|"
+                    + accumulator.name + "|" + sanitized;
+            if (fingerprint.equals(lastFingerprint.get(entry.getKey()))) {
+                continue;
+            }
+            Long previous = lastEmittedAt.get(entry.getKey());
+            if (!force && previous != null && now - previous < minIntervalNanos) {
+                continue;
+            }
+            Map<String, Object> payload = new LinkedHashMap<>();
+            payload.put("messageType", "tool_call_delta");
+            payload.put("status", "streaming");
+            payload.put("streamToolKey", accumulator.streamKey);
+            if (StringUtils.isNotBlank(accumulator.id)) {
+                payload.put("toolCallId", accumulator.id);
+            }
+            payload.put("toolName", accumulator.name);
+            payload.put("argumentsText", sanitized);
+            payload.put("argumentsRaw", sanitized);
+            payload.put("argsStreaming", true);
+            payload.put("truncated", sanitized != null
+                    && sanitized.endsWith(ToolArgumentPreviewSanitizer.TRUNCATED));
+            if (llmInvocationId != null) {
+                payload.put("llmInvocationId", llmInvocationId);
+            }
+            context.getPrinter().send(accumulator.streamKey, "tool_call_delta", payload, false);
+            lastEmittedAt.put(entry.getKey(), now);
+            lastFingerprint.put(entry.getKey(), fingerprint);
+        }
+    }
+
     private void applyUsage(LLM.ToolCallResponse response, LlmUsageSnapshot usage) {
         LlmUsageSnapshot.applyTo(response, usage);
     }
 
     static class ToolCallAccumulator {
+        private final String streamKey = "stream:" + StringUtil.getUUID();
+        private Integer index;
         private String id;
         private String type;
         private String name;
         private String arguments = "";
 
         void merge(LlmToolCall toolCall) {
+            if (toolCall.getIndex() != null) {
+                index = toolCall.getIndex();
+            }
             if (StringUtils.isNotBlank(toolCall.getId())) {
                 id = toolCall.getId();
             }
@@ -723,14 +887,27 @@ public class StreamResponseHandler {
             if (StringUtils.isBlank(name)) {
                 return null;
             }
+            String normalizedArguments = StringUtils.isBlank(arguments) ? "{}" : arguments.trim();
+            if (!isCompleteObject(normalizedArguments)) {
+                return null;
+            }
             return ToolCall.builder()
                     .id(StringUtils.defaultIfBlank(id, StringUtil.getUUID()))
                     .type(StringUtils.defaultIfBlank(type, "function"))
+                    .streamKey(streamKey)
                     .function(ToolCall.Function.builder()
                             .name(name)
-                            .arguments(StringUtils.defaultIfBlank(arguments, "{}"))
+                            .arguments(normalizedArguments)
                             .build())
                     .build();
+        }
+
+        private static boolean isCompleteObject(String value) {
+            try {
+                return JSON.parse(value) instanceof JSONObject;
+            } catch (Exception ignored) {
+                return false;
+            }
         }
     }
 

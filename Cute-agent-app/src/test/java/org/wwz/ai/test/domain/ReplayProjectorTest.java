@@ -161,6 +161,30 @@ public class ReplayProjectorTest {
     }
 
     @Test
+    public void shouldProjectReasoningForPureLlmHistory() {
+        LlmInvocationView invocation = LlmInvocationView.builder()
+                .id(51L)
+                .invocationSeq(1)
+                .agentName(ExecutionLedgerConstants.ENTRY_AGENT_REACT)
+                .toolCallCount(0)
+                .reasoningContent("先分析问题，再给出结论")
+                .responseText("最终答复")
+                .build();
+
+        List<ProjectedReplayEvent> events = replayProjector.projectHistory(ReplayFactBundle.builder()
+                .llmInvocations(List.of(invocation))
+                .build());
+
+        Assert.assertEquals(2, events.size());
+        Assert.assertEquals("llm_reasoning", plainResultMap(events.get(0)).get("messageType"));
+        Assert.assertEquals("先分析问题，再给出结论",
+                plainResultMap(events.get(0)).get("reasoningContent"));
+        Assert.assertEquals("react:1:reasoning", events.get(0).getMessageId());
+        Assert.assertEquals("agent_stream", plainResultMap(events.get(1)).get("messageType"));
+        Assert.assertEquals("最终答复", plainResultMap(events.get(1)).get("result"));
+    }
+
+    @Test
     public void shouldPreserveIndependentDurationsForConcurrentTools() {
         LocalDateTime base = LocalDateTime.of(2026, 5, 2, 12, 4, 0);
         LlmInvocationView executor = LlmInvocationView.builder()

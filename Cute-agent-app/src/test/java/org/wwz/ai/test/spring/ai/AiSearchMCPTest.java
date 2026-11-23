@@ -13,7 +13,6 @@ import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.ai.mcp.SyncMcpToolCallbackProvider;
 import org.springframework.ai.openai.OpenAiChatModel;
 import org.springframework.ai.openai.OpenAiChatOptions;
-import org.springframework.ai.openai.api.OpenAiApi;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.junit4.SpringRunner;
 
@@ -34,12 +33,10 @@ public class AiSearchMCPTest {
     @Test
     public void test() {
         OpenAiChatModel chatModel = OpenAiChatModel.builder()
-                .openAiApi(OpenAiApi.builder()
-                        .baseUrl("https://dashscope.aliyuncs.com/compatible-mode")
-                        .apiKey("sk-ad51211fe54e482aa4bf13feee209f74")
-                        .build())
-                .defaultOptions(OpenAiChatOptions.builder()
+                .options(OpenAiChatOptions.builder()
                         .model("deepseek-v3.2")
+                        .baseUrl("https://dashscope.aliyuncs.com/compatible-mode/v1")
+                        .apiKey("sk-ad51211fe54e482aa4bf13feee209f74")
                         .toolCallbacks(new SyncMcpToolCallbackProvider(sseMcpClient()).getToolCallbacks())
                         .build())
                 .build();

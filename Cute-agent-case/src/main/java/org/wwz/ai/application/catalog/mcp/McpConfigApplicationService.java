@@ -2,11 +2,14 @@ package org.wwz.ai.application.catalog.mcp;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import com.alibaba.fastjson.JSON;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Service;
 import org.wwz.ai.application.catalog.ApplicationResult;
 import org.wwz.ai.domain.agent.catalog.model.AiClientToolMcpConfig;
 import org.wwz.ai.domain.agent.catalog.port.IAiClientToolMcpConfigRepository;
+import org.wwz.ai.domain.agent.runtime.tool.mcp.model.McpCapability;
+import org.wwz.ai.domain.agent.runtime.tool.mcp.model.McpClientScope;
 import org.wwz.ai.types.enums.ResponseCode;
 
 import java.time.LocalDateTime;
@@ -33,6 +36,9 @@ public class McpConfigApplicationService {
                 command.mcpName(),
                 command.transportType(),
                 command.transportConfig(),
+                command.clientScope(),
+                command.requiredCapabilities(),
+                command.cooldownSeconds(),
                 command.requestTimeout(),
                 command.status());
         try {
@@ -189,6 +195,15 @@ public class McpConfigApplicationService {
         if (config.getRequestTimeout() == null) {
             config.setRequestTimeout(McpDefaults.DEFAULT_REQUEST_TIMEOUT);
         }
+        if (StringUtils.isBlank(config.getClientScope())) {
+            config.setClientScope(McpDefaults.DEFAULT_CLIENT_SCOPE);
+        } else {
+            config.setClientScope(McpClientScope.fromValue(config.getClientScope()).name());
+        }
+        if (config.getCooldownSeconds() == null) {
+            config.setCooldownSeconds(McpDefaults.DEFAULT_COOLDOWN_SECONDS);
+        }
+        validateCapabilities(config.getRequiredCapabilitiesJson());
         config.setStatus(McpDefaults.normalizeStatus(config.getStatus()));
     }
 
@@ -212,6 +227,18 @@ public class McpConfigApplicationService {
         if (config.getRequestTimeout() == null) {
             config.setRequestTimeout(existing.getRequestTimeout());
         }
+        if (config.getClientScope() == null) {
+            config.setClientScope(existing.getClientScope());
+        } else {
+            config.setClientScope(McpClientScope.fromValue(config.getClientScope()).name());
+        }
+        if (config.getRequiredCapabilitiesJson() == null) {
+            config.setRequiredCapabilitiesJson(existing.getRequiredCapabilitiesJson());
+        }
+        if (config.getCooldownSeconds() == null) {
+            config.setCooldownSeconds(existing.getCooldownSeconds());
+        }
+        validateCapabilities(config.getRequiredCapabilitiesJson());
         if (config.getStatus() == null) {
             config.setStatus(existing.getStatus());
         } else {
@@ -227,6 +254,10 @@ public class McpConfigApplicationService {
                 .mcpName(command.mcpName())
                 .transportType(command.transportType())
                 .transportConfig(command.transportConfig())
+                .clientScope(command.clientScope())
+                .requiredCapabilitiesJson(command.requiredCapabilities() == null
+                        ? null : JSON.toJSONString(command.requiredCapabilities()))
+                .cooldownSeconds(command.cooldownSeconds())
                 .requestTimeout(command.requestTimeout())
                 .status(command.status())
                 .build();
@@ -237,6 +268,21 @@ public class McpConfigApplicationService {
         if (command != null && StringUtils.isNotBlank(command.mcpId())
                 && repository.findByMcpId(command.mcpId()).isPresent()) {
             throw new IllegalArgumentException("MCP ID 已存在: " + command.mcpId());
+        }
+    }
+
+    private static void validateCapabilities(String json) {
+        if (StringUtils.isBlank(json)) {
+            return;
+        }
+        try {
+            for (String capability : JSON.parseArray(json, String.class)) {
+                McpCapability.fromValue(capability);
+            }
+        } catch (IllegalArgumentException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new IllegalArgumentException("requiredCapabilities 不是合法能力列表", e);
         }
     }
 }

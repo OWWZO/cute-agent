@@ -167,6 +167,9 @@ public abstract class BaseAgent {
                 && LlmAskToolProtocol.fromCode(llm.getFunctionCallType()) != LlmAskToolProtocol.STRUCT_PARSE
                 ? Message.fromToolCalls(response.getContent(), response.getReasoningContent(), response.getToolCalls())
                 : Message.assistantMessage(response.getContent(), response.getReasoningContent(), null);
+        if (response.getProviderStateJson() != null) {
+            assistantMessage.setProviderStateJson(response.getProviderStateJson());
+        }
         getMemory().addMessage(assistantMessage);
         recordMainAskToolUsage(response);
     }

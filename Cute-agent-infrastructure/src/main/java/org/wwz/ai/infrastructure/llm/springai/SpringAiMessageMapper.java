@@ -14,12 +14,13 @@ import org.springframework.util.MimeType;
 import org.springframework.util.MimeTypeUtils;
 import org.wwz.ai.domain.agent.cute.config.CuteConfig;
 import org.wwz.ai.domain.agent.runtime.enums.RoleType;
+import org.wwz.ai.domain.agent.runtime.llm.LLMSettings;
 import org.wwz.ai.domain.agent.runtime.llm.LlmMessage;
 import org.wwz.ai.domain.agent.runtime.llm.LlmToolCall;
 import org.wwz.ai.domain.agent.runtime.llm.ReasoningContentExtractor;
 import org.wwz.ai.domain.agent.runtime.util.StringUtil;
 
-import javax.annotation.Resource;
+import jakarta.annotation.Resource;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.LinkedHashMap;
@@ -35,7 +36,15 @@ public class SpringAiMessageMapper {
     @Resource
     private CuteConfig cuteConfig;
 
+    @Resource
+    private ResponsesContinuationCodec responsesContinuationCodec;
+
     public List<org.springframework.ai.chat.messages.Message> convert(List<LlmMessage> messages) {
+        return convert(messages, null);
+    }
+
+    public List<org.springframework.ai.chat.messages.Message> convert(List<LlmMessage> messages,
+                                                                       LLMSettings settings) {
         List<org.springframework.ai.chat.messages.Message> convertedMessages = new ArrayList<>();
         Map<String, String> toolCallNameIndex = new LinkedHashMap<>();
         if (messages == null || messages.isEmpty()) {
@@ -56,7 +65,7 @@ public class SpringAiMessageMapper {
                     convertedMessages.add(toToolImageUserMessage(message, toolCallNameIndex));
                 }
             } else {
-                org.springframework.ai.chat.messages.Message converted = convertMessage(message);
+                org.springframework.ai.chat.messages.Message converted = convertMessage(message, settings);
                 if (converted != null) {
                     convertedMessages.add(converted);
                 }
@@ -66,11 +75,12 @@ public class SpringAiMessageMapper {
         return convertedMessages;
     }
 
-    private org.springframework.ai.chat.messages.Message convertMessage(LlmMessage message) {
+    private org.springframework.ai.chat.messages.Message convertMessage(LlmMessage message,
+                                                                        LLMSettings settings) {
         return switch (message.getRole()) {
             case SYSTEM -> new SystemMessage(StringUtils.defaultString(message.getContent()));
             case USER -> toUserMessage(message);
-            case ASSISTANT -> toAssistantMessage(message);
+            case ASSISTANT -> toAssistantMessage(message, settings);
             default -> throw new IllegalArgumentException("Unsupported message role: " + message.getRole());
         };
     }
@@ -85,15 +95,27 @@ public class SpringAiMessageMapper {
                 .build();
     }
 
-    private AssistantMessage toAssistantMessage(LlmMessage message) {
+    private AssistantMessage toAssistantMessage(LlmMessage message, LLMSettings settings) {
         Map<String, Object> properties = new LinkedHashMap<>();
         if (StringUtils.isNotBlank(message.getReasoningContent())) {
             properties.put(ReasoningContentExtractor.METADATA_REASONING_CONTENT, message.getReasoningContent());
         }
+        if (StringUtils.isNotBlank(message.getProviderStateJson())) {
+            properties.put("providerStateJson", message.getProviderStateJson());
+        }
         AssistantMessage.Builder builder = AssistantMessage.builder()
                 .content(StringUtils.defaultString(message.getContent()))
                 .properties(properties);
-        if (message.getToolCalls() != null && !message.getToolCalls().isEmpty()) {
+        boolean restored = false;
+        if (StringUtils.isNotBlank(message.getProviderStateJson())) {
+            List<org.springframework.ai.chat.messages.part.MessagePart> parts =
+                    responsesContinuationCodec.restore(message.getProviderStateJson(), settings);
+            if (!parts.isEmpty()) {
+                builder.parts(parts);
+                restored = true;
+            }
+        }
+        if (!restored && message.getToolCalls() != null && !message.getToolCalls().isEmpty()) {
             List<AssistantMessage.ToolCall> toolCalls = new ArrayList<>();
             for (LlmToolCall toolCall : message.getToolCalls()) {
                 if (toolCall == null) {

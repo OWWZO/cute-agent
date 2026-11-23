@@ -16,7 +16,6 @@ import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.ai.mcp.SyncMcpToolCallbackProvider;
 import org.springframework.ai.openai.OpenAiChatModel;
 import org.springframework.ai.openai.OpenAiChatOptions;
-import org.springframework.ai.openai.api.OpenAiApi;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.junit4.SpringRunner;
 
@@ -39,14 +38,10 @@ public class TraePromptTest {
     @Before
     public void init() {
         this.chatModel = OpenAiChatModel.builder()
-                .openAiApi(OpenAiApi.builder()
-                        .baseUrl("https://apis.itedus.cn")
-                        .apiKey("sk-4lYo6Hsm1LvLeaaN339f9d9fD3074542A7Cc3dAc75F2Aa69")
-                        .completionsPath("v1/chat/completions")
-                        .embeddingsPath("v1/embeddings")
-                        .build())
-                .defaultOptions(OpenAiChatOptions.builder()
+                .options(OpenAiChatOptions.builder()
                         .model("gpt-4.1")
+                        .baseUrl("https://apis.itedus.cn/v1")
+                        .apiKey("sk-4lYo6Hsm1LvLeaaN339f9d9fD3074542A7Cc3dAc75F2Aa69")
                         .toolCallbacks(new SyncMcpToolCallbackProvider(sseMcpClient_BaiduSearch(), stdioMcpClient()).getToolCallbacks())
                         .build())
                 .build();
@@ -60,7 +55,8 @@ public class TraePromptTest {
                 .build();
 
         var mcpClient = McpClient.sync(new StdioClientTransport(stdioParams,
-                        new io.modelcontextprotocol.json.jackson.JacksonMcpJsonMapper(new com.fasterxml.jackson.databind.ObjectMapper())))
+                        new io.modelcontextprotocol.json.jackson3.JacksonMcpJsonMapper(
+                                tools.jackson.databind.json.JsonMapper.builder().build())))
                 .requestTimeout(Duration.ofMinutes(180)).build();
 
         var init = mcpClient.initialize();

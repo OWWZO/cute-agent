@@ -47,9 +47,12 @@ public class UserQuestionYieldService {
         String questionId = "uq_" + UUID.randomUUID().toString().replace("-", "");
         Long runId = agentContext.getAgentRunState() == null ? null : agentContext.getAgentRunState().getRunId();
         // yield 时 memory 只有 assistant.tool_calls、尚无 tool result；先补 waiting 占位，避免网关 400。
-        String toolCallId = AskUserQuestionObservationSupport.resolveAskUserToolCallId(
-                executor == null || executor.getMemory() == null ? null : executor.getMemory().getMessages(),
-                signal.getToolCallId());
+        McpInput mcpInput = signal.getMcpInput();
+        String toolCallId = mcpInput != null && StringUtils.isNotBlank(signal.getToolCallId())
+                ? signal.getToolCallId()
+                : AskUserQuestionObservationSupport.resolveAskUserToolCallId(
+                        executor == null || executor.getMemory() == null ? null : executor.getMemory().getMessages(),
+                        signal.getToolCallId());
         if (StringUtils.isBlank(toolCallId)) {
             // 没有 toolCallId 就无法补 waiting tool result，落库后 assistant.tool_calls
             // 会永远缺对应 tool 消息（网关 400 且不可续跑）；宁可失败让调用方重试或报错。
@@ -63,7 +66,8 @@ public class UserQuestionYieldService {
         if (agentContext.getAgentRunState() != null && StringUtils.isNotBlank(toolCallId)) {
             toolInvocationId = agentContext.getAgentRunState().resolveToolInvocationId(toolCallId);
         }
-        UserQuestionResumeContext resumeContext = UserQuestionResumeContext.from(agentContext, request, entryAgent);
+        UserQuestionResumeContext resumeContext = UserQuestionResumeContext.from(
+                agentContext, request, entryAgent, mcpInput);
         String userId = request == null ? null : request.getUserId();
 
         UserQuestionRecord record = UserQuestionRecord.builder()
@@ -100,7 +104,7 @@ public class UserQuestionYieldService {
                     .requestId(ExecutionLedgerRunSupport.ledgerRequestId(agentContext))
                     .sessionId(agentContext.getSessionId())
                     .toolCallId(toolCallId)
-                    .toolName(AskUserQuestionTool.NAME)
+                    .toolName(StringUtils.defaultIfBlank(signal.getToolName(), AskUserQuestionTool.NAME))
                     .status(ExecutionLedgerConstants.STATUS_WAITING_INPUT)
                     .llmObservation(AskUserQuestionObservationSupport.buildWaitingObservation(
                             signal.getQuestions(), questionId))
@@ -112,7 +116,7 @@ public class UserQuestionYieldService {
                 ExecutionLedgerConstants.STATUS_WAITING_INPUT,
                 null,
                 "WAITING_USER_INPUT",
-                "等待用户回答 AskUserQuestion"
+                mcpInput == null ? "等待用户回答 AskUserQuestion" : "等待用户提供 MCP 工具输入"
         );
         afterCommitCardSender.send(agentContext, record.getQuestionId(), "ask_user_question", () -> AskUserQuestionObservationSupport.toClientPayload(record));
         log.info("{} yielded AskUserQuestion questionId={} toolCallId={}",

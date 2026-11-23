@@ -70,12 +70,14 @@ public class SpringAiResponseMapper {
             return toolCalls;
         }
         for (AssistantMessage.ToolCall toolCall : output.getToolCalls()) {
-            if (toolCall == null || StringUtils.isBlank(toolCall.name())) {
+            if (toolCall == null || (normalizeArguments && StringUtils.isBlank(toolCall.name()))) {
                 log.warn("skip invalid Spring AI tool call: {}", toolCall);
                 continue;
             }
             toolCalls.add(LlmToolCall.builder()
-                    .id(StringUtils.defaultIfBlank(toolCall.id(), StringUtil.getUUID()))
+                    .id(normalizeArguments
+                            ? StringUtils.defaultIfBlank(toolCall.id(), StringUtil.getUUID())
+                            : StringUtils.trimToNull(toolCall.id()))
                     .type(toolCall.type())
                     .name(toolCall.name())
                     .arguments(normalizeArguments ? normalizeArguments(toolCall.arguments()) : toolCall.arguments())

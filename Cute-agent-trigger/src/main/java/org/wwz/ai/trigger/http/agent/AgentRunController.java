@@ -24,7 +24,7 @@ import org.wwz.ai.trigger.http.agent.vo.AgentRunStopReqVO;
 import org.wwz.ai.types.agent.user.UserRequestContext;
 import org.wwz.ai.types.enums.ResponseCode;
 
-import javax.annotation.Resource;
+import jakarta.annotation.Resource;
 import java.util.Map;
 
 /**

@@ -18,7 +18,7 @@ import org.wwz.ai.trigger.http.admin.vo.SubAgentDefinitionRespVO;
 import org.wwz.ai.trigger.http.admin.vo.SubAgentDefinitionUpsertReqVO;
 import org.wwz.ai.types.enums.ResponseCode;
 
-import javax.annotation.Resource;
+import jakarta.annotation.Resource;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;

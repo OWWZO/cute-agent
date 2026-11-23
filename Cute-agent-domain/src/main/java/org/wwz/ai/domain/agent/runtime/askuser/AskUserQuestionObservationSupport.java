@@ -72,6 +72,12 @@ public final class AskUserQuestionObservationSupport {
             map.put("expiresAt", record.getExpiresAt().toString());
         }
         map.put("resumeRequestId", record.getResumeRequestId());
+        McpInput mcpInput = UserQuestionResumeContext.fromJson(record.getResumeContextJson()).getMcpInput();
+        if (mcpInput != null) {
+            map.put("sourceType", "MCP_INPUT_REQUIRED");
+            map.put("mcpId", mcpInput.getMcpId());
+            map.put("toolName", mcpInput.getToolName());
+        }
         return map;
     }
 

@@ -8,7 +8,7 @@ import org.wwz.ai.domain.agent.runtime.command.AgentExecutionCommand;
 import org.wwz.ai.domain.agent.runtime.enums.AgentType;
 import org.wwz.ai.domain.agent.runtime.enums.CollaborationMode;
 
-import javax.annotation.Resource;
+import jakarta.annotation.Resource;
 
 /**
  * Case command 到 Domain runtime command 的显式映射。

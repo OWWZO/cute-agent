@@ -54,6 +54,8 @@ public class CatalogModelConfigRepository implements IAiClientModelConfigReposit
     private static AiClientModelPO toPO(AiClientModelConfig c) {
         return AiClientModelPO.builder().id(c.getId()).modelId(c.getModelId()).apiId(c.getApiId()).modelName(c.getModelName())
                 .modelType(c.getModelType()).modelUsage(c.getModelUsage()).supportsThinking(c.getSupportsThinking())
+                .responsesProbeStatus(c.getResponsesProbeStatus()).responsesProbeAt(c.getResponsesProbeAt())
+                .responsesProbeError(c.getResponsesProbeError())
                 .contextWindow(c.getContextWindow()).status(c.getStatus()).createTime(c.getCreateTime())
                 .updateTime(c.getUpdateTime()).build();
     }
@@ -62,6 +64,8 @@ public class CatalogModelConfigRepository implements IAiClientModelConfigReposit
         if (p == null) return null;
         return AiClientModelConfig.builder().id(p.getId()).modelId(p.getModelId()).apiId(p.getApiId()).modelName(p.getModelName())
                 .modelType(p.getModelType()).modelUsage(p.getModelUsage()).supportsThinking(p.getSupportsThinking())
+                .responsesProbeStatus(p.getResponsesProbeStatus()).responsesProbeAt(p.getResponsesProbeAt())
+                .responsesProbeError(p.getResponsesProbeError())
                 .contextWindow(p.getContextWindow()).status(p.getStatus()).createTime(p.getCreateTime())
                 .updateTime(p.getUpdateTime()).build();
     }

@@ -272,7 +272,11 @@ final class ToolExecutionPipeline {
             Object resultObject;
             context.bindCurrentToolArtifactSource(artifactSource);
             try {
-                resultObject = agent.getAvailableTools().executeResolved(toolName, args, context);
+                resultObject = agent.getAvailableTools().executeResolved(
+                        toolName,
+                        args,
+                        context,
+                        event -> events.emitProgress(command, dispatch, null, event));
             } finally {
                 context.clearCurrentToolArtifactSource();
             }
@@ -648,6 +652,9 @@ final class ToolExecutionPipeline {
         String lower = text.toLowerCase(Locale.ROOT);
         if (lower.contains("\"ok\":false") || lower.contains("'ok':false")) {
             return "tool result ok=false";
+        }
+        if (text.startsWith("MCP_COOLDOWN:")) {
+            return text;
         }
         if (lower.contains("403") || lower.contains("forbidden")) {
             return "tool result reports HTTP 403";

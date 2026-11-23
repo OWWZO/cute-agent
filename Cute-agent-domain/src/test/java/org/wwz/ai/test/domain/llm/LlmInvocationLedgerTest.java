@@ -159,6 +159,24 @@ public class LlmInvocationLedgerTest {
     }
 
     @Test
+    public void finishKeepsPartialTextWhenStreamCancelled() {
+        Harness harness = new Harness();
+        harness.streamPartial = "半截流式回答";
+
+        try {
+            harness.askStream().join();
+            Assert.fail("用户停止后必须抛取消异常");
+        } catch (Exception expected) {
+            // 取消异常由调用方按停止处理。
+        }
+
+        LlmInvocationFinishRecord finish = harness.captureSingleFinish();
+        Assert.assertEquals(Integer.valueOf(ExecutionLedgerConstants.STATUS_STOPPED), finish.getStatus());
+        Assert.assertTrue(finish.getErrorMsg().contains("user_stop"));
+        Assert.assertEquals("半截流式回答", finish.getResponseText());
+    }
+
+    @Test
     public void finishMarksFailedWhenProviderRejectsRequest() {
         Harness harness = new Harness();
         // 400 类错误被分类为不可重试，直接上抛，不需要等待退避。
@@ -186,6 +204,7 @@ public class LlmInvocationLedgerTest {
         private final LLM llm;
 
         private LlmResponse response;
+        private String streamPartial;
         private RuntimeException failure;
         private boolean cancelDuringCall;
 
@@ -215,6 +234,10 @@ public class LlmInvocationLedgerTest {
 
         private java.util.concurrent.CompletableFuture<String> ask() {
             return llm.ask(context, List.of(Message.userMessage("你好", null)), List.of(), false, null);
+        }
+
+        private java.util.concurrent.CompletableFuture<String> askStream() {
+            return llm.ask(context, List.of(Message.userMessage("你好", null)), List.of(), true, null);
         }
 
         private LlmInvocationStartRecord captureSingleStart() {
@@ -270,6 +293,12 @@ public class LlmInvocationLedgerTest {
                 public void subscribe(Consumer<LlmStreamEvent> onEvent,
                                       Consumer<Throwable> onError,
                                       Runnable onComplete) {
+                    if (harness.streamPartial != null) {
+                        onEvent.accept(LlmStreamEvent.builder().content(harness.streamPartial).build());
+                        harness.context.getRunCancellation().cancel(RunCancellation.REASON_USER_STOP);
+                        onError.accept(new IllegalStateException("stream cancelled"));
+                        return;
+                    }
                     onError.accept(new IllegalStateException("stream not used in this test"));
                 }
 

@@ -2,10 +2,10 @@ package org.wwz.ai.test.spring.ai;
 
 import io.modelcontextprotocol.server.McpServer;
 import io.modelcontextprotocol.server.McpSyncServer;
-import io.modelcontextprotocol.server.transport.WebFluxStreamableServerTransportProvider;
 import io.modelcontextprotocol.spec.McpSchema;
 import org.junit.Assert;
 import org.junit.Test;
+import org.springframework.ai.mcp.server.webflux.transport.WebFluxStreamableServerTransportProvider;
 import org.springframework.http.server.reactive.HttpHandler;
 import org.springframework.http.server.reactive.ReactorHttpHandlerAdapter;
 import org.springframework.web.reactive.function.server.RouterFunctions;
@@ -116,6 +116,8 @@ public class McpStreamableHttpSupportTest {
             Assert.assertNotNull(listToolsResult.tools());
             Assert.assertFalse(listToolsResult.tools().isEmpty());
             Assert.assertEquals("ping_tool", listToolsResult.tools().get(0).name());
+            Assert.assertFalse(runtime.getDescriptor().getNegotiatedProtocol() == null
+                    || runtime.getDescriptor().getNegotiatedProtocol().isBlank());
         } finally {
             if (runtime != null && runtime.getSyncClient() != null) {
                 runtime.getSyncClient().closeGracefully();
@@ -132,28 +134,26 @@ public class McpStreamableHttpSupportTest {
                 .messageEndpoint("/mcp")
                 .build();
 
-        McpSchema.JsonSchema inputSchema = new McpSchema.JsonSchema(
-                "object",
-                Collections.emptyMap(),
-                Collections.emptyList(),
-                false,
-                Collections.emptyMap(),
-                Collections.emptyMap()
+        Map<String, Object> inputSchema = Map.of(
+                "type", "object",
+                "properties", Collections.emptyMap(),
+                "required", Collections.emptyList(),
+                "additionalProperties", false
         );
 
-        McpSchema.Tool pingTool = new McpSchema.Tool(
-                "ping_tool",
-                "Ping Tool",
-                "测试Streamable HTTP工具",
-                inputSchema,
-                Collections.emptyMap(),
-                null,
-                Collections.emptyMap()
-        );
+        McpSchema.Tool pingTool = McpSchema.Tool.builder()
+                .name("ping_tool")
+                .title("Ping Tool")
+                .description("测试Streamable HTTP工具")
+                .inputSchema(inputSchema)
+                .build();
 
         McpSyncServer mcpServer = McpServer.sync(provider)
                 .serverInfo("test-streamable-server", "1.0.0")
-                .tool(pingTool, (exchange, arguments) -> new McpSchema.CallToolResult(List.of(new McpSchema.TextContent("pong")), false))
+                .toolCall(pingTool, (exchange, request) -> McpSchema.CallToolResult.builder()
+                        .addTextContent("pong")
+                        .isError(false)
+                        .build())
                 .build();
 
         HttpHandler httpHandler = RouterFunctions.toHttpHandler(provider.getRouterFunction());

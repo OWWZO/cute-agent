@@ -130,7 +130,7 @@ final class LlmInvocationLedger {
         restoreObservation(handle);
         write(handle,
                 resolveFailureStatus(throwable),
-                null,
+                LlmCancelledException.partialContentOf(throwable),
                 null,
                 0,
                 null,

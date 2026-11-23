@@ -28,6 +28,10 @@ public class AiClientModelConfig {
     private String modelType;
     private String modelUsage;
     private Integer supportsThinking;
+    /** NOT_REQUIRED | NOT_CHECKED | PASSED | FAILED。 */
+    private String responsesProbeStatus;
+    private LocalDateTime responsesProbeAt;
+    private String responsesProbeError;
     private Integer contextWindow;
     @Builder.Default
     private Integer status = STATUS_ENABLED;

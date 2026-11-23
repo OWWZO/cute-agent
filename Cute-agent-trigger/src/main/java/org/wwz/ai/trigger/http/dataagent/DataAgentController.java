@@ -26,7 +26,7 @@ import org.wwz.ai.trigger.http.dataagent.vo.VectorRecallRequestVO;
 import org.wwz.ai.trigger.http.cute.support.SseEmitterAgentSessionStream;
 import org.wwz.ai.trigger.http.cute.support.SseLifecycleSupport;
 
-import javax.annotation.Resource;
+import jakarta.annotation.Resource;
 import java.io.IOException;
 import java.util.List;
 import java.util.Objects;

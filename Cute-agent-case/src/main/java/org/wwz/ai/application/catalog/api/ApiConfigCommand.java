@@ -14,6 +14,8 @@ public record ApiConfigCommand(
         String baseUrl,
         String apiKey,
         String completionsPath,
+        String apiMode,
+        String responsesPath,
         String embeddingsPath,
 
         /**
@@ -22,6 +24,17 @@ public record ApiConfigCommand(
          */
         Integer status) {
 
+    /** 兼容旧调用方的构造器；新字段缺省时由应用服务补齐默认值。 */
+    public ApiConfigCommand(Long id,
+                            String apiId,
+                            String baseUrl,
+                            String apiKey,
+                            String completionsPath,
+                            String embeddingsPath,
+                            Integer status) {
+        this(id, apiId, baseUrl, apiKey, completionsPath, null, null, embeddingsPath, status);
+    }
+
     @Override
     public String toString() {
         return "ApiConfigCommand[id=" + id
@@ -29,6 +42,8 @@ public record ApiConfigCommand(
                 + ", baseUrl=" + baseUrl
                 + ", apiKey=<redacted>"
                 + ", completionsPath=" + completionsPath
+                + ", apiMode=" + apiMode
+                + ", responsesPath=" + responsesPath
                 + ", embeddingsPath=" + embeddingsPath
                 + ", status=" + status + "]";
     }

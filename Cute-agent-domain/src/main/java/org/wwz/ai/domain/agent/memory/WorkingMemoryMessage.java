@@ -32,6 +32,8 @@ public class WorkingMemoryMessage {
     private String reasoningContent;
     private String toolCallId;
     private String toolCallsJson;
+    /** Responses 隐藏续接状态；不得公开投影。 */
+    private String providerStateJson;
     private String base64Image;
     private String messageKind;
     private String visibility;

@@ -10,6 +10,8 @@ import org.wwz.ai.application.catalog.mcp.McpConfigCommand;
 import org.wwz.ai.application.catalog.mcp.McpConfigQueryCommand;
 import org.wwz.ai.domain.agent.catalog.model.AiClientToolMcpConfig;
 
+import com.alibaba.fastjson.JSON;
+import java.util.Collections;
 import java.util.List;
 
 /** MCP Admin HTTP DTO 与 Catalog 应用命令/结果的转换。 */
@@ -26,6 +28,9 @@ public class McpConfigMapper {
                 request.getMcpName(),
                 request.getTransportType(),
                 request.getTransportConfig(),
+                request.getClientScope(),
+                request.getRequiredCapabilities(),
+                request.getCooldownSeconds(),
                 request.getRequestTimeout(),
                 request.getStatus());
     }
@@ -80,10 +85,24 @@ public class McpConfigMapper {
                 .mcpName(config.getMcpName())
                 .transportType(config.getTransportType())
                 .transportConfig(config.getTransportConfig())
+                .clientScope(config.getClientScope())
+                .requiredCapabilities(parseCapabilities(config.getRequiredCapabilitiesJson()))
+                .cooldownSeconds(config.getCooldownSeconds())
                 .requestTimeout(config.getRequestTimeout())
                 .status(config.getStatus())
                 .createTime(config.getCreateTime())
                 .updateTime(config.getUpdateTime())
                 .build();
+    }
+
+    private static List<String> parseCapabilities(String json) {
+        if (json == null || json.isBlank()) {
+            return Collections.emptyList();
+        }
+        try {
+            return JSON.parseArray(json, String.class);
+        } catch (Exception ignored) {
+            return Collections.emptyList();
+        }
     }
 }

@@ -12,15 +12,31 @@ import org.springframework.ai.tool.ToolCallback;
 import org.springframework.stereotype.Service;
 import org.wwz.ai.domain.agent.model.valobj.AiClientToolMcpVO;
 import org.wwz.ai.domain.agent.runtime.tool.mcp.model.McpResourceInfo;
+import org.wwz.ai.domain.agent.runtime.tool.mcp.model.McpCapability;
+import org.wwz.ai.domain.agent.runtime.tool.mcp.model.McpClientScope;
+import org.wwz.ai.domain.agent.runtime.tool.mcp.model.McpCompletionResult;
+import org.wwz.ai.domain.agent.runtime.tool.mcp.model.McpPromptArgument;
+import org.wwz.ai.domain.agent.runtime.tool.mcp.model.McpPromptInfo;
+import org.wwz.ai.domain.agent.runtime.tool.mcp.model.McpPromptResult;
+import org.wwz.ai.domain.agent.runtime.tool.mcp.model.McpRuntimeStatus;
 import org.wwz.ai.domain.agent.runtime.tool.mcp.model.McpToolInfo;
 import org.wwz.ai.domain.agent.runtime.tool.mcp.model.McpToolNamePolicy;
+import org.wwz.ai.domain.agent.runtime.tool.mcp.model.McpRequestFingerprint;
+import org.wwz.ai.domain.agent.runtime.tool.mcp.port.McpPromptCatalog;
+import org.wwz.ai.domain.agent.runtime.tool.mcp.port.McpProgressListener;
 import org.wwz.ai.domain.agent.runtime.tool.mcp.port.McpToolExecutor;
+import org.wwz.ai.domain.agent.runtime.askuser.McpInput;
+import org.wwz.ai.domain.agent.runtime.askuser.UserInputRequiredException;
+import org.wwz.ai.domain.agent.runtime.agent.AgentContext;
 import org.wwz.ai.infrastructure.adapter.repository.AgentRepository;
 import org.wwz.ai.infrastructure.mcp.adapter.RegistryBackedToolCallback;
 import org.wwz.ai.infrastructure.mcp.client.McpClientFactory;
 import org.wwz.ai.infrastructure.mcp.client.McpClientRuntime;
+import org.wwz.ai.infrastructure.mcp.client.McpClientScopeResolver;
+import org.wwz.ai.infrastructure.mcp.client.McpProgressRouter;
 import org.wwz.ai.infrastructure.mcp.model.McpServerDescriptor;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -30,8 +46,15 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.stream.Collectors;
+import java.util.UUID;
+import reactor.core.publisher.Mono;
 
 /**
  * MCP 统一运行时注册中心。
@@ -39,7 +62,7 @@ import java.util.stream.Collectors;
  */
 @Slf4j
 @Service
-public class McpRegistry implements McpToolExecutor {
+public class McpRegistry implements McpToolExecutor, McpPromptCatalog {
 
     /**
      * MCP SDK 大量使用 Java record，使用 Jackson 序列化更稳定。
@@ -51,6 +74,15 @@ public class McpRegistry implements McpToolExecutor {
 
     @Resource
     private McpClientFactory runtimeFactory;
+
+    @Resource
+    private McpCooldownManager cooldownManager;
+
+    @Resource
+    private McpCooldownProbeScheduler cooldownProbeScheduler;
+
+    @Resource
+    private McpClientScopeResolver clientScopeResolver;
 
     /**
      * 运行时缓存：key 为 mcpId。
@@ -71,6 +103,12 @@ public class McpRegistry implements McpToolExecutor {
      * 是否具备 resources 能力：key 为 mcpId。
      */
     private final Map<String, Boolean> resourceCapabilityCache = new ConcurrentHashMap<>();
+
+    /** 初始化时冻结的能力快照。 */
+    private final Map<String, McpCapabilitySnapshot> capabilitySnapshots = new ConcurrentHashMap<>();
+
+    /** 同一服务的 list_changed 刷新去重，避免通知风暴叠加连接。 */
+    private final Set<String> pendingServiceRefreshes = ConcurrentHashMap.newKeySet();
 
     /**
      * fix 策略使用的 ToolCallback 缓存：key 为 mcpId。
@@ -115,6 +153,26 @@ public class McpRegistry implements McpToolExecutor {
     /** 历史启动/刷新命名兼容入口。 */
     public void preloadAllEnabledMcps() {
         reload();
+    }
+
+    /**
+     * 只刷新一个服务，供 list_changed 和单服务管理操作使用。
+     */
+    public synchronized void refreshService(String mcpId) {
+        if (StringUtils.isBlank(mcpId)) {
+            return;
+        }
+        List<AiClientToolMcpVO> enabledMcpList = repository.queryEnabledAiClientToolMcpVOList();
+        AiClientToolMcpVO target = enabledMcpList == null ? null : enabledMcpList.stream()
+                .filter(Objects::nonNull)
+                .filter(item -> StringUtils.equals(mcpId, item.getMcpId()))
+                .findFirst()
+                .orElse(null);
+        if (target == null) {
+            removeService(mcpId);
+            return;
+        }
+        preloadMcps(List.of(target));
     }
 
     /**
@@ -209,6 +267,134 @@ public class McpRegistry implements McpToolExecutor {
             }
         }
         return false;
+    }
+
+    @Override
+    public List<McpPromptInfo> listPrompts(String serverOrMcpId) {
+        ensureGlobalMcpsLoaded();
+        String mcpId = resolveMcpId(serverOrMcpId);
+        if (StringUtils.isBlank(mcpId)) {
+            return List.of();
+        }
+        ensureMcpsLoaded(List.of(mcpId));
+        McpClientRuntime runtime = runtimeCache.get(mcpId);
+        if (runtime == null) {
+            return List.of();
+        }
+        List<McpPromptInfo> prompts = new ArrayList<>();
+        runtime.getLock().lock();
+        try {
+            String cursor = null;
+            do {
+                McpSchema.ListPromptsResult result = StringUtils.isBlank(cursor)
+                        ? runtime.getSyncClient().listPrompts()
+                        : runtime.getSyncClient().listPrompts(cursor);
+                if (result == null || result.prompts() == null || result.prompts().isEmpty()) {
+                    break;
+                }
+                for (McpSchema.Prompt prompt : result.prompts()) {
+                    prompts.add(toPromptInfo(runtime.getDescriptor(), prompt));
+                }
+                cursor = result.nextCursor();
+            } while (StringUtils.isNotBlank(cursor));
+        } finally {
+            runtime.getLock().unlock();
+        }
+        return List.copyOf(prompts);
+    }
+
+    @Override
+    public McpPromptResult getPrompt(String serverOrMcpId, String name, Map<String, Object> arguments) {
+        ensureGlobalMcpsLoaded();
+        String mcpId = resolveMcpId(serverOrMcpId);
+        ensureMcpsLoaded(List.of(mcpId));
+        McpClientRuntime runtime = runtimeCache.get(mcpId);
+        if (runtime == null) {
+            throw new IllegalStateException("MCP client not available: " + mcpId);
+        }
+        runtime.getLock().lock();
+        try {
+            McpSchema.GetPromptResult result = runtime.getSyncClient()
+                    .getPrompt(new McpSchema.GetPromptRequest(name, normalizeArguments(arguments)));
+            return new McpPromptResult(
+                    mcpId,
+                    name,
+                    result == null ? null : result.description(),
+                    writeAsJson(result == null ? List.of() : result.messages()));
+        } finally {
+            runtime.getLock().unlock();
+        }
+    }
+
+    @Override
+    public McpCompletionResult complete(String serverOrMcpId,
+                                        String promptName,
+                                        String argumentName,
+                                        String value) {
+        ensureGlobalMcpsLoaded();
+        String mcpId = resolveMcpId(serverOrMcpId);
+        ensureMcpsLoaded(List.of(mcpId));
+        McpClientRuntime runtime = runtimeCache.get(mcpId);
+        if (runtime == null) {
+            throw new IllegalStateException("MCP client not available: " + mcpId);
+        }
+        runtime.getLock().lock();
+        try {
+            McpSchema.CompleteRequest request = new McpSchema.CompleteRequest(
+                    new McpSchema.PromptReference(promptName),
+                    new McpSchema.CompleteRequest.CompleteArgument(argumentName, value));
+            McpSchema.CompleteResult result = runtime.getSyncClient().completeCompletion(request);
+            McpSchema.CompleteResult.CompleteCompletion completion =
+                    result == null ? null : result.completion();
+            return new McpCompletionResult(
+                    completion == null ? List.of() : completion.values(),
+                    completion == null ? null : completion.total(),
+                    completion == null ? null : completion.hasMore());
+        } finally {
+            runtime.getLock().unlock();
+        }
+    }
+
+    @Override
+    public McpRuntimeStatus runtimeStatus(String serverOrMcpId) {
+        ensureGlobalMcpsLoaded();
+        String mcpId = resolveMcpId(serverOrMcpId);
+        if (StringUtils.isBlank(mcpId)) {
+            return new McpRuntimeStatus(serverOrMcpId, "UNKNOWN", null,
+                    List.of(), List.of(), "UNKNOWN_MCP", null, null);
+        }
+        ensureMcpsLoaded(List.of(mcpId));
+        McpCooldownManager.CooldownState cooldown = cooldownManager.state(mcpId);
+        if (cooldown != null) {
+            return new McpRuntimeStatus(mcpId, "COOLDOWN", null,
+                    List.of(), List.of(), cooldown.reasonCode(), cooldown.reason(), cooldown.retryAt());
+        }
+        McpCapabilitySnapshot snapshot = capabilitySnapshots.get(mcpId);
+        return new McpRuntimeStatus(
+                mcpId,
+                runtimeCache.containsKey(mcpId) ? "ACTIVE" : "INACTIVE",
+                snapshot == null ? null : snapshot.negotiatedProtocol(),
+                snapshot == null ? List.of() : new ArrayList<>(snapshot.declared()),
+                snapshot == null ? List.of() : new ArrayList<>(snapshot.missingRequired()),
+                null,
+                null,
+                null);
+    }
+
+    private McpPromptInfo toPromptInfo(McpServerDescriptor descriptor, McpSchema.Prompt prompt) {
+        List<McpPromptArgument> arguments = prompt.arguments() == null
+                ? List.of()
+                : prompt.arguments().stream()
+                .map(argument -> new McpPromptArgument(
+                        argument.name(), argument.description(), argument.required()))
+                .toList();
+        return new McpPromptInfo(
+                descriptor.getMcpId(),
+                descriptor.resolveServerKey(),
+                prompt.name(),
+                prompt.title(),
+                prompt.description(),
+                arguments);
     }
 
     /**
@@ -310,6 +496,33 @@ public class McpRegistry implements McpToolExecutor {
      */
     @Override
     public String callTool(String mcpId, String toolName, Object args) {
+        return callTool(mcpId, toolName, args, null, McpProgressListener.NOOP);
+    }
+
+    @Override
+    public String callTool(String mcpId,
+                           String toolName,
+                           Object args,
+                           McpProgressListener progressListener) {
+        return callTool(mcpId, toolName, args, null, progressListener);
+    }
+
+    @Override
+    public String callTool(String mcpId,
+                           String toolName,
+                           Object args,
+                           String toolCallId,
+                           McpProgressListener progressListener) {
+        return callTool(mcpId, toolName, args, toolCallId, progressListener, null);
+    }
+
+    @Override
+    public String callTool(String mcpId,
+                           String toolName,
+                           Object args,
+                           String toolCallId,
+                           McpProgressListener progressListener,
+                           AgentContext context) {
         if (StringUtils.isBlank(mcpId) || StringUtils.isBlank(toolName)) {
             return "Tool" + StringUtils.defaultIfBlank(toolName, "Unknown") + " Error.";
         }
@@ -317,6 +530,11 @@ public class McpRegistry implements McpToolExecutor {
         // 懒加载保证按客户端绑定调用时也能工作；真正执行仍复用已缓存的 runtime 和串行锁。
         // 因此调用方不需要持有 MCP 连接，也不能绕过注册中心自行创建客户端。
         ensureMcpsLoaded(Collections.singletonList(mcpId));
+        McpCooldownManager.CooldownState cooldown = cooldownManager.state(mcpId);
+        if (cooldown != null) {
+            return "MCP_COOLDOWN: MCP service " + mcpId + " is cooling down; retry after "
+                    + cooldown.retryAt();
+        }
         McpClientRuntime runtime = runtimeCache.get(mcpId);
         if (runtime == null) {
             log.error("MCP 客户端不存在，无法执行工具: mcpId={}, toolName={}", mcpId, toolName);
@@ -325,9 +543,15 @@ public class McpRegistry implements McpToolExecutor {
 
         String wireName = resolveWireToolName(mcpId, toolName);
         try {
-            McpSchema.CallToolResult result = callToolWithRuntime(runtime, wireName, args);
+            McpSchema.CallToolResult result = callToolWithRuntime(
+                    runtime, wireName, args, toolCallId, progressListener == null
+                            ? McpProgressListener.NOOP : progressListener, context);
+            cooldownManager.clear(mcpId);
+            cancelCooldownProbe(mcpId);
             return formatToolResult(toolName, runtime.getDescriptor(), result);
         } catch (Exception e) {
+            enterCooldown(mcpId, "TOOL_CALL_FAILED", e.getMessage(),
+                    runtime.getDescriptor() == null ? null : runtime.getDescriptor().getCooldownSeconds());
             log.error("MCP 工具执行失败: mcpId={}, toolName={}, wireName={}, reason={}",
                     mcpId, toolName, wireName, e.getMessage(), e);
             return buildErrorResult(toolName);
@@ -337,6 +561,287 @@ public class McpRegistry implements McpToolExecutor {
     /** 历史注册中心调用命名兼容入口。 */
     public String executeTool(String mcpId, String toolName, Object args) {
         return callTool(mcpId, toolName, args);
+    }
+
+    /**
+     * 恢复现代 MCP 的 InputRequired 调用。
+     */
+    @Override
+    public String resumeTool(String mcpId,
+                             String toolName,
+                             Object args,
+                             String requestState,
+                             Map<String, Object> inputResponses,
+                             McpProgressListener progressListener) {
+        if (StringUtils.isBlank(mcpId) || StringUtils.isBlank(toolName)
+                || StringUtils.isBlank(requestState)) {
+            return "Tool" + StringUtils.defaultIfBlank(toolName, "Unknown")
+                    + " Error. MCP InputRequired resume context is incomplete.";
+        }
+        ensureMcpsLoaded(List.of(mcpId));
+        McpClientRuntime runtime = runtimeCache.get(mcpId);
+        if (runtime == null || runtime.getModernAsyncClient() == null) {
+            return "Tool" + toolName + " Error. MCP modern client is not available.";
+        }
+        McpSchema.CallToolRequest request = new McpSchema.CallToolRequest(
+                toolName, normalizeArguments(args));
+        try {
+            io.modelcontextprotocol.modern.McpSchema.CallToolOutcome outcome =
+                    callModernToolOutcome(runtime, request, null, requestState,
+                            normalizeModernInputResponses(inputResponses), progressListener, null);
+            return formatModernToolResult(toolName, runtime.getDescriptor(), outcome);
+        } catch (UserInputRequiredException yield) {
+            throw yield;
+        } catch (Exception e) {
+            log.error("MCP InputRequired 恢复失败: mcpId={}, toolName={}, reason={}",
+                    mcpId, toolName, e.getMessage(), e);
+            return buildErrorResult(toolName, e.getMessage());
+        }
+    }
+
+    @Override
+    public String resumeTool(McpInput mcpInput,
+                             Map<String, Object> inputResponses,
+                             McpProgressListener progressListener) {
+        if (mcpInput == null
+                || StringUtils.isBlank(mcpInput.getMcpId())
+                || StringUtils.isBlank(mcpInput.getToolName())
+                || StringUtils.isBlank(mcpInput.getToolCallId())
+                || StringUtils.isBlank(mcpInput.getArgumentsJson())
+                || StringUtils.isBlank(mcpInput.getRequestState())
+                || StringUtils.isBlank(mcpInput.getRequestFingerprint())) {
+            throw new IllegalStateException("MCP InputRequired resume context is incomplete");
+        }
+        String actualFingerprint = McpRequestFingerprint.of(
+                mcpInput.getMcpId(), mcpInput.getToolName(), mcpInput.getArgumentsJson());
+        if (!StringUtils.equals(actualFingerprint, mcpInput.getRequestFingerprint())) {
+            throw new IllegalStateException("MCP InputRequired resume context fingerprint mismatch");
+        }
+        return resumeTool(mcpInput.getMcpId(), mcpInput.getToolName(),
+                mcpInput.getArgumentsJson(), mcpInput.getRequestState(),
+                inputResponses, progressListener);
+    }
+
+    private boolean isModernRuntime(McpClientRuntime runtime) {
+        if (runtime == null || runtime.getModernAsyncClient() == null) {
+            return false;
+        }
+        String protocol = runtime.getDescriptor() == null
+                ? null : runtime.getDescriptor().getNegotiatedProtocol();
+        return StringUtils.containsIgnoreCase(protocol, "MODERN")
+                || StringUtils.containsIgnoreCase(protocol, "2026");
+    }
+
+    private McpSchema.CallToolResult callModernTool(McpClientRuntime runtime,
+                                                     McpSchema.CallToolRequest request,
+                                                     String toolCallId,
+                                                     String requestState,
+                                                     Map<String, Object> inputResponses,
+                                                     McpProgressListener progressListener,
+                                                     AgentContext context) {
+        io.modelcontextprotocol.modern.McpSchema.CallToolOutcome outcome =
+                callModernToolOutcome(runtime, request, toolCallId, requestState,
+                        inputResponses, progressListener, context);
+        if (outcome instanceof io.modelcontextprotocol.modern.McpSchema.CallToolResult result) {
+            return toClassicResult(result);
+        }
+        throw new IllegalStateException("Unexpected MCP modern tool outcome: " + outcome);
+    }
+
+    private io.modelcontextprotocol.modern.McpSchema.CallToolOutcome callModernToolOutcome(
+            McpClientRuntime runtime,
+            McpSchema.CallToolRequest request,
+            String toolCallId,
+            String requestState,
+            Map<String, Object> inputResponses,
+            McpProgressListener progressListener,
+            AgentContext context) {
+        var spec = runtime.getModernAsyncClient().tool(request.name())
+                .arguments(request.arguments());
+        if (StringUtils.isNotBlank(requestState)) {
+            spec = spec.requestState(requestState);
+        }
+        if (inputResponses != null && !inputResponses.isEmpty()) {
+            spec = spec.inputResponses(inputResponses);
+        }
+        if (progressListener != null && progressListener != McpProgressListener.NOOP) {
+            spec = spec.progress(notification -> {
+                progressListener.onProgress(new org.wwz.ai.domain.agent.runtime.tool.mcp.model.McpProgressEvent(
+                        runtime.getDescriptor() == null ? null : runtime.getDescriptor().getMcpId(),
+                        toolCallId,
+                        notification.progressToken(),
+                        notification.message(),
+                        notification.progress(),
+                        notification.total(),
+                        null));
+                return reactor.core.publisher.Mono.empty();
+            });
+        }
+        io.modelcontextprotocol.modern.McpSchema.CallToolOutcome outcome =
+                awaitWithCancellation(spec.callOnce(), context, callTimeout(runtime));
+        if (outcome instanceof io.modelcontextprotocol.modern.McpSchema.InputRequiredResult required) {
+            String effectiveToolCallId = StringUtils.defaultIfBlank(
+                    toolCallId, "mcp_" + UUID.randomUUID());
+            List<Map<String, Object>> questions = buildModernInputQuestions(required);
+            String mcpId = runtime.getDescriptor() == null ? null : runtime.getDescriptor().getMcpId();
+            String argumentsJson = writeAsJson(request.arguments());
+            McpInput mcpInput = McpInput.builder()
+                    .mcpId(mcpId)
+                    .toolName(request.name())
+                    .toolCallId(effectiveToolCallId)
+                    .argumentsJson(argumentsJson)
+                    .requestState(required.requestState())
+                    .requestFingerprint(McpRequestFingerprint.of(
+                            mcpId, request.name(), argumentsJson))
+                    .build();
+            throw new UserInputRequiredException(
+                    questions, effectiveToolCallId, request.name(), mcpInput);
+        }
+        return outcome;
+    }
+
+    private McpSchema.CallToolResult toClassicResult(
+            io.modelcontextprotocol.modern.McpSchema.CallToolResult result) {
+        if (result == null) {
+            return null;
+        }
+        List<McpSchema.Content> contents = new ArrayList<>();
+        if (result.content() != null) {
+            for (io.modelcontextprotocol.modern.McpSchema.Content content : result.content()) {
+                if (content instanceof io.modelcontextprotocol.modern.McpSchema.TextContent text) {
+                    contents.add(new McpSchema.TextContent(text.text()));
+                }
+            }
+        }
+        return McpSchema.CallToolResult.builder(contents)
+                .isError(result.isError())
+                .structuredContent(result.structuredContent())
+                .build();
+    }
+
+    private String formatModernToolResult(String toolName,
+                                          McpServerDescriptor descriptor,
+                                          io.modelcontextprotocol.modern.McpSchema.CallToolOutcome outcome) {
+        if (!(outcome instanceof io.modelcontextprotocol.modern.McpSchema.CallToolResult result)) {
+            return buildErrorResult(toolName, "unexpected MCP modern outcome");
+        }
+        if (Boolean.TRUE.equals(result.isError())) {
+            return buildErrorResult(toolName, modernText(result.content()));
+        }
+        String text = modernText(result.content());
+        if (StringUtils.isNotBlank(text)) {
+            return text;
+        }
+        if (result.structuredContent() != null) {
+            return writeAsJson(result.structuredContent());
+        }
+        return writeAsJson(result);
+    }
+
+    private String modernText(List<io.modelcontextprotocol.modern.McpSchema.Content> contents) {
+        if (contents == null || contents.isEmpty()) {
+            return "";
+        }
+        StringBuilder text = new StringBuilder();
+        for (io.modelcontextprotocol.modern.McpSchema.Content content : contents) {
+            if (content instanceof io.modelcontextprotocol.modern.McpSchema.TextContent block
+                    && StringUtils.isNotBlank(block.text())) {
+                if (text.length() > 0) {
+                    text.append(System.lineSeparator());
+                }
+                text.append(block.text());
+            }
+        }
+        return text.toString();
+    }
+
+    private Map<String, Object> normalizeModernInputResponses(Map<String, Object> raw) {
+        if (raw == null || raw.isEmpty()) {
+            return Map.of();
+        }
+        Map<String, Object> normalized = new LinkedHashMap<>();
+        raw.forEach((key, value) -> {
+            if (value instanceof io.modelcontextprotocol.modern.McpSchema.ElicitResult) {
+                normalized.put(key, value);
+                return;
+            }
+            if (value instanceof Map<?, ?> mapValue) {
+                Map<String, Object> content = new LinkedHashMap<>();
+                mapValue.forEach((k, v) -> content.put(String.valueOf(k), v));
+                normalized.put(key, io.modelcontextprotocol.modern.McpSchema.ElicitResult.accept(content));
+                return;
+            }
+            String text = value == null ? "" : String.valueOf(value);
+            normalized.put(key, "取消".equals(text)
+                    ? io.modelcontextprotocol.modern.McpSchema.ElicitResult.cancel()
+                    : io.modelcontextprotocol.modern.McpSchema.ElicitResult.accept(Map.of("value", text)));
+        });
+        return normalized;
+    }
+
+    private List<Map<String, Object>> buildModernInputQuestions(
+            io.modelcontextprotocol.modern.McpSchema.InputRequiredResult required) {
+        List<Map<String, Object>> questions = new ArrayList<>();
+        if (required.inputRequests() == null) {
+            return questions;
+        }
+        int index = 0;
+        for (Map.Entry<String, io.modelcontextprotocol.modern.McpSchema.InputRequest> entry
+                : required.inputRequests().entrySet()) {
+            String key = entry.getKey();
+            io.modelcontextprotocol.modern.McpSchema.InputRequest request = entry.getValue();
+            String message = "MCP 需要补充输入";
+            List<Map<String, Object>> options = new ArrayList<>();
+            if (request instanceof io.modelcontextprotocol.modern.McpSchema.ElicitInputRequest elicit
+                    && elicit.params() instanceof io.modelcontextprotocol.modern.McpSchema.ElicitFormRequest form) {
+                message = StringUtils.defaultIfBlank(form.message(), message);
+                options.addAll(enumOptions(form.requestedSchema()));
+            }
+            if (options.size() < 2) {
+                options.clear();
+                options.add(Map.of("label", "提交", "description", "填写后继续 MCP 工具"));
+                options.add(Map.of("label", "取消", "description", "取消本次 MCP 调用"));
+            }
+            Map<String, Object> question = new LinkedHashMap<>();
+            question.put("question", message);
+            question.put("header", "MCP 输入");
+            question.put("options", options);
+            question.put("multiSelect", false);
+            question.put("mcpInputKey", key);
+            questions.add(question);
+            index++;
+            if (index >= 4) {
+                break;
+            }
+        }
+        return questions;
+    }
+
+    private List<Map<String, Object>> enumOptions(Map<String, Object> schema) {
+        List<Map<String, Object>> options = new ArrayList<>();
+        if (schema == null) {
+            return options;
+        }
+        Object properties = schema.get("properties");
+        if (!(properties instanceof Map<?, ?> propertyMap)) {
+            return options;
+        }
+        for (Object property : propertyMap.values()) {
+            if (!(property instanceof Map<?, ?> propertySchema)) {
+                continue;
+            }
+            Object values = propertySchema.get("enum");
+            if (values instanceof List<?> enumValues) {
+                for (Object value : enumValues) {
+                    if (value != null) {
+                        options.add(Map.of(
+                                "label", String.valueOf(value),
+                                "description", String.valueOf(value)));
+                    }
+                }
+            }
+        }
+        return options;
     }
 
     /**
@@ -383,18 +888,27 @@ public class McpRegistry implements McpToolExecutor {
                 McpClientRuntime runtime = runtimeFactory.createRuntime(descriptor);
                 List<McpToolInfo> tools = discoverTools(runtime);
                 ResourceDiscovery resourceDiscovery = discoverResources(runtime);
+                McpCapabilitySnapshot capabilitySnapshot = inspectCapabilities(runtime, tools, resourceDiscovery);
+                if (!capabilitySnapshot.active()) {
+                    closeRuntimeQuietly(runtime);
+                    throw new IllegalStateException("MCP 缺少必需能力: " + capabilitySnapshot.missingRequired());
+                }
 
                 // 先替换缓存，再关闭旧连接，避免并发读线程拿到已关闭的客户端。
                 McpClientRuntime oldRuntime = runtimeCache.put(mcpVO.getMcpId(), runtime);
                 toolCache.put(mcpVO.getMcpId(), tools);
                 resourceCache.put(mcpVO.getMcpId(), resourceDiscovery.resources());
                 resourceCapabilityCache.put(mcpVO.getMcpId(), resourceDiscovery.supported());
+                capabilitySnapshots.put(mcpVO.getMcpId(), capabilitySnapshot);
                 toolCallbackCache.remove(mcpVO.getMcpId());
+                cooldownManager.clear(mcpVO.getMcpId());
+                cancelCooldownProbe(mcpVO.getMcpId());
 
                 closeQuietly(oldRuntime, runtime);
                 log.info("MCP 预热成功: mcpId={}, toolCount={}, resourceCount={}, resourcesSupported={}",
                         mcpVO.getMcpId(), tools.size(), resourceDiscovery.resources().size(), resourceDiscovery.supported());
             } catch (Exception e) {
+                enterCooldown(mcpVO.getMcpId(), "CONNECT_FAILED", e.getMessage(), mcpVO.getCooldownSeconds());
                 log.error("MCP 预热失败: mcpId={}, reason={}", mcpVO.getMcpId(), e.getMessage(), e);
             }
         }
@@ -441,7 +955,11 @@ public class McpRegistry implements McpToolExecutor {
                 .mcpId(mcpVO.getMcpId())
                 .serverKey(serverKey)
                 .transportType(mcpVO.getTransportType())
-                .requestTimeout(mcpVO.getRequestTimeout());
+                .requestTimeout(mcpVO.getRequestTimeout())
+                .clientScope(McpClientScope.fromValue(mcpVO.getClientScope()))
+                .requiredCapabilities(parseRequiredCapabilities(mcpVO.getRequiredCapabilitiesJson()))
+                .cooldownSeconds(mcpVO.getCooldownSeconds() == null ? 60 : mcpVO.getCooldownSeconds())
+                .listChangeListener(() -> requestServiceRefresh(mcpVO.getMcpId()));
 
         if (McpServerDescriptor.TRANSPORT_TYPE_SSE.equals(mcpVO.getTransportType())) {
             AiClientToolMcpVO.TransportConfigSse configSse = mcpVO.getTransportConfigSse();
@@ -527,13 +1045,65 @@ public class McpRegistry implements McpToolExecutor {
         staleMcpIds.removeAll(enabledMcpIds);
 
         for (String staleMcpId : staleMcpIds) {
-            McpClientRuntime staleRuntime = runtimeCache.remove(staleMcpId);
-            toolCache.remove(staleMcpId);
-            resourceCache.remove(staleMcpId);
-            resourceCapabilityCache.remove(staleMcpId);
-            toolCallbackCache.remove(staleMcpId);
-            closeQuietly(staleRuntime, null);
-            log.info("MCP 已从缓存移除: mcpId={}", staleMcpId);
+            removeService(staleMcpId);
+        }
+    }
+
+    private void removeService(String mcpId) {
+        McpClientRuntime staleRuntime = runtimeCache.remove(mcpId);
+        toolCache.remove(mcpId);
+        resourceCache.remove(mcpId);
+        resourceCapabilityCache.remove(mcpId);
+        capabilitySnapshots.remove(mcpId);
+        toolCallbackCache.remove(mcpId);
+        cooldownManager.clear(mcpId);
+        cancelCooldownProbe(mcpId);
+        closeQuietly(staleRuntime, null);
+        log.info("MCP 已从缓存移除: mcpId={}", mcpId);
+    }
+
+    private void requestServiceRefresh(String mcpId) {
+        if (StringUtils.isBlank(mcpId) || !pendingServiceRefreshes.add(mcpId)) {
+            return;
+        }
+        CompletableFuture.runAsync(() -> {
+            try {
+                refreshService(mcpId);
+            } catch (Exception e) {
+                log.warn("MCP 单服务刷新失败: mcpId={}, reason={}", mcpId, e.getMessage());
+            } finally {
+                pendingServiceRefreshes.remove(mcpId);
+            }
+        });
+    }
+
+    private void enterCooldown(String mcpId, String reasonCode, String reason, Integer cooldownSeconds) {
+        McpCooldownManager.CooldownState state =
+                cooldownManager.markFailure(mcpId, reasonCode, reason, cooldownSeconds);
+        if (state != null && cooldownProbeScheduler != null) {
+            cooldownProbeScheduler.schedule(mcpId, state.retryAt(), () -> probeCooldownService(mcpId));
+        }
+    }
+
+    private void cancelCooldownProbe(String mcpId) {
+        if (cooldownProbeScheduler != null) {
+            cooldownProbeScheduler.cancel(mcpId);
+        }
+    }
+
+    /**
+     * 只刷新目标服务。失败时 refreshService 内的 preload 会重新登记冷却与下一次探测。
+     */
+    private void probeCooldownService(String mcpId) {
+        if (StringUtils.isBlank(mcpId)) {
+            return;
+        }
+        log.info("MCP 冷却到期，开始单服务探测: mcpId={}", mcpId);
+        try {
+            refreshService(mcpId);
+        } catch (Exception e) {
+            enterCooldown(mcpId, "PROBE_FAILED", e.getMessage(), null);
+            log.warn("MCP 冷却探测失败: mcpId={}, reason={}", mcpId, e.getMessage());
         }
     }
 
@@ -646,6 +1216,65 @@ public class McpRegistry implements McpToolExecutor {
         return new ResourceDiscovery(supported, List.copyOf(resources));
     }
 
+    private McpCapabilitySnapshot inspectCapabilities(McpClientRuntime runtime,
+                                                       List<McpToolInfo> tools,
+                                                       ResourceDiscovery resources) {
+        Set<McpCapability> declared = new LinkedHashSet<>();
+        try {
+            McpSchema.ServerCapabilities capabilities = runtime.getSyncClient().getServerCapabilities();
+            if (capabilities != null) {
+                if (capabilities.tools() != null) {
+                    declared.add(McpCapability.TOOLS);
+                }
+                if (capabilities.resources() != null || resources.supported()) {
+                    declared.add(McpCapability.RESOURCES);
+                }
+                if (capabilities.prompts() != null) {
+                    declared.add(McpCapability.PROMPTS);
+                }
+                if (capabilities.completions() != null) {
+                    declared.add(McpCapability.COMPLETIONS);
+                }
+            }
+        } catch (Exception e) {
+            log.debug("读取 MCP 能力快照失败: mcpId={}, reason={}",
+                    runtime.getDescriptor() == null ? "unknown" : runtime.getDescriptor().getMcpId(),
+                    e.getMessage());
+        }
+        if (tools != null && !tools.isEmpty()) {
+            declared.add(McpCapability.TOOLS);
+        }
+        List<McpCapability> required = runtime.getDescriptor() == null
+                ? List.of()
+                : runtime.getDescriptor().getRequiredCapabilities();
+        Set<McpCapability> missing = required == null
+                ? Set.of()
+                : required.stream()
+                .filter(capability -> !declared.contains(capability))
+                .collect(Collectors.toCollection(LinkedHashSet::new));
+        String mcpId = runtime.getDescriptor() == null ? "unknown" : runtime.getDescriptor().getMcpId();
+        String negotiatedProtocol = runtime.getDescriptor() == null
+                || StringUtils.isBlank(runtime.getDescriptor().getNegotiatedProtocol())
+                ? "AUTO"
+                : runtime.getDescriptor().getNegotiatedProtocol();
+        return new McpCapabilitySnapshot(mcpId, negotiatedProtocol, declared, missing);
+    }
+
+    private List<McpCapability> parseRequiredCapabilities(String json) {
+        if (StringUtils.isBlank(json)) {
+            return List.of();
+        }
+        List<String> values = JSON.parseArray(json, String.class);
+        if (values == null || values.isEmpty()) {
+            return List.of();
+        }
+        return values.stream()
+                .filter(StringUtils::isNotBlank)
+                .map(McpCapability::fromValue)
+                .distinct()
+                .toList();
+    }
+
     private McpResourceInfo toResourceInfo(McpServerDescriptor descriptor, McpSchema.Resource resource) {
         return McpResourceInfo.builder()
                 .mcpId(descriptor.getMcpId())
@@ -661,7 +1290,7 @@ public class McpRegistry implements McpToolExecutor {
 
     private McpSchema.ReadResourceResult readResourceWithRuntime(McpClientRuntime runtime, String uri) {
         McpSchema.ReadResourceRequest request = new McpSchema.ReadResourceRequest(uri);
-        if (isStdioRuntime(runtime)) {
+        if (usesTransientRuntime(runtime)) {
             McpClientRuntime transientRuntime = runtimeFactory.createRuntime(copyDescriptor(runtime.getDescriptor()));
             try {
                 return transientRuntime.getSyncClient().readResource(request);
@@ -757,18 +1386,52 @@ public class McpRegistry implements McpToolExecutor {
      * 根据传输协议选择调用策略。
      * SSE和Stream 继续复用共享客户端；STDIO 每次创建临时运行时，用完即关，避免长连接 transport 状态失效。
      */
-    private McpSchema.CallToolResult callToolWithRuntime(McpClientRuntime runtime, String toolName, Object args) {
+    private McpSchema.CallToolResult callToolWithRuntime(McpClientRuntime runtime,
+                                                          String toolName,
+                                                          Object args,
+                                                          String toolCallId,
+                                                          McpProgressListener progressListener,
+                                                          AgentContext context) {
         McpSchema.CallToolRequest request = new McpSchema.CallToolRequest(toolName, normalizeArguments(args));
-        if (isStdioRuntime(runtime)) {
-            return callToolWithTransientRuntime(runtime.getDescriptor(), request);
+        if (usesTransientRuntime(runtime)) {
+            return callToolWithTransientRuntime(runtime.getDescriptor(), request, toolCallId, progressListener, context);
         }
-        return callToolWithSharedRuntime(runtime, request);
+        return callToolWithSharedRuntime(runtime, request, toolCallId, progressListener, context);
     }
 
     /**
      * 共享运行时调用，适用于 SSE 等可稳定复用的连接。
      */
-    private McpSchema.CallToolResult callToolWithSharedRuntime(McpClientRuntime runtime, McpSchema.CallToolRequest request) {
+    private McpSchema.CallToolResult callToolWithSharedRuntime(McpClientRuntime runtime,
+                                                               McpSchema.CallToolRequest request,
+                                                               String toolCallId,
+                                                               McpProgressListener progressListener,
+                                                               AgentContext context) {
+        if (isModernRuntime(runtime)) {
+            return callModernTool(runtime, request, toolCallId, null, Map.of(), progressListener, context);
+        }
+        McpProgressListener listener = progressListener == null
+                ? McpProgressListener.NOOP : progressListener;
+        if (listener != McpProgressListener.NOOP
+                && runtime.getAsyncClient() != null
+                && runtime.getProgressRouter() != null) {
+            Object progressToken = "cute-" + UUID.randomUUID();
+            try (McpProgressRouter.Registration ignored = runtime.getProgressRouter().register(
+                    progressToken,
+                    runtime.getDescriptor() == null ? null : runtime.getDescriptor().getMcpId(),
+                    StringUtils.defaultIfBlank(toolCallId, "mcp_" + UUID.randomUUID()),
+                    listener)) {
+                McpSchema.CallToolRequest asyncRequest = McpSchema.CallToolRequest.builder()
+                        .name(request.name())
+                        .arguments(request.arguments())
+                        .progressToken(progressToken)
+                        .build();
+                return awaitWithCancellation(
+                        runtime.getAsyncClient().callTool(asyncRequest),
+                        context,
+                        callTimeout(runtime));
+            }
+        }
         runtime.getLock().lock();
         try {
             return runtime.getSyncClient().callTool(request);
@@ -780,13 +1443,55 @@ public class McpRegistry implements McpToolExecutor {
     /**
      * STDIO 运行时调用采用短生命周期策略，避免 transport 复用后内部调度器失效。
      */
-    private McpSchema.CallToolResult callToolWithTransientRuntime(McpServerDescriptor descriptor, McpSchema.CallToolRequest request) {
+    private McpSchema.CallToolResult callToolWithTransientRuntime(McpServerDescriptor descriptor,
+                                                                  McpSchema.CallToolRequest request,
+                                                                  String toolCallId,
+                                                                  McpProgressListener progressListener,
+                                                                  AgentContext context) {
         McpClientRuntime transientRuntime = runtimeFactory.createRuntime(copyDescriptor(descriptor));
         try {
-            return transientRuntime.getSyncClient().callTool(request);
+            return callToolWithSharedRuntime(transientRuntime, request, toolCallId, progressListener, context);
         } finally {
             // STDIO 的临时客户端无论工具成功、返回业务错误还是抛异常都要关闭，避免子进程和管道泄漏。
             closeRuntimeQuietly(transientRuntime);
+        }
+    }
+
+    private Duration callTimeout(McpClientRuntime runtime) {
+        int seconds = runtime != null && runtime.getDescriptor() != null
+                && runtime.getDescriptor().getRequestTimeout() != null
+                ? runtime.getDescriptor().getRequestTimeout()
+                : 180;
+        return Duration.ofSeconds(Math.max(1, seconds));
+    }
+
+    /**
+     * 异步 MCP 请求必须挂到 run abort：用户 stop 时取消 Future，避免迟到结果继续写工具卡。
+     */
+    private <T> T awaitWithCancellation(Mono<T> mono, AgentContext context, Duration timeout) {
+        if (mono == null) {
+            return null;
+        }
+        CompletableFuture<T> future = mono.toFuture();
+        Runnable unregister = context == null
+                ? () -> {
+                }
+                : context.registerRunAbort(() -> future.cancel(true));
+        try {
+            return future.get(timeout.toMillis(), TimeUnit.MILLISECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new CancellationException("MCP call interrupted");
+        } catch (CancellationException e) {
+            throw e;
+        } catch (ExecutionException e) {
+            Throwable cause = e.getCause() == null ? e : e.getCause();
+            throw new IllegalStateException(cause.getMessage(), cause);
+        } catch (TimeoutException e) {
+            future.cancel(true);
+            throw new IllegalStateException("MCP call timed out", e);
+        } finally {
+            unregister.run();
         }
     }
 
@@ -797,6 +1502,11 @@ public class McpRegistry implements McpToolExecutor {
         return runtime != null
                 && runtime.getDescriptor() != null
                 && StringUtils.equals(runtime.getDescriptor().getTransportType(), McpServerDescriptor.TRANSPORT_TYPE_STDIO);
+    }
+
+    private boolean usesTransientRuntime(McpClientRuntime runtime) {
+        return isStdioRuntime(runtime)
+                || runtime != null && clientScopeResolver.requiresTransientRuntime(runtime.getDescriptor());
     }
 
     /**
@@ -811,6 +1521,12 @@ public class McpRegistry implements McpToolExecutor {
                 .baseUri(descriptor.getBaseUri())
                 .endpoint(descriptor.getEndpoint())
                 .requestTimeout(descriptor.getRequestTimeout())
+                .clientScope(descriptor.getClientScope())
+                .requiredCapabilities(descriptor.getRequiredCapabilities() == null
+                        ? Collections.emptyList()
+                        : new ArrayList<>(descriptor.getRequiredCapabilities()))
+                .cooldownSeconds(descriptor.getCooldownSeconds())
+                .negotiatedProtocol(descriptor.getNegotiatedProtocol())
                 .command(descriptor.getCommand())
                 .args(descriptor.getArgs() == null ? Collections.emptyList() : new ArrayList<>(descriptor.getArgs()))
                 .env(descriptor.getEnv() == null ? Collections.emptyMap() : new LinkedHashMap<>(descriptor.getEnv()))
@@ -943,7 +1659,7 @@ public class McpRegistry implements McpToolExecutor {
      * 安静关闭旧运行时，避免刷新时泄漏连接。
      */
     private void closeQuietly(McpClientRuntime oldRuntime, McpClientRuntime newRuntime) {
-        if (oldRuntime == null || oldRuntime == newRuntime || oldRuntime.getSyncClient() == null) {
+        if (oldRuntime == null || oldRuntime == newRuntime) {
             return;
         }
         closeRuntimeQuietly(oldRuntime);
@@ -953,15 +1669,27 @@ public class McpRegistry implements McpToolExecutor {
      * 安静关闭运行时。
      */
     private void closeRuntimeQuietly(McpClientRuntime runtime) {
-        if (runtime == null || runtime.getSyncClient() == null) {
+        if (runtime == null) {
             return;
         }
-        try {
-            runtime.getSyncClient().closeGracefully();
-        } catch (Exception e) {
-            log.warn("关闭旧 MCP 客户端失败: mcpId={}, reason={}",
-                    runtime.getDescriptor() != null ? runtime.getDescriptor().getMcpId() : "unknown",
-                    e.getMessage());
+        runtime.releaseModernSubscription();
+        if (runtime.getSyncClient() != null) {
+            try {
+                runtime.getSyncClient().closeGracefully();
+            } catch (Exception e) {
+                log.warn("关闭旧 MCP 同步客户端失败: mcpId={}, reason={}",
+                        runtime.getDescriptor() != null ? runtime.getDescriptor().getMcpId() : "unknown",
+                        e.getMessage());
+            }
+        }
+        if (runtime.getAsyncClient() != null) {
+            try {
+                runtime.getAsyncClient().closeGracefully().block(Duration.ofSeconds(5));
+            } catch (Exception e) {
+                log.warn("关闭旧 MCP 异步客户端失败: mcpId={}, reason={}",
+                        runtime.getDescriptor() != null ? runtime.getDescriptor().getMcpId() : "unknown",
+                        e.getMessage());
+            }
         }
     }
 }

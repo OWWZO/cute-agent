@@ -127,6 +127,11 @@ public class SessionWorkingMemoryReplaceAtomicityTest {
         }
 
         @Override
+        public int clearProviderStateByRunId(Long runId) {
+            return 0;
+        }
+
+        @Override
         public List<WorkingMemoryMessage> selectBySessionIdOrdered(String sessionId) {
             return List.of();
         }

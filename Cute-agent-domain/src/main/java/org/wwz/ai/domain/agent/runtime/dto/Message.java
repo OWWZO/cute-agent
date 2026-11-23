@@ -2,6 +2,7 @@ package org.wwz.ai.domain.agent.runtime.dto;
 
 
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -101,6 +102,14 @@ public class Message {
     private List<ToolCall> toolCalls;
 
     /**
+     * Responses 协议的隐藏续接状态。只允许协议适配层读取，不进入公开消息、
+     * 时间线、日志或 LTM；Chat Completions 始终为 null。
+     */
+    @JsonIgnore
+    @ToString.Exclude
+    private String providerStateJson;
+
+    /**
      * 从已有消息重建时保留全部字段，避免新增字段在压缩/审计投影中静默丢失。
      */
     public static MessageBuilder copyOf(Message src) {
@@ -112,7 +121,8 @@ public class Message {
                 .reasoningContent(src.getReasoningContent())
                 .base64Image(src.getBase64Image())
                 .toolCallId(src.getToolCallId())
-                .toolCalls(src.getToolCalls());
+                .toolCalls(src.getToolCalls())
+                .providerStateJson(src.getProviderStateJson());
     }
 
     /**

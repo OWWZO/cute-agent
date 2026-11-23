@@ -19,6 +19,7 @@ import org.wwz.ai.domain.agent.runtime.tool.deferred.DeferredToolCatalog;
 import org.wwz.ai.domain.agent.runtime.tool.deferred.DeferredToolEntry;
 import org.wwz.ai.domain.agent.runtime.tool.deferred.DeferredToolSource;
 import org.wwz.ai.domain.agent.runtime.tool.deferred.DeferredToolCall;
+import org.wwz.ai.domain.agent.runtime.tool.mcp.port.McpProgressListener;
 import org.wwz.ai.domain.agent.runtime.tool.mcp.port.McpToolExecutor;
 
 import java.util.LinkedHashMap;
@@ -167,13 +168,23 @@ public class ToolCollection {
      *         未知工具返回 null
      */
     public Object execute(String name, Object toolInput, AgentContext context) {
+        return execute(name, toolInput, context, McpProgressListener.NOOP);
+    }
+
+    /**
+     * 执行工具，并把 MCP 进度回调透传给具体执行器。
+     */
+    public Object execute(String name,
+                          Object toolInput,
+                          AgentContext context,
+                          McpProgressListener progressListener) {
         AgentContext effective = context != null ? context : agentContext;
         if (McpToolNames.TOOL_CALL.equals(name)) {
             DeferredToolCall.Result resolved = DeferredToolCall.resolve(this, toolInput);
             if (!resolved.ok()) {
                 return resolved.errorPayload();
             }
-            return executeResolved(resolved.name(), resolved.arguments(), effective);
+            return executeResolved(resolved.name(), resolved.arguments(), effective, progressListener);
         }
         if (deferredToolCatalog != null && deferredToolCatalog.contains(name)
                 && (mcpToolMap == null || !mcpToolMap.containsKey(name))) {
@@ -182,7 +193,7 @@ public class ToolCollection {
             log.warn("requestId:{} {}", effective == null ? "unknown" : effective.getRequestId(), hint);
             return hint;
         }
-        return executeResolved(name, toolInput, effective);
+        return executeResolved(name, toolInput, effective, progressListener);
     }
 
     /**
@@ -193,6 +204,16 @@ public class ToolCollection {
      * 不再依赖实例字段绑定；尚未迁移的工具仍回落旧签名，行为不变。
      */
     public Object executeResolved(String name, Object toolInput, AgentContext context) {
+        return executeResolved(name, toolInput, context, McpProgressListener.NOOP);
+    }
+
+    /**
+     * 执行已解析工具，并把 MCP 进度回调透传给 MCP 执行器。
+     */
+    public Object executeResolved(String name,
+                                  Object toolInput,
+                                  AgentContext context,
+                                  McpProgressListener progressListener) {
         AgentContext effective = context != null ? context : agentContext;
         String deny = denyIfNotWhitelisted(name, effective);
         if (deny != null) {
@@ -210,7 +231,8 @@ public class ToolCollection {
                         agentContext != null ? agentContext.getRequestId() : "unknown", name);
                 return "Tool " + name + " Error.";
             }
-            return executor.executeTool(toolInfo, toolInput);
+            return executor.callTool(toolInfo, toolInput, currentToolCallId(effective),
+                    progressListener, effective);
         }
         DeferredToolEntry deferred = deferredToolCatalog == null ? null : deferredToolCatalog.get(name);
         if (deferred != null) {
@@ -223,10 +245,18 @@ public class ToolCollection {
                         agentContext != null ? agentContext.getRequestId() : "unknown", name);
                 return "Tool " + name + " Error.";
             }
-            return executor.executeTool(deferred.getMcpToolInfo(), toolInput);
+            return executor.callTool(deferred.getMcpToolInfo(), toolInput,
+                    currentToolCallId(effective), progressListener, effective);
         }
         log.error("Error: Unknown tool {}", name);
         return null;
+    }
+
+    private static String currentToolCallId(AgentContext context) {
+        if (context == null || context.getCurrentToolArtifactSource() == null) {
+            return null;
+        }
+        return context.getCurrentToolArtifactSource().getToolCallId();
     }
 
     /**

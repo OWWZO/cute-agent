@@ -83,6 +83,7 @@ final class LlmRequestAssembler {
                     .base64Image(message.getBase64Image())
                     .toolCallId(message.getToolCallId())
                     .toolCalls(toolCalls)
+                    .providerStateJson(message.getProviderStateJson())
                     .build());
         }
         return result;

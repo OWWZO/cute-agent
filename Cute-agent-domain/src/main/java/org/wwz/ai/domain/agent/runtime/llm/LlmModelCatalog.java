@@ -7,6 +7,7 @@ import org.springframework.stereotype.Component;
 import org.wwz.ai.domain.agent.adapter.repository.ILlmModelConfigRepository;
 import org.wwz.ai.domain.agent.catalog.model.AiClientModelConfig;
 import org.wwz.ai.domain.agent.catalog.model.CatalogModel;
+import org.wwz.ai.domain.agent.catalog.model.ResponsesProbePolicy;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -86,6 +87,7 @@ public class LlmModelCatalog {
             unique.putIfAbsent(binding.getModelId().trim(), binding);
         }
         return unique.values().stream()
+                .filter(LlmModelCatalog::isResponsesSelectable)
                 .map(binding -> CatalogModel.builder()
                         .modelId(binding.getModelId().trim())
                         .modelName(binding.getModelName())
@@ -108,7 +110,7 @@ public class LlmModelCatalog {
         // 必须与 resolve → pick 的优先级共用同一判定：否则 fallback 行 modelId 与 primary 行
         // modelName 同名时，这里放行而 pick 会先命中 fallback，校验与解析结论不一致。
         LlmModelBinding picked = pick(loadUsable(System.currentTimeMillis()), modelRef.trim());
-        return picked != null && !isFallback(picked.getModelUsage());
+        return picked != null && !isFallback(picked.getModelUsage()) && isResponsesSelectable(picked);
     }
 
     Optional<LLMSettings> resolve(String modelRef, long nowMs) {
@@ -291,11 +293,16 @@ public class LlmModelCatalog {
 
     public static LLMSettings toSettings(LlmModelBinding binding) {
         String path = StringUtils.trimToNull(binding.getCompletionsPath());
+        String apiMode = StringUtils.defaultIfBlank(binding.getApiMode(), ApiMode.RESPONSES.value());
         return LLMSettings.builder()
                 .model(binding.getModelName())
                 .baseUrl(StringUtils.trimToEmpty(binding.getBaseUrl()))
                 .apiKey(StringUtils.defaultString(binding.getApiKey()))
                 .interfaceUrl(path != null ? path : "/chat/completions")
+                .apiMode(apiMode)
+                .responsesPath(StringUtils.defaultIfBlank(binding.getResponsesPath(), "/responses"))
+                .apiId(StringUtils.trimToNull(binding.getApiId()))
+                .responsesProbeStatus(StringUtils.trimToNull(binding.getResponsesProbeStatus()))
                 .maxTokens(16384)
                 .temperature(0.0)
                 // 未配置时保留 0，让 RuntimeDependencies 使用 yml/default；不能在这里提前写死默认值，
@@ -305,5 +312,11 @@ public class LlmModelCatalog {
                         : 0)
                 .functionCallType("function_call")
                 .build();
+    }
+
+    private static boolean isResponsesSelectable(LlmModelBinding binding) {
+        return binding != null && ResponsesProbePolicy.isSelectable(
+                StringUtils.defaultIfBlank(binding.getApiMode(), ApiMode.RESPONSES.value()),
+                binding.getResponsesProbeStatus());
     }
 }
