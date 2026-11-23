@@ -16,6 +16,8 @@ type ToolArgStreamCardProps = {
   text: string;
   /** 入参是否仍在流式生成 */
   streaming: boolean;
+  /** 参数是否被安全截断 */
+  truncated?: boolean;
   testId?: string;
 };
 
@@ -34,6 +36,7 @@ export function ToolArgStreamCard({
   chip = "",
   text,
   streaming,
+  truncated = false,
   testId,
 }: ToolArgStreamCardProps) {
   const [open, setOpen] = useToolCardOpen(testId ?? "", false);
@@ -74,6 +77,7 @@ export function ToolArgStreamCard({
             text={text}
             label="参数"
             streaming={streaming}
+            truncated={truncated}
             prominent
           />
         </div>

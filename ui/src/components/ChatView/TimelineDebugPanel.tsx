@@ -27,7 +27,7 @@ export function TimelineDebugPanel() {
   }
 
   return (
-    <aside className="fixed bottom-4 right-4 z-[80] max-h-[55vh] w-[min(560px,calc(100vw-2rem))] overflow-auto rounded-xl border border-amber-300 bg-zinc-950/95 p-3 font-mono text-[11px] text-zinc-100 shadow-2xl">
+    <aside className="fixed bottom-4 right-4 z-[80] max-h-[55vh] w-[min(560px,calc(100vw-2rem))] overflow-auto rounded-xl border border-amber-300 bg-zinc-950/95 p-3 font-mono text-ui-sm text-zinc-100 shadow-2xl">
       <div className="mb-2 flex items-center justify-between gap-3">
         <strong className="text-amber-300">Timeline diagnostics</strong>
         <span className="text-zinc-400">

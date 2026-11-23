@@ -92,14 +92,6 @@ export function taskIdentityKeys(task?: TaskLike): string[] {
   return identityKeys(readTaskIdentity(task));
 }
 
-export function identitiesOverlap(left: TaskLike, right: TaskLike): boolean {
-  const leftKeys = new Set(taskIdentityKeys(left));
-  if (!leftKeys.size) {
-    return false;
-  }
-  return taskIdentityKeys(right).some((key) => leftKeys.has(key));
-}
-
 /** 两条真实 toolCallId 不能合并；流式占位（id 仍等于 streamToolKey）升级到真实 id 可以合并。 */
 export function isDistinctToolCallId(
   existingCallId?: string,

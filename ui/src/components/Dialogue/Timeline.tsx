@@ -2,12 +2,13 @@ import { FC, memo, useEffect, useMemo, useState } from "react";
 import { motion } from "motion/react";
 import AttachmentList from "@/components/AttachmentList";
 import LoadingSpinner from "@/components/LoadingSpinner";
-import { buildAction, getIcon } from "@/utils/chat";
+import { buildAction } from "@/utils/chat";
 import {
-  formatSubAgentDuration,
   isSubAgentParentTask,
   resolveSubAgentDisplay,
 } from "@/utils/chat/subagent";
+import { formatDurationCompact } from "@/lib/formatDuration";
+import { ToolIcon } from "@/lib/toolIcon";
 import {
   buildDeepSearchTimelineCardModel,
   resolveDeepSearchStage,
@@ -25,6 +26,7 @@ import {
   CheckIcon,
   ChevronDownIcon,
   ChevronRightIcon,
+  CircleCheckIcon,
   CircleHelpIcon,
   LoaderCircleIcon,
   FileTextIcon,
@@ -145,7 +147,7 @@ export const ToolItem: FC<ToolItemProps> = memo(({
           onClick={() => changePlan?.()}
         >
           <div className={taskIconClass}>
-            <i className={`font_family ${getIcon(tool.messageType)} text-ui-lg leading-none [text-shadow:none]`}></i>
+            <ToolIcon type={tool.messageType} className="size-4" />
           </div>
           <div className="flex min-w-0 items-center gap-2 overflow-hidden">
             <span className={taskTitleClass}>已完成</span>
@@ -264,7 +266,7 @@ export const ToolItem: FC<ToolItemProps> = memo(({
             .filter((step) => step.status !== "completed")
             .map((step, index) => (
               <div key={`${step.goal}-${index}`}>
-                <i className={`font_family ${getIcon(tool.messageType)}`}></i>
+                <ToolIcon type={tool.messageType} className="size-4" />
                 <div>
                   <div>{actionInfo.action}</div>
                   <div>{step.goal}</div>
@@ -355,14 +357,15 @@ export const ToolItem: FC<ToolItemProps> = memo(({
             </div>
           ) : (
               <div className={taskIconClass}>
-                <i
-                  className={`font_family ${getIcon(
+                <ToolIcon
+                  type={
                     tool.messageType === "deep_search" &&
-                      tool.resultMap.messageType === "report"
+                    tool.resultMap.messageType === "report"
                       ? "file"
                       : tool.messageType
-                  )} text-ui-lg leading-none text-[var(--chat-text-muted)] [text-shadow:none]`}
-                ></i>
+                  }
+                  className="size-4 text-[var(--chat-text-muted)]"
+                />
               </div>
           )}
           <div className="flex min-w-0 items-center gap-2 overflow-hidden">
@@ -414,7 +417,7 @@ const SubAgentTimelineCard: FC<{
   const [expanded, setExpanded] = useState(
     () => subAgent.status === "running" || nestedCount > 0
   );
-  const duration = formatSubAgentDuration(subAgent.totalDurationMs);
+  const duration = formatDurationCompact(subAgent.totalDurationMs);
   const subAgentRunning = subAgent.status === "running";
   const subAgentFailed = subAgent.status === "failed";
   const canOpenPanel = canOpenTaskWorkspacePanel(tool);
@@ -806,10 +809,10 @@ export const Timeline: FC<TimelineProps> = ({
                   <LoadingSpinner />
                 </div>
               ) : showCompletedIcon ? (
-                <i
+                <CircleCheckIcon
                   aria-label="timeline-completed"
-                  className="font_family icon-yiwanchengtianchong absolute left-0 top-0 text-ui-lg text-[var(--chat-accent)]"
-                ></i>
+                  className="absolute left-0 top-0 size-4 text-[var(--chat-accent)]"
+                />
               ) : null}
             </div>
           ) : null}

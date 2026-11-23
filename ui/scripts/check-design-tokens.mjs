@@ -81,6 +81,15 @@ const TYPO_HARDCODED = [
 ];
 
 /**
+ * 只允许一套 className 合并实现：`@/lib/utils` 的 cn（clsx + tailwind-merge）。
+ * npm 包 `cn` 是另一套预编译合并表，不认识 `text-ui-*` / `text-display-*` 等自定义刻度。
+ */
+const CN_IMPORT = {
+  re: /from\s+["']cn["']/g,
+  hint: '改用 import { cn } from "@/lib/utils"',
+};
+
+/**
  * 豁免路径：这些目录的用色**不是 UI 皮肤**，不受 token 规则约束。
  * 每一条都要能说出「为什么它不该跟着主题走」。
  */
@@ -97,6 +106,8 @@ const SKIP_PATH = [
   "lib/webElementPicker/",
   // 发往 LLM 的提示词上下文
   "lib/promptContexts/",
+  // global.css 拆出的历史组件皮肤：仍是旧硬编码色板，迁移前不作为新增违规
+  "styles/global-legacy.css",
 ];
 
 /**
@@ -159,6 +170,12 @@ const ALLOW = [
     reason: "代码高亮主题色映射",
     match: /#[0-9a-fA-F]{6}/,
   },
+  {
+    file: "components/ChatView/TimelineDebugPanel.tsx",
+    reason:
+      "开发者时间线诊断浮层是固定深色终端皮肤（仅在 debug 开关下渲染），不跟随主题",
+    match: /(?:text|bg|border)-(?:amber|zinc)-/,
+  },
 ];
 
 const walk = async (dir) => {
@@ -204,6 +221,7 @@ const scanFile = async (file) => {
     };
     collect(PALETTE_RE);
     collect(HEX_RE);
+    collect(CN_IMPORT.re, CN_IMPORT.hint);
     for (const rule of MOTION_HARDCODED) collect(rule.re, rule.hint);
     for (const rule of TYPO_HARDCODED) collect(rule.re, rule.hint);
   });
@@ -226,6 +244,25 @@ const main = async () => {
       violations.push(...fileViolations);
     }
   }
+
+  // Tailwind 的 JS 配置在 src 之外，不会被 walk 扫到；单独守住
+  // 「主题色只来自 CSS token」这条底线，避免再长出第二套主色。
+  const configPath = path.resolve(import.meta.dirname, "..", "tailwind.config.js");
+  const configLines = (await readFile(configPath, "utf8")).split("\n");
+  configLines.forEach((line, i) => {
+    const code = line.trim();
+    if (code.startsWith("//") || code.startsWith("*") || code.startsWith("/*")) {
+      return;
+    }
+    for (const hit of line.matchAll(HEX_RE)) {
+      violations.push({
+        file: "../tailwind.config.js",
+        line: i + 1,
+        text: hit[0],
+        hint: "主题色请定义在 global.css 的 @theme / :root，不要在 JS 配置里硬编码颜色",
+      });
+    }
+  });
 
   if (violations.length === 0) {
     console.log(`✓ design tokens: 0 violations (${scanned} files scanned)`);

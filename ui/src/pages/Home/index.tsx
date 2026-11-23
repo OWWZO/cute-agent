@@ -95,6 +95,7 @@ import {
 } from "./sidebarViews";
 import WelcomeView from "./WelcomeView";
 import ConversationSidebar from "./ConversationSidebar";
+import AgentTreeDialog from "./AgentTreeDialog";
 import type { PanelItemType } from "@/components/ActionPanel";
 import {
   workspaceFileKey,
@@ -301,6 +302,7 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
     []
   );
   const [featuredAdminDialogOpen, setFeaturedAdminDialogOpen] = useState(false);
+  const [agentTreeSession, setAgentTreeSession] = useState<ConversationSessionItem | null>(null);
   const [featuredAdminLoading, setFeaturedAdminLoading] = useState(false);
   const [featuredAdminSubmitting, setFeaturedAdminSubmitting] = useState(false);
   const [featuredAdminTargetSession, setFeaturedAdminTargetSession] =
@@ -1533,6 +1535,7 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
       onCloseTaskFiles: handleSidebarCloseTaskFiles,
       onSelectTaskFile: handleSidebarSelectTaskFile,
       onRefreshTaskFiles: handleSidebarRefreshTaskFiles,
+      onOpenAgentTree: setAgentTreeSession,
       onLogout: handleLogout,
     }),
     [
@@ -1548,6 +1551,7 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
       handleSidebarNewChat,
       handleSidebarOpenTaskFiles,
       handleSidebarRefreshTaskFiles,
+      setAgentTreeSession,
       handleSidebarSelectSession,
       handleSidebarSelectTaskFile,
       handleLogout,
@@ -1814,6 +1818,17 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
           ) : null}
         </DialogContent>
       </Dialog>
+      <AgentTreeDialog
+        open={agentTreeSession !== null}
+        onOpenChange={(open) => {
+          if (!open) setAgentTreeSession(null);
+        }}
+        session={agentTreeSession}
+        onSelectSession={(session) => {
+          setAgentTreeSession(null);
+          void handleSidebarSelectSession(session);
+        }}
+      />
     </div>
   );
 });

@@ -27,6 +27,7 @@ import type { KeyboardEvent, ReactNode } from "react";
 
 import MarkdownRenderer from "@/components/ActionPanel/MarkdownRenderer";
 import WorkspaceAdminHeader from "@/components/WorkspaceAdminHeader";
+import "@/styles/workspace-mrag.css";
 import {
   StaggerContainer,
   StaggerItem,
@@ -129,9 +130,11 @@ function ActionButton(props: {
   } = props;
 
   const className = cn(
-    "inline-flex min-h-8 items-center gap-1.5 rounded-md border px-3 text-ui-caption font-medium transition-[background-color,border-color,color,box-shadow,transform] duration-[var(--duration-base)] ease-[var(--ease-out)] focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-[var(--color-accent-soft)] active:scale-[0.97]",
-    variant === "primary" && "workspace-admin-primary disabled:opacity-40",
-    variant === "secondary" && "workspace-admin-secondary disabled:opacity-40",
+    "inline-flex min-h-8 items-center gap-1.5 rounded-md border px-3 text-ui-caption font-medium transition-[background-color,border-color,color,box-shadow,transform] duration-[var(--duration-base)] ease-[var(--ease-out)] focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-[var(--color-action-soft)] active:scale-[0.97]",
+    variant === "primary" &&
+      "border-[var(--color-action)] bg-[var(--color-action)] text-[var(--color-text-on-accent)] hover:border-[var(--color-action-hover)] hover:bg-[var(--color-action-hover)] disabled:opacity-40",
+    variant === "secondary" &&
+      "border-[var(--color-line-strong)] bg-[var(--color-surface-raised)] text-[var(--color-text)] [box-shadow:var(--shadow-xs)] hover:bg-[var(--color-surface-sunken)] disabled:opacity-40",
     variant === "danger" &&
       "border-[var(--color-danger-soft)] bg-[var(--color-danger-soft)] text-[var(--color-danger)] hover:border-[var(--color-danger)] disabled:opacity-40",
     variant === "ghost" &&
@@ -223,7 +226,7 @@ function KnowledgeBaseItem(props: {
             className={cn(
               "shrink-0 rounded px-2 py-0.5 text-ui-sm font-medium",
               selected
-                ? "bg-[var(--color-accent-soft)] text-[var(--color-accent)]"
+                ? "bg-[var(--color-action-soft)] text-[var(--color-action)]"
                 : "bg-[var(--color-surface-sunken)] text-[var(--color-text-muted)]",
             )}
           >
@@ -476,7 +479,6 @@ function FullContentPanel(props: {
             <div className="mrag-inline-callout px-4 py-4">
               <MarkdownRenderer
                 markDownContent={markdown}
-                className="text-ui-base leading-7"
               />
             </div>
           ) : null}
@@ -784,7 +786,6 @@ export function WorkspaceMRagView(props: WorkspaceMRagViewProps) {
                     <MarkdownRenderer
                       markDownContent={queryAnswer}
                       isStreaming={querying}
-                      className="mrag-document-body text-[length:var(--content-font-size)] leading-8"
                     />
                     {!querying ? (
                       <div className="mt-8 flex items-center gap-1 text-[var(--chat-text-muted)]">
@@ -873,7 +874,6 @@ export function WorkspaceMRagView(props: WorkspaceMRagViewProps) {
                         <MarkdownRenderer
                           markDownContent={turn.answerMarkdown}
                           isStreaming={false}
-                          className="mrag-document-body text-[length:var(--content-font-size)] leading-8"
                         />
                       </div>
                     )}
@@ -968,7 +968,7 @@ export function WorkspaceMRagView(props: WorkspaceMRagViewProps) {
                       type="button"
                       onClick={handleSubmit}
                       disabled={!selectedKnowledgeBase || !question.trim()}
-                      className="mrag-send-button workspace-admin-primary flex h-9 w-9 items-center justify-center rounded-full transition disabled:cursor-not-allowed disabled:opacity-35"
+                      className="mrag-send-button flex h-9 w-9 items-center justify-center rounded-full border-[var(--color-action)] bg-[var(--color-action)] text-[var(--color-text-on-accent)] transition hover:bg-[var(--color-action-hover)] disabled:cursor-not-allowed disabled:opacity-35"
                       title="开始提问"
                       aria-label="开始提问"
                     >
@@ -1276,61 +1276,6 @@ export function WorkspaceMRagView(props: WorkspaceMRagViewProps) {
         onClose={onCloseFullContent}
       />
 
-      <style>{`
-        .mrag-document-body {
-          color: var(--chat-text);
-        }
-        .mrag-document-body table {
-          width: 100%;
-          border-collapse: collapse;
-          margin: 1rem 0 1.25rem;
-          font-size: 14px;
-          overflow: hidden;
-          border-radius: 12px;
-          border: 1px solid var(--chat-border);
-        }
-        .mrag-document-body th,
-        .mrag-document-body td {
-          border: 1px solid var(--chat-border);
-          padding: 10px 14px;
-          text-align: left;
-        }
-        .mrag-document-body th {
-          background: var(--chat-surface-soft);
-          font-weight: 600;
-          color: var(--chat-text-soft);
-        }
-        .mrag-document-body tr:nth-child(even) td {
-          background: color-mix(in oklab, var(--chat-surface-soft) 45%, transparent);
-        }
-        .mrag-document-body blockquote {
-          margin: 1rem 0;
-          padding: 12px 16px;
-          border-radius: 12px;
-          border: 1px solid color-mix(in oklch, var(--chat-accent) 22%, var(--chat-border));
-          background: var(--chat-accent-soft);
-          color: var(--chat-text-soft);
-        }
-        .mrag-document-body h1,
-        .mrag-document-body h2,
-        .mrag-document-body h3 {
-          margin-top: 1.5rem;
-          margin-bottom: 0.65rem;
-          font-weight: 650;
-          letter-spacing: -0.01em;
-        }
-        .mrag-document-body ul,
-        .mrag-document-body ol {
-          padding-left: 1.25rem;
-          margin: 0.65rem 0 1rem;
-        }
-        .mrag-document-body li {
-          margin: 0.35rem 0;
-        }
-        .mrag-document-body p {
-          margin: 0.55rem 0;
-        }
-      `}</style>
     </div>
   );
 }

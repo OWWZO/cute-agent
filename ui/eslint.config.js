@@ -7,8 +7,7 @@ import tseslint from 'typescript-eslint'
 
 export default tseslint.config(
   {
-    // relayFonts 是 iconfont 平台生成的多文件产物，不参与源码规范检查
-    ignores: ['dist', 'build', 'coverage', 'node_modules', '*.min.js', 'src/assets/relayFonts'],
+    ignores: ['dist', 'build', 'coverage', 'node_modules', '*.min.js'],
   },
   {
     extends: [js.configs.recommended, ...tseslint.configs.recommended],

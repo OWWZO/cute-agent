@@ -211,7 +211,7 @@ export const ReasoningContent = memo(
             isStreaming={isStreaming}
             animateByChars={false}
             showStreamingCursor={false}
-            className="text-ui-caption leading-6 tracking-[-0.01em] text-foreground/68 [&_p]:text-ui-caption [&_p]:leading-6 [&_li]:text-ui-caption [&_li]:leading-6 [&_ol]:leading-6 [&_ul]:leading-6 [&_h1]:text-ui-base [&_h2]:text-ui-caption [&_h3]:text-ui-caption [&_blockquote]:text-foreground/56 [&_code]:text-ui-sm"
+            density="compact"
           >
             {normalizedChildren}
           </MessageResponse>

@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 import {
   buildAgentProcessSignature,
   deriveAgentProcessModel,
-  formatProcessDuration,
   parseMessageTimeMs,
   STEP_KIND_AFTER_SUBAGENT,
   STEP_KIND_BEFORE_SUBAGENT,
@@ -99,13 +98,6 @@ describe("agentProcessModel", () => {
     };
 
     expect(groupIdOf(makeCards("extend"))).toBe(groupIdOf(makeCards("search")));
-  });
-
-  it("formats duration in Cursor-like seconds", () => {
-    expect(formatProcessDuration(80)).toBe("0.1s");
-    expect(formatProcessDuration(400)).toBe("0.4s");
-    expect(formatProcessDuration(1600)).toBe("1.6s");
-    expect(formatProcessDuration(3000)).toBe("3s");
   });
 
   it("parses messageTime as ms", () => {

@@ -393,8 +393,3 @@ export function toolChip(tool: ToolChipInput): string {
   }
 }
 
-/** Generic 卡点击优先开工作区的工具（Edit/Agent 已由专用渲染器接管） */
-export function opensWorkspacePreferentially(name: string): boolean {
-  const key = normalizeToolName(name);
-  return key === "browser" || key === "html" || key === "markdown" || key === "ppt";
-}

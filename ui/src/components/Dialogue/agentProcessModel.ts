@@ -1,12 +1,12 @@
 import { buildAction } from "@/utils/chat";
 import {
-  formatSubAgentDuration,
   isSubAgentParentTask,
   resolveSubAgentDisplay,
 } from "@/utils/chat/subagent";
 import { isTimelineToolActive } from "@/components/ChatView/streamState";
 import { isFileListOnlyTask } from "@/utils/taskArtifacts";
 import { hashContent } from "@/lib/hashContent";
+import { formatDurationCompact } from "@/lib/formatDuration";
 
 function isNil(value: unknown): value is null | undefined {
   return value === null || value === undefined;
@@ -194,25 +194,6 @@ export function parseMessageTimeMs(value?: unknown): number | undefined {
   }
   const parsed = Date.parse(value);
   return Number.isFinite(parsed) ? parsed : undefined;
-}
-
-export function formatProcessDuration(ms?: number): string {
-  if (isNil(ms) || !Number.isFinite(ms) || ms < 0) {
-    return "";
-  }
-  if (ms < 100) {
-    return "0.1s";
-  }
-  if (ms < 1000) {
-    return `${(ms / 1000).toFixed(1)}s`;
-  }
-  if (ms < 60_000) {
-    const seconds = ms / 1000;
-    return Number.isInteger(seconds) || seconds >= 10
-      ? `${Math.round(seconds)}s`
-      : `${seconds.toFixed(1)}s`;
-  }
-  return formatSubAgentDuration(ms) || `${Math.round(ms / 1000)}s`;
 }
 
 function isStepCompleted(tool: CHAT.Task): boolean {
@@ -745,7 +726,7 @@ function buildStepRows(
       active,
       completed,
       durationMs,
-      durationLabel: formatProcessDuration(durationMs),
+      durationLabel: formatDurationCompact(durationMs),
       tool: item.tool,
       startedAtMs: item.startedAtMs,
     };
@@ -863,7 +844,7 @@ export function segmentProcessSteps(
         completed,
         collapsible: true,
         durationMs,
-        durationLabel: formatProcessDuration(durationMs),
+        durationLabel: formatDurationCompact(durationMs),
         steps: ordered,
         container: options.container,
       },
@@ -1241,7 +1222,7 @@ export function deriveAgentProcessTaskModel(input: {
     groups,
     totalStepCount,
     totalDurationMs,
-    totalDurationLabel: formatProcessDuration(totalDurationMs),
+    totalDurationLabel: formatDurationCompact(totalDurationMs),
   };
 }
 
@@ -1314,7 +1295,7 @@ export function buildAgentProcessViewModel(
     } else if (!isNil(startedAtMs) && !isNil(finishedAtMs)) {
       thought.durationMs = Math.max(finishedAtMs - startedAtMs, 0);
     }
-    thought.durationLabel = formatProcessDuration(thought.durationMs);
+    thought.durationLabel = formatDurationCompact(thought.durationMs);
   }
 
   return {

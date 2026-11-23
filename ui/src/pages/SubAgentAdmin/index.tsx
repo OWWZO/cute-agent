@@ -361,8 +361,7 @@ const SubAgentAdmin: CuteType.FC<SubAgentAdminProps> = ({ embedded }) => {
               <div className="workspace-admin-footer">
                 <Button
                   type="button"
-                  variant="outline"
-                  className="workspace-admin-secondary w-full"
+                  variant="action-outline" className="w-full"
                   onClick={() => void onReload()}
                   disabled={readOnly}
                 >
@@ -385,8 +384,7 @@ const SubAgentAdmin: CuteType.FC<SubAgentAdminProps> = ({ embedded }) => {
                   {!draft.isNew ? (
                     <Button
                       type="button"
-                      variant="ghost"
-                      className="workspace-admin-danger"
+                      variant="danger-ghost"
                       onClick={onDelete}
                       disabled={saving || readOnly}
                     >
@@ -396,7 +394,7 @@ const SubAgentAdmin: CuteType.FC<SubAgentAdminProps> = ({ embedded }) => {
                   ) : null}
                   <Button
                     type="button"
-                    className="workspace-admin-primary"
+                    variant="action"
                     onClick={() => void onSave()}
                     disabled={saving || draftLocked}
                   >

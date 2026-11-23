@@ -4,6 +4,7 @@
  */
 
 import { useEffect, useState } from "react";
+import { AGENT_STATE_LABELS } from "@/lib/statusLabels";
 
 /** 面板形态：auto=宽屏展开/窄屏胶囊；panel/mini=用户手动指定 */
 export type AgentsPanelVariant = "auto" | "panel" | "mini";
@@ -70,14 +71,7 @@ export function formatSubAgentRelativeTime(
   return `${Math.floor(hours / 24)} 天`;
 }
 
-/** 状态 → 文案的穷举映射：新增状态时这里会编译报错，不会被静默归入「已完成」。 */
-const SUB_AGENT_STATE_LABELS: Record<"run" | "done" | "fail", string> = {
-  run: "运行中",
-  done: "已完成",
-  fail: "失败",
-};
-
 /** 目录行的状态文案（运行中 / 已完成 / 失败） */
 export function resolveSubAgentStateLabel(state: "run" | "done" | "fail"): string {
-  return SUB_AGENT_STATE_LABELS[state];
+  return AGENT_STATE_LABELS[state];
 }

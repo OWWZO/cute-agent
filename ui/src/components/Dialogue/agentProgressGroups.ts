@@ -1,4 +1,4 @@
-import { formatSubAgentDuration } from "@/utils/chat/subagent";
+import { formatDurationCompact } from "@/lib/formatDuration";
 import type { AgentMember, AgentPhase } from "@/types/agentRuntime";
 
 type AgentPhaseState = "running" | "queued" | "suspended" | "completed" | "failed";
@@ -66,7 +66,7 @@ export function formatAgentElapsed(display: {
   totalDurationMs?: number;
 }): string {
   return (
-    formatSubAgentDuration(display.totalDurationMs) ||
-    formatSubAgentDuration(display.elapsedMs)
+    formatDurationCompact(display.totalDurationMs) ||
+    formatDurationCompact(display.elapsedMs)
   );
 }

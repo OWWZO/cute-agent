@@ -3,6 +3,7 @@ import {
   resolveTaskToolResult,
   resolveTaskToolResultText,
 } from "./toolCalls";
+import { formatDurationCompact } from "@/lib/formatDuration";
 
 /**
  * 同步 SubAgent（Agent 工具）展示解析。
@@ -410,21 +411,6 @@ export function resolveSubAgentDisplay(
   };
 }
 
-export function formatSubAgentDuration(ms?: number) {
-  if (ms == null || !Number.isFinite(ms) || ms < 0) {
-    return "";
-  }
-  if (ms < 1000) {
-    return `${Math.round(ms)}ms`;
-  }
-  if (ms < 60_000) {
-    return `${(ms / 1000).toFixed(1)}s`;
-  }
-  const minutes = Math.floor(ms / 60_000);
-  const seconds = Math.round((ms % 60_000) / 1000);
-  return `${minutes}m ${seconds}s`;
-}
-
 export function buildSubAgentAction(task: CHAT.Task) {
   const display = resolveSubAgentDisplay(task);
   if (display.status === "running") {
@@ -452,7 +438,7 @@ export function buildSubAgentAction(task: CHAT.Task) {
   if (display.totalToolUseCount != null) {
     metaParts.push(`${display.totalToolUseCount} tools`);
   }
-  const duration = formatSubAgentDuration(display.totalDurationMs);
+  const duration = formatDurationCompact(display.totalDurationMs);
   if (duration) {
     metaParts.push(duration);
   }
@@ -501,7 +487,7 @@ export function buildSubAgentMarkdown(
   if (display.totalToolUseCount != null) {
     badges.push(`工具次数：${display.totalToolUseCount}`);
   }
-  const duration = formatSubAgentDuration(display.totalDurationMs);
+  const duration = formatDurationCompact(display.totalDurationMs);
   if (duration) {
     badges.push(`耗时：${duration}`);
   }

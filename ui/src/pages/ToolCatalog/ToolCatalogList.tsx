@@ -96,7 +96,7 @@ export default function ToolCatalogList({
             value={query}
             onChange={(event) => onQueryChange(event.currentTarget.value)}
             placeholder="搜索工具、功能或命令"
-            className="h-10 w-full rounded-md border border-[var(--color-line)] bg-[var(--color-surface-raised)] pl-9 pr-3 text-ui-caption text-[var(--color-text)] outline-none placeholder:text-[var(--color-text-faint)] focus-visible:border-[var(--color-accent)] focus-visible:ring-3 focus-visible:ring-[var(--color-accent-soft)]"
+            className="h-10 w-full rounded-md border border-[var(--color-line)] bg-[var(--color-surface-raised)] pl-9 pr-3 text-ui-caption text-[var(--color-text)] outline-none placeholder:text-[var(--color-text-faint)] focus-visible:border-[var(--color-action)] focus-visible:ring-3 focus-visible:ring-[var(--color-action-soft)]"
           />
         </label>
         <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="工具分类">
@@ -131,9 +131,9 @@ export default function ToolCatalogList({
                   type="button"
                   aria-label={`打开工具 ${tool.title}${tool.requiresLogin === false ? "，无需登录" : ""}`}
                   onClick={() => onSelectTool(tool)}
-                  className="group flex min-h-[148px] min-w-0 flex-col items-start rounded-md border border-[var(--color-line)] bg-[var(--color-surface-raised)] p-4 text-left transition-[border-color,background-color,box-shadow,transform] duration-200 hover:border-[var(--color-line-strong)] hover:bg-[var(--color-surface)] hover:-translate-y-0.5 hover:shadow-[var(--shadow-md)] motion-reduce:translate-none focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-[var(--color-accent-soft)]"
+                  className="group flex min-h-[148px] min-w-0 flex-col items-start rounded-md border border-[var(--color-line)] bg-[var(--color-surface-raised)] p-4 text-left transition-[border-color,background-color,box-shadow,transform] duration-200 hover:border-[var(--color-line-strong)] hover:bg-[var(--color-surface)] hover:-translate-y-0.5 hover:shadow-[var(--shadow-md)] motion-reduce:translate-none focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-[var(--color-action-soft)]"
                 >
-                  <span className="mb-3 inline-flex h-9 w-9 items-center justify-center rounded-md border border-[var(--color-accent-bd)] bg-[var(--color-accent-soft)] text-[var(--color-accent)]">
+                  <span className="mb-3 inline-flex h-9 w-9 items-center justify-center rounded-md border border-[var(--color-action-bd)] bg-[var(--color-action-soft)] text-[var(--color-action)]">
                     <Icon aria-hidden="true" className="h-[18px] w-[18px]" />
                   </span>
                   <span className="flex w-full min-w-0 items-center justify-between gap-2">

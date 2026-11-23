@@ -20,9 +20,11 @@ import {
   Wrench,
   ChevronRight,
   ClipboardCheck,
+  Network,
 } from "lucide-react";
 import { Link } from "react-router-dom";
 import type { ConversationSessionItem } from "@/services/agentConversation";
+import type { SessionTreeNode } from "@/utils/sessionTree";
 import type { AuthUser } from "@/stores/auth";
 import { ROUTES } from "@/router/routes";
 import type { PanelItemType } from "@/components/ActionPanel";
@@ -31,7 +33,7 @@ import TaskFileSidebar, { type WorkspaceFileItem } from "@/components/ActionView
 import ConversationSessionActionMenu from "./ConversationSessionActionMenu";
 import { canFeatureConversationSession } from "./featuredConversationAdminModel";
 import type { SidebarView } from "./sidebarViews";
-import { useSessionTree } from "./useSessionTree";
+import { useSessionTree, type SessionTreeApi } from "./useSessionTree";
 
 type NavItem = {
   key: SidebarView;
@@ -99,6 +101,118 @@ const navItems: NavItem[] = [
 ];
 
 type SidebarPanel = "sessions" | "task-files";
+
+type SessionTreeBranchProps = {
+  node: SessionTreeNode;
+  depth: number;
+  selectedSessionId?: string;
+  sessionTree: SessionTreeApi;
+  onSelectSession: (session: ConversationSessionItem) => void;
+};
+
+function SessionTreeBranch({
+  node,
+  depth,
+  selectedSessionId,
+  sessionTree,
+  onSelectSession,
+}: SessionTreeBranchProps) {
+  const child = node.session;
+  const childActive = child.sessionId === selectedSessionId;
+  const childOpen = sessionTree.isExpanded(child.sessionId);
+  const childLoading = sessionTree.isLoading(child.sessionId);
+  const children = sessionTree.childrenOf(child.sessionId);
+  const canExpand = children.length > 0 || (child.subSessionCount ?? 0) > 0;
+
+  return (
+    <div className="relative">
+      <span
+        aria-hidden
+        className="pointer-events-none absolute left-0 top-1/2 h-px w-2 bg-[var(--chat-border)]"
+      />
+      <div className="relative flex h-8 w-full items-center gap-1 rounded-lg pl-1 pr-0.5">
+        {canExpand ? (
+          <span
+            role="button"
+            tabIndex={0}
+            aria-label={childOpen ? "收起子会话" : "展开子会话"}
+            aria-expanded={childOpen}
+            onClick={(event) => {
+              event.stopPropagation();
+              sessionTree.toggle(child.sessionId);
+            }}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" || event.key === " ") {
+                event.stopPropagation();
+                event.preventDefault();
+                sessionTree.toggle(child.sessionId);
+              }
+            }}
+            className="flex size-4 shrink-0 items-center justify-center rounded text-[var(--chat-text-muted)] transition-colors hover:text-[var(--chat-text)]"
+          >
+            <ChevronRight
+              className={cn(
+                "h-3.5 w-3.5 transition-transform duration-150",
+                childOpen && "rotate-90"
+              )}
+            />
+          </span>
+        ) : (
+          <span className="size-4 shrink-0" aria-hidden />
+        )}
+        <button
+          type="button"
+          onClick={() => onSelectSession(child)}
+          className={cn(
+            "flex h-8 min-w-0 flex-1 items-center gap-2 rounded-lg px-1 text-left transition-colors",
+            childActive
+              ? "bg-black/[0.06] text-[var(--chat-text)]"
+              : "text-[var(--chat-text-soft)] hover:bg-black/[0.04] hover:text-[var(--chat-text)]"
+          )}
+          title={child.title || child.sessionId}
+        >
+          <Bot className="h-3.5 w-3.5 shrink-0 opacity-70" />
+          <span className="min-w-0 flex-1 truncate text-ui-sm">
+            {child.title || "子会话"}
+          </span>
+          {child.subAgentType ? (
+            <span className="shrink-0 text-ui-xs text-[var(--chat-text-muted)]">
+              {child.subAgentType}
+            </span>
+          ) : null}
+        </button>
+      </div>
+
+      {childOpen && canExpand ? (
+        <div
+          className="relative border-l border-[var(--chat-border)] pl-2"
+          style={{ marginLeft: 6 + depth * 2 }}
+        >
+          {childLoading ? (
+            <div className="px-2 py-1.5 text-ui-sm text-[var(--chat-text-muted)]">
+              加载子会话...
+            </div>
+          ) : children.length === 0 ? (
+            <div className="px-2 py-1.5 text-ui-sm text-[var(--chat-text-muted)]">
+              无子会话
+            </div>
+          ) : (
+            children.map((descendant) => (
+              <SessionTreeBranch
+                key={descendant.session.sessionId}
+                node={descendant}
+                depth={depth + 1}
+                selectedSessionId={selectedSessionId}
+                sessionTree={sessionTree}
+                onSelectSession={onSelectSession}
+              />
+            ))
+          )}
+        </div>
+      ) : null}
+    </div>
+  );
+}
 
 function AccountSummary(props: {
   user: AuthUser | null;
@@ -171,6 +285,7 @@ type ConversationSidebarProps = {
   onRefreshTaskFiles?: () => void;
   onRequestClose?: () => void;
   onLogout: () => void;
+  onOpenAgentTree?: (session: ConversationSessionItem) => void;
 };
 
 const ConversationSidebar = memo(function ConversationSidebar(
@@ -199,6 +314,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
     onSelectTaskFile,
     onRefreshTaskFiles,
     onRequestClose,
+    onOpenAgentTree,
     onLogout,
   } = props;
 
@@ -494,8 +610,8 @@ const ConversationSidebar = memo(function ConversationSidebar(
                           className={cn(
                             "group relative z-[1] flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-left transition-colors",
                             isActive
-                              ? "text-[var(--chat-text)]"
-                              : "text-[var(--chat-text)] hover:bg-black/[0.04] active:bg-black/[0.07]"
+                              ? "pr-9 text-[var(--chat-text)]"
+                              : "pr-9 text-[var(--chat-text)] hover:bg-black/[0.04] active:bg-black/[0.07]"
                           )}
                         >
                           {/* 展开箭头：点它拉子会话，点行本身仍是切换会话。
@@ -546,6 +662,28 @@ const ConversationSidebar = memo(function ConversationSidebar(
                           <span className="min-w-0 flex-1 truncate text-ui-base font-medium">
                             {session.title || "未命名会话"}
                           </span>
+                          {canExpand ? (
+                            <span
+                              role="button"
+                              tabIndex={0}
+                              aria-label="查看 Agent 树"
+                              title="查看 Agent 树"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onOpenAgentTree?.(session);
+                              }}
+                              onKeyDown={(e) => {
+                                if (e.key === "Enter" || e.key === " ") {
+                                  e.stopPropagation();
+                                  e.preventDefault();
+                                  onOpenAgentTree?.(session);
+                                }
+                              }}
+                              className="absolute right-8 top-1/2 z-[2] flex size-5 -translate-y-1/2 items-center justify-center rounded text-[var(--chat-text-muted)] transition-colors hover:bg-[var(--chat-surface-muted)] hover:text-[var(--chat-text)]"
+                            >
+                              <Network className="h-3.5 w-3.5" />
+                            </span>
+                          ) : null}
                           {session.bindingId && session.visitorLabel ? (
                             <span className="shrink-0 text-ui-xs text-[var(--chat-text-muted)]">
                               {session.visitorLabel}
@@ -584,44 +722,16 @@ const ConversationSidebar = memo(function ConversationSidebar(
                                 无子会话
                               </div>
                             ) : (
-                              children.map((node) => {
-                                const child = node.session;
-                                const childActive =
-                                  child.sessionId === selectedSessionId;
-                                return (
-                                  <div
-                                    key={child.sessionId}
-                                    className="relative"
-                                  >
-                                    {/* 横线：从左侧竖线连到子节点 */}
-                                    <span
-                                      aria-hidden
-                                      className="pointer-events-none absolute left-0 top-1/2 h-px w-2 bg-[var(--chat-border)]"
-                                    />
-                                    <button
-                                      type="button"
-                                      onClick={() => onSelectSession(child)}
-                                      className={cn(
-                                        "flex h-8 w-full items-center gap-2 rounded-lg px-2 text-left transition-colors",
-                                        childActive
-                                          ? "bg-black/[0.06] text-[var(--chat-text)]"
-                                          : "text-[var(--chat-text-soft)] hover:bg-black/[0.04] hover:text-[var(--chat-text)]"
-                                      )}
-                                      title={child.title || child.sessionId}
-                                    >
-                                      <Bot className="h-3.5 w-3.5 shrink-0 opacity-70" />
-                                      <span className="min-w-0 flex-1 truncate text-ui-sm">
-                                        {child.title || "子会话"}
-                                      </span>
-                                      {child.subAgentType ? (
-                                        <span className="shrink-0 text-ui-xs text-[var(--chat-text-muted)]">
-                                          {child.subAgentType}
-                                        </span>
-                                      ) : null}
-                                    </button>
-                                  </div>
-                                );
-                              })
+                              children.map((node) => (
+                                <SessionTreeBranch
+                                  key={node.session.sessionId}
+                                  node={node}
+                                  depth={0}
+                                  selectedSessionId={selectedSessionId}
+                                  sessionTree={sessionTree}
+                                  onSelectSession={onSelectSession}
+                                />
+                              ))
                             )}
                           </div>
                         ) : null}

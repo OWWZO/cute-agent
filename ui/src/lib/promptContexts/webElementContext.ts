@@ -365,8 +365,3 @@ export function dispatchWebElementAddToChat(payload: WebElementPayload): void {
   );
 }
 
-export function dispatchWebElementRemoveFromChat(payload: WebElementRemovePayload): void {
-  window.dispatchEvent(
-    new CustomEvent(WEB_ELEMENT_REMOVE_FROM_CHAT_EVENT, { detail: payload })
-  );
-}

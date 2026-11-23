@@ -3,10 +3,7 @@
 import { Button } from "@/components/ui/button";
 import {
   Card,
-  CardAction,
   CardContent,
-  CardDescription,
-  CardFooter,
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
@@ -118,44 +115,6 @@ export const PlanTitle = ({ children, className, ...props }: PlanTitleProps) => 
   );
 };
 
-export type PlanDescriptionProps = Omit<
-  ComponentProps<typeof CardDescription>,
-  "children"
-> & {
-  children: string;
-};
-
-export const PlanDescription = ({
-  className,
-  children,
-  ...props
-}: PlanDescriptionProps) => {
-  const { isStreaming } = usePlan();
-  const shimmerKey = useShimmerRemountKey(isStreaming);
-
-  return (
-    <CardDescription
-      className={cn("text-balance", className)}
-      data-slot="plan-description"
-      {...props}
-    >
-      {isStreaming ? (
-        <Shimmer key={shimmerKey} as="span">
-          {children}
-        </Shimmer>
-      ) : (
-        children
-      )}
-    </CardDescription>
-  );
-};
-
-export type PlanActionProps = ComponentProps<typeof CardAction>;
-
-export const PlanAction = (props: PlanActionProps) => (
-  <CardAction data-slot="plan-action" {...props} />
-);
-
 export type PlanContentProps = ComponentProps<typeof CardContent>;
 
 export const PlanContent = ({ className, ...props }: PlanContentProps) => (
@@ -166,12 +125,6 @@ export const PlanContent = ({ className, ...props }: PlanContentProps) => (
       {...props}
     />
   </CollapsibleContent>
-);
-
-export type PlanFooterProps = ComponentProps<"div">;
-
-export const PlanFooter = (props: PlanFooterProps) => (
-  <CardFooter data-slot="plan-footer" {...props} />
 );
 
 export type PlanTriggerProps = ComponentProps<typeof CollapsibleTrigger>;

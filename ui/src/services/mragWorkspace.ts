@@ -14,10 +14,14 @@ import type {
   MRagTurn,
   UploadDocumentResult,
 } from "@/pages/WorkspaceMRag/types";
+import { normalizeFileUrlForBrowser } from "@/utils/fileUrl";
 import {
-  normalizeFileUrlForBrowser,
-  normalizeToolBaseUrlForBrowser,
-} from "@/utils/fileUrl";
+  normalizeToolBaseUrl,
+  parseResponseBody,
+  postToolJson,
+  resolveResponseMessage,
+  toRecord,
+} from "./toolHttp";
 
 type WrappedResponse<T> = {
   code?: number | string;
@@ -174,8 +178,6 @@ type SessionDetailPayload = {
   turns?: RawMragTurn[];
 };
 
-type JsonValue = Record<string, unknown> | string;
-
 export class MRagWorkspaceRequestError extends Error {
   status?: number;
   rawResponse?: unknown;
@@ -188,46 +190,6 @@ export class MRagWorkspaceRequestError extends Error {
   }
 }
 
-function normalizeToolBaseUrl(toolBaseUrl: string): string {
-  return normalizeToolBaseUrlForBrowser(toolBaseUrl || "");
-}
-
-function toRecord(value: unknown): Record<string, unknown> {
-  if (value && typeof value === "object") {
-    return value as Record<string, unknown>;
-  }
-  return {};
-}
-
-function resolveResponseMessage(
-  rawResponse: unknown,
-  fallbackMessage: string
-): string {
-  if (typeof rawResponse === "string" && rawResponse.trim()) {
-    return rawResponse;
-  }
-
-  const record = toRecord(rawResponse);
-  const message = record.message || record.detail || record.msg || record.info;
-  if (typeof message === "string" && message.trim()) {
-    return message;
-  }
-  return fallbackMessage;
-}
-
-async function parseResponseBody(response: Response): Promise<JsonValue> {
-  const rawText = await response.text();
-  if (!rawText) {
-    return "";
-  }
-
-  try {
-    return JSON.parse(rawText) as Record<string, unknown>;
-  } catch {
-    return rawText;
-  }
-}
-
 async function requestWrappedData<T>(
   toolBaseUrl: string,
   path: string,
@@ -235,16 +197,7 @@ async function requestWrappedData<T>(
 ): Promise<T> {
   // cute-tool 的管理接口统一返回 { code, data }，但错误响应可能是 JSON 或纯文本；
   // 这里集中解析并转换异常，页面层只处理 MRagWorkspaceRequestError。
-  const response = await fetch(`${normalizeToolBaseUrl(toolBaseUrl)}${path}`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Accept: "application/json",
-    },
-    body: JSON.stringify(body),
-  });
-
-  const rawResponse = await parseResponseBody(response);
+  const { response, raw: rawResponse } = await postToolJson(toolBaseUrl, path, body);
   if (!response.ok) {
     throw new MRagWorkspaceRequestError(
       resolveResponseMessage(rawResponse, `${response.status} ${response.statusText}`),

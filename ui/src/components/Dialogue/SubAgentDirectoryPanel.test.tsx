@@ -2,7 +2,9 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
-import { SubAgentDirectoryPanel } from "./SubAgentDirectoryPanel";
+import { AgentSessionTree } from "./SubAgentDirectoryPanel";
+import { buildSessionAgentTask } from "@/utils/chat/sessionAgentTask";
+import { resolveSubAgentDisplay } from "@/utils/chat/subagent";
 import {
   collectSubAgentRoster,
   resolveRosterAgentTool,
@@ -10,6 +12,7 @@ import {
   selectRunningSubAgents,
   type SubAgentRosterItem,
 } from "@/utils/chat/subAgentRoster";
+import type { ConversationSessionItem } from "@/services/agentConversation";
 
 function emptyChat(): CHAT.ChatItem {
   return {
@@ -22,6 +25,30 @@ function emptyChat(): CHAT.ChatItem {
     multiAgent: { tasks: [] },
     tasks: [],
   } as CHAT.ChatItem;
+}
+
+function sessionRow(
+  sessionId: string,
+  title: string,
+  status: string,
+  parentSessionId?: string,
+  subAgentType?: string
+): ConversationSessionItem {
+  return {
+    sessionId,
+    title,
+    status,
+    parentSessionId,
+    rootSessionId: parentSessionId ? "root" : sessionId,
+    sessionKind: parentSessionId ? "subagent" : "conversation",
+    subAgentType,
+    latestQueryText: "",
+    runCount: 0,
+    finishedRunCount: 0,
+    failedRunCount: 0,
+    startedAt: "2026-11-22T10:00:00",
+    lastActiveAt: "2026-11-22T10:30:00",
+  };
 }
 
 function rosterItem(
@@ -37,56 +64,83 @@ function rosterItem(
   } as SubAgentRosterItem;
 }
 
-describe("SubAgentDirectoryPanel", () => {
-  it("空名册显示空态", () => {
+describe("AgentSessionTree", () => {
+  it("空会话树显示空态", () => {
     const html = renderToStaticMarkup(
-      createElement(SubAgentDirectoryPanel, { items: [] })
+      createElement(AgentSessionTree, { rows: [] })
     );
-    expect(html).toContain("子智能体目录");
     expect(html).toContain("暂无子智能体");
   });
 
-  it("按「正在运行 / 已结束」两段渲染，行上有标题与状态文案", () => {
+  it("按会话树渲染，只让当前子树保持正常亮度", () => {
+    const rows = [
+      sessionRow("root", "根会话", "SUCCESS"),
+      sessionRow("a", "分支 A", "SUCCESS", "root", "analyst"),
+      sessionRow("a1", "A 的子任务", "RUNNING", "a", "writer"),
+      sessionRow("b", "分支 B", "FAILED", "root", "critic"),
+    ];
     const html = renderToStaticMarkup(
-      createElement(SubAgentDirectoryPanel, {
-        items: [
-          rosterItem({ id: "tc-run", name: "继续完善 HTML 页面", state: "run" }),
-          rosterItem({
-            id: "tc-done",
-            name: "编写 HTML 草稿一",
-            state: "fail",
-            summary: "Upstream HTTP/2 stream failed",
-          }),
-        ],
-        onOpen: () => {},
+      createElement(AgentSessionTree, {
+        rows,
+        currentSessionId: "a",
       })
     );
-    expect(html).toContain("正在运行 · 1");
-    expect(html).toContain("已结束 · 1");
-    expect(html).toContain("继续完善 HTML 页面");
-    expect(html).toContain("运行中");
-    expect(html).toContain("编写 HTML 草稿一");
-    expect(html).toContain("失败");
-    expect(html).toContain("Upstream HTTP/2 stream failed");
-    expect(html.match(/sub-agent-directory-row/g)?.length).toBe(2);
+
+    expect(html).toContain("共 4 个会话 · 当前子树 2 个");
+    expect(html).toContain("根会话");
+    expect(html).toContain("分支 A");
+    expect(html).toContain("A 的子任务");
+    expect(html).toContain("分支 B");
+    expect(html).toContain("当前");
+    expect(html.match(/data-focused="true"/g)).toHaveLength(2);
+    expect(html.match(/data-focused="false"/g)).toHaveLength(2);
+    expect(html.match(/opacity-50 hover:opacity-100/g)).toHaveLength(2);
   });
 
-  it("摘要缺失时回退到回传正文首行", () => {
+  it("当前会话不在返回结果里时不做变暗", () => {
+    const rows = [
+      sessionRow("root", "根会话", "SUCCESS"),
+      sessionRow("a", "分支 A", "SUCCESS", "root"),
+    ];
     const html = renderToStaticMarkup(
-      createElement(SubAgentDirectoryPanel, {
-        items: [
-          rosterItem({
-            id: "tc-done",
-            name: "补写 HTML 草稿一",
-            state: "done",
-            output: ["已创建可直接打开的响应式落地页：index.html", "第二行"],
-          }),
-        ],
-        onOpen: () => {},
+      createElement(AgentSessionTree, {
+        rows,
+        currentSessionId: "missing",
       })
     );
-    expect(html).toContain("已创建可直接打开的响应式落地页：index.html");
-    expect(html).not.toContain("第二行");
+
+    expect(html.match(/data-focused="true"/g)).toHaveLength(2);
+    expect(html).not.toContain("opacity-50 hover:opacity-100");
+  });
+});
+
+describe("buildSessionAgentTask", () => {
+  it("把任意会话节点变成可订阅子会话的 Agent 卡", () => {
+    const task = buildSessionAgentTask(
+      sessionRow("sub_chart_01", "绘制渠道转化漏斗图", "RUNNING", "root", "visualizer")
+    );
+    const resultMap = task.resultMap as Record<string, unknown>;
+
+    expect(resultMap.toolName).toBe("Agent");
+    expect(resultMap.childSessionId).toBe("sub_chart_01");
+    expect(resultMap.status).toBe("running");
+    expect((resultMap.input as Record<string, unknown>).description).toBe(
+      "绘制渠道转化漏斗图"
+    );
+    expect((resultMap.input as Record<string, unknown>).subagent_type).toBe(
+      "visualizer"
+    );
+  });
+
+  it("终态会话不会在详情面板里继续显示为运行中", () => {
+    const task = buildSessionAgentTask(
+      sessionRow("sub_done", "已完成的子任务", "SUCCESS", "root", "writer")
+    );
+    const resultMap = task.resultMap as Record<string, unknown>;
+
+    expect(resultMap.status).toBe("success");
+    expect(resultMap.isFinal).toBe(true);
+    expect(resolveSubAgentDisplay(task).status).toBe("completed");
   });
 });
 

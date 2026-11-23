@@ -192,7 +192,7 @@ export default function WelcomeView(props: {
                       type="button"
                       aria-pressed={active}
                       className={cn(
-                        "relative shrink-0 rounded-full px-4 py-1.5 text-ui-caption font-medium transition-colors duration-200 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-[var(--color-accent-soft)]",
+                        "relative shrink-0 rounded-full px-4 py-1.5 text-ui-caption font-medium transition-colors duration-200 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-[var(--color-action-soft)]",
                         active
                           ? "text-[var(--chat-text)]"
                           : "text-[var(--chat-text-soft)] hover:text-[var(--chat-text)]"
@@ -231,7 +231,7 @@ export default function WelcomeView(props: {
                   <button
                     key={item.id}
                     type="button"
-                    className="group flex min-h-[40px] w-full min-w-0 items-center gap-2.5 rounded-lg bg-[var(--chat-surface-soft)] px-3 py-2 text-left text-ui-caption font-medium leading-5 text-[var(--chat-text)] transition-[background-color,transform] duration-100 ease-out hover:bg-black/[0.06] active:scale-[0.98] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-[var(--color-accent-soft)]"
+                    className="group flex min-h-[40px] w-full min-w-0 items-center gap-2.5 rounded-lg bg-[var(--chat-surface-soft)] px-3 py-2 text-left text-ui-caption font-medium leading-5 text-[var(--chat-text)] transition-[background-color,transform] duration-100 ease-out hover:bg-black/[0.06] active:scale-[0.98] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-[var(--color-action-soft)]"
                     onClick={() => props.onSendQuestion(item)}
                   >
                     {brandIcon ? (
@@ -350,7 +350,7 @@ export default function WelcomeView(props: {
                 className="inline-flex h-9 items-center gap-1.5 rounded-full bg-[var(--chat-surface-soft)] px-3.5 text-ui-caption font-medium text-[var(--chat-text-soft)] transition-colors hover:text-[var(--chat-text)]"
               >
                 <span>查看全部</span>
-                <i className="font_family icon-xinjianjiantou text-ui-xs" />
+                <ArrowUpRight className="size-3" aria-hidden="true" />
               </button>
             </div>
 

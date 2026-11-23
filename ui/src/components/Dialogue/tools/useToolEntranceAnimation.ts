@@ -62,11 +62,6 @@ function canPlayToolEntranceAnimation(key: string, active: boolean) {
   return active && !hasPlayedToolEntranceAnimation(key);
 }
 
-/** 仅测试使用：清空去重表。 */
-export function resetToolEntranceAnimationKeys(): void {
-  toolEntranceAnimationKeys.clear();
-}
-
 export function useToolEntranceAnimation(key: string, active: boolean): boolean {
   const [shouldPlay, setShouldPlay] = useState(() => canPlayToolEntranceAnimation(key, active));
 

@@ -7,10 +7,6 @@ import excleIcon from "@/assets/icon/excle.png";
 import pdfIcon from "@/assets/icon/pdf.png";
 import txtIcon from "@/assets/icon/txt.png";
 import htmlIcon from "@/assets/icon/HTML.png";
-import demo1 from "@/assets/icon/demo1.png";
-import demo2 from "@/assets/icon/demo2.png";
-import demo3 from "@/assets/icon/demo3.png";
-import demo4 from "@/assets/icon/demo4.png";
 
 export const iconType: Record<string, string> = {
   doc: docxIcon,
@@ -519,45 +515,3 @@ export const getProductByType = (type?: string): CHAT.Product => {
   return productList.find((item) => item.type === type) ?? defaultProduct;
 };
 
-export const RESULT_TYPES = ["task_summary", "result"];
-
-export const InputSize: Record<string, string> = {
-  big: "106",
-  medium: "72",
-  small: "32",
-};
-
-export const demoList = [
-  {
-    title: "Browser代码架构分析",
-    description: "帮我分析github中开源的browser-use的代码，并进行分析",
-    tag: "专业研究",
-    videoUrl: "",
-    url: "//storage.360buyimg.com/pubfree-bucket/ei-data-resource/89ab083/static/demoPage.html",
-    image: demo1,
-  },
-  {
-    title: "京东财报分析",
-    description: "分析一下京东的最新财务报告，总结出核心数据以及公司发展情况",
-    tag: "数据分析",
-    videoUrl: "",
-    url: "//storage.360buyimg.com/pubfree-bucket/ei-data-resource/89ab083/static/demoPage2.html",
-    image: demo2,
-  },
-  {
-    title: "HR智能招聘产品竞品分析",
-    description: "分析一下HR智能招聘领域的优秀产品，形成一个竞品对比报告",
-    tag: "竞品调研",
-    videoUrl: "",
-    url: "//storage.360buyimg.com/pubfree-bucket/ei-data-resource/89ab083/static/demoPage3.html",
-    image: demo3,
-  },
-  {
-    title: "超市销售数据分析",
-    description: "帮我分析一下国内销售数据",
-    tag: "数据分析",
-    videoUrl: "",
-    url: "//storage.360buyimg.com/pubfree-bucket/ei-data-resource/89ab083/static/demoPage4.html",
-    image: demo4,
-  },
-];

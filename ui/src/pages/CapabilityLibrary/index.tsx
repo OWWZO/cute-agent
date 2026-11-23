@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import {
   Blocks,
+  FileText,
   FileArchive,
   Link2,
   Loader2,
@@ -16,6 +17,7 @@ import { confirm } from "@/components/ui/confirm-dialog";
 
 import WorkspaceAdminHeader from "@/components/WorkspaceAdminHeader";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogContent,
@@ -26,7 +28,13 @@ import {
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { catalogApi } from "@/services/catalog";
-import { mcpAdminApi, type McpRecord } from "@/services/mcpAdmin";
+import {
+  mcpAdminApi,
+  type McpPromptInfo,
+  type McpPromptResult,
+  type McpRecord,
+  type McpRuntimeStatus,
+} from "@/services/mcpAdmin";
 import {
   skillAdminApi,
   type SkillPackagePreview,
@@ -43,6 +51,9 @@ function createDefaultMcpForm(): McpRecord {
     mcpName: "",
     transportType: "streamable_http",
     transportConfig: '{"baseUri":"http://127.0.0.1:8080/mcp"}',
+    clientScope: "SHARED",
+    requiredCapabilities: ["TOOLS"],
+    cooldownSeconds: 60,
     requestTimeout: 5,
     status: 1,
   };
@@ -75,6 +86,19 @@ const CapabilityLibrary: CuteType.FC<Props> = ({ embedded }) => {
   const [mcpOpen, setMcpOpen] = useState(false);
   const [mcpForm, setMcpForm] = useState<McpRecord>(createDefaultMcpForm);
   const mcpFormLocked = readOnly && mcpForm.id != null;
+  const [promptOpen, setPromptOpen] = useState(false);
+  const [promptMcpId, setPromptMcpId] = useState("");
+  const [prompts, setPrompts] = useState<McpPromptInfo[]>([]);
+  const [promptRuntime, setPromptRuntime] = useState<McpRuntimeStatus | null>(
+    null,
+  );
+  const [promptResult, setPromptResult] = useState<McpPromptResult | null>(null);
+  const [promptArgsJson, setPromptArgsJson] = useState("{}");
+  const [promptName, setPromptName] = useState("");
+  const [completionArgument, setCompletionArgument] = useState("style");
+  const [completionValue, setCompletionValue] = useState("br");
+  const [completionValues, setCompletionValues] = useState<string[]>([]);
+  const [promptLoading, setPromptLoading] = useState(false);
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -282,6 +306,77 @@ const CapabilityLibrary: CuteType.FC<Props> = ({ embedded }) => {
     });
   };
 
+  const openPromptCatalog = async (mcpId: string) => {
+    setPromptMcpId(mcpId);
+    setPromptOpen(true);
+    setPromptLoading(true);
+    setPromptResult(null);
+    setCompletionValues([]);
+    try {
+      const [items, status] = await Promise.all([
+        mcpAdminApi.listPrompts(mcpId),
+        mcpAdminApi.runtimeStatus(mcpId).catch(() => null),
+      ]);
+      setPrompts(Array.isArray(items) ? items : []);
+      setPromptRuntime(status);
+      setPromptName(items?.[0]?.name || "");
+      setPromptArgsJson("{}");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "加载 Prompt 失败");
+      setPrompts([]);
+      setPromptRuntime(null);
+    } finally {
+      setPromptLoading(false);
+    }
+  };
+
+  const onPreviewPrompt = async () => {
+    if (!promptName.trim()) {
+      toast.error("请选择 Prompt");
+      return;
+    }
+    let args: Record<string, unknown>;
+    try {
+      const parsed = JSON.parse(promptArgsJson || "{}");
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+        throw new Error("参数必须是 JSON 对象");
+      }
+      args = parsed as Record<string, unknown>;
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "参数 JSON 无效");
+      return;
+    }
+    setPromptLoading(true);
+    try {
+      setPromptResult(
+        await mcpAdminApi.getPrompt(promptMcpId, promptName.trim(), args),
+      );
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Prompt 预览失败");
+    } finally {
+      setPromptLoading(false);
+    }
+  };
+
+  const onCompletePromptArgument = async () => {
+    if (!promptName.trim() || !completionArgument.trim()) return;
+    setPromptLoading(true);
+    try {
+      const result = await mcpAdminApi.completePromptArgument(
+        promptMcpId,
+        promptName.trim(),
+        completionArgument.trim(),
+        completionValue,
+      );
+      setCompletionValues(Array.isArray(result.values) ? result.values : []);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Completion 失败");
+      setCompletionValues([]);
+    } finally {
+      setPromptLoading(false);
+    }
+  };
+
   return (
     <div className="workspace-admin-shell">
       <WorkspaceAdminHeader
@@ -296,8 +391,7 @@ const CapabilityLibrary: CuteType.FC<Props> = ({ embedded }) => {
         actions={
           <Button
             type="button"
-            variant="outline"
-            className="workspace-admin-secondary"
+            variant="action-outline"
             onClick={() => void refresh()}
             disabled={loading}
             aria-label="刷新能力库"
@@ -360,7 +454,7 @@ const CapabilityLibrary: CuteType.FC<Props> = ({ embedded }) => {
                 <div className="workspace-admin-toolbar">
                   <Button
                     type="button"
-                    className="workspace-admin-primary"
+                    variant="action"
                     onClick={() => setUploadOpen(true)}
                   >
                     <Upload className="h-4 w-4" />
@@ -368,8 +462,7 @@ const CapabilityLibrary: CuteType.FC<Props> = ({ embedded }) => {
                   </Button>
                   <Button
                     type="button"
-                    variant="outline"
-                    className="workspace-admin-secondary"
+                    variant="action-outline"
                     onClick={() => setPasteOpen(true)}
                   >
                     <Plus className="h-4 w-4" />
@@ -411,9 +504,7 @@ const CapabilityLibrary: CuteType.FC<Props> = ({ embedded }) => {
                     </div>
                     <Button
                       type="button"
-                      variant="ghost"
-                      size="icon-sm"
-                      className="workspace-admin-danger"
+                      variant="danger-ghost" size="icon-sm"
                       onClick={() => onDeleteSkill(s.name)}
                       disabled={readOnly}
                       aria-label={`删除技能 ${s.name}`}
@@ -447,7 +538,7 @@ const CapabilityLibrary: CuteType.FC<Props> = ({ embedded }) => {
                 </div>
                 <Button
                   type="button"
-                  className="workspace-admin-primary"
+                  variant="action"
                   onClick={() => {
                     setMcpForm(createDefaultMcpForm());
                     setMcpOpen(true);
@@ -500,6 +591,16 @@ const CapabilityLibrary: CuteType.FC<Props> = ({ embedded }) => {
                         type="button"
                         variant="ghost"
                         size="icon-sm"
+                        onClick={() => void openPromptCatalog(m.mcpId)}
+                        aria-label={`查看 MCP ${m.mcpId} 的 Prompts`}
+                        title="Prompts 与 Completion"
+                      >
+                        <FileText className="h-4 w-4" />
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon-sm"
                         onClick={() => {
                           setMcpForm({ ...m });
                           setMcpOpen(true);
@@ -512,9 +613,7 @@ const CapabilityLibrary: CuteType.FC<Props> = ({ embedded }) => {
                       </Button>
                       <Button
                         type="button"
-                        variant="ghost"
-                        size="icon-sm"
-                        className="workspace-admin-danger"
+                        variant="danger-ghost" size="icon-sm"
                         onClick={() => onDeleteMcp(m.mcpId)}
                         disabled={readOnly}
                         aria-label={`删除 MCP ${m.mcpId}`}
@@ -611,7 +710,7 @@ const CapabilityLibrary: CuteType.FC<Props> = ({ embedded }) => {
             </Button>
             <Button
               type="button"
-              className="workspace-admin-primary"
+              variant="action"
               disabled={!zipPreview || saving}
               onClick={() => void onUploadZip()}
             >
@@ -667,7 +766,7 @@ const CapabilityLibrary: CuteType.FC<Props> = ({ embedded }) => {
             </Button>
             <Button
               type="button"
-              className="workspace-admin-primary"
+              variant="action"
               disabled={saving}
               onClick={() => void onPasteCreate()}
             >
@@ -701,7 +800,7 @@ const CapabilityLibrary: CuteType.FC<Props> = ({ embedded }) => {
             </Button>
             <Button
               type="button"
-              className="workspace-admin-primary"
+              variant="action"
               disabled={saving}
               onClick={() => void onImportUrl()}
             >
@@ -712,6 +811,148 @@ const CapabilityLibrary: CuteType.FC<Props> = ({ embedded }) => {
       </Dialog>
 
       {/* mcp form */}
+      <Dialog open={promptOpen} onOpenChange={setPromptOpen}>
+        <DialogContent className="max-h-[88vh] max-w-2xl overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>MCP Prompts</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4 py-2">
+            <div className="rounded-lg border border-[var(--chat-border)] bg-[var(--chat-surface-soft)] p-3 text-ui-caption">
+              <div className="font-medium">{promptMcpId}</div>
+              <div className="mt-1 text-[var(--chat-text-soft)]">
+                状态：{promptRuntime?.state || "UNKNOWN"}
+                {promptRuntime?.negotiatedProtocol
+                  ? ` · ${promptRuntime.negotiatedProtocol}`
+                  : ""}
+                {promptRuntime?.capabilities?.length
+                  ? ` · 能力 ${promptRuntime.capabilities.join(", ")}`
+                  : ""}
+              </div>
+              {promptRuntime?.cooldownRetryAt ? (
+                <div className="mt-1 text-[var(--color-warning)]">
+                  冷却至 {promptRuntime.cooldownRetryAt}
+                </div>
+              ) : null}
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="text-ui-caption">
+                Prompt
+                <select
+                  className="workspace-admin-select mt-1 w-full"
+                  value={promptName}
+                  onChange={(event) => {
+                    setPromptName(event.target.value);
+                    setPromptResult(null);
+                    setCompletionValues([]);
+                  }}
+                >
+                  {prompts.map((prompt) => (
+                    <option key={prompt.name} value={prompt.name}>
+                      {prompt.title || prompt.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="text-ui-caption">
+                参数 JSON
+                <Textarea
+                  className="mt-1 min-h-20 font-mono text-ui-caption"
+                  value={promptArgsJson}
+                  onChange={(event) => setPromptArgsJson(event.target.value)}
+                />
+              </label>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                variant="action"
+                disabled={promptLoading || !promptName}
+                onClick={() => void onPreviewPrompt()}
+              >
+                {promptLoading ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <FileText className="h-4 w-4" />
+                )}
+                使用参数预览
+              </Button>
+              <span className="text-ui-caption text-[var(--chat-text-soft)]">
+                只做显式预览，不会自动拼入系统提示词
+              </span>
+            </div>
+
+            {promptResult ? (
+              <div className="rounded-lg border border-[var(--chat-border)] bg-[var(--chat-surface)] p-3">
+                <div className="text-ui-caption font-medium">
+                  {promptResult.promptName}
+                </div>
+                {promptResult.description ? (
+                  <div className="mt-1 text-ui-caption text-[var(--chat-text-soft)]">
+                    {promptResult.description}
+                  </div>
+                ) : null}
+                <pre className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap break-words font-mono text-ui-xs">
+                  {promptResult.messagesJson}
+                </pre>
+              </div>
+            ) : null}
+
+            <div className="rounded-lg border border-dashed border-[var(--chat-border)] p-3">
+              <div className="mb-2 text-ui-caption font-medium">
+                Completion 参数建议
+              </div>
+              <div className="grid gap-2 sm:grid-cols-[1fr_1fr_auto]">
+                <Input
+                  value={completionArgument}
+                  onChange={(event) =>
+                    setCompletionArgument(event.target.value)
+                  }
+                  placeholder="argumentName"
+                />
+                <Input
+                  value={completionValue}
+                  onChange={(event) => setCompletionValue(event.target.value)}
+                  placeholder="value prefix"
+                />
+                <Button
+                  type="button"
+                  variant="action-outline"
+                  disabled={promptLoading || !promptName}
+                  onClick={() => void onCompletePromptArgument()}
+                >
+                  获取建议
+                </Button>
+              </div>
+              {completionValues.length ? (
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  {completionValues.map((value) => (
+                    <button
+                      key={value}
+                      type="button"
+                      className="rounded-full border border-[var(--chat-border)] px-2 py-1 font-mono text-ui-xs"
+                      onClick={() => setCompletionValue(value)}
+                    >
+                      {value}
+                    </button>
+                  ))}
+                </div>
+              ) : null}
+            </div>
+          </div>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setPromptOpen(false)}
+            >
+              关闭
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
       <Dialog open={mcpOpen} onOpenChange={setMcpOpen}>
         <DialogContent className="max-w-lg overflow-hidden">
           <DialogHeader>
@@ -782,6 +1023,77 @@ const CapabilityLibrary: CuteType.FC<Props> = ({ embedded }) => {
                 }
               />
             </label>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="text-ui-caption">
+                客户端作用域
+                <select
+                  className="mt-1 flex h-9 w-full rounded-md border border-[var(--chat-border)] px-3 text-ui-caption"
+                  value={mcpForm.clientScope || "SHARED"}
+                  disabled={mcpFormLocked}
+                  onChange={(e) =>
+                    setMcpForm((f) => ({
+                      ...f,
+                      clientScope: e.target.value as McpRecord["clientScope"],
+                    }))
+                  }
+                >
+                  <option value="SHARED">SHARED</option>
+                  <option value="PER_REQUEST">PER_REQUEST</option>
+                  <option value="CUSTOM">CUSTOM</option>
+                </select>
+              </label>
+              <label className="text-ui-caption">
+                失败冷却（秒）
+                <Input
+                  className="mt-1"
+                  type="number"
+                  min={0}
+                  value={mcpForm.cooldownSeconds ?? 60}
+                  disabled={mcpFormLocked}
+                  onChange={(e) =>
+                    setMcpForm((f) => ({
+                      ...f,
+                      cooldownSeconds: Math.max(0, Number(e.target.value) || 0),
+                    }))
+                  }
+                />
+              </label>
+            </div>
+            <div className="text-ui-caption">
+              必需能力
+              <div className="mt-2 flex flex-wrap gap-x-5 gap-y-2">
+                {(["TOOLS", "RESOURCES", "PROMPTS", "COMPLETIONS"] as const).map(
+                  (capability) => {
+                    const checked = (
+                      mcpForm.requiredCapabilities || []
+                    ).includes(capability);
+                    return (
+                      <label
+                        key={capability}
+                        className="flex items-center gap-2 text-ui-caption"
+                      >
+                        <Checkbox
+                          checked={checked}
+                          disabled={mcpFormLocked}
+                          onCheckedChange={(next) =>
+                            setMcpForm((f) => {
+                              const current = f.requiredCapabilities || [];
+                              return {
+                                ...f,
+                                requiredCapabilities: next
+                                  ? [...current, capability]
+                                  : current.filter((item) => item !== capability),
+                              };
+                            })
+                          }
+                        />
+                        {capability}
+                      </label>
+                    );
+                  },
+                )}
+              </div>
+            </div>
             <div className="flex items-center gap-2">
               <span className="text-ui-caption">启用</span>
               <Switch
@@ -806,7 +1118,7 @@ const CapabilityLibrary: CuteType.FC<Props> = ({ embedded }) => {
             </Button>
             <Button
               type="button"
-              className="workspace-admin-primary"
+              variant="action"
               disabled={saving || mcpFormLocked}
               onClick={() => void onSaveMcp()}
             >

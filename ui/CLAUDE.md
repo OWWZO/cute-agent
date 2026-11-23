@@ -6,7 +6,7 @@
 
 ## 设计规范（唯一来源）
 
-**所有 UI 改动前先读根目录 [`../DESIGN.md`](../DESIGN.md)。** 它是本项目设计规范的唯一来源，
+**所有 UI 改动前先读 [`../docs/product/DESIGN.md`](../docs/product/DESIGN.md)。** 它是本项目设计规范的唯一来源，
 包含排版、色彩、分层、阴影、圆角、间距、动效、无障碍的完整规则，以及
 「适配决策记录」——明确列出哪些 Apple 做法采纳、哪些弃用及理由。
 
@@ -17,6 +17,18 @@
 2. **动效参数只来自 `src/lib/motion.ts`** —— 禁 `duration-[160ms]`、`ease-[cubic-bezier(...)]`、
    内联 `transition={{ duration: 0.18 }}`；同样由 `check:tokens` 拦截。
 3. **结构面不加半透明** —— 侧栏、主内容区、卡片用实色；毛玻璃只给真浮层（抽屉、sticky 栏、下拉）。
+4. **className 合并只走 `@/lib/utils` 的 `cn`** —— 禁止从 npm 包 `cn` 导入；
+   它使用另一套预编译合并表，不认识 `text-ui-*` / `text-display-*`，会让覆盖顺序不一致。
+   由 `pnpm check:tokens` 拦截。
+5. **交互色与中性 hover 分开命名** —— 产品交互蓝是 `--color-action*`（`--chat-accent` 是它的别名）；
+   Tailwind 的 `accent` 只表示 shadcn 的中性 hover 面。不要再用 `--color-accent` 表达品牌色：
+   它由 `@theme` 映射到 `--accent`，两者混用会让主色依赖声明顺序、随时可能变灰。
+6. **应用自有 CSS 必须落在 cascade layer** —— 第三方皮肤用 `@import ... layer(components)`；
+   不要直接 `import "./x.css"` 引入未分层样式。未分层规则会无条件压过 Tailwind utilities，
+   这正是历史上“改样式没反应”的根源。OpenUI 是智能体独立的渲染面，保持自己的样式作用域，
+   不并入本应用的层级体系。
+   历史组件皮肤统一放在 `src/styles/global-legacy.css` 的 `@layer legacy`
+   （最后声明，等价于原来的未分层优先级），不要再回填到 `global.css`。
 
 进度以 [`APPLE-GRADE-CHECKLIST.md`](./APPLE-GRADE-CHECKLIST.md) 为准：每轮只推进一个界面，
 改完即更新状态（待办 / 进行中 / 已验收）。
@@ -98,9 +110,7 @@ ui/
 │   │
 │   └── assets/             # 静态资源
 │       ├── icon/           # 文件类型图标（pdf、docx、excel 等）
-│       ├── relayFonts/     # 自定义 iconfont 图标字体
 │       └── styles/         # 样式文件
-│           ├── RelayIcon.css       # 图标字体 CSS
 │           ├── common.css          # 公共样式
 │           └── github-markdown.css # Markdown 渲染样式（GitHub 风格）
 │

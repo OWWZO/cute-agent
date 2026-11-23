@@ -595,14 +595,6 @@ export function findWorkspaceFileByPath(
   return suffixHit;
 }
 
-/** 从产物文件取可读 URL（预览优先，其次原文件）。 */
-export function workspaceFileUrl(
-  file?: Pick<CHAT.TFile, "previewUrl" | "url" | "downloadUrl"> | null
-): string {
-  if (!file) return "";
-  return file.previewUrl || file.url || file.downloadUrl || "";
-}
-
 function compareTreeNodes(left: WorkspaceTreeNode, right: WorkspaceTreeNode): number {
   if (left.kind !== right.kind) {
     return left.kind === "dir" ? -1 : 1;

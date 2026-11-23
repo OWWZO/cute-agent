@@ -1,29 +1,13 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
-  ArrowUpIcon,
-  ListTodo,
-  NetworkIcon,
-} from "lucide-react";
-
-import { AI_CHAT_FLOATING_CLASS } from "@/components/ai-elements/aiChatSurfaceClass";
-import {
   PromptInput,
-  PromptInputAddAttachmentsButton,
   type PromptInputAttachmentError,
   type PromptInputAttachmentItem,
   PromptInputAttachments,
   PromptInputBody,
-  PromptInputFooter,
-  PromptInputSubmit,
   PromptInputTextarea,
-  PromptInputTools,
 } from "@/components/ai-elements/prompt-input";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-} from "@/components/ui/tooltip";
+import { TooltipProvider } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import {
@@ -32,21 +16,16 @@ import {
 } from "@/utils/suggestedPrompts";
 import type { CollaborationMode } from "@/utils/agentMode";
 import UploadAttachmentChip from "./UploadAttachmentChip";
-import {
-  catalogApi,
-  type CatalogModelRecord,
-} from "@/services/catalog";
-import ContextRing, { type ContextUsageView } from "./ContextRing";
-import ModelPicker from "./ModelPicker";
-import ThinkingToggle, { type ThinkingEffort } from "./ThinkingToggle";
-import BrowserRelayChip from "./BrowserRelayChip";
-import AgentBrowserChip from "./AgentBrowserChip";
-import SubAgentsChip from "./SubAgentsChip";
+import type { ContextUsageView } from "./ContextRing";
+import type { ThinkingEffort } from "./ThinkingToggle";
 import { buildSubmitPayload } from "./inputMode";
 import { useAttachmentUploads } from "./useAttachmentUploads";
 import PromptContextChips from "./PromptContextChips";
 import { useComposerPromptContexts } from "@/hooks/useComposerPromptContexts";
 import { serializeComposerPromptContexts } from "@/lib/promptContexts";
+import ComposerFooter from "./ComposerFooter";
+import { shouldShowPlanToggle } from "./composerMode";
+import { useComposerModelCatalog } from "./useComposerModelCatalog";
 
 type Props = {
   sessionId: string;
@@ -111,14 +90,6 @@ export function shouldHandleComposerEnter(event: {
   return event.key === "Enter" && !event.shiftKey;
 }
 
-const toolBtnClassName = (active?: boolean, disabled?: boolean) =>
-  cn(
-    "cute-composer-tool inline-flex h-8 max-w-full items-center gap-1 rounded-md px-2 text-ui-base font-medium transition-colors",
-    "text-foreground hover:bg-hover",
-    active && "text-foreground",
-    disabled && "cursor-not-allowed opacity-45 hover:bg-transparent hover:text-foreground"
-  );
-
 const GeneralInput: CuteType.FC<Props> = (props) => {
   const {
     sessionId,
@@ -157,10 +128,6 @@ const GeneralInput: CuteType.FC<Props> = (props) => {
   const [question, setQuestion] = useState(() =>
     draftValue.slice(0, MAX_QUERY_CHARS)
   );
-  const [modelMenuOpen, setModelMenuOpen] = useState(false);
-  const [thinkingMenuOpen, setThinkingMenuOpen] = useState(false);
-  const [models, setModels] = useState<CatalogModelRecord[]>([]);
-  const [selectedModel, setSelectedModel] = useState<string>("");
   // 库值为 null（用户从未在这个会话显式选过）时回退到默认；组件按 sessionId 有 key，
   // 切换会话即重新挂载，初始值读到的就是当前会话的库值。
   const [thinking, setThinking] = useState(() => sessionThinking ?? true);
@@ -187,55 +154,15 @@ const GeneralInput: CuteType.FC<Props> = (props) => {
     addAttachmentUploads,
   } = useAttachmentUploads(sessionId);
   const promptContexts = useComposerPromptContexts(sessionId);
+  const {
+    models,
+    selectedModel,
+    handleModelChange,
+    currentModelMeta,
+    supportsThinking,
+  } = useComposerModelCatalog(sessionId, sessionModel);
 
   const isDataAgent = product?.type === "dataAgent";
-
-  const modelStorageKey = `cute:selected-model:${sessionId}`;
-
-  useEffect(() => {
-    // 目录失败不阻断对话；空列表表示使用后端默认模型。
-    void catalogApi
-      .listModels()
-      .then((list) => {
-        const enabledByModelId = new Map<string, CatalogModelRecord>();
-        if (Array.isArray(list)) {
-          for (const model of list) {
-            if (
-              (model.status ?? 1) !== 1 ||
-              enabledByModelId.has(model.modelId)
-            ) {
-              continue;
-            }
-            enabledByModelId.set(model.modelId, model);
-          }
-        }
-        const enabled = Array.from(enabledByModelId.values());
-        setModels(enabled);
-        setSelectedModel(() => {
-          // 库值优先（用户上次在这个会话用的模型），其次 sessionStorage，最后目录第一个。
-          // 库值也必须通过 enabled 校验——模型可能已被下架。
-          const candidates = [sessionModel, window.sessionStorage.getItem(modelStorageKey) || ""];
-          for (const candidate of candidates) {
-            if (candidate && enabled.some((m) => m.modelId === candidate || m.modelName === candidate)) {
-              return candidate;
-            }
-          }
-          const fallback = enabled[0]?.modelId || "";
-          if (fallback) {
-            window.sessionStorage.setItem(modelStorageKey, fallback);
-          }
-          return fallback;
-        });
-      })
-      .catch(() => {
-        setModels([]);
-      });
-  }, [modelStorageKey, sessionModel]);
-
-  const handleModelChange = (modelId: string) => {
-    setSelectedModel(modelId);
-    window.sessionStorage.setItem(modelStorageKey, modelId);
-  };
 
   const hasUploadingAttachment = attachmentOrder.some((id) => {
     const status = attachmentUploads[id]?.status;
@@ -261,15 +188,11 @@ const GeneralInput: CuteType.FC<Props> = (props) => {
     !hasUploadingAttachment &&
     !hasFailedAttachment;
   const canSubmit = canSend || canInject;
-  const showPlanToggle =
-    !showBtn && !isDataAgent && collaborationMode === "cluster";
-
-  const currentModelMeta = models.find(
-    (m) => m.modelId === selectedModel || m.modelName === selectedModel
-  );
-  const supportsThinking =
-    (currentModelMeta?.supportsThinking ?? 0) === 1 ||
-    /grok|o1|o3|reason|r1/i.test(currentModelMeta?.modelName || selectedModel);
+  const showPlanToggle = shouldShowPlanToggle({
+    showBtn,
+    isDataAgent,
+    collaborationMode,
+  });
 
   useEffect(() => {
     const nextDraft = draftValue.slice(0, MAX_QUERY_CHARS);
@@ -470,43 +393,6 @@ const GeneralInput: CuteType.FC<Props> = (props) => {
     event.currentTarget.form?.requestSubmit();
   };
 
-  const renderSubmitControl = () => {
-    if (!busy || onInject) {
-      return (
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <PromptInputSubmit
-              className={cn(
-                "cute-send-btn relative flex size-8 items-center justify-center rounded-full border-0 p-0 shadow-none transition-opacity",
-                "bg-primary text-primary-foreground hover:bg-primary/80",
-                "disabled:cursor-not-allowed disabled:bg-primary disabled:text-primary-foreground disabled:opacity-45"
-              )}
-              disabled={!canSubmit}
-              variant="ghost"
-            >
-              <ArrowUpIcon className="size-[15px] stroke-[2.25]" />
-            </PromptInputSubmit>
-          </TooltipTrigger>
-          <TooltipContent className={AI_CHAT_FLOATING_CLASS} side="top">
-            {busy && onInject ? "发送指导（注入当前任务）" : "发送"}
-          </TooltipContent>
-        </Tooltip>
-      );
-    }
-    if (busy) {
-      return (
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <span className="sr-only">任务进行中</span>
-          </TooltipTrigger>
-          <TooltipContent className={AI_CHAT_FLOATING_CLASS} side="top">
-            任务进行中
-          </TooltipContent>
-        </Tooltip>
-      );
-    }
-  };
-
   return (
     <TooltipProvider>
       <div className="w-full" ref={inputShellRef}>
@@ -577,136 +463,42 @@ const GeneralInput: CuteType.FC<Props> = (props) => {
             ) : null}
           </PromptInputBody>
 
-          <PromptInputFooter className="cute-composer-footer items-center justify-between gap-2 px-2.5 pb-2 pt-0.5">
-            <PromptInputTools className="cute-composer-tools cute-composer-tools-left min-w-0 flex-1 flex-wrap items-center gap-0.5">
-              <PromptInputAddAttachmentsButton
-                label="上传附件，可一次多选"
-                size="icon-sm"
-                variant="ghost"
-                disabled={disabled}
-                className="cute-composer-icon-button h-8 w-8 rounded-md border-0 bg-transparent text-foreground-subtle shadow-none ring-0 hover:bg-hover hover:text-foreground focus-visible:ring-3 focus-visible:ring-[var(--color-accent-soft)]"
-              />
-
-              <BrowserRelayChip disabled={disabled} />
-              <AgentBrowserChip disabled={disabled} />
-              <SubAgentsChip
-                count={subAgentCount}
-                runningCount={subAgentRunningCount}
-                disabled={disabled}
-                onOpen={onOpenSubAgents}
-              />
-
-              {showPlanToggle ? (
-                <button
-                  type="button"
-                  aria-pressed={forcePlanMode}
-                  disabled={disabled || busy}
-                  className={cn(
-                    toolBtnClassName(false, disabled || busy),
-                    forcePlanMode &&
-                      "bg-brand text-foreground-inverse hover:bg-brand/90 hover:text-foreground-inverse"
-                  )}
-                  title={
-                    busy
-                      ? "任务进行中，指导不会进入计划模式"
-                      : "本轮先规划再执行，发送后复位"
-                  }
-                  onClick={() => setForcePlanMode((value) => !value)}
-                >
-                  <ListTodo className="size-3.5 shrink-0" />
-                  <span className="truncate">计划</span>
-                </button>
-              ) : null}
-
-              {showBtn ? (
-                <>
-                  <button
-                    type="button"
-                    aria-pressed={collaborationMode === "cluster"}
-                    disabled={disabled || collaborationLocked}
-                    className={cn(
-                      toolBtnClassName(
-                        collaborationMode === "cluster",
-                        disabled || collaborationLocked
-                      ),
-                      collaborationMode === "cluster" &&
-                        "bg-brand text-foreground-inverse hover:bg-brand/90 hover:text-foreground-inverse"
-                    )}
-                    title={
-                      collaborationLocked
-                        ? "当前会话已绑定协作模式，请新建会话后切换"
-                        : "由通用协调者统一调度多个智能体"
-                    }
-                    onClick={() => {
-                      const nextMode =
-                        collaborationMode === "cluster" ? "normal" : "cluster";
-                      onCollaborationModeChange?.(nextMode);
-                      if (nextMode === "normal") {
-                        setForcePlanMode(false);
-                      }
-                    }}
-                  >
-                    <NetworkIcon className="size-3.5 shrink-0" />
-                    <span className="truncate">集群模式</span>
-                  </button>
-                  <ThinkingToggle
-                    supported={supportsThinking}
-                    thinking={thinking}
-                    effort={thinkingEffort}
-                    disabled={disabled}
-                    open={thinkingMenuOpen}
-                    onOpenChange={setThinkingMenuOpen}
-                    triggerClassName={toolBtnClassName}
-                    onChange={(on, effort) => {
-                      setThinking(on);
-                      setThinkingEffort(effort);
-                    }}
-                  />
-                </>
-              ) : null}
-
-              {/* 模型选择不属于「高级工具条」：主会话输入框也要能选，
-                  否则用户只能吃后端默认模型。空列表时组件渲染禁用态触发器。 */}
-              <ModelPicker
-                models={models}
-                value={selectedModel}
-                onChange={handleModelChange}
-                disabled={disabled}
-                open={modelMenuOpen}
-                onOpenChange={setModelMenuOpen}
-                triggerClassName={toolBtnClassName}
-              />
-            </PromptInputTools>
-
-            <PromptInputTools className="cute-composer-tools cute-composer-tools-right ml-auto shrink-0 items-center gap-1.5 self-end">
-              <ContextRing
-                usage={contextUsage}
-                contextWindow={currentModelMeta?.contextWindow}
-              />
-              {busy && onStop ? (
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <button
-                      type="button"
-                      className="cute-composer-stop group relative flex size-8 items-center justify-center rounded-full border border-destructive bg-surface p-0 text-destructive transition-[background-color,border-color,color,transform] duration-150 hover:bg-destructive hover:text-destructive-foreground active:scale-[0.92]"
-                      onClick={(event) => {
-                        event.preventDefault();
-                        event.stopPropagation();
-                        onStop();
-                      }}
-                      aria-label="停止"
-                    >
-                      <span className="block size-2.5 rounded-xs bg-current" />
-                    </button>
-                  </TooltipTrigger>
-                  <TooltipContent className={AI_CHAT_FLOATING_CLASS} side="top">
-                    停止
-                  </TooltipContent>
-                </Tooltip>
-              ) : null}
-              {renderSubmitControl()}
-            </PromptInputTools>
-          </PromptInputFooter>
+          <ComposerFooter
+            disabled={disabled}
+            busy={busy}
+            showBtn={showBtn}
+            isDataAgent={isDataAgent}
+            collaborationMode={collaborationMode}
+            collaborationLocked={collaborationLocked}
+            onCollaborationModeChange={(nextMode) => {
+              onCollaborationModeChange?.(nextMode);
+              if (nextMode === "normal") {
+                setForcePlanMode(false);
+              }
+            }}
+            forcePlanMode={forcePlanMode}
+            onToggleForcePlanMode={() =>
+              setForcePlanMode((value) => !value)
+            }
+            thinking={thinking}
+            thinkingEffort={thinkingEffort}
+            supportsThinking={supportsThinking}
+            onThinkingChange={(on, effort) => {
+              setThinking(on);
+              setThinkingEffort(effort);
+            }}
+            models={models}
+            selectedModel={selectedModel}
+            onModelChange={handleModelChange}
+            contextUsage={contextUsage}
+            contextWindow={currentModelMeta?.contextWindow}
+            canSubmit={canSubmit}
+            hasInject={Boolean(onInject)}
+            onStop={onStop}
+            subAgentCount={subAgentCount}
+            subAgentRunningCount={subAgentRunningCount}
+            onOpenSubAgents={onOpenSubAgents}
+          />
         </PromptInput>
       </div>
     </TooltipProvider>

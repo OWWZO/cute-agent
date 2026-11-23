@@ -116,7 +116,7 @@ export default function QrBindDialog({
         ) : null}
 
         {qrUrl ? (
-          <p className="mt-3 break-all text-center text-[11px] text-muted-foreground">
+          <p className="mt-3 break-all text-center text-ui-sm text-muted-foreground">
             扫码失败可复制链接在手机 QQ 打开：{qrUrl}
           </p>
         ) : null}

@@ -14,6 +14,7 @@ import {
   isRunFinalStatus,
   isRunFinalTimelineItem,
 } from "@/utils/timeline/timelineStore";
+import { timelineItemsToReplayFrames } from "@/utils/timelineItems";
 import { applyTimelineSourcesToChat } from "./timelineProjection";
 
 export type BuildSessionTimelineRoundsInput = {
@@ -23,10 +24,56 @@ export type BuildSessionTimelineRoundsInput = {
   pendingRun?: { requestId: string; query: string } | null;
   fallbackQuery?: string;
   includeFallbackRun?: boolean;
+  isClusterMode?: boolean;
 };
 
 function asText(value: unknown): string {
   return typeof value === "string" ? value.trim() : "";
+}
+
+function asRecord(value: unknown): Record<string, unknown> | undefined {
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? value as Record<string, unknown>
+    : undefined;
+}
+
+/**
+ * run-final 缺失时，最后一段已经完成的助手正文就是用户能看到的回复。
+ * 只接受 moreRounds=false 的 agent_stream，避免把中间轮发言误当成终答。
+ */
+function resolveAssistantStreamConclusion(
+  source?: SessionRunTimelineSource
+): string {
+  if (!source) {
+    return "";
+  }
+  const canonicalFrames = timelineItemsToReplayFrames(source.items);
+  const frames = canonicalFrames.length
+    ? canonicalFrames
+    : source.replayFrames || [];
+  let conclusion = "";
+  for (const frame of frames) {
+    const eventData = asRecord(frame.resultMap?.eventData);
+    const resultMap = asRecord(eventData?.resultMap);
+    if (resultMap?.messageType !== "agent_stream" || resultMap.moreRounds === true) {
+      continue;
+    }
+    const parentId = String(
+      resultMap.parentToolUseId
+      || resultMap.parentToolCallId
+      || eventData?.parentToolUseId
+      || eventData?.parentToolCallId
+      || ""
+    ).trim();
+    if (parentId) {
+      continue;
+    }
+    const text = asText(resultMap.result) || asText(resultMap.taskSummary);
+    if (text) {
+      conclusion = text;
+    }
+  }
+  return conclusion;
 }
 
 function createSessionRunShell(
@@ -123,12 +170,19 @@ function applyLegacySummaryConclusion(
 function applySourceFallbackConclusion(
   chat: CHAT.ChatItem,
   run: ConversationRunSummary,
-  statusValue?: string
+  statusValue?: string,
+  source?: SessionRunTimelineSource
 ) {
-  if (chat.conclusion || !isRunFinalStatus(normalizeRunStatus(statusValue || run.status))) {
+  if (chat.conclusion) {
     return;
   }
-  const summary = asText(run.finalSummaryText) || asText(run.finalSummaryPreview);
+  const terminal = isRunFinalStatus(normalizeRunStatus(statusValue || run.status));
+  const streamConclusion = resolveAssistantStreamConclusion(source);
+  const summary = terminal
+    ? asText(run.finalSummaryText)
+      || asText(run.finalSummaryPreview)
+      || streamConclusion
+    : streamConclusion;
   if (!summary) {
     return;
   }
@@ -166,6 +220,7 @@ export function buildSessionTimelineChat(input: {
   agentType?: CHAT.ChatItem["agentType"];
   settleResultMetadata?: boolean;
   isolatedSession?: boolean;
+  isClusterMode?: boolean;
 }): CHAT.ChatItem {
   const {
     sessionId,
@@ -175,6 +230,7 @@ export function buildSessionTimelineChat(input: {
     agentType,
     settleResultMetadata = false,
     isolatedSession = true,
+    isClusterMode = false,
   } = input;
   const chat = createSessionRunShell(
     sessionId,
@@ -194,12 +250,12 @@ export function buildSessionTimelineChat(input: {
       settleResultMetadata,
       isolatedSession,
     });
-    applySourceFallbackConclusion(chat, run, sourceStatus);
+    applySourceFallbackConclusion(chat, run, sourceStatus, source);
   } else {
     legacyConclusion = applyLegacySummaryConclusion(chat, run);
   }
   applyRunMetadata(chat, source?.status || run.status, run);
-  const derived = buildConversationTaskData(chat, false).currentChat;
+  const derived = buildConversationTaskData(chat, isClusterMode).currentChat;
   if (source) {
     const derivedConclusion = derived.conclusion;
     derived.conclusion = explicitConclusion
@@ -220,7 +276,8 @@ export function buildSessionTimelineChat(input: {
  */
 export function projectChatWithTimelineSource(
   chat: CHAT.ChatItem,
-  source: SessionRunTimelineSource
+  source: SessionRunTimelineSource,
+  isClusterMode = false
 ): CHAT.ChatItem {
   const base: CHAT.ChatItem = {
     ...chat,
@@ -247,7 +304,25 @@ export function projectChatWithTimelineSource(
   const hasCanonicalFinal =
     (source.items || []).some(isRunFinalTimelineItem)
     || (source.replayFrames || []).some(isRunFinalReplayFrame);
-  const derived = buildConversationTaskData(base, false).currentChat;
+  const sourceStatus = source.status || chat.metrics?.status;
+  applySourceFallbackConclusion(
+    base,
+    {
+      requestId: chat.requestId || "",
+      status: sourceStatus || "",
+      hasReplay: false,
+    },
+    sourceStatus,
+    source
+  );
+  const derived = buildConversationTaskData(base, isClusterMode).currentChat;
+  const derivedConclusion = derived.conclusion;
+  const conclusion = hasCanonicalFinal
+    ? explicitConclusion
+    : chat.conclusion
+      || (derivedConclusion?.messageType === "task_summary"
+        ? undefined
+        : derivedConclusion);
   return {
     ...chat,
     tasks: derived.tasks,
@@ -255,7 +330,7 @@ export function projectChatWithTimelineSource(
     response: derived.response,
     // 终答是 run 的最后一个 committed item，可能晚于工具卡和聊天终态。
     // run-final 尚未到达时保留控制流已经拿到的结论，避免用半条时间线覆盖它。
-    conclusion: hasCanonicalFinal ? explicitConclusion : chat.conclusion,
+    conclusion,
     timeline: derived.timeline,
     multiAgent: {
       ...(chat.multiAgent || {}),
@@ -286,6 +361,7 @@ export function buildSessionTimelineRounds(
     pendingRun,
     fallbackQuery,
     includeFallbackRun = true,
+    isClusterMode = false,
   } = input;
   const runs: ConversationRunSummary[] = Array.isArray(history?.runs)
     ? history.runs.map((run) => ({ ...run }))
@@ -333,6 +409,7 @@ export function buildSessionTimelineRounds(
       sessionId,
       run: fallbackRun,
       fallbackQuery,
+      isClusterMode,
     })];
   }
   return runs.map((run, index) => buildSessionTimelineChat({
@@ -340,6 +417,7 @@ export function buildSessionTimelineRounds(
     run,
     source: sources?.[run.requestId],
     fallbackQuery: index === 0 ? fallbackQuery : undefined,
+    isClusterMode,
   }));
 }
 

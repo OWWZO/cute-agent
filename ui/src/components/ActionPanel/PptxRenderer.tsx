@@ -222,8 +222,8 @@ function RenderedPage({
                   className={cn(
                     "pointer-events-auto absolute border outline-none transition-colors",
                     selected
-                      ? "border-primary bg-accent/30"
-                      : "border-transparent bg-transparent hover:border-primary hover:bg-accent/20"
+                      ? "border-primary bg-hover/30"
+                      : "border-transparent bg-transparent hover:border-primary hover:bg-hover/20"
                   )}
                   style={{
                     left: element.bounds.x,

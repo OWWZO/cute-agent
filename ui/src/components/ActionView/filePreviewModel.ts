@@ -25,19 +25,6 @@ const FILE_PREVIEW_MESSAGE_TYPES: readonly string[] = [
 /** 摘要 / 最终结果不是普通产物 tab，预览列表一律排除。 */
 const NON_ARTIFACT_MESSAGE_TYPES: readonly string[] = ["task_summary", "result"];
 
-export interface PreviewRendererFlags {
-  useFile?: boolean;
-  useHtml?: boolean;
-  useExcel?: boolean;
-  useImage?: boolean;
-  useSvg?: boolean;
-  useMedia?: boolean;
-  usePdf?: boolean;
-  useDocx?: boolean;
-  useLegacyDoc?: boolean;
-  useWord?: boolean;
-}
-
 export function filterPreviewTaskList(taskList?: PanelItemType[]) {
   // 摘要/最终结果不是普通产物 tab；深搜只保留允许展示 workspace 的阶段。
   return (taskList || []).filter(
@@ -125,25 +112,6 @@ export function resolvePreviewLeadingIcon(
   const stage = resolveDeepSearchStage(resolveTaskResultMap(taskItem).messageType);
   // 与左侧预览同一份阶段判定，避免深搜加阶段时前导图标漂移。
   return shouldRenderDeepSearchPreview(stage) ? "search" : undefined;
-}
-
-export function resolvePreviewCanPreview(
-  flags: PreviewRendererFlags | undefined,
-  artifactMissing: boolean
-) {
-  // 缺少 artifact 时即使 message type 支持，也不能打开空预览面板。
-  return !artifactMissing && Boolean(
-    flags?.useFile ||
-      flags?.useHtml ||
-      flags?.useExcel ||
-      flags?.useImage ||
-      flags?.useSvg ||
-      flags?.useMedia ||
-      flags?.usePdf ||
-      flags?.useDocx ||
-      flags?.useLegacyDoc ||
-      flags?.useWord
-  );
 }
 
 export function resolvePreviewTaskRenderKey(

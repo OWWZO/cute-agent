@@ -6,14 +6,18 @@ import {
   createConversationDraftController,
   isContentlessRunChat,
   isSessionControlPackage,
+  replaceChatAtIndex,
+  resolveLatestContextUsage,
+} from "./useConversationStream";
+import {
   planEmptyStreamClose,
   planFollowIdleReplay,
   planObservationClose,
   planRootResultLoading,
-  replaceChatAtIndex,
-  resolveLatestContextUsage,
+  resolveFollowInitialEventSeq,
   resolveRunReplayState,
-} from "./useConversationStream";
+  shouldMarkStreamGap,
+} from "./stream/plans";
 import {
   planBackgroundCardRefresh,
   resolveActionPanelVisibility,
@@ -90,6 +94,59 @@ describe("useConversationStream helpers", () => {
       timeline: [{}]
     } as unknown as CHAT.ChatItem;
     expect(isContentlessRunChat(withTimeline)).toBe(false);
+  });
+
+  it("全量回放期间序号跳档不按丢包处理", () => {
+    expect(
+      shouldMarkStreamGap({
+        acceptReplayedHistory: true,
+        isTargetFrame: true,
+        lastEventSeq: 9,
+        eventSeq: 100,
+      })
+    ).toBe(false);
+  });
+
+  it("实时续接仍会检测真正的序号跳档", () => {
+    expect(
+      shouldMarkStreamGap({
+        acceptReplayedHistory: false,
+        isTargetFrame: true,
+        lastEventSeq: 9,
+        eventSeq: 100,
+      })
+    ).toBe(true);
+    expect(
+      shouldMarkStreamGap({
+        acceptReplayedHistory: false,
+        isTargetFrame: false,
+        lastEventSeq: 9,
+        eventSeq: 100,
+      })
+    ).toBe(false);
+  });
+
+  it("续接使用本次实际应用到的游标，而不是刷新前的旧水位", () => {
+    expect(
+      resolveFollowInitialEventSeq({
+        acceptReplayedHistory: false,
+        appliedCursor: 9,
+        storedCursor: 1200,
+      })
+    ).toBe(9);
+    expect(
+      resolveFollowInitialEventSeq({
+        acceptReplayedHistory: false,
+        storedCursor: 1200,
+      })
+    ).toBe(1200);
+    expect(
+      resolveFollowInitialEventSeq({
+        acceptReplayedHistory: true,
+        appliedCursor: 9,
+        storedCursor: 1200,
+      })
+    ).toBe(0);
   });
 
   it("会话级控制帧不依赖 requestId 路由", () => {

@@ -20,6 +20,7 @@ import {
   type TaskReviewEvidenceIndexEntry,
 } from "@/services/taskReview";
 import { cn } from "@/lib/utils";
+import { formatDurationCompact } from "@/lib/formatDuration";
 import {
   Dialog,
   DialogContent,
@@ -35,12 +36,6 @@ export type EvidencePreview = {
   resultPreview?: string;
   errorMsg?: string;
 };
-
-function formatDuration(value?: number | null) {
-  if (value == null) return "—";
-  if (value < 1000) return `${Math.round(value)} ms`;
-  return `${(value / 1000).toFixed(2)} s`;
-}
 
 function prettyValue(raw: string, parsed: unknown) {
   if (raw) return raw;
@@ -85,9 +80,9 @@ function EvidencePanel({
   };
 
   return (
-    <section className="min-w-0 overflow-hidden rounded-[20px] border border-black/[0.055] bg-white/80">
-      <div className="flex items-center justify-between gap-3 border-b border-black/[0.045] px-4 py-3">
-        <div className="flex items-center gap-2 text-[12px] font-semibold text-[var(--chat-text)]">
+    <section className="min-w-0 overflow-hidden rounded-[20px] border border-[var(--chat-border)] bg-[var(--chat-surface)]/80">
+      <div className="flex items-center justify-between gap-3 border-b border-[var(--chat-border)] px-4 py-3">
+        <div className="flex items-center gap-2 text-ui-sm font-semibold text-[var(--chat-text)]">
           <FileJson className="size-3.5 text-[var(--chat-text-muted)]" />
           {title}
         </div>
@@ -105,7 +100,7 @@ function EvidencePanel({
             type="button"
             disabled={!text}
             onClick={() => void copy()}
-            className="inline-flex items-center gap-1 rounded-full bg-[var(--chat-surface-soft)] px-2.5 py-1 text-[10px] font-medium text-[var(--chat-text-soft)] transition hover:text-[var(--chat-accent)] disabled:cursor-not-allowed disabled:opacity-40"
+            className="inline-flex items-center gap-1 rounded-full bg-[var(--chat-surface-soft)] px-2.5 py-1 text-ui-xs font-medium text-[var(--chat-text-soft)] transition hover:text-[var(--chat-accent)] disabled:cursor-not-allowed disabled:opacity-40"
           >
             <Copy className="size-3" />
             复制
@@ -114,21 +109,21 @@ function EvidencePanel({
       </div>
       <div className="p-3">
         {text ? (
-          <pre className="max-h-[46vh] overflow-auto whitespace-pre-wrap break-words rounded-[14px] bg-[#171717] p-3.5 font-mono text-[11px] leading-5 text-white/90">
+          <pre className="max-h-[46vh] overflow-auto whitespace-pre-wrap break-words rounded-[14px] bg-[var(--code-block-bg)] p-3.5 font-mono text-ui-sm leading-5 text-[var(--code-block-fg)]">
             {text}
           </pre>
         ) : (
-          <div className="flex min-h-28 items-center justify-center rounded-[14px] bg-[var(--chat-surface-soft)] px-4 text-center text-[12px] text-[var(--chat-text-muted)]">
+          <div className="flex min-h-28 items-center justify-center rounded-[14px] bg-[var(--chat-surface-soft)] px-4 text-center text-ui-sm text-[var(--chat-text-muted)]">
             {emptyText}
           </div>
         )}
         {parseError ? (
-          <p className="mt-2 text-[10px] leading-4 text-amber-700">
+          <p className="mt-2 text-ui-xs leading-4 text-[var(--color-warning)]">
             JSON 解析提示：{parseError}
           </p>
         ) : null}
         {truncated ? (
-          <p className="mt-2 flex items-center gap-1.5 text-[10px] text-amber-700">
+          <p className="mt-2 flex items-center gap-1.5 text-ui-xs text-[var(--color-warning)]">
             <AlertTriangle className="size-3" />
             内容过长，服务端已保留头尾并截断中间部分。
           </p>
@@ -209,43 +204,43 @@ export function EvidenceInspectorDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         showCloseButton={false}
-        className="left-auto right-3 top-3 grid h-[calc(100dvh-1.5rem)] w-[calc(100vw-1.5rem)] max-w-[760px] translate-x-0 translate-y-0 gap-0 overflow-hidden rounded-[28px] border border-black/[0.065] bg-white/95 p-0 shadow-[0_32px_100px_rgba(0,0,0,0.22)] backdrop-blur-2xl sm:right-4 sm:top-4 sm:h-[calc(100dvh-2rem)] sm:max-w-[760px]"
+        className="left-auto right-3 top-3 grid h-[calc(100dvh-1.5rem)] w-[calc(100vw-1.5rem)] max-w-[760px] translate-x-0 translate-y-0 gap-0 overflow-hidden rounded-[28px] border border-[var(--chat-border)] bg-[var(--chat-surface)]/95 p-0 shadow-[var(--shadow-elevated)] backdrop-blur-2xl sm:right-4 sm:top-4 sm:h-[calc(100dvh-2rem)] sm:max-w-[760px]"
       >
-        <div className="flex items-start justify-between gap-4 border-b border-black/[0.055] bg-[linear-gradient(135deg,rgba(255,255,255,0.98),rgba(244,247,250,0.9))] px-5 py-4 sm:px-6">
+        <div className="flex items-start justify-between gap-4 border-b border-[var(--chat-border)] bg-[linear-gradient(135deg,var(--chat-surface),var(--chat-surface-soft))] px-5 py-4 sm:px-6">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               <span className="flex size-8 items-center justify-center rounded-full bg-[var(--chat-accent-soft)] text-[var(--chat-accent)]">
                 <Wrench className="size-4" />
               </span>
-              <DialogTitle className="text-[18px] font-semibold tracking-[-0.02em] text-[var(--chat-text)]">
+              <DialogTitle className="text-ui-xl font-semibold tracking-[-0.02em] text-[var(--chat-text)]">
                 工具证据
               </DialogTitle>
               {headerTool ? (
-                <span className="rounded-full bg-white/80 px-2.5 py-1 text-[10px] font-medium text-[var(--chat-text-soft)] ring-1 ring-black/5">
+                <span className="rounded-full bg-[var(--chat-surface)]/80 px-2.5 py-1 text-ui-xs font-medium text-[var(--chat-text-soft)] ring-1 ring-[var(--chat-border)]">
                   {headerTool}
                 </span>
               ) : null}
               {headerStatus ? (
                 <span
                   className={cn(
-                    "rounded-full px-2.5 py-1 text-[10px] font-medium",
+                    "rounded-full px-2.5 py-1 text-ui-xs font-medium",
                     headerStatus === "SUCCESS"
-                      ? "bg-emerald-500/10 text-emerald-700"
-                      : "bg-red-500/10 text-red-700"
+                      ? "bg-[var(--color-success)]/10 text-[var(--color-success)]"
+                      : "bg-[var(--color-danger)]/10 text-[var(--color-danger)]"
                   )}
                 >
                   {headerStatus}
                 </span>
               ) : null}
             </div>
-            <DialogDescription className="mt-2 truncate font-mono text-[10px] text-[var(--chat-text-muted)]">
+            <DialogDescription className="mt-2 truncate font-mono text-ui-xs text-[var(--chat-text-muted)]">
               {evidenceRef || "未选择证据"}
             </DialogDescription>
             {headerStep != null ? (
-              <p className="mt-1 text-[11px] text-[var(--chat-text-muted)]">
+              <p className="mt-1 text-ui-sm text-[var(--chat-text-muted)]">
                 步骤 {headerStep}
                 {detail?.timing?.durationMs != null
-                  ? ` · ${formatDuration(detail.timing.durationMs)}`
+                  ? ` · ${formatDurationCompact(detail.timing.durationMs)}`
                   : ""}
               </p>
             ) : null}
@@ -254,7 +249,7 @@ export function EvidenceInspectorDialog({
             <button
               type="button"
               onClick={downloadJson}
-              className="flex size-8 items-center justify-center rounded-full bg-white/80 text-[var(--chat-text-muted)] ring-1 ring-black/[0.055] transition hover:text-[var(--chat-accent)]"
+              className="flex size-8 items-center justify-center rounded-full bg-[var(--chat-surface)]/80 text-[var(--chat-text-muted)] ring-1 ring-[var(--chat-border)] transition hover:text-[var(--chat-accent)]"
               title="下载 JSON"
             >
               <Download className="size-3.5" />
@@ -262,7 +257,7 @@ export function EvidenceInspectorDialog({
             <button
               type="button"
               onClick={() => onOpenChange(false)}
-              className="flex size-8 items-center justify-center rounded-full bg-white/80 text-[var(--chat-text-muted)] ring-1 ring-black/[0.055] transition hover:text-[var(--chat-text)]"
+              className="flex size-8 items-center justify-center rounded-full bg-[var(--chat-surface)]/80 text-[var(--chat-text-muted)] ring-1 ring-[var(--chat-border)] transition hover:text-[var(--chat-text)]"
               title="关闭"
             >
               <X className="size-3.5" />
@@ -273,20 +268,20 @@ export function EvidenceInspectorDialog({
         <div className="min-h-0 overflow-y-auto px-4 py-4 sm:px-6">
           {loading ? (
             <div className="space-y-3">
-              <div className="flex items-center gap-2 rounded-[18px] bg-[var(--chat-surface-soft)] px-3.5 py-3 text-[12px] text-[var(--chat-text-muted)]">
+              <div className="flex items-center gap-2 rounded-[18px] bg-[var(--chat-surface-soft)] px-3.5 py-3 text-ui-sm text-[var(--chat-text-muted)]">
                 <LoaderCircle className="size-4 animate-spin" />
                 正在从已保存的 Trace 读取完整入参和出参…
               </div>
               <div className="grid gap-3 lg:grid-cols-2">
-                <div className="h-64 animate-pulse rounded-[20px] bg-black/[0.035]" />
-                <div className="h-64 animate-pulse rounded-[20px] bg-black/[0.035]" />
+                <div className="h-64 animate-pulse rounded-[20px] bg-[var(--chat-surface-soft)]" />
+                <div className="h-64 animate-pulse rounded-[20px] bg-[var(--chat-surface-soft)]" />
               </div>
             </div>
           ) : null}
 
           {!loading && error ? (
             <div className="space-y-3">
-              <div className="flex items-start gap-2.5 rounded-[18px] bg-amber-500/10 px-3.5 py-3 text-[12px] leading-5 text-amber-800">
+              <div className="flex items-start gap-2.5 rounded-[18px] bg-[var(--color-warning)]/10 px-3.5 py-3 text-ui-sm leading-5 text-[var(--color-warning)]">
                 <AlertTriangle className="mt-0.5 size-4 shrink-0" />
                 <div>
                   <div className="font-medium">完整证据读取失败</div>
@@ -294,7 +289,7 @@ export function EvidenceInspectorDialog({
                   {error instanceof TaskReviewApiError &&
                   error.candidates?.length ? (
                     <div className="mt-2 space-y-1.5">
-                      <div className="text-[11px]">
+                      <div className="text-ui-sm">
                         命中多个 Run，请选择一个精确证据：
                       </div>
                       {error.candidates.map((candidate, index) => {
@@ -307,7 +302,7 @@ export function EvidenceInspectorDialog({
                             key={`${preciseRef}-${index}`}
                             type="button"
                             onClick={() => onNavigateRef(preciseRef)}
-                            className="block max-w-full truncate rounded-full bg-white/80 px-2.5 py-1 font-mono text-[9px] text-amber-800 ring-1 ring-amber-500/15 transition hover:text-[var(--chat-accent)]"
+                            className="block max-w-full truncate rounded-full bg-[var(--chat-surface)]/80 px-2.5 py-1 font-mono text-ui-xs text-[var(--color-warning)] ring-1 ring-[var(--color-warning)]/15 transition hover:text-[var(--chat-accent)]"
                           >
                             {preciseRef} · {String(candidate.toolName || "unknown")}
                           </button>
@@ -317,7 +312,7 @@ export function EvidenceInspectorDialog({
                   ) : null}
                 </div>
               </div>
-              <div className="rounded-full bg-[var(--chat-surface-soft)] px-3 py-1.5 text-center text-[10px] text-[var(--chat-text-muted)]">
+              <div className="rounded-full bg-[var(--chat-surface-soft)] px-3 py-1.5 text-center text-ui-xs text-[var(--chat-text-muted)]">
                 当前展示时间线预览，不是完整证据
               </div>
               <div className="grid gap-3 lg:grid-cols-2">
@@ -341,34 +336,34 @@ export function EvidenceInspectorDialog({
             <div className="space-y-3">
               <div className="grid gap-2 sm:grid-cols-3">
                 <div className="rounded-[16px] bg-[var(--chat-surface-soft)] px-3 py-2.5">
-                  <div className="flex items-center gap-1.5 text-[10px] text-[var(--chat-text-muted)]">
+                  <div className="flex items-center gap-1.5 text-ui-xs text-[var(--chat-text-muted)]">
                     <Wrench className="size-3" />
                     调用状态
                   </div>
-                  <div className="mt-1 flex items-center gap-1.5 text-[13px] font-semibold text-[var(--chat-text)]">
+                  <div className="mt-1 flex items-center gap-1.5 text-ui-caption font-semibold text-[var(--chat-text)]">
                     {detail.failed ? (
-                      <AlertTriangle className="size-3.5 text-red-600" />
+                      <AlertTriangle className="size-3.5 text-[var(--color-danger)]" />
                     ) : (
-                      <CheckCircle2 className="size-3.5 text-emerald-600" />
+                      <CheckCircle2 className="size-3.5 text-[var(--color-success)]" />
                     )}
                     {detail.status}
                   </div>
                 </div>
                 <div className="rounded-[16px] bg-[var(--chat-surface-soft)] px-3 py-2.5">
-                  <div className="flex items-center gap-1.5 text-[10px] text-[var(--chat-text-muted)]">
+                  <div className="flex items-center gap-1.5 text-ui-xs text-[var(--chat-text-muted)]">
                     <Clock3 className="size-3" />
                     调用耗时
                   </div>
-                  <div className="mt-1 text-[13px] font-semibold text-[var(--chat-text)]">
-                    {formatDuration(detail.timing.durationMs)}
+                  <div className="mt-1 text-ui-caption font-semibold text-[var(--chat-text)]">
+                    {formatDurationCompact(detail.timing.durationMs) || "—"}
                   </div>
                 </div>
                 <div className="rounded-[16px] bg-[var(--chat-surface-soft)] px-3 py-2.5">
-                  <div className="flex items-center gap-1.5 text-[10px] text-[var(--chat-text-muted)]">
+                  <div className="flex items-center gap-1.5 text-ui-xs text-[var(--chat-text-muted)]">
                     <RotateCcw className="size-3" />
                     是否恢复
                   </div>
-                  <div className="mt-1 text-[13px] font-semibold text-[var(--chat-text)]">
+                  <div className="mt-1 text-ui-caption font-semibold text-[var(--chat-text)]">
                     {detail.failed
                       ? detail.recovery.recovered
                         ? "已恢复"
@@ -379,17 +374,17 @@ export function EvidenceInspectorDialog({
               </div>
 
               {detail.error.message ? (
-                <div className="rounded-[16px] bg-red-500/[0.055] px-3.5 py-3 text-[12px] leading-5 text-red-700 ring-1 ring-red-500/10">
+                <div className="rounded-[16px] bg-[var(--color-danger)]/10 px-3.5 py-3 text-ui-sm leading-5 text-[var(--color-danger)] ring-1 ring-[var(--color-danger)]/10">
                   <span className="font-medium">{detail.error.class}</span>
-                  <span className="mx-1.5 text-red-300">·</span>
+                  <span className="mx-1.5 text-[var(--color-danger)]/50">·</span>
                   {detail.error.message}
                 </div>
               ) : null}
 
               {detail.recovery.refs.length ? (
-                <div className="flex flex-wrap items-center gap-2 rounded-[16px] bg-white/75 px-3 py-2.5 ring-1 ring-black/[0.045]">
+                <div className="flex flex-wrap items-center gap-2 rounded-[16px] bg-[var(--chat-surface)]/75 px-3 py-2.5 ring-1 ring-[var(--chat-border)]">
                   <RotateCcw className="size-3.5 text-[var(--chat-text-muted)]" />
-                  <span className="text-[11px] text-[var(--chat-text-muted)]">
+                  <span className="text-ui-sm text-[var(--chat-text-muted)]">
                     恢复调用
                   </span>
                   {detail.recovery.refs.map((ref) => (
@@ -397,7 +392,7 @@ export function EvidenceInspectorDialog({
                       key={ref}
                       type="button"
                       onClick={() => onNavigateRef(ref)}
-                      className="inline-flex min-w-0 items-center gap-1 truncate rounded-full bg-[var(--chat-surface-soft)] px-2.5 py-1 font-mono text-[9px] text-[var(--chat-text-soft)] transition hover:text-[var(--chat-accent)]"
+                      className="inline-flex min-w-0 items-center gap-1 truncate rounded-full bg-[var(--chat-surface-soft)] px-2.5 py-1 font-mono text-ui-xs text-[var(--chat-text-soft)] transition hover:text-[var(--chat-accent)]"
                     >
                       {ref}
                       <ArrowRight className="size-2.5 shrink-0" />
@@ -430,16 +425,16 @@ export function EvidenceInspectorDialog({
 
               {detail.artifacts.length ? (
                 <div className="rounded-[16px] bg-[var(--chat-surface-soft)] px-3.5 py-3">
-                  <div className="text-[11px] font-semibold text-[var(--chat-text)]">
+                  <div className="text-ui-sm font-semibold text-[var(--chat-text)]">
                     关联产物
                   </div>
                   <div className="mt-2 space-y-1.5">
                     {detail.artifacts.map((artifact) => (
                       <div
                         key={artifact.artifactId}
-                        className="flex flex-wrap items-center gap-2 text-[10px] text-[var(--chat-text-muted)]"
+                        className="flex flex-wrap items-center gap-2 text-ui-xs text-[var(--chat-text-muted)]"
                       >
-                        <code className="rounded bg-white/80 px-1.5 py-0.5">
+                        <code className="rounded bg-[var(--chat-surface)]/80 px-1.5 py-0.5">
                           {artifact.relativeRef || artifact.artifactId}
                         </code>
                         <span>{artifact.mimeType || "未知类型"}</span>
@@ -450,7 +445,7 @@ export function EvidenceInspectorDialog({
               ) : null}
 
               {detail.limitations.length ? (
-                <div className="rounded-[16px] border border-amber-500/10 bg-amber-500/[0.075] px-3.5 py-3 text-[11px] leading-5 text-amber-800">
+                <div className="rounded-[16px] border border-[var(--color-warning)]/10 bg-[var(--color-warning)]/10 px-3.5 py-3 text-ui-sm leading-5 text-[var(--color-warning)]">
                   {detail.limitations.map((item) => (
                     <p key={item}>· {item}</p>
                   ))}

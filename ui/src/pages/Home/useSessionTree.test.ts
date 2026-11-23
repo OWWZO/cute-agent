@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   extractSessionTreeDescendants,
+  extractSessionTreeNode,
   toggleExpandedSessionId,
 } from "./useSessionTree";
 
@@ -48,6 +49,25 @@ describe("toggleExpandedSessionId", () => {
     expect(rows.map((row) => [row.session.sessionId, row.depth])).toEqual([
       ["child", 1],
       ["grandchild", 2],
+    ]);
+  });
+
+  it("按节点取树时 children 只包含直接子节点", () => {
+    const node = extractSessionTreeNode(
+      [
+        session("root", null),
+        session("child", "root"),
+        session("grandchild", "child"),
+      ],
+      "root"
+    );
+
+    expect(node?.session.sessionId).toBe("root");
+    expect(node?.children.map((child) => child.session.sessionId)).toEqual([
+      "child",
+    ]);
+    expect(node?.children[0].children.map((child) => child.session.sessionId)).toEqual([
+      "grandchild",
     ]);
   });
 });

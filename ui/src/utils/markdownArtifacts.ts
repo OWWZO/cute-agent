@@ -387,7 +387,8 @@ function rewriteBareWorkspaceFileRefs(
 
 /**
  * 渲染前把相对文件引用替换为产物 URL。
- * 比仅改 img/a 组件更稳：Streamdown 与浏览器默认会把 report.md 解析成当前页 origin。
+ * 比仅改 img/a 组件更稳：浏览器默认会把 report.md 解析成当前页 origin，
+ * 第三方渲染器也各有自己的 URL 处理。
  */
 export function rewriteMarkdownArtifactRefs(
   content?: string | null,

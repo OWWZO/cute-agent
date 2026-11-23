@@ -228,7 +228,7 @@ const AttachmentList: CuteType.FC<Props> = (props) => {
           <>
             <button
               type="button"
-              className="group flex w-full items-center gap-3 rounded-2xl bg-card px-4 py-3.5 text-left shadow-[var(--shadow-sm)] transition-[background-color,box-shadow] duration-200 ease-out hover:bg-surface-hover hover:shadow-[var(--shadow-md)] focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-[var(--color-accent-soft)] active:scale-[0.995] motion-reduce:transition-none motion-reduce:active:scale-100"
+              className="group flex w-full items-center gap-3 rounded-2xl bg-card px-4 py-3.5 text-left shadow-[var(--shadow-sm)] transition-[background-color,box-shadow] duration-200 ease-out hover:bg-surface-hover hover:shadow-[var(--shadow-md)] focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-[var(--color-action-soft)] active:scale-[0.995] motion-reduce:transition-none motion-reduce:active:scale-100"
               onClick={() => review?.(primary)}
             >
               <FileThumb

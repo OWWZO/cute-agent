@@ -1,6 +1,3 @@
-/** 总结协议分隔符：`正文$$$ 产物路径`，正文与产物键由它切分；兼容行首 `$$`。 */
-export const ARTIFACT_SECTION_DELIMITER = "$$$";
-
 const ARTIFACT_KEY_SPLIT_PATTERN = /[、,\r\n，]+/;
 const INVALID_ARTIFACT_PATH_PATTERN = /[\s*`?#<>|"'，,。；;：:！？!]/;
 const ARTIFACT_BASENAME_PATTERN =

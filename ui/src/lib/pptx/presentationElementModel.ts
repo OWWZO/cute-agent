@@ -185,25 +185,3 @@ export function buildPresentationPageElements(options: {
   return [...directElements, ...groupTextElements];
 }
 
-function containsPoint(bounds: PresentationElementBounds, point: { x: number; y: number }) {
-  return (
-    point.x >= bounds.x &&
-    point.y >= bounds.y &&
-    point.x <= bounds.x + bounds.width &&
-    point.y <= bounds.y + bounds.height
-  );
-}
-
-export function hitTestPresentationElement(
-  elements: readonly PresentationPageElement[],
-  point: { x: number; y: number },
-): PresentationPageElement | null {
-  const matches = elements.filter((element) => containsPoint(element.bounds, point));
-  return (
-    matches.sort((left, right) => {
-      const cellPriority =
-        Number(right.nodeType === "table-cell") - Number(left.nodeType === "table-cell");
-      return cellPriority || right.zIndex - left.zIndex;
-    })[0] ?? null
-  );
-}

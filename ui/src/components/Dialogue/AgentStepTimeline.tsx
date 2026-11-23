@@ -19,6 +19,7 @@ import {
   shouldRenderDeepSearchTimelineCard,
 } from "@/utils/deepSearch";
 import { cn } from "@/lib/utils";
+import { DURATION_QUICK } from "@/lib/motion";
 import { DeepSearchPreviewItem, ToolItem } from "./Timeline";
 import {
   buildAgentProcessSignature,
@@ -95,7 +96,8 @@ function normalizeComparableText(value: string): string {
 function textsNearlyEqual(
   left: string,
   right: string,
-  normalizedRight = normalizeComparableText(right)
+  normalizedRight = normalizeComparableText(right),
+  allowContainment = true
 ): boolean {
   const a = normalizeComparableText(left);
   const b = normalizedRight;
@@ -105,7 +107,10 @@ function textsNearlyEqual(
   if (a === b) {
     return true;
   }
-  // 终答流式/结果覆盖时文案可能前后缀略有差异
+  // 过程回复/摘要允许少量前后缀差异；思考必须完全一致才能隐藏。
+  if (!allowContainment) {
+    return false;
+  }
   const minLen = Math.min(a.length, b.length);
   if (minLen < 24) {
     return false;
@@ -154,7 +159,12 @@ export function isDuplicateOfConclusion(
     return !summary || textsNearlyEqual(summary, conclusionText, normalizedConclusion);
   }
   const segmentText = resolveSegmentComparableText(segment);
-  return textsNearlyEqual(segmentText, conclusionText, normalizedConclusion);
+  return textsNearlyEqual(
+    segmentText,
+    conclusionText,
+    normalizedConclusion,
+    segment.type !== "thinking"
+  );
 }
 
 function isAgentStep(step: ProcessStepRow): boolean {
@@ -255,7 +265,7 @@ const TimelineEntrance: FC<{
     <motion.div
       initial={shouldAnimate ? { opacity: 0, y: 4 } : false}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+      transition={DURATION_QUICK}
       className={className}
     >
       {children}
@@ -474,10 +484,7 @@ const StepGroupBlock: FC<{
         ) : null}
         <motion.div
           animate={{ rotate: open ? 180 : 0 }}
-          transition={{
-            duration: 0.2,
-            ease: [0.25, 0.46, 0.45, 0.94],
-          }}
+          transition={DURATION_QUICK}
           className="shrink-0"
         >
           <ChevronDownIcon className="size-3.5 text-current opacity-70" />

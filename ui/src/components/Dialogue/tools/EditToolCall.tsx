@@ -175,6 +175,7 @@ export const EditToolCall = memo(function EditToolCall({
         chip={streamChip}
         text={arg}
         streaming={argStreaming}
+        truncated={tool.resultMap?.truncated === true}
         testId="edit-tool-arg-stream"
       />
     );
