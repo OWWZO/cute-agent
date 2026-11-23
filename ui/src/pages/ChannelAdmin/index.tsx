@@ -8,9 +8,9 @@ import QrBindDialog from "./QrBindDialog";
 import { useChannelBindings } from "./useChannelBindings";
 
 const STATUS_STYLE: Record<ChannelBindingStatus, string> = {
-  ACTIVE: "bg-emerald-500",
+  ACTIVE: "bg-[var(--color-success)]",
   ERROR: "bg-destructive",
-  PENDING: "bg-amber-500",
+  PENDING: "bg-[var(--color-warning)]",
   DISABLED: "bg-muted-foreground",
 };
 

@@ -2,10 +2,6 @@
 
 import { Button } from "@/components/ui/button";
 import {
-  ButtonGroup,
-  ButtonGroupText,
-} from "@/components/ui/button-group";
-import {
   Tooltip,
   TooltipContent,
   TooltipProvider,
@@ -14,14 +10,12 @@ import {
 import { cn } from "@/lib/utils";
 import type { FileUIPart, UIMessage } from "ai";
 import {
-  ChevronLeftIcon,
-  ChevronRightIcon,
   PaperclipIcon,
   XIcon,
 } from "lucide-react";
-import type { ComponentProps, HTMLAttributes, ReactElement } from "react";
-import { createContext, memo, useContext, useEffect, useRef, useState } from "react";
-import { Streamdown } from "streamdown";
+import type { ComponentProps, HTMLAttributes } from "react";
+import { memo, useEffect, useRef, useState } from "react";
+import MarkdownRenderer from "@/components/ActionPanel/MarkdownRenderer";
 import { motion, useSpring, useMotionValue } from "motion/react";
 
 export type MessageProps = HTMLAttributes<HTMLDivElement> & {
@@ -114,222 +108,17 @@ export const MessageAction = ({
   return button;
 };
 
-type MessageBranchContextType = {
-  currentBranch: number;
-  totalBranches: number;
-  goToPrevious: () => void;
-  goToNext: () => void;
-  branches: ReactElement[];
-  setBranches: (branches: ReactElement[]) => void;
-};
-
-const MessageBranchContext = createContext<MessageBranchContextType | null>(
-  null
-);
-
-const useMessageBranch = () => {
-  const context = useContext(MessageBranchContext);
-
-  if (!context) {
-    throw new Error(
-      "MessageBranch components must be used within MessageBranch"
-    );
-  }
-
-  return context;
-};
-
-export type MessageBranchProps = HTMLAttributes<HTMLDivElement> & {
-  defaultBranch?: number;
-  onBranchChange?: (branchIndex: number) => void;
-};
-
-export const MessageBranch = ({
-  defaultBranch = 0,
-  onBranchChange,
-  className,
-  ...props
-}: MessageBranchProps) => {
-  const [currentBranch, setCurrentBranch] = useState(defaultBranch);
-  const [branches, setBranches] = useState<ReactElement[]>([]);
-
-  const handleBranchChange = (newBranch: number) => {
-    setCurrentBranch(newBranch);
-    onBranchChange?.(newBranch);
-  };
-
-  const goToPrevious = () => {
-    const newBranch =
-      currentBranch > 0 ? currentBranch - 1 : branches.length - 1;
-    handleBranchChange(newBranch);
-  };
-
-  const goToNext = () => {
-    const newBranch =
-      currentBranch < branches.length - 1 ? currentBranch + 1 : 0;
-    handleBranchChange(newBranch);
-  };
-
-  const contextValue: MessageBranchContextType = {
-    currentBranch,
-    totalBranches: branches.length,
-    goToPrevious,
-    goToNext,
-    branches,
-    setBranches,
-  };
-
-  return (
-    <MessageBranchContext.Provider value={contextValue}>
-      <div
-        className={cn("grid w-full gap-2 [&>div]:pb-0", className)}
-        {...props}
-      />
-    </MessageBranchContext.Provider>
-  );
-};
-
-export type MessageBranchContentProps = HTMLAttributes<HTMLDivElement>;
-
-export const MessageBranchContent = ({
-  children,
-  ...props
-}: MessageBranchContentProps) => {
-  const { currentBranch, setBranches, branches } = useMessageBranch();
-  const childrenArray = Array.isArray(children) ? children : [children];
-
-  // Use useEffect to update branches when they change
-  useEffect(() => {
-    if (branches.length !== childrenArray.length) {
-      setBranches(childrenArray);
-    }
-  }, [childrenArray, branches, setBranches]);
-
-  return childrenArray.map((branch, index) => (
-    <div
-      className={cn(
-        "grid gap-2 overflow-hidden [&>div]:pb-0",
-        index === currentBranch ? "block" : "hidden"
-      )}
-      key={branch.key}
-      {...props}
-    >
-      {branch}
-    </div>
-  ));
-};
-
-export type MessageBranchSelectorProps = HTMLAttributes<HTMLDivElement> & {
-  from: UIMessage["role"];
-};
-
-export const MessageBranchSelector = ({
-  className,
-  from: _from,
-  ...props
-}: MessageBranchSelectorProps) => {
-  const { totalBranches } = useMessageBranch();
-  void _from;
-
-  // Don't render if there's only one branch
-  if (totalBranches <= 1) {
-    return null;
-  }
-
-  return (
-    <ButtonGroup
-      className={cn(
-        "[&>*:not(:first-child)]:rounded-l-md [&>*:not(:last-child)]:rounded-r-md",
-        className
-      )}
-      orientation="horizontal"
-      {...props}
-    />
-  );
-};
-
-export type MessageBranchPreviousProps = ComponentProps<typeof Button>;
-
-export const MessageBranchPrevious = ({
-  children,
-  ...props
-}: MessageBranchPreviousProps) => {
-  const { goToPrevious, totalBranches } = useMessageBranch();
-
-  return (
-    <Button
-      aria-label="Previous branch"
-      disabled={totalBranches <= 1}
-      onClick={goToPrevious}
-      size="icon-sm"
-      type="button"
-      variant="ghost"
-      {...props}
-    >
-      {children ?? <ChevronLeftIcon size={14} />}
-    </Button>
-  );
-};
-
-export type MessageBranchNextProps = ComponentProps<typeof Button>;
-
-export const MessageBranchNext = ({
-  children,
-  className,
-  ...props
-}: MessageBranchNextProps) => {
-  const { goToNext, totalBranches } = useMessageBranch();
-
-  return (
-    <Button
-      aria-label="Next branch"
-      className={className}
-      disabled={totalBranches <= 1}
-      onClick={goToNext}
-      size="icon-sm"
-      type="button"
-      variant="ghost"
-      {...props}
-    >
-      {children ?? <ChevronRightIcon size={14} />}
-    </Button>
-  );
-};
-
-export type MessageBranchPageProps = HTMLAttributes<HTMLSpanElement>;
-
-export const MessageBranchPage = ({
-  className,
-  ...props
-}: MessageBranchPageProps) => {
-  const { currentBranch, totalBranches } = useMessageBranch();
-
-  return (
-    <ButtonGroupText
-      className={cn(
-        "border-none bg-transparent text-muted-foreground shadow-none",
-        className
-      )}
-      {...props}
-    >
-      {currentBranch + 1} of {totalBranches}
-    </ButtonGroupText>
-  );
-};
-
-// ... existing code ...
-
-export type MessageResponseProps = Omit<
-  ComponentProps<typeof Streamdown>,
-  "children"
-> & {
+export type MessageResponseProps = {
   children?: string | number;
+  className?: string;
   isStreaming?: boolean;
   animateByChars?: boolean;
   showStreamingCursor?: boolean;
   disableAutoScroll?: boolean;
   /** 显式指定滚动容器；缺省时向上查找最近的可滚动祖先。 */
   scrollContainer?: HTMLElement | null;
+  /** 视觉密度：compact 供思考块等次要内容使用。 */
+  density?: "default" | "compact";
 };
 
 const toSourceText = (children: MessageResponseProps["children"]): string => {
@@ -544,8 +333,8 @@ export const MessageResponse = memo(
     showStreamingCursor = true,
     disableAutoScroll = false,
     scrollContainer,
+    density = "default",
     children,
-    ...props
   }: MessageResponseProps) => {
     const sourceText = toSourceText(children);
     // Performance: even when `animateByChars=false` (e.g. reasoning content),
@@ -560,19 +349,15 @@ export const MessageResponse = memo(
     );
 
     return (
-      <div
-        ref={containerRef}
-        className="size-full"
-      >
-        <Streamdown
-          className={cn(
-            "ai-chat-markdown size-full [&>*:first-child]:mt-0 [&>*:last-child]:mb-0",
-            className
-          )}
-          {...props}
-        >
-          {renderedText}
-        </Streamdown>
+      <div ref={containerRef} className="size-full">
+        {renderedText.trim() ? (
+          <MarkdownRenderer
+            markDownContent={renderedText}
+            isStreaming={isStreaming}
+            density={density}
+            className={className}
+          />
+        ) : null}
         {isStreaming && showStreamingCursor && <StreamingCursor />}
       </div>
     );
@@ -584,8 +369,8 @@ export const MessageResponse = memo(
     prevProps.showStreamingCursor === nextProps.showStreamingCursor &&
     prevProps.disableAutoScroll === nextProps.disableAutoScroll &&
     prevProps.scrollContainer === nextProps.scrollContainer &&
-    // 终答产物表解析会换 components（img/a），必须参与比较，否则流式中途解析不到文件。
-    prevProps.components === nextProps.components
+    prevProps.className === nextProps.className &&
+    prevProps.density === nextProps.density
 );
 
 MessageResponse.displayName = "MessageResponse";
@@ -656,7 +441,7 @@ export function MessageAttachment({
           {onRemove && (
             <Button
               aria-label="Remove attachment"
-              className="absolute top-2 right-2 size-6 shrink-0 rounded-full bg-background/80 p-0 opacity-0 backdrop-blur-sm transition-opacity hover:bg-accent group-hover:opacity-100 [&>svg]:size-3"
+              className="absolute top-2 right-2 size-6 shrink-0 rounded-full bg-background/80 p-0 opacity-0 backdrop-blur-sm transition-opacity hover:bg-hover group-hover:opacity-100 [&>svg]:size-3"
               onClick={(e) => {
                 e.stopPropagation();
                 onRemove();
@@ -670,30 +455,6 @@ export function MessageAttachment({
           )}
         </>
       )}
-    </div>
-  );
-}
-
-export type MessageAttachmentsProps = ComponentProps<"div">;
-
-export function MessageAttachments({
-  children,
-  className,
-  ...props
-}: MessageAttachmentsProps) {
-  if (!children) {
-    return null;
-  }
-
-  return (
-    <div
-      className={cn(
-        "ml-auto flex w-fit flex-wrap items-start gap-2",
-        className
-      )}
-      {...props}
-    >
-      {children}
     </div>
   );
 }

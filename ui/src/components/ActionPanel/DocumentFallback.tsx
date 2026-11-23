@@ -78,7 +78,7 @@ const DocumentFallback: CuteType.FC<DocumentFallbackProps> = React.memo(
           canDownload ? (
             <button
               type="button"
-              className="inline-flex h-6 items-center gap-1 rounded-md px-2 text-ui-caption text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+              className="inline-flex h-6 items-center gap-1 rounded-md px-2 text-ui-caption text-muted-foreground transition-colors hover:bg-hover hover:text-foreground"
               onClick={handleDownload}
             >
               <Download className="h-3.5 w-3.5" />

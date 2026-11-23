@@ -2,7 +2,6 @@ import {
   getPrimaryTaskFile,
   getPrimaryTaskFileName,
   isFileListOnlyTask,
-  normalizeTaskFile,
 } from "@/utils/taskArtifacts";
 import {
   formatDeepSearchQueryText,
@@ -1267,93 +1266,6 @@ export function initializeResultMap(originalResultMap: unknown) {
 }
 
 /**
- * 处理现有任务
- * @param currentChat 当前聊天
- * @param taskIndex 任务索引
- * @param toolIndex 工具索引
- * @param eventData 事件数据
- * @param resultMap 结果映射
- */
-export function handleExistingTask(
-  currentChat: CHAT.ChatItem,
-  taskIndex: number,
-  toolIndex: number,
-  eventData: MESSAGE.EventData,
-  resultMap: MESSAGE.ResultMap
-) {
-  if (toolIndex !== -1) {
-    updateExistingTool(currentChat, taskIndex, toolIndex, resultMap, eventData);
-  } else {
-    addNewTool(currentChat, taskIndex, eventData, resultMap);
-  }
-}
-
-/**
- * 更新现有工具
- * @param currentChat 当前聊天
- * @param taskIndex 任务索引
- * @param toolIndex 工具索引
- * @param resultMap 结果映射
- */
-function updateExistingTool(
-  currentChat: CHAT.ChatItem,
-  taskIndex: number,
-  toolIndex: number,
-  resultMap: MESSAGE.ResultMap,
-  eventData?: MESSAGE.EventData
-) {
-  const tool = currentChat.multiAgent.tasks[taskIndex][toolIndex];
-  if (resultMap.isFinal) {
-    tool.resultMap = {
-      ...resultMap,
-      codeOutput: resultMap.data || resultMap.codeOutput || tool.resultMap?.codeOutput || "",
-    };
-  } else {
-    tool.resultMap.isFinal = false;
-    tool.resultMap.codeOutput += resultMap.data || '';
-  }
-  mergeTaskArtifactRefs(tool, eventData);
-}
-
-/**
- * 添加新工具
- * @param currentChat 当前聊天
- * @param taskIndex 任务索引
- * @param eventData 事件数据
- * @param resultMap 结果映射
- */
-function addNewTool(
-  currentChat: CHAT.ChatItem,
-  taskIndex: number,
-  eventData: MESSAGE.EventData,
-  resultMap: MESSAGE.ResultMap
-) {
-  currentChat.multiAgent.tasks[taskIndex].push({
-    ...buildTaskFromEventData(eventData),
-    resultMap: resultMap,
-  } as MESSAGE.Task);
-}
-
-/**
- * 处理新任务
- * @param currentChat 当前聊天
- * @param eventData 事件数据
- * @param resultMap 结果映射
- */
-export function handleNewTask(
-  currentChat: CHAT.ChatItem,
-  eventData: MESSAGE.EventData,
-  resultMap: MESSAGE.ResultMap
-) {
-  currentChat.multiAgent.tasks.push([
-    {
-      ...buildTaskFromEventData(eventData),
-      resultMap: resultMap,
-    } as MESSAGE.Task,
-  ]);
-}
-
-/**
  * 处理深度搜索消息
  * @param eventData 事件数据
  * @param currentChat 当前聊天
@@ -1790,6 +1702,7 @@ export function mergeToolCallStreamingTask(
       nextMap.argumentsText ||
       prevMap.argumentsText,
     argsStreaming: mergedArgsStreaming,
+    truncated: Boolean(nextMap.truncated || prevMap.truncated),
     input: nextMap.input ?? prevMap.input,
     summary: nextMap.summary || prevMap.summary,
     isFinal: Boolean(nextMap.isFinal || prevMap.isFinal),
@@ -1799,6 +1712,16 @@ export function mergeToolCallStreamingTask(
     downloadUrl: nextMap.downloadUrl || prevMap.downloadUrl,
     primaryFileName: nextMap.primaryFileName || prevMap.primaryFileName,
   };
+  const terminal =
+    Boolean(nextMap.isFinal || next.isFinal) ||
+    ["success", "failed", "cancelled", "error"].includes(mergedStatusKey);
+  if (terminal) {
+    // progress 只属于运行期；终态后不能因为 spread(prevMap) 留下旧进度。
+    delete mergedResultMap.progressText;
+    delete mergedResultMap.progressCurrent;
+    delete mergedResultMap.progressTotal;
+    delete mergedResultMap.progressPercent;
+  }
 
   // 稳定 messageId：优先沿用已有流式卡 id，避免 React 列表闪烁
   const stableMessageId =
@@ -2782,68 +2705,3 @@ export const buildAction = (task: CHAT.Task): TaskAction => {
   }
 };
 
-export enum IconType {
-  PLAN = 'plan',
-  PLAN_THOUGHT = 'plan_thought',
-  TOOL_CALL = 'tool_call',
-  TOOL_RESULT = 'tool_result',
-  ASK_USER_QUESTION = 'ask_user_question',
-  DESKTOP_CONTROL = 'desktop_control',
-  PLAN_APPROVAL = 'plan_approval',
-  SESSION_TASKS = 'session_tasks',
-  BROWSER = 'browser',
-  FILE = 'file',
-  DEEP_SEARCH = 'deep_search',
-  CODE = 'code',
-  HTML = 'html',
-  AGENT = 'Agent',
-}
-
-/**
- * 图标映射表
- */
-const ICON_MAP: Record<IconType, string> = {
-  [IconType.PLAN]: 'icon-renwu',
-  [IconType.PLAN_THOUGHT]: 'icon-juli',
-  [IconType.TOOL_CALL]: 'icon-tiaoshi',
-  [IconType.TOOL_RESULT]: 'icon-tiaoshi',
-  [IconType.ASK_USER_QUESTION]: 'icon-juli',
-  [IconType.DESKTOP_CONTROL]: 'icon-tiaoshi',
-  [IconType.PLAN_APPROVAL]: 'icon-renwu',
-  [IconType.SESSION_TASKS]: 'icon-renwu',
-  [IconType.BROWSER]: 'icon-sousuo',
-  [IconType.FILE]: 'icon-bianji',
-  [IconType.DEEP_SEARCH]: 'icon-sousuo',
-  [IconType.CODE]: 'icon-daima',
-  [IconType.HTML]: 'icon-daima',
-  [IconType.AGENT]: 'icon-renwu',
-};
-
-/**
- * 默认图标
- */
-const DEFAULT_ICON = 'icon-tiaoshi';
-
-/**
- * 根据指定的类型获取对应的图标名称
- * @param type - 图标类型，可以是 IconType 枚举中的值或其他字符串
- * @returns 对应的图标名称，如果类型不存在则返回默认图标
- */
-export const getIcon = (type: string): string => {
-  // hasOwn 而非 `in`：type 来自后端的 messageType，`"toString" in ICON_MAP`
-  // 为 true 会把原型方法当 className 返回，渲染出 `font_family function ...`。
-  if (Object.hasOwn(ICON_MAP, type)) {
-    return ICON_MAP[type as IconType];
-  }
-  return DEFAULT_ICON;
-};
-
-export const buildAttachment = (fileList?: CHAT.FileList[]): CHAT.TFile[] => {
-  if (!Array.isArray(fileList) || !fileList.length) {
-    return [];
-  }
-
-  return fileList
-    .map((item) => normalizeTaskFile(item))
-    .filter((item): item is CHAT.TFile => Boolean(item));
-};

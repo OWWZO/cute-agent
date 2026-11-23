@@ -237,6 +237,7 @@ export const GenericToolCall = memo(function GenericToolCall({
         chip={chip}
         text={arg}
         streaming={argStreaming}
+        truncated={tool.resultMap?.truncated === true}
         testId="generic-tool-arg-stream"
       />
     );
@@ -331,14 +332,3 @@ export function resolveStackPosition(
   return "middle";
 }
 
-export function aggregateToolStatuses(
-  tools: CHAT.Task[]
-): "running" | "error" | "done" {
-  if (tools.some((t) => resolveTaskToolStatus(t) === "running")) {
-    return "running";
-  }
-  if (tools.some((t) => resolveTaskToolStatus(t) === "error")) {
-    return "error";
-  }
-  return "done";
-}

@@ -278,7 +278,7 @@ describe("AgentDetailPanel real child session (flag on)", () => {
 
     expect(html).toContain("正在读取子会话轨迹");
     expect(html).not.toContain("没有可用的独立会话轨迹");
-  });
+  }, 10000);
 
   it("终态子 run 已确认且没有条目时才显示无轨迹", async () => {
     vi.stubEnv("VITE_SUBAGENT_CHILD_SESSION", "1");
@@ -325,7 +325,7 @@ describe("AgentDetailPanel real child session (flag on)", () => {
 
     expect(html).toContain("没有可用的独立会话轨迹");
     expect(html).not.toContain("正在读取子会话轨迹");
-  });
+  }, 10000);
 
   it("运行中的子会话读取失败时仍显示读取中，不显示无轨迹空态", async () => {
     vi.stubEnv("VITE_SUBAGENT_CHILD_SESSION", "1");

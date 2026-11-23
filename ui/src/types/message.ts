@@ -234,7 +234,16 @@ declare global {
       streamToolIndex?: number
       /** 参数流是否仍在增长（tool_call_delta 期间 true；终态 false） */
       argsStreaming?: boolean
+      /** 预览因安全截断而省略了尾部内容 */
+      truncated?: boolean
+      /** MCP 工具执行进度（仅实时展示，不进入历史回放事实） */
+      progressText?: string
+      progressCurrent?: number
+      progressTotal?: number
+      progressPercent?: number
       errorMsg?: string
+      /** 机器可读工具失败信号，例如 MCP_COOLDOWN */
+      errorCode?: string
       input?: Record<string, unknown>
       toolParam?: Record<string, unknown>
        /** 子 Agent 工具事件挂到父 Agent tool_use 下 */

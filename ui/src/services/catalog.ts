@@ -71,6 +71,9 @@ export interface CatalogMcpCreatePayload {
   mcpName: string;
   transportType: string;
   transportConfig?: string;
+  clientScope?: "SHARED" | "PER_REQUEST" | "CUSTOM";
+  requiredCapabilities?: Array<"TOOLS" | "RESOURCES" | "PROMPTS" | "COMPLETIONS">;
+  cooldownSeconds?: number;
   requestTimeout?: number;
   status?: number;
 }

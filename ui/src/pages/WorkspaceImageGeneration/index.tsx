@@ -236,7 +236,7 @@ const WorkspaceImageGeneration: CuteType.FC<WorkspaceImageGenerationProps> = ({e
           className={cn(
             "flex h-9 w-9 items-center justify-center rounded-full border bg-[var(--color-surface-raised)] shadow-[var(--shadow-xs)] transition",
             showSettings
-              ? "border-[var(--color-accent)]/30 text-[var(--color-accent)]"
+              ? "border-[var(--color-action)]/30 text-[var(--color-action)]"
               : "border-[var(--color-line)] text-[var(--color-text-muted)] hover:text-[var(--color-text)]"
           )}
           title="设置"
@@ -304,7 +304,7 @@ const WorkspaceImageGeneration: CuteType.FC<WorkspaceImageGenerationProps> = ({e
                   type="button"
                   onClick={() => void handleSend()}
                   disabled={!prompt.trim() || isGenerating}
-                  className="flex h-10 w-10 items-center justify-center rounded-full bg-[var(--color-accent)] text-[var(--color-text-on-accent)] transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-35"
+                  className="flex h-10 w-10 items-center justify-center rounded-full bg-[var(--color-action)] text-[var(--color-text-on-accent)] transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-35"
                   title="生成"
                   aria-label="生成"
                 >
@@ -425,7 +425,7 @@ const WorkspaceImageGeneration: CuteType.FC<WorkspaceImageGenerationProps> = ({e
 
               {isGenerating ? (
                 <div className="mb-4 flex items-center gap-2 rounded-[var(--radius-xl)] border border-[var(--color-line)] bg-[var(--color-surface-raised)] px-4 py-4 text-ui-caption text-[var(--color-text-muted)]">
-                  <Sparkles className="h-4 w-4 animate-pulse text-[var(--color-accent)]" />
+                  <Sparkles className="h-4 w-4 animate-pulse text-[var(--color-action)]" />
                   正在生成图像...
                 </div>
               ) : null}
@@ -505,7 +505,7 @@ const WorkspaceImageGeneration: CuteType.FC<WorkspaceImageGenerationProps> = ({e
                 <input
                   value={config.model}
                   onChange={(event) => updateConfig("model", event.target.value)}
-                  className="w-full rounded-[var(--radius-md)] border border-[var(--color-line)] bg-[var(--color-surface-sunken)] px-3 py-2 font-mono text-sm text-[var(--color-text)] outline-none focus:border-[var(--color-accent)]/30"
+                  className="w-full rounded-[var(--radius-md)] border border-[var(--color-line)] bg-[var(--color-surface-sunken)] px-3 py-2 font-mono text-sm text-[var(--color-text)] outline-none focus:border-[var(--color-action)]/30"
                 />
               </label>
               <label className="block">
@@ -516,7 +516,7 @@ const WorkspaceImageGeneration: CuteType.FC<WorkspaceImageGenerationProps> = ({e
                   value={config.size}
                   onChange={(event) => updateConfig("size", event.target.value)}
                   placeholder="1024x1024"
-                  className="w-full rounded-[var(--radius-md)] border border-[var(--color-line)] bg-[var(--color-surface-sunken)] px-3 py-2 text-sm text-[var(--color-text)] outline-none focus:border-[var(--color-accent)]/30"
+                  className="w-full rounded-[var(--radius-md)] border border-[var(--color-line)] bg-[var(--color-surface-sunken)] px-3 py-2 text-sm text-[var(--color-text)] outline-none focus:border-[var(--color-action)]/30"
                 />
               </label>
               <label className="block">
@@ -529,7 +529,7 @@ const WorkspaceImageGeneration: CuteType.FC<WorkspaceImageGenerationProps> = ({e
                   max={8}
                   value={config.n}
                   onChange={(event) => updateConfig("n", Number(event.target.value) || 1)}
-                  className="w-full rounded-[var(--radius-md)] border border-[var(--color-line)] bg-[var(--color-surface-sunken)] px-3 py-2 text-sm text-[var(--color-text)] outline-none focus:border-[var(--color-accent)]/30"
+                  className="w-full rounded-[var(--radius-md)] border border-[var(--color-line)] bg-[var(--color-surface-sunken)] px-3 py-2 text-sm text-[var(--color-text)] outline-none focus:border-[var(--color-action)]/30"
                 />
               </label>
             </div>
@@ -561,7 +561,7 @@ const WorkspaceImageGeneration: CuteType.FC<WorkspaceImageGenerationProps> = ({e
               <button
                 type="button"
                 onClick={closeEditor}
-                className="inline-flex items-center gap-1.5 rounded-[var(--radius-md)] bg-[var(--color-accent)] px-4 py-1.5 text-ui-caption font-medium text-[var(--color-text-on-accent)] transition hover:bg-[var(--color-accent)]/90"
+                className="inline-flex items-center gap-1.5 rounded-[var(--radius-md)] bg-[var(--color-action)] px-4 py-1.5 text-ui-caption font-medium text-[var(--color-text-on-accent)] transition hover:bg-[var(--color-action)]/90"
               >
                 <Sparkles className="h-3.5 w-3.5" />
                 完成编辑

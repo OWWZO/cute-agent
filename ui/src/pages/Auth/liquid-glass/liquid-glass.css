@@ -3,9 +3,9 @@
  * 关键约束：所有设计 token 限定在 .liquid-glass-scope 作用域内，
  * 不写入全局 :root，避免污染项目既有的 Editorial Tech / chat-* / kimi-* 体系。
  *
- * 注意：项目中 tailwind.config.js 开启了 important: true，所有 Tailwind 工具类自带 !important。
- * 因此对 Card / Button / Input 的"换皮"通过 JSX className 里的同组工具类（让 twMerge 替换 cva 基类）
- * 来实现，而不是在这里写 !important 兜底 —— 这里的样式只负责 token 与动画工具类。
+ * 对 Card / Button / Input 的"换皮"通过 JSX className 里的同组工具类实现：
+ * 项目的 cn 使用 clsx + tailwind-merge，会替换 cva 基类里的冲突属性。
+ * 这里只负责 token 与动画工具类，不写 !important 兜底。
  */
 
 .liquid-glass-scope {

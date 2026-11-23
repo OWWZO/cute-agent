@@ -1,6 +1,5 @@
 import { useCallback } from 'react';
 import {
-  BuiltinActionType,
   Renderer,
   type ActionEvent,
   type ParseResult,
@@ -64,12 +63,3 @@ export function OpenUiRender({
   );
 }
 
-/** True when the event asks the host to send a new turn to the assistant. */
-export function isContinueConversation(event: ActionEvent): boolean {
-  return event.type === BuiltinActionType.ContinueConversation;
-}
-
-/** True when the event asks the host to open an external link. */
-export function isOpenUrl(event: ActionEvent): boolean {
-  return event.type === BuiltinActionType.OpenUrl;
-}

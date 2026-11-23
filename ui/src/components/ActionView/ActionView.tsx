@@ -77,7 +77,7 @@ import {
   takeTabBack,
 } from "./workspaceTabHistory";
 import { clearWorkspaceTabScroll } from "./workspaceTabScrollCache";
-import type { SubAgentRosterItem } from "@/utils/chat/subAgentRoster";
+import type { ConversationSessionItem } from "@/services/agentConversation";
 import {
   resolveFilePreviewKind,
   shouldShowPreviewHeaderDivider,
@@ -222,10 +222,10 @@ type ActionViewProps = {
   onPendingDesktopTabConsumed?: () => void;
   /** 会话级 key：工作区收起后重新展开时恢复已打开的 tab。 */
   workspaceStateKey?: string;
-  /** 子智能体名册：目录 tab 的数据源（与右上角面板同源） */
-  agentRoster?: SubAgentRosterItem[];
-  /** 目录行点击：由宿主解析并打开对应子智能体 tab */
-  onOpenAgent?: (task: CHAT.Task, chat: CHAT.ChatItem) => void;
+  /** 当前工作区所属会话：目录 tab 以它为焦点展示完整会话树 */
+  agentTreeSessionId?: string;
+  /** 目录节点点击：打开对应会话的时间线预览 */
+  onOpenAgentSession?: (session: ConversationSessionItem) => void;
   /**
    * 子智能体详情 tab 的内容。
    *
@@ -272,8 +272,8 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
     pendingDesktopTab,
     onPendingDesktopTabConsumed,
     workspaceStateKey,
-    agentRoster,
-    onOpenAgent,
+    agentTreeSessionId,
+    onOpenAgentSession,
     renderAgentTab,
     renderTaskTab,
     onTabsChange,
@@ -1131,9 +1131,12 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
         {paneMode === "workspace-home" ? (
           <WorkspaceHomePanel files={catalog} onOpenFile={openFileInTab} />
         ) : paneMode === "agent-directory" ? (
-          // 子智能体目录：与右上角「智能体」面板同源的名册，按「正在运行 / 已结束」分段。
+          // 子智能体目录：与左侧 Agent 树同一份会话树，当前子树高亮、其余分支变淡。
           <div className="min-h-0 flex-1 overflow-hidden">
-            <SubAgentDirectoryPanel items={agentRoster || []} onOpen={onOpenAgent} />
+            <SubAgentDirectoryPanel
+              sessionId={agentTreeSessionId}
+              onOpenSession={onOpenAgentSession}
+            />
           </div>
         ) : paneMode === "agent" && selectedAgent ? (
           // 子智能体详情：内容由宿主给（它持有最新 chatList 与回调），

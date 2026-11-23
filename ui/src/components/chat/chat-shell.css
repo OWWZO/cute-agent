@@ -41,22 +41,6 @@
   word-break: normal;
 }
 
-@keyframes image-enter {
-  from {
-    opacity: 0;
-    transform: scale(0.96);
-  }
-  to {
-    opacity: 1;
-    transform: scale(1);
-  }
-}
-
-.image-bounce {
-  /* class name kept for call sites; animation is crisp enter, not bounce */
-  animation: image-enter 220ms var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1)) both;
-}
-
 @keyframes orb-hue-rotate {
   0% {
     filter: hue-rotate(0deg);
@@ -215,21 +199,6 @@
   opacity: 0;
 }
 
-@keyframes composer-intro {
-  0% {
-    transform: translateY(16px);
-    opacity: 0;
-  }
-  100% {
-    transform: translateY(0);
-    opacity: 1;
-  }
-}
-
-.composer-intro {
-  animation: composer-intro 280ms var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1)) 80ms both;
-}
-
 @keyframes text-blur-intro {
   0% {
     filter: blur(6px);
@@ -248,18 +217,10 @@
   opacity: 0;
 }
 
-.text-blur-intro-delay {
-  animation: text-blur-intro 320ms var(--ease-out, cubic-bezier(0.23, 1, 0.32, 1)) 60ms both;
-  opacity: 0;
-}
-
 @media (prefers-reduced-motion: reduce) {
   .user-message-enter,
-  .image-bounce,
   .orb-intro,
-  .composer-intro,
   .text-blur-intro,
-  .text-blur-intro-delay,
   .cute-orb-hue,
   .cute-orb-hue-inner,
   .orb-circle-1,

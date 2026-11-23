@@ -63,21 +63,6 @@ export const formatTimestamp = (timestamp: number | string): string => {
   return "10天前";
 };
 /**
- * 从 URL 中获取查询参数
- */
-export const getQuery = (targetUrl: string, key: string): string | null => {
-  const url = new URL(targetUrl);
-  const searchParams = new URLSearchParams(url.search);
-  return searchParams.get(key);
-};
-
-export const scrollToTop = (dom: Element) => {
-  setTimeout(()=>{
-    dom.scrollTop = dom.scrollHeight;
-  }, 100);
-};
-
-/**
  * 复制文本，返回是否成功。
  *
  * `execCommand("copy")` 兜底只在 Clipboard API **整体缺失**时走
@@ -173,16 +158,6 @@ export function formatSecondsToMinutes(seconds: number): string {
   return `${minutes}:${remainingSeconds.toString().padStart(2, '0')}`;
 }
 
-export const getSessionId = () => {
-  const existing = peekSessionId();
-  if (existing) {
-    return existing;
-  }
-  const created = createSessionId();
-  setSessionId(created);
-  return created;
-};
-
 /**
  * 当前会话切换后同步写回 sessionStorage，保证刷新后继续恢复最新会话。
  */
@@ -218,56 +193,3 @@ export const peekSessionId = () => {
  * 创建新的稳定会话 ID。
  */
 export const createSessionId = () => `session-${getUniqId()}`;
-
-export const getOS = () => {
-  const userAgent = navigator.userAgent.toLowerCase();
-  if (userAgent.includes('windows')) {
-    return 'Windows';
-  } else if (userAgent.includes('macintosh') || userAgent.includes('mac os x')) {
-    return 'Mac';
-  } else {
-    return 'Unknown';
-  }
-};
-
-/**
- * 解析CSV数据
- * @param str csv字符串
- * @returns
- */
-export const parseCSVData = (str: string) =>  {
-  const result: Record<string, string>[] = [];
-  const jsonObj = str.split('\n');
-  let arrHeader: string[] = [];
-
-  jsonObj.forEach((line, rowIndex) => {
-    if (line.length > 0) {
-      const row = `${line}`;
-      if (row.trim().length > 0) {
-        const kv = line.split(',');
-        if (rowIndex === 0) {
-          // 获取column表头
-          arrHeader = kv;
-        } else {
-          const obj: Record<string, string> = {};
-
-          for (let index = 0; index < arrHeader.length; index++) {
-            // 组装表格数据
-            const name = String(arrHeader[index]);
-
-            if (!arrHeader[index]) continue;
-            if (!obj[name]) {
-              if (kv[index]) {
-                obj[name] = String(kv[index]);
-              } else {
-                obj[name] = '';
-              }
-            }
-          }
-          result.push(obj);
-        }
-      }
-    }
-  });
-  return result;
-};

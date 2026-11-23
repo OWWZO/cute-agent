@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   buildSubAgentAction,
   buildSubAgentMarkdown,
-  formatSubAgentDuration,
   isAgentDispatchTask,
   isSendMessageResumeTask,
   isSubAgentParentTask,
@@ -225,12 +224,6 @@ describe("subagent display", () => {
     } as unknown as CHAT.Task);
     expect(display.status).toBe("running");
     expect(display.content).toBe("");
-  });
-
-  it("formats duration", () => {
-    expect(formatSubAgentDuration(800)).toBe("800ms");
-    expect(formatSubAgentDuration(1500)).toBe("1.5s");
-    expect(formatSubAgentDuration(65_000)).toMatch(/1m/);
   });
 
   it("resolves parentToolUseId from nested resultMap", async () => {

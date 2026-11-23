@@ -238,6 +238,72 @@ describe("sessionTimelineChat", () => {
     expect(chat.conclusion?.result).toBe("账本终态摘要");
   });
 
+  it("restores the last assistant stream when a stopped run has no run-final", () => {
+    const stream = eventData({
+      messageType: "agent_stream",
+      result: "已经写了一半的助手回复",
+      taskSummary: "已经写了一半的助手回复",
+      moreRounds: false,
+      isFinal: true,
+    });
+    const chat = buildSessionTimelineChat({
+      sessionId: "sub-1",
+      run: run("r1", "STOPPED"),
+      source: source([
+        item("llm:1", stream, {
+          kind: "ASSISTANT_MESSAGE",
+          phase: "INTERMEDIATE",
+        }),
+      ], "STOPPED"),
+    });
+
+    expect(chat.conclusion?.result).toBe("已经写了一半的助手回复");
+  });
+
+  it("restores a completed assistant stream before the run status turns terminal", () => {
+    const stream = eventData({
+      messageType: "agent_stream",
+      result: "已经显示给用户的助手回复",
+      taskSummary: "已经显示给用户的助手回复",
+      moreRounds: false,
+      isFinal: true,
+    });
+    const chat = buildSessionTimelineChat({
+      sessionId: "sub-1",
+      run: run("r1", "RUNNING"),
+      source: source([
+        item("llm:1", stream, {
+          kind: "ASSISTANT_MESSAGE",
+          phase: "INTERMEDIATE",
+        }),
+      ], "RUNNING"),
+    });
+
+    expect(chat.conclusion?.result).toBe("已经显示给用户的助手回复");
+  });
+
+  it("does not promote an intermediate assistant stream to the conclusion", () => {
+    const stream = eventData({
+      messageType: "agent_stream",
+      result: "接下来我会调用工具",
+      taskSummary: "接下来我会调用工具",
+      moreRounds: true,
+      isFinal: true,
+    });
+    const chat = buildSessionTimelineChat({
+      sessionId: "sub-1",
+      run: run("r1", "STOPPED"),
+      source: source([
+        item("llm:1", stream, {
+          kind: "ASSISTANT_MESSAGE",
+          phase: "INTERMEDIATE",
+        }),
+      ], "STOPPED"),
+    });
+
+    expect(chat.conclusion).toBeUndefined();
+  });
+
   it("builds one chat per run and keeps pending runs at the tail once", () => {
     const rounds = buildSessionTimelineRounds({
       sessionId: "sub-1",
@@ -368,6 +434,37 @@ describe("sessionTimelineChat", () => {
     );
 
     expect(projected.conclusion?.result).toBe("控制流已经拿到的终答");
+  });
+
+  it("projects a stopped run from its partial assistant stream", () => {
+    const stream = eventData({
+      messageType: "agent_stream",
+      result: "停止前已经生成的内容",
+      taskSummary: "停止前已经生成的内容",
+      moreRounds: false,
+      isFinal: true,
+    });
+    const projected = projectChatWithTimelineSource(
+      {
+        sessionId: "main-1",
+        requestId: "r1",
+        query: "同一个问题",
+        files: [],
+        forceStop: true,
+        loading: false,
+        tasks: [],
+        timeline: [],
+        multiAgent: { tasks: [] },
+      } as CHAT.ChatItem,
+      source([
+        item("llm:1", stream, {
+          kind: "ASSISTANT_MESSAGE",
+          phase: "INTERMEDIATE",
+        }),
+      ], "STOPPED")
+    );
+
+    expect(projected.conclusion?.result).toBe("停止前已经生成的内容");
   });
 
   it("Deep Research 多阶段时间线仍逐卡展示章节总结，不继承最终报告", () => {

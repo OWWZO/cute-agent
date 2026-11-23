@@ -29,51 +29,67 @@ export function extractSessionTreeDescendants(
   rows: Awaited<ReturnType<typeof conversationHistoryApi.getSessionTree>>,
   sessionId: string
 ) {
-  // 树接口返回「根 + 全部后代」，根自己已经在侧栏行里画过了，这里只要子节点。
-  // 保留 depth 供缩进使用：将来开放嵌套时不必再改这一层。
-  const { roots } = buildSessionTree(rows);
-  return flattenSessionTree(roots).filter(
+  const target = extractSessionTreeNode(rows, sessionId);
+  if (!target) {
+    return [];
+  }
+  return flattenSessionTree([target]).filter(
     (node) => node.session.sessionId !== sessionId
   );
+}
+
+/** 从树接口返回的扁平列表里取指定节点，保留它的直接 children。 */
+export function extractSessionTreeNode(
+  rows: Awaited<ReturnType<typeof conversationHistoryApi.getSessionTree>>,
+  sessionId: string
+): SessionTreeNode | null {
+  const { roots } = buildSessionTree(rows);
+  return flattenSessionTree(roots).find(
+    (node) => node.session.sessionId === sessionId
+  ) ?? null;
 }
 
 export function useSessionTree(revision = 0) {
   const [expandedIds, setExpandedIds] = useState<Set<string>>(new Set());
   const expandedIdsRef = useRef<Set<string>>(new Set());
-  const [childrenByParent, setChildrenByParent] = useState<
-    Record<string, SessionTreeNode[]>
+  const [treeByNode, setTreeByNode] = useState<
+    Record<string, SessionTreeNode | null>
   >({});
   const [loadingIds, setLoadingIds] = useState<Set<string>>(new Set());
-  const requestVersionByParentRef = useRef<Record<string, number>>({});
+  const requestVersionByNodeRef = useRef<Record<string, number>>({});
 
   const loadChildren = useCallback((sessionId: string) => {
     const requestVersion =
-      (requestVersionByParentRef.current[sessionId] || 0) + 1;
-    requestVersionByParentRef.current[sessionId] = requestVersion;
+      (requestVersionByNodeRef.current[sessionId] || 0) + 1;
+    requestVersionByNodeRef.current[sessionId] = requestVersion;
     setLoadingIds((prev) => new Set(prev).add(sessionId));
     return conversationHistoryApi
       .getSessionTree(sessionId)
       .then((rows) => {
-        if (requestVersionByParentRef.current[sessionId] !== requestVersion) {
+        if (requestVersionByNodeRef.current[sessionId] !== requestVersion) {
           return;
         }
-        setChildrenByParent((prev) => ({
+        const node = extractSessionTreeNode(rows, sessionId) ?? (() => {
+          const row = rows.find((item) => item.sessionId === sessionId);
+          return row ? { session: row, children: [], depth: 0 } : null;
+        })();
+        setTreeByNode((prev) => ({
           ...prev,
-          [sessionId]: extractSessionTreeDescendants(rows, sessionId)
+          [sessionId]: node
         }));
       })
       .catch((error) => {
-        if (requestVersionByParentRef.current[sessionId] !== requestVersion) {
+        if (requestVersionByNodeRef.current[sessionId] !== requestVersion) {
           return;
         }
         console.error("加载子会话失败", error);
-        setChildrenByParent((prev) => ({
+        setTreeByNode((prev) => ({
           ...prev,
-          [sessionId]: []
+          [sessionId]: null
         }));
       })
       .finally(() => {
-        if (requestVersionByParentRef.current[sessionId] === requestVersion) {
+        if (requestVersionByNodeRef.current[sessionId] === requestVersion) {
           setLoadingIds((prev) => {
             const next = new Set(prev);
             next.delete(sessionId);
@@ -108,7 +124,9 @@ export function useSessionTree(revision = 0) {
     isExpanded: (sessionId: string) => expandedIds.has(sessionId),
     isLoading: (sessionId: string) => loadingIds.has(sessionId),
     childrenOf: (sessionId: string): SessionTreeNode[] =>
-      childrenByParent[sessionId] ?? [],
+      treeByNode[sessionId]?.children ?? [],
     toggle,
   };
 }
+
+export type SessionTreeApi = ReturnType<typeof useSessionTree>;

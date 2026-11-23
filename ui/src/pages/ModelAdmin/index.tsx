@@ -44,7 +44,9 @@ type EditorState = {
   modelName: string;
   baseUrl: string;
   apiKey: string;
+  apiMode: "chat_completions" | "responses";
   completionsPath: string;
+  responsesPath: string;
   embeddingsPath: string;
   modelType: string;
   modelUsage: string;
@@ -57,7 +59,14 @@ type EditorState = {
   providerId: string;
 };
 
-type TestResult = { ok: boolean; ms: number; message?: string };
+type TestResult = {
+  ok: boolean;
+  ms: number;
+  message?: string;
+  status?: string;
+  probedAt?: string;
+  error?: string | null;
+};
 
 const EMPTY_EDITOR = (preset?: ProviderPreset): EditorState => ({
   isNew: true,
@@ -65,7 +74,9 @@ const EMPTY_EDITOR = (preset?: ProviderPreset): EditorState => ({
   modelName: "",
   baseUrl: preset?.baseUrl ?? "",
   apiKey: "",
+  apiMode: "responses",
   completionsPath: preset?.completionsPath ?? "/chat/completions",
+  responsesPath: "/responses",
   embeddingsPath: "/embeddings",
   modelType: "openai",
   modelUsage: "default",
@@ -96,7 +107,9 @@ function toEditor(model: LlmModelRecord, api?: LlmApiRecord): EditorState {
     baseUrl: api?.baseUrl || "",
     apiKey: maskKey(api?.apiKey),
     existingApiKey: api?.apiKey,
+    apiMode: api?.apiMode === "chat_completions" ? "chat_completions" : "responses",
     completionsPath: api?.completionsPath || "/chat/completions",
+    responsesPath: api?.responsesPath || "/responses",
     embeddingsPath: api?.embeddingsPath || "/embeddings",
     modelType: model.modelType || "openai",
     modelUsage,
@@ -149,6 +162,7 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState(false);
+  const [probing, setProbing] = useState(false);
   const [testResult, setTestResult] = useState<TestResult | null>(null);
   const [selectedId, setSelectedId] = useState<string>("");
   const [editor, setEditor] = useState<EditorState | null>(null);
@@ -283,7 +297,9 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
     modelName: state.modelName.trim(),
     baseUrl: state.baseUrl.trim(),
     apiKey: state.apiKey,
+    apiMode: state.apiMode,
     completionsPath: state.completionsPath.trim() || "/chat/completions",
+    responsesPath: state.responsesPath.trim() || "/responses",
     embeddingsPath: state.embeddingsPath.trim() || "/embeddings",
     modelType: state.modelType.trim() || "openai",
     modelUsage: state.isFallback
@@ -305,6 +321,10 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
     }
     if (!editor.baseUrl.trim()) {
       toast.error("Base URL 必填");
+      return;
+    }
+    if (editor.apiMode === "responses" && !editor.responsesPath.trim()) {
+      toast.error("Responses 模式下 Responses 路径必填");
       return;
     }
     setSaving(true);
@@ -329,6 +349,10 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
     }
     if (!addForm.baseUrl.trim() || !addForm.apiKey.trim()) {
       toast.error("Base URL 与 API Key 必填");
+      return;
+    }
+    if (addForm.apiMode === "responses" && !addForm.responsesPath.trim()) {
+      toast.error("Responses 模式下 Responses 路径必填");
       return;
     }
     setSaving(true);
@@ -407,6 +431,35 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
     }
   };
 
+  const onProbeResponses = async () => {
+    if (readOnly || editor?.id == null || editor.apiMode !== "responses") return;
+    setProbing(true);
+    setTestResult(null);
+    try {
+      const result = await llmModelAdminApi.probeResponsesById(editor.id);
+      setTestResult({
+        ok: result.ok,
+        ms: result.ms,
+        message: result.error || result.message || undefined,
+        status: result.status,
+        probedAt: result.probedAt,
+        error: result.error,
+      });
+      if (!result.ok) {
+        toast.warning(result.error || "Responses 探测失败");
+      }
+      await refresh(String(editor.id));
+    } catch (error) {
+      setTestResult({
+        ok: false,
+        ms: 0,
+        message: error instanceof Error ? error.message : "Responses 探测失败",
+      });
+    } finally {
+      setProbing(false);
+    }
+  };
+
   const currentPreset = PROVIDER_PRESETS.find(
     (p) => p.id === (editor?.providerId || "custom"),
   );
@@ -416,13 +469,13 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
     <div className="workspace-admin-shell">
       <WorkspaceAdminHeader
         title="模型配置"
-        description="接入用于 Agent 推理的大语言模型，支持 OpenAI 兼容 Chat Completions。保存后热生效。"
+        description="接入用于 Agent 推理的大语言模型，按 API 连接选择 Chat Completions 或 Responses。保存后热生效。"
         icon={Cpu}
         embedded={embedded}
         actions={
           <Button
             type="button"
-            className="workspace-admin-primary"
+            variant="action"
             onClick={() => {
               setAddForm(EMPTY_EDITOR());
               setAddOpen(true);
@@ -501,7 +554,11 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
                             variant="secondary"
                             className="ml-auto text-ui-xs"
                           >
-                            {isFallback ? "备用" : "Chat"}
+                            {isFallback
+                              ? "备用"
+                              : apiMap.get(m.apiId)?.apiMode === "responses"
+                                ? "Responses"
+                                : "Chat"}
                           </Badge>
                         </div>
                         <div className="workspace-admin-list-item-meta pl-3.5">
@@ -512,9 +569,7 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
                       </button>
                       <Button
                         type="button"
-                        variant="ghost"
-                        size="icon-sm"
-                        className="workspace-admin-model-delete workspace-admin-danger"
+                        variant="danger-ghost" size="icon-sm" className="workspace-admin-model-delete"
                         onClick={() => onDelete(m)}
                         disabled={readOnly || m.id == null}
                         aria-label={`删除模型 ${m.modelId} 配置 ${m.id}`}
@@ -567,6 +622,39 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
                   </CardHeader>
 
                   <CardContent className="p-5">
+                    <div className="grid grid-cols-1 gap-4 gap-x-[18px] sm:grid-cols-2">
+                      <Field
+                        label="接口协议"
+                        hint="按 API 连接选择；Responses 模型需先通过真实探测"
+                      >
+                        <select
+                          className="workspace-admin-select h-10"
+                          value={editor.apiMode}
+                          disabled={editorLocked}
+                          onChange={(e) =>
+                            patchEditor({
+                              apiMode: e.target.value as EditorState["apiMode"],
+                            })
+                          }
+                        >
+                          <option value="responses">Responses</option>
+                          <option value="chat_completions">Chat Completions</option>
+                        </select>
+                      </Field>
+                      {editor.apiMode === "responses" ? (
+                        <Field label="Responses 路径">
+                          <Input
+                            value={editor.responsesPath}
+                            disabled={editorLocked}
+                            className="h-10 font-mono text-ui-caption"
+                            placeholder="/responses"
+                            onChange={(e) =>
+                              patchEditor({ responsesPath: e.target.value })
+                            }
+                          />
+                        </Field>
+                      ) : null}
+                    </div>
                     <div className="grid grid-cols-1 gap-4 gap-x-[18px] sm:grid-cols-2">
                       <Field label="服务商">
                         <select
@@ -725,10 +813,24 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
                   </CardContent>
 
                   <CardFooter className="flex flex-wrap items-center gap-3 border-t border-[var(--color-line)] bg-[var(--color-surface-sunken)] px-5 py-3.5">
+                    {editor.apiMode === "responses" ? (
+                      <Button
+                        type="button"
+                        variant="action-outline"
+                        disabled={probing || editorLocked}
+                        onClick={() => void onProbeResponses()}
+                      >
+                        {probing ? (
+                          <Loader2 className="mr-1 size-[15px] animate-spin" />
+                        ) : (
+                          <Zap className="mr-1 size-[15px]" />
+                        )}
+                        Responses 探测
+                      </Button>
+                    ) : null}
                     <Button
                       type="button"
-                      variant="outline"
-                      className="workspace-admin-secondary"
+                      variant="action-outline"
                       disabled={testing || editorLocked}
                       onClick={() => void onTest()}
                     >
@@ -752,7 +854,7 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
                     ) : null}
                     <Button
                       type="button"
-                      className="workspace-admin-primary ml-auto"
+                      variant="action" className="ml-auto"
                       disabled={saving || editorLocked}
                       onClick={() => void onSave()}
                     >
@@ -777,6 +879,24 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
             <DialogTitle>新增模型</DialogTitle>
           </DialogHeader>
           <div className="grid gap-4 py-2">
+            <Field
+              label="接口协议"
+              hint="Responses 需填写真实路径，创建后到详情执行探测"
+            >
+              <select
+                className="workspace-admin-select"
+                value={addForm.apiMode}
+                onChange={(e) =>
+                  setAddForm((f) => ({
+                    ...f,
+                    apiMode: e.target.value as EditorState["apiMode"],
+                  }))
+                }
+              >
+                <option value="responses">Responses</option>
+                <option value="chat_completions">Chat Completions</option>
+              </select>
+            </Field>
             <Field label="服务商">
               <select
                 className="workspace-admin-select"
@@ -849,6 +969,21 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
                 }
               />
             </Field>
+            {addForm.apiMode === "responses" ? (
+              <Field label="Responses 路径" required>
+                <Input
+                  value={addForm.responsesPath}
+                  className="font-mono text-ui-caption"
+                  placeholder="/responses"
+                  onChange={(e) =>
+                    setAddForm((f) => ({
+                      ...f,
+                      responsesPath: e.target.value,
+                    }))
+                  }
+                />
+              </Field>
+            ) : null}
             <div className="pt-1">
               <Checkbox
                 checked={addForm.isFallback}
@@ -889,7 +1024,7 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
             </Button>
             <Button
               type="button"
-              className="workspace-admin-primary"
+              variant="action"
               disabled={saving}
               onClick={() => void onAdd()}
             >

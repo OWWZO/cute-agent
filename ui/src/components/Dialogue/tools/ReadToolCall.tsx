@@ -54,6 +54,7 @@ export const ReadToolCall = memo(function ReadToolCall({
         summary={summary}
         text={arg}
         streaming={argStreaming}
+        truncated={tool.resultMap?.truncated === true}
         testId="read-tool-arg-stream"
       />
     );

@@ -3,6 +3,7 @@ import './lib/openui/disableDevtools';
 import { createRoot } from 'react-dom/client';
 import App from './App';
 import './global.css';
+import './styles/global-legacy.css';
 
 const root = document.getElementById('root');
 

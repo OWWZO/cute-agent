@@ -269,4 +269,50 @@ describe("TaskReviewReport timeline", () => {
     expect(html).toContain("查看工具调用");
     expect(html).toContain("开发者行动项");
   });
+
+  it("uses semantic tokens instead of palette colors and arbitrary sizes", () => {
+    const value = job();
+    value.diagnostics = {
+      failureAttributions: [
+        {
+          attributionId: "attr-001",
+          requestId: "req-1",
+          runId: "run-1",
+          toolCallId: "req-1:tool-1",
+          step: 1,
+          toolName: "browser",
+          toolStatus: "FAILED",
+          failureKind: "ARG_SELECTOR_NOT_FOUND",
+          primaryLayer: "MODEL_ARGUMENT",
+          contributingLayers: ["HARNESS_CONTRACT"],
+          reason: "选择器不存在，且工具没有提示合法格式。",
+          recovered: false,
+          recoverySummary: "",
+          confidence: 0.88,
+          source: "deterministic",
+          ruleIds: [],
+          evidenceRefs: [],
+          evidence: [],
+        },
+      ],
+      diagnosticSummary: {
+        totalFailures: 1,
+        attributedFailures: 1,
+        unattributedFailures: 0,
+        layerCounts: { MODEL_ARGUMENT: 1 },
+        recoveredCount: 0,
+        unrecoveredCount: 1,
+        parameterIssueCount: 0,
+        diagnosisMismatchCount: 0,
+      },
+    };
+
+    const html = renderToStaticMarkup(createElement(TaskReviewReport, { job: value }));
+
+    expect(html).toContain("text-ui-caption");
+    expect(html).toContain("var(--chat-surface)");
+    expect(html).toContain("var(--color-warning)");
+    expect(html).not.toMatch(/text-\[\d+px\]/);
+    expect(html).not.toMatch(/(?:bg|text|ring)-(?:emerald|amber|red|blue|orange)-/);
+  });
 });

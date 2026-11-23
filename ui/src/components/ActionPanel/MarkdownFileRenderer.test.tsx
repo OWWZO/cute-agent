@@ -23,6 +23,7 @@ describe("MarkdownFileRenderer", () => {
 
     expect(html).toContain("chat-dialogue");
     expect(html).toContain("markdown-body");
+    expect(html).toContain('data-theme="light"');
     expect(html).toContain("chat-markdown");
     expect(html).toContain("conclusion-markdown");
     expect(html).toContain("kimi-md");

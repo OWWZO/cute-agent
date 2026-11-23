@@ -13,14 +13,6 @@ export const scrollbarUtilities = {
 
 export default {
   content: ['./src/**/*.{js,jsx,ts,tsx}', './*.html'],
-  important: true,
-  theme: {
-    extend: {
-      colors: {
-        primary: '#4040FFB2',
-      },
-    },
-  },
   plugins: [
     plugin(({ addUtilities }) => {
       addUtilities(scrollbarUtilities);

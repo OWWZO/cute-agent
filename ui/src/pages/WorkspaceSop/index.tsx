@@ -367,7 +367,7 @@ const WorkspaceSop: CuteType.FC<WorkspaceSopProps> = ({ embedded }) => {
                   className={cn(
                     "w-full rounded-2xl border px-3 py-2.5 text-left transition",
                     active
-                      ? "border-[var(--color-accent-bd)] bg-[var(--color-accent-soft)] shadow-sm"
+                      ? "border-[var(--color-action-bd)] bg-[var(--color-action-soft)] shadow-sm"
                       : "border-[var(--chat-divider)] bg-[var(--chat-surface)] hover:border-[var(--chat-border-strong)] hover:bg-[var(--chat-surface-soft)]"
                   )}
                 >

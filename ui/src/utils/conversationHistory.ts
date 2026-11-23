@@ -10,6 +10,7 @@ import {
   AGENT_TYPE_REACT,
   normalizeCollaborationMode,
 } from "@/utils/agentMode";
+import { normalizeRunStatus } from "@/utils/runStatus";
 import {
   hasRenderableTimelineItems,
   isRunReplay,
@@ -93,6 +94,7 @@ export function hydrateRunSummary(
     run: toRunSummary(run),
     fallbackQuery: getRunQuery(run),
     agentType: resolveConversationAgentType(detail.collaborationMode),
+    isClusterMode: normalizeCollaborationMode(detail.collaborationMode) === "cluster",
   });
 }
 
@@ -114,6 +116,7 @@ export function hydrateRunReplay(
     agentType: resolveConversationAgentType(detail.collaborationMode),
     settleResultMetadata: true,
     isolatedSession,
+    isClusterMode: normalizeCollaborationMode(detail.collaborationMode) === "cluster",
   });
 }
 
@@ -152,6 +155,10 @@ export function mergeConversationHistoryPage(
 /**
  * 用单 run rich replay 替换目标 requestId；其它 run、已加载状态和顺序全部保留。
  * 若目标不在当前 summary 页，直接追加，供 follow_idle 恢复漏掉的 run。
+ *
+ * RUNNING run 的账本回放不包含进行中的流式正文 / 思考（这些只在 LLM 调用结束时落库），
+ * 所以本地已经有实时内容时不能用账本整块替换；否则刷新后的思考会被短暂清空。
+ * 等 run 进入终态后，replay 状态不再是 RUNNING，仍按账本完整替换。
  */
 export function mergeRunReplayIntoConversation(
   conversation: CHAT.ConversationHistory,
@@ -169,6 +176,15 @@ export function mergeRunReplayIntoConversation(
     runs: [],
   };
   const replayChat = hydrateRunReplay(detail, replay);
+  const keepLiveRunningChat =
+    normalizeRunStatus(replay.status) === "RUNNING"
+      ? (conversation.chatList || []).find(
+          (chat) =>
+            chat.requestId === replay.requestId &&
+            isRunningChat(chat) &&
+            hasLiveRunContent(chat)
+        )
+      : undefined;
   const nextChatList: CHAT.ChatItem[] = [];
   const seenRequestIds = new Set<string>();
   let replaced = false;
@@ -183,7 +199,7 @@ export function mergeRunReplayIntoConversation(
     }
     if (requestId === replay.requestId) {
       if (!replaced) {
-        nextChatList.push(replayChat);
+        nextChatList.push(keepLiveRunningChat || replayChat);
         replaced = true;
       }
       continue;
@@ -199,6 +215,65 @@ export function mergeRunReplayIntoConversation(
     ...conversation,
     chatList: nextChatList,
   };
+}
+
+/** 账本状态仍为 RUNNING，且本地已有可展示的实时内容。 */
+function isRunningChat(chat?: CHAT.ChatItem | null): boolean {
+  if (!chat) {
+    return false;
+  }
+  const status = String(chat.metrics?.status || "").toUpperCase();
+  if (status) {
+    return status === "RUNNING";
+  }
+  return Boolean(chat.loading);
+}
+
+function hasText(value: unknown): boolean {
+  return typeof value === "string" && value.trim().length > 0;
+}
+
+/**
+ * 本地是否已有可展示的 run 内容。
+ *
+ * 比 {@link isContentlessRunChat} 更宽：正文 / 思考也算内容，避免把正在流式输出的
+ * 答案当成空壳用账本替换掉。
+ */
+function hasLiveRunContent(chat?: CHAT.ChatItem | null): boolean {
+  if (!chat) {
+    return false;
+  }
+  return Boolean(
+    chat.conclusion ||
+      hasText(chat.thought) ||
+      hasText(chat.response) ||
+      (chat.multiAgent?.tasks || []).some((group) =>
+        (group || []).some((task) => Boolean(task))
+      ) ||
+      chat.multiAgent?.plan ||
+      hasText(chat.multiAgent?.plan_thought) ||
+      (chat.timeline?.length || 0) > 0
+  );
+}
+
+/**
+ * 本地聊天是否还是"空壳"（没有任何已重建的过程/正文内容）。
+ *
+ * 刷新或切会话回来时，历史 hydrate 只给 summary 壳；RUNNING run 的进行中
+ * 流式正文既不在账本回放里，也不能靠带游标的 SSE 续绑拿回（游标之前的帧被去重丢弃）。
+ * 这种情况下 follow 必须从 seq=0 全量重放。
+ */
+export function isContentlessRunChat(chat?: CHAT.ChatItem | null): boolean {
+  if (!chat) {
+    return true;
+  }
+  return (
+    !chat.conclusion &&
+    !(chat.multiAgent?.tasks?.length) &&
+    !chat.multiAgent?.plan &&
+    !chat.multiAgent?.plan_thought &&
+    !(chat.timeline?.length)
+  );
 }
 
 function buildConversationHistory(

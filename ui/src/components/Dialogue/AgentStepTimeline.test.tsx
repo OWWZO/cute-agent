@@ -67,6 +67,29 @@ describe("AgentStepTimeline", () => {
     ).toBe(true);
   });
 
+  it("思考只是包含终答时不能被当作重复内容隐藏", () => {
+    const conclusion = "最终结论是采用方案 B。";
+    const thinking = {
+      type: "thinking",
+      step: {
+        tool: {
+          toolThought: `经过比较，${conclusion}这个方案风险更低。`,
+        },
+      },
+    } as never;
+
+    expect(isDuplicateOfConclusion(thinking, conclusion)).toBe(false);
+    expect(
+      isDuplicateOfConclusion(
+        {
+          type: "thinking",
+          step: { tool: { toolThought: conclusion } },
+        } as never,
+        conclusion
+      )
+    ).toBe(true);
+  });
+
   it("reasoning 条目完成后，即使整轮仍在运行也自动收起", () => {
     const chat = {
       sessionId: "s1",

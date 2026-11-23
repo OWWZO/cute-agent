@@ -227,16 +227,6 @@ export function resolveTaskToolOutput(tool: CHAT.Task): string[] {
   return chunks;
 }
 
-export function formatDurationLabel(ms?: number): string {
-  if (ms == null || !Number.isFinite(ms) || ms < 0) return "";
-  if (ms < 1000) return `${Math.round(ms)}ms`;
-  const sec = ms / 1000;
-  if (sec < 60) return `${sec.toFixed(sec < 10 ? 1 : 0)}s`;
-  const min = Math.floor(sec / 60);
-  const rem = Math.round(sec % 60);
-  return `${min}m ${rem}s`;
-}
-
 /**
  * 工具卡的稳定身份键：用于折叠状态持久化与进场动画去重。
  *

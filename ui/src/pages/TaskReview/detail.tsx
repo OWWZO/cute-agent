@@ -67,22 +67,22 @@ export default function TaskReviewDetailPage() {
 
   return (
     <main className="relative min-h-screen overflow-hidden bg-[var(--chat-nav)] text-[var(--chat-text)]">
-      <div className="pointer-events-none fixed inset-0 bg-[radial-gradient(circle_at_50%_-10%,rgba(255,255,255,0.98),rgba(255,255,255,0)_48%)]" />
+      <div className="pointer-events-none fixed inset-0 bg-[radial-gradient(circle_at_50%_-10%,var(--chat-surface),transparent_48%)]" />
       <div className="relative mx-auto w-full max-w-5xl px-4 pb-16 pt-7 sm:px-6 sm:pt-10">
         <header className="mb-7 flex flex-wrap items-start justify-between gap-4 px-1">
           <div className="min-w-0">
             <button
               type="button"
               onClick={() => navigate(ROUTES.TASK_REVIEW)}
-              className="mb-5 inline-flex h-9 items-center gap-1.5 rounded-full bg-white/65 px-3 text-[13px] font-medium text-[var(--chat-text-soft)] shadow-[0_1px_2px_rgba(0,0,0,0.025)] ring-1 ring-black/[0.045] transition hover:bg-white hover:text-[var(--chat-text)]"
+              className="mb-5 inline-flex h-9 items-center gap-1.5 rounded-full bg-[var(--chat-surface)]/65 px-3 text-ui-caption font-medium text-[var(--chat-text-soft)] shadow-[var(--shadow-xs)] ring-1 ring-[var(--chat-border)] transition hover:bg-[var(--chat-surface)] hover:text-[var(--chat-text)]"
             >
               <ArrowLeft className="size-4" />
               复盘记录
             </button>
-            <h1 className="truncate text-[30px] font-semibold leading-tight tracking-[-0.04em]">
+            <h1 className="truncate text-display-md font-semibold leading-tight tracking-[-0.02em]">
               {job?.title || "任务复盘"}
             </h1>
-            <p className="mt-2 truncate text-[12px] text-[var(--chat-text-muted)]">
+            <p className="mt-2 truncate text-ui-sm text-[var(--chat-text-muted)]">
               {job?.requestIds?.length
                 ? `${job.requestIds.length} 个 Run · ${job.requestIds.join(" / ")}`
                 : "正在读取任务"}
@@ -92,7 +92,7 @@ export default function TaskReviewDetailPage() {
             type="button"
             onClick={() => void refresh()}
             disabled={refreshing}
-            className="inline-flex h-9 items-center gap-1.5 rounded-full bg-white/65 px-3 text-[12px] font-medium text-[var(--chat-text-soft)] shadow-[0_1px_2px_rgba(0,0,0,0.025)] ring-1 ring-black/[0.045] transition hover:bg-white hover:text-[var(--chat-text)] disabled:opacity-50"
+            className="inline-flex h-9 items-center gap-1.5 rounded-full bg-[var(--chat-surface)]/65 px-3 text-ui-sm font-medium text-[var(--chat-text-soft)] shadow-[var(--shadow-xs)] ring-1 ring-[var(--chat-border)] transition hover:bg-[var(--chat-surface)] hover:text-[var(--chat-text)] disabled:opacity-50"
           >
             <RefreshCw className={refreshing ? "size-3.5 animate-spin" : "size-3.5"} />
             刷新
@@ -100,14 +100,14 @@ export default function TaskReviewDetailPage() {
         </header>
 
         {error ? (
-          <div className="mb-4 rounded-[18px] bg-red-500/10 px-4 py-3 text-[13px] leading-5 text-red-700 ring-1 ring-red-500/15">
+          <div className="mb-4 rounded-[18px] bg-[var(--color-danger)]/10 px-4 py-3 text-ui-caption leading-5 text-[var(--color-danger)] ring-1 ring-[var(--color-danger)]/15">
             {error}
           </div>
         ) : null}
 
         {!job && !error ? (
-          <section className="rounded-[28px] border border-black/[0.055] bg-white/85 shadow-[0_18px_55px_rgba(0,0,0,0.04)] backdrop-blur-xl">
-            <div className="flex items-center gap-2.5 px-6 py-7 text-[13px] text-[var(--chat-text-muted)]">
+          <section className="rounded-[28px] border border-[var(--chat-border)] bg-[var(--chat-surface)]/85 shadow-[var(--shadow-lg)] backdrop-blur-xl">
+            <div className="flex items-center gap-2.5 px-6 py-7 text-ui-caption text-[var(--chat-text-muted)]">
               <LoaderCircle className="size-4 animate-spin" />
               正在读取复盘结果
             </div>
@@ -115,8 +115,8 @@ export default function TaskReviewDetailPage() {
         ) : null}
 
         {job && !TERMINAL.has(job.status) ? (
-          <section className="mb-4 rounded-[24px] border border-black/[0.055] bg-white/75 px-4 py-4 shadow-[0_10px_35px_rgba(0,0,0,0.03)] backdrop-blur-xl sm:px-5">
-            <div className="flex items-center gap-2 text-[13px] font-medium">
+          <section className="mb-4 rounded-[24px] border border-[var(--chat-border)] bg-[var(--chat-surface)]/75 px-4 py-4 shadow-[var(--shadow-md)] backdrop-blur-xl sm:px-5">
+            <div className="flex items-center gap-2 text-ui-caption font-medium">
               <LoaderCircle className="size-4 animate-spin text-[var(--chat-accent)]" />
               {job.status === "deep_running"
                 ? "快速体检已完成，AI 正在评分、归因并整理综合报告"
@@ -126,7 +126,7 @@ export default function TaskReviewDetailPage() {
               {job.progress.map((item) => (
                 <span
                   key={item.stage}
-                  className="rounded-full bg-[var(--chat-surface-soft)] px-2.5 py-1 text-[10px] font-medium text-[var(--chat-text-muted)]"
+                  className="rounded-full bg-[var(--chat-surface-soft)] px-2.5 py-1 text-ui-xs font-medium text-[var(--chat-text-muted)]"
                 >
                   {STAGE_LABELS[item.stage] || item.stage} ·{" "}
                   {STAGE_STATUS_LABELS[item.status] || item.status}

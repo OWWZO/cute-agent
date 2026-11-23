@@ -265,7 +265,7 @@ export function PromptInputAttachment({
       <HoverCardTrigger asChild>
         <div
           className={cn(
-            "group relative flex h-8 cursor-pointer select-none items-center gap-1.5 rounded-md bg-muted/40 px-1.5 font-medium text-sm transition-[background-color,color,opacity] duration-150 hover:bg-accent hover:text-accent-foreground dark:hover:bg-accent/50",
+            "group relative flex h-8 cursor-pointer select-none items-center gap-1.5 rounded-md bg-muted/40 px-1.5 font-medium text-sm transition-[background-color,color,opacity] duration-150 hover:bg-hover hover:text-foreground dark:hover:bg-hover/50",
             className
           )}
           key={data.id}
@@ -921,7 +921,7 @@ export const PromptInputSpeechButton = ({
     <PromptInputButton
       className={cn(
         "relative transition-[background-color,color,opacity,box-shadow] duration-150",
-        isListening && "animate-pulse bg-accent text-accent-foreground",
+        isListening && "animate-pulse bg-hover text-foreground",
         className
       )}
       disabled={!recognition}
@@ -950,7 +950,7 @@ export const PromptInputSelectTrigger = ({
   <SelectTrigger
     className={cn(
       "border-none bg-transparent font-medium text-muted-foreground shadow-none transition-colors",
-      "hover:bg-accent hover:text-foreground aria-expanded:bg-accent aria-expanded:text-foreground",
+      "hover:bg-hover hover:text-foreground aria-expanded:bg-hover aria-expanded:text-foreground",
       className
     )}
     {...props}
@@ -1061,7 +1061,7 @@ export const PromptInputTabItem = ({
 }: PromptInputTabItemProps) => (
   <div
     className={cn(
-      "flex items-center gap-2 px-3 py-2 text-xs hover:bg-accent",
+      "flex items-center gap-2 px-3 py-2 text-xs hover:bg-hover",
       className
     )}
     {...props}

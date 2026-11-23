@@ -10,10 +10,22 @@ export interface LlmApiRecord {
   apiId: string;
   baseUrl: string;
   apiKey?: string;
+  /** chat_completions | responses；旧配置缺省时按 responses 处理 */
+  apiMode?: "chat_completions" | "responses";
   completionsPath?: string;
+  responsesPath?: string;
   embeddingsPath?: string;
   status?: number;
 }
+
+export type ResponsesProbeStatus =
+  | "NOT_REQUIRED"
+  | "NOT_CHECKED"
+  | "PASSED"
+  | "FAILED";
+
+export type McpClientScope = "SHARED" | "PER_REQUEST" | "CUSTOM";
+export type McpCapability = "TOOLS" | "RESOURCES" | "PROMPTS" | "COMPLETIONS";
 
 export interface LlmModelRecord {
   id?: number;
@@ -26,6 +38,10 @@ export interface LlmModelRecord {
   supportsThinking?: number;
   /** 上下文窗口 token */
   contextWindow?: number | null;
+  /** Responses 模型级探测状态 */
+  responsesProbeStatus?: ResponsesProbeStatus;
+  responsesProbeAt?: string;
+  responsesProbeError?: string | null;
   status?: number;
 }
 
@@ -38,7 +54,9 @@ export interface LlmModelUpsertPayload {
   modelName: string;
   baseUrl: string;
   apiKey: string;
+  apiMode?: "chat_completions" | "responses";
   completionsPath?: string;
+  responsesPath?: string;
   embeddingsPath?: string;
   modelType?: string;
   modelUsage?: string;
@@ -122,6 +140,27 @@ export const llmModelAdminApi = {
       `${MODEL_BASE}/test-by-id/${id}`
     ) as unknown as Promise<{ ok: boolean; ms: number; message?: string }>,
 
+  probeResponsesById: (id: number) =>
+    api.post<{
+      modelId: string;
+      apiId: string;
+      status: ResponsesProbeStatus;
+      probedAt: string;
+      error: string | null;
+      ok: boolean;
+      ms: number;
+      message?: string;
+    }>(`${MODEL_BASE}/probe-responses-by-id/${id}`) as unknown as Promise<{
+      modelId: string;
+      apiId: string;
+      status: ResponsesProbeStatus;
+      probedAt: string;
+      error: string | null;
+      ok: boolean;
+      ms: number;
+      message?: string;
+    }>,
+
   /**
    * 一次提交：写 API 凭据 + 模型绑定。
    * 编辑时若 apiKey 含 • 或为空则先拉旧 API 保留原 key。
@@ -157,7 +196,9 @@ export const llmModelAdminApi = {
       apiId,
       baseUrl: payload.baseUrl.trim(),
       apiKey: apiKey.trim(),
+      apiMode: payload.apiMode ?? "responses",
       completionsPath: payload.completionsPath?.trim() || "/chat/completions",
+      responsesPath: payload.responsesPath?.trim() || undefined,
       embeddingsPath: payload.embeddingsPath?.trim() || "/embeddings",
       status: 1,
     };

@@ -1,6 +1,6 @@
 import * as React from "react";
 import { cva, type VariantProps } from "class-variance-authority";
-import { cn } from "cn";
+import { cn } from "@/lib/utils";
 import { Slot } from "radix-ui";
 
 const DEFAULT_VARIANT = "default";
@@ -21,6 +21,12 @@ const buttonVariants = cva(
         destructive:
           "bg-destructive/10 text-destructive hover:bg-destructive/20 focus-visible:border-destructive/40 focus-visible:ring-destructive/20 dark:bg-destructive/20 dark:hover:bg-destructive/30 dark:focus-visible:ring-destructive/40",
         link: "text-primary underline-offset-4 hover:underline",
+        action:
+          "border-[var(--color-action)] bg-[var(--color-action)] text-[var(--color-text-on-accent)] hover:border-[var(--color-action-hover)] hover:bg-[var(--color-action-hover)]",
+        "action-outline":
+          "border-[var(--color-line-strong)] bg-[var(--color-surface-raised)] text-[var(--color-text)] [box-shadow:var(--shadow-xs)] hover:bg-[var(--color-surface-sunken)] hover:text-[var(--color-text)]",
+        "danger-ghost":
+          "text-[var(--color-danger)] hover:bg-muted hover:text-[var(--color-danger)]",
       },
       size: {
         default:

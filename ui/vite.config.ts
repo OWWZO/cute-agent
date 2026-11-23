@@ -102,8 +102,8 @@ export default defineConfig(({ command, mode }) => {
     css: {preprocessorOptions: {less: {javascriptEnabled: true},},},
     optimizeDeps: {
       // ⚠️ 必须限制扫描入口。Vite 默认会爬取项目里**所有 .html**，实测它把
-      // `dist-doc/index.html`、`docs/superpowers/decks/**/slides/*.html`（演示文稿）、
-      // `src/assets/relayFonts/RelayIcon.html` 也当成依赖扫描入口 —— 这些都不是应用的一部分。
+      // `dist-doc/index.html`、`docs/superpowers/decks/**/slides/*.html`（演示文稿）
+      // 也当成依赖扫描入口 —— 这些都不是应用的一部分。
       // 只留真正的应用入口 index.html。
       entries: ['index.html'],
       // ⚠️ 不要把 lucide-react / radix-ui 加回 exclude（barrel 包，1706 条 re-export，

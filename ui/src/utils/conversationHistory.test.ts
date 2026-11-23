@@ -365,6 +365,106 @@ describe("conversationHistory hydrate", () => {
     expect(merged.chatList[1].conclusion?.result).toBe("完整结论");
   });
 
+  it("RUNNING replay 不覆盖本地已有的实时内容", () => {
+    const liveChat = {
+      requestId: "req-live-001",
+      loading: true,
+      metrics: { status: "RUNNING" },
+      multiAgent: {
+        tasks: [[
+          {
+            messageType: "llm_reasoning",
+            toolThought: "先分析需求",
+          },
+        ]],
+      },
+      timeline: [],
+    } as unknown as CHAT.ChatItem;
+    const conversation = {
+      id: "conversation-live-001",
+      sessionId: "session-live-001",
+      collaborationMode: "normal",
+      chatList: [liveChat],
+    } as CHAT.ConversationHistory;
+
+    const merged = mergeRunReplayIntoConversation(conversation, {
+      requestId: "req-live-001",
+      status: "RUNNING",
+      queryText: "正在思考",
+      replayFrames: [createReplayFrame(createToolResultEvent("账本里的工具结果"))],
+      timelineItems: [],
+    });
+
+    // 进行中的 reasoning 只存在于实时流里，账本回放不能把它整块替换掉。
+    expect(merged.chatList[0]).toBe(liveChat);
+    expect(merged.chatList[0].multiAgent.tasks[0][0].toolThought).toBe(
+      "先分析需求"
+    );
+  });
+
+  it("RUNNING replay 仍可填充没有实时内容的空壳", () => {
+    const conversation = hydrateConversationFromSummaryPage({
+      sessionId: "session-live-002",
+      title: "空壳 run",
+      status: "RUNNING",
+      collaborationMode: "normal",
+      runCount: 1,
+      finishedRunCount: 0,
+      failedRunCount: 0,
+      runs: [
+        {
+          requestId: "req-live-002",
+          status: "RUNNING",
+          queryPreview: "正在思考",
+          hasReplay: true,
+        },
+      ],
+    });
+
+    const merged = mergeRunReplayIntoConversation(conversation, {
+      requestId: "req-live-002",
+      status: "RUNNING",
+      queryText: "正在思考",
+      replayFrames: [createReplayFrame(createToolResultEvent("账本里的工具结果"))],
+      timelineItems: [],
+    });
+
+    expect(merged.chatList[0]).not.toBe(conversation.chatList[0]);
+    expect(
+      merged.chatList[0].multiAgent.tasks
+        .flat()
+        .some((task) => task.messageType === "tool_result")
+    ).toBe(true);
+  });
+
+  it("终态 replay 仍按账本完整替换运行中的本地内容", () => {
+    const liveChat = {
+      requestId: "req-live-003",
+      loading: true,
+      metrics: { status: "RUNNING" },
+      multiAgent: { tasks: [[{ messageType: "llm_reasoning" }]] },
+      timeline: [],
+    } as unknown as CHAT.ChatItem;
+    const conversation = {
+      id: "conversation-live-003",
+      sessionId: "session-live-003",
+      collaborationMode: "normal",
+      chatList: [liveChat],
+    } as CHAT.ConversationHistory;
+
+    const merged = mergeRunReplayIntoConversation(conversation, {
+      requestId: "req-live-003",
+      status: "SUCCESS",
+      queryText: "已完成",
+      finalSummaryText: "最终结论",
+      replayFrames: [createReplayFrame(createResultEvent("最终结论"))],
+      timelineItems: [],
+    });
+
+    expect(merged.chatList[0]).not.toBe(liveChat);
+    expect(merged.chatList[0].conclusion?.result).toBe("最终结论");
+  });
+
   it("rebuilds chat list from replay frames and restores conclusion", () => {
     const history = hydrateConversationFromReplayFrames({
       sessionId: "session-history-001",

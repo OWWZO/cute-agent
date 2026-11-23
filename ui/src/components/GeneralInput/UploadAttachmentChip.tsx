@@ -104,7 +104,7 @@ const UploadAttachmentChip = React.memo(function UploadAttachmentChip(props: {
           {isUploading ? (
             <LoaderCircleIcon className="size-2.5 animate-spin" />
           ) : null}
-          {isSuccess ? <CheckIcon className="size-3 text-[var(--color-accent)]" /> : null}
+          {isSuccess ? <CheckIcon className="size-3 text-[var(--color-action)]" /> : null}
           {isError ? <AlertCircleIcon className="size-3" /> : null}
           <span className="truncate">
             {resolveUploadStatusLabel(props.uploadState)}

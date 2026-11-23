@@ -58,17 +58,6 @@ export function writeSessionCursor(sessionId: string, eventSeq: number) {
   }
 }
 
-export function resetSessionCursor(sessionId: string) {
-  if (!sessionId || typeof window === "undefined") {
-    return;
-  }
-  try {
-    window.sessionStorage.setItem(cursorKey(sessionId), "0");
-  } catch {
-    // 存储不可用时不影响当前 SSE 对话。
-  }
-}
-
 export function saveActiveRun(sessionId: string, requestId: string) {
   if (!sessionId || !requestId || typeof window === "undefined") {
     return;

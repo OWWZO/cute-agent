@@ -1,161 +1,197 @@
-import { memo, useCallback, useMemo } from "react";
-import { CheckCircle2, CircleAlert, Loader2 } from "lucide-react";
+import { memo, useEffect, useMemo, useState } from "react";
+import { RefreshCw } from "lucide-react";
+
+import { AgentTreeCanvas } from "@/components/agentTree/AgentTreeCanvas";
+import { layoutAgentTree } from "@/components/agentTree/agentTreeLayout";
 import { cn } from "@/lib/utils";
-import {
-  resolveRosterAgentTool,
-  selectEndedSubAgents,
-  selectRunningSubAgents,
-  type SubAgentRosterItem,
-} from "@/utils/chat/subAgentRoster";
-import {
-  formatSubAgentRelativeTime,
-  resolveSubAgentStateLabel,
-  useNowTicker,
-} from "@/components/ChatView/subAgentsModel";
+import { conversationHistoryApi } from "@/services/agentConversation";
+import type { ConversationSessionItem } from "@/services/agentConversation";
+import { buildSessionTree, type SessionTreeNode } from "@/utils/sessionTree";
 
 /**
- * 右侧工作区「子智能体目录」tab（移植 ZCode `SubagentDirectorySidePane`）。
+ * 右侧工作区「子智能体目录」tab。
  *
- * 两段式：**正在运行** + **已结束**，行上给标题 / 状态 / 摘要 / 相对时间，
- * 点一行打开该子智能体的详情 tab（与文件预览同一套 tab 挂载机制）。
- *
- * 数据源与右上角「智能体」面板同源（`collectSubAgentRoster`），
- * 面板是「现在谁在跑」的快捷入口，目录是「这轮一共派了谁」的完整账本。
+ * 数据源与左侧 Agent 树相同：`GET /sessions/{sessionId}/tree` 返回
+ * 「根 + 全部后代」的会话树。这里直接复用同一套自上而下的多叉树画布；
+ * 当前会话及其子树保持正常亮度，其余分支变淡。
  */
 
 type Props = {
-  items: SubAgentRosterItem[];
-  onOpen?: (task: CHAT.Task, chat: CHAT.ChatItem) => void;
+  sessionId?: string;
+  onOpenSession?: (session: ConversationSessionItem) => void;
 };
 
-/** 摘要行文案：优先终态摘要，其次回传正文首行（ZCode 用 output 头部） */
-function resolveRowSummary(item: SubAgentRosterItem): string {
-  const summary = (item.summary || "").trim();
-  if (summary) {
-    return summary;
+type AgentSessionTreeProps = {
+  rows: ConversationSessionItem[];
+  currentSessionId?: string;
+  onOpenSession?: (session: ConversationSessionItem) => void;
+};
+
+type DirectoryState = {
+  loading: boolean;
+  error: string | null;
+  rows: ConversationSessionItem[];
+};
+
+const noop = () => undefined;
+
+function findSessionNode(
+  node: SessionTreeNode,
+  sessionId?: string
+): SessionTreeNode | null {
+  if (!sessionId) return null;
+  if (node.session.sessionId === sessionId) return node;
+  for (const child of node.children) {
+    const hit = findSessionNode(child, sessionId);
+    if (hit) return hit;
   }
-  const firstLine = (item.output?.[0] || "").trim();
-  if (!firstLine || firstLine.length > 160) {
-    return "";
-  }
-  return firstLine;
+  return null;
 }
 
-function DirectoryRow({
-  item,
-  now,
-  onOpen,
-}: {
-  item: SubAgentRosterItem;
-  now: number;
-  onOpen?: (item: SubAgentRosterItem) => void;
-}) {
-  const running = item.state === "run";
-  const failed = item.state === "fail";
-  const timestamp = running ? item.startedAtMs : item.endedAtMs ?? item.startedAtMs;
-  const relative = formatSubAgentRelativeTime(timestamp, now);
-  const summary = resolveRowSummary(item);
+function collectSubtreeIds(node: SessionTreeNode, target: Set<string>) {
+  target.add(node.session.sessionId);
+  node.children.forEach((child) => collectSubtreeIds(child, target));
+}
+
+function countNodes(node: SessionTreeNode): number {
+  return 1 + node.children.reduce((sum, child) => sum + countNodes(child), 0);
+}
+
+export const AgentSessionTree = memo(function AgentSessionTree({
+  rows,
+  currentSessionId,
+  onOpenSession,
+}: AgentSessionTreeProps) {
+  const tree = useMemo(() => {
+    if (rows.length === 0) return null;
+    const { roots, orphans } = buildSessionTree(rows);
+    const candidates = [...roots, ...orphans];
+    const root =
+      candidates.find((item) => findSessionNode(item, currentSessionId)) ??
+      candidates[0] ??
+      null;
+    if (!root) return null;
+
+    const current = findSessionNode(root, currentSessionId);
+    const focusIds = new Set<string>();
+    if (current) {
+      collectSubtreeIds(current, focusIds);
+    } else {
+      // 当前会话不在返回结果里时不做变暗，避免整棵树都灰掉。
+      collectSubtreeIds(root, focusIds);
+    }
+    return { root, focusIds, total: countNodes(root) };
+  }, [currentSessionId, rows]);
+
+  const layout = useMemo(
+    () => (tree ? layoutAgentTree(tree.root) : null),
+    [tree]
+  );
+
+  if (!tree || !layout) {
+    return <div className="kimi-detail-panel-empty">暂无子智能体</div>;
+  }
 
   return (
-    <button
-      type="button"
-      className="flex w-full items-start gap-2.5 rounded-lg px-3 py-2.5 text-left transition-colors hover:bg-hover"
-      onClick={() => onOpen?.(item)}
-      data-testid="sub-agent-directory-row"
-    >
-      {running ? (
-        <Loader2 className="mt-0.5 size-4 shrink-0 animate-spin text-foreground-subtle" />
-      ) : failed ? (
-        <CircleAlert className="mt-0.5 size-4 shrink-0 text-foreground-subtle" />
-      ) : (
-        <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-foreground-subtle" />
-      )}
-      <span className="flex min-w-0 flex-1 flex-col">
-        <span className="flex min-w-0 items-baseline gap-2">
-          <span
-            className={cn(
-              "truncate text-ui-base font-medium",
-              running ? "text-foreground" : "text-foreground-subtle"
-            )}
-          >
-            {item.name}
-          </span>
-          <span className="shrink-0 text-ui-sm text-foreground-subtlest">
-            {resolveSubAgentStateLabel(item.state)}
-          </span>
-        </span>
-        {summary ? (
-          <span className="mt-0.5 truncate text-ui-sm text-foreground-subtle">
-            {summary}
-          </span>
-        ) : null}
-      </span>
-      {relative ? (
-        <span className="mt-0.5 shrink-0 text-ui-sm text-foreground-subtlest">
-          {relative}
-        </span>
-      ) : null}
-    </button>
+    <div className="flex h-full min-h-0 flex-col">
+      <div className="px-3 pb-1 text-ui-sm text-foreground-subtlest">
+        共 {tree.total} 个会话 · 当前子树 {tree.focusIds.size} 个
+      </div>
+      <div className="min-h-0 flex-1">
+        <AgentTreeCanvas
+          layout={layout}
+          currentSessionId={currentSessionId}
+          selectedId={currentSessionId}
+          focusIds={tree.focusIds}
+          dimUnfocused
+          minFitZoom={0.5}
+          onSelectSession={onOpenSession ?? noop}
+        />
+      </div>
+    </div>
   );
-}
+});
 
 export const SubAgentDirectoryPanel = memo(function SubAgentDirectoryPanel({
-  items,
-  onOpen,
+  sessionId,
+  onOpenSession,
 }: Props) {
-  const runningItems = useMemo(() => selectRunningSubAgents(items), [items]);
-  const endedItems = useMemo(() => selectEndedSubAgents(items), [items]);
-  const now = useNowTicker(runningItems.length > 0);
+  const [state, setState] = useState<DirectoryState>({
+    loading: false,
+    error: null,
+    rows: [],
+  });
+  const [reloadToken, setReloadToken] = useState(0);
 
-  const handleOpen = useCallback(
-    (item: SubAgentRosterItem) => {
-      onOpen?.(resolveRosterAgentTool(item), item.hostChat);
-    },
-    [onOpen]
-  );
-
-  const hasAny = runningItems.length > 0 || endedItems.length > 0;
+  useEffect(() => {
+    if (!sessionId) {
+      setState({ loading: false, error: null, rows: [] });
+      return;
+    }
+    let alive = true;
+    setState({ loading: true, error: null, rows: [] });
+    conversationHistoryApi
+      .getSessionTree(sessionId, 200)
+      .then((rows) => {
+        if (alive) {
+          setState({ loading: false, error: null, rows });
+        }
+      })
+      .catch((error) => {
+        if (alive) {
+          setState({
+            loading: false,
+            error: error instanceof Error ? error.message : "加载会话树失败",
+            rows: [],
+          });
+        }
+      });
+    return () => {
+      alive = false;
+    };
+  }, [reloadToken, sessionId]);
 
   return (
     <div className="flex h-full min-h-0 flex-col overflow-hidden">
-      <div className="flex h-10 shrink-0 items-center px-3 text-ui-base font-medium text-foreground">
-        子智能体目录
+      <div className="flex h-10 shrink-0 items-center justify-between gap-2 px-3">
+        <div className="text-ui-base font-medium text-foreground">
+          子智能体目录
+        </div>
+        <button
+          type="button"
+          aria-label="刷新会话树"
+          title="刷新会话树"
+          onClick={() => setReloadToken((token) => token + 1)}
+          className="flex size-6 items-center justify-center rounded-full text-foreground-subtle transition-colors hover:bg-hover hover:text-foreground"
+        >
+          <RefreshCw className={cn("size-3.5", state.loading && "animate-spin")} />
+        </button>
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto px-1.5 pb-3">
-        {!hasAny ? (
-          <div className="kimi-detail-panel-empty">暂无子智能体</div>
+
+      <div className="min-h-0 flex-1 overflow-hidden">
+        {state.error ? (
+          <div className="px-3 py-4 text-ui-sm text-foreground-subtle">
+            <div>{state.error}</div>
+            <button
+              type="button"
+              onClick={() => setReloadToken((token) => token + 1)}
+              className="mt-2 text-[var(--color-action)]"
+            >
+              重新加载
+            </button>
+          </div>
         ) : null}
 
-        {runningItems.length > 0 ? (
-          <section className="pb-1">
-            <div className="px-3 py-1.5 text-ui-sm text-foreground-subtlest">
-              正在运行 · {runningItems.length}
-            </div>
-            {runningItems.map((item) => (
-              <DirectoryRow
-                key={item.id}
-                item={item}
-                now={now}
-                onOpen={handleOpen}
-              />
-            ))}
-          </section>
+        {!state.error && state.loading ? (
+          <div className="kimi-detail-panel-empty">正在加载会话树...</div>
         ) : null}
 
-        {endedItems.length > 0 ? (
-          <section className="pb-1">
-            <div className="px-3 py-1.5 text-ui-sm text-foreground-subtlest">
-              已结束 · {endedItems.length}
-            </div>
-            {endedItems.map((item) => (
-              <DirectoryRow
-                key={item.id}
-                item={item}
-                now={now}
-                onOpen={handleOpen}
-              />
-            ))}
-          </section>
+        {!state.error && !state.loading ? (
+          <AgentSessionTree
+            rows={state.rows}
+            currentSessionId={sessionId}
+            onOpenSession={onOpenSession}
+          />
         ) : null}
       </div>
     </div>

@@ -141,12 +141,15 @@ const MarkdownRenderer: CuteType.FC<{
   isStreaming?: boolean;
   /** 本轮产物文件；相对路径 Markdown 引用据此解析为 preview/download URL */
   artifactFiles?: CHAT.TFile[];
+  /** 视觉密度；compact 供思考块等次要内容使用 */
+  density?: "default" | "compact";
 }> = (props) => {
   const {
     markDownContent,
     className,
     isStreaming = false,
     artifactFiles,
+    density = "default",
   } = props;
   // Agent 输出按合法 Markdown 原样渲染；仅把相对文件名替换成产物 URL。
   // 同一份内容 / 文件集在父组件重渲染时不重复扫描全文。
@@ -263,7 +266,14 @@ const MarkdownRenderer: CuteType.FC<{
   }
 
   return (
-    <div className={cn('w-full markdown-body kimi-md', className)}>
+    <div
+      className={cn(
+        'w-full markdown-body kimi-md',
+        density === 'compact' && 'kimi-md-compact',
+        className
+      )}
+      data-theme="light"
+    >
       {hasMath && mathLoadFailed ? (
         <div
           role="status"
@@ -306,5 +316,6 @@ export default memo(
     prevProps.markDownContent === nextProps.markDownContent &&
     prevProps.isStreaming === nextProps.isStreaming &&
     prevProps.className === nextProps.className &&
-    prevProps.artifactFiles === nextProps.artifactFiles
+    prevProps.artifactFiles === nextProps.artifactFiles &&
+    prevProps.density === nextProps.density
 );

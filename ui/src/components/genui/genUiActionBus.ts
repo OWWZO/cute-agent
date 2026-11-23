@@ -235,26 +235,3 @@ export async function dispatchGenUiAction(
   }
 }
 
-export async function fireGenUiControl(
-  props: Record<string, unknown>,
-  ctx: GenUiActionContext = {},
-  extra?: {
-    toggled?: boolean;
-    formValues?: Record<string, unknown>;
-    formId?: string;
-  }
-): Promise<GenUiDispatchResult> {
-  const action = props.action;
-  const actionId =
-    typeof props.actionId === "string" ? props.actionId : undefined;
-  const base: GenUiActionContext = {
-    ...ctx,
-    actionId,
-    ...extra,
-  };
-  if (action && typeof action === "object") {
-    return dispatchGenUiAction(action, base);
-  }
-  // 仅当显式 action 为对象时分发；裸 actionId 不再触发聊天。
-  return { ok: false, reason: "invalid" };
-}

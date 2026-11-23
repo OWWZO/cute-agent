@@ -34,7 +34,7 @@ function inputClassName(hasError = false): string {
   // 而不是只看到下方一行红字却不知道对应哪个输入框（DESIGN.md §9）。
   return hasError
     ? `${base} border-[var(--color-danger)] focus-visible:border-[var(--color-danger)] focus-visible:ring-[var(--color-danger-soft)]`
-    : `${base} border-[var(--color-line)] focus-visible:border-[var(--color-accent)] focus-visible:ring-[var(--color-accent-soft)]`;
+    : `${base} border-[var(--color-line)] focus-visible:border-[var(--color-action)] focus-visible:ring-[var(--color-action-soft)]`;
 }
 
 function renderFieldControl(
@@ -117,7 +117,7 @@ function renderFieldControl(
           type="checkbox"
           checked={value === true}
           onChange={(event) => onChange(event.currentTarget.checked)}
-          className="h-4 w-4 accent-[var(--color-accent)]"
+          className="h-4 w-4 accent-[var(--color-action)]"
         />
       );
     case "file":
@@ -307,7 +307,7 @@ export default function ToolTaskDialog({
           <p className="text-ui-caption text-[var(--color-danger)]" role="alert">{submitError}</p>
         ) : null}
         <div className="flex justify-end border-t border-[var(--color-line)] pt-4">
-          <Button type="submit" className="workspace-admin-primary" disabled={submitting}>
+          <Button type="submit" variant="action" disabled={submitting}>
             {submitting ? <LoaderCircle aria-hidden="true" className="h-4 w-4 animate-spin" /> : null}
             {submitting ? "正在填入…" : "开始任务"}
           </Button>

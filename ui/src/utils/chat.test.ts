@@ -5,7 +5,6 @@ import {
   buildConversationTaskData,
   buildTaskFromEventData,
   combineData,
-  getIcon,
   getStableTaskIdentity,
   handleTaskData,
   mergeToolCallStreamingTask,
@@ -3821,6 +3820,36 @@ describe("mergeToolCallStreamingTask", () => {
     );
     expect(merged.resultMap?.messageType).toBe("tool_call");
   });
+
+  it("MCP progress 原位合并，终态后清除进度字段", () => {
+    const running = mergeToolCallStreamingTask(
+      tool({ progressText: "处理中", progressPercent: 10 }),
+      tool({
+        progressText: "已完成 3/10",
+        progressCurrent: 3,
+        progressTotal: 10,
+        progressPercent: 30,
+      })
+    );
+    expect(running.resultMap?.progressText).toBe("已完成 3/10");
+    expect(running.resultMap?.progressPercent).toBe(30);
+
+    const finished = mergeToolCallStreamingTask(
+      running,
+      tool({ status: "success", isFinal: true, toolResult: "done" })
+    );
+    expect(finished.resultMap?.progressText).toBeUndefined();
+    expect(finished.resultMap?.progressPercent).toBeUndefined();
+  });
+
+  it("旧历史没有 progress 字段时不会被注入默认进度", () => {
+    const merged = mergeToolCallStreamingTask(
+      tool({ status: "running", toolName: "mcp__filesystem__read_file" }),
+      tool({ status: "running", toolName: "mcp__filesystem__read_file" })
+    );
+    expect(merged.resultMap?.progressText).toBeUndefined();
+    expect(merged.resultMap?.progressPercent).toBeUndefined();
+  });
 });
 
 describe("buildAction 的表查找安全性", () => {
@@ -3889,21 +3918,3 @@ describe("mergeToolCallStreamingTask 的状态排序安全性", () => {
   });
 });
 
-describe("getIcon 的表查找安全性", () => {
-  it("原型键不会命中原型方法，返回默认图标", () => {
-    // `in` 判断会让这些键命中 Object.prototype，ICON_MAP[type] 是 function，
-    // 被当成 className 渲染成 `font_family function toString() { ... }`。
-    for (const key of ["toString", "constructor", "hasOwnProperty", "valueOf"]) {
-      expect(getIcon(key)).toBe("icon-tiaoshi");
-    }
-  });
-
-  it("表内类型仍返回对应图标", () => {
-    // file → icon-bianji，与默认的 icon-tiaoshi 不同，才有区分力
-    expect(getIcon("file")).toBe("icon-bianji");
-  });
-
-  it("未知类型返回默认图标", () => {
-    expect(getIcon("no-such-type")).toBe("icon-tiaoshi");
-  });
-});

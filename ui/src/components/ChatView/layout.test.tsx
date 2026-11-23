@@ -108,6 +108,8 @@ vi.mock("lucide-react", () => ({
   PanelRightClose: () => <span>right</span>,
   PanelRightOpen: () => <span>right-open</span>,
   ClipboardCheck: () => <span>review</span>,
+  Bot: () => <span>bot</span>,
+  ChartColumn: () => <span>chart-column</span>,
 }));
 
 vi.mock("./useConversationStream", () => ({

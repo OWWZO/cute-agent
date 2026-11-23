@@ -271,28 +271,6 @@ export function normalizeSessionArtifactFiles(
     .filter((file): file is CHAT.TFile => Boolean(file));
 }
 
-export const artifactRefsToFileInfo = (artifactRefs?: unknown[]) => {
-  if (!Array.isArray(artifactRefs) || !artifactRefs.length) {
-    return [];
-  }
-
-  return artifactRefs
-    .map((artifact) => normalizeTaskFile(artifact))
-    .filter((file): file is CHAT.TFile => Boolean(file))
-    .map((file) => ({
-      fileName: file.name,
-      ossUrl: file.downloadUrl || file.url,
-      fileSize: file.size,
-      domainUrl: file.url,
-      downloadUrl: file.downloadUrl,
-      missing: file.missing,
-      missingReason: file.missingReason,
-      resourceKey: file.resourceKey,
-      relativePath: file.relativePath,
-      originFileName: file.originFileName,
-    }));
-};
-
 /**
  * 图片文件既可能带 mimeType，也可能只能从扩展名识别。
  * 统一收口后，附件列表和工作区预览就不会各自维护一套判断规则。
@@ -344,19 +322,6 @@ export const isLegacyDocFileLike = (
 export const isWordFileLike = (
   fileLike?: Pick<CHAT.TFile, "type" | "name" | "mimeType"> | null
 ) => isDocxFileLike(fileLike) || isLegacyDocFileLike(fileLike);
-
-export const isExcelFileLike = (
-  fileLike?: Pick<CHAT.TFile, "type" | "name" | "mimeType"> | null
-) => {
-  const kind = resolveTaskFilePreviewKind(fileLike);
-  return kind === "xlsx" || kind === "csv";
-};
-
-export const isPptFileLike = (
-  fileLike?: Pick<CHAT.TFile, "type" | "name" | "mimeType"> | null
-) => {
-  return resolveTaskFilePreviewKind(fileLike) === "pptx";
-};
 
 /**
  * 二进制/office 等禁止 response.text() 复制。

@@ -1,6 +1,6 @@
 import React, { memo } from "react";
 import { motion, AnimatePresence } from "motion/react";
-import { DURATION, EASE_OUT, PULSE_LOOP, useMotionConfig } from "@/lib/motion";
+import { DURATION, EASE_OUT, useMotionConfig } from "@/lib/motion";
 
 interface AnimatedMessageListProps {
   children: React.ReactNode;
@@ -70,121 +70,6 @@ export const AnimatedMessage = memo(
 );
 
 AnimatedMessage.displayName = "AnimatedMessage";
-
-/**
- * 流式内容更新动画
- * 用于思考过程、工具调用等内容的平滑更新
- */
-interface StreamingContentProps {
-  children: React.ReactNode;
-  isStreaming?: boolean;
-}
-
-export const StreamingContent: React.FC<StreamingContentProps> = ({
-  children,
-  isStreaming = false,
-}) => {
-  const { reduce } = useMotionConfig();
-
-  return (
-    <motion.div
-      animate={
-        isStreaming && !reduce
-          ? {opacity: [1, 0.95, 1],}
-          : { opacity: 1 }
-      }
-      transition={
-        isStreaming && !reduce
-          ? PULSE_LOOP
-          : { duration: DURATION.reduced }
-      }
-    >
-      {children}
-    </motion.div>
-  );
-};
-
-/**
- * 渐入动画容器
- */
-interface FadeInProps {
-  children: React.ReactNode;
-  delay?: number;
-  duration?: number;
-  className?: string;
-  direction?: "up" | "down" | "left" | "right" | "none";
-}
-
-export const FadeIn: React.FC<FadeInProps> = ({
-  children,
-  delay = 0,
-  duration = DURATION.panel,
-  className,
-  direction = "up",
-}) => {
-  const { reduce } = useMotionConfig();
-  const directionOffset = {
-    up: { y: 12 },
-    down: { y: -12 },
-    left: { x: 12 },
-    right: { x: -12 },
-    none: {},
-  };
-
-  return (
-    <motion.div
-      className={className}
-      initial={
-        reduce
-          ? { opacity: 0 }
-          : {
-            opacity: 0,
-            ...directionOffset[direction]
-          }
-      }
-      animate={{
-        opacity: 1,
-        x: 0,
-        y: 0
-      }}
-      transition={{
-        duration: reduce ? DURATION.reduced : Math.min(duration, DURATION.modal),
-        delay: reduce ? 0 : delay,
-        ease: EASE_OUT,
-      }}
-    >
-      {children}
-    </motion.div>
-  );
-};
-
-/**
- * 脉冲动画（用于加载状态）
- */
-interface PulseProps {
-  children: React.ReactNode;
-  isActive?: boolean;
-}
-
-export const Pulse: React.FC<PulseProps> = ({ children, isActive = true }) => {
-  const { reduce } = useMotionConfig();
-
-  return (
-    <motion.div
-      animate={
-        isActive && !reduce
-          ? {
-            scale: [1, 1.02, 1],
-            opacity: [0.9, 1, 0.9],
-          }
-          : {}
-      }
-      transition={PULSE_LOOP}
-    >
-      {children}
-    </motion.div>
-  );
-};
 
 /**
  * 交错动画容器

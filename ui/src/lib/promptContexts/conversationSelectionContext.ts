@@ -29,9 +29,6 @@ const BLOCK_PATTERN = /(?:\n\n)?# userselect:\n```userselect\n([\s\S]*?)\n```\s*
  * `MAX_PROMPT_CONTEXT_*` caps instead. The builders/parsers below stay lossless.
  */
 export const CONVERSATION_SELECTION_MAX_TEXT_LENGTH = 8_000;
-export const CONVERSATION_SELECTION_MAX_COUNT = 8;
-export const CONVERSATION_SELECTION_MAX_TOTAL_LENGTH = 16_000;
-
 export interface ConversationSelectionText {
   text: string;
   path?: string;
@@ -151,10 +148,3 @@ export function dispatchConversationSelectionAddToChat(
   );
 }
 
-export function dispatchConversationSelectionRemoveFromChat(
-  payload: ConversationSelectionRemovePayload
-): void {
-  window.dispatchEvent(
-    new CustomEvent(CONVERSATION_SELECTION_REMOVE_FROM_CHAT_EVENT, { detail: payload })
-  );
-}

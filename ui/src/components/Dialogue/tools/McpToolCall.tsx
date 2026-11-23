@@ -70,6 +70,16 @@ export const McpToolCall = memo(function McpToolCall({
   const inputJson = useMemo(() => parseToolJson(arg), [arg]);
   const resultText = useMemo(() => output.join("\n").trim(), [output]);
   const resultJson = useMemo(() => parseToolJson(resultText), [resultText]);
+  const nestedResultMap = tool.resultMap?.resultMap as
+    | MESSAGE.ResultMap
+    | undefined;
+  const progressText =
+    tool.resultMap?.progressText ||
+    nestedResultMap?.progressText ||
+    "";
+  const progressPercent =
+    tool.resultMap?.progressPercent ??
+    nestedResultMap?.progressPercent;
 
   // 对齐 ZCode `renderers/mcp.tsx`：类别标签固定 "MCP"，server 名走 kindDetail，
   // 两者之间用 `·` 分隔，工具名才是主文本。拆不出 server/tool 时退回原始工具名，
@@ -109,6 +119,7 @@ export const McpToolCall = memo(function McpToolCall({
         chip={formatToolStreamChip(arg, arg)}
         text={arg}
         streaming={argStreaming}
+        truncated={tool.resultMap?.truncated === true}
         testId="mcp-tool-arg-stream"
       />
     );
@@ -130,6 +141,15 @@ export const McpToolCall = memo(function McpToolCall({
       onToggle={() => setOpen((v) => !v)}
     >
       <div className="kimi-tool-mcp-expanded" data-testid="mcp-expanded-content">
+        {progressText || progressPercent != null ? (
+          <p
+            className="kimi-tool-detail kimi-tool-mcp-compact"
+            data-testid="mcp-progress-surface"
+          >
+            {progressText || "处理中"}
+            {progressPercent != null ? ` · ${Math.round(progressPercent)}%` : ""}
+          </p>
+        ) : null}
         {/* ---- 一级：结果 ---- */}
         {isError ? (
           <section className="kimi-tool-mcp-section">

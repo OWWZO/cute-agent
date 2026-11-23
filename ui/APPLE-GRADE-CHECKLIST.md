@@ -39,6 +39,19 @@
 | 2.5 | 浮层动效 | 下拉 / popover / hover-card / select / tooltip / dialog / alert-dialog 从 `duration-100` 改走 `--duration-dropdown` / `--duration-tooltip` / `--duration-modal` + `--ease-out` | 已验收 |
 | 2.6 | 减弱动态 | `global.css` 补 `animate-pulse` 停止与浮层缩放/位移清零（`--tw-enter-*` / `--tw-exit-*` 分别清除）。`animate-spin` **刻意不降级**——它是加载反馈，关掉会像卡死 | 已验收 |
 
+## Phase 3 — 样式单一来源（基础设施）
+
+| # | 项目 | 动作 | 状态 |
+|---|------|------|------|
+| 3.1 | 交互色命名 | 产品交互色 `--color-accent*` → `--color-action*`；`accent` 只保留 shadcn 中性 hover 语义；删除 `tailwind.config.js` 里未生效的 `#4040FFB2` 主色并加门禁 | 已验收 |
+| 3.2 | 级联层级 | `RelayIcon` / `github-markdown` / `chat-shell` 三个未分层入口改为 `@import ... layer(components)`，Tailwind utilities 恢复正常优先级 | 已验收 |
+| 3.3 | 冗余 `!important` | 清掉 composer 相关 20 条已被层级覆盖的 `!important`（审计 68→48 declarations） | 已验收 |
+| 3.4 | 后台/MRAG 拆分 | `workspace-admin.css` 尾部 219 行 `.mrag-*` 迁到 `styles/workspace-mrag.css`，只随 MRAG 页加载；OpenUI 保持独立作用域，不并入本应用层级 | 已验收 |
+| 3.5 | 后台按钮语义化 | 新增 `action` / `action-outline` / `danger-ghost` 三个 Button 变体，替换 22 处 `workspace-admin-*`，删除 10 个 `!important` | 已验收 |
+| 3.6 | 死类清理 | 删除 `glass-dark` / `glass-editorial` / `noise-overlay` / `workspace-fade-enter` / `workspace-fade-in` / `genui-root` / `genui-patch-flash` | 已验收 |
+| 3.7 | token 收敛 | `--color-brand` 改为 `var(--color-action)`；surface 三层（`--zc-*` → `--color-*` → `--chat-*`）在源码中注明职责 | 已验收 |
+| 3.8 | global.css 拆分 | 4,932 → 885 行；历史皮肤迁到 `styles/global-legacy.css` 并放入最后声明的 `@layer legacy`。应用 CSS 未分层从 89.8%→3.4%，未分层 `!important` 从 68→0 | 已验收 |
+
 ## 逐界面验收清单（Phase 0 全绿后逐项跑）
 
 | 界面 | ① token | ② 动效 | ③ 材质 | ④ 排印/无障碍 | 状态 |

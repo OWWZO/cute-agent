@@ -1,0 +1,255 @@
+import { useState } from "react";
+import { ArrowUpIcon, ListTodo, NetworkIcon } from "lucide-react";
+
+import { AI_CHAT_FLOATING_CLASS } from "@/components/ai-elements/aiChatSurfaceClass";
+import {
+  PromptInputAddAttachmentsButton,
+  PromptInputFooter,
+  PromptInputSubmit,
+  PromptInputTools,
+} from "@/components/ai-elements/prompt-input";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
+import { cn } from "@/lib/utils";
+import type { CatalogModelRecord } from "@/services/catalog";
+import type { CollaborationMode } from "@/utils/agentMode";
+import AgentBrowserChip from "./AgentBrowserChip";
+import BrowserRelayChip from "./BrowserRelayChip";
+import { shouldShowPlanToggle } from "./composerMode";
+import ContextRing, { type ContextUsageView } from "./ContextRing";
+import ModelPicker from "./ModelPicker";
+import SubAgentsChip from "./SubAgentsChip";
+import ThinkingToggle, { type ThinkingEffort } from "./ThinkingToggle";
+
+export type ComposerFooterProps = {
+  disabled: boolean;
+  busy: boolean;
+  showBtn: boolean;
+  isDataAgent: boolean;
+  collaborationMode: CollaborationMode;
+  collaborationLocked: boolean;
+  onCollaborationModeChange?: (mode: CollaborationMode) => void;
+  forcePlanMode: boolean;
+  onToggleForcePlanMode: () => void;
+  thinking: boolean;
+  thinkingEffort: ThinkingEffort;
+  supportsThinking: boolean;
+  onThinkingChange: (on: boolean, effort: ThinkingEffort) => void;
+  models: CatalogModelRecord[];
+  selectedModel: string;
+  onModelChange: (modelId: string) => void;
+  contextUsage: ContextUsageView | null;
+  contextWindow?: number | null;
+  canSubmit: boolean;
+  hasInject: boolean;
+  onStop?: () => void;
+  subAgentCount: number;
+  subAgentRunningCount: number;
+  onOpenSubAgents?: () => void;
+};
+
+const toolBtnClassName = (active?: boolean, disabled?: boolean) =>
+  cn(
+    "cute-composer-tool inline-flex h-8 max-w-full items-center gap-1 rounded-md px-2 text-ui-base font-medium transition-colors",
+    "text-foreground hover:bg-hover",
+    active && "text-foreground",
+    disabled && "cursor-not-allowed opacity-45 hover:bg-transparent hover:text-foreground"
+  );
+
+export default function ComposerFooter({
+  disabled,
+  busy,
+  showBtn,
+  isDataAgent,
+  collaborationMode,
+  collaborationLocked,
+  onCollaborationModeChange,
+  forcePlanMode,
+  onToggleForcePlanMode,
+  thinking,
+  thinkingEffort,
+  supportsThinking,
+  onThinkingChange,
+  models,
+  selectedModel,
+  onModelChange,
+  contextUsage,
+  contextWindow,
+  canSubmit,
+  hasInject,
+  onStop,
+  subAgentCount,
+  subAgentRunningCount,
+  onOpenSubAgents,
+}: ComposerFooterProps) {
+  const [modelMenuOpen, setModelMenuOpen] = useState(false);
+  const [thinkingMenuOpen, setThinkingMenuOpen] = useState(false);
+
+  const showPlanToggle = shouldShowPlanToggle({
+    showBtn,
+    isDataAgent,
+    collaborationMode,
+  });
+
+  const renderSubmitControl = () => {
+    if (!busy || hasInject) {
+      return (
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <PromptInputSubmit
+              className={cn(
+                "cute-send-btn relative flex size-8 max-sm:size-9 items-center justify-center rounded-full border-0 p-0 shadow-none transition-opacity",
+                "bg-primary text-primary-foreground hover:bg-primary/80",
+                "disabled:cursor-not-allowed disabled:bg-primary disabled:text-primary-foreground disabled:opacity-45"
+              )}
+              disabled={!canSubmit}
+              variant="ghost"
+            >
+              <ArrowUpIcon className="size-[15px] stroke-[2.25]" />
+            </PromptInputSubmit>
+          </TooltipTrigger>
+          <TooltipContent className={AI_CHAT_FLOATING_CLASS} side="top">
+            {busy && hasInject ? "发送指导（注入当前任务）" : "发送"}
+          </TooltipContent>
+        </Tooltip>
+      );
+    }
+    return (
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <span className="sr-only">任务进行中</span>
+        </TooltipTrigger>
+        <TooltipContent className={AI_CHAT_FLOATING_CLASS} side="top">
+          任务进行中
+        </TooltipContent>
+      </Tooltip>
+    );
+  };
+
+  return (
+    <PromptInputFooter className="cute-composer-footer items-center justify-between gap-2 px-2.5 pb-2 pt-0.5">
+      <PromptInputTools className="cute-composer-tools cute-composer-tools-left min-w-0 flex-1 flex-wrap items-center gap-0.5">
+        <PromptInputAddAttachmentsButton
+          label="上传附件，可一次多选"
+          size="icon-sm"
+          variant="ghost"
+          disabled={disabled}
+          className="cute-composer-icon-button h-8 w-8 rounded-md border-0 bg-transparent text-foreground-subtle shadow-none ring-0 hover:bg-hover hover:text-foreground focus-visible:ring-3 focus-visible:ring-[var(--color-action-soft)]"
+        />
+
+        <BrowserRelayChip disabled={disabled} />
+        <AgentBrowserChip disabled={disabled} />
+        <SubAgentsChip
+          count={subAgentCount}
+          runningCount={subAgentRunningCount}
+          disabled={disabled}
+          onOpen={onOpenSubAgents}
+        />
+
+        {showPlanToggle ? (
+          <button
+            type="button"
+            aria-pressed={forcePlanMode}
+            disabled={disabled || busy}
+            className={cn(
+              toolBtnClassName(false, disabled || busy),
+              forcePlanMode &&
+                "bg-brand text-foreground-inverse hover:bg-brand/90 hover:text-foreground-inverse"
+            )}
+            title={
+              busy
+                ? "任务进行中，指导不会进入计划模式"
+                : "本轮先规划再执行，发送后复位"
+            }
+            onClick={onToggleForcePlanMode}
+          >
+            <ListTodo className="size-3.5 shrink-0" />
+            <span className="truncate">计划</span>
+          </button>
+        ) : null}
+
+        {showBtn ? (
+          <>
+            <button
+              type="button"
+              aria-pressed={collaborationMode === "cluster"}
+              disabled={disabled || collaborationLocked}
+              className={cn(
+                toolBtnClassName(
+                  collaborationMode === "cluster",
+                  disabled || collaborationLocked
+                ),
+                collaborationMode === "cluster" &&
+                  "bg-brand text-foreground-inverse hover:bg-brand/90 hover:text-foreground-inverse"
+              )}
+              title={
+                collaborationLocked
+                  ? "当前会话已绑定协作模式，请新建会话后切换"
+                  : "由通用协调者统一调度多个智能体"
+              }
+              onClick={() =>
+                onCollaborationModeChange?.(
+                  collaborationMode === "cluster" ? "normal" : "cluster"
+                )
+              }
+            >
+              <NetworkIcon className="size-3.5 shrink-0" />
+              <span className="truncate">集群模式</span>
+            </button>
+            <ThinkingToggle
+              supported={supportsThinking}
+              thinking={thinking}
+              effort={thinkingEffort}
+              disabled={disabled}
+              open={thinkingMenuOpen}
+              onOpenChange={setThinkingMenuOpen}
+              triggerClassName={toolBtnClassName}
+              onChange={onThinkingChange}
+            />
+          </>
+        ) : null}
+
+        {/* 模型选择不属于「高级工具条」：主会话输入框也要能选，
+            否则用户只能吃后端默认模型。空列表时组件渲染禁用态触发器。 */}
+        <ModelPicker
+          models={models}
+          value={selectedModel}
+          onChange={onModelChange}
+          disabled={disabled}
+          open={modelMenuOpen}
+          onOpenChange={setModelMenuOpen}
+          triggerClassName={toolBtnClassName}
+        />
+      </PromptInputTools>
+
+      <PromptInputTools className="cute-composer-tools cute-composer-tools-right ml-auto shrink-0 items-center gap-1.5 self-end">
+        <ContextRing usage={contextUsage} contextWindow={contextWindow} />
+        {busy && onStop ? (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                type="button"
+                className="cute-composer-stop group relative flex size-8 max-sm:size-9 items-center justify-center rounded-full border border-destructive bg-surface p-0 text-destructive transition-[background-color,border-color,color,transform] duration-150 hover:bg-destructive hover:text-destructive-foreground active:scale-[0.92]"
+                onClick={(event) => {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  onStop();
+                }}
+                aria-label="停止"
+              >
+                <span className="block size-2.5 rounded-xs bg-current" />
+              </button>
+            </TooltipTrigger>
+            <TooltipContent className={AI_CHAT_FLOATING_CLASS} side="top">
+              停止
+            </TooltipContent>
+          </Tooltip>
+        ) : null}
+        {renderSubmitControl()}
+      </PromptInputTools>
+    </PromptInputFooter>
+  );
+}

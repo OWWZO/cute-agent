@@ -9,7 +9,7 @@ import {
   DEFAULT_SOP_TYPE,
   normalizeStatus,
 } from "@/pages/WorkspaceSop/utils";
-import { normalizeToolBaseUrlForBrowser } from "@/utils/fileUrl";
+import { postToolJson, resolveResponseMessage } from "./toolHttp";
 
 type WrappedResponse<T> = {
   code?: number | string;
@@ -56,7 +56,6 @@ type RawRecallTest = {
 
 const SOP_ENDPOINTS = {
   list: "/v1/sop/list",
-  get: "/v1/sop/get",
   upsert: "/v1/sop/upsert",
   delete: "/v1/sop/delete",
   status: "/v1/sop/status",
@@ -72,41 +71,6 @@ export class SopWorkspaceRequestError extends Error {
     this.name = "SopWorkspaceRequestError";
     this.status = options?.status;
     this.rawResponse = options?.rawResponse;
-  }
-}
-
-function normalizeToolBaseUrl(toolBaseUrl: string): string {
-  return normalizeToolBaseUrlForBrowser(toolBaseUrl || "");
-}
-
-function toRecord(value: unknown): Record<string, unknown> {
-  if (value && typeof value === "object") {
-    return value as Record<string, unknown>;
-  }
-  return {};
-}
-
-function resolveResponseMessage(rawResponse: unknown, fallbackMessage: string): string {
-  if (typeof rawResponse === "string" && rawResponse.trim()) {
-    return rawResponse;
-  }
-  const record = toRecord(rawResponse);
-  const message = record.message || record.detail || record.msg || record.info;
-  if (typeof message === "string" && message.trim()) {
-    return message;
-  }
-  return fallbackMessage;
-}
-
-async function parseResponseBody(response: Response): Promise<unknown> {
-  const text = await response.text();
-  if (!text) {
-    return {};
-  }
-  try {
-    return JSON.parse(text);
-  } catch {
-    return text;
   }
 }
 
@@ -141,15 +105,9 @@ async function requestWrappedData<T>(
 ): Promise<T> {
   // SOP 管理接口既可能返回包装体，也兼容直接返回 data；协议差异在 service 层吸收，
   // 页面组件只接收已完成 snake_case/camelCase 映射的领域类型。
-  const response = await fetch(`${normalizeToolBaseUrl(toolBaseUrl)}${path}`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Accept: "application/json",
-    },
-    body: JSON.stringify(body),
-  });
-  const raw = await parseResponseBody(response);
+  const { response, raw: parsedBody } = await postToolJson(toolBaseUrl, path, body);
+  // 共享解析器对空 body 返回 ""；SOP 原有行为把空 body 当作 {}，这里保持不变。
+  const raw = parsedBody === "" ? {} : parsedBody;
   if (!response.ok) {
     throw new SopWorkspaceRequestError(
       resolveResponseMessage(raw, `请求失败 (${response.status})`),
@@ -182,14 +140,6 @@ export async function listSops(
     }
   );
   return (data?.list || []).map(mapSopItem).filter((item) => item.sopId);
-}
-
-export async function getSop(toolBaseUrl: string, sopId: string): Promise<SopItem> {
-  const data = await requestWrappedData<RawSopItem>(toolBaseUrl, SOP_ENDPOINTS.get, {
-    requestId: `sop-get-${Date.now()}`,
-    sopId,
-  });
-  return mapSopItem(data);
 }
 
 export async function upsertSop(

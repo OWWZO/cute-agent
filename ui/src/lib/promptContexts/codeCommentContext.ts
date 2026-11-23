@@ -226,8 +226,3 @@ export function dispatchCodeCommentAddToChat(payload: CodeCommentPayload): void 
   );
 }
 
-export function dispatchCodeCommentRemoveFromChat(payload: CodeCommentRemovePayload): void {
-  window.dispatchEvent(
-    new CustomEvent(CODE_COMMENT_REMOVE_FROM_CHAT_EVENT, { detail: payload })
-  );
-}

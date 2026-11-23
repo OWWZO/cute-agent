@@ -565,6 +565,38 @@ describe("Stage 5 · 卡内展开区", () => {
     expect(html).not.toContain('data-testid="mcp-expanded-content"');
   });
 
+  it("mcp progress 显示在当前工具卡，缺失字段时保持旧布局", () => {
+    const withProgress = renderToStaticMarkup(
+      createElement(McpToolCall, {
+        tool: toolTask({
+          resultMap: {
+            toolName: "mcp__filesystem__read_file",
+            status: "running",
+            progressText: "已处理 3/10",
+            progressPercent: 30,
+          },
+        }),
+        defaultExpanded: true,
+      })
+    );
+    expect(withProgress).toContain('data-testid="mcp-progress-surface"');
+    expect(withProgress).toContain("已处理 3/10");
+    expect(withProgress).toContain("30%");
+
+    const withoutProgress = renderToStaticMarkup(
+      createElement(McpToolCall, {
+        tool: toolTask({
+          resultMap: {
+            toolName: "mcp__filesystem__read_file",
+            status: "running",
+          },
+        }),
+        defaultExpanded: true,
+      })
+    );
+    expect(withoutProgress).not.toContain('data-testid="mcp-progress-surface"');
+  });
+
   it("完成态没有结果的 mcp 不再留下死行", () => {
     const html = renderToStaticMarkup(
       createElement(McpToolCall, {

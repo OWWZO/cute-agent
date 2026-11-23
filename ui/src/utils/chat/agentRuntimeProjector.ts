@@ -4,25 +4,22 @@
  */
 
 import {
-  formatSubAgentDuration,
   isSubAgentParentTask,
   isRunInBackgroundAgent,
   resolveSubAgentDisplay,
 } from "./subagent";
-import { findBestAgentTask } from "./taskIdentity";
 import { resolveTaskToolCallId } from "./toolCalls";
 import {
-  formatDurationLabel,
   resolveTaskToolArg,
   resolveTaskToolName,
   resolveTaskToolOutput,
   resolveTaskToolStatus,
 } from "@/components/Dialogue/tools/toolTaskAdapter";
+import { formatDurationCompact } from "@/lib/formatDuration";
 import { isFileListOnlyTask } from "@/utils/taskArtifacts";
 import type {
   AgentMember,
   AgentPhase,
-  ChatTurn,
   DockTaskItem,
   ToolCall,
   TurnBlock,
@@ -124,7 +121,7 @@ export function taskToToolCall(task: CHAT.Task): ToolCall {
     task.id ||
     `${task.messageType || "tool"}-${task.messageTime || ""}`;
   const status = resolveTaskToolStatus(task);
-  const timing = formatDurationLabel(
+  const timing = formatDurationCompact(
     resolveSubAgentDisplay(task).totalDurationMs
   );
   return {
@@ -333,41 +330,6 @@ export function projectTurnBlocks(chat: CHAT.ChatItem): TurnBlock[] {
   return blocks;
 }
 
-export function projectAssistantChatTurn(
-  chat: CHAT.ChatItem,
-  options?: { id?: string; no?: number }
-): ChatTurn {
-  const blocks = projectTurnBlocks(chat);
-  const thinkingParts = blocks
-    .filter((b): b is Extract<TurnBlock, { kind: "thinking" }> => b.kind === "thinking")
-    .map((b) => b.thinking);
-  const textParts = blocks
-    .filter((b): b is Extract<TurnBlock, { kind: "text" }> => b.kind === "text")
-    .map((b) => b.text);
-  const tools = blocks
-    .filter((b): b is Extract<TurnBlock, { kind: "tool" }> => b.kind === "tool")
-    .map((b) => b.tool);
-
-  return {
-    id: options?.id || chat.requestId || chat.sessionId || "turn",
-    role: "assistant",
-    no: options?.no ?? 1,
-    text: textParts.join("\n\n"),
-    thinking: thinkingParts.length ? thinkingParts.join("\n\n") : undefined,
-    tools: tools.length ? tools : undefined,
-    blocks,
-  };
-}
-
-/** 按 toolCallId 取子 Agent 详情投影（右侧 AgentDetailPanel） */
-export function projectAgentMemberByToolCallId(
-  chat: CHAT.ChatItem,
-  toolCallId: string
-): AgentMember | null {
-  const task = findBestAgentTask(chat, toolCallId);
-  return task ? projectAgentMember(task) : null;
-}
-
 /**
  * 解析任务结束时间（ms）：timing.finishedAt / resultMap.finishedAt /
  * startedAt + totalDurationMs 依次兜底。目录的「刚刚 / X 分」相对时间要用它。
@@ -443,7 +405,7 @@ export function projectSubAgentItems(chat: CHAT.ChatItem): DockTaskItem[] {
       name: display.description || display.subagentType || "Agent",
       kind: "subagent",
       state,
-      timing: formatSubAgentDuration(display.totalDurationMs) || "",
+      timing: formatDurationCompact(display.totalDurationMs) || "",
       meta: display.subagentType,
       output: display.content ? display.content.split("\n") : undefined,
       runInBackground: isRunInBackgroundAgent(task),

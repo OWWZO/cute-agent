@@ -55,26 +55,26 @@ export function NarrativeReportPanel({
   const displayMarkdown = withoutDeveloperActionsSection(narrative.markdown);
 
   return (
-    <section className="overflow-hidden rounded-[28px] border border-black/[0.055] bg-white/88 shadow-[0_1px_2px_rgba(0,0,0,0.03),0_18px_55px_rgba(0,0,0,0.04)] backdrop-blur-xl">
-      <div className="border-b border-black/[0.045] bg-[linear-gradient(135deg,rgba(255,255,255,0.95),rgba(244,247,250,0.82))] px-5 py-5 sm:px-7 sm:py-6">
+    <section className="overflow-hidden rounded-[28px] border border-[var(--chat-border)] bg-[var(--chat-surface)]/88 shadow-[var(--shadow-lg)] backdrop-blur-xl">
+      <div className="border-b border-[var(--chat-border)] bg-[linear-gradient(135deg,var(--chat-surface),var(--chat-surface-soft))] px-5 py-5 sm:px-7 sm:py-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="max-w-3xl">
-            <div className="flex items-center gap-2 text-[12px] font-medium text-[var(--chat-text-muted)]">
+            <div className="flex items-center gap-2 text-ui-sm font-medium text-[var(--chat-text-muted)]">
               <BookOpenText className="size-4" />
               Agent 综合复盘报告
             </div>
-            <h2 className="mt-2 text-[22px] font-semibold leading-[1.32] tracking-[-0.03em] text-[var(--chat-text)] sm:text-[25px]">
+            <h2 className="mt-2 text-display-sm font-semibold leading-[1.32] tracking-[-0.02em] text-[var(--chat-text)]">
               {narrative.headline}
             </h2>
           </div>
           <div className="flex items-center gap-2">
-            <span className="rounded-full bg-[var(--chat-accent-soft)] px-2.5 py-1 text-[11px] font-medium text-[var(--chat-accent)]">
+            <span className="rounded-full bg-[var(--chat-accent-soft)] px-2.5 py-1 text-ui-sm font-medium text-[var(--chat-accent)]">
               {reportStatusLabel(narrative.status)}
             </span>
             <button
               type="button"
               onClick={() => void downloadReport()}
-              className="inline-flex items-center gap-1.5 rounded-full bg-white/80 px-2.5 py-1 text-[11px] font-medium text-[var(--chat-text-soft)] ring-1 ring-black/[0.055] transition hover:bg-white hover:text-[var(--chat-accent)]"
+              className="inline-flex items-center gap-1.5 rounded-full bg-[var(--chat-surface)]/80 px-2.5 py-1 text-ui-sm font-medium text-[var(--chat-text-soft)] ring-1 ring-[var(--chat-border)] transition hover:bg-[var(--chat-surface)] hover:text-[var(--chat-accent)]"
             >
               <Download className="size-3.5" />
               下载报告
@@ -86,7 +86,7 @@ export function NarrativeReportPanel({
             {narrative.executiveSummary.map((item, index) => (
               <div
                 key={`${item}-${index}`}
-                className="flex items-start gap-2.5 rounded-[18px] bg-white/75 px-3.5 py-3 text-[13px] leading-5 text-[var(--chat-text-soft)] ring-1 ring-black/[0.045]"
+                className="flex items-start gap-2.5 rounded-[18px] bg-[var(--chat-surface)]/75 px-3.5 py-3 text-ui-caption leading-5 text-[var(--chat-text-soft)] ring-1 ring-[var(--chat-border)]"
               >
                 {index === 0 ? (
                   <Route className="mt-0.5 size-4 shrink-0 text-[var(--chat-accent)]" />
@@ -105,14 +105,14 @@ export function NarrativeReportPanel({
           <section className="mb-7">
             <div className="mb-3 flex flex-wrap items-end justify-between gap-2 px-1">
               <div>
-                <h3 className="text-[18px] font-semibold tracking-[-0.02em] text-[var(--chat-text)]">
+                <h3 className="text-ui-xl font-semibold tracking-[-0.02em] text-[var(--chat-text)]">
                   开发者行动项
                 </h3>
-                <p className="mt-1 text-[12px] leading-5 text-[var(--chat-text-muted)]">
+                <p className="mt-1 text-ui-sm leading-5 text-[var(--chat-text-muted)]">
                   按具体工具、失败类型和错误签名聚合，可直接复制给 Coding Agent。
                 </p>
               </div>
-              <span className="rounded-full bg-white/75 px-2.5 py-1 text-[10px] font-medium text-[var(--chat-text-muted)] ring-1 ring-black/[0.045]">
+              <span className="rounded-full bg-[var(--chat-surface)]/75 px-2.5 py-1 text-ui-xs font-medium text-[var(--chat-text-muted)] ring-1 ring-[var(--chat-border)]">
                 {narrative.developerActions.length} 项
               </span>
             </div>
@@ -129,24 +129,15 @@ export function NarrativeReportPanel({
         ) : null}
         <MarkdownRenderer
           markDownContent={displayMarkdown}
-          className={[
-            "max-w-none text-[14px] leading-7 text-[var(--chat-text-soft)]",
-            "[&_h1]:mb-4 [&_h1]:text-[24px] [&_h1]:font-semibold [&_h1]:tracking-[-0.03em] [&_h1]:text-[var(--chat-text)]",
-            "[&_h2]:mb-3 [&_h2]:mt-8 [&_h2]:border-t [&_h2]:border-black/[0.045] [&_h2]:pt-6 [&_h2]:text-[18px] [&_h2]:font-semibold [&_h2]:tracking-[-0.02em] [&_h2]:text-[var(--chat-text)]",
-            "[&_h3]:mb-2 [&_h3]:mt-5 [&_h3]:text-[15px] [&_h3]:font-semibold [&_h3]:text-[var(--chat-text)]",
-            "[&_p]:my-2.5 [&_ul]:my-2.5 [&_ul]:space-y-1.5 [&_ol]:my-2.5 [&_ol]:space-y-1.5 [&_li]:pl-1",
-            "[&_strong]:font-semibold [&_strong]:text-[var(--chat-text)]",
-            "[&_blockquote]:my-4 [&_blockquote]:border-l-2 [&_blockquote]:border-[var(--chat-accent)]/35 [&_blockquote]:pl-4 [&_blockquote]:text-[var(--chat-text-muted)]",
-          ].join(" ")}
         />
 
         {narrative.status === "fact_only" ? (
-          <div className="mt-6 flex items-start gap-2 rounded-[18px] bg-amber-500/10 px-3.5 py-3 text-[12px] leading-5 text-amber-800">
+          <div className="mt-6 flex items-start gap-2 rounded-[18px] bg-[var(--color-warning)]/10 px-3.5 py-3 text-ui-sm leading-5 text-[var(--color-warning)]">
             <CircleHelp className="mt-0.5 size-4 shrink-0" />
             当前报告只使用确定性事实生成；AI 质量评分或叙事校验未完成。
           </div>
         ) : (
-          <div className="mt-6 flex items-start gap-2 rounded-[18px] bg-emerald-500/10 px-3.5 py-3 text-[12px] leading-5 text-emerald-800">
+          <div className="mt-6 flex items-start gap-2 rounded-[18px] bg-[var(--color-success)]/10 px-3.5 py-3 text-ui-sm leading-5 text-[var(--color-success)]">
             <CheckCircle2 className="mt-0.5 size-4 shrink-0" />
             报告叙事基于已验证评分与确定性归因生成，不进入官方评分。
           </div>
