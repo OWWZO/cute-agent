@@ -26,6 +26,8 @@ public class ApiConfigMapper {
                 request.getBaseUrl(),
                 request.getApiKey(),
                 request.getCompletionsPath(),
+                request.getApiMode(),
+                request.getResponsesPath(),
                 request.getEmbeddingsPath(),
                 request.getStatus());
     }
@@ -79,6 +81,8 @@ public class ApiConfigMapper {
                 .baseUrl(config.getBaseUrl())
                 .apiKey(config.getApiKey())
                 .completionsPath(config.getCompletionsPath())
+                .apiMode(config.getApiMode())
+                .responsesPath(config.getResponsesPath())
                 .embeddingsPath(config.getEmbeddingsPath())
                 .status(config.getStatus())
                 .createTime(config.getCreateTime())

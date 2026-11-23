@@ -1,8 +1,14 @@
 package org.wwz.ai.infrastructure.mcp.client;
 
 import io.modelcontextprotocol.client.McpClient;
+import io.modelcontextprotocol.client.McpAsyncClient;
 import io.modelcontextprotocol.client.McpSyncClient;
 import io.modelcontextprotocol.spec.McpClientTransport;
+import io.modelcontextprotocol.spec.McpSchema;
+import io.modelcontextprotocol.modern.client.SubscriptionEvent;
+import reactor.core.Disposable;
+import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Component;
@@ -64,6 +70,7 @@ public class McpClientFactory {
             descriptor.setEndpoint(endpoint);
             return createHttpRuntime(descriptor,
                     transportFactory.createSseTransport(descriptor, baseUri, endpoint),
+                    transportFactory.createSseTransport(descriptor, baseUri, endpoint),
                     "SSE");
         } catch (Exception e) {
             log.error("MCP SSE 客户端初始化失败: serverKey={}, serverUrl={}, reason={}",
@@ -84,17 +91,34 @@ public class McpClientFactory {
             int requestTimeout = descriptor.getRequestTimeout() == null ? 180 : descriptor.getRequestTimeout();
             McpSyncClient syncClient = McpClient.sync(
                             transportFactory.createStdioTransport(descriptor))
+                    .toolsChangeConsumer(ignored -> notifyListChanged(descriptor))
+                    .resourcesChangeConsumer(ignored -> notifyListChanged(descriptor))
+                    .resourcesUpdateConsumer(ignored -> notifyListChanged(descriptor))
+                    .promptsChangeConsumer(ignored -> notifyListChanged(descriptor))
                     .requestTimeout(Duration.ofSeconds(requestTimeout))
                     .build();
 
-            syncClient.initialize();
+            McpSchema.InitializeResult initialization = syncClient.initialize();
+            descriptor.setNegotiatedProtocol(initialization == null ? null : initialization.protocolVersion());
+            McpProgressRouter progressRouter = new McpProgressRouter();
+            // STDIO 的异步客户端使用独立 transport/子进程；旧服务不支持第二条会话时
+            // initializeAsyncClient 会关闭该客户端并保留同步连接，不影响现有调用。
+            McpAsyncClient asyncClient = initializeAsyncClient(
+                    descriptor, transportFactory.createStdioTransport(descriptor), requestTimeout, progressRouter);
+            io.modelcontextprotocol.modern.client.McpAsyncClient modernAsyncClient =
+                    initializeModernClient(descriptor);
+            Disposable modernSubscription = subscribeModernListChanges(descriptor, modernAsyncClient);
 
-            log.info("MCP STDIO 客户端初始化成功: serverKey={}, command={}",
-                    descriptor.resolveServerKey(), descriptor.getCommand());
+            log.info("MCP STDIO 客户端初始化成功: serverKey={}, command={}, protocol={}",
+                    descriptor.resolveServerKey(), descriptor.getCommand(), descriptor.getNegotiatedProtocol());
 
             return McpClientRuntime.builder()
                     .descriptor(descriptor)
                     .syncClient(syncClient)
+                    .asyncClient(asyncClient)
+                    .modernAsyncClient(modernAsyncClient)
+                    .modernSubscription(modernSubscription)
+                    .progressRouter(progressRouter)
                     .build();
         } catch (Exception e) {
             log.error("MCP STDIO 客户端初始化失败: serverKey={}, command={}, reason={}",
@@ -122,6 +146,7 @@ public class McpClientFactory {
             try {
                 return createHttpRuntime(descriptor,
                         transportFactory.createStreamableHttpTransport(descriptor, openConnectionOnStartup),
+                        transportFactory.createStreamableHttpTransport(descriptor, openConnectionOnStartup),
                         "Streamable HTTP");
             } catch (Exception e) {
                 if (shouldFallbackToLazyConnection(descriptor, openConnectionOnStartup, e)) {
@@ -129,6 +154,7 @@ public class McpClientFactory {
                             descriptor.resolveServerKey(), descriptor.getServerUrl());
                     descriptor.setOpenConnectionOnStartup(false);
                     return createHttpRuntime(descriptor,
+                            transportFactory.createStreamableHttpTransport(descriptor, false),
                             transportFactory.createStreamableHttpTransport(descriptor, false),
                             "Streamable HTTP");
                 }
@@ -145,22 +171,202 @@ public class McpClientFactory {
      * 统一创建 HTTP 类型运行时。
      */
     private McpClientRuntime createHttpRuntime(McpServerDescriptor descriptor,
-                                               McpClientTransport transport,
+                                               McpClientTransport syncTransport,
+                                               McpClientTransport asyncTransport,
                                                String transportName) {
         int requestTimeout = descriptor.getRequestTimeout() == null ? 180 : descriptor.getRequestTimeout();
-        McpSyncClient syncClient = McpClient.sync(transport)
-                .requestTimeout(Duration.ofMinutes(requestTimeout))
-                .build();
+        McpSyncClient syncClient = null;
+        McpAsyncClient asyncClient = null;
+        try {
+            syncClient = McpClient.sync(syncTransport)
+                    .toolsChangeConsumer(ignored -> notifyListChanged(descriptor))
+                    .resourcesChangeConsumer(ignored -> notifyListChanged(descriptor))
+                    .resourcesUpdateConsumer(ignored -> notifyListChanged(descriptor))
+                    .promptsChangeConsumer(ignored -> notifyListChanged(descriptor))
+                    .requestTimeout(Duration.ofMinutes(requestTimeout))
+                    .build();
 
-        syncClient.initialize();
+            McpSchema.InitializeResult initialization = syncClient.initialize();
+            descriptor.setNegotiatedProtocol(initialization == null ? null : initialization.protocolVersion());
+            McpProgressRouter progressRouter = new McpProgressRouter();
+            asyncClient = initializeAsyncClient(descriptor, asyncTransport, requestTimeout, progressRouter);
+            io.modelcontextprotocol.modern.client.McpAsyncClient modernAsyncClient =
+                    initializeModernClient(descriptor);
+            Disposable modernSubscription = subscribeModernListChanges(descriptor, modernAsyncClient);
 
-        log.info("MCP {} 客户端初始化成功: serverKey={}, baseUri={}, endpoint={}",
-                transportName, descriptor.resolveServerKey(), descriptor.getBaseUri(), descriptor.getEndpoint());
+            log.info("MCP {} 客户端初始化成功: serverKey={}, baseUri={}, endpoint={}, protocol={}",
+                    transportName, descriptor.resolveServerKey(), descriptor.getBaseUri(), descriptor.getEndpoint(),
+                    descriptor.getNegotiatedProtocol());
 
-        return McpClientRuntime.builder()
-                .descriptor(descriptor)
-                .syncClient(syncClient)
-                .build();
+            return McpClientRuntime.builder()
+                    .descriptor(descriptor)
+                    .syncClient(syncClient)
+                    .asyncClient(asyncClient)
+                    .modernAsyncClient(modernAsyncClient)
+                    .modernSubscription(modernSubscription)
+                    .progressRouter(progressRouter)
+                    .build();
+        } catch (RuntimeException e) {
+            closeQuietly(syncClient, asyncClient, descriptor);
+            throw e;
+        }
+    }
+
+    /**
+     * 异步客户端使用独立 transport；旧服务拒绝第二条会话时降级为同步模式。
+     */
+    private McpAsyncClient initializeAsyncClient(McpServerDescriptor descriptor,
+                                                  McpClientTransport transport,
+                                                  int requestTimeout,
+                                                  McpProgressRouter progressRouter) {
+        McpAsyncClient asyncClient = null;
+        try {
+            asyncClient = McpClient.async(transport)
+                    .requestTimeout(Duration.ofMinutes(requestTimeout))
+                    .progressConsumer(notification -> {
+                        progressRouter.onProgress(
+                                notification.progressToken(),
+                                notification.progress(),
+                                notification.total(),
+                                notification.message());
+                        return Mono.empty();
+                    })
+                    .build();
+            asyncClient.initialize().block(Duration.ofMinutes(requestTimeout));
+            return asyncClient;
+        } catch (RuntimeException e) {
+            if (asyncClient != null) {
+                try {
+                    asyncClient.closeGracefully().block(Duration.ofSeconds(5));
+                } catch (Exception closeFailure) {
+                    log.debug("关闭初始化失败的 MCP 异步客户端失败: serverKey={}, reason={}",
+                            descriptor.resolveServerKey(), closeFailure.getMessage());
+                }
+            }
+            log.warn("MCP 异步客户端初始化失败，保留同步连接: serverKey={}, reason={}",
+                    descriptor.resolveServerKey(), e.getMessage());
+            return null;
+        }
+    }
+
+    /**
+     * 新版 MCP 是可选能力：老服务不支持时保留经典客户端，不阻断启动。
+     */
+    private io.modelcontextprotocol.modern.client.McpAsyncClient initializeModernClient(
+            McpServerDescriptor descriptor) {
+        if (descriptor == null) {
+            return null;
+        }
+        try {
+            io.modelcontextprotocol.modern.client.transport.McpClientTransport transport =
+                    switch (StringUtils.defaultString(descriptor.getTransportType())) {
+                        case McpServerDescriptor.TRANSPORT_TYPE_STREAMABLE_HTTP ->
+                                transportFactory.createModernHttpTransport(descriptor);
+                        case McpServerDescriptor.TRANSPORT_TYPE_STDIO ->
+                                transportFactory.createModernStdioTransport(descriptor);
+                        default -> null;
+                    };
+            if (transport == null) {
+                return null;
+            }
+            int requestTimeout = descriptor.getRequestTimeout() == null ? 180 : descriptor.getRequestTimeout();
+            return io.modelcontextprotocol.modern.client.McpClient.async(transport)
+                    .callTimeout(Duration.ofSeconds(Math.max(1, requestTimeout)))
+                    .build();
+        } catch (Exception e) {
+            log.debug("MCP 新版客户端不可用，保留经典客户端: serverKey={}, reason={}",
+                    descriptor.resolveServerKey(), e.getMessage());
+            return null;
+        }
+    }
+
+    private Disposable subscribeModernListChanges(
+            McpServerDescriptor descriptor,
+            io.modelcontextprotocol.modern.client.McpAsyncClient modernAsyncClient) {
+        if (descriptor == null || descriptor.getListChangeListener() == null || modernAsyncClient == null) {
+            return null;
+        }
+        try {
+            Flux<SubscriptionEvent> events = modernAsyncClient.listen()
+                    .toolsChanged()
+                    .promptsChanged()
+                    .resourcesChanged()
+                    .events();
+            return subscribeModernListChangeEvents(descriptor, events);
+        } catch (Exception e) {
+            log.warn("MCP MODERN list_changed 订阅建立失败，保留经典客户端: serverKey={}, reason={}",
+                    descriptor.resolveServerKey(), e.getMessage());
+            return null;
+        }
+    }
+
+    static Disposable subscribeModernListChangeEvents(
+            McpServerDescriptor descriptor,
+            Flux<SubscriptionEvent> events) {
+        if (descriptor == null || descriptor.getListChangeListener() == null || events == null) {
+            return null;
+        }
+        return events.subscribe(
+                event -> {
+                    if (isListChangedEvent(event)) {
+                        notifyDescriptorListChanged(descriptor);
+                    }
+                },
+                error -> log.warn("MCP MODERN list_changed 订阅中断，目标服务后续依靠下次访问恢复: serverKey={}, reason={}",
+                        descriptor.resolveServerKey(), error.getMessage()));
+    }
+
+    private static boolean isListChangedEvent(SubscriptionEvent event) {
+        return event instanceof SubscriptionEvent.ToolsListChanged
+                || event instanceof SubscriptionEvent.PromptsListChanged
+                || event instanceof SubscriptionEvent.ResourcesListChanged;
+    }
+
+    private static void notifyDescriptorListChanged(McpServerDescriptor descriptor) {
+        Runnable listener = descriptor == null ? null : descriptor.getListChangeListener();
+        if (listener == null) {
+            return;
+        }
+        try {
+            listener.run();
+        } catch (RuntimeException e) {
+            log.warn("MCP MODERN list_changed 刷新排队失败: serverKey={}, reason={}",
+                    descriptor.resolveServerKey(), e.getMessage());
+        }
+    }
+
+    private void closeQuietly(McpSyncClient syncClient,
+                              McpAsyncClient asyncClient,
+                              McpServerDescriptor descriptor) {
+        if (syncClient != null) {
+            try {
+                syncClient.closeGracefully();
+            } catch (Exception e) {
+                log.warn("关闭初始化失败的 MCP 同步客户端失败: serverKey={}, reason={}",
+                        descriptor.resolveServerKey(), e.getMessage());
+            }
+        }
+        if (asyncClient != null) {
+            try {
+                asyncClient.closeGracefully().block(Duration.ofSeconds(5));
+            } catch (Exception e) {
+                log.warn("关闭初始化失败的 MCP 异步客户端失败: serverKey={}, reason={}",
+                        descriptor.resolveServerKey(), e.getMessage());
+            }
+        }
+    }
+
+    private void notifyListChanged(McpServerDescriptor descriptor) {
+        Runnable listener = descriptor == null ? null : descriptor.getListChangeListener();
+        if (listener == null) {
+            return;
+        }
+        try {
+            listener.run();
+        } catch (RuntimeException e) {
+            log.warn("MCP list_changed 刷新排队失败: serverKey={}, reason={}",
+                    descriptor.resolveServerKey(), e.getMessage());
+        }
     }
 
     /**

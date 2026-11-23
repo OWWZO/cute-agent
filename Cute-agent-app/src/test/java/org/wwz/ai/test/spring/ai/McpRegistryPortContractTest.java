@@ -7,6 +7,7 @@ import org.wwz.ai.domain.agent.catalog.model.AiClientToolMcpConfig;
 import org.wwz.ai.domain.agent.catalog.port.IAiClientToolMcpConfigRepository;
 import org.wwz.ai.domain.agent.runtime.tool.mcp.port.McpToolExecutor;
 import org.wwz.ai.infrastructure.adapter.repository.AgentRepository;
+import org.wwz.ai.infrastructure.mcp.registry.McpCooldownManager;
 import org.wwz.ai.infrastructure.mcp.registry.McpRegistry;
 
 import java.lang.reflect.Field;
@@ -57,6 +58,7 @@ public class McpRegistryPortContractTest {
                         .status(0)
                         .build()));
         setField(registry, "repository", new AgentRepository(configRepository));
+        setField(registry, "cooldownManager", new McpCooldownManager());
 
         McpToolExecutor executor = registry;
         executor.reload();

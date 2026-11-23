@@ -34,6 +34,12 @@ public class LlmModelBinding {
     String apiKey;
     /** 对话补全路径；空则由 {@link LlmModelCatalog#toSettings(LlmModelBinding)} 回落到默认 /chat/completions。 */
     String completionsPath;
+    /** 所属 API 连接选择的协议；旧配置为空时按 responses。 */
+    String apiMode;
+    /** Responses 请求路径。 */
+    String responsesPath;
+    /** 模型级 Responses 探测状态。 */
+    String responsesProbeStatus;
     /** 上下文窗口（输入侧 token 上限）。 */
     Integer contextWindow;
 }

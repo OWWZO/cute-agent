@@ -37,6 +37,14 @@ public class AiClientToolMcpVO {
      */
     private String transportConfig;
 
+    /** SHARED | PER_REQUEST | CUSTOM。 */
+    private String clientScope;
+
+    /** 必需能力 JSON 数组。 */
+    private String requiredCapabilitiesJson;
+
+    private Integer cooldownSeconds;
+
     /**
      * 请求超时时间(分钟)
      */

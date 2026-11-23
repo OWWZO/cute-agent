@@ -50,14 +50,16 @@ public class CatalogApiConfigRepository implements IAiClientApiConfigRepository 
 
     private static AiClientApiPO toPO(AiClientApiConfig c) {
         return AiClientApiPO.builder().id(c.getId()).apiId(c.getApiId()).baseUrl(c.getBaseUrl()).apiKey(c.getApiKey())
-                .completionsPath(c.getCompletionsPath()).embeddingsPath(c.getEmbeddingsPath()).status(c.getStatus())
+                .completionsPath(c.getCompletionsPath()).apiMode(c.getApiMode()).responsesPath(c.getResponsesPath())
+                .embeddingsPath(c.getEmbeddingsPath()).status(c.getStatus())
                 .createTime(c.getCreateTime()).updateTime(c.getUpdateTime()).build();
     }
 
     private static AiClientApiConfig toModel(AiClientApiPO p) {
         if (p == null) return null;
         return AiClientApiConfig.builder().id(p.getId()).apiId(p.getApiId()).baseUrl(p.getBaseUrl()).apiKey(p.getApiKey())
-                .completionsPath(p.getCompletionsPath()).embeddingsPath(p.getEmbeddingsPath()).status(p.getStatus())
+                .completionsPath(p.getCompletionsPath()).apiMode(p.getApiMode()).responsesPath(p.getResponsesPath())
+                .embeddingsPath(p.getEmbeddingsPath()).status(p.getStatus())
                 .createTime(p.getCreateTime()).updateTime(p.getUpdateTime()).build();
     }
 

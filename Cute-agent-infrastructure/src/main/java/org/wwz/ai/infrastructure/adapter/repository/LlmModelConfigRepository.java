@@ -73,6 +73,13 @@ public class LlmModelConfigRepository implements ILlmModelConfigRepository {
                     .completionsPath(StringUtils.hasText(api.getCompletionsPath())
                             ? api.getCompletionsPath().trim()
                             : null)
+                    .apiMode(StringUtils.hasText(api.getApiMode())
+                            ? api.getApiMode().trim()
+                            : "responses")
+                    .responsesPath(StringUtils.hasText(api.getResponsesPath())
+                            ? api.getResponsesPath().trim()
+                            : "/responses")
+                    .responsesProbeStatus(model.getResponsesProbeStatus())
                     .contextWindow(model.getContextWindow())
                     .build());
         }

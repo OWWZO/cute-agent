@@ -18,6 +18,8 @@ public class LlmStreamEvent {
     private List<LlmToolCall> toolCalls;
     private String finishReason;
     private LlmUsage usage;
+    /** Responses 隐藏续接状态；其它协议始终为 null。 */
+    private String providerStateJson;
 
     /** 构造时复制工具调用列表，避免生产者事后清空/复用列表影响已发出的事件。 */
     @Builder
@@ -25,11 +27,13 @@ public class LlmStreamEvent {
                            String reasoningContent,
                            List<LlmToolCall> toolCalls,
                            String finishReason,
-                           LlmUsage usage) {
+                           LlmUsage usage,
+                           String providerStateJson) {
         this.content = content;
         this.reasoningContent = reasoningContent;
         this.toolCalls = toolCalls == null ? null : List.copyOf(toolCalls);
         this.finishReason = finishReason;
         this.usage = usage;
+        this.providerStateJson = providerStateJson;
     }
 }

@@ -38,6 +38,7 @@ import org.wwz.ai.domain.agent.ledger.timeline.TimelineItemStatus;
 import org.wwz.ai.domain.agent.ledger.timeline.TimelineItemWriteException;
 import org.wwz.ai.domain.agent.ledger.timeline.TimelineProjectionWriter;
 import org.wwz.ai.domain.agent.ledger.timeline.ToolTimelineFact;
+import org.wwz.ai.domain.agent.memory.ProviderContinuationStateCleaner;
 
 import java.time.Duration;
 import java.time.LocalDateTime;
@@ -60,32 +61,45 @@ public class AgentExecutionRecorderImpl implements AgentExecutionRecorder {
     private final IExecutionLedgerWriteRepository executionLedgerWriteRepository;
     private final ToolOutputWriter toolOutputWriter;
     private final TimelineProjectionWriter timelineProjectionWriter;
+    private final ProviderContinuationStateCleaner providerContinuationStateCleaner;
 
     private final Map<String, LongAdder> successCounters = new ConcurrentHashMap<>();
     private final Map<String, LongAdder> failureCounters = new ConcurrentHashMap<>();
 
     public AgentExecutionRecorderImpl(IExecutionLedgerWriteRepository executionLedgerWriteRepository,
                                       ToolOutputWriter toolOutputWriter) {
-        this(executionLedgerWriteRepository, toolOutputWriter, (TimelineProjectionWriter) null);
+        this(executionLedgerWriteRepository, toolOutputWriter, (TimelineProjectionWriter) null, null);
     }
 
     public AgentExecutionRecorderImpl(IExecutionLedgerWriteRepository executionLedgerWriteRepository,
                                       ToolOutputWriter toolOutputWriter,
                                       TimelineProjectionWriter timelineProjectionWriter) {
+        this(executionLedgerWriteRepository, toolOutputWriter, timelineProjectionWriter, null);
+    }
+
+    public AgentExecutionRecorderImpl(IExecutionLedgerWriteRepository executionLedgerWriteRepository,
+                                      ToolOutputWriter toolOutputWriter,
+                                      TimelineProjectionWriter timelineProjectionWriter,
+                                      ProviderContinuationStateCleaner providerContinuationStateCleaner) {
         this.executionLedgerWriteRepository = executionLedgerWriteRepository;
         this.toolOutputWriter = toolOutputWriter;
         this.timelineProjectionWriter = timelineProjectionWriter;
+        this.providerContinuationStateCleaner = providerContinuationStateCleaner;
     }
 
     @Autowired
     public AgentExecutionRecorderImpl(IExecutionLedgerWriteRepository executionLedgerWriteRepository,
                                       ToolOutputWriter toolOutputWriter,
-                                      ObjectProvider<TimelineProjectionWriter> timelineProjectionWriterProvider) {
+                                      ObjectProvider<TimelineProjectionWriter> timelineProjectionWriterProvider,
+                                      ObjectProvider<ProviderContinuationStateCleaner> providerContinuationStateCleanerProvider) {
         this.executionLedgerWriteRepository = executionLedgerWriteRepository;
         this.toolOutputWriter = toolOutputWriter;
         this.timelineProjectionWriter = timelineProjectionWriterProvider == null
                 ? null
                 : timelineProjectionWriterProvider.getIfAvailable();
+        this.providerContinuationStateCleaner = providerContinuationStateCleanerProvider == null
+                ? null
+                : providerContinuationStateCleanerProvider.getIfAvailable();
     }
 
     @Override
@@ -219,6 +233,7 @@ public class AgentExecutionRecorderImpl implements AgentExecutionRecorder {
             if (updated == 0) {
                 return;
             }
+            clearProviderContinuationState(record);
             if (StringUtils.isBlank(existing.getSessionId())) {
                 // 没有会话归属就没有可累加的对象；与 BackgroundRunReconciler 保持同一口径。
                 markSuccess("finishRun");
@@ -242,6 +257,26 @@ public class AgentExecutionRecorderImpl implements AgentExecutionRecorder {
         } catch (Exception e) {
             markFailure("finishRun", record.getRequestId(), record.getRunId(), null, e);
         }
+    }
+
+    private void clearProviderContinuationState(DialogueRunFinishRecord record) {
+        if (providerContinuationStateCleaner == null
+                || record == null
+                || !isTerminalStatus(record.getStatus())) {
+            return;
+        }
+        try {
+            providerContinuationStateCleaner.clearByRunId(record.getRunId());
+        } catch (RuntimeException e) {
+            log.warn("clear provider continuation state failed, runId={}, status={}",
+                    record.getRunId(), record.getStatus(), e);
+        }
+    }
+
+    private static boolean isTerminalStatus(Integer status) {
+        return status != null
+                && status != ExecutionLedgerConstants.STATUS_RUNNING
+                && status != ExecutionLedgerConstants.STATUS_WAITING_INPUT;
     }
 
     @Override

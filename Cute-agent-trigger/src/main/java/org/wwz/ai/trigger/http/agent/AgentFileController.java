@@ -13,7 +13,7 @@ import org.wwz.ai.trigger.http.agent.vo.AgentFileUploadRespVO;
 import org.wwz.ai.types.agent.user.UserRequestContext;
 import org.wwz.ai.types.enums.ResponseCode;
 
-import javax.annotation.Resource;
+import jakarta.annotation.Resource;
 
 /**
  * 对话附件上传 Controller。

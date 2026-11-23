@@ -44,6 +44,12 @@ public class AiClientApi {
      */
     private String completionsPath;
 
+    /** chat_completions | responses。 */
+    private String apiMode;
+
+    /** Responses API 路径。 */
+    private String responsesPath;
+
     /**
      * 嵌入向量路径
      */

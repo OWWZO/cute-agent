@@ -21,6 +21,8 @@ public class AiClientApiPO implements Serializable {
     @ToString.Exclude
     private String apiKey;
     private String completionsPath;
+    private String apiMode;
+    private String responsesPath;
     private String embeddingsPath;
     private Integer status;
     private LocalDateTime createTime;

@@ -29,7 +29,7 @@ import org.wwz.ai.trigger.http.agent.vo.AgentSessionQueryReqVO;
 import org.wwz.ai.types.agent.exception.AgentConcurrentRunException;
 import org.wwz.ai.types.enums.ResponseCode;
 
-import javax.annotation.Resource;
+import jakarta.annotation.Resource;
 import java.util.LinkedHashMap;
 import java.util.Map;
 

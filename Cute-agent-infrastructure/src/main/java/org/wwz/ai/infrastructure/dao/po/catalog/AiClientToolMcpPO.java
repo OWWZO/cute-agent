@@ -21,6 +21,9 @@ public class AiClientToolMcpPO implements Serializable {
     private String transportType;
     @ToString.Exclude
     private String transportConfig;
+    private String clientScope;
+    private String requiredCapabilitiesJson;
+    private Integer cooldownSeconds;
     private Integer requestTimeout;
     private Integer status;
     private LocalDateTime createTime;

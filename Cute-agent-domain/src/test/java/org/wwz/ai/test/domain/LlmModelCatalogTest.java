@@ -7,6 +7,7 @@ import org.springframework.core.env.Environment;
 import org.wwz.ai.domain.agent.adapter.repository.ILlmModelConfigRepository;
 import org.wwz.ai.domain.agent.runtime.CuteLlmDependencies;
 import org.wwz.ai.domain.agent.runtime.CuteRuntimeDependencies;
+import org.wwz.ai.domain.agent.runtime.llm.ApiMode;
 import org.wwz.ai.domain.agent.runtime.llm.LlmModelBinding;
 import org.wwz.ai.domain.agent.runtime.llm.LlmModelCatalog;
 import org.wwz.ai.domain.agent.runtime.llm.LLMSettings;
@@ -22,6 +23,7 @@ public class LlmModelCatalogTest {
             .apiId("api-1")
             .baseUrl("https://example.com/v1")
             .apiKey("sk-test")
+            .apiMode(ApiMode.CHAT_COMPLETIONS.value())
             .completionsPath("/chat/completions")
             .contextWindow(1_000_000)
             .build();
@@ -33,6 +35,7 @@ public class LlmModelCatalogTest {
             .modelUsage("fallback")
             .baseUrl("https://example.com/v1")
             .apiKey("sk-test")
+            .apiMode(ApiMode.CHAT_COMPLETIONS.value())
             .build();
 
     private static final LlmModelBinding CLAUDE = LlmModelBinding.builder()
@@ -42,6 +45,7 @@ public class LlmModelCatalogTest {
             .modelUsage("backup")
             .baseUrl("https://example.com/v1")
             .apiKey("sk-test")
+            .apiMode(ApiMode.CHAT_COMPLETIONS.value())
             .build();
 
     @Test
@@ -82,6 +86,7 @@ public class LlmModelCatalogTest {
                 .supportsThinking(1)
                 .contextWindow(128_000)
                 .modelUsage("default")
+                .apiMode(ApiMode.CHAT_COMPLETIONS.value())
                 .build();
         ILlmModelConfigRepository repository = Mockito.mock(ILlmModelConfigRepository.class);
         Mockito.when(repository.listUsable()).thenReturn(List.of(GROK, duplicate, GPT));
@@ -103,12 +108,14 @@ public class LlmModelCatalogTest {
                 .modelId("m-primary")
                 .modelName("shared-model")
                 .modelUsage("default")
+                .apiMode(ApiMode.CHAT_COMPLETIONS.value())
                 .build();
         LlmModelBinding fallback = LlmModelBinding.builder()
                 .id(2L)
                 .modelId("shared-model")
                 .modelName("fallback-upstream")
                 .modelUsage("fallback")
+                .apiMode(ApiMode.CHAT_COMPLETIONS.value())
                 .build();
         ILlmModelConfigRepository repository = Mockito.mock(ILlmModelConfigRepository.class);
         Mockito.when(repository.listUsable()).thenReturn(List.of(primary, fallback));
@@ -140,6 +147,43 @@ public class LlmModelCatalogTest {
                 List.of("m-gpt", "m-claude"),
                 catalog.resolveFallbackModelNames("grok-4.5")
         );
+    }
+
+    @Test
+    public void responsesModelsRequirePassedProbeInRuntimeCatalog() {
+        LlmModelBinding passed = LlmModelBinding.builder()
+                .modelId("responses-passed")
+                .modelName("responses-passed")
+                .apiMode(ApiMode.RESPONSES.value())
+                .responsesProbeStatus("PASSED")
+                .build();
+        LlmModelBinding notRequired = LlmModelBinding.builder()
+                .modelId("responses-not-required")
+                .modelName("responses-not-required")
+                .apiMode(ApiMode.RESPONSES.value())
+                .responsesProbeStatus("NOT_REQUIRED")
+                .build();
+        LlmModelBinding notChecked = LlmModelBinding.builder()
+                .modelId("responses-not-checked")
+                .modelName("responses-not-checked")
+                .apiMode(ApiMode.RESPONSES.value())
+                .responsesProbeStatus("NOT_CHECKED")
+                .build();
+        LlmModelBinding chat = LlmModelBinding.builder()
+                .modelId("chat-empty")
+                .modelName("chat-empty")
+                .apiMode(ApiMode.CHAT_COMPLETIONS.value())
+                .build();
+        ILlmModelConfigRepository repository = Mockito.mock(ILlmModelConfigRepository.class);
+        Mockito.when(repository.listUsable()).thenReturn(List.of(passed, notRequired, notChecked, chat));
+        LlmModelCatalog catalog = new LlmModelCatalog(repository, null, 0L);
+
+        Assert.assertEquals(List.of("responses-passed", "chat-empty"),
+                catalog.listUserSelectableModels().stream().map(m -> m.getModelId()).toList());
+        Assert.assertTrue(catalog.isUserSelectableModel("responses-passed"));
+        Assert.assertFalse(catalog.isUserSelectableModel("responses-not-required"));
+        Assert.assertFalse(catalog.isUserSelectableModel("responses-not-checked"));
+        Assert.assertTrue(catalog.isUserSelectableModel("chat-empty"));
     }
 
     @Test

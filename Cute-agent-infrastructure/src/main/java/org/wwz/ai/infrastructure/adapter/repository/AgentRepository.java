@@ -56,6 +56,9 @@ public class AgentRepository {
                 .mcpName(toolMcp.getMcpName())
                 .transportType(toolMcp.getTransportType())
                 .transportConfig(toolMcp.getTransportConfig())
+                .clientScope(toolMcp.getClientScope())
+                .requiredCapabilitiesJson(toolMcp.getRequiredCapabilitiesJson())
+                .cooldownSeconds(toolMcp.getCooldownSeconds())
                 .requestTimeout(toolMcp.getRequestTimeout())
                 .status(toolMcp.getStatus())
                 .build();

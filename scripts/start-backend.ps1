@@ -9,8 +9,8 @@
       2. 增量编译（mvn -am，依赖模块的改动也会生效）
       3. 用「模块 target/classes + 依赖 jar」启动，不打包 jar
 
-    依赖 classpath 缓存在 scripts/.classpath.txt，只在文件缺失时重新生成。
-    改动 pom.xml 后删除该文件即可强制重建。
+    依赖 classpath 缓存在 scripts/.classpath.txt；文件缺失、POM 更新或
+    缓存中的依赖文件不存在时会自动重建。
 #>
 
 $ErrorActionPreference = 'Stop'
@@ -27,10 +27,64 @@ $Modules = @(
     'Cute-agent-app', 'Cute-agent-trigger', 'Cute-agent-case', 'Cute-agent-domain',
     'Cute-agent-infrastructure', 'Cute-agent-api', 'Cute-agent-types'
 )
+$PomFiles = @((Join-Path $Root 'pom.xml')) +
+    ($Modules | ForEach-Object { Join-Path (Join-Path $Root $_) 'pom.xml' })
 
 function Write-Step([string]$Text) { Write-Host $Text -ForegroundColor Cyan }
 function Write-Ok([string]$Text) { Write-Host "      $Text" -ForegroundColor DarkGray }
 function Write-Fail([string]$Text) { Write-Host $Text -ForegroundColor Red }
+function Get-CleanWrenchJar([string]$SourceJar) {
+    $cacheDir = Join-Path $env:LOCALAPPDATA 'Cute-agent\dependency-cache'
+    $cleanJar = Join-Path $cacheDir 'xfg-wrench-starter-design-framework-3.0.0-clean.jar'
+    if ((Test-Path -LiteralPath $cleanJar) -and
+        (Get-Item -LiteralPath $cleanJar).LastWriteTimeUtc -ge
+        (Get-Item -LiteralPath $SourceJar).LastWriteTimeUtc) {
+        return $cleanJar
+    }
+
+    New-Item -ItemType Directory -Path $cacheDir -Force | Out-Null
+    $tempJar = "$cleanJar.tmp"
+    Remove-Item -LiteralPath $tempJar -Force -ErrorAction SilentlyContinue
+
+    $source = [IO.Compression.ZipFile]::OpenRead($SourceJar)
+    $targetStream = [IO.File]::Open($tempJar, [IO.FileMode]::Create)
+    $target = [IO.Compression.ZipArchive]::new(
+        $targetStream, [IO.Compression.ZipArchiveMode]::Create)
+    try {
+        foreach ($entry in $source.Entries) {
+            # 该依赖是 fat jar，只保留 wrench 自身类，避免旧 Spring Boot 类泄漏进 Boot 4。
+            if (-not $entry.FullName.StartsWith('cn/bugstack/')) { continue }
+            $output = $target.CreateEntry(
+                $entry.FullName, [IO.Compression.CompressionLevel]::Optimal)
+            $inputStream = $entry.Open()
+            $outputStream = $output.Open()
+            try {
+                $inputStream.CopyTo($outputStream)
+            } finally {
+                $outputStream.Dispose()
+                $inputStream.Dispose()
+            }
+        }
+    } finally {
+        $target.Dispose()
+        $targetStream.Dispose()
+        $source.Dispose()
+    }
+
+    Move-Item -LiteralPath $tempJar -Destination $cleanJar -Force
+    return $cleanJar
+}
+function Invoke-MavenWithFallback([string]$FailureMessage, [string[]]$MavenArgs) {
+    & mvn -q -o @MavenArgs
+    if ($LASTEXITCODE -eq 0) { return }
+
+    Write-Ok '本地 Maven 插件缓存不完整，改用在线模式补全依赖 ...'
+    & mvn -q @MavenArgs
+    if ($LASTEXITCODE -ne 0) {
+        Write-Fail $FailureMessage
+        exit 1
+    }
+}
 
 # ---------- 1. 停止旧进程 ----------
 Write-Step "[1/3] 停止占用端口 $Port 的进程 ..."
@@ -50,27 +104,50 @@ if ($listener) {
 
 # ---------- 2. 增量编译 ----------
 Write-Step '[2/3] 编译改动过的源码 ...'
-& mvn -q -o -pl Cute-agent-app -am compile '-DskipTests'
-if ($LASTEXITCODE -ne 0) {
-    Write-Fail '[错误] 编译失败，请先修复上面的报错。'
-    exit 1
-}
+Invoke-MavenWithFallback -FailureMessage '[错误] 编译失败，请先修复上面的报错。' `
+    -MavenArgs @('-pl', 'Cute-agent-app', '-am', 'compile', '-DskipTests')
 Write-Ok '编译完成。'
 
 # ---------- 3. 组装 classpath ----------
-if (-not (Test-Path $CpCache)) {
-    Write-Ok '首次运行，解析依赖 classpath（约 20 秒）...'
+$cpStale = -not (Test-Path $CpCache)
+if (-not $cpStale) {
+    $cpTime = (Get-Item -LiteralPath $CpCache).LastWriteTimeUtc
+    $cpStale = @($PomFiles | Where-Object {
+        (Get-Item -LiteralPath $_).LastWriteTimeUtc -gt $cpTime
+    }).Count -gt 0
+}
+if (-not $cpStale) {
+    $cpEntries = (Get-Content -Raw -LiteralPath $CpCache).Trim() -split ';'
+    $cpStale = @($cpEntries | Where-Object {
+        $_ -and -not (Test-Path -LiteralPath $_ -PathType Leaf)
+    }).Count -gt 0
+}
+
+if ($cpStale) {
+    Write-Ok '依赖清单缺失或已过期，安装工程模块并解析 classpath ...'
+    Invoke-MavenWithFallback -FailureMessage '[错误] 安装工程模块失败。' `
+        -MavenArgs @('-pl', 'Cute-agent-app', '-am', 'install', '-Dmaven.test.skip=true')
+    Remove-Item -LiteralPath $CpCache -Force -ErrorAction SilentlyContinue
     # test scope：snakeyaml 通过它引入，runtime scope 会让 Spring 读不了 application.yml。
     # 输出必须是绝对路径，相对路径会落到模块目录下。
-    & mvn -q -o -pl Cute-agent-app dependency:build-classpath `
-        "-Dmdep.outputFile=$CpCache" '-DincludeScope=test'
-    if ($LASTEXITCODE -ne 0) {
-        Write-Fail '[错误] 解析 Maven classpath 失败。'
-        exit 1
-    }
+    Invoke-MavenWithFallback -FailureMessage '[错误] 解析 Maven classpath 失败。' `
+        -MavenArgs @(
+            '-pl', 'Cute-agent-app', 'dependency:build-classpath',
+            "-Dmdep.outputFile=$CpCache", '-DincludeScope=test',
+            '-DexcludeGroupIds=cn.bugstack.ai'
+        )
 }
 
 $deps = (Get-Content -Raw $CpCache).Trim()
+$wrenchJar = ($deps -split ';' | Where-Object {
+    $_ -match 'xfg-wrench-starter-design-framework-[^\\/]+\.jar$'
+} | Select-Object -First 1)
+if ($wrenchJar) {
+    $cleanWrenchJar = Get-CleanWrenchJar $wrenchJar
+    $deps = ($deps -split ';' | ForEach-Object {
+        if ($_ -eq $wrenchJar) { $cleanWrenchJar } else { $_ }
+    }) -join ';'
+}
 $moduleClasses = ($Modules |
     ForEach-Object { Join-Path $_ 'target\classes' } |
     Where-Object { Test-Path $_ }) -join ';'

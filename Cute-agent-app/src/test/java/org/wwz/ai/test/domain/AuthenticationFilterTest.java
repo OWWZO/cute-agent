@@ -13,6 +13,7 @@ import org.wwz.ai.trigger.http.auth.AuthenticationFilter;
 import org.wwz.ai.types.agent.user.UserRequestContext;
 
 import java.time.Instant;
+import java.lang.reflect.Method;
 
 public class AuthenticationFilterTest {
 
@@ -26,7 +27,7 @@ public class AuthenticationFilterTest {
         MockHttpServletResponse response = new MockHttpServletResponse();
         FilterChain chain = (ignoredRequest, ignoredResponse) -> Assert.fail("unauthorized request reached controller");
 
-        filter.doFilter(request, response, chain);
+        invokeFilter(filter, request, response, chain);
 
         Assert.assertEquals(401, response.getStatus());
         Assert.assertEquals("Bearer", response.getHeader("WWW-Authenticate"));
@@ -44,7 +45,7 @@ public class AuthenticationFilterTest {
         MockHttpServletResponse response = new MockHttpServletResponse();
         MockHttpServletResponse[] reached = new MockHttpServletResponse[1];
 
-        filter.doFilter(request, response, (ignoredRequest, servletResponse) ->
+        invokeFilter(filter, request, response, (ignoredRequest, servletResponse) ->
                 reached[0] = (MockHttpServletResponse) servletResponse);
 
         Assert.assertSame(response, reached[0]);
@@ -59,7 +60,7 @@ public class AuthenticationFilterTest {
         MockHttpServletResponse response = new MockHttpServletResponse();
         MockHttpServletResponse[] reached = new MockHttpServletResponse[1];
 
-        filter.doFilter(request, response, (ignoredRequest, servletResponse) ->
+        invokeFilter(filter, request, response, (ignoredRequest, servletResponse) ->
                 reached[0] = (MockHttpServletResponse) servletResponse);
 
         Assert.assertSame(response, reached[0]);
@@ -78,7 +79,7 @@ public class AuthenticationFilterTest {
         MockHttpServletResponse response = new MockHttpServletResponse();
         UserRequestContext.clear();
 
-        filter.doFilter(request, response, (ignoredRequest, ignoredResponse) ->
+        invokeFilter(filter, request, response, (ignoredRequest, ignoredResponse) ->
                 Assert.assertEquals("user-1", UserRequestContext.currentUserId()));
 
         Assert.assertNull(UserRequestContext.currentUserId());
@@ -95,7 +96,7 @@ public class AuthenticationFilterTest {
         request.addHeader("Authorization", "Bearer access-token");
         MockHttpServletResponse response = new MockHttpServletResponse();
 
-        filter.doFilter(request, response, (ignoredRequest, ignoredResponse) ->
+        invokeFilter(filter, request, response, (ignoredRequest, ignoredResponse) ->
                 Assert.fail("regular user reached admin controller"));
 
         Assert.assertEquals(403, response.getStatus());
@@ -112,7 +113,7 @@ public class AuthenticationFilterTest {
         request.addHeader("Authorization", "Bearer access-token");
         MockHttpServletResponse response = new MockHttpServletResponse();
 
-        filter.doFilter(request, response, (ignoredRequest, ignoredResponse) ->
+        invokeFilter(filter, request, response, (ignoredRequest, ignoredResponse) ->
                 Assert.assertEquals("user-1", UserRequestContext.currentUserId()));
 
         Assert.assertEquals(200, response.getStatus());
@@ -123,5 +124,18 @@ public class AuthenticationFilterTest {
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.setRequestURI(path);
         return request;
+    }
+
+    private void invokeFilter(AuthenticationFilter filter,
+                              MockHttpServletRequest request,
+                              MockHttpServletResponse response,
+                              FilterChain chain) throws Exception {
+        Method method = AuthenticationFilter.class.getDeclaredMethod(
+                "doFilterInternal",
+                jakarta.servlet.http.HttpServletRequest.class,
+                jakarta.servlet.http.HttpServletResponse.class,
+                FilterChain.class);
+        method.setAccessible(true);
+        method.invoke(filter, request, response, chain);
     }
 }

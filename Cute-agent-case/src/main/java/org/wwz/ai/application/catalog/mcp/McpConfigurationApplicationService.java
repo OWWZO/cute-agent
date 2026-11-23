@@ -30,6 +30,8 @@ public class McpConfigurationApplicationService {
                 .mcpName(mcpName)
                 .transportType(defaultIfBlank(command.transportType(), McpDefaults.DEFAULT_TRANSPORT_TYPE))
                 .transportConfig(command.transportConfig())
+                .clientScope(McpDefaults.DEFAULT_CLIENT_SCOPE)
+                .cooldownSeconds(McpDefaults.DEFAULT_COOLDOWN_SECONDS)
                 .requestTimeout(command.requestTimeout() == null
                         ? McpDefaults.DEFAULT_REQUEST_TIMEOUT
                         : command.requestTimeout())

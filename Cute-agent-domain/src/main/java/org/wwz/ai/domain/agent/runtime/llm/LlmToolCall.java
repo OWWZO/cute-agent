@@ -15,4 +15,6 @@ public class LlmToolCall {
     private String type;
     private String name;
     private String arguments;
+    /** 供应商流式工具索引；无法获得时为 null。 */
+    private Integer index;
 }

@@ -26,6 +26,11 @@ public class AiClientToolMcpConfig {
     @ToString.Exclude
     @EqualsAndHashCode.Exclude
     private String transportConfig;
+    /** SHARED | PER_REQUEST | CUSTOM。 */
+    private String clientScope;
+    /** TOOLS / RESOURCES / PROMPTS / COMPLETIONS 的 JSON 数组。 */
+    private String requiredCapabilitiesJson;
+    private Integer cooldownSeconds;
     private Integer requestTimeout;
     private Integer status;
     private LocalDateTime createTime;

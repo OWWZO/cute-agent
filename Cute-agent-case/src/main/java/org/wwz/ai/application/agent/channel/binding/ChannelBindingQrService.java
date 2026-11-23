@@ -6,7 +6,7 @@ import org.wwz.ai.domain.agent.channel.port.ChannelQrGateway;
 import org.wwz.ai.domain.agent.channel.port.ChannelQrGateway.PollOutcome;
 import org.wwz.ai.domain.agent.channel.port.ChannelQrGateway.Status;
 
-import javax.annotation.PreDestroy;
+import jakarta.annotation.PreDestroy;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;

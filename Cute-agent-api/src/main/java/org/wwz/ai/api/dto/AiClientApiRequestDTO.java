@@ -46,6 +46,12 @@ public class AiClientApiRequestDTO implements Serializable {
      */
     private String completionsPath;
 
+    /** chat_completions | responses；缺省按 responses 处理。 */
+    private String apiMode;
+
+    /** Responses API 路径。 */
+    private String responsesPath;
+
     /**
      * 嵌入向量路径
      */

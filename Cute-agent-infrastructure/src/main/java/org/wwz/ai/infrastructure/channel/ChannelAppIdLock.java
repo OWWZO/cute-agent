@@ -2,7 +2,7 @@ package org.wwz.ai.infrastructure.channel;
 
 import lombok.extern.slf4j.Slf4j;
 
-import javax.annotation.PreDestroy;
+import jakarta.annotation.PreDestroy;
 import java.io.IOException;
 import java.nio.channels.FileChannel;
 import java.nio.channels.FileLock;

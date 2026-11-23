@@ -71,6 +71,33 @@ public class McpConfigApplicationServiceTest {
     }
 
     @Test
+    public void shouldValidateScopeAndCapabilitiesAndCooldown() {
+        Repository repository = new Repository();
+        McpConfigApplicationService service = new McpConfigApplicationService(repository,
+                reloadSupport(McpRuntimeReloadResult::succeeded));
+
+        ApplicationResult<Boolean> result = service.create(new McpConfigCommand(
+                null, "mcp-new", "MCP", "streamable_http", "{}",
+                "SHARED", List.of("TOOLS", "PROMPTS"), 30, 5, 1));
+
+        Assert.assertEquals("0000", result.code());
+        Assert.assertEquals("SHARED", repository.inserted.getClientScope());
+        Assert.assertEquals("[\"TOOLS\",\"PROMPTS\"]",
+                repository.inserted.getRequiredCapabilitiesJson());
+        Assert.assertEquals(Integer.valueOf(30), repository.inserted.getCooldownSeconds());
+
+        ApplicationResult<Boolean> invalidScope = service.create(new McpConfigCommand(
+                null, "mcp-invalid", "MCP", "streamable_http", "{}",
+                "NOT_A_SCOPE", List.of("TOOLS"), 30, 5, 1));
+        Assert.assertEquals("0002", invalidScope.code());
+
+        ApplicationResult<Boolean> invalidCapability = service.create(new McpConfigCommand(
+                null, "mcp-invalid-capability", "MCP", "streamable_http", "{}",
+                "SHARED", List.of("NOT_A_CAPABILITY"), 30, 5, 1));
+        Assert.assertEquals("0002", invalidCapability.code());
+    }
+
+    @Test
     public void shouldPreserveUnspecifiedFieldsOnPartialUpdateById() {
         Repository repository = new Repository();
         repository.existing = AiClientToolMcpConfig.builder()

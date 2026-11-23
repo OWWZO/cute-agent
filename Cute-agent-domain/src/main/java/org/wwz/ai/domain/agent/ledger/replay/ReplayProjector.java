@@ -94,8 +94,19 @@ public class ReplayProjector {
         List<ProjectedReplayEvent> events = new ArrayList<>();
         for (LlmInvocationView invocation : bundle.getLlmInvocations()) {
             if (shouldSkipInternalLlmReplay(invocation)
-                    || isSubagentLlm(invocation)
-                    || StringUtils.isBlank(invocation.getResponseText())) {
+                    || isSubagentLlm(invocation)) {
+                continue;
+            }
+            if (StringUtils.isNotBlank(invocation.getReasoningContent())) {
+                events.add(buildLlmReplayEvent(
+                        bundle,
+                        state,
+                        invocation,
+                        "llm_reasoning",
+                        null
+                ));
+            }
+            if (StringUtils.isBlank(invocation.getResponseText())) {
                 continue;
             }
             String messageType = resolveLlmMessageType(invocation);
@@ -172,6 +183,17 @@ public class ReplayProjector {
             //   有 tool  -> 中间轮正文，投影为 agent_stream（moreRounds=true），进时间线夹在工具卡片之间；
             //   无 tool  -> 终轮正文，投影为 agent_stream（moreRounds=false），前端留在结论区由 result 收口。
             if (StringUtils.isNotBlank(llmInvocation.getResponseText())
+                    && StringUtils.isNotBlank(subagentParentId)
+                    && !hasFollowUpToolCalls(llmInvocation)) {
+                events.add(buildLlmReplayEvent(
+                        bundle,
+                        state,
+                        llmInvocation,
+                        "result",
+                        null,
+                        subagentParentId
+                ));
+            } else if (StringUtils.isNotBlank(llmInvocation.getResponseText())
                     && shouldProjectResponseTextAsProcess(llmInvocation)) {
                 String messageType = resolveLlmMessageType(llmInvocation);
                 events.add(buildLlmReplayEvent(

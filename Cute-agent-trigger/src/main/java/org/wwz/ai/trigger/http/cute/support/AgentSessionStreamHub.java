@@ -14,7 +14,7 @@ import org.wwz.ai.application.agent.stream.AgentSessionEventBus;
 import org.wwz.ai.types.agent.config.AgentExecutorNames;
 import org.wwz.ai.types.agent.config.AgentExecutorProperties;
 
-import javax.annotation.Resource;
+import jakarta.annotation.Resource;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayDeque;

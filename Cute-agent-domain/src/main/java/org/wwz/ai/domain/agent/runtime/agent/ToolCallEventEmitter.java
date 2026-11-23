@@ -5,6 +5,8 @@ import org.apache.commons.lang3.StringUtils;
 import org.wwz.ai.domain.agent.ledger.model.replay.ReplayTiming;
 import org.wwz.ai.domain.agent.runtime.dto.tool.ToolCall;
 import org.wwz.ai.domain.agent.runtime.printer.Printer;
+import org.wwz.ai.domain.agent.runtime.llm.ToolArgumentPreviewSanitizer;
+import org.wwz.ai.domain.agent.runtime.tool.mcp.model.McpProgressEvent;
 
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -52,6 +54,73 @@ final class ToolCallEventEmitter {
         emit(command, dispatch, dispatchIndex, status, true, outcome);
     }
 
+    /**
+     * MCP 进度沿用同一张 tool_call 卡片的瞬时字段；取消后的迟到进度直接丢弃。
+     */
+    void emitProgress(ToolCall command,
+                      ToolDispatch dispatch,
+                      Integer dispatchIndex,
+                      McpProgressEvent event) {
+        if (event == null || command == null || command.getFunction() == null) {
+            return;
+        }
+        if (!matchesToolCallId(command, event)) {
+            log.debug("丢弃不匹配的 MCP progress: commandId={}, eventToolCallId={}, toolName={}",
+                    command.getId(), event.toolCallId(), command.getFunction().getName());
+            return;
+        }
+        AgentContext context = agent.getContext();
+        if (context != null && context.isRunCancelled()) {
+            return;
+        }
+        Printer printer = agent.getPrinter();
+        if (printer == null) {
+            return;
+        }
+        String toolCallId = command.getId();
+        String toolName = dispatch == null ? command.getFunction().getName() : dispatch.toolName;
+        if (StringUtils.isBlank(toolCallId) || StringUtils.isBlank(toolName)) {
+            return;
+        }
+
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("messageType", "tool_call");
+        payload.put("status", "running");
+        payload.put("toolName", toolName);
+        payload.put("toolCallId", toolCallId);
+        payload.put("streamToolKey", StringUtils.defaultIfBlank(command.getStreamKey(), toolCallId));
+        payload.put("toolProvider", ledger.providerOf(toolName));
+        if (dispatchIndex != null) {
+            payload.put("dispatchIndex", dispatchIndex);
+        }
+        if (event.mcpId() != null) {
+            payload.put("mcpId", event.mcpId());
+        }
+        if (StringUtils.isNotBlank(event.message())) {
+            payload.put("progressText", event.message());
+        }
+        if (event.current() != null) {
+            payload.put("progressCurrent", event.current());
+        }
+        if (event.total() != null) {
+            payload.put("progressTotal", event.total());
+        }
+        if (event.percent() != null) {
+            payload.put("progressPercent", event.percent());
+        }
+        payload.put("argsStreaming", false);
+        payload.put("summary", "正在调用 " + toolName);
+        payload.put("isFinal", false);
+        printer.send(toolCallId, "tool_call", payload, false);
+    }
+
+    static boolean matchesToolCallId(ToolCall command, McpProgressEvent event) {
+        return command != null
+                && event != null
+                && StringUtils.isNotBlank(command.getId())
+                && StringUtils.equals(command.getId(), event.toolCallId());
+    }
+
     private void emit(ToolCall command,
                       ToolDispatch dispatch,
                       Integer dispatchIndex,
@@ -76,7 +145,7 @@ final class ToolCallEventEmitter {
         payload.put("status", status);
         payload.put("toolName", toolName);
         payload.put("toolCallId", toolCallId);
-        payload.put("streamToolKey", toolCallId);
+        payload.put("streamToolKey", StringUtils.defaultIfBlank(command.getStreamKey(), toolCallId));
         payload.put("toolProvider", ledger.providerOf(toolName));
         if (dispatchIndex != null) {
             payload.put("dispatchIndex", dispatchIndex);
@@ -93,14 +162,24 @@ final class ToolCallEventEmitter {
         // 解包后的入参给前端卡片；Memory 仍保留模型发出的 ToolCall。
         String rawArguments = dispatch == null ? command.getFunction().getArguments() : dispatch.inputJson;
         if (StringUtils.isNotBlank(rawArguments)) {
-            payload.put("argumentsText", rawArguments);
-            payload.put("argumentsRaw", rawArguments);
+            String preview = ToolArgumentPreviewSanitizer.sanitize(rawArguments);
+            payload.put("argumentsText", preview);
+            payload.put("argumentsRaw", preview);
+            payload.put("truncated", preview != null
+                    && preview.endsWith(ToolArgumentPreviewSanitizer.TRUNCATED));
         }
 
         Object input = ToolCallJson.parseOrNull(rawArguments);
         if (input != null) {
-            payload.put("input", input);
+            if (input instanceof Map<?, ?> map) {
+                Map<String, Object> copied = new LinkedHashMap<>();
+                map.forEach((key, value) -> copied.put(String.valueOf(key), value));
+                payload.put("input", ToolArgumentPreviewSanitizer.sanitizeMap(copied));
+            } else {
+                payload.put("input", ToolArgumentPreviewSanitizer.sanitizeValue(input));
+            }
         }
+        payload.put("argsStreaming", false);
 
         payload.put("summary", buildSummary(toolName, status));
         payload.put("isFinal", isFinal);
@@ -112,6 +191,9 @@ final class ToolCallEventEmitter {
 
         if (outcome != null && StringUtils.isNotBlank(outcome.getErrorMsg())) {
             payload.put("errorMsg", outcome.getErrorMsg());
+            if (outcome.getErrorMsg().startsWith("MCP_COOLDOWN")) {
+                payload.put("errorCode", "MCP_COOLDOWN");
+            }
         }
 
         printer.send(toolCallId, "tool_call", payload, isFinal);

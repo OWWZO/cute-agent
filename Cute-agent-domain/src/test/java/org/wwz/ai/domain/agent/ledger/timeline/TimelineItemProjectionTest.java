@@ -283,6 +283,33 @@ public class TimelineItemProjectionTest {
     }
 
     @Test
+    public void directoryItemsWithSameSessionSeqMustKeepDistinctEventIds() {
+        TimelineItem first = TimelineItem.builder()
+                .sessionId("session-1")
+                .runId("req-1")
+                .itemId("tool:call-a")
+                .kind(TimelineItemKind.TOOL_CALL.name())
+                .phase(TimelineItemPhase.INTERMEDIATE.name())
+                .status(TimelineItemStatus.RUNNING.name())
+                .updatedSeq(12L)
+                .build();
+        TimelineItem second = TimelineItem.builder()
+                .sessionId("session-1")
+                .runId("req-1")
+                .itemId("tool:call-b")
+                .kind(TimelineItemKind.TOOL_CALL.name())
+                .phase(TimelineItemPhase.INTERMEDIATE.name())
+                .status(TimelineItemStatus.RUNNING.name())
+                .updatedSeq(12L)
+                .build();
+
+        TimelineItemView firstView = TimelineItemProjection.fromDirectory(first);
+        TimelineItemView secondView = TimelineItemProjection.fromDirectory(second);
+
+        Assert.assertNotEquals(firstView.getEventId(), secondView.getEventId());
+    }
+
+    @Test
     public void directoryArtifactsMustNotDuplicateAProjectedFileEvent() {
         TimelineItemView fileEvent = TimelineItemProjection.projectEvent(
                 "req-1",

@@ -176,8 +176,11 @@ public class LLM {
     ) {
         CompletableFuture<String> primary = askOnCurrentModel(
                 context, messages, systemMsgs, stream, pushToClient, temperature, callKind);
+        List<Message> fallbackMessages = withoutProviderState(messages);
+        List<Message> fallbackSystemMsgs = withoutProviderState(systemMsgs);
         CompletableFuture<String> composed = withFallbackModel(context, "ask", primary, fallbackName -> new LLM(fallbackName, llmErp, runtimeDependencies, false)
-                .askOnCurrentModel(context, messages, systemMsgs, stream, pushToClient, temperature, callKind));
+                .askOnCurrentModel(context, fallbackMessages, fallbackSystemMsgs,
+                        stream, pushToClient, temperature, callKind));
         return LlmRequestRetry.propagateCancellation(composed, primary);
     }
 
@@ -320,8 +323,11 @@ public class LLM {
     ) {
         CompletableFuture<ToolCallResponse> primary = askToolOnCurrentModel(
                 context, messages, systemMsgs, tools, toolChoice, temperature, stream, pushToClient, timeout);
+        List<Message> fallbackMessages = withoutProviderState(messages);
+        Message fallbackSystemMsg = withoutProviderState(systemMsgs);
         CompletableFuture<ToolCallResponse> composed = withFallbackModel(context, "askTool", primary, fallbackName -> new LLM(fallbackName, llmErp, runtimeDependencies, false)
-                .askToolOnCurrentModel(context, messages, systemMsgs, tools, toolChoice, temperature, stream, pushToClient, timeout));
+                .askToolOnCurrentModel(context, fallbackMessages, fallbackSystemMsg, tools, toolChoice,
+                        temperature, stream, pushToClient, timeout));
         return LlmRequestRetry.propagateCancellation(composed, primary);
     }
 
@@ -705,6 +711,7 @@ public class LLM {
                 .content(split.content())
                 .reasoningContent(split.reasoningContent())
                 .toolCalls(toolCalls)
+                .providerStateJson(providerState(response))
                 .finishReason(resolveFinishReason(response))
                 .duration(System.currentTimeMillis() - startTimeMs)
                 .build();
@@ -712,8 +719,38 @@ public class LLM {
         return result;
     }
 
+    private String providerState(LlmResponse response) {
+        if (response == null || response.getMetadata() == null) {
+            return null;
+        }
+        Object value = response.getMetadata().get("providerStateJson");
+        return value == null ? null : String.valueOf(value);
+    }
+
     private void applyUsage(ToolCallResponse response, LlmUsageSnapshot usage) {
         LlmUsageSnapshot.applyTo(response, usage);
+    }
+
+    /**
+     * Responses 的 opaque continuation 只能回传给同一协议。切到 fallback 模型时
+     * 重建一份不含 provider state 的消息，避免把 Responses 私有字段发给 Chat Completions。
+     */
+    private static List<Message> withoutProviderState(List<Message> messages) {
+        if (messages == null || messages.isEmpty()) {
+            return messages;
+        }
+        List<Message> copied = new ArrayList<>(messages.size());
+        for (Message message : messages) {
+            copied.add(withoutProviderState(message));
+        }
+        return copied;
+    }
+
+    private static Message withoutProviderState(Message message) {
+        if (message == null || message.getProviderStateJson() == null) {
+            return message;
+        }
+        return Message.copyOf(message).providerStateJson(null).build();
     }
 
 
@@ -833,6 +870,8 @@ public class LLM {
         private ReplayTiming timing;
         /** 产出本次响应的实际 LLM invocation；fallback 时指向 fallback 自己。 */
         private Long llmInvocationId;
+        /** 仅 Responses 使用的隐藏续接状态，不进入用户可见内容。 */
+        private String providerStateJson;
 
         public LlmUsageSnapshot toUsageSnapshot() {
             return LlmUsageSnapshot.builder()

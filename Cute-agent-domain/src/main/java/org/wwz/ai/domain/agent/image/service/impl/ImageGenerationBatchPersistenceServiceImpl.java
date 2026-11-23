@@ -16,7 +16,7 @@ import org.wwz.ai.domain.agent.image.service.IImageGenerationBatchPersistenceSer
 import org.wwz.ai.domain.agent.image.service.ImageGenerationWorkspaceConstants;
 import org.wwz.ai.domain.agent.ledger.tooloutput.ToolOutputWriter;
 
-import javax.annotation.Resource;
+import jakarta.annotation.Resource;
 import java.util.ArrayList;
 import java.util.List;
 

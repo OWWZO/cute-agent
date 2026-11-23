@@ -3,6 +3,7 @@ package org.wwz.ai.application.agent.askuser;
 import org.junit.After;
 import org.junit.Assert;
 import org.junit.Test;
+import org.mockito.Mockito;
 import org.wwz.ai.application.agent.authorization.ConversationSessionAuthorizationService;
 import org.wwz.ai.application.agent.query.AgentQuerySubmitResult;
 import org.wwz.ai.application.agent.run.AgentRunLaunchGate;
@@ -11,6 +12,12 @@ import org.wwz.ai.domain.agent.runtime.askuser.IUserQuestionRepository;
 import org.wwz.ai.domain.agent.runtime.askuser.UserQuestionRecord;
 import org.wwz.ai.domain.agent.runtime.askuser.UserQuestionResumeContext;
 import org.wwz.ai.domain.agent.runtime.askuser.UserQuestionStatuses;
+import org.wwz.ai.domain.agent.runtime.askuser.McpInput;
+import org.wwz.ai.domain.agent.runtime.dto.Message;
+import org.wwz.ai.domain.agent.runtime.dto.tool.ToolCall;
+import org.wwz.ai.domain.agent.runtime.tool.mcp.port.McpProgressListener;
+import org.wwz.ai.domain.agent.runtime.tool.mcp.port.McpToolExecutor;
+import org.wwz.ai.domain.agent.runtime.tool.mcp.model.McpRequestFingerprint;
 import org.wwz.ai.domain.agent.runtime.cancel.ActiveAgentRunRegistry;
 import org.wwz.ai.domain.agent.runtime.enums.AgentType;
 import org.wwz.ai.types.agent.user.UserRequestContext;
@@ -63,6 +70,119 @@ public class AskUserResumeApplicationServiceTest {
         Assert.assertTrue(registry.find("resume-1").isEmpty());
     }
 
+    @Test
+    public void mcpInputRoundTripsThroughHiddenResumeContext() {
+        String argumentsJson = "{\"path\":\"a.txt\",\"content\":\"hello\"}";
+        McpInput input = McpInput.builder()
+                .mcpId("filesystem")
+                .toolName("write_file")
+                .toolCallId("call-1")
+                .argumentsJson(argumentsJson)
+                .requestState("opaque-state")
+                .requestFingerprint(McpRequestFingerprint.of("filesystem", "write_file", argumentsJson))
+                .build();
+        UserQuestionResumeContext restored = UserQuestionResumeContext.fromJson(
+                UserQuestionResumeContext.toJson(UserQuestionResumeContext.builder()
+                        .agentType(AgentType.REACT.getValue())
+                        .mcpInput(input)
+                        .build()));
+
+        Assert.assertEquals("filesystem", restored.getMcpInput().getMcpId());
+        Assert.assertEquals(argumentsJson, restored.getMcpInput().getArgumentsJson());
+        Assert.assertEquals("opaque-state", restored.getMcpInput().getRequestState());
+    }
+
+    @Test
+    public void mcpInputResumeReplacesTheOriginalToolObservation() {
+        String argumentsJson = "{\"path\":\"a.txt\"}";
+        McpInput input = McpInput.builder()
+                .mcpId("filesystem")
+                .toolName("write_file")
+                .toolCallId("call-1")
+                .argumentsJson(argumentsJson)
+                .requestState("opaque-state")
+                .requestFingerprint(McpRequestFingerprint.of("filesystem", "write_file", argumentsJson))
+                .build();
+        UserQuestionRecord record = UserQuestionRecord.builder()
+                .questionId("question-1")
+                .toolCallId("call-1")
+                .questions(List.of(Map.of(
+                        "question", "文件内容？",
+                        "mcpInputKey", "content")))
+                .answers(Map.of("文件内容？", "hello"))
+                .build();
+        Message assistant = Message.fromToolCalls("", List.of(ToolCall.builder()
+                .id("call-1")
+                .type("function")
+                .function(ToolCall.Function.builder()
+                        .name("mcp__filesystem__write_file")
+                        .arguments("{\"path\":\"a.txt\"}")
+                        .build())
+                .build()));
+        McpToolExecutor executor = Mockito.mock(McpToolExecutor.class);
+        Mockito.when(executor.resumeTool(
+                        Mockito.eq(input),
+                        Mockito.eq(Map.of("content", "hello")),
+                        Mockito.eq(McpProgressListener.NOOP)))
+                .thenReturn("written");
+
+        List<Message> result = AskUserResumeApplicationService.appendMcpResumeObservation(
+                List.of(assistant, Message.toolMessage("waiting", "call-1", null)),
+                record,
+                input,
+                executor);
+
+        Assert.assertEquals(2, result.size());
+        Assert.assertEquals("written", result.get(1).getContent());
+        Assert.assertEquals("call-1", result.get(1).getToolCallId());
+    }
+
+    @Test
+    public void mcpInputResumeFailsClosedWhenFingerprintDoesNotMatch() {
+        String argumentsJson = "{\"path\":\"a.txt\"}";
+        McpInput input = McpInput.builder()
+                .mcpId("filesystem")
+                .toolName("write_file")
+                .toolCallId("call-1")
+                .argumentsJson(argumentsJson)
+                .requestState("opaque-state")
+                .requestFingerprint("tampered")
+                .build();
+        McpToolExecutor executor = Mockito.mock(McpToolExecutor.class);
+
+        try {
+            AskUserResumeApplicationService.appendMcpResumeObservation(
+                    List.of(), recordForToolCall("call-1"), input, executor);
+            Assert.fail("fingerprint mismatch must fail closed");
+        } catch (IllegalStateException expected) {
+            Assert.assertTrue(expected.getMessage().contains("fingerprint"));
+        }
+        Mockito.verifyNoInteractions(executor);
+    }
+
+    @Test
+    public void mcpInputResumeFailsClosedWhenToolCallIdDoesNotMatch() {
+        String argumentsJson = "{\"path\":\"a.txt\"}";
+        McpInput input = McpInput.builder()
+                .mcpId("filesystem")
+                .toolName("write_file")
+                .toolCallId("different-call")
+                .argumentsJson(argumentsJson)
+                .requestState("opaque-state")
+                .requestFingerprint(McpRequestFingerprint.of("filesystem", "write_file", argumentsJson))
+                .build();
+        McpToolExecutor executor = Mockito.mock(McpToolExecutor.class);
+
+        try {
+            AskUserResumeApplicationService.appendMcpResumeObservation(
+                    List.of(), recordForToolCall("call-1"), input, executor);
+            Assert.fail("toolCallId mismatch must fail closed");
+        } catch (IllegalStateException expected) {
+            Assert.assertTrue(expected.getMessage().contains("toolCallId"));
+        }
+        Mockito.verifyNoInteractions(executor);
+    }
+
     private static AskUserResumeApplicationService service(MemoryQuestionRepository repository,
                                                            ActiveAgentRunRegistry registry,
                                                            java.util.concurrent.Executor executor) {
@@ -96,6 +216,17 @@ public class AskUserResumeApplicationServiceTest {
                 .userId("user-1")
                 .status(UserQuestionStatuses.RESUME_PENDING)
                 .resumeContextJson(resumeContextJson)
+                .build();
+    }
+
+    private static UserQuestionRecord recordForToolCall(String toolCallId) {
+        return UserQuestionRecord.builder()
+                .questionId("question-1")
+                .toolCallId(toolCallId)
+                .questions(List.of(Map.of(
+                        "question", "文件内容？",
+                        "mcpInputKey", "content")))
+                .answers(Map.of("文件内容？", "hello"))
                 .build();
     }
 

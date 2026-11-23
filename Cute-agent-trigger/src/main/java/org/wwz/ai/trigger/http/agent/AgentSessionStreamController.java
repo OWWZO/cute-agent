@@ -11,7 +11,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 import org.wwz.ai.trigger.http.cute.support.AgentSessionStreamHub;
 
-import javax.annotation.Resource;
+import jakarta.annotation.Resource;
 
 /**
  * 会话观察通道。不创建 run。

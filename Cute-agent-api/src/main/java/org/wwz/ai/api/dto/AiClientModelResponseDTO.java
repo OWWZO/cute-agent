@@ -58,6 +58,13 @@ public class AiClientModelResponseDTO implements Serializable {
     /** 上下文窗口 token */
     private Integer contextWindow;
 
+    /** Responses 模型级探测状态。 */
+    private String responsesProbeStatus;
+
+    private LocalDateTime responsesProbeAt;
+
+    private String responsesProbeError;
+
     /**
      * 状态：0-禁用，1-启用
      */

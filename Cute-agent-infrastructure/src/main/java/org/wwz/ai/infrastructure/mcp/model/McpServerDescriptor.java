@@ -3,13 +3,17 @@ package org.wwz.ai.infrastructure.mcp.model;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
+import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
+import lombok.ToString;
 import org.apache.commons.lang3.StringUtils;
 
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import org.wwz.ai.domain.agent.runtime.tool.mcp.model.McpCapability;
+import org.wwz.ai.domain.agent.runtime.tool.mcp.model.McpClientScope;
 
 /**
  * MCP 服务描述对象。
@@ -60,6 +64,26 @@ public class McpServerDescriptor {
      * 请求超时时间，沿用数据库配置定义。
      */
     private Integer requestTimeout;
+
+    /** 客户端生命周期作用域。 */
+    @Builder.Default
+    private McpClientScope clientScope = McpClientScope.SHARED;
+
+    /** 配置声明的必需能力。 */
+    @Builder.Default
+    private List<McpCapability> requiredCapabilities = new ArrayList<>();
+
+    /** 服务失败后的冷却秒数。 */
+    @Builder.Default
+    private Integer cooldownSeconds = 60;
+
+    /** 初始化握手后服务端返回的真实协议版本。 */
+    private String negotiatedProtocol;
+
+    /** 服务端 list_changed 通知回调；仅运行时使用，不参与配置比较。 */
+    @EqualsAndHashCode.Exclude
+    @ToString.Exclude
+    private Runnable listChangeListener;
 
     /**
      * STDIO 启动命令。

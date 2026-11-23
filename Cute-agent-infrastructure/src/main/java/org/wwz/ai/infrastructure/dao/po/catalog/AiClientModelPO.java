@@ -26,6 +26,9 @@ public class AiClientModelPO implements Serializable {
     private String modelType;
     private String modelUsage;
     private Integer supportsThinking;
+    private String responsesProbeStatus;
+    private LocalDateTime responsesProbeAt;
+    private String responsesProbeError;
     private Integer contextWindow;
     private Integer status;
     private LocalDateTime createTime;

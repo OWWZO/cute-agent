@@ -243,7 +243,7 @@ public final class TimelineItemProjection {
         return TimelineItemView.builder()
                 .protocolVersion(PROTOCOL_VERSION)
                 .eventType(terminal ? "item.completed" : "item.upserted")
-                .eventId(eventId(item.getSessionId(), seq, null))
+                .eventId(eventId(item.getSessionId(), seq, item.getItemId()))
                 .runId(item.getRunId())
                 .sessionId(item.getSessionId())
                 .seq(seq)

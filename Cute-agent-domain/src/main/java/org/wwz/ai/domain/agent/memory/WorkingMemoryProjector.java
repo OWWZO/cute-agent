@@ -53,6 +53,7 @@ public class WorkingMemoryProjector {
                     .toolCallsJson(message.getToolCalls() == null || message.getToolCalls().isEmpty()
                             ? null
                             : JSON.toJSONString(message.getToolCalls()))
+                    .providerStateJson(message.getProviderStateJson())
                     .base64Image(message.getBase64Image())
                     .messageKind(resolveMessageKind(message))
                     .visibility(Boolean.TRUE.equals(message.getModelOnly()) ? "MODEL_ONLY" : "ALL")
@@ -101,6 +102,9 @@ public class WorkingMemoryProjector {
             // 否则重新投影会按普通消息处理，把后台任务通知渲染给用户。
             if ("MODEL_ONLY".equalsIgnoreCase(row.getVisibility())) {
                 messages.get(messages.size() - 1).setModelOnly(Boolean.TRUE);
+            }
+            if (StringUtils.isNotBlank(row.getProviderStateJson())) {
+                messages.get(messages.size() - 1).setProviderStateJson(row.getProviderStateJson());
             }
         }
         return messages;

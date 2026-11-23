@@ -25,10 +25,14 @@ public class StreamResponseHandlerAccumulatorTest {
         ), accumulators);
 
         Assert.assertEquals("id-less delta 不能新建无 name 的累加器", 2, accumulators.size());
-        Assert.assertEquals("call_a", accumulators.get("idx#0").toToolCall().getId());
-        Assert.assertEquals("write", accumulators.get("idx#0").toToolCall().getFunction().getName());
-        Assert.assertEquals("{\"path\":\"a.txt\"}", accumulators.get("idx#0").toToolCall().getFunction().getArguments());
-        Assert.assertEquals("{\"path\":\"b.txt\"}", accumulators.get("idx#1").toToolCall().getFunction().getArguments());
+        List<org.wwz.ai.domain.agent.runtime.dto.tool.ToolCall> calls = accumulators.values().stream()
+                .map(StreamResponseHandler.ToolCallAccumulator::toToolCall)
+                .toList();
+        Assert.assertEquals("call_a", calls.get(0).getId());
+        Assert.assertEquals("write", calls.get(0).getFunction().getName());
+        Assert.assertEquals("{\"path\":\"a.txt\"}", calls.get(0).getFunction().getArguments());
+        Assert.assertEquals("call_b", calls.get(1).getId());
+        Assert.assertEquals("{\"path\":\"b.txt\"}", calls.get(1).getFunction().getArguments());
     }
 
     @Test
@@ -42,9 +46,65 @@ public class StreamResponseHandlerAccumulatorTest {
         ), accumulators);
 
         Assert.assertEquals(1, accumulators.size());
-        Assert.assertEquals("write", accumulators.get("idx#0").toToolCall().getFunction().getName());
-        Assert.assertEquals("{\"a\":1}", accumulators.get("idx#0").toToolCall().getFunction().getArguments());
-        Assert.assertEquals("call_x", accumulators.get("idx#0").toToolCall().getId());
+        org.wwz.ai.domain.agent.runtime.dto.tool.ToolCall call = accumulators.values().iterator().next().toToolCall();
+        Assert.assertEquals("write", call.getFunction().getName());
+        Assert.assertEquals("{\"a\":1}", call.getFunction().getArguments());
+        Assert.assertEquals("call_x", call.getId());
+    }
+
+    @Test
+    public void interleavedProviderIndexesKeepArgumentsSeparate() {
+        Map<String, StreamResponseHandler.ToolCallAccumulator> accumulators = new LinkedHashMap<>();
+        StreamResponseHandler.mergeToolCalls(List.of(
+                LlmToolCall.builder().index(0).name("read_file").arguments("{\"path\":\"a").build(),
+                LlmToolCall.builder().index(1).name("read_file").arguments("{\"path\":\"b").build()
+        ), accumulators);
+        StreamResponseHandler.mergeToolCalls(List.of(
+                LlmToolCall.builder().index(1).arguments("\"}").build(),
+                LlmToolCall.builder().index(0).arguments("\"}").build()
+        ), accumulators);
+
+        List<org.wwz.ai.domain.agent.runtime.dto.tool.ToolCall> calls = accumulators.values().stream()
+                .map(StreamResponseHandler.ToolCallAccumulator::toToolCall)
+                .toList();
+        Assert.assertEquals(2, calls.size());
+        Assert.assertEquals("{\"path\":\"a\"}", calls.get(0).getFunction().getArguments());
+        Assert.assertEquals("{\"path\":\"b\"}", calls.get(1).getFunction().getArguments());
+        Assert.assertNotEquals(calls.get(0).getStreamKey(), calls.get(1).getStreamKey());
+    }
+
+    @Test
+    public void sameNameParallelCallsUseProviderIndexInsteadOfChunkPosition() {
+        Map<String, StreamResponseHandler.ToolCallAccumulator> accumulators = new LinkedHashMap<>();
+        StreamResponseHandler.mergeToolCalls(List.of(
+                LlmToolCall.builder().index(0).id("call-a").name("write").arguments("{\"path\":").build(),
+                LlmToolCall.builder().index(1).id("call-b").name("write").arguments("{\"path\":").build()
+        ), accumulators);
+        StreamResponseHandler.mergeToolCalls(List.of(
+                LlmToolCall.builder().index(1).arguments("\"b\"}").build()
+        ), accumulators);
+        StreamResponseHandler.mergeToolCalls(List.of(
+                LlmToolCall.builder().index(0).arguments("\"a\"}").build()
+        ), accumulators);
+
+        List<org.wwz.ai.domain.agent.runtime.dto.tool.ToolCall> calls = accumulators.values().stream()
+                .map(StreamResponseHandler.ToolCallAccumulator::toToolCall)
+                .toList();
+        Assert.assertEquals("{\"path\":\"a\"}", calls.get(0).getFunction().getArguments());
+        Assert.assertEquals("{\"path\":\"b\"}", calls.get(1).getFunction().getArguments());
+    }
+
+    @Test(expected = IllegalStateException.class)
+    public void singleIdentitylessDeltaWithMultipleActiveCallsFailsClosed() {
+        Map<String, StreamResponseHandler.ToolCallAccumulator> accumulators = new LinkedHashMap<>();
+        StreamResponseHandler.mergeToolCalls(List.of(
+                LlmToolCall.builder().id("call-a").name("write").arguments("{\"a\":").build(),
+                LlmToolCall.builder().id("call-b").name("write").arguments("{\"b\":").build()
+        ), accumulators);
+
+        StreamResponseHandler.mergeToolCalls(List.of(
+                LlmToolCall.builder().arguments("1}").build()
+        ), accumulators);
     }
 
     @Test
@@ -52,8 +112,11 @@ public class StreamResponseHandlerAccumulatorTest {
         StreamResponseHandler.ToolCallAccumulator accumulator = new StreamResponseHandler.ToolCallAccumulator();
         accumulator.merge(LlmToolCall.builder().name("write").arguments("{\"a\":").build());
         accumulator.merge(LlmToolCall.builder().arguments("{\"").build());
+        accumulator.merge(LlmToolCall.builder().arguments("x\":1}}").build());
 
-        Assert.assertEquals("{\"a\":{\"", accumulator.toToolCall().getFunction().getArguments());
+        Assert.assertEquals("write", org.springframework.test.util.ReflectionTestUtils.getField(accumulator, "name"));
+        Assert.assertEquals("{\"a\":{\"x\":1}}",
+                org.springframework.test.util.ReflectionTestUtils.getField(accumulator, "arguments"));
     }
 
     @Test

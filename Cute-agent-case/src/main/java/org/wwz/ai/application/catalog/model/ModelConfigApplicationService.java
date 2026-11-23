@@ -3,13 +3,17 @@ package org.wwz.ai.application.catalog.model;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.wwz.ai.application.catalog.ApplicationResult;
 import org.wwz.ai.domain.agent.catalog.model.AiClientModelConfig;
 import org.wwz.ai.domain.agent.catalog.model.ModelConnectionTestResult;
+import org.wwz.ai.domain.agent.catalog.model.ResponsesProbeResult;
+import org.wwz.ai.domain.agent.catalog.model.ResponsesProbePolicy;
 import org.wwz.ai.domain.agent.catalog.port.IAiClientModelConfigRepository;
 import org.wwz.ai.domain.agent.catalog.port.ICatalogModelRuntimePort;
 import org.wwz.ai.domain.agent.catalog.port.IModelConnectionTestPort;
+import org.wwz.ai.domain.agent.catalog.port.IResponsesModelProbePort;
 import org.wwz.ai.types.enums.ResponseCode;
 
 import java.time.LocalDateTime;
@@ -27,6 +31,8 @@ public class ModelConfigApplicationService {
     private final IAiClientModelConfigRepository repository;
     private final ICatalogModelRuntimePort modelRuntimePort;
     private final IModelConnectionTestPort connectionTestPort;
+    @Autowired(required = false)
+    private IResponsesModelProbePort responsesProbePort;
 
     public ApplicationResult<ModelConnectionTestResult> testConnection(String modelReference) {
         return ApplicationResult.success(connectionTestPort.test(modelReference));
@@ -34,6 +40,68 @@ public class ModelConfigApplicationService {
 
     public ApplicationResult<ModelConnectionTestResult> testConnectionById(Long id) {
         return ApplicationResult.success(connectionTestPort.testByRecordId(id));
+    }
+
+    /**
+     * 对单个模型执行真实 Responses 探测，并持久化模型级结果。
+     */
+    public ApplicationResult<ResponsesProbeResult> probeResponsesById(Long id) {
+        if (id == null) {
+            return ApplicationResult.failure(ResponseCode.ILLEGAL_PARAMETER, "ID不能为空", null);
+        }
+        AiClientModelConfig model = repository.findById(id).orElse(null);
+        if (model == null) {
+            return ApplicationResult.failure(ResponseCode.UN_ERROR, "未找到对应的AI客户端模型配置", null);
+        }
+        return probeResponses(model);
+    }
+
+    public ApplicationResult<ResponsesProbeResult> probeResponsesByModelId(String modelId) {
+        if (StringUtils.isBlank(modelId)) {
+            return ApplicationResult.failure(ResponseCode.ILLEGAL_PARAMETER, "模型ID不能为空", null);
+        }
+        AiClientModelConfig model = repository.findByModelId(modelId).orElse(null);
+        if (model == null) {
+            return ApplicationResult.failure(ResponseCode.UN_ERROR, "未找到对应的AI客户端模型配置", null);
+        }
+        return probeResponses(model);
+    }
+
+    private ApplicationResult<ResponsesProbeResult> probeResponses(AiClientModelConfig model) {
+        if (responsesProbePort == null) {
+            return ApplicationResult.failure(ResponseCode.UN_ERROR, "Responses 探测适配器未装配", null);
+        }
+        String reference = model.getId() == null ? model.getModelId() : "__db_binding__:" + model.getId();
+        ModelConnectionTestResult result = responsesProbePort.probe(reference);
+        model.setResponsesProbeStatus(result.ok() ? "PASSED" : "FAILED");
+        LocalDateTime probedAt = LocalDateTime.now();
+        model.setResponsesProbeAt(probedAt);
+        model.setResponsesProbeError(result.ok() ? null : result.message());
+        if (model.getId() != null) {
+            repository.updateById(model);
+        } else if (StringUtils.isNotBlank(model.getModelId())) {
+            repository.updateByModelId(model);
+        }
+        return ApplicationResult.success(new ResponsesProbeResult(
+                model.getModelId(),
+                model.getApiId(),
+                model.getResponsesProbeStatus(),
+                probedAt,
+                model.getResponsesProbeError(),
+                result.ms()));
+    }
+
+    /** 目录/用户选择层的统一门禁。 */
+    public static boolean isSelectable(AiClientModelConfig model) {
+        return isSelectable(null, model);
+    }
+
+    /** 已知 API 协议时使用该重载；空协议沿用当前运行时的 Responses 默认语义。 */
+    public static boolean isSelectable(String apiMode, AiClientModelConfig model) {
+        if (model == null) {
+            return false;
+        }
+        return ResponsesProbePolicy.isSelectable(apiMode, model.getResponsesProbeStatus());
     }
 
     public ApplicationResult<Boolean> create(ModelConfigCommand command) {
@@ -213,6 +281,9 @@ public class ModelConfigApplicationService {
                 .modelType(command.modelType())
                 .modelUsage(command.modelUsage())
                 .supportsThinking(command.supportsThinking())
+                .responsesProbeStatus(command.responsesProbeStatus())
+                .responsesProbeAt(command.responsesProbeAt())
+                .responsesProbeError(command.responsesProbeError())
                 .contextWindow(command.contextWindow())
                 .status(command.status())
                 .build();

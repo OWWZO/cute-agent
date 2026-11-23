@@ -48,6 +48,15 @@ public class AiClientToolMcpResponseDTO implements Serializable {
      */
     private String transportConfig;
 
+    /** SHARED | PER_REQUEST | CUSTOM。 */
+    private String clientScope;
+
+    /** 必需能力：TOOLS / RESOURCES / PROMPTS / COMPLETIONS。 */
+    private java.util.List<String> requiredCapabilities;
+
+    /** 服务失败后的冷却秒数。 */
+    private Integer cooldownSeconds;
+
     /**
      * 请求超时时间(分钟)
      */

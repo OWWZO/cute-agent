@@ -16,6 +16,7 @@
         <result column="reasoning_content" property="reasoningContent"/>
         <result column="tool_call_id" property="toolCallId"/>
         <result column="tool_calls_json" property="toolCallsJson"/>
+        <result column="provider_state_json" property="providerStateJson"/>
         <result column="base64_image" property="base64Image"/>
         <result column="message_kind" property="messageKind"/>
         <result column="visibility" property="visibility"/>
@@ -69,18 +70,27 @@
     <insert id="batchInsertMessages">
         INSERT INTO ai_agent_working_memory_message (
             session_id, memory_scope, turn_id, request_id, origin_message_key, run_id, seq_no, role, content, reasoning_content,
-            tool_call_id, tool_calls_json, base64_image, message_kind, visibility,
+            tool_call_id, tool_calls_json, provider_state_json, base64_image, message_kind, visibility,
             token_estimate, create_time, update_time, deleted
         ) VALUES
         <foreach collection="records" item="record" separator=",">
             (
                 #{record.sessionId}, #{record.memoryScope}, #{record.turnId}, #{record.requestId}, #{record.originMessageKey}, #{record.runId}, #{record.seqNo},
                 #{record.role}, #{record.content}, #{record.reasoningContent}, #{record.toolCallId}, #{record.toolCallsJson},
-                #{record.base64Image}, #{record.messageKind}, #{record.visibility},
+                #{record.providerStateJson}, #{record.base64Image}, #{record.messageKind}, #{record.visibility},
                 #{record.tokenEstimate}, NOW(), NOW(), 0
             )
         </foreach>
     </insert>
+
+    <update id="clearProviderStateByRunId">
+        UPDATE ai_agent_working_memory_message
+        SET provider_state_json = NULL,
+            update_time = NOW()
+        WHERE run_id = #{runId}
+          AND deleted = 0
+          AND provider_state_json IS NOT NULL
+    </update>
 
     <select id="selectBySessionIdOrdered" resultMap="WorkingMemoryMessageMap">
         SELECT m.*

@@ -12,11 +12,22 @@ public class UserInputRequiredException extends RuntimeException {
 
     private final List<Map<String, Object>> questions;
     private final String toolCallId;
+    private final String toolName;
+    private final McpInput mcpInput;
 
     public UserInputRequiredException(List<Map<String, Object>> questions, String toolCallId) {
+        this(questions, toolCallId, null, null);
+    }
+
+    public UserInputRequiredException(List<Map<String, Object>> questions,
+                                      String toolCallId,
+                                      String toolName,
+                                      McpInput mcpInput) {
         super("USER_INPUT_REQUIRED");
         this.questions = questions == null ? List.of() : List.copyOf(questions);
         this.toolCallId = toolCallId;
+        this.toolName = toolName;
+        this.mcpInput = mcpInput;
     }
 
     public List<Map<String, Object>> getQuestions() {
@@ -25,5 +36,13 @@ public class UserInputRequiredException extends RuntimeException {
 
     public String getToolCallId() {
         return toolCallId;
+    }
+
+    public String getToolName() {
+        return toolName;
+    }
+
+    public McpInput getMcpInput() {
+        return mcpInput;
     }
 }

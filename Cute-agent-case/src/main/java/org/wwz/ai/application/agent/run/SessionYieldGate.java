@@ -7,7 +7,7 @@ import org.wwz.ai.application.agent.askuser.AskUserQuestionApplicationService;
 import org.wwz.ai.application.agent.planmode.PlanApprovalApplicationService;
 import org.wwz.ai.domain.agent.runtime.desktopcontrol.IDesktopControlRepository;
 
-import javax.annotation.Resource;
+import jakarta.annotation.Resource;
 
 /**
  * 会话是否存在未决的人机交互（提问 / 计划审批 / 桌面控制）。

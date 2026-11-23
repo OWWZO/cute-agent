@@ -19,5 +19,22 @@ public record ModelConfigCommand(
         String modelUsage,
         Integer supportsThinking,
         Integer contextWindow,
-        Integer status) {
+        Integer status,
+        String responsesProbeStatus,
+        java.time.LocalDateTime responsesProbeAt,
+        String responsesProbeError) {
+
+    /** 兼容旧调用方的构造器。 */
+    public ModelConfigCommand(Long id,
+                              String modelId,
+                              String apiId,
+                              String modelName,
+                              String modelType,
+                              String modelUsage,
+                              Integer supportsThinking,
+                              Integer contextWindow,
+                              Integer status) {
+        this(id, modelId, apiId, modelName, modelType, modelUsage, supportsThinking, contextWindow, status,
+                null, null, null);
+    }
 }

@@ -20,7 +20,7 @@ import org.wwz.ai.trigger.http.admin.vo.FeaturedConversationAdminUpsertReqVO;
 import org.wwz.ai.trigger.http.agent.vo.PageRespVO;
 import org.wwz.ai.types.enums.ResponseCode;
 
-import javax.annotation.Resource;
+import jakarta.annotation.Resource;
 import java.util.List;
 import java.util.stream.Collectors;
 

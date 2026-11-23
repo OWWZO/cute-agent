@@ -1,15 +1,18 @@
 package org.wwz.ai.infrastructure.mcp.transport;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import io.modelcontextprotocol.client.transport.ServerParameters;
 import io.modelcontextprotocol.client.transport.StdioClientTransport;
-import io.modelcontextprotocol.client.transport.WebClientStreamableHttpTransport;
-import io.modelcontextprotocol.client.transport.WebFluxSseClientTransport;
+import io.modelcontextprotocol.modern.client.transport.HttpClientMcpTransport;
+import io.modelcontextprotocol.modern.client.transport.StdioMcpClientTransport;
 import io.modelcontextprotocol.json.McpJsonMapper;
-import io.modelcontextprotocol.json.jackson.JacksonMcpJsonMapper;
+import io.modelcontextprotocol.json.jackson3.JacksonMcpJsonMapper;
 import io.modelcontextprotocol.spec.McpClientTransport;
+import org.springframework.ai.mcp.client.webflux.transport.WebClientStreamableHttpTransport;
+import org.springframework.ai.mcp.client.webflux.transport.WebFluxSseClientTransport;
 import org.springframework.web.reactive.function.client.WebClient;
+import reactor.core.publisher.Mono;
 import org.wwz.ai.infrastructure.mcp.model.McpServerDescriptor;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * MCP transport 构造器。
@@ -18,7 +21,8 @@ import org.wwz.ai.infrastructure.mcp.model.McpServerDescriptor;
  */
 public class McpTransportFactory {
 
-    private static final McpJsonMapper MCP_JSON_MAPPER = new JacksonMcpJsonMapper(new ObjectMapper());
+    private static final McpJsonMapper MCP_JSON_MAPPER =
+            new JacksonMcpJsonMapper(JsonMapper.builder().build());
 
     public McpClientTransport createSseTransport(McpServerDescriptor descriptor,
                                                   String baseUri,
@@ -35,6 +39,36 @@ public class McpTransportFactory {
                 .env(descriptor.getEnv())
                 .build();
         return new StdioClientTransport(serverParameters, MCP_JSON_MAPPER);
+    }
+
+    /**
+     * 新版 MCP 的 HTTP 传输。它使用完整 URL，而不是 SSE 的 baseUri + endpoint。
+     */
+    public io.modelcontextprotocol.modern.client.transport.McpClientTransport createModernHttpTransport(
+            McpServerDescriptor descriptor) {
+        return HttpClientMcpTransport.builder(descriptor.getServerUrl())
+                .jsonMapper(MCP_JSON_MAPPER)
+                .requestCustomizer((request, headers, context) -> {
+                    if (descriptor.getHeaders() != null) {
+                        descriptor.getHeaders().forEach(headers::set);
+                    }
+                    return Mono.empty();
+                })
+                .build();
+    }
+
+    /**
+     * 新版 MCP 的 STDIO 传输。
+     */
+    public io.modelcontextprotocol.modern.client.transport.McpClientTransport createModernStdioTransport(
+            McpServerDescriptor descriptor) {
+        ServerParameters serverParameters = ServerParameters.builder(descriptor.getCommand())
+                .args(descriptor.getArgs())
+                .env(descriptor.getEnv())
+                .build();
+        return StdioMcpClientTransport.builder(serverParameters)
+                .jsonMapper(MCP_JSON_MAPPER)
+                .start();
     }
 
     public WebClientStreamableHttpTransport createStreamableHttpTransport(McpServerDescriptor descriptor,

@@ -9,6 +9,8 @@ package org.wwz.ai.application.catalog.mcp;
 final class McpDefaults {
 
     static final String DEFAULT_TRANSPORT_TYPE = "streamable_http";
+    static final String DEFAULT_CLIENT_SCOPE = "SHARED";
+    static final int DEFAULT_COOLDOWN_SECONDS = 60;
 
     /** MCP 默认状态：1 表示启用。 */
     static final int DEFAULT_STATUS = 1;

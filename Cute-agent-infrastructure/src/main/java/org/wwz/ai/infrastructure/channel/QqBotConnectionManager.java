@@ -16,7 +16,7 @@ import org.wwz.ai.infrastructure.channel.qqbot.QqBotRestClient;
 import org.wwz.ai.infrastructure.channel.qqbot.QqBotTokenService;
 import org.wwz.ai.infrastructure.channel.qqbot.QqBotWsClient;
 
-import javax.annotation.PreDestroy;
+import jakarta.annotation.PreDestroy;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;

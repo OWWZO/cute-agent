@@ -46,7 +46,6 @@ public class SpringAiOptionsMapper {
                 builder.toolChoice(request.getToolChoice());
             }
         }
-        builder.internalToolExecutionEnabled(false);
         return builder.build();
     }
 

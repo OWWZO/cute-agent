@@ -13,7 +13,7 @@ import org.wwz.ai.types.agent.user.UserRequestContext;
 
 import jakarta.servlet.http.HttpServletResponse;
 
-import javax.annotation.Resource;
+import jakarta.annotation.Resource;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 

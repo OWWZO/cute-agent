@@ -2,6 +2,7 @@ package org.wwz.ai.application.catalog.model;
 
 import org.junit.Assert;
 import org.junit.Test;
+import org.mockito.Mockito;
 import org.wwz.ai.application.catalog.ApplicationResult;
 import org.wwz.ai.domain.agent.catalog.model.AiClientModelConfig;
 import org.wwz.ai.domain.agent.catalog.model.CatalogModel;
@@ -9,6 +10,7 @@ import org.wwz.ai.domain.agent.catalog.model.ModelConnectionTestResult;
 import org.wwz.ai.domain.agent.catalog.port.IAiClientModelConfigRepository;
 import org.wwz.ai.domain.agent.catalog.port.ICatalogModelRuntimePort;
 import org.wwz.ai.domain.agent.catalog.port.IModelConnectionTestPort;
+import org.wwz.ai.domain.agent.catalog.port.IResponsesModelProbePort;
 
 import java.util.List;
 import java.util.Optional;
@@ -46,6 +48,77 @@ public class ModelConfigApplicationServiceTest {
         Assert.assertNull(repository.updated);
     }
 
+    @Test
+    public void responsesProbePersistsModelLevelStatusAndGate() {
+        Repository repository = new Repository();
+        repository.existing = AiClientModelConfig.builder()
+                .id(1L)
+                .modelId("model-1")
+                .apiId("api-1")
+                .responsesProbeStatus("NOT_CHECKED")
+                .build();
+        ModelConfigApplicationService service = new ModelConfigApplicationService(
+                repository, new Runtime(), new ConnectionTest());
+        IResponsesModelProbePort probe = Mockito.mock(IResponsesModelProbePort.class);
+        Mockito.when(probe.probe("__db_binding__:1"))
+                .thenReturn(new ModelConnectionTestResult(true, 12, "ok"));
+        setField(service, "responsesProbePort", probe);
+
+        var result = service.probeResponsesById(1L);
+
+        Assert.assertEquals("PASSED", result.data().status());
+        Assert.assertEquals("PASSED", repository.updated.getResponsesProbeStatus());
+        Assert.assertTrue(ModelConfigApplicationService.isSelectable(repository.updated));
+    }
+
+    @Test
+    public void failedResponsesProbeBlocksOnlyThatModel() {
+        Repository repository = new Repository();
+        repository.existing = AiClientModelConfig.builder()
+                .id(1L)
+                .modelId("model-1")
+                .apiId("api-1")
+                .build();
+        ModelConfigApplicationService service = new ModelConfigApplicationService(
+                repository, new Runtime(), new ConnectionTest());
+        IResponsesModelProbePort probe = Mockito.mock(IResponsesModelProbePort.class);
+        Mockito.when(probe.probe("__db_binding__:1"))
+                .thenReturn(new ModelConnectionTestResult(false, 9, "401 unauthorized"));
+        setField(service, "responsesProbePort", probe);
+
+        service.probeResponsesById(1L);
+
+        Assert.assertEquals("FAILED", repository.updated.getResponsesProbeStatus());
+        Assert.assertFalse(ModelConfigApplicationService.isSelectable(repository.updated));
+    }
+
+    @Test
+    public void chatCompletionsModelWithEmptyProbeStatusRemainsSelectable() {
+        AiClientModelConfig model = AiClientModelConfig.builder().modelId("chat-model").build();
+
+        Assert.assertTrue(ModelConfigApplicationService.isSelectable("chat_completions", model));
+    }
+
+    @Test
+    public void notRequiredDoesNotUnlockResponsesModel() {
+        AiClientModelConfig model = AiClientModelConfig.builder()
+                .modelId("responses-model")
+                .responsesProbeStatus("NOT_REQUIRED")
+                .build();
+
+        Assert.assertFalse(ModelConfigApplicationService.isSelectable("responses", model));
+    }
+
+    private static void setField(Object target, String name, Object value) {
+        try {
+            var field = target.getClass().getDeclaredField(name);
+            field.setAccessible(true);
+            field.set(target, value);
+        } catch (ReflectiveOperationException e) {
+            throw new AssertionError(e);
+        }
+    }
+
     private static final class Runtime implements ICatalogModelRuntimePort {
         @Override public List<CatalogModel> listUserSelectableModels() { return List.of(); }
         @Override public void invalidateAll() { }
@@ -67,7 +140,11 @@ public class ModelConfigApplicationServiceTest {
         @Override public boolean updateByModelId(AiClientModelConfig config) { return true; }
         @Override public boolean deleteById(Long id) { return true; }
         @Override public boolean deleteByModelId(String modelId) { return true; }
-        @Override public Optional<AiClientModelConfig> findById(Long id) { return Optional.empty(); }
+        @Override public Optional<AiClientModelConfig> findById(Long id) {
+            return existing != null && id != null && id.equals(existing.getId())
+                    ? Optional.of(existing)
+                    : Optional.empty();
+        }
         @Override public Optional<AiClientModelConfig> findByModelId(String modelId) { return Optional.ofNullable(existing); }
         @Override public List<AiClientModelConfig> findAllByModelId(String modelId) {
             return matches;

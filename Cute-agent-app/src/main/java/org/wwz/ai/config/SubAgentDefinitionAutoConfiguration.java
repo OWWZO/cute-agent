@@ -6,7 +6,7 @@ import org.springframework.context.ApplicationListener;
 import org.springframework.context.annotation.Configuration;
 import org.wwz.ai.domain.agent.runtime.subagent.SubAgentDefinitionLoader;
 
-import javax.annotation.Resource;
+import jakarta.annotation.Resource;
 
 /**
  * 启动完成后加载 DB 中的可配置子 Agent 定义到 {@link org.wwz.ai.domain.agent.runtime.subagent.SubAgentRegistry}。

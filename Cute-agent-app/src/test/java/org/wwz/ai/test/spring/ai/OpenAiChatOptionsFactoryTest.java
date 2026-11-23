@@ -2,6 +2,8 @@ package org.wwz.ai.test.spring.ai;
 
 import org.junit.Assert;
 import org.junit.Test;
+import org.wwz.ai.domain.agent.catalog.model.AiClientApiConfig;
+import org.wwz.ai.domain.agent.runtime.llm.ApiMode;
 import org.wwz.ai.domain.agent.runtime.llm.LLMSettings;
 import org.wwz.ai.domain.agent.runtime.llm.LlmRequest;
 import org.wwz.ai.infrastructure.llm.springai.SpringAiOptionsMapper;
@@ -15,6 +17,27 @@ import java.util.Map;
  * OpenAiChatOptionsFactory 测试
  */
 public class OpenAiChatOptionsFactoryTest {
+
+    @Test
+    public void test_legacyApiConfigWithoutProtocolDefaultsToResponses() {
+        AiClientApiConfig legacy = AiClientApiConfig.builder()
+                .apiId("legacy-api")
+                .apiMode(null)
+                .responsesPath(null)
+                .build();
+
+        Assert.assertEquals(ApiMode.RESPONSES, ApiMode.fromValue(legacy.getApiMode()));
+
+        SpringAiOptionsMapper mapper = new SpringAiOptionsMapper(new SpringAiToolCallbackProvider());
+        LLMSettings settings = LLMSettings.builder()
+                .model("gpt-4o")
+                .apiMode(legacy.getApiMode())
+                .build();
+
+        var options = mapper.map(LlmRequest.builder().model("gpt-4o").settings(settings).build());
+
+        Assert.assertEquals("gpt-4o", options.getModel());
+    }
 
     @Test
     public void test_buildTextOptionsMapsStandardFieldsAndExtraBody() {
@@ -76,7 +99,6 @@ public class OpenAiChatOptionsFactoryTest {
                 .tools(List.of()).toolChoice("auto").build());
 
         Assert.assertNull(options.getToolChoice());
-        Assert.assertEquals(Boolean.FALSE, options.getInternalToolExecutionEnabled());
         Assert.assertTrue(options.getToolCallbacks() == null || options.getToolCallbacks().isEmpty());
     }
 }

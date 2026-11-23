@@ -25,18 +25,22 @@ public class LlmMessage {
     private final String base64Image;
     private final String toolCallId;
     private final List<LlmToolCall> toolCalls;
+    /** Responses 隐藏续接状态；仅协议适配层使用。 */
+    private final String providerStateJson;
 
     private LlmMessage(RoleType role,
                        String content,
                        String reasoningContent,
                        String base64Image,
                        String toolCallId,
-                       List<LlmToolCall> toolCalls) {
+                       List<LlmToolCall> toolCalls,
+                       String providerStateJson) {
         this.role = role;
         this.content = content;
         this.reasoningContent = reasoningContent;
         this.base64Image = base64Image;
         this.toolCallId = toolCallId;
         this.toolCalls = toolCalls == null ? null : Collections.unmodifiableList(new ArrayList<>(toolCalls));
+        this.providerStateJson = providerStateJson;
     }
 }

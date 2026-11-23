@@ -5,7 +5,7 @@ param(
 $ErrorActionPreference = "Stop"
 
 $repo = $PSScriptRoot
-$bundle = Join-Path $repo "docs\dev-ops\ubuntu\server-bundle"
+$bundle = Join-Path $repo "build\server-bundle-payload"
 
 $jarSource = Join-Path $repo "Cute-agent-app\target\Cute-agent-app.jar"
 $uiDistSource = Join-Path $repo "ui\dist"
@@ -82,3 +82,4 @@ Copy-Item $certKeySource (Join-Path $payloadCerts "_.owwzo.top.key") -Force
 Write-Host ""
 Write-Host "Payload fill completed."
 Write-Host "Bundle directory: $bundle"
+Write-Host "Before uploading, copy '$bundle\payload' into 'docs\dev-ops\ubuntu\server-bundle\payload'."

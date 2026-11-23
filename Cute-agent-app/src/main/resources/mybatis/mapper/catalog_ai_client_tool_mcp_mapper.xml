@@ -8,6 +8,9 @@
         <result column="mcp_name" property="mcpName"/>
         <result column="transport_type" property="transportType"/>
         <result column="transport_config" property="transportConfig"/>
+        <result column="client_scope" property="clientScope"/>
+        <result column="required_capabilities_json" property="requiredCapabilitiesJson"/>
+        <result column="cooldown_seconds" property="cooldownSeconds"/>
         <result column="request_timeout" property="requestTimeout"/>
         <result column="status" property="status"/>
         <result column="create_time" property="createTime"/>
@@ -15,14 +18,17 @@
     </resultMap>
 
     <sql id="CatalogAiClientToolMcpColumns">
-        id, mcp_id, mcp_name, transport_type, transport_config, request_timeout, status, create_time, update_time
+        id, mcp_id, mcp_name, transport_type, transport_config, client_scope,
+        required_capabilities_json, cooldown_seconds, request_timeout, status, create_time, update_time
     </sql>
 
     <insert id="insert" parameterType="org.wwz.ai.infrastructure.dao.po.catalog.AiClientToolMcpPO" useGeneratedKeys="true" keyProperty="id">
         INSERT INTO ai_client_tool_mcp (
-            mcp_id, mcp_name, transport_type, transport_config, request_timeout, status, create_time, update_time
+            mcp_id, mcp_name, transport_type, transport_config, client_scope,
+            required_capabilities_json, cooldown_seconds, request_timeout, status, create_time, update_time
         ) VALUES (
-            #{mcpId}, #{mcpName}, #{transportType}, #{transportConfig}, #{requestTimeout}, #{status}, #{createTime}, #{updateTime}
+            #{mcpId}, #{mcpName}, #{transportType}, #{transportConfig}, #{clientScope},
+            #{requiredCapabilitiesJson}, #{cooldownSeconds}, #{requestTimeout}, #{status}, #{createTime}, #{updateTime}
         )
     </insert>
 
@@ -32,6 +38,9 @@
             mcp_name = #{mcpName},
             transport_type = #{transportType},
             transport_config = #{transportConfig},
+            client_scope = #{clientScope},
+            required_capabilities_json = #{requiredCapabilitiesJson},
+            cooldown_seconds = #{cooldownSeconds},
             request_timeout = #{requestTimeout},
             status = #{status},
             update_time = #{updateTime}
@@ -43,6 +52,9 @@
             mcp_name = #{mcpName},
             transport_type = #{transportType},
             transport_config = #{transportConfig},
+            client_scope = #{clientScope},
+            required_capabilities_json = #{requiredCapabilitiesJson},
+            cooldown_seconds = #{cooldownSeconds},
             request_timeout = #{requestTimeout},
             status = #{status},
             update_time = #{updateTime}

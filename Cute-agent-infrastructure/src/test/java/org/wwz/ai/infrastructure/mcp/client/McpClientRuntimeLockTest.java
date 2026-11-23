@@ -6,6 +6,7 @@ import java.util.Arrays;
 
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
 
 public class McpClientRuntimeLockTest {
 
@@ -18,5 +19,7 @@ public class McpClientRuntimeLockTest {
         assertNotNull(runtime.getLock());
         assertFalse(Arrays.stream(McpClientRuntime.class.getMethods())
                 .anyMatch(method -> method.getName().equals("setLock")));
+        assertTrue(Arrays.stream(McpClientRuntime.class.getMethods())
+                .anyMatch(method -> method.getName().equals("getAsyncClient")));
     }
 }
