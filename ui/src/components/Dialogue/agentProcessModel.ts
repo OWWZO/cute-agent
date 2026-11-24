@@ -24,6 +24,7 @@ export type ProcessStepKind =
   | "file"
   | "agent"
   | "interactive"
+  | "notice"
   | "user_message"
   | "tool"
   | "artifact";
@@ -156,11 +157,20 @@ function countsAsExecutableStep(tool: CHAT.Task): boolean {
   if (
     isUserBriefTask(tool) ||
     isNativeReasoningTask(tool) ||
-    isAssistantProcessReplyTask(tool)
+    isAssistantProcessReplyTask(tool) ||
+    isSessionNoticeTask(tool)
   ) {
     return false;
   }
   return true;
+}
+
+/**
+ * 会话状态通知（当前只有 Todo）：跟着工具组一起显示，但不切段、不计步。
+ * 它记录的是「会话现在有哪些任务」，不是「Agent 执行了哪一步」。
+ */
+function isSessionNoticeTask(tool: CHAT.Task): boolean {
+  return tool.messageType === "session_tasks";
 }
 
 /**
@@ -246,7 +256,9 @@ export const STEP_KIND_AFTER_SUBAGENT: Record<string, ProcessStepKind> = {
   ask_user_question: "interactive",
   desktop_control: "interactive",
   plan_approval: "interactive",
-  session_tasks: "interactive",
+  // Todo 是会话状态，不是一次执行步骤：既不能像 HITL 那样切段时间线，
+  // 也不该计入「执行了 N 个步骤」。
+  session_tasks: "notice",
   browser: "browser",
   deep_search: "search",
   knowledge: "search",
@@ -314,6 +326,11 @@ export function resolveProcessStepKind(tool: CHAT.Task): ProcessStepKind {
   }
 
   const toolName = resolveToolName(tool);
+  // TodoWrite 是会话状态更新，不是文件写入。toolName 里含 "write"，
+  // 不加这个判定会被下面的关键字表误判成 edit 步骤。
+  if (toolName === "todowrite") {
+    return "notice";
+  }
   for (const [keyword, kind] of STEP_KIND_BY_TOOL_NAME_KEYWORD) {
     if (toolName.includes(keyword)) {
       return kind;
@@ -663,17 +680,22 @@ function estimateDurations(
   steps: Array<{ tool: CHAT.Task; startedAtMs?: number }>,
   options: { loading: boolean; nowMs: number }
 ): Array<number | undefined> {
+  // 会话通知（Todo）不是一次工具执行，它的时间戳不能当作「下一个步骤的起点」，
+  // 否则前一个工具的耗时会一路涨到 Todo 的时刻（实测可吃掉 8 秒）。
+  const durationSamples = steps.map((step) =>
+    isSessionNoticeTask(step.tool) ? { ...step, startedAtMs: undefined } : step
+  );
   // 反向单遍记录「下一个有 startedAt 的步骤」：避免每个 step 都 slice + find 造成 O(n²)。
-  const nextStartedAt: Array<number | undefined> = new Array(steps.length);
+  const nextStartedAt: Array<number | undefined> = new Array(durationSamples.length);
   let next: number | undefined;
-  for (let index = steps.length - 1; index >= 0; index -= 1) {
+  for (let index = durationSamples.length - 1; index >= 0; index -= 1) {
     nextStartedAt[index] = next;
-    const startedAtMs = steps[index]?.startedAtMs;
+    const startedAtMs = durationSamples[index]?.startedAtMs;
     if (!isNil(startedAtMs)) {
       next = startedAtMs;
     }
   }
-  return steps.map((step, index) =>
+  return durationSamples.map((step, index) =>
     resolveSingleToolDuration(step, nextStartedAt[index], options)
   );
 }
@@ -710,6 +732,7 @@ function buildStepRows(
       kind === "thinking" ||
       kind === "assistant_reply" ||
       kind === "interactive" ||
+      kind === "notice" ||
       kind === "user_message" ||
       kind === "agent" ||
       kind === "artifact" ||
@@ -745,6 +768,10 @@ function buildGroupTitle(
 ): string {
   if (isPlanSolve && container?.task?.trim()) {
     return container.task.trim();
+  }
+  // 只有会话通知（Todo）没有真实工具时，不制造「执行了 0 个步骤」这种空标题。
+  if (stepCount === 0) {
+    return active ? "更新任务清单" : "";
   }
   if (active) {
     return stepCount > 0 ? `正在执行 · ${stepCount} 个步骤` : "正在执行";
@@ -792,18 +819,23 @@ export function segmentProcessSteps(
     }
     const executables = buffer.filter((step) => countsAsExecutableStep(step.tool));
     const thinkings = buffer.filter((step) => isThinkingStep(step));
+    const notices = buffer.filter((step) => isSessionNoticeTask(step.tool));
 
-    // 无真实工具：仅深度思考 → 外层折叠块（不当空组）
-    if (!executables.length) {
+    // 无真实工具且无会话通知：仅深度思考 → 外层折叠块（不当空组）
+    if (!executables.length && !notices.length) {
       emitStandaloneThinking(thinkings);
       buffer = [];
       return;
     }
 
-    // 有工具：thinking 与 tools 按原序进组（助手为空时深度思考是步骤之一）
+    // 有工具：thinking / 会话通知 / tools 按原序进组（助手为空时深度思考是步骤之一）
     const ordered = buffer.filter(
-      (step) => countsAsExecutableStep(step.tool) || isThinkingStep(step)
+      (step) =>
+        countsAsExecutableStep(step.tool) ||
+        isThinkingStep(step) ||
+        isSessionNoticeTask(step.tool)
     );
+    // 只有会话通知、没有真实工具时，不输出「执行了 0 个步骤」这种空标题。
     const displayCount = executables.length;
     // 仅按组内步骤是否仍在执行判定 active，避免整轮 loading 期间步骤组无法折叠
     const active =
@@ -907,6 +939,14 @@ export function segmentProcessSteps(
     // 切开后它单独成组，组内只有它（必要时带相邻思考）。
     if (step.kind === "interactive") {
       flushWorkGroup(false);
+      buffer.push(step);
+      continue;
+    }
+
+    // 3.6) 会话通知（Todo）：跟着当前工具组走，**不切段、不计步**。
+    // Todo 是会话状态而不是执行步骤；若按 interactive 切开，每写一次 Todo
+    // 就会把「执行了 N 个步骤」截断重来。
+    if (step.kind === "notice" || isSessionNoticeTask(step.tool)) {
       buffer.push(step);
       continue;
     }

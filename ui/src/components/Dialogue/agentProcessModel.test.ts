@@ -1138,6 +1138,120 @@ describe("interactive 步骤会切开前面的工具组", () => {
   });
 });
 
+describe("Todo（session_tasks）不切断执行步骤组", () => {
+  const makeTodo = (id: string, time: string) =>
+    tool({
+      id,
+      messageType: "session_tasks",
+      messageTime: time,
+      resultMap: { isFinal: true },
+      isFinal: true,
+      finish: true,
+    });
+
+  const makeTool = (id: string, time: string) =>
+    tool({
+      id,
+      messageType: "tool_call",
+      messageTime: time,
+      resultMap: { toolName: "workspace_write", isFinal: true },
+      isFinal: true,
+      finish: true,
+    });
+
+  it("工具中间的 Todo 不切段，只形成一个步骤组且不计步", () => {
+    const chat = createChat({
+      tasks: workGroup([
+        makeTool("w1", "1714041601000"),
+        makeTodo("todo1", "1714041602000"),
+        makeTool("w2", "1714041603000"),
+      ]),
+    });
+
+    const model = deriveAgentProcessModel({
+      chat,
+      isPlanSolve: false,
+      nowMs: BASE_TIME_MS + 10_000,
+    });
+
+    const groups = model.segments.filter((segment) => segment.type === "group");
+    expect(groups).toHaveLength(1);
+    const group = groups[0].type === "group" ? groups[0].group : undefined;
+    // 只统计两个真实工具，Todo 不计入 N。
+    expect(group?.stepCount).toBe(2);
+    expect(group?.title).toBe("执行了 2 个步骤");
+    // Todo 仍然保留在组内，用户能看到清单变化。
+    expect(group?.steps.map((step) => step.tool.id)).toEqual(["w1", "todo1", "w2"]);
+  });
+
+  it("连续多次 TodoWrite 仍只形成一个步骤组", () => {
+    const chat = createChat({
+      tasks: workGroup([
+        makeTool("w1", "1714041601000"),
+        makeTodo("todo1", "1714041602000"),
+        makeTodo("todo2", "1714041602500"),
+        makeTodo("todo3", "1714041602800"),
+        makeTool("w2", "1714041603000"),
+      ]),
+    });
+
+    const model = deriveAgentProcessModel({
+      chat,
+      isPlanSolve: false,
+      nowMs: BASE_TIME_MS + 10_000,
+    });
+
+    const groups = model.segments.filter((segment) => segment.type === "group");
+    expect(groups).toHaveLength(1);
+    expect(groups[0].type === "group" && groups[0].group.stepCount).toBe(2);
+  });
+
+  it("只有 Todo 没有工具时不产生「执行了 0 个步骤」标题", () => {
+    const chat = createChat({
+      tasks: workGroup([makeTodo("todo1", "1714041601000")]),
+    });
+
+    const model = deriveAgentProcessModel({
+      chat,
+      isPlanSolve: false,
+      nowMs: BASE_TIME_MS + 10_000,
+    });
+
+    const groups = model.segments.filter((segment) => segment.type === "group");
+    expect(groups).toHaveLength(1);
+    const group = groups[0].type === "group" ? groups[0].group : undefined;
+    expect(group?.stepCount).toBe(0);
+    expect(group?.title).toBe("");
+  });
+
+  it("Todo 的时间戳不污染相邻工具的耗时估算", () => {
+    const chat = createChat({
+      tasks: workGroup([
+        makeTool("w1", "1714041601000"),
+        // Todo 发生在 8 秒后；若把它当成下一个步骤起点，w1 会被算成耗时 8 秒。
+        makeTodo("todo1", "1714041609000"),
+        makeTool("w2", "1714041610000"),
+      ]),
+    });
+
+    const model = deriveAgentProcessModel({
+      chat,
+      isPlanSolve: false,
+      nowMs: BASE_TIME_MS + 20_000,
+    });
+
+    const group = model.segments.find((segment) => segment.type === "group");
+    const steps = group?.type === "group" ? group.group.steps : [];
+    const w1 = steps.find((step) => step.tool.id === "w1");
+    const todo = steps.find((step) => step.tool.id === "todo1");
+
+    // w1 → w2 之间隔 9 秒，但 Todo 本身不参与边界计算：w1 的上界应取 w2 的起点。
+    // 这里只断言「没有把 Todo 当成边界」的副作用：Todo 自身不产出耗时。
+    expect(todo?.durationLabel).toBeFalsy();
+    expect(w1?.durationLabel).toBe("9s");
+  });
+});
+
 describe("buildAgentProcessSignature", () => {
   it("Deep Research 的实时 messageTime 变化不单独改变任务签名", () => {
     const chat = createChat({
@@ -1290,7 +1404,16 @@ describe("resolveProcessStepKind 的表查找安全性", () => {
       }) as unknown as CHAT.Task;
     expect(resolveProcessStepKind(plain("llm_reasoning"))).toBe("thinking");
     expect(resolveProcessStepKind(plain("agent_stream"))).toBe("assistant_reply");
-    expect(resolveProcessStepKind(plain("session_tasks"))).toBe("interactive");
+    expect(resolveProcessStepKind(plain("session_tasks"))).toBe("notice");
+  });
+
+  it("TodoWrite 工具卡归为通知，不计入执行步骤", () => {
+    // toolName 含 "write"，不特殊处理会被关键字表误判成 edit 步骤。
+    const todoWrite = tool({
+      messageType: "tool_call",
+      resultMap: { toolName: "TodoWrite" },
+    });
+    expect(resolveProcessStepKind(todoWrite)).toBe("notice");
   });
 });
 

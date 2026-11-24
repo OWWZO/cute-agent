@@ -630,7 +630,15 @@ const ProcessSegmentView: FC<{
   const visibleGroup = {
     ...segment.group,
     steps: visibleSteps,
-    stepCount: visibleSteps.filter((step) => step.kind !== "thinking" && step.kind !== "assistant_reply").length || visibleSteps.length,
+    // notice（Todo）不是执行步骤，不能计入 N；否则「执行了 N 个步骤」会随
+    // TodoWrite 次数增长。兜底保留 visibleSteps.length，避免只剩通知时 N=0。
+    stepCount:
+      visibleSteps.filter(
+        (step) =>
+          step.kind !== "thinking" &&
+          step.kind !== "assistant_reply" &&
+          step.kind !== "notice"
+      ).length || visibleSteps.length,
     active: visibleSteps.some((step) => step.active),
     completed: visibleSteps.every((step) => step.completed) && !visibleSteps.some((step) => step.active),
   };
