@@ -6,6 +6,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Component;
 import org.wwz.ai.domain.agent.runtime.agent.AgentContext;
+import org.wwz.ai.domain.agent.runtime.tool.state.AgentStatePaths;
 import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceReadStateStore;
 
 import java.nio.charset.StandardCharsets;
@@ -15,20 +16,20 @@ import java.nio.file.Path;
 /**
  * OpenUI 组件目录的跨轮已加载标记。
  *
- * <p>只保存目录内容 hash 与时间戳，不保存目录正文；子 Agent 不读写主会话 sidecar。</p>
+ * <p>只保存目录内容 hash 与时间戳，不保存目录正文；每个 Agent 各有一份。</p>
  */
 @Slf4j
 @Component
 public class OpenUiCatalogLoadStateStore {
 
-    static final String RELATIVE_STORE_PATH = ".cute/openui-catalog-loaded.json";
+    public static final String STORE_FILE_NAME = "openui-catalog-loaded.json";
 
     public void hydrate(AgentContext agentContext) {
         if (agentContext == null || StringUtils.isNotBlank(agentContext.getLoadedOpenUiCatalogVersion())
-                || StringUtils.isBlank(agentContext.getWorkspaceRoot()) || isSubAgent(agentContext)) {
+                || !hasStoreIdentity(agentContext)) {
             return;
         }
-        Path storeFile = storeFile(agentContext.getWorkspaceRoot());
+        Path storeFile = storeFile(agentContext);
         if (!Files.isRegularFile(storeFile)) {
             return;
         }
@@ -53,10 +54,10 @@ public class OpenUiCatalogLoadStateStore {
 
     public void persist(AgentContext agentContext, String version) {
         if (agentContext == null || StringUtils.isBlank(version)
-                || StringUtils.isBlank(agentContext.getWorkspaceRoot()) || isSubAgent(agentContext)) {
+                || !hasStoreIdentity(agentContext)) {
             return;
         }
-        Path storeFile = storeFile(agentContext.getWorkspaceRoot());
+        Path storeFile = storeFile(agentContext);
         try {
             Path parent = storeFile.getParent();
             if (parent != null) {
@@ -73,25 +74,22 @@ public class OpenUiCatalogLoadStateStore {
     }
 
     /**
-     * 清当前 context 的内存标记；主 Agent 同时删除会话 workspace sidecar。
-     * 子 Agent 只清内存，不能删除父会话的跨轮状态。
+     * 清当前 context 的内存标记，并删除当前 Agent 自己的 sidecar。
      */
     public void clear(AgentContext agentContext) {
         if (agentContext == null) {
             return;
         }
         agentContext.setLoadedOpenUiCatalogVersion(null);
-        if (!isSubAgent(agentContext)) {
-            clearPersisted(agentContext.getWorkspaceRoot());
-        }
+        clearPersisted(agentContext.getWorkspaceRoot(), agentContext.getSessionId());
     }
 
-    /** 压缩发生在 pre-run、尚无 AgentContext 时，按 workspaceRoot 删除 sidecar。 */
-    public void clearPersisted(String workspaceRoot) {
-        if (StringUtils.isBlank(workspaceRoot)) {
+    /** 压缩发生在 pre-run、尚无 AgentContext 时，按 (workspaceRoot, sessionId) 删除 sidecar。 */
+    public void clearPersisted(String workspaceRoot, String sessionId) {
+        Path storeFile = storeFile(workspaceRoot, sessionId);
+        if (storeFile == null) {
             return;
         }
-        Path storeFile = storeFile(workspaceRoot);
         try {
             if (Files.deleteIfExists(storeFile)) {
                 log.info("cleared OpenUI catalog load-state path={}", storeFile);
@@ -105,11 +103,17 @@ public class OpenUiCatalogLoadStateStore {
         return WorkspaceReadStateStore.sha256Hex(catalog);
     }
 
-    private Path storeFile(String workspaceRoot) {
-        return Path.of(workspaceRoot).toAbsolutePath().normalize().resolve(RELATIVE_STORE_PATH);
+    private Path storeFile(AgentContext agentContext) {
+        return storeFile(agentContext.getWorkspaceRoot(), agentContext.getSessionId());
     }
 
-    private boolean isSubAgent(AgentContext agentContext) {
-        return StringUtils.isNotBlank(agentContext.getSubAgentId());
+    private Path storeFile(String workspaceRoot, String sessionId) {
+        Path dir = AgentStatePaths.agentStateDir(workspaceRoot, sessionId);
+        return dir == null ? null : dir.resolve(STORE_FILE_NAME);
+    }
+
+    private boolean hasStoreIdentity(AgentContext agentContext) {
+        return StringUtils.isNotBlank(agentContext.getWorkspaceRoot())
+                && StringUtils.isNotBlank(agentContext.getSessionId());
     }
 }

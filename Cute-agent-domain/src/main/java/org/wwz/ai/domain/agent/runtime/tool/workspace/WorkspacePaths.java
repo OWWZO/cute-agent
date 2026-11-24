@@ -42,9 +42,14 @@ public final class WorkspacePaths {
     }
 
     public static Path skillOutputSessionRoot(String sessionId) {
-        String safe = (sessionId == null || sessionId.isBlank()) ? "anonymous" : sessionId;
-        safe = safe.replaceAll("[\\\\/:*?\"<>|]", "_");
-        return resolveRepoRoot().resolve(CUTE_TOOL).resolve("skilloutput").resolve(safe).normalize();
+        return resolveRepoRoot().resolve(CUTE_TOOL).resolve("skilloutput")
+                .resolve(sanitizePathSegment(sessionId)).normalize();
+    }
+
+    /** 单个路径段的安全化：空值回退 anonymous，去掉 Windows 非法字符。 */
+    public static String sanitizePathSegment(String value) {
+        String safe = (value == null || value.isBlank()) ? "anonymous" : value;
+        return safe.replaceAll("[\\\\/:*?\"<>|]", "_");
     }
 
     /**

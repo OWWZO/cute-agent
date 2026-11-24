@@ -8,6 +8,7 @@ import org.wwz.ai.domain.agent.runtime.agent.AgentContext;
 import org.wwz.ai.domain.agent.runtime.tool.ToolResultPayload;
 import org.wwz.ai.domain.agent.runtime.tool.common.openui.GetUiComponentsTool;
 import org.wwz.ai.domain.agent.runtime.tool.common.openui.OpenUiCatalogLoadStateStore;
+import org.wwz.ai.domain.agent.runtime.tool.state.AgentStatePaths;
 import org.wwz.ai.domain.agent.runtime.subagent.SubAgentContextFactory;
 import org.wwz.ai.domain.agent.runtime.subagent.SubAgentRegistry;
 import org.wwz.ai.domain.agent.runtime.tool.ToolCollection;
@@ -64,7 +65,7 @@ public class GetUiComponentsToolTest {
 
     @Test
     public void shouldStubOnlyLlmObservationOnRepeatedCallInSameContext() throws Exception {
-        AgentContext context = newContext("req-repeat", null);
+        AgentContext context = newContext("req-repeat", "session-openui");
         GetUiComponentsTool tool = new GetUiComponentsTool(new OpenUiCatalogLoadStateStore());
 
         ToolResultPayload first = (ToolResultPayload) tool.execute(Map.of(), context);
@@ -76,15 +77,15 @@ public class GetUiComponentsToolTest {
         Assert.assertEquals(catalog, second.getToolResult());
         Assert.assertEquals(GetUiComponentsTool.ALREADY_LOADED_OBSERVATION, second.getLlmObservation());
         Assert.assertTrue(context.getLoadedOpenUiCatalogVersion() != null);
-        Assert.assertTrue(Files.isRegularFile(workspaceRoot().resolve(".cute/openui-catalog-loaded.json")));
+        Assert.assertTrue(Files.isRegularFile(storeFile("session-openui")));
     }
 
     @Test
     public void shouldHydrateSidecarOnNextTurn() throws Exception {
-        AgentContext firstTurn = newContext("req-turn-1", null);
+        AgentContext firstTurn = newContext("req-turn-1", "session-openui");
         new GetUiComponentsTool(new OpenUiCatalogLoadStateStore()).execute(Map.of(), firstTurn);
 
-        AgentContext nextTurn = newContext("req-turn-2", null);
+        AgentContext nextTurn = newContext("req-turn-2", "session-openui");
         new OpenUiCatalogLoadStateStore().hydrate(nextTurn);
         ToolResultPayload result = (ToolResultPayload) new GetUiComponentsTool(
                 new OpenUiCatalogLoadStateStore()).execute(Map.of(), nextTurn);
@@ -96,13 +97,13 @@ public class GetUiComponentsToolTest {
     @Test
     public void shouldReturnFullCatalogAfterStateCleared() throws Exception {
         OpenUiCatalogLoadStateStore store = new OpenUiCatalogLoadStateStore();
-        AgentContext context = newContext("req-clear", null);
+        AgentContext context = newContext("req-clear", "session-openui");
         GetUiComponentsTool tool = new GetUiComponentsTool(store);
         tool.execute(Map.of(), context);
 
         store.clear(context);
         Assert.assertNull(context.getLoadedOpenUiCatalogVersion());
-        Assert.assertFalse(Files.exists(workspaceRoot().resolve(".cute/openui-catalog-loaded.json")));
+        Assert.assertFalse(Files.exists(storeFile("session-openui")));
 
         ToolResultPayload result = (ToolResultPayload) tool.execute(Map.of(), context);
 
@@ -125,11 +126,14 @@ public class GetUiComponentsToolTest {
         ToolResultPayload childResult = (ToolResultPayload) new GetUiComponentsTool(store)
                 .execute(Map.of(), child);
         Assert.assertEquals(childResult.getLlmData(), childResult.getLlmObservation());
-        Assert.assertTrue(Files.isRegularFile(workspaceRoot().resolve(".cute/openui-catalog-loaded.json")));
+        store.persist(child, child.getLoadedOpenUiCatalogVersion());
+        Assert.assertTrue(Files.isRegularFile(storeFile(child.getSessionId())));
+        Assert.assertTrue(Files.isRegularFile(storeFile("session-openui")));
 
         store.clear(child);
+        Assert.assertFalse(Files.exists(storeFile(child.getSessionId())));
         Assert.assertTrue("子 Agent 不得删除主会话 sidecar",
-                Files.isRegularFile(workspaceRoot().resolve(".cute/openui-catalog-loaded.json")));
+                Files.isRegularFile(storeFile("session-openui")));
     }
 
     private AgentContext newContext(String requestId, String sessionId) throws Exception {
@@ -142,5 +146,10 @@ public class GetUiComponentsToolTest {
 
     private Path workspaceRoot() throws Exception {
         return folder.getRoot().toPath();
+    }
+
+    private Path storeFile(String sessionId) throws Exception {
+        return AgentStatePaths.agentStateDir(workspaceRoot().toString(), sessionId)
+                .resolve(OpenUiCatalogLoadStateStore.STORE_FILE_NAME);
     }
 }

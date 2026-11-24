@@ -84,6 +84,7 @@ import org.wwz.ai.domain.agent.runtime.tool.skill.SkillRuntimeLayout;
 import org.wwz.ai.domain.agent.runtime.tool.skill.SkillRuntimeOptions;
 import org.wwz.ai.domain.agent.runtime.tool.skill.SkillScriptDiscoverer;
 import org.wwz.ai.domain.agent.runtime.tool.skill.SkillVirtualPaths;
+import org.wwz.ai.domain.agent.runtime.tool.state.SkillViewLoadStateStore;
 import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceGlobTool;
 import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceGrepTool;
 import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceListTool;
@@ -134,6 +135,13 @@ public class AgentToolCollectionFactory {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     public void setSubAgentSessionToolScope(SubAgentSessionToolScope scope) {
         this.subAgentSessionToolScope = scope;
+    }
+
+    private SkillViewLoadStateStore skillViewLoadStateStore;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setSkillViewLoadStateStore(SkillViewLoadStateStore skillViewLoadStateStore) {
+        this.skillViewLoadStateStore = skillViewLoadStateStore;
     }
 
     public ToolCollection buildForReact(AgentContext agentContext, AgentExecutionCommand request) {
@@ -777,6 +785,7 @@ public class AgentToolCollectionFactory {
                 skillRuntimeLayout,
                 skillScriptDiscoverer,
                 skillRuntimeOptions);
+        skillViewTool.setLoadStateStore(skillViewLoadStateStore);
         toolCollection.addTool(skillViewTool);
         SkillsSearchTool skillsSearchTool = new SkillsSearchTool(catalog);
         toolCollection.addTool(skillsSearchTool);

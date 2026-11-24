@@ -13,6 +13,7 @@ import org.wwz.ai.domain.agent.runtime.artifact.TaskSummaryArtifactProtocol;
 import org.wwz.ai.domain.agent.runtime.dto.TaskSummaryResult;
 import org.wwz.ai.domain.agent.runtime.inbox.SessionInboxPort;
 import org.wwz.ai.domain.agent.runtime.tool.common.openui.OpenUiCatalogLoadStateStore;
+import org.wwz.ai.domain.agent.runtime.tool.state.SkillViewLoadStateStore;
 import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceReadStateStore;
 
 import jakarta.annotation.Resource;
@@ -34,6 +35,9 @@ public class ReactTurnCloseSupport {
 
     @Resource
     private OpenUiCatalogLoadStateStore openUiCatalogLoadStateStore;
+
+    @Resource
+    private SkillViewLoadStateStore skillViewLoadStateStore;
 
     /**
      * 两个 Close 节点的公共收口入口。
@@ -65,6 +69,7 @@ public class ReactTurnCloseSupport {
         }
         persistWorkspaceReadState(agentContext);
         persistOpenUiCatalogState(agentContext);
+        persistSkillViewLoadState(agentContext);
 
         TaskSummaryResult result = TaskSummaryArtifactProtocol.resolveForDelivery(
                 StringUtils.defaultString(rawFinalAnswer),
@@ -164,6 +169,18 @@ public class ReactTurnCloseSupport {
                     agentContext, agentContext.getLoadedOpenUiCatalogVersion());
         } catch (Exception e) {
             log.warn("persist OpenUI catalog load-state failed, requestId={}",
+                    agentContext.getRequestId(), e);
+        }
+    }
+
+    private void persistSkillViewLoadState(AgentContext agentContext) {
+        if (skillViewLoadStateStore == null || agentContext == null) {
+            return;
+        }
+        try {
+            skillViewLoadStateStore.persist(agentContext);
+        } catch (Exception e) {
+            log.warn("persist skill-view load-state failed, requestId={}",
                     agentContext.getRequestId(), e);
         }
     }

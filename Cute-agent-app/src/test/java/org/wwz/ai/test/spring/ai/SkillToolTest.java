@@ -2,14 +2,25 @@ package org.wwz.ai.test.spring.ai;
 
 import org.junit.Assert;
 import org.junit.Before;
+import org.junit.Rule;
 import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
 import org.springframework.core.io.ClassPathResource;
+import org.wwz.ai.domain.agent.runtime.agent.AgentContext;
+import org.wwz.ai.domain.agent.runtime.subagent.SubAgentContextFactory;
+import org.wwz.ai.domain.agent.runtime.subagent.SubAgentRegistry;
+import org.wwz.ai.domain.agent.runtime.tool.ToolCollection;
 import org.wwz.ai.domain.agent.runtime.tool.ToolResultPayload;
 import org.wwz.ai.domain.agent.runtime.tool.common.skill.SkillViewTool;
+import org.wwz.ai.domain.agent.runtime.tool.state.SkillViewLoadStateStore;
 import org.wwz.ai.domain.agent.runtime.tool.skill.DefaultSkillLoader;
 import org.wwz.ai.domain.agent.runtime.tool.skill.DefaultSkillRegistry;
+import org.wwz.ai.domain.agent.runtime.tool.skill.SkillDocument;
+import org.wwz.ai.domain.agent.runtime.tool.skill.SkillFile;
+import org.wwz.ai.domain.agent.runtime.tool.skill.SkillLoader;
 import org.wwz.ai.domain.agent.runtime.tool.skill.SkillMarkdownParser;
 import org.wwz.ai.domain.agent.runtime.tool.skill.SkillPathGuard;
+import org.wwz.ai.domain.agent.runtime.tool.skill.SkillRef;
 import org.wwz.ai.domain.agent.runtime.tool.skill.SkillRuntimeLayout;
 import org.wwz.ai.domain.agent.runtime.tool.skill.SkillRuntimeOptions;
 import org.wwz.ai.domain.agent.runtime.tool.skill.SkillScriptDiscoverer;
@@ -17,17 +28,28 @@ import org.wwz.ai.domain.agent.runtime.tool.skill.SkillScriptDiscoverer;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 public class SkillToolTest {
 
+    @Rule
+    public TemporaryFolder folder = new TemporaryFolder();
+
     private DefaultSkillRegistry skillRegistry;
+    private SkillLoader skillLoader;
+    private SkillRuntimeOptions options;
     private SkillRuntimeLayout layout;
     private SkillViewTool skillViewTool;
 
     @Before
     public void setUp() throws Exception {
         SkillPathGuard skillPathGuard = new SkillPathGuard();
-        SkillRuntimeOptions options = SkillRuntimeOptions.builder()
+        options = SkillRuntimeOptions.builder()
                 .enabled(true)
                 .directories(List.of(new ClassPathResource("skills").getFile().getAbsolutePath()))
                 .runtimePython("python")
@@ -40,9 +62,10 @@ public class SkillToolTest {
         );
         skillRegistry.refresh();
         layout = new SkillRuntimeLayout(options);
+        skillLoader = new DefaultSkillLoader(skillRegistry, new SkillMarkdownParser(), skillPathGuard);
         skillViewTool = new SkillViewTool(
                 skillRegistry,
-                new DefaultSkillLoader(skillRegistry, new SkillMarkdownParser(), skillPathGuard),
+                skillLoader,
                 layout,
                 new SkillScriptDiscoverer(skillPathGuard),
                 options);
@@ -102,6 +125,125 @@ public class SkillToolTest {
         ToolResultPayload payload = (ToolResultPayload) skillViewTool.execute(Collections.singletonMap("name", "missing-skill"), null);
         Assert.assertTrue(Boolean.TRUE.equals(payload.getFailed()));
         Assert.assertEquals("Skill not found: missing-skill", payload.getErrorMsg());
+    }
+
+    @Test
+    public void shouldStubObservationOnRepeatedSkillViewInSameContext() {
+        AgentContext context = context("session-skill");
+        skillViewTool.setLoadStateStore(new SkillViewLoadStateStore());
+
+        ToolResultPayload first = (ToolResultPayload) skillViewTool.execute(
+                Map.of("name", "sql-analysis"), context);
+        ToolResultPayload second = (ToolResultPayload) skillViewTool.execute(
+                Map.of("name", "sql-analysis"), context);
+
+        Assert.assertNotEquals(SkillViewTool.ALREADY_LOADED_OBSERVATION, first.getLlmObservation());
+        Assert.assertEquals(SkillViewTool.ALREADY_LOADED_OBSERVATION, second.getLlmObservation());
+        Assert.assertEquals(first.getLlmData(), second.getLlmData());
+        Assert.assertEquals(first.getToolResult(), second.getToolResult());
+    }
+
+    @Test
+    public void shouldTreatDocumentAndLinkedFileAsIndependentLoads() {
+        AgentContext context = context("session-skill");
+        skillViewTool.setLoadStateStore(new SkillViewLoadStateStore());
+
+        ToolResultPayload document = (ToolResultPayload) skillViewTool.execute(
+                Map.of("name", "sql-analysis"), context);
+        ToolResultPayload linked = (ToolResultPayload) skillViewTool.execute(
+                Map.of("name", "sql-analysis", "file_path", "references/metrics.md"), context);
+
+        Assert.assertNotEquals(SkillViewTool.ALREADY_LOADED_OBSERVATION, document.getLlmObservation());
+        Assert.assertNotEquals(SkillViewTool.ALREADY_LOADED_OBSERVATION, linked.getLlmObservation());
+        Assert.assertTrue(String.valueOf(linked.getLlmData()).contains("sales_amount"));
+    }
+
+    @Test
+    public void shouldReturnFullContentWhenSkillContentChanged() {
+        AgentContext context = context("session-skill");
+        skillViewTool.setLoadStateStore(new SkillViewLoadStateStore());
+        context.markSkillViewLoaded("sql-analysis", "stale-hash");
+
+        ToolResultPayload payload = (ToolResultPayload) skillViewTool.execute(
+                Map.of("name", "sql-analysis"), context);
+
+        Assert.assertNotEquals(SkillViewTool.ALREADY_LOADED_OBSERVATION, payload.getLlmObservation());
+    }
+
+    @Test
+    public void subAgentStartsWithNoLoadedSkills() {
+        AgentContext parent = context("session-skill");
+        skillViewTool.setLoadStateStore(new SkillViewLoadStateStore());
+        skillViewTool.execute(Map.of("name", "sql-analysis"), parent);
+
+        AgentContext child = SubAgentContextFactory.create(
+                parent, "inspect", "inspect", new ToolCollection(), "skill-child",
+                SubAgentRegistry.TYPE_GENERAL_PURPOSE);
+        ToolResultPayload childPayload = (ToolResultPayload) skillViewTool.execute(
+                Map.of("name", "sql-analysis"), child);
+
+        Assert.assertNotEquals(SkillViewTool.ALREADY_LOADED_OBSERVATION, childPayload.getLlmObservation());
+    }
+
+    @Test
+    public void concurrentIdenticalLoadReusesInFlightResultWithoutLoading() throws Exception {
+        AgentContext context = context("session-single-flight");
+        ToolResultPayload inFlightResult = (ToolResultPayload) skillViewTool.execute(
+                Map.of("name", "sql-analysis"), context("session-seed"));
+
+        CountingSkillLoader counting = new CountingSkillLoader(skillLoader);
+        SkillViewTool tool = new SkillViewTool(skillRegistry, counting, layout, null, options);
+        tool.setLoadStateStore(new SkillViewLoadStateStore());
+        CompletableFuture<Object> pending = new CompletableFuture<>();
+        Assert.assertNull(context.reserveSkillViewLoad("sql-analysis", pending));
+
+        ExecutorService pool = Executors.newSingleThreadExecutor();
+        try {
+            Future<ToolResultPayload> waiting = pool.submit(() ->
+                    (ToolResultPayload) tool.execute(Map.of("name", "sql-analysis"), context));
+            Thread.sleep(200);
+            Assert.assertFalse(waiting.isDone());
+            Assert.assertEquals(0, counting.loads.get());
+
+            pending.complete(inFlightResult);
+            ToolResultPayload reused = waiting.get(10, TimeUnit.SECONDS);
+
+            Assert.assertEquals(SkillViewTool.ALREADY_LOADED_OBSERVATION, reused.getLlmObservation());
+            Assert.assertEquals(inFlightResult.getLlmData(), reused.getLlmData());
+            Assert.assertEquals(0, counting.loads.get());
+        } finally {
+            context.releaseSkillViewLoad("sql-analysis", pending);
+            pool.shutdownNow();
+        }
+    }
+
+    private AgentContext context(String sessionId) {
+        return AgentContext.builder()
+                .requestId("req-" + sessionId)
+                .sessionId(sessionId)
+                .workspaceRoot(folder.getRoot().getAbsolutePath())
+                .build();
+    }
+
+    private static final class CountingSkillLoader implements SkillLoader {
+        private final SkillLoader delegate;
+        private final AtomicInteger loads = new AtomicInteger();
+
+        private CountingSkillLoader(SkillLoader delegate) {
+            this.delegate = delegate;
+        }
+
+        @Override
+        public SkillDocument load(SkillRef ref) {
+            loads.incrementAndGet();
+            return delegate.load(ref);
+        }
+
+        @Override
+        public SkillFile loadFile(SkillRef ref, String relativePath) {
+            loads.incrementAndGet();
+            return delegate.loadFile(ref, relativePath);
+        }
     }
 
 }

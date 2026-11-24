@@ -19,6 +19,8 @@ import org.wwz.ai.domain.agent.runtime.tool.skill.SkillRuntimeLayout;
 import org.wwz.ai.domain.agent.runtime.tool.skill.SkillRuntimeOptions;
 import org.wwz.ai.domain.agent.runtime.tool.skill.SkillScriptDefinition;
 import org.wwz.ai.domain.agent.runtime.tool.skill.SkillScriptDiscoverer;
+import org.wwz.ai.domain.agent.runtime.tool.state.SkillViewLoadStateStore;
+import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceReadStateStore;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -26,6 +28,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
 
 /**
  * 加载指定 skill 的完整 SKILL.md 或其附属文件。
@@ -37,6 +42,11 @@ public class SkillViewTool implements BaseTool {
     public static final String NAME = "skill_view";
     public static final String DESCRIPTION =
             "加载指定 skill 的完整 SKILL.md 内容或其附属文件。如果不知道 skill 名称，先使用 skills_search。";
+    public static final String ALREADY_LOADED_OBSERVATION =
+            "This skill was already loaded earlier in this session; its full content is in the "
+                    + "earlier tool_result. Reuse that instead of calling skill_view again. If that "
+                    + "tool_result is no longer in your context (for example after compaction), "
+                    + "call skill_view once to reload it.";
 
     private final SkillCatalog skillCatalog;
     private final SkillLoader skillLoader;
@@ -44,6 +54,12 @@ public class SkillViewTool implements BaseTool {
     private final SkillScriptDiscoverer skillScriptDiscoverer;
     /** 可为 null（测试/极简装配）；null 时使用 SkillPromptIndexBuilder 的默认预算。 */
     private final SkillRuntimeOptions skillRuntimeOptions;
+    /** 跨轮「已加载」标记；可为 null（测试/极简装配）。 */
+    private SkillViewLoadStateStore loadStateStore;
+
+    public void setLoadStateStore(SkillViewLoadStateStore loadStateStore) {
+        this.loadStateStore = loadStateStore;
+    }
 
     @Override
     public String getName() {
@@ -94,9 +110,10 @@ public class SkillViewTool implements BaseTool {
             }
             String filePath = readString(rawInput, "file_path");
             if (filePath != null && !filePath.isBlank()) {
-                return loadLinkedFile(ref, filePath.trim());
+                String path = filePath.trim();
+                return loadWithGuard(ref.name() + "#" + path, () -> loadLinkedFile(ref, path), context);
             }
-            return loadDocument(ref);
+            return loadWithGuard(ref.name(), () -> loadDocument(ref), context);
         } catch (SkillFileNotFoundException e) {
             Map<String, Object> detail = new LinkedHashMap<>();
             detail.put("error", e.getMessage());
@@ -167,6 +184,73 @@ public class SkillViewTool implements BaseTool {
                     + file.getPath());
         }
         return ToolResultPayload.fromData(data);
+    }
+
+    /**
+     * 同一 Agent 内同 key 单飞：只有占位成功的调用真正加载，并发调用复用它的结果；
+     * 顺序重复调用仍按内容 hash 判断，只替换模型可见 observation。
+     */
+    private Object loadWithGuard(String skillKey, Supplier<Object> loader, AgentContext context) {
+        if (loadStateStore == null || context == null) {
+            return loader.get();
+        }
+        CompletableFuture<Object> pending = new CompletableFuture<>();
+        CompletableFuture<Object> inFlight = context.reserveSkillViewLoad(skillKey, pending);
+        if (inFlight != null) {
+            Object shared = awaitSkillViewLoad(inFlight);
+            if (shared instanceof ToolResultPayload payload && !Boolean.TRUE.equals(payload.getFailed())) {
+                return stubObservation(payload);
+            }
+            // 对方加载失败或超时：退化为自己加载。
+            return loader.get();
+        }
+        try {
+            Object result = applyLoadGuard(loader.get(), skillKey, context);
+            pending.complete(result);
+            return result;
+        } catch (RuntimeException e) {
+            pending.completeExceptionally(e);
+            throw e;
+        } finally {
+            context.releaseSkillViewLoad(skillKey, pending);
+        }
+    }
+
+    private Object applyLoadGuard(Object result, String skillKey, AgentContext context) {
+        if (!(result instanceof ToolResultPayload payload)) {
+            return result;
+        }
+        if (Boolean.TRUE.equals(payload.getFailed())) {
+            return result;
+        }
+        Object data = payload.getLlmData();
+        Object content = data instanceof Map<?, ?> map ? map.get("content") : data;
+        String hash = WorkspaceReadStateStore.sha256Hex(String.valueOf(content));
+        if (context.markSkillViewLoaded(skillKey, hash)) {
+            return result;
+        }
+        return stubObservation(payload);
+    }
+
+    private static Object awaitSkillViewLoad(CompletableFuture<Object> future) {
+        try {
+            return future.get(10, TimeUnit.SECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return null;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private static ToolResultPayload stubObservation(ToolResultPayload payload) {
+        return ToolResultPayload.builder()
+                .toolResult(payload.getToolResult())
+                .llmData(payload.getLlmData())
+                .llmObservation(ALREADY_LOADED_OBSERVATION)
+                .failed(payload.getFailed())
+                .errorMsg(payload.getErrorMsg())
+                .build();
     }
 
     private List<Map<String, Object>> toLinkedFileRows(List<SkillFileDescriptor> files) {

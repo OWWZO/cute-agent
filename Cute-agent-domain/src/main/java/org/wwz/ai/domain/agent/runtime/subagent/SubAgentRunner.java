@@ -33,6 +33,9 @@ import org.wwz.ai.domain.agent.runtime.tasklist.SessionAgentMailboxHub;
 import org.wwz.ai.domain.agent.runtime.tasklist.SessionBackgroundTaskHub;
 import org.wwz.ai.domain.agent.runtime.tasklist.SessionNotificationHub;
 import org.wwz.ai.domain.agent.runtime.tool.ToolCollection;
+import org.wwz.ai.domain.agent.runtime.tool.common.openui.OpenUiCatalogLoadStateStore;
+import org.wwz.ai.domain.agent.runtime.tool.state.SkillViewLoadStateStore;
+import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceReadStateStore;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -69,6 +72,9 @@ public class SubAgentRunner {
     private final SubAgentRegistry registry;
     private final SubAgentConcurrencyGate concurrencyGate;
     private SessionWorkingMemoryService sessionWorkingMemoryService;
+    private WorkspaceReadStateStore workspaceReadStateStore;
+    private OpenUiCatalogLoadStateStore openUiCatalogLoadStateStore;
+    private SkillViewLoadStateStore skillViewLoadStateStore;
 
     public SubAgentRunner(SubAgentRegistry registry) {
         this(registry, SubAgentConcurrencyGate.defaults());
@@ -85,6 +91,21 @@ public class SubAgentRunner {
     @Autowired(required = false)
     public void setSessionWorkingMemoryService(SessionWorkingMemoryService sessionWorkingMemoryService) {
         this.sessionWorkingMemoryService = sessionWorkingMemoryService;
+    }
+
+    @Autowired(required = false)
+    public void setWorkspaceReadStateStore(WorkspaceReadStateStore workspaceReadStateStore) {
+        this.workspaceReadStateStore = workspaceReadStateStore;
+    }
+
+    @Autowired(required = false)
+    public void setOpenUiCatalogLoadStateStore(OpenUiCatalogLoadStateStore openUiCatalogLoadStateStore) {
+        this.openUiCatalogLoadStateStore = openUiCatalogLoadStateStore;
+    }
+
+    @Autowired(required = false)
+    public void setSkillViewLoadStateStore(SkillViewLoadStateStore skillViewLoadStateStore) {
+        this.skillViewLoadStateStore = skillViewLoadStateStore;
     }
 
     /**
@@ -351,6 +372,9 @@ public class SubAgentRunner {
                     childContext.getParentAgentId(),
                     logicalRunId);
             childContext.setToolScopeApplied(Boolean.TRUE);
+            // 子 Agent 不经过 PrepareAgentContextAssembly / ReactTurnCloseSupport，
+            // 跨轮状态必须在这里显式恢复，否则它永远读不到自己上一轮读过什么。
+            hydrateAgentState(childContext);
             // 后台 Agent：用任务级取消令牌，TaskStop 不误伤主 run；同步派发仍共享父令牌
             if (cancellationOverride != null) {
                 childContext.control().bindCancellation(cancellationOverride);
@@ -384,6 +408,8 @@ public class SubAgentRunner {
         java.util.concurrent.atomic.AtomicReference<String> childRunSummary =
                 new java.util.concurrent.atomic.AtomicReference<>("");
         AtomicBoolean waitingForBackground = new AtomicBoolean(false);
+        // 只有真正跑过子 Agent 才允许落状态，避免 rejection/启动失败路径用空快照删掉上一轮文件。
+        boolean agentRan = false;
         try {
             childContext.bindPendingInjectQueue(SessionAgentMailboxHub.queue(sessionKey, agentId));
 
@@ -464,6 +490,7 @@ public class SubAgentRunner {
                     PROGRESS_HEARTBEAT_SECONDS,
                     TimeUnit.SECONDS);
             try {
+                agentRan = true;
                 String runResult = agent.run(prompt);
                 finished.set(true);
                 if (childContext.isRunCancelled()) {
@@ -591,6 +618,9 @@ public class SubAgentRunner {
                 // 子 run 记账失败不得影响子 Agent 结果回传
                 log.warn("{} subagent run finish failed id={}: {}",
                         parentContext.getRequestId(), agentId, ledgerError.getMessage());
+            }
+            if (agentRan) {
+                persistAgentState(childContext);
             }
             // Phase 3：父流补一条自包含的 subagent_end，然后关闭子会话投影流。
             if (isolatedChildPrinter != null && !waitingForBackground.get()) {
@@ -846,6 +876,70 @@ public class SubAgentRunner {
             log.error("{} subagent child session persist failed childSessionId={} parentSessionId={}",
                     parentContext.getRequestId(), childSessionId, parentContext.getSessionId(), e);
             return false;
+        }
+    }
+
+    private void hydrateAgentState(AgentContext childContext) {
+        if (childContext == null) {
+            return;
+        }
+        try {
+            if (workspaceReadStateStore != null) {
+                workspaceReadStateStore.hydrate(childContext);
+            }
+        } catch (Exception e) {
+            log.warn("{} subagent hydrate workspace read-state failed: {}",
+                    childContext.getRequestId(), e.getMessage());
+        }
+        try {
+            if (openUiCatalogLoadStateStore != null) {
+                openUiCatalogLoadStateStore.hydrate(childContext);
+            }
+        } catch (Exception e) {
+            log.warn("{} subagent hydrate OpenUI catalog load-state failed: {}",
+                    childContext.getRequestId(), e.getMessage());
+        }
+        try {
+            if (skillViewLoadStateStore != null) {
+                skillViewLoadStateStore.hydrate(childContext);
+            }
+        } catch (Exception e) {
+            log.warn("{} subagent hydrate skill-view load-state failed: {}",
+                    childContext.getRequestId(), e.getMessage());
+        }
+    }
+
+    private void persistAgentState(AgentContext childContext) {
+        if (childContext == null) {
+            return;
+        }
+        try {
+            if (workspaceReadStateStore != null
+                    && !childContext.snapshotWorkspaceReadState().isEmpty()) {
+                workspaceReadStateStore.persist(childContext);
+            }
+        } catch (Exception e) {
+            log.warn("{} subagent persist workspace read-state failed: {}",
+                    childContext.getRequestId(), e.getMessage());
+        }
+        try {
+            if (openUiCatalogLoadStateStore != null
+                    && StringUtils.isNotBlank(childContext.getLoadedOpenUiCatalogVersion())) {
+                openUiCatalogLoadStateStore.persist(
+                        childContext, childContext.getLoadedOpenUiCatalogVersion());
+            }
+        } catch (Exception e) {
+            log.warn("{} subagent persist OpenUI catalog load-state failed: {}",
+                    childContext.getRequestId(), e.getMessage());
+        }
+        try {
+            if (skillViewLoadStateStore != null
+                    && !childContext.snapshotLoadedSkillViewKeys().isEmpty()) {
+                skillViewLoadStateStore.persist(childContext);
+            }
+        } catch (Exception e) {
+            log.warn("{} subagent persist skill-view load-state failed: {}",
+                    childContext.getRequestId(), e.getMessage());
         }
     }
 

@@ -26,6 +26,7 @@ import org.wwz.ai.domain.agent.runtime.tasklist.SessionBackgroundTaskHub;
 import org.wwz.ai.domain.agent.runtime.tasklist.TasklistPersistencePort;
 import org.wwz.ai.domain.agent.runtime.tool.factory.AgentToolCollectionFactory;
 import org.wwz.ai.domain.agent.runtime.tool.common.openui.OpenUiCatalogLoadStateStore;
+import org.wwz.ai.domain.agent.runtime.tool.state.SkillViewLoadStateStore;
 import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceService;
 import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceSessionFileMaterializer;
 import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceReadStateStore;
@@ -76,6 +77,9 @@ public class PrepareAgentContextAssembly {
 
     @Resource
     private OpenUiCatalogLoadStateStore openUiCatalogLoadStateStore;
+
+    @Resource
+    private SkillViewLoadStateStore skillViewLoadStateStore;
 
     @Resource
     private CuteRuntimeDependencies cuteRuntimeDependencies;
@@ -151,6 +155,7 @@ public class PrepareAgentContextAssembly {
         materializeSessionFiles(agentContext, request.getSessionFiles());
         hydrateWorkspaceReadState(agentContext);
         hydrateOpenUiCatalogState(agentContext);
+        hydrateSkillViewLoadState(agentContext);
         boolean resumedApprovedPlan = restoreResumePlanMode(agentContext, request);
         LtmRuntimeBootstrap.bootstrap(agentContext, request);
 
@@ -380,6 +385,17 @@ public class PrepareAgentContextAssembly {
             openUiCatalogLoadStateStore.hydrate(agentContext);
         } catch (Exception e) {
             log.warn("hydrate OpenUI catalog load-state failed, requestId={}", agentContext.getRequestId(), e);
+        }
+    }
+
+    private void hydrateSkillViewLoadState(AgentContext agentContext) {
+        if (skillViewLoadStateStore == null || agentContext == null) {
+            return;
+        }
+        try {
+            skillViewLoadStateStore.hydrate(agentContext);
+        } catch (Exception e) {
+            log.warn("hydrate skill-view load-state failed, requestId={}", agentContext.getRequestId(), e);
         }
     }
 

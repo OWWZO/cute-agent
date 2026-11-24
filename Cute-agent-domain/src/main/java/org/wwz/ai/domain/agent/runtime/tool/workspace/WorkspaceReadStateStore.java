@@ -7,6 +7,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Component;
 import org.wwz.ai.domain.agent.runtime.agent.AgentContext;
+import org.wwz.ai.domain.agent.runtime.tool.state.AgentStatePaths;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -17,20 +18,20 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * 跨轮轻量 readState 持久化（主 Agent 的 session workspace 旁的 JSON，不进 MySQL、不存全文）。
- * 只服务主 Agent 的：别重复读 / 允许直接 edit。
+ * 跨轮轻量 readState 持久化（每个 Agent 一份 JSON，不进 MySQL、不存全文）。
+ * 用于别重复读 / 允许直接 edit。
  */
 @Slf4j
 @Component
 public class WorkspaceReadStateStore {
 
-    private static final String RELATIVE_STORE_PATH = ".cute/read-state.json";
+    private static final String STORE_FILE_NAME = "read-state.json";
 
     public void hydrate(AgentContext agentContext) {
-        if (agentContext == null || StringUtils.isBlank(agentContext.getWorkspaceRoot()) || isSubAgent(agentContext)) {
+        if (!hasStoreIdentity(agentContext)) {
             return;
         }
-        Path storeFile = storeFile(agentContext.getWorkspaceRoot());
+        Path storeFile = storeFile(agentContext);
         if (!Files.isRegularFile(storeFile)) {
             return;
         }
@@ -73,25 +74,22 @@ public class WorkspaceReadStateStore {
 
     /**
      * 压缩成功后清空内存 + 落盘状态（对齐 cc-haha：compact 后 clear readFileState）。
-     * 子 Agent 不持有跨轮 JSON，只清内存。
+     * 只清当前 Agent 自己那份，不影响同工作区的其他 Agent。
      */
     public void clear(AgentContext agentContext) {
         if (agentContext == null) {
             return;
         }
         agentContext.clearWorkspaceReadState();
-        if (isSubAgent(agentContext) || StringUtils.isBlank(agentContext.getWorkspaceRoot())) {
-            return;
-        }
-        clearPersisted(agentContext.getWorkspaceRoot());
+        clearPersisted(agentContext.getWorkspaceRoot(), agentContext.getSessionId());
     }
 
-    /** 删除会话工作区旁的 read-state.json（pre-run 压缩时尚无 AgentContext）。 */
-    public void clearPersisted(String workspaceRoot) {
-        if (StringUtils.isBlank(workspaceRoot)) {
+    /** 删除指定 Agent 的 read-state.json（pre-run 压缩时尚无 AgentContext）。 */
+    public void clearPersisted(String workspaceRoot, String sessionId) {
+        Path storeFile = storeFile(workspaceRoot, sessionId);
+        if (storeFile == null) {
             return;
         }
-        Path storeFile = storeFile(workspaceRoot);
         try {
             if (Files.deleteIfExists(storeFile)) {
                 log.info("cleared workspace read-state path={}", storeFile);
@@ -102,16 +100,16 @@ public class WorkspaceReadStateStore {
     }
 
     public void persist(AgentContext agentContext) {
-        if (agentContext == null || StringUtils.isBlank(agentContext.getWorkspaceRoot()) || isSubAgent(agentContext)) {
+        if (!hasStoreIdentity(agentContext)) {
             return;
         }
         Map<String, WorkspaceFileReadState> states = agentContext.snapshotWorkspaceReadState();
         if (states == null || states.isEmpty()) {
             // 空快照必须删掉旧 JSON，否则下一轮 hydrate 会把已 clear 的状态读回来。
-            clearPersisted(agentContext.getWorkspaceRoot());
+            clearPersisted(agentContext.getWorkspaceRoot(), agentContext.getSessionId());
             return;
         }
-        Path storeFile = storeFile(agentContext.getWorkspaceRoot());
+        Path storeFile = storeFile(agentContext);
         try {
             Path parent = storeFile.getParent();
             if (parent != null) {
@@ -136,7 +134,7 @@ public class WorkspaceReadStateStore {
             root.put("sessionId", agentContext.getSessionId());
             root.put("updatedAt", System.currentTimeMillis());
             root.put("files", files);
-            // read-state 与工作区同根保存，跟随会话目录生命周期，不进入 Execution Ledger 或 MySQL。
+            // read-state 落在该 Agent 自己的状态目录，跟随会话目录生命周期，不进入 Execution Ledger 或 MySQL。
             Files.writeString(storeFile, root.toJSONString(), StandardCharsets.UTF_8);
             log.info("{} persisted workspace read-state entries={} path={}",
                     agentContext.getRequestId(), files.size(), storeFile);
@@ -156,12 +154,19 @@ public class WorkspaceReadStateStore {
         }
     }
 
-    private Path storeFile(String workspaceRoot) {
-        return Path.of(workspaceRoot).toAbsolutePath().normalize().resolve(RELATIVE_STORE_PATH);
+    private Path storeFile(AgentContext agentContext) {
+        return storeFile(agentContext.getWorkspaceRoot(), agentContext.getSessionId());
     }
 
-    private boolean isSubAgent(AgentContext agentContext) {
-        return StringUtils.isNotBlank(agentContext.getSubAgentId());
+    private Path storeFile(String workspaceRoot, String sessionId) {
+        Path dir = AgentStatePaths.agentStateDir(workspaceRoot, sessionId);
+        return dir == null ? null : dir.resolve(STORE_FILE_NAME);
+    }
+
+    private boolean hasStoreIdentity(AgentContext agentContext) {
+        return agentContext != null
+                && StringUtils.isNotBlank(agentContext.getWorkspaceRoot())
+                && StringUtils.isNotBlank(agentContext.getSessionId());
     }
 
     /**

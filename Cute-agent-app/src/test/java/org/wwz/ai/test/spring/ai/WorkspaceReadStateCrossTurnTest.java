@@ -10,6 +10,7 @@ import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceReadStateStore;
 import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceReadTool;
 import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceRuntimeOptions;
 import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceService;
+import org.wwz.ai.domain.agent.runtime.tool.state.AgentStatePaths;
 import org.wwz.ai.domain.agent.runtime.subagent.SubAgentContextFactory;
 import org.wwz.ai.domain.agent.runtime.subagent.SubAgentRegistry;
 import org.wwz.ai.domain.agent.runtime.tool.ToolCollection;
@@ -122,7 +123,8 @@ public class WorkspaceReadStateCrossTurnTest {
         WorkspaceReadTool read1 = new WorkspaceReadTool(workspaceService, options);
         read1.execute(Map.of("path", "demo.txt"), turn1);
         store.persist(turn1);
-        Path storeFile = workspaceRoot.resolve(".cute/read-state.json");
+        Path storeFile = AgentStatePaths.agentStateDir(workspaceRoot.toString(), "session-x")
+                .resolve("read-state.json");
         Assert.assertTrue(Files.isRegularFile(storeFile));
 
         turn1.clearWorkspaceReadState();
@@ -131,7 +133,7 @@ public class WorkspaceReadStateCrossTurnTest {
     }
 
     @Test
-    public void shouldNotHydrateMainReadStateIntoSubAgent() throws Exception {
+    public void subAgentKeepsItsOwnReadStateWithoutPollutingMain() throws Exception {
         AgentContext parent = AgentContext.builder()
                 .requestId("req-parent")
                 .sessionId("session-x")
@@ -159,6 +161,8 @@ public class WorkspaceReadStateCrossTurnTest {
 
         childRead.execute(Map.of("path", "demo.txt", "start_line", 1, "line_count", 1), child);
         store.persist(child);
+        Assert.assertTrue(Files.isRegularFile(AgentStatePaths.agentStateDir(
+                workspaceRoot.toString(), child.getSessionId()).resolve("read-state.json")));
         AgentContext mainReload = AgentContext.builder()
                 .requestId("req-main-reload")
                 .sessionId("session-x")

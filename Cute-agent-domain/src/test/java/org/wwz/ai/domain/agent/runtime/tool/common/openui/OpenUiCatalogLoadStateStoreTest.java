@@ -8,6 +8,7 @@ import org.wwz.ai.domain.agent.runtime.agent.AgentContext;
 import org.wwz.ai.domain.agent.runtime.subagent.SubAgentContextFactory;
 import org.wwz.ai.domain.agent.runtime.subagent.SubAgentRegistry;
 import org.wwz.ai.domain.agent.runtime.tool.ToolCollection;
+import org.wwz.ai.domain.agent.runtime.tool.state.AgentStatePaths;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -41,14 +42,14 @@ public class OpenUiCatalogLoadStateStoreTest {
         store.clear(context);
 
         Assert.assertNull(context.getLoadedOpenUiCatalogVersion());
-        Assert.assertFalse(Files.exists(storeFile(workspace)));
+        Assert.assertFalse(Files.exists(storeFile(workspace, "session-catalog")));
     }
 
     @Test
     public void brokenJsonDoesNotThrow() throws Exception {
         Path workspace = folder.newFolder("broken").toPath();
-        Files.createDirectories(storeFile(workspace).getParent());
-        Files.writeString(storeFile(workspace), "{not-json", StandardCharsets.UTF_8);
+        Files.createDirectories(storeFile(workspace, "session-catalog").getParent());
+        Files.writeString(storeFile(workspace, "session-catalog"), "{not-json", StandardCharsets.UTF_8);
         AgentContext context = context(workspace, "req-broken", null);
 
         new OpenUiCatalogLoadStateStore().hydrate(context);
@@ -66,7 +67,7 @@ public class OpenUiCatalogLoadStateStoreTest {
     }
 
     @Test
-    public void subAgentDoesNotReadWriteOrClearMainState() throws Exception {
+    public void subAgentUsesItsOwnStateFileAndDoesNotTouchMainState() throws Exception {
         Path workspace = folder.newFolder("subagent").toPath();
         OpenUiCatalogLoadStateStore store = new OpenUiCatalogLoadStateStore();
         AgentContext parent = context(workspace, "req-parent", null);
@@ -76,16 +77,19 @@ public class OpenUiCatalogLoadStateStoreTest {
                 parent, "prompt", "desc", new ToolCollection(), "catalog-child",
                 SubAgentRegistry.TYPE_GENERAL_PURPOSE);
         store.hydrate(child);
-        store.persist(child, "child-v1");
         Assert.assertNull(child.getLoadedOpenUiCatalogVersion());
-
-        String persistedAfterChild = Files.readString(storeFile(workspace), StandardCharsets.UTF_8);
-        Assert.assertTrue(persistedAfterChild.contains("main-v1"));
 
         child.setLoadedOpenUiCatalogVersion("child-v1");
+        store.persist(child, "child-v1");
+        Assert.assertTrue(Files.readString(storeFile(workspace, child.getSessionId()), StandardCharsets.UTF_8)
+                .contains("child-v1"));
+        Assert.assertTrue(Files.readString(storeFile(workspace, "session-catalog"), StandardCharsets.UTF_8)
+                .contains("main-v1"));
+
         store.clear(child);
         Assert.assertNull(child.getLoadedOpenUiCatalogVersion());
-        Assert.assertTrue(Files.isRegularFile(storeFile(workspace)));
+        Assert.assertFalse(Files.exists(storeFile(workspace, child.getSessionId())));
+        Assert.assertTrue(Files.isRegularFile(storeFile(workspace, "session-catalog")));
     }
 
     private AgentContext context(Path workspace, String requestId, String version) {
@@ -97,7 +101,8 @@ public class OpenUiCatalogLoadStateStoreTest {
                 .build();
     }
 
-    private Path storeFile(Path workspace) {
-        return workspace.resolve(OpenUiCatalogLoadStateStore.RELATIVE_STORE_PATH);
+    private Path storeFile(Path workspace, String sessionId) {
+        return AgentStatePaths.agentStateDir(workspace.toString(), sessionId)
+                .resolve(OpenUiCatalogLoadStateStore.STORE_FILE_NAME);
     }
 }

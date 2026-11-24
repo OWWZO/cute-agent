@@ -1010,6 +1010,13 @@ public abstract class BaseAgent {
             log.warn("{} clear OpenUI catalog load-state after compact failed: {}",
                     context.getRequestId(), e.getMessage());
         }
+        try {
+            new SkillViewLoadStateStore().clear(context);
+        } catch (Exception e) {
+            context.clearLoadedSkillViewKeys();
+            log.warn("{} clear skill-view load-state after compact failed: {}",
+                    context.getRequestId(), e.getMessage());
+        }
     }
 
 

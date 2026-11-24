@@ -3,6 +3,7 @@ package org.wwz.ai.domain.agent.runtime.agent;
 import com.alibaba.fastjson.annotation.JSONField;
 import lombok.*;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.lang3.StringUtils;
 import org.wwz.ai.domain.agent.runtime.artifact.ToolArtifactBinding;
 import org.wwz.ai.domain.agent.runtime.artifact.ToolArtifactRegistry;
 import org.wwz.ai.domain.agent.runtime.artifact.ToolArtifactSource;
@@ -33,6 +34,7 @@ import org.wwz.ai.domain.agent.memory.ltm.LtmOwner;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
 
@@ -172,6 +174,20 @@ public class AgentContext {
      */
     @JSONField(serialize = false)
     volatile String loadedOpenUiCatalogVersion;
+
+    /**
+     * 当前 Agent 已通过 skill_view 加载过的技能：key 是 skill 名或 {@code 名#文件路径}，value 是内容 hash。
+     */
+    @Builder.Default
+    @JSONField(serialize = false)
+    volatile Map<String, String> loadedSkillViewKeys = new ConcurrentHashMap<>();
+
+    /**
+     * 正在进行中的 skill_view 加载（同一 Agent 内按 key 单飞），加载完成后立即移除，不持久化。
+     */
+    @Builder.Default
+    @JSONField(serialize = false)
+    volatile Map<String, CompletableFuture<Object>> skillViewLoadsInFlight = new ConcurrentHashMap<>();
 
     /**
      * Cute 运行时依赖包。
@@ -766,6 +782,89 @@ public class AgentContext {
         this.loadedOpenUiCatalogVersion = loadedOpenUiCatalogVersion;
     }
 
+    public String getLoadedSkillViewHash(String key) {
+        if (StringUtils.isBlank(key) || loadedSkillViewKeys == null) {
+            return null;
+        }
+        return loadedSkillViewKeys.get(key);
+    }
+
+    /**
+     * 记录一次 skill_view 加载。
+     *
+     * @return true 表示应返回完整内容（首次加载或内容已变化）；false 表示可以只返回已加载提示
+     */
+    public boolean markSkillViewLoaded(String key, String contentHash) {
+        if (StringUtils.isBlank(key)) {
+            return true;
+        }
+        ensureLoadedSkillViewKeys();
+        String hash = StringUtils.defaultString(contentHash);
+        String previous = loadedSkillViewKeys.putIfAbsent(key, hash);
+        if (previous == null) {
+            return true;
+        }
+        if (!previous.equals(hash)) {
+            loadedSkillViewKeys.put(key, hash);
+            return true;
+        }
+        return false;
+    }
+
+    /** hydrate 用：直接覆盖为磁盘上的已有记录。 */
+    public void markLoadedSkillViewHash(String key, String contentHash) {
+        if (StringUtils.isBlank(key)) {
+            return;
+        }
+        ensureLoadedSkillViewKeys();
+        loadedSkillViewKeys.put(key, StringUtils.defaultString(contentHash));
+    }
+
+    public Map<String, String> snapshotLoadedSkillViewKeys() {
+        if (loadedSkillViewKeys == null || loadedSkillViewKeys.isEmpty()) {
+            return Map.of();
+        }
+        return Map.copyOf(loadedSkillViewKeys);
+    }
+
+    public void clearLoadedSkillViewKeys() {
+        if (loadedSkillViewKeys != null) {
+            loadedSkillViewKeys.clear();
+        }
+    }
+
+    /**
+     * 占位一次 skill_view 加载。
+     *
+     * @return {@code null} 表示占位成功，本次调用负责真正加载；非空表示同 key 已有加载在进行
+     */
+    public CompletableFuture<Object> reserveSkillViewLoad(String key, CompletableFuture<Object> pending) {
+        if (StringUtils.isBlank(key) || pending == null) {
+            return null;
+        }
+        ensureSkillViewLoadsInFlight();
+        return skillViewLoadsInFlight.putIfAbsent(key, pending);
+    }
+
+    public void releaseSkillViewLoad(String key, CompletableFuture<Object> pending) {
+        if (StringUtils.isBlank(key) || pending == null || skillViewLoadsInFlight == null) {
+            return;
+        }
+        skillViewLoadsInFlight.remove(key, pending);
+    }
+
+    private synchronized void ensureLoadedSkillViewKeys() {
+        if (loadedSkillViewKeys == null) {
+            loadedSkillViewKeys = new ConcurrentHashMap<>();
+        }
+    }
+
+    private synchronized void ensureSkillViewLoadsInFlight() {
+        if (skillViewLoadsInFlight == null) {
+            skillViewLoadsInFlight = new ConcurrentHashMap<>();
+        }
+    }
+
 
     public ToolArtifactBinding registerGeneratedArtifact(ToolArtifactSource source, File file) {
         // 工具产物登记到唯一 registry；前端可见列表由 ledger/toolCall 绑定派生，
@@ -842,6 +941,8 @@ public class AgentContext {
                 .workspaceReadStateByPath(new ConcurrentHashMap<>())
                 // 并行 fork 与父 context 共用 workspace，但模型上下文独立，不能继承目录已加载标记。
                 .loadedOpenUiCatalogVersion(null)
+                .loadedSkillViewKeys(new ConcurrentHashMap<>())
+                .skillViewLoadsInFlight(new ConcurrentHashMap<>())
                 .isStream(isStream)
                 .streamMessageType(streamMessageType)
                 .basePrompt(basePrompt)
