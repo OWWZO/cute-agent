@@ -429,7 +429,7 @@ public class CuteRuntimeDependencies {
         Environment env = requireEnvironment();
         return LLMSettings.builder()
                 .model(env.getProperty("llm.default.model", "gpt-4o-0806"))
-                .maxTokens(parseInt(env.getProperty("llm.default.max_tokens"), 16384))
+                .maxTokens(parseInt(env.getProperty("llm.default.max_tokens"), 100000))
                 .temperature(parseDouble(env.getProperty("llm.default.temperature"), 0.0))
                 .baseUrl(env.getProperty("llm.default.base_url", ""))
                 .interfaceUrl(env.getProperty("llm.default.interface_url", "/v1/chat/completions"))

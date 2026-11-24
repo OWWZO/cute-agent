@@ -303,7 +303,7 @@ public class LlmModelCatalog {
                 .responsesPath(StringUtils.defaultIfBlank(binding.getResponsesPath(), "/responses"))
                 .apiId(StringUtils.trimToNull(binding.getApiId()))
                 .responsesProbeStatus(StringUtils.trimToNull(binding.getResponsesProbeStatus()))
-                .maxTokens(16384)
+                .maxTokens(100000)
                 .temperature(0.0)
                 // 未配置时保留 0，让 RuntimeDependencies 使用 yml/default；不能在这里提前写死默认值，
                 // 否则 enrichSamplingFromYml 无法区分“数据库未配置”和“数据库配置为 100000”。
