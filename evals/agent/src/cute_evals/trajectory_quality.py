@@ -3,6 +3,7 @@ from __future__ import annotations
 import ast
 import hashlib
 import json
+import re
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
@@ -173,22 +174,53 @@ def _parse_tool_result(value: Any) -> Any:
         return value
 
 
-def _looks_like_failure_result(value: Any) -> bool:
+_CONTENT_KEYS = frozenset(
+    {"content", "html", "markdown", "body", "text", "preview"}
+)
+_READ_ONLY_TOOLS = frozenset({"workspace_read", "read_file", "file_read"})
+_HTTP_AUTH_STATUS = re.compile(
+    r"(?i)\b(?:http|status|code)\s*[:=]?\s*(?:401|403)\b"
+)
+
+
+def _looks_like_failure_result(
+    value: Any,
+    *,
+    scan_text: bool = True,
+    skip_content: bool = False,
+) -> bool:
     """识别 status=SUCCESS 但正文已经承认失败的硬失败。"""
     if value is None:
         return False
     if value is True or value is False:
         return False
     if isinstance(value, dict):
-        return any(_looks_like_failure_result(item) for item in value.values())
+        return any(
+            _looks_like_failure_result(
+                item,
+                scan_text=scan_text,
+                skip_content=skip_content,
+            )
+            for key, item in value.items()
+            if not (skip_content and str(key).lower() in _CONTENT_KEYS)
+        )
     if isinstance(value, list):
-        return any(_looks_like_failure_result(item) for item in value)
+        return any(
+            _looks_like_failure_result(
+                item,
+                scan_text=scan_text,
+                skip_content=skip_content,
+            )
+            for item in value
+        )
+    if not scan_text:
+        return False
     text = str(value).lower()
     if any(
         marker in text
         for marker in (
-            "403",
             "forbidden",
+            "unauthorized",
             "connection failed",
             "连接失败",
             "no tests ran",
@@ -197,6 +229,8 @@ def _looks_like_failure_result(value: Any) -> bool:
         )
     ):
         return True
+    if _HTTP_AUTH_STATUS.search(text):
+        return True
     return "pytest" in text and any(
         marker in text for marker in ("未执行", "not executed")
     )
@@ -204,6 +238,7 @@ def _looks_like_failure_result(value: Any) -> bool:
 
 def _tool_failure_signal(tool: dict[str, Any]) -> str | None:
     status = str(tool.get("status") or "").upper()
+    read_only = str(tool.get("toolName") or "") in _READ_ONLY_TOOLS
     if status in {
         "FAILED",
         "ERROR",
@@ -217,7 +252,7 @@ def _tool_failure_signal(tool: dict[str, Any]) -> str | None:
     if tool.get("errorMsg"):
         return "errorMsg"
     observation = tool.get("llmObservation")
-    if _looks_like_failure_result(observation):
+    if _looks_like_failure_result(observation, scan_text=not read_only):
         return "observation:failure_text"
     parsed = _parse_tool_result(tool.get("toolResult"))
     if isinstance(parsed, dict):
@@ -228,7 +263,7 @@ def _tool_failure_signal(tool: dict[str, Any]) -> str | None:
         result_status = str(parsed.get("status") or "").upper()
         if result_status in {"FAILED", "ERROR", "TIMEOUT", "REJECTED"}:
             return f"result:status={result_status}"
-        if _looks_like_failure_result(parsed):
+        if _looks_like_failure_result(parsed, skip_content=read_only):
             return "result:failure_text"
     elif isinstance(parsed, str):
         compact = "".join(parsed.split()).lower()
@@ -241,7 +276,10 @@ def _tool_failure_signal(tool: dict[str, Any]) -> str | None:
             nested = json.loads(compact)
         except json.JSONDecodeError:
             nested = None
-        if _looks_like_failure_result(nested if nested is not None else parsed):
+        if _looks_like_failure_result(
+            nested if nested is not None else parsed,
+            scan_text=not read_only,
+        ):
             return "result:failure_text"
     return None
 

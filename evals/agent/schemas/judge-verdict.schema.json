@@ -64,6 +64,7 @@
           "notApplicableReason": {"type": "string"},
           "diagnosticRefs": {
             "type": "array",
+            "description": "Must reference failureCandidates[].attributionId; never toolCallId, messageId, requestId, or evidence refs.",
             "items": {"type": "string"}
           },
           "evidence": {

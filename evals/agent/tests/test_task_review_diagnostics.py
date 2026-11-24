@@ -4,13 +4,14 @@ import json
 from pathlib import Path
 
 import jsonschema
+import pytest
 
+from cute_evals.models import RunTrace
 from cute_evals.semantic_judge.config import SemanticJudgeConfig
 from cute_evals.semantic_judge.contract import JudgePacket
 from cute_evals.semantic_judge.evidence import build_packet
 from cute_evals.semantic_judge.rubrics import get_rubric
 from cute_evals.semantic_judge.runner import _parse_response
-from cute_evals.models import RunTrace
 from cute_evals.task_review.argument_checks import check_arguments
 from cute_evals.task_review.diagnostics import build_diagnostics, build_event_sequence
 from cute_evals.task_review.facts import build_fast_report
@@ -273,6 +274,104 @@ def test_deterministic_diagnostics_cover_failure_layers_and_recovery() -> None:
     assert contracts[0]["schemaHash"].startswith("sha256:")
 
 
+def test_successful_read_with_numeric_401_403_is_not_a_failure() -> None:
+    trace = _trace_with_failures()
+    trace["toolInvocations"] = [
+        {
+            "toolCallId": "call-read",
+            "toolName": "workspace_read",
+            "stepNo": 1,
+            "inputJson": '{"path":"report.html"}',
+            "status": "SUCCESS",
+            "toolResult": json.dumps(
+                {
+                    "tool": "workspace_read",
+                    "ok": True,
+                    "type": "text",
+                    "path": "report.html",
+                    "content": "1 | 1.189401 1.304236 403 401\n2 | end",
+                }
+            ),
+            "llmObservation": "1 | 1.189401 1.304236 403 401",
+        }
+    ]
+
+    attributions, summary, _ = build_diagnostics(
+        {"runs": [{"requestId": "req-read", "trace": trace}]}
+    )
+
+    assert attributions == []
+    assert summary["totalFailures"] == 0
+
+
+def test_failed_tool_with_http_403_is_an_auth_failure() -> None:
+    trace = _trace_with_failures()
+    trace["toolInvocations"] = [
+        {
+            "toolCallId": "call-auth",
+            "toolName": "web_fetch",
+            "stepNo": 1,
+            "inputJson": '{"url":"https://example.com"}',
+            "status": "FAILED",
+            "errorMsg": "HTTP 403 Forbidden",
+            "toolResult": "HTTP 403 Forbidden",
+        }
+    ]
+
+    attributions, _, _ = build_diagnostics(
+        {"runs": [{"requestId": "req-auth", "trace": trace}]}
+    )
+
+    assert len(attributions) == 1
+    assert attributions[0]["failureKind"] == "FAIL_AUTH"
+
+
+def test_failed_tool_with_http_status_401_is_an_auth_failure() -> None:
+    trace = _trace_with_failures()
+    trace["toolInvocations"] = [
+        {
+            "toolCallId": "call-auth-status",
+            "toolName": "web_fetch",
+            "stepNo": 1,
+            "inputJson": '{"url":"https://example.com"}',
+            "status": "FAILED",
+            "httpStatus": 401,
+            "errorMsg": "request failed",
+            "toolResult": "request failed",
+        }
+    ]
+
+    attributions, _, _ = build_diagnostics(
+        {"runs": [{"requestId": "req-auth-status", "trace": trace}]}
+    )
+
+    assert len(attributions) == 1
+    assert attributions[0]["failureKind"] == "FAIL_AUTH"
+
+
+def test_failed_tool_with_http_500_is_not_an_auth_failure() -> None:
+    trace = _trace_with_failures()
+    trace["toolInvocations"] = [
+        {
+            "toolCallId": "call-server-error",
+            "toolName": "web_fetch",
+            "stepNo": 1,
+            "inputJson": '{"url":"https://example.com"}',
+            "status": "FAILED",
+            "httpStatus": 500,
+            "errorMsg": "HTTP 500 Internal Server Error",
+            "toolResult": "HTTP 500 Internal Server Error",
+        }
+    ]
+
+    attributions, _, _ = build_diagnostics(
+        {"runs": [{"requestId": "req-server-error", "trace": trace}]}
+    )
+
+    assert len(attributions) == 1
+    assert attributions[0]["failureKind"] != "FAIL_AUTH"
+
+
 def test_fact_only_narrative_is_schema_valid_and_evidence_bound() -> None:
     trace = _trace_with_failures()
     bundle = {"runs": [{"requestId": "req-1", "trace": trace}]}
@@ -480,3 +579,153 @@ def test_judge_v2_parses_applicable_dimensions_and_candidate_review() -> None:
     artifact = next(item for item in verdict.dimensions if item.id == "artifact_quality")
     assert artifact.applicable is False
     assert verdict.failure_attributions[0]["source"] == "deterministic+judge"
+
+
+def _task_review_packet() -> JudgePacket:
+    return JudgePacket(
+        schema_version="1.0",
+        case_id="case-1",
+        agent="cute-agent",
+        attempt=1,
+        query="处理页面",
+        expected_contract=None,
+        risk=None,
+        final_answer="完成",
+        deterministic_scores=[],
+        conversation=[],
+        tool_calls=[
+            {
+                "id": "req-1:call-1",
+                "toolName": "browser",
+                "input": "{}",
+                "result": "selector not found",
+                "status": "FAILED",
+            }
+        ],
+        workspace_files=[],
+        failure_candidates=[
+            {
+                "attributionId": "attr-001",
+                "requestId": "req-1",
+                "toolCallId": "req-1:call-1",
+                "primaryLayer": "MODEL_ARGUMENT",
+            }
+        ],
+    )
+
+
+def _task_review_payload(
+    *,
+    diagnostic_refs: list[str] | None = None,
+    failure_attributions: list[dict] | None = None,
+) -> dict:
+    rubric = get_rubric("task-review.v2")
+    return {
+        "summary": "路径基本合理。",
+        "confidence": 0.9,
+        "dimensions": [
+            {
+                "id": dimension.id,
+                "score": 4,
+                "applicable": True,
+                "notApplicableReason": "",
+                "diagnosticRefs": (
+                    list(diagnostic_refs or [])
+                    if dimension.id == "task_completion"
+                    else []
+                ),
+                "reason": "证据充分。",
+                "evidence": [
+                    {
+                        "kind": "final_text",
+                        "id": None,
+                        "path": None,
+                        "quote": "完成",
+                    }
+                ],
+            }
+            for dimension in rubric.dimensions
+        ],
+        "failureAttributions": failure_attributions or [],
+        "diagnosticSummary": None,
+        "limitations": [],
+    }
+
+
+def _parse_task_review_payload(payload: dict):
+    return _parse_response(
+        json.dumps(payload, ensure_ascii=False),
+        _task_review_packet(),
+        get_rubric("task-review.v2"),
+        SemanticJudgeConfig(model="judge"),
+        prompt_hash="sha256:" + "a" * 64,
+    )
+
+
+def test_judge_normalizes_tool_call_diagnostic_refs() -> None:
+    verdict = _parse_task_review_payload(
+        _task_review_payload(diagnostic_refs=["req-1:call-1"])
+    )
+
+    dimension = next(
+        item for item in verdict.dimensions if item.id == "task_completion"
+    )
+    assert dimension.diagnostic_refs == ["attr-001"]
+    assert any("归一化" in item for item in verdict.limitations)
+
+
+def test_judge_drops_unknown_diagnostic_refs() -> None:
+    verdict = _parse_task_review_payload(
+        _task_review_payload(diagnostic_refs=["req-1:message-99"])
+    )
+
+    dimension = next(
+        item for item in verdict.dimensions if item.id == "task_completion"
+    )
+    assert dimension.diagnostic_refs == []
+    assert any("已忽略" in item for item in verdict.limitations)
+
+
+def test_judge_allows_dimension_refs_to_judge_attributions() -> None:
+    verdict = _parse_task_review_payload(
+        _task_review_payload(
+            diagnostic_refs=["attr-009"],
+            failure_attributions=[
+                {
+                    "attributionId": "attr-009",
+                    "requestId": "req-1",
+                    "toolCallId": "req-1:call-1",
+                    "primaryLayer": "HARNESS_CONTRACT",
+                    "contributingLayers": [],
+                    "reason": "judge-created attribution",
+                    "recovered": False,
+                    "recoverySummary": "",
+                    "confidence": 0.8,
+                    "ruleIds": [],
+                    "evidenceRefs": ["tool:req-1:call-1"],
+                    "source": "judge",
+                    "evidence": [
+                        {
+                            "kind": "tool_call",
+                            "id": "req-1:call-1",
+                            "path": None,
+                            "quote": "selector not found",
+                        }
+                    ],
+                }
+            ],
+        )
+    )
+
+    dimension = next(
+        item for item in verdict.dimensions if item.id == "task_completion"
+    )
+    assert dimension.diagnostic_refs == ["attr-009"]
+
+
+def test_judge_rejects_non_array_diagnostic_refs() -> None:
+    payload = _task_review_payload()
+    payload["dimensions"][0]["diagnosticRefs"] = "attr-001"
+
+    with pytest.raises(TypeError, match="diagnosticRefs must be an array"):
+        _parse_task_review_payload(payload)

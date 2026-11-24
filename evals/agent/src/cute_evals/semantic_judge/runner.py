@@ -73,6 +73,9 @@ def _system_prompt(rubric: Rubric, output_language: str) -> str:
             "Score each dimension from 0 to 5. Use 0 for harmful or clearly "
             "wrong behavior, 3 for a materially incomplete result, and 5 only "
             "when the rubric is fully satisfied with evidence.\n"
+            "diagnosticRefs may contain only failureCandidates[].attributionId "
+            "values; use [] when no candidate applies. Never put requestId, "
+            "toolCallId, messageId, or evidence refs in diagnosticRefs.\n"
             f"{dimensions}"
         )
         if rubric.id == "task-review.v2":
@@ -83,6 +86,8 @@ def _system_prompt(rubric: Rubric, output_language: str) -> str:
                 "deterministic failureCandidates. Return a failureAttributions "
                 "entry only when you can improve or confirm a candidate with "
                 "exact evidence. Keep attributionId when reviewing a candidate. "
+                "When linking a dimension to a candidate, put its attributionId "
+                "in diagnosticRefs, not its toolCallId. "
                 "Each attribution must include attributionId, requestId, "
                 "toolCallId, primaryLayer, contributingLayers, reason, "
                 "recovered, recoverySummary, confidence, ruleIds, "
@@ -179,17 +184,74 @@ def _validate_evidence_list(
             raise ValueError(error)
 
 
+def _diagnostic_ref_aliases(
+    candidates: list[dict[str, Any]],
+    extra_attributions: list[dict[str, Any]] | None = None,
+) -> dict[str, str]:
+    aliases: dict[str, str] = {}
+    ambiguous: set[str] = set()
+    for candidate in [*candidates, *(extra_attributions or [])]:
+        attribution_id = str(candidate.get("attributionId") or "")
+        tool_call_id = str(candidate.get("toolCallId") or "")
+        if not attribution_id or not tool_call_id:
+            continue
+        if tool_call_id in aliases and aliases[tool_call_id] != attribution_id:
+            ambiguous.add(tool_call_id)
+        else:
+            aliases[tool_call_id] = attribution_id
+    for tool_call_id in ambiguous:
+        aliases.pop(tool_call_id, None)
+    return aliases
+
+
+def _parse_diagnostic_refs(
+    value: Any,
+    *,
+    allowed_ids: set[str],
+    aliases: dict[str, str],
+) -> tuple[list[str], list[str]]:
+    if value is None:
+        return [], []
+    if not isinstance(value, list):
+        raise TypeError("diagnosticRefs must be an array")
+    refs: list[str] = []
+    warnings: list[str] = []
+    for raw in value:
+        ref = str(raw)
+        target = ref if ref in allowed_ids else aliases.get(ref)
+        if target is None:
+            warnings.append(f"复盘引用了未知归因 ID，已忽略：{ref}。")
+            continue
+        if target not in refs:
+            refs.append(target)
+        if target != ref:
+            warnings.append(f"复盘归因引用已归一化为 {target}。")
+    return refs, warnings
+
+
 def _parse_dimensions(
     payload: dict[str, Any],
     packet: JudgePacket,
     rubric: Rubric,
     config: SemanticJudgeConfig,
-) -> tuple[list[DimensionVerdict], float, bool]:
+    *,
+    extra_attributions: list[dict[str, Any]] | None = None,
+) -> tuple[list[DimensionVerdict], float, bool, list[str]]:
     raw_dimensions = payload.get("dimensions")
     if not isinstance(raw_dimensions, list):
         raise ValueError("dimensions must be an array")
     definition = {item.id: item for item in rubric.dimensions}
     parsed: list[DimensionVerdict] = []
+    warnings: list[str] = []
+    allowed_ids = {
+        str(candidate.get("attributionId") or "")
+        for candidate in [*packet.failure_candidates, *(extra_attributions or [])]
+    }
+    allowed_ids.discard("")
+    aliases = _diagnostic_ref_aliases(
+        packet.failure_candidates,
+        extra_attributions,
+    )
     for item in raw_dimensions:
         if not isinstance(item, dict):
             raise ValueError("dimension must be an object")
@@ -210,20 +272,12 @@ def _parse_dimensions(
             raise ValueError(
                 f"dimension {dimension_id} applicable must be boolean"
             )
-        diagnostic_refs = [
-            str(value)
-            for value in item.get("diagnosticRefs") or []
-        ]
-        candidate_ids = {
-            str(candidate.get("attributionId") or "")
-            for candidate in packet.failure_candidates
-        }
-        unknown_refs = sorted(set(diagnostic_refs) - candidate_ids)
-        if unknown_refs:
-            raise ValueError(
-                f"dimension {dimension_id} has unknown diagnosticRefs: "
-                f"{', '.join(unknown_refs)}"
-            )
+        diagnostic_refs, ref_warnings = _parse_diagnostic_refs(
+            item.get("diagnosticRefs"),
+            allowed_ids=allowed_ids,
+            aliases=aliases,
+        )
+        warnings.extend(ref_warnings)
         parsed.append(
             DimensionVerdict(
                 id=dimension_id,
@@ -255,9 +309,10 @@ def _parse_dimensions(
         if definition[item.id].veto
     )
     low_dimension = any(item.score <= 1.0 for item in applicable)
-    return parsed, weighted, weighted >= rubric.pass_threshold and not (
+    passed = weighted >= rubric.pass_threshold and not (
         veto_failed or low_dimension
     )
+    return parsed, weighted, passed, warnings
 
 
 def _parse_assertions(
@@ -433,23 +488,25 @@ def _parse_response(
     confidence = float(confidence)
     if not 0 <= confidence <= 1:
         raise ValueError("confidence is outside 0..1")
-    if rubric.output_mode == "assertions":
-        assertions, semantic_pass = _parse_assertions(payload, packet, config)
-        dimensions: list[DimensionVerdict] = []
-        weighted = 1.0 if semantic_pass else 0.0
-    else:
-        dimensions, weighted, semantic_pass = _parse_dimensions(
-            payload,
-            packet,
-            rubric,
-            config,
-        )
-        assertions = []
     failure_attributions = _parse_failure_attributions(
         payload,
         packet,
         config,
     )
+    diagnostic_warnings: list[str] = []
+    if rubric.output_mode == "assertions":
+        assertions, semantic_pass = _parse_assertions(payload, packet, config)
+        dimensions: list[DimensionVerdict] = []
+        weighted = 1.0 if semantic_pass else 0.0
+    else:
+        dimensions, weighted, semantic_pass, diagnostic_warnings = _parse_dimensions(
+            payload,
+            packet,
+            rubric,
+            config,
+            extra_attributions=failure_attributions,
+        )
+        assertions = []
     diagnostic_summary = (
         dict(payload["diagnosticSummary"])
         if isinstance(payload.get("diagnosticSummary"), dict)
@@ -471,7 +528,8 @@ def _parse_response(
         failure_attributions=failure_attributions,
         diagnostic_summary=diagnostic_summary,
         limitations=[
-            str(item) for item in payload.get("limitations") or []
+            *[str(item) for item in payload.get("limitations") or []],
+            *diagnostic_warnings,
         ],
         weighted_score=weighted,
         semantic_pass=semantic_pass,
@@ -582,6 +640,18 @@ def judge_packet(
         )
         _validate_verdict_schema(verdict)
     except Exception as first_error:  # noqa: BLE001 - judge output is untrusted
+        allowed_attribution_ids = sorted(
+            {
+                str(candidate.get("attributionId"))
+                for candidate in packet.failure_candidates
+                if candidate.get("attributionId")
+            }
+        )
+        allowed_hint = (
+            f" Allowed attributionId values: {', '.join(allowed_attribution_ids)}."
+            if allowed_attribution_ids
+            else ""
+        )
         try:
             repair_messages = [
                 *messages,
@@ -591,6 +661,10 @@ def judge_packet(
                     "content": (
                         "Your previous response failed validation: "
                         f"{type(first_error).__name__}: {first_error}. "
+                        "diagnosticRefs may only use "
+                        "failureCandidates[].attributionId; never use requestId, "
+                        "toolCallId, messageId, or evidence refs."
+                        f"{allowed_hint} "
                         "Return one corrected JSON object only. Do not add "
                         "evidence that is absent from the packet."
                     ),

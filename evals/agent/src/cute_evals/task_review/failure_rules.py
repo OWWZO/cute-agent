@@ -21,7 +21,9 @@ FAILED_STATUSES = frozenset(
 
 _AUTH = re.compile(
     r"(?i)(unauthori[sz]ed|forbidden|authentication|login required|"
-    r"token expired|invalid token|401|403|登录失效|未登录|权限不足)"
+    r"token expired|invalid token|登录失效|未登录|权限不足|"
+    r"\b(?:http|status|code)\s*[:=]?\s*(?:401|403)\b|"
+    r"\b(?:401|403)\s+(?:unauthorized|forbidden)\b)"
 )
 _NETWORK = re.compile(
     r"(?i)(dns|name resolution|connection refused|connection reset|"
@@ -210,6 +212,15 @@ def classify_failure(
             "工具执行超时，没有在运行时预算内完成。",
             0.9,
             ("FAIL_TIMEOUT",),
+        )
+    if str(tool.get("httpStatus") or "") in {"401", "403"}:
+        return FailureClassification(
+            "FAIL_AUTH",
+            "ENVIRONMENT",
+            (),
+            "登录凭证或权限状态失效。",
+            0.93,
+            ("FAIL_AUTH",),
         )
     if _AUTH.search(error_text):
         return FailureClassification(
