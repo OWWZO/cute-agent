@@ -24,6 +24,7 @@
         <result column="model_name" property="modelName"/>
         <result column="response_text" property="responseText"/>
         <result column="reasoning_content" property="reasoningContent"/>
+        <result column="provider_state_json" property="providerStateJson"/>
         <result column="tool_call_count" property="toolCallCount"/>
         <result column="prompt_tokens" property="promptTokens"/>
         <result column="completion_tokens" property="completionTokens"/>
@@ -58,7 +59,7 @@
 
     <sql id="llmInvocationColumns">
         id, run_id, invocation_seq, agent_name, step_no, call_kind, streaming, model_name,
-        response_text, reasoning_content, tool_call_count, prompt_tokens, completion_tokens, total_tokens,
+        response_text, reasoning_content, provider_state_json, tool_call_count, prompt_tokens, completion_tokens, total_tokens,
         cached_prompt_tokens, prompt_text_tokens, prompt_audio_tokens, prompt_image_tokens,
         completion_text_tokens, completion_audio_tokens, reasoning_tokens, system_fingerprint,
         est_total_tokens, est_system_tokens, est_message_tokens, est_tool_tokens,
@@ -93,6 +94,7 @@
         SET status = #{status},
             response_text = #{responseText},
             reasoning_content = #{reasoningContent},
+            provider_state_json = #{providerStateJson},
             tool_call_count = #{toolCallCount},
             prompt_tokens = #{promptTokens},
             completion_tokens = #{completionTokens},
@@ -164,5 +166,30 @@
         WHERE s.deleted = 0
         ORDER BY s.run_id ASC
     </select>
+
+    <resultMap id="LlmProviderStateMap" type="org.wwz.ai.domain.agent.ledger.entity.LlmInvocation">
+        <id column="id" property="id"/>
+        <result column="provider_state_json" property="providerStateJson"/>
+    </resultMap>
+
+    <select id="queryProviderStatesByIds" resultMap="LlmProviderStateMap">
+        SELECT id, provider_state_json
+        FROM ai_agent_llm_invocation
+        WHERE deleted = 0
+          AND provider_state_json IS NOT NULL
+          AND id IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </select>
+
+    <update id="clearProviderStateByRunId">
+        UPDATE ai_agent_llm_invocation
+        SET provider_state_json = NULL,
+            update_time = NOW()
+        WHERE run_id = #{runId}
+          AND deleted = 0
+          AND provider_state_json IS NOT NULL
+    </update>
 
 </mapper>

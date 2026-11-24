@@ -29,6 +29,9 @@ public class LlmInvocationFinishRecord {
     /** 模型原生 CoT */
     private String reasoningContent;
 
+    /** Responses 隐藏续接状态；Chat Completions 为 null */
+    private String providerStateJson;
+
     private Integer toolCallCount;
 
     private Integer promptTokens;

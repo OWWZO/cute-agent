@@ -120,6 +120,14 @@ public class StreamResponseHandlerAccumulatorTest {
     }
 
     @Test
+    public void incompleteArgumentsDropToolCall() {
+        StreamResponseHandler.ToolCallAccumulator accumulator = new StreamResponseHandler.ToolCallAccumulator();
+        accumulator.merge(LlmToolCall.builder().id("call-cut").name("write").arguments("{\"path\":\"a.py\",").build());
+
+        Assert.assertNull(accumulator.toToolCall("req-cut"));
+    }
+
+    @Test
     public void prefixLikeDeltaIsAppendedForReasoning() {
         StringBuilder all = new StringBuilder("abc");
 

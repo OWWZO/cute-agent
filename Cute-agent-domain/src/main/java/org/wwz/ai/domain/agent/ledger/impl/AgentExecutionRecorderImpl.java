@@ -367,6 +367,7 @@ public class AgentExecutionRecorderImpl implements AgentExecutionRecorder {
                     .status(record.getStatus())
                     .responseText(record.getResponseText())
                     .reasoningContent(record.getReasoningContent())
+                    .providerStateJson(record.getProviderStateJson())
                     .toolCallCount(defaultZero(record.getToolCallCount()))
                     .promptTokens(defaultZero(record.getPromptTokens()))
                     .completionTokens(defaultZero(record.getCompletionTokens()))

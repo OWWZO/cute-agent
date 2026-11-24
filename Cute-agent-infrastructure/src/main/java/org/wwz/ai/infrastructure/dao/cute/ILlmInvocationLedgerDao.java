@@ -25,4 +25,12 @@ public interface ILlmInvocationLedgerDao {
     List<LlmInvocation> queryByRunIds(@Param("runIds") List<Long> runIds);
 
     List<LlmUsageSummary> queryUsageSummariesByRunIds(@Param("runIds") List<Long> runIds);
+
+    /**
+     * 只读取 Responses 隐藏续接状态，避免把 invocation 的正文/用量大字段带进 hydrate。
+     * 返回行只填 id 与 providerStateJson。
+     */
+    List<LlmInvocation> queryProviderStatesByIds(@Param("ids") List<Long> ids);
+
+    int clearProviderStateByRunId(@Param("runId") Long runId);
 }

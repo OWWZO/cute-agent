@@ -61,7 +61,7 @@ public class SessionWorkingMemoryServiceTokenEstimateTest {
         messages.add(Message.builder().content("ignored without role").build());
 
         SessionWorkingMemoryServiceImpl service =
-                new SessionWorkingMemoryServiceImpl(turnDao, messageDao);
+                new SessionWorkingMemoryServiceImpl(turnDao, messageDao, null);
         Assert.assertTrue(service.persistTurn("session-1", WorkingMemoryScopes.MAIN,
                 "req-1", 7L, "react", messages));
 

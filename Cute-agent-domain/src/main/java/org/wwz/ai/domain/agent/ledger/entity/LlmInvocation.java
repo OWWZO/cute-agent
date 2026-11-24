@@ -1,5 +1,6 @@
 package org.wwz.ai.domain.agent.ledger.entity;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -55,6 +56,15 @@ public class LlmInvocation {
     /** 模型原生 CoT / reasoning_content（与 content 独立） */
     @ToString.Exclude
     private String reasoningContent;
+
+    /**
+     * Responses 的隐藏续接状态。
+     * <p>它不是用户可见内容，也不是普通请求参数；它是下一次请求必须原样带回供应商的
+     * reasoning/tool-call 协议凭据。只允许协议适配层使用，不进入 API 展示和回放正文。</p>
+     */
+    @JsonIgnore
+    @ToString.Exclude
+    private String providerStateJson;
 
     /** 工具调用数量 */
     private Integer toolCallCount;

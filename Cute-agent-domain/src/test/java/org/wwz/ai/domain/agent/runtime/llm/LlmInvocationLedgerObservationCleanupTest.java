@@ -18,7 +18,7 @@ public class LlmInvocationLedgerObservationCleanupTest {
         try {
             LlmInvocationLedger ledger = new LlmInvocationLedger(null, "test-model");
             ledger.write(LlmInvocationLedger.Handle.disabled(ReplayTiming.startRuntime()),
-                    ExecutionLedgerConstants.STATUS_SUCCESS, null, null, 0, null, null, null);
+                    ExecutionLedgerConstants.STATUS_SUCCESS, null, null, null, 0, null, null, null);
 
             Assert.assertNull("无活跃 run 时也必须清掉上一轮观测快照",
                     LlmPromptObservability.current());

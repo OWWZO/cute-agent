@@ -13,8 +13,6 @@ public interface IWorkingMemoryMessageDao {
 
     int batchInsertMessages(@Param("records") List<WorkingMemoryMessage> records);
 
-    int clearProviderStateByRunId(@Param("runId") Long runId);
-
     List<WorkingMemoryMessage> selectBySessionIdOrdered(@Param("sessionId") String sessionId);
 
     List<WorkingMemoryMessage> selectByTurnIds(@Param("turnIds") List<Long> turnIds);

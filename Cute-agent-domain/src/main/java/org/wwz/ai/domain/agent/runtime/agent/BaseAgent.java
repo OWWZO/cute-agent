@@ -50,6 +50,7 @@ import org.wwz.ai.domain.agent.runtime.tool.deferred.DeferredToolCall;
 import org.wwz.ai.domain.agent.runtime.tool.skill.SkillPromptIndexBuilder;
 import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceReadStateStore;
 import org.wwz.ai.domain.agent.runtime.tool.common.openui.OpenUiCatalogLoadStateStore;
+import org.wwz.ai.domain.agent.runtime.tool.state.SkillViewLoadStateStore;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -162,11 +163,19 @@ public abstract class BaseAgent {
     }
 
     protected void appendAssistantMessage(LLM.ToolCallResponse response) {
+        // Responses 的协议凭据按 invocation 存入 LLM 请求账本；这里用稳定 key 把
+        // assistant 消息和 invocation 行关联起来，避免把大字段塞进 working_memory 大表。
+        String originMessageKey = response.getProviderStateJson() != null
+                && response.getLlmInvocationId() != null
+                ? "llm:" + response.getLlmInvocationId()
+                : null;
         Message assistantMessage = response.getToolCalls() != null
                 && !response.getToolCalls().isEmpty()
                 && LlmAskToolProtocol.fromCode(llm.getFunctionCallType()) != LlmAskToolProtocol.STRUCT_PARSE
-                ? Message.fromToolCalls(response.getContent(), response.getReasoningContent(), response.getToolCalls())
-                : Message.assistantMessage(response.getContent(), response.getReasoningContent(), null);
+                ? Message.fromToolCalls(response.getContent(), response.getReasoningContent(),
+                        response.getToolCalls(), originMessageKey)
+                : Message.assistantMessage(response.getContent(), response.getReasoningContent(),
+                        null, originMessageKey);
         if (response.getProviderStateJson() != null) {
             assistantMessage.setProviderStateJson(response.getProviderStateJson());
         }

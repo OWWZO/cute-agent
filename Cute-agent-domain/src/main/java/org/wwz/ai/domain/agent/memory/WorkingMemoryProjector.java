@@ -53,7 +53,6 @@ public class WorkingMemoryProjector {
                     .toolCallsJson(message.getToolCalls() == null || message.getToolCalls().isEmpty()
                             ? null
                             : JSON.toJSONString(message.getToolCalls()))
-                    .providerStateJson(message.getProviderStateJson())
                     .base64Image(message.getBase64Image())
                     .messageKind(resolveMessageKind(message))
                     .visibility(Boolean.TRUE.equals(message.getModelOnly()) ? "MODEL_ONLY" : "ALL")
@@ -82,7 +81,8 @@ public class WorkingMemoryProjector {
                 continue;
             }
             List<ToolCall> toolCalls = parseToolCalls(row.getToolCallsJson());
-            // originMessageKey 是跨投影身份；hydrate 不带上它，重新投影会生成新的 key。
+            // originMessageKey 是跨投影身份；hydrate 必须带回它，
+            // 否则 Responses 的 llm:<invocationId> 锚点会在重新投影时丢失。
             String originMessageKey = row.getOriginMessageKey();
             if (role == RoleType.TOOL) {
                 messages.add(Message.toolMessage(row.getContent(), row.getToolCallId(),
@@ -102,9 +102,6 @@ public class WorkingMemoryProjector {
             // 否则重新投影会按普通消息处理，把后台任务通知渲染给用户。
             if ("MODEL_ONLY".equalsIgnoreCase(row.getVisibility())) {
                 messages.get(messages.size() - 1).setModelOnly(Boolean.TRUE);
-            }
-            if (StringUtils.isNotBlank(row.getProviderStateJson())) {
-                messages.get(messages.size() - 1).setProviderStateJson(row.getProviderStateJson());
             }
         }
         return messages;

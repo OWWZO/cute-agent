@@ -15,9 +15,8 @@ ALTER TABLE ai_client_model
     ADD COLUMN responses_probe_error VARCHAR(1024) NULL
         COMMENT 'redacted probe error' AFTER responses_probe_at;
 
-ALTER TABLE ai_agent_working_memory_message
-    ADD COLUMN provider_state_json JSON NULL
-        COMMENT 'hidden Responses continuation state' AFTER tool_calls_json;
+-- Responses continuation state lives on ai_agent_llm_invocation;
+-- see 20261123_llm_invocation_provider_state.sql.
 
 ALTER TABLE ai_client_tool_mcp
     ADD COLUMN client_scope VARCHAR(24) NOT NULL DEFAULT 'SHARED'

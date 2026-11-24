@@ -24,6 +24,7 @@ import org.wwz.ai.domain.agent.runtime.llm.LlmUsage;
 import org.wwz.ai.domain.agent.runtime.llm.StreamResponseHandler;
 
 import java.util.List;
+import java.util.Map;
 import java.util.function.Consumer;
 
 import static org.mockito.ArgumentMatchers.any;
@@ -140,6 +141,27 @@ public class LlmInvocationLedgerTest {
     }
 
     @Test
+    public void finishCarriesResponsesProviderStateFromToolCall() {
+        Harness harness = new Harness();
+        harness.response = LlmResponse.builder()
+                .content("调用工具")
+                .toolCalls(List.of(org.wwz.ai.domain.agent.runtime.llm.LlmToolCall.builder()
+                        .id("call-1")
+                        .type("function")
+                        .name("lookup")
+                        .arguments("{}")
+                        .build()))
+                .metadata(Map.of("providerStateJson", "{\"version\":1}"))
+                .finishReason("tool_calls")
+                .build();
+
+        harness.askTool().join();
+
+        LlmInvocationFinishRecord finish = harness.captureSingleFinish();
+        Assert.assertEquals("{\"version\":1}", finish.getProviderStateJson());
+    }
+
+    @Test
     public void finishMarksStoppedWhenRunCancelledDuringCall() {
         Harness harness = new Harness();
         harness.response = LlmResponse.builder().content("半截回答").finishReason("stop").build();
@@ -238,6 +260,20 @@ public class LlmInvocationLedgerTest {
 
         private java.util.concurrent.CompletableFuture<String> askStream() {
             return llm.ask(context, List.of(Message.userMessage("你好", null)), List.of(), true, null);
+        }
+
+        private java.util.concurrent.CompletableFuture<LLM.ToolCallResponse> askTool() {
+            org.wwz.ai.domain.agent.runtime.tool.ToolCollection tools =
+                    new org.wwz.ai.domain.agent.runtime.tool.ToolCollection();
+            tools.setToolMap(new java.util.HashMap<>());
+            return llm.askTool(context,
+                    List.of(Message.userMessage("你好", null)),
+                    null,
+                    tools,
+                    org.wwz.ai.domain.agent.runtime.dto.tool.ToolChoice.AUTO,
+                    0.0,
+                    false,
+                    30);
         }
 
         private LlmInvocationStartRecord captureSingleStart() {

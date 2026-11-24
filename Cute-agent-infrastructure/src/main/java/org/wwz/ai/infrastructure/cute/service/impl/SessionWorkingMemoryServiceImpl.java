@@ -9,13 +9,16 @@ import org.wwz.ai.domain.agent.memory.WorkingMemoryMessage;
 import org.wwz.ai.domain.agent.memory.WorkingMemoryProjector;
 import org.wwz.ai.domain.agent.memory.WorkingMemoryScopes;
 import org.wwz.ai.domain.agent.memory.WorkingMemoryTurn;
+import org.wwz.ai.domain.agent.ledger.entity.LlmInvocation;
 import org.wwz.ai.domain.agent.runtime.dto.Message;
 import org.wwz.ai.domain.agent.runtime.llm.TokenCounter;
+import org.wwz.ai.infrastructure.dao.cute.ILlmInvocationLedgerDao;
 import org.wwz.ai.infrastructure.dao.cute.IWorkingMemoryMessageDao;
 import org.wwz.ai.infrastructure.dao.cute.IWorkingMemoryTurnDao;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -38,13 +41,16 @@ public class SessionWorkingMemoryServiceImpl implements SessionWorkingMemoryServ
 
     private final IWorkingMemoryTurnDao workingMemoryTurnDao;
     private final IWorkingMemoryMessageDao workingMemoryMessageDao;
+    private final ILlmInvocationLedgerDao llmInvocationLedgerDao;
     private final WorkingMemoryProjector projector = new WorkingMemoryProjector();
     private final TokenCounter tokenCounter = new TokenCounter();
 
     public SessionWorkingMemoryServiceImpl(IWorkingMemoryTurnDao workingMemoryTurnDao,
-                                           IWorkingMemoryMessageDao workingMemoryMessageDao) {
+                                           IWorkingMemoryMessageDao workingMemoryMessageDao,
+                                           ILlmInvocationLedgerDao llmInvocationLedgerDao) {
         this.workingMemoryTurnDao = workingMemoryTurnDao;
         this.workingMemoryMessageDao = workingMemoryMessageDao;
+        this.llmInvocationLedgerDao = llmInvocationLedgerDao;
     }
 
     @Override
@@ -81,6 +87,7 @@ public class SessionWorkingMemoryServiceImpl implements SessionWorkingMemoryServ
                     all.addAll(msgs);
                 }
             }
+            applyProviderContinuationState(all);
             return all;
         } catch (Exception e) {
             log.warn("loadReadyMessages failed sessionId={} scope={}", sessionId, scope, e);
@@ -217,5 +224,60 @@ public class SessionWorkingMemoryServiceImpl implements SessionWorkingMemoryServ
             return 0;
         }
         return tokenCounter.estimateMessages(projectable);
+    }
+
+    /**
+     * Responses 的隐藏续接状态按 LLM invocation 保存；working_memory 只保留
+     * {@code llm:<invocationId>} 这个轻量锚点。hydrate 时按锚点批量补回，
+     * 避免把 opaque payload 写进 15 万行级别的 working-memory 大表。
+     */
+    private void applyProviderContinuationState(List<Message> messages) {
+        if (llmInvocationLedgerDao == null || messages == null || messages.isEmpty()) {
+            return;
+        }
+        Map<Long, Boolean> invocationIds = new LinkedHashMap<>();
+        for (Message message : messages) {
+            Long invocationId = invocationId(message == null ? null : message.getOriginMessageKey());
+            if (invocationId != null) {
+                invocationIds.put(invocationId, Boolean.TRUE);
+            }
+        }
+        if (invocationIds.isEmpty()) {
+            return;
+        }
+        List<LlmInvocation> states = llmInvocationLedgerDao.queryProviderStatesByIds(
+                new ArrayList<>(invocationIds.keySet()));
+        if (states == null || states.isEmpty()) {
+            return;
+        }
+        Map<String, String> byOriginKey = new HashMap<>();
+        for (LlmInvocation state : states) {
+            if (state != null && state.getId() != null && StringUtils.isNotBlank(state.getProviderStateJson())) {
+                byOriginKey.put("llm:" + state.getId(), state.getProviderStateJson());
+            }
+        }
+        if (byOriginKey.isEmpty()) {
+            return;
+        }
+        for (Message message : messages) {
+            if (message == null || StringUtils.isBlank(message.getOriginMessageKey())) {
+                continue;
+            }
+            String state = byOriginKey.get(message.getOriginMessageKey());
+            if (state != null) {
+                message.setProviderStateJson(state);
+            }
+        }
+    }
+
+    private Long invocationId(String originMessageKey) {
+        if (StringUtils.isBlank(originMessageKey) || !originMessageKey.startsWith("llm:")) {
+            return null;
+        }
+        try {
+            return Long.valueOf(originMessageKey.substring("llm:".length()));
+        } catch (NumberFormatException e) {
+            return null;
+        }
     }
 }

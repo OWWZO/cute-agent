@@ -238,12 +238,12 @@ public class LLM {
                         LlmUsageSnapshot usage = LlmUsageSnapshot.resolve(response == null ? null : response.getUsage());
                         if (context != null && context.isRunCancelled()) {
                             ledger.write(invocationHandle, ExecutionLedgerConstants.STATUS_STOPPED,
-                                    content, split.reasoningContent(), 0, usage,
+                                    content, split.reasoningContent(), providerState(response), 0, usage,
                                     resolveFinishReason(response), "user_stop");
                             throw new LlmCancelledException(context.getRunCancelReason(), content);
                         }
                         ledger.write(invocationHandle, ExecutionLedgerConstants.STATUS_SUCCESS,
-                                content, split.reasoningContent(), 0, usage,
+                                content, split.reasoningContent(), providerState(response), 0, usage,
                                 resolveFinishReason(response), null);
                         return content;
                     } catch (LlmCancelledException e) {
@@ -273,9 +273,11 @@ public class LLM {
             );
             streamFuture.whenComplete((result, throwable) -> {
                 if (throwable == null) {
-                    ledger.finish(invocationHandle,
+                    ledger.write(invocationHandle,
                             ExecutionLedgerConstants.STATUS_SUCCESS,
                             result == null ? null : result.getContent(),
+                            null,
+                            result == null ? null : result.getProviderStateJson(),
                             0,
                             result == null ? null : result.getUsage(),
                             null,

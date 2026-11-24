@@ -119,6 +119,7 @@ final class LlmInvocationLedger {
                 ExecutionLedgerConstants.STATUS_SUCCESS,
                 response == null ? null : response.getContent(),
                 response == null ? null : response.getReasoningContent(),
+                response == null ? null : response.getProviderStateJson(),
                 response == null || response.getToolCalls() == null ? 0 : response.getToolCalls().size(),
                 usage,
                 response == null ? null : response.getFinishReason(),
@@ -131,6 +132,7 @@ final class LlmInvocationLedger {
         write(handle,
                 resolveFailureStatus(throwable),
                 LlmCancelledException.partialContentOf(throwable),
+                null,
                 null,
                 0,
                 null,
@@ -146,7 +148,7 @@ final class LlmInvocationLedger {
                 LlmUsageSnapshot usage,
                 String finishReason,
                 String errorMsg) {
-        write(handle, status, responseText, null, toolCallCount, usage, finishReason, errorMsg);
+        write(handle, status, responseText, null, null, toolCallCount, usage, finishReason, errorMsg);
     }
 
     /**
@@ -155,6 +157,7 @@ final class LlmInvocationLedger {
      * @param status           ExecutionLedgerConstants.STATUS_*
      * @param responseText     已产出正文；失败/超时为 null
      * @param reasoningContent 模型原生 CoT
+     * @param providerStateJson Responses 隐藏续接状态；Chat Completions 为 null
      * @param toolCallCount    本次响应解析出的工具数
      * @param usage            供应商返回的用量；null 视为空
      */
@@ -162,6 +165,7 @@ final class LlmInvocationLedger {
                Integer status,
                String responseText,
                String reasoningContent,
+               String providerStateJson,
                Integer toolCallCount,
                LlmUsageSnapshot usage,
                String finishReason,
@@ -199,6 +203,7 @@ final class LlmInvocationLedger {
                     .status(status)
                     .responseText(responseText)
                     .reasoningContent(reasoningContent)
+                    .providerStateJson(providerStateJson)
                     .toolCallCount(toolCallCount)
                     .promptTokens(snapshot.getPromptTokens())
                     .completionTokens(snapshot.getCompletionTokens())
@@ -235,6 +240,7 @@ final class LlmInvocationLedger {
                             .status(status)
                             .responseText(responseText)
                             .reasoningContent(reasoningContent)
+                            .providerStateJson(providerStateJson)
                             .toolCallCount(toolCallCount)
                             .finishReason(finishReason)
                             .errorMsg(errorMsg)

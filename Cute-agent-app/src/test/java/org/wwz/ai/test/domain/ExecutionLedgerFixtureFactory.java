@@ -1229,6 +1229,8 @@ public final class ExecutionLedgerFixtureFactory {
             }
             existing.setStatus(invocation.getStatus());
             existing.setResponseText(invocation.getResponseText());
+            existing.setReasoningContent(invocation.getReasoningContent());
+            existing.setProviderStateJson(invocation.getProviderStateJson());
             existing.setToolCallCount(invocation.getToolCallCount());
             existing.setPromptTokens(invocation.getPromptTokens());
             existing.setCompletionTokens(invocation.getCompletionTokens());
@@ -1302,6 +1304,35 @@ public final class ExecutionLedgerFixtureFactory {
                             .estToolTokens(invocation.getEstToolTokens())
                             .build())
                     .toList();
+        }
+
+        @Override
+        public List<LlmInvocation> queryProviderStatesByIds(List<Long> ids) {
+            if (ids == null || ids.isEmpty()) {
+                return List.of();
+            }
+            return ids.stream()
+                    .map(store.llmInvocations::get)
+                    .filter(item -> item != null && item.getDeleted() == 0)
+                    .filter(item -> item.getProviderStateJson() != null)
+                    .map(item -> LlmInvocation.builder()
+                            .id(item.getId())
+                            .providerStateJson(item.getProviderStateJson())
+                            .build())
+                    .toList();
+        }
+
+        @Override
+        public int clearProviderStateByRunId(Long runId) {
+            int updated = 0;
+            for (LlmInvocation invocation : store.llmInvocations.values()) {
+                if (invocation.getDeleted() == 0 && runId != null && runId.equals(invocation.getRunId())
+                        && invocation.getProviderStateJson() != null) {
+                    invocation.setProviderStateJson(null);
+                    updated++;
+                }
+            }
+            return updated;
         }
     }
 

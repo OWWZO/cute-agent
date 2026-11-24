@@ -112,6 +112,7 @@ public class StreamResponseHandler {
         int[] emittedLength = new int[]{0};
         int[] hiddenMarkerIndex = new int[]{-1};
         LlmUsageSnapshot[] usageHolder = new LlmUsageSnapshot[]{LlmUsageSnapshot.empty()};
+        String[] providerStateJson = new String[1];
 
         // partial 只在取消时读取：按需从缓冲区生成快照，避免每个 chunk 都 toString 一遍（O(n²)）。
         java.util.function.Supplier<String> partialContent = () -> snapshotPartial(allContent, hiddenStartMarker);
@@ -123,6 +124,9 @@ public class StreamResponseHandler {
                     }
                     usageHolder[0] = usageHolder[0].mergeLatest(
                             LlmUsageSnapshot.resolve(event == null ? null : event.getUsage()));
+                    if (event != null && StringUtils.isNotBlank(event.getProviderStateJson())) {
+                        providerStateJson[0] = event.getProviderStateJson();
+                    }
                     String chunkContent = ReasoningContentExtractor.extractDeltaContent(event);
                     if (StringUtils.isBlank(chunkContent)) {
                         return;
@@ -172,7 +176,7 @@ public class StreamResponseHandler {
                     if (finalContent.isEmpty()) {
                         future.completeExceptionally(new IllegalArgumentException("Empty response from streaming LLM"));
                     } else {
-                        future.complete(new StringStreamResult(finalContent, usageHolder[0]));
+                        future.complete(new StringStreamResult(finalContent, usageHolder[0], providerStateJson[0]));
                     }
                 } catch (Exception e) {
                     future.completeExceptionally(e);
@@ -922,5 +926,6 @@ public class StreamResponseHandler {
     public static class StringStreamResult {
         private String content;
         private LlmUsageSnapshot usage;
+        private String providerStateJson;
     }
 }

@@ -12,17 +12,28 @@ public class WorkingMemoryProjectorProviderStateTest {
     private final WorkingMemoryProjector projector = new WorkingMemoryProjector();
 
     @Test
-    public void chatCompletionsMessageShouldProjectNullProviderState() {
-        List<WorkingMemoryMessage> rows = projector.project(List.of(
-                Message.builder().role(RoleType.ASSISTANT).content("ok").build()),
-                "session-1", "req-1", 9L);
+    public void workingMemoryRowDoesNotStoreProviderState() {
+        Message source = Message.builder()
+                .role(RoleType.ASSISTANT)
+                .content("ok")
+                .originMessageKey("llm:17")
+                .providerStateJson("{\"version\":1}")
+                .build();
+
+        List<WorkingMemoryMessage> rows = projector.project(
+                List.of(source), "session-1", "req-1", 9L);
+        List<Message> hydrated = projector.hydrate(rows);
 
         Assert.assertEquals(1, rows.size());
-        Assert.assertNull(rows.get(0).getProviderStateJson());
+        Assert.assertEquals("llm:17", rows.get(0).getOriginMessageKey());
+        Assert.assertEquals(1, hydrated.size());
+        Assert.assertEquals("llm:17", hydrated.get(0).getOriginMessageKey());
+        Assert.assertNull("provider state 由 invocation 账本回填，不在 working_memory 行保存",
+                hydrated.get(0).getProviderStateJson());
     }
 
     @Test
-    public void responsesProviderStateShouldProjectAndHydrate() {
+    public void providerStateIsNotProjectedIntoWorkingMemory() {
         Message source = Message.builder()
                 .role(RoleType.ASSISTANT)
                 .content("reasoning then tool")
@@ -32,23 +43,6 @@ public class WorkingMemoryProjectorProviderStateTest {
         List<WorkingMemoryMessage> rows = projector.project(
                 List.of(source), "session-1", "req-1", 9L);
         List<Message> hydrated = projector.hydrate(rows);
-
-        Assert.assertEquals("{\"version\":1}", rows.get(0).getProviderStateJson());
-        Assert.assertEquals(1, hydrated.size());
-        Assert.assertEquals("{\"version\":1}", hydrated.get(0).getProviderStateJson());
-    }
-
-    @Test
-    public void clearedProviderStateShouldStayClearedAfterHydrate() {
-        WorkingMemoryMessage row = WorkingMemoryMessage.builder()
-                .sessionId("session-1")
-                .requestId("req-1")
-                .role(RoleType.ASSISTANT.name())
-                .content("terminal response")
-                .providerStateJson(null)
-                .build();
-
-        List<Message> hydrated = projector.hydrate(List.of(row));
 
         Assert.assertEquals(1, hydrated.size());
         Assert.assertNull(hydrated.get(0).getProviderStateJson());
