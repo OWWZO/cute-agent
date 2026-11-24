@@ -4,6 +4,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.wwz.ai.domain.agent.runtime.tasklist.RuntimeBackgroundTask;
 import org.wwz.ai.domain.agent.runtime.tasklist.SessionTaskItem;
 import org.wwz.ai.domain.agent.runtime.tasklist.TasklistPersistencePort;
@@ -47,12 +48,15 @@ public class MyBatisTasklistPersistence implements TasklistPersistencePort {
     }
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public void replaceTodos(String sessionId, List<SessionTaskItem> items) {
         if (StringUtils.isBlank(sessionId)) {
             return;
         }
         String sid = sessionId.trim();
-        sessionTodoDao.softDeleteAllBySessionId(sid);
+        // 物理删除 + 重插必须原子化：中途失败（如 subject 超长）若先删后抛，
+        // 旧列表已经没了，会话刷新会直接变成空 Todo。
+        sessionTodoDao.deleteAllBySessionId(sid);
         if (items == null || items.isEmpty()) {
             return;
         }

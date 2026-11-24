@@ -42,10 +42,13 @@
             update_time = NOW()
     </insert>
 
-    <update id="softDeleteAllBySessionId">
-        UPDATE ai_agent_session_todo
-        SET deleted = 1, update_time = NOW()
+    <!--
+        Todo 是会话当前状态，整表替换时物理删除旧行。
+        唯一键为 (session_id, task_id, deleted)：若沿用软删除，第二次替换会再删一次
+        deleted=1 的行并撞上唯一键，导致后续写入静默失败、刷新后回到旧快照。
+    -->
+    <delete id="deleteAllBySessionId">
+        DELETE FROM ai_agent_session_todo
         WHERE session_id = #{sessionId}
-          AND deleted = 0
-    </update>
+    </delete>
 </mapper>

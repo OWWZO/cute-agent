@@ -1,5 +1,6 @@
 package org.wwz.ai.domain.agent.runtime.tasklist;
 
+import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 
 import java.util.ArrayList;
@@ -13,6 +14,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * 会话级 Todo 任务列表。
  * 可选挂载 {@link TasklistPersistencePort} 实现跨 run 持久化。
  */
+@Slf4j
 public class SessionTaskListStore {
 
     private final String listId;
@@ -146,8 +148,11 @@ public class SessionTaskListStore {
         }
         try {
             persistence.replaceTodos(listId, items == null ? List.of() : items);
-        } catch (Exception ignored) {
-            // best-effort
+        } catch (Exception e) {
+            // 持久化仍是 best-effort：落库失败不能让 Agent 主循环失败。
+            // 但绝不能静默——否则内存与数据库分叉，只在刷新时暴露成「Todo 回到初始态」。
+            log.error("session todo persist failed, listId={}, items={}",
+                    listId, items == null ? 0 : items.size(), e);
         }
     }
 

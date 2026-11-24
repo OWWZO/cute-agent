@@ -54,6 +54,58 @@ public class TasklistPersistenceHookTest {
         Assert.assertTrue(new SessionTaskListStore("sess-completed", port).list().isEmpty());
     }
 
+    /**
+     * 回归：连续两次整表替换后，重载必须读到第二次的内容。
+     * <p>旧实现「先软删再插入」会在第二次替换时撞唯一键，异常被吞，
+     * 导致库停留在第一次快照 —— 刷新后 Todo 回到初始态。</p>
+     */
+    @Test
+    public void secondReplaceOverwritesFirstSnapshotOnReload() {
+        InMemoryPort port = new InMemoryPort();
+        SessionTaskListStore store = new SessionTaskListStore("sess-twice", port);
+
+        store.replaceAll(List.of(
+                Map.of("content", "任务 A", "status", "in_progress"),
+                Map.of("content", "任务 B", "status", "pending")));
+
+        store.replaceAll(List.of(
+                Map.of("content", "任务 A", "status", "completed"),
+                Map.of("content", "任务 B", "status", "completed")));
+
+        List<SessionTaskItem> reloaded = new SessionTaskListStore("sess-twice", port).list();
+        Assert.assertEquals(2, reloaded.size());
+        Assert.assertEquals(SessionTaskItem.STATUS_COMPLETED, reloaded.get(0).getStatus());
+        Assert.assertEquals(SessionTaskItem.STATUS_COMPLETED, reloaded.get(1).getStatus());
+    }
+
+    /**
+     * 回归：一次任务多次 TodoWrite 后，最后一次「全部完成」必须能被刷新读到。
+     */
+    @Test
+    public void allCompletedSurvivesRepeatedWrites() {
+        InMemoryPort port = new InMemoryPort();
+        SessionTaskListStore store = new SessionTaskListStore("sess-progress", port);
+
+        store.replaceAll(List.of(
+                Map.of("content", "步骤 1", "status", "in_progress"),
+                Map.of("content", "步骤 2", "status", "pending"),
+                Map.of("content", "步骤 3", "status", "pending")));
+        store.replaceAll(List.of(
+                Map.of("content", "步骤 1", "status", "completed"),
+                Map.of("content", "步骤 2", "status", "in_progress"),
+                Map.of("content", "步骤 3", "status", "pending")));
+        store.replaceAll(List.of(
+                Map.of("content", "步骤 1", "status", "completed"),
+                Map.of("content", "步骤 2", "status", "completed"),
+                Map.of("content", "步骤 3", "status", "completed")));
+
+        List<SessionTaskItem> reloaded = new SessionTaskListStore("sess-progress", port).list();
+        Assert.assertEquals(3, reloaded.size());
+        for (SessionTaskItem item : reloaded) {
+            Assert.assertEquals(SessionTaskItem.STATUS_COMPLETED, item.getStatus());
+        }
+    }
+
     @Test
     public void todoStoreHydratesFromPort() {
         InMemoryPort port = new InMemoryPort();
