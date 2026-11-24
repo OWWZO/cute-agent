@@ -9,6 +9,7 @@ import org.wwz.ai.domain.agent.runtime.dto.Message;
 import org.wwz.ai.domain.agent.runtime.dto.tool.ToolCall;
 import org.wwz.ai.domain.agent.runtime.dto.tool.ToolChoice;
 import org.wwz.ai.domain.agent.runtime.enums.AgentState;
+import org.wwz.ai.domain.agent.runtime.enums.RoleType;
 import org.wwz.ai.domain.agent.runtime.llm.LLM;
 import org.wwz.ai.domain.agent.runtime.llm.LlmCancelledException;
 import org.wwz.ai.domain.agent.runtime.llm.LlmUserFacingError;
@@ -19,6 +20,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 /**
  * 工具调用代理 - 处理工具/函数调用的基础代理类
@@ -35,6 +37,26 @@ public class ReactImplAgent extends ReActAgent {
      * 用途：act阶段根据该列表执行具体工具，是"思考"到"执行"的核心桥梁
      */
     private List<ToolCall> toolCalls;
+
+    /**
+     * 被截断丢弃的工具调用 id；act 阶段命中它时只写失败观测，不真正执行。
+     */
+    private String truncatedToolCallId;
+
+    /**
+     * 本轮 LLM 的 finishReason，用于识别「没有工具调用、但正文被截断」的假完成。
+     */
+    private String lastFinishReason;
+
+    /**
+     * 连续因输出截断失败的次数；用于止损，避免模型反复撞墙空转到 maxSteps。
+     */
+    private int consecutiveTruncations;
+
+    private static final int MAX_CONSECUTIVE_TRUNCATIONS = 3;
+
+    private static final String TRUNCATED_ANSWER_NOTICE =
+            "模型输出达到上限被截断，本次回答不完整。可以让我继续，或把任务拆小后重试。";
 
     /**
      * 工具结果最大截断长度
@@ -112,7 +134,7 @@ public class ReactImplAgent extends ReActAgent {
                     )
             );
 
-            setToolCalls(response.getToolCalls());
+            applyOutputTruncation(response);
 
             if (!Boolean.TRUE.equals(context.getIsStream())) {
                 if (response.getReasoningContent() != null && !response.getReasoningContent().isEmpty()) {
@@ -152,6 +174,49 @@ public class ReactImplAgent extends ReActAgent {
         return true; // 思考成功
     }
 
+    /**
+     * 把「输出被截断」转换成一次普通的工具调用失败，让下一轮 while 自然重试。
+     * <p>参数不完整时 {@code StreamResponseHandler} 会丢弃 tool call；如果不在这里补回，
+     * toolCalls 为空会让 act() 误判成模型主动结束，最终把截断记成成功。</p>
+     */
+    private void applyOutputTruncation(LLM.ToolCallResponse response) {
+        lastFinishReason = response.getFinishReason();
+        truncatedToolCallId = null;
+        List<String> droppedToolNames = response.getDroppedToolNames();
+        if (droppedToolNames == null || droppedToolNames.isEmpty()) {
+            setToolCalls(response.getToolCalls());
+            return;
+        }
+
+        consecutiveTruncations++;
+        String toolName = droppedToolNames.get(0);
+        String syntheticId = StringUtils.defaultIfBlank(
+                response.getDroppedToolCallId(), "truncated-" + UUID.randomUUID());
+        // 参数不完整时不重放半截 JSON，用一个空参数占位，仅用于承接这条失败观测。
+        ToolCall synthetic = ToolCall.builder()
+                .id(syntheticId)
+                .type("function")
+                .function(ToolCall.Function.builder()
+                        .name(toolName)
+                        .arguments("{}")
+                        .build())
+                .build();
+        List<ToolCall> merged = new ArrayList<>();
+        if (response.getToolCalls() != null) {
+            merged.addAll(response.getToolCalls());
+        }
+        merged.add(synthetic);
+        response.setToolCalls(merged);
+        setToolCalls(merged);
+        truncatedToolCallId = syntheticId;
+
+        log.warn("{} react output truncated: droppedTools={}, argsLength={}, finishReason={}, "
+                        + "llmInvocationId={}, consecutive={}",
+                context == null ? "-" : context.getRequestId(), droppedToolNames,
+                response.getDroppedArgsLength(), response.getFinishReason(),
+                response.getLlmInvocationId(), consecutiveTruncations);
+    }
+
     private void sendLlmEvent(String messageType, Object message,
                               org.wwz.ai.domain.agent.ledger.model.replay.ReplayTiming timing,
                               Long llmInvocationId) {
@@ -184,17 +249,40 @@ public class ReactImplAgent extends ReActAgent {
     public String act() {
         // 无 tool_calls：本轮 assistant text 即面向用户的终答
         if (toolCalls == null || toolCalls.isEmpty()) {
+            if (isLengthFinish()) {
+                // 正文被截断时不能当成完整终答，否则 run 会把半句话记成成功。
+                Message lastMessage = getMemory().getLastMessage();
+                if (lastMessage != null && lastMessage.getRole() == RoleType.ASSISTANT) {
+                    // 用可读说明替换半截正文，避免终答解析器把截断内容当成结论。
+                    lastMessage.setContent(TRUNCATED_ANSWER_NOTICE);
+                } else {
+                    getMemory().addMessage(Message.assistantMessage(TRUNCATED_ANSWER_NOTICE, null));
+                }
+                setState(AgentState.ERROR);
+                return "Terminated: model output truncated before final answer (finishReason="
+                        + lastFinishReason + ")";
+            }
             setState(AgentState.FINISHED);
             Message last = getMemory().getLastMessage();
             String finalText = last == null ? null : last.getContent();
             return finalText == null ? "" : finalText;
         }
 
-        Map<String, ToolExecutionOutcome> toolOutcomes = executeToolOutcomes(toolCalls);
+        List<ToolCall> executable = new ArrayList<>();
+        for (ToolCall command : toolCalls) {
+            if (!isTruncatedCall(command)) {
+                executable.add(command);
+            }
+        }
+        Map<String, ToolExecutionOutcome> toolOutcomes = executable.isEmpty()
+                ? Map.of()
+                : executeToolOutcomes(executable);
         List<String> results = new ArrayList<>();
 
         for (ToolCall command : toolCalls) {
-            ToolExecutionOutcome outcome = toolOutcomes.get(command.getId());
+            ToolExecutionOutcome outcome = isTruncatedCall(command)
+                    ? truncatedToolOutcome(command)
+                    : toolOutcomes.get(command.getId());
             if (outcome == null) {
                 // 空/重复 toolCallId 不会写入 outcome 表；这里必须补一个显式失败结果，
                 // 否则 function_call 模式会在写 observation 时 NPE，且失败原因被吞掉。
@@ -208,7 +296,43 @@ public class ReactImplAgent extends ReActAgent {
             results.add(result);
         }
 
+        if (truncatedToolCallId != null && consecutiveTruncations >= MAX_CONSECUTIVE_TRUNCATIONS) {
+            // 已经给了模型多次拆分机会仍然撞墙，明确失败，避免空转到 maxSteps。
+            getMemory().addMessage(Message.assistantMessage(TRUNCATED_ANSWER_NOTICE, null));
+            setState(AgentState.ERROR);
+            return "Terminated: model output truncated " + consecutiveTruncations
+                    + " times consecutively; raise max_tokens or split the output further";
+        }
+        if (truncatedToolCallId == null) {
+            consecutiveTruncations = 0;
+        }
+        truncatedToolCallId = null;
         return String.join("\n\n", results);
+    }
+
+    private boolean isTruncatedCall(ToolCall command) {
+        return command != null
+                && truncatedToolCallId != null
+                && truncatedToolCallId.equals(command.getId());
+    }
+
+    private boolean isLengthFinish() {
+        return StringUtils.equalsIgnoreCase(lastFinishReason, "length")
+                || StringUtils.equalsIgnoreCase(lastFinishReason, "max_tokens");
+    }
+
+    /**
+     * 截断失败的可行动文案：告诉模型怎么改，而不是只说「失败了」。
+     */
+    private ToolExecutionOutcome truncatedToolOutcome(ToolCall command) {
+        String toolName = command.getFunction() == null ? "tool" : command.getFunction().getName();
+        String advice = "workspace_write".equals(toolName)
+                ? "请拆分后重写：把大文件拆成多个文件分别写入；"
+                        + "或先写含唯一标记的骨架，再用 workspace_edit 逐段替换该标记；"
+                        + "单次 content 建议不超过 12,000 字符。"
+                : "请缩小单次输出规模，或拆成多次调用后重试。";
+        String message = "本次 " + toolName + " 未执行：模型输出达到上限被截断，参数不完整。" + advice;
+        return ToolExecutionOutcome.failure(message, message, null, "OUTPUT_TRUNCATED");
     }
 
     @Override

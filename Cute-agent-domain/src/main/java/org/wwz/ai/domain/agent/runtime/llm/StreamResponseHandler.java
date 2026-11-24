@@ -349,7 +349,9 @@ public class StreamResponseHandler {
                     }
                     emitToolCallDeltas(context, toolCallAccumulators, lastToolDeltaAt,
                             lastToolDeltaFingerprint, pushToClient, llmInvocationId, true);
-                    List<ToolCall> toolCalls = buildToolCalls(toolCallAccumulators);
+                    ToolCallsBuild toolCallsBuild = buildToolCalls(toolCallAccumulators, context);
+                    List<ToolCall> toolCalls = toolCallsBuild.toolCalls();
+                    boolean truncatedToolCall = !toolCallsBuild.droppedToolNames().isEmpty();
                     ReasoningContentExtractor.SplitResult finalSplit =
                             ReasoningContentExtractor.split(allContent.toString(), allReasoning.toString());
                     String content = finalSplit.content();
@@ -384,7 +386,7 @@ public class StreamResponseHandler {
                     }
 
                     completeRuntimeTiming(runtimeTiming);
-                    if (!hasContent && !hasToolCalls && !hasReasoning) {
+                    if (!hasContent && !hasToolCalls && !hasReasoning && !truncatedToolCall) {
                         String requestId = context == null ? "-" : context.getRequestId();
                         log.warn("{} empty streaming tool-call response: chunks={}, toolDeltas={}, accumulators={}, finishReason={}, usage={}",
                                 requestId, chunkCount[0], toolDeltaCount[0], toolCallAccumulators.size(),
@@ -400,6 +402,10 @@ public class StreamResponseHandler {
                             .content(hasContent ? content : null)
                             .reasoningContent(hasReasoning ? reasoningContent : null)
                             .toolCalls(toolCalls)
+                            .truncated(truncatedToolCall)
+                            .droppedToolNames(toolCallsBuild.droppedToolNames())
+                            .droppedToolCallId(toolCallsBuild.droppedToolCallId())
+                            .droppedArgsLength(toolCallsBuild.droppedArgsLength())
                             .providerStateJson(providerStateJson[0])
                             .streamMessageId(messageId)
                             .finishReason(finishReason[0])
@@ -783,15 +789,40 @@ public class StreamResponseHandler {
         return candidates.size() == 1 ? candidates.get(0) : null;
     }
 
-    private List<ToolCall> buildToolCalls(Map<String, ToolCallAccumulator> accumulators) {
+    ToolCallsBuild buildToolCalls(Map<String, ToolCallAccumulator> accumulators,
+                                  AgentContext context) {
         List<ToolCall> toolCalls = new ArrayList<>();
+        List<String> droppedToolNames = new ArrayList<>();
+        String droppedToolCallId = null;
+        int droppedArgsLength = 0;
+        String requestId = context == null ? "-" : context.getRequestId();
         for (ToolCallAccumulator accumulator : accumulators.values()) {
-            ToolCall toolCall = accumulator.toToolCall();
+            ToolCall toolCall = accumulator.toToolCall(requestId);
             if (toolCall != null) {
                 toolCalls.add(toolCall);
+                continue;
+            }
+            // toToolCall 返回 null 有两种原因：没有工具名（不是有效调用），
+            // 或参数不是完整 JSON（通常就是输出被截断）。只有后者才需要上报。
+            if (StringUtils.isNotBlank(accumulator.name)) {
+                droppedToolNames.add(accumulator.name);
+                if (droppedToolCallId == null) {
+                    droppedToolCallId = accumulator.id;
+                }
+                droppedArgsLength = Math.max(droppedArgsLength, accumulator.arguments.length());
             }
         }
-        return toolCalls;
+        return new ToolCallsBuild(toolCalls, droppedToolNames, droppedToolCallId, droppedArgsLength);
+    }
+
+    /**
+     * 工具调用构建结果。droppedToolNames 非空代表有调用因参数不完整被丢弃，
+     * 调用方必须把它当成截断，而不是「模型没有调用工具」。
+     */
+    record ToolCallsBuild(List<ToolCall> toolCalls,
+                          List<String> droppedToolNames,
+                          String droppedToolCallId,
+                          int droppedArgsLength) {
     }
 
     /**
@@ -888,11 +919,18 @@ public class StreamResponseHandler {
         }
 
         ToolCall toToolCall() {
+            return toToolCall("-");
+        }
+
+        ToolCall toToolCall(String requestId) {
             if (StringUtils.isBlank(name)) {
                 return null;
             }
             String normalizedArguments = StringUtils.isBlank(arguments) ? "{}" : arguments.trim();
             if (!isCompleteObject(normalizedArguments)) {
+                log.warn("{} drop incomplete tool call: name={}, argsLength={}, tail={}",
+                        requestId, name, normalizedArguments.length(),
+                        StringUtils.right(normalizedArguments, 120));
                 return null;
             }
             return ToolCall.builder()

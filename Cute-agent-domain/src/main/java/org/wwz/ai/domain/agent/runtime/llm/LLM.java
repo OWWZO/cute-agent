@@ -874,6 +874,14 @@ public class LLM {
         private Long llmInvocationId;
         /** 仅 Responses 使用的隐藏续接状态，不进入用户可见内容。 */
         private String providerStateJson;
+        /** 本次响应有工具调用因输出上限被截断而丢弃；参数不完整，不能当成正常完成。 */
+        private boolean truncated;
+        /** 被丢弃的工具名；非空即代表 truncated。 */
+        private List<String> droppedToolNames;
+        /** 被丢弃调用的原始 id，用于让前端工具卡继续匹配同一条调用。 */
+        private String droppedToolCallId;
+        /** 被丢弃调用的参数长度，仅用于诊断日志。 */
+        private int droppedArgsLength;
 
         public LlmUsageSnapshot toUsageSnapshot() {
             return LlmUsageSnapshot.builder()
