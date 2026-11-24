@@ -49,12 +49,13 @@ function resolvePlayableMediaKind(href?: string | null): 'video' | 'audio' | nul
  */
 const buildMarkdownComponents = (
   artifactFiles: CHAT.TFile[] | undefined,
-  isStreaming: boolean
+  isStreaming: boolean,
+  baseUrl?: string
 ) => {
   // 产物 lookup 在这里建一次，供该 components 下的所有链接 / 图片复用。
   // 每个 `<a>` / `<img>` 各自重建是 O(链接 × 文件) —— 正是 markdownArtifacts
   // 里刚修掉的热点，不能在渲染层又引回来。
-  const resolveHref = createMarkdownArtifactHrefResolver(artifactFiles);
+  const resolveHref = createMarkdownArtifactHrefResolver(artifactFiles, baseUrl);
 
   // 链接统一新标签打开；相对文件名先走产物表解析。
   // 指向 mp4/mp3 等时内嵌 video/audio，避免只显示冷链接。
@@ -141,6 +142,11 @@ const MarkdownRenderer: CuteType.FC<{
   isStreaming?: boolean;
   /** 本轮产物文件；相对路径 Markdown 引用据此解析为 preview/download URL */
   artifactFiles?: CHAT.TFile[];
+  /**
+   * 文档自身 URL。文件预览没有产物表，用它作基准解析同目录 / 子目录相对引用
+   * （`![](equity_curve.png)` → `…/report.md` 所在目录下的 `equity_curve.png`）。
+   */
+  baseUrl?: string;
   /** 视觉密度；compact 供思考块等次要内容使用 */
   density?: "default" | "compact";
 }> = (props) => {
@@ -149,13 +155,14 @@ const MarkdownRenderer: CuteType.FC<{
     className,
     isStreaming = false,
     artifactFiles,
+    baseUrl,
     density = "default",
   } = props;
   // Agent 输出按合法 Markdown 原样渲染；仅把相对文件名替换成产物 URL。
   // 同一份内容 / 文件集在父组件重渲染时不重复扫描全文。
   const normalizedContent = useMemo(
-    () => rewriteMarkdownArtifactRefs(markDownContent || '', artifactFiles),
-    [markDownContent, artifactFiles]
+    () => rewriteMarkdownArtifactRefs(markDownContent || '', artifactFiles, baseUrl),
+    [markDownContent, artifactFiles, baseUrl]
   );
 
   const { scrollToBottom } = usePanelContext() || {};
@@ -202,12 +209,12 @@ const MarkdownRenderer: CuteType.FC<{
    * 正在增长的最后一块才跳过 —— 流式时每帧重跑 TextMate 语法是纯浪费。
    */
   const settledComponents = useMemo(
-    () => buildMarkdownComponents(artifactFiles, false),
-    [artifactFiles]
+    () => buildMarkdownComponents(artifactFiles, false, baseUrl),
+    [artifactFiles, baseUrl]
   );
   const streamingComponents = useMemo(
-    () => buildMarkdownComponents(artifactFiles, true),
-    [artifactFiles]
+    () => buildMarkdownComponents(artifactFiles, true, baseUrl),
+    [artifactFiles, baseUrl]
   );
 
   useEffect(() => {
@@ -317,5 +324,6 @@ export default memo(
     prevProps.isStreaming === nextProps.isStreaming &&
     prevProps.className === nextProps.className &&
     prevProps.artifactFiles === nextProps.artifactFiles &&
+    prevProps.baseUrl === nextProps.baseUrl &&
     prevProps.density === nextProps.density
 );

@@ -210,6 +210,62 @@ describe("markdownArtifacts", () => {
     expect(rewritten).toContain("```md\n[别动](report.md)\n```");
   });
 
+  it("resolves relative refs against the document url when no artifact matches", () => {
+    const baseUrl =
+      "http://127.0.0.1:1601/v1/file_tool/preview/s1/output/report.md";
+
+    const rewritten = rewriteMarkdownArtifactRefs(
+      [
+        "![同目录](equity_curve.png)",
+        "",
+        "![子目录](./charts/a.png)",
+        "",
+        "![上级目录](../shared/b.png)",
+        "",
+        "[外链](https://a.com/x)",
+        "",
+        "```md",
+        "![代码块内别动](equity_curve.png)",
+        "```",
+      ].join("\n"),
+      undefined,
+      baseUrl
+    );
+
+    expect(rewritten).toContain(
+      "![同目录](http://127.0.0.1:1601/v1/file_tool/preview/s1/output/equity_curve.png)"
+    );
+    expect(rewritten).toContain(
+      "![子目录](http://127.0.0.1:1601/v1/file_tool/preview/s1/output/charts/a.png)"
+    );
+    expect(rewritten).toContain(
+      "![上级目录](http://127.0.0.1:1601/v1/file_tool/preview/s1/shared/b.png)"
+    );
+    expect(rewritten).toContain("[外链](https://a.com/x)");
+    expect(rewritten).toContain(
+      "```md\n![代码块内别动](equity_curve.png)\n```"
+    );
+  });
+
+  it("prefers artifact table hits over the document base url", () => {
+    const files = [
+      sampleFile(
+        "equity_curve.png",
+        "http://127.0.0.1:1601/v1/file_tool/preview/s1/generated/equity_curve.png"
+      ),
+    ];
+
+    const rewritten = rewriteMarkdownArtifactRefs(
+      "![图](equity_curve.png)",
+      files,
+      "http://127.0.0.1:1601/v1/file_tool/preview/s1/output/report.md"
+    );
+
+    expect(rewritten).toContain(
+      "http://127.0.0.1:1601/v1/file_tool/preview/s1/generated/equity_curve.png"
+    );
+  });
+
   it("turns bare workspace filenames into preview links", () => {
     const files = [
       sampleFile(

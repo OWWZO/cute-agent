@@ -164,6 +164,7 @@ const MarkdownFileRenderer: CuteType.FC<MarkdownFileRendererProps> = React.memo(
           <div className="mx-auto max-w-[720px] px-6 py-6 sm:px-8">
             <MarkdownRenderer
               markDownContent={content || ""}
+              baseUrl={resolvedUrl}
               className="chat-markdown conclusion-markdown"
             />
           </div>

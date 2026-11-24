@@ -125,6 +125,30 @@ export function normalizeMarkdownArtifactRef(href?: string | null): string {
   return normalizeRelativePath(withoutQuery);
 }
 
+/**
+ * 用文档自身的 URL 解析相对引用。
+ *
+ * 预览面板把 Markdown 取下文本后重新渲染，浏览器已经丢失「这份 md 在哪个
+ * 目录」的上下文，`equity_curve.png` 会被当成站点根路径下的资源。而产物预览
+ * URL 保留了目录层级（`…/preview/{id}/output/report.md`），以它为 base 做
+ * URL 解析，同目录、子目录、`../` 都能得到正确地址，且不依赖产物表。
+ */
+export function resolveMarkdownUrlAgainstBase(
+  href?: string | null,
+  baseUrl?: string | null
+): string {
+  const text = toText(href);
+  const base = toText(baseUrl);
+  if (!text || !base || isAbsoluteOrSpecialMarkdownUrl(text)) {
+    return text;
+  }
+  try {
+    return new URL(text, base).toString();
+  } catch {
+    return text;
+  }
+}
+
 const fileLookupKeys = (file: CHAT.TFile): string[] => {
   const keys = new Set<string>();
   const relativePath = normalizeRelativePath(
@@ -187,10 +211,11 @@ export function resolveMarkdownArtifactHref(
  * `components` 构建时建一次表，避免把上面刚修掉的热点在渲染层又引回来。
  */
 export function createMarkdownArtifactHrefResolver(
-  files?: CHAT.TFile[] | null
+  files?: CHAT.TFile[] | null,
+  baseUrl?: string | null
 ): (href?: string | null) => string {
   const lookup = buildArtifactFileLookup(files);
-  return (href) => resolveMarkdownArtifactHrefWithLookup(href, lookup);
+  return (href) => resolveMarkdownArtifactHrefWithLookup(href, lookup, baseUrl);
 }
 
 /**
@@ -202,7 +227,8 @@ export function createMarkdownArtifactHrefResolver(
  */
 function resolveMarkdownArtifactHrefWithLookup(
   href: string | null | undefined,
-  lookup: Map<string, CHAT.TFile>
+  lookup: Map<string, CHAT.TFile>,
+  baseUrl?: string | null
 ): string {
   const raw = toText(href);
   if (!raw || isAbsoluteOrSpecialMarkdownUrl(raw)) {
@@ -210,19 +236,18 @@ function resolveMarkdownArtifactHrefWithLookup(
   }
 
   const lookupName = normalizeMarkdownArtifactRef(raw);
-  if (!lookupName) {
-    return raw;
+  if (lookupName) {
+    const lowered = lookupName.toLowerCase();
+    const matched =
+      lookup.get(lowered) || lookup.get(basenameOf(lookupName).toLowerCase());
+    if (matched) {
+      return toText(matched.url) || toText(matched.downloadUrl) || raw;
+    }
   }
 
-  const lowered = lookupName.toLowerCase();
-  const matched =
-    lookup.get(lowered) || lookup.get(basenameOf(lookupName).toLowerCase());
-
-  if (!matched) {
-    return raw;
-  }
-
-  return toText(matched.url) || toText(matched.downloadUrl) || raw;
+  // 产物表没有命中时，退回「以文档自身 URL 为基准」解析 —— 覆盖预览面板
+  // 这类没有产物清单、但知道文档地址的场景。
+  return resolveMarkdownUrlAgainstBase(raw, baseUrl);
 }
 
 const CODE_FENCE_SEGMENT_PATTERN = /(```[\s\S]*?```)/g;
@@ -392,15 +417,20 @@ function rewriteBareWorkspaceFileRefs(
  */
 export function rewriteMarkdownArtifactRefs(
   content?: string | null,
-  files?: CHAT.TFile[] | null
+  files?: CHAT.TFile[] | null,
+  baseUrl?: string | null
 ): string {
   const source = content ?? "";
-  if (!source || !files?.length) {
+  const hasBaseUrl = Boolean(toText(baseUrl));
+  if (!source || (!files?.length && !hasBaseUrl)) {
     return source;
   }
 
   // matcher 与 lookup 都只建一次：按文件数组引用缓存，流式 token 不再重复建索引。
-  const { matcher, lookup } = getArtifactRewriteIndex(files);
+  // 没有产物表（文件预览）时只走 baseUrl 解析，不做「裸文件名变链接」的猜测。
+  const index = files?.length ? getArtifactRewriteIndex(files) : null;
+  const matcher = index?.matcher ?? null;
+  const lookup = index?.lookup ?? new Map<string, CHAT.TFile>();
 
   return source
     .split(CODE_FENCE_SEGMENT_PATTERN)
@@ -411,7 +441,11 @@ export function rewriteMarkdownArtifactRefs(
       const withLinks = segment.replace(
         MARKDOWN_LINK_OR_IMAGE_PATTERN,
         (full, prefix: string, href: string, suffix: string) => {
-          const resolved = resolveMarkdownArtifactHrefWithLookup(href, lookup);
+          const resolved = resolveMarkdownArtifactHrefWithLookup(
+            href,
+            lookup,
+            baseUrl
+          );
           if (!resolved || resolved === href) {
             return full;
           }
