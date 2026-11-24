@@ -40,7 +40,7 @@ public class SessionWorkingMemoryReplaceAtomicityTest {
                 + "'react', 1, 1, 1, 10, 0)");
 
         SessionWorkingMemoryServiceImpl target = new SessionWorkingMemoryServiceImpl(
-                new JdbcTurnDao(jdbc), new FailingMessageDao());
+                new JdbcTurnDao(jdbc), new FailingMessageDao(), null);
         DataSourceTransactionManager transactionManager = new DataSourceTransactionManager(dataSource);
         TransactionInterceptor interceptor = new TransactionInterceptor(
                 transactionManager, new AnnotationTransactionAttributeSource());
@@ -124,11 +124,6 @@ public class SessionWorkingMemoryReplaceAtomicityTest {
         @Override
         public int batchInsertMessages(List<WorkingMemoryMessage> records) {
             throw new IllegalStateException("simulated message insert failure");
-        }
-
-        @Override
-        public int clearProviderStateByRunId(Long runId) {
-            return 0;
         }
 
         @Override
