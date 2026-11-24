@@ -5,12 +5,13 @@
 注意：路径参数 file_id 当前实际传的是 request_id（历史兼容）。
 """
 
+import hashlib
 import mimetypes
 import os
 import re
 from urllib.parse import quote, unquote
 
-from fastapi import APIRouter, File, Form, UploadFile
+from fastapi import APIRouter, File, Form, Request, UploadFile
 from fastapi.responses import JSONResponse, Response, FileResponse
 
 from cute_tool.model.protocal import (
@@ -75,6 +76,28 @@ def _build_html_preview_content(file_path: str, file_name: str) -> bytes | None:
         return None
     preview = _inject_three_runtime(html)
     return preview.encode("utf-8") if preview != html else None
+
+
+def _build_file_etag(stat_result: os.stat_result) -> str:
+    """与 Starlette FileResponse 一致的 ETag：mtime + size。"""
+    base = f"{stat_result.st_mtime}-{stat_result.st_size}"
+    digest = hashlib.md5(base.encode(), usedforsecurity=False).hexdigest()
+    return f'"{digest}"'
+
+
+def _if_none_match_hits(if_none_match: str | None, etag: str) -> bool:
+    """判断 If-None-Match 是否命中；兼容弱校验前缀与多值列表。"""
+    if not if_none_match:
+        return False
+    for candidate in if_none_match.split(","):
+        candidate = candidate.strip()
+        if candidate == "*":
+            return True
+        if candidate.startswith("W/"):
+            candidate = candidate[2:]
+        if candidate == etag:
+            return True
+    return False
 
 
 async def _get_file_info_by_request_and_name(request_id: str, raw_file_name: str):
@@ -263,8 +286,13 @@ async def download_file(file_id: str, file_name: str):
 
 
 @router.get("/preview/{file_id}/{file_name:path}")
-async def preview_file(file_id: str, file_name: str):
-    """浏览器内联预览；md 强制 text/markdown，未知类型走 attachment。"""
+async def preview_file(request: Request, file_id: str, file_name: str):
+    """浏览器内联预览；md 强制 text/markdown，未知类型走 attachment。
+
+    响应带 ETag 且 `Cache-Control: no-cache`：浏览器每次复用前都会回来校验，
+    命中时只回 304，不必重传整个文件；文件被重新生成时 mtime/size 变化会
+    产生新 ETag，因此不会读到旧内容。
+    """
     # TODO 目前 file_id 实际上是 request_id，后续统一修改
     file_info, file_name = await _get_file_info_by_request_and_name(file_id, file_name)
     if not file_info or not os.path.exists(file_info.file_path):
@@ -295,7 +323,21 @@ async def preview_file(file_id: str, file_name: str):
         "Access-Control-Allow-Origin": "*",
         "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, OPTIONS",
         "Access-Control-Allow-Headers": "Content-Type, Authorization",
+        "Cache-Control": "private, no-cache",
     }
+    try:
+        etag = _build_file_etag(os.stat(file_info.file_path))
+    except OSError:
+        etag = None
+    if etag:
+        common_headers["ETag"] = etag
+        # 带 Range 的请求（pdf.js 分段拉取）必须走 206 分支：
+        # 这里若回 304，调用方拿不到任何分段，等于把刚接通的流式加载打回去。
+        has_range = bool(request.headers.get("range"))
+        if not has_range and _if_none_match_hits(
+            request.headers.get("if-none-match"), etag
+        ):
+            return Response(status_code=304, headers=common_headers)
     if lower_name.endswith((".html", ".htm")):
         # Agent 生成的 HTML 需要直接操作宿主页面的输入框和发送动作。
         common_headers["Content-Security-Policy"] = (

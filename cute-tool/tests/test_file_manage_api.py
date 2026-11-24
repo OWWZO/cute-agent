@@ -139,6 +139,93 @@ class FileManageApiTest(unittest.TestCase):
             if os.path.exists(file_path):
                 os.remove(file_path)
 
+    def test_should_return_304_when_if_none_match_matches(self):
+        with tempfile.NamedTemporaryFile(
+            "w", encoding="utf-8", suffix=".md", delete=False
+        ) as temp_file:
+            temp_file.write("# 缓存文件\n")
+            file_path = temp_file.name
+
+        try:
+            file_info = SimpleNamespace(file_path=file_path)
+            with patch(
+                "cute_tool.api.file_manage.FileInfoOp.get_by_file_id",
+                new=AsyncMock(return_value=file_info),
+            ):
+                first = self.client.get(
+                    "/v1/file_tool/preview/session-005/report.md"
+                )
+                second = self.client.get(
+                    "/v1/file_tool/preview/session-005/report.md",
+                    headers={"If-None-Match": first.headers["etag"]},
+                )
+
+            self.assertEqual(200, first.status_code)
+            self.assertEqual("# 缓存文件", first.text.strip())
+            self.assertEqual("private, no-cache", first.headers["cache-control"])
+            self.assertEqual(first.headers["etag"], second.headers["etag"])
+            self.assertEqual(304, second.status_code)
+            self.assertEqual("", second.text)
+        finally:
+            if os.path.exists(file_path):
+                os.remove(file_path)
+
+    def test_should_return_200_when_if_none_match_is_stale(self):
+        with tempfile.NamedTemporaryFile(
+            "w", encoding="utf-8", suffix=".md", delete=False
+        ) as temp_file:
+            temp_file.write("# 新内容\n")
+            file_path = temp_file.name
+
+        try:
+            file_info = SimpleNamespace(file_path=file_path)
+            with patch(
+                "cute_tool.api.file_manage.FileInfoOp.get_by_file_id",
+                new=AsyncMock(return_value=file_info),
+            ):
+                response = self.client.get(
+                    "/v1/file_tool/preview/session-006/report.md",
+                    headers={"If-None-Match": '"stale-etag"'},
+                )
+
+            self.assertEqual(200, response.status_code)
+            self.assertEqual("# 新内容", response.text.strip())
+        finally:
+            if os.path.exists(file_path):
+                os.remove(file_path)
+
+    def test_should_serve_partial_content_even_when_etag_matches(self):
+        with tempfile.NamedTemporaryFile(
+            "wb", suffix=".pdf", delete=False
+        ) as temp_file:
+            temp_file.write(b"%PDF-1.4" + b"0" * 2048)
+            file_path = temp_file.name
+
+        try:
+            file_info = SimpleNamespace(file_path=file_path)
+            with patch(
+                "cute_tool.api.file_manage.FileInfoOp.get_by_file_id",
+                new=AsyncMock(return_value=file_info),
+            ):
+                first = self.client.get(
+                    "/v1/file_tool/preview/session-007/report.pdf"
+                )
+                ranged = self.client.get(
+                    "/v1/file_tool/preview/session-007/report.pdf",
+                    headers={
+                        "Range": "bytes=0-1023",
+                        "If-None-Match": first.headers["etag"],
+                    },
+                )
+
+            # 分段请求必须拿 206 + 数据，不能被 304 吞掉。
+            self.assertEqual(206, ranged.status_code)
+            self.assertEqual(1024, len(ranged.content))
+            self.assertEqual("bytes 0-1023/2056", ranged.headers["content-range"])
+        finally:
+            if os.path.exists(file_path):
+                os.remove(file_path)
+
     def test_should_preview_glb_as_inline_gltf_binary(self):
         with tempfile.NamedTemporaryFile(
             "wb", suffix=".glb", delete=False
