@@ -264,10 +264,43 @@ abstract class AbstractToolInvocationProjector implements ToolInvocationProjecto
                 && Integer.valueOf(ExecutionLedgerConstants.STATUS_RUNNING).equals(invocation.getStatus());
         response.put("isFinal", !running);
         response.put("finish", !running);
-        if (running) {
-            response.put("status", "running");
+        // 必须写出真实终态：前端 resolveTaskToolStatus 读不到 failed/error 时会兜底成 ok，
+        // 于是「写入失败」的历史卡片刷新后变成「成功但内容为空」。
+        // WAITING_INPUT 刻意不映射：HITL 卡片由专用 projector 决定自己的状态。
+        String replayStatus = replayStatusOf(invocation == null ? null : invocation.getStatus());
+        if (replayStatus != null) {
+            response.put("status", replayStatus);
+        }
+        // 失败/超时把错误原文也带到信封上：前端错误态与 tooltip 都读这个字段。
+        if (invocation != null && StringUtils.isNotBlank(invocation.getErrorMsg())) {
+            response.put("errorMsg", invocation.getErrorMsg());
         }
         return response;
+    }
+
+    /**
+     * 账本状态 → 前端线协议状态。
+     * <p>超时归入 failed（前端只区分成功/失败/取消/运行中），
+     * 用户停止映射为 cancelled，与实时链路保持一致。</p>
+     */
+    private static String replayStatusOf(Integer status) {
+        if (status == null) {
+            return null;
+        }
+        if (status == ExecutionLedgerConstants.STATUS_RUNNING) {
+            return "running";
+        }
+        if (status == ExecutionLedgerConstants.STATUS_SUCCESS) {
+            return "success";
+        }
+        if (status == ExecutionLedgerConstants.STATUS_FAILED
+                || status == ExecutionLedgerConstants.STATUS_TIMEOUT) {
+            return "failed";
+        }
+        if (status == ExecutionLedgerConstants.STATUS_STOPPED) {
+            return "cancelled";
+        }
+        return null;
     }
 
     private void decorateToolPayload(Map<String, Object> target, ToolInvocationView invocation) {

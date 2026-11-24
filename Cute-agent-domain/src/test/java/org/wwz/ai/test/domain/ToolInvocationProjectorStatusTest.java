@@ -8,6 +8,7 @@ import org.wwz.ai.domain.agent.ledger.model.tooloutput.CanvasPublishToolOutput;
 import org.wwz.ai.domain.agent.ledger.model.tooloutput.DataAnalysisToolOutput;
 import org.wwz.ai.domain.agent.ledger.replay.projector.impl.CanvasPublishToolInvocationProjector;
 import org.wwz.ai.domain.agent.ledger.replay.projector.impl.DataAnalysisToolInvocationProjector;
+import org.wwz.ai.domain.agent.ledger.replay.projector.impl.DefaultToolInvocationProjector;
 import org.wwz.ai.domain.agent.ledger.replay.projector.impl.FileToolInvocationProjector;
 import org.wwz.ai.domain.agent.runtime.stream.AgentStreamAccumulator;
 
@@ -119,6 +120,91 @@ public class ToolInvocationProjectorStatusTest {
         Map<String, Object> envelope = castMap(events.get(0).getResultMap());
         Assert.assertEquals("tool_result", envelope.get("messageType"));
         Assert.assertEquals("已写入 report.md", castMap(envelope.get("toolResult")).get("toolResult"));
+    }
+
+    /**
+     * 回归：失败调用的回放信封必须带 status=failed 与 errorMsg。
+     * <p>旧实现只写 running，前端读不到 failed 会兜底成 ok，
+     * 表现为「写入失败」的卡片刷新后变成成功但内容为空。</p>
+     */
+    @Test
+    public void failedInvocationEnvelopeCarriesFailedStatusAndError() {
+        ToolInvocationView invocation = ToolInvocationView.builder()
+                .toolCallId("call-write-fail")
+                .toolName("workspace_write")
+                .status(org.wwz.ai.domain.agent.ledger.model.ExecutionLedgerConstants.STATUS_FAILED)
+                .errorMsg("path is required")
+                .build();
+
+        List<ProjectedReplayEvent> events = new DefaultToolInvocationProjector()
+                .project(invocation, List.of(), new AgentStreamAccumulator());
+
+        Map<String, Object> envelope = castMap(events.get(0).getResultMap());
+        Assert.assertEquals("failed", envelope.get("status"));
+        Assert.assertEquals("path is required", envelope.get("errorMsg"));
+        Assert.assertEquals(
+                "path is required",
+                castMap(envelope.get("toolResult")).get("toolResult"));
+    }
+
+    @Test
+    public void timeoutInvocationMapsToFailedStatus() {
+        ToolInvocationView invocation = ToolInvocationView.builder()
+                .toolCallId("call-timeout")
+                .toolName("workspace_read")
+                .status(org.wwz.ai.domain.agent.ledger.model.ExecutionLedgerConstants.STATUS_TIMEOUT)
+                .errorMsg("read timed out")
+                .build();
+
+        List<ProjectedReplayEvent> events = new DefaultToolInvocationProjector()
+                .project(invocation, List.of(), new AgentStreamAccumulator());
+
+        Assert.assertEquals("failed", castMap(events.get(0).getResultMap()).get("status"));
+    }
+
+    @Test
+    public void stoppedInvocationMapsToCancelledStatus() {
+        ToolInvocationView invocation = ToolInvocationView.builder()
+                .toolCallId("call-stopped")
+                .toolName("bash")
+                .status(org.wwz.ai.domain.agent.ledger.model.ExecutionLedgerConstants.STATUS_STOPPED)
+                .build();
+
+        List<ProjectedReplayEvent> events = new DefaultToolInvocationProjector()
+                .project(invocation, List.of(), new AgentStreamAccumulator());
+
+        Assert.assertEquals("cancelled", castMap(events.get(0).getResultMap()).get("status"));
+    }
+
+    @Test
+    public void successfulInvocationEnvelopeCarriesSuccessStatus() {
+        ToolInvocationView invocation = ToolInvocationView.builder()
+                .toolCallId("call-write-ok")
+                .toolName("workspace_write")
+                .status(org.wwz.ai.domain.agent.ledger.model.ExecutionLedgerConstants.STATUS_SUCCESS)
+                .build();
+
+        List<ProjectedReplayEvent> events = new DefaultToolInvocationProjector()
+                .project(invocation, List.of(), new AgentStreamAccumulator());
+
+        Map<String, Object> envelope = castMap(events.get(0).getResultMap());
+        Assert.assertEquals("success", envelope.get("status"));
+        Assert.assertNull(envelope.get("errorMsg"));
+    }
+
+    /** WAITING_INPUT 不映射，交给 HITL 专用 projector，避免误改提问卡状态。 */
+    @Test
+    public void waitingInputIsNotMappedInGenericEnvelope() {
+        ToolInvocationView invocation = ToolInvocationView.builder()
+                .toolCallId("call-waiting")
+                .toolName("ask_user_question")
+                .status(org.wwz.ai.domain.agent.ledger.model.ExecutionLedgerConstants.STATUS_WAITING_INPUT)
+                .build();
+
+        List<ProjectedReplayEvent> events = new DefaultToolInvocationProjector()
+                .project(invocation, List.of(), new AgentStreamAccumulator());
+
+        Assert.assertNull(castMap(events.get(0).getResultMap()).get("status"));
     }
 
     @SuppressWarnings("unchecked")
