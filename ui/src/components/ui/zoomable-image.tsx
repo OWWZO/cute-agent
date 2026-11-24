@@ -61,7 +61,7 @@ export function ZoomableImage({
       </button>
 
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="max-w-[96vw] border-0 bg-transparent p-0 shadow-none">
+        <DialogContent className="w-fit max-w-[96vw] place-items-center border-0 bg-transparent p-0 shadow-none sm:max-w-[96vw]">
           <DialogTitle className="sr-only">{alt}</DialogTitle>
           <img
             src={src}
