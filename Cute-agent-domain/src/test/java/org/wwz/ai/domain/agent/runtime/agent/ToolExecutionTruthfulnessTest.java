@@ -35,4 +35,101 @@ public class ToolExecutionTruthfulnessTest {
         Assert.assertEquals(Boolean.TRUE, normalized.getFailed());
         Assert.assertNotNull(normalized.getErrorMsg());
     }
+
+    @Test
+    public void decimalContaining403IsNotHttp403() {
+        assertNotFailed(Map.of("ok", Boolean.TRUE, "metrics", Map.of("sharpe", 1.94034)));
+    }
+
+    @Test
+    public void lineNumberContaining403IsNotHttp403() {
+        assertNotFailed(Map.of("ok", Boolean.TRUE, "content", "403 | borderWidth:2"));
+    }
+
+    @Test
+    public void counterContaining403IsNotHttp403() {
+        assertNotFailed(Map.of("ok", Boolean.TRUE, "stdout", "unique 403 raw bytes"));
+    }
+
+    @Test
+    public void hashContaining403IsNotHttp403() {
+        assertNotFailed(Map.of("ok", Boolean.TRUE, "data", "a8a40369308a6517"));
+    }
+
+    @Test
+    public void bareMetaStatusIsNotHttp403() {
+        assertNotFailed(Map.of("ok", Boolean.TRUE, "stdout", "meta:403"));
+    }
+
+    @Test
+    public void httpVersionResponseLineIsHttp403() {
+        assertFailed(Map.of("ok", Boolean.TRUE, "message", "HTTP/1.1 403 Forbidden"));
+    }
+
+    @Test
+    public void plainHttp403IsHttp403() {
+        assertFailed(Map.of("ok", Boolean.TRUE, "error", "HTTP 403 Forbidden"));
+    }
+
+    @Test
+    public void structuredStatusCodeIsHttp403() {
+        assertFailed(Map.of("status", 403));
+    }
+
+    @Test
+    public void rawJsonStatusIsHttp403() {
+        assertFailedRaw("{\"status\":403}");
+    }
+
+    @Test
+    public void rawStatusTextIsHttp403() {
+        assertFailedRaw("status: 403");
+    }
+
+    @Test
+    public void rawHttpResponseLineIsHttp403() {
+        assertFailedRaw("HTTP/1.1 403 Forbidden");
+    }
+
+    @Test
+    public void pageTitleContaining403IsNotHttp403() {
+        assertNotFailedRaw("\"title\":\"# 403\"");
+    }
+
+    @Test
+    public void curlRaw403WithAccessDeniedIsHttp403() {
+        assertFailed(Map.of("ok", Boolean.TRUE, "stdout",
+                "https://x 403 text/html 400  Access Denied"));
+    }
+
+    @Test
+    public void accessDeniedWithout403IsNotHttp403() {
+        assertNotFailed(Map.of("ok", Boolean.TRUE, "stdout", "Access Denied"));
+    }
+
+    private static void assertFailed(Map<String, Object> data) {
+        ToolResultPayload normalized = ToolExecutionPipeline.normalizeToolResultPayload(
+                null, "tool", ToolResultPayload.fromData(data));
+        Assert.assertEquals(Boolean.TRUE, normalized.getFailed());
+        Assert.assertNotNull(normalized.getErrorMsg());
+    }
+
+    private static void assertNotFailed(Map<String, Object> data) {
+        ToolResultPayload normalized = ToolExecutionPipeline.normalizeToolResultPayload(
+                null, "tool", ToolResultPayload.fromData(data));
+        Assert.assertNotEquals(Boolean.TRUE, normalized.getFailed());
+    }
+
+    private static void assertFailedRaw(String raw) {
+        ToolResultPayload normalized = ToolExecutionPipeline.normalizeToolResultPayload(
+                null, "tool", ToolResultPayload.fromData(raw));
+        Assert.assertEquals(Boolean.TRUE, normalized.getFailed());
+        Assert.assertNotNull(normalized.getErrorMsg());
+    }
+
+    private static void assertNotFailedRaw(String raw) {
+        ToolResultPayload normalized = ToolExecutionPipeline.normalizeToolResultPayload(
+                null, "tool", ToolResultPayload.fromData(raw));
+        Assert.assertNotEquals(Boolean.TRUE, normalized.getFailed());
+    }
 }

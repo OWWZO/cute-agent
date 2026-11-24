@@ -628,6 +628,9 @@ final class ToolExecutionPipeline {
             if (Boolean.FALSE.equals(map.get("ok"))) {
                 return "tool result ok=false";
             }
+            if (is403Status(map.get("status"))) {
+                return "tool result reports HTTP 403";
+            }
             for (Object value : map.values()) {
                 String nested = toolFailureSignal(value, null);
                 if (nested != null) {
@@ -656,7 +659,7 @@ final class ToolExecutionPipeline {
         if (text.startsWith("MCP_COOLDOWN:")) {
             return text;
         }
-        if (lower.contains("403") || lower.contains("forbidden")) {
+        if (looksLikeHttp403(text, lower)) {
             return "tool result reports HTTP 403";
         }
         if (lower.contains("connection failed") || text.contains("连接失败")) {
@@ -667,6 +670,25 @@ final class ToolExecutionPipeline {
             return "tool result reports pytest was not executed";
         }
         return null;
+    }
+
+    private static final Pattern HTTP_403 = Pattern.compile("(?i)\\bhttp(?:/[\\d.]+)?[\\s:]*403\\b");
+    private static final Pattern STATUS_403 = Pattern.compile("(?i)\\bstatus[\"']?\\s*[:=]\\s*[\"']?403\\b");
+    private static final Pattern FORBIDDEN_403 = Pattern.compile("(?i)\\b403\\s+forbidden\\b");
+
+    /** 正文里的裸数字 403 不等于 HTTP 403；只有带协议/状态字段/原因短语才算失败。 */
+    private static boolean looksLikeHttp403(String text, String lower) {
+        return HTTP_403.matcher(text).find()
+                || STATUS_403.matcher(text).find()
+                || FORBIDDEN_403.matcher(text).find()
+                || (text.contains("403") && lower.contains("access denied"));
+    }
+
+    private static boolean is403Status(Object value) {
+        if (value instanceof Number number) {
+            return number.intValue() == 403;
+        }
+        return "403".equals(StringUtils.trim(value == null ? null : String.valueOf(value)));
     }
 
     private ToolExecutionOutcome finalizeOutcome(ToolCall command, ToolExecutionOutcome outcome) {
