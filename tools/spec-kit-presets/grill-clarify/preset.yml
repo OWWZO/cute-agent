@@ -1,0 +1,29 @@
+schema_version: "1.0"
+
+preset:
+  id: grill-clarify
+  name: Grill Clarify
+  version: 1.0.0
+  description: >-
+    Replace the spec-kit clarify command with a grilling-style decision-tree
+    interview. The agent grills the user in rounds until the design tree is
+    settled, then writes the spec once, after explicit confirmation.
+  author: local
+  license: MIT
+
+requires:
+  speckit_version: ">=1.4.0"
+
+provides:
+  templates:
+    - type: "command"
+      name: "speckit.clarify"
+      file: "commands/speckit.clarify.md"
+      description: "Grill the user through the spec decision tree, then encode settled decisions in one pass."
+      replaces: "speckit.clarify"
+      strategy: "replace"
+
+tags:
+  - clarify
+  - grilling
+  - interview
