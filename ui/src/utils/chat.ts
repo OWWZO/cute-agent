@@ -825,6 +825,12 @@ function findSubAgentProgressTarget(
  * 处理总结阶段的流式增量文本（agent_stream）。
  * 多智能体模式下先写入临时 conclusion，等待最终 result 覆盖。
  */
+/**
+ * 助手正文先留在 conclusion，而本轮工具卡会按 tool_call_delta 立即插进时间线。
+ * 记录开段时所在组的长度，封口时把正文插回该位置，避免中间回复落到工具卡之后。
+ */
+const assistantStreamAnchor = new WeakMap<object, number>();
+
 function handleAgentStreamMessage(
   eventData: MESSAGE.EventData,
   currentChat: CHAT.ChatItem,
@@ -878,6 +884,9 @@ function handleAgentStreamMessage(
       },
     } as unknown as CHAT.Task;
     currentChat.conclusion = segment;
+    const startGroup =
+      taskIndex >= 0 ? currentChat.multiAgent?.tasks?.[taskIndex] : undefined;
+    assistantStreamAnchor.set(segment, startGroup ? startGroup.length : 0);
     if (!isFinalSnapshot) {
       // 首帧增量已就位，后续帧走追加
       return;
@@ -916,10 +925,34 @@ function handleAgentStreamMessage(
         targetGroupIndex >= 0
           ? currentChat.multiAgent.tasks[targetGroupIndex]
           : undefined;
+      const sealed = segment as unknown as MESSAGE.Task;
       if (targetGroup) {
-        targetGroup.push(segment as unknown as MESSAGE.Task);
+        // 同一个 isFinal 快照可能重复投递。同 messageId 的段只保留一份，
+        // 用最新快照原位更新，避免时间线出现两条一模一样的助手回复。
+        const existing = targetGroup.find(
+          (item) =>
+            item &&
+            item.messageType === "agent_stream" &&
+            item.messageId === sealed.messageId
+        );
+        if (existing) {
+          existing.result = sealed.result;
+          existing.resultMap = {
+            ...(existing.resultMap || {}),
+            ...(sealed.resultMap || {}),
+          };
+          existing.finish = true;
+          existing.isFinal = true;
+        } else {
+          const anchor = assistantStreamAnchor.get(segment);
+          if (typeof anchor === "number" && anchor >= 0 && anchor <= targetGroup.length) {
+            targetGroup.splice(anchor, 0, sealed);
+          } else {
+            targetGroup.push(sealed);
+          }
+        }
       } else {
-        currentChat.multiAgent.tasks.push([segment as unknown as MESSAGE.Task]);
+        currentChat.multiAgent.tasks.push([sealed]);
       }
       currentChat.conclusion = undefined;
     }
@@ -1058,6 +1091,11 @@ function handleLlmRetryMessage(
       : Number.isFinite(attempt) && Number.isFinite(maxAttempts) && maxAttempts > 0
         ? `模型请求失败，正在重试（第 ${attempt}/${maxAttempts} 次）…`
         : "模型请求失败，正在重试…";
+  // 重试代表上一次尝试的流式正文作废。不清空的话，新 attempt 的 delta 会
+  // 追加在旧文本后面，最终显示成重复的两段回复。已封口的段在 tasks 里，不受影响。
+  if (currentChat.conclusion?.messageType === "agent_stream") {
+    currentChat.conclusion = undefined;
+  }
   currentChat.tip = message;
 }
 

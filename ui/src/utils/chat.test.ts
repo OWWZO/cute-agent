@@ -3541,6 +3541,88 @@ describe("chat agent_stream 行模型（对齐 ZCode）", () => {
     expect(sealed?.isFinal).toBe(true);
   });
 
+  it("同一 isFinal 快照重复投递只保留一条助手回复", () => {
+    const chat = createChat();
+    combineData(createStreamEvent("我先查组件目录", true, true, "round-1"), chat);
+    combineData(createStreamEvent("我先查组件目录", true, true, "round-1"), chat);
+
+    const rows = chat.multiAgent.tasks
+      .flat()
+      .filter((row) => row.messageType === "agent_stream");
+    expect(rows).toHaveLength(1);
+  });
+
+  it("中间轮助手回复封口时插在本轮工具卡之前", () => {
+    const chat = createChat();
+    combineData(createStreamEvent("我先查组件目录", false, true, "round-1"), chat);
+    combineData(
+      {
+        messageType: "task",
+        messageId: "stream-tool-1",
+        taskId: "stream-task-1",
+        taskOrder: 1,
+        messageOrder: 1,
+        resultMap: {
+          requestId: "req-row-1",
+          messageId: "stream-tool-1",
+          messageType: "tool_call_delta",
+          messageTime: "1714041609100",
+          finish: false,
+          isFinal: false,
+          resultMap: {
+            messageType: "tool_call_delta",
+            isFinal: false,
+            status: "streaming",
+            toolName: "code_execute",
+            toolCallId: "stream-tool-1",
+            streamToolKey: "stream-tool-1",
+            argumentsText: '{"code":"1',
+            argumentsRaw: '{"code":"1',
+          },
+        },
+      } as unknown as MESSAGE.EventData,
+      chat
+    );
+    combineData(createStreamEvent("我先查组件目录", true, true, "round-1"), chat);
+
+    const kinds = chat.multiAgent.tasks.flat().map((row) => row.messageType);
+    expect(kinds).toEqual(["agent_stream", "tool_call"]);
+  });
+
+  it("llm_retry 清空未完成的流式正文，避免与新 attempt 重复", () => {
+    const chat = createChat();
+    combineData(createStreamEvent("第一段正文", false, true, "round-x"), chat);
+    expect(chat.conclusion?.result).toBe("第一段正文");
+
+    combineData(
+      {
+        messageType: "task",
+        messageId: "retry-1",
+        taskId: "stream-task-1",
+        messageOrder: 2,
+        resultMap: {
+          messageType: "llm_retry",
+          isFinal: false,
+          resultMap: {
+            attempt: 2,
+            maxAttempts: 3,
+            message: "模型请求失败，正在重试（第 2/3 次）…",
+          },
+        },
+      } as unknown as MESSAGE.EventData,
+      chat
+    );
+
+    expect(chat.conclusion).toBeUndefined();
+
+    combineData(createStreamEvent("第一段正文", true, true, "round-x"), chat);
+    const rows = chat.multiAgent.tasks
+      .flat()
+      .filter((row) => row.messageType === "agent_stream");
+    expect(rows).toHaveLength(1);
+    expect(rows[0].result).toBe("第一段正文");
+  });
+
   it("终轮发言留在结论区，不进时间线", () => {
     const chat = createChat();
     combineData(createStreamEvent("]]>openui:content\nroot = Col([])", true, false, "round-2"), chat);
