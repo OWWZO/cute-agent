@@ -35,7 +35,8 @@ public class WorkspaceEditTool extends AbstractWorkspacePathTool {
                         + "- old_string 必须在文件中唯一；若不唯一，请扩大上下文，或设 replace_all=true。\n"
                         + "- replace_all 适合重命名变量等批量替换。\n"
                         + "- 优先编辑已有文件；不要用本工具创建新文件（新建请用 workspace_write）。\n"
-                        + "- old_string 与 new_string 不能相同。"
+                        + "- old_string 与 new_string 不能相同。\n"
+                        + "- new_string 按字面写入，不解析反斜杠转义；需要换行请直接写真实换行。"
         );
     }
 

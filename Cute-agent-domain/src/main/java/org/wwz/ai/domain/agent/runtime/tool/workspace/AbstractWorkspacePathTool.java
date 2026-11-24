@@ -47,7 +47,7 @@ public abstract class AbstractWorkspacePathTool implements BaseTool {
     protected Path requireAllowedPath(Map<String, Object> params, AgentContext context) {
         Object pathValue = params.containsKey("path") ? params.get("path") : params.get("file_path");
         if (pathValue == null || String.valueOf(pathValue).isBlank()) {
-            throw new WorkspaceAccessException("path is required");
+            throw new WorkspaceAccessException(missingPathMessage(params, "[path] or [file_path]"));
         }
         return workspaceService.resolveAllowedPath(requireWorkspaceRoot(context), String.valueOf(pathValue).trim());
     }
@@ -55,9 +55,13 @@ public abstract class AbstractWorkspacePathTool implements BaseTool {
     protected Path requireWritablePath(Map<String, Object> params, AgentContext context) {
         Object pathValue = params.get("path");
         if (pathValue == null || String.valueOf(pathValue).isBlank()) {
-            throw new WorkspaceAccessException("path is required");
+            throw new WorkspaceAccessException(missingPathMessage(params, "[path]"));
         }
         return workspaceService.resolveWritablePath(requireWorkspaceRoot(context), String.valueOf(pathValue).trim());
+    }
+
+    private static String missingPathMessage(Map<String, Object> params, String required) {
+        return "path is required (received keys: " + params.keySet() + "; required: " + required + ")";
     }
 
     /**

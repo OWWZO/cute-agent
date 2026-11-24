@@ -29,6 +29,8 @@ public class WorkspaceWriteTool extends AbstractWorkspacePathTool {
         return withWorkspaceHint(
                 "向会话工作区写入文本文件。会覆盖已存在文件。"
                         + "path 可为绝对路径或相对工作区根的相对路径。"
+                        + "单次 content 建议不超过 12,000 字符；更大的脚本请拆成多个文件"
+                        + "（数据、引擎、报告模板分开）分别写入，不要把 HTML/CSS/JS 全部内嵌在一个文件里。"
                         + "优先编辑已有文件而不是新建文档；不要用 shell echo/heredoc 代替本工具。"
         );
     }

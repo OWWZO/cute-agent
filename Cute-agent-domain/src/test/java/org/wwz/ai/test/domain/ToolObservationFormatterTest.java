@@ -160,6 +160,19 @@ public class ToolObservationFormatterTest {
     }
 
     @Test
+    public void emptyListExplainsWorkspaceIsWritable() {
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("ok", Boolean.TRUE);
+        data.put("entries", List.of());
+
+        String projected = ToolObservationFormatter.format("workspace_list", data);
+
+        Assert.assertEquals(
+                "（空目录）会话刚开始时工作区是空的，可以直接写入文件，不需要反复列目录确认。",
+                projected);
+    }
+
+    @Test
     public void editKeepsDiffAndDropsCharCounts() {
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("ok", Boolean.TRUE);
