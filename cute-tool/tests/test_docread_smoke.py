@@ -10,7 +10,7 @@ import pytest
 
 
 @pytest.mark.asyncio
-async def test_csv_excel_word_pdf_html_md_text_smoke():
+async def test_csv_excel_word_pdf_html_smoke():
     from openpyxl import Workbook
     from docx import Document
     import fitz
@@ -20,11 +20,7 @@ async def test_csv_excel_word_pdf_html_md_text_smoke():
         run_excel_reader,
         run_word_reader,
         run_pdf_reader,
-        run_pdf_structure,
-        run_citation_extractor,
         run_html_processor,
-        run_markdown_processor,
-        run_text_processor,
     )
 
     tmp = Path(tempfile.mkdtemp())
@@ -57,11 +53,6 @@ async def test_csv_excel_word_pdf_html_md_text_smoke():
         "<html><head><title>T</title></head><body><p>Hi</p></body></html>",
         encoding="utf-8",
     )
-    md_path = tmp / "a.md"
-    md_path.write_text("# Hello\n\nworld\n", encoding="utf-8")
-    txt_path = tmp / "a.txt"
-    txt_path.write_text("hello world\n", encoding="utf-8")
-
     rid = "test-docread-smoke"
     workspace = {"workspace_root": str(tmp)}
     assert (
@@ -77,28 +68,10 @@ async def test_csv_excel_word_pdf_html_md_text_smoke():
         rid, {"operation": "read", "file_path": str(pdf_path), **workspace}
     )
     assert pdf["success"]
-    struct = await run_pdf_structure(rid, {"file_path": str(pdf_path), **workspace})
-    assert struct["success"] and struct["data"]["page_count"] == 1
-    cites = await run_citation_extractor(
-        rid, {"file_path": str(pdf_path), **workspace}
-    )
-    assert cites["success"]
     assert (
         await run_html_processor(
             rid,
             {"operation": "read", "file_path": str(html_path), **workspace},
-        )
-    )["success"]
-    assert (
-        await run_markdown_processor(
-            rid,
-            {"operation": "read", "file_path": str(md_path), **workspace},
-        )
-    )["success"]
-    assert (
-        await run_text_processor(
-            rid,
-            {"operation": "read", "file_path": str(txt_path), **workspace},
         )
     )["success"]
 

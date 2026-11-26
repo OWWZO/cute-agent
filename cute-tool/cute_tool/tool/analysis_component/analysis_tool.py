@@ -24,15 +24,8 @@ import sqlparse
 from cute_tool.model.context import RequestIdCtx
 from cute_tool.util.log_util import timer
 from cute_tool.tool.analysis_component.schema_data import get_data
-from cute_tool.tool.analysis_component.data_model import (
-    DataModel,
-    Measure,
-    SiblingGroup,
-)
-from cute_tool.tool.analysis_component.insights import (
-    InsightFactoryDict,
-    InsightType,
-)
+from cute_tool.tool.analysis_component.analysis_ops import analyze, transform_data
+from cute_tool.tool.analysis_component.insights import InsightType
 
 
 pd.set_option("display.max_columns", None)
@@ -229,45 +222,12 @@ class InsightTool(Tool):
         measure_type: str,
         analysis_method: str,
     ) -> List[Dict[str, Any]]:
-        if analysis_method in ["Trend", "ChangePoint"]:
-            # 趋势类洞察要求时间列是 datetime；这里按数据接口常见的日期编码长度选择格式。
-            val = df.iloc[0][breakdown]
-            if len(val) == 4:
-                format = "%Y"
-            elif len(val) == 6:
-                format = "%Y%m"
-            elif len(val) == 7:
-                format = "%Y-%m"
-            elif len(val) == 8:
-                format = "%Y%m%d"
-            elif len(val) == 10:
-                format = "%Y-%m-%d"
-            else:
-                format = "%Y-%m-%d"
-            df[breakdown] = pd.to_datetime(df[breakdown], format=format)
-        data_model = DataModel(
-            data=df,
-            measure=Measure(
-                name=measure,
-                column=measure,
-                agg="sum" if measure_type == "quantity" else "max",
-                type=measure_type,
-            ),
-        )
-        # 由统一 InsightFactory 选择具体算法，工具层只负责准备模型输入并序列化结论。
-        breakdown_col = [c for c in data_model.columns if c.name == breakdown][0]
-        sibling_group = SiblingGroup(data=data_model, breakdown=breakdown_col)
-        insight: InsightType = InsightFactoryDict[analysis_method].from_data(
-            sibling_group
-        )
-        return (
-            insight.model_dump(
-                exclude={
-                    "data",
-                }
-            )
-            if insight
-            else {"description": "无分析结论"}
+        return analyze(
+            df=df,
+            breakdown=breakdown,
+            measure=measure,
+            measure_type=measure_type,
+            analysis_method=analysis_method,
         )
 
 
@@ -354,35 +314,13 @@ class DataTransTool(Tool):
         measure_type: str,
         trans_type: str,
     ) -> pd.DataFrame:
-        # 先按指标类型确定聚合方式，再执行单一变换；返回值继续作为下一步工具的 DataFrame 输入。
-        assert trans_type in ["rate", "rank", "increase", "sub_avg"]
-        agg = "sum" if measure_type == "quantity" else "max"
-        if trans_type == "rate":
-            # rate 用分组指标除以全体指标总和，得到各组对整体的占比。
-            df = df.groupby(column).agg({measure: agg}).reset_index()
-            df[f"Rate({measure})"] = df[measure] / df[measure].sum()
-        if trans_type == "increase":
-            # 增长计算必须先按时间/序列列排序，首行没有前值，因此会被 diff 后的 dropna 移除。
-            df = (
-                df.groupby(column)
-                .agg({measure: agg})
-                .sort_values(by=column, ascending=True)
-                .reset_index()
-            )
-            df[f"Increase({measure})"] = df[measure].diff(1)
-            df = df.dropna()
-        if trans_type == "sub_avg":
-            # 与整体均值的差值保留正负方向，供后续洞察识别高于或低于平均水平的分组。
-            df = df.groupby(column).agg({measure: agg}).reset_index()
-            avg = df[measure].sum() / df[measure].size
-            df[f"{measure}-avg"] = df[measure] - avg
-        if trans_type == "rank":
-            # dense 排名让相同指标值共享名次，且不会因为并列产生跳号。
-            df = df.groupby(column).agg({measure: agg}).reset_index()
-            df[f"Rank({measure})"] = (
-                df[measure].rank(ascending=False, method="dense").astype(int)
-            )
-        return df
+        return transform_data(
+            df=df,
+            column=column,
+            measure=measure,
+            measure_type=measure_type,
+            trans_type=trans_type,
+        )
 
 
 class FinalAnswerTool(Tool):

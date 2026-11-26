@@ -5,7 +5,7 @@
 
 - ``raise``：上传异常直接抛给调用方（历史路径没有人真的这样用）。
 - ``swallow``：异常吞掉并记日志，``file_info`` 只装成功的（
-  ``direct_code_execution``、``docgen._upload_result``、``docread``、``dataprep``）。
+  ``direct_code_execution``、``docgen._upload_result``、``docread``）。
 - ``warn``：异常吞掉但额外把 ``"文件名: 错误"`` 追加到 ``errors`` 列表，
   由调用方合并进 stderr / summary（``script_runner``）。
 

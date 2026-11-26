@@ -12,7 +12,17 @@ import numpy as np
 from pandas.api.types import is_datetime64_any_dtype, is_numeric_dtype, is_float_dtype
 from pydantic import BaseModel, ConfigDict, Field, computed_field, field_validator
 
-from cute_tool.util.log_util import timer
+try:
+    from cute_tool.util.log_util import timer
+except ImportError:  # 独立运行（沙箱 skill）时退化为无操作装饰器
+    def timer(*args, **kwargs):
+        if args and callable(args[0]) and len(args) == 1 and not kwargs:
+            return args[0]
+
+        def decorate(func):
+            return func
+
+        return decorate
 
 
 class Column(BaseModel):

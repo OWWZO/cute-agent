@@ -285,34 +285,6 @@ async def run_html_processor(request_id: str, params: dict[str, Any]) -> dict[st
     return result
 
 
-async def run_markdown_processor(
-    request_id: str, params: dict[str, Any]
-) -> dict[str, Any]:
-    from cute_tool.tool.docread.markdown_processor import MarkdownProcessorTool
-
-    result = _run_sync_tool(MarkdownProcessorTool(), params, request_id)
-    if result.get("success") and isinstance(result.get("data"), dict):
-        result["data"] = await _maybe_upload_produced_files(
-            request_id, result["data"], _workspace(params)
-        )
-        if "fileInfo" in result["data"]:
-            result["fileInfo"] = result["data"].pop("fileInfo")
-    return result
-
-
-async def run_text_processor(request_id: str, params: dict[str, Any]) -> dict[str, Any]:
-    from cute_tool.tool.docread.text_processor import TextFileProcessorTool
-
-    result = _run_sync_tool(TextFileProcessorTool(), params, request_id)
-    if result.get("success") and isinstance(result.get("data"), dict):
-        result["data"] = await _maybe_upload_produced_files(
-            request_id, result["data"], _workspace(params)
-        )
-        if "fileInfo" in result["data"]:
-            result["fileInfo"] = result["data"].pop("fileInfo")
-    return result
-
-
 async def run_word_reader(request_id: str, params: dict[str, Any]) -> dict[str, Any]:
     from cute_tool.tool.docread.word_reader import WordReaderTool
 
@@ -335,46 +307,6 @@ async def run_pdf_reader(request_id: str, params: dict[str, Any]) -> dict[str, A
         if "fileInfo" in result["data"]:
             result["fileInfo"] = result["data"].pop("fileInfo")
     return result
-
-
-async def run_pdf_structure(request_id: str, params: dict[str, Any]) -> dict[str, Any]:
-    from cute_tool.tool.docread.pdf_research_core import extract_structure
-
-    workspace_root = _workspace(params)
-    clean = _strip_internal(params)
-    fp = clean.get("file_path")
-    if not fp:
-        return _fail("file_path is required")
-    try:
-        path = resolve_input_path(
-            str(fp), request_id=request_id, workspace_root=workspace_root
-        )
-        data = extract_structure(str(path))
-        return _ok(data)
-    except Exception as exc:  # noqa: BLE001
-        logger.warning(f"pdf_structure failed: {exc}")
-        return _fail(str(exc))
-
-
-async def run_citation_extractor(
-    request_id: str, params: dict[str, Any]
-) -> dict[str, Any]:
-    from cute_tool.tool.docread.pdf_research_core import extract_citations
-
-    workspace_root = _workspace(params)
-    clean = _strip_internal(params)
-    fp = clean.get("file_path")
-    if not fp:
-        return _fail("file_path is required")
-    try:
-        path = resolve_input_path(
-            str(fp), request_id=request_id, workspace_root=workspace_root
-        )
-        citations = extract_citations(str(path))
-        return _ok({"citations": citations, "count": len(citations)})
-    except Exception as exc:  # noqa: BLE001
-        logger.warning(f"citation_extractor failed: {exc}")
-        return _fail(str(exc))
 
 
 async def run_image_ocr(request_id: str, params: dict[str, Any]) -> dict[str, Any]:
@@ -406,11 +338,7 @@ RUNNERS = {
     "csv_processor": run_csv_processor,
     "excel_reader": run_excel_reader,
     "html_processor": run_html_processor,
-    "markdown_processor": run_markdown_processor,
-    "text_processor": run_text_processor,
     "word_reader": run_word_reader,
     "pdf_reader": run_pdf_reader,
-    "pdf_structure": run_pdf_structure,
-    "citation_extractor": run_citation_extractor,
     "image_ocr": run_image_ocr,
 }

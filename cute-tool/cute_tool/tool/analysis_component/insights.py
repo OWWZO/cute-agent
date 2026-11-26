@@ -13,7 +13,12 @@ import math
 import os
 import shutil
 import tempfile
-from loguru import logger
+try:
+    from loguru import logger
+except ImportError:  # 沙箱模板未安装 loguru
+    import logging
+
+    logger = logging.getLogger(__name__)
 import numpy as np
 import pandas as pd
 from pydantic import BaseModel, Field, computed_field, field_validator
@@ -25,7 +30,17 @@ from scipy.stats import norm, t, logistic, linregress, pearsonr
 from scipy.signal import find_peaks
 
 from cute_tool.tool.analysis_component.data_model import DataModel, Measure, SiblingGroup, SiblingGroupContainer
-from cute_tool.util.log_util import timer
+try:
+    from cute_tool.util.log_util import timer
+except ImportError:  # 独立运行（沙箱 skill）时退化为无操作装饰器
+    def timer(*args, **kwargs):
+        if args and callable(args[0]) and len(args) == 1 and not kwargs:
+            return args[0]
+
+        def decorate(func):
+            return func
+
+        return decorate
 
 
 def np_type_trans(val):

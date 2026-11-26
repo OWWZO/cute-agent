@@ -65,25 +65,18 @@ class CodeExecutionRequest(BaseModel):
 
     request_id: str = Field(alias="requestId", min_length=1)
     source: str = Field(min_length=1)
-    inputs: Dict[str, Any] = Field(default_factory=dict)
-    file_names: List[str] = Field(default_factory=list, alias="fileNames")
     timeout_seconds: int = Field(default=120, alias="timeoutSeconds", ge=1, le=600)
-    memory_bytes: Optional[int] = Field(
-        default=None, alias="memoryBytes", ge=16 * 1024 * 1024
-    )
-    import_tier: Literal["stdlib", "extended", "unrestricted"] = Field(
-        default="extended", alias="importTier"
-    )
     permission_profile: Literal["analysis", "workspace"] = Field(
         default="workspace", alias="permissionProfile"
     )
-    reset_workspace: bool = Field(default=False, alias="resetWorkspace")
     workspace_file: Optional[str] = Field(default=None, alias="workspaceFile")
     # 会话工作区绝对路径（与 Java skilloutput/{sessionId} 对齐）；缺省时落 cute-tool/skilloutput/{sessionId}
     workspace_root: Optional[str] = Field(default=None, alias="workspaceRoot")
     owner_key: Optional[str] = Field(default=None, alias="ownerKey")
     session_id: Optional[str] = Field(default=None, alias="sessionId")
-    files: List[Dict[str, Any]] = Field(default_factory=list)
+    # skill 库根目录（与 bash 一致）；缺省表示部署未启用 skill 推送。
+    skill_library_root: Optional[str] = Field(default=None, alias="skillLibraryRoot")
+    disabled_skill_names: List[str] = Field(default_factory=list, alias="disabledSkillNames")
 
 
 class FileRequest(BaseModel):

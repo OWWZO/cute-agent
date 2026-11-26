@@ -9,12 +9,27 @@
 
 import sys
 
+import pytest
+
 _ORIGINAL_MODULES: dict = {}
+
+_BACKEND_ENV = "CODE_SANDBOX_BACKEND"
 
 
 def pytest_configure(config):
     _ORIGINAL_MODULES.clear()
     _ORIGINAL_MODULES.update(sys.modules)
+
+
+@pytest.fixture(autouse=True)
+def _isolate_sandbox_backend(monkeypatch):
+    """测试默认走本地后端。
+
+    导入 ``cute_tool.api.tool`` 会触发 ``load_dotenv()``，把开发机 ``.env`` 里的
+    ``CODE_SANDBOX_BACKEND=e2b`` 注入进程；不隔离的话，未显式传 backend 的用例
+    会打到真实云沙箱。需要 e2b 的用例自行 monkeypatch 覆盖。
+    """
+    monkeypatch.setenv(_BACKEND_ENV, "local")
 
 
 def pytest_unconfigure(config):

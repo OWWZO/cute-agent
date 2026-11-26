@@ -1,10 +1,9 @@
 # -*- coding: utf-8 -*-
 """api/tool 路由层契约回归。
 
-这一组测试存在的理由：改动前 8 个 docgen 端点、2 个 file-tool dispatcher
-是逐字复制的，只有一次全量跑过后才会发现某族的 payload 少了一个键，
-或者某族把 400 写成了 200。这里把"路由集合 + 各类响应形状 + 状态码"
-固化下来，让重构后的等价性可被验证。
+这一组测试存在的理由：改动前 docgen 端点、file-tool dispatcher 是逐字复制的，
+只有一次全量跑过后才会发现某族的 payload 少了一个键，或者某族把 400 写成了 200。
+这里把"路由集合 + 各类响应形状 + 状态码"固化下来，让重构后的等价性可被验证。
 
 补丁打在 ``service.RUNNERS`` 表里的 runner 上（路由按名字从该表取值），
 所以这里必须把 runner 名与方法原型对齐。
@@ -17,7 +16,6 @@ from fastapi.testclient import TestClient
 
 from cute_tool.api.tool import (
     _DOCGEN_TOOLS,
-    _post_dataprep,
     _post_docread,
     _tool_params,
     router,
@@ -33,30 +31,28 @@ def _build_client() -> TestClient:
 
 class ToolRouterContractTest(unittest.TestCase):
     def test_all_tool_routes_are_registered(self):
-        """路由集合必须与重构前一致（35 条）。"""
+        """路由集合必须与当前工具集一致。"""
         paths = {route.path for route in router.routes}
         expected = {
-            "/auto_analysis", "/cal_engine", "/chart_generator", "/checklist_generate",
-            "/citation_extractor", "/code_interpreter", "/csv_processor",
-            "/data_aggregate", "/data_clean", "/data_merge", "/data_transform",
-            "/data_validate", "/deepsearch", "/document_generate", "/document_template",
+            "/auto_analysis", "/cal_engine", "/code_interpreter", "/csv_processor",
+            "/deepsearch", "/document_generate", "/document_template",
             "/embedding/text", "/excel_generator", "/excel_reader", "/html_processor",
-            "/image_ocr", "/markdown_processor", "/mragQuery", "/nl2sql", "/pdf_reader",
-            "/pdf_structure", "/script_runner", "/slides_generate", "/sopRecall",
-            "/sql_query", "/table_rag", "/template_filler", "/text_processor",
+            "/image_ocr", "/mragQuery", "/nl2sql", "/pdf_reader",
+            "/script_runner", "/slides_generate", "/sopRecall",
+            "/table_rag", "/template_filler",
             "/theme_designer", "/web_fetch", "/word_reader",
         }
         self.assertEqual(paths, expected)
 
     def test_every_docgen_route_is_registered_in_table(self):
-        """注册表没有登记的 tool_name 会 KeyError；这里确保 8 条路由都在表里。"""
+        """注册表没有登记的 tool_name 会 KeyError；这里确保 6 条路由都在表里。"""
         self.assertEqual(
             sorted(_DOCGEN_TOOLS),
             sorted(
                 [
                     "document_generate", "slides_generate", "excel_generator",
-                    "checklist_generate", "template_filler", "document_template",
-                    "theme_designer", "chart_generator",
+                    "template_filler", "document_template",
+                    "theme_designer",
                 ]
             ),
         )
@@ -169,14 +165,14 @@ class ToolRouterContractTest(unittest.TestCase):
         )
         self.assertEqual(body["data"], {"rows": 1})
 
-    def test_dataprep_failure_uses_400_and_shares_payload_shape(self):
+    def test_docread_failure_uses_400_and_shares_payload_shape(self):
         client = _build_client()
         result = {"success": False, "message": "bad column", "data": None}
         with patch.dict(
-            "cute_tool.tool.dataprep.service.RUNNERS",
-            {"data_clean": AsyncMock(return_value=result)},
+            "cute_tool.tool.docread.service.RUNNERS",
+            {"csv_processor": AsyncMock(return_value=result)},
         ):
-            resp = client.post("/data_clean", json={"requestId": "rid-d"})
+            resp = client.post("/csv_processor", json={"requestId": "rid-d"})
         self.assertEqual(resp.status_code, 400)
         body = resp.json()
         self.assertEqual(body["message"], "bad column")
@@ -187,10 +183,7 @@ class ToolRouterContractTest(unittest.TestCase):
         import asyncio
 
         body = DocgenRequest(requestId="rid-404")
-        for coro in (
-            _post_docread("nope_tool", body),
-            _post_dataprep("nope_tool", body),
-        ):
+        for coro in (_post_docread("nope_tool", body),):
             resp = asyncio.run(coro)
             self.assertEqual(resp.status_code, 404)
 

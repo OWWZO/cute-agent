@@ -86,9 +86,8 @@ class DirectCodeExecutionTest(unittest.IsolatedAsyncioTestCase):
                     source=(
                         "from pathlib import Path\n"
                         "Path('result.txt').write_text('ok', encoding='utf-8')\n"
-                        "print(inputs_value * 2)"
+                        "print(21 * 2)"
                     ),
-                    inputs={"inputs_value": 21},
                 )
             )
 
@@ -436,70 +435,35 @@ class DirectCodeExecutionTest(unittest.IsolatedAsyncioTestCase):
             self.assertNotIn("initialized", captured)
             self.assertFalse((Path(outside_root) / "input").exists())
 
-    async def test_should_not_grant_read_access_to_file_outside_workspace(self):
-        captured = {}
-
-        class FakeExecutor:
-            def __init__(self, policy, *args, **kwargs):
-                captured["policy"] = policy
-
-            def execute(self, *args, **kwargs):
-                return type(
-                    "Result",
-                    (),
-                    {
-                        "stdout": "",
-                        "stderr": "",
-                        "result": None,
-                        "duration_ms": 1,
-                        "returncode": 0,
-                        "stdout_truncated": False,
-                        "stderr_truncated": False,
-                    },
-                )()
-
-            def produced_files(self):
-                return []
-
-            def close(self):
-                pass
-
+    async def test_should_not_create_input_output_or_source_dirs(self):
         with (
-            tempfile.TemporaryDirectory() as workspace_root,
-            tempfile.TemporaryDirectory() as outside_root,
+            tempfile.TemporaryDirectory() as workspace,
             patch.dict(
-                "os.environ",
-                {"CODE_EXECUTION_WORKSPACE_ROOT": workspace_root},
-                clear=False,
+                "os.environ", {"CODE_EXECUTION_WORKSPACE_ROOT": workspace}, clear=False
             ),
             patch(
-                "cute_tool.tool.direct_code_execution.download_all_files_in_path",
-                new=AsyncMock(
-                    return_value=[
-                        {
-                            "file_name": "secret.txt",
-                            "file_path": str(Path(outside_root) / "secret.txt"),
-                        }
-                    ]
-                ),
-            ),
-            patch(
-                "cute_tool.tool.direct_code_execution.PythonSandboxExecutor",
-                FakeExecutor,
+                "cute_tool.tool.direct_code_execution.upload_file_by_path",
+                new=AsyncMock(return_value={"fileName": "result.txt"}),
             ),
         ):
             result = await execute_code(
                 CodeExecutionRequest(
-                    requestId="outside-input",
-                    fileNames=[str(Path(outside_root) / "secret.txt")],
-                    source="answer = 1",
+                    requestId="no-fixed-dirs",
+                    source=(
+                        "from pathlib import Path\n"
+                        "Path('result.txt').write_text('ok', encoding='utf-8')"
+                    ),
                 )
             )
 
         self.assertEqual("ok", result["status"])
-        self.assertNotIn(
-            str(Path(outside_root) / "secret.txt"),
-            captured["policy"].allowed_read_paths,
+        root = Path(workspace)
+        self.assertFalse((root / "input").exists())
+        self.assertFalse((root / "output").exists())
+        self.assertFalse((root / "__last_source__.py").exists())
+        self.assertFalse((root / "__code_execution__.py").exists())
+        self.assertEqual(
+            ["result.txt"], [item["name"] for item in result["producedFiles"]]
         )
 
     async def test_should_allow_explicit_workspace_root_inside_allowed_root(self):

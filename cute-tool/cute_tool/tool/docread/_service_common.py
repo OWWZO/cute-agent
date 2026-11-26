@@ -1,9 +1,9 @@
 # -*- coding: utf-8 -*-
-"""docread / dataprep 共用的 service 协议层。
+"""docread 的 service 协议层。
 
-两个包的 ``service.py`` 各自复制了 5 个私有 helper（``_truncate`` /
-``_workspace`` / ``_strip_internal`` / ``_ok`` / ``_fail``）和截断上限常量，
-AST 比对逐字节相同。这里让两边共用一份，避免某天只改一边。
+原先与 dataprep 共用 5 个私有 helper（``_truncate`` / ``_workspace`` /
+``_strip_internal`` / ``_ok`` / ``_fail``）和截断上限常量；dataprep 下线后
+只服务 docread，保留在此以维持既有导入路径。
 """
 
 import json

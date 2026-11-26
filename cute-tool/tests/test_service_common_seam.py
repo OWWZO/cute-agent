@@ -22,7 +22,7 @@ from cute_tool.util.artifacts import upload_artifacts
 
 class DocreadServiceCommonTest(unittest.TestCase):
     def test_workspace_root_accepts_snake_and_camel(self):
-        # 与原 dataprep/docread._workspace 行为逐字一致：空白输入取到空串而非 None，
+        # 与原 docread._workspace 行为逐字一致：空白输入取到空串而非 None，
         # 调用方把它继续当"无 workspace"用；这里固化这个事实，避免迁移时改成 None
         # 让下游 resolve 路径产生差异。
         self.assertEqual(workspace_root({"workspace_root": "  "}), "")

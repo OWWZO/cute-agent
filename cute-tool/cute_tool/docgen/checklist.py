@@ -1,9 +1,7 @@
 """Shared checklist logic: status/priority styling, stats, source adapters.
 
-Format-agnostic helpers used by every renderer (PDF/DOCX/HTML/Markdown) and
-by the ``checklist_generate`` tool, so a checklist looks and counts the same
-everywhere. This restores — and generalises — the capabilities of the legacy
-``checklist_generator`` tool inside the unified ``docgen`` subsystem.
+Format-agnostic helpers used by every renderer (PDF/DOCX/HTML/Markdown), so a
+checklist looks and counts the same everywhere.
 """
 
 from __future__ import annotations

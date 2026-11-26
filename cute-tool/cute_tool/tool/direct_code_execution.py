@@ -3,8 +3,6 @@
 from __future__ import annotations
 
 import os
-import shutil
-import base64
 import ast
 from pathlib import Path
 
@@ -17,9 +15,13 @@ from cute_tool.tool.python_sandbox_executor import (
     PythonSandboxExecutor,
 )
 from cute_tool.tool.sandbox_backend_config import get_sandbox_backend
+from cute_tool.tool.e2b_skill_sync import (
+    list_enabled_skill_names,
+    resolve_skill_names,
+)
 from cute_tool.tool.e2b_session_sync import SyncResult, snapshot_local_files
 from cute_tool.util.blocking_executor import run_blocking
-from cute_tool.util.file_util import download_all_files_in_path, upload_file_by_path
+from cute_tool.util.file_util import upload_file_by_path
 from cute_tool.util.log_util import stage_timer
 from cute_tool.util.path_safety import is_path_within_root
 
@@ -43,21 +45,14 @@ class WorkspaceRootNotAllowedError(CodeExecutionRequestError):
 
 
 async def execute_code(request: CodeExecutionRequest) -> dict:
-    # 代码执行的生命周期固定为“准备工作区 -> staging 输入 -> 语法检查 -> 沙箱执行 -> 上传产物”。
+    # 代码执行的生命周期固定为“语法检查 -> 沙箱执行 -> 上传产物”。
+    # 工作区就是唯一读写根：不再有 input/、output/ 契约，也不预置任何目录。
     workspace = _workspace_path(request)
-    if request.reset_workspace:
-        _reset_code_execution_dirs(workspace)
-    input_dir = workspace / "input"
-    output_dir = workspace / "output"
-    input_dir.mkdir(parents=True, exist_ok=True)
-    output_dir.mkdir(parents=True, exist_ok=True)
-    _stage_inline_files(workspace, request.files)
+    workspace.mkdir(parents=True, exist_ok=True)
+    output_dir = workspace
     source = _resolve_source(request, workspace)
-    source_file = workspace / "__last_source__.py"
-    source_file.write_text(
-        source.encode("utf-8", errors="replace").decode("utf-8"),
-        encoding="utf-8",
-    )
+    # 只给 __file__ 和 ast.parse 一个稳定的虚拟路径，不落盘。
+    source_file = workspace / "__code_execution__.py"
     try:
         # 先做静态语法检查，语法错误不启动沙箱，也不产生运行时错误的误导信息。
         ast.parse(source, filename=str(source_file))
@@ -77,34 +72,53 @@ async def execute_code(request: CodeExecutionRequest) -> dict:
                 {"line": exc.lineno, "column": exc.offset, "message": exc.msg}
             ],
         )
-    # 裸文件名优先落会话工作区；URL 才下载到 input/。code_interpreter 仍用登记表；code_execution 直接读工作区。
-    with stage_timer(
-        "code_execution", "prepare_inputs", request.request_id
-    ):
-        imported_files = await download_all_files_in_path(
-            request.file_names,
-            str(input_dir),
-            workspace_root=str(workspace),
+
+    skill_library_root = (
+        Path(request.skill_library_root).expanduser().resolve()
+        if request.skill_library_root and str(request.skill_library_root).strip()
+        else None
+    )
+    disabled_skill_names = {
+        str(name).strip()
+        for name in (request.disabled_skill_names or [])
+        if name and str(name).strip()
+    }
+    skill_names, missing_skills = resolve_skill_names(
+        source,
+        skill_library_root,
+        disabled_skill_names,
+    )
+    if missing_skills:
+        available = list_enabled_skill_names(skill_library_root, disabled_skill_names) \
+            if skill_library_root is not None else []
+        return _envelope(
+            request,
+            "error",
+            "SKILL_NOT_FOUND: " + ", ".join(missing_skills)
+            + "; available skills: " + (", ".join(available) or "<none>"),
+            "",
+            "",
+            [],
+            [],
+            str(workspace),
+            error_type="skill_not_found",
+            source_file=str(source_file),
         )
-    imported_files = [
-        item
-        for item in imported_files
-        if item.get("file_path")
-        and is_path_within_root(str(item["file_path"]), workspace)
-    ]
     policy = build_permission_policy(
         profile=request.permission_profile,
         workspace_root=str(workspace),
         output_dir=str(output_dir),
-        input_files=[item for item in imported_files if item.get("file_path")],
+        input_files=[],
     )
     # 权限策略和超时在执行器创建时固化，执行阶段只负责运行代码并收集结果。
     executor = PythonSandboxExecutor(
         policy,
         request.timeout_seconds,
-        request.inputs,
+        {},
         owner_key=request.owner_key or "visitor:anonymous",
         session_id=request.session_id or request.request_id,
+        skill_library_root=skill_library_root,
+        disabled_skill_names=disabled_skill_names,
     )
     execution_result = None
     execution_error = None
@@ -126,7 +140,10 @@ async def execute_code(request: CodeExecutionRequest) -> dict:
             "code_execution", "execute", request.request_id
         ):
             execution_result = await run_blocking(
-                executor.execute, source, source_file=str(logical_source)
+                executor.execute,
+                source,
+                source_file=str(logical_source),
+                skills=skill_names,
             )
         status, error, stdout, stderr = (
             "ok",
@@ -156,12 +173,10 @@ async def execute_code(request: CodeExecutionRequest) -> dict:
             local_sync = SyncResult(backend="local", state_version=0)
             local_sync.deleted_local = sorted(set(before_local) - set(after_local))
             workspace_sync = local_sync.to_workspace_sync()
-    if workspace_sync and workspace_sync.get("status") != "ok":
-        status = "error"
-        sync_error = (
-            f"workspace sync failed: {workspace_sync.get('errorCode') or 'unknown'}"
-        )
-        error = f"{error}\n{sync_error}" if error else sync_error
+    if workspace_sync and workspace_sync.get("status") == "conflict":
+        # 同步冲突只作为 warning 回传，不把成功的代码执行判成失败。
+        for warning in workspace_sync.get("warnings") or []:
+            logger.warning("[code_execution] workspace sync: {}", warning)
     deleted_files = [
         {
             "relativePath": path,
@@ -300,17 +315,6 @@ def _safe_session_id(request_id: str) -> str:
     )
 
 
-def _reset_code_execution_dirs(workspace: Path) -> None:
-    """只清理代码执行子目录，不删除会话里 workspace_write 等其它产物。"""
-    for name in ("input", "output"):
-        target = workspace / name
-        if target.exists():
-            shutil.rmtree(target, ignore_errors=True)
-    source_file = workspace / "__last_source__.py"
-    if source_file.is_file():
-        source_file.unlink(missing_ok=True)
-
-
 def _resolve_source(request: CodeExecutionRequest, workspace: Path) -> str:
     if not request.workspace_file:
         return request.source
@@ -319,23 +323,6 @@ def _resolve_source(request: CodeExecutionRequest, workspace: Path) -> str:
     if workspace not in candidate.parents or not candidate.is_file():
         raise ValueError("workspaceFile 必须是会话工作区内已有的源码文件")
     return candidate.read_text(encoding="utf-8")
-
-
-def _stage_inline_files(workspace: Path, files: list[dict]) -> None:
-    for item in files:
-        relative_path = str(item.get("path") or "").strip()
-        if not relative_path:
-            continue
-        target = (workspace / relative_path).resolve()
-        # 内联文件与源码共用会话工作区，但不能借相对路径写到工作区之外。
-        if workspace not in target.parents:
-            raise ValueError("files.path 必须位于工作区内")
-        target.parent.mkdir(parents=True, exist_ok=True)
-        content = str(item.get("content") or "")
-        if item.get("encoding") == "base64":
-            target.write_bytes(base64.b64decode(content))
-        else:
-            target.write_text(content, encoding="utf-8")
 
 
 def _envelope(

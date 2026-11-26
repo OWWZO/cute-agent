@@ -5,11 +5,10 @@ Endpoints:
   /code_interpreter  /deepsearch  /web_fetch
   /embedding/text    /table_rag  /cal_engine  /auto_analysis  /nl2sql
   /sopRecall         /script_runner  /mragQuery
-  /document_generate /slides_generate /excel_generator /checklist_generate /template_filler
-  /document_template /theme_designer /chart_generator
-  /csv_processor /excel_reader /html_processor /markdown_processor /text_processor
-  /word_reader /pdf_reader /pdf_structure /citation_extractor /image_ocr
-  /data_aggregate /data_clean /data_merge /data_transform /data_validate /sql_query
+  /document_generate /slides_generate /excel_generator /template_filler
+  /document_template /theme_designer
+  /csv_processor /excel_reader /html_processor
+  /word_reader /pdf_reader /image_ocr
 """
 
 import asyncio
@@ -851,11 +850,9 @@ _DOCGEN_TOOLS: dict[str, tuple[str, str]] = {
     "document_generate": ("run_document_generate", "file"),
     "slides_generate": ("run_slides_generate", "file"),
     "excel_generator": ("run_excel_generator", "file"),
-    "checklist_generate": ("run_checklist_generate", "file"),
     "template_filler": ("run_template_filler", "file"),
     "document_template": ("run_document_template", "meta"),
     "theme_designer": ("run_theme_designer", "meta"),
-    "chart_generator": ("run_chart_generator", "meta"),
 }
 
 
@@ -911,11 +908,6 @@ async def post_excel_generator(body: DocgenRequest):
     """Generate an Excel workbook."""
     return await _post_docgen("excel_generator", body)
 
-
-@router.post("/checklist_generate")
-async def post_checklist_generate(body: DocgenRequest):
-    """Generate a checklist."""
-    return await _post_docgen("checklist_generate", body)
 
 
 @router.post("/template_filler")
@@ -973,15 +965,10 @@ async def post_theme_designer(body: DocgenRequest):
     return await _post_docgen("theme_designer", body)
 
 
-@router.post("/chart_generator")
-async def post_chart_generator(body: DocgenRequest):
-    return await _post_docgen("chart_generator", body)
-
-
 def _file_payload(result: dict) -> dict:
     """把 service 返回的 fileInfo 归一成 Java BaseTool 消费的 camelCase 结构。
 
-    docread / dataprep / docgen 三族共用同一份文件引用协议，原先各有一份逐字相同的
+    docread / docgen 两族共用同一份文件引用协议，原先各有一份逐字相同的
     拷贝；这里统一，避免某一族悄悄少归一化一个字段。
     """
     file_info = result.get("fileInfo") or result.get("file_info") or []
@@ -1007,15 +994,11 @@ def _file_payload(result: dict) -> dict:
 
 
 async def _post_file_tool(family: str, tool_name: str, body: DocgenRequest):
-    """docread / dataprep 共用入口：查各自的 RUNNERS 表执行并归一响应。
+    """docread 入口：查 RUNNERS 表执行并归一响应。
 
-    两族的请求模型、文件引用协议和状态码策略完全相同，只有 runner 表不同；
-    保留 ``family`` 参数只是为了让日志和 404 文案能区分来源。
+    ``family`` 仅用于日志和 404 文案。
     """
-    if family == "docread":
-        from cute_tool.tool.docread.service import RUNNERS
-    else:
-        from cute_tool.tool.dataprep.service import RUNNERS
+    from cute_tool.tool.docread.service import RUNNERS
 
     runner = RUNNERS.get(tool_name)
     if runner is None:
@@ -1036,10 +1019,6 @@ async def _post_docread(tool_name: str, body: DocgenRequest):
     return await _post_file_tool("docread", tool_name, body)
 
 
-async def _post_dataprep(tool_name: str, body: DocgenRequest):
-    return await _post_file_tool("dataprep", tool_name, body)
-
-
 @router.post("/csv_processor")
 async def post_csv_processor(body: DocgenRequest):
     return await _post_docread("csv_processor", body)
@@ -1055,16 +1034,6 @@ async def post_html_processor(body: DocgenRequest):
     return await _post_docread("html_processor", body)
 
 
-@router.post("/markdown_processor")
-async def post_markdown_processor(body: DocgenRequest):
-    return await _post_docread("markdown_processor", body)
-
-
-@router.post("/text_processor")
-async def post_text_processor(body: DocgenRequest):
-    return await _post_docread("text_processor", body)
-
-
 @router.post("/word_reader")
 async def post_word_reader(body: DocgenRequest):
     return await _post_docread("word_reader", body)
@@ -1075,49 +1044,9 @@ async def post_pdf_reader(body: DocgenRequest):
     return await _post_docread("pdf_reader", body)
 
 
-@router.post("/pdf_structure")
-async def post_pdf_structure(body: DocgenRequest):
-    return await _post_docread("pdf_structure", body)
-
-
-@router.post("/citation_extractor")
-async def post_citation_extractor(body: DocgenRequest):
-    return await _post_docread("citation_extractor", body)
-
-
 @router.post("/image_ocr")
 async def post_image_ocr(body: DocgenRequest):
     return await _post_docread("image_ocr", body)
-
-
-@router.post("/data_aggregate")
-async def post_data_aggregate(body: DocgenRequest):
-    return await _post_dataprep("data_aggregate", body)
-
-
-@router.post("/data_clean")
-async def post_data_clean(body: DocgenRequest):
-    return await _post_dataprep("data_clean", body)
-
-
-@router.post("/data_merge")
-async def post_data_merge(body: DocgenRequest):
-    return await _post_dataprep("data_merge", body)
-
-
-@router.post("/data_transform")
-async def post_data_transform(body: DocgenRequest):
-    return await _post_dataprep("data_transform", body)
-
-
-@router.post("/data_validate")
-async def post_data_validate(body: DocgenRequest):
-    return await _post_dataprep("data_validate", body)
-
-
-@router.post("/sql_query")
-async def post_sql_query(body: DocgenRequest):
-    return await _post_dataprep("sql_query", body)
 
 
 def _camel_file_payload(result: dict) -> dict:

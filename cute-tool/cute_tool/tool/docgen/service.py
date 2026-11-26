@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Docgen service: document/excel/slides/checklist/template generators."""
+"""Docgen service: document/excel/slides/template generators."""
 
 from __future__ import annotations
 
@@ -215,68 +215,6 @@ def generate_slides(params: dict[str, Any], output_path: Path) -> dict[str, Any]
     )
     logger.info(f"slides_generate_start path={output_path} slides={len(deck.slides)}")
     return render_pptx(deck, output_path)
-
-
-def generate_checklist(params: dict[str, Any], output_path: Path) -> dict[str, Any]:
-    from cute_tool.docgen.checklist import build_checklist_block, checklist_to_dict
-    from cute_tool.docgen.model import DocumentSpec
-
-    _EXT_FORMATS = {
-        ".pdf": "pdf",
-        ".docx": "docx",
-        ".html": "html",
-        ".htm": "html",
-        ".md": "markdown",
-        ".markdown": "markdown",
-        ".json": "json",
-    }
-    _FORMAT_EXTS = {
-        "pdf": ".pdf",
-        "docx": ".docx",
-        "html": ".html",
-        "markdown": ".md",
-        "json": ".json",
-    }
-    fmt = (params.get("format") or params.get("output_format") or "").strip().lower()
-    if not fmt:
-        fmt = _EXT_FORMATS.get(output_path.suffix.lower(), "markdown")
-    if fmt not in _FORMAT_EXTS:
-        raise ValueError(f"Unsupported format: {fmt}")
-    if _EXT_FORMATS.get(output_path.suffix.lower()) != fmt:
-        output_path = output_path.with_suffix(_FORMAT_EXTS[fmt])
-
-    block = build_checklist_block(params)
-    if not block.normalized_groups() or not any(
-        g.items for g in block.normalized_groups()
-    ):
-        raise ValueError(
-            "Checklist is empty — provide `items`, `groups`, or a valid `source_path`."
-        )
-
-    if fmt == "json":
-        payload = checklist_to_dict(block)
-        output_path.parent.mkdir(parents=True, exist_ok=True)
-        output_path.write_text(
-            json.dumps(payload, indent=2, ensure_ascii=False), encoding="utf-8"
-        )
-        return {
-            "success": True,
-            "output_path": str(output_path),
-            "format": "json",
-            "content_stats": payload["stats"],
-            "warnings": [],
-        }
-
-    spec = DocumentSpec.model_validate(
-        {
-            "title": block.title or params.get("title") or "Checklist",
-            "theme": params.get("theme") or "professional",
-            "blocks": [block],
-        }
-    )
-    from cute_tool.docgen.renderers.registry import get_renderer
-
-    return get_renderer(fmt)(spec, output_path)
 
 
 def generate_excel(params: dict[str, Any], output_path: Path) -> dict[str, Any]:
@@ -836,32 +774,6 @@ async def run_excel_generator(
     return await _upload_result(request_id, final, result)
 
 
-async def run_checklist_generate(
-    request_id: str, params: dict[str, Any]
-) -> dict[str, Any]:
-    fmt = (
-        (params.get("format") or params.get("output_format") or "markdown")
-        .strip()
-        .lower()
-    )
-    ext = {
-        ".pdf": "pdf",
-        "pdf": ".pdf",
-        "docx": ".docx",
-        "html": ".html",
-        "markdown": ".md",
-        "json": ".json",
-    }.get(fmt, ".md")
-    if not ext.startswith("."):
-        ext = f".{ext}"
-    path = resolve_output_path(
-        request_id, params.get("output_path") or params.get("fileName"), ext
-    )
-    result = generate_checklist(params, path)
-    final = Path(result.get("output_path") or path)
-    return await _upload_result(request_id, final, result)
-
-
 async def run_template_filler(
     request_id: str, params: dict[str, Any]
 ) -> dict[str, Any]:
@@ -1091,19 +1003,3 @@ async def run_theme_designer(request_id: str, params: dict[str, Any]) -> dict[st
     return result
 
 
-async def run_chart_generator(
-    request_id: str, params: dict[str, Any]
-) -> dict[str, Any]:
-    from cute_tool.tool.docgen.chart_generator import generate_chart
-
-    fmt = (params.get("output_format") or "png").strip().lower()
-    path = resolve_output_path(
-        request_id, params.get("output_path") or params.get("fileName"), f".{fmt}"
-    )
-    result = generate_chart(params, path)
-    final = Path(result.get("output_path") or path)
-    payload = await _upload_result(request_id, final, result)
-    for k in ("chart_type", "theme", "format"):
-        if k in result:
-            payload[k] = result[k]
-    return payload
