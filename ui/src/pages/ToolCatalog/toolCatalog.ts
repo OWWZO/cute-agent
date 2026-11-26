@@ -271,64 +271,6 @@ const MANUAL_TOOL_CATALOG: ToolCatalogItem[] = [
         field("period_start", "分析起始时间", "datetime"),
         field("include_chart", "生成图表", "boolean", { defaultValue: true }),
       ]),
-      baseToolFunction("data_aggregate", "聚合数据", "按分组、透视或统计操作汇总表格数据。", [
-        field("file_path", "数据文件路径", "local-path", {
-          required: true,
-          placeholder: "工作区中的文件路径"
-        }),
-        field("operation", "聚合方式", "select", {
-          required: true,
-          options: options(["groupby", "分组汇总"], ["pivot", "透视表"], ["describe", "描述统计"], ["value_counts", "值计数"], ["rolling", "滚动统计"]),
-          defaultValue: "groupby",
-        }),
-        field("group_columns", "分组列", "multi-select", { description: "留空时由 Agent 根据数据列判断。" }),
-        field("metric_column", "统计列", "text"),
-      ]),
-      baseToolFunction("data_clean", "清洗数据", "处理重复行、缺失值、空格和常见类型问题。", [
-        field("file_path", "数据文件路径", "local-path", { required: true }),
-        field("operations", "清洗操作", "multi-select", {
-          required: true,
-          options: options(["deduplicate", "删除重复行"], ["trim", "清理首尾空格"], ["fill_missing", "填补缺失值"], ["drop_missing", "删除缺失行"], ["normalize_types", "规范数据类型"]),
-          defaultValue: ["deduplicate", "trim"],
-        }),
-        field("notes", "补充规则", "textarea"),
-      ]),
-      baseToolFunction("data_merge", "合并数据", "按指定键连接多个表格，或纵向拼接数据集。", [
-        field("left_file", "主数据文件", "local-path", { required: true }),
-        field("right_file", "待合并文件", "local-path", { required: true }),
-        field("join_type", "合并方式", "select", {
-          options: options(["inner", "内连接"], ["left", "左连接"], ["right", "右连接"], ["outer", "全连接"], ["concat", "纵向拼接"]),
-          defaultValue: "left",
-        }),
-        field("key_columns", "匹配列", "multi-select"),
-      ]),
-      baseToolFunction("data_transform", "转换数据", "按规则重命名列、转换类型或映射字段值。", [
-        field("file_path", "数据文件路径", "local-path", { required: true }),
-        field("transformations", "转换规则", "textarea", {
-          required: true,
-          placeholder: "描述列名、类型或值的转换方式"
-        }),
-        field("output_path", "输出路径", "local-path"),
-      ]),
-      baseToolFunction("data_validate", "校验数据", "依据类型、范围、必填项等规则检查数据质量。", [
-        field("file_path", "数据文件路径", "local-path", { required: true }),
-        field("rules", "校验规则", "textarea", {
-          required: true,
-          placeholder: "列出必填列、类型或取值范围"
-        }),
-        field("strict", "严格模式", "boolean", { defaultValue: false }),
-      ]),
-      baseToolFunction("sql_query", "只读 SQL 查询", "对当前数据集执行 SELECT 查询并解释结果。", [
-        field("query", "查询问题或 SQL", "textarea", {
-          required: true,
-          placeholder: "描述查询目标，也可直接提供 SELECT 语句"
-        }),
-        field("result_limit", "结果行数上限", "number", {
-          min: 1,
-          max: 1000,
-          defaultValue: 100
-        }),
-      ]),
     ],
   }),
   baseToolItem({
@@ -372,28 +314,6 @@ const MANUAL_TOOL_CATALOG: ToolCatalogItem[] = [
         }),
         field("selector", "CSS 选择器", "text"),
       ]),
-      baseToolFunction("markdown_processor", "读取 Markdown", "读取 Markdown 文档并提取标题、内容或关键词上下文。", [
-        field("file", "Markdown 文件", "file", {
-          required: true,
-          accept: ".md,.markdown"
-        }),
-        field("operation", "读取方式", "select", {
-          options: options(["read", "读取全文"], ["outline", "提取标题大纲"], ["search", "搜索关键词"]),
-          defaultValue: "read"
-        }),
-        field("keyword", "搜索关键词", "text"),
-      ]),
-      baseToolFunction("text_processor", "读取文本文件", "读取文本并按需查找内容或分析差异。", [
-        field("file", "文本文件", "file", {
-          required: true,
-          accept: ".txt,.log,.csv,.json,.xml"
-        }),
-        field("operation", "读取方式", "select", {
-          options: options(["read", "读取全文"], ["search", "查找内容"], ["stats", "文本统计"], ["diff", "比较差异"]),
-          defaultValue: "read"
-        }),
-        field("keyword", "查找内容", "text"),
-      ]),
       baseToolFunction("word_reader", "读取 Word 文档", "提取 Word 文档的段落、标题和表格内容。", [
         field("file", "Word 文档", "file", {
           required: true,
@@ -414,23 +334,6 @@ const MANUAL_TOOL_CATALOG: ToolCatalogItem[] = [
         field("pages", "页码范围", "text", { placeholder: "例如 1-5" }),
         field("keyword", "搜索词", "text"),
       ]),
-      baseToolFunction("pdf_structure", "分析 PDF 结构", "提取 PDF 页数、目录书签和章节结构。", [
-        field("file", "PDF 文件", "file", {
-          required: true,
-          accept: ".pdf"
-        }),
-        field("include_headings", "识别章节标题", "boolean", { defaultValue: true }),
-      ]),
-      baseToolFunction("citation_extractor", "提取文献引用", "从学术 PDF 中提取参考文献列表。", [
-        field("file", "学术 PDF", "file", {
-          required: true,
-          accept: ".pdf"
-        }),
-        field("citation_style", "引用格式", "select", {
-          options: options(["auto", "自动识别"], ["apa", "APA"], ["gbt7714", "GB/T 7714"]),
-          defaultValue: "auto"
-        }),
-      ]),
       baseToolFunction("image_ocr", "图片文字识别", "识别图片中的文字并保留主要段落与字段结构。", [
         field("files", "图片文件", "files", {
           required: true,
@@ -448,7 +351,7 @@ const MANUAL_TOOL_CATALOG: ToolCatalogItem[] = [
   baseToolItem({
     id: "base-document-create",
     title: "文档生成",
-    description: "生成文档、演示文稿、表格、清单、模板、主题与图表文件。",
+    description: "生成文档、演示文稿、表格、模板与主题文件。",
     category: "creation",
     iconKey: "file-output",
     functions: [
@@ -485,17 +388,6 @@ const MANUAL_TOOL_CATALOG: ToolCatalogItem[] = [
         }),
         field("output_path", "输出路径", "local-path"),
       ], "write"),
-      baseToolFunction("checklist_generate", "生成清单", "生成可跟踪状态的任务清单并导出文件。", [
-        field("items", "清单事项", "textarea", {
-          required: true,
-          placeholder: "每行一项，可补充负责人或验收标准"
-        }),
-        field("format", "导出格式", "select", {
-          options: options(["markdown", "Markdown"], ["json", "JSON"], ["html", "HTML"], ["pdf", "PDF"], ["docx", "Word"]),
-          defaultValue: "markdown"
-        }),
-        field("due_at", "截止时间", "datetime"),
-      ], "write"),
       baseToolFunction("template_filler", "填充文档模板", "使用变量填充现有模板并生成结果文件。", [
         field("template", "模板文件", "file", {
           required: true,
@@ -524,19 +416,6 @@ const MANUAL_TOOL_CATALOG: ToolCatalogItem[] = [
         }),
         field("theme_name", "主题名称", "text"),
         field("style", "风格描述", "textarea", { placeholder: "描述色彩、字体和整体气质" }),
-      ], "write"),
-      baseToolFunction("chart_generator", "生成图表", "根据结构化数据生成专业图表及配套文件。", [
-        field("chart_type", "图表类型", "select", {
-          required: true,
-          options: options(["bar", "柱状图"], ["line", "折线图"], ["pie", "饼图"], ["scatter", "散点图"], ["area", "面积图"], ["histogram", "直方图"], ["heatmap", "热力图"]),
-          defaultValue: "bar"
-        }),
-        field("data", "图表数据", "textarea", {
-          required: true,
-          placeholder: "粘贴数据或说明数据所在文件"
-        }),
-        field("title", "图表标题", "text"),
-        field("output_path", "输出路径", "local-path"),
       ], "write"),
     ],
   }),

@@ -177,12 +177,10 @@ public final class WorkBuddyToolPreflightCli {
                     "max_depth", 1));
             invoke(checks, tools, context, "code_execution", Map.of(
                     "source", sessionWriteProbeSource(),
-                    "timeoutSeconds", 120,
-                    "importTier", "extended"));
+                    "timeoutSeconds", 120));
             invoke(checks, tools, context, "code_execution", Map.of(
                     "source", pytestProbeSource(),
-                    "timeoutSeconds", 120,
-                    "importTier", "extended"));
+                    "timeoutSeconds", 120));
             readCheck(checks, "code_execution_session_state",
                     workspace.resolve("session_state.txt"),
                     "code-execution-session-ok\n");
