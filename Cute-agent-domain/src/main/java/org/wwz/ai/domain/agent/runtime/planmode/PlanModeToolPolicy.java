@@ -4,6 +4,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.wwz.ai.domain.agent.runtime.agent.AgentContext;
 import org.wwz.ai.domain.agent.runtime.tool.ToolArgs;
 import org.wwz.ai.domain.agent.runtime.tool.common.AgentDispatchTool;
+import org.wwz.ai.domain.agent.runtime.tool.common.GetDataTool;
 import org.wwz.ai.domain.agent.runtime.tool.common.mcp.McpToolNames;
 import org.wwz.ai.domain.agent.runtime.tool.common.planmode.TaskToolNames;
 
@@ -64,11 +65,10 @@ public final class PlanModeToolPolicy {
             "document_generate",
             "slides_generate",
             "excel_generator",
-            "checklist_generate",
             "template_filler",
             "canvas_publish",
             "image_generation",
-            "data_analysis",
+            GetDataTool.TOOL_NAME,
             "multimodalagent_tool"
     );
 

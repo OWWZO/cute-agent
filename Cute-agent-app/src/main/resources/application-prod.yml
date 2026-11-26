@@ -203,10 +203,10 @@ autobots:
         file_desc:
           truncate_len: 1500
       clear_tool_message: 1
-    task:
-      tool_list: '{"default":"search,web_fetch,web_search,code_execution,docgen,docread,dataprep,canvas,image_generation,data_analysis"}'
-      # PlanSolve 主 Agent 只负责编排；完整 tool_list 仍作为子 Agent 的工具来源
-    plan-solve-main-tool-list: "Agent,TodoWrite,TaskStop,AgentList,SendMessage,EnterPlanMode,ExitPlanMode,AskUserQuestion,ToolSearch,ToolDescribe,ToolCall,workspace_read,workspace_list,workspace_glob,workspace_grep,workspace_write,workspace_edit,code_mode,skill_view,skills_search,memory,session_search,image_ocr,canvas_publish,pdf_reader,pdf_structure,word_reader,text_processor,markdown_processor,html_processor,excel_reader,csv_processor"
+    # 必须与 @Value("${autobots.autoagent.tool_list}") 同级；挂在 task: 下不会绑定。
+    tool_list: '{"default":"search,web_fetch,web_search,code_execution,docgen,docread,canvas,image_generation,get_data,openui"}'
+    # PlanSolve 主 Agent 只负责编排；完整 tool_list 仍作为子 Agent 的工具来源。
+    plan-solve-main-tool-list: "Agent,TodoWrite,TaskStop,AgentList,SendMessage,EnterPlanMode,ExitPlanMode,AskUserQuestion,ToolSearch,ToolDescribe,ToolCall,workspace_read,workspace_list,workspace_glob,workspace_grep,workspace_write,workspace_edit,code_mode,skill_view,skills_search,memory,session_search,image_ocr,canvas_publish,pdf_reader,word_reader,html_processor,excel_reader,csv_processor,get_ui_components"
     code_interpreter_url: "http://127.0.0.1:1601"
     deep_search_url: "http://127.0.0.1:1601"
     web_fetch_url: "http://cute-tool:1601"
@@ -229,6 +229,10 @@ autobots:
     message_interval: '{"knowledge":"1,4"}'
     skill:
       enabled: true
+
+  data-query:
+    # get_data / data_analysis 共用的 NL2SQL 行数上限；服务端硬顶 100000
+    max-result-rows: 20000
 
   data-agent:
     agent-url: http://127.0.0.1:1601

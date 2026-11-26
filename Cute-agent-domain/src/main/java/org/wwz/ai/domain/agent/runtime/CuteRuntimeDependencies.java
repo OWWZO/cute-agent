@@ -18,6 +18,7 @@ import org.wwz.ai.domain.agent.runtime.llm.LLMSettings;
 import org.wwz.ai.domain.agent.runtime.cancel.ActiveAgentRunRegistry;
 import org.wwz.ai.domain.agent.runtime.inbox.SessionInboxPort;
 import org.wwz.ai.domain.agent.runtime.planmode.PlanArtifactStore;
+import org.wwz.ai.domain.agent.rag.DataAgentQueryService;
 import org.wwz.ai.domain.agent.runtime.subagent.SubAgentRegistry;
 import org.wwz.ai.domain.agent.runtime.subagent.SubAgentRunner;
 import org.wwz.ai.domain.agent.runtime.tool.codemode.CodeModeExecutorPort;
@@ -120,6 +121,9 @@ public class CuteRuntimeDependencies {
 
     /** 可选：情节按需检索（ledger） */
     SessionSearchService sessionSearchService;
+
+    /** 可选：进程内数据查询（get_data 工具直连，不走 HTTP） */
+    DataAgentQueryService dataAgentQueryService;
 
     /** LTM flush-min-turns（0=关闭） */
     Integer ltmFlushMinTurns;
@@ -296,6 +300,10 @@ public class CuteRuntimeDependencies {
 
     public SessionSearchService getOptionalSessionSearchService() {
         return sessionSearchService;
+    }
+
+    public DataAgentQueryService getOptionalDataAgentQueryService() {
+        return dataAgentQueryService;
     }
 
     public int resolveLtmFlushMinTurns() {

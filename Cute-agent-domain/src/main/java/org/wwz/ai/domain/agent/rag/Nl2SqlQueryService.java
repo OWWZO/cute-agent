@@ -7,6 +7,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.apache.calcite.sql.SqlKind;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.wwz.ai.domain.agent.adapter.port.AgentMessageStream;
 import org.wwz.ai.domain.agent.adapter.port.RemoteHttpPort;
@@ -53,11 +54,16 @@ public class Nl2SqlQueryService {
 
     public static final String NL2SQL_URL = "/v1/tool/nl2sql";
 
+    public static final int DEFAULT_MAX_RESULT_ROWS = 20_000;
+    public static final int HARD_MAX_RESULT_ROWS = 100_000;
+
     /**
-     * NL2SQL 结果行数安全上限。生成 SQL 即使没有 LIMIT，也必须在数据源侧把返回行数压到该值内，
+     * NL2SQL 结果行数上限。生成 SQL 即使没有 LIMIT，也必须在数据源侧把返回行数压到该值内，
      * 防止被提示词注入诱导的全表扫描把结果集读爆内存。
+     * 直接 new 的测试实例保留字段默认值；Spring 装配时由配置覆盖。
      */
-    private static final int MAX_RESULT_ROWS = 500;
+    @Value("${autobots.data-query.max-result-rows:20000}")
+    private int configuredMaxResultRows = DEFAULT_MAX_RESULT_ROWS;
 
     /**
      * SSE 等待上限：远端可能保持连接却不关闭（或 onLine 异常后不再回调 onClosed/onFailure），
@@ -193,7 +199,7 @@ public class Nl2SqlQueryService {
                 throw new RuntimeException("nl2sql 生成的 SQL 不是只读 SELECT，已拒绝执行");
             }
             log.info("{},{} 执行sql:{}", request.getTraceId(), request.getRequestId(), realSql);
-            SqlExecutionResult queryResult = dataQueryExecutionPort.query(realSql, MAX_RESULT_ROWS);
+            SqlExecutionResult queryResult = dataQueryExecutionPort.query(realSql, maxResultRows());
             log.info("{},{} 查询sql结果大小：{}", request.getTraceId(), request.getRequestId(), queryResult.getDataSize());
 
             DataQueryResult queryData = new DataQueryResult();
@@ -210,11 +216,25 @@ public class Nl2SqlQueryService {
 
     /** 端口实现应已在数据源侧限流；这里再兜底截断一次，保证上限不依赖单个适配器实现。 */
     private List<Map<String, Object>> capResultRows(Nl2SqlQuery request, List<Map<String, Object>> rows) {
-        if (rows == null || rows.size() <= MAX_RESULT_ROWS) {
+        int limit = maxResultRows();
+        if (rows == null || rows.size() <= limit) {
             return rows;
         }
-        log.warn("{},{} 查询结果超过 {} 行，已截断", request.getTraceId(), request.getRequestId(), MAX_RESULT_ROWS);
-        return new ArrayList<>(rows.subList(0, MAX_RESULT_ROWS));
+        log.warn("{},{} 查询结果超过 {} 行，已截断", request.getTraceId(), request.getRequestId(), limit);
+        return new ArrayList<>(rows.subList(0, limit));
+    }
+
+    /** 生效的行数上限：配置值夹在 [1, 硬顶] 内。 */
+    public int maxResultRows() {
+        int configured = configuredMaxResultRows > 0
+                ? configuredMaxResultRows
+                : DEFAULT_MAX_RESULT_ROWS;
+        if (configured > HARD_MAX_RESULT_ROWS) {
+            log.warn("autobots.data-query.max-result-rows={} 超过硬顶 {}，按硬顶生效",
+                    configured, HARD_MAX_RESULT_ROWS);
+            return HARD_MAX_RESULT_ROWS;
+        }
+        return configured;
     }
 
     private List<DataQueryColumn> parseColumns(SqlModel sqlModel, Map<String, DataQuerySchema> columnMap) {

@@ -25,12 +25,10 @@ import org.wwz.ai.domain.agent.runtime.tool.common.planmode.SendMessageTool;
 import org.wwz.ai.domain.agent.runtime.tool.common.planmode.AgentListTool;
 import org.wwz.ai.domain.agent.runtime.tool.common.planmode.TaskStopTool;
 import org.wwz.ai.domain.agent.runtime.tool.common.planmode.TodoWriteTool;
-import org.wwz.ai.domain.agent.runtime.tool.common.DataAnalysisTool;
 import org.wwz.ai.domain.agent.runtime.tool.common.CodeExecutionTool;
 import org.wwz.ai.domain.agent.runtime.tool.common.DeepSearchTool;
+import org.wwz.ai.domain.agent.runtime.tool.common.GetDataTool;
 import org.wwz.ai.domain.agent.runtime.tool.common.ImageGenerationTool;
-import org.wwz.ai.domain.agent.runtime.tool.common.docgen.ChartGeneratorTool;
-import org.wwz.ai.domain.agent.runtime.tool.common.docgen.ChecklistGenerateTool;
 import org.wwz.ai.domain.agent.runtime.tool.common.docgen.DocumentGenerateTool;
 import org.wwz.ai.domain.agent.runtime.tool.common.docgen.DocumentTemplateTool;
 import org.wwz.ai.domain.agent.runtime.tool.common.docgen.ExcelGeneratorTool;
@@ -39,21 +37,11 @@ import org.wwz.ai.domain.agent.runtime.tool.common.docgen.TemplateFillerTool;
 import org.wwz.ai.domain.agent.runtime.tool.common.openui.GetUiComponentsTool;
 import org.wwz.ai.domain.agent.runtime.tool.common.openui.OpenUiToolNames;
 import org.wwz.ai.domain.agent.runtime.tool.common.docgen.ThemeDesignerTool;
-import org.wwz.ai.domain.agent.runtime.tool.common.dataprep.DataAggregateTool;
-import org.wwz.ai.domain.agent.runtime.tool.common.dataprep.DataCleanTool;
-import org.wwz.ai.domain.agent.runtime.tool.common.dataprep.DataMergeTool;
-import org.wwz.ai.domain.agent.runtime.tool.common.dataprep.DataTransformTool;
-import org.wwz.ai.domain.agent.runtime.tool.common.dataprep.DataValidateTool;
-import org.wwz.ai.domain.agent.runtime.tool.common.dataprep.SqlQueryTool;
-import org.wwz.ai.domain.agent.runtime.tool.common.docread.CitationExtractorTool;
 import org.wwz.ai.domain.agent.runtime.tool.common.docread.CsvProcessorTool;
 import org.wwz.ai.domain.agent.runtime.tool.common.docread.ExcelReaderTool;
 import org.wwz.ai.domain.agent.runtime.tool.common.docread.HtmlProcessorTool;
 import org.wwz.ai.domain.agent.runtime.tool.common.docread.ImageOcrTool;
-import org.wwz.ai.domain.agent.runtime.tool.common.docread.MarkdownProcessorTool;
 import org.wwz.ai.domain.agent.runtime.tool.common.docread.PdfReaderTool;
-import org.wwz.ai.domain.agent.runtime.tool.common.docread.PdfStructureTool;
-import org.wwz.ai.domain.agent.runtime.tool.common.docread.TextProcessorTool;
 import org.wwz.ai.domain.agent.runtime.tool.common.docread.WordReaderTool;
 import org.wwz.ai.domain.agent.runtime.tool.common.canvas.CanvasPublishTool;
 import org.wwz.ai.domain.agent.runtime.tool.common.MemoryTool;
@@ -218,12 +206,16 @@ public class AgentToolCollectionFactory {
             toolCollection.addTool(sessionSearchTool);
         }
 
-        // dataAgent 只暴露问数工具；普通 Agent 按配置装配 workspace、文档、数据处理、画布和外部检索工具。
+        // dataAgent 只暴露新版问数链路：get_data 落盘 + code_execution 分析。
+        // 旧的 data_analysis 自动分析 Agent 不再挂载，类与账本输出暂时保留。
         if ("dataAgent".equals(request.getOutputStyle())) {
-            // dataAgent 只暴露问数入口，避免把普通 Agent 的文件/检索/编排工具带入
-            // 数据查询协议；其它模式再按配置逐组挂载能力。
-            DataAnalysisTool dataAnalysisTool = new DataAnalysisTool();
-            toolCollection.addTool(dataAnalysisTool);
+            if (workspaceService.isEnabled()) {
+                toolCollection.addTool(
+                        new GetDataTool(workspaceService, workspaceRuntimeOptions));
+            }
+            CodeExecutionTool codeExecutionTool = new CodeExecutionTool();
+            codeExecutionTool.setSkillVirtualPaths(skillVirtualPaths);
+            toolCollection.addTool(codeExecutionTool);
         } else {
             // agent 通过 workspace_* 操作会话文件；内部产物上传不作为工具暴露给 LLM。
             if (workspaceService.isEnabled()) {
@@ -238,12 +230,17 @@ public class AgentToolCollectionFactory {
             // `task.tool_list` 层级与 @Value 不一致（历史上一直没生效），所以新增能力要同时改这里，
             // 只改 yml 是无效的。
             List<String> agentToolList = parseToolNames(cuteConfig.getMultiAgentToolListMap()
-                            .getOrDefault("default", "search,web_fetch,web_search,code_execution,docgen,docread,dataprep,canvas,image_generation,data_analysis,openui")
+                            .getOrDefault("default", "search,web_fetch,web_search,code_execution,docgen,docread,canvas,image_generation,get_data,openui")
                     );
 
+            if (workspaceService.isEnabled() && agentToolList.contains(GetDataTool.TOOL_NAME)) {
+                GetDataTool getDataTool = new GetDataTool(workspaceService, workspaceRuntimeOptions);
+                toolCollection.addTool(getDataTool);
+            }
+
             if (matchesAny(agentToolList, "docgen", "document_generate", "slides_generate",
-                    "excel_generator", "checklist_generate", "template_filler",
-                    "document_template", "theme_designer", "chart_generator")) {
+                    "excel_generator", "template_filler",
+                    "document_template", "theme_designer")) {
                 DocumentGenerateTool documentGenerateTool = new DocumentGenerateTool();
                 toolCollection.addTool(documentGenerateTool);
 
@@ -252,9 +249,6 @@ public class AgentToolCollectionFactory {
 
                 ExcelGeneratorTool excelGeneratorTool = new ExcelGeneratorTool();
                 toolCollection.addTool(excelGeneratorTool);
-
-                ChecklistGenerateTool checklistGenerateTool = new ChecklistGenerateTool();
-                toolCollection.addTool(checklistGenerateTool);
 
                 TemplateFillerTool templateFillerTool = new TemplateFillerTool();
                 toolCollection.addTool(templateFillerTool);
@@ -265,17 +259,10 @@ public class AgentToolCollectionFactory {
                 ThemeDesignerTool themeDesignerTool = new ThemeDesignerTool();
                 toolCollection.addTool(themeDesignerTool);
 
-                ChartGeneratorTool chartGeneratorTool = new ChartGeneratorTool();
-                toolCollection.addTool(chartGeneratorTool);
             }
             if (matchesAny(agentToolList, "docread", "csv_processor", "excel_reader",
-                    "pdf_reader", "word_reader", "html_processor", "markdown_processor",
-                    "text_processor", "pdf_structure", "citation_extractor", "image_ocr")) {
+                    "pdf_reader", "word_reader", "html_processor", "image_ocr")) {
                 registerDocReadTools(toolCollection);
-            }
-            if (matchesAny(agentToolList, "dataprep", "data_aggregate", "data_clean",
-                    "data_merge", "data_transform", "data_validate", "sql_query")) {
-                registerDataPrepTools(toolCollection);
             }
             // canvas：把 workspace 里的 HTML 发布成可预览链接。它不产出界面 DSL，与 genui 树无关，保持可用。
             if (matchesAny(agentToolList, "canvas", "canvas_publish", "html_canvas")) {
@@ -301,6 +288,7 @@ public class AgentToolCollectionFactory {
             }
             if (agentToolList.contains("code_execution")) {
                 CodeExecutionTool codeExecutionTool = new CodeExecutionTool();
+                codeExecutionTool.setSkillVirtualPaths(skillVirtualPaths);
                 toolCollection.addTool(codeExecutionTool);
             }
             if (agentToolList.contains("image_generation")) {
@@ -316,10 +304,6 @@ public class AgentToolCollectionFactory {
                     ImageGenerationTool imageGenerationTool = new ImageGenerationTool();
                     toolCollection.addTool(imageGenerationTool);
                 }
-            }
-            if (agentToolList.contains("data_analysis")) {
-                DataAnalysisTool dataAnalysisTool = new DataAnalysisTool();
-                toolCollection.addTool(dataAnalysisTool);
             }
             if (shouldAttachSkillTools(attachScope)) {
                 registerSkillTools(toolCollection);
@@ -614,46 +598,14 @@ public class AgentToolCollectionFactory {
         HtmlProcessorTool htmlProcessorTool = new HtmlProcessorTool();
         toolCollection.addTool(htmlProcessorTool);
 
-        MarkdownProcessorTool markdownProcessorTool = new MarkdownProcessorTool();
-        toolCollection.addTool(markdownProcessorTool);
-
-        TextProcessorTool textProcessorTool = new TextProcessorTool();
-        toolCollection.addTool(textProcessorTool);
-
         WordReaderTool wordReaderTool = new WordReaderTool();
         toolCollection.addTool(wordReaderTool);
 
         PdfReaderTool pdfReaderTool = new PdfReaderTool();
         toolCollection.addTool(pdfReaderTool);
 
-        PdfStructureTool pdfStructureTool = new PdfStructureTool();
-        toolCollection.addTool(pdfStructureTool);
-
-        CitationExtractorTool citationExtractorTool = new CitationExtractorTool();
-        toolCollection.addTool(citationExtractorTool);
-
         ImageOcrTool imageOcrTool = new ImageOcrTool();
         toolCollection.addTool(imageOcrTool);
-    }
-
-    private void registerDataPrepTools(ToolCollection toolCollection) {
-        DataAggregateTool dataAggregateTool = new DataAggregateTool();
-        toolCollection.addTool(dataAggregateTool);
-
-        DataCleanTool dataCleanTool = new DataCleanTool();
-        toolCollection.addTool(dataCleanTool);
-
-        DataMergeTool dataMergeTool = new DataMergeTool();
-        toolCollection.addTool(dataMergeTool);
-
-        DataTransformTool dataTransformTool = new DataTransformTool();
-        toolCollection.addTool(dataTransformTool);
-
-        DataValidateTool dataValidateTool = new DataValidateTool();
-        toolCollection.addTool(dataValidateTool);
-
-        SqlQueryTool sqlQueryTool = new SqlQueryTool();
-        toolCollection.addTool(sqlQueryTool);
     }
 
     /**

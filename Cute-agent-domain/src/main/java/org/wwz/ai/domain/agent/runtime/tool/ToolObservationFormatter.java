@@ -47,7 +47,7 @@ public final class ToolObservationFormatter {
             Map.entry("workspace_list", ToolObservationFormatter::projectList),
             Map.entry("workspace_edit", ToolObservationFormatter::projectEdit),
             Map.entry("workspace_write", ToolObservationFormatter::projectWrite),
-            Map.entry(TaskToolNames.TASK_OUTPUT, ToolObservationFormatter::projectTaskOutput),
+            Map.entry("get_data", ToolObservationFormatter::projectGetData),
             Map.entry(SessionSearchTool.TOOL_NAME, ToolObservationFormatter::projectSessionSearch),
             Map.entry("host_cli", ToolObservationFormatter::projectCli),
             Map.entry("browser", ToolObservationFormatter::projectBrowser),
@@ -78,8 +78,6 @@ public final class ToolObservationFormatter {
             Map.entry("document_generate", ToolObservationFormatter::projectDocGenerate),
             Map.entry("slides_generate", ToolObservationFormatter::projectDocGenerate),
             Map.entry("excel_generator", ToolObservationFormatter::projectDocGenerate),
-            Map.entry("checklist_generate", ToolObservationFormatter::projectDocGenerate),
-            Map.entry("chart_generator", ToolObservationFormatter::projectDocGenerate),
             // 模板/主题类：rendered 可能本身就是主要业务输出，保留截断后的正文。
             Map.entry("template_filler", ToolObservationFormatter::projectDocTemplate),
             Map.entry("document_template", ToolObservationFormatter::projectDocTemplate),
@@ -88,19 +86,9 @@ public final class ToolObservationFormatter {
             Map.entry("csv_processor", ToolObservationFormatter::projectDocRead),
             Map.entry("excel_reader", ToolObservationFormatter::projectDocRead),
             Map.entry("html_processor", ToolObservationFormatter::projectDocRead),
-            Map.entry("markdown_processor", ToolObservationFormatter::projectDocRead),
-            Map.entry("text_processor", ToolObservationFormatter::projectDocRead),
             Map.entry("word_reader", ToolObservationFormatter::projectDocRead),
             Map.entry("pdf_reader", ToolObservationFormatter::projectDocRead),
-            Map.entry("pdf_structure", ToolObservationFormatter::projectDocRead),
-            Map.entry("citation_extractor", ToolObservationFormatter::projectDocRead),
             Map.entry("image_ocr", ToolObservationFormatter::projectDocRead),
-            Map.entry("data_aggregate", ToolObservationFormatter::projectDocRead),
-            Map.entry("data_clean", ToolObservationFormatter::projectDocRead),
-            Map.entry("data_merge", ToolObservationFormatter::projectDocRead),
-            Map.entry("data_transform", ToolObservationFormatter::projectDocRead),
-            Map.entry("data_validate", ToolObservationFormatter::projectDocRead),
-            Map.entry("sql_query", ToolObservationFormatter::projectDocRead),
             Map.entry("data_analysis", ToolObservationFormatter::projectDataAnalysis),
             Map.entry("image_generation", ToolObservationFormatter::projectImageGeneration),
             Map.entry("image_generation_tool", ToolObservationFormatter::projectImageGeneration),
@@ -115,13 +103,11 @@ public final class ToolObservationFormatter {
     private static final Set<String> STATE_AWARE_TOOLS = Set.of(
             "bash", "code_execution", "host_cli", "browser", "agent_browser",
             "code_mode",
-            "document_generate", "slides_generate", "excel_generator", "checklist_generate",
-            "template_filler", "document_template", "theme_designer", "chart_generator",
-            "csv_processor", "excel_reader", "html_processor", "markdown_processor",
-            "text_processor", "word_reader", "pdf_reader", "pdf_structure",
-            "citation_extractor", "image_ocr",
-            "data_aggregate", "data_clean", "data_merge", "data_transform",
-            "data_validate", "sql_query",
+            "document_generate", "slides_generate", "excel_generator",
+            "template_filler", "document_template", "theme_designer",
+            "csv_processor", "excel_reader", "html_processor",
+            "word_reader", "pdf_reader", "image_ocr",
+            "get_data",
             "data_analysis", "image_generation",
             "image_generation_tool",
             McpToolNames.LIST_MCP_RESOURCES, McpToolNames.READ_MCP_RESOURCE,
@@ -165,16 +151,25 @@ public final class ToolObservationFormatter {
             return null;
         }
         if (failed && isSimpleFailureDetail(data)) {
-            String code = text(data.get("code"));
+            String code = StringUtils.firstNonBlank(text(data.get("errorCode")), text(data.get("code")));
             String message = StringUtils.firstNonBlank(
                     text(data.get("message")), text(data.get("error")),
                     text(data.get("detail")), code);
             if (StringUtils.isBlank(message)) {
                 return null;
             }
-            return StringUtils.isBlank(code) || message.contains(code)
-                    ? "Error: " + message.strip()
-                    : "Error: " + code + ": " + message.strip();
+            StringBuilder out = new StringBuilder("Error: ");
+            if (StringUtils.isNotBlank(code) && !message.contains(code)) {
+                out.append(code).append(": ");
+            }
+            out.append(message.strip());
+            // 错误码 + 消息 + 怎么改：缺少 suggestion 时模型只能盲目重试。
+            String suggestion = StringUtils.firstNonBlank(
+                    text(data.get("suggestion")), text(data.get("hint")));
+            if (StringUtils.isNotBlank(suggestion)) {
+                out.append('\n').append("suggestion: ").append(suggestion.strip());
+            }
+            return out.toString();
         }
         // 非白名单工具保留 softFail JSON 语义；白名单工具直接进入 failure projector。
         if (Boolean.FALSE.equals(data.get("ok")) && !stateAware) {
@@ -347,25 +342,49 @@ public final class ToolObservationFormatter {
         return "File written successfully: " + path;
     }
 
-    // ---- TaskOutput ----
+    // ---- get_data ----
 
-    private static String projectTaskOutput(Map<?, ?> data) {
-        StringBuilder out = new StringBuilder(text(data.get("message")));
-        // retrieval_status 必须保留：模型靠它区分「任务仍在跑」和「已完成但没输出」。
-        // 丢掉它，block=false 时模型会把未终态当成终态，后台子 Agent 的结果被静默丢弃。
-        String retrieval = text(data.get("retrieval_status"));
-        if (StringUtils.isNotBlank(retrieval)) {
-            out.append("\nretrieval_status: ").append(retrieval);
+    private static String projectGetData(Map<?, ?> data) {
+        StringBuilder out = new StringBuilder();
+        appendFailureMessage(out, data);
+        String path = text(data.get("path"));
+        if (StringUtils.isNotBlank(path)) {
+            if (out.length() > 0) {
+                out.append('\n');
+            }
+            out.append("CSV written: ").append(path)
+                    .append("\nrows: ").append(intOf(data.get("rows"), 0));
+            List<?> columns = list(data.get("columns"));
+            if (!columns.isEmpty()) {
+                out.append("\ncolumns: ");
+                int emitted = 0;
+                for (Object item : columns) {
+                    if (!(item instanceof Map<?, ?> column)) {
+                        continue;
+                    }
+                    if (emitted > 0) {
+                        out.append(", ");
+                    }
+                    out.append(text(column.get("name")));
+                    String type = text(column.get("type"));
+                    if (StringUtils.isNotBlank(type)) {
+                        out.append(':').append(type);
+                    }
+                    emitted++;
+                }
+            }
+            if (Boolean.TRUE.equals(data.get("truncated"))) {
+                out.append("\ntruncated: true");
+            }
+            String sql = text(data.get("sql"));
+            if (StringUtils.isNotBlank(sql)) {
+                out.append("\nsql: ").append(StringUtils.abbreviate(sql, 300));
+            }
+        } else if (out.length() == 0) {
+            String message = text(data.get("message"));
+            return StringUtils.isBlank(message) ? "(no output)" : message;
         }
-        String output = text(data.get("output"));
-        if (StringUtils.isNotBlank(output)) {
-            out.append("\n\n").append(output);
-        }
-        String error = text(data.get("error"));
-        if (StringUtils.isNotBlank(error)) {
-            out.append("\n\nError: ").append(error);
-        }
-        return out.length() == 0 ? null : out.toString();
+        return out.toString();
     }
 
     // ---- session_search ----
@@ -1578,13 +1597,6 @@ public final class ToolObservationFormatter {
                 }
             }
             return;
-        }
-        List<?> skipped = list(sync.get("skippedLargeFiles"));
-        if (!skipped.isEmpty()) {
-            out.append("\nworkspace_sync skipped large files:");
-            for (int index = 0; index < Math.min(skipped.size(), 10); index++) {
-                out.append("\n- ").append(skipped.get(index));
-            }
         }
     }
 

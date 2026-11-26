@@ -54,7 +54,7 @@ autobots:
     # 不复用 dev/prod 的私有配置，避免评测误连开发环境。
     code_interpreter_url: "${AUTOBOTS_AUTOAGENT_CODE_INTERPRETER_URL:http://127.0.0.1:1601}"
     # WorkBuddy Code 题目信息都在本地工作区；Web 工具只会制造 502/timeout/未配置噪音。
-    tool_list: '{"default":"search,code_execution,docgen,docread,dataprep,canvas,image_generation,data_analysis,openui"}'
+    tool_list: '{"default":"search,code_execution,docgen,docread,canvas,image_generation,get_data,openui"}'
     skill:
       enabled: false
     web_search:

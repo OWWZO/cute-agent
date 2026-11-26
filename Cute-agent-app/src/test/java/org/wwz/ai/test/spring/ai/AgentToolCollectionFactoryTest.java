@@ -275,7 +275,7 @@ public class AgentToolCollectionFactoryTest {
     }
 
     @Test
-    public void dataAgentCanExposeDeferredDataAnalysisThroughTheSameBridge() {
+    public void dataAgentDoesNotExposeRetiredDataAnalysis() {
         McpToolExecutor mcpToolExecutor = Mockito.mock(McpToolExecutor.class);
         Mockito.when(mcpToolExecutor.discoverConfiguredTools()).thenReturn(List.of());
         CuteConfig cuteConfig = buildCuteConfig();
@@ -297,7 +297,8 @@ public class AgentToolCollectionFactoryTest {
         ToolCollection toolCollection = factory.buildForReact(buildAgentContext(), request);
 
         Assert.assertFalse(toolCollection.getToolMap().containsKey("data_analysis"));
-        Assert.assertTrue(toolCollection.getDeferredToolCatalog().contains("data_analysis"));
+        Assert.assertTrue(toolCollection.getDeferredToolCatalog() == null
+                || !toolCollection.getDeferredToolCatalog().contains("data_analysis"));
         Assert.assertTrue(toolCollection.getToolMap().containsKey("ToolSearch"));
         Assert.assertTrue(toolCollection.getToolMap().containsKey("ToolDescribe"));
         Assert.assertTrue(toolCollection.getToolMap().containsKey("ToolCall"));
@@ -377,6 +378,29 @@ public class AgentToolCollectionFactoryTest {
          Assert.assertTrue(toolCollection.getToolMap().containsKey("skill_view"));
          Assert.assertTrue(toolCollection.getToolMap().containsKey("skills_search"));
         Assert.assertTrue(toolCollection.getToolMap().containsKey("bash"));
+    }
+
+    @Test
+    public void shouldRegisterGetDataWhenWorkspaceEnabled() {
+        McpToolExecutor mcpToolExecutor = Mockito.mock(McpToolExecutor.class);
+        Mockito.when(mcpToolExecutor.discoverConfiguredTools()).thenReturn(List.of());
+        CuteConfig cuteConfig = buildCuteConfig();
+        cuteConfig.setMultiAgentToolList("{\"default\":\"get_data\"}");
+        AgentToolCollectionFactory factory = newFactory(
+                cuteConfig,
+                mcpToolExecutor,
+                Mockito.mock(DefaultSkillRegistry.class),
+                SkillRuntimeOptions.builder().enabled(false).build(),
+                enabledWorkspaceService(),
+                enabledWorkspaceOptions());
+
+        AgentContext ctx = buildAgentContext();
+        ctx.setWorkspaceRoot(System.getProperty("java.io.tmpdir") + "/cute-agent-workspace-test/session-get-data");
+        ToolCollection collection = factory.buildForReact(ctx, buildAgentExecutionCommand("html"));
+
+        Assert.assertTrue(collection.getToolMap().containsKey("get_data"));
+        Map<String, Object> params = collection.getTool("get_data").toParams();
+        Assert.assertEquals(List.of("query"), params.get("required"));
     }
 
     @Test
@@ -511,7 +535,7 @@ public class AgentToolCollectionFactoryTest {
     }
 
     @Test
-    public void deployedPlanSolveMainToolListExcludesTaskOutputAndIncludesSendMessage() throws Exception {
+    public void deployedPlanSolveMainToolListIncludesSendMessage() throws Exception {
         for (String profile : List.of("application-dev.yml", "application-prod.yml")) {
             String yaml = new String(new ClassPathResource(profile).getInputStream().readAllBytes(),
                     StandardCharsets.UTF_8);
@@ -519,7 +543,6 @@ public class AgentToolCollectionFactoryTest {
             Assert.assertTrue(profile + " missing plan-solve-main-tool-list", idx >= 0);
             int end = yaml.indexOf('\n', idx);
             String line = end < 0 ? yaml.substring(idx) : yaml.substring(idx, end);
-            Assert.assertFalse(profile + " should not expose TaskOutput", line.contains("TaskOutput"));
             Assert.assertTrue(profile + " missing SendMessage", line.contains("SendMessage"));
             // code_mode 是主 Agent 的编排工具：白名单漏了它，开关打开也调用不到
             Assert.assertTrue(profile + " missing code_mode", line.contains("code_mode"));
@@ -1046,7 +1069,6 @@ public class AgentToolCollectionFactoryTest {
         Assert.assertTrue(toolCollection.getToolMap().containsKey("excel_reader"));
         Assert.assertTrue(toolCollection.getToolMap().containsKey("word_reader"));
         // 未命中的组不装配
-        Assert.assertFalse(toolCollection.getToolMap().containsKey("data_aggregate"));
         Assert.assertFalse(toolCollection.getToolMap().containsKey("document_generate"));
         Assert.assertFalse(toolCollection.getToolMap().containsKey("deep_search"));
     }
@@ -1064,23 +1086,22 @@ public class AgentToolCollectionFactoryTest {
         Assert.assertFalse(toolCollection.getToolMap().containsKey("WebSearch"));
         Assert.assertFalse(toolCollection.getToolMap().containsKey("document_generate"));
         Assert.assertFalse(toolCollection.getToolMap().containsKey("pdf_reader"));
-        Assert.assertFalse(toolCollection.getToolMap().containsKey("data_aggregate"));
         // 但常驻能力仍在：MCP 元工具与子 Agent 派发不受白名单控制
         Assert.assertTrue(toolCollection.getToolMap().containsKey("Agent"));
     }
 
     @Test
-    public void dataAgentStyleExposesOnlyDataAnalysisEntry() {
+    public void dataAgentStyleExposesGetDataAndCodeExecutionOnly() {
         CuteConfig cuteConfig = buildCuteConfig();
-        cuteConfig.setMultiAgentToolList("{\"default\":\"search,docread,dataprep,docgen\"}");
+        cuteConfig.setMultiAgentToolList("{\"default\":\"search,docread,docgen\"}");
 
         AgentToolCollectionFactory factory = newFactory(
                 cuteConfig,
                 Mockito.mock(McpToolExecutor.class),
                 Mockito.mock(DefaultSkillRegistry.class),
                 SkillRuntimeOptions.builder().enabled(false).build(),
-                disabledWorkspaceService(),
-                disabledWorkspaceOptions());
+                enabledWorkspaceService(),
+                enabledWorkspaceOptions());
         AgentExecutionCommand request = AgentExecutionCommand.builder()
                 .requestId("req-style")
                 .sessionId("session-style")
@@ -1090,8 +1111,10 @@ public class AgentToolCollectionFactoryTest {
 
         ToolCollection toolCollection = factory.buildForReact(buildAgentContext(), request);
 
-        // dataAgent 下白名单完全不生效，只挂 data_analysis
-        Assert.assertTrue(toolCollection.getToolMap().containsKey("data_analysis"));
+        // dataAgent 下白名单完全不生效，只挂取数与代码执行
+        Assert.assertTrue(toolCollection.getToolMap().containsKey("get_data"));
+        Assert.assertTrue(toolCollection.getToolMap().containsKey("code_execution"));
+        Assert.assertFalse(toolCollection.getToolMap().containsKey("data_analysis"));
         Assert.assertFalse(toolCollection.getToolMap().containsKey("deep_search"));
         Assert.assertFalse(toolCollection.getToolMap().containsKey("pdf_reader"));
         Assert.assertFalse(toolCollection.getToolMap().containsKey("document_generate"));
@@ -1205,7 +1228,6 @@ public class AgentToolCollectionFactoryTest {
         Assert.assertTrue(toolCollection.getToolMap().containsKey("document_generate"));
         Assert.assertTrue(toolCollection.getToolMap().containsKey("slides_generate"));
         Assert.assertTrue(toolCollection.getToolMap().containsKey("excel_generator"));
-        Assert.assertTrue(toolCollection.getToolMap().containsKey("checklist_generate"));
         Assert.assertTrue(toolCollection.getToolMap().containsKey("template_filler"));
 
         Map<String, Object> documentParameters = toolCollection.getTool("document_generate").toParams();

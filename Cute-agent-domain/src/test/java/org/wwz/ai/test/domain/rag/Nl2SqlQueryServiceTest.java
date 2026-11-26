@@ -2,6 +2,7 @@ package org.wwz.ai.test.domain.rag;
 
 import org.junit.Assert;
 import org.junit.Test;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.wwz.ai.domain.agent.rag.Nl2SqlQueryService;
 import org.wwz.ai.domain.agent.rag.model.config.DataQuerySettings;
 import org.wwz.ai.domain.agent.rag.model.query.DataQueryResult;
@@ -42,15 +43,18 @@ public class Nl2SqlQueryServiceTest {
     @Test
     public void executesSelectWithRowCapAndTruncatesOverflow() throws Exception {
         RecordingExecutionPort port = new RecordingExecutionPort();
-        port.rows = rows(600);
+        port.rows = rows(Nl2SqlQueryService.DEFAULT_MAX_RESULT_ROWS + 100);
         Nl2SqlQueryService service = new Nl2SqlQueryService(new DataQuerySettings(), port, null, null);
 
         List<DataQueryResult> results = service.queryData(request("table", "sales_data"), result());
 
         Assert.assertEquals("SELECT * FROM sales_data", port.sql);
-        Assert.assertEquals("端口必须收到安全行数上限", 500, port.limit);
+        Assert.assertEquals("端口必须收到配置的行数上限",
+                Nl2SqlQueryService.DEFAULT_MAX_RESULT_ROWS, port.limit);
         Assert.assertEquals(1, results.size());
-        Assert.assertEquals("超过上限的结果必须截断", 500, results.get(0).getDataList().size());
+        Assert.assertEquals("超过上限的结果必须截断",
+                Nl2SqlQueryService.DEFAULT_MAX_RESULT_ROWS,
+                results.get(0).getDataList().size());
     }
 
     @Test
@@ -65,6 +69,15 @@ public class Nl2SqlQueryServiceTest {
         Assert.assertEquals(1, results.size());
         Assert.assertEquals("NOT", results.get(0).getFilters().get(0).getOptName());
         Assert.assertEquals("SELECT * FROM sales_data WHERE NOT (id = 1)", port.sql);
+    }
+
+    @Test
+    public void configuredRowLimitIsClampedToHardCap() {
+        Nl2SqlQueryService service =
+                new Nl2SqlQueryService(new DataQuerySettings(), new RecordingExecutionPort(), null, null);
+        ReflectionTestUtils.setField(service, "configuredMaxResultRows", 200_000);
+
+        Assert.assertEquals(Nl2SqlQueryService.HARD_MAX_RESULT_ROWS, service.maxResultRows());
     }
 
     private static Nl2SqlQuery request(String modelType, String modelContent) {

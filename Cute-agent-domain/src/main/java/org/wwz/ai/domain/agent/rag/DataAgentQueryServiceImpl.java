@@ -139,6 +139,18 @@ public class DataAgentQueryServiceImpl implements DataAgentQueryService {
     }
 
     @Override
+    public List<DataQueryResult> apiChatQueryStrict(DataAgentChatQuery request) throws Exception {
+        Nl2SqlQuery nl2SqlQuery = prepareNl2SqlQuery(request.content(), request.traceId());
+        log.info("{},api chat query (strict) request: {}", nl2SqlQuery.getRequestId(), request);
+        return nl2SqlQueryService.runNL2SQLSync(nl2SqlQuery);
+    }
+
+    @Override
+    public int maxResultRows() {
+        return nl2SqlQueryService.maxResultRows();
+    }
+
+    @Override
     public SqlExecutionResult testQuery(DataAgentChatQuery request) {
         // 入参 SQL 完全由调用方提供：执行前必须挡住 DDL/DML 与多语句，
         // 不能只依赖端点鉴权或数据库账号权限。

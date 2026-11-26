@@ -3,6 +3,7 @@ package org.wwz.ai.test.domain;
 import org.junit.Assert;
 import org.junit.Test;
 import org.wwz.ai.domain.agent.runtime.tool.ToolObservationFormatter;
+import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceReadTool;
 
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -57,6 +58,42 @@ public class ToolObservationFormatterTest {
         Assert.assertEquals("File written successfully: src/a.ts", projected);
         Assert.assertFalse(projected.contains("\"chars\""));
         Assert.assertFalse(projected.contains("已写入文件"));
+    }
+
+    @Test
+    public void getDataProjectsMetadataWithoutSqlBody() {
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("tool", "get_data");
+        data.put("ok", Boolean.TRUE);
+        data.put("path", "sales/out.csv");
+        data.put("rows", 480);
+        data.put("columns", List.of(
+                Map.of("name", "city", "type", "string"),
+                Map.of("name", "amount", "type", "decimal")));
+        data.put("truncated", Boolean.TRUE);
+        data.put("sql", "SELECT city, SUM(amount) FROM sales GROUP BY city");
+
+        String projected = ToolObservationFormatter.format("get_data", data);
+
+        Assert.assertTrue(projected.contains("CSV written: sales/out.csv"));
+        Assert.assertTrue(projected.contains("rows: 480"));
+        Assert.assertTrue(projected.contains("city:string"));
+        Assert.assertTrue(projected.contains("amount:decimal"));
+        Assert.assertTrue(projected.contains("truncated: true"));
+        Assert.assertFalse(projected.contains("\"data\""));
+    }
+
+    @Test
+    public void getDataFailureKeepsErrorMessage() {
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("ok", Boolean.FALSE);
+        data.put("tool", "get_data");
+        data.put("errorCode", "MAX_ROWS_EXCEEDED");
+        data.put("message", "maxRows=30000 exceeds the configured limit of 20000");
+
+        String projected = ToolObservationFormatter.format("get_data", data, true);
+
+        Assert.assertTrue(projected.contains("20000"));
     }
 
     @Test
@@ -124,9 +161,9 @@ public class ToolObservationFormatterTest {
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("ok", Boolean.TRUE);
         data.put("type", "file_unchanged");
-        data.put("message", "File unchanged since last read.");
+        data.put("message", WorkspaceReadTool.FILE_UNCHANGED_STUB);
 
-        Assert.assertEquals("File unchanged since last read.",
+        Assert.assertEquals(WorkspaceReadTool.FILE_UNCHANGED_STUB,
                 ToolObservationFormatter.format("workspace_read", data));
     }
 
@@ -192,19 +229,6 @@ public class ToolObservationFormatterTest {
     }
 
     @Test
-    public void taskOutputDropsDuplicateResultKey() {
-        Map<String, Object> data = new LinkedHashMap<>();
-        data.put("ok", Boolean.TRUE);
-        data.put("message", "任务已完成。");
-        data.put("output", "done");
-
-        String projected = ToolObservationFormatter.format("TaskOutput", data);
-
-        Assert.assertTrue(projected.contains("done"));
-        Assert.assertEquals(projected.indexOf("done"), projected.lastIndexOf("done"));
-    }
-
-    @Test
     public void cliOmitsDefaultFlags() {
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("ok", Boolean.TRUE);
@@ -236,19 +260,6 @@ public class ToolObservationFormatterTest {
         Assert.assertTrue(projected.contains("stderr:\nboom"));
         Assert.assertTrue(projected.contains("exit_code: 1"));
         Assert.assertTrue(projected.contains("[timed out]"));
-    }
-
-    @Test
-    public void taskOutputKeepsRetrievalStatus() {
-        Map<String, Object> data = new LinkedHashMap<>();
-        data.put("ok", Boolean.TRUE);
-        data.put("message", "任务仍在运行。");
-        data.put("retrieval_status", "not_ready");
-
-        String projected = ToolObservationFormatter.format("TaskOutput", data);
-
-        // 模型靠 retrieval_status 区分「还在跑」和「已完成但没输出」；丢掉会误判后台任务已终态。
-        Assert.assertTrue(projected.contains("retrieval_status: not_ready"));
     }
 
     @Test
@@ -754,27 +765,6 @@ public class ToolObservationFormatterTest {
     }
 
     @Test
-    public void docReadKeepsBodyAndPathsButDropsEnvelopeMetadata() {
-        Map<String, Object> file = new LinkedHashMap<>();
-        file.put("file_name", "clean.csv");
-        file.put("file_size", 99);
-        Map<String, Object> data = new LinkedHashMap<>();
-        data.put("tool", "data_clean");
-        data.put("ok", Boolean.TRUE);
-        data.put("message", "处理完成");
-        data.put("data", "id,name\n1,Ada");
-        data.put("produced_files", List.of(file));
-
-        String projected = ToolObservationFormatter.format("data_clean", data);
-
-        Assert.assertTrue(projected.startsWith("id,name\n1,Ada"));
-        Assert.assertTrue(projected.contains("clean.csv"));
-        Assert.assertFalse(projected.contains("处理完成"));
-        Assert.assertFalse(projected.contains("file_size"));
-        Assert.assertFalse(projected.contains("\"tool\""));
-    }
-
-    @Test
     public void docReadKeepsStructuredData() {
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("ok", Boolean.TRUE);
@@ -986,6 +976,21 @@ public class ToolObservationFormatterTest {
                 ToolObservationFormatter.format("bash", detail, true));
         Assert.assertNull("白名单外的工具仍保留原 JSON 回退契约",
                 ToolObservationFormatter.format("workspace_write", detail, true));
+    }
+
+    @Test
+    public void simpleFailureKeepsErrorCodeAndSuggestion() {
+        Map<String, Object> detail = new LinkedHashMap<>();
+        detail.put("type", "tool_error");
+        detail.put("errorCode", "MAX_ROWS_EXCEEDED");
+        detail.put("message", "maxRows=20001 exceeds the configured limit of 20000");
+        detail.put("suggestion", "把 maxRows 降到 20000 或更小。");
+
+        String projected = ToolObservationFormatter.format("get_data", detail, true);
+
+        Assert.assertEquals("Error: MAX_ROWS_EXCEEDED: maxRows=20001 exceeds the configured limit of 20000"
+                        + "\nsuggestion: 把 maxRows 降到 20000 或更小。",
+                projected);
     }
 
     @Test

@@ -13,14 +13,6 @@ import org.wwz.ai.domain.agent.runtime.tool.mcp.model.McpToolInfo;
 import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceGrepTool;
 import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceReadTool;
 import org.wwz.ai.domain.agent.runtime.tool.common.CodeExecutionTool;
-import org.wwz.ai.domain.agent.runtime.tool.common.dataprep.DataAggregateTool;
-import org.wwz.ai.domain.agent.runtime.tool.common.dataprep.DataCleanTool;
-import org.wwz.ai.domain.agent.runtime.tool.common.dataprep.DataMergeTool;
-import org.wwz.ai.domain.agent.runtime.tool.common.dataprep.DataTransformTool;
-import org.wwz.ai.domain.agent.runtime.tool.common.dataprep.DataValidateTool;
-import org.wwz.ai.domain.agent.runtime.tool.common.dataprep.SqlQueryTool;
-import org.wwz.ai.domain.agent.runtime.tool.common.docgen.ChartGeneratorTool;
-import org.wwz.ai.domain.agent.runtime.tool.common.docgen.ChecklistGenerateTool;
 import org.wwz.ai.domain.agent.runtime.tool.common.docgen.DocumentGenerateTool;
 import org.wwz.ai.domain.agent.runtime.tool.common.docgen.DocumentTemplateTool;
 import org.wwz.ai.domain.agent.runtime.tool.common.docgen.ExcelGeneratorTool;
@@ -130,20 +122,12 @@ public class ToolSchemaNormalizerTest {
     @Test
     public void test_fixedRuntimeToolSchemasShouldNotEmitIncompleteSchemaWarning() {
         assertNoIncompleteSchemaWarning(
-                new ChartGeneratorTool(),
-                new ChecklistGenerateTool(),
                 new CodeExecutionTool(),
-                new DataAggregateTool(),
-                new DataCleanTool(),
-                new DataMergeTool(),
-                new DataTransformTool(),
-                new DataValidateTool(),
                 new DocumentGenerateTool(),
                 new DocumentTemplateTool(),
                 new ExcelGeneratorTool(),
                 new PdfReaderTool(),
                 new SlidesGenerateTool(),
-                new SqlQueryTool(),
                 new TemplateFillerTool(),
                 new ThemeDesignerTool()
         );
@@ -185,19 +169,6 @@ public class ToolSchemaNormalizerTest {
         Assert.assertEquals("object", arguments.get("type"));
         Assert.assertTrue(arguments.get("properties") instanceof Map);
         Assert.assertEquals(List.of(), arguments.get("required"));
-    }
-
-    @Test
-    public void test_dataCleanFillMissingSchemaUsesFillValue() {
-        Map<String, Object> schema = new DataCleanTool().toParams();
-        Map<?, ?> operations = (Map<?, ?>) ((Map<?, ?>) schema.get("properties")).get("operations");
-        Map<?, ?> operationItems = (Map<?, ?>) operations.get("items");
-        Map<?, ?> operationProperties = (Map<?, ?>) operationItems.get("properties");
-
-        Assert.assertTrue(operationProperties.containsKey("fill_value"));
-        Assert.assertTrue(operationProperties.containsKey("fill_strategy"));
-        Assert.assertFalse(operationProperties.containsKey("value"));
-        Assert.assertEquals(List.of("type"), operationItems.get("required"));
     }
 
     private void assertNoIncompleteSchemaWarning(BaseTool... tools) {

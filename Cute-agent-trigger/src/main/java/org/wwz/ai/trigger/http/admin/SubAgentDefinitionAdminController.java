@@ -75,7 +75,7 @@ public class SubAgentDefinitionAdminController {
                  "skill_view",
                  "skills_search",
                  "image_generation_tool",
-                 "data_analysis",
+                 "get_data",
                 // LTM / session（子 Agent 运行时默认剥离写记忆与 session_search）
                 "memory",
                 "session_search",
@@ -89,29 +89,16 @@ public class SubAgentDefinitionAdminController {
                 "document_generate",
                 "slides_generate",
                 "excel_generator",
-                "checklist_generate",
                 "template_filler",
                 "document_template",
                 "theme_designer",
-                "chart_generator",
                 // docread
                 "csv_processor",
                 "excel_reader",
                 "html_processor",
-                "markdown_processor",
-                "text_processor",
                 "word_reader",
                 "pdf_reader",
-                "pdf_structure",
-                "citation_extractor",
                 "image_ocr",
-                // dataprep
-                "data_aggregate",
-                "data_clean",
-                "data_merge",
-                "data_transform",
-                "data_validate",
-                "sql_query",
                 // canvas
                 "canvas_publish"
         ));

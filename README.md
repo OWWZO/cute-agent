@@ -297,7 +297,7 @@ Cute 将“搜索”视为一个可以继续执行的研究过程，而不是一
 
 - **ToolSearch / ToolDescribe / ToolCall**：MCP 工具默认延迟加载，不进 `tools[]`。一次 run 内工具签名冻结。Agent 用 `ToolSearch` 按关键词或 `select:name` 发现，用 `ToolDescribe` 取完整 schema，用 `ToolCall` 执行；ledger / SSE 记录真实 `mcp__*` 名。
 - **工具生态**：
-  - **内置工具**：检索（`deepsearch`、`web_fetch`、`web_search`、Reddit/X/雪球）、知识库（`mragQuery`）、问数（`table_rag`、`nl2sql`）、代码与分析（`code_interpreter`、`data_analysis`、`dataprep`）、产物（`document_generate`、`slides_generate`、`chart_generator`、`image_generation`、`canvas`）、工作区（`workspace_*`）、记忆（`memory`、`session_search`）、协作（`Agent`、Task / Plan Mode、`AskUserQuestion`）。
+  - **内置工具**：检索（`deepsearch`、`web_fetch`、`web_search`、Reddit/X/雪球）、知识库（`mragQuery`）、问数（`table_rag`、`nl2sql`）、代码与分析（`code_execution`、`data_analysis`）、产物（`document_generate`、`slides_generate`、`image_generation`、`canvas`）、工作区（`workspace_*`）、记忆（`memory`、`session_search`）、协作（`Agent`、Task / Plan Mode、`AskUserQuestion`）。
   - **Skill Runtime**：从 `runtime/skills/<skill-name>/` 加载 `SKILL.md`、参考资料和脚本；支持目录扫描、脚本发现、会话物化、路径防护和超时控制。内置架构图、报告页、学霸笔记、PPT、前端设计等 skill，也可自行安装。
   - **MCP**：通过 Server Descriptor、Registry 和 Executor 发现外部工具，支持 SSE、STDIO 和 Streamable HTTP
   - **远程工具运行时**：`cute-tool` 基于 FastAPI 承载搜索、RAG、数据处理、文件服务、文档生成和代码执行等重型能力。

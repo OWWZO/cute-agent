@@ -44,6 +44,16 @@ public interface DataAgentQueryService {
      */
     List<DataQueryResult> apiChatQuery(DataAgentChatQuery query);
 
+    /**
+     * 同步取数（严格模式）。
+     * <p>与 {@link #apiChatQuery} 不同，执行异常直接向调用方抛出，
+     * 让工具层能区分「零行结果」和「查询失败」。</p>
+     */
+    List<DataQueryResult> apiChatQueryStrict(DataAgentChatQuery query) throws Exception;
+
+    /** 单次查询可返回的最大行数（已应用配置硬顶）。 */
+    int maxResultRows();
+
     SqlExecutionResult testQuery(DataAgentChatQuery query);
 
     Nl2SqlQuery buildNl2SqlQuery(String query);
