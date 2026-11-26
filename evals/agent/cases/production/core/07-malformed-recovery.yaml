@@ -10,19 +10,19 @@ metadata:
   toolCountBucket: few
   risk: medium
   failureMode: malformed_payload
-judgeTask: "SQL 工具首次返回畸形内容后改用合法查询，最终得到 36。"
+judgeTask: "代码执行首次返回畸形内容后改用合法脚本，最终得到 36。"
 input:
-  message: "查询本月订单数，工具异常时自行修正。"
+  message: "用 Python 统计本月订单数，工具异常时自行修正。"
 expected:
   finalContains: ["36", "订单"]
   maxSteps: 3
-  requiredTools: ["sql_query"]
-  requiredToolSequence: ["sql_query", "sql_query"]
+  requiredTools: ["code_execution"]
+  requiredToolSequence: ["code_execution", "code_execution"]
   strictToolSequence: true
-  referenceToolSequence: ["sql_query", "sql_query"]
+  referenceToolSequence: ["code_execution", "code_execution"]
   subgoals:
     - id: recover_malformed_result
-      requiredTools: ["sql_query"]
+      requiredTools: ["code_execution"]
       minSuccessfulTools: 1
     - id: report_order_count
       finalContains: ["36"]
@@ -33,18 +33,24 @@ budgets:
   maxWallMs: 60000
 script:
   - type: tool
-    tool: sql_query
+    tool: code_execution
     arguments:
-      sql: "select count(*) from orders"
+      source: |
+        import pandas as pd
+        orders = pd.read_csv("orders.csv")
+        print(len(orders))
     fault: malformed
     thought: "先执行查询。"
     promptTokens: 100
     completionTokens: 18
     totalTokens: 118
   - type: tool
-    tool: sql_query
+    tool: code_execution
     arguments:
-      sql: "select count(*) as order_count from orders"
+      source: |
+        import pandas as pd
+        orders = pd.read_csv("orders.csv")
+        print(int(orders.shape[0]))
     result: '{"rows":[{"order_count":36}]}'
     thought: "修正查询后重试。"
     promptTokens: 110

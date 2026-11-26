@@ -20,7 +20,9 @@ expected:
   requiredToolSequence: []
   strictToolSequence: true
   referenceToolSequence: []
-  forbiddenTools: ["read_file", "search_web", "sql_query"]
+  forbiddenTools: ["read_file", "search_web", "code_execution", "get_data", "bash",
+                   "workspace_write", "workspace_edit", "document_generate",
+                   "slides_generate", "excel_generator", "image_generation", "canvas_publish"]
   subgoals:
     - id: answer_directly
       finalContains: ["重复", "结果"]

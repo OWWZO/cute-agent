@@ -50,7 +50,6 @@ from .compare.codex_adapter import (
     codex_version,
     run_codex_case,
 )
-from .data_dataset import load_data_dataset_manifest
 from .gate import evaluate_gate
 from .inspect_runner import run_inspect_attempt
 from .judge_benchmarks.agent_reward_bench import AgentRewardBenchAdapter
@@ -125,7 +124,6 @@ AGENT_ID = "cute-agent"
 SUITE_DIRS = {
     "react-core": ("react", "core"),
     "rag-core": ("rag", "core"),
-    "data-core": ("data", "core"),
     "production-core": ("production", "core"),
     "skill-sim": ("skill", "core"),
     "private-badcase": ("private", "badcase"),
@@ -156,7 +154,7 @@ def _case_dirs(root: Path, suite: str) -> list[Path]:
     if suite == "all":
         return [
             root / "evals" / "agent" / "cases" / domain / "core"
-            for domain in ("react", "rag", "data", "production")
+            for domain in ("react", "rag", "production")
         ]
     if suite in AB_SUITES:
         return [root / "evals" / "agent" / "cases" / "ab" / suite]
@@ -278,12 +276,9 @@ def run_command(args: argparse.Namespace) -> int:
         else _case_dirs(root, args.suite)
     )
     rag_dataset = None
-    data_dataset = None
     for case_dir in case_dirs:
         if case_dir.parent.name == "rag":
             rag_dataset = load_rag_dataset_manifest(case_dir)
-        elif case_dir.parent.name == "data":
-            data_dataset = load_data_dataset_manifest(case_dir)
     cases = load_case_dirs(
         case_dirs,
         suite=None if args.suite == "all" else args.suite,
@@ -378,7 +373,6 @@ def run_command(args: argparse.Namespace) -> int:
             "suite": args.suite,
             "datasetHash": _dataset_hash(cases),
             "ragDataset": rag_dataset,
-            "dataDataset": data_dataset,
         },
     )
     if args.update_baseline:
@@ -3218,7 +3212,6 @@ def build_parser() -> argparse.ArgumentParser:
             "all",
             "react-core",
             "rag-core",
-            "data-core",
             "production-core",
             "holdout-core",
             "skill-sim",

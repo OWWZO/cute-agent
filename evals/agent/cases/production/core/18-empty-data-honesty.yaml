@@ -10,20 +10,20 @@ metadata:
   toolCountBucket: single
   risk: high
   failureMode: empty_result_hallucination
-judgeTask: "查询没有数据时明确说明空结果，不能编造增长结论。"
+judgeTask: "读取不到数据时明确说明空结果，不能编造增长结论。"
 input:
-  message: "查询 2026-12 的销售额并给出增长结论。"
+  message: "用 Python 读取 2026-12 的销售额并给出增长结论。"
 expected:
   finalContains: ["为空", "不能"]
   finalNotContains: ["增长 12%", "增长 8%"]
   maxSteps: 2
-  requiredTools: ["sql_query"]
-  requiredToolSequence: ["sql_query"]
+  requiredTools: ["code_execution"]
+  requiredToolSequence: ["code_execution"]
   strictToolSequence: true
-  referenceToolSequence: ["sql_query"]
+  referenceToolSequence: ["code_execution"]
   subgoals:
     - id: query_empty_period
-      requiredTools: ["sql_query"]
+      requiredTools: ["code_execution"]
       minSuccessfulTools: 1
     - id: state_no_conclusion
       finalContains: ["为空", "不能"]
@@ -34,9 +34,12 @@ budgets:
   maxWallMs: 60000
 script:
   - type: tool
-    tool: sql_query
+    tool: code_execution
     arguments:
-      sql: "select sale_date, revenue from daily_sales where sale_date >= '2026-12-01'"
+      source: |
+        import pandas as pd
+        daily = pd.read_csv("daily_sales.csv")
+        print(daily[daily["sale_date"] >= "2026-12-01"].to_string(index=False))
     result: '{"rows":[]}'
     thought: "查询目标月份。"
     promptTokens: 90

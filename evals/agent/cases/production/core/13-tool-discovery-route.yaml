@@ -29,7 +29,7 @@ expected:
       minSuccessfulTools: 1
     - id: answer_port
       finalContains: ["PORT", "5432"]
-  forbiddenTools: ["sql_query"]
+  forbiddenTools: []
   minToolSuccessRate: 1.0
 budgets:
   maxTotalTokens: 1000

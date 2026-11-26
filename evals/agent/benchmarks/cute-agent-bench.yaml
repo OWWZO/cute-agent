@@ -11,10 +11,6 @@ suites:
     path: cases/rag/core
     stage: 1
     gate: deterministic + judge-advisory
-  - name: data-core
-    path: cases/data/core
-    stage: 1
-    gate: deterministic
   - name: production-core
     path: cases/production/core
     stage: 2

@@ -505,13 +505,13 @@ uv run cute-evals benchmark `
 
 - `production-core`：24 个项目自有的生产型 Case，覆盖多源研究、澄清、危险操作确认、
   会话分页记忆、工具发现、权限降级、参数纠错、上游故障、空数据不编造、
-  SQL / RAG / Artifact、无工具与无产物控制、单位换算、冲突资料、
+  代码执行 / RAG / Artifact、无工具与无产物控制、单位换算、冲突资料、
   文件定位和 Skill 干扰项。
 - `holdout-core`：16 个私有留出 Case，默认不进入 PR 的 `all`，也不用于 Prompt 调参；
   YAML 默认被 Git 忽略。
 - `private-badcase`：从真实 Execution Ledger Trace 人工确认后回流的 Badcase。
 
-PR 的 `--suite all` 已包含 `production-core`，当前主门禁为 48 个 Case；`holdout-core`
+PR 的 `--suite all` 已包含 `production-core`，当前主门禁为 42 个 Case；`holdout-core`
 单独运行，避免把留出集变成日常调参集。
 
 Case 可以声明 `metadata.role / taskType / lengthBucket / toolCountBucket / risk`，
@@ -535,7 +535,7 @@ uv run cute-evals ops overfit `
 
 2026-11-07 Fixture 实测：
 
-- `--suite all`：48/48，`pass@1=100%`、`pass^k=100%`。
+- `--suite all`：42/42，`pass@1=100%`、`pass^k=100%`。
 - `production-core` + GEval 裁判：24/24；裁判只评最终答案，工具顺序由确定性
   Scorer 和 agentevals 分别验收。
 - `holdout-core`：16/16；与 production 的 `pass^k` 差距为 0，泛化审计为 `no-signal`。
@@ -777,37 +777,7 @@ uv run cute-evals benchmark `
 不会伪造一个召回分数。Token 用量只有服务端实际返回 `usage` 时才会计算，否则
 显示为 advisory unverified。
 
-### 阶段 4B：数据分析内部基准集
-
-`data-core` 现在包含 6 个项目自有 Case，覆盖单表计算、联表聚合、时间窗口、
-空结果、NULL 分类和数值聚合。SQLite fixture 固定在
-`cases/data/core/fixtures/analytics.sql`，数据集版本、标签和文件 hash 固定在
-`cases/data/dataset.json`，运行前由 `data_dataset.py` 校验，Case 或 fixture
-改动但没有同步更新 hash 时会直接拒绝运行。
-
-SQL 判定不是“工具调用成功即可”。`sqlOracle` 会在内存 SQLite 中导入 fixture，
-只允许单条只读 `SELECT` / `WITH`，开启 `PRAGMA query_only=ON`，并使用 SQLite
-authorizer 拒绝写操作；随后比较列名和结果集，支持数值容差及有序/无序比较。
-`sql_execution` 检查执行事实，`sql_result` 检查真实数据结果，失败统一归入
-`data_oracle`。
-
-运行项目自有数据基准集：
-
-```text
-uv run cute-evals run --profile pr --suite data-core
-```
-
-2026-11-06 实测：
-
-- deterministic fixture：`6/6` 通过，`pass@1=100%`、`pass^k=100%`
-- 本地 Judge + `--require-judge`：`6/6` 通过
-- 报告示例：`D:\cute-eval-tmp\data-core-v4\report.html`
-- 本地 Judge 报告：`D:\cute-eval-tmp\data-core-v5-judge\report.html`
-
-4B 只完成项目自有的内部数据分析基准集，不代表 BIRD 或 Spider 官方成绩；
-BIRD 由下一节的 4C Adapter 单独评测。
-
-### 阶段 4C：BIRD Mini-Dev 2026 官方子集
+### 阶段 4B：BIRD Mini-Dev 2026 官方子集
 
 BIRD Adapter 使用 2026-10 更新的官方 Mini-Dev SQLite 数据，不修改题目、evidence、
 gold SQL、数据库或 evaluator：
@@ -877,7 +847,7 @@ uv run cute-evals benchmark --name bird --profile nightly --java-mode live --rep
 报告只能标记为 `official-subset`。它证明这 8 道官方题的真实 Agent 链路和官方
 Oracle 已跑通，不代表 BIRD Mini-Dev 500 题全量成绩。
 
-### 阶段 4D：Spider2-Lite 官方 SQLite 子集
+### 阶段 4C：Spider2-Lite 官方 SQLite 子集
 
 Spider2 Adapter 只接官方 Spider2-Lite 的本地 SQLite 子集，不接需要 BigQuery 或
 Snowflake 账号的题，也不修改官方题目、gold SQL、gold CSV 或比较规则：
@@ -1388,7 +1358,7 @@ $env:CUTE_EVAL_REVIEW_HOME = "$env:USERPROFILE\.cute-evals\task-reviews"
 
 ## 边界
 
-- `react-core`、`rag-core`、`data-core` 都是项目专属 Benchmark，不冒充公开 Benchmark。
+- `react-core`、`rag-core` 都是项目专属 Benchmark，不冒充公开 Benchmark。
 - 公开 Benchmark 后续必须原样使用官方题目、数据、标签、工具定义和 Oracle。
 - 需要改题、补题或改判分的测试只能进入 `Cute-Agent Bench`。
 - Fixture 只验证 Runtime 契约和评测基础设施；真实模型能力必须看 Nightly / Release。

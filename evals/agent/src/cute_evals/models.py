@@ -34,7 +34,6 @@ class ExpectedSpec:
     required_citations: list[str] = field(default_factory=list)
     no_evidence: bool = False
     min_artifacts: int = 0
-    sql_oracle: dict[str, Any] | None = None
 
 
 @dataclass(slots=True)
@@ -123,7 +122,6 @@ class EvalCase:
                 required_citations=list(expected.get("requiredCitations") or []),
                 no_evidence=bool(expected.get("noEvidence", False)),
                 min_artifacts=int(expected.get("minArtifacts", 0)),
-                sql_oracle=expected.get("sqlOracle"),
             ),
             budgets=BudgetSpec(
                 max_total_tokens=budgets.get("maxTotalTokens"),

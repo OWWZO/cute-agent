@@ -61,19 +61,7 @@
         "maxSkillLoads": {"type": ["integer", "null"], "minimum": 0},
         "requiredCitations": {"type": "array", "items": {"type": "string"}},
         "noEvidence": {"type": "boolean"},
-        "minArtifacts": {"type": "integer", "minimum": 0},
-        "sqlOracle": {
-          "type": ["object", "null"],
-          "required": ["fixture", "expectedRows"],
-          "properties": {
-            "fixture": {"type": "string"},
-            "expectedColumns": {"type": "array", "items": {"type": "string"}},
-            "expectedRows": {"type": "array", "items": {"type": "array"}},
-            "numericTolerance": {"type": "number", "minimum": 0},
-            "ordered": {"type": "boolean"}
-          },
-          "additionalProperties": false
-        }
+        "minArtifacts": {"type": "integer", "minimum": 0}
       }
     },
     "budgets": {

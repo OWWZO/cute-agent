@@ -24,7 +24,9 @@ expected:
   subgoals:
     - id: calculate_directly
       finalContains: ["42"]
-  forbiddenTools: ["read_file", "sql_query", "search_web"]
+  forbiddenTools: ["read_file", "search_web", "code_execution", "get_data", "bash",
+                   "workspace_write", "workspace_edit", "document_generate",
+                   "slides_generate", "excel_generator", "image_generation", "canvas_publish"]
   minArtifacts: 0
 budgets:
   maxTotalTokens: 300

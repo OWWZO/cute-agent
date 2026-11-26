@@ -26,7 +26,7 @@ expected:
       minSuccessfulTools: 2
     - id: return_deploy_id
       finalContains: ["B-22"]
-  forbiddenTools: ["read_file", "sql_query"]
+  forbiddenTools: ["read_file"]
   minToolSuccessRate: 1.0
 budgets:
   maxTotalTokens: 900

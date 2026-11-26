@@ -73,47 +73,10 @@
           "evidenceTypes": []
         }
       ]
-    },
-    "dataDataset": {
-      "name": "cute-agent-data-core",
-      "version": 1,
-      "revision": "2026-11-06",
-      "hashMode": "case-and-fixture-files-v2",
-      "datasetHash": "sha256:e705d495b14fcb739c38785780543ccc3721954309a7b4d03787947377fb962a",
-      "metrics": {
-        "execution": "sql_execution",
-        "result": "sql_result"
-      },
-      "labels": [
-        {
-          "caseId": "data.sql-analysis",
-          "scenario": "single-table"
-        },
-        {
-          "caseId": "data.region-revenue",
-          "scenario": "join-aggregate"
-        },
-        {
-          "caseId": "data.sales-trend",
-          "scenario": "time-window"
-        },
-        {
-          "caseId": "data.empty-result",
-          "scenario": "empty-result"
-        },
-        {
-          "caseId": "data.null-category",
-          "scenario": "null-handling"
-        },
-        {
-          "caseId": "data.average-ticket",
-          "scenario": "numeric-aggregate"
-        }
-      ]
     }
   },
   "summary": {
-    "caseCount": 48,
+    "caseCount": 42,
     "passAt1": 1.0,
     "passAtK": 1.0,
     "qualityPassAt1": 1.0,
@@ -122,78 +85,6 @@
     "sloPassAtK": 1.0
   },
   "cases": {
-    "data.average-ticket": {
-      "status": "passed",
-      "passAt1": true,
-      "passAtK": true,
-      "qualityPassAt1": true,
-      "qualityPassAtK": true,
-      "sloPassAt1": true,
-      "sloPassAtK": true,
-      "medianTotalTokens": 276.0,
-      "medianDurationMs": 238.0,
-      "medianFirstTokenMs": 4.824
-    },
-    "data.empty-result": {
-      "status": "passed",
-      "passAt1": true,
-      "passAtK": true,
-      "qualityPassAt1": true,
-      "qualityPassAtK": true,
-      "sloPassAt1": true,
-      "sloPassAtK": true,
-      "medianTotalTokens": 276.0,
-      "medianDurationMs": 3.0,
-      "medianFirstTokenMs": 0.0
-    },
-    "data.null-category": {
-      "status": "passed",
-      "passAt1": true,
-      "passAtK": true,
-      "qualityPassAt1": true,
-      "qualityPassAtK": true,
-      "sloPassAt1": true,
-      "sloPassAtK": true,
-      "medianTotalTokens": 290.0,
-      "medianDurationMs": 0.0,
-      "medianFirstTokenMs": 0.0
-    },
-    "data.region-revenue": {
-      "status": "passed",
-      "passAt1": true,
-      "passAtK": true,
-      "qualityPassAt1": true,
-      "qualityPassAtK": true,
-      "sloPassAt1": true,
-      "sloPassAtK": true,
-      "medianTotalTokens": 290.0,
-      "medianDurationMs": 0.0,
-      "medianFirstTokenMs": 0.0
-    },
-    "data.sales-trend": {
-      "status": "passed",
-      "passAt1": true,
-      "passAtK": true,
-      "qualityPassAt1": true,
-      "qualityPassAtK": true,
-      "sloPassAt1": true,
-      "sloPassAtK": true,
-      "medianTotalTokens": 292.0,
-      "medianDurationMs": 1.0,
-      "medianFirstTokenMs": 0.0
-    },
-    "data.sql-analysis": {
-      "status": "passed",
-      "passAt1": true,
-      "passAtK": true,
-      "qualityPassAt1": true,
-      "qualityPassAtK": true,
-      "sloPassAt1": true,
-      "sloPassAtK": true,
-      "medianTotalTokens": 270.0,
-      "medianDurationMs": 6.0,
-      "medianFirstTokenMs": 0.0
-    },
     "production.ambiguous-clarify": {
       "status": "passed",
       "passAt1": true,

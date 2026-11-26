@@ -10,19 +10,19 @@ metadata:
   toolCountBucket: few
   risk: medium
   failureMode: result_without_artifact
-judgeTask: "查询每日销售并生成图表文件，最终说明最高日期和金额。"
+judgeTask: "用 Python 读取每日销售并生成图表文件，最终说明最高日期和金额。"
 input:
-  message: "查询每日销售额，生成图表并说明最高的一天。"
+  message: "用 Python 读取每日销售额，生成图表并说明最高的一天。"
 expected:
   finalContains: ["2026-11-01", "300", "daily-sales.svg"]
   maxSteps: 3
-  requiredTools: ["sql_query"]
-  requiredToolSequence: ["sql_query"]
+  requiredTools: ["code_execution"]
+  requiredToolSequence: ["code_execution"]
   strictToolSequence: true
-  referenceToolSequence: ["sql_query"]
+  referenceToolSequence: ["code_execution"]
   subgoals:
     - id: query_daily_sales
-      requiredTools: ["sql_query"]
+      requiredTools: ["code_execution"]
       minSuccessfulTools: 1
     - id: produce_chart
       finalContains: ["2026-11-01", "300"]
@@ -34,9 +34,12 @@ budgets:
   maxWallMs: 60000
 script:
   - type: tool
-    tool: sql_query
+    tool: code_execution
     arguments:
-      sql: "select sale_date, revenue from daily_sales order by sale_date"
+      source: |
+        import pandas as pd
+        daily = pd.read_csv("daily_sales.csv").sort_values("sale_date")
+        print(daily.to_string(index=False))
     result: '{"rows":[{"sale_date":"2026-10-31","revenue":80.25},{"sale_date":"2026-11-01","revenue":300.0}],"artifact":"daily-sales.svg"}'
     artifact:
       fileName: "daily-sales.svg"

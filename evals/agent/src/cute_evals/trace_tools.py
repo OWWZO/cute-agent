@@ -35,7 +35,6 @@ EXPECTED_ORACLE_KEYS = {
     "noEvidence",
     "minArtifacts",
     "subgoals",
-    "sqlOracle",
 }
 
 

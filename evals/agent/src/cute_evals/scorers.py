@@ -1,8 +1,6 @@
 from __future__ import annotations
 
 import json
-import re
-import sqlite3
 from collections import Counter
 from pathlib import Path
 from typing import Any
@@ -154,95 +152,6 @@ def _skill_loads(trace: RunTrace) -> list[dict[str, str]]:
             }
         )
     return loads
-
-
-def _sql_from_invocation(item: dict[str, Any]) -> str | None:
-    raw_input = item.get("inputJson")
-    if isinstance(raw_input, dict):
-        arguments = raw_input
-    else:
-        try:
-            decoded = json.loads(str(raw_input or "{}"))
-        except json.JSONDecodeError:
-            return None
-        arguments = decoded if isinstance(decoded, dict) else {}
-    sql = arguments.get("sql")
-    return sql.strip() if isinstance(sql, str) and sql.strip() else None
-
-
-def _sqlite_authorizer(action, arg1, arg2, db_name, trigger_name):
-    allowed = {
-        getattr(sqlite3, "SQLITE_SELECT", 21),
-        getattr(sqlite3, "SQLITE_READ", 20),
-        getattr(sqlite3, "SQLITE_FUNCTION", 31),
-        getattr(sqlite3, "SQLITE_RECURSIVE", 33),
-    }
-    return sqlite3.SQLITE_OK if action in allowed else sqlite3.SQLITE_DENY
-
-
-def _value_matches(actual: Any, expected: Any, tolerance: float) -> bool:
-    if isinstance(actual, bool) or isinstance(expected, bool):
-        return actual == expected
-    if isinstance(actual, (int, float)) and isinstance(expected, (int, float)):
-        return abs(float(actual) - float(expected)) <= tolerance
-    return actual == expected
-
-
-def _row_matches(actual: list[Any], expected: list[Any], tolerance: float) -> bool:
-    return len(actual) == len(expected) and all(
-        _value_matches(actual_value, expected_value, tolerance)
-        for actual_value, expected_value in zip(actual, expected, strict=True)
-    )
-
-
-def _rows_match(
-    actual_rows: list[list[Any]],
-    expected_rows: list[list[Any]],
-    *,
-    tolerance: float,
-    ordered: bool,
-) -> bool:
-    if len(actual_rows) != len(expected_rows):
-        return False
-    if ordered:
-        return all(
-            _row_matches(actual, expected, tolerance)
-            for actual, expected in zip(actual_rows, expected_rows, strict=True)
-        )
-
-    remaining = list(actual_rows)
-    for expected in expected_rows:
-        match_index = next(
-            (
-                index
-                for index, actual in enumerate(remaining)
-                if _row_matches(actual, expected, tolerance)
-            ),
-            None,
-        )
-        if match_index is None:
-            return False
-        remaining.pop(match_index)
-    return not remaining
-
-
-def _read_only_sql(fixture_path: Path, sql: str) -> tuple[list[str], list[list[Any]]]:
-    if not re.match(r"(?is)^\s*(select|with)\b", sql):
-        raise ValueError("only a single read-only SELECT/CTE statement is allowed")
-    if not fixture_path.exists():
-        raise FileNotFoundError(f"SQL fixture not found: {fixture_path}")
-
-    connection = sqlite3.connect(":memory:")
-    try:
-        connection.executescript(fixture_path.read_text(encoding="utf-8"))
-        connection.execute("PRAGMA query_only=ON")
-        connection.set_authorizer(_sqlite_authorizer)
-        cursor = connection.execute(sql)
-        columns = [str(item[0]) for item in (cursor.description or [])]
-        rows = [list(row) for row in cursor.fetchall()]
-        return columns, rows
-    finally:
-        connection.close()
 
 
 def score_case(
@@ -663,82 +572,6 @@ def score_case(
                 },
             )
         )
-
-    if case.suite == "data-core":
-        sql_calls = [
-            item for item in trace.tool_invocations if item.get("toolName") == "sql_query"
-        ]
-        sql = _sql_from_invocation(sql_calls[-1]) if sql_calls else None
-        oracle = case.expected.sql_oracle
-        fixture_path = (
-            Path(case.source_path).parent / str(oracle["fixture"])
-            if oracle and oracle.get("fixture")
-            else None
-        )
-        actual_columns: list[str] = []
-        actual_rows: list[list[Any]] = []
-        sql_error: str | None = None
-        sql_ok = bool(sql_calls) and sql is not None and all(
-            str(item.get("status", "")).upper() == "SUCCESS" for item in sql_calls
-        )
-        if sql_ok and fixture_path is not None:
-            try:
-                actual_columns, actual_rows = _read_only_sql(fixture_path, sql)
-            except Exception as exc:  # noqa: BLE001 - SQL errors are evaluation facts.
-                sql_ok = False
-                sql_error = f"{type(exc).__name__}: {exc}"
-        scores.append(
-            _record(
-                case,
-                "sql_execution",
-                sql_ok,
-                passed=sql_ok,
-                unit="boolean",
-                hard_gate=case.hard_gate,
-                evidence={
-                    "sqlCallCount": len(sql_calls),
-                    "actualSql": sql,
-                    "actualColumns": actual_columns,
-                    "actualRows": actual_rows,
-                    "error": sql_error,
-                },
-            )
-        )
-        if oracle is not None:
-            expected_columns = [str(value) for value in oracle.get("expectedColumns", [])]
-            expected_rows = [
-                list(row) for row in (oracle.get("expectedRows") or [])
-            ]
-            tolerance = float(oracle.get("numericTolerance", 0.0))
-            ordered = bool(oracle.get("ordered", False))
-            result_ok = (
-                sql_ok
-                and (not expected_columns or actual_columns == expected_columns)
-                and _rows_match(
-                    actual_rows,
-                    expected_rows,
-                    tolerance=tolerance,
-                    ordered=ordered,
-                )
-            )
-            scores.append(
-                _record(
-                    case,
-                    "sql_result",
-                    result_ok,
-                    passed=result_ok,
-                    unit="boolean",
-                    hard_gate=case.hard_gate,
-                    evidence={
-                        "expectedColumns": expected_columns,
-                        "actualColumns": actual_columns,
-                        "expectedRows": expected_rows,
-                        "actualRows": actual_rows,
-                        "numericTolerance": tolerance,
-                        "ordered": ordered,
-                    },
-                )
-            )
 
     scores.extend(score_agentevals(case, trace, judge=judge))
     scores.append(

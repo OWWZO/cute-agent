@@ -192,8 +192,6 @@ def _failure_categories(result: CaseResult) -> list[str]:
         "citation_coverage": "citation",
         "citation_recall": "retrieval",
         "stage_contract": "run_status",
-        "sql_execution": "data_oracle",
-        "sql_result": "data_oracle",
         "task_success": "oracle_mismatch",
         "official_exact_match": "official_oracle",
         "official_reward": "official_oracle",

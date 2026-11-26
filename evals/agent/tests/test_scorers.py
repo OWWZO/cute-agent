@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import json
 import sys
 import types
 
@@ -184,63 +183,6 @@ def make_rag_trace(*, context: str, final: str) -> RunTrace:
                     "toolName": "mrag_query",
                     "inputJson": '{"question":"差旅住宿上限"}',
                     "toolResult": context,
-                    "status": "SUCCESS",
-                }
-            ],
-            "artifacts": [],
-        }
-    )
-
-
-def make_data_case(tmp_path, *, expected_rows: list[list[object]] | None = None) -> EvalCase:
-    fixtures = tmp_path / "fixtures"
-    fixtures.mkdir()
-    (fixtures / "analytics.sql").write_text(
-        """
-        CREATE TABLE inventory (product_id TEXT, stock INTEGER, ordered INTEGER);
-        INSERT INTO inventory VALUES ('P-100', 15, 7);
-        """,
-        encoding="utf-8",
-    )
-    return EvalCase(
-        id="data.test",
-        suite="data-core",
-        version=1,
-        hard_gate=True,
-        query="计算可用库存",
-        expected=ExpectedSpec(
-            final_contains=["8"],
-            required_tools=["sql_query"],
-            sql_oracle={
-                "fixture": "fixtures/analytics.sql",
-                "expectedColumns": ["available"],
-                "expectedRows": expected_rows if expected_rows is not None else [[8]],
-                "numericTolerance": 0.0,
-                "ordered": False,
-            },
-        ),
-        budgets=BudgetSpec(max_total_tokens=600, max_wall_ms=60000),
-        script=[],
-        source_path=str(tmp_path / "data.yaml"),
-    )
-
-
-def make_data_trace(sql: str) -> RunTrace:
-    return RunTrace.from_dict(
-        {
-            "run": {
-                "caseId": "data.test",
-                "requestId": "req-data",
-                "status": "SUCCESS",
-                "finalSummaryText": "可用库存为 8",
-                "totalTokens": 260,
-            },
-            "llmInvocations": [{"stepNo": 1}],
-            "toolInvocations": [
-                {
-                    "toolName": "sql_query",
-                    "inputJson": json.dumps({"sql": sql}),
-                    "toolResult": '{"rows":[{"available":8}]}',
                     "status": "SUCCESS",
                 }
             ],
@@ -564,44 +506,3 @@ def test_rag_no_evidence_is_not_a_false_recall_failure() -> None:
     assert recall.evidence["reason"] == "case declares no evidence"
 
 
-def test_data_sql_oracle_executes_query_and_matches_rows(tmp_path) -> None:
-    result = score_case(
-        make_data_case(tmp_path),
-        make_data_trace(
-            "select stock - ordered as available from inventory where product_id = 'P-100'"
-        ),
-        "traces/data.test/trace.json",
-    )
-
-    execution = next(score for score in result.scores if score.name == "sql_execution")
-    result_match = next(score for score in result.scores if score.name == "sql_result")
-    assert execution.passed is True
-    assert result_match.passed is True
-    assert result_match.evidence["actualRows"] == [[8]]
-
-
-def test_data_sql_oracle_rejects_wrong_rows(tmp_path) -> None:
-    result = score_case(
-        make_data_case(tmp_path),
-        make_data_trace("select stock as available from inventory"),
-        "traces/data.test/trace.json",
-    )
-
-    result_match = next(score for score in result.scores if score.name == "sql_result")
-    assert result_match.passed is False
-    assert result_match.evidence["actualRows"] == [[15]]
-    assert not result.passed
-
-
-def test_data_sql_oracle_rejects_write_statement(tmp_path) -> None:
-    result = score_case(
-        make_data_case(tmp_path),
-        make_data_trace("delete from inventory"),
-        "traces/data.test/trace.json",
-    )
-
-    execution = next(score for score in result.scores if score.name == "sql_execution")
-    result_match = next(score for score in result.scores if score.name == "sql_result")
-    assert execution.passed is False
-    assert result_match.passed is False
-    assert "only a single read-only" in execution.evidence["error"]
