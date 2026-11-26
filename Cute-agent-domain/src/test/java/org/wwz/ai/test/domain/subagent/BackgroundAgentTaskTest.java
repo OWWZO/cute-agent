@@ -5,7 +5,6 @@ import org.junit.Test;
 import org.wwz.ai.domain.agent.runtime.subagent.SubAgentResult;
 import org.wwz.ai.domain.agent.runtime.tasklist.RuntimeBackgroundTask;
 import org.wwz.ai.domain.agent.runtime.tasklist.RuntimeBackgroundTaskRegistry;
-import org.wwz.ai.domain.agent.runtime.tool.common.planmode.TaskToolNames;
 
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -116,8 +115,4 @@ public class BackgroundAgentTaskTest {
         Assert.assertNull(task.getErrorMsg());
     }
 
-    @Test
-    public void taskOutputNameConstant() {
-        Assert.assertEquals("TaskOutput", TaskToolNames.TASK_OUTPUT);
-    }
 }

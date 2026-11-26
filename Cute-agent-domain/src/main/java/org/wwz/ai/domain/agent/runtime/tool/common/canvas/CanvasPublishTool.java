@@ -43,7 +43,7 @@ public class CanvasPublishTool implements BaseTool {
     @Override
     public String getDescription() {
         // 不要把模型指向任何具体工具名：canvas 组与界面通道（openui）各自独立装配，
-        // 写死 emit_ui_tree / chart_generator 之类会在对应能力未装配时变成幻觉调用。
+        // 写死 emit_ui_tree 之类会在对应能力未装配时变成幻觉调用。
         return "Publish an existing HTML file from the active workspace into the preview panel. "
                 + "Use ONLY when the user explicitly wants a standalone HTML page / webpage / printable report, "
                 + "or page-scale layout that cannot live inside the conversation. "

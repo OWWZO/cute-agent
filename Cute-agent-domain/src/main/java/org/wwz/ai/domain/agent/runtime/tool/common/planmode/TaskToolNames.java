@@ -7,7 +7,6 @@ package org.wwz.ai.domain.agent.runtime.tool.common.planmode;
 public final class TaskToolNames {
 
     public static final String TASK_STOP = "TaskStop";
-    public static final String TASK_OUTPUT = "TaskOutput";
     public static final String SEND_MESSAGE = "SendMessage";
     public static final String AGENT_LIST = "AgentList";
     public static final String TODO_WRITE = "TodoWrite";

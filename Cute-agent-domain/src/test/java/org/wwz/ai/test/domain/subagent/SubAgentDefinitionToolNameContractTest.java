@@ -7,7 +7,6 @@ import org.wwz.ai.domain.agent.runtime.subagent.SubAgentToolFilter;
 import org.wwz.ai.domain.agent.runtime.tool.BaseTool;
 import org.wwz.ai.domain.agent.runtime.tool.ToolCollection;
 import org.wwz.ai.domain.agent.runtime.tool.common.canvas.CanvasToolNames;
-import org.wwz.ai.domain.agent.runtime.tool.common.docgen.ChartGeneratorTool;
 import org.wwz.ai.domain.agent.runtime.tool.common.skill.SkillViewTool;
 import org.wwz.ai.domain.agent.runtime.tool.common.skill.SkillsSearchTool;
 
@@ -35,7 +34,7 @@ public class SubAgentDefinitionToolNameContractTest {
             "report_agent", Set.of(
                     "workspace_read", "workspace_list", "workspace_glob", "workspace_grep",
                     "workspace_write", "workspace_edit", "skill_view", "skills_search",
-                    "TodoWrite", "chart_generator", "html_processor", "canvas_publish"),
+                    "TodoWrite", "html_processor", "canvas_publish"),
             "deep-search", Set.of(
                     "workspace_read", "workspace_list", "workspace_glob", "workspace_grep",
                     "workspace_write", "workspace_edit", "deep_search", "WebFetch", "WebSearch",
@@ -72,7 +71,6 @@ public class SubAgentDefinitionToolNameContractTest {
         ToolCollection child = SubAgentToolFilter.filter(toolPool(), definition("report_agent"));
 
         Assert.assertTrue(child.getToolMap().containsKey(CanvasToolNames.CANVAS_PUBLISH));
-        Assert.assertTrue(child.getToolMap().containsKey(ChartGeneratorTool.TOOL_NAME));
     }
 
     @Test
@@ -82,6 +80,16 @@ public class SubAgentDefinitionToolNameContractTest {
         Assert.assertTrue(child.getToolMap().containsKey("code_execution"));
         Assert.assertFalse("定义外工具不得进入子会话",
                 child.getToolMap().containsKey("deep_search"));
+    }
+
+    @Test
+    public void maxDepthSubAgentMustNotSeeAgentDispatch() {
+        ToolCollection child = SubAgentToolFilter.filter(
+                toolPool(), definition("code-executor"), 3);
+
+        Assert.assertFalse("满深度子 Agent 不应看到必然失败的 Agent 派发工具",
+                child.getToolMap().containsKey("Agent"));
+        Assert.assertTrue(child.getToolMap().containsKey("code_execution"));
     }
 
     private static SubAgentDefinition definition(String agentType) {
@@ -99,7 +107,6 @@ public class SubAgentDefinitionToolNameContractTest {
         tools.put(SkillViewTool.NAME, new StubTool(SkillViewTool.NAME));
         tools.put(SkillsSearchTool.NAME, new StubTool(SkillsSearchTool.NAME));
         tools.put(CanvasToolNames.CANVAS_PUBLISH, new StubTool(CanvasToolNames.CANVAS_PUBLISH));
-        tools.put(ChartGeneratorTool.TOOL_NAME, new StubTool(ChartGeneratorTool.TOOL_NAME));
         tools.put("workspace_read", new StubTool("workspace_read"));
         tools.put("workspace_list", new StubTool("workspace_list"));
         tools.put("workspace_glob", new StubTool("workspace_glob"));

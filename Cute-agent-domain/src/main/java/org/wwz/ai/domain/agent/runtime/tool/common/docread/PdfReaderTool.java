@@ -26,7 +26,7 @@ public class PdfReaderTool extends AbstractDocReadTool {
     protected String defaultDescription() {
         return "PDF toolkit: operation=read|extract_tables|extract_images|extract_links|search|"
                 + "page_info|outline|convert_to_images|split|merge|extract_pages|metadata. "
-                + "Prefer read for text; use pdf_structure for academic outline.";
+                + "Prefer read for text; use outline for academic section structure.";
     }
 
     @Override
