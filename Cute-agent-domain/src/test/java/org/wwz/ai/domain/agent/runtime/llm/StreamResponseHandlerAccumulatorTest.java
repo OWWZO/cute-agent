@@ -2,15 +2,47 @@ package org.wwz.ai.domain.agent.runtime.llm;
 
 import org.junit.Assert;
 import org.junit.Test;
-
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeoutException;
 
 /**
  * 流式增量拼接：id-less delta 必须并回首个 delta 的累加器；前缀型合法 delta 不能被丢弃。
  */
 public class StreamResponseHandlerAccumulatorTest {
+
+    @Test
+    public void timeoutStillCompletesTheStreamFuture() {
+        StreamResponseHandler handler = new StreamResponseHandler();
+        CompletableFuture<String> future = handler.handleStringStreamWithUsage(
+                null,
+                new LlmCompletionPort.StreamCall() {
+                    @Override
+                    public void subscribe(java.util.function.Consumer<LlmStreamEvent> onEvent,
+                                          java.util.function.Consumer<Throwable> onError,
+                                          Runnable onComplete) {
+                    }
+
+                    @Override
+                    public void cancel() {
+                    }
+                },
+                null,
+                false,
+                true,
+                1
+        ).thenApply(result -> result == null ? null : result.getContent());
+
+        try {
+            future.get(3, java.util.concurrent.TimeUnit.SECONDS);
+            Assert.fail("超时应异常完成");
+        } catch (Exception expected) {
+            Assert.assertTrue(expected instanceof TimeoutException
+                    || (expected.getCause() != null && expected.getCause() instanceof TimeoutException));
+        }
+    }
 
     @Test
     public void idLessDeltasMergeIntoFirstDeltaAccumulator() {
@@ -94,6 +126,32 @@ public class StreamResponseHandlerAccumulatorTest {
         Assert.assertEquals("{\"path\":\"b\"}", calls.get(1).getFunction().getArguments());
     }
 
+    @Test
+    public void identitylessDeltasFollowRemainingOrderAfterIdentityHit() {
+        Map<String, StreamResponseHandler.ToolCallAccumulator> accumulators = new LinkedHashMap<>();
+        StreamResponseHandler.mergeToolCalls(List.of(
+                LlmToolCall.builder().id("call-a").name("write").arguments("{\"path\":\"a").build(),
+                LlmToolCall.builder().id("call-b").name("write").arguments("{\"path\":\"b").build(),
+                LlmToolCall.builder().id("call-c").name("write").arguments("{\"path\":\"c").build()
+        ), accumulators);
+
+        // 第一个 delta 先按 id 命中 A，后面的匿名 delta 必须落到「剩下未用的前两个」B、C，
+        // 而不是拿 chunk 里的原始下标去索引已经变短的候选列表（那会把 B、C 的顺序对调）。
+        StreamResponseHandler.mergeToolCalls(List.of(
+                LlmToolCall.builder().id("call-a").arguments("-done\"}").build(),
+                LlmToolCall.builder().arguments("-second\"}").build(),
+                LlmToolCall.builder().arguments("-third\"}").build()
+        ), accumulators);
+
+        List<org.wwz.ai.domain.agent.runtime.dto.tool.ToolCall> calls = accumulators.values().stream()
+                .map(StreamResponseHandler.ToolCallAccumulator::toToolCall)
+                .toList();
+        Assert.assertEquals(3, calls.size());
+        Assert.assertEquals("{\"path\":\"a-done\"}", calls.get(0).getFunction().getArguments());
+        Assert.assertEquals("{\"path\":\"b-second\"}", calls.get(1).getFunction().getArguments());
+        Assert.assertEquals("{\"path\":\"c-third\"}", calls.get(2).getFunction().getArguments());
+    }
+
     @Test(expected = IllegalStateException.class)
     public void singleIdentitylessDeltaWithMultipleActiveCallsFailsClosed() {
         Map<String, StreamResponseHandler.ToolCallAccumulator> accumulators = new LinkedHashMap<>();
@@ -117,6 +175,26 @@ public class StreamResponseHandlerAccumulatorTest {
         Assert.assertEquals("write", org.springframework.test.util.ReflectionTestUtils.getField(accumulator, "name"));
         Assert.assertEquals("{\"a\":{\"x\":1}}",
                 org.springframework.test.util.ReflectionTestUtils.getField(accumulator, "arguments"));
+    }
+
+    @Test
+    public void responsesItemIdKeepsSingleCallAcrossRepeatedDeltas() {
+        Map<String, StreamResponseHandler.ToolCallAccumulator> accumulators = new LinkedHashMap<>();
+        StreamResponseHandler.mergeToolCalls(List.of(
+                LlmToolCall.builder().itemId("fc_1").name("Search")
+                        .arguments("{\"query\":\"meta\"}").build()
+        ), accumulators);
+        StreamResponseHandler.mergeToolCalls(List.of(
+                LlmToolCall.builder().itemId("fc_1").name("Search")
+                        .arguments("{\"query\":\"meta\"}").build()
+        ), accumulators);
+
+        Assert.assertEquals(1, accumulators.size());
+        org.wwz.ai.domain.agent.runtime.dto.tool.ToolCall call =
+                accumulators.values().iterator().next().toToolCall();
+        Assert.assertNotNull(call);
+        Assert.assertEquals("fc_1", call.getItemId());
+        Assert.assertEquals("{\"query\":\"meta\"}", call.getFunction().getArguments());
     }
 
     @Test

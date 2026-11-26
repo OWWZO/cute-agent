@@ -30,6 +30,7 @@
         <result column="completion_tokens" property="completionTokens"/>
         <result column="total_tokens" property="totalTokens"/>
         <result column="cached_prompt_tokens" property="cachedPromptTokens"/>
+        <result column="cache_write_prompt_tokens" property="cacheWritePromptTokens"/>
         <result column="prompt_text_tokens" property="promptTextTokens"/>
         <result column="prompt_audio_tokens" property="promptAudioTokens"/>
         <result column="prompt_image_tokens" property="promptImageTokens"/>
@@ -60,7 +61,7 @@
     <sql id="llmInvocationColumns">
         id, run_id, invocation_seq, agent_name, step_no, call_kind, streaming, model_name,
         response_text, reasoning_content, provider_state_json, tool_call_count, prompt_tokens, completion_tokens, total_tokens,
-        cached_prompt_tokens, prompt_text_tokens, prompt_audio_tokens, prompt_image_tokens,
+        cached_prompt_tokens, cache_write_prompt_tokens, prompt_text_tokens, prompt_audio_tokens, prompt_image_tokens,
         completion_text_tokens, completion_audio_tokens, reasoning_tokens, system_fingerprint,
         est_total_tokens, est_system_tokens, est_message_tokens, est_tool_tokens,
         message_count, tool_count, cache_status, cache_risk_flags, finish_reason, status, error_msg,
@@ -71,7 +72,7 @@
         INSERT INTO ai_agent_llm_invocation (
             run_id, invocation_seq, agent_name, step_no, call_kind, streaming, model_name, response_text, reasoning_content,
             tool_call_count, prompt_tokens, completion_tokens, total_tokens,
-            cached_prompt_tokens, prompt_text_tokens, prompt_audio_tokens, prompt_image_tokens,
+            cached_prompt_tokens, cache_write_prompt_tokens, prompt_text_tokens, prompt_audio_tokens, prompt_image_tokens,
             completion_text_tokens, completion_audio_tokens, reasoning_tokens,
             system_fingerprint, est_total_tokens, est_system_tokens, est_message_tokens, est_tool_tokens,
             message_count, tool_count, cache_status, cache_risk_flags,
@@ -80,7 +81,7 @@
         ) VALUES (
             #{runId}, #{invocationSeq}, #{agentName}, #{stepNo}, #{callKind}, #{streaming}, #{modelName}, #{responseText}, #{reasoningContent},
             #{toolCallCount}, #{promptTokens}, #{completionTokens}, #{totalTokens},
-            #{cachedPromptTokens}, #{promptTextTokens}, #{promptAudioTokens}, #{promptImageTokens},
+            #{cachedPromptTokens}, #{cacheWritePromptTokens}, #{promptTextTokens}, #{promptAudioTokens}, #{promptImageTokens},
             #{completionTextTokens}, #{completionAudioTokens}, #{reasoningTokens},
             #{systemFingerprint}, #{estTotalTokens}, #{estSystemTokens}, #{estMessageTokens}, #{estToolTokens},
             #{messageCount}, #{toolCount}, #{cacheStatus}, #{cacheRiskFlags},
@@ -100,6 +101,7 @@
             completion_tokens = #{completionTokens},
             total_tokens = #{totalTokens},
             cached_prompt_tokens = #{cachedPromptTokens},
+            cache_write_prompt_tokens = #{cacheWritePromptTokens},
             prompt_text_tokens = #{promptTextTokens},
             prompt_audio_tokens = #{promptAudioTokens},
             prompt_image_tokens = #{promptImageTokens},

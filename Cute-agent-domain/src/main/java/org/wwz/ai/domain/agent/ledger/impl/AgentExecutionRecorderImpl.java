@@ -373,6 +373,7 @@ public class AgentExecutionRecorderImpl implements AgentExecutionRecorder {
                     .completionTokens(defaultZero(record.getCompletionTokens()))
                     .totalTokens(defaultZero(record.getTotalTokens()))
                     .cachedPromptTokens(record.getCachedPromptTokens())
+                    .cacheWritePromptTokens(record.getCacheWritePromptTokens())
                     .promptTextTokens(record.getPromptTextTokens())
                     .promptAudioTokens(record.getPromptAudioTokens())
                     .promptImageTokens(record.getPromptImageTokens())

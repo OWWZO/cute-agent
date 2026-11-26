@@ -305,6 +305,7 @@ CREATE TABLE IF NOT EXISTS ai_agent_llm_invocation (
     message_count       INT            NULL COMMENT 'messages 条数',
     tool_count          INT            NULL COMMENT 'tools 数量',
     cached_prompt_tokens INT           NULL COMMENT '缓存命中 prompt token',
+    cache_write_prompt_tokens INT      NULL COMMENT '缓存写入 prompt token；null=未上报，0=上报为 0',
     prompt_text_tokens   INT           NULL COMMENT 'prompt_tokens_details.text_tokens',
     prompt_audio_tokens  INT           NULL COMMENT 'prompt_tokens_details.audio_tokens',
     prompt_image_tokens  INT           NULL COMMENT 'prompt_tokens_details.image_tokens',

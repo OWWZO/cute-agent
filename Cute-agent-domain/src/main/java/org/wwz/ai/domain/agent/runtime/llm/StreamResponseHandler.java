@@ -690,14 +690,12 @@ public class StreamResponseHandler {
         }
         List<ToolCallAccumulator> current = new ArrayList<>(toolCallAccumulators.values());
         Set<ToolCallAccumulator> usedInChunk = Collections.newSetFromMap(new IdentityHashMap<>());
-        int position = 0;
         for (LlmToolCall toolCall : toolCalls) {
             if (toolCall == null) {
-                position++;
                 continue;
             }
             ToolCallAccumulator accumulator = findAccumulator(
-                    current, toolCall, position, toolCalls.size(), usedInChunk);
+                    current, toolCall, toolCalls.size(), usedInChunk);
             if (accumulator == null) {
                 accumulator = new ToolCallAccumulator();
                 toolCallAccumulators.put(accumulator.streamKey, accumulator);
@@ -705,13 +703,11 @@ public class StreamResponseHandler {
             }
             accumulator.merge(toolCall);
             usedInChunk.add(accumulator);
-            position++;
         }
     }
 
     private static ToolCallAccumulator findAccumulator(List<ToolCallAccumulator> current,
                                                        LlmToolCall toolCall,
-                                                       int position,
                                                        int chunkSize,
                                                        Set<ToolCallAccumulator> usedInChunk) {
         if (toolCall.getIndex() != null) {
@@ -750,8 +746,10 @@ public class StreamResponseHandler {
             if (sameName.size() == 1) {
                 return sameName.get(0);
             }
-            if (sameName.size() > 1 && chunkSize > 1 && position < sameName.size()) {
-                return sameName.get(position);
+            if (sameName.size() > 1 && chunkSize > 1) {
+                // 候选表已排除本 chunk 里用掉的累加器，所以匿名 delta 只能按出现顺序
+                // 落到「剩余候选里的第一个」；用 chunk 原始下标会跳过或错位。
+                return sameName.get(0);
             }
             if (sameName.size() > 1 && chunkSize == 1) {
                 throw new IllegalStateException("Ambiguous same-name tool-call delta without stable identity");
@@ -763,10 +761,10 @@ public class StreamResponseHandler {
         if (unused.size() == 1) {
             return unused.get(0);
         }
-        // chunk 内有两个以上无身份 delta 时，供应商顺序是唯一可用的归属线索；
-        // 只有单个 delta 时不能把局部下标 0 当成 provider index。
-        if (chunkSize > 1 && position < unused.size()) {
-            return unused.get(position);
+        // chunk 内有两个以上无身份 delta 时，供应商顺序是唯一可用的归属线索：
+        // 依次取剩余候选的第一个，前序 delta 已消费的不会再被选中。
+        if (chunkSize > 1 && !unused.isEmpty()) {
+            return unused.get(0);
         }
         if (unused.size() > 1 && chunkSize == 1) {
             throw new IllegalStateException("Ambiguous tool-call delta without stable identity");
@@ -860,6 +858,9 @@ public class StreamResponseHandler {
             payload.put("messageType", "tool_call_delta");
             payload.put("status", "streaming");
             payload.put("streamToolKey", accumulator.streamKey);
+            if (StringUtils.isNotBlank(accumulator.itemId)) {
+                payload.put("toolItemId", accumulator.itemId);
+            }
             if (StringUtils.isNotBlank(accumulator.id)) {
                 payload.put("toolCallId", accumulator.id);
             }
@@ -886,6 +887,7 @@ public class StreamResponseHandler {
         private final String streamKey = "stream:" + StringUtil.getUUID();
         private Integer index;
         private String id;
+        private String itemId;
         private String type;
         private String name;
         private String arguments = "";
@@ -896,6 +898,9 @@ public class StreamResponseHandler {
             }
             if (StringUtils.isNotBlank(toolCall.getId())) {
                 id = toolCall.getId();
+            }
+            if (StringUtils.isNotBlank(toolCall.getItemId())) {
+                itemId = toolCall.getItemId();
             }
             if (StringUtils.isNotBlank(toolCall.getType())) {
                 type = toolCall.getType();
@@ -928,13 +933,19 @@ public class StreamResponseHandler {
             }
             String normalizedArguments = StringUtils.isBlank(arguments) ? "{}" : arguments.trim();
             if (!isCompleteObject(normalizedArguments)) {
+                // 丢弃的通常是「参数写到一半被截断」的调用，尾部恰好最可能带着 token/key。
+                // 先取尾部窗口再脱敏：先脱敏后截尾会把整段压成 ...[truncated]，看不到真正尾部。
+                String tail = StringUtils.right(normalizedArguments,
+                        ToolArgumentPreviewSanitizer.DEFAULT_MAX_LENGTH);
+                String sanitized = ToolArgumentPreviewSanitizer.sanitize(tail);
                 log.warn("{} drop incomplete tool call: name={}, argsLength={}, tail={}",
                         requestId, name, normalizedArguments.length(),
-                        StringUtils.right(normalizedArguments, 120));
+                        StringUtils.right(sanitized, 120));
                 return null;
             }
             return ToolCall.builder()
                     .id(StringUtils.defaultIfBlank(id, StringUtil.getUUID()))
+                    .itemId(itemId)
                     .type(StringUtils.defaultIfBlank(type, "function"))
                     .streamKey(streamKey)
                     .function(ToolCall.Function.builder()

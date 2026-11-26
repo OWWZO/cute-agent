@@ -18,6 +18,7 @@ public class LlmUsage {
     Integer completionTokens;
     Integer totalTokens;
     Integer cachedPromptTokens;
+    Integer cacheWritePromptTokens;
     Integer promptTextTokens;
     Integer promptAudioTokens;
     Integer promptImageTokens;

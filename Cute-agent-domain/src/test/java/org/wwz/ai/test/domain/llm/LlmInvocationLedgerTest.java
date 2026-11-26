@@ -123,7 +123,12 @@ public class LlmInvocationLedgerTest {
         harness.response = LlmResponse.builder()
                 .content("回答内容")
                 .finishReason("stop")
-                .usage(LlmUsage.builder().promptTokens(11).completionTokens(7).totalTokens(18).build())
+                .usage(LlmUsage.builder()
+                        .promptTokens(11)
+                        .completionTokens(7)
+                        .totalTokens(18)
+                        .cacheWritePromptTokens(0)
+                        .build())
                 .build();
 
         harness.ask().join();
@@ -135,6 +140,8 @@ public class LlmInvocationLedgerTest {
         Assert.assertEquals(Integer.valueOf(11), finish.getPromptTokens());
         Assert.assertEquals(Integer.valueOf(7), finish.getCompletionTokens());
         Assert.assertEquals(Integer.valueOf(18), finish.getTotalTokens());
+        Assert.assertEquals("显式 0 不能被落库前归一成 null", Integer.valueOf(0),
+                finish.getCacheWritePromptTokens());
         Assert.assertEquals("stop", finish.getFinishReason());
         Assert.assertNotNull("成功终态必须有 finished_at", finish.getFinishedAt());
         Assert.assertNull(finish.getErrorMsg());

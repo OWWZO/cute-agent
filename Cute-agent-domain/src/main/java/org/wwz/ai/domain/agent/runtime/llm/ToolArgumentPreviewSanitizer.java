@@ -36,7 +36,8 @@ public final class ToolArgumentPreviewSanitizer {
                     + "session[_-]?token)\"\\s*:\\s*)\"(?:\\\\.|[^\"\\\\])*\"");
 
     private static final Pattern SECRET_LIKE_TEXT = Pattern.compile(
-            "(?i)(sk-[A-Za-z0-9_-]{8,}|Bearer\\s+[A-Za-z0-9._-]{8,})");
+            // 左边界避免把 task-management / disk-usage 这类普通单词误判成 key。
+            "(?i)((?<![A-Za-z0-9])sk-[A-Za-z0-9_-]{8,}|Bearer\\s+[A-Za-z0-9._-]{8,})");
 
     private ToolArgumentPreviewSanitizer() {
     }
@@ -87,7 +88,8 @@ public final class ToolArgumentPreviewSanitizer {
             return list.stream().map(ToolArgumentPreviewSanitizer::sanitizeValue).toList();
         }
         if (value instanceof String text) {
-            return truncate(text, DEFAULT_MAX_LENGTH);
+            // 键名不敏感不代表值安全：note/header 这类键里同样可能直接放密钥。
+            return truncate(SECRET_LIKE_TEXT.matcher(text).replaceAll(REDACTED), DEFAULT_MAX_LENGTH);
         }
         return value;
     }

@@ -384,8 +384,7 @@ public class LLM {
 
             String retryLabel = "llm-askTool:" + model;
             if (!stream) {
-                CompletableFuture<ToolCallResponse> call = AgentExecutorSupport.withTimeout(
-                        AgentExecutorSupport.supplyAsync(
+                CompletableFuture<ToolCallResponse> call = AgentExecutorSupport.supplyAsync(
                                 runtimeDependencies.requireLlmExecutor(),
                                 "llmAskToolFunctionCall",
                                 context,
@@ -397,10 +396,8 @@ public class LLM {
                                     } catch (Exception e) {
                                         throw new CompletionException(e);
                                     }
-                                }),
-                        timeout,
-                        TimeUnit.SECONDS
-                );
+                                });
+                AgentExecutorSupport.withTimeout(call, timeout, TimeUnit.SECONDS);
                 abortOnRunCancel(context, call);
                 return call.whenComplete((response, throwable) -> {
                     if (throwable == null) {
@@ -411,7 +408,7 @@ public class LLM {
                 });
             }
 
-            CompletableFuture<ToolCallResponse> streamFuture = LlmRequestRetry.callAsync(
+            CompletableFuture<ToolCallResponse> rawStreamFuture = LlmRequestRetry.callAsync(
                     retryLabel,
                     () -> streamResponseHandler.handleToolCallStream(
                              context,
@@ -424,6 +421,15 @@ public class LLM {
                     ),
                     retryNotifier(context)
             );
+            AgentExecutorSupport.withTimeout(rawStreamFuture, timeout, TimeUnit.SECONDS);
+            CompletableFuture<ToolCallResponse> streamFuture = new CompletableFuture<>();
+            rawStreamFuture.whenComplete((value, error) -> {
+                if (error == null) {
+                    streamFuture.complete(value);
+                } else {
+                    streamFuture.completeExceptionally(error);
+                }
+            });
 
             // 空流通常是兼容网关的瞬态响应：只对“明确为空流”的情况重试一次，避免普通错误被掩盖。
             return streamFuture.handle((response, throwable) -> {
@@ -862,6 +868,7 @@ public class LLM {
         private Integer completionTokens;
         private Integer totalTokens;
         private Integer cachedPromptTokens;
+        private Integer cacheWritePromptTokens;
         private Integer promptTextTokens;
         private Integer promptAudioTokens;
         private Integer promptImageTokens;
@@ -889,6 +896,7 @@ public class LLM {
                     .completionTokens(completionTokens)
                     .totalTokens(totalTokens)
                     .cachedPromptTokens(cachedPromptTokens)
+                    .cacheWritePromptTokens(cacheWritePromptTokens)
                     .promptTextTokens(promptTextTokens)
                     .promptAudioTokens(promptAudioTokens)
                     .promptImageTokens(promptImageTokens)

@@ -26,6 +26,16 @@ public class ToolArgumentPreviewSanitizerTest {
     }
 
     @Test
+    public void redactsSecretLikeValuesUnderNonSensitiveKeys() {
+        Map<String, Object> result = ToolArgumentPreviewSanitizer.sanitizeMap(Map.of(
+                "note", "sk-1234567890abcdef",
+                "header", "Bearer 1234567890abcdef"));
+
+        Assert.assertEquals("[REDACTED]", result.get("note"));
+        Assert.assertEquals("[REDACTED]", result.get("header"));
+    }
+
+    @Test
     public void redactsSensitiveKeysInIncompleteJsonAndTruncatesPreview() {
         String partial = ToolArgumentPreviewSanitizer.sanitize(
                 "{\"api_key\":\"super-secret\",\"path\":\"notes.md\"",

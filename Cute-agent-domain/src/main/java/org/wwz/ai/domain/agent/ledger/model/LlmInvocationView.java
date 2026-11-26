@@ -48,6 +48,9 @@ public class LlmInvocationView {
     /** prompt_tokens_details.cached_tokens */
     private Integer cachedPromptTokens;
 
+    /** 缓存写入 prompt token；null=上游未上报，0=上报为 0 */
+    private Integer cacheWritePromptTokens;
+
     /** prompt_tokens_details.text_tokens */
     private Integer promptTextTokens;
 

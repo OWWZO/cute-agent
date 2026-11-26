@@ -42,6 +42,9 @@ public class LlmInvocationFinishRecord {
 
     private Integer cachedPromptTokens;
 
+    /** 缓存写入 prompt token；null=上游未上报，0=上报为 0 */
+    private Integer cacheWritePromptTokens;
+
     private Integer promptTextTokens;
 
     private Integer promptAudioTokens;

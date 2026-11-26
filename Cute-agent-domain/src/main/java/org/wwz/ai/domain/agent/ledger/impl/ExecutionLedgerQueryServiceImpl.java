@@ -751,6 +751,7 @@ public class ExecutionLedgerQueryServiceImpl implements ExecutionLedgerQueryServ
                     .completionTokens(invocation.getCompletionTokens())
                     .totalTokens(invocation.getTotalTokens())
                     .cachedPromptTokens(invocation.getCachedPromptTokens())
+                    .cacheWritePromptTokens(invocation.getCacheWritePromptTokens())
                     .promptTextTokens(invocation.getPromptTextTokens())
                     .promptAudioTokens(invocation.getPromptAudioTokens())
                     .promptImageTokens(invocation.getPromptImageTokens())

@@ -22,6 +22,7 @@ public class LlmUsageSnapshotTest {
 
         Map<String, Object> promptDetails = new LinkedHashMap<>();
         promptDetails.put("cached_tokens", 12);
+        promptDetails.put("cache_write_tokens", 0);
         promptDetails.put("text_tokens", 100);
         promptDetails.put("audio_tokens", 0);
         promptDetails.put("image_tokens", 3);
@@ -38,6 +39,7 @@ public class LlmUsageSnapshotTest {
         Assert.assertEquals(Integer.valueOf(48), snapshot.getCompletionTokens());
         Assert.assertEquals(Integer.valueOf(151), snapshot.getTotalTokens());
         Assert.assertEquals(Integer.valueOf(12), snapshot.getCachedPromptTokens());
+        Assert.assertEquals("Map 中显式 0 要保留", Integer.valueOf(0), snapshot.getCacheWritePromptTokens());
         Assert.assertEquals(Integer.valueOf(100), snapshot.getPromptTextTokens());
         Assert.assertEquals(Integer.valueOf(0), snapshot.getPromptAudioTokens());
         Assert.assertEquals(Integer.valueOf(3), snapshot.getPromptImageTokens());
@@ -55,6 +57,7 @@ public class LlmUsageSnapshotTest {
                   "total_tokens": 60,
                   "prompt_tokens_details": {
                     "cached_tokens": 20,
+                    "cache_write_tokens": 6,
                     "text_tokens": 50,
                     "audio_tokens": 0,
                     "image_tokens": 0
@@ -69,6 +72,7 @@ public class LlmUsageSnapshotTest {
         LlmUsageSnapshot snapshot = LlmUsageSnapshot.fromJsonNode(new ObjectMapper().readTree(json));
         Assert.assertEquals(Integer.valueOf(50), snapshot.getPromptTokens());
         Assert.assertEquals(Integer.valueOf(20), snapshot.getCachedPromptTokens());
+        Assert.assertEquals(Integer.valueOf(6), snapshot.getCacheWritePromptTokens());
         Assert.assertEquals(Integer.valueOf(4), snapshot.getReasoningTokens());
         Assert.assertEquals(Integer.valueOf(6), snapshot.getCompletionTextTokens());
     }
@@ -99,12 +103,39 @@ public class LlmUsageSnapshotTest {
                 .promptTokens(10)
                 .completionTokens(20)
                 .cachedPromptTokens(5)
+                .cacheWritePromptTokens(2)
                 .build();
         LlmUsageSnapshot merged = base.mergeLatest(incoming);
         Assert.assertEquals(Integer.valueOf(10), merged.getPromptTokens());
         Assert.assertEquals(Integer.valueOf(20), merged.getCompletionTokens());
         Assert.assertEquals(Integer.valueOf(30), merged.getTotalTokens());
         Assert.assertEquals(Integer.valueOf(5), merged.getCachedPromptTokens());
+        Assert.assertEquals(Integer.valueOf(2), merged.getCacheWritePromptTokens());
+    }
+
+    @Test
+    public void test_cacheWriteTokensAcceptsTopLevelAliases() {
+        Map<String, Object> usage = new LinkedHashMap<>();
+        usage.put("prompt_tokens", 10);
+        usage.put("cache_creation_input_tokens", 4);
+        Assert.assertEquals(Integer.valueOf(4),
+                LlmUsageSnapshot.fromObject(usage).getCacheWritePromptTokens());
+
+        Map<String, Object> camelCase = new LinkedHashMap<>();
+        camelCase.put("prompt_tokens", 10);
+        camelCase.put("cacheWriteInputTokens", 3);
+        Assert.assertEquals(Integer.valueOf(3),
+                LlmUsageSnapshot.fromObject(camelCase).getCacheWritePromptTokens());
+    }
+
+    @Test
+    public void test_cacheWriteTokensMissingStaysNull() throws Exception {
+        LlmUsageSnapshot fromMap = LlmUsageSnapshot.fromObject(Map.of("prompt_tokens", 10));
+        LlmUsageSnapshot fromJson = LlmUsageSnapshot.fromJsonNode(
+                new ObjectMapper().readTree("{\"prompt_tokens\":10}"));
+
+        Assert.assertNull(fromMap.getCacheWritePromptTokens());
+        Assert.assertNull(fromJson.getCacheWritePromptTokens());
     }
 
     @Test

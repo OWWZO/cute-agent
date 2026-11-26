@@ -209,6 +209,7 @@ final class LlmInvocationLedger {
                     .completionTokens(snapshot.getCompletionTokens())
                     .totalTokens(snapshot.getTotalTokens())
                     .cachedPromptTokens(snapshot.getCachedPromptTokens())
+                    .cacheWritePromptTokens(snapshot.getCacheWritePromptTokens())
                     .promptTextTokens(snapshot.getPromptTextTokens())
                     .promptAudioTokens(snapshot.getPromptAudioTokens())
                     .promptImageTokens(snapshot.getPromptImageTokens())

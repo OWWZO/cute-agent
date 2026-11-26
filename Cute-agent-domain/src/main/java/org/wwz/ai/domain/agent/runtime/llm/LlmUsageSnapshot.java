@@ -16,7 +16,7 @@ import java.util.Map;
  * <pre>
  * usage: {
  *   prompt_tokens, completion_tokens, total_tokens,
- *   prompt_tokens_details: { cached_tokens, text_tokens, audio_tokens, image_tokens },
+ *   prompt_tokens_details: { cached_tokens, cache_write_tokens, text_tokens, audio_tokens, image_tokens },
  *   completion_tokens_details: { text_tokens, audio_tokens, reasoning_tokens }
  * }
  * </pre>
@@ -31,6 +31,7 @@ public class LlmUsageSnapshot {
     private Integer completionTokens;
     private Integer totalTokens;
     private Integer cachedPromptTokens;
+    private Integer cacheWritePromptTokens;
     private Integer promptTextTokens;
     private Integer promptAudioTokens;
     private Integer promptImageTokens;
@@ -61,6 +62,9 @@ public class LlmUsageSnapshot {
         }
         if (snapshot.getCachedPromptTokens() == null) {
             snapshot.setCachedPromptTokens(usage.getCachedPromptTokens());
+        }
+        if (snapshot.getCacheWritePromptTokens() == null) {
+            snapshot.setCacheWritePromptTokens(usage.getCacheWritePromptTokens());
         }
         if (snapshot.getPromptTextTokens() == null) {
             snapshot.setPromptTextTokens(usage.getPromptTextTokens());
@@ -96,6 +100,8 @@ public class LlmUsageSnapshot {
         JsonNode promptDetails = firstNode(usageNode, "prompt_tokens_details", "input_tokens_details", "promptTokensDetails");
         if (promptDetails != null && promptDetails.isObject()) {
             snapshot.setCachedPromptTokens(firstInt(promptDetails, "cached_tokens", "cachedTokens"));
+            snapshot.setCacheWritePromptTokens(firstInt(promptDetails,
+                    "cache_write_tokens", "cacheWriteTokens"));
             snapshot.setPromptTextTokens(firstInt(promptDetails, "text_tokens", "textTokens"));
             snapshot.setPromptAudioTokens(firstInt(promptDetails, "audio_tokens", "audioTokens"));
             snapshot.setPromptImageTokens(firstInt(promptDetails, "image_tokens", "imageTokens"));
@@ -103,6 +109,12 @@ public class LlmUsageSnapshot {
         if (snapshot.getCachedPromptTokens() == null) {
             snapshot.setCachedPromptTokens(firstInt(usageNode,
                     "cached_tokens", "cachedTokens", "cache_read_input_tokens", "cacheReadInputTokens"));
+        }
+        if (snapshot.getCacheWritePromptTokens() == null) {
+            snapshot.setCacheWritePromptTokens(firstInt(usageNode,
+                    "cache_write_tokens", "cacheWriteTokens",
+                    "cache_write_input_tokens", "cacheWriteInputTokens",
+                    "cache_creation_input_tokens", "cacheCreationInputTokens"));
         }
 
         JsonNode completionDetails = firstNode(usageNode,
@@ -145,12 +157,16 @@ public class LlmUsageSnapshot {
                             "promptTokensDetails", "inputTokensDetails"));
             if (promptDetails instanceof Map<?, ?> details) {
                 snapshot.setCachedPromptTokens(firstNumber(details, "cached_tokens", "cachedTokens"));
+                snapshot.setCacheWritePromptTokens(firstNumber(details,
+                        "cache_write_tokens", "cacheWriteTokens"));
                 snapshot.setPromptTextTokens(firstNumber(details, "text_tokens", "textTokens"));
                 snapshot.setPromptAudioTokens(firstNumber(details, "audio_tokens", "audioTokens"));
                 snapshot.setPromptImageTokens(firstNumber(details, "image_tokens", "imageTokens"));
             } else if (promptDetails instanceof JsonNode details) {
                 // Jackson 反序列化出的 payload 可能把嵌套对象保留为 JsonNode，不能只认 Map。
                 snapshot.setCachedPromptTokens(firstInt(details, "cached_tokens", "cachedTokens"));
+                snapshot.setCacheWritePromptTokens(firstInt(details,
+                        "cache_write_tokens", "cacheWriteTokens"));
                 snapshot.setPromptTextTokens(firstInt(details, "text_tokens", "textTokens"));
                 snapshot.setPromptAudioTokens(firstInt(details, "audio_tokens", "audioTokens"));
                 snapshot.setPromptImageTokens(firstInt(details, "image_tokens", "imageTokens"));
@@ -158,6 +174,12 @@ public class LlmUsageSnapshot {
             if (snapshot.getCachedPromptTokens() == null) {
                 snapshot.setCachedPromptTokens(firstNumber(map,
                         "cached_tokens", "cachedTokens", "cache_read_input_tokens", "cacheReadInputTokens"));
+            }
+            if (snapshot.getCacheWritePromptTokens() == null) {
+                snapshot.setCacheWritePromptTokens(firstNumber(map,
+                        "cache_write_tokens", "cacheWriteTokens",
+                        "cache_write_input_tokens", "cacheWriteInputTokens",
+                        "cache_creation_input_tokens", "cacheCreationInputTokens"));
             }
 
             Object completionDetails = normalizeStructuredObject(firstValue(map,
@@ -215,7 +237,7 @@ public class LlmUsageSnapshot {
         }
         String className = raw.getClass().getName();
         if (className.equals("com.openai.models.responses.ResponseUsage$InputTokensDetails")) {
-            return accessorMap(raw, "cachedTokens");
+            return accessorMap(raw, "cachedTokens", "cacheWriteTokens");
         }
         if (className.equals("com.openai.models.responses.ResponseUsage$OutputTokensDetails")) {
             return accessorMap(raw, "reasoningTokens");
@@ -259,6 +281,7 @@ public class LlmUsageSnapshot {
                 && completionTokens == null
                 && totalTokens == null
                 && cachedPromptTokens == null
+                && cacheWritePromptTokens == null
                 && promptTextTokens == null
                 && promptAudioTokens == null
                 && promptImageTokens == null
@@ -295,6 +318,9 @@ public class LlmUsageSnapshot {
         if (primary.getCachedPromptTokens() != null) {
             out.setCachedPromptTokens(primary.getCachedPromptTokens());
         }
+        if (primary.getCacheWritePromptTokens() != null) {
+            out.setCacheWritePromptTokens(primary.getCacheWritePromptTokens());
+        }
         if (primary.getPromptTextTokens() != null) {
             out.setPromptTextTokens(primary.getPromptTextTokens());
         }
@@ -326,6 +352,7 @@ public class LlmUsageSnapshot {
                 .completionTokens(src.getCompletionTokens())
                 .totalTokens(src.getTotalTokens())
                 .cachedPromptTokens(src.getCachedPromptTokens())
+                .cacheWritePromptTokens(src.getCacheWritePromptTokens())
                 .promptTextTokens(src.getPromptTextTokens())
                 .promptAudioTokens(src.getPromptAudioTokens())
                 .promptImageTokens(src.getPromptImageTokens())
@@ -434,6 +461,7 @@ public class LlmUsageSnapshot {
         response.setCompletionTokens(usage.getCompletionTokens());
         response.setTotalTokens(usage.getTotalTokens());
         response.setCachedPromptTokens(usage.getCachedPromptTokens());
+        response.setCacheWritePromptTokens(usage.getCacheWritePromptTokens());
         response.setPromptTextTokens(usage.getPromptTextTokens());
         response.setPromptAudioTokens(usage.getPromptAudioTokens());
         response.setPromptImageTokens(usage.getPromptImageTokens());

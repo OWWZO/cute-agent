@@ -179,6 +179,7 @@ public final class LlmPromptObservability {
                 + ",completion=" + completionTokens
                 + ",total=" + totalTokens
                 + ",cachedPrompt=" + cachedPromptTokens
+                + ",cacheWritePrompt=" + snapshot.getCacheWritePromptTokens()
                 + ",uncachedPrompt=" + uncached
                 + ",promptText=" + snapshot.getPromptTextTokens()
                 + ",promptAudio=" + snapshot.getPromptAudioTokens()
