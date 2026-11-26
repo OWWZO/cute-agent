@@ -13,6 +13,9 @@
 
 import { resolveCodeLanguage } from "./filePreview/language";
 
+/** 片段的行级着色：write 的新增正文 / read 的读取范围。 */
+export type CodeSnippetTone = "added" | "read";
+
 export type CodeViewerSource =
   | { type: "file"; title: string; path: string }
   | { type: "patch"; title: string; path?: string; patch: string }
@@ -22,6 +25,8 @@ export type CodeViewerSource =
       path?: string;
       content: string;
       language: string;
+      /** 有值时按片段着色渲染（整行底色 + 左侧状态条）。 */
+      highlight?: CodeSnippetTone;
     }
   | { type: "image"; title: string; path: string };
 
@@ -109,12 +114,27 @@ export function buildReadCodeViewerSource(summary: {
   };
 }
 
+/**
+ * 路径 → 整文件 source。
+ *
+ * 与 `buildReadCodeViewerSource` 的区别只在语义：这个构造器给「点文件名 chip
+ * 看整份文件」用，不携带任何行区间，也不假设调用方是 read 工具。
+ */
+export function buildFileCodeViewerSource(path: string): CodeViewerSource {
+  return {
+    type: "file",
+    title: pathBaseName(path) || path,
+    path,
+  };
+}
+
 /** 无落盘路径的内联文本 → text source（language 缺失时按扩展名推断）。 */
 export function buildTextCodeViewerSource(summary: {
   title: string;
   path?: string;
   content: string;
   language?: string;
+  highlight?: CodeSnippetTone;
 }): CodeViewerSource {
   return {
     type: "text",
@@ -123,6 +143,7 @@ export function buildTextCodeViewerSource(summary: {
     content: summary.content,
     language:
       summary.language || resolveCodeLanguage(summary.path || summary.title),
+    ...(summary.highlight ? { highlight: summary.highlight } : {}),
   };
 }
 
@@ -139,7 +160,7 @@ export function sourceTabKey(source: CodeViewerSource): string {
     return `patch:${base}:${shortHash(source.patch)}`;
   }
   if (source.type === "text") {
-    return `text:${source.path || source.title}:${shortHash(source.content)}`;
+    return `text:${source.path || source.title}:${source.highlight || ""}:${shortHash(source.content)}`;
   }
   return `${source.type}:${source.path}`;
 }

@@ -11,6 +11,11 @@ type LightweightDiffPreviewProps = {
   wrapLongLines?: boolean;
   fontSizePx?: number;
   /**
+   * 行号起点（1 基）。默认 1；read 的行片段要传真实起始行，
+   * 否则「智能体读了第 120-140 行」在内联面板里会显示成 1-21。
+   */
+  firstLineNumber?: number;
+  /**
    * 自定义行内容渲染（用于叠加 shiki token）。返回 `undefined` 时回退到纯文本。
    * 注意：**不要**把 unified diff 的 `+/-/空格` 协议 marker 渲染成代码内容 ——
    * 增删只由行底色、3px 状态条和行号着色表达。
@@ -31,6 +36,7 @@ export function LightweightDiffPreview({
   showLineNumbers = true,
   wrapLongLines = true,
   fontSizePx = 12,
+  firstLineNumber = 1,
   renderLineContent,
   className,
 }: LightweightDiffPreviewProps) {
@@ -67,7 +73,7 @@ export function LightweightDiffPreview({
             >
               {showLineNumbers ? (
                 <span className="kimi-diff-gutter" aria-hidden="true">
-                  {index + 1}
+                  {firstLineNumber + index}
                 </span>
               ) : null}
               {lineStatusLabel ? (

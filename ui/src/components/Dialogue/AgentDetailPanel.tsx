@@ -21,6 +21,7 @@ import {
 } from "./agentProgressGroups";
 import { cn } from "@/lib/utils";
 import { StatusDot } from "./tools/StatusDot";
+import type { OpenToolPreviewHandler } from "./tools/toolPreviewSource";
 import Dialogue from "./index";
 import SubAgentSessionComposer, {
   type SubAgentSubmission,
@@ -90,7 +91,7 @@ type AgentDetailPanelProps = {
   changeFile?: CHAT.OpenFileHandler;
   sessionArtifactFiles?: CHAT.TFile[];
   changePlan?: () => void;
-  onOpenToolDiff?: (task: CHAT.Task, chat: CHAT.ChatItem, fileIndex?: number) => void;
+  onOpenToolDiff?: OpenToolPreviewHandler;
   onOpenAgent?: (task: CHAT.Task, chat: CHAT.ChatItem) => void;
   onOpenWorkspaceFiles?: () => void;
   /** ActionView 工作区的阅读现场身份；不传时保持独立面板原行为。 */
@@ -331,8 +332,13 @@ export const AgentDetailPanel = memo(function AgentDetailPanel({
     [changeActiveChat, chat]
   );
   const handleOpenToolDiff = useCallback(
-    (task: CHAT.Task, _chat?: CHAT.ChatItem, fileIndex?: number) => {
-      onOpenToolDiff?.(task, chat, fileIndex);
+    (
+      task: CHAT.Task,
+      _chat?: CHAT.ChatItem,
+      fileIndex?: number,
+      intent?: "file" | "detail"
+    ) => {
+      onOpenToolDiff?.(task, chat, fileIndex, intent);
     },
     [onOpenToolDiff, chat]
   );

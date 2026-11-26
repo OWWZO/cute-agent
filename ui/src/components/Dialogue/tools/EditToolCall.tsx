@@ -31,13 +31,14 @@ import {
   shouldShowToolArgStream,
 } from "./toolStreamPreview";
 import { parseToolJson } from "./ToolJsonBlock";
+import type { OpenToolPreviewHandler, ToolPreviewIntent } from "./toolPreviewSource";
 
 type EditToolCallProps = {
   tool: CHAT.Task;
   chat: CHAT.ChatItem;
   stackPosition?: ToolRowStackPosition;
   defaultExpanded?: boolean;
-  onOpenToolDiff?: (task: CHAT.Task, chat: CHAT.ChatItem, fileIndex?: number) => void;
+  onOpenToolDiff?: OpenToolPreviewHandler;
 };
 
 /**
@@ -141,6 +142,16 @@ export const EditToolCall = memo(function EditToolCall({
   );
   const [userToggled, setUserToggled] = useState(false);
 
+  /**
+   * 工具卡上的两处点击是**两种意图**：
+   * - 文件名 chip → 整份文件（`intent: "file"`）
+   * - 内联面板上的展开按钮 → 这张卡内联展示的那段内容（`intent: "detail"`）
+   */
+  const openPreview = (intent: ToolPreviewIntent, fileIndex?: number) => {
+    if (!onOpenToolDiff) return;
+    onOpenToolDiff(tool, chat, fileIndex, intent);
+  };
+
   useEffect(() => {
     if (userToggled) {
       return;
@@ -198,7 +209,7 @@ export const EditToolCall = memo(function EditToolCall({
                 files={fileSummaries}
                 onOpenFile={
                   onOpenToolDiff
-                    ? (index) => onOpenToolDiff(tool, chat, index)
+                    ? (index) => openPreview("file", index)
                     : undefined
                 }
               />
@@ -238,7 +249,12 @@ export const EditToolCall = memo(function EditToolCall({
                 streaming={isStreaming}
                 onOpen={
                   onOpenToolDiff
-                    ? () => onOpenToolDiff(tool, chat, index)
+                    ? () => openPreview("file", index)
+                    : undefined
+                }
+                onExpand={
+                  onOpenToolDiff
+                    ? () => openPreview("detail", index)
                     : undefined
                 }
               />
@@ -259,7 +275,10 @@ export const EditToolCall = memo(function EditToolCall({
    */
   const showResultBlock = isError;
   const expandable = Boolean(singlePatch) || hasParameters || showResultBlock;
-  const singleOpen = onOpenToolDiff ? () => onOpenToolDiff(tool, chat) : undefined;
+  const singleOpen = onOpenToolDiff ? () => openPreview("file") : undefined;
+  const singleExpand = onOpenToolDiff
+    ? () => openPreview("detail")
+    : undefined;
 
   return (
     <ToolRow
@@ -296,6 +315,7 @@ export const EditToolCall = memo(function EditToolCall({
           path={singlePath}
           title={name}
           streaming={isStreaming}
+          onExpand={singleExpand}
         />
       ) : null}
       {hasParameters ? (
@@ -362,6 +382,7 @@ const EditFileSubCard = memo(function EditFileSubCard({
   persistKey,
   streaming,
   onOpen,
+  onExpand,
 }: {
   file: EditFileSummary;
   kindLabel: string;
@@ -369,6 +390,7 @@ const EditFileSubCard = memo(function EditFileSubCard({
   persistKey?: string;
   streaming?: boolean;
   onOpen?: () => void;
+  onExpand?: () => void;
 }) {
   const [open, setOpen] = useToolCardOpen(persistKey ?? "", false);
   const expandable = Boolean(file.patch);
@@ -391,6 +413,7 @@ const EditFileSubCard = memo(function EditFileSubCard({
           patch={file.patch}
           path={file.path}
           streaming={streaming}
+          onExpand={onExpand}
         />
       ) : null}
     </ToolRow>

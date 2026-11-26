@@ -1579,6 +1579,26 @@
   scrollbar-gutter: stable;
 }
 
+/* 失败行沿用普通工具行的尺寸和折叠结构，只把外表格调成红色。 */
+.kimi-tool-row.is-error {
+  margin: 2px 0 10px;
+  padding: 8px 10px;
+  border: 1px solid color-mix(in srgb, #ff3b30 17%, transparent);
+  border-radius: 14px;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, #ff3b30 7%, var(--color-surface-raised)),
+    color-mix(in srgb, #ff3b30 4%, var(--color-surface-raised))
+  );
+}
+
+.kimi-tool-row.is-error .kimi-tool-row-glyph,
+.kimi-tool-row.is-error .kimi-tool-row-name,
+.kimi-tool-row.is-error .kimi-tool-row-arg,
+.kimi-tool-row.is-error .kimi-tool-row-status {
+  color: color-mix(in srgb, #ff3b30 84%, var(--color-text));
+}
+
 @keyframes kimi-tool-stream-blink {
   50% {
     opacity: 0;

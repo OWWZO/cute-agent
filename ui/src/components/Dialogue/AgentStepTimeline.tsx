@@ -25,6 +25,7 @@ import {
   buildAgentProcessSignature,
   buildAgentProcessViewModel,
   deriveAgentProcessTaskModel,
+  resolveStepToolIdentity,
   type ProcessSegment,
   type ProcessStepGroup,
   type ProcessStepRow,
@@ -34,6 +35,7 @@ import { useNowTicker } from "@/components/ChatView/subAgentsModel";
 import UserBriefCard from "./UserBriefCard";
 import MarkdownRenderer from "@/components/ActionPanel/MarkdownRenderer";
 import { resolveTaskSummaryText } from "./contentHelpers";
+import type { OpenToolPreviewHandler } from "./tools/toolPreviewSource";
 import { ThinkingBlock } from "./ThinkingBlock";
 import {
   isSubAgentParentTask,
@@ -64,7 +66,7 @@ type AgentStepTimelineProps = {
   changeActiveChat: CHAT.OpenTaskHandler;
   changePlan?: () => void;
   changeFile?: CHAT.OpenFileHandler;
-  onOpenToolDiff?: (task: CHAT.Task, chat: CHAT.ChatItem, fileIndex?: number) => void;
+  onOpenToolDiff?: OpenToolPreviewHandler;
   onOpenAgent?: (task: CHAT.Task, chat: CHAT.ChatItem) => void;
 };
 
@@ -250,7 +252,7 @@ type StepRowContext = {
   changeActiveChat: CHAT.OpenTaskHandler;
   changePlan?: () => void;
   changeFile?: CHAT.OpenFileHandler;
-  onOpenToolDiff?: (task: CHAT.Task, chat: CHAT.ChatItem, fileIndex?: number) => void;
+  onOpenToolDiff?: OpenToolPreviewHandler;
   onOpenAgent?: (task: CHAT.Task, chat: CHAT.ChatItem) => void;
 };
 
@@ -630,15 +632,19 @@ const ProcessSegmentView: FC<{
   const visibleGroup = {
     ...segment.group,
     steps: visibleSteps,
-    // notice（Todo）不是执行步骤，不能计入 N；否则「执行了 N 个步骤」会随
-    // TodoWrite 次数增长。兜底保留 visibleSteps.length，避免只剩通知时 N=0。
-    stepCount:
-      visibleSteps.filter(
-        (step) =>
-          step.kind !== "thinking" &&
-          step.kind !== "assistant_reply" &&
-          step.kind !== "notice"
-      ).length || visibleSteps.length,
+    // 实时流里同一工具可能有 tool_call_delta / tool_call / tool_result 多帧，
+    // 这里按 toolCallId 去重，避免「屏幕上一条 Bash，标题却写 2 个步骤」。
+    // 失败卡继续使用原工具卡外壳，也不应因为渲染分支变化而多算一步。
+    stepCount: new Set(
+      visibleSteps
+        .filter(
+          (step) =>
+            step.kind !== "thinking" &&
+            step.kind !== "assistant_reply" &&
+            step.kind !== "notice"
+        )
+        .map((step) => resolveStepToolIdentity(step.tool) || step.id)
+    ).size || visibleSteps.length,
     active: visibleSteps.some((step) => step.active),
     completed: visibleSteps.every((step) => step.completed) && !visibleSteps.some((step) => step.active),
   };

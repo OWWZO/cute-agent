@@ -47,6 +47,10 @@ export type WorkspaceSourceTab = WorkspaceTabMeta & {
   unavailableReason?: string;
   output?: string[];
   status?: "running" | "ok" | "error";
+  /** 片段预览的起始行号（1 基） */
+  startLine?: number;
+  /** 整文件不可读时的兜底正文 */
+  fallbackContent?: string;
 };
 
 export type WorkspaceTab =

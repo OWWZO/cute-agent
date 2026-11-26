@@ -6,6 +6,7 @@ import { DiffCodeFence } from "./markdown/KimiCodeFence";
 import { ToolOutputBlock } from "./tools/ToolOutputBlock";
 import { PatchViewer } from "../ActionPanel/codeViewer/PatchViewer";
 import SourceCodeView from "../ActionPanel/SourceCodeView";
+import SnippetCodeView from "../ActionPanel/SnippetCodeView";
 import Loading from "../ActionPanel/Loading";
 import { cn } from "@/lib/utils";
 import {
@@ -35,6 +36,15 @@ type ToolPreviewPanelProps = {
   /** 工具执行输出，作为 patch 之外的兜底内容 */
   output?: string[];
   status?: "running" | "ok" | "error";
+  /** 片段预览的起始行号（1 基）；缺省从 1 开始 */
+  startLine?: number;
+  /**
+   * 整文件读不到时的兜底正文。
+   *
+   * `workspace_read` 只回了一段内容、文件又不在会话产物里时，用这段兜底
+   * 顶替「无法预览」，用户至少能看到智能体读到的部分。
+   */
+  fallbackContent?: string;
   onBack?: () => void;
   onClose?: () => void;
 };
@@ -74,6 +84,8 @@ export const ToolPreviewPanel = memo(function ToolPreviewPanel({
   unavailableReason,
   output = [],
   status = "ok",
+  startLine = 1,
+  fallbackContent,
   onBack,
   onClose,
 }: ToolPreviewPanelProps) {
@@ -111,6 +123,21 @@ export const ToolPreviewPanel = memo(function ToolPreviewPanel({
     () => resolveFileKind(undefined, crumb.file),
     [crumb.file]
   );
+
+  /**
+   * 片段预览的行范围提示。
+   *
+   * 右侧代码查看器的 gutter 从 1 开始（库不支持行号偏移），所以「这段内容在文件里
+   * 从第几行开始」必须显式写出来，否则用户会把片段首行当成文件首行。
+   */
+  const rangeHint = useMemo(() => {
+    if (source.type !== "text" || startLine <= 1) return "";
+    const lineCount = source.content
+      .replace(/\r\n/g, "\n")
+      .replace(/\n$/, "")
+      .split("\n").length;
+    return `第 ${startLine}-${startLine + lineCount - 1} 行`;
+  }, [source, startLine]);
 
   // file 类型：把 URL 上的文本取回来交给 SourceCodeView。
   // text / patch / image 不需要请求，因此用 ready 关掉。
@@ -163,6 +190,16 @@ export const ToolPreviewPanel = memo(function ToolPreviewPanel({
     }
 
     if (source.type === "text") {
+      if (source.highlight) {
+        return (
+          <SnippetCodeView
+            content={source.content}
+            path={source.path || source.title}
+            startLine={startLine}
+            tone={source.highlight}
+          />
+        );
+      }
       return (
         <SourceCodeView
           code={source.content}
@@ -192,6 +229,16 @@ export const ToolPreviewPanel = memo(function ToolPreviewPanel({
     }
 
     // source.type === "file"
+    if (fallbackContent !== undefined) {
+      return (
+        <SourceCodeView
+          code={fallbackContent}
+          language={language || "text"}
+          className="h-full"
+          sourcePath={source.path}
+        />
+      );
+    }
     if (unavailableReason) {
       return renderUnavailable(unavailableReason);
     }
@@ -223,6 +270,8 @@ export const ToolPreviewPanel = memo(function ToolPreviewPanel({
     data,
     unavailableReason,
     language,
+    fallbackContent,
+    startLine,
   ]);
 
   return (
@@ -236,6 +285,9 @@ export const ToolPreviewPanel = memo(function ToolPreviewPanel({
         )}
       >
         <div className="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto text-ui-base text-foreground-subtle [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          {rangeHint ? (
+            <span className="shrink-0 text-ui-sm">{rangeHint}</span>
+          ) : null}
           {crumb.parents.map((segment, index) => (
             <Fragment key={`${segment}-${index}`}>
               <span className="shrink-0">{segment}</span>

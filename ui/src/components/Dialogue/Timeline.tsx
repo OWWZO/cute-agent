@@ -35,6 +35,7 @@ import {
   UserIcon,
 } from "lucide-react";
 import { resolveTaskSummaryText } from "./contentHelpers";
+import type { OpenToolPreviewHandler } from "./tools/toolPreviewSource";
 import {
   isTimelineTaskContainerCompleted,
   shouldShowTimelineGroupCompletedIcon,
@@ -71,7 +72,7 @@ type ToolItemProps = {
   changePlan?: () => void;
   changeActiveChat: CHAT.OpenTaskHandler;
   changeFile?: CHAT.OpenFileHandler;
-  onOpenToolDiff?: (task: CHAT.Task, chat: CHAT.ChatItem, fileIndex?: number) => void;
+  onOpenToolDiff?: OpenToolPreviewHandler;
   onOpenAgent?: (task: CHAT.Task, chat: CHAT.ChatItem) => void;
 };
 
@@ -398,7 +399,7 @@ const SubAgentTimelineCard: FC<{
   changeActiveChat: CHAT.OpenTaskHandler;
   changeFile?: CHAT.OpenFileHandler;
   changePlan?: () => void;
-  onOpenToolDiff?: (task: CHAT.Task, chat: CHAT.ChatItem, fileIndex?: number) => void;
+  onOpenToolDiff?: OpenToolPreviewHandler;
   onOpenAgent?: (task: CHAT.Task, chat: CHAT.ChatItem) => void;
 }> = memo(({
   tool,

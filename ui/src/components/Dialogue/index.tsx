@@ -22,6 +22,7 @@ import ReplayDisclosure, { type ReplayRequestHandler } from "./ReplayDisclosure"
 import TurnWorkStatus from "./TurnWorkStatus";
 import { UserPromptContexts } from "./UserPromptContexts";
 import { parseComposerPromptContexts } from "@/lib/promptContexts";
+import type { OpenToolPreviewHandler } from "./tools/toolPreviewSource";
 
 /** 版本光标步进：在 `[0, maxIndex]` 内夹紧，思考与计划两套游标共用同一份边界规则。 */
 function stepVersionCursor(current: number, delta: -1 | 1, maxIndex: number) {
@@ -40,7 +41,7 @@ type Props = {
   changeFile?: CHAT.OpenFileHandler;
   changePlan?: () => void;
   onUndo?: () => void;
-  onOpenToolDiff?: (task: CHAT.Task, chat: CHAT.ChatItem, fileIndex?: number) => void;
+  onOpenToolDiff?: OpenToolPreviewHandler;
   onOpenAgent?: (task: CHAT.Task, chat: CHAT.ChatItem) => void;
   onOpenWorkspaceFiles?: () => void;
   scrollAnchorId?: string;

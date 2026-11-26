@@ -1,31 +1,45 @@
-import { memo } from "react";
+import { memo, useMemo } from "react";
 import { SearchIcon } from "lucide-react";
 import { pathBreadcrumb } from "@/lib/codeViewerSource";
 import { ToolRow, type ToolRowStackPosition } from "./ToolRow";
 import { ToolFileChip } from "./ToolFileChip";
 import { ToolArgStreamCard } from "./ToolArgStreamCard";
+import { ReadInlineContent } from "./ReadInlineContent";
 import { extractToolFilePath, toolLabel, toolSummary } from "./toolMeta";
 import {
   resolveTaskToolArg,
   resolveTaskToolName,
   resolveTaskToolStatus,
+  resolveToolKey,
 } from "./toolTaskAdapter";
 import { isToolArgStreaming, shouldShowToolArgStream } from "./toolStreamPreview";
+import { useToolCardOpen } from "./useToolCardOpen";
+import {
+  extractReadSnippet,
+  extractReadNotice,
+  parseReadStartLine,
+  type OpenToolPreviewHandler,
+} from "./toolPreviewSource";
 
 type ReadToolCallProps = {
   tool: CHAT.Task;
   chat: CHAT.ChatItem;
   stackPosition?: ToolRowStackPosition;
-  onOpenToolDiff?: (task: CHAT.Task, chat: CHAT.ChatItem, fileIndex?: number) => void;
+  onOpenToolDiff?: OpenToolPreviewHandler;
 };
 
 /**
  * Read 工具卡（对齐 ZCode `ToolCallBlocks/renderers/read.tsx`）。
  *
- * ZCode 这个 renderer 是 `canToggle={false}` + `content={null}`：**永远不展开**，
- * 正文只由「可点击的文件名 chip」承担，内容一律交给右侧代码查看器。
- * 所以这里既没有入参段也没有结果段 —— 读文件的结果是整份文件正文，
- * 塞进消息流只会把对话淹掉。出错时也一样：报错改由摘要行的状态词 tooltip 承载。
+ * 与 ZCode 原版（`canToggle={false}` + `content={null}`）的差异是**刻意的**：
+ * 这里要求「内联面板展示智能体到底读了哪一段」，所以成功读取时会渲染一段
+ * 只含本次读取范围的只读预览（行号用真实起始行），并且：
+ * - 文件名 chip → 右侧打开**整份文件**；
+ * - 内联面板右上角展开按钮 → 右侧打开**这段片段**。
+ *
+ * 没有正文时（`file_unchanged` 去重、空文件）渲染后端给的提示文案：
+ * 这类调用仍然真实发生过，卡片不能只剩一行空壳。提示没有可展开的片段，
+ * 因此不挂右侧展开按钮；纯失败仍由摘要行的状态词 tooltip 承载。
  */
 export const ReadToolCall = memo(function ReadToolCall({
   tool,
@@ -45,6 +59,18 @@ export const ReadToolCall = memo(function ReadToolCall({
   // 会让 `src/a/bar.ts` 显示成 `bar.ts src/a/bar.ts` —— 文件名重复两遍。
   // 裸文件名时 `parents` 为空，同样不重复渲染。
   const parentDir = filePath ? pathBreadcrumb(filePath).parents.join("/") : "";
+  const snippet = useMemo(
+    () => (showArgStream || status === "error" ? null : extractReadSnippet(tool)),
+    [showArgStream, status, tool, arg]
+  );
+  const notice = useMemo(
+    () =>
+      showArgStream || status === "error" || snippet
+        ? null
+        : extractReadNotice(tool),
+    [showArgStream, status, snippet, tool]
+  );
+  const [open, setOpen] = useToolCardOpen(resolveToolKey(tool), false);
 
   if (showArgStream) {
     return (
@@ -64,6 +90,13 @@ export const ReadToolCall = memo(function ReadToolCall({
     return null;
   }
 
+  const openFile = onOpenToolDiff
+    ? () => onOpenToolDiff(tool, chat, undefined, "file")
+    : undefined;
+  const openSnippet = onOpenToolDiff
+    ? () => onOpenToolDiff(tool, chat, undefined, "detail")
+    : undefined;
+
   return (
     <ToolRow
       status={status}
@@ -73,12 +106,7 @@ export const ReadToolCall = memo(function ReadToolCall({
       animateSummary={status === "running"}
       argNode={
         filePath ? (
-          <ToolFileChip
-            path={filePath}
-            onOpen={
-              onOpenToolDiff ? () => onOpenToolDiff(tool, chat) : undefined
-            }
-          />
+          <ToolFileChip path={filePath} onOpen={openFile} />
         ) : undefined
       }
       secondary={
@@ -88,10 +116,27 @@ export const ReadToolCall = memo(function ReadToolCall({
           </span>
         ) : undefined
       }
-      open={false}
-      expandable={false}
+      open={open}
+      expandable={Boolean(snippet || notice)}
       stacked={stackPosition !== "single"}
       stackPosition={stackPosition}
-    />
+      onToggle={() => setOpen((value) => !value)}
+    >
+      {snippet ? (
+        <ReadInlineContent
+          content={snippet.content}
+          path={filePath}
+          startLine={snippet.startLine ?? parseReadStartLine(arg)}
+          streaming={status === "running"}
+          onExpand={openSnippet}
+        />
+      ) : notice ? (
+        <div className="kimi-tool-detail kimi-tool-section-body">
+          <div className="kimi-tool-section-text" data-testid="read-inline-notice">
+            {notice}
+          </div>
+        </div>
+      ) : null}
+    </ToolRow>
   );
 });

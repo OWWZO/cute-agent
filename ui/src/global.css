@@ -200,6 +200,8 @@
 
   /* Motion tokens (Kimi ease-out) */
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  /* 会话导航轨的刻度回弹曲线。与 --ease-out 不同，不要互相替代。 */
+  --ease-tick: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
   --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
   --duration-press: 150ms;

@@ -166,7 +166,7 @@ describe("toolRegistry", () => {
     ).toBe("generic");
   });
 
-  it("uses one persistent failure card for every failed tool renderer", () => {
+  it("keeps failed tools in the normal collapsible tool row", () => {
     const failedTools = [
       taskOf("Fetch", { url: "https://example.com" }, {
         status: "failed",
@@ -191,10 +191,11 @@ describe("toolRegistry", () => {
           changeActiveChat: () => undefined,
         })
       );
-      expect(html).toContain('data-testid="tool-failure"');
       expect(html).toContain("执行失败");
-      expect(html).not.toContain("参数");
-      expect(html).not.toContain("结果");
+      expect(html).toContain("is-error");
+      expect(html).toContain("kimi-tool-row-head");
+      expect(html).toContain("kimi-tool-row-toggle");
+      expect(html).not.toContain("data-testid=\"tool-failure\"");
     }
   });
 

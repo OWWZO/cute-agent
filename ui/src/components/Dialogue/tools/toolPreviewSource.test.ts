@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildToolPreviewSource } from "./toolPreviewSource";
+import { buildToolPreviewSource, extractReadNotice } from "./toolPreviewSource";
 
 function toolTask(
   partial: Partial<CHAT.Task> & { resultMap?: Record<string, unknown> }
@@ -43,6 +43,26 @@ describe("buildToolPreviewSource", () => {
     expect(view!.path).toBe("src/app/main.ts");
   });
 
+  it("点文件名 chip（intent=file）→ 整文件，而不是 diff", () => {
+    const task = toolTask({
+      resultMap: {
+        toolName: "workspace_edit",
+        input: {
+          path: "src/app/main.ts",
+          old_string: "const a = 1;",
+          new_string: "const a = 2;",
+        },
+      },
+    });
+
+    const file = buildToolPreviewSource(task, undefined, "file");
+    const detail = buildToolPreviewSource(task, undefined, "detail");
+
+    expect(file!.source.type).toBe("file");
+    expect(file!.path).toBe("src/app/main.ts");
+    expect(detail!.source.type).toBe("patch");
+  });
+
   it("write 无 patch → 展示入参里写入的正文（text source）", () => {
     const view = buildToolPreviewSource(
       toolTask({
@@ -60,6 +80,7 @@ describe("buildToolPreviewSource", () => {
     expect(view!.source.path).toBe("src/new.ts");
     expect(view!.source.title).toBe("new.ts");
     expect((view!.source as { content: string }).content).toBe("hello");
+    expect((view!.source as { highlight?: string }).highlight).toBe("added");
   });
 
   it("write 连 content 都没有 → 退化为 file source", () => {
@@ -90,6 +111,73 @@ describe("buildToolPreviewSource", () => {
     expect(view!.source.type).toBe("file");
     expect(view!.source.path).toBe("src/app/main.ts");
     expect(view!.source.title).toBe("main.ts");
+  });
+
+  it("read 点展开（intent=detail）→ 片段文本 + 真实起始行", () => {
+    const view = buildToolPreviewSource(
+      toolTask({
+        resultMap: {
+          toolName: "workspace_read",
+          input: { path: "src/a.ts", start_line: 120, line_count: 20 },
+          toolResult: JSON.stringify({
+            type: "text",
+            path: "src/a.ts",
+            startLine: 120,
+            endLine: 139,
+            numLines: 20,
+            content: "line120\nline121",
+          }),
+        },
+      }),
+      undefined,
+      "detail"
+    );
+
+    expect(view!.source.type).toBe("text");
+    expect((view!.source as { content: string }).content).toContain("line120");
+    expect((view!.source as { highlight?: string }).highlight).toBe("read");
+    expect(view!.startLine).toBe(120);
+  });
+
+  it("read 点文件名（intent=file）→ 整文件 source，并带兜底正文", () => {
+    const view = buildToolPreviewSource(
+      toolTask({
+        resultMap: {
+          toolName: "workspace_read",
+          input: { path: "src/a.ts", start_line: 120, line_count: 20 },
+          toolResult: JSON.stringify({
+            type: "text",
+            path: "src/a.ts",
+            startLine: 120,
+            endLine: 139,
+            numLines: 20,
+            content: "line120",
+          }),
+        },
+      }),
+      undefined,
+      "file"
+    );
+
+    expect(view!.source.type).toBe("file");
+    expect(view!.fallbackContent).toContain("line120");
+  });
+
+  it("多文件 edit 点 chip 打开整文件，点展开打开该文件 diff", () => {
+    const task = toolTask({
+      resultMap: {
+        toolName: "MultiEdit",
+        input: {
+          files: [
+            { path: "src/a.ts", old_string: "a", new_string: "a!" },
+            { path: "src/b.ts", old_string: "b", new_string: "b!" },
+          ],
+        },
+      },
+    });
+
+    expect(buildToolPreviewSource(task, 1, "file")!.source.type).toBe("file");
+    expect(buildToolPreviewSource(task, 1, "detail")!.source.type).toBe("patch");
   });
 
   it("read 未命中产物 → 给出降级原因（决策点 B：前端读不到任意绝对路径）", () => {
@@ -300,6 +388,60 @@ describe("workspace_read 结果自带正文（绕开产物 catalog）", () => {
 
     expect(view!.source.type).toBe("file");
     expect(view!.unavailableReason).toContain("该文件不在会话产物中");
+  });
+
+  it("file_unchanged 有 message → 作为提示文案取出", () => {
+    const notice = "该文件自上次读取后未变化，请复用之前的读取结果。";
+    const task = toolTask({
+      resultMap: {
+        toolName: "workspace_read",
+        input: { path: "src/a.ts" },
+        toolResult: JSON.stringify({
+          type: "file_unchanged",
+          unchanged: true,
+          path: "src/a.ts",
+          message: notice,
+        }),
+      },
+    });
+
+    expect(extractReadNotice(task)).toBe(notice);
+  });
+
+  it("有正文时不产出提示（避免和片段重复展示）", () => {
+    const task = toolTask({
+      resultMap: {
+        toolName: "workspace_read",
+        input: { path: "src/a.ts" },
+        toolResult: JSON.stringify({
+          type: "text",
+          path: "src/a.ts",
+          startLine: 1,
+          content: "hello",
+          message: "不该被当成提示",
+        }),
+      },
+    });
+
+    expect(extractReadNotice(task)).toBeNull();
+  });
+
+  it("图片结果不产出提示（message 是给模型的技术说明）", () => {
+    const task = toolTask({
+      resultMap: {
+        toolName: "workspace_read",
+        input: { path: "a.png" },
+        toolResult: JSON.stringify({
+          type: "image",
+          path: "a.png",
+          mimeType: "image/png",
+          size: 1024,
+          message: "Image loaded as multimodal content; inspect the attached image media.",
+        }),
+      },
+    });
+
+    expect(extractReadNotice(task)).toBeNull();
   });
 
   it("结果里带 content 时语言按扩展名推断", () => {

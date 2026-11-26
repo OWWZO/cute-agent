@@ -30,6 +30,7 @@ import { readWorkspaceTabState } from "@/components/ActionView/workspaceTabState
 import { AgentDetailPanel } from "@/components/Dialogue/AgentDetailPanel";
 import {
   buildToolPreviewSource,
+  type ToolPreviewIntent,
   type ToolPreviewSource,
 } from "@/components/Dialogue/tools/toolPreviewSource";
 import { MoonSpinner } from "@/components/ui/MoonSpinner";
@@ -931,8 +932,13 @@ const ChatView: CuteType.FC<Props> = (props) => {
    * 详情里点文件不会再顶掉详情，也不需要「返回子 Agent」这条回退路径。
    */
   const openToolDiffPanel = useMemoizedFn(
-    (task: CHAT.Task, chat?: CHAT.ChatItem, fileIndex?: number) => {
-      const request = buildToolPreviewSource(task, fileIndex);
+    (
+      task: CHAT.Task,
+      chat?: CHAT.ChatItem,
+      fileIndex?: number,
+      intent: ToolPreviewIntent = "detail"
+    ) => {
+      const request = buildToolPreviewSource(task, fileIndex, intent);
       if (!request) return;
 
       resetPendingOpenIntents();
@@ -945,8 +951,11 @@ const ChatView: CuteType.FC<Props> = (props) => {
       // 工具卡上的文件只要能映射到真实会话产物，就打开完整文件 tab。
       // 子 Agent 的源码 tab 没有独立的工作区挂载上下文，曾经表现为点文件后
       // 仍停在子 Agent 预览；统一走文件 tab 后，主/子 Agent 行为一致。
+      // 点文件名 chip 才是「打开这个文件」；点内联展开按钮看的是片段 / 差异，
+      // 不能并进整文件 tab，否则两类点击又变成同一个结果。
       const artifact =
-        request.source.type === "text" || request.source.type === "file"
+        intent === "file" &&
+        (request.source.type === "text" || request.source.type === "file")
           ? findWorkspaceFileByPath(sessionArtifactFiles, request.path)
           : undefined;
       if (artifact && !artifact.missing) {
@@ -1579,8 +1588,8 @@ const ChatView: CuteType.FC<Props> = (props) => {
           changeActiveChat={(task, chat) => changeTask(task, chat)}
           changePlan={changePlan}
           changeFile={handleChangeFile}
-          onOpenToolDiff={(task, _chat, fileIndex) =>
-            openToolDiffPanel(task, resolved.chat, fileIndex)
+          onOpenToolDiff={(task, _chat, fileIndex, intent) =>
+            openToolDiffPanel(task, resolved.chat, fileIndex, intent)
           }
           onOpenAgent={(task, chat) => openAgentPanel(task, chat)}
           onOpenWorkspaceFiles={onOpenTaskFiles}
@@ -2002,8 +2011,13 @@ const ChatView: CuteType.FC<Props> = (props) => {
    * 所以回调必须在这里用 `useMemoizedFn` 固定引用，再传给 `Dialogue`。
    */
   const handleOpenToolDiffForChat = useMemoizedFn(
-    (task: CHAT.Task, chat: CHAT.ChatItem, fileIndex?: number) => {
-      openToolDiffPanel(task, chat, fileIndex);
+    (
+      task: CHAT.Task,
+      chat: CHAT.ChatItem,
+      fileIndex?: number,
+      intent?: ToolPreviewIntent
+    ) => {
+      openToolDiffPanel(task, chat, fileIndex, intent);
     }
   );
 

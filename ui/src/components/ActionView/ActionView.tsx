@@ -153,6 +153,8 @@ export type ActionViewRef = PlanViewAction & {
     unavailableReason?: string;
     output?: string[];
     status?: "running" | "ok" | "error";
+    startLine?: number;
+    fallbackContent?: string;
   }) => void;
   /** 打开（或激活）一个子智能体详情 tab —— 与文件预览同一套挂载机制 */
   openAgentTab: (payload: OpenAgentTabPayload) => void;
@@ -203,6 +205,8 @@ type ActionViewProps = {
     unavailableReason?: string;
     output?: string[];
     status?: "running" | "ok" | "error";
+    startLine?: number;
+    fallbackContent?: string;
   } | null;
   onPendingSourceTabConsumed?: () => void;
   /** 父级待打开的子智能体 tab（时间线 / 智能体面板点来的） */
@@ -659,8 +663,13 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
         openSourceInTab({
           ...rest,
           source,
+          // 有兜底正文（read 的已读片段 / write 的写入内容）就不算「不可预览」，
+          // 否则面板会先弹降级提示、把手里已有的内容丢掉。
           unavailableReason:
-            rest.unavailableReason || `该文件不在会话产物中，无法预览：${source.path}`,
+            rest.fallbackContent !== undefined
+              ? rest.unavailableReason
+              : rest.unavailableReason ||
+                `该文件不在会话产物中，无法预览：${source.path}`,
         });
       }
     } else {
@@ -1167,6 +1176,8 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
               unavailableReason={selectedSource.unavailableReason}
               output={selectedSource.output}
               status={selectedSource.status}
+              startLine={selectedSource.startLine}
+              fallbackContent={selectedSource.fallbackContent}
               onClose={() => closeTab(selectedSource.key)}
             />
           </div>

@@ -198,6 +198,8 @@ declare global {
        /** file 事件仅用于会话文件列表，不应自动打开工作区预览 */
        fileListOnly?: boolean
        command?: string
+      /** Responses 协议的 function_call item id；用于合并同一工具的分片。 */
+      toolItemId?: string
       primaryFileName?: string
       previewUrl?: string
       downloadUrl?: string
@@ -222,6 +224,8 @@ declare global {
       toolName?: string
       toolCallId?: string
       toolInvocationId?: string | number
+      /** 产出该行事件的模型轮次；实时与回放共用 llm:<id> 作为轮次身份。 */
+      llmInvocationId?: number | string | null
       toolProvider?: string
       dispatchIndex?: number
       summary?: string

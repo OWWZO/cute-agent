@@ -1,4 +1,5 @@
 import { memo, useEffect, useMemo, useState } from "react";
+import { Maximize2 } from "lucide-react";
 import type { BundledLanguage, ThemedToken } from "shiki";
 import { useCodePreviewWrap } from "@/hooks/useCodePreviewWrap";
 import { useIsDarkTheme } from "@/hooks/useIsDarkTheme";
@@ -27,6 +28,8 @@ type EditInlineDiffContentProps = {
    * 表现就是「展开后整个前端卡住」。落定后 effect 会因 `streaming` 变化重跑一次。
    */
   streaming?: boolean;
+  /** 传了就显示右上角「在右侧展开」按钮，点击打开完整 diff 面板 */
+  onExpand?: () => void;
 };
 
 /**
@@ -41,6 +44,7 @@ export const EditInlineDiffContent = memo(function EditInlineDiffContent({
   path,
   title,
   streaming = false,
+  onExpand,
 }: EditInlineDiffContentProps) {
   const isDark = useIsDarkTheme();
   const [wrapLongLines] = useCodePreviewWrap();
@@ -89,24 +93,40 @@ export const EditInlineDiffContent = memo(function EditInlineDiffContent({
   }, [highlightCode, language, isDark, streaming]);
 
   return (
-    <div className="kimi-inline-diff" data-testid="edit-inline-diff">
-      <LightweightDiffPreview
-        lines={lines}
-        showLineNumbers={DEFAULT_CODE_PREVIEW_SETTINGS.showLineNumbers}
-        wrapLongLines={wrapLongLines}
-        fontSizePx={DEFAULT_CODE_PREVIEW_SETTINGS.fontSizePx}
-        renderLineContent={(parts, index) => {
-          const lineTokens = tokens?.[index];
-          if (!lineTokens || lineTokens.length === 0) {
-            return parts.content || " ";
-          }
-          return lineTokens.map((token, tokenIndex) => (
-            <span key={tokenIndex} style={tokenStyle(token)}>
-              {token.content}
-            </span>
-          ));
-        }}
-      />
+    <div className="kimi-inline-diff-shell">
+      {onExpand ? (
+        <button
+          type="button"
+          className="kimi-inline-diff-expand"
+          title="在右侧展开差异"
+          aria-label="在右侧展开差异"
+          onClick={(event) => {
+            event.stopPropagation();
+            onExpand();
+          }}
+        >
+          <Maximize2 className="size-3.5" />
+        </button>
+      ) : null}
+      <div className="kimi-inline-diff" data-testid="edit-inline-diff">
+        <LightweightDiffPreview
+          lines={lines}
+          showLineNumbers={DEFAULT_CODE_PREVIEW_SETTINGS.showLineNumbers}
+          wrapLongLines={wrapLongLines}
+          fontSizePx={DEFAULT_CODE_PREVIEW_SETTINGS.fontSizePx}
+          renderLineContent={(parts, index) => {
+            const lineTokens = tokens?.[index];
+            if (!lineTokens || lineTokens.length === 0) {
+              return parts.content || " ";
+            }
+            return lineTokens.map((token, tokenIndex) => (
+              <span key={tokenIndex} style={tokenStyle(token)}>
+                {token.content}
+              </span>
+            ));
+          }}
+        />
+      </div>
     </div>
   );
 });

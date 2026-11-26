@@ -12,6 +12,7 @@
 import type { CodeViewerSource } from "@/lib/codeViewerSource";
 import {
   buildEditCodeViewerSource,
+  buildFileCodeViewerSource,
   buildReadCodeViewerSource,
   buildTextCodeViewerSource,
   pathBaseName,
@@ -45,7 +46,33 @@ export type ToolPreviewSource = {
   status?: "running" | "ok" | "error";
   /** 源文件路径（供侧栏判断能否并进同 key 的文件 tab） */
   path?: string;
+  /** 片段预览的起始行号（1 基）。read 的行片段靠它把 gutter 对齐到真实行号 */
+  startLine?: number;
+  /**
+   * 整文件预览拿不到文件时的兜底正文。
+   *
+   * 典型场景：`workspace_read` 只回了一段内容，文件不在会话产物里 ——
+   * 此时宁可展示已读到的那一段，也不要弹「无法预览」。
+   */
+  fallbackContent?: string;
 };
+
+/**
+ * 工具卡上「点哪里」决定「看什么」。
+ *
+ * - `file`：点文件名 chip —— 看整份文件；
+ * - `detail`：点内联面板上的展开按钮 —— 看这张卡内联展示的那段内容
+ *   （read 的行片段、write 的新增正文、edit 的差异）。
+ */
+export type ToolPreviewIntent = "file" | "detail";
+
+/** 工具卡 → 右侧预览的统一点击载荷。 */
+export type OpenToolPreviewHandler = (
+  task: CHAT.Task,
+  chat: CHAT.ChatItem,
+  fileIndex?: number,
+  intent?: ToolPreviewIntent
+) => void;
 
 /** 从 write 的入参里取要写入的正文。 */
 function extractWriteContent(arg: string): string | undefined {
@@ -64,8 +91,30 @@ function extractWriteContent(arg: string): string | undefined {
   }
 }
 
+/** 宽松解析工具结果里的 JSON 对象（读不到就返回 null，不抛）。 */
+function parseObject(text: string | undefined): Record<string, unknown> | null {
+  const trimmed = (text || "").trim();
+  if (!trimmed.startsWith("{")) return null;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(trimmed);
+  } catch {
+    return null;
+  }
+  return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+    ? (parsed as Record<string, unknown>)
+    : null;
+}
+
+/** 正整数行号；其余一律当作缺失。 */
+function positiveLine(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isFinite(value) && value > 0
+    ? Math.floor(value)
+    : undefined;
+}
+
 /**
- * 从 read 工具的结果里取文件正文。
+ * 从 read 工具的结果里取正文与起始行号。
  *
  * Cute-agent 的 `workspace_read` 返回结构化结果
  * `{ type: "text", path, startLine, endLine, numLines, totalLines, content, truncated? }`
@@ -74,29 +123,53 @@ function extractWriteContent(arg: string): string | undefined {
  *
  * `type === "file_unchanged"` 时后端只回一个占位 stub、不带 content，返回 null 让调用方回退。
  */
-function extractReadResult(tool: CHAT.Task): { content: string; path?: string } | null {
-  const raw = resolveTaskToolResult(tool)?.toolResult;
-  if (!raw || typeof raw !== "string") return null;
-  const trimmed = raw.trim();
-  if (!trimmed.startsWith("{")) return null;
-
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(trimmed);
-  } catch {
-    return null;
-  }
-  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
-
-  const record = parsed as Record<string, unknown>;
-  if (record.type === "file_unchanged") return null;
-  const content = typeof record.content === "string" ? record.content : undefined;
+export function extractReadSnippet(tool: CHAT.Task): {
+  content: string;
+  path?: string;
+  startLine?: number;
+} | null {
+  const record = parseObject(resolveTaskToolResult(tool)?.toolResult);
+  if (!record || record.type === "file_unchanged") return null;
+  const content = typeof record.content === "string" ? record.content : "";
   if (!content) return null;
-
   return {
     content,
     path: typeof record.path === "string" ? record.path : undefined,
+    startLine: positiveLine(record.startLine),
   };
+}
+
+/**
+ * read 没有正文时的提示文案。
+ *
+ * 后端去重（`type === "file_unchanged"`）等场景把提示放在 `message` 里，
+ * 正文缺席并不代表这次调用没发生 —— 卡片要把它显示出来，而不是留一行空壳。
+ *
+ * 只认文本读取的两种形态：图片结果的 `message` 是给模型看的技术说明
+ * （“以多模态内容加载”），不适合当成卡片正文展示给用户。
+ */
+export function extractReadNotice(tool: CHAT.Task): string | null {
+  const record = parseObject(resolveTaskToolResult(tool)?.toolResult);
+  if (!record) return null;
+  const type = typeof record.type === "string" ? record.type : "";
+  if (type !== "file_unchanged" && type !== "text") return null;
+  const content = typeof record.content === "string" ? record.content : "";
+  if (content) return null;
+  const message = typeof record.message === "string" ? record.message.trim() : "";
+  return message || null;
+}
+
+/**
+ * read 入参里的起始行：`start_line`（旧版叫 `offset`）。
+ *
+ * 内联面板要按它把 gutter 对齐到真实行号。结果里的 `startLine` 更权威，
+ * 这里只是结果缺字段时的回退 —— 两者必须分开，因为结果可能整个缺席
+ * （`file_unchanged` 占位）。
+ */
+export function parseReadStartLine(arg: string): number {
+  const record = parseObject(arg);
+  if (!record) return 1;
+  return positiveLine(record.start_line) ?? positiveLine(record.offset) ?? 1;
 }
 
 /**
@@ -112,7 +185,8 @@ function extractReadResult(tool: CHAT.Task): { content: string; path?: string } 
  */
 export function buildToolPreviewSource(
   task: CHAT.Task,
-  fileIndex?: number
+  fileIndex?: number,
+  intent: ToolPreviewIntent = "detail"
 ): ToolPreviewSource | null {
   const name = resolveTaskToolName(task);
   const arg = resolveTaskToolArg(task);
@@ -126,6 +200,15 @@ export function buildToolPreviewSource(
   const summaries = extractEditFileSummaries(name, arg, backendPatch);
   const picked = fileIndex != null ? summaries[fileIndex] : undefined;
   if (picked) {
+    // 点文件名 chip → 整文件；点内联展开 → 该文件的 diff。
+    if (intent === "file") {
+      return {
+        source: buildFileCodeViewerSource(picked.path),
+        path: picked.path,
+        output,
+        status,
+      };
+    }
     return {
       source: buildEditCodeViewerSource({
         path: picked.path,
@@ -138,24 +221,36 @@ export function buildToolPreviewSource(
     };
   }
 
-  // 2. read：打开文件内容（不是 diff）。
+  // 2. read：文件名 chip 看整文件，内联展开看本次读到的片段（都不是 diff）。
   if (normalizeToolName(name) === "read") {
     const argPath = extractToolFilePath(arg);
-    const result = extractReadResult(task);
+    const result = extractReadSnippet(task);
     const readPath = result?.path || argPath;
 
-    // 2a. 结果里自带正文 → 直接出 text source。
-    //     这条路不依赖会话产物清单，工作区里读过的任何文件都能预览。
-    if (result && readPath) {
+    // 2c. 点内联展开按钮 → 只展示这次读到的行片段（带真实起始行号）。
+    if (intent === "detail" && result && readPath) {
       return {
         source: buildTextCodeViewerSource({
           title: pathBaseName(readPath) || readPath,
           path: readPath,
           content: result.content,
+          highlight: "read",
         }),
         path: readPath,
         output,
         status,
+        startLine: result.startLine ?? parseReadStartLine(arg),
+      };
+    }
+
+    // 2a. 点文件名 chip → 整文件；整文件读不到时用已读片段兜底，至少不是空白。
+    if (intent === "file" && result && readPath) {
+      return {
+        source: buildFileCodeViewerSource(readPath),
+        path: readPath,
+        output,
+        status,
+        fallbackContent: result.content,
       };
     }
 
@@ -180,6 +275,16 @@ export function buildToolPreviewSource(
   });
   const path = extractEditPath(arg);
 
+  // 3b. 点文件名 chip → 整文件（不是 diff）。
+  if (intent === "file" && path) {
+    return {
+      source: buildFileCodeViewerSource(path),
+      path,
+      output,
+      status,
+    };
+  }
+
   // 3a. write 没有 old_string，构造不出 diff；直接展示「写进去的正文」，
   //     不依赖产物 URL 是否已就绪（workspace_write 的返回里只有 chars，没有 content）。
   if (normalizeToolName(name) === "write" && path) {
@@ -190,6 +295,7 @@ export function buildToolPreviewSource(
           title: pathBaseName(path) || path,
           path,
           content,
+          highlight: "added",
         }),
         path,
         output,
