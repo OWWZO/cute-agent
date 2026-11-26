@@ -113,15 +113,15 @@ public class TaskReviewApplicationServiceTest {
     }
 
     @Test
-    public void exportTreeBundleRejectsSessionTreeWithNoTerminalRun() {
+    public void exportTreeBundleIncludesRunningRunsWithDiagnostics() {
         Fixture fixture = new Fixture(ExecutionLedgerConstants.STATUS_RUNNING);
 
-        try {
-            fixture.service.exportTreeBundle("user-1", "session-1");
-            Assert.fail("应当拒绝未结束的 Run");
-        } catch (IllegalArgumentException expected) {
-            Assert.assertTrue(expected.getMessage().contains("req-1"));
-        }
+        JSONObject bundle = fixture.service.exportTreeBundle("user-1", "session-1");
+
+        Assert.assertEquals("tree", bundle.getString("scope"));
+        Assert.assertEquals(3, bundle.getJSONArray("runs").size());
+        Assert.assertEquals("RUNNING", bundle.getJSONArray("runs")
+                .getJSONObject(0).getJSONObject("trace").getJSONObject("run").getString("status"));
     }
 
     @Test

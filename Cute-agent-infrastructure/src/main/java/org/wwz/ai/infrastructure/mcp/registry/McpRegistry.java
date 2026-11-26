@@ -549,6 +549,14 @@ public class McpRegistry implements McpToolExecutor, McpPromptCatalog {
             cooldownManager.clear(mcpId);
             cancelCooldownProbe(mcpId);
             return formatToolResult(toolName, runtime.getDescriptor(), result);
+        } catch (UserInputRequiredException yield) {
+            // 这是「等服务补输入」的控制流信号，不是服务故障：
+            // 必须原样上抛给 HITL 卡片，也不能把服务打成冷却。
+            throw yield;
+        } catch (CancellationException e) {
+            // 用户 stop 或运行被取消，与 MCP 服务健康无关。
+            log.info("MCP 工具调用已取消: mcpId={}, toolName={}", mcpId, toolName);
+            throw e;
         } catch (Exception e) {
             enterCooldown(mcpId, "TOOL_CALL_FAILED", e.getMessage(),
                     runtime.getDescriptor() == null ? null : runtime.getDescriptor().getCooldownSeconds());
@@ -1672,24 +1680,7 @@ public class McpRegistry implements McpToolExecutor, McpPromptCatalog {
         if (runtime == null) {
             return;
         }
-        runtime.releaseModernSubscription();
-        if (runtime.getSyncClient() != null) {
-            try {
-                runtime.getSyncClient().closeGracefully();
-            } catch (Exception e) {
-                log.warn("关闭旧 MCP 同步客户端失败: mcpId={}, reason={}",
-                        runtime.getDescriptor() != null ? runtime.getDescriptor().getMcpId() : "unknown",
-                        e.getMessage());
-            }
-        }
-        if (runtime.getAsyncClient() != null) {
-            try {
-                runtime.getAsyncClient().closeGracefully().block(Duration.ofSeconds(5));
-            } catch (Exception e) {
-                log.warn("关闭旧 MCP 异步客户端失败: mcpId={}, reason={}",
-                        runtime.getDescriptor() != null ? runtime.getDescriptor().getMcpId() : "unknown",
-                        e.getMessage());
-            }
-        }
+        // 统一由 runtime 自己释放：订阅 + MODERN transport + 三个客户端，避免遗漏。
+        runtime.release();
     }
 }

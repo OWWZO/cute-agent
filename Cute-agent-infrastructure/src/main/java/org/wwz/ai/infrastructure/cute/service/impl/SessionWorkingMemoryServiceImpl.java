@@ -87,7 +87,13 @@ public class SessionWorkingMemoryServiceImpl implements SessionWorkingMemoryServ
                     all.addAll(msgs);
                 }
             }
-            applyProviderContinuationState(all);
+            // 续接状态是附属信息：它的查询失败只能丢这一层，不能连带清空整段历史。
+            try {
+                applyProviderContinuationState(all);
+            } catch (Exception e) {
+                log.warn("loadReadyMessages provider-state hydrate failed sessionId={} scope={}",
+                        sessionId, scope, e);
+            }
             return all;
         } catch (Exception e) {
             log.warn("loadReadyMessages failed sessionId={} scope={}", sessionId, scope, e);

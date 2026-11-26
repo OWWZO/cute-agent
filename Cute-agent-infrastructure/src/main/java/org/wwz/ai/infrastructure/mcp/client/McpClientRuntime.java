@@ -9,6 +9,7 @@ import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 import lombok.ToString;
+import lombok.extern.slf4j.Slf4j;
 import org.wwz.ai.infrastructure.mcp.model.McpServerDescriptor;
 import reactor.core.Disposable;
 
@@ -22,6 +23,7 @@ import java.util.concurrent.locks.ReentrantLock;
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
+@Slf4j
 public class McpClientRuntime {
 
     /**
@@ -48,6 +50,14 @@ public class McpClientRuntime {
      */
     @ToString.Exclude
     private io.modelcontextprotocol.modern.client.McpAsyncClient modernAsyncClient;
+
+    /**
+     * MODERN 客户端持有的传输。
+     * MODERN 客户端本身没有 close，释放时必须关闭它，否则 STDIO 子进程会泄漏。
+     */
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
+    private io.modelcontextprotocol.modern.client.transport.McpClientTransport modernTransport;
 
     /** MODERN list_changed 订阅句柄；随 runtime 一起释放。 */
     @ToString.Exclude
@@ -85,5 +95,46 @@ public class McpClientRuntime {
         if (subscription != null && !subscription.isDisposed()) {
             subscription.dispose();
         }
+    }
+
+    /**
+     * 释放整个运行时：订阅、MODERN transport、三个客户端。
+     * <p>幂等：重复调用不会重复关闭，也不抛出异常。</p>
+     */
+    public synchronized void release() {
+        releaseModernSubscription();
+        io.modelcontextprotocol.modern.client.transport.McpClientTransport transport = modernTransport;
+        modernTransport = null;
+        modernAsyncClient = null;
+        if (transport instanceof AutoCloseable closeable) {
+            try {
+                closeable.close();
+            } catch (Exception e) {
+                // 释放失败不能让关闭流程失败，但必须留下线索，否则子进程泄漏无从排查。
+                log.warn("{} mcp modern transport close failed: {}", mcpId(), e.getMessage(), e);
+            }
+        }
+        McpSyncClient sync = syncClient;
+        syncClient = null;
+        if (sync != null) {
+            try {
+                sync.closeGracefully();
+            } catch (Exception e) {
+                log.warn("{} mcp sync client close failed: {}", mcpId(), e.getMessage(), e);
+            }
+        }
+        McpAsyncClient async = asyncClient;
+        asyncClient = null;
+        if (async != null) {
+            try {
+                async.closeGracefully().block(java.time.Duration.ofSeconds(5));
+            } catch (Exception e) {
+                log.warn("{} mcp async client close failed: {}", mcpId(), e.getMessage(), e);
+            }
+        }
+    }
+
+    private String mcpId() {
+        return descriptor == null ? "unknown" : descriptor.getMcpId();
     }
 }

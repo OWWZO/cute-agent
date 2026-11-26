@@ -66,6 +66,27 @@ public class SubAgentDefinitionRepositoryTest {
     }
 
     @Test
+    public void emptyAllowedToolsJsonMeansNoToolsInsteadOfAllTools() {
+        InMemoryDao dao = new InMemoryDao();
+        dao.rows = List.of(
+                SubAgentDefinitionPO.builder()
+                        .agentKey("locked-down")
+                        .whenToUse("已被清空白名单")
+                        .systemPrompt("sys")
+                        .allowedToolsJson("[]")
+                        .status(1)
+                        .deleted(0)
+                        .build()
+        );
+        SubAgentDefinitionRepository repository = new SubAgentDefinitionRepository(dao);
+
+        SubAgentDefinition def = repository.listEnabled().get(0);
+        Assert.assertNotNull("[] 必须解析成空集合，而不是 null", def.getAllowedTools());
+        Assert.assertTrue(def.getAllowedTools().isEmpty());
+        Assert.assertFalse("空白名单不能被解释为允许全部工具", def.allowsAllTools());
+    }
+
+    @Test
     public void loaderShouldRegisterRepositoryDefinitions() {
         InMemoryDao dao = new InMemoryDao();
         dao.rows = List.of(

@@ -43,6 +43,10 @@ public class ConnectionWrapper implements AutoCloseable {
         return jdbcDialect.createStatement(connection, fetchSize);
     }
 
+    public Statement createStatement(Connection connection, Integer fetchSize, Integer maxRows) throws SQLException {
+        return jdbcDialect.createStatement(connection, fetchSize, maxRows);
+    }
+
     public Statement createStreamStatement(Connection connection, Integer fetchSize) throws SQLException {
         return jdbcDialect.createStreamStatement(connection, fetchSize);
     }

@@ -131,6 +131,7 @@ public class TaskReviewTraceExportService {
             llm.put("completionTokens", item.getCompletionTokens());
             llm.put("totalTokens", item.getTotalTokens());
             llm.put("cachedPromptTokens", item.getCachedPromptTokens());
+            llm.put("cacheWritePromptTokens", item.getCacheWritePromptTokens());
             llm.put("promptTextTokens", item.getPromptTextTokens());
             llm.put("promptAudioTokens", item.getPromptAudioTokens());
             llm.put("promptImageTokens", item.getPromptImageTokens());

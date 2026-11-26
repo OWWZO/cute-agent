@@ -166,7 +166,7 @@ public class SubAgentDefinitionRepository implements ISubAgentDefinitionReposito
         try {
             List<String> list = JSON.parseObject(json, new TypeReference<List<String>>() {
             });
-            if (list == null || list.isEmpty()) {
+            if (list == null) {
                 return null;
             }
             Set<String> set = new LinkedHashSet<>();
@@ -175,7 +175,8 @@ public class SubAgentDefinitionRepository implements ISubAgentDefinitionReposito
                     set.add(item.trim());
                 }
             }
-            return set.isEmpty() ? null : set;
+            // [] 是"明确没有工具"，与"未配置（null）"必须区分：后者才代表允许全部。
+            return set;
         } catch (Exception e) {
             log.warn("parse tool set json failed: {}", json, e);
             return Collections.emptySet();

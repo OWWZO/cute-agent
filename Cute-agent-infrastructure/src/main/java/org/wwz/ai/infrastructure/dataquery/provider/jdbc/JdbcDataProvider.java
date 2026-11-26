@@ -71,7 +71,8 @@ public class JdbcDataProvider implements DataProvider<JdbcQueryRequest> {
             long getConnectionTime = System.currentTimeMillis();
             queryResult.setCreateConnectionTime(getConnectionTime - queryStartTime);
             try (
-                    Statement ps = wrapper.createStatement(connection, request.getLimit());
+                    // fetchSize 仍由方言钳到 10000；结果行数上限单独传，才能拿到配置的 20000 行。
+                    Statement ps = wrapper.createStatement(connection, request.getLimit(), request.getLimit());
                     ResultSet rs = ps.executeQuery(request.getSql())) {
                 List<Map<String, Object>> result = new ArrayList<>();
                 ResultSetMetaData metaData = rs.getMetaData();

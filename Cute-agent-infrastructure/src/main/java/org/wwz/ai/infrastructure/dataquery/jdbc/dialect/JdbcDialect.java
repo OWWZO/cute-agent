@@ -19,6 +19,8 @@ public interface JdbcDialect {
     public static final int DEFAULT_FETCH_SIZE = 10000;
     public static final int DEFAULT_EXPORT_FETCH_SIZE = 1000;
     public static final int EXPORT_MAX_SIZE = 1000000;
+    /** setMaxRows 的硬顶，与领域层 max-result-rows 的硬顶保持一致。 */
+    public static final int MAX_RESULT_ROWS = 100000;
     public static final int QUERY_MAX_TIME = 300;
 
     DialectEnum dialectName();
@@ -30,26 +32,49 @@ public interface JdbcDialect {
     }
 
     default PreparedStatement createPreparedStatement(Connection connection, String queryTemplate, Integer fetchSize) throws SQLException {
-        // 查询语句使用只读、正向游标，并把 fetchSize 同时作为单次查询行数上限。
+        return createPreparedStatement(connection, queryTemplate, fetchSize, fetchSize);
+    }
+
+    /**
+     * 查询语句使用只读、正向游标。
+     *
+     * <p>{@code fetchSize} 只控制单次网络批量，{@code maxRows} 才是结果行数上限。
+     * 两者混用时 20000 行的配置会被 fetchSize 的 10000 上限静默砍半。</p>
+     */
+    default PreparedStatement createPreparedStatement(Connection connection, String queryTemplate,
+                                                      Integer fetchSize, Integer maxRows) throws SQLException {
         PreparedStatement statement = connection.prepareStatement(queryTemplate, ResultSet.TYPE_FORWARD_ONLY, ResultSet.CONCUR_READ_ONLY);
-        if (fetchSize == null || fetchSize > DEFAULT_FETCH_SIZE || fetchSize <= 0) {
-            fetchSize = DEFAULT_FETCH_SIZE;
-        }
-        statement.setFetchSize(fetchSize);
-        statement.setMaxRows(fetchSize);
+        statement.setFetchSize(normalizeFetchSize(fetchSize));
+        statement.setMaxRows(normalizeMaxRows(maxRows, fetchSize));
         statement.setQueryTimeout(QUERY_MAX_TIME);
         return statement;
     }
 
     default Statement createStatement(Connection connection, Integer fetchSize) throws SQLException {
+        return createStatement(connection, fetchSize, fetchSize);
+    }
+
+    default Statement createStatement(Connection connection, Integer fetchSize, Integer maxRows) throws SQLException {
         Statement statement = connection.createStatement();
-        if (fetchSize == null || fetchSize > DEFAULT_FETCH_SIZE || fetchSize <= 0) {
-            fetchSize = DEFAULT_FETCH_SIZE;
-        }
-        statement.setFetchSize(fetchSize);
-        statement.setMaxRows(fetchSize);
+        statement.setFetchSize(normalizeFetchSize(fetchSize));
+        statement.setMaxRows(normalizeMaxRows(maxRows, fetchSize));
         statement.setQueryTimeout(QUERY_MAX_TIME);
         return statement;
+    }
+
+    private static int normalizeFetchSize(Integer fetchSize) {
+        if (fetchSize == null || fetchSize <= 0 || fetchSize > DEFAULT_FETCH_SIZE) {
+            return DEFAULT_FETCH_SIZE;
+        }
+        return fetchSize;
+    }
+
+    private static int normalizeMaxRows(Integer maxRows, Integer fetchSize) {
+        Integer requested = maxRows != null ? maxRows : fetchSize;
+        if (requested == null || requested <= 0) {
+            return DEFAULT_FETCH_SIZE;
+        }
+        return Math.min(requested, MAX_RESULT_ROWS);
     }
 
     default Statement createStreamStatement(Connection connection, Integer fetchSize) throws SQLException {

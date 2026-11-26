@@ -83,13 +83,18 @@ public class McpClientFactory {
      * 创建 STDIO 类型的 MCP 运行时。
      */
     public McpClientRuntime createStdioRuntime(McpServerDescriptor descriptor) {
+        McpSyncClient syncClient = null;
+        McpAsyncClient asyncClient = null;
+        io.modelcontextprotocol.modern.client.McpAsyncClient modernAsyncClient = null;
+        io.modelcontextprotocol.modern.client.transport.McpClientTransport modernTransport = null;
+        Disposable modernSubscription = null;
         try {
             if (StringUtils.isBlank(descriptor.getCommand())) {
                 throw new IllegalArgumentException("Invalid STDIO command for mcpId: " + descriptor.getMcpId());
             }
 
             int requestTimeout = descriptor.getRequestTimeout() == null ? 180 : descriptor.getRequestTimeout();
-            McpSyncClient syncClient = McpClient.sync(
+            syncClient = McpClient.sync(
                             transportFactory.createStdioTransport(descriptor))
                     .toolsChangeConsumer(ignored -> notifyListChanged(descriptor))
                     .resourcesChangeConsumer(ignored -> notifyListChanged(descriptor))
@@ -103,11 +108,16 @@ public class McpClientFactory {
             McpProgressRouter progressRouter = new McpProgressRouter();
             // STDIO 的异步客户端使用独立 transport/子进程；旧服务不支持第二条会话时
             // initializeAsyncClient 会关闭该客户端并保留同步连接，不影响现有调用。
-            McpAsyncClient asyncClient = initializeAsyncClient(
+            asyncClient = initializeAsyncClient(
                     descriptor, transportFactory.createStdioTransport(descriptor), requestTimeout, progressRouter);
-            io.modelcontextprotocol.modern.client.McpAsyncClient modernAsyncClient =
-                    initializeModernClient(descriptor);
-            Disposable modernSubscription = subscribeModernListChanges(descriptor, modernAsyncClient);
+            modernTransport = createModernTransport(descriptor);
+            modernAsyncClient = initializeModernClient(descriptor, modernTransport);
+            if (modernAsyncClient == null && modernTransport != null) {
+                // 客户端没建起来时 transport 不会挂到 runtime，必须当场关掉。
+                closeQuietly(null, null, modernTransport, descriptor);
+                modernTransport = null;
+            }
+            modernSubscription = subscribeModernListChanges(descriptor, modernAsyncClient);
 
             log.info("MCP STDIO 客户端初始化成功: serverKey={}, command={}, protocol={}",
                     descriptor.resolveServerKey(), descriptor.getCommand(), descriptor.getNegotiatedProtocol());
@@ -117,10 +127,13 @@ public class McpClientFactory {
                     .syncClient(syncClient)
                     .asyncClient(asyncClient)
                     .modernAsyncClient(modernAsyncClient)
+                    .modernTransport(modernTransport)
                     .modernSubscription(modernSubscription)
                     .progressRouter(progressRouter)
                     .build();
         } catch (Exception e) {
+            // 已经开出来的客户端与子进程必须在这里关掉，否则每次启动失败都留下一个孤儿进程。
+            closeQuietly(syncClient, asyncClient, modernTransport, descriptor);
             log.error("MCP STDIO 客户端初始化失败: serverKey={}, command={}, reason={}",
                     descriptor.resolveServerKey(), descriptor.getCommand(), e.getMessage(), e);
             throw new IllegalStateException("Failed to create STDIO MCP runtime for " + descriptor.resolveServerKey(), e);
@@ -177,6 +190,7 @@ public class McpClientFactory {
         int requestTimeout = descriptor.getRequestTimeout() == null ? 180 : descriptor.getRequestTimeout();
         McpSyncClient syncClient = null;
         McpAsyncClient asyncClient = null;
+        io.modelcontextprotocol.modern.client.transport.McpClientTransport modernTransport = null;
         try {
             syncClient = McpClient.sync(syncTransport)
                     .toolsChangeConsumer(ignored -> notifyListChanged(descriptor))
@@ -190,8 +204,13 @@ public class McpClientFactory {
             descriptor.setNegotiatedProtocol(initialization == null ? null : initialization.protocolVersion());
             McpProgressRouter progressRouter = new McpProgressRouter();
             asyncClient = initializeAsyncClient(descriptor, asyncTransport, requestTimeout, progressRouter);
+            modernTransport = createModernTransport(descriptor);
             io.modelcontextprotocol.modern.client.McpAsyncClient modernAsyncClient =
-                    initializeModernClient(descriptor);
+                    initializeModernClient(descriptor, modernTransport);
+            if (modernAsyncClient == null && modernTransport != null) {
+                closeQuietly(null, null, modernTransport, descriptor);
+                modernTransport = null;
+            }
             Disposable modernSubscription = subscribeModernListChanges(descriptor, modernAsyncClient);
 
             log.info("MCP {} 客户端初始化成功: serverKey={}, baseUri={}, endpoint={}, protocol={}",
@@ -203,11 +222,12 @@ public class McpClientFactory {
                     .syncClient(syncClient)
                     .asyncClient(asyncClient)
                     .modernAsyncClient(modernAsyncClient)
+                    .modernTransport(modernTransport)
                     .modernSubscription(modernSubscription)
                     .progressRouter(progressRouter)
                     .build();
         } catch (RuntimeException e) {
-            closeQuietly(syncClient, asyncClient, descriptor);
+            closeQuietly(syncClient, asyncClient, modernTransport, descriptor);
             throw e;
         }
     }
@@ -249,26 +269,37 @@ public class McpClientFactory {
         }
     }
 
-    /**
-     * 新版 MCP 是可选能力：老服务不支持时保留经典客户端，不阻断启动。
-     */
-    private io.modelcontextprotocol.modern.client.McpAsyncClient initializeModernClient(
+    /** 新版 MCP 的 transport 由调用方持有，失败时才能连同子进程一起关闭。 */
+    private io.modelcontextprotocol.modern.client.transport.McpClientTransport createModernTransport(
             McpServerDescriptor descriptor) {
         if (descriptor == null) {
             return null;
         }
         try {
-            io.modelcontextprotocol.modern.client.transport.McpClientTransport transport =
-                    switch (StringUtils.defaultString(descriptor.getTransportType())) {
-                        case McpServerDescriptor.TRANSPORT_TYPE_STREAMABLE_HTTP ->
-                                transportFactory.createModernHttpTransport(descriptor);
-                        case McpServerDescriptor.TRANSPORT_TYPE_STDIO ->
-                                transportFactory.createModernStdioTransport(descriptor);
-                        default -> null;
-                    };
-            if (transport == null) {
-                return null;
-            }
+            return switch (StringUtils.defaultString(descriptor.getTransportType())) {
+                case McpServerDescriptor.TRANSPORT_TYPE_STREAMABLE_HTTP ->
+                        transportFactory.createModernHttpTransport(descriptor);
+                case McpServerDescriptor.TRANSPORT_TYPE_STDIO ->
+                        transportFactory.createModernStdioTransport(descriptor);
+                default -> null;
+            };
+        } catch (Exception e) {
+            log.debug("MCP 新版 transport 不可用，保留经典客户端: serverKey={}, reason={}",
+                    descriptor.resolveServerKey(), e.getMessage());
+            return null;
+        }
+    }
+
+    /**
+     * 新版 MCP 是可选能力：老服务不支持时保留经典客户端，不阻断启动。
+     */
+    private io.modelcontextprotocol.modern.client.McpAsyncClient initializeModernClient(
+            McpServerDescriptor descriptor,
+            io.modelcontextprotocol.modern.client.transport.McpClientTransport transport) {
+        if (descriptor == null || transport == null) {
+            return null;
+        }
+        try {
             int requestTimeout = descriptor.getRequestTimeout() == null ? 180 : descriptor.getRequestTimeout();
             return io.modelcontextprotocol.modern.client.McpClient.async(transport)
                     .callTimeout(Duration.ofSeconds(Math.max(1, requestTimeout)))
@@ -337,7 +368,16 @@ public class McpClientFactory {
 
     private void closeQuietly(McpSyncClient syncClient,
                               McpAsyncClient asyncClient,
+                              io.modelcontextprotocol.modern.client.transport.McpClientTransport modernTransport,
                               McpServerDescriptor descriptor) {
+        if (modernTransport instanceof AutoCloseable closeable) {
+            try {
+                closeable.close();
+            } catch (Exception e) {
+                log.warn("关闭初始化失败的 MCP MODERN 传输失败: serverKey={}, reason={}",
+                        descriptor.resolveServerKey(), e.getMessage());
+            }
+        }
         if (syncClient != null) {
             try {
                 syncClient.closeGracefully();

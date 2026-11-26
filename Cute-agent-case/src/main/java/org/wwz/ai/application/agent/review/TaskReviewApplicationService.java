@@ -120,9 +120,6 @@ public class TaskReviewApplicationService {
                 throw new IllegalArgumentException("会话树超过 " + MAX_REQUEST_IDS + " 个 Run，无法复盘");
             }
             for (DialogueRunView runSummary : runSummaries) {
-                if (!isTerminal(runSummary.getStatus())) {
-                    throw new IllegalArgumentException("Run 尚未结束: " + runSummary.getRequestId());
-                }
                 ExecutionRunDetail detail = executionLedgerQueryService.queryRunDetail(runSummary.getRequestId());
                 if (detail == null) {
                     throw new IllegalArgumentException("Run 明细不存在: " + runSummary.getRequestId());
