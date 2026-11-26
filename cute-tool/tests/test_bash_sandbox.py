@@ -5,6 +5,8 @@ import json
 import os
 import re
 import tempfile
+import threading
+import time
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -240,6 +242,84 @@ def test_local_bash_keeps_command_result_when_upload_fails():
     assert any("产物上传失败" in item for item in result.workspace_sync["warnings"])
 
 
+def test_bash_calls_run_concurrently_in_same_session(tmp_path):
+    workspace = tmp_path / "ws"
+    workspace.mkdir()
+    sandbox = _FakeSandbox()
+    manager, _creates = _install_manager(tmp_path, sandbox)
+    original_run = sandbox.commands.run
+    lock = threading.Lock()
+    state = {"active": 0, "max": 0}
+
+    def slow_run(command, cwd=None, timeout=None, envs=None, user=None):
+        if command.startswith("slow"):
+            with lock:
+                state["active"] += 1
+                state["max"] = max(state["max"], state["active"])
+            time.sleep(0.2)
+            with lock:
+                state["active"] -= 1
+            return SimpleNamespace(exit_code=0, stdout="ok\n", stderr="")
+        return original_run(command, cwd=cwd, timeout=timeout, envs=envs, user=user)
+
+    sandbox.commands.run = slow_run
+    results = []
+
+    def call(index):
+        results.append(
+            bash_sandbox._exec_e2b(
+                "same-session",
+                f"slow-{index}",
+                workspace,
+                None,
+                set(),
+                30,
+                64000,
+                owner_key="user:one",
+            )
+        )
+
+    try:
+        threads = [threading.Thread(target=call, args=(index,)) for index in range(2)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+
+        assert state["max"] >= 2
+        assert [result[0] for result in results] == [0, 0]
+        assert manager.session_inflight("user:one", "same-session") == 0
+    finally:
+        manager.shutdown()
+
+
+def test_bash_not_blocked_by_code_execution_context_gate(tmp_path):
+    workspace = tmp_path / "ws"
+    workspace.mkdir()
+    sandbox = _FakeSandbox()
+    manager, _creates = _install_manager(tmp_path, sandbox)
+    try:
+        with manager.context_gate("user:one", "same-session"):
+            thread = threading.Thread(
+                target=bash_sandbox._exec_e2b,
+                args=(
+                    "same-session",
+                    "echo ok",
+                    workspace,
+                    None,
+                    set(),
+                    30,
+                    64000,
+                ),
+                kwargs={"owner_key": "user:one"},
+            )
+            thread.start()
+            thread.join(timeout=3)
+            assert not thread.is_alive()
+    finally:
+        manager.shutdown()
+
+
 def test_session_busy_error_returns_clear_command_result(monkeypatch):
     workspace = Path(tempfile.mkdtemp())
     monkeypatch.setenv("CODE_SANDBOX_BACKEND", "e2b")
@@ -301,6 +381,41 @@ def test_e2b_sync_error_returns_structured_failure(tmp_path, monkeypatch):
     assert result.workspace_sync["status"] == "conflict"
     assert result.workspace_sync["errorCode"] == "WORKSPACE_SYNC_FAILED"
     assert "WORKSPACE_SYNC_FAILED" in result.stderr
+
+
+def test_sync_conflict_keeps_success_exit_code(tmp_path, monkeypatch):
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    monkeypatch.setenv("CODE_SANDBOX_BACKEND", "e2b")
+
+    def conflict_sync(*args, **kwargs):
+        result = kwargs.get("sync_result_out")
+        if result is not None:
+            result.conflicts.append(
+                {
+                    "path": "a.txt",
+                    "code": "WORKSPACE_WRITE_CONFLICT",
+                    "message": "remote and local changed",
+                }
+            )
+        return (0, "ok\n", "", False, False, [])
+
+    monkeypatch.setattr(bash_sandbox, "_exec_e2b", conflict_sync)
+
+    result = asyncio.run(
+        run_bash_sandbox(
+            BashSandboxRequest(
+                requestId="sess-conflict",
+                command="echo ok",
+                workspaceRoot=str(workspace),
+                timeoutSeconds=30,
+            )
+        )
+    )
+
+    assert result.exit_code == 0
+    assert result.workspace_sync["status"] == "conflict"
+    assert result.workspace_sync["conflicts"]
 
 
 def test_incremental_write_skill_file_skips_same_content():

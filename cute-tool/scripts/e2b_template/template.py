@@ -67,6 +67,8 @@ _PIP_PACKAGES = [
     # SQL-on-files and parquet for agent analysis.
     "duckdb",
     "pyarrow",
+    # data-analysis skill 的洞察算法使用 pydantic 建模。
+    "pydantic",
     # YouTube extraction requires yt-dlp's default JS challenge support.
     "yt-dlp[default]>=2026.07.04",
 ]

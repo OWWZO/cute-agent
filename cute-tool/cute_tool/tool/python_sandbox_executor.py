@@ -57,6 +57,8 @@ class PythonSandboxExecutor:
         owner_key: str | None = None,
         session_id: str | None = None,
         manager: Any | None = None,
+        skill_library_root: str | Path | None = None,
+        disabled_skill_names: set[str] | None = None,
     ):
         backend_name = (backend or get_sandbox_backend()).strip().lower()
         if backend_name == "e2b":
@@ -71,6 +73,8 @@ class PythonSandboxExecutor:
                 owner_key=owner_key,
                 session_id=session_id,
                 manager=manager,
+                skill_library_root=skill_library_root,
+                disabled_skill_names=disabled_skill_names,
             )
             self._local: _LocalPythonSandboxExecutor | None = None
         elif backend_name == "local":
@@ -82,10 +86,16 @@ class PythonSandboxExecutor:
             raise ValueError(f"Unsupported sandbox backend: {backend_name!r}")
 
     def execute(
-        self, code: str, source_file: str | None = None
+        self,
+        code: str,
+        source_file: str | None = None,
+        *,
+        skills: list[str] | None = None,
     ) -> PythonSandboxExecutionResult:
         if self._impl is not None:
-            return self._impl.execute(code, source_file=source_file)
+            return self._impl.execute(
+                code, source_file=source_file, skills=skills
+            )
         assert self._local is not None
         return self._local.execute(code, source_file=source_file)
 
@@ -191,8 +201,6 @@ class _LocalPythonSandboxExecutor:
             return
         runner = Path(__file__).with_name("python_sandbox_runner.py")
         creation_flags = subprocess.CREATE_NEW_PROCESS_GROUP if os.name == "nt" else 0
-        output_dir = Path(self._policy.output_dir).resolve()
-        output_dir.mkdir(parents=True, exist_ok=True)
         cwd_dir = Path(self._policy.workspace_root).resolve()
         cwd_dir.mkdir(parents=True, exist_ok=True)
         self._process = subprocess.Popen(

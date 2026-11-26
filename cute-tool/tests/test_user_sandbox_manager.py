@@ -396,7 +396,7 @@ def test_reap_does_not_pause_while_in_flight(tmp_path):
         manager.shutdown()
 
 
-def test_session_gate_serializes_same_session_and_overlaps_different_sessions(tmp_path):
+def test_context_gate_serializes_same_session_and_overlaps_different_sessions(tmp_path):
     clock = [100.0]
     tracker = _RunTracker()
     sandbox = _FakeSandbox(tracker=tracker)
@@ -405,7 +405,7 @@ def test_session_gate_serializes_same_session_and_overlaps_different_sessions(tm
     def execute(session_id):
         lease = manager.acquire("user:one")
         try:
-            with manager.session_gate("user:one", session_id):
+            with manager.context_gate("user:one", session_id):
                 lease.sandbox.commands.run("work")
         finally:
             manager.release("user:one")
@@ -497,20 +497,20 @@ def test_hold_suppresses_debounce_until_deadline(tmp_path):
         manager.shutdown()
 
 
-def test_session_gate_times_out_instead_of_waiting_forever(tmp_path):
+def test_context_gate_times_out_only_when_timeout_is_explicit(tmp_path):
     clock = [100.0]
     sandbox = _FakeSandbox()
     manager = _make_manager(tmp_path / "sandbox.db", sandbox, clock)
     try:
-        with manager.session_gate("user:one", "same"):
+        with manager.context_gate("user:one", "same"):
             with pytest.raises(SessionBusyError, match="同会话正在执行"):
-                with manager.session_gate(
+                with manager.context_gate(
                     "user:one",
                     "same",
                     wait_timeout_sec=0.01,
                 ):
                     pass
-        with manager.session_gate(
+        with manager.context_gate(
             "user:one",
             "same",
             wait_timeout_sec=0.01,
@@ -540,6 +540,104 @@ def test_hold_acquire_release_does_not_extend_deadline(tmp_path):
         clock[0] = 700.0
         manager.process_due_pauses()
         assert sandbox.pause_calls == [True]
+    finally:
+        manager.shutdown()
+
+
+def test_session_counter_reports_last_and_runs_settle_once(tmp_path):
+    clock = [100.0]
+    sandbox = _FakeSandbox()
+    manager = _make_manager(tmp_path / "sandbox.db", sandbox, clock)
+    settled = []
+    try:
+        manager.enter_session("user:one", "s1")
+        manager.enter_session("user:one", "s1")
+
+        assert (
+            manager.leave_session(
+                "user:one", "s1", on_last=lambda: settled.append("first")
+            )
+            is False
+        )
+        assert settled == []
+
+        assert (
+            manager.leave_session(
+                "user:one", "s1", on_last=lambda: settled.append("last")
+            )
+            is True
+        )
+        assert settled == ["last"]
+        assert ("user:one", "s1") not in manager._session_inflight
+    finally:
+        manager.shutdown()
+
+
+def test_leave_session_swallows_settle_failure(tmp_path):
+    clock = [100.0]
+    sandbox = _FakeSandbox()
+    manager = _make_manager(tmp_path / "sandbox.db", sandbox, clock)
+
+    def boom():
+        raise RuntimeError("settle failed")
+
+    try:
+        manager.enter_session("user:one", "s1")
+        assert manager.leave_session("user:one", "s1", on_last=boom) is True
+        assert ("user:one", "s1") not in manager._session_inflight
+    finally:
+        manager.shutdown()
+
+
+def test_settle_lock_blocks_new_session_enters(tmp_path):
+    clock = [100.0]
+    sandbox = _FakeSandbox()
+    manager = _make_manager(tmp_path / "sandbox.db", sandbox, clock)
+    started = threading.Event()
+    release = threading.Event()
+    entered = threading.Event()
+
+    def settle():
+        started.set()
+        release.wait(2)
+
+    try:
+        manager.enter_session("user:one", "s1")
+        settler = threading.Thread(
+            target=lambda: manager.leave_session("user:one", "s1", on_last=settle)
+        )
+        settler.start()
+        assert started.wait(1)
+
+        entrant = threading.Thread(
+            target=lambda: (manager.enter_session("user:one", "s1"), entered.set())
+        )
+        entrant.start()
+        time.sleep(0.1)
+        assert not entered.is_set()
+
+        release.set()
+        settler.join()
+        entrant.join()
+        assert entered.is_set()
+    finally:
+        manager.shutdown()
+
+
+def test_acquire_only_extends_sandbox_timeout(tmp_path):
+    clock = [100.0]
+    sandbox = _FakeSandbox()
+    manager = _make_manager(tmp_path / "sandbox.db", sandbox, clock)
+    try:
+        manager.release(manager.acquire("user:one", timeout_sec=600).owner_key)
+        # 新建沙箱时 timeout 已由 create kwargs 生效，不重复 set。
+        assert sandbox.timeout_calls == []
+
+        manager.release(manager.acquire("user:one", timeout_sec=60).owner_key)
+        assert sandbox.timeout_calls == []
+
+        manager.release(manager.acquire("user:one", timeout_sec=1200).owner_key)
+        assert sandbox.timeout_calls == [1320]
     finally:
         manager.shutdown()
 
@@ -704,5 +802,238 @@ def test_hold_busy_pause_keeps_deadline(tmp_path):
         row = _hold_row(db_path)
         assert not row[0]
         assert row[2] == "FULL_PAUSED"
+    finally:
+        manager.shutdown()
+
+
+def test_session_context_roundtrip(tmp_path):
+    db_path = tmp_path / "sandbox.db"
+    clock = [100.0]
+    manager = _make_manager(db_path, _FakeSandbox(), clock)
+    try:
+        manager.save_session_context("user:one", "s1", "sandbox-1", "ctx-1")
+        row = manager.load_session_context("user:one", "s1")
+        assert row["context_id"] == "ctx-1"
+        assert row["sandbox_id"] == "sandbox-1"
+        assert row["last_used_at"] == 100.0
+
+        clock[0] += 5
+        manager.save_session_context("user:one", "s1", "sandbox-1", "ctx-2")
+        row = manager.load_session_context("user:one", "s1")
+        assert row["context_id"] == "ctx-2"
+        assert row["last_used_at"] == 105.0
+        assert manager.oldest_session_contexts("user:one", 10)[0]["session_id"] == "s1"
+
+        manager.delete_session_context("user:one", "s1")
+        assert manager.load_session_context("user:one", "s1") is None
+    finally:
+        manager.shutdown()
+
+
+def test_startup_scan_compacts_idle_running_sandbox(tmp_path):
+    db_path = tmp_path / "sandbox.db"
+    clock = [100.0]
+    sandbox = _FakeSandbox()
+    manager = _make_manager(db_path, sandbox, clock)
+    try:
+        manager.acquire("user:one")
+        manager.release("user:one")
+        manager.save_session_context("user:one", "s1", "sandbox-1", "ctx-1")
+        clock[0] += 3600
+        manager.recover_on_startup()
+
+        assert sandbox.pause_calls == [False]
+        assert manager.load_session_context("user:one", "s1") is None
+        with sqlite3.connect(db_path) as connection:
+            state = connection.execute(
+                "SELECT state FROM e2b_user_sandbox WHERE owner_key = ?",
+                ("user:one",),
+            ).fetchone()[0]
+        assert state == "FS_ONLY_PAUSED"
+    finally:
+        manager.shutdown()
+
+
+def test_startup_scan_defers_recent_running_sandbox(tmp_path):
+    db_path = tmp_path / "sandbox.db"
+    clock = [100.0]
+    sandbox = _FakeSandbox()
+    manager = _make_manager(db_path, sandbox, clock)
+    try:
+        manager.acquire("user:one")
+        manager.release("user:one")
+        manager.save_session_context("user:one", "s1", "sandbox-1", "ctx-1")
+        clock[0] += 60
+        manager.recover_on_startup()
+
+        assert sandbox.pause_calls == []
+        assert "user:one" in manager._pending_pause_at
+        assert manager.load_session_context("user:one", "s1") is not None
+
+        clock[0] += 3
+        manager.process_due_pauses()
+        assert sandbox.pause_calls == [True]
+    finally:
+        manager.shutdown()
+
+
+def test_startup_scan_skips_in_flight_sandbox(tmp_path):
+    db_path = tmp_path / "sandbox.db"
+    clock = [100.0]
+    sandbox = _FakeSandbox()
+    manager = _make_manager(db_path, sandbox, clock)
+    try:
+        manager.acquire("user:one")
+        clock[0] += 3600
+        manager.recover_on_startup()
+
+        assert sandbox.pause_calls == []
+        assert "user:one" not in manager._pending_pause_at
+    finally:
+        manager.shutdown()
+
+
+def test_startup_scan_marks_missing_sandbox(tmp_path):
+    db_path = tmp_path / "sandbox.db"
+    clock = [100.0]
+    sandbox = _FakeSandbox("persisted-id")
+    first = _make_manager(db_path, sandbox, clock)
+    try:
+        first.acquire("user:one")
+        first.release("user:one")
+        first.save_session_context("user:one", "s1", "persisted-id", "ctx-1")
+    finally:
+        first.shutdown()
+
+    def connect(sandbox_id, **kwargs):
+        raise RuntimeError("sandbox was not found")
+
+    manager = UserSandboxManager(
+        db_path=str(db_path),
+        create_fn=lambda *args, **kwargs: sandbox,
+        connect_fn=connect,
+        pause_fn=lambda value, keep_memory: value.pause(keep_memory),
+        debounce_sec=3,
+        idle_sec=1200,
+        hold_sec=600,
+        time_fn=lambda: clock[0],
+        start_reaper=False,
+    )
+    try:
+        clock[0] += 3600
+        manager.recover_on_startup()
+
+        assert sandbox.pause_calls == []
+        assert manager.load_session_context("user:one", "s1") is None
+        with sqlite3.connect(db_path) as connection:
+            row = connection.execute(
+                """
+                SELECT sandbox_id, state, generation
+                FROM e2b_user_sandbox WHERE owner_key = ?
+                """,
+                ("user:one",),
+            ).fetchone()
+        assert row == ("", "MISSING", 2)
+    finally:
+        manager.shutdown()
+
+
+def test_compact_deletes_context_records(tmp_path):
+    db_path = tmp_path / "sandbox.db"
+    clock = [100.0]
+    sandbox = _FakeSandbox()
+    manager = _make_manager(db_path, sandbox, clock)
+    try:
+        manager.acquire("user:one")
+        manager.release("user:one")
+        manager.save_session_context("user:one", "s1", "sandbox-1", "ctx-1")
+
+        clock[0] += 3
+        manager.process_due_pauses()
+        clock[0] += 1260
+        manager.reap_idle()
+
+        assert sandbox.pause_calls == [True, False]
+        assert manager.load_session_context("user:one", "s1") is None
+    finally:
+        manager.shutdown()
+
+
+def test_startup_scan_clears_in_flight_left_by_killed_process(tmp_path):
+    db_path = tmp_path / "sandbox.db"
+    clock = [100.0]
+    sandbox = _FakeSandbox()
+    first = _make_manager(db_path, sandbox, clock)
+    try:
+        first.acquire("user:one")
+        first.save_session_context("user:one", "s1", "sandbox-1", "ctx-1")
+        # 进程被强杀：release() 从未执行，in_flight 停在 1。
+    finally:
+        first.shutdown()
+
+    clock[0] = 4000.0
+    second = _make_manager(db_path, sandbox, clock)
+    try:
+        second.recover_on_startup()
+
+        assert sandbox.pause_calls == [False]
+        assert second.load_session_context("user:one", "s1") is None
+        with sqlite3.connect(db_path) as connection:
+            row = connection.execute(
+                "SELECT state, in_flight FROM e2b_user_sandbox WHERE owner_key = ?",
+                ("user:one",),
+            ).fetchone()
+        assert row == ("FS_ONLY_PAUSED", 0)
+    finally:
+        second.shutdown()
+
+
+def test_startup_scan_keeps_in_flight_started_by_current_process(tmp_path):
+    db_path = tmp_path / "sandbox.db"
+    clock = [100.0]
+    sandbox = _FakeSandbox()
+    manager = _make_manager(db_path, sandbox, clock)
+    try:
+        manager.acquire("user:one")
+        clock[0] += 3600
+        manager.recover_on_startup()
+
+        assert sandbox.pause_calls == []
+        with sqlite3.connect(db_path) as connection:
+            row = connection.execute(
+                "SELECT state, in_flight FROM e2b_user_sandbox WHERE owner_key = ?",
+                ("user:one",),
+            ).fetchone()
+        assert row == ("RUNNING", 1)
+    finally:
+        manager.shutdown()
+
+
+def test_startup_scan_retries_after_compact_failure(tmp_path):
+    db_path = tmp_path / "sandbox.db"
+    clock = [100.0]
+    sandbox = _FakeSandbox()
+    manager = _make_manager(db_path, sandbox, clock)
+    try:
+        manager.acquire("user:one")
+        manager.release("user:one")
+        manager.save_session_context("user:one", "s1", "sandbox-1", "ctx-1")
+
+        def failing_pause(keep_memory=True):
+            raise RuntimeError("network down")
+
+        healthy_pause = sandbox.pause
+        sandbox.pause = failing_pause
+        clock[0] += 3600
+        manager.recover_on_startup()
+
+        # 压缩失败后不能停在 RUNNING 无人处理，必须交回 pending 队列重试。
+        assert manager._pending_pause_at["user:one"] == clock[0] + 3
+        assert manager.load_session_context("user:one", "s1") is not None
+
+        sandbox.pause = healthy_pause
+        clock[0] += 3
+        manager.process_due_pauses()
+        assert sandbox.pause_calls == [True]
     finally:
         manager.shutdown()

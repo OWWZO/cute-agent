@@ -17,6 +17,8 @@ _DEFAULT_BACKEND: SandboxBackendName = "local"
 _DEFAULT_FULL_PAUSE_DEBOUNCE_SEC = 3
 _DEFAULT_FS_ONLY_IDLE_SEC = 1200
 _DEFAULT_USER_OPERATING_HOLD_SEC = 600
+_DEFAULT_SESSION_CONTEXT_ENABLED = True
+_DEFAULT_MAX_SESSION_CONTEXTS = 8
 _DEFAULT_JUPYTER_READY_TIMEOUT_SEC = 90
 _E2B_DESKTOP_CHROMIUM_COMMAND = "/usr/local/bin/ensure_desktop_chromium.sh"
 _E2B_DESKTOP_CHROMIUM_STAGING_PATH = "/tmp/cute-ensure-desktop-chromium.sh"
@@ -105,6 +107,25 @@ def get_e2b_user_operating_hold_sec() -> float:
     if raw:
         return max(1.0, float(raw))
     return float(_DEFAULT_USER_OPERATING_HOLD_SEC)
+
+
+def get_e2b_session_context_enabled() -> bool:
+    """每个会话独立 code context 的开关，默认开启。"""
+    raw = (os.getenv("E2B_SESSION_CONTEXT_ENABLED") or "").strip().lower()
+    if not raw:
+        return _DEFAULT_SESSION_CONTEXT_ENABLED
+    if raw in {"1", "true", "yes", "on"}:
+        return True
+    if raw in {"0", "false", "no", "off"}:
+        return False
+    raise ValueError(f"Unsupported E2B_SESSION_CONTEXT_ENABLED={raw!r}")
+
+
+def get_e2b_max_session_contexts() -> int:
+    raw = (os.getenv("E2B_MAX_SESSION_CONTEXTS") or "").strip()
+    if raw:
+        return max(1, int(raw))
+    return _DEFAULT_MAX_SESSION_CONTEXTS
 
 
 def get_e2b_sandbox_db_path() -> str:

@@ -24,6 +24,17 @@ from cute_tool.tool.user_sandbox_manager import (
 _REMOTE_ROOT = "/home/user/workspace/sessions/anonymous"
 
 
+def _policy_for(workspace_root: Path):
+    output_dir = workspace_root / "output"
+    output_dir.mkdir(exist_ok=True)
+    return build_permission_policy(
+        profile="analysis",
+        workspace_root=str(workspace_root),
+        output_dir=str(output_dir),
+        input_files=[],
+    )
+
+
 class _FakeFiles:
     def __init__(self, store: dict[str, bytes]):
         self.store = store
@@ -61,10 +72,66 @@ class _FakeSandbox:
         self.killed = False
         self.pauses: list[bool] = []
         self.run_results: list[SimpleNamespace] = []
+        self.run_code_calls: list[dict[str, object]] = []
         self._remote_root = _REMOTE_ROOT
-        self._kernel: dict[str, object] = {"__remote_writes__": {}}
+        self._kernels: dict[str, dict[str, object]] = {
+            "default": {"__remote_writes__": {}}
+        }
+        self._stuck_context_ids: set[str] = set()
+        self._fail_once: dict[str, str] = {}
+        self._fail_once_type: dict[str, str] = {}
+        self.contexts: dict[str, SimpleNamespace] = {}
+        self.created_contexts: list[SimpleNamespace] = []
+        self.removed_context_ids: list[str] = []
+        self.restart_calls: list[str] = []
 
-    def run_code(self, code: str, timeout: int = 60):
+    def create_code_context(self, cwd: str | None = None, **_kwargs):
+        context_id = f"ctx-{len(self.contexts) + 1}"
+        context = SimpleNamespace(id=context_id, language="python", cwd=cwd)
+        self.contexts[context_id] = context
+        self._kernels[context_id] = {"__remote_writes__": {}}
+        self.created_contexts.append(context)
+        return context
+
+    def remove_code_context(self, context):
+        context_id = context.id if not isinstance(context, str) else context
+        self.removed_context_ids.append(context_id)
+        self.contexts.pop(context_id, None)
+        self._kernels.pop(context_id, None)
+
+    def list_code_contexts(self):
+        return list(self.contexts.values())
+
+    def restart_code_context(self, context):
+        context_id = context.id if not isinstance(context, str) else context
+        self.restart_calls.append(context_id)
+        self._stuck_context_ids.discard(context_id)
+        self._kernels[context_id] = {"__remote_writes__": {}}
+
+    def run_code(self, code: str, timeout: int = 60, context=None):
+        context_id = getattr(context, "id", None) if context is not None else None
+        self.run_code_calls.append(
+            {"code": code, "timeout": timeout, "context_id": context_id}
+        )
+        kernel_key = context_id or "default"
+        if context_id and context_id in self._fail_once:
+            message = self._fail_once.pop(context_id)
+            error_type = self._fail_once_type.pop(context_id, "")
+            if error_type:
+                error_cls = type(error_type, (Exception,), {})
+                raise error_cls(message)
+            raise RuntimeError(message)
+        if context_id and "while True: pass" in code:
+            self._stuck_context_ids.add(context_id)
+            raise RuntimeError(
+                "Execution timed out — the 'timeout' option can be used "
+                "to increase this timeout"
+            )
+        if context_id and context_id in self._stuck_context_ids:
+            raise RuntimeError(
+                "Execution timed out — the 'timeout' option can be used "
+                "to increase this timeout"
+            )
         if (
             "__SESSION_SNAPSHOT__" in code
             or "__SANDBOX_SNAPSHOT__" in code
@@ -96,7 +163,7 @@ class _FakeSandbox:
             )
 
         self._set_remote_root_from_code(code)
-        local_ns = dict(self._kernel)
+        local_ns = dict(self._kernels.get(kernel_key) or {})
         local_ns.setdefault("__remote_writes__", {})
         from pathlib import Path as PathCls
 
@@ -185,7 +252,7 @@ class _FakeSandbox:
                 contextlib.redirect_stderr(stderr_buf),
             ):
                 exec(code, local_ns, local_ns)
-            self._kernel = local_ns
+            self._kernels[kernel_key] = local_ns
             for rel, content in dict(local_ns.get("__remote_writes__") or {}).items():
                 self.files.write(f"{self._remote_root}/{rel}", content)
             return SimpleNamespace(
@@ -400,7 +467,6 @@ class E2BSandboxBackendTest(unittest.TestCase):
                 second = executor.execute("print(counter + 2)\n")
                 self.assertIn("40", first.stdout)
                 self.assertIn("42", second.stdout)
-                self.assertTrue(executor._bootstrapped)
                 self.assertTrue(fake.jupyter_ready)
                 self.assertEqual(
                     1,
@@ -444,6 +510,42 @@ class E2BSandboxBackendTest(unittest.TestCase):
                 result = executor.execute("print('recovered')\n")
                 self.assertEqual(0, result.returncode)
                 self.assertEqual(2, len(created))
+            finally:
+                self._close_test_executor(executor)
+
+    def test_e2b_pushes_declared_skill_once(self):
+        with tempfile.TemporaryDirectory() as workspace, tempfile.TemporaryDirectory() as library:
+            workspace_root = Path(workspace)
+            output_dir = workspace_root / "output"
+            output_dir.mkdir()
+            policy = build_permission_policy(
+                profile="analysis",
+                workspace_root=str(workspace_root),
+                output_dir=str(output_dir),
+                input_files=[],
+            )
+            skill_dir = Path(library) / "demo-skill"
+            (skill_dir / "scripts").mkdir(parents=True)
+            (skill_dir / "SKILL.md").write_text("demo", encoding="utf-8")
+            (skill_dir / "scripts" / "helper.py").write_text(
+                "VALUE = 1\n", encoding="utf-8"
+            )
+            fake = _FakeSandbox()
+            executor = E2BPythonSandboxExecutor(
+                policy,
+                timeout_seconds=15,
+                sandbox_factory=lambda **kwargs: fake,
+                skill_library_root=library,
+            )
+            try:
+                executor.execute("print('first')", skills=["demo-skill"])
+                remote = f"{_REMOTE_ROOT}/skills/demo-skill/scripts/helper.py"
+                self.assertIn(b"VALUE = 1", fake.files.store[remote])
+                writes_after_first = fake.files.write_files_count
+
+                executor.execute("print('second')", skills=["demo-skill"])
+
+                self.assertEqual(writes_after_first, fake.files.write_files_count)
             finally:
                 self._close_test_executor(executor)
 
@@ -634,6 +736,11 @@ class E2BSandboxBackendTest(unittest.TestCase):
                 first.close()
                 second.execute("print('second')")
                 self.assertEqual(1, len(created))
+                self.assertEqual(1, len(fake.created_contexts))
+                self.assertEqual(
+                    [fake.created_contexts[0].id] * 2,
+                    [call["context_id"] for call in fake.run_code_calls],
+                )
                 self.assertFalse(fake.killed)
             finally:
                 first.close()
@@ -723,13 +830,349 @@ class E2BSandboxBackendTest(unittest.TestCase):
                 sandbox_factory=lambda **kwargs: _FakeSandbox(),
             )
             try:
-                wrapped = executor._wrap_user_code("print(1)", include_bootstrap=True)
+                wrapped = executor._wrap_user_code("print(1)")
                 self.assertIn(f"os.chdir({_REMOTE_ROOT!r})", wrapped)
                 self.assertNotIn(f"os.chdir({(_REMOTE_ROOT + '/output')!r})", wrapped)
                 self.assertNotIn("def build_output_path", wrapped)
                 self.assertNotIn("def resolve_input_path", wrapped)
             finally:
                 self._close_test_executor(executor)
+
+    def test_e2b_creates_and_reuses_session_context(self):
+        with tempfile.TemporaryDirectory() as workspace:
+            workspace_root = Path(workspace)
+            policy = _policy_for(workspace_root)
+            manager_dir = workspace_root / ".cute"
+            manager_dir.mkdir()
+            fake = _FakeSandbox()
+            manager = UserSandboxManager(
+                db_path=str(manager_dir / "manager.sqlite"),
+                create_fn=lambda *args, **kwargs: fake,
+                start_reaper=False,
+            )
+            executor = E2BPythonSandboxExecutor(
+                policy,
+                timeout_seconds=15,
+                owner_key="visitor:ctx",
+                session_id="ctx-session",
+                manager=manager,
+            )
+            try:
+                first = executor.execute("marker = 'one'\nprint(marker)")
+                second = executor.execute("print(marker)")
+                row = manager.load_session_context("visitor:ctx", "ctx-session")
+                calls = list(fake.run_code_calls)
+            finally:
+                self._close_test_executor(executor)
+
+            self.assertIn("one", first.stdout)
+            self.assertIn("one", second.stdout)
+            self.assertEqual(1, len(fake.created_contexts))
+            context_id = fake.created_contexts[0].id
+            self.assertEqual(context_id, row["context_id"])
+            self.assertEqual("fake-sandbox", row["sandbox_id"])
+            self.assertEqual([context_id, context_id], [c["context_id"] for c in calls])
+
+    def test_e2b_sessions_do_not_share_kernel_state(self):
+        with tempfile.TemporaryDirectory() as workspace:
+            workspace_root = Path(workspace)
+            policy = _policy_for(workspace_root)
+            manager_dir = workspace_root / ".cute"
+            manager_dir.mkdir()
+            fake = _FakeSandbox()
+            manager = UserSandboxManager(
+                db_path=str(manager_dir / "manager.sqlite"),
+                create_fn=lambda *args, **kwargs: fake,
+                start_reaper=False,
+            )
+            first = E2BPythonSandboxExecutor(
+                policy,
+                timeout_seconds=15,
+                owner_key="visitor:shared",
+                session_id="session-a",
+                manager=manager,
+            )
+            second = E2BPythonSandboxExecutor(
+                policy,
+                timeout_seconds=15,
+                owner_key="visitor:shared",
+                session_id="session-b",
+                manager=manager,
+            )
+            try:
+                first.execute("probe = 'A'")
+                second.execute("probe = 'B'")
+                result = first.execute("print(probe)")
+            finally:
+                first.close()
+                second.close()
+                manager.shutdown()
+
+            self.assertIn("A", result.stdout)
+            self.assertEqual(2, len(fake.created_contexts))
+            self.assertNotEqual(
+                fake.created_contexts[0].id, fake.created_contexts[1].id
+            )
+
+    def test_e2b_recreates_context_when_context_disappears(self):
+        with tempfile.TemporaryDirectory() as workspace:
+            workspace_root = Path(workspace)
+            policy = _policy_for(workspace_root)
+            manager_dir = workspace_root / ".cute"
+            manager_dir.mkdir()
+            fake = _FakeSandbox()
+            manager = UserSandboxManager(
+                db_path=str(manager_dir / "manager.sqlite"),
+                create_fn=lambda *args, **kwargs: fake,
+                start_reaper=False,
+            )
+            executor = E2BPythonSandboxExecutor(
+                policy,
+                timeout_seconds=15,
+                owner_key="visitor:recover",
+                session_id="recover-session",
+                manager=manager,
+            )
+            try:
+                executor.execute("value = 1")
+                stale_id = executor._context_id
+                fake._fail_once[stale_id] = "404 context not found"
+                result = executor.execute("print('recovered')")
+                row = manager.load_session_context(
+                    "visitor:recover", "recover-session"
+                )
+                calls = list(fake.run_code_calls)
+            finally:
+                self._close_test_executor(executor)
+
+            self.assertIn("recovered", result.stdout)
+            self.assertEqual(2, len(fake.created_contexts))
+            self.assertEqual(fake.created_contexts[1].id, row["context_id"])
+            self.assertEqual(3, len(calls))
+            self.assertEqual(stale_id, calls[1]["context_id"])
+            self.assertEqual(row["context_id"], calls[2]["context_id"])
+
+    def test_e2b_recreates_context_on_real_not_found_error(self):
+        with tempfile.TemporaryDirectory() as workspace:
+            workspace_root = Path(workspace)
+            policy = _policy_for(workspace_root)
+            fake = _FakeSandbox()
+            executor = E2BPythonSandboxExecutor(
+                policy,
+                timeout_seconds=15,
+                sandbox_factory=lambda **kwargs: fake,
+            )
+            try:
+                executor.execute("print('warm')")
+                stale_id = executor._context_id
+                fake._fail_once[stale_id] = "Context not found"
+                fake._fail_once_type[stale_id] = "NotFoundException"
+                result = executor.execute("print('recovered')")
+            finally:
+                self._close_test_executor(executor)
+
+            self.assertIn("recovered", result.stdout)
+            self.assertEqual(2, len(fake.created_contexts))
+
+    def test_e2b_request_timeout_does_not_restart_context(self):
+        with tempfile.TemporaryDirectory() as workspace:
+            workspace_root = Path(workspace)
+            policy = _policy_for(workspace_root)
+            fake = _FakeSandbox()
+            executor = E2BPythonSandboxExecutor(
+                policy,
+                timeout_seconds=15,
+                sandbox_factory=lambda **kwargs: fake,
+            )
+            try:
+                executor.execute("print('warm')")
+                context_id = executor._context_id
+                fake._fail_once[context_id] = (
+                    "Request timed out — the 'request_timeout' option can be used "
+                    "to increase this timeout"
+                )
+                with self.assertRaisesRegex(RuntimeError, "Request timed out"):
+                    executor.execute("print('again')")
+            finally:
+                self._close_test_executor(executor)
+
+            self.assertEqual([], fake.restart_calls)
+            self.assertEqual(1, len(fake.created_contexts))
+
+    def test_e2b_sandbox_not_found_is_not_treated_as_context_loss(self):
+        with tempfile.TemporaryDirectory() as workspace:
+            workspace_root = Path(workspace)
+            policy = _policy_for(workspace_root)
+            fake = _FakeSandbox()
+            executor = E2BPythonSandboxExecutor(
+                policy,
+                timeout_seconds=15,
+                sandbox_factory=lambda **kwargs: fake,
+            )
+            try:
+                executor.execute("print('warm')")
+                context_id = executor._context_id
+                fake._fail_once[context_id] = "Sandbox not found"
+                fake._fail_once_type[context_id] = "NotFoundException"
+                with self.assertRaises(Exception) as raised:
+                    executor.execute("print('again')")
+            finally:
+                self._close_test_executor(executor)
+
+            self.assertIn("Sandbox not found", str(raised.exception))
+            self.assertEqual(1, len(fake.created_contexts))
+
+    def test_e2b_user_error_does_not_recreate_context(self):
+        with tempfile.TemporaryDirectory() as workspace:
+            workspace_root = Path(workspace)
+            policy = _policy_for(workspace_root)
+            fake = _FakeSandbox()
+            executor = E2BPythonSandboxExecutor(
+                policy,
+                timeout_seconds=15,
+                sandbox_factory=lambda **kwargs: fake,
+            )
+            try:
+                with self.assertRaises(PythonSandboxExecutionError):
+                    executor.execute("raise RuntimeError('boom')")
+                calls = list(fake.run_code_calls)
+            finally:
+                self._close_test_executor(executor)
+
+            self.assertEqual(1, len(fake.created_contexts))
+            self.assertEqual(1, len(calls))
+
+    def test_e2b_timeout_restarts_context_and_next_execute_works(self):
+        with tempfile.TemporaryDirectory() as workspace:
+            workspace_root = Path(workspace)
+            policy = _policy_for(workspace_root)
+            fake = _FakeSandbox()
+            executor = E2BPythonSandboxExecutor(
+                policy,
+                timeout_seconds=15,
+                sandbox_factory=lambda **kwargs: fake,
+            )
+            try:
+                with self.assertRaises(TimeoutError):
+                    executor.execute("while True: pass")
+                context_id = executor._context_id
+                result = executor.execute("print('after-timeout')")
+            finally:
+                self._close_test_executor(executor)
+
+            self.assertEqual([context_id], fake.restart_calls)
+            self.assertIn("after-timeout", result.stdout)
+            self.assertEqual(1, len(fake.created_contexts))
+
+    def test_e2b_evicts_oldest_session_context_over_limit(self):
+        with tempfile.TemporaryDirectory() as workspace:
+            workspace_root = Path(workspace)
+            policy = _policy_for(workspace_root)
+            manager_dir = workspace_root / ".cute"
+            manager_dir.mkdir()
+            fake = _FakeSandbox()
+            clock = [100.0]
+            manager = UserSandboxManager(
+                db_path=str(manager_dir / "manager.sqlite"),
+                create_fn=lambda *args, **kwargs: fake,
+                time_fn=lambda: clock[0],
+                start_reaper=False,
+            )
+            owner = "visitor:lru"
+            for index in range(8):
+                manager.save_session_context(
+                    owner, f"old-{index}", "fake-sandbox", f"stored-{index}"
+                )
+            clock[0] = 1000.0
+            executor = E2BPythonSandboxExecutor(
+                policy,
+                timeout_seconds=15,
+                owner_key=owner,
+                session_id="new-session",
+                manager=manager,
+            )
+            try:
+                executor.execute("print('new')")
+                rows = manager.oldest_session_contexts(owner, 20)
+            finally:
+                self._close_test_executor(executor)
+
+            self.assertIn("stored-0", fake.removed_context_ids)
+            self.assertEqual(8, len(rows))
+            self.assertNotIn("old-0", [str(row["session_id"]) for row in rows])
+
+    def test_e2b_session_context_disabled_uses_default_kernel(self):
+        with tempfile.TemporaryDirectory() as workspace:
+            workspace_root = Path(workspace)
+            policy = _policy_for(workspace_root)
+            manager_dir = workspace_root / ".cute"
+            manager_dir.mkdir()
+            fake = _FakeSandbox()
+            manager = UserSandboxManager(
+                db_path=str(manager_dir / "manager.sqlite"),
+                create_fn=lambda *args, **kwargs: fake,
+                start_reaper=False,
+            )
+            previous = os.environ.get("E2B_SESSION_CONTEXT_ENABLED")
+            os.environ["E2B_SESSION_CONTEXT_ENABLED"] = "false"
+            executor = E2BPythonSandboxExecutor(
+                policy,
+                timeout_seconds=15,
+                owner_key="visitor:off",
+                session_id="off-session",
+                manager=manager,
+            )
+            try:
+                executor.execute("print('plain')")
+                row = manager.load_session_context("visitor:off", "off-session")
+                calls = list(fake.run_code_calls)
+            finally:
+                executor.close()
+                manager.shutdown()
+                if previous is None:
+                    os.environ.pop("E2B_SESSION_CONTEXT_ENABLED", None)
+                else:
+                    os.environ["E2B_SESSION_CONTEXT_ENABLED"] = previous
+
+            self.assertEqual([], fake.created_contexts)
+            self.assertEqual([None], [call["context_id"] for call in calls])
+            self.assertIsNone(row)
+
+    def test_e2b_context_limit_protects_recently_active_sessions(self):
+        with tempfile.TemporaryDirectory() as workspace:
+            workspace_root = Path(workspace)
+            policy = _policy_for(workspace_root)
+            manager_dir = workspace_root / ".cute"
+            manager_dir.mkdir()
+            fake = _FakeSandbox()
+            clock = [100.0]
+            manager = UserSandboxManager(
+                db_path=str(manager_dir / "manager.sqlite"),
+                create_fn=lambda *args, **kwargs: fake,
+                time_fn=lambda: clock[0],
+                start_reaper=False,
+            )
+            owner = "visitor:busy"
+            for index in range(8):
+                manager.save_session_context(
+                    owner, f"busy-{index}", "fake-sandbox", f"stored-{index}"
+                )
+            executor = E2BPythonSandboxExecutor(
+                policy,
+                timeout_seconds=15,
+                owner_key=owner,
+                session_id="new-session",
+                manager=manager,
+            )
+            try:
+                with self.assertRaisesRegex(RuntimeError, "已达上限"):
+                    executor.execute("print('new')")
+                rows = manager.oldest_session_contexts(owner, 20)
+            finally:
+                self._close_test_executor(executor)
+
+            self.assertEqual([], fake.removed_context_ids)
+            self.assertEqual(8, len(rows))
 
 
 if __name__ == "__main__":

@@ -14,20 +14,27 @@ import time
 from pathlib import Path
 from typing import Any
 
+from loguru import logger
+
 from cute_tool.tool.code_interpreter_policy import CodeInterpreterPermissionPolicy
 from cute_tool.tool.e2b_session_sync import (
+    SKILLS_DIR,
     SessionWorkspaceMirror,
     SyncResult,
     WorkspaceSyncError,
     mkdir_remote,
+    record_uploaded,
     session_remote_root,
 )
+from cute_tool.tool.e2b_skill_sync import iter_skill_files, push_skills_incremental
 from cute_tool.tool.python_sandbox_executor import (
     PythonSandboxExecutionError,
     PythonSandboxExecutionResult,
 )
 from cute_tool.tool.sandbox_backend_config import (
     ensure_e2b_code_interpreter_ready,
+    get_e2b_max_session_contexts,
+    get_e2b_session_context_enabled,
     require_e2b_api_key,
 )
 from cute_tool.tool.user_sandbox_manager import (
@@ -35,6 +42,8 @@ from cute_tool.tool.user_sandbox_manager import (
     get_user_sandbox_manager,
 )
 from cute_tool.util.log_util import stage_timer
+
+_CONTEXT_LRU_PROTECT_SEC = 60.0
 
 
 def _workspace_sync_failure(exc: Exception) -> dict[str, str]:
@@ -58,6 +67,8 @@ class E2BPythonSandboxExecutor:
         owner_key: str | None = None,
         session_id: str | None = None,
         manager: UserSandboxManager | None = None,
+        skill_library_root: str | Path | None = None,
+        disabled_skill_names: set[str] | None = None,
     ):
         self._policy = policy
         self._timeout_seconds = float(timeout_seconds)
@@ -66,6 +77,16 @@ class E2BPythonSandboxExecutor:
         self._owner_key = (owner_key or "").strip() or "visitor:anonymous"
         self._session_id = (session_id or "").strip() or "anonymous"
         self._manager_injected = manager is not None
+        self._skill_library_root = (
+            Path(skill_library_root).expanduser().resolve()
+            if skill_library_root and str(skill_library_root).strip()
+            else None
+        )
+        self._disabled_skill_names = {
+            str(name).strip()
+            for name in (disabled_skill_names or set())
+            if name and str(name).strip()
+        }
         self._local_workspace = Path(policy.workspace_root).resolve()
         self._local_output = Path(policy.output_dir).resolve()
         self._remote_workspace = session_remote_root(self._session_id)
@@ -79,20 +100,34 @@ class E2BPythonSandboxExecutor:
         )
         self._sandbox: Any | None = None
         self._lease: Any | None = None
-        self._bootstrapped = False
+        self._context: Any | None = None
+        self._context_id = ""
+        self._context_sandbox_id = ""
         self._started = False
         self._produced_by_path: dict[str, dict[str, Any]] = {}
         self._sandbox_id = ""
         self._generation = 0
         self._mirror: SessionWorkspaceMirror | None = None
         self._last_sync_result: SyncResult = SyncResult()
+        self._settled_inline = False
 
     def execute(
-        self, code: str, source_file: str | None = None
+        self,
+        code: str,
+        source_file: str | None = None,
+        *,
+        skills: list[str] | None = None,
     ) -> PythonSandboxExecutionResult:
-        with self._manager.session_gate(self._owner_key, self._session_id):
+        self._settled_inline = False
+        # 会话计数 + 同会话 context 排队；最后一个调用结束时收尾删除同步。
+        with self._manager.session_execution(
+            self._owner_key,
+            self._session_id,
+            on_last=self._settle_deletions,
+        ) as inflight:
             self._ensure_started()
             assert self._sandbox is not None
+            context = self._ensure_context()
             self._mirror = SessionWorkspaceMirror(
                 self._sandbox,
                 self._local_workspace,
@@ -105,7 +140,10 @@ class E2BPythonSandboxExecutor:
                 "code_execution", "reconcile", self._session_id
             ):
                 try:
-                    reconcile_result = self._mirror.reconcile()
+                    # 独占会话时就地做删除同步；有并发调用时留给最后一个收尾。
+                    reconcile_result = self._mirror.reconcile(
+                        deletion_sync=inflight <= 1
+                    )
                 except WorkspaceSyncError as exc:
                     self._last_sync_result = exc.result
                     raise
@@ -129,32 +167,32 @@ class E2BPythonSandboxExecutor:
                     f"workspace snapshot failed: {exc}",
                     failure,
                 ) from exc
+            pushed_skills: list[str] = []
+            if (
+                self._skill_library_root is not None
+                and self._skill_library_root.is_dir()
+                and skills
+            ):
+                uploaded = {
+                    f"{self._remote_workspace}/{rel}": (
+                        fingerprint.size,
+                        fingerprint.mtime_ns,
+                    )
+                    for rel, fingerprint in self._mirror.local_state().items()
+                }
+                push_skills_incremental(
+                    self._sandbox,
+                    self._skill_library_root,
+                    self._remote_workspace,
+                    self._disabled_skill_names,
+                    uploaded,
+                    only_names=set(skills),
+                    label="code_execution",
+                )
+                pushed_skills = list(dict.fromkeys(skills))
             started_at = time.monotonic()
-            wrapped = self._wrap_user_code(
-                code,
-                include_bootstrap=not self._bootstrapped,
-                source_file=source_file,
-            )
-            self._bootstrapped = True
-            run_error: Exception | None = None
-            try:
-                with stage_timer(
-                    "code_execution", "run_code", self._session_id
-                ):
-                    execution = self._sandbox.run_code(
-                        wrapped,
-                        timeout=max(1, int(self._timeout_seconds)),
-                    )
-            except Exception as exc:
-                # Surface timeout-like failures consistently for callers.
-                message = str(exc).lower()
-                if "timeout" in message or "timed out" in message:
-                    run_error = TimeoutError(
-                        f"Python sandbox exceeded {self._timeout_seconds:.0f}s"
-                    )
-                else:
-                    run_error = exc
-                execution = None
+            wrapped = self._wrap_user_code(code, source_file=source_file)
+            execution, run_error = self._run_code_with_recovery(wrapped, context)
 
             sync_result = SyncResult()
             sync_result.merge(reconcile_result)
@@ -163,9 +201,21 @@ class E2BPythonSandboxExecutor:
             ):
                 try:
                     applied = self._mirror.apply_remote_changes(
-                        before, produced_paths=None
+                        before,
+                        produced_paths=None,
+                        deletion_sync=(
+                            self._manager.session_inflight(
+                                self._owner_key, self._session_id
+                            )
+                            <= 1
+                        ),
                     )
                     sync_result.merge(applied)
+                    # 只有 reconcile 和 apply 都就地做过删除，才不需要收尾补一次。
+                    self._settled_inline = (
+                        applied.deletion_sync_enabled
+                        and reconcile_result.deletion_sync_enabled
+                    )
                 except WorkspaceSyncError as exc:
                     sync_result.merge(exc.result)
                     self._last_sync_result = sync_result
@@ -180,12 +230,15 @@ class E2BPythonSandboxExecutor:
                         sync_result,
                     ) from exc
             self._last_sync_result = sync_result
+            self._record_uploaded_skills(pushed_skills)
             if sync_result.conflicts:
-                raise WorkspaceSyncError(
-                    sync_result.error_code(),
-                    "workspace synchronization found conflicts",
-                    sync_result,
-                )
+                # 冲突不再判失败：命令成功就是成功，冲突只作为 warning 回传。
+                for conflict in sync_result.conflicts:
+                    logger.warning(
+                        "[workspace_sync] event=conflict path={} code={}",
+                        conflict.get("path", ""),
+                        conflict.get("code", ""),
+                    )
             if run_error is not None:
                 raise run_error
 
@@ -234,15 +287,59 @@ class E2BPythonSandboxExecutor:
     def produced_files(self) -> list[dict[str, Any]]:
         return list(self._produced_by_path.values())
 
+    def _record_uploaded_skills(self, skill_names: list[str]) -> None:
+        # 与 bash 一致：apply_remote_changes 落盘 manifest 之后再登记 skill 指纹，
+        # 否则会被前一次 manifest 保存覆盖。
+        if self._skill_library_root is None:
+            return
+        for skill_name in skill_names:
+            skill_dir = self._skill_library_root / skill_name
+            if not skill_dir.is_dir():
+                continue
+            for rel, path in iter_skill_files(skill_dir):
+                record_uploaded(
+                    self._local_workspace,
+                    f"{SKILLS_DIR}/{skill_name}/{rel.as_posix()}",
+                    path,
+                    owner_key=self._owner_key,
+                    sandbox_id=self._sandbox_id,
+                    generation=self._generation,
+                )
+
     def workspace_sync(self) -> dict[str, Any]:
         return self._last_sync_result.to_workspace_sync()
+
+    def _settle_deletions(self) -> None:
+        """最后一个调用收尾：基于稳定快照统一传播一次删除。"""
+        if self._settled_inline:
+            return
+        mirror = self._mirror
+        if mirror is None or self._sandbox is None:
+            return
+        result = mirror.reconcile(deletion_sync=True)
+        for conflict in result.conflicts:
+            logger.warning(
+                "[workspace_sync] event=conflict path={} code={}",
+                conflict.get("path", ""),
+                conflict.get("code", ""),
+            )
+        if result.deleted_remote or result.deleted_local:
+            logger.info(
+                "[workspace_sync] event=settle owner={} session={} deleted_remote={} deleted_local={}",
+                self._owner_key,
+                self._session_id,
+                len(result.deleted_remote),
+                len(result.deleted_local),
+            )
 
     def close(self) -> None:
         lease = self._lease
         self._lease = None
         self._sandbox = None
         self._started = False
-        self._bootstrapped = False
+        self._context = None
+        self._context_id = ""
+        self._context_sandbox_id = ""
         self._sandbox_id = ""
         self._generation = 0
         self._mirror = None
@@ -293,6 +390,187 @@ class E2BPythonSandboxExecutor:
     def _prepare_remote_layout(self) -> None:
         assert self._sandbox is not None
         mkdir_remote(self._sandbox, self._remote_workspace)
+
+    def _ensure_context(self) -> Any | None:
+        if self._context is not None and self._context_sandbox_id == self._sandbox_id:
+            return self._context
+        if not get_e2b_session_context_enabled():
+            return None
+        row = self._manager.load_session_context(self._owner_key, self._session_id)
+        if (
+            row is not None
+            and str(row["sandbox_id"] or "") == self._sandbox_id
+            and str(row["context_id"] or "")
+        ):
+            context_id = str(row["context_id"])
+            self._context = self._build_context(context_id)
+            self._context_id = context_id
+            self._context_sandbox_id = self._sandbox_id
+            self._manager.save_session_context(
+                self._owner_key, self._session_id, self._sandbox_id, context_id
+            )
+            return self._context
+        return self._create_context()
+
+    def _build_context(self, context_id: str) -> Any:
+        from e2b_code_interpreter.models import Context
+
+        return Context(context_id, "python", self._remote_workspace)
+
+    def _create_context(self) -> Any:
+        self._enforce_context_limit()
+        started_at = time.monotonic()
+        context = self._sandbox.create_code_context(cwd=self._remote_workspace)
+        context_id = str(getattr(context, "id", ""))
+        logger.info(
+            "[e2b_context] created owner={} session={} id={} ms={}",
+            self._owner_key,
+            self._session_id,
+            context_id,
+            int((time.monotonic() - started_at) * 1000),
+        )
+        self._context = context
+        self._context_id = context_id
+        self._context_sandbox_id = self._sandbox_id
+        self._manager.save_session_context(
+            self._owner_key, self._session_id, self._sandbox_id, context_id
+        )
+        return context
+
+    def _enforce_context_limit(self) -> None:
+        max_contexts = get_e2b_max_session_contexts()
+        # 保护窗口必须覆盖一次最长执行，否则别的会话能把正在跑的上下文淘汰掉。
+        protect_sec = max(_CONTEXT_LRU_PROTECT_SEC, self._timeout_seconds + 30.0)
+        rows = [
+            row
+            for row in self._manager.oldest_session_contexts(self._owner_key, 0)
+            if str(row["session_id"]) != self._session_id
+        ]
+        excess = len(rows) - max_contexts + 1
+        if excess <= 0:
+            return
+        now = self._manager.now()
+        evicted = 0
+        for row in rows:
+            if evicted >= excess:
+                break
+            if now - float(row["last_used_at"] or 0) < protect_sec:
+                continue
+            sandbox_id = str(row["sandbox_id"] or "")
+            if sandbox_id == self._sandbox_id:
+                self._remove_stored_context(str(row["context_id"] or ""))
+            self._manager.delete_session_context(
+                str(row["owner_key"]), str(row["session_id"])
+            )
+            evicted += 1
+        if evicted < excess:
+            raise RuntimeError(
+                f"E2B 会话数已达上限（{max_contexts}），请稍后再试"
+            )
+
+    def _remove_stored_context(self, context_id: str) -> None:
+        if not context_id:
+            return
+        try:
+            self._sandbox.remove_code_context(context_id)
+        except Exception as exc:
+            # context 可能已经不存在，淘汰失败也必须继续删记录。
+            logger.warning(
+                "[e2b_context] evict failed owner={} session={} id={}: {}",
+                self._owner_key,
+                self._session_id,
+                context_id,
+                exc,
+            )
+
+    def _run_code_with_recovery(
+        self, wrapped: str, context: Any | None
+    ) -> tuple[Any | None, Exception | None]:
+        try:
+            with stage_timer("code_execution", "run_code", self._session_id):
+                return self._run_once(wrapped, context), None
+        except Exception as exc:
+            if self._is_execution_timeout(exc):
+                self._restart_context_after_timeout(context)
+                return None, self._timeout_error()
+            if not self._is_context_not_found(exc, context):
+                return None, exc
+        recovered = self._recreate_context(context)
+        try:
+            with stage_timer("code_execution", "run_code_retry", self._session_id):
+                return self._run_once(wrapped, recovered), None
+        except Exception as exc:
+            if self._is_execution_timeout(exc):
+                self._restart_context_after_timeout(recovered)
+                return None, self._timeout_error()
+            return None, exc
+
+    def _run_once(self, wrapped: str, context: Any | None) -> Any:
+        timeout = max(1, int(self._timeout_seconds))
+        if context is None:
+            return self._sandbox.run_code(wrapped, timeout=timeout)
+        return self._sandbox.run_code(wrapped, context=context, timeout=timeout)
+
+    def _timeout_error(self) -> TimeoutError:
+        return TimeoutError(
+            f"Python sandbox exceeded {self._timeout_seconds:.0f}s"
+        )
+
+    def _is_execution_timeout(self, exc: BaseException) -> bool:
+        # E2B 的 "Request timed out" 只是网络请求超时，不能当成内核卡死。
+        message = str(exc).casefold()
+        return "execution timed out" in message
+
+    def _is_context_not_found(
+        self, exc: BaseException, context: Any | None
+    ) -> bool:
+        if context is None:
+            return False
+        message = str(exc).casefold()
+        # 只认指向 context 的 404：沙箱本身消失时也会抛 NotFoundException，
+        # 那种情况重建 context 也必然失败，不能当成 context 失效。
+        if "context" in message and "not found" in message:
+            return True
+        if "context" not in message:
+            return False
+        try:
+            live_ids = {
+                str(item.id) for item in self._sandbox.list_code_contexts()
+            }
+        except Exception:
+            return False
+        return str(getattr(context, "id", "")) not in live_ids
+
+    def _recreate_context(self, context: Any | None) -> Any:
+        self._manager.delete_session_context(self._owner_key, self._session_id)
+        if context is not None and str(getattr(context, "id", "")) == self._context_id:
+            self._context = None
+            self._context_id = ""
+        return self._create_context()
+
+    def _restart_context_after_timeout(self, context: Any | None) -> None:
+        if context is None:
+            return
+        try:
+            self._sandbox.restart_code_context(context)
+            return
+        except Exception as exc:
+            logger.warning(
+                "[e2b_context] restart failed owner={} session={} id={}: {}",
+                self._owner_key,
+                self._session_id,
+                getattr(context, "id", ""),
+                exc,
+            )
+        try:
+            self._recreate_context(context)
+        except Exception:
+            logger.exception(
+                "[e2b_context] recreate after restart failure failed "
+                "owner={} session={}",
+                self._owner_key,
+                self._session_id,
+            )
 
     def _build_manager(self, sandbox_factory: Any | None) -> UserSandboxManager:
         if sandbox_factory is None:
@@ -348,22 +626,19 @@ class E2BPythonSandboxExecutor:
         self,
         code: str,
         *,
-        include_bootstrap: bool,
         source_file: str | None = None,
     ) -> str:
-        # Kernel is persistent: inject path helpers + variables on first execute only.
-        # cwd is always the current session workspace (bash-aligned).
+        # 每个会话一个独立 context，且 context 可能被重建（压缩/超时重启），
+        # 因此 bootstrap 每次执行都注入；cwd 始终对齐当前会话工作区（与 bash 一致）。
         remote_inputs = {
             name: self._remote_input_map.get(name, path)
             for name, path in self._policy.input_file_paths.items()
         }
         remote_source = self._resolve_remote_source_file(source_file)
         remote_cwd = self._remote_workspace
-        bootstrap = ""
-        if include_bootstrap:
-            analysis_helpers = ""
-            if self._policy.profile != "workspace":
-                analysis_helpers = """
+        analysis_helpers = ""
+        if self._policy.profile != "workspace":
+            analysis_helpers = """
 def build_output_path(file_name: str) -> str:
     target = Path(output_dir).joinpath(file_name)
     target.parent.mkdir(parents=True, exist_ok=True)
@@ -401,8 +676,9 @@ def resolve_input_path(file_name: str) -> str:
         raise FileNotFoundError(f"工作区内有多个同名文件：{base}；candidates: {names}")
     raise FileNotFoundError(f"未找到输入文件：{key}")
 """
-            bootstrap = f"""
+        bootstrap = f"""
 import os
+import sys
 from pathlib import Path
 
 workspace_root = {self._remote_workspace!r}
@@ -411,9 +687,9 @@ input_file_paths = {json.dumps(remote_inputs, ensure_ascii=True)}
 permission_profile = {self._policy.profile!r}
 input_files = [{{"name": n, "path": p}} for n, p in input_file_paths.items()]
 Path(workspace_root).mkdir(parents=True, exist_ok=True)
-Path(output_dir).mkdir(parents=True, exist_ok=True)
-Path(workspace_root, "input").mkdir(parents=True, exist_ok=True)
 os.chdir({remote_cwd!r})
+if os.getcwd() not in sys.path:
+    sys.path.insert(0, os.getcwd())
 {analysis_helpers}
 
 def read_text_file(file_path: str, encoding: str = "utf-8") -> str:
@@ -433,15 +709,13 @@ def build_workspace_path(relative_path: str) -> str:
     return str(target)
 
 """
-            for key, value in self._initial_variables.items():
-                if not str(key).isidentifier():
-                    continue
-                try:
-                    bootstrap += f"{key} = {json.dumps(value, ensure_ascii=True)}\n"
-                except (TypeError, ValueError):
-                    bootstrap += f"{key} = {repr(str(value))}\n"
-        else:
-            bootstrap = f"import os\nos.chdir({remote_cwd!r})\n"
+        for key, value in self._initial_variables.items():
+            if not str(key).isidentifier():
+                continue
+            try:
+                bootstrap += f"{key} = {json.dumps(value, ensure_ascii=True)}\n"
+            except (TypeError, ValueError):
+                bootstrap += f"{key} = {repr(str(value))}\n"
 
         # Align with ``python script.py``: inject script metadata before user code.
         meta = f"__name__ = '__main__'\n__file__ = {remote_source!r}\n"

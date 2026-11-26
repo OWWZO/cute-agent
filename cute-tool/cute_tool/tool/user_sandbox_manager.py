@@ -32,7 +32,7 @@ STATE_FULL_PAUSED = "FULL_PAUSED"
 STATE_COMPACTING = "COMPACTING"
 STATE_FS_ONLY_PAUSED = "FS_ONLY_PAUSED"
 HOLD_MODE_USER_OPERATING = "user_operating"
-DEFAULT_SESSION_GATE_WAIT_SECONDS = 5.0
+_STARTUP_SCAN_DELAY_SEC = 30.0
 
 CreateFn = Callable[..., Any]
 ConnectFn = Callable[..., Any]
@@ -113,15 +113,21 @@ class UserSandboxManager:
         self._db_lock = threading.Lock()
         self._meta_lock = threading.Lock()
         self._owner_locks: Dict[str, threading.RLock] = {}
-        self._session_locks: Dict[Tuple[str, str], threading.Lock] = {}
+        self._context_locks: Dict[Tuple[str, str], threading.Lock] = {}
+        self._session_inflight: Dict[Tuple[str, str], int] = {}
+        self._settle_locks: Dict[Tuple[str, str], threading.Lock] = {}
+        self._session_lock = threading.Lock()
         self._live: Dict[str, Any] = {}
         self._pending_pause_at: Dict[str, float] = {}
         self._conn = sqlite3.connect(self._db_path, check_same_thread=False)
         self._conn.row_factory = sqlite3.Row
         self._conn.execute("PRAGMA journal_mode=WAL")
         self._init_schema()
+        # 本进程接管数据库的时刻；updated_at 早于它的 in_flight 一定是上一个进程留下的。
+        self._started_at = self._time()
         self._stop = threading.Event()
         self._reaper: threading.Thread | None = None
+        self._startup_scan: threading.Thread | None = None
         if start_reaper:
             tick = min(1.0, max(0.05, self._debounce_sec / 2.0))
             self._reaper = threading.Thread(
@@ -131,12 +137,21 @@ class UserSandboxManager:
                 daemon=True,
             )
             self._reaper.start()
+            self._startup_scan = threading.Thread(
+                target=self._run_startup_scan,
+                name="e2b-user-sandbox-startup-scan",
+                daemon=True,
+            )
+            self._startup_scan.start()
 
     def shutdown(self) -> None:
         self._stop.set()
         if self._reaper is not None:
             self._reaper.join(timeout=2)
             self._reaper = None
+        if self._startup_scan is not None:
+            self._startup_scan.join(timeout=2)
+            self._startup_scan = None
         with self._db_lock:
             try:
                 self._conn.close()
@@ -174,7 +189,9 @@ class UserSandboxManager:
                     try:
                         sandbox = self._connect(sandbox_id, timeout_sec)
                     except Exception as exc:
-                        if not _is_gone(exc):
+                        if _is_gone(exc):
+                            self.delete_contexts_for_sandbox(sandbox_id)
+                        else:
                             logger.warning(
                                 "[user_sandbox] connect failed owner={} id={}: {}",
                                 owner,
@@ -198,6 +215,9 @@ class UserSandboxManager:
                 sandbox = self._create(timeout_sec)
                 sandbox_id = _sandbox_id(sandbox)
                 generation = generation if row else 1
+                self._set_timeout_floor(
+                    owner, int(build_e2b_create_kwargs(float(timeout_sec))["timeout"])
+                )
 
             if ensure_desktop:
                 try:
@@ -215,6 +235,7 @@ class UserSandboxManager:
                         exc,
                     )
                     self._live.pop(owner, None)
+                    self.delete_contexts_for_sandbox(sandbox_id)
                     generation += 1
                     sandbox_id = ""
                     self._upsert(
@@ -229,15 +250,20 @@ class UserSandboxManager:
                     sandbox = self._create(timeout_sec)
                     sandbox_id = _sandbox_id(sandbox)
                     ensure_e2b_desktop_chromium_ready(sandbox)
-
-            if update_timeout:
-                try:
-                    set_e2b_sandbox_timeout(
-                        sandbox,
+                    self._set_timeout_floor(
+                        owner,
                         int(build_e2b_create_kwargs(float(timeout_sec))["timeout"]),
                     )
-                except Exception as exc:
-                    logger.debug("[user_sandbox] set_timeout skipped: {}", exc)
+
+            if update_timeout:
+                target = int(build_e2b_create_kwargs(float(timeout_sec))["timeout"])
+                # 只延长不缩短：短命令不能把长任务的沙箱 timeout 改回去。
+                if target > self._timeout_floor(owner):
+                    try:
+                        set_e2b_sandbox_timeout(sandbox, target)
+                        self._set_timeout_floor(owner, target)
+                    except Exception as exc:
+                        logger.debug("[user_sandbox] set_timeout skipped: {}", exc)
 
             in_flight = (int(row["in_flight"]) if row else 0) + 1
             self._live[owner] = sandbox
@@ -266,6 +292,7 @@ class UserSandboxManager:
             row = self._load(owner)
             if row is None:
                 return True
+            self.delete_contexts_for_sandbox(str(row["sandbox_id"] or ""))
             self._live.pop(owner, None)
             self._pending_pause_at.pop(owner, None)
             self._upsert(
@@ -309,23 +336,27 @@ class UserSandboxManager:
             self._pending_pause_at[owner] = now + self._debounce_sec
 
     @contextmanager
-    def session_gate(
+    def context_gate(
         self,
         owner_key: str,
         session_id: str,
-        wait_timeout_sec: float = DEFAULT_SESSION_GATE_WAIT_SECONDS,
+        wait_timeout_sec: Optional[float] = None,
     ) -> Iterator[None]:
+        """同一会话的 code_execution 排队执行；默认一直等，不抢跑。"""
         key = (_normalize_owner(owner_key), (session_id or "").strip() or "anonymous")
         with self._meta_lock:
-            lock = self._session_locks.get(key)
+            lock = self._context_locks.get(key)
             if lock is None:
                 lock = threading.Lock()
-                self._session_locks[key] = lock
+                self._context_locks[key] = lock
         wait_started_at = self._time()
-        acquired = lock.acquire(timeout=max(0.0, float(wait_timeout_sec)))
+        if wait_timeout_sec is None:
+            acquired = lock.acquire()
+        else:
+            acquired = lock.acquire(timeout=max(0.0, float(wait_timeout_sec)))
         if not acquired:
             logger.warning(
-                "[user_sandbox] session busy owner={} session={} waited_sec={:.3f}",
+                "[user_sandbox] context busy owner={} session={} waited_sec={:.3f}",
                 key[0],
                 key[1],
                 max(0.0, self._time() - wait_started_at),
@@ -334,7 +365,7 @@ class UserSandboxManager:
         waited_sec = max(0.0, self._time() - wait_started_at)
         if waited_sec >= 0.1:
             logger.info(
-                "[user_sandbox] session gate acquired owner={} session={} waited_ms={}",
+                "[user_sandbox] context gate acquired owner={} session={} waited_ms={}",
                 key[0],
                 key[1],
                 int(waited_sec * 1000),
@@ -343,6 +374,181 @@ class UserSandboxManager:
             yield
         finally:
             lock.release()
+
+    def _settle_lock(self, key: Tuple[str, str]) -> threading.Lock:
+        with self._meta_lock:
+            lock = self._settle_locks.get(key)
+            if lock is None:
+                lock = threading.Lock()
+                self._settle_locks[key] = lock
+            return lock
+
+    def enter_session(self, owner_key: str, session_id: str) -> int:
+        """登记一次工作区调用，返回登记后的并发数；收尾期间新调用会在这里等。"""
+        key = (_normalize_owner(owner_key), (session_id or "").strip() or "anonymous")
+        with self._settle_lock(key):
+            with self._session_lock:
+                count = self._session_inflight.get(key, 0) + 1
+                self._session_inflight[key] = count
+        logger.info(
+            "[workspace_concurrency] event=enter owner={} session={} in_flight={}",
+            key[0],
+            key[1],
+            count,
+        )
+        return count
+
+    def leave_session(
+        self,
+        owner_key: str,
+        session_id: str,
+        on_last: Optional[Callable[[], None]] = None,
+    ) -> bool:
+        """注销一次调用；返回是否最后一个，并在锁内执行收尾回调。"""
+        key = (_normalize_owner(owner_key), (session_id or "").strip() or "anonymous")
+        with self._settle_lock(key):
+            with self._session_lock:
+                count = self._session_inflight.get(key, 1) - 1
+                if count > 0:
+                    self._session_inflight[key] = count
+                    last = False
+                else:
+                    count = 0
+                    self._session_inflight.pop(key, None)
+                    last = True
+            logger.info(
+                "[workspace_concurrency] event=leave owner={} session={} in_flight={} last={}",
+                key[0],
+                key[1],
+                count,
+                "true" if last else "false",
+            )
+            if last and on_last is not None:
+                try:
+                    on_last()
+                except Exception as exc:
+                    logger.warning(
+                        "[workspace_sync] event=settle_failed owner={} session={} err={}",
+                        key[0],
+                        key[1],
+                        exc,
+                    )
+            return last
+
+    def session_inflight(self, owner_key: str, session_id: str) -> int:
+        key = (_normalize_owner(owner_key), (session_id or "").strip() or "anonymous")
+        with self._session_lock:
+            return self._session_inflight.get(key, 0)
+
+    @contextmanager
+    def session_slot(
+        self,
+        owner_key: str,
+        session_id: str,
+        on_last: Optional[Callable[[], None]] = None,
+    ) -> Iterator[int]:
+        inflight = self.enter_session(owner_key, session_id)
+        try:
+            yield inflight
+        finally:
+            self.leave_session(owner_key, session_id, on_last=on_last)
+
+    @contextmanager
+    def session_execution(
+        self,
+        owner_key: str,
+        session_id: str,
+        on_last: Optional[Callable[[], None]] = None,
+    ) -> Iterator[int]:
+        """code_execution 专用：会话计数 + 同会话 context 排队。"""
+        inflight = self.enter_session(owner_key, session_id)
+        try:
+            with self.context_gate(owner_key, session_id):
+                yield inflight
+        finally:
+            self.leave_session(owner_key, session_id, on_last=on_last)
+
+    def load_session_context(
+        self, owner_key: str, session_id: str
+    ) -> Optional[sqlite3.Row]:
+        with self._db_lock:
+            return self._conn.execute(
+                """
+                SELECT * FROM e2b_session_context
+                WHERE owner_key = ? AND session_id = ?
+                """,
+                (_normalize_owner(owner_key), _normalize_session_id(session_id)),
+            ).fetchone()
+
+    def save_session_context(
+        self,
+        owner_key: str,
+        session_id: str,
+        sandbox_id: str,
+        context_id: str,
+    ) -> None:
+        with self._db_lock:
+            self._conn.execute(
+                """
+                INSERT INTO e2b_session_context (
+                    owner_key, session_id, sandbox_id, context_id, last_used_at
+                ) VALUES (?, ?, ?, ?, ?)
+                ON CONFLICT(owner_key, session_id) DO UPDATE SET
+                    sandbox_id = excluded.sandbox_id,
+                    context_id = excluded.context_id,
+                    last_used_at = excluded.last_used_at
+                """,
+                (
+                    _normalize_owner(owner_key),
+                    _normalize_session_id(session_id),
+                    sandbox_id,
+                    context_id,
+                    self._time(),
+                ),
+            )
+            self._conn.commit()
+
+    def delete_session_context(self, owner_key: str, session_id: str) -> None:
+        with self._db_lock:
+            self._conn.execute(
+                """
+                DELETE FROM e2b_session_context
+                WHERE owner_key = ? AND session_id = ?
+                """,
+                (_normalize_owner(owner_key), _normalize_session_id(session_id)),
+            )
+            self._conn.commit()
+
+    def delete_contexts_for_sandbox(self, sandbox_id: str) -> None:
+        if not sandbox_id:
+            return
+        with self._db_lock:
+            self._conn.execute(
+                "DELETE FROM e2b_session_context WHERE sandbox_id = ?",
+                (sandbox_id,),
+            )
+            self._conn.commit()
+
+    def oldest_session_contexts(
+        self, owner_key: str, limit: int
+    ) -> list[sqlite3.Row]:
+        """按最久未用排序；limit <= 0 表示不限制条数。"""
+        limit_value = -1 if int(limit) <= 0 else int(limit)
+        with self._db_lock:
+            rows = self._conn.execute(
+                """
+                SELECT * FROM e2b_session_context
+                WHERE owner_key = ?
+                ORDER BY last_used_at ASC
+                LIMIT ?
+                """,
+                (_normalize_owner(owner_key), limit_value),
+            ).fetchall()
+        return list(rows)
+
+    def now(self) -> float:
+        """与 last_used_at 同一时钟，供调用方做时间比较。"""
+        return self._time()
 
     def enter_user_operating(
         self, owner_key: str, ttl_sec: float | None = None
@@ -592,8 +798,25 @@ class UserSandboxManager:
             last_used = float(row["last_used_at"] or 0)
             if now - last_used < self._idle_sec:
                 return
-            sandbox_id = str(row["sandbox_id"] or "")
-            generation = int(row["generation"] or 1)
+            self._pause_to_fs_only(owner, row, now)
+
+    def _pause_to_fs_only(
+        self, owner: str, row: sqlite3.Row, now: float
+    ) -> None:
+        """压缩沙箱：同步磁盘后 pause(keep_memory=False)，内存中的 context 一并失效。"""
+        lock = self._owner_lock(owner)
+        with lock:
+            current = self._load(owner)
+            if current is None:
+                return
+            if int(current["in_flight"] or 0) > 0:
+                return
+            state = str(current["state"] or "")
+            if state in {STATE_FS_ONLY_PAUSED, STATE_MISSING}:
+                return
+            sandbox_id = str(current["sandbox_id"] or "")
+            generation = int(current["generation"] or 1)
+            last_used = float(current["last_used_at"] or 0)
             self._upsert(
                 owner,
                 sandbox_id=sandbox_id,
@@ -604,10 +827,21 @@ class UserSandboxManager:
                 generation=generation,
             )
             try:
-                sandbox = self._connect(sandbox_id, 120)
+                sandbox = self._live.get(owner)
+                if sandbox is None:
+                    sandbox = self._connect(sandbox_id, 120)
                 _sync_disk(sandbox)
                 self._pause(sandbox, False)
             except Exception as exc:
+                if _is_gone(exc):
+                    logger.warning(
+                        "[user_sandbox] compact gone owner={} id={}: {}",
+                        owner,
+                        sandbox_id,
+                        exc,
+                    )
+                    self.discard_if_gone(owner, exc)
+                    return
                 logger.exception(
                     "[user_sandbox] compact failed owner={} id={}: {}",
                     owner,
@@ -617,14 +851,18 @@ class UserSandboxManager:
                 self._upsert(
                     owner,
                     sandbox_id=sandbox_id,
-                    state=STATE_FULL_PAUSED,
+                    state=state or STATE_FULL_PAUSED,
                     keep_memory=1,
                     last_used_at=last_used,
                     in_flight=0,
                     generation=generation,
                 )
+                if state != STATE_FULL_PAUSED:
+                    # 活跃态回退后 reaper 只扫 FULL_PAUSED，交回 pending 队列重试。
+                    self._pending_pause_at[owner] = self._time() + self._debounce_sec
                 return
             self._live.pop(owner, None)
+            self._pending_pause_at.pop(owner, None)
             self._upsert(
                 owner,
                 sandbox_id=sandbox_id,
@@ -634,6 +872,139 @@ class UserSandboxManager:
                 in_flight=0,
                 generation=generation,
             )
+            self.delete_contexts_for_sandbox(sandbox_id)
+
+    def recover_on_startup(self) -> None:
+        """强杀/重启后对账：过期 RUNNING 压缩，未过期补定时器，清理失效 context 记录。"""
+        now = self._time()
+        for row in self._load_all():
+            owner = str(row["owner_key"])
+            sandbox_id = str(row["sandbox_id"] or "")
+            state = str(row["state"] or "")
+            try:
+                if self._reset_orphan_in_flight(row):
+                    refreshed = self._load(owner)
+                    if refreshed is None:
+                        continue
+                    row = refreshed
+                    state = str(row["state"] or "")
+                if state == STATE_FS_ONLY_PAUSED:
+                    self.delete_contexts_for_sandbox(sandbox_id)
+                    continue
+                if state in {
+                    STATE_MISSING,
+                    STATE_CREATING,
+                    STATE_COMPACTING,
+                    STATE_FULL_PAUSING,
+                }:
+                    continue
+                if int(row["in_flight"] or 0) > 0:
+                    continue
+                if _hold_active(row, now):
+                    continue
+                if state == STATE_RUNNING:
+                    self._reconcile_contexts(owner, sandbox_id)
+                refreshed = self._load(owner)
+                if refreshed is not None:
+                    self._recover_sandbox_row(refreshed, now)
+            except Exception as exc:
+                logger.warning(
+                    "[user_sandbox] startup recovery failed owner={} id={}: {}",
+                    owner,
+                    sandbox_id,
+                    exc,
+                )
+
+    def _reset_orphan_in_flight(self, row: sqlite3.Row) -> bool:
+        """上一个进程被强杀时 in_flight 不会归零，这里按启动时间判定并清零。"""
+        if int(row["in_flight"] or 0) <= 0:
+            return False
+        updated_at = float(row["updated_at"] or 0)
+        if updated_at >= self._started_at:
+            return False
+        logger.info(
+            "[user_sandbox] reset orphan in_flight owner={} id={} in_flight={}",
+            str(row["owner_key"]),
+            str(row["sandbox_id"] or ""),
+            int(row["in_flight"] or 0),
+        )
+        self._upsert(
+            str(row["owner_key"]),
+            sandbox_id=str(row["sandbox_id"] or ""),
+            state=str(row["state"] or STATE_RUNNING),
+            keep_memory=int(row["keep_memory"] or 1),
+            last_used_at=float(row["last_used_at"] or 0),
+            in_flight=0,
+            generation=int(row["generation"] or 1),
+        )
+        return True
+
+    def _recover_sandbox_row(self, row: sqlite3.Row, now: float) -> None:
+        owner = str(row["owner_key"])
+        state = str(row["state"] or "")
+        if state in {
+            STATE_FS_ONLY_PAUSED,
+            STATE_MISSING,
+            STATE_CREATING,
+            STATE_COMPACTING,
+            STATE_FULL_PAUSING,
+        }:
+            return
+        if int(row["in_flight"] or 0) > 0:
+            return
+        if _hold_active(row, now):
+            return
+        last_used = float(row["last_used_at"] or 0)
+        idle = now - last_used
+        if idle < self._idle_sec:
+            if state == STATE_RUNNING:
+                self._pending_pause_at[owner] = now + self._debounce_sec
+            return
+        self._pause_to_fs_only(owner, row, now)
+
+    def _reconcile_contexts(self, owner: str, sandbox_id: str) -> None:
+        if not sandbox_id:
+            return
+        rows = self._contexts_for_sandbox(sandbox_id)
+        if not rows:
+            return
+        try:
+            sandbox = self._connect(sandbox_id, 30)
+        except Exception as exc:
+            if _is_gone(exc):
+                # 沙箱已经不存在（进程被强杀后超时回收），记录与 context 一起作废。
+                self.discard_if_gone(owner, exc)
+                return
+            logger.warning(
+                "[user_sandbox] startup context reconcile skipped owner={} id={}: {}",
+                owner,
+                sandbox_id,
+                exc,
+            )
+            return
+        try:
+            live_ids = {str(item.id) for item in sandbox.list_code_contexts()}
+        except Exception as exc:
+            logger.warning(
+                "[user_sandbox] startup context list failed owner={} id={}: {}",
+                owner,
+                sandbox_id,
+                exc,
+            )
+            return
+        for row in rows:
+            if str(row["context_id"]) not in live_ids:
+                self.delete_session_context(
+                    str(row["owner_key"]), str(row["session_id"])
+                )
+
+    def _run_startup_scan(self) -> None:
+        if self._stop.wait(_STARTUP_SCAN_DELAY_SEC):
+            return
+        try:
+            self.recover_on_startup()
+        except Exception:
+            logger.exception("[user_sandbox] startup recovery failed")
 
     def _reaper_loop(self, tick: float) -> None:
         while not self._stop.wait(tick):
@@ -686,7 +1057,8 @@ class UserSandboxManager:
                     generation INTEGER,
                     updated_at REAL,
                     hold_mode TEXT,
-                    hold_until REAL
+                    hold_until REAL,
+                    timeout_floor INTEGER
                 )
                 """
             )
@@ -704,6 +1076,28 @@ class UserSandboxManager:
                 self._conn.execute(
                     "ALTER TABLE e2b_user_sandbox ADD COLUMN hold_until REAL"
                 )
+            if "timeout_floor" not in columns:
+                self._conn.execute(
+                    "ALTER TABLE e2b_user_sandbox ADD COLUMN timeout_floor INTEGER"
+                )
+            self._conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS e2b_session_context (
+                    owner_key TEXT NOT NULL,
+                    session_id TEXT NOT NULL,
+                    sandbox_id TEXT NOT NULL,
+                    context_id TEXT NOT NULL,
+                    last_used_at REAL NOT NULL,
+                    PRIMARY KEY (owner_key, session_id)
+                )
+                """
+            )
+            self._conn.execute(
+                """
+                CREATE INDEX IF NOT EXISTS idx_e2b_session_context_sandbox
+                    ON e2b_session_context (sandbox_id)
+                """
+            )
             self._conn.commit()
 
     def _load(self, owner: str) -> Optional[sqlite3.Row]:
@@ -712,6 +1106,38 @@ class UserSandboxManager:
                 "SELECT * FROM e2b_user_sandbox WHERE owner_key = ?",
                 (owner,),
             ).fetchone()
+
+    def _load_all(self) -> list[sqlite3.Row]:
+        with self._db_lock:
+            rows = self._conn.execute(
+                "SELECT * FROM e2b_user_sandbox"
+            ).fetchall()
+        return list(rows)
+
+    def _timeout_floor(self, owner: str) -> int:
+        row = self._load(owner)
+        if row is None:
+            return 0
+        try:
+            return int(row["timeout_floor"] or 0)
+        except (IndexError, KeyError):
+            return 0
+
+    def _set_timeout_floor(self, owner: str, value: Optional[int]) -> None:
+        with self._db_lock:
+            self._conn.execute(
+                "UPDATE e2b_user_sandbox SET timeout_floor = ?, updated_at = ? WHERE owner_key = ?",
+                (value, self._time(), owner),
+            )
+            self._conn.commit()
+
+    def _contexts_for_sandbox(self, sandbox_id: str) -> list[sqlite3.Row]:
+        with self._db_lock:
+            rows = self._conn.execute(
+                "SELECT * FROM e2b_session_context WHERE sandbox_id = ?",
+                (sandbox_id,),
+            ).fetchall()
+        return list(rows)
 
     def _upsert(
         self,
@@ -805,6 +1231,10 @@ def _hold_expired(row: sqlite3.Row, now: float) -> bool:
 
 def _normalize_owner(owner_key: str) -> str:
     return (owner_key or "").strip() or "visitor:anonymous"
+
+
+def _normalize_session_id(session_id: str) -> str:
+    return (session_id or "").strip() or "anonymous"
 
 
 def _sandbox_id(sandbox: Any) -> str:

@@ -10,7 +10,9 @@ from cute_tool.tool.sandbox_backend_config import (
     ensure_e2b_desktop_chromium_ready,
     get_e2b_fs_only_idle_sec,
     get_e2b_full_pause_debounce_sec,
+    get_e2b_max_session_contexts,
     get_e2b_proxy,
+    get_e2b_session_context_enabled,
     get_e2b_user_operating_hold_sec,
 )
 
@@ -22,6 +24,8 @@ class GetE2BProxyTest(unittest.TestCase):
         self._prev_debounce = os.environ.get("E2B_FULL_PAUSE_DEBOUNCE_SEC")
         self._prev_idle = os.environ.get("E2B_FS_ONLY_IDLE_SEC")
         self._prev_hold = os.environ.get("E2B_USER_OPERATING_HOLD_SEC")
+        self._prev_context_enabled = os.environ.get("E2B_SESSION_CONTEXT_ENABLED")
+        self._prev_max_contexts = os.environ.get("E2B_MAX_SESSION_CONTEXTS")
 
     def tearDown(self):
         self._restore("E2B_PROXY", self._prev_e2b)
@@ -29,6 +33,8 @@ class GetE2BProxyTest(unittest.TestCase):
         self._restore("E2B_FULL_PAUSE_DEBOUNCE_SEC", self._prev_debounce)
         self._restore("E2B_FS_ONLY_IDLE_SEC", self._prev_idle)
         self._restore("E2B_USER_OPERATING_HOLD_SEC", self._prev_hold)
+        self._restore("E2B_SESSION_CONTEXT_ENABLED", self._prev_context_enabled)
+        self._restore("E2B_MAX_SESSION_CONTEXTS", self._prev_max_contexts)
 
     @staticmethod
     def _restore(key, value):
@@ -56,6 +62,18 @@ class GetE2BProxyTest(unittest.TestCase):
         os.environ["E2B_PROXY"] = "off"
         os.environ["PROXY"] = "http://fallback:8080"
         self.assertIsNone(get_e2b_proxy())
+
+    def test_session_context_defaults_to_enabled_with_eight_contexts(self):
+        os.environ.pop("E2B_SESSION_CONTEXT_ENABLED", None)
+        os.environ.pop("E2B_MAX_SESSION_CONTEXTS", None)
+        self.assertTrue(get_e2b_session_context_enabled())
+        self.assertEqual(8, get_e2b_max_session_contexts())
+
+    def test_session_context_switch_and_limit_are_configurable(self):
+        os.environ["E2B_SESSION_CONTEXT_ENABLED"] = "false"
+        os.environ["E2B_MAX_SESSION_CONTEXTS"] = "3"
+        self.assertFalse(get_e2b_session_context_enabled())
+        self.assertEqual(3, get_e2b_max_session_contexts())
 
     def test_pause_and_idle_defaults(self):
         os.environ.pop("E2B_FULL_PAUSE_DEBOUNCE_SEC", None)

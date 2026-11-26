@@ -14,6 +14,7 @@ import os
 import re
 import shlex
 import tempfile
+import time
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Tuple
@@ -43,7 +44,7 @@ _SKIP_DIR_NAMES = frozenset(
 _E2B_MAX_NAME_BYTES = 200
 _E2B_MAX_PATH_BYTES = 1000
 _FINGERPRINT_REL = ".cute/e2b-sync.json"
-_DEFAULT_MAX_FILE_BYTES = 100 * 1024 * 1024
+_DEFAULT_MAX_FILE_BYTES = 400 * 1024 * 1024
 _SKIP_FILE_NAMES = {"__last_source__.py"}
 _SAFE_REMOTE_RELATIVE_PATH = re.compile(
     r"^(?!\.\.)(?!/)(?!\\)(?:[^\x00-\x1f:*?\"<>|\\]+/)*[^\x00-\x1f:*?\"<>|\\]+$"
@@ -55,6 +56,11 @@ def _deletion_sync_enabled() -> bool:
     return raw.lower() not in {"0", "false", "no", "off"}
 
 
+def _hash_on_mismatch_enabled() -> bool:
+    raw = (os.getenv("E2B_SYNC_HASH_ON_MISMATCH") or "false").strip()
+    return raw.lower() in {"1", "true", "yes", "on"}
+
+
 @dataclass
 class FileFingerprint:
     size: int
@@ -62,11 +68,20 @@ class FileFingerprint:
     sha256: str = ""
 
     def changed_from(self, other: Optional["FileFingerprint"]) -> bool:
-        if other is None:
-            return True
-        if self.size != other.size or self.mtime_ns != other.mtime_ns:
-            return True
-        return bool(self.sha256 and other.sha256 and self.sha256 != other.sha256)
+        return not _same_fingerprint(self, other)
+
+
+def _same_fingerprint(
+    current: Optional[FileFingerprint], baseline: Optional[FileFingerprint]
+) -> bool:
+    """比较两个指纹；任一侧没有哈希时，size + mtime 就是结论。"""
+    if current is None or baseline is None:
+        return current is baseline
+    if current.size != baseline.size or current.mtime_ns != baseline.mtime_ns:
+        return False
+    if current.sha256 and baseline.sha256:
+        return current.sha256 == baseline.sha256
+    return True
 
 
 @dataclass
@@ -98,7 +113,6 @@ class SyncResult:
     deleted_remote: List[str] = field(default_factory=list)
     ignored_deletes: List[str] = field(default_factory=list)
     conflicts: List[Dict[str, str]] = field(default_factory=list)
-    skipped_large_files: List[str] = field(default_factory=list)
     warnings: List[str] = field(default_factory=list)
     state_version: int = SYNC_STATE_VERSION
     deletion_sync_enabled: bool = field(default_factory=_deletion_sync_enabled)
@@ -110,7 +124,6 @@ class SyncResult:
         self.deleted_remote.extend(other.deleted_remote)
         self.ignored_deletes.extend(other.ignored_deletes)
         self.conflicts.extend(other.conflicts)
-        self.skipped_large_files.extend(other.skipped_large_files)
         self.warnings.extend(other.warnings)
 
     def error_code(self) -> str:
@@ -123,7 +136,8 @@ class SyncResult:
         return "WORKSPACE_SYNC_FAILED"
 
     def to_workspace_sync(self) -> Dict[str, Any]:
-        status = "conflict" if self.conflicts else "ok"
+        # warnings 也要能展示：ToolObservationFormatter 只在 status != "ok" 时打印。
+        status = "conflict" if (self.conflicts or self.warnings) else "ok"
         payload: Dict[str, Any] = {
             "backend": self.backend,
             "status": status,
@@ -133,7 +147,6 @@ class SyncResult:
             "deletedRemote": list(dict.fromkeys(self.deleted_remote)),
             "ignoredDeletes": list(dict.fromkeys(self.ignored_deletes)),
             "conflicts": list(self.conflicts),
-            "skippedLargeFiles": list(dict.fromkeys(self.skipped_large_files)),
             "warnings": list(dict.fromkeys(self.warnings)),
             "stateVersion": self.state_version,
             "deletionSyncEnabled": self.deletion_sync_enabled,
@@ -246,11 +259,27 @@ def save_manifest(workspace: Path, manifest: SyncState) -> None:
         },
         "lastRunId": manifest.last_run_id,
     }
-    temp_path = path.with_name(f"{path.name}.tmp")
-    temp_path.write_text(
-        json.dumps(payload, ensure_ascii=True, indent=2), encoding="utf-8"
+    # 并发调用各自写自己的临时文件，最后原子替换；Windows 上目标被读时可能短暂占用。
+    fd, temp_name = tempfile.mkstemp(
+        prefix=f".{path.name}.", suffix=".tmp", dir=str(path.parent)
     )
-    os.replace(temp_path, path)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            json.dump(payload, handle, ensure_ascii=True, indent=2)
+        for attempt in range(5):
+            try:
+                os.replace(temp_name, path)
+                return
+            except PermissionError:
+                if attempt == 4:
+                    raise
+                time.sleep(0.01)
+    finally:
+        if os.path.exists(temp_name):
+            try:
+                os.unlink(temp_name)
+            except OSError:
+                pass
 
 
 def file_sig(path: Path) -> Tuple[int, int]:
@@ -286,6 +315,22 @@ def _max_file_bytes() -> int:
         return max(1, int(raw)) if raw else _DEFAULT_MAX_FILE_BYTES
     except ValueError:
         return _DEFAULT_MAX_FILE_BYTES
+
+
+def _skip_oversized_remote(rel: str, size: int, result: "SyncResult") -> bool:
+    """远端文件超过同步上限时只记 warning，不下载。
+
+    下载成功也会在落盘时撞上限，把一次超大产物变成会话级同步失败；
+    跳过并告知用户比让后续每次快照都失败更好。
+    """
+    limit = _max_file_bytes()
+    if size <= limit:
+        return False
+    result.warnings.append(
+        f"remote file {rel} is {size / (1024 * 1024):.1f} MB, over the "
+        f"{limit / (1024 * 1024):.0f} MB sync limit; skipped download"
+    )
+    return True
 
 
 def utf8_len(text: str) -> int:
@@ -367,18 +412,29 @@ def snapshot_local_files(
     root: Path,
     *,
     skip_top: set[str] | None = None,
-    skipped_large: Optional[List[str]] = None,
+    include_hash: bool = False,
 ) -> Dict[str, FileFingerprint]:
+    """记录本地文件指纹。
+
+    默认只做 stat，不算 sha256；内容变更靠 size + mtime 判断。
+    ``E2B_SYNC_HASH_ON_MISMATCH=true`` 恢复全量哈希严格模式。
+    """
     snapshot: Dict[str, FileFingerprint] = {}
     limit = _max_file_bytes()
+    compute_hash = include_hash or _hash_on_mismatch_enabled()
     for rel, path in scan_local_files(root, skip_top=skip_top).items():
         try:
             size, _ = file_sig(path)
             if size > limit:
-                if skipped_large is not None:
-                    skipped_large.append(rel)
-                continue
-            snapshot[rel] = _file_fingerprint(path)
+                raise WorkspaceSyncError(
+                    "WORKSPACE_FILE_TOO_LARGE",
+                    f"workspace file {rel} is {size / (1024 * 1024):.1f} MB, "
+                    f"over the {limit / (1024 * 1024):.0f} MB sync limit; "
+                    "write a smaller file or split it, then retry",
+                )
+            snapshot[rel] = _file_fingerprint(path, include_hash=compute_hash)
+        except WorkspaceSyncError:
+            raise
         except OSError as exc:
             logger.warning("[e2b_sync] fingerprint {} failed: {}", path, exc)
     return snapshot
@@ -545,10 +601,18 @@ def _read_remote_file(sandbox: Any, remote_path: str) -> bytes:
 def _remote_matches_local(
     sandbox: Any,
     remote_root: str,
+    workspace: Path,
     rel: str,
     fingerprint: Optional[FileFingerprint],
 ) -> bool:
-    if fingerprint is None or not fingerprint.sha256:
+    if fingerprint is None:
+        return False
+    try:
+        local_path = _safe_local_path(workspace, rel)
+        if not local_path.is_file():
+            return False
+        local_hash = file_sha256(local_path)
+    except (OSError, WorkspaceSyncError):
         return False
     try:
         data = _read_remote_file(sandbox, f"{remote_root}/{rel}")
@@ -556,7 +620,7 @@ def _remote_matches_local(
         return False
     return (
         len(data) == fingerprint.size
-        and hashlib.sha256(data).hexdigest() == fingerprint.sha256
+        and hashlib.sha256(data).hexdigest() == local_hash
     )
 
 
@@ -631,10 +695,14 @@ class SessionWorkspaceMirror:
         self._baseline_remote: Dict[str, Tuple[int, int]] = {}
         self._reconciled = False
 
-    def reconcile(self) -> SyncResult:
+    def reconcile(self, deletion_sync: bool = True) -> SyncResult:
         mkdir_remote(self.sandbox, self.remote_root)
-        result = SyncResult()
+        result = SyncResult(
+            deletion_sync_enabled=deletion_sync and _deletion_sync_enabled()
+        )
         state, usable, warning = load_sync_state(self.workspace)
+        previous_local = dict(state.local)
+        previous_remote = dict(state.remote)
         if warning:
             result.warnings.append(warning)
         if state.owner_key and state.owner_key != self.owner_key:
@@ -647,25 +715,24 @@ class SessionWorkspaceMirror:
             usable = False
             result.warnings.append("sandbox generation changed; baseline rebuilt")
 
-        local_before = snapshot_local_files(
-            self.workspace,
-            skip_top={SKILLS_DIR},
-            skipped_large=result.skipped_large_files,
-        )
+        local_before = self._snapshot_local(result)
         remote_before = snapshot_remote_files(
             self.sandbox, self.remote_root, skip_top=(SKILLS_DIR,)
         )
+        local_current = local_before
+        remote_current = remote_before
 
         if usable:
             self._recover_remote_changes(state, local_before, remote_before, result)
-            local_before = snapshot_local_files(
-                self.workspace,
-                skip_top={SKILLS_DIR},
-                skipped_large=result.skipped_large_files,
-            )
+            if result.downloaded or result.deleted_local:
+                local_current = self._snapshot_local(result)
             self._delete_remote_for_local_deletes(
-                state, local_before, remote_before, result
+                state, local_current, remote_before, result
             )
+            if result.deleted_remote:
+                remote_current = snapshot_remote_files(
+                    self.sandbox, self.remote_root, skip_top=(SKILLS_DIR,)
+                )
 
         state.version = SYNC_STATE_VERSION
         state.owner_key = self.owner_key
@@ -675,24 +742,14 @@ class SessionWorkspaceMirror:
             state.local = {}
             state.remote = {}
 
-        local_current = snapshot_local_files(
-            self.workspace,
-            skip_top={SKILLS_DIR},
-            skipped_large=result.skipped_large_files,
-        )
-        remote_current = snapshot_remote_files(
-            self.sandbox, self.remote_root, skip_top=(SKILLS_DIR,)
-        )
         self._push_local_changes(state, local_current, remote_current, result)
+        if result.uploaded:
+            remote_current = snapshot_remote_files(
+                self.sandbox, self.remote_root, skip_top=(SKILLS_DIR,)
+            )
 
-        self._baseline_local = snapshot_local_files(
-            self.workspace,
-            skip_top={SKILLS_DIR},
-            skipped_large=result.skipped_large_files,
-        )
-        self._baseline_remote = snapshot_remote_files(
-            self.sandbox, self.remote_root, skip_top=(SKILLS_DIR,)
-        )
+        self._baseline_local = local_current
+        self._baseline_remote = remote_current
         skill_state = {
             rel: fingerprint
             for rel, fingerprint in state.local.items()
@@ -701,10 +758,24 @@ class SessionWorkspaceMirror:
         state.local = dict(self._baseline_local)
         state.local.update(skill_state)
         state.remote = dict(self._baseline_remote)
+        if not result.deletion_sync_enabled:
+            # 删除判断延后到收尾：保留消失项，否则最后一次 reconcile 看不到删除意图。
+            for rel, fingerprint in previous_local.items():
+                if rel not in state.local and not rel.startswith(f"{SKILLS_DIR}/"):
+                    state.local[rel] = fingerprint
+            for rel, signature in previous_remote.items():
+                if rel not in state.remote and not rel.startswith(f"{SKILLS_DIR}/"):
+                    state.remote[rel] = signature
         save_manifest(self.workspace, state)
         self._state = state
         self._reconciled = True
         return result
+
+    def _snapshot_local(self, result: SyncResult) -> Dict[str, FileFingerprint]:
+        try:
+            return snapshot_local_files(self.workspace, skip_top={SKILLS_DIR})
+        except WorkspaceSyncError as exc:
+            raise WorkspaceSyncError(exc.code, str(exc), result) from exc
 
     def snapshot_remote(self) -> Dict[str, Tuple[int, int]]:
         return snapshot_remote_files(
@@ -716,17 +787,22 @@ class SessionWorkspaceMirror:
         before_remote: Optional[Dict[str, Tuple[int, int]]] = None,
         *,
         produced_paths: Optional[List[Path]] = None,
+        deletion_sync: bool = True,
     ) -> SyncResult:
         if not self._reconciled:
             raise WorkspaceSyncError(
                 "WORKSPACE_STATE_INCONSISTENT",
                 "workspace mirror reconcile must run before execution",
             )
-        result = SyncResult()
+        result = SyncResult(
+            deletion_sync_enabled=deletion_sync and _deletion_sync_enabled()
+        )
+        previous_local = dict(self._state.local)
+        previous_remote = dict(self._state.remote)
         before = before_remote if before_remote is not None else self._baseline_remote
         after_remote = self.snapshot_remote()
         local_before = self._baseline_local
-        local_after = snapshot_local_files(self.workspace, skip_top={SKILLS_DIR})
+        local_after = self._snapshot_local(result)
 
         for rel, signature in sorted(after_remote.items()):
             if before.get(rel) == signature:
@@ -737,26 +813,53 @@ class SessionWorkspaceMirror:
                 or rel.startswith(f"{SKILLS_DIR}/")
             ):
                 continue
-            if local_after.get(rel) != local_before.get(rel):
+            if not _same_fingerprint(local_after.get(rel), local_before.get(rel)):
                 if _remote_matches_local(
-                    self.sandbox, self.remote_root, rel, local_after.get(rel)
+                    self.sandbox,
+                    self.remote_root,
+                    self.workspace,
+                    rel,
+                    local_after.get(rel),
                 ):
                     continue
                 local_deleted = (
                     local_after.get(rel) is None
                     and local_before.get(rel) is not None
                 )
-                result.conflicts.append(
-                    _conflict(
-                        rel,
-                        "WORKSPACE_DELETE_CONFLICT"
-                        if local_deleted
-                        else "WORKSPACE_WRITE_CONFLICT",
-                        "local deleted while remote changed"
-                        if local_deleted
-                        else "remote and local changed during execution",
+                if local_deleted:
+                    result.warnings.append(
+                        f"remote changed {rel} after local deletion; kept local deletion"
                     )
-                )
+                    continue
+                # 写写冲突：远端赢，下载完整版本覆盖本地，避免留下半截文件。
+                previous = local_after.get(rel)
+                if _skip_oversized_remote(rel, signature[0], result):
+                    continue
+                try:
+                    data = _read_remote_file(
+                        self.sandbox, f"{self.remote_root}/{rel}"
+                    )
+                    local_path = _write_local_atomic(self.workspace, rel, data)
+                    result.downloaded.append(rel)
+                    if produced_paths is not None:
+                        produced_paths.append(local_path)
+                    result.warnings.append(
+                        "write conflict on "
+                        f"{rel}: remote won; overwrote local size={previous.size if previous else 0} "
+                        f"sha256={previous.sha256 if previous else ''}"
+                    )
+                except WorkspaceSyncError:
+                    raise
+                except Exception as exc:
+                    result.conflicts.append(
+                        _conflict(
+                            rel,
+                            "WORKSPACE_SYNC_FAILED",
+                            f"download failed: {exc}",
+                        )
+                    )
+                continue
+            if _skip_oversized_remote(rel, signature[0], result):
                 continue
             try:
                 data = _read_remote_file(self.sandbox, f"{self.remote_root}/{rel}")
@@ -796,7 +899,7 @@ class SessionWorkspaceMirror:
             baseline = local_before.get(rel)
             if current is None:
                 continue
-            if current != baseline:
+            if not _same_fingerprint(current, baseline):
                 result.conflicts.append(
                     _conflict(
                         rel,
@@ -822,7 +925,7 @@ class SessionWorkspaceMirror:
         if result.conflicts:
             return result
 
-        final_local = snapshot_local_files(self.workspace, skip_top={SKILLS_DIR})
+        final_local = self._snapshot_local(result)
         state = self._state
         skill_state = {
             rel: fingerprint
@@ -832,6 +935,13 @@ class SessionWorkspaceMirror:
         state.local = dict(final_local)
         state.local.update(skill_state)
         state.remote = dict(after_remote)
+        if not result.deletion_sync_enabled:
+            for rel, fingerprint in previous_local.items():
+                if rel not in state.local and not rel.startswith(f"{SKILLS_DIR}/"):
+                    state.local[rel] = fingerprint
+            for rel, signature in previous_remote.items():
+                if rel not in state.remote and not rel.startswith(f"{SKILLS_DIR}/"):
+                    state.remote[rel] = signature
         save_manifest(self.workspace, state)
         self._baseline_local = final_local
         self._baseline_remote = after_remote
@@ -856,6 +966,8 @@ class SessionWorkspaceMirror:
             current_local = local.get(rel)
             baseline_local = state.local.get(rel)
             if baseline_remote is None and current_local is None:
+                if _skip_oversized_remote(rel, signature[0], result):
+                    continue
                 try:
                     data = _read_remote_file(
                         self.sandbox, f"{self.remote_root}/{rel}"
@@ -880,9 +992,13 @@ class SessionWorkspaceMirror:
                     )
                 )
                 continue
-            if current_local != baseline_local:
+            if not _same_fingerprint(current_local, baseline_local):
                 if _remote_matches_local(
-                    self.sandbox, self.remote_root, rel, current_local
+                    self.sandbox,
+                    self.remote_root,
+                    self.workspace,
+                    rel,
+                    current_local,
                 ):
                     if current_local is not None:
                         state.local[rel] = current_local
@@ -894,6 +1010,8 @@ class SessionWorkspaceMirror:
                         "remote changed before reconcile while local also changed",
                     )
                 )
+                continue
+            if _skip_oversized_remote(rel, signature[0], result):
                 continue
             try:
                 data = _read_remote_file(
@@ -921,7 +1039,7 @@ class SessionWorkspaceMirror:
             baseline_local = state.local.get(rel)
             if current_local is None:
                 continue
-            if current_local != baseline_local:
+            if not _same_fingerprint(current_local, baseline_local):
                 result.conflicts.append(
                     _conflict(
                         rel,
@@ -984,7 +1102,11 @@ class SessionWorkspaceMirror:
         batch: list[dict[str, Any]] = []
         staged: Dict[str, FileFingerprint] = {}
         for rel, fingerprint in sorted(local.items()):
-            if rel in state.local and state.local[rel] == fingerprint and rel in remote:
+            if (
+                rel in state.local
+                and _same_fingerprint(state.local[rel], fingerprint)
+                and rel in remote
+            ):
                 continue
             path = self.workspace / rel
             remote_path = f"{self.remote_root}/{rel}"
@@ -997,6 +1119,22 @@ class SessionWorkspaceMirror:
                     )
                 )
                 continue
+            if rel not in state.local and rel in remote:
+                # manifest 不可用时不能全量回推：远端已有且内容不同，说明本地可能是旧版本。
+                try:
+                    same = path.read_bytes() == _read_remote_file(
+                        self.sandbox, remote_path
+                    )
+                except Exception as exc:
+                    result.warnings.append(
+                        f"skip upload {rel}: compare failed: {exc}"
+                    )
+                    continue
+                if not same:
+                    result.warnings.append(
+                        f"skip upload {rel}: remote differs and manifest has no baseline"
+                    )
+                    continue
             batch.append({"path": remote_path, "data": path.read_bytes()})
             staged[rel] = fingerprint
             result.uploaded.append(rel)
@@ -1062,7 +1200,7 @@ def record_uploaded(
     manifest.owner_key = owner_key
     manifest.sandbox_id = sandbox_id
     manifest.generation = generation
-    manifest.local[_normalise_rel(rel)] = _file_fingerprint(path)
+    manifest.local[_normalise_rel(rel)] = _file_fingerprint(path, include_hash=False)
     save_manifest(workspace, manifest)
 
 

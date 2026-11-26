@@ -1,5 +1,6 @@
 import json
 import re
+import hashlib
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -159,7 +160,25 @@ def test_crash_after_remote_write_is_idempotent(tmp_path):
     assert not result.uploaded
 
 
-def test_remote_write_with_concurrent_local_delete_is_conflict(tmp_path):
+def test_same_content_without_snapshot_hash_is_not_conflict(tmp_path):
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    target = workspace / "a.txt"
+    target.write_text("before", encoding="utf-8")
+    sandbox = _FakeSandbox()
+    mirror = _mirror(workspace, sandbox)
+    mirror.reconcile()
+    before = mirror.snapshot_remote()
+
+    sandbox.files.touch(f"{_REMOTE_ROOT}/a.txt", b"same-content")
+    target.write_text("same-content", encoding="utf-8")
+    result = mirror.apply_remote_changes(before)
+
+    assert result.conflicts == []
+    assert target.read_text(encoding="utf-8") == "same-content"
+
+
+def test_remote_write_with_concurrent_local_delete_keeps_deletion(tmp_path):
     workspace = tmp_path / "workspace"
     workspace.mkdir()
     target = workspace / "a.txt"
@@ -173,8 +192,42 @@ def test_remote_write_with_concurrent_local_delete_is_conflict(tmp_path):
     target.unlink()
     result = mirror.apply_remote_changes(before)
 
-    assert result.error_code() == "WORKSPACE_DELETE_CONFLICT"
+    assert result.conflicts == []
+    assert any("after local deletion" in warning for warning in result.warnings)
     assert not target.exists()
+
+
+def test_write_write_conflict_prefers_remote(tmp_path):
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    target = workspace / "a.txt"
+    target.write_text("before", encoding="utf-8")
+    sandbox = _FakeSandbox()
+    mirror = _mirror(workspace, sandbox)
+    mirror.reconcile()
+    before = mirror.snapshot_remote()
+
+    sandbox.files.touch(f"{_REMOTE_ROOT}/a.txt", b"remote-complete")
+    target.write_text("local-half", encoding="utf-8")
+    result = mirror.apply_remote_changes(before)
+
+    assert result.conflicts == []
+    assert target.read_text(encoding="utf-8") == "remote-complete"
+    assert any("remote won" in warning for warning in result.warnings)
+
+
+def test_missing_manifest_does_not_push_local_over_remote(tmp_path):
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    (workspace / "a.txt").write_text("local-old", encoding="utf-8")
+    sandbox = _FakeSandbox()
+    sandbox.files.touch(f"{_REMOTE_ROOT}/a.txt", b"remote-new")
+    mirror = _mirror(workspace, sandbox)
+
+    result = mirror.reconcile()
+
+    assert sandbox.files.store[f"{_REMOTE_ROOT}/a.txt"][0] == b"remote-new"
+    assert any("manifest has no baseline" in warning for warning in result.warnings)
 
 
 def test_local_delete_is_pushed_to_remote(tmp_path):
@@ -289,3 +342,54 @@ def test_deletion_sync_can_be_temporarily_disabled(tmp_path, monkeypatch):
     assert result.deletion_sync_enabled is False
     assert result.ignored_deletes == ["a.txt"]
     assert target.is_file()
+
+
+def test_old_manifest_hash_does_not_force_reupload(tmp_path):
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    target = workspace / "a.txt"
+    target.write_text("hello", encoding="utf-8")
+    sandbox = _FakeSandbox()
+    _mirror(workspace, sandbox).reconcile()
+
+    state, _, _ = load_sync_state(workspace)
+    state.local["a.txt"].sha256 = hashlib.sha256(b"hello").hexdigest()
+    save_manifest(workspace, state)
+
+    result = _mirror(workspace, sandbox).reconcile()
+
+    assert result.uploaded == []
+    assert not result.conflicts
+
+
+def test_reconcile_does_not_rescan_workspace_repeatedly(tmp_path, monkeypatch):
+    from cute_tool.tool import e2b_session_sync as sync
+
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    (workspace / "a.txt").write_text("a", encoding="utf-8")
+    sandbox = _FakeSandbox()
+    counts = {"local": 0, "remote": 0}
+    real_local = sync.snapshot_local_files
+    real_remote = sync.snapshot_remote_files
+
+    def counting_local(*args, **kwargs):
+        counts["local"] += 1
+        return real_local(*args, **kwargs)
+
+    def counting_remote(*args, **kwargs):
+        counts["remote"] += 1
+        return real_remote(*args, **kwargs)
+
+    monkeypatch.setattr(sync, "snapshot_local_files", counting_local)
+    monkeypatch.setattr(sync, "snapshot_remote_files", counting_remote)
+
+    _mirror(workspace, sandbox).reconcile()
+    assert counts["local"] <= 2
+    assert counts["remote"] <= 2
+
+    counts.update(local=0, remote=0)
+    result = _mirror(workspace, sandbox).reconcile()
+    assert result.uploaded == []
+    assert counts["local"] <= 2
+    assert counts["remote"] <= 2

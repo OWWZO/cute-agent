@@ -1,10 +1,15 @@
 import shlex
+import threading
 from types import SimpleNamespace
 
 import pytest
 
 from cute_tool.tool.e2b_session_sync import (
+    SyncState,
+    WorkspaceSyncError,
+    load_sync_state,
     mkdir_remote,
+    save_manifest,
     snapshot_local_files,
     snapshot_remote_files,
 )
@@ -56,6 +61,68 @@ def test_local_snapshot_excludes_code_execution_transient_source(tmp_path):
 
     assert "user_module.py" in result
     assert "__last_source__.py" not in result
+
+
+def test_manifest_survives_concurrent_writes(tmp_path):
+    def writer(owner):
+        for _ in range(20):
+            save_manifest(
+                tmp_path,
+                SyncState(owner_key=owner, sandbox_id="sandbox-1", generation=1),
+            )
+
+    threads = [
+        threading.Thread(target=writer, args=(f"owner-{index}",))
+        for index in range(4)
+    ]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+
+    _state, usable, warning = load_sync_state(tmp_path)
+    assert usable is True
+    assert warning == ""
+    assert list((tmp_path / ".cute").glob("*.tmp")) == []
+
+
+def test_local_snapshot_skips_hashing_by_default(tmp_path, monkeypatch):
+    from cute_tool.tool import e2b_session_sync
+
+    (tmp_path / "data.csv").write_text("a,b\n1,2\n", encoding="utf-8")
+    monkeypatch.setattr(
+        e2b_session_sync,
+        "file_sha256",
+        lambda _path: pytest.fail("default snapshot must not hash"),
+    )
+
+    result = snapshot_local_files(tmp_path)
+
+    assert result["data.csv"].sha256 == ""
+
+
+def test_local_snapshot_hashes_in_strict_mode(tmp_path, monkeypatch):
+    (tmp_path / "data.csv").write_text("a,b\n1,2\n", encoding="utf-8")
+    monkeypatch.setenv("E2B_SYNC_HASH_ON_MISMATCH", "true")
+
+    result = snapshot_local_files(tmp_path)
+
+    assert result["data.csv"].sha256
+
+
+def test_oversized_workspace_file_fails_loudly(tmp_path, monkeypatch):
+    monkeypatch.setenv("E2B_SYNC_MAX_FILE_BYTES", str(1024 * 1024))
+    (tmp_path / "big.csv").write_bytes(b"x" * (2 * 1024 * 1024))
+
+    with pytest.raises(WorkspaceSyncError) as excinfo:
+        snapshot_local_files(tmp_path)
+
+    message = str(excinfo.value)
+    assert excinfo.value.code == "WORKSPACE_FILE_TOO_LARGE"
+    assert "big.csv" in message
+    assert "2.0 MB" in message
+    assert "1 MB" in message
+    assert "split" in message
 
 
 def test_snapshot_fails_without_commands_api():

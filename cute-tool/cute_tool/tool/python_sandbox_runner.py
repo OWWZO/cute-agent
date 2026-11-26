@@ -194,7 +194,6 @@ def main() -> int:
                 workspace_root = Path(policy.workspace_root).resolve()
                 output_dir = Path(policy.output_dir).resolve()
                 workspace_root.mkdir(parents=True, exist_ok=True)
-                output_dir.mkdir(parents=True, exist_ok=True)
                 # __name__/__file__ 在每次 execute 注入，贴近 python script.py；会话变量仍跨步保留。
                 globals_env = {"__name__": "__main__"}
                 globals_env.update(policy.to_runtime_variables())

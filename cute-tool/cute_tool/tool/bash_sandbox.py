@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import asyncio
 import os
-import re
 import shutil
 import time
 from pathlib import Path
@@ -21,6 +20,13 @@ from loguru import logger
 from cute_tool.model.protocal import BashSandboxRequest, BashSandboxResponse
 from cute_tool.util.file_util import upload_file_by_path
 from cute_tool.tool.sandbox_backend_config import get_sandbox_backend
+from cute_tool.tool.e2b_skill_sync import (
+    iter_skill_files as _iter_skill_files_shared,
+    list_enabled_skill_names as _list_enabled_skill_names_shared,
+    push_skills_incremental as _push_skills_incremental_shared,
+    referenced_skill_names as _referenced_skill_names_shared,
+    resolve_skill_names as _resolve_skill_names_shared,
+)
 from cute_tool.tool.e2b_session_sync import (
     SKILLS_DIR,
     SessionWorkspaceMirror,
@@ -44,30 +50,9 @@ from cute_tool.tool.user_sandbox_manager import (
 )
 from cute_tool.util.log_util import stage_timer
 
-# 增量推送时跳过的顶层/任意段目录名（对齐常见构建产物，避免拖垮 sync）
-_SKIP_DIR_NAMES = frozenset(
-    {
-        ".venv",
-        "venv",
-        "node_modules",
-        "__pycache__",
-        ".git",
-        ".cache",
-        ".pytest_cache",
-        ".mypy_cache",
-        "dist",
-        "build",
-    }
-)
 # Linux NAME_MAX=255 **字节**；中文 UTF-8 约 3B/字，任务描述当文件名极易超限
 _E2B_MAX_NAME_BYTES = 200
 _E2B_MAX_PATH_BYTES = 1000
-
-_SKILL_PATH_RE = re.compile(
-    r"(?:^|[^\w.-])(?:\./)?skills[/\\]+([A-Za-z0-9._-]+)",
-    re.IGNORECASE,
-)
-
 
 def _command_needs_skills(command: str) -> bool:
     """启发式：命令文本是否引用 skills/ 路径（含 Windows 反斜杠）。"""
@@ -78,32 +63,14 @@ def _command_needs_skills(command: str) -> bool:
 
 def _command_referenced_skill_names(command: str) -> List[str]:
     """从命令解析 skills/<name>；保序去重（大小写不敏感）。"""
-    names: List[str] = []
-    seen: set[str] = set()
-    for match in _SKILL_PATH_RE.finditer(command or ""):
-        raw = match.group(1)
-        key = raw.lower()
-        if key in seen:
-            continue
-        seen.add(key)
-        names.append(raw)
-    return names
+    return _referenced_skill_names_shared(command)
 
 
 def _resolve_skills_to_push(
     command: str, lib_root: Path, disabled: set[str]
 ) -> List[str]:
     """命令引用 ∩ 库内启用 skill；返回库目录真实名。"""
-    enabled = _list_enabled_skill_names(lib_root, disabled)
-    enabled_map = {name.lower(): name for name in enabled}
-    resolved: List[str] = []
-    seen: set[str] = set()
-    for raw in _command_referenced_skill_names(command):
-        actual = enabled_map.get(raw.lower())
-        if actual is None or actual in seen:
-            continue
-        seen.add(actual)
-        resolved.append(actual)
+    resolved, _ = _resolve_skill_names_shared(command, lib_root, disabled)
     return resolved
 
 
@@ -186,19 +153,25 @@ async def run_bash_sandbox(body: BashSandboxRequest) -> BashSandboxResponse:
         stderr = str(exc)
     except WorkspaceSyncError as exc:
         workspace_sync.merge(exc.result)
+        for conflict in exc.result.conflicts[:20]:
+                logger.warning(
+                    "[workspace_sync] event=conflict path={} code={}",
+                    conflict.get("path", ""),
+                    conflict.get("code", ""),
+            )
         exit_code = 1
         stderr = f"workspace sync failed: {exc.code}"
     finally:
         if backend != "e2b":
             _unlink_local_skills_view(workspace)
 
-    if workspace_sync.conflicts:
-        if exit_code == 0:
-            exit_code = 1
-        sync_error = (
-            f"workspace sync failed: {workspace_sync.error_code()}"
+    # 同步冲突只记 warning，不改变命令本身的退出码；status 由 to_workspace_sync 置为 conflict。
+    for conflict in workspace_sync.conflicts:
+        logger.warning(
+            "[workspace_sync] event=conflict path={} code={}",
+            conflict.get("path", ""),
+            conflict.get("code", ""),
         )
-        stderr = f"{stderr}\n{sync_error}".strip()
     deleted_files = [
         {
             "relativePath": path,
@@ -296,29 +269,17 @@ def _iter_enabled_skill_dirs(lib_root: Path, disabled: set[str]):
 
 
 def _list_enabled_skill_names(lib_root: Path, disabled: set[str]) -> List[str]:
-    return [child.name for child in _iter_enabled_skill_dirs(lib_root, disabled)]
+    return _list_enabled_skill_names_shared(lib_root, disabled)
 
 
 def _iter_skill_files(skill_dir: Path):
     """遍历 skill 目录内可推送的文件，产出 ``(相对路径, 绝对路径)``。
 
     ``_e2b_push_skills_incremental`` / ``_exec_e2b`` 的 record_uploaded 循环
-    原本各复制了这段过滤（is_file + 非 symlink + 相对路径换算 + 隐藏/_SKIP_DIR_NAMES 跳过），
+    原本各复制了这段过滤（is_file + 非 symlink + 相对路径换算 + 隐藏/构建目录跳过），
     漏掉任一条都会让不同步的两边行为不一致。
     """
-    skill_root = skill_dir.resolve()
-    for path in skill_dir.rglob("*"):
-        if not path.is_file() or path.is_symlink():
-            continue
-        try:
-            rel = path.resolve().relative_to(skill_root)
-        except ValueError:
-            continue
-        if any(part.startswith(".") for part in rel.parts):
-            continue
-        if any(part in _SKIP_DIR_NAMES for part in rel.parts):
-            continue
-        yield rel, path
+    yield from _iter_skill_files_shared(skill_dir)
 
 
 def _link_skills_for_local(
@@ -523,8 +484,20 @@ def _exec_e2b(
             timeout_sec=timeout_sec,
             ensure_desktop=False,
         )
+    settled = {"inline": False}
+
+    def _settle_once() -> None:
+        if settled["inline"]:
+            return
+        settled["inline"] = True
+        _settle_workspace_sync(lease, workspace, sid, owner)
+
     try:
-        with manager.session_gate(owner, sid):
+        with manager.session_slot(
+            owner,
+            sid,
+            on_last=_settle_once,
+        ) as inflight:
             sandbox = lease.sandbox
             remote_root = session_remote_root(sid)
             mkdir_remote(sandbox, remote_root)
@@ -538,7 +511,8 @@ def _exec_e2b(
             )
             with stage_timer("bash", "reconcile", sid):
                 try:
-                    sync_result = mirror.reconcile()
+                    # 独占会话时删除同步可以就地做；有兄弟调用时一律延后到收尾。
+                    sync_result = mirror.reconcile(deletion_sync=inflight <= 1)
                 except WorkspaceSyncError:
                     raise
                 except Exception as exc:
@@ -593,22 +567,32 @@ def _exec_e2b(
             with stage_timer("bash", "apply_remote_changes", sid):
                 try:
                     applied = mirror.apply_remote_changes(
-                        before, produced_paths=produced_paths
+                        before,
+                        produced_paths=produced_paths,
+                        deletion_sync=manager.session_inflight(owner, sid) <= 1,
+                    )
+                    # 只有两次同步都就地做过删除，才算收尾完成；否则留给 on_last 补一次。
+                    settled["inline"] = (
+                        applied.deletion_sync_enabled
+                        and sync_result.deletion_sync_enabled
                     )
                     if sync_result_out is not None:
                         sync_result_out.merge(applied)
                     if applied.conflicts:
-                        exit_code = 1 if exit_code == 0 else exit_code
-                        stderr = (
-                            f"{stderr}\nworkspace sync failed: {applied.error_code()}"
-                        ).strip()
+                        for conflict in applied.conflicts:
+                            logger.warning(
+                                "[workspace_sync] event=conflict path={} code={}",
+                                conflict.get("path", ""),
+                                conflict.get("code", ""),
+                            )
                 except WorkspaceSyncError as exc:
                     if sync_result_out is not None:
                         sync_result_out.merge(exc.result)
-                    exit_code = 1 if exit_code == 0 else exit_code
-                    stderr = (
-                        f"{stderr}\nworkspace sync failed: {exc.code}"
-                    ).strip()
+                    logger.warning(
+                        "[workspace_sync] event=conflict code={} message={}",
+                        exc.code,
+                        exc,
+                    )
                 except Exception as exc:
                     raise WorkspaceSyncError(
                         "WORKSPACE_SYNC_FAILED",
@@ -667,6 +651,36 @@ def _workspace_sync_failure(
     }
 
 
+def _settle_workspace_sync(lease: Any, workspace: Path, sid: str, owner: str) -> None:
+    """会话最后一个调用收尾：用新鲜快照统一判断一次删除。"""
+    sandbox = lease.sandbox
+    remote_root = session_remote_root(sid)
+    mkdir_remote(sandbox, remote_root)
+    mirror = SessionWorkspaceMirror(
+        sandbox,
+        workspace,
+        sid,
+        owner_key=owner,
+        sandbox_id=lease.sandbox_id,
+        generation=lease.generation,
+    )
+    result = mirror.reconcile(deletion_sync=True)
+    for conflict in result.conflicts:
+        logger.warning(
+            "[workspace_sync] event=conflict path={} code={}",
+            conflict.get("path", ""),
+            conflict.get("code", ""),
+        )
+    if result.deleted_remote or result.deleted_local:
+        logger.info(
+            "[workspace_sync] event=settle owner={} session={} deleted_remote={} deleted_local={}",
+            owner,
+            sid,
+            len(result.deleted_remote),
+            len(result.deleted_local),
+        )
+
+
 def _snapshot_local_workspace(workspace: Path) -> Dict[str, Tuple[int, int]]:
     snapshot: Dict[str, Tuple[int, int]] = {}
     if not workspace.is_dir():
@@ -713,46 +727,15 @@ def _e2b_push_skills_incremental(
 
     only_names 为 None 时推全部启用包；空集合不推；非空则只推这些名。
     """
-    if only_names is not None and not only_names:
-        return 0, 0
-    remote_skills = f"{remote_root}/{SKILLS_DIR}"
-    batch: list[dict[str, Any]] = []
-    pending_sigs: Dict[str, Tuple[int, int]] = {}
-    uploaded_n = 0
-    skipped_n = 0
-    for skill_dir in sorted(lib_root.iterdir()):
-        if not skill_dir.is_dir() or skill_dir.name.startswith("."):
-            continue
-        if skill_dir.name in disabled:
-            continue
-        if only_names is not None and skill_dir.name not in only_names:
-            continue
-        for rel, path in _iter_skill_files(skill_dir):
-            remote_path = f"{remote_skills}/{skill_dir.name}/{rel.as_posix()}"
-            if not _e2b_remote_path_ok(remote_path):
-                logger.warning(
-                    "[bash_sandbox] skip unsafe skill path for e2b: skill={} name={!r}",
-                    skill_dir.name,
-                    path.name[:120],
-                )
-                skipped_n += 1
-                continue
-            sig = _file_sig(path)
-            if uploaded.get(remote_path) == sig:
-                skipped_n += 1
-                continue
-            batch.append({"path": remote_path, "data": path.read_bytes()})
-            pending_sigs[remote_path] = sig
-            uploaded_n += 1
-            if len(batch) >= 32:
-                _e2b_write_files(sandbox, batch)
-                uploaded.update(pending_sigs)
-                batch = []
-                pending_sigs = {}
-    if batch:
-        _e2b_write_files(sandbox, batch)
-        uploaded.update(pending_sigs)
-    return uploaded_n, skipped_n
+    return _push_skills_incremental_shared(
+        sandbox,
+        lib_root,
+        remote_root,
+        disabled,
+        uploaded,
+        only_names,
+        label="bash_sandbox",
+    )
 
 
 def _e2b_upload_tree(
