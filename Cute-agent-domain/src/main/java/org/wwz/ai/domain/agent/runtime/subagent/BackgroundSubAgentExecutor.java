@@ -184,9 +184,21 @@ public final class BackgroundSubAgentExecutor {
                     });
                     persistLedgerSettlement(parent, parentToolUseId, toolName,
                             registry.get(taskId).orElse(task));
-                    // 用户主动停止不产生完成通知，也不唤醒。
-                    emitBackgroundSettlement(parent, parentToolUseId, toolName, desc, pmt, type, result, false,
-                            runRegistry, childSessionId, true);
+                    SubAgentResult stopped = result == null
+                            ? SubAgentResult.builder()
+                                    .status(SubAgentResult.STATUS_STOPPED)
+                                    .agentId(preferredAgentId)
+                                    .agentType(type)
+                                    .description(desc)
+                                    .prompt(pmt)
+                                    .childSessionId(childSessionId)
+                                    .build()
+                            : result;
+                    stopped.setStatus(SubAgentResult.STATUS_STOPPED);
+                    // 子 Agent 已停止也要回传确定的终态，否则父 Agent 的 AgentList/轮询永远看不到完成。
+                    boolean wakeHandled = notifyCompletion(parent, registry.get(taskId).orElse(task), parentToolUseId);
+                    emitBackgroundSettlement(parent, parentToolUseId, toolName, desc, pmt, type, stopped, false,
+                            runRegistry, childSessionId, !wakeHandled);
                     return;
                 }
                 if (result.isCompleted()) {
@@ -218,13 +230,25 @@ public final class BackgroundSubAgentExecutor {
                 }
             } catch (Exception e) {
                 log.error("{} background subagent failed taskId={}", parent.getRequestId(), taskId, e);
-                if (taskCancel.isCancelled()) {
-                    // TaskStop 取消：先登记终态、再结算账本，最后广播（settleAllowed=true 表示不再等唤醒注入）。
+                if (taskCancel.isCancelled() || RuntimeBackgroundTask.STATUS_STOPPED.equals(
+                        registry.get(taskId).map(RuntimeBackgroundTask::getStatus).orElse(null))) {
+                    // TaskStop 取消：先登记终态、再结算账本，最后广播确定终态。
                     registry.stop(taskId);
                     persistLedgerSettlement(parent, parentToolUseId, toolName,
                             registry.get(taskId).orElse(task));
-                    emitBackgroundSettlement(parent, parentToolUseId, toolName, desc, pmt, type, null, false,
-                            runRegistry, childSessionId, true);                    return;
+                    SubAgentResult stopped = SubAgentResult.builder()
+                            .status(SubAgentResult.STATUS_STOPPED)
+                            .agentId(preferredAgentId)
+                            .agentType(type)
+                            .description(desc)
+                            .prompt(pmt)
+                            .childSessionId(childSessionId)
+                            .errorMsg("用户已停止本轮执行")
+                            .build();
+                    boolean wakeHandled = notifyCompletion(parent, registry.get(taskId).orElse(task), parentToolUseId);
+                    emitBackgroundSettlement(parent, parentToolUseId, toolName, desc, pmt, type, stopped, false,
+                            runRegistry, childSessionId, !wakeHandled);
+                    return;
                 }
                 String err = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
                 registry.fail(taskId, err);
@@ -454,9 +478,10 @@ public final class BackgroundSubAgentExecutor {
                 && !deps.getCuteConfig().isBackgroundAutoContinuation()) {
             return false;
         }
-        // stopped / running 不产生通知；completed / failed / lost 才需要回传。
+        // running 不产生通知；stopped 也要回传确定终态，避免父 Agent 永久等待。
         if (!RuntimeBackgroundTask.STATUS_COMPLETED.equals(task.getStatus())
                 && !RuntimeBackgroundTask.STATUS_FAILED.equals(task.getStatus())
+                && !RuntimeBackgroundTask.STATUS_STOPPED.equals(task.getStatus())
                 && !RuntimeBackgroundTask.STATUS_LOST.equals(task.getStatus())) {
             return false;
         }

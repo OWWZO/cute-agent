@@ -5,7 +5,6 @@ import org.wwz.ai.domain.agent.runtime.CuteRuntimeDependencies;
 import org.wwz.ai.domain.agent.runtime.dto.tool.ToolCall;
 import org.wwz.ai.domain.agent.runtime.executor.AgentExecutorSupport;
 import org.wwz.ai.domain.agent.runtime.tool.common.AgentDispatchTool;
-import org.wwz.ai.domain.agent.runtime.tool.common.planmode.TaskToolNames;
 
 import java.util.List;
 import java.util.concurrent.CancellationException;
@@ -59,8 +58,7 @@ final class ToolBatchRunner {
             return;
         }
         CompletableFuture<Void> all = CompletableFuture.allOf(futures.toArray(new CompletableFuture[0]));
-        // TaskOutput 是长轮询，Agent 是可运行数小时的子任务；两者都必须等到底，
-        // 不能套用父工具批次超时。
+        // Agent 是可运行数小时的子任务，必须等到底，不能套用父工具批次超时。
         long timeoutSeconds = containsLongRunningTool(commands) ? 0L : resolveToolBatchTimeoutSeconds();
         AgentContext context = agent.getContext();
         long deadlineNanos = timeoutSeconds > 0L
@@ -142,7 +140,7 @@ final class ToolBatchRunner {
                 continue;
             }
             String name = command.getFunction().getName();
-            if (TaskToolNames.TASK_OUTPUT.equals(name) || AgentDispatchTool.NAME.equals(name)) {
+            if (AgentDispatchTool.NAME.equals(name)) {
                 return true;
             }
         }

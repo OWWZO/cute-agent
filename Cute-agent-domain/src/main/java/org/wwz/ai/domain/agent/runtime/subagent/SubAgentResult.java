@@ -14,6 +14,7 @@ public class SubAgentResult {
     public static final String STATUS_FAILED = "failed";
     /** 本轮已给出候选回复，但名下仍有后台工作，暂不向父 Agent 回传。 */
     public static final String STATUS_WAITING = "waiting";
+    public static final String STATUS_STOPPED = "stopped";
 
     private String status;
     private String agentId;
@@ -42,5 +43,9 @@ public class SubAgentResult {
 
     public boolean isWaiting() {
         return STATUS_WAITING.equals(status);
+    }
+
+    public boolean isStopped() {
+        return STATUS_STOPPED.equals(status);
     }
 }

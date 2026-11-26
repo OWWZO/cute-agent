@@ -297,7 +297,10 @@ public class SubAgentRunner {
         ToolCollection parentToolCollection = parentContext.getSubAgentToolCollection() != null
                 ? parentContext.getSubAgentToolCollection()
                 : parentContext.getToolCollection();
-        ToolCollection childTools = SubAgentToolFilter.filter(parentToolCollection, definition);
+        ToolCollection childTools = SubAgentToolFilter.filter(
+                parentToolCollection,
+                definition,
+                SubAgentContextFactory.childDelegationDepth(parentContext));
         String parentToolUseId = StringUtils.isNotBlank(explicitParentToolUseId)
                 ? explicitParentToolUseId.trim()
                 : resolveParentToolUseId(parentContext);
@@ -914,8 +917,9 @@ public class SubAgentRunner {
             return;
         }
         try {
-            if (workspaceReadStateStore != null
-                    && !childContext.snapshotWorkspaceReadState().isEmpty()) {
+            // 空快照必须交给 store：它会删除上一轮遗留的 sidecar，
+            // 在这里提前 return 等于让旧文件活到下一次 hydrate。
+            if (workspaceReadStateStore != null) {
                 workspaceReadStateStore.persist(childContext);
             }
         } catch (Exception e) {
@@ -923,8 +927,7 @@ public class SubAgentRunner {
                     childContext.getRequestId(), e.getMessage());
         }
         try {
-            if (openUiCatalogLoadStateStore != null
-                    && StringUtils.isNotBlank(childContext.getLoadedOpenUiCatalogVersion())) {
+            if (openUiCatalogLoadStateStore != null) {
                 openUiCatalogLoadStateStore.persist(
                         childContext, childContext.getLoadedOpenUiCatalogVersion());
             }
@@ -933,8 +936,7 @@ public class SubAgentRunner {
                     childContext.getRequestId(), e.getMessage());
         }
         try {
-            if (skillViewLoadStateStore != null
-                    && !childContext.snapshotLoadedSkillViewKeys().isEmpty()) {
+            if (skillViewLoadStateStore != null) {
                 skillViewLoadStateStore.persist(childContext);
             }
         } catch (Exception e) {

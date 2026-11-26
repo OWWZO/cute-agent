@@ -212,17 +212,19 @@ public abstract class BaseAgent {
     }
 
     protected void sendToolResult(ToolCall command, String toolResult) {
-        sendToolResult(command, toolResult, null);
+        sendToolResult(command, toolResult, null, null);
     }
 
     protected void sendToolResult(ToolCall command, ToolExecutionOutcome outcome) {
         sendToolResult(command,
                 outcome == null ? null : outcome.getToolResult(),
-                outcome == null ? null : outcome.getTiming());
+                outcome == null ? null : outcome.getTiming(),
+                outcome);
     }
 
     private void sendToolResult(ToolCall command, String toolResult,
-                                org.wwz.ai.domain.agent.ledger.model.replay.ReplayTiming timing) {
+                                org.wwz.ai.domain.agent.ledger.model.replay.ReplayTiming timing,
+                                ToolExecutionOutcome outcome) {
         if (printer == null || command == null || command.getFunction() == null) {
             return;
         }
@@ -244,12 +246,20 @@ public abstract class BaseAgent {
                 .toolResult(toolResult)
                 .toolCallId(command.getId())
                 .build();
-        if (timing == null) {
+        Map<String, Object> extraResultMap = new LinkedHashMap<>();
+        if (timing != null) {
+            extraResultMap.put("timing", timing);
+        }
+        if (outcome != null && !outcome.isSuccess()) {
+            extraResultMap.put("status", ToolExecutionPipeline.isUserStop(outcome) ? "cancelled" : "failed");
+            if (StringUtils.isNotBlank(outcome.getErrorMsg())) {
+                extraResultMap.put("errorMsg", outcome.getErrorMsg());
+            }
+        }
+        if (extraResultMap.isEmpty()) {
             printer.send(command.getId(), "tool_result", result, null, true);
             return;
         }
-        Map<String, Object> extraResultMap = new LinkedHashMap<>();
-        extraResultMap.put("timing", timing);
         printer.send(command.getId(), "tool_result", result, extraResultMap, null, true);
     }
 
@@ -323,6 +333,9 @@ public abstract class BaseAgent {
                     drainPendingInjectsIntoMemory();
                     // 后台子 Agent 完成通知：同一轮 steer，或唤醒轮第一步补投
                     drainBackgroundTaskNotificationsIntoMemory();
+                    if (state.isTerminal()) {
+                        break;
+                    }
                     // 每步进入前都刷新一次当前位置，供 LLM / tool 账本读取。
                     context.markExecutionPosition(getName(), currentStep);
                     // Plan Mode：sparse/full 提醒只进入消息上下文
@@ -472,7 +485,6 @@ public abstract class BaseAgent {
                     continue;
                 }
                 if (RuntimeBackgroundTask.STATUS_RUNNING.equals(task.getStatus())
-                        || RuntimeBackgroundTask.STATUS_STOPPED.equals(task.getStatus())
                         || Boolean.TRUE.equals(task.getNotified())
                         || batchTaskIds.contains(task.getId())) {
                     continue;

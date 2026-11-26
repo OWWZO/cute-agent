@@ -344,6 +344,7 @@ public class RuntimeBackgroundTaskRegistry {
         String status = task.getStatus();
         return RuntimeBackgroundTask.STATUS_COMPLETED.equals(status)
                 || RuntimeBackgroundTask.STATUS_FAILED.equals(status)
+                || RuntimeBackgroundTask.STATUS_STOPPED.equals(status)
                 || RuntimeBackgroundTask.STATUS_LOST.equals(status);
     }
 
@@ -727,7 +728,6 @@ public class RuntimeBackgroundTaskRegistry {
         }
         for (RuntimeBackgroundTask task : tasks.values()) {
             if (!RuntimeBackgroundTask.STATUS_RUNNING.equals(task.getStatus())
-                    && !RuntimeBackgroundTask.STATUS_STOPPED.equals(task.getStatus())
                     && !Boolean.TRUE.equals(task.getNotified())
                     && owner.equals(StringUtils.trimToEmpty(task.getOwnerAgentId()))) {
                 return true;

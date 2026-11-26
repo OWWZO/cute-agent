@@ -41,7 +41,7 @@ public class BackgroundTaskNotificationTest {
         Assert.assertFalse("同一任务只入队一次", registry.claimNotification(task.getId()));
         RuntimeBackgroundTask stopped = registry.registerLocalAgent("停止", "general-purpose", "prompt");
         registry.stop(stopped.getId());
-        Assert.assertFalse("stopped 不产生通知", registry.claimNotification(stopped.getId()));
+        Assert.assertTrue("stopped 也要回传确定终态", registry.claimNotification(stopped.getId()));
     }
 
     @Test
@@ -57,7 +57,8 @@ public class BackgroundTaskNotificationTest {
                 .build());
 
         Assert.assertEquals(RuntimeBackgroundTask.STATUS_STOPPED, task.getStatus());
-        Assert.assertFalse("已停止任务不得再发完成通知", registry.claimNotification(task.getId()));
+        Assert.assertTrue("停止终态也要让父 Agent 收到一次确定结果", registry.claimNotification(task.getId()));
+        Assert.assertFalse("终态通知只能认领一次", registry.claimNotification(task.getId()));
     }
 
     @Test

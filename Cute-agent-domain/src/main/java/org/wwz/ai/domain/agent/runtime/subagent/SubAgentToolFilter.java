@@ -32,7 +32,9 @@ public final class SubAgentToolFilter {
     private SubAgentToolFilter() {
     }
 
-    public static ToolCollection filter(ToolCollection parentTools, SubAgentDefinition definition) {
+    public static ToolCollection filter(ToolCollection parentTools,
+                                        SubAgentDefinition definition,
+                                        Integer delegationDepth) {
         ToolCollection child = new ToolCollection();
         if (parentTools == null || definition == null) {
             return child;
@@ -41,14 +43,25 @@ public final class SubAgentToolFilter {
         child.restoreTaskScopedState(parentTools.snapshotTaskScopedState());
 
         Set<String> disallowed = buildDisallowed(definition);
+        if (delegationDepth != null
+                && delegationDepth >= SubAgentTreeLimits.MAX_DELEGATION_DEPTH) {
+            disallowed.add(AgentDispatchTool.NAME);
+        }
         if (definition.usesCustomToolPolicy()) {
             copyCustomView(parentTools, child, definition, disallowed);
         } else {
             copyInheritedView(parentTools, child, definition, disallowed);
         }
         alignBridgeTools(child, parentTools, disallowed);
-        attachManagementTools(child, definition);
+        if (delegationDepth == null
+                || delegationDepth < SubAgentTreeLimits.MAX_DELEGATION_DEPTH) {
+            attachManagementTools(child, definition);
+        }
         return child;
+    }
+
+    public static ToolCollection filter(ToolCollection parentTools, SubAgentDefinition definition) {
+        return filter(parentTools, definition, null);
     }
 
     private static Set<String> buildDisallowed(SubAgentDefinition definition) {
