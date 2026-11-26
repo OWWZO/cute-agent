@@ -108,6 +108,10 @@ public class ModelConfigApplicationService {
         try {
             assertModelIdAvailable(command);
             AiClientModelConfig config = toConfig(command);
+            // 探测结果只能由 probeResponses 写入，普通 CRUD 一律从 NOT_CHECKED 开始。
+            config.setResponsesProbeStatus(ResponsesProbePolicy.NOT_CHECKED);
+            config.setResponsesProbeAt(null);
+            config.setResponsesProbeError(null);
             LocalDateTime now = LocalDateTime.now();
             config.setCreateTime(now);
             config.setUpdateTime(now);
@@ -131,6 +135,7 @@ public class ModelConfigApplicationService {
         try {
             assertModelIdAvailableForUpdate(command);
             AiClientModelConfig config = toConfig(command);
+            preserveProbeResult(command.id(), config);
             config.setUpdateTime(LocalDateTime.now());
             boolean changed = repository.updateById(config);
             if (changed) {
@@ -158,6 +163,9 @@ public class ModelConfigApplicationService {
                         ResponseCode.ILLEGAL_PARAMETER, "模型ID存在多条配置，请使用记录ID更新", false);
             }
             AiClientModelConfig config = toConfig(command);
+            repository.findByModelId(command.modelId())
+                    .map(AiClientModelConfig::getId)
+                    .ifPresent(id -> preserveProbeResult(id, config));
             config.setUpdateTime(LocalDateTime.now());
             boolean changed = repository.updateByModelId(config);
             if (changed) {
@@ -168,6 +176,33 @@ public class ModelConfigApplicationService {
             log.error("根据模型 ID 更新 AI 客户端模型配置失败", e);
             return ApplicationResult.failure(ResponseCode.UN_ERROR, ResponseCode.UN_ERROR.getInfo(), false);
         }
+    }
+
+    /**
+     * 探测结果只能由 {@link #probeResponses} 写入。
+     * 普通更新把旧值带回去，否则一次改名就会把 PASSED 擦成 null。
+     * 但探测结果绑定的是 apiId + modelId：端点或模型变了，旧结果不再可信。
+     */
+    private void preserveProbeResult(Long id, AiClientModelConfig target) {
+        AiClientModelConfig existing = id == null ? null : repository.findById(id).orElse(null);
+        if (existing == null
+                || endpointChanged(target.getApiId(), existing.getApiId())
+                || endpointChanged(target.getModelId(), existing.getModelId())) {
+            target.setResponsesProbeStatus(ResponsesProbePolicy.NOT_CHECKED);
+            target.setResponsesProbeAt(null);
+            target.setResponsesProbeError(null);
+            return;
+        }
+        target.setResponsesProbeStatus(StringUtils.defaultIfBlank(
+                existing.getResponsesProbeStatus(), ResponsesProbePolicy.NOT_CHECKED));
+        target.setResponsesProbeAt(existing.getResponsesProbeAt());
+        target.setResponsesProbeError(existing.getResponsesProbeError());
+    }
+
+    /** 空值代表本次更新没带该字段（选择性更新），只有明确改了绑定才算变化。 */
+    private static boolean endpointChanged(String target, String existing) {
+        String normalized = StringUtils.trimToNull(target);
+        return normalized != null && !normalized.equals(StringUtils.trimToNull(existing));
     }
 
     public ApplicationResult<Boolean> deleteById(Long id) {

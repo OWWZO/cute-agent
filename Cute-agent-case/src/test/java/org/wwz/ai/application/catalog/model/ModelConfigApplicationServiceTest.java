@@ -100,6 +100,61 @@ public class ModelConfigApplicationServiceTest {
     }
 
     @Test
+    public void createFillsProbeStatusWhenAdminOmitsIt() {
+        Repository repository = new Repository();
+        ModelConfigApplicationService service = new ModelConfigApplicationService(
+                repository, new Runtime(), new ConnectionTest());
+
+        ApplicationResult<Boolean> result = service.create(new ModelConfigCommand(
+                null, "model-new", "api-1", "Model", "openai", "default", 0, 4096, 1,
+                null, null, null));
+
+        Assert.assertEquals("0000", result.code());
+        Assert.assertEquals("NOT_CHECKED", repository.inserted.getResponsesProbeStatus());
+        Assert.assertNull(repository.inserted.getResponsesProbeAt());
+        Assert.assertNull(repository.inserted.getResponsesProbeError());
+    }
+
+    @Test
+    public void createIgnoresClientSuppliedProbeResult() {
+        Repository repository = new Repository();
+        ModelConfigApplicationService service = new ModelConfigApplicationService(
+                repository, new Runtime(), new ConnectionTest());
+
+        service.create(new ModelConfigCommand(
+                null, "model-new", "api-1", "Model", "openai", "default", 0, 4096, 1,
+                "PASSED", java.time.LocalDateTime.now(), null));
+
+        Assert.assertEquals("NOT_CHECKED", repository.inserted.getResponsesProbeStatus());
+        Assert.assertNull(repository.inserted.getResponsesProbeAt());
+    }
+
+    @Test
+    public void updateKeepsExistingProbeResult() {
+        Repository repository = new Repository();
+        repository.existing = AiClientModelConfig.builder()
+                .id(1L)
+                .modelId("model-1")
+                .apiId("api-1")
+                .responsesProbeStatus("PASSED")
+                .responsesProbeAt(java.time.LocalDateTime.of(2026, 11, 20, 10, 0))
+                .responsesProbeError(null)
+                .build();
+        repository.matches = List.of(repository.existing);
+        ModelConfigApplicationService service = new ModelConfigApplicationService(
+                repository, new Runtime(), new ConnectionTest());
+
+        service.updateById(new ModelConfigCommand(
+                1L, "model-1", "api-1", "Renamed", "openai", "default", 0, 8192, 1,
+                null, null, null));
+
+        Assert.assertEquals("PASSED", repository.updated.getResponsesProbeStatus());
+        Assert.assertEquals(java.time.LocalDateTime.of(2026, 11, 20, 10, 0),
+                repository.updated.getResponsesProbeAt());
+        Assert.assertEquals("Renamed", repository.updated.getModelName());
+    }
+
+    @Test
     public void notRequiredDoesNotUnlockResponsesModel() {
         AiClientModelConfig model = AiClientModelConfig.builder()
                 .modelId("responses-model")
@@ -107,6 +162,50 @@ public class ModelConfigApplicationServiceTest {
                 .build();
 
         Assert.assertFalse(ModelConfigApplicationService.isSelectable("responses", model));
+    }
+
+    @Test
+    public void updateResetsProbeResultWhenEndpointChanges() {
+        Repository repository = new Repository();
+        repository.existing = AiClientModelConfig.builder()
+                .id(1L)
+                .modelId("model-1")
+                .apiId("api-1")
+                .responsesProbeStatus("PASSED")
+                .responsesProbeAt(java.time.LocalDateTime.of(2026, 11, 20, 10, 0))
+                .build();
+        ModelConfigApplicationService service = new ModelConfigApplicationService(
+                repository, new Runtime(), new ConnectionTest());
+
+        service.updateById(new ModelConfigCommand(
+                1L, "model-1", "api-2", "Renamed", "openai", "default", 0, 8192, 1,
+                null, null, null));
+
+        Assert.assertEquals("NOT_CHECKED", repository.updated.getResponsesProbeStatus());
+        Assert.assertNull(repository.updated.getResponsesProbeAt());
+        Assert.assertNull(repository.updated.getResponsesProbeError());
+    }
+
+    @Test
+    public void updateWithoutApiIdKeepsProbeResult() {
+        Repository repository = new Repository();
+        repository.existing = AiClientModelConfig.builder()
+                .id(1L)
+                .modelId("model-1")
+                .apiId("api-1")
+                .responsesProbeStatus("PASSED")
+                .responsesProbeAt(java.time.LocalDateTime.of(2026, 11, 20, 10, 0))
+                .build();
+        ModelConfigApplicationService service = new ModelConfigApplicationService(
+                repository, new Runtime(), new ConnectionTest());
+
+        service.updateById(new ModelConfigCommand(
+                1L, "model-1", null, "Renamed", "openai", "default", 0, 8192, 1,
+                null, null, null));
+
+        Assert.assertEquals("PASSED", repository.updated.getResponsesProbeStatus());
+        Assert.assertEquals(java.time.LocalDateTime.of(2026, 11, 20, 10, 0),
+                repository.updated.getResponsesProbeAt());
     }
 
     private static void setField(Object target, String name, Object value) {

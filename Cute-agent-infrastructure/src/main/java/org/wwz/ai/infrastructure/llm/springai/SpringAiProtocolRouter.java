@@ -68,8 +68,10 @@ public class SpringAiProtocolRouter {
                 StringUtils.trimToNull(request == null ? null : request.getToolChoice()),
                 redacted,
                 failure.getClass().getName());
+        // 对外消息保持脱敏，cause 必须保留：重试策略与鉴权归因要靠原始异常的状态码/类型。
         return new IllegalStateException(
-                StringUtils.defaultIfBlank(redacted, "LLM protocol request failed"));
+                StringUtils.defaultIfBlank(redacted, "LLM protocol request failed"),
+                failure);
     }
 
     public interface ProtocolAdapter {

@@ -24,6 +24,8 @@ public class ModelConfigMapper {
         if (request == null) {
             return null;
         }
+        // 探测结果由 /probe-responses 专用流程写入。普通 CRUD 不透传这三个字段，
+        // 否则管理台可以直接提交 PASSED 绕过真实探测门禁。
         return new ModelConfigCommand(
                 request.getId(),
                 request.getModelId(),
@@ -34,9 +36,9 @@ public class ModelConfigMapper {
                 request.getSupportsThinking(),
                 request.getContextWindow(),
                 request.getStatus(),
-                request.getResponsesProbeStatus(),
-                request.getResponsesProbeAt(),
-                request.getResponsesProbeError());
+                null,
+                null,
+                null);
     }
 
     public ModelConfigQueryCommand toQueryCommand(AiClientModelQueryRequestDTO request) {

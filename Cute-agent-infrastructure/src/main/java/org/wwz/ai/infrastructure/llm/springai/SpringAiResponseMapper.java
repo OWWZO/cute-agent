@@ -5,7 +5,11 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.ai.chat.messages.AssistantMessage;
+import org.springframework.ai.chat.messages.part.ReasoningPart;
+import org.springframework.ai.chat.messages.part.ToolCallPart;
+import org.springframework.ai.chat.metadata.ChatGenerationMetadata;
 import org.springframework.ai.chat.metadata.ChatResponseMetadata;
+import org.springframework.ai.openai.responses.OpenAiResponsesMetadata;
 import org.springframework.ai.chat.metadata.Usage;
 import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.model.Generation;
@@ -35,7 +39,7 @@ public class SpringAiResponseMapper {
         AssistantMessage output = generation.getOutput();
         return LlmResponse.builder()
                 .content(sanitize(output.getText()))
-                .reasoningContent(resolveReasoning(output, response))
+                .reasoningContent(resolveResponseReasoning(generation, response))
                 .toolCalls(toToolCalls(output, true))
                 .finishReason(generation.getMetadata() == null ? null : generation.getMetadata().getFinishReason())
                 .usage(toUsage(response == null ? null : response.getMetadata()))
@@ -50,7 +54,7 @@ public class SpringAiResponseMapper {
         AssistantMessage output = generation.getOutput();
         return LlmStreamEvent.builder()
                 .content(output.getText())
-                .reasoningContent(resolveReasoning(output, response))
+                .reasoningContent(resolveStreamReasoning(generation, response))
                 .toolCalls(toToolCalls(output, false))
                 .finishReason(generation.getMetadata() == null ? null : generation.getMetadata().getFinishReason())
                 .usage(toUsage(response.getMetadata()))
@@ -74,6 +78,17 @@ public class SpringAiResponseMapper {
                 log.warn("skip invalid Spring AI tool call: {}", toolCall);
                 continue;
             }
+            String itemId = null;
+            if (output.getParts() != null) {
+                for (org.springframework.ai.chat.messages.part.MessagePart part : output.getParts()) {
+                    if (part instanceof ToolCallPart toolCallPart
+                            && toolCallPart.toolCall() != null
+                            && java.util.Objects.equals(toolCallPart.toolCall().id(), toolCall.id())) {
+                        itemId = toolCallPart.attributes().get(OpenAiResponsesMetadata.ITEM_ID_ATTRIBUTE);
+                        break;
+                    }
+                }
+            }
             toolCalls.add(LlmToolCall.builder()
                     .id(normalizeArguments
                             ? StringUtils.defaultIfBlank(toolCall.id(), StringUtil.getUUID())
@@ -81,6 +96,7 @@ public class SpringAiResponseMapper {
                     .type(toolCall.type())
                     .name(toolCall.name())
                     .arguments(normalizeArguments ? normalizeArguments(toolCall.arguments()) : toolCall.arguments())
+                    .itemId(StringUtils.trimToNull(itemId))
                     .build());
         }
         return toolCalls;
@@ -108,8 +124,84 @@ public class SpringAiResponseMapper {
         }
     }
 
-    private String resolveReasoning(AssistantMessage output, ChatResponse response) {
-        String reasoning = output == null ? null : ReasoningContentExtractor.extractReasoningMetadata(output.getMetadata());
+    /**
+     * Responses 非流式把 reasoning summary 放在 generation metadata；ReasoningPart 是后备。
+     * 多个 reasoning item 用换行分隔，与 Spring AI 的扁平化视图保持一致。
+     */
+    private String resolveResponseReasoning(Generation generation, ChatResponse response) {
+        String reasoning = extractGenerationReasoning(generation);
+        if (StringUtils.isNotBlank(reasoning)) {
+            return reasoning;
+        }
+        reasoning = extractPartReasoning(generation == null ? null : generation.getOutput(), "\n");
+        if (StringUtils.isNotBlank(reasoning)) {
+            return reasoning;
+        }
+        return extractLegacyReasoning(generation, response);
+    }
+
+    /**
+     * Responses 流式 reasoning part 是增量，不能被 generation metadata 的累计快照覆盖。
+     */
+    private String resolveStreamReasoning(Generation generation, ChatResponse response) {
+        String reasoning = extractPartReasoning(generation == null ? null : generation.getOutput(), "");
+        if (StringUtils.isNotEmpty(reasoning)) {
+            return reasoning;
+        }
+        reasoning = extractGenerationReasoning(generation);
+        if (StringUtils.isNotBlank(reasoning)) {
+            return reasoning;
+        }
+        return extractLegacyReasoning(generation, response);
+    }
+
+    private String extractPartReasoning(AssistantMessage output, String separator) {
+        if (output == null || output.getReasoning() == null || output.getReasoning().isEmpty()) {
+            return null;
+        }
+        StringBuilder joined = new StringBuilder();
+        for (ReasoningPart part : output.getReasoning()) {
+            if (part == null) {
+                continue;
+            }
+            String text = StringUtils.isNotEmpty(part.summary()) ? part.summary() : part.text();
+            if (text == null) {
+                continue;
+            }
+            if (joined.length() > 0) {
+                joined.append(separator);
+            }
+            joined.append(text);
+        }
+        return joined.length() == 0 ? null : joined.toString();
+    }
+
+    private String extractGenerationReasoning(Generation generation) {
+        ChatGenerationMetadata metadata = generation == null ? null : generation.getMetadata();
+        if (metadata == null || metadata.isEmpty()) {
+            return null;
+        }
+        for (String key : List.of(ReasoningContentExtractor.METADATA_REASONING_CONTENT,
+                ReasoningContentExtractor.METADATA_REASONING,
+                ReasoningContentExtractor.METADATA_THINKING,
+                "reasoning_content")) {
+            Object value = metadata.get(key);
+            if (value == null) {
+                continue;
+            }
+            String text = String.valueOf(value);
+            if (!"null".equals(text) && !text.isEmpty()) {
+                return text;
+            }
+        }
+        return null;
+    }
+
+    private String extractLegacyReasoning(Generation generation, ChatResponse response) {
+        AssistantMessage output = generation == null ? null : generation.getOutput();
+        String reasoning = output == null
+                ? null
+                : ReasoningContentExtractor.extractReasoningMetadata(output.getMetadata());
         if (StringUtils.isNotBlank(reasoning)) {
             return reasoning;
         }
@@ -134,6 +226,7 @@ public class SpringAiResponseMapper {
                 .promptTokens(usage == null ? null : usage.getPromptTokens())
                 .completionTokens(usage == null ? null : usage.getCompletionTokens())
                 .totalTokens(usage == null ? null : usage.getTotalTokens())
+                .cacheWritePromptTokens(toInteger(usage == null ? null : usage.getCacheWriteInputTokens()))
                 .build();
         LlmUsageSnapshot snapshot = LlmUsageSnapshot.resolve(mapped);
         // LlmUsage 不可变：回填快照字段必须派生新实例，不能就地 set。
@@ -142,6 +235,7 @@ public class SpringAiResponseMapper {
                 .completionTokens(snapshot.getCompletionTokens())
                 .totalTokens(snapshot.getTotalTokens())
                 .cachedPromptTokens(snapshot.getCachedPromptTokens())
+                .cacheWritePromptTokens(snapshot.getCacheWritePromptTokens())
                 .promptTextTokens(snapshot.getPromptTextTokens())
                 .promptAudioTokens(snapshot.getPromptAudioTokens())
                 .promptImageTokens(snapshot.getPromptImageTokens())
@@ -149,6 +243,10 @@ public class SpringAiResponseMapper {
                 .completionAudioTokens(snapshot.getCompletionAudioTokens())
                 .reasoningTokens(snapshot.getReasoningTokens())
                 .build();
+    }
+
+    private Integer toInteger(Long value) {
+        return value == null ? null : value.intValue();
     }
 
     private String sanitize(String content) {

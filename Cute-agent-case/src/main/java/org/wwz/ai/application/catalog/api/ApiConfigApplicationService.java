@@ -221,6 +221,8 @@ public class ApiConfigApplicationService {
     }
 
     private static String normalizeApiMode(String value) {
+        // 仅用于比较库里的旧值：旧脏值不应让一次无关更新在写库之后抛异常。
+        // 新值仍由 assertApiContract 的 parseStrict 拦截。
         return ApiMode.fromValue(value).value();
     }
 
@@ -230,7 +232,7 @@ public class ApiConfigApplicationService {
     }
 
     private static void assertApiContract(AiClientApiConfig config) {
-        ApiMode mode = ApiMode.fromValue(config.getApiMode());
+        ApiMode mode = ApiMode.parseStrict(config.getApiMode());
         config.setApiMode(mode.value());
         if (mode == ApiMode.RESPONSES && StringUtils.isBlank(config.getResponsesPath())) {
             throw new IllegalArgumentException("Responses 模式下 responsesPath 不能为空");

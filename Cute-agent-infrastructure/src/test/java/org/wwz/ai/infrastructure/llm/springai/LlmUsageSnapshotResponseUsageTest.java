@@ -29,6 +29,7 @@ public class LlmUsageSnapshotResponseUsageTest {
         assertEquals(Integer.valueOf(30), snapshot.getCompletionTokens());
         assertEquals(Integer.valueOf(150), snapshot.getTotalTokens());
         assertEquals(Integer.valueOf(40), snapshot.getCachedPromptTokens());
+        assertEquals("上游明确返回 0 必须保留为 0", Integer.valueOf(0), snapshot.getCacheWritePromptTokens());
         assertEquals(Integer.valueOf(12), snapshot.getReasoningTokens());
     }
 }
