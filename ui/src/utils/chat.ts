@@ -196,7 +196,26 @@ const TOOL_STATUS_RANK: Record<string, number> = {
   success: 3,
   failed: 3,
   error: 3,
+  // 超时与取消同样是终态：rank 不补齐的话旧 running 会赢，
+  // 卡片会一直停在「运行中」并保留过期进度。
+  timeout: 3,
+  timed_out: 3,
+  cancelled: 3,
+  canceled: 3,
+  stopped: 3,
 };
+
+/** 工具卡已经结束的状态；与 TOOL_STATUS_RANK 的终态保持一致。 */
+const TERMINAL_TOOL_STATUSES = new Set([
+  "success",
+  "failed",
+  "error",
+  "timeout",
+  "timed_out",
+  "cancelled",
+  "canceled",
+  "stopped",
+]);
 
 function toolStatusRank(status?: string): number {
   const key = String(status || "").toLowerCase();
@@ -821,16 +840,67 @@ function findSubAgentProgressTarget(
   return best ? { group: best.group, index: best.index } : undefined;
 }
 
+function toLlmRoundKey(raw: unknown): number | undefined {
+  if (raw === null || raw === undefined || raw === "") {
+    return undefined;
+  }
+  const value = Number(raw);
+  return Number.isFinite(value) ? value : undefined;
+}
+
+/** 读取行事件所属的模型轮次；缺失时返回 undefined，交由到达顺序兜底。 */
+function readLlmRoundKey(
+  task?: Partial<CHAT.Task> | Partial<MESSAGE.Task>
+): number | undefined {
+  if (!task) {
+    return undefined;
+  }
+  const record = task as Record<string, unknown>;
+  const resultMap = (record.resultMap || {}) as Record<string, unknown>;
+  const nested = (resultMap.resultMap || {}) as Record<string, unknown>;
+  return toLlmRoundKey(
+    resultMap.llmInvocationId ??
+      nested.llmInvocationId ??
+      record.llmInvocationId
+  );
+}
+
+/**
+ * 正文封口位置：同一轮里正文永远排在本轮第一张工具卡之前，后续轮排在前面所有轮之后。
+ * 只看轮次、不看到达顺序，因此工具帧先到、重复投递、断线重放都不会改变结果。
+ * 没有轮次的行（子 Agent 透传、旧数据）不参与定位，保持原有相对顺序。
+ */
+function findRoundInsertIndex(
+  group: MESSAGE.Task[],
+  roundKey?: number
+): number {
+  if (roundKey === undefined) {
+    return group.length;
+  }
+  for (let index = 0; index < group.length; index += 1) {
+    const item = group[index];
+    // 子 Agent 透传行跟随父卡，不参与父会话的轮次排序。
+    if (resolveParentToolUseId(item)) {
+      continue;
+    }
+    const itemKey = readLlmRoundKey(item);
+    if (itemKey !== undefined && itemKey >= roundKey) {
+      return index;
+    }
+  }
+  return group.length;
+}
+
+/**
+ * 兜底锚点：没有轮次信息的旧数据/旧版本后端，仍按“开段时组内已有几张卡”归位。
+ * 带 llmInvocationId 的行不读它，走 {@link findRoundInsertIndex}。
+ */
+const assistantStreamAnchor = new WeakMap<object, number>();
+
 /**
  * 处理总结阶段的流式增量文本（agent_stream）。
  * 多智能体模式下先写入临时 conclusion，等待最终 result 覆盖。
  */
-/**
- * 助手正文先留在 conclusion，而本轮工具卡会按 tool_call_delta 立即插进时间线。
- * 记录开段时所在组的长度，封口时把正文插回该位置，避免中间回复落到工具卡之后。
- */
-const assistantStreamAnchor = new WeakMap<object, number>();
-
 function handleAgentStreamMessage(
   eventData: MESSAGE.EventData,
   currentChat: CHAT.ChatItem,
@@ -865,6 +935,7 @@ function handleAgentStreamMessage(
   const isFinalSnapshot = Boolean(eventData.resultMap?.isFinal);
   // moreRounds=true：本轮调了工具、循环还会继续（后端 onComplete 时已知 hasToolCalls）。
   const moreRounds = Boolean(eventData.resultMap?.moreRounds);
+  const roundKey = readLlmRoundKey(eventData.resultMap);
 
   let segment = currentChat.conclusion;
   if (!segment || segment.messageType !== "agent_stream") {
@@ -879,6 +950,7 @@ function handleAgentStreamMessage(
       id: eventData.messageId || String(Date.now()),
       result: chunk,
       resultMap: {
+        ...(roundKey !== undefined ? { llmInvocationId: roundKey } : {}),
         taskSummary: chunk,
         fileList: [],
       },
@@ -899,6 +971,9 @@ function handleAgentStreamMessage(
       segment.resultMap = {};
     }
     segment.resultMap.taskSummary = chunk;
+    if (roundKey !== undefined) {
+      segment.resultMap.llmInvocationId = roundKey;
+    }
     segment.finish = true;
     segment.isFinal = true;
     if (moreRounds) {
@@ -944,11 +1019,24 @@ function handleAgentStreamMessage(
           existing.finish = true;
           existing.isFinal = true;
         } else {
-          const anchor = assistantStreamAnchor.get(segment);
-          if (typeof anchor === "number" && anchor >= 0 && anchor <= targetGroup.length) {
-            targetGroup.splice(anchor, 0, sealed);
+          const sealedRoundKey = readLlmRoundKey(sealed) ?? roundKey;
+          if (sealedRoundKey !== undefined) {
+            targetGroup.splice(
+              findRoundInsertIndex(targetGroup, sealedRoundKey),
+              0,
+              sealed
+            );
           } else {
-            targetGroup.push(sealed);
+            const anchor = assistantStreamAnchor.get(segment);
+            if (
+              typeof anchor === "number" &&
+              anchor >= 0 &&
+              anchor <= targetGroup.length
+            ) {
+              targetGroup.splice(anchor, 0, sealed);
+            } else {
+              targetGroup.push(sealed);
+            }
           }
         }
       } else {
@@ -1624,6 +1712,9 @@ function normalizeIncomingToolCallTask(task: MESSAGE.Task): MESSAGE.Task {
     status: status || (isDelta ? "streaming" : status),
     toolName: resultMap.toolName || nested?.toolName,
     toolCallId: resultMap.toolCallId || nested?.toolCallId,
+    toolItemId:
+      (resultMap as { toolItemId?: string }).toolItemId ||
+      (nested as { toolItemId?: string } | undefined)?.toolItemId,
     streamToolKey:
       (resultMap as { streamToolKey?: string }).streamToolKey ||
       (nested as { streamToolKey?: string } | undefined)?.streamToolKey,
@@ -1732,6 +1823,9 @@ export function mergeToolCallStreamingTask(
     streamToolKey:
       (nextMap as { streamToolKey?: string }).streamToolKey ||
       (prevMap as { streamToolKey?: string }).streamToolKey,
+    toolItemId:
+      (nextMap as { toolItemId?: string }).toolItemId ||
+      (prevMap as { toolItemId?: string }).toolItemId,
     argumentsText: mergedArgs || nextMap.argumentsText || prevMap.argumentsText,
     argumentsRaw:
       mergedArgs ||
@@ -1752,7 +1846,7 @@ export function mergeToolCallStreamingTask(
   };
   const terminal =
     Boolean(nextMap.isFinal || next.isFinal) ||
-    ["success", "failed", "cancelled", "error"].includes(mergedStatusKey);
+    TERMINAL_TOOL_STATUSES.has(mergedStatusKey);
   if (terminal) {
     // progress 只属于运行期；终态后不能因为 spread(prevMap) 留下旧进度。
     delete mergedResultMap.progressText;

@@ -9,7 +9,7 @@ import {
 import {
   buildNavigatorItems,
   resolveActiveItemIndex,
-  resolveActiveItemIndexFromVirtualRows,
+  resolveCurrentTurnIndex,
   type VirtualRowPosition,
 } from "@/lib/conversationNavigator";
 import { TurnNavigatorMarks } from "./TurnNavigatorMarks";
@@ -75,9 +75,88 @@ const ConversationTurnNavigator: FC<ConversationTurnNavigatorProps> = ({
   const containerRef = useRef<HTMLElement | null>(null);
   const [visible, setVisible] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
+  /**
+   * 程序化跳转进行中。
+   *
+   * 跳转期间 `activeIndex` 会逐帧变化（虚拟列表逐行滚过），若轨道仍跟随，
+   * 就会每帧发起一次平滑滚动去追一个每帧都在跑的目标 —— 表现为轨道抽搐。
+   */
+  const [isJumping, setIsJumping] = useState(false);
+  /**
+   * 点击后钉住的轮次。
+   *
+   * 会话末尾的最后一轮常常到不了 30% 阅读线，不钉住就会被上一轮抢走。
+   * 只有**读者自己滚动**才解除；程序化跳转产生的 scroll 不算。
+   */
+  const pinnedIndexRef = useRef<number | null>(null);
   const items = useMemo(() => buildNavigatorItems(chats), [chats]);
   /** 会话历史是异步到达的：不足 2 条时 nav 仍要渲染（见下），只是不出刻度。 */
   const hasEnoughItems = items.length >= 2;
+
+  /** 跳转落地检测的句柄；重新跳转时先取消上一轮检测。 */
+  const settleRafRef = useRef<number | null>(null);
+  const settleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const cancelJumpWatch = useCallback(() => {
+    if (settleRafRef.current !== null) {
+      cancelAnimationFrame(settleRafRef.current);
+      settleRafRef.current = null;
+    }
+    if (settleTimerRef.current !== null) {
+      clearTimeout(settleTimerRef.current);
+      settleTimerRef.current = null;
+    }
+  }, []);
+
+  const finishJump = useCallback(() => {
+    cancelJumpWatch();
+    setIsJumping(false);
+  }, [cancelJumpWatch]);
+
+  /**
+   * 找到对话区的真实滚动容器（虚拟列表的祖父节点）。
+   *
+   * 与活跃项判定共用同一段结构约定，两边必须一致。
+   */
+  const resolveScroller = useCallback((): HTMLElement | null => {
+    const area = containerRef.current?.parentElement;
+    const scrollArea = area?.querySelector<HTMLElement>(
+      "[data-virtualized-turns]"
+    );
+    return scrollArea?.parentElement?.parentElement ?? null;
+  }, []);
+
+  /**
+   * 跳转收尾：等滚动位置连续两帧不动，或 900ms 兜底。
+   *
+   * 用 rAF 而不是只靠 `scrollend`：虚拟列表的 `scrollToIndex` 是瞬时的，
+   * 事件可能在监听器挂上之前就已结束；轮询对瞬时与平滑两种跳转都成立。
+   */
+  const watchJumpSettle = useCallback(() => {
+    const scroller = resolveScroller();
+    if (!scroller) {
+      setIsJumping(false);
+      return;
+    }
+    cancelJumpWatch();
+    let lastOffset = scroller.scrollTop;
+    let stableFrames = 0;
+    const step = () => {
+      const offset = scroller.scrollTop;
+      stableFrames = Math.abs(offset - lastOffset) < 1 ? stableFrames + 1 : 0;
+      lastOffset = offset;
+      if (stableFrames >= 2) {
+        finishJump();
+        return;
+      }
+      settleRafRef.current = requestAnimationFrame(step);
+    };
+    settleRafRef.current = requestAnimationFrame(step);
+    settleTimerRef.current = setTimeout(finishJump, 900);
+  }, [cancelJumpWatch, finishJump, resolveScroller]);
+
+  // 卸载时清掉未完成的跳转检测，避免对已卸载组件 setState。
+  useEffect(() => cancelJumpWatch, [cancelJumpWatch]);
 
   // 显隐：按对话区实际宽度（双栏拖拽会改变它）。
   // ⚠️ 这里的 containerRef 依赖「nav 始终被渲染」—— 曾经把 items<2 早退成 null，
@@ -133,12 +212,17 @@ const ConversationTurnNavigator: FC<ConversationTurnNavigatorProps> = ({
         "[data-virtualized-header-slot]"
       );
       const headerHeight = headerSlot?.offsetHeight ?? 0;
-      const next = resolveActiveItemIndexFromVirtualRows(
+      // 内容高也要扣掉 header，才能和「已扣 header 的偏移」放在同一坐标系比较。
+      const contentHeight = Math.max(
+        1,
+        scroller.scrollHeight - headerHeight
+      );
+      const next = resolveCurrentTurnIndex(
         rows ?? [],
         Math.max(0, scroller.scrollTop - headerHeight),
         scroller.clientHeight,
-        // 流式最后一轮常驻在虚拟区之后，索引 = items.length - 1。
-        { liveTailIndex: items.length - 1 }
+        contentHeight,
+        items.length
       );
       if (next !== undefined) {
         setActiveIndex(next);
@@ -153,6 +237,9 @@ const ConversationTurnNavigator: FC<ConversationTurnNavigatorProps> = ({
     };
 
     const sync = () => {
+      if (pinnedIndexRef.current !== null) {
+        return;
+      }
       if (virtualRowsRef.current && virtualRowsRef.current.length > 0) {
         syncVirtual();
         return;
@@ -201,11 +288,44 @@ const ConversationTurnNavigator: FC<ConversationTurnNavigatorProps> = ({
     };
   }, [items.length]);
 
+  /** 读者自己滚动（滚轮 / 触摸 / 滚动键）才解除钉住。 */
+  useEffect(() => {
+    const scroller = resolveScroller();
+    if (!scroller) {
+      return;
+    }
+    const controller = new AbortController();
+    const { signal } = controller;
+    const release = () => {
+      pinnedIndexRef.current = null;
+    };
+    scroller.addEventListener("wheel", release, { signal, passive: true });
+    scroller.addEventListener("touchmove", release, { signal, passive: true });
+    scroller.addEventListener(
+      "keydown",
+      (event) => {
+        if (
+          ["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "].includes(
+            event.key
+          )
+        ) {
+          release();
+        }
+      },
+      { signal }
+    );
+    return () => controller.abort();
+  }, [items.length, resolveScroller]);
+
   const handleJump = useCallback(
     (index: number) => {
       // 先解锁吸底，否则跳转后 StickToBottom 可能立刻把视口拉回底部。
       onBeforeJump?.();
       setActiveIndex(index);
+      pinnedIndexRef.current = index;
+      // 连点重定向：直接改目标，不排队；同时续期「跳转中」状态。
+      setIsJumping(true);
+      watchJumpSettle();
 
       // 虚拟化模式：目标轮次很可能没挂载，必须让虚拟列表滚动到那一行。
       if (onJumpToIndex) {
@@ -229,7 +349,7 @@ const ConversationTurnNavigator: FC<ConversationTurnNavigatorProps> = ({
         block: "start",
       });
     },
-    [onBeforeJump, onJumpToIndex]
+    [onBeforeJump, onJumpToIndex, watchJumpSettle]
   );
 
   // nav 无条件渲染（ref 必须始终挂载，宽度测量才有效）；不足 2 条时不渲染刻度
@@ -253,6 +373,7 @@ const ConversationTurnNavigator: FC<ConversationTurnNavigatorProps> = ({
         <TurnNavigatorMarks
           items={items}
           activeIndex={activeIndex}
+          isJumping={isJumping}
           onJump={handleJump}
         />
       ) : null}

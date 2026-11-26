@@ -1206,6 +1206,44 @@ describe("Todo（session_tasks）不切断执行步骤组", () => {
     expect(groups[0].type === "group" && groups[0].group.stepCount).toBe(2);
   });
 
+  it("同一工具的多帧只计一个步骤", () => {
+    const chat = createChat({
+      tasks: workGroup([
+        tool({
+          id: "bash-call",
+          messageType: "tool_call",
+          messageTime: "1714041601000",
+          resultMap: {
+            toolName: "Bash",
+            toolCallId: "call-bash-1",
+            status: "running",
+          },
+        }),
+        tool({
+          id: "bash-result",
+          messageType: "tool_result",
+          messageTime: "1714041602000",
+          resultMap: {
+            toolName: "Bash",
+            toolCallId: "call-bash-1",
+            status: "failed",
+            errorMsg: "script failed",
+          },
+        }),
+      ]),
+    });
+
+    const model = deriveAgentProcessModel({
+      chat,
+      isPlanSolve: false,
+      nowMs: BASE_TIME_MS + 10_000,
+    });
+    const group = model.groups[0];
+
+    expect(group.stepCount).toBe(1);
+    expect(group.title).toBe("执行了 1 个步骤");
+  });
+
   it("只有 Todo 没有工具时不产生「执行了 0 个步骤」标题", () => {
     const chat = createChat({
       tasks: workGroup([makeTodo("todo1", "1714041601000")]),

@@ -214,19 +214,43 @@ function resolveStepId(tool: CHAT.Task): string {
   return (
     tool.id ||
     tool.messageId ||
-    resolveToolCallId(tool) ||
+    resolveRawToolCallId(tool) ||
     `${tool.messageType || "step"}:${tool.taskId || "anonymous"}`
   );
 }
 
-function resolveToolCallId(tool: CHAT.Task): string {
+function resolveRawToolCallId(tool: CHAT.Task): string {
   const resultMap = (tool.resultMap || {}) as Record<string, unknown>;
   const nested = (resultMap.resultMap || {}) as Record<string, unknown>;
   return asText(
     resultMap.toolCallId ||
       nested.toolCallId ||
-      tool.toolResult?.toolName
+      tool.toolResult?.toolCallId
   );
+}
+
+/**
+ * 步骤去重身份。
+ *
+ * 子 Agent 派发/续跑卡没有 `toolCallId`，但 `messageId` 会随终态包变化；
+ * 这里改用 session/tool 身份，避免一次派发被算成两步。普通工具仍按
+ * `toolCallId`，实时 delta 与终态才能合并成一步。
+ */
+export function resolveStepToolIdentity(tool: CHAT.Task): string {
+  if (isSubAgentParentTask(tool)) {
+    const resultMap = (tool.resultMap || {}) as Record<string, unknown>;
+    const nested = (resultMap.resultMap || {}) as Record<string, unknown>;
+    return asText(
+      nested.childSessionId ||
+        resultMap.childSessionId ||
+        nested.childRequestId ||
+        resultMap.childRequestId ||
+        nested.subAgentId ||
+        resultMap.subAgentId ||
+        resolveRawToolCallId(tool)
+    );
+  }
+  return resolveRawToolCallId(tool);
 }
 
 /**
@@ -836,7 +860,11 @@ export function segmentProcessSteps(
         isSessionNoticeTask(step.tool)
     );
     // 只有会话通知、没有真实工具时，不输出「执行了 0 个步骤」这种空标题。
-    const displayCount = executables.length;
+    // 同一工具的流式帧和终态帧可能都留在 buffer 里，按调用身份去重后再计数；
+    // 没有身份的旧数据才退回逐行计数。
+    const displayCount = new Set(
+      executables.map((step) => resolveStepToolIdentity(step.tool) || step.id)
+    ).size;
     // 仅按组内步骤是否仍在执行判定 active，避免整轮 loading 期间步骤组无法折叠
     const active =
       Boolean(forceActive) || ordered.some((step) => step.active);

@@ -135,6 +135,46 @@ describe("流式工具参数", () => {
     expect(taskList).toHaveLength(1);
     expect(resolveTaskToolArg(taskList[0])).toContain("print(123)");
   });
+
+  it("responses itemId 把重复分片合并为同一张 Search 卡", () => {
+    const currentChat = {
+      sessionId: "session-stream-item",
+      requestId: "req-stream-item",
+      query: "搜索",
+      files: [],
+      forceStop: false,
+      loading: true,
+      tasks: [],
+      timeline: [],
+      multiAgent: { tasks: [] },
+    } as CHAT.ChatItem;
+
+    const frame = (messageId: string, args: string, callId?: string) =>
+      ({
+        messageType: "task",
+        messageId,
+        taskId: "task-stream-item",
+        taskOrder: 1,
+        messageOrder: 1,
+        resultMap: {
+          messageType: "tool_call_delta",
+          status: "streaming",
+          toolName: "Search",
+          toolItemId: "fc_search_1",
+          ...(callId ? { toolCallId: callId } : {}),
+          streamToolKey: messageId,
+          argumentsText: args,
+          argumentsRaw: args,
+          argsStreaming: true,
+        },
+      }) as unknown as MESSAGE.EventData;
+
+    combineData(frame("stream-a", '{"query":"混元4flash'), currentChat);
+    combineData(frame("stream-b", '{"query":"混元4flash 免费 截止 时间"}', "call-search-1"), currentChat);
+
+    expect(currentChat.multiAgent.tasks).toHaveLength(1);
+    expect(currentChat.multiAgent.tasks[0]).toHaveLength(1);
+  });
 });
 
 describe("Plan mode 进入事件", () => {
@@ -3821,6 +3861,187 @@ describe("React 循环真实帧序列：中间回复必须夹在工具之间", (
   });
 });
 
+describe("实时轮次归位：到达顺序不影响正文与工具的相对位置", () => {
+  const streamFrame = (
+    content: string,
+    options: {
+      messageId: string;
+      round?: number;
+      moreRounds?: boolean;
+      taskId?: string;
+    }
+  ) =>
+    ({
+      messageType: "task",
+      messageId: options.messageId,
+      taskId: options.taskId || "t1",
+      taskOrder: 1,
+      messageOrder: 1,
+      resultMap: {
+        requestId: "req-round",
+        messageId: options.messageId,
+        messageType: "agent_stream",
+        messageTime: "1714041609000",
+        isFinal: true,
+        finish: true,
+        moreRounds: options.moreRounds ?? true,
+        ...(options.round !== undefined
+          ? { llmInvocationId: options.round }
+          : {}),
+        result: content,
+      },
+    }) as unknown as MESSAGE.EventData;
+
+  const toolFrame = (
+    name: string,
+    toolCallId: string,
+    options: { round?: number; taskId?: string } = {}
+  ) =>
+    ({
+      messageType: "task",
+      messageId: toolCallId,
+      taskId: options.taskId || "t1",
+      taskOrder: 1,
+      messageOrder: 1,
+      toolResult: { toolName: name },
+      resultMap: {
+        requestId: "req-round",
+        messageId: toolCallId,
+        messageType: "tool_call",
+        messageTime: "1714041610000",
+        isFinal: true,
+        finish: true,
+        toolCallId,
+        toolName: name,
+        toolResult: { toolName: name },
+        resultMap: { toolName: name },
+        ...(options.round !== undefined
+          ? { llmInvocationId: options.round }
+          : {}),
+      },
+    }) as unknown as MESSAGE.EventData;
+
+  const createChat = () =>
+    ({
+      sessionId: "session-round",
+      requestId: "req-round",
+      query: "做个界面",
+      files: [],
+      forceStop: false,
+      loading: true,
+      tasks: [],
+      timeline: [],
+      multiAgent: { tasks: [] },
+    }) as CHAT.ChatItem;
+
+  const flowOf = (chat: CHAT.ChatItem) =>
+    (handleTaskData(chat, false, chat.multiAgent).currentChat.tasks || [])
+      .flat()
+      .flatMap((container) => container.children || [])
+      .map((row) =>
+        row.messageType === "agent_stream"
+          ? `reply:${row.result}`
+          : row.messageType === "tool_call"
+            ? `tool:${row.toolResult?.toolName}`
+            : row.messageType
+      );
+
+  it("工具帧先到、正文后到，正文仍回到本轮工具之前", () => {
+    const chat = createChat();
+    combineData(toolFrame("Write", "c1", { round: 5 }), chat);
+    combineData(toolFrame("Read", "c2", { round: 5 }), chat);
+    combineData(streamFrame("R1", { messageId: "r1", round: 5 }), chat);
+
+    expect(flowOf(chat)).toEqual(["reply:R1", "tool:Write", "tool:Read"]);
+  });
+
+  it("两轮都先到工具、后到正文时，正文仍各自回到本轮开头", () => {
+    const chat = createChat();
+    combineData(toolFrame("Write", "c1", { round: 5 }), chat);
+    combineData(toolFrame("Read", "c2", { round: 5 }), chat);
+    combineData(toolFrame("Edit", "c3", { round: 6 }), chat);
+    combineData(toolFrame("Bash", "c4", { round: 6 }), chat);
+    combineData(streamFrame("R1", { messageId: "r1", round: 5 }), chat);
+    combineData(streamFrame("R2", { messageId: "r2", round: 6 }), chat);
+
+    expect(flowOf(chat)).toEqual([
+      "reply:R1",
+      "tool:Write",
+      "tool:Read",
+      "reply:R2",
+      "tool:Edit",
+      "tool:Bash",
+    ]);
+
+    // 步骤分组不能被错位的正文合并成一组。
+    const model = deriveAgentProcessModel({
+      chat,
+      isPlanSolve: false,
+      nowMs: 0,
+    });
+    expect(
+      model.segments
+        .filter((segment) => segment.type === "group")
+        .map((segment) =>
+          segment.type === "group" ? segment.group.stepCount : 0
+        )
+    ).toEqual([2, 2]);
+  });
+
+  it("重复投递的正文快照与工具帧只保留一行", () => {
+    const chat = createChat();
+    const reply = streamFrame("R1", { messageId: "r1", round: 5 });
+    const tool = toolFrame("Write", "c1", { round: 5 });
+    combineData(reply, chat);
+    combineData(tool, chat);
+    combineData(reply, chat);
+    combineData(tool, chat);
+
+    expect(flowOf(chat)).toEqual(["reply:R1", "tool:Write"]);
+  });
+
+  it("工具参数帧与成功帧合并后仍保留轮次，正文插在合并后的卡片之前", () => {
+    const chat = createChat();
+    const delta = {
+      messageType: "task",
+      messageId: "stream:c1",
+      taskId: "t1",
+      messageOrder: 1,
+      taskOrder: 1,
+      resultMap: {
+        messageType: "tool_call_delta",
+        status: "streaming",
+        toolName: "Write",
+        toolCallId: "c1",
+        streamToolKey: "stream:c1",
+        argsStreaming: true,
+        resultMap: {
+          messageType: "tool_call_delta",
+          status: "streaming",
+          toolName: "Write",
+          toolCallId: "c1",
+          streamToolKey: "stream:c1",
+          llmInvocationId: 5,
+        },
+      },
+    } as unknown as MESSAGE.EventData;
+
+    combineData(delta, chat);
+    combineData(toolFrame("Write", "c1", { round: 5 }), chat);
+    combineData(streamFrame("R1", { messageId: "r1", round: 5 }), chat);
+
+    expect(flowOf(chat)).toEqual(["reply:R1", "tool:Write"]);
+  });
+
+  it("没有轮次信息时退回原有追加顺序，不猜位置", () => {
+    const chat = createChat();
+    combineData(toolFrame("Write", "c1"), chat);
+    combineData(streamFrame("R1", { messageId: "r1" }), chat);
+
+    expect(flowOf(chat)).toEqual(["tool:Write", "reply:R1"]);
+  });
+});
+
 describe("mergeToolCallStreamingTask", () => {
   const tool = (
     resultMap: Record<string, unknown>,
@@ -3931,6 +4152,24 @@ describe("mergeToolCallStreamingTask", () => {
     );
     expect(merged.resultMap?.progressText).toBeUndefined();
     expect(merged.resultMap?.progressPercent).toBeUndefined();
+  });
+
+  it("超时与取消属于终态，合并后清掉旧进度", () => {
+    for (const terminalStatus of ["timeout", "cancelled", "canceled", "stopped"]) {
+      const running = tool({
+        status: "running",
+        progressText: "处理中",
+        progressPercent: 40,
+      });
+      const merged = mergeToolCallStreamingTask(
+        running,
+        tool({ status: terminalStatus })
+      );
+
+      expect(merged.resultMap?.status).toBe(terminalStatus);
+      expect(merged.resultMap?.progressText).toBeUndefined();
+      expect(merged.resultMap?.progressPercent).toBeUndefined();
+    }
   });
 });
 

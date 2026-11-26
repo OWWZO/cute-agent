@@ -3,12 +3,20 @@ import { describe, expect, it } from "vitest";
 import {
   ASSISTANT_RUNNING_PREVIEW,
   DEFAULT_MAX_PREVIEW_CHARS,
+  TICK_ACTIVE_RATIO,
+  TICK_FALLOFF_ROWS,
+  TICK_RAIL_PAD_PX,
+  TICK_REST_RATIO,
+  TICK_ROW_HEIGHT_PX,
   buildNavigatorItems,
   buildPreviewText,
   resolveActiveItemIndex,
-  resolveActiveItemIndexFromVirtualRows,
-  resolveBarVisualState,
+  resolveCurrentTurnIndex,
   resolveMarkWindow,
+  resolvePointerRow,
+  resolveTickCenter,
+  resolveTickScale,
+  toContainerY,
   type VirtualRowPosition,
 } from "./conversationNavigator";
 
@@ -122,32 +130,84 @@ describe("resolveMarkWindow", () => {
   });
 });
 
-describe("resolveBarVisualState", () => {
-  it("焦点项 peak：scaleX 2.6 / opacity 1", () => {
-    expect(resolveBarVisualState(3, 3)).toEqual({
-      colorTone: "focus",
-      opacity: 1,
-      scaleX: 2.6,
-      tone: "peak",
-    });
+describe("resolveTickScale", () => {
+  it("指针正对刻度：满长 1", () => {
+    expect(resolveTickScale(3, 3, undefined)).toBe(1);
   });
 
-  it("距离 1 / 2 / 更远逐级衰减", () => {
-    expect(resolveBarVisualState(4, 3).scaleX).toBe(1.7);
-    expect(resolveBarVisualState(4, 3).opacity).toBe(0.86);
-    expect(resolveBarVisualState(5, 3).scaleX).toBe(1.25);
-    expect(resolveBarVisualState(5, 3).opacity).toBe(0.72);
-    expect(resolveBarVisualState(9, 3).scaleX).toBe(1);
-    expect(resolveBarVisualState(9, 3).opacity).toBe(0.58);
+  it("按余弦在小数行距上连续衰减", () => {
+    // d = 1   → (1 + cos(π/3)) / 2 = 0.75 → 1/3 + 2/3 * 0.75 = 0.8333
+    expect(resolveTickScale(4, 3, undefined)).toBeCloseTo(0.8333, 4);
+    // d = 1.5 → (1 + cos(π/2)) / 2 = 0.5  → 1/3 + 2/3 * 0.5  = 0.6667
+    expect(resolveTickScale(3, 1.5, undefined)).toBeCloseTo(0.6667, 4);
+    // d = 3   → (1 + cos(π)) / 2 = 0     → 静息 1/3
+    expect(resolveTickScale(6, 3, undefined)).toBeCloseTo(TICK_REST_RATIO, 6);
   });
 
-  it("无焦点时全部 idle", () => {
-    expect(resolveBarVisualState(0, undefined)).toEqual({
-      colorTone: "muted",
-      opacity: 0.58,
-      scaleX: 1,
-      tone: "idle",
-    });
+  it("超过衰减半径恒为静息值", () => {
+    expect(resolveTickScale(9, 3, undefined)).toBeCloseTo(TICK_REST_RATIO, 6);
+    expect(resolveTickScale(0, 100, undefined)).toBeCloseTo(TICK_REST_RATIO, 6);
+    expect(TICK_FALLOFF_ROWS).toBe(3);
+  });
+
+  it("无指针时全部静息", () => {
+    expect(resolveTickScale(0, undefined, undefined)).toBeCloseTo(
+      TICK_REST_RATIO,
+      6
+    );
+  });
+
+  it("当前轮不低于 2/3，且不被更近的指针压下去", () => {
+    expect(resolveTickScale(5, 9, 5)).toBeCloseTo(TICK_ACTIVE_RATIO, 6);
+    expect(resolveTickScale(5, 5, 5)).toBe(1);
+  });
+});
+
+describe("resolvePointerRow", () => {
+  it("行中心对应整数行号", () => {
+    const rowHeight = TICK_ROW_HEIGHT_PX;
+    const railTop = 100;
+    // 第 0 行中心 = pad + rowHeight / 2
+    const clientY = railTop + TICK_RAIL_PAD_PX + rowHeight / 2;
+    expect(resolvePointerRow(clientY, railTop, 0, rowHeight)).toBe(0);
+    const second = railTop + TICK_RAIL_PAD_PX + rowHeight * 1.5;
+    expect(resolvePointerRow(second, railTop, 0, rowHeight)).toBe(1);
+  });
+
+  it("行边界得到 .5", () => {
+    const rowHeight = TICK_ROW_HEIGHT_PX;
+    const clientY = 100 + TICK_RAIL_PAD_PX + rowHeight;
+    expect(resolvePointerRow(clientY, 100, 0, rowHeight)).toBe(0.5);
+  });
+
+  it("scrollTop 参与内容坐标换算", () => {
+    const rowHeight = TICK_ROW_HEIGHT_PX;
+    const clientY = 100 + TICK_RAIL_PAD_PX + rowHeight * 1.5;
+    const atTop = resolvePointerRow(clientY, 100, 0, rowHeight);
+    // 轨道向下滚一行，同一屏幕位置指向的刻度就后移一行。
+    const scrolled = resolvePointerRow(clientY, 100, rowHeight, rowHeight);
+    expect(scrolled - atTop).toBe(1);
+  });
+});
+
+describe("resolveTickCenter", () => {
+  it("首行中心含内边距", () => {
+    expect(resolveTickCenter(0, TICK_ROW_HEIGHT_PX)).toBe(
+      TICK_RAIL_PAD_PX + TICK_ROW_HEIGHT_PX / 2
+    );
+  });
+
+  it("逐行等差", () => {
+    const first = resolveTickCenter(2, 24);
+    const second = resolveTickCenter(3, 24);
+    expect(second - first).toBe(24);
+  });
+});
+
+describe("toContainerY", () => {
+  it("扣掉 scrollTop，是唯一的内容→容器换算", () => {
+    expect(toContainerY(100, 30)).toBe(70);
+    expect(toContainerY(20, 0)).toBe(20);
   });
 });
 
@@ -165,54 +225,37 @@ describe("resolveActiveItemIndex", () => {
   });
 });
 
-describe("resolveActiveItemIndexFromVirtualRows", () => {
-  // 虚拟化后离屏轮次没有 DOM，导航轨必须能只凭行位置 + 滚动偏移定位。
+describe("resolveCurrentTurnIndex", () => {
+  // 阅读线 = 视口顶 + 视口高 × 30%
   const rows: VirtualRowPosition[] = [
-    {
-      index: 0,
-      start: 0,
-      size: 100,
-    },
-    {
-      index: 1,
-      start: 100,
-      size: 200,
-    },
-    {
-      index: 2,
-      start: 300,
-      size: 400,
-    },
+    { index: 3, start: 0, size: 100 },
+    { index: 4, start: 100, size: 100 },
+    { index: 5, start: 200, size: 100 },
+    { index: 6, start: 300, size: 100 },
   ];
 
-  it("挑与视口重叠且起点离视口顶部最近的行", () => {
-    // 视口 0-500：三行都重叠，起点 0 最近 → 第 0 行。
-    expect(resolveActiveItemIndexFromVirtualRows(rows, 0, 500)).toBe(0);
-    // 视口 150-650：第 0 行（0-100）已滚出，第 1 行起点 100 < 150 → 距离 0。
-    expect(resolveActiveItemIndexFromVirtualRows(rows, 150, 500)).toBe(1);
-    // 视口 350-850：只剩第 2 行（300-700）重叠。
-    expect(resolveActiveItemIndexFromVirtualRows(rows, 350, 500)).toBe(2);
+  it("取最后一个顶部越过阅读线的轮次", () => {
+    // 视口 500，30% = 150 → 越过 150 的行是 start=100（index 4）
+    expect(resolveCurrentTurnIndex(rows, 0, 500, 1000, 10)).toBe(4);
   });
 
-  it("行起点在视口之后时按距离取最近", () => {
-    expect(resolveActiveItemIndexFromVirtualRows(rows, 250, 500)).toBe(1);
+  it("滚动后按偏移同步前移", () => {
+    // 偏移 200，阅读线 = 200 + 150 = 350 → index 6
+    expect(resolveCurrentTurnIndex(rows, 200, 500, 1000, 10)).toBe(6);
   });
 
-  it("无重叠行时回退到 live tail 索引", () => {
-    expect(
-      resolveActiveItemIndexFromVirtualRows(rows, 5000, 500, { liveTailIndex: 3 })
-    ).toBe(3);
+  it("滚到底直接取最后一轮", () => {
+    expect(resolveCurrentTurnIndex(rows, 500, 500, 1000, 10)).toBe(9);
   });
 
-  it("空行列表直接返回 live tail 索引", () => {
-    expect(
-      resolveActiveItemIndexFromVirtualRows([], 0, 500, { liveTailIndex: 5 })
-    ).toBe(5);
-    expect(resolveActiveItemIndexFromVirtualRows([], 0, 500)).toBeUndefined();
+  it("阅读线在第一可见行之前时回退到前一行", () => {
+    const laterRows: VirtualRowPosition[] = [{ index: 7, start: 600, size: 100 }];
+    expect(resolveCurrentTurnIndex(laterRows, 0, 100, 1000, 10)).toBe(6);
   });
 
-  it("视口高度退化时不崩：仍取与起点重叠的第一行", () => {
-    // scrollTop=100 时行 0(0-100) 与行 1(100-300) 都贴着起点，距离为 0，取在前的行 0。
-    expect(resolveActiveItemIndexFromVirtualRows(rows, 100, 0)).toBe(0);
+  it("边界：空会话 / 空行", () => {
+    expect(resolveCurrentTurnIndex(rows, 0, 500, 1000, 0)).toBeUndefined();
+    expect(resolveCurrentTurnIndex([], 0, 500, 1000, 4)).toBeUndefined();
   });
 });
+

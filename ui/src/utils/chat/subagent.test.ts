@@ -198,7 +198,7 @@ describe("subagent display", () => {
       description: "制作交互式 HTML",
       agentType: "general-purpose",
       run_in_background: true,
-      message: "后台子 Agent 已启动。用 TaskOutput 取结果",
+      message: "后台子 Agent 已启动。用 SendMessage 继续或等待完成通知",
     });
     const parsed = parseAgentObservation(receipt);
     expect(parsed.status).toBe("running");

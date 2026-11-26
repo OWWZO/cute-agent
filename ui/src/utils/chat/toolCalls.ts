@@ -231,6 +231,9 @@ export function resolveToolCallStreamKey(
     ? (resultMap.resultMap as Record<string, unknown>)
     : {};
   return pickFirstText(
+    resultMap.toolItemId && `item:${resultMap.toolItemId}`,
+    nested.toolItemId && `item:${nested.toolItemId}`,
+    record.toolItemId && `item:${record.toolItemId}`,
     resultMap.streamToolKey,
     nested.streamToolKey,
     record.streamToolKey,

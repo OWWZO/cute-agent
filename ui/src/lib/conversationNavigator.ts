@@ -20,15 +20,24 @@ export interface ConversationNavigatorItem {
   isRunning: boolean;
 }
 
-export type NavigatorBarTone = "idle" | "mid" | "near" | "peak";
-export type NavigatorBarColorTone = "focus" | "muted";
+/** 刻度行的行高（px）。粗指针设备按 WCAG 2.2 放大到 32px。 */
+export const TICK_ROW_HEIGHT_PX = 24;
+export const TICK_ROW_HEIGHT_COARSE_PX = 32;
 
-export interface NavigatorBarVisualState {
-  colorTone: NavigatorBarColorTone;
-  opacity: number;
-  scaleX: number;
-  tone: NavigatorBarTone;
-}
+/** 轨道内容上下各留的内边距（px）。 */
+export const TICK_RAIL_PAD_PX = 16;
+
+/** 刻度满长（px）。scaleX = 1 时对应这个长度。 */
+export const TICK_LENGTH_PX = 24;
+
+/** 静息比例：指针远离时缩到 1/3（8px）。 */
+export const TICK_REST_RATIO = 1 / 3;
+
+/** 当前轮的下限比例：任何情况下不低于 2/3（16px）。 */
+export const TICK_ACTIVE_RATIO = 2 / 3;
+
+/** 余弦衰减半径（行）：3 行之外完全回到静息。 */
+export const TICK_FALLOFF_ROWS = 3;
 
 export const DEFAULT_MAX_PREVIEW_CHARS = 220;
 export const DEFAULT_MAX_PREVIEW_PARAGRAPHS = 2;
@@ -151,30 +160,66 @@ export function buildNavigatorItems(
 }
 
 /**
- * 刻度视觉状态：距焦点越近越粗越长。
+ * 第 `index` 根刻度在轨道内容坐标系中的中心 y（px）。
  *
- * 数值照抄 ZCode（peak 2.6 / near 1.7 / mid 1.25 / idle 1.0，
- * opacity 1 / .86 / .72 / .58），不要「优化」成别的曲线。
+ * 内容坐标 = 不含 `scrollTop` 的坐标系，首个刻度行从 `pad` 开始。
  */
-export function resolveBarVisualState(
-  itemIndex: number,
-  visualFocusItemIndex: number | undefined
-): NavigatorBarVisualState {
-  if (visualFocusItemIndex === undefined) {
-    return { colorTone: "muted", opacity: 0.58, scaleX: 1, tone: "idle" };
-  }
+export function resolveTickCenter(
+  index: number,
+  rowHeight: number,
+  pad: number = TICK_RAIL_PAD_PX
+): number {
+  return pad + index * rowHeight + rowHeight / 2;
+}
 
-  const distance = Math.abs(itemIndex - visualFocusItemIndex);
-  if (distance === 0) {
-    return { colorTone: "focus", opacity: 1, scaleX: 2.6, tone: "peak" };
+/**
+ * 指针在轨道内容坐标系中的小数行号。
+ *
+ * 减 0.5 让「行中心」对应整数行号；**必须用小数**，按行取整会造成
+ * 「跨行跳变、行内静止」。
+ */
+export function resolvePointerRow(
+  clientY: number,
+  railTop: number,
+  scrollTop: number,
+  rowHeight: number,
+  pad: number = TICK_RAIL_PAD_PX
+): number {
+  const contentY = clientY - railTop + scrollTop;
+  return (contentY - pad) / rowHeight - 0.5;
+}
+
+/** 内容坐标 → 容器坐标：全项目唯一的减法，卡片定位只走这里。 */
+export function toContainerY(contentY: number, scrollTop: number): number {
+  return contentY - scrollTop;
+}
+
+/**
+ * 刻度长度比例（用于 `transform: scaleX()`）。
+ *
+ * 由**指针的小数行号**驱动：`d` 是到指针所在位置的行距离，
+ * `(1 + cos(π · min(d / 3, 1))) / 2` 在 3 行内平滑衰减到 0，
+ * 行距 3 之外恒为静息 `1/3`。
+ *
+ * 当前轮额外取 `max(scale, 2/3)`（16px），保证指针在别处时
+ * 仍能靠长度而非只靠颜色辨认。
+ */
+export function resolveTickScale(
+  index: number,
+  pointerRow: number | undefined,
+  activeIndex: number | undefined
+): number {
+  let scale = TICK_REST_RATIO;
+  if (pointerRow !== undefined && Number.isFinite(pointerRow)) {
+    const distance = Math.abs(index - pointerRow);
+    const weight =
+      (1 + Math.cos(Math.PI * Math.min(distance / TICK_FALLOFF_ROWS, 1))) / 2;
+    scale = TICK_REST_RATIO + (1 - TICK_REST_RATIO) * weight;
   }
-  if (distance === 1) {
-    return { colorTone: "muted", opacity: 0.86, scaleX: 1.7, tone: "near" };
+  if (index === activeIndex) {
+    scale = Math.max(scale, TICK_ACTIVE_RATIO);
   }
-  if (distance === 2) {
-    return { colorTone: "muted", opacity: 0.72, scaleX: 1.25, tone: "mid" };
-  }
-  return { colorTone: "muted", opacity: 0.58, scaleX: 1, tone: "idle" };
+  return scale;
 }
 
 /**
@@ -210,48 +255,43 @@ export interface VirtualRowPosition {
 }
 
 /**
- * 虚拟化后的活跃项：不依赖 DOM。
+ * 按「阅读线」判定当前轮。
  *
- * 虚拟列表只挂载视口附近的行，离屏轮次没有 DOM 可量 —— 所以改用
- * 「行在滚动内容中的 start/size」+ 当前滚动偏移来算，逻辑对齐 ZCode
- * `resolveConversationTurnNavigatorActiveUnitIndex`：挑出与视口重叠、
- * 且起点离视口顶部最近的那一行。
+ * 阅读线 = 视口顶 + 视口高 × 30%。取**最后一个顶部越过阅读线**的轮次；
+ * 滚到内容底部时直接取最后一轮 —— 会话末尾那一轮常常到不了 30% 线，
+ * 不这样兜底就会永远显示倒数第二轮。
  *
- * `liveTailIndex` 是常驻挂载的流式最后一轮（不参与虚拟化），它总在内容末尾。
+ * `rows` 只需包含当前已挂载的行（虚拟窗口内），因为阅读线一定落在窗口内；
+ * 若阅读线在第一可见行之上，则回退到它的前一行。
  */
-export function resolveActiveItemIndexFromVirtualRows(
+export function resolveCurrentTurnIndex(
   rows: readonly VirtualRowPosition[],
   scrollOffset: number,
   viewportHeight: number,
-  options?: { liveTailIndex?: number }
+  contentHeight: number,
+  itemCount: number
 ): number | undefined {
+  if (itemCount <= 0) {
+    return undefined;
+  }
+  const safeViewport = Math.max(1, viewportHeight);
+  if (scrollOffset + safeViewport >= contentHeight - 1) {
+    return itemCount - 1;
+  }
   if (rows.length === 0) {
-    return options?.liveTailIndex;
+    return undefined;
   }
 
-  const viewportStart = Math.max(0, scrollOffset);
-  const viewportEnd = viewportStart + Math.max(1, viewportHeight);
-
-  let activeIndex: number | undefined;
-  let activeDistance = Number.POSITIVE_INFINITY;
-
+  const readLine = Math.max(0, scrollOffset) + safeViewport * 0.3;
+  let current: number | undefined;
   for (const row of rows) {
-    const rowStart = Math.max(0, row.start);
-    const rowEnd = rowStart + Math.max(1, row.size);
-    if (rowEnd < viewportStart || rowStart > viewportEnd) {
-      continue;
-    }
-    const distanceToViewportStart =
-      rowStart <= viewportStart ? 0 : rowStart - viewportStart;
-    if (distanceToViewportStart < activeDistance) {
-      activeIndex = row.index;
-      activeDistance = distanceToViewportStart;
+    if (row.start <= readLine) {
+      current = row.index;
     }
   }
-
-  // 视口完全落在 live tail 上（流式最后一轮比视口还高）时，活跃项就是它。
-  if (activeIndex === undefined && options?.liveTailIndex !== undefined) {
-    return options.liveTailIndex;
+  if (current !== undefined) {
+    return current;
   }
-  return activeIndex;
+  return Math.max(0, rows[0].index - 1);
 }
+
