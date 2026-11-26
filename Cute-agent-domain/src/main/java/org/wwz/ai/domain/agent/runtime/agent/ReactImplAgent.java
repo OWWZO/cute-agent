@@ -134,6 +134,9 @@ public class ReactImplAgent extends ReActAgent {
                     )
             );
 
+            if (response == null) {
+                throw new IllegalStateException("LLM askTool returned null response");
+            }
             applyOutputTruncation(response);
 
             if (!Boolean.TRUE.equals(context.getIsStream())) {

@@ -53,8 +53,12 @@ public class OpenUiCatalogLoadStateStore {
     }
 
     public void persist(AgentContext agentContext, String version) {
-        if (agentContext == null || StringUtils.isBlank(version)
-                || !hasStoreIdentity(agentContext)) {
+        if (agentContext == null || !hasStoreIdentity(agentContext)) {
+            return;
+        }
+        if (StringUtils.isBlank(version)) {
+            // 空快照必须删掉旧 JSON，否则下一轮 hydrate 会把上一轮的状态读回来。
+            clearPersisted(agentContext.getWorkspaceRoot(), agentContext.getSessionId());
             return;
         }
         Path storeFile = storeFile(agentContext);

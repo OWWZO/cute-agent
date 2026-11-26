@@ -22,6 +22,9 @@ public class CodeExecutionToolSchemaTest {
         Assert.assertTrue(properties.containsKey("intent"));
         Assert.assertTrue(properties.containsKey("source"));
         Assert.assertTrue(properties.containsKey("workspaceFile"));
+        Assert.assertEquals(
+                java.util.Set.of("intent", "source", "workspaceFile", "timeoutSeconds"),
+                properties.keySet());
         Assert.assertEquals(List.of("intent"), params.get("required"));
     }
 

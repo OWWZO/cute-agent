@@ -624,15 +624,21 @@ final class ToolExecutionPipeline {
 
     /** 正文已经承认失败时，status=SUCCESS 不能继续把工具洗白。 */
     static String toolFailureSignal(Object data, String rawText) {
+        return toolFailureSignal(data, rawText, true);
+    }
+
+    private static String toolFailureSignal(Object data, String rawText, boolean topLevel) {
         if (data instanceof Map<?, ?> map) {
             if (Boolean.FALSE.equals(map.get("ok"))) {
                 return "tool result ok=false";
             }
-            if (is403Status(map.get("status"))) {
+            // 只有最外层的 status 才代表本次调用；抓网页/搜索返回体里的 status:403
+            // 是被抓到的数据，不能当成工具失败。
+            if (topLevel && is403Status(map.get("status"))) {
                 return "tool result reports HTTP 403";
             }
             for (Object value : map.values()) {
-                String nested = toolFailureSignal(value, null);
+                String nested = toolFailureSignal(value, null, false);
                 if (nested != null) {
                     return nested;
                 }
@@ -641,7 +647,7 @@ final class ToolExecutionPipeline {
         }
         if (data instanceof Iterable<?> values) {
             for (Object value : values) {
-                String nested = toolFailureSignal(value, null);
+                String nested = toolFailureSignal(value, null, false);
                 if (nested != null) {
                     return nested;
                 }

@@ -31,7 +31,9 @@ public class TodoWriteTool implements BaseTool {
     public String getDescription() {
         return "用完整 todo 列表覆盖当前会话任务清单。每项含 content（或 subject）、status（pending|in_progress|completed），"
                 + "可选 activeForm。"
-                + "复杂多步/计划获批后跟踪进度时使用；简单对话不要用。"
+                + "只在任务清单发生实质变化时调用：任务开始时建立清单；某项任务开始或完成后更新该项状态；"
+                + "任务增删或内容调整时同步整表。"
+                + "清单没有变化时不要重复提交，不要每轮都调用；简单对话不要用。"
                 + "传空数组表示清空列表。";
     }
 
@@ -106,7 +108,13 @@ public class TodoWriteTool implements BaseTool {
                 todoMaps.add(item);
             }
             SessionTaskListStore store = context.requireSessionTaskList();
-            List<SessionTaskItem> oldTodos = store.replaceAll(todoMaps);
+            SessionTaskListStore.ReplaceResult replaced = store.replaceAll(todoMaps);
+            if (!replaced.persisted()) {
+                // 内存已回滚，再说「修改成功」会让模型和用户都以为清单生效了。
+                return ToolResultPayload.failureFrom(
+                        "TodoWrite 失败：任务清单未能持久化，已回滚到上一版。请稍后重试。", null);
+            }
+            List<SessionTaskItem> oldTodos = replaced.previous();
             List<SessionTaskItem> newTodos = store.list();
             SessionTaskListPublisher.publish(context);
 

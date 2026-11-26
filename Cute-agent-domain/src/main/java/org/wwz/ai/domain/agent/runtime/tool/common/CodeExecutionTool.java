@@ -12,9 +12,9 @@ import org.wwz.ai.domain.agent.runtime.dto.File;
 import org.wwz.ai.domain.agent.runtime.tool.BaseTool;
 import org.wwz.ai.domain.agent.runtime.tool.ToolCallIntentSchema;
 import org.wwz.ai.domain.agent.runtime.tool.ToolResultPayload;
+import org.wwz.ai.domain.agent.runtime.tool.skill.SkillVirtualPaths;
 import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspacePaths;
 import org.wwz.ai.domain.agent.cute.config.CuteConfig;
-import org.wwz.ai.domain.agent.security.OutboundUrlGuard;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -29,6 +29,13 @@ public class CodeExecutionTool implements BaseTool {
 
     private static final Pattern WINDOWS_DRIVE = Pattern.compile("^[A-Za-z]:.*");
 
+    private SkillVirtualPaths skillVirtualPaths;
+
+    /** 与 bash 共用 skill 库；由工厂注入，缺省时退化为不推送 skill。 */
+    public void setSkillVirtualPaths(SkillVirtualPaths skillVirtualPaths) {
+        this.skillVirtualPaths = skillVirtualPaths;
+    }
+
     @Override public String getName() { return "code_execution"; }
 
     @Override public String getDescription() {
@@ -39,15 +46,19 @@ public class CodeExecutionTool implements BaseTool {
                 + "plt.savefig('chart.png')；df.to_excel('结果.xlsx')。\n"
                 + "本次新增或修改的工作区文件会自动采集上传，前端可预览/下载。\n"
                 + "结果里的 produced_files[].url 可直接作为 document_generate 的 image.url。\n"
-                + "同一会话的 code_execution 复用同一个 Jupyter 内核：上一次脚本定义或 import 的变量、函数、模块状态会保留到下一次调用。"
-                + "文件改动会同步回工作区，但 Python 进程状态不会因为文件回写自动重置。"
+                + "同一会话会复用同一个 Jupyter 沙箱，短间隔内上一次的变量、import 通常会保留，但不保证："
+                + "空闲约 20 分钟、沙箱回收或会话切换都会丢内存。"
+                + "跨轮使用时，不确定就重新 pd.read_csv(...)；确定要复用就加 try/except NameError 兜底。"
+                + "文件改动会同步回工作区。\n"
+                + "使用 skill 脚本时，在源码里写 skills/<name>/ 字面量路径（例如 "
+                + "sys.path.insert(0, 'skills/data-analysis/scripts')），系统会把该 skill 推到沙箱；"
+                + "必须写死字面量，禁止用 f-string 等方式动态拼接 skill 路径。"
                 + "不要把每个诊断脚本当成干净进程；重复配置 Django settings 会触发 RuntimeError: Settings already configured。"
                 + "需要隔离时，在该次脚本里显式清理变量、重新 import，或用 subprocess 启动独立子进程。\n"
                 + "输入数据确定后，多个图表/表格复用同一批输入时，应在一次脚本中生成全部派生列和最终结构，"
                 + "并做一次关键断言；探索源数据或修复失败脚本允许必要迭代。"
                 + "禁止用 print(\"ok\")、echo 或重复打印同一数据结构来试探语法。\n"
-                + "禁止写死宿主绝对路径。fileNames 仅用于公网 http(s) URL 或会话工作区内路径；"
-                + "工作区外绝对路径与内网地址会被拒绝。"
+                + "禁止写死宿主绝对路径。"
                 + ToolCallIntentSchema.descriptionSuffix();
     }
 
@@ -62,27 +73,7 @@ public class CodeExecutionTool implements BaseTool {
                         + "重复 settings.configure(...) 会失败，需要干净进程时请在脚本内部用 subprocess。"
                         + "与 workspaceFile 二选一：至少提供一个。"
         ));
-        Map<String, Object> freeformObject = new LinkedHashMap<>();
-        freeformObject.put("type", "object");
-        freeformObject.put("properties", new LinkedHashMap<String, Object>());
-        freeformObject.put("required", List.of());
-
-        Map<String, Object> inputs = new LinkedHashMap<>(freeformObject);
-        inputs.put("description", "注入 Python 全局变量的 JSON 对象");
-        properties.put("inputs", inputs);
-        properties.put("fileNames", Map.of(
-                "type", "array",
-                "items", Map.of("type", "string"),
-                "description", "可选。仅填公网 http(s) URL 或会话工作区内路径，系统会下载/定位到会话工作区；"
-                        + "工作区外绝对路径和内网地址会被拒绝。"
-                        + "工作区已有文件不要填这里，源码里用相对路径 Path/open 直接读。"
-        ));
-        Map<String, Object> fileItem = new LinkedHashMap<>(freeformObject);
-        fileItem.put("description", "工作区文件条目");
-        properties.put("files", Map.of("type", "array", "items", fileItem, "description", "写入工作区的小型文本或 Base64 文件"));
         properties.put("timeoutSeconds", Map.of("type", "integer", "minimum", 1, "maximum", 600));
-        properties.put("importTier", Map.of("type", "string", "enum", List.of("stdlib", "extended", "unrestricted")));
-        properties.put("resetWorkspace", Map.of("type", "boolean"));
         properties.put("workspaceFile", Map.of("type", "string", "description", "工作区内已有 Python 源码文件，提供时优先执行它"));
         return Map.of(
                 "type", "object",
@@ -112,21 +103,37 @@ public class CodeExecutionTool implements BaseTool {
             }
             Path workspaceRoot = WorkspacePaths.resolveSandboxRoot(
                     context.getWorkspaceRoot(), context.getSessionId());
-            Map<String, Object> request = new LinkedHashMap<>(params);
-            request.remove(ToolCallIntentSchema.FIELD);
-            request.remove("memoryBytes");
-            request.put("fileNames", validateFileNames(toStringList(params.get("fileNames")), workspaceRoot));
-            String workspaceFile = validateWorkspaceFile(workspaceFileArg);
-            if (workspaceFile != null) {
-                request.put("workspaceFile", workspaceFile);
-            } else {
-                request.remove("workspaceFile");
-            }
+            // 显式白名单：模型参数里的其它键（skillLibraryRoot / fileNames / importTier 等）
+            // 一律不进远端请求体，避免夹带服务端专属字段。
+            Map<String, Object> request = new LinkedHashMap<>();
             request.put("requestId", context.getSessionId());
             request.put("sessionId", context.getSessionId());
             request.put("ownerKey", ownerKey);
             request.put("workspaceRoot", workspaceRoot.toString());
             request.put("permissionProfile", "workspace");
+            request.put("disabledSkillNames", context.getDisabledSkillNames() == null
+                    ? List.of()
+                    : new ArrayList<>(context.getDisabledSkillNames()));
+            Object timeoutSeconds = params.get("timeoutSeconds");
+            if (timeoutSeconds instanceof Number) {
+                request.put("timeoutSeconds", timeoutSeconds);
+            }
+            String workspaceFile = validateWorkspaceFile(workspaceFileArg);
+            if (workspaceFile != null) {
+                request.put("workspaceFile", workspaceFile);
+            }
+            String skillLibraryRoot = null;
+            if (skillVirtualPaths != null && skillVirtualPaths.isEnabled()) {
+                try {
+                    skillLibraryRoot = skillVirtualPaths.requireLibraryRoot().toString();
+                } catch (Exception e) {
+                    log.warn("{} skill library root unavailable: {}",
+                            context.getRequestId(), e.getMessage());
+                }
+            }
+            if (skillLibraryRoot != null) {
+                request.put("skillLibraryRoot", skillLibraryRoot);
+            }
             if (source.isBlank()) {
                 // 远端 source 必填；workspaceFile 模式传不会被执行的合法占位源码。
                 request.put("source", "pass");
@@ -215,40 +222,15 @@ public class CodeExecutionTool implements BaseTool {
         }
     }
 
-    /**
-     * fileNames 只允许公网 http(s) URL 或会话工作区内路径。
-     * <p>URL 由 {@link OutboundUrlGuard} 解析真实 IP 后判定地址类别；绝对路径必须落在会话工作区内，
-     * 防止把宿主任意文件拉进工作区再回传。</p>
-     */
-    static List<String> validateFileNames(List<String> raw, Path workspaceRoot) {
-        if (raw == null || raw.isEmpty()) {
-            return List.of();
-        }
-        List<String> validated = new ArrayList<>(raw.size());
-        for (String value : raw) {
-            String name = StringUtils.trimToEmpty(value);
-            if (name.isEmpty()) {
-                continue;
-            }
-            if (name.startsWith("http://") || name.startsWith("https://")) {
-                OutboundUrlGuard.validateHttpUrl(name);
-                validated.add(name);
-                continue;
-            }
-            validated.add(validateWorkspacePath(name, workspaceRoot.toAbsolutePath().normalize()));
-        }
-        return validated;
-    }
-
     /** workspaceFile 必须是工作区内相对路径，拒绝绝对路径、盘符与 {@code ..} 穿越。 */
     static String validateWorkspaceFile(String raw) {
         if (StringUtils.isBlank(raw)) {
             return null;
         }
-        return validateWorkspacePath(raw.trim(), null);
+        return validateWorkspacePath(raw.trim());
     }
 
-    private static String validateWorkspacePath(String raw, Path workspaceRoot) {
+    private static String validateWorkspacePath(String raw) {
         String normalized = raw.replace('\\', '/').trim();
         if (normalized.isEmpty() || normalized.startsWith("/") || normalized.startsWith("~")
                 || WINDOWS_DRIVE.matcher(normalized).matches()) {
@@ -258,27 +240,7 @@ public class CodeExecutionTool implements BaseTool {
         if (relative.isAbsolute() || relative.startsWith("..")) {
             throw new IllegalArgumentException("路径不能逃逸会话工作区: " + raw);
         }
-        if (workspaceRoot == null) {
-            return relative.toString().replace('\\', '/');
-        }
-        Path target = workspaceRoot.resolve(relative).normalize();
-        if (!target.startsWith(workspaceRoot)) {
-            throw new IllegalArgumentException("路径不能逃逸会话工作区: " + raw);
-        }
         return relative.toString().replace('\\', '/');
-    }
-
-    private static List<String> toStringList(Object value) {
-        if (!(value instanceof List<?> list)) {
-            return List.of();
-        }
-        List<String> out = new ArrayList<>(list.size());
-        for (Object item : list) {
-            if (item != null) {
-                out.add(String.valueOf(item));
-            }
-        }
-        return out;
     }
 
     private static String stringValue(Object value) {

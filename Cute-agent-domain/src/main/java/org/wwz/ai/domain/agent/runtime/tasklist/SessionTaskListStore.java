@@ -66,7 +66,16 @@ public class SessionTaskListStore {
         return items;
     }
 
-    public synchronized List<SessionTaskItem> replaceAll(List<Map<String, Object>> todoMaps) {
+    /**
+     * 整表替换。
+     *
+     * @param previous  替换前的列表，供调用方计算差异
+     * @param persisted 是否落库成功；false 表示内存已回滚，调用方必须按失败返回
+     */
+    public record ReplaceResult(List<SessionTaskItem> previous, boolean persisted) {
+    }
+
+    public synchronized ReplaceResult replaceAll(List<Map<String, Object>> todoMaps) {
         List<SessionTaskItem> oldSnapshot = list();
         List<Map<String, Object>> rawItems = todoMaps == null ? List.of() : todoMaps;
 
@@ -103,8 +112,15 @@ public class SessionTaskListStore {
         for (SessionTaskItem item : newItems) {
             tasks.put(item.getId(), item);
         }
-        persistReplace(list());
-        return oldSnapshot;
+        boolean persisted = persistReplace(list());
+        if (!persisted) {
+            // 数据库事务已回滚，内存必须一起回滚；否则刷新页面会退回上一版，看起来像「保存了又没保存」。
+            tasks.clear();
+            for (SessionTaskItem item : oldSnapshot) {
+                tasks.put(item.getId(), item);
+            }
+        }
+        return new ReplaceResult(oldSnapshot, persisted);
     }
 
     public List<Map<String, Object>> toClientTaskList() {
@@ -142,17 +158,19 @@ public class SessionTaskListStore {
         return body;
     }
 
-    private void persistReplace(List<SessionTaskItem> items) {
+    private boolean persistReplace(List<SessionTaskItem> items) {
         if (persistence == null) {
-            return;
+            return true;
         }
         try {
             persistence.replaceTodos(listId, items == null ? List.of() : items);
+            return true;
         } catch (Exception e) {
             // 持久化仍是 best-effort：落库失败不能让 Agent 主循环失败。
             // 但绝不能静默——否则内存与数据库分叉，只在刷新时暴露成「Todo 回到初始态」。
             log.error("session todo persist failed, listId={}, items={}",
                     listId, items == null ? 0 : items.size(), e);
+            return false;
         }
     }
 

@@ -70,7 +70,7 @@ public class WorkspaceReadStateCrossTurnTest {
 
         WorkspaceReadTool read2 = new WorkspaceReadTool(workspaceService, options);
         String second = String.valueOf(read2.execute(Map.of("path", "demo.txt"), turn2));
-        Assert.assertTrue(second.contains("File unchanged since last read"));
+        Assert.assertTrue(second.contains(WorkspaceReadTool.FILE_UNCHANGED_STUB));
 
         WorkspaceEditTool edit = new WorkspaceEditTool(workspaceService, options);
         String editResult = String.valueOf(edit.execute(Map.of(
@@ -109,7 +109,7 @@ public class WorkspaceReadStateCrossTurnTest {
 
         WorkspaceReadTool read2 = new WorkspaceReadTool(workspaceService, options);
         String second = String.valueOf(read2.execute(Map.of("path", "demo.txt"), turn2));
-        Assert.assertFalse(second.contains("File unchanged since last read"));
+        Assert.assertFalse(second.contains(WorkspaceReadTool.FILE_UNCHANGED_STUB));
         Assert.assertTrue(second.contains("hello cross turn"));
     }
 
@@ -156,7 +156,7 @@ public class WorkspaceReadStateCrossTurnTest {
         Assert.assertFalse(child.hasWorkspaceFileBeenRead(targetFile.toAbsolutePath().normalize().toString()));
         WorkspaceReadTool childRead = new WorkspaceReadTool(workspaceService, options);
         String childResult = String.valueOf(childRead.execute(Map.of("path", "demo.txt"), child));
-        Assert.assertFalse(childResult.contains("File unchanged since last read"));
+        Assert.assertFalse(childResult.contains(WorkspaceReadTool.FILE_UNCHANGED_STUB));
         Assert.assertTrue(childResult.contains("hello cross turn"));
 
         childRead.execute(Map.of("path", "demo.txt", "start_line", 1, "line_count", 1), child);

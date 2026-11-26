@@ -99,4 +99,51 @@ public class CodeExecutionToolRequestTest {
         Assert.assertEquals("scripts/run.py", request.getString("workspaceFile"));
         Assert.assertFalse("intent 只属于工具调用元数据，不能传给沙箱", request.containsKey("intent"));
     }
+
+    @Test
+    public void modelCannotSmuggleServerOnlyFields() {
+        java.util.concurrent.atomic.AtomicReference<String> capturedBody = new java.util.concurrent.atomic.AtomicReference<>();
+        RemoteHttpPort httpPort = request -> {
+            capturedBody.set(request.getBody());
+            return """
+                    {"status":"ok","stdout":"","stderr":"","result":null,"fileInfo":[]}
+                    """;
+        };
+        CuteConfig config = new CuteConfig();
+        ReflectionTestUtils.setField(config, "codeInterpreterUrl", "http://cute-tool");
+        AgentContext context = AgentContext.builder()
+                .requestId("req-code-smuggle")
+                .sessionId("session-code-smuggle")
+                .userId("user-code-smuggle")
+                .runtimeDependencies(CuteRuntimeTestSupport.runtimeDependencies(config, httpPort))
+                .build();
+        ToolArtifactSource artifactSource = ToolArtifactSource.builder()
+                .sessionId(context.getSessionId())
+                .requestId(context.getRequestId())
+                .toolCallId("call-code-smuggle")
+                .toolName("code_execution")
+                .build();
+
+        context.bindCurrentToolArtifactSource(artifactSource);
+        try {
+            new CodeExecutionTool().execute(Map.of(
+                    "intent", "尝试夹带服务端字段",
+                    "source", "print(1)",
+                    "skillLibraryRoot", "/etc",
+                    "fileNames", java.util.List.of("secret.txt"),
+                    "importTier", "full",
+                    "resetWorkspace", Boolean.TRUE
+            ), context);
+        } finally {
+            context.clearCurrentToolArtifactSource();
+        }
+
+        com.alibaba.fastjson.JSONObject request = JSON.parseObject(capturedBody.get());
+        Assert.assertFalse("技能库目录只能由服务端写入", request.containsKey("skillLibraryRoot"));
+        Assert.assertFalse(request.containsKey("fileNames"));
+        Assert.assertFalse(request.containsKey("importTier"));
+        Assert.assertFalse(request.containsKey("resetWorkspace"));
+        Assert.assertEquals("session-code-smuggle", request.getString("sessionId"));
+        Assert.assertEquals("print(1)", request.getString("source"));
+    }
 }

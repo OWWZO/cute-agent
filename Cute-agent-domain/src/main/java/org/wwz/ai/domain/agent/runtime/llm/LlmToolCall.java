@@ -17,4 +17,6 @@ public class LlmToolCall {
     private String arguments;
     /** 供应商流式工具索引；无法获得时为 null。 */
     private Integer index;
+    /** Responses 协议的 function_call item id；与 call id 不同，用于稳定聚合同一次调用的分片。 */
+    private String itemId;
 }

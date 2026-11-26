@@ -20,9 +20,7 @@ import java.util.Map;
 public class GetUiComponentsTool implements BaseTool {
 
     public static final String ALREADY_LOADED_OBSERVATION =
-            "OpenUI component catalog was already loaded earlier in this session. "
-                    + "Reuse the earlier catalog from tool_result; do not call get_ui_components again "
-                    + "unless the component set changed.";
+            "本会话已加载过 OpenUI 组件目录，内容未变化，请复用之前的目录。";
 
     private final OpenUiCatalogLoadStateStore loadStateStore;
 
@@ -43,7 +41,8 @@ public class GetUiComponentsTool implements BaseTool {
     public String getDescription() {
         return "Return the openui-lang component and @function catalog beyond the core set in your system prompt. "
                 + "Call it before writing an openui-lang block that needs Map, Svg, HtmlView, Chart variants, "
-                + "form controls or @functions you are not sure about. Read-only, no side effects.";
+                + "form controls or @functions you are not sure about. Read-only, no side effects. "
+                + "Calling it again in the same session returns only an already-loaded notice; reuse the earlier catalog.";
     }
 
     @Override
@@ -89,7 +88,8 @@ public class GetUiComponentsTool implements BaseTool {
 
     private ToolResultPayload stubPayload(String catalog) {
         return ToolResultPayload.builder()
-                .toolResult(catalog)
+                // 去重时返回值本身就是提示：落库、下发前端、喂给模型消费同一份数据。
+                .toolResult(ALREADY_LOADED_OBSERVATION)
                 .llmData(catalog)
                 .llmObservation(ALREADY_LOADED_OBSERVATION)
                 .failed(Boolean.FALSE)

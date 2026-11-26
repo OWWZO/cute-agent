@@ -61,7 +61,7 @@ public class WorkspaceReadDedupTest {
         Assert.assertTrue(first.contains("alpha"));
 
         String second = String.valueOf(readTool.execute(Map.of("path", "demo.txt", "start_line", 1, "line_count", 20), agentContext));
-        Assert.assertTrue(second.contains("File unchanged since last read"));
+        Assert.assertTrue(second.contains(WorkspaceReadTool.FILE_UNCHANGED_STUB));
         Assert.assertFalse(second.contains("1 | alpha"));
     }
 
@@ -69,7 +69,7 @@ public class WorkspaceReadDedupTest {
     public void shouldRereadWhenRangeDiffers() {
         readTool.execute(Map.of("path", "demo.txt", "start_line", 1, "line_count", 1), agentContext);
         String second = String.valueOf(readTool.execute(Map.of("path", "demo.txt", "start_line", 1, "line_count", 20), agentContext));
-        Assert.assertFalse(second.contains("File unchanged since last read"));
+        Assert.assertFalse(second.contains(WorkspaceReadTool.FILE_UNCHANGED_STUB));
         Assert.assertTrue(second.contains("beta") || second.contains("alpha"));
     }
 
@@ -90,7 +90,7 @@ public class WorkspaceReadDedupTest {
 
         String childResult = String.valueOf(childTools.execute(
                 "workspace_read", Map.of("path", "demo.txt", "start_line", 1, "line_count", 20), child));
-        Assert.assertFalse(childResult.contains("File unchanged since last read"));
+        Assert.assertFalse(childResult.contains(WorkspaceReadTool.FILE_UNCHANGED_STUB));
         Assert.assertTrue(childResult.contains("1 | alpha"));
     }
 

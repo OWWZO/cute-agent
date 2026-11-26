@@ -64,7 +64,7 @@ public class GetUiComponentsToolTest {
     }
 
     @Test
-    public void shouldStubOnlyLlmObservationOnRepeatedCallInSameContext() throws Exception {
+    public void shouldStubResultAndObservationOnRepeatedCallInSameContext() throws Exception {
         AgentContext context = newContext("req-repeat", "session-openui");
         GetUiComponentsTool tool = new GetUiComponentsTool(new OpenUiCatalogLoadStateStore());
 
@@ -74,8 +74,10 @@ public class GetUiComponentsToolTest {
         String catalog = (String) first.getLlmData();
         Assert.assertEquals(catalog, first.getLlmObservation());
         Assert.assertEquals(catalog, second.getLlmData());
-        Assert.assertEquals(catalog, second.getToolResult());
+        // 去重时返回值本身就是提示：模型、落库、前端三处消费同一份数据。
+        Assert.assertEquals(GetUiComponentsTool.ALREADY_LOADED_OBSERVATION, second.getToolResult());
         Assert.assertEquals(GetUiComponentsTool.ALREADY_LOADED_OBSERVATION, second.getLlmObservation());
+        Assert.assertEquals(second.getLlmObservation(), second.getToolResult());
         Assert.assertTrue(context.getLoadedOpenUiCatalogVersion() != null);
         Assert.assertTrue(Files.isRegularFile(storeFile("session-openui")));
     }

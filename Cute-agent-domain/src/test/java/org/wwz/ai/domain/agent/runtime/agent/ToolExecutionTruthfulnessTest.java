@@ -107,6 +107,22 @@ public class ToolExecutionTruthfulnessTest {
         assertNotFailed(Map.of("ok", Boolean.TRUE, "stdout", "Access Denied"));
     }
 
+    @Test
+    public void nestedPayloadStatusIsNotHttp403() {
+        // 抓网页/搜索的返回体里带 status:403 是数据，不是本次调用失败。
+        assertNotFailed(Map.of("ok", Boolean.TRUE, "body", Map.of("status", 403)));
+    }
+
+    @Test
+    public void nestedPayloadStatusTextIsNotHttp403() {
+        assertNotFailed(Map.of("ok", Boolean.TRUE, "results", Map.of("status", "403")));
+    }
+
+    @Test
+    public void nestedStatusWithExplicitFailureStillFails() {
+        assertFailed(Map.of("ok", Boolean.TRUE, "body", Map.of("ok", Boolean.FALSE, "status", 403)));
+    }
+
     private static void assertFailed(Map<String, Object> data) {
         ToolResultPayload normalized = ToolExecutionPipeline.normalizeToolResultPayload(
                 null, "tool", ToolResultPayload.fromData(data));

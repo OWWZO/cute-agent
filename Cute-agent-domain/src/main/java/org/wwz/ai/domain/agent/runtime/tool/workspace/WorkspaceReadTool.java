@@ -24,8 +24,7 @@ import java.util.HexFormat;
 public class WorkspaceReadTool extends AbstractWorkspacePathTool {
 
     public static final String FILE_UNCHANGED_STUB =
-            "File unchanged since last read. The content from the earlier workspace_read tool_result "
-                    + "in this conversation is still current — refer to that instead of re-reading.";
+            "该文件自上次读取后未变化，请复用之前的读取结果。";
 
     /** 图片多模态读取默认上限：base64 后约 6.7MB，留足供应商请求体与 MEDIUMTEXT 的余量。 */
     public static final long DEFAULT_MAX_IMAGE_BYTES = 5L * 1024 * 1024;

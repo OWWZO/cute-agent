@@ -20,6 +20,9 @@ public class ToolCall {
     /** 流式工具卡的临时身份；只用于同一轮 SSE 合并，不进入工具调用 JSON。 */
     @JSONField(serialize = false)
     private String streamKey;
+    /** Responses 的 function_call item id；只用于同一轮 SSE 合并，不进入工具调用 JSON。 */
+    @JSONField(serialize = false)
+    private String itemId;
 
     /**
      * 函数信息类

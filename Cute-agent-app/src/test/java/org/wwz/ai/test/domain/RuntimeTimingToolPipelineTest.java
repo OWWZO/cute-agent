@@ -74,6 +74,44 @@ public class RuntimeTimingToolPipelineTest {
                 : null);
     }
 
+    @Test
+    public void shouldCarryFailureStatusInLiveToolResult() {
+        AgentExecutionRecorder recorder = Mockito.mock(AgentExecutionRecorder.class);
+        Mockito.when(recorder.createToolInvocations(Mockito.any()))
+                .thenReturn(Map.of("tool-call-failed", 2L));
+
+        CapturingPrinter printer = new CapturingPrinter();
+        ToolCollection tools = new ToolCollection();
+        tools.addTool(new FailurePayloadTool());
+        AgentContext context = AgentContext.builder()
+                .requestId("req-runtime-tool-failure")
+                .sessionId("session-runtime-tool-failure")
+                .toolCollection(tools)
+                .executionRecorder(recorder)
+                .agentRunState(AgentRunState.builder().runId(2L).build())
+                .printer(printer)
+                .build();
+        tools.setAgentContext(context);
+
+        TimingAgent agent = new TimingAgent(context, printer, tools);
+        ToolCall command = ToolCall.builder()
+                .id("tool-call-failed")
+                .type("function")
+                .function(ToolCall.Function.builder()
+                        .name("failure_payload_tool")
+                        .arguments("{}")
+                        .build())
+                .build();
+
+        ToolExecutionOutcome outcome = agent.executeOutcome(command);
+        agent.emitToolResult(command, outcome);
+
+        CapturedEvent resultEvent = printer.events.get(2);
+        Assert.assertEquals("tool_result", resultEvent.type());
+        Assert.assertEquals("failed", resultEvent.extra().get("status"));
+        Assert.assertNotNull(resultEvent.extra().get("errorMsg"));
+    }
+
     private ReplayTiming timing(Object message) {
         Assert.assertTrue(message instanceof Map<?, ?>);
         Object timing = ((Map<?, ?>) message).get("timing");
@@ -121,6 +159,28 @@ public class RuntimeTimingToolPipelineTest {
         @Override
         public Object execute(Object input, AgentContext context) {
             return ToolResultPayload.fromData(Map.of("durationMs", 999999L));
+        }
+    }
+
+    private static final class FailurePayloadTool implements BaseTool {
+        @Override
+        public String getName() {
+            return "failure_payload_tool";
+        }
+
+        @Override
+        public String getDescription() {
+            return "returns a failed tool result";
+        }
+
+        @Override
+        public Map<String, Object> toParams() {
+            return Collections.emptyMap();
+        }
+
+        @Override
+        public Object execute(Object input, AgentContext context) {
+            return ToolResultPayload.failure("脚本执行失败", "脚本执行失败", null, "SCRIPT_FAILED");
         }
     }
 

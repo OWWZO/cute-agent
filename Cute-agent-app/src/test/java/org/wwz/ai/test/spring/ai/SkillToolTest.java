@@ -140,7 +140,9 @@ public class SkillToolTest {
         Assert.assertNotEquals(SkillViewTool.ALREADY_LOADED_OBSERVATION, first.getLlmObservation());
         Assert.assertEquals(SkillViewTool.ALREADY_LOADED_OBSERVATION, second.getLlmObservation());
         Assert.assertEquals(first.getLlmData(), second.getLlmData());
-        Assert.assertEquals(first.getToolResult(), second.getToolResult());
+        // 去重时返回值本身就是提示：模型、落库、前端三处消费同一份数据。
+        Assert.assertEquals(SkillViewTool.ALREADY_LOADED_OBSERVATION, second.getToolResult());
+        Assert.assertEquals(second.getLlmObservation(), second.getToolResult());
     }
 
     @Test

@@ -67,6 +67,20 @@ public class OpenUiCatalogLoadStateStoreTest {
     }
 
     @Test
+    public void persistWithEmptyVersionRemovesPreviousSidecar() throws Exception {
+        Path workspace = folder.newFolder("empty-version").toPath();
+        OpenUiCatalogLoadStateStore store = new OpenUiCatalogLoadStateStore();
+        AgentContext context = context(workspace, "req-1", null);
+        store.persist(context, "v1");
+        Assert.assertTrue(Files.isRegularFile(storeFile(workspace, "session-catalog")));
+
+        store.persist(context, null);
+
+        // 空快照必须删文件，否则下一轮 hydrate 会把上一轮的状态读回来。
+        Assert.assertFalse(Files.exists(storeFile(workspace, "session-catalog")));
+    }
+
+    @Test
     public void subAgentUsesItsOwnStateFileAndDoesNotTouchMainState() throws Exception {
         Path workspace = folder.newFolder("subagent").toPath();
         OpenUiCatalogLoadStateStore store = new OpenUiCatalogLoadStateStore();

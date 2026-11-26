@@ -4,9 +4,12 @@ import org.junit.Assert;
 import org.junit.Test;
 import org.wwz.ai.domain.agent.runtime.tasklist.SessionTaskItem;
 import org.wwz.ai.domain.agent.runtime.tasklist.SessionTaskListStore;
+import org.wwz.ai.domain.agent.runtime.tasklist.RuntimeBackgroundTask;
+import org.wwz.ai.domain.agent.runtime.tasklist.TasklistPersistencePort;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 /**
  * replaceAll 先校验后落状态：被拒绝的写入不能清空现有列表。
@@ -59,5 +62,46 @@ public class SessionTaskListStoreReplaceAllTest {
 
         store.replaceAll(List.of());
         Assert.assertTrue(store.list().isEmpty());
+    }
+
+    @Test
+    public void persistFailureRollsBackInMemoryList() {
+        FailingPersistence persistence = new FailingPersistence();
+        SessionTaskListStore store = new SessionTaskListStore("list-4", persistence);
+        store.replaceAll(List.of(Map.of("content", "原始任务", "status", "pending")));
+        persistence.failing = true;
+
+        SessionTaskListStore.ReplaceResult result = store.replaceAll(
+                List.of(Map.of("content", "新任务", "status", "in_progress")));
+
+        List<SessionTaskItem> current = store.list();
+        Assert.assertFalse("落库失败必须显式上报", result.persisted());
+        Assert.assertEquals("落库失败后内存必须回到调用前的状态", 1, current.size());
+        Assert.assertEquals("原始任务", current.get(0).getSubject());
+        Assert.assertEquals("返回值仍是调用前的快照", 1, result.previous().size());
+        Assert.assertEquals("原始任务", result.previous().get(0).getSubject());
+    }
+
+    private static final class FailingPersistence implements TasklistPersistencePort {
+        private boolean failing;
+        private List<SessionTaskItem> stored = List.of();
+
+        @Override public List<SessionTaskItem> loadTodos(String sessionId) { return stored; }
+
+        @Override public void replaceTodos(String sessionId, List<SessionTaskItem> items) {
+            if (failing) {
+                throw new IllegalStateException("db down");
+            }
+            stored = List.copyOf(items);
+        }
+
+        @Override public List<RuntimeBackgroundTask> loadBackgroundTasks(String sessionId) { return List.of(); }
+
+        @Override public Optional<RuntimeBackgroundTask> findBackgroundTask(String sessionId, String taskId) {
+            return Optional.empty();
+        }
+
+        @Override public void upsertBackgroundTask(String sessionId, RuntimeBackgroundTask task) {
+        }
     }
 }

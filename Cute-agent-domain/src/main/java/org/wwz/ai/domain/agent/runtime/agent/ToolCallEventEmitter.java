@@ -89,6 +89,13 @@ final class ToolCallEventEmitter {
         payload.put("toolName", toolName);
         payload.put("toolCallId", toolCallId);
         payload.put("streamToolKey", StringUtils.defaultIfBlank(command.getStreamKey(), toolCallId));
+        Long llmInvocationId = context == null || context.getAgentRunState() == null
+                ? null
+                : context.getAgentRunState().getCurrentLlmInvocationId();
+        if (llmInvocationId != null) {
+            // 前端按轮次归位正文与工具卡：没有这个字段时只能退回到达顺序。
+            payload.put("llmInvocationId", llmInvocationId);
+        }
         payload.put("toolProvider", ledger.providerOf(toolName));
         if (dispatchIndex != null) {
             payload.put("dispatchIndex", dispatchIndex);
@@ -146,6 +153,9 @@ final class ToolCallEventEmitter {
         payload.put("toolName", toolName);
         payload.put("toolCallId", toolCallId);
         payload.put("streamToolKey", StringUtils.defaultIfBlank(command.getStreamKey(), toolCallId));
+        if (StringUtils.isNotBlank(command.getItemId())) {
+            payload.put("toolItemId", command.getItemId());
+        }
         payload.put("toolProvider", ledger.providerOf(toolName));
         if (dispatchIndex != null) {
             payload.put("dispatchIndex", dispatchIndex);
@@ -157,6 +167,12 @@ final class ToolCallEventEmitter {
                 : context.getAgentRunState().resolveToolInvocationId(toolCallId);
         if (toolInvocationId != null) {
             payload.put("toolInvocationId", String.valueOf(toolInvocationId));
+        }
+        Long llmInvocationId = context == null || context.getAgentRunState() == null
+                ? null
+                : context.getAgentRunState().getCurrentLlmInvocationId();
+        if (llmInvocationId != null) {
+            payload.put("llmInvocationId", llmInvocationId);
         }
 
         // 解包后的入参给前端卡片；Memory 仍保留模型发出的 ToolCall。

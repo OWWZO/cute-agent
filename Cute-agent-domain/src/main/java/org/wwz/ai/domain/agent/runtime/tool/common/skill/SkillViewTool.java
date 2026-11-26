@@ -41,12 +41,10 @@ public class SkillViewTool implements BaseTool {
 
     public static final String NAME = "skill_view";
     public static final String DESCRIPTION =
-            "加载指定 skill 的完整 SKILL.md 内容或其附属文件。如果不知道 skill 名称，先使用 skills_search。";
+            "加载指定 skill 的完整 SKILL.md 内容或其附属文件。如果不知道 skill 名称，先使用 skills_search。"
+                    + "同一会话内重复加载同一内容时只返回已加载提示，请直接复用之前的读取结果。";
     public static final String ALREADY_LOADED_OBSERVATION =
-            "This skill was already loaded earlier in this session; its full content is in the "
-                    + "earlier tool_result. Reuse that instead of calling skill_view again. If that "
-                    + "tool_result is no longer in your context (for example after compaction), "
-                    + "call skill_view once to reload it.";
+            "本会话已加载过该 skill，内容未变化，请复用之前的读取结果。";
 
     private final SkillCatalog skillCatalog;
     private final SkillLoader skillLoader;
@@ -245,7 +243,8 @@ public class SkillViewTool implements BaseTool {
 
     private static ToolResultPayload stubObservation(ToolResultPayload payload) {
         return ToolResultPayload.builder()
-                .toolResult(payload.getToolResult())
+                // 去重时返回值本身就是提示：落库、下发前端、喂给模型消费同一份数据。
+                .toolResult(ALREADY_LOADED_OBSERVATION)
                 .llmData(payload.getLlmData())
                 .llmObservation(ALREADY_LOADED_OBSERVATION)
                 .failed(payload.getFailed())

@@ -4,8 +4,10 @@ import org.junit.Assert;
 import org.junit.Test;
 import org.wwz.ai.domain.agent.runtime.agent.AgentContext;
 import org.wwz.ai.domain.agent.runtime.cancel.SessionControl;
+import org.wwz.ai.domain.agent.runtime.tasklist.RuntimeBackgroundTask;
 import org.wwz.ai.domain.agent.runtime.tasklist.SessionTaskItem;
 import org.wwz.ai.domain.agent.runtime.tasklist.SessionTaskListStore;
+import org.wwz.ai.domain.agent.runtime.tasklist.TasklistPersistencePort;
 import org.wwz.ai.domain.agent.runtime.tool.ToolResultPayload;
 import org.wwz.ai.domain.agent.runtime.tool.common.planmode.TodoWriteTool;
 
@@ -82,6 +84,46 @@ public class TodoWriteToolValidationTest {
         Assert.assertNull(todos.get("minItems"));
         Map<String, Object> item = (Map<String, Object>) todos.get("items");
         Assert.assertNotNull("content / subject 至少一个必填", item.get("anyOf"));
+    }
+
+    @Test
+    public void persistFailureIsReportedAsFailureAndKeepsOldList() {
+        FailingPersistence persistence = new FailingPersistence();
+        SessionTaskListStore store = new SessionTaskListStore("list-todo-db", persistence);
+        store.replaceAll(List.of(Map.of("content", "旧任务", "status", "pending")));
+        persistence.failing = true;
+
+        ToolResultPayload payload = (ToolResultPayload) tool.execute(
+                Map.of("todos", List.of(Map.of("content", "新任务", "status", "in_progress"))),
+                context(store));
+
+        Assert.assertEquals(Boolean.TRUE, payload.getFailed());
+        Assert.assertTrue(String.valueOf(payload.getErrorMsg()).contains("持久化"));
+        List<SessionTaskItem> items = store.list();
+        Assert.assertEquals(1, items.size());
+        Assert.assertEquals("旧任务", items.get(0).getSubject());
+    }
+
+    private static final class FailingPersistence implements TasklistPersistencePort {
+        private boolean failing;
+        private List<SessionTaskItem> stored = List.of();
+
+        @Override public List<SessionTaskItem> loadTodos(String sessionId) { return stored; }
+
+        @Override public void replaceTodos(String sessionId, List<SessionTaskItem> items) {
+            if (failing) {
+                throw new IllegalStateException("db down");
+            }
+            stored = List.copyOf(items);
+        }
+
+        @Override public List<RuntimeBackgroundTask> loadBackgroundTasks(String sessionId) { return List.of(); }
+
+        @Override public java.util.Optional<RuntimeBackgroundTask> findBackgroundTask(String sessionId, String taskId) {
+            return java.util.Optional.empty();
+        }
+
+        @Override public void upsertBackgroundTask(String sessionId, RuntimeBackgroundTask task) { }
     }
 
     private void assertRejected(SessionTaskListStore store, Map<String, Object> input, String messagePart) {
