@@ -17,7 +17,7 @@ superseded_by:
 
 | 区域 | owner | 复审节奏 | 负责内容 |
 |---|---|---|---|
-| `docs/DOCUMENTATION.md`、`docs/README.md`、`docs/ownership.md` | wwz | 每月 | 文档规范、入口、所有权 |
+| `docs/DOCUMENTATION.md`、`docs/README.md`、`docs/ownership.md`、`docs/AGENT-DOC-ENTRY.md` | wwz | 每月 | 文档规范、入口、所有权、Agent 同步规则 |
 | `docs/product/` | wwz | 每月 | 产品定位、设计系统、能力地图 |
 | `docs/architecture/` | wwz | 每月或架构变更后 | 模块边界、主链路、数据模型、漂移登记 |
 | `docs/guides/` | wwz | 每月 | 教程、操作指南、runbook |

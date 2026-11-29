@@ -447,6 +447,13 @@
 
 第 41 轮明确结论：没有新的高价值代码簇需要沉淀；本表记录的是已有专题的细化补充。
 
+## 多会话文档同步入口补充
+
+| 代码/功能区域 | 覆盖 | 主文档 |
+|---|---|---|
+| Agent 开始前先读文档、完成后同步文档的入口规则 | 已覆盖 | `docs/AGENT-DOC-ENTRY.md` |
+| 根目录 Agent 入口指向统一文档入口 | 已覆盖 | `AGENTS.md`、`CLAUDE.md` |
+
 - `ui/dist-doc/`：构建产物。
 - `target/`、`node_modules/`：构建和依赖目录。
 - `__pycache__/`、`*.pyc`、`.pytest_cache/`、`.ruff_cache/`：缓存。

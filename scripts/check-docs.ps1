@@ -47,6 +47,7 @@ $linkFiles = New-Object System.Collections.Generic.List[System.IO.FileInfo]
 $linkPaths = @(
     'docs\README.md',
     'docs\DOCUMENTATION.md',
+    'docs\AGENT-DOC-ENTRY.md',
     'docs\ownership.md',
     'docs\zread\README.md',
     'specs\README.md',
@@ -95,10 +96,18 @@ if ($brokenLinks.Count -gt 0) {
 $extendedCheck = Join-Path $PSScriptRoot 'check-docs-extended.ps1'
 if (Test-Path -LiteralPath $extendedCheck) {
     Write-Host ''
-    $extendedOutput = @(& $extendedCheck 2>&1)
+    # 用独立进程跑：同进程 `&` 调用时，子脚本里的 exit 会连父脚本一起结束，
+    # 而且子脚本成功时不会写 exit 0，$LASTEXITCODE 可能残留上一条 rg/git 的 1。
+    # 独立进程 + 明确的 $LASTEXITCODE 才是可靠信号。
+    $hostExe = (Get-Process -Id $PID).Path
+    $hostArgs = @('-NoProfile', '-File', $extendedCheck)
+    if ($PSVersionTable.PSEdition -eq 'Desktop') {
+        $hostArgs = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $extendedCheck)
+    }
+    $extendedOutput = @(& $hostExe @hostArgs 2>&1)
+    $extendedExit = $LASTEXITCODE
     $extendedOutput | ForEach-Object { Write-Host $_ }
-    $extendedFailureLine = $extendedOutput | Where-Object { "$_" -match '^FAIL ' } | Select-Object -First 1
-    if ($LASTEXITCODE -ne 0 -or $null -ne $extendedFailureLine) { Add-Failure 'extended docs check failed' }
+    if ($extendedExit -ne 0) { Add-Failure 'extended docs check failed' }
 }
 
 Write-Host '== docs check =='

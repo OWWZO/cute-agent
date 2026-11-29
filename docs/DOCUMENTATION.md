@@ -1,7 +1,7 @@
 # 文档整理规范
 
 > 适用范围：`docs/`、`specs/`、`openspec/`、`plans/` 以及各模块下的说明文档。
-> 版本控制约定：`docs/` 下的 Markdown 当前已通过 `git add -f` 纳入 Git；`.gitignore` 未修改。
+> 版本控制约定：`.gitignore` 仍忽略 `/docs/`，已跟踪文档继续保留在 Git 中；新增或重新纳入的文档必须使用 `git add -f` 显式加入，不能声称所有 `docs/` 文件都已自动纳入。
 > 最后更新：2026-11-29
 
 ## 1. 分层职责

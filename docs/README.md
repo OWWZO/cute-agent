@@ -8,6 +8,7 @@
 - 项目说明：[`../README.md`](../README.md)
 - Agent / 开发规则：[`../CLAUDE.md`](../CLAUDE.md)
 - 文档规范：[`DOCUMENTATION.md`](DOCUMENTATION.md)
+- Agent 文档入口与同步规则：[`AGENT-DOC-ENTRY.md`](AGENT-DOC-ENTRY.md)
 - 所有权表：[`ownership.md`](ownership.md)
 - 决策索引：[`decisions.md`](decisions.md)
 - zread 初稿处理表：[`zread-ingestion-map.md`](zread-ingestion-map.md)
@@ -57,12 +58,7 @@
 
 ### Agent 自动维护文档时的必读顺序
 
-1. 先读 [`DOCUMENTATION.md`](DOCUMENTATION.md)，确认文档类型、frontmatter 和证据卡规则。
-2. 再读 [`ownership.md`](ownership.md)，确认 owner 与复审节奏。
-3. 读 [`architecture/known-drift.md`](architecture/known-drift.md)，避免引用过期图表或 zread 初稿。
-4. 按任务类型进入对应目录：产品、架构、指南、参考、决策或计划。
-5. 更新 active 文档时同步 `last_reviewed`、`verified_commit` 和证据基线。
-6. 最后运行 `scripts/check-docs.ps1`，不得留下 broken link、缺失证据卡或失效代码锚点。
+统一入口见 [`AGENT-DOC-ENTRY.md`](AGENT-DOC-ENTRY.md)：任务前读哪些文档、任务后如何判断文档影响面、何时更新四个索引、如何运行检查以及只读子 Agent 如何反复审计到“没有新的高价值代码簇需要沉淀”。本文件不再维护第二套 Agent 规则。
 
 ## 产品与设计
 
