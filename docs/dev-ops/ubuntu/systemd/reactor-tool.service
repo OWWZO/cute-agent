@@ -1,0 +1,16 @@
+[Unit]
+Description=Reactor Tool FastAPI Service
+After=network.target
+
+[Service]
+Type=simple
+User=www-data
+Group=www-data
+WorkingDirectory=/opt/reactor/reactor-tool
+Environment=PYTHONIOENCODING=utf-8
+ExecStart=/usr/bin/bash /opt/reactor/reactor-tool/start.sh
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

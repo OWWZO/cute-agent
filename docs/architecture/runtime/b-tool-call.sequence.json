@@ -1,0 +1,160 @@
+{
+  "schema_version": 1,
+  "diagram_type": "sequence",
+  "meta": {
+    "title": "场景 b · 一次工具调用（tool_invocation 与 tool_output 分表写入）",
+    "quality_profile": "showcase",
+    "locale": "zh-CN",
+    "column_fit": "spread",
+    "viewBox": [
+      1080,
+      520
+    ]
+  },
+  "participants": [
+    {
+      "id": "agent",
+      "type": "backend",
+      "label": "ReactImplAgent",
+      "sublabel": "act() 阶段"
+    },
+    {
+      "id": "pipeline",
+      "type": "backend",
+      "label": "Pipeline",
+      "sublabel": "domain 编排"
+    },
+    {
+      "id": "ledger",
+      "type": "backend",
+      "label": "ToolLedger",
+      "sublabel": "domain 记账"
+    },
+    {
+      "id": "recorder",
+      "type": "backend",
+      "label": "Recorder",
+      "sublabel": "domain 契约"
+    },
+    {
+      "id": "writer",
+      "type": "backend",
+      "label": "OutputWriter",
+      "sublabel": "infra"
+    },
+    {
+      "id": "mysql",
+      "type": "database",
+      "label": "MySQL",
+      "sublabel": "ledger + output"
+    }
+  ],
+  "messages": [
+    {
+      "id": "b1",
+      "from": "agent",
+      "to": "pipeline",
+      "y": 160,
+      "label": "executeBatch(toolCalls)"
+    },
+    {
+      "id": "b2",
+      "from": "pipeline",
+      "to": "ledger",
+      "y": 187,
+      "label": "ensureIds(dispatches, commands)"
+    },
+    {
+      "id": "b3",
+      "from": "ledger",
+      "to": "recorder",
+      "y": 214,
+      "label": "createToolInvocations(batch)",
+      "note": "闸门：hasActiveLedgerRun() 且 currentLlmInvocationId 非空"
+    },
+    {
+      "id": "b4",
+      "from": "recorder",
+      "to": "mysql",
+      "y": 241,
+      "label": "INSERT tool_invocation (status=RUNNING)"
+    },
+    {
+      "id": "b5",
+      "from": "recorder",
+      "to": "ledger",
+      "y": 268,
+      "label": "Map<toolCallId, invocationId>",
+      "variant": "return"
+    },
+    {
+      "id": "b6",
+      "from": "pipeline",
+      "to": "agent",
+      "y": 295,
+      "label": "bindToolInvocationIds(mapping)",
+      "note": "写入 AgentRunState，供终态结算取回"
+    },
+    {
+      "id": "b7",
+      "from": "pipeline",
+      "to": "ledger",
+      "y": 322,
+      "label": "finish(command, dispatch, outcome)"
+    },
+    {
+      "id": "b8",
+      "from": "ledger",
+      "to": "recorder",
+      "y": 349,
+      "label": "finishToolInvocation(record)"
+    },
+    {
+      "id": "b9",
+      "from": "recorder",
+      "to": "writer",
+      "y": 376,
+      "label": "write(ToolOutputPersistCommand)",
+      "note": "仅 PERSISTED_TOOL_NAMES 6 个工具"
+    },
+    {
+      "id": "b10",
+      "from": "writer",
+      "to": "mysql",
+      "y": 403,
+      "label": "INSERT tool_output_* (按 toolName 分支)"
+    },
+    {
+      "id": "b11",
+      "from": "pipeline",
+      "to": "ledger",
+      "y": 430,
+      "label": "recordArtifacts(command)",
+      "note": "有产物时补 artifact 行",
+      "variant": "dashed"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "全名与锚点（图上标签已缩写）",
+      "items": [
+        "Pipeline = ToolExecutionPipeline.executeBatch() — ToolExecutionPipeline.java:74",
+        "ToolLedger = ToolLedgerRecorder — ToolLedgerRecorder.java:82 (preRegister) / :127 (finish)",
+        "Recorder = AgentExecutionRecorder（接口）→ AgentExecutionRecorderImpl — :233 / :272",
+        "OutputWriter = ToolOutputWriter → ToolOutputWriterImpl — :54 / switch :83-89",
+        "INSERT tool_invocation — AgentExecutionRecorderImpl.java:261"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "两列语义独立，不可互换",
+      "items": [
+        "llm_observation 存模型实际看到的投影文本，与 working_memory 一致（ToolLedgerRecorder.java:145）",
+        "tool_result 存完整结果 JSON，供历史回放与前端使用（ToolLedgerRecorder.java:148）",
+        "后台 ACK 不是完成：status 保持 RUNNING、finished_at 留 null，否则结算会被 mapper 守卫挡掉（ToolLedgerRecorder.java:153-159）",
+        "6 个落专用表的工具：deep_search / code_interpreter / data_analysis / multimodalagent_tool / image_generation_tool / canvas_publish"
+      ]
+    }
+  ]
+}

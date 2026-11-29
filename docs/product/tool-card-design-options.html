@@ -1,0 +1,2597 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>工具卡片设计提案 · Cute-agent</title>
+<style>
+  :root{
+    --ink:#1d1d1f; --ink2:#6e6e73; --ink3:#8e8e93;
+    --bg:#f5f5f7; --card:#ffffff; --soft:#f7f7f8; --soft2:#f1f1f3;
+    --line:rgba(0,0,0,.08); --line2:rgba(0,0,0,.14);
+    --accent:#1783ff; --accent-soft:#e8f3ff; --accent-bd:#cfe6ff;
+    --green:#0e7a38; --green-soft:#e7f6ee; --green-bd:#c8e9d6;
+    --red:#c0392b; --red-soft:#fbeaea; --red-bd:#f0cfca;
+    --amber:#a9610a; --amber-soft:#fbf1e0; --amber-bd:#f0d9b8;
+    --violet:#6b4fd8; --violet-soft:#efecfd;
+    --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;
+    --sans:-apple-system,BlinkMacSystemFont,"SF Pro Text","Inter","PingFang SC","Microsoft YaHei",sans-serif;
+    --sh:0 1px 2px rgba(0,0,0,.04),0 12px 30px -24px rgba(0,0,0,.3);
+    --sh-lift:0 2px 6px rgba(0,0,0,.05),0 20px 40px -28px rgba(0,0,0,.35);
+    --r-card:12px; --r-lg:16px; --r-xl:22px;
+  }
+  html[data-theme="dark"]{
+    --ink:#f5f5f7; --ink2:#a1a1a6; --ink3:#8e8e93;
+    --bg:#0b0b0c; --card:#141416; --soft:#1c1c1f; --soft2:#232326;
+    --line:rgba(255,255,255,.09); --line2:rgba(255,255,255,.16);
+    --accent-soft:#10243a; --accent-bd:#1c3b5c;
+    --green-soft:#12301f; --green-bd:#1e4a30;
+    --red-soft:#341713; --red-bd:#58251e;
+    --amber-soft:#2e2314; --amber-bd:#4d3a1d;
+    --violet-soft:#211b3d;
+    --sh:0 1px 2px rgba(0,0,0,.4),0 12px 30px -24px rgba(0,0,0,.8);
+    --sh-lift:0 2px 8px rgba(0,0,0,.5),0 24px 50px -30px rgba(0,0,0,.9);
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth; scroll-padding-top:86px}
+  body{
+    margin:0; background:var(--bg); color:var(--ink);
+    font-family:var(--sans); font-size:14px; line-height:1.55;
+    -webkit-font-smoothing:antialiased; letter-spacing:0;
+  }
+  ::selection{background:var(--accent-soft)}
+  a{color:var(--accent); text-decoration:none}
+  button{font-family:inherit}
+  .mono{font-family:var(--mono)}
+  .num{font-variant-numeric:tabular-nums}
+  /* ---------- top bar ---------- */
+  .topbar{
+    position:sticky; top:0; z-index:40;
+    display:flex; align-items:center; gap:14px;
+    height:56px; padding:0 26px;
+    background:color-mix(in srgb, var(--bg) 93%, transparent);
+    backdrop-filter:saturate(180%) blur(20px);
+    -webkit-backdrop-filter:saturate(180%) blur(20px);
+    border-bottom:1px solid var(--line);
+  }
+  .brand{display:flex;align-items:center;gap:9px;font-weight:600;font-size:13.5px;letter-spacing:-.01em}
+  .brand-dot{width:18px;height:18px;border-radius:6px;background:linear-gradient(160deg,#3ba3ff,#0a63d6);box-shadow:0 2px 6px rgba(23,131,255,.35)}
+  .topbar .sep{width:1px;height:18px;background:var(--line2)}
+  .topbar .muted{color:var(--ink3);font-size:12.5px}
+  .topbar .right{margin-left:auto;display:flex;align-items:center;gap:8px}
+  .tbtn{
+    display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 11px;
+    border-radius:9px;border:1px solid var(--line);background:var(--card);color:var(--ink2);
+    font-size:12px;cursor:pointer;transition:.16s;
+  }
+  .tbtn:hover{color:var(--ink);border-color:var(--line2);background:var(--soft)}
+  .tbtn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+  .tbtn.primary:hover{filter:brightness(1.05)}
+  .tbtn svg{width:14px;height:14px}
+  /* ---------- hero ---------- */
+  .hero{max-width:1180px;margin:0 auto;padding:64px 26px 30px}
+  .eyebrow{font-size:11.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--ink3);font-weight:600}
+  .hero h1{font-size:44px;line-height:1.1;letter-spacing:-.025em;font-weight:600;margin:14px 0 14px;max-width:820px}
+  .hero h1 em{font-style:normal;color:var(--ink2)}
+  .hero p.lead{font-size:16px;color:var(--ink2);max-width:680px;margin:0 0 22px}
+  .hero-meta{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:26px}
+  .pill{display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 10px;border-radius:999px;background:var(--soft);border:1px solid var(--line);font-size:11.5px;color:var(--ink2)}
+  .pill svg{width:13px;height:13px;color:var(--ink3)}
+  .callout{
+    display:flex;gap:12px;align-items:flex-start;
+    padding:14px 16px;border-radius:14px;background:var(--accent-soft);
+    border:1px solid var(--accent-bd);color:var(--ink);font-size:13px;max-width:760px;
+  }
+  .callout svg{width:16px;height:16px;color:var(--accent);flex:none;margin-top:2px}
+  .callout b{font-weight:600}
+  /* ---------- layout ---------- */
+  .layout{max-width:1180px;margin:0 auto;padding:0 26px 120px;display:grid;grid-template-columns:210px minmax(0,1fr);gap:44px}
+  .toc{position:sticky;top:80px;align-self:start;padding-bottom:20px}
+  .toc h4{font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--ink3);margin:0 0 10px;font-weight:600}
+  .toc a{display:flex;align-items:center;gap:7px;padding:5px 9px;margin-left:-9px;border-radius:7px;font-size:12.5px;color:var(--ink2);transition:.14s}
+  .toc a:hover{background:var(--soft);color:var(--ink)}
+  .toc a .idx{font-size:10px;color:var(--ink3);width:14px;font-variant-numeric:tabular-nums}
+  .toc .group{margin-bottom:18px}
+  /* ---------- section ---------- */
+  section.tool{margin-bottom:64px;scroll-margin-top:80px}
+  .sec-head{display:flex;gap:14px;align-items:flex-start;margin-bottom:8px}
+  .sec-ico{width:38px;height:38px;border-radius:11px;background:var(--card);border:1px solid var(--line);display:grid;place-items:center;flex:none;box-shadow:var(--sh)}
+  .sec-ico svg{width:18px;height:18px;color:var(--ink2)}
+  .sec-head h2{font-size:24px;line-height:1.2;letter-spacing:-.02em;font-weight:600;margin:0 0 3px}
+  .sec-head .sub{font-size:12.5px;color:var(--ink3)}
+  .sec-head .sub code{font-family:var(--mono);font-size:11.5px;background:var(--soft);padding:1px 5px;border-radius:5px;border:1px solid var(--line)}
+  .sec-note{font-size:13px;color:var(--ink2);margin:12px 0 20px;max-width:760px}
+  .sec-note b{color:var(--ink);font-weight:600}
+  /* ---------- option ---------- */
+  .options{display:grid;grid-template-columns:repeat(auto-fit,minmax(424px,1fr));gap:18px}
+  .option{
+    position:relative;background:var(--card);border:1px solid var(--line);border-radius:var(--r-lg);
+    padding:16px;box-shadow:var(--sh);transition:.18s;
+  }
+  .option:hover{box-shadow:var(--sh-lift);border-color:var(--line2)}
+  .option.selected{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft),var(--sh)}
+  .opt-head{display:flex;align-items:center;gap:9px;margin-bottom:4px}
+  .badge{
+    width:22px;height:22px;border-radius:7px;display:grid;place-items:center;flex:none;
+    background:var(--soft2);color:var(--ink2);font-size:11.5px;font-weight:600;font-variant-numeric:tabular-nums;
+  }
+  .option.selected .badge{background:var(--accent);color:#fff}
+  .opt-title{font-size:13.5px;font-weight:600;letter-spacing:-.01em}
+  .opt-tags{margin-left:auto;display:flex;gap:5px}
+  .tag{font-size:10.5px;padding:2px 7px;border-radius:999px;background:var(--soft);color:var(--ink3);border:1px solid var(--line);white-space:nowrap}
+  .tag.best{background:var(--accent-soft);color:var(--accent);border-color:var(--accent-bd)}
+  .opt-desc{font-size:12px;color:var(--ink2);margin:2px 0 13px;min-height:34px}
+  .pick{
+    position:absolute;top:14px;right:14px;width:22px;height:22px;border-radius:7px;
+    border:1px solid var(--line2);background:var(--card);cursor:pointer;display:grid;place-items:center;padding:0;
+    opacity:0;transition:.15s;
+  }
+  .option:hover .pick,.option.selected .pick{opacity:1}
+  .pick svg{width:13px;height:13px;color:#fff;opacity:0}
+  .option.selected .pick{background:var(--accent);border-color:var(--accent)}
+  .option.selected .pick svg{opacity:1}
+  .opt-tags{margin-right:26px}
+  .demo{background:var(--soft);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px}
+  .why{display:grid;gap:4px;font-size:11.5px;color:var(--ink2)}
+  .why .row{display:flex;gap:7px;align-items:flex-start}
+  .why .row svg{width:12px;height:12px;flex:none;margin-top:2px}
+  .why .plus svg{color:var(--green)}
+  .why .minus svg{color:var(--red)}
+  /* ---------- tool card primitives ---------- */
+  .tc{
+    background:var(--card);border:1px solid var(--line);border-radius:var(--r-card);
+    overflow:hidden;box-shadow:0 1px 1px rgba(0,0,0,.03);
+  }
+  .tc + .tc{margin-top:10px}
+  .tc-head{display:flex;align-items:center;gap:8px;padding:9px 11px;min-height:38px}
+  .tc-ico{width:22px;height:22px;border-radius:6px;display:grid;place-items:center;background:var(--soft);color:var(--ink2);flex:none}
+  .tc-ico svg{width:13px;height:13px}
+  .tc-ico.blue{background:var(--accent-soft);color:var(--accent)}
+  .tc-ico.violet{background:var(--violet-soft);color:var(--violet)}
+  .tc-ico.green{background:var(--green-soft);color:var(--green)}
+  .tc-name{font-size:12.5px;font-weight:600;letter-spacing:-.01em;white-space:nowrap}
+  .tc-arg{font-size:11.5px;color:var(--ink3);font-family:var(--mono);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+  .tc-meta{margin-left:auto;display:flex;align-items:center;gap:6px;font-size:10.5px;color:var(--ink3);white-space:nowrap;flex:none;font-variant-numeric:tabular-nums}
+  .tc-body{border-top:1px solid var(--line);background:var(--card)}
+  .dot{width:6px;height:6px;border-radius:50%;background:var(--green);flex:none}
+  .dot.run{background:var(--accent);box-shadow:0 0 0 3px var(--accent-soft);animation:pulse 1.8s infinite}
+  .dot.err{background:var(--red)}
+  .dot.idle{background:var(--ink3)}
+  @keyframes pulse{0%,100%{opacity:1}50%{opacity:.35}}
+  .chip{display:inline-flex;align-items:center;gap:4px;height:19px;padding:0 6px;border-radius:5px;background:var(--soft2);font-size:10px;color:var(--ink2);font-variant-numeric:tabular-nums;white-space:nowrap}
+  .chip svg{width:10px;height:10px}
+  .chip.blue{background:var(--accent-soft);color:var(--accent)}
+  .chip.green{background:var(--green-soft);color:var(--green)}
+  .chip.red{background:var(--red-soft);color:var(--red)}
+  .chip.amber{background:var(--amber-soft);color:var(--amber)}
+  .ga{color:var(--green)} .ra{color:var(--red)} .acc{color:var(--accent)}
+  .code{padding:10px 0;font-family:var(--mono);font-size:11px;line-height:1.65;overflow:auto;color:var(--ink)}
+  .ln{display:flex;min-width:max-content;padding-right:12px}
+  .ln .no{width:34px;flex:none;text-align:right;padding-right:12px;color:var(--ink3);user-select:none;font-variant-numeric:tabular-nums}
+  .ln.hl{background:color-mix(in srgb,var(--amber-soft) 70%,transparent)}
+  .ln.add{background:var(--green-soft)}
+  .ln.del{background:var(--red-soft)}
+  .ln .t{white-space:pre}
+  .fadeout{position:relative}
+  .fadeout:after{content:"";position:absolute;left:0;right:0;bottom:0;height:34px;background:linear-gradient(transparent,var(--card));pointer-events:none}
+  .tc-foot{display:flex;align-items:center;gap:8px;padding:7px 11px;border-top:1px solid var(--line);font-size:11px;color:var(--ink3);background:var(--soft)}
+  .tc-foot .right{margin-left:auto;display:flex;gap:8px;align-items:center}
+  .linkbtn{display:inline-flex;align-items:center;gap:3px;color:var(--accent);font-size:11px;cursor:pointer}
+  .ghostbtn{display:inline-flex;align-items:center;gap:4px;height:22px;padding:0 7px;border-radius:6px;border:1px solid var(--line);background:var(--card);color:var(--ink2);font-size:10.5px}
+  .ghostbtn svg{width:11px;height:11px}
+  .path{font-family:var(--mono);font-size:11px;color:var(--ink2)}
+  .path b{font-weight:500;color:var(--ink)}
+  .kbd{font-family:var(--mono);font-size:10px;padding:1px 4px;border-radius:4px;border:1px solid var(--line2);border-bottom-width:2px;color:var(--ink2);background:var(--card)}
+  .prog{height:4px;border-radius:99px;background:var(--soft2);overflow:hidden}
+  .prog i{display:block;height:100%;border-radius:99px;background:var(--accent)}
+  .prog i.ok{background:var(--green)}
+  .avatar{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font-size:10px;font-weight:600;color:#fff;flex:none}
+  .avatar.a1{background:linear-gradient(150deg,#5aa9ff,#1c6fe0)}
+  .avatar.a2{background:linear-gradient(150deg,#8a7bf0,#5b46cc)}
+  .avatar.a3{background:linear-gradient(150deg,#57c08a,#158252)}
+  .avatar.sq{border-radius:7px}
+  .table{width:100%;border-collapse:collapse;font-size:11px}
+  .table th{text-align:left;font-weight:500;color:var(--ink3);font-size:10px;letter-spacing:.02em;padding:6px 9px;border-bottom:1px solid var(--line);background:var(--soft);white-space:nowrap}
+  .table td{padding:6px 9px;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:150px}
+  .table tr:last-child td{border-bottom:0}
+  .table td.mono{font-family:var(--mono);font-size:10.5px}
+  .empty{padding:22px;text-align:center;color:var(--ink3);font-size:11.5px}
+  .thumb{background:linear-gradient(135deg,#e9eef6,#f7f9fc);border:1px solid var(--line);border-radius:8px;position:relative;overflow:hidden}
+  html[data-theme="dark"] .thumb{background:linear-gradient(135deg,#1e2530,#161a20)}
+  .thumb:after{content:"";position:absolute;inset:12% 10% auto;height:6%;border-radius:3px;background:var(--line2);box-shadow:0 14px 0 -2px var(--line),0 28px 0 -2px var(--line);z-index:0}
+  .thumb > *{z-index:1}
+  .thumb.plain:after{display:none}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+  .stack{display:grid;gap:8px}
+  .hline{height:1px;background:var(--line);margin:0}
+  .rowline{display:flex;align-items:center;gap:8px;padding:8px 11px;border-bottom:1px solid var(--line);font-size:11.5px}
+  .rowline:last-child{border-bottom:0}
+  .rowline .grow{min-width:0;flex:1}
+  .trunc{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .softbox{background:var(--soft);border:1px solid var(--line);border-radius:8px;padding:9px 10px;font-size:11px;color:var(--ink2)}
+  .termpanel{background:#101114;color:#e6e6e6;font-family:var(--mono);font-size:10.5px;line-height:1.7;padding:10px 12px;max-height:150px;overflow:auto}
+  html[data-theme="dark"] .termpanel{background:#08090a;border-top:1px solid var(--line)}
+  .termpanel .pr{color:#7bb8ff}
+  .termpanel .gd{color:#63d18b}
+  .termpanel .rd{color:#ff8674}
+  .termpanel .dm{color:#7d8590}
+  /* ---------- recommendation ---------- */
+  .rec{background:var(--card);border:1px solid var(--line);border-radius:var(--r-xl);padding:26px;box-shadow:var(--sh)}
+  .rec h3{font-size:19px;letter-spacing:-.02em;margin:0 0 6px;font-weight:600}
+  .rec p{font-size:13px;color:var(--ink2);margin:0 0 18px}
+  .rec-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px}
+  .rec-item{border:1px solid var(--line);border-radius:10px;padding:11px 12px;background:var(--soft)}
+  .rec-item .k{font-size:10.5px;color:var(--ink3);margin-bottom:3px}
+  .rec-item .v{font-size:12.5px;font-weight:600;letter-spacing:-.01em}
+  .rec-item .v span{color:var(--accent);font-family:var(--mono);font-size:11px}
+  /* ---------- selection bar ---------- */
+  .selbar{
+    position:fixed;left:50%;bottom:22px;transform:translate(-50%,140%);
+    display:flex;align-items:center;gap:12px;padding:9px 10px 9px 16px;
+    border-radius:14px;background:color-mix(in srgb,var(--card) 92%,transparent);
+    border:1px solid var(--line2);box-shadow:0 18px 50px -18px rgba(0,0,0,.35);
+    backdrop-filter:blur(16px);z-index:60;transition:transform .26s cubic-bezier(.2,.8,.2,1);
+  }
+  .selbar.show{transform:translate(-50%,0)}
+  .selbar .count{font-size:12.5px;color:var(--ink2)}
+  .selbar .count b{color:var(--ink);font-variant-numeric:tabular-nums}
+  .selbar .mini{display:flex;gap:4px;max-width:320px;overflow:hidden}
+  .selbar .mini span{font-size:10px;font-family:var(--mono);padding:2px 5px;border-radius:5px;background:var(--soft2);color:var(--ink2);white-space:nowrap}
+  /* ---------- dialog ---------- */
+  dialog{
+    border:1px solid var(--line2);border-radius:18px;padding:0;background:var(--card);color:var(--ink);
+    width:min(660px,92vw);box-shadow:0 40px 90px -30px rgba(0,0,0,.5);
+  }
+  dialog::backdrop{background:rgba(0,0,0,.32);backdrop-filter:blur(2px)}
+  .dlg-head{display:flex;align-items:center;gap:10px;padding:18px 20px 10px}
+  .dlg-head h3{margin:0;font-size:16px;letter-spacing:-.02em}
+  .dlg-head .tbtn{margin-left:auto}
+  .dlg-body{padding:0 20px 20px}
+  .dlg-body p{font-size:12.5px;color:var(--ink2);margin:0 0 10px}
+  textarea{
+    width:100%;height:320px;resize:vertical;padding:14px;border-radius:12px;
+    border:1px solid var(--line2);background:var(--soft);color:var(--ink);
+    font-family:var(--mono);font-size:11.5px;line-height:1.7;outline:none;
+  }
+  textarea:focus{border-color:var(--accent);background:var(--card);box-shadow:0 0 0 3px var(--accent-soft)}
+  .toast{
+    position:fixed;bottom:84px;left:50%;transform:translate(-50%,10px);opacity:0;pointer-events:none;
+    background:var(--ink);color:var(--bg);font-size:12px;padding:7px 14px;border-radius:999px;transition:.2s;z-index:80;
+  }
+  .toast.show{opacity:1;transform:translate(-50%,0)}
+  @media (max-width:980px){
+    .layout{grid-template-columns:1fr;gap:0}
+    .toc{display:none}
+    .hero h1{font-size:32px}
+    .hero{padding-top:40px}
+  }
+  @media (max-width:700px){
+    .options{grid-template-columns:1fr}
+    .topbar .muted,.topbar .sep{display:none}
+  }
+  @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+  /* ---------- extra primitives ---------- */
+  .reader{padding:11px 13px;font-size:11.5px;line-height:1.7}
+  .reader h5{font-size:12.5px;margin:0 0 6px;letter-spacing:-.01em}
+  .reader p{margin:0 0 7px;color:var(--ink2)}
+  .reader .h2{font-weight:600;color:var(--ink);margin:9px 0 4px;font-size:11.5px}
+  .reader code{font-family:var(--mono);font-size:10.5px;background:var(--soft2);padding:1px 4px;border-radius:4px}
+  .reader blockquote{margin:8px 0;padding:6px 10px;border-left:2px solid var(--accent-bd);background:var(--accent-soft);border-radius:0 6px 6px 0;color:var(--ink2)}
+  .kv{display:grid;grid-template-columns:86px minmax(0,1fr);gap:6px 10px;padding:10px 12px;font-size:11px}
+  .kv .k{color:var(--ink3)}
+  .kv .v{font-family:var(--mono);font-size:10.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .src{display:flex;gap:9px;padding:9px 11px;border-bottom:1px solid var(--line)}
+  .src:last-child{border-bottom:0}
+  .fav{width:16px;height:16px;border-radius:4px;flex:none;display:grid;place-items:center;font-size:8px;font-weight:700;color:#fff;margin-top:1px}
+  .fav.f1{background:#d93025}.fav.f2{background:#24292e}.fav.f3{background:#0a66c2}.fav.f4{background:#0f9d58}.fav.f5{background:#ea4c89}
+  .src .title{font-size:11.5px;font-weight:500;line-height:1.4;margin-bottom:1px}
+  .src .dom{font-size:10px;color:var(--ink3);margin-bottom:3px}
+  .src .snip{font-size:10.5px;color:var(--ink2);line-height:1.5;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .cite{font-size:9px;color:var(--accent);background:var(--accent-soft);border-radius:4px;padding:0 4px;margin-left:3px;vertical-align:1px;font-variant-numeric:tabular-nums}
+  .tree{padding:7px 5px;font-family:var(--mono);font-size:10.5px;line-height:1.95}
+  .tree .n{display:flex;gap:6px;align-items:center;padding:1px 8px;border-radius:5px}
+  .tree .n.on{background:var(--accent-soft);color:var(--accent)}
+  .tree .n .c{color:var(--ink3);margin-left:auto;font-size:9.5px}
+  .steps{padding:10px 12px;display:grid}
+  .step{display:flex;gap:9px;position:relative;padding-bottom:12px}
+  .step:last-child{padding-bottom:0}
+  .step .rail{width:14px;flex:none;display:flex;flex-direction:column;align-items:center}
+  .step .b{width:7px;height:7px;border-radius:50%;background:var(--soft2);border:1px solid var(--line2);margin-top:4px;flex:none}
+  .step.done .b{background:var(--green);border-color:var(--green)}
+  .step.on .b{background:var(--accent);border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+  .step .rail:after{content:"";flex:1;width:1px;background:var(--line);margin-top:3px}
+  .step:last-child .rail:after{display:none}
+  .step .c{font-size:10.5px;line-height:1.5;color:var(--ink2);padding-top:1px}
+  .step .c b{color:var(--ink);font-weight:500;font-size:11px;display:block}
+  .seg{display:inline-flex;padding:2px;background:var(--soft2);border-radius:7px;gap:2px}
+  .seg span{font-size:10px;padding:2px 8px;border-radius:5px;color:var(--ink3)}
+  .seg span.on{background:var(--card);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.08)}
+  .gal{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:9px}
+  .art{position:relative;overflow:hidden;border-radius:7px;border:1px solid var(--line);aspect-ratio:1;
+    background:
+      radial-gradient(circle at 74% 24%,rgba(255,255,255,.95),rgba(255,255,255,0) 16%),
+      linear-gradient(178deg,#dfe9f7 0%,#eef3fa 52%,#f8fafc 100%)}
+  .art:before{content:"";position:absolute;inset:-30% -10% 40% -20%;background:radial-gradient(circle at 30% 30%,#ffd9a8,transparent 62%)}
+  .art:after{content:"";position:absolute;inset:38% -20% -30% 20%;background:linear-gradient(140deg,#8fb9ff,#2f6fe0)}
+  .art.b:before{background:radial-gradient(circle at 60% 30%,#c7f0d8,transparent 60%)}
+  .art.b:after{background:linear-gradient(140deg,#63c79a,#116b45)}
+  .art.c:before{background:radial-gradient(circle at 40% 60%,#f4c8ff,transparent 60%)}
+  .art.c:after{background:linear-gradient(140deg,#b491f5,#5b3bbd)}
+  .art.d:before{background:radial-gradient(circle at 30% 40%,#ffe3b0,transparent 60%)}
+  .art.d:after{background:linear-gradient(140deg,#f3a35c,#b4441b)}
+  .metric{display:flex;gap:16px;padding:9px 12px}
+  .metric div{font-size:9.5px;color:var(--ink3);line-height:1.3}
+  .metric b{display:block;font-size:14px;color:var(--ink);font-weight:600;font-variant-numeric:tabular-nums}
+  .pipe{display:flex;align-items:center;padding:11px 10px;overflow:auto}
+  .pnode{flex:none;border:1px solid var(--line);border-radius:8px;padding:5px 8px;background:var(--card);font-size:9.5px;text-align:center;line-height:1.35}
+  .pnode b{display:block;font-size:10.5px;font-weight:600}
+  .pnode span{color:var(--ink3);font-size:9px}
+  .parrow{flex:none;width:16px;height:1px;background:var(--line2);position:relative;margin:0 3px}
+  .parrow:after{content:"";position:absolute;right:0;top:-2.5px;border:3px solid transparent;border-left-color:var(--line2)}
+  .qopt{display:flex;gap:8px;align-items:flex-start;padding:7px 9px;border:1px solid var(--line);border-radius:8px;margin:0 10px 6px;font-size:11px;background:var(--card);line-height:1.45}
+  .qopt.sel{border-color:var(--accent);background:var(--accent-soft)}
+  .qopt .k{width:15px;height:15px;border-radius:50%;border:1px solid var(--line2);font-size:8px;display:grid;place-items:center;flex:none;color:var(--ink3);margin-top:1px;font-variant-numeric:tabular-nums}
+  .qopt.sel .k{background:var(--accent);border-color:var(--accent);color:#fff}
+  .planrow{display:flex;gap:8px;padding:5px 11px;font-size:11px;align-items:flex-start}
+  .box{width:12px;height:12px;border-radius:4px;border:1px solid var(--line2);flex:none;margin-top:2px;display:grid;place-items:center}
+  .box.on{background:var(--green);border-color:var(--green);color:#fff}
+  .box.on svg{width:8px;height:8px}
+  .box.now{border-color:var(--accent);background:var(--accent-soft)}
+  .filebar{display:flex;align-items:center;padding:0 8px;background:var(--soft);border-bottom:1px solid var(--line);overflow:auto}
+  .ftab{display:flex;align-items:center;gap:6px;padding:6px 9px;font-size:10.5px;color:var(--ink2);border-bottom:2px solid transparent;white-space:nowrap}
+  .ftab.on{color:var(--ink);border-bottom-color:var(--accent);background:var(--card)}
+  .termhead{display:flex;align-items:center;gap:6px;padding:7px 10px;background:var(--soft);border-bottom:1px solid var(--line)}
+  .tdot{width:8px;height:8px;border-radius:50%;flex:none}
+  .tdot.r{background:#ff5f57}.tdot.y{background:#febc2e}.tdot.g{background:#28c840}
+  .avatar-lg{width:30px;height:30px;border-radius:9px;display:grid;place-items:center;color:#fff;font-size:11px;font-weight:600;flex:none}
+  .hlword{background:var(--amber-soft);border-radius:2px;padding:0 1px;box-shadow:inset 0 -1px 0 var(--amber-bd)}
+  .bar{height:5px;border-radius:99px;background:var(--soft2);overflow:hidden;flex:1}
+  .bar i{display:block;height:100%;background:var(--accent)}
+  .split{display:grid;grid-template-columns:1fr 1fr;gap:0}
+  .split > div + div{border-left:1px solid var(--line)}
+  .split .code{font-size:10px}
+  .split .ln .no{width:26px;padding-right:8px}
+  .split .kv{grid-template-columns:44px minmax(0,1fr);font-size:10px;padding:0 10px 6px}
+  .colhead{font-size:9.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--ink3);padding:6px 10px 4px}
+  .pagetile{aspect-ratio:3/4;border-radius:6px;border:1px solid var(--line);background:linear-gradient(160deg,#fff,#f2f4f8);position:relative;overflow:hidden}
+  .pagetile:before{content:"";position:absolute;inset:10% 12% auto;height:8%;border-radius:2px;background:var(--line2)}
+  .pagetile:after{content:"";position:absolute;inset:26% 12% 14%;background:repeating-linear-gradient(180deg,var(--line) 0 2px,transparent 2px 8px)}
+  html[data-theme="dark"] .pagetile{background:linear-gradient(160deg,#1a1c21,#131519)}
+  @media (max-width:560px){
+    .split{grid-template-columns:1fr}
+    .split > div + div{border-left:0;border-top:1px solid var(--line)}
+  }
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-file" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></symbol>
+    <symbol id="i-code" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m16 18 6-6-6-6"/><path d="m8 6-6 6 6 6"/></symbol>
+    <symbol id="i-term" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m4 17 6-6-6-6"/><path d="M12 19h8"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
+    <symbol id="i-globe" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a15 15 0 0 1 0 18a15 15 0 0 1 0-18"/></symbol>
+    <symbol id="i-folder" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7l-2-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2z"/></symbol>
+    <symbol id="i-image" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="1.6"/><path d="m21 15-5-5L5 21"/></symbol>
+    <symbol id="i-table" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></symbol>
+    <symbol id="i-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></symbol>
+    <symbol id="i-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h13"/><path d="m12 5 7 7-7 7"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-minus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 12h14"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+    <symbol id="i-layers" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 9 5-9 5-9-5z"/><path d="m3 13 9 5 9-5"/></symbol>
+    <symbol id="i-spark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v4M12 17v4M3 12h4M17 12h4"/><path d="m6 6 2.5 2.5M15.5 15.5 18 18M18 6l-2.5 2.5M8.5 15.5 6 18"/></symbol>
+    <symbol id="i-user" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></symbol>
+    <symbol id="i-bot" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="7" width="16" height="12" rx="3"/><path d="M12 3v4"/><circle cx="9" cy="13" r="1"/><circle cx="15" cy="13" r="1"/><path d="M9 17h6"/></symbol>
+    <symbol id="i-wrench" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18v3h3l6.3-6.3a4 4 0 0 0 5.4-5.4l-2.1 2.1-2-2z"/></symbol>
+    <symbol id="i-external" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m7 4 13 8-13 8z"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></symbol>
+    <symbol id="i-db" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v7c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/><path d="M4 12v7c0 1.7 3.6 3 8 3s8-1.3 8-3v-7"/></symbol>
+    <symbol id="i-msg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></symbol>
+    <symbol id="i-link" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1.5 1.5"/><path d="M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1.5-1.5"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14A8 8 0 0 1 10 4a8 8 0 1 0 10 10z"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5 19 19M19 5l-1.5 1.5M6.5 17.5 5 19"/></symbol>
+    <symbol id="i-clip" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m21 11-8.5 8.5a5 5 0 0 1-7-7L14 4a3.5 3.5 0 0 1 5 5l-8.5 8.5a2 2 0 0 1-3-3L15 6"/></symbol>
+    <symbol id="i-target" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></symbol>
+    <symbol id="i-quote" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 7H5a2 2 0 0 0-2 2v4h4l-2 4"/><path d="M19 7h-4a2 2 0 0 0-2 2v4h4l-2 4"/></symbol>
+    <symbol id="i-stop" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="6" y="6" width="12" height="12" rx="2"/></symbol>
+  </defs>
+</svg>
+
+<header class="topbar">
+  <div class="brand"><span class="brand-dot"></span>Cute-agent</div>
+  <span class="sep"></span>
+  <span class="muted">工具卡片设计提案</span>
+  <div class="right">
+    <span class="muted" id="pickCount">已选 0</span>
+    <button class="tbtn" id="themeBtn" title="切换深浅色"><svg><use href="#i-moon"/></svg></button>
+    <button class="tbtn primary" id="exportBtn">生成选择清单</button>
+  </div>
+</header>
+
+<div class="hero">
+  <div class="eyebrow">Tool Card Exploration · v1</div>
+  <h1>工具卡片，不该是 JSON 的镜子。<br /><em>它应该展示"做成了什么"。</em></h1>
+  <p class="lead">
+    这里把 Cute-agent 的工具按"用户想看到的结果"重新分组。每类工具给 2–3 套方案，
+    从一行摘要到内联预览再到右侧面板，你只需要勾选喜欢的组合。
+  </p>
+  <div class="hero-meta">
+    <span class="pill"><svg><use href="#i-layers"/></svg>17 类工具家族</span>
+    <span class="pill"><svg><use href="#i-spark"/></svg>50 个方案</span>
+    <span class="pill"><svg><use href="#i-file"/></svg>对齐 DESIGN.md 色板</span>
+    <span class="pill"><svg><use href="#i-clock"/></svg>2026-11-24</span>
+  </div>
+  <div class="callout">
+    <svg><use href="#i-target"/></svg>
+    <div><b>怎么用：</b>每张方案卡右上角有勾选框。选完点顶部"生成选择清单"，
+    会得到一份可直接发回给我的组合文本（例如 <span class="mono">Read→B、Edit→A</span>），
+    我再按你选的做真实组件。没有勾选的方案不会被实现。</div>
+  </div>
+</div>
+
+<div class="layout">
+  <nav class="toc" aria-label="目录">
+    <div class="group">
+      <h4>设计原则</h4>
+      <a href="#principles"><span class="idx">00</span>三档信息架构</a>
+    </div>
+    <div class="group">
+      <h4>文件与代码</h4>
+      <a href="#read"><span class="idx">01</span>Read</a>
+      <a href="#edit"><span class="idx">02</span>Edit / Write</a>
+      <a href="#bash"><span class="idx">03</span>Bash / 执行</a>
+      <a href="#search"><span class="idx">04</span>搜索 / 目录</a>
+    </div>
+    <div class="group">
+      <h4>信息与协作</h4>
+      <a href="#web"><span class="idx">05</span>联网搜索 / 抓取</a>
+      <a href="#plan"><span class="idx">06</span>Todo / 计划</a>
+      <a href="#agent"><span class="idx">07</span>子 Agent</a>
+      <a href="#ask"><span class="idx">08</span>提问 / 确认</a>
+      <a href="#mcp"><span class="idx">09</span>MCP / 外部工具</a>
+    </div>
+    <div class="group">
+      <h4>内容生产</h4>
+      <a href="#image"><span class="idx">10</span>图片生成</a>
+      <a href="#docread"><span class="idx">11</span>文档读取</a>
+      <a href="#docgen"><span class="idx">12</span>文档生成</a>
+      <a href="#data"><span class="idx">13</span>数据准备</a>
+    </div>
+    <div class="group">
+      <h4>环境与兜底</h4>
+      <a href="#browser"><span class="idx">14</span>浏览器 / 桌面</a>
+      <a href="#memory"><span class="idx">15</span>记忆 / 技能</a>
+      <a href="#canvas"><span class="idx">16</span>画布 / 网页</a>
+      <a href="#generic"><span class="idx">17</span>通用兜底</a>
+    </div>
+    <div class="group">
+      <h4>结论</h4>
+      <a href="#recommend"><span class="idx">18</span>推荐基线</a>
+    </div>
+  </nav>
+
+  <main>
+
+  <section class="tool" id="principles">
+    <div class="sec-head">
+      <div class="sec-ico"><svg><use href="#i-layers"/></svg></div>
+      <div>
+        <h2>先定一条总原则</h2>
+        <div class="sub">所有方案共用同一套信息架构，只是表达方式不同</div>
+      </div>
+    </div>
+    <p class="sec-note">
+      现在的工具卡是"入参 JSON + 出参 JSON"。问题不在排版，而在<b>信息层级缺了两档</b>：
+      用户看不到"做了什么"，也看不到"产出了什么"，只能读原始数据自己还原。
+      建议统一成三档，任何工具都只在这三档里选表达方式：
+    </p>
+    <div class="options">
+      <article class="option">
+        <div class="opt-head"><span class="badge">1</span><span class="opt-title">摘要行</span></div>
+        <p class="opt-desc">一行说人话：动词 + 对象 + 结果。永远存在，折叠时也保留。</p>
+        <div class="demo">
+          <div class="tc">
+            <div class="tc-head">
+              <span class="tc-ico blue"><svg><use href="#i-file"/></svg></span>
+              <span class="tc-name">Read</span>
+              <span class="tc-arg">ChatView/index.tsx</span>
+              <span class="tc-meta"><span class="chip">L1–60 / 412</span><span class="dot"></span></span>
+            </div>
+          </div>
+        </div>
+        <div class="why"><div class="row plus"><svg><use href="#i-check"/></svg><span>不打断阅读节奏，连续调用时像一条时间线</span></div></div>
+      </article>
+      <article class="option">
+        <div class="opt-head"><span class="badge">2</span><span class="opt-title">内联预览</span></div>
+        <p class="opt-desc">用 3–8 行展示最关键的结果片段，点一下才进详情。</p>
+        <div class="demo">
+          <div class="tc">
+            <div class="tc-head">
+              <span class="tc-ico"><svg><use href="#i-file"/></svg></span>
+              <span class="tc-name">Read</span><span class="tc-arg">ChatView/index.tsx</span>
+              <span class="tc-meta"><span class="chip">L12–18</span></span>
+            </div>
+            <div class="tc-body code">
+              <div class="ln"><span class="no">12</span><span class="t">const kind = resolveToolRendererKind(tool);</span></div>
+              <div class="ln"><span class="no">13</span><span class="t">if (kind === "edit") return &lt;EditToolCall /&gt;;</span></div>
+              <div class="ln"><span class="no">14</span><span class="t">if (kind === "read") return &lt;ReadToolCall /&gt;;</span></div>
+            </div>
+          </div>
+        </div>
+        <div class="why"><div class="row plus"><svg><use href="#i-check"/></svg><span>90% 的"够用"发生在这一档，不必开侧栏</span></div></div>
+      </article>
+      <article class="option">
+        <div class="opt-head"><span class="badge">3</span><span class="opt-title">右侧面板</span></div>
+        <p class="opt-desc">完整文件、完整 diff、完整表格。工具卡只负责"入口"。</p>
+        <div class="demo">
+          <div class="tc">
+            <div class="tc-head">
+              <span class="tc-ico blue"><svg><use href="#i-file"/></svg></span>
+              <span class="tc-name">Read</span><span class="tc-arg">ChatView/index.tsx</span>
+              <span class="tc-meta"><span class="linkbtn">右侧打开 <svg style="width:10px;height:10px"><use href="#i-external"/></svg></span></span>
+            </div>
+            <div class="tc-foot"><span>只读 · 412 行</span><span class="right"><span class="chip">⌘ + 点击</span></span></div>
+          </div>
+        </div>
+        <div class="why"><div class="row plus"><svg><use href="#i-check"/></svg><span>时间线保持干净，重活交给工作台</span></div></div>
+      </article>
+    </div>
+  </section>
+
+  <section class="tool" id="read">
+    <div class="sec-head">
+      <div class="sec-ico"><svg><use href="#i-file"/></svg></div>
+      <div>
+        <h2>01 · Read 读取文件</h2>
+        <div class="sub"><code>workspace_read</code> · 已有独立渲染，但可以更"像在读"</div>
+      </div>
+    </div>
+    <p class="sec-note">
+      Read 是最高频的工具，用户真正想确认的是三件事：<b>读了哪个文件</b>、<b>读了哪一段</b>、<b>内容长什么样</b>。
+      三个方案分别对应"单文件精读""文档阅读""批量扫读"。
+    </p>
+    <div class="options">
+      <article class="option" data-id="Read-A" data-tool="Read" data-label="文件卡·首屏">
+        <button class="pick"><svg><use href="#i-check"/></svg></button>
+        <div class="opt-head">
+          <span class="badge">A</span><span class="opt-title">文件卡 · 首屏内容</span>
+          <div class="opt-tags"><span class="tag best">推荐</span><span class="tag">密度中</span></div>
+        </div>
+        <p class="opt-desc">保留现在的文件 chip，但把"读到的内容"直接铺在卡里：行号、目标区间、末尾渐隐。</p>
+        <div class="demo">
+          <div class="tc">
+            <div class="tc-head">
+              <span class="tc-ico blue"><svg><use href="#i-file"/></svg></span>
+              <span class="tc-name">Read</span>
+              <span class="tc-arg">ui/src/components/Dialogue/ChatView/index.tsx</span>
+              <span class="tc-meta"><span class="chip">L1–42</span><span class="chip">812 行</span></span>
+            </div>
+            <div class="tc-body">
+              <div class="code fadeout" style="max-height:132px">
+                <div class="ln"><span class="no">1</span><span class="t"><span class="acc">import</span> { useMemo } <span class="acc">from</span> "react";</span></div>
+                <div class="ln"><span class="no">2</span><span class="t"><span class="acc">import</span> { ToolCallView } <span class="acc">from</span> "../tools/toolRegistry";</span></div>
+                <div class="ln"><span class="no">3</span><span class="t"></span></div>
+                <div class="ln"><span class="no">4</span><span class="t"><span class="acc">export function</span> ChatView({ chat }: Props) {</span></div>
+                <div class="ln hl"><span class="no">5</span><span class="t">  <span class="acc">const</span> timeline = useMemo(() =&gt; buildTimeline(chat), [chat]);</span></div>
+                <div class="ln"><span class="no">6</span><span class="t">  <span class="acc">return</span> &lt;Timeline items={timeline} /&gt;;</span></div>
+                <div class="ln"><span class="no">7</span><span class="t">}</span></div>
+              </div>
+            </div>
+            <div class="tc-foot"><span>已读 42 行 · 3.1 KB</span><span class="right"><span class="linkbtn">右侧打开 <svg style="width:10px;height:10px"><use href="#i-external"/></svg></span></span></div>
+          </div>
+        </div>
+        <div class="why">
+          <div class="row plus"><svg><use href="#i-check"/></svg><span>不用展开就能判断"读对了没"，最高频场景一步到位</span></div>
+          <div class="row minus"><svg><use href="#i-minus"/></svg><span>代码区最高约 130px，长文件仍需渐隐收尾</span></div>
+        </div>
+      </article>
+
+      <article class="option" data-id="Read-B" data-tool="Read" data-label="阅读器·文档模式">
+        <button class="pick"><svg><use href="#i-check"/></svg></button>
+        <div class="opt-head">
+          <span class="badge">B</span><span class="opt-title">阅读器 · 文档模式</span>
+          <div class="opt-tags"><span class="tag">Markdown</span><span class="tag">低密度</span></div>
+        </div>
+        <p class="opt-desc">按文件类型自动切换排版：Markdown 走正文样式，代码走行号。顶部显示阅读进度。</p>
+        <div class="demo">
+          <div class="tc">
+            <div class="tc-head">
+              <span class="tc-ico"><svg><use href="#i-file"/></svg></span>
+              <span class="tc-name">Read</span>
+              <span class="tc-arg">docs/product/DESIGN.md</span>
+              <span class="tc-meta"><span class="chip blue">§ 1.1 排版</span></span>
+            </div>
+            <div class="tc-body">
+              <div style="padding:8px 12px 0"><div class="prog"><i style="width:27%"></i></div></div>
+              <div class="reader">
+                <h5>1.1 Display 轨 — 负字距</h5>
+                <p>大字号标题用负字距收紧。这是"Apple tight"质感的来源。</p>
+                <blockquote>统一值 <code>tracking-[-0.02em]</code>，禁止使用内置的 <code>tracking-tight</code>。</blockquote>
+                <p>两套并存会导致同类标题观感不一致。</p>
+              </div>
+            </div>
+            <div class="tc-foot"><span>已读 140 / 520 行</span><span class="right"><span class="linkbtn">继续阅读</span></span></div>
+          </div>
+        </div>
+        <div class="why">
+          <div class="row plus"><svg><use href="#i-check"/></svg><span>文档类内容终于"能读"，而不是看转义后的井号</span></div>
+          <div class="row minus"><svg><use href="#i-minus"/></svg><span>需要前端按扩展名分流，同时保留代码分支</span></div>
+        </div>
+      </article>
+
+      <article class="option" data-id="Read-C" data-tool="Read" data-label="批量读取·文件清单">
+        <button class="pick"><svg><use href="#i-check"/></svg></button>
+        <div class="opt-head">
+          <span class="badge">C</span><span class="opt-title">批量读取 · 文件清单</span>
+          <div class="opt-tags"><span class="tag">聚合</span><span class="tag">省空间</span></div>
+        </div>
+        <p class="opt-desc">连续多次 Read 合并成一张卡：每个文件一行，带行区间与"是否命中"。展开才看正文。</p>
+        <div class="demo">
+          <div class="tc">
+            <div class="tc-head">
+              <span class="tc-ico blue"><svg><use href="#i-layers"/></svg></span>
+              <span class="tc-name">Read</span>
+              <span class="tc-arg">5 个文件</span>
+              <span class="tc-meta"><span class="chip">共 412 行</span><span class="chip green">全部成功</span></span>
+            </div>
+            <div class="tc-body">
+              <div class="rowline"><span class="tc-ico" style="width:18px;height:18px"><svg><use href="#i-file"/></svg></span><span class="grow trunc mono" style="font-size:10.5px">ChatView/index.tsx</span><span class="chip">L1–42</span><span class="linkbtn">打开</span></div>
+              <div class="rowline"><span class="tc-ico" style="width:18px;height:18px"><svg><use href="#i-file"/></svg></span><span class="grow trunc mono" style="font-size:10.5px">tools/toolRegistry.tsx</span><span class="chip">L1–90</span><span class="linkbtn">打开</span></div>
+              <div class="rowline"><span class="tc-ico" style="width:18px;height:18px"><svg><use href="#i-file"/></svg></span><span class="grow trunc mono" style="font-size:10.5px">tools/ToolRow.tsx</span><span class="chip">L18–64</span><span class="linkbtn">打开</span></div>
+              <div class="rowline"><span class="tc-ico" style="width:18px;height:18px"><svg><use href="#i-file"/></svg></span><span class="grow trunc mono" style="font-size:10.5px">tools/toolMeta.ts</span><span class="chip">L1–120</span><span class="linkbtn">打开</span></div>
+            </div>
+            <div class="tc-foot"><span>还有 1 个文件</span><span class="right"><span class="chip">按读取顺序</span><span class="linkbtn">全部展开</span></span></div>
+          </div>
+        </div>
+        <div class="why">
+          <div class="row plus"><svg><use href="#i-check"/></svg><span>一个任务读十几个文件时，时间线不会变成 JSON 瀑布</span></div>
+          <div class="row minus"><svg><use href="#i-minus"/></svg><span>单文件场景反而多一层，需要按次数自动切换</span></div>
+        </div>
+      </article>
+    </div>
+  </section>
+
+  <section class="tool" id="edit">
+    <div class="sec-head">
+      <div class="sec-ico"><svg><use href="#i-code"/></svg></div>
+      <div>
+        <h2>02 · Edit / Write 改文件</h2>
+        <div class="sub"><code>workspace_edit</code> · <code>workspace_write</code> · <code>multi_edit</code></div>
+      </div>
+    </div>
+    <p class="sec-note">
+      编辑卡最重要的是<b>让人敢信</b>：改在哪个文件、改了几处、加的比删的多多少。
+      现在直接铺 diff 是对的，缺的是"先给结论，再给证据"。
+    </p>
+    <div class="options">
+      <article class="option" data-id="Edit-A" data-tool="Edit" data-label="单文件 diff·聚焦首处">
+        <button class="pick"><svg><use href="#i-check"/></svg></button>
+        <div class="opt-head">
+          <span class="badge">A</span><span class="opt-title">单文件 diff · 聚焦首处</span>
+          <div class="opt-tags"><span class="tag best">推荐</span><span class="tag">密度中</span></div>
+        </div>
+        <p class="opt-desc">标题行先给 <span class="ga">+12</span> <span class="ra">−3</span> 与"4 处修改"，正文只展开第一处，其余点开。</p>
+        <div class="demo">
+          <div class="tc">
+            <div class="tc-head">
+              <span class="tc-ico violet"><svg><use href="#i-code"/></svg></span>
+              <span class="tc-name">Edit</span>
+              <span class="tc-arg">toolRegistry.tsx</span>
+              <span class="tc-meta"><span class="chip green">+12</span><span class="chip red">−3</span><span class="chip">4 处</span></span>
+            </div>
+            <div class="tc-body">
+              <div class="filebar"><span class="ftab on"><svg style="width:11px;height:11px"><use href="#i-file"/></svg>toolRegistry.tsx</span><span class="ftab">1/4 处</span></div>
+              <div class="code" style="padding:6px 0">
+                <div class="ln"><span class="no">42</span><span class="t">  if (status === "error") {</span></div>
+                <div class="ln del"><span class="no">43</span><span class="t">-   return &lt;GenericToolCall {...props} /&gt;;</span></div>
+                <div class="ln add"><span class="no">43</span><span class="t">+   return &lt;ToolFailureCard text={errorText} /&gt;;</span></div>
+                <div class="ln"><span class="no">44</span><span class="t">  }</span></div>
+              </div>
+            </div>
+            <div class="tc-foot"><span>第 1 处 / 共 4 处</span><span class="right"><span class="linkbtn">下一处 <svg style="width:10px;height:10px"><use href="#i-chev"/></svg></span><span class="linkbtn">完整 diff</span></span></div>
+          </div>
+        </div>
+        <div class="why">
+          <div class="row plus"><svg><use href="#i-check"/></svg><span>把"改了几处"变成第一眼信息，diff 只是证据</span></div>
+          <div class="row minus"><svg><use href="#i-minus"/></svg><span>需要 hunk 级的折叠与翻页，不能只截前 6 行</span></div>
+        </div>
+      </article>
+
+      <article class="option" data-id="Edit-B" data-tool="Edit" data-label="多文件清单·逐文件展开">
+        <button class="pick"><svg><use href="#i-check"/></svg></button>
+        <div class="opt-head">
+          <span class="badge">B</span><span class="opt-title">多文件清单 · 逐文件展开</span>
+          <div class="opt-tags"><span class="tag">MultiEdit</span><span class="tag">省空间</span></div>
+        </div>
+        <p class="opt-desc">multi_edit 时先列出所有改动文件与增删行，点某个文件才在卡内展开它的 diff。</p>
+        <div class="demo">
+          <div class="tc">
+            <div class="tc-head">
+              <span class="tc-ico violet"><svg><use href="#i-layers"/></svg></span>
+              <span class="tc-name">Edit</span>
+              <span class="tc-arg">3 个文件 · 5 处修改</span>
+              <span class="tc-meta"><span class="chip green">+38</span><span class="chip red">−11</span></span>
+            </div>
+            <div class="tc-body">
+              <div class="rowline"><span class="tc-ico" style="width:18px;height:18px"><svg><use href="#i-file"/></svg></span><span class="grow trunc mono" style="font-size:10.5px">toolRegistry.tsx</span><span class="chip green">+12</span><span class="chip red">−3</span><svg style="width:11px;height:11px;color:var(--ink3);transform:rotate(90deg)"><use href="#i-chev"/></svg></div>
+              <div class="code" style="padding:2px 0 6px;background:var(--soft)">
+                <div class="ln"><span class="no">42</span><span class="t">  if (status === "error") {</span></div>
+                <div class="ln del"><span class="no">43</span><span class="t">-   return &lt;GenericToolCall /&gt;;</span></div>
+                <div class="ln add"><span class="no">43</span><span class="t">+   return &lt;ToolFailureCard /&gt;;</span></div>
+              </div>
+              <div class="rowline"><span class="tc-ico" style="width:18px;height:18px"><svg><use href="#i-file"/></svg></span><span class="grow trunc mono" style="font-size:10.5px">GenericToolCall.tsx</span><span class="chip green">+19</span><span class="chip red">−6</span><svg style="width:11px;height:11px;color:var(--ink3)"><use href="#i-chev"/></svg></div>
+              <div class="rowline"><span class="tc-ico" style="width:18px;height:18px"><svg><use href="#i-file"/></svg></span><span class="grow trunc mono" style="font-size:10.5px">ReadToolCall.tsx</span><span class="chip green">+7</span><span class="chip red">−2</span><svg style="width:11px;height:11px;color:var(--ink3)"><use href="#i-chev"/></svg></div>
+            </div>
+            <div class="tc-foot"><span>展开的是第 1 个文件</span><span class="right"><span class="linkbtn">全部 diff</span></span></div>
+          </div>
+        </div>
+        <div class="why">
+          <div class="row plus"><svg><use href="#i-check"/></svg><span>一眼看到"这次动了哪几个文件"，符合审查习惯</span></div>
+          <div class="row minus"><svg><use href="#i-minus"/></svg><span>展开状态要记在每张卡上，不能一开全开</span></div>
+        </div>
+      </article>
+
+      <article class="option" data-id="Edit-C" data-tool="Edit" data-label="并排前后对照">
+        <button class="pick"><svg><use href="#i-check"/></svg></button>
+        <div class="opt-head">
+          <span class="badge">C</span><span class="opt-title">并排前后对照</span>
+          <div class="opt-tags"><span class="tag">直观</span><span class="tag">占空间</span></div>
+        </div>
+        <p class="opt-desc">左"修改前"右"修改后"，不做 diff 计算，适合小片段和用户不懂 unified diff 的场景。</p>
+        <div class="demo">
+          <div class="tc">
+            <div class="tc-head">
+              <span class="tc-ico violet"><svg><use href="#i-code"/></svg></span>
+              <span class="tc-name">Edit</span><span class="tc-arg">toolMeta.ts</span>
+              <span class="tc-meta"><span class="chip">3 行替换</span></span>
+            </div>
+            <div class="tc-body split">
+              <div>
+                <div class="colhead">修改前</div>
+                <div class="code" style="padding:0 0 6px">
+                  <div class="ln"><span class="no">88</span><span class="t">const label =</span></div>
+                  <div class="ln"><span class="no">89</span><span class="t">  TOOL_LABELS[key]</span></div>
+                  <div class="ln del"><span class="no">90</span><span class="t">  ?? "Tool";</span></div>
+                </div>
+              </div>
+              <div>
+                <div class="colhead">修改后</div>
+                <div class="code" style="padding:0 0 6px">
+                  <div class="ln"><span class="no">88</span><span class="t">const label =</span></div>
+                  <div class="ln"><span class="no">89</span><span class="t">  TOOL_LABELS[key]</span></div>
+                  <div class="ln add"><span class="no">90</span><span class="t">  ?? name?.trim() ?? "Tool";</span></div>
+                </div>
+              </div>
+            </div>
+            <div class="tc-foot"><span>按段落对齐，不折叠上下文</span><span class="right"><span class="linkbtn">在右侧查看</span></span></div>
+          </div>
+        </div>
+        <div class="why">
+          <div class="row plus"><svg><use href="#i-check"/></svg><span>非工程用户也能秒懂"改了什么"</span></div>
+          <div class="row minus"><svg><use href="#i-minus"/></svg><span>窄屏要堆叠，长行会横向滚动；不适合大改</span></div>
+        </div>
+      </article>
+    </div>
+  </section>
+
+  <section class="tool" id="bash">
+    <div class="sec-head">
+      <div class="sec-ico"><svg><use href="#i-term"/></svg></div>
+      <div>
+        <h2>03 · Bash / 代码执行</h2>
+        <div class="sub"><code>bash</code> · <code>code_execution</code> · <code>code_interpreter</code> · <code>code_mode</code></div>
+      </div>
+    </div>
+    <p class="sec-note">
+      执行类工具的"成果"是<b>运行结果</b>，不是命令本身。方案差别在于：给它一个终端外壳、
+      还是一个安静的摘要行、还是代码与结果并置。
+    </p>
+    <div class="options">
+      <article class="option" data-id="Bash-A" data-tool="Bash" data-label="终端窗口">
+        <button class="pick"><svg><use href="#i-check"/></svg></button>
+        <div class="opt-head">
+          <span class="badge">A</span><span class="opt-title">终端窗口</span>
+          <div class="opt-tags"><span class="tag">沉浸</span><span class="tag">对比强</span></div>
+        </div>
+        <p class="opt-desc">保留 shell 的心理模型：标题栏、命令提示符、退出码。适合需要"看日志"的任务。</p>
+        <div class="demo">
+          <div class="tc">
+            <div class="termhead">
+              <span class="tdot r"></span><span class="tdot y"></span><span class="tdot g"></span>
+              <span class="tc-name" style="margin-left:6px;font-size:11px">zsh — cute-agent</span>
+              <span class="tc-meta"><span class="dot"></span>exit 0 · 12.4s</span>
+            </div>
+            <div class="tc-body">
+              <div class="termpanel">
+                <div><span class="pr">❯</span> npm test -- toolRegistry</div>
+                <div class="dm">RUN  ui/src/components/Dialogue/tools</div>
+                <div><span class="gd">✓</span> resolves edit renderer (12 ms)</div>
+                <div><span class="gd">✓</span> resolves read renderer (8 ms)</div>
+                <div><span class="gd">✓</span> falls back to generic (5 ms)</div>
+                <div class="dm">Tests 12 passed (12) · Time 1.84s</div>
+              </div>
+            </div>
+            <div class="tc-foot"><span>工作区 · 只读沙箱</span><span class="right"><span class="linkbtn">完整日志</span></span></div>
+          </div>
+        </div>
+        <div class="why">
+          <div class="row plus"><svg><use href="#i-check"/></svg><span>需要读栈、看进度条时，终端外观最省认知</span></div>
+          <div class="row minus"><svg><use href="#i-minus"/></svg><span>深色块在浅色时间线里很跳，连续执行会"花"</span></div>
+        </div>
+      </article>
+
+      <article class="option" data-id="Bash-B" data-tool="Bash" data-label="摘要条·输出折叠">
+        <button class="pick"><svg><use href="#i-check"/></svg></button>
+        <div class="opt-head">
+          <span class="badge">B</span><span class="opt-title">摘要条 · 输出折叠</span>
+          <div class="opt-tags"><span class="tag best">推荐</span><span class="tag">低噪音</span></div>
+        </div>
+        <p class="opt-desc">把"跑完了没、失败几条"提到标题，输出只露 4 行。适合绝大多数"跑一下确认"的调用。</p>
+        <div class="demo">
+          <div class="tc">
+            <div class="tc-head">
+              <span class="tc-ico green"><svg><use href="#i-term"/></svg></span>
+              <span class="tc-name">Bash</span>
+              <span class="tc-arg">npm test -- toolRegistry</span>
+              <span class="tc-meta"><span class="chip green">12 通过 · 1.8s</span></span>
+            </div>
+            <div class="tc-body">
+              <div class="code" style="padding:8px 0;background:var(--soft)">
+                <div class="ln"><span class="no"></span><span class="t"><span class="ga">✓</span> resolves edit renderer</span></div>
+                <div class="ln"><span class="no"></span><span class="t"><span class="ga">✓</span> resolves read renderer</span></div>
+                <div class="ln"><span class="no"></span><span class="t"><span class="ga">✓</span> falls back to generic</span></div>
+                <div class="ln"><span class="no"></span><span class="t" style="color:var(--ink3)">… 还有 9 条</span></div>
+              </div>
+            </div>
+            <div class="tc-foot"><span>exit 0</span><span class="right"><span class="linkbtn">展开 36 行</span></span></div>
+          </div>
+        </div>
+        <div class="why">
+          <div class="row plus"><svg><use href="#i-check"/></svg><span>连续 5 次执行也只占一屏，结论永远在标题</span></div>
+          <div class="row minus"><svg><use href="#i-minus"/></svg><span>失败时需要自动展开并高亮第一处错误</span></div>
+        </div>
+      </article>
+
+      <article class="option" data-id="Bash-C" data-tool="Bash" data-label="代码与结果分栏">
+        <button class="pick"><svg><use href="#i-check"/></svg></button>
+        <div class="opt-head">
+          <span class="badge">C</span><span class="opt-title">代码与结果分栏</span>
+          <div class="opt-tags"><span class="tag">Code Mode</span><span class="tag">可追溯</span></div>
+        </div>
+        <p class="opt-desc">专门给 Code Mode / Python 解释器：左边源码，右边返回值或产物，避免"只看到一段输出"。</p>
+        <div class="demo">
+          <div class="tc">
+            <div class="tc-head">
+              <span class="tc-ico blue"><svg><use href="#i-code"/></svg></span>
+              <span class="tc-name">Code Mode</span>
+              <span class="tc-arg">report.py</span>
+              <span class="tc-meta"><span class="chip">820 ms</span><span class="chip green">2 个产物</span></span>
+            </div>
+            <div class="tc-body split">
+              <div>
+                <div class="colhead">源码</div>
+                <div class="code" style="padding:0 0 6px">
+                  <div class="ln"><span class="no">1</span><span class="t"><span class="acc">import</span> pandas <span class="acc">as</span> pd</span></div>
+                  <div class="ln"><span class="no">2</span><span class="t">df = pd.read_excel(<span class="ga">"orders.xlsx"</span>)</span></div>
+                  <div class="ln"><span class="no">3</span><span class="t">df.groupby(<span class="ga">"city"</span>).amount.sum()</span></div>
+                  <div class="ln"><span class="no">4</span><span class="t">df.to_excel(<span class="ga">"result.xlsx"</span>)</span></div>
+                </div>
+              </div>
+              <div>
+                <div class="colhead">结果</div>
+                <div class="kv" style="grid-template-columns:64px 1fr;padding:0 10px 6px">
+                  <div class="k">行数</div><div class="v">1,284</div>
+                  <div class="k">城市</div><div class="v">12</div>
+                  <div class="k">文件</div><div class="v"><span class="acc">result.xlsx</span></div>
+                  <div class="k">图表</div><div class="v">chart_01.png</div>
+                </div>
+              </div>
+            </div>
+            <div class="tc-foot"><span>Python 3.11 · 沙箱</span><span class="right"><span class="linkbtn">查看源码</span></span></div>
+          </div>
+        </div>
+        <div class="why">
+          <div class="row plus"><svg><use href="#i-check"/></svg><span>用户能同时确认"怎么算的"和"算出了什么"</span></div>
+          <div class="row minus"><svg><use href="#i-minus"/></svg><span>两栏都窄，长代码/宽表要各自滚动</span></div>
+        </div>
+      </article>
+    </div>
+  </section>
+
+  <section class="tool" id="search">
+    <div class="sec-head">
+      <div class="sec-ico"><svg><use href="#i-search"/></svg></div>
+      <div>
+        <h2>04 · 搜索 / 目录浏览</h2>
+        <div class="sub"><code>workspace_grep</code> · <code>workspace_glob</code> · <code>workspace_list</code> · <code>deep_search</code></div>
+      </div>
+    </div>
+    <p class="sec-note">
+      搜索的结果不是 JSON 列表，而是<b>命中点</b>。用户要判断"是不是找对了"，靠的是文件名、行号、上下文，
+      而不是 <code>{"matches":[...]}</code>。Glob / LS 可以复用同一套骨架，只换右侧呈现。
+    </p>
+    <div class="options">
+      <article class="option" data-id="Search-A" data-tool="Search" data-label="命中列表·按文件分组">
+        <button class="pick"><svg><use href="#i-check"/></svg></button>
+        <div class="opt-head">
+          <span class="badge">A</span><span class="opt-title">命中列表 · 按文件分组</span>
+          <div class="opt-tags"><span class="tag best">推荐</span><span class="tag">密度高</span></div>
+        </div>
+        <p class="opt-desc">每个文件一个小组，文件名 + 命中数 + 2 条上下文；命中词用暖色标记，点行直接开右侧。</p>
+        <div class="demo">
+          <div class="tc">
+            <div class="tc-head">
+              <span class="tc-ico blue"><svg><use href="#i-search"/></svg></span>
+              <span class="tc-name">Grep</span>
+              <span class="tc-arg">"resolveToolRenderer"</span>
+              <span class="tc-meta"><span class="chip">12 处 · 5 文件</span><span class="chip">0.8s</span></span>
+            </div>
+            <div class="tc-body">
+              <div class="rowline" style="padding-bottom:2px"><span class="tc-ico" style="width:16px;height:16px"><svg><use href="#i-file"/></svg></span><span class="grow mono trunc" style="font-size:10.5px">tools/toolRegistry.tsx</span><span class="chip">4 处</span></div>
+              <div class="code" style="padding:0 0 6px">
+                <div class="ln"><span class="no">54</span><span class="t">  <span class="hlword">resolveToolRenderer</span>Kind(tool)</span></div>
+                <div class="ln"><span class="no">78</span><span class="t">  if (kind === "edit") …</span></div>
+              </div>
+              <div class="rowline" style="padding-bottom:2px"><span class="tc-ico" style="width:16px;height:16px"><svg><use href="#i-file"/></svg></span><span class="grow mono trunc" style="font-size:10.5px">ChatView/index.tsx</span><span class="chip">3 处</span></div>
+              <div class="code" style="padding:0 0 6px">
+                <div class="ln"><span class="no">212</span><span class="t">  <span class="hlword">resolveToolRenderer</span>Kind,</span></div>
+              </div>
+            </div>
+            <div class="tc-foot"><span>5 个文件 · 12 处命中</span><span class="right"><span class="linkbtn">全部结果</span></span></div>
+          </div>
+        </div>
+        <div class="why">
+          <div class="row plus"><svg><use href="#i-check"/></svg><span>最接近"IDE 搜索结果"，信息密度和可读性平衡最好</span></div>
+          <div class="row minus"><svg><use href="#i-minus"/></svg><span>最多展示 3 组，剩余要折叠，避免卡片过长</span></div>
+        </div>
+      </article>
+
+      <article class="option" data-id="Search-B" data-tool="Search" data-label="文件树 + 命中上下文">
+        <button class="pick"><svg><use href="#i-check"/></svg></button>
+        <div class="opt-head">
+          <span class="badge">B</span><span class="opt-title">文件树 + 命中上下文</span>
+          <div class="opt-tags"><span class="tag">空间感</span><span class="tag">Glob</span></div>
+        </div>
+        <p class="opt-desc">左边目录树显示命中分布，右边固定展示当前文件上下文。适合 Glob / LS 和"在哪个目录"类问题。</p>
+        <div class="demo">
+          <div class="tc">
+            <div class="tc-head">
+              <span class="tc-ico"><svg><use href="#i-folder"/></svg></span>
+              <span class="tc-name">Glob</span>
+              <span class="tc-arg">ui/src/**/*tool*.tsx</span>
+              <span class="tc-meta"><span class="chip">18 个文件</span></span>
+            </div>
+            <div class="tc-body split">
+              <div class="tree">
+                <div class="n"><svg style="width:10px;height:10px"><use href="#i-folder"/></svg>tools<span class="c">12</span></div>
+                <div class="n on"><svg style="width:10px;height:10px"><use href="#i-file"/></svg>toolRegistry.tsx<span class="c">4</span></div>
+                <div class="n"><svg style="width:10px;height:10px"><use href="#i-file"/></svg>ToolRow.tsx<span class="c">3</span></div>
+                <div class="n"><svg style="width:10px;height:10px"><use href="#i-file"/></svg>GenericToolCall.tsx<span class="c">3</span></div>
+                <div class="n"><svg style="width:10px;height:10px"><use href="#i-file"/></svg>McpToolCall.tsx<span class="c">2</span></div>
+              </div>
+              <div>
+                <div class="colhead">toolRegistry.tsx</div>
+                <div class="code" style="padding:0 0 6px">
+                  <div class="ln"><span class="no">52</span><span class="t">export function</span></div>
+                  <div class="ln hl"><span class="no">54</span><span class="t">  resolveToolRendererKind(tool)</span></div>
+                  <div class="ln"><span class="no">55</span><span class="t">  const name = normalize…</span></div>
+                </div>
+              </div>
+            </div>
+            <div class="tc-foot"><span>按路径聚合</span><span class="right"><span class="linkbtn">右侧文件树</span></span></div>
+          </div>
+        </div>
+        <div class="why">
+          <div class="row plus"><svg><use href="#i-check"/></svg><span>解决"东西在哪一层"的问题，比纯文本列表更直观</span></div>
+          <div class="row minus"><svg><use href="#i-minus"/></svg><span>窄屏两栏会挤，需要退化成上下堆叠</span></div>
+        </div>
+      </article>
+
+      <article class="option" data-id="Search-C" data-tool="Search" data-label="结果分布·统计条">
+        <button class="pick"><svg><use href="#i-check"/></svg></button>
+        <div class="opt-head">
+          <span class="badge">C</span><span class="opt-title">结果分布 · 统计条</span>
+          <div class="opt-tags"><span class="tag">大结果集</span><span class="tag">Deep Search</span></div>
+        </div>
+        <p class="opt-desc">先用一条横向分布显示"命中集中在哪"，再列 Top 3。适合几百条命中或 deep_search 报告。</p>
+        <div class="demo">
+          <div class="tc">
+            <div class="tc-head">
+              <span class="tc-ico blue"><svg><use href="#i-target"/></svg></span>
+              <span class="tc-name">Deep Search</span>
+              <span class="tc-arg">"工具卡 前端 渲染"</span>
+              <span class="tc-meta"><span class="chip">142 条</span><span class="chip">6 来源</span></span>
+            </div>
+            <div class="tc-body">
+              <div style="padding:10px 12px 4px">
+                <div style="display:flex;height:7px;border-radius:99px;overflow:hidden;gap:2px">
+                  <i style="width:38%;background:var(--accent)"></i>
+                  <i style="width:24%;background:#5aa9ff"></i>
+                  <i style="width:18%;background:#8fc4ff"></i>
+                  <i style="width:12%;background:#c2ddfb"></i>
+                  <i style="width:8%;background:var(--soft2)"></i>
+                </div>
+                <div style="display:flex;justify-content:space-between;font-size:9.5px;color:var(--ink3);margin-top:5px"><span>docs/</span><span>ui/src/</span><span>其他</span></div>
+              </div>
+              <div class="rowline"><span class="chip blue">1</span><span class="grow trunc" style="font-size:11px">工具卡片渲染链路梳理</span><span class="chip">38 段</span></div>
+              <div class="rowline"><span class="chip blue">2</span><span class="grow trunc" style="font-size:11px">DESIGN.md 适配决策</span><span class="chip">24 段</span></div>
+              <div class="rowline"><span class="chip blue">3</span><span class="grow trunc" style="font-size:11px">toolRegistry 分流逻辑</span><span class="chip">18 段</span></div>
+            </div>
+            <div class="tc-foot"><span>已生成报告 · report.md</span><span class="right"><span class="linkbtn">阅读报告</span></span></div>
+          </div>
+        </div>
+        <div class="why">
+          <div class="row plus"><svg><use href="#i-check"/></svg><span>大结果集先给"分布结论"，避免用户从第一条开始读</span></div>
+          <div class="row minus"><svg><use href="#i-minus"/></svg><span>统计条需要真实分类数据，前端不能凭空算</span></div>
+        </div>
+      </article>
+    </div>
+  </section>
+
+  <section class="tool" id="web">
+    <div class="sec-head">
+      <div class="sec-ico"><svg><use href="#i-globe"/></svg></div>
+      <div>
+        <h2>05 · 联网搜索 / 网页抓取</h2>
+        <div class="sub"><code>web_search</code> · <code>web_fetch</code> · 搜索类 MCP</div>
+      </div>
+    </div>
+    <p class="sec-note">
+      联网结果的价值在<b>来源可信度</b>和<b>哪句话能用</b>。现在的 JSON 里其实已经有 title/url/snippet，
+      只差把它排成"可扫读的来源列表"。
+    </p>
+    <div class="options">
+      <article class="option" data-id="Web-A" data-tool="Web" data-label="来源卡片列表">
+        <button class="pick"><svg><use href="#i-check"/></svg></button>
+        <div class="opt-head">
+          <span class="badge">A</span><span class="opt-title">来源卡片列表</span>
+          <div class="opt-tags"><span class="tag best">推荐</span><span class="tag">搜索</span></div>
+        </div>
+        <p class="opt-desc">每条结果 = favicon + 标题 + 域名 + 两行摘要 + 引用编号。用户扫一眼就知道"该不该点"。</p>
+        <div class="demo">
+          <div class="tc">
+            <div class="tc-head">
+              <span class="tc-ico blue"><svg><use href="#i-globe"/></svg></span>
+              <span class="tc-name">Search</span>
+              <span class="tc-arg">"Apple design system spacing"</span>
+              <span class="tc-meta"><span class="chip">5 个来源</span><span class="chip">2.1s</span></span>
+            </div>
+            <div class="tc-body">
+              <div class="src">
+                <span class="fav f2">GH</span>
+                <div style="min-width:0">
+                  <div class="title">Designing for Apple platforms — spacing &amp; rhythm <span class="cite">1</span></div>
+                  <div class="dom">developer.apple.com</div>
+                  <div class="snip">Use consistent spacing increments and let whitespace carry hierarchy instead of borders…</div>
+                </div>
+              </div>
+              <div class="src">
+                <span class="fav f1">A</span>
+                <div style="min-width:0">
+                  <div class="title">Human Interface Guidelines: Layout <span class="cite">2</span></div>
+                  <div class="dom">apple.com</div>
+                  <div class="snip">Layout guides the eye through content. Avoid competing focal points and keep controls predictable.</div>
+                </div>
+              </div>
+              <div class="src">
+                <span class="fav f3">M</span>
+                <div style="min-width:0">
+                  <div class="title">A practical breakdown of Apple's spacing tokens</div>
+                  <div class="dom">medium.com</div>
+                  <div class="snip">A look at 8pt grids, optical corrections, and why negative tracking matters at display sizes.</div>
+                </div>
+              </div>
+            </div>
+            <div class="tc-foot"><span>已引用 3 条</span><span class="right"><span class="linkbtn">全部 5 条</span></span></div>
+          </div>
+        </div>
+        <div class="why">
+          <div class="row plus"><svg><use href="#i-check"/></svg><span>把"搜索"变成可判断的来源列表，而不是一串 URL</span></div>
+          <div class="row minus"><svg><use href="#i-minus"/></svg><span>需要 favicon 兜底（首字母色块）与域名脱敏</span></div>
+        </div>
+      </article>
+
+      <article class="option" data-id="Web-B" data-tool="Web" data-label="阅读器抓取">
+        <button class="pick"><svg><use href="#i-check"/></svg></button>
+        <div class="opt-head">
+          <span class="badge">B</span><span class="opt-title">阅读器 · 抓取正文</span>
+          <div class="opt-tags"><span class="tag">Fetch</span><span class="tag">低密度</span></div>
+        </div>
+        <p class="opt-desc">WebFetch 直接展示提取后的标题与正文首段，配"字数 / 语言 / 是否被截断"，右侧可读全文。</p>
+        <div class="demo">
+          <div class="tc">
+            <div class="tc-head">
+              <span class="tc-ico"><svg><use href="#i-link"/></svg></span>
+              <span class="tc-name">Fetch</span>
+              <span class="tc-arg">developer.apple.com/design/…</span>
+              <span class="tc-meta"><span class="chip green">200</span><span class="chip">18.2 KB</span></span>
+            </div>
+            <div class="tc-body reader">
+              <h5>Human Interface Guidelines — Layout</h5>
+              <p style="color:var(--ink3);font-size:10px;margin-bottom:7px">developer.apple.com · 英文 · 已提取正文</p>
+              <p>Layout is the structural foundation of an app. It guides the eye, establishes hierarchy, and makes controls predictable before the user reads a single label.</p>
+              <p>Prefer alignment and spacing over dividers. When everything is boxed, nothing stands out.</p>
+            </div>
+            <div class="tc-foot"><span>提取 1,240 词 · 已去广告</span><span class="right"><span class="linkbtn">右侧阅读</span></span></div>
+          </div>
+        </div>
+        <div class="why">
+          <div class="row plus"><svg><use href="#i-check"/></svg><span>直接回答"这页讲了什么"，不用离开对话</span></div>
+          <div class="row minus"><svg><use href="#i-minus"/></svg><span>抽取质量不稳定，必须有"原始 HTML"兜底入口</span></div>
+        </div>
+      </article>
+
+      <article class="option" data-id="Web-C" data-tool="Web" data-label="引用墙">
+        <button class="pick"><svg><use href="#i-check"/></svg></button>
+        <div class="opt-head">
+          <span class="badge">C</span><span class="opt-title">引用墙</span>
+          <div class="opt-tags"><span class="tag">多源</span><span class="tag">视觉强</span></div>
+        </div>
+        <p class="opt-desc">横向铺 3 张来源卡，回答正文用编号回链。适合"多个来源交叉验证"的调研型任务。</p>
+        <div class="demo">
+          <div class="tc">
+            <div class="tc-head">
+              <span class="tc-ico blue"><svg><use href="#i-quote"/></svg></span>
+              <span class="tc-name">Search</span>
+              <span class="tc-arg">竞品定价策略</span>
+              <span class="tc-meta"><span class="chip">3 来源</span></span>
+            </div>
+            <div class="tc-body" style="padding:9px">
+              <div class="grid3">
+                <div class="thumb plain" style="height:56px;padding:7px">
+                  <div style="position:relative;z-index:1;font-size:9px;font-weight:600;line-height:1.3">Pricing pages teardown</div>
+                  <div style="position:absolute;left:7px;bottom:6px;font-size:8px;color:var(--ink3)">stripe.com</div>
+                </div>
+                <div class="thumb plain" style="height:56px;padding:7px;background:linear-gradient(135deg,#f3ecff,#fbf9ff)">
+                  <div style="position:relative;z-index:1;font-size:9px;font-weight:600;line-height:1.3">SaaS 定价模型对比</div>
+                  <div style="position:absolute;left:7px;bottom:6px;font-size:8px;color:var(--ink3)">36kr.com</div>
+                </div>
+                <div class="thumb plain" style="height:56px;padding:7px;background:linear-gradient(135deg,#e9f7ef,#f7fdf9)">
+                  <div style="position:relative;z-index:1;font-size:9px;font-weight:600;line-height:1.3">Usage-based pricing</div>
+                  <div style="position:absolute;left:7px;bottom:6px;font-size:8px;color:var(--ink3)">openviewpartners.com</div>
+                </div>
+              </div>
+            </div>
+            <div class="tc-foot"><span>回答中已标注 [1][2][3]</span><span class="right"><span class="linkbtn">查看引用</span></span></div>
+          </div>
+        </div>
+        <div class="why">
+          <div class="row plus"><svg><use href="#i-check"/></svg><span>多来源一眼可见，适合"调研/对比"类回答</span></div>
+          <div class="row minus"><svg><use href="#i-minus"/></svg><span>卡片只有标题，信息量低于列表；需要配摘要</span></div>
+        </div>
+      </article>
+    </div>
+  </section>
+
+  <section class="tool" id="plan">
+    <div class="sec-head">
+      <div class="sec-ico"><svg><use href="#i-check"/></svg></div>
+      <div>
+        <h2>06 · Todo / 计划</h2>
+        <div class="sub"><code>todo_write</code> · <code>exit_plan_mode</code> · 计划步骤</div>
+      </div>
+    </div>
+    <p class="sec-note">
+      计划卡不是"写入了 5 条 JSON"，而是<b>我现在做到哪了</b>。
+      三套方案分别适合：短任务清单、长任务时间轴、多阶段分组。
+    </p>
+    <div class="options">
+      <article class="option" data-id="Plan-A" data-tool="Plan" data-label="清单进度">
+        <button class="pick"><svg><use href="#i-check"/></svg></button>
+        <div class="opt-head">
+          <span class="badge">A</span><span class="opt-title">清单进度</span>
+          <div class="opt-tags"><span class="tag best">推荐</span><span class="tag">通用</span></div>
+        </div>
+        <p class="opt-desc">标题行给 3/5 与进度条，下面逐项：完成打勾、进行中高亮、待办灰显。</p>
+        <div class="demo">
+          <div class="tc">
+            <div class="tc-head">
+              <span class="tc-ico green"><svg><use href="#i-check"/></svg></span>
+              <span class="tc-name">Todo</span>
+              <span class="tc-arg">重构工具卡渲染</span>
+              <span class="tc-meta"><span class="chip">3 / 5</span></span>
+            </div>
+            <div class="tc-body" style="padding:8px 0">
+              <div style="padding:0 11px 8px"><div class="prog"><i style="width:60%"></i></div></div>
+              <div class="planrow"><span class="box on"><svg><use href="#i-check"/></svg></span><span style="color:var(--ink3);text-decoration:line-through">梳理现有 toolRegistry 分发</span></div>
+              <div class="planrow"><span class="box on"><svg><use href="#i-check"/></svg></span><span style="color:var(--ink3);text-decoration:line-through">抽出 Read 预览组件</span></div>
+              <div class="planrow"><span class="box on"><svg><use href="#i-check"/></svg></span><span style="color:var(--ink3);text-decoration:line-through">补 Edit diff 折叠</span></div>
+              <div class="planrow"><span class="box now"></span><span><b style="font-weight:500">实现 Search 命中列表</b><span class="chip blue" style="margin-left:6px">进行中</span></span></div>
+              <div class="planrow"><span class="box"></span><span style="color:var(--ink3)">回归测试 + 截图对比</span></div>
+            </div>
+            <div class="tc-foot"><span>更新于 14:32</span><span class="right"><span class="linkbtn">在右侧查看计划</span></span></div>
+          </div>
+        </div>
+        <div class="why">
+          <div class="row plus"><svg><use href="#i-check"/></svg><span>最通用，任何任务都能套；进度是标题级信息</span></div>
+          <div class="row minus"><svg><use href="#i-minus"/></svg><span>5 项以上会占很高，需要超过 6 项就折叠</span></div>
+        </div>
+      </article>
+
+      <article class="option" data-id="Plan-B" data-tool="Plan" data-label="阶段时间轴">
+        <button class="pick"><svg><use href="#i-check"/></svg></button>
+        <div class="opt-head">
+          <span class="badge">B</span><span class="opt-title">阶段时间轴</span>
+          <div class="opt-tags"><span class="tag">长任务</span><span class="tag">有节奏</span></div>
+        </div>
+        <p class="opt-desc">用竖线把步骤串起来，每步带一句"做了什么"和时间，适合跨多个工具的长任务。</p>
+        <div class="demo">
+          <div class="tc">
+            <div class="tc-head">
+              <span class="tc-ico blue"><svg><use href="#i-layers"/></svg></span>
+              <span class="tc-name">Plan</span>
+              <span class="tc-arg">发布前检查</span>
+              <span class="tc-meta"><span class="dot run"></span>进行中</span>
+            </div>
+            <div class="tc-body">
+              <div class="steps">
+                <div class="step done"><span class="rail"><span class="b"></span></span><span class="c"><b>静态检查</b>lint + typecheck 全部通过 · 14:20</span></div>
+                <div class="step done"><span class="rail"><span class="b"></span></span><span class="c"><b>单元测试</b>312 passed / 0 failed · 14:24</span></div>
+                <div class="step on"><span class="rail"><span class="b"></span></span><span class="c"><b>视觉回归</b>正在对比 6 张工具卡截图…</span></div>
+                <div class="step"><span class="rail"><span class="b"></span></span><span class="c"><b>产出报告</b>汇总差异并给出结论</span></div>
+              </div>
+            </div>
+            <div class="tc-foot"><span>第 3 / 4 步</span><span class="right"><span class="linkbtn">查看详情</span></span></div>
+          </div>
+        </div>
+        <div class="why">
+          <div class="row plus"><svg><use href="#i-check"/></svg><span>把"进度"讲成故事，长任务不容易迷失</span></div>
+          <div class="row minus"><svg><use href="#i-minus"/></svg><span>比清单高约 30%，不适合 10 步以上</span></div>
+        </div>
+      </article>
+
+      <article class="option" data-id="Plan-C" data-tool="Plan" data-label="分组清单">
+        <button class="pick"><svg><use href="#i-check"/></svg></button>
+        <div class="opt-head">
+          <span class="badge">C</span><span class="opt-title">分组清单</span>
+          <div class="opt-tags"><span class="tag">多阶段</span><span class="tag">可折叠</span></div>
+        </div>
+        <p class="opt-desc">按"进行中 / 待办 / 已完成"分组，已完成默认收起。适合步骤多但只想看当前重点。</p>
+        <div class="demo">
+          <div class="tc">
+            <div class="tc-head">
+              <span class="tc-ico"><svg><use href="#i-check"/></svg></span>
+              <span class="tc-name">Todo</span><span class="tc-arg">8 项 · 2 进行中</span>
+              <span class="tc-meta"><span class="chip">50%</span></span>
+            </div>
+            <div class="tc-body">
+              <div class="colhead" style="padding:8px 11px 2px">进行中</div>
+              <div class="planrow"><span class="box now"></span><span>Search 命中列表组件</span></div>
+              <div class="planrow"><span class="box now"></span><span>MCP 参数表单</span></div>
+              <div class="colhead" style="padding:8px 11px 2px">待办 · 2</div>
+              <div class="planrow"><span class="box"></span><span style="color:var(--ink3)">失败态卡片统一</span></div>
+              <div class="planrow"><span class="box"></span><span style="color:var(--ink3)">移动端折叠策略</span></div>
+            </div>
+            <div class="tc-foot"><span>已完成 3 项</span><span class="right"><span class="linkbtn">展开已完成</span></span></div>
+          </div>
+        </div>
+        <div class="why">
+          <div class="row plus"><svg><use href="#i-check"/></svg><span>把视觉重量留给"还没做的"，减少已完成项干扰</span></div>
+          <div class="row minus"><svg><use href="#i-minus"/></svg><span>分组规则要稳定，否则同一任务位置会跳</span></div>
+        </div>
+      </article>
+    </div>
+  </section>
+
+  <section class="tool" id="agent">
+    <div class="sec-head">
+      <div class="sec-ico"><svg><use href="#i-bot"/></svg></div>
+      <div>
+        <h2>07 · 子 Agent</h2>
+        <div class="sub"><code>task</code> · <code>agent_dispatch</code> · <code>agent_list</code></div>
+      </div>
+    </div>
+    <p class="sec-note">
+      子 Agent 本质是"派了一个同事去做事"。卡片要回答：<b>谁在做、做什么、做到哪、产出了什么</b>。
+      不需要展示它的每一句思考。
+    </p>
+    <div class="options">
+      <article class="option" data-id="Agent-A" data-tool="Agent" data-label="同事卡">
+        <button class="pick"><svg><use href="#i-check"/></svg></button>
+        <div class="opt-head">
+          <span class="badge">A</span><span class="opt-title">同事卡</span>
+          <div class="opt-tags"><span class="tag best">推荐</span><span class="tag">通用</span></div>
+        </div>
+        <p class="opt-desc">头像 + 角色 + 一句话任务 + 状态/用时/产出数，点击进入子会话。像一张联系人名片。</p>
+        <div class="demo">
+          <div class="tc">
+            <div class="tc-head" style="padding:11px">
+              <span class="avatar a1">R</span>
+              <div style="min-width:0">
+                <div class="tc-name">Researcher</div>
+                <div class="tc-arg" style="font-family:var(--sans);font-size:10.5px">调研 3 个竞品的定价页并总结</div>
+              </div>
+              <span class="tc-meta"><span class="dot run"></span><span class="chip">2m 14s</span></span>
+            </div>
+            <div class="tc-body">
+              <div class="metric">
+                <div><b>3</b>已访问页面</div>
+                <div><b>2</b>产出文件</div>
+                <div><b>18k</b>tokens</div>
+              </div>
+            </div>
+            <div class="tc-foot"><span>子会话 · 可接管</span><span class="right"><span class="linkbtn">打开会话 <svg style="width:10px;height:10px"><use href="#i-external"/></svg></span></span></div>
+          </div>
+        </div>
+        <div class="why">
+          <div class="row plus"><svg><use href="#i-check"/></svg><span>把"异步任务"讲清楚，用户知道可以离开再回来</span></div>
+          <div class="row minus"><svg><use href="#i-minus"/></svg><span>角色名需要稳定的命名规则，不能每次随机</span></div>
+        </div>
+      </article>
+
+      <article class="option" data-id="Agent-B" data-tool="Agent" data-label="任务树">
+        <button class="pick"><svg><use href="#i-check"/></svg></button>
+        <div class="opt-head">
+          <span class="badge">B</span><span class="opt-title">任务树</span>
+          <div class="opt-tags"><span class="tag">多子任务</span><span class="tag">层级</span></div>
+        </div>
+        <p class="opt-desc">主任务下挂子任务，逐层显示状态和产出。适合一个 Agent 再派多个子 Agent 的场景。</p>
+        <div class="demo">
+          <div class="tc">
+            <div class="tc-head">
+              <span class="tc-ico blue"><svg><use href="#i-bot"/></svg></span>
+              <span class="tc-name">Agent</span><span class="tc-arg">前端重构</span>
+              <span class="tc-meta"><span class="chip green">2 / 3 完成</span></span>
+            </div>
+            <div class="tc-body" style="padding:8px 0">
+              <div class="rowline" style="border:0;padding:4px 11px"><span class="avatar a1" style="width:18px;height:18px;font-size:8px">L</span><span class="grow" style="font-size:11px">Lead · 拆分任务</span><span class="dot"></span></div>
+              <div class="rowline" style="border:0;padding:4px 11px 4px 30px"><span style="color:var(--ink3);font-family:var(--mono);font-size:10px">├─</span><span class="avatar a2" style="width:18px;height:18px;font-size:8px">U</span><span class="grow" style="font-size:11px">UI · Read/Edit 卡片</span><span class="chip green">done</span></div>
+              <div class="rowline" style="border:0;padding:4px 11px 4px 30px"><span style="color:var(--ink3);font-family:var(--mono);font-size:10px">├─</span><span class="avatar a3" style="width:18px;height:18px;font-size:8px">T</span><span class="grow" style="font-size:11px">Test · 回归用例</span><span class="chip green">done</span></div>
+              <div class="rowline" style="border:0;padding:4px 11px 4px 30px"><span style="color:var(--ink3);font-family:var(--mono);font-size:10px">└─</span><span class="avatar a1" style="width:18px;height:18px;font-size:8px">D</span><span class="grow" style="font-size:11px">Docs · 更新设计说明</span><span class="chip blue">running</span></div>
+            </div>
+            <div class="tc-foot"><span>3 个子会话</span><span class="right"><span class="linkbtn">展开任务树</span></span></div>
+          </div>
+        </div>
+        <div class="why">
+          <div class="row plus"><svg><use href="#i-check"/></svg><span>层级关系一目了然，适合"总-分"结构</span></div>
+          <div class="row minus"><svg><use href="#i-minus"/></svg><span>深度超过 3 层会难读，需要缩进上限</span></div>
+        </div>
+      </article>
+
+      <article class="option" data-id="Agent-C" data-tool="Agent" data-label="团队看板">
+        <button class="pick"><svg><use href="#i-check"/></svg></button>
+        <div class="opt-head">
+          <span class="badge">C</span><span class="opt-title">团队看板</span>
+          <div class="opt-tags"><span class="tag">并行</span><span class="tag">扫视</span></div>
+        </div>
+        <p class="opt-desc">并行子 Agent 各占一张小卡，显示角色、进度、产出。适合"同时开 3–6 个"的批处理。</p>
+        <div class="demo">
+          <div class="tc">
+            <div class="tc-head">
+              <span class="tc-ico violet"><svg><use href="#i-layers"/></svg></span>
+              <span class="tc-name">Agents</span><span class="tc-arg">4 个并行任务</span>
+              <span class="tc-meta"><span class="chip">2 运行中</span></span>
+            </div>
+            <div class="tc-body" style="padding:9px">
+              <div class="grid2">
+                <div class="softbox" style="background:var(--card)"><div style="display:flex;gap:6px;align-items:center;margin-bottom:5px"><span class="avatar a1" style="width:16px;height:16px;font-size:7px">R</span><b style="font-size:10px">Researcher</b><span class="dot run" style="margin-left:auto"></span></div><div class="prog" style="height:3px"><i style="width:62%"></i></div><div style="font-size:9px;color:var(--ink3);margin-top:4px">62% · 2 页已读</div></div>
+                <div class="softbox" style="background:var(--card)"><div style="display:flex;gap:6px;align-items:center;margin-bottom:5px"><span class="avatar a2" style="width:16px;height:16px;font-size:7px">W</span><b style="font-size:10px">Writer</b><span class="dot run" style="margin-left:auto"></span></div><div class="prog" style="height:3px"><i style="width:28%"></i></div><div style="font-size:9px;color:var(--ink3);margin-top:4px">28% · 草稿中</div></div>
+                <div class="softbox" style="background:var(--card)"><div style="display:flex;gap:6px;align-items:center;margin-bottom:5px"><span class="avatar a3" style="width:16px;height:16px;font-size:7px">D</span><b style="font-size:10px">Designer</b><span class="dot" style="margin-left:auto"></span></div><div class="prog" style="height:3px"><i style="width:100%;background:var(--green)"></i></div><div style="font-size:9px;color:var(--ink3);margin-top:4px">完成 · 3 张图</div></div>
+                <div class="softbox" style="background:var(--card)"><div style="display:flex;gap:6px;align-items:center;margin-bottom:5px"><span class="avatar a1" style="width:16px;height:16px;font-size:7px">Q</span><b style="font-size:10px">Reviewer</b><span class="dot err" style="margin-left:auto"></span></div><div class="prog" style="height:3px"><i style="width:100%;background:var(--red)"></i></div><div style="font-size:9px;color:var(--red);margin-top:4px">失败 · 缺数据源</div></div>
+              </div>
+            </div>
+            <div class="tc-foot"><span>点任意卡片进入子会话</span><span class="right"><span class="linkbtn">全部会话</span></span></div>
+          </div>
+        </div>
+        <div class="why">
+          <div class="row plus"><svg><use href="#i-check"/></svg><span>并行任务的状态密度最高，适合批量作业</span></div>
+          <div class="row minus"><svg><use href="#i-minus"/></svg><span>超过 6 个就要分页，否则卡片变成仪表盘</span></div>
+        </div>
+      </article>
+    </div>
+  </section>
+
+  <section class="tool" id="ask">
+    <div class="sec-head">
+      <div class="sec-ico"><svg><use href="#i-msg"/></svg></div>
+      <div>
+        <h2>08 · 提问 / 确认</h2>
+        <div class="sub"><code>ask_user_question</code> · <code>request_desktop_control</code></div>
+      </div>
+    </div>
+    <p class="sec-note">
+      这是唯一一个<b>等待用户动作</b>的工具，卡片必须"像一个表单"，而不是"像一条日志"。
+      选项要可点、默认值要可见、跳过要明确。
+    </p>
+    <div class="options">
+      <article class="option" data-id="Ask-A" data-tool="Ask" data-label="选项卡">
+        <button class="pick"><svg><use href="#i-check"/></svg></button>
+        <div class="opt-head">
+          <span class="badge">A</span><span class="opt-title">选项卡</span>
+          <div class="opt-tags"><span class="tag best">推荐</span><span class="tag">二选一</span></div>
+        </div>
+        <p class="opt-desc">问题一句话，选项竖排，推荐项标蓝。选完立即回填，不需要额外的"提交"。</p>
+        <div class="demo">
+          <div class="tc" style="border-color:var(--accent-bd);box-shadow:0 0 0 3px var(--accent-soft)">
+            <div class="tc-head">
+              <span class="tc-ico blue"><svg><use href="#i-msg"/></svg></span>
+              <span class="tc-name">需要你确认</span>
+              <span class="tc-meta"><span class="chip blue">等待中</span></span>
+            </div>
+            <div class="tc-body" style="padding:10px 0 4px">
+              <div style="padding:0 11px 8px;font-size:11.5px">工具卡的失败态，你更想要哪种？</div>
+              <div class="qopt sel"><span class="k">1</span><span><b style="font-weight:500">保留错误原文 + 重试按钮</b><br /><span style="color:var(--ink3);font-size:10px">能看到真实原因，也能一键重跑</span></span></div>
+              <div class="qopt"><span class="k">2</span><span><b style="font-weight:500">只给一句人话总结</b><br /><span style="color:var(--ink3);font-size:10px">更干净，但排查时要展开原文</span></span></div>
+              <div class="qopt"><span class="k">3</span><span style="color:var(--ink3)">其他（输入）</span></div>
+            </div>
+            <div class="tc-foot"><span>选择后继续执行</span><span class="right"><span class="linkbtn">跳过</span></span></div>
+          </div>
+        </div>
+        <div class="why">
+          <div class="row plus"><svg><use href="#i-check"/></svg><span>最低摩擦：一次点击就能继续，符合"卡住了才问"</span></div>
+          <div class="row minus"><svg><use href="#i-minus"/></svg><span>不适合需要补充长文本的澄清</span></div>
+        </div>
+      </article>
+
+      <article class="option" data-id="Ask-B" data-tool="Ask" data-label="表单卡">
+        <button class="pick"><svg><use href="#i-check"/></svg></button>
+        <div class="opt-head">
+          <span class="badge">B</span><span class="opt-title">表单卡</span>
+          <div class="opt-tags"><span class="tag">多字段</span><span class="tag">一次收齐</span></div>
+        </div>
+        <p class="opt-desc">多个问题合并成一张表单：单选 chip、文本框、提交按钮。避免来回问 4 轮。</p>
+        <div class="demo">
+          <div class="tc" style="border-color:var(--accent-bd)">
+            <div class="tc-head">
+              <span class="tc-ico blue"><svg><use href="#i-msg"/></svg></span>
+              <span class="tc-name">补充 3 个信息</span>
+              <span class="tc-meta"><span class="chip">1 / 3 已填</span></span>
+            </div>
+            <div class="tc-body" style="padding:10px 11px">
+              <div style="font-size:10px;color:var(--ink3);margin-bottom:5px">1. 目标平台</div>
+              <div style="display:flex;gap:5px;margin-bottom:10px">
+                <span class="chip blue" style="height:22px;padding:0 9px">桌面端</span>
+                <span class="chip" style="height:22px;padding:0 9px">移动端</span>
+                <span class="chip" style="height:22px;padding:0 9px">两者都要</span>
+              </div>
+              <div style="font-size:10px;color:var(--ink3);margin-bottom:5px">2. 视觉风格</div>
+              <div style="height:28px;border:1px solid var(--line2);border-radius:7px;padding:0 8px;display:flex;align-items:center;font-size:10.5px;color:var(--ink3);margin-bottom:10px">例如：Apple 工作台、克制、少边框</div>
+              <div style="font-size:10px;color:var(--ink3);margin-bottom:5px">3. 是否保留原始 JSON 入口</div>
+              <div style="display:flex;gap:5px"><span class="chip green" style="height:22px;padding:0 9px">保留（可折叠）</span><span class="chip" style="height:22px;padding:0 9px">不保留</span></div>
+            </div>
+            <div class="tc-foot"><span>Enter 提交</span><span class="right"><span class="linkbtn">继续执行</span></span></div>
+          </div>
+        </div>
+        <div class="why">
+          <div class="row plus"><svg><use href="#i-check"/></svg><span>把 3 轮问答压成一次交互，长任务更顺</span></div>
+          <div class="row minus"><svg><use href="#i-minus"/></svg><span>字段多时用户会跳过，必须标"必填/可选"</span></div>
+        </div>
+      </article>
+
+      <article class="option" data-id="Ask-C" data-tool="Ask" data-label="对话式追问">
+        <button class="pick"><svg><use href="#i-check"/></svg></button>
+        <div class="opt-head">
+          <span class="badge">C</span><span class="opt-title">对话式追问</span>
+          <div class="opt-tags"><span class="tag">轻</span><span class="tag">像聊天</span></div>
+        </div>
+        <p class="opt-desc">把问题渲染成助手气泡，选项是气泡下的 quick reply chips。适合低风险的小澄清。</p>
+        <div class="demo">
+          <div style="display:flex;gap:8px">
+            <span class="avatar a1" style="margin-top:2px">C</span>
+            <div style="min-width:0">
+              <div style="background:var(--card);border:1px solid var(--line);border-radius:2px 12px 12px 12px;padding:9px 11px;font-size:11.5px;box-shadow:var(--sh)">
+                要把失败卡也统一成新的卡片语言吗？现在它还是红色的独立组件。
+              </div>
+              <div style="display:flex;gap:5px;margin-top:7px;flex-wrap:wrap">
+                <span class="chip blue" style="height:24px;padding:0 10px;font-size:10.5px">一起改</span>
+                <span class="chip" style="height:24px;padding:0 10px;font-size:10.5px">先保持现状</span>
+                <span class="chip" style="height:24px;padding:0 10px;font-size:10.5px">只改文案</span>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="why">
+          <div class="row plus"><svg><use href="#i-check"/></svg><span>几乎不打断对话流，适合"顺手确认"</span></div>
+          <div class="row minus"><svg><use href="#i-minus"/></svg><span>选项多了会挤；正式决策仍需要卡片承载</span></div>
+        </div>
+      </article>
+    </div>
+  </section>
+
+  <section class="tool" id="mcp">
+    <div class="sec-head">
+      <div class="sec-ico"><svg><use href="#i-wrench"/></svg></div>
+      <div>
+        <h2>09 · MCP / 外部工具</h2>
+        <div class="sub"><code>server/tool</code> · <code>tool_search</code> · <code>tool_describe</code></div>
+      </div>
+    </div>
+    <p class="sec-note">
+      MCP 是"别人家的工具"，用户不熟悉它的参数命名。所以卡片要承担<b>翻译</b>：
+      这是哪个服务、调了什么动作、传了什么、拿回了什么。
+    </p>
+    <div class="options">
+      <article class="option" data-id="MCP-A" data-tool="MCP" data-label="服务徽章 + 方法签名">
+        <button class="pick"><svg><use href="#i-check"/></svg></button>
+        <div class="opt-head">
+          <span class="badge">A</span><span class="opt-title">服务徽章 + 方法签名</span>
+          <div class="opt-tags"><span class="tag best">推荐</span><span class="tag">通用</span></div>
+        </div>
+        <p class="opt-desc">服务名做成徽章，工具名做成等宽签名，参数用"字段表"而不是 JSON 文本。</p>
+        <div class="demo">
+          <div class="tc">
+            <div class="tc-head">
+              <span class="tc-ico violet"><svg><use href="#i-wrench"/></svg></span>
+              <span class="tc-name">github</span>
+              <span class="tc-arg">create_issue(…)</span>
+              <span class="tc-meta"><span class="chip green">成功</span><span class="chip">420ms</span></span>
+            </div>
+            <div class="tc-body">
+              <div class="kv">
+                <div class="k">仓库</div><div class="v">wwz/cute-agent</div>
+                <div class="k">标题</div><div class="v">工具卡失败态缺少重试</div>
+                <div class="k">标签</div><div class="v">bug · ui</div>
+              </div>
+            </div>
+            <div class="tc-foot"><span>#1284 已创建</span><span class="right"><span class="linkbtn">在 GitHub 打开 <svg style="width:10px;height:10px"><use href="#i-external"/></svg></span></span></div>
+          </div>
+        </div>
+        <div class="why">
+          <div class="row plus"><svg><use href="#i-check"/></svg><span>服务与动作分层清楚，参数一眼可核对</span></div>
+          <div class="row minus"><svg><use href="#i-minus"/></svg><span>字段超过 6 个要折叠，否则和 JSON 一样长</span></div>
+        </div>
+      </article>
+
+      <article class="option" data-id="MCP-B" data-tool="MCP" data-label="请求 / 响应双栏">
+        <button class="pick"><svg><use href="#i-check"/></svg></button>
+        <div class="opt-head">
+          <span class="badge">B</span><span class="opt-title">请求 / 响应双栏</span>
+          <div class="opt-tags"><span class="tag">调试</span><span class="tag">可追溯</span></div>
+        </div>
+        <p class="opt-desc">左"发了什么"，右"回了什么"。适合用户需要核对参数或排查失败原因时。</p>
+        <div class="demo">
+          <div class="tc">
+            <div class="tc-head">
+              <span class="tc-ico violet"><svg><use href="#i-db"/></svg></span>
+              <span class="tc-name">postgres</span><span class="tc-arg">query</span>
+              <span class="tc-meta"><span class="chip amber">3 行</span><span class="chip">86ms</span></span>
+            </div>
+            <div class="tc-body split">
+              <div>
+                <div class="colhead">请求</div>
+                <div class="code" style="padding:0 0 6px;font-size:10px">
+                  <div class="ln"><span class="t">{</span></div>
+                  <div class="ln"><span class="t">  <span class="acc">"sql"</span>: "SELECT city,</span></div>
+                  <div class="ln"><span class="t">    SUM(amount) FROM orders</span></div>
+                  <div class="ln"><span class="t">    GROUP BY city"</span></div>
+                  <div class="ln"><span class="t">}</span></div>
+                </div>
+              </div>
+              <div>
+                <div class="colhead">响应</div>
+                <table class="table">
+                  <tr><th>city</th><th>sum</th></tr>
+                  <tr><td>上海</td><td>128,400</td></tr>
+                  <tr><td>北京</td><td>96,200</td></tr>
+                  <tr><td>深圳</td><td>74,800</td></tr>
+                </table>
+              </div>
+            </div>
+            <div class="tc-foot"><span>只读连接 · 自动 LIMIT 100</span><span class="right"><span class="linkbtn">复制 SQL</span></span></div>
+          </div>
+        </div>
+        <div class="why">
+          <div class="row plus"><svg><use href="#i-check"/></svg><span>失败排查最有用：能看到到底发了什么</span></div>
+          <div class="row minus"><svg><use href="#i-minus"/></svg><span>成功路径下左栏是噪音，默认应收起</span></div>
+        </div>
+      </article>
+
+      <article class="option" data-id="MCP-C" data-tool="MCP" data-label="工具目录卡">
+        <button class="pick"><svg><use href="#i-check"/></svg></button>
+        <div class="opt-head">
+          <span class="badge">C</span><span class="opt-title">工具目录卡</span>
+          <div class="opt-tags"><span class="tag">tool_search</span><span class="tag">发现</span></div>
+        </div>
+        <p class="opt-desc">tool_search 的结果不是"调用"，而是"有哪些工具可用"。按服务分组，显示能力和参数数。</p>
+        <div class="demo">
+          <div class="tc">
+            <div class="tc-head">
+              <span class="tc-ico blue"><svg><use href="#i-search"/></svg></span>
+              <span class="tc-name">Tool Search</span><span class="tc-arg">"发消息 通知"</span>
+              <span class="tc-meta"><span class="chip">6 个工具</span></span>
+            </div>
+            <div class="tc-body">
+              <div class="colhead" style="padding:8px 11px 3px">slack</div>
+              <div class="rowline" style="border:0;padding:4px 11px"><span class="tc-ico" style="width:18px;height:18px"><svg><use href="#i-msg"/></svg></span><span class="grow"><b style="font-size:11px;font-weight:500">post_message</b><br /><span style="font-size:10px;color:var(--ink3)">向频道发送一条消息</span></span><span class="chip">3 参数</span></div>
+              <div class="rowline" style="border:0;padding:4px 11px"><span class="tc-ico" style="width:18px;height:18px"><svg><use href="#i-link"/></svg></span><span class="grow"><b style="font-size:11px;font-weight:500">list_channels</b><br /><span style="font-size:10px;color:var(--ink3)">列出可用的频道</span></span><span class="chip">1 参数</span></div>
+              <div class="colhead" style="padding:7px 11px 3px">email</div>
+              <div class="rowline" style="border:0;padding:4px 11px"><span class="tc-ico" style="width:18px;height:18px"><svg><use href="#i-msg"/></svg></span><span class="grow"><b style="font-size:11px;font-weight:500">send_email</b><br /><span style="font-size:10px;color:var(--ink3)">发送纯文本邮件</span></span><span class="chip">5 参数</span></div>
+            </div>
+            <div class="tc-foot"><span>已加入可用工具集</span><span class="right"><span class="linkbtn">查看 schema</span></span></div>
+          </div>
+        </div>
+        <div class="why">
+          <div class="row plus"><svg><use href="#i-check"/></svg><span>把"工具发现"讲成目录，用户能理解 Agent 为什么选它</span></div>
+          <div class="row minus"><svg><use href="#i-minus"/></svg><span>只适用于 search/describe，不适用于 call</span></div>
+        </div>
+      </article>
+    </div>
+  </section>
+
+  <section class="tool" id="image">
+    <div class="sec-head">
+      <div class="sec-ico"><svg><use href="#i-image"/></svg></div>
+      <div>
+        <h2>10 · 图片生成</h2>
+        <div class="sub"><code>image_generation</code> · <code>generate_image</code></div>
+      </div>
+    </div>
+    <p class="sec-note">
+      图片工具的产出<b>就是图片</b>，任何 JSON 都是多余的。差别只在：一次多张怎么排、
+      生成过程怎么表达、单张大图怎么放大。
+    </p>
+    <div class="options">
+      <article class="option" data-id="Image-A" data-tool="Image" data-label="四宫格画廊">
+        <button class="pick"><svg><use href="#i-check"/></svg></button>
+        <div class="opt-head">
+          <span class="badge">A</span><span class="opt-title">四宫格画廊</span>
+          <div class="opt-tags"><span class="tag best">推荐</span><span class="tag">批量</span></div>
+        </div>
+        <p class="opt-desc">一次生成 4 张，2×2 铺开，标题行只留 prompt 摘要与尺寸，底部统一下载。</p>
+        <div class="demo">
+          <div class="tc">
+            <div class="tc-head">
+              <span class="tc-ico blue"><svg><use href="#i-image"/></svg></span>
+              <span class="tc-name">Image</span>
+              <span class="tc-arg">产品图 · 暖光 · 木桌</span>
+              <span class="tc-meta"><span class="chip">1024²</span><span class="chip">4 张</span></span>
+            </div>
+            <div class="tc-body">
+              <div class="gal">
+                <div class="art"></div><div class="art b"></div>
+                <div class="art c"></div><div class="art d"></div>
+              </div>
+            </div>
+            <div class="tc-foot"><span>seed 8842 · 12.8s</span><span class="right"><span class="ghostbtn"><svg><use href="#i-download"/></svg>全部</span><span class="ghostbtn">插入文档</span></span></div>
+          </div>
+        </div>
+        <div class="why">
+          <div class="row plus"><svg><use href="#i-check"/></svg><span>一次看到全部候选，选择成本最低</span></div>
+          <div class="row minus"><svg><use href="#i-minus"/></svg><span>单张细节看不清，必须支持点开放大</span></div>
+        </div>
+      </article>
+
+      <article class="option" data-id="Image-B" data-tool="Image" data-label="生成过程卡">
+        <button class="pick"><svg><use href="#i-check"/></svg></button>
+        <div class="opt-head">
+          <span class="badge">B</span><span class="opt-title">生成过程卡</span>
+          <div class="opt-tags"><span class="tag">进行中</span><span class="tag">有反馈</span></div>
+        </div>
+        <p class="opt-desc">生成中显示进度与当前步骤（构图 → 上色 → 放大），完成后原位替换成图片，不跳版。</p>
+        <div class="demo">
+          <div class="tc">
+            <div class="tc-head">
+              <span class="tc-ico blue"><svg><use href="#i-spark"/></svg></span>
+              <span class="tc-name">Image</span>
+              <span class="tc-arg">"极简工具卡示意插画"</span>
+              <span class="tc-meta"><span class="dot run"></span><span class="chip">2 / 4</span></span>
+            </div>
+            <div class="tc-body" style="padding:9px">
+              <div class="grid2">
+                <div class="art" style="aspect-ratio:1.4"></div>
+                <div class="softbox" style="display:flex;flex-direction:column;justify-content:center;align-items:center;gap:7px">
+                  <span class="dot run" style="width:8px;height:8px"></span>
+                  <span style="font-size:10px;color:var(--ink2)">正在生成第 3 张…</span>
+                  <div class="prog" style="width:72%"><i style="width:64%"></i></div>
+                </div>
+              </div>
+            </div>
+            <div class="tc-foot"><span>构图完成 · 上色中</span><span class="right"><span class="linkbtn">停止</span></span></div>
+          </div>
+        </div>
+        <div class="why">
+          <div class="row plus"><svg><use href="#i-check"/></svg><span>长耗时任务有"正在发生"的感觉，减少重复点击</span></div>
+          <div class="row minus"><svg><use href="#i-minus"/></svg><span>需要真实阶段回调；否则只是假进度条</span></div>
+        </div>
+      </article>
+
+      <article class="option" data-id="Image-C" data-tool="Image" data-label="大图查看器">
+        <button class="pick"><svg><use href="#i-check"/></svg></button>
+        <div class="opt-head">
+          <span class="badge">C</span><span class="opt-title">大图查看器</span>
+          <div class="opt-tags"><span class="tag">单张</span><span class="tag">细节</span></div>
+        </div>
+        <p class="opt-desc">只出 1 张时直接给大图 + 底部缩略条 + 操作栏，点击进入灯箱。</p>
+        <div class="demo">
+          <div class="tc">
+            <div class="tc-head">
+              <span class="tc-ico blue"><svg><use href="#i-image"/></svg></span>
+              <span class="tc-name">Image</span><span class="tc-arg">封面图 · 3:2</span>
+              <span class="tc-meta"><span class="chip green">完成</span></span>
+            </div>
+            <div class="tc-body" style="padding:9px">
+              <div class="art" style="aspect-ratio:16/10"></div>
+              <div style="display:flex;gap:5px;margin-top:6px">
+                <div class="art" style="width:34px;aspect-ratio:1;border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft)"></div>
+                <div class="art b" style="width:34px;aspect-ratio:1"></div>
+                <div class="art c" style="width:34px;aspect-ratio:1"></div>
+                <div class="art d" style="width:34px;aspect-ratio:1"></div>
+              </div>
+            </div>
+            <div class="tc-foot"><span>2048 × 1280 · PNG</span><span class="right"><span class="ghostbtn"><svg><use href="#i-download"/></svg></span><span class="ghostbtn"><svg><use href="#i-external"/></svg>灯箱</span></span></div>
+          </div>
+        </div>
+        <div class="why">
+          <div class="row plus"><svg><use href="#i-check"/></svg><span>单图场景不浪费横向空间，细节看得清</span></div>
+          <div class="row minus"><svg><use href="#i-minus"/></svg><span>4 张以上会显得笨重，需切回画廊</span></div>
+        </div>
+      </article>
+    </div>
+  </section>
+
+  <section class="tool" id="docread">
+    <div class="sec-head">
+      <div class="sec-ico"><svg><use href="#i-file"/></svg></div>
+      <div>
+        <h2>11 · 文档读取</h2>
+        <div class="sub"><code>pdf_reader</code> · <code>word_reader</code> · <code>excel_reader</code> · <code>image_ocr</code> · <code>pdf_structure</code></div>
+      </div>
+    </div>
+    <p class="sec-note">
+      读文档的"结果"不是一段 <code>{"text":"…"}</code>，而是<b>文档本身的样子</b>：
+      第几页、哪张表、什么结构。三类文件需要三种预览。
+    </p>
+    <div class="options">
+      <article class="option" data-id="DocRead-A" data-tool="DocRead" data-label="页面预览">
+        <button class="pick"><svg><use href="#i-check"/></svg></button>
+        <div class="opt-head">
+          <span class="badge">A</span><span class="opt-title">页面预览</span>
+          <div class="opt-tags"><span class="tag best">推荐</span><span class="tag">PDF / Word</span></div>
+        </div>
+        <p class="opt-desc">左侧页面缩略图，右侧提取出的首段文字；底部"共 24 页 · 已读 3 页"，可翻页。</p>
+        <div class="demo">
+          <div class="tc">
+            <div class="tc-head">
+              <span class="tc-ico blue"><svg><use href="#i-file"/></svg></span>
+              <span class="tc-name">PDF</span>
+              <span class="tc-arg">2026 产品白皮书.pdf</span>
+              <span class="tc-meta"><span class="chip">24 页</span><span class="chip">3 页已读</span></span>
+            </div>
+            <div class="tc-body" style="padding:9px;display:flex;gap:9px">
+              <div class="pagetile" style="width:62px;flex:none"></div>
+              <div style="min-width:0;flex:1">
+                <div style="font-size:11px;font-weight:500;margin-bottom:4px">第一章 · 为什么是工作台</div>
+                <div style="font-size:10px;color:var(--ink2);line-height:1.6">工具不应该把原始数据丢给用户。一个工作台的价值，在于把每一次调用翻译成可审查的结果……</div>
+                <div style="display:flex;gap:5px;margin-top:7px"><span class="chip">p.3 / 24</span><span class="chip">1,240 字</span></div>
+              </div>
+            </div>
+            <div class="tc-foot"><span>已提取文本 · 保留段落</span><span class="right"><span class="linkbtn">右侧阅读</span></span></div>
+          </div>
+        </div>
+        <div class="why">
+          <div class="row plus"><svg><use href="#i-check"/></svg><span>有"文件感"，用户能确认读的是同一份文档</span></div>
+          <div class="row minus"><svg><use href="#i-minus"/></svg><span>缩略图需要真实渲染能力，否则只是占位</span></div>
+        </div>
+      </article>
+
+      <article class="option" data-id="DocRead-B" data-tool="DocRead" data-label="表格预览">
+        <button class="pick"><svg><use href="#i-check"/></svg></button>
+        <div class="opt-head">
+          <span class="badge">B</span><span class="opt-title">表格预览</span>
+          <div class="opt-tags"><span class="tag">Excel / CSV</span><span class="tag">实用</span></div>
+        </div>
+        <p class="opt-desc">Sheet 标签 + 前 4 行真实数据 + 行列统计。比"读取了 1284 行"有用得多。</p>
+        <div class="demo">
+          <div class="tc">
+            <div class="tc-head">
+              <span class="tc-ico green"><svg><use href="#i-table"/></svg></span>
+              <span class="tc-name">Excel</span>
+              <span class="tc-arg">订单明细.xlsx</span>
+              <span class="tc-meta"><span class="chip">1,284 行</span><span class="chip">8 列</span></span>
+            </div>
+            <div class="tc-body">
+              <div class="filebar"><span class="ftab on">订单明细</span><span class="ftab">汇总</span><span class="ftab">字典</span></div>
+              <table class="table">
+                <tr><th>订单号</th><th>城市</th><th>金额</th><th>状态</th></tr>
+                <tr><td class="mono">A20261124001</td><td>上海</td><td>1,280</td><td><span class="chip green">已付</span></td></tr>
+                <tr><td class="mono">A20261124002</td><td>北京</td><td>640</td><td><span class="chip amber">待付</span></td></tr>
+                <tr><td class="mono">A20261124003</td><td>深圳</td><td>2,150</td><td><span class="chip green">已付</span></td></tr>
+              </table>
+            </div>
+            <div class="tc-foot"><span>第 1 个工作表 · 前 3 行</span><span class="right"><span class="linkbtn">右侧打开表格</span></span></div>
+          </div>
+        </div>
+        <div class="why">
+          <div class="row plus"><svg><use href="#i-check"/></svg><span>数据类文件"看到表头"就能判断读对没</span></div>
+          <div class="row minus"><svg><use href="#i-minus"/></svg><span>列宽需要截断策略，长文本会破坏表格</span></div>
+        </div>
+      </article>
+
+      <article class="option" data-id="DocRead-C" data-tool="DocRead" data-label="结构大纲">
+        <button class="pick"><svg><use href="#i-check"/></svg></button>
+        <div class="opt-head">
+          <span class="badge">C</span><span class="opt-title">结构大纲</span>
+          <div class="opt-tags"><span class="tag">PDF Structure</span><span class="tag">导航</span></div>
+        </div>
+        <p class="opt-desc">先给章节树和页码，点章节直接跳到右侧对应页。适合长报告、论文。</p>
+        <div class="demo">
+          <div class="tc">
+            <div class="tc-head">
+              <span class="tc-ico"><svg><use href="#i-layers"/></svg></span>
+              <span class="tc-name">PDF Structure</span><span class="tc-arg">白皮书.pdf</span>
+              <span class="tc-meta"><span class="chip">6 章 · 24 页</span></span>
+            </div>
+            <div class="tc-body" style="padding:6px 0">
+              <div class="rowline" style="border:0;padding:4px 11px"><span class="grow" style="font-size:11px;font-weight:500">1. 为什么是工作台</span><span class="chip">p.3</span></div>
+              <div class="rowline" style="border:0;padding:4px 11px 4px 24px"><span class="grow" style="font-size:10.5px;color:var(--ink2)">1.1 信息层级缺失</span><span class="chip">p.5</span></div>
+              <div class="rowline" style="border:0;padding:4px 11px 4px 24px"><span class="grow" style="font-size:10.5px;color:var(--ink2)">1.2 审查成本</span><span class="chip">p.8</span></div>
+              <div class="rowline" style="border:0;padding:4px 11px"><span class="grow" style="font-size:11px;font-weight:500">2. 卡片语言</span><span class="chip">p.11</span></div>
+              <div class="rowline" style="border:0;padding:4px 11px"><span class="grow" style="font-size:11px;font-weight:500">3. 状态与失败</span><span class="chip">p.16</span></div>
+            </div>
+            <div class="tc-foot"><span>已识别目录 · 可跳转</span><span class="right"><span class="linkbtn">展开全部</span></span></div>
+          </div>
+        </div>
+        <div class="why">
+          <div class="row plus"><svg><use href="#i-check"/></svg><span>长文档先看结构，避免"读了很多但不知道在哪"</span></div>
+          <div class="row minus"><svg><use href="#i-minus"/></svg><span>依赖 PDF 自带书签；扫描件会退化成纯文本</span></div>
+        </div>
+      </article>
+    </div>
+  </section>
+
+  <section class="tool" id="docgen">
+    <div class="sec-head">
+      <div class="sec-ico"><svg><use href="#i-layers"/></svg></div>
+      <div>
+        <h2>12 · 文档生成</h2>
+        <div class="sub"><code>document_generate</code> · <code>slides_generate</code> · <code>excel_generator</code> · <code>chart_generator</code></div>
+      </div>
+    </div>
+    <p class="sec-note">
+      生成类工具的成就感来自<b>成品</b>。用户想看到文件名、页数、第一页长什么样，
+      以及"能不能直接用"。过程只在进行中才需要。
+    </p>
+    <div class="options">
+      <article class="option" data-id="DocGen-A" data-tool="DocGen" data-label="成品卡">
+        <button class="pick"><svg><use href="#i-check"/></svg></button>
+        <div class="opt-head">
+          <span class="badge">A</span><span class="opt-title">成品卡</span>
+          <div class="opt-tags"><span class="tag best">推荐</span><span class="tag">交付感</span></div>
+        </div>
+        <p class="opt-desc">文件名 + 页数/大小 + 首页缩略 + 打开/下载。像收到一个附件，而不是"工具返回了路径"。</p>
+        <div class="demo">
+          <div class="tc">
+            <div class="tc-head">
+              <span class="tc-ico green"><svg><use href="#i-file"/></svg></span>
+              <span class="tc-name">Document</span>
+              <span class="tc-arg">Q4 复盘报告.docx</span>
+              <span class="tc-meta"><span class="chip green">已生成</span></span>
+            </div>
+            <div class="tc-body" style="padding:9px;display:flex;gap:10px">
+              <div class="pagetile" style="width:54px;flex:none"></div>
+              <div style="flex:1;min-width:0">
+                <div style="font-size:11.5px;font-weight:500;margin-bottom:3px">Q4 复盘报告</div>
+                <div style="font-size:10px;color:var(--ink3);line-height:1.6">18 页 · 2.4 MB · 含 4 张图表<br />生成于 14:36 · 使用“年度复盘”模板</div>
+                <div style="display:flex;gap:5px;margin-top:8px"><span class="ghostbtn"><svg><use href="#i-external"/></svg>打开</span><span class="ghostbtn"><svg><use href="#i-download"/></svg>下载</span></div>
+              </div>
+            </div>
+            <div class="tc-foot"><span>docx · 可继续编辑</span><span class="right"><span class="linkbtn">在右侧预览</span></span></div>
+          </div>
+        </div>
+        <div class="why">
+          <div class="row plus"><svg><use href="#i-check"/></svg><span>最接近"交付物"，用户知道下一步该点哪里</span></div>
+          <div class="row minus"><svg><use href="#i-minus"/></svg><span>缩略图依赖服务端渲染；没有时用文件类型占位</span></div>
+        </div>
+      </article>
+
+      <article class="option" data-id="DocGen-B" data-tool="DocGen" data-label="生成步骤">
+        <button class="pick"><svg><use href="#i-check"/></svg></button>
+        <div class="opt-head">
+          <span class="badge">B</span><span class="opt-title">生成步骤</span>
+          <div class="opt-tags"><span class="tag">进行中</span><span class="tag">可信</span></div>
+        </div>
+        <p class="opt-desc">把"写报告"拆成需求 → 主题 → 生成 → 校验四步，每步带真实产物，避免黑箱等待。</p>
+        <div class="demo">
+          <div class="tc">
+            <div class="tc-head">
+              <span class="tc-ico blue"><svg><use href="#i-spark"/></svg></span>
+              <span class="tc-name">Slides</span><span class="tc-arg">12 页产品介绍</span>
+              <span class="tc-meta"><span class="chip">3 / 4</span></span>
+            </div>
+            <div class="tc-body">
+              <div class="steps">
+                <div class="step done"><span class="rail"><span class="b"></span></span><span class="c"><b>理解需求</b>受众：投资人 · 语气：克制</span></div>
+                <div class="step done"><span class="rail"><span class="b"></span></span><span class="c"><b>确定主题</b>#1D1D1F / #1783FF · 思源黑体</span></div>
+                <div class="step on"><span class="rail"><span class="b"></span></span><span class="c"><b>生成页面</b>已完成 9 / 12 页…</span></div>
+                <div class="step"><span class="rail"><span class="b"></span></span><span class="c"><b>校验溢出</b>检查文字越界与图片比例</span></div>
+              </div>
+            </div>
+            <div class="tc-foot"><span>可中断 · 已完成部分保留</span><span class="right"><span class="linkbtn">预览 9 页</span></span></div>
+          </div>
+        </div>
+        <div class="why">
+          <div class="row plus"><svg><use href="#i-check"/></svg><span>长任务有"阶段感"，失败时也知道停在哪</span></div>
+          <div class="row minus"><svg><use href="#i-minus"/></svg><span>需要真实阶段事件，否则会变成装饰性动画</span></div>
+        </div>
+      </article>
+
+      <article class="option" data-id="DocGen-C" data-tool="DocGen" data-label="多产物清单">
+        <button class="pick"><svg><use href="#i-check"/></svg></button>
+        <div class="opt-head">
+          <span class="badge">C</span><span class="opt-title">多产物清单</span>
+          <div class="opt-tags"><span class="tag">一次多件</span><span class="tag">省空间</span></div>
+        </div>
+        <p class="opt-desc">一次生成 docx + pdf + 图表时，用文件行列出全部产物，各自可打开，不重复整张预览。</p>
+        <div class="demo">
+          <div class="tc">
+            <div class="tc-head">
+              <span class="tc-ico violet"><svg><use href="#i-layers"/></svg></span>
+              <span class="tc-name">Generate</span><span class="tc-arg">季度报告 · 3 个产物</span>
+              <span class="tc-meta"><span class="chip green">全部完成</span></span>
+            </div>
+            <div class="tc-body">
+              <div class="rowline"><span class="tc-ico" style="width:20px;height:20px"><svg><use href="#i-file"/></svg></span><span class="grow"><b style="font-size:11px;font-weight:500">Q4 复盘报告.docx</b><br /><span style="font-size:9.5px;color:var(--ink3)">18 页 · 2.4 MB</span></span><span class="linkbtn">打开</span></div>
+              <div class="rowline"><span class="tc-ico" style="width:20px;height:20px"><svg><use href="#i-file"/></svg></span><span class="grow"><b style="font-size:11px;font-weight:500">Q4 复盘报告.pdf</b><br /><span style="font-size:9.5px;color:var(--ink3)">18 页 · 1.1 MB</span></span><span class="linkbtn">打开</span></div>
+              <div class="rowline"><span class="tc-ico" style="width:20px;height:20px"><svg><use href="#i-image"/></svg></span><span class="grow"><b style="font-size:11px;font-weight:500">revenue_chart.png</b><br /><span style="font-size:9.5px;color:var(--ink3)">1600 × 900 · 已插入报告</span></span><span class="linkbtn">打开</span></div>
+            </div>
+            <div class="tc-foot"><span>输出目录：outputs/2026-Q4/</span><span class="right"><span class="linkbtn">全部下载</span></span></div>
+          </div>
+        </div>
+        <div class="why">
+          <div class="row plus"><svg><use href="#i-check"/></svg><span>多文件场景不会出现三张重复的大卡</span></div>
+          <div class="row minus"><svg><use href="#i-minus"/></svg><span>没有视觉预览，交付感弱于 A</span></div>
+        </div>
+      </article>
+    </div>
+  </section>
+
+  <section class="tool" id="data">
+    <div class="sec-head">
+      <div class="sec-ico"><svg><use href="#i-table"/></svg></div>
+      <div>
+        <h2>13 · 数据准备</h2>
+        <div class="sub"><code>data_clean</code> · <code>data_transform</code> · <code>data_merge</code> · <code>sql_query</code> · <code>data_validate</code></div>
+      </div>
+    </div>
+    <p class="sec-note">
+      数据类工具要回答的是"<b>处理前 vs 处理后</b>"。用户关心脏数据有没有被修掉、
+      合并有没有丢行、SQL 查出来多少条，而不是处理脚本的参数。
+    </p>
+    <div class="options">
+      <article class="option" data-id="Data-A" data-tool="Data" data-label="前后对比表">
+        <button class="pick"><svg><use href="#i-check"/></svg></button>
+        <div class="opt-head">
+          <span class="badge">A</span><span class="opt-title">前后对比表</span>
+          <div class="opt-tags"><span class="tag best">推荐</span><span class="tag">清洗</span></div>
+        </div>
+        <p class="opt-desc">左"处理前"右"处理后"，脏值标红、修复值标绿，底部给"修复 12 / 剩余 1"。</p>
+        <div class="demo">
+          <div class="tc">
+            <div class="tc-head">
+              <span class="tc-ico green"><svg><use href="#i-table"/></svg></span>
+              <span class="tc-name">Clean</span><span class="tc-arg">orders.csv</span>
+              <span class="tc-meta"><span class="chip">1,284 行</span><span class="chip green">修复 12</span></span>
+            </div>
+            <div class="tc-body split">
+              <div>
+                <div class="colhead">处理前</div>
+                <table class="table">
+                  <tr><th>city</th><th>amount</th></tr>
+                  <tr><td>上海 </td><td class="ra">￥1,280</td></tr>
+                  <tr><td class="ra">—</td><td>640</td></tr>
+                  <tr><td>beijing</td><td>2,150</td></tr>
+                </table>
+              </div>
+              <div>
+                <div class="colhead">处理后</div>
+                <table class="table">
+                  <tr><th>city</th><th>amount</th></tr>
+                  <tr><td>上海</td><td class="ga">1280</td></tr>
+                  <tr><td class="ga">未知</td><td>640</td></tr>
+                  <tr><td class="ga">北京</td><td>2150</td></tr>
+                </table>
+              </div>
+            </div>
+            <div class="tc-foot"><span>标准化城市 · 金额去符号 · 空值填充</span><span class="right"><span class="linkbtn">查看差异</span></span></div>
+          </div>
+        </div>
+        <div class="why">
+          <div class="row plus"><svg><use href="#i-check"/></svg><span>"改对了没"一眼可见，比输出统计更有说服力</span></div>
+          <div class="row minus"><svg><use href="#i-minus"/></svg><span>只能展示采样行，全量差异要去右侧</span></div>
+        </div>
+      </article>
+
+      <article class="option" data-id="Data-B" data-tool="Data" data-label="数据管道图">
+        <button class="pick"><svg><use href="#i-check"/></svg></button>
+        <div class="opt-head">
+          <span class="badge">B</span><span class="opt-title">数据管道图</span>
+          <div class="opt-tags"><span class="tag">Transform</span><span class="tag">Merge</span></div>
+        </div>
+        <p class="opt-desc">输入 → 清洗 → 合并 → 聚合 → 输出，每个节点带行数变化。适合多步数据处理。</p>
+        <div class="demo">
+          <div class="tc">
+            <div class="tc-head">
+              <span class="tc-ico blue"><svg><use href="#i-db"/></svg></span>
+              <span class="tc-name">Pipeline</span><span class="tc-arg">订单 + 用户表</span>
+              <span class="tc-meta"><span class="chip">4 步</span><span class="chip green">完成</span></span>
+            </div>
+            <div class="tc-body">
+              <div class="pipe">
+                <div class="pnode"><b>orders</b><span>1,284 行</span></div>
+                <span class="parrow"></span>
+                <div class="pnode"><b>clean</b><span>−12 脏行</span></div>
+                <span class="parrow"></span>
+                <div class="pnode"><b>join users</b><span>1,272 行</span></div>
+                <span class="parrow"></span>
+                <div class="pnode"><b>group city</b><span>12 行</span></div>
+              </div>
+            </div>
+            <div class="tc-foot"><span>输出 result.csv · 12 行 × 4 列</span><span class="right"><span class="linkbtn">查看每步</span></span></div>
+          </div>
+        </div>
+        <div class="why">
+          <div class="row plus"><svg><use href="#i-check"/></svg><span>多步处理有全局视图，能找到"行数在哪一步少了"</span></div>
+          <div class="row minus"><svg><use href="#i-minus"/></svg><span>横向空间有限，超过 5 步要换成竖向</span></div>
+        </div>
+      </article>
+
+      <article class="option" data-id="Data-C" data-tool="Data" data-label="质量报告">
+        <button class="pick"><svg><use href="#i-check"/></svg></button>
+        <div class="opt-head">
+          <span class="badge">C</span><span class="opt-title">质量报告</span>
+          <div class="opt-tags"><span class="tag">Validate</span><span class="tag">结论先行</span></div>
+        </div>
+        <p class="opt-desc">先给"能不能用"的结论，再列空值/重复/类型错误的比例条，最后给建议。</p>
+        <div class="demo">
+          <div class="tc">
+            <div class="tc-head">
+              <span class="tc-ico amber"><svg><use href="#i-shield"/></svg></span>
+              <span class="tc-name">Validate</span><span class="tc-arg">orders.csv</span>
+              <span class="tc-meta"><span class="chip amber">有风险</span></span>
+            </div>
+            <div class="tc-body" style="padding:10px 12px">
+              <div style="font-size:11.5px;margin-bottom:8px">可用，但 <b>city</b> 列有 0.9% 空值，建议清洗后再入库。</div>
+              <div style="display:grid;gap:6px">
+                <div style="display:flex;align-items:center;gap:7px"><span style="font-size:10px;width:44px;color:var(--ink3)">空值</span><div class="bar"><i style="width:18%;background:var(--amber)"></i></div><span class="num" style="font-size:9.5px;color:var(--ink3)">12</span></div>
+                <div style="display:flex;align-items:center;gap:7px"><span style="font-size:10px;width:44px;color:var(--ink3)">重复</span><div class="bar"><i style="width:6%;background:var(--amber)"></i></div><span class="num" style="font-size:9.5px;color:var(--ink3)">3</span></div>
+                <div style="display:flex;align-items:center;gap:7px"><span style="font-size:10px;width:44px;color:var(--ink3)">类型</span><div class="bar"><i style="width:2%;background:var(--red)"></i></div><span class="num" style="font-size:9.5px;color:var(--ink3)">1</span></div>
+              </div>
+            </div>
+            <div class="tc-foot"><span>1,284 行 · 8 列 · 已检查 5 条规则</span><span class="right"><span class="linkbtn">修复建议</span></span></div>
+          </div>
+        </div>
+        <div class="why">
+          <div class="row plus"><svg><use href="#i-check"/></svg><span>把"校验"变成可决策的结论，而不是错误清单</span></div>
+          <div class="row minus"><svg><use href="#i-minus"/></svg><span>需要明确的阈值规则，否则"有风险"会滥用</span></div>
+        </div>
+      </article>
+    </div>
+  </section>
+
+  <section class="tool" id="browser">
+    <div class="sec-head">
+      <div class="sec-ico"><svg><use href="#i-globe"/></svg></div>
+      <div>
+        <h2>14 · 浏览器 / 桌面控制</h2>
+        <div class="sub"><code>browser</code> · <code>agent_browser</code> · <code>request_desktop_control</code></div>
+      </div>
+    </div>
+    <p class="sec-note">
+      这类工具在动用户的真实环境，卡片必须同时给出<b>正在做什么</b>、<b>现在长什么样</b>、
+      以及<b>怎么接管</b>。纯文字日志是不够的。
+    </p>
+    <div class="options">
+      <article class="option" data-id="Browser-A" data-tool="Browser" data-label="步骤 + 截图">
+        <button class="pick"><svg><use href="#i-check"/></svg></button>
+        <div class="opt-head">
+          <span class="badge">A</span><span class="opt-title">步骤 + 截图</span>
+          <div class="opt-tags"><span class="tag best">推荐</span><span class="tag">可审查</span></div>
+        </div>
+        <p class="opt-desc">左侧逐步列出动作，右侧固定当前页面截图。每一步可点开看"当时的画面"。</p>
+        <div class="demo">
+          <div class="tc">
+            <div class="tc-head">
+              <span class="tc-ico blue"><svg><use href="#i-globe"/></svg></span>
+              <span class="tc-name">Browser</span><span class="tc-arg">填写报销单</span>
+              <span class="tc-meta"><span class="dot run"></span><span class="chip">3 / 5</span></span>
+            </div>
+            <div class="tc-body" style="display:flex;gap:9px;padding:9px">
+              <div style="flex:1;min-width:0">
+                <div class="step done" style="padding-bottom:7px"><span class="rail"><span class="b"></span></span><span class="c"><b>打开报销系统</b>已登录</span></div>
+                <div class="step done" style="padding-bottom:7px"><span class="rail"><span class="b"></span></span><span class="c"><b>选择费用类型</b>差旅费</span></div>
+                <div class="step on" style="padding-bottom:0"><span class="rail"><span class="b"></span></span><span class="c"><b>填写金额</b>1,280.00</span></div>
+              </div>
+              <div class="thumb" style="width:96px;flex:none;height:70px">
+                <div style="position:absolute;left:6px;right:6px;top:5px;height:9px;border-radius:3px;background:var(--card);border:1px solid var(--line);z-index:1"></div>
+                <div style="position:absolute;left:6px;top:20px;right:26px;height:5px;border-radius:2px;background:var(--line2);z-index:1"></div>
+                <div style="position:absolute;left:6px;top:30px;right:16px;height:5px;border-radius:2px;background:var(--accent-soft);border:1px solid var(--accent-bd);z-index:1"></div>
+              </div>
+            </div>
+            <div class="tc-foot"><span>当前：报销单 / 金额输入</span><span class="right"><span class="linkbtn">接管浏览器</span></span></div>
+          </div>
+        </div>
+        <div class="why">
+          <div class="row plus"><svg><use href="#i-check"/></svg><span>动作与画面一一对应，出问题能定位到步骤</span></div>
+          <div class="row minus"><svg><use href="#i-minus"/></svg><span>每步都存截图，体积和隐私成本要控制</span></div>
+        </div>
+      </article>
+
+      <article class="option" data-id="Browser-B" data-tool="Browser" data-label="实时画面卡">
+        <button class="pick"><svg><use href="#i-check"/></svg></button>
+        <div class="opt-head">
+          <span class="badge">B</span><span class="opt-title">实时画面卡</span>
+          <div class="opt-tags"><span class="tag">接管</span><span class="tag">沉浸</span></div>
+        </div>
+        <p class="opt-desc">带地址栏的浏览器缩略窗，底部一条操作状态。点"接管"切换成真实浏览器控制。</p>
+        <div class="demo">
+          <div class="tc">
+            <div class="termhead">
+              <span class="tdot r"></span><span class="tdot y"></span><span class="tdot g"></span>
+              <div style="flex:1;height:18px;border-radius:5px;background:var(--card);border:1px solid var(--line);display:flex;align-items:center;padding:0 7px;gap:4px;font-size:9px;color:var(--ink3)">
+                <svg style="width:9px;height:9px"><use href="#i-shield"/></svg> expense.company.com/apply
+              </div>
+            </div>
+            <div class="tc-body" style="padding:0">
+              <div style="height:96px;background:linear-gradient(180deg,var(--soft),var(--card));position:relative;overflow:hidden">
+                <div style="position:absolute;left:12px;top:12px;width:46%;height:7px;border-radius:3px;background:var(--line2)"></div>
+                <div style="position:absolute;left:12px;top:28px;width:70%;height:22px;border-radius:6px;border:1px solid var(--accent-bd);background:var(--accent-soft)"></div>
+                <div style="position:absolute;left:12px;top:58px;width:34%;height:18px;border-radius:6px;background:var(--ink);opacity:.85"></div>
+                <div style="position:absolute;right:12px;top:58px;width:22%;height:18px;border-radius:6px;border:1px solid var(--line2)"></div>
+              </div>
+            </div>
+            <div class="tc-foot"><span class="dot run"></span><span style="margin-left:-4px">正在输入金额 1,280.00</span><span class="right"><span class="ghostbtn">暂停</span><span class="linkbtn">接管</span></span></div>
+          </div>
+        </div>
+        <div class="why">
+          <div class="row plus"><svg><use href="#i-check"/></svg><span>用户对"Agent 在操作我的浏览器"最有安全感</span></div>
+          <div class="row minus"><svg><use href="#i-minus"/></svg><span>实时截图有性能与隐私成本，默认应降帧</span></div>
+        </div>
+      </article>
+
+      <article class="option" data-id="Browser-C" data-tool="Browser" data-label="操作记录">
+        <button class="pick"><svg><use href="#i-check"/></svg></button>
+        <div class="opt-head">
+          <span class="badge">C</span><span class="opt-title">操作记录</span>
+          <div class="opt-tags"><span class="tag">审计</span><span class="tag">低带宽</span></div>
+        </div>
+        <p class="opt-desc">只记动作：点击了哪个元素、输入了什么、跳转到哪。像一份审计日志，轻量且可复制。</p>
+        <div class="demo">
+          <div class="tc">
+            <div class="tc-head">
+              <span class="tc-ico"><svg><use href="#i-clock"/></svg></span>
+              <span class="tc-name">Desktop</span><span class="tc-arg">8 个动作</span>
+              <span class="tc-meta"><span class="chip green">完成</span><span class="chip">42s</span></span>
+            </div>
+            <div class="tc-body" style="padding:6px 0">
+              <div class="rowline" style="border:0;padding:3px 11px"><span class="mono" style="font-size:9.5px;color:var(--ink3);width:34px">00:02</span><span class="chip blue" style="width:44px;justify-content:center">click</span><span class="grow trunc" style="font-size:10.5px">"新建报销单"按钮</span></div>
+              <div class="rowline" style="border:0;padding:3px 11px"><span class="mono" style="font-size:9.5px;color:var(--ink3);width:34px">00:05</span><span class="chip blue" style="width:44px;justify-content:center">select</span><span class="grow trunc" style="font-size:10.5px">费用类型 = 差旅费</span></div>
+              <div class="rowline" style="border:0;padding:3px 11px"><span class="mono" style="font-size:9.5px;color:var(--ink3);width:34px">00:09</span><span class="chip blue" style="width:44px;justify-content:center">type</span><span class="grow trunc" style="font-size:10.5px">金额输入框 ← 1280.00</span></div>
+              <div class="rowline" style="border:0;padding:3px 11px"><span class="mono" style="font-size:9.5px;color:var(--ink3);width:34px">00:14</span><span class="chip blue" style="width:44px;justify-content:center">upload</span><span class="grow trunc" style="font-size:10.5px">发票.pdf</span></div>
+            </div>
+            <div class="tc-foot"><span>未提交 · 等待确认</span><span class="right"><span class="linkbtn">导出日志</span></span></div>
+          </div>
+        </div>
+        <div class="why">
+          <div class="row plus"><svg><use href="#i-check"/></svg><span>最轻、最安全，适合"提交前让我看一眼"</span></div>
+          <div class="row minus"><svg><use href="#i-minus"/></svg><span>看不到页面，难判断点的是不是那个按钮</span></div>
+        </div>
+      </article>
+    </div>
+  </section>
+
+  <section class="tool" id="memory">
+    <div class="sec-head">
+      <div class="sec-ico"><svg><use href="#i-spark"/></svg></div>
+      <div>
+        <h2>15 · 记忆 / 技能 / 会话检索</h2>
+        <div class="sub"><code>memory</code> · <code>skills_search</code> · <code>skill_view</code> · <code>session_search</code></div>
+      </div>
+    </div>
+    <p class="sec-note">
+      这三类工具都是"读了一条知识"，但知识形态不同：记忆是一条事实，技能是一份说明，
+      会话检索是一组命中。卡片应该像<b>资料卡</b>，而不是像查询日志。
+    </p>
+    <div class="options">
+      <article class="option" data-id="Memory-A" data-tool="Memory" data-label="记忆卡">
+        <button class="pick"><svg><use href="#i-check"/></svg></button>
+        <div class="opt-head">
+          <span class="badge">A</span><span class="opt-title">记忆卡</span>
+          <div class="opt-tags"><span class="tag best">推荐</span><span class="tag">事实</span></div>
+        </div>
+        <p class="opt-desc">一条记忆一句话，配来源与时间。多条时用列表，不重复整张卡。</p>
+        <div class="demo">
+          <div class="tc">
+            <div class="tc-head">
+              <span class="tc-ico violet"><svg><use href="#i-spark"/></svg></span>
+              <span class="tc-name">Memory</span><span class="tc-arg">项目偏好</span>
+              <span class="tc-meta"><span class="chip">3 条</span></span>
+            </div>
+            <div class="tc-body" style="padding:8px 0">
+              <div style="padding:4px 11px 8px"><div style="font-size:11.5px;line-height:1.5">工具卡失败时保留错误原文，并提供重试按钮。</div>
+                <div style="font-size:9.5px;color:var(--ink3);margin-top:3px">来源：2026-11-20 对话 · 手动保存</div></div>
+              <div class="hline"></div>
+              <div style="padding:8px 11px"><div style="font-size:11.5px;line-height:1.5">UI 统一使用 <span class="mono" style="font-size:10px">--chat-accent</span>，不新增强调色。</div>
+                <div style="font-size:9.5px;color:var(--ink3);margin-top:3px">来源：DESIGN.md · 自动同步</div></div>
+            </div>
+            <div class="tc-foot"><span>已注入本轮上下文</span><span class="right"><span class="linkbtn">管理记忆</span></span></div>
+          </div>
+        </div>
+        <div class="why">
+          <div class="row plus"><svg><use href="#i-check"/></svg><span>用户能确认"Agent 记住了什么"，避免错误记忆隐身</span></div>
+          <div class="row minus"><svg><use href="#i-minus"/></svg><span>需要可编辑/删除入口，否则只能看不能改</span></div>
+        </div>
+      </article>
+
+      <article class="option" data-id="Memory-B" data-tool="Memory" data-label="技能卡">
+        <button class="pick"><svg><use href="#i-check"/></svg></button>
+        <div class="opt-head">
+          <span class="badge">B</span><span class="opt-title">技能卡</span>
+          <div class="opt-tags"><span class="tag">说明</span><span class="tag">可展开</span></div>
+        </div>
+        <p class="opt-desc">技能名 + 一句话能力 + 触发条件 + "已加载"。展开看 SKILL.md 的目录。</p>
+        <div class="demo">
+          <div class="tc">
+            <div class="tc-head">
+              <span class="tc-ico blue"><svg><use href="#i-wrench"/></svg></span>
+              <span class="tc-name">Skill</span><span class="tc-arg">apple-design</span>
+              <span class="tc-meta"><span class="chip green">已加载</span></span>
+            </div>
+            <div class="tc-body" style="padding:9px 11px">
+              <div style="font-size:11.5px;line-height:1.5">Apple 风格的界面与动效方法论，用于把"克制、留白、单一强调色"落到组件。</div>
+              <div style="display:flex;gap:5px;margin-top:7px"><span class="chip">界面设计</span><span class="chip">动效</span><span class="chip">12 个章节</span></div>
+            </div>
+            <div class="tc-foot"><span>触发：设计/改版/视觉审查</span><span class="right"><span class="linkbtn">查看内容</span></span></div>
+          </div>
+        </div>
+        <div class="why">
+          <div class="row plus"><svg><use href="#i-check"/></svg><span>让"加载了技能"这件事可见、可追溯</span></div>
+          <div class="row minus"><svg><use href="#i-minus"/></svg><span>技能内容很长，必须只给摘要 + 入口</span></div>
+        </div>
+      </article>
+
+      <article class="option" data-id="Memory-C" data-tool="Memory" data-label="检索命中列表">
+        <button class="pick"><svg><use href="#i-check"/></svg></button>
+        <div class="opt-head">
+          <span class="badge">C</span><span class="opt-title">检索命中列表</span>
+          <div class="opt-tags"><span class="tag">Session Search</span><span class="tag">引用</span></div>
+        </div>
+        <p class="opt-desc">会话检索按时间列命中，带原话摘录与跳转。像"翻旧聊天记录"的结果页。</p>
+        <div class="demo">
+          <div class="tc">
+            <div class="tc-head">
+              <span class="tc-ico"><svg><use href="#i-search"/></svg></span>
+              <span class="tc-name">Session Search</span><span class="tc-arg">"工具卡 JSON"</span>
+              <span class="tc-meta"><span class="chip">7 条</span></span>
+            </div>
+            <div class="tc-body">
+              <div class="rowline" style="display:block;padding:8px 11px"><div style="font-size:10px;color:var(--ink3);margin-bottom:3px">11 月 20 日 · 工具卡改造</div><div style="font-size:11px;line-height:1.5">"现在只是机械式地展示 <span class="hlword">JSON</span> 入参和出参……"</div></div>
+              <div class="rowline" style="display:block;padding:8px 11px"><div style="font-size:10px;color:var(--ink3);margin-bottom:3px">11 月 18 日 · 渲染链路</div><div style="font-size:11px;line-height:1.5">"GenericToolCall 是 <span class="hlword">JSON</span> 兜底，不应该给每个搜索卡都挂…"</div></div>
+            </div>
+            <div class="tc-foot"><span>跨 4 个会话</span><span class="right"><span class="linkbtn">跳转到该轮</span></span></div>
+          </div>
+        </div>
+        <div class="why">
+          <div class="row plus"><svg><use href="#i-check"/></svg><span>保留原话比摘要更可信，适合"我们之前说过的"</span></div>
+          <div class="row minus"><svg><use href="#i-minus"/></svg><span>需要权限边界：不能检索到别的项目会话</span></div>
+        </div>
+      </article>
+    </div>
+  </section>
+
+  <section class="tool" id="canvas">
+    <div class="sec-head">
+      <div class="sec-ico"><svg><use href="#i-image"/></svg></div>
+      <div>
+        <h2>16 · 画布 / 网页发布</h2>
+        <div class="sub"><code>canvas_publish</code> · <code>html</code></div>
+      </div>
+    </div>
+    <p class="sec-note">
+      这是"产出物本身就是一个界面"的工具。卡片应该尽量接近成品，
+      而不是只报一个 URL。两套方案：缩略预览、内嵌画布。
+    </p>
+    <div class="options">
+      <article class="option" data-id="Canvas-A" data-tool="Canvas" data-label="成品缩略卡">
+        <button class="pick"><svg><use href="#i-check"/></svg></button>
+        <div class="opt-head">
+          <span class="badge">A</span><span class="opt-title">成品缩略卡</span>
+          <div class="opt-tags"><span class="tag best">推荐</span><span class="tag">轻</span></div>
+        </div>
+        <p class="opt-desc">一张 16:10 的成品缩略图 + 标题 + 版本，点击进入全屏画布。不打断时间线。</p>
+        <div class="demo">
+          <div class="tc">
+            <div class="tc-head">
+              <span class="tc-ico blue"><svg><use href="#i-image"/></svg></span>
+              <span class="tc-name">Canvas</span><span class="tc-arg">工具卡设计提案</span>
+              <span class="tc-meta"><span class="chip green">已发布</span><span class="chip">v3</span></span>
+            </div>
+            <div class="tc-body" style="padding:9px">
+              <div class="thumb" style="height:92px"></div>
+            </div>
+            <div class="tc-foot"><span>1440 × 900 · 单文件 HTML</span><span class="right"><span class="linkbtn">打开画布 <svg style="width:10px;height:10px"><use href="#i-external"/></svg></span></span></div>
+          </div>
+        </div>
+        <div class="why">
+          <div class="row plus"><svg><use href="#i-check"/></svg><span>低打扰，适合"顺手做了个页面"的场景</span></div>
+          <div class="row minus"><svg><use href="#i-minus"/></svg><span>缩略图需要真实截图，否则只是占位</span></div>
+        </div>
+      </article>
+
+      <article class="option" data-id="Canvas-B" data-tool="Canvas" data-label="内嵌画布">
+        <button class="pick"><svg><use href="#i-check"/></svg></button>
+        <div class="opt-head">
+          <span class="badge">B</span><span class="opt-title">内嵌画布</span>
+          <div class="opt-tags"><span class="tag">沉浸</span><span class="tag">可交互</span></div>
+        </div>
+        <p class="opt-desc">直接在卡内嵌一个小画布，带桌面/移动切换与全屏。适合需要用户当场点两下的成品。</p>
+        <div class="demo">
+          <div class="tc">
+            <div class="tc-head">
+              <span class="tc-ico blue"><svg><use href="#i-image"/></svg></span>
+              <span class="tc-name">Canvas</span><span class="tc-arg">landing.html</span>
+              <span class="tc-meta"><span class="seg"><span class="on">桌面</span><span>移动</span></span></span>
+            </div>
+            <div class="tc-body" style="padding:0">
+              <div style="height:104px;background:linear-gradient(180deg,#fff,#f7f8fa);position:relative;overflow:hidden">
+                <div style="position:absolute;left:14px;top:12px;width:30%;height:6px;border-radius:3px;background:var(--ink);opacity:.8"></div>
+                <div style="position:absolute;left:14px;top:26px;width:52%;height:4px;border-radius:2px;background:var(--line2)"></div>
+                <div style="position:absolute;left:14px;top:36px;width:40%;height:4px;border-radius:2px;background:var(--line)"></div>
+                <div style="position:absolute;left:14px;top:52px;width:38px;height:14px;border-radius:5px;background:var(--accent)"></div>
+                <div style="position:absolute;right:12px;top:14px;width:38%;height:72px;border-radius:8px;border:1px solid var(--line);background:var(--card)"></div>
+              </div>
+            </div>
+            <div class="tc-foot"><span>可交互 · 沙箱隔离</span><span class="right"><span class="ghostbtn"><svg><use href="#i-external"/></svg>全屏</span></span></div>
+          </div>
+        </div>
+        <div class="why">
+          <div class="row plus"><svg><use href="#i-check"/></svg><span>用户不用离开对话就能判断"做得对不对"</span></div>
+          <div class="row minus"><svg><use href="#i-minus"/></svg><span>iframe 安全与性能成本高，谨慎默认开启</span></div>
+        </div>
+      </article>
+    </div>
+  </section>
+
+  <section class="tool" id="generic">
+    <div class="sec-head">
+      <div class="sec-ico"><svg><use href="#i-wrench"/></svg></div>
+      <div>
+        <h2>17 · 通用兜底</h2>
+        <div class="sub">未识别工具 · 自定义 MCP · 未来新增工具</div>
+      </div>
+    </div>
+    <p class="sec-note">
+      兜底卡不是"垃圾桶"。它要保证两件事：<b>主参数能读懂</b>、<b>原始数据永远能展开</b>。
+      这三套方案可以组合使用，而不是互斥。
+    </p>
+    <div class="options">
+      <article class="option" data-id="Generic-A" data-tool="Generic" data-label="键值摘要">
+        <button class="pick"><svg><use href="#i-check"/></svg></button>
+        <div class="opt-head">
+          <span class="badge">A</span><span class="opt-title">键值摘要</span>
+          <div class="opt-tags"><span class="tag best">推荐</span><span class="tag">默认</span></div>
+        </div>
+        <p class="opt-desc">自动挑 3–4 个"像人话"的字段做键值行，其余收进"更多参数"。字符串截断、布尔转中文。</p>
+        <div class="demo">
+          <div class="tc">
+            <div class="tc-head">
+              <span class="tc-ico"><svg><use href="#i-wrench"/></svg></span>
+              <span class="tc-name">Weather</span><span class="tc-arg">get_forecast</span>
+              <span class="tc-meta"><span class="dot"></span><span class="chip">620ms</span></span>
+            </div>
+            <div class="tc-body">
+              <div class="kv">
+                <div class="k">城市</div><div class="v">上海</div>
+                <div class="k">日期</div><div class="v">2026-11-24</div>
+                <div class="k">天气</div><div class="v">多云 · 12–19°C</div>
+              </div>
+              <div style="padding:0 12px 9px"><span class="chip">还有 4 个参数</span><span class="chip" style="margin-left:4px">原始 JSON</span></div>
+            </div>
+          </div>
+        </div>
+        <div class="why">
+          <div class="row plus"><svg><use href="#i-check"/></svg><span>零适配也能读，新增工具立刻有 80% 体验</span></div>
+          <div class="row minus"><svg><use href="#i-minus"/></svg><span>字段名难看时仍会露馅，需要别名表</span></div>
+        </div>
+      </article>
+
+      <article class="option" data-id="Generic-B" data-tool="Generic" data-label="JSON 树">
+        <button class="pick"><svg><use href="#i-check"/></svg></button>
+        <div class="opt-head">
+          <span class="badge">B</span><span class="opt-title">可折叠 JSON 树</span>
+          <div class="opt-tags"><span class="tag">调试</span><span class="tag">完整</span></div>
+        </div>
+        <p class="opt-desc">语法着色 + 层级折叠 + 一键复制路径。保留完整信息，但默认只展开两层。</p>
+        <div class="demo">
+          <div class="tc">
+            <div class="tc-head">
+              <span class="tc-ico"><svg><use href="#i-code"/></svg></span>
+              <span class="tc-name">Tool</span><span class="tc-arg">custom_action</span>
+              <span class="tc-meta"><span class="chip">12 字段</span></span>
+            </div>
+            <div class="tc-body code" style="font-size:10.5px;padding:8px 0">
+              <div class="ln"><span class="no"></span><span class="t">{</span></div>
+              <div class="ln"><span class="no"></span><span class="t">  <span class="acc">"query"</span>: <span class="ga">"工具卡"</span>,</span></div>
+              <div class="ln"><span class="no"></span><span class="t">  <span class="acc">"options"</span>: {</span></div>
+              <div class="ln"><span class="no"></span><span class="t">    <span class="acc">"limit"</span>: 20,</span></div>
+              <div class="ln"><span class="no"></span><span class="t">    <span class="acc">"lang"</span>: <span class="ga">"zh"</span> <span style="color:var(--ink3)">▾ 3 more</span></span></div>
+              <div class="ln"><span class="no"></span><span class="t">  }</span></div>
+              <div class="ln"><span class="no"></span><span class="t">}</span></div>
+            </div>
+          </div>
+        </div>
+        <div class="why">
+          <div class="row plus"><svg><use href="#i-check"/></svg><span>工程师排查时最快，信息无损</span></div>
+          <div class="row minus"><svg><use href="#i-minus"/></svg><span>普通用户仍然读不懂，只能作为二级入口</span></div>
+        </div>
+      </article>
+
+      <article class="option" data-id="Generic-C" data-tool="Generic" data-label="纯文本结果">
+        <button class="pick"><svg><use href="#i-check"/></svg></button>
+        <div class="opt-head">
+          <span class="badge">C</span><span class="opt-title">纯文本结果</span>
+          <div class="opt-tags"><span class="tag">兜底</span><span class="tag">最稳</span></div>
+        </div>
+        <p class="opt-desc">当输出既不是对象也不是文件时，直接按正文排版，保留换行与等宽，不强行结构化。</p>
+        <div class="demo">
+          <div class="tc">
+            <div class="tc-head">
+              <span class="tc-ico"><svg><use href="#i-file"/></svg></span>
+              <span class="tc-name">Command</span><span class="tc-arg">whoami</span>
+              <span class="tc-meta"><span class="chip">exit 0</span></span>
+            </div>
+            <div class="tc-body" style="padding:10px 12px;font-family:var(--mono);font-size:11px;line-height:1.7">
+              wwz<br />
+              <span style="color:var(--ink3)">— 1 行 · 3 字符</span>
+            </div>
+          </div>
+        </div>
+        <div class="why">
+          <div class="row plus"><svg><use href="#i-check"/></svg><span>永远不会渲染失败，任何返回值都能落地</span></div>
+          <div class="row minus"><svg><use href="#i-minus"/></svg><span>信息价值最低，应只在前两种都不可用时启用</span></div>
+        </div>
+      </article>
+    </div>
+  </section>
+
+  <section class="tool" id="recommend">
+    <div class="sec-head">
+      <div class="sec-ico"><svg><use href="#i-target"/></svg></div>
+      <div>
+        <h2>18 · 如果只做一套，我建议这样组合</h2>
+        <div class="sub">兼顾"默认安静"和"需要时可审查"</div>
+      </div>
+    </div>
+    <div class="rec">
+      <h3>推荐基线：3 种骨架 + 1 个兜底</h3>
+      <p>
+        不必 47 个方案全做。先把工具归到四种骨架，同一骨架共享组件，只换内容适配器。
+        这样新增工具时不需要再设计一张卡。
+      </p>
+      <div class="rec-grid">
+        <div class="rec-item"><div class="k">文件 / 代码</div><div class="v">Read-A · Edit-A · Bash-B</div></div>
+        <div class="rec-item"><div class="k">检索 / 来源</div><div class="v">Search-A · Web-A · MCP-A</div></div>
+        <div class="rec-item"><div class="k">成果物</div><div class="v">Image-A · DocGen-A · Data-A</div></div>
+        <div class="rec-item"><div class="k">过程 / 协作</div><div class="v">Plan-A · Agent-A · Ask-A</div></div>
+        <div class="rec-item"><div class="k">兜底</div><div class="v">Generic-A（JSON 作为二级入口）</div></div>
+        <div class="rec-item"><div class="k">右侧面板</div><div class="v">所有卡片统一"打开完整内容"</div></div>
+      </div>
+      <div style="display:flex;gap:8px;margin-top:18px;flex-wrap:wrap">
+        <span class="chip blue">同一摘要行骨架</span>
+        <span class="chip blue">同一状态语言</span>
+        <span class="chip blue">同一展开动效</span>
+        <span class="chip blue">同一右侧入口</span>
+      </div>
+    </div>
+    <p class="sec-note" style="margin-top:16px">
+      如果只允许改一处，我会先改 <b>GenericToolCall</b>：把它从"JSON 转储"变成
+      "摘要行 + 键值摘要 + 可展开原始数据"。这一处能立刻覆盖所有还没做专属卡片的工具。
+    </p>
+  </section>
+
+  </main>
+</div>
+
+<div class="selbar" id="selbar">
+  <span class="count">已选 <b id="selNum">0</b> 项</span>
+  <div class="mini" id="selMini"></div>
+  <button class="tbtn primary" id="exportBtn2">生成清单</button>
+  <button class="tbtn" id="clearBtn">清空</button>
+</div>
+
+<dialog id="dlg">
+  <div class="dlg-head">
+    <h3>你的选择</h3>
+    <button class="tbtn" id="copyBtn"><svg><use href="#i-copy"/></svg>复制</button>
+    <button class="tbtn" id="closeBtn"><svg><use href="#i-x"/></svg></button>
+  </div>
+  <div class="dlg-body">
+    <p>把这段直接发给我，我会按编号实现对应的组件。</p>
+    <textarea id="exportText" readonly></textarea>
+  </div>
+</dialog>
+
+<div class="toast" id="toast">已复制</div>
+
+<script>
+(function(){
+  var root = document.documentElement;
+  var themeBtn = document.getElementById('themeBtn');
+  themeBtn.addEventListener('click', function(){
+    var dark = root.getAttribute('data-theme') === 'dark';
+    root.setAttribute('data-theme', dark ? 'light' : 'dark');
+    themeBtn.innerHTML = '<svg><use href="#' + (dark ? 'i-moon' : 'i-sun') + '"/></svg>';
+  });
+
+  var options = Array.prototype.slice.call(document.querySelectorAll('.option[data-id]'));
+  var selbar = document.getElementById('selbar');
+  var selNum = document.getElementById('selNum');
+  var selMini = document.getElementById('selMini');
+  var pickCount = document.getElementById('pickCount');
+
+  function selected(){
+    return options.filter(function(o){ return o.classList.contains('selected'); });
+  }
+  function sync(){
+    var list = selected();
+    selNum.textContent = list.length;
+    pickCount.textContent = '已选 ' + list.length;
+    selbar.classList.toggle('show', list.length > 0);
+    selMini.innerHTML = list.slice(0, 6).map(function(o){
+      return '<span>' + o.getAttribute('data-id') + '</span>';
+    }).join('');
+  }
+  options.forEach(function(o){
+    var btn = o.querySelector('.pick');
+    if (!btn) return;
+    btn.addEventListener('click', function(e){
+      e.stopPropagation();
+      o.classList.toggle('selected');
+      sync();
+    });
+  });
+
+  function buildText(){
+    var list = selected();
+    if (!list.length) return '（还没有选择任何方案）';
+    var byTool = {};
+    list.forEach(function(o){
+      var tool = o.getAttribute('data-tool');
+      if (!byTool[tool]) byTool[tool] = [];
+      byTool[tool].push(o.getAttribute('data-id') + ' ' + o.getAttribute('data-label'));
+    });
+    var lines = ['【工具卡片选择清单】'];
+    Object.keys(byTool).forEach(function(k){
+      lines.push(k + '：' + byTool[k].join('；'));
+    });
+    lines.push('', '备注：请按以上编号实现，其余方案不需要做。');
+    return lines.join('\n');
+  }
+  var dlg = document.getElementById('dlg');
+  var exportText = document.getElementById('exportText');
+  function openDialog(){
+    exportText.value = buildText();
+    if (dlg.showModal) dlg.showModal(); else dlg.setAttribute('open','');
+  }
+  document.getElementById('exportBtn').addEventListener('click', openDialog);
+  document.getElementById('exportBtn2').addEventListener('click', openDialog);
+  document.getElementById('closeBtn').addEventListener('click', function(){ dlg.close(); });
+  document.getElementById('clearBtn').addEventListener('click', function(){
+    options.forEach(function(o){ o.classList.remove('selected'); }); sync();
+  });
+  var toast = document.getElementById('toast');
+  document.getElementById('copyBtn').addEventListener('click', function(){
+    exportText.select();
+    var done = function(){
+      toast.classList.add('show');
+      setTimeout(function(){ toast.classList.remove('show'); }, 1400);
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(exportText.value).then(done, function(){
+        document.execCommand('copy'); done();
+      });
+    } else { document.execCommand('copy'); done(); }
+  });
+  sync();
+})();
+</script>
+</body>
+</html>

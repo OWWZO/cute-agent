@@ -1,0 +1,397 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "视图 5 · as-designed vs as-built 偏差（文档声称 vs 代码实证）",
+    "quality_profile": "showcase",
+    "locale": "zh-CN",
+    "repository": {
+      "url": "https://github.com/OWWZO/ai-agent",
+      "revision": "45369960b061b0a18106012063ed7630d859ac33"
+    },
+    "views": [
+      {
+        "id": "clean",
+        "label": "已落实的边界",
+        "focus": [
+          "mapper-ns",
+          "no-okhttp",
+          "sse-only-trigger",
+          "no-legacy-tables"
+        ],
+        "note": "CLAUDE.md 声称且代码证实的边界。"
+      },
+      {
+        "id": "drift",
+        "label": "文档漂移",
+        "focus": [
+          "role-gone",
+          "visitor-renamed",
+          "flow-strategy",
+          "old-coords"
+        ],
+        "note": "CLAUDE.md 描述与代码不一致之处。"
+      },
+      {
+        "id": "deferred",
+        "label": "延期区仍在主链路",
+        "focus": [
+          "react-legacy",
+          "reactor-config",
+          "domain-spring"
+        ],
+        "note": "声称禁止新增但实际承载主链路的区域。"
+      }
+    ]
+  },
+  "components": [
+    {
+      "id": "claimed",
+      "type": "backend",
+      "label": "CLAUDE.md 声称",
+      "sublabel": "设计意图",
+      "pos": [
+        60,
+        260
+      ],
+      "size": [
+        180,
+        70
+      ],
+      "row": 0,
+      "col": 0
+    },
+    {
+      "id": "actual",
+      "type": "backend",
+      "label": "代码实证",
+      "sublabel": "as-built",
+      "pos": [
+        60,
+        440
+      ],
+      "size": [
+        180,
+        70
+      ],
+      "row": 0,
+      "col": 1
+    },
+    {
+      "id": "mapper-ns",
+      "type": "security",
+      "label": "Mapper namespace",
+      "sublabel": "33/33 → infra.dao.*",
+      "pos": [
+        330,
+        120
+      ],
+      "size": [
+        200,
+        70
+      ],
+      "sources": [
+        {
+          "path": "Reactor-agent-app/src/main/resources/mybatis/mapper/dialogue_run_ledger_mapper.xml",
+          "line": 3,
+          "label": "namespace"
+        }
+      ],
+      "row": 1,
+      "col": 0
+    },
+    {
+      "id": "no-okhttp",
+      "type": "security",
+      "label": "domain 无 OkHttp",
+      "sublabel": "零命中",
+      "pos": [
+        330,
+        260
+      ],
+      "size": [
+        200,
+        70
+      ],
+      "sources": [
+        {
+          "path": "Reactor-agent-app/src/test/java/org/wwz/ai/test/domain/SpringRuntimeBoundaryTest.java",
+          "line": 134,
+          "label": "守卫断言"
+        }
+      ],
+      "row": 2,
+      "col": 0
+    },
+    {
+      "id": "sse-only-trigger",
+      "type": "security",
+      "label": "SseEmitter 只在 trigger",
+      "sublabel": "零越界",
+      "pos": [
+        330,
+        400
+      ],
+      "size": [
+        200,
+        70
+      ],
+      "sources": [
+        {
+          "path": "Reactor-agent-trigger/src/main/java/org/wwz/ai/trigger/http/reactor/support/SseLifecycleSupport.java",
+          "line": 28,
+          "label": "createEmitter"
+        }
+      ],
+      "row": 3,
+      "col": 0
+    },
+    {
+      "id": "no-legacy-tables",
+      "type": "security",
+      "label": "无废弃表残留",
+      "sublabel": "020 清理彻底",
+      "pos": [
+        330,
+        540
+      ],
+      "size": [
+        200,
+        70
+      ],
+      "sources": [
+        {
+          "path": "Reactor-agent-app/src/main/resources/db/schema.sql",
+          "line": 21,
+          "label": "告警注释"
+        }
+      ],
+      "row": 1,
+      "col": 1
+    },
+    {
+      "id": "role-gone",
+      "type": "external",
+      "label": "role 子域不存在",
+      "sublabel": "文档称五子域",
+      "pos": [
+        620,
+        120
+      ],
+      "size": [
+        210,
+        70
+      ],
+      "sources": [
+        {
+          "path": "Reactor-agent-domain/src/main/java/org/wwz/ai/domain/agent/service/execute/package-info.java"
+        }
+      ],
+      "row": 1,
+      "col": 2
+    },
+    {
+      "id": "visitor-renamed",
+      "type": "external",
+      "label": "visitor_identity 已改名",
+      "sublabel": "→ user_account",
+      "pos": [
+        620,
+        260
+      ],
+      "size": [
+        210,
+        70
+      ],
+      "sources": [
+        {
+          "path": "Reactor-agent-app/src/main/resources/db/schema.sql",
+          "line": 26,
+          "label": "user_account"
+        }
+      ],
+      "row": 2,
+      "col": 2
+    },
+    {
+      "id": "flow-strategy",
+      "type": "external",
+      "label": "FlowAgentExecuteStrategy",
+      "sublabel": "文档称存在",
+      "pos": [
+        620,
+        400
+      ],
+      "size": [
+        210,
+        70
+      ],
+      "sources": [
+        {
+          "path": "Reactor-agent-case/src/main/java/org/wwz/ai/application/agent/execute/react/ReactAgentExecuteStrategy.java",
+          "line": 28,
+          "label": "实际仅 react"
+        }
+      ],
+      "row": 3,
+      "col": 2
+    },
+    {
+      "id": "old-coords",
+      "type": "external",
+      "label": "旧 Maven 坐标",
+      "sublabel": "模块文档未更新",
+      "pos": [
+        620,
+        540
+      ],
+      "size": [
+        210,
+        70
+      ],
+      "sources": [
+        {
+          "path": "Reactor-agent-case/CLAUDE.md"
+        }
+      ],
+      "row": 0,
+      "col": 2
+    },
+    {
+      "id": "react-legacy",
+      "type": "backend",
+      "label": "service/execute/react",
+      "sublabel": "承载 ReAct 主循环",
+      "pos": [
+        910,
+        260
+      ],
+      "size": [
+        210,
+        70
+      ],
+      "sources": [
+        {
+          "path": "Reactor-agent-domain/src/main/java/org/wwz/ai/domain/agent/service/execute/react/step/RunReactLoopNode.java"
+        }
+      ],
+      "row": 0,
+      "col": 3
+    },
+    {
+      "id": "reactor-config",
+      "type": "backend",
+      "label": "ReactorConfig 在 domain",
+      "sublabel": "40+ @Value 绑定",
+      "pos": [
+        910,
+        400
+      ],
+      "size": [
+        210,
+        70
+      ],
+      "sources": [
+        {
+          "path": "Reactor-agent-domain/src/main/java/org/wwz/ai/domain/agent/reactor/config/ReactorConfig.java",
+          "line": 25,
+          "label": "@Configuration"
+        }
+      ],
+      "row": 1,
+      "col": 3
+    },
+    {
+      "id": "domain-spring",
+      "type": "backend",
+      "label": "domain 依赖 Spring",
+      "sublabel": "26 个文件",
+      "pos": [
+        910,
+        540
+      ],
+      "size": [
+        210,
+        70
+      ],
+      "sources": [
+        {
+          "path": "Reactor-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/ReactorRuntimeDependencies.java",
+          "line": 5,
+          "label": "import Environment"
+        }
+      ],
+      "row": 2,
+      "col": 3
+    }
+  ],
+  "boundaries": [
+    {
+      "kind": "region",
+      "label": "声称与实证一致（边界收敛到位）",
+      "wraps": [
+        "mapper-ns",
+        "no-okhttp",
+        "sse-only-trigger",
+        "no-legacy-tables"
+      ]
+    },
+    {
+      "kind": "security-group",
+      "label": "文档漂移（CLAUDE.md 需更新）",
+      "wraps": [
+        "role-gone",
+        "visitor-renamed",
+        "flow-strategy",
+        "old-coords"
+      ]
+    },
+    {
+      "kind": "region",
+      "label": "延期区仍承载主链路（结构性技术债）",
+      "wraps": [
+        "react-legacy",
+        "reactor-config",
+        "domain-spring"
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "id": "claim-ok",
+      "from": "claimed",
+      "to": "mapper-ns",
+      "label": "一致",
+      "variant": "security"
+    },
+    {
+      "id": "actual-defer",
+      "from": "actual",
+      "to": "react-legacy",
+      "label": "仍在用",
+      "variant": "dashed"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "emerald",
+      "title": "边界收敛已落实（声称 == 实证）",
+      "items": [
+        "33/33 Mapper namespace 绑定 org.wwz.ai.infrastructure.dao.*，零违例",
+        "@MapperScan 只扫 org.wwz.ai.infrastructure.dao（Application.java:18）"
+      ]
+    }
+  ],
+  "layout": {
+    "mode": "grid",
+    "cols": 4,
+    "cellW": 235,
+    "cellH": 85,
+    "gapX": 45,
+    "gapY": 25,
+    "origin": [
+      60,
+      50
+    ]
+  }
+}

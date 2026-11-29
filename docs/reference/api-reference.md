@@ -1,0 +1,107 @@
+---
+title: API 参考
+type: reference
+status: active
+owner: wwz
+created: 2026-11-29
+last_reviewed: 2026-11-29
+verified_commit: 86e17304
+scope: trigger + case + ui
+source_zread:
+supersedes:
+superseded_by:
+---
+
+# API 参考
+
+## 它解决什么问题
+
+本文列出主对话、观察流、回放、HITL 和运行控制的高层 HTTP 契约。详细字段以 Controller 和 VO 为准。
+
+## 证据基线
+
+- 代码基线：`86e17304`
+- 核对日期：2026-11-29
+- 主要代码入口：
+  - `Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/AiAgentController.java`
+  - `Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/agent/AgentSessionStreamController.java`
+  - `Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/agent/AgentConversationHistoryController.java`
+  - `Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/agent/AgentRunController.java`
+- 关键数据表 / 事件字段：`requestId`、`sessionId`、`eventSeq`、`itemId`、`status`
+- 保护测试：
+  - `Cute-agent-app/src/test/java/org/wwz/ai/test/domain/AgentIngressHttpContractTest.java`
+  - `Cute-agent-app/src/test/java/org/wwz/ai/test/domain/ConversationHistoryControllerTest.java`
+- 已知漂移：管理端和目录接口很多，本文只覆盖主链与排障高频接口，不替代 Controller 清单。
+
+## 字段 / 契约来源
+
+- 请求字段：`Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/agent/vo/`
+- 响应包装：`org.wwz.ai.api.response.Response`
+- HTTP 状态与错误码：`AiAgentController`、`AgentRunController`
+
+## 默认值来源
+
+- `requestId` 缺失时服务端兜底为 `legacy-gpt-query`，但客户端应始终传稳定 ID。
+- SSE 续接游标可来自 `lastEventSeq` 查询参数或 `Last-Event-ID` 请求头。
+- `collaborationMode` 默认由入口映射处理；旧 `deepThink` 仅为兼容字段。
+
+## 影响范围
+
+接口改动会影响前端服务层、SSE 观察、历史回放、HITL 恢复和测试契约。
+
+## 保护测试
+
+- `Cute-agent-app/src/test/java/org/wwz/ai/test/domain/AgentIngressHttpContractTest.java`
+- `Cute-agent-app/src/test/java/org/wwz/ai/test/domain/ConversationHistoryControllerTest.java`
+
+## 修改检查清单
+
+1. 更新 Controller 与 VO。
+2. 更新前端 service 调用。
+3. 更新协议契约和数据字典。
+4. 补最小契约测试。
+
+## 核心接口
+
+| 方法 | 路径 | 作用 | 关键入参 | 关键返回 |
+|---|---|---|---|---|
+| `POST` | `/web/api/v1/gpt/queryAgentStreamIncr` | 提交新一轮 Agent 执行 | `query`、`sessionId`、`requestId`、`model`、`collaborationMode` | `accepted`、`sessionId`、`requestId` |
+| `GET` | `/web/health` | 健康检查 | 无 | `ok` |
+| `GET` | `/api/agent/session/{sessionId}/stream` | 会话级 SSE 观察 | `sessionId`、`lastEventSeq`、`Last-Event-ID` | `text/event-stream` |
+| `POST` | `/api/agent/run/stop` | 停止运行 | `sessionId`、`requestId` | 运行结果 |
+| `POST` | `/api/agent/run/inject` | 向运行中的会话注入消息 | `sessionId`、`requestId`、`text` | 注入结果 |
+| `POST` | `/api/agent/file/upload` | 上传对话附件 | `sessionId`、multipart `file` | 文件元数据 |
+| `GET` | `/api/agent/conversation/sessions/{sessionId}/bootstrap` | 会话首屏引导 | `sessionId` | bootstrap 数据 |
+| `GET` | `/api/agent/conversation/sessions` | 会话分页列表 | 分页参数 | session 列表 |
+| `GET` | `/api/agent/conversation/runs/{requestId}/replay` | run 回放 | `requestId` | replay 数据 |
+
+## HITL 接口
+
+| 方法 | 路径 | 作用 |
+|---|---|---|
+| `POST` | `/api/agent/ask-user/answer` | 提交用户回答 |
+| `POST` | `/api/agent/ask-user/resume` | 从用户回答断点续跑 |
+| `GET` | `/api/agent/ask-user/pending` | 查询待回答请求 |
+| `POST` | `/api/agent/desktop-control/complete` | 提交桌面控制结果 |
+| `POST` | `/api/agent/desktop-control/resume` | 从桌面控制断点续跑 |
+| `POST` | `/api/agent/plan-approval/approve` | 批准计划 |
+| `POST` | `/api/agent/plan-approval/reject` | 拒绝计划 |
+| `POST` | `/api/agent/plan-approval/resume` | 从计划审批断点续跑 |
+
+## 错误行为
+
+| HTTP 状态 | 场景 | 含义 |
+|---|---|---|
+| `200` | 成功提交 | 业务 `code` 仍需检查 |
+| `400` | 参数非法 | `IllegalArgumentException` / `IllegalStateException` |
+| `403` | 会话无权限或不可交互 | ownership / interactive 校验失败 |
+| `409` | 同会话已有活跃 run | 返回 `activeRequestId` / `activeSessionId` |
+| `429` | 执行器繁忙 | 稍后重试 |
+| `500` | 未预期异常 | 查服务端日志 |
+| `503` | 注入失败 | `accepted=false`、`retryable=true` |
+
+## 相关文档
+
+- [`protocol-contracts.md`](protocol-contracts.md)
+- [`data-dictionary.md`](data-dictionary.md)
+- [`../architecture/request-flow.md`](../architecture/request-flow.md)

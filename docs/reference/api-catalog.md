@@ -1,0 +1,114 @@
+---
+title: API 目录
+type: reference
+status: active
+owner: wwz
+created: 2026-11-29
+last_reviewed: 2026-11-29
+verified_commit: 86e17304
+scope: Cute-agent-trigger controllers
+source_zread:
+supersedes:
+superseded_by:
+---
+
+# API 目录
+
+## 它解决什么问题
+
+本文列出 `Cute-agent-trigger` 中所有 Controller 的业务域，而不是展开每个字段。字段级契约以 Controller、VO 和 `docs/reference/api-reference.md` 为准。
+
+## 证据基线
+
+- 代码基线：`86e17304`
+- 核对日期：2026-11-29
+- 主要代码入口：
+  - `Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/`
+- 保护测试：
+  - `Cute-agent-app/src/test/java/org/wwz/ai/test/application/auth/AuthControllerTest.java`
+  - `Cute-agent-app/src/test/java/org/wwz/ai/test/domain/ConversationHistoryControllerTest.java`
+  - `Cute-agent-case/src/test/java/org/wwz/ai/application/agent/subagent/SubAgentDefinitionAdminApplicationServiceTest.java`
+
+## Controller 分组
+
+### 主对话与运行
+
+| Controller | 主要职责 |
+|---|---|
+| `Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/AiAgentController.java` | 主对话流式入口 |
+| `Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/agent/AgentRunController.java` | run 注入、停止、运行控制 |
+| `Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/agent/AgentSessionQueryController.java` | 已有会话内发起新一轮 run（含子会话） |
+| `Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/agent/AgentSessionStreamController.java` | 会话观察流 |
+| `Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/agent/AgentSessionCapabilityController.java` | 会话能力快照 |
+| `Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/agent/RunTimelineStreamController.java` | 单 run timeline 流 |
+| `Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/agent/AgentConversationHistoryController.java` | 会话历史、回放 |
+
+### HITL 与文件
+
+| Controller | 主要职责 |
+|---|---|
+| `Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/agent/AgentAskUserController.java` | AskUser 恢复 |
+| `Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/agent/AgentPlanApprovalController.java` | 计划审批 |
+| `Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/agent/AgentDesktopControlController.java` | 桌面控制确认 |
+| `Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/agent/AgentFileController.java` | 文件产物 |
+| `Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/agent/AgentWorkspaceController.java` | 工作区 |
+
+## 工作区下载与分页补充
+
+| 代码入口 | 职责 | 主文档 |
+|---|---|---|
+| `Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/agent/AgentWorkspaceController.java` | `/api/agent/workspace/{sessionId}/archive` | `docs/reference/workspace-archive-api.md` |
+| `Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/agent/AgentConversationHistoryController.java` | 会话列表、详情、偏好与 bootstrap | `docs/reference/history-pagination-cursor-contract.md`、`docs/reference/session-preferences-contract.md`、`docs/architecture/session-bootstrap-recovery-contract.md` |
+
+### Agent 能力
+
+| Controller | 主要职责 |
+|---|---|
+| `Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/browser/BrowserPairingController.java` | 本机浏览器配对能力 |
+| `Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/agent/image/AgentImageGenerationController.java` | 图片生成 |
+| `Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/agent/AgentFeaturedConversationController.java` | 精选会话 |
+| `Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/agent/AgentBrowserController.java` | Agent Browser 云端会话 ensure/status/reset |
+| `Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/agent/AgentTaskReviewController.java` | 任务审查 |
+| `Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/agent/OpenUiRepairController.java` | OpenUI 修复 |
+| `Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/dataagent/DataAgentController.java` | 数据查询/RAG |
+
+### 管理后台
+
+| Controller | 主要职责 |
+|---|---|
+| `Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/admin/AiClientApiAdminController.java` | API 配置管理 |
+| `Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/admin/AiClientModelAdminController.java` | 模型配置管理 |
+| `Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/admin/AiClientToolMcpAdminController.java` | MCP/工具配置管理 |
+| `Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/admin/McpPromptAdminController.java` | MCP prompt 管理 |
+| `Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/admin/SkillAdminController.java` | Skill 管理 |
+| `Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/admin/SubAgentDefinitionAdminController.java` | 子 Agent 定义管理 |
+| `Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/admin/FeaturedConversationAdminController.java` | 精选会话管理 |
+| `Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/catalog/CatalogController.java` | catalog 查询、模型/子 Agent/MCP 创建、capabilities 聚合、Skill 包预览/上传/创建/URL 导入 |
+
+### 认证、渠道、浏览器
+
+| Controller | 主要职责 |
+|---|---|
+| `Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/auth/AuthController.java` | 注册、登录、刷新、登出、me |
+| `Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/channel/ChannelBindingController.java` | 渠道绑定 |
+| `Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/browser/BrowserPairingController.java` | 浏览器配对 |
+| `Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/browser/InternalBrowserRpcController.java` | 内部浏览器 RPC |
+| `Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/browser/bsk/BskAuthorizeController.java` | BSK 授权 |
+
+## 契约读取规则
+
+cute-tool 管理接口补充：`/v1/sop/*` 见 `docs/reference/sop-workspace-and-recall-contract.md`；MRAG `/documents/*`、`/mrag/sessions/*` 见 `docs/reference/mrag-workspace-contract.md`。
+
+- 路径、方法、入参、出参必须以 Controller 注解和 VO 为准。
+- SSE 接口还要看 `AgentStreamResponseVO`、`AgentSessionStreamFrame` 和前端 services。
+- 鉴权要求看 `AuthenticationFilter` 与资源 owner 校验，不要只看前端路由。
+- 新增 Controller 时，必须更新本表并判断是否需要补 runbook 或 API reference。
+
+## 修改检查清单
+
+- 是否新增 Controller 但未登记？
+- 是否改变了鉴权边界？
+- 是否新增 SSE 端点但未登记事件协议？
+- 是否影响前端 services 或管理页？
+- 是否补了 Controller 测试？
+

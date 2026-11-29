@@ -1,0 +1,152 @@
+{
+  "schema_version": 1,
+  "diagram_type": "sequence",
+  "meta": {
+    "title": "场景 f · stop 与 inject（ActiveAgentRunRegistry 的 key 结构与清理点）",
+    "quality_profile": "showcase",
+    "locale": "zh-CN",
+    "column_fit": "spread",
+    "viewBox": [
+      1080,
+      480
+    ]
+  },
+  "participants": [
+    {
+      "id": "ctrl",
+      "type": "backend",
+      "label": "RunController",
+      "sublabel": "trigger"
+    },
+    {
+      "id": "stop",
+      "type": "backend",
+      "label": "StopService",
+      "sublabel": "case"
+    },
+    {
+      "id": "inject",
+      "type": "backend",
+      "label": "InjectService",
+      "sublabel": "case"
+    },
+    {
+      "id": "registry",
+      "type": "backend",
+      "label": "RunRegistry",
+      "sublabel": "domain 索引"
+    },
+    {
+      "id": "ctx",
+      "type": "backend",
+      "label": "AgentContext",
+      "sublabel": "domain"
+    },
+    {
+      "id": "gate",
+      "type": "backend",
+      "label": "LaunchGate",
+      "sublabel": "case"
+    },
+    {
+      "id": "ledger",
+      "type": "backend",
+      "label": "RunSupport",
+      "sublabel": "domain 账本"
+    }
+  ],
+  "messages": [
+    {
+      "id": "f1",
+      "from": "ctrl",
+      "to": "stop",
+      "y": 160,
+      "label": "POST /api/agent/run/stop → stop(sessionId, requestId)"
+    },
+    {
+      "id": "f2",
+      "from": "stop",
+      "to": "registry",
+      "y": 189,
+      "label": "find(requestId) → cancel(requestId, REASON_USER_STOP)",
+      "note": "取消令牌原子置位先于一切清理；非首次调用返回 false"
+    },
+    {
+      "id": "f3",
+      "from": "stop",
+      "to": "gate",
+      "y": 218,
+      "label": "cancel(requestId)",
+      "note": "launch 尚未开始时直接摘掉，不再启动"
+    },
+    {
+      "id": "f4",
+      "from": "stop",
+      "to": "ledger",
+      "y": 247,
+      "label": "finishRun(ctx, STOPPED, null, \"USER_STOP\", ...)",
+      "note": "仅当 bindContext 已完成；ctx==null 且 launch 挂起时改调 end(requestId)"
+    },
+    {
+      "id": "f5",
+      "from": "ctrl",
+      "to": "inject",
+      "y": 276,
+      "label": "POST /api/agent/run/inject → inject(sessionId, requestId, text)"
+    },
+    {
+      "id": "f6",
+      "from": "inject",
+      "to": "registry",
+      "y": 305,
+      "label": "find(requestId)；isTurnClosed 或已取消则拒绝"
+    },
+    {
+      "id": "f7",
+      "from": "inject",
+      "to": "registry",
+      "y": 334,
+      "label": "run.getPendingInjects().offer(msg)",
+      "note": "与 AgentContext 共享同一队列实例"
+    },
+    {
+      "id": "f8",
+      "from": "inject",
+      "to": "ctx",
+      "y": 363,
+      "label": "printer.send(\"user_inject\", payload)",
+      "note": "仅 UI 即时反馈，不代表已生效"
+    },
+    {
+      "id": "f9",
+      "from": "ctx",
+      "to": "registry",
+      "y": 392,
+      "label": "BaseAgent.run 步进边界 drainPendingInjects()",
+      "variant": "dashed"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "key 结构与生命周期（代码实证）",
+      "items": [
+        "两张索引：byRequestId: requestId → ActiveRun；bySessionId: sessionId → requestId（ActiveAgentRunRegistry.java:89-91）",
+        "ActiveRun 字段：requestId / sessionId / userId / RunCancellation / pendingInjects 队列 / volatile AgentContext / AtomicReference<AgentMessageStream>",
+        "begin() 保证同 session 单活跃 run，冲突抛 AgentConcurrentRunException（:128-141）",
+        "begin 只建进程内索引，不建 ledger run（:115-116 注释）；同 userId 不同 session 可并发",
+        "清理点只有两处：end(requestId) 移除两张索引；detachStream 只解绑观察流不结束 run"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "stop 与 SSE 断连不是一回事",
+      "items": [
+        "SSE 断开只 detachStream，取消令牌不动，run 继续在后台跑（:170-182 注释）",
+        "stop 先置取消令牌再清理交互等待（:204-226）；在途模型请求经 registerRunAbort 被中断",
+        "detached 后台子 Agent 不随父 stop 级联（:224）",
+        "stop 写 STOPPED 是账本事实，不能靠关 SSE 代替（AgentRunStopApplicationService.java:68-75）"
+      ]
+    }
+  ]
+}

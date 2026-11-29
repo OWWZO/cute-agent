@@ -1,0 +1,104 @@
+{
+  "schema_version": 1,
+  "diagram_type": "sequence",
+  "meta": {
+    "title": "视图 4 · bsk 浏览器后端时序（021）",
+    "quality_profile": "showcase",
+    "locale": "zh-CN"
+  },
+  "participants": [
+    {
+      "id": "agent",
+      "type": "external",
+      "label": "Agent 运行时",
+      "sublabel": "browser 工具"
+    },
+    {
+      "id": "bskcli",
+      "type": "backend",
+      "label": "bsk-cli.js",
+      "sublabel": "adapter-host CLI"
+    },
+    {
+      "id": "gw",
+      "type": "backend",
+      "label": "BskCliRelay",
+      "sublabel": "bsk-cli 网关"
+    },
+    {
+      "id": "ext",
+      "type": "backend",
+      "label": "bsk 扩展",
+      "sublabel": "chrome.debugger"
+    },
+    {
+      "id": "chrome",
+      "type": "external",
+      "label": "Chromium"
+    }
+  ],
+  "messages": [
+    {
+      "id": "m1",
+      "from": "agent",
+      "to": "bskcli",
+      "label": "调用 browser 工具命令",
+      "y": 160
+    },
+    {
+      "id": "m2",
+      "from": "bskcli",
+      "to": "gw",
+      "label": "WS + X-Adapter-Secret + user_id",
+      "note": "CLI 侧不发握手",
+      "y": 230
+    },
+    {
+      "id": "m3",
+      "from": "gw",
+      "to": "ext",
+      "label": "按 user_id 投递 tool.* 帧",
+      "y": 300
+    },
+    {
+      "id": "m4",
+      "from": "ext",
+      "to": "chrome",
+      "label": "chrome.debugger 执行",
+      "y": 370
+    },
+    {
+      "id": "m5",
+      "from": "ext",
+      "to": "gw",
+      "label": "应答帧 {id, result|error}",
+      "note": "扁平帧无 kind",
+      "y": 440
+    },
+    {
+      "id": "m6",
+      "from": "gw",
+      "to": "bskcli",
+      "label": "同 session_id 串行回送",
+      "y": 510
+    },
+    {
+      "id": "m7",
+      "from": "bskcli",
+      "to": "agent",
+      "label": "命令结果",
+      "y": 580
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "两条路径、两套鉴权（021 关键事实）",
+      "items": [
+        "扩展侧 /api/agent/browser/bsk-relay：首帧必须 system.handshake，凭证是配对 token",
+        "子协议 bsk-auth.<token> 或 ?token=；必须原样回显子协议，否则 Chromium 判握手失败 RST",
+        "CLI 侧 /api/agent/browser/bsk-cli：不发握手，凭证 X-Adapter-Secret 头 + user_id"
+      ]
+    }
+  ]
+}

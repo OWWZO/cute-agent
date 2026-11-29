@@ -1,0 +1,742 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>会话导航轨展示样式原型</title>
+  <style>
+    :root {
+      --paper: #ffffff;
+      --canvas: #f4f5f7;
+      --ink: #17181c;
+      --muted: #6b7280;
+      --soft: #9aa3af;
+      --line: #e5e7eb;
+      --line-strong: #d4d9e0;
+      --accent: #1783ff;
+      --accent-soft: #e8f3ff;
+      --warning: #a9610a;
+      --ease-tick: cubic-bezier(0.23, 1, 0.32, 1);
+      --row-h: 28px;
+      --pad: 12px;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: Inter, "Segoe UI", "Microsoft YaHei UI", system-ui, sans-serif;
+      color: var(--ink);
+      background:
+        radial-gradient(circle at 20% -10%, rgba(23,131,255,.08), transparent 32%),
+        var(--canvas);
+    }
+
+    button { font: inherit; }
+
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      padding: 14px 22px;
+      border-bottom: 1px solid rgba(0,0,0,.06);
+      background: rgba(255,255,255,.86);
+      backdrop-filter: blur(18px);
+    }
+
+    .brand {
+      min-width: 210px;
+    }
+
+    .brand strong {
+      display: block;
+      font-size: 14px;
+      letter-spacing: -.01em;
+    }
+
+    .brand span {
+      display: block;
+      margin-top: 3px;
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .versions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .version-btn {
+      border: 1px solid var(--line);
+      background: #fff;
+      color: var(--muted);
+      border-radius: 999px;
+      padding: 7px 12px;
+      font-size: 12px;
+      cursor: pointer;
+      transition: 160ms var(--ease-tick);
+    }
+
+    .version-btn:hover {
+      border-color: var(--line-strong);
+      color: var(--ink);
+      transform: translateY(-1px);
+    }
+
+    .version-btn.active {
+      border-color: rgba(23,131,255,.32);
+      background: var(--accent-soft);
+      color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(23,131,255,.08);
+    }
+
+    .layout {
+      display: grid;
+      grid-template-columns: minmax(680px, 920px) 300px;
+      gap: 20px;
+      max-width: 1260px;
+      margin: 24px auto;
+      padding: 0 22px 40px;
+    }
+
+    .chat-card {
+      position: relative;
+      height: min(720px, calc(100vh - 120px));
+      min-height: 560px;
+      overflow: hidden;
+      border: 1px solid var(--line);
+      border-radius: 24px;
+      background: var(--paper);
+      box-shadow: 0 18px 50px rgba(20,24,32,.08);
+    }
+
+    .chat-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: 58px;
+      padding: 0 20px;
+      border-bottom: 1px solid var(--line);
+      background: #fbfbfc;
+    }
+
+    .chat-head b { font-size: 14px; }
+    .chat-head span { color: var(--muted); font-size: 12px; }
+
+    .chat-scroll {
+      height: calc(100% - 58px);
+      overflow: auto;
+      padding: 22px 28px 80px;
+      scroll-behavior: smooth;
+    }
+
+    .turn {
+      display: grid;
+      gap: 8px;
+      margin: 0 0 26px;
+      padding: 12px 14px;
+      border: 1px solid transparent;
+      border-radius: 16px;
+      transition: background 180ms var(--ease-tick), border-color 180ms var(--ease-tick), transform 180ms var(--ease-tick);
+    }
+
+    .turn.flash {
+      border-color: rgba(23,131,255,.35);
+      background: rgba(23,131,255,.06);
+      transform: translateX(-3px);
+    }
+
+    .user-msg {
+      width: fit-content;
+      max-width: 72%;
+      margin-left: auto;
+      padding: 10px 13px;
+      border-radius: 16px 16px 4px 16px;
+      background: #111827;
+      color: #fff;
+      font-size: 13px;
+      line-height: 1.55;
+    }
+
+    .assistant-msg {
+      width: fit-content;
+      max-width: 76%;
+      padding: 2px 4px;
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 1.65;
+    }
+
+    .assistant-msg::before {
+      content: "助手摘要";
+      display: inline-block;
+      margin-right: 8px;
+      color: var(--soft);
+      font-size: 10px;
+      letter-spacing: .08em;
+      text-transform: uppercase;
+    }
+
+    .nav-dock {
+      position: absolute;
+      top: 58px;
+      right: 0;
+      bottom: 0;
+      width: 430px;
+      pointer-events: none;
+      isolation: isolate;
+    }
+
+    .preview-panel {
+      position: absolute;
+      top: 12px;
+      right: 52px;
+      width: 340px;
+      max-height: calc(100% - 24px);
+      overflow: hidden;
+      border: 1px solid var(--line-strong);
+      border-radius: 14px;
+      background: rgba(255,255,255,.98);
+      box-shadow: 0 16px 40px rgba(20,24,32,.14);
+      opacity: 0;
+      transform: translateX(-4px) scale(.98);
+      transform-origin: right center;
+      transition:
+        opacity 180ms var(--ease-tick),
+        transform 180ms var(--ease-tick);
+      pointer-events: none;
+    }
+
+    .nav-dock.open .preview-panel {
+      opacity: 1;
+      transform: none;
+      pointer-events: auto;
+    }
+
+    .panel-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--line);
+      color: var(--muted);
+      font-size: 11px;
+      letter-spacing: .04em;
+      background: #fbfbfc;
+    }
+
+    .panel-head b { color: var(--ink); font-size: 12px; }
+
+    .rows {
+      max-height: calc(100% - 38px);
+      overflow: auto;
+      padding: 6px;
+    }
+
+    .row {
+      position: relative;
+      padding: 7px 10px;
+      border-radius: 9px;
+      cursor: pointer;
+      transition: background 120ms var(--ease-tick), color 120ms linear;
+    }
+
+    .row:hover,
+    .row.lit {
+      background: #f3f4f6;
+    }
+
+    .row.current {
+      background: var(--accent-soft);
+    }
+
+    .row-top {
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .row-no {
+      flex: 0 0 auto;
+      color: var(--soft);
+      font-size: 10px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .row-prompt {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-size: 12px;
+      color: var(--ink);
+    }
+
+    .row.current .row-prompt { color: var(--accent); font-weight: 600; }
+
+    .row-sub {
+      margin: 3px 0 0 24px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      color: var(--muted);
+      font-size: 11px;
+    }
+
+    .rail {
+      position: absolute;
+      top: 50%;
+      right: 8px;
+      width: 36px;
+      height: fit-content;
+      max-height: calc(100% - 24px);
+      padding: var(--pad) 6px;
+      overflow-y: auto;
+      border-radius: 999px;
+      background: rgba(255,255,255,.72);
+      transform: translateY(-50%);
+      pointer-events: auto;
+      transition: width 200ms var(--ease-tick), background 200ms var(--ease-tick);
+    }
+
+    .nav-dock.open .rail {
+      background: rgba(255,255,255,.96);
+    }
+
+    .tick {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 8px;
+      height: var(--row-h);
+      border-radius: 8px;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .tick-line {
+      display: block;
+      width: 24px;
+      height: 2px;
+      border-radius: 999px;
+      background: var(--soft);
+      transform-origin: right center;
+      transform: scaleX(.3333);
+      transition: transform 160ms var(--ease-tick);
+    }
+
+    .tick.current .tick-line { background: var(--accent); }
+    .tick.lit:not(.current) .tick-line { background: var(--ink); }
+
+    .inline-label {
+      display: none;
+      min-width: 0;
+      flex: 1;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      color: var(--muted);
+      font-size: 12px;
+      text-align: right;
+    }
+
+    .mini-current {
+      display: none;
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--line);
+      background: linear-gradient(135deg, #fff, #f8fbff);
+    }
+
+    .mini-current .kicker {
+      color: var(--accent);
+      font-size: 10px;
+      letter-spacing: .08em;
+    }
+
+    .mini-current .prompt {
+      margin-top: 4px;
+      font-size: 13px;
+      font-weight: 600;
+    }
+
+    .mini-current .summary {
+      margin-top: 4px;
+      color: var(--muted);
+      font-size: 11px;
+      line-height: 1.5;
+    }
+
+    .notes {
+      align-self: start;
+      position: sticky;
+      top: 96px;
+      padding: 18px;
+      border: 1px solid var(--line);
+      border-radius: 20px;
+      background: rgba(255,255,255,.82);
+      box-shadow: 0 12px 32px rgba(20,24,32,.05);
+    }
+
+    .notes h3 { margin: 0 0 8px; font-size: 14px; }
+    .notes p { margin: 0 0 14px; color: var(--muted); font-size: 12px; line-height: 1.7; }
+    .notes ul { margin: 0; padding-left: 18px; color: var(--muted); font-size: 12px; line-height: 1.8; }
+    .notes code { color: var(--ink); }
+
+    .toast {
+      position: fixed;
+      left: 50%;
+      bottom: 24px;
+      z-index: 50;
+      transform: translate(-50%, 20px);
+      opacity: 0;
+      padding: 9px 14px;
+      border-radius: 999px;
+      background: #111827;
+      color: #fff;
+      font-size: 12px;
+      pointer-events: none;
+      transition: 180ms var(--ease-tick);
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translate(-50%, 0);
+    }
+
+    body[data-version="B"] .preview-panel {
+      top: 12px;
+      right: 52px;
+      width: 360px;
+      padding-top: 0;
+    }
+
+    body[data-version="B"] .panel-head,
+    body[data-version="B"] .row-sub { display: none; }
+
+    body[data-version="B"] .rows {
+      max-height: none;
+      padding: var(--pad) 6px;
+    }
+
+    body[data-version="B"] .row {
+      height: var(--row-h);
+      display: flex;
+      align-items: center;
+      padding: 0 10px;
+    }
+
+    body[data-version="C"] .preview-panel { display: none; }
+
+    body[data-version="C"] .nav-dock.open .rail {
+      width: 280px;
+      border-radius: 16px;
+    }
+
+    body[data-version="C"] .nav-dock.open .inline-label { display: block; }
+
+    body[data-version="D"] .preview-panel { width: 380px; }
+    body[data-version="D"] .mini-current { display: block; }
+    body[data-version="D"] .row-sub { white-space: normal; line-height: 1.45; }
+
+    @media (max-width: 980px) {
+      .layout { grid-template-columns: 1fr; }
+      .notes { position: static; }
+      .chat-card { min-width: 0; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        scroll-behavior: auto !important;
+        transition: none !important;
+        animation: none !important;
+      }
+    }
+  </style>
+</head>
+<body data-version="A">
+  <header class="topbar">
+    <div class="brand">
+      <strong>会话导航轨展示原型</strong>
+      <span>旧展示样式 + 当前跟手动效</span>
+    </div>
+    <div class="versions" id="versions">
+      <button class="version-btn active" data-version="A">A · 全量浮层</button>
+      <button class="version-btn" data-version="B">B · 逐行对齐</button>
+      <button class="version-btn" data-version="C">C · 展开标签轨</button>
+      <button class="version-btn" data-version="D">D · 全量列表 + 预览</button>
+    </div>
+  </header>
+
+  <main class="layout">
+    <section class="chat-card">
+      <div class="chat-head">
+        <b>示例会话：API 迁移排障</b>
+        <span>把鼠标移到右侧刻度上</span>
+      </div>
+      <div class="chat-scroll" id="chatScroll"></div>
+
+      <div class="nav-dock" id="navDock">
+        <div class="preview-panel" id="previewPanel"></div>
+        <div class="rail" id="rail"></div>
+      </div>
+    </section>
+
+    <aside class="notes">
+      <h3 id="versionTitle">A · 全量浮层</h3>
+      <p id="versionDesc">一悬浮就显示所有会话条目。刻度仍然按指针位置连续伸缩，但不再需要一条一条慢慢悬浮查看。</p>
+      <ul>
+        <li>横线静息 8px，指针正对 24px</li>
+        <li>当前会话最低 16px，用蓝色区分</li>
+        <li>横向划过不出面板，停住 80ms 才出</li>
+        <li>点击只跳转，面板不立刻收起</li>
+      </ul>
+    </aside>
+  </main>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    const turns = [
+      { prompt: "帮我看看这个接口为什么返回 401", summary: "先检查鉴权头，定位到 token 刷新时机晚于请求发出。" },
+      { prompt: "把 token 刷新逻辑提前到请求拦截器", summary: "改了 axios 拦截器，并把旧 token 清理逻辑移到 refresh 成功后。" },
+      { prompt: "还是偶尔失败，日志里有个 race condition", summary: "发现两个并发请求同时触发 refresh，需要加单飞锁。" },
+      { prompt: "用 p Promise 包一层单飞会不会更简单", summary: "可以，但要把失败态广播给所有等待中的请求。" },
+      { prompt: "按这个方案改，并补一个并发测试", summary: "新增 singleflightRefresh，并写了三并发请求的回归测试。" },
+      { prompt: "测试过了，但 eslint 报了闭包告警", summary: "把 refreshPromise 放进 ref，避免 effect 依赖不稳定。" },
+      { prompt: "顺便把错误提示改成中文", summary: "401 现在显示“登录已过期，请重新登录”，不再显示英文原文。" },
+      { prompt: "帮我总结一下这次修复的根因", summary: "根因是并发请求共享刷新窗口时缺少互斥，导致旧 token 被再次使用。" },
+      { prompt: "能不能输出一版给同事看的说明", summary: "整理成问题、定位、修复、验证四段，适合发群。" },
+      { prompt: "再补一个最简复现步骤", summary: "同时点两个需要鉴权的按钮，观察其中一个拿到旧 token。" },
+      { prompt: "把复现步骤写进 README 的排障章节", summary: "README 增加“鉴权刷新竞态”小节，包含触发条件和修复版本。" },
+      { prompt: "最后帮我检查一下有没有遗漏", summary: "确认服务端无需改动；前端还需要补一个 refresh 失败后的退登提示。" }
+    ];
+
+    const versionInfo = {
+      A: { title: "A · 全量浮层", desc: "一悬浮就显示所有会话条目。刻度仍然按指针位置连续伸缩，但不再需要一条一条慢慢悬浮查看。" },
+      B: { title: "B · 逐行对齐", desc: "列表每一行和刻度严格一一对齐，像把旧列表贴到了轨道旁边。扫视和点击最直观。" },
+      C: { title: "C · 展开标签轨", desc: "轨道自身从左向右展开，所有提示词直接成为刻度标签。最紧凑，但正文会被挤占。" },
+      D: { title: "D · 全量列表 + 预览", desc: "保留完整列表，同时顶部固定显示当前条目的详细说明。适合条目文字较长的内容。" }
+    };
+
+    const chatScroll = document.getElementById("chatScroll");
+    const rail = document.getElementById("rail");
+    const previewPanel = document.getElementById("previewPanel");
+    const navDock = document.getElementById("navDock");
+    const toast = document.getElementById("toast");
+    const versionTitle = document.getElementById("versionTitle");
+    const versionDesc = document.getElementById("versionDesc");
+
+    const ROW_H = 28;
+    const PAD = 12;
+    const REST = 1 / 3;
+    const ACTIVE = 2 / 3;
+
+    let version = "A";
+    let selected = 5;
+    let lit = selected;
+    let pointerRow = null;
+    let openTimer = null;
+    let closeTimer = null;
+    let lastX = null;
+    let toastTimer = null;
+
+    function escapeHtml(value) {
+      return value.replace(/[&<>'"]/g, (ch) => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", "'": "&#39;", '"': "&quot;"
+      }[ch]));
+    }
+
+    function renderChat() {
+      chatScroll.innerHTML = turns.map((turn, index) => `
+        <div class="turn" data-turn="${index}">
+          <div class="user-msg">${escapeHtml(turn.prompt)}</div>
+          <div class="assistant-msg">${escapeHtml(turn.summary)}</div>
+        </div>
+      `).join("");
+    }
+
+    function rowHtml(turn, index) {
+      return `
+        <div class="row ${index === lit ? "lit" : ""} ${index === selected ? "current" : ""}" data-row="${index}">
+          <div class="row-top">
+            <span class="row-no">${String(index + 1).padStart(2, "0")}</span>
+            <span class="row-prompt">${escapeHtml(turn.prompt)}</span>
+          </div>
+          ${version === "B" ? "" : `<div class="row-sub">${escapeHtml(turn.summary)}</div>`}
+        </div>
+      `;
+    }
+
+    function renderPanel() {
+      const list = turns.map(rowHtml).join("");
+      let head = `<div class="panel-head"><b>全部会话</b><span>${turns.length} 轮</span></div>`;
+      let mini = "";
+
+      if (version === "D") {
+        const turn = turns[lit] || turns[selected];
+        mini = `
+          <div class="mini-current">
+            <div class="kicker">当前预览 · 第 ${lit + 1} 轮</div>
+            <div class="prompt">${escapeHtml(turn.prompt)}</div>
+            <div class="summary">${escapeHtml(turn.summary)}</div>
+          </div>
+        `;
+      }
+
+      previewPanel.innerHTML = `${mini}${head}<div class="rows">${list}</div>`;
+      previewPanel.querySelectorAll("[data-row]").forEach((el) => {
+        el.addEventListener("click", () => jumpTo(Number(el.dataset.row)));
+      });
+    }
+
+    function renderRail() {
+      rail.innerHTML = turns.map((turn, index) => `
+        <div class="tick ${index === lit ? "lit" : ""} ${index === selected ? "current" : ""}" data-tick="${index}" title="${escapeHtml(turn.prompt)}">
+          <span class="inline-label">${escapeHtml(turn.prompt)}</span>
+          <span class="tick-line" data-line="${index}"></span>
+        </div>
+      `).join("");
+
+      rail.querySelectorAll("[data-tick]").forEach((el) => {
+        el.addEventListener("click", () => jumpTo(Number(el.dataset.tick)));
+      });
+      updateTicks();
+    }
+
+    function updateTicks() {
+      rail.querySelectorAll("[data-line]").forEach((el) => {
+        const index = Number(el.dataset.line);
+        let scale = REST;
+        if (pointerRow !== null && Number.isFinite(pointerRow)) {
+          const distance = Math.abs(index - pointerRow);
+          const weight = (1 + Math.cos(Math.PI * Math.min(distance / 3, 1))) / 2;
+          scale = REST + (1 - REST) * weight;
+        }
+        if (index === selected) scale = Math.max(scale, ACTIVE);
+        el.style.transform = `scaleX(${scale.toFixed(4)})`;
+      });
+    }
+
+    function updateHighlight() {
+      rail.querySelectorAll("[data-tick]").forEach((el) => {
+        const index = Number(el.dataset.tick);
+        el.classList.toggle("lit", index === lit);
+        el.classList.toggle("current", index === selected);
+      });
+      previewPanel.querySelectorAll("[data-row]").forEach((el) => {
+        const index = Number(el.dataset.row);
+        el.classList.toggle("lit", index === lit);
+        el.classList.toggle("current", index === selected);
+      });
+      if (version === "D") renderPanel();
+    }
+
+    function cancelOpenTimer() {
+      if (openTimer) clearTimeout(openTimer);
+      openTimer = null;
+    }
+
+    function cancelCloseTimer() {
+      if (closeTimer) clearTimeout(closeTimer);
+      closeTimer = null;
+    }
+
+    function openDock() {
+      cancelCloseTimer();
+      navDock.classList.add("open");
+    }
+
+    function scheduleClose() {
+      cancelOpenTimer();
+      cancelCloseTimer();
+      closeTimer = setTimeout(() => {
+        navDock.classList.remove("open");
+        pointerRow = null;
+        lit = selected;
+        updateTicks();
+        updateHighlight();
+      }, 120);
+    }
+
+    function restartOpenTimer() {
+      cancelOpenTimer();
+      openTimer = setTimeout(openDock, 80);
+    }
+
+    function onDockEnter(event) {
+      cancelCloseTimer();
+      lastX = event.clientX;
+      if (!navDock.classList.contains("open")) restartOpenTimer();
+    }
+
+    function onRailMove(event) {
+      const rect = rail.getBoundingClientRect();
+      pointerRow = (event.clientY - rect.top + rail.scrollTop - PAD) / ROW_H - 0.5;
+      lit = Math.max(0, Math.min(turns.length - 1, Math.round(pointerRow)));
+
+      if (!navDock.classList.contains("open")) {
+        if (lastX !== null && Math.abs(event.clientX - lastX) >= 2) {
+          restartOpenTimer();
+        }
+        lastX = event.clientX;
+      }
+
+      updateTicks();
+      updateHighlight();
+    }
+
+    function jumpTo(index) {
+      selected = index;
+      lit = index;
+      updateTicks();
+      updateHighlight();
+
+      const turnEl = chatScroll.querySelector(`[data-turn="${index}"]`);
+      chatScroll.querySelectorAll(".turn.flash").forEach((el) => el.classList.remove("flash"));
+      turnEl?.scrollIntoView({ behavior: "smooth", block: "center" });
+      turnEl?.classList.add("flash");
+      setTimeout(() => turnEl?.classList.remove("flash"), 900);
+
+      toast.textContent = `已跳到第 ${index + 1} 轮 · 面板保持打开`;
+      toast.classList.add("show");
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toast.classList.remove("show"), 1200);
+    }
+
+    function setVersion(next) {
+      version = next;
+      document.body.dataset.version = next;
+      versionTitle.textContent = versionInfo[next].title;
+      versionDesc.textContent = versionInfo[next].desc;
+      document.querySelectorAll(".version-btn").forEach((btn) => {
+        btn.classList.toggle("active", btn.dataset.version === next);
+      });
+      navDock.classList.remove("open");
+      pointerRow = null;
+      lit = selected;
+      renderPanel();
+      renderRail();
+      updateHighlight();
+    }
+
+    renderChat();
+    setVersion("A");
+
+    rail.addEventListener("pointerenter", onDockEnter);
+    rail.addEventListener("pointerleave", scheduleClose);
+    rail.addEventListener("pointermove", onRailMove);
+    previewPanel.addEventListener("pointerenter", onDockEnter);
+    previewPanel.addEventListener("pointerleave", scheduleClose);
+
+    document.querySelectorAll(".version-btn").forEach((btn) => {
+      btn.addEventListener("click", () => setVersion(btn.dataset.version));
+    });
+  </script>
+</body>
+</html>

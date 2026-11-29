@@ -1,0 +1,437 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "视图 2 · 运行时请求链路（SSE 入口 → Ledger 落库）",
+    "quality_profile": "showcase",
+    "locale": "zh-CN",
+    "repository": {
+      "url": "https://github.com/OWWZO/ai-agent",
+      "revision": "45369960b061b0a18106012063ed7630d859ac33"
+    },
+    "views": [
+      {
+        "id": "submit",
+        "label": "提交与观察分离",
+        "focus": [
+          "ui",
+          "submit-ctrl",
+          "stream-ctrl",
+          "hub"
+        ],
+        "note": "POST 提交返回 JSON，SSE 端点单独观察，不创建 run。"
+      },
+      {
+        "id": "execute",
+        "label": "执行主链",
+        "focus": [
+          "query-svc",
+          "dispatch",
+          "react-strategy",
+          "domain-loop"
+        ],
+        "note": "case 编排到 domain ReAct 内核。"
+      },
+      {
+        "id": "persist",
+        "label": "落库",
+        "focus": [
+          "recorder",
+          "ledger-repo",
+          "mysql"
+        ],
+        "note": "经 IExecutionLedgerWriteRepository 落 Ledger 表。"
+      }
+    ]
+  },
+  "components": [
+    {
+      "id": "ui",
+      "type": "frontend",
+      "label": "ui/ 浏览器",
+      "sublabel": "浏览器端",
+      "pos": [
+        60,
+        240
+      ],
+      "size": [
+        180,
+        70
+      ],
+      "sources": [
+        {
+          "path": "ui/src/services/agentRun.ts",
+          "line": 18,
+          "label": "stream URL"
+        }
+      ]
+    },
+    {
+      "id": "submit-ctrl",
+      "type": "backend",
+      "label": "AiAgentController",
+      "sublabel": "queryAgentStreamIncr",
+      "pos": [
+        330,
+        140
+      ],
+      "size": [
+        200,
+        70
+      ],
+      "sources": [
+        {
+          "path": "Reactor-agent-trigger/src/main/java/org/wwz/ai/trigger/http/AiAgentController.java",
+          "line": 48,
+          "label": "POST 入口"
+        }
+      ]
+    },
+    {
+      "id": "stream-ctrl",
+      "type": "backend",
+      "label": "AgentSessionStreamController",
+      "sublabel": "GET /{id}/stream",
+      "pos": [
+        330,
+        300
+      ],
+      "size": [
+        200,
+        70
+      ],
+      "sources": [
+        {
+          "path": "Reactor-agent-trigger/src/main/java/org/wwz/ai/trigger/http/agent/AgentSessionStreamController.java",
+          "line": 31,
+          "label": "SSE 端点"
+        }
+      ]
+    },
+    {
+      "id": "hub",
+      "type": "backend",
+      "label": "AgentSessionStreamHub",
+      "sublabel": "SseEmitter 长连接",
+      "pos": [
+        330,
+        460
+      ],
+      "size": [
+        200,
+        70
+      ],
+      "sources": [
+        {
+          "path": "Reactor-agent-trigger/src/main/java/org/wwz/ai/trigger/http/reactor/support/AgentSessionStreamHub.java",
+          "line": 87,
+          "label": "open()"
+        }
+      ]
+    },
+    {
+      "id": "query-svc",
+      "type": "backend",
+      "label": "GptQueryApplicationService",
+      "sublabel": "submitAgentQuery",
+      "pos": [
+        620,
+        140
+      ],
+      "size": [
+        200,
+        70
+      ],
+      "sources": [
+        {
+          "path": "Reactor-agent-case/src/main/java/org/wwz/ai/application/agent/query/GptQueryApplicationService.java"
+        }
+      ]
+    },
+    {
+      "id": "dispatch",
+      "type": "backend",
+      "label": "AgentDispatchService",
+      "sublabel": "按 AgentType 选策略",
+      "pos": [
+        620,
+        300
+      ],
+      "size": [
+        200,
+        70
+      ],
+      "sources": [
+        {
+          "path": "Reactor-agent-case/src/main/java/org/wwz/ai/application/agent/dispatch/AgentDispatchService.java",
+          "line": 34,
+          "label": "dispatch()"
+        }
+      ]
+    },
+    {
+      "id": "react-strategy",
+      "type": "backend",
+      "label": "ReactAgentExecuteStrategy",
+      "sublabel": "hydrate + 执行",
+      "pos": [
+        850,
+        300
+      ],
+      "size": [
+        200,
+        70
+      ],
+      "sources": [
+        {
+          "path": "Reactor-agent-case/src/main/java/org/wwz/ai/application/agent/execute/react/ReactAgentExecuteStrategy.java",
+          "line": 53,
+          "label": "execute()"
+        }
+      ]
+    },
+    {
+      "id": "domain-loop",
+      "type": "backend",
+      "label": "RunReactLoopNode",
+      "sublabel": "domain ReAct 内核",
+      "pos": [
+        850,
+        460
+      ],
+      "size": [
+        200,
+        70
+      ],
+      "sources": [
+        {
+          "path": "Reactor-agent-domain/src/main/java/org/wwz/ai/domain/agent/service/execute/react/step/RunReactLoopNode.java"
+        }
+      ]
+    },
+    {
+      "id": "recorder",
+      "type": "backend",
+      "label": "AgentExecutionRecorder",
+      "sublabel": "run / llm / tool 记录",
+      "pos": [
+        1110,
+        460
+      ],
+      "size": [
+        190,
+        70
+      ],
+      "sources": [
+        {
+          "path": "Reactor-agent-domain/src/main/java/org/wwz/ai/domain/agent/ledger/AgentExecutionRecorder.java"
+        }
+      ]
+    },
+    {
+      "id": "ledger-repo",
+      "type": "backend",
+      "label": "ExecutionLedgerWriteRepository",
+      "sublabel": "infrastructure 实现",
+      "pos": [
+        1110,
+        300
+      ],
+      "size": [
+        190,
+        70
+      ],
+      "sources": [
+        {
+          "path": "Reactor-agent-infrastructure/src/main/java/org/wwz/ai/infrastructure/adapter/repository/ExecutionLedgerWriteRepository.java"
+        }
+      ]
+    },
+    {
+      "id": "mysql",
+      "type": "database",
+      "label": "MySQL Ledger 表群",
+      "sublabel": "33 张表",
+      "pos": [
+        1110,
+        140
+      ],
+      "size": [
+        190,
+        70
+      ],
+      "sources": [
+        {
+          "path": "Reactor-agent-app/src/main/resources/db/schema.sql",
+          "line": 7,
+          "label": "主路径表"
+        }
+      ]
+    }
+  ],
+  "boundaries": [
+    {
+      "kind": "region",
+      "label": "trigger（协议适配）",
+      "wraps": [
+        "submit-ctrl",
+        "stream-ctrl",
+        "hub"
+      ]
+    },
+    {
+      "kind": "region",
+      "label": "case（应用编排）",
+      "wraps": [
+        "query-svc",
+        "dispatch",
+        "react-strategy"
+      ]
+    },
+    {
+      "kind": "region",
+      "label": "domain + infrastructure",
+      "wraps": [
+        "domain-loop",
+        "recorder",
+        "ledger-repo",
+        "mysql"
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "id": "ui-submit",
+      "from": "ui",
+      "to": "submit-ctrl",
+      "label": "POST /web/api/v1/gpt/queryAgentStreamIncr",
+      "variant": "emphasis",
+      "labelAt": [
+        285,
+        224
+      ]
+    },
+    {
+      "id": "ui-stream",
+      "from": "ui",
+      "to": "stream-ctrl",
+      "label": "GET /api/agent/session/{id}/stream",
+      "variant": "emphasis",
+      "labelAt": [
+        285,
+        424
+      ]
+    },
+    {
+      "id": "stream-hub",
+      "from": "stream-ctrl",
+      "to": "hub",
+      "label": "open(sessionId, lastEventSeq)",
+      "labelAt": [
+        430,
+        424
+      ]
+    },
+    {
+      "id": "submit-query",
+      "from": "submit-ctrl",
+      "to": "query-svc"
+    },
+    {
+      "id": "query-dispatch",
+      "from": "query-svc",
+      "to": "dispatch",
+      "label": "IAgentDispatchService",
+      "labelAt": [
+        725,
+        224
+      ]
+    },
+    {
+      "id": "dispatch-strategy",
+      "from": "dispatch",
+      "to": "react-strategy",
+      "label": "IExecuteStrategy.execute",
+      "labelAt": [
+        870,
+        424
+      ]
+    },
+    {
+      "id": "strategy-loop",
+      "from": "react-strategy",
+      "to": "domain-loop",
+      "label": "armoryStrategyHandler",
+      "labelAt": [
+        1015,
+        424
+      ]
+    },
+    {
+      "id": "loop-recorder",
+      "from": "domain-loop",
+      "to": "recorder",
+      "label": "ExecutionLedgerRunSupport",
+      "labelAt": [
+        1160,
+        624
+      ]
+    },
+    {
+      "id": "recorder-repo",
+      "from": "recorder",
+      "to": "ledger-repo",
+      "label": "IExecutionLedgerWriteRepository",
+      "labelAt": [
+        1300,
+        424
+      ]
+    },
+    {
+      "id": "repo-mysql",
+      "from": "ledger-repo",
+      "to": "mysql",
+      "label": "MyBatis-Plus",
+      "labelAt": [
+        1300,
+        224
+      ]
+    },
+    {
+      "id": "hub-frames",
+      "from": "hub",
+      "to": "domain-loop",
+      "label": "AgentSessionStream 帧",
+      "variant": "dashed"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "提交与观察是两条独立通道（代码实证）",
+      "items": [
+        "POST 只返回 JSON：accepted / sessionId / requestId",
+        "已有进行中任务返回 409，不创建 SSE（AiAgentController:63）",
+        "执行器繁忙返回 429 AgentExecutorBusyException（AiAgentController:74）"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "case 编排（不碰协议）",
+      "items": [
+        "AgentDispatchService 按 AgentType 选策略，缺省回退 ReAct",
+        "未识别类型统一 reactAgentExecuteStrategy（AgentDispatchService:47）",
+        "ReactAgentExecuteStrategy 先 hydrate 工作记忆再进内核（:55）"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "domain 内核与账本",
+      "items": [
+        "DefaultReactAgentExecuteStrategyFactory 创建 AgentContext 与节点树",
+        "RunReactLoopNode 是 ReAct 主循环，位于 service/execute/react 延期区",
+        "ExecutionLedgerRunSupport.finishRun 区分 STOPPED / FAILED 终态"
+      ]
+    }
+  ]
+}

@@ -29,8 +29,7 @@
 | `IAgentDispatchService` / `AgentDispatchService` | 按 `AgentType`（WORKFLOW / PLAN_SOLVE / REACT）查 `executeStrategyMap` 命中策略；缺省回退 ReAct |
 | `IExecuteStrategy` | 应用层执行策略契约，输入 `AgentRequest` + `AgentSessionStream` |
 | `FlowAgentExecuteStrategy` | Workflow 流程 Agent 执行策略 |
-| `PlanSolveAgentExecuteStrategy` | Plan-Solve（规划+执行）双模型策略 |
-| `ReactAgentExecuteStrategy` | ReAct 思考-行动循环策略（默认） |
+| `AgentExecuteStrategy` | ReAct / PlanSolve 共用的应用层执行策略；内部按 `agentType` 选执行树 |
 
 ### Stream（协议无关输出端口）
 | 类型 | 职责 |
@@ -178,8 +177,9 @@ org.wwz.ai.application.agent
 | `src/main/java/org/wwz/ai/application/agent/ingress/AgentIngressApplicationService.java` | 统一入站路由：新 run 直接启动，同会话忙碌时转 Session Inbox 指导 |
 | `src/main/java/org/wwz/ai/application/agent/dispatch/AgentDispatchService.java` | Dispatch 实现（按 AgentType 选择策略） |
 | `src/main/java/org/wwz/ai/application/agent/execute/IExecuteStrategy.java` | 应用层执行策略契约 |
-| `src/main/java/org/wwz/ai/application/agent/execute/react/ReactAgentExecuteStrategy.java` | ReAct 策略 |
-| `src/main/java/org/wwz/ai/application/agent/execute/planexecute/PlanSolveAgentExecuteStrategy.java` | Plan-Solve 策略 |
+| `src/main/java/org/wwz/ai/application/agent/execute/AgentExecuteStrategy.java` | 统一执行策略入口 |
+| `src/main/java/org/wwz/ai/domain/agent/service/execute/react/step/factory/DefaultReactAgentExecuteStrategyFactory.java` | ReAct 执行树工厂 |
+| `src/main/java/org/wwz/ai/domain/agent/service/execute/planexecute/step/factory/DefaultPlanSolveAgentExecuteStrategyFactory.java` | PlanSolve 执行树工厂 |
 | `src/main/java/org/wwz/ai/application/agent/execute/workflow/FlowAgentExecuteStrategy.java` | Workflow 策略 |
 | `src/main/java/org/wwz/ai/application/agent/stream/AgentSessionStream.java` | 协议无关流端口 |
 | `src/main/java/org/wwz/ai/application/agent/stream/AgentSessionPrinter.java` | `Printer` 适配器，封装 `AgentResponse` 协议消息 |

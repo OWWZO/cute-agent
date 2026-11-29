@@ -1,0 +1,17 @@
+[Unit]
+Description=Reactor Agent Spring Boot Service
+After=network.target
+
+[Service]
+Type=simple
+User={{APP_USER}}
+Group={{APP_GROUP}}
+WorkingDirectory={{APP_ROOT}}/backend
+ExecStart=/usr/bin/java -Xms{{JAVA_XMS}} -Xmx{{JAVA_XMX}} -jar {{APP_ROOT}}/backend/Reactor-agent-app.jar --spring.profiles.active=prod --spring.config.additional-location=file:{{APP_ROOT}}/backend/config/
+SuccessExitStatus=143
+Restart=always
+RestartSec=5
+Environment=JAVA_OPTS=-Dfile.encoding=UTF-8 -Duser.timezone=Asia/Shanghai
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,360 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "视图 3 · 持久化与数据流（Ledger 表群 + 投影表）",
+    "quality_profile": "showcase",
+    "locale": "zh-CN",
+    "repository": {
+      "url": "https://github.com/OWWZO/ai-agent",
+      "revision": "45369960b061b0a18106012063ed7630d859ac33"
+    },
+    "views": [
+      {
+        "id": "write-path",
+        "label": "写入主路径",
+        "focus": [
+          "recorder",
+          "finish",
+          "write-repo",
+          "session-dao",
+          "run-dao",
+          "llm-dao",
+          "tool-dao",
+          "artifact-dao"
+        ],
+        "note": "一次 run 从 session 到 artifact 的账本写入顺序。"
+      },
+      {
+        "id": "tables",
+        "label": "Ledger 表群",
+        "focus": [
+          "t-session",
+          "t-run",
+          "t-llm",
+          "t-tool",
+          "t-artifact"
+        ],
+        "note": "五张核心 Execution Ledger 表。"
+      },
+      {
+        "id": "projection",
+        "label": "投影表",
+        "focus": [
+          "t-run",
+          "wm-turn",
+          "wm-msg"
+        ],
+        "note": "run 完成后写 working_memory 投影供下一轮 hydrate。"
+      }
+    ]
+  },
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "namespace 绑定（33/33 全部合规）",
+      "items": [
+        "21 个绑定 org.wwz.ai.infrastructure.dao.reactor.*",
+        "7 个绑定 org.wwz.ai.infrastructure.dao.*",
+        "3 个绑定 org.wwz.ai.infrastructure.dao.catalog.*"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "硬规则（已由守卫测试锁定）",
+      "items": [
+        "运行路径只用 Execution Ledger 表",
+        "禁止接回 ai_agent_message* / turn / transcript_block",
+        "ledger 领域服务必须走 Read/Write Repository，不能注入 ledger Dao"
+      ]
+    }
+  ],
+  "components": [
+    {
+      "id": "recorder",
+      "type": "backend",
+      "label": "AgentExecution",
+      "sources": [
+        {
+          "path": "Reactor-agent-domain/src/main/java/org/wwz/ai/domain/agent/ledger/AgentExecutionRecorder.java"
+        }
+      ],
+      "row": 0,
+      "col": 0
+    },
+    {
+      "id": "finish",
+      "type": "backend",
+      "label": "LedgerRunSupport",
+      "sources": [
+        {
+          "path": "Reactor-agent-domain/src/main/java/org/wwz/ai/domain/agent/ledger/ExecutionLedgerRunSupport.java"
+        }
+      ],
+      "row": 1,
+      "col": 0
+    },
+    {
+      "id": "write-repo",
+      "type": "security",
+      "label": "WriteRepository",
+      "sources": [
+        {
+          "path": "Reactor-agent-domain/src/main/java/org/wwz/ai/domain/agent/ledger/IExecutionLedgerWriteRepository.java"
+        }
+      ],
+      "row": 0,
+      "col": 1
+    },
+    {
+      "id": "session-dao",
+      "type": "security",
+      "label": "SessionDao",
+      "sources": [
+        {
+          "path": "Reactor-agent-infrastructure/src/main/java/org/wwz/ai/infrastructure/dao/reactor/IDialogueSessionLedgerDao.java"
+        }
+      ],
+      "row": 0,
+      "col": 2
+    },
+    {
+      "id": "run-dao",
+      "type": "security",
+      "label": "RunDao",
+      "sources": [
+        {
+          "path": "Reactor-agent-infrastructure/src/main/java/org/wwz/ai/infrastructure/dao/reactor/IDialogueRunLedgerDao.java"
+        }
+      ],
+      "row": 1,
+      "col": 2
+    },
+    {
+      "id": "llm-dao",
+      "type": "security",
+      "label": "LlmDao",
+      "sources": [
+        {
+          "path": "Reactor-agent-infrastructure/src/main/java/org/wwz/ai/infrastructure/dao/reactor/ILlmInvocationLedgerDao.java"
+        }
+      ],
+      "row": 2,
+      "col": 2
+    },
+    {
+      "id": "tool-dao",
+      "type": "security",
+      "label": "ToolDao",
+      "sources": [
+        {
+          "path": "Reactor-agent-infrastructure/src/main/java/org/wwz/ai/infrastructure/dao/reactor/IToolInvocationLedgerDao.java"
+        }
+      ],
+      "row": 3,
+      "col": 2
+    },
+    {
+      "id": "artifact-dao",
+      "type": "security",
+      "label": "ArtifactDao",
+      "sources": [
+        {
+          "path": "Reactor-agent-infrastructure/src/main/java/org/wwz/ai/infrastructure/dao/reactor/IArtifactLedgerDao.java"
+        }
+      ],
+      "row": 4,
+      "col": 2
+    },
+    {
+      "id": "t-session",
+      "type": "database",
+      "label": "dialogue_session",
+      "sources": [
+        {
+          "path": "Reactor-agent-app/src/main/resources/db/schema.sql",
+          "line": 230,
+          "label": "建表"
+        }
+      ],
+      "row": 0,
+      "col": 3
+    },
+    {
+      "id": "t-run",
+      "type": "database",
+      "label": "dialogue_run",
+      "sources": [
+        {
+          "path": "Reactor-agent-app/src/main/resources/db/schema.sql",
+          "line": 197,
+          "label": "建表"
+        }
+      ],
+      "row": 1,
+      "col": 3
+    },
+    {
+      "id": "t-llm",
+      "type": "database",
+      "label": "llm_invocation",
+      "sources": [
+        {
+          "path": "Reactor-agent-app/src/main/resources/db/schema.sql",
+          "line": 257,
+          "label": "建表"
+        }
+      ],
+      "row": 2,
+      "col": 3
+    },
+    {
+      "id": "t-tool",
+      "type": "database",
+      "label": "tool_invocation",
+      "sources": [
+        {
+          "path": "Reactor-agent-app/src/main/resources/db/schema.sql",
+          "line": 303,
+          "label": "建表"
+        }
+      ],
+      "row": 3,
+      "col": 3
+    },
+    {
+      "id": "t-artifact",
+      "type": "database",
+      "label": "artifact",
+      "sources": [
+        {
+          "path": "Reactor-agent-app/src/main/resources/db/schema.sql",
+          "line": 554,
+          "label": "建表"
+        }
+      ],
+      "row": 4,
+      "col": 3
+    },
+    {
+      "id": "wm-turn",
+      "type": "database",
+      "label": "wm_turn",
+      "sources": [
+        {
+          "path": "Reactor-agent-app/src/main/resources/db/schema.sql",
+          "line": 626,
+          "label": "建表"
+        }
+      ],
+      "row": 0,
+      "col": 4
+    },
+    {
+      "id": "wm-msg",
+      "type": "database",
+      "label": "wm_message",
+      "sources": [
+        {
+          "path": "Reactor-agent-app/src/main/resources/db/schema.sql",
+          "line": 651,
+          "label": "建表"
+        }
+      ],
+      "row": 1,
+      "col": 4
+    }
+  ],
+  "connections": [
+    {
+      "id": "rec-write",
+      "from": "recorder",
+      "to": "write-repo"
+    },
+    {
+      "id": "rec-finish",
+      "from": "finish",
+      "to": "write-repo"
+    },
+    {
+      "id": "w-session",
+      "from": "write-repo",
+      "to": "session-dao"
+    },
+    {
+      "id": "w-run",
+      "from": "write-repo",
+      "to": "run-dao"
+    },
+    {
+      "id": "w-llm",
+      "from": "write-repo",
+      "to": "llm-dao"
+    },
+    {
+      "id": "w-tool",
+      "from": "write-repo",
+      "to": "tool-dao"
+    },
+    {
+      "id": "w-artifact",
+      "from": "write-repo",
+      "to": "artifact-dao"
+    },
+    {
+      "id": "d-session",
+      "from": "session-dao",
+      "to": "t-session"
+    },
+    {
+      "id": "d-run",
+      "from": "run-dao",
+      "to": "t-run"
+    },
+    {
+      "id": "d-llm",
+      "from": "llm-dao",
+      "to": "t-llm"
+    },
+    {
+      "id": "d-tool",
+      "from": "tool-dao",
+      "to": "t-tool"
+    },
+    {
+      "id": "d-artifact",
+      "from": "artifact-dao",
+      "to": "t-artifact"
+    },
+    {
+      "id": "run-wmturn",
+      "from": "t-run",
+      "to": "wm-turn",
+      "label": "run 完成投影",
+      "variant": "dashed"
+    },
+    {
+      "id": "wmturn-wmmsg",
+      "from": "wm-turn",
+      "to": "wm-msg",
+      "label": "turn 内消息",
+      "variant": "dashed",
+      "labelAt": [
+        1220,
+        134
+      ]
+    }
+  ],
+  "layout": {
+    "mode": "grid",
+    "cols": 5,
+    "cellW": 225,
+    "cellH": 85,
+    "gapX": 45,
+    "gapY": 35,
+    "origin": [
+      60,
+      60
+    ]
+  }
+}

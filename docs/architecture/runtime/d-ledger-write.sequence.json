@@ -1,0 +1,151 @@
+{
+  "schema_version": 1,
+  "diagram_type": "sequence",
+  "meta": {
+    "title": "场景 d · Ledger 落库（initializeRun → finishRun）",
+    "quality_profile": "showcase",
+    "locale": "zh-CN",
+    "column_fit": "spread",
+    "viewBox": [
+      1080,
+      560
+    ]
+  },
+  "participants": [
+    {
+      "id": "assembly",
+      "type": "backend",
+      "label": "Assembly",
+      "sublabel": "Prepare 装配"
+    },
+    {
+      "id": "support",
+      "type": "backend",
+      "label": "RunSupport",
+      "sublabel": "domain 静态"
+    },
+    {
+      "id": "recorder",
+      "type": "backend",
+      "label": "RecorderImpl",
+      "sublabel": "domain"
+    },
+    {
+      "id": "repo",
+      "type": "backend",
+      "label": "WriteRepository",
+      "sublabel": "domain 端口"
+    },
+    {
+      "id": "mysql",
+      "type": "database",
+      "label": "MySQL",
+      "sublabel": "ledger 表群"
+    }
+  ],
+  "messages": [
+    {
+      "id": "d1",
+      "from": "assembly",
+      "to": "support",
+      "y": 160,
+      "label": "initializeRun(recorder, ctx, request, \"react\")"
+    },
+    {
+      "id": "d2",
+      "from": "support",
+      "to": "recorder",
+      "y": 191,
+      "label": "createRun(DialogueRunStartRecord)"
+    },
+    {
+      "id": "d3",
+      "from": "recorder",
+      "to": "repo",
+      "y": 222,
+      "label": "insertRun(entity)  status=RUNNING"
+    },
+    {
+      "id": "d4",
+      "from": "recorder",
+      "to": "repo",
+      "y": 253,
+      "label": "upsertSessionOnRunStart(record)"
+    },
+    {
+      "id": "d5",
+      "from": "repo",
+      "to": "mysql",
+      "y": 284,
+      "label": "INSERT dialogue_run / UPSERT dialogue_session(run_count+1)"
+    },
+    {
+      "id": "d6",
+      "from": "recorder",
+      "to": "support",
+      "y": 315,
+      "label": "runId",
+      "variant": "return"
+    },
+    {
+      "id": "d7",
+      "from": "support",
+      "to": "assembly",
+      "y": 346,
+      "label": "ctx.activateLedgerRun(runId, requestId)"
+    },
+    {
+      "id": "d8",
+      "from": "support",
+      "to": "recorder",
+      "y": 377,
+      "label": "recordArtifacts(输入文件)",
+      "note": "仅当 sessionFiles 非空"
+    },
+    {
+      "id": "d9",
+      "from": "support",
+      "to": "recorder",
+      "y": 408,
+      "label": "finishRun(record)  ← CloseTurn 或 stop/异常路径"
+    },
+    {
+      "id": "d10",
+      "from": "recorder",
+      "to": "repo",
+      "y": 439,
+      "label": "queryRun + queryLlm/Tool/Artifacts 实时汇总计数"
+    },
+    {
+      "id": "d11",
+      "from": "recorder",
+      "to": "repo",
+      "y": 470,
+      "label": "updateRunFinish(entity)",
+      "note": "返回 0 = 已是终态，直接 return，不重复累加会话计数"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "全名与锚点（图上标签已缩写）",
+      "items": [
+        "Assembly = PrepareAgentContextAssembly.assemble() — :135 调 initializeRun",
+        "RunSupport = ExecutionLedgerRunSupport — initializeRun :30 / finishRun :53",
+        "RecorderImpl = AgentExecutionRecorderImpl — createRun :57 / finishRun :103",
+        "WriteRepository = IExecutionLedgerWriteRepository（infrastructure 实现）",
+        "终态守卫 — AgentExecutionRecorderImpl.java:135-138"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "写序与幂等（代码实证）",
+      "items": [
+        "run 是账本根事实，必须先 insertRun 拿到 runId，LLM/tool/artifact 才能挂载（AgentExecutionRecorderImpl.java:79-80）",
+        "会话计数走数据库原子累加，不读-改-写（upsertSessionOnRunStart / updateSessionRunFinish）",
+        "finishRun 从子事实重新汇总计数，不信创建阶段快照（:113-127）",
+        "markTurnClosed() 先于写库，避免后台子 Agent 在落库前误关父 SSE（ExecutionLedgerRunSupport.java:60）"
+      ]
+    }
+  ]
+}

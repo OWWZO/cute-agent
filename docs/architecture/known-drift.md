@@ -1,0 +1,64 @@
+---
+title: 已知文档漂移
+type: explanation
+status: active
+owner: wwz
+created: 2026-11-29
+last_reviewed: 2026-11-29
+verified_commit: 86e17304
+scope: docs + architecture diagrams
+source_zread: 2026-11-29-111909
+supersedes:
+superseded_by:
+---
+
+# 已知文档漂移
+
+> 第 36 轮补充：`docs/architecture/02-runtime-request-path.json` 与对应 HTML 图仍写着旧策略 bean `reactAgentExecuteStrategy`；当前代码只有 `agentExecuteStrategy`，链路差异由 `AgentExecuteStrategy` 内部按 `agentType` 选择。冻结图不作为当前调用链事实源。
+
+## 它解决什么问题
+
+这个项目里有些文档、图表、快照曾经有用，但不能直接当当前事实。本文集中列出它们，避免新人或 Agent 误用。
+
+## 证据基线
+
+- 代码基线：`86e17304`
+- 核对日期：2026-11-29
+- 主要代码入口：
+  - `Cute-agent-case/src/main/java/org/wwz/ai/application/agent/execute/AgentExecuteStrategy.java`
+  - `Cute-agent-app/src/main/resources/db/schema.sql`
+  - `docs/zread/2026-11-29-111909/wiki.json`
+- 关键数据表 / 事件字段：漂移主要影响类路径、图表快照、zread 初稿与 schema 结论
+- 保护测试：
+  - `Cute-agent-app/src/test/java/org/wwz/ai/test/domain/SpringRuntimeBoundaryTest.java`
+  - `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/ledger/ConversationHistoryReplayServiceRunCapTest.java`
+- 已知漂移：本文本身就是漂移登记处，不记录“无漂移”。
+
+## 漂移清单
+
+| 对象 | 状态 | 风险 | 处理方式 |
+|---|---|---|---|
+| `docs/zread/2026-11-29-111909` | 一次性初稿归档 | 内容来自 README 引导和模型理解，未逐条核代码 | 只当能力线索；正式文档需重核并写 `verified_commit` |
+| 项目内 `.zread/wiki/` | 已删除 | 旧路径已不存在 | 不再读取；正式保留位置为 `docs/zread/` |
+| `docs/architecture/*.html/json` | 冻结在 `45369960b...` | 图表与当前 HEAD 存在差距 | 重新生成前只作历史视图 |
+| `docs/architecture/runtime/*.html/json` | 冻结在 `45369960b...` | 状态所有权和调用链可能已变 | 以 `runtime/README.md` 正文和当前代码为准 |
+| `docs/architecture/README.md` 第五节 | 记录旧偏差 | 其中部分问题可能已修复 | 标为历史核查结果，不直接当现状 |
+| `CLAUDE.md` 中“延期区禁止新增主链路” | 规则意图与代码现状不一致 | `RunReactLoopNode` 仍在 react 延期区 | 按过渡态处理，不物理迁移 |
+| zread 第 28 页“数据库 Schema 与迁移” | 生成失败，已从大纲移除 | 缺失数据库专题素材 | 人工从 `schema.sql`、迁移、Mapper 生成正式文档 |
+| 历史 `*_PLAN.md` / handoff | 过程材料 | 与当前契约可能冲突 | 只在历史上下文中读，不进入正式事实层 |
+| 旧文档中的 `ReactAgentExecuteStrategy` | 类名已不存在 | 按它搜索会失败 | 当前入口是 `Cute-agent-case/.../execute/AgentExecuteStrategy.java` |
+| zread 长期记忆 / Skill / DeepSearch / RAG / NL2SQL / E2B / DocGen 专题 | 部分核 | 只能作为能力线索，不能当当前事实 | 已落到 `docs/product/capability-map.md` 与 `docs/reference/tools-and-subagents.md` 的线索表 |
+| zread GenUI 画布与 3D 展示 | 初稿归档，已有正式落点 | 初稿仍不能当事实源 | 画布看 `docs/reference/canvas-publish-contract.md`，3D 看 `docs/reference/genui-3d-preview-contract.md` |
+
+## 处理规则
+
+1. 正式文档优先引用当前代码、测试、配置和 `specs/` 已落地契约。
+2. 发现冲突时，先在本文登记，再改正式文档。
+3. 旧文档不直接删除；需要替代时写 `superseded_by`。
+4. 重跑 zread 不覆盖本文；本文记录每次快照的风险边界。
+
+## 复审节奏
+
+- 每月检查一次。
+- 大版本升级、模块拆分、数据库迁移后立即检查。
+- 检查脚本报告 active 文档超过 30 天未复审时，优先更新本文。

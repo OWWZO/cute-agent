@@ -1,0 +1,2410 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Cute 图片生成 · 入场动效原型</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --page: #f7f7f7;
+      --card: #ffffff;
+      --box: #f4f4f4;
+      --surface: #ffffff;
+      --surface-soft: #f7f8fa;
+      --sunken: #eef0f3;
+      --line: #e7eaee;
+      --line-strong: #d4d9e0;
+      --text: #17191d;
+      --muted: #6b7280;
+      --faint: #9aa0a8;
+      --action: #1783ff;
+      --action-soft: #e8f3ff;
+      --action-border: #cfe6ff;
+      --danger: #d93025;
+      --dots: #1c1c1c;
+      --shadow-card: 0 1px 2px rgba(17, 24, 39, .05), 0 12px 32px -24px rgba(17, 24, 39, .35);
+      --shadow-pop: 0 24px 70px -28px rgba(17, 24, 39, .45);
+      --radius-card: 28px;
+      --radius-box: 14px;
+      --ease: cubic-bezier(.16, 1, .3, 1);
+    }
+
+    html[data-theme="dark"] {
+      color-scheme: dark;
+      --page: #0b0b0c;
+      --card: #161618;
+      --box: #0e0e0f;
+      --surface: #161618;
+      --surface-soft: #1c1c1f;
+      --sunken: #101012;
+      --line: #2b2b30;
+      --line-strong: #3d3d44;
+      --text: #f2f2f3;
+      --muted: #9aa0a8;
+      --faint: #6e737b;
+      --action: #58a6ff;
+      --action-soft: rgba(88, 166, 255, .14);
+      --action-border: #1f4f7a;
+      --danger: #ff7b72;
+      --dots: #f2f2f2;
+      --shadow-card: 0 1px 2px rgba(0, 0, 0, .5), 0 18px 46px -28px rgba(0, 0, 0, .9);
+      --shadow-pop: 0 28px 80px -30px rgba(0, 0, 0, .9);
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-width: 320px;
+      background: var(--page);
+      color: var(--text);
+      font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      font-size: 14px;
+      line-height: 1.5;
+      transition: background-color 480ms ease, color 480ms ease;
+    }
+
+    button, input, select { font: inherit; }
+    button { color: inherit; }
+
+    button:focus-visible,
+    input:focus-visible,
+    select:focus-visible {
+      outline: 3px solid var(--action-soft);
+      outline-offset: 2px;
+    }
+
+    .shell {
+      display: grid;
+      grid-template-columns: 224px minmax(0, 1fr);
+      min-height: 100vh;
+    }
+
+    .sidebar {
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      padding: 22px 14px;
+      border-right: 1px solid var(--line);
+      background: var(--surface);
+      transition: background-color 480ms ease, border-color 480ms ease;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 0 10px 24px;
+      font-size: 16px;
+      font-weight: 600;
+      letter-spacing: -.02em;
+    }
+
+    .brand-mark {
+      display: grid;
+      width: 30px;
+      height: 30px;
+      place-items: center;
+      border-radius: 10px;
+      background: var(--action);
+      color: white;
+      font-size: 14px;
+      font-weight: 700;
+    }
+
+    .nav-item {
+      display: flex;
+      width: 100%;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 12px;
+      border: 0;
+      border-radius: 10px;
+      background: transparent;
+      color: var(--muted);
+      text-align: left;
+      cursor: default;
+    }
+
+    .nav-item.is-active {
+      background: var(--surface-soft);
+      color: var(--text);
+      font-weight: 500;
+    }
+
+    .nav-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--action);
+      box-shadow: 0 0 0 4px var(--action-soft);
+    }
+
+    .nav-note {
+      margin-top: 24px;
+      padding: 0 12px;
+      color: var(--faint);
+      font-size: 12px;
+      line-height: 1.6;
+    }
+
+    .main {
+      min-width: 0;
+    }
+
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      height: 60px;
+      padding: 0 28px;
+      border-bottom: 1px solid var(--line);
+      background: var(--surface);
+      transition: background-color 480ms ease, border-color 480ms ease;
+    }
+
+    .crumb { color: var(--muted); font-size: 13px; }
+    .crumb strong { color: var(--text); font-weight: 600; }
+
+    .top-actions { display: flex; align-items: center; gap: 8px; }
+
+    .ghost-btn,
+    .pill-btn,
+    .primary-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      min-height: 34px;
+      padding: 0 12px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      background: var(--surface);
+      color: var(--muted);
+      font-size: 13px;
+      cursor: pointer;
+      transition: background-color 180ms ease, border-color 180ms ease, color 180ms ease, transform 180ms var(--ease);
+    }
+
+    .ghost-btn:hover,
+    .pill-btn:hover { border-color: var(--line-strong); color: var(--text); }
+    .ghost-btn:active,
+    .pill-btn:active,
+    .primary-btn:active { transform: scale(.97); }
+
+    .ghost-btn.is-on {
+      border-color: var(--action-border);
+      background: var(--action-soft);
+      color: var(--action);
+    }
+
+    .primary-btn {
+      border-color: var(--action);
+      background: var(--action);
+      color: white;
+      font-weight: 600;
+    }
+
+    .primary-btn:disabled { opacity: .45; cursor: not-allowed; }
+
+    .content {
+      width: min(1120px, calc(100% - 56px));
+      margin: 0 auto;
+      padding: 42px 0 72px;
+    }
+
+    h1 {
+      margin: 0 0 4px;
+      font-size: 44px;
+      font-weight: 600;
+      letter-spacing: -.02em;
+      line-height: 1.1;
+    }
+
+    .intro {
+      margin: 0 0 24px;
+      color: var(--muted);
+      font-size: 14px;
+    }
+
+    .composer {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 8px 7px 12px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      background: var(--surface);
+      box-shadow: var(--shadow-card);
+      transition: background-color 480ms ease, border-color 480ms ease;
+    }
+
+    .composer:focus-within { border-color: var(--action-border); }
+
+    .attach {
+      display: grid;
+      width: 36px;
+      height: 36px;
+      flex: 0 0 auto;
+      place-items: center;
+      border: 0;
+      border-radius: 50%;
+      background: transparent;
+      color: var(--muted);
+      cursor: default;
+    }
+
+    .prompt {
+      min-width: 0;
+      flex: 1;
+      border: 0;
+      background: transparent;
+      color: var(--text);
+      outline: none;
+    }
+
+    .prompt::placeholder { color: var(--faint); }
+
+    .composer-select {
+      height: 32px;
+      padding: 0 10px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      background: var(--surface-soft);
+      color: var(--muted);
+      font-size: 12px;
+      cursor: pointer;
+    }
+
+    .send {
+      display: grid;
+      width: 38px;
+      height: 38px;
+      flex: 0 0 auto;
+      place-items: center;
+      border: 0;
+      border-radius: 50%;
+      background: var(--action);
+      color: white;
+      cursor: pointer;
+      transition: transform 180ms var(--ease), opacity 180ms ease;
+    }
+
+    .send:active { transform: scale(.94); }
+    .send:disabled { opacity: .4; cursor: not-allowed; }
+
+    .meta-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px 18px;
+      margin: 14px 2px 0;
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .meta-row label { display: inline-flex; align-items: center; gap: 7px; }
+
+    .lab {
+      position: relative;
+      margin-top: 24px;
+      padding: 16px 18px 18px;
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      background: var(--surface);
+      box-shadow: var(--shadow-card);
+      transition: background-color 480ms ease, border-color 480ms ease;
+    }
+
+    .lab.is-collapsed .lab-body { display: none; }
+
+    .lab-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+
+    .lab-title { font-size: 13px; font-weight: 600; letter-spacing: -.01em; }
+    .lab-sub { color: var(--faint); font-size: 12px; }
+
+    .lab-body { position: relative; }
+
+    .pattern-tabs {
+      position: relative;
+      z-index: 2;
+      display: grid;
+      grid-template-columns: repeat(9, minmax(0, 1fr));
+      gap: 6px;
+    }
+
+    .pattern-tab {
+      min-width: 0;
+      padding: 9px 4px 10px;
+      border: 1px solid transparent;
+      border-radius: 10px;
+      background: transparent;
+      color: var(--muted);
+      font-size: 12px;
+      cursor: pointer;
+      transition: background-color 180ms ease, color 180ms ease, border-color 180ms ease;
+    }
+
+    .pattern-tab:hover { background: var(--surface-soft); color: var(--text); }
+
+    .pattern-tab.is-active {
+      border-color: var(--action-border);
+      background: var(--action-soft);
+      color: var(--action);
+      font-weight: 600;
+    }
+
+    .pattern-tab span {
+      display: block;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .wires {
+      position: absolute;
+      inset: 0;
+      z-index: 1;
+      width: 100%;
+      height: 100%;
+      overflow: visible;
+      pointer-events: none;
+    }
+
+    .wire-faint {
+      fill: none;
+      stroke: var(--line-strong);
+      stroke-width: 1;
+      opacity: .75;
+    }
+
+    .wire-active {
+      fill: none;
+      stroke: var(--action);
+      stroke-width: 2;
+      stroke-linecap: round;
+      filter: drop-shadow(0 0 5px var(--action));
+    }
+
+    .wire-head { fill: var(--action); filter: drop-shadow(0 0 6px var(--action)); }
+
+    .reveal-row {
+      position: relative;
+      z-index: 2;
+      display: grid;
+      grid-template-columns: repeat(9, minmax(0, 1fr));
+      gap: 6px;
+      margin-top: 64px;
+    }
+
+    .reveal-btn {
+      min-width: 0;
+      padding: 9px 4px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: var(--surface-soft);
+      color: var(--muted);
+      font-size: 12px;
+      cursor: pointer;
+      transition: border-color 180ms ease, background-color 180ms ease, color 180ms ease, filter 180ms ease;
+    }
+
+    .reveal-btn.is-active {
+      border-color: var(--action-border);
+      background: var(--action-soft);
+      color: var(--action);
+      font-weight: 600;
+    }
+
+    .reveal-btn.is-lit {
+      filter: brightness(calc(1 + var(--wire-glow, 0) * 1.6));
+    }
+
+    .reveal-btn span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+    .results { margin-top: 34px; }
+
+    .section-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+
+    .section-head h2 {
+      margin: 0;
+      font-size: 22px;
+      font-weight: 600;
+      letter-spacing: -.02em;
+    }
+
+    .render-state {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 6px 10px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .render-state::before {
+      content: "";
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--faint);
+    }
+
+    .render-state.is-animating::before { background: var(--action); box-shadow: 0 0 0 4px var(--action-soft); }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 20px;
+    }
+
+    @media (max-width: 900px) {
+      .shell { grid-template-columns: 1fr; }
+      .sidebar { display: none; }
+      .content { width: min(100% - 32px, 720px); padding-top: 28px; }
+      .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .pattern-tabs, .reveal-row { grid-template-columns: repeat(5, minmax(0, 1fr)); row-gap: 8px; }
+      .reveal-row { margin-top: 116px; }
+    }
+
+    @media (max-width: 560px) {
+      .topbar { padding: 0 16px; }
+      .top-actions .ghost-btn span { display: none; }
+      h1 { font-size: 34px; }
+      .grid { grid-template-columns: 1fr 1fr; gap: 12px; }
+      .composer-select { display: none; }
+    }
+
+    .card {
+      min-width: 0;
+      padding: 10px;
+      border: 1px solid var(--line);
+      border-radius: var(--radius-card);
+      background: var(--card);
+      box-shadow: var(--shadow-card);
+      transition: background-color 480ms ease, border-color 480ms ease;
+    }
+
+    .card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      height: 32px;
+      padding: 0 6px 4px;
+    }
+
+    .status-line {
+      position: relative;
+      min-width: 0;
+      height: 26px;
+      overflow: hidden;
+      color: var(--muted);
+      font-size: 20px;
+      font-weight: 400;
+      letter-spacing: -.01em;
+      line-height: 26px;
+      white-space: nowrap;
+    }
+
+    .status-text,
+    .status-sheen-text {
+      display: block;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .status-sheen {
+      position: absolute;
+      inset: 0;
+      width: 96px;
+      overflow: hidden;
+      opacity: 0;
+      transform: translateX(-110%);
+      animation: sheen-window 1.7s linear infinite;
+      -webkit-mask-image: linear-gradient(90deg, transparent, #000 28%, #000 72%, transparent);
+      mask-image: linear-gradient(90deg, transparent, #000 28%, #000 72%, transparent);
+    }
+
+    .status-sheen-text {
+      width: 260px;
+      color: var(--text);
+      transform: translateX(0);
+      animation: sheen-text 1.7s linear infinite;
+    }
+
+    .card.is-loading .status-sheen { opacity: 1; }
+
+    @keyframes sheen-window {
+      from { transform: translateX(-110%); }
+      to { transform: translateX(calc(100% + 120px)); }
+    }
+
+    @keyframes sheen-text {
+      from { transform: translateX(0); }
+      to { transform: translateX(-260px); }
+    }
+
+    .retry {
+      display: none;
+      flex: 0 0 auto;
+      padding: 4px 9px;
+      border: 1px solid var(--action-border);
+      border-radius: 999px;
+      background: var(--action-soft);
+      color: var(--action);
+      font-size: 12px;
+      cursor: pointer;
+    }
+
+    .card.is-error .retry { display: inline-flex; }
+    .card.is-error .status-text { color: var(--danger); }
+
+    .image-box {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 600 / 772;
+      overflow: hidden;
+      border-radius: var(--radius-box);
+      background: var(--box);
+      transition: background-color 480ms ease;
+    }
+
+    .image-box canvas {
+      position: absolute;
+      inset: 0;
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    .dots-layer { z-index: 1; }
+    .reveal-layer { z-index: 2; }
+
+    .card-badge {
+      position: absolute;
+      right: 8px;
+      bottom: 8px;
+      z-index: 3;
+      max-width: calc(100% - 16px);
+      overflow: hidden;
+      padding: 4px 8px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      background: var(--surface);
+      color: var(--muted);
+      font-size: 10px;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      opacity: .88;
+      pointer-events: none;
+    }
+
+    .arrival-badge {
+      position: absolute;
+      left: 8px;
+      bottom: 8px;
+      z-index: 3;
+      padding: 4px 8px;
+      border-radius: 999px;
+      background: rgba(0, 0, 0, .55);
+      color: white;
+      font-size: 10px;
+      font-variant-numeric: tabular-nums;
+      pointer-events: none;
+    }
+
+    .scrim {
+      position: fixed;
+      inset: 0;
+      z-index: 40;
+      display: none;
+      background: rgba(17, 24, 39, .18);
+      backdrop-filter: blur(2px);
+    }
+
+    .scrim.is-open { display: block; }
+
+    .settings {
+      position: fixed;
+      top: 0;
+      right: 0;
+      z-index: 50;
+      display: flex;
+      width: min(390px, 100%);
+      height: 100%;
+      flex-direction: column;
+      border-left: 1px solid var(--line);
+      background: var(--surface);
+      box-shadow: var(--shadow-pop);
+      transform: translateX(102%);
+      transition: transform 340ms var(--ease), background-color 480ms ease, border-color 480ms ease;
+    }
+
+    .settings.is-open { transform: translateX(0); }
+
+    .settings-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 20px 20px 16px;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .settings-head h3 { margin: 0; font-size: 16px; font-weight: 600; letter-spacing: -.02em; }
+    .settings-head p { margin: 3px 0 0; color: var(--muted); font-size: 12px; }
+
+    .close-btn {
+      display: grid;
+      width: 30px;
+      height: 30px;
+      flex: 0 0 auto;
+      place-items: center;
+      border: 0;
+      border-radius: 8px;
+      background: transparent;
+      color: var(--muted);
+      font-size: 18px;
+      cursor: pointer;
+    }
+
+    .close-btn:hover { background: var(--surface-soft); }
+
+    .settings-body { min-height: 0; flex: 1; overflow-y: auto; padding: 16px 20px 24px; }
+
+    .dev-note {
+      margin-bottom: 16px;
+      padding: 10px 12px;
+      border: 1px solid var(--action-border);
+      border-radius: 10px;
+      background: var(--action-soft);
+      color: var(--action);
+      font-size: 12px;
+      line-height: 1.55;
+    }
+
+    .current-pattern {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 12px;
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .current-pattern strong { color: var(--text); font-weight: 600; }
+
+    .slider-row {
+      display: grid;
+      grid-template-columns: 96px minmax(0, 1fr) 74px;
+      align-items: center;
+      gap: 10px;
+      min-height: 44px;
+      padding: 5px 0;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .slider-label { color: var(--muted); font-size: 12px; }
+
+    input[type="range"] {
+      width: 100%;
+      height: 18px;
+      margin: 0;
+      appearance: none;
+      background: transparent;
+      cursor: pointer;
+    }
+
+    input[type="range"]::-webkit-slider-runnable-track {
+      height: 4px;
+      border-radius: 999px;
+      background: linear-gradient(90deg, var(--action) var(--fill, 50%), var(--line-strong) var(--fill, 50%));
+    }
+
+    input[type="range"]::-webkit-slider-thumb {
+      width: 14px;
+      height: 14px;
+      margin-top: -5px;
+      appearance: none;
+      border: 2px solid var(--surface);
+      border-radius: 50%;
+      background: var(--action);
+      box-shadow: 0 1px 4px rgba(0, 0, 0, .25);
+    }
+
+    input[type="range"]::-moz-range-track { height: 4px; border-radius: 999px; background: var(--line-strong); }
+    input[type="range"]::-moz-range-progress { height: 4px; border-radius: 999px; background: var(--action); }
+    input[type="range"]::-moz-range-thumb { width: 12px; height: 12px; border: 2px solid var(--surface); border-radius: 50%; background: var(--action); }
+
+    .value-box {
+      display: flex;
+      align-items: center;
+      gap: 3px;
+      justify-self: end;
+    }
+
+    .value-box input {
+      width: 48px;
+      height: 28px;
+      padding: 0 5px;
+      border: 1px solid var(--line);
+      border-radius: 7px;
+      background: var(--surface-soft);
+      color: var(--text);
+      font-size: 12px;
+      font-variant-numeric: tabular-nums;
+      text-align: right;
+    }
+
+    .value-box span { width: 22px; color: var(--faint); font-size: 11px; }
+
+    .theme-row {
+      display: grid;
+      grid-template-columns: 96px minmax(0, 1fr);
+      align-items: center;
+      gap: 10px;
+      min-height: 44px;
+    }
+
+    .theme-options { display: flex; gap: 5px; }
+
+    .theme-options button {
+      flex: 1;
+      padding: 6px 4px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: var(--surface-soft);
+      color: var(--muted);
+      font-size: 12px;
+      cursor: pointer;
+    }
+
+    .theme-options button.is-active {
+      border-color: var(--action-border);
+      background: var(--action-soft);
+      color: var(--action);
+      font-weight: 600;
+    }
+
+    .settings-footer { padding: 14px 20px 20px; border-top: 1px solid var(--line); }
+
+    .reset-btn {
+      width: 100%;
+      min-height: 38px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: var(--surface-soft);
+      color: var(--text);
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .reset-btn[hidden] { display: none; }
+    .reset-btn:hover { border-color: var(--line-strong); }
+
+    .reduced-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-top: 14px;
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .verify {
+      margin-top: 30px;
+      padding: 18px;
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      background: var(--surface);
+      box-shadow: var(--shadow-card);
+    }
+
+    .verify h2 {
+      margin: 0 0 4px;
+      font-size: 18px;
+      font-weight: 600;
+      letter-spacing: -.02em;
+    }
+
+    .verify p { margin: 0 0 14px; color: var(--muted); font-size: 12px; }
+
+    .verify-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px 18px;
+    }
+
+    .verify-item {
+      display: grid;
+      grid-template-columns: 16px minmax(0, 1fr);
+      gap: 8px;
+      align-items: start;
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 1.55;
+    }
+
+    .verify-mark { color: var(--action); font-weight: 700; }
+    .verify-mark.approx { color: #d97706; }
+    .verify-item strong { color: var(--text); font-weight: 600; }
+
+    .switch {
+      position: relative;
+      width: 36px;
+      height: 20px;
+      border: 0;
+      border-radius: 999px;
+      background: var(--line-strong);
+      cursor: pointer;
+      transition: background-color 180ms ease;
+    }
+
+    .switch::after {
+      content: "";
+      position: absolute;
+      top: 3px;
+      left: 3px;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: white;
+      transition: transform 180ms var(--ease);
+    }
+
+    .switch.is-on { background: var(--action); }
+    .switch.is-on::after { transform: translateX(16px); }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: .01ms !important;
+        animation-iteration-count: 1 !important;
+        scroll-behavior: auto !important;
+      }
+      .status-sheen { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <aside class="sidebar">
+      <div class="brand"><span class="brand-mark">C</span><span>Cute 工作站</span></div>
+      <button class="nav-item" type="button"><span class="nav-dot" style="background:var(--faint);box-shadow:none"></span>对话</button>
+      <button class="nav-item" type="button"><span class="nav-dot" style="background:var(--faint);box-shadow:none"></span>深度研究</button>
+      <button class="nav-item is-active" type="button"><span class="nav-dot"></span>图片</button>
+      <button class="nav-item" type="button"><span class="nav-dot" style="background:var(--faint);box-shadow:none"></span>数据分析</button>
+      <div class="nav-note">动效原型不改生产代码。<br />示例图由页面本地生成，不请求后端。</div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <div class="crumb">工作台 / <strong>图片</strong></div>
+        <div class="top-actions">
+          <button class="ghost-btn is-on" id="labToggle" type="button"><span>动效实验</span></button>
+          <button class="ghost-btn" id="themeTop" type="button"><span>主题：自动</span></button>
+          <button class="ghost-btn is-on" id="settingsToggle" type="button"><span>参数面板</span></button>
+        </div>
+      </header>
+
+      <div class="content">
+        <h1>图片</h1>
+        <p class="intro">生成中先呼吸，解码后入场。点“生成 9 张”看完整流程，也可以切换任意点阵与入场组合。</p>
+
+        <section class="composer" aria-label="生图输入">
+          <button class="attach" type="button" title="上传参考图">＋</button>
+          <input class="prompt" id="prompt" value="玻璃质感的风铃，在清晨的窗边轻轻发光" aria-label="图片描述" />
+          <select class="composer-select" id="simMode" aria-label="模拟请求结果">
+            <option value="normal">正常请求</option>
+            <option value="fast">180ms 快速返回</option>
+            <option value="fail">模拟失败</option>
+          </select>
+          <button class="send" id="generateBtn" type="button" aria-label="生成图片">↑</button>
+        </section>
+
+        <div class="meta-row">
+          <label>组合方式
+            <select class="composer-select" id="pairMode">
+              <option value="uniform">统一当前组合</option>
+              <option value="place">每个位置固定</option>
+              <option value="random">每张随机</option>
+            </select>
+          </label>
+          <span>批量到达：0 / 560 / 220 / 820 / 380 / 1040 / 120 / 700 / 300ms</span>
+        </div>
+
+        <section class="lab" id="lab" aria-label="点阵与入场组合器">
+          <div class="lab-head">
+            <div class="lab-title">点阵呼吸 × 图片入场</div>
+            <div class="lab-sub">选中一个点阵，再选任意入场；S 曲线会在入场时点亮</div>
+          </div>
+          <div class="lab-body" id="labBody">
+            <div class="pattern-tabs" id="patternTabs"></div>
+            <svg class="wires" id="wires" aria-hidden="true"></svg>
+            <div class="reveal-row" id="revealRow"></div>
+          </div>
+        </section>
+
+        <section class="results">
+          <div class="section-head">
+            <h2>我的图片</h2>
+            <span class="render-state" id="renderState">尚未开始</span>
+          </div>
+          <div class="grid" id="grid"></div>
+        </section>
+
+        <section class="verify" aria-label="逐条验收说明">
+          <h2>这版预览做到哪里了</h2>
+          <p>它仍是可交互预览，不是生产实现。下面标出每条要求的当前状态，避免把“能看出意思”误当成“精确实现”。</p>
+          <div class="verify-grid">
+            <div class="verify-item"><span class="verify-mark">✓</span><span><strong>流程与交互</strong>：解码后入场、快速返回、失败重试、批量错峰、九种组合、实时滑块、离屏停帧、主题切换。</span></div>
+            <div class="verify-item"><span class="verify-mark approx">≈</span><span><strong>点阵</strong>：九种图案按公式近似计算到每个点；光晕为单点近似，没有九邻域无缝求和。</span></div>
+            <div class="verify-item"><span class="verify-mark approx">≈</span><span><strong>入场</strong>：九种遮罩都按主要形态实现；玻璃边缘弯曲用 Canvas 拉伸近似，不是 WebGL 逐像素折射。</span></div>
+            <div class="verify-item"><span class="verify-mark">✓</span><span><strong>冲击波</strong>：只在半调、去噪、细胞绽放触发；光晕已裁剪到已显影图片，不会点亮点阵。</span></div>
+            <div class="verify-item"><span class="verify-mark approx">≈</span><span><strong>白线</strong>：所有揭示都有自己的前沿线；复杂前沿用几何近似，平面前沿白线不带色。</span></div>
+            <div class="verify-item"><span class="verify-mark">✓</span><span><strong>图片比例</strong>：图片按各自宽高画在卡片内，不再强制统一 600×772。</span></div>
+            <div class="verify-item"><span class="verify-mark approx">≈</span><span><strong>性能</strong>：完成后停止重绘、离屏不绘制；60fps 手机实测尚未做。</span></div>
+            <div class="verify-item"><span class="verify-mark approx">≈</span><span><strong>生产落地</strong>：产品代码建议 WebGL 2 两 Pass；本预览是 Canvas 2D 近似，不用于逐像素验收。</span></div>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <div class="scrim" id="scrim"></div>
+  <aside class="settings is-open" id="settings" aria-label="动效参数面板">
+    <div class="settings-head">
+      <div>
+        <h3>动效参数</h3>
+        <p>开发预览 · 数值来自演示，可实时改</p>
+      </div>
+      <button class="close-btn" id="closeSettings" type="button" aria-label="关闭参数面板">×</button>
+    </div>
+    <div class="settings-body">
+      <div class="dev-note">双击某一行恢复该参数默认值；“重置当前点阵”恢复这一组全部参数。生产环境建议仅开发态显示。</div>
+      <div class="current-pattern">当前编辑：<strong id="currentPatternName">fBm 呼吸</strong></div>
+      <div id="sliders"></div>
+      <label class="reduced-row">
+        <span>减弱动态（无呼吸 / 无弯曲色散，200ms 淡入）</span>
+        <button class="switch" id="reducedToggle" type="button" aria-label="切换减弱动态"></button>
+      </label>
+    </div>
+    <div class="settings-footer">
+      <button class="reset-btn" id="resetBtn" hidden type="button">重置当前点阵</button>
+    </div>
+  </aside>
+
+  <script>
+    const PATTERNS = [
+      { id: "ripple", name: "涟漪", full: "涟漪", defaultReveal: 0 },
+      { id: "fbm", name: "fBm 呼吸", full: "fBm 呼吸", defaultReveal: 1 },
+      { id: "helix", name: "双螺旋", full: "双螺旋", defaultReveal: 2 },
+      { id: "grain", name: "静态颗粒", full: "静态颗粒", defaultReveal: 3 },
+      { id: "spiral", name: "螺旋臂", full: "螺旋臂", defaultReveal: 4 },
+      { id: "warp", name: "域扭曲", full: "域扭曲", defaultReveal: 5 },
+      { id: "plasma", name: "正弦等离", full: "正弦等离子", defaultReveal: 6 },
+      { id: "band", name: "光带", full: "光带", defaultReveal: 7 },
+      { id: "snow", name: "雪花", full: "雪花", defaultReveal: 8 }
+    ];
+
+    const REVEALS = [
+      { id: "fisheye", name: "鱼眼" },
+      { id: "halftone", name: "半调" },
+      { id: "unzip", name: "拉开" },
+      { id: "denoise", name: "去噪" },
+      { id: "spiral", name: "旋擦" },
+      { id: "dissolve", name: "噪点溶解" },
+      { id: "interference", name: "干涉擦除" },
+      { id: "stream", name: "流式下传" },
+      { id: "cells", name: "细胞绽放" }
+    ];
+
+    const ARRIVAL_DELAYS = [0, 560, 220, 820, 380, 1040, 120, 700, 300];
+    const SHOCK_REVEALS = new Set(["halftone", "denoise", "cells"]);
+
+    const FIELDS = [
+      { key: "breathing", label: "呼吸速度", min: 0, max: 300, step: 1, unit: "%" },
+      { key: "reveal", label: "入场时长", min: 400, max: 3000, step: 10, unit: "ms" },
+      { key: "pitch", label: "点距", min: 12, max: 36, step: 1, unit: "px" },
+      { key: "dot", label: "点大小", min: 5, max: 30, step: 1, unit: "%" },
+      { key: "scale", label: "噪声尺度", min: 80, max: 360, step: 5, unit: "px" },
+      { key: "zoom", label: "放大进入", min: 0, max: 30, step: 1, unit: "%" },
+      { key: "blur", label: "柔焦进入", min: 0, max: 100, step: 1, unit: "%" },
+      { key: "dispersion", label: "色散", min: 0, max: 100, step: 1, unit: "%" },
+      { key: "bend", label: "边缘弯曲", min: 0, max: 20, step: 1, unit: "px" },
+      { key: "edgeGlow", label: "边缘光", min: 0, max: 100, step: 1, unit: "%", darkOnly: true },
+      { key: "dotGlow", label: "点光晕", min: 0, max: 100, step: 1, unit: "%", darkOnly: true },
+      { key: "theme", label: "主题", type: "theme" }
+    ];
+
+    const BASE_DEFAULTS = {
+      breathing: 100,
+      reveal: 1400,
+      pitch: 20,
+      dot: 15,
+      scale: 180,
+      zoom: 10,
+      blur: 50,
+      dispersion: 30,
+      bend: 6,
+      edgeGlow: 30,
+      dotGlow: 40,
+      theme: "auto"
+    };
+
+    const OVERRIDES = {
+      fbm: { reveal: 1600, zoom: 8, blur: 30, bend: 8 },
+      warp: { scale: 220, breathing: 120, reveal: 1600, blur: 70 },
+      snow: { pitch: 15, dot: 14, reveal: 1800, dispersion: 35, bend: 8 },
+      ripple: { breathing: 90, reveal: 1600, zoom: 6, dispersion: 35 },
+      band: { breathing: 110, reveal: 1300, zoom: 8, bend: 8 },
+      plasma: { scale: 200, reveal: 1600 },
+      helix: { pitch: 18, breathing: 110, dispersion: 25 },
+      grain: { pitch: 16, dot: 13, reveal: 1800, zoom: 12, blur: 30, dispersion: 25, bend: 8 },
+      spiral: { breathing: 120, reveal: 1500, dispersion: 35 }
+    };
+
+    const clone = (value) => JSON.parse(JSON.stringify(value));
+    const defaultsByPattern = Object.fromEntries(
+      PATTERNS.map((pattern) => [pattern.id, { ...BASE_DEFAULTS, ...(OVERRIDES[pattern.id] || {}) }])
+    );
+    const settingsByPattern = clone(defaultsByPattern);
+    const pairSelections = Object.fromEntries(PATTERNS.map((pattern) => [pattern.id, pattern.defaultReveal]));
+    let currentPattern = "fbm";
+    let reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    let cards = [];
+    let rafId = null;
+
+    const $ = (selector) => document.querySelector(selector);
+    const clamp = (value, min = 0, max = 1) => Math.min(max, Math.max(min, value));
+    const mix = (a, b, amount) => a + (b - a) * amount;
+    const smoothstep = (edge0, edge1, value) => {
+      const x = clamp((value - edge0) / (edge1 - edge0));
+      return x * x * (3 - 2 * x);
+    };
+    const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+    function cubicBezier(x1, y1, x2, y2) {
+      return (value) => {
+        let low = 0;
+        let high = 1;
+        let parameter = value;
+        for (let index = 0; index < 9; index += 1) {
+          const inverse = 1 - parameter;
+          const x = 3 * inverse * inverse * parameter * x1 + 3 * inverse * parameter * parameter * x2 + parameter * parameter * parameter;
+          if (x < value) low = parameter;
+          else high = parameter;
+          parameter = (low + high) / 2;
+        }
+        const inverse = 1 - parameter;
+        return 3 * inverse * inverse * parameter * y1 + 3 * inverse * parameter * parameter * y2 + parameter * parameter * parameter;
+      };
+    }
+
+    const EASE_REVEAL = cubicBezier(0.16, 1, 0.3, 1);
+
+    function hash2(x, y, seed = 0) {
+      const value = Math.sin(x * 127.1 + y * 311.7 + seed * 74.7) * 43758.5453123;
+      return value - Math.floor(value);
+    }
+
+    function noise2(x, y, seed = 0) {
+      const ix = Math.floor(x);
+      const iy = Math.floor(y);
+      const fx = smoothstep(0, 1, x - ix);
+      const fy = smoothstep(0, 1, y - iy);
+      return mix(
+        mix(hash2(ix, iy, seed), hash2(ix + 1, iy, seed), fx),
+        mix(hash2(ix, iy + 1, seed), hash2(ix + 1, iy + 1, seed), fx),
+        fy
+      );
+    }
+
+    function fbm2(x, y, time, seed = 0) {
+      let amplitude = 0.5;
+      let frequency = 1;
+      let total = 0;
+      let norm = 0;
+      for (let octave = 0; octave < 4; octave += 1) {
+        total += amplitude * noise2(x * frequency + time * 0.32 * frequency, y * frequency - time * 0.18 * frequency, seed + octave);
+        norm += amplitude;
+        amplitude *= 0.5;
+        frequency *= 2;
+      }
+      return total / norm;
+    }
+
+    function roundedRectPath(context, x, y, width, height, radius) {
+      const r = Math.min(radius, width / 2, height / 2);
+      context.beginPath();
+      context.moveTo(x + r, y);
+      context.lineTo(x + width - r, y);
+      context.quadraticCurveTo(x + width, y, x + width, y + r);
+      context.lineTo(x + width, y + height - r);
+      context.quadraticCurveTo(x + width, y + height, x + width - r, y + height);
+      context.lineTo(x + r, y + height);
+      context.quadraticCurveTo(x, y + height, x, y + height - r);
+      context.lineTo(x, y + r);
+      context.quadraticCurveTo(x, y, x + r, y);
+      context.closePath();
+    }
+
+    function getSettings(patternId) {
+      return settingsByPattern[patternId];
+    }
+
+    function isDark() {
+      const value = settingsByPattern[currentPattern].theme;
+      if (value === "auto") return window.matchMedia("(prefers-color-scheme: dark)").matches;
+      return value === "dark";
+    }
+
+    function applyTheme() {
+      const value = settingsByPattern[currentPattern].theme;
+      const resolved = value === "auto"
+        ? (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light")
+        : value;
+      document.documentElement.dataset.theme = resolved;
+      const label = value === "auto" ? "自动" : value === "dark" ? "深色" : "浅色";
+      $("#themeTop span").textContent = `主题：${label}`;
+    }
+
+    function buildArt(index) {
+      const canvas = document.createElement("canvas");
+      canvas.width = 600;
+      canvas.height = 772;
+      const context = canvas.getContext("2d");
+      const palettes = [
+        ["#16324f", "#59c3ff", "#f6d365"],
+        ["#3a1c4a", "#d67cff", "#ffd1dc"],
+        ["#123b35", "#6ee7b7", "#f0fdf4"],
+        ["#4a1f1f", "#ff9a76", "#ffe0b2"],
+        ["#1b2559", "#6d8cff", "#c7d2fe"],
+        ["#332211", "#e0a458", "#fff3c4"],
+        ["#0f3d46", "#48cae4", "#cbf3f0"],
+        ["#2b1b3d", "#a78bfa", "#fbcfe8"],
+        ["#173a2a", "#7ac74f", "#e9f7ca"]
+      ];
+      const palette = palettes[index % palettes.length];
+      const gradient = context.createLinearGradient(0, 0, 600, 772);
+      gradient.addColorStop(0, palette[0]);
+      gradient.addColorStop(0.62, palette[1]);
+      gradient.addColorStop(1, palette[2]);
+      context.fillStyle = gradient;
+      context.fillRect(0, 0, 600, 772);
+
+      context.globalAlpha = 0.22;
+      context.strokeStyle = "white";
+      context.lineWidth = 1;
+      for (let position = -700; position < 900; position += 34) {
+        context.beginPath();
+        context.moveTo(position, 0);
+        context.lineTo(position + 520, 772);
+        context.stroke();
+      }
+      context.globalAlpha = 1;
+
+      const rings = 5 + (index % 3);
+      for (let ring = 0; ring < rings; ring += 1) {
+        context.beginPath();
+        context.arc(300 + Math.sin(index + ring) * 80, 330 + Math.cos(index * 1.7 + ring) * 90, 46 + ring * 38, 0, Math.PI * 2);
+        context.strokeStyle = `rgba(255,255,255,${0.42 - ring * 0.055})`;
+        context.lineWidth = 2 + ring * 0.6;
+        context.stroke();
+      }
+
+      context.beginPath();
+      context.moveTo(0, 540 + index * 12);
+      context.bezierCurveTo(160, 430, 390, 660, 600, 500);
+      context.strokeStyle = "rgba(255,255,255,.7)";
+      context.lineWidth = 22;
+      context.stroke();
+
+      context.fillStyle = "rgba(255,255,255,.86)";
+      context.font = "600 22px Inter, sans-serif";
+      context.fillText(`ARRIVAL / 0${index + 1}`, 38, 704);
+      context.font = "400 14px Inter, sans-serif";
+      context.fillStyle = "rgba(255,255,255,.7)";
+      context.fillText("GENERATED SAMPLE", 38, 730);
+      return canvas.toDataURL("image/png");
+    }
+
+    const IMAGE_URLS = Array.from({ length: 9 }, (_, index) => buildArt(index));
+
+    async function loadImage(url) {
+      const image = new Image();
+      image.src = url;
+      await image.decode();
+      return image;
+    }
+
+    function patternValue(patternId, px, py, width, height, time, settings, column, row) {
+      const scale = settings.scale;
+      const noise = fbm2(px / scale, py / scale, time);
+      if (patternId === "ripple") {
+        const radius = Math.hypot(px, py) / scale;
+        const wave = 0.5 + 0.5 * Math.sin(radius * 5.2 * Math.PI / 2 - 2.6 * time);
+        return smoothstep(0.15, 0.85, mix(noise, wave, 0.6) * (0.55 + 0.6 * noise));
+      }
+      if (patternId === "fbm") return smoothstep(0.28, 0.74, noise);
+      if (patternId === "helix") {
+        const unit = height / 306;
+        const x = px / unit;
+        const y = py / unit;
+        const phase = x / 44 - 1.8 * time;
+        const top = Math.abs(y - 72 * Math.sin(phase));
+        const bottom = Math.abs(y + 72 * Math.sin(phase));
+        const near = (Math.cos(phase) + 1) / 2;
+        const strandA = Math.exp(-(top * top) / 200) * (0.55 + 0.45 * near);
+        const strandB = Math.exp(-(bottom * bottom) / 200) * (0.9 - 0.35 * near);
+        const pairs = column % 2 === 0 ? Math.exp(-(y * y) / 180) * Math.abs(Math.sin(phase)) * 0.32 : 0;
+        return clamp(Math.max(strandA, strandB, pairs) + noise * 0.14);
+      }
+      if (patternId === "grain") {
+        const phase = time * 2.5 + hash2(column, row, 9) * 4;
+        const step = Math.floor(phase);
+        const grain = mix(hash2(column, row, step), hash2(column, row, step + 1), smoothstep(0, 1, phase - step));
+        return smoothstep(0.2, 0.86, mix(noise, grain, 0.42));
+      }
+      if (patternId === "spiral") {
+        const theta = Math.atan2(py, px);
+        const radius = Math.hypot(px, py) / scale;
+        const arm = 0.5 + 0.5 * Math.sin(3 * theta + 5.5 * radius - 2.2 * time);
+        return smoothstep(0.12, 0.85, mix(noise, arm, 0.55) * (0.6 + 0.5 * noise));
+      }
+      if (patternId === "warp") {
+        const qx = px / scale;
+        const qy = py / scale;
+        const driftX = 0.22 * time;
+        const driftY = -0.1 * time;
+        const warpX = fbm2(qx * 1.1 + driftX, qy * 1.1 + driftY, time, 2);
+        const warpY = fbm2(qx * 1.1 + driftX + 5.2, qy * 1.1 + driftY + 5.2, time, 5);
+        return smoothstep(0.34, 0.7, fbm2(qx + 4 * (warpX - 0.5) + 1.6 * driftX, qy + 4 * (warpY - 0.5) + 1.6 * driftY, time, 8));
+      }
+      if (patternId === "plasma") {
+        const x = px / scale;
+        const y = py / scale;
+        const radius = Math.hypot(x, y);
+        const sum = Math.sin(2.6 * x + 0.9 * time) + Math.sin(3.1 * y - 1.1 * time) + Math.sin(2.2 * (x + y) + 0.7 * time) + Math.sin(4.4 * radius - 1.5 * time);
+        return smoothstep(0.2, 0.8, mix(0.5 + 0.125 * sum, noise, 0.35));
+      }
+      if (patternId === "band") {
+        const diagonal = (px + py * 0.7) / scale;
+        const center = Math.sin(time * Math.PI * 2 / 3.3) * 1.4;
+        const band = Math.exp(-Math.pow((diagonal - center) / 0.15, 2) / 2);
+        return clamp(band * 0.85 + noise * 0.5);
+      }
+      if (patternId === "snow") {
+        const z = Math.max(0.27 * height, 11 * settings.pitch);
+        const columns = Math.max(2, Math.ceil(width / z));
+        const rows = Math.max(2, Math.ceil(height / z));
+        let best = 0;
+        for (let flakeRow = -1; flakeRow <= rows; flakeRow += 1) {
+          for (let flakeColumn = -1; flakeColumn <= columns; flakeColumn += 1) {
+            const seed = hash2(flakeColumn, flakeRow, 3);
+            const centerX = (flakeColumn + 0.5) * z + Math.sin(time * 0.8 + seed * 9) * z * 0.08;
+            const fall = (seed * height + time * 18) % (height + z);
+            const centerY = fall - z * 0.5;
+            const dx = px - (centerX - width / 2);
+            const dy = py - (centerY - height / 2);
+            const radius = Math.hypot(dx, dy);
+            const armLength = z * (0.37 + seed * 0.13);
+            if (radius > armLength * 1.35) continue;
+            const angle = Math.atan2(dy, dx) + time * 0.16 + seed * 4;
+            const folded = Math.abs(((angle % (Math.PI / 3)) + Math.PI / 3) % (Math.PI / 3) - Math.PI / 6);
+            const armDistance = radius * Math.sin(folded);
+            const armAlong = radius * Math.cos(folded);
+            let flake = 0;
+            if (armAlong > 0 && armAlong < armLength) flake = Math.exp(-Math.pow(armDistance / (settings.pitch * 0.5), 2));
+            const branchCenter = armLength * 0.52;
+            const branchAlong = Math.abs(armAlong - branchCenter);
+            if (branchAlong < armLength * 0.26) {
+              const branchDistance = Math.abs(armDistance - branchAlong * 0.7);
+              flake = Math.max(flake, Math.exp(-Math.pow(branchDistance / (settings.pitch * 0.45), 2)));
+            }
+            best = Math.max(best, flake);
+          }
+        }
+        const grainCell = 0.4 * z;
+        const grainX = Math.floor((px + width / 2) / grainCell);
+        const grainY = Math.floor((py + height / 2 + time * 36) / grainCell);
+        const snowGrain = hash2(grainX, grainY, 7) > 0.72 ? 0.35 + hash2(grainX, grainY, 11) * 0.25 : 0;
+        return clamp(best + snowGrain + noise * 0.12);
+      }
+      return noise;
+    }
+
+    function drawEdgeGlow(context, width, height, time, settings, alpha, dark) {
+      if (!dark || alpha <= 0 || settings.edgeGlow <= 0) return;
+      const strength = settings.edgeGlow / 100;
+      const outerBreath = 0.5 + 0.5 * Math.sin(time * Math.PI * 2 / 2.4);
+      const innerBreath = 0.5 - 0.5 * Math.sin(time * Math.PI * 2 / 3.7);
+      context.save();
+      roundedRectPath(context, 0.5, 0.5, width - 1, height - 1, 14);
+      context.strokeStyle = `rgba(150,185,255,${alpha * strength * (0.08 + outerBreath * 0.16)})`;
+      context.lineWidth = 24;
+      context.shadowColor = "rgba(120,160,255,.65)";
+      context.shadowBlur = 22;
+      context.stroke();
+      context.shadowBlur = 0;
+      context.strokeStyle = `rgba(226,238,255,${alpha * strength * (0.18 + outerBreath * 0.22)})`;
+      context.lineWidth = 1.2;
+      context.stroke();
+
+      const cx = width / 2;
+      const cy = height / 2;
+      const radius = Math.min(width, height) * 0.55;
+      for (let arc = 0; arc < 2; arc += 1) {
+        const start = time * Math.PI * 2 / 8 + arc * Math.PI;
+        context.beginPath();
+        context.arc(cx, cy, radius, start, start + 0.52);
+        context.strokeStyle = `rgba(210,225,255,${alpha * strength * 0.5 * outerBreath})`;
+        context.lineWidth = 2;
+        context.stroke();
+      }
+
+      roundedRectPath(context, 7, 7, width - 14, height - 14, 10);
+      context.strokeStyle = `rgba(180,205,255,${alpha * strength * (0.06 + innerBreath * 0.14)})`;
+      context.lineWidth = 7;
+      context.shadowColor = "rgba(170,195,255,.5)";
+      context.shadowBlur = 12;
+      context.stroke();
+      context.shadowBlur = 0;
+      for (let arc = 0; arc < 3; arc += 1) {
+        const start = -time * Math.PI * 2 / 11 + arc * Math.PI * 2 / 3;
+        context.beginPath();
+        context.arc(cx, cy, radius * 0.92, start, start + 0.38);
+        context.strokeStyle = `rgba(205,220,255,${alpha * strength * 0.32 * innerBreath})`;
+        context.lineWidth = 1.6;
+        context.stroke();
+      }
+      context.restore();
+    }
+
+    function drawImageCover(context, image, width, height, zoom = 1, blur = 0) {
+      const drawWidth = width * zoom;
+      const drawHeight = height * zoom;
+      context.save();
+      if (blur > 0.05) context.filter = `blur(${blur}px)`;
+      context.drawImage(image, (width - drawWidth) / 2, (height - drawHeight) / 2, drawWidth, drawHeight);
+      context.restore();
+    }
+
+    function ensureTinted(card, image, width, height) {
+      if (card.tinted && card.tinted.width === width && card.tinted.height === height) return card.tinted;
+      const make = (color) => {
+        const layer = document.createElement("canvas");
+        layer.width = width;
+        layer.height = height;
+        const context = layer.getContext("2d");
+        context.drawImage(image, 0, 0, width, height);
+        context.globalCompositeOperation = "source-atop";
+        context.fillStyle = color;
+        context.fillRect(0, 0, width, height);
+        return layer;
+      };
+      card.tinted = { width, height, red: make("#ff3b30"), blue: make("#2f7bff") };
+      return card.tinted;
+    }
+
+    function drawEdgeBendAndSplit(context, card, image, width, height, revealProgress, settings, dark) {
+      if (reducedMotion || revealProgress >= 1) return;
+      const bend = settings.bend * Math.pow(1 - revealProgress, 0.7);
+      const inset = 26;
+      if (bend > 0.1) {
+        context.save();
+        context.globalAlpha = 0.42;
+        context.drawImage(image, bend, 0, inset, height, 0, 0, inset + bend * 0.4, height);
+        context.drawImage(image, width - inset - bend, 0, inset, height, width - inset - bend * 0.4, 0, inset + bend * 0.4, height);
+        context.drawImage(image, 0, bend, width, inset, 0, 0, width, inset + bend * 0.4);
+        context.drawImage(image, 0, height - inset - bend, width, inset, 0, height - inset - bend * 0.4, width, inset + bend * 0.4);
+        context.restore();
+      }
+      if (settings.dispersion <= 0) return;
+      const amount = Math.max(0.6, (settings.dispersion / 100) * settings.pitch * 0.18 * (1 - revealProgress * 0.5));
+      const tinted = ensureTinted(card, image, width, height);
+      context.save();
+      context.globalAlpha = 0.12 * (settings.dispersion / 100);
+      context.globalCompositeOperation = dark ? "screen" : "source-over";
+      context.beginPath();
+      context.rect(0, 0, width, inset);
+      context.rect(0, height - inset, width, inset);
+      context.rect(0, 0, inset, height);
+      context.rect(width - inset, 0, inset, height);
+      context.clip();
+      context.drawImage(tinted.red, amount, 0, width, height);
+      context.drawImage(tinted.blue, -amount, 0, width, height);
+      context.restore();
+    }
+
+    function drawShockwave(context, card, width, height, revealProgress, settings, dark) {
+      if (reducedMotion || !SHOCK_REVEALS.has(settings.revealId)) return;
+      const amplitude = smoothstep(0, 0.08, revealProgress) * (1 - smoothstep(0.55, 1, revealProgress));
+      if (amplitude <= 0.001) return;
+      const halfDiagonal = Math.hypot(width, height) / 2;
+      const ringRadius = 1.25 * halfDiagonal * clamp(revealProgress / 0.82);
+      const ringWidth = 0.12 * halfDiagonal;
+      const colors = ["#508CFF", "#A06EFF", "#FF6EB4", "#FFBE8C"];
+      context.save();
+      clipRevealedRegion(context, width, height, revealProgress, settings, card);
+      context.globalCompositeOperation = dark ? "screen" : "source-over";
+      context.globalAlpha = amplitude * (dark ? 0.16 : 0.12);
+      colors.forEach((color, index) => {
+        context.beginPath();
+        context.arc(width / 2, height / 2, ringRadius - ringWidth / 2 + (index + 0.5) * ringWidth / colors.length, 0, Math.PI * 2);
+        context.strokeStyle = color;
+        context.lineWidth = ringWidth / colors.length + 2;
+        context.stroke();
+      });
+      context.restore();
+    }
+
+    function clipRevealedRegion(context, width, height, progress, settings, card) {
+      context.beginPath();
+      if (settings.revealId === "fisheye") {
+        const radius = Math.max(0, (1.3 * progress - 0.1) * Math.hypot(width, height) / 2);
+        context.arc(width / 2, height / 2, radius, 0, Math.PI * 2);
+      } else if (settings.revealId === "unzip") {
+        const open = progress * (height / 2 + 30);
+        const wave = reducedMotion ? 0 : 22 * (1 - progress);
+        for (let x = 0; x <= width; x += 4) {
+          const y = height / 2 - open + wave * Math.sin((x - width / 2) / 44 - 1.8 * card.breathTime);
+          if (x === 0) context.moveTo(x, y);
+          else context.lineTo(x, y);
+        }
+        for (let x = width; x >= 0; x -= 4) {
+          const y = height / 2 + open + wave * Math.sin((x - width / 2) / 44 - 1.8 * card.breathTime);
+          context.lineTo(x, y);
+        }
+        context.closePath();
+      } else if (settings.revealId === "spiral") {
+        const threshold = 1.12 * progress - 0.06;
+        const halfDiagonal = Math.hypot(width, height) / 2;
+        context.moveTo(width / 2, height / 2);
+        for (let angle = 0; angle <= Math.PI * 2 + 0.05; angle += 0.045) {
+          const allowed = clamp((threshold - 0.28 * angle / (Math.PI * 2)) / 0.72);
+          const radius = allowed * halfDiagonal * 1.05;
+          context.lineTo(width / 2 + Math.cos(angle) * radius, height / 2 + Math.sin(angle) * radius);
+        }
+        context.closePath();
+      } else if (settings.revealId === "stream") {
+        context.rect(0, 0, width, clamp((1.22 * progress - 0.06) * height, 0, height));
+      } else if (settings.revealId === "cells") {
+        const cells = ensureCells(card, width, height).list;
+        cells.forEach((cell) => {
+          const local = clamp((progress - cell.start * 0.55) / (1 - cell.start * 0.55));
+          if (local <= 0) return;
+          context.moveTo(cell.x * width + cell.radius * local, cell.y * height);
+          context.arc(cell.x * width, cell.y * height, cell.radius * local, 0, Math.PI * 2);
+        });
+      } else {
+        context.rect(0, 0, width, height);
+      }
+      context.clip();
+    }
+
+    function drawFrontLine(context, card, width, height, progress, settings, dark) {
+      if (progress >= 1 || reducedMotion) return;
+      const alpha = (dark ? 0.55 : 0.22) * (1 - smoothstep(0.85, 1, progress));
+      context.save();
+      context.strokeStyle = `rgba(255,255,255,${alpha})`;
+      context.lineWidth = 1;
+      if (settings.revealId === "fisheye") {
+        const radius = Math.max(0, (1.3 * progress - 0.1) * Math.hypot(width, height) / 2);
+        context.beginPath();
+        context.arc(width / 2, height / 2, radius, 0, Math.PI * 2);
+        context.stroke();
+      } else if (settings.revealId === "unzip") {
+        const open = progress * (height / 2 + 30);
+        const wave = 22 * (1 - progress);
+        for (const side of [-1, 1]) {
+          context.beginPath();
+          for (let x = 0; x <= width; x += 4) {
+            const y = height / 2 + side * open + wave * Math.sin((x - width / 2) / 44 - 1.8 * card.breathTime);
+            if (x === 0) context.moveTo(x, y);
+            else context.lineTo(x, y);
+          }
+          context.stroke();
+        }
+      } else if (settings.revealId === "stream") {
+        const front = clamp((1.22 * progress - 0.06) * height, 0, height);
+        context.beginPath();
+        context.moveTo(0, front);
+        context.lineTo(width, front);
+        context.stroke();
+      } else if (settings.revealId === "spiral") {
+        const threshold = 1.12 * progress - 0.06;
+        const halfDiagonal = Math.hypot(width, height) / 2;
+        context.beginPath();
+        for (let angle = 0; angle <= Math.PI * 2 + 0.05; angle += 0.045) {
+          const allowed = clamp((threshold - 0.28 * angle / (Math.PI * 2)) / 0.72);
+          const radius = Math.max(0, (1.3 * allowed - 0.1) * halfDiagonal);
+          const px = width / 2 + Math.cos(angle) * radius;
+          const py = height / 2 + Math.sin(angle) * radius;
+          if (angle === 0) context.moveTo(px, py);
+          else context.lineTo(px, py);
+        }
+        context.stroke();
+      } else if (settings.revealId === "dissolve" || settings.revealId === "interference") {
+        const threshold = settings.revealId === "dissolve" ? 1.3 * progress - 0.15 : 1.25 * progress - 0.1;
+        const maskData = settings.revealId === "dissolve" ? ensureNoiseMask(card, width, height) : ensureInterferenceMask(card, width, height);
+        const maskWidth = maskData.canvas.width;
+        const maskHeight = maskData.canvas.height;
+        context.beginPath();
+        for (let y = 0; y < maskHeight; y += 2) {
+          for (let x = 0; x < maskWidth; x += 2) {
+            let value;
+            if (settings.revealId === "dissolve") {
+              value = maskData.values[y * maskWidth + x];
+            } else {
+              const sx = x / maskWidth * width / settings.scale;
+              const sy = y / maskHeight * height / settings.scale;
+              const radius = Math.hypot(sx, sy);
+              const sum = Math.sin(2.6 * sx + 0.9 * card.breathTime) + Math.sin(3.1 * sy - 1.1 * card.breathTime) + Math.sin(2.2 * (sx + sy) + 0.7 * card.breathTime) + Math.sin(4.4 * radius - 1.5 * card.breathTime);
+              value = 0.5 + 0.125 * sum;
+            }
+            if (Math.abs(value - threshold) > 0.055) continue;
+            const px = (x + 0.5) / maskWidth * width;
+            const py = (y + 0.5) / maskHeight * height;
+            context.moveTo(px + 1.5, py);
+            context.arc(px, py, 1.5, 0, Math.PI * 2);
+          }
+        }
+        context.stroke();
+      } else if (settings.revealId === "cells") {
+        const cells = ensureCells(card, width, height);
+        cells.forEach((cell) => {
+          const local = clamp((progress - cell.start * 0.55) / (1 - cell.start * 0.55));
+          if (local <= 0 || local >= 1) return;
+          context.beginPath();
+          context.arc(cell.x * width, cell.y * height, cell.radius * local, 0, Math.PI * 2);
+          context.stroke();
+        });
+      }
+      context.restore();
+    }
+
+    function ensureHalftoneColors(card, image, width, height, pitch) {
+      const columns = Math.max(1, Math.ceil(width / pitch));
+      const rows = Math.max(1, Math.ceil(height / pitch));
+      if (card.halftone && card.halftone.columns === columns && card.halftone.rows === rows) return card.halftone;
+      const canvas = document.createElement("canvas");
+      canvas.width = columns;
+      canvas.height = rows;
+      const context = canvas.getContext("2d", { willReadFrequently: true });
+      context.drawImage(image, 0, 0, columns, rows);
+      card.halftone = { columns, rows, data: context.getImageData(0, 0, columns, rows).data };
+      return card.halftone;
+    }
+
+    function ensureNoiseMask(card, width, height) {
+      const maskWidth = Math.max(2, Math.ceil(width / 2));
+      const maskHeight = Math.max(2, Math.ceil(height / 2));
+      if (card.noiseMask && card.noiseMask.width === maskWidth && card.noiseMask.height === maskHeight) return card.noiseMask;
+      const canvas = document.createElement("canvas");
+      canvas.width = maskWidth;
+      canvas.height = maskHeight;
+      const values = new Float32Array(maskWidth * maskHeight);
+      for (let y = 0; y < maskHeight; y += 1) {
+        for (let x = 0; x < maskWidth; x += 1) {
+          values[y * maskWidth + x] = fbm2(x / maskWidth * 3.2, y / maskHeight * 3.2, 0, 21);
+        }
+      }
+      card.noiseMask = { canvas, values };
+      return card.noiseMask;
+    }
+
+    function ensureInterferenceMask(card, width, height) {
+      const maskWidth = Math.max(2, Math.ceil(width / 2));
+      const maskHeight = Math.max(2, Math.ceil(height / 2));
+      if (!card.interferenceMask || card.interferenceMask.width !== maskWidth || card.interferenceMask.height !== maskHeight) {
+        const canvas = document.createElement("canvas");
+        canvas.width = maskWidth;
+        canvas.height = maskHeight;
+        card.interferenceMask = { canvas, context: canvas.getContext("2d"), image: null };
+      }
+      return card.interferenceMask;
+    }
+
+    function ensureCells(card, width, height) {
+      if (card.cells && card.cells.width === width && card.cells.height === height) return card.cells;
+      const cellSize = height * 0.2;
+      const columns = Math.max(2, Math.round(width / cellSize));
+      const rows = Math.max(2, Math.round(height / cellSize));
+      const cells = [];
+      for (let row = 0; row < rows; row += 1) {
+        for (let column = 0; column < columns; column += 1) {
+          const seed = hash2(column, row, 31);
+          cells.push({
+            x: clamp((column + 0.15 + hash2(column, row, 32) * 0.7) / columns, 0.02, 0.98),
+            y: clamp((row + 0.15 + hash2(column, row, 33) * 0.7) / rows, 0.02, 0.98),
+            radius: Math.hypot(width, height) * (0.22 + seed * 0.08),
+            start: hash2(column, row, 34)
+          });
+        }
+      }
+      card.cells = { width, height, list: cells };
+      return card.cells;
+    }
+
+    function drawTemporaryImage(card, image, width, height, maskPainter, zoom, blur) {
+      const temporary = card.temporary || (card.temporary = document.createElement("canvas"));
+      if (temporary.width !== width || temporary.height !== height) {
+        temporary.width = width;
+        temporary.height = height;
+      }
+      const context = temporary.getContext("2d");
+      context.clearRect(0, 0, width, height);
+      drawImageCover(context, image, width, height, zoom, blur);
+      context.globalCompositeOperation = "destination-in";
+      maskPainter(context);
+      context.globalCompositeOperation = "source-over";
+      return temporary;
+    }
+
+    function drawReveal(context, card, image, width, height, revealProgress, settings, dark) {
+      const zoom = reducedMotion ? 1 : 1 + (settings.zoom / 100) * (1 - revealProgress);
+      const blur = reducedMotion ? 0 : (settings.blur / 100) * 3 * Math.pow(1 - revealProgress, 0.8);
+      const revealId = settings.revealId;
+
+      if (revealId === "fisheye") {
+        const radius = Math.max(0.1, (1.3 * revealProgress - 0.1) * Math.hypot(width, height) / 2);
+        context.save();
+        context.beginPath();
+        context.arc(width / 2, height / 2, radius, 0, Math.PI * 2);
+        context.clip();
+        drawImageCover(context, image, width, height, zoom, blur);
+        const bulge = reducedMotion ? 0 : 0.5 * (1 - revealProgress);
+        if (bulge > 0.01) {
+          context.globalAlpha = bulge * 0.32;
+          context.drawImage(image, width * 0.2, height * 0.2, width * 0.6, height * 0.6, width * 0.2 - bulge * 26, height * 0.2 - bulge * 26, width * 0.6 + bulge * 52, height * 0.6 + bulge * 52);
+        }
+        context.globalAlpha = 1;
+        drawEdgeBendAndSplit(context, card, image, width, height, revealProgress, settings, dark);
+        context.restore();
+      } else if (revealId === "halftone") {
+        const colors = ensureHalftoneColors(card, image, width, height, settings.pitch);
+        const cellWidth = width / colors.columns;
+        const cellHeight = height / colors.rows;
+        const grow = clamp(revealProgress * 1.55);
+        context.save();
+        for (let row = 0; row < colors.rows; row += 1) {
+          for (let column = 0; column < colors.columns; column += 1) {
+            const offset = (row * colors.columns + column) * 4;
+            const radius = Math.min(cellWidth, cellHeight) * 0.5 * grow;
+            context.beginPath();
+            context.arc((column + 0.5) * cellWidth, (row + 0.5) * cellHeight, radius, 0, Math.PI * 2);
+            context.fillStyle = `rgb(${colors.data[offset]},${colors.data[offset + 1]},${colors.data[offset + 2]})`;
+            context.fill();
+          }
+        }
+        if (revealProgress > 0.45) {
+          context.globalAlpha = smoothstep(0.45, 1, revealProgress);
+          const focusBlur = reducedMotion ? 0 : 4.5 * Math.pow(1 - revealProgress, 0.8);
+          drawImageCover(context, image, width, height, zoom, focusBlur);
+          drawEdgeBendAndSplit(context, card, image, width, height, revealProgress, settings, dark);
+          drawShockwave(context, card, width, height, revealProgress, settings, dark);
+        }
+        context.restore();
+      } else if (revealId === "unzip") {
+        const open = revealProgress * (height / 2 + 30);
+        const wave = reducedMotion ? 0 : 22 * (1 - revealProgress);
+        context.save();
+        context.beginPath();
+        for (let x = 0; x <= width; x += 4) {
+          const y = height / 2 - open + wave * Math.sin((x - width / 2) / 44 - 1.8 * card.breathTime);
+          if (x === 0) context.moveTo(x, y);
+          else context.lineTo(x, y);
+        }
+        for (let x = width; x >= 0; x -= 4) {
+          const y = height / 2 + open + wave * Math.sin((x - width / 2) / 44 - 1.8 * card.breathTime);
+          context.lineTo(x, y);
+        }
+        context.closePath();
+        context.clip();
+        drawImageCover(context, image, width, height, zoom, blur);
+        drawEdgeBendAndSplit(context, card, image, width, height, revealProgress, settings, dark);
+        context.restore();
+      } else if (revealId === "denoise") {
+        const coarseBlur = reducedMotion ? 0 : 6 * Math.pow(1 - revealProgress, 1.4);
+        drawImageCover(context, image, width, height, zoom, coarseBlur);
+        context.save();
+        context.globalAlpha = smoothstep(0.08, 0.96, revealProgress);
+        drawImageCover(context, image, width, height, zoom, 0);
+        context.restore();
+        if (!reducedMotion) {
+          const grainAlpha = 0.45 * Math.pow(1 - revealProgress, 2);
+          const frame = Math.floor(card.breathTime * 24);
+          context.fillStyle = `rgba(255,255,255,${grainAlpha})`;
+          for (let y = 0; y < height; y += 3) {
+            for (let x = 0; x < width; x += 3) {
+              if (hash2(x, y, frame) > 0.72) context.fillRect(x, y, 1.5, 1.5);
+            }
+          }
+        }
+        drawEdgeBendAndSplit(context, card, image, width, height, revealProgress, settings, dark);
+        drawShockwave(context, card, width, height, revealProgress, settings, dark);
+      } else if (revealId === "spiral") {
+        const threshold = 1.12 * revealProgress - 0.06;
+        const halfDiagonal = Math.hypot(width, height) / 2;
+        context.save();
+        context.beginPath();
+        context.moveTo(width / 2, height / 2);
+        for (let angle = 0; angle <= Math.PI * 2 + 0.05; angle += 0.045) {
+          const allowed = clamp((threshold - 0.28 * angle / (Math.PI * 2)) / 0.72);
+          const radius = allowed * halfDiagonal * 1.05;
+          context.lineTo(width / 2 + Math.cos(angle) * radius, height / 2 + Math.sin(angle) * radius);
+        }
+        context.closePath();
+        context.clip();
+        drawImageCover(context, image, width, height, zoom, blur);
+        drawEdgeBendAndSplit(context, card, image, width, height, revealProgress, settings, dark);
+        context.restore();
+      } else if (revealId === "dissolve" || revealId === "interference") {
+        const threshold = revealId === "dissolve" ? 1.3 * revealProgress - 0.15 : 1.25 * revealProgress - 0.1;
+        const maskData = revealId === "dissolve" ? ensureNoiseMask(card, width, height) : ensureInterferenceMask(card, width, height);
+        const mask = maskData.canvas;
+        const maskContext = mask.getContext("2d");
+        const pixels = maskData.image || maskContext.createImageData(mask.width, mask.height);
+        for (let y = 0; y < mask.height; y += 1) {
+          for (let x = 0; x < mask.width; x += 1) {
+            let value;
+            if (revealId === "dissolve") {
+              value = maskData.values[y * mask.width + x];
+            } else {
+              const sx = x / mask.width * width / settings.scale;
+              const sy = y / mask.height * height / settings.scale;
+              const radius = Math.hypot(sx, sy);
+              const sum = Math.sin(2.6 * sx + 0.9 * card.breathTime) + Math.sin(3.1 * sy - 1.1 * card.breathTime) + Math.sin(2.2 * (sx + sy) + 0.7 * card.breathTime) + Math.sin(4.4 * radius - 1.5 * card.breathTime);
+              value = 0.5 + 0.125 * sum;
+            }
+            const alpha = clamp((threshold - value + 0.03) / 0.06) * 255;
+            const offset = (y * mask.width + x) * 4;
+            pixels.data[offset] = 255;
+            pixels.data[offset + 1] = 255;
+            pixels.data[offset + 2] = 255;
+            pixels.data[offset + 3] = alpha;
+          }
+        }
+        maskContext.putImageData(pixels, 0, 0);
+        if (revealId === "interference") maskData.image = pixels;
+        const temporary = drawTemporaryImage(card, image, width, height, (maskContext) => maskContext.drawImage(mask, 0, 0, width, height), zoom, blur);
+        context.drawImage(temporary, 0, 0);
+        drawEdgeBendAndSplit(context, card, image, width, height, revealProgress, settings, dark);
+      } else if (revealId === "stream") {
+        const front = clamp((1.22 * revealProgress - 0.06) * height, 0, height);
+        if (front > 0) {
+          context.save();
+          context.beginPath();
+          context.rect(0, 0, width, front);
+          context.clip();
+          drawImageCover(context, image, width, height, zoom, blur);
+          context.restore();
+        }
+        const bandTop = front;
+        const bandBottom = Math.min(height, front + height * 0.16);
+        context.save();
+        context.imageSmoothingEnabled = false;
+        for (let y = bandTop; y < bandBottom; y += 3) {
+          const ratio = (y - bandTop) / Math.max(1, bandBottom - bandTop);
+          const block = Math.max(2, Math.round(mix(16, 2, ratio)));
+          for (let x = 0; x < width; x += block) {
+            context.drawImage(image, x, y, block, block, x, y, block, block);
+          }
+        }
+        context.restore();
+        drawEdgeBendAndSplit(context, card, image, width, height, revealProgress, settings, dark);
+      } else if (revealId === "cells") {
+        const cells = ensureCells(card, width, height).list;
+        const temporary = drawTemporaryImage(card, image, width, height, (maskContext) => {
+          maskContext.fillStyle = "white";
+          cells.forEach((cell) => {
+            const local = clamp((revealProgress - cell.start * 0.55) / (1 - cell.start * 0.55));
+            if (local <= 0) return;
+            maskContext.beginPath();
+            maskContext.arc(cell.x * width, cell.y * height, cell.radius * local, 0, Math.PI * 2);
+            maskContext.fill();
+          });
+        }, zoom, blur);
+        context.drawImage(temporary, 0, 0);
+        drawEdgeBendAndSplit(context, card, image, width, height, revealProgress, settings, dark);
+        drawShockwave(context, card, width, height, revealProgress, settings, dark);
+      }
+
+      drawFrontLine(context, card, width, height, revealProgress, settings, dark);
+    }
+
+    class MotionCard {
+      constructor(index, element) {
+        this.index = index;
+        this.element = element;
+        this.dots = element.querySelector(".dots-layer");
+        this.reveal = element.querySelector(".reveal-layer");
+        this.dotsContext = this.dots.getContext("2d");
+        this.revealContext = this.reveal.getContext("2d");
+        this.status = element.querySelector(".status-text");
+        this.sheen = element.querySelector(".status-sheen-text");
+        this.badge = element.querySelector(".card-badge");
+        this.arrivalBadge = element.querySelector(".arrival-badge");
+        this.retry = element.querySelector(".retry");
+        this.state = "idle";
+        this.visible = true;
+        this.image = null;
+        this.pattern = "fbm";
+        this.revealIndex = 1;
+        this.breathTime = 0;
+        this.lastBreathAt = 0;
+        this.revealStart = 0;
+        this.fastStart = 0;
+        this.requestStartedAt = 0;
+        this.loadingStartedAt = 0;
+        this.pendingStatus = false;
+        this.retry.addEventListener("click", () => this.retryRequest());
+      }
+
+      static setVisibility(card, visible) {
+        card.visible = visible;
+        if (visible) ensureLoop();
+      }
+
+      fit() {
+        const box = this.element.querySelector(".image-box");
+        const ratio = Math.min(window.devicePixelRatio || 1, 2);
+        const width = box.clientWidth;
+        const height = box.clientHeight;
+        [this.dots, this.reveal].forEach((canvas) => {
+          canvas.width = Math.max(1, Math.round(width * ratio));
+          canvas.height = Math.max(1, Math.round(height * ratio));
+          const context = canvas.getContext("2d");
+          context.setTransform(ratio, 0, 0, ratio, 0, 0);
+        });
+        this.width = width;
+        this.height = height;
+        if (this.state === "done" && this.image) this.drawFinal();
+      }
+
+      setStatus(text) {
+        this.status.textContent = text;
+        this.sheen.textContent = text;
+      }
+
+      setPair(patternId, revealIndex) {
+        this.pattern = patternId;
+        this.revealIndex = revealIndex;
+        this.badge.textContent = `${PATTERNS.find((item) => item.id === patternId).name} · ${REVEALS[revealIndex].name}`;
+      }
+
+      async start(simulation, delay) {
+        this.state = "loading";
+        this.element.classList.remove("is-error", "is-done");
+        this.element.classList.add("is-loading");
+        this.arrivalBadge.textContent = `${delay}ms 到达`;
+        this.setStatus("正在绘制第一版…");
+        this.requestStartedAt = performance.now();
+        this.loadingStartedAt = this.requestStartedAt;
+        this.lastBreathAt = this.requestStartedAt;
+        this.breathTime = 0;
+        this.simulation = simulation;
+        if (simulation !== "fast") {
+          setTimeout(() => {
+            if (this.state === "loading") this.setStatus("正在细化细节…");
+          }, 1300);
+        }
+        try {
+          const wait = simulation === "fast" ? 220 : 1250 + Math.random() * 1500;
+          await sleep(wait);
+          if (this.state === "error") return;
+          if (simulation === "fail") throw new Error("图像服务暂时不可用");
+          const image = await loadImage(IMAGE_URLS[this.index]);
+          this.image = image;
+          this.tinted = null;
+          const startedAt = performance.now() + delay;
+          this.pendingStatus = true;
+          if (simulation === "fast" || performance.now() - this.requestStartedAt < 300) {
+            this.state = "fast";
+            this.fastStart = startedAt;
+          } else {
+            this.state = "waiting";
+            this.revealStart = startedAt;
+          }
+          setTimeout(() => pulseWire(PATTERNS.findIndex((item) => item.id === this.pattern), this.revealIndex), this.index * 60);
+          ensureLoop();
+        } catch (error) {
+          this.state = "error";
+          this.element.classList.remove("is-loading");
+          this.element.classList.add("is-error");
+          this.setStatus(`生成失败：${error.message}`);
+        }
+      }
+
+      retryRequest() {
+        this.element.classList.remove("is-error");
+        this.dotsContext.clearRect(0, 0, this.width, this.height);
+        this.revealContext.clearRect(0, 0, this.width, this.height);
+        this.start("normal", ARRIVAL_DELAYS[this.index]);
+      }
+
+      updateBreath(now) {
+        const settings = getSettings(this.pattern);
+        if (this.lastBreathAt && !reducedMotion) {
+          this.breathTime += (now - this.lastBreathAt) / 1000 * (settings.breathing / 100);
+        }
+        this.lastBreathAt = now;
+      }
+
+      drawDots(alpha = 1, glowAlpha = 1) {
+        const context = this.dotsContext;
+        const width = this.width;
+        const height = this.height;
+        const settings = getSettings(this.pattern);
+        context.clearRect(0, 0, width, height);
+        context.save();
+        const fadeAlpha = clamp((performance.now() - this.loadingStartedAt) / 500);
+        context.globalAlpha = alpha * fadeAlpha;
+        drawEdgeGlow(context, width, height, this.breathTime, { ...settings, edgeGlow: settings.edgeGlow }, glowAlpha, isDark());
+        const pitch = settings.pitch;
+        const columns = Math.floor(width / pitch);
+        const rows = Math.floor(height / pitch);
+        const startX = (width - (columns - 1) * pitch) / 2;
+        const startY = (height - (rows - 1) * pitch) / 2;
+        const dark = isDark();
+        for (let row = 0; row < rows; row += 1) {
+          for (let column = 0; column < columns; column += 1) {
+            const x = startX + column * pitch;
+            const y = startY + row * pitch;
+            const value = clamp(patternValue(this.pattern, x - width / 2, y - height / 2, width, height, this.breathTime, settings, column, row));
+            const edgeDistance = Math.min(x, y, width - x, height - y);
+            const vignette = 0.45 + 0.55 * smoothstep(8, 72, edgeDistance);
+            const radius = 0.55 + (pitch * settings.dot / 100) * value;
+            const opacity = (0.1 + 0.9 * value) * vignette;
+            if (dark && settings.dotGlow > 0 && value > 0.28) {
+              context.shadowColor = `rgba(242,242,242,${0.5 * value * value * settings.dotGlow / 100})`;
+              context.shadowBlur = pitch * 0.3;
+            } else {
+              context.shadowBlur = 0;
+            }
+            context.beginPath();
+            context.arc(x, y, radius, 0, Math.PI * 2);
+            context.fillStyle = dark
+              ? `rgba(242,242,242,${opacity})`
+              : `rgba(28,28,28,${opacity})`;
+            context.fill();
+          }
+        }
+        context.restore();
+      }
+
+      drawFinal() {
+        this.dotsContext.clearRect(0, 0, this.width, this.height);
+        this.revealContext.clearRect(0, 0, this.width, this.height);
+        this.revealContext.drawImage(this.image, 0, 0, this.width, this.height);
+        this.state = "done";
+        this.element.classList.remove("is-loading");
+        this.element.classList.add("is-done");
+        this.setStatus("生成完成");
+      }
+
+      tick(now) {
+        if (!this.visible) return false;
+        if (this.state === "idle" || this.state === "done" || this.state === "error") return false;
+        if (this.state === "loading") {
+          this.updateBreath(now);
+          this.drawDots();
+          return true;
+        }
+        if (this.state === "waiting") {
+          this.updateBreath(now);
+          this.drawDots();
+          if (now >= this.revealStart) {
+            if (this.pendingStatus) {
+              this.setStatus("生成完成");
+              this.pendingStatus = false;
+            }
+            this.state = "revealing";
+          }
+          return true;
+        }
+        if (this.state === "fast") {
+          if (now < this.fastStart) return true;
+          if (this.pendingStatus) {
+            this.setStatus("生成完成");
+            this.pendingStatus = false;
+          }
+          const progress = clamp((now - this.fastStart) / 200);
+          this.revealContext.clearRect(0, 0, this.width, this.height);
+          this.revealContext.globalAlpha = EASE_REVEAL(progress);
+          this.revealContext.drawImage(this.image, 0, 0, this.width, this.height);
+          this.revealContext.globalAlpha = 1;
+          this.dotsContext.clearRect(0, 0, this.width, this.height);
+          if (progress >= 1) {
+            this.drawFinal();
+            return false;
+          }
+          return true;
+        }
+        if (this.state === "revealing") {
+          this.updateBreath(now);
+          const settings = { ...getSettings(this.pattern), revealId: REVEALS[this.revealIndex].id };
+          const progress = clamp((now - this.revealStart) / settings.reveal);
+          const eased = EASE_REVEAL(progress);
+          this.revealContext.clearRect(0, 0, this.width, this.height);
+          drawReveal(this.revealContext, this, this.image, this.width, this.height, eased, settings, isDark());
+          this.drawDots(1 - smoothstep(0.05, 0.82, eased), 1 - smoothstep(0, 0.33, eased));
+          if (progress >= 1) {
+            this.drawFinal();
+            return false;
+          }
+          return true;
+        }
+        return false;
+      }
+    }
+
+    function ensureLoop() {
+      const active = cards.some((card) => !["idle", "done", "error"].includes(card.state));
+      const state = $("#renderState");
+      state.classList.toggle("is-animating", active);
+      state.textContent = active ? `动画中 ${cards.filter((card) => !["done", "error"].includes(card.state)).length}/9` : (cards.length ? "已静止 · 静态帧" : "尚未开始");
+      if (active && rafId === null) rafId = requestAnimationFrame(loop);
+    }
+
+    function loop(now) {
+      rafId = null;
+      let active = false;
+      cards.forEach((card) => {
+        if (card.tick(now)) active = true;
+      });
+      const state = $("#renderState");
+      state.classList.toggle("is-animating", active);
+      state.textContent = active ? `动画中 ${cards.filter((card) => !["done", "error"].includes(card.state)).length}/9` : (cards.length ? "已静止 · 静态帧" : "尚未开始");
+      if (active) rafId = requestAnimationFrame(loop);
+    }
+
+    function pickPair(index) {
+      const mode = $("#pairMode").value;
+      if (mode === "place") {
+        const patternIndex = index % PATTERNS.length;
+        return { pattern: PATTERNS[patternIndex].id, reveal: PATTERNS[patternIndex].defaultReveal };
+      }
+      if (mode === "random") {
+        return {
+          pattern: PATTERNS[Math.floor(Math.random() * PATTERNS.length)].id,
+          reveal: Math.floor(Math.random() * REVEALS.length)
+        };
+      }
+      return { pattern: currentPattern, reveal: pairSelections[currentPattern] };
+    }
+
+    function generate() {
+      const grid = $("#grid");
+      grid.innerHTML = "";
+      cards = [];
+      for (let index = 0; index < 9; index += 1) {
+        const element = document.createElement("article");
+        element.className = "card";
+        element.dataset.index = String(index);
+        element.innerHTML = `
+          <div class="card-head">
+            <div class="status-line"><span class="status-text">准备中…</span><span class="status-sheen"><span class="status-sheen-text">准备中…</span></span></div>
+            <button class="retry" type="button">重试</button>
+          </div>
+          <div class="image-box">
+            <canvas class="dots-layer"></canvas>
+            <canvas class="reveal-layer"></canvas>
+            <span class="card-badge"></span>
+            <span class="arrival-badge"></span>
+          </div>`;
+        grid.appendChild(element);
+        const card = new MotionCard(index, element);
+        const pair = pickPair(index);
+        card.setPair(pair.pattern, pair.reveal);
+        card.fit();
+        cards.push(card);
+        observer.observe(element);
+      }
+      cards.forEach((card, index) => card.start($("#simMode").value, ARRIVAL_DELAYS[index]));
+      ensureLoop();
+    }
+
+    const observer = new IntersectionObserver((entries) => {
+      entries.forEach((entry) => {
+        const card = cards[Number(entry.target.dataset.index)];
+        if (card) MotionCard.setVisibility(card, entry.isIntersecting);
+      });
+    }, { threshold: 0.01 });
+
+    function buildPatternTabs() {
+      const container = $("#patternTabs");
+      container.innerHTML = "";
+      PATTERNS.forEach((pattern) => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "pattern-tab";
+        button.dataset.pattern = pattern.id;
+        button.innerHTML = `<span>${pattern.name}</span>`;
+        button.addEventListener("click", () => {
+          currentPattern = pattern.id;
+          applyTheme();
+          updatePatternTabs();
+          renderSliders();
+          updateRevealButtons();
+          layoutWires();
+        });
+        container.appendChild(button);
+      });
+      updatePatternTabs();
+    }
+
+    function updatePatternTabs() {
+      document.querySelectorAll(".pattern-tab").forEach((button) => {
+        button.classList.toggle("is-active", button.dataset.pattern === currentPattern);
+      });
+      $("#currentPatternName").textContent = PATTERNS.find((pattern) => pattern.id === currentPattern).full;
+    }
+
+    function buildRevealRow() {
+      const container = $("#revealRow");
+      container.innerHTML = "";
+      REVEALS.forEach((reveal, index) => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "reveal-btn";
+        button.dataset.reveal = String(index);
+        button.innerHTML = `<span>${reveal.name}</span>`;
+        button.addEventListener("click", () => {
+          pairSelections[currentPattern] = index;
+          updateRevealButtons();
+          layoutWires();
+          pulseWire(PATTERNS.findIndex((pattern) => pattern.id === currentPattern), index);
+        });
+        container.appendChild(button);
+      });
+      updateRevealButtons();
+    }
+
+    function updateRevealButtons() {
+      document.querySelectorAll(".reveal-btn").forEach((button) => {
+        button.classList.toggle("is-active", Number(button.dataset.reveal) === pairSelections[currentPattern]);
+      });
+    }
+
+    function wireCoordinates(patternIndex, revealIndex) {
+      const patternTab = document.querySelectorAll(".pattern-tab")[patternIndex];
+      const revealButton = document.querySelectorAll(".reveal-btn")[revealIndex];
+      if (!patternTab || !revealButton) return null;
+      return {
+        x1: patternTab.offsetLeft + patternTab.offsetWidth / 2,
+        y1: patternTab.offsetTop + patternTab.offsetHeight,
+        x2: revealButton.offsetLeft + revealButton.offsetWidth / 2,
+        y2: revealButton.offsetTop
+      };
+    }
+
+    function wirePath(patternIndex, revealIndex) {
+      const point = wireCoordinates(patternIndex, revealIndex);
+      if (!point) return "";
+      const bend = Math.max(34, (point.y2 - point.y1) * 0.58);
+      return `M ${point.x1} ${point.y1} C ${point.x1} ${point.y1 + bend}, ${point.x2} ${point.y2 - bend}, ${point.x2} ${point.y2}`;
+    }
+
+    function layoutWires() {
+      const svg = $("#wires");
+      svg.innerHTML = "";
+      PATTERNS.forEach((pattern, index) => {
+        const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+        path.setAttribute("d", wirePath(index, pattern.defaultReveal));
+        path.setAttribute("class", "wire-faint");
+        svg.appendChild(path);
+      });
+      const active = document.createElementNS("http://www.w3.org/2000/svg", "path");
+      active.setAttribute("id", "wireActive");
+      active.setAttribute("d", wirePath(PATTERNS.findIndex((pattern) => pattern.id === currentPattern), pairSelections[currentPattern]));
+      active.setAttribute("class", "wire-active");
+      svg.appendChild(active);
+      const head = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+      head.setAttribute("id", "wireHead");
+      head.setAttribute("r", "3.5");
+      head.setAttribute("class", "wire-head");
+      head.style.display = "none";
+      svg.appendChild(head);
+    }
+
+    function pulseWire(patternIndex, revealIndex) {
+      const path = $("#wireActive");
+      const head = $("#wireHead");
+      if (!path || !head) return;
+      path.setAttribute("d", wirePath(patternIndex, revealIndex));
+      const length = path.getTotalLength();
+      path.style.strokeDasharray = String(length);
+      path.style.strokeDashoffset = String(length);
+      head.style.display = "block";
+      const button = document.querySelectorAll(".reveal-btn")[revealIndex];
+      const start = performance.now();
+      function step(now) {
+        const progress = clamp((now - start) / 850);
+        path.style.strokeDashoffset = String(length * (1 - progress));
+        const point = path.getPointAtLength(length * progress);
+        head.setAttribute("cx", point.x);
+        head.setAttribute("cy", point.y);
+        button.style.setProperty("--wire-glow", String(progress * progress));
+        if (progress < 1) requestAnimationFrame(step);
+        else {
+          head.style.display = "none";
+          button.style.setProperty("--wire-glow", "0");
+        }
+      }
+      requestAnimationFrame(step);
+    }
+
+    function renderSliders() {
+      const container = $("#sliders");
+      container.innerHTML = "";
+      const settings = getSettings(currentPattern);
+      FIELDS.forEach((field) => {
+        const row = document.createElement("div");
+        row.className = field.type === "theme" ? "theme-row" : "slider-row";
+        row.dataset.field = field.key;
+        if (field.type === "theme") {
+          row.innerHTML = `<span class="slider-label">${field.label}</span><div class="theme-options"></div>`;
+          const options = row.querySelector(".theme-options");
+          [["auto", "自动"], ["dark", "深色"], ["light", "浅色"]].forEach(([value, label]) => {
+            const button = document.createElement("button");
+            button.type = "button";
+            button.textContent = label;
+            button.classList.toggle("is-active", settings.theme === value);
+            button.addEventListener("click", () => {
+              settingsByPattern[currentPattern].theme = value;
+              applyTheme();
+              renderSliders();
+              updateResetVisibility();
+            });
+            options.appendChild(button);
+          });
+          container.appendChild(row);
+          return;
+        }
+        const value = settings[field.key];
+        row.innerHTML = `
+          <span class="slider-label">${field.label}${field.darkOnly ? " · 深" : ""}</span>
+          <input type="range" min="${field.min}" max="${field.max}" step="${field.step}" value="${value}" aria-label="${field.label}" />
+          <span class="value-box"><input type="number" min="${field.min}" max="${field.max}" step="${field.step}" value="${value}" aria-label="${field.label}数值" /><span>${field.unit}</span></span>`;
+        const range = row.querySelector("input[type=range]");
+        const number = row.querySelector("input[type=number]");
+        const paint = (amount) => range.style.setProperty("--fill", `${((amount - field.min) / (field.max - field.min)) * 100}%`);
+        paint(value);
+        const commit = (raw) => {
+          const amount = clamp(Number(raw), field.min, field.max);
+          settingsByPattern[currentPattern][field.key] = amount;
+          range.value = String(amount);
+          number.value = String(amount);
+          paint(amount);
+          updateResetVisibility();
+          cards.forEach((card) => {
+            if (card.state === "done" && card.image && card.pattern === currentPattern) card.drawFinal();
+          });
+        };
+        range.addEventListener("input", () => commit(range.value));
+        number.addEventListener("change", () => commit(number.value));
+        row.addEventListener("dblclick", () => {
+          commit(defaultsByPattern[currentPattern][field.key]);
+        });
+        container.appendChild(row);
+      });
+      updateResetVisibility();
+    }
+
+    function updateResetVisibility() {
+      const current = settingsByPattern[currentPattern];
+      const defaults = defaultsByPattern[currentPattern];
+      const changed = FIELDS.some((field) => current[field.key] !== defaults[field.key]);
+      $("#resetBtn").hidden = !changed;
+    }
+
+    function setupControls() {
+      $("#generateBtn").addEventListener("click", generate);
+      $("#patternTabs").addEventListener("keydown", (event) => {
+        if (!["ArrowLeft", "ArrowRight"].includes(event.key)) return;
+        event.preventDefault();
+        const index = PATTERNS.findIndex((pattern) => pattern.id === currentPattern);
+        const next = (index + (event.key === "ArrowRight" ? 1 : PATTERNS.length - 1)) % PATTERNS.length;
+        currentPattern = PATTERNS[next].id;
+        applyTheme();
+        updatePatternTabs();
+        renderSliders();
+        updateRevealButtons();
+        layoutWires();
+        document.querySelectorAll(".pattern-tab")[next].focus();
+      });
+      $("#labToggle").addEventListener("click", () => {
+        const lab = $("#lab");
+        lab.classList.toggle("is-collapsed");
+        $("#labToggle").classList.toggle("is-on", !lab.classList.contains("is-collapsed"));
+        if (!lab.classList.contains("is-collapsed")) requestAnimationFrame(layoutWires);
+      });
+      $("#settingsToggle").addEventListener("click", () => {
+        const open = !$("#settings").classList.contains("is-open");
+        $("#settings").classList.toggle("is-open", open);
+        $("#scrim").classList.toggle("is-open", open);
+        $("#settingsToggle").classList.toggle("is-on", open);
+      });
+      $("#closeSettings").addEventListener("click", () => {
+        $("#settings").classList.remove("is-open");
+        $("#scrim").classList.remove("is-open");
+        $("#settingsToggle").classList.remove("is-on");
+      });
+      $("#scrim").addEventListener("click", () => $("#closeSettings").click());
+      $("#themeTop").addEventListener("click", () => {
+        const values = ["auto", "dark", "light"];
+        const current = settingsByPattern[currentPattern].theme;
+        settingsByPattern[currentPattern].theme = values[(values.indexOf(current) + 1) % values.length];
+        applyTheme();
+        renderSliders();
+        updateResetVisibility();
+      });
+      $("#resetBtn").addEventListener("click", () => {
+        settingsByPattern[currentPattern] = clone(defaultsByPattern[currentPattern]);
+        applyTheme();
+        renderSliders();
+      });
+      $("#reducedToggle").classList.toggle("is-on", reducedMotion);
+      $("#reducedToggle").addEventListener("click", () => {
+        reducedMotion = !reducedMotion;
+        $("#reducedToggle").classList.toggle("is-on", reducedMotion);
+      });
+      window.addEventListener("resize", () => {
+        cards.forEach((card) => card.fit());
+        layoutWires();
+      });
+      window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyTheme);
+    }
+
+    buildPatternTabs();
+    buildRevealRow();
+    setupControls();
+    applyTheme();
+    renderSliders();
+    requestAnimationFrame(layoutWires);
+    generate();
+  </script>
+</body>
+</html>

@@ -1,0 +1,168 @@
+{
+  "schema_version": 1,
+  "diagram_type": "lifecycle",
+  "meta": {
+    "title": "run 状态机 · SUCCESS / FAILED / STOPPED 的判定与写入时机",
+    "quality_profile": "showcase",
+    "locale": "zh-CN",
+    "viewBox": [
+      1080,
+      640
+    ],
+    "views": [
+      {
+        "id": "main",
+        "label": "主路径",
+        "focus": [
+          "running",
+          "success"
+        ],
+        "note": "一次正常 run 从 RUNNING 到 SUCCESS。"
+      },
+      {
+        "id": "exits",
+        "label": "两种非成功终态",
+        "focus": [
+          "running",
+          "failed",
+          "stopped"
+        ],
+        "note": "FAILED 与 STOPPED 判定条件不同，不可合并。"
+      },
+      {
+        "id": "wait",
+        "label": "等待输入不算终态",
+        "focus": [
+          "running",
+          "waiting"
+        ],
+        "note": "HITL 让步后 WAITING_INPUT，后续由新 run 续跑。"
+      }
+    ]
+  },
+  "lanes": [
+    {
+      "id": "main",
+      "label": "执行中"
+    },
+    {
+      "id": "waiting",
+      "label": "让步等待"
+    },
+    {
+      "id": "terminal",
+      "label": "终态"
+    }
+  ],
+  "states": [
+    {
+      "id": "running",
+      "type": "active",
+      "label": "RUNNING",
+      "sublabel": "status=0",
+      "lane": "main",
+      "col": 0,
+      "step": "01",
+      "tag": "createRun"
+    },
+    {
+      "id": "success",
+      "type": "success",
+      "label": "SUCCESS",
+      "sublabel": "status=1",
+      "lane": "main",
+      "col": 4,
+      "step": "02",
+      "tag": "CloseTurn"
+    },
+    {
+      "id": "waiting",
+      "type": "waiting",
+      "label": "WAITING_INPUT",
+      "sublabel": "status=5",
+      "lane": "waiting",
+      "col": 2,
+      "step": "03",
+      "tag": "HITL"
+    },
+    {
+      "id": "stopped",
+      "type": "failure",
+      "label": "STOPPED",
+      "sublabel": "status=4",
+      "lane": "terminal",
+      "col": 0,
+      "step": "04",
+      "tag": "USER_STOP"
+    },
+    {
+      "id": "failed",
+      "type": "failure",
+      "label": "FAILED",
+      "sublabel": "status=2",
+      "lane": "terminal",
+      "col": 1,
+      "step": "05",
+      "tag": "REACT_EXECUTE_ERROR"
+    }
+  ],
+  "transitions": [
+    {
+      "id": "t-success",
+      "from": "running",
+      "to": "success",
+      "label": "正常收口",
+      "variant": "emphasis",
+      "route": "straight"
+    },
+    {
+      "id": "t-waiting",
+      "from": "running",
+      "to": "waiting",
+      "label": "让步",
+      "route": "drop",
+      "labelAt": [
+        330,
+        230
+      ]
+    },
+    {
+      "id": "t-stopped",
+      "from": "running",
+      "to": "stopped",
+      "label": "取消",
+      "variant": "security",
+      "route": "drop"
+    },
+    {
+      "id": "t-failed",
+      "from": "running",
+      "to": "failed",
+      "label": "异常",
+      "variant": "security",
+      "route": "drop"
+    },
+    {
+      "id": "t-resume",
+      "from": "waiting",
+      "to": "running",
+      "label": "续跑",
+      "variant": "dashed",
+      "route": "auto",
+      "labelAt": [
+        470,
+        340
+      ]
+    }
+  ],
+  "cards": [
+    {
+      "dot": "emerald",
+      "title": "SUCCESS 与 STOPPED 的判定不同",
+      "items": [
+        "SUCCESS：CloseTurn 正常走完，ReactTurnCloseSupport.java:74",
+        "STOPPED：isRunCancelled 先于异常类型，ReactAgentExecuteStrategy.java:80"
+      ]
+    }
+  ]
+}

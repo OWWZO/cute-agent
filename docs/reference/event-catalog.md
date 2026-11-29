@@ -1,0 +1,114 @@
+---
+title: 事件协议目录
+type: reference
+status: active
+owner: wwz
+created: 2026-11-29
+last_reviewed: 2026-11-29
+verified_commit: 86e17304
+scope: stream frames + timeline + hitl + data query + background tasks
+source_zread:
+supersedes:
+superseded_by:
+---
+
+# 事件协议目录
+
+## 它解决什么问题
+
+本文列出项目中的主要事件/帧类型来源，帮助开发者区分“业务消息类型”“会话帧事件”“运行控制事件”“数据查询事件”和“后台任务事件”。
+
+## 证据基线
+
+- 代码基线：`86e17304`
+- 核对日期：2026-11-29
+- 主要代码入口：
+  - `Cute-agent-case/src/main/java/org/wwz/ai/application/agent/stream/AgentSessionPrinter.java`
+  - `Cute-agent-case/src/main/java/org/wwz/ai/application/agent/stream/AgentSessionStreamFrame.java`
+  - `Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/agent/RunTimelineStreamService.java`
+  - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/rag/model/query/DataQueryEventType.java`
+- 保护测试：
+  - `ui/src/components/ChatView/streamState.test.ts`
+  - `ui/src/utils/chat.test.ts`
+  - `ui/src/utils/conversationHistory.test.ts`
+  - `Cute-agent-app/src/test/java/org/wwz/ai/test/domain/SseEmitterAgentSessionStreamTest.java`
+
+## 事件分层
+
+### 1. 业务消息类型
+
+来源：`Cute-agent-case/src/main/java/org/wwz/ai/application/agent/stream/AgentSessionPrinter.java`。
+
+典型值包括：`tool_call_delta`、`tool_result`、`deep_search`、`result`、`stream_settle`、`ask_user_question`、`plan_approval`、`desktop_control`。
+
+这部分进入 `resultMap.eventData.messageType`，前端据此生成工具卡、任务卡、结论和 HITL 卡片。
+
+### 2. 会话帧事件
+
+来源：`Cute-agent-case/src/main/java/org/wwz/ai/application/agent/stream/AgentSessionStreamFrame.java`、`Cute-agent-case/src/main/java/org/wwz/ai/application/agent/stream/AgentStreamProjection.java`。
+
+典型值包括：`stream.heartbeat`、`stream.follow_idle`、`stream.follow_pending`、`run.failed`。
+
+这部分负责连接生命周期、跟随语义和运行失败信号。
+
+### 3. Timeline 运行事件
+
+来源：`Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/agent/RunTimelineStreamService.java`。
+
+典型值包括：`run.completed`、`run.failed`、`run.stopped`，以及 `stream.*` 控制帧。
+
+这部分用于单 run timeline 流和终态收口，不能覆盖 session 级 canonical timeline。
+
+### 4. HITL yield 事件
+
+来源：`AgentSessionPrinter.isHitlYieldMessageType`。
+
+包括：`ask_user_question`、`plan_approval`、`desktop_control`。
+
+这些事件代表“等待用户输入”，不能被当作普通工具结果消费。
+
+### 5. 数据查询事件
+
+来源：`Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/rag/model/query/DataQueryEventType.java`、`Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/rag/model/query/DataQueryStreamEvent.java`。
+
+用于数据 Agent chat 的 SSE 阶段输出。它与主 Agent 的 stream frame 是不同协议，不要混用字段名。
+
+### 6. 后台任务事件
+
+来源：`Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/adapter/port/BackgroundTaskCompletionEvent.java`、`Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/adapter/port/BackgroundTaskUiSettlementEvent.java`、`Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/inbox/SessionInboxItem.java`。
+
+用于后台任务完成、UI 收口、inbox wake。它们通常先落账本/inbox，再被投影为前端可见事件。
+
+### 7. 前端 window 会话事件
+
+来源：`ui/src/events/sessionEvents.ts`。
+
+- `session-run-submitted`：`detail = { sessionId, requestId, source }`，source 为 `session-preview` 或 `agent-preview`。
+- `session-run-wake`：`detail = { sessionId, requestId, sourceRunId?, triggerSource?, query? }`。
+
+这两个事件不是 SSE 帧，也不进入 Execution Ledger；它们只用于浏览器内多个预览/面板之间同步刷新和后台 wake 追加。
+
+### 8. 前端 Composer Prompt Context 事件
+
+来源：`ui/src/lib/promptContexts/*`、`ui/src/hooks/useComposerPromptContexts.ts`。
+
+包括 code comment、conversation selection、web element 三类 add/remove 事件。它们只把内容送进输入框，不进入 Agent 协议；最终是否进入 prompt 取决于 `serializeComposerPromptContexts` 生成的尾块。字段级协议见 `docs/reference/composer-prompt-context-contract.md`。
+
+## 关键不变量
+
+- `messageType` 与 `eventType` 不是同一层概念。
+- HITL yield 事件不能被终态流吞掉。
+- `run.*` 终态必须可被 replay 和 live stream 一致识别。
+- 子 Agent 的 `result` 事件带 `parentToolUseId` / `subAgentId`，不能误判为主结论。
+- 数据 Agent SSE 事件独立解析。
+- 前端 window 事件必须按 `sessionId` 过滤，否则一个会话的刷新会污染另一个会话。
+- `session-run-submitted` 的 `requestId` 是本轮新请求，`session-run-wake` 的 `sourceRunId` 才是触发它的后台 run。
+
+## 修改检查清单
+
+- 新增事件属于哪一层？
+- 是否需要前端投影逻辑？
+- 是否需要测试覆盖实时流和历史回放？
+- 是否是终态/HITL/控制帧？
+- 是否更新本目录？
+

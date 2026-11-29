@@ -1,0 +1,81 @@
+---
+title: 轻量决策索引
+type: decision
+status: active
+owner: wwz
+created: 2026-11-29
+last_reviewed: 2026-11-29
+verified_commit: 86e17304
+scope: 全项目
+source_zread: 2026-11-29-111909
+supersedes:
+superseded_by:
+---
+
+# 轻量决策索引
+
+> 这里是决策入口，不替代 `docs/rfcs/` 的长篇方案。每条决策必须有证据路径；被替代时写清替代者。
+
+## 证据基线
+
+- 代码基线：`86e17304`
+- 核对日期：2026-11-29
+- 主要代码入口：
+  - `Cute-agent-case/src/main/java/org/wwz/ai/application/agent/execute/AgentExecuteStrategy.java`
+  - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/ledger/impl/AgentExecutionRecorderImpl.java`
+  - `ui/src/utils/chat/timelineFrameProjection.ts`
+  - `Cute-agent-case/src/main/java/org/wwz/ai/application/agent/execute/WorkingMemoryHydration.java`
+- 关键数据表 / 事件字段：`eventSeq`、`itemId`、`working_memory_*`、`ai_agent_dialogue_run`
+- 保护测试：
+  - `Cute-agent-app/src/test/java/org/wwz/ai/test/domain/ExecutionLedgerBoundaryTest.java`
+  - `ui/src/utils/chat/timelineFrameProjection.test.ts`
+  - `Cute-agent-case/src/test/java/org/wwz/ai/test/application/agent/execute/WorkingMemoryHydrationTest.java`
+- 已知漂移：详细决策正文在 `docs/rfcs/`，本文只做索引。
+
+- 2026-11-22 | Ledger | Execution Ledger 是执行事实真相源
+  - 决定：Session / Run / LLM / Tool / Artifact / Timeline 以 Ledger 为中心。
+  - 原因：刷新、回放、评测和终态判定都需要一致的持久化事实。
+  - 排除：以 SSE 帧或前端 state 作为历史事实源。
+  - 排除原因：传输帧会被压缩，前端 state 会随刷新丢失。
+  - 证据：`docs/architecture/README.md`、`docs/architecture/timeline-render-contract.md`。
+  - 状态：active。
+
+- 2026-11-22 | Runtime | POST 提交通道与 GET SSE 观察通道解耦
+  - 决定：POST 只返回 accepted / sessionId / requestId，GET 只观察。
+  - 原因：刷新、多标签页、断线重连和后台结算不应重复触发 Agent。
+  - 排除：在 POST 响应里直接流式返回业务事件。
+  - 排除原因：无法可靠重连，也容易重复创建 run。
+  - 证据：`docs/architecture/README.md` 第二节、zread `8-qing-qiu-liu-yu-sse-shi-jian-liu.md`。
+  - 状态：active。
+
+- 2026-11-22 | Timeline | `itemId` 是时间线身份，`eventSeq` 是传输游标
+  - 决定：React 身份只来自 `itemId`；传输层用 `eventSeq` 去重和续接。
+  - 原因：同一逻辑卡片会跨 live 与 replay 多次出现。
+  - 排除：用数组下标、时间戳、query 数量作为 key。
+  - 排除原因：刷新和并发更新后会错位。
+  - 证据：`docs/architecture/timeline-render-contract.md`。
+  - 状态：active。
+
+- 2026-11-22 | Memory | working_memory 是 prompt 投影，不是历史回放
+  - 决定：working_memory 表只服务下一轮 hydrate；回放读 Ledger。
+  - 原因：压缩只替换上下文投影，不能改写事实。
+  - 排除：从 working_memory 重建完整历史。
+  - 排除原因：压缩会丢失原始事实和审计轨迹。
+  - 证据：`docs/architecture/runtime/README.md` 1.5 节。
+  - 状态：active。
+
+- 2026-11-22 | Boundary | `SseEmitter` 只在 trigger
+  - 决定：case 只面向协议无关的 `AgentSessionStream` 端口。
+  - 原因：保留领域与应用层对传输实现的独立性。
+  - 排除：在 case 或 domain 直接持有 SSE emitter。
+  - 排除原因：传输生命周期会污染业务编排。
+  - 证据：`SpringRuntimeBoundaryTest`、`docs/architecture/README.md`。
+  - 状态：active。
+
+- 2026-11-29 | Docs | zread 只做初稿生成器，不做文档真相源
+  - 决定：zread 页面只用于发现模块和链路；正式文档写在 `docs/`，必须复核代码并填 `verified_commit`。
+  - 原因：AI 生成内容会吸收 README 引导和旧快照，不能直接证明当前事实。
+  - 排除：把旧 `.zread/wiki` 当维护入口；移植后的 `docs/zread/` 只作为一次性初稿归档。
+  - 排除原因：文档漂移无法治理。
+  - 证据：`docs/DOCUMENTATION.md`、`docs/architecture/known-drift.md`。
+  - 状态：active。

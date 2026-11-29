@@ -1,0 +1,90 @@
+---
+title: 配置字典
+type: reference
+status: active
+owner: wwz
+created: 2026-11-29
+last_reviewed: 2026-11-29
+verified_commit: 86e17304
+scope: application yml + configuration properties
+source_zread:
+supersedes:
+superseded_by:
+---
+
+# 配置字典
+
+## 它解决什么问题
+
+本文列出主要配置来源、配置类前缀和最重要的配置项。字段级默认值以 `application*.yml` 和配置类为准。
+
+## 证据基线
+
+- 代码基线：`86e17304`
+- 核对日期：2026-11-29
+- 主要代码入口：
+  - `Cute-agent-app/src/main/resources/application.yml`
+  - `Cute-agent-app/src/main/resources/application-prod.yml`
+  - `Cute-agent-app/src/main/resources/application-eval.yml`
+- 保护测试：
+  - `Cute-agent-app/src/test/java/org/wwz/ai/test/domain/dataagent/CloudVectorConfigBindingTest.java`
+  - `Cute-agent-app/src/test/java/org/wwz/ai/test/domain/dataagent/DataQueryConfigurationMappingTest.java`
+  - `Cute-agent-case/src/test/java/org/wwz/ai/application/auth/JwtSecretProviderTest.java`
+
+## 配置来源
+
+- `application.yml`：默认配置，包含 Spring、management、cute、autobots、agent、auth。
+- `application-dev.yml`：本地可能存在但未跟踪，不作为稳定文档证据源；配置口径以 `application.yml`、配置类和 `docs/reference/config-reference.md` 为准。
+- `application-prod.yml`：生产覆盖，包含生产外部服务地址、Bsk、数据 Agent 等。
+- `application-eval.yml`：评测运行配置。
+- 环境变量：敏感值和部署差异，例如 `CUTE_AUTH_JWT_SECRET`。
+
+## 顶层配置域
+
+| 前缀 | 配置类/入口 | 作用 |
+|---|---|---|
+| `spring.*` | Spring Boot | Web、AI none、multipart、profile |
+| `management.*` | Spring Boot Actuator | health/info/metrics/prometheus |
+| `cute.file-artifact` | artifact 配置 | 本地文件模式与 allowed root |
+| `cute.opencli` | `OpenCliProperties` | OpenCLI 工具 |
+| `cute.host-cli` | `HostCliProperties` | host CLI |
+| `cute.code-mode` | `CodeModeProperties` | Code Mode 执行 |
+| `cute.channel` | `ChannelProperties` | QQ Bot/渠道 |
+| `cute.browser-relay` | `BrowserRelayProperties` | 浏览器中继 |
+| `cute.agent-browser` | `AgentBrowserProperties` | 内置浏览器 |
+| `cute.browser-bsk` | `BskProperties` | BSK 协议与 session 队列 |
+| `autobots.http` | HTTP 客户端配置 | 连接池与限制 |
+| `autobots.execution` | `AgentExecutorProperties` | 虚拟线程、并发、超时 |
+| `autobots.agent` | 主 Agent 配置 | 子 Agent session 模式 |
+| `autobots.autoagent` | Agent 运行配置 | workspace、skill、compaction、web fetch |
+| `autobots.autoagent.web-search` | `WebSearchProperties` | WebSearch provider 模式与凭证；见 `docs/reference/websearch-provider-routing-contract.md` |
+| `autobots.autoagent.image-generation` | `ImageGenerationProperties` | 图片生成 OpenAI/Grok 上游；见 `docs/reference/file-and-image-tools.md` |
+| `autobots.autoagent.workspace` | `AiAgentWorkspaceProperties` | workspace root 与写入边界 |
+| `autobots.autoagent.skill` | `AiAgentSkillProperties` | Skill 加载与虚拟路径 |
+| `autobots.autoagent.compaction` | `CompactionProperties` | 压缩策略开关 |
+
+cute-tool 侧补充：`MRAG_IMAGE_INDEX_MODE` 控制 `multimodal` / `text_proxy`；`SOP_COLLECTION_NAME`、`SOP_QDRANT_ENABLE`、`QDRANT_*`、`EMBEDDING_URL` / `TEXT_EMBEDDING_*` 控制 SOP 工作台和召回。详见 `docs/reference/mrag-workspace-contract.md` 与 `docs/reference/sop-workspace-and-recall-contract.md`。
+| `autobots.data-agent` | DataQuerySettings/Qdrant/ES/embedding | 数据查询与向量服务 |
+| `memory.ltm` | `LtmProperties` | 长期记忆 provider |
+
+补充：`memory.ltm.enabled` 默认 `true`，`memory.ltm.provider` 默认 `none`。`provider=none` 只关闭远程 provider，不关闭内置策展 LTM；flush 与 background review 都默认启用。完整字段见 `docs/architecture/ltm-curated-memory-and-forks.md`。
+| `thread.pool.executor.config` | `ThreadPoolConfigProperties` | 线程池 |
+| `auth.jwt` / `auth.refresh-cookie` | JwtSecretProvider/AuthController | 认证 |
+
+## 关键默认与不变量
+
+- Spring AI 自动模型配置为 `none`，主链路模型由项目自己的 LLM 配置装配。
+- Java 配置类中的虚拟线程缺省值可能为关闭，但当前 `application.yml` 部署默认开启 `autobots.execution.virtual-threads-enabled: true`；Agent 执行器以当前配置文件和 `docs/dev-ops/java21-virtual-threads.md` 为准。
+- workspace root 使用 `{repoRoot}/cute-tool/skilloutput/{sessionId}`。
+- `subagent-isolated-session` 必须与前端 `VITE_SUBAGENT_CHILD_SESSION` 成对。
+- `background.reconcile-on-start` 默认 false，避免误杀当前进程刚创建的 run。
+- compaction 开关包含 enabled、llm-enabled、micro-enabled、session-memory-enabled、mid-run-enabled 等多个维度。
+- auth secret 优先使用环境变量，refresh cookie secure 在开发环境默认 false。
+
+## 修改检查清单
+
+- 是否同步 dev/prod/eval 三套配置？
+- 是否引入新的 `@ConfigurationProperties`？
+- 是否影响默认行为或回滚开关？
+- 是否把 secret 写进了配置文件？
+- 是否补配置绑定测试？

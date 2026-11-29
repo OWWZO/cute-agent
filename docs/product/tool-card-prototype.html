@@ -1,0 +1,1185 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Cute-agent · 工具卡交互原型</title>
+<style>
+  :root{
+    --bg:#f5f5f7; --nav:#f2f2f2; --card:#ffffff; --soft:#f7f7f8; --soft2:#f1f1f3;
+    --ink:#1d1d1f; --ink2:#6e6e73; --ink3:#8e8e93;
+    --line:rgba(0,0,0,.08); --line2:rgba(0,0,0,.15);
+    --accent:#1783ff; --accent-hover:#0f6fe0; --accent-soft:#e8f3ff; --accent-bd:#cfe6ff;
+    --green:#0e7a38; --green-soft:#e7f6ee; --green-bd:#c8e9d6;
+    --red:#c0392b; --red-soft:#fbeaea; --red-bd:#f0cfca;
+    --amber:#a9610a; --amber-soft:#fbf1e0; --amber-bd:#f0d9b8;
+    --violet:#6b4fd8; --violet-soft:#efecfd;
+    --shadow-xs:0 1px 1px rgba(0,0,0,.03);
+    --shadow-sm:0 1px 2px rgba(0,0,0,.04),0 10px 28px -24px rgba(0,0,0,.35);
+    --sans:-apple-system,BlinkMacSystemFont,"SF Pro Text","Inter","PingFang SC","Microsoft YaHei",sans-serif;
+    --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%;overflow:hidden}
+  body{
+    margin:0;background:var(--bg);color:var(--ink);
+    font-family:var(--sans);font-size:14px;line-height:1.55;
+    -webkit-font-smoothing:antialiased;overflow:hidden;
+  }
+  button{font-family:inherit;color:inherit}
+  ::selection{background:var(--accent-soft)}
+  .mono{font-family:var(--mono)}
+  svg.i{width:16px;height:16px;flex:none}
+  .num{font-variant-numeric:tabular-nums}
+
+  /* ============ shell ============ */
+  .app{display:flex;height:100vh;min-height:0;background:var(--bg)}
+  .sidebar{
+    width:248px;flex:none;background:var(--nav);border-right:1px solid var(--line);
+    display:flex;flex-direction:column;min-height:0;
+  }
+  .brand{display:flex;align-items:center;gap:9px;padding:16px 16px 12px;font-size:13.5px;font-weight:600;letter-spacing:-.01em}
+  .brand-dot{width:20px;height:20px;border-radius:6px;background:linear-gradient(160deg,#3ba3ff,#0a63d6);box-shadow:0 2px 6px rgba(23,131,255,.32);flex:none}
+  .brand .ver{font-size:10px;color:var(--ink3);font-weight:500;border:1px solid var(--line);padding:0 5px;border-radius:5px;margin-left:auto}
+  .side-actions{padding:0 12px 10px}
+  .newchat{
+    width:100%;height:36px;border-radius:10px;border:1px solid var(--line);
+    background:var(--card);display:flex;align-items:center;gap:7px;padding:0 11px;
+    font-size:12.5px;font-weight:500;cursor:pointer;box-shadow:var(--shadow-xs);
+  }
+  .newchat:hover{border-color:var(--line2)}
+  .newchat .kbd{margin-left:auto;font-size:10px;color:var(--ink3);font-family:var(--mono)}
+  .side-nav{padding:2px 8px 8px}
+  .side-nav .item{display:flex;align-items:center;gap:8px;height:30px;padding:0 9px;border-radius:7px;font-size:12.5px;color:var(--ink2);cursor:pointer}
+  .side-nav .item:hover{background:rgba(0,0,0,.04);color:var(--ink)}
+  .side-nav .item.on{background:rgba(0,0,0,.06);color:var(--ink);font-weight:500}
+  .side-nav .item .count{margin-left:auto;font-size:10px;color:var(--ink3);font-variant-numeric:tabular-nums}
+  .sessions{flex:1;min-height:0;overflow:auto;padding:4px 8px 10px}
+  .sessions .label{font-size:10.5px;color:var(--ink3);letter-spacing:.08em;text-transform:uppercase;padding:12px 9px 5px;font-weight:600}
+  .sess{display:flex;align-items:center;gap:7px;padding:7px 9px;border-radius:8px;cursor:pointer;font-size:12.5px;color:var(--ink2);line-height:1.35}
+  .sess:hover{background:rgba(0,0,0,.04)}
+  .sess.on{background:var(--card);color:var(--ink);box-shadow:var(--shadow-xs);border:1px solid var(--line)}
+  .sess .t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .sess .dot{width:5px;height:5px;border-radius:50%;background:var(--accent);flex:none}
+  .sess .time{font-size:10px;color:var(--ink3);flex:none}
+  .side-foot{border-top:1px solid var(--line);padding:10px 12px 12px}
+  .scheme{display:flex;align-items:center;gap:6px;margin-bottom:10px}
+  .scheme .lbl{font-size:10.5px;color:var(--ink3);flex:none}
+  .scheme .opts{display:flex;gap:2px;background:rgba(0,0,0,.05);padding:2px;border-radius:7px;margin-left:auto}
+  .scheme button{border:0;background:transparent;font-size:10.5px;color:var(--ink3);padding:2px 7px;border-radius:5px;cursor:pointer}
+  .scheme button.on{background:var(--card);color:var(--ink);box-shadow:var(--shadow-xs)}
+  .user{display:flex;align-items:center;gap:8px;padding:4px 2px}
+  .avatar{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font-size:11px;font-weight:600;color:#fff;background:linear-gradient(150deg,#8a7bf0,#5b46cc);flex:none}
+  .user .n{font-size:12px;font-weight:500}
+  .user .p{font-size:10px;color:var(--ink3)}
+  .user .gear{margin-left:auto;color:var(--ink3)}
+
+  /* ============ main ============ */
+  .main{flex:1;min-width:0;display:flex;flex-direction:column;background:var(--card)}
+  .chat-head{
+    height:56px;flex:none;border-bottom:1px solid var(--line);
+    display:flex;align-items:center;gap:10px;padding:0 18px;
+    background:color-mix(in srgb,var(--card) 88%,transparent);
+    backdrop-filter:saturate(180%) blur(16px);
+  }
+  .chat-head .back{width:26px;height:26px;border-radius:7px;border:0;background:transparent;display:grid;place-items:center;color:var(--ink3);cursor:pointer}
+  .chat-head .back:hover{background:var(--soft)}
+  .chat-title{font-size:13.5px;font-weight:600;letter-spacing:-.01em;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .chat-sub{font-size:10.5px;color:var(--ink3);display:flex;align-items:center;gap:5px;white-space:nowrap}
+  .branch{font-family:var(--mono);font-size:10px;background:var(--soft);border:1px solid var(--line);border-radius:5px;padding:1px 5px;color:var(--ink2)}
+  .head-right{margin-left:auto;display:flex;align-items:center;gap:7px}
+  .run-pill{
+    display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 9px;border-radius:999px;
+    background:var(--soft);border:1px solid var(--line);font-size:10.5px;color:var(--ink2);
+    font-variant-numeric:tabular-nums;white-space:nowrap;
+  }
+  .run-pill .dot{width:6px;height:6px;border-radius:50%;background:var(--green);flex:none}
+  .run-pill.running .dot{background:var(--accent);animation:pulse 1.4s infinite}
+  .run-pill.waiting .dot{background:var(--amber);animation:pulse 1.8s infinite}
+  .icon-btn{width:28px;height:28px;border-radius:7px;border:1px solid transparent;background:transparent;display:grid;place-items:center;color:var(--ink3);cursor:pointer}
+  .icon-btn svg{width:15px;height:15px}
+  .icon-btn:hover{background:var(--soft);color:var(--ink);border-color:var(--line)}
+  .ghost-btn{display:inline-flex;align-items:center;gap:5px;height:27px;padding:0 9px;border-radius:7px;border:1px solid var(--line);background:var(--card);font-size:11px;color:var(--ink2);cursor:pointer}
+  .ghost-btn:hover{border-color:var(--line2);color:var(--ink)}
+  .ghost-btn svg{width:12px;height:12px}
+
+  .chat-scroll{flex:1;min-height:0;overflow:auto;scroll-behavior:smooth;padding:26px 0 10px}
+  .thread{max-width:860px;margin:0 auto;padding:0 32px 84px}
+  .user-row{display:flex;justify-content:flex-end;margin-bottom:22px}
+  .bubble{max-width:74%;background:var(--soft2);border-radius:18px 18px 5px 18px;padding:9px 14px;font-size:13.5px;line-height:1.6}
+  .assistant-row{display:flex;gap:9px;margin-bottom:14px}
+  .assistant-row .avatar{width:22px;height:22px;font-size:9px;background:linear-gradient(150deg,#3ba3ff,#0a63d6);border-radius:7px;margin-top:1px}
+  .assistant-text{font-size:13.5px;line-height:1.65;padding-top:1px}
+  .assistant-text .muted{color:var(--ink2)}
+  .thinking{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;color:var(--ink3);margin:0 0 10px 31px}
+  .thinking .dot{width:5px;height:5px;border-radius:50%;background:var(--green)}
+  .timeline{display:grid;gap:8px}
+
+  /* ============ card ============ */
+  .card{
+    border:1px solid var(--line);border-radius:12px;background:var(--card);
+    overflow:hidden;box-shadow:none;position:relative;
+  }
+  .card[hidden]{display:none}
+  .card.reveal{animation:cardIn .34s cubic-bezier(.2,.8,.2,1)}
+  @keyframes cardIn{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:none}}
+  .card-head{
+    display:flex;align-items:center;gap:8px;width:100%;height:38px;padding:0 11px;
+    border:0;background:transparent;text-align:left;cursor:pointer;font-size:12.5px;
+  }
+  .card-head:hover{background:var(--soft)}
+  .card-head:focus-visible{outline:2px solid var(--accent-soft);outline-offset:-2px}
+  .ico{width:22px;height:22px;border-radius:6px;display:grid;place-items:center;background:var(--soft);color:var(--ink2);flex:none}
+  .ico svg{width:13px;height:13px}
+  .ico.blue{background:var(--accent-soft);color:var(--accent)}
+  .ico.violet{background:var(--violet-soft);color:var(--violet)}
+  .ico.green{background:var(--green-soft);color:var(--green)}
+  .ico.amber{background:var(--amber-soft);color:var(--amber)}
+  .kind{font-weight:600;letter-spacing:-.01em;white-space:nowrap;flex:none}
+  .arg{font-family:var(--mono);font-size:11.5px;color:var(--ink3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+  .meta{margin-left:auto;display:flex;align-items:center;gap:6px;flex:none;font-size:10.5px;color:var(--ink3);font-variant-numeric:tabular-nums}
+  .chip{display:inline-flex;align-items:center;gap:4px;height:19px;padding:0 6px;border-radius:5px;background:var(--soft2);font-size:10px;color:var(--ink2);white-space:nowrap}
+  .chip.blue{background:var(--accent-soft);color:var(--accent)}
+  .chip.green{background:var(--green-soft);color:var(--green)}
+  .chip.red{background:var(--red-soft);color:var(--red)}
+  .chip.amber{background:var(--amber-soft);color:var(--amber)}
+  .dot{width:6px;height:6px;border-radius:50%;background:var(--green);flex:none}
+  .dot.running{background:var(--accent);animation:pulse 1.4s infinite}
+  .dot.waiting{background:var(--amber);animation:pulse 1.8s infinite}
+  .dot.error{background:var(--red)}
+  @keyframes pulse{0%,100%{opacity:1}50%{opacity:.3}}
+  .chev{width:13px;height:13px;color:var(--ink3);flex:none;transition:transform .2s;margin-left:1px}
+  .card.open .chev{transform:rotate(90deg)}
+  .card-body{display:grid;grid-template-rows:0fr;transition:grid-template-rows .24s cubic-bezier(.2,.8,.2,1)}
+  .card.open .card-body{grid-template-rows:1fr}
+  .card-body>.inner{overflow:hidden;min-height:0}
+  .card-body .pad{border-top:1px solid var(--line)}
+  .card-foot{
+    display:flex;align-items:center;gap:8px;height:31px;padding:0 11px;
+    border-top:1px solid transparent;font-size:10.5px;color:var(--ink3);
+    background:color-mix(in srgb,var(--soft) 55%,transparent);
+    max-height:0;overflow:hidden;transition:max-height .24s cubic-bezier(.2,.8,.2,1),border-color .2s;
+  }
+  .card.open .card-foot{max-height:40px;border-top-color:var(--line)}
+  .card-foot .right{margin-left:auto;display:flex;align-items:center;gap:9px}
+  .link{color:var(--accent);cursor:pointer;display:inline-flex;align-items:center;gap:3px;font-size:10.5px;white-space:nowrap}
+  .link svg{width:10px;height:10px}
+  .seg{display:inline-flex;padding:2px;background:var(--soft2);border-radius:6px;gap:1px}
+  .seg button{border:0;background:transparent;font-size:10px;padding:2px 7px;border-radius:4px;color:var(--ink3);cursor:pointer}
+  .seg button.on{background:var(--card);color:var(--ink);box-shadow:var(--shadow-xs)}
+
+  /* status variants */
+  .card[data-state="running"] .kind{color:var(--accent)}
+  .card[data-state="running"] .kind:after{content:"";display:inline-block;width:26px;height:1px;margin-left:7px;vertical-align:3px;background:linear-gradient(90deg,transparent,var(--accent),transparent);animation:sweep 1.2s linear infinite}
+  @keyframes sweep{from{transform:translateX(-6px);opacity:.4}to{transform:translateX(6px);opacity:1}}
+  .card[data-state="error"]{border-color:var(--red-bd)}
+  .card[data-state="waiting"]{border-color:var(--accent-bd);box-shadow:0 0 0 3px var(--accent-soft)}
+
+  /* ============ content pieces ============ */
+  .code{font-family:var(--mono);font-size:11px;line-height:1.72;overflow:auto;background:var(--card)}
+  .ln{display:flex;min-width:max-content;padding-right:12px}
+  .ln .no{width:34px;flex:none;text-align:right;padding-right:12px;color:var(--ink3);user-select:none;font-variant-numeric:tabular-nums}
+  .ln .t{white-space:pre}
+  .ln.hl{background:color-mix(in srgb,var(--amber-soft) 65%,transparent)}
+  .ln.add{background:var(--green-soft)}
+  .ln.del{background:var(--red-soft)}
+  .fade{position:relative;max-height:150px;overflow:hidden}
+  .fade:after{content:"";position:absolute;left:0;right:0;bottom:0;height:36px;background:linear-gradient(transparent,var(--card));pointer-events:none}
+  .pane{padding:9px 11px}
+  .row{display:flex;align-items:center;gap:8px;padding:7px 11px;border-bottom:1px solid var(--line);font-size:11.5px;cursor:pointer}
+  .row:last-child{border-bottom:0}
+  .row:hover{background:var(--soft)}
+  .row .grow{flex:1;min-width:0}
+  .trunc{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .muted{color:var(--ink3)}
+  .kvgrid{display:grid;grid-template-columns:72px minmax(0,1fr);gap:5px 10px;padding:9px 11px;font-size:11px}
+  .kvgrid .k{color:var(--ink3)}
+  .kvgrid .v{font-family:var(--mono);font-size:10.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .hl{background:var(--amber-soft);border-radius:2px;padding:0 1px;box-shadow:inset 0 -1px 0 var(--amber-bd)}
+  .prog{height:4px;border-radius:99px;background:var(--soft2);overflow:hidden}
+  .prog i{display:block;height:100%;border-radius:99px;background:var(--accent);transition:width .3s}
+  .todo-row{display:flex;gap:8px;align-items:flex-start;padding:5px 11px;font-size:11.5px;cursor:pointer;border-radius:6px}
+  .todo-row:hover{background:var(--soft)}
+  .cbox{width:13px;height:13px;border-radius:4px;border:1px solid var(--line2);flex:none;margin-top:2px;display:grid;place-items:center;background:var(--card)}
+  .cbox svg{width:8px;height:8px;color:#fff;opacity:0}
+  .todo-row.done .cbox{background:var(--green);border-color:var(--green)}
+  .todo-row.done .cbox svg{opacity:1}
+  .todo-row.done .txt{color:var(--ink3);text-decoration:line-through}
+  .todo-row.now .cbox{border-color:var(--accent);background:var(--accent-soft)}
+
+  .qopt{display:flex;gap:8px;align-items:flex-start;margin:0 11px 6px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;font-size:11.5px;cursor:pointer;background:var(--card)}
+  .qopt:hover{border-color:var(--line2)}
+  .qopt.on{border-color:var(--accent);background:var(--accent-soft)}
+  .qopt .k{width:15px;height:15px;border-radius:50%;border:1px solid var(--line2);display:grid;place-items:center;font-size:8px;color:var(--ink3);flex:none;margin-top:1px;font-variant-numeric:tabular-nums}
+  .qopt.on .k{background:var(--accent);border-color:var(--accent);color:#fff}
+
+  .gal{display:grid;grid-template-columns:1fr 1fr;gap:5px;padding:9px;max-width:420px}
+  .art{position:relative;overflow:hidden;border-radius:6px;border:1px solid var(--line);aspect-ratio:16/10;cursor:zoom-in;
+    background:radial-gradient(circle at 73% 25%,rgba(255,255,255,.95),rgba(255,255,255,0) 15%),linear-gradient(178deg,#dfe9f7,#f8fafc)}
+  .art:before{content:"";position:absolute;inset:-20% -10% 45% -20%;background:radial-gradient(circle at 30% 30%,#ffd9a8,transparent 62%)}
+  .art:after{content:"";position:absolute;inset:42% -20% -25% 18%;background:linear-gradient(140deg,#8fb9ff,#2f6fe0)}
+  .art.b:before{background:radial-gradient(circle at 60% 30%,#c7f0d8,transparent 60%)}
+  .art.b:after{background:linear-gradient(140deg,#63c79a,#116b45)}
+  .art.c:before{background:radial-gradient(circle at 40% 60%,#f4c8ff,transparent 60%)}
+  .art.c:after{background:linear-gradient(140deg,#b491f5,#5b3bbd)}
+  .art.d:before{background:radial-gradient(circle at 30% 40%,#ffe3b0,transparent 60%)}
+  .art.d:after{background:linear-gradient(140deg,#f3a35c,#b4441b)}
+
+  .thumb{height:86px;border-radius:7px;border:1px solid var(--line);background:linear-gradient(135deg,#eef2f8,#fbfcfe);position:relative;overflow:hidden}
+  .thumb .bar1{position:absolute;left:10px;top:10px;width:34%;height:5px;border-radius:3px;background:var(--line2)}
+  .thumb .bar2{position:absolute;left:10px;top:24px;width:52%;height:4px;border-radius:2px;background:var(--line)}
+  .thumb .bar3{position:absolute;left:10px;top:40px;width:38px;height:13px;border-radius:4px;background:var(--accent)}
+  .thumb .cardph{position:absolute;right:10px;top:10px;width:40%;height:60px;border-radius:6px;border:1px solid var(--line);background:#fff}
+
+  /* ============ schemes ============ */
+  .app[data-scheme="a"] .card{border-radius:10px;background:var(--card);box-shadow:none}
+  .app[data-scheme="a"] .card-head{height:36px;padding:0 10px}
+  .app[data-scheme="a"] .card-foot{height:28px;background:transparent}
+  .app[data-scheme="a"] .ico{background:transparent;border:1px solid var(--line)}
+  .app[data-scheme="a"] .timeline{gap:6px}
+
+  .app[data-scheme="b"] .card{border-radius:14px;box-shadow:var(--shadow-sm)}
+  .app[data-scheme="b"] .card-head{height:40px;padding:0 12px;background:linear-gradient(180deg,#fff,#fcfcfd)}
+  .app[data-scheme="b"] .card-foot{height:31px;background:color-mix(in srgb,var(--soft) 70%,transparent)}
+  .app[data-scheme="b"] .timeline{gap:9px}
+  .app[data-scheme="b"] .card:hover{border-color:var(--line2)}
+
+  .app[data-scheme="c"] .card{border-radius:8px;box-shadow:none;border-color:var(--line)}
+  .app[data-scheme="c"] .card-head{height:31px;padding:0 9px;font-size:11.5px;gap:6px}
+  .app[data-scheme="c"] .ico{width:18px;height:18px;border-radius:5px}
+  .app[data-scheme="c"] .ico svg{width:11px;height:11px}
+  .app[data-scheme="c"] .arg{font-size:10.5px}
+  .app[data-scheme="c"] .meta{font-size:10px}
+  .app[data-scheme="c"] .chip{height:17px;font-size:9.5px}
+  .app[data-scheme="c"] .card-foot{height:26px;font-size:10px}
+  .app[data-scheme="c"] .timeline{gap:3px}
+  .app[data-scheme="c"] .code{font-size:10px}
+
+  /* ============ panel ============ */
+  .panel{
+    width:0;flex:none;overflow:hidden;border-left:1px solid var(--line);background:var(--card);
+    transition:width .26s cubic-bezier(.2,.8,.2,1);
+  }
+  .app.panel-open .panel{width:440px}
+  .panel-in{width:440px;height:100%;display:flex;flex-direction:column;min-height:0}
+  .panel-head{height:50px;flex:none;display:flex;align-items:center;gap:8px;padding:0 12px 0 14px;border-bottom:1px solid var(--line)}
+  .panel-head .t{font-size:12px;font-weight:600;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .panel-head .s{font-size:10px;color:var(--ink3);font-family:var(--mono)}
+  .panel-head .right{margin-left:auto;display:flex;gap:2px}
+  .panel-tabs{display:flex;gap:2px;padding:6px 10px;border-bottom:1px solid var(--line);flex:none}
+  .panel-tabs button{height:23px;padding:0 8px;border:0;border-radius:6px;background:transparent;font-size:10.5px;color:var(--ink3);cursor:pointer}
+  .panel-tabs button.on{background:var(--soft2);color:var(--ink)}
+  .panel-body{flex:1;min-height:0;overflow:auto}
+  .panel-foot{height:30px;flex:none;border-top:1px solid var(--line);display:flex;align-items:center;gap:8px;padding:0 12px;font-size:10px;color:var(--ink3);background:var(--soft)}
+  .ppane{display:none}
+  .ppane.on{display:block}
+  .panel .reader{padding:16px 18px;font-size:12px;line-height:1.75}
+  .panel .reader h2{font-size:16px;letter-spacing:-.02em;margin:0 0 4px;font-weight:600}
+  .panel .reader .src{font-size:10.5px;color:var(--ink3);margin-bottom:14px}
+  .panel .reader p{color:var(--ink2);margin:0 0 10px}
+  .panel .diff{font-family:var(--mono);font-size:11px;line-height:1.7}
+
+  /* ============ composer ============ */
+  .composer-wrap{flex:none;padding:8px 32px 14px;background:linear-gradient(transparent,var(--card) 35%)}
+  .composer{max-width:860px;margin:0 auto;border:1px solid var(--line2);border-radius:14px;background:var(--card);box-shadow:0 1px 2px rgba(0,0,0,.03),0 12px 30px -24px rgba(0,0,0,.25);padding:10px 10px 8px 13px}
+  .composer textarea{width:100%;border:0;outline:0;resize:none;background:transparent;font-family:inherit;font-size:13px;line-height:1.6;color:var(--ink);min-height:24px;max-height:120px;padding:1px 0 6px}
+  .composer textarea::placeholder{color:var(--ink3)}
+  .composer-bar{display:flex;align-items:center;gap:6px}
+  .composer-bar .tool{width:26px;height:26px;border-radius:6px;border:0;background:transparent;display:grid;place-items:center;color:var(--ink3);cursor:pointer}
+  .composer-bar .tool:hover{background:var(--soft)}
+  .composer-bar .model{display:inline-flex;align-items:center;gap:4px;height:24px;padding:0 7px;border-radius:6px;border:1px solid var(--line);font-size:10px;color:var(--ink2);background:var(--card)}
+  .composer-bar .send{margin-left:auto;width:28px;height:28px;border-radius:50%;border:0;background:var(--ink);color:var(--card);display:grid;place-items:center;cursor:pointer}
+  .composer-bar .send:disabled{opacity:.25;cursor:default}
+  .composer-hint{max-width:860px;margin:7px auto 0;text-align:center;font-size:10px;color:var(--ink3)}
+
+  /* ============ overlays ============ */
+  .hint{
+    position:fixed;left:50%;bottom:150px;transform:translateX(-50%);
+    background:rgba(29,29,31,.9);color:#fff;font-size:11px;padding:6px 12px;border-radius:999px;
+    display:flex;align-items:center;gap:6px;opacity:0;transition:.25s;pointer-events:none;z-index:30;
+  }
+  .hint.show{opacity:1}
+  .hint svg{width:12px;height:12px}
+  .toast{
+    position:fixed;left:50%;bottom:30px;transform:translate(-50%,8px);background:var(--ink);color:var(--bg);
+    font-size:11.5px;padding:6px 13px;border-radius:999px;opacity:0;transition:.2s;pointer-events:none;z-index:60;
+  }
+  .toast.show{opacity:1;transform:translate(-50%,0)}
+  .lightbox{position:fixed;inset:0;background:rgba(0,0,0,.55);backdrop-filter:blur(6px);display:none;align-items:center;justify-content:center;z-index:50}
+  .lightbox.on{display:flex}
+  .lightbox .big{width:min(760px,86vw);aspect-ratio:16/10;border-radius:14px;overflow:hidden;position:relative;box-shadow:0 40px 90px -30px rgba(0,0,0,.6);cursor:default}
+  .lightbox .close{position:absolute;top:18px;right:18px;width:32px;height:32px;border-radius:50%;border:0;background:rgba(255,255,255,.92);display:grid;place-items:center;cursor:pointer}
+
+  .ease{transition:background .15s,color .15s,border-color .15s}
+
+  @media (max-width:1120px){
+    .app.panel-open .panel{width:0}
+    .panel{position:fixed;right:0;top:0;bottom:0;width:440px;z-index:20;box-shadow:-20px 0 50px -30px rgba(0,0,0,.4);transform:translateX(100%);transition:transform .26s}
+    .app.panel-open .panel{width:440px;transform:none}
+  }
+  @media (max-width:900px){
+    .sidebar{display:none}
+    .thread{padding:0 16px}
+    .composer-wrap{padding:8px 16px 12px}
+    .head-right .ghost-btn:nth-of-type(2){display:none}
+    .run-pill{padding:0 7px}
+  }
+  @media (max-width:640px){
+    .thread{padding:0 12px 84px}
+    .composer-wrap{padding:8px 12px 10px}
+    .bubble{max-width:88%}
+    .chat-head{padding:0 12px;gap:7px}
+    .chat-head .back{display:none}
+    .head-right{gap:4px}
+    .head-right .ghost-btn{display:none}
+    .run-pill{font-size:10px;height:24px}
+    .card-head{height:auto;min-height:38px;padding:7px 9px;gap:6px}
+    .arg{flex:1 1 40%;font-size:10.5px}
+    .meta{gap:4px}
+    .meta .chip{display:none}
+    .meta .chip:first-child{display:inline-flex}
+    .card-foot{font-size:10px}
+    .kvgrid{grid-template-columns:56px minmax(0,1fr)}
+    .gal{max-width:none}
+    .app.panel-open .panel{width:100%}
+    .panel-in{width:100%}
+  }
+  @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <symbol id="i-file" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></symbol>
+  <symbol id="i-code" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m16 18 6-6-6-6"/><path d="m8 6-6 6 6 6"/></symbol>
+  <symbol id="i-term" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m4 17 6-6-6-6"/><path d="M12 19h8"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
+  <symbol id="i-globe" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a15 15 0 0 1 0 18a15 15 0 0 1 0-18"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7l-2-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2z"/></symbol>
+  <symbol id="i-image" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="1.6"/><path d="m21 15-5-5L5 21"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></symbol>
+  <symbol id="i-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+  <symbol id="i-layers" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 9 5-9 5-9-5z"/><path d="m3 13 9 5 9-5"/></symbol>
+  <symbol id="i-spark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v4M12 17v4M3 12h4M17 12h4"/><path d="m6 6 2.5 2.5M15.5 15.5 18 18M18 6l-2.5 2.5M8.5 15.5 6 18"/></symbol>
+  <symbol id="i-msg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></symbol>
+  <symbol id="i-link" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1.5 1.5"/><path d="M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1.5-1.5"/></symbol>
+  <symbol id="i-wrench" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18v3h3l6.3-6.3a4 4 0 0 0 5.4-5.4l-2.1 2.1-2-2z"/></symbol>
+  <symbol id="i-external" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+  <symbol id="i-panel" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/></symbol>
+  <symbol id="i-replay" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h13"/><path d="m12 5 7 7-7 7"/></symbol>
+  <symbol id="i-clip" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m21 11-8.5 8.5a5 5 0 0 1-7-7L14 4a3.5 3.5 0 0 1 5 5l-8.5 8.5a2 2 0 0 1-3-3L15 6"/></symbol>
+  <symbol id="i-at" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M16 12v1.5a2.5 2.5 0 0 0 5 0V12a9 9 0 1 0-3.5 7.1"/></symbol>
+  <symbol id="i-settings" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></symbol>
+</defs></svg>
+
+<div class="app" id="app" data-scheme="b">
+  <aside class="sidebar">
+    <div class="brand"><span class="brand-dot"></span>Cute-agent<span class="ver">v1.4</span></div>
+    <div class="side-actions">
+      <button class="newchat"><svg class="i" style="width:13px;height:13px"><use href="#i-plus"/></svg>新对话<span class="kbd">⌘N</span></button>
+    </div>
+    <div class="side-nav">
+      <div class="item on"><svg class="i" style="width:14px;height:14px"><use href="#i-msg"/></svg>对话<span class="count">12</span></div>
+      <div class="item"><svg class="i" style="width:14px;height:14px"><use href="#i-layers"/></svg>工作区<span class="count">4</span></div>
+      <div class="item"><svg class="i" style="width:14px;height:14px"><use href="#i-wrench"/></svg>工具<span class="count">27</span></div>
+    </div>
+    <div class="sessions">
+      <div class="label">今天</div>
+      <div class="sess on"><span class="dot"></span><span class="t">工具卡改成以结果为中心</span></div>
+      <div class="sess"><span class="t">子 Agent 唤醒失败诊断</span><span class="time">10:24</span></div>
+      <div class="sess"><span class="t">刷新后回放丢失排查</span><span class="time">09:51</span></div>
+      <div class="label">昨天</div>
+      <div class="sess"><span class="t">Spec Kit 1.4.3 升级</span><span class="time">18:02</span></div>
+      <div class="sess"><span class="t">树形任务评审 scope=tree</span><span class="time">15:40</span></div>
+      <div class="sess"><span class="t">Eval 基线对比</span><span class="time">11:16</span></div>
+    </div>
+    <div class="side-foot">
+      <div class="scheme">
+        <span class="lbl">卡片风格</span>
+        <div class="opts" id="schemeOpts">
+          <button data-scheme-btn="a">极简</button>
+          <button data-scheme-btn="b" class="on">分层</button>
+          <button data-scheme-btn="c">紧凑</button>
+        </div>
+      </div>
+      <div class="user">
+        <span class="avatar">W</span>
+        <div><div class="n">wwz</div><div class="p">个人工作区</div></div>
+        <svg class="i gear" style="width:14px;height:14px"><use href="#i-settings"/></svg>
+      </div>
+    </div>
+  </aside>
+
+  <div class="main">
+    <header class="chat-head">
+      <button class="back" title="返回"><svg class="i" style="width:15px;height:15px;transform:rotate(180deg)"><use href="#i-chev"/></svg></button>
+      <div style="min-width:0">
+        <div class="chat-title">工具卡改成以结果为中心</div>
+        <div class="chat-sub"><span class="branch">main</span><span>Claude Sonnet 4.5</span></div>
+      </div>
+      <div class="head-right">
+        <span class="run-pill running" id="runPill"><span class="dot"></span><span id="runText">正在执行 0 / 9</span></span>
+        <button class="ghost-btn" id="replayBtn"><svg><use href="#i-replay"/></svg>重播</button>
+        <button class="ghost-btn" id="finishBtn">直接完成</button>
+        <button class="icon-btn" id="panelBtn" title="打开右侧预览"><svg><use href="#i-panel"/></svg></button>
+      </div>
+    </header>
+
+    <div class="chat-scroll" id="scroll">
+      <div class="thread">
+        <div class="user-row">
+          <div class="bubble">工具卡现在只是把 JSON 摊开，我想让它们更像“做完了一件事”。先按苹果风改一版，能点开看细节。</div>
+        </div>
+        <div class="assistant-row">
+          <span class="avatar">C</span>
+          <div class="assistant-text">
+            我先梳理现有渲染链路，再改通用卡和几个高频工具。<br />
+            <span class="muted">过程中你随时可以点开卡片看细节；点带文件名的结果，会在右侧打开完整内容。</span>
+          </div>
+        </div>
+        <div class="thinking" id="thinking"><span class="dot"></span><span id="thinkingText">正在读取项目结构…</span></div>
+
+        <div class="timeline" id="timeline">
+
+          <!-- 1 Todo -->
+          <article class="card" data-card="todo" data-state="pending" hidden>
+            <button class="card-head" data-toggle>
+              <span class="ico green"><svg><use href="#i-check"/></svg></span>
+              <span class="kind">Todo</span>
+              <span class="arg">重构工具卡渲染</span>
+              <span class="meta"><span class="chip" id="todoCount">0 / 5</span><span class="dot" data-dot></span><svg class="chev"><use href="#i-chev"/></svg></span>
+            </button>
+            <div class="card-body"><div class="inner"><div class="pad" style="padding:8px 0 6px">
+              <div style="padding:0 11px 7px"><div class="prog"><i id="todoProg" style="width:0%"></i></div></div>
+              <div class="todo-row done" data-todo><span class="cbox"><svg><use href="#i-check"/></svg></span><span class="txt">梳理 toolRegistry 分发</span></div>
+              <div class="todo-row done" data-todo><span class="cbox"><svg><use href="#i-check"/></svg></span><span class="txt">抽出 Read 首个结果预览</span></div>
+              <div class="todo-row" data-todo><span class="cbox"><svg><use href="#i-check"/></svg></span><span class="txt">补 Edit diff 折叠</span></div>
+              <div class="todo-row now" data-todo><span class="cbox"><svg><use href="#i-check"/></svg></span><span class="txt">实现 Grep 命中列表</span></div>
+              <div class="todo-row" data-todo><span class="cbox"><svg><use href="#i-check"/></svg></span><span class="txt">回归 + 截图对比</span></div>
+            </div></div></div>
+            <div class="card-foot"><span>更新于 14:32</span><span class="right"><span class="link" data-open="todo">在右侧查看计划 <svg><use href="#i-external"/></svg></span></span></div>
+          </article>
+
+          <!-- 2 Grep -->
+          <article class="card" data-card="grep" data-state="pending" hidden>
+            <button class="card-head" data-toggle>
+              <span class="ico blue"><svg><use href="#i-search"/></svg></span>
+              <span class="kind">Grep</span>
+              <span class="arg">"GenericToolCall"</span>
+              <span class="meta"><span class="chip">7 处 · 3 文件</span><span class="chip">0.8s</span><span class="dot" data-dot></span><svg class="chev"><use href="#i-chev"/></svg></span>
+            </button>
+            <div class="card-body"><div class="inner"><div class="pad">
+              <div class="row" data-row="grep" data-open="search"><span class="ico" style="width:17px;height:17px"><svg><use href="#i-file"/></svg></span><span class="grow mono trunc" style="font-size:10.5px">tools/GenericToolCall.tsx</span><span class="chip">4 处</span></div>
+              <div class="code" style="padding:0 0 5px;font-size:10.5px">
+                <div class="ln"><span class="no">31</span><span class="t">  <span class="hl">GenericToolCall</span> is memo(...)</span></div>
+                <div class="ln"><span class="no">84</span><span class="t">  if (!open) return null;</span></div>
+              </div>
+              <div class="row" data-row="grep" data-open="search"><span class="ico" style="width:17px;height:17px"><svg><use href="#i-file"/></svg></span><span class="grow mono trunc" style="font-size:10.5px">tools/toolRegistry.tsx</span><span class="chip">2 处</span></div>
+              <div class="row" data-row="grep" data-open="search"><span class="ico" style="width:17px;height:17px"><svg><use href="#i-file"/></svg></span><span class="grow mono trunc" style="font-size:10.5px">Dialogue/ChatView/index.tsx</span><span class="chip">1 处</span></div>
+            </div></div></div>
+            <div class="card-foot"><span>扫描 1,284 个文件</span><span class="right"><span class="link" data-open="search">全部结果 <svg><use href="#i-arrow"/></svg></span></span></div>
+          </article>
+
+          <!-- 3 Read -->
+          <article class="card" data-card="read" data-state="pending" hidden>
+            <button class="card-head" data-toggle>
+              <span class="ico blue"><svg><use href="#i-file"/></svg></span>
+              <span class="kind">Read</span>
+              <span class="arg">GenericToolCall.tsx</span>
+              <span class="meta"><span class="chip">L1–38</span><span class="dot" data-dot></span><svg class="chev"><use href="#i-chev"/></svg></span>
+            </button>
+            <div class="card-body"><div class="inner"><div class="pad">
+              <div style="display:flex;align-items:center;padding:7px 11px 2px">
+                <div class="seg" data-seg="read"><button class="on" data-view="code">源码</button><button data-view="note">要点</button></div>
+                <span class="muted" style="margin-left:auto;font-size:10px">38 / 312 行</span>
+              </div>
+              <div data-pane="read-code">
+                <div class="code fade" style="padding:5px 0 8px">
+                  <div class="ln"><span class="no">26</span><span class="t"><span style="color:#7a5af8">export const</span> GenericToolCall = memo(</span></div>
+                  <div class="ln"><span class="no">27</span><span class="t">  <span style="color:#7a5af8">function</span> GenericToolCall({ tool, chat }: Props) {</span></div>
+                  <div class="ln"><span class="no">28</span><span class="t">    <span style="color:#7a5af8">const</span> name = resolveTaskToolName(tool);</span></div>
+                  <div class="ln hl"><span class="no">29</span><span class="t">    <span style="color:#7a5af8">const</span> arg = resolveTaskToolArg(tool);</span></div>
+                  <div class="ln"><span class="no">30</span><span class="t">    <span style="color:#7a5af8">const</span> output = resolveTaskToolOutput(tool);</span></div>
+                  <div class="ln"><span class="no">31</span><span class="t">    <span style="color:#8e8e93">// 失败态只保留可读原因</span></span></div>
+                  <div class="ln"><span class="no">32</span><span class="t">    <span style="color:#7a5af8">return</span> &lt;ToolRow name={name} arg={arg} /&gt;;</span></div>
+                </div>
+              </div>
+              <div data-pane="read-note" hidden>
+                <div class="pane" style="font-size:11.5px;line-height:1.7;color:var(--ink2)">
+                  这个组件是所有未识别工具的兜底卡。它已经拿到 <span class="mono">arg / output / status</span>，
+                  但只渲染了摘要行，展开区仍然直接铺 JSON。
+                </div>
+              </div>
+            </div></div></div>
+            <div class="card-foot"><span>已读 38 行 · 1.2 KB</span><span class="right"><span class="link" data-open="read">右侧打开 <svg><use href="#i-external"/></svg></span></span></div>
+          </article>
+
+          <!-- 4 Edit -->
+          <article class="card" data-card="edit" data-state="pending" hidden>
+            <button class="card-head" data-toggle>
+              <span class="ico violet"><svg><use href="#i-code"/></svg></span>
+              <span class="kind">Edit</span>
+              <span class="arg">toolRegistry.tsx</span>
+              <span class="meta"><span class="chip green">+12</span><span class="chip red">−3</span><span class="chip" id="hunkCount">1 / 3 处</span><span class="dot" data-dot></span><svg class="chev"><use href="#i-chev"/></svg></span>
+            </button>
+            <div class="card-body"><div class="inner"><div class="pad">
+              <div id="hunkView" class="code" style="padding:6px 0"></div>
+              <div style="display:flex;align-items:center;padding:0 11px 7px">
+                <span class="muted" style="font-size:10px">按 hunk 翻页，不是按文件</span>
+                <span style="margin-left:auto;display:flex;gap:7px">
+                  <span class="link" id="prevHunk">上一处</span>
+                  <span class="link" id="nextHunk">下一处 <svg><use href="#i-chev"/></svg></span>
+                </span>
+              </div>
+            </div></div></div>
+            <div class="card-foot"><span>3 个 hunk · 12 增 3 删</span><span class="right"><span class="link" data-open="diff">完整 diff <svg><use href="#i-external"/></svg></span></span></div>
+          </article>
+
+          <!-- 5 Bash -->
+          <article class="card" data-card="bash" data-state="pending" hidden>
+            <button class="card-head" data-toggle>
+              <span class="ico green"><svg><use href="#i-term"/></svg></span>
+              <span class="kind">Bash</span>
+              <span class="arg">npm test -- tools</span>
+              <span class="meta"><span class="chip green">12 通过</span><span class="chip">1.8s</span><span class="dot" data-dot></span><svg class="chev"><use href="#i-chev"/></svg></span>
+            </button>
+            <div class="card-body"><div class="inner"><div class="pad">
+              <div class="code" style="padding:8px 0;background:var(--soft)">
+                <div class="ln"><span class="no"></span><span class="t"><span style="color:var(--green)">✓</span> resolves edit renderer (12 ms)</span></div>
+                <div class="ln"><span class="no"></span><span class="t"><span style="color:var(--green)">✓</span> resolves read renderer (8 ms)</span></div>
+                <div class="ln"><span class="no"></span><span class="t"><span style="color:var(--green)">✓</span> falls back to generic (5 ms)</span></div>
+                <div class="ln"><span class="no"></span><span class="t muted">… 还有 9 条</span></div>
+              </div>
+            </div></div></div>
+            <div class="card-foot"><span>exit 0 · 工作区只读沙箱</span><span class="right"><span class="link" data-open="log">展开 36 行</span></span></div>
+          </article>
+
+          <!-- 6 Web search -->
+          <article class="card" data-card="web" data-state="pending" hidden>
+            <button class="card-head" data-toggle>
+              <span class="ico blue"><svg><use href="#i-globe"/></svg></span>
+              <span class="kind">Search</span>
+              <span class="arg">"Apple tool card design"</span>
+              <span class="meta"><span class="chip">5 来源</span><span class="chip">2.1s</span><span class="dot" data-dot></span><svg class="chev"><use href="#i-chev"/></svg></span>
+            </button>
+            <div class="card-body"><div class="inner"><div class="pad">
+              <div class="row" data-open="web"><span class="fav" style="background:#24292e">A</span><span class="grow"><div class="trunc" style="font-size:11.5px;font-weight:500">Designing for Apple platforms <span class="chip blue" style="height:15px">1</span></div><div class="muted" style="font-size:10px">developer.apple.com</div></span></div>
+              <div class="row" data-open="web"><span class="fav" style="background:#d93025">H</span><span class="grow"><div class="trunc" style="font-size:11.5px;font-weight:500">Human Interface Guidelines: Layout <span class="chip blue" style="height:15px">2</span></div><div class="muted" style="font-size:10px">apple.com</div></span></div>
+              <div class="row" data-open="web"><span class="fav" style="background:#0a66c2">M</span><span class="grow"><div class="trunc" style="font-size:11.5px;font-weight:500">Spacing tokens, optically corrected</div><div class="muted" style="font-size:10px">medium.com</div></span></div>
+            </div></div></div>
+            <div class="card-foot"><span>已引用 3 条</span><span class="right"><span class="link" data-open="web">阅读来源 <svg><use href="#i-external"/></svg></span></span></div>
+          </article>
+
+          <!-- 7 MCP -->
+          <article class="card" data-card="mcp" data-state="pending" hidden>
+            <button class="card-head" data-toggle>
+              <span class="ico violet"><svg><use href="#i-wrench"/></svg></span>
+              <span class="kind">linear</span>
+              <span class="arg">create_issue</span>
+              <span class="meta"><span class="chip green">成功</span><span class="chip">420ms</span><span class="dot" data-dot></span><svg class="chev"><use href="#i-chev"/></svg></span>
+            </button>
+            <div class="card-body"><div class="inner"><div class="pad">
+              <div class="kvgrid">
+                <div class="k">标题</div><div class="v">工具卡失败态缺少重试</div>
+                <div class="k">标签</div><div class="v">bug · ui</div>
+                <div class="k">指派</div><div class="v">wwz</div>
+              </div>
+            </div></div></div>
+            <div class="card-foot"><span>CUT-1284 已创建</span><span class="right"><span class="link" data-open="mcp">请求 / 响应 <svg><use href="#i-external"/></svg></span></span></div>
+          </article>
+
+          <!-- 8 Image -->
+          <article class="card" data-card="image" data-state="pending" hidden>
+            <button class="card-head" data-toggle>
+              <span class="ico blue"><svg><use href="#i-image"/></svg></span>
+              <span class="kind">Image</span>
+              <span class="arg">工具卡示意 · 4 张</span>
+              <span class="meta"><span class="chip">1024²</span><span class="dot" data-dot></span><svg class="chev"><use href="#i-chev"/></svg></span>
+            </button>
+            <div class="card-body"><div class="inner"><div class="pad">
+              <div class="gal">
+                <div class="art" data-lightbox></div><div class="art b" data-lightbox></div>
+                <div class="art c" data-lightbox></div><div class="art d" data-lightbox></div>
+              </div>
+            </div></div></div>
+            <div class="card-foot"><span>seed 8842 · 12.8s</span><span class="right"><span class="link" data-open="image">大图 <svg><use href="#i-external"/></svg></span></span></div>
+          </article>
+
+          <!-- 9 Canvas -->
+          <article class="card" data-card="canvas" data-state="pending" hidden>
+            <button class="card-head" data-toggle>
+              <span class="ico blue"><svg><use href="#i-layers"/></svg></span>
+              <span class="kind">Canvas</span>
+              <span class="arg">tool-cards.html</span>
+              <span class="meta"><span class="chip green">已发布</span><span class="chip">v1</span><span class="dot" data-dot></span><svg class="chev"><use href="#i-chev"/></svg></span>
+            </button>
+            <div class="card-body"><div class="inner"><div class="pad" style="padding:9px">
+              <div class="thumb"><span class="bar1"></span><span class="bar2"></span><span class="bar3"></span><span class="cardph"></span></div>
+            </div></div></div>
+            <div class="card-foot"><span>1440 × 900 · 单文件</span><span class="right"><span class="link" data-open="canvas">打开画布 <svg><use href="#i-external"/></svg></span></span></div>
+          </article>
+
+          <!-- 10 AskUser -->
+          <article class="card" data-card="ask" data-state="pending" hidden>
+            <button class="card-head" data-toggle>
+              <span class="ico blue"><svg><use href="#i-msg"/></svg></span>
+              <span class="kind">需要你确认</span>
+              <span class="arg">失败态怎么处理？</span>
+              <span class="meta"><span class="chip amber" id="askChip">等待中</span><span class="dot waiting" data-dot></span><svg class="chev"><use href="#i-chev"/></svg></span>
+            </button>
+            <div class="card-body"><div class="inner"><div class="pad" style="padding:9px 0 4px">
+              <div style="padding:0 11px 8px;font-size:11.5px">失败卡要和新的卡片语言统一吗？</div>
+              <div class="qopt" data-answer="A"><span class="k">1</span><span><b style="font-weight:500">一起改，保留错误原文</b><br /><span class="muted" style="font-size:10px">能看到真实原因，也能重试</span></span></div>
+              <div class="qopt" data-answer="B"><span class="k">2</span><span><b style="font-weight:500">先保持现状</b><br /><span class="muted" style="font-size:10px">这轮只改成功态</span></span></div>
+              <div class="qopt" data-answer="C"><span class="k">3</span><span class="muted" style="font-size:10.5px">其他（输入）</span></div>
+            </div></div></div>
+            <div class="card-foot"><span id="askFoot">选择后继续执行</span><span class="right"><span class="link" id="skipAsk">跳过</span></span></div>
+          </article>
+
+        </div>
+
+        <div class="conclusion" id="conclusion" hidden>
+          <div class="assistant-row" style="margin-top:18px">
+            <span class="avatar">C</span>
+            <div class="assistant-text">
+              改完了：<b>3 个文件、5 处修改</b>，12 个测试通过。
+              <div style="margin-top:9px;display:grid;gap:5px">
+                <div style="display:flex;gap:8px"><span class="chip green">+38</span><span style="font-size:12.5px">GenericToolCall 从 JSON 转储改为“摘要 + 键值 + 原始数据”</span></div>
+                <div style="display:flex;gap:8px"><span class="chip green">+12</span><span style="font-size:12.5px">Read / Grep / Edit 接上各自的结果预览</span></div>
+                <div style="display:flex;gap:8px"><span class="chip">3</span><span style="font-size:12.5px">右侧面板统一由工具卡打开</span></div>
+              </div>
+              <div style="margin-top:11px;display:flex;gap:6px">
+                <span class="chip">toolRegistry.tsx</span><span class="chip">GenericToolCall.tsx</span><span class="chip">toolMeta.ts</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="composer-wrap">
+      <div class="composer">
+        <textarea id="composer" rows="1" placeholder="继续描述你想改的地方，或点上面的工具卡查看细节…"></textarea>
+        <div class="composer-bar">
+          <button class="tool" title="附件"><svg class="i" style="width:15px;height:15px"><use href="#i-clip"/></svg></button>
+          <button class="tool" title="引用"><svg class="i" style="width:15px;height:15px"><use href="#i-at"/></svg></button>
+          <span class="model">Claude Sonnet 4.5 <svg class="i" style="width:10px;height:10px;transform:rotate(90deg)"><use href="#i-chev"/></svg></span>
+          <button class="send" id="sendBtn" disabled><svg class="i" style="width:14px;height:14px"><use href="#i-arrow"/></svg></button>
+        </div>
+      </div>
+      <div class="composer-hint">这是交互原型 · 工具卡可展开，结果可打开右侧预览</div>
+    </div>
+  </div>
+
+  <aside class="panel" id="panel">
+    <div class="panel-in">
+      <div class="panel-head">
+        <div style="min-width:0">
+          <div class="t" id="panelTitle">GenericToolCall.tsx</div>
+          <div class="s" id="panelSub">ui/src/components/Dialogue/tools</div>
+        </div>
+        <div class="right">
+          <button class="icon-btn" id="panelClose" title="关闭"><svg><use href="#i-x"/></svg></button>
+        </div>
+      </div>
+      <div class="panel-tabs" id="panelTabs">
+        <button class="on" data-tab="main">文件</button>
+        <button data-tab="notes">要点</button>
+      </div>
+      <div class="panel-body">
+        <div class="ppane on" data-ppane="read">
+          <div class="code" style="padding:8px 0">
+            <div class="ln"><span class="no">1</span><span class="t"><span style="color:#7a5af8">import</span> { memo, useMemo, useState } <span style="color:#7a5af8">from</span> "react";</span></div>
+            <div class="ln"><span class="no">2</span><span class="t"><span style="color:#7a5af8">import</span> { ToolRow } <span style="color:#7a5af8">from</span> "./ToolRow";</span></div>
+            <div class="ln"><span class="no">3</span><span class="t"></span></div>
+            <div class="ln"><span class="no">4</span><span class="t"><span style="color:#8e8e93">/** 所有未识别工具的兜底卡 */</span></span></div>
+            <div class="ln"><span class="no">5</span><span class="t"><span style="color:#7a5af8">export const</span> GenericToolCall = memo(</span></div>
+            <div class="ln"><span class="no">6</span><span class="t">  <span style="color:#7a5af8">function</span> GenericToolCall({ tool }: Props) {</span></div>
+            <div class="ln"><span class="no">7</span><span class="t">    <span style="color:#7a5af8">const</span> name = resolveTaskToolName(tool);</span></div>
+            <div class="ln hl"><span class="no">8</span><span class="t">    <span style="color:#7a5af8">const</span> arg = resolveTaskToolArg(tool);</span></div>
+            <div class="ln"><span class="no">9</span><span class="t">    <span style="color:#7a5af8">const</span> output = resolveTaskToolOutput(tool);</span></div>
+            <div class="ln"><span class="no">10</span><span class="t">    <span style="color:#7a5af8">const</span> open = useToolCardOpen(resolveToolKey(tool));</span></div>
+            <div class="ln"><span class="no">11</span><span class="t"></span></div>
+            <div class="ln"><span class="no">12</span><span class="t">    <span style="color:#7a5af8">return</span> (</span></div>
+            <div class="ln"><span class="no">13</span><span class="t">      &lt;ToolRow name={name} arg={arg} open={open}&gt;</span></div>
+            <div class="ln"><span class="no">14</span><span class="t">        &lt;ToolParametersBlock value={arg} /&gt;</span></div>
+            <div class="ln"><span class="no">15</span><span class="t">        &lt;ToolOutputBlock value={output} /&gt;</span></div>
+            <div class="ln"><span class="no">16</span><span class="t">      &lt;/ToolRow&gt;</span></div>
+            <div class="ln"><span class="no">17</span><span class="t">    );</span></div>
+            <div class="ln"><span class="no">18</span><span class="t">  }</span></div>
+            <div class="ln"><span class="no">19</span><span class="t">);</span></div>
+          </div>
+        </div>
+        <div class="ppane" data-ppane="notes">
+          <div class="reader">
+            <h2>通用卡要解决什么</h2>
+            <div class="src">设计要点 · 3 条</div>
+            <p><b>1. 先给结论。</b> 自动挑 3–4 个可读字段做键值行，字符串截断、布尔转中文。</p>
+            <p><b>2. 再给证据。</b> 原始 JSON 永远保留，但收进二级入口，不占默认视野。</p>
+            <p><b>3. 失败优先。</b> 错误态只显示原因与重试，不显示入参。</p>
+          </div>
+        </div>
+        <div class="ppane" data-ppane="search">
+          <div class="row"><span class="ico" style="width:18px;height:18px"><svg><use href="#i-file"/></svg></span><span class="grow mono trunc" style="font-size:10.5px">GenericToolCall.tsx</span><span class="chip">4 处</span></div>
+          <div class="code" style="padding:0 0 8px;font-size:10.5px">
+            <div class="ln"><span class="no">31</span><span class="t">  <span class="hl">GenericToolCall</span> is memo(...)</span></div>
+            <div class="ln"><span class="no">84</span><span class="t">  if (!open) return null;</span></div>
+            <div class="ln"><span class="no">102</span><span class="t">  <span class="hl">GenericToolCall</span>.displayName = ...</span></div>
+          </div>
+          <div class="row"><span class="ico" style="width:18px;height:18px"><svg><use href="#i-file"/></svg></span><span class="grow mono trunc" style="font-size:10.5px">toolRegistry.tsx</span><span class="chip">2 处</span></div>
+          <div class="code" style="padding:0 0 8px;font-size:10.5px">
+            <div class="ln"><span class="no">88</span><span class="t">  else content = &lt;<span class="hl">GenericToolCall</span> {...props} /&gt;;</span></div>
+          </div>
+        </div>
+        <div class="ppane" data-ppane="diff">
+          <div class="diff">
+            <div class="ln"><span class="no">42</span><span class="t">  if (status === "error") {</span></div>
+            <div class="ln del"><span class="no">43</span><span class="t">-   return &lt;GenericToolCall {...props} /&gt;;</span></div>
+            <div class="ln add"><span class="no">43</span><span class="t">+   return &lt;ToolFailureCard name={name} /&gt;;</span></div>
+            <div class="ln"><span class="no">44</span><span class="t">  }</span></div>
+            <div class="ln" style="height:8px"></div>
+            <div class="ln"><span class="no">88</span><span class="t">  if (isMcpToolName(name)) return "mcp";</span></div>
+            <div class="ln add"><span class="no">89</span><span class="t">+ if (name === "read") return &lt;ReadToolCall /&gt;;</span></div>
+            <div class="ln"><span class="no">90</span><span class="t">  return "generic";</span></div>
+          </div>
+        </div>
+        <div class="ppane" data-ppane="web">
+          <div class="reader">
+            <h2>Human Interface Guidelines — Layout</h2>
+            <div class="src">developer.apple.com · 英文 · 已提取正文</div>
+            <p>Layout is the structural foundation of an app. It guides the eye, establishes hierarchy, and makes controls predictable before the user reads a single label.</p>
+            <p>Prefer alignment and spacing over dividers. When everything is boxed, nothing stands out.</p>
+            <p>Use a single accent to signal interaction; reserve color for state.</p>
+            <div style="margin-top:14px;display:flex;gap:5px"><span class="chip">1,240 词</span><span class="chip green">200</span><span class="chip">已去广告</span></div>
+          </div>
+        </div>
+        <div class="ppane" data-ppane="log">
+          <div class="code" style="padding:8px 0">
+            <div class="ln"><span class="no"></span><span class="t">$ npm test -- tools</span></div>
+            <div class="ln"><span class="no"></span><span class="t muted">RUN  ui/src/components/Dialogue/tools</span></div>
+            <div class="ln"><span class="no"></span><span class="t">  <span style="color:var(--green)">✓</span> resolves edit renderer (12 ms)</span></div>
+            <div class="ln"><span class="no"></span><span class="t">  <span style="color:var(--green)">✓</span> resolves read renderer (8 ms)</span></div>
+            <div class="ln"><span class="no"></span><span class="t">  <span style="color:var(--green)">✓</span> falls back to generic (5 ms)</span></div>
+            <div class="ln"><span class="no"></span><span class="t">  <span style="color:var(--green)">✓</span> opens preview from card (9 ms)</span></div>
+            <div class="ln"><span class="no"></span><span class="t muted">…</span></div>
+            <div class="ln"><span class="no"></span><span class="t">Tests 12 passed (12)</span></div>
+            <div class="ln"><span class="no"></span><span class="t">Time 1.84s</span></div>
+          </div>
+        </div>
+        <div class="ppane" data-ppane="mcp">
+          <div class="kv-head" style="font-size:10px;color:var(--ink3);padding:10px 12px 3px">请求</div>
+          <div class="kvgrid" style="padding-top:0">
+            <div class="k">service</div><div class="v">linear</div>
+            <div class="k">tool</div><div class="v">create_issue</div>
+            <div class="k">title</div><div class="v">工具卡失败态缺少重试</div>
+            <div class="k">labels</div><div class="v">bug, ui</div>
+          </div>
+          <div class="kv-head" style="font-size:10px;color:var(--ink3);padding:10px 12px 3px;border-top:1px solid var(--line)">响应</div>
+          <div class="kvgrid" style="padding-top:0">
+            <div class="k">id</div><div class="v">CUT-1284</div>
+            <div class="k">url</div><div class="v" style="color:var(--accent)">linear.app/cute/issue/CUT-1284</div>
+            <div class="k">state</div><div class="v">Todo</div>
+          </div>
+        </div>
+        <div class="ppane" data-ppane="image">
+          <div style="padding:12px"><div class="art" style="aspect-ratio:16/10"></div>
+            <div style="display:flex;gap:5px;margin-top:7px">
+              <div class="art" style="width:44px;aspect-ratio:1"></div>
+              <div class="art b" style="width:44px;aspect-ratio:1"></div>
+              <div class="art c" style="width:44px;aspect-ratio:1"></div>
+              <div class="art d" style="width:44px;aspect-ratio:1"></div>
+            </div>
+            <div style="font-size:10px;color:var(--ink3);margin-top:9px">1024 × 640 · seed 8842 · 12.8s</div>
+          </div>
+        </div>
+        <div class="ppane" data-ppane="todo">
+          <div class="reader">
+            <h2>重构工具卡渲染</h2>
+            <div class="src">5 项 · 3 完成</div>
+            <p>1. 梳理 toolRegistry 分发</p>
+            <p>2. 抽出 Read 首个结果预览</p>
+            <p>3. 补 Edit diff 折叠</p>
+            <p style="color:var(--accent)">4. 实现 Grep 命中列表（进行中）</p>
+            <p>5. 回归 + 截图对比</p>
+          </div>
+        </div>
+        <div class="ppane" data-ppane="canvas">
+          <div style="padding:12px"><div class="thumb" style="height:150px"><span class="bar1"></span><span class="bar2"></span><span class="bar3"></span><span class="cardph"></span></div>
+          <div style="font-size:10px;color:var(--ink3);margin-top:9px">tool-cards.html · 1440 × 900 · 单文件</div></div>
+        </div>
+      </div>
+      <div class="panel-foot"><span class="dot"></span><span id="panelFoot">只读预览</span><span style="margin-left:auto" class="mono">Esc 关闭</span></div>
+    </div>
+  </aside>
+</div>
+
+<div class="hint" id="hint"><svg><use href="#i-chev"/></svg>点卡片展开 · 点结果开右侧</div>
+<div class="toast" id="toast">已复制</div>
+<div class="lightbox" id="lightbox"><div class="big art"></div><button class="close" id="lightboxClose"><svg class="i"><use href="#i-x"/></svg></button></div>
+
+<script>
+(function(){
+  var app = document.getElementById('app');
+  var cards = Array.prototype.slice.call(document.querySelectorAll('.card'));
+  var runPill = document.getElementById('runPill');
+  var runText = document.getElementById('runText');
+  var thinking = document.getElementById('thinking');
+  var thinkingText = document.getElementById('thinkingText');
+  var conclusion = document.getElementById('conclusion');
+  var toast = document.getElementById('toast');
+  var hint = document.getElementById('hint');
+  var finished = false;
+
+  function showToast(t){
+    toast.textContent = t;
+    toast.classList.add('show');
+    clearTimeout(showToast._t);
+    showToast._t = setTimeout(function(){ toast.classList.remove('show'); }, 1500);
+  }
+
+  /* ---------- expand / collapse ---------- */
+  cards.forEach(function(card){
+    var head = card.querySelector('[data-toggle]');
+    head.addEventListener('click', function(){
+      if (card.dataset.state === 'pending') return;
+      card.classList.toggle('open');
+    });
+  });
+
+  /* ---------- scheme ---------- */
+  document.getElementById('schemeOpts').addEventListener('click', function(e){
+    var b = e.target.closest('[data-scheme-btn]');
+    if (!b) return;
+    app.dataset.scheme = b.dataset.schemeBtn;
+    Array.prototype.forEach.call(this.querySelectorAll('button'), function(x){
+      x.classList.toggle('on', x === b);
+    });
+  });
+
+  /* ---------- todo ---------- */
+  var todoRows = Array.prototype.slice.call(document.querySelectorAll('[data-todo]'));
+  function syncTodo(){
+    var done = todoRows.filter(function(r){ return r.classList.contains('done'); }).length;
+    document.getElementById('todoCount').textContent = done + ' / 5';
+    document.getElementById('todoProg').style.width = (done / 5 * 100) + '%';
+  }
+  todoRows.forEach(function(r){
+    r.addEventListener('click', function(){
+      r.classList.toggle('done');
+      r.classList.remove('now');
+      syncTodo();
+    });
+  });
+  syncTodo();
+
+  /* ---------- read view switch ---------- */
+  document.querySelector('[data-seg="read"]').addEventListener('click', function(e){
+    var b = e.target.closest('button[data-view]');
+    if (!b) return;
+    Array.prototype.forEach.call(this.querySelectorAll('button'), function(x){ x.classList.toggle('on', x === b); });
+    document.querySelector('[data-pane="read-code"]').hidden = b.dataset.view !== 'code';
+    document.querySelector('[data-pane="read-note"]').hidden = b.dataset.view !== 'note';
+  });
+
+  /* ---------- edit hunks ---------- */
+  var hunks = [
+    [
+      {n:42,t:'  if (status === "error") {'},
+      {n:43,t:'-   return <GenericToolCall {...props} />;',c:'del'},
+      {n:43,t:'+   return <ToolFailureCard name={name} />;',c:'add'},
+      {n:44,t:'  }'}
+    ],
+    [
+      {n:86,t:'  if (isMcpToolName(name)) {'},
+      {n:87,t:'-   return "mcp";',c:'del'},
+      {n:87,t:'+   return "mcp";' + '  // 保留原始大小写',c:'add'},
+      {n:88,t:'  }'}
+    ],
+    [
+      {n:120,t:'  switch (normalizeToolName(name)) {'},
+      {n:121,t:'+   case "read": return <ReadToolCall />;',c:'add'},
+      {n:122,t:'+   case "grep": return <SearchToolCall />;',c:'add'},
+      {n:123,t:'    default: return <GenericToolCall />;'}
+    ]
+  ];
+  var hunkIndex = 0;
+  function renderHunk(){
+    var box = document.getElementById('hunkView');
+    box.innerHTML = hunks[hunkIndex].map(function(line){
+      return '<div class="ln ' + (line.c || '') + '"><span class="no">' + line.n + '</span><span class="t">' + line.t.replace(/</g,'&lt;').replace(/>/g,'&gt;') + '</span></div>';
+    }).join('');
+    document.getElementById('hunkCount').textContent = (hunkIndex + 1) + ' / ' + hunks.length + ' 处';
+  }
+  document.getElementById('nextHunk').addEventListener('click', function(e){
+    e.stopPropagation();
+    hunkIndex = (hunkIndex + 1) % hunks.length;
+    renderHunk();
+  });
+  document.getElementById('prevHunk').addEventListener('click', function(e){
+    e.stopPropagation();
+    hunkIndex = (hunkIndex - 1 + hunks.length) % hunks.length;
+    renderHunk();
+  });
+  renderHunk();
+
+  /* ---------- right panel ---------- */
+  var panel = document.getElementById('panel');
+  var panelTitle = document.getElementById('panelTitle');
+  var panelSub = document.getElementById('panelSub');
+  var panelFoot = document.getElementById('panelFoot');
+  var meta = {
+    read:   ['GenericToolCall.tsx','ui/src/components/Dialogue/tools','只读预览 · 312 行'],
+    search: ['搜索结果','"GenericToolCall" · 7 处 / 3 文件','点击条目在编辑器中打开'],
+    diff:   ['toolRegistry.tsx','+12 −3 · 3 个 hunk','只读 diff · 可复制补丁'],
+    web:    ['Human Interface Guidelines','developer.apple.com · 已提取正文','阅读模式 · 1,240 词'],
+    log:    ['npm test -- tools','exit 0 · 1.84s','完整输出 · 36 行'],
+    mcp:    ['linear / create_issue','CUT-1284 · 420ms','请求 / 响应 · 只读'],
+    image:  ['工具卡示意 · 4 张','1024 × 640 · seed 8842','大图预览'],
+    todo:   ['重构工具卡渲染','5 项 · 3 完成','计划预览'],
+    canvas: ['tool-cards.html','1440 × 900 · 单文件','画布预览']
+  };
+  function openPanel(kind){
+    if (!meta[kind]) return;
+    panelTitle.textContent = meta[kind][0];
+    panelSub.textContent = meta[kind][1];
+    panelFoot.textContent = meta[kind][2];
+    Array.prototype.forEach.call(panel.querySelectorAll('.ppane'), function(p){
+      p.classList.toggle('on', p.dataset.ppane === kind);
+    });
+    document.getElementById('panelTabs').style.display = kind === 'read' ? 'flex' : 'none';
+    app.classList.add('panel-open');
+    Array.prototype.forEach.call(document.getElementById('panelTabs').querySelectorAll('button'), function(b){
+      b.classList.toggle('on', b.dataset.tab === 'main');
+    });
+  }
+  document.addEventListener('click', function(e){
+    var opener = e.target.closest('[data-open]');
+    if (!opener) return;
+    e.stopPropagation();
+    openPanel(opener.dataset.open);
+    if (opener.closest('.card-head')) return;
+    var card = opener.closest('.card');
+    if (card && !card.classList.contains('open')) card.classList.add('open');
+  });
+  document.getElementById('panelBtn').addEventListener('click', function(){
+    if (app.classList.contains('panel-open')) app.classList.remove('panel-open');
+    else openPanel('read');
+  });
+  document.getElementById('panelClose').addEventListener('click', function(){
+    app.classList.remove('panel-open');
+  });
+  document.getElementById('panelTabs').addEventListener('click', function(e){
+    var b = e.target.closest('button[data-tab]');
+    if (!b) return;
+    Array.prototype.forEach.call(this.querySelectorAll('button'), function(x){ x.classList.toggle('on', x === b); });
+    var target = b.dataset.tab === 'notes' ? 'notes' : 'read';
+    Array.prototype.forEach.call(panel.querySelectorAll('.ppane'), function(p){
+      p.classList.toggle('on', p.dataset.ppane === target);
+    });
+  });
+
+  /* ---------- lightbox ---------- */
+  var lightbox = document.getElementById('lightbox');
+  document.addEventListener('click', function(e){
+    var art = e.target.closest('[data-lightbox]');
+    if (art) {
+      e.stopPropagation();
+      lightbox.classList.add('on');
+      lightbox.querySelector('.big').className = 'big art ' + (art.classList.contains('b') ? 'b' : art.classList.contains('c') ? 'c' : art.classList.contains('d') ? 'd' : '');
+    }
+  });
+  function closeLightbox(){ lightbox.classList.remove('on'); }
+  document.getElementById('lightboxClose').addEventListener('click', closeLightbox);
+  lightbox.addEventListener('click', function(e){ if (e.target === lightbox) closeLightbox(); });
+
+  /* ---------- run simulation ---------- */
+  var order = ['todo','grep','read','edit','bash','web','mcp','image','canvas','ask'];
+  var runToken = 0;
+  function sleep(ms){ return new Promise(function(r){ setTimeout(r, ms); }); }
+  function getCard(name){ return document.querySelector('[data-card="' + name + '"]'); }
+  function follow(){
+    var sc = document.getElementById('scroll');
+    if (sc.scrollHeight - sc.scrollTop - sc.clientHeight < 160) {
+      sc.scrollTo({ top: sc.scrollHeight, behavior: 'smooth' });
+    }
+  }
+  function setDone(card){
+    card.dataset.state = 'done';
+    var dot = card.querySelector('[data-dot]');
+    if (dot) dot.className = 'dot';
+  }
+  function setRunning(card){
+    card.dataset.state = 'running';
+    var dot = card.querySelector('[data-dot]');
+    if (dot) dot.className = 'dot running';
+  }
+  function resetAll(){
+    finished = false;
+    hint.style.display = '';
+    cards.forEach(function(c){
+      c.hidden = true;
+      c.dataset.state = 'pending';
+      c.classList.remove('open','reveal');
+      var dot = c.querySelector('[data-dot]');
+      if (dot && c.dataset.card !== 'ask') dot.className = 'dot';
+    });
+    var ask = getCard('ask');
+    ask.hidden = true;
+    ask.dataset.state = 'pending';
+    conclusion.hidden = true;
+    app.classList.remove('panel-open');
+    document.getElementById('askChip').textContent = '等待中';
+    document.getElementById('askFoot').textContent = '选择后继续执行';
+    runPill.className = 'run-pill running';
+    thinking.style.display = '';
+    document.getElementById('scroll').scrollTop = 0;
+    document.getElementById('thinkingText').textContent = '正在读取项目结构…';
+  }
+  async function run(){
+    var token = ++runToken;
+    resetAll();
+    await sleep(500);
+    if (token !== runToken) return;
+    for (var i = 0; i < order.length; i++) {
+      if (token !== runToken) return;
+      var name = order[i];
+      var card = getCard(name);
+      card.hidden = false;
+      card.classList.add('reveal');
+      follow();
+      if (name === 'ask') {
+        card.dataset.state = 'waiting';
+        card.classList.add('open');
+        document.getElementById('askChip').textContent = '等待中';
+        runPill.className = 'run-pill waiting';
+        runText.textContent = '等待你确认';
+        thinking.style.display = 'none';
+        document.querySelector('.chat-scroll').scrollTo({ top: 99999, behavior: 'smooth' });
+        return;
+      }
+      setRunning(card);
+      runText.textContent = '正在执行 ' + (i + 1) + ' / 9';
+      thinkingText.textContent = thinkingLine(name);
+      await sleep(name === 'image' || name === 'web' ? 900 : 620);
+      if (token !== runToken) return;
+      setDone(card);
+    }
+  }
+  function thinkingLine(name){
+    return ({
+      todo: '正在拆解任务…',
+      grep: '正在搜索代码…',
+      read: '正在读取 GenericToolCall.tsx…',
+      edit: '正在修改 toolRegistry.tsx…',
+      bash: '正在运行测试…',
+      web: '正在检索 Apple 设计资料…',
+      mcp: '正在创建 Linear issue…',
+      image: '正在生成示意图…',
+      canvas: '正在发布画布…'
+    })[name] || '';
+  }
+  function finish(){
+    runToken++;
+    finished = true;
+    hint.classList.remove('show');
+    hint.style.display = 'none';
+    resetAll();
+    cards.forEach(function(c){
+      c.hidden = false;
+      c.dataset.state = 'done';
+      var dot = c.querySelector('[data-dot]');
+      if (dot) dot.className = 'dot';
+    });
+    var ask = getCard('ask');
+    ask.dataset.state = 'done';
+    ask.querySelector('[data-dot]').className = 'dot';
+    document.getElementById('askChip').textContent = '已确认';
+    document.getElementById('askFoot').textContent = '已选择：一起改，保留错误原文';
+    ask.querySelector('[data-answer="A"]').classList.add('on');
+    thinking.style.display = 'none';
+    runPill.className = 'run-pill';
+    runText.textContent = '已完成 · 9 个工具';
+    conclusion.hidden = false;
+    var sc = document.getElementById('scroll');
+    sc.style.scrollBehavior = 'auto';
+    var ticks = 0;
+    var timer = setInterval(function(){
+      sc.scrollTop = sc.scrollHeight;
+      if (++ticks > 12) { clearInterval(timer); sc.style.scrollBehavior = ''; }
+    }, 80);
+  }
+  document.getElementById('replayBtn').addEventListener('click', run);
+  document.getElementById('finishBtn').addEventListener('click', finish);
+
+  /* ---------- ask user ---------- */
+  document.addEventListener('click', function(e){
+    var opt = e.target.closest('.qopt');
+    if (!opt) return;
+    e.stopPropagation();
+    var ask = getCard('ask');
+    if (ask.dataset.state === 'done') return;
+    Array.prototype.forEach.call(ask.querySelectorAll('.qopt'), function(o){ o.classList.remove('on'); });
+    opt.classList.add('on');
+    ask.dataset.state = 'done';
+    ask.querySelector('[data-dot]').className = 'dot';
+    document.getElementById('askChip').textContent = '已确认';
+    document.getElementById('askFoot').textContent = '已选择 · 继续执行';
+    runPill.className = 'run-pill';
+    runText.textContent = '已完成 · 9 个工具';
+    thinking.style.display = 'none';
+    conclusion.hidden = false;
+    setTimeout(function(){ document.querySelector('.chat-scroll').scrollTo({ top: 99999, behavior: 'smooth' }); }, 80);
+  });
+  document.getElementById('skipAsk').addEventListener('click', function(e){
+    e.stopPropagation();
+    var ask = getCard('ask');
+    ask.dataset.state = 'done';
+    ask.querySelector('[data-dot]').className = 'dot';
+    document.getElementById('askChip').textContent = '已跳过';
+    document.getElementById('askFoot').textContent = '已跳过，按默认方案继续';
+    runPill.className = 'run-pill';
+    runText.textContent = '已完成 · 9 个工具';
+    conclusion.hidden = false;
+  });
+
+  /* ---------- composer ---------- */
+  var ta = document.getElementById('composer');
+  var send = document.getElementById('sendBtn');
+  ta.addEventListener('input', function(){
+    send.disabled = !ta.value.trim();
+    ta.style.height = 'auto';
+    ta.style.height = Math.min(ta.scrollHeight, 120) + 'px';
+  });
+  function doSend(){
+    if (!ta.value.trim()) return;
+    ta.value = '';
+    ta.style.height = 'auto';
+    send.disabled = true;
+    showToast('原型演示：这里不发起真实请求');
+  }
+  send.addEventListener('click', doSend);
+  ta.addEventListener('keydown', function(e){
+    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); doSend(); }
+  });
+
+  /* ---------- misc ---------- */
+  document.getElementById('scroll').addEventListener('click', function(){ hint.classList.remove('show'); });
+  document.addEventListener('keydown', function(e){
+    if (e.key === 'Escape') { app.classList.remove('panel-open'); closeLightbox(); }
+  });
+  setTimeout(function(){ if (!finished) hint.classList.add('show'); }, 2600);
+  setTimeout(function(){ hint.classList.remove('show'); }, 7200);
+  if (location.search.indexOf('demo=finish') >= 0) {
+    hint.classList.remove('show');
+    setTimeout(finish, 400);
+  } else {
+    setTimeout(run, 700);
+  }
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,160 @@
+{
+  "schema_version": 1,
+  "diagram_type": "sequence",
+  "meta": {
+    "title": "场景 e · SSE 帧发射（Printer → Projection → Hub）",
+    "quality_profile": "showcase",
+    "locale": "zh-CN",
+    "column_fit": "spread",
+    "viewBox": [
+      1080,
+      520
+    ]
+  },
+  "participants": [
+    {
+      "id": "domain",
+      "type": "backend",
+      "label": "domain",
+      "sublabel": "printer.send(...)"
+    },
+    {
+      "id": "printer",
+      "type": "backend",
+      "label": "SessionPrinter",
+      "sublabel": "case 适配"
+    },
+    {
+      "id": "handler",
+      "type": "backend",
+      "label": "EventHandler",
+      "sublabel": "domain 投影"
+    },
+    {
+      "id": "projection",
+      "type": "backend",
+      "label": "Projection",
+      "sublabel": "case 赋序"
+    },
+    {
+      "id": "clock",
+      "type": "backend",
+      "label": "EventClock",
+      "sublabel": "case"
+    },
+    {
+      "id": "bus",
+      "type": "backend",
+      "label": "EventBus",
+      "sublabel": "case 接口"
+    },
+    {
+      "id": "hub",
+      "type": "backend",
+      "label": "StreamHub",
+      "sublabel": "trigger 实现"
+    },
+    {
+      "id": "sse",
+      "type": "frontend",
+      "label": "SseEmitter",
+      "sublabel": "trigger 协议"
+    }
+  ],
+  "messages": [
+    {
+      "id": "e1",
+      "from": "domain",
+      "to": "printer",
+      "y": 160,
+      "label": "send(messageType, message, ...)",
+      "note": "Printer 在此组装 AgentStreamEvent，并判定 finish"
+    },
+    {
+      "id": "e3",
+      "from": "printer",
+      "to": "projection",
+      "y": 194,
+      "label": "stream.sendRuntimeEvent(event)"
+    },
+    {
+      "id": "e4",
+      "from": "projection",
+      "to": "handler",
+      "y": 228,
+      "label": "handler.handle(request, event, agentRespList, eventResult)",
+      "note": "handlerMap 按 request.agentType 索引"
+    },
+    {
+      "id": "e5",
+      "from": "handler",
+      "to": "projection",
+      "y": 262,
+      "label": "AgentStreamResult",
+      "variant": "return"
+    },
+    {
+      "id": "e6",
+      "from": "projection",
+      "to": "clock",
+      "y": 296,
+      "label": "toFrame → assignSeq → next(sessionId)",
+      "note": "durable 帧再 persist 高水位；同时 offerReplayBuffer"
+    },
+    {
+      "id": "e7",
+      "from": "projection",
+      "to": "bus",
+      "y": 330,
+      "label": "publish(sessionId, frame)"
+    },
+    {
+      "id": "e8",
+      "from": "bus",
+      "to": "hub",
+      "y": 364,
+      "label": "Conn.offer(frame)",
+      "note": "AgentSessionEventBus 的唯一生产实现"
+    },
+    {
+      "id": "e9",
+      "from": "hub",
+      "to": "sse",
+      "y": 398,
+      "label": "emitter.send(name=packageType, id=eventSeq)"
+    },
+    {
+      "id": "e10",
+      "from": "projection",
+      "to": "bus",
+      "y": 432,
+      "label": "completeSession(sessionId)",
+      "note": "仅 stream_settle 触发；root result 不关流",
+      "variant": "dashed"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "全名与锚点（图上标签已缩写）",
+      "items": [
+        "SessionPrinter = AgentSessionPrinter.send() — AgentSessionPrinter.java:74；finish 判定 :120-123；出站 :277",
+        "EventHandler = AgentStreamEventHandler → BaseAgentStreamEventHandler（handlerMap 按 AgentType 索引）",
+        "Projection = AgentStreamProjection.sendRuntimeEvent() — :139-175；complete() :181-193",
+        "EventClock = SessionEventClock.next()/persist() — :31 / :44",
+        "EventBus = AgentSessionEventBus（接口）→ StreamHub = AgentSessionStreamHub.publish() — :60",
+        "SseEmitter = SseEmitterAgentSessionStream.send() — trigger 侧唯一协议适配"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "业务终态与传输关流是两件事",
+      "items": [
+        "root result 恒打 finish=true，前端据此立即收口 loading（AgentSessionPrinter.java:121）",
+        "但投影不因 root result 关闭；只有 stream_settle 才 complete（AgentStreamProjection.java:169-172）",
+        "子 Agent 的 result 带 parentToolUseId/subAgentId，不得标 finish，否则主 SSE 被提前关闭（:120 / :303-311）",
+        "断流窗口保留最近 512 帧，续绑按 lastEventSeq 回放（AgentStreamProjection.java:33 / :377）"
+      ]
+    }
+  ]
+}

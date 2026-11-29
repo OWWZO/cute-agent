@@ -1,0 +1,102 @@
+---
+title: 请求主链路
+type: explanation
+status: active
+owner: wwz
+created: 2026-11-29
+last_reviewed: 2026-11-29
+verified_commit: 86e17304
+scope: ui + trigger + case + domain + infrastructure
+source_zread: 2026-11-29-111909
+supersedes:
+superseded_by:
+---
+
+# 请求主链路
+
+> 本文从 zread 与现有代码实证文档整理；当前 HEAD `86e17304` 已核对关键类路径。
+
+## 它解决什么问题
+
+用户点一次发送，系统要同时完成三件不同的事：接收任务、执行 Agent、观察过程。本文把这三件事拆开，说明正常路径、冲突路径、繁忙路径和刷新续接路径。
+
+## 证据基线
+
+- 代码基线：`86e17304`
+- 核对日期：2026-11-29
+- 主要代码入口：
+  - `Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/AiAgentController.java`
+  - `Cute-agent-case/src/main/java/org/wwz/ai/application/agent/query/GptQueryApplicationService.java`
+  - `Cute-agent-case/src/main/java/org/wwz/ai/application/agent/execute/AgentExecuteStrategy.java`
+  - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/agent/BaseAgent.java`
+- 关键数据表 / 事件字段：`requestId`、`sessionId`、`eventSeq`、`Last-Event-ID`
+- 保护测试：
+  - `Cute-agent-app/src/test/java/org/wwz/ai/test/domain/SpringRuntimeBoundaryTest.java`
+  - `ui/src/utils/chat/timelineFrameProjection.test.ts`
+- 已知漂移：旧正文中的 `ReactAgentExecuteStrategy` 已合并为 `Cute-agent-case/.../execute/AgentExecuteStrategy.java`。
+
+## 主调用链
+
+```text
+浏览器 ui/
+  POST /web/api/v1/gpt/queryAgentStreamIncr
+    → AiAgentController                  (trigger)
+    → AgentIngressCommandMapper
+    → 入站应用服务 / GptQueryApplicationService
+    → AgentDispatchService.dispatch      (按 AgentType 选策略)
+    → AgentExecuteStrategy.execute
+    → PrepareAgentContextAssembly        (装配命令与工作记忆)
+    → RunReactLoopNode                   (ReAct 主循环)
+    → BaseAgent.run / think / act
+    → ToolExecutionPipeline              (工具调用与观测回填)
+    → ExecutionLedgerRunSupport.finishRun
+    → IExecutionLedgerWriteRepository
+    → MyBatis Mapper → MySQL
+
+GET /api/agent/session/{id}/stream
+    → AgentSessionStreamController       (trigger)
+    → AgentSessionStreamHub
+    → AgentRunFollowApplicationService.attachSession
+    → AgentStreamProjection replay buffer
+    → SseEmitterAgentSessionStream
+    → React 工作台
+```
+
+## 三条关键路径
+
+| 路径 | 触发 | 结果 | 要点 |
+|---|---|---|---|
+| 成功 | 提交被接受 | POST 返回 `{accepted, sessionId, requestId}`，GET 流输出过程 | POST 不承载业务流 |
+| 冲突 | 同一会话存在未完成 run | 返回 409 或进入等待 / 续接语义 | 避免重复执行同一轮 |
+| 繁忙 | 并发闸门拒绝 | 返回 429 或排队语义 | 保护后端和工具资源 |
+
+## 服务端事件流与时间线的区别
+
+| 维度 | 会话级 SSE | Run Timeline |
+|---|---|---|
+| 粒度 | session，包含主 / 子 Agent 的活投影 | 单个 requestId 的 canonical items |
+| 游标 | `lastEventSeq` / `Last-Event-ID` | `afterSeq` / `Last-Event-ID` |
+| 数据源 | 投影缓冲 + 事件总线 | 账本 snapshot + live 缓冲 |
+| 终态 | `follow_idle` / `follow_pending` 表达 attach 状态 | 回查账本后发终态控制帧 |
+
+## 关键不变量
+
+1. POST 只负责创建或注入运行，GET 只负责观察。
+2. `eventSeq` 是回放与去重的唯一传输游标。
+3. 终态以 Ledger 为准，不以 live terminal 单独为准。
+4. 客户端断开只释放观察资源，不改变 Agent 运行状态。
+5. 前端 Timeline 的身份来自 `itemId`，不能用数组下标或时间戳猜。
+
+## 失败与排障入口
+
+- 请求已返回但没有流：先看 POST 是否返回 `accepted=true`，再看 GET 是否建立 `text/event-stream`，再看 attach 结果是 `ATTACHED` / `PENDING` / `IDLE`。
+- 刷新后缺事件：看 `lastEventSeq` 是否越过服务端可回放范围。
+- 时间线终态闪动：看是否把 live terminal 当成账本终态。
+- 详细排障见 `docs/guides/runbooks/sse-no-events.md`。
+
+## 证据
+
+- `docs/architecture/README.md` 第二节。
+- `docs/architecture/runtime/README.md` 状态所有权与端口表。
+- `docs/architecture/timeline-render-contract.md`。
+- zread `8-qing-qiu-liu-yu-sse-shi-jian-liu.md`。

@@ -1,0 +1,234 @@
+{
+  "id": "2026-11-29-111909",
+  "generated_at": "2026-11-29T03:19:09.3285575Z",
+  "language": "zh",
+  "pages": [
+    {
+      "slug": "1-gai-lan",
+      "title": "概览",
+      "file": "1-gai-lan.md",
+      "section": "入门指南",
+      "level": "Beginner"
+    },
+    {
+      "slug": "2-kuai-su-kai-shi",
+      "title": "快速开始",
+      "file": "2-kuai-su-kai-shi.md",
+      "section": "入门指南",
+      "level": "Beginner"
+    },
+    {
+      "slug": "3-he-xin-neng-li-yu-ying-yong-an-li",
+      "title": "核心能力与应用案例",
+      "file": "3-he-xin-neng-li-yu-ying-yong-an-li.md",
+      "section": "入门指南",
+      "level": "Beginner"
+    },
+    {
+      "slug": "4-ben-di-kai-fa-huan-jing-jian-qi-dong",
+      "title": "本地开发环境一键启动",
+      "file": "4-ben-di-kai-fa-huan-jing-jian-qi-dong.md",
+      "section": "入门指南",
+      "level": "Beginner"
+    },
+    {
+      "slug": "5-docker-compose-rong-qi-hua-bu-shu",
+      "title": "Docker Compose 容器化部署",
+      "file": "5-docker-compose-rong-qi-hua-bu-shu.md",
+      "section": "入门指南",
+      "level": "Intermediate"
+    },
+    {
+      "slug": "6-yi-gou-duo-fu-wu-jia-gou-zong-lan",
+      "title": "异构多服务架构总览",
+      "file": "6-yi-gou-duo-fu-wu-jia-gou-zong-lan.md",
+      "section": "深入理解",
+      "group": "架构与基础设施",
+      "level": "Intermediate"
+    },
+    {
+      "slug": "7-java-hou-duan-ddd-fen-ceng",
+      "title": "Java 后端 DDD 分层",
+      "file": "7-java-hou-duan-ddd-fen-ceng.md",
+      "section": "深入理解",
+      "group": "架构与基础设施",
+      "level": "Intermediate"
+    },
+    {
+      "slug": "8-qing-qiu-liu-yu-sse-shi-jian-liu",
+      "title": "请求流与 SSE 事件流",
+      "file": "8-qing-qiu-liu-yu-sse-shi-jian-liu.md",
+      "section": "深入理解",
+      "group": "架构与基础设施",
+      "level": "Advanced"
+    },
+    {
+      "slug": "9-llm-diao-yong-yu-xie-yi-lu-you",
+      "title": "LLM 调用与协议路由",
+      "file": "9-llm-diao-yong-yu-xie-yi-lu-you.md",
+      "section": "深入理解",
+      "group": "架构与基础设施",
+      "level": "Advanced"
+    },
+    {
+      "slug": "10-react-xun-huan-yu-gong-ju-zhi-xing-guan-xian",
+      "title": "ReAct 循环与工具执行管线",
+      "file": "10-react-xun-huan-yu-gong-ju-zhi-xing-guan-xian.md",
+      "section": "深入理解",
+      "group": "Agent 运行时核心",
+      "level": "Advanced"
+    },
+    {
+      "slug": "11-zhi-xing-zhang-ben-yu-li-shi-hui-fang",
+      "title": "执行账本与历史回放",
+      "file": "11-zhi-xing-zhang-ben-yu-li-shi-hui-fang.md",
+      "section": "深入理解",
+      "group": "Agent 运行时核心",
+      "level": "Advanced"
+    },
+    {
+      "slug": "12-gong-zuo-ji-yi-yu-shang-xia-wen-ya-suo",
+      "title": "工作记忆与上下文压缩",
+      "file": "12-gong-zuo-ji-yi-yu-shang-xia-wen-ya-suo.md",
+      "section": "深入理解",
+      "group": "Agent 运行时核心",
+      "level": "Advanced"
+    },
+    {
+      "slug": "13-chang-qi-ji-yi-ti-xi",
+      "title": "长期记忆体系",
+      "file": "13-chang-qi-ji-yi-ti-xi.md",
+      "section": "深入理解",
+      "group": "Agent 运行时核心",
+      "level": "Advanced"
+    },
+    {
+      "slug": "14-duo-zhi-neng-ti-xie-zuo-yu-hou-tai-ren-wu",
+      "title": "多智能体协作与后台任务",
+      "file": "14-duo-zhi-neng-ti-xie-zuo-yu-hou-tai-ren-wu.md",
+      "section": "深入理解",
+      "group": "Agent 运行时核心",
+      "level": "Advanced"
+    },
+    {
+      "slug": "15-human-in-the-loop-ren-ji-xie-zuo",
+      "title": "Human-in-the-loop 人机协作",
+      "file": "15-human-in-the-loop-ren-ji-xie-zuo.md",
+      "section": "深入理解",
+      "group": "Agent 运行时核心",
+      "level": "Intermediate"
+    },
+    {
+      "slug": "16-gong-ju-fa-xian-yu-mcp-ji-cheng",
+      "title": "工具发现与 MCP 集成",
+      "file": "16-gong-ju-fa-xian-yu-mcp-ji-cheng.md",
+      "section": "深入理解",
+      "group": "Agent 运行时核心",
+      "level": "Advanced"
+    },
+    {
+      "slug": "17-skill-runtime-yu-cheng-xu-xing-ji-yi",
+      "title": "Skill Runtime 与程序性记忆",
+      "file": "17-skill-runtime-yu-cheng-xu-xing-ji-yi.md",
+      "section": "深入理解",
+      "group": "工具与技能生态",
+      "level": "Intermediate"
+    },
+    {
+      "slug": "18-liu-lan-qi-yao-kong-yu-opencli",
+      "title": "浏览器遥控与 OpenCLI",
+      "file": "18-liu-lan-qi-yao-kong-yu-opencli.md",
+      "section": "深入理解",
+      "group": "工具与技能生态",
+      "level": "Intermediate"
+    },
+    {
+      "slug": "19-fastapi-gong-ju-fu-wu-jie-gou",
+      "title": "FastAPI 工具服务结构",
+      "file": "19-fastapi-gong-ju-fu-wu-jie-gou.md",
+      "section": "深入理解",
+      "group": "Python 工具运行时",
+      "level": "Intermediate"
+    },
+    {
+      "slug": "20-deepsearch-shen-du-jian-suo",
+      "title": "DeepSearch 深度检索",
+      "file": "20-deepsearch-shen-du-jian-suo.md",
+      "section": "深入理解",
+      "group": "Python 工具运行时",
+      "level": "Intermediate"
+    },
+    {
+      "slug": "21-duo-mo-tai-rag-yu-zhi-shi-ku",
+      "title": "多模态 RAG 与知识库",
+      "file": "21-duo-mo-tai-rag-yu-zhi-shi-ku.md",
+      "section": "深入理解",
+      "group": "Python 工具运行时",
+      "level": "Advanced"
+    },
+    {
+      "slug": "22-nl2sql-yu-table-rag",
+      "title": "NL2SQL 与 Table RAG",
+      "file": "22-nl2sql-yu-table-rag.md",
+      "section": "深入理解",
+      "group": "Python 工具运行时",
+      "level": "Advanced"
+    },
+    {
+      "slug": "23-dai-ma-sha-xiang-yu-e2b-ji-cheng",
+      "title": "代码沙箱与 E2B 集成",
+      "file": "23-dai-ma-sha-xiang-yu-e2b-ji-cheng.md",
+      "section": "深入理解",
+      "group": "Python 工具运行时",
+      "level": "Advanced"
+    },
+    {
+      "slug": "24-wen-dang-sheng-cheng-yu-chan-wu-jiao-fu",
+      "title": "文档生成与产物交付",
+      "file": "24-wen-dang-sheng-cheng-yu-chan-wu-jiao-fu.md",
+      "section": "深入理解",
+      "group": "交付与前端工作台",
+      "level": "Intermediate"
+    },
+    {
+      "slug": "25-react-gong-zuo-tai-yu-liu-shi-xuan-ran",
+      "title": "React 工作台与流式渲染",
+      "file": "25-react-gong-zuo-tai-yu-liu-shi-xuan-ran.md",
+      "section": "深入理解",
+      "group": "交付与前端工作台",
+      "level": "Intermediate"
+    },
+    {
+      "slug": "26-genui-hua-bu-yu-3d-zhan-shi",
+      "title": "GenUI 画布与 3D 展示",
+      "file": "26-genui-hua-bu-yu-3d-zhan-shi.md",
+      "section": "深入理解",
+      "group": "交付与前端工作台",
+      "level": "Advanced"
+    },
+    {
+      "slug": "27-wen-jian-yu-lan-yu-li-shi-hui-fang-qian-duan",
+      "title": "文件预览与历史回放前端",
+      "file": "27-wen-jian-yu-lan-yu-li-shi-hui-fang-qian-duan.md",
+      "section": "深入理解",
+      "group": "交付与前端工作台",
+      "level": "Intermediate"
+    },
+    {
+      "slug": "29-agent-ping-ce-kuang-jia",
+      "title": "Agent 评测框架",
+      "file": "29-agent-ping-ce-kuang-jia.md",
+      "section": "深入理解",
+      "group": "数据与质量保障",
+      "level": "Advanced"
+    },
+    {
+      "slug": "30-pei-zhi-ti-xi-yu-ren-zheng-an-quan",
+      "title": "配置体系与认证安全",
+      "file": "30-pei-zhi-ti-xi-yu-ren-zheng-an-quan.md",
+      "section": "深入理解",
+      "group": "数据与质量保障",
+      "level": "Intermediate"
+    }
+  ]
+}

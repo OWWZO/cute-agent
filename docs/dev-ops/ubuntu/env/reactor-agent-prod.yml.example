@@ -1,0 +1,140 @@
+server:
+  port: 8100
+  # 生产环境通过 Nginx 反代时，需要识别真实协议与端口，避免同源请求被误判为跨域
+  forward-headers-strategy: framework
+
+# 线程池配置
+thread:
+  pool:
+    executor:
+      config:
+        core-pool-size: 20
+        max-pool-size: 50
+        keep-alive-time: 5000
+        block-queue-size: 5000
+        policy: CallerRunsPolicy
+
+spring:
+  servlet:
+    multipart:
+      enabled: true
+      max-file-size: 200MB
+      max-request-size: 300MB
+      file-size-threshold: 2MB
+  datasource:
+    mysql:
+      username: root
+      password: replace-with-your-mysql-password
+      url: jdbc:mysql://127.0.0.1:3306/ai-agent-station?useUnicode=true&characterEncoding=utf8&autoReconnect=true&zeroDateTimeBehavior=convertToNull&serverTimezone=Asia/Shanghai&useSSL=false
+      driver-class-name: com.mysql.cj.jdbc.Driver
+      type: com.zaxxer.hikari.HikariDataSource
+      hikari:
+        pool-name: ReactorAgentHikari
+        minimum-idle: 10
+        idle-timeout: 180000
+        maximum-pool-size: 25
+        auto-commit: true
+        max-lifetime: 1800000
+        connection-timeout: 30000
+        connection-test-query: SELECT 1
+    query:
+      type: mysql
+      host: 127.0.0.1
+      port: 3306
+      schema: ai-agent-station
+      username: root
+      password: replace-with-your-mysql-password
+      url: jdbc:mysql://127.0.0.1:3306/ai-agent-station?useUnicode=true&characterEncoding=utf8&autoReconnect=true&zeroDateTimeBehavior=convertToNull&serverTimezone=Asia/Shanghai&useSSL=false
+  sql:
+    init:
+      schema-locations: classpath:db/schema.sql
+      data-locations: classpath:db/data.sql
+      mode: never
+  mybatis-plus:
+    mapper-locations: classpath:mapper/*.xml
+    configuration:
+      map-underscore-to-camel-case: true
+    global-config:
+      db-config:
+        id-type: auto
+        logic-delete-field: yn
+        logic-delete-value: 0
+        logic-not-delete-value: 1
+  ai:
+    openai:
+      base-url: https://your-openai-compatible-gateway.example.com
+      api-key: replace-with-your-openai-compatible-api-key
+    agent:
+      chat:
+        default-role-id: 85374287
+      auto-config:
+        enabled: true
+
+logging:
+  level:
+    root: info
+  config: classpath:logback-spring.xml
+
+llm:
+  default:
+    base_url: https://your-openai-compatible-gateway.example.com
+    apikey: replace-with-your-openai-compatible-api-key
+    interface_url: /v1/chat/completions
+    model: gpt-5.2
+    max_tokens: 16384
+  settings: '{"gpt-5.2":{"model":"gpt-5.2","max_tokens":8192,"temperature":0,"base_url":"https://your-openai-compatible-gateway.example.com","apikey":"replace-with-your-openai-compatible-api-key","interface_url":"/v1/chat/completions","max_input_tokens":128000}}'
+
+autobots:
+  execution:
+    visitor-cookie:
+      name: ai_agent_visitor_token
+      http-only: true
+      secure: true
+      same-site: Lax
+      path: /
+      max-age-days: 365
+      allowed-origins:
+        - https://www.owwzo.top
+        - https://owwzo.top
+  autoagent:
+    image_generation_url: http://127.0.0.1:1601
+    skill:
+      enabled: false
+      directories:
+        - /opt/reactor/backend/runtime/skills
+      react-enabled: true
+      plan-solve-enabled: true
+      max-read-chars: 12000
+      max-list-entries: 200
+      max-glob-results: 100
+      max-grep-matches: 100
+      default-script-timeout-seconds: 120
+    default_model_name: gpt-5.2
+
+  data-agent:
+    agent-url: http://127.0.0.1:1601
+    force-refresh: false
+    es-config:
+      enable: false
+      host:
+      scheme: https
+      user:
+      password:
+      apiKey:
+    qdrantConfig:
+      enable: false
+      url:
+      embeddingUrl: http://127.0.0.1:1601/v1/tool/embedding/text
+      host:
+      port: 6334
+      apiKey:
+      preferGrpc: true
+    db-config:
+      type: ${spring.datasource.query.type}
+      url: ${spring.datasource.query.url}
+      host: ${spring.datasource.query.host}
+      port: ${spring.datasource.query.port}
+      schema: ${spring.datasource.query.schema}
+      username: ${spring.datasource.query.username}
+      password: ${spring.datasource.query.password}
+      key: reactor-query-datasource

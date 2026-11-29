@@ -1,0 +1,132 @@
+{
+  "schema_version": 1,
+  "diagram_type": "sequence",
+  "meta": {
+    "title": "场景 c · working memory hydrate（来源优先级分支）",
+    "quality_profile": "showcase",
+    "locale": "zh-CN",
+    "column_fit": "spread",
+    "viewBox": [
+      1080,
+      480
+    ]
+  },
+  "participants": [
+    {
+      "id": "strategy",
+      "type": "backend",
+      "label": "ReactStrategy",
+      "sublabel": "case"
+    },
+    {
+      "id": "hydration",
+      "type": "backend",
+      "label": "Hydration",
+      "sublabel": "case 静态入口"
+    },
+    {
+      "id": "wm",
+      "type": "backend",
+      "label": "WorkingMemory",
+      "sublabel": "domain 投影"
+    },
+    {
+      "id": "ctx",
+      "type": "backend",
+      "label": "SessionContext",
+      "sublabel": "domain 回退"
+    },
+    {
+      "id": "resume",
+      "type": "backend",
+      "label": "ResumeRepos",
+      "sublabel": "domain 仓储"
+    },
+    {
+      "id": "request",
+      "type": "backend",
+      "label": "AgentExecution",
+      "sublabel": "Command"
+    }
+  ],
+  "messages": [
+    {
+      "id": "c1",
+      "from": "strategy",
+      "to": "hydration",
+      "y": 160,
+      "label": "WorkingMemoryHydration.enrich(request, ...)"
+    },
+    {
+      "id": "c2",
+      "from": "hydration",
+      "to": "wm",
+      "y": 199,
+      "label": "loadReadyMessages(sessionId, requestId)"
+    },
+    {
+      "id": "c3",
+      "from": "wm",
+      "to": "hydration",
+      "y": 238,
+      "label": "List<Message>（可能为空）",
+      "variant": "return"
+    },
+    {
+      "id": "c4",
+      "from": "hydration",
+      "to": "ctx",
+      "y": 277,
+      "label": "hydrateWorkingMessages(...)",
+      "note": "仅当投影为空：冷启动/无投影时回退 ledger",
+      "variant": "dashed"
+    },
+    {
+      "id": "c5",
+      "from": "hydration",
+      "to": "resume",
+      "y": 316,
+      "label": "appendAnswerObservation / appendCompletedObservation / appendDecisionObservation",
+      "note": "三个 resume 分支各自独立，命中才追加"
+    },
+    {
+      "id": "c6",
+      "from": "hydration",
+      "to": "request",
+      "y": 355,
+      "label": "setWorkingMemoryMessages(hydrated)"
+    },
+    {
+      "id": "c7",
+      "from": "strategy",
+      "to": "request",
+      "y": 394,
+      "label": "execute → Prepare 读取同一列表",
+      "variant": "return"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "全名与锚点（图上标签已缩写）",
+      "items": [
+        "ReactStrategy = ReactAgentExecuteStrategy.enrichWorkingMemory() — ReactAgentExecuteStrategy.java:111-120",
+        "Hydration = WorkingMemoryHydration.enrich() — WorkingMemoryHydration.java:36",
+        "WorkingMemory = SessionWorkingMemoryService.loadReadyMessages() — :48",
+        "SessionContext = SessionContextMemoryService.hydrateWorkingMessages() — :52",
+        "ResumeRepos = IUserQuestionRepository / IDesktopControlRepository / IPlanApprovalRepository — :54/:60/:66",
+        "回写点 — WorkingMemoryHydration.java:73"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "优先级严格是两段，不是三段",
+      "items": [
+        "第一段：working_memory 投影（prompt cache 友好的消息形状）",
+        "第二段：投影为空才回退 ledger hydrate，保证首批会话仍有跨轮上下文",
+        "resume 观测是投影之后追加，不参与优先级竞争",
+        "Phase-1 不反向重建：投影行缺失时不会从 ledger 回填后写回投影"
+      ]
+    }
+  ]
+}

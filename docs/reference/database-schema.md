@@ -1,0 +1,170 @@
+---
+title: 数据库表结构参考
+type: reference
+status: active
+owner: wwz
+created: 2026-11-29
+last_reviewed: 2026-11-29
+verified_commit: 86e17304
+scope: db + domain + infrastructure
+source_zread:
+supersedes:
+superseded_by:
+---
+
+# 数据库表结构参考
+
+## 它解决什么问题
+
+本文给出 `schema.sql` 中的表分组和核心字段说明。完整 DDL 以
+`Cute-agent-app/src/main/resources/db/schema.sql` 和 `db/migrations/` 为准。
+
+## 证据基线
+
+- 代码基线：`86e17304`
+- 核对日期：2026-11-29
+- 主要代码入口：
+  - `Cute-agent-app/src/main/resources/db/schema.sql`
+  - `Cute-agent-app/src/main/resources/mybatis/mapper/dialogue_session_ledger_mapper.xml`
+  - `db/migrations/`
+- 关键数据表 / 事件字段：`ai_agent_dialogue_session`、`ai_agent_dialogue_run`、
+  `ai_agent_llm_invocation`、`ai_agent_tool_invocation`、`event_seq`、`timeline_seq`
+- 保护测试：
+  - `Cute-agent-app/src/test/java/org/wwz/ai/test/domain/ExecutionLedgerBoundaryTest.java`
+  - `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/ledger/ConversationHistoryReplayServiceRunCapTest.java`
+- 已知漂移：zread 第 28 页未生成；本文由 schema、迁移和 Mapper 人工核验。
+
+## 字段 / 契约来源
+
+- 表结构：`Cute-agent-app/src/main/resources/db/schema.sql`
+- 增量变更：`db/migrations/*.sql`
+- Mapper 绑定：`Cute-agent-app/src/main/resources/mybatis/mapper/*.xml`
+
+## 默认值来源
+
+- 默认值直接来自 `schema.sql`。
+- 同一字段在 schema 与 migration 不一致时，以迁移链最终状态为准。
+- 终态枚举以字段注释和测试共同确认。
+
+## 影响范围
+
+表结构改动会影响 Ledger 写入、历史回放、前端时间线、Session Inbox 和评测导出。
+
+## 保护测试
+
+- `Cute-agent-app/src/test/java/org/wwz/ai/test/domain/ExecutionLedgerBoundaryTest.java`
+- `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/ledger/ConversationHistoryReplayServiceRunCapTest.java`
+
+## 修改检查清单
+
+1. 新增迁移，不直接改历史 migration。
+2. 同步 `schema.sql`。
+3. 更新 Mapper XML 与 DAO。
+4. 更新本文、数据字典和 data-model。
+5. 检查回放和前端消费点。
+
+## 表分组
+
+| 分组 | 表 | 职责 |
+|---|---|---|
+| 账号与模型配置 | `user_account`、`user_auth_session`、`ai_client_api`、`ai_client_model`、`ai_client_tool_mcp` | 登录、模型连接、MCP 配置 |
+| Agent 定义 | `ai_agent_session_capability`、`ai_agent_sub_agent_definition` | 能力与子 Agent 定义 |
+| 会话与运行 | `ai_agent_dialogue_session`、`ai_agent_dialogue_run` | 会话骨架、run 状态与计数 |
+| LLM / 工具账本 | `ai_agent_llm_invocation`、`ai_agent_tool_invocation` | 调用事实、重试、工具输出 |
+| 工具输出 | `ai_agent_tool_output_*` | DeepSearch、代码、数据分析、多模态、图片、canvas 结构化输出 |
+| HITL | `ai_agent_user_question`、`ai_agent_desktop_control`、`ai_agent_plan_approval` | 人工介入请求与决策 |
+| 产物与时间线 | `ai_agent_artifact`、`ai_agent_timeline_item` | 文件登记与 committed 时间线目录 |
+| 投影 | `ai_agent_working_memory_*` | 下一轮 prompt 投影，不是历史事实源 |
+| 长期记忆 | `ai_agent_ltm_curated_entry`、`ai_agent_ltm_fork_execution` | 跨会话稳定事实与 fork 执行记录 |
+| 后台协作 | `ai_agent_background_task`、`ai_agent_session_inbox` | 后台任务与跨 run 结果投递 |
+| 浏览器与渠道 | `ai_agent_kernel_browser_session`、`ai_agent_channel_binding`、`ai_agent_channel_identity` | 浏览器映射与 IM 渠道身份 |
+
+## 核心表字段速查
+
+### `ai_agent_dialogue_session`
+
+| 字段 | 含义 |
+|---|---|
+| `session_id` | 会话稳定 ID |
+| `user_id` | 所属用户 |
+| `session_kind` | `conversation` / `subagent` |
+| `parent_session_id` / `root_session_id` | 子会话树关系 |
+| `main_agent_key` / `collaboration_mode` | 主 Agent 与运行模式 |
+| `model` / `thinking` / `thinkingEffort` | 用户显式选择的模型、思考开关与思考强度；null 表示本轮未传，不清空旧值 |
+| `event_seq` | 会话级 SSE 高水位 |
+| `timeline_seq` | committed timeline 排序高水位 |
+| `run_count` / `finished_run_count` / `failed_run_count` | 会话轮次统计 |
+
+### `ai_agent_dialogue_run`
+
+| 字段 | 含义 |
+|---|---|
+| `request_id` | 单次请求 ID，唯一 |
+| `session_id` | 所属会话 |
+| `entry_agent` | `react` / `plan_solve` |
+| `status` | `0=RUNNING,1=SUCCESS,2=FAILED,3=TIMEOUT,4=STOPPED,5=WAITING_INPUT` |
+| `final_summary_text` | 最终结论 |
+| `error_code` / `error_msg` | 失败原因 |
+| `llm_call_count` / `tool_call_count` / `artifact_count` | 执行统计 |
+
+### `ai_agent_llm_invocation`
+
+| 字段 | 含义 |
+|---|---|
+| `run_id` | 所属 run |
+| `invocation_seq` | run 内调用序号 |
+| `retry_attempt` | 1-based 重试次数 |
+| `model_name` | 实际模型 |
+| `provider_state_json` | Responses 隐藏续接状态 |
+| `prompt_tokens` / `completion_tokens` / `total_tokens` | token 统计 |
+| `failure_stage` | 失败阶段诊断字段 |
+
+### `ai_agent_tool_invocation`
+
+| 字段 | 含义 |
+|---|---|
+| `tool_call_id` | 模型工具调用 ID |
+| `parent_tool_call_id` | 子 Agent 嵌套父调用 ID |
+| `tool_name` / `tool_provider` | 工具名与来源 |
+| `input_json` | 工具入参 |
+| `llm_oberserve` | 回传模型的 observation |
+| `tool_result` | 完整工具结果 |
+| `status` | 工具 Invocation 状态 |
+
+### `ai_agent_artifact`
+
+| 字段 | 含义 |
+|---|---|
+| `run_id` / `request_id` | 所属执行 |
+| `tool_invocation_id` / `tool_call_id` | 来源工具调用 |
+| `artifact_role` | `input` / `output` |
+| `visibility` | `visible` / `internal` |
+| `storage_key` | 稳定资源 key |
+| `download_url` / `preview_url` | 下载与预览地址 |
+
+### `ai_agent_timeline_item`
+
+| 字段 | 含义 |
+|---|---|
+| `item_id` | 稳定时间线身份 |
+| `parent_item_id` | 父子卡片关系 |
+| `kind` / `phase` / `status` | 卡片类型、阶段、状态 |
+| `order_key` / `sub_order` | 排序 |
+| `updated_seq` | 最后更新事件序号 |
+
+### `ai_agent_session_inbox`
+
+| 字段 | 含义 |
+|---|---|
+| `session_id` | 所属会话 |
+| `kind` | `USER_MESSAGE` / `BACKGROUND_NOTIFICATION` |
+| `state` | `PENDING` / `CLAIMED` / `DELIVERED` / `HELD` |
+| `idempotency_key` | 幂等键 |
+| `payload_json` | 原始载荷 |
+| `claimed_by_run_id` | 当前认领 run |
+
+## 相关文档
+
+- [`data-dictionary.md`](data-dictionary.md)
+- [`../architecture/data-model.md`](../architecture/data-model.md)
+- [`../architecture/runtime/ledger-write.md`](../architecture/runtime/ledger-write.md)

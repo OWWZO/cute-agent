@@ -1,0 +1,1116 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ZCode 工具卡复刻 · 改前 vs 改后</title>
+<style>
+  :root {
+    --bg: #0d1117;
+    --panel: #161b22;
+    --panel-2: #1c2128;
+    --panel-3: #21262d;
+    --border: rgba(230, 237, 243, 0.10);
+    --border-strong: rgba(230, 237, 243, 0.22);
+    --fg: #e6edf3;
+    --fg-subtle: rgba(230, 237, 243, 0.60);
+    --fg-subtlest: rgba(230, 237, 243, 0.40);
+    --green: #3fb950;
+    --red: #f85149;
+    --yellow: #d29922;
+    --blue: #58a6ff;
+    --purple: #a371f7;
+    --radius-xs: 2px;
+    --font-ui: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", sans-serif;
+    --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", "Microsoft YaHei UI", "PingFang SC", monospace;
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    padding: 32px 24px 80px;
+    background: var(--bg);
+    color: var(--fg);
+    font: 14px/1.6 var(--font-ui);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .wrap { max-width: 1120px; margin: 0 auto; }
+
+  /* ---------- header ---------- */
+  header { margin-bottom: 28px; }
+  h1 {
+    margin: 0 0 8px;
+    font-size: 24px;
+    font-weight: 600;
+    letter-spacing: 0.01em;
+  }
+  .sub {
+    color: var(--fg-subtle);
+    font-size: 13px;
+    margin-bottom: 16px;
+  }
+  .sub code {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 1px 5px;
+  }
+
+  .stats {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .stat {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 8px 12px;
+    font-size: 12px;
+    color: var(--fg-subtle);
+  }
+  .stat b { font-size: 16px; font-weight: 600; }
+  .stat.ok b { color: var(--green); }
+  .stat.diff b { color: var(--red); }
+  .stat.todo b { color: var(--yellow); }
+  .stat.no b { color: var(--fg-subtlest); }
+  .stat.ask b { color: var(--blue); }
+
+  /* ---------- section ---------- */
+  h2 {
+    margin: 40px 0 14px;
+    font-size: 16px;
+    font-weight: 600;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  h2 .hint {
+    font-size: 12px;
+    font-weight: 400;
+    color: var(--fg-subtlest);
+  }
+
+  /* ---------- aligned list ---------- */
+  .aligned {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+    gap: 8px;
+  }
+  .aligned-item {
+    display: flex;
+    gap: 10px;
+    align-items: flex-start;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px 12px;
+    font-size: 13px;
+  }
+  .aligned-item .tick {
+    flex: none;
+    width: 16px; height: 16px;
+    margin-top: 2px;
+    color: var(--green);
+  }
+  .aligned-item .t { font-weight: 500; }
+  .aligned-item .d {
+    display: block;
+    color: var(--fg-subtle);
+    font-size: 12px;
+    margin-top: 2px;
+  }
+
+  /* ---------- diff card ---------- */
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    margin-bottom: 18px;
+    overflow: hidden;
+  }
+  .card-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--border);
+    background: var(--panel-2);
+  }
+  .card-num {
+    flex: none;
+    width: 22px; height: 22px;
+    display: grid; place-items: center;
+    border-radius: 6px;
+    background: var(--panel-3);
+    border: 1px solid var(--border);
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--fg-subtle);
+  }
+  .card-title { font-weight: 600; font-size: 14px; }
+  .tag {
+    flex: none;
+    font-size: 10px;
+    padding: 2px 6px;
+    border-radius: 4px;
+    border: 1px solid;
+    line-height: 1.4;
+    letter-spacing: 0.02em;
+  }
+  .tag.verified { color: var(--red); border-color: rgba(248,81,73,0.4); background: rgba(248,81,73,0.1); }
+  .tag.pending  { color: var(--yellow); border-color: rgba(210,153,34,0.4); background: rgba(210,153,34,0.1); }
+  .tag.done     { color: var(--green); border-color: rgba(63,185,80,0.4); background: rgba(63,185,80,0.1); }
+  .tag.optional { color: var(--blue); border-color: rgba(88,166,255,0.4); background: rgba(88,166,255,0.1); }
+
+  .card-body { padding: 16px; }
+  .card-note {
+    font-size: 13px;
+    color: var(--fg-subtle);
+    margin: 0 0 14px;
+  }
+  .card-note b { color: var(--fg); font-weight: 500; }
+
+  .compare {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 14px;
+  }
+  @media (max-width: 820px) { .compare { grid-template-columns: 1fr; } }
+
+  .col-label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    margin-bottom: 6px;
+    color: var(--fg-subtle);
+  }
+  .col-label .pill {
+    font-size: 10px;
+    padding: 1px 6px;
+    border-radius: 9999px;
+    border: 1px solid var(--border-strong);
+    color: var(--fg-subtle);
+  }
+  .col-label.before .pill { border-color: rgba(248,81,73,0.35); color: var(--red); }
+  .col-label.after .pill { border-color: rgba(63,185,80,0.35); color: var(--green); }
+
+  .mock {
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--bg);
+    padding: 12px;
+    min-height: 92px;
+  }
+  .mock.tight { padding: 8px 10px; }
+
+  ul.bullets {
+    margin: 14px 0 0;
+    padding-left: 18px;
+    font-size: 13px;
+    color: var(--fg-subtle);
+  }
+  ul.bullets li { margin: 3px 0; }
+  ul.bullets code, .card-note code {
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    border-radius: 3px;
+    padding: 0 4px;
+    color: var(--fg);
+  }
+
+  /* ---------- diff preview mockup ---------- */
+  .diffbox {
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--panel-2);
+    overflow: hidden;
+  }
+  .diffbox.is-card { background: var(--panel); border-radius: 12px; }
+  .diff-scroll { overflow-x: auto; }
+  .diff-scroll::-webkit-scrollbar { height: 10px; }
+  .diff-scroll::-webkit-scrollbar-track { background: transparent; }
+  .diff-scroll::-webkit-scrollbar-thumb {
+    border: 3px solid transparent;
+    border-radius: 9999px;
+    background: var(--border-strong);
+    background-clip: padding-box;
+  }
+  .diff-inner { font: 12px/1.6 var(--font-mono); }
+  .d-row { display: flex; min-width: 100%; width: max-content; }
+  .d-gutter {
+    width: 48px;
+    flex: none;
+    text-align: right;
+    padding: 0 8px;
+    color: var(--fg-subtlest);
+    border-right: 1px solid var(--border);
+    font-variant-numeric: tabular-nums;
+    user-select: none;
+  }
+  .d-code { flex: 1; padding: 0 12px; white-space: pre; }
+  .d-row.add { background: rgba(63,185,80,0.14); box-shadow: inset 3px 0 0 var(--green); }
+  .d-row.del { background: rgba(248,81,73,0.14); box-shadow: inset 3px 0 0 var(--red); }
+  .d-row.add .d-gutter { background: rgba(63,185,80,0.18); color: var(--green); }
+  .d-row.del .d-gutter { background: rgba(248,81,73,0.18); color: var(--red); }
+  .d-row.hunk .d-code { color: var(--fg-subtlest); }
+
+  /* 改前：折行 + 无 sticky + 无状态条 */
+  .diffbox.before-wrap .d-row { width: 100%; }
+  .diffbox.before-wrap .d-code { white-space: pre-wrap; word-break: break-word; }
+  .diffbox.before-wrap .d-gutter { position: static; }
+
+  /* 改后：横滚 + sticky 行号 */
+  .diffbox.after-nowrap .d-gutter { position: sticky; left: 0; z-index: 1; background: var(--panel-2); }
+  .diffbox.after-nowrap .d-row.add .d-gutter { background: color-mix(in srgb, var(--green) 18%, var(--panel-2)); }
+  .diffbox.after-nowrap .d-row.del .d-gutter { background: color-mix(in srgb, var(--red) 18%, var(--panel-2)); }
+
+  /* ---------- summary row mockup ---------- */
+  .srow {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font: 14px/1.5 var(--font-ui);
+    color: var(--fg-subtlest);
+    max-width: 100%;
+  }
+  .srow svg { width: 16px; height: 16px; flex: none; }
+  .srow .name { font-weight: 500; white-space: nowrap; }
+  .srow .arg { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .srow .chev { opacity: 0.25; }
+  .badge {
+    flex: none;
+    font-size: 10px;
+    line-height: 1;
+    padding: 3px 6px;
+    border-radius: 4px;
+    border: 1px solid var(--border);
+    background: rgba(230,237,243,0.06);
+    color: var(--fg-subtlest);
+  }
+  .plus { color: var(--green); font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+  .minus { color: var(--red); font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+
+  /* ---------- queued summary roll ---------- */
+  .q-roll {
+    position: relative;
+    display: inline-block;
+    height: 1.5em;
+    width: 15em;
+    overflow: hidden;
+    vertical-align: bottom;
+  }
+  .q-roll .q-item {
+    position: absolute;
+    inset: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    animation: qcycle 2.4s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+    opacity: 0;
+  }
+  .q-roll .q-item:nth-child(2) { animation-delay: 0.8s; }
+  .q-roll .q-item:nth-child(3) { animation-delay: 1.6s; }
+  @keyframes qcycle {
+    0%   { transform: translateY(0.8em); opacity: 0; }
+    8%   { transform: translateY(0);     opacity: 1; }
+    30%  { transform: translateY(0);     opacity: 1; }
+    38%  { transform: translateY(-0.8em); opacity: 0; }
+    100% { transform: translateY(-0.8em); opacity: 0; }
+  }
+  .q-static { display: inline-block; height: 1.5em; line-height: 1.5em; }
+
+  /* ---------- tooltip mockup ---------- */
+  .tt-host {
+    position: relative;
+    display: inline-block;
+    color: var(--fg-subtle);
+    text-decoration: underline dotted;
+    text-underline-offset: 2px;
+    cursor: help;
+  }
+  .tt-panel {
+    position: absolute;
+    bottom: calc(100% + 8px);
+    left: 0;
+    width: 384px;
+    max-width: 78vw;
+    display: none;
+    background: var(--panel-3);
+    border: 1px solid var(--border-strong);
+    border-radius: 8px;
+    padding: 10px 12px;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.45);
+    z-index: 20;
+  }
+  .tt-host:hover .tt-panel { display: block; }
+  .tt-text {
+    font-size: 12px;
+    color: var(--fg-subtle);
+    line-height: 1.55;
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    white-space: pre-wrap;
+  }
+  .tt-copy {
+    margin-top: 8px;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 11px;
+    color: var(--fg-subtlest);
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    padding: 2px 7px;
+    background: transparent;
+    cursor: pointer;
+  }
+  .tt-copy:hover { color: var(--fg-subtle); border-color: var(--border-strong); }
+
+  /* ---------- generic small panel ---------- */
+  .panel-demo {
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--panel-2);
+    padding: 12px 16px;
+    font: 12px/1.6 var(--font-mono);
+    color: var(--fg-subtle);
+  }
+  .panel-demo .dollar { color: var(--fg-subtle); }
+  .panel-demo .cmd { color: var(--fg-subtle); }
+  .out {
+    margin-top: 8px;
+    max-height: 5em;
+    overflow: hidden;
+    font: 12px/1.5 var(--font-mono);
+    color: var(--fg-subtle);
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+  .no-out { font: 12px var(--font-mono); color: var(--fg-subtlest); }
+
+  /* ---------- collapsible unload demo ---------- */
+  .unload-demo {
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    overflow: hidden;
+  }
+  .unload-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 10px;
+    font-size: 13px;
+    color: var(--fg-subtlest);
+    cursor: pointer;
+    user-select: none;
+    background: transparent;
+  }
+  .unload-head:hover { color: var(--fg-subtle); }
+  .unload-body {
+    display: grid;
+    grid-template-rows: 1fr;
+    transition: grid-template-rows 300ms ease-in-out;
+  }
+  .unload-body.closed { grid-template-rows: 0fr; }
+  .unload-inner {
+    overflow: hidden;
+    min-height: 0;
+  }
+  .unload-pad {
+    padding: 0 10px 10px;
+    font-size: 12px;
+    color: var(--fg-subtle);
+  }
+  .unload-state {
+    margin-top: 8px;
+    font-size: 11px;
+    font-family: var(--font-mono);
+    color: var(--fg-subtlest);
+  }
+
+  /* ---------- entrance animation ---------- */
+  .entrance-demo {
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px 12px;
+    background: var(--bg);
+    font-size: 13px;
+    color: var(--fg-subtle);
+  }
+  .entrance-demo.play { animation: streamin 900ms cubic-bezier(0.16, 1, 0.3, 1) both; }
+  @keyframes streamin { from { opacity: 0; } to { opacity: 1; } }
+  .replay {
+    margin-top: 10px;
+    font-size: 11px;
+    color: var(--fg-subtlest);
+    background: transparent;
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    padding: 3px 9px;
+    cursor: pointer;
+  }
+  .replay:hover { color: var(--fg-subtle); border-color: var(--border-strong); }
+
+  /* ---------- scrollbar demo ---------- */
+  .sb-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  @media (max-width: 820px) { .sb-grid { grid-template-columns: 1fr; } }
+  .sb-demo {
+    height: 92px;
+    overflow-y: auto;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--bg);
+    padding: 8px 10px;
+    font-size: 12px;
+    color: var(--fg-subtlest);
+  }
+  .sb-styled { scrollbar-width: auto; scrollbar-color: var(--border-strong) transparent; }
+  .sb-styled::-webkit-scrollbar { width: 14px; height: 14px; }
+  .sb-styled::-webkit-scrollbar-track { background: transparent; }
+  .sb-styled::-webkit-scrollbar-thumb {
+    min-height: 32px;
+    border: 3px solid transparent;
+    border-radius: 9999px;
+    background: var(--border-strong);
+    background-clip: padding-box;
+  }
+
+  /* ---------- branch cards (mcp) ---------- */
+  .branch-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+  .branch {
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--bg);
+    padding: 10px 12px;
+  }
+  .branch .bt { font-size: 12px; color: var(--fg-subtle); margin-bottom: 8px; }
+  .branch .bt code { font-family: var(--font-mono); font-size: 11px; }
+  .short-card {
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--panel-2);
+    padding: 8px 12px;
+    font-size: 13px;
+    color: var(--fg-subtle);
+  }
+  .err-card {
+    border-radius: 8px;
+    background: rgba(248,81,73,0.10);
+    padding: 8px 12px;
+    font-size: 13px;
+    color: var(--red);
+  }
+
+  /* ---------- no-do list ---------- */
+  .nodo { display: grid; gap: 8px; }
+  .nodo-item {
+    display: flex;
+    gap: 10px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px 12px;
+    font-size: 13px;
+  }
+  .nodo-item .x {
+    flex: none;
+    width: 16px; height: 16px;
+    margin-top: 2px;
+    color: var(--fg-subtlest);
+  }
+  .nodo-item .why { display: block; color: var(--fg-subtle); font-size: 12px; margin-top: 2px; }
+
+  /* ---------- ask list ---------- */
+  .ask {
+    background: rgba(88,166,255,0.06);
+    border: 1px solid rgba(88,166,255,0.25);
+    border-radius: 12px;
+    padding: 16px;
+  }
+  .ask ol { margin: 0; padding-left: 20px; }
+  .ask li { margin: 10px 0; font-size: 13px; }
+  .ask li b { font-weight: 600; }
+  .ask .opt {
+    display: block;
+    margin-top: 4px;
+    color: var(--fg-subtle);
+    font-size: 12px;
+  }
+
+  footer {
+    margin-top: 40px;
+    padding-top: 16px;
+    border-top: 1px solid var(--border);
+    font-size: 12px;
+    color: var(--fg-subtlest);
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <h1>ZCode 工具卡复刻 · 改前 vs 改后</h1>
+    <div class="sub">
+      范围：<b>工具卡</b>（不含对话流外壳）· 不为 Reactor 后端工具集新增专用 renderer，全部走通用卡对齐 ·
+      对照源 <code>D:/zcode/zcode/ZCode-main/packages/ui/src</code>
+    </div>
+    <div class="stats">
+      <div class="stat ok"><b>7</b> 项本轮已落地</div>
+      <div class="stat diff"><b>2</b> 项明确差距仍在</div>
+      <div class="stat todo"><b>0</b> 项待核（已逐行核对并落地）</div>
+      <div class="stat no"><b>3</b> 项不做</div>
+    </div>
+  </header>
+
+  <!-- ======================= 已对齐 ======================= -->
+  <h2>一、已对齐 <span class="hint">Reactor 已有，本轮不动</span></h2>
+  <div class="aligned">
+    <div class="aligned-item">
+      <svg class="tick" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 8.5l3.2 3.2L13 5"/></svg>
+      <div><span class="t">字号七档 <code>--text-ui-*</code></span><span class="d">14px 基准，2xs 9px → xl 18px，与 ZCode 逐档相同</span></div>
+    </div>
+    <div class="aligned-item">
+      <svg class="tick" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 8.5l3.2 3.2L13 5"/></svg>
+      <div><span class="t">语义色令牌</span><span class="d">foreground-subtle/subtlest、diff-added/removed、panel、surface、background-alt 均在</span></div>
+    </div>
+    <div class="aligned-item">
+      <svg class="tick" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 8.5l3.2 3.2L13 5"/></svg>
+      <div><span class="t">摘要行骨架</span><span class="d">无边框无底色 · 单一 gap-2 · 箭头 opacity-0 悬停浮出 · rotate-90</span></div>
+    </div>
+    <div class="aligned-item">
+      <svg class="tick" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 8.5l3.2 3.2L13 5"/></svg>
+      <div><span class="t">状态词规则</span><span class="d">仅 error/suspended 渲染状态词，成功与运行中都不出状态图标</span></div>
+    </div>
+    <div class="aligned-item">
+      <svg class="tick" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 8.5l3.2 3.2L13 5"/></svg>
+      <div><span class="t">运行态扫光</span><span class="d">300% 渐变 · 4s 线性循环，等价 ZCode <code>.animated-gradient-text</code></span></div>
+    </div>
+    <div class="aligned-item">
+      <svg class="tick" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 8.5l3.2 3.2L13 5"/></svg>
+      <div><span class="t">diff 底座三件套</span><span class="d">LightweightDiffPreview / EditInlineDiffContent / FlipMetricValue 文件均已在位</span></div>
+    </div>
+  </div>
+
+  <!-- ======================= 明确差距 ======================= -->
+  <h2>二、明确差距 <span class="hint">已逐行核对源码，需要改</span></h2>
+
+  <!-- 1. diff 预览 -->
+  <div class="card">
+    <div class="card-head">
+      <span class="card-num">1</span>
+      <span class="card-title">diff 预览：折行 vs 横滚</span>
+      <span class="tag verified">已核实</span>
+    </div>
+    <div class="card-body">
+      <p class="card-note">
+        ZCode <code>lightweight-diff-preview.tsx</code> 的 <code>wrapLongLines</code> <b>默认 false</b>：长行不折行，
+        靠外层横向滚动，行号 <code>sticky left-0</code> 吸在左侧保证滚动时可见。
+        Reactor 的 <code>LightweightDiffPreview</code> 默认 <code>true</code>（折行），行号不吸左 —— 长行会把行高撑乱、左右对照失效。
+      </p>
+      <div class="compare">
+        <div>
+          <div class="col-label before"><span class="pill">改前</span> 折行 · 行号随内容滚走</div>
+          <div class="diffbox before-wrap">
+            <div class="diff-inner">
+              <div class="d-row hunk"><span class="d-gutter">12</span><code class="d-code">@@ -12,3 +12,4 @@ public class AuthFilter {</code></div>
+              <div class="d-row"><span class="d-gutter">13</span><code class="d-code">    public boolean shouldSkip(HttpServletRequest request) {</code></div>
+              <div class="d-row del"><span class="d-gutter">14</span><code class="d-code">        return request.getRequestURI().startsWith("/public/");</code></div>
+              <div class="d-row add"><span class="d-gutter">14</span><code class="d-code">        String uri = request.getRequestURI(); return uri.startsWith("/public/") || uri.startsWith("/health");</code></div>
+              <div class="d-row"><span class="d-gutter">15</span><code class="d-code">    }</code></div>
+            </div>
+          </div>
+        </div>
+        <div>
+          <div class="col-label after"><span class="pill">改后</span> 横滚 · 行号 sticky · 3px 状态条</div>
+          <div class="diffbox is-card after-nowrap">
+            <div class="diff-scroll">
+              <div class="diff-inner">
+                <div class="d-row hunk"><span class="d-gutter">12</span><code class="d-code">@@ -12,3 +12,4 @@ public class AuthFilter {</code></div>
+                <div class="d-row"><span class="d-gutter">13</span><code class="d-code">    public boolean shouldSkip(HttpServletRequest request) {</code></div>
+                <div class="d-row del"><span class="d-gutter">14</span><code class="d-code">        return request.getRequestURI().startsWith("/public/");</code></div>
+                <div class="d-row add"><span class="d-gutter">14</span><code class="d-code">        String uri = request.getRequestURI(); return uri.startsWith("/public/") || uri.startsWith("/health");</code></div>
+                <div class="d-row"><span class="d-gutter">15</span><code class="d-code">    }</code></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <ul class="bullets">
+        <li>默认值 <code>wrapLongLines: true → false</code>；容器外层加横向滚动、内层 <code>width: max-content</code></li>
+        <li>行号槽 <code>w-12</code>(48px) + <code>sticky left-0</code> + <code>border-r</code>；增删行的行号槽另加 18% 同色底</li>
+        <li>增删行左侧 3px 实色条用 <code>box-shadow: inset 3px 0 0</code>（不占布局），行底 <code>color-mix(... 14%, transparent)</code></li>
+        <li>超过 800 行时保留头 400 + 尾 399，中间插省略行</li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- 2. QueuedSummary -->
+  <div class="card">
+    <div class="card-head">
+      <span class="card-num">2</span>
+      <span class="card-title">摘要文案切换：直跳 vs 上滚</span>
+      <span class="tag verified">已核实</span>
+    </div>
+    <div class="card-body">
+      <p class="card-note">
+        ZCode <code>QueuedSummaryContent.tsx</code>：工具连续调用时摘要文案不是硬切，而是
+        <b>300ms 过渡 + 500ms 停留</b>（每条 800ms），旧文案上移 <code>0.8em</code> 淡出、新文案从下方 <code>0.8em</code> 淡入，队列最多缓存 2 条。
+        Reactor 侧没有这个组件，文案是直接替换。
+      </p>
+      <div class="compare">
+        <div>
+          <div class="col-label before"><span class="pill">改前</span> 直接替换，无过渡</div>
+          <div class="mock tight">
+            <div class="srow">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 5h16M4 12h10M4 19h7"/></svg>
+              <span class="name">读取</span>
+              <span class="arg q-static" id="qStatic">AuthFilter.java</span>
+            </div>
+          </div>
+        </div>
+        <div>
+          <div class="col-label after"><span class="pill">改后</span> 800ms/条 纵向滚动</div>
+          <div class="mock tight">
+            <div class="srow">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 5h16M4 12h10M4 19h7"/></svg>
+              <span class="name">读取</span>
+              <span class="q-roll">
+                <span class="q-item">AuthFilter.java</span>
+                <span class="q-item">AuthConfig.java</span>
+                <span class="q-item">TokenStore.java</span>
+              </span>
+            </div>
+          </div>
+        </div>
+      </div>
+      <ul class="bullets">
+        <li>新增 <code>QueuedSummaryContent</code>（motion 已在依赖 <code>motion ^12.38.0</code>，无需装包）</li>
+        <li>节奏 <code>300ms 过渡 + 500ms 停留</code>，ease <code>[0.4, 0, 0.2, 1]</code>，<code>y: 0.8em</code></li>
+        <li>计数（<code>+N −M</code>）不参与滚动，固定在外侧</li>
+        <li>展开态、<code>prefers-reduced-motion</code> 时自动停用</li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- 3. tooltip -->
+  <div class="card">
+    <div class="card-head">
+      <span class="card-num">3</span>
+      <span class="card-title">失败原因提示：原生 title vs 富提示卡</span>
+      <span class="tag verified">已核实</span>
+    </div>
+    <div class="card-body">
+      <p class="card-note">
+        ZCode 失败态的状态词带一个 <b>max-w-96 的浮层</b>：错误原文最多 3 行（<code>line-clamp-3</code>）+
+        一个复制按钮。Reactor 目前只用原生 <code>title</code> —— 无样式、无法复制、超长文本只显示一行。
+        <b>把鼠标移到下面两个「执行失败」上对比。</b>
+      </p>
+      <div class="compare">
+        <div>
+          <div class="col-label before"><span class="pill">改前</span> 原生 title</div>
+          <div class="mock tight">
+            <div class="srow">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 5h16M4 12h10M4 19h7"/></svg>
+              <span class="name">读取</span>
+              <span class="arg">AuthFilter.java</span>
+              <span class="tt-host" title="java.nio.file.NoSuchFileException: src/main/java/com/demo/auth/AuthFilter.java">执行失败</span>
+            </div>
+            <div class="unload-state">↑ hover 只会出现系统默认小气泡</div>
+          </div>
+        </div>
+        <div>
+          <div class="col-label after"><span class="pill">改后</span> 384px 浮层 + 复制</div>
+          <div class="mock tight">
+            <div class="srow">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 5h16M4 12h10M4 19h7"/></svg>
+              <span class="name">读取</span>
+              <span class="arg">AuthFilter.java</span>
+              <span class="tt-host">
+                执行失败
+                <span class="tt-panel">
+                  <span class="tt-text">java.nio.file.NoSuchFileException: src/main/java/com/demo/auth/AuthFilter.java
+	at java.base/sun.nio.fs.UnixException.translateToIOException(UnixException.java:92)
+	at java.base/sun.nio.fs.UnixFileSystemProvider.newByteChannel(UnixFileSystemProvider.java:261)</span>
+                  <button class="tt-copy" type="button">复制错误</button>
+                </span>
+              </span>
+            </div>
+            <div class="unload-state">↑ hover 显示 3 行截断 + 复制按钮（1500ms 后复位）</div>
+          </div>
+        </div>
+      </div>
+      <ul class="bullets">
+        <li>浮层 <code>max-w-96</code>(384px) · <code>line-clamp-3</code> · <code>whitespace-pre-wrap</code>（保留栈缩进）</li>
+        <li>复制按钮点击后图标切换，1500ms 复位；<code>prefers-reduced-motion</code> 下不做过渡</li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- 4. sourceLabel badge -->
+  <div class="card">
+    <div class="card-head">
+      <span class="card-num">4</span>
+      <span class="card-title">子代理来源徽章（sourceLabel）</span>
+      <span class="tag verified">已核实</span>
+    </div>
+    <div class="card-body">
+      <p class="card-note">
+        子 Agent 内部发起的工具调用（嵌套深度 &gt; 0），ZCode 会在类别标签后挂一个
+        <b>10px 小徽章</b>标明来源；Reactor 的 <code>ToolRow</code> 没有这一项，子代理内的工具和主线程工具看起来完全一样。
+      </p>
+      <div class="compare">
+        <div>
+          <div class="col-label before"><span class="pill">改前</span> 无来源标识</div>
+          <div class="mock tight">
+            <div class="srow">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 5h16M4 12h10M4 19h7"/></svg>
+              <span class="name">读取</span>
+              <span class="arg">TokenStore.java</span>
+            </div>
+          </div>
+        </div>
+        <div>
+          <div class="col-label after"><span class="pill">改后</span> 挂来源徽章</div>
+          <div class="mock tight">
+            <div class="srow">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 5h16M4 12h10M4 19h7"/></svg>
+              <span class="name">读取</span>
+              <span class="badge">子智能体</span>
+              <span class="arg">TokenStore.java</span>
+            </div>
+          </div>
+        </div>
+      </div>
+      <ul class="bullets">
+        <li>徽章 <code>text-ui-xs</code>(10px) · <code>rounded</code>(4px) · <code>px-1.5 py-0.5</code> · <code>bg-background-alt</code> + <code>border-border</code></li>
+        <li>仅嵌套深度 &gt; 0 渲染；窄容器（&lt;360px）自动隐藏</li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- 5. collapse behavior -->
+  <div class="card">
+    <div class="card-head">
+      <span class="card-num">5</span>
+      <span class="card-title">折叠行为三件套</span>
+      <span class="tag verified">已核实</span>
+    </div>
+    <div class="card-body">
+      <p class="card-note">
+        ZCode <code>ToolLayout</code> 的折叠不是「开关一个 class」这么简单，有三个容易被漏掉的行为。
+        下面是<b>延迟卸载</b>的可点演示（点标题收起，观察内容在 300ms 动画期间是否还在）。
+      </p>
+      <div class="compare">
+        <div>
+          <div class="col-label before"><span class="pill">改前</span> 立即卸载</div>
+          <div class="unload-demo">
+            <div class="unload-head" id="beforeHead">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" style="transform:rotate(90deg)"><path d="M9 6l6 6-6 6"/></svg>
+              编辑 <span style="color:var(--fg-subtlest)">AuthFilter.java</span> <span class="plus">+12</span> <span class="minus">-3</span>
+            </div>
+            <div class="unload-body" id="beforeBody">
+              <div class="unload-inner"><div class="unload-pad">diff 内容（收起瞬间被移除，动画期间是空白）</div></div>
+            </div>
+          </div>
+          <div class="unload-state" id="beforeState">状态：展开</div>
+        </div>
+        <div>
+          <div class="col-label after"><span class="pill">改后</span> 300ms 后才卸载</div>
+          <div class="unload-demo">
+            <div class="unload-head" id="afterHead">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" style="transform:rotate(90deg)"><path d="M9 6l6 6-6 6"/></svg>
+              编辑 <span style="color:var(--fg-subtlest)">AuthFilter.java</span> <span class="plus">+12</span> <span class="minus">-3</span>
+            </div>
+            <div class="unload-body" id="afterBody">
+              <div class="unload-inner"><div class="unload-pad">diff 内容（收起动画全程保留，300ms 后才移除）</div></div>
+            </div>
+          </div>
+          <div class="unload-state" id="afterState">状态：展开</div>
+        </div>
+      </div>
+      <ul class="bullets">
+        <li><b>延迟卸载</b>：收起后内容保留 <code>300ms</code> 再卸载 —— 否则高度动画测不到内层高度，会瞬间撑成一大块空白</li>
+        <li><b>展开状态持久化</b>：模块级 <code>Map&lt;string, boolean&gt;</code>（key = <code>persistOpenKey ?? toolId</code>），组件重挂不丢开合状态</li>
+        <li><b>自动展开 / 自动收起</b>：<code>autoOpen</code> 首次满足条件只自动展开一次（之后用户手动关掉就不再生效）；<code>autoCollapseOnComplete</code> 在 running→completed 边沿自动收起一次</li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- ======================= 待核 ======================= -->
+  <h2>三、待核项 <span class="hint">已逐行核对源码，本轮全部落地</span></h2>
+
+  <div class="card">
+    <div class="card-head">
+      <span class="card-num">6</span>
+      <span class="card-title">卡片进场淡入 900ms</span>
+      <span class="tag done">已落地</span>
+    </div>
+    <div class="card-body">
+      <p class="card-note">
+        ZCode 流式期间新出现的工具卡挂 <code>data-zcode-tool-stream-animate="true"</code>，播一次
+        <code>900ms cubic-bezier(0.16, 1, 0.3, 1)</code> 的淡入（去重 Map 上限 800 条，避免历史消息重放时全屏闪）。
+        Reactor 是否已有等价处理需要确认。<b>点「重播」看改后效果。</b>
+      </p>
+      <div class="compare">
+        <div>
+          <div class="col-label before"><span class="pill">改前</span> 直接出现（待核）</div>
+          <div class="mock tight">
+            <div class="entrance-demo">编辑 AuthFilter.java +12 -3</div>
+          </div>
+        </div>
+        <div>
+          <div class="col-label after"><span class="pill">改后</span> 900ms 淡入</div>
+          <div class="mock tight">
+            <div class="entrance-demo" id="entranceDemo">编辑 AuthFilter.java +12 -3</div>
+            <button class="replay" id="entranceBtn" type="button">重播</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-head">
+      <span class="card-num">7</span>
+      <span class="card-title">全局滚动条与 scrollbar-gutter</span>
+      <span class="tag done">已落地</span>
+    </div>
+    <div class="card-body">
+      <p class="card-note">
+        ZCode 的全局滚动条规格很统一：宽 14px、拇指圆角 9999px、3px 透明描边、最小长度 32px；
+        消息列容器另有 <code>scrollbar-gutter: stable</code> 防止滚动条出现时内容横向跳动。
+      </p>
+      <div class="sb-grid">
+        <div>
+          <div class="col-label before"><span class="pill">改前</span> 未设样式（浏览器默认）</div>
+          <div class="sb-demo">
+            1 编辑 AuthFilter.java<br>2 读取 AuthConfig.java<br>3 搜索 "token"<br>4 执行 mvn test<br>5 读取 TokenStore.java<br>6 编辑 AuthFilter.java<br>7 读取 AuthConfig.java<br>8 搜索 "token"<br>9 执行 mvn test<br>10 读取 TokenStore.java
+          </div>
+        </div>
+        <div>
+          <div class="col-label after"><span class="pill">改后</span> 14px 圆角拇指</div>
+          <div class="sb-demo sb-styled">
+            1 编辑 AuthFilter.java<br>2 读取 AuthConfig.java<br>3 搜索 "token"<br>4 执行 mvn test<br>5 读取 TokenStore.java<br>6 编辑 AuthFilter.java<br>7 读取 AuthConfig.java<br>8 搜索 "token"<br>9 执行 mvn test<br>10 读取 TokenStore.java
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-head">
+      <span class="card-num">8</span>
+      <span class="card-title">MCP 结果的三档展示分支</span>
+      <span class="tag done">已落地</span>
+    </div>
+    <div class="card-body">
+      <p class="card-note">
+        ZCode <code>mcp.tsx</code> 按结果形态分三档渲染，Reactor 的 <code>McpToolCall</code> 是否已分档需要核对。
+      </p>
+      <div class="branch-grid">
+        <div class="branch">
+          <div class="bt">短结果 <code>≤160 字符 · 单行 · 非 JSON</code></div>
+          <div class="short-card">ok: 3 items matched</div>
+        </div>
+        <div class="branch">
+          <div class="bt">长结果 / JSON</div>
+          <div class="diffbox is-card" style="padding:10px 12px;font:11.5px/1.6 var(--font-mono);color:var(--fg-subtle)">
+            { "total": 3, "items": [ … ] }
+            <div style="margin-top:6px;color:var(--fg-subtlest)">max-h-72 · CodeBlock · json 高亮 · 换行/复制按钮</div>
+          </div>
+        </div>
+        <div class="branch">
+          <div class="bt">错误</div>
+          <div class="err-card">MCP server "github" 未响应</div>
+        </div>
+      </div>
+      <ul class="bullets">
+        <li>另有二级折叠「查看调用详情」（工具说明 + 参数 JSON）</li>
+        <li>pending / stopped 生命周期强制只能看摘要行，不可展开</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-head">
+      <span class="card-num">9</span>
+      <span class="card-title">展开体容器规格</span>
+      <span class="tag done">已落地</span>
+    </div>
+    <div class="card-body">
+      <p class="card-note">
+        ZCode 每个 renderer 的展开体容器各不相同，Reactor 的 <code>.kimi-tool-section-body</code> 是否逐一对齐需要核对。
+      </p>
+      <div class="branch-grid">
+        <div class="branch">
+          <div class="bt">执行 / 技能</div>
+          <div class="panel-demo" style="border-radius:12px;border-color:var(--border);background:var(--panel-2)">
+            <span class="dollar">$</span> <span class="cmd">mvn -q test -Dtest=AuthFilterTest</span>
+            <div class="out">Tests run: 12, Failures: 0, Errors: 0, Skipped: 0</div>
+          </div>
+        </div>
+        <div class="branch">
+          <div class="bt">待办列表</div>
+          <div class="panel-demo" style="border-radius:12px;border:none;background:rgba(230,237,243,0.05);padding:8px 12px;font-family:var(--font-ui);font-size:13px">
+            <div style="color:var(--fg);display:flex;gap:8px;align-items:center">→ 定位鉴权入口</div>
+            <div style="color:var(--fg-subtle);display:flex;gap:8px;align-items:center;margin-top:4px">○ 补充单元测试</div>
+            <div style="color:var(--fg-subtlest);text-decoration:line-through;display:flex;gap:8px;align-items:center;margin-top:4px">✓ 阅读现有过滤器</div>
+          </div>
+        </div>
+        <div class="branch">
+          <div class="bt">任务输出</div>
+          <div class="panel-demo" style="border-radius:8px;background:var(--panel-2);max-height:100px;overflow:hidden">
+            task_01H8Z…<br>
+            <span style="color:var(--fg-subtlest)">max-h-25 · mono 12px · 截断补「后续内容已省略。」</span>
+          </div>
+        </div>
+      </div>
+      <ul class="bullets">
+        <li>容器规格：<code>rounded-xl border border-border bg-panel px-4 py-3</code>（执行/技能）· <code>rounded-xl bg-surface px-3 py-2</code>（待办）· <code>rounded-lg border bg-panel</code>（任务输出）</li>
+        <li>待办的状态图标是<b>静态箭头</b>而非转圈，完成项 <code>line-through</code> —— 反直觉但 ZCode 如此</li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- ======================= 不做 ======================= -->
+  <h2>四、不做 <span class="hint">你已明确决策 / 范围外</span></h2>
+  <div class="nodo">
+    <div class="nodo-item">
+      <svg class="x" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+      <div><span class="t">新增专用 renderer（execute / search / todo / task-output / skill）</span>
+        <span class="why">本轮决策：全部走通用卡对齐，不为 Reactor 后端工具集新增专用卡</span></div>
+    </div>
+    <div class="nodo-item">
+      <svg class="x" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+      <div><span class="t">对话流外壳（用户气泡 / turn 容器 / reasoning / markdown 排版）</span>
+        <span class="why">本轮决策：只移植工具卡，外壳保持现状</span></div>
+    </div>
+    <div class="nodo-item">
+      <svg class="x" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+      <div><span class="t">edit 多文件子块的左侧竖线导轨（<code>border-l</code>）</span>
+        <span class="why">此前你已要求不引入导轨，Reactor 现状只保留 8px 行间距 —— 保持不变</span></div>
+    </div>
+  </div>
+
+  <!-- ======================= 本轮落地 ======================= -->
+  <h2>五、本轮落地 <span class="hint">已实现的 7 项 + 未落地的 2 项</span></h2>
+  <div class="ask">
+    <ol>
+      <li>
+        <b>摘要文案上滚</b> —— 新增 <code>tools/QueuedSummaryContent.tsx</code>（300ms 过渡 + 500ms 停留 + 最多 2 条待播 + 漂移 &gt; 250ms 跳最新），
+        接入 <code>ToolRow</code> 的 <code>animateSummary</code>（各 renderer 传 <code>status === "running"</code>）。
+      </li>
+      <li>
+        <b>失败原因富提示</b> —— 新增 <code>tools/ToolFailureTip.tsx</code>：虚线状态词 + 384px 浮层 + 错误原文 <code>line-clamp: 3</code> + 复制按钮（1.5s 回退）。
+      </li>
+      <li>
+        <b>折叠行为</b> —— ① 收起态<b>不再渲染</b>展开体（对齐 ZCode <code>shouldRenderContent</code> 初值 = isExpanded）；
+        ② 收起后 <b>300ms 延迟卸载</b>；③ 新增 <code>tools/toolCardOpenState.ts</code>（模块级 Map + 2000 条 FIFO 淘汰）+
+        <code>tools/useToolCardOpen.ts</code>，各 renderer 统一接入。
+        <span class="opt">autoOpen / autoCollapseOnComplete <b>未接</b>：Reactor 的子代理子工具不在卡内渲染（由 <code>SubAgentTimelineCard</code> 独立承载且刻意保持展开），没有落点。</span>
+      </li>
+      <li>
+        <b>卡片进场淡入 900ms</b> —— 新增 <code>tools/useToolEntranceAnimation.ts</code>（去重 Map 上限 800 + 1s 清理），
+        <code>ToolCallView</code> 外层挂 <code>data-zcode-tool-stream-animate</code>；<code>streaming</code> 由 <code>AgentStepTimeline</code> / <code>Timeline</code> 透传 <code>chat.loading</code>。
+      </li>
+      <li>
+        <b>全局滚动条与 scrollbar-gutter</b> —— <code>global.css</code> 全局选择器改 ZCode 规格：14px 轨道 / 3px 透明内缩 / min 32px / 9999px 圆角 / <code>scrollbar-width: auto</code>。
+      </li>
+      <li>
+        <b>MCP 三档分支</b> —— 判据本就对齐；本批把失败结果段的字体从等宽改回 UI sans，并把空态拆成「运行中（描边卡）/ 已结束（纯文本）」两支。
+      </li>
+      <li>
+        <b>展开体容器规格</b> —— 逐项核对后确认 <code>.kimi-tool-section-body</code>（max-h 240px / 无描边 / <code>bg-muted/50</code> 合成底色 / 段标题 <code>Parameters · Result · Error</code>）与 ZCode <code>ToolInput</code> / <code>ToolOutput</code> 一致，无需改动。
+      </li>
+      <li>
+        <b>仍在的 2 项明确差距</b>：<br>
+        ① <b>diff 长行</b> —— 未跟随 ZCode 改横滚（本轮未纳入清单，Reactor 仍默认折行）。<br>
+        ② <b>子代理来源徽章</b> —— 嵌套深度 &gt; 0 的 <code>子智能体</code> 徽章仍未挂（本轮未纳入清单）。
+      </li>
+    </ol>
+  </div>
+
+  <footer>
+    数据来源：ZCode <code>packages/ui/src/ToolCallBlocks/**</code>、<code>components/ui/lightweight-diff-preview.tsx</code>、
+    <code>components/ui/flip-metric-value.tsx</code>、<code>styles.css</code> 与 Reactor-agent <code>ui/src/components/Dialogue/tools/**</code>、
+    <code>ui/src/global.css</code> 的逐行对照。「待核」4 项已逐行核对并全部落地（见第五节）。
+    落地细节与硬约定见 <code>docs/zcode-tool-ui/README.md</code> 第九节。
+  </footer>
+
+</div>
+
+<script>
+  // ---- QueuedSummary 改前：文案硬切演示 ----
+  (function () {
+    var el = document.getElementById('qStatic');
+    if (!el) return;
+    var list = ['AuthFilter.java', 'AuthConfig.java', 'TokenStore.java'];
+    var i = 0;
+    setInterval(function () {
+      i = (i + 1) % list.length;
+      el.textContent = list[i];
+    }, 800);
+  })();
+
+  // ---- 延迟卸载演示 ----
+  function bindUnload(headId, bodyId, stateId, delayed) {
+    var head = document.getElementById(headId);
+    var body = document.getElementById(bodyId);
+    var state = document.getElementById(stateId);
+    if (!head || !body || !state) return;
+    var open = true;
+    var timer = null;
+    head.addEventListener('click', function () {
+      open = !open;
+      if (open) {
+        if (timer) { clearTimeout(timer); timer = null; }
+        body.classList.remove('closed');
+        state.textContent = '状态：展开';
+      } else {
+        if (delayed) {
+          state.textContent = '状态：收起动画中… 内容仍挂载（300ms 后卸载）';
+          body.classList.add('closed');
+          timer = setTimeout(function () {
+            state.textContent = '状态：已卸载';
+            timer = null;
+          }, 300);
+        } else {
+          state.textContent = '状态：已卸载（动画期间内容已被移除）';
+          body.classList.add('closed');
+        }
+      }
+    });
+  }
+  bindUnload('beforeHead', 'beforeBody', 'beforeState', false);
+  bindUnload('afterHead', 'afterBody', 'afterState', true);
+
+  // ---- 进场动画重播 ----
+  (function () {
+    var demo = document.getElementById('entranceDemo');
+    var btn = document.getElementById('entranceBtn');
+    if (!demo || !btn) return;
+    btn.addEventListener('click', function () {
+      demo.classList.remove('play');
+      void demo.offsetWidth;
+      demo.classList.add('play');
+    });
+  })();
+</script>
+</body>
+</html>

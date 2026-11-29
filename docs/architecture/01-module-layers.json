@@ -1,0 +1,217 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "视图 1 · 模块分层与静态依赖（pom 实证）",
+    "quality_profile": "showcase",
+    "locale": "zh-CN",
+    "repository": {
+      "url": "https://github.com/OWWZO/ai-agent",
+      "revision": "45369960b061b0a18106012063ed7630d859ac33"
+    },
+    "views": [
+      {
+        "id": "compile-chain",
+        "label": "编译期依赖链",
+        "focus": [
+          "app",
+          "trigger",
+          "case",
+          "domain",
+          "types"
+        ],
+        "note": "app → trigger → case → domain → types 的 pom 依赖方向。"
+      },
+      {
+        "id": "shared",
+        "label": "共享契约层",
+        "focus": [
+          "api",
+          "types"
+        ],
+        "note": "api 与 types 被多层共享。"
+      }
+    ]
+  },
+  "components": [
+    {
+      "id": "app",
+      "type": "backend",
+      "label": "app",
+      "sublabel": "装配 + 启动",
+      "sources": [
+        {
+          "path": "Reactor-agent-app/src/main/java/org/wwz/ai/Application.java",
+          "line": 15,
+          "label": "@SpringBootApplication"
+        }
+      ],
+      "row": 1,
+      "col": 4
+    },
+    {
+      "id": "trigger",
+      "type": "backend",
+      "label": "trigger",
+      "sublabel": "26 Controller",
+      "sources": [
+        {
+          "path": "Reactor-agent-trigger/src/main/java/org/wwz/ai/trigger/http/agent/AgentSessionStreamController.java",
+          "line": 31,
+          "label": "SSE 端点"
+        }
+      ],
+      "row": 0,
+      "col": 4
+    },
+    {
+      "id": "case",
+      "type": "backend",
+      "label": "case",
+      "sublabel": "application.*",
+      "sources": [
+        {
+          "path": "Reactor-agent-case/src/main/java/org/wwz/ai/application/agent/dispatch/AgentDispatchService.java",
+          "line": 25,
+          "label": "dispatch"
+        }
+      ],
+      "row": 0,
+      "col": 3
+    },
+    {
+      "id": "domain",
+      "type": "backend",
+      "label": "domain",
+      "sublabel": "runtime + ledger",
+      "sources": [
+        {
+          "path": "Reactor-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/ReactorRuntimeDependencies.java"
+        }
+      ],
+      "row": 0,
+      "col": 2
+    },
+    {
+      "id": "infra",
+      "type": "backend",
+      "label": "infrastructure",
+      "sublabel": "Port 适配 + Mapper",
+      "sources": [
+        {
+          "path": "Reactor-agent-infrastructure/src/main/java/org/wwz/ai/infrastructure/adapter/port/OkHttpRemoteHttpAdapter.java"
+        }
+      ],
+      "row": 1,
+      "col": 2
+    },
+    {
+      "id": "api",
+      "type": "backend",
+      "label": "api",
+      "sublabel": "DTO 契约",
+      "sources": [
+        {
+          "path": "Reactor-agent-api/pom.xml"
+        }
+      ],
+      "row": 0,
+      "col": 1
+    },
+    {
+      "id": "types",
+      "type": "backend",
+      "label": "types",
+      "sublabel": "常量/枚举/异常",
+      "sources": [
+        {
+          "path": "Reactor-agent-types/pom.xml"
+        }
+      ],
+      "row": 0,
+      "col": 0
+    }
+  ],
+  "boundaries": [
+    {
+      "kind": "region",
+      "label": "app 聚合所有层",
+      "wraps": [
+        "app"
+      ]
+    },
+    {
+      "kind": "region",
+      "label": "domain 不依赖 infrastructure（依赖反转）",
+      "wraps": [
+        "domain",
+        "infra"
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "id": "app-trigger",
+      "from": "app",
+      "to": "trigger",
+      "variant": "emphasis"
+    },
+    {
+      "id": "trigger-case",
+      "from": "trigger",
+      "to": "case",
+      "variant": "emphasis"
+    },
+    {
+      "id": "case-domain",
+      "from": "case",
+      "to": "domain",
+      "variant": "emphasis"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "pom 依赖矩阵（一手实证）",
+      "items": [
+        "app → case / trigger / infrastructure",
+        "trigger → api / case / types",
+        "case → api / domain / types",
+        "domain → types（唯一下游）",
+        "infrastructure → domain / types",
+        "api / types 无内部模块依赖"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "边界收敛已由守卫测试锁定",
+      "items": [
+        "33/33 Mapper namespace 绑定 infrastructure.dao.*",
+        "domain 零 import okhttp3 / qdrant / elasticsearch",
+        "domain 零 new OkHttpClient / JdbcDataProvider / getBean",
+        "SseEmitter 仅存活于 trigger"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "坐标与包名不一致（事实）",
+      "items": [
+        "Maven groupId = cn.bugstack.ai（沿用模板）",
+        "Java 包根 = org.wwz.ai.*",
+        "case 模块包名为 org.wwz.ai.application.*"
+      ]
+    }
+  ],
+  "layout": {
+    "mode": "grid",
+    "cols": 5,
+    "cellW": 230,
+    "cellH": 170,
+    "gapX": 50,
+    "gapY": 50,
+    "origin": [
+      60,
+      60
+    ]
+  }
+}

@@ -1,0 +1,509 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Cute Agent · Composer 样式预览</title>
+    <style>
+      :root {
+        color-scheme: light;
+        --chat-surface: #ffffff;
+        --chat-surface-soft: #f7f7f8;
+        --chat-surface-muted: #f1f1f3;
+        --chat-border: oklch(0.88 0.008 85);
+        --chat-accent: #1783ff;
+        --chat-accent-soft: #e8f3ff;
+        --chat-accent-bd: #cfe6ff;
+        --page-bg: var(--chat-surface-soft);
+        --text-primary: #18181c;
+        --text-secondary: #6c6b74;
+        --text-muted: #94939d;
+        --icon-primary: #27272c;
+        --shadow-md: 0 2px 12px oklch(0 0 0 / 0.045), 0 1px 4px oklch(0 0 0 / 0.025);
+        --shadow-lg: 0 12px 32px oklch(0 0 0 / 0.12);
+        --focus-ring: 0 0 0 3px var(--chat-accent-soft);
+        --radius-card: 24px;
+        --radius-pill: 9999px;
+        --space-2: 8px;
+        --space-3: 12px;
+        --space-4: 16px;
+      }
+
+      body[data-theme="dark"] {
+        color-scheme: dark;
+        --chat-surface: oklch(0.15 0.012 75);
+        --chat-surface-soft: oklch(0.2 0.014 75);
+        --chat-surface-muted: oklch(0.25 0.016 75);
+        --chat-border: oklch(0.2 0.01 80 / 0.1);
+        --chat-accent: #58a6ff;
+        --chat-accent-soft: rgba(88, 166, 255, 0.14);
+        --chat-accent-bd: #1f4f7a;
+        --text-primary: #f4f4f6;
+        --text-secondary: #a1a1aa;
+        --text-muted: #7c7c86;
+        --icon-primary: #e4e4e8;
+        --page-bg: #3e3c44;
+        --shadow-md: 0 4px 20px oklch(0 0 0 / 0.5), 0 2px 8px oklch(0 0 0 / 0.3);
+        --shadow-lg: 0 18px 42px oklch(0 0 0 / 0.6);
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: grid;
+        place-items: center;
+        padding: 32px 20px;
+        background: var(--page-bg);
+        color: var(--text-primary);
+        font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+          "Microsoft YaHei", sans-serif;
+        transition: background-color 180ms ease, color 180ms ease;
+      }
+
+      button,
+      textarea {
+        font: inherit;
+      }
+
+      button {
+        color: inherit;
+      }
+
+      button:focus-visible,
+      textarea:focus-visible {
+        outline: none;
+        box-shadow: var(--focus-ring);
+      }
+
+      .stage {
+        width: min(100%, 680px);
+      }
+
+      .stage-head {
+        display: flex;
+        align-items: flex-end;
+        justify-content: space-between;
+        gap: var(--space-4);
+        margin-bottom: 28px;
+      }
+
+      .eyebrow {
+        margin: 0 0 6px;
+        color: var(--text-muted);
+        font-size: 12px;
+      }
+
+      h1 {
+        margin: 0;
+        font-size: 22px;
+        font-weight: 600;
+        letter-spacing: -0.02em;
+      }
+
+      .theme-toggle {
+        min-height: 36px;
+        padding: 0 14px;
+        border: 1px solid var(--chat-border);
+        border-radius: var(--radius-pill);
+        background: var(--chat-surface);
+        cursor: pointer;
+      }
+
+      .composer {
+        position: relative;
+        padding: 20px 18px 16px;
+        border: 1px solid var(--chat-border);
+        border-radius: var(--radius-card);
+        background: var(--chat-surface);
+        box-shadow: var(--shadow-md);
+        transition: border-color 180ms ease, box-shadow 180ms ease;
+      }
+
+      .composer:focus-within {
+        border-color: var(--chat-accent-bd);
+        box-shadow: var(--shadow-md), var(--focus-ring);
+      }
+
+      textarea {
+        display: block;
+        width: 100%;
+        min-height: 34px;
+        max-height: 140px;
+        margin: 0 0 18px;
+        padding: 0 2px;
+        resize: none;
+        border: 0;
+        background: transparent;
+        color: var(--text-primary);
+        caret-color: var(--chat-accent);
+        font-size: 15px;
+        line-height: 34px;
+        outline: none;
+      }
+
+      textarea::placeholder {
+        color: var(--text-muted);
+      }
+
+      .toolbar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: var(--space-2);
+      }
+
+      .tool-group {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        min-width: 0;
+      }
+
+      .pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        height: 38px;
+        padding: 0 12px;
+        border: 1px solid var(--chat-border);
+        border-radius: var(--radius-pill);
+        background: var(--chat-surface-soft);
+        color: var(--text-primary);
+        font-size: 14px;
+        cursor: pointer;
+        transition: transform 120ms ease, background-color 180ms ease, border-color 180ms ease;
+      }
+
+      .pill:hover {
+        border-color: var(--chat-accent-bd);
+        background: var(--chat-surface-muted);
+      }
+
+      .pill:active {
+        transform: scale(0.98);
+      }
+
+      .pill.icon-only {
+        width: 38px;
+        padding: 0;
+        justify-content: center;
+      }
+
+      .pill svg,
+      .submit svg {
+        flex: none;
+      }
+
+      .pill-label {
+        white-space: nowrap;
+      }
+
+      .provider-mark {
+        display: inline-grid;
+        place-items: center;
+        width: 26px;
+        height: 26px;
+        border: 1px solid var(--chat-border);
+        border-radius: var(--radius-pill);
+        background: var(--chat-surface);
+        color: var(--chat-accent);
+        font-size: 12px;
+        font-weight: 600;
+      }
+
+      .effort {
+        color: var(--text-secondary);
+        font-weight: 400;
+      }
+
+      .submit {
+        display: grid;
+        place-items: center;
+        width: 38px;
+        height: 38px;
+        border: 1px solid var(--chat-border);
+        border-radius: var(--radius-pill);
+        background: var(--chat-surface-soft);
+        color: var(--text-muted);
+        cursor: pointer;
+        transition: transform 120ms ease, background-color 180ms ease, color 180ms ease;
+      }
+
+      .submit.ready {
+        border-color: var(--chat-accent);
+        background: var(--chat-accent);
+        color: #ffffff;
+      }
+
+      body[data-theme="dark"] .submit.ready {
+        color: #18181c;
+      }
+
+      .submit:active {
+        transform: scale(0.97);
+      }
+
+      .menu {
+        position: absolute;
+        z-index: 10;
+        display: none;
+        min-width: 160px;
+        padding: 6px;
+        border: 1px solid var(--chat-border);
+        border-radius: 16px;
+        background: var(--chat-surface);
+        box-shadow: var(--shadow-lg);
+      }
+
+      .menu[data-open="true"] {
+        display: block;
+      }
+
+      .mode-menu {
+        left: 126px;
+        bottom: 58px;
+      }
+
+      .model-menu {
+        left: 218px;
+        bottom: 58px;
+        min-width: 280px;
+      }
+
+      .menu-label {
+        padding: 6px 10px;
+        color: var(--text-muted);
+        font-size: 12px;
+      }
+
+      .menu-item {
+        display: flex;
+        width: 100%;
+        align-items: center;
+        justify-content: space-between;
+        min-height: 36px;
+        padding: 0 10px;
+        border: 0;
+        border-radius: 8px;
+        background: transparent;
+        text-align: left;
+        cursor: pointer;
+      }
+
+      .menu-item:hover {
+        background: var(--chat-surface-muted);
+      }
+
+      .menu-check {
+        color: var(--chat-accent);
+      }
+
+      .note {
+        margin: 16px 2px 0;
+        color: var(--text-secondary);
+        font-size: 12px;
+        line-height: 1.6;
+      }
+
+      @media (max-width: 520px) {
+        .stage-head {
+          align-items: center;
+        }
+
+        .composer {
+          padding: 18px 14px 14px;
+          border-radius: 16px;
+        }
+
+        .toolbar {
+          align-items: flex-end;
+        }
+
+        .tool-group {
+          flex-wrap: wrap;
+        }
+
+        .model-menu {
+          left: 14px;
+        }
+
+        .mode-menu {
+          left: 14px;
+        }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        *,
+        *::before,
+        *::after {
+          transition-duration: 0.01ms !important;
+        }
+      }
+    </style>
+  </head>
+  <body data-theme="light">
+    <main class="stage">
+      <header class="stage-head">
+        <div>
+          <p class="eyebrow">Cute Agent · 交互预览</p>
+          <h1>新的 Agent 输入框</h1>
+        </div>
+        <button class="theme-toggle" id="themeToggle" type="button">切换深色</button>
+      </header>
+
+      <section class="composer" aria-label="Agent 输入框">
+        <textarea id="prompt" rows="1" placeholder="描述任务，输入 @ 添加上下文"></textarea>
+
+        <div class="toolbar">
+          <div class="tool-group">
+            <button class="pill" type="button" aria-label="添加文件">
+              <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <path d="M8 2.5v11M2.5 8h11" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+              </svg>
+              <span class="pill-label">添加文件</span>
+            </button>
+
+            <button class="pill" id="modeButton" type="button" aria-haspopup="true" aria-expanded="false">
+              <span id="modeLabel">构建</span>
+              <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <path d="m4 6 4 4 4-4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+            </button>
+
+            <button class="pill" id="modelButton" type="button" aria-haspopup="true" aria-expanded="false">
+              <span class="provider-mark">C</span>
+              <span class="pill-label" id="modelLabel">Cute 默认</span>
+              <span class="effort" id="effortLabel">高</span>
+              <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <path d="m4 6 4 4 4-4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+            </button>
+          </div>
+
+          <div class="tool-group">
+            <button class="pill" type="button" aria-label="语音输入">
+              <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <rect x="5.5" y="1.8" width="5" height="7.6" rx="2.5" stroke="currentColor" stroke-width="1.4" />
+                <path d="M3.2 7.2a4.8 4.8 0 0 0 9.6 0M8 12v2.2M5.8 14.2h4.4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" />
+              </svg>
+              <span class="pill-label">录音</span>
+            </button>
+
+            <button class="submit" id="submit" type="button" aria-label="发送" disabled>
+              <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <path d="M8 12.8V3.2M8 3.2 3.8 7.4M8 3.2l4.2 4.2" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <div class="menu mode-menu" id="modeMenu" role="menu" aria-label="模式">
+          <div class="menu-label">模式</div>
+          <button class="menu-item" type="button" data-mode="规划" role="menuitem">
+            <span>规划</span><span class="menu-check" data-check="规划">✓</span>
+          </button>
+          <button class="menu-item" type="button" data-mode="问答" role="menuitem">
+            <span>问答</span><span class="menu-check" data-check="问答">✓</span>
+          </button>
+          <button class="menu-item" type="button" data-mode="构建" role="menuitem">
+            <span>构建</span><span class="menu-check" data-check="构建">✓</span>
+          </button>
+        </div>
+
+        <div class="menu model-menu" id="modelMenu" role="menu" aria-label="模型">
+          <div class="menu-label">模型</div>
+          <button class="menu-item" type="button" data-model="Cute 默认" data-effort="高" role="menuitem">
+            <span>Cute 默认 · 高</span><span class="menu-check" data-model-check="Cute 默认">✓</span>
+          </button>
+          <button class="menu-item" type="button" data-model="Auto 路由" data-effort="自动" role="menuitem">
+            <span>Auto 路由 · 自动</span><span class="menu-check" data-model-check="Auto 路由">✓</span>
+          </button>
+          <button class="menu-item" type="button" data-model="Kimi K3" data-effort="高" role="menuitem">
+            <span>Kimi K3 · 高</span><span class="menu-check" data-model-check="Kimi K3">✓</span>
+          </button>
+        </div>
+      </section>
+
+      <p class="note">这是独立预览，不会改动项目代码。可以切换明暗主题、选择模式和模型，输入内容后发送按钮会亮起。</p>
+    </main>
+
+    <script>
+      const body = document.body;
+      const themeToggle = document.getElementById("themeToggle");
+      const prompt = document.getElementById("prompt");
+      const submit = document.getElementById("submit");
+      const modeButton = document.getElementById("modeButton");
+      const modeMenu = document.getElementById("modeMenu");
+      const modeLabel = document.getElementById("modeLabel");
+      const modelButton = document.getElementById("modelButton");
+      const modelMenu = document.getElementById("modelMenu");
+      const modelLabel = document.getElementById("modelLabel");
+      const effortLabel = document.getElementById("effortLabel");
+
+      themeToggle.addEventListener("click", () => {
+        const dark = body.dataset.theme === "dark";
+        body.dataset.theme = dark ? "light" : "dark";
+        themeToggle.textContent = dark ? "切换深色" : "切换浅色";
+      });
+
+      prompt.addEventListener("input", () => {
+        submit.disabled = prompt.value.trim().length === 0;
+      });
+
+      function toggleMenu(menu, button) {
+        const opening = menu.dataset.open !== "true";
+        modeMenu.dataset.open = "false";
+        modelMenu.dataset.open = "false";
+        modeButton.setAttribute("aria-expanded", "false");
+        modelButton.setAttribute("aria-expanded", "false");
+        menu.dataset.open = String(opening);
+        button.setAttribute("aria-expanded", String(opening));
+      }
+
+      modeButton.addEventListener("click", () => toggleMenu(modeMenu, modeButton));
+      modelButton.addEventListener("click", () => toggleMenu(modelMenu, modelButton));
+
+      document.addEventListener("click", (event) => {
+        if (!event.target.closest("#modeButton") && !event.target.closest("#modeMenu")) {
+          modeMenu.dataset.open = "false";
+          modeButton.setAttribute("aria-expanded", "false");
+        }
+        if (!event.target.closest("#modelButton") && !event.target.closest("#modelMenu")) {
+          modelMenu.dataset.open = "false";
+          modelButton.setAttribute("aria-expanded", "false");
+        }
+      });
+
+      modeMenu.querySelectorAll("[data-mode]").forEach((button) => {
+        button.addEventListener("click", () => {
+          modeLabel.textContent = button.dataset.mode;
+          document.querySelectorAll("[data-check]").forEach((check) => {
+            check.style.visibility = check.dataset.check === button.dataset.mode ? "visible" : "hidden";
+          });
+          modeMenu.dataset.open = "false";
+          modeButton.setAttribute("aria-expanded", "false");
+        });
+      });
+
+      modelMenu.querySelectorAll("[data-model]").forEach((button) => {
+        button.addEventListener("click", () => {
+          modelLabel.textContent = button.dataset.model;
+          effortLabel.textContent = button.dataset.effort;
+          document.querySelectorAll("[data-model-check]").forEach((check) => {
+            check.style.visibility = check.dataset.modelCheck === button.dataset.model ? "visible" : "hidden";
+          });
+          modelMenu.dataset.open = "false";
+          modelButton.setAttribute("aria-expanded", "false");
+        });
+      });
+
+      document.querySelectorAll("[data-check], [data-model-check]").forEach((check, index) => {
+        check.style.visibility = index === 0 || index === 3 ? "visible" : "hidden";
+      });
+    </script>
+  </body>
+</html>

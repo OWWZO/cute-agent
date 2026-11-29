@@ -1,0 +1,149 @@
+---
+title: 功能矩阵
+type: explanation
+status: active
+owner: wwz
+created: 2026-11-29
+last_reviewed: 2026-11-29
+verified_commit: 86e17304
+scope: product capability inventory
+source_zread:
+supersedes:
+superseded_by:
+---
+
+# 功能矩阵
+
+WebSearch 多 provider 路由见 `docs/reference/websearch-provider-routing-contract.md`；图片生成 Grok 路由与编辑模式见 `docs/reference/file-and-image-tools.md`。
+
+## 它解决什么问题
+
+本文把项目“能做什么”按用户可见能力列出来，并指向代码入口和主文档。它回答的是“这个项目有哪些功能”，不是“某段代码怎么实现”。
+
+## 对话与运行
+
+| 功能 | 用户可见表现 | 代码入口 | 主文档 |
+|---|---|---|---|
+| 普通对话 | 输入消息，流式看到思考、工具、结论 | `AiAgentController.java`、`GptQueryApplicationService.java` | `request-flow.md` |
+| 继续追问 / 注入指导 | 当前 run 中追加用户指导 | `AgentRunInjectApplicationService.java` | `request-flow.md` |
+| 跟随运行 | 切回正在运行的 session 继续观察 | `AgentRunFollowApplicationService.java` | `frontend-architecture.md` |
+| 停止运行 | 停止当前 run | `AgentRunStopApplicationService.java` | `runtime/sse-stream.md` |
+| 会话历史 | 查看历史会话、分页、回放 | `AgentConversationHistoryController.java` | `request-flow.md` |
+| 时间线 | 工具、任务、思考、结论的投影视图 | `Timeline.tsx`、`agentProcessModel.ts` | `timeline-render-contract.md` |
+| 右侧工作区 | HTML/PDF/PPTX/Word/Excel/代码预览 | `ActionPanel/`、`AgentFileController.java` | `frontend-architecture.md` |
+
+## Agent 与工具能力
+
+| 功能 | 用户可见表现 | 代码入口 | 主文档 |
+|---|---|---|---|
+| ReAct Agent | 工具调用循环、多轮执行 | `ReactImplAgent.java`、`ReActAgent.java` | `runtime/re-act-loop.md` |
+| PlanSolve | 计划、任务列表、重规划 | `planmode/`、`SessionTaskListStore.java` | `capability-map.md` |
+| 子 Agent | 派发、树形层级、后台运行、独立回放 | `SubAgentRunner.java` | `runtime/subagent-spawn.md` |
+| 工具搜索 | ToolSearch / ToolDescribe / ToolCall | `common/mcp/` | `mcp-tool-runtime.md` |
+| MCP 工具 | 外部工具注册、调用、资源与 prompt | `McpRegistry.java` | `mcp-tool-runtime.md` |
+| Code Mode | 受限 JS 脚本调用工作区能力 | `GraalJsCodeModeExecutor.java` | `code-mode.md` |
+| Skill | 技能发现、加载、脚本执行 | `runtime/tool/skill/` | `mcp-tool-runtime.md` |
+| 浏览器工具 | 配对、网页操作、BSK relay | `AgentBrowserTool.java`、`bsk/` | `browser-relay.md` |
+| Web 搜索 | 多 provider 搜索 | `WebSearchTool.java`、`websearch/provider/` | `tool-catalog.md` |
+| WebFetch | 抓取网页、缓存与结构化结果 | `WebFetchTool.java`、`web_fetcher.py` | `reference/webfetch-cache-and-circuit-breaker.md`、`reference/webfetch-error-taxonomy.md` |
+
+## HITL 与人工介入
+
+| 功能 | 用户可见表现 | 代码入口 | 主文档 |
+|---|---|---|---|
+| AskUserQuestion | 底部交互卡提问 | `AskUserQuestionTool.java` | `runtime/hitl-resume.md` |
+| PlanApproval | 计划审批 | `EnterPlanModeTool.java`、`AgentPlanApprovalController.java` | `runtime/hitl-resume.md` |
+| DesktopControl | 请求桌面控制并等待确认 | `RequestDesktopControlTool.java` | `runtime/hitl-resume.md` |
+| 暂停 / 恢复 | HITL 后恢复 run | `AskUserResumeApplicationService.java` | `runtime/hitl-resume.md` |
+
+## 数据与知识能力
+
+| 功能 | 用户可见表现 | 代码入口 | 主文档 |
+|---|---|---|---|
+| 数据查询 | 自然语言查库、NL2SQL、SQL 预览 | `DataAgentController.java` | `dataquery-rag.md` |
+| 向量召回 | schema / 文档向量召回 | `QdrantVectorAdapter.java` | `dataquery-rag.md` |
+| 列值召回 | ES 列值检索 | `ElasticsearchColumnValueAdapter.java` | `dataquery-rag.md` |
+| 工作记忆 | 会话上下文压缩、session search | `WorkingMemoryCompactor.java` | `memory-system.md` |
+| 长期记忆 | 可选 OpenViking / Holographic provider | `memory/openviking/`、`memory/holographic/` | `memory-system.md` |
+| DeepSearch | 搜索、章节总结、报告生成 | `DeepSearchTool.java` | `deep-research.md` |
+
+## 文件与多模态
+
+| 功能 | 用户可见表现 | 代码入口 | 主文档 |
+|---|---|---|---|
+| 工作区读写 | workspace_read/write/list/glob/grep/edit | `runtime/tool/workspace/` | `workspace-and-artifacts.md` |
+| 文件产物 | `$$$` 文件卡、artifact 预览 | `FileArtifactUploader.java` | `workspace-and-artifacts.md` |
+| 图片生成 | 工作台图片生成 | `AgentImageGenerationController.java` | `workspace-image-generation-and-history-contract.md` |
+| OCR | 图片 OCR | `ImageOcrTool.java` | `file-and-image-tools.md` |
+| 文档读取 | PDF/Word/Excel/CSV/HTML 读取 | `runtime/tool/common/docread/` | `file-and-image-tools.md` |
+| 文档生成 | Document/Excel/Slides/Template | `runtime/tool/common/docgen/` | `file-and-image-tools.md` |
+| Canvas | HTML 发布和预览 | `CanvasPublishTool.java` | `canvas-publish-contract.md` |
+
+会话树状态批量投影见 `docs/reference/session-tree-status-contract.md`；运行中历史与实时轨迹合并见 `docs/architecture/session-trace-merge-contract.md`。
+
+Agent Browser 云端会话见 `docs/reference/agent-browser-session-contract.md`；会话 Todo 整表替换见 `docs/reference/session-todo-contract.md`；前端 Turn 分组与导航见 `docs/architecture/turn-grouping-and-navigation-contract.md`。
+
+HTML 画布发布见 `docs/reference/canvas-publish-contract.md`；OpenUI 意图修复执行器见 `docs/reference/openui-intent-repair-contract.md`；Composer 模型选择见 `docs/reference/composer-model-selection-contract.md`。
+
+Skill 脚本执行见 `docs/reference/skill-script-runtime-contract.md`；DocGen 渲染与模板见 `docs/reference/docgen-rendering-and-template-contract.md`；TaskStop 取消见 `docs/reference/task-stop-and-child-cancellation-contract.md`；WorkBuddyBench Docker 验证器见 `docs/reference/workbuddybench-docker-verifier-contract.md`；附件上传队列见 `docs/reference/composer-attachment-upload-contract.md`。
+
+E2B Desktop 启动自检见 `docs/reference/e2b-desktop-template-startup-contract.md`；MRAG 文档解析服务见 `docs/reference/mrag-document-parsing-contract.md`。
+
+Skill 发现与提示索引见 `docs/reference/skill-discovery-index-and-refresh-contract.md`；MCP Prompt / Completion 见 `docs/reference/mcp-prompt-and-completion-contract.md`。workspace_edit 的 diff 渲染见 `docs/architecture/workspace-edit-diff-contract.md`；PR 自动审查见 `docs/dev-ops/pr-ocr-review-contract.md`；共享 HTTP 容量与指标见 `docs/dev-ops/http-client-capacity-and-metrics-contract.md`。
+
+渠道终答直推见 `docs/reference/channel-terminal-push-contract.md`；统一文件预览见 `docs/reference/frontend-file-preview-contract.md`；auto_analysis 分析内核见 `docs/architecture/auto-analysis-code-agent.md`；Agent 树可视化见 `docs/reference/agent-tree-visualization-contract.md`。
+
+认证会话见 `docs/reference/auth-session-and-refresh-contract.md`；A/B 实验内核见 `docs/reference/ab-experiment-cell-contract.md`；MCP 冷却探测见 `docs/reference/mcp-cooldown-probe-scheduler-contract.md`；提示词装配见 `docs/architecture/prompt-assembly-and-digital-employee-contract.md`；E2B 会话隔离验证见 `docs/reference/e2b-session-context-verification-contract.md`。
+
+MCP InputRequired 续跑见 `docs/reference/mcp-input-required-resume-contract.md`；模型连接测试见 `docs/dev-ops/model-connection-testing-contract.md`；评测 CI 门禁见 `docs/dev-ops/evaluation-ci-contract.md`。
+
+共享运行预算见 `docs/architecture/run-budget-and-final-answer-reserve.md`；评测 Trace 1.1 见 `docs/reference/evaluation-trace-contract.md`；HITL 让出配对见 `docs/architecture/runtime/hitl-yield-pairing-contract.md`；浏览器配对与内部 RPC 见 `docs/reference/browser-pairing-and-internal-rpc-contract.md`。
+
+Code Mode 堆水位熔断见 `docs/code-mode.md`；官方 benchmark evaluator 与 task-server 有效性边界见 `docs/reference/benchmark-official-runners-and-task-servers.md`；Cute-BrowserStack 子模块能力边界见 `docs/reference/browserstack-capability-boundary.md`；虚拟线程容量差异见 `docs/dev-ops/java21-virtual-threads.md`。
+
+子 Agent 种子与前向迁移见 `docs/reference/subagent-definition-seed-migration-contract.md`；Agent 预览身份快照见 `docs/reference/agent-preview-identity-snapshot-contract.md`；cute-tool 沙箱错误分类见 `docs/reference/cute-tool-sandbox-error-taxonomy.md`；GenUI 3D 预览生命周期见 `docs/reference/genui-3d-preview-contract.md`。
+
+渠道二维码绑定轮询见 `docs/reference/channel-integration.md`；SubAgent 管理草稿同步见 `docs/reference/subagent-definition-admin-contract.md`；Task Review 回合分组见 `docs/architecture/evaluation-and-task-review.md`；Benchmark Docker / 子集 / 许可证阻断 / 契约评分模式见 `docs/reference/benchmark-adapter-mode-contract.md`。
+
+命令执行边界见 `docs/reference/command-execution-boundary-contract.md`；对照评测运行器见 `docs/reference/agent-comparison-runner-contract.md`；HTML 元素拾取见 `docs/reference/html-preview-element-picker-contract.md`；启动装配边界见 `docs/reference/startup-assembly-boundary.md`。
+
+后台 Agent 邮箱见 `docs/reference/background-agent-mailbox-contract.md`；LLM 重试与 fallback 见 `docs/reference/llm-retry-and-model-fallback-contract.md`；连续性与记忆评测见 `docs/reference/continuity-and-memory-evaluation-contract.md`。
+
+执行器容量见 `docs/reference/agent-executor-capacity-contract.md`；子 Agent 定义管理见 `docs/reference/subagent-definition-admin-contract.md`；Badcase 回放闭环见 `docs/reference/badcase-draft-and-replay-contract.md`；评分器归一化见 `docs/reference/evaluation-framework-scorers-contract.md`。
+
+代码解释器权限与运行时守卫见 `docs/reference/code-interpreter-permission-and-runtime-guard-contract.md`；会话内追问与 Todo 展示见 `docs/architecture/session-inline-followup-and-task-display-contract.md`；DeepSearch 证据链见 `docs/architecture/deepsearch-iterative-evidence-contract.md`；回合收口与记忆结算见 `docs/architecture/runtime-close-and-memory-settlement-contract.md`。
+
+PlanSolve 执行树见 `docs/architecture/plansolve-execution-and-orchestration.md`；流事件聚合见 `docs/architecture/agent-stream-accumulator-contract.md`；工具批次与让出隔离见 `docs/architecture/runtime/tool-batch-and-yield-isolation-contract.md`；MCP 进度路由见 `docs/reference/mcp-progress-routing-contract.md`；浏览器命令策略见 `docs/reference/browser-relay-command-policy-contract.md`；session_search 见 `docs/reference/session-search-tool-contract.md`。
+
+Skill 导入安全见 `docs/reference/skill-import-security-and-trust-policy-contract.md`；Token 与工具 Schema 缓存见 `docs/reference/llm-token-and-tool-schema-cache-contract.md`；BaseTool 无状态约束见 `docs/reference/base-tool-stateless-contract.md`；Provider 隐藏状态隔离见 `docs/reference/working-memory-provider-state-isolation-contract.md`；BSK 设备授权与续期见 `docs/reference/bsk-device-authorization-and-token-renewal-contract.md`。
+
+docread 读取侧边界见 `docs/reference/docread-path-and-output-contract.md`；Prompt 冻结与推理拆分见 `docs/reference/llm-prompt-freeze-and-reasoning-split-contract.md`；多模态检索工具见 `docs/reference/multimodal-agent-tool-contract.md`；DataQuery 基础设施生命周期见 `docs/reference/dataquery-infrastructure-lifecycle-contract.md`。
+
+工作区浏览工具见 `docs/reference/workspace-browse-tool-contract.md`；活跃 Run 与后台任务生命周期见 `docs/architecture/run-registry-and-background-task-lifecycle-contract.md`；Run Timeline 流见 `docs/architecture/run-timeline-stream-contract.md`；出站 URL 安全见 `docs/reference/outbound-url-guard-contract.md`；SSE 生命周期见 `docs/reference/sse-lifecycle-contract.md`；工具入参安全见 `docs/reference/tool-argument-normalization-contract.md`；Benchmark 来源与预算见 `docs/reference/benchmark-source-and-budget-contract.md`。
+
+长期记忆围栏与抽取见 `docs/reference/ltm-memory-fence-and-extraction-contract.md`；工作台图片生成历史见 `docs/reference/workspace-image-generation-and-history-contract.md`；工具产物注册表见 `docs/reference/tool-artifact-registry-contract.md`；桌面预览 URL 安全见 `docs/reference/desktop-preview-url-contract.md`。
+
+会话跟随与活投影见 `docs/architecture/session-follow-and-live-projection-contract.md`；工具 observation 预算见 `docs/reference/tool-observation-and-output-budget-contract.md`；HITL 决策续跑 API 见 `docs/reference/hitl-decision-and-resume-api-contract.md`；延迟启动闸门见 `docs/architecture/deferred-run-launch-gate-contract.md`；密码策略见 `docs/reference/password-hashing-policy-contract.md`；Inbox payload 见 `docs/reference/session-inbox-payload-contract.md`；Message 字段保真见 `docs/reference/message-copy-and-handoff-field-contract.md`。
+
+Timeline Item 身份与回放装配见 `docs/architecture/ledger-timeline-item-projection-contract.md`；工具账本记录见 `docs/reference/tool-invocation-ledger-recording-contract.md`；终答解析见 `docs/reference/react-final-answer-resolution-contract.md`；QQ Bot 身份安全见 `docs/reference/qqbot-channel-identity-and-security-contract.md`；MRAG 评测与韧性见 `docs/reference/mrag-recall-evaluation-and-retrieval-resilience-contract.md`；工具回放投影器见 `docs/reference/tool-invocation-replay-projectors-contract.md`。
+
+## 管理与平台能力
+
+| 功能 | 用户可见表现 | 代码入口 | 主文档 |
+|---|---|---|---|
+| 登录注册 | 账号、JWT、refresh | `AuthController.java` | `auth-and-authorization.md` |
+| 模型管理 | 配置模型、API、catalog | `AiClientModelAdminController.java` | `architecture/catalog-and-admin.md` |
+| MCP 管理 | 配置 MCP 服务与 prompt | `AiClientToolMcpAdminController.java` | `architecture/catalog-and-admin.md` |
+| Skill 管理 | 配置技能 | `SkillAdminController.java` | `architecture/catalog-and-admin.md` |
+| 子 Agent 管理 | 配置子 Agent 定义 | `SubAgentDefinitionAdminController.java` | `reference/subagent-definition-admin-contract.md` |
+| 渠道绑定 | QQ Bot 绑定与使用 | `ChannelBindingController.java` | `reference/channel-integration.md` |
+| 精选会话 | Featured conversations 管理 | `FeaturedConversationAdminController.java` | `feature-matrix.md` 本表 |
+| 精选会话公网详情与 replay | 公网卡片、详情和受控 replay | `FeaturedConversationPublicQueryApplicationService.java` | `reference/featured-conversation-publication-contract.md` |
+| Task Review | 审查、trace bundle、评测报告 | `AgentTaskReviewController.java` | `evaluation-and-task-review.md` |
+| 评测 | PR/nightly/release 自动评测 | `scripts/start-eval.ps1`、`evals/agent/` | `evaluation-and-task-review.md` |
+
+## 维护规则
+
+- 新增用户可见能力时，必须更新本表。
+- 新增能力若没有稳定文档入口，只能在主文档列填 `feature-matrix.md 本表`，随后必须补专题文档。
+- 本表只写功能，不堆代码细节；代码细节放在架构和参考文档里。

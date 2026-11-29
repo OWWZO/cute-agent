@@ -1,0 +1,74 @@
+---
+title: cute-tool 运行时契约
+type: reference
+status: active
+owner: wwz
+created: 2026-11-29
+last_reviewed: 2026-11-29
+verified_commit: 86e17304
+scope: fastapi sandbox + e2b sessions + workspace mirror + web fetch limits
+source_zread:
+supersedes:
+superseded_by:
+---
+
+# cute-tool 运行时契约
+
+## Code Interpreter 最终答案判定
+
+`cute-tool/cute_tool/tool/final_answer_check.py` 用 LLM 判断当前执行步骤是否已经完成任务，避免 CIAgent 过早或过晚收口。它去掉 system 消息、追加当前 ActionStep、拼接 `final_answer` 模板，并用 `json_repair` 解析模型输出；只有 `is_final=true` 才返回 execution logs。
+
+`cute-tool/cute_tool/tool/ci_agent.py` 在 CodeAgent 循环里接入该判定，同时负责高风险 import / eval / exec 扫描、运行时 I/O 守卫和流式步骤输出。修改终答模板或判定字段时，必须同时检查 CIAgent 的收口路径。
+
+## 它解决什么问题
+
+本文说明 Java Agent 调用的 Python 工具服务内部边界：sandbox 路由、bash、E2B 会话复用、workspace 双向镜像、WebFetch 限制和统一错误中间件。
+
+## 适用范围
+
+- `cute-tool` FastAPI 服务。
+- 本地 sandbox 与 E2B 用户沙箱。
+- workspace 与远端沙箱文件同步。
+- WebFetch 体积、重定向和格式限制。
+
+## 证据基线
+
+- 代码基线：`86e17304`
+- 核对日期：2026-11-29
+- 主要代码入口：
+  - `cute-tool/cute_tool/api/sandbox_routes.py`
+  - `cute-tool/cute_tool/tool/bash_sandbox.py`
+  - `cute-tool/cute_tool/tool/e2b_session_sync.py`
+  - `cute-tool/cute_tool/tool/user_sandbox_manager.py`
+  - `cute-tool/cute_tool/tool/web_fetcher.py`
+  - `cute-tool/cute_tool/util/middleware_util.py`
+- 保护测试：
+  - `docs/dev-ops/observability.md` 登记的运行入口
+  - `cute-tool` 目录下对应 Python 测试（按工具族维护，不逐文件列入）
+
+## 字段 / 契约来源
+
+- `/code_execution`、`/bash`、desktop session 路由来自 `sandbox_routes.py`。
+- `/code_execution`、`/bash`、desktop session 的 HTTP status、`errorCode` 与 `requestId` 边界见 `docs/reference/cute-tool-sandbox-error-taxonomy.md`。
+- bash 超时与本地 skill symlink 规则来自 `bash_sandbox.py`。
+- `WorkspaceSyncError`、`SessionWorkspaceMirror`、reconcile、远端变更回写来自 `e2b_session_sync.py`。
+- 沙箱按 owner 复用、session context gate、reaper 来自 `user_sandbox_manager.py`。
+- WebFetch 默认 2MB、5 次重定向、HTML/Markdown/plain text 限制来自 `web_fetcher.py`。
+- 统一异常、请求路由和耗时中间件来自 `middleware_util.py`。
+
+## 默认值与不变量
+
+- 用户沙箱按 owner 复用，不能跨 owner 泄漏 session context。
+- 本地模式下 skills 通过 symlink 进入 workspace，仍受 workspace root 约束。
+- E2B workspace 镜像是双向的，但冲突和失败必须显式 reconcile。
+- WebFetch 默认最多 2MB、最多 5 次重定向。
+- 统一错误中间件负责把内部异常转成稳定错误结构。
+- cute-tool 是能力提供方，不是主 Agent 账本真相源。
+
+## 修改检查清单
+
+- 是否改变 sandbox 路由或错误码？
+- 是否扩大 WebFetch 体积或重定向上限？
+- 是否影响 owner 隔离？
+- 是否影响 workspace 双向同步幂等？
+- 是否同步配置字典中的环境变量？

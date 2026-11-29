@@ -1,0 +1,165 @@
+{
+  "schema_version": 1,
+  "diagram_type": "sequence",
+  "meta": {
+    "title": "场景 a · ReAct 单轮循环（Prepare → Run → Close）",
+    "quality_profile": "showcase",
+    "locale": "zh-CN",
+    "column_fit": "spread",
+    "viewBox": [
+      1080,
+      520
+    ]
+  },
+  "participants": [
+    {
+      "id": "strategy",
+      "type": "backend",
+      "label": "ReactStrategy",
+      "sublabel": "case 执行策略"
+    },
+    {
+      "id": "prepare",
+      "type": "backend",
+      "label": "PrepareNode",
+      "sublabel": "domain 根节点"
+    },
+    {
+      "id": "assembly",
+      "type": "backend",
+      "label": "Assembly",
+      "sublabel": "domain 装配"
+    },
+    {
+      "id": "run",
+      "type": "backend",
+      "label": "RunNode",
+      "sublabel": "domain"
+    },
+    {
+      "id": "agent",
+      "type": "backend",
+      "label": "ReactImplAgent",
+      "sublabel": "domain"
+    },
+    {
+      "id": "loop",
+      "type": "backend",
+      "label": "BaseAgent.run",
+      "sublabel": "ReAct 主循环"
+    },
+    {
+      "id": "close",
+      "type": "backend",
+      "label": "CloseNode",
+      "sublabel": "domain"
+    },
+    {
+      "id": "closeSupport",
+      "type": "backend",
+      "label": "CloseSupport",
+      "sublabel": "domain 收口"
+    }
+  ],
+  "messages": [
+    {
+      "id": "a1",
+      "from": "strategy",
+      "to": "prepare",
+      "y": 160,
+      "label": "apply(request, dynamicContext)"
+    },
+    {
+      "id": "a2",
+      "from": "prepare",
+      "to": "assembly",
+      "y": 190,
+      "label": "assemble(request, printer, entryAgent, SINGLE)"
+    },
+    {
+      "id": "a3",
+      "from": "assembly",
+      "to": "prepare",
+      "y": 220,
+      "label": "Assembled(context, resumedApprovedPlan)",
+      "variant": "return"
+    },
+    {
+      "id": "a4",
+      "from": "prepare",
+      "to": "run",
+      "y": 250,
+      "label": "router() → runReactLoopNode"
+    },
+    {
+      "id": "a5",
+      "from": "run",
+      "to": "agent",
+      "y": 280,
+      "label": "new ReactImplAgent(agentContext)"
+    },
+    {
+      "id": "a6",
+      "from": "agent",
+      "to": "loop",
+      "y": 310,
+      "label": "run(request.getQuery())"
+    },
+    {
+      "id": "a7",
+      "from": "loop",
+      "to": "agent",
+      "y": 340,
+      "label": "step() ×N：think() → act()",
+      "note": "每步先 drainPendingInjects，再 markExecutionPosition(agentName, stepNo)",
+      "variant": "dashed"
+    },
+    {
+      "id": "a8",
+      "from": "run",
+      "to": "close",
+      "y": 370,
+      "label": "router() → closeTurnNode",
+      "note": "waitingUserInput=true 时 get() 返回 null，不进入 Close"
+    },
+    {
+      "id": "a9",
+      "from": "close",
+      "to": "closeSupport",
+      "y": 400,
+      "label": "closeFromNode(ctx, executor, finalAnswer, \"React\", \"react\")"
+    },
+    {
+      "id": "a10",
+      "from": "closeSupport",
+      "to": "strategy",
+      "y": 430,
+      "label": "finishRun(SUCCESS) → persistTurn → LTM sync",
+      "variant": "return"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "全名与锚点（图上标签已缩写）",
+      "items": [
+        "ReactStrategy = ReactAgentExecuteStrategy.execute() — ReactAgentExecuteStrategy.java:53",
+        "PrepareNode = PrepareAgentContextNode — PrepareAgentContextNode.java:34",
+        "Assembly = PrepareAgentContextAssembly.assemble() — PrepareAgentContextAssembly.java:97",
+        "RunNode = RunReactLoopNode.doApply() — RunReactLoopNode.java:41",
+        "CloseNode = CloseTurnNode.doApply() — CloseTurnNode.java:27",
+        "CloseSupport = ReactTurnCloseSupport.closeSuccessfulTurn() — ReactTurnCloseSupport.java:53"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "节点树是链式的，不是循环的",
+      "items": [
+        "Prepare.get() 恒返回 runReactLoopNode（PrepareAgentContextNode.java:47）",
+        "Run.get() 在 waitingUserInput 为 true 时返回 null，跳过 Close（RunReactLoopNode.java:98-100）",
+        "Close.get() 恒返回 null，是叶子（CloseTurnNode.java:42-46）",
+        "DynamicContext 每轮新建：printer + agentContext + executor + finalAnswer + waitingUserInput"
+      ]
+    }
+  ]
+}

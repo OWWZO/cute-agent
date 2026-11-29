@@ -1,0 +1,144 @@
+server:
+  port: {{APP_PORT}}
+  # 生产环境通过 Nginx 反代时，需要识别真实协议与端口，避免同源请求被误判为跨域
+  forward-headers-strategy: framework
+
+thread:
+  pool:
+    executor:
+      config:
+        core-pool-size: 20
+        max-pool-size: 50
+        keep-alive-time: 5000
+        block-queue-size: 5000
+        policy: CallerRunsPolicy
+
+spring:
+  servlet:
+    multipart:
+      enabled: true
+      max-file-size: 200MB
+      max-request-size: 300MB
+      file-size-threshold: 2MB
+
+  datasource:
+    mysql:
+      username: {{MYSQL_USER}}
+      password: {{MYSQL_PASSWORD}}
+      url: jdbc:mysql://{{MYSQL_HOST}}:{{MYSQL_PORT}}/{{MYSQL_DB}}?useUnicode=true&characterEncoding=utf8&autoReconnect=true&zeroDateTimeBehavior=convertToNull&serverTimezone=Asia/Shanghai&useSSL=false
+      driver-class-name: com.mysql.cj.jdbc.Driver
+      type: com.zaxxer.hikari.HikariDataSource
+      hikari:
+        pool-name: ReactorAgentHikari
+        minimum-idle: 10
+        idle-timeout: 180000
+        maximum-pool-size: 25
+        auto-commit: true
+        max-lifetime: 1800000
+        connection-timeout: 30000
+        connection-test-query: SELECT 1
+    query:
+      type: mysql
+      host: {{MYSQL_HOST}}
+      port: {{MYSQL_PORT}}
+      schema: {{MYSQL_DB}}
+      username: {{MYSQL_USER}}
+      password: {{MYSQL_PASSWORD}}
+      url: jdbc:mysql://{{MYSQL_HOST}}:{{MYSQL_PORT}}/{{MYSQL_DB}}?useUnicode=true&characterEncoding=utf8&autoReconnect=true&zeroDateTimeBehavior=convertToNull&serverTimezone=Asia/Shanghai&useSSL=false
+
+  sql:
+    init:
+      schema-locations: classpath:db/schema.sql
+      data-locations: classpath:db/data.sql
+      mode: never
+
+  mybatis-plus:
+    mapper-locations: classpath:mapper/*.xml
+    configuration:
+      map-underscore-to-camel-case: true
+    global-config:
+      db-config:
+        id-type: auto
+        logic-delete-field: yn
+        logic-delete-value: 0
+        logic-not-delete-value: 1
+
+  ai:
+    openai:
+      base-url: {{OPENAI_BASE_URL}}
+      api-key: {{OPENAI_API_KEY}}
+    agent:
+      chat:
+        default-role-id: 85374287
+      auto-config:
+        enabled: true
+
+logging:
+  level:
+    root: info
+  config: classpath:logback-spring.xml
+
+llm:
+  default:
+    base_url: {{OPENAI_BASE_URL}}
+    apikey: {{OPENAI_API_KEY}}
+    interface_url: /v1/chat/completions
+    model: {{DEFAULT_MODEL}}
+    max_tokens: 16384
+  settings: '{"{{DEFAULT_MODEL}}":{"model":"{{DEFAULT_MODEL}}","max_tokens":8192,"temperature":0,"base_url":"{{OPENAI_BASE_URL}}","apikey":"{{OPENAI_API_KEY}}","interface_url":"/v1/chat/completions","max_input_tokens":128000}}'
+
+autobots:
+  execution:
+    visitor-cookie:
+      name: ai_agent_visitor_token
+      http-only: true
+      secure: true
+      same-site: Lax
+      path: /
+      max-age-days: 365
+      allowed-origins:
+        - https://www.owwzo.top
+        - https://owwzo.top
+
+  autoagent:
+    image_generation_url: http://127.0.0.1:{{TOOL_PORT}}
+    skill:
+      enabled: false
+      directories:
+        - {{SKILL_DIR}}
+      react-enabled: true
+      plan-solve-enabled: true
+      max-read-chars: 12000
+      max-list-entries: 200
+      max-glob-results: 100
+      max-grep-matches: 100
+      default-script-timeout-seconds: 120
+    default_model_name: {{DEFAULT_MODEL}}
+
+  data-agent:
+    agent-url: http://127.0.0.1:{{TOOL_PORT}}
+    force-refresh: false
+    es-config:
+      enable: {{ENABLE_DATA_AGENT_ES}}
+      host: {{ES_HOST}}
+      scheme: {{ES_SCHEME}}
+      user: {{ES_USER}}
+      password: {{ES_PASSWORD}}
+      apiKey: {{ES_API_KEY}}
+    qdrantConfig:
+      enable: {{ENABLE_DATA_AGENT_QDRANT}}
+      url: {{QDRANT_URL}}
+      embeddingUrl: http://127.0.0.1:{{TOOL_PORT}}/v1/tool/embedding/text
+      host:
+      port: {{QDRANT_PORT}}
+      apiKey: {{QDRANT_API_KEY}}
+      preferGrpc: {{QDRANT_PREFER_GRPC}}
+    db-config:
+      type: ${spring.datasource.query.type}
+      url: ${spring.datasource.query.url}
+      host: ${spring.datasource.query.host}
+      port: ${spring.datasource.query.port}
+      schema: ${spring.datasource.query.schema}
+      username: ${spring.datasource.query.username}
+      password: ${spring.datasource.query.password}
+      key: reactor-query-datasource

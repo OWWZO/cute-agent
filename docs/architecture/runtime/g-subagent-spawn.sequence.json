@@ -1,0 +1,149 @@
+{
+  "schema_version": 1,
+  "diagram_type": "sequence",
+  "meta": {
+    "title": "场景 g · 子 Agent 派生（并发闸门 → 独立 run → 子会话流）",
+    "quality_profile": "showcase",
+    "locale": "zh-CN",
+    "column_fit": "spread",
+    "viewBox": [
+      1080,
+      480
+    ]
+  },
+  "participants": [
+    {
+      "id": "parent",
+      "type": "backend",
+      "label": "父 Agent",
+      "sublabel": "domain"
+    },
+    {
+      "id": "runner",
+      "type": "backend",
+      "label": "SubAgentRunner",
+      "sublabel": "domain"
+    },
+    {
+      "id": "gate",
+      "type": "backend",
+      "label": "ConcurrencyGate",
+      "sublabel": "Semaphore(4)"
+    },
+    {
+      "id": "factory",
+      "type": "backend",
+      "label": "ContextFactory",
+      "sublabel": "domain"
+    },
+    {
+      "id": "adapter",
+      "type": "backend",
+      "label": "StreamAdapter",
+      "sublabel": "case 端口"
+    },
+    {
+      "id": "ledger",
+      "type": "backend",
+      "label": "RunSupport",
+      "sublabel": "domain 账本"
+    },
+    {
+      "id": "child",
+      "type": "backend",
+      "label": "子 ReactImplAgent",
+      "sublabel": "domain"
+    }
+  ],
+  "messages": [
+    {
+      "id": "g1",
+      "from": "parent",
+      "to": "runner",
+      "y": 160,
+      "label": "run(parentContext, description, prompt, type, resumeAgentId)"
+    },
+    {
+      "id": "g2",
+      "from": "runner",
+      "to": "factory",
+      "y": 189,
+      "label": "newChildSessionId / newChildRequestId / forkContext",
+      "note": "sub_{agentId} 与 sub:{agentId}:{8hex} 是两个命名空间"
+    },
+    {
+      "id": "g3",
+      "from": "runner",
+      "to": "gate",
+      "y": 218,
+      "label": "runWithPermit(...)",
+      "note": "默认 4 并发 / 30s；拿不到许可返回 null → 转失败结果"
+    },
+    {
+      "id": "g4",
+      "from": "runner",
+      "to": "adapter",
+      "y": 247,
+      "label": "openChildSessionStream(childSessionId, userId, requestId, query)",
+      "note": "新建独立 Projection 并按 childSessionId 注册"
+    },
+    {
+      "id": "g5",
+      "from": "runner",
+      "to": "ledger",
+      "y": 276,
+      "label": "initializeSubAgentRun(recorder, childCtx, \"subagent\", prompt)",
+      "note": "子 run 独立：LLM/tool 不计入父 run 计数"
+    },
+    {
+      "id": "g6",
+      "from": "runner",
+      "to": "child",
+      "y": 305,
+      "label": "new ReactImplAgent(childCtx).run(prompt)"
+    },
+    {
+      "id": "g7",
+      "from": "child",
+      "to": "adapter",
+      "y": 334,
+      "label": "子帧经 SubAgentPrinter 注入 parentToolUseId",
+      "variant": "dashed"
+    },
+    {
+      "id": "g8",
+      "from": "runner",
+      "to": "parent",
+      "y": 363,
+      "label": "emitParentSubAgentFrame(\"subagent_end\", childSessionId, ...)"
+    },
+    {
+      "id": "g9",
+      "from": "runner",
+      "to": "adapter",
+      "y": 392,
+      "label": "closeChildSessionStream(childSessionId, printer)"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "全名与锚点（图上标签已缩写）",
+      "items": [
+        "SubAgentRunner.run() — SubAgentRunner.java:142（7 参重载）；并发闸门调用 :182",
+        "ConcurrencyGate = SubAgentConcurrencyGate — 默认 4 / 30s（:13-14），runWithPermit :45",
+        "StreamAdapter = SubAgentSessionStreamPortAdapter.openChildSessionStream() — :41",
+        "RunSupport = ExecutionLedgerRunSupport.initializeSubAgentRun() — :83"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "隔离边界（代码实证）",
+      "items": [
+        "子 Agent 有独立 run：initializeSubAgentRun 走 agentContext 而非 AgentExecutionCommand（:79-81 注释）",
+        "working_memory 按 scope 隔离：main 与 sub:{agentId}（WorkingMemoryScopes.forSubAgent）",
+        "子会话流按 childSessionId 单独注册，GET 端点自然可达；子帧不得标 finish"
+      ]
+    }
+  ]
+}

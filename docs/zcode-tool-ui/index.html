@@ -1,0 +1,799 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>ZCode 工具卡 UI — 效果与动效演示 / Reactor-agent 对齐后</title>
+<style>
+/* ============================================================
+   令牌层：直接取自 Reactor-agent ui/src/global.css
+   （--color-* / --tool-sweep-*），保证演示页与真实项目同源。
+   ============================================================ */
+:root,
+html[data-theme="light"] {
+  --color-bg: #ffffff;
+  --color-surface: #fafbfc;
+  --color-surface-raised: #ffffff;
+  --color-surface-sunken: #f3f5f8;
+  --color-text: rgba(0, 0, 0, 0.9);
+  --color-text-muted: #6b7280;
+  --color-text-faint: #9aa3af;
+  --color-line: #e7eaee;
+  --color-success: #0e7a38;
+  --color-danger: #c0392b;
+  --color-accent: #1783ff;
+  --tool-sweep-strong: rgba(0, 0, 0, 0.9);
+  --tool-sweep-soft: rgba(0, 0, 0, 0.22);
+  --duration-fast: 120ms;
+  --duration-base: 220ms;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --text-sm: 13px;
+  --weight-medium: 500;
+  --font-ui: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+    "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  --font-mono: "SF Mono", ui-monospace, "Cascadia Code", Menlo, Consolas, monospace;
+}
+html[data-theme="dark"] {
+  --color-bg: #0d1117;
+  --color-surface: #161b22;
+  --color-surface-raised: #1c2128;
+  --color-surface-sunken: #0d1117;
+  --color-text: #c9cdd4;
+  --color-text-muted: #9aa0a8;
+  --color-text-faint: #6b7280;
+  --color-line: #2d333b;
+  --color-success: #3fb950;
+  --color-danger: #f85149;
+  --color-accent: #58a6ff;
+  --tool-sweep-strong: #c9cdd4;
+  --tool-sweep-soft: rgba(201, 205, 212, 0.2);
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  padding: 40px 24px 96px;
+  background: var(--color-bg);
+  color: var(--color-text);
+  font: 14px / 1.6 var(--font-ui);
+  -webkit-font-smoothing: antialiased;
+}
+
+.wrap { max-width: 940px; margin: 0 auto; }
+
+h1 { font-size: 22px; margin: 0 0 6px; letter-spacing: -0.01em; }
+h2 {
+  font-size: 15px; margin: 44px 0 6px; padding-bottom: 10px;
+  border-bottom: 1px solid var(--color-line); letter-spacing: -0.005em;
+}
+h3 { font-size: 13px; margin: 22px 0 8px; color: var(--color-text-muted); font-weight: var(--weight-medium); }
+p.lead { color: var(--color-text-muted); margin: 0 0 4px; }
+p.note { color: var(--color-text-muted); font-size: 12.5px; margin: 6px 0 14px; }
+code {
+  font-family: var(--font-mono); font-size: 12px;
+  background: var(--color-surface); border: 1px solid var(--color-line);
+  border-radius: 4px; padding: 1px 5px;
+}
+
+/* 顶栏 */
+.topbar {
+  display: flex; align-items: center; gap: 12px;
+  justify-content: space-between; flex-wrap: wrap;
+}
+.theme-btn {
+  font: 12px var(--font-ui); color: var(--color-text-muted);
+  background: var(--color-surface); border: 1px solid var(--color-line);
+  border-radius: 6px; padding: 5px 12px; cursor: pointer;
+}
+.theme-btn:hover { color: var(--color-text); }
+
+/* 演示舞台 */
+.stage {
+  border: 1px solid var(--color-line); border-radius: 10px;
+  background: var(--color-surface);
+  padding: 18px 20px; margin-top: 14px;
+}
+.stage.plain { background: var(--color-bg); }
+.stage-label {
+  font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase;
+  color: var(--color-text-faint); margin-bottom: 12px;
+}
+
+/* ============================================================
+   A. ZCode 原始摘要行（对照基线）
+   inline-flex / gap 8px / sans / 无边框无底色 / 箭头 hover 浮出
+   ============================================================ */
+.zc-row {
+  display: inline-flex; max-width: 100%; align-items: center; gap: 8px;
+  cursor: pointer; text-align: left; font-size: 14px; line-height: 1.5;
+}
+.zc-row + .zc-row { margin-top: 10px; }
+.zc-icon { flex: none; color: var(--color-text-muted); display: inline-flex; }
+.zc-kind { font-weight: var(--weight-medium); white-space: nowrap; flex: none; color: var(--color-text-faint); }
+.zc-file { display: inline-flex; min-width: 0; align-items: center; gap: 6px; color: var(--color-text-muted); }
+.zc-file span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.zc-diff {
+  display: inline-flex; align-items: center; gap: 4px; flex: none;
+  font-family: var(--font-mono); font-variant-numeric: tabular-nums; line-height: 1;
+}
+.zc-add { color: var(--color-success); display: inline-flex; align-items: center; }
+.zc-del { color: var(--color-danger); display: inline-flex; align-items: center; }
+.zc-chev {
+  flex: none; opacity: 0; color: var(--color-text-faint); display: inline-flex;
+  transition: transform 200ms var(--ease-out), opacity 200ms var(--ease-out);
+}
+.zc-row:hover .zc-chev { opacity: 1; }
+.zc-row.open .zc-chev { opacity: 1; transform: rotate(90deg); }
+
+/* ============================================================
+   B. 对齐后：Reactor-agent 移植版（.kimi-tool-row）
+   与 ui/src/global.css 中的规则逐条对应
+   ============================================================ */
+.kimi-tool-row {
+  margin: 0; background: transparent; border: none; border-radius: 0;
+  overflow: visible; transition: color var(--duration-fast) var(--ease-out);
+}
+.kimi-tool-row + .kimi-tool-row { margin-top: 2px; }
+.kimi-tool-row.is-error .kimi-tool-row-name { color: var(--color-danger); }
+.kimi-tool-row.is-stack-middle,
+.kimi-tool-row.is-stack-last {
+  border-top: 1px solid color-mix(in srgb, var(--color-line) 55%, transparent);
+}
+.kimi-tool-row-head {
+  display: flex; align-items: center; gap: 2px; min-height: 26px; width: 100%;
+  padding: 1px 0; border: none; background: transparent;
+  font: var(--text-sm) / 1.5 var(--font-ui); color: var(--color-text-muted); text-align: left;
+}
+.kimi-tool-row-head-main {
+  display: flex; align-items: center; gap: 8px; min-width: 0; flex: 0 1 auto;
+  padding: 0; border: none; background: transparent; cursor: pointer;
+  font: inherit; color: inherit; text-align: left;
+}
+.kimi-tool-row-toggle {
+  display: inline-flex; flex: none; align-items: center; justify-content: center;
+  padding: 2px; border: none; background: transparent; cursor: pointer;
+  color: var(--color-text-faint); opacity: 0;
+  transition: opacity var(--duration-base) var(--ease-out);
+}
+.kimi-tool-row:hover .kimi-tool-row-toggle,
+.kimi-tool-row:focus-within .kimi-tool-row-toggle,
+.kimi-tool-row.is-open .kimi-tool-row-toggle { opacity: 1; }
+.kimi-tool-row-head:hover { color: var(--color-text); }
+.kimi-tool-row-glyph {
+  display: inline-flex; align-items: center; justify-content: center;
+  flex: none; color: var(--color-text-faint);
+}
+.kimi-tool-row-glyph svg, .kimi-tool-row-toggle svg { width: 16px; height: 16px; }
+.kimi-tool-row-text { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.kimi-tool-row-name {
+  color: var(--color-text-faint); font-weight: var(--weight-medium);
+  white-space: nowrap; flex: none;
+}
+.kimi-tool-row.is-running .kimi-tool-row-name {
+  background-image: linear-gradient(
+    90deg,
+    var(--tool-sweep-strong) 0%, var(--tool-sweep-strong) 34%,
+    var(--tool-sweep-soft) 50%,
+    var(--tool-sweep-strong) 66%, var(--tool-sweep-strong) 100%
+  );
+  background-size: 300% 100%; background-clip: text; -webkit-background-clip: text;
+  color: transparent; -webkit-text-fill-color: transparent;
+  animation: toolKindSweep 4s linear infinite; will-change: background-position;
+}
+@keyframes toolKindSweep {
+  0% { background-position: 100% 0; }
+  50% { background-position: 0% 0; }
+  100% { background-position: 0% 0; }
+}
+.kimi-tool-row-arg {
+  color: var(--color-text-muted); font-size: inherit;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0;
+}
+.kimi-tool-row-trailing {
+  color: var(--color-text-muted); font-size: inherit;
+  display: flex; align-items: center; gap: 8px; flex: none; min-width: 0;
+}
+.kimi-tool-row-chip {
+  color: var(--color-text-muted); font-family: var(--font-ui); font-size: inherit; flex: none;
+}
+.kimi-tool-row-time { color: var(--color-text-faint); font-variant-numeric: tabular-nums; }
+.kimi-tool-diff {
+  display: inline-flex; align-items: center; gap: 4px; flex: none;
+  font-family: var(--font-mono); font-variant-numeric: tabular-nums; line-height: 1;
+}
+.kimi-tool-diff-added, .kimi-tool-diff-removed { display: inline-flex; align-items: center; }
+.kimi-tool-diff-added { color: var(--color-success); }
+.kimi-tool-diff-removed { color: var(--color-danger); }
+.kimi-tool-row-status { display: inline-flex; align-items: center; flex: none; }
+.kimi-tool-row-status.is-ok { color: var(--color-success); }
+.kimi-tool-row-status.is-error { color: var(--color-danger); }
+
+/* 展开区：去卡片化，内部内容自带卡片 */
+.kimi-tool-row-body {
+  display: grid; grid-template-rows: minmax(0, 0fr); overflow: hidden;
+  transition: grid-template-rows var(--duration-base) var(--ease-out);
+}
+.kimi-tool-row-body.is-open { grid-template-rows: minmax(0, 1fr); }
+.kimi-tool-row-body-pad {
+  min-height: 0; overflow: hidden; padding: 6px 0 2px;
+  background: transparent; border-top: none; color: var(--color-text);
+  font: var(--text-sm) / 1.65 var(--font-mono); white-space: pre-wrap; word-break: break-word;
+}
+.kimi-tool-output {
+  margin-top: 8px; max-height: 220px; overflow-y: auto; padding: 12px;
+  border: 1px solid var(--color-line); border-radius: 8px;
+  background: var(--color-surface-raised);
+}
+.kimi-tool-json {
+  max-height: 260px; overflow: auto; margin: 0; padding: 10px 12px;
+  border: 1px solid var(--color-line); border-radius: 8px;
+  background: var(--color-surface); font: 12px / 1.6 var(--font-mono);
+}
+
+/* 翻页数字槽（等价于 FlipMetricValue） */
+.flip { display: inline-flex; align-items: center; overflow: hidden; white-space: nowrap; }
+.flip-slot {
+  position: relative; display: inline-flex; height: 1.15em; align-items: center;
+  justify-content: center; overflow: hidden; perspective: 8em; flex: none;
+}
+.flip-slot.is-digit { width: 0.66em; }
+.flip-slot.is-narrow { width: 0.34em; }
+.flip-char { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
+@keyframes flipIn {
+  from { transform: rotateX(-90deg) translateY(-0.45em); opacity: 0; }
+  to { transform: rotateX(0) translateY(0); opacity: 1; }
+}
+@keyframes flipOut {
+  from { transform: rotateX(0) translateY(0); opacity: 1; }
+  to { transform: rotateX(90deg) translateY(0.45em); opacity: 0; }
+}
+.flip-char.enter { animation: flipIn 160ms cubic-bezier(0.4, 0, 0.2, 1) both; }
+.flip-char.leave { animation: flipOut 160ms cubic-bezier(0.4, 0, 0.2, 1) both; }
+
+/* 对照用：旧的卡片式工具行（移植前） */
+.old-card {
+  background: var(--color-surface); border: 1px solid var(--color-line);
+  border-radius: 8px; overflow: hidden;
+}
+.old-card-head {
+  display: flex; align-items: center; gap: 4px; min-height: 30px; width: 100%;
+  padding: 0 11px; font: var(--text-sm) / 1.4 var(--font-mono); color: var(--color-text);
+}
+.old-card-head-main { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1; }
+.old-glyph { color: var(--color-text-faint); display: inline-flex; }
+.old-glyph svg { width: 14px; height: 14px; }
+.old-name { color: var(--color-text); font-weight: var(--weight-medium); flex: none; }
+.old-arg {
+  color: var(--color-text-muted); font-size: 12px; flex: 1; min-width: 0;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.old-trailing {
+  margin-left: auto; display: flex; align-items: center; gap: 6px;
+  color: var(--color-text-muted); font-size: 12px; flex: none;
+}
+.old-chip { font-family: var(--font-ui); }
+.old-time { color: var(--color-text-faint); }
+.old-status.is-ok { color: var(--color-success); display: inline-flex; }
+.old-chev { color: var(--color-text-faint); display: inline-flex; padding: 4px; }
+
+/* 对比网格 */
+.compare { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+@media (max-width: 720px) { .compare { grid-template-columns: 1fr; } }
+.compare > div { min-width: 0; }
+.tag {
+  display: inline-block; font-size: 11px; padding: 1px 7px; border-radius: 999px;
+  border: 1px solid var(--color-line); color: var(--color-text-muted); margin-bottom: 10px;
+}
+.tag.warn { color: var(--color-danger); border-color: color-mix(in srgb, var(--color-danger) 40%, transparent); }
+.tag.ok { color: var(--color-success); border-color: color-mix(in srgb, var(--color-success) 40%, transparent); }
+
+/* 动效拆解卡 */
+.effect-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+@media (max-width: 720px) { .effect-grid { grid-template-columns: 1fr; } }
+.effect-card {
+  border: 1px solid var(--color-line); border-radius: 10px;
+  background: var(--color-surface); padding: 16px 18px;
+}
+.effect-card h4 { margin: 0 0 4px; font-size: 13px; }
+.effect-card .desc { font-size: 12px; color: var(--color-text-muted); margin: 0 0 14px; }
+.effect-card .demo { min-height: 46px; display: flex; flex-direction: column; justify-content: center; }
+/* 去卡片化是 before/after 对照，需要整行宽度才看得清 */
+.effect-card.wide { grid-column: 1 / -1; }
+.btn {
+  font: 12px var(--font-ui); color: var(--color-text-muted);
+  background: var(--color-surface); border: 1px solid var(--color-line);
+  border-radius: 6px; padding: 4px 10px; cursor: pointer; margin-top: 12px; align-self: flex-start;
+}
+.btn:hover { color: var(--color-text); }
+.btn:disabled { opacity: 0.45; cursor: default; }
+
+/* renderer 清单 */
+table { width: 100%; border-collapse: collapse; font-size: 12.5px; margin-top: 12px; }
+th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--color-line); vertical-align: top; }
+th { color: var(--color-text-faint); font-weight: var(--weight-medium); font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.05em; }
+td.mono, th.mono { font-family: var(--font-mono); font-size: 11.5px; }
+td.group { color: var(--color-text); font-weight: var(--weight-medium); white-space: nowrap; }
+td.dim { color: var(--color-text-muted); }
+.ported { color: var(--color-success); font-size: 11px; }
+.not-ported { color: var(--color-text-faint); font-size: 11px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .kimi-tool-row.is-running .kimi-tool-row-name {
+    animation: none; background-image: none;
+    color: var(--color-text-faint); -webkit-text-fill-color: currentColor;
+  }
+  .flip-char.enter, .flip-char.leave { animation: none; }
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="topbar">
+    <div>
+      <h1>ZCode 工具卡 UI — 效果与动效演示</h1>
+      <p class="lead">左侧是 ZCode 运行时（<code>packages/ui/src/ToolCallBlocks</code>）的真实摘要行形态，
+        右侧是 Reactor-agent 对齐后的 <code>.kimi-tool-row</code>。演示页的 CSS 与
+        <code>ui/src/global.css</code> 同源。</p>
+    </div>
+    <button class="theme-btn" id="themeBtn">切换主题</button>
+  </div>
+
+  <!-- ================= 1. 主对照 ================= -->
+  <h2>1 · 摘要行主形态对照</h2>
+  <p class="note">ZCode 的摘要行是「无边框、无底色的一行内联文本」：图标 + 类别标签 + 文件名 chip + <code>+N −M</code>，
+    折叠箭头默认隐形、hover 才浮出，且紧跟文字而不是推到右边缘。</p>
+
+  <div class="stage">
+    <div class="stage-label">ZCode 原始形态（ToolSummaryRow）</div>
+
+    <div class="zc-row">
+      <span class="zc-icon" data-icon="pencil"></span>
+      <span class="zc-kind">写入</span>
+      <span class="zc-file"><span data-icon="file"></span><span>tool-demo.txt</span></span>
+      <span class="zc-diff"><span class="zc-add">+<span class="flip" data-flip="3"></span></span></span>
+      <span class="zc-chev" data-icon="chevron"></span>
+    </div>
+
+    <div class="zc-row">
+      <span class="zc-icon" data-icon="search"></span>
+      <span class="zc-kind">读取</span>
+      <span class="zc-file"><span data-icon="file"></span><span>tool-demo.txt</span></span>
+      <span class="zc-chev" data-icon="chevron"></span>
+    </div>
+
+    <div class="zc-row">
+      <span class="zc-icon" data-icon="pencil"></span>
+      <span class="zc-kind">编辑</span>
+      <span class="zc-file"><span data-icon="file"></span><span>tool-demo.txt</span></span>
+      <span class="zc-diff">
+        <span class="zc-add">+<span class="flip" data-flip="1"></span></span>
+        <span class="zc-del">−<span class="flip" data-flip="1"></span></span>
+      </span>
+      <span class="zc-chev" data-icon="chevron"></span>
+    </div>
+
+    <div class="zc-row">
+      <span class="zc-icon" data-icon="terminal"></span>
+      <span class="zc-kind">终端</span>
+      <span class="zc-file"><code style="background:none;border:0;padding:0;font-size:14px;color:var(--color-text-muted)">pnpm test -- --run</code></span>
+      <span class="zc-chev" data-icon="chevron"></span>
+    </div>
+  </div>
+
+  <div class="stage">
+    <div class="stage-label">Reactor-agent 对齐后（.kimi-tool-row）— 悬停任意一行看箭头浮出</div>
+
+    <div class="kimi-tool-row is-stack-first" id="row-write">
+      <div class="kimi-tool-row-head">
+        <button class="kimi-tool-row-head-main" data-toggle="row-write">
+          <span class="kimi-tool-row-glyph" data-icon="pencil"></span>
+          <span class="kimi-tool-row-text">
+            <span class="kimi-tool-row-name">写入</span>
+            <span class="kimi-tool-row-arg"><span data-icon="file"></span> tool-demo.txt</span>
+          </span>
+          <span class="kimi-tool-row-trailing">
+            <span class="kimi-tool-diff"><span class="kimi-tool-diff-added">+<span class="flip" data-flip="3"></span></span></span>
+            <span class="kimi-tool-row-status is-ok" data-icon="check"></span>
+          </span>
+        </button>
+        <button class="kimi-tool-row-toggle" data-toggle="row-write" data-icon="chevron"></button>
+      </div>
+      <div class="kimi-tool-row-body" data-body="row-write">
+        <div class="kimi-tool-row-body-pad">
+          <div class="kimi-tool-json">{ "file_path": "tool-demo.txt", "content": "hello\nworld" }</div>
+          <div class="kimi-tool-output">File created successfully.</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="kimi-tool-row" id="row-read">
+      <div class="kimi-tool-row-head">
+        <button class="kimi-tool-row-head-main" data-toggle="row-read">
+          <span class="kimi-tool-row-glyph" data-icon="search"></span>
+          <span class="kimi-tool-row-text">
+            <span class="kimi-tool-row-name">读取</span>
+            <span class="kimi-tool-row-arg"><span data-icon="file"></span> tool-demo.txt</span>
+          </span>
+          <span class="kimi-tool-row-trailing">
+            <span class="kimi-tool-row-chip">12 lines</span>
+            <span class="kimi-tool-row-status is-ok" data-icon="check"></span>
+          </span>
+        </button>
+        <button class="kimi-tool-row-toggle" data-toggle="row-read" data-icon="chevron"></button>
+      </div>
+      <div class="kimi-tool-row-body" data-body="row-read">
+        <div class="kimi-tool-row-body-pad">
+          <div class="kimi-tool-output">1  hello
+2  world
+3  ...</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="kimi-tool-row is-stack-last" id="row-edit">
+      <div class="kimi-tool-row-head">
+        <button class="kimi-tool-row-head-main" data-toggle="row-edit">
+          <span class="kimi-tool-row-glyph" data-icon="pencil"></span>
+          <span class="kimi-tool-row-text">
+            <span class="kimi-tool-row-name">编辑</span>
+            <span class="kimi-tool-row-arg"><span data-icon="file"></span> tool-demo.txt</span>
+          </span>
+          <span class="kimi-tool-row-trailing">
+            <span class="kimi-tool-diff">
+              <span class="kimi-tool-diff-added">+<span class="flip" data-flip="1"></span></span>
+              <span class="kimi-tool-diff-removed">−<span class="flip" data-flip="1"></span></span>
+            </span>
+            <span class="kimi-tool-row-status is-ok" data-icon="check"></span>
+          </span>
+        </button>
+        <button class="kimi-tool-row-toggle" data-toggle="row-edit" data-icon="chevron"></button>
+      </div>
+      <div class="kimi-tool-row-body" data-body="row-edit">
+        <div class="kimi-tool-row-body-pad">
+          <div class="kimi-tool-json">--- a/tool-demo.txt
++++ b/tool-demo.txt
+@@ -1,2 +1,2 @@
+ hello
+-world
++ZCode</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= 2. 动效拆解 ================= -->
+  <h2>2 · 四项动效拆解</h2>
+  <p class="note">这四项就是本次移植的全部范围：去卡片化、hover 箭头、运行扫光、diff 翻页数字。</p>
+
+  <div class="effect-grid">
+
+    <div class="effect-card wide">
+      <h4>① 去卡片化</h4>
+      <p class="desc">摘要行去掉边框 / 底色 / 圆角，变成消息流里的一行文本；
+        展开区也不再铺底色，由内部内容自带卡片，避免「卡里套卡」。</p>
+      <div class="compare">
+        <div>
+          <span class="tag warn">移植前</span>
+          <div class="old-card">
+            <div class="old-card-head">
+              <span class="old-card-head-main">
+                <span class="old-glyph" data-icon="pencil"></span>
+                <span class="old-name">编辑</span>
+                <span class="old-arg">tool-demo.txt</span>
+              </span>
+              <span class="old-trailing">
+                <span class="old-chip">+1 −1</span>
+                <span class="old-status is-ok" data-icon="check"></span>
+                <span class="old-time">0.4s</span>
+              </span>
+              <span class="old-chev" data-icon="chevron"></span>
+            </div>
+          </div>
+        </div>
+        <div>
+          <span class="tag ok">移植后</span>
+          <div class="kimi-tool-row">
+            <div class="kimi-tool-row-head">
+              <div class="kimi-tool-row-head-main" style="cursor:default">
+                <span class="kimi-tool-row-glyph" data-icon="pencil"></span>
+                <span class="kimi-tool-row-text">
+                  <span class="kimi-tool-row-name">编辑</span>
+                  <span class="kimi-tool-row-arg"><span data-icon="file"></span> tool-demo.txt</span>
+                </span>
+                <span class="kimi-tool-row-trailing">
+                  <span class="kimi-tool-diff">
+                    <span class="kimi-tool-diff-added">+<span class="flip" data-flip="1"></span></span>
+                    <span class="kimi-tool-diff-removed">−<span class="flip" data-flip="1"></span></span>
+                  </span>
+                  <span class="kimi-tool-row-time">0.4s</span>
+                </span>
+              </div>
+              <span class="kimi-tool-row-toggle" style="opacity:0" data-icon="chevron"></span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="effect-card">
+      <h4>② hover 箭头</h4>
+      <p class="desc">折叠箭头默认 <code>opacity: 0</code>，hover / 键盘聚焦 / 已展开三种状态下浮出；
+        位置紧跟在摘要文字之后，而不是推到容器右边缘。</p>
+      <div class="demo">
+        <div class="kimi-tool-row" id="row-hover">
+          <div class="kimi-tool-row-head">
+            <button class="kimi-tool-row-head-main" data-toggle="row-hover">
+              <span class="kimi-tool-row-glyph" data-icon="search"></span>
+              <span class="kimi-tool-row-text">
+                <span class="kimi-tool-row-name">搜索</span>
+                <span class="kimi-tool-row-arg">在 src 中查找 useCodePreviewWrap</span>
+              </span>
+              <span class="kimi-tool-row-trailing">
+                <span class="kimi-tool-row-chip">6 results</span>
+              </span>
+            </button>
+            <button class="kimi-tool-row-toggle" data-toggle="row-hover" data-icon="chevron"></button>
+          </div>
+          <div class="kimi-tool-row-body" data-body="row-hover">
+            <div class="kimi-tool-row-body-pad">
+              <div class="kimi-tool-output">src/lib/codePreviewWrap.ts:14
+src/hooks/useCodePreviewWrap.ts:9
+src/components/Dialogue/index.tsx:88</div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <p class="desc" style="margin:12px 0 0">把鼠标移到上面这一行，箭头会出现；点它展开详情。</p>
+    </div>
+
+    <div class="effect-card">
+      <h4>③ 运行态扫光</h4>
+      <p class="desc">工具执行中，类别标签走 ZCode <code>.animated-gradient-text</code> 的
+        300% 渐变扫光（<code>4s linear infinite</code>）；结束后回落为静态最浅文本色。</p>
+      <div class="demo">
+        <div class="kimi-tool-row is-running">
+          <div class="kimi-tool-row-head">
+            <div class="kimi-tool-row-head-main" style="cursor:default">
+              <span class="kimi-tool-row-glyph" data-icon="terminal"></span>
+              <span class="kimi-tool-row-text">
+                <span class="kimi-tool-row-name">终端</span>
+                <span class="kimi-tool-row-arg">pnpm test -- --run</span>
+              </span>
+              <span class="kimi-tool-row-trailing">
+                <span class="kimi-tool-row-chip">执行中</span>
+              </span>
+            </div>
+          </div>
+        </div>
+        <div class="kimi-tool-row" style="margin-top:10px">
+          <div class="kimi-tool-row-head">
+            <div class="kimi-tool-row-head-main" style="cursor:default">
+              <span class="kimi-tool-row-glyph" data-icon="terminal"></span>
+              <span class="kimi-tool-row-text">
+                <span class="kimi-tool-row-name">终端</span>
+                <span class="kimi-tool-row-arg">pnpm test -- --run</span>
+              </span>
+              <span class="kimi-tool-row-trailing">
+                <span class="kimi-tool-row-chip">已执行</span>
+                <span class="kimi-tool-row-status is-ok" data-icon="check"></span>
+              </span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="effect-card">
+      <h4>④ diff 翻页数字</h4>
+      <p class="desc">每个数字占一个固定宽度槽位，数值变化时该槽绕 X 轴翻转
+        （<code>160ms</code> / <code>cubic-bezier(0.4,0,0.2,1)</code>），
+        不整块跳动、行宽不抖。</p>
+      <div class="demo">
+        <div class="kimi-tool-row">
+          <div class="kimi-tool-row-head">
+            <div class="kimi-tool-row-head-main" style="cursor:default">
+              <span class="kimi-tool-row-glyph" data-icon="pencil"></span>
+              <span class="kimi-tool-row-text">
+                <span class="kimi-tool-row-name">编辑</span>
+                <span class="kimi-tool-row-arg"><span data-icon="file"></span> tool-demo.txt</span>
+              </span>
+              <span class="kimi-tool-row-trailing">
+                <span class="kimi-tool-diff">
+                  <span class="kimi-tool-diff-added">+<span class="flip" id="flipDemoAdd" data-flip="1"></span></span>
+                  <span class="kimi-tool-diff-removed">−<span class="flip" id="flipDemoDel" data-flip="1"></span></span>
+                </span>
+              </span>
+            </div>
+          </div>
+        </div>
+      </div>
+      <button class="btn" id="flipDemoBtn">模拟流式变更（+1）</button>
+    </div>
+
+  </div>
+
+  <!-- ================= 3. renderer 清单 ================= -->
+  <h2>3 · ZCode 独立工具卡 renderer 清单（37 个）</h2>
+  <p class="note">
+    分流入口 <code>ToolCallBlocks/resolveRenderer.ts</code>；通用骨架
+    <code>ToolLayout</code> + <code>ToolSummaryRow</code>。<br />
+    <code>renderers/</code> 目录共 <strong>62 个文件</strong>，但能被独立分流的工具卡是 <strong>37 个</strong>：
+    <strong>35 个</strong>走 <code>resolveRenderer.ts</code> 主路径，<strong>2 个</strong>（定时 / 低峰任务）
+    走 <code>v4/ConversationTurnGroup.tsx</code> 旁路；其余 25 个是私有子组件 / 纯函数。
+    「本次」列标记是否在本次视觉对齐范围内。
+  </p>
+  <table>
+    <thead>
+      <tr><th>分组</th><th>触发工具 / family</th><th class="mono">renderer</th><th>界面形态</th><th>本次</th></tr>
+    </thead>
+    <tbody id="rendererTable"></tbody>
+  </table>
+
+</div>
+
+<script>
+/* ---------- 图标 ---------- */
+const ICONS = {
+  pencil: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg>',
+  search: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>',
+  terminal: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m7 11 2-2-2-2"/><path d="M11 13h4"/><rect width="18" height="18" x="3" y="3" rx="2"/></svg>',
+  chevron: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>',
+  check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>',
+  // 文件类型图标：ZCode 用 FileDisplayIcon（按后缀给彩色图标），这里用蓝色文本文件近似
+  file: '<svg viewBox="0 0 24 24" width="16" height="16" style="flex:none"><path fill="#4a9eff" d="M6 2h7l5 5v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z"/><path fill="#ffffff" fill-opacity=".85" d="M8 12h8v1.4H8zm0 3h8v1.4H8zm0-6h4v1.4H8z"/></svg>',
+};
+document.querySelectorAll("[data-icon]").forEach((el) => {
+  const svg = ICONS[el.getAttribute("data-icon")];
+  if (!svg) return;
+  el.innerHTML = svg;
+  if (el.hasAttribute("data-toggle")) el.style.cssText += "";
+});
+// 统一给 svg 尺寸（icon 容器内的 svg）
+document.querySelectorAll(".zc-icon svg, .zc-chev svg, .kimi-tool-row-glyph svg, .kimi-tool-row-toggle svg, .old-glyph svg, .old-chev svg, .old-status svg, .kimi-tool-row-status svg").forEach((s) => {
+  if (s.getAttribute("width")) return;
+  s.setAttribute("width", "16");
+  s.setAttribute("height", "16");
+});
+
+/* ---------- 翻页数字（等价于 FlipMetricValue） ---------- */
+const FLIP_MS = 160;
+
+function buildSlots(container, value) {
+  container.innerHTML = "";
+  Array.from(value).forEach((ch) => {
+    const slot = document.createElement("span");
+    slot.className =
+      "flip-slot" + (/^[0-9]$/.test(ch) ? " is-digit" : ch === "." || ch === ":" ? " is-narrow" : "");
+    const inner = document.createElement("span");
+    inner.className = "flip-char";
+    inner.textContent = ch;
+    slot.appendChild(inner);
+    container.appendChild(slot);
+  });
+  container.dataset.value = value;
+}
+
+function setFlip(container, value) {
+  const prev = container.dataset.value ?? "";
+  if (prev === value) return;
+  const prevChars = Array.from(prev);
+  const nextChars = Array.from(value);
+  container.innerHTML = "";
+  nextChars.forEach((ch, i) => {
+    const isDigit = /^[0-9]$/.test(ch);
+    const slot = document.createElement("span");
+    slot.className =
+      "flip-slot" + (isDigit ? " is-digit" : ch === "." || ch === ":" ? " is-narrow" : "");
+    const prevChar = prevChars[i];
+    const changed = isDigit && prevChar !== undefined && prevChar !== ch;
+    if (changed) {
+      const out = document.createElement("span");
+      out.className = "flip-char leave";
+      out.textContent = prevChar;
+      const inn = document.createElement("span");
+      inn.className = "flip-char enter";
+      inn.textContent = ch;
+      slot.append(out, inn);
+      setTimeout(() => out.remove(), FLIP_MS);
+    } else {
+      const inn = document.createElement("span");
+      inn.className = "flip-char";
+      inn.textContent = ch;
+      slot.appendChild(inn);
+    }
+    container.appendChild(slot);
+  });
+  container.dataset.value = value;
+}
+
+document.querySelectorAll("[data-flip]").forEach((el) => buildSlots(el, el.dataset.flip));
+
+/* ---------- 展开 / 收起 ---------- */
+document.querySelectorAll("[data-toggle]").forEach((btn) => {
+  btn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    const id = btn.getAttribute("data-toggle");
+    const row = document.getElementById(id);
+    const body = document.querySelector('[data-body="' + id + '"]');
+    const open = !row.classList.contains("is-open");
+    row.classList.toggle("is-open", open);
+    body.classList.toggle("is-open", open);
+    document.querySelectorAll('[data-toggle="' + id + '"]').forEach((b) =>
+      b.setAttribute("aria-expanded", String(open))
+    );
+  });
+});
+
+/* ---------- ④ 翻页演示 ---------- */
+const addEl = document.getElementById("flipDemoAdd");
+const delEl = document.getElementById("flipDemoDel");
+const flipBtn = document.getElementById("flipDemoBtn");
+let demoAdd = 1, demoDel = 1;
+flipBtn.addEventListener("click", () => {
+  demoAdd += Math.ceil(Math.random() * 4);
+  demoDel += Math.random() > 0.45 ? Math.ceil(Math.random() * 2) : 0;
+  setFlip(addEl, String(demoAdd));
+  setFlip(delEl, String(demoDel));
+});
+
+/* ---------- 主题 ---------- */
+document.getElementById("themeBtn").addEventListener("click", () => {
+  const root = document.documentElement;
+  root.dataset.theme = root.dataset.theme === "dark" ? "light" : "dark";
+});
+
+/* ---------- renderer 清单 ---------- */
+const RENDERERS = [
+  ["文件 · 读取", "Read", "read.tsx", "SearchIcon +「读取 / 正在读取」+ 文件 chip（按后缀着色图标）+ 父目录；chip 可点开代码查看器", "1"],
+  ["文件 · 写入/编辑", "Write · Edit · ApplyPatch", "edit.tsx", "PencilIcon +「写入 / 编辑 / 删除 / 已编辑」+ 文件 chip + +A −B；展开出内联 diff；多文件时每文件拆子卡", "1"],
+  ["终端", "Bash", "execute.tsx", "SquareTerminalIcon +「终端 / 正在执行」+ 等宽命令；展开出 $ 命令 + 吸底滚动输出", "1"],
+  ["终端", "executeGroup（复合）", "execute-group.tsx", "SquareTerminalIcon +「终端」+ N 个命令 / N 个失败 / N 个已停止", "0"],
+  ["搜索", "Glob · Grep · WebFetch · WebSearch", "search.tsx", "SearchIcon +「搜索」+「在 X 中查找 Y」/「列出 X」整句；不可展开", "1"],
+  ["搜索", "explore", "explore.tsx", "SearchIcon + 探索目标 + 分桶计数（N 个搜索 / N 个列表 / N 个文件）", "0"],
+  ["变更", "changesGroup（复合）", "changes-group.tsx", "PencilIcon +「更改」+ N 个文件 / N 个工具；摘要滚动的主用例", "0"],
+  ["待办 / 提问 / 计划", "TodoRead · TodoWrite", "todo.tsx", "ListTodoIcon +「待办」+ 逐项 CircleIcon / CircleCheckIcon 状态行", "0"],
+  ["待办 / 提问 / 计划", "AskUserQuestion", "ask-question.tsx", "CircleHelpIcon + 问题卡 + 内联选项按钮", "0"],
+  ["待办 / 提问 / 计划", "plan-guidance", "plan-guidance.tsx", "NotepadText + 计划文本块", "0"],
+  ["模式 / 上下文 / 技能", "switch-mode", "switch-mode.tsx", "ArrowRightIcon + NotepadTextIcon +「切换模式」+ 目标模式 + 复制按钮", "0"],
+  ["模式 / 上下文 / 技能", "ReadSessionContext", "read-session-context.tsx", "BookOpenTextIcon +「会话上下文」+ 查询串 + 条目列表 / 空态", "0"],
+  ["模式 / 上下文 / 技能", "Skill", "skill.tsx", "WandSparkles +「技能」+ 技能名（未知技能降级）+ 参数 + 输出", "0"],
+  ["消息 / 任务控制", "SendMessage", "send-message.tsx", "SendIcon +「消息 / 已发送 / 发送失败 / 已拒绝 / 已停止」+「给 X」+ 摘要", "0"],
+  ["消息 / 任务控制", "RespondToCoordinator", "respond-to-coordinator.tsx", "ReplyIcon +「回复 / 正在回复 / 已排队」+ 正文；不可展开", "0"],
+  ["消息 / 任务控制", "TaskOutput", "task-output.tsx", "FileOutputIcon +「任务输出 / 超时 / 任务失败」+ 输出正文", "0"],
+  ["消息 / 任务控制", "TaskStop", "task-stop.tsx", "CircleStopIcon +「停止任务 / 正在停止」+ 目标任务类型", "0"],
+  ["子代理 / REPL / MCP", "Agent · Task", "agent.tsx", "BotIcon + 子代理名 + 提示词段落 + 后台活动流；运行中自动展开、完成自动收起", "0"],
+  ["子代理 / REPL / MCP", "js · js_reset · js_add_node_module_dir", "node-repl.tsx", "SquareMousePointerIcon +「Node.js / 正在执行代码 / 已重置操作环境」+ 图片网格 + 执行细节抽屉", "0"],
+  ["子代理 / REPL / MCP", "任意 MCP 工具", "mcp.tsx", "PlugIcon + 工具说明 + 调用参数 + 结果（可折叠 / 复制 / 切换换行）", "0"],
+  ["CUA / Goal / 模型", "CUA 单动作", "cua.tsx", "MousePointerClick + 动作描述 + 元素 / 坐标目标 + app 名 + 截图区", "0"],
+  ["CUA / Goal / 模型", "CUA 分组（cuaGroup）", "cua-group.tsx", "MousePointerClick +「N 个事件 / N 条消息」；标签走 1s 快速扫光", "0"],
+  ["CUA / Goal / 模型", "GoalRead", "goal.tsx", "GoalIcon +「Goal」+ 条目列表", "0"],
+  ["CUA / Goal / 模型", "ListModels", "list-models.tsx", "Cpu + provider 分组的模型清单", "0"],
+  ["工作流（10）", "CreateWorkflow · AmendWorkflow", "create-workflow.tsx", "ChevronRightIcon + 工作流名 +「已编译」+ 脚本 / 图（超限截断）", "0"],
+  ["工作流（10）", "submit_result", "submit-result.tsx", "ClipboardCheckIcon +「提交中 / 已提交 / 被拒绝」+ 结果标题", "0"],
+  ["工作流（10）", "保存工作流", "save-workflow.tsx", "Save +「保存中 / 已保存」+ 工作流名 + 覆盖标记 + 作用域", "0"],
+  ["工作流（10）", "列出工作流", "list-saved-workflows.tsx", "Library +「列出中 / 已列出」+ 计数 / 空态 + 作用域", "0"],
+  ["工作流（10）", "列出运行记录", "list-workflow-runs.tsx", "History +「列出中 / 已列出」+ 计数 / 空态 / 截断提示", "0"],
+  ["工作流（10）", "查看运行", "get-workflow-run.tsx", "Gauge +「获取中 / 已获取」+ 步骤 + token 用量", "0"],
+  ["工作流（10）", "恢复运行", "resume-workflow-run.tsx", "RotateCcw + Workflow +「正在恢复」+ 前台 / 后台", "0"],
+  ["工作流（10）", "求值片段", "eval-workflow-snippet.tsx", "FlaskConical +「校验中 / 已运行」+ 代码段 + 响应段", "0"],
+  ["工作流（10）", "escalate（子代理提问）", "escalate.tsx", "MessageCircleQuestion +「提问中 / 已提问」+ 问题 + 上下文 + 答案", "0"],
+  ["工作流（10）", "ResolveWorkflowQuestion", "resolve-workflow-question.tsx", "MessageCircleReply +「正在回复 / 已回复」+ 问题 id + 答案 + 结果", "0"],
+  ["自动化旁路（2）", "创建定时任务", "cron-create.tsx", "CronCreateAutomationCard：ClockIcon + 调度表达式；由 v4/ConversationTurnGroup.tsx 渲染", "0"],
+  ["自动化旁路（2）", "创建低峰任务", "offpeak-create.tsx", "OffPeakCreateTaskCard：MoonIcon + 低峰窗口配置", "0"],
+  ["兜底", "identity 无法识别", "fallback.tsx", "WrenchIcon + kind 首字母大写 + title + 原始 JSON", "1"],
+];
+
+const tbody = document.getElementById("rendererTable");
+tbody.innerHTML = RENDERERS.map(([group, tool, file, desc, ported]) => `
+  <tr>
+    <td class="group">${group}</td>
+    <td class="dim">${tool}</td>
+    <td class="mono dim">${file}</td>
+    <td class="dim">${desc}</td>
+    <td>${ported === "1" ? '<span class="ported">已对齐</span>' : '<span class="not-ported">—</span>'}</td>
+  </tr>`).join("");
+</script>
+</body>
+</html>
