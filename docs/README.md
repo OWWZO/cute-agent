@@ -1,7 +1,7 @@
 # Cute-agent 文档索引
 
 > 本目录是正式文档的唯一入口；Markdown 数量会随文档维护变化，请勿把固定数字当真相源。以 `scripts/check-docs.ps1`、`scripts/check-docs-extended.ps1` 和 `git ls-files docs` 的当前输出为准。
-> 最后整理：2026-11-29
+> 最后整理：2026-11-30
 
 ## 先看
 
@@ -9,6 +9,7 @@
 - Agent / 开发规则：[`../CLAUDE.md`](../CLAUDE.md)
 - 文档规范：[`DOCUMENTATION.md`](DOCUMENTATION.md)
 - Agent 文档入口与同步规则：[`AGENT-DOC-ENTRY.md`](AGENT-DOC-ENTRY.md)
+- 全局文档版本：[`DOCS-VERSION.md`](DOCS-VERSION.md)
 - 所有权表：[`ownership.md`](ownership.md)
 - 决策索引：[`decisions.md`](decisions.md)
 - zread 初稿处理表：[`zread-ingestion-map.md`](zread-ingestion-map.md)

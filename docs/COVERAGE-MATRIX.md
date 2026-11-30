@@ -454,6 +454,13 @@
 | Agent 开始前先读文档、完成后同步文档的入口规则 | 已覆盖 | `docs/AGENT-DOC-ENTRY.md` |
 | 根目录 Agent 入口指向统一文档入口 | 已覆盖 | `AGENTS.md`、`CLAUDE.md` |
 
+## 全局文档版本补充
+
+| 代码/功能区域 | 覆盖 | 主文档 |
+|---|---|---|
+| 整套文档已吸收到的代码基线 | 已覆盖 | `docs/DOCS-VERSION.md` |
+| 全局基线只能在完整审计后提升 | 已覆盖 | `docs/DOCS-VERSION.md`、`docs/AGENT-DOC-ENTRY.md` |
+
 - `ui/dist-doc/`：构建产物。
 - `target/`、`node_modules/`：构建和依赖目录。
 - `__pycache__/`、`*.pyc`、`.pytest_cache/`、`.ruff_cache/`：缓存。

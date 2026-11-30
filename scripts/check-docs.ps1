@@ -48,6 +48,7 @@ $linkPaths = @(
     'docs\README.md',
     'docs\DOCUMENTATION.md',
     'docs\AGENT-DOC-ENTRY.md',
+    'docs\DOCS-VERSION.md',
     'docs\ownership.md',
     'docs\zread\README.md',
     'specs\README.md',

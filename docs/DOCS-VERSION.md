@@ -1,0 +1,64 @@
+---
+title: 文档同步版本
+type: reference
+status: active
+owner: wwz
+created: 2026-11-30
+last_reviewed: 2026-11-30
+verified_commit: 86e17304
+scope: global documentation baseline
+source_zread:
+supersedes:
+superseded_by:
+---
+
+# 文档同步版本
+
+> 本文记录整套文档体系已经完整吸收到的代码基线。
+> 它不是单篇文档的 `verified_commit` 替代品；每篇稳定文档仍保留自己的证据版本。
+
+## 当前版本
+
+| 字段 | 值 | 含义 |
+|---|---|---|
+| `docs_code_baseline` | `86e17304` | 文档内容已经完整核对并吸收到的代码 commit |
+| `docs_last_sync_commit` | `95d3b1d5` | 最近一次文档体系/Agent 入口同步提交 |
+| `docs_last_audited_at` | `2026-11-30` | 最近一次完整文档审计日期 |
+| `audit_conclusion` | 没有新的高价值代码簇需要沉淀 | 最近一次只读子 Agent 审计结论 |
+
+## 基线如何变化
+
+普通任务不得直接提升 `docs_code_baseline`。
+
+只允许在“集中文档同步任务”中提升该值，并且必须同时满足：
+
+1. 明确目标代码 commit，通常是当前 HEAD。
+2. 该 commit 与旧基线之间的代码变化已逐项判断文档影响面。
+3. `scripts/check-docs.ps1` 通过：`failures: 0`、破链 `0`、代码锚点错误 `0`。
+4. 只读子 Agent 完成覆盖审计，并明确输出“没有新的高价值代码簇需要沉淀”。
+5. 审计发现的冲突和缺口都已修复，或明确登记到 `docs/architecture/known-drift.md`。
+
+如果只同步了部分文档，只允许更新对应文档的 `verified_commit`，不得提升本文件的 `docs_code_baseline`。
+
+## 漏同步后的补文档流程
+
+1. 读取本文的 `docs_code_baseline`。
+2. 查看从该 commit 到目标 HEAD 的变化：
+
+```powershell
+git log --oneline <旧基线>..<目标HEAD>
+git diff --stat <旧基线>..<目标HEAD>
+```
+
+3. 按代码变化判断哪些功能、工具、接口、配置、事件、测试需要沉淀。
+4. 更新文档、索引和 `verified_commit`。
+5. 跑 `scripts/check-docs.ps1`。
+6. 派只读子 Agent 审计到“没有新的高价值代码簇需要沉淀”。
+7. 只有在全部通过后，才更新本文的 `docs_code_baseline`、`docs_last_sync_commit`、`docs_last_audited_at` 和 `audit_conclusion`。
+
+## 相关文档
+
+- `docs/AGENT-DOC-ENTRY.md`
+- `docs/README.md`
+- `docs/DOCUMENTATION.md`
+- `docs/ownership.md`

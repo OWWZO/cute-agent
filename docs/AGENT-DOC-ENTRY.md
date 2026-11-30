@@ -11,6 +11,7 @@
 2. `docs/DOCUMENTATION.md`：文档分层、命名、frontmatter、证据卡规则。
 3. `docs/COVERAGE-MATRIX.md`：哪些代码/功能区域已有文档，最近几轮审计补了什么。
 4. `docs/architecture/known-drift.md`：哪些图表、zread 初稿、历史计划不能当真相源。
+5. `docs/DOCS-VERSION.md`：整套文档已经完整吸收到的代码基线。
 
 然后按任务类型继续读：
 
@@ -48,6 +49,8 @@
 
 责任边界见 `docs/ownership.md`，不要为了“一起改”制造空改动。
 
+单篇文档可以更新自己的 `verified_commit`；普通任务不得直接提升 `docs/DOCS-VERSION.md` 中的 `docs_code_baseline`。只有集中同步任务完成完整检查和只读子 Agent 审计后，才能提升全局基线，避免“改了一半文档却把总版本提上去”。
+
 ## 3. 收尾检查
 
 先跑文档检查：
@@ -82,3 +85,4 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\check-docs.ps1
 - 不要只改代码不改文档，却在最终回复里声称任务完成。
 - 不要新增一份与 `docs/README.md` 平行的完整文档索引。
 - 不要在 Agent 入口文档里堆长篇架构说明；入口只做导航和完成定义。
+- 不要因为改了几篇文档就提升全局文档基线；全局基线必须来自完整审计。
