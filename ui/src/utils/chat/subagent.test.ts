@@ -3,6 +3,7 @@ import {
   buildSubAgentAction,
   buildSubAgentMarkdown,
   isAgentDispatchTask,
+  isRejectedDispatch,
   isSendMessageResumeTask,
   isSubAgentParentTask,
   parseAgentObservation,
@@ -47,7 +48,7 @@ describe("subagent display", () => {
     expect(parsed.childSessionId).toBe("sub_abc123");
   });
 
-  it("falls back to resultMap childSessionId when observation is kv only", () => {
+  it("only reads structured childSessionId and ignores observation text", () => {
     const task = {
       messageType: "tool_result",
       resultMap: {
@@ -64,6 +65,41 @@ describe("subagent display", () => {
 
     const display = resolveSubAgentDisplay(task);
     expect(display.childSessionId).toBe("sub_agent-fixed");
+  });
+
+  it("does not infer childSessionId from observation text", () => {
+    const task = {
+      messageType: "tool_result",
+      resultMap: {
+        toolName: "Agent",
+        toolCallId: "parent-agent-call",
+      },
+      toolResult: {
+        toolName: "Agent",
+        toolParam: { description: "搜索 API", prompt: "find endpoints" },
+        toolResult: "status: running\nagentType: Explore\nchildSessionId: sub_should_not_be_used",
+      },
+    } as unknown as CHAT.Task;
+
+    const display = resolveSubAgentDisplay(task);
+    expect(display.childSessionId).toBe("");
+  });
+
+  it("reads childSessionId from projected nested resultMap", () => {
+    const task = {
+      messageType: "tool_result",
+      resultMap: {
+        toolName: "Agent",
+        resultMap: {
+          childSessionId: "sub_parent_session",
+          childRequestId: "child-req-parent",
+        },
+      },
+    } as unknown as CHAT.Task;
+
+    const display = resolveSubAgentDisplay(task);
+    expect(display.childSessionId).toBe("sub_parent_session");
+    expect(display.childRequestId).toBe("child-req-parent");
   });
 
   it("detects Agent tool tasks", () => {
@@ -248,5 +284,34 @@ describe("subagent display", () => {
         },
       } as unknown as CHAT.Task)
     ).toBe("parent-2");
+  });
+
+  it("并发上限拒绝的派发被识别为未创建子会话", () => {
+    expect(
+      isRejectedDispatch({
+        messageType: "tool_call",
+        resultMap: {
+          toolName: "Agent",
+          status: "failed",
+          isFinal: true,
+          errorMsg: "同时运行的子 Agent 已超过 8 个",
+        },
+      } as unknown as CHAT.Task)
+    ).toBe(true);
+  });
+
+  it("有真实 childSessionId 的失败不算派发被拒", () => {
+    expect(
+      isRejectedDispatch({
+        messageType: "tool_call",
+        resultMap: {
+          toolName: "Agent",
+          status: "failed",
+          isFinal: true,
+          childSessionId: "sub_1",
+          errorMsg: "子 Agent 执行失败",
+        },
+      } as unknown as CHAT.Task)
+    ).toBe(false);
   });
 });

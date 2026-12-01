@@ -57,12 +57,17 @@ declare global {
         replayAvailable?: boolean;
         /** 后台任务唤醒轮：不渲染用户气泡，只展示「后台任务已完成」系统条。 */
         backgroundWake?: boolean;
+        /** run 的显式来源；continuation 只由协议字段决定，不再靠空 query 猜。 */
+        runKind?: "user" | "background_wake" | "continuation";
       }
     >;
 
     export type ContextUsage = {
       max: number;
       promptTokens?: number;
+      sys?: number;
+      tools?: number;
+      history?: number;
     };
 
     export type TimelineEntry = {

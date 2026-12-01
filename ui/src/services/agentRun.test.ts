@@ -61,6 +61,17 @@ describe("agentRun submit/observe", () => {
     ).toContain("/api/agent/session/sess-1/stream?lastEventSeq=9");
   });
 
+  it("常驻控制流 URL 带 keepAlive", () => {
+    const url = buildAgentSessionStreamUrl({
+      sessionId: "sess-1",
+      lastEventSeq: 9,
+      keepAlive: true,
+    });
+
+    expect(url).toContain("lastEventSeq=9");
+    expect(url).toContain("keepAlive=true");
+  });
+
   it("submit 409 不当成 SSE 断连", async () => {
     vi.stubGlobal(
       "fetch",

@@ -36,9 +36,13 @@ export const AGENT_QUERY_SUBMIT_URL = `${customHost}/web/api/v1/gpt/queryAgentSt
 export function buildAgentSessionStreamUrl(params: {
   sessionId: string;
   lastEventSeq?: number;
+  keepAlive?: boolean;
 }): string {
   const search = new URLSearchParams();
   search.set("lastEventSeq", String(params.lastEventSeq || 0));
+  if (params.keepAlive) {
+    search.set("keepAlive", "true");
+  }
   return `${customHost}/api/agent/session/${encodeURIComponent(params.sessionId)}/stream?${search.toString()}`;
 }
 

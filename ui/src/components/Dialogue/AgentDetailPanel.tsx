@@ -8,11 +8,10 @@ import {
   useState,
 } from "react";
 import { X } from "lucide-react";
-import { resolveSubAgentDisplay } from "@/utils/chat/subagent";
-import { buildSessionTimelineRounds } from "@/utils/chat/sessionTimelineChat";
-import { groupChatsIntoTurns, mergeTurnChats } from "@/lib/turnGroups";
+import { isRejectedDispatch, resolveSubAgentDisplay } from "@/utils/chat/subagent";
+import { resolveAgentPreviewState } from "@/utils/chat/agentPreviewState";
 import { projectAgentMember } from "@/utils/chat/agentRuntimeProjector";
-import { useSessionTimeline } from "@/hooks/useSessionTimeline";
+import { useSessionTimelineView } from "@/hooks/useSessionTimelineView";
 import { isRunTimelineTerminal } from "@/utils/timeline/timelineStore";
 import {
   formatAgentElapsed,
@@ -23,9 +22,9 @@ import { cn } from "@/lib/utils";
 import { StatusDot } from "./tools/StatusDot";
 import type { OpenToolPreviewHandler } from "./tools/toolPreviewSource";
 import Dialogue from "./index";
-import SubAgentSessionComposer, {
-  type SubAgentSubmission,
-} from "./SubAgentSessionComposer";
+import SessionComposer, {
+  type SessionSubmission,
+} from "./SessionComposer";
 import {
   type WorkspaceTabScrollSnapshot,
   readWorkspaceTabScroll,
@@ -35,6 +34,7 @@ import {
   createScrollSnapshot,
   resolveRestoreScrollTop,
 } from "@/components/ActionView/workspaceTabScrollRestore";
+import { hasRenderableSessionTrace } from "@/utils/chat/sessionTrace";
 
 /**
  * 子会话真实详情面板开关（前端侧，与后端 autobots.agent.subagent-isolated-session 成对）。
@@ -53,32 +53,11 @@ const SCROLL_CORRECTION_WINDOW_MS = 400;
 const useIsomorphicLayoutEffect =
   typeof window === "undefined" ? useEffect : useLayoutEffect;
 
-function hasRenderableChildTrace(chat: CHAT.ChatItem): boolean {
-  const hasTimelineContent = (chat.tasks || []).some(
-    (group) => Array.isArray(group) && group.some((task) =>
-      Boolean(
-        task.messageType
-          || task.messageId
-          || task.resultMap
-          || task.result
-          || task.taskSummary
-      )
-    )
-  );
-  return Boolean(
-    hasTimelineContent
-      || chat.multiAgent?.tasks?.length
-      || chat.conclusion
-      || chat.thought?.trim()
-      || chat.response?.trim()
-      || chat.files?.length
-      || chat.replayAvailable
-  );
-}
-
 type AgentDetailPanelProps = {
   tool: CHAT.Task;
   chat: CHAT.ChatItem;
+  previewChildSessionId?: string;
+  previewChildRequestId?: string;
   onClose?: () => void;
   /**
    * 作为右侧工作区 tab 内容渲染（而非独占面板）。
@@ -102,6 +81,8 @@ type AgentDetailPanelProps = {
 export const AgentDetailPanel = memo(function AgentDetailPanel({
   tool,
   chat,
+  previewChildSessionId,
+  previewChildRequestId,
   onClose,
   embedded = false,
   changeActiveChat,
@@ -130,6 +111,7 @@ export const AgentDetailPanel = memo(function AgentDetailPanel({
   const restoreObserverTimerRef = useRef<number | undefined>(undefined);
   const lastRestoreScrollTopRef = useRef<number | null>(null);
   const sub = useMemo(() => resolveSubAgentDisplay(tool), [tool]);
+  const rejectedDispatch = useMemo(() => isRejectedDispatch(tool), [tool]);
   const member = useMemo(() => projectAgentMember(tool), [tool]);
   const nested = tool.children || [];
   const duration = formatAgentElapsed(sub);
@@ -137,21 +119,19 @@ export const AgentDetailPanel = memo(function AgentDetailPanel({
   const phaseTone = resolveAgentPhaseTone(member?.phase, sub.status);
 
   // 子会话真实详情：只有开关开启且父卡确实带 childSessionId 时才订阅。
-  // childRequestId 让详情面板在历史索引尚未刷新时也能直接接上本轮 run。
-  const childSessionId = SUBAGENT_CHILD_SESSION_ENABLED ? sub.childSessionId : "";
-  const childRequestId = SUBAGENT_CHILD_SESSION_ENABLED
-    ? sub.childRequestId
+  // 不能把订阅钉在派发时的 childRequestId 上：孙 Agent 可能在该子会话的后续轮次派发，
+  // 钉死会让实时 subagent_start 帧进不来。childRequestId 仍用于身份快照与终态判定。
+  const childSessionId = SUBAGENT_CHILD_SESSION_ENABLED
+    ? previewChildSessionId || sub.childSessionId
     : "";
-  const childSession = useSessionTimeline(
+  const childRequestId = SUBAGENT_CHILD_SESSION_ENABLED
+    ? previewChildRequestId || sub.childRequestId
+    : "";
+  const childSession = useSessionTimelineView(
     childSessionId,
-    Boolean(childSessionId),
-    childRequestId
+    Boolean(childSessionId)
   );
   const useRealChildSession = Boolean(childSessionId);
-  const childSessionStarting =
-    SUBAGENT_CHILD_SESSION_ENABLED &&
-    !childSessionId &&
-    Boolean(childRequestId || sub.status === "running");
   const requestedChildRun = childRequestId
     ? childSession.runs[childRequestId]
     : undefined;
@@ -191,44 +171,16 @@ export const AgentDetailPanel = memo(function AgentDetailPanel({
 
   // 真实子会话：history / 按 run 的回放 / 实时帧 → 走与主会话同构的渲染链路。
   // 每轮一个 ChatItem，先切 turn 再合并，最后交给同一个 `Dialogue`。
-  const [pendingRun, setPendingRun] = useState<{
-    requestId: string;
-    query: string;
-  } | null>(null);
+  const setPendingRun = childSession.setPendingRun;
 
-  const childSessionRounds = useMemo(() => {
+  const childSessionTurns = useMemo(() => {
     if (!useRealChildSession || !realSessionReady) {
       return [];
     }
-    return buildSessionTimelineRounds({
-      sessionId: childSessionId,
-      history: childSession.history,
-      sources: childSession.runs,
-      pendingRun,
-      fallbackQuery: sub.prompt || sub.description,
-      includeFallbackRun: false,
-    });
-  }, [
-    useRealChildSession,
-    realSessionReady,
-    childSessionId,
-    childSession.history,
-    childSession.runs,
-    pendingRun,
-    sub.prompt,
-    sub.description,
-  ]);
-
-  const childSessionTurns = useMemo(
-    () =>
-      groupChatsIntoTurns(childSessionRounds).map((turn) => ({
-        key: turn.key,
-        chat: mergeTurnChats(turn),
-      })),
-    [childSessionRounds]
-  );
+    return childSession.turns;
+  }, [childSession.turns, realSessionReady, useRealChildSession]);
   const renderableChildSessionTurns = useMemo(
-    () => childSessionTurns.filter((turn) => hasRenderableChildTrace(turn.chat)),
+    () => childSessionTurns.filter((turn) => hasRenderableSessionTrace(turn.chat)),
     [childSessionTurns]
   );
   const hasChildTrace = renderableChildSessionTurns.length > 0;
@@ -279,6 +231,17 @@ export const AgentDetailPanel = memo(function AgentDetailPanel({
         !isRunTimelineTerminal(requestedChildRunStatus)
       )
     );
+  const previewState = resolveAgentPreviewState({
+    enabled: SUBAGENT_CHILD_SESSION_ENABLED,
+    childSessionId,
+    status: sub.status,
+    hasTrace: hasChildTrace,
+    traceLoading: awaitingChildTraceDiscovery || awaitingRunningChildTrace,
+    rejectedDispatch,
+  });
+  const childSessionIdentityPending = previewState === "IDENTITY_PENDING";
+  const childSessionIdentityMissing = previewState === "IDENTITY_MISSING";
+  const childSessionNotCreated = previewState === "NO_CHILD_SESSION";
   const [visibleTurnCount, setVisibleTurnCount] = useState(() => {
     return {
       sessionId: childSessionId,
@@ -299,7 +262,7 @@ export const AgentDetailPanel = memo(function AgentDetailPanel({
   const observeChildRun = childSession.observeRun;
   const childRunCount = Object.keys(childSession.runs).length;
   const handleSubmitted = useCallback(
-    (submitted: SubAgentSubmission) => {
+    (submitted: SessionSubmission) => {
       if (submitted.kind === "guidance") {
         setPendingRun(null);
         reloadChildSession(submitted.activeRequestId);
@@ -317,7 +280,7 @@ export const AgentDetailPanel = memo(function AgentDetailPanel({
   );
 
   const showEmpty =
-    !childSessionStarting &&
+    previewState === "NO_TRACE" &&
     !awaitingChildTraceDiscovery &&
     !awaitingRunningChildTrace &&
     !hasChildTrace &&
@@ -342,11 +305,10 @@ export const AgentDetailPanel = memo(function AgentDetailPanel({
     },
     [onOpenToolDiff, chat]
   );
-  const handleOpenAgent = useCallback(
-    (task: CHAT.Task) => {
-      onOpenAgent?.(task, chat);
-    },
-    [onOpenAgent, chat]
+  const handleOpenAgentForTurn = useCallback(
+    (turnChat: CHAT.ChatItem) =>
+      (task: CHAT.Task) => onOpenAgent?.(task, turnChat),
+    [onOpenAgent]
   );
   const handleChangeFile = useCallback(
     (file: CHAT.TFile) => {
@@ -649,6 +611,7 @@ export const AgentDetailPanel = memo(function AgentDetailPanel({
             ) : null}
             {visibleChildSessionTurns.map((turn) => {
               const anchorId = `turn:${turn.key || childSessionId}`;
+              const handleOpenAgent = handleOpenAgentForTurn(turn.chat);
               return (
                 <Dialogue
                   key={turn.key || `child-session-${childSessionId}`}
@@ -674,8 +637,16 @@ export const AgentDetailPanel = memo(function AgentDetailPanel({
           </div>
         ) : null}
 
-        {childSessionStarting ? (
+        {childSessionIdentityPending ? (
           <div className="kimi-detail-panel-empty">正在建立子会话…</div>
+        ) : null}
+
+        {childSessionIdentityMissing ? (
+          <div className="kimi-detail-panel-empty">子会话身份缺失</div>
+        ) : null}
+
+        {childSessionNotCreated ? (
+          <div className="kimi-detail-panel-empty">本次派发未创建子会话</div>
         ) : null}
 
         {awaitingChildTraceDiscovery || awaitingRunningChildTrace ? (
@@ -695,9 +666,10 @@ export const AgentDetailPanel = memo(function AgentDetailPanel({
           且自动滚到底时会被推到消息上方，看起来像叠在一起。 */}
       {useRealChildSession ? (
         <div className="kimi-detail-panel-composer">
-          <SubAgentSessionComposer
+          <SessionComposer
             sessionId={childSessionId}
             sessionModel={childSession.history?.model ?? null}
+            source="agent-preview"
             onSubmitted={handleSubmitted}
           />
         </div>

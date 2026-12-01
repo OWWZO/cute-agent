@@ -429,6 +429,8 @@ function QualitySection({
   const statusLabel =
     quality.status === "verified"
       ? "已分析"
+      : quality.status === "partially_verified"
+        ? "部分可验证"
       : quality.status === "running"
         ? "分析中"
         : quality.status === "failed"
@@ -471,13 +473,17 @@ function QualitySection({
                           : "bg-[var(--chat-surface)]/80 text-[var(--chat-text-soft)] ring-1 ring-[var(--chat-border)]"
                     )}
                   >
-                    {dimension.applicable === false
+                    {dimension.evidenceValid === false
+                      ? "证据不可复核"
+                      : dimension.applicable === false
                       ? "本次不适用"
                       : LEVEL_LABELS[dimension.level] || dimension.level}
                   </span>
                 </div>
                 <p className="mt-2 text-ui-caption leading-5 text-[var(--chat-text-soft)]">
-                  {dimension.applicable === false
+                  {dimension.evidenceValid === false
+                    ? "该维度的 AI 引用无法在原始轨迹中找到，因此不纳入复盘总分。"
+                    : dimension.applicable === false
                     ? dimension.notApplicableReason || "当前任务没有适用证据。"
                     : dimension.reason}
                 </p>

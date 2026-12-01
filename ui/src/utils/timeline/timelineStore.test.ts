@@ -357,6 +357,110 @@ describe("TimelineStore", () => {
     expect(store.values()[0].delta).toBe("完整内容");
   });
 
+  it("committed 快照的 item.delta 是累计正文，按快照替换而不是前缀拼接", () => {
+    const store = new TimelineStore();
+    store.upsertMany([{
+      eventType: "item.delta",
+      eventId: "delta-1",
+      itemId: "llm:1",
+      transient: false,
+      delta: "第一段",
+    }]);
+    store.upsertMany([{
+      eventType: "item.delta",
+      eventId: "delta-2",
+      itemId: "llm:1",
+      transient: false,
+      delta: "第一段第二段",
+    }]);
+
+    expect(store.values()[0].delta).toBe("第一段第二段");
+  });
+
+  it("live 增量帧仍按 append 累积正文", () => {
+    const store = new TimelineStore();
+    store.upsertMany([{
+      eventType: "item.delta",
+      eventId: "live-1",
+      itemId: "llm:1",
+      transient: true,
+      delta: "第一段",
+    }]);
+    store.upsertMany([{
+      eventType: "item.delta",
+      eventId: "live-2",
+      itemId: "llm:1",
+      transient: true,
+      delta: "第二段",
+    }]);
+
+    expect(store.values()[0].delta).toBe("第一段第二段");
+  });
+
+  it("旧 live 帧没有 contentMode 时仍按 transient 追加到已收口快照", () => {
+    const store = new TimelineStore();
+    store.upsertMany([{
+      eventType: "item.completed",
+      eventId: "completed-1",
+      itemId: "llm:1",
+      transient: false,
+      delta: "第一段",
+    }]);
+    store.upsertMany([{
+      eventType: "item.delta",
+      eventId: "live-1",
+      itemId: "llm:1",
+      transient: true,
+      delta: "第二段",
+    }]);
+
+    expect(store.values()[0].delta).toBe("第一段第二段");
+  });
+
+  it("显式 contentMode 优先于 transient 推导", () => {
+    const store = new TimelineStore();
+    store.upsertMany([{
+      eventType: "item.delta",
+      eventId: "snapshot-1",
+      itemId: "llm:1",
+      contentMode: "snapshot",
+      transient: true,
+      delta: "第一段",
+    }]);
+    store.upsertMany([{
+      eventType: "item.delta",
+      eventId: "snapshot-2",
+      itemId: "llm:1",
+      contentMode: "snapshot",
+      transient: true,
+      delta: "完整正文",
+    }]);
+
+    expect(store.values()[0].delta).toBe("完整正文");
+  });
+
+  it("committed 快照替换 delta 时同步覆盖较短的 responseAll", () => {
+    const store = new TimelineStore();
+    store.upsertMany([{
+      eventType: "item.delta",
+      eventId: "live-1",
+      itemId: "llm:1",
+      transient: true,
+      delta: "第一段",
+      responseAll: "第一段",
+    }]);
+    store.upsertMany([{
+      eventType: "item.completed",
+      eventId: "completed-1",
+      itemId: "llm:1",
+      transient: false,
+      delta: "第一段第二段",
+    }]);
+
+    expect(store.values()[0].delta).toBe("第一段第二段");
+    expect(store.values()[0].responseAll).toBe("第一段第二段");
+  });
+
   it("remove 会移除同一 itemId，不再出现在渲染结果中", () => {
     const store = new TimelineStore();
     store.applyPatch(patch());

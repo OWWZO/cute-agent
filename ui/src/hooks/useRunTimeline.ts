@@ -93,6 +93,7 @@ export function toTimelineItem(frame: unknown): AgentTimelineItem | undefined {
     itemStatus: frame.itemStatus as AgentTimelineItem["itemStatus"],
     orderKey: Number(frame.orderKey || 0),
     subOrder: Number(frame.subOrder || 0),
+    contentMode: frame.contentMode as AgentTimelineItem["contentMode"],
     delta: typeof frame.delta === "string" ? frame.delta : null,
     response: typeof frame.response === "string" ? frame.response : null,
     responseAll: typeof frame.responseAll === "string" ? frame.responseAll : null,

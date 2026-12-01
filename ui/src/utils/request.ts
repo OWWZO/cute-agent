@@ -13,6 +13,16 @@ import { refreshAccessToken } from '@/services/authTransport';
 import { emitAuthSessionExpired } from '@/services/authSessionExpired';
 import { ROUTES } from '@/router/routes';
 
+declare module 'axios' {
+  interface AxiosRequestConfig {
+    /** 后台对齐类请求：失败由调用方自行兜底，不弹全局错误 toast。 */
+    silent?: boolean;
+  }
+}
+
+/** 后端 run 行尚未创建：属于可重试的 pending，不是用户可见失败。 */
+export const API_CODE_RUN_PENDING = '0005';
+
 /**
  * 前端普通 HTTP 请求客户端。
  *
@@ -176,10 +186,15 @@ request.interceptors.response.use(
         );
       } else {
         const errMsg = data.msg || data.info || '请求失败';
-        if (!isAuthEndpoint(response.config.url)) {
+        const apiError = new Error(errMsg) as Error & { code?: string };
+        apiError.code = String(data.code);
+        if (apiError.code === API_CODE_RUN_PENDING) {
+          return Promise.reject(apiError);
+        }
+        if (!response.config.silent && !isAuthEndpoint(response.config.url)) {
           toast.error(errMsg);
         }
-        return Promise.reject(new Error(errMsg));
+        return Promise.reject(apiError);
       }
     }
 
@@ -206,31 +221,31 @@ request.interceptors.response.use(
             responseMessage(resData, '认证失败')
           );
         case 403:
-          if (!isAuthEndpoint(config?.url)) {
+          if (!config?.silent && !isAuthEndpoint(config?.url)) {
             toast.error(responseMessage(resData, error.message || '没有权限访问'));
           }
           break;
         case 404:
-          if (!isAuthEndpoint(config?.url)) {
+          if (!config?.silent && !isAuthEndpoint(config?.url)) {
             toast.error(responseMessage(resData, error.message || '请求的资源不存在'));
           }
           break;
         case 500:
-          if (!isAuthEndpoint(config?.url)) {
+          if (!config?.silent && !isAuthEndpoint(config?.url)) {
             toast.error(responseMessage(resData, error.message || '服务器内部错误'));
           }
           break;
         default:
-          if (!isAuthEndpoint(config?.url)) {
+          if (!config?.silent && !isAuthEndpoint(config?.url)) {
             toast.error(responseMessage(resData, error.message || `请求失败，状态码: ${status}`));
           }
       }
     } else if (error.request) {
-      if (!isAuthEndpoint(error.config?.url)) {
+      if (!error.config?.silent && !isAuthEndpoint(error.config?.url)) {
         toast.error(error.message || '网络错误，请检查网络连接');
       }
     } else {
-      if (!isAuthEndpoint(error.config?.url)) {
+      if (!error.config?.silent && !isAuthEndpoint(error.config?.url)) {
         toast.error('请求配置错误');
       }
     }

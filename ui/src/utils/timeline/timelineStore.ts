@@ -118,13 +118,17 @@ export class TimelineStore {
       if (previous?.orderKey && previous.orderKey > 0) {
         normalized.orderKey = previous.orderKey;
       }
-      normalized.delta = item.eventType === "item.delta" && item.delta
+      const contentMode = resolveContentMode(item, previous);
+      normalized.delta = contentMode === "append" && item.delta
         ? `${previous?.delta || ""}${item.delta}`
-        : item.operation === "append" && item.delta
-          ? `${previous?.delta || ""}${item.delta}`
-          : previous?.delta || item.delta || null;
+        : item.delta ?? previous?.delta ?? null;
       normalized.payload = mergePayload(previous?.payload, item.payload);
-      normalized.responseAll = item.responseAll || previous?.responseAll;
+      // snapshot/replace 的 delta 就是完整正文，必须同步覆盖 responseAll；
+      // 否则渲染仍会读上一版 live 的较短累计文本。
+      normalized.responseAll = item.responseAll
+        || (contentMode !== "append" ? item.delta : undefined)
+        || previous?.responseAll
+        || null;
       this.items.set(key, normalized);
     }
   }
@@ -167,11 +171,31 @@ function timelinePatchToItem(patch: TimelinePatch): AgentTimelineItem {
     phase: patch.phase,
     itemStatus: patch.status,
     status: patch.status,
+    contentMode: patch.contentMode,
     delta: patch.delta,
     responseAll: patch.responseAll,
     payload: patch.payload,
     errorMsg: patch.error,
   };
+}
+
+/**
+ * 正文合并语义的唯一推导点。
+ *
+ * <p>canonical committed snapshot 的 delta 是“截至当前的累计正文”，只能替换；
+ * 只有 live 增量帧才可以 append。旧数据没有 contentMode 时用 transient 区分，
+ * 不使用文本前缀/后缀猜测。</p>
+ */
+function resolveContentMode(
+  item: AgentTimelineItem,
+  previous?: AgentTimelineItem,
+): "append" | "replace" | "snapshot" {
+  return item.contentMode
+    || (item.transient === true ? "append" : undefined)
+    || previous?.contentMode
+    || (item.operation === "append"
+      ? "append"
+      : "snapshot");
 }
 
 const DEEP_SEARCH_STAGES = new Set([

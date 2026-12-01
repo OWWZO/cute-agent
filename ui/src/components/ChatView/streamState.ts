@@ -6,6 +6,8 @@ import {
 import { buildAction } from "@/utils/chat";
 import { isSubAgentParentTask } from "@/utils/chat/subagent";
 import {
+  isTaskToolFinal,
+  isTaskToolSettled,
   resolveTaskResultMap,
   resolveTaskToolResult,
   resolveTaskToolResultText,
@@ -41,10 +43,7 @@ export function isChatItemRunning(chat?: CHAT.ChatItem | null): boolean {
   if (isParentLoopLive(chat)) {
     return true;
   }
-  if (String(chat.metrics?.status || "").toUpperCase() === "RUNNING") {
-    return true;
-  }
-  return hasRunningBackgroundTask(chat);
+  return String(chat.metrics?.status || "").toUpperCase() === "RUNNING";
 }
 
 /**
@@ -158,7 +157,7 @@ const WORKSPACE_HIDDEN_MESSAGE_TYPES = new Set([
   "session_tasks",
   "user_brief",
   // GenUI 只在对话主回复区展示，不进工作区
-  // 上下文占用仅驱动 ContextRing
+  // 上下文占用仅驱动 ContextMeter
   "context_usage",
 ]);
 
@@ -192,10 +191,7 @@ const CRAFTING_MESSAGE_TYPES = new Set([
 ]);
 
 function isTaskFinal(task?: Partial<CHAT.Task> | Partial<MESSAGE.Task>) {
-  if (!task) {
-    return false;
-  }
-  return Boolean(task.finish || task.isFinal || task.resultMap?.isFinal);
+  return isTaskToolFinal(task);
 }
 
 function hasWorkspaceArtifacts(
@@ -495,6 +491,17 @@ export function isTimelineToolActive(tool?: CHAT.Task) {
   if (isFileListOnlyTask(tool)) {
     return false;
   }
+  const subAgentPhase = String(
+    resolveTaskResultMap(tool).subAgentPhase || ""
+  ).toLowerCase();
+  if (
+    subAgentPhase === "completed"
+    || subAgentPhase === "failed"
+    || subAgentPhase === "suspended"
+  ) {
+    // subagent_end 后即使父 run 仍在 loading，也不允许卡片/步骤组继续扫光。
+    return false;
+  }
   // 终答/总结类永不作为“进行中”闪动
   if (
     tool.messageType === "task_summary" ||
@@ -503,21 +510,22 @@ export function isTimelineToolActive(tool?: CHAT.Task) {
   ) {
     return false;
   }
+  const settled = isTaskToolSettled(tool);
   if (
     tool.messageType === "ask_user_question" ||
     tool.messageType === "desktop_control" ||
     tool.messageType === "plan_approval"
   ) {
-    return !isTaskFinal(tool);
+    return !settled;
   }
   if (tool.messageType === "tool_thought") {
-    return !isTaskFinal(tool);
+    return !settled;
   }
   if (tool.messageType === "llm_reasoning" || tool.messageType === "plan_thought") {
-    return !isTaskFinal(tool);
+    return !settled;
   }
   if (tool.messageType === "tool_call") {
-    return !isTaskFinal(tool) && tool.resultMap?.status !== "success";
+    return !settled;
   }
   if (tool.messageType === "deep_search") {
     const resultMap = resolveTaskResultMap(tool);
@@ -536,7 +544,7 @@ export function isTimelineToolActive(tool?: CHAT.Task) {
     }
     return !resolveChapterSummary(resultMap);
   }
-  return !isTaskFinal(tool);
+  return !settled;
 }
 
 function collectTimelineTools(chat?: CHAT.ChatItem): CHAT.Task[] {

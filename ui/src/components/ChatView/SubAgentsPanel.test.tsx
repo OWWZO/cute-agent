@@ -6,6 +6,7 @@ import { default as SubAgentsPanel } from "./SubAgentsPanel";
 import {
   formatSubAgentElapsed,
   formatSubAgentRelativeTime,
+  resolveSubAgentTimingLabel,
   type AgentsPanelVariant,
 } from "./subAgentsModel";
 import { combineData, handleTaskData } from "@/utils/chat";
@@ -125,6 +126,29 @@ describe("formatSubAgentElapsed", () => {
   });
 });
 
+describe("resolveSubAgentTimingLabel", () => {
+  it("运行中：按 now - startedAt 实时累计", () => {
+    const item = { state: "run" as const, startedAtMs: 1_000, endedAtMs: undefined };
+    expect(resolveSubAgentTimingLabel(item, 62_000)).toBe("已运行 1 分 1 秒");
+    expect(resolveSubAgentTimingLabel(item, 122_000)).toBe("已运行 2 分 1 秒");
+  });
+
+  it("已结束：显示 startedAt → endedAt 的最终耗时，不随 now 增长", () => {
+    const item = { state: "done" as const, startedAtMs: 1_000, endedAtMs: 62_000 };
+    expect(resolveSubAgentTimingLabel(item, 62_000)).toBe("已运行 1 分 1 秒");
+    expect(resolveSubAgentTimingLabel(item, 3_600_000)).toBe("已运行 1 分 1 秒");
+  });
+
+  it("已结束但缺少起止时间时不产出文案（不再拿 now 减结束时间凑数）", () => {
+    expect(
+      resolveSubAgentTimingLabel({ state: "done", endedAtMs: 62_000 }, 3_600_000)
+    ).toBe("");
+    expect(
+      resolveSubAgentTimingLabel({ state: "fail", startedAtMs: 1_000 }, 3_600_000)
+    ).toBe("");
+  });
+});
+
 describe("formatSubAgentRelativeTime", () => {
   const now = Date.parse("2026-01-01T12:00:00Z");
 
@@ -203,7 +227,7 @@ describe("SubAgentsPanel", () => {
     expect(html).toContain("sub-agent-row");
   });
 
-  it("已结束条目收进页脚「已结束 N」，正文不铺历史", () => {
+  it("已结束条目不再收进页脚，正文直接并列展示", () => {
     const html = renderToStaticMarkup(
       createElement(SubAgentsPanel, {
         chat: chatWithEndedAgent(),
@@ -212,11 +236,38 @@ describe("SubAgentsPanel", () => {
         onOpenDirectory: () => {},
       })
     );
-    expect(html).toContain("sub-agents-ended-row");
-    expect(html).toContain("已结束");
-    // 已结束条目不再占用正文行
-    expect(html).not.toContain("sub-agent-row");
+    expect(html).not.toContain("sub-agents-ended-row");
+    expect(html).not.toContain("已结束");
+    expect(html).toContain("sub-agent-row");
     expect(html).toContain("1 个智能体");
+  });
+
+  it("头部会话树按钮始终可直接打开右侧目录", () => {
+    const html = renderToStaticMarkup(
+      createElement(SubAgentsPanel, {
+        chat: chatWithEndedAgent(),
+        variant: "mini",
+        onVariantChange: () => {},
+        onOpenDirectory: () => {},
+      })
+    );
+    expect(html).toContain("sub-agents-tree-button");
+    expect(html).toContain("展开会话树");
+    expect(html).not.toContain("智能体面板显示模式");
+  });
+
+  it("面板里的智能体并列展示，完成态变绿且没有已结束分组", () => {
+    const html = renderToStaticMarkup(
+      createElement(SubAgentsPanel, {
+        chat: chatWithEndedAgent(),
+        variant: "panel",
+        onVariantChange: () => {},
+        onOpenDirectory: () => {},
+      })
+    );
+    expect(html.match(/sub-agent-row/g)).toHaveLength(1);
+    expect(html).toContain("status-success-text");
+    expect(html).not.toContain("sub-agents-ended-row");
   });
 
   it("不移植停止按钮（与 ZCode 的有意差异）", () => {

@@ -34,7 +34,8 @@ interface SSEConfig<TMessage = unknown> {
   /** HTTP SSE 响应成功建立后通知调用方。 */
   handleOpen?: () => void;
   parser?: (raw: unknown) => TMessage;
-  handleMessage: (data: TMessage) => void;
+  /** 返回 false 表示该事件未被成功处理，不推进事件游标。 */
+  handleMessage: (data: TMessage) => void | boolean;
   handleError: (error: Error) => void;
   handleClose: () => void;
 }
@@ -115,13 +116,15 @@ export default <TMessage = unknown>(
       return Promise.resolve();
     },
     onmessage(event: EventSourceMessage) {
-      if (event.id) {
-        handleEventId?.(event.id);
-      }
       if (event.data) {
         try {
           const parsedData = JSON.parse(event.data);
-          handleMessage(parser ? parser(parsedData) : (parsedData as TMessage));
+          const handled = handleMessage(
+            parser ? parser(parsedData) : (parsedData as TMessage)
+          );
+          if (handled !== false && event.id) {
+            handleEventId?.(event.id);
+          }
         } catch (error) {
           console.error('Error parsing SSE message:', error);
           // 单条协议帧解析失败不等于连接断开；保留连接并等待后续帧，

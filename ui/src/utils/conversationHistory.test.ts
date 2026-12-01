@@ -11,6 +11,7 @@ import {
   hydrateRunSummary,
   isHistoryDetailEmpty,
   mergeConversationHistoryPage,
+  mergeConversationSummaryPreservingTrace,
   mergeRunReplayIntoConversation,
   toConversationHistoryTitle,
 } from "./conversationHistory";
@@ -172,6 +173,302 @@ function createResultEvent(result: string): MESSAGE.EventData {
 }
 
 describe("conversationHistory hydrate", () => {
+  it("summary 合并拒绝跨 session 覆盖", () => {
+    const existing = hydrateConversationFromSummaryPage({
+      sessionId: "session-a",
+      title: "会话 A",
+      status: "SUCCESS",
+      collaborationMode: "normal",
+      runCount: 1,
+      finishedRunCount: 1,
+      failedRunCount: 0,
+      runs: [{
+        requestId: "req-a",
+        status: "SUCCESS",
+        queryPreview: "A",
+        hasReplay: true,
+      }],
+    });
+    const merged = mergeConversationSummaryPreservingTrace(existing, {
+      sessionId: "session-b",
+      title: "会话 B",
+      status: "SUCCESS",
+      collaborationMode: "normal",
+      runCount: 1,
+      finishedRunCount: 1,
+      failedRunCount: 0,
+      runs: [{
+        requestId: "req-b",
+        status: "SUCCESS",
+        queryPreview: "B",
+        hasReplay: true,
+      }],
+    });
+
+    expect(merged).toBe(existing);
+    expect(merged.chatList.map((chat) => chat.requestId)).toEqual(["req-a"]);
+  });
+
+  it("summary 合并是幂等的", () => {
+    const summary = {
+      sessionId: "session-idempotent",
+      title: "幂等",
+      status: "SUCCESS",
+      collaborationMode: "normal" as const,
+      runCount: 1,
+      finishedRunCount: 1,
+      failedRunCount: 0,
+      runs: [{
+        requestId: "req-idempotent",
+        status: "SUCCESS",
+        queryPreview: "问题",
+        hasReplay: true,
+      }],
+    };
+    const first = mergeConversationSummaryPreservingTrace(
+      hydrateConversationFromSummaryPage(summary),
+      summary
+    );
+    const second = mergeConversationSummaryPreservingTrace(first, summary);
+
+    expect(second.chatList.map((chat) => chat.requestId)).toEqual(
+      first.chatList.map((chat) => chat.requestId)
+    );
+    expect(second.title).toBe(first.title);
+  });
+
+  it("summary 合并不会覆盖本地已经加载的运行轨迹", () => {
+    const replayEvent = createResultEvent("本地完整结论");
+    const existing = hydrateConversationFromReplayFrames({
+      sessionId: "session-preserve-001",
+      title: "完整会话",
+      status: "RUNNING",
+      collaborationMode: "normal",
+      runCount: 1,
+      finishedRunCount: 0,
+      failedRunCount: 0,
+      runs: [{
+        requestId: "req-preserve-001",
+        status: "RUNNING",
+        queryText: "本地问题",
+        replayFrames: [createReplayFrame(replayEvent)],
+      }],
+    });
+    const loadedChat = existing.chatList[0];
+
+    const merged = mergeConversationSummaryPreservingTrace(existing, {
+      sessionId: "session-preserve-001",
+      title: "摘要刷新",
+      status: "RUNNING",
+      collaborationMode: "normal",
+      runCount: 1,
+      finishedRunCount: 0,
+      failedRunCount: 0,
+      runs: [{
+        requestId: "req-preserve-001",
+        status: "RUNNING",
+        queryPreview: "摘要问题",
+        hasReplay: true,
+      }],
+    });
+
+    expect(merged.chatList[0]).not.toBe(loadedChat);
+    expect(merged.chatList[0].multiAgent.tasks).toEqual(loadedChat.multiAgent.tasks);
+    expect(merged.chatList[0].conclusion).toEqual(loadedChat.conclusion);
+    expect(merged.chatList[0].loading).toBe(loadedChat.loading);
+  });
+
+  it("摘要壳只有合成 conclusion 时，让位给已加载的回放轨迹", () => {
+    const summary = {
+      sessionId: "session-shell-vs-replay",
+      title: "摘要壳",
+      status: "SUCCESS" as const,
+      collaborationMode: "normal" as const,
+      runCount: 1,
+      finishedRunCount: 1,
+      failedRunCount: 0,
+      runs: [{
+        requestId: "req-shell",
+        status: "SUCCESS",
+        queryPreview: "问题",
+        finalSummaryPreview: "摘要结论",
+        hasReplay: true,
+      }],
+    };
+    const existing = hydrateConversationFromSummaryPage(summary);
+    expect(existing.chatList[0].replayLoaded).toBe(false);
+    expect(existing.chatList[0].conclusion?.result).toBe("摘要结论");
+
+    const hydrated = hydrateConversationFromReplayFrames({
+      sessionId: "session-shell-vs-replay",
+      title: "完整回放",
+      status: "SUCCESS",
+      collaborationMode: "normal",
+      runCount: 1,
+      finishedRunCount: 1,
+      failedRunCount: 0,
+      runs: [{
+        requestId: "req-shell",
+        status: "SUCCESS",
+        queryText: "问题",
+        replayFrames: [
+          createReplayFrame(createResultEvent("回放里的真实结论")),
+        ],
+      }],
+    });
+
+    const merged = mergeConversationSummaryPreservingTrace(
+      existing,
+      summary,
+      hydrated
+    );
+
+    expect(merged.chatList[0].replayLoaded).toBe(true);
+    expect(merged.chatList[0].conclusion?.result).toBe("回放里的真实结论");
+  });
+
+  it("RUNNING→STOPPED 的摘要刷新会同步 forceStop 和 tip", () => {
+    const existing = hydrateConversationFromReplayFrames({
+      sessionId: "session-stop-refresh",
+      title: "停止刷新",
+      status: "RUNNING",
+      collaborationMode: "normal",
+      runCount: 1,
+      finishedRunCount: 0,
+      failedRunCount: 0,
+      runs: [{
+        requestId: "req-stop-refresh",
+        status: "RUNNING",
+        queryText: "问题",
+        replayFrames: [createReplayFrame(createResultEvent("进行中"))],
+      }],
+    });
+    existing.chatList[0].forceStop = false;
+    existing.chatList[0].tip = "等待输入";
+
+    const merged = mergeConversationSummaryPreservingTrace(existing, {
+      sessionId: "session-stop-refresh",
+      title: "停止刷新",
+      status: "STOPPED",
+      collaborationMode: "normal",
+      runCount: 1,
+      finishedRunCount: 0,
+      failedRunCount: 0,
+      runs: [{
+        requestId: "req-stop-refresh",
+        status: "STOPPED",
+        queryPreview: "问题",
+        hasReplay: true,
+      }],
+    });
+
+    expect(merged.chatList[0].forceStop).toBe(true);
+    expect(merged.chatList[0].tip).toBe("");
+  });
+
+  it("分页合并时优先使用已补回放的 chat，而不是摘要壳", () => {
+    const existing = hydrateConversationFromSummaryPage({
+      sessionId: "session-page-merge",
+      title: "分页会话",
+      status: "SUCCESS",
+      collaborationMode: "normal",
+      runCount: 2,
+      finishedRunCount: 2,
+      failedRunCount: 0,
+      runs: [{
+        requestId: "req-old-page",
+        status: "SUCCESS",
+        queryPreview: "旧页问题",
+        hasReplay: true,
+      }],
+      nextCursor: "cursor-2",
+      hasMore: true,
+    });
+    const summaryPage = {
+      sessionId: "session-page-merge",
+      title: "分页会话",
+      status: "SUCCESS",
+      collaborationMode: "normal" as const,
+      runCount: 2,
+      finishedRunCount: 2,
+      failedRunCount: 0,
+      runs: [{
+        requestId: "req-new-page",
+        status: "SUCCESS",
+        queryPreview: "新页问题",
+        hasReplay: true,
+      }],
+      nextCursor: null,
+      hasMore: false,
+    };
+    const hydratedPage = hydrateConversationFromReplayFrames({
+      sessionId: "session-page-merge",
+      title: "分页会话",
+      status: "SUCCESS",
+      collaborationMode: "normal",
+      runCount: 1,
+      finishedRunCount: 1,
+      failedRunCount: 0,
+      runs: [{
+        requestId: "req-new-page",
+        status: "SUCCESS",
+        queryText: "新页问题",
+        replayFrames: [createReplayFrame(createResultEvent("新页结论"))],
+      }],
+    });
+
+    const merged = mergeConversationSummaryPreservingTrace(
+      existing,
+      summaryPage,
+      hydratedPage
+    );
+    const newPageChat = merged.chatList.find(
+      (chat) => chat.requestId === "req-new-page"
+    );
+
+    expect(newPageChat?.conclusion?.result).toBe("新页结论");
+    expect(newPageChat?.replayLoaded).toBe(true);
+    expect(merged.historyNextCursor).toBeNull();
+    expect(merged.historyHasMore).toBe(false);
+  });
+
+  it("本地只剩摘要壳时，用已补回放的 chat 恢复轨迹", () => {
+    const summaryPage = {
+      sessionId: "session-hydrate-fallback",
+      title: "子会话",
+      status: "RUNNING",
+      collaborationMode: "normal" as const,
+      runCount: 1,
+      finishedRunCount: 0,
+      failedRunCount: 0,
+      runs: [{
+        requestId: "req-hydrate-fallback",
+        status: "RUNNING",
+        queryPreview: "继续任务",
+        hasReplay: true,
+      }],
+    };
+    const localShell = hydrateConversationFromSummaryPage(summaryPage);
+    const hydrated = hydrateConversationFromReplayFrames({
+      ...summaryPage,
+      runs: [{
+        requestId: "req-hydrate-fallback",
+        status: "RUNNING",
+        queryText: "继续任务",
+        replayFrames: [createReplayFrame(createPlanEvent())],
+      }],
+    });
+
+    const merged = mergeConversationSummaryPreservingTrace(
+      localShell,
+      summaryPage,
+      hydrated
+    );
+
+    expect(merged.chatList[0].multiAgent.plan?.title).toBe("项目执行计划");
+    expect(merged.chatList[0].replayLoaded).toBe(true);
+  });
+
   it("summary hydrate keeps a lightweight shell", () => {
     const history = hydrateConversationFromSummaryPage({
       sessionId: "session-summary-001",
@@ -325,6 +622,128 @@ describe("conversationHistory hydrate", () => {
     expect(merged.chatList[0]).toBe(loadedRun);
     expect(merged.chatList[1].replayLoaded).toBe(false);
     expect(merged.historyHasMore).toBe(false);
+  });
+
+  it("refreshed wake summaries append a new turn instead of replacing prior runs", () => {
+    const conversation = hydrateConversationFromSummaryPage({
+      sessionId: "session-wake-001",
+      title: "唤醒会话",
+      status: "SUCCESS",
+      collaborationMode: "normal",
+      runCount: 1,
+      finishedRunCount: 1,
+      failedRunCount: 0,
+      runs: [
+        {
+          requestId: "req-wake-original",
+          status: "SUCCESS",
+          queryPreview: "原始任务",
+          finalSummaryPreview: "第一轮结论",
+          runKind: "user",
+          hasReplay: false,
+        },
+      ],
+    });
+    const firstRun = conversation.chatList[0];
+
+    const merged = mergeConversationHistoryPage(conversation, {
+      sessionId: "session-wake-001",
+      title: "唤醒会话",
+      status: "RUNNING",
+      collaborationMode: "normal",
+      runCount: 2,
+      finishedRunCount: 1,
+      failedRunCount: 0,
+      runs: [
+        {
+          requestId: "req-wake-original",
+          status: "SUCCESS",
+          queryPreview: "原始任务",
+          finalSummaryPreview: "第一轮结论",
+          runKind: "user",
+          hasReplay: false,
+        },
+        {
+          requestId: "req-wake-new",
+          status: "RUNNING",
+          queryPreview: "后台任务已完成，正在继续处理",
+          runKind: "background_wake",
+          hasReplay: false,
+        },
+      ],
+    });
+
+    expect(merged.chatList.map((item) => item.requestId)).toEqual([
+      "req-wake-original",
+      "req-wake-new",
+    ]);
+    expect(merged.chatList[0]).toBe(firstRun);
+    expect(merged.chatList[1].backgroundWake).toBe(true);
+  });
+
+  it("replay 的 runKind 在回放 hydration 后保留", () => {
+    const detail: ConversationHistoryDetail = {
+      sessionId: "session-wake-002",
+      title: "唤醒会话",
+      status: "SUCCESS",
+      collaborationMode: "normal",
+      runCount: 1,
+      finishedRunCount: 1,
+      failedRunCount: 0,
+      runs: [],
+    };
+
+    const chat = hydrateRunReplay(detail, {
+      requestId: "req-wake-002",
+      status: "SUCCESS",
+      runKind: "background_wake",
+      queryText: "",
+      finalSummaryText: "第二轮结论",
+      replayFrames: [],
+    });
+
+    expect(chat.backgroundWake).toBe(true);
+  });
+
+  it("replay 缺 runKind 时保留本端已标记的 backgroundWake", () => {
+    const conversation = hydrateConversationFromSummaryPage({
+      sessionId: "session-wake-003",
+      title: "唤醒会话",
+      status: "SUCCESS",
+      collaborationMode: "normal",
+      runCount: 2,
+      finishedRunCount: 2,
+      failedRunCount: 0,
+      runs: [
+        {
+          requestId: "req-wake-original-3",
+          status: "SUCCESS",
+          queryPreview: "原始任务",
+          runKind: "user",
+          hasReplay: false,
+        },
+        {
+          requestId: "req-wake-new-3",
+          status: "SUCCESS",
+          queryPreview: "后台任务已完成，正在继续处理",
+          runKind: "background_wake",
+          hasReplay: true,
+        },
+      ],
+    });
+
+    const merged = mergeRunReplayIntoConversation(conversation, {
+      requestId: "req-wake-new-3",
+      status: "SUCCESS",
+      queryText: "",
+      finalSummaryText: "第二轮结论",
+      replayFrames: [],
+    });
+    const wakeChat = merged.chatList.find(
+      (chat) => chat.requestId === "req-wake-new-3"
+    );
+
+    expect(wakeChat?.backgroundWake).toBe(true);
   });
 
   it("replaces only the target run and appends a replay missing from summaries", () => {

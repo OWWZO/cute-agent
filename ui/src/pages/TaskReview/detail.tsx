@@ -18,6 +18,7 @@ const STAGE_LABELS: Record<string, string> = {
 
 const STAGE_STATUS_LABELS: Record<string, string> = {
   completed: "完成",
+  partially_verified: "部分可验证",
   running: "进行中",
   unverified: "未验证",
   failed: "失败",

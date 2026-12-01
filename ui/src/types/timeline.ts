@@ -42,6 +42,16 @@ export type TimelineItemStatus =
   | "FAILED"
   | "CANCELLED";
 
+export type AgentEventSemanticRole =
+  | "ASSISTANT_FINAL"
+  | "ASSISTANT_INTERMEDIATE"
+  | "TOOL_INTERNAL_LLM"
+  | "TOOL_RESULT"
+  | "SUBAGENT_SUMMARY"
+  | "SYSTEM_NOTICE";
+
+export type AgentEventVisibility = "USER_VISIBLE" | "INTERNAL" | "MODEL_ONLY";
+
 export interface TimelineItemPayload {
   eventData?: MESSAGE.EventData;
   /** 同一 live timeline item 下按阶段合并后的 DeepSearch 快照。 */
@@ -49,6 +59,41 @@ export interface TimelineItemPayload {
   artifactId?: number | null;
   toolInvocationId?: number | null;
   [key: string]: unknown;
+}
+
+/**
+ * 实时 SSE 与历史 replay 共用的 UI 事件契约。
+ *
+ * 身份字段必须在归一化层固定下来；预览面板不得从 tool.children 或其它入口猜子会话。
+ */
+export interface AgentUIEventEnvelope {
+  eventId?: string;
+  runId?: string;
+  sessionId?: string;
+  itemId?: string;
+  parentItemId?: string | null;
+  agentId?: string;
+  kind?: TimelineItemKind;
+  status?: string;
+  itemStatus?: TimelineItemStatus;
+  messageType?: string;
+  messageId?: string;
+  requestId?: string;
+  toolCallId?: string;
+  parentToolUseId?: string;
+  subAgentId?: string;
+  subAgentType?: string;
+  childSessionId?: string;
+  childRequestId?: string;
+  semanticRole?: AgentEventSemanticRole;
+  visibility?: AgentEventVisibility;
+  producerToolCallId?: string;
+  conclusionEligible?: boolean;
+  delta?: string;
+  responseAll?: string;
+  eventData?: MESSAGE.EventData;
+  item?: AgentTimelineItem;
+  frame?: import("@/services/agentConversation").ConversationReplayFrame;
 }
 
 export interface AgentTimelineItem {
@@ -75,6 +120,11 @@ export interface AgentTimelineItem {
   status?: TimelineItemStatus | "running" | "success" | "failed" | "stopped" | "timeout";
   orderKey?: number;
   subOrder?: number;
+  /**
+   * 正文合并语义。live 增量帧为 append；committed 快照为 snapshot。
+   * 旧数据没有该字段时由 transient 推导：live=true 按 append，其余按 snapshot。
+   */
+  contentMode?: "append" | "replace" | "snapshot";
   delta?: string | null;
   /** 当前帧新增文本。 */
   response?: string | null;

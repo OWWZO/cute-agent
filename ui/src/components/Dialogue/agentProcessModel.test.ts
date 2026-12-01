@@ -306,6 +306,44 @@ describe("agentProcessModel", () => {
     expect(model.groups[0].steps[0].kind).toBe("edit");
   });
 
+  it("已结束的工具不会因为整轮仍在 loading 而保留运行态", () => {
+    const chat = createChat({
+      loading: true,
+      startedAt: "1714041600000",
+      finishedAt: undefined,
+      tasks: [
+        [
+          {
+            id: "c-finished",
+            children: [
+              tool({
+                id: "finished-tool",
+                messageType: "tool_call",
+                messageTime: "1714041601000",
+                resultMap: {
+                  toolName: "Edit",
+                  status: "success",
+                  isFinal: true,
+                  // 子会话回放可能把旧的 running 留在内层，不能让内层翻案。
+                  resultMap: { status: "running" },
+                },
+              }),
+            ],
+          } as unknown as CHAT.Task,
+        ],
+      ],
+    });
+
+    const model = deriveAgentProcessModel({
+      chat,
+      isPlanSolve: false,
+      nowMs: 1714041602500,
+    });
+
+    expect(model.groups[0].steps[0].active).toBe(false);
+    expect(model.groups[0].active).toBe(false);
+  });
+
   it("uses plan task label for PlanSolve groups", () => {
     const chat = createChat({
       tasks: [

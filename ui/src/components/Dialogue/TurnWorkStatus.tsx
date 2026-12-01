@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type FC } from "react";
 import { formatWorkDuration, parseTimestampMs } from "@/lib/workDuration";
+import { AnimatedOrb } from "@/components/chat/AnimatedOrb";
 
 type TurnWorkStatusProps = {
   /** 本轮开始时间戳（毫秒字符串或 ISO 串），来自 `chat.startedAt`。 */
@@ -55,7 +56,10 @@ const TurnWorkStatus: FC<TurnWorkStatusProps> = ({ startedAt, className }) => {
       aria-live="polite"
       data-testid="turn-work-status"
     >
-      <span className="inline-flex max-w-full items-center text-ui-lg text-foreground-subtle">
+      <span className="inline-flex max-w-full items-center gap-2 text-ui-lg text-foreground-subtle">
+        <span data-testid="turn-work-status-orb" aria-hidden="true">
+          <AnimatedOrb size={24} />
+        </span>
         <span className="truncate">工作中 {duration}</span>
       </span>
     </div>

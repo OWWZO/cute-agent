@@ -9,19 +9,26 @@ import {
 } from "@/utils/chat";
 import { extractArtifactSection } from "@/utils/artifactContent";
 import { normalizeRunStatus } from "@/utils/runStatus";
+import { isSubAgentSessionId } from "@/utils/sessionTree";
 import {
   isRunFinalReplayFrame,
   isRunFinalStatus,
   isRunFinalTimelineItem,
 } from "@/utils/timeline/timelineStore";
 import { timelineItemsToReplayFrames } from "@/utils/timelineItems";
+import { normalizeAgentUiEvent } from "./agentEventContract";
+import { canBecomeConclusion } from "./conclusionEligibility";
 import { applyTimelineSourcesToChat } from "./timelineProjection";
 
 export type BuildSessionTimelineRoundsInput = {
   sessionId: string;
   history?: ConversationHistoryPage | null;
   sources?: Record<string, SessionRunTimelineSource>;
-  pendingRun?: { requestId: string; query: string } | null;
+  pendingRun?: {
+    requestId: string;
+    query: string;
+    backgroundWake?: boolean;
+  } | null;
   fallbackQuery?: string;
   includeFallbackRun?: boolean;
   isClusterMode?: boolean;
@@ -37,11 +44,7 @@ function asRecord(value: unknown): Record<string, unknown> | undefined {
     : undefined;
 }
 
-/**
- * run-final 缺失时，最后一段已经完成的助手正文就是用户能看到的回复。
- * 只接受 moreRounds=false 的 agent_stream，避免把中间轮发言误当成终答。
- */
-function resolveAssistantStreamConclusion(
+function resolveExplicitPreviewConclusion(
   source?: SessionRunTimelineSource
 ): string {
   if (!source) {
@@ -54,21 +57,17 @@ function resolveAssistantStreamConclusion(
   let conclusion = "";
   for (const frame of frames) {
     const eventData = asRecord(frame.resultMap?.eventData);
-    const resultMap = asRecord(eventData?.resultMap);
-    if (resultMap?.messageType !== "agent_stream" || resultMap.moreRounds === true) {
+    const resultMap = asRecord(eventData?.resultMap) ?? eventData;
+    const envelope = normalizeAgentUiEvent({
+      frame,
+      eventData: eventData as MESSAGE.EventData | undefined,
+    });
+    if (!canBecomeConclusion(envelope, { frame })) {
       continue;
     }
-    const parentId = String(
-      resultMap.parentToolUseId
-      || resultMap.parentToolCallId
-      || eventData?.parentToolUseId
-      || eventData?.parentToolCallId
-      || ""
-    ).trim();
-    if (parentId) {
-      continue;
-    }
-    const text = asText(resultMap.result) || asText(resultMap.taskSummary);
+    const text = asText(resultMap?.result)
+      || asText(resultMap?.taskSummary)
+      || asText(eventData?.result);
     if (text) {
       conclusion = text;
     }
@@ -88,6 +87,8 @@ function createSessionRunShell(
     sessionId,
     requestId: run.requestId,
     query: asText(run.queryPreview) || asText(fallbackQuery),
+    backgroundWake: run.runKind === "background_wake" || undefined,
+    runKind: run.runKind === "background_wake" ? "background_wake" : "user",
     files: [],
     responseType: "txt",
     agentType,
@@ -128,6 +129,9 @@ function applyRunMetadata(chat: CHAT.ChatItem, statusValue: string, run: Convers
     chat.contextUsage = {
       max: run.contextUsage.max,
       promptTokens: run.contextUsage.promptTokens,
+      ...(typeof run.contextUsage.sys === "number" ? { sys: run.contextUsage.sys } : {}),
+      ...(typeof run.contextUsage.tools === "number" ? { tools: run.contextUsage.tools } : {}),
+      ...(typeof run.contextUsage.history === "number" ? { history: run.contextUsage.history } : {}),
     };
   }
 }
@@ -177,12 +181,12 @@ function applySourceFallbackConclusion(
     return;
   }
   const terminal = isRunFinalStatus(normalizeRunStatus(statusValue || run.status));
-  const streamConclusion = resolveAssistantStreamConclusion(source);
+  const explicitConclusion = resolveExplicitPreviewConclusion(source);
   const summary = terminal
     ? asText(run.finalSummaryText)
       || asText(run.finalSummaryPreview)
-      || streamConclusion
-    : streamConclusion;
+      || explicitConclusion
+    : explicitConclusion;
   if (!summary) {
     return;
   }
@@ -229,9 +233,10 @@ export function buildSessionTimelineChat(input: {
     fallbackQuery,
     agentType,
     settleResultMetadata = false,
-    isolatedSession = true,
+    isolatedSession,
     isClusterMode = false,
   } = input;
+  const isolated = isolatedSession ?? isSubAgentSessionId(sessionId);
   const chat = createSessionRunShell(
     sessionId,
     run,
@@ -248,7 +253,7 @@ export function buildSessionTimelineChat(input: {
       replayFrames: source.replayFrames,
       allowLegacyResult: isRunFinalStatus(normalizeRunStatus(sourceStatus)),
       settleResultMetadata,
-      isolatedSession,
+      isolatedSession: isolated,
     });
     applySourceFallbackConclusion(chat, run, sourceStatus, source);
   } else {
@@ -300,6 +305,9 @@ export function projectChatWithTimelineSource(
       normalizeRunStatus(source.status || chat.metrics?.status)
     ),
     settleResultMetadata: false,
+    // 子会话里的事件可能仍带着父会话的 parentToolUseId。读取子会话时必须
+    // 剥离外部父链，否则父卡不存在，事件会被当成 pending 后丢弃。
+    isolatedSession: isSubAgentSessionId(chat.sessionId),
   });
   const hasCanonicalFinal =
     (source.items || []).some(isRunFinalTimelineItem)
@@ -391,6 +399,7 @@ export function buildSessionTimelineRounds(
       requestId: pendingRun.requestId,
       status: "RUNNING",
       queryPreview: pendingRun.query,
+      runKind: pendingRun.backgroundWake ? "background_wake" : undefined,
       hasReplay: false,
       startedAt: new Date().toISOString(),
     });

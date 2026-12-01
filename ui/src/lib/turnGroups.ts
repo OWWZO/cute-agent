@@ -32,8 +32,10 @@ export type ChatTurnView = {
 /**
  * 该 run 是否是「续跑」（用户回答 HITL 后由后端发起的 continuation run）。
  *
- * 主判据是 requestId 前缀；`query` 为空作为兜底 —— 续跑没有新的用户提问正文，
- * 但**不能**反过来只看 query（历史数据里首个 run 的 query 也可能被覆盖成空）。
+ * 只认显式协议事实：requestId 前缀或 runKind。空 query 既可能来自 continuation，
+ * 也可能来自后台唤醒、旧数据或用户提交了空正文，不能作为合并判据 —— 否则会把
+ * 两轮合并成一轮，让后一轮 conclusion 覆盖上一轮终答。
+ *
  * 后台唤醒 run 虽然同样没有用户正文，但它是系统主动开启的新视觉轮次，不能并进
  * 上一轮，否则空占位会覆盖上一轮已经展示的终答。
  */
@@ -45,7 +47,7 @@ export function isContinuationRun(chat: CHAT.ChatItem): boolean {
   if (requestId.startsWith(RESUME_REQUEST_ID_PREFIX)) {
     return true;
   }
-  return !String(chat.query || "").trim();
+  return chat.runKind === "continuation";
 }
 
 /**

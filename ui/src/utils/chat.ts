@@ -44,6 +44,9 @@ import {
   mergeTaskArtifactRefs,
   resolveTaskToolCallId,
   resolveTaskToolResult,
+  resolveTaskResultMap,
+  TERMINAL_TOOL_STATUSES,
+  toolStatusRank,
   resolveToolCallActionText,
   resolveToolCallArgumentsText,
   resolveToolCallInput,
@@ -113,7 +116,7 @@ export const combineData = (
   return currentChat;
 };
 
-/** 从 SSE resultMap 提取上下文占用，供 ContextRing 使用（不进任务时间线）。 */
+/** 从 SSE resultMap 提取上下文占用，供 ContextMeter 使用（不进任务时间线）。 */
 function applyContextUsage(
   eventData: MESSAGE.EventData,
   currentChat: CHAT.ChatItem
@@ -136,6 +139,10 @@ function applyContextUsage(
     const v = map[k];
     return typeof v === "number" && Number.isFinite(v) ? v : 0;
   };
+  const numOrUndefined = (k: string) => {
+    const v = map[k];
+    return typeof v === "number" && Number.isFinite(v) ? v : undefined;
+  };
   const promptTokens = map.promptTokens;
   if (
     typeof promptTokens !== "number" ||
@@ -148,6 +155,9 @@ function applyContextUsage(
   currentChat.contextUsage = {
     max: Math.max(1, num("max") || 100000),
     promptTokens,
+    sys: numOrUndefined("sys"),
+    tools: numOrUndefined("tools"),
+    history: numOrUndefined("history"),
   };
 }
 
@@ -170,6 +180,16 @@ export function buildTaskFromEventData(eventData: MESSAGE.EventData): MESSAGE.Ta
   if (toolResult && !task.toolResult) {
     task.toolResult = toolResult as MESSAGE.ToolResult;
   }
+  const resultMap = resolveTaskResultMap(task);
+  if (resultMap.status && !task.resultMap?.status) {
+    task.resultMap = {
+      ...(task.resultMap || {}),
+      status: String(resultMap.status),
+      ...(resultMap.errorMsg && !task.resultMap?.errorMsg
+        ? { errorMsg: String(resultMap.errorMsg) }
+        : {}),
+    } as MESSAGE.ResultMap;
+  }
   return task;
 }
 
@@ -185,44 +205,6 @@ const LEGACY_TIMING_TASK_KEYS: LegacyTimingTaskKey[] = [
   "elapsedMs",
   "subAgentElapsedMs",
 ];
-
-/**
- * 工具状态的生命周期序：越大越靠后。合并流式帧时用来保证 status 只前进不倒退。
- */
-const TOOL_STATUS_RANK: Record<string, number> = {
-  streaming: 1,
-  preparing: 1,
-  running: 2,
-  success: 3,
-  failed: 3,
-  error: 3,
-  // 超时与取消同样是终态：rank 不补齐的话旧 running 会赢，
-  // 卡片会一直停在「运行中」并保留过期进度。
-  timeout: 3,
-  timed_out: 3,
-  cancelled: 3,
-  canceled: 3,
-  stopped: 3,
-};
-
-/** 工具卡已经结束的状态；与 TOOL_STATUS_RANK 的终态保持一致。 */
-const TERMINAL_TOOL_STATUSES = new Set([
-  "success",
-  "failed",
-  "error",
-  "timeout",
-  "timed_out",
-  "cancelled",
-  "canceled",
-  "stopped",
-]);
-
-function toolStatusRank(status?: string): number {
-  const key = String(status || "").toLowerCase();
-  // hasOwn 而非直接下标：status 是后端传来的字符串，"constructor" 这类键
-  // 会命中原型属性并返回 Object 构造函数，比较结果全错。
-  return Object.hasOwn(TOOL_STATUS_RANK, key) ? TOOL_STATUS_RANK[key] : 0;
-}
 
 function mergeTaskTiming(
   previous?: MESSAGE.ReplayTiming,
@@ -613,6 +595,23 @@ function resolveSubAgentEndPhase(status: string): string {
   return "working";
 }
 
+const TERMINAL_SUB_AGENT_PHASES = new Set(["completed", "failed", "suspended"]);
+
+function isTerminalSubAgentResultMap(
+  resultMap: MESSAGE.ResultMap | Record<string, unknown> | undefined
+): boolean {
+  if (!resultMap) {
+    return false;
+  }
+  const phase = asTextField(
+    (resultMap as Record<string, unknown>).subAgentPhase
+  ).toLowerCase();
+  return (
+    (resultMap as Record<string, unknown>).isFinal === true
+    || TERMINAL_SUB_AGENT_PHASES.has(phase)
+  );
+}
+
 /**
  * 父流里的 subagent_start / subagent_end 自包含摘要帧。
  * 只更新父 Agent 卡的事实字段（childSessionId / phase / summary），不进时间线、
@@ -647,15 +646,26 @@ function applySubAgentLifecycle(
   const prev = (task.resultMap || {}) as MESSAGE.ResultMap;
   const lifecycle =
     asTextField(resultMap.messageType) || asTextField(merged.messageType);
+  const prevTerminal = isTerminalSubAgentResultMap(prev);
+  // 终态是单向锁：迟到的 start / progress 不能把已完成卡片改回 working。
+  if (lifecycle === "subagent_start" && prevTerminal) {
+    return true;
+  }
   const status = asTextField(merged.status);
-  const phase =
-    lifecycle === "subagent_start" ? "working" : resolveSubAgentEndPhase(status);
+  const isEnd = lifecycle === "subagent_end";
+  const phase = isEnd
+    ? resolveSubAgentEndPhase(status || "completed")
+    : "working";
   const summary = asTextField(merged.summary);
   const childSessionId = asTextField(merged.childSessionId);
   const childRequestId = asTextField(merged.childRequestId);
+  const terminalStatus = isEnd
+    ? (status === "stopped" ? "stopped" : status || "success")
+    : asTextField(prev.status);
 
   slot.group[slot.index] = {
     ...task,
+    ...(isEnd ? { finish: true, isFinal: true } : {}),
     resultMap: {
       ...prev,
       // 只补子代理投影字段，绝不写 parentToolUseId（会被派生层当子事件踢出时间线）
@@ -667,6 +677,12 @@ function applySubAgentLifecycle(
         asTextField(merged.description) || prev.subAgentDescription,
       subAgentPhase: phase,
       subAgentSummary: summary || prev.subAgentSummary,
+      ...(isEnd
+        ? {
+            status: terminalStatus,
+            isFinal: true,
+          }
+        : {}),
     },
   };
   return true;
@@ -727,6 +743,11 @@ function applySubAgentProgress(
   const task = slot.group[slot.index];
 
   const prev = (task.resultMap || {}) as MESSAGE.ResultMap;
+  // 父卡已终态时，迟到的 progress（尤其是断线重连补帧）只能丢弃，
+  // 否则 phase / elapsed 会被重新写回 working。
+  if (isTerminalSubAgentResultMap(prev)) {
+    return true;
+  }
   const prevLines = Array.isArray(prev.subAgentProgressLines)
     ? [...prev.subAgentProgressLines]
     : [];
@@ -877,6 +898,7 @@ function findRoundInsertIndex(
   if (roundKey === undefined) {
     return group.length;
   }
+  let insertAt = group.length;
   for (let index = 0; index < group.length; index += 1) {
     const item = group[index];
     // 子 Agent 透传行跟随父卡，不参与父会话的轮次排序。
@@ -884,11 +906,49 @@ function findRoundInsertIndex(
       continue;
     }
     const itemKey = readLlmRoundKey(item);
-    if (itemKey !== undefined && itemKey >= roundKey) {
-      return index;
+    if (itemKey === undefined) continue;
+    if (itemKey > roundKey) {
+      insertAt = index;
+      break;
+    }
+    // 同一轮里正文必须排在本轮第一张工具卡之前；但如果前面已经有同轮正文
+    // （重试 / 重复投递产生不同 messageId），后来的正文要排在它后面，
+    // 否则两段文字的顺序会被反转。
+    if (itemKey === roundKey && item.messageType !== "agent_stream") {
+      insertAt = index;
+      break;
     }
   }
-  return group.length;
+  return insertAt;
+}
+
+/**
+ * 同一段正文的身份判定。
+ *
+ * 实时会话流用 provider messageId，canonical 回放用 `react:<round>`；同一个模型
+ * 轮次在两条链路里会得到不同 messageId。只按 messageId 去重会让同一段正文在
+ * “账本壳 + 实时流”混用时封口两次。轮次相同且正文完全一致时视为同一条。
+ * 同一轮确实可能产生两段不同正文，因此正文不同不能合并。
+ */
+function isSameAssistantStream(
+  existing: MESSAGE.Task,
+  sealed: MESSAGE.Task,
+  roundKey?: number
+): boolean {
+  if (existing.messageType !== "agent_stream") {
+    return false;
+  }
+  if (
+    existing.messageId &&
+    sealed.messageId &&
+    existing.messageId === sealed.messageId
+  ) {
+    return true;
+  }
+  if (roundKey === undefined || readLlmRoundKey(existing) !== roundKey) {
+    return false;
+  }
+  return String(existing.result || "").trim() === String(sealed.result || "").trim();
 }
 
 /**
@@ -1004,11 +1064,9 @@ function handleAgentStreamMessage(
       if (targetGroup) {
         // 同一个 isFinal 快照可能重复投递。同 messageId 的段只保留一份，
         // 用最新快照原位更新，避免时间线出现两条一模一样的助手回复。
+        const sealedRoundKey = readLlmRoundKey(sealed) ?? roundKey;
         const existing = targetGroup.find(
-          (item) =>
-            item &&
-            item.messageType === "agent_stream" &&
-            item.messageId === sealed.messageId
+          (item) => item && isSameAssistantStream(item, sealed, sealedRoundKey)
         );
         if (existing) {
           existing.result = sealed.result;
@@ -1019,7 +1077,6 @@ function handleAgentStreamMessage(
           existing.finish = true;
           existing.isFinal = true;
         } else {
-          const sealedRoundKey = readLlmRoundKey(sealed) ?? roundKey;
           if (sealedRoundKey !== undefined) {
             targetGroup.splice(
               findRoundInsertIndex(targetGroup, sealedRoundKey),
@@ -1853,6 +1910,8 @@ export function mergeToolCallStreamingTask(
     delete mergedResultMap.progressCurrent;
     delete mergedResultMap.progressTotal;
     delete mergedResultMap.progressPercent;
+    // 同理，参数流也必须在终态收敛；否则 timeout/cancelled 之后光标还在闪。
+    mergedResultMap.argsStreaming = false;
   }
 
   // 稳定 messageId：优先沿用已有流式卡 id，避免 React 列表闪烁
@@ -2166,6 +2225,48 @@ function handleNonStreamingMessage(
             prevMap.runInBackground,
         };
       }
+      const previousMap = resolveTaskResultMap(previous);
+      const nextMap = resolveTaskResultMap(nextTask);
+      const nextStatus = String(
+        nextMap.status ||
+          (nextTask as unknown as Record<string, unknown>).status ||
+          ""
+      ).toLowerCase();
+      const previousStatus = String(
+        previousMap.status ||
+          (previous as unknown as Record<string, unknown>).status ||
+          ""
+      ).toLowerCase();
+      const inheritedStatus = toolStatusRank(previousStatus) > toolStatusRank(nextStatus)
+        ? previousStatus
+        : nextStatus;
+      const mergedMap = {
+        ...((nextTask.resultMap || {}) as MESSAGE.ResultMap),
+        toolCallId:
+          nextMap.toolCallId ||
+          resolveTaskToolCallId(nextTask) ||
+          resolveTaskToolCallId(previous) ||
+          (previous as unknown as { toolCallId?: string })?.toolCallId,
+        streamToolKey:
+          (nextMap as { streamToolKey?: string }).streamToolKey ||
+          (previousMap as { streamToolKey?: string }).streamToolKey,
+        toolItemId:
+          (nextMap as { toolItemId?: string }).toolItemId ||
+          (previousMap as { toolItemId?: string }).toolItemId,
+        status: inheritedStatus || undefined,
+        errorMsg:
+          nextMap.errorMsg ||
+          (nextTask as unknown as { errorMsg?: string }).errorMsg ||
+          previousMap.errorMsg ||
+          (previous as unknown as { errorMsg?: string }).errorMsg ||
+          undefined,
+      };
+      nextTask.resultMap = mergedMap;
+      nextTask.messageId =
+        nextTask.messageId ||
+        previous.messageId ||
+        (previousMap as { messageId?: string }).messageId ||
+        nextTask.messageId;
       taskGroup[placeholderIndex] = preserveTaskTiming(previous, nextTask);
       return;
     }

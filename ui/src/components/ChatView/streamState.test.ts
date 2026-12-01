@@ -4,6 +4,7 @@ import {
   applyWaitingUserInputState,
   hasPendingAskUserQuestion,
   canOpenTaskWorkspacePanel,
+  hasRunningBackgroundTask,
   isChatItemFollowable,
   isChatItemRunning,
   isParentLoopLive,
@@ -107,6 +108,29 @@ describe("streamState presence & attention", () => {
         metrics: { status: "SUCCESS" },
       } as CHAT.ChatItem)
     ).toBe(false);
+  });
+
+  it("后台卡仍在跑不能让已结束主 run 继续占用会话", () => {
+    const chat = {
+      loading: false,
+      metrics: { status: "SUCCESS" },
+      multiAgent: {
+        tasks: [[
+          {
+            messageType: "tool_result",
+            resultMap: {
+              run_in_background: true,
+              status: "running",
+              toolResult: '{"status":"running"}',
+            },
+          },
+        ]],
+      },
+    } as unknown as CHAT.ChatItem;
+
+    expect(hasRunningBackgroundTask(chat)).toBe(true);
+    expect(isChatItemRunning(chat)).toBe(false);
+    expect(isChatItemFollowable(chat)).toBe(false);
   });
 
 
@@ -291,6 +315,31 @@ describe("streamState presence & attention", () => {
         resultMap: {},
       } as CHAT.Task)
     ).toBe(false);
+  });
+
+  it("已经完成的工具跨层看终态，不能被内层残留 running 重新点亮", () => {
+    expect(
+      isTimelineToolActive({
+        messageType: "tool_call",
+        resultMap: {
+          status: "success",
+          isFinal: true,
+          resultMap: { status: "running" },
+        },
+      } as unknown as CHAT.Task)
+    ).toBe(false);
+    expect(
+      isTimelineToolActive({
+        messageType: "tool_call",
+        resultMap: { status: "completed" },
+      } as unknown as CHAT.Task)
+    ).toBe(false);
+    expect(
+      isTimelineToolActive({
+        messageType: "tool_call",
+        resultMap: { status: "running" },
+      } as unknown as CHAT.Task)
+    ).toBe(true);
   });
 
   it("tool_call 与纯 JSON/空结果不进工作区，纯文本结果可进", () => {

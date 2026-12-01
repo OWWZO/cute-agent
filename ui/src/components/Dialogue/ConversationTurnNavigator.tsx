@@ -185,11 +185,19 @@ const ConversationTurnNavigator: FC<ConversationTurnNavigatorProps> = ({
    */
   const virtualRowsRef = useRef(virtualRows);
   virtualRowsRef.current = virtualRows;
+  const lastItemCountRef = useRef(items.length);
 
   useEffect(() => {
     const area = containerRef.current?.parentElement;
     if (!area || items.length === 0) {
       return;
+    }
+    if (lastItemCountRef.current !== items.length) {
+      lastItemCountRef.current = items.length;
+      // 会话切换 / 历史补齐 / 流式新增后，轮次下标会整体变化。
+      // 旧的钉住值指向的是另一轮，继续生效只会让高亮错位。
+      pinnedIndexRef.current = null;
+      setActiveIndex((index) => Math.min(index, items.length - 1));
     }
 
     const syncVirtual = () => {
@@ -217,8 +225,14 @@ const ConversationTurnNavigator: FC<ConversationTurnNavigatorProps> = ({
         1,
         scroller.scrollHeight - headerHeight
       );
+      // tanstack 的 `row.start` 自带 `scrollMargin = headerHeight`，属于
+      // 「含 header 的内容坐标」；这里统一换算成列表内容坐标后再比较。
+      const listRows = (rows ?? []).map((row) => ({
+        ...row,
+        start: row.start - headerHeight,
+      }));
       const next = resolveCurrentTurnIndex(
-        rows ?? [],
+        listRows,
         Math.max(0, scroller.scrollTop - headerHeight),
         scroller.clientHeight,
         contentHeight,

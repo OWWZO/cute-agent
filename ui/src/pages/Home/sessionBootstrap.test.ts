@@ -247,30 +247,42 @@ describe("sessionBootstrap", () => {
     expect(loadSessionDetail).toHaveBeenCalledOnce();
   });
 
-  it("RUNNING run 跳过账本回放（交给 SSE 全量重放），同 turn 已完成 run 仍补齐", async () => {
-    const replay = createReplay("SUCCESS", [
+  it("RUNNING run 也补账本回放，实时内容后续叠加", async () => {
+    const completedReplay = createReplay("SUCCESS", [
       createReplayFrame(createPlanEvent()),
       createReplayFrame(createToolCallEvent()),
     ], "req-completed");
-    const loadReplay = vi.fn(async () => replay);
+    completedReplay.finalSummaryText = "已完成的结论";
+    const runningReplay = createReplay("RUNNING", [
+      createReplayFrame(createPlanEvent()),
+      createReplayFrame(createToolCallEvent()),
+    ], "req-running");
+    const loadReplay = vi.fn(async (requestId: string) =>
+      requestId === "req-completed" ? completedReplay : runningReplay
+    );
 
     const conversation = await hydrateSessionWithRunningReplay(
       createRunningPage(),
       loadReplay
     );
 
-    expect(loadReplay).not.toHaveBeenCalled();
+    expect(loadReplay).toHaveBeenCalledWith("req-completed");
+    expect(loadReplay).toHaveBeenCalledWith("req-running");
     expect(conversation.chatList.map((chat) => chat.requestId)).toEqual([
       "req-completed",
       "req-running",
     ]);
     expect(conversation.chatList[0].conclusion?.result).toBe("已完成的结论");
-    // RUNNING run 保持空壳：账本回放拿不到进行中的流式正文，
-    // 内容由 follow SSE 全量重放重建（acceptReplayedHistory）。
+    // RUNNING run 先恢复账本里已经落库的过去，实时帧再继续追加。
     expect(conversation.chatList[1].loading).toBe(true);
     expect(conversation.chatList[1].metrics?.status).toBe("RUNNING");
-    expect(conversation.chatList[1].replayLoaded).toBe(false);
-    expect(conversation.chatList[1].multiAgent.plan).toBeUndefined();
+    expect(conversation.chatList[1].replayLoaded).toBe(true);
+    expect(conversation.chatList[1].multiAgent.plan).toBeDefined();
+    expect(
+      conversation.chatList[1].multiAgent.tasks
+        .flat()
+        .some((task) => task.messageType === "tool_call")
+    ).toBe(true);
     expect(conversation.chatList[1].conclusion).toBeUndefined();
   });
 
@@ -306,7 +318,7 @@ describe("sessionBootstrap", () => {
     const page = createRunningPage();
     page.runCount = 1;
     page.finishedRunCount = 0;
-    // 只有非 RUNNING run 才走账本回放；这里模拟 run 已结束、summary 已落终态的场景。
+    // 这里模拟 run 已结束、summary 已落终态的场景。
     page.runs = [{
       ...page.runs[1],
       status: "SUCCESS",
@@ -365,8 +377,9 @@ describe("sessionBootstrap", () => {
       onReplayError
     );
 
-    // RUNNING run 被跳过，不发出任何回放请求。
-    expect(onReplayError).not.toHaveBeenCalled();
+    // 现在 RUNNING run 也会补回放，失败同样会被报告。
+    expect(onReplayError).toHaveBeenCalledWith("req-completed", error);
+    expect(onReplayError).toHaveBeenCalledWith("req-running", error);
     expect(conversation.chatList[0].replayLoaded).toBe(false);
     expect(conversation.chatList[1].loading).toBe(true);
     expect(conversation.chatList[1].metrics?.status).toBe("RUNNING");
@@ -408,9 +421,41 @@ describe("sessionBootstrap", () => {
 
     // 合并后的 Dialogue 只认最后一个 run 的 requestId，所以 turn 内两个 run 都要补 ——
     // 漏掉 req-ask 就会让 AskUserQuestion 之前那个 run 的工具卡整段消失。
-    expect(requested).toEqual(["req-ask", "resume_1"]);
+    expect(requested).toEqual(["req-old", "req-ask", "resume_1"]);
     expect(conversation.chatList.map((chat) => chat.replayLoaded)).toEqual([
-      false,
+      true,
+      true,
+      true,
+    ]);
+  });
+
+  it("没有本地快照但也补更早 turn 的可回放 run", async () => {
+    const page: ConversationHistoryPage = {
+      sessionId: "session-sub-child",
+      title: "子会话",
+      status: "SUCCESS",
+      collaborationMode: "normal",
+      runCount: 3,
+      finishedRunCount: 3,
+      failedRunCount: 0,
+      runs: [
+        { requestId: "sub-r1", status: "SUCCESS", queryPreview: "第一轮", hasReplay: true },
+        { requestId: "sub-r2", status: "SUCCESS", queryPreview: "第二轮", hasReplay: true },
+        { requestId: "sub-r3", status: "SUCCESS", queryPreview: "第三轮", hasReplay: true },
+      ],
+    };
+    const requested: string[] = [];
+    const conversation = await hydrateSessionWithRunningReplay(
+      page,
+      async (requestId) => {
+        requested.push(requestId);
+        return createReplay("SUCCESS", [], requestId);
+      }
+    );
+
+    expect(requested).toEqual(["sub-r1", "sub-r2", "sub-r3"]);
+    expect(conversation.chatList.map((chat) => chat.replayLoaded)).toEqual([
+      true,
       true,
       true,
     ]);
@@ -440,7 +485,7 @@ describe("sessionBootstrap", () => {
       async (requestId) => {
         requested.push(requestId);
         return createReplay(
-          "WAITING_INPUT",
+          requestId === "resume_live" ? "RUNNING" : "WAITING_INPUT",
           [
             createReplayFrame(createPlanEvent()),
             createReplayFrame(createToolCallEvent()),
@@ -450,7 +495,7 @@ describe("sessionBootstrap", () => {
       }
     );
 
-    expect(requested).toEqual(["req-before-hitl"]);
+    expect(requested).toEqual(["req-before-hitl", "resume_live"]);
     expect(conversation.chatList.map((chat) => chat.requestId)).toEqual([
       "req-before-hitl",
       "resume_live",
@@ -462,7 +507,12 @@ describe("sessionBootstrap", () => {
         .some((task) => task.messageType === "tool_call")
     ).toBe(true);
     expect(conversation.chatList[1].loading).toBe(true);
-    expect(conversation.chatList[1].replayLoaded).toBe(false);
+    expect(conversation.chatList[1].replayLoaded).toBe(true);
+    expect(
+      conversation.chatList[1].multiAgent.tasks
+        .flat()
+        .some((task) => task.messageType === "tool_call")
+    ).toBe(true);
   });
 });
 

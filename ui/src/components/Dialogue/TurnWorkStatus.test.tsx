@@ -1,0 +1,31 @@
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it } from "vitest";
+import TurnWorkStatus from "./TurnWorkStatus";
+
+describe("TurnWorkStatus", () => {
+  it("运行中统一显示品牌球体和工作时长", () => {
+    const html = renderToStaticMarkup(
+      <TurnWorkStatus startedAt="2026-11-28T00:00:00.000Z" />
+    );
+
+    expect(html).toContain("turn-work-status");
+    expect(html).toContain("turn-work-status-orb");
+    expect(html).toContain("工作中");
+    expect(html).toContain("cute-orb-hue");
+  });
+
+  it("没有开始时间时不渲染运行态", () => {
+    expect(renderToStaticMarkup(<TurnWorkStatus />)).toBe("");
+  });
+
+  it("接受外部 className，便于上层区分非运行态外观", () => {
+    const html = renderToStaticMarkup(
+      <TurnWorkStatus
+        startedAt="2026-11-28T00:00:00.000Z"
+        className="turn-work-status--custom"
+      />
+    );
+    expect(html).toContain("turn-work-status--custom");
+    expect(html).toContain("工作中");
+  });
+});

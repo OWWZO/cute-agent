@@ -110,22 +110,6 @@ export function resolveFollowEndedStatus(
   return chat.metrics?.status === "STOPPED" ? "STOPPED" : "FAILED";
 }
 
-/**
- * 根 result 帧（主对话终答）到达时的 `loading` 收口策略。
- *
- * 关键背景：主 Agent 派发 `run_in_background` 子 Agent 后，后端
- * `AgentSessionPrinter` 在 `SessionBackgroundTaskHub.hasRunning()` 为真时
- * **不会**给 result 帧打 `finish`（日志见
- * `GptQueryApplicationService - defer projection complete: background tasks still running`），
- * 要等 `BackgroundSubAgentExecutor.emitBackgroundSettlement` 发 `stream_settle`
- * 才关流（实测可差 6 分钟以上）。
- *
- * 因此「收到根 result 但 finished 未到」是后台任务在飞的正常中间态：
- * - `settle`：终答已产出，必须收口 `loading`（否则 UI 一直「工作中 X 秒」+ 转圈），
- *   但 `metrics.status` 保持 RUNNING，让 `tool_result` / `stream_settle`
- *   结算帧继续走完收口；
- * - `keep`：还没到终答，继续等。
- */
 export function planRootResultLoading(input: {
   isRootResult: boolean;
   finished: boolean;
@@ -133,7 +117,7 @@ export function planRootResultLoading(input: {
   if (!input.isRootResult) {
     return "keep";
   }
-  return input.finished ? "keep" : "settle";
+  return "settle";
 }
 
 export type RunReplayState = {

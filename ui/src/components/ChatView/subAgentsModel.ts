@@ -5,6 +5,7 @@
 
 import { useEffect, useState } from "react";
 import { AGENT_STATE_LABELS } from "@/lib/statusLabels";
+import type { DockTaskItem } from "@/types/agentRuntime";
 
 /** 面板形态：auto=宽屏展开/窄屏胶囊；panel/mini=用户手动指定 */
 export type AgentsPanelVariant = "auto" | "panel" | "mini";
@@ -39,6 +40,28 @@ export function formatSubAgentElapsed(elapsedMs: number): string {
   return minutes > 0
     ? `已运行 ${minutes} 分 ${seconds} 秒`
     : `已运行 ${totalSeconds} 秒`;
+}
+
+/**
+ * 名册条目第二行的计时文案。
+ *
+ * - 运行中：派发时刻到 `now` 的实时累计，由 `useNowTicker` 每秒推进。
+ * - 已结束：`startedAt → endedAt` 的最终耗时，是静态值。
+ *   不能用 `now - endedAtMs`，那算出来的是「结束之后又过了多久」，会一直增长。
+ */
+export function resolveSubAgentTimingLabel(
+  item: Pick<DockTaskItem, "state" | "startedAtMs" | "endedAtMs">,
+  now: number
+): string {
+  if (item.state === "run") {
+    return formatSubAgentElapsed(Math.max(0, now - (item.startedAtMs ?? now)));
+  }
+  if (item.startedAtMs == null || item.endedAtMs == null) {
+    return "";
+  }
+  return formatSubAgentElapsed(
+    Math.max(0, item.endedAtMs - item.startedAtMs)
+  );
 }
 
 /**

@@ -16,6 +16,7 @@ import {
   shouldRenderDeepSearchWorkspace,
 } from "./deepSearch";
 import { resolveTaskToolArg } from "@/components/Dialogue/tools/toolTaskAdapter";
+import { resolveTaskResultMap } from "./chat/toolCalls";
 import { deriveAgentProcessModel } from "@/components/Dialogue/agentProcessModel";
 import { getPrimaryTaskFile, getTaskFiles } from "./taskArtifacts";
 
@@ -553,9 +554,21 @@ function createToolResultEvent(options?: {
   toolCallId?: string | null;
   toolName?: string;
   query?: string;
+  status?: string;
+  errorMsg?: string;
 }): MESSAGE.EventData {
   const messageId = options?.messageId || "tool-result-msg-1";
   const taskId = options?.taskId || "task-tool-call-1";
+  const toolResult = {
+    toolName: options?.toolName || "web_search",
+    toolResult: "{\"data\":[]}",
+    toolParam: {query: options?.query || "风险日报",},
+    ...(options?.toolCallId === null
+      ? {}
+      : { toolCallId: options?.toolCallId || "tool-call-file-001" }),
+    ...(options?.status ? { status: options.status } : {}),
+    ...(options?.errorMsg ? { errorMsg: options.errorMsg } : {}),
+  };
 
   return {
     messageType: "task",
@@ -570,19 +583,56 @@ function createToolResultEvent(options?: {
       messageTime: "1714041600777",
       finish: true,
       isFinal: true,
-      toolResult: {
-        toolName: options?.toolName || "web_search",
-        toolResult: "{\"data\":[]}",
-        toolParam: {query: options?.query || "风险日报",},
-        ...(options?.toolCallId === null
-          ? {}
-          : { toolCallId: options?.toolCallId || "tool-call-file-001" }),
-      },
+      ...(options?.status ? { status: options.status } : {}),
+      toolResult,
+      ...(options?.toolCallId === null
+        ? {}
+        : { toolCallId: options?.toolCallId || "tool-call-file-001" }),
+      ...(options?.errorMsg ? { errorMsg: options.errorMsg } : {}),
     } as unknown as MESSAGE.Task,
   } as unknown as MESSAGE.EventData;
 }
 
 describe("replay timing", () => {
+  it("tool_result 替换工具占位卡时继承失败状态和稳定身份", () => {
+    const currentChat = {
+      sessionId: "session-tool-failure",
+      requestId: "req-tool-failure",
+      query: "搜索",
+      files: [],
+      forceStop: false,
+      loading: true,
+      tasks: [],
+      timeline: [],
+      multiAgent: { tasks: [] },
+    } as CHAT.ChatItem;
+
+    combineData(createToolCallEvent({
+      taskId: "task-tool-failure",
+      messageId: "call-search-1",
+      toolCallId: "call-search-1",
+      toolName: "web_search",
+      status: "running",
+      streamToolKey: "stream-search-1",
+    }), currentChat);
+    combineData(createToolResultEvent({
+      taskId: "task-tool-failure",
+      messageId: "result-search-1",
+      toolCallId: "call-search-1",
+      toolName: "web_search",
+      status: "failed",
+      errorMsg: "bash sandbox failed",
+    }), currentChat);
+
+    const tasks = currentChat.multiAgent.tasks[0];
+    expect(tasks).toHaveLength(1);
+    expect(tasks?.[0]?.messageType).toBe("tool_result");
+    expect(tasks?.[0]?.resultMap?.status).toBe("failed");
+    expect(resolveTaskResultMap(tasks?.[0]).errorMsg).toBe("bash sandbox failed");
+    expect(tasks?.[0]?.resultMap?.toolCallId).toBe("call-search-1");
+    expect(tasks?.[0]?.resultMap?.streamToolKey).toBe("stream-search-1");
+  });
+
   it("copies event timing and keeps legacy duration fields", () => {
     const timing: MESSAGE.ReplayTiming = {
       startedAt: "2026-09-26T10:00:00Z",
@@ -3387,6 +3437,37 @@ describe("chat context_usage", () => {
     expect(chat.contextUsage?.promptTokens).toBe(6900);
   });
 
+  it("保留后端下发的上下文分段，供 ContextMeter 展示", () => {
+    const chat = createChat();
+    combineData(
+      {
+        messageOrder: 1,
+        messageType: "task",
+        messageId: "msg-ctx-segments",
+        taskId: "task-ctx-1",
+        taskOrder: 5,
+        resultMap: {
+          messageType: "context_usage",
+          max: 200000,
+          sys: 3200,
+          tools: 6400,
+          history: 42000,
+          promptTokens: 52800,
+          source: "measured",
+        },
+      } as unknown as MESSAGE.EventData,
+      chat
+    );
+
+    expect(chat.contextUsage).toMatchObject({
+      max: 200000,
+      promptTokens: 52800,
+      sys: 3200,
+      tools: 6400,
+      history: 42000,
+    });
+  });
+
   it("解析响应 handler 产生的多层 resultMap 包装", () => {
     const chat = createChat();
     combineData(
@@ -3998,6 +4079,25 @@ describe("实时轮次归位：到达顺序不影响正文与工具的相对位�
     combineData(tool, chat);
 
     expect(flowOf(chat)).toEqual(["reply:R1", "tool:Write"]);
+  });
+
+  it("实时流与账本回放使用不同 messageId 时，同一轮正文只保留一行", () => {
+    const chat = createChat();
+    combineData(streamFrame("R1", { messageId: "react:2", round: 20304 }), chat);
+    combineData(
+      streamFrame("R1", { messageId: "b9b573ad-62a5-4b76-a8e3-ddc12b8e96e9", round: 20304 }),
+      chat
+    );
+
+    expect(flowOf(chat)).toEqual(["reply:R1"]);
+  });
+
+  it("同一轮两段不同正文按到达顺序排列，不互相插队", () => {
+    const chat = createChat();
+    combineData(streamFrame("R1", { messageId: "r1", round: 5 }), chat);
+    combineData(streamFrame("R2", { messageId: "r2", round: 5 }), chat);
+
+    expect(flowOf(chat)).toEqual(["reply:R1", "reply:R2"]);
   });
 
   it("工具参数帧与成功帧合并后仍保留轮次，正文插在合并后的卡片之前", () => {

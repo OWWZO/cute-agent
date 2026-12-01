@@ -11,23 +11,17 @@ import {
   type AgentSessionQueryResult,
 } from "@/services/agentConversation";
 import type { AgentIngressMode } from "@/services/agentIngressProtocol";
+import { dispatchSessionRunSubmitted } from "@/events/sessionEvents";
 
-/**
- * 子会话输入框：让用户在这个子会话里继续对话，并选择本轮模型。
- *
- * 模型偏好不写 sessionStorage：它属于会话本身，已随请求落库，
- * 再存一份浏览器副本只会在换设备时给出错误暗示。
- */
 type Props = {
   sessionId: string;
-  /** 会话库里已存的模型；为空表示用户还没在这个子会话选过 */
   sessionModel?: string | null;
   disabled?: boolean;
-  /** 新 run 与中途指导分开回调，面板不再把指导误插成新的一轮。 */
-  onSubmitted?: (submitted: SubAgentSubmission) => void;
+  source?: "session-preview" | "agent-preview";
+  onSubmitted?: (submitted: SessionSubmission) => void;
 };
 
-export type SubAgentSubmission =
+export type SessionSubmission =
   | {
       kind: "new_run";
       query: string;
@@ -41,10 +35,11 @@ export type SubAgentSubmission =
       mode: "injected" | "queued";
     };
 
-const SubAgentSessionComposer = ({
+const SessionComposer = ({
   sessionId,
   sessionModel = null,
   disabled = false,
+  source = "agent-preview",
   onSubmitted,
 }: Props) => {
   const [query, setQuery] = useState("");
@@ -54,13 +49,11 @@ const SubAgentSessionComposer = ({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
-  // 会话切换时 submit 的异步结果可能晚到：用它过滤对旧 sessionId 的状态回写。
   const latestSessionIdRef = useRef(sessionId);
   latestSessionIdRef.current = sessionId;
 
   useEffect(() => {
     let cancelled = false;
-    // 目录失败不阻断对话：空列表等于交给后端默认模型，但要留日志可排查。
     const loadModels = async () => {
       try {
         const list = await catalogApi.listModels();
@@ -72,8 +65,6 @@ const SubAgentSessionComposer = ({
         );
         setModels(enabled);
         setModel((prev) => {
-          // 库值优先（用户上次在这个子会话用的模型），模型可能已下架，所以要校验；
-          // 没有可用库值时退到目录第一个，与主输入框的选择语义一致。
           if (prev && enabled.some((item) => item.modelId === prev)) {
             return prev;
           }
@@ -83,7 +74,7 @@ const SubAgentSessionComposer = ({
         if (cancelled) {
           return;
         }
-        console.error("加载模型目录失败，子会话输入框退回默认模型", error);
+        console.error("加载模型目录失败，会话输入框退回默认模型", error);
         setModels([]);
       }
     };
@@ -104,32 +95,32 @@ const SubAgentSessionComposer = ({
         conversationHistoryApi.submitSessionQuery(sessionId, {
           query: text,
           requestId,
-          // 未选模型时不下发该字段，后端沿用会话已存值
           ...(model ? { model } : {}),
         });
 
       let failedRetries = 0;
       let oldFallbackUsed = false;
+      let newRunRetried = false;
       while (true) {
         try {
           return await submitOnce();
         } catch (error) {
           if (
-            error instanceof AgentSessionQuerySubmitError &&
-            error.status === 503 &&
-            error.mode === "inject_failed" &&
-            error.retryable &&
-            failedRetries < 1
+            error instanceof AgentSessionQuerySubmitError
+            && error.status === 503
+            && error.mode === "inject_failed"
+            && error.retryable
+            && failedRetries < 1
           ) {
             failedRetries += 1;
             continue;
           }
           if (
-            error instanceof AgentSessionQuerySubmitError &&
-            error.concurrent &&
-            error.activeRequestId &&
-            (!error.activeSessionId || error.activeSessionId === sessionId) &&
-            !oldFallbackUsed
+            error instanceof AgentSessionQuerySubmitError
+            && error.concurrent
+            && error.activeRequestId
+            && (!error.activeSessionId || error.activeSessionId === sessionId)
+            && !oldFallbackUsed
           ) {
             oldFallbackUsed = true;
             const { agentRunApi } = await import("@/services/agentRun");
@@ -141,6 +132,13 @@ const SubAgentSessionComposer = ({
             });
             const mode = readInjectMode(injected?.mode);
             if (mode === "new_run") {
+              // new_run 表示旧 run 已结束、注入没有落点；允许重新走一次正常提交。
+              // 但不能再无限 continue：第二次仍然 new_run 就说明状态没变，
+              // 继续重试只会让同一 requestId 空转。
+              if (newRunRetried) {
+                throw error;
+              }
+              newRunRetried = true;
               continue;
             }
             if (injected?.accepted === true) {
@@ -171,7 +169,6 @@ const SubAgentSessionComposer = ({
     setNotice("");
     const requestId = getUniqId();
     try {
-      // 面板在提交后可能立刻切走：只把 latest 会话的响应当有效，晚到的旧结果直接忽略。
       const accepted = await submitWithRecovery(text, requestId);
       if (latestSessionIdRef.current !== sessionId) {
         return;
@@ -181,6 +178,11 @@ const SubAgentSessionComposer = ({
         setNotice("消息已保留，需你确认后继续");
         return;
       }
+      dispatchSessionRunSubmitted({
+        sessionId,
+        requestId: accepted.requestId || requestId,
+        source,
+      });
       if (accepted.mode === "injected" || accepted.mode === "queued") {
         onSubmitted?.({
           kind: "guidance",
@@ -206,7 +208,7 @@ const SubAgentSessionComposer = ({
         setSubmitting(false);
       }
     }
-  }, [onSubmitted, query, sessionId, submitWithRecovery, submitting]);
+  }, [onSubmitted, query, sessionId, source, submitWithRecovery, submitting]);
 
   return (
     <div className="flex flex-col gap-2">
@@ -221,14 +223,13 @@ const SubAgentSessionComposer = ({
           disabled={disabled || submitting}
           onChange={(event) => setQuery(event.target.value)}
           onKeyDown={(event) => {
-            // Enter 发送，Shift+Enter 换行——与主输入框一致
             if (event.key === "Enter" && !event.shiftKey) {
               event.preventDefault();
               submit();
             }
           }}
           rows={1}
-          placeholder="在这个子会话里继续对话…"
+          placeholder="在这个会话里继续对话…"
           className="max-h-32 min-h-8 flex-1 resize-none bg-transparent px-1 py-1 text-ui-base text-[var(--chat-text)] outline-none placeholder:text-[var(--chat-text-muted)]"
         />
         <ModelPicker
@@ -286,4 +287,4 @@ function readInjectMode(mode: unknown): AgentIngressMode | undefined {
     : undefined;
 }
 
-export default SubAgentSessionComposer;
+export default SessionComposer;

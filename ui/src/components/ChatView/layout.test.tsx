@@ -96,9 +96,16 @@ vi.mock("@/components/ai-elements/conversation", () => ({
 }));
 
 vi.mock("lucide-react", () => ({
+  Box: () => <span>box</span>,
   ExternalLink: () => <span>external</span>,
   CircleAlert: () => <span>alert</span>,
+  Expand: () => <span>expand</span>,
+  FileArchive: () => <span>archive</span>,
+  FileCode: () => <span>code</span>,
+  FileSpreadsheet: () => <span>spreadsheet</span>,
+  FileText: () => <span>text</span>,
   Info: () => <span>info</span>,
+  Presentation: () => <span>presentation</span>,
   TriangleAlert: () => <span>warn</span>,
   FolderOpen: () => <span>folder</span>,
   Monitor: () => <span>monitor</span>,

@@ -52,4 +52,26 @@ describe("parseAgentAnswer timeline envelope", () => {
     expect(parsed.packageType).toBe("stream_settle");
     expect(parsed.finished).toBe(true);
   });
+
+  it("keeps workspace_file control frames intact", () => {
+    const parsed = parseAgentAnswer({
+      status: "running",
+      packageType: "workspace_file",
+      eventType: "workspace.file",
+      finished: false,
+      resultMap: {
+        eventData: {
+          messageType: "file",
+          rootSessionId: "root-1",
+          fileInfo: [{ relativePath: "data/result.csv" }],
+        },
+      },
+    });
+
+    expect(parsed.packageType).toBe("workspace_file");
+    expect(parsed.resultMap.eventData).toMatchObject({
+      messageType: "file",
+      rootSessionId: "root-1",
+    });
+  });
 });

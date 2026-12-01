@@ -5,7 +5,6 @@ import type {
 } from "@/services/agentConversation";
 import {
   collectPendingReplayIds,
-  groupChatsIntoTurns,
 } from "@/lib/turnGroups";
 import {
   hydrateConversationFromSummaryPage,
@@ -122,54 +121,41 @@ export function applyInlineReplays(
  * 首屏补齐历史回放。
  *
  * 历史接口只返回**轻量摘要壳**（`tasks` 为空），过程数据必须按 run 单独拉回放。
- * 这里按 **turn** 补：合并后的 `Dialogue` 只有一个 requestId（最后一个 run），
- * 只补它会漏掉 turn 内其它 run —— AskUserQuestion 之前那个 run 的工具卡就会整段消失。
+ * 当前页所有可回放 run 都要补，包括 RUNNING run：
+ * - 合并后的 `Dialogue` 会把 turn 内多个 run 合在一起，不能只补尾部 run；
+ * - 左侧切到没有本地快照的子会话时，也需要拿到整个会话过程，而不是最后一个 turn；
+ * - 实时 SSE 是观察增量，不保证从中途打开时重发已经落库的历史。
  *
- * 目标 turn 的选择：
- * 1. 有 RUNNING run 的 turn（刷新时仍在后台执行的会话）；
- * 2. 否则退化为**最后一个 turn** —— 刷新后用户看到的就是它，不补的话过程区
- *    只剩被 AskUserQuestion 恢复逻辑注入的那张卡。
+ * 账本回放负责“已经确定的过去”，实时帧负责“正在发生的现在”；两者按
+ * requestId 幂等合并，不能再用 RUNNING 状态二选一。
  */
 export async function hydrateSessionWithRunningReplay(
   page: ConversationHistoryPage,
   loadReplay: (requestId: string) => Promise<ConversationRunReplay>,
   onReplayError?: (requestId: string, error: unknown) => void
 ): Promise<CHAT.ConversationHistory> {
-  const conversation = hydrateConversationFromSummaryPage(page);
-  const turns = groupChatsIntoTurns(conversation.chatList);
-  const runningTurn = [...turns]
-    .reverse()
-    .find((turn) =>
-      turn.chats.some(
-        (chat) => String(chat.metrics?.status || "").toUpperCase() === "RUNNING"
-      )
-    );
-  const target = runningTurn || turns[turns.length - 1];
-  if (!target) {
+  return hydrateConversationWithReplays(
+    hydrateConversationFromSummaryPage(page),
+    loadReplay,
+    onReplayError
+  );
+}
+
+/**
+ * 给已经建好的会话补齐所有尚未加载的 run 回放。
+ *
+ * 分页加载、会话切换和首屏恢复共用这一入口，避免各自维护一套
+ * “哪些 run 需要补回放”的规则。
+ */
+export async function hydrateConversationWithReplays(
+  conversation: CHAT.ConversationHistory,
+  loadReplay: (requestId: string) => Promise<ConversationRunReplay>,
+  onReplayError?: (requestId: string, error: unknown) => void
+): Promise<CHAT.ConversationHistory> {
+  const replayIds = collectPendingReplayIds(conversation.chatList);
+  if (!replayIds.length) {
     return conversation;
   }
-
-  // 数据源互斥：RUNNING run 的内容交给 SSE 全量重放（见 useConversationStream
-  // 的 acceptReplayedHistory），不再从账本回放加载。原因有二：
-  // ① 账本回放拿不到进行中的流式正文（无工具终轮 content 不投影、
-  //    finalSummaryText 要 run 结束才写），补了也补不全；
-  // ② 若先灌账本回放再全量重放 SSE，工具卡会重复挂载。
-  // 同 run 结束后由 follow_idle → applyFollowIdleReplay 按账本终态收口，内容不丢。
-  const runningRequestIds = new Set(
-    target.chats
-      .filter(
-        (chat) =>
-          chat.requestId &&
-          String(chat.metrics?.status || "").toUpperCase() === "RUNNING"
-      )
-      .map((chat) => String(chat.requestId))
-  );
-
-  // 待补 run 全部并行拉取：串行时每个 run 多付一个 RTT，长会话叠加最明显。
-  // loadReplay 自身有 in-flight 去重，并行不会发出重复请求。
-  const replayIds = collectPendingReplayIds(target.chats).filter(
-    (requestId) => !runningRequestIds.has(requestId)
-  );
   const replays = await Promise.all(
     replayIds.map((requestId) =>
       loadReplay(requestId).catch((error) => {
@@ -193,3 +179,8 @@ export async function hydrateSessionWithRunningReplay(
   });
   return next;
 }
+
+/**
+ * 语义更准确的别名；旧调用名继续保留，避免一次性改散所有入口。
+ */
+export const hydrateSessionWithReplay = hydrateSessionWithRunningReplay;

@@ -59,14 +59,14 @@ import {
   type FeaturedConversationAdminRecord,
 } from "@/services/featuredConversationAdmin";
 import {
-  hydrateConversationFromSummaryPage,
   isHistoryDetailEmpty,
-  mergeConversationHistoryPage,
+  mergeConversationSummaryPreservingTrace,
   mergeRunReplayIntoConversation,
 } from "@/utils/conversationHistory";
 import { applySessionHitlPending } from "@/utils/hitlRestore";
 import { readActiveRun } from "@/utils/activeRunStorage";
 import { isSubAgentSessionId } from "@/utils/sessionTree";
+import { SESSION_HISTORY_PAGE_SIZE } from "@/utils/sessionPaging";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import {
   deriveConversationMetaFromInput,
@@ -83,7 +83,7 @@ import {
 } from "./homeState";
 import FeaturedConversationAdminPanel from "./FeaturedConversationAdminPanel";
 import {
-  hydrateSessionWithRunningReplay,
+  hydrateSessionWithReplay,
   resolveInitialSession,
 } from "./sessionBootstrap";
 import { useRecentSessions } from "./useRecentSessions";
@@ -160,8 +160,6 @@ const EMPTY_FEATURED_FORM: FeaturedConversationFormState = {
   sortOrder: "100",
   operator: "ui-featured-manager",
 };
-
-const HISTORY_PAGE_SIZE = 20;
 
 const getRecentSessionSummaryKey = (
   conversation?: CHAT.ConversationHistory
@@ -526,14 +524,20 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
 
   const ensureCurrentSessionWorkspaceFiles = useCallback((force = false) => {
     if (!currentConversation.chatList.length) {
-      return;
+      return Promise.resolve([] as CHAT.TFile[]);
     }
-    void loadSessionWorkspaceFiles(currentConversation.sessionId, force);
+    return loadSessionWorkspaceFiles(currentConversation.sessionId, force);
   }, [
     currentConversation.chatList.length,
     currentConversation.sessionId,
     loadSessionWorkspaceFiles,
   ]);
+  const syncSessionWorkspaceFiles = useCallback(
+    (sessionId: string) => {
+      void loadSessionWorkspaceFiles(sessionId, true);
+    },
+    [loadSessionWorkspaceFiles]
+  );
   const visibleSessionWorkspaceFiles =
     sessionWorkspaceFilesState.sessionId === currentConversation.sessionId
       ? sessionWorkspaceFilesState.files
@@ -626,7 +630,9 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
           storedSessionId: activeRun?.sessionId || peekSessionId(),
           allowRemoteLookup: Boolean(activeRun),
           loadSessionDetail: (sessionId) =>
-            conversationHistoryApi.getSessionDetail(sessionId, { limit: HISTORY_PAGE_SIZE }),
+            conversationHistoryApi.getSessionDetail(sessionId, {
+              limit: SESSION_HISTORY_PAGE_SIZE,
+            }),
         }).then(({ sessionId: initialSessionId }) => {
           if (disposed) {
             return;
@@ -654,7 +660,7 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
 
           return conversationHistoryApi
             .getSessionBootstrap(initialSessionId, {
-              limit: HISTORY_PAGE_SIZE,
+              limit: SESSION_HISTORY_PAGE_SIZE,
               includeFiles: false,
               includeReplays: false,
             })
@@ -663,7 +669,7 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
               if (disposed || !detail || isHistoryDetailEmpty(detail)) {
                 return;
               }
-              const hydrated = await hydrateSessionWithRunningReplay(
+              const hydrated = await hydrateSessionWithReplay(
                 detail,
                 (requestId) => loadRunReplay(initialSessionId, requestId),
                 (requestId, error) => {
@@ -913,11 +919,11 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
       // 切换已有会话始终从后端读取最新详情，避免用前端流式缓存覆盖已完成状态。
       conversationHistoryApi
         .getSessionBootstrap(session.sessionId, {
-          limit: HISTORY_PAGE_SIZE,
+          limit: SESSION_HISTORY_PAGE_SIZE,
           includeFiles: false,
           includeReplays: false,
         })
-        .then((bootstrap) => {
+        .then(async (bootstrap) => {
           if (selectionVersion !== sessionSelectionVersionRef.current) {
             return;
           }
@@ -942,11 +948,31 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
             planApproval: bootstrap.planApproval || [],
           };
 
-          // 首屏只消费摘要壳。过程 replay 由用户展开「已工作」时按轮懒加载，
-          // 避免切换会话后自动下载并合并大时间线。
-          const summarized = hydrateConversationFromSummaryPage(detail);
+          // 无论有没有本地快照，都先补齐服务端回放，再与本地轨迹合并。
+          // 不能假设“本地快照一定完整”：它在 follow/摘要刷新后可能只剩空壳，
+          // 一旦跳过回放，子会话切进来就会先显示轨迹、随后被摘要壳清空。
+          const hydrated = await hydrateSessionWithReplay(
+            detail,
+            (requestId) => loadRunReplay(session.sessionId, requestId),
+            (requestId, error) => {
+              console.error(
+                `加载会话切换过程回放失败 (requestId=${requestId})`,
+                error
+              );
+            }
+          );
+          const merged = localSelection.localConversation
+            ? mergeConversationSummaryPreservingTrace(
+                localSelection.localConversation,
+                detail,
+                hydrated
+              )
+            : hydrated;
+          if (selectionVersion !== sessionSelectionVersionRef.current) {
+            return;
+          }
           const withSessionTasks = {
-            ...summarized,
+            ...merged,
             sessionTasks: bootstrap.sessionTasks ?? null,
           };
           setCurrentConversation(withSessionTasks);
@@ -986,6 +1012,7 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
     },
     [
       loadSessionWorkspaceFiles,
+      loadRunReplay,
       resetInput,
       setActiveView,
     ]
@@ -1017,7 +1044,7 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
     }
     try {
       const bootstrap = await conversationHistoryApi.getSessionBootstrap(sessionId, {
-        limit: HISTORY_PAGE_SIZE,
+        limit: SESSION_HISTORY_PAGE_SIZE,
         includeFiles: false,
         includeReplays: false,
       });
@@ -1029,7 +1056,7 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
         if (previous.sessionId !== sessionId) {
           return previous;
         }
-        const merged = mergeConversationHistoryPage(previous, detail);
+        const merged = mergeConversationSummaryPreservingTrace(previous, detail);
         const withSessionTasks = {
           ...merged,
           sessionTasks: bootstrap.sessionTasks ?? merged.sessionTasks ?? null,
@@ -1099,13 +1126,27 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
     setHistoryPageLoading(true);
     const request = conversationHistoryApi
       .getSessionDetail(sessionId, {
-        limit: HISTORY_PAGE_SIZE,
+        limit: SESSION_HISTORY_PAGE_SIZE,
         after: historyNextCursor,
       })
-      .then((page) => {
+      .then(async (page) => {
+        const hydratedPage = await hydrateSessionWithReplay(
+          page,
+          (requestId) => loadRunReplay(sessionId, requestId),
+          (requestId, error) => {
+            console.error(
+              `加载分页过程回放失败 (requestId=${requestId})`,
+              error
+            );
+          }
+        );
         setCurrentConversation((previous) =>
           previous.sessionId === sessionId
-            ? mergeConversationHistoryPage(previous, page)
+            ? mergeConversationSummaryPreservingTrace(
+                previous,
+                page,
+                hydratedPage
+              )
             : previous
         );
       })
@@ -1119,7 +1160,7 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
 
     historyPageRequestsRef.current.set(key, request);
     return request;
-  }, [currentConversation]);
+  }, [currentConversation, loadRunReplay]);
 
   useEffect(() => {
     if (
@@ -1712,6 +1753,7 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
                       }
                       onTurnSettled={handleTurnSettled}
                       onWorkspaceFilesChanged={applyLiveWorkspaceFiles}
+                      onWorkspaceFilesSync={syncSessionWorkspaceFiles}
                       onRegisterApi={(api) => {
                         chatViewApiRef.current = api;
                       }}

@@ -8,6 +8,7 @@ import {
   isSessionControlPackage,
   replaceChatAtIndex,
   resolveLatestContextUsage,
+  shouldOpenSessionControlStream,
 } from "./useConversationStream";
 import {
   planEmptyStreamClose,
@@ -155,7 +156,35 @@ describe("useConversationStream helpers", () => {
     expect(isSessionControlPackage("follow_idle")).toBe(true);
     expect(isSessionControlPackage("run_wake")).toBe(true);
     expect(isSessionControlPackage("run_wake_failed")).toBe(true);
+    expect(isSessionControlPackage("workspace_file")).toBe(true);
     expect(isSessionControlPackage("result")).toBe(false);
+  });
+
+  it("新会话首条消息落库前不建常驻控制流", () => {
+    expect(
+      shouldOpenSessionControlStream({
+        readOnly: false,
+        sessionId: "draft-session",
+        hasChats: true,
+        unpersisted: true,
+      })
+    ).toBe(false);
+    expect(
+      shouldOpenSessionControlStream({
+        readOnly: false,
+        sessionId: "persisted-session",
+        hasChats: true,
+        unpersisted: false,
+      })
+    ).toBe(true);
+    expect(
+      shouldOpenSessionControlStream({
+        readOnly: false,
+        sessionId: "persisted-session",
+        hasChats: false,
+        unpersisted: false,
+      })
+    ).toBe(false);
   });
 
   it("新任务沿用上一轮最近的真实上下文快照", () => {
@@ -598,25 +627,20 @@ describe("useConversationStream helpers", () => {
     expect(planEmptyStreamClose({ sawAnyFrame: true })).toBe("reconnect");
   });
 
-  it("根 result 到达即收口 loading，finished 未到（后台子 Agent 在飞）是 settle", () => {
-    // 回归：主 Agent 派发 run_in_background 子 Agent 后，后端会推迟 finished
-    // （defer projection complete: background tasks still running），实测 6 分钟后
-    // 才发 stream_settle。resume 链路此前只写 conclusion 不收口 loading，
-    // 导致 UI 一直「工作中 X 秒」+ 转圈。
+  it("根 result 到达即收口 loading，finished 同帧也允许主路径收口", () => {
+    // 主 Agent React 循环结束后本轮即结束；后台子 Agent 的状态只属于父工具卡。
     expect(
       planRootResultLoading({
         isRootResult: true,
         finished: false,
       })
     ).toBe("settle");
-    // 终答 + finished 同帧到达：交给 finished 分支统一收口，不能重复 settle。
     expect(
       planRootResultLoading({
         isRootResult: true,
         finished: true,
       })
-    ).toBe("keep");
-    // 子 Agent result 带 parentToolUseId，不能覆盖主对话终答。
+    ).toBe("settle");
     expect(
       planRootResultLoading({
         isRootResult: false,
@@ -629,6 +653,10 @@ describe("useConversationStream helpers", () => {
         finished: true,
       })
     ).toBe("keep");
+  });
+
+  it("后台任务结算帧属于会话控制帧，不参与主 run 路由", () => {
+    expect(isSessionControlPackage("background_task_settled")).toBe(true);
   });
 
   it("后台父卡刷新：流在飞不轮询，收口后有 running 后台卡才轮询", () => {

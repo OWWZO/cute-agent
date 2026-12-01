@@ -3,6 +3,9 @@ import { describe, expect, it } from "vitest";
 import type { ConversationReplayFrame } from "@/services/agentConversation";
 import { resolveTaskToolStatus } from "@/components/Dialogue/tools/toolTaskAdapter";
 import { applyTimelineFrameToChat } from "./timelineFrameProjection";
+import { normalizeAgentUiEvent } from "./agentEventContract";
+import { canBecomeConclusion } from "./conclusionEligibility";
+import { resolveSubAgentDisplay } from "./subagent";
 
 function createChat(overrides: Partial<CHAT.ChatItem> = {}): CHAT.ChatItem {
   return {
@@ -103,7 +106,7 @@ describe("旧历史帧的失败态兜底", () => {
     expect(resolveTaskToolStatus(latestTool(chat))).toBe("error");
   });
 
-  it("itemStatus=CANCELLED 映射为 cancelled，不误判成失败", () => {
+  it("itemStatus=CANCELLED 是取消终态，不能显示成成功", () => {
     const chat = createChat();
 
     applyTimelineFrameToChat(
@@ -116,11 +119,52 @@ describe("旧历史帧的失败态兜底", () => {
     const task = latestTool(chat);
     // buildTaskFromEventData 会把 resultMap 平铺到 task 顶层，状态以顶层为准。
     expect(taskStatus(task)).toBe("cancelled");
-    expect(resolveTaskToolStatus(task)).toBe("ok");
+    expect(resolveTaskToolStatus(task)).toBe("error");
+  });
+
+  it("itemStatus=COMPLETED 且 payload 无 status 时，卡片按成功收口", () => {
+    const chat = createChat();
+
+    applyTimelineFrameToChat(
+      chat,
+      frame({ itemStatus: "COMPLETED" }),
+      legacyToolEventData(),
+      options
+    );
+
+    expect(taskStatus(latestTool(chat))).toBe("success");
+    expect(resolveTaskToolStatus(latestTool(chat))).toBe("ok");
   });
 });
 
 describe("兜底不越权", () => {
+  it("内部 LLM 事件即使 messageType=result 也不写结论", () => {
+    const chat = createChat();
+    const event = {
+      taskId: "t1",
+      messageType: "task",
+      messageId: "internal-1",
+      resultMap: {
+        messageType: "result",
+        result: "WebFetch 内部提取结果",
+        semanticRole: "TOOL_INTERNAL_LLM",
+        visibility: "INTERNAL",
+        producerToolCallId: "fetch-call-1",
+        conclusionEligible: false,
+      },
+    } as unknown as MESSAGE.EventData;
+
+    applyTimelineFrameToChat(
+      chat,
+      frame({ itemId: "run:r1:final", eventType: "run.completed" }),
+      event,
+      options
+    );
+
+    expect(chat.conclusion).toBeUndefined();
+    expect(canBecomeConclusion(normalizeAgentUiEvent({ eventData: event }))).toBe(false);
+  });
+
   it("payload 已有 status 时以 payload 为准，不被帧状态覆盖", () => {
     const chat = createChat();
 
@@ -161,5 +205,37 @@ describe("兜底不越权", () => {
     );
 
     expect(taskStatus(latestTool(chat))).toBeFalsy();
+  });
+});
+
+describe("回放帧身份写回", () => {
+  it("replay frame 的顶层身份会写回可点击的 Agent 卡", () => {
+    const chat = createChat();
+    const eventData = {
+      messageType: "task",
+      messageId: "m1",
+      resultMap: {
+        messageType: "tool_call",
+        toolName: "Agent",
+        toolCallId: "call-1",
+        input: { description: "二级任务", subagent_type: "Explore" },
+        resultMap: {},
+      },
+      childSessionId: "sub-agent-2",
+      childRequestId: "child-req-2",
+    } as unknown as MESSAGE.EventData;
+
+    applyTimelineFrameToChat(
+      chat,
+      frame({ itemId: "tool:call-1" }),
+      eventData,
+      options
+    );
+
+    const task = latestTool(chat);
+    expect(resolveSubAgentDisplay(task)).toMatchObject({
+      childSessionId: "sub-agent-2",
+      childRequestId: "child-req-2",
+    });
   });
 });

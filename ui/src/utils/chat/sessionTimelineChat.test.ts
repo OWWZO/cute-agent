@@ -61,6 +61,41 @@ function source(
   return { items, status, loaded: true };
 }
 
+function internalStream(): MESSAGE.EventData {
+  return eventData({
+    messageType: "agent_stream",
+    result: "WebFetch 内部提取结果",
+    taskSummary: "WebFetch 内部提取结果",
+    semanticRole: "TOOL_INTERNAL_LLM",
+    visibility: "INTERNAL",
+    producerToolCallId: "fetch-call-1",
+    conclusionEligible: false,
+  });
+}
+
+function explicitFinal(result: string): MESSAGE.EventData {
+  return eventData({
+    messageType: "result",
+    result,
+    taskSummary: result,
+    semanticRole: "ASSISTANT_FINAL",
+    visibility: "USER_VISIBLE",
+    conclusionEligible: true,
+  });
+}
+
+function internalResult(): MESSAGE.EventData {
+  return eventData({
+    messageType: "result",
+    result: "WebFetch 内部提取结果",
+    taskSummary: "WebFetch 内部提取结果",
+    semanticRole: "TOOL_INTERNAL_LLM",
+    visibility: "INTERNAL",
+    producerToolCallId: "fetch-call-1",
+    conclusionEligible: false,
+  });
+}
+
 function history(runs: ConversationRunSummary[]): ConversationHistoryPage {
   return {
     sessionId: "sub-1",
@@ -102,6 +137,110 @@ function findTask(chat: CHAT.ChatItem, toolCallId: string): CHAT.Task | undefine
 }
 
 describe("sessionTimelineChat", () => {
+  it("后台唤醒 run 在历史和 pending 投影里都保持独立 wake 轮", () => {
+    const historyRuns = [
+      { ...run("req-1", "SUCCESS"), runKind: "user" as const },
+      {
+        ...run("wake-1", "RUNNING"),
+        queryPreview: "后台任务已完成，正在继续处理",
+        runKind: "background_wake" as const,
+      },
+    ];
+    const rounds = buildSessionTimelineRounds({ sessionId: "session-1", history: history(historyRuns) });
+
+    expect(rounds).toHaveLength(2);
+    expect(rounds[0].backgroundWake).toBeUndefined();
+    expect(rounds[0].conclusion).toBeUndefined();
+    expect(rounds[1].backgroundWake).toBe(true);
+    expect(rounds[1].query).toBe("后台任务已完成，正在继续处理");
+
+    const pendingRounds = buildSessionTimelineRounds({
+      sessionId: "session-1",
+      history: history([historyRuns[0]]),
+      pendingRun: {
+        requestId: "wake-1",
+        query: "后台任务已完成，正在继续处理",
+        backgroundWake: true,
+      },
+    });
+
+    expect(pendingRounds).toHaveLength(2);
+    expect(pendingRounds[1].backgroundWake).toBe(true);
+    expect(pendingRounds[1].requestId).toBe("wake-1");
+  });
+
+  it.each(["main-1", "sub-1"])(
+    "WebFetch 内部模型输出不在 %s 预览里成为最终回复",
+    (sessionId) => {
+      const chat = buildSessionTimelineChat({
+        sessionId,
+        run: run("r1", "RUNNING"),
+        source: source([
+          item("llm:1", internalStream(), {
+            kind: "ASSISTANT_MESSAGE",
+            phase: "INTERMEDIATE",
+          }),
+        ], "RUNNING"),
+      });
+
+      expect(chat.conclusion).toBeUndefined();
+    }
+  );
+
+  it("explicit final 会成为最终回复", () => {
+    const chat = buildSessionTimelineChat({
+      sessionId: "main-1",
+      run: run("r1", "SUCCESS"),
+      source: source([
+        item("run:r1:final", explicitFinal("正式最终答复"), {
+          kind: "ASSISTANT_MESSAGE",
+          phase: "FINAL",
+          eventType: "run.completed",
+        }),
+      ], "SUCCESS"),
+    });
+
+    expect(chat.conclusion?.result).toBe("正式最终答复");
+  });
+
+  it("WebFetch 内部事件即使伪装成 result 也不进入结论", () => {
+    const chat = buildSessionTimelineChat({
+      sessionId: "main-1",
+      run: run("r1", "SUCCESS"),
+      source: source([
+        item("llm:1", internalResult(), {
+          kind: "ASSISTANT_MESSAGE",
+          phase: "FINAL",
+          eventType: "run.completed",
+        }),
+      ], "SUCCESS"),
+    });
+
+    expect(chat.conclusion).toBeUndefined();
+  });
+
+  it("普通 agent_stream 仍能恢复已停止运行的正文", () => {
+    const stream = eventData({
+      messageType: "agent_stream",
+      result: "停止前已经生成的内容",
+      taskSummary: "停止前已经生成的内容",
+      moreRounds: false,
+      isFinal: true,
+    });
+    const chat = buildSessionTimelineChat({
+      sessionId: "sub-1",
+      run: run("r1", "STOPPED"),
+      source: source([
+        item("llm:1", stream, {
+          kind: "ASSISTANT_MESSAGE",
+          phase: "INTERMEDIATE",
+        }),
+      ], "STOPPED"),
+    });
+
+    expect(chat.conclusion?.result).toBe("停止前已经生成的内容");
+  });
+
   it("only run-final owns the conclusion", () => {
     const internal = eventData({
       messageType: "result",
@@ -195,7 +334,7 @@ describe("sessionTimelineChat", () => {
       result: "写入完成",
     });
     const chat = buildSessionTimelineChat({
-      sessionId: "sub-1",
+      sessionId: "sub_1",
       run: run(),
       source: source([item("tool:call-1", tool, { kind: "TOOL_CALL" })]),
     });
@@ -368,7 +507,7 @@ describe("sessionTimelineChat", () => {
       ...run("r1", "RUNNING"),
       sessionId: "main-1",
       query: "主 Agent 问题",
-      contextUsage: { max: 1000, promptTokens: 120 },
+      contextUsage: { max: 1000, promptTokens: 120, sys: 20, tools: 30, history: 60 },
       tip: "运行中",
       tasks: [[{
         id: "stale",
@@ -391,7 +530,13 @@ describe("sessionTimelineChat", () => {
     );
 
     expect(projected.sessionId).toBe("main-1");
-    expect(projected.contextUsage?.promptTokens).toBe(120);
+    expect(projected.contextUsage).toEqual({
+      max: 1000,
+      promptTokens: 120,
+      sys: 20,
+      tools: 30,
+      history: 60,
+    });
     expect(projected.conclusion?.result).toBe("主 Agent 最终答复");
     expect(JSON.stringify(projected.tasks)).not.toContain("\"stale\"");
   });
@@ -434,6 +579,58 @@ describe("sessionTimelineChat", () => {
     );
 
     expect(projected.conclusion?.result).toBe("控制流已经拿到的终答");
+  });
+
+  it("子会话重投影不会把带父链的子事件丢掉", () => {
+    const childTool = eventData({
+      messageType: "tool_result",
+      toolName: "workspace_write",
+      toolCallId: "child-call-1",
+      status: "success",
+      result: "已写入 demo/hello.html",
+      parentToolUseId: "parent-agent-call",
+      childSessionId: "sub_1",
+    });
+    const childSource = source([
+      item("tool:child-call-1", childTool, { kind: "TOOL_CALL" }),
+    ]);
+    const childChat = buildSessionTimelineChat({
+      sessionId: "sub_1",
+      run: run("child-run", "SUCCESS"),
+      source: childSource,
+    });
+
+    expect(findTask(childChat, "child-call-1")).toBeTruthy();
+
+    const projected = projectChatWithTimelineSource(childChat, childSource);
+
+    expect(findTask(projected, "child-call-1")).toBeTruthy();
+  });
+
+  it("父回放工具结果里的 childSessionId 会进入 Agent 卡", () => {
+    const agentTool = eventData({
+      messageType: "tool_result",
+      toolName: "Agent",
+      toolCallId: "agent-call-1",
+      status: "success",
+      result: "子 Agent 已完成",
+      subAgentId: "agent-1",
+      subAgentType: "general-purpose",
+      childSessionId: "sub_1",
+      childRequestId: "sub:1",
+    });
+    const chat = buildSessionTimelineChat({
+      sessionId: "session-1",
+      run: run("r1", "SUCCESS"),
+      source: source([
+        item("tool:agent-call-1", agentTool, { kind: "TOOL_CALL" }),
+      ]),
+    });
+
+    const card = findTask(chat, "agent-call-1");
+
+    expect(card?.resultMap?.childSessionId).toBe("sub_1");
+    expect(card?.resultMap?.childRequestId).toBe("sub:1");
   });
 
   it("projects a stopped run from its partial assistant stream", () => {

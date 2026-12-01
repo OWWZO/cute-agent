@@ -97,7 +97,6 @@ describe("buildNavigatorItems", () => {
     ]);
     expect(items[0].assistantPreview).toBe("已经改好了");
     expect(items[1].assistantPreview).toBe(ASSISTANT_RUNNING_PREVIEW);
-    expect(items[1].isRunning).toBe(true);
     expect(items[2].assistantPreview).toBe("");
   });
 

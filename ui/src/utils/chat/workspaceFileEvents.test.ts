@@ -43,6 +43,24 @@ describe("workspace file events", () => {
     expect(readWorkspaceFileEvent(fileEvent(true))?.workspaceOnly).toBe(true);
   });
 
+  it("reads root-session bus frames with flat eventData", () => {
+    const event = readWorkspaceFileEvent({
+      messageType: "file",
+      workspaceOnly: true,
+      rootSessionId: "root-1",
+      fileInfo: [
+        {
+          fileName: "nested/result.md",
+          relativePath: "nested/result.md",
+          domainUrl: "https://preview.example/nested/result.md",
+        },
+      ],
+    } as unknown as MESSAGE.EventData);
+
+    expect(event?.rootSessionId).toBe("root-1");
+    expect(event?.files[0].relativePath).toBe("nested/result.md");
+  });
+
   it("upserts repeated writes by relative path", () => {
     const first = readWorkspaceFileEvent(fileEvent())!.files;
     const updated = {

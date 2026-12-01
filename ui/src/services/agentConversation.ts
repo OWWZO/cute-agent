@@ -33,6 +33,10 @@ export interface ConversationSessionItem {
   sessionId: string;
   title: string;
   status: string;
+  /** 最近一轮 run 的错误码；会话树用它区分 SERVER_RESTART / USER_STOP 等终态原因。 */
+  latestErrorCode?: string | null;
+  /** 最近一轮 LLM invocation 的失败阶段。 */
+  latestFailureStage?: string | null;
   /** conversation / subagent；会话树据此区分根与子节点 */
   sessionKind?: string | null;
   /** 父会话 ID；根会话为空 */
@@ -93,6 +97,9 @@ export interface ConversationReplayFrame {
 }
 
 export interface ConversationContextUsage {
+  sys?: number;
+  tools?: number;
+  history?: number;
   max: number;
   promptTokens?: number;
 }
@@ -100,6 +107,7 @@ export interface ConversationContextUsage {
 export interface ConversationRunSummary {
   requestId: string;
   status: string;
+  runKind?: "user" | "background_wake";
   queryPreview?: string;
   finalSummaryPreview?: string;
   finalSummaryText?: string;
@@ -120,6 +128,7 @@ export interface ConversationRunReplay {
   sessionId?: string;
   entryAgent?: string;
   status: string;
+  runKind?: "user" | "background_wake";
   queryText?: string;
   finalSummaryText?: string;
   llmCallCount?: number;
@@ -287,7 +296,9 @@ export const conversationHistoryApi = {
     ) as unknown as Promise<ConversationHistoryPage>,
   getSessionFiles: (sessionId: string) =>
     api.get<ConversationSessionFile[]>(
-      `${CONVERSATION_API_PREFIX}/sessions/${encodeURIComponent(sessionId)}/files`
+      `${CONVERSATION_API_PREFIX}/sessions/${encodeURIComponent(sessionId)}/files`,
+      undefined,
+      { silent: true }
     ) as unknown as Promise<ConversationSessionFile[]>,
   /**
    * 会话树：给树中任一节点，返回「根 + 全部后代」的扁平列表。

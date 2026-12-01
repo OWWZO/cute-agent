@@ -1,26 +1,18 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   BotIcon,
-  ChevronRightIcon,
-  EllipsisIcon,
+  GitBranchIcon,
   Minimize2Icon,
+  PanelRightIcon,
 } from "lucide-react";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
 import {
   collectSubAgentRoster,
   resolveRosterAgentTool,
-  selectEndedSubAgents,
-  selectRunningSubAgents,
   type SubAgentRosterItem,
 } from "@/utils/chat/subAgentRoster";
 import {
-  AGENTS_PANEL_VARIANT_LABELS,
-  formatSubAgentElapsed,
+  resolveSubAgentTimingLabel,
   useNowTicker,
   type AgentsPanelVariant,
 } from "./subAgentsModel";
@@ -46,11 +38,13 @@ function AgentRow({
   now,
   onOpen,
 }: {
-  item: SubAgentRosterItem & { startedAtMs: number };
+  item: SubAgentRosterItem;
   now: number;
   onOpen: (item: SubAgentRosterItem) => void;
 }) {
-  const elapsedLabel = formatSubAgentElapsed(Math.max(0, now - item.startedAtMs));
+  const running = item.state === "run";
+  const failed = item.state === "fail";
+  const elapsedLabel = resolveSubAgentTimingLabel(item, now);
 
   return (
     <button
@@ -58,10 +52,37 @@ function AgentRow({
       className="flex w-full items-start gap-2 rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-hover"
       onClick={() => onOpen(item)}
       data-testid="sub-agent-row"
+      data-state={item.state}
     >
-      <BotIcon className="mt-0.5 size-4 shrink-0 text-foreground-subtle" />
+      <span
+        className={cn(
+          "mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full",
+          running && "bg-[var(--status-running-bg)]",
+          item.state === "done" && "bg-[var(--status-success-bg)]",
+          failed && "bg-[var(--status-failed-bg)]"
+        )}
+        aria-hidden="true"
+      >
+        <span
+          className={cn(
+            "size-1.5 rounded-full",
+            running && "bg-[var(--status-running-text)]",
+            item.state === "done" && "bg-[var(--status-success-text)]",
+            failed && "bg-[var(--status-failed-text)]"
+          )}
+        />
+      </span>
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <span className="line-clamp-2 text-ui-base leading-5 text-foreground">
+        <span
+          className={cn(
+            "line-clamp-2 text-ui-base leading-5",
+            item.state === "done"
+              ? "text-[var(--status-success-text)]"
+              : failed
+                ? "text-[var(--status-failed-text)]"
+                : "text-foreground"
+          )}
+        >
           {item.name}
         </span>
         <span className="text-ui-xs leading-4 tabular-nums text-foreground-subtle">
@@ -73,19 +94,11 @@ function AgentRow({
 }
 
 /**
- * 右上角「智能体」浮动面板（移植 ZCode `ConversationStatusPanel` 的 Subagent 部分）。
+ * 聊天头部的智能体入口。
  *
- * 三种形态（variant）：
- * - `auto`：视口 ≥1280px 时展开为面板，窄屏收成胶囊（与 ZCode 一致）
- * - `panel`：展开面板（点头条胶囊 / 输入框徽标都是切到这个态）
- * - `mini`：收起为胶囊
- *
- * **同步与后台子 Agent 同列**（名册来自 `collectSubAgentRoster`，不再只收 run_in_background）：
- * 正文只放**运行中**条目（回答「现在有谁在跑」），已结束的收进页脚一行
- * 「已结束 N」，点开右侧工作区的「子智能体目录」tab —— 与 ZCode 同构，
- * 避免面板被历史条目撑长。
- *
- * 不移植 ZCode 的「停止」按钮 —— 子 Agent 停止走 TaskStop 工具 / 父回合停止。
+ * 胶囊保留运行状态；展开面板后所有子智能体按名册顺序并列展示，
+ * 不再把已结束条目藏进页脚。完成态只改颜色，运行中沿用既有计时展示。
+ * 新增的会话树按钮直接打开右侧工作区目录，不依赖是否有已结束子 Agent。
  */
 const SubAgentsPanel = memo(function SubAgentsPanel({
   chat,
@@ -112,36 +125,27 @@ const SubAgentsPanel = memo(function SubAgentsPanel({
     }
     return collectSubAgentRoster(rosterChats, chat);
   }, [chats, chat]);
-  const runningItems = useMemo(() => selectRunningSubAgents(items), [items]);
-  const endedItems = useMemo(() => selectEndedSubAgents(items), [items]);
-  const hasRunning = runningItems.length > 0;
-  const now = useNowTicker(hasRunning);
-  const [menuOpen, setMenuOpen] = useState(false);
-  // startedAtMs 缺失时（旧事件没有 timing）：首次见到的时间兜底，保证计时单调
+  const runningCount = items.filter((item) => item.state === "run").length;
+  const now = useNowTicker(runningCount > 0);
   const fallbackStartedAtRef = useRef(new Map<string, number>());
   const resolvedItems = useMemo(
     () =>
-      runningItems.map((item) => {
-        let startedAtMs = item.startedAtMs;
-        if (startedAtMs == null) {
-          startedAtMs = fallbackStartedAtRef.current.get(item.id);
-          if (startedAtMs == null) {
-            startedAtMs = Date.now();
-            fallbackStartedAtRef.current.set(item.id, startedAtMs);
-          }
+      items.map((item) => {
+        if (item.startedAtMs != null || item.state !== "run") {
+          return item;
         }
-        return {
-          ...item,
-          startedAtMs,
-        };
+        let startedAtMs = fallbackStartedAtRef.current.get(item.id);
+        if (startedAtMs == null) {
+          startedAtMs = Date.now();
+          fallbackStartedAtRef.current.set(item.id, startedAtMs);
+        }
+        return { ...item, startedAtMs };
       }),
-    [runningItems]
+    [items]
   );
 
   const expanded = variant === "panel" || (variant === "auto" && isWide);
-  const countLabel = hasRunning
-    ? `${runningItems.length} 运行`
-    : `${items.length} 个智能体`;
+  const countLabel = runningCount > 0 ? `${runningCount} 运行` : `${items.length} 个智能体`;
 
   const handleOpen = useCallback(
     (item: SubAgentRosterItem) => {
@@ -157,14 +161,13 @@ const SubAgentsPanel = memo(function SubAgentsPanel({
     return null;
   }
 
-  // 入口固定在聊天头部、与文件夹按钮并列；面板向下浮出，不再常驻遮挡消息。
   return (
-    <div className="relative">
+    <div className="relative flex items-center gap-1">
       <button
         type="button"
         className={cn(
           "flex h-8 items-center gap-1.5 rounded-full px-2.5 text-ui-base font-medium transition-colors hover:bg-hover",
-          hasRunning ? "text-foreground" : "text-foreground-subtle"
+          runningCount > 0 ? "text-foreground" : "text-foreground-subtle"
         )}
         onClick={() => onVariantChange(expanded ? "mini" : "panel")}
         aria-label={`智能体 · ${countLabel}`}
@@ -173,6 +176,17 @@ const SubAgentsPanel = memo(function SubAgentsPanel({
       >
         <BotIcon className="size-4 shrink-0" />
         <span className="tabular-nums">{countLabel}</span>
+      </button>
+
+      <button
+        type="button"
+        className="flex h-8 w-8 items-center justify-center rounded-full text-foreground-subtle transition-colors hover:bg-hover hover:text-foreground"
+        title="展开会话树"
+        aria-label="展开会话树"
+        data-testid="sub-agents-tree-button"
+        onClick={onOpenDirectory}
+      >
+        <GitBranchIcon className="size-4" />
       </button>
 
       {expanded ? (
@@ -187,42 +201,15 @@ const SubAgentsPanel = memo(function SubAgentsPanel({
             <span className="shrink-0 text-ui-base font-semibold text-foreground-subtle tabular-nums">
               {countLabel}
             </span>
-            <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
-              <DropdownMenuTrigger asChild>
-                <button
-                  type="button"
-                  className="flex size-7 items-center justify-center rounded-md text-foreground-subtle transition-colors hover:bg-hover hover:text-foreground"
-                  aria-label="智能体面板显示模式"
-                >
-                  <EllipsisIcon className="size-4" />
-                </button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent
-                align="end"
-                side="bottom"
-                sideOffset={6}
-                className="w-[132px] rounded-lg border border-popover-border bg-popover p-1 shadow-md"
-              >
-                {(["auto", "panel", "mini"] as AgentsPanelVariant[]).map((key) => (
-                  <button
-                    key={key}
-                    type="button"
-                    className={cn(
-                      "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-ui-base transition-colors",
-                      variant === key
-                        ? "bg-menu-hover text-foreground"
-                        : "text-foreground-subtle hover:bg-menu-hover hover:text-foreground"
-                    )}
-                    onClick={() => {
-                      onVariantChange(key);
-                      setMenuOpen(false);
-                    }}
-                  >
-                    {AGENTS_PANEL_VARIANT_LABELS[key]}
-                  </button>
-                ))}
-              </DropdownMenuContent>
-            </DropdownMenu>
+            <button
+              type="button"
+              className="flex size-7 items-center justify-center rounded-md text-foreground-subtle transition-colors hover:bg-hover hover:text-foreground"
+              aria-label="在右侧打开会话树"
+              title="在右侧打开会话树"
+              onClick={onOpenDirectory}
+            >
+              <PanelRightIcon className="size-4" />
+            </button>
             <button
               type="button"
               className="flex size-7 items-center justify-center rounded-md text-foreground-subtle transition-colors hover:bg-hover hover:text-foreground"
@@ -233,32 +220,11 @@ const SubAgentsPanel = memo(function SubAgentsPanel({
             </button>
           </div>
 
-          {resolvedItems.length > 0 ? (
-            <div className="flex max-h-[min(50vh,360px)] flex-col gap-0.5 overflow-y-auto px-1.5 pb-1">
-              {resolvedItems.map((item) => (
-                <AgentRow key={item.id} item={item} now={now} onOpen={handleOpen} />
-              ))}
-            </div>
-          ) : null}
-
-          {endedItems.length > 0 ? (
-            <div className="px-1.5 pb-2 pt-0.5">
-              <button
-                type="button"
-                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-hover"
-                onClick={onOpenDirectory}
-                data-testid="sub-agents-ended-row"
-              >
-                <span className="min-w-0 flex-1 truncate text-ui-base text-foreground-subtle">
-                  已结束
-                </span>
-                <span className="shrink-0 text-ui-base tabular-nums text-foreground-subtle">
-                  {endedItems.length}
-                </span>
-                <ChevronRightIcon className="size-4 shrink-0 text-foreground-subtlest" />
-              </button>
-            </div>
-          ) : null}
+          <div className="flex max-h-[min(50vh,360px)] flex-col gap-0.5 overflow-y-auto px-1.5 pb-2">
+            {resolvedItems.map((item) => (
+              <AgentRow key={item.id} item={item} now={now} onOpen={handleOpen} />
+            ))}
+          </div>
         </div>
       ) : null}
     </div>

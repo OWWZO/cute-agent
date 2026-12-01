@@ -71,6 +71,110 @@ function readResultMapLayers(task?: Record<string, unknown>) {
   return layers;
 }
 
+/**
+ * 工具状态的生命周期序：越大越靠后。
+ * 多层 resultMap 里外层已终态、内层仍残留 running 时，必须让终态赢。
+ */
+const TOOL_STATUS_RANK: Record<string, number> = {
+  streaming: 1,
+  preparing: 1,
+  running: 2,
+  success: 3,
+  failed: 3,
+  error: 3,
+  timeout: 3,
+  timed_out: 3,
+  cancelled: 3,
+  canceled: 3,
+  stopped: 3,
+  completed: 3,
+  done: 3,
+  answered: 3,
+  decided: 3,
+  lost: 3,
+};
+
+/** 工具卡已经结束的状态；与 TOOL_STATUS_RANK 的终态保持一致。 */
+export const TERMINAL_TOOL_STATUSES = new Set([
+  "success",
+  "failed",
+  "error",
+  "timeout",
+  "timed_out",
+  "cancelled",
+  "canceled",
+  "stopped",
+  "completed",
+  "done",
+  "answered",
+  "decided",
+  "lost",
+]);
+
+export function toolStatusRank(status?: string): number {
+  const key = String(status || "").toLowerCase();
+  // hasOwn 而非直接下标：status 是后端传来的字符串，"constructor" 这类键
+  // 会命中原型属性并返回 Object 构造函数，比较结果全错。
+  return Object.hasOwn(TOOL_STATUS_RANK, key) ? TOOL_STATUS_RANK[key] : 0;
+}
+
+export function isTerminalToolStatus(status?: string): boolean {
+  return TERMINAL_TOOL_STATUSES.has(String(status || "").toLowerCase());
+}
+
+/**
+ * 跨多层 resultMap 取生命周期最靠后的 status。
+ *
+ * `resolveTaskResultMap` 是「内层覆盖外层」的渲染视图：外层的 success 会被
+ * 内层残留的 running 盖掉。工具是否还在执行必须按 rank 取最高，否则已完成的
+ * 卡片会一直挂着运行态扫光。
+ */
+export function resolveEffectiveToolStatus(
+  task?: Partial<MESSAGE.Task> | Partial<CHAT.Task> | Record<string, unknown>
+): string {
+  if (!task) {
+    return "";
+  }
+  const record = task as Record<string, unknown>;
+  let best = "";
+  let bestRank = -1;
+  const consider = (value: unknown) => {
+    if (typeof value !== "string" || !value.trim()) {
+      return;
+    }
+    const status = value.trim().toLowerCase();
+    const rank = toolStatusRank(status);
+    if (rank > bestRank) {
+      best = status;
+      bestRank = rank;
+    }
+  };
+  readResultMapLayers(record).forEach((layer) => consider(layer.status));
+  consider(record.status);
+  return best;
+}
+
+/** finish / isFinal 出现在任意一层都算终态。 */
+export function isTaskToolFinal(
+  task?: Partial<MESSAGE.Task> | Partial<CHAT.Task> | Record<string, unknown>
+): boolean {
+  if (!task) {
+    return false;
+  }
+  const record = task as Record<string, unknown>;
+  if (record.finish === true || record.isFinal === true) {
+    return true;
+  }
+  return readResultMapLayers(record).some((layer) => layer.isFinal === true);
+}
+
+/** 工具任务是否已经收口：终态标志或终态 status 任一成立。 */
+export function isTaskToolSettled(
+  task?: Partial<MESSAGE.Task> | Partial<CHAT.Task> | Record<string, unknown>
+): boolean {
+  return isTaskToolFinal(task) || isTerminalToolStatus(resolveEffectiveToolStatus(task));
+}
+
 /** 将任务的多层 resultMap 合并为 renderer 可直接读取的结果视图。 */
 export function resolveTaskResultMap(
   task?: Partial<MESSAGE.Task> | Partial<CHAT.Task> | Record<string, unknown>

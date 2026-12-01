@@ -69,7 +69,7 @@ describe("AgentSessionTree", () => {
     const html = renderToStaticMarkup(
       createElement(AgentSessionTree, { rows: [] })
     );
-    expect(html).toContain("暂无子智能体");
+    expect(html).toContain("暂无会话");
   });
 
   it("按会话树渲染，只让当前子树保持正常亮度", () => {

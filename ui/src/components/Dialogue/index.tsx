@@ -275,7 +275,7 @@ const DialogueComponent: FC<Props> = (props) => {
 
       {/* 后台任务唤醒轮独立成轮：没有用户提问，只标注来源与继续处理状态 */}
       {chat.backgroundWake ? (
-        <div className="mt-5 flex items-center gap-2 text-sm text-muted-foreground">
+        <div className="mt-10 flex items-center gap-2 text-sm text-muted-foreground">
           <Sparkles className="size-4" aria-hidden="true" />
           <span>
             {chat.loading ? "后台任务已完成，正在继续处理" : "后台任务已完成"}

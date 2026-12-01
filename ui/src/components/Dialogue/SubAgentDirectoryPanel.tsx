@@ -4,12 +4,13 @@ import { RefreshCw } from "lucide-react";
 import { AgentTreeCanvas } from "@/components/agentTree/AgentTreeCanvas";
 import { layoutAgentTree } from "@/components/agentTree/agentTreeLayout";
 import { cn } from "@/lib/utils";
+import { subscribeSessionRunSubmitted } from "@/events/sessionEvents";
 import { conversationHistoryApi } from "@/services/agentConversation";
 import type { ConversationSessionItem } from "@/services/agentConversation";
 import { buildSessionTree, type SessionTreeNode } from "@/utils/sessionTree";
 
 /**
- * 右侧工作区「子智能体目录」tab。
+ * 右侧工作区「会话树」tab。
  *
  * 数据源与左侧 Agent 树相同：`GET /sessions/{sessionId}/tree` 返回
  * 「根 + 全部后代」的会话树。这里直接复用同一套自上而下的多叉树画布；
@@ -89,7 +90,7 @@ export const AgentSessionTree = memo(function AgentSessionTree({
   );
 
   if (!tree || !layout) {
-    return <div className="kimi-detail-panel-empty">暂无子智能体</div>;
+    return <div className="kimi-detail-panel-empty">暂无会话</div>;
   }
 
   return (
@@ -123,6 +124,10 @@ export const SubAgentDirectoryPanel = memo(function SubAgentDirectoryPanel({
   });
   const [reloadToken, setReloadToken] = useState(0);
 
+  useEffect(() => subscribeSessionRunSubmitted(() => {
+    setReloadToken((token) => token + 1);
+  }), []);
+
   useEffect(() => {
     if (!sessionId) {
       setState({ loading: false, error: null, rows: [] });
@@ -155,7 +160,7 @@ export const SubAgentDirectoryPanel = memo(function SubAgentDirectoryPanel({
     <div className="flex h-full min-h-0 flex-col overflow-hidden">
       <div className="flex h-10 shrink-0 items-center justify-between gap-2 px-3">
         <div className="text-ui-base font-medium text-foreground">
-          子智能体目录
+          会话树
         </div>
         <button
           type="button"

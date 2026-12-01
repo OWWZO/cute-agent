@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils";
 import type { ConversationSessionItem } from "@/services/agentConversation";
 import {
   isActiveSessionStatus,
-  sessionStatusLabel,
+  runDisplayStatus,
   sessionStatusTone,
 } from "@/utils/sessionStatus";
 
@@ -99,7 +99,11 @@ function AgentTreeNode({
       <span className="mt-1 flex min-w-0 items-center gap-1.5 text-ui-xs text-[var(--chat-text-muted)]">
         <span className={cn("inline-flex shrink-0 items-center gap-1", tone.text)}>
           <span className={cn("size-1.5 rounded-full", tone.dot)} />
-          {sessionStatusLabel(session.status)}
+          {runDisplayStatus(
+            session.status,
+            session.latestErrorCode,
+            session.latestFailureStage
+          )}
         </span>
         {session.subAgentType ? (
           <span className="truncate opacity-80">{session.subAgentType}</span>

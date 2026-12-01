@@ -8,6 +8,37 @@ export function sessionStatusLabel(status?: string | null) {
   return RUN_STATUS_LABELS[value as keyof typeof RUN_STATUS_LABELS] || value || "未知";
 }
 
+export function sessionDisplayLabel(status?: string | null, latestErrorCode?: string | null) {
+  if ((status || "").toUpperCase() === "STOPPED" && latestErrorCode === "SERVER_RESTART") {
+    return "服务重启中断";
+  }
+  return sessionStatusLabel(status);
+}
+
+export function runDisplayStatus(
+  status?: string | null,
+  latestErrorCode?: string | null,
+  latestFailureStage?: string | null
+) {
+  const runStatus = (status || "").toUpperCase();
+  if (runStatus === "STOPPED") {
+    if (latestErrorCode === "SERVER_RESTART") return "服务重启中断";
+    return RUN_STATUS_LABELS.STOPPED;
+  }
+  if (runStatus === "TIMEOUT") {
+    if (latestFailureStage === "BEFORE_FIRST_TOKEN") return "模型未响应";
+    if (latestFailureStage === "AFTER_FIRST_TOKEN") return "回复中断";
+    return RUN_STATUS_LABELS.TIMEOUT;
+  }
+  if (runStatus === "FAILED" && latestErrorCode === "SERVER_ERROR") {
+    return "模型服务错误";
+  }
+  if (runStatus === "SUCCESS" || runStatus === "COMPLETED") {
+    return RUN_STATUS_LABELS.COMPLETED;
+  }
+  return sessionStatusLabel(status);
+}
+
 export function isActiveSessionStatus(status?: string | null) {
   const value = (status || "").toUpperCase();
   return value === "RUNNING" || value === "PROCESSING";

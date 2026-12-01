@@ -138,6 +138,8 @@ export type TaskReviewDimension = {
   diagnosticRefs?: string[];
   reason: string;
   evidence?: TaskReviewEvidence[];
+  evidenceValid?: boolean;
+  evidenceErrors?: string[];
 };
 
 export type TaskReviewFailureLayer =
@@ -283,7 +285,7 @@ export type TaskReviewNarrative = {
 };
 
 export type TaskReviewQuality = {
-  status: "pending" | "running" | "verified" | "unverified" | "failed" | string;
+  status: "pending" | "running" | "verified" | "partially_verified" | "unverified" | "failed" | string;
   summary?: string;
   confidence?: number;
   judgeModel?: string | null;

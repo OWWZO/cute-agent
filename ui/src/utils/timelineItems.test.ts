@@ -360,6 +360,24 @@ describe("timelineItems", () => {
     expect(frames[0].resultMap.eventData?.resultMap.result).toBe("完整正文");
   });
 
+  it("已完成的 agent_stream 没有 responseAll 时使用已合并正文", () => {
+    const frames = timelineItemsToReplayFrames([{
+      eventType: "item.completed",
+      itemId: "llm:1",
+      runId: "req-1",
+      itemStatus: "COMPLETED",
+      delta: "完整正文",
+      payload: {
+        eventData: eventData("task", {
+          messageType: "agent_stream",
+          result: "最后一帧增量",
+        }),
+      },
+    }]);
+
+    expect(frames[0].resultMap.eventData?.resultMap.result).toBe("完整正文");
+  });
+
   it("deep_search 的多个阶段快照在同一条工具项下不会互相覆盖", () => {
     const events = [
       eventData("task", {

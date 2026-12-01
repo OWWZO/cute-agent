@@ -27,8 +27,12 @@ describe("isContinuationRun", () => {
     expect(isContinuationRun(chat({ requestId: "resume_abc" }))).toBe(true);
   });
 
-  it("没有 query 的 run 兜底视为续跑", () => {
-    expect(isContinuationRun(chat({ query: "" }))).toBe(true);
+  it("只有显式 runKind=continuation 才视为续跑", () => {
+    expect(isContinuationRun(chat({ runKind: "continuation" }))).toBe(true);
+  });
+
+  it("没有 query 但来源未知的 run 不再猜成续跑", () => {
+    expect(isContinuationRun(chat({ query: "" }))).toBe(false);
   });
 
   it("后台唤醒 run 即使没有 query 也独立成轮", () => {
@@ -112,6 +116,19 @@ describe("groupChatsIntoTurns", () => {
     expect(turns.map((turn) => turn.key)).toEqual(["req-1", "wake-1"]);
     expect(turns[0].chats).toHaveLength(1);
     expect(turns[1].chats).toHaveLength(1);
+  });
+
+  it("空 query 且来源未知的 run 独立成轮，不能覆盖上一轮终答", () => {
+    const turns = groupChatsIntoTurns([
+      chat({
+        requestId: "req-1",
+        conclusion: { id: "first-done" } as never,
+      }),
+      chat({ requestId: "req-2", query: "", conclusion: { id: "second-done" } as never }),
+    ]);
+
+    expect(turns.map((turn) => turn.key)).toEqual(["req-1", "req-2"]);
+    expect(mergeTurnChats(turns[0]).conclusion).toEqual({ id: "first-done" });
   });
 });
 

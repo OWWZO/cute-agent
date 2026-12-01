@@ -359,7 +359,9 @@ export function resolveSubAgentDisplay(
   ) {
     status = "running";
   } else if (resultStatus === "success" || resultMap.isFinal || nested?.isFinal === true) {
-    status = parsed.content || observationText ? "completed" : "unknown";
+    // 终态事实已经成立：空输出也是完成，不能降级成 unknown，
+    // 否则详情面板会把正常结束的派发误判成「身份缺失」。
+    status = "completed";
   } else if (task?.messageType === "tool_call") {
     status = "running";
   }
@@ -375,13 +377,11 @@ export function resolveSubAgentDisplay(
       ? resultMap.subAgentElapsedMs
       : undefined;
 
-  // childSessionId 可能来自 observation 文本，也可能来自 resultMap（后台任务投影）
+  // 只认新协议的结构化身份字段；不再从 observation 文本猜 childSessionId/childRequestId。
   const childSessionId =
-    parsed.childSessionId ||
     asText(resultMap.childSessionId) ||
     asText(nested?.childSessionId);
   const childRequestId =
-    parsed.childRequestId ||
     asText(resultMap.childRequestId) ||
     asText(nested?.childRequestId);
 
@@ -409,6 +409,36 @@ export function resolveSubAgentDisplay(
     elapsedMs,
     summary,
   };
+}
+
+/**
+ * 派发在子会话创建前就被拒绝。
+ *
+ * 这类卡永远不会有 `childSessionId`，不能按「历史身份缺失」处理；它的事实是
+ * 「本次派发没有子会话」。判定只看终态错误文本里的启动前失败原因，不把
+ * 子 Agent 自己的业务失败或普通空输出算进来。
+ */
+export function isRejectedDispatch(
+  task?: Partial<CHAT.Task> | Partial<MESSAGE.Task>
+): boolean {
+  if (!task) {
+    return false;
+  }
+  const display = resolveSubAgentDisplay(task);
+  if (display.childSessionId || display.status === "running") {
+    return false;
+  }
+  const resultMap = resolveTaskResultMap(task) as Record<string, unknown>;
+  const evidence = [
+    display.errorMsg,
+    asText(resultMap.errorMsg),
+    resolveTaskToolResultText(task),
+  ]
+    .filter(Boolean)
+    .join("\n");
+  return /同时运行的子 Agent|子 Agent 并发|并发上限|工具池为空|prompt 不能为空|父 Agent 已停止|父 run 已取消|子 Agent 深度|嵌套深度|启动失败|SubAgentRunner 未注入|子会话身份落库失败/.test(
+    evidence
+  );
 }
 
 export function buildSubAgentAction(task: CHAT.Task) {

@@ -239,9 +239,9 @@ function withTimelineResponseText(item: AgentTimelineItem): MESSAGE.EventData | 
   if (!source) {
     return undefined;
   }
-  const text = item.responseAll || (
-    item.eventType === "item.delta" ? item.delta : undefined
-  );
+  // TimelineStore 已经把 live 增量/committed 快照合并成一份累计正文；
+  // 回放适配层只消费这份事实，不能因为 eventType 已收口就退回单帧快照。
+  const text = item.responseAll || item.delta || undefined;
   if (!text) {
     return source;
   }

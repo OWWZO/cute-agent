@@ -176,6 +176,14 @@ export function mergeRunReplayIntoConversation(
     runs: [],
   };
   const replayChat = hydrateRunReplay(detail, replay);
+  // 旧 replay 可能没有 runKind；若本端已经通过 run_wake 标记过这一轮，
+  // 合并时保留标记，避免刷新/补回放把唤醒轮重新并回上一轮。
+  const existingReplayChat = (conversation.chatList || []).find(
+    (chat) => chat.requestId === replay.requestId
+  );
+  if (existingReplayChat?.backgroundWake) {
+    replayChat.backgroundWake = true;
+  }
   const keepLiveRunningChat =
     normalizeRunStatus(replay.status) === "RUNNING"
       ? (conversation.chatList || []).find(
@@ -335,6 +343,145 @@ function mergeSummaryChatsByRequestId(
   return result;
 }
 
+/** 真实轨迹（不含仅由 summary 合成出来的 conclusion）。 */
+function hasTraceFacts(chat: CHAT.ChatItem): boolean {
+  const hasRenderableTask = (
+    task: CHAT.Task | MESSAGE.Task
+  ) => Boolean(
+    task.messageType
+      || task.messageId
+      || task.resultMap
+      || task.result
+      || task.taskSummary
+  );
+  return Boolean(
+    (chat.tasks || []).some(
+      (group) => Array.isArray(group) && group.some(hasRenderableTask)
+    )
+    || (chat.multiAgent?.tasks || []).some(
+      (group) => Array.isArray(group) && group.some(hasRenderableTask)
+    )
+    || Boolean(chat.multiAgent?.plan)
+    || hasText(chat.multiAgent?.plan_thought)
+    || chat.timeline?.length
+    || chat.response?.trim()
+    || chat.thought?.trim()
+  );
+}
+
+function hasChatTrace(chat: CHAT.ChatItem): boolean {
+  return hasTraceFacts(chat) || Boolean(chat.conclusion);
+}
+
+/**
+ * 将轻量会话摘要合并到本地会话时，只刷新 run 元数据，不覆盖已经收到的事实轨迹。
+ * 摘要接口不携带 tasks/timeline，不能用它替换实时或已回放的 ChatItem。
+ */
+export function mergeConversationSummaryPreservingTrace(
+  existing: CHAT.ConversationHistory,
+  summary: ConversationHistoryPage,
+  hydrated?: CHAT.ConversationHistory | null
+): CHAT.ConversationHistory {
+  if (
+    existing.sessionId
+    && summary.sessionId
+    && existing.sessionId !== summary.sessionId
+  ) {
+    return existing;
+  }
+  const existingByRequestId = new Map(
+    (existing.chatList || [])
+      .filter((chat) => chat.requestId)
+      .map((chat) => [chat.requestId, chat])
+  );
+  const hydratedByRequestId = new Map(
+    (hydrated?.chatList || [])
+      .filter((chat) => chat.requestId)
+      .map((chat) => [chat.requestId, chat])
+  );
+  const incoming = (summary.runs || []).map((run) =>
+    hydrateRunSummary(summary, run)
+  );
+  const seenRequestIds = new Set<string>();
+  const chatList: CHAT.ChatItem[] = [];
+
+  for (const summaryChat of incoming) {
+    const requestId = summaryChat.requestId;
+    const localChat = requestId ? existingByRequestId.get(requestId) : undefined;
+    const hydratedChat = requestId
+      ? hydratedByRequestId.get(requestId)
+      : undefined;
+    if (requestId) {
+      seenRequestIds.add(requestId);
+    }
+    // 只有「已加载回放」或「有真实事实轨迹」才值得保留本地对象。
+    // summary 合成的 conclusion 不算：它会让只用摘要拼出来的空壳
+    // 把已经加载好的回放挤掉。
+    const keepLocalTrace = Boolean(
+      localChat && (localChat.replayLoaded || hasTraceFacts(localChat))
+    );
+    if (
+      !localChat ||
+      (!keepLocalTrace && Boolean(hydratedChat && hasChatTrace(hydratedChat)))
+    ) {
+      chatList.push(
+        hydratedChat && hasChatTrace(hydratedChat) ? hydratedChat : summaryChat
+      );
+      continue;
+    }
+    const summaryStatus = String(summaryChat.metrics?.status || "").toUpperCase();
+    const summaryStillRunning = summaryStatus === "RUNNING";
+
+    chatList.push({
+      ...summaryChat,
+      ...localChat,
+      sessionId: summaryChat.sessionId || localChat.sessionId,
+      requestId: summaryChat.requestId || localChat.requestId,
+      query: localChat.query || summaryChat.query,
+      metrics: {
+        ...(summaryChat.metrics || {}),
+        ...(localChat.metrics || {}),
+        status: summaryChat.metrics?.status || localChat.metrics?.status,
+      },
+      loading: summaryStillRunning ? localChat.loading : summaryChat.loading,
+      // RUNNING -> 终态时必须同步 refresh 取消/提示语义，否则停止后的会话
+      // 会继续停在 STOPPED 阶段，或 WAITING_INPUT 的旧提示一直不消失。
+      forceStop: summaryStillRunning
+        ? localChat.forceStop
+        : summaryChat.forceStop ?? localChat.forceStop,
+      tip: summaryStillRunning ? localChat.tip : summaryChat.tip ?? localChat.tip,
+      replayLoaded: localChat.replayLoaded,
+      replayAvailable: localChat.replayAvailable ?? summaryChat.replayAvailable,
+      runDurationMs: localChat.runDurationMs ?? summaryChat.runDurationMs,
+      runTimingSource: localChat.runTimingSource ?? summaryChat.runTimingSource,
+    });
+  }
+
+  for (const localChat of existing.chatList || []) {
+    if (!localChat.requestId || seenRequestIds.has(localChat.requestId)) {
+      continue;
+    }
+    chatList.push(localChat);
+  }
+
+  return {
+    ...existing,
+    sessionId: summary.sessionId || existing.sessionId,
+    title: toConversationHistoryTitle(summary),
+    chatTitle: toConversationHistoryTitle(summary),
+    collaborationMode: normalizeCollaborationMode(summary.collaborationMode),
+    mainAgentKey: summary.mainAgentKey ?? existing.mainAgentKey,
+    sessionModel: summary.model ?? existing.sessionModel,
+    sessionThinking: summary.thinking ?? existing.sessionThinking,
+    sessionThinkingEffort: summary.thinkingEffort ?? existing.sessionThinkingEffort,
+    createdAt: toTimestamp(summary.startedAt, existing.createdAt),
+    updatedAt: toTimestamp(summary.lastActiveAt, existing.updatedAt),
+    chatList,
+    historyNextCursor: summary.nextCursor ?? null,
+    historyHasMore: summary.hasMore ?? Boolean(summary.nextCursor),
+  };
+}
+
 function hasReplayFrames(run: ConversationRunSummary | ConversationRunReplay) {
   return isRunReplay(run) && (
     (run.replayFrames?.length ?? 0) > 0
@@ -357,6 +504,7 @@ function toRunSummary(
   return {
     requestId: run.requestId,
     status: run.status,
+    runKind: run.runKind,
     queryPreview: run.queryText,
     finalSummaryPreview: run.finalSummaryText,
     finalSummaryText: run.finalSummaryText,

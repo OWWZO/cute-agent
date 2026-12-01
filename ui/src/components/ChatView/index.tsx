@@ -24,13 +24,18 @@ import { registerOpenUiSendMessageHandler } from "@/components/openui/openUiActi
 import ActionView, {
   type OpenAgentTabPayload,
   type OpenDesktopTabPayload,
+  type OpenSessionTabPayload,
   type OpenTaskTabPayload,
 } from "@/components/ActionView";
 import { readWorkspaceTabState } from "@/components/ActionView/workspaceTabStateCache";
+import { subscribeSessionRunSubmitted } from "@/events/sessionEvents";
 import { AgentDetailPanel } from "@/components/Dialogue/AgentDetailPanel";
+import { SessionTimelinePreview } from "@/components/Dialogue/SessionTimelinePreview";
+import { useSessionTimelineView } from "@/hooks/useSessionTimelineView";
 import {
   buildToolPreviewSource,
   type ToolPreviewIntent,
+  type OpenToolPreviewHandler,
   type ToolPreviewSource,
 } from "@/components/Dialogue/tools/toolPreviewSource";
 import { MoonSpinner } from "@/components/ui/MoonSpinner";
@@ -39,15 +44,24 @@ import { VirtualizedTurnList, type VirtualTurnPosition } from "./VirtualizedTurn
 import SubAgentsPanel from "./SubAgentsPanel";
 import type { AgentsPanelVariant } from "./subAgentsModel";
 import { collectSubAgentRoster } from "@/utils/chat/subAgentRoster";
-import { buildSessionAgentTask } from "@/utils/chat/sessionAgentTask";
 import type { ConversationSessionItem } from "@/services/agentConversation";
 import { resolveSubAgentDisplay } from "@/utils/chat/subagent";
+import {
+  buildAgentPreviewIdentity,
+  resolveAgentPreviewIdentity,
+} from "@/utils/chat/agentPreviewIdentity";
+import {
+  countRenderableSessionTrace,
+  hasRenderableSessionTrace,
+} from "@/utils/chat/sessionTrace";
 import { resolveTaskResultMap } from "@/utils/chat/toolCalls";
 import FilePreview from "@/components/ActionView/FilePreview";
 import { resolvePreviewTitle } from "@/components/ActionView/filePreviewModel";
 import type {
   WorkspaceAgentTab,
+  WorkspaceSessionTab,
   WorkspaceTaskTab,
+  AgentPreviewIdentity,
 } from "@/components/ActionView/workspaceFiles";
 import {
   findAgentTaskByToolCallId,
@@ -112,16 +126,13 @@ import {
   collectSessionFileTasks,
   collectWorkspaceFiles,
   buildSessionFileManifestTask,
-  findWorkspaceFileByPath,
   flattenTasksWithFiles,
+  resolveWorkspaceFileByPathWithRefresh,
 } from "@/components/ActionView/workspaceFiles";
 import { collectSessionArtifactFiles } from "@/utils/markdownArtifacts";
 import { getPrimaryTaskFile, getTaskFiles } from "@/utils/taskArtifacts";
 import type { PanelItemType } from "@/components/ActionPanel";
-import {
-  shouldObserveRunTimeline,
-  useRunTimeline,
-} from "@/hooks/useRunTimeline";
+import { useSessionTimeline } from "@/hooks/useSessionTimeline";
 import { projectChatWithTimelineSource } from "@/utils/chat/sessionTimelineChat";
 import { timelineItemsToReplayFrames } from "@/utils/timelineItems";
 import { isRunTimelineTerminal } from "@/utils/timeline/timelineStore";
@@ -188,10 +199,18 @@ type Props = {
     taskList: ReturnType<typeof collectSessionFileTasks>
   ) => void;
   sessionWorkspaceFiles?: CHAT.TFile[];
-  onEnsureSessionFiles?: () => void;
+  /**
+   * 强制刷新会话产物清单，并返回刷新后的文件列表。
+   *
+   * 后台子 Agent 的 `file` 事件中继到的是父 run 的流，父 run 收尾后浏览器已不再
+   * 读那条流，父会话内存目录里就没有它写出的文件；点开这类文件时必须等这次刷新
+   * 返回后再判定，否则会把「还没刷新」写成「文件不存在」。
+   */
+  onEnsureSessionFiles?: () => Promise<CHAT.TFile[] | undefined>;
   onRefreshSessionFiles?: () => void;
   onTurnSettled?: () => void;
   onWorkspaceFilesChanged?: (sessionId: string, files: CHAT.TFile[]) => void;
+  onWorkspaceFilesSync?: (sessionId: string) => void;
   onRequestRunReplay?: (requestId: string) => Promise<unknown> | void;
   onLoadMoreHistory?: () => Promise<void> | void;
   historyLoading?: boolean;
@@ -423,6 +442,105 @@ const LiveTaskTabView = memo(function LiveTaskTabView({
   );
 });
 
+type AgentPreviewSource = {
+  tool: CHAT.Task;
+  chat: CHAT.ChatItem;
+};
+
+/**
+ * 右侧 Agent tab 的唯一内容入口。
+ *
+ * tab 的身份来源可能是主会话，也可能是子会话面板里的孙 Agent 卡。后者不在
+ * 当前主会话的 chatList 里，必须按 `previewIdentity.sourceSessionId` 去读
+ * 对应会话的时间线；否则只能退回打开瞬间的快照，表现就是「历史身份缺失」。
+ */
+const AgentPreviewTab = memo(function AgentPreviewTab({
+  tab,
+  currentSource,
+  currentSessionId,
+  scrollScope,
+  sessionArtifactFiles,
+  onChangeFile,
+  onChangeTask,
+  onChangePlan,
+  onOpenToolDiff,
+  onOpenAgent,
+  onOpenWorkspaceFiles,
+}: {
+  tab: WorkspaceAgentTab;
+  currentSource: AgentPreviewSource | null;
+  currentSessionId: string;
+  scrollScope: string;
+  sessionArtifactFiles?: CHAT.TFile[];
+  onChangeFile: (file: CHAT.TFile, chat: CHAT.ChatItem) => void;
+  onChangeTask: (task: CHAT.Task, chat: CHAT.ChatItem) => void;
+  onChangePlan: () => void;
+  onOpenToolDiff: OpenToolPreviewHandler;
+  onOpenAgent: (
+    task: CHAT.Task,
+    chat: CHAT.ChatItem,
+    identity?: AgentPreviewIdentity
+  ) => void;
+  onOpenWorkspaceFiles?: () => void;
+}) {
+  const sourceSessionId = tab.previewIdentity?.sourceSessionId || "";
+  const externalSource = Boolean(sourceSessionId) && sourceSessionId !== currentSessionId;
+  const sourceTimeline = useSessionTimelineView(sourceSessionId, externalSource);
+  const resolvedSource = useMemo<AgentPreviewSource | null>(() => {
+    if (!externalSource) {
+      return null;
+    }
+    for (let index = sourceTimeline.turns.length - 1; index >= 0; index -= 1) {
+      const chat = sourceTimeline.turns[index].chat;
+      const tool =
+        findDerivedAgentTaskByToolCallId(chat, tab.toolCallId)
+        || findAgentTaskByToolCallId(chat, tab.toolCallId);
+      if (tool) {
+        return { tool, chat };
+      }
+    }
+    return null;
+  }, [externalSource, sourceTimeline.turns, tab.toolCallId]);
+  const resolved = resolvedSource
+    || currentSource
+    || { tool: tab.fallbackTool, chat: tab.fallbackChat };
+  const resolvedIdentity = resolveAgentPreviewIdentity({
+    tab,
+    resolvedTool: resolved.tool,
+    resolvedChat: resolved.chat,
+  });
+
+  return (
+    <AgentDetailPanel
+      key={`agent-tab-${tab.toolCallId}`}
+      tool={resolved.tool}
+      chat={resolved.chat}
+      previewChildSessionId={resolvedIdentity.childSessionId}
+      previewChildRequestId={resolvedIdentity.childRequestId}
+      embedded
+      scrollRestoreKey={tab.key}
+      scrollScope={scrollScope}
+      sessionArtifactFiles={sessionArtifactFiles}
+      changeActiveChat={(task, chat) => onChangeTask(task, chat)}
+      changePlan={onChangePlan}
+      changeFile={(file) => onChangeFile(file, resolved.chat)}
+      onOpenToolDiff={(task, _chat, fileIndex, intent) =>
+        onOpenToolDiff(task, resolved.chat, fileIndex, intent)}
+      onOpenAgent={(task, chat) => {
+        onOpenAgent(task, chat, {
+          previewKind: "agent",
+          ...buildAgentPreviewIdentity({
+            task,
+            chat,
+            fallbackSessionId: currentSessionId,
+          }),
+        });
+      }}
+      onOpenWorkspaceFiles={onOpenWorkspaceFiles}
+    />
+  );
+});
+
 const ChatView: CuteType.FC<Props> = (props) => {
   const {
     inputInfo: inputInfoProp,
@@ -439,6 +557,7 @@ const ChatView: CuteType.FC<Props> = (props) => {
     onRefreshSessionFiles,
     onTurnSettled,
     onWorkspaceFilesChanged,
+    onWorkspaceFilesSync,
     onRequestRunReplay,
     onLoadMoreHistory,
     historyLoading = false,
@@ -451,34 +570,34 @@ const ChatView: CuteType.FC<Props> = (props) => {
   const activeMainChat = conversation.chatList?.[conversation.chatList.length - 1];
   const activeMainRequestId = activeMainChat?.requestId || "";
   const activeMainRunStatus = String(activeMainChat?.metrics?.status || "");
-  const activeMainRequestIdRef = useRef("");
-  const observedLiveMainRunRef = useRef("");
-  if (activeMainRequestIdRef.current !== activeMainRequestId) {
-    activeMainRequestIdRef.current = activeMainRequestId;
-    observedLiveMainRunRef.current = "";
-  }
-  if (shouldObserveRunTimeline(activeMainRequestId, activeMainRunStatus)) {
-    observedLiveMainRunRef.current = activeMainRequestId;
-  }
-  const shouldObserveActiveMainTimeline = shouldObserveRunTimeline(
+  /**
+   * 主对话与会话预览共用同一个 canonical 入口：账本回放负责过去，实时 timeline
+   * 只在后面追加。不能再单独用 useRunTimeline 的实时片段覆盖整条轨迹。
+   */
+  const mainSessionTimeline = useSessionTimeline(
+    conversation.sessionId || "",
+    Boolean(conversation.sessionId),
     activeMainRequestId,
-    activeMainRunStatus,
-    observedLiveMainRunRef.current === activeMainRequestId
+    {
+      loadHistory: false,
+      liveRunStatus: activeMainRunStatus,
+      liveRunOwned: activeMainChat?.replayLoaded === true,
+    }
   );
-  const activeMainTimeline = useRunTimeline(
-    activeMainRequestId,
-    shouldObserveActiveMainTimeline
-  );
+  const activeMainTimeline = activeMainRequestId
+    ? mainSessionTimeline.runs[activeMainRequestId]
+    : undefined;
   const canonicalMainSource = useMemo(() => {
-    const items = activeMainTimeline.items.filter(
+    const items = (activeMainTimeline?.items || []).filter(
       (item) => !item.runId || item.runId === activeMainRequestId
     );
     if (!timelineItemsToReplayFrames(items).length) {
       return undefined;
     }
-    const status = isRunTimelineTerminal(activeMainTimeline.status)
-      ? activeMainTimeline.status
-      : activeMainRunStatus || activeMainTimeline.status;
+    const timelineStatus = activeMainTimeline?.status || "";
+    const status = isRunTimelineTerminal(timelineStatus)
+      ? timelineStatus
+      : activeMainRunStatus || timelineStatus;
     return {
       items,
       status,
@@ -487,15 +606,27 @@ const ChatView: CuteType.FC<Props> = (props) => {
   }, [
     activeMainRequestId,
     activeMainRunStatus,
-    activeMainTimeline.items,
-    activeMainTimeline.status,
+    activeMainTimeline?.items,
+    activeMainTimeline?.status,
   ]);
   /**
    * 控制流仍由 useConversationStream 负责；可见轨迹以 canonical timeline 为准。
    * run 还没有任何可渲染项时保留控制流快照，避免首帧前闪空。
    */
   const visibleChatList = useMemo(() => {
-    const list = conversation.chatList || [];
+    const sourceList = conversation.chatList || [];
+    // 不能因为“某一轮已有轨迹”就跳过其它轮的派生；否则同一会话里
+    // 先落的轮次会被 summary 壳盖住，只有最新一轮能显示。
+    const list = sourceList.map((chat) => {
+      if (hasRenderableSessionTrace(chat)) {
+        return chat;
+      }
+      const derived = buildConversationTaskData(
+        chat,
+        isClusterConversation
+      ).currentChat;
+      return hasRenderableSessionTrace(derived) ? derived : chat;
+    });
     if (!canonicalMainSource || !activeMainRequestId) {
       return list;
     }
@@ -503,13 +634,19 @@ const ChatView: CuteType.FC<Props> = (props) => {
     if (!last || last.requestId !== activeMainRequestId) {
       return list;
     }
+    const projected = projectChatWithTimelineSource(
+      last,
+      canonicalMainSource,
+      isClusterConversation
+    );
+    // 实时 timeline 可能只拿到订阅后的片段；它不能把控制流里更完整的轨迹
+    // 覆盖成更少步骤。等 canonical 追平/超过后再接管可见区。
+    if (countRenderableSessionTrace(projected) < countRenderableSessionTrace(last)) {
+      return list;
+    }
     return [
       ...list.slice(0, -1),
-      projectChatWithTimelineSource(
-        last,
-        canonicalMainSource,
-        isClusterConversation
-      ),
+      projected,
     ];
   }, [
     activeMainRequestId,
@@ -540,6 +677,10 @@ const ChatView: CuteType.FC<Props> = (props) => {
     useState<OpenAgentTabPayload | null>(null);
   /** 待挂载的子智能体目录 tab（单例，与 pendingAgentTab 同机制） */
   const [pendingAgentDirectory, setPendingAgentDirectory] = useState(false);
+  /** 待挂载的会话轨迹 tab（会话树节点点来） */
+  const [pendingSessionTab, setPendingSessionTab] = useState<OpenSessionTabPayload | null>(
+    null
+  );
   /** 待挂载的工作区首页 tab（头部展开按钮推来） */
   const [pendingWorkspaceHome, setPendingWorkspaceHome] = useState(false);
   /** 待挂载的任务预览 tab（点工具卡推来，代替旧的「动态」跟随） */
@@ -564,6 +705,9 @@ const ChatView: CuteType.FC<Props> = (props) => {
     : null;
   const activePendingAgentDirectory =
     pendingForCurrentWorkspace && pendingAgentDirectory;
+  const activePendingSessionTab = pendingForCurrentWorkspace
+    ? pendingSessionTab
+    : null;
   const activePendingWorkspaceHome =
     pendingForCurrentWorkspace && pendingWorkspaceHome;
   const activePendingTaskTab = pendingForCurrentWorkspace
@@ -722,6 +866,7 @@ const ChatView: CuteType.FC<Props> = (props) => {
       setPendingPreviewFile(undefined);
       setPendingAgentTab(null);
       setPendingAgentDirectory(false);
+      setPendingSessionTab(null);
       setPendingWorkspaceHome(false);
       setPendingTaskTab(null);
       setPendingDesktopTab(null);
@@ -744,6 +889,7 @@ const ChatView: CuteType.FC<Props> = (props) => {
       onTurnSettled?.();
     },
     onWorkspaceFilesChanged,
+    onWorkspaceFilesSync,
   });
 
   const requestReplay = useCallback(
@@ -782,6 +928,12 @@ const ChatView: CuteType.FC<Props> = (props) => {
     conversationRef.current = conversation;
   }, [conversation]);
 
+  useEffect(() => subscribeSessionRunSubmitted((detail) => {
+    if (detail.sessionId === (conversation.sessionId || conversation.id)) {
+      onTurnSettled?.();
+    }
+  }), [conversation.id, conversation.sessionId, onTurnSettled]);
+
   useEffect(() => {
     // 会话 ID 变化意味着旧的流式草稿、数据加载状态和工作区展开状态都不再
     // 属于当前会话；这里只重置本组件持有的瞬时状态，历史内容由父状态提供。
@@ -792,6 +944,7 @@ const ChatView: CuteType.FC<Props> = (props) => {
     setIsRightCollapsed(false);
     setPendingAgentTab(null);
     setPendingAgentDirectory(false);
+    setPendingSessionTab(null);
     setPendingWorkspaceHome(false);
     setPendingTaskTab(null);
     setPendingDesktopTab(null);
@@ -882,12 +1035,13 @@ const ChatView: CuteType.FC<Props> = (props) => {
   });
 
   const openRightWorkspace = useMemoizedFn(() => {
-    onEnsureSessionFiles?.();
+    const sessionFiles = onEnsureSessionFiles?.() ?? Promise.resolve(undefined);
     // 用户显式打开 → 解除「本轮已手动关闭」的记忆，自动跟随可以重新生效。
     userClosedWorkspaceRef.current = false;
     setWorkspaceOpenRequested(true);
     setIsRightCollapsed(false);
     changeActionStatus(true);
+    return sessionFiles;
   });
 
   /**
@@ -918,6 +1072,7 @@ const ChatView: CuteType.FC<Props> = (props) => {
     setPendingSourceTab(null);
     setPendingAgentTab(null);
     setPendingAgentDirectory(false);
+    setPendingSessionTab(null);
     setPendingWorkspaceHome(false);
     setPendingTaskTab(null);
     setPendingDesktopTab(null);
@@ -932,7 +1087,7 @@ const ChatView: CuteType.FC<Props> = (props) => {
    * 详情里点文件不会再顶掉详情，也不需要「返回子 Agent」这条回退路径。
    */
   const openToolDiffPanel = useMemoizedFn(
-    (
+    async (
       task: CHAT.Task,
       chat?: CHAT.ChatItem,
       fileIndex?: number,
@@ -953,11 +1108,18 @@ const ChatView: CuteType.FC<Props> = (props) => {
       // 仍停在子 Agent 预览；统一走文件 tab 后，主/子 Agent 行为一致。
       // 点文件名 chip 才是「打开这个文件」；点内联展开按钮看的是片段 / 差异，
       // 不能并进整文件 tab，否则两类点击又变成同一个结果。
-      const artifact =
+      const wantsFile =
         intent === "file" &&
-        (request.source.type === "text" || request.source.type === "file")
-          ? findWorkspaceFileByPath(sessionArtifactFiles, request.path)
-          : undefined;
+        (request.source.type === "text" || request.source.type === "file");
+      // 内存目录没命中不代表文件不存在：后台子 Agent 的产物只存在于服务端聚合清单。
+      // 先打开工作区并等这次强制刷新返回，再决定是开文件还是给降级提示。
+      const artifact = wantsFile
+        ? await resolveWorkspaceFileByPathWithRefresh(
+          sessionArtifactFiles,
+          request.path,
+          openRightWorkspace
+        )
+        : undefined;
       if (artifact && !artifact.missing) {
         changeFile(artifact, chat);
         return;
@@ -965,7 +1127,10 @@ const ChatView: CuteType.FC<Props> = (props) => {
 
       // `source` 是 file 且能映射到会话产物时，ActionView 会把它并进同 key 的文件
       // tab；否则作为独立 source tab 打开。
-      openRightWorkspace();
+      // 命中判定里没走过刷新（非文件意图）时才需要显式打开工作区。
+      if (!wantsFile) {
+        openRightWorkspace();
+      }
       setPendingSourceTab(request);
     }
   );
@@ -977,13 +1142,24 @@ const ChatView: CuteType.FC<Props> = (props) => {
    * 多个子智能体可以并存、可来回切，不会再互相顶掉。
    */
   const openAgentPanel = useMemoizedFn(
-    (task: CHAT.Task, chat: CHAT.ChatItem) => {
+    (task: CHAT.Task, chat: CHAT.ChatItem, identityOverride?: AgentPreviewIdentity) => {
       const toolCallId =
         identityKeys(readTaskIdentity(task))[0] || task.id || task.messageId || "";
       if (!toolCallId) {
         return;
       }
+      const openIdentity = buildAgentPreviewIdentity({
+        task,
+        chat,
+        fallbackSessionId: conversation.sessionId,
+      });
       const display = resolveSubAgentDisplay(task);
+      const previewIdentity: AgentPreviewIdentity = {
+        previewKind: "agent",
+        ...openIdentity,
+        toolCallId: toolCallId || openIdentity.toolCallId,
+        ...identityOverride,
+      };
       resetPendingOpenIntents();
       pendingWorkspaceOwnerRef.current = workspaceSessionKey;
       setPendingAgentTab({
@@ -991,6 +1167,7 @@ const ChatView: CuteType.FC<Props> = (props) => {
         title: display.description || display.subagentType || "子智能体",
         subagentType: display.subagentType,
         runInBackground: display.runInBackground,
+        previewIdentity,
         tool: task,
         chat,
       });
@@ -1009,6 +1186,22 @@ const ChatView: CuteType.FC<Props> = (props) => {
     pendingWorkspaceOwnerRef.current = workspaceSessionKey;
     setPendingAgentDirectory(true);
   });
+
+  /** 会话树节点点击：打开独立的会话轨迹 tab，不再伪装成 Agent 派发卡。 */
+  const openSessionPreview = useMemoizedFn(
+    (session: ConversationSessionItem) => {
+      if (!session.sessionId) {
+        return;
+      }
+      resetPendingOpenIntents();
+      openRightWorkspace();
+      pendingWorkspaceOwnerRef.current = workspaceSessionKey;
+      setPendingSessionTab({
+        sessionId: session.sessionId,
+        title: session.title || session.latestQueryText || "会话预览",
+      });
+    }
+  );
 
   /** 头部展开按钮：有旧 tab 就恢复，没有则打开工作区首页。 */
   const openWorkspaceFromHeader = useMemoizedFn(() => {
@@ -1168,6 +1361,7 @@ const ChatView: CuteType.FC<Props> = (props) => {
   const closeMobileWorkspace = useMemoizedFn(() => {
     setPendingAgentTab(null);
     setPendingAgentDirectory(false);
+    setPendingSessionTab(null);
     setPendingWorkspaceHome(false);
     // 手动关闭必须清掉 pending：否则下一次 ActionView 挂载会把这条旧意图
     // 再消费一遍，工作区「自己」又弹回来。
@@ -1521,16 +1715,6 @@ const ChatView: CuteType.FC<Props> = (props) => {
     (item) => item.state === "run"
   ).length;
 
-  /** 会话树节点点击：按 childSessionId 打开任意节点的时间线预览。 */
-  const openAgentSessionPanel = useMemoizedFn(
-    (session: ConversationSessionItem) => {
-      const hostChat =
-        activeChat ?? conversation.chatList?.[conversation.chatList.length - 1];
-      if (!hostChat) return;
-      openAgentPanel(buildSessionAgentTask(session), hostChat);
-    }
-  );
-
   /**
    * 子智能体详情 tab 的内容（render prop 给 ActionView）。
    *
@@ -1540,7 +1724,7 @@ const ChatView: CuteType.FC<Props> = (props) => {
    */
   const renderAgentTab = useCallback(
     (tab: WorkspaceAgentTab) => {
-      let source: { tool: CHAT.Task; chat: CHAT.ChatItem } | null = null;
+      let source: AgentPreviewSource | null = null;
       const chats = conversation.chatList || [];
       // 最新轮次优先：命中当前子 Agent 后立即停止，避免从第一轮正向扫描全部历史。
       for (let index = chats.length - 1; index >= 0; index -= 1) {
@@ -1569,29 +1753,23 @@ const ChatView: CuteType.FC<Props> = (props) => {
           break;
         }
       }
-      const resolved = source || {
-        tool: tab.fallbackTool,
-        chat: tab.fallbackChat,
-      };
-      const handleChangeFile = (file: CHAT.TFile) => {
-        changeFile(file, resolved.chat);
-      };
+      // 身份解析的范围必须覆盖「打开 tab 时的快照 + 当前卡 + 兜底卡」，
+      // 不能用「主会话 chatList 里扫不到」直接判历史身份缺失：
+      // 孙 Agent 的派发卡只存在于子会话，主会话本来就扫不到。
+      // 子会话来源的读取在 AgentPreviewTab 内完成，空态由详情面板区分。
       return (
-        <AgentDetailPanel
-          key={`agent-tab-${tab.toolCallId}`}
-          tool={resolved.tool}
-          chat={resolved.chat}
-          embedded
-          scrollRestoreKey={tab.key}
+        <AgentPreviewTab
+          key={`agent-preview-${tab.toolCallId}`}
+          tab={tab}
+          currentSource={source}
+          currentSessionId={conversation.sessionId}
           scrollScope={conversation.id}
           sessionArtifactFiles={sessionArtifactFiles}
-          changeActiveChat={(task, chat) => changeTask(task, chat)}
-          changePlan={changePlan}
-          changeFile={handleChangeFile}
-          onOpenToolDiff={(task, _chat, fileIndex, intent) =>
-            openToolDiffPanel(task, resolved.chat, fileIndex, intent)
-          }
-          onOpenAgent={(task, chat) => openAgentPanel(task, chat)}
+          onChangeFile={changeFile}
+          onChangeTask={changeTask}
+          onChangePlan={changePlan}
+          onOpenToolDiff={openToolDiffPanel}
+          onOpenAgent={openAgentPanel}
           onOpenWorkspaceFiles={onOpenTaskFiles}
         />
       );
@@ -1602,12 +1780,31 @@ const ChatView: CuteType.FC<Props> = (props) => {
       changeTask,
       conversation.id,
       conversation.chatList,
+      conversation.sessionId,
       isClusterConversation,
       onOpenTaskFiles,
       openAgentPanel,
       openToolDiffPanel,
       sessionArtifactFiles,
     ]
+  );
+
+  const renderSessionTab = useCallback(
+    (tab: WorkspaceSessionTab) => (
+      <SessionTimelinePreview
+        key={`session-tab-${tab.sessionId}`}
+        sessionId={tab.sessionId}
+        sessionTitle={tab.title}
+        scrollRestoreKey={tab.key}
+        scrollScope={conversation.id}
+        onOpenAgent={openAgentPanel}
+        onOpenToolDiff={(task, chat, fileIndex, intent) =>
+          openToolDiffPanel(task, chat, fileIndex, intent)
+        }
+        onOpenWorkspaceFiles={onOpenTaskFiles}
+      />
+    ),
+    [conversation.id, onOpenTaskFiles, openAgentPanel, openToolDiffPanel]
   );
 
   /**
@@ -2224,6 +2421,10 @@ const ChatView: CuteType.FC<Props> = (props) => {
               onPendingAgentDirectoryTabConsumed={
                 active ? () => setPendingAgentDirectory(false) : undefined
               }
+              pendingSessionTab={active ? activePendingSessionTab : null}
+              onPendingSessionTabConsumed={
+                active ? () => setPendingSessionTab(null) : undefined
+              }
               pendingWorkspaceHome={active ? activePendingWorkspaceHome : false}
               onPendingWorkspaceHomeConsumed={
                 active ? () => setPendingWorkspaceHome(false) : undefined
@@ -2238,8 +2439,9 @@ const ChatView: CuteType.FC<Props> = (props) => {
               }
               workspaceStateKey={key}
               agentTreeSessionId={active ? key : undefined}
-              onOpenAgentSession={active ? openAgentSessionPanel : undefined}
+              onOpenAgentSession={active ? openSessionPreview : undefined}
               renderAgentTab={active ? renderAgentTab : undefined}
+              renderSessionTab={active ? renderSessionTab : undefined}
               renderTaskTab={active ? renderTaskTab : undefined}
               onTabsChange={active ? handleWorkspaceTabsChange : undefined}
               workspaceCaption={snapshot.workspaceCaption}

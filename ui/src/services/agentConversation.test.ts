@@ -79,7 +79,9 @@ describe("conversationHistoryApi", () => {
       conversationHistoryApi.getSessionFiles("session/with spaces")
     ).resolves.toEqual(files);
     expect(getMock).toHaveBeenCalledWith(
-      "/api/agent/conversation/sessions/session%2Fwith%20spaces/files"
+      "/api/agent/conversation/sessions/session%2Fwith%20spaces/files",
+      undefined,
+      { silent: true }
     );
   });
 

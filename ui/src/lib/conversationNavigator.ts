@@ -17,7 +17,6 @@ export interface ConversationNavigatorItem {
   requestId: string;
   userPreview: string;
   assistantPreview: string;
-  isRunning: boolean;
 }
 
 /** 刻度行的行高（px）。粗指针设备按 WCAG 2.2 放大到 32px。 */
@@ -26,9 +25,6 @@ export const TICK_ROW_HEIGHT_COARSE_PX = 32;
 
 /** 轨道内容上下各留的内边距（px）。 */
 export const TICK_RAIL_PAD_PX = 16;
-
-/** 刻度满长（px）。scaleX = 1 时对应这个长度。 */
-export const TICK_LENGTH_PX = 24;
 
 /** 静息比例：指针远离时缩到 1/3（8px）。 */
 export const TICK_REST_RATIO = 1 / 3;
@@ -153,7 +149,6 @@ export function buildNavigatorItems(
           fallback: USER_FALLBACK_PREVIEW,
         }),
         assistantPreview,
-        isRunning: Boolean(chat.loading),
       },
     ];
   });
@@ -263,6 +258,11 @@ export interface VirtualRowPosition {
  *
  * `rows` 只需包含当前已挂载的行（虚拟窗口内），因为阅读线一定落在窗口内；
  * 若阅读线在第一可见行之上，则回退到它的前一行。
+ *
+ * 坐标契约：`rows[].start`、`scrollOffset`、`contentHeight` 必须属于**同一坐标系**。
+ * 当前调用方统一用「扣掉顶部 header 的列表内容坐标」；虚拟列表原始
+ * `row.start` 带 `scrollMargin = headerHeight`，调用前必须先减掉，
+ * 否则有「加载更早记录」header 的会话会整体偏一轮。
  */
 export function resolveCurrentTurnIndex(
   rows: readonly VirtualRowPosition[],

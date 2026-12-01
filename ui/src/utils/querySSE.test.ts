@@ -108,10 +108,12 @@ describe("querySSE", () => {
   });
 
   it("单条 SSE 帧解析失败不冒充连接断开", () => {
+    const handleEventId = vi.fn();
     const config = createConfig({
       parser: () => {
         throw new Error("invalid frame");
       },
+      handleEventId,
     });
 
     querySSE(config);
@@ -125,6 +127,27 @@ describe("querySSE", () => {
     });
 
     expect(config.handleError).not.toHaveBeenCalled();
+    expect(handleEventId).not.toHaveBeenCalled();
+  });
+
+  it("事件处理函数明确拒绝时不推进游标", () => {
+    const handleEventId = vi.fn();
+    const config = createConfig({
+      handleEventId,
+      handleMessage: vi.fn(() => false),
+    });
+
+    querySSE(config);
+
+    const options = fetchEventSourceMock.mock.calls[0][1] as {
+      onmessage: (event: { id: string; data: string }) => void;
+    };
+    options.onmessage({
+      id: "event-rejected",
+      data: JSON.stringify({ value: 1 }),
+    });
+
+    expect(handleEventId).not.toHaveBeenCalled();
   });
 
   it("GET 续接不带 body，并写入 Last-Event-ID", () => {
