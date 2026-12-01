@@ -301,10 +301,8 @@ public final class EvalBenchmarkLiveRunnerCli {
                 if (budgetExceeded == null) {
                     budgetExceeded = watchdog.exceededReason();
                 }
-                if (budgetExceeded == null
-                        && answerContract != null
-                        && agent.getState() == AgentState.FINISHED
-                        && finalAnswerError(turnText) != null) {
+                if (shouldRecoverEmptyFinalAnswer(
+                        budgetExceeded, agent.getState(), turnText)) {
                     String recovered = agent.recoverEmptyFinalAnswer();
                     if (recovered != null && !recovered.isBlank()) {
                         turnText = recovered;
@@ -574,6 +572,14 @@ public final class EvalBenchmarkLiveRunnerCli {
         return finalText == null || finalText.isBlank()
                 ? "agent finished without a final answer"
                 : null;
+    }
+
+    static boolean shouldRecoverEmptyFinalAnswer(String budgetExceeded,
+                                                AgentState state,
+                                                String turnText) {
+        return budgetExceeded == null
+                && state == AgentState.FINISHED
+                && finalAnswerError(turnText) != null;
     }
 
     static final class BudgetLimits {

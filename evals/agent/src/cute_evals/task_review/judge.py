@@ -224,7 +224,9 @@ def _completion_from_judge(
         (item for item in verdict.dimensions if item.id == "task_completion"),
         None,
     )
-    if verdict.status != "verified" or task_completion is None:
+    if (verdict.status not in {"verified", "partially_verified"}
+            or task_completion is None
+            or not task_completion.evidence_valid):
         return base
     score = task_completion.score
     conclusion = "completed" if score >= 4.0 else "partial" if score >= 2.5 else "incomplete"
@@ -375,13 +377,15 @@ def run_task_review_judge(
             "id": item.id,
             "label": DIMENSION_LABELS.get(item.id, item.id),
             "score": item.score,
-            "level": _level(item.score),
-            "passed": item.passed,
+            "level": _level(item.score) if item.evidence_valid else "unknown",
+            "passed": item.passed if item.evidence_valid else False,
             "applicable": getattr(item, "applicable", True),
             "notApplicableReason": getattr(item, "not_applicable_reason", ""),
             "diagnosticRefs": getattr(item, "diagnostic_refs", []),
             "reason": item.reason,
             "evidence": [evidence.to_dict() for evidence in item.evidence],
+            "evidenceValid": item.evidence_valid,
+            "evidenceErrors": item.evidence_errors,
         }
         for item in verdict.dimensions
     ]
@@ -394,15 +398,18 @@ def run_task_review_judge(
             "evidence": item["evidence"],
         }
         for item in dimensions
-        if item["applicable"] and item["score"] < 3.0
+        if item["applicable"]
+        and item["evidenceValid"]
+        and item["score"] < 3.0
     ]
-    verified = verdict.status == "verified"
+    verified = verdict.status in {"verified", "partially_verified"}
     error = verdict.error
     limitations = list(verdict.limitations)
-    if not verified:
+    if verdict.status == "unverified":
         error_kind = str((verdict.error or {}).get("kind") or "unverified")
         error_detail = str(
-            (verdict.error or {}).get("message") or "unknown validation error"
+            (verdict.error or {}).get("message")
+            or "所有 AI 证据引用均无法在原始轨迹中复核。"
         )
         error = {
             "kind": error_kind,
@@ -412,7 +419,15 @@ def run_task_review_judge(
                 else error_detail
             ),
         }
-        limitations = ["AI 深度复盘未生成可验证结论。"]
+        limitations = [
+            *limitations,
+            "AI 深度复盘未生成可验证结论。",
+        ]
+    elif verdict.status == "partially_verified":
+        limitations = [
+            *limitations,
+            "部分 AI 复盘证据无法在原始轨迹中复核，已剔除无效引用；总分仅基于可验证维度。",
+        ]
     suggestions = [
         {
             "dimension": item["id"],

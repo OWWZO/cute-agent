@@ -116,6 +116,8 @@ class DimensionVerdict:
     applicable: bool = True
     not_applicable_reason: str = ""
     diagnostic_refs: list[str] = field(default_factory=list)
+    evidence_valid: bool = True
+    evidence_errors: list[str] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -128,6 +130,8 @@ class DimensionVerdict:
             "applicable": self.applicable,
             "notApplicableReason": self.not_applicable_reason,
             "diagnosticRefs": self.diagnostic_refs,
+            "evidenceValid": self.evidence_valid,
+            "evidenceErrors": self.evidence_errors,
         }
 
 
@@ -137,6 +141,8 @@ class AssertionVerdict:
     met: bool
     reason: str
     evidence: list[EvidenceReference] = field(default_factory=list)
+    evidence_valid: bool = True
+    evidence_errors: list[str] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -144,6 +150,8 @@ class AssertionVerdict:
             "met": self.met,
             "reason": self.reason,
             "evidence": [item.to_dict() for item in self.evidence],
+            "evidenceValid": self.evidence_valid,
+            "evidenceErrors": self.evidence_errors,
         }
 
 
@@ -210,6 +218,10 @@ class JudgeVerdict:
                         str(value)
                         for value in item.get("diagnosticRefs") or []
                     ],
+                    evidence_valid=bool(item.get("evidenceValid", True)),
+                    evidence_errors=[
+                        str(value) for value in item.get("evidenceErrors") or []
+                    ],
                 )
                 for item in payload.get("dimensions") or []
             ],
@@ -226,6 +238,10 @@ class JudgeVerdict:
                             quote=str(evidence["quote"]),
                         )
                         for evidence in item.get("evidence") or []
+                    ],
+                    evidence_valid=bool(item.get("evidenceValid", True)),
+                    evidence_errors=[
+                        str(value) for value in item.get("evidenceErrors") or []
                     ],
                 )
                 for item in payload.get("assertions") or []

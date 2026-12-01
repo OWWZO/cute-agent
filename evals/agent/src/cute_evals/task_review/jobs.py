@@ -556,13 +556,13 @@ def _progress(status: str, quality_status: str) -> list[dict[str, str]]:
             "running"
             if quality_status == "running"
             else "completed"
-            if quality_status == "verified"
+            if quality_status in {"verified", "partially_verified"}
             else "unverified",
         ),
         (
             "narrative",
             "completed"
-            if quality_status == "verified"
+            if quality_status in {"verified", "partially_verified"}
             else "failed"
             if quality_status == "failed"
             else "unverified",

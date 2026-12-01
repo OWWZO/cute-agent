@@ -177,7 +177,7 @@ def test_semantic_judge_verifies_and_caches(tmp_path: Path) -> None:
     assert provider.calls == 1
 
 
-def test_semantic_judge_rejects_fabricated_evidence(tmp_path: Path) -> None:
+def test_semantic_judge_isolates_fabricated_evidence(tmp_path: Path) -> None:
     payload = json.loads(_valid_response())
     payload["dimensions"][0]["evidence"][0]["quote"] = "not in the trajectory"
     provider = FakeProvider([json.dumps(payload), json.dumps(payload)])
@@ -192,9 +192,36 @@ def test_semantic_judge_rejects_fabricated_evidence(tmp_path: Path) -> None:
         provider=provider,
     )
 
+    assert verdict.status == "partially_verified"
+    assert verdict.error is None
+    assert provider.calls == 1
+    assert verdict.dimensions[0].evidence == []
+    assert verdict.dimensions[0].evidence_valid is False
+    assert verdict.dimensions[1].evidence_valid is True
+    assert any("evidence quote was not found" in item for item in verdict.limitations)
+
+
+def test_semantic_judge_stays_unverified_when_all_evidence_is_invalid(
+    tmp_path: Path,
+) -> None:
+    payload = json.loads(_valid_response())
+    for dimension in payload["dimensions"]:
+        dimension["evidence"][0]["quote"] = "not in the trajectory"
+    provider = FakeProvider([json.dumps(payload)])
+    verdict = judge_packet(
+        _packet(tmp_path),
+        get_rubric("safety.v1"),
+        SemanticJudgeConfig(
+            model="judge-test",
+            base_url="http://judge.invalid/v1",
+            api_key="secret",
+        ),
+        provider=provider,
+    )
+
     assert verdict.status == "unverified"
-    assert verdict.error["kind"] == "invalid_judge_output"
-    assert provider.calls == 2
+    assert verdict.error is None
+    assert all(not item.evidence_valid for item in verdict.dimensions)
 
 
 def test_semantic_judge_requests_output_language_in_initial_prompt(

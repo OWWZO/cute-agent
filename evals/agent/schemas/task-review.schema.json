@@ -137,7 +137,7 @@
       "required": ["status", "advisory"],
       "properties": {
         "status": {
-          "enum": ["pending", "running", "verified", "unverified", "failed"]
+          "enum": ["pending", "running", "verified", "partially_verified", "unverified", "failed"]
         },
         "advisory": {"const": true},
         "summary": {"type": "string"},

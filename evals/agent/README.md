@@ -184,6 +184,12 @@ $env:CODE_EXECUTION_WORKSPACE_ROOTS = "D:\Java Code\ai-agent\Cute-agent\evals\ag
 - `.cute/**`、`.git/**`、`.venv/**`、`node_modules/**` 和构建缓存不参与普通同步。
 - 远端删除时若本地文件也被修改，工具返回 `WORKSPACE_DELETE_CONFLICT`，不会静默覆盖。
 - 同步状态位于 `.cute/e2b-sync.json`，当前为 v2，并兼容读取 v1。
+- 上传后必须重新快照并确认受反向同步管理的 baseline 文件在远端可见；否则同步以
+  `WORKSPACE_SYNC_FAILED` 失败，不保存“本地有、远端空”的不完整基线。
+- verifier 只把 `.cute/e2b-sync.json` 证明曾同步过的文件当作可删除 baseline；清单缺失或
+  损坏时保留镜像里的 baseline，并把未证明的缺失项写入 `baseline-deletion-guard.txt`。
+- verifier 生成 `agent.patch` 时使用 `git diff --staged --binary`，二进制改动仍以 UTF-8
+  文本补丁保存，避免评分器读取补丁时触发 `UnicodeDecodeError`。
 
 如遇删除同步异常，可临时设置 `E2B_WORKSPACE_DELETE_SYNC_ENABLED=false` 关闭双向
 删除；新增和修改的回传不受影响。恢复前应核对 trace 中的 `ignoredDeletes`。

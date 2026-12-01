@@ -35,7 +35,7 @@
     "attempt": {"type": "integer", "minimum": 1},
     "status": {
       "type": "string",
-      "enum": ["verified", "unverified", "disputed"]
+      "enum": ["verified", "partially_verified", "unverified", "disputed"]
     },
     "verdict": {"type": "string", "enum": ["pass", "fail", "unknown"]},
     "confidence": {"type": "number", "minimum": 0, "maximum": 1},
@@ -70,6 +70,11 @@
           "evidence": {
             "type": "array",
             "items": {"$ref": "#/$defs/evidence"}
+          },
+          "evidenceValid": {"type": "boolean"},
+          "evidenceErrors": {
+            "type": "array",
+            "items": {"type": "string"}
           }
         },
         "additionalProperties": false
@@ -87,6 +92,11 @@
           "evidence": {
             "type": "array",
             "items": {"$ref": "#/$defs/evidence"}
+          },
+          "evidenceValid": {"type": "boolean"},
+          "evidenceErrors": {
+            "type": "array",
+            "items": {"type": "string"}
           }
         },
         "additionalProperties": false

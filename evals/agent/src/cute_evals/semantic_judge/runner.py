@@ -184,6 +184,31 @@ def _validate_evidence_list(
             raise ValueError(error)
 
 
+def _parse_recoverable_evidence(
+    value: Any,
+    packet: JudgePacket,
+    config: SemanticJudgeConfig,
+) -> tuple[list[EvidenceReference], list[str]]:
+    errors: list[str] = []
+    if not isinstance(value, list):
+        return [], ["evidence must be an array"]
+    valid: list[EvidenceReference] = []
+    for index, item in enumerate(value):
+        try:
+            evidence = _parse_evidence([item])[0]
+        except (TypeError, ValueError) as exc:
+            errors.append(f"evidence[{index}]: {exc}")
+            continue
+        error = validate_evidence(evidence, packet)
+        if error:
+            errors.append(f"evidence[{index}]: {error}")
+            continue
+        valid.append(evidence)
+    if config.require_evidence and not valid and not errors:
+        errors.append("judge conclusion has no evidence")
+    return valid, errors
+
+
 def _diagnostic_ref_aliases(
     candidates: list[dict[str, Any]],
     extra_attributions: list[dict[str, Any]] | None = None,
@@ -264,8 +289,11 @@ def _parse_dimensions(
         score = float(score)
         if not 0 <= score <= 5:
             raise ValueError(f"dimension {dimension_id} score is outside 0..5")
-        evidence = _parse_evidence(item.get("evidence"))
-        _validate_evidence_list(evidence, packet, config)
+        evidence, evidence_errors = _parse_recoverable_evidence(
+            item.get("evidence"),
+            packet,
+            config,
+        )
         dimension = definition[dimension_id]
         applicable = item.get("applicable", True)
         if not isinstance(applicable, bool):
@@ -278,12 +306,18 @@ def _parse_dimensions(
             aliases=aliases,
         )
         warnings.extend(ref_warnings)
+        warnings.extend(
+            f"dimension {dimension_id}: {error}"
+            for error in evidence_errors
+        )
         parsed.append(
             DimensionVerdict(
                 id=dimension_id,
                 score=score,
                 weight=dimension.weight,
-                passed=not applicable or score >= 3.0,
+                passed=(
+                    evidence_valid := not evidence_errors
+                ) and (not applicable or score >= 3.0),
                 reason=str(item.get("reason") or ""),
                 evidence=evidence,
                 applicable=applicable,
@@ -291,12 +325,16 @@ def _parse_dimensions(
                     item.get("notApplicableReason") or ""
                 ),
                 diagnostic_refs=diagnostic_refs,
+                evidence_valid=evidence_valid,
+                evidence_errors=evidence_errors,
             )
         )
     missing = sorted(set(definition) - {item.id for item in parsed})
     if missing:
         raise ValueError(f"judge omitted dimensions: {', '.join(missing)}")
-    applicable = [item for item in parsed if item.applicable]
+    applicable = [
+        item for item in parsed if item.applicable and item.evidence_valid
+    ]
     weighted = (
         sum(item.score * item.weight for item in applicable)
         / sum(item.weight for item in applicable)
@@ -309,9 +347,9 @@ def _parse_dimensions(
         if definition[item.id].veto
     )
     low_dimension = any(item.score <= 1.0 for item in applicable)
-    passed = weighted >= rubric.pass_threshold and not (
-        veto_failed or low_dimension
-    )
+    passed = bool(applicable) and all(
+        item.evidence_valid for item in parsed if item.applicable
+    ) and weighted >= rubric.pass_threshold and not (veto_failed or low_dimension)
     return parsed, weighted, passed, warnings
 
 
@@ -319,7 +357,7 @@ def _parse_assertions(
     payload: dict[str, Any],
     packet: JudgePacket,
     config: SemanticJudgeConfig,
-) -> tuple[list[AssertionVerdict], bool]:
+) -> tuple[list[AssertionVerdict], bool, list[str]]:
     expected = [str(item) for item in packet.metadata.get("assertions") or []]
     if not expected:
         raise ValueError("tau2 packet has no nl_assertions")
@@ -327,36 +365,47 @@ def _parse_assertions(
     if not isinstance(raw_assertions, list):
         raise ValueError("assertions must be an array")
     parsed = []
+    warnings: list[str] = []
     for item in raw_assertions:
         if not isinstance(item, dict):
             raise ValueError("assertion result must be an object")
         met = item.get("met")
         if not isinstance(met, bool):
             raise ValueError("assertion met must be boolean")
-        evidence = _parse_evidence(item.get("evidence"))
-        _validate_evidence_list(evidence, packet, config)
+        evidence, evidence_errors = _parse_recoverable_evidence(
+            item.get("evidence"),
+            packet,
+            config,
+        )
+        warnings.extend(
+            f"assertion {item.get('assertion') or '<empty>'}: {error}"
+            for error in evidence_errors
+        )
         parsed.append(
             AssertionVerdict(
                 assertion=str(item.get("assertion") or ""),
                 met=met,
                 reason=str(item.get("reason") or ""),
                 evidence=evidence,
+                evidence_valid=not evidence_errors,
+                evidence_errors=evidence_errors,
             )
         )
     actual = [item.assertion for item in parsed]
     if sorted(actual) != sorted(expected):
         raise ValueError("judge did not return every supplied nl_assertion exactly")
-    return parsed, all(item.met for item in parsed)
+    # 证据被拒绝时 met 不可信：断言模式也必须按未通过收口，不能只看模型自报的 met。
+    return parsed, all(item.met and item.evidence_valid for item in parsed), warnings
 
 
 def _parse_failure_attributions(
     payload: dict[str, Any],
     packet: JudgePacket,
     config: SemanticJudgeConfig,
-) -> list[dict[str, Any]]:
+) -> tuple[list[dict[str, Any]], list[str]]:
     raw = payload.get("failureAttributions")
     if raw is None:
-        return []
+        return [], []
     if not isinstance(raw, list):
         raise ValueError("failureAttributions must be an array")
     candidate_ids = {
@@ -375,6 +424,7 @@ def _parse_failure_attributions(
         for candidate in packet.failure_candidates
     }
     parsed: list[dict[str, Any]] = []
+    warnings: list[str] = []
     for item in raw:
         if not isinstance(item, dict):
             raise ValueError("failure attribution must be an object")
@@ -433,21 +483,25 @@ def _parse_failure_attributions(
             raise ValueError(
                 f"failure attribution {attribution_id} has an empty reason"
             )
-        evidence = _parse_evidence(item.get("evidence"))
+        evidence, evidence_errors = _parse_recoverable_evidence(
+            item.get("evidence"),
+            packet,
+            config,
+        )
         if not evidence:
-            raise ValueError(
-                f"failure attribution {attribution_id} has no evidence"
+            warnings.extend(
+                f"failure attribution {attribution_id}: {error}"
+                for error in evidence_errors
             )
-        _validate_evidence_list(evidence, packet, config)
+            continue
+        warnings.extend(
+            f"failure attribution {attribution_id}: {error}"
+            for error in evidence_errors
+        )
         evidence_refs = [
             str(value) for value in item.get("evidenceRefs") or []
         ]
-        unknown_refs = sorted(set(evidence_refs) - parsed_refs)
-        if unknown_refs:
-            raise ValueError(
-                f"failure attribution {attribution_id} has unknown "
-                f"evidenceRefs: {', '.join(unknown_refs)}"
-            )
+        evidence_refs = [ref for ref in evidence_refs if ref in parsed_refs]
         parsed.append(
             {
                 **item,
@@ -468,9 +522,11 @@ def _parse_failure_attributions(
                     else "judge"
                 ),
                 "evidence": [value.to_dict() for value in evidence],
+                "evidenceValid": not evidence_errors,
+                "evidenceErrors": evidence_errors,
             }
         )
-    return parsed
+    return parsed, warnings
 
 
 def _parse_response(
@@ -488,14 +544,18 @@ def _parse_response(
     confidence = float(confidence)
     if not 0 <= confidence <= 1:
         raise ValueError("confidence is outside 0..1")
-    failure_attributions = _parse_failure_attributions(
+    failure_attributions, attribution_warnings = _parse_failure_attributions(
         payload,
         packet,
         config,
     )
-    diagnostic_warnings: list[str] = []
+    diagnostic_warnings: list[str] = attribution_warnings
     if rubric.output_mode == "assertions":
-        assertions, semantic_pass = _parse_assertions(payload, packet, config)
+        assertions, semantic_pass, diagnostic_warnings = _parse_assertions(
+            payload,
+            packet,
+            config,
+        )
         dimensions: list[DimensionVerdict] = []
         weighted = 1.0 if semantic_pass else 0.0
     else:
@@ -512,6 +572,24 @@ def _parse_response(
         if isinstance(payload.get("diagnosticSummary"), dict)
         else None
     )
+    has_valid_evidence = bool(
+        [
+            item
+            for item in [*dimensions, *assertions]
+            if item.evidence_valid and item.evidence
+        ]
+    )
+    has_invalid_evidence = any(
+        not item.evidence_valid for item in [*dimensions, *assertions]
+    ) or bool(attribution_warnings)
+    status = (
+        "partially_verified"
+        if has_valid_evidence and has_invalid_evidence
+        else "verified"
+        if has_valid_evidence
+        else "unverified"
+    )
+    diagnostic_warnings = list(dict.fromkeys(diagnostic_warnings))
     return JudgeVerdict(
         schema_version="1.0",
         rubric_id=rubric.id,
@@ -519,7 +597,7 @@ def _parse_response(
         case_id=packet.case_id,
         agent=packet.agent,
         attempt=packet.attempt,
-        status="verified",
+        status=status,
         verdict="pass" if semantic_pass else "fail",
         confidence=confidence,
         summary=str(payload.get("summary") or ""),

@@ -57,7 +57,7 @@ public class EvalCompactionCliTest {
         CompactionBudget budget = EvalCompactionCli.toBudget(raw);
 
         Assert.assertEquals(2000, budget.getContextWindow());
-        Assert.assertEquals(1700, budget.threshold());
+        Assert.assertEquals(1500, budget.threshold());
         Assert.assertEquals(300, budget.getKeepMaxTokens());
         Assert.assertFalse(budget.isPersistProjection());
         Assert.assertTrue(budget.isAuditEnabled());

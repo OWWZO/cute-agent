@@ -137,7 +137,7 @@ def _create_workspace_archive(workspace: Path, archive: Path) -> None:
             tar.add(child, arcname=child.name)
 
 
-def _baseline_files(
+def _missing_baseline_files(
     archive: Path,
     agent_workspace: Path,
 ) -> list[str]:
@@ -169,6 +169,48 @@ def _baseline_files(
         and ".git" not in path.relative_to(agent_workspace).parts
     }
     return sorted(baseline - agent_files)
+
+
+def _sync_manifest_files(agent_workspace: Path) -> set[str]:
+    """返回同步清单证明曾进入 agent workspace 的文件。
+
+    只有这些文件缺失时才能推断为 agent 主动删除；没有清单或清单损坏时必须
+    失败关闭，保留镜像里的 baseline。
+    """
+    manifest = agent_workspace / ".cute" / "e2b-sync.json"
+    try:
+        raw = json.loads(manifest.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError, UnicodeError):
+        return set()
+    if not isinstance(raw, dict):
+        return set()
+    local = raw.get("local")
+    if not isinstance(local, dict):
+        local = raw.get("files")
+    if not isinstance(local, dict):
+        return set()
+    tracked: set[str] = set()
+    for value in local:
+        normalized = posixpath.normpath(str(value).replace("\\", "/"))
+        if normalized in {"", ".", ".."}:
+            continue
+        if normalized.startswith("../") or normalized.startswith("/"):
+            continue
+        tracked.add(normalized)
+    return tracked
+
+
+def _baseline_files(
+    archive: Path,
+    agent_workspace: Path,
+) -> list[str]:
+    """返回有同步清单证明的 baseline 删除项。
+
+    旧实现把所有“镜像有、agent workspace 没有”的文件都当成删除；一旦
+    agent workspace 本身不完整，就会生成覆盖整个 baseline 的删除 patch。
+    """
+    missing = set(_missing_baseline_files(archive, agent_workspace))
+    return sorted(missing & _sync_manifest_files(agent_workspace))
 
 
 def _remove_tree(path: Path) -> None:
@@ -402,7 +444,7 @@ git add -A -- . \
 git ls-tree -r HEAD \
     | awk '$1 == "120000" { print $4 }' \
     | while IFS= read -r path; do git reset -q -- "$path"; done
-git diff --staged > /logs/verifier/agent.patch 2>/dev/null || true
+git diff --staged --binary > /logs/verifier/agent.patch 2>/dev/null || true
 git reset >/dev/null 2>&1 || true
 """.strip()
 
@@ -494,10 +536,26 @@ class WorkBuddyDockerVerifier:
             archive.unlink()
         _copy_workspace(workspace.resolve(), intermediate)
         _create_workspace_archive(intermediate, archive)
+        all_missing_baseline_files = _missing_baseline_files(
+            Path(str(task.metadata["workspaceArchive"])),
+            intermediate,
+        )
         missing_baseline_files = _baseline_files(
             Path(str(task.metadata["workspaceArchive"])),
             intermediate,
         )
+        guarded_baseline_files = sorted(
+            set(all_missing_baseline_files) - set(missing_baseline_files)
+        )
+        if guarded_baseline_files:
+            (output_dir / "baseline-deletion-guard.txt").write_text(
+                "The following baseline files were missing from the agent "
+                "workspace but are not proven by .cute/e2b-sync.json; they "
+                "were kept in the verifier workspace:\n"
+                + "\n".join(guarded_baseline_files)
+                + "\n",
+                encoding="utf-8",
+            )
         missing_baseline_path = output_dir / "missing-baseline-files.txt"
         missing_baseline_path.write_text(
             "\n".join(missing_baseline_files)

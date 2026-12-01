@@ -14,6 +14,7 @@ from cute_evals.benchmarks.base import BenchmarkTask
 from cute_evals.benchmarks.workbuddybench.docker_runner import (
     DockerEnvironmentError,
     WorkBuddyDockerVerifier,
+    _baseline_files,
 )
 
 
@@ -62,6 +63,16 @@ def _workspace(tmp_path: Path) -> Path:
     (workspace / "__pycache__").mkdir()
     (workspace / "__pycache__" / "local.pyc").write_bytes(b"cache")
     return workspace
+
+
+def _workspace_archive(tmp_path: Path, files: dict[str, bytes]) -> Path:
+    archive_path = tmp_path / "baseline-workspace.tar.gz"
+    with tarfile.open(archive_path, "w:gz") as archive:
+        for name, content in files.items():
+            info = tarfile.TarInfo(name)
+            info.size = len(content)
+            archive.addfile(info, io.BytesIO(content))
+    return archive_path
 
 
 class FakeDocker:
@@ -227,6 +238,7 @@ def test_docker_runner_collects_results_and_only_cleans_own_container(
         and "git add -A" in command[-1]
     )
     assert "git config core.fileMode false" in prepare_script
+    assert "git diff --staged --binary" in prepare_script
     assert "':(exclude).cute'" in prepare_script
     assert "':(exclude)__last_source__.py'" in prepare_script
     assert "':(exclude)input'" in prepare_script
@@ -284,3 +296,113 @@ def test_verifier_exit_failure_is_unverified_and_cleaned(tmp_path: Path) -> None
         "-f",
         docker.container_name,
     ]
+
+
+def test_baseline_deletions_require_sync_manifest_proof(tmp_path: Path) -> None:
+    archive = _workspace_archive(
+        tmp_path,
+        {
+            "AUTHORS": b"authors\n",
+            "django/__init__.py": b"VERSION = 1\n",
+            "tests/runtests.py": b"def main():\n    return 0\n",
+        },
+    )
+    workspace = tmp_path / "workspace"
+    (workspace / "django").mkdir(parents=True)
+    (workspace / "django" / "__init__.py").write_text(
+        "VERSION = 2\n",
+        encoding="utf-8",
+    )
+    sync_dir = workspace / ".cute"
+    sync_dir.mkdir()
+    (sync_dir / "e2b-sync.json").write_text(
+        json.dumps(
+            {
+                "version": 2,
+                "local": {
+                    "django/__init__.py": {
+                        "size": 11,
+                        "mtimeNs": 1,
+                        "sha256": "",
+                    }
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    assert _baseline_files(archive, workspace) == []
+
+
+def test_baseline_deletions_follow_manifest_when_files_were_synced(
+    tmp_path: Path,
+) -> None:
+    archive = _workspace_archive(
+        tmp_path,
+        {
+            "AUTHORS": b"authors\n",
+            "django/__init__.py": b"VERSION = 1\n",
+            "tests/runtests.py": b"def main():\n    return 0\n",
+        },
+    )
+    workspace = tmp_path / "workspace"
+    (workspace / "django").mkdir(parents=True)
+    (workspace / "django" / "__init__.py").write_text(
+        "VERSION = 2\n",
+        encoding="utf-8",
+    )
+    sync_dir = workspace / ".cute"
+    sync_dir.mkdir()
+    (sync_dir / "e2b-sync.json").write_text(
+        json.dumps(
+            {
+                "version": 2,
+                "local": {
+                    "AUTHORS": {"size": 8, "mtimeNs": 1, "sha256": ""},
+                    "django/__init__.py": {
+                        "size": 11,
+                        "mtimeNs": 1,
+                        "sha256": "",
+                    },
+                    "tests/runtests.py": {
+                        "size": 24,
+                        "mtimeNs": 1,
+                        "sha256": "",
+                    },
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    assert _baseline_files(archive, workspace) == ["AUTHORS", "tests/runtests.py"]
+
+
+def test_baseline_deletions_fail_closed_without_manifest(tmp_path: Path) -> None:
+    archive = _workspace_archive(
+        tmp_path,
+        {
+            "AUTHORS": b"authors\n",
+            "django/__init__.py": b"VERSION = 1\n",
+        },
+    )
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+
+    assert _baseline_files(archive, workspace) == []
+
+
+def test_baseline_deletions_fail_closed_with_corrupt_manifest(tmp_path: Path) -> None:
+    archive = _workspace_archive(
+        tmp_path,
+        {
+            "AUTHORS": b"authors\n",
+            "django/__init__.py": b"VERSION = 1\n",
+        },
+    )
+    workspace = tmp_path / "workspace"
+    sync_dir = workspace / ".cute"
+    sync_dir.mkdir(parents=True)
+    (sync_dir / "e2b-sync.json").write_text("{broken", encoding="utf-8")
+
+    assert _baseline_files(archive, workspace) == []

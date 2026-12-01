@@ -6,6 +6,7 @@ import org.junit.Test;
 import org.wwz.ai.domain.agent.ledger.model.ExecutionRunDetail;
 import org.wwz.ai.domain.agent.ledger.model.LlmInvocationView;
 import org.wwz.ai.domain.agent.runtime.budget.RunBudget;
+import org.wwz.ai.domain.agent.runtime.enums.AgentState;
 
 import java.util.List;
 
@@ -60,6 +61,16 @@ public class EvalBenchmarkBudgetTest {
                 "agent finished without a final answer",
                 EvalBenchmarkLiveRunnerCli.finalAnswerError(null)
         );
+    }
+
+    @Test
+    public void emptyFinalAnswerIsRecoveredEvenWithoutAnAnswerContract() {
+        assertTrue(EvalBenchmarkLiveRunnerCli.shouldRecoverEmptyFinalAnswer(
+                null, AgentState.FINISHED, "  "));
+        assertFalse(EvalBenchmarkLiveRunnerCli.shouldRecoverEmptyFinalAnswer(
+                null, AgentState.FINISHED, "FINAL_ANSWER: ok"));
+        assertFalse(EvalBenchmarkLiveRunnerCli.shouldRecoverEmptyFinalAnswer(
+                "token_reserve", AgentState.FINISHED, "  "));
     }
 
     @Test
