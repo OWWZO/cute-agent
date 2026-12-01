@@ -142,12 +142,33 @@ class DeepSearchRequest(BaseModel):
         default=1, alias="maxLoop", description="最大循环次数"
     )
 
-    # 可选引擎: ddg, bing, jina, sogou, serp, exa
-    search_engines: List[str] = Field(default=[], description="使用哪些搜索引擎")
+    # auto（默认）按 Java WebSearch 顺序回退；显式逗号列表走多引擎 fanout。
+    search_engines: List[str] = Field(default=[], description="auto 或指定搜索引擎")
 
     stream: bool = Field(default=True, description="是否流式响应")
     stream_mode: Optional[StreamMode] = Field(
         default=StreamMode(), alias="streamMode", description="流式模式"
+    )
+
+
+class WebSearchRequest(BaseModel):
+    """多后端搜索请求；mode=auto 时按 Java WebSearch 的 provider 顺序回退。"""
+
+    model_config = ConfigDict(populate_by_name=True)
+
+    request_id: str = Field(alias="requestId", description="Request ID")
+    query: str = Field(min_length=1, description="搜索查询")
+    max_results: int = Field(default=8, alias="maxResults", ge=1, le=10)
+    mode: str = Field(default="auto", description="auto 或指定 provider")
+    allowed_domains: List[str] = Field(
+        default_factory=list,
+        alias="allowedDomains",
+        description="只包含这些域名",
+    )
+    blocked_domains: List[str] = Field(
+        default_factory=list,
+        alias="blockedDomains",
+        description="排除这些域名",
     )
 
 

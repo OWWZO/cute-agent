@@ -94,7 +94,7 @@ cute:
 
 - Query 分解与 `extend/search/report` 三阶段 SSE 协议保持不变。
 - DeepSearch 的 LLM 调用支持独立配置 `DEEPSEARCH_BASE_URL`、`DEEPSEARCH_API_KEY`；留空时自动回退到 `OPENAI_BASE_URL`、`OPENAI_API_KEY`。
-- 默认搜索提供方已切换为 `DuckDuckGo`，通过 `USE_SEARCH_ENGINE=ddg` 启用。
+- 搜索由 `search_component/core/SearchRouter` 统一调度，auto 顺序与 Java WebSearch 一致：Exa → Tavily → Firecrawl → AnySearch → LangSearch → Diffbot → Tavily keyless → DDG → Exa MCP → Parallel MCP → Brave → Grok → GPT。`USE_SEARCH_ENGINE=auto` 时 DeepSearch 走同序回退；显式逗号列表才使用并发 fanout。`/web_search` 默认 `mode=auto`，`mode=ddgs` 保留本地 DDGS 单独调用。
 - 页面正文优先通过 `Jina Reader` 抓取，失败时会自动回退到原始 HTTP 页面解析。
 - 可通过 `DDG_REGION`、`DDG_SAFESEARCH`、`JINA_API_KEY`、`JINA_READER_TIMEOUT` 调整抓取行为。
 - Java 侧 `deep_search` 调用、数据库持久化与前端历史回放展示无需额外改造。
@@ -102,6 +102,9 @@ cute:
 ## Web Fetch 说明
 
 - `POST /v1/tool/web_fetch` 用于抓取单个 `http://` 或 `https://` URL，不负责搜索、批量抓取或浏览器渲染。
-- HTML 页面优先使用 `trafilatura` 输出 Markdown，提取失败时自动回退到 `BeautifulSoup.get_text()`；`raw.githubusercontent.com`、`r.jina.ai` 这类返回 Markdown/纯文本的地址会直接按文本内容落盘。
-- 每次成功抓取都会强制把完整正文保存为 Markdown 文件产物，并通过 `fileInfo` 返回；内联 `data.content` 仅用于摘要展示，过长时会被截断。
-- 文件名优先使用网页标题生成，标题缺失时回退到 URL slug，便于 Java 侧 artifact 落账和后续历史复用。
+- HTML 页面优先使用 `trafilatura` 输出 Markdown，提取失败时自动回退到 `BeautifulSoup.get_text()`；`raw.githubusercontent.com`、`r.jina.ai` 这类返回 Markdown/纯文本的地址直接按文本处理。
+- 成功结果只返回正文和 metadata，不生成文件产物；由 Java 侧负责页面缓存、prompt 抽取和最终展示。
+- URL 以 `.pdf` 结尾、路径段为 `pdf`/`pdfs`，或查询参数明确指向 PDF 时，走 Exa Contents；需要 `EXA_API_KEY`，可用 `EXA_CONTENTS_URL` 覆盖地址。
+- URL 以 `.docx/.xlsx/.pptx` 结尾，或查询参数明确指向对应格式时，走 Jina Reader；`JINA_API_KEY` 可选，可用 `JINA_READER_URL` 覆盖地址。
+- 没有 URL 提示的二进制文档仍返回 `415 CONTENT_TYPE_UNSUPPORTED`，并在 `details` 中带 `contentType/detectedType/finalUrl`，由上层提示 Agent 用 Bash 下载后阅读。
+- 带 `url_validator` 的 DeepSearch 调用不启用第三方 Reader，仍走原有本地抓取和 SSRF 校验。

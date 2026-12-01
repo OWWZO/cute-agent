@@ -4,6 +4,7 @@ import unittest
 from unittest.mock import AsyncMock, Mock, patch
 
 from cute_tool.model.document import Doc
+from cute_tool.tool.search_component.core.router import SearchRouter
 from cute_tool.tool.search_component.search_engine import (
     DDGSearch,
     MixSearch,
@@ -261,7 +262,19 @@ class SearchEngineIntegrationTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(1, len(deduped))
         self.assertEqual("https://example.com/a", deduped[0].link)
 
-    @patch.object(DDGSearch, "search_and_dedup", new_callable=AsyncMock)
+    @patch.object(DDGSearch, "search", new_callable=AsyncMock)
+    async def test_search_and_dedup_should_degrade_to_empty_on_provider_error(
+        self, mock_search
+    ):
+        mock_search.side_effect = RuntimeError("boom")
+
+        deduped = await DDGSearch().search_and_dedup(
+            "AI Agent", request_id="req-3"
+        )
+
+        self.assertEqual([], deduped)
+
+    @patch.object(DDGSearch, "search", new_callable=AsyncMock)
     async def test_mix_search_should_delegate_to_ddg_when_enabled(self, mock_ddg):
         mock_ddg.return_value = [
             Doc(
@@ -284,12 +297,13 @@ class SearchEngineIntegrationTest(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(1, len(docs))
         self.assertEqual("https://example.com/a", docs[0].link)
+        self.assertEqual("AI Agent", mock_ddg.await_args.kwargs["query"])
 
-    @patch.object(DDGSearch, "search_and_dedup", new_callable=AsyncMock)
-    async def test_mix_search_should_forward_jina_reader_flag_to_child_engines(
-        self, mock_ddg
+    @patch.object(SearchRouter, "fanout", new_callable=AsyncMock)
+    async def test_mix_search_should_forward_jina_reader_flag_to_router(
+        self, mock_fanout
     ):
-        mock_ddg.return_value = [
+        mock_fanout.return_value = [
             Doc(
                 doc_type="web_page",
                 title="A",
@@ -298,7 +312,7 @@ class SearchEngineIntegrationTest(unittest.IsolatedAsyncioTestCase):
             )
         ]
 
-        await MixSearch().search(
+        await MixSearch().search_and_dedup(
             query="AI Agent",
             use_ddg=True,
             use_bing=False,
@@ -309,7 +323,9 @@ class SearchEngineIntegrationTest(unittest.IsolatedAsyncioTestCase):
             use_jina_reader=False,
         )
 
-        self.assertFalse(mock_ddg.await_args.kwargs["use_jina_reader"])
+        self.assertFalse(mock_fanout.await_args.kwargs["use_jina_reader"])
+        self.assertTrue(mock_fanout.await_args.kwargs["parse_content"])
+        self.assertEqual(["ddg"], mock_fanout.await_args.kwargs["providers"])
 
 
 if __name__ == "__main__":

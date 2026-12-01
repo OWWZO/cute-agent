@@ -41,6 +41,7 @@ class ToolRouterContractTest(unittest.TestCase):
             "/script_runner", "/slides_generate", "/sopRecall",
             "/table_rag", "/template_filler",
             "/theme_designer", "/web_fetch", "/word_reader",
+            "/web_search",
         }
         self.assertEqual(paths, expected)
 

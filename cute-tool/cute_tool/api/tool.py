@@ -36,6 +36,7 @@ from cute_tool.model.protocal import (
     CIRequest,
     CalEngineRequest,
     DeepSearchRequest,
+    WebSearchRequest,
     NL2SQLRequest,
     SopChooseRequest,
     ScriptRunnerRequest,
@@ -310,6 +311,92 @@ async def post_deepsearch(
     return sse_response(_stream())
 
 
+@router.post("/web_search")
+async def post_web_search(body: WebSearchRequest):
+    """统一搜索入口；auto 模式与 Java WebSearch 的 provider 顺序一致。"""
+    from dataclasses import asdict
+
+    from cute_tool.tool.search_component.core.base import SearchProviderError
+    from cute_tool.tool.search_component.core.normalize import truncate_snippet
+    from cute_tool.tool.search_component.core.registry import get_default_registry
+    from cute_tool.tool.search_component.core.router import SearchRouter
+
+    if body.allowed_domains and body.blocked_domains:
+        return JSONResponse(
+            status_code=400,
+            content={
+                "code": 400,
+                "message": "allowedDomains 与 blockedDomains 不能同时指定",
+                "requestId": body.request_id,
+            },
+        )
+
+    registry = get_default_registry()
+    try:
+        providers = registry.resolve_mode(body.mode)
+    except KeyError:
+        return JSONResponse(
+            status_code=400,
+            content={
+                "code": 400,
+                "message": f"unknown search mode: {body.mode}",
+                "requestId": body.request_id,
+            },
+        )
+    if not providers:
+        return JSONResponse(
+            status_code=502,
+            content={
+                "code": 502,
+                "message": f"search mode '{body.mode}' has no configured provider",
+                "requestId": body.request_id,
+            },
+        )
+
+    router = SearchRouter(registry)
+    try:
+        result = await router.fallback(
+            query=body.query,
+            providers=providers,
+            request_id=body.request_id,
+            limit=body.max_results,
+            allowed_domains=body.allowed_domains,
+            blocked_domains=body.blocked_domains,
+        )
+    except SearchProviderError as exc:
+        logger.warning(
+            "web_search failed request_id={} mode={} error={}",
+            body.request_id,
+            body.mode,
+            exc,
+        )
+        return JSONResponse(
+            status_code=502,
+            content={
+                "code": 502,
+                "message": str(exc),
+                "attempts": [asdict(item) for item in exc.attempts],
+                "requestId": body.request_id,
+            },
+        )
+
+    return {
+        "code": 200,
+        "data": [
+            {
+                "title": doc.title,
+                "url": doc.link,
+                "snippet": truncate_snippet(doc.content, 500),
+            }
+            for doc in result.docs
+            if doc.link
+        ],
+        "provider": result.provider,
+        "attempts": [asdict(item) for item in result.attempts],
+        "requestId": body.request_id,
+    }
+
+
 @router.post("/web_fetch")
 async def post_web_fetch(body: WebFetchRequest):
     """单网页抓取端点，只返回提取后的完整正文。"""
@@ -339,6 +426,8 @@ async def post_web_fetch(body: WebFetchRequest):
         }
         if exc.upstream_status is not None:
             error["upstreamStatus"] = exc.upstream_status
+        if exc.details:
+            error["details"] = exc.details
         return JSONResponse(status_code=exc.status_code, content=error)
     except ValueError as exc:
         logger.warning(

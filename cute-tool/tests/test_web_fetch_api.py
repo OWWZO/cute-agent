@@ -81,9 +81,13 @@ class WebFetchApiTest(unittest.TestCase):
 
     def test_should_preserve_upstream_http_status_and_error_code(self):
         cases = (
+            (402, "HTTP_PAYMENT_REQUIRED"),
             (403, "HTTP_FORBIDDEN"),
             (404, "HTTP_NOT_FOUND"),
             (429, "HTTP_RATE_LIMITED"),
+            (502, "REMOTE_5XX"),
+            (503, "REMOTE_5XX"),
+            (504, "REMOTE_5XX"),
         )
         for status_code, error_code in cases:
             with self.subTest(status_code=status_code):
@@ -140,6 +144,74 @@ class WebFetchApiTest(unittest.TestCase):
         body = response.json()
         self.assertEqual("CONTENT_EXTRACTION_FAILED", body["errorCode"])
         self.assertEqual("extract", body["stage"])
+
+    def test_should_return_extraction_diagnostics(self):
+        with patch(
+            "cute_tool.api.tool.WebFetcher.fetch",
+            new=AsyncMock(
+                side_effect=WebFetchError(
+                    "网页正文提取失败",
+                    status_code=422,
+                    error_code="CONTENT_EXTRACTION_FAILED",
+                    stage="extract",
+                    upstream_status=200,
+                    details={
+                        "pageStatusCode": 200,
+                        "contentType": "text/html",
+                        "responseBytes": 1234,
+                        "extractor": "trafilatura",
+                        "extractorChars": 0,
+                        "markdownAlternate": None,
+                    },
+                )
+            ),
+        ):
+            response = self.client.post(
+                "/v1/tool/web_fetch",
+                json={
+                    "requestId": "req-web-api-diagnostics",
+                    "url": "https://example.com/empty",
+                },
+            )
+
+        self.assertEqual(422, response.status_code)
+        body = response.json()
+        self.assertEqual("CONTENT_EXTRACTION_FAILED", body["errorCode"])
+        self.assertEqual(200, body["upstreamStatus"])
+        self.assertEqual(200, body["details"]["pageStatusCode"])
+        self.assertEqual(1234, body["details"]["responseBytes"])
+
+    def test_should_return_document_provider_details(self):
+        with patch(
+            "cute_tool.api.tool.WebFetcher.fetch",
+            new=AsyncMock(
+                side_effect=WebFetchError(
+                    "Exa 文档读取失败",
+                    status_code=502,
+                    error_code="DOCUMENT_PROVIDER_FAILED",
+                    stage="provider",
+                    details={
+                        "detectedType": "pdf",
+                        "provider": "exa",
+                        "contentType": "application/pdf",
+                    },
+                )
+            ),
+        ):
+            response = self.client.post(
+                "/v1/tool/web_fetch",
+                json={
+                    "requestId": "req-web-api-provider",
+                    "url": "https://example.com/report.pdf",
+                },
+            )
+
+        self.assertEqual(502, response.status_code)
+        body = response.json()
+        self.assertEqual("DOCUMENT_PROVIDER_FAILED", body["errorCode"])
+        self.assertEqual("provider", body["stage"])
+        self.assertEqual("pdf", body["details"]["detectedType"])
+        self.assertEqual("exa", body["details"]["provider"])
 
 
 if __name__ == "__main__":

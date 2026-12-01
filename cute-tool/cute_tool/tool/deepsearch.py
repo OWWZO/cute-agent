@@ -8,7 +8,7 @@
 
 链路：查询拆解并生成章节搜索词 → 分章并发检索 → 分章总结
 →（可选有界 Review/Search/Edit）→ 合并终稿。
-依赖 search_component 子模块与 MixSearch 混合检索引擎。
+依赖 search_component 子模块与 SearchRouter 检索调度。
 """
 
 import asyncio
@@ -35,7 +35,7 @@ from cute_tool.tool.search_component.chapter import (
     merge_chapters,
 )
 from cute_tool.tool.search_component.reasoning import search_reasoning
-from cute_tool.tool.search_component.search_engine import MixSearch
+from cute_tool.tool.search_component.core.router import SearchRouter
 from cute_tool.model.research import ResearchAction, ResearchState
 from cute_tool.tool.search_component.editor import (
     EditParseError,
@@ -84,35 +84,51 @@ class DeepSearch:
             engine.strip().lower() for engine in engines if engine and engine.strip()
         ]
         if not normalized_engines:
-            env_value = os.getenv("USE_SEARCH_ENGINE", "ddg")
+            env_value = os.getenv("USE_SEARCH_ENGINE", "auto")
             normalized_engines = [
                 engine.strip().lower()
                 for engine in env_value.split(",")
                 if engine.strip()
             ]
         if not normalized_engines:
-            normalized_engines = ["ddg"]
+            normalized_engines = ["auto"]
 
-        self.engines = normalized_engines
-        use_ddg = "ddg" in normalized_engines
-        use_bing = "bing" in normalized_engines
-        use_jina = "jina" in normalized_engines
-        use_sogou = "sogou" in normalized_engines
-        use_serp = "serp" in normalized_engines
-        use_exa = "exa" in normalized_engines
-        self._search_single_query = partial(
-            MixSearch().search_and_dedup,
-            use_ddg=use_ddg,
-            use_bing=use_bing,
-            use_jina=use_jina,
-            use_sogou=use_sogou,
-            use_serp=use_serp,
-            use_exa=use_exa,
-            use_jina_reader=False,
-        )
+        self._search_router = SearchRouter()
+        if "auto" in normalized_engines:
+            self.engines = ["auto"]
+            self._search_single_query = self._search_ordered
+        else:
+            self.engines = normalized_engines
+            self._search_single_query = partial(
+                self._search_router.fanout,
+                providers=normalized_engines,
+                parse_content=True,
+                use_jina_reader=False,
+            )
         self.searched_queries: List[str] = []
         self.current_docs: List[Doc] = []
         self._url_fetch_cache = self._new_url_fetch_cache()
+
+    async def _search_ordered(
+        self,
+        query: str,
+        request_id: str = None,
+    ) -> List[Doc]:
+        """auto 模式：按 Java WebSearch 的 provider 顺序逐个回退。"""
+        providers = self._search_router.auto_providers()
+        if not providers:
+            logger.warning(
+                f"{request_id} no search provider configured, skip query={query!r}"
+            )
+            return []
+        result = await self._search_router.fallback(
+            query=query,
+            providers=providers,
+            request_id=request_id,
+            parse_content=True,
+            use_jina_reader=False,
+        )
+        return result.docs
 
     @timer("deepsearch", level="info")
     async def run(
@@ -1131,7 +1147,9 @@ class DeepSearch:
 
         async def _search_one(q: str) -> List[Doc]:
             async with semaphore:
-                return await self._search_single_query(q, request_id)
+                return await self._search_single_query(
+                    query=q, request_id=request_id
+                )
 
         raw_results = await asyncio.gather(
             *(_search_one(q) for q in queries), return_exceptions=True

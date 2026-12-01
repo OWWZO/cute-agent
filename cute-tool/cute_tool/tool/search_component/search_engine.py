@@ -4,10 +4,10 @@
 # Author: liumin.423
 # Date:   2025/7/9
 # =====================
-"""多搜索引擎实现与混合检索（MixSearch）。
+"""多搜索引擎实现。
 
-引擎：DDG / Bing / Jina / Sogou / Serper / Exa；
-MixSearch 并发调用并去重，供 DeepSearch 使用。
+引擎：DDG / Bing / Jina / Sogou / Serper / Exa。
+回退、并发和去重统一由 core.SearchRouter 负责；MixSearch 仅保留兼容壳。
 """
 
 import asyncio
@@ -27,6 +27,7 @@ except ImportError:
     DDGS = None
 
 from cute_tool.model.document import Doc
+from cute_tool.tool.search_component.domain_filters import apply_domain_filters
 from cute_tool.util.log_util import timer
 
 
@@ -64,10 +65,19 @@ class SearchBase(ABC):
 
     @abstractmethod
     async def search(
-        self, query: str, request_id: str = None, *args, **kwargs
+        self,
+        query: str,
+        request_id: str = None,
+        limit: int | None = None,
+        *args,
+        **kwargs,
     ) -> List[Doc]:
         """抽象搜索方法：返回 Doc 列表。"""
         raise NotImplementedError
+
+    def _resolve_count(self, limit: int | None = None) -> int:
+        """调用方传入条数时优先使用，否则沿用 SEARCH_COUNT。"""
+        return limit if limit and limit > 0 else self._count
 
     @staticmethod
     async def _fetch_content_with_jina_reader(source_url: str, timeout: int) -> str:
@@ -190,46 +200,19 @@ class SearchBase(ABC):
     async def search_and_dedup(
         self, query: str, request_id: str = None, *args, **kwargs
     ) -> List[Doc]:
-        """
-        搜索并去重，同时删除没有内容的文档
-        """
-        try:
-            docs = await self.search(
-                query=query, request_id=request_id, *args, **kwargs
-            )
-        except aiohttp.InvalidURL as e:
-            logger.warning(f"Search skipped (invalid URL): {e}")
-            return []
-        except aiohttp.client_exceptions.InvalidUrlClientError as e:
-            logger.warning(f"Search skipped (invalid URL): {e}")
-            return []
-        except (aiohttp.ClientError, asyncio.TimeoutError, OSError) as e:
-            # 单个搜索引擎异常时直接降级，避免影响混合搜索整体结果。
-            logger.warning(
-                f"{self.__class__.__name__} skipped due to request error: {e}"
-            )
-            return []
-        except Exception as e:
-            # 兜底保护，保证某个搜索引擎失败时不会中断整个深度搜索流程。
-            logger.exception(
-                f"{self.__class__.__name__} skipped due to unexpected error: {e}"
-            )
-            return []
-        if kwargs.get("parse_content", True):
-            docs = await self.parser(
-                docs=docs,
-                timeout=self._parser_timeout,
-                use_jina_reader=kwargs.get("use_jina_reader", True),
-            )
+        """兼容入口：单 provider 搜索、抓取正文并去重，调度统一交给 router。"""
+        from cute_tool.tool.search_component.core.router import SearchRouter
 
-        seen_docs = set()
-        deduped_docs = []
-        # 搜索引擎只返回有正文且正文未重复的文档，避免后续 LLM 上下文被同一页面重复占用。
-        for doc in docs:
-            if doc.content and doc.content not in seen_docs:
-                deduped_docs.append(doc)
-                seen_docs.add(doc.content)
-        return deduped_docs
+        return await SearchRouter().fanout(
+            query=query,
+            providers=[self],
+            request_id=request_id,
+            limit=kwargs.pop("limit", None),
+            allowed_domains=kwargs.pop("allowed_domains", None),
+            blocked_domains=kwargs.pop("blocked_domains", None),
+            parse_content=kwargs.pop("parse_content", True),
+            use_jina_reader=kwargs.pop("use_jina_reader", True),
+        )
 
 
 class DDGSearch(SearchBase):
@@ -240,11 +223,21 @@ class DDGSearch(SearchBase):
         self._safesearch = os.getenv("DDG_SAFESEARCH", "moderate")
 
     async def search(
-        self, query: str, request_id: str = None, *args, **kwargs
+        self,
+        query: str,
+        request_id: str = None,
+        limit: int | None = None,
+        *args,
+        **kwargs,
     ) -> List[Doc]:
         if DDGS is None:
             logger.warning("ddgs library not installed, skip ddg search")
             return []
+        filtered_query = apply_domain_filters(
+            query,
+            kwargs.get("allowed_domains"),
+            kwargs.get("blocked_domains"),
+        )
 
         def _run_text_search() -> List[dict]:
             client_kwargs: dict[str, Any] = {"timeout": self._timeout}
@@ -253,10 +246,10 @@ class DDGSearch(SearchBase):
                 client_kwargs["proxy"] = proxy
             client = DDGS(**client_kwargs)
             results = client.text(
-                query,
+                filtered_query,
                 region=self._region,
                 safesearch=self._safesearch,
-                max_results=self._count,
+                max_results=self._resolve_count(limit),
             )
             return list(results) if results else []
 
@@ -292,27 +285,43 @@ class BingSearch(SearchBase):
         else:
             self.headers["Ocp-Apim-Subscription-Key"] = self._api_key
 
-    def construct_body(self, query: str, request_id: str = None):
+    def construct_body(
+        self,
+        query: str,
+        request_id: str = None,
+        limit: int | None = None,
+    ):
+        count = self._resolve_count(limit)
         if self._use_jd_gateway:
             return {
                 "request_id": request_id,
                 "model": self._engine,
                 "messages": [{"role": "user", "content": query}],
-                "count": self._count,
+                "count": count,
                 "stream": False,
             }
         else:
-            return {"q": query, "textDecorations": True}
+            return {"q": query, "textDecorations": True, "count": count}
 
     async def search(
-        self, query: str, request_id: str = None, *args, **kwargs
+        self,
+        query: str,
+        request_id: str = None,
+        limit: int | None = None,
+        *args,
+        **kwargs,
     ) -> List[Doc]:
         if not _search_url_ok(self._url):
             logger.warning(
                 f"Bing search skipped: BING_SEARCH_URL not configured or invalid"
             )
             return []
-        body = self.construct_body(query, request_id)
+        filtered_query = apply_domain_filters(
+            query,
+            kwargs.get("allowed_domains"),
+            kwargs.get("blocked_domains"),
+        )
+        body = self.construct_body(filtered_query, request_id, limit)
         async with aiohttp.ClientSession() as session:
             async with session.post(
                 self._url,
@@ -347,15 +356,25 @@ class JinaSearch(BingSearch):
         return f"{self._url.rstrip('/')}/{quote(query, safe='')}"
 
     async def search(
-        self, query: str, request_id: str = None, *args, **kwargs
+        self,
+        query: str,
+        request_id: str = None,
+        limit: int | None = None,
+        *args,
+        **kwargs,
     ) -> List[Doc]:
         if not _search_url_ok(self._url):
             logger.warning(
                 f"Jina search skipped: JINA_SEARCH_URL not configured or invalid"
             )
             return []
+        filtered_query = apply_domain_filters(
+            query,
+            kwargs.get("allowed_domains"),
+            kwargs.get("blocked_domains"),
+        )
         if self._use_jd_gateway:
-            body = self.construct_body(query, request_id)
+            body = self.construct_body(filtered_query, request_id, limit)
             async with aiohttp.ClientSession() as session:
                 async with session.post(
                     self._url,
@@ -381,7 +400,7 @@ class JinaSearch(BingSearch):
                 "Accept": "application/json",
                 "Authorization": f"Bearer {self._api_key}",
             }
-            search_url = self._build_search_url(query)
+            search_url = self._build_search_url(filtered_query)
             async with aiohttp.ClientSession() as session:
                 async with session.get(
                     search_url,
@@ -424,21 +443,36 @@ class SerperSearch(JinaSearch):
     def set_auth(self):
         self.headers["X-API-KEY"] = self._api_key
 
-    def construct_body(self, query: str, request_id: str = None):
+    def construct_body(
+        self,
+        query: str,
+        request_id: str = None,
+        limit: int | None = None,
+    ):
         return {
             "q": query,
-            "count": self._count,
+            "count": self._resolve_count(limit),
         }
 
     async def search(
-        self, query: str, request_id: str = None, *args, **kwargs
+        self,
+        query: str,
+        request_id: str = None,
+        limit: int | None = None,
+        *args,
+        **kwargs,
     ) -> List[Doc]:
         if not _search_url_ok(self._url):
             logger.warning(
                 f"Serper search skipped: SERPER_SEARCH_URL not configured or invalid"
             )
             return []
-        body = self.construct_body(query, request_id)
+        filtered_query = apply_domain_filters(
+            query,
+            kwargs.get("allowed_domains"),
+            kwargs.get("blocked_domains"),
+        )
+        body = self.construct_body(filtered_query, request_id, limit)
         async with aiohttp.ClientSession() as session:
             async with session.post(
                 self._url,
@@ -474,7 +508,12 @@ class ExaSearch(SearchBase):
         }
 
     async def search(
-        self, query: str, request_id: str = None, *args, **kwargs
+        self,
+        query: str,
+        request_id: str = None,
+        limit: int | None = None,
+        *args,
+        **kwargs,
     ) -> List[Doc]:
         if not _search_url_ok(self._url):
             logger.warning(
@@ -482,12 +521,18 @@ class ExaSearch(SearchBase):
             )
             return []
 
+        allowed_domains = kwargs.get("allowed_domains") or []
+        blocked_domains = kwargs.get("blocked_domains") or []
         body = {
             "query": query,
-            "numResults": self._count,
+            "numResults": self._resolve_count(limit),
             "useAutoprompt": True,
             "contents": {"text": {"maxCharacters": 20000}},
         }
+        if allowed_domains:
+            body["includeDomains"] = allowed_domains
+        if blocked_domains:
+            body["excludeDomains"] = blocked_domains
 
         try:
             async with aiohttp.ClientSession() as session:
@@ -527,15 +572,37 @@ class ExaSearch(SearchBase):
 
 
 class MixSearch(BingSearch):
+    """兼容壳：保留原类名与 use_* 开关，调度全部委托 SearchRouter。"""
+
     def __init__(self):
         super().__init__()
         self._engine = "mix_search"
-        self._ddg_engine = DDGSearch()
-        self._bing_engine = BingSearch()
-        self._jina_engine = JinaSearch()
-        self._sogou_engine = SogouSearch()
-        self._serp_engine = SerperSearch()
-        self._exa_engine = ExaSearch()
+
+    @staticmethod
+    def _select_providers(
+        use_ddg: bool = True,
+        use_bing: bool = False,
+        use_jina: bool = False,
+        use_sogou: bool = False,
+        use_serp: bool = False,
+        use_exa: bool = False,
+    ) -> List[str]:
+        providers = []
+        if use_ddg:
+            providers.append("ddg")
+        if use_bing:
+            providers.append("bing")
+        if use_jina:
+            providers.append("jina")
+        if use_sogou:
+            providers.append("sogou")
+        if use_serp:
+            providers.append("serp")
+        if use_exa:
+            providers.append("exa")
+        if not providers:
+            raise ValueError("at least one search engine must be enabled")
+        return providers
 
     async def search(
         self,
@@ -547,36 +614,51 @@ class MixSearch(BingSearch):
         use_sogou: bool = False,
         use_serp: bool = False,
         use_exa: bool = False,
+        limit: int | None = None,
         *args,
         **kwargs,
     ) -> List[Doc]:
-        assert use_ddg or use_bing or use_jina or use_sogou or use_serp or use_exa
-        use_jina_reader = kwargs.get("use_jina_reader", True)
-        engines = []
-        if use_ddg:
-            engines.append(self._ddg_engine)
-        if use_bing:
-            engines.append(self._bing_engine)
-        if use_jina:
-            engines.append(self._jina_engine)
-        if use_sogou:
-            engines.append(self._sogou_engine)
-        if use_serp:
-            engines.append(self._serp_engine)
-        if use_exa:
-            engines.append(self._exa_engine)
-        # 每个文档独立抓取；TaskGroup 保证所有任务结束后再把正文写回对应 Doc。
-        async with asyncio.TaskGroup() as tg:
-            tasks = [
-                tg.create_task(
-                    engine.search_and_dedup(
-                        query=query,
-                        request_id=request_id,
-                        use_jina_reader=use_jina_reader,
-                        parse_content=False,
-                    )
-                )
-                for engine in engines
-            ]
-        results = [task.result() for task in tasks]
-        return [doc for docs in results for doc in docs]
+        from cute_tool.tool.search_component.core.router import SearchRouter
+
+        providers = self._select_providers(
+            use_ddg=use_ddg,
+            use_bing=use_bing,
+            use_jina=use_jina,
+            use_sogou=use_sogou,
+            use_serp=use_serp,
+            use_exa=use_exa,
+        )
+        return await SearchRouter().fanout(
+            query=query,
+            providers=providers,
+            request_id=request_id,
+            limit=limit,
+            allowed_domains=kwargs.get("allowed_domains"),
+            blocked_domains=kwargs.get("blocked_domains"),
+            parse_content=False,
+        )
+
+    @timer()
+    async def search_and_dedup(
+        self, query: str, request_id: str = None, *args, **kwargs
+    ) -> List[Doc]:
+        from cute_tool.tool.search_component.core.router import SearchRouter
+
+        providers = self._select_providers(
+            use_ddg=kwargs.pop("use_ddg", True),
+            use_bing=kwargs.pop("use_bing", False),
+            use_jina=kwargs.pop("use_jina", False),
+            use_sogou=kwargs.pop("use_sogou", False),
+            use_serp=kwargs.pop("use_serp", False),
+            use_exa=kwargs.pop("use_exa", False),
+        )
+        return await SearchRouter().fanout(
+            query=query,
+            providers=providers,
+            request_id=request_id,
+            limit=kwargs.pop("limit", None),
+            allowed_domains=kwargs.pop("allowed_domains", None),
+            blocked_domains=kwargs.pop("blocked_domains", None),
+            parse_content=kwargs.pop("parse_content", True),
+            use_jina_reader=kwargs.pop("use_jina_reader", True),
+        )

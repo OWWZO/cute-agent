@@ -6,6 +6,7 @@
 
 import asyncio
 import os
+import ssl
 import re
 from dataclasses import dataclass, field
 from typing import Any
@@ -16,6 +17,13 @@ import trafilatura
 from bs4 import BeautifulSoup
 
 from cute_tool.model.protocal import WebFetchRequest
+from cute_tool.tool.document_fetch import (
+    DocumentProviderError,
+    DocumentRoute,
+    ExaContentsFetcher,
+    JinaReaderFetcher,
+    classify_document_url,
+)
 
 
 DEFAULT_TIMEOUT_SECONDS = 30
@@ -70,25 +78,56 @@ class WebFetchError(ValueError):
         error_code: str,
         stage: str,
         upstream_status: int | None = None,
+        details: dict[str, Any] | None = None,
     ):
         super().__init__(message)
         self.status_code = status_code
         self.error_code = error_code
         self.stage = stage
         self.upstream_status = upstream_status
+        self.details = details or {}
 
 
 def _http_error_code(status_code: int) -> str:
     return {
         401: "HTTP_UNAUTHORIZED",
+        402: "HTTP_PAYMENT_REQUIRED",
         403: "HTTP_FORBIDDEN",
         404: "HTTP_NOT_FOUND",
         408: "HTTP_TIMEOUT",
         429: "HTTP_RATE_LIMITED",
     }.get(
         status_code,
-        "UPSTREAM_HTTP_ERROR" if status_code >= 500 else "HTTP_ERROR",
+        "REMOTE_5XX" if status_code >= 500 else "HTTP_ERROR",
     )
+
+
+def _client_error_code(exc: aiohttp.ClientError) -> str:
+    """把 aiohttp 网络异常细分成 Java 可消费的稳定错误码。"""
+    if isinstance(exc, (asyncio.TimeoutError, TimeoutError)):
+        return "DOWNLOAD_TIMEOUT"
+    if isinstance(exc, ssl.SSLError):
+        return "TLS_FAILED"
+    if isinstance(exc, aiohttp.ClientProxyConnectionError):
+        return "PROXY_CONNECT_FAILED"
+    if isinstance(exc, aiohttp.ClientConnectorError):
+        reason = str(getattr(exc, "os_error", "") or exc).lower()
+        if "name resolution" in reason or "nodename nor servname" in reason:
+            return "DNS_FAILED"
+        return "CONNECTION_FAILED"
+    if isinstance(exc, (aiohttp.ClientOSError, ConnectionError)):
+        return "CONNECTION_FAILED"
+    return "DOWNLOAD_FAILED"
+
+
+def _client_error_message(error_code: str) -> str:
+    return {
+        "DNS_FAILED": "网页域名解析失败",
+        "PROXY_CONNECT_FAILED": "代理连接失败",
+        "TLS_FAILED": "网页 TLS 连接失败",
+        "CONNECTION_FAILED": "网页连接失败",
+        "DOWNLOAD_TIMEOUT": "网页下载超时",
+    }.get(error_code, "网页下载失败")
 
 
 @dataclass
@@ -177,6 +216,12 @@ class WebFetcher:
     async def fetch(self, request: WebFetchRequest) -> WebFetchResult:
         """抓取网页、提取正文，并生成统一返回结果。"""
         # Python 只负责抓取和提取；正文完整返回，由 Java 侧结合 prompt 分析。
+        # 带 url_validator 的调用来自 DeepSearch，第三方 Reader 可能绕过本地 SSRF 校验，
+        # 因此只对 API WebFetch 路径启用文档路由。
+        route = classify_document_url(request.url)
+        if self.url_validator is None and route is not DocumentRoute.HTML_OR_TEXT:
+            return await self._fetch_document(request, route)
+
         try:
             page = await self._download_page(
                 request.url, request.timeout_seconds
@@ -191,19 +236,56 @@ class WebFetcher:
                 stage="download",
             ) from exc
         except aiohttp.ClientError as exc:
+            error_code = _client_error_code(exc)
+            status_code = 504 if error_code == "DOWNLOAD_TIMEOUT" else 502
             raise WebFetchError(
-                "网页下载失败",
-                status_code=502,
-                error_code="DOWNLOAD_FAILED",
+                _client_error_message(error_code),
+                status_code=status_code,
+                error_code=error_code,
                 stage="download",
             ) from exc
         extracted = self._extract_content(page)
+        alternate_url = None
+        alternate_error = None
         if not extracted.content:
+            alternate_url = self._markdown_alternate_url(page)
+            # API 抓取路径没有 UrlSafetyValidator；此时只允许同源 alternate，
+            # 避免页面 HTML 把请求引到 file:// 或内网地址（SSRF）。
+            if alternate_url and (
+                self.url_validator is not None
+                or self._is_same_origin(alternate_url, page.final_url)
+            ):
+                try:
+                    alternate_page = await self._download_page(
+                        alternate_url, request.timeout_seconds
+                    )
+                    alternate_extracted = self._extract_content(alternate_page)
+                    if alternate_extracted.content:
+                        page = alternate_page
+                        extracted = alternate_extracted
+                except Exception as exc:
+                    # Markdown 备用地址失败时，保留原始 422 和诊断信息。
+                    alternate_error = f"{type(exc).__name__}: {exc}"
+        if not extracted.content:
+            details = {
+                "pageStatusCode": page.status_code,
+                "contentType": page.content_type,
+                "responseBytes": len(
+                    page.raw_content.encode("utf-8", errors="ignore")
+                ),
+                "extractor": extracted.content_source,
+                "extractorChars": len(extracted.content or ""),
+                "markdownAlternate": alternate_url,
+            }
+            if alternate_error:
+                details["markdownAlternateError"] = alternate_error
             raise WebFetchError(
                 "网页正文提取失败",
                 status_code=422,
                 error_code="CONTENT_EXTRACTION_FAILED",
                 stage="extract",
+                upstream_status=page.status_code,
+                details=details,
             )
 
         normalized_title = extracted.title or self._build_title_from_url(page.final_url)
@@ -221,6 +303,52 @@ class WebFetcher:
                 LinkCandidate(**item)
                 for item in extracted.link_candidates
             ],
+        )
+
+    async def _fetch_document(
+        self, request: WebFetchRequest, route: DocumentRoute
+    ) -> WebFetchResult:
+        """按 URL 提示调用 Exa/Jina，返回统一的 WebFetchResult。"""
+        provider = "exa" if route is DocumentRoute.PDF else "jina"
+        try:
+            if route is DocumentRoute.PDF:
+                content = await ExaContentsFetcher(self.proxy).fetch(
+                    request.url, request.timeout_seconds
+                )
+            else:
+                content = await JinaReaderFetcher(self.proxy).fetch(
+                    request.url, request.timeout_seconds
+                )
+        except DocumentProviderError as exc:
+            details = {
+                "detectedType": route.value,
+                "provider": provider,
+            }
+            details.update(exc.details)
+            raise WebFetchError(
+                str(exc),
+                status_code=exc.status_code,
+                error_code=exc.error_code,
+                stage="provider",
+                upstream_status=exc.upstream_status,
+                details=details,
+            ) from exc
+
+        metadata = dict(content.metadata or {})
+        metadata.setdefault("provider", provider)
+        metadata.setdefault("detectedType", route.value)
+        title = content.title or self._build_title_from_url(content.final_url)
+        return WebFetchResult(
+            title=title,
+            final_url=content.final_url,
+            content=content.content,
+            content_format=content.content_format,
+            word_count=self._count_words(content.content),
+            content_source=content.content_source,
+            metadata=metadata,
+            status_code=200,
+            status_text="OK",
+            link_candidates=[],
         )
 
     async def _download_page(self, url: str, timeout_seconds: int) -> DownloadedPage:
@@ -248,6 +376,9 @@ class WebFetcher:
                         status_code=415,
                         error_code="CONTENT_TYPE_UNSUPPORTED",
                         stage="download",
+                        details=self._unsupported_content_details(
+                            content_type, str(response.url)
+                        ),
                     )
                 raw_content = await self._read_response_text(response)
                 if not raw_content.strip():
@@ -315,6 +446,9 @@ class WebFetcher:
                             status_code=415,
                             error_code="CONTENT_TYPE_UNSUPPORTED",
                             stage="download",
+                            details=self._unsupported_content_details(
+                                content_type, str(response.url)
+                            ),
                         )
                     raw_content = await self._read_response_text(response)
                     if not raw_content.strip():
@@ -407,6 +541,38 @@ class WebFetcher:
             return self._extract_html_content(page.raw_content, page.final_url)
         return self._extract_text_content(
             page.raw_content, page.final_url, page.content_type
+        )
+
+    def _markdown_alternate_url(self, page: DownloadedPage) -> str | None:
+        """从 HTML 的 alternate link 中找 Markdown 版本，限一次回退。"""
+        if not self._is_html_content_type(page.content_type):
+            return None
+        soup = BeautifulSoup(page.raw_content, "html.parser")
+        for link in soup.find_all("link", href=True):
+            rel = link.get("rel") or []
+            if isinstance(rel, str):
+                rel = [rel]
+            rel_values = {str(value).lower() for value in rel}
+            content_type = str(link.get("type") or "").lower()
+            if "alternate" not in rel_values or "text/markdown" not in content_type:
+                continue
+            alternate_url = urljoin(page.final_url, str(link["href"]).strip())
+            if alternate_url and alternate_url != page.final_url:
+                return alternate_url
+        return None
+
+    @staticmethod
+    def _is_same_origin(left: str, right: str) -> bool:
+        """scheme + host + port 相同；用于无 validator 时的 alternate 链接限流。"""
+        a = urlparse(left)
+        b = urlparse(right)
+        if a.scheme not in {"http", "https"} or b.scheme not in {"http", "https"}:
+            return False
+        return (
+            a.scheme == b.scheme
+            and (a.hostname or "").lower() == (b.hostname or "").lower()
+            and (a.port or (443 if a.scheme == "https" else 80))
+            == (b.port or (443 if b.scheme == "https" else 80))
         )
 
     def _extract_html_content(self, html: str, final_url: str) -> ExtractedContent:
@@ -580,6 +746,34 @@ class WebFetcher:
     def _is_html_content_type(self, content_type: str) -> bool:
         """识别可走正文提取器的 HTML 响应。"""
         return "html" in content_type or "xhtml" in content_type
+
+    @staticmethod
+    def _unsupported_content_details(
+        content_type: str, final_url: str
+    ) -> dict[str, Any]:
+        """给 Agent 足够的路由提示，但不在这里做二次请求。"""
+        normalized = (content_type or "").lower()
+        if "pdf" in normalized:
+            detected_type = "pdf"
+        elif "wordprocessingml" in normalized:
+            detected_type = "docx"
+        elif "spreadsheetml" in normalized:
+            detected_type = "xlsx"
+        elif "presentationml" in normalized:
+            detected_type = "pptx"
+        elif "msword" in normalized:
+            detected_type = "doc"
+        elif "ms-excel" in normalized:
+            detected_type = "xls"
+        elif "ms-powerpoint" in normalized:
+            detected_type = "ppt"
+        else:
+            detected_type = "unknown"
+        return {
+            "contentType": content_type,
+            "detectedType": detected_type,
+            "finalUrl": final_url,
+        }
 
     def _count_words(self, content: str) -> int:
         """近似统计正文词数，兼容中英文混排。"""

@@ -1,19 +1,155 @@
 # -*- coding: utf-8 -*-
+import asyncio
+import ssl
 import unittest
 from unittest.mock import AsyncMock, patch
 
 import aiohttp
 
 from cute_tool.model.protocal import WebFetchRequest
+from cute_tool.tool.document_fetch import (
+    DocumentProviderContent,
+    DocumentProviderError,
+)
 from cute_tool.tool.web_fetcher import (
     DownloadedPage,
     ExtractedContent,
     WebFetchError,
     WebFetcher,
+    _client_error_code,
 )
 
 
 class WebFetcherTest(unittest.IsolatedAsyncioTestCase):
+    def test_should_classify_client_transport_errors(self):
+        cases = (
+            (asyncio.TimeoutError(), "DOWNLOAD_TIMEOUT"),
+            (ssl.SSLError("bad certificate"), "TLS_FAILED"),
+            (aiohttp.ClientConnectorError(None, OSError("Temporary failure in name resolution")), "DNS_FAILED"),
+            (aiohttp.ClientProxyConnectionError(None, OSError("proxy refused")), "PROXY_CONNECT_FAILED"),
+            (ConnectionResetError("reset"), "CONNECTION_FAILED"),
+            (aiohttp.ClientPayloadError("incomplete"), "DOWNLOAD_FAILED"),
+        )
+        for exc, expected in cases:
+            with self.subTest(expected=expected):
+                self.assertEqual(expected, _client_error_code(exc))
+
+    async def test_should_map_client_error_to_stable_error_code(self):
+        fetcher = WebFetcher()
+        request = WebFetchRequest(
+            requestId="req-web-transport-error",
+            url="https://raw.githubusercontent.com/example/repo/main/README.md",
+        )
+
+        with patch.object(
+            fetcher,
+            "_download_page",
+            new=AsyncMock(side_effect=aiohttp.ClientProxyConnectionError(None, OSError("proxy refused"))),
+        ):
+            with self.assertRaises(WebFetchError) as raised:
+                await fetcher.fetch(request)
+
+        self.assertEqual(502, raised.exception.status_code)
+        self.assertEqual("PROXY_CONNECT_FAILED", raised.exception.error_code)
+        self.assertEqual("download", raised.exception.stage)
+
+    async def test_should_fallback_to_markdown_alternate(self):
+        fetcher = WebFetcher()
+        request = WebFetchRequest(
+            requestId="req-web-markdown-alt",
+            url="https://example.com/article",
+        )
+        html_page = DownloadedPage(
+            final_url="https://example.com/article",
+            raw_content=(
+                '<html><head><link rel="alternate" type="text/markdown" '
+                'href="/article.md"></head><body></body></html>'
+            ),
+            content_type="text/html",
+        )
+        markdown_page = DownloadedPage(
+            final_url="https://example.com/article.md",
+            raw_content="# Article\n\nMarkdown body",
+            content_type="text/markdown",
+        )
+
+        with patch.object(
+            fetcher,
+            "_download_page",
+            new=AsyncMock(side_effect=[html_page, markdown_page]),
+        ):
+            result = await fetcher.fetch(request)
+
+        self.assertEqual("# Article\n\nMarkdown body", result.content)
+        self.assertEqual("https://example.com/article.md", result.final_url)
+
+    async def test_should_not_follow_cross_origin_markdown_alternate_without_validator(
+        self,
+    ):
+        fetcher = WebFetcher()
+        request = WebFetchRequest(
+            requestId="req-web-markdown-ssrf",
+            url="https://example.com/article",
+        )
+        html_page = DownloadedPage(
+            final_url="https://example.com/article",
+            raw_content=(
+                '<html><head><link rel="alternate" type="text/markdown" '
+                'href="http://169.254.169.254/latest/meta-data">'
+                "</head><body></body></html>"
+            ),
+            content_type="text/html",
+        )
+        download = AsyncMock(return_value=html_page)
+
+        with patch.object(fetcher, "_download_page", new=download):
+            with self.assertRaises(WebFetchError):
+                await fetcher.fetch(request)
+
+        # 只抓原始 URL；不能跟随页面里指向内网的 alternate 链接。
+        self.assertEqual(1, download.await_count)
+
+    async def test_should_return_extraction_diagnostics_without_markdown_alternate(
+        self,
+    ):
+        fetcher = WebFetcher()
+        request = WebFetchRequest(
+            requestId="req-web-extract-diagnostics",
+            url="https://example.com/empty",
+        )
+        page = DownloadedPage(
+            final_url="https://example.com/empty",
+            raw_content="<html><body><script>console.log('x')</script></body></html>",
+            content_type="text/html; charset=utf-8",
+            status_code=200,
+        )
+
+        with patch.object(
+            fetcher,
+            "_download_page",
+            new=AsyncMock(return_value=page),
+        ), patch.object(
+            fetcher,
+            "_extract_content",
+            return_value=ExtractedContent(
+                title="",
+                content="",
+                content_format="markdown",
+                content_source="trafilatura",
+                metadata={},
+            ),
+        ):
+            with self.assertRaises(WebFetchError) as raised:
+                await fetcher.fetch(request)
+
+        details = raised.exception.details
+        self.assertEqual(200, details["pageStatusCode"])
+        self.assertEqual("text/html; charset=utf-8", details["contentType"])
+        self.assertGreater(details["responseBytes"], 0)
+        self.assertEqual("trafilatura", details["extractor"])
+        self.assertEqual(0, details["extractorChars"])
+        self.assertIsNone(details["markdownAlternate"])
+
     async def test_should_forward_configured_proxy_without_login_state(self):
         captured = {}
 
@@ -157,6 +293,180 @@ class WebFetcherTest(unittest.IsolatedAsyncioTestCase):
             "CONTENT_TYPE_UNSUPPORTED",
             raised.exception.error_code,
         )
+        self.assertEqual("application/pdf", raised.exception.details["contentType"])
+        self.assertEqual("pdf", raised.exception.details["detectedType"])
+        self.assertEqual(
+            "https://example.com/file.pdf",
+            raised.exception.details["finalUrl"],
+        )
+
+    async def test_should_route_pdf_hint_to_exa_without_local_download(self):
+        fetcher = WebFetcher()
+        request = WebFetchRequest(
+            requestId="req-web-exa-pdf",
+            url="https://arxiv.org/pdf/2401.12345",
+        )
+        provider_result = DocumentProviderContent(
+            title="arXiv PDF",
+            final_url=request.url,
+            content="PDF body",
+            content_format="text",
+            content_source="exa",
+            metadata={"provider": "exa"},
+        )
+        download = AsyncMock()
+
+        with patch.object(fetcher, "_download_page", new=download), patch(
+            "cute_tool.tool.web_fetcher.ExaContentsFetcher.fetch",
+            new=AsyncMock(return_value=provider_result),
+        ) as exa_fetch:
+            result = await fetcher.fetch(request)
+
+        exa_fetch.assert_awaited_once_with(request.url, 30)
+        download.assert_not_awaited()
+        self.assertEqual("PDF body", result.content)
+        self.assertEqual("exa", result.content_source)
+        self.assertEqual("exa", result.metadata["provider"])
+
+    async def test_should_route_office_hint_to_jina_without_local_download(self):
+        fetcher = WebFetcher()
+        request = WebFetchRequest(
+            requestId="req-web-jina-docx",
+            url="https://example.com/files/report.docx",
+        )
+        provider_result = DocumentProviderContent(
+            title="",
+            final_url=request.url,
+            content="# Word body",
+            content_format="markdown",
+            content_source="jina",
+            metadata={"provider": "jina"},
+        )
+        download = AsyncMock()
+
+        with patch.object(fetcher, "_download_page", new=download), patch(
+            "cute_tool.tool.web_fetcher.JinaReaderFetcher.fetch",
+            new=AsyncMock(return_value=provider_result),
+        ) as jina_fetch:
+            result = await fetcher.fetch(request)
+
+        jina_fetch.assert_awaited_once_with(request.url, 30)
+        download.assert_not_awaited()
+        self.assertEqual("# Word body", result.content)
+        self.assertEqual("jina", result.content_source)
+        self.assertEqual("docx", result.metadata["detectedType"])
+
+    async def test_should_not_route_plain_html_to_document_provider(self):
+        fetcher = WebFetcher()
+        request = WebFetchRequest(
+            requestId="req-web-html-local",
+            url="https://example.com/article",
+        )
+        page = DownloadedPage(
+            final_url=request.url,
+            raw_content="<html><body><article>正文</article></body></html>",
+            content_type="text/html",
+        )
+
+        with patch.object(
+            fetcher, "_download_page", new=AsyncMock(return_value=page)
+        ), patch(
+            "cute_tool.tool.web_fetcher.ExaContentsFetcher.fetch",
+            new=AsyncMock(),
+        ) as exa_fetch, patch(
+            "cute_tool.tool.web_fetcher.JinaReaderFetcher.fetch",
+            new=AsyncMock(),
+        ) as jina_fetch, patch(
+            "cute_tool.tool.web_fetcher.trafilatura.extract",
+            return_value="正文",
+        ):
+            result = await fetcher.fetch(request)
+
+        exa_fetch.assert_not_awaited()
+        jina_fetch.assert_not_awaited()
+        self.assertEqual("正文", result.content)
+
+    async def test_should_keep_validated_fetch_on_local_path(self):
+        fetcher = WebFetcher(url_validator=object())
+        request = WebFetchRequest(
+            requestId="req-web-validated-pdf",
+            url="https://example.com/report.pdf",
+        )
+        page = DownloadedPage(
+            final_url=request.url,
+            raw_content="<html><body><article>本地页面</article></body></html>",
+            content_type="text/html",
+        )
+
+        with patch.object(
+            fetcher,
+            "_download_page",
+            new=AsyncMock(return_value=page),
+        ), patch(
+            "cute_tool.tool.web_fetcher.ExaContentsFetcher.fetch",
+            new=AsyncMock(),
+        ) as exa_fetch:
+            result = await fetcher.fetch(request)
+
+        exa_fetch.assert_not_awaited()
+        self.assertEqual("本地页面", result.content)
+
+    async def test_should_map_exa_failure_to_provider_error(self):
+        fetcher = WebFetcher()
+        request = WebFetchRequest(
+            requestId="req-web-exa-failed",
+            url="https://example.com/report.pdf",
+        )
+
+        with patch(
+            "cute_tool.tool.web_fetcher.ExaContentsFetcher.fetch",
+            new=AsyncMock(
+                side_effect=DocumentProviderError(
+                    "Exa 文档读取失败",
+                    error_code="DOCUMENT_PROVIDER_FAILED",
+                    provider="exa",
+                    detected_type="pdf",
+                    details={"contentType": "application/pdf"},
+                )
+            ),
+        ):
+            with self.assertRaises(WebFetchError) as raised:
+                await fetcher.fetch(request)
+
+        self.assertEqual(502, raised.exception.status_code)
+        self.assertEqual("DOCUMENT_PROVIDER_FAILED", raised.exception.error_code)
+        self.assertEqual("provider", raised.exception.stage)
+        self.assertEqual("pdf", raised.exception.details["detectedType"])
+        self.assertEqual("exa", raised.exception.details["provider"])
+
+    async def test_should_map_missing_provider_to_not_configured(self):
+        fetcher = WebFetcher()
+        request = WebFetchRequest(
+            requestId="req-web-jina-missing",
+            url="https://example.com/files/report.docx",
+        )
+
+        with patch(
+            "cute_tool.tool.web_fetcher.JinaReaderFetcher.fetch",
+            new=AsyncMock(
+                side_effect=DocumentProviderError(
+                    "Jina 文档读取服务未配置",
+                    error_code="DOCUMENT_PROVIDER_NOT_CONFIGURED",
+                    provider="jina",
+                    detected_type="docx",
+                    status_code=503,
+                )
+            ),
+        ):
+            with self.assertRaises(WebFetchError) as raised:
+                await fetcher.fetch(request)
+
+        self.assertEqual(503, raised.exception.status_code)
+        self.assertEqual(
+            "DOCUMENT_PROVIDER_NOT_CONFIGURED",
+            raised.exception.error_code,
+        )
+        self.assertEqual("docx", raised.exception.details["detectedType"])
 
     async def test_should_report_extraction_failure_separately(self):
         fetcher = WebFetcher()
