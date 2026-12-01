@@ -9,13 +9,14 @@ import org.wwz.ai.domain.agent.runtime.llm.LLMSettings;
 import org.wwz.ai.domain.agent.runtime.llm.LlmRequest;
 import org.wwz.ai.domain.agent.runtime.llm.retry.LlmFailureClassification;
 import org.wwz.ai.domain.agent.runtime.llm.retry.LlmFailureClassifier;
+import org.wwz.ai.domain.agent.runtime.llm.retry.LlmSanitizedProviderException;
 
 import java.net.http.HttpTimeoutException;
 
 public class SpringAiProtocolRouterRedactionTest {
 
     @Test
-    public void protocolResolutionFailureIsRedactedAndKeepsCause() {
+    public void protocolResolutionFailureKeepsClassificationWithoutRawCause() {
         IllegalStateException origin = new IllegalStateException("sk-1234567890abcdef");
         SpringAiProtocolRouter router = new SpringAiProtocolRouter(
                 new RedactingFailingAdapter(origin),
@@ -31,9 +32,9 @@ public class SpringAiProtocolRouterRedactionTest {
                 IllegalStateException.class,
                 () -> router.complete(request));
 
-        Assert.assertEquals("[REDACTED]", failure.getMessage());
-        // 对外消息必须脱敏，但原始异常要留在 cause 上，否则重试与鉴权分类全部失真。
-        Assert.assertSame(origin, failure.getCause());
+        Assert.assertTrue(failure instanceof LlmSanitizedProviderException);
+        Assert.assertFalse(failure.getMessage().contains("sk-1234567890abcdef"));
+        Assert.assertNull(failure.getCause());
     }
 
     @Test

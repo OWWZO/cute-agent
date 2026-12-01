@@ -73,22 +73,16 @@ public class SpringAiResponseMapper {
         if (output == null || output.getToolCalls() == null) {
             return toolCalls;
         }
+        int toolCallIndex = 0;
         for (AssistantMessage.ToolCall toolCall : output.getToolCalls()) {
+            // item 的序号必须按 provider 原始工具调用位置推进：跳过一个非法调用后，
+            // 后面的合法调用不能错位拿到被跳过项的 itemId。
+            int sourceIndex = toolCallIndex++;
             if (toolCall == null || (normalizeArguments && StringUtils.isBlank(toolCall.name()))) {
                 log.warn("skip invalid Spring AI tool call: {}", toolCall);
                 continue;
             }
-            String itemId = null;
-            if (output.getParts() != null) {
-                for (org.springframework.ai.chat.messages.part.MessagePart part : output.getParts()) {
-                    if (part instanceof ToolCallPart toolCallPart
-                            && toolCallPart.toolCall() != null
-                            && java.util.Objects.equals(toolCallPart.toolCall().id(), toolCall.id())) {
-                        itemId = toolCallPart.attributes().get(OpenAiResponsesMetadata.ITEM_ID_ATTRIBUTE);
-                        break;
-                    }
-                }
-            }
+            String itemId = resolveItemId(output, toolCall, sourceIndex);
             toolCalls.add(LlmToolCall.builder()
                     .id(normalizeArguments
                             ? StringUtils.defaultIfBlank(toolCall.id(), StringUtil.getUUID())
@@ -100,6 +94,44 @@ public class SpringAiResponseMapper {
                     .build());
         }
         return toolCalls;
+    }
+
+    private String resolveItemId(AssistantMessage output,
+                                 AssistantMessage.ToolCall target,
+                                 int toolCallIndex) {
+        if (output == null || output.getParts() == null) {
+            return null;
+        }
+        List<ToolCallPart> toolParts = output.getParts().stream()
+                .filter(ToolCallPart.class::isInstance)
+                .map(ToolCallPart.class::cast)
+                .toList();
+        for (ToolCallPart part : toolParts) {
+            if (part.toolCall() != null && sameToolCallIdentity(part.toolCall(), target)) {
+                return itemIdOf(part);
+            }
+        }
+        return toolCallIndex >= 0 && toolCallIndex < toolParts.size()
+                ? itemIdOf(toolParts.get(toolCallIndex))
+                : null;
+    }
+
+    private String itemIdOf(ToolCallPart part) {
+        if (part == null || part.attributes() == null) {
+            return null;
+        }
+        return part.attributes().get(OpenAiResponsesMetadata.ITEM_ID_ATTRIBUTE);
+    }
+
+    private boolean sameToolCallIdentity(AssistantMessage.ToolCall left,
+                                         AssistantMessage.ToolCall right) {
+        if (left == null || right == null) {
+            return false;
+        }
+        if (StringUtils.isBlank(left.id()) || StringUtils.isBlank(right.id())) {
+            return false;
+        }
+        return StringUtils.equals(left.id(), right.id());
     }
 
     private String normalizeArguments(String arguments) {

@@ -135,6 +135,7 @@ public class ModelConfigApplicationService {
         try {
             assertModelIdAvailableForUpdate(command);
             AiClientModelConfig config = toConfig(command);
+            mergeMissingFields(repository.findById(command.id()).orElse(null), config);
             preserveProbeResult(command.id(), config);
             config.setUpdateTime(LocalDateTime.now());
             boolean changed = repository.updateById(config);
@@ -162,10 +163,12 @@ public class ModelConfigApplicationService {
                 return ApplicationResult.failure(
                         ResponseCode.ILLEGAL_PARAMETER, "模型ID存在多条配置，请使用记录ID更新", false);
             }
+            AiClientModelConfig existing = repository.findByModelId(command.modelId()).orElse(null);
             AiClientModelConfig config = toConfig(command);
-            repository.findByModelId(command.modelId())
-                    .map(AiClientModelConfig::getId)
-                    .ifPresent(id -> preserveProbeResult(id, config));
+            mergeMissingFields(existing, config);
+            if (existing != null) {
+                preserveProbeResult(existing.getId(), config);
+            }
             config.setUpdateTime(LocalDateTime.now());
             boolean changed = repository.updateByModelId(config);
             if (changed) {
@@ -199,10 +202,28 @@ public class ModelConfigApplicationService {
         target.setResponsesProbeError(existing.getResponsesProbeError());
     }
 
-    /** 空值代表本次更新没带该字段（选择性更新），只有明确改了绑定才算变化。 */
+    /** 更新命令是兼容性的选择性更新：未提供的字段沿用数据库现值，避免全量 Mapper 写入 NULL。 */
+    private static void mergeMissingFields(AiClientModelConfig existing, AiClientModelConfig target) {
+        if (existing == null || target == null) {
+            return;
+        }
+        if (StringUtils.isBlank(target.getModelId())) target.setModelId(existing.getModelId());
+        // 只有字段真正缺失（null）才沿用旧值；显式空串代表调用方要清空该字段。
+        if (target.getApiId() == null) target.setApiId(existing.getApiId());
+        if (target.getModelName() == null) target.setModelName(existing.getModelName());
+        if (target.getModelType() == null) target.setModelType(existing.getModelType());
+        if (target.getModelUsage() == null) target.setModelUsage(existing.getModelUsage());
+        if (target.getSupportsThinking() == null) target.setSupportsThinking(existing.getSupportsThinking());
+        if (target.getContextWindow() == null) target.setContextWindow(existing.getContextWindow());
+        if (target.getStatus() == null) target.setStatus(existing.getStatus());
+    }
+
+    /** null 代表本次更新没带该字段；显式空串代表清空，绑定已经发生变化。 */
     private static boolean endpointChanged(String target, String existing) {
-        String normalized = StringUtils.trimToNull(target);
-        return normalized != null && !normalized.equals(StringUtils.trimToNull(existing));
+        if (target == null) {
+            return false;
+        }
+        return !StringUtils.trimToEmpty(target).equals(StringUtils.trimToEmpty(existing));
     }
 
     public ApplicationResult<Boolean> deleteById(Long id) {

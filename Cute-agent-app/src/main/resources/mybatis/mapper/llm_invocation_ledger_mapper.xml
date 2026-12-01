@@ -17,6 +17,8 @@
         <id column="id" property="id"/>
         <result column="run_id" property="runId"/>
         <result column="invocation_seq" property="invocationSeq"/>
+        <result column="retry_attempt" property="retryAttempt"/>
+        <result column="retry_of_invocation_id" property="retryOfInvocationId"/>
         <result column="agent_name" property="agentName"/>
         <result column="step_no" property="stepNo"/>
         <result column="call_kind" property="callKind"/>
@@ -38,6 +40,7 @@
         <result column="completion_audio_tokens" property="completionAudioTokens"/>
         <result column="reasoning_tokens" property="reasoningTokens"/>
         <result column="system_fingerprint" property="systemFingerprint"/>
+        <result column="provider_request_id" property="providerRequestId"/>
         <result column="est_total_tokens" property="estTotalTokens"/>
         <result column="est_system_tokens" property="estSystemTokens"/>
         <result column="est_message_tokens" property="estMessageTokens"/>
@@ -47,10 +50,17 @@
         <result column="cache_status" property="cacheStatus"/>
         <result column="cache_risk_flags" property="cacheRiskFlags"/>
         <result column="finish_reason" property="finishReason"/>
+        <result column="failure_code" property="failureCode"/>
+        <result column="failure_stage" property="failureStage"/>
         <result column="status" property="status"/>
         <result column="error_msg" property="errorMsg"/>
         <result column="started_at" property="startedAt"/>
         <result column="first_token_at" property="firstTokenAt"/>
+        <result column="last_chunk_at" property="lastChunkAt"/>
+        <result column="chunk_count" property="chunkCount"/>
+        <result column="stream_completed" property="streamCompleted"/>
+        <result column="tool_call_started" property="toolCallStarted"/>
+        <result column="partial_arguments_length" property="partialArgumentsLength"/>
         <result column="finished_at" property="finishedAt"/>
         <result column="duration_ms" property="durationMs"/>
         <result column="create_time" property="createTime"/>
@@ -59,40 +69,44 @@
     </resultMap>
 
     <sql id="llmInvocationColumns">
-        id, run_id, invocation_seq, agent_name, step_no, call_kind, streaming, model_name,
+        id, run_id, invocation_seq, retry_attempt, retry_of_invocation_id, agent_name, step_no, call_kind, streaming, model_name,
         response_text, reasoning_content, provider_state_json, tool_call_count, prompt_tokens, completion_tokens, total_tokens,
         cached_prompt_tokens, cache_write_prompt_tokens, prompt_text_tokens, prompt_audio_tokens, prompt_image_tokens,
-        completion_text_tokens, completion_audio_tokens, reasoning_tokens, system_fingerprint,
+        completion_text_tokens, completion_audio_tokens, reasoning_tokens, system_fingerprint, provider_request_id,
         est_total_tokens, est_system_tokens, est_message_tokens, est_tool_tokens,
-        message_count, tool_count, cache_status, cache_risk_flags, finish_reason, status, error_msg,
-        started_at, first_token_at, finished_at, duration_ms, create_time, update_time, deleted
+        message_count, tool_count, cache_status, cache_risk_flags, finish_reason, failure_code, failure_stage, status, error_msg,
+        started_at, first_token_at, last_chunk_at, chunk_count, stream_completed, tool_call_started,
+        partial_arguments_length, finished_at, duration_ms, create_time, update_time, deleted
     </sql>
 
     <insert id="insertLlmInvocation" parameterType="org.wwz.ai.domain.agent.ledger.entity.LlmInvocation" useGeneratedKeys="true" keyProperty="id">
         INSERT INTO ai_agent_llm_invocation (
-            run_id, invocation_seq, agent_name, step_no, call_kind, streaming, model_name, response_text, reasoning_content,
+            run_id, invocation_seq, retry_attempt, retry_of_invocation_id, agent_name, step_no, call_kind, streaming, model_name, response_text, reasoning_content,
             tool_call_count, prompt_tokens, completion_tokens, total_tokens,
             cached_prompt_tokens, cache_write_prompt_tokens, prompt_text_tokens, prompt_audio_tokens, prompt_image_tokens,
             completion_text_tokens, completion_audio_tokens, reasoning_tokens,
-            system_fingerprint, est_total_tokens, est_system_tokens, est_message_tokens, est_tool_tokens,
+            system_fingerprint, provider_request_id, est_total_tokens, est_system_tokens, est_message_tokens, est_tool_tokens,
             message_count, tool_count, cache_status, cache_risk_flags,
-            finish_reason, status, error_msg,
-            started_at, first_token_at, finished_at, duration_ms, create_time, update_time, deleted
+            finish_reason, failure_code, failure_stage, status, error_msg,
+            started_at, first_token_at, last_chunk_at, chunk_count, stream_completed, tool_call_started,
+            partial_arguments_length, finished_at, duration_ms, create_time, update_time, deleted
         ) VALUES (
-            #{runId}, #{invocationSeq}, #{agentName}, #{stepNo}, #{callKind}, #{streaming}, #{modelName}, #{responseText}, #{reasoningContent},
+            #{runId}, #{invocationSeq}, COALESCE(#{retryAttempt}, 1), #{retryOfInvocationId}, #{agentName}, #{stepNo}, #{callKind}, #{streaming}, #{modelName}, #{responseText}, #{reasoningContent},
             #{toolCallCount}, #{promptTokens}, #{completionTokens}, #{totalTokens},
             #{cachedPromptTokens}, #{cacheWritePromptTokens}, #{promptTextTokens}, #{promptAudioTokens}, #{promptImageTokens},
             #{completionTextTokens}, #{completionAudioTokens}, #{reasoningTokens},
-            #{systemFingerprint}, #{estTotalTokens}, #{estSystemTokens}, #{estMessageTokens}, #{estToolTokens},
+            #{systemFingerprint}, #{providerRequestId}, #{estTotalTokens}, #{estSystemTokens}, #{estMessageTokens}, #{estToolTokens},
             #{messageCount}, #{toolCount}, #{cacheStatus}, #{cacheRiskFlags},
-            #{finishReason}, #{status}, #{errorMsg},
-            #{startedAt}, #{firstTokenAt}, #{finishedAt}, #{durationMs}, NOW(), NOW(), 0
+            #{finishReason}, #{failureCode}, #{failureStage}, #{status}, #{errorMsg},
+            #{startedAt}, #{firstTokenAt}, #{lastChunkAt}, #{chunkCount}, #{streamCompleted}, #{toolCallStarted},
+            #{partialArgumentsLength}, #{finishedAt}, #{durationMs}, NOW(), NOW(), 0
         )
     </insert>
 
     <update id="updateLlmInvocationFinish" parameterType="org.wwz.ai.domain.agent.ledger.entity.LlmInvocation">
         UPDATE ai_agent_llm_invocation
         SET status = #{status},
+            retry_attempt = COALESCE(#{retryAttempt}, retry_attempt),
             response_text = #{responseText},
             reasoning_content = #{reasoningContent},
             provider_state_json = #{providerStateJson},
@@ -111,8 +125,16 @@
             cache_status = #{cacheStatus},
             cache_risk_flags = #{cacheRiskFlags},
             finish_reason = #{finishReason},
+            failure_code = #{failureCode},
+            failure_stage = #{failureStage},
+            provider_request_id = COALESCE(#{providerRequestId}, provider_request_id),
             error_msg = #{errorMsg},
             first_token_at = #{firstTokenAt},
+            last_chunk_at = #{lastChunkAt},
+            chunk_count = #{chunkCount},
+            stream_completed = #{streamCompleted},
+            tool_call_started = #{toolCallStarted},
+            partial_arguments_length = #{partialArgumentsLength},
             finished_at = #{finishedAt},
             duration_ms = CASE
                 WHEN started_at IS NULL OR #{finishedAt} IS NULL THEN duration_ms
@@ -122,6 +144,36 @@
         WHERE id = #{id}
           AND deleted = 0
     </update>
+
+    <update id="updateLlmInvocationReconcileFinish" parameterType="org.wwz.ai.domain.agent.ledger.entity.LlmInvocation">
+        UPDATE ai_agent_llm_invocation
+        SET status = #{status},
+            finish_reason = #{finishReason},
+            failure_code = #{failureCode},
+            failure_stage = #{failureStage},
+            error_msg = #{errorMsg},
+            finished_at = #{finishedAt},
+            duration_ms = CASE
+                WHEN started_at IS NULL OR #{finishedAt} IS NULL THEN duration_ms
+                ELSE TIMESTAMPDIFF(MICROSECOND, started_at, #{finishedAt}) / 1000
+            END,
+            update_time = NOW()
+        WHERE id = #{id}
+          AND deleted = 0
+          AND status = 0
+          AND finished_at IS NULL
+    </update>
+
+    <select id="queryOrphanedRunningLlmInvocations" resultMap="LlmInvocationMap">
+        SELECT <include refid="llmInvocationColumns"/>
+        FROM ai_agent_llm_invocation
+        WHERE status = 0
+          AND finished_at IS NULL
+          AND deleted = 0
+          AND COALESCE(last_chunk_at, first_token_at, started_at) &lt; #{startedBefore}
+        ORDER BY COALESCE(last_chunk_at, first_token_at, started_at) ASC, id ASC
+        LIMIT #{limit}
+    </select>
 
     <select id="queryByRunId" resultMap="LlmInvocationMap">
         SELECT <include refid="llmInvocationColumns"/>

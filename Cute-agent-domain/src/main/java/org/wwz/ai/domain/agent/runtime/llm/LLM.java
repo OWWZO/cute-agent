@@ -21,6 +21,7 @@ import org.wwz.ai.domain.agent.ledger.model.ExecutionLedgerConstants;
 import org.wwz.ai.domain.agent.ledger.model.replay.ReplayTiming;
 import org.wwz.ai.domain.agent.runtime.CuteLlmDependencies;
 import org.wwz.ai.domain.agent.runtime.CuteRuntimeDependencies;
+import org.wwz.ai.domain.agent.runtime.llm.retry.LlmFailureClassifier;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -209,7 +210,7 @@ public class LLM {
             LlmInvocationLedger.Handle invocationHandle = ledger.start(callKind, stream);
             if (context != null && context.isRunCancelled()) {
                 ledger.finish(invocationHandle, ExecutionLedgerConstants.STATUS_STOPPED,
-                        null, 0, null, null, "user_stop");
+                        null, 0, null, null, LlmUserFacingError.CANCELLED_MESSAGE);
                 return failedFuture(new LlmCancelledException(context.getRunCancelReason(), null));
             }
             LlmRequest request = REQUEST_ASSEMBLER.build(
@@ -229,7 +230,8 @@ public class LLM {
                 return abortOnRunCancel(context, AgentExecutorSupport.supplyAsync(runtimeDependencies.requireLlmExecutor(), "llmAsk", context, () -> {
                     try {
                         LlmResponse response = LlmRequestRetry.call(
-                                retryLabel, () -> completionPort.complete(request), retryNotifier(context));
+                                retryLabel, () -> completionPort.complete(request),
+                                retryNotifier(context, invocationHandle.diagnostics()));
                         ReasoningContentExtractor.SplitResult split =
                                 ReasoningContentExtractor.splitFromResponse(response);
                         String content = split.hasContent()
@@ -239,7 +241,7 @@ public class LLM {
                         if (context != null && context.isRunCancelled()) {
                             ledger.write(invocationHandle, ExecutionLedgerConstants.STATUS_STOPPED,
                                     content, split.reasoningContent(), providerState(response), 0, usage,
-                                    resolveFinishReason(response), "user_stop");
+                                    resolveFinishReason(response), LlmUserFacingError.CANCELLED_MESSAGE);
                             throw new LlmCancelledException(context.getRunCancelReason(), content);
                         }
                         ledger.write(invocationHandle, ExecutionLedgerConstants.STATUS_SUCCESS,
@@ -267,9 +269,10 @@ public class LLM {
                             pushToClient,
                             0,
                             invocationHandle.runtimeTiming(),
-                            invocationHandle.invocationId()
+                            invocationHandle.invocationId(),
+                            invocationHandle.diagnostics()
                     ),
-                    retryNotifier(context)
+                    retryNotifier(context, invocationHandle.diagnostics())
             );
             streamFuture.whenComplete((result, throwable) -> {
                 if (throwable == null) {
@@ -323,13 +326,33 @@ public class LLM {
             boolean pushToClient,
             int timeout
     ) {
+        return askTool(context, messages, systemMsgs, tools, toolChoice, temperature,
+                stream, pushToClient, timeout, ExecutionLedgerConstants.CALL_KIND_ASK_TOOL);
+    }
+
+    /**
+     * 工具调用统一门面，并允许调用方覆盖账本语义。
+     * 内部压缩与主对话共享同一个请求形状，但回放和统计必须能区分二者。
+     */
+    public CompletableFuture<ToolCallResponse> askTool(
+            AgentContext context,
+            List<Message> messages,
+            Message systemMsgs,
+            ToolCollection tools,
+            ToolChoice toolChoice,
+            Double temperature,
+            boolean stream,
+            boolean pushToClient,
+            int timeout,
+            String callKind
+    ) {
         CompletableFuture<ToolCallResponse> primary = askToolOnCurrentModel(
-                context, messages, systemMsgs, tools, toolChoice, temperature, stream, pushToClient, timeout);
+                context, messages, systemMsgs, tools, toolChoice, temperature, stream, pushToClient, timeout, callKind);
         List<Message> fallbackMessages = withoutProviderState(messages);
         Message fallbackSystemMsg = withoutProviderState(systemMsgs);
         CompletableFuture<ToolCallResponse> composed = withFallbackModel(context, "askTool", primary, fallbackName -> new LLM(fallbackName, llmErp, runtimeDependencies, false)
                 .askToolOnCurrentModel(context, fallbackMessages, fallbackSystemMsg, tools, toolChoice,
-                        temperature, stream, pushToClient, timeout));
+                        temperature, stream, pushToClient, timeout, callKind));
         return LlmRequestRetry.propagateCancellation(composed, primary);
     }
 
@@ -342,7 +365,8 @@ public class LLM {
             Double temperature,
             boolean stream,
             boolean pushToClient,
-            int timeout
+            int timeout,
+            String callKind
     ) {
         try {
             // 工具调用有两条协议分支：原生 function_call 由出站 Adapter 组装 tools[]，
@@ -356,13 +380,12 @@ public class LLM {
                     systemMsgs, messages, tools, protocol);
             // 与正式发送一致的 system+messages+tools 快照（先观测再落账本 start）
             LlmPromptObservability.logRequest(
-                    context, model, ExecutionLedgerConstants.CALL_KIND_ASK_TOOL, promptShape);
+                    context, model, callKind, promptShape);
             LlmInvocationLedger ledger = new LlmInvocationLedger(context, model);
-            LlmInvocationLedger.Handle invocationHandle = ledger.start(
-                    ExecutionLedgerConstants.CALL_KIND_ASK_TOOL, stream);
+            LlmInvocationLedger.Handle invocationHandle = ledger.start(callKind, stream);
             if (context != null && context.isRunCancelled()) {
                 ledger.finish(invocationHandle, ExecutionLedgerConstants.STATUS_STOPPED,
-                        null, 0, null, null, "user_stop");
+                        null, 0, null, null, LlmUserFacingError.CANCELLED_MESSAGE);
                 return failedFuture(new LlmCancelledException(context.getRunCancelReason(), null));
             }
             long startTime = System.currentTimeMillis();
@@ -391,7 +414,8 @@ public class LLM {
                                 () -> {
                                     try {
                                          LlmResponse response = LlmRequestRetry.call(
-                                                 retryLabel, () -> completionPort.complete(request), retryNotifier(context));
+                                                 retryLabel, () -> completionPort.complete(request),
+                                                 retryNotifier(context, invocationHandle.diagnostics()));
                                          return toToolCallResponse(response, startTime);
                                     } catch (Exception e) {
                                         throw new CompletionException(e);
@@ -417,9 +441,10 @@ public class LLM {
                             pushToClient,
                             timeout,
                             invocationHandle.runtimeTiming(),
-                            invocationHandle.invocationId()
+                            invocationHandle.invocationId(),
+                            invocationHandle.diagnostics()
                     ),
-                    retryNotifier(context)
+                    retryNotifier(context, invocationHandle.diagnostics())
             );
             AgentExecutorSupport.withTimeout(rawStreamFuture, timeout, TimeUnit.SECONDS);
             CompletableFuture<ToolCallResponse> streamFuture = new CompletableFuture<>();
@@ -452,7 +477,7 @@ public class LLM {
                                                  LlmResponse callResponse = LlmRequestRetry.call(
                                                          retryLabel + ":empty-stream-retry",
                                                          () -> completionPort.complete(request),
-                                                         retryNotifier(context));
+                                                         retryNotifier(context, invocationHandle.diagnostics()));
                                                  return toToolCallResponse(callResponse, startTime);
                                             } catch (Exception e) {
                                                 throw new CompletionException(e);
@@ -514,7 +539,8 @@ public class LLM {
                             () -> {
                                 try {
                                      LlmResponse response = LlmRequestRetry.call(
-                                             retryLabel, () -> completionPort.complete(request), retryNotifier(context));
+                                             retryLabel, () -> completionPort.complete(request),
+                                             retryNotifier(context, invocationHandle.diagnostics()));
                                      LlmUsageSnapshot usage = LlmUsageSnapshot.resolve(
                                              response == null ? null : response.getUsage());
                                      ToolCallResponse toolCallResponse = buildStructParseToolCallResponse(
@@ -555,9 +581,10 @@ public class LLM {
                                 true,
                                 timeout,
                                 invocationHandle.runtimeTiming(),
-                                invocationHandle.invocationId()
+                                invocationHandle.invocationId(),
+                                invocationHandle.diagnostics()
                         ),
-                        retryNotifier(context)
+                        retryNotifier(context, invocationHandle.diagnostics())
                 )
                 .thenApply(result -> {
                     ToolCallResponse toolCallResponse = buildStructParseToolCallResponse(
@@ -803,8 +830,17 @@ public class LLM {
     /**
      * 将 LLM 瞬态重试进度推到前端状态条；isFinal=false 避免写入任务聚合/历史回放。
      */
-    private static LlmRequestRetry.RetryListener retryNotifier(AgentContext context) {
+    private static LlmRequestRetry.RetryListener retryNotifier(
+            AgentContext context,
+            ReplayTiming.CurrentLlmDiagnostics invocationDiagnostics) {
         return (label, attempt, maxAttempts, error, delayMs) -> {
+            if (invocationDiagnostics != null) {
+                invocationDiagnostics.retryAttempt(attempt);
+                if (error != null) {
+                    invocationDiagnostics.failureCode(
+                            LlmFailureClassifier.classify(error, false).reason().name());
+                }
+            }
             if (context == null || context.getPrinter() == null) {
                 return;
             }

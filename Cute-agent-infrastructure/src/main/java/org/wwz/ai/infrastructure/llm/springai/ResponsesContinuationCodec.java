@@ -45,6 +45,9 @@ public class ResponsesContinuationCodec {
         }
         List<Map<String, Object>> items = new ArrayList<>();
         for (MessagePart part : output.getParts()) {
+            if (!isMeaningful(part)) {
+                continue;
+            }
             Map<String, Object> item = encodePart(part);
             if (item != null) {
                 items.add(item);
@@ -101,6 +104,28 @@ public class ResponsesContinuationCodec {
         } catch (Exception e) {
             throw new IllegalStateException("Responses 续接状态损坏", e);
         }
+    }
+
+    private boolean isMeaningful(MessagePart part) {
+        if (part instanceof TextPart textPart) {
+            return StringUtils.isNotBlank(textPart.text()) || textPart.payload() != null;
+        }
+        if (part instanceof ReasoningPart reasoningPart) {
+            return StringUtils.isNotBlank(reasoningPart.text())
+                    || StringUtils.isNotBlank(reasoningPart.summary())
+                    || reasoningPart.payload() != null;
+        }
+        if (part instanceof ToolCallPart toolCallPart) {
+            AssistantMessage.ToolCall toolCall = toolCallPart.toolCall();
+            return toolCall != null
+                    && (StringUtils.isNotBlank(toolCall.id())
+                    || StringUtils.isNotBlank(toolCall.name())
+                    || StringUtils.isNotBlank(toolCall.arguments()));
+        }
+        if (part instanceof UnknownPart unknownPart) {
+            return StringUtils.isNotBlank(unknownPart.rawJson()) || unknownPart.payload() != null;
+        }
+        return true;
     }
 
     private Map<String, Object> encodePart(MessagePart part) {

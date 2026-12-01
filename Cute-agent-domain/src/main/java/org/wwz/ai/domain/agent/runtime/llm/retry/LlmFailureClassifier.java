@@ -47,6 +47,10 @@ public final class LlmFailureClassifier {
             "rate limit",
             "overloaded",
             "server error",
+            "server_error",
+            "connection lost mid-reply",
+            "connection lost",
+            "mid-reply",
             "internal server error",
             "try again",
             "temporar",
@@ -76,6 +80,7 @@ public final class LlmFailureClassifier {
 
     private static final String CODE_INVALID_MODEL_RESPONSE = "INVALID_MODEL_RESPONSE";
     private static final String CODE_INVALID_MODEL_REQUEST = "INVALID_MODEL_REQUEST";
+    private static final String PROVIDER_STREAM_RESET_MARKER = "connection lost mid-reply";
 
     public static LlmFailureClassification classify(Throwable error) {
         return classify(error, false);
@@ -86,28 +91,53 @@ public final class LlmFailureClassifier {
      */
     public static LlmFailureClassification classify(Throwable error, boolean aborted) {
         Throwable unwrapped = LlmFailureInspector.unwrap(error);
+        if (unwrapped instanceof LlmSanitizedProviderException sanitized) {
+            return sanitized.classification();
+        }
         Integer statusCode = LlmFailureInspector.statusCode(unwrapped);
         String code = LlmFailureInspector.errorCode(unwrapped);
         Map<String, String> headers = LlmFailureInspector.responseHeaders(unwrapped);
         Long retryAfterMs = LlmFailureInspector.parseRetryAfterMs(headers);
+        String lowerMessage = unwrapped.getMessage() == null
+                ? ""
+                : unwrapped.getMessage().toLowerCase(Locale.ROOT);
+
+        if (LlmFailureInspector.isAbortFailure(unwrapped, aborted)) {
+            return LlmFailureClassification.cancelled();
+        }
+
+        if (lowerMessage.contains(PROVIDER_STREAM_RESET_MARKER)) {
+            return LlmFailureClassification.of(
+                    LlmErrorCode.MODEL_REQUEST_FAILED,
+                    "Provider response stream was reset.",
+                    LlmFailureReason.NETWORK_ERROR,
+                    true,
+                    retryAfterMs,
+                    statusCode);
+        }
 
         if (CODE_INVALID_MODEL_RESPONSE.equalsIgnoreCase(code)) {
             return LlmFailureClassification.of(
                     LlmErrorCode.INVALID_MODEL_RESPONSE,
-                    messageOf(unwrapped, "Model returned an invalid response."),
+                    "Model returned an invalid response.",
                     LlmFailureReason.INVALID_REQUEST,
                     false);
+        }
+        if (lowerMessage.contains("invalid request parameters")) {
+            return LlmFailureClassification.of(
+                    LlmErrorCode.INVALID_MODEL_REQUEST,
+                    "Provider rejected the model request parameters.",
+                    LlmFailureReason.INVALID_REQUEST,
+                    false,
+                    null,
+                    statusCode);
         }
         if (CODE_INVALID_MODEL_REQUEST.equalsIgnoreCase(code)) {
             return LlmFailureClassification.of(
                     LlmErrorCode.INVALID_MODEL_REQUEST,
-                    messageOf(unwrapped, "Model request configuration is invalid."),
+                    "Model request configuration is invalid.",
                     LlmFailureReason.INVALID_REQUEST,
                     false);
-        }
-
-        if (LlmFailureInspector.isAbortFailure(unwrapped, aborted)) {
-            return LlmFailureClassification.cancelled();
         }
 
         LlmProviderBusinessException business = findProviderBusinessError(unwrapped);
@@ -243,7 +273,7 @@ public final class LlmFailureClassifier {
         if (matchesLegacyTransient(unwrapped, statusCode)) {
             return LlmFailureClassification.of(
                     LlmErrorCode.MODEL_REQUEST_FAILED,
-                    messageOf(unwrapped, "Model request failed."),
+                    "Model request failed.",
                     LlmFailureReason.UNKNOWN,
                     true,
                     retryAfterMs,
@@ -252,7 +282,7 @@ public final class LlmFailureClassifier {
 
         return LlmFailureClassification.of(
                 LlmErrorCode.MODEL_REQUEST_FAILED,
-                messageOf(unwrapped, "Model request failed."),
+                "Model request failed.",
                 LlmFailureReason.UNKNOWN,
                 false,
                 retryAfterMs,
@@ -294,11 +324,10 @@ public final class LlmFailureClassifier {
     private static LlmFailureClassification classifyProviderBusinessFailure(LlmProviderBusinessException error,
                                                                             Integer statusCode,
                                                                             Long retryAfterMs) {
-        String message = error.getMessage() == null || error.getMessage().isBlank()
-                ? "Provider returned a business error."
-                : error.getMessage();
+        String message = LlmProviderTextSanitizer.sanitizeMessage(error.getMessage());
         String providerCode = LlmProviderBusinessCodes.normalizeCode(error.getProviderCode());
         Integer effectiveStatus = statusCode != null ? statusCode : error.getStatusCode();
+        String providerRequestId = LlmProviderTextSanitizer.sanitizeRequestId(error.getProviderRequestId());
 
         LlmProviderBusinessCodes.Mapping mapping = providerCode == null
                 ? null
@@ -312,7 +341,7 @@ public final class LlmFailureClassifier {
                     retryAfterMs,
                     effectiveStatus,
                     providerCode,
-                    error.getProviderRequestId());
+                    providerRequestId);
         }
 
         if (LlmFailureInspector.isContextExceededFailure(error)) {
@@ -324,7 +353,7 @@ public final class LlmFailureClassifier {
                     retryAfterMs,
                     effectiveStatus,
                     providerCode,
-                    error.getProviderRequestId());
+                    providerRequestId);
         }
 
         if (LlmProviderBusinessCodes.isRetryableProviderBusinessTimeoutFailure(error, providerCode, effectiveStatus)) {
@@ -336,46 +365,41 @@ public final class LlmFailureClassifier {
                     retryAfterMs,
                     effectiveStatus,
                     providerCode,
-                    error.getProviderRequestId());
+                    providerRequestId);
         }
 
         if (effectiveStatus != null && (effectiveStatus == 401 || effectiveStatus == 403)) {
             return new LlmFailureClassification(
                     LlmErrorCode.PROVIDER_NOT_CONFIGURED, message, LlmFailureReason.AUTH_FAILED, false,
-                    null, effectiveStatus, providerCode, error.getProviderRequestId());
+                    null, effectiveStatus, providerCode, providerRequestId);
         }
         if (effectiveStatus != null && effectiveStatus == 404) {
             return new LlmFailureClassification(
                     LlmErrorCode.MODEL_NOT_FOUND, message, LlmFailureReason.INVALID_REQUEST, false,
-                    null, effectiveStatus, providerCode, error.getProviderRequestId());
+                    null, effectiveStatus, providerCode, providerRequestId);
         }
         if (effectiveStatus != null && (effectiveStatus == 400 || effectiveStatus == 422)) {
             return new LlmFailureClassification(
                     LlmErrorCode.INVALID_MODEL_REQUEST, message, LlmFailureReason.INVALID_REQUEST, false,
-                    null, effectiveStatus, providerCode, error.getProviderRequestId());
+                    null, effectiveStatus, providerCode, providerRequestId);
         }
         if (effectiveStatus != null && effectiveStatus == 429) {
             return new LlmFailureClassification(
                     LlmErrorCode.MODEL_RATE_LIMITED, message, LlmFailureReason.RATE_LIMITED, true,
-                    retryAfterMs, effectiveStatus, providerCode, error.getProviderRequestId());
+                    retryAfterMs, effectiveStatus, providerCode, providerRequestId);
         }
         if (LlmProviderBusinessCodes.isRetryableProviderBusinessNetworkFailure(error, providerCode)) {
             return new LlmFailureClassification(
                     LlmErrorCode.MODEL_REQUEST_FAILED, message, LlmFailureReason.NETWORK_ERROR, true,
-                    retryAfterMs, effectiveStatus, providerCode, error.getProviderRequestId());
+                    retryAfterMs, effectiveStatus, providerCode, providerRequestId);
         }
         if (effectiveStatus != null && effectiveStatus >= 500) {
             return new LlmFailureClassification(
                     LlmErrorCode.MODEL_REQUEST_FAILED, message, LlmFailureReason.SERVER_ERROR, true,
-                    retryAfterMs, effectiveStatus, providerCode, error.getProviderRequestId());
+                    retryAfterMs, effectiveStatus, providerCode, providerRequestId);
         }
         return new LlmFailureClassification(
                 LlmErrorCode.MODEL_REQUEST_FAILED, message, LlmFailureReason.UNKNOWN, false,
-                retryAfterMs, effectiveStatus, providerCode, error.getProviderRequestId());
-    }
-
-    private static String messageOf(Throwable error, String fallback) {
-        String message = error == null ? null : error.getMessage();
-        return message == null || message.isBlank() ? fallback : message;
+                retryAfterMs, effectiveStatus, providerCode, providerRequestId);
     }
 }

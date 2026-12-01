@@ -23,6 +23,13 @@ public class LlmUserFacingErrorTest {
     }
 
     @Test
+    public void shouldMapBare502ToUnavailable() {
+        Assert.assertEquals(
+                "大模型服务暂时不可用，请稍后重试",
+                LlmUserFacingError.toUserMessage(new RuntimeException("502: Unknown")));
+    }
+
+    @Test
     public void shouldMapRateLimit() {
         Assert.assertEquals(
                 "大模型请求过于频繁，请稍后重试",

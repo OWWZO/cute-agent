@@ -18,6 +18,14 @@ public interface ILlmInvocationLedgerDao {
 
     int updateLlmInvocationFinish(LlmInvocation invocation);
 
+    /**
+     * 启动对账补终态：只更新卡住行，保留 status=RUNNING 且 finished_at IS NULL 守卫。
+     */
+    int updateLlmInvocationReconcileFinish(LlmInvocation invocation);
+
+    List<LlmInvocation> queryOrphanedRunningLlmInvocations(@Param("startedBefore") java.time.LocalDateTime startedBefore,
+                                                           @Param("limit") int limit);
+
     LlmInvocation queryById(@Param("id") Long id);
 
     List<LlmInvocation> queryByRunId(@Param("runId") Long runId);

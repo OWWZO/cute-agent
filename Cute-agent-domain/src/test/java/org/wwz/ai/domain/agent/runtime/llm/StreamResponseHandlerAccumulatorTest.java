@@ -198,6 +198,36 @@ public class StreamResponseHandlerAccumulatorTest {
     }
 
     @Test
+    public void itemIdWinsOverConflictingIndexAndToolCallId() {
+        Map<String, StreamResponseHandler.ToolCallAccumulator> accumulators = new LinkedHashMap<>();
+        StreamResponseHandler.mergeToolCalls(List.of(
+                LlmToolCall.builder().itemId("item-a").index(0).id("call-a")
+                        .name("Search").arguments("{\"q\":").build(),
+                LlmToolCall.builder().itemId("item-b").index(1).id("call-b")
+                        .name("Search").arguments("{\"q\":").build()
+        ), accumulators);
+        StreamResponseHandler.mergeToolCalls(List.of(
+                LlmToolCall.builder().itemId("item-b").index(0).id("call-b")
+                        .name("Search").arguments("\"b\"}").build(),
+                LlmToolCall.builder().itemId("item-a").index(1).id("call-a")
+                        .name("Search").arguments("\"a\"}").build()
+        ), accumulators);
+
+        Assert.assertEquals(2, accumulators.size());
+        Assert.assertEquals("{\"q\":\"a\"}", accumulatorByItem(accumulators, "item-a").getFunction().getArguments());
+        Assert.assertEquals("{\"q\":\"b\"}", accumulatorByItem(accumulators, "item-b").getFunction().getArguments());
+    }
+
+    private static org.wwz.ai.domain.agent.runtime.dto.tool.ToolCall accumulatorByItem(
+            Map<String, StreamResponseHandler.ToolCallAccumulator> accumulators, String itemId) {
+        return accumulators.values().stream()
+                .map(StreamResponseHandler.ToolCallAccumulator::toToolCall)
+                .filter(call -> itemId.equals(call.getItemId()))
+                .findFirst()
+                .orElseThrow();
+    }
+
+    @Test
     public void incompleteArgumentsDropToolCall() {
         StreamResponseHandler.ToolCallAccumulator accumulator = new StreamResponseHandler.ToolCallAccumulator();
         accumulator.merge(LlmToolCall.builder().id("call-cut").name("write").arguments("{\"path\":\"a.py\",").build());

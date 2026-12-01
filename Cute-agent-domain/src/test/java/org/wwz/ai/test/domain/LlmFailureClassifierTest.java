@@ -136,6 +136,19 @@ public class LlmFailureClassifierTest {
     }
 
     @Test
+    public void shouldClassifyWorkBuddyMidReplyConnectionResetAsRetryable() {
+        String message = "[server_error] WorkBuddy: connection lost mid-reply "
+                + "(ECONNRESET: The socket connection was closed unexpectedly. For more information, "
+                + "pass `verbose: true` in the second argument to fetch())";
+
+        LlmFailureClassification failure = LlmFailureClassifier.classify(new RuntimeException(message));
+
+        Assert.assertEquals(LlmErrorCode.MODEL_REQUEST_FAILED, failure.code());
+        Assert.assertEquals(LlmFailureReason.NETWORK_ERROR, failure.reason());
+        Assert.assertTrue(failure.isRetryable());
+    }
+
+    @Test
     public void shouldSeparateTlsHandshakeInterruptFromCertificateFailure() {
         LlmFailureClassification handshake = LlmFailureClassifier.classify(
                 new javax.net.ssl.SSLException("Remote host terminated the handshake"));
@@ -164,6 +177,16 @@ public class LlmFailureClassifierTest {
         LlmFailureClassification cancelledWithStatus = LlmFailureClassifier.classify(
                 new CancellationException("stopped"), true);
         Assert.assertTrue(cancelledWithStatus.isCancelled());
+    }
+
+    @Test
+    public void shouldPreferCancellationOverProviderStreamReset() {
+        LlmFailureClassification cancelled = LlmFailureClassifier.classify(
+                new RuntimeException("connection lost mid-reply"), true);
+
+        Assert.assertEquals(LlmErrorCode.MODEL_REQUEST_CANCELLED, cancelled.code());
+        Assert.assertTrue(cancelled.isCancelled());
+        Assert.assertFalse(cancelled.isRetryable());
     }
 
     @Test
@@ -205,6 +228,10 @@ public class LlmFailureClassifierTest {
         Assert.assertTrue(LlmRequestRetry.isTransient(
                 new RuntimeException("JSON parse error: response body is empty")));
         Assert.assertTrue(LlmRequestRetry.isTransient(new RuntimeException("Unknown status code [524]")));
+        Assert.assertTrue(LlmRequestRetry.isTransient(new RuntimeException("502: Unknown")));
+        LlmFailureClassification bare502 = LlmFailureClassifier.classify(new RuntimeException("502: Unknown"));
+        Assert.assertEquals(LlmFailureReason.SERVER_ERROR, bare502.reason());
+        Assert.assertTrue(bare502.isRetryable());
         Assert.assertFalse(LlmRequestRetry.isTransient(new IllegalArgumentException("invalid json payload")));
         Assert.assertFalse(LlmRequestRetry.isTransient(null));
     }
@@ -363,6 +390,36 @@ public class LlmFailureClassifierTest {
         } catch (HttpStatusException expected) {
             Assert.assertEquals(1, attempts.get());
         }
+    }
+
+    @Test
+    public void shouldNotCarryRawProviderMessageIntoClassification() {
+        String rawMessage = "Authorization: Bearer sk-live-abcdefgh12345678 "
+                + "POST https://provider.internal/v1/chat failed";
+
+        LlmFailureClassification classification =
+                LlmFailureClassifier.classify(new RuntimeException(rawMessage));
+
+        Assert.assertFalse(classification.message().contains("sk-live-abcdefgh12345678"));
+        Assert.assertFalse(classification.message().contains("https://provider.internal"));
+        Assert.assertFalse(classification.message().contains("Authorization"));
+    }
+
+    @Test
+    public void shouldSanitizeProviderBusinessMessageAndRequestId() {
+        LlmProviderBusinessException business = LlmProviderBusinessException.builder()
+                .message("quota hit api_key=sk-live-abcdefgh12345678 "
+                        + "https://provider.internal/v1/chat")
+                .providerCode("1005")
+                .providerRequestId("https://provider.internal/request/1")
+                .statusCode(429)
+                .build();
+
+        LlmFailureClassification classification = LlmFailureClassifier.classify(business);
+
+        Assert.assertFalse(classification.message().contains("sk-live-abcdefgh12345678"));
+        Assert.assertFalse(classification.message().contains("https://provider.internal"));
+        Assert.assertNull(classification.providerRequestId());
     }
 
     private static LlmProviderBusinessException business(String providerCode, int statusCode) {

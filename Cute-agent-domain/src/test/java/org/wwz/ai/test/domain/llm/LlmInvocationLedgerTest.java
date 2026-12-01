@@ -33,6 +33,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.doThrow;
 import org.wwz.ai.domain.agent.runtime.cancel.RunControl;
 
 /**
@@ -148,6 +149,32 @@ public class LlmInvocationLedgerTest {
     }
 
     @Test
+    public void fallbackKeepsUsageWhenPrimaryLedgerWriteFails() {
+        Harness harness = new Harness();
+        harness.response = LlmResponse.builder()
+                .content("回答内容")
+                .usage(LlmUsage.builder()
+                        .promptTokens(11)
+                        .completionTokens(7)
+                        .totalTokens(18)
+                        .cacheWritePromptTokens(13)
+                        .build())
+                .build();
+        doThrow(new IllegalStateException("primary write failed"))
+                .when(harness.recorder).finishLlmInvocation(any());
+
+        harness.ask().join();
+
+        ArgumentCaptor<LlmInvocationFinishRecord> captor =
+                ArgumentCaptor.forClass(LlmInvocationFinishRecord.class);
+        verify(harness.recorder).finishLlmInvocationWithoutTimeline(captor.capture());
+        Assert.assertEquals(Integer.valueOf(11), captor.getValue().getPromptTokens());
+        Assert.assertEquals(Integer.valueOf(7), captor.getValue().getCompletionTokens());
+        Assert.assertEquals(Integer.valueOf(18), captor.getValue().getTotalTokens());
+        Assert.assertEquals(Integer.valueOf(13), captor.getValue().getCacheWritePromptTokens());
+    }
+
+    @Test
     public void finishCarriesResponsesProviderStateFromToolCall() {
         Harness harness = new Harness();
         harness.response = LlmResponse.builder()
@@ -183,7 +210,7 @@ public class LlmInvocationLedgerTest {
 
         LlmInvocationFinishRecord finish = harness.captureSingleFinish();
         Assert.assertEquals(Integer.valueOf(ExecutionLedgerConstants.STATUS_STOPPED), finish.getStatus());
-        Assert.assertEquals("user_stop", finish.getErrorMsg());
+        Assert.assertEquals("大模型请求已取消", finish.getErrorMsg());
         Assert.assertEquals("半截回答", finish.getResponseText());
     }
 
@@ -201,7 +228,7 @@ public class LlmInvocationLedgerTest {
 
         LlmInvocationFinishRecord finish = harness.captureSingleFinish();
         Assert.assertEquals(Integer.valueOf(ExecutionLedgerConstants.STATUS_STOPPED), finish.getStatus());
-        Assert.assertTrue(finish.getErrorMsg().contains("user_stop"));
+        Assert.assertEquals("大模型请求已取消", finish.getErrorMsg());
         Assert.assertEquals("半截流式回答", finish.getResponseText());
     }
 
@@ -221,8 +248,26 @@ public class LlmInvocationLedgerTest {
         LlmInvocationFinishRecord finish = harness.captureSingleFinish();
         Assert.assertEquals(Integer.valueOf(ExecutionLedgerConstants.STATUS_FAILED), finish.getStatus());
         Assert.assertNotNull(finish.getErrorMsg());
-        Assert.assertTrue(finish.getErrorMsg().contains("invalid request"));
+        Assert.assertEquals("大模型请求失败，请稍后重试", finish.getErrorMsg());
         Assert.assertNull(finish.getResponseText());
+    }
+
+    @Test
+    public void finishRecordsFailureCodeAndStageAfterFirstToken() {
+        Harness harness = new Harness();
+        harness.streamPartial = "半截流式回答";
+        harness.streamError = new IllegalArgumentException("invalid request parameters");
+
+        try {
+            harness.askStream().join();
+            Assert.fail("流式失败必须交给调用方");
+        } catch (Exception expected) {
+            // 非瞬态错误不重试。
+        }
+
+        LlmInvocationFinishRecord finish = harness.captureSingleFinish();
+        Assert.assertEquals("INVALID_REQUEST", finish.getFailureCode());
+        Assert.assertEquals("AFTER_FIRST_TOKEN", finish.getFailureStage());
     }
 
     /** 最小可用的 LLM + 账本夹具。 */
@@ -234,6 +279,7 @@ public class LlmInvocationLedgerTest {
 
         private LlmResponse response;
         private String streamPartial;
+        private RuntimeException streamError;
         private RuntimeException failure;
         private boolean cancelDuringCall;
 
@@ -338,6 +384,10 @@ public class LlmInvocationLedgerTest {
                                       Runnable onComplete) {
                     if (harness.streamPartial != null) {
                         onEvent.accept(LlmStreamEvent.builder().content(harness.streamPartial).build());
+                        if (harness.streamError != null) {
+                            onError.accept(harness.streamError);
+                            return;
+                        }
                         harness.context.getRunCancellation().cancel(RunCancellation.REASON_USER_STOP);
                         onError.accept(new IllegalStateException("stream cancelled"));
                         return;

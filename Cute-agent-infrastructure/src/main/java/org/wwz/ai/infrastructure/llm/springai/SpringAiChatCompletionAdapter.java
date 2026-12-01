@@ -17,6 +17,7 @@ import org.wwz.ai.domain.agent.runtime.llm.LlmRequest;
 import org.wwz.ai.domain.agent.runtime.llm.LlmResponse;
 import org.wwz.ai.domain.agent.runtime.llm.LlmStreamEvent;
 import org.wwz.ai.domain.agent.runtime.llm.LlmCompletionPort;
+import org.wwz.ai.domain.agent.runtime.llm.retry.LlmProviderStreamException;
 import org.wwz.ai.infrastructure.http.ProxySupport;
 import reactor.core.Disposable;
 import reactor.core.publisher.Flux;
@@ -181,7 +182,7 @@ public class SpringAiChatCompletionAdapter implements SpringAiProtocolRouter.Pro
                               Runnable onComplete) {
             Disposable disposable = stream.subscribe(
                     response -> onEvent.accept(eventMapper.apply(response)),
-                    onError,
+                    error -> onError.accept(LlmProviderStreamException.wrap(error)),
                     onComplete);
             subscription.set(disposable);
             if (disposable.isDisposed()) {

@@ -4,6 +4,10 @@ import lombok.extern.slf4j.Slf4j;
 import org.wwz.ai.domain.agent.ledger.model.AgentRunState;
 import org.wwz.ai.domain.agent.runtime.CuteRuntimeDependencies;
 import org.wwz.ai.domain.agent.runtime.agent.AgentContext;
+import org.wwz.ai.domain.agent.runtime.llm.retry.LlmErrorCode;
+import org.wwz.ai.domain.agent.runtime.llm.retry.LlmFailureClassification;
+import org.wwz.ai.domain.agent.runtime.llm.retry.LlmFailureClassifier;
+import org.wwz.ai.domain.agent.runtime.llm.retry.LlmFailureReason;
 
 import java.util.Locale;
 import java.util.List;
@@ -253,6 +257,22 @@ public final class LlmModelFallback {
             }
             current = current.getCause();
         }
+        LlmFailureClassification classification = LlmFailureClassifier.classify(throwable);
+        if (classification.code() == LlmErrorCode.MODEL_REQUEST_CANCELLED
+                || classification.code() == LlmErrorCode.MODEL_CONTEXT_EXCEEDED
+                || classification.reason() == LlmFailureReason.CANCELLED
+                || classification.reason() == LlmFailureReason.CONTEXT_EXCEEDED) {
+            return false;
+        }
+        if (classification.isRetryable()) {
+            return true;
+        }
+        if (classification.code() == LlmErrorCode.PROVIDER_NOT_CONFIGURED
+                || classification.code() == LlmErrorCode.MODEL_NOT_FOUND
+                || classification.reason() == LlmFailureReason.TLS_ERROR) {
+            return true;
+        }
+        // 分类器读不到结构化信息时，继续沿用既有文案兜底，避免改变旧异常的行为。
         return LlmRequestRetry.isTransient(throwable)
                 || isEmptyResponse(throwable)
                 || isModelUnavailable(throwable)

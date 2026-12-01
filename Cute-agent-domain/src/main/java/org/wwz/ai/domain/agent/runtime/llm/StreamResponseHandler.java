@@ -85,7 +85,7 @@ public class StreamResponseHandler {
                                                                                int timeoutSeconds,
                                                                                ReplayTiming runtimeTiming) {
         return handleStringStreamWithUsage(context, streamCall, hiddenStartMarker, emitFinalSnapshot,
-                pushToClient, timeoutSeconds, runtimeTiming, null);
+                pushToClient, timeoutSeconds, runtimeTiming, null, null);
     }
 
     public CompletableFuture<StringStreamResult> handleStringStreamWithUsage(AgentContext context,
@@ -96,6 +96,20 @@ public class StreamResponseHandler {
                                                                                int timeoutSeconds,
                                                                                ReplayTiming runtimeTiming,
                                                                                Long llmInvocationId) {
+        return handleStringStreamWithUsage(context, streamCall, hiddenStartMarker, emitFinalSnapshot,
+                pushToClient, timeoutSeconds, runtimeTiming, llmInvocationId, null);
+    }
+
+    public CompletableFuture<StringStreamResult> handleStringStreamWithUsage(
+            AgentContext context,
+            LlmCompletionPort.StreamCall streamCall,
+            String hiddenStartMarker,
+            boolean emitFinalSnapshot,
+            boolean pushToClient,
+            int timeoutSeconds,
+            ReplayTiming runtimeTiming,
+            Long llmInvocationId,
+            ReplayTiming.CurrentLlmDiagnostics diagnostics) {
         if (context != null && context.isRunCancelled()) {
             return failedFuture(new LlmCancelledException(context.getRunCancelReason(), null));
         }
@@ -130,6 +144,9 @@ public class StreamResponseHandler {
                     String chunkContent = ReasoningContentExtractor.extractDeltaContent(event);
                     if (StringUtils.isBlank(chunkContent)) {
                         return;
+                    }
+                    if (diagnostics != null) {
+                        diagnostics.noteChunk();
                     }
                     if (runtimeTiming != null) {
                         runtimeTiming.markFirstToken();
@@ -172,6 +189,9 @@ public class StreamResponseHandler {
                         }
                     }
                     completeRuntimeTiming(runtimeTiming);
+                    if (diagnostics != null) {
+                        diagnostics.markStreamCompleted();
+                    }
                     String finalContent = allContent.toString().trim();
                     if (finalContent.isEmpty()) {
                         future.completeExceptionally(new IllegalArgumentException("Empty response from streaming LLM"));
@@ -218,7 +238,7 @@ public class StreamResponseHandler {
                                                                           int timeoutSeconds,
                                                                           ReplayTiming runtimeTiming) {
         return handleToolCallStream(context, streamCall, startTimeMs, pushToClient, timeoutSeconds,
-                runtimeTiming, null);
+                runtimeTiming, null, null);
     }
 
     public CompletableFuture<LLM.ToolCallResponse> handleToolCallStream(AgentContext context,
@@ -228,6 +248,19 @@ public class StreamResponseHandler {
                                                                           int timeoutSeconds,
                                                                           ReplayTiming runtimeTiming,
                                                                           Long llmInvocationId) {
+        return handleToolCallStream(context, streamCall, startTimeMs, pushToClient, timeoutSeconds,
+                runtimeTiming, llmInvocationId, null);
+    }
+
+    public CompletableFuture<LLM.ToolCallResponse> handleToolCallStream(
+            AgentContext context,
+            LlmCompletionPort.StreamCall streamCall,
+            long startTimeMs,
+            boolean pushToClient,
+            int timeoutSeconds,
+            ReplayTiming runtimeTiming,
+            Long llmInvocationId,
+            ReplayTiming.CurrentLlmDiagnostics diagnostics) {
         if (context != null && context.isRunCancelled()) {
             return failedFuture(new LlmCancelledException(context.getRunCancelReason(), null));
         }
@@ -265,9 +298,21 @@ public class StreamResponseHandler {
                         return;
                     }
                     chunkCount[0]++;
+                    if (diagnostics != null) {
+                        diagnostics.noteChunk();
+                    }
                     List<LlmToolCall> toolCalls = event == null ? null : event.getToolCalls();
                     if (toolCalls != null) {
                         toolDeltaCount[0] += toolCalls.size();
+                        if (diagnostics != null && !toolCalls.isEmpty()) {
+                            int argumentsLength = 0;
+                            for (LlmToolCall toolCall : toolCalls) {
+                                if (toolCall != null && toolCall.getArguments() != null) {
+                                    argumentsLength += toolCall.getArguments().length();
+                                }
+                            }
+                            diagnostics.noteToolCallDelta(argumentsLength);
+                        }
                         mergeToolCalls(toolCalls, toolCallAccumulators);
                         if (!toolCalls.isEmpty() && runtimeTiming != null) {
                             runtimeTiming.markFirstToken();
@@ -326,6 +371,9 @@ public class StreamResponseHandler {
 
                     if (event != null && StringUtils.isNotBlank(event.getFinishReason())) {
                         finishReason[0] = event.getFinishReason();
+                        if (diagnostics != null) {
+                            diagnostics.markStreamCompleted();
+                        }
                     }
                     if (event != null && StringUtils.isNotBlank(event.getProviderStateJson())) {
                         providerStateJson[0] = event.getProviderStateJson();
@@ -710,6 +758,20 @@ public class StreamResponseHandler {
                                                        LlmToolCall toolCall,
                                                        int chunkSize,
                                                        Set<ToolCallAccumulator> usedInChunk) {
+        if (StringUtils.isNotBlank(toolCall.getItemId())) {
+            for (ToolCallAccumulator accumulator : current) {
+                if (!usedInChunk.contains(accumulator)
+                        && StringUtils.equals(toolCall.getItemId(), accumulator.itemId)) {
+                    return accumulator;
+                }
+            }
+            ToolCallAccumulator rebind = findSingleRebindCandidate(
+                    current, usedInChunk, toolCall.getName(), accumulator -> StringUtils.isBlank(accumulator.itemId));
+            if (rebind != null) {
+                return rebind;
+            }
+            return null;
+        }
         if (toolCall.getIndex() != null) {
             for (ToolCallAccumulator accumulator : current) {
                 if (!usedInChunk.contains(accumulator)
@@ -944,7 +1006,10 @@ public class StreamResponseHandler {
                 return null;
             }
             return ToolCall.builder()
-                    .id(StringUtils.defaultIfBlank(id, StringUtil.getUUID()))
+                    // Responses 协议里函数调用可能只给 item_id、不给 call_id；
+                    // 用 itemId 兜底比凭空生成 UUID 更能保持工具结果连续性。
+                    .id(StringUtils.defaultIfBlank(
+                            id, StringUtils.defaultIfBlank(itemId, StringUtil.getUUID())))
                     .itemId(itemId)
                     .type(StringUtils.defaultIfBlank(type, "function"))
                     .streamKey(streamKey)

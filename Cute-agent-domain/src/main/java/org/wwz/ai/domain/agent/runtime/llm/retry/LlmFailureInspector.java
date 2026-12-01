@@ -49,6 +49,13 @@ public final class LlmFailureInspector {
             "context_length_exceeded", "context_window_exceeded",
             "model_context_exceeded", "model_context_window_exceeded");
 
+    /**
+     * WorkBuddy 等网关在流式复位时只返回 {@code 502: Unknown}，没有 status 字样。
+     * 只接受网关错误常见前缀，避免把普通正文里的三位数字误判为 HTTP 状态码。
+     */
+    private static final java.util.regex.Pattern BARE_HTTP_STATUS =
+            java.util.regex.Pattern.compile("(?i)(?:\\bHTTP\\s+|\\bstatus\\s*[:=]\\s*|\\bstatus\\s+code\\s*[:=]?\\s*|\\b)([1-5]\\d{2})(?::|\\b)");
+
     /** 证书类失败的兜底文案：只在异常类型丢失（被包装成普通 RuntimeException）时使用。 */
     private static final String[] CERT_FAILURE_MARKERS = {
             "certificate_verify_failed",
@@ -145,6 +152,12 @@ public final class LlmFailureInspector {
                 return Integer.parseInt(matcher.group(1));
             }
         }
+        if (message != null) {
+            java.util.regex.Matcher matcher = BARE_HTTP_STATUS.matcher(message);
+            if (matcher.find()) {
+                return normalizeHttpStatus(Integer.parseInt(matcher.group(1)));
+            }
+        }
         return null;
     }
 
@@ -214,6 +227,56 @@ public final class LlmFailureInspector {
             }
         }
         return Map.of();
+    }
+
+    /** provider 请求 id：业务异常字段、常见响应头、异常反射字段三路兜底。 */
+    public static String providerRequestId(Throwable error) {
+        for (Throwable current : causeChain(unwrap(error))) {
+            if (current instanceof LlmProviderBusinessException business
+                    && business.getProviderRequestId() != null
+                    && !business.getProviderRequestId().isBlank()) {
+                return business.getProviderRequestId();
+            }
+            Object direct = invokeNoArg(current, "getProviderRequestId");
+            if (direct instanceof String text && !text.isBlank()) {
+                return text;
+            }
+            Object requestId = invokeNoArg(current, "getRequestId");
+            if (requestId instanceof String text && !text.isBlank()) {
+                return text;
+            }
+        }
+        Map<String, String> headers = responseHeaders(error);
+        for (String name : new String[]{
+                "x-request-id", "request-id", "x-amzn-requestid",
+                "openai-request-id", "x-ms-request-id"}) {
+            String value = findHeader(headers, name);
+            if (value != null && !value.isBlank()) {
+                return value;
+            }
+        }
+        return null;
+    }
+
+    /** provider 响应体：只从常见的响应体访问器读取，不把异常 message 当成响应体。 */
+    public static String responseBody(Throwable error) {
+        for (Throwable current : causeChain(unwrap(error))) {
+            for (String method : new String[]{
+                    "getResponseBodyAsString", "getResponseBody", "getBody"}) {
+                Object value = invokeNoArg(current, method);
+                if (value instanceof String text && !text.isBlank()) {
+                    return text;
+                }
+            }
+            Object response = invokeNoArg(current, "getResponse");
+            if (response != null) {
+                Object value = invokeNoArg(response, "getBody");
+                if (value instanceof String text && !text.isBlank()) {
+                    return text;
+                }
+            }
+        }
+        return null;
     }
 
     @SuppressWarnings("unchecked")

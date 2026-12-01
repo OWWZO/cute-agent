@@ -149,6 +149,7 @@ public class ModelConfigApplicationServiceTest {
                 null, null, null));
 
         Assert.assertEquals("PASSED", repository.updated.getResponsesProbeStatus());
+        Assert.assertEquals("api-1", repository.updated.getApiId());
         Assert.assertEquals(java.time.LocalDateTime.of(2026, 11, 20, 10, 0),
                 repository.updated.getResponsesProbeAt());
         Assert.assertEquals("Renamed", repository.updated.getModelName());
@@ -206,6 +207,28 @@ public class ModelConfigApplicationServiceTest {
         Assert.assertEquals("PASSED", repository.updated.getResponsesProbeStatus());
         Assert.assertEquals(java.time.LocalDateTime.of(2026, 11, 20, 10, 0),
                 repository.updated.getResponsesProbeAt());
+    }
+
+    @Test
+    public void updateWithExplicitBlankApiIdResetsProbeResult() {
+        Repository repository = new Repository();
+        repository.existing = AiClientModelConfig.builder()
+                .id(1L)
+                .modelId("model-1")
+                .apiId("api-1")
+                .responsesProbeStatus("PASSED")
+                .responsesProbeAt(java.time.LocalDateTime.of(2026, 11, 20, 10, 0))
+                .build();
+        ModelConfigApplicationService service = new ModelConfigApplicationService(
+                repository, new Runtime(), new ConnectionTest());
+
+        service.updateById(new ModelConfigCommand(
+                1L, "model-1", "", "Renamed", "openai", "default", 0, 8192, 1,
+                null, null, null));
+
+        Assert.assertEquals("", repository.updated.getApiId());
+        Assert.assertEquals("NOT_CHECKED", repository.updated.getResponsesProbeStatus());
+        Assert.assertNull(repository.updated.getResponsesProbeAt());
     }
 
     private static void setField(Object target, String name, Object value) {

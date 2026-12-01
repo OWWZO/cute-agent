@@ -29,14 +29,14 @@ public class ApiConfigApplicationServiceTest {
     }
 
     @Test
-    public void legacyBlankProtocolDefaultsToChatCompletions() {
+    public void legacyBlankProtocolStaysNullAndDefaultsToResponses() {
         InMemoryApiRepository repository = new InMemoryApiRepository();
         ApiConfigApplicationService service = new ApiConfigApplicationService(
                 repository, new NoRuntime());
 
         ApplicationResult<Boolean> result = service.create(new ApiConfigCommand(
                 null, "api-legacy", "https://api.example.com", "key",
-                "/v1/chat/completions", null, null, null, 1));
+                "/v1/chat/completions", null, "/v1/responses", null, 1));
 
         Assert.assertEquals(ResponseCode.SUCCESS.getCode(), result.code());
         Assert.assertNull(repository.inserted.getApiMode());

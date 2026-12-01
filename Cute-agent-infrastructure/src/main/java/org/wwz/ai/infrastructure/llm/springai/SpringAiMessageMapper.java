@@ -7,6 +7,10 @@ import org.springframework.ai.chat.messages.MessageType;
 import org.springframework.ai.chat.messages.SystemMessage;
 import org.springframework.ai.chat.messages.ToolResponseMessage;
 import org.springframework.ai.chat.messages.UserMessage;
+import org.springframework.ai.chat.messages.part.MessagePart;
+import org.springframework.ai.chat.messages.part.ReasoningPart;
+import org.springframework.ai.chat.messages.part.TextPart;
+import org.springframework.ai.chat.messages.part.ToolCallPart;
 import org.springframework.ai.content.Media;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.stereotype.Component;
@@ -23,9 +27,11 @@ import org.wwz.ai.domain.agent.runtime.util.StringUtil;
 import jakarta.annotation.Resource;
 import java.util.ArrayList;
 import java.util.Base64;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Domain Message 到 Spring AI Message 的防腐层转换。
@@ -104,35 +110,127 @@ public class SpringAiMessageMapper {
             properties.put("providerStateJson", message.getProviderStateJson());
         }
         AssistantMessage.Builder builder = AssistantMessage.builder()
-                .content(StringUtils.defaultString(message.getContent()))
                 .properties(properties);
-        boolean restored = false;
-        if (StringUtils.isNotBlank(message.getProviderStateJson())) {
-            List<org.springframework.ai.chat.messages.part.MessagePart> parts =
-                    responsesContinuationCodec.restore(message.getProviderStateJson(), settings);
-            if (!parts.isEmpty()) {
-                builder.parts(parts);
-                restored = true;
-            }
+        if (StringUtils.isNotBlank(message.getContent())) {
+            builder.content(message.getContent());
         }
-        if (!restored && message.getToolCalls() != null && !message.getToolCalls().isEmpty()) {
-            List<AssistantMessage.ToolCall> toolCalls = new ArrayList<>();
-            for (LlmToolCall toolCall : message.getToolCalls()) {
-                if (toolCall == null) {
-                    continue;
-                }
-                toolCalls.add(new AssistantMessage.ToolCall(
-                        toolCall.getId(),
-                        toolCall.getType(),
-                        toolCall.getName(),
-                        toolCall.getArguments()));
-            }
-            builder.toolCalls(toolCalls);
+        List<MessagePart> parts = mergeParts(message, settings);
+        if (!parts.isEmpty()) {
+            builder.parts(parts);
         }
         if (StringUtils.isNotBlank(message.getBase64Image())) {
             builder.media(List.of(buildMedia(message.getBase64Image())));
         }
         return builder.build();
+    }
+
+    /**
+     * Responses 的 provider state 只是隐藏附件的骨架；正文和工具调用以领域消息为准。
+     * provider part 缺失、为空或只带半截参数时，必须由领域消息补齐，不能反过来覆盖它。
+     */
+    private List<MessagePart> mergeParts(LlmMessage message, LLMSettings settings) {
+        List<MessagePart> providerParts = StringUtils.isBlank(message.getProviderStateJson())
+                ? List.of()
+                : responsesContinuationCodec.restore(message.getProviderStateJson(), settings);
+        List<LlmToolCall> domainToolCalls = message.getToolCalls() == null
+                ? List.of()
+                : message.getToolCalls();
+        Map<String, LlmToolCall> domainById = new LinkedHashMap<>();
+        for (LlmToolCall toolCall : domainToolCalls) {
+            if (toolCall != null && StringUtils.isNotBlank(toolCall.getId())) {
+                domainById.put(toolCall.getId(), toolCall);
+            }
+        }
+
+        boolean domainOwnsToolCalls = !domainToolCalls.isEmpty();
+        Set<String> mergedToolCallIds = new HashSet<>();
+        List<MessagePart> merged = new ArrayList<>();
+        for (MessagePart part : providerParts) {
+            if (part instanceof TextPart textPart) {
+                if (StringUtils.isBlank(textPart.text()) && textPart.payload() == null) {
+                    continue;
+                }
+                // content 由 builder.content 统一写入，避免 provider 文本与领域正文重复。
+                if (StringUtils.isNotBlank(message.getContent())) {
+                    continue;
+                }
+                merged.add(part);
+            } else if (part instanceof ReasoningPart reasoningPart) {
+                if (StringUtils.isBlank(reasoningPart.text())
+                        && StringUtils.isBlank(reasoningPart.summary())
+                        && reasoningPart.payload() == null) {
+                    continue;
+                }
+                merged.add(part);
+            } else if (part instanceof ToolCallPart toolCallPart) {
+                String toolCallId = toolCallPart.toolCall() == null
+                        ? null
+                        : toolCallPart.toolCall().id();
+                if (domainOwnsToolCalls) {
+                    LlmToolCall domainToolCall = domainById.get(toolCallId);
+                    if (domainToolCall == null || mergedToolCallIds.contains(toolCallId)) {
+                        // 领域层已经有完整工具调用清单，provider 里对不上的旧调用不能回放成孤儿调用。
+                        continue;
+                    }
+                    // 保留 provider 的 itemId / opaque payload，参数换回领域层的完整值。
+                    merged.add(new ToolCallPart(
+                            toSpringToolCall(domainToolCall),
+                            toolCallPart.payload(),
+                            toolCallPart.attributes()));
+                    mergedToolCallIds.add(toolCallId);
+                } else {
+                    // HITL resume 等场景：工具调用只存在于 provider state，必须保留。
+                    merged.add(part);
+                }
+            } else {
+                merged.add(part);
+            }
+        }
+
+        for (LlmToolCall toolCall : domainToolCalls) {
+            if (toolCall != null && !mergedToolCallIds.contains(toolCall.getId())) {
+                // Spring AI 的 getToolCalls() 从完整 ToolCallPart 派生，不能再调 builder.toolCalls 造成重复。
+                merged.add(ToolCallPart.of(toSpringToolCall(toolCall)));
+                if (StringUtils.isNotBlank(toolCall.getId())) {
+                    mergedToolCallIds.add(toolCall.getId());
+                }
+            }
+        }
+        if (StringUtils.isNotBlank(message.getReasoningContent()) && !hasReasoningPart(merged)) {
+            int toolCallIndex = firstToolCallIndex(merged);
+            merged.add(toolCallIndex < 0 ? merged.size() : toolCallIndex,
+                    ReasoningPart.of(message.getReasoningContent()));
+        }
+        return merged;
+    }
+
+    private boolean hasReasoningPart(List<MessagePart> parts) {
+        for (MessagePart part : parts) {
+            if (part instanceof ReasoningPart reasoningPart
+                    && (StringUtils.isNotBlank(reasoningPart.text())
+                    || StringUtils.isNotBlank(reasoningPart.summary())
+                    || reasoningPart.payload() != null)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private int firstToolCallIndex(List<MessagePart> parts) {
+        for (int i = 0; i < parts.size(); i++) {
+            if (parts.get(i) instanceof ToolCallPart) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    private AssistantMessage.ToolCall toSpringToolCall(LlmToolCall toolCall) {
+        return new AssistantMessage.ToolCall(
+                toolCall.getId(),
+                toolCall.getType(),
+                toolCall.getName(),
+                toolCall.getArguments());
     }
 
     private ToolResponseMessage toToolResponseMessage(LlmMessage message, Map<String, String> toolCallNameIndex) {

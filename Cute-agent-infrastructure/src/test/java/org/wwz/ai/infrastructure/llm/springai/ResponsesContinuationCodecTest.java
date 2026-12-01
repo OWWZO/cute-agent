@@ -43,6 +43,18 @@ public class ResponsesContinuationCodecTest {
         Assert.assertEquals("call_1", ((ToolCallPart) restored.get(1)).toolCall().id());
     }
 
+    @Test
+    public void skipsBlankTextOnlyState() {
+        LLMSettings settings = settings("gpt-main");
+        AssistantMessage output = AssistantMessage.builder()
+                .content("")
+                .build();
+
+        String state = codec.capture(new ChatResponse(List.of(new Generation(output))), settings);
+
+        Assert.assertNull(state);
+    }
+
     @Test(expected = IllegalStateException.class)
     public void failsClosedWhenModelChanged() {
         LLMSettings settings = settings("gpt-main");

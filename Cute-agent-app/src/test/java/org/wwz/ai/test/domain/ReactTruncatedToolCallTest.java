@@ -21,6 +21,16 @@ import org.wwz.ai.test.domain.support.CuteRuntimeTestSupport;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 /**
  * 输出被截断时必须表现为一次普通的工具失败，而不是「模型主动结束」。
@@ -77,6 +87,49 @@ public class ReactTruncatedToolCallTest {
 
         Assert.assertEquals(AgentState.ERROR, agent.getState());
         Assert.assertTrue(third.contains("truncated"));
+    }
+
+    @Test
+    public void pureTextLengthResponseRecoversUntilCompleteAnswer() {
+        RecordingAgent agent = new RecordingAgent(newContext("trunc-recovery-success"));
+        LLM llm = mock(LLM.class);
+        agent.setLlm(llm);
+        when(llm.askTool(any(), anyList(), any(), any(), any(), any(), anyBoolean(), anyInt()))
+                .thenReturn(CompletableFuture.completedFuture(textLengthResponse("半截一")));
+        when(llm.askTool(any(), anyList(), any(), any(), any(), any(), anyBoolean(), anyBoolean(), anyInt()))
+                .thenReturn(CompletableFuture.completedFuture(textLengthResponse("半截二")))
+                .thenReturn(CompletableFuture.completedFuture(LLM.ToolCallResponse.builder()
+                        .content("完整答案")
+                        .finishReason("STOP")
+                        .build()));
+
+        Assert.assertTrue(agent.think());
+        Assert.assertEquals("完整答案", agent.act());
+        verify(llm).askTool(any(), anyList(), any(), any(), any(), any(), anyBoolean(), anyInt());
+        verify(llm, times(2)).askTool(any(), anyList(), any(), any(), any(), any(), anyBoolean(), anyBoolean(), anyInt());
+    }
+
+    @Test
+    public void pureTextLengthResponseStopsAfterFourRecoveryCalls() {
+        RecordingAgent agent = new RecordingAgent(newContext("trunc-recovery-limit"));
+        LLM llm = mock(LLM.class);
+        agent.setLlm(llm);
+        when(llm.askTool(any(), anyList(), any(), any(), any(), any(), anyBoolean(), anyInt()))
+                .thenReturn(CompletableFuture.completedFuture(textLengthResponse("仍然截断")));
+        when(llm.askTool(any(), anyList(), any(), any(), any(), any(), anyBoolean(), anyBoolean(), anyInt()))
+                .thenReturn(CompletableFuture.completedFuture(textLengthResponse("仍然截断")));
+
+        Assert.assertTrue(agent.think());
+        Assert.assertEquals(AgentState.ERROR, agent.getState());
+        verify(llm).askTool(any(), anyList(), any(), any(), any(), any(), anyBoolean(), anyInt());
+        verify(llm, times(4)).askTool(any(), anyList(), any(), any(), any(), any(), anyBoolean(), anyBoolean(), anyInt());
+    }
+
+    private static LLM.ToolCallResponse textLengthResponse(String content) {
+        return LLM.ToolCallResponse.builder()
+                .content(content)
+                .finishReason("LENGTH")
+                .build();
     }
 
     private static LLM.ToolCallResponse truncatedResponse() {

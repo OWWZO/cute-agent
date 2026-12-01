@@ -8,6 +8,10 @@ import org.wwz.ai.domain.agent.ledger.model.LlmInvocationFinishRecord;
 import org.wwz.ai.domain.agent.ledger.model.LlmInvocationStartRecord;
 import org.wwz.ai.domain.agent.ledger.model.replay.ReplayTiming;
 import org.wwz.ai.domain.agent.runtime.agent.AgentContext;
+import org.wwz.ai.domain.agent.runtime.llm.retry.LlmFailureClassification;
+import org.wwz.ai.domain.agent.runtime.llm.retry.LlmFailureClassifier;
+import org.wwz.ai.domain.agent.runtime.llm.retry.LlmFailureInspector;
+import org.wwz.ai.domain.agent.runtime.llm.retry.LlmFailureReason;
 
 import java.time.LocalDateTime;
 
@@ -38,8 +42,10 @@ final class LlmInvocationLedger {
      */
     Handle start(String callKind, boolean stream) {
         ReplayTiming runtimeTiming = ReplayTiming.startRuntime();
+        ReplayTiming.CurrentLlmDiagnostics diagnostics = ReplayTiming.startCurrentLlmDiagnostics();
         if (context == null || !context.hasActiveLedgerRun() || context.getAgentRunState() == null) {
-            return Handle.disabled(runtimeTiming);
+            ReplayTiming.clearCurrentLlmDiagnostics();
+            return Handle.disabled(runtimeTiming, stream);
         }
         // invocation 的 prompt 估算和观测快照来自当前线程上下文，必须在异步切换前捕获。
         LocalDateTime startedAt = runtimeTiming.getStartedAt();
@@ -49,7 +55,8 @@ final class LlmInvocationLedger {
         if (StringUtils.isBlank(agentName)) {
             log.error("{} skip llm invocation ledger insert: blank agentName, seq={}, stepNo={}, model={}, callKind={}, thread={}",
                     context.getRequestId(), invocationSeq, stepNo, model, callKind, Thread.currentThread().getName());
-            return Handle.disabled(runtimeTiming);
+            ReplayTiming.clearCurrentLlmDiagnostics();
+            return Handle.disabled(runtimeTiming, stream);
         }
         log.info("{} start llm invocation seq={} agentName={} stepNo={} model={} callKind={} stream={} thread={}",
                 context.getRequestId(), invocationSeq, agentName, stepNo, model, callKind, stream,
@@ -88,10 +95,11 @@ final class LlmInvocationLedger {
                         "strict ledger write failed: createLlmInvocation", e);
             }
             context.getAgentRunState().bindCurrentLlmInvocationId(null);
-            return Handle.disabled(runtimeTiming);
+            ReplayTiming.clearCurrentLlmDiagnostics();
+            return Handle.disabled(runtimeTiming, stream);
         }
         context.getAgentRunState().bindCurrentLlmInvocationId(invocationId);
-        return new Handle(invocationId, obs, runtimeTiming);
+        return new Handle(invocationId, obs, runtimeTiming, diagnostics, stream);
     }
 
     /** 成功收口：从响应里取正文、推理正文、工具数、用量、结束原因。 */
@@ -129,6 +137,7 @@ final class LlmInvocationLedger {
     /** 失败收口：状态按取消/超时/普通失败区分。 */
     void finish(Handle handle, Throwable throwable) {
         restoreObservation(handle);
+        recordFailureDiagnostics(handle, throwable);
         write(handle,
                 resolveFailureStatus(throwable),
                 LlmCancelledException.partialContentOf(throwable),
@@ -137,7 +146,39 @@ final class LlmInvocationLedger {
                 0,
                 null,
                 null,
-                throwable == null ? null : throwable.getMessage());
+                // 账本 error_msg 会进回放和 UI；provider 原始文本可能带 URL/请求体，
+                // 这里只落统一的用户可读原因。
+                throwable == null ? null : LlmUserFacingError.toUserMessage(throwable));
+    }
+
+    private void recordFailureDiagnostics(Handle handle, Throwable throwable) {
+        if (handle == null || handle.diagnostics() == null || throwable == null) {
+            return;
+        }
+        LlmFailureClassification classification = LlmFailureClassifier.classify(throwable, false);
+        String failureCode = classification.reason() == LlmFailureReason.UNKNOWN
+                ? classification.code().name()
+                : classification.reason().name();
+        handle.diagnostics()
+                .failureCode(failureCode)
+                .providerRequestId(LlmFailureInspector.providerRequestId(throwable))
+                .failureStage(resolveFailureStage(handle));
+    }
+
+    private static String resolveFailureStage(Handle handle) {
+        if (handle == null || handle.runtimeTiming() == null) {
+            return null;
+        }
+        if (!handle.streaming()) {
+            return null;
+        }
+        if (handle.runtimeTiming().getFirstTokenAt() == null) {
+            return "BEFORE_FIRST_TOKEN";
+        }
+        return handle.diagnostics() != null
+                && Integer.valueOf(1).equals(handle.diagnostics().streamCompleted())
+                ? "STREAM_COMPLETED"
+                : "AFTER_FIRST_TOKEN";
     }
 
     /** 不带 reasoningContent 的收口，等价于传 null。 */
@@ -205,6 +246,9 @@ final class LlmInvocationLedger {
                     .reasoningContent(reasoningContent)
                     .providerStateJson(providerStateJson)
                     .toolCallCount(toolCallCount)
+                    .retryAttempt(handle.diagnostics() == null
+                            ? null
+                            : handle.diagnostics().retryAttempt())
                     .promptTokens(snapshot.getPromptTokens())
                     .completionTokens(snapshot.getCompletionTokens())
                     .totalTokens(snapshot.getTotalTokens())
@@ -223,6 +267,18 @@ final class LlmInvocationLedger {
                     .firstTokenAt(handle.runtimeTiming() == null
                             ? null
                             : handle.runtimeTiming().getFirstTokenAt())
+                    .lastChunkAt(handle.diagnostics() == null ? null : handle.diagnostics().lastChunkAt())
+                    .chunkCount(handle.diagnostics() == null ? null : handle.diagnostics().chunkCount())
+                    .streamCompleted(handle.diagnostics() == null ? null : handle.diagnostics().streamCompleted())
+                    .toolCallStarted(handle.diagnostics() == null ? null : handle.diagnostics().toolCallStarted())
+                    .partialArgumentsLength(handle.diagnostics() == null
+                            ? null
+                            : handle.diagnostics().partialArgumentsLength())
+                    .failureCode(handle.diagnostics() == null ? null : handle.diagnostics().failureCode())
+                    .failureStage(handle.diagnostics() == null ? null : handle.diagnostics().failureStage())
+                    .providerRequestId(handle.diagnostics() == null
+                            ? null
+                            : handle.diagnostics().providerRequestId())
                     .finishedAt(handle.runtimeTiming() == null || handle.runtimeTiming().getFinishedAt() == null
                             ? LocalDateTime.now()
                             : handle.runtimeTiming().getFinishedAt())
@@ -243,11 +299,37 @@ final class LlmInvocationLedger {
                             .reasoningContent(reasoningContent)
                             .providerStateJson(providerStateJson)
                             .toolCallCount(toolCallCount)
+                            .retryAttempt(handle.diagnostics() == null
+                                    ? null
+                                    : handle.diagnostics().retryAttempt())
+                            .promptTokens(snapshot.getPromptTokens())
+                            .completionTokens(snapshot.getCompletionTokens())
+                            .totalTokens(snapshot.getTotalTokens())
+                            .cachedPromptTokens(snapshot.getCachedPromptTokens())
+                            .cacheWritePromptTokens(snapshot.getCacheWritePromptTokens())
+                            .promptTextTokens(snapshot.getPromptTextTokens())
+                            .promptAudioTokens(snapshot.getPromptAudioTokens())
+                            .promptImageTokens(snapshot.getPromptImageTokens())
+                            .completionTextTokens(snapshot.getCompletionTextTokens())
+                            .completionAudioTokens(snapshot.getCompletionAudioTokens())
+                            .reasoningTokens(snapshot.getReasoningTokens())
                             .finishReason(finishReason)
                             .errorMsg(errorMsg)
                             .firstTokenAt(handle.runtimeTiming() == null
                                     ? null
                                     : handle.runtimeTiming().getFirstTokenAt())
+                            .lastChunkAt(handle.diagnostics() == null ? null : handle.diagnostics().lastChunkAt())
+                            .chunkCount(handle.diagnostics() == null ? null : handle.diagnostics().chunkCount())
+                            .streamCompleted(handle.diagnostics() == null ? null : handle.diagnostics().streamCompleted())
+                            .toolCallStarted(handle.diagnostics() == null ? null : handle.diagnostics().toolCallStarted())
+                            .partialArgumentsLength(handle.diagnostics() == null
+                                    ? null
+                                    : handle.diagnostics().partialArgumentsLength())
+                            .failureCode(handle.diagnostics() == null ? null : handle.diagnostics().failureCode())
+                            .failureStage(handle.diagnostics() == null ? null : handle.diagnostics().failureStage())
+                            .providerRequestId(handle.diagnostics() == null
+                                    ? null
+                                    : handle.diagnostics().providerRequestId())
                             .finishedAt(handle.runtimeTiming() == null
                                     || handle.runtimeTiming().getFinishedAt() == null
                                     ? LocalDateTime.now()
@@ -263,6 +345,7 @@ final class LlmInvocationLedger {
             // fail-open（无 run / 空 agentName / 无 context）同样要清理：否则线程复用时
             // 下一次调用会把本次的 cacheStatus/usage 当成自己的观测快照。
             LlmPromptObservability.clear();
+            ReplayTiming.clearCurrentLlmDiagnostics();
         }
     }
 
@@ -294,10 +377,16 @@ final class LlmInvocationLedger {
      */
     record Handle(Long invocationId,
                   LlmPromptObservability.ObservationBundle observationBundle,
-                  ReplayTiming runtimeTiming) {
+                  ReplayTiming runtimeTiming,
+                  ReplayTiming.CurrentLlmDiagnostics diagnostics,
+                  boolean streaming) {
+
+        static Handle disabled(ReplayTiming runtimeTiming, boolean streaming) {
+            return new Handle(null, null, runtimeTiming, null, streaming);
+        }
 
         static Handle disabled(ReplayTiming runtimeTiming) {
-            return new Handle(null, null, runtimeTiming);
+            return disabled(runtimeTiming, false);
         }
 
         boolean enabled() {

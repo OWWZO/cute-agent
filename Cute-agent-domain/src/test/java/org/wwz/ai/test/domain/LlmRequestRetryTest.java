@@ -2,6 +2,7 @@ package org.wwz.ai.test.domain;
 
 import org.junit.Assert;
 import org.junit.Test;
+import org.wwz.ai.domain.agent.runtime.executor.AgentExecutorSupport;
 import org.wwz.ai.domain.agent.runtime.llm.LlmRequestRetry;
 import org.wwz.ai.domain.agent.runtime.llm.retry.LlmRetryPolicy;
 
@@ -10,6 +11,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.TimeUnit;
 
 public class LlmRequestRetryTest {
 
@@ -26,7 +28,21 @@ public class LlmRequestRetryTest {
         Assert.assertTrue(LlmRequestRetry.isTransient(new RuntimeException("Unexpected end-of-input")));
         Assert.assertTrue(LlmRequestRetry.isTransient(new RuntimeException("JSON parse error: response body is empty")));
         Assert.assertTrue(LlmRequestRetry.isTransient(new RuntimeException("Unknown status code [524]")));
+        Assert.assertTrue(LlmRequestRetry.isTransient(new RuntimeException("502: Unknown")));
         Assert.assertFalse(LlmRequestRetry.isTransient(new IllegalArgumentException("invalid json payload")));
+    }
+
+    @Test
+    public void shouldRetryBare502() {
+        AtomicInteger attempts = new AtomicInteger();
+        String result = LlmRequestRetry.call(FAST_POLICY, "test-call", () -> {
+            if (attempts.incrementAndGet() < 3) {
+                throw new RuntimeException("502: Unknown");
+            }
+            return "ok";
+        }, null);
+        Assert.assertEquals("ok", result);
+        Assert.assertEquals(3, attempts.get());
     }
 
     @Test
@@ -151,6 +167,40 @@ public class LlmRequestRetryTest {
         Assert.assertTrue(outer.cancel(true));
         Assert.assertTrue(cancelled.get());
         Assert.assertTrue(inner.isCancelled());
+    }
+
+    @Test
+    public void timeoutCancelsActiveAttemptAndPreventsRetry() throws Exception {
+        AtomicInteger attempts = new AtomicInteger();
+        AtomicBoolean cancelled = new AtomicBoolean();
+        CompletableFuture<String> inner = new CompletableFuture<>() {
+            @Override
+            public boolean cancel(boolean mayInterruptIfRunning) {
+                cancelled.set(true);
+                return super.cancel(mayInterruptIfRunning);
+            }
+        };
+
+        CompletableFuture<String> retried = LlmRequestRetry.callAsync(
+                new LlmRetryPolicy(3, 1L, 1d, 2L, false),
+                "timeout-test",
+                () -> {
+                    attempts.incrementAndGet();
+                    return inner;
+                },
+                null);
+        CompletableFuture<String> timed = AgentExecutorSupport.withTimeout(
+                retried, 10L, TimeUnit.MILLISECONDS);
+
+        try {
+            timed.join();
+            Assert.fail("超时必须失败");
+        } catch (Exception expected) {
+            // expected
+        }
+        Thread.sleep(30L);
+        Assert.assertTrue("超时必须取消在途请求", cancelled.get());
+        Assert.assertEquals("超时后不能再启动 retry", 1, attempts.get());
     }
 
     @Test

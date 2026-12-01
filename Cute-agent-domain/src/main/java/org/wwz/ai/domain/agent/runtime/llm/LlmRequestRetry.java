@@ -278,6 +278,20 @@ public final class LlmRequestRetry {
             }
             return cancelled;
         }
+
+        @Override
+        public boolean completeExceptionally(Throwable ex) {
+            // 先让父类判定是否真的由这次异常“赢得”终态；已经完成的 wrapper
+            // 不能再因为一条迟到的超时异常去取消 delegate（可能是在途的重试请求）。
+            boolean claimed = super.completeExceptionally(ex);
+            if (claimed && ex instanceof java.util.concurrent.TimeoutException) {
+                CompletableFuture<?> current = delegate.get();
+                if (current != null) {
+                    current.cancel(true);
+                }
+            }
+            return claimed;
+        }
     }
 
     private static Throwable unwrapAsyncError(Throwable error) {

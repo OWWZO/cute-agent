@@ -8,7 +8,10 @@ import org.wwz.ai.domain.agent.runtime.llm.ApiMode;
 import org.wwz.ai.domain.agent.runtime.llm.LlmCompletionPort;
 import org.wwz.ai.domain.agent.runtime.llm.LlmRequest;
 import org.wwz.ai.domain.agent.runtime.llm.LlmResponse;
-import org.wwz.ai.domain.agent.runtime.llm.ToolArgumentPreviewSanitizer;
+import org.wwz.ai.domain.agent.runtime.llm.LlmUserFacingError;
+import org.wwz.ai.domain.agent.runtime.llm.retry.LlmFailureClassification;
+import org.wwz.ai.domain.agent.runtime.llm.retry.LlmFailureClassifier;
+import org.wwz.ai.domain.agent.runtime.llm.retry.LlmSanitizedProviderException;
 
 /**
  * 按 API 连接显式协议选择 Chat Completions 或 Responses 适配器。
@@ -62,16 +65,14 @@ public class SpringAiProtocolRouter {
         String protocol = request == null || request.getSettings() == null
                 ? "unknown"
                 : StringUtils.defaultIfBlank(request.getSettings().getApiMode(), "responses");
-        String redacted = ToolArgumentPreviewSanitizer.sanitize(failure.getMessage());
+        LlmFailureClassification classification = LlmFailureClassifier.classify(failure)
+                .withMessage(LlmUserFacingError.toUserMessage(failure));
         log.error("LLM protocol request failed: protocol={}, toolChoice={}, reason={}, type={}",
                 protocol,
                 StringUtils.trimToNull(request == null ? null : request.getToolChoice()),
-                redacted,
-                failure.getClass().getName());
-        // 对外消息保持脱敏，cause 必须保留：重试策略与鉴权归因要靠原始异常的状态码/类型。
-        return new IllegalStateException(
-                StringUtils.defaultIfBlank(redacted, "LLM protocol request failed"),
-                failure);
+                classification.message(),
+                classification.code());
+        return new LlmSanitizedProviderException(classification);
     }
 
     public interface ProtocolAdapter {

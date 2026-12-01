@@ -26,6 +26,12 @@ public class LlmInvocation {
     /** run 内递增序号 */
     private Integer invocationSeq;
 
+    /** 1-based retry attempt */
+    private Integer retryAttempt;
+
+    /** failed invocation this attempt retries */
+    private Long retryOfInvocationId;
+
     /** 当前 agent 名称 */
     private String agentName;
 
@@ -104,6 +110,9 @@ public class LlmInvocation {
 
     private String systemFingerprint;
 
+    /** provider request id */
+    private String providerRequestId;
+
     private Integer estTotalTokens;
 
     private Integer estSystemTokens;
@@ -124,6 +133,12 @@ public class LlmInvocation {
     /** 完成原因 */
     private String finishReason;
 
+    /** structured provider failure code */
+    private String failureCode;
+
+    /** 失败阶段：BEFORE_FIRST_TOKEN / AFTER_FIRST_TOKEN / STREAM_COMPLETED */
+    private String failureStage;
+
     /** 状态 */
     private Integer status;
 
@@ -135,6 +150,21 @@ public class LlmInvocation {
 
     /** 首个流式有效增量到达时间；非流式或未观测到增量为空 */
     private LocalDateTime firstTokenAt;
+
+    /** 最后一个流式增量到达时间 */
+    private LocalDateTime lastChunkAt;
+
+    /** 观察到的流式分片数量 */
+    private Integer chunkCount;
+
+    /** 是否观察到完整流结束事件 */
+    private Integer streamCompleted;
+
+    /** 是否观察到工具调用增量 */
+    private Integer toolCallStarted;
+
+    /** 已观察到的部分工具参数长度 */
+    private Integer partialArgumentsLength;
 
     /** 结束时间 */
     private LocalDateTime finishedAt;
