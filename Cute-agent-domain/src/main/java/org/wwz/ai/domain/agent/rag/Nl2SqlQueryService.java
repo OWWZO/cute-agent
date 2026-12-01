@@ -199,15 +199,30 @@ public class Nl2SqlQueryService {
                 throw new RuntimeException("nl2sql 生成的 SQL 不是只读 SELECT，已拒绝执行");
             }
             log.info("{},{} 执行sql:{}", request.getTraceId(), request.getRequestId(), realSql);
-            SqlExecutionResult queryResult = dataQueryExecutionPort.query(realSql, maxResultRows());
+            int resultLimit = effectiveResultLimit(request);
+            SqlExecutionResult queryResult = dataQueryExecutionPort.query(realSql, resultLimit + 1);
+            if (queryResult == null) {
+                throw new IllegalStateException("查询执行端口未返回结果");
+            }
+            if (Boolean.FALSE.equals(queryResult.getSuccess())
+                    || StringUtils.isNotBlank(queryResult.getErrorMessage())) {
+                throw new IllegalStateException("查询执行失败："
+                        + StringUtils.defaultIfBlank(queryResult.getErrorMessage(), "unknown error"));
+            }
             log.info("{},{} 查询sql结果大小：{}", request.getTraceId(), request.getRequestId(), queryResult.getDataSize());
 
             DataQueryResult queryData = new DataQueryResult();
+            // 生产者是 loadSucceed 的唯一权威来源：GetDataTool 用 TRUE 判断成功，
+            // 这里不写会让每条成功查询都被当成失败。
+            queryData.setLoadSucceed(Boolean.TRUE);
             queryData.setColumnList(columns);
             queryData.setFilters(filters);
             queryData.setQuestion(generatedQuery.getQuery());
             queryData.setNl2sqlResult(realSql);
-            queryData.setDataList(capResultRows(request, queryResult.getDataList()));
+            List<Map<String, Object>> rawRows = queryResult.getDataList();
+            queryData.setLimit(resultLimit);
+            queryData.setTruncated(rawRows != null && rawRows.size() > resultLimit);
+            queryData.setDataList(capResultRows(request, rawRows, resultLimit));
             dataList.add(queryData);
         }
         parseChartConfig(dataList);
@@ -215,13 +230,26 @@ public class Nl2SqlQueryService {
     }
 
     /** 端口实现应已在数据源侧限流；这里再兜底截断一次，保证上限不依赖单个适配器实现。 */
-    private List<Map<String, Object>> capResultRows(Nl2SqlQuery request, List<Map<String, Object>> rows) {
-        int limit = maxResultRows();
+    private List<Map<String, Object>> capResultRows(Nl2SqlQuery request,
+                                                    List<Map<String, Object>> rows,
+                                                    int limit) {
         if (rows == null || rows.size() <= limit) {
             return rows;
         }
         log.warn("{},{} 查询结果超过 {} 行，已截断", request.getTraceId(), request.getRequestId(), limit);
         return new ArrayList<>(rows.subList(0, limit));
+    }
+
+    private int effectiveResultLimit(Nl2SqlQuery request) {
+        int serviceLimit = maxResultRows();
+        Integer requested = request == null ? null : request.getMaxResultRows();
+        if (requested == null) {
+            return serviceLimit;
+        }
+        if (requested <= 0) {
+            throw new IllegalArgumentException("maxRows must be positive");
+        }
+        return Math.min(requested, serviceLimit);
     }
 
     /** 生效的行数上限：配置值夹在 [1, 硬顶] 内。 */

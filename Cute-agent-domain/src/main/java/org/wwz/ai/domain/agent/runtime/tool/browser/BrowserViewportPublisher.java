@@ -54,7 +54,7 @@ public final class BrowserViewportPublisher {
             FileArtifactPort fileArtifactPort = agentContext.getRuntimeDependencies().requireFileArtifactPort();
             String serviceUrl = agentContext.getRuntimeDependencies().requireCuteConfig().getCodeInterpreterUrl();
             FileRequest request = FileRequest.builder()
-                    .requestId(StringUtils.defaultIfBlank(agentContext.getSessionId(), agentContext.getRequestId()))
+                    .requestId(agentContext.fileScopeId())
                     .fileName("browser-viewport.png")
                     .description("browser viewport")
                     .localPath(tmp.toAbsolutePath().toString())

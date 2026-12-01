@@ -505,13 +505,6 @@ public class GptQueryApplicationService implements IGptQueryApplicationService {
                                                                  AgentStreamProjection projectingStream,
                                                                  ActiveAgentRunRegistry runRegistry,
                                                                  SessionInboxPort sessionInboxPort) {
-        if (shouldDeferProjectionComplete(agentRequest, sessionInboxPort)) {
-            log.info("{} defer projection complete: background work still pending sessionId={}",
-                    agentRequest == null ? "-" : agentRequest.getRequestId(),
-                    agentRequest == null ? null : agentRequest.getSessionId());
-            endOccupancy(agentRequest, runRegistry);
-            return;
-        }
         if (projectingStream != null) {
             projectingStream.complete();
         }
@@ -524,29 +517,7 @@ public class GptQueryApplicationService implements IGptQueryApplicationService {
 
     public static boolean shouldDeferProjectionComplete(AgentExecutionCommand agentRequest,
                                                         SessionInboxPort sessionInboxPort) {
-        // 传输层默认挂起（deferBackgroundSettle=true）：后台在飞时投影保持打开，
-        // 结算 tool_result / stream_settle 才有活连接推送到前端（ZCode delta 推送的等价物），
-        // 父卡秒级刷新。业务态不受影响——root result 帧恒 finish，前端 loading 已立即收口。
-        // flag=false 时全解耦：root result 即 complete，父卡改由前端冷路径刷新。
-        if (agentRequest == null || !StreamSettlePolicy.deferBackgroundSettle()) {
-            return false;
-        }
-        if (sessionInboxPort != null) {
-            try {
-                if (sessionInboxPort.hasOutstanding(agentRequest.getSessionId())) {
-                    return true;
-                }
-            } catch (Exception e) {
-                log.warn("{} session inbox outstanding check failed sessionId={}",
-                        agentRequest.getRequestId(), agentRequest.getSessionId(), e);
-            }
-        }
-        // 收尾窗口内完成的通知也需要保持连接：500ms 后 run_wake 要靠它送达前端。
-        if (SessionNotificationHub.hasPending(agentRequest.getSessionId())) {
-            return true;
-        }
-        return SessionBackgroundTaskHub.hasRunning(
-                SessionBackgroundTaskHub.keyFor(agentRequest.getSessionId(), agentRequest.getRequestId()));
+        return false;
     }
 
     /**

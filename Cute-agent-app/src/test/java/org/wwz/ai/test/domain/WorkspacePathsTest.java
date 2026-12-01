@@ -56,6 +56,8 @@ public class WorkspacePathsTest {
                 sharedRoot.resolve("session-shared-volume").normalize(),
                 service.resolveRoot("session-shared-volume").normalize()
         );
+        Assert.assertEquals("session-shared-volume",
+                WorkspacePaths.fileScopeIdFromWorkspaceRoot(sharedRoot.resolve("session-shared-volume").toString()));
     }
 
     @Test

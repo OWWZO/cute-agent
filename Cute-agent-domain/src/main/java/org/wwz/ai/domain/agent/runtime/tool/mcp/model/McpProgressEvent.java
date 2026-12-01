@@ -11,7 +11,18 @@ public record McpProgressEvent(String mcpId,
                                String message,
                                Double current,
                                Double total,
-                               Double percent) {
+                               Double percent,
+                               String toolItemId) {
+
+    public McpProgressEvent(String mcpId,
+                            String toolCallId,
+                            Object progressToken,
+                            String message,
+                            Double current,
+                            Double total,
+                            Double percent) {
+        this(mcpId, toolCallId, progressToken, message, current, total, percent, null);
+    }
 
     public McpProgressEvent {
         current = current == null || current.isNaN() || current.isInfinite() ? null : current;

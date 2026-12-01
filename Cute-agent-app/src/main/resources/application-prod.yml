@@ -125,7 +125,7 @@ logging:
     root: info
   config: classpath:logback-spring.xml
 
-autobots.autoagent.web_search.mode: exa   # auto|gpt|grok|exa|tavily|brave|disabled
+autobots.autoagent.web_search.mode: auto  # auto|gpt|grok|exa|anysearch|firecrawl|tavily|tavily-keyless|brave|disabled
 # 可选；不配则用当前 Agent 的 MySQL 模型配置（模型名含 grok 或 base_url 含 x.ai 时启用）
 autobots.autoagent.web_search.grok_api_key: ""
 autobots.autoagent.web_search.grok_base_url:
@@ -143,8 +143,29 @@ autobots.autoagent.web_search.gpt_interface_url: /chat/completions
 autobots.autoagent.web_search.exa_api_key: ""
 autobots.autoagent.web_search.exa_search_url: https://api.exa.ai/search
 
+# AnySearch：mode=anysearch 或 auto 且配置了 key 时启用
+autobots.autoagent.web_search.anysearch_api_key: "${AUTOBOTS_AUTOAGENT_WEB_SEARCH_ANYSEARCH_API_KEY:}"
+autobots.autoagent.web_search.anysearch_search_url: https://api.anysearch.com/v1/search
+autobots.autoagent.web_search.langsearch_api_key: "${LANGSEARCH_API_KEY:}"
+autobots.autoagent.web_search.langsearch_search_url: https://api.langsearch.com/v1/web-search
+autobots.autoagent.web_search.diffbot_api_key: "${DIFFBOT_API_KEY:}"
+autobots.autoagent.web_search.diffbot_search_url: https://llm.diffbot.com/api/v1/web_search
+
+# Firecrawl：mode=firecrawl 或 auto 且配置了 key 时启用
+autobots.autoagent.web_search.firecrawl_api_key: "${FIRECRAWL_API_KEY:}"
+autobots.autoagent.web_search.firecrawl_search_url: https://api.firecrawl.dev/v2/search
+
 autobots.autoagent.web_search.tavily_api_key: ""
+autobots.autoagent.web_search.tavily_search_url: https://api.tavily.com/search
+# 官方匿名层：必须发送 X-Tavily-Access-Mode: keyless；有匿名限流，不等于无限免费。
+autobots.autoagent.web_search.tavily_keyless_enabled: true
 autobots.autoagent.web_search.brave_api_key: ""
+# 无 Key 回退：DDGS 复用 cute-tool；Exa/Parallel MCP 直接远程调用；Firecrawl Public 不发送 Authorization。
+autobots.autoagent.web_search.keyless_fallback_enabled: true
+autobots.autoagent.web_search.ddgs_search_url: "${AUTOBOTS_AUTOAGENT_WEB_SEARCH_DDGS_URL:http://cute-tool:1601/v1/tool/web_search}"
+autobots.autoagent.web_search.exa_mcp_url: https://mcp.exa.ai/mcp
+autobots.autoagent.web_search.parallel_mcp_url: https://search.parallel.ai/mcp
+autobots.autoagent.web_search.firecrawl_mcp_url: https://mcp.firecrawl.dev/v2/mcp
 
 autobots:
   http:

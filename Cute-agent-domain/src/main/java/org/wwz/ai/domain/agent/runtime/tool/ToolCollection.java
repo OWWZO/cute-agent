@@ -165,7 +165,7 @@ public class ToolCollection {
      * @param context   本次调用上下文，可为 null
      * @return 工具执行结果；基础工具返回其 {@code execute} 结果，MCP 工具返回响应字符串；
      *         延迟工具需经 ToolCall 调用，直接调用时返回提示字符串；白名单拒绝时返回拒绝文案；
-     *         未知工具返回 null
+     *         未知工具返回结构化失败（{@code UNKNOWN_TOOL}）
      */
     public Object execute(String name, Object toolInput, AgentContext context) {
         return execute(name, toolInput, context, McpProgressListener.NOOP);
@@ -232,7 +232,7 @@ public class ToolCollection {
                 return "Tool " + name + " Error.";
             }
             return executor.callTool(toolInfo, toolInput, currentToolCallId(effective),
-                    progressListener, effective);
+                    currentToolItemId(effective), progressListener, effective);
         }
         DeferredToolEntry deferred = deferredToolCatalog == null ? null : deferredToolCatalog.get(name);
         if (deferred != null) {
@@ -246,10 +246,17 @@ public class ToolCollection {
                 return "Tool " + name + " Error.";
             }
             return executor.callTool(deferred.getMcpToolInfo(), toolInput,
-                    currentToolCallId(effective), progressListener, effective);
+                    currentToolCallId(effective), currentToolItemId(effective), progressListener, effective);
         }
         log.error("Error: Unknown tool {}", name);
-        return null;
+        String message = "Unknown tool: " + name + ". Use only tools registered for this agent.";
+        Map<String, Object> detail = new LinkedHashMap<>();
+        detail.put("type", "unknown_tool");
+        detail.put("tool", name);
+        detail.put("errorCode", "UNKNOWN_TOOL");
+        detail.put("message", message);
+        detail.put("suggestion", "Retry with a registered tool name from the current tool schema.");
+        return ToolResultPayload.failureFrom(message, detail);
     }
 
     private static String currentToolCallId(AgentContext context) {
@@ -257,6 +264,13 @@ public class ToolCollection {
             return null;
         }
         return context.getCurrentToolArtifactSource().getToolCallId();
+    }
+
+    private static String currentToolItemId(AgentContext context) {
+        if (context == null || context.getCurrentToolArtifactSource() == null) {
+            return null;
+        }
+        return context.getCurrentToolArtifactSource().getToolItemId();
     }
 
     /**

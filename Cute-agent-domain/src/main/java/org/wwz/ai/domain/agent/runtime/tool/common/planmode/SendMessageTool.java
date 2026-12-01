@@ -13,6 +13,7 @@ import org.wwz.ai.domain.agent.runtime.subagent.BackgroundSubAgentExecutor;
 import org.wwz.ai.domain.agent.runtime.subagent.SubAgentContextFactory;
 import org.wwz.ai.domain.agent.runtime.subagent.SubAgentOwnershipResolver;
 import org.wwz.ai.domain.agent.runtime.subagent.SubAgentRunner;
+import org.wwz.ai.domain.agent.adapter.port.SubAgentSessionPort;
 import org.wwz.ai.domain.agent.runtime.tasklist.RuntimeBackgroundTask;
 import org.wwz.ai.domain.agent.runtime.tasklist.SessionAgentMailboxHub;
 import org.wwz.ai.domain.agent.runtime.tool.BaseTool;
@@ -272,16 +273,37 @@ public class SendMessageTool implements BaseTool {
                     "message", "无法唤醒子 Agent：SubAgentRunner 未注入。"
             ));
         }
-        // 记忆按 (childSessionId, main) 存，必须由 agentId 反推子会话 ID 再查
-        if (!subAgentRunner.hasPersistedMemory(
-                SubAgentContextFactory.newChildSessionId(target.agentId))) {
+        String childSessionId = SubAgentContextFactory.newChildSessionId(target.agentId);
+        SubAgentSessionPort sessionPort = agentContext.getRuntimeDependencies() == null
+                ? null : agentContext.getRuntimeDependencies().getOptionalSubAgentSessionPort();
+        try {
+            if (target.task == null && (sessionPort == null || !sessionPort.exists(childSessionId))) {
+                Map<String, Object> fields = new LinkedHashMap<>();
+                fields.put("ok", false);
+                fields.put("to", to);
+                fields.put("agentId", target.agentId);
+                fields.put("errorCode", "AGENT_NOT_CREATED");
+                fields.put("message", "目标子 Agent 从未成功创建，无法唤醒；请重新调用 Agent。");
+                return ToolResultPayload.softFailData(TaskToolNames.SEND_MESSAGE, fields);
+            }
+            if (!subAgentRunner.hasPersistedMemory(childSessionId)) {
             Map<String, Object> fields = new LinkedHashMap<>();
             fields.put("ok", false);
             fields.put("to", to);
             fields.put("agentId", target.agentId);
-            fields.put("message", "无法唤醒子 Agent：未找到 agentId=" + target.agentId
-                    + " 的工作记忆（可能已过期或从未成功结束）。");
+            fields.put("errorCode", "MEMORY_NOT_FOUND");
+            fields.put("message", "目标子 Agent 已创建，但没有可恢复工作记忆，无法续跑；请重新调用 Agent。");
             return ToolResultPayload.softFailData(TaskToolNames.SEND_MESSAGE, fields);
+            }
+        } catch (RuntimeException e) {
+            log.warn("SendMessage working memory lookup failed agentId={}", target.agentId, e);
+            return ToolResultPayload.softFailData(TaskToolNames.SEND_MESSAGE, Map.of(
+                    "ok", false,
+                    "to", to,
+                    "agentId", target.agentId,
+                    "errorCode", "MEMORY_LOOKUP_FAILED",
+                    "message", "目标子 Agent 的工作记忆读取失败，请稍后重试；不要把读取异常当成记忆不存在。"
+            ));
         }
         String description = StringUtils.isNotBlank(summary)
                 ? summary

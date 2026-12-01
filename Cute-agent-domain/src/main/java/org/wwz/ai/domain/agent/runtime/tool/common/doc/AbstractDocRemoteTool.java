@@ -103,7 +103,7 @@ public abstract class AbstractDocRemoteTool implements BaseTool {
 
             // requestId 和 workspace_root 是领域侧注入的运行时元数据，不依赖模型自行传入。
             Map<String, Object> body = new LinkedHashMap<>(params);
-            body.put("requestId", StringUtils.defaultIfBlank(context.getSessionId(), context.getRequestId()));
+            body.put("requestId", context.fileScopeId());
             if (injectsWorkspaceRoot()
                     && StringUtils.isNotBlank(context.getWorkspaceRoot())
                     && !body.containsKey("workspace_root")) {

@@ -115,16 +115,24 @@ public class AgentSessionStreamHub implements AgentSessionEventBus {
             return;
         }
         for (Conn conn : conns) {
-            conn.close(true);
+            // 常驻控制流不随 run 终态关闭：它承载后台结算、唤醒和文件事件，
+            // 关闭后前端只能 1 秒重连，空闲期形成无意义的建连循环。
+            if (!conn.keepAlive) {
+                conn.close(true);
+            }
         }
     }
 
     public SseEmitter open(String sessionId, long lastEventSeq) {
+        return open(sessionId, lastEventSeq, false);
+    }
+
+    public SseEmitter open(String sessionId, long lastEventSeq, boolean keepAlive) {
         Conn created = null;
         try {
             SseEmitter emitter = SseLifecycleSupport.createLongLivedEmitter();
             SseEmitterAgentSessionStream stream = new SseEmitterAgentSessionStream(emitter);
-            final Conn conn = new Conn(sessionId, emitter, stream);
+            final Conn conn = new Conn(sessionId, emitter, stream, keepAlive);
             created = conn;
             byEmitter.put(emitter, conn);
             bySession.computeIfAbsent(sessionId, key -> new CopyOnWriteArrayList<>()).add(conn);
@@ -146,6 +154,19 @@ public class AgentSessionStreamHub implements AgentSessionEventBus {
             emitter.onCompletion(() -> conn.close(false));
             emitter.onTimeout(() -> conn.close(true));
             emitter.onError(throwable -> conn.close(false));
+
+            if (keepAlive) {
+                if (!agentRunFollowApplicationService.authorizeSession(sessionId)) {
+                    // 新会话首条消息前会话行尚未落库，鉴权必然失败。
+                    // 这里不能发 follow_idle：前端会把“收到帧后关闭”当成空闲断线并每秒重连。
+                    // 直接 complete 连接（不推帧），前端据此不重连；首个 run 收口后由 settle 路径重建。
+                    conn.close(true);
+                    return emitter;
+                }
+                conn.release();
+                agentRunFollowApplicationService.notifyIdle(stream, sessionId);
+                return emitter;
+            }
 
             FollowAttachResult result = agentRunFollowApplicationService.authorizeAndAttach(
                     sessionId, lastEventSeq, conn::sendDirect);
@@ -215,6 +236,7 @@ public class AgentSessionStreamHub implements AgentSessionEventBus {
         private final String sessionId;
         private final SseEmitter emitter;
         private final SseEmitterAgentSessionStream stream;
+        private final boolean keepAlive;
         private final Object lock = new Object();
         private final ArrayDeque<AgentSessionStreamFrame> queued = new ArrayDeque<>();
         private final AtomicBoolean closed = new AtomicBoolean(false);
@@ -225,10 +247,12 @@ public class AgentSessionStreamHub implements AgentSessionEventBus {
 
         private Conn(String sessionId,
                      SseEmitter emitter,
-                     SseEmitterAgentSessionStream stream) {
+                     SseEmitterAgentSessionStream stream,
+                     boolean keepAlive) {
             this.sessionId = sessionId;
             this.emitter = emitter;
             this.stream = stream;
+            this.keepAlive = keepAlive;
         }
 
         private void attachHeartbeat(ScheduledFuture<?> heartbeat) {
@@ -273,7 +297,8 @@ public class AgentSessionStreamHub implements AgentSessionEventBus {
                 live = true;
                 while (!queued.isEmpty()) {
                     AgentSessionStreamFrame frame = queued.removeFirst();
-                    if (frameSeq(frame) <= lastSeq) {
+                    long seq = frameSeq(frame);
+                    if (seq > 0 && seq <= lastSeq) {
                         continue;
                     }
                     sendLocked(frame);

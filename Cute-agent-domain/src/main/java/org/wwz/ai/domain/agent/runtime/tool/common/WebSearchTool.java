@@ -15,10 +15,17 @@ import org.wwz.ai.domain.agent.runtime.tool.common.websearch.SearchProvider;
 import org.wwz.ai.domain.agent.runtime.tool.common.websearch.SearchProvider.ProviderConfig;
 import org.wwz.ai.domain.agent.runtime.tool.common.websearch.SearchProvider.SearchRequest;
 import org.wwz.ai.domain.agent.runtime.tool.common.websearch.provider.BraveSearchProvider;
+import org.wwz.ai.domain.agent.runtime.tool.common.websearch.provider.AnySearchProvider;
+import org.wwz.ai.domain.agent.runtime.tool.common.websearch.provider.DdgsSearchProvider;
 import org.wwz.ai.domain.agent.runtime.tool.common.websearch.provider.ExaSearchProvider;
+import org.wwz.ai.domain.agent.runtime.tool.common.websearch.provider.FirecrawlSearchProvider;
+import org.wwz.ai.domain.agent.runtime.tool.common.websearch.provider.FirecrawlPublicMcpSearchProvider;
 import org.wwz.ai.domain.agent.runtime.tool.common.websearch.provider.GptSearchProvider;
 import org.wwz.ai.domain.agent.runtime.tool.common.websearch.provider.GrokSearchProvider;
 import org.wwz.ai.domain.agent.runtime.tool.common.websearch.provider.TavilySearchProvider;
+import org.wwz.ai.domain.agent.runtime.tool.common.websearch.provider.KeylessMcpSearchProvider;
+import org.wwz.ai.domain.agent.runtime.tool.common.websearch.provider.LangSearchProvider;
+import org.wwz.ai.domain.agent.runtime.tool.common.websearch.provider.DiffbotSearchProvider;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -28,7 +35,7 @@ import java.util.Map;
 
 /**
  * Web 搜索工具。
- * 优先级：Grok/xAI 原生搜索 → GPT/OpenAI Responses API → Exa → Tavily → Brave。
+ * auto 优先级：Exa → Tavily Key → Firecrawl → AnySearch → LangSearch → Diffbot → Tavily keyless → DDGS → Exa MCP → Parallel MCP → Brave → Grok → GPT。
  * <p>
  * 各 provider 的请求与响应解析在 {@code websearch.provider} 包；本类只负责
  * 配置解析、优先级编排、失败续试和结果序列化。
@@ -48,7 +55,7 @@ public class WebSearchTool implements BaseTool {
         String currentMonthYear = java.time.YearMonth.now().toString();
         return """
                 Search the web for up-to-date information beyond the model knowledge cutoff.
-                Prefer Grok or GPT native web search when available; otherwise Exa/Tavily/Brave.
+                Prefer configured search APIs; use DDGS, public MCP/search tiers, then Grok or GPT native web search as fallback.
                 Returns titles, URLs and snippets. After answering, include a Sources section with markdown links.
 
                 CRITICAL:
@@ -110,26 +117,43 @@ public class WebSearchTool implements BaseTool {
 
             List<ProviderPlan> plans = resolveProviderPlans(requireWebSearchProperties(context), context);
             if (plans.isEmpty()) {
-                return failure("WebSearch 未配置。请配置 GPT/OpenAI（web_search.gpt_*）、Grok/xAI 或 exa/tavily/brave API key。");
+                return failure("WebSearch 未配置。请配置 GPT/OpenAI（web_search.gpt_*）、Grok/xAI 或启用 Tavily keyless。");
             }
             // 缺失 HTTP 端口是配置问题，不是某个 provider 的失败：提前抛，
             // 否则每个 provider 都会以"Grok 缺少 RemoteHttpPort"的名义失败一遍。
             context.requireRuntimeDependencies().requireRemoteHttpPort();
 
             Exception lastError = null;
+            SearchBundle emptyBundle = null;
+            String emptyProvider = null;
             // provider 按优先级逐个尝试；单个供应商超时或响应格式异常时，继续使用下一个可用后端。
             for (ProviderPlan plan : plans) {
                 try {
                     SearchProvider provider = newProvider(plan, context);
                     SearchBundle bundle = provider.search(new SearchRequest(
                             query, allowedDomains, blockedDomains, plan.config()));
-                    double durationSeconds = (System.currentTimeMillis() - start) / 1000.0;
-                    return buildSuccess(query, plan.name(), bundle, durationSeconds);
+                    if (bundle.hits() != null && !bundle.hits().isEmpty()) {
+                        double durationSeconds = (System.currentTimeMillis() - start) / 1000.0;
+                        return buildSuccess(query, plan.name(), bundle, durationSeconds);
+                    }
+                    // 0 条结果同样视为不可用：例如 Firecrawl 结构变化时曾解析出空数组，
+                    // 若直接当成功返回，后面的 AnySearch/LangSearch 等永远轮不到。
+                    if (emptyBundle == null) {
+                        emptyBundle = bundle;
+                        emptyProvider = plan.name();
+                    }
+                    log.info("{} WebSearch provider {} returned no hits, try next",
+                            requestId(context), plan.name());
                 } catch (Exception e) {
                     lastError = e;
                     log.warn("{} WebSearch provider {} failed, try next: {}",
                             requestId(context), plan.name(), e.getMessage());
                 }
+            }
+            if (emptyBundle != null) {
+                // 所有后端都成功但都没结果时，如实返回空结果，而不是伪装成全部失败。
+                double durationSeconds = (System.currentTimeMillis() - start) / 1000.0;
+                return buildSuccess(query, emptyProvider, emptyBundle, durationSeconds);
             }
             String msg = "WebSearch 全部 provider 失败"
                     + (lastError == null ? "" : "：" + lastError.getMessage());
@@ -146,7 +170,17 @@ public class WebSearchTool implements BaseTool {
             case "grok" -> new GrokSearchProvider(() -> context.requireRuntimeDependencies().requireRemoteHttpPort());
             case "gpt" -> new GptSearchProvider(() -> context.requireRuntimeDependencies().requireRemoteHttpPort());
             case "exa" -> new ExaSearchProvider(() -> context.requireRuntimeDependencies().requireRemoteHttpPort());
-            case "tavily" -> new TavilySearchProvider(() -> context.requireRuntimeDependencies().requireRemoteHttpPort());
+            case "anysearch" -> new AnySearchProvider(() -> context.requireRuntimeDependencies().requireRemoteHttpPort());
+            case "langsearch" -> new LangSearchProvider(() -> context.requireRuntimeDependencies().requireRemoteHttpPort());
+            case "diffbot" -> new DiffbotSearchProvider(() -> context.requireRuntimeDependencies().requireRemoteHttpPort());
+            case "firecrawl" -> new FirecrawlSearchProvider(() -> context.requireRuntimeDependencies().requireRemoteHttpPort());
+            case "firecrawl-public" -> new FirecrawlPublicMcpSearchProvider(() -> context.requireRuntimeDependencies().requireRemoteHttpPort());
+            case "tavily", "tavily-keyless" -> new TavilySearchProvider(() -> context.requireRuntimeDependencies().requireRemoteHttpPort());
+            case "ddgs" -> new DdgsSearchProvider(() -> context.requireRuntimeDependencies().requireRemoteHttpPort());
+            case "exa-mcp" -> new KeylessMcpSearchProvider("exa-mcp", "web_search_exa",
+                    () -> context.requireRuntimeDependencies().requireRemoteHttpPort());
+            case "parallel-mcp" -> new KeylessMcpSearchProvider("parallel-mcp", "web_search",
+                    () -> context.requireRuntimeDependencies().requireRemoteHttpPort());
             case "brave" -> new BraveSearchProvider(() -> context.requireRuntimeDependencies().requireRemoteHttpPort());
             default -> throw new IllegalStateException("unknown provider: " + plan.name());
         };
@@ -182,8 +216,8 @@ public class WebSearchTool implements BaseTool {
     }
 
     /**
-     * auto: grok → gpt → exa → tavily → brave
-     * gpt / grok / exa / tavily / brave / disabled 为强制模式
+     * auto: exa → tavily → firecrawl → anysearch → langsearch → diffbot → tavily-keyless → ddgs → exa-mcp → parallel-mcp → brave → grok → gpt
+     * gpt / grok / exa / anysearch / langsearch / diffbot / firecrawl / tavily / tavily-keyless / ddgs / exa-mcp / parallel-mcp / firecrawl-public / brave / disabled 为强制模式
      */
     private List<ProviderPlan> resolveProviderPlans(WebSearchProperties config, AgentContext context) {
         String mode = StringUtils.defaultIfBlank(config.getMode(), "auto").trim().toLowerCase(Locale.ROOT);
@@ -195,23 +229,51 @@ public class WebSearchTool implements BaseTool {
         ProviderPlan grok = resolveGrokPlan(config, context);
         ProviderPlan gpt = resolveGptPlan(config);
         ProviderPlan exa = resolveExaPlan(config);
-        String tavilyKey = StringUtils.trimToNull(config.getTavilyApiKey());
+        ProviderPlan anysearch = resolveAnySearchPlan(config);
+        ProviderPlan langsearch = resolveLangSearchPlan(config);
+        ProviderPlan diffbot = resolveDiffbotPlan(config);
+        ProviderPlan firecrawl = resolveFirecrawlPlan(config);
+        ProviderPlan tavily = resolveTavilyPlan(config);
+        ProviderPlan tavilyKeyless = resolveTavilyKeylessPlan(config);
         String braveKey = StringUtils.trimToNull(config.getBraveApiKey());
+        ProviderPlan ddgs = resolveDdgsPlan(config, context);
+        ProviderPlan exaMcp = resolveExaMcpPlan(config);
+        ProviderPlan parallelMcp = resolveParallelMcpPlan(config);
+        ProviderPlan firecrawlPublic = resolveFirecrawlPublicPlan(config);
 
         // 强制模式：只放该 provider，配置缺失则返回空列表（由调用方报「未配置」）。
         switch (mode) {
             case "grok", "xai" -> addIfPresent(plans, grok);
             case "gpt", "openai" -> addIfPresent(plans, gpt);
             case "exa" -> addIfPresent(plans, exa);
-            case "tavily" -> addKeyOnly(plans, "tavily", tavilyKey);
+            case "anysearch" -> addIfPresent(plans, anysearch);
+            case "langsearch" -> addIfPresent(plans, langsearch);
+            case "diffbot" -> addIfPresent(plans, diffbot);
+            case "firecrawl" -> addIfPresent(plans, firecrawl);
+            case "firecrawl-public" -> addIfPresent(plans, firecrawlPublic);
+            case "tavily" -> addIfPresent(plans, tavily);
+            case "tavily-keyless", "tavily_keyless" -> addIfPresent(plans, tavilyKeyless);
+            case "ddgs" -> addIfPresent(plans, ddgs);
+            case "exa-mcp" -> addIfPresent(plans, exaMcp);
+            case "parallel-mcp" -> addIfPresent(plans, parallelMcp);
             case "brave" -> addKeyOnly(plans, "brave", braveKey);
             default -> {
                 // auto 只加入实际具备凭据的 Provider，执行阶段才能按顺序安全尝试而不制造无意义错误。
+                addIfPresent(plans, exa);
+                addIfPresent(plans, tavily);
+                addIfPresent(plans, firecrawl);
+                addIfPresent(plans, anysearch);
+                addIfPresent(plans, langsearch);
+                addIfPresent(plans, diffbot);
+                if (config.isKeylessFallbackEnabled()) {
+                    addIfPresent(plans, tavilyKeyless);
+                    addIfPresent(plans, ddgs);
+                    addIfPresent(plans, exaMcp);
+                    addIfPresent(plans, parallelMcp);
+                }
+                addKeyOnly(plans, "brave", braveKey);
                 addIfPresent(plans, grok);
                 addIfPresent(plans, gpt);
-                addIfPresent(plans, exa);
-                addKeyOnly(plans, "tavily", tavilyKey);
-                addKeyOnly(plans, "brave", braveKey);
             }
         }
         return plans;
@@ -250,6 +312,89 @@ public class WebSearchTool implements BaseTool {
         String searchUrl = StringUtils.defaultIfBlank(
                 config.getExaSearchUrl(), "https://api.exa.ai/search").trim();
         return new ProviderPlan("exa", new ProviderConfig(apiKey, searchUrl, null, null));
+    }
+
+    private ProviderPlan resolveAnySearchPlan(WebSearchProperties config) {
+        String apiKey = StringUtils.trimToNull(config.getAnysearchApiKey());
+        if (apiKey == null) {
+            return null;
+        }
+        String searchUrl = StringUtils.defaultIfBlank(
+                config.getAnysearchSearchUrl(), "https://api.anysearch.com/v1/search").trim();
+        return new ProviderPlan("anysearch", new ProviderConfig(apiKey, searchUrl, null, null));
+    }
+
+    private ProviderPlan resolveFirecrawlPlan(WebSearchProperties config) {
+        String apiKey = StringUtils.trimToNull(config.getFirecrawlApiKey());
+        if (apiKey == null) {
+            return null;
+        }
+        String searchUrl = StringUtils.defaultIfBlank(
+                config.getFirecrawlSearchUrl(), "https://api.firecrawl.dev/v2/search").trim();
+        return new ProviderPlan("firecrawl", new ProviderConfig(apiKey, searchUrl, null, null));
+    }
+
+    private ProviderPlan resolveLangSearchPlan(WebSearchProperties config) {
+        String apiKey = StringUtils.trimToNull(config.getLangsearchApiKey());
+        if (apiKey == null) return null;
+        String endpoint = StringUtils.defaultIfBlank(config.getLangsearchSearchUrl(),
+                "https://api.langsearch.com/v1/web-search").trim();
+        return new ProviderPlan("langsearch", new ProviderConfig(apiKey, endpoint, null, null));
+    }
+
+    private ProviderPlan resolveDiffbotPlan(WebSearchProperties config) {
+        String apiKey = StringUtils.trimToNull(config.getDiffbotApiKey());
+        if (apiKey == null) return null;
+        String endpoint = StringUtils.defaultIfBlank(config.getDiffbotSearchUrl(),
+                "https://llm.diffbot.com/api/v1/web_search").trim();
+        return new ProviderPlan("diffbot", new ProviderConfig(apiKey, endpoint, null, null));
+    }
+
+    private ProviderPlan resolveTavilyPlan(WebSearchProperties config) {
+        String apiKey = StringUtils.trimToNull(config.getTavilyApiKey());
+        if (apiKey == null) {
+            return null;
+        }
+        String searchUrl = StringUtils.defaultIfBlank(
+                config.getTavilySearchUrl(), "https://api.tavily.com/search").trim();
+        return new ProviderPlan("tavily", new ProviderConfig(apiKey, searchUrl, null, null));
+    }
+
+    private ProviderPlan resolveTavilyKeylessPlan(WebSearchProperties config) {
+        if (!config.isTavilyKeylessEnabled()) {
+            return null;
+        }
+        String searchUrl = StringUtils.defaultIfBlank(
+                config.getTavilySearchUrl(), "https://api.tavily.com/search").trim();
+        return new ProviderPlan("tavily-keyless", new ProviderConfig(null, searchUrl, null, null));
+    }
+
+    private ProviderPlan resolveDdgsPlan(WebSearchProperties config, AgentContext context) {
+        String endpoint = StringUtils.trimToNull(config.getDdgsSearchUrl());
+        if (endpoint == null && context != null && context.getRuntimeDependencies() != null
+                && context.getRuntimeDependencies().getCuteConfig() != null) {
+            String base = StringUtils.trimToNull(context.getRuntimeDependencies().getCuteConfig().getWebFetchUrl());
+            if (base != null) {
+                endpoint = StringUtils.removeEnd(base, "/") + "/v1/tool/web_search";
+            }
+        }
+        return endpoint == null ? null : new ProviderPlan("ddgs", new ProviderConfig(null, endpoint, null, null));
+    }
+
+    private ProviderPlan resolveExaMcpPlan(WebSearchProperties config) {
+        return new ProviderPlan("exa-mcp", new ProviderConfig(null,
+                StringUtils.defaultIfBlank(config.getExaMcpUrl(), "https://mcp.exa.ai/mcp"), null, null));
+    }
+
+    private ProviderPlan resolveParallelMcpPlan(WebSearchProperties config) {
+        return new ProviderPlan("parallel-mcp", new ProviderConfig(null,
+                StringUtils.defaultIfBlank(config.getParallelMcpUrl(), "https://search.parallel.ai/mcp"), null, null));
+    }
+
+    private ProviderPlan resolveFirecrawlPublicPlan(WebSearchProperties config) {
+        String endpoint = StringUtils.defaultIfBlank(config.getFirecrawlMcpUrl(),
+                "https://mcp.firecrawl.dev/v2/mcp").trim();
+        return new ProviderPlan("firecrawl-public", new ProviderConfig(null, endpoint, null, null));
     }
 
     private ProviderPlan resolveGrokPlan(WebSearchProperties config, AgentContext context) {

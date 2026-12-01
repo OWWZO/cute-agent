@@ -22,6 +22,7 @@ import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceService;
 
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.FileSystemException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -97,6 +98,26 @@ public class GetDataToolTest {
     }
 
     @Test
+    public void escapesFormulaInjectionEvenAfterLeadingWhitespace() throws Exception {
+        when(queryService.apiChatQueryStrict(any(DataAgentChatQuery.class)))
+                .thenReturn(List.of(result(
+                        List.of(column("city", "STRING"), column("amount", "DECIMAL")),
+                        List.of(
+                                Map.of("city", " =\tHYPERLINK(\"http://evil\")",
+                                        "amount", new BigDecimal("1")),
+                                Map.of("city", "@SUM(A1:A2)", "amount", new BigDecimal("2"))))));
+
+        ToolResultPayload payload = (ToolResultPayload) tool.execute(
+                Map.of("query", "按城市统计销售额", "outputPath", "formula.csv"), context);
+
+        Assert.assertFalse(payload.getFailed());
+        String csv = Files.readString(
+                workspace.resolve("formula.csv"), StandardCharsets.UTF_8);
+        Assert.assertTrue(csv.contains("\"' =\tHYPERLINK"));
+        Assert.assertTrue(csv.contains("'@SUM(A1:A2)"));
+    }
+
+    @Test
     public void rejectsMaxRowsAboveConfiguredLimit() {
         ToolResultPayload payload = (ToolResultPayload) tool.execute(
                 Map.of("query", "按城市统计销售额", "maxRows", 20_001), context);
@@ -149,6 +170,48 @@ public class GetDataToolTest {
 
         Assert.assertTrue(payload.getFailed());
         Assert.assertTrue(payload.getErrorMsg().contains("relative"));
+    }
+
+    @Test
+    public void rejectsSymlinkedOutputDirectoryOutsideWorkspace() throws Exception {
+        Path outside = Files.createTempDirectory("get-data-outside");
+        try {
+            Files.createSymbolicLink(workspace.resolve("linked"), outside);
+        } catch (UnsupportedOperationException | FileSystemException exception) {
+            return;
+        }
+        when(queryService.apiChatQueryStrict(any(DataAgentChatQuery.class)))
+                .thenReturn(List.of(result(
+                        List.of(column("city", "STRING")),
+                        List.of(Map.of("city", "北京")))));
+
+        ToolResultPayload payload = (ToolResultPayload) tool.execute(
+                Map.of("query", "按城市统计", "outputPath", "linked/out.csv"), context);
+
+        Assert.assertTrue(payload.getFailed());
+        Assert.assertFalse(Files.exists(outside.resolve("out.csv")));
+    }
+
+    @Test
+    public void rejectsSymlinkAsCsvTarget() throws Exception {
+        Path outside = Files.createTempDirectory("get-data-target-outside");
+        Path outsideFile = outside.resolve("outside.csv");
+        Files.writeString(outsideFile, "untouched");
+        try {
+            Files.createSymbolicLink(workspace.resolve("linked.csv"), outsideFile);
+        } catch (UnsupportedOperationException | FileSystemException exception) {
+            return;
+        }
+        when(queryService.apiChatQueryStrict(any(DataAgentChatQuery.class)))
+                .thenReturn(List.of(result(
+                        List.of(column("city", "STRING")),
+                        List.of(Map.of("city", "北京")))));
+
+        ToolResultPayload payload = (ToolResultPayload) tool.execute(
+                Map.of("query", "按城市统计", "outputPath", "linked.csv"), context);
+
+        Assert.assertTrue(payload.getFailed());
+        Assert.assertEquals("untouched", Files.readString(outsideFile));
     }
 
     @Test

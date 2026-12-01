@@ -25,6 +25,8 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
@@ -131,6 +133,50 @@ public class AgentSessionStreamHubTest {
         }
 
         Assert.assertEquals("连接数不应再受上限约束", beyondOldLimit, hub.connectionCount());
+    }
+
+    @Test
+    public void keepAliveConnectionSurvivesIdleAndRunCompletion() {
+        AgentRunFollowApplicationService followService = mock(AgentRunFollowApplicationService.class);
+        when(followService.authorizeSession(anyString())).thenReturn(true);
+
+        TaskScheduler scheduler = mock(TaskScheduler.class);
+        when(scheduler.scheduleAtFixedRate(any(Runnable.class), any(Instant.class), any(Duration.class)))
+                .thenReturn(mock(ScheduledFuture.class));
+
+        AgentSessionStreamHub hub = new AgentSessionStreamHub();
+        ReflectionTestUtils.setField(hub, "agentRunFollowApplicationService", followService);
+        ReflectionTestUtils.setField(hub, "agentExecutorProperties", new AgentExecutorProperties());
+        ReflectionTestUtils.setField(hub, "heartbeatScheduler", scheduler);
+
+        String sessionId = "session-keep-alive";
+        hub.open(sessionId, 0L, true);
+
+        Assert.assertEquals("空闲会话也应保留常驻控制流", 1, hub.connectionCount());
+
+        hub.completeSession(sessionId);
+
+        Assert.assertEquals("run 终态不能关闭常驻控制流", 1, hub.connectionCount());
+    }
+
+    @Test
+    public void keepAliveAuthFailureClosesWithoutLeavingConnection() {
+        AgentRunFollowApplicationService followService = mock(AgentRunFollowApplicationService.class);
+        when(followService.authorizeSession(anyString())).thenReturn(false);
+
+        TaskScheduler scheduler = mock(TaskScheduler.class);
+        when(scheduler.scheduleAtFixedRate(any(Runnable.class), any(Instant.class), any(Duration.class)))
+                .thenReturn(mock(ScheduledFuture.class));
+
+        AgentSessionStreamHub hub = new AgentSessionStreamHub();
+        ReflectionTestUtils.setField(hub, "agentRunFollowApplicationService", followService);
+        ReflectionTestUtils.setField(hub, "agentExecutorProperties", new AgentExecutorProperties());
+        ReflectionTestUtils.setField(hub, "heartbeatScheduler", scheduler);
+
+        hub.open("session-not-created-yet", 0L, true);
+
+        Assert.assertEquals("鉴权失败不能留下半开的常驻控制流", 0, hub.connectionCount());
+        verify(followService, never()).notifyIdle(any(), anyString());
     }
 
     @Test

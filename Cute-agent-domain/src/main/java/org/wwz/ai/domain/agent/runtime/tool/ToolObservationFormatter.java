@@ -772,13 +772,15 @@ public final class ToolObservationFormatter {
 
     private static String projectAgent(Map<?, ?> data) {
         String content = text(data.get("content"));
+        String message = text(data.get("message"));
+        String status = text(data.get("status"));
         String agentId = text(data.get("agentId"));
         String errorMsg = text(data.get("errorMsg"));
         StringBuilder out = new StringBuilder();
         if (StringUtils.isNotBlank(content)) {
             out.append(content.strip());
         } else if (StringUtils.isBlank(errorMsg)) {
-            out.append("(Subagent completed but returned no output.)");
+            out.append(agentHeadline(status, message));
         }
         if (StringUtils.isNotBlank(errorMsg)) {
             if (out.length() > 0) {
@@ -787,12 +789,13 @@ public final class ToolObservationFormatter {
             out.append("Error: ").append(errorMsg);
         }
         // agentId 是续跑入口：模型要靠它调 SendMessage，必须给可执行提示而不是裸 id。
-        if (StringUtils.isNotBlank(agentId)) {
+        if (Boolean.TRUE.equals(data.get("agentCreated"))
+                && Boolean.TRUE.equals(data.get("resumable"))
+                && StringUtils.isNotBlank(agentId)) {
             out.append("\n\nagentId: ").append(agentId)
                     .append(" (use SendMessage with to: '").append(agentId)
                     .append("' to continue this agent)");
         }
-        String status = text(data.get("status"));
         if (StringUtils.isNotBlank(status) && !"completed".equalsIgnoreCase(status)) {
             out.append("\nstatus: ").append(status);
         }
@@ -804,6 +807,32 @@ public final class ToolObservationFormatter {
             out.append("\nhint: ").append(hint.strip());
         }
         return out.toString();
+    }
+
+    /**
+     * 后台派发的 ACK 没有 content，但 status=running 且有 message；
+     * 不能仅凭 content 为空就断言子 Agent 已完成。
+     */
+    private static String agentHeadline(String status, String message) {
+        if ("completed".equalsIgnoreCase(status)) {
+            return "(Subagent completed but returned no output.)";
+        }
+        if (StringUtils.isNotBlank(message)) {
+            return message.strip();
+        }
+        if ("running".equalsIgnoreCase(status)) {
+            return "(Subagent is still running; its result will be delivered automatically.)";
+        }
+        if ("waiting".equalsIgnoreCase(status)) {
+            return "(Subagent is waiting; no output yet.)";
+        }
+        if ("stopped".equalsIgnoreCase(status)) {
+            return "(Subagent was stopped.)";
+        }
+        if ("failed".equalsIgnoreCase(status)) {
+            return "(Subagent failed without an error message.)";
+        }
+        return "(Subagent has no output yet.)";
     }
 
     private static String projectSendMessage(Map<?, ?> data) {

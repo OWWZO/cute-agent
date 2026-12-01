@@ -180,13 +180,13 @@ public class WebFetchStructuredResultTest {
 
         Map<?, ?> firstDetail = (Map<?, ?>) first.getLlmData();
         Map<?, ?> secondDetail = (Map<?, ?>) second.getLlmData();
-        Assert.assertEquals("access_forbidden", firstDetail.get("failureClass"));
+        Assert.assertEquals("access_blocked", firstDetail.get("failureClass"));
         Assert.assertEquals(Boolean.FALSE, firstDetail.get("retryable"));
         Assert.assertEquals("HTTP_FORBIDDEN", firstDetail.get("errorCode"));
         Assert.assertEquals("download", firstDetail.get("stage"));
-        Assert.assertEquals("access_forbidden", secondDetail.get("failureClass"));
+        Assert.assertEquals("access_blocked", secondDetail.get("failureClass"));
         Assert.assertEquals(2, calls.get());
-        Assert.assertEquals(0, context.getToolAccessPolicy().getConsecutiveNetworkFailures());
+        Assert.assertEquals(0, context.getToolAccessPolicy().getConsecutiveNetworkFailures("https://example.com/a"));
         Assert.assertFalse(context.getToolAccessPolicy().isWebFetchCircuitOpen());
     }
 
@@ -232,16 +232,16 @@ public class WebFetchStructuredResultTest {
         ), context);
 
         Map<?, ?> detail = (Map<?, ?>) payload.getLlmData();
-        Assert.assertEquals("content_extraction_failed", detail.get("failureClass"));
+        Assert.assertEquals("extraction_failed", detail.get("failureClass"));
         Assert.assertEquals(Boolean.FALSE, detail.get("retryable"));
         Assert.assertEquals("CONTENT_EXTRACTION_FAILED", detail.get("errorCode"));
         Assert.assertEquals("extract", detail.get("stage"));
-        Assert.assertEquals(0, context.getToolAccessPolicy().getConsecutiveNetworkFailures());
+        Assert.assertEquals(0, context.getToolAccessPolicy().getConsecutiveNetworkFailures("https://example.com/script-only"));
         Assert.assertFalse(context.getToolAccessPolicy().isWebFetchCircuitOpen());
     }
 
     @Test
-    public void shouldOpenCircuitAfterRepeatedUpstreamFailures() {
+    public void shouldOpenCircuitAfterRepeatedNetworkFailures() {
         AtomicInteger calls = new AtomicInteger();
         RemoteHttpPort httpPort = new RemoteHttpPort() {
             @Override
@@ -257,7 +257,7 @@ public class WebFetchStructuredResultTest {
                         .statusText("Bad Gateway")
                         .headers(Map.of("Content-Type", "application/json"))
                         .body("""
-                                {"code":502,"message":"Cannot connect to host 127.0.0.1:7890 ssl:default"}
+                                {"code":502,"message":"Cannot connect to host 127.0.0.1:7890 ssl:default","errorCode":"PROXY_CONNECT_FAILED"}
                                 """)
                         .finalUrl(request.getUrl())
                         .build();
@@ -285,17 +285,24 @@ public class WebFetchStructuredResultTest {
                 "url", "https://example.com/c",
                 "prompt", "extract"
         ), context);
+        ToolResultPayload fourth = (ToolResultPayload) tool.execute(Map.of(
+                "url", "https://example.com/d",
+                "prompt", "extract"
+        ), context);
 
         Map<?, ?> firstDetail = (Map<?, ?>) first.getLlmData();
         Map<?, ?> thirdDetail = (Map<?, ?>) third.getLlmData();
-        Assert.assertEquals("upstream_error", firstDetail.get("failureClass"));
+        Map<?, ?> fourthDetail = (Map<?, ?>) fourth.getLlmData();
+        Assert.assertEquals("network_transport", firstDetail.get("failureClass"));
         Assert.assertEquals(Boolean.TRUE, firstDetail.get("retryable"));
-        Assert.assertEquals("network_circuit_open", thirdDetail.get("failureClass"));
-        Assert.assertEquals(Boolean.FALSE, thirdDetail.get("retryable"));
-        Assert.assertFalse(thirdDetail.containsKey("attempt"));
-        Assert.assertEquals(2, calls.get());
+        Assert.assertEquals("network_transport", thirdDetail.get("failureClass"));
+        Assert.assertEquals("origin_circuit_open", fourthDetail.get("failureClass"));
+        Assert.assertEquals(Boolean.FALSE, fourthDetail.get("retryable"));
+        Assert.assertFalse(fourthDetail.containsKey("attempt"));
+        Assert.assertEquals(3, calls.get());
         Assert.assertTrue(Boolean.TRUE.equals(second.getFailed()));
         Assert.assertTrue(Boolean.TRUE.equals(third.getFailed()));
+        Assert.assertTrue(Boolean.TRUE.equals(fourth.getFailed()));
     }
 
     @Test
@@ -330,7 +337,7 @@ public class WebFetchStructuredResultTest {
         Map<?, ?> detail = (Map<?, ?>) payload.getLlmData();
         Assert.assertEquals("network_proxy", detail.get("failureClass"));
         Assert.assertEquals(Boolean.FALSE, detail.get("retryable"));
-        Assert.assertEquals(1, context.getToolAccessPolicy().getConsecutiveNetworkFailures());
+        Assert.assertEquals(1, context.getToolAccessPolicy().getConsecutiveNetworkFailures("https://example.com/a"));
     }
 
     @Test
@@ -382,8 +389,8 @@ public class WebFetchStructuredResultTest {
         ), context);
 
         Assert.assertEquals("upstream_error", ((Map<?, ?>) first.getLlmData()).get("failureClass"));
-        Assert.assertEquals("not_found", ((Map<?, ?>) second.getLlmData()).get("failureClass"));
-        Assert.assertEquals(0, context.getToolAccessPolicy().getConsecutiveNetworkFailures());
+        Assert.assertEquals("source_missing", ((Map<?, ?>) second.getLlmData()).get("failureClass"));
+        Assert.assertEquals(0, context.getToolAccessPolicy().getConsecutiveNetworkFailures("https://example.com/a"));
         Assert.assertFalse(context.getToolAccessPolicy().isWebFetchCircuitOpen());
     }
 }

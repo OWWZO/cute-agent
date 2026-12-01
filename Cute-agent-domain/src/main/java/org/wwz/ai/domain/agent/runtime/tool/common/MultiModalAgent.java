@@ -104,7 +104,7 @@ public class MultiModalAgent implements BaseTool {
             streamMode.put("token", 10);
 
             MultiModalAgentRequest request = MultiModalAgentRequest.builder()
-                    .requestId(agentContext.getSessionId())
+                    .requestId(agentContext.fileScopeId())
                     .question(question)
                     .query(agentContext.getQuery())
                     .stream(true)
@@ -485,7 +485,7 @@ public class MultiModalAgent implements BaseTool {
 
         String fileDesc = markdownContent.substring(0, Math.min(markdownContent.length(), 120));
         FileRequest fileRequest = FileRequest.builder()
-                .requestId(agentContext.getRequestId())
+                .requestId(agentContext.fileScopeId())
                 .fileName(fileName)
                 .description(fileDesc)
                 .content(markdownContent)

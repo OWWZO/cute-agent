@@ -230,6 +230,7 @@ public class ShellAndWebSearchToolTest {
                 .grokModel("")
                 .exaApiKey("")
                 .tavilyApiKey("")
+                .tavilyKeylessEnabled(false)
                 .braveApiKey(""));
 
         AgentContext context = AgentContext.builder()
@@ -335,6 +336,46 @@ public class ShellAndWebSearchToolTest {
     }
 
     @Test
+    public void webSearchShouldContinueWhenProviderReturnsNoHits() {
+        CuteConfig config = new CuteConfig();
+        WebSearchProperties webSearch = webSearchProperties(b -> b
+                .mode("auto")
+                .exaApiKey("exa-key")
+                .tavilyApiKey("tavily-key")
+                .tavilyKeylessEnabled(false)
+                .keylessFallbackEnabled(false)
+                .braveApiKey(""));
+
+        RemoteHttpPort httpPort = request -> {
+            if (request.getUrl().contains("api.exa.ai")) {
+                return "{\"results\":[]}";
+            }
+            Assert.assertTrue(request.getUrl().contains("tavily.com"));
+            return """
+                    {
+                      "results": [
+                        {"title": "Tavily Hit", "url": "https://tavily.example", "content": "ok"}
+                      ]
+                    }
+                    """;
+        };
+
+        AgentContext context = AgentContext.builder()
+                .requestId("req-ws-empty-fallback")
+                .sessionId("session-ws-empty-fallback")
+                .runtimeDependencies(CuteRuntimeTestSupport.runtimeDependencies(config, httpPort, webSearch, null))
+                .build();
+
+        ToolResultPayload payload = (ToolResultPayload) new WebSearchTool()
+                .execute(Map.of("query", "empty first provider"), context);
+
+        Assert.assertFalse(Boolean.TRUE.equals(payload.getFailed()));
+        String data = JSON.toJSONString(payload.getLlmData());
+        Assert.assertTrue(data.contains("tavily"));
+        Assert.assertTrue(data.contains("Tavily Hit"));
+    }
+
+    @Test
     public void webSearchShouldParseTavilyResponse() throws Exception {
         CuteConfig config = new CuteConfig();
         WebSearchProperties webSearch = webSearchProperties(b -> b
@@ -367,6 +408,39 @@ public class ShellAndWebSearchToolTest {
         Assert.assertTrue(data.contains("Example Title"));
         Assert.assertTrue(data.contains("https://example.com"));
         Assert.assertTrue(data.contains("tavily"));
+    }
+
+    @Test
+    public void webSearchShouldUseTavilyKeylessHeaderWithoutApiKey() {
+        CuteConfig config = new CuteConfig();
+        WebSearchProperties webSearch = webSearchProperties(b -> b
+                .mode("tavily-keyless")
+                .tavilyApiKey("")
+                .tavilyKeylessEnabled(true)
+                .tavilySearchUrl("https://api.tavily.com/search"));
+
+        RemoteHttpPort httpPort = request -> {
+            Assert.assertEquals("POST", request.getMethod());
+            Assert.assertEquals("keyless", request.getHeaders().get("X-Tavily-Access-Mode"));
+            Assert.assertNull(request.getHeaders().get("Authorization"));
+            return """
+                    {"results":[{"title":"Tavily Keyless Hit","url":"https://tavily.example/keyless","content":"ok"}]}
+                    """;
+        };
+
+        AgentContext context = AgentContext.builder()
+                .requestId("req-ws-tavily-keyless")
+                .sessionId("session-ws-tavily-keyless")
+                .runtimeDependencies(CuteRuntimeTestSupport.runtimeDependencies(config, httpPort, webSearch, null))
+                .build();
+
+        ToolResultPayload payload = (ToolResultPayload) new WebSearchTool()
+                .execute(Map.of("query", "Tavily keyless"), context);
+
+        Assert.assertFalse(Boolean.TRUE.equals(payload.getFailed()));
+        String data = JSON.toJSONString(payload.getLlmData());
+        Assert.assertTrue(data.contains("tavily-keyless"));
+        Assert.assertTrue(data.contains("Tavily Keyless Hit"));
     }
 
     @Test
@@ -463,6 +537,125 @@ public class ShellAndWebSearchToolTest {
         Assert.assertTrue(data.contains("exa"));
         Assert.assertTrue(data.contains("Exa Hit"));
         Assert.assertTrue(data.contains("https://exa.example/doc"));
+    }
+
+    @Test
+    public void webSearchShouldParseAnySearchResponse() {
+        CuteConfig config = new CuteConfig();
+        WebSearchProperties webSearch = webSearchProperties(b -> b
+                .mode("anysearch")
+                .anysearchApiKey("anysearch-test-key")
+                .anysearchSearchUrl("https://api.anysearch.com/v1/search"));
+
+        RemoteHttpPort httpPort = request -> {
+            Assert.assertEquals("POST", request.getMethod());
+            Assert.assertTrue(request.getUrl().contains("api.anysearch.com/v1/search"));
+            Assert.assertEquals("Bearer anysearch-test-key", request.getHeaders().get("Authorization"));
+            Assert.assertTrue(request.getBody().contains("max_results"));
+            return """
+                    {
+                      "code": 0,
+                      "data": {
+                        "results": [
+                          {
+                            "title": "AnySearch Hit",
+                            "url": "https://anysearch.example/doc",
+                            "snippet": "unified search snippet"
+                          }
+                        ]
+                      }
+                    }
+                    """;
+        };
+
+        AgentContext context = AgentContext.builder()
+                .requestId("req-ws-anysearch")
+                .sessionId("session-ws-anysearch")
+                .runtimeDependencies(CuteRuntimeTestSupport.runtimeDependencies(config, httpPort, webSearch, null))
+                .build();
+        WebSearchTool tool = new WebSearchTool();
+
+        ToolResultPayload payload = (ToolResultPayload) tool.execute(Map.of("query", "AnySearch API"), context);
+        Assert.assertFalse(Boolean.TRUE.equals(payload.getFailed()));
+        String data = JSON.toJSONString(payload.getLlmData());
+        Assert.assertTrue(data.contains("anysearch"));
+        Assert.assertTrue(data.contains("AnySearch Hit"));
+        Assert.assertTrue(data.contains("https://anysearch.example/doc"));
+    }
+
+    @Test
+    public void webSearchAutoShouldPreferExaBeforeGrokAndGpt() {
+        CuteConfig config = new CuteConfig();
+        WebSearchProperties webSearch = webSearchProperties(b -> b
+                .mode("auto")
+                .exaApiKey("exa-test-key")
+                .grokApiKey("grok-test-key")
+                .grokBaseUrl("https://api.x.ai")
+                .grokModel("grok-4")
+                .gptApiKey("gpt-test-key")
+                .gptBaseUrl("https://api.openai.com/v1")
+                .gptModel("gpt-4.1"));
+
+        RemoteHttpPort httpPort = request -> {
+            Assert.assertTrue(request.getUrl().contains("api.exa.ai/search"));
+            return """
+                    {"results":[{"title":"Exa priority hit","url":"https://exa.example/priority","text":"ok"}]}
+                    """;
+        };
+
+        AgentContext context = AgentContext.builder()
+                .requestId("req-ws-order")
+                .sessionId("session-ws-order")
+                .runtimeDependencies(CuteRuntimeTestSupport.runtimeDependencies(config, httpPort, webSearch, null))
+                .build();
+
+        ToolResultPayload payload = (ToolResultPayload) new WebSearchTool()
+                .execute(Map.of("query", "provider order"), context);
+
+        Assert.assertFalse(Boolean.TRUE.equals(payload.getFailed()));
+        Assert.assertTrue(JSON.toJSONString(payload.getLlmData()).contains("Exa priority hit"));
+    }
+
+    @Test
+    public void webSearchShouldParseFirecrawlResponse() {
+        CuteConfig config = new CuteConfig();
+        WebSearchProperties webSearch = webSearchProperties(b -> b
+                .mode("firecrawl")
+                .firecrawlApiKey("firecrawl-test-key")
+                .firecrawlSearchUrl("https://api.firecrawl.dev/v2/search"));
+
+        RemoteHttpPort httpPort = request -> {
+            Assert.assertEquals("POST", request.getMethod());
+            Assert.assertTrue(request.getUrl().contains("api.firecrawl.dev/v2/search"));
+            Assert.assertEquals("Bearer firecrawl-test-key", request.getHeaders().get("Authorization"));
+            Assert.assertTrue(request.getBody().contains("limit"));
+            return """
+                    {
+                      "success": true,
+                      "data": [
+                        {
+                          "title": "Firecrawl Hit",
+                          "url": "https://firecrawl.example/doc",
+                          "description": "search and extraction snippet"
+                        }
+                      ]
+                    }
+                    """;
+        };
+
+        AgentContext context = AgentContext.builder()
+                .requestId("req-ws-firecrawl")
+                .sessionId("session-ws-firecrawl")
+                .runtimeDependencies(CuteRuntimeTestSupport.runtimeDependencies(config, httpPort, webSearch, null))
+                .build();
+        ToolResultPayload payload = (ToolResultPayload) new WebSearchTool()
+                .execute(Map.of("query", "Firecrawl API"), context);
+
+        Assert.assertFalse(Boolean.TRUE.equals(payload.getFailed()));
+        String data = JSON.toJSONString(payload.getLlmData());
+        Assert.assertTrue(data.contains("firecrawl"));
+        Assert.assertTrue(data.contains("Firecrawl Hit"));
+        Assert.assertTrue(data.contains("https://firecrawl.example/doc"));
     }
 
     /** 测试夹具：按 builder 转换函数构造 WebSearchProperties。 */

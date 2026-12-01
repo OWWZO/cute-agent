@@ -83,7 +83,7 @@ public class CodeInterpreterTool implements BaseTool {
                     requestedFileName, "代码解释器输出.md");
             List<String> fileNames = listWorkspaceTopLevelFileNames(ctx);
             CodeInterpreterRequest request = CodeInterpreterRequest.builder()
-                    .requestId(ctx.getSessionId()) // 适配多轮对话
+                    .requestId(ctx.fileScopeId()) // 产物按主会话作用域登记
                     .query(ctx.getQuery())
                     .task(task)
                     .fileName(reportFileName)

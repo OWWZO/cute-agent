@@ -121,6 +121,25 @@ public final class SearchSupport {
         return httpPort.execute(request);
     }
 
+    /** 返回带真实状态码的响应，供 MCP/公共匿名接口解析错误和响应体。 */
+    public static org.wwz.ai.domain.agent.adapter.port.RemoteHttpResponse executeDetailed(
+            RemoteHttpPort httpPort,
+            String method,
+            String url,
+            Map<String, String> headers,
+            String body) throws IOException {
+        return httpPort.executeDetailed(RemoteHttpRequest.builder()
+                .method(method)
+                .url(url)
+                .headers(headers)
+                .body(body)
+                .connectTimeoutSeconds(HTTP_TIMEOUT_SECONDS)
+                .readTimeoutSeconds(HTTP_TIMEOUT_SECONDS)
+                .writeTimeoutSeconds(HTTP_TIMEOUT_SECONDS)
+                .callTimeoutSeconds(HTTP_TIMEOUT_SECONDS)
+                .build());
+    }
+
     /** 惰性取 HTTP 端口，避免 provider 构造时就要求依赖齐备。 */
     public static RemoteHttpPort requireHttp(Supplier<RemoteHttpPort> supplier, String providerName) {
         RemoteHttpPort port = supplier.get();

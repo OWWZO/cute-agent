@@ -41,7 +41,8 @@ public final class FileArtifactUploader {
             FileArtifactPort fileArtifactPort = agentContext.requireRuntimeDependencies().requireFileArtifactPort();
 
             request.setRequestId(StringUtils.defaultIfBlank(
-                    agentContext.getSessionId(), agentContext.getRequestId()));
+                    request.getRequestId(),
+                    StringUtils.defaultIfBlank(agentContext.fileScopeId(), agentContext.getRequestId())));
             String fileName = StringUtil.removeSpecialChars(request.getFileName()).trim();
             if (fileName.isEmpty()) {
                 fileName = "autogen_file";

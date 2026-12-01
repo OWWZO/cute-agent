@@ -3,6 +3,7 @@ package org.wwz.ai.domain.agent.runtime.tool.common.websearch.provider;
 import com.alibaba.fastjson.JSON;
 import com.alibaba.fastjson.JSONArray;
 import com.alibaba.fastjson.JSONObject;
+import org.apache.commons.lang3.StringUtils;
 import org.wwz.ai.domain.agent.adapter.port.RemoteHttpPort;
 import org.wwz.ai.domain.agent.runtime.tool.common.websearch.SearchBundle;
 import org.wwz.ai.domain.agent.runtime.tool.common.websearch.SearchHit;
@@ -17,6 +18,7 @@ import java.util.function.Supplier;
 
 /**
  * Tavily 搜索。原生支持域名白名单/黑名单，优先放入请求字段。
+ * apiKey 为空时使用官方 keyless 模式，必须带 X-Tavily-Access-Mode 请求头。
  */
 public final class TavilySearchProvider implements SearchProvider {
 
@@ -45,14 +47,19 @@ public final class TavilySearchProvider implements SearchProvider {
             body.put("exclude_domains", request.blockedDomains());
         }
 
+        Map<String, String> headers = new LinkedHashMap<>();
+        headers.put("Content-Type", "application/json");
+        if (StringUtils.isBlank(request.config().apiKey())) {
+            headers.put("X-Tavily-Access-Mode", "keyless");
+        } else {
+            headers.put("Authorization", "Bearer " + request.config().apiKey());
+        }
+
         String responseText = SearchSupport.execute(
                 SearchSupport.requireHttp(httpSupplier, "Tavily"),
                 "POST",
-                "https://api.tavily.com/search",
-                Map.of(
-                        "Content-Type", "application/json",
-                        "Authorization", "Bearer " + request.config().apiKey()
-                ),
+                StringUtils.defaultIfBlank(request.config().baseUrl(), "https://api.tavily.com/search"),
+                headers,
                 JSON.toJSONString(body));
 
         JSONObject root = JSON.parseObject(responseText);

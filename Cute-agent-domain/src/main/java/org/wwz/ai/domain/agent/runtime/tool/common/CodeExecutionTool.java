@@ -101,13 +101,14 @@ public class CodeExecutionTool implements BaseTool {
             if (ownerKey == null) {
                 return ToolResultPayload.failureFrom("缺少用户身份，无法执行代码", null);
             }
+            String fileScopeId = context.fileScopeId();
             Path workspaceRoot = WorkspacePaths.resolveSandboxRoot(
-                    context.getWorkspaceRoot(), context.getSessionId());
+                    context.getWorkspaceRoot(), fileScopeId);
             // 显式白名单：模型参数里的其它键（skillLibraryRoot / fileNames / importTier 等）
             // 一律不进远端请求体，避免夹带服务端专属字段。
             Map<String, Object> request = new LinkedHashMap<>();
-            request.put("requestId", context.getSessionId());
-            request.put("sessionId", context.getSessionId());
+            request.put("requestId", fileScopeId);
+            request.put("sessionId", fileScopeId);
             request.put("ownerKey", ownerKey);
             request.put("workspaceRoot", workspaceRoot.toString());
             request.put("permissionProfile", "workspace");
@@ -163,8 +164,8 @@ public class CodeExecutionTool implements BaseTool {
                 Map<String, Object> event = new LinkedHashMap<>();
                 event.put("command", "Python 代码执行产物"); event.put("toolCallId", artifactSource.getToolCallId());
                 event.put("toolName", artifactSource.getToolName());
-                event.put("requestId", context.getSessionId());
-                event.put("sessionId", context.getSessionId());
+                event.put("requestId", fileScopeId);
+                event.put("sessionId", fileScopeId);
                 event.put("fileInfo", fileInfo);
                 context.getPrinter().send("file", event, null);
             }

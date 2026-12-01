@@ -74,11 +74,10 @@ BEGIN
             END WHILE;
 
             -- 空数组现在表示「明确没有工具」而不是「允许全部」；一次删名把白名单
-            -- 清空时不要写回 []，保持原值以便人工复核。
+            -- 清空时也必须写回 []，不能把权限扩大成 NULL。
             UPDATE ai_agent_sub_agent_definition
             SET allowed_tools_json = tools
-            WHERE id = row_id
-              AND JSON_LENGTH(tools) > 0;
+            WHERE id = row_id;
         END IF;
     END LOOP;
     CLOSE cur;

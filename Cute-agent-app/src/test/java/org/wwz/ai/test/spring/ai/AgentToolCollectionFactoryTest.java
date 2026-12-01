@@ -158,6 +158,43 @@ public class AgentToolCollectionFactoryTest {
     }
 
     @Test
+    public void maxDepthSubAgentSessionDoesNotGetAgentDispatchTool() {
+        AgentToolCollectionFactory factory = newFactory(
+                buildCuteConfig(),
+                Mockito.mock(McpToolExecutor.class),
+                Mockito.mock(DefaultSkillRegistry.class),
+                SkillRuntimeOptions.builder().enabled(false).build(),
+                disabledWorkspaceService(),
+                disabledWorkspaceOptions());
+
+        SubAgentRegistry registry = new SubAgentRegistry();
+        registry.register(SubAgentDefinition.builder()
+                .agentType("max-depth-agent")
+                .allowedTools(java.util.Set.of("deep_search"))
+                .toolPolicyMode(SubAgentDefinition.TOOL_POLICY_INHERIT)
+                .build());
+        IExecutionLedgerReadRepository ledger = Mockito.mock(IExecutionLedgerReadRepository.class);
+        Mockito.when(ledger.querySessionEntity("sub_agent_max_depth")).thenReturn(DialogueSession.builder()
+                .sessionId("sub_agent_max_depth")
+                .sessionKind(SessionKind.SUBAGENT.code())
+                .subAgentType("max-depth-agent")
+                .build());
+        factory.setSubAgentSessionToolScope(new SubAgentSessionToolScope(registry, ledger));
+
+        AgentContext context = buildAgentContextWithSession("sub_agent_max_depth");
+        context.setTreeIdentity(
+                "session-001",
+                org.wwz.ai.domain.agent.runtime.subagent.SubAgentTreeLimits.MAX_DELEGATION_DEPTH,
+                "parent-agent",
+                "run-001");
+        ToolCollection toolCollection = factory.buildForReact(context, buildAgentExecutionCommand("html"));
+
+        Assert.assertTrue(toolCollection.getToolMap().containsKey("deep_search"));
+        Assert.assertFalse("达到最大深度后不能再拿到 Agent 派发工具",
+                toolCollection.getToolMap().containsKey("Agent"));
+    }
+
+    @Test
     public void mainSessionKeepsFullToolPoolEvenWhenTypeIsMissing() {
         AgentToolCollectionFactory factory = newFactory(
                 buildCuteConfig(),

@@ -5,6 +5,7 @@ import org.junit.Test;
 import org.wwz.ai.domain.agent.runtime.agent.AgentContext;
 import org.wwz.ai.domain.agent.runtime.tool.BaseTool;
 import org.wwz.ai.domain.agent.runtime.tool.ToolCollection;
+import org.wwz.ai.domain.agent.runtime.tool.ToolResultPayload;
 
 import java.util.Map;
 import java.util.Set;
@@ -43,6 +44,23 @@ public class ToolCollectionWhitelistTest {
                 .build();
 
         Assert.assertEquals("executed", tools.executeResolved("workspace_read", Map.of(), child));
+    }
+
+    @Test
+    public void unknownToolReturnsStructuredFailureInsteadOfNull() {
+        ToolCollection tools = new ToolCollection();
+        AgentContext context = AgentContext.builder().requestId("unknown-tool").build();
+
+        Object result = tools.executeResolved("multi_tool_use.parallel", Map.of(), context);
+
+        Assert.assertTrue(result instanceof ToolResultPayload);
+        ToolResultPayload payload = (ToolResultPayload) result;
+        Assert.assertTrue(Boolean.TRUE.equals(payload.getFailed()));
+        Assert.assertTrue(payload.getErrorMsg().contains("Unknown tool: multi_tool_use.parallel"));
+        Assert.assertTrue(payload.getLlmData() instanceof Map<?, ?>);
+        Map<?, ?> detail = (Map<?, ?>) payload.getLlmData();
+        Assert.assertEquals("UNKNOWN_TOOL", detail.get("errorCode"));
+        Assert.assertEquals("multi_tool_use.parallel", detail.get("tool"));
     }
 
     private static BaseTool echoTool(String name) {

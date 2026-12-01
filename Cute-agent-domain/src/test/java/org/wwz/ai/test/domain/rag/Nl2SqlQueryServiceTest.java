@@ -49,9 +49,11 @@ public class Nl2SqlQueryServiceTest {
         List<DataQueryResult> results = service.queryData(request("table", "sales_data"), result());
 
         Assert.assertEquals("SELECT * FROM sales_data", port.sql);
-        Assert.assertEquals("端口必须收到配置的行数上限",
-                Nl2SqlQueryService.DEFAULT_MAX_RESULT_ROWS, port.limit);
+        Assert.assertEquals("端口多取一行用于判断 truncated",
+                Nl2SqlQueryService.DEFAULT_MAX_RESULT_ROWS + 1, port.limit);
         Assert.assertEquals(1, results.size());
+        Assert.assertEquals("成功执行的查询必须显式标记 loadSucceed=true",
+                Boolean.TRUE, results.get(0).getLoadSucceed());
         Assert.assertEquals("超过上限的结果必须截断",
                 Nl2SqlQueryService.DEFAULT_MAX_RESULT_ROWS,
                 results.get(0).getDataList().size());
@@ -78,6 +80,47 @@ public class Nl2SqlQueryServiceTest {
         ReflectionTestUtils.setField(service, "configuredMaxResultRows", 200_000);
 
         Assert.assertEquals(Nl2SqlQueryService.HARD_MAX_RESULT_ROWS, service.maxResultRows());
+    }
+
+    @Test
+    public void compliantPortTruncationIsStillDetectedByExtraRow() throws Exception {
+        RecordingExecutionPort port = new RecordingExecutionPort();
+        port.capToLimit = true;
+        port.rows = rows(Nl2SqlQueryService.DEFAULT_MAX_RESULT_ROWS + 1);
+        Nl2SqlQueryService service = new Nl2SqlQueryService(new DataQuerySettings(), port, null, null);
+
+        List<DataQueryResult> results = service.queryData(request("table", "sales_data"), result());
+
+        Assert.assertEquals(Nl2SqlQueryService.DEFAULT_MAX_RESULT_ROWS + 1, port.limit);
+        Assert.assertTrue(results.get(0).isTruncated());
+        Assert.assertEquals(Nl2SqlQueryService.DEFAULT_MAX_RESULT_ROWS,
+                results.get(0).getDataList().size());
+    }
+
+    @Test
+    public void exactRowLimitIsNotMarkedTruncated() throws Exception {
+        RecordingExecutionPort port = new RecordingExecutionPort();
+        port.capToLimit = true;
+        port.rows = rows(Nl2SqlQueryService.DEFAULT_MAX_RESULT_ROWS);
+        Nl2SqlQueryService service = new Nl2SqlQueryService(new DataQuerySettings(), port, null, null);
+
+        List<DataQueryResult> results = service.queryData(request("table", "sales_data"), result());
+
+        Assert.assertFalse(results.get(0).isTruncated());
+        Assert.assertEquals(Nl2SqlQueryService.DEFAULT_MAX_RESULT_ROWS,
+                results.get(0).getDataList().size());
+    }
+
+    @Test
+    public void executionFailureIsNotReportedAsEmptyResult() {
+        RecordingExecutionPort port = new RecordingExecutionPort();
+        port.errorMessage = "connection reset";
+        Nl2SqlQueryService service = new Nl2SqlQueryService(new DataQuerySettings(), port, null, null);
+
+        IllegalStateException exception = Assert.assertThrows(IllegalStateException.class,
+                () -> service.queryData(request("table", "sales_data"), result()));
+
+        Assert.assertTrue(exception.getMessage().contains("connection reset"));
     }
 
     private static Nl2SqlQuery request(String modelType, String modelContent) {
@@ -129,6 +172,8 @@ public class Nl2SqlQueryServiceTest {
         private String sql;
         private int limit;
         private List<Map<String, Object>> rows = List.of();
+        private boolean capToLimit;
+        private String errorMessage;
 
         @Override
         public SqlExecutionResult query(String sql) {
@@ -140,7 +185,15 @@ public class Nl2SqlQueryServiceTest {
             this.sql = sql;
             this.limit = limit;
             SqlExecutionResult result = new SqlExecutionResult(sql);
-            result.setDataList(rows);
+            if (errorMessage != null) {
+                result.setSuccess(false);
+                result.setErrorMessage(errorMessage);
+                result.setDataList(List.of());
+                return result;
+            }
+            result.setDataList(capToLimit && limit > 0 && rows.size() > limit
+                    ? new ArrayList<>(rows.subList(0, limit))
+                    : rows);
             result.setDataSize((long) rows.size());
             return result;
         }

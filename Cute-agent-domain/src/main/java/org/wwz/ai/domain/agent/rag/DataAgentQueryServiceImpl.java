@@ -89,7 +89,7 @@ public class DataAgentQueryServiceImpl implements DataAgentQueryService {
     @Override
     public void chatQuery(DataAgentChatQuery request, AgentMessageStream stream) throws Exception {
         try {
-            Nl2SqlQuery nl2SqlQuery = prepareNl2SqlQuery(request.content(), null);
+            Nl2SqlQuery nl2SqlQuery = prepareNl2SqlQuery(request.content(), null, null);
             stream.send(DataQueryStreamEvent.text(DataQueryEventType.DEBUG, nl2SqlQuery.getRequestId()));
             AgentExecutorSupport.execute(toolExecutor, "dataAgentChatQuery", () -> {
                 try {
@@ -124,7 +124,7 @@ public class DataAgentQueryServiceImpl implements DataAgentQueryService {
     @Override
     public List<DataQueryResult> apiChatQuery(DataAgentChatQuery request) {
         long start = System.currentTimeMillis();
-        Nl2SqlQuery nl2SqlQuery = prepareNl2SqlQuery(request.content(), request.traceId());
+        Nl2SqlQuery nl2SqlQuery = prepareNl2SqlQuery(request.content(), request.traceId(), request.maxRows());
         log.info("{},api chat query request: {}", nl2SqlQuery.getRequestId(), request);
         try {
             return nl2SqlQueryService.runNL2SQLSync(nl2SqlQuery);
@@ -140,7 +140,7 @@ public class DataAgentQueryServiceImpl implements DataAgentQueryService {
 
     @Override
     public List<DataQueryResult> apiChatQueryStrict(DataAgentChatQuery request) throws Exception {
-        Nl2SqlQuery nl2SqlQuery = prepareNl2SqlQuery(request.content(), request.traceId());
+        Nl2SqlQuery nl2SqlQuery = prepareNl2SqlQuery(request.content(), request.traceId(), request.maxRows());
         log.info("{},api chat query (strict) request: {}", nl2SqlQuery.getRequestId(), request);
         return nl2SqlQueryService.runNL2SQLSync(nl2SqlQuery);
     }
@@ -160,7 +160,7 @@ public class DataAgentQueryServiceImpl implements DataAgentQueryService {
 
     @Override
     public Nl2SqlQuery buildNl2SqlQuery(String query) {
-        return prepareNl2SqlQuery(query, null);
+        return prepareNl2SqlQuery(query, null, null);
     }
 
     @Override
@@ -186,12 +186,13 @@ public class DataAgentQueryServiceImpl implements DataAgentQueryService {
         }
     }
 
-    private Nl2SqlQuery prepareNl2SqlQuery(String query, String traceId) {
+    private Nl2SqlQuery prepareNl2SqlQuery(String query, String traceId, Integer maxRows) {
         try {
             Nl2SqlQuery nl2SqlQuery = buildBaseQuery(query);
             nl2SqlQuery.setRequestId(UUID.randomUUID().toString());
             nl2SqlQuery.setTraceId(StringUtils.isNotBlank(traceId) ? traceId : nl2SqlQuery.getRequestId());
             nl2SqlQuery.setDbType(settings.getDbConfig().getType());
+            nl2SqlQuery.setMaxResultRows(maxRows);
             enrichNl2Sql(nl2SqlQuery);
             return nl2SqlQuery;
         } catch (IOException e) {

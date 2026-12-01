@@ -1,5 +1,6 @@
 package org.wwz.ai.infrastructure.adapter.port;
 
+import lombok.extern.slf4j.Slf4j;
 import okhttp3.MediaType;
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
@@ -22,7 +23,11 @@ import java.util.concurrent.TimeUnit;
 
 /**
  * 基于 OkHttp 的同步 HTTP 适配器。
+ *
+ * <p>发送/返回各打一条 info 日志：和远端的「请求到达」日志对比，才能区分
+ * 「调用方迟迟没发出」和「发出后对端没处理」。</p>
  */
+@Slf4j
 @Component
 public class OkHttpRemoteHttpAdapter implements RemoteHttpPort {
 
@@ -71,9 +76,15 @@ public class OkHttpRemoteHttpAdapter implements RemoteHttpPort {
         requestBuilder.method(normalizeMethod(request.getMethod()), requestBody);
 
         OkHttpClient client = buildClient(request);
+        long sendStartedAt = System.currentTimeMillis();
+        // URL 可能带 query 中的 token / 签名；日志与错误路径使用同一套脱敏。
+        String loggedUrl = AgentBrowserCredentialRedactor.redact(request.getUrl(), null);
+        log.info("remote_http.send method={} url={}", request.getMethod(), loggedUrl);
         try (Response response = client.newCall(requestBuilder.build()).execute()) {
             // 读取 body 与 headers 后再关闭 Response，避免把 OkHttp 的生命周期泄漏给领域 port 调用方。
             String responseBody = response.body() == null ? null : response.body().string();
+            log.info("remote_http.done url={} status={} elapsed_ms={}",
+                    loggedUrl, response.code(), System.currentTimeMillis() - sendStartedAt);
             Map<String, String> headers = new LinkedHashMap<>();
             for (String name : response.headers().names()) {
                 headers.put(name, response.header(name));

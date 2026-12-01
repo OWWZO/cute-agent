@@ -20,4 +20,5 @@ public class Nl2SqlQuery {
     private String dbType;
     private boolean useVector;
     private boolean useElastic;
+    private Integer maxResultRows;
 }

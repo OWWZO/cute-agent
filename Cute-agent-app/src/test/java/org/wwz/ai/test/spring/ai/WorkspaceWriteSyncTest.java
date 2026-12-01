@@ -63,6 +63,7 @@ public class WorkspaceWriteSyncTest {
         agentContext = AgentContext.builder()
                 .requestId("req-write-001")
                 .sessionId("session-write-001")
+                .rootSessionId("session-root")
                 .workspaceRoot(workspaceRoot.toString())
                 .runtimeDependencies(deps)
                 .printer(printer)
@@ -109,7 +110,7 @@ public class WorkspaceWriteSyncTest {
         Map<?, ?> fileEvent = eventCaptor.getValue();
         Assert.assertEquals(Boolean.TRUE, fileEvent.get("fileListOnly"));
         Assert.assertEquals("out/report.md", fileEvent.get("relativePath"));
-        Assert.assertEquals("session-write-001", fileEvent.get("sessionId"));
+        Assert.assertEquals("session-root", fileEvent.get("sessionId"));
         Assert.assertEquals(1, ((java.util.List<?>) fileEvent.get("fileInfo")).size());
         CodeInterpreterResponse.FileInfo info =
                 (CodeInterpreterResponse.FileInfo) ((java.util.List<?>) fileEvent.get("fileInfo")).get(0);

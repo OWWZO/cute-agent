@@ -29,7 +29,8 @@ public class TodoWriteTool implements BaseTool {
 
     @Override
     public String getDescription() {
-        return "用完整 todo 列表覆盖当前会话任务清单。每项含 content（或 subject）、status（pending|in_progress|completed），"
+        return "仅更新当前会话任务清单，不会创建、派发或启动任何 Agent；调用本工具不代表已派发 Agent。"
+                + "用完整 todo 列表覆盖当前会话任务清单。每项含 content（或 subject）、status（pending|in_progress|completed），"
                 + "可选 activeForm。"
                 + "只在任务清单发生实质变化时调用：任务开始时建立清单；某项任务开始或完成后更新该项状态；"
                 + "任务增删或内容调整时同步整表。"

@@ -32,7 +32,10 @@ import org.wwz.ai.domain.agent.memory.ltm.LtmManager;
 import org.wwz.ai.domain.agent.memory.ltm.MemoryFlushService;
 import org.wwz.ai.domain.agent.memory.ltm.SessionSearchService;
 import org.wwz.ai.application.agent.run.BackgroundTaskWakeAdapter;
+import org.wwz.ai.application.agent.run.BackgroundTaskUiSettlementAdapter;
 import org.wwz.ai.domain.agent.adapter.port.BackgroundTaskCompletionEvent;
+import org.wwz.ai.domain.agent.adapter.port.BackgroundTaskUiSettlementPort;
+import org.wwz.ai.domain.agent.adapter.port.WorkspaceFileUiEventPort;
 import org.wwz.ai.domain.agent.adapter.port.BackgroundTaskWakePort;
 import org.wwz.ai.domain.agent.runtime.CuteRuntimeDependencies;
 import org.wwz.ai.domain.agent.runtime.tasklist.TasklistPersistencePort;
@@ -194,6 +197,17 @@ public class CuteRuntimeAutoConfiguration {
     }
 
     @Bean
+    public BackgroundTaskUiSettlementPort backgroundTaskUiSettlementPort(
+            ObjectProvider<BackgroundTaskUiSettlementAdapter> adapterProvider) {
+        return event -> {
+            BackgroundTaskUiSettlementAdapter adapter = adapterProvider.getIfAvailable();
+            if (adapter != null) {
+                adapter.publishSettled(event);
+            }
+        };
+    }
+
+    @Bean
     public CuteRuntimeDependencies cuteRuntimeDependencies(CuteConfig cuteConfig,
                                                                  Environment environment,
                                                                  CuteLlmDependencies cuteLlmDependencies,
@@ -233,6 +247,9 @@ public class CuteRuntimeAutoConfiguration {
                                                                    ObjectProvider<ActiveAgentRunRegistry> activeAgentRunRegistryProvider,
                                                                    ObjectProvider<PlanArtifactStore> planArtifactStoreProvider,
                                                                    @Qualifier("backgroundTaskWakePort") BackgroundTaskWakePort backgroundTaskWakePort,
+                                                                   @Qualifier("backgroundTaskUiSettlementPort")
+                                                                   BackgroundTaskUiSettlementPort backgroundTaskUiSettlementPort,
+                                                                   ObjectProvider<WorkspaceFileUiEventPort> workspaceFileUiEventPortProvider,
                                                                    AgentExecutorProperties agentExecutorProperties) {
         // SessionContextCompactionService 是接口，@Lazy 可走 JDK 代理；
         // 反向依赖用 ObjectProvider，避免对 final 的 CuteRuntimeDependencies 做 CGLIB 代理。
@@ -276,6 +293,8 @@ public class CuteRuntimeAutoConfiguration {
                 .activeAgentRunRegistry(activeAgentRunRegistryProvider.getIfAvailable())
                 .planArtifactStore(planArtifactStoreProvider.getIfAvailable())
                 .backgroundTaskWakePort(backgroundTaskWakePort)
+                .backgroundTaskUiSettlementPort(backgroundTaskUiSettlementPort)
+                .workspaceFileUiEventPort(workspaceFileUiEventPortProvider.getIfAvailable())
                 .ltmFlushMinTurns(ltmPropertiesProvider.getIfAvailable() == null
                         ? 6
                         : ltmPropertiesProvider.getIfAvailable().getFlushMinTurns())

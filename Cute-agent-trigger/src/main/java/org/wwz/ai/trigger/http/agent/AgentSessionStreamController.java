@@ -31,8 +31,9 @@ public class AgentSessionStreamController {
     @GetMapping(value = "/{sessionId}/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public SseEmitter stream(@PathVariable String sessionId,
                              @RequestParam(required = false) Long lastEventSeq,
+                             @RequestParam(required = false, defaultValue = "false") boolean keepAlive,
                              @RequestHeader(value = "Last-Event-ID", required = false) String lastEventIdHeader) {
         long from = AgentRunController.resolveLastEventSeq(lastEventSeq, lastEventIdHeader);
-        return agentSessionStreamHub.open(sessionId, from);
+        return agentSessionStreamHub.open(sessionId, from, keepAlive);
     }
 }

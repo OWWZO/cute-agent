@@ -358,7 +358,10 @@ public class AgentToolCollectionFactory {
             agentContext.setToolScopeApplied(Boolean.TRUE);
             return toolCollection;
         }
-        ToolCollection scoped = SubAgentToolFilter.filter(toolCollection, resolution.definition());
+        ToolCollection scoped = SubAgentToolFilter.filter(
+                toolCollection,
+                resolution.definition(),
+                agentContext.getDelegationDepth());
         scoped.setAgentContext(agentContext);
         agentContext.setToolScopeApplied(Boolean.TRUE);
         return scoped;

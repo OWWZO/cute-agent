@@ -23,6 +23,7 @@ public class DataQueryResult {
     private String modelCode;
     private String modelName;
     private Boolean loadSucceed;
+    private boolean truncated;
     private String errorMessage;
     private List<String> querySqlList;
     private int limit;

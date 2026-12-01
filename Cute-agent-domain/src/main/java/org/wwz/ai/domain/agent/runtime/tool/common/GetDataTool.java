@@ -17,7 +17,10 @@ import java.io.IOException;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
@@ -132,14 +135,13 @@ public class GetDataTool extends AbstractWorkspacePathTool {
 
             Path root = requireWorkspaceRoot(context);
             Path target = resolveOutputPath(root, params.get("outputPath"));
-            String effectiveQuery = query.strip() + "。取 " + maxRows + " 条";
             List<DataQueryResult> results = queryService.apiChatQueryStrict(
-                    new DataAgentChatQuery(effectiveQuery, context.getRequestId()));
+                    new DataAgentChatQuery(query.strip(), context.getRequestId(), maxRows));
             DataQueryResult result = firstResultWithData(results);
             if (result == null) {
                 return failResult("get_data 查询没有返回结果，未写入文件。");
             }
-            if (Boolean.FALSE.equals(result.getLoadSucceed())) {
+            if (!Boolean.TRUE.equals(result.getLoadSucceed())) {
                 return failResult("get_data 查询失败："
                         + StringUtils.defaultIfBlank(result.getErrorMessage(), "未知错误"));
             }
@@ -150,12 +152,12 @@ public class GetDataTool extends AbstractWorkspacePathTool {
             }
 
             List<Column> columns = resolveColumns(result, rows);
-            boolean truncated = rows.size() >= maxRows;
+            boolean truncated = result.isTruncated() || rows.size() > maxRows;
             if (rows.size() > maxRows) {
                 rows = new ArrayList<>(rows.subList(0, maxRows));
             }
 
-            writeCsv(target, columns, rows);
+            writeCsv(target, columns, rows, root.toRealPath());
 
             String relativePath = root.relativize(target).toString().replace('\\', '/');
             try {
@@ -274,12 +276,36 @@ public class GetDataTool extends AbstractWorkspacePathTool {
             throw new IllegalArgumentException(
                     "outputPath must be inside the session workspace, not skills/");
         }
-        Path target = workspaceService.resolveWritablePath(root, relative);
-        if (!target.toAbsolutePath().normalize().startsWith(root.toAbsolutePath().normalize())) {
+        Path realRoot;
+        try {
+            realRoot = root.toRealPath();
+        } catch (IOException exception) {
+            throw new IllegalArgumentException("workspace root is not available", exception);
+        }
+        Path target = workspaceService.resolveWritablePath(root, relative)
+                .toAbsolutePath().normalize();
+        if (!isWithinRealRoot(realRoot, target)) {
             throw new IllegalArgumentException(
                     "outputPath must be inside the session workspace");
         }
         return target;
+    }
+
+    private static boolean isWithinRealRoot(Path realRoot, Path target) {
+        Path ancestor = target;
+        while (ancestor != null && !Files.exists(ancestor, LinkOption.NOFOLLOW_LINKS)) {
+            ancestor = ancestor.getParent();
+        }
+        if (ancestor == null) {
+            return false;
+        }
+        try {
+            Path realAncestor = ancestor.toRealPath();
+            Path resolvedTarget = realAncestor.resolve(ancestor.relativize(target)).normalize();
+            return resolvedTarget.startsWith(realRoot);
+        } catch (IOException exception) {
+            return false;
+        }
     }
 
     /** 与 SkillVirtualPaths / WorkspaceService 保持一致：统一分隔符并剥掉开头的 {@code ./}。 */
@@ -315,12 +341,20 @@ public class GetDataTool extends AbstractWorkspacePathTool {
 
     private static void writeCsv(Path target,
                                  List<Column> columns,
-                                 List<Map<String, Object>> rows) throws IOException {
+                                 List<Map<String, Object>> rows,
+                                 Path realRoot) throws IOException {
         Path parent = target.getParent();
         if (parent != null) {
             Files.createDirectories(parent);
         }
-        try (BufferedWriter writer = Files.newBufferedWriter(target, StandardCharsets.UTF_8)) {
+        if (parent == null
+                || !parent.toRealPath().startsWith(realRoot)
+                || Files.isSymbolicLink(target)) {
+            throw new IOException("CSV output path is no longer inside the session workspace");
+        }
+        Path temporary = Files.createTempFile(parent, ".get-data-", ".tmp");
+        try (BufferedWriter writer = Files.newBufferedWriter(
+                temporary, StandardCharsets.UTF_8, StandardOpenOption.WRITE)) {
             List<String> header = columns.stream().map(Column::name).toList();
             writer.write(renderCsvRow(header));
             for (Map<String, Object> row : rows) {
@@ -331,6 +365,20 @@ public class GetDataTool extends AbstractWorkspacePathTool {
                 }
                 writer.write(renderCsvRow(cells));
             }
+        } catch (IOException exception) {
+            Files.deleteIfExists(temporary);
+            throw exception;
+        }
+        if (Files.isSymbolicLink(target) || !parent.toRealPath().startsWith(realRoot)) {
+            Files.deleteIfExists(temporary);
+            throw new IOException("CSV output path changed during write");
+        }
+        try {
+            Files.move(temporary, target,
+                    StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+        } catch (IOException exception) {
+            Files.deleteIfExists(temporary);
+            throw exception;
         }
     }
 
@@ -401,7 +449,31 @@ public class GetDataTool extends AbstractWorkspacePathTool {
         if (value instanceof byte[] bytes) {
             return "0x" + java.util.HexFormat.of().formatHex(bytes);
         }
+        if (value instanceof String text) {
+            return protectSpreadsheetFormula(text);
+        }
         return String.valueOf(value);
+    }
+
+    private static String protectSpreadsheetFormula(String value) {
+        if (value.isEmpty()) {
+            return value;
+        }
+        // Excel 会跳过开头的空白/制表/换行再解析公式，只看 charAt(0) 仍可被
+        // " \t=HYPERLINK(...)" 绕过；制表/回车本身也是已知的注入前缀。
+        char first = value.charAt(0);
+        int meaningfulIndex = 0;
+        while (meaningfulIndex < value.length()
+                && Character.isWhitespace(value.charAt(meaningfulIndex))) {
+            meaningfulIndex++;
+        }
+        char meaningful = meaningfulIndex < value.length()
+                ? value.charAt(meaningfulIndex)
+                : 0;
+        boolean risky = first == '\t' || first == '\r' || first == '\n'
+                || meaningful == '=' || meaningful == '+' || meaningful == '-'
+                || meaningful == '@';
+        return risky ? "'" + value : value;
     }
 
     private static Integer parseInt(Object value) {

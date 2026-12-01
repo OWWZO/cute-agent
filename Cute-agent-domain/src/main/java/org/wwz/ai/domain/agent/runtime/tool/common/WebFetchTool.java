@@ -4,6 +4,7 @@ import com.alibaba.fastjson.JSON;
 import com.alibaba.fastjson.JSONObject;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
+import org.wwz.ai.domain.agent.ledger.model.ExecutionLedgerConstants;
 import org.wwz.ai.domain.agent.adapter.port.RemoteHttpRequest;
 import org.wwz.ai.domain.agent.adapter.port.RemoteHttpResponse;
 import org.wwz.ai.domain.agent.runtime.agent.AgentContext;
@@ -27,6 +28,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -88,7 +91,6 @@ public class WebFetchTool implements BaseTool {
         long start = System.currentTimeMillis();
         String rawUrl = "";
         String prompt = "";
-        ToolAccessPolicy.WebFetchDecision access = null;
         try {
             Map<String, Object> params = ToolArgs.mapStrict(input);
             rawUrl = StringUtils.trimToEmpty(valueAsString(params.get("url")));
@@ -104,24 +106,8 @@ public class WebFetchTool implements BaseTool {
             ToolAccessPolicy accessPolicy = context == null
                     ? null
                     : context.getToolAccessPolicy();
-            access = accessPolicy == null
-                    ? null
-                    : accessPolicy.beforeWebFetch(rawUrl);
-            if (access != null && !access.allowed()) {
-                Map<String, Object> detail = failureDetails(rawUrl, prompt);
-                detail.put("failureClass", access.reason());
-                detail.put("retryable", Boolean.FALSE);
-                if (access.attempt() > 0) {
-                    detail.put("attempt", access.attempt());
-                }
-                detail.put("hint", access.hint());
-                return ToolResultPayload.failureFrom("WebFetch 失败：" + access.hint(), detail);
-            }
-
-            FetchedPage fetch = fetchFromPython(rawUrl, context);
-            if (accessPolicy != null) {
-                accessPolicy.recordWebFetchSuccess();
-            }
+            PageLoadResult loadResult = loadPage(rawUrl, prompt, context, accessPolicy);
+            FetchedPage fetch = loadResult.page();
             String markdown = truncateContent(fetch.content());
             ExtractOutcome extracted = applyPromptToContent(prompt, markdown, context);
             long durationMs = System.currentTimeMillis() - start;
@@ -137,6 +123,7 @@ public class WebFetchTool implements BaseTool {
             data.put("bytes", fetch.content().getBytes(java.nio.charset.StandardCharsets.UTF_8).length);
             data.put("durationMs", durationMs);
             data.put("prompt", prompt);
+            data.put("fromCache", loadResult.fromCache());
             data.put("contentFormat", fetch.contentFormat());
             data.put("contentSource", fetch.contentSource());
             data.put("wordCount", fetch.wordCount());
@@ -150,11 +137,135 @@ public class WebFetchTool implements BaseTool {
                 data.put("hint", "Page fetch succeeded; model extract failed, returned truncated page text.");
             }
             return ToolResultPayload.fromData(data);
+        } catch (Exception e) {
+            log.error("{} WebFetch execute error, url={}", requestId(context), rawUrl, e);
+            Map<String, Object> detail = e instanceof WebFetchPageFetchException fetchException
+                    ? fetchException.detail()
+                    : failureDetails(rawUrl, prompt);
+            return ToolResultPayload.failureFrom(
+                    failureMessage(e),
+                    detail
+            );
+        }
+    }
+
+    private PageLoadResult loadPage(String url,
+                                    String prompt,
+                                    AgentContext context,
+                                    ToolAccessPolicy accessPolicy) throws Exception {
+        try {
+            boolean[] cacheHit = {false};
+            WebFetchPageCache.FetchedPageSnapshot snapshot = WebFetchPageCache.getOrFetch(url, () -> {
+                String origin = ToolAccessPolicy.originOf(url);
+                if (accessPolicy != null) {
+                    ToolAccessPolicy.WebFetchDecision access = accessPolicy.beforeWebFetch(url);
+                    if (!access.allowed()) {
+                        Map<String, Object> detail = failureDetails(url, prompt);
+                        detail.put("failureClass", access.reason());
+                        detail.put("retryable", access.retryable());
+                        addCircuitDetail(detail, origin, access.circuitState(), access.retryAfterMs());
+                        detail.put("hint", access.hint());
+                        log.warn("{} WebFetch origin circuit blocked url={}, origin={}, reason={}, state={}",
+                                requestId(context), url, origin, access.reason(), access.circuitState());
+                        throw new WebFetchPageFetchException("WebFetch 失败：" + access.hint(), detail);
+                    }
+                }
+                Object fetchedValue = fetchPage(url, prompt, context);
+                if (fetchedValue instanceof ToolResultPayload failedPayload) {
+                    throw new WebFetchPageFetchException(
+                            "WebFetch 失败：页面抓取失败",
+                            asFailureDetail(failedPayload));
+                }
+                if (!(fetchedValue instanceof FetchedPage page)) {
+                    throw new WebFetchPageFetchException(
+                            "WebFetch 失败：抓取结果不可用",
+                            failureDetails(url, prompt));
+                }
+                WebFetchPageCache.FetchedPageSnapshot fetched = toSnapshot(page);
+                if (fetched.statusCode() >= 200 && fetched.statusCode() < 300
+                        && StringUtils.isNotBlank(fetched.content())) {
+                    WebFetchPageCache.putSnapshot(url, fetched);
+                }
+                if (accessPolicy != null) {
+                    accessPolicy.recordWebFetchSuccess(url);
+                }
+                return fetched;
+            }, cacheHit);
+            if (cacheHit[0]) {
+                log.debug("{} WebFetch cache hit url={}", requestId(context), url);
+                return new PageLoadResult(toFetchedPage(snapshot), true);
+            }
+            return new PageLoadResult(toFetchedPage(snapshot), false);
+        } catch (ExecutionException e) {
+            Throwable cause = e.getCause();
+            if (cause instanceof Exception exception) {
+                throw exception;
+            }
+            if (cause instanceof Error error) {
+                throw error;
+            }
+            throw e;
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> asFailureDetail(ToolResultPayload payload) {
+        Object data = payload.getLlmData();
+        if (data instanceof Map<?, ?> map) {
+            return (Map<String, Object>) map;
+        }
+        return new LinkedHashMap<>();
+    }
+
+    private static WebFetchPageCache.FetchedPageSnapshot toSnapshot(FetchedPage page) {
+        return new WebFetchPageCache.FetchedPageSnapshot(
+                page.finalUrl(),
+                page.statusCode(),
+                page.statusText(),
+                page.content(),
+                page.contentFormat(),
+                page.contentSource(),
+                page.wordCount(),
+                page.metadata(),
+                System.currentTimeMillis()
+        );
+    }
+
+    private static FetchedPage toFetchedPage(WebFetchPageCache.FetchedPageSnapshot snapshot) {
+        return new FetchedPage(
+                snapshot.finalUrl(),
+                snapshot.statusCode(),
+                snapshot.statusText(),
+                snapshot.content(),
+                snapshot.contentFormat(),
+                snapshot.contentSource(),
+                snapshot.wordCount(),
+                snapshot.metadata()
+        );
+    }
+
+    private static void recordAccessFailure(AgentContext context,
+                                            String url,
+                                            FetchFailureKind failureKind) {
+        if (context != null
+                && context.getToolAccessPolicy() != null
+                && failureKind != null
+                && !failureKind.failureClass().startsWith("document_provider_")) {
+            context.getToolAccessPolicy().recordWebFetchFailure(
+                    url,
+                    failureKind.networkInfrastructure()
+            );
+        }
+    }
+
+    private Object fetchPage(String url, String prompt, AgentContext context) {
+        try {
+            return fetchFromPython(url, context);
         } catch (FetchHttpException e) {
-            log.warn("{} WebFetch remote response failed, url={}, status={}", requestId(context), e.url, e.statusCode);
+            log.warn("{} WebFetch remote response failed, url={}, status={}", requestId(context), url, e.statusCode);
             FetchFailureKind failureKind = classifyFailure(e.statusCode, e.responseBody);
-            recordAccessFailure(context, failureKind);
-            Map<String, Object> detail = failureDetails(rawUrl, prompt);
+            recordAccessFailure(context, url, failureKind);
+            Map<String, Object> detail = failureDetails(url, prompt);
             detail.put("status", e.statusCode);
             detail.put("statusText", StringUtils.defaultString(e.statusText));
             detail.put("responseBody", e.responseBody);
@@ -164,33 +275,25 @@ public class WebFetchTool implements BaseTool {
             if (StringUtils.isNotBlank(e.stage)) {
                 detail.put("stage", e.stage);
             }
-            addFailurePolicy(detail, failureKind);
-            if (access != null) {
-                detail.put("attempt", access.attempt());
+            if (e.details != null) {
+                e.details.forEach(detail::putIfAbsent);
             }
-            return ToolResultPayload.failureFrom("WebFetch 失败：" + e.getMessage(), detail);
-        } catch (Exception e) {
-            log.error("{} WebFetch execute error, url={}", requestId(context), rawUrl, e);
-            FetchFailureKind failureKind = classifyFailure(e);
-            recordAccessFailure(context, failureKind);
-            Map<String, Object> detail = failureDetails(rawUrl, prompt);
             addFailurePolicy(detail, failureKind);
-            if (access != null) {
-                detail.put("attempt", access.attempt());
-            }
-            return ToolResultPayload.failureFrom(
-                    "WebFetch 失败：" + StringUtils.defaultIfBlank(e.getMessage(), e.getClass().getSimpleName()),
+            addFailureCircuitDetail(detail, context, url);
+            throw new WebFetchPageFetchException(
+                    "WebFetch 失败：" + e.getMessage(),
                     detail
             );
-        }
-    }
-
-    private static void recordAccessFailure(AgentContext context, FetchFailureKind failureKind) {
-        if (context != null
-                && context.getToolAccessPolicy() != null
-                && failureKind != null) {
-            context.getToolAccessPolicy().recordWebFetchFailure(
-                    failureKind.networkInfrastructure()
+        } catch (Exception e) {
+            log.error("{} WebFetch execute error, url={}", requestId(context), url, e);
+            FetchFailureKind failureKind = classifyFailure(e);
+            recordAccessFailure(context, url, failureKind);
+            Map<String, Object> detail = failureDetails(url, prompt);
+            addFailurePolicy(detail, failureKind);
+            addFailureCircuitDetail(detail, context, url);
+            throw new WebFetchPageFetchException(
+                    "WebFetch 失败：" + StringUtils.defaultIfBlank(e.getMessage(), e.getClass().getSimpleName()),
+                    detail
             );
         }
     }
@@ -199,33 +302,78 @@ public class WebFetchTool implements BaseTool {
         FetchFailureKind kind = failureKind == null ? FetchFailureKind.other() : failureKind;
         detail.put("failureClass", kind.failureClass());
         detail.put("retryable", kind.retryable());
-        detail.put("maxAttemptsPerUrl", ToolAccessPolicy.MAX_WEB_FETCH_ATTEMPTS_PER_URL);
         detail.put("hint", kind.hint());
+    }
+
+    private static void addFailureCircuitDetail(Map<String, Object> detail,
+                                                AgentContext context,
+                                                String url) {
+        ToolAccessPolicy policy = context == null ? null : context.getToolAccessPolicy();
+        if (policy == null) {
+            return;
+        }
+        ToolAccessPolicy.CircuitSnapshot snapshot = policy.snapshot(url);
+        addCircuitDetail(
+                detail,
+                snapshot.origin(),
+                snapshot.circuitState(),
+                snapshot.retryAfterMs()
+        );
+    }
+
+    private static void addCircuitDetail(Map<String, Object> detail,
+                                         String origin,
+                                         ToolAccessPolicy.CircuitState circuitState,
+                                         long retryAfterMs) {
+        if (StringUtils.isNotBlank(origin)) {
+            detail.put("origin", origin);
+        }
+        if (circuitState != null) {
+            detail.put("circuitState", circuitState.name());
+        }
+        detail.put("retryAfterMs", retryAfterMs);
     }
 
     private static FetchFailureKind classifyFailure(int statusCode, String responseBody) {
         String errorCode = parseErrorCode(responseBody);
-        if ("CONTENT_EXTRACTION_FAILED".equals(errorCode)
-                || "CONTENT_EMPTY".equals(errorCode)) {
+        String normalizedErrorCode = errorCode == null
+                ? ""
+                : errorCode.toUpperCase(Locale.ROOT);
+        if ("CONTENT_EXTRACTION_FAILED".equals(normalizedErrorCode)
+                || "CONTENT_EMPTY".equals(normalizedErrorCode)) {
             return FetchFailureKind.contentExtractionFailed();
         }
-        if ("CONTENT_TYPE_UNSUPPORTED".equals(errorCode)) {
-            return FetchFailureKind.contentTypeUnsupported();
+        if ("CONTENT_TYPE_UNSUPPORTED".equals(normalizedErrorCode)) {
+            return FetchFailureKind.contentTypeUnsupported(parseDetectedType(responseBody));
         }
-        if ("RESPONSE_TOO_LARGE".equals(errorCode)) {
+        if ("DOCUMENT_PROVIDER_NOT_CONFIGURED".equals(normalizedErrorCode)
+                || "DOCUMENT_PROVIDER_FAILED".equals(normalizedErrorCode)) {
+            return FetchFailureKind.documentFallback(parseDetectedType(responseBody));
+        }
+        if ("RESPONSE_TOO_LARGE".equals(normalizedErrorCode)) {
             return FetchFailureKind.responseTooLarge();
         }
-        if (statusCode == 403) {
-            return FetchFailureKind.forbidden();
+        if ("WEB_FETCH_INTERNAL_ERROR".equals(normalizedErrorCode)) {
+            return FetchFailureKind.serviceError();
         }
-        if (statusCode == 401) {
-            return FetchFailureKind.unauthorized();
+        if (Set.of(
+                "DNS_FAILED",
+                "PROXY_CONNECT_FAILED",
+                "TLS_FAILED",
+                "CONNECTION_FAILED",
+                "DOWNLOAD_TIMEOUT",
+                "DOWNLOAD_FAILED"
+        ).contains(normalizedErrorCode)) {
+            return FetchFailureKind.networkTransport(normalizedErrorCode);
+        }
+        if ("REMOTE_5XX".equals(normalizedErrorCode)) {
+            return FetchFailureKind.upstream();
+        }
+        if (statusCode == 401 || statusCode == 402 || statusCode == 403 || statusCode == 429) {
+            return FetchFailureKind.accessBlocked();
         }
         if (statusCode == 404) {
-            return FetchFailureKind.notFound();
-        }
-        if (statusCode == 429) {
-            return FetchFailureKind.rateLimited();
+            return FetchFailureKind.sourceMissing();
         }
         if (statusCode == 408 || statusCode == 504) {
             return FetchFailureKind.timeout();
@@ -258,6 +406,29 @@ public class WebFetchTool implements BaseTool {
         } catch (Exception ignored) {
             return null;
         }
+    }
+
+    private static String parseDetectedType(String responseBody) {
+        try {
+            JSONObject error = JSON.parseObject(
+                    StringUtils.defaultString(responseBody));
+            JSONObject details = error == null ? null : error.getJSONObject("details");
+            return details == null
+                    ? ""
+                    : StringUtils.defaultString(details.getString("detectedType"));
+        } catch (Exception ignored) {
+            return "";
+        }
+    }
+
+    private static String failureMessage(Throwable error) {
+        String message = StringUtils.defaultIfBlank(
+                error.getMessage(),
+                error.getClass().getSimpleName()
+        );
+        return message.startsWith("WebFetch 失败：")
+                ? message
+                : "WebFetch 失败：" + message;
     }
 
     private static FetchFailureKind classifyFailure(Throwable error) {
@@ -397,7 +568,8 @@ public class WebFetchTool implements BaseTool {
                     Collections.emptyList(),
                     true,
                     false,
-                    0.0
+                    0.0,
+                    ExecutionLedgerConstants.CALL_KIND_INTERNAL_TOOL_EXTRACT
             ).get(EXTRACT_TIMEOUT_SECONDS, TimeUnit.SECONDS);
             return ExtractOutcome.success(StringUtils.defaultIfBlank(answer, "No response from model"));
         } catch (Exception e) {
@@ -501,6 +673,7 @@ public class WebFetchTool implements BaseTool {
         private final String responseBody;
         private final String errorCode;
         private final String stage;
+        private final JSONObject details;
 
         private FetchHttpException(int statusCode,
                                    String url,
@@ -519,6 +692,7 @@ public class WebFetchTool implements BaseTool {
             }
             this.errorCode = error == null ? null : error.getString("errorCode");
             this.stage = error == null ? null : error.getString("stage");
+            this.details = error == null ? null : error.getJSONObject("details");
         }
     }
 
@@ -535,6 +709,24 @@ public class WebFetchTool implements BaseTool {
             );
         }
 
+        private static FetchFailureKind networkTransport(String errorCode) {
+            String hint = switch (errorCode) {
+                case "DNS_FAILED" -> "域名解析失败。请换信息源或稍后再试。";
+                case "PROXY_CONNECT_FAILED" -> "代理连接失败。请换信息源或基于已有证据收尾。";
+                case "TLS_FAILED" -> "TLS 连接失败。请换信息源或稍后再试。";
+                case "CONNECTION_FAILED" -> "目标站点连接失败。请换信息源或稍后再试。";
+                case "DOWNLOAD_TIMEOUT" -> "抓取超时。请换信息源或稍后再试。";
+                case "DOWNLOAD_FAILED" -> "网页下载失败。请换信息源或稍后再试。";
+                default -> "网络连接失败。请换信息源或基于已有证据收尾。";
+            };
+            return new FetchFailureKind(
+                    "network_transport",
+                    true,
+                    false,
+                    hint
+            );
+        }
+
         private static FetchFailureKind timeout() {
             return new FetchFailureKind(
                     "network_timeout",
@@ -547,64 +739,77 @@ public class WebFetchTool implements BaseTool {
         private static FetchFailureKind upstream() {
             return new FetchFailureKind(
                     "upstream_error",
-                    true,
-                    true,
-                    "上游服务异常。最多再尝试一次；连续失败后不要继续抓网页。"
-            );
-        }
-
-        private static FetchFailureKind forbidden() {
-            return new FetchFailureKind(
-                    "access_forbidden",
-                    false,
-                    false,
-                    "目标站点拒绝访问。不要重复抓同一 URL，请换公开信息源。"
-            );
-        }
-
-        private static FetchFailureKind unauthorized() {
-            return new FetchFailureKind(
-                    "access_unauthorized",
-                    false,
-                    false,
-                    "目标页面需要登录或授权。不要重复抓取，请换公开信息源。"
-            );
-        }
-
-        private static FetchFailureKind notFound() {
-            return new FetchFailureKind(
-                    "not_found",
-                    false,
-                    false,
-                    "目标页面不存在。不要重复抓同一 URL。"
-            );
-        }
-
-        private static FetchFailureKind rateLimited() {
-            return new FetchFailureKind(
-                    "rate_limited",
                     false,
                     true,
-                    "目标站点限流。最多再尝试一次，并优先换信息源。"
+                    "上游服务异常。可稍后重试或换信息源。"
+            );
+        }
+
+        private static FetchFailureKind serviceError() {
+            return new FetchFailureKind(
+                    "service_error",
+                    false,
+                    true,
+                    "抓取服务异常。可稍后重试或换信息源。"
+            );
+        }
+
+        private static FetchFailureKind accessBlocked() {
+            return new FetchFailureKind(
+                    "access_blocked",
+                    false,
+                    false,
+                    "目标站点拒绝访问或限流。不要重试同一地址；请改用浏览器工具、登录态或换公开信息源。"
+            );
+        }
+
+        private static FetchFailureKind sourceMissing() {
+            return new FetchFailureKind(
+                    "source_missing",
+                    false,
+                    false,
+                    "目标页面不存在。直接换信息源。"
             );
         }
 
         private static FetchFailureKind contentExtractionFailed() {
             return new FetchFailureKind(
-                    "content_extraction_failed",
+                    "extraction_failed",
                     false,
                     false,
-                    "目标页面已下载，但没有可提取的正文。不要重复抓同一地址，请换公开信息源。"
+                    "页面已下载但没有可提取正文；已尝试 Markdown 备用地址。请改用浏览器工具或换信息源。"
             );
         }
 
-        private static FetchFailureKind contentTypeUnsupported() {
+        private static FetchFailureKind contentTypeUnsupported(String detectedType) {
             return new FetchFailureKind(
                     "content_type_unsupported",
                     false,
                     false,
-                    "目标地址不是可提取的 HTML/Markdown/纯文本。不要重复抓同一地址。"
+                    documentBashHint(detectedType)
             );
+        }
+
+        private static FetchFailureKind documentFallback(String detectedType) {
+            return new FetchFailureKind(
+                    "document_provider_failed",
+                    false,
+                    false,
+                    documentBashHint(detectedType)
+            );
+        }
+
+        private static String documentBashHint(String detectedType) {
+            String type = StringUtils.defaultString(detectedType)
+                    .trim()
+                    .toLowerCase(Locale.ROOT);
+            return switch (type) {
+                case "pdf" -> "PDF 抓取失败：建议用 Bash 下载到 workspace，再用 pdf_reader 阅读。";
+                case "docx" -> "DOCX 抓取失败：建议用 Bash 下载到 workspace，再用 word_reader 阅读。";
+                case "xlsx" -> "XLSX 抓取失败：建议用 Bash 下载到 workspace，再用 excel_reader 阅读。";
+                case "pptx" -> "PPTX 抓取失败：建议用 Bash 下载到 workspace，再用现有文档解析工具阅读。";
+                default -> "该地址不是 HTML/文本：建议用 Bash 下载到 workspace 后阅读。";
+            };
         }
 
         private static FetchFailureKind responseTooLarge() {
@@ -636,5 +841,8 @@ public class WebFetchTool implements BaseTool {
             int wordCount,
             JSONObject metadata
     ) {
+    }
+
+    private record PageLoadResult(FetchedPage page, boolean fromCache) {
     }
 }

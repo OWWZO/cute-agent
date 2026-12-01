@@ -523,6 +523,17 @@ public class McpRegistry implements McpToolExecutor, McpPromptCatalog {
                            String toolCallId,
                            McpProgressListener progressListener,
                            AgentContext context) {
+        return callTool(mcpId, toolName, args, toolCallId, null, progressListener, context);
+    }
+
+    @Override
+    public String callTool(String mcpId,
+                           String toolName,
+                           Object args,
+                           String toolCallId,
+                           String toolItemId,
+                           McpProgressListener progressListener,
+                           AgentContext context) {
         if (StringUtils.isBlank(mcpId) || StringUtils.isBlank(toolName)) {
             return "Tool" + StringUtils.defaultIfBlank(toolName, "Unknown") + " Error.";
         }
@@ -544,7 +555,7 @@ public class McpRegistry implements McpToolExecutor, McpPromptCatalog {
         String wireName = resolveWireToolName(mcpId, toolName);
         try {
             McpSchema.CallToolResult result = callToolWithRuntime(
-                    runtime, wireName, args, toolCallId, progressListener == null
+                    runtime, wireName, args, toolCallId, toolItemId, progressListener == null
                             ? McpProgressListener.NOOP : progressListener, context);
             cooldownManager.clear(mcpId);
             cancelCooldownProbe(mcpId);
@@ -595,7 +606,7 @@ public class McpRegistry implements McpToolExecutor, McpPromptCatalog {
                 toolName, normalizeArguments(args));
         try {
             io.modelcontextprotocol.modern.McpSchema.CallToolOutcome outcome =
-                    callModernToolOutcome(runtime, request, null, requestState,
+                    callModernToolOutcome(runtime, request, null, null, requestState,
                             normalizeModernInputResponses(inputResponses), progressListener, null);
             return formatModernToolResult(toolName, runtime.getDescriptor(), outcome);
         } catch (UserInputRequiredException yield) {
@@ -643,12 +654,13 @@ public class McpRegistry implements McpToolExecutor, McpPromptCatalog {
     private McpSchema.CallToolResult callModernTool(McpClientRuntime runtime,
                                                      McpSchema.CallToolRequest request,
                                                      String toolCallId,
+                                                     String toolItemId,
                                                      String requestState,
                                                      Map<String, Object> inputResponses,
                                                      McpProgressListener progressListener,
                                                      AgentContext context) {
         io.modelcontextprotocol.modern.McpSchema.CallToolOutcome outcome =
-                callModernToolOutcome(runtime, request, toolCallId, requestState,
+                callModernToolOutcome(runtime, request, toolCallId, toolItemId, requestState,
                         inputResponses, progressListener, context);
         if (outcome instanceof io.modelcontextprotocol.modern.McpSchema.CallToolResult result) {
             return toClassicResult(result);
@@ -660,6 +672,7 @@ public class McpRegistry implements McpToolExecutor, McpPromptCatalog {
             McpClientRuntime runtime,
             McpSchema.CallToolRequest request,
             String toolCallId,
+            String toolItemId,
             String requestState,
             Map<String, Object> inputResponses,
             McpProgressListener progressListener,
@@ -681,7 +694,8 @@ public class McpRegistry implements McpToolExecutor, McpPromptCatalog {
                         notification.message(),
                         notification.progress(),
                         notification.total(),
-                        null));
+                        null,
+                        toolItemId));
                 return reactor.core.publisher.Mono.empty();
             });
         }
@@ -1398,13 +1412,15 @@ public class McpRegistry implements McpToolExecutor, McpPromptCatalog {
                                                           String toolName,
                                                           Object args,
                                                           String toolCallId,
+                                                         String toolItemId,
                                                           McpProgressListener progressListener,
                                                           AgentContext context) {
         McpSchema.CallToolRequest request = new McpSchema.CallToolRequest(toolName, normalizeArguments(args));
         if (usesTransientRuntime(runtime)) {
-            return callToolWithTransientRuntime(runtime.getDescriptor(), request, toolCallId, progressListener, context);
+            return callToolWithTransientRuntime(runtime.getDescriptor(), request, toolCallId, toolItemId,
+                    progressListener, context);
         }
-        return callToolWithSharedRuntime(runtime, request, toolCallId, progressListener, context);
+        return callToolWithSharedRuntime(runtime, request, toolCallId, toolItemId, progressListener, context);
     }
 
     /**
@@ -1413,10 +1429,11 @@ public class McpRegistry implements McpToolExecutor, McpPromptCatalog {
     private McpSchema.CallToolResult callToolWithSharedRuntime(McpClientRuntime runtime,
                                                                McpSchema.CallToolRequest request,
                                                                String toolCallId,
+                                                               String toolItemId,
                                                                McpProgressListener progressListener,
                                                                AgentContext context) {
         if (isModernRuntime(runtime)) {
-            return callModernTool(runtime, request, toolCallId, null, Map.of(), progressListener, context);
+            return callModernTool(runtime, request, toolCallId, toolItemId, null, Map.of(), progressListener, context);
         }
         McpProgressListener listener = progressListener == null
                 ? McpProgressListener.NOOP : progressListener;
@@ -1427,7 +1444,7 @@ public class McpRegistry implements McpToolExecutor, McpPromptCatalog {
             try (McpProgressRouter.Registration ignored = runtime.getProgressRouter().register(
                     progressToken,
                     runtime.getDescriptor() == null ? null : runtime.getDescriptor().getMcpId(),
-                    StringUtils.defaultIfBlank(toolCallId, "mcp_" + UUID.randomUUID()),
+                    StringUtils.defaultIfBlank(toolCallId, "mcp_" + UUID.randomUUID()), toolItemId,
                     listener)) {
                 McpSchema.CallToolRequest asyncRequest = McpSchema.CallToolRequest.builder()
                         .name(request.name())
@@ -1454,11 +1471,13 @@ public class McpRegistry implements McpToolExecutor, McpPromptCatalog {
     private McpSchema.CallToolResult callToolWithTransientRuntime(McpServerDescriptor descriptor,
                                                                   McpSchema.CallToolRequest request,
                                                                   String toolCallId,
+                                                                  String toolItemId,
                                                                   McpProgressListener progressListener,
                                                                   AgentContext context) {
         McpClientRuntime transientRuntime = runtimeFactory.createRuntime(copyDescriptor(descriptor));
         try {
-            return callToolWithSharedRuntime(transientRuntime, request, toolCallId, progressListener, context);
+            return callToolWithSharedRuntime(transientRuntime, request, toolCallId, toolItemId,
+                    progressListener, context);
         } finally {
             // STDIO 的临时客户端无论工具成功、返回业务错误还是抛异常都要关闭，避免子进程和管道泄漏。
             closeRuntimeQuietly(transientRuntime);

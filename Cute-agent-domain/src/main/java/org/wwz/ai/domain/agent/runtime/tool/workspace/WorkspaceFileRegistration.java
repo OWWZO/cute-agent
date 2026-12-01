@@ -23,7 +23,7 @@ import java.util.Map;
 
 /**
  * 工作区文件 → 文件服务登记（不重复上传 content）。
- * 本地已写入 skilloutput/{sessionId}/... 后，只 register 元数据并返回 preview URL。
+ * 本地已写入 skilloutput/{fileScopeId}/... 后，只 register 元数据并返回 preview URL。
  * <p>
  * 本地文件统一走 {@link FileArtifactPort#materializeLocalFile}：共享卷部署走零拷贝 register，
  * 非共享部署由基础设施适配器改为二进制 upload，工具层不需要感知网络拓扑。
@@ -93,8 +93,7 @@ public final class WorkspaceFileRegistration {
             }
 
             long size = Files.size(absolutePath);
-            String requestId = StringUtils.defaultIfBlank(
-                    agentContext.getSessionId(), agentContext.getRequestId());
+            String requestId = agentContext.fileScopeId();
             FileRequest fileRequest = FileRequest.builder()
                     .requestId(requestId)
                     .fileName(uploadName)
@@ -150,9 +149,8 @@ public final class WorkspaceFileRegistration {
                                                       String commandLabel) {
         Map<String, Object> resultMap = new HashMap<>();
         resultMap.put("command", StringUtils.defaultIfBlank(commandLabel, "写入文件"));
-        resultMap.put("requestId", StringUtils.defaultIfBlank(
-                agentContext.getSessionId(), agentContext.getRequestId()));
-        resultMap.put("sessionId", agentContext.getSessionId());
+        resultMap.put("requestId", agentContext.fileScopeId());
+        resultMap.put("sessionId", agentContext.fileScopeId());
         resultMap.put("relativePath", uploadName);
         resultMap.put("fileListOnly", true);
         if (artifactSource != null) {

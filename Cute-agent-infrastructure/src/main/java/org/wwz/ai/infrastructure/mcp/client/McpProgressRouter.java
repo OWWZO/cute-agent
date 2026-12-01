@@ -19,10 +19,18 @@ public final class McpProgressRouter {
                                  String mcpId,
                                  String toolCallId,
                                  McpProgressListener listener) {
+        return register(token, mcpId, toolCallId, null, listener);
+    }
+
+    public Registration register(Object token,
+                                 String mcpId,
+                                 String toolCallId,
+                                 String toolItemId,
+                                 McpProgressListener listener) {
         if (token == null || listener == null) {
             return Registration.NOOP;
         }
-        Binding binding = new Binding(mcpId, toolCallId, listener);
+        Binding binding = new Binding(mcpId, toolCallId, toolItemId, listener);
         bindings.put(token, binding);
         return () -> bindings.remove(token, binding);
     }
@@ -43,7 +51,8 @@ public final class McpProgressRouter {
                     message,
                     progress,
                     total,
-                    null));
+                    null,
+                    binding.toolItemId()));
         } catch (RuntimeException ignored) {
             // 进度展示失败不能打断 MCP 工具执行。
         }
@@ -58,6 +67,6 @@ public final class McpProgressRouter {
         void close();
     }
 
-    private record Binding(String mcpId, String toolCallId, McpProgressListener listener) {
+    private record Binding(String mcpId, String toolCallId, String toolItemId, McpProgressListener listener) {
     }
 }

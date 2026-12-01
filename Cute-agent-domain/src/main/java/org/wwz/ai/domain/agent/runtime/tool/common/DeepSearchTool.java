@@ -299,7 +299,7 @@ public class DeepSearchTool implements BaseTool {
                             snapshotDeepSearchOutput(ctx, toolCallId, resultBuilder, "");
                             ctx.getPrinter().send(messageIdRef.get(), "deep_search", eventResponse, digitalEmployee, false);
                             FileRequest fileRequest = FileRequest.builder()
-                                    .requestId(ctx.getRequestId())
+                                    .requestId(ctx.fileScopeId())
                                     .fileName(searchResultFileName)
                                     .description("DeepSearch检索结果")
                                     .content(JSON.toJSONString(contentMap))
@@ -441,7 +441,7 @@ public class DeepSearchTool implements BaseTool {
         }
         String fileDesc = answer.substring(0, Math.min(answer.length(), cuteConfig.getDeepSearchToolFileDescTruncateLen())) + "...";
         FileRequest fileRequest = FileRequest.builder()
-                .requestId(ctx.getRequestId())
+                .requestId(ctx.fileScopeId())
                 .fileName(fileName)
                 .description(fileDesc)
                 .content(answer)

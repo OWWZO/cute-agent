@@ -1,93 +1,260 @@
 package org.wwz.ai.domain.agent.runtime.tool.access;
 
+import com.google.common.cache.Cache;
+import com.google.common.cache.CacheBuilder;
+
 import java.net.URI;
+import java.time.Clock;
+import java.util.Locale;
 import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.atomic.AtomicInteger;
-import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.ConcurrentMap;
 
 /**
- * run 级工具访问策略：限制同一 URL 的重复抓取，并在连续网络故障后打开断路。
+ * WebFetch 访问策略：按目标 Origin 隔离网络熔断。
  *
- * <p>目的是让 Agent 在网络基础设施故障时快速换路或收尾，而不是把预算消耗在
- * 同一代理错误的反复重试上。子 Agent 共享父实例。</p>
+ * <p>子 Agent 共享父实例，但每个 scheme://host:port 独立计数；一个站点故障时
+ * 不影响其他站点的抓取。</p>
  */
 public final class ToolAccessPolicy {
 
-    public static final int MAX_WEB_FETCH_ATTEMPTS_PER_URL = 2;
-    public static final int NETWORK_CIRCUIT_FAILURE_THRESHOLD = 2;
+    public static final int NETWORK_CIRCUIT_FAILURE_THRESHOLD = 3;
+    public static final long INITIAL_COOLDOWN_MILLIS = 30_000L;
+    public static final long MAX_COOLDOWN_MILLIS = 300_000L;
 
-    public record WebFetchDecision(boolean allowed,
-                                   int attempt,
-                                   String reason,
-                                   String hint) {
+    private static final int MAX_TRACKED_ORIGINS = 256;
+    private static final String LEGACY_ORIGIN = "legacy://run";
+
+    public enum CircuitState {
+        CLOSED,
+        OPEN,
+        HALF_OPEN
     }
 
-    private final Map<String, AtomicInteger> webFetchAttempts = new ConcurrentHashMap<>();
-    private final AtomicInteger consecutiveNetworkFailures = new AtomicInteger();
-    private final AtomicReference<String> webFetchCircuitReason = new AtomicReference<>();
+    public record WebFetchDecision(boolean allowed,
+                                   String reason,
+                                   String hint,
+                                   String origin,
+                                   CircuitState circuitState,
+                                   long retryAfterMs,
+                                   boolean retryable) {
+    }
+
+    public record CircuitSnapshot(String origin,
+                                  CircuitState circuitState,
+                                  int consecutiveFailures,
+                                  long retryAfterMs) {
+    }
+
+    private final Cache<String, OriginState> origins = CacheBuilder.newBuilder()
+            .maximumSize(MAX_TRACKED_ORIGINS)
+            .build();
+    private final Clock clock;
+
+    public ToolAccessPolicy() {
+        this(Clock.systemUTC());
+    }
+
+    public ToolAccessPolicy(Clock clock) {
+        this.clock = clock;
+    }
 
     public WebFetchDecision beforeWebFetch(String url) {
-        String circuit = webFetchCircuitReason.get();
-        if (circuit != null) {
-            AtomicInteger counter = webFetchAttempts.get(normalizeUrl(url));
-            return new WebFetchDecision(
-                    false,
-                    counter == null ? 0 : counter.get(),
-                    "network_circuit_open",
-                    "WebFetch 网络链路已连续失败，禁止继续抓网页。请停止外联，改用本地工作区信息或基于已有证据收尾。"
+        String origin = originOf(url);
+        if (origin.isEmpty()) {
+            return allowed(origin, CircuitState.CLOSED);
+        }
+        OriginState state = state(origin);
+        synchronized (state) {
+            long now = clock.millis();
+            if (state.circuitState == CircuitState.OPEN) {
+                if (now < state.openUntilMillis) {
+                    return denied(
+                            origin,
+                            CircuitState.OPEN,
+                            "origin_circuit_open",
+                            "该站点最近连续抓取失败，暂时停止访问该站点。请改用本地工作区信息、换信息源或稍后再试。",
+                            state.openUntilMillis - now,
+                            false
+                    );
+                }
+                state.circuitState = CircuitState.HALF_OPEN;
+                state.probeInFlight = true;
+                return allowed(origin, CircuitState.HALF_OPEN);
+            }
+            if (state.circuitState == CircuitState.HALF_OPEN) {
+                if (state.probeInFlight) {
+                    return denied(
+                            origin,
+                            CircuitState.HALF_OPEN,
+                            "origin_probe_in_progress",
+                            "同一站点正在进行一次恢复探测，请稍后再试或换信息源。",
+                            0L,
+                            false
+                    );
+                }
+                state.probeInFlight = true;
+                return allowed(origin, CircuitState.HALF_OPEN);
+            }
+            return allowed(origin, CircuitState.CLOSED);
+        }
+    }
+
+    public void recordWebFetchSuccess(String url) {
+        reset(originOf(url));
+    }
+
+    public void recordWebFetchFailure(String url, boolean networkFailure) {
+        recordFailure(originOf(url), networkFailure);
+    }
+
+    public CircuitSnapshot snapshot(String url) {
+        String origin = originOf(url);
+        OriginState state = origins.getIfPresent(origin);
+        if (state == null) {
+            return new CircuitSnapshot(origin, CircuitState.CLOSED, 0, 0L);
+        }
+        synchronized (state) {
+            long retryAfterMs = state.circuitState == CircuitState.OPEN
+                    ? Math.max(0L, state.openUntilMillis - clock.millis())
+                    : 0L;
+            return new CircuitSnapshot(
+                    origin,
+                    state.circuitState,
+                    state.consecutiveFailures,
+                    retryAfterMs
             );
         }
-        String key = normalizeUrl(url);
-        AtomicInteger counter = webFetchAttempts.computeIfAbsent(key, ignored -> new AtomicInteger());
-        int attempt = counter.incrementAndGet();
-        if (attempt > MAX_WEB_FETCH_ATTEMPTS_PER_URL) {
-            return new WebFetchDecision(
-                    false,
-                    attempt,
-                    "url_attempt_limit",
-                    "同一 URL 已达到抓取上限。不要重复抓这个地址；请换信息源或输出最终答案。"
-            );
-        }
-        return new WebFetchDecision(true, attempt, null, null);
+    }
+
+    public boolean isWebFetchCircuitOpen(String url) {
+        return snapshot(url).circuitState() == CircuitState.OPEN;
+    }
+
+    public int getConsecutiveNetworkFailures(String url) {
+        return snapshot(url).consecutiveFailures();
     }
 
     public void recordWebFetchSuccess() {
-        consecutiveNetworkFailures.set(0);
-        webFetchCircuitReason.set(null);
+        origins.invalidateAll();
     }
 
     public void recordWebFetchFailure(boolean networkFailure) {
-        if (!networkFailure) {
-            consecutiveNetworkFailures.set(0);
-            return;
-        }
-        int failures = consecutiveNetworkFailures.incrementAndGet();
-        if (failures >= NETWORK_CIRCUIT_FAILURE_THRESHOLD) {
-            webFetchCircuitReason.compareAndSet(null, "network_transport");
-        }
+        recordFailure(LEGACY_ORIGIN, networkFailure);
     }
 
     public boolean isWebFetchCircuitOpen() {
-        return webFetchCircuitReason.get() != null;
+        return origins.asMap().values().stream()
+                .anyMatch(state -> {
+                    synchronized (state) {
+                        return state.circuitState == CircuitState.OPEN;
+                    }
+                });
     }
 
     public int getConsecutiveNetworkFailures() {
-        return consecutiveNetworkFailures.get();
+        return origins.asMap().values().stream()
+                .mapToInt(state -> {
+                    synchronized (state) {
+                        return state.consecutiveFailures;
+                    }
+                })
+                .max()
+                .orElse(0);
     }
 
-    private static String normalizeUrl(String url) {
+    public static String originOf(String url) {
         String value = url == null ? "" : url.trim();
         try {
             URI uri = URI.create(value);
-            String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase();
-            String host = uri.getHost() == null ? "" : uri.getHost().toLowerCase();
-            String path = uri.getPath() == null ? "" : uri.getPath();
-            String query = uri.getQuery() == null ? "" : "?" + uri.getQuery();
+            String scheme = uri.getScheme() == null
+                    ? ""
+                    : uri.getScheme().toLowerCase(Locale.ROOT);
+            String host = uri.getHost() == null
+                    ? ""
+                    : uri.getHost().toLowerCase(Locale.ROOT);
+            if (!"http".equals(scheme) && !"https".equals(scheme) || host.isEmpty()) {
+                return "";
+            }
             String port = uri.getPort() >= 0 ? ":" + uri.getPort() : "";
-            return scheme + "://" + host + port + path + query;
+            return scheme + "://" + host + port;
         } catch (Exception ignored) {
-            return value;
+            return "";
         }
+    }
+
+    private OriginState state(String origin) {
+        ConcurrentMap<String, OriginState> map = origins.asMap();
+        return map.computeIfAbsent(origin, ignored -> new OriginState());
+    }
+
+    private void reset(String origin) {
+        if (origin.isEmpty()) {
+            return;
+        }
+        OriginState state = origins.getIfPresent(origin);
+        if (state == null) {
+            return;
+        }
+        synchronized (state) {
+            resetState(state);
+        }
+    }
+
+    private void recordFailure(String origin, boolean networkFailure) {
+        if (origin.isEmpty()) {
+            return;
+        }
+        OriginState state = state(origin);
+        synchronized (state) {
+            if (!networkFailure) {
+                resetState(state);
+                return;
+            }
+            state.consecutiveFailures++;
+            if (state.circuitState == CircuitState.HALF_OPEN
+                    || state.consecutiveFailures >= NETWORK_CIRCUIT_FAILURE_THRESHOLD) {
+                open(state);
+            }
+        }
+    }
+
+    private void open(OriginState state) {
+        long cooldown = Math.min(
+                MAX_COOLDOWN_MILLIS,
+                INITIAL_COOLDOWN_MILLIS << Math.min(state.cooldownRound, 4)
+        );
+        state.circuitState = CircuitState.OPEN;
+        state.probeInFlight = false;
+        state.openUntilMillis = clock.millis() + cooldown;
+        state.cooldownRound++;
+    }
+
+    private static void resetState(OriginState state) {
+        state.circuitState = CircuitState.CLOSED;
+        state.consecutiveFailures = 0;
+        state.cooldownRound = 0;
+        state.openUntilMillis = 0L;
+        state.probeInFlight = false;
+    }
+
+    private static WebFetchDecision allowed(String origin, CircuitState circuitState) {
+        return new WebFetchDecision(true, null, null, origin, circuitState, 0L, true);
+    }
+
+    private static WebFetchDecision denied(String origin,
+                                           CircuitState circuitState,
+                                           String reason,
+                                           String hint,
+                                           long retryAfterMs,
+                                           boolean retryable) {
+        return new WebFetchDecision(false, reason, hint, origin, circuitState, retryAfterMs, retryable);
+    }
+
+    private static final class OriginState {
+        private CircuitState circuitState = CircuitState.CLOSED;
+        private int consecutiveFailures;
+        private int cooldownRound;
+        private long openUntilMillis;
+        private boolean probeInFlight;
     }
 }

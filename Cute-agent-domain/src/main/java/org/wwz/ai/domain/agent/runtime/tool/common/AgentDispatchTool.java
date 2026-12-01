@@ -51,6 +51,9 @@ public class AgentDispatchTool implements BaseTool {
         StringBuilder sb = new StringBuilder();
         sb.append("派发一个新的子 Agent 执行独立任务。")
                 .append("默认阻塞等待完成后返回精简报告；run_in_background=true 时立即返回 agentId。")
+                .append("同轮并行派发时，请直接在同一次回复中调用多个 Agent；每个 Agent 只负责一个边界清晰、可独立交付的子任务。")
+                .append("单个父 Agent 最多同时保留 5 个直接子节点；超过上限的调用会被拒绝。")
+                .append("回执 status=rejected 表示没有创建子 Agent，不能续跑；请等待已有子 Agent 结束后重新派发。")
                 .append("后台运行中：完成结果自动回传；TaskStop 取消、SendMessage 中途指导。")
                 .append("已结束/失败/停止的子 Agent 用 SendMessage(to=agentId, message=…) 后台唤醒，不要用本工具续跑。")
                 .append("新任务：子 Agent 从零上下文开始，请在 prompt 中写全背景与交付要求。")
@@ -90,7 +93,14 @@ public class AgentDispatchTool implements BaseTool {
         Map<String, Object> prompt = new LinkedHashMap<>();
         prompt.put("type", "string");
         prompt.put("description",
-                "交给子 Agent 的任务说明。须写全背景与交付要求；本工具只创建新实例");
+                "交给子 Agent 的任务说明。须写全背景与交付要求；本工具只创建新实例。\n"
+                        + "如果子 Agent 会写入工作区文件，prompt 开头必须写明：\n"
+                        + "1. 工作目录：本次子 Agent 负责的目录或文件\n"
+                        + "2. 只读目录：哪些目录只能读不能写\n"
+                        + "3. 交付文件：最终必须写到哪个路径\n"
+                        + "4. 禁止事项：不要删除、覆盖、同步或修改其它 Agent 负责的目录\n"
+                        + "并发派发多个子 Agent 时，必须给它们分配互不重叠的写入路径。\n"
+                        + "如果无法分配，就不要并发派发写文件的子 Agent。");
 
         Map<String, Object> subagentType = new LinkedHashMap<>();
         subagentType.put("type", "string");

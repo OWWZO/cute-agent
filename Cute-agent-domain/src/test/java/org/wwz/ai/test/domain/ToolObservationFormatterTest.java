@@ -568,6 +568,8 @@ public class ToolObservationFormatterTest {
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("ok", Boolean.TRUE);
         data.put("status", "completed");
+        data.put("agentCreated", Boolean.TRUE);
+        data.put("resumable", Boolean.TRUE);
         data.put("agentId", "b968e75b");
         data.put("content", "done");
         data.put("agentType", "code-executor");
@@ -590,6 +592,7 @@ public class ToolObservationFormatterTest {
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("ok", Boolean.TRUE);
         data.put("status", "completed");
+        data.put("agentCreated", Boolean.TRUE);
         data.put("agentId", "a1");
         data.put("content", "");
 
@@ -602,8 +605,11 @@ public class ToolObservationFormatterTest {
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("ok", Boolean.TRUE);
         data.put("status", "running");
+        data.put("agentCreated", Boolean.TRUE);
+        data.put("resumable", Boolean.TRUE);
         data.put("agentId", "bg-1");
         data.put("content", "");
+        data.put("message", "后台子 Agent 已启动。任务完成结果会自动回传主 Agent。");
         data.put("run_in_background", Boolean.TRUE);
 
         String projected = ToolObservationFormatter.format("Agent", data);
@@ -611,6 +617,41 @@ public class ToolObservationFormatterTest {
         Assert.assertEquals(1, countOccurrences(projected, "agentId: bg-1"));
         Assert.assertTrue(projected.contains("run_in_background: true"));
         Assert.assertTrue(projected.contains("status: running"));
+        Assert.assertTrue(projected.startsWith("后台子 Agent 已启动"));
+        Assert.assertFalse(projected.contains("Subagent completed but returned no output"));
+    }
+
+    @Test
+    public void agentRunningWithoutMessageDoesNotClaimCompleted() {
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("ok", Boolean.TRUE);
+        data.put("status", "running");
+        data.put("agentCreated", Boolean.TRUE);
+        data.put("agentId", "bg-2");
+        data.put("content", "");
+
+        String projected = ToolObservationFormatter.format("Agent", data);
+
+        Assert.assertFalse(projected.contains("Subagent completed but returned no output"));
+        Assert.assertTrue(projected.contains("Subagent is still running"));
+        Assert.assertTrue(projected.contains("status: running"));
+    }
+
+    @Test
+    public void rejectedAgentDoesNotCreateSendMessageHintFromCandidateId() {
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("ok", Boolean.FALSE);
+        data.put("status", "rejected");
+        data.put("agentCreated", Boolean.FALSE);
+        data.put("resumable", Boolean.FALSE);
+        data.put("agentId", "candidate-only");
+        data.put("errorMsg", "单个 Agent 的直接子节点已达上限 5");
+
+        String projected = ToolObservationFormatter.format("Agent", data);
+
+        Assert.assertFalse(projected.contains("agentId: candidate-only"));
+        Assert.assertFalse(projected.contains("SendMessage with to"));
+        Assert.assertTrue(projected.contains("直接子节点"));
     }
 
     @Test
@@ -624,6 +665,22 @@ public class ToolObservationFormatterTest {
 
         Assert.assertTrue(projected.contains("Error: resume_agent_id removed"));
         Assert.assertTrue(projected.contains("hint: SendMessage"));
+    }
+
+    @Test
+    public void createdAgentWithoutResumeCapabilityDoesNotGetResumeHint() {
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("ok", Boolean.FALSE);
+        data.put("status", "failed");
+        data.put("agentCreated", Boolean.TRUE);
+        data.put("resumable", Boolean.FALSE);
+        data.put("agentId", "real-agent");
+        data.put("errorMsg", "工作记忆未落库");
+
+        String projected = ToolObservationFormatter.format("Agent", data);
+
+        Assert.assertFalse(projected.contains("agentId: real-agent"));
+        Assert.assertFalse(projected.contains("SendMessage with to"));
     }
 
     @Test

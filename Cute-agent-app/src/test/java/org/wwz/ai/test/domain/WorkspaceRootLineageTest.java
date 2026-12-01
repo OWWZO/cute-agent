@@ -116,4 +116,11 @@ public class WorkspaceRootLineageTest {
                 .endsWith(Path.of("skilloutput", "sub_agent-3")));
         Assert.assertTrue(WorkspacePaths.resolveRepoRoot().toFile().isDirectory());
     }
+
+    @Test
+    public void workspaceRootInfersRootScopeForChildSession() {
+        String root = WorkspacePaths.skillOutputSessionRoot("session-root").toString();
+
+        Assert.assertEquals("session-root", WorkspacePaths.fileScopeIdFromWorkspaceRoot(root));
+    }
 }

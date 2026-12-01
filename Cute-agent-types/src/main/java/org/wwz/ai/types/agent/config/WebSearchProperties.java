@@ -5,9 +5,9 @@ import lombok.Data;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 /**
- * WebSearch 四家搜索提供方配置（{@code autobots.autoagent.web-search.*}）。
+ * WebSearch 搜索提供方配置（{@code autobots.autoagent.web-search.*}）。
  *
- * <p>从 {@code CuteConfig} 拆出：这 13 个字段只有 {@code WebSearchTool} 一个消费方，
+ * <p>从 {@code CuteConfig} 拆出：这些搜索配置字段只有 {@code WebSearchTool} 一个消费方，
  * 与 Agent 执行编排无耦合，混在共享配置里纯粹放大 CuteConfig 的面。</p>
  *
  * <p>放在 types 层而非 app：{@code WebSearchTool} 是 domain 的 BaseTool，
@@ -28,8 +28,9 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 public class WebSearchProperties {
 
     /**
-     * WebSearch 模式：auto | gpt | grok | exa | tavily | brave | disabled。
-     * auto 时优先 Grok/xAI 原生搜索，其次 GPT/OpenAI Responses API、Exa、Tavily、Brave。
+     * WebSearch 模式：auto | gpt | grok | exa | anysearch | langsearch | diffbot | firecrawl | tavily | tavily-keyless | brave | ddgs | exa-mcp | parallel-mcp | firecrawl-public | disabled。
+     * auto 时按 Exa、Tavily、Firecrawl、AnySearch、LangSearch、Diffbot 顺序尝试有 Key 后端，
+     * 再尝试 Tavily Keyless、DDGS、Exa MCP、Parallel MCP，最后回退 Brave/Grok/GPT。
      */
     @Builder.Default
     private String mode = "auto";
@@ -67,7 +68,54 @@ public class WebSearchProperties {
     private String exaSearchUrl = "https://api.exa.ai/search";
 
     @Builder.Default
+    private String anysearchApiKey = "";
+
+    @Builder.Default
+    private String anysearchSearchUrl = "https://api.anysearch.com/v1/search";
+
+    @Builder.Default
+    private String langsearchApiKey = "";
+
+    @Builder.Default
+    private String langsearchSearchUrl = "https://api.langsearch.com/v1/web-search";
+
+    @Builder.Default
+    private String diffbotApiKey = "";
+
+    @Builder.Default
+    private String diffbotSearchUrl = "https://llm.diffbot.com/api/v1/web_search";
+
+    @Builder.Default
+    private String firecrawlApiKey = "";
+
+    @Builder.Default
+    private String firecrawlSearchUrl = "https://api.firecrawl.dev/v2/search";
+
+    @Builder.Default
     private String tavilyApiKey = "";
+
+    @Builder.Default
+    private String tavilySearchUrl = "https://api.tavily.com/search";
+
+    /** Tavily 官方匿名 keyless 层；需要 X-Tavily-Access-Mode: keyless，受匿名限流约束。 */
+    @Builder.Default
+    private boolean tavilyKeylessEnabled = true;
+
+    /** 无 Key 后端总开关；关闭后只使用配置了 Key 的 provider 和 Grok/GPT。 */
+    @Builder.Default
+    private boolean keylessFallbackEnabled = true;
+
+    @Builder.Default
+    private String ddgsSearchUrl = "";
+
+    @Builder.Default
+    private String exaMcpUrl = "https://mcp.exa.ai/mcp";
+
+    @Builder.Default
+    private String parallelMcpUrl = "https://search.parallel.ai/mcp";
+
+    @Builder.Default
+    private String firecrawlMcpUrl = "https://mcp.firecrawl.dev/v2/mcp";
 
     @Builder.Default
     private String braveApiKey = "";

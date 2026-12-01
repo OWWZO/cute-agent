@@ -13,5 +13,6 @@ public class ToolArtifactSource {
     String sessionId;
     String requestId;
     String toolCallId;
+    String toolItemId;
     String toolName;
 }

@@ -65,6 +65,17 @@ public interface McpToolExecutor {
         return callTool(mcpId, toolName, args, toolCallId, progressListener);
     }
 
+    /** 带 Responses itemId 的调用入口，保证 MCP progress 与同一张工具卡归并。 */
+    default String callTool(String mcpId,
+                            String toolName,
+                            Object args,
+                            String toolCallId,
+                            String toolItemId,
+                            McpProgressListener progressListener,
+                            AgentContext context) {
+        return callTool(mcpId, toolName, args, toolCallId, progressListener, context);
+    }
+
     void reload();
 
     /** 当前全局启用 MCP 工具发现的兼容别名。 */
@@ -119,6 +130,22 @@ public interface McpToolExecutor {
                 ? toolInfo.getServerKey()
                 : toolInfo.getMcpId();
         return callTool(mcpId, toolInfo.resolveWireName(), args, toolCallId,
+                progressListener == null ? McpProgressListener.NOOP : progressListener, context);
+    }
+
+    default String callTool(McpToolInfo toolInfo,
+                            Object args,
+                            String toolCallId,
+                            String toolItemId,
+                            McpProgressListener progressListener,
+                            AgentContext context) {
+        if (toolInfo == null || toolInfo.getName() == null || toolInfo.getName().isBlank()) {
+            return "ToolUnknown Error.";
+        }
+        String mcpId = toolInfo.getMcpId() == null || toolInfo.getMcpId().isBlank()
+                ? toolInfo.getServerKey()
+                : toolInfo.getMcpId();
+        return callTool(mcpId, toolInfo.resolveWireName(), args, toolCallId, toolItemId,
                 progressListener == null ? McpProgressListener.NOOP : progressListener, context);
     }
 

@@ -72,7 +72,7 @@ public class ImageGenerationTool implements BaseTool {
             ToolArtifactSource artifactSource = context.requireCurrentToolArtifactSource(getName());
             ImageGenerationExecutionResult result = context.requireRuntimeDependencies().requireImageGenerationExecutionKernel().execute(ImageGenerationExecuteCommand.builder()
                     // 图片产物目录按 session 归档，和其他工具保持一致，便于会话内统一查看文件。
-                    .requestId(context.getSessionId())
+                    .requestId(context.fileScopeId())
                     .prompt(prompt)
                     .mode(StringUtils.isBlank(mode) ? null : mode)
                     .fileNames(fileNames)

@@ -51,6 +51,7 @@ public class BashTool implements BaseTool {
                 + "与 code_execution 相同 CODE_SANDBOX_BACKEND：local 或 e2b）。"
                 + "cwd 为当前会话工作区，命令路径使用该目录下的相对路径；skills/ 位于该目录下。"
                 + "命令示例：python skills/<name>/scripts/xxx.py。"
+                + "抓取 HTTP 时使用 curl -fSL --show-error，并检查 %{http_code}；不要直接把未校验的响应交给 JSON 解析。"
                 + "沙箱内对 skills/** 的修改会回写全局 skill 库（注册表本轮不刷新）。"
                 + "不要使用宿主绝对路径。"
                 + "默认超时 " + defaultSec + "s，上限 " + maxSec + "s。"
@@ -105,9 +106,9 @@ public class BashTool implements BaseTool {
                 return ToolResultPayload.failureFrom(e.getMessage(), null);
             }
 
-            String sessionId = StringUtils.defaultIfBlank(context.getSessionId(), context.getRequestId());
+            String fileScopeId = context.fileScopeId();
             String workspaceRoot = WorkspacePaths.resolveSandboxRoot(
-                    context.getWorkspaceRoot(), sessionId).toString();
+                    context.getWorkspaceRoot(), fileScopeId).toString();
             String skillLibraryRoot = null;
             if (skillVirtualPaths != null && skillVirtualPaths.isEnabled()) {
                 try {
@@ -122,8 +123,8 @@ public class BashTool implements BaseTool {
                 return ToolResultPayload.failureFrom("缺少用户身份，无法执行命令", null);
             }
             Map<String, Object> request = new LinkedHashMap<>();
-            request.put("requestId", sessionId);
-            request.put("sessionId", sessionId);
+            request.put("requestId", fileScopeId);
+            request.put("sessionId", fileScopeId);
             request.put("ownerKey", ownerKey);
             request.put("command", command);
             request.put("workspaceRoot", workspaceRoot);
@@ -262,8 +263,8 @@ public class BashTool implements BaseTool {
                 if (!eventFileInfo.isEmpty() && context.getPrinter() != null) {
                     Map<String, Object> event = new LinkedHashMap<>();
                     event.put("command", "bash 执行产物");
-                    event.put("requestId", sessionId);
-                    event.put("sessionId", sessionId);
+                    event.put("requestId", fileScopeId);
+                    event.put("sessionId", fileScopeId);
                     if (artifactSource != null) {
                         event.put("toolCallId", artifactSource.getToolCallId());
                         event.put("toolName", artifactSource.getToolName());

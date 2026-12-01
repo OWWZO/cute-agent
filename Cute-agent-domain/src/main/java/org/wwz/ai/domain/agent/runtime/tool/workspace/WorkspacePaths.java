@@ -63,6 +63,23 @@ public final class WorkspacePaths {
         return skillOutputSessionRoot(sessionId);
     }
 
+    /**
+     * 从共享工作区路径反推文件作用域。父子共享 skilloutput/{rootSession}/，
+     * 子会话上下文缺 rootSessionId 时仍可按实际工作区找到同一 scope。
+     */
+    public static String fileScopeIdFromWorkspaceRoot(String workspaceRoot) {
+        if (workspaceRoot == null || workspaceRoot.isBlank()) {
+            return null;
+        }
+        Path root = Path.of(workspaceRoot.trim()).toAbsolutePath().normalize();
+        for (int index = 0; index < root.getNameCount() - 1; index++) {
+            if ("skilloutput".equalsIgnoreCase(root.getName(index).toString())) {
+                return root.getName(index + 1).toString();
+            }
+        }
+        return null;
+    }
+
     private static boolean isMonorepoRoot(Path path) {
         return path != null
                 && Files.isDirectory(path)
