@@ -642,6 +642,84 @@ def test_acquire_only_extends_sandbox_timeout(tmp_path):
         manager.shutdown()
 
 
+def test_timeout_floor_survives_subsequent_upserts(tmp_path):
+    clock = [100.0]
+    sandbox = _FakeSandbox()
+    manager = _make_manager(tmp_path / "sandbox.db", sandbox, clock)
+    try:
+        manager.release(manager.acquire("user:one", timeout_sec=1200).owner_key)
+        floor = manager._timeout_floor("user:one")
+        assert floor > 0
+
+        # 后续短命令会反复 upsert；已提升的 timeout floor 不能被 NULL/默认值覆盖。
+        for _ in range(3):
+            clock[0] += 1
+            manager.release(manager.acquire("user:one", timeout_sec=60).owner_key)
+
+        assert manager._timeout_floor("user:one") == floor
+    finally:
+        manager.shutdown()
+
+
+def test_startup_scan_keeps_unexpired_foreign_lease(tmp_path):
+    db_path = tmp_path / "sandbox.db"
+    clock = [100.0]
+    sandbox = _FakeSandbox()
+    manager = _make_manager(db_path, sandbox, clock)
+    try:
+        manager.acquire("user:one")
+        with sqlite3.connect(db_path) as connection:
+            connection.execute(
+                """
+                UPDATE e2b_user_sandbox
+                SET lease_owner = ?, lease_expires_at = ?, updated_at = ?
+                WHERE owner_key = ?
+                """,
+                ("other-live-instance", clock[0] + 60, clock[0], "user:one"),
+            )
+
+        manager.recover_on_startup()
+
+        with sqlite3.connect(db_path) as connection:
+            row = connection.execute(
+                "SELECT state, in_flight FROM e2b_user_sandbox WHERE owner_key = ?",
+                ("user:one",),
+            ).fetchone()
+        assert row == ("RUNNING", 1)
+        assert sandbox.pause_calls == []
+    finally:
+        manager.shutdown()
+
+
+def test_startup_scan_reclaims_expired_foreign_lease(tmp_path):
+    db_path = tmp_path / "sandbox.db"
+    clock = [100.0]
+    sandbox = _FakeSandbox()
+    manager = _make_manager(db_path, sandbox, clock)
+    try:
+        manager.acquire("user:one")
+        with sqlite3.connect(db_path) as connection:
+            connection.execute(
+                """
+                UPDATE e2b_user_sandbox
+                SET lease_owner = ?, lease_expires_at = ?
+                WHERE owner_key = ?
+                """,
+                ("dead-instance", clock[0] - 1, "user:one"),
+            )
+
+        manager.recover_on_startup()
+
+        with sqlite3.connect(db_path) as connection:
+            row = connection.execute(
+                "SELECT in_flight FROM e2b_user_sandbox WHERE owner_key = ?",
+                ("user:one",),
+            ).fetchone()
+        assert row == (0,)
+    finally:
+        manager.shutdown()
+
+
 def test_hold_expiry_waits_for_in_flight_then_pauses_immediately(tmp_path):
     db_path = tmp_path / "sandbox.db"
     clock = [100.0]

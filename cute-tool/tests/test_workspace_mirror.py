@@ -89,6 +89,109 @@ def _mirror(workspace: Path, sandbox: _FakeSandbox, generation=1):
     )
 
 
+def test_scope_change_skips_delete_sync(tmp_path):
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    target = workspace / "shared.md"
+    target.write_text("shared", encoding="utf-8")
+    sandbox = _FakeSandbox()
+
+    root_mirror = SessionWorkspaceMirror(
+        sandbox,
+        workspace,
+        "session-root",
+        owner_key="user:test",
+        sandbox_id="sandbox-1",
+        generation=1,
+    )
+    root_mirror.reconcile()
+    sandbox.files.remove(f"/home/user/workspace/sessions/session-root/shared.md")
+
+    child_mirror = SessionWorkspaceMirror(
+        sandbox,
+        workspace,
+        "sub_child",
+        owner_key="user:test",
+        sandbox_id="sandbox-1",
+        generation=1,
+    )
+    result = child_mirror.reconcile()
+
+    assert result.deletion_sync_enabled is False
+    assert result.deleted_local == []
+    assert target.is_file()
+    assert any("scope changed" in warning for warning in result.warnings)
+
+
+def test_scope_change_does_not_reuse_old_baseline_for_missing_local_files(tmp_path):
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    sandbox = _FakeSandbox()
+
+    root_mirror = SessionWorkspaceMirror(
+        sandbox,
+        workspace,
+        "session-root",
+        owner_key="user:test",
+        sandbox_id="sandbox-1",
+        generation=1,
+    )
+    root_mirror.reconcile()
+    root_only = workspace / "root-only.txt"
+    root_only.write_text("root", encoding="utf-8")
+    root_mirror = _mirror(workspace, sandbox)
+    root_mirror.reconcile()
+    root_only.unlink()
+
+    child_mirror = SessionWorkspaceMirror(
+        sandbox,
+        workspace,
+        "sub_child",
+        owner_key="user:test",
+        sandbox_id="sandbox-1",
+        generation=1,
+    )
+    result = child_mirror.reconcile()
+
+    assert result.conflicts == []
+    assert "root-only.txt" not in result.uploaded
+    assert "root-only.txt" not in child_mirror.local_state()
+    assert f"/home/user/workspace/sessions/sub_child/root-only.txt" not in sandbox.files.store
+
+
+def test_manifest_without_scope_rebuilds_without_inferring_deletes(tmp_path):
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    target = workspace / "legacy.txt"
+    target.write_text("legacy", encoding="utf-8")
+    state_path = workspace / ".cute" / "e2b-sync.json"
+    state_path.parent.mkdir()
+    state_path.write_text(
+        json.dumps(
+            {
+                "version": 1,
+                "ownerKey": "user:test",
+                "sandboxId": "sandbox-1",
+                "generation": 1,
+                "local": {"legacy.txt": {"size": 6, "mtimeNs": 1}},
+                "remote": {"legacy.txt": {"size": 6, "mtimeNs": 1}},
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    result = _mirror(workspace, _FakeSandbox()).reconcile()
+
+    assert result.deleted_local == []
+    assert target.is_file()
+    state, usable, warning = load_sync_state(workspace)
+    assert usable
+    assert warning == ""
+    assert state.workspace_scope_id == "mirror-session"
+    assert "legacy.txt" in state.local
+    assert any("scope" in warning for warning in result.warnings)
+
+
 def test_remote_delete_removes_local_file(tmp_path):
     workspace = tmp_path / "workspace"
     workspace.mkdir()
@@ -197,7 +300,7 @@ def test_remote_write_with_concurrent_local_delete_keeps_deletion(tmp_path):
     assert not target.exists()
 
 
-def test_write_write_conflict_prefers_remote(tmp_path):
+def test_write_write_conflict_preserves_both_sides(tmp_path):
     workspace = tmp_path / "workspace"
     workspace.mkdir()
     target = workspace / "a.txt"
@@ -211,9 +314,10 @@ def test_write_write_conflict_prefers_remote(tmp_path):
     target.write_text("local-half", encoding="utf-8")
     result = mirror.apply_remote_changes(before)
 
-    assert result.conflicts == []
-    assert target.read_text(encoding="utf-8") == "remote-complete"
-    assert any("remote won" in warning for warning in result.warnings)
+    # 本地和远端同时修改时不允许任何一方自动覆盖；保留双方，交由上层显式处理。
+    assert result.error_code() == "WORKSPACE_WRITE_CONFLICT"
+    assert target.read_text(encoding="utf-8") == "local-half"
+    assert sandbox.files.read(f"{_REMOTE_ROOT}/a.txt") == b"remote-complete"
 
 
 def test_missing_manifest_does_not_push_local_over_remote(tmp_path):
@@ -393,3 +497,51 @@ def test_reconcile_does_not_rescan_workspace_repeatedly(tmp_path, monkeypatch):
     assert result.uploaded == []
     assert counts["local"] <= 2
     assert counts["remote"] <= 2
+
+
+def test_empty_remote_snapshot_does_not_delete_entire_local_baseline(tmp_path):
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    baseline_files = {
+        "AUTHORS": "authors",
+        "django/__init__.py": "VERSION = 1\n",
+        "tests/runtests.py": "def main():\n    return 0\n",
+    }
+    for rel, content in baseline_files.items():
+        target = workspace / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(content, encoding="utf-8")
+    sandbox = _FakeSandbox()
+    mirror = _mirror(workspace, sandbox)
+    mirror.reconcile()
+    before = mirror.snapshot_remote()
+    assert set(before) == set(baseline_files)
+
+    # 远端在一次执行后突然枚举为空：这可能是挂载/沙箱故障，不能据此推断
+    # 用户删除了整个 baseline。
+    sandbox.files.store.clear()
+    result = mirror.apply_remote_changes(before)
+
+    assert result.deleted_local == []
+    assert result.error_code() == "WORKSPACE_SYNC_FAILED"
+    for rel, content in baseline_files.items():
+        assert (workspace / rel).read_text(encoding="utf-8") == content
+
+
+def test_reconcile_fails_when_uploaded_baseline_is_not_visible_remotely(tmp_path):
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    target = workspace / "django" / "__init__.py"
+    target.parent.mkdir()
+    target.write_text("VERSION = 1\n", encoding="utf-8")
+    sandbox = _FakeSandbox()
+    # 上传接口返回成功，但远端快照仍为空：必须失败关闭，不能保存一份
+    # “本地有、远端空”的可信基线。
+    sandbox.files.write_files = lambda files, **kwargs: None
+    mirror = _mirror(workspace, sandbox)
+
+    with pytest.raises(WorkspaceSyncError) as excinfo:
+        mirror.reconcile()
+
+    assert excinfo.value.code == "WORKSPACE_SYNC_FAILED"
+    assert target.is_file()

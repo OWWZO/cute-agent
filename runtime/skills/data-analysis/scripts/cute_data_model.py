@@ -200,7 +200,7 @@ class SiblingGroupContainer(list):
 
     @classmethod
     @timer()
-    def constract_from_data_model(cls, data_model: DataModel) -> "SiblingGroupContainer":
+    def construct_from_data_model(cls, data_model: DataModel) -> "SiblingGroupContainer":
         subspaces = []
         for c1 in data_model.columns:
             subspaces.append(SiblingGroup(data=data_model, breakdown=c1))
@@ -213,32 +213,4 @@ class SiblingGroupContainer(list):
                         column=c1, value=val)], breakdown=c2) for val in vals])
         return cls(subspaces)
 
-
-if __name__ == "__main__":
-    df = pd.DataFrame(
-        [
-            ["2010", "H", 40], ["2010", "T", 38], [
-                "2010", "F", 13], ["2010", "B", 20],
-            ["2011", "H", 35], ["2011", "T", 34], [
-                "2011", "F", 10], ["2011", "B", 18],
-            ["2012", "H", 36], ["2012", "T", 34], [
-                "2012", "F", 14], ["2012", "B", 20],
-            ["2013", "H", 43], ["2013", "T", 29], [
-                "2013", "F", 23], ["2013", "B", 17],
-            ["2014", "H", 58], ["2014", "T", 36], [
-                "2014", "F", 27], ["2014", "B", 19],
-        ],
-        columns=["Year", "Brand", "Sale"],
-    )
-    df["Year"] = pd.to_datetime(df.Year, format="%Y")
-    # df["Year"] = pd.to_numeric(df.Year, downcast="integer")
-
-    data_model = DataModel(
-        data=df,
-        measure=Measure(name="销售额", column="Sale", agg="sum", type="quantity"),
-    )
-
-    subspaces = SiblingGroupContainer.constract_from_data_model(
-        data_model=data_model)
-
-    subspaces[0].get_data()
+    constract_from_data_model = construct_from_data_model

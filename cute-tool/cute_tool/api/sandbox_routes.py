@@ -83,11 +83,19 @@ async def post_code_execution(body: CodeExecutionRequest):
 @router.post("/bash")
 async def post_bash(body: BashSandboxRequest):
     """会话沙箱 bash：runtime/skills 增量推送 → 执行 → skills 增量回写。"""
-    from cute_tool.tool.bash_sandbox import run_bash_sandbox
+    from cute_tool.tool.bash_sandbox import SandboxTimeoutError, run_bash_sandbox
 
     try:
         result = await run_bash_sandbox(body)
         return result.model_dump(by_alias=True)
+    except SandboxTimeoutError as exc:
+        logger.warning("[bash] request_id={} timeout: {}", body.request_id, exc)
+        return _error_response(
+            504,
+            str(exc),
+            error_code="SANDBOX_EXEC_TIMEOUT",
+            request_id=body.request_id,
+        )
     except Exception:
         logger.exception("[bash] request_id={} failed", body.request_id)
         return _error_response(500, "bash sandbox failed")

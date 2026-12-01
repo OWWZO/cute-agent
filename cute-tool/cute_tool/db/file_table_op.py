@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import List
 
 from fastapi import UploadFile
+from sqlalchemy import or_
 from sqlmodel import select
 
 from cute_tool.db.file_table import FileInfo
@@ -293,6 +294,53 @@ class FileInfoOp(object):
             state = select(FileInfo).where(FileInfo.request_id == request_id)
             result = await session.execute(state)
             return result.scalars().all()
+
+    @staticmethod
+    @timer()
+    async def find_by_request_id_and_filename_suffix(
+        request_id: str, suffix: str
+    ) -> List[FileInfo]:
+        """按 request + 文件名后缀查候选，最多返回 2 条用于判定歧义。
+
+        HTML 由 iframe 直接加载，子资源相对路径按 HTML 自身目录解析；当
+        `reports/report.html` 引用 `assets/x.png` 时，浏览器请求的是
+        `reports/assets/x.png`。这里只做「同会话、按路径后缀」的查找，
+        多个候选时由调用方返回 404，绝不猜文件。
+        """
+        if not request_id or not suffix:
+            return []
+        async with async_session_local() as session:
+            state = (
+                select(FileInfo)
+                .where(
+                    FileInfo.request_id == request_id,
+                    or_(
+                        FileInfo.filename == suffix,
+                        FileInfo.filename.endswith(
+                            "/" + suffix, autoescape=True
+                        ),
+                    ),
+                )
+                .limit(2)
+            )
+            result = await session.execute(state)
+            return list(result.scalars().all())
+
+    @staticmethod
+    @timer()
+    async def get_by_request_id_and_filename(
+        request_id: str, filename: str
+    ) -> FileInfo:
+        """按 request + 精确相对路径查一条；后缀回退前先用它确认根路径。"""
+        if not request_id or not filename:
+            return None
+        async with async_session_local() as session:
+            state = select(FileInfo).where(
+                FileInfo.request_id == request_id,
+                FileInfo.filename == filename,
+            )
+            result = await session.execute(state)
+            return result.scalars().first()
 
 
 def get_file_preview_url(file_id: str, file_name: str):

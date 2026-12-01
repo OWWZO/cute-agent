@@ -9,6 +9,7 @@ bash 与 code_execution 共用同一套解析/推送逻辑：
 from __future__ import annotations
 
 import re
+import os
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Set, Tuple
 
@@ -40,6 +41,23 @@ _SKILL_PATH_RE = re.compile(
     r"(?:^|[^\w.-])(?:\./)?skills[/\\]+([A-Za-z0-9._-]+)",
     re.IGNORECASE,
 )
+
+
+def resolve_configured_skill_root(requested: str | Path | None) -> Optional[Path]:
+    """Resolve the server-owned skill root; never trust a request-only path."""
+    if requested is None or not str(requested).strip():
+        return None
+    candidate = Path(str(requested).strip()).expanduser().resolve()
+    configured = []
+    for name in ("SKILL_LIBRARY_ROOT", "SKILL_DIR"):
+        value = (os.getenv(name) or "").strip()
+        if value:
+            configured.append(Path(value).expanduser().resolve())
+    repo_default = Path(__file__).resolve().parents[2].parent / "runtime" / "skills"
+    configured.append(repo_default.resolve())
+    if not any(candidate == root for root in configured):
+        raise ValueError("skillLibraryRoot must match a server-configured skill root")
+    return candidate
 
 
 def referenced_skill_names(source: str) -> List[str]:

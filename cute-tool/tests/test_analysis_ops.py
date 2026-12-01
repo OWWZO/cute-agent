@@ -6,6 +6,8 @@ from pathlib import Path
 import pandas as pd
 
 from cute_tool.tool.analysis_component.analysis_ops import analyze, transform_data
+from cute_tool.tool.analysis_component.data_model import DataModel, Measure
+from cute_tool.tool.analysis_component.data_model import SiblingGroupContainer
 
 _SKILL_SCRIPTS = (
     Path(__file__).resolve().parents[2]
@@ -14,6 +16,17 @@ _SKILL_SCRIPTS = (
     / "data-analysis"
     / "scripts"
 )
+_COMPONENT_SCRIPTS = (
+    Path(__file__).resolve().parents[1]
+    / "cute_tool"
+    / "tool"
+    / "analysis_component"
+)
+
+_SKILL_ONLY_IMPORTS = {
+    "from cute_data_model import": "from cute_tool.tool.analysis_component.data_model import",
+    "from cute_insights import": "from cute_tool.tool.analysis_component.insights import",
+}
 
 
 class AnalysisOpsTest(unittest.TestCase):
@@ -27,6 +40,14 @@ class AnalysisOpsTest(unittest.TestCase):
         self.assertEqual(["a", "b"], result["channel"].tolist())
         self.assertAlmostEqual(0.5, result["Rate(amount)"].iloc[0])
         self.assertAlmostEqual(0.5, result["Rate(amount)"].iloc[1])
+
+    def test_transform_rejects_unknown_measure_type(self):
+        df = pd.DataFrame({"channel": ["a", "b"], "amount": [1, 2]})
+
+        with self.assertRaises(ValueError) as ctx:
+            transform_data(df, "channel", "amount", "amount", "rate")
+
+        self.assertIn("measure_type", str(ctx.exception))
 
     def test_analyze_outstanding_last(self):
         df = pd.DataFrame(
@@ -71,6 +92,34 @@ class AnalysisOpsTest(unittest.TestCase):
 
 
 class DataAnalysisSkillTest(unittest.TestCase):
+    def test_legacy_typo_alias_still_works(self):
+        df = pd.DataFrame({"channel": ["a", "a", "b"], "amount": [1, 2, 3]})
+        data_model = DataModel(
+            data=df,
+            measure=Measure(name="amount", column="amount", agg="sum", type="quantity"),
+        )
+
+        groups = SiblingGroupContainer.constract_from_data_model(data_model=data_model)
+
+        self.assertTrue(groups)
+
+    def test_skill_scripts_match_component_source(self):
+        for name in ("data_model", "insights", "analysis_ops"):
+            with self.subTest(name=name):
+                component = (_COMPONENT_SCRIPTS / f"{name}.py").read_text(
+                    encoding="utf-8"
+                )
+                skill = (_SKILL_SCRIPTS / f"cute_{name}.py").read_text(
+                    encoding="utf-8"
+                )
+                for short, full in _SKILL_ONLY_IMPORTS.items():
+                    skill = skill.replace(short, full)
+
+                self.assertEqual(
+                    component.replace("\r\n", "\n").strip(),
+                    skill.replace("\r\n", "\n").strip(),
+                )
+
     def test_skill_scripts_are_importable(self):
         sys.path.insert(0, str(_SKILL_SCRIPTS))
         try:

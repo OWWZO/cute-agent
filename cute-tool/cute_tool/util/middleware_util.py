@@ -23,7 +23,6 @@ from starlette.requests import Request
 from starlette.responses import Response
 
 from cute_tool.model.context import RequestIdCtx
-from cute_tool.util.log_util import AsyncTimer
 
 
 class UnknownException(BaseHTTPMiddleware):
@@ -80,14 +79,32 @@ class RequestHandlerRoute(APIRoute):
 
 
 class HTTPProcessTimeMiddleware(BaseHTTPMiddleware):
-    """每个请求生成 UUID 作为 request_id，并在响应头返回 X-Process-Time(ms)。"""
+    """每个请求生成 UUID 作为 request_id，并在响应头返回 X-Process-Time(ms)。
+
+    进入/离开各打一条 info 日志：只靠阶段日志无法区分「请求还没到」和
+    「请求到了但一直没被处理」，到达时刻必须自己留痕。
+    """
 
     async def dispatch(self, request, call_next):
         # request_id 在进入业务链路前建立，使路由日志、异常日志和下游工具共享同一关联标识。
         RequestIdCtx.request_id = str(uuid.uuid4())
-        async with AsyncTimer(key=f"{request.method} {request.url.path}") as t:
-            response = await call_next(request)
-            # 计时必须包住 call_next，响应头在拿到下游响应后写入，确保记录完整请求耗时。
-            process_time = int((time.time() - t.start_time) * 1000)
-            response.headers["X-Process-Time"] = str(process_time)
+        started = time.time()
+        logger.info(
+            "[http] recv {} {} request_id={}",
+            request.method,
+            request.url.path,
+            RequestIdCtx.request_id,
+        )
+        response = await call_next(request)
+        # 计时必须包住 call_next，响应头在拿到下游响应后写入，确保记录完整请求耗时。
+        process_time = int((time.time() - started) * 1000)
+        response.headers["X-Process-Time"] = str(process_time)
+        logger.info(
+            "[http] done {} {} request_id={} status={} elapsed_ms={}",
+            request.method,
+            request.url.path,
+            RequestIdCtx.request_id,
+            response.status_code,
+            process_time,
+        )
         return response

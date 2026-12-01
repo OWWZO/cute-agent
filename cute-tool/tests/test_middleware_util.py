@@ -5,7 +5,7 @@ from unittest.mock import patch
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from cute_tool.util.middleware_util import UnknownException
+from cute_tool.util.middleware_util import HTTPProcessTimeMiddleware, UnknownException
 
 
 class UnknownExceptionTest(unittest.TestCase):
@@ -30,6 +30,25 @@ class UnknownExceptionTest(unittest.TestCase):
         self.assertIn("requestId", body)
         self.assertNotIn("internal secret", response.text)
         log_exception.assert_called_once()
+
+
+class HttpProcessTimeMiddlewareTest(unittest.TestCase):
+    def test_should_log_arrival_and_completion(self):
+        app = FastAPI()
+        app.add_middleware(HTTPProcessTimeMiddleware)
+
+        @app.get("/ping")
+        def ping():
+            return {"ok": True}
+
+        client = TestClient(app)
+        with patch("cute_tool.util.middleware_util.logger.info") as log_info:
+            response = client.get("/ping")
+
+        self.assertEqual(200, response.status_code)
+        templates = [str(call.args[0]) for call in log_info.call_args_list]
+        self.assertTrue(any("[http] recv" in item for item in templates))
+        self.assertTrue(any("[http] done" in item for item in templates))
 
 
 if __name__ == "__main__":

@@ -515,6 +515,8 @@ class E2BSandboxBackendTest(unittest.TestCase):
 
     def test_e2b_pushes_declared_skill_once(self):
         with tempfile.TemporaryDirectory() as workspace, tempfile.TemporaryDirectory() as library:
+            previous_skill_root = os.environ.get("SKILL_LIBRARY_ROOT")
+            os.environ["SKILL_LIBRARY_ROOT"] = library
             workspace_root = Path(workspace)
             output_dir = workspace_root / "output"
             output_dir.mkdir()
@@ -548,6 +550,10 @@ class E2BSandboxBackendTest(unittest.TestCase):
                 self.assertEqual(writes_after_first, fake.files.write_files_count)
             finally:
                 self._close_test_executor(executor)
+                if previous_skill_root is None:
+                    os.environ.pop("SKILL_LIBRARY_ROOT", None)
+                else:
+                    os.environ["SKILL_LIBRARY_ROOT"] = previous_skill_root
 
     def test_jupyter_png_result_is_not_materialized_as_artifact(self):
         with tempfile.TemporaryDirectory() as workspace:
@@ -1173,6 +1179,46 @@ class E2BSandboxBackendTest(unittest.TestCase):
 
             self.assertEqual([], fake.removed_context_ids)
             self.assertEqual(8, len(rows))
+
+    def test_e2b_does_not_evict_context_of_running_session(self):
+        with tempfile.TemporaryDirectory() as workspace:
+            workspace_root = Path(workspace)
+            policy = _policy_for(workspace_root)
+            manager_dir = workspace_root / ".cute"
+            manager_dir.mkdir()
+            fake = _FakeSandbox()
+            clock = [100.0]
+            manager = UserSandboxManager(
+                db_path=str(manager_dir / "manager.sqlite"),
+                create_fn=lambda *args, **kwargs: fake,
+                time_fn=lambda: clock[0],
+                start_reaper=False,
+            )
+            owner = "visitor:inflight"
+            for index in range(8):
+                manager.save_session_context(
+                    owner, f"old-{index}", "fake-sandbox", f"stored-{index}"
+                )
+            clock[0] = 1000.0
+            manager.enter_session(owner, "old-0")
+            executor = E2BPythonSandboxExecutor(
+                policy,
+                timeout_seconds=15,
+                owner_key=owner,
+                session_id="new-session",
+                manager=manager,
+            )
+            try:
+                executor.execute("print('new')")
+                rows = manager.oldest_session_contexts(owner, 20)
+            finally:
+                manager.leave_session(owner, "old-0")
+                self._close_test_executor(executor)
+                manager.shutdown()
+
+            self.assertNotIn("stored-0", fake.removed_context_ids)
+            self.assertIn("stored-1", fake.removed_context_ids)
+            self.assertIn("old-0", [str(row["session_id"]) for row in rows])
 
 
 if __name__ == "__main__":

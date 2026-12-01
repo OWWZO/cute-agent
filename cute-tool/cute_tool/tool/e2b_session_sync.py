@@ -87,6 +87,7 @@ def _same_fingerprint(
 @dataclass
 class SyncState:
     version: int = SYNC_STATE_VERSION
+    workspace_scope_id: str = ""
     owner_key: str = ""
     sandbox_id: str = ""
     generation: int = 0
@@ -137,7 +138,14 @@ class SyncResult:
 
     def to_workspace_sync(self) -> Dict[str, Any]:
         # warnings 也要能展示：ToolObservationFormatter 只在 status != "ok" 时打印。
-        status = "conflict" if (self.conflicts or self.warnings) else "ok"
+        # 但 warnings 不是冲突：把「baseline 重建」这类提示升级成 conflict 会让
+        # 调用方把成功执行判成失败并丢弃产物。冲突与提示必须分开。
+        if self.conflicts:
+            status = "conflict"
+        elif self.warnings:
+            status = "partial"
+        else:
+            status = "ok"
         payload: Dict[str, Any] = {
             "backend": self.backend,
             "status": status,
@@ -223,6 +231,7 @@ def load_sync_state(workspace: Path) -> tuple[SyncState, bool, str]:
 
     state = SyncState(
         version=int(raw.get("version") or 1),
+        workspace_scope_id=str(raw.get("workspaceScopeId") or raw.get("workspace_scope_id") or ""),
         owner_key=str(raw.get("ownerKey") or raw.get("owner_key") or ""),
         sandbox_id=str(raw.get("sandboxId") or raw.get("sandbox_id") or ""),
         generation=int(raw.get("generation") or 0),
@@ -242,6 +251,7 @@ def save_manifest(workspace: Path, manifest: SyncState) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     payload = {
         "version": SYNC_STATE_VERSION,
+        "workspaceScopeId": manifest.workspace_scope_id,
         "ownerKey": manifest.owner_key,
         "sandboxId": manifest.sandbox_id,
         "generation": manifest.generation,
@@ -686,6 +696,7 @@ class SessionWorkspaceMirror:
         self.sandbox = sandbox
         self.workspace = workspace.resolve()
         self.session_id = normalize_session_id(session_id)
+        self.workspace_scope_id = self.session_id
         self.owner_key = owner_key
         self.sandbox_id = sandbox_id
         self.generation = generation
@@ -701,10 +712,38 @@ class SessionWorkspaceMirror:
             deletion_sync_enabled=deletion_sync and _deletion_sync_enabled()
         )
         state, usable, warning = load_sync_state(self.workspace)
+        baseline_rebuilt = False
+        if usable and not state.workspace_scope_id:
+            usable = False
+            baseline_rebuilt = True
+            result.deletion_sync_enabled = False
+            result.warnings.append(
+                "sync state has no workspace scope; baseline rebuilt without deletion sync"
+            )
+        if (
+            usable
+            and state.workspace_scope_id
+            and state.workspace_scope_id != self.workspace_scope_id
+        ):
+            usable = False
+            baseline_rebuilt = True
+            result.deletion_sync_enabled = False
+            result.warnings.append(
+                "workspace scope changed; baseline rebuilt without deletion sync"
+            )
         previous_local = dict(state.local)
         previous_remote = dict(state.remote)
         if warning:
             result.warnings.append(warning)
+        if usable and state.local and not state.remote:
+            # 本地有基线但远端基线为空，说明上一次上传从未真正建立远端快照。
+            # 这种状态不能用来推断删除，必须按“基线不可信”重建。
+            usable = False
+            baseline_rebuilt = True
+            result.deletion_sync_enabled = False
+            result.warnings.append(
+                "sync state has no remote baseline; baseline rebuilt without deletion sync"
+            )
         if state.owner_key and state.owner_key != self.owner_key:
             usable = False
             result.warnings.append("sync owner changed; baseline rebuilt")
@@ -735,18 +774,40 @@ class SessionWorkspaceMirror:
                 )
 
         state.version = SYNC_STATE_VERSION
+        state.workspace_scope_id = self.workspace_scope_id
         state.owner_key = self.owner_key
         state.sandbox_id = self.sandbox_id
         state.generation = self.generation
         if not usable:
             state.local = {}
             state.remote = {}
+        if result.deletion_sync_enabled is False and not baseline_rebuilt:
+            # 跨 scope / 显式禁用时保留旧基线，避免下一次调用把缺失项当成删除意图。
+            for rel, fingerprint in previous_local.items():
+                if rel not in local_current and not rel.startswith(f"{SKILLS_DIR}/"):
+                    local_current[rel] = fingerprint
+            for rel, signature in previous_remote.items():
+                if rel not in remote_current and not rel.startswith(f"{SKILLS_DIR}/"):
+                    remote_current[rel] = signature
 
         self._push_local_changes(state, local_current, remote_current, result)
         if result.uploaded:
             remote_current = snapshot_remote_files(
                 self.sandbox, self.remote_root, skip_top=(SKILLS_DIR,)
             )
+            missing_uploads = [
+                rel
+                for rel in result.uploaded
+                if _reverse_managed(rel) and rel not in remote_current
+            ]
+            if missing_uploads:
+                raise WorkspaceSyncError(
+                    "WORKSPACE_SYNC_FAILED",
+                    "remote workspace snapshot does not expose "
+                    f"{len(missing_uploads)} uploaded baseline files; "
+                    "refusing to save an incomplete baseline",
+                    result,
+                )
 
         self._baseline_local = local_current
         self._baseline_remote = remote_current
@@ -758,7 +819,7 @@ class SessionWorkspaceMirror:
         state.local = dict(self._baseline_local)
         state.local.update(skill_state)
         state.remote = dict(self._baseline_remote)
-        if not result.deletion_sync_enabled:
+        if not result.deletion_sync_enabled and not baseline_rebuilt:
             # 删除判断延后到收尾：保留消失项，否则最后一次 reconcile 看不到删除意图。
             for rel, fingerprint in previous_local.items():
                 if rel not in state.local and not rel.startswith(f"{SKILLS_DIR}/"):
@@ -803,6 +864,26 @@ class SessionWorkspaceMirror:
         after_remote = self.snapshot_remote()
         local_before = self._baseline_local
         local_after = self._snapshot_local(result)
+        managed_before = [rel for rel in before if _reverse_managed(rel)]
+        managed_after = [rel for rel in after_remote if _reverse_managed(rel)]
+        if (
+            result.deletion_sync_enabled
+            and len(managed_before) > 1
+            and not managed_after
+            and local_before
+            and local_after
+        ):
+            # 远端整棵树突然不可见时，无法区分“用户删光了文件”和
+            # “挂载/沙箱快照故障”。这里必须失败关闭，不能把本地 baseline 全删。
+            result.conflicts.append(
+                _conflict(
+                    "",
+                    "WORKSPACE_SYNC_FAILED",
+                    "remote workspace snapshot became empty after execution; "
+                    "refusing to infer a full-tree deletion",
+                )
+            )
+            return result
 
         for rel, signature in sorted(after_remote.items()):
             if before.get(rel) == signature:
@@ -831,33 +912,13 @@ class SessionWorkspaceMirror:
                         f"remote changed {rel} after local deletion; kept local deletion"
                     )
                     continue
-                # 写写冲突：远端赢，下载完整版本覆盖本地，避免留下半截文件。
-                previous = local_after.get(rel)
-                if _skip_oversized_remote(rel, signature[0], result):
-                    continue
-                try:
-                    data = _read_remote_file(
-                        self.sandbox, f"{self.remote_root}/{rel}"
+                result.conflicts.append(
+                    _conflict(
+                        rel,
+                        "WORKSPACE_WRITE_CONFLICT",
+                        "local and remote both changed; neither side was overwritten",
                     )
-                    local_path = _write_local_atomic(self.workspace, rel, data)
-                    result.downloaded.append(rel)
-                    if produced_paths is not None:
-                        produced_paths.append(local_path)
-                    result.warnings.append(
-                        "write conflict on "
-                        f"{rel}: remote won; overwrote local size={previous.size if previous else 0} "
-                        f"sha256={previous.sha256 if previous else ''}"
-                    )
-                except WorkspaceSyncError:
-                    raise
-                except Exception as exc:
-                    result.conflicts.append(
-                        _conflict(
-                            rel,
-                            "WORKSPACE_SYNC_FAILED",
-                            f"download failed: {exc}",
-                        )
-                    )
+                )
                 continue
             if _skip_oversized_remote(rel, signature[0], result):
                 continue

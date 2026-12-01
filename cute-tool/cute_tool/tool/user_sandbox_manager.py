@@ -4,7 +4,9 @@
 from __future__ import annotations
 
 import sqlite3
+import os
 import threading
+import uuid
 from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Any, Callable, Dict, Iterator, Optional, Tuple
@@ -33,6 +35,8 @@ STATE_COMPACTING = "COMPACTING"
 STATE_FS_ONLY_PAUSED = "FS_ONLY_PAUSED"
 HOLD_MODE_USER_OPERATING = "user_operating"
 _STARTUP_SCAN_DELAY_SEC = 30.0
+_LEASE_TTL_SEC = 300.0
+_HEARTBEAT_INTERVAL_SEC = 30.0
 
 CreateFn = Callable[..., Any]
 ConnectFn = Callable[..., Any]
@@ -123,11 +127,16 @@ class UserSandboxManager:
         self._conn.row_factory = sqlite3.Row
         self._conn.execute("PRAGMA journal_mode=WAL")
         self._init_schema()
-        # 本进程接管数据库的时刻；updated_at 早于它的 in_flight 一定是上一个进程留下的。
+        # 租约身份：重启后 instance id 变化，只有已过期或属于已死 instance 的 in_flight
+        # 才能被回收，不能再靠“是否早于本进程启动时间”猜测。
+        self._instance_id = f"{os.getpid()}-{uuid.uuid4().hex[:12]}"
+        self._lease_ttl = _LEASE_TTL_SEC
+        # 仅用于没有租约字段的历史行兜底判断。
         self._started_at = self._time()
         self._stop = threading.Event()
         self._reaper: threading.Thread | None = None
         self._startup_scan: threading.Thread | None = None
+        self._heartbeat: threading.Thread | None = None
         if start_reaper:
             tick = min(1.0, max(0.05, self._debounce_sec / 2.0))
             self._reaper = threading.Thread(
@@ -143,19 +152,64 @@ class UserSandboxManager:
                 daemon=True,
             )
             self._startup_scan.start()
+            self._heartbeat = threading.Thread(
+                target=self._heartbeat_loop,
+                name="e2b-user-sandbox-heartbeat",
+                daemon=True,
+            )
+            self._heartbeat.start()
 
     def shutdown(self) -> None:
         self._stop.set()
+        if self._heartbeat is not None:
+            self._heartbeat.join(timeout=2)
+            self._heartbeat = None
         if self._reaper is not None:
             self._reaper.join(timeout=2)
             self._reaper = None
         if self._startup_scan is not None:
             self._startup_scan.join(timeout=2)
             self._startup_scan = None
+        self._clear_owned_leases()
         with self._db_lock:
             try:
                 self._conn.close()
             except Exception:
+                pass
+
+    def _heartbeat_loop(self) -> None:
+        # 长任务执行期间定期续租；进程被强杀后心跳停止，租约到期即可被回收。
+        while not self._stop.wait(_HEARTBEAT_INTERVAL_SEC):
+            try:
+                self._renew_owned_leases()
+            except Exception as exc:
+                logger.warning("[user_sandbox] heartbeat failed: {}", exc)
+
+    def _renew_owned_leases(self) -> None:
+        expires_at = self._time() + self._lease_ttl
+        with self._db_lock:
+            self._conn.execute(
+                """
+                UPDATE e2b_user_sandbox SET lease_expires_at = ?
+                WHERE lease_owner = ? AND in_flight > 0
+                """,
+                (expires_at, self._instance_id),
+            )
+            self._conn.commit()
+
+    def _clear_owned_leases(self) -> None:
+        with self._db_lock:
+            try:
+                self._conn.execute(
+                    """
+                    UPDATE e2b_user_sandbox
+                    SET lease_owner = NULL, lease_expires_at = NULL
+                    WHERE lease_owner = ?
+                    """,
+                    (self._instance_id,),
+                )
+                self._conn.commit()
+            except sqlite3.Error:
                 pass
 
     def acquire(
@@ -188,8 +242,24 @@ class UserSandboxManager:
                 }:
                     try:
                         sandbox = self._connect(sandbox_id, timeout_sec)
+                        logger.debug(
+                            "[user_sandbox] resume owner={} id={} state={}",
+                            owner,
+                            sandbox_id,
+                            state,
+                        )
                     except Exception as exc:
                         if _is_gone(exc):
+                            logger.warning(
+                                "[user_sandbox] gone on resume owner={} id={} state={} "
+                                "idle_sec={} reason={}: {}",
+                                owner,
+                                sandbox_id,
+                                state,
+                                self._idle_seconds(row),
+                                type(exc).__name__,
+                                exc,
+                            )
                             self.delete_contexts_for_sandbox(sandbox_id)
                         else:
                             logger.warning(
@@ -215,6 +285,12 @@ class UserSandboxManager:
                 sandbox = self._create(timeout_sec)
                 sandbox_id = _sandbox_id(sandbox)
                 generation = generation if row else 1
+                logger.info(
+                    "[user_sandbox] create owner={} id={} timeout_sec={}",
+                    owner,
+                    sandbox_id,
+                    int(build_e2b_create_kwargs(float(timeout_sec))["timeout"]),
+                )
                 self._set_timeout_floor(
                     owner, int(build_e2b_create_kwargs(float(timeout_sec))["timeout"])
                 )
@@ -263,7 +339,16 @@ class UserSandboxManager:
                         set_e2b_sandbox_timeout(sandbox, target)
                         self._set_timeout_floor(owner, target)
                     except Exception as exc:
-                        logger.debug("[user_sandbox] set_timeout skipped: {}", exc)
+                        # 续期失败不会被上层感知，但沙箱会按旧 TTL 到期消失，必须留痕。
+                        logger.warning(
+                            "[user_sandbox] set_timeout failed owner={} id={} target_sec={} "
+                            "reason={}: {}",
+                            owner,
+                            sandbox_id,
+                            target,
+                            type(exc).__name__,
+                            exc,
+                        )
 
             in_flight = (int(row["in_flight"]) if row else 0) + 1
             self._live[owner] = sandbox
@@ -292,6 +377,14 @@ class UserSandboxManager:
             row = self._load(owner)
             if row is None:
                 return True
+            logger.warning(
+                "[user_sandbox] gone owner={} id={} idle_sec={} reason={}: {}",
+                owner,
+                str(row["sandbox_id"] or ""),
+                self._idle_seconds(row),
+                type(exc).__name__,
+                exc,
+            )
             self.delete_contexts_for_sandbox(str(row["sandbox_id"] or ""))
             self._live.pop(owner, None)
             self._pending_pause_at.pop(owner, None)
@@ -726,6 +819,11 @@ class UserSandboxManager:
                     generation=int(row["generation"] or 1),
                 )
                 return
+            logger.debug(
+                "[user_sandbox] pause owner={} id={} keep_memory=true",
+                owner,
+                str(row["sandbox_id"] or ""),
+            )
             self._live.pop(owner, None)
             self._pending_pause_at.pop(owner, None)
             self._upsert(
@@ -832,6 +930,11 @@ class UserSandboxManager:
                     sandbox = self._connect(sandbox_id, 120)
                 _sync_disk(sandbox)
                 self._pause(sandbox, False)
+                logger.info(
+                    "[user_sandbox] compact owner={} id={} keep_memory=false",
+                    owner,
+                    sandbox_id,
+                )
             except Exception as exc:
                 if _is_gone(exc):
                     logger.warning(
@@ -916,12 +1019,23 @@ class UserSandboxManager:
                 )
 
     def _reset_orphan_in_flight(self, row: sqlite3.Row) -> bool:
-        """上一个进程被强杀时 in_flight 不会归零，这里按启动时间判定并清零。"""
+        """强杀/重启后回收孤儿 in_flight：只清理已过期或已死 instance 的租约。"""
         if int(row["in_flight"] or 0) <= 0:
             return False
-        updated_at = float(row["updated_at"] or 0)
-        if updated_at >= self._started_at:
+        keys = row.keys()
+        lease_owner = str(row["lease_owner"] or "") if "lease_owner" in keys else ""
+        raw_expires = row["lease_expires_at"] if "lease_expires_at" in keys else None
+        lease_expires_at = float(raw_expires) if raw_expires not in (None, "") else None
+        if lease_owner == self._instance_id:
+            # 本进程仍持有租约，调用还在内存里活着，不能当成孤儿。
             return False
+        if lease_expires_at is not None and lease_expires_at > self._time():
+            # 另一个进程的租约还没到期，可能仍在执行，不能抢。
+            return False
+        if lease_owner == "" and lease_expires_at is None:
+            # 历史行没有租约信息，只能保守使用启动时间兜底。
+            if float(row["updated_at"] or 0) >= self._started_at:
+                return False
         logger.info(
             "[user_sandbox] reset orphan in_flight owner={} id={} in_flight={}",
             str(row["owner_key"]),
@@ -1058,7 +1172,9 @@ class UserSandboxManager:
                     updated_at REAL,
                     hold_mode TEXT,
                     hold_until REAL,
-                    timeout_floor INTEGER
+                    timeout_floor INTEGER,
+                    lease_owner TEXT,
+                    lease_expires_at REAL
                 )
                 """
             )
@@ -1079,6 +1195,14 @@ class UserSandboxManager:
             if "timeout_floor" not in columns:
                 self._conn.execute(
                     "ALTER TABLE e2b_user_sandbox ADD COLUMN timeout_floor INTEGER"
+                )
+            if "lease_owner" not in columns:
+                self._conn.execute(
+                    "ALTER TABLE e2b_user_sandbox ADD COLUMN lease_owner TEXT"
+                )
+            if "lease_expires_at" not in columns:
+                self._conn.execute(
+                    "ALTER TABLE e2b_user_sandbox ADD COLUMN lease_expires_at REAL"
                 )
             self._conn.execute(
                 """
@@ -1106,6 +1230,13 @@ class UserSandboxManager:
                 "SELECT * FROM e2b_user_sandbox WHERE owner_key = ?",
                 (owner,),
             ).fetchone()
+
+    def _idle_seconds(self, row: Optional[sqlite3.Row]) -> int:
+        """距上次使用过了多久；用于判断「是不是闲太久被回收」。"""
+        if row is None:
+            return -1
+        last_used = float(row["last_used_at"] or 0)
+        return int(self._time() - last_used) if last_used else -1
 
     def _load_all(self) -> list[sqlite3.Row]:
         with self._db_lock:
@@ -1154,6 +1285,8 @@ class UserSandboxManager:
         update_hold: bool = False,
     ) -> None:
         now = self._time()
+        lease_owner = self._instance_id if in_flight > 0 else None
+        lease_expires_at = now + self._lease_ttl if in_flight > 0 else None
         hold_sql = (
             """,
                     hold_mode = excluded.hold_mode,
@@ -1167,8 +1300,8 @@ class UserSandboxManager:
                 INSERT INTO e2b_user_sandbox (
                     owner_key, sandbox_id, state, keep_memory,
                     last_used_at, in_flight, generation, updated_at,
-                    hold_mode, hold_until
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    hold_mode, hold_until, lease_owner, lease_expires_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(owner_key) DO UPDATE SET
                     sandbox_id = excluded.sandbox_id,
                     state = excluded.state,
@@ -1176,7 +1309,9 @@ class UserSandboxManager:
                     last_used_at = excluded.last_used_at,
                     in_flight = excluded.in_flight,
                     generation = excluded.generation,
-                    updated_at = excluded.updated_at{hold_sql}
+                    updated_at = excluded.updated_at,
+                    lease_owner = excluded.lease_owner,
+                    lease_expires_at = excluded.lease_expires_at{hold_sql}
                 """,
                 (
                     owner,
@@ -1189,6 +1324,8 @@ class UserSandboxManager:
                     now,
                     hold_mode,
                     hold_until,
+                    lease_owner,
+                    lease_expires_at,
                 ),
             )
             self._conn.commit()

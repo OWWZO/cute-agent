@@ -11,6 +11,8 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
+import pytest
+
 from cute_tool.model.protocal import BashSandboxRequest
 from cute_tool.tool import bash_sandbox
 from cute_tool.tool.bash_sandbox import run_bash_sandbox
@@ -123,7 +125,7 @@ def _install_manager(tmp_path: Path, sandbox: _FakeSandbox, *, db_name="sandbox.
     return manager, creates
 
 
-def test_local_link_skills_and_run():
+def test_local_link_skills_and_run(monkeypatch):
     tmp = Path(tempfile.mkdtemp())
     lib = tmp / "runtime_skills"
     skill = lib / "demo"
@@ -136,6 +138,7 @@ def test_local_link_skills_and_run():
     workspace.mkdir()
 
     prev = os.environ.get("CODE_SANDBOX_BACKEND")
+    monkeypatch.setenv("SKILL_LIBRARY_ROOT", str(lib))
     os.environ["CODE_SANDBOX_BACKEND"] = "local"
     try:
         body = BashSandboxRequest(
@@ -344,6 +347,16 @@ def test_session_busy_error_returns_clear_command_result(monkeypatch):
     assert result.workspace_sync["warnings"]
 
 
+def test_workspace_sync_warnings_are_partial_not_conflict():
+    sync = SyncResult(warnings=["baseline rebuilt without deletion sync"])
+
+    payload = sync.to_workspace_sync()
+
+    assert payload["status"] == "partial"
+    assert payload["conflicts"] == []
+    assert "errorCode" not in payload
+
+
 def test_e2b_sync_error_returns_structured_failure(tmp_path, monkeypatch):
     workspace = tmp_path / "workspace"
     workspace.mkdir()
@@ -383,7 +396,7 @@ def test_e2b_sync_error_returns_structured_failure(tmp_path, monkeypatch):
     assert "WORKSPACE_SYNC_FAILED" in result.stderr
 
 
-def test_sync_conflict_keeps_success_exit_code(tmp_path, monkeypatch):
+def test_sync_conflict_is_failure_exit_code(tmp_path, monkeypatch):
     workspace = tmp_path / "workspace"
     workspace.mkdir()
     monkeypatch.setenv("CODE_SANDBOX_BACKEND", "e2b")
@@ -413,9 +426,26 @@ def test_sync_conflict_keeps_success_exit_code(tmp_path, monkeypatch):
         )
     )
 
-    assert result.exit_code == 0
+    assert result.exit_code == 1
     assert result.workspace_sync["status"] == "conflict"
     assert result.workspace_sync["conflicts"]
+
+
+def test_skill_library_root_must_match_configured_root(tmp_path, monkeypatch):
+    from cute_tool.tool.e2b_skill_sync import resolve_configured_skill_root
+
+    configured = tmp_path / "configured-skills"
+    configured.mkdir()
+    arbitrary = tmp_path / "arbitrary-skills"
+    arbitrary.mkdir()
+    monkeypatch.setenv("SKILL_LIBRARY_ROOT", str(configured))
+    monkeypatch.delenv("SKILL_DIR", raising=False)
+
+    assert resolve_configured_skill_root(configured) == configured.resolve()
+    with pytest.raises(ValueError):
+        resolve_configured_skill_root(arbitrary)
+    with pytest.raises(ValueError):
+        resolve_configured_skill_root(configured / ".." / "arbitrary-skills")
 
 
 def test_incremental_write_skill_file_skips_same_content():
@@ -1071,3 +1101,53 @@ def test_e2b_file_upload_retries_only_failed_chunk():
     ):
         e2b_file_upload.write_e2b_files(files_api, items, label="bash_sandbox")
     assert files_api.calls == [["/a"], ["/b"], ["/b"], ["/b"]]
+def test_should_fail_fast_when_sandbox_exceeds_wall_budget(tmp_path):
+    body = BashSandboxRequest(
+        requestId="sess-timeout",
+        command="sleep 999",
+        workspaceRoot=str(tmp_path),
+        timeoutSeconds=1,
+    )
+
+    def _hang(*args, **kwargs):
+        time.sleep(1.2)
+        return 0, "", "", False, False, []
+
+    with (
+        patch.object(bash_sandbox, "get_sandbox_backend", return_value="e2b"),
+        patch.object(bash_sandbox, "_E2B_WALL_BUDGET_SEC", 0),
+        patch.object(bash_sandbox, "_exec_e2b", side_effect=_hang),
+    ):
+        with pytest.raises(bash_sandbox.SandboxTimeoutError):
+            asyncio.run(run_bash_sandbox(body))
+
+
+def test_wall_budget_signals_cancel_to_running_thread(tmp_path):
+    body = BashSandboxRequest(
+        requestId="sess-cancel",
+        command="sleep 999",
+        workspaceRoot=str(tmp_path),
+        timeoutSeconds=1,
+    )
+    seen: dict = {}
+
+    def _hang(*args, **kwargs):
+        cancel_event = kwargs.get("cancel_event")
+        seen["cancel_event"] = cancel_event
+        for _ in range(200):
+            if cancel_event is not None and cancel_event.is_set():
+                return 1, "", "cancelled", False, True, []
+            time.sleep(0.01)
+        return 0, "", "", False, False, []
+
+    with (
+        patch.object(bash_sandbox, "get_sandbox_backend", return_value="e2b"),
+        patch.object(bash_sandbox, "_E2B_WALL_BUDGET_SEC", 0),
+        patch.object(bash_sandbox, "_exec_e2b", side_effect=_hang),
+    ):
+        with pytest.raises(bash_sandbox.SandboxTimeoutError):
+            asyncio.run(run_bash_sandbox(body))
+
+    cancel_event = seen.get("cancel_event")
+    assert isinstance(cancel_event, threading.Event)
+    assert cancel_event.is_set()

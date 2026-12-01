@@ -100,6 +100,12 @@ def _if_none_match_hits(if_none_match: str | None, etag: str) -> bool:
     return False
 
 
+def _iter_path_suffix_candidates(relative_name: str) -> list[str]:
+    """从完整相对路径逐段剥离目录：`a/b/c.png` → `b/c.png`、`c.png`。"""
+    parts = relative_name.split("/")
+    return ["/".join(parts[index:]) for index in range(1, len(parts)) if parts[index]]
+
+
 async def _get_file_info_by_request_and_name(request_id: str, raw_file_name: str):
     """优先命中相对路径 file_id，再回退 basename 与历史算法。"""
     relative_name = None
@@ -110,6 +116,24 @@ async def _get_file_info_by_request_and_name(request_id: str, raw_file_name: str
         )
         if file_info:
             return file_info, relative_name
+        # HTML 子资源由浏览器按 HTML 自身目录解析，可能多拼了一层 `reports/`。
+        # 只在精确路径缺失时逐段剥离目录，且同一 request 内必须唯一命中；
+        # 多个同名文件直接 404，避免把子页面资源换成另一份同名文件。
+        for suffix in _iter_path_suffix_candidates(relative_name):
+            exact_match = await FileInfoOp.get_by_request_id_and_filename(
+                request_id, suffix
+            )
+            if exact_match:
+                return exact_match, exact_match.filename
+            matches = (
+                await FileInfoOp.find_by_request_id_and_filename_suffix(
+                    request_id, suffix
+                )
+            )
+            if len(matches) > 1:
+                return None, relative_name
+            if len(matches) == 1:
+                return matches[0], matches[0].filename
     except ValueError:
         relative_name = None
     normalized_file_name = normalize_stored_file_name(raw_file_name)

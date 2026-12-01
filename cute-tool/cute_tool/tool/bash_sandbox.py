@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 import os
 import shutil
+import threading
 import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
@@ -26,6 +27,7 @@ from cute_tool.tool.e2b_skill_sync import (
     push_skills_incremental as _push_skills_incremental_shared,
     referenced_skill_names as _referenced_skill_names_shared,
     resolve_skill_names as _resolve_skill_names_shared,
+    resolve_configured_skill_root,
 )
 from cute_tool.tool.e2b_session_sync import (
     SKILLS_DIR,
@@ -54,6 +56,15 @@ from cute_tool.util.log_util import stage_timer
 _E2B_MAX_NAME_BYTES = 200
 _E2B_MAX_PATH_BYTES = 1000
 
+# 线程池排队 + 建连 + 回传的总预算；命令自身超时之外只留这一段余量，
+# 避免 E2B 侧卡住时调用方无限等待（历史故障中单次 bash 挂过 512s）。
+_E2B_WALL_BUDGET_SEC = 60
+
+
+class SandboxTimeoutError(RuntimeError):
+    """沙箱执行超过墙钟预算：排队或远端无响应，调用方不应继续干等。"""
+
+
 def _command_needs_skills(command: str) -> bool:
     """启发式：命令文本是否引用 skills/ 路径（含 Windows 反斜杠）。"""
     text = command or ""
@@ -81,7 +92,7 @@ async def run_bash_sandbox(body: BashSandboxRequest) -> BashSandboxResponse:
 
     lib_root: Optional[Path] = None
     if body.skill_library_root and str(body.skill_library_root).strip():
-        lib_root = Path(body.skill_library_root).expanduser().resolve()
+        lib_root = resolve_configured_skill_root(body.skill_library_root)
 
     disabled = {
         n.strip() for n in (body.disabled_skill_names or []) if n and str(n).strip()
@@ -108,26 +119,54 @@ async def run_bash_sandbox(body: BashSandboxRequest) -> BashSandboxResponse:
                 body.session_id or body.request_id or ""
             ).strip() or "anonymous"
             owner_key = (body.owner_key or "").strip() or "visitor:anonymous"
-            (
-                exit_code,
-                stdout,
-                stderr,
-                truncated,
-                timed_out,
-                synced,
-            ) = await asyncio.to_thread(
-                _exec_e2b,
-                session_id,
-                body.command,
-                workspace,
-                lib_root,
-                disabled,
-                int(body.timeout_seconds),
-                int(body.max_output_chars),
-                produced_paths,
-                owner_key,
-                sync_result_out=workspace_sync,
+            budget_sec = int(body.timeout_seconds) + _E2B_WALL_BUDGET_SEC
+            cancel_event = threading.Event()
+            call = asyncio.ensure_future(
+                asyncio.to_thread(
+                    _exec_e2b,
+                    session_id,
+                    body.command,
+                    workspace,
+                    lib_root,
+                    disabled,
+                    int(body.timeout_seconds),
+                    int(body.max_output_chars),
+                    produced_paths,
+                    owner_key,
+                    sync_result_out=workspace_sync,
+                    submitted_at=time.monotonic(),
+                    cancel_event=cancel_event,
+                )
             )
+            try:
+                (
+                    exit_code,
+                    stdout,
+                    stderr,
+                    truncated,
+                    timed_out,
+                    synced,
+                ) = await asyncio.wait_for(call, timeout=budget_sec)
+            except asyncio.CancelledError:
+                # 客户端断开/上层取消不会走 TimeoutError 分支；线程无法被强杀，
+                # 必须同样发取消信号，阻止它在调用方放弃后回写共享工作区。
+                cancel_event.set()
+                raise
+            except asyncio.TimeoutError as exc:
+                if not call.cancelled():
+                    # 线程内部自己抛的 TimeoutError（命令超时），不是墙钟预算耗尽。
+                    raise
+                logger.warning(
+                    "[bash] request_id={} stage=wait status=timeout budget_sec={}",
+                    body.request_id,
+                    budget_sec,
+                )
+                # 线程无法被 asyncio 强杀；发取消信号阻止它继续回写共享工作区。
+                cancel_event.set()
+                raise SandboxTimeoutError(
+                    f"sandbox exec exceeded {budget_sec}s wall budget "
+                    f"(command timeout {int(body.timeout_seconds)}s)"
+                ) from exc
         else:
             if lib_root is not None and lib_root.is_dir():
                 skill_names = _link_skills_for_local(lib_root, workspace, disabled)
@@ -165,7 +204,14 @@ async def run_bash_sandbox(body: BashSandboxRequest) -> BashSandboxResponse:
         if backend != "e2b":
             _unlink_local_skills_view(workspace)
 
-    # 同步冲突只记 warning，不改变命令本身的退出码；status 由 to_workspace_sync 置为 conflict。
+    if workspace_sync.conflicts:
+        # 冲突文件不是本次执行可信地产生的文件，不能继续上传并登记为产物。
+        produced_paths = []
+        exit_code = 1
+        if not stderr:
+            stderr = f"workspace sync conflict: {workspace_sync.error_code()}"
+
+    # 冲突必须是失败终态，不能把未可信的工作区结果报告为成功。
     for conflict in workspace_sync.conflicts:
         logger.warning(
             "[workspace_sync] event=conflict path={} code={}",
@@ -473,10 +519,19 @@ def _exec_e2b(
     owner_key: str | None = None,
     *,
     sync_result_out: Optional[SyncResult] = None,
+    submitted_at: Optional[float] = None,
+    cancel_event: Optional[threading.Event] = None,
 ) -> Tuple[Optional[int], str, str, bool, bool, List[str]]:
     """复用 owner 沙箱，在会话目录内增量同步并执行命令。"""
     owner = (owner_key or "").strip() or "visitor:anonymous"
     sid = (session_id or "").strip() or "anonymous"
+    if submitted_at is not None:
+        # 线程池排队时长：与「请求到达 → 真正开跑」的缺口对齐，用于区分排队和远端卡住。
+        logger.info(
+            "[bash] request_id={} stage=queue status=ok queue_ms={}",
+            sid,
+            int((time.monotonic() - submitted_at) * 1000),
+        )
     manager = get_user_sandbox_manager()
     with stage_timer("bash", "acquire", sid):
         lease = manager.acquire(
@@ -488,6 +543,9 @@ def _exec_e2b(
 
     def _settle_once() -> None:
         if settled["inline"]:
+            return
+        if cancel_event is not None and cancel_event.is_set():
+            # 已超时取消：不能再基于旧快照传播删除或覆盖兄弟调用的新文件。
             return
         settled["inline"] = True
         _settle_workspace_sync(lease, workspace, sid, owner)
@@ -527,8 +585,12 @@ def _exec_e2b(
                             ]
                         ),
                     ) from exc
-            if sync_result_out is not None:
-                sync_result_out.merge(sync_result)
+            if sync_result.conflicts:
+                raise WorkspaceSyncError(
+                    sync_result.error_code(),
+                    "workspace reconcile found conflicts; execution was not started",
+                    sync_result,
+                )
             uploaded = {
                 f"{remote_root}/{rel}": (fingerprint.size, fingerprint.mtime_ns)
                 for rel, fingerprint in mirror.local_state().items()
@@ -564,6 +626,12 @@ def _exec_e2b(
                 exit_code, stdout, stderr, timed_out = _e2b_run_command(
                     sandbox, command, remote_root, timeout_sec
                 )
+            if cancel_event is not None and cancel_event.is_set():
+                raise WorkspaceSyncError(
+                    "WORKSPACE_SYNC_CANCELLED",
+                    "execution was cancelled after timeout; remote changes were not applied",
+                    SyncResult(),
+                )
             with stage_timer("bash", "apply_remote_changes", sid):
                 try:
                     applied = mirror.apply_remote_changes(
@@ -576,8 +644,6 @@ def _exec_e2b(
                         applied.deletion_sync_enabled
                         and sync_result.deletion_sync_enabled
                     )
-                    if sync_result_out is not None:
-                        sync_result_out.merge(applied)
                     if applied.conflicts:
                         for conflict in applied.conflicts:
                             logger.warning(
@@ -585,9 +651,22 @@ def _exec_e2b(
                                 conflict.get("path", ""),
                                 conflict.get("code", ""),
                             )
+                        sync_result.merge(applied)
+                        raise WorkspaceSyncError(
+                            sync_result.error_code(),
+                            "workspace sync found conflicts; execution result is not trusted",
+                            sync_result,
+                        )
+                    sync_result.merge(applied)
+                    if sync_result_out is not None:
+                        sync_result_out.merge(applied)
                 except WorkspaceSyncError as exc:
                     if sync_result_out is not None:
+                        # 冲突也必须回传：外层用 sync_result_out 组装 workspace_sync，
+                        # 只合并无冲突结果会让真实冲突退化成空快照并显示成功。
                         sync_result_out.merge(exc.result)
+                    if exc.result.conflicts:
+                        raise
                     logger.warning(
                         "[workspace_sync] event=conflict code={} message={}",
                         exc.code,

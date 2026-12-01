@@ -10,9 +10,13 @@ from unittest.mock import AsyncMock, patch
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+from sqlmodel import SQLModel
 from starlette.datastructures import UploadFile
 
-from cute_tool.api.file_manage import router
+from cute_tool.api.file_manage import _get_file_info_by_request_and_name, router
+import cute_tool.db.file_table_op as file_table_op
+from cute_tool.db.file_table import FileInfo
 from cute_tool.db.file_table_op import FileDB, FileInfoOp
 from cute_tool.model.protocal import get_file_id
 
@@ -70,6 +74,159 @@ class FileManageApiTest(unittest.TestCase):
         finally:
             if os.path.exists(file_path):
                 os.remove(file_path)
+
+    def test_should_resolve_html_subresource_by_unique_suffix(self):
+        with tempfile.NamedTemporaryFile(
+            "wb", suffix=".png", delete=False
+        ) as temp_file:
+            temp_file.write(b"fake-png-bytes")
+            file_path = temp_file.name
+
+        try:
+            file_info = SimpleNamespace(
+                file_path=file_path, filename="assets/cat03.png"
+            )
+            with patch(
+                "cute_tool.api.file_manage.FileInfoOp.get_by_file_id",
+                new=AsyncMock(return_value=None),
+            ), patch(
+                "cute_tool.api.file_manage.FileInfoOp.get_by_request_id_and_filename",
+                new=AsyncMock(return_value=None),
+            ), patch(
+                "cute_tool.api.file_manage.FileInfoOp.find_by_request_id_and_filename_suffix",
+                new=AsyncMock(side_effect=[[], [file_info]]),
+            ) as find_by_suffix:
+                response = self.client.get(
+                    "/v1/file_tool/preview/session-html/reports/assets/cat03.png"
+                )
+
+            self.assertEqual(200, response.status_code)
+            self.assertEqual(b"fake-png-bytes", response.content)
+            # reports/assets/cat03.png 缺失 → assets/cat03.png 唯一命中。
+            self.assertEqual(
+                ["assets/cat03.png", "cat03.png"],
+                [
+                    call.args[1]
+                    for call in find_by_suffix.await_args_list
+                ],
+            )
+        finally:
+            if os.path.exists(file_path):
+                os.remove(file_path)
+
+    def test_should_not_guess_when_suffix_matches_multiple_files(self):
+        first = SimpleNamespace(
+            file_path="/tmp/first.png", filename="other/assets/shared.png"
+        )
+        second = SimpleNamespace(
+            file_path="/tmp/second.png", filename="third/assets/shared.png"
+        )
+        with patch(
+            "cute_tool.api.file_manage.FileInfoOp.get_by_file_id",
+            new=AsyncMock(return_value=None),
+        ) as get_by_file_id, patch(
+            "cute_tool.api.file_manage.FileInfoOp.get_by_request_id_and_filename",
+            new=AsyncMock(return_value=None),
+        ) as get_by_exact, patch(
+            "cute_tool.api.file_manage.FileInfoOp.find_by_request_id_and_filename_suffix",
+            new=AsyncMock(return_value=[first, second]),
+        ) as find_by_suffix:
+            response = self.client.get(
+                "/v1/file_tool/preview/session-ambiguous/reports/assets/shared.png"
+            )
+
+        self.assertEqual(404, response.status_code)
+        # 歧义后立即 404，不再退回 basename / legacy 算法猜一个。
+        get_by_file_id.assert_awaited_once()
+        get_by_exact.assert_awaited_once()
+        find_by_suffix.assert_awaited_once()
+
+    def test_should_prefer_exact_root_suffix_over_deeper_matches(self):
+        with tempfile.NamedTemporaryFile(
+            "wb", suffix=".png", delete=False
+        ) as temp_file:
+            temp_file.write(b"root-exact")
+            file_path = temp_file.name
+
+        try:
+            exact = SimpleNamespace(
+                file_path=file_path, filename="assets/shared.png"
+            )
+            deeper = SimpleNamespace(
+                file_path="/tmp/deeper.png",
+                filename="other/assets/shared.png",
+            )
+            with patch(
+                "cute_tool.api.file_manage.FileInfoOp.get_by_file_id",
+                new=AsyncMock(return_value=None),
+            ), patch(
+                "cute_tool.api.file_manage.FileInfoOp.get_by_request_id_and_filename",
+                new=AsyncMock(return_value=exact),
+            ), patch(
+                "cute_tool.api.file_manage.FileInfoOp.find_by_request_id_and_filename_suffix",
+                new=AsyncMock(return_value=[deeper]),
+            ) as find_by_suffix:
+                response = self.client.get(
+                    "/v1/file_tool/preview/session-exact-root/reports/assets/shared.png"
+                )
+
+            self.assertEqual(200, response.status_code)
+            self.assertEqual(b"root-exact", response.content)
+            find_by_suffix.assert_not_awaited()
+        finally:
+            if os.path.exists(file_path):
+                os.remove(file_path)
+
+    def test_should_not_query_suffix_when_exact_path_exists(self):
+        with tempfile.NamedTemporaryFile(
+            "w", encoding="utf-8", suffix=".html", delete=False
+        ) as temp_file:
+            temp_file.write("<html>exact</html>")
+            file_path = temp_file.name
+
+        try:
+            file_info = SimpleNamespace(
+                file_path=file_path, filename="reports/report.html"
+            )
+            with patch(
+                "cute_tool.api.file_manage.FileInfoOp.get_by_file_id",
+                new=AsyncMock(return_value=file_info),
+            ), patch(
+                "cute_tool.api.file_manage.FileInfoOp.find_by_request_id_and_filename_suffix",
+                new=AsyncMock(),
+            ) as find_by_suffix:
+                response = self.client.get(
+                    "/v1/file_tool/preview/session-exact/reports/report.html"
+                )
+
+            self.assertEqual(200, response.status_code)
+            find_by_suffix.assert_not_awaited()
+        finally:
+            if os.path.exists(file_path):
+                os.remove(file_path)
+
+    def test_should_not_suffix_resolve_path_traversal(self):
+        for raw_name in [
+            "../secret.png",
+            "a/../secret.png",
+            "/etc/passwd",
+            "C:\\secret.png",
+            "\\\\server\\share\\secret.png",
+        ]:
+            with patch(
+                "cute_tool.api.file_manage.FileInfoOp.get_by_file_id",
+                new=AsyncMock(return_value=None),
+            ), patch(
+                "cute_tool.api.file_manage.FileInfoOp.find_by_request_id_and_filename_suffix",
+                new=AsyncMock(),
+            ) as find_by_suffix:
+                file_info, _ = asyncio.run(
+                    _get_file_info_by_request_and_name("session-safe", raw_name)
+                )
+
+            self.assertIsNone(file_info)
+            # 绝对路径 / 盘符 / UNC / `..` 都不会进入后缀回退。
+            find_by_suffix.assert_not_awaited()
 
     def test_should_inject_three_runtime_for_html_preview_that_uses_window_three(self):
         html = (

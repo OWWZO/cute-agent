@@ -17,6 +17,7 @@ from cute_tool.tool.python_sandbox_executor import (
 from cute_tool.tool.sandbox_backend_config import get_sandbox_backend
 from cute_tool.tool.e2b_skill_sync import (
     list_enabled_skill_names,
+    resolve_configured_skill_root,
     resolve_skill_names,
 )
 from cute_tool.tool.e2b_session_sync import SyncResult, snapshot_local_files
@@ -73,11 +74,7 @@ async def execute_code(request: CodeExecutionRequest) -> dict:
             ],
         )
 
-    skill_library_root = (
-        Path(request.skill_library_root).expanduser().resolve()
-        if request.skill_library_root and str(request.skill_library_root).strip()
-        else None
-    )
+    skill_library_root = resolve_configured_skill_root(request.skill_library_root)
     disabled_skill_names = {
         str(name).strip()
         for name in (request.disabled_skill_names or [])
@@ -173,8 +170,13 @@ async def execute_code(request: CodeExecutionRequest) -> dict:
             local_sync = SyncResult(backend="local", state_version=0)
             local_sync.deleted_local = sorted(set(before_local) - set(after_local))
             workspace_sync = local_sync.to_workspace_sync()
+    returncode = getattr(execution_result or execution_error, "returncode", 1)
     if workspace_sync and workspace_sync.get("status") == "conflict":
-        # 同步冲突只作为 warning 回传，不把成功的代码执行判成失败。
+        produced_files = []
+        status = "error"
+        error = workspace_sync.get("errorCode") or "WORKSPACE_SYNC_CONFLICT"
+        returncode = 1
+        # 冲突时结果不可信，不能把成功的代码执行伪装成成功。
         for warning in workspace_sync.get("warnings") or []:
             logger.warning("[code_execution] workspace sync: {}", warning)
     deleted_files = [
@@ -246,7 +248,7 @@ async def execute_code(request: CodeExecutionRequest) -> dict:
         error_type="runtime" if status == "error" else None,
         result=getattr(execution_result or execution_error, "result", None),
         duration_ms=getattr(execution_result or execution_error, "duration_ms", 0),
-        returncode=getattr(execution_result or execution_error, "returncode", 1),
+        returncode=returncode,
         stdout_truncated=getattr(execution_result, "stdout_truncated", False),
         stderr_truncated=getattr(execution_result, "stderr_truncated", False),
         source_file=str(source_file),

@@ -26,7 +26,11 @@ from cute_tool.tool.e2b_session_sync import (
     record_uploaded,
     session_remote_root,
 )
-from cute_tool.tool.e2b_skill_sync import iter_skill_files, push_skills_incremental
+from cute_tool.tool.e2b_skill_sync import (
+    iter_skill_files,
+    push_skills_incremental,
+    resolve_configured_skill_root,
+)
 from cute_tool.tool.python_sandbox_executor import (
     PythonSandboxExecutionError,
     PythonSandboxExecutionResult,
@@ -77,11 +81,7 @@ class E2BPythonSandboxExecutor:
         self._owner_key = (owner_key or "").strip() or "visitor:anonymous"
         self._session_id = (session_id or "").strip() or "anonymous"
         self._manager_injected = manager is not None
-        self._skill_library_root = (
-            Path(skill_library_root).expanduser().resolve()
-            if skill_library_root and str(skill_library_root).strip()
-            else None
-        )
+        self._skill_library_root = resolve_configured_skill_root(skill_library_root)
         self._disabled_skill_names = {
             str(name).strip()
             for name in (disabled_skill_names or set())
@@ -128,6 +128,14 @@ class E2BPythonSandboxExecutor:
             self._ensure_started()
             assert self._sandbox is not None
             context = self._ensure_context()
+            if context is not None and self._context_id:
+                # 每次执行刷新 LRU，避免长期复用的上下文被误判为“最久未用”。
+                self._manager.save_session_context(
+                    self._owner_key,
+                    self._session_id,
+                    self._sandbox_id,
+                    self._context_id,
+                )
             self._mirror = SessionWorkspaceMirror(
                 self._sandbox,
                 self._local_workspace,
@@ -156,6 +164,12 @@ class E2BPythonSandboxExecutor:
                         failure,
                     ) from exc
             self._last_sync_result = reconcile_result
+            if reconcile_result.conflicts:
+                raise WorkspaceSyncError(
+                    reconcile_result.error_code(),
+                    "workspace reconcile found conflicts; execution was not started",
+                    reconcile_result,
+                )
             try:
                 before = self._mirror.snapshot_remote()
             except Exception as exc:
@@ -232,13 +246,17 @@ class E2BPythonSandboxExecutor:
             self._last_sync_result = sync_result
             self._record_uploaded_skills(pushed_skills)
             if sync_result.conflicts:
-                # 冲突不再判失败：命令成功就是成功，冲突只作为 warning 回传。
                 for conflict in sync_result.conflicts:
                     logger.warning(
                         "[workspace_sync] event=conflict path={} code={}",
                         conflict.get("path", ""),
                         conflict.get("code", ""),
                     )
+                raise WorkspaceSyncError(
+                    sync_result.error_code(),
+                    "workspace sync found conflicts; execution result is not trusted",
+                    sync_result,
+                )
             if run_error is not None:
                 raise run_error
 
@@ -455,6 +473,14 @@ class E2BPythonSandboxExecutor:
             if evicted >= excess:
                 break
             if now - float(row["last_used_at"] or 0) < protect_sec:
+                continue
+            if (
+                self._manager.session_inflight(
+                    str(row["owner_key"]), str(row["session_id"])
+                )
+                > 0
+            ):
+                # 正在执行的会话可能有未收口的远端写入，淘汰它会丢结果。
                 continue
             sandbox_id = str(row["sandbox_id"] or "")
             if sandbox_id == self._sandbox_id:

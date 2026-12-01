@@ -23,6 +23,10 @@ from cute_insights import (
 )
 
 
+def _measure_agg(measure_type: str) -> str:
+    return "sum" if measure_type == "quantity" else "max"
+
+
 def transform_data(
     df: pd.DataFrame,
     column: str,
@@ -31,11 +35,15 @@ def transform_data(
     trans_type: str,
 ) -> pd.DataFrame:
     """按单一变换类型生成占比/排名/增长/与均值差。"""
+    if measure_type not in {"quantity", "ratio"}:
+        raise ValueError(
+            f"measure_type 只支持 quantity 或 ratio，收到 {measure_type!r}"
+        )
     if trans_type not in {"rate", "rank", "increase", "sub_avg"}:
         raise ValueError(
             f"trans_type 只支持 rate / rank / increase / sub_avg，收到 {trans_type!r}"
         )
-    agg = "sum" if measure_type == "quantity" else "max"
+    agg = _measure_agg(measure_type)
     if trans_type == "rate":
         df = df.groupby(column).agg({measure: agg}).reset_index()
         df[f"Rate({measure})"] = df[measure] / df[measure].sum()
@@ -78,7 +86,7 @@ def analyze(
         measure=Measure(
             name=measure,
             column=measure,
-            agg="sum" if measure_type == "quantity" else "max",
+            agg=_measure_agg(measure_type),
             type=measure_type,
         ),
     )
