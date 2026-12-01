@@ -20,8 +20,9 @@ public class WorkingMemoryCompactionEventTest {
 
         Assert.assertTrue(event.getBeforeMessagesJson().length()
                 <= WorkingMemoryCompactionEvent.MAX_PAYLOAD_CHARS + "...[truncated]".length());
-        Assert.assertTrue(event.getBeforeMessagesJson().endsWith("...[truncated]"));
-        Assert.assertTrue(event.getAfterMessagesJson().endsWith("...[truncated]"));
+        Assert.assertTrue(event.getBeforeMessagesJson().contains("\"truncated\":true"));
+        Assert.assertTrue(event.getBeforeMessagesJson().contains("\"originalChars\":"));
+        Assert.assertTrue(event.getAfterMessagesJson().contains("\"truncated\":true"));
     }
 
     @Test

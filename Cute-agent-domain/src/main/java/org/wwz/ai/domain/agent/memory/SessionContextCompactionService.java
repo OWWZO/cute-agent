@@ -21,12 +21,23 @@ public interface SessionContextCompactionService {
      * mid-run flush 所需的父回合对齐信息（Hermes prompt-cache parity）。
      */
     record LtmFlushParity(
+            String parentModel,
             String parentSystemPrompt,
             ToolCollection parentTools,
             LtmOwner owner
     ) {
+        public static LtmFlushParity of(String model,
+                                        String system,
+                                        ToolCollection tools,
+                                        LtmOwner owner) {
+            return new LtmFlushParity(model, system, tools, owner);
+        }
+
+        /**
+         * 兼容旧调用点：没有父模型时无法保证前缀缓存，压缩会回退到 serialized-middle 路径。
+         */
         public static LtmFlushParity of(String system, ToolCollection tools, LtmOwner owner) {
-            return new LtmFlushParity(system, tools, owner);
+            return new LtmFlushParity(null, system, tools, owner);
         }
     }
 

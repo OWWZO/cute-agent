@@ -18,17 +18,29 @@ public class WorkingMemoryCompactorTest {
 
     @Test
     public void thresholdFollowsHermesPercentOfWindow() {
+        Assert.assertEquals(400_000, CompactionBudget.builder()
+                .contextWindow(1_000_000)
+                .build()
+                .threshold());
+        Assert.assertEquals(40_000, CompactionBudget.builder()
+                .contextWindow(100_000)
+                .build()
+                .threshold());
+        Assert.assertEquals(51_200, CompactionBudget.builder()
+                .contextWindow(128_000)
+                .build()
+                .threshold());
         Assert.assertEquals(500_000, CompactionBudget.builder()
                 .contextWindow(1_000_000)
                 .thresholdPercent(0.50d)
                 .build()
                 .threshold());
-        Assert.assertEquals(75_000, CompactionBudget.builder()
+        Assert.assertEquals(50_000, CompactionBudget.builder()
                 .contextWindow(100_000)
                 .thresholdPercent(0.50d)
                 .build()
                 .threshold());
-        Assert.assertEquals(27_200, CompactionBudget.builder()
+        Assert.assertEquals(16_000, CompactionBudget.builder()
                 .contextWindow(32_000)
                 .thresholdPercent(0.50d)
                 .build()

@@ -174,6 +174,32 @@ public final class CompactionPrompt {
                 + "\nOutput only the updated checkpoint with the headings above.";
     }
 
+    /**
+     * 追加到现有 history 末尾的压缩指令。
+     * <p>缓存对齐路径不替换主 Agent 的 system prompt，而是把本指令作为最后一条 user
+     * message 追加到原 history 之后，使压缩请求复用主请求的
+     * {@code model + system + tools + history} 前缀。</p>
+     *
+     * @param summaryCharBudget      摘要长度预算；{@code <= 0} 表示不限制
+     * @param hasPreviousCheckpoint  history 中是否已经存在旧 checkpoint
+     */
+    public static String getCacheAlignedInstruction(int summaryCharBudget, boolean hasPreviousCheckpoint) {
+        String updateHint = hasPreviousCheckpoint
+                ? "\nThe conversation above already contains an earlier checkpoint. Update it against the "
+                + "whole conversation so stale Active State or Blocked items are replaced.\n"
+                : "";
+        return NO_TOOLS
+                + "\nYour task is to create a structured checkpoint of the conversation above.\n"
+                + "Capture user intent, technical details, tool outcomes, decisions, and unresolved work "
+                + "so another assistant can continue without losing context.\n"
+                + updateHint
+                + "\n"
+                + SECTION_GUIDE
+                + lengthBudget(summaryCharBudget)
+                + "\nOutput only the filled checkpoint with the headings above. "
+                + "This message is a compaction instruction, not a new user task.";
+    }
+
     private static String lengthBudget(int summaryCharBudget) {
         if (summaryCharBudget <= 0) {
             return "";

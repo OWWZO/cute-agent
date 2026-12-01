@@ -28,6 +28,7 @@ import org.wwz.ai.domain.agent.runtime.command.AgentExecutionCommand;
 import org.wwz.ai.domain.agent.runtime.CuteRuntimeDependencies;
 import org.wwz.ai.domain.agent.runtime.agent.AgentContext;
 import org.wwz.ai.domain.agent.runtime.dto.Message;
+import org.wwz.ai.domain.agent.runtime.dto.tool.ToolChoice;
 import org.wwz.ai.domain.agent.runtime.llm.ContextTokenTracker;
 import org.wwz.ai.domain.agent.runtime.llm.LLM;
 import org.wwz.ai.domain.agent.runtime.llm.LLMSettings;
@@ -38,6 +39,7 @@ import org.wwz.ai.domain.agent.runtime.printer.LogPrinter;
 import org.wwz.ai.infrastructure.dao.cute.IWorkingMemoryCompactionDao;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.List;
@@ -385,44 +387,162 @@ public class SessionContextCompactionServiceImpl implements SessionContextCompac
 
     private static final int MAX_COMPACT_PTL_RETRIES = 3;
     private static final int MAX_COMPACT_FORMAT_RETRIES = 1;
+    private static final String FORMAT_CORRECTION =
+            "\n\nFORMAT CORRECTION: The previous response omitted required "
+                    + "checkpoint sections. Re-output the complete checkpoint with non-empty "
+                    + "## Goal, ## Constraints & Preferences, and ## Active State sections. "
+                    + "Keep the English headings exactly as written.";
 
     protected List<Message> fullCompact(String sessionId,
-                                      String requestId,
-                                       List<Message> messages,
-                                       CompactionBudget budget) throws Exception {
-        WorkingMemoryCompactor.CompactionWindow window = compactor.splitForFullCompact(messages, budget);
-        String previous = window.previousSummary();
-        List<Message> body = new ArrayList<>(messages);
-        int handoff = -1;
-        for (int i = 0; i < body.size() && i < 12; i++) {
-            if (compactor.isCompactSummaryMessage(body.get(i))) {
-                handoff = i;
-                break;
-            }
+                                        String requestId,
+                                        List<Message> messages,
+                                        CompactionBudget budget) throws Exception {
+        LtmFlushParity parity = FLUSH_PARITY.get();
+        if (canReuseParentPrompt(parity)) {
+            return fullCompactCacheAligned(sessionId, requestId, messages, budget, parity);
         }
-        if (handoff >= 0) {
-            body.remove(handoff);
-        }
-        int tailStart = Math.min(window.tailStart(), body.size());
-        int headEnd = Math.min(window.headEnd(), tailStart);
-        List<Message> head = new ArrayList<>(body.subList(0, headEnd));
-        List<Message> middle = new ArrayList<>(body.subList(headEnd, tailStart));
-        List<Message> tail = new ArrayList<>(body.subList(tailStart, body.size()));
-        if (middle.isEmpty()) {
-            log.warn("full compact empty middle sessionId={} headEnd={} tailStart={} msgs={}",
-                    sessionId, headEnd, tailStart, body.size());
+        return fullCompactSerialized(sessionId, requestId, messages, budget);
+    }
+
+    /**
+     * 只有同一模型、同一 system prompt 才能复用主请求前缀缓存；缺一项就走旧路径。
+     */
+    static boolean canReuseParentPrompt(LtmFlushParity parity) {
+        return parity != null
+                && StringUtils.isNotBlank(parity.parentModel())
+                && StringUtils.isNotBlank(parity.parentSystemPrompt());
+    }
+
+    /**
+     * 缓存对齐压缩：复制当前 history，末尾追加压缩指令，沿用主请求的
+     * model / system / tools 前缀。
+     */
+    private List<Message> fullCompactCacheAligned(String sessionId,
+                                                  String requestId,
+                                                  List<Message> messages,
+                                                  CompactionBudget budget,
+                                                  LtmFlushParity parity) throws Exception {
+        CompactionParts parts = splitForFullCompact(messages, budget);
+        if (parts.middle().isEmpty()) {
+            log.warn("full compact empty middle sessionId={} headMsgs={} tailMsgs={} msgs={}",
+                    sessionId, parts.head().size(), parts.tail().size(), parts.body().size());
             return messages;
         }
 
-        boolean iterative = StringUtils.isNotBlank(previous);
-        int summaryCharBudget = summaryCharBudget(budget);
-        String systemPrompt = iterative
-                ? CompactionPrompt.getIterativeUpdatePrompt(summaryCharBudget)
-                : CompactionPrompt.getCompactPrompt(summaryCharBudget);
+        boolean iterative = StringUtils.isNotBlank(parts.window().previousSummary());
+        String instruction = CompactionPrompt.getCacheAlignedInstruction(summaryCharBudget(budget), iterative);
+        ToolCollection tools = parity.parentTools() == null ? new ToolCollection() : parity.parentTools();
+        LLM llm = new LLM(parity.parentModel(), "", runtimeDependencies());
+        AgentContext context = compactContext(sessionId, requestId);
 
-        String modelName = resolveCompactModelName();
-        LLM llm = new LLM(modelName, "", runtimeDependencies());
+        // 逐条复制 history：不序列化、不截断、不在中间插入压缩提示。
+        List<Message> history = new ArrayList<>(messages);
+        int ptlRetries = 0;
+        int formatRetries = 0;
+        log.info("compact request mode=parent-prefix sessionId={} model={} systemChars={} toolCount={} historyMsgs={} iterative={}",
+                sessionId, parity.parentModel(), parity.parentSystemPrompt().length(),
+                tools.getToolMap().size() + tools.getMcpToolMap().size(), history.size(), iterative);
 
+        while (true) {
+            String userPayload = formatRetries > 0 ? instruction + FORMAT_CORRECTION : instruction;
+            CacheAlignedRequest request = buildCacheAlignedRequest(history, userPayload, parity);
+            java.util.concurrent.CompletableFuture<LLM.ToolCallResponse> llmFuture = null;
+            try {
+                llmFuture = llm.askTool(
+                        context,
+                        request.messages(),
+                        request.system(),
+                        request.tools(),
+                        ToolChoice.NONE,
+                        budget.getTemperature(),
+                        false,
+                        false,
+                        Math.max(1, budget.getSummarizerTimeoutSeconds()),
+                        ExecutionLedgerConstants.CALL_KIND_INTERNAL_COMPACT);
+                LLM.ToolCallResponse response = llmFuture.get(
+                        Math.max(1, budget.getSummarizerTimeoutSeconds()), TimeUnit.SECONDS);
+                if (response == null
+                        || (response.getToolCalls() != null && !response.getToolCalls().isEmpty())) {
+                    throw new CompactionPrompt.CheckpointFormatException(
+                            "compaction returned tool calls instead of a text checkpoint");
+                }
+                log.info("compact request usage sessionId={} model={} promptTokens={} cachedPromptTokens={} cacheHitRatio={}",
+                        sessionId, parity.parentModel(), response.getPromptTokens(),
+                        response.getCachedPromptTokens(),
+                        cacheHitRatio(response.getCachedPromptTokens(), response.getPromptTokens()));
+                return finishFullCompact(
+                        sessionId,
+                        "parent-prefix",
+                        parity.parentModel(),
+                        parts,
+                        history.size(),
+                        formatRetries + ptlRetries,
+                        literalSources(parts.body()),
+                        response.getContent());
+            } catch (Exception e) {
+                if (llmFuture != null) {
+                    llmFuture.cancel(true);
+                }
+                if (e instanceof InterruptedException) {
+                    Thread.currentThread().interrupt();
+                }
+                if (e instanceof CompactionPrompt.CheckpointFormatException
+                        && formatRetries < MAX_COMPACT_FORMAT_RETRIES) {
+                    formatRetries++;
+                    log.warn("compact format retry sessionId={} attempt={} reason={}",
+                            sessionId, formatRetries, e.getMessage());
+                    continue;
+                }
+                if (!isPromptTooLongForCompact(e)) {
+                    throw e;
+                }
+                if (ptlRetries >= MAX_COMPACT_PTL_RETRIES) {
+                    log.warn("cache-aligned compact request too long after retries, "
+                            + "fallback to serialized-middle sessionId={}", sessionId);
+                    return fullCompactSerialized(sessionId, requestId, messages, budget);
+                }
+                List<Message> truncated = compactor.truncateHeadForCompactRetry(history);
+                if (truncated == null || truncated.size() >= history.size()) {
+                    log.warn("cache-aligned compact history cannot shrink further, "
+                            + "fallback to serialized-middle sessionId={}", sessionId);
+                    return fullCompactSerialized(sessionId, requestId, messages, budget);
+                }
+                ptlRetries++;
+                log.warn("compact request too long, drop oldest history and retry sessionId={} attempt={} beforeMsgs={} afterMsgs={}",
+                        sessionId, ptlRetries, history.size(), truncated.size());
+                history = new ArrayList<>(truncated);
+            }
+        }
+    }
+
+    /**
+     * 纯请求组装：历史逐条复制，压缩指令只追加在最后。
+     */
+    CacheAlignedRequest buildCacheAlignedRequest(List<Message> history,
+                                                 String instruction,
+                                                 LtmFlushParity parity) {
+        List<Message> input = new ArrayList<>((history == null ? 0 : history.size()) + 1);
+        if (history != null) {
+            input.addAll(history);
+        }
+        input.add(Message.userMessage(instruction, null));
+        ToolCollection tools = parity.parentTools() == null ? new ToolCollection() : parity.parentTools();
+        // List.copyOf 遇到 null 元素会直接 NPE；压缩请求是防御性组装，
+        // 历史里偶发的空消息应原样传给上游校验/丢弃，而不是在这里炸掉整轮压缩。
+        return new CacheAlignedRequest(
+                parity.parentModel(),
+                Message.systemMessage(parity.parentSystemPrompt(), null),
+                tools,
+                Collections.unmodifiableList(input));
+    }
+
+    record CacheAlignedRequest(String model,
+                               Message system,
+                               ToolCollection tools,
+                               List<Message> messages) {
+    }
+
+    private AgentContext compactContext(String sessionId, String requestId) {
         AgentExecutionCommand fakeRequest = new AgentExecutionCommand();
         fakeRequest.setRequestId(StringUtils.defaultIfBlank(requestId, "compact") + "-compact");
         fakeRequest.setSessionId(sessionId);
@@ -436,11 +556,103 @@ public class SessionContextCompactionServiceImpl implements SessionContextCompac
                 .printer(new LogPrinter(fakeRequest))
                 .build();
         context.markExecutionPosition("compaction", null);
+        return context;
+    }
+
+    private List<Message> finishFullCompact(String sessionId,
+                                            String mode,
+                                            String model,
+                                            CompactionParts parts,
+                                            int summarizedMessages,
+                                            int retries,
+                                            List<String> literalSources,
+                                            String raw) {
+        String formatted = CompactionPrompt.preserveLiteralIdentifiers(
+                CompactionPrompt.formatAndValidateCompactSummary(raw),
+                literalSources);
+        String latestUser = latestActionableUser(parts.body());
+        String grounded = CompactionPrompt.groundHistoricalTaskSnapshot(formatted, latestUser);
+        String reinject = CompactionPrompt.wrapSummaryForReinject(grounded, !parts.tail().isEmpty());
+        reinject = CompactionPrompt.preserveLiteralIdentifiersInHandoff(
+                reinject, literalSources);
+        List<Message> post = compactor.buildPostCompactMessages(parts.head(), reinject,
+                compactor.chooseHandoffRole(parts.head(), parts.tail()), parts.tail());
+        log.info("full-llm compact sessionId={} mode={} model={} retries={} summarizeMsgs={} keepMsgs={} postMsgs={} postTokens={}",
+                sessionId, mode, model, retries, summarizedMessages, parts.tail().size(),
+                post.size(), compactor.estimateTokens(post));
+        return post;
+    }
+
+    private CompactionParts splitForFullCompact(List<Message> messages, CompactionBudget budget) {
+        WorkingMemoryCompactor.CompactionWindow window = compactor.splitForFullCompact(messages, budget);
+        List<Message> body = new ArrayList<>(messages);
+        int handoff = -1;
+        for (int i = 0; i < body.size() && i < 12; i++) {
+            if (compactor.isCompactSummaryMessage(body.get(i))) {
+                handoff = i;
+                break;
+            }
+        }
+        if (handoff >= 0) {
+            body.remove(handoff);
+        }
+        int tailStart = Math.min(window.tailStart(), body.size());
+        int headEnd = Math.min(window.headEnd(), tailStart);
+        return new CompactionParts(
+                window,
+                body,
+                new ArrayList<>(body.subList(0, headEnd)),
+                new ArrayList<>(body.subList(headEnd, tailStart)),
+                new ArrayList<>(body.subList(tailStart, body.size())));
+    }
+
+    private record CompactionParts(WorkingMemoryCompactor.CompactionWindow window,
+                                   List<Message> body,
+                                   List<Message> head,
+                                   List<Message> middle,
+                                   List<Message> tail) {
+    }
+
+    private static String cacheHitRatio(Integer cachedPromptTokens, Integer promptTokens) {
+        if (cachedPromptTokens == null || promptTokens == null || promptTokens <= 0) {
+            return "n/a";
+        }
+        return String.format(Locale.ROOT, "%.2f", cachedPromptTokens / (double) promptTokens);
+    }
+
+    /**
+     * 旧路径：把 middle 序列化成单独 user 文本，并使用压缩专用 system prompt。
+     * 保留为没有父上下文或缓存对齐请求超长时的兜底。
+     */
+    private List<Message> fullCompactSerialized(String sessionId,
+                                                String requestId,
+                                                List<Message> messages,
+                                                CompactionBudget budget) throws Exception {
+        CompactionParts parts = splitForFullCompact(messages, budget);
+        WorkingMemoryCompactor.CompactionWindow window = parts.window();
+        String previous = window.previousSummary();
+        List<Message> body = parts.body();
+        if (parts.middle().isEmpty()) {
+            log.warn("full compact empty middle sessionId={} headEnd={} tailStart={} msgs={}",
+                    sessionId, parts.head().size(), parts.body().size() - parts.tail().size(), body.size());
+            return messages;
+        }
+
+        boolean iterative = StringUtils.isNotBlank(previous);
+        int summaryCharBudget = summaryCharBudget(budget);
+        String systemPrompt = iterative
+                ? CompactionPrompt.getIterativeUpdatePrompt(summaryCharBudget)
+                : CompactionPrompt.getCompactPrompt(summaryCharBudget);
+
+        String modelName = resolveCompactModelName();
+        LLM llm = new LLM(modelName, "", runtimeDependencies());
+
+        AgentContext context = compactContext(sessionId, requestId);
 
         Message system = Message.systemMessage(systemPrompt, null);
 
         // 压缩请求自身 413/超上下文时，按 tool-safe 丢掉 middle 最旧段再重试。
-        List<Message> middleForSummary = middle;
+        List<Message> middleForSummary = parts.middle();
         int ptlRetries = 0;
         int formatRetries = 0;
         while (true) {
@@ -449,10 +661,7 @@ public class SessionContextCompactionServiceImpl implements SessionContextCompac
                     ? CompactionPrompt.buildIterativeUserPayload(previous, serialized)
                     : serialized + "\n\nPlease provide the conversation checkpoint now.";
             if (formatRetries > 0) {
-                userPayload += "\n\nFORMAT CORRECTION: The previous response omitted required "
-                        + "checkpoint sections. Re-output the complete checkpoint with non-empty "
-                        + "## Goal, ## Constraints & Preferences, and ## Active State sections. "
-                        + "Keep the English headings exactly as written.";
+                userPayload += FORMAT_CORRECTION;
             }
             List<Message> askMessages = List.of(Message.userMessage(userPayload, null));
             java.util.concurrent.CompletableFuture<String> llmFuture = null;
@@ -468,30 +677,17 @@ public class SessionContextCompactionServiceImpl implements SessionContextCompac
                 );
                 String raw = llmFuture.get(Math.max(1, budget.getSummarizerTimeoutSeconds()), TimeUnit.SECONDS);
 
-                List<String> literalSources = new ArrayList<>(body.stream()
-                        .filter(message -> message != null
-                                && (message.getRole()
-                                == org.wwz.ai.domain.agent.runtime.enums.RoleType.USER
-                                || message.getRole()
-                                == org.wwz.ai.domain.agent.runtime.enums.RoleType.ASSISTANT))
-                        .map(Message::getContent)
-                        .filter(StringUtils::isNotBlank)
-                        .toList());
+                List<String> literalSources = literalSources(body);
                 literalSources.add(serialized);
-                String formatted = CompactionPrompt.preserveLiteralIdentifiers(
-                        CompactionPrompt.formatAndValidateCompactSummary(raw),
-                        literalSources);
-                String latestUser = latestActionableUser(body);
-                String grounded = CompactionPrompt.groundHistoricalTaskSnapshot(formatted, latestUser);
-                String reinject = CompactionPrompt.wrapSummaryForReinject(grounded, !tail.isEmpty());
-                reinject = CompactionPrompt.preserveLiteralIdentifiersInHandoff(
-                        reinject, literalSources);
-                List<Message> post = compactor.buildPostCompactMessages(head, reinject,
-                        compactor.chooseHandoffRole(head, tail), tail);
-                log.info("full-llm compact sessionId={} retries={} summarizeMsgs={} keepMsgs={} postMsgs={} postTokens={}",
-                        sessionId, formatRetries + ptlRetries, middleForSummary.size(), tail.size(), post.size(),
-                        compactor.estimateTokens(post));
-                return post;
+                return finishFullCompact(
+                        sessionId,
+                        "serialized-middle",
+                        modelName,
+                        parts,
+                        middleForSummary.size(),
+                        formatRetries + ptlRetries,
+                        literalSources,
+                        raw);
             } catch (Exception e) {
                 if (llmFuture != null) {
                     llmFuture.cancel(true);
@@ -645,7 +841,7 @@ public class SessionContextCompactionServiceImpl implements SessionContextCompac
         int contextWindow = CompactionBudget.DEFAULT_CONTEXT_WINDOW;
         try {
             CuteConfig config = runtimeDependencies().requireCuteConfig();
-            String modelName = resolveCompactModelName(config);
+            String modelName = resolveWindowModelName(config);
             LLMSettings settings = runtimeDependencies().resolveLlmSettings(modelName);
             if (settings != null && settings.getMaxInputTokens() > 0) {
                 contextWindow = settings.getMaxInputTokens();
@@ -654,6 +850,18 @@ public class SessionContextCompactionServiceImpl implements SessionContextCompac
             log.debug("resolve compact budget fallback defaults: {}", e.getMessage());
         }
         return contextWindow;
+    }
+
+    /**
+     * mid-run 压缩已经固定使用主模型，窗口也必须取主模型；否则主模型 1M、
+     * 摘要模型 128k 时会按 128k 提前触发。没有父模型时才回退摘要模型。
+     */
+    private String resolveWindowModelName(CuteConfig config) {
+        LtmFlushParity parity = FLUSH_PARITY.get();
+        if (parity != null && StringUtils.isNotBlank(parity.parentModel())) {
+            return parity.parentModel().trim();
+        }
+        return resolveCompactModelName(config);
     }
 
     private String resolveCompactModelName() {

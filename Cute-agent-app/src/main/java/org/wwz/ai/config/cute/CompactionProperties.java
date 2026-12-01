@@ -26,7 +26,7 @@ public class CompactionProperties {
 
     private boolean sessionMemoryEnabled = false;
 
-    private double thresholdPercent = 0.50d;
+    private double thresholdPercent = 0.40d;
 
     private int keepMinTokens = 10_000;
 

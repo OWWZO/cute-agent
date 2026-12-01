@@ -81,6 +81,9 @@ public class SessionWorkingMemoryProviderStateIsolationTest {
     private static final class ExplodingLedger implements ILlmInvocationLedgerDao {
         @Override public int insertLlmInvocation(LlmInvocation invocation) { return 1; }
         @Override public int updateLlmInvocationFinish(LlmInvocation invocation) { return 1; }
+        @Override public int updateLlmInvocationReconcileFinish(LlmInvocation invocation) { return 0; }
+        @Override public List<LlmInvocation> queryOrphanedRunningLlmInvocations(
+                java.time.LocalDateTime startedBefore, int limit) { return List.of(); }
         @Override public LlmInvocation queryById(Long id) { return null; }
         @Override public List<LlmInvocation> queryByRunId(Long runId) { return List.of(); }
         @Override public List<LlmInvocation> queryByRunIds(List<Long> runIds) { return List.of(); }
