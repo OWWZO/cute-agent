@@ -20,9 +20,9 @@ import java.util.Set;
  * 不一致的后果是静默的：{@link SubAgentToolFilter} 按名字做白名单，名字对不上就等同于
  * 「这个类型不允许该工具」，子 Agent 会少拿能力，但没有任何报错。
  * <p>
- * 2026-10-27 实测：定义表 38 个工具名里有 2 个是坏的（{@code skill_tool}、
+ * 2026-10-27 曾发现定义表里有失效工具名（{@code skill_tool}、
  * {@code get_html_canvas_guide}），已由 {@code 20261027_fix_subagent_tool_names.sql} 修正。
- * 本测试锁住修正结果，防止再漂移。
+ * 当前测试覆盖五种种子类型，防止新增类型后继续静默丢失工具。
  */
 public class SubAgentDefinitionToolNameContractTest {
 
@@ -42,7 +42,17 @@ public class SubAgentDefinitionToolNameContractTest {
             "code-executor", Set.of(
                     "workspace_read", "workspace_write", "workspace_edit", "workspace_list",
                     "workspace_glob", "workspace_grep", "code_execution", "TodoWrite",
-                    "skill_view", "skills_search")
+                    "skill_view", "skills_search"),
+            "doc-writer", Set.of(
+                    "document_generate", "slides_generate", "excel_generator", "template_filler",
+                    "document_template", "theme_designer", "workspace_read", "workspace_write",
+                    "workspace_edit", "workspace_list", "workspace_glob", "workspace_grep",
+                    "html_processor"),
+            "data-analyst", Set.of(
+                    "get_data", "code_execution", "csv_processor", "excel_reader", "workspace_read",
+                    "workspace_write", "workspace_edit", "workspace_list", "workspace_glob",
+                    "workspace_grep", "skill_view", "skills_search", "image_generation_tool",
+                    "TodoWrite", "word_reader", "pdf_reader", "html_processor")
     );
 
     @Test
@@ -119,6 +129,18 @@ public class SubAgentDefinitionToolNameContractTest {
         tools.put("html_processor", new StubTool("html_processor"));
         tools.put("WebFetch", new StubTool("WebFetch"));
         tools.put("WebSearch", new StubTool("WebSearch"));
+        tools.put("document_generate", new StubTool("document_generate"));
+        tools.put("slides_generate", new StubTool("slides_generate"));
+        tools.put("excel_generator", new StubTool("excel_generator"));
+        tools.put("template_filler", new StubTool("template_filler"));
+        tools.put("document_template", new StubTool("document_template"));
+        tools.put("theme_designer", new StubTool("theme_designer"));
+        tools.put("get_data", new StubTool("get_data"));
+        tools.put("csv_processor", new StubTool("csv_processor"));
+        tools.put("excel_reader", new StubTool("excel_reader"));
+        tools.put("image_generation_tool", new StubTool("image_generation_tool"));
+        tools.put("word_reader", new StubTool("word_reader"));
+        tools.put("pdf_reader", new StubTool("pdf_reader"));
         tools.values().forEach(pool::addTool);
         return pool;
     }

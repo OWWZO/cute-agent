@@ -1,0 +1,125 @@
+package org.wwz.ai.infrastructure.inbox;
+
+import com.baomidou.mybatisplus.core.MybatisConfiguration;
+import com.baomidou.mybatisplus.extension.spring.MybatisSqlSessionFactoryBean;
+import org.apache.ibatis.session.SqlSession;
+import org.apache.ibatis.session.SqlSessionFactory;
+import org.junit.Assert;
+import org.junit.Test;
+import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.wwz.ai.domain.agent.runtime.inbox.SessionInboxItem;
+import org.wwz.ai.domain.agent.runtime.inbox.SessionInboxPayloads;
+import org.wwz.ai.infrastructure.dao.cute.ISessionInboxDao;
+
+import javax.sql.DataSource;
+import java.util.List;
+
+public class SessionInboxMapperWakeTest {
+
+    @Test
+    public void consumedClaimAckMakesOneWakeDeliveryAndUnackedClaimReleases() throws Exception {
+        DataSource dataSource = new DriverManagerDataSource(
+                "jdbc:h2:mem:session_inbox_wake;MODE=MySQL;DB_CLOSE_DELAY=-1", "sa", "");
+        JdbcTemplate jdbc = new JdbcTemplate(dataSource);
+        createSchema(jdbc);
+
+        try (SqlSession session = mapperFactory(dataSource).openSession(true)) {
+            MyBatisSessionInboxPersistence inbox =
+                    new MyBatisSessionInboxPersistence(session.getMapper(ISessionInboxDao.class));
+            SessionInboxItem delivered = inbox.offer(userItem("client-wake-delivered", "通知一"));
+            SessionInboxItem unacked = inbox.offer(userItem("client-wake-unacked", "通知二"));
+
+            List<SessionInboxItem> claimed = inbox.claimPending(
+                    "sess-inbox", "run-wake", SessionInboxItem.KIND_USER_MESSAGE, 10);
+            Assert.assertEquals(2, claimed.size());
+
+            Assert.assertEquals(1, inbox.ackDelivered(
+                    "sess-inbox", List.of(delivered.getId()), "run-wake"));
+            Assert.assertEquals("DELIVERED", stateById(jdbc, delivered.getId()));
+            Assert.assertNotNull(deliveredAtById(jdbc, delivered.getId()));
+
+            Assert.assertEquals(1, inbox.releaseClaims(
+                    "sess-inbox", "run-wake", List.of(unacked.getId())));
+            Assert.assertEquals("PENDING", stateById(jdbc, unacked.getId()));
+            Assert.assertTrue(inbox.hasDeliverableKind("sess-inbox", SessionInboxItem.KIND_USER_MESSAGE));
+        }
+    }
+
+    @Test
+    public void expiredClaimCanBeClaimedByAnotherRun() throws Exception {
+        DataSource dataSource = new DriverManagerDataSource(
+                "jdbc:h2:mem:session_inbox_expired;MODE=MySQL;DB_CLOSE_DELAY=-1", "sa", "");
+        JdbcTemplate jdbc = new JdbcTemplate(dataSource);
+        createSchema(jdbc);
+
+        try (SqlSession session = mapperFactory(dataSource).openSession(true)) {
+            MyBatisSessionInboxPersistence inbox =
+                    new MyBatisSessionInboxPersistence(session.getMapper(ISessionInboxDao.class));
+            SessionInboxItem item = inbox.offer(userItem("client-wake-expired", "过期通知"));
+            Assert.assertEquals(1, inbox.claimPending(
+                    "sess-inbox", "run-old", SessionInboxItem.KIND_USER_MESSAGE, 10).size());
+            jdbc.update("UPDATE ai_agent_session_inbox SET lease_until_ms = 0 WHERE id = ?", item.getId());
+
+            Assert.assertTrue(inbox.hasDeliverableKind("sess-inbox", SessionInboxItem.KIND_USER_MESSAGE));
+            List<SessionInboxItem> reclaimed = inbox.claimPending(
+                    "sess-inbox", "run-new", SessionInboxItem.KIND_USER_MESSAGE, 10);
+            Assert.assertEquals(1, reclaimed.size());
+            Assert.assertEquals("run-new", reclaimed.get(0).getClaimedByRunId());
+        }
+    }
+
+    private static SessionInboxItem userItem(String key, String text) {
+        return SessionInboxItem.builder()
+                .sessionId("sess-inbox")
+                .kind(SessionInboxItem.KIND_USER_MESSAGE)
+                .visibility(SessionInboxItem.VISIBILITY_ALL)
+                .state(SessionInboxItem.STATE_PENDING)
+                .idempotencyKey(key)
+                .payloadJson(SessionInboxPayloads.userMessage(text))
+                .build();
+    }
+
+    private static SqlSessionFactory mapperFactory(DataSource dataSource) throws Exception {
+        MybatisSqlSessionFactoryBean factoryBean = new MybatisSqlSessionFactoryBean();
+        factoryBean.setDataSource(dataSource);
+        factoryBean.setMapperLocations(new PathMatchingResourcePatternResolver()
+                .getResources("classpath:/mybatis/mapper/session_inbox_mapper.xml"));
+        MybatisConfiguration configuration = new MybatisConfiguration();
+        configuration.setMapUnderscoreToCamelCase(true);
+        factoryBean.setConfiguration(configuration);
+        return factoryBean.getObject();
+    }
+
+    private static String stateById(JdbcTemplate jdbc, Long id) {
+        return jdbc.queryForObject(
+                "SELECT state FROM ai_agent_session_inbox WHERE id = ?", String.class, id);
+    }
+
+    private static Object deliveredAtById(JdbcTemplate jdbc, Long id) {
+        return jdbc.queryForObject(
+                "SELECT delivered_at_ms FROM ai_agent_session_inbox WHERE id = ?", Object.class, id);
+    }
+
+    private static void createSchema(JdbcTemplate jdbc) {
+        jdbc.execute("CREATE TABLE ai_agent_session_inbox ("
+                + "id BIGINT AUTO_INCREMENT PRIMARY KEY,"
+                + "session_id VARCHAR(128) NOT NULL,"
+                + "kind VARCHAR(32) NOT NULL,"
+                + "visibility VARCHAR(16) NOT NULL,"
+                + "state VARCHAR(16) NOT NULL DEFAULT 'PENDING',"
+                + "idempotency_key VARCHAR(160) NOT NULL,"
+                + "payload_json VARCHAR(2000) NOT NULL,"
+                + "source_run_id VARCHAR(64),"
+                + "claimed_by_run_id VARCHAR(64),"
+                + "lease_until_ms BIGINT,"
+                + "created_at_ms BIGINT NOT NULL,"
+                + "delivered_at_ms BIGINT,"
+                + "create_time TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,"
+                + "update_time TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,"
+                + "deleted TINYINT NOT NULL DEFAULT 0,"
+                + "UNIQUE KEY uk_session_inbox_key (session_id, idempotency_key, deleted)"
+                + ")");
+    }
+}

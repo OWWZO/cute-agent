@@ -31,6 +31,8 @@ public interface IDialogueRunLedgerDao {
     List<DialogueRunView> queryRecentBySessionId(@Param("sessionId") String sessionId,
                                                  @Param("limit") int limit);
 
+    List<DialogueRunView> queryLatestBySessionIds(@Param("sessionIds") List<String> sessionIds);
+
     List<DialogueRunView> queryBySessionId(@Param("sessionId") String sessionId,
                                             @Param("offset") int offset,
                                             @Param("limit") int limit);

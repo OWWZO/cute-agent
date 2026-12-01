@@ -256,6 +256,13 @@ public abstract class BaseAgent {
                 extraResultMap.put("errorMsg", outcome.getErrorMsg());
             }
         }
+        if (outcome != null && StringUtils.isNotBlank(outcome.getChildSessionId())) {
+            // tool_result 也要带身份：部分客户端只消费结果帧，不看终态 tool_call。
+            extraResultMap.put("childSessionId", outcome.getChildSessionId());
+            if (StringUtils.isNotBlank(outcome.getChildRequestId())) {
+                extraResultMap.put("childRequestId", outcome.getChildRequestId());
+            }
+        }
         if (extraResultMap.isEmpty()) {
             printer.send(command.getId(), "tool_result", result, null, true);
             return;
@@ -375,8 +382,11 @@ public abstract class BaseAgent {
         }
         SessionInboxPort inbox = context.sessionInboxPort();
         if (inbox != null) {
-            List<SessionInboxItem> items = claimInboxSafely(
-                    inbox, SessionInboxItem.KIND_USER_MESSAGE);
+            List<SessionInboxItem> items = claimedInboxItemsForKind(
+                    SessionInboxItem.KIND_USER_MESSAGE);
+            if (items == null) {
+                items = claimInboxSafely(inbox, SessionInboxItem.KIND_USER_MESSAGE);
+            }
             List<Long> consumedIds = new ArrayList<>();
             for (SessionInboxItem item : items) {
                 String text = item == null ? null : SessionInboxPayloads.userText(item.getPayloadJson());
@@ -454,8 +464,11 @@ public abstract class BaseAgent {
             }
         }
         if (inbox != null) {
-            List<SessionInboxItem> items = claimInboxSafely(
-                    inbox, SessionInboxItem.KIND_BACKGROUND_NOTIFICATION);
+            List<SessionInboxItem> items = claimedInboxItemsForKind(
+                    SessionInboxItem.KIND_BACKGROUND_NOTIFICATION);
+            if (items == null) {
+                items = claimInboxSafely(inbox, SessionInboxItem.KIND_BACKGROUND_NOTIFICATION);
+            }
             for (SessionInboxItem item : items) {
                 TaskNotification notification = item == null
                         ? null : SessionInboxPayloads.backgroundNotification(item.getPayloadJson());
@@ -515,6 +528,27 @@ public abstract class BaseAgent {
         context.control().addConsumedBackgroundNotifications(batchTaskIds);
         log.info("{} {} drained background notifications count={} taskIds={}",
                 context.getRequestId(), getName(), batch.size(), batchTaskIds);
+    }
+
+    private List<SessionInboxItem> claimedInboxItemsForKind(String kind) {
+        if (context == null || context.getClaimedInboxItems() == null) {
+            return null;
+        }
+        List<SessionInboxItem> items = new ArrayList<>();
+        Set<Long> seenIds = new java.util.HashSet<>();
+        for (SessionInboxItem item : context.getClaimedInboxItems()) {
+            if (item == null || !StringUtils.equals(kind, item.getKind())) {
+                continue;
+            }
+            // 预领取项由派发方持有所有权，不能记成本 run 新领取：
+            // 收口释放按当前 runId 只应回滚本 run 真正 claimPending 出来的行。
+            if (item.getId() == null || seenIds.add(item.getId())) {
+                items.add(item);
+            }
+        }
+        // 空列表表示派发方没有预领取任何本类消息，调用方仍应走正常 claimPending；
+        // 否则中途用户指导会被静默跳过。
+        return items.isEmpty() ? null : items;
     }
 
     private List<SessionInboxItem> claimInboxSafely(SessionInboxPort inbox, String kind) {
@@ -974,6 +1008,7 @@ public abstract class BaseAgent {
         }
         try {
             var flushParity = org.wwz.ai.domain.agent.memory.SessionContextCompactionService.LtmFlushParity.of(
+                    llm == null ? null : llm.getModelReference(),
                     getSystemPrompt(),
                     availableTools,
                     context.getLtmOwner());

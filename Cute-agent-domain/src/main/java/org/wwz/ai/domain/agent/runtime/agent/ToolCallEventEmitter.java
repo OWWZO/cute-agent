@@ -88,6 +88,11 @@ final class ToolCallEventEmitter {
         payload.put("status", "running");
         payload.put("toolName", toolName);
         payload.put("toolCallId", toolCallId);
+        if (StringUtils.isNotBlank(event.toolItemId())) {
+            payload.put("toolItemId", event.toolItemId());
+        } else if (StringUtils.isNotBlank(command.getItemId())) {
+            payload.put("toolItemId", command.getItemId());
+        }
         payload.put("streamToolKey", StringUtils.defaultIfBlank(command.getStreamKey(), toolCallId));
         Long llmInvocationId = context == null || context.getAgentRunState() == null
                 ? null
@@ -122,9 +127,14 @@ final class ToolCallEventEmitter {
     }
 
     static boolean matchesToolCallId(ToolCall command, McpProgressEvent event) {
-        return command != null
-                && event != null
-                && StringUtils.isNotBlank(command.getId())
+        if (command == null || event == null) {
+            return false;
+        }
+        if (StringUtils.isNotBlank(command.getItemId()) || StringUtils.isNotBlank(event.toolItemId())) {
+            return StringUtils.isNotBlank(command.getItemId())
+                    && StringUtils.equals(command.getItemId(), event.toolItemId());
+        }
+        return StringUtils.isNotBlank(command.getId())
                 && StringUtils.equals(command.getId(), event.toolCallId());
     }
 
@@ -153,6 +163,13 @@ final class ToolCallEventEmitter {
         payload.put("toolName", toolName);
         payload.put("toolCallId", toolCallId);
         payload.put("streamToolKey", StringUtils.defaultIfBlank(command.getStreamKey(), toolCallId));
+        if (outcome != null && StringUtils.isNotBlank(outcome.getChildSessionId())) {
+            // 派发卡终态也要自带身份：subagent_start 丢失或断线重连时仍能打开子会话。
+            payload.put("childSessionId", outcome.getChildSessionId());
+            if (StringUtils.isNotBlank(outcome.getChildRequestId())) {
+                payload.put("childRequestId", outcome.getChildRequestId());
+            }
+        }
         if (StringUtils.isNotBlank(command.getItemId())) {
             payload.put("toolItemId", command.getItemId());
         }

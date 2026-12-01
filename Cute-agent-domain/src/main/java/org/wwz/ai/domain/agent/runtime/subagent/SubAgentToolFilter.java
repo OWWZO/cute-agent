@@ -53,10 +53,8 @@ public final class SubAgentToolFilter {
             copyInheritedView(parentTools, child, definition, disallowed);
         }
         alignBridgeTools(child, parentTools, disallowed);
-        if (delegationDepth == null
-                || delegationDepth < SubAgentTreeLimits.MAX_DELEGATION_DEPTH) {
-            attachManagementTools(child, definition);
-        }
+        attachManagementTools(child, definition,
+                delegationDepth == null || delegationDepth < SubAgentTreeLimits.MAX_DELEGATION_DEPTH);
         return child;
     }
 
@@ -89,11 +87,15 @@ public final class SubAgentToolFilter {
      * 管理工具是 Agent 的运行契约，不属于业务 allowedTools。
      * 除 dataAgent 外，每个 Agent 都必须能创建、指导、停止自己的后代。
      */
-    private static void attachManagementTools(ToolCollection child, SubAgentDefinition definition) {
+    private static void attachManagementTools(ToolCollection child,
+                                              SubAgentDefinition definition,
+                                              boolean allowFurtherDelegation) {
         if ("dataAgent".equals(definition.getAgentType())) {
             return;
         }
-        child.addTool(new AgentDispatchTool());
+        if (allowFurtherDelegation) {
+            child.addTool(new AgentDispatchTool());
+        }
         child.addTool(new TaskStopTool());
         child.addTool(new AgentListTool());
         child.addTool(new SendMessageTool());

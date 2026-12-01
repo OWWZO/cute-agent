@@ -42,7 +42,7 @@ public class BackgroundWakePortStreamSettleTest {
     }
 
     @Test
-    public void pendingNotificationKeepsStreamOpenWhenWakePortExists() {
+    public void pendingNotificationDoesNotBlockParentSettle() {
         String sessionId = "sess-with-wake-" + System.nanoTime();
         AgentContext parent = AgentContext.builder()
                 .sessionId(sessionId)
@@ -52,14 +52,10 @@ public class BackgroundWakePortStreamSettleTest {
                         .build())
                 .build();
         parent.markTurnClosed();
-        SessionNotificationHub.offer(sessionId, notification("task-with-wake"));
-        boolean previous = StreamSettlePolicy.deferBackgroundSettle();
-        StreamSettlePolicy.setDeferBackgroundSettle(true);
         try {
-            Assert.assertFalse("有唤醒端口且通知未消费时不得提前关流",
+            Assert.assertTrue("后台通知改走会话级 run_wake，不再阻塞父流关闭",
                     BackgroundSubAgentExecutor.shouldSettleParentStream(parent));
         } finally {
-            StreamSettlePolicy.setDeferBackgroundSettle(previous);
             SessionNotificationHub.evict(sessionId);
             SessionBackgroundTaskHub.evict(sessionId);
         }
@@ -82,9 +78,9 @@ public class BackgroundWakePortStreamSettleTest {
                 "emitBackgroundSettlement",
                 AgentContext.class, String.class, String.class, String.class, String.class,
                 String.class, org.wwz.ai.domain.agent.runtime.subagent.SubAgentResult.class,
-                boolean.class, ActiveAgentRunRegistry.class, String.class, boolean.class);
+                boolean.class, ActiveAgentRunRegistry.class, String.class, String.class, boolean.class);
         emit.setAccessible(true);
-        emit.invoke(null, parent, null, null, null, null, null, null, true, runRegistry, null, true);
+        emit.invoke(null, parent, null, null, null, null, null, null, true, runRegistry, null, null, true);
     }
 
     private static TaskNotification notification(String taskId) {

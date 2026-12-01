@@ -4,6 +4,7 @@ import lombok.Builder;
 import lombok.Value;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.env.Environment;
+import org.wwz.ai.domain.agent.adapter.port.BackgroundTaskUiSettlementPort;
 import org.wwz.ai.domain.agent.adapter.port.BackgroundTaskWakePort;
 import org.wwz.ai.domain.agent.adapter.port.BrowserRelayPort;
 import org.wwz.ai.domain.agent.adapter.port.BrowserBskConnectionPort;
@@ -14,6 +15,7 @@ import org.wwz.ai.domain.agent.adapter.port.RemoteHttpPort;
 import org.wwz.ai.domain.agent.adapter.port.RemoteStreamPort;
 import org.wwz.ai.domain.agent.adapter.port.SubAgentSessionPort;
 import org.wwz.ai.domain.agent.adapter.port.SubAgentSessionStreamPort;
+import org.wwz.ai.domain.agent.adapter.port.WorkspaceFileUiEventPort;
 import org.wwz.ai.domain.agent.runtime.llm.LLMSettings;
 import org.wwz.ai.domain.agent.runtime.cancel.ActiveAgentRunRegistry;
 import org.wwz.ai.domain.agent.runtime.inbox.SessionInboxPort;
@@ -87,7 +89,7 @@ public class CuteRuntimeDependencies {
 
     CodeModeProperties codeModeProperties;
 
-    /** WebSearch 四家搜索提供方；从 CuteConfig 拆出，只被 WebSearchTool 消费。 */
+    /** WebSearch provider 配置；从 CuteConfig 拆出，只被 WebSearchTool 消费。 */
     WebSearchProperties webSearchProperties;
 
     /** 图片生成上游；从 CuteConfig 拆出，只被 CuteImageGenerationGateway 消费。 */
@@ -168,6 +170,15 @@ public class CuteRuntimeDependencies {
     /** 可选：后台子 Agent 完成后的三态判活与自动续跑（实现在 case）。 */
     BackgroundTaskWakePort backgroundTaskWakePort;
 
+    /** 后台任务终态的父工具卡实时更新（实现在 case）。 */
+    BackgroundTaskUiSettlementPort backgroundTaskUiSettlementPort;
+
+    /**
+     * 可选：子 Agent 文件产物实时同步到根会话文件列表（实现在 case）。
+     * 缺失时降级为只写子会话流，不阻断运行。
+     */
+    WorkspaceFileUiEventPort workspaceFileUiEventPort;
+
     public SubAgentRunner getOptionalSubAgentRunner() {
         return subAgentRunner;
     }
@@ -186,6 +197,14 @@ public class CuteRuntimeDependencies {
 
     public BackgroundTaskWakePort getOptionalBackgroundTaskWakePort() {
         return backgroundTaskWakePort;
+    }
+
+    public BackgroundTaskUiSettlementPort getOptionalBackgroundTaskUiSettlementPort() {
+        return backgroundTaskUiSettlementPort;
+    }
+
+    public WorkspaceFileUiEventPort getOptionalWorkspaceFileUiEventPort() {
+        return workspaceFileUiEventPort;
     }
 
     public SessionInboxPort getOptionalSessionInboxPort() {
@@ -245,7 +264,7 @@ public class CuteRuntimeDependencies {
     }
 
     /**
-     * WebSearch 四家提供方配置。从 CuteConfig 拆出后唯一入口；
+     * WebSearch provider 配置。从 CuteConfig 拆出后唯一入口；
      * 缺席（老装配）时由 WebSearchTool 自己回落到 CuteConfig 的兼容 getter。
      */
     public WebSearchProperties getOptionalWebSearchProperties() {

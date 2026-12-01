@@ -185,7 +185,73 @@ public class ReactTurnCloseSupportTest {
         Assert.assertEquals("result", printer.messageType);
         Assert.assertTrue(context.isTurnClosed());
         Assert.assertTrue(task.getNotified());
-        Mockito.verify(inbox).releaseClaims("session-close-ack", "req-close-ack");
+        Mockito.verify(inbox).releaseClaims("session-close-ack", "req-close-ack", Set.of(1L));
+    }
+
+    @Test
+    public void memoryPersistFailureReleasesClaimedInboxItemsForRetry() {
+        RecordingPrinter printer = new RecordingPrinter();
+        SessionInboxPort inbox = Mockito.mock(SessionInboxPort.class);
+        AgentContext context = AgentContext.builder()
+                .requestId("req-close-persist-failed")
+                .sessionId("session-close-persist-failed")
+                .printer(printer)
+                .runtimeDependencies(CuteRuntimeDependencies.builder()
+                        .sessionInboxPort(inbox)
+                        .build())
+                .claimedInboxItems(List.of(org.wwz.ai.domain.agent.runtime.inbox.SessionInboxItem.builder()
+                        .id(9L)
+                        .kind(org.wwz.ai.domain.agent.runtime.inbox.SessionInboxItem.KIND_USER_MESSAGE)
+                        .build()))
+                .build();
+        context.control().markInboxItemClaimed(9L);
+        RecordingWorkingMemoryService memory = new RecordingWorkingMemoryService();
+        memory.persistResult = false;
+        ReactTurnCloseSupport support = supportWith(memory);
+
+        support.closeSuccessfulTurn(context, new StubExecutor(), "答复",
+                ExecutionLedgerConstants.ENTRY_AGENT_REACT);
+
+        Mockito.verify(inbox).releaseClaims("session-close-persist-failed",
+                "req-close-persist-failed", Set.of(9L));
+        Mockito.verify(inbox, Mockito.never()).ackDelivered(
+                Mockito.anyString(), Mockito.anyCollection(), Mockito.anyString());
+    }
+
+    @Test
+    public void failedTurnReleasesClaimsWithoutAckingThem() {
+        SessionInboxPort inbox = Mockito.mock(SessionInboxPort.class);
+        AgentContext context = AgentContext.builder()
+                .requestId("req-close-failed")
+                .sessionId("session-close-failed")
+                .runtimeDependencies(CuteRuntimeDependencies.builder()
+                        .sessionInboxPort(inbox)
+                        .build())
+                .build();
+        context.control().markInboxItemClaimed(11L);
+
+        new ReactTurnCloseSupport().closeFailedTurn(
+                context, "执行失败", "TEST_FAILED", "测试错误");
+
+        Mockito.verify(inbox).releaseClaims("session-close-failed", "req-close-failed", Set.of(11L));
+        Mockito.verify(inbox, Mockito.never()).ackDelivered(
+                Mockito.anyString(), Mockito.anyCollection(), Mockito.anyString());
+    }
+
+    @Test
+    public void failedTurnPublishesTerminalFailureFrame() {
+        RecordingPrinter printer = new RecordingPrinter();
+        AgentContext context = contextWith(printer);
+
+        new ReactTurnCloseSupport().closeFailedTurn(
+                context, "大模型请求失败，请稍后重试", "LLM_THINK_FAILED", "provider detail");
+
+        Assert.assertEquals("result", printer.messageType);
+        Assert.assertTrue(printer.message instanceof Map<?, ?>);
+        Map<?, ?> payload = (Map<?, ?>) printer.message;
+        Assert.assertEquals("failed", payload.get("status"));
+        Assert.assertEquals("LLM_THINK_FAILED", payload.get("errorCode"));
+        Assert.assertEquals("provider detail", payload.get("errorMsg"));
     }
 
     // ---------- fixtures ----------
@@ -256,6 +322,7 @@ public class ReactTurnCloseSupportTest {
     private static final class RecordingWorkingMemoryService implements SessionWorkingMemoryService {
         private final List<Object[]> persistedScopes = new ArrayList<>();
         private final List<Boolean> turnClosedAtPersist = new ArrayList<>();
+        private boolean persistResult = true;
         private AgentContext observed;
 
         private void observe(AgentContext context) {
@@ -272,7 +339,7 @@ public class ReactTurnCloseSupportTest {
                                    String entryAgent, List<Message> turnMessages) {
             persistedScopes.add(new Object[]{sessionId, requestId, runId, entryAgent});
             turnClosedAtPersist.add(observed != null && observed.isTurnClosed());
-            return true;
+            return persistResult;
         }
 
         @Override

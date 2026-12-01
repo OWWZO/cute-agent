@@ -4,6 +4,7 @@ import org.junit.Assert;
 import org.junit.Test;
 import org.wwz.ai.domain.agent.ledger.entity.DialogueRun;
 import org.wwz.ai.domain.agent.ledger.entity.DialogueSession;
+import org.wwz.ai.domain.agent.ledger.entity.LlmInvocation;
 import org.wwz.ai.domain.agent.ledger.entity.ToolInvocation;
 import org.wwz.ai.domain.agent.ledger.model.ExecutionLedgerConstants;
 import org.wwz.ai.domain.agent.ledger.reconcile.BackgroundRunReconciler;
@@ -72,6 +73,18 @@ public class BackgroundRunReconcilerTest {
         Assert.assertEquals(NOW, settledRun.getFinishedAt());
         Assert.assertNotNull(settledRun.getDurationMs());
 
+        LlmInvocation llm = repository.insertLlm(run.getId(), 1, NOW.minusMinutes(29));
+        llm.setFirstTokenAt(null);
+        BackgroundRunReconciler.Report llmReport = reconciler().reconcile(NOW);
+        Assert.assertEquals(1, llmReport.getLlmInvocationConverged());
+        LlmInvocation settledLlm = repository.llmInvocations.get(llm.getId());
+        Assert.assertEquals(Integer.valueOf(ExecutionLedgerConstants.STATUS_TIMEOUT), settledLlm.getStatus());
+        Assert.assertEquals(ExecutionLedgerConstants.FINISH_REASON_TIMEOUT, settledLlm.getFinishReason());
+        Assert.assertEquals(BackgroundRunReconciler.REASON_PROVIDER_NO_RESPONSE, settledLlm.getErrorMsg());
+        Assert.assertEquals(ExecutionLedgerConstants.ERROR_CODE_PROVIDER_NO_RESPONSE, settledLlm.getFailureCode());
+        Assert.assertEquals("BEFORE_FIRST_TOKEN", settledLlm.getFailureStage());
+        Assert.assertEquals(NOW, settledLlm.getFinishedAt());
+
         // Z1 附带：会话状态与计数（STOPPED 计 finished+failed 各 1），且摘要未被清空
         DialogueSession session = repository.sessions.get("sess-1");
         Assert.assertEquals(Integer.valueOf(ExecutionLedgerConstants.STATUS_STOPPED), session.getStatus());
@@ -90,6 +103,24 @@ public class BackgroundRunReconcilerTest {
         Assert.assertEquals(RuntimeBackgroundTask.STATUS_LOST, settledTask.getStatus());
         Assert.assertNotNull(settledTask.getEndedAtMs());
         Assert.assertEquals(BackgroundRunReconciler.REASON_SERVER_RESTART, settledTask.getErrorMsg());
+    }
+
+    @Test
+    public void shouldConvergeStreamCompletedLlmInvocation() {
+        DialogueRun run = repository.insertRun("req-sc", "sess-sc", NOW.minusMinutes(30));
+        LlmInvocation llm = repository.insertLlm(run.getId(), 1, NOW.minusMinutes(29));
+        llm.setFirstTokenAt(NOW.minusMinutes(28));
+        llm.setLastChunkAt(NOW.minusMinutes(28));
+        llm.setStreamCompleted(1);
+
+        BackgroundRunReconciler.Report report = reconciler().reconcile(NOW);
+
+        Assert.assertEquals(1, report.getLlmInvocationConverged());
+        LlmInvocation settled = repository.llmInvocations.get(llm.getId());
+        Assert.assertEquals(Integer.valueOf(ExecutionLedgerConstants.STATUS_TIMEOUT), settled.getStatus());
+        Assert.assertEquals("STREAM_COMPLETED", settled.getFailureStage());
+        Assert.assertEquals(ExecutionLedgerConstants.ERROR_CODE_MODEL_STREAM_TIMEOUT,
+                settled.getFailureCode());
     }
 
     @Test
@@ -126,6 +157,29 @@ public class BackgroundRunReconcilerTest {
         Assert.assertNull(repository.tools.get(liveTool.getId()).getFinishedAt());
         Assert.assertEquals(RuntimeBackgroundTask.STATUS_COMPLETED,
                 repository.backgroundTasks.get(0).getTask().getStatus());
+    }
+
+    @Test
+    public void shouldUseLastStreamActivityAndConvergeStreamCompletedInvocations() {
+        LlmInvocation active = repository.insertLlm(1L, 1, NOW.minusHours(2));
+        active.setFirstTokenAt(NOW.minusHours(1));
+        active.setLastChunkAt(NOW.minusSeconds(1));
+        active.setStreamCompleted(0);
+
+        LlmInvocation completed = repository.insertLlm(1L, 2, NOW.minusHours(2));
+        completed.setFirstTokenAt(NOW.minusHours(1));
+        completed.setLastChunkAt(NOW.minusHours(1));
+        completed.setStreamCompleted(1);
+
+        BackgroundRunReconciler.Report report = reconciler().reconcile(NOW);
+
+        Assert.assertEquals(1, report.getLlmInvocationConverged());
+        Assert.assertEquals(Integer.valueOf(ExecutionLedgerConstants.STATUS_RUNNING),
+                repository.llmInvocations.get(active.getId()).getStatus());
+        Assert.assertEquals(Integer.valueOf(ExecutionLedgerConstants.STATUS_TIMEOUT),
+                repository.llmInvocations.get(completed.getId()).getStatus());
+        Assert.assertEquals("STREAM_COMPLETED",
+                repository.llmInvocations.get(completed.getId()).getFailureStage());
     }
 
     @Test
@@ -308,6 +362,24 @@ public class BackgroundRunReconcilerTest {
                 .build();
     }
 
+    private static LlmInvocation copyLlm(LlmInvocation source) {
+        return LlmInvocation.builder()
+                .id(source.getId())
+                .runId(source.getRunId())
+                .invocationSeq(source.getInvocationSeq())
+                .status(source.getStatus())
+                .firstTokenAt(source.getFirstTokenAt())
+                .lastChunkAt(source.getLastChunkAt())
+                .streamCompleted(source.getStreamCompleted())
+                .finishReason(source.getFinishReason())
+                .failureCode(source.getFailureCode())
+                .failureStage(source.getFailureStage())
+                .errorMsg(source.getErrorMsg())
+                .startedAt(source.getStartedAt())
+                .finishedAt(source.getFinishedAt())
+                .build();
+    }
+
     // ------------------------------------------------------------------ fakes
 
     private static final class InMemoryReconcileRepository implements IExecutionLedgerReconcileRepository {
@@ -315,6 +387,7 @@ public class BackgroundRunReconcilerTest {
         private final AtomicLong seq = new AtomicLong(1);
         private final java.util.Map<Long, DialogueRun> runs = new java.util.LinkedHashMap<>();
         private final java.util.Map<Long, ToolInvocation> tools = new java.util.LinkedHashMap<>();
+        private final java.util.Map<Long, LlmInvocation> llmInvocations = new java.util.LinkedHashMap<>();
         private final java.util.Map<String, DialogueSession> sessions = new java.util.LinkedHashMap<>();
         private final List<OrphanBackgroundTaskRow> backgroundTasks = new ArrayList<>();
         private boolean failRunScan = false;
@@ -350,6 +423,18 @@ public class BackgroundRunReconcilerTest {
                     .build();
             tools.put(tool.getId(), tool);
             return tool;
+        }
+
+        LlmInvocation insertLlm(Long runId, int invocationSeq, LocalDateTime startedAt) {
+            LlmInvocation invocation = LlmInvocation.builder()
+                    .id(seq.getAndIncrement())
+                    .runId(runId)
+                    .invocationSeq(invocationSeq)
+                    .status(ExecutionLedgerConstants.STATUS_RUNNING)
+                    .startedAt(startedAt)
+                    .build();
+            llmInvocations.put(invocation.getId(), invocation);
+            return invocation;
         }
 
         void insertSession(String sessionId, String summary) {
@@ -393,6 +478,45 @@ public class BackgroundRunReconcilerTest {
                     .limit(limit)
                     .map(BackgroundRunReconcilerTest::copyTool)
                     .collect(java.util.stream.Collectors.toList());
+        }
+
+        @Override
+        public List<LlmInvocation> queryOrphanedRunningLlmInvocations(LocalDateTime startedBefore, int limit) {
+            return llmInvocations.values().stream()
+                    .filter(invocation -> invocation.getStatus() != null
+                            && invocation.getStatus() == ExecutionLedgerConstants.STATUS_RUNNING
+                            && invocation.getFinishedAt() == null
+                            && effectiveLlmActivity(invocation).isBefore(startedBefore))
+                    .sorted(Comparator.comparing(LlmInvocation::getStartedAt))
+                    .limit(limit)
+                    .map(BackgroundRunReconcilerTest::copyLlm)
+                    .collect(java.util.stream.Collectors.toList());
+        }
+
+        @Override
+        public int updateLlmInvocationReconcileFinish(LlmInvocation invocation) {
+            LlmInvocation existing = llmInvocations.get(invocation.getId());
+            if (existing == null || existing.getFinishedAt() != null
+                    || existing.getStatus() != ExecutionLedgerConstants.STATUS_RUNNING) {
+                return 0;
+            }
+            existing.setStatus(invocation.getStatus());
+            existing.setFinishReason(invocation.getFinishReason());
+            existing.setFailureCode(invocation.getFailureCode());
+            existing.setFailureStage(invocation.getFailureStage());
+            existing.setErrorMsg(invocation.getErrorMsg());
+            existing.setFinishedAt(invocation.getFinishedAt());
+            return 1;
+        }
+
+        private LocalDateTime effectiveLlmActivity(LlmInvocation invocation) {
+            if (invocation.getLastChunkAt() != null) {
+                return invocation.getLastChunkAt();
+            }
+            if (invocation.getFirstTokenAt() != null) {
+                return invocation.getFirstTokenAt();
+            }
+            return invocation.getStartedAt();
         }
 
         /** 父 run 已进终态（WAITING_INPUT 是合法停驻，不算终态，其工具仍可能在跑）。 */

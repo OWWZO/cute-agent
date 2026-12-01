@@ -43,7 +43,7 @@ public final class TimelineItemProjection {
                                                 Map<String, Object> eventData,
                                                 String frameStatus,
                                                 boolean finished) {
-        Map<String, Object> event = eventData == null ? Map.of() : eventData;
+        Map<String, Object> event = normalizeUiEvent(runId, sessionId, eventData);
         Map<String, Object> task = firstMap(event.get("resultMap"), event);
         Map<String, Object> nested = firstMap(task.get("resultMap"), Map.of());
         String logicalType = resolveLogicalType(event);
@@ -142,10 +142,145 @@ public final class TimelineItemProjection {
                 .status(status.name())
                 .orderKey(seq)
                 .subOrder(subOrder)
+                // 事件投影默认是“截至此帧的快照”；实时增量由 AgentTimelineFrameEnricher 覆盖为 append。
+                .contentMode("snapshot")
                 .delta(delta)
                 .payload(payload)
                 .errorMsg(firstText(task.get("errorMsg"), nested.get("errorMsg"), event.get("errorMsg")))
                 .build();
+    }
+
+    /**
+     * 实时帧与回放帧共用的 UI 事件契约。
+     *
+     * <p>身份字段必须从顶层或 resultMap 解析后固定写回 resultMap；前端只消费这里
+     * 的规范化字段，不再从不同入口各自猜子会话身份。字段缺失时保持缺失语义。</p>
+     */
+    public static Map<String, Object> normalizeUiEvent(String runId,
+                                                       String sessionId,
+                                                       Map<String, Object> eventData) {
+        Map<String, Object> source = eventData == null
+                ? new LinkedHashMap<>()
+                : new LinkedHashMap<>(eventData);
+        // 深一层拷贝：下面的 putIfBlank 会写规范化身份字段。直接引用调用方的
+        // resultMap 既可能改到共享/不可变 Map，也会让“缺失 resultMap”分支把
+        // source 自己塞进 source，形成自引用。
+        Map<String, Object> task = new LinkedHashMap<>(
+                firstMap(source.get("resultMap"), Map.of()));
+        Map<String, Object> nested = new LinkedHashMap<>(
+                firstMap(task.get("resultMap"), Map.of()));
+        if (task.isEmpty()) {
+            task = new LinkedHashMap<>();
+        } else if (!source.containsKey("resultMap")) {
+            source.put("resultMap", task);
+        }
+
+        String requestId = firstText(
+                task.get("requestId"), nested.get("requestId"), source.get("requestId"), runId);
+        String toolCallId = firstText(
+                task.get("toolCallId"), nested.get("toolCallId"), source.get("toolCallId"));
+        String messageType = firstText(
+                task.get("messageType"), nested.get("messageType"), source.get("messageType"));
+        Map<String, Object> uiEvent = new LinkedHashMap<>();
+        uiEvent.put("eventId", firstText(task.get("eventId"), nested.get("eventId"), source.get("eventId")));
+        uiEvent.put("runId", firstText(task.get("runId"), nested.get("runId"), source.get("runId"), requestId, runId));
+        uiEvent.put("sessionId", firstText(
+                task.get("sessionId"), nested.get("sessionId"), source.get("sessionId"), sessionId));
+        uiEvent.put("itemId", firstText(
+                task.get("timelineItemId"), nested.get("timelineItemId"), source.get("timelineItemId")));
+        uiEvent.put("parentItemId", firstText(
+                task.get("parentTimelineItemId"), nested.get("parentTimelineItemId"),
+                source.get("parentTimelineItemId")));
+        uiEvent.put("agentId", firstText(
+                task.get("subAgentId"), nested.get("subAgentId"), source.get("subAgentId")));
+        uiEvent.put("kind", firstText(task.get("kind"), nested.get("kind"), source.get("kind")));
+        uiEvent.put("messageType", messageType);
+        uiEvent.put("messageId", firstText(task.get("messageId"), nested.get("messageId"), source.get("messageId")));
+        uiEvent.put("requestId", requestId);
+        uiEvent.put("toolCallId", toolCallId);
+        uiEvent.put("parentToolUseId", firstText(
+                task.get("parentToolUseId"), task.get("parentToolCallId"),
+                nested.get("parentToolUseId"), nested.get("parentToolCallId"),
+                source.get("parentToolUseId"), source.get("parentToolCallId")));
+        uiEvent.put("subAgentId", firstText(
+                task.get("subAgentId"), nested.get("subAgentId"), source.get("subAgentId")));
+        uiEvent.put("subAgentType", firstText(
+                task.get("subAgentType"), nested.get("subAgentType"), source.get("subAgentType")));
+        uiEvent.put("childSessionId", firstText(
+                task.get("childSessionId"), nested.get("childSessionId"), source.get("childSessionId")));
+        uiEvent.put("childRequestId", firstText(
+                task.get("childRequestId"), nested.get("childRequestId"), source.get("childRequestId")));
+        uiEvent.put("semanticRole", firstText(
+                task.get("semanticRole"), nested.get("semanticRole"), source.get("semanticRole")));
+        uiEvent.put("visibility", firstText(
+                task.get("visibility"), nested.get("visibility"), source.get("visibility")));
+        uiEvent.put("producerToolCallId", firstText(
+                task.get("producerToolCallId"), nested.get("producerToolCallId"), source.get("producerToolCallId")));
+        putBooleanIfAbsent(uiEvent, "conclusionEligible", firstBoolean(
+                task.get("conclusionEligible"), nested.get("conclusionEligible"), source.get("conclusionEligible")));
+        uiEvent.put("status", firstText(task.get("status"), nested.get("status"), source.get("status")));
+        uiEvent.put("itemStatus", firstText(
+                task.get("itemStatus"), nested.get("itemStatus"), source.get("itemStatus")));
+        uiEvent.put("delta", firstText(
+                task.get("delta"), nested.get("delta"), source.get("delta"),
+                task.get("result"), nested.get("result"), source.get("result")));
+        uiEvent.put("responseAll", firstText(
+                task.get("responseAll"), nested.get("responseAll"), source.get("responseAll")));
+
+        putIfBlank(task, "messageType", uiEvent.get("messageType"));
+        putIfBlank(task, "messageId", uiEvent.get("messageId"));
+        putIfBlank(task, "requestId", uiEvent.get("requestId"));
+        putIfBlank(task, "toolCallId", uiEvent.get("toolCallId"));
+        putIfBlank(task, "parentToolUseId", uiEvent.get("parentToolUseId"));
+        putIfBlank(task, "subAgentId", uiEvent.get("subAgentId"));
+        putIfBlank(task, "subAgentType", uiEvent.get("subAgentType"));
+        putIfBlank(task, "childSessionId", uiEvent.get("childSessionId"));
+        putIfBlank(task, "childRequestId", uiEvent.get("childRequestId"));
+        putIfBlank(task, "semanticRole", uiEvent.get("semanticRole"));
+        putIfBlank(task, "visibility", uiEvent.get("visibility"));
+        putIfBlank(task, "producerToolCallId", uiEvent.get("producerToolCallId"));
+        putBooleanIfAbsent(task, "conclusionEligible", (Boolean) uiEvent.get("conclusionEligible"));
+        putIfBlank(task, "status", uiEvent.get("status"));
+        putIfBlank(task, "itemStatus", uiEvent.get("itemStatus"));
+        putIfBlank(source, "messageType", uiEvent.get("messageType"));
+        putIfBlank(source, "messageId", uiEvent.get("messageId"));
+        putIfBlank(source, "requestId", uiEvent.get("requestId"));
+        putIfBlank(source, "toolCallId", uiEvent.get("toolCallId"));
+        putIfBlank(source, "parentToolUseId", uiEvent.get("parentToolUseId"));
+        putIfBlank(source, "subAgentId", uiEvent.get("subAgentId"));
+        putIfBlank(source, "subAgentType", uiEvent.get("subAgentType"));
+        putIfBlank(source, "childSessionId", uiEvent.get("childSessionId"));
+        putIfBlank(source, "childRequestId", uiEvent.get("childRequestId"));
+        putIfBlank(source, "semanticRole", uiEvent.get("semanticRole"));
+        putIfBlank(source, "visibility", uiEvent.get("visibility"));
+        putIfBlank(source, "producerToolCallId", uiEvent.get("producerToolCallId"));
+        putBooleanIfAbsent(source, "conclusionEligible", (Boolean) uiEvent.get("conclusionEligible"));
+        putIfBlank(source, "status", uiEvent.get("status"));
+        putIfBlank(source, "itemStatus", uiEvent.get("itemStatus"));
+        source.put("resultMap", task);
+        return source;
+    }
+
+    private static void putIfBlank(Map<String, Object> target, String key, Object value) {
+        if (StringUtils.isBlank(text(value)) || target.containsKey(key)) {
+            return;
+        }
+        target.put(key, value);
+    }
+
+    private static Boolean firstBoolean(Object... values) {
+        for (Object value : values) {
+            if (value instanceof Boolean bool) {
+                return bool;
+            }
+        }
+        return null;
+    }
+
+    private static void putBooleanIfAbsent(Map<String, Object> target, String key, Boolean value) {
+        if (value != null && !target.containsKey(key)) {
+            target.put(key, value);
+        }
     }
 
     /**
@@ -256,6 +391,7 @@ public final class TimelineItemProjection {
                 .status(item.getStatus())
                 .orderKey(item.getOrderKey() == null ? 0 : item.getOrderKey())
                 .subOrder(item.getSubOrder() == null ? 0 : item.getSubOrder())
+                .contentMode("snapshot")
                 .payload(payload)
                 .transientItem(false)
                 .build();
@@ -281,12 +417,9 @@ public final class TimelineItemProjection {
                 event.get("parentToolUseId"),
                 event.get("parentToolCallId")
         );
-        String subAgentId = firstText(
-                task.get("subAgentId"),
-                nested.get("subAgentId"),
-                event.get("subAgentId")
-        );
-        return StringUtils.isNotBlank(parentToolCallId) || StringUtils.isNotBlank(subAgentId);
+        // 只有真实挂到某个父工具卡的输出才是「嵌套明细」。
+        // 仅带 subAgentId 的事件可能是子会话自己的普通工具，不能因此过滤掉。
+        return StringUtils.isNotBlank(parentToolCallId);
     }
 
     private static void applyDirectory(TimelineItemView view, TimelineItem item) {

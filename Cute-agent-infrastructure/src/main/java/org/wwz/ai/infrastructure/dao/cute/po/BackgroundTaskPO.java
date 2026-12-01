@@ -21,6 +21,8 @@ public class BackgroundTaskPO {
     private String agentType;
     /** 子 Agent 对应的真实子会话 ID。 */
     private String childSessionId;
+    /** 子 Agent 本轮真实 run requestId。 */
+    private String childRequestId;
     /** 收到最终回传通知的直接父会话。 */
     private String parentSessionId;
     private String parentRequestId;

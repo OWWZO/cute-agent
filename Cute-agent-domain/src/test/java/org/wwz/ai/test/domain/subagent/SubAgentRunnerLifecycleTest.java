@@ -24,6 +24,7 @@ import org.wwz.ai.domain.agent.runtime.tool.ToolCollection;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -47,12 +48,13 @@ public class SubAgentRunnerLifecycleTest {
             SubAgentResult result = runner.run(parent, "desc", "prompt",
                     SubAgentRegistry.TYPE_GENERAL_PURPOSE, AGENT_ID);
 
+            Assert.assertEquals(SubAgentResult.STATUS_WAITING, result.getStatus());
             Assert.assertTrue(result.getErrorMsg().contains("正在启动或收尾"));
             ArgumentCaptor<DialogueRunFinishRecord> captor =
                     ArgumentCaptor.forClass(DialogueRunFinishRecord.class);
             verify(recorder).finishRun(captor.capture());
             Assert.assertEquals(Long.valueOf(7L), captor.getValue().getRunId());
-            Assert.assertEquals(Integer.valueOf(ExecutionLedgerConstants.STATUS_FAILED),
+            Assert.assertEquals(Integer.valueOf(ExecutionLedgerConstants.STATUS_SUCCESS),
                     captor.getValue().getStatus());
             Assert.assertTrue("resume 早退不能清掉另一个运行实例的邮箱",
                     SessionAgentMailboxHub.isActive(PARENT_SESSION, AGENT_ID));
@@ -75,11 +77,7 @@ public class SubAgentRunnerLifecycleTest {
 
         Assert.assertEquals(SubAgentResult.STATUS_FAILED, result.getStatus());
         Assert.assertTrue(result.getErrorMsg().contains("停止"));
-        ArgumentCaptor<DialogueRunFinishRecord> captor =
-                ArgumentCaptor.forClass(DialogueRunFinishRecord.class);
-        verify(recorder).finishRun(captor.capture());
-        Assert.assertEquals(Integer.valueOf(ExecutionLedgerConstants.STATUS_STOPPED),
-                captor.getValue().getStatus());
+        verify(recorder, never()).finishRun(any());
     }
 
     private static AgentContext parentContext(AgentExecutionRecorder recorder, RunCancellation token) {

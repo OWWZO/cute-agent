@@ -82,7 +82,7 @@ public final class SubAgentContextFactory {
                 : resolveParentToolUseId(parent);
         Printer childPrinter = isolatedChildPrinter != null
                 ? isolatedChildPrinter
-                : wrapPrinter(parent.getPrinter(), parentToolUseId, agentId, agentType, description);
+                : wrapParentPrinter(parent.getPrinter(), parentToolUseId, agentId, agentType, description);
         // 确定性子会话 ID：由 agentId 纯函数派生，无需外部传参即可保证三处一致
         // （落库 / AgentContext / 账本 run）。
         String childSessionId = newChildSessionId(agentId);
@@ -171,11 +171,15 @@ public final class SubAgentContextFactory {
         return source.getToolCallId();
     }
 
-    private static Printer wrapPrinter(Printer parentPrinter,
-                                       String parentToolUseId,
-                                       String agentId,
-                                       String agentType,
-                                       String description) {
+    /**
+     * 透传回退模式的子 Agent Printer：把子事件挂到父 Agent 的 tool_use 下。
+     * 隔离流不可用时由 {@link SubAgentRunner} 显式取用，再叠加根会话文件事件出口。
+     */
+    public static Printer wrapParentPrinter(Printer parentPrinter,
+                                            String parentToolUseId,
+                                            String agentId,
+                                            String agentType,
+                                            String description) {
         if (parentPrinter == null) {
             return null;
         }

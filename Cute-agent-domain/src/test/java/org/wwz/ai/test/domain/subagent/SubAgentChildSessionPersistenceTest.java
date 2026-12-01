@@ -84,7 +84,10 @@ public class SubAgentChildSessionPersistenceTest {
         // 落库失败即中止，不启动无主运行
         Assert.assertEquals(SubAgentResult.STATUS_FAILED, result.getStatus());
         Assert.assertTrue(result.getErrorMsg().contains("落库失败"));
-        Assert.assertEquals("sub_agent-fixed", result.getChildSessionId());
+        Assert.assertEquals(SubAgentResult.ERROR_CHILD_SESSION_PERSIST_FAILED, result.getErrorCode());
+        Assert.assertFalse(result.isAgentCreated());
+        Assert.assertNull(result.getAgentId());
+        Assert.assertNull(result.getChildSessionId());
     }
 
     private static AgentContext newParentContext(SubAgentSessionPort port) {

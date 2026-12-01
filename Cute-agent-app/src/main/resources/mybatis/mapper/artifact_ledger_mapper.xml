@@ -156,7 +156,12 @@
           AND p.deleted = 0
           AND pr.deleted = 0
           AND c.sub_agent_id IS NOT NULL
-          AND pr.session_id = #{sessionId}
+          AND pr.session_id IN (
+              SELECT s.session_id
+              FROM ai_agent_dialogue_session s
+              WHERE s.root_session_id = #{sessionId}
+                AND s.deleted = 0
+          )
         UNION
         SELECT a.*
         FROM ai_agent_artifact a
@@ -166,7 +171,7 @@
           AND r.session_id IN (
               SELECT s.session_id
               FROM ai_agent_dialogue_session s
-              WHERE s.parent_session_id = #{sessionId}
+              WHERE s.root_session_id = #{sessionId}
                 AND s.deleted = 0
           )
         ORDER BY create_time ASC, id ASC

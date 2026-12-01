@@ -113,6 +113,14 @@ public class ExecutionLedgerReadRepository implements IExecutionLedgerReadReposi
     }
 
     @Override
+    public List<DialogueRunView> queryLatestRunsBySessionIds(List<String> sessionIds) {
+        if (sessionIds == null || sessionIds.isEmpty()) {
+            return List.of();
+        }
+        return dialogueRunLedgerDao.queryLatestBySessionIds(sessionIds);
+    }
+
+    @Override
     public List<DialogueRunView> queryRunsBySessionId(String sessionId, int offset, int limit) {
         int normalizedOffset = Math.max(offset, 0);
         int normalizedLimit = limit <= 0 ? 100 : Math.min(limit, 100);

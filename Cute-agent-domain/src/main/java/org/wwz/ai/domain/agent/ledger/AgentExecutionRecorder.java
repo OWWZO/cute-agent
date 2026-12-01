@@ -93,6 +93,21 @@ public interface AgentExecutionRecorder {
     }
 
     /**
+     * 派发开始时把子会话身份绑定到父 Agent 卡。
+     * <p>这是回放身份的结构化事实，必须在 child run 启动前写入；否则子 Agent 运行期间
+     * {@code toolResult} 仍为空，刷新/重连后的回放卡只能落到「历史身份缺失」。
+     * 只影响展示身份，写入失败不得阻断子 Agent 启动。</p>
+     *
+     * @return 受影响行数；0 表示父卡不存在、参数不完整或实现为 no-op
+     */
+    default int bindSubAgentChildIdentity(Long parentRunId,
+                                          String parentToolCallId,
+                                          String childSessionId,
+                                          String childRequestId) {
+        return 0;
+    }
+
+    /**
      * 写入产物。普通账本异常 fail-open；时间线目录写入失败会抛出
      * {@code TimelineItemWriteException}，事务调用方应回滚。
      * 适合请求收尾等不希望产物失败反噬主流程的场景；{@code fileName} 为空的记录会被跳过。

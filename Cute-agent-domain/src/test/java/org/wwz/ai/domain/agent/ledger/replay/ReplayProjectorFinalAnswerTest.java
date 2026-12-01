@@ -95,6 +95,22 @@ public class ReplayProjectorFinalAnswerTest {
         assertEquals("子 Agent 最终结果", results.get(0).getResultMap().get("result"));
     }
 
+    @Test
+    public void webFetchInternalExtractMustNotBecomeVisibleAssistantText() {
+        LlmInvocationView internalExtract = llm(
+                ExecutionLedgerConstants.ENTRY_AGENT_REACT,
+                ExecutionLedgerConstants.CALL_KIND_INTERNAL_TOOL_EXTRACT,
+                0,
+                "当前提供的网页内容仅包含项目标题");
+
+        List<ProjectedReplayEvent> events = projector.projectHistory(ReplayFactBundle.builder()
+                .run(run(null, ExecutionLedgerConstants.STATUS_RUNNING))
+                .llmInvocations(List.of(internalExtract))
+                .build());
+
+        assertTrue(events.isEmpty());
+    }
+
     private boolean isResult(ProjectedReplayEvent event) {
         Map<String, Object> resultMap = event == null ? null : event.getResultMap();
         return resultMap != null && "result".equals(resultMap.get("messageType"));

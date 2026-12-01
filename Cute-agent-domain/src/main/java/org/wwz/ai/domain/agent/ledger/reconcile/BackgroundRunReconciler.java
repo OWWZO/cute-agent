@@ -5,6 +5,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.wwz.ai.domain.agent.ledger.entity.DialogueRun;
 import org.wwz.ai.domain.agent.ledger.entity.DialogueSession;
+import org.wwz.ai.domain.agent.ledger.entity.LlmInvocation;
 import org.wwz.ai.domain.agent.ledger.entity.ToolInvocation;
 import org.wwz.ai.domain.agent.ledger.model.ExecutionLedgerConstants;
 import org.wwz.ai.domain.agent.runtime.tasklist.RuntimeBackgroundTask;
@@ -34,8 +35,12 @@ import java.util.List;
 @Slf4j
 public class BackgroundRunReconciler {
 
-    public static final String ERROR_CODE_SERVER_RESTART = "SERVER_RESTART";
+    public static final String ERROR_CODE_SERVER_RESTART = ExecutionLedgerConstants.ERROR_CODE_SERVER_RESTART;
     public static final String REASON_SERVER_RESTART = "server restarted";
+    public static final String REASON_MODEL_STREAM_TIMEOUT =
+            "model stream did not finish before server restart";
+    public static final String REASON_PROVIDER_NO_RESPONSE =
+            "provider did not send first token before server restart";
 
     /** 单表扫描的分页上限，防止极端数据量下一页拉爆内存；也用于判断「是否还有下一页」。 */
     private static final int MAX_PAGES = 200;
@@ -66,11 +71,13 @@ public class BackgroundRunReconciler {
         report.setStartedAt(settledNow);
         report.setRunCutoff(runCutoff);
         report.setRunConverged(reconcileOrphanRuns(settledNow, runCutoff, report));
+        report.setLlmInvocationConverged(reconcileOrphanLlmInvocations(settledNow, runCutoff, report));
         report.setToolConverged(reconcileOrphanToolInvocations(settledNow, runCutoff, report));
         report.setTaskConverged(reconcileOrphanBackgroundTasks(taskCutoffMs, report));
         report.setFinishedAt(LocalDateTime.now());
-        log.info("reconcile.summary runs={} tools={} tasks={} errors={} cutoff={}",
-                report.getRunConverged(), report.getToolConverged(), report.getTaskConverged(),
+        log.info("reconcile.summary runs={} llmInvocations={} tools={} tasks={} errors={} cutoff={}",
+                report.getRunConverged(), report.getLlmInvocationConverged(),
+                report.getToolConverged(), report.getTaskConverged(),
                 report.getErrors().size(), runCutoff);
         return report;
     }
@@ -120,8 +127,9 @@ public class BackgroundRunReconciler {
 
     private int settleRun(DialogueRun run, LocalDateTime now, Report report) {
         run.setStatus(ExecutionLedgerConstants.STATUS_STOPPED);
-        run.setErrorCode(ERROR_CODE_SERVER_RESTART);
-        run.setErrorMsg(REASON_SERVER_RESTART);
+        ReconcileReason reason = settleReasonForRun(run);
+        run.setErrorCode(reason.errorCode());
+        run.setErrorMsg(reason.reason());
         run.setFinishedAt(now);
         run.setDurationMs(run.getStartedAt() == null
                 ? null
@@ -150,6 +158,78 @@ public class BackgroundRunReconciler {
         }
         settleSession(run, now, summary, summaryRead, report);
         return 1;
+    }
+
+    /**
+     * Z1b：进程重启后仍 RUNNING 的模型调用 → TIMEOUT，原因写具体。
+     * 这里不新增任何超时/abort 逻辑，只做启动后的事实补记。
+     */
+    private int reconcileOrphanLlmInvocations(LocalDateTime now, LocalDateTime cutoff, Report report) {
+        int converged = 0;
+        for (int page = 0; page < MAX_PAGES; page++) {
+            List<LlmInvocation> batch;
+            try {
+                batch = repository.queryOrphanedRunningLlmInvocations(cutoff, batchSize);
+            } catch (Exception e) {
+                report.addError("llm_invocation_scan", e);
+                return converged;
+            }
+            if (batch == null || batch.isEmpty()) {
+                return converged;
+            }
+            int pageConverged = 0;
+            for (LlmInvocation invocation : batch) {
+                if (invocation == null || invocation.getId() == null) {
+                    continue;
+                }
+                try {
+                    boolean noFirstToken = invocation.getFirstTokenAt() == null;
+                    invocation.setStatus(ExecutionLedgerConstants.STATUS_TIMEOUT);
+                    invocation.setFinishReason(ExecutionLedgerConstants.FINISH_REASON_TIMEOUT);
+                    invocation.setFailureCode(noFirstToken
+                            ? ExecutionLedgerConstants.ERROR_CODE_PROVIDER_NO_RESPONSE
+                            : ExecutionLedgerConstants.ERROR_CODE_MODEL_STREAM_TIMEOUT);
+                    // stream_completed=1 说明客户端已收完整流，只差终态落库；
+                    // 把它标成 STREAM_COMPLETED，和「流中途失败」区分开。
+                    boolean streamCompleted = Integer.valueOf(1)
+                            .equals(invocation.getStreamCompleted());
+                    invocation.setFailureStage(streamCompleted
+                            ? "STREAM_COMPLETED"
+                            : noFirstToken ? "BEFORE_FIRST_TOKEN" : "AFTER_FIRST_TOKEN");
+                    invocation.setErrorMsg(noFirstToken ? REASON_PROVIDER_NO_RESPONSE : REASON_MODEL_STREAM_TIMEOUT);
+                    invocation.setFinishedAt(now);
+                    if (repository.updateLlmInvocationReconcileFinish(invocation) > 0) {
+                        converged++;
+                        pageConverged++;
+                    }
+                } catch (Exception e) {
+                    report.addError("llm_invocation_settle#" + invocation.getId(), e);
+                }
+            }
+            if (batch.size() < batchSize) {
+                return converged;
+            }
+            if (pageConverged == 0) {
+                log.warn("reconcile.llm_invocation_orphan 本页无进展（{} 行），停止扫描避免重复处理", batch.size());
+                return converged;
+            }
+        }
+        log.warn("reconcile.llm_invocation_orphan 扫描页数达到上限 {} 仍未结束，剩余孤儿留待下次启动", MAX_PAGES);
+        return converged;
+    }
+
+    private ReconcileReason settleReasonForRun(DialogueRun run) {
+        String existingCode = run.getErrorCode();
+        if (ExecutionLedgerConstants.ERROR_CODE_USER_STOP.equals(existingCode)) {
+            return new ReconcileReason(ExecutionLedgerConstants.ERROR_CODE_USER_STOP, "用户停止本轮对话");
+        }
+        if (ExecutionLedgerConstants.ERROR_CODE_TASK_STOP.equals(existingCode)) {
+            return new ReconcileReason(ExecutionLedgerConstants.ERROR_CODE_TASK_STOP, "任务已被协调者停止");
+        }
+        if (ExecutionLedgerConstants.ERROR_CODE_USER_CANCELLED.equals(existingCode)) {
+            return new ReconcileReason(ExecutionLedgerConstants.ERROR_CODE_USER_CANCELLED, "父 run 已停止，取消子 Agent 启动");
+        }
+        return new ReconcileReason(ERROR_CODE_SERVER_RESTART, REASON_SERVER_RESTART);
     }
 
     /**
@@ -288,6 +368,7 @@ public class BackgroundRunReconciler {
         private LocalDateTime finishedAt;
         private LocalDateTime runCutoff;
         private int runConverged;
+        private int llmInvocationConverged;
         private int toolConverged;
         private int taskConverged;
         private final List<String> errors = new ArrayList<>();
@@ -300,5 +381,8 @@ public class BackgroundRunReconciler {
         public boolean hasErrors() {
             return !errors.isEmpty();
         }
+    }
+
+    private record ReconcileReason(String errorCode, String reason) {
     }
 }

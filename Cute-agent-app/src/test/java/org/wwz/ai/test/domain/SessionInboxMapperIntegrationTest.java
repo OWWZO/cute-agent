@@ -50,7 +50,7 @@ public class SessionInboxMapperIntegrationTest {
     }
 
     @Test
-    public void sameRunDoesNotReclaimItsExpiredLease() throws Exception {
+    public void sameRunCanReclaimItsExpiredLease() throws Exception {
         DataSource dataSource = new DriverManagerDataSource(
                 "jdbc:h2:mem:session_inbox_same_run;MODE=MySQL;DB_CLOSE_DELAY=-1", "sa", "");
         JdbcTemplate jdbc = new JdbcTemplate(dataSource);
@@ -65,11 +65,12 @@ public class SessionInboxMapperIntegrationTest {
             Assert.assertEquals(1, claimed.size());
             jdbc.update("UPDATE ai_agent_session_inbox SET lease_until_ms = 0 WHERE id = ?", first.getId());
 
-            Assert.assertTrue("同一 run 不得重复认领自己已投递但未 ACK 的行",
-                    inbox.claimPending(
-                            "sess-inbox", "run-1", SessionInboxItem.KIND_USER_MESSAGE, 10).isEmpty());
-            Assert.assertEquals("租约过期后可由其它 run 接管",
+            Assert.assertEquals("租约过期后同一 run 可重新认领",
                     1, inbox.claimPending(
+                            "sess-inbox", "run-1", SessionInboxItem.KIND_USER_MESSAGE, 10).size());
+            Assert.assertEquals("租约重新认领后其它 run 不可抢占",
+                    0,
+                    inbox.claimPending(
                             "sess-inbox", "run-2", SessionInboxItem.KIND_USER_MESSAGE, 10).size());
         }
     }

@@ -21,6 +21,7 @@ import org.wwz.ai.domain.agent.ledger.model.ConversationRunReplay;
 import org.wwz.ai.domain.agent.ledger.model.ConversationRunSummary;
 import org.wwz.ai.domain.agent.ledger.model.DialogueRunView;
 import org.wwz.ai.domain.agent.ledger.model.DialogueSessionView;
+import org.wwz.ai.domain.agent.ledger.model.LatestRunSnapshot;
 import org.wwz.ai.domain.agent.ledger.ExecutionLedgerQueryService;
 import org.wwz.ai.domain.agent.ledger.replay.ArtifactRelativePath;
 import org.wwz.ai.domain.agent.ledger.replay.ConversationHistoryReplayService;
@@ -179,10 +180,18 @@ public class AgentConversationHistoryController {
                     UserRequestContext.requireUserId(),
                     sessionId
             );
-            List<ConversationSessionRespVO> tree = executionLedgerQueryService
-                    .querySessionTree(UserRequestContext.requireUserId(), sessionId, limit)
+            List<DialogueSessionView> treeSessions = executionLedgerQueryService
+                    .querySessionTree(UserRequestContext.requireUserId(), sessionId, limit);
+            // 状态、错误码和失败阶段必须来自同一次 latest-run 快照，避免重复 SQL 和
+            // 同一请求内三份结果不一致。
+            Map<String, LatestRunSnapshot> latestRunSnapshots = executionLedgerQueryService
+                    .queryLatestRunSnapshots(treeSessions.stream()
+                            .filter(java.util.Objects::nonNull)
+                            .map(DialogueSessionView::getSessionId)
+                            .toList());
+            List<ConversationSessionRespVO> tree = treeSessions
                     .stream()
-                    .map(this::toSessionRespVO)
+                    .map(session -> toSessionRespVO(session, latestRunSnapshots))
                     .collect(Collectors.toList());
             return Response.<List<ConversationSessionRespVO>>builder()
                     .code(ResponseCode.SUCCESS.getCode())
@@ -258,7 +267,12 @@ public class AgentConversationHistoryController {
             // 归属校验内聚到读契约：非 owner 直接视为 run 不存在，不泄漏 sessionId。
             DialogueRunView run = executionLedgerQueryService.queryRunSummary(userId, requestId);
             if (run == null || run.getSessionId() == null) {
-                throw new IllegalArgumentException("requestId 对应的 run 不存在");
+                // 前端可能先拿到乐观 requestId，服务端 run 行尚未创建；这是 pending，
+                // 不是用户可见失败，交给前端做有界重试。
+                return Response.<ConversationRunReplayRespVO>builder()
+                        .code(ResponseCode.RUN_PENDING.getCode())
+                        .info(ResponseCode.RUN_PENDING.getInfo())
+                        .build();
             }
             ConversationRunReplay replay = conversationHistoryReplayService.queryRunReplay(userId, requestId);
             if (replay == null) {
@@ -278,9 +292,17 @@ public class AgentConversationHistoryController {
     }
 
     private ConversationSessionRespVO toSessionRespVO(DialogueSessionView session) {
+        return toSessionRespVO(session, (Map<String, LatestRunSnapshot>) null);
+    }
+
+    private ConversationSessionRespVO toSessionRespVO(DialogueSessionView session,
+                                                      Map<String, LatestRunSnapshot> latestRunSnapshots) {
         if (session == null) {
             return null;
         }
+        LatestRunSnapshot latestRun = latestRunSnapshots == null
+                ? null
+                : latestRunSnapshots.get(session.getSessionId());
         Long bindingId = session.getBindingId();
         ChannelChatType chatType = bindingId == null
                 ? null
@@ -288,7 +310,9 @@ public class AgentConversationHistoryController {
         return ConversationSessionRespVO.builder()
                 .sessionId(session.getSessionId())
                 .title(session.getTitle())
-                .status(ConversationRunReplayVoMapper.toStatusLabel(session.getStatus()))
+                .status(ConversationRunReplayVoMapper.toStatusLabel(displayStatus(session, latestRun)))
+                .latestErrorCode(latestRun == null ? null : latestRun.errorCode())
+                .latestFailureStage(latestRun == null ? null : latestRun.failureStage())
                 .sessionKind(session.getSessionKind())
                 .parentSessionId(session.getParentSessionId())
                 .rootSessionId(session.getRootSessionId())
@@ -304,6 +328,11 @@ public class AgentConversationHistoryController {
                 .startedAt(session.getStartedAt())
                 .lastActiveAt(session.getLastActiveAt())
                 .build();
+    }
+
+    private Integer displayStatus(DialogueSessionView session, LatestRunSnapshot latestRun) {
+        Integer latestRunStatus = latestRun == null ? null : latestRun.status();
+        return latestRunStatus != null ? latestRunStatus : session.getStatus();
     }
 
     private ConversationHistoryPageRespVO toPageRespVO(ConversationHistoryPage page) {
@@ -343,6 +372,7 @@ public class AgentConversationHistoryController {
                 .requestId(run.getRequestId())
                 .entryAgent(run.getEntryAgent())
                 .status(ConversationRunReplayVoMapper.toStatusLabel(run.getStatus()))
+                .runKind(run.getRunKind())
                 .queryPreview(run.getQueryPreview())
                 .finalSummaryPreview(run.getFinalSummaryPreview())
                 .finalSummaryText(run.getFinalSummaryText())

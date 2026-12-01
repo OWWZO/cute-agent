@@ -19,11 +19,21 @@ public final class ExecutionLedgerConstants {
     /** 执行片段已结束，等待外部输入（AskUserQuestion 等）；不算 RUNNING，不算失败 */
     public static final int STATUS_WAITING_INPUT = 5;
 
+    public static final String FINISH_REASON_TIMEOUT = "timeout";
+    public static final String ERROR_CODE_USER_STOP = "USER_STOP";
+    public static final String ERROR_CODE_TASK_STOP = "TASK_STOP";
+    public static final String ERROR_CODE_USER_CANCELLED = "USER_CANCELLED";
+    public static final String ERROR_CODE_SERVER_RESTART = "SERVER_RESTART";
+    public static final String ERROR_CODE_MODEL_STREAM_TIMEOUT = "MODEL_STREAM_TIMEOUT";
+    public static final String ERROR_CODE_PROVIDER_NO_RESPONSE = "PROVIDER_NO_RESPONSE";
+
     public static final String CALL_KIND_ASK = "ask";
     public static final String CALL_KIND_ASK_TOOL = "askTool";
     public static final String CALL_KIND_INTERNAL_DIGITAL_EMPLOYEE = "internalDigitalEmployee";
     /** 内部会话压缩摘要，不进入 UI 回放主语义。 */
     public static final String CALL_KIND_INTERNAL_COMPACT = "internalCompact";
+    /** 工具内部小模型抽取，不进入助手正文或最终回复。 */
+    public static final String CALL_KIND_INTERNAL_TOOL_EXTRACT = "internalToolExtract";
 
     public static final String ENTRY_AGENT_REACT = "react";
     public static final String ENTRY_AGENT_PLAN_SOLVE = "plan_solve";
@@ -44,6 +54,24 @@ public final class ExecutionLedgerConstants {
 
     /** 会话无有效标题时的占位标题，读写两侧共用。 */
     public static final String DEFAULT_SESSION_TITLE = "新对话";
+
+    /** 后台任务完成后自动唤醒轮的展示文本；runKind 派生与前端提示共用同一语义。 */
+    public static final String BACKGROUND_WAKE_DISPLAY_QUERY = "后台任务已完成，正在继续处理";
+
+    /** 普通用户发起的 run。 */
+    public static final String RUN_KIND_USER = "user";
+
+    /** 后台任务完成后自动开启的新 run。 */
+    public static final String RUN_KIND_BACKGROUND_WAKE = "background_wake";
+
+    /** run 触发来源：后台任务完成唤醒。 */
+    public static final String TRIGGER_SOURCE_BACKGROUND_TASK = "background_task";
+
+    /** run 触发来源：普通用户提交；所有未显式标注的 run 都归一到这里。 */
+    public static final String TRIGGER_SOURCE_USER = "user";
+
+    /** run 触发来源：父 Agent 派发的子 Agent。 */
+    public static final String TRIGGER_SOURCE_SUBAGENT = "subagent";
 
     public static final String TOOL_PROVIDER_LOCAL = "local";
     public static final String TOOL_PROVIDER_MCP = "mcp";

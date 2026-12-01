@@ -12,6 +12,7 @@ import org.wwz.ai.application.agent.run.FollowAttachResult;
 import org.wwz.ai.application.agent.stream.AgentSessionEventBus;
 import org.wwz.ai.application.agent.stream.AgentSessionStreamFrame;
 import org.wwz.ai.domain.agent.ledger.timeline.TimelineItemProjection;
+import org.wwz.ai.domain.agent.ledger.timeline.TimelineItemView;
 import org.wwz.ai.trigger.http.cute.support.SseEmitterAgentSessionStream;
 import org.wwz.ai.trigger.http.cute.support.SseLifecycleSupport;
 
@@ -66,7 +67,7 @@ public class RunTimelineStreamService {
             for (var item : snapshot.items()) {
                 stream.send(item);
             }
-            buffer.release();
+            buffer.release(snapshot.items());
             if (buffer.isClosed()) {
                 return emitter;
             }
@@ -189,15 +190,37 @@ public class RunTimelineStreamService {
             }
         }
 
-        private synchronized void release() throws IOException {
+        private synchronized void release(List<TimelineItemView> committed) throws IOException {
             released = true;
             for (AgentSessionStreamFrame frame : pending) {
+                // snapshot 已经收口的 item 不能再按 live 增量重发一遍，
+                // 否则前端会把快照里的累计正文再 append 一次。
+                if (isCommittedTerminal(frame, committed)) {
+                    continue;
+                }
                 send(frame);
             }
             pending.clear();
             if (completionRequested) {
                 finishFromLedger();
             }
+        }
+
+        private boolean isCommittedTerminal(AgentSessionStreamFrame frame,
+                                            List<TimelineItemView> committed) {
+            if (frame == null || frame.getItemId() == null || committed == null) {
+                return false;
+            }
+            for (TimelineItemView item : committed) {
+                if (item == null || !frame.getItemId().equals(item.getItemId())) {
+                    continue;
+                }
+                String status = StringUtils.upperCase(item.getStatus());
+                return "COMPLETED".equals(status)
+                        || "FAILED".equals(status)
+                        || "CANCELLED".equals(status);
+            }
+            return false;
         }
 
         private synchronized void requestCompletion() {

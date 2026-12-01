@@ -24,6 +24,8 @@ public class SubAgentObservationBuilderTest {
         Assert.assertEquals("Agent", body.get("tool"));
         Assert.assertEquals(Boolean.TRUE, body.get("ok"));
         Assert.assertEquals(SubAgentResult.STATUS_COMPLETED, body.get("status"));
+        Assert.assertEquals(Boolean.TRUE, body.get("agentCreated"));
+        Assert.assertEquals(Boolean.TRUE, body.get("resumable"));
         Assert.assertEquals("agent-1", body.get("agentId"));
         Assert.assertEquals("Explore", body.get("agentType"));
         Assert.assertEquals("探索代码库", body.get("description"));
@@ -56,6 +58,7 @@ public class SubAgentObservationBuilderTest {
         Map<String, Object> present = SubAgentObservationBuilder.build(
                 SubAgentResult.builder()
                         .status(SubAgentResult.STATUS_COMPLETED)
+                        .agentCreated(true)
                         .childSessionId("sub_agent-1")
                         .build(),
                 "Agent", false);
@@ -99,15 +102,36 @@ public class SubAgentObservationBuilderTest {
         // 观察载荷进 prompt，字段顺序不稳定会破坏 cache 命中
         Map<String, Object> body = SubAgentObservationBuilder.build(result(), "Agent", true);
         Assert.assertEquals(
-                java.util.List.of("tool", "ok", "status", "agentId", "agentType", "childSessionId",
+                java.util.List.of("tool", "ok", "status", "agentCreated", "resumable", "retryable",
+                        "agentId", "agentType", "childSessionId",
                         "description", "content", "totalToolUseCount", "totalDurationMs",
                         "run_in_background", "memoryPersisted"),
                 new java.util.ArrayList<>(body.keySet()));
     }
 
+    @Test
+    public void creationRejectedDoesNotExposeCandidateIdentity() {
+        Map<String, Object> body = SubAgentObservationBuilder.build(
+                SubAgentResult.builder()
+                        .status(SubAgentResult.STATUS_FAILED)
+                        .errorCode(SubAgentResult.ERROR_DIRECT_CHILD_LIMIT)
+                        .errorMsg("单个 Agent 的直接子节点已达上限 5")
+                        .retryable(true)
+                        .build(),
+                "Agent", false);
+
+        Assert.assertEquals(Boolean.FALSE, body.get("agentCreated"));
+        Assert.assertEquals(Boolean.FALSE, body.get("resumable"));
+        Assert.assertFalse(body.containsKey("agentId"));
+        Assert.assertFalse(body.containsKey("childSessionId"));
+        Assert.assertFalse(body.containsKey("childRequestId"));
+    }
+
     private static SubAgentResult result() {
         return SubAgentResult.builder()
                 .status(SubAgentResult.STATUS_COMPLETED)
+                .agentCreated(true)
+                .resumable(true)
                 .agentId("agent-1")
                 .agentType("Explore")
                 .description("探索代码库")

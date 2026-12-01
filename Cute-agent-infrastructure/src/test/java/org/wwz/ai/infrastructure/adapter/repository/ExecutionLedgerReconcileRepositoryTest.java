@@ -53,7 +53,7 @@ public class ExecutionLedgerReconcileRepositoryTest {
         };
 
         ExecutionLedgerReconcileRepository repository =
-                new ExecutionLedgerReconcileRepository(null, null, null, backgroundTaskDao);
+                new ExecutionLedgerReconcileRepository(null, null, null, null, backgroundTaskDao);
 
         List<OrphanBackgroundTaskRow> result = repository.queryOrphanedRunningBackgroundTasks(0L, 10);
 

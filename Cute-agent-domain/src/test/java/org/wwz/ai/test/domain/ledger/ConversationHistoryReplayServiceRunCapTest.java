@@ -8,6 +8,7 @@ import org.wwz.ai.domain.agent.ledger.model.ConversationHistoryPage;
 import org.wwz.ai.domain.agent.ledger.model.ConversationRunSummary;
 import org.wwz.ai.domain.agent.ledger.model.DialogueRunView;
 import org.wwz.ai.domain.agent.ledger.model.DialogueSessionView;
+import org.wwz.ai.domain.agent.ledger.model.ExecutionLedgerConstants;
 import org.wwz.ai.domain.agent.runtime.llm.ContextUsagePayload;
 import org.wwz.ai.domain.agent.ledger.replay.ConversationHistoryReplayService;
 import org.wwz.ai.domain.agent.ledger.replay.ReplayProjector;
@@ -88,5 +89,39 @@ public class ConversationHistoryReplayServiceRunCapTest {
 
         Assert.assertNotNull(summary.getContextUsage());
         Assert.assertEquals(Integer.valueOf(13100), summary.getContextUsage().getPromptTokens());
+    }
+
+    @Test
+    public void historySummaryDerivesBackgroundWakeRunKind() {
+        ExecutionLedgerQueryService ledger = mock(ExecutionLedgerQueryService.class);
+        DialogueSessionView session = DialogueSessionView.builder()
+                .sessionId("s-wake")
+                .status(1)
+                .runCount(2)
+                .build();
+        DialogueRunView userRun = DialogueRunView.builder()
+                .id(1L)
+                .requestId("request-user")
+                .status(1)
+                .queryText("用户问题")
+                .build();
+        DialogueRunView wakeRun = DialogueRunView.builder()
+                .id(2L)
+                .requestId("request-wake")
+                .status(1)
+                .queryText(ExecutionLedgerConstants.BACKGROUND_WAKE_DISPLAY_QUERY)
+                .build();
+        when(ledger.querySessionHistorySummary("s-wake")).thenReturn(session);
+        when(ledger.querySessionRuns(eq("s-wake"), any(), anyInt()))
+                .thenReturn(List.of(userRun, wakeRun));
+
+        ConversationHistoryReplayService service =
+                new ConversationHistoryReplayService(ledger, null, null);
+        ConversationHistoryPage page = service.queryConversationHistoryPage("s-wake", 20, null);
+
+        Assert.assertEquals(ExecutionLedgerConstants.RUN_KIND_USER,
+                page.getRuns().get(0).getRunKind());
+        Assert.assertEquals(ExecutionLedgerConstants.RUN_KIND_BACKGROUND_WAKE,
+                page.getRuns().get(1).getRunKind());
     }
 }

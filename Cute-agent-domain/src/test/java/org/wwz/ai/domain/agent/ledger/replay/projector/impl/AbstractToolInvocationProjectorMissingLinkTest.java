@@ -9,6 +9,7 @@ import org.wwz.ai.domain.agent.ledger.model.tooloutput.ToolFileRef;
 import org.wwz.ai.domain.agent.runtime.stream.AgentStreamAccumulator;
 
 import java.util.List;
+import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
@@ -43,6 +44,50 @@ public class AbstractToolInvocationProjectorMissingLinkTest {
         Assert.assertFalse(merged.get(0).containsKey("missingReason"));
     }
 
+    @Test
+    public void subAgentIdentityShouldBeProjectedFromObservationJson() {
+        ToolInvocationView invocation = ToolInvocationView.builder()
+                .toolName("Agent")
+                .llmObservation("{\"childSessionId\":\"sub_1\",\"childRequestId\":\"sub:1\"}")
+                .build();
+
+        Map<String, Object> tags = projector.nesting(invocation);
+
+        Assert.assertEquals("sub_1", tags.get("childSessionId"));
+        Assert.assertEquals("sub:1", tags.get("childRequestId"));
+    }
+
+    @Test
+    public void runningSubAgentIdentityShouldComeFromLedgerColumnsWithoutToolResult() {
+        // 子 Agent 运行期间 tool_result 仍为 NULL；身份必须由派发开始时写入的账本列提供，
+        // 否则刷新/重连后的回放卡会落到「历史身份缺失」。
+        ToolInvocationView invocation = ToolInvocationView.builder()
+                .toolName("Agent")
+                .childSessionId("sub_ledger")
+                .childRequestId("sub:ledger")
+                .build();
+
+        Map<String, Object> tags = projector.nesting(invocation);
+
+        Assert.assertEquals("sub_ledger", tags.get("childSessionId"));
+        Assert.assertEquals("sub:ledger", tags.get("childRequestId"));
+    }
+
+    @Test
+    public void ledgerColumnsShouldWinOverObservationJson() {
+        ToolInvocationView invocation = ToolInvocationView.builder()
+                .toolName("Agent")
+                .childSessionId("sub_ledger")
+                .childRequestId("sub:ledger")
+                .llmObservation("{\"childSessionId\":\"sub_stale\",\"childRequestId\":\"sub:stale\"}")
+                .build();
+
+        Map<String, Object> tags = projector.nesting(invocation);
+
+        Assert.assertEquals("sub_ledger", tags.get("childSessionId"));
+        Assert.assertEquals("sub:ledger", tags.get("childRequestId"));
+    }
+
     private static final class ExposedProjector extends AbstractToolInvocationProjector {
 
         @Override
@@ -59,6 +104,12 @@ public class AbstractToolInvocationProjectorMissingLinkTest {
 
         private List<Map<String, Object>> merge(List<ToolFileRef> fileRefs, List<ArtifactView> artifacts) {
             return mergeFileRefs(fileRefs, artifacts);
+        }
+
+        private Map<String, Object> nesting(ToolInvocationView invocation) {
+            Map<String, Object> target = new LinkedHashMap<>();
+            appendSubAgentNestingTags(target, invocation);
+            return target;
         }
     }
 }

@@ -50,6 +50,8 @@ public class SessionInboxBaseAgentDrainTest {
 
         Set<Long> consumed = context.control().drainConsumedInboxItemIds();
         Assert.assertEquals(Set.of(1L, 2L), consumed);
+        Mockito.verify(inbox, Mockito.never()).ackDelivered(
+                Mockito.anyString(), Mockito.anyCollection(), Mockito.anyString());
     }
 
     @Test

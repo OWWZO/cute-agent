@@ -12,7 +12,11 @@ import org.wwz.ai.domain.agent.ledger.IExecutionLedgerReadRepository;
 import org.wwz.ai.domain.agent.ledger.entity.DialogueSession;
 import org.wwz.ai.domain.agent.runtime.cancel.ActiveAgentRunRegistry;
 import org.wwz.ai.domain.agent.runtime.inbox.SessionInboxPort;
+import org.wwz.ai.domain.agent.runtime.inbox.SessionInboxItem;
 
+import java.lang.reflect.Method;
+import java.util.List;
+import java.util.Collection;
 import java.util.function.Consumer;
 
 import static org.mockito.ArgumentMatchers.any;
@@ -91,6 +95,45 @@ public class SessionInboxWakeAdapterTest {
         try {
             adapter.onRunSettled(sessionId);
             verify(readRepository, times(1)).querySessionEntity(sessionId);
+        } finally {
+            adapter.shutdown();
+        }
+    }
+
+    @Test
+    public void wakeSettlementReleasesOnlyUnackedClaimedItems() throws Exception {
+        String sessionId = "sess-wake-release";
+        String requestId = "req-wake-release";
+        SessionInboxItem unacked = SessionInboxItem.builder().id(2L).sessionId(sessionId).build();
+        SessionInboxPort inbox = Mockito.mock(SessionInboxPort.class);
+        when(inbox.releaseClaims(sessionId, requestId, List.of(2L))).thenReturn(1);
+        Collection<SessionInboxItem> claimedItems = List.of(unacked);
+        when(inbox.hasDeliverableKind(sessionId, "USER_MESSAGE")).thenReturn(false);
+        when(inbox.hasDeliverableKind(sessionId, "BACKGROUND_NOTIFICATION")).thenReturn(false);
+
+        CuteConfig config = new CuteConfig();
+        config.setBackgroundAutoContinuation(true);
+        config.setBackgroundAutoContinuationDelayMs(0L);
+        BackgroundTaskWakeAdapter adapter = new BackgroundTaskWakeAdapter(
+                new ActiveAgentRunRegistry(),
+                new SessionYieldGate() {
+                    @Override
+                    public boolean hasOpenYield(String ignoredSessionId) {
+                        return false;
+                    }
+                },
+                Mockito.mock(BackgroundTaskAutoContinuationApplicationService.class),
+                new SessionProjectionRegistry(),
+                config);
+        ReflectionTestUtils.setField(adapter, "sessionInboxPort", inbox);
+
+        try {
+            Method settle = BackgroundTaskWakeAdapter.class.getDeclaredMethod(
+                    "onRunSettled", String.class, String.class, Collection.class);
+            settle.setAccessible(true);
+            settle.invoke(adapter, sessionId, requestId, claimedItems);
+            verify(inbox).releaseClaims(sessionId, requestId, List.of(2L));
+            verify(inbox, Mockito.never()).releaseClaims(sessionId, requestId);
         } finally {
             adapter.shutdown();
         }

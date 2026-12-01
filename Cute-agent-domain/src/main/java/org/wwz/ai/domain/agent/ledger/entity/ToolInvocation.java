@@ -42,6 +42,16 @@ public class ToolInvocation {
     /** 子 Agent 任务短描述 */
     private String subAgentDescription;
 
+    /**
+     * 子 Agent 子会话 ID（派发开始时写入）。
+     * <p>这是回放身份的账本事实，不能只依赖派发结束后的 observation JSON：
+     * 子 Agent 运行期间 {@code toolResult} 仍为空，回放必须能从结构化列还原身份。</p>
+     */
+    private String childSessionId;
+
+    /** 子 Agent 本轮 run 的 requestId（派发开始时写入）。 */
+    private String childRequestId;
+
     /** 原始分发顺序 */
     private Integer dispatchIndex;
 

@@ -263,6 +263,13 @@ public final class RunControl {
         return itemId != null && claimedInboxItemIds.add(itemId);
     }
 
+    /** 取出并清空本 run 认领过的 Inbox 行；收口释放只应处理这些 id。 */
+    public Set<Long> drainClaimedInboxItemIds() {
+        Set<Long> drained = Set.copyOf(claimedInboxItemIds);
+        claimedInboxItemIds.clear();
+        return drained;
+    }
+
     /** 取出并清空待注入消息（步进边界调用）。 */
     public List<PendingInjectMessage> drainPendingInjects() {
         ConcurrentLinkedQueue<PendingInjectMessage> queue = requirePendingInjects();

@@ -266,6 +266,7 @@ final class ToolExecutionPipeline {
                     .sessionId(context.getSessionId())
                     .requestId(context.getRequestId())
                     .toolCallId(command.getId())
+                    .toolItemId(command.getItemId())
                     .toolName(toolName)
                     .build();
 
@@ -303,15 +304,17 @@ final class ToolExecutionPipeline {
             String toolResult = StringUtils.defaultString(payload.getToolResult());
             String llmObservation = StringUtils.defaultIfBlank(payload.getLlmObservation(), toolResult);
             if (Boolean.TRUE.equals(payload.getFailed())) {
-                return ToolExecutionOutcome.failure(
+                return attachSubAgentIdentity(ToolExecutionOutcome.failure(
                         toolResult,
                         llmObservation,
                         payload.getStructuredOutput(),
                         StringUtils.defaultIfBlank(payload.getErrorMsg(), toolResult)
-                );
+                ), payload);
             }
-            return ToolExecutionOutcome.success(toolResult, llmObservation, payload.getStructuredOutput(),
-                    payload.getBase64Image(), payload.getImageMimeType());
+            return attachSubAgentIdentity(
+                    ToolExecutionOutcome.success(toolResult, llmObservation, payload.getStructuredOutput(),
+                            payload.getBase64Image(), payload.getImageMimeType()),
+                    payload);
         } catch (UserInputRequiredException yield) {
             throw yield;
         } catch (DesktopControlRequiredException yield) {
@@ -756,10 +759,12 @@ final class ToolExecutionPipeline {
             String toolResult = StringUtils.defaultString(payload.getToolResult());
             String observation = StringUtils.defaultIfBlank(payload.getLlmObservation(), toolResult);
             ToolExecutionOutcome early = Boolean.TRUE.equals(payload.getFailed())
-                    ? ToolExecutionOutcome.failure(toolResult, observation, payload.getStructuredOutput(),
-                    StringUtils.defaultIfBlank(payload.getErrorMsg(), toolResult))
-                    : ToolExecutionOutcome.success(toolResult, observation, payload.getStructuredOutput(),
-                    payload.getBase64Image(), payload.getImageMimeType());
+                    ? attachSubAgentIdentity(ToolExecutionOutcome.failure(
+                            toolResult, observation, payload.getStructuredOutput(),
+                            StringUtils.defaultIfBlank(payload.getErrorMsg(), toolResult)), payload)
+                    : attachSubAgentIdentity(ToolExecutionOutcome.success(
+                            toolResult, observation, payload.getStructuredOutput(),
+                            payload.getBase64Image(), payload.getImageMimeType()), payload);
             return new ToolDispatch(originalName, parsed, true, ToolCallJson.normalize(originalArgs), early);
         }
         return new ToolDispatch(result.name(), result.arguments(), true, ToolCallJson.write(result.arguments()), null);
@@ -771,6 +776,26 @@ final class ToolExecutionPipeline {
 
     private static int lengthOf(Object value) {
         return value instanceof CharSequence text ? text.length() : -1;
+    }
+
+    /**
+     * Agent/SendMessage 的 observation 是结构化 JSON，身份就在顶层字段里。
+     * 这里把身份提升到 outcome，终态 tool_call / tool_result 不必再解析文本。
+     */
+    static ToolExecutionOutcome attachSubAgentIdentity(ToolExecutionOutcome outcome,
+                                                       ToolResultPayload payload) {
+        if (outcome == null || payload == null || !(payload.getLlmData() instanceof Map<?, ?> data)) {
+            return outcome;
+        }
+        Object childSessionId = data.get("childSessionId");
+        Object childRequestId = data.get("childRequestId");
+        if (childSessionId != null) {
+            outcome.setChildSessionId(String.valueOf(childSessionId));
+        }
+        if (childRequestId != null) {
+            outcome.setChildRequestId(String.valueOf(childRequestId));
+        }
+        return outcome;
     }
 
     static String abbreviate(Object value) {

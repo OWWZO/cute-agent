@@ -41,7 +41,7 @@ public class BackgroundSubAgentClaimTest {
         CountDownLatch release = new CountDownLatch(1);
         SubAgentRunner runner = Mockito.mock(SubAgentRunner.class);
         Mockito.when(runner.run(Mockito.any(), Mockito.any(), Mockito.any(), Mockito.any(),
-                        Mockito.any(), Mockito.any(), Mockito.any(), Mockito.any(), Mockito.any()))
+                        Mockito.any(), Mockito.any(), Mockito.any(), Mockito.any(), Mockito.any(), Mockito.any()))
                 .thenAnswer(invocation -> {
                     started.countDown();
                     release.await(5, TimeUnit.SECONDS);

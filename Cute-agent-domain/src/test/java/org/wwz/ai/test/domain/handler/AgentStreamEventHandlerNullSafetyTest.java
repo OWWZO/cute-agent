@@ -56,6 +56,34 @@ public class AgentStreamEventHandlerNullSafetyTest {
     }
 
     @Test
+    public void subAgentLifecycleShouldKeepChildSessionIdentity() {
+        TestableHandler handler = new TestableHandler(projector);
+        Map<String, Object> resultMap = new java.util.LinkedHashMap<>();
+        resultMap.put("messageType", "subagent_start");
+        resultMap.put("parentToolUseId", "call-agent-1");
+        resultMap.put("childSessionId", "sub_agent_1");
+        resultMap.put("childRequestId", "sub:agent-1");
+        resultMap.put("subAgentId", "agent-1");
+        resultMap.put("subAgentType", "Explore");
+        resultMap.put("status", "running");
+
+        AgentStreamResult result = handler.build(
+                AgentExecutionCommand.builder().requestId("req-1").build(),
+                new AgentStreamAccumulator(),
+                AgentStreamEvent.builder()
+                        .requestId("req-1")
+                        .messageType("subagent_start")
+                        .resultMap(resultMap)
+                        .build());
+
+        Assert.assertNotNull(result);
+        Map<?, ?> eventData = (Map<?, ?>) result.getEventData().get("eventData");
+        Map<?, ?> projected = (Map<?, ?>) eventData.get("resultMap");
+        Assert.assertEquals("subagent_start", projected.get("messageType"));
+        Assert.assertEquals("call-agent-1", projected.get("parentToolUseId"));
+    }
+
+    @Test
     public void canonicalHandlerShouldReturnErrorFrameInsteadOfNull() {
         CanonicalAgentStreamEventHandler handler = new CanonicalAgentStreamEventHandler(projector);
 

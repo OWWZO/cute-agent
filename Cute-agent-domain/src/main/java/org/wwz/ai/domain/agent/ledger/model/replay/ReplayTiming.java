@@ -19,6 +19,8 @@ import java.time.LocalDateTime;
 public class ReplayTiming implements Serializable {
     private static final long serialVersionUID = 1L;
 
+    private static final ThreadLocal<CurrentLlmDiagnostics> CURRENT_LLM_DIAGNOSTICS = new ThreadLocal<>();
+
     public static final String SOURCE_LEDGER = "ledger";
     public static final String SOURCE_RUNTIME = "runtime";
     public static final String SOURCE_INFERRED = "inferred";
@@ -81,5 +83,104 @@ public class ReplayTiming implements Serializable {
                 .durationMs(timing.getDurationMs())
                 .source(timing.getSource())
                 .build();
+    }
+
+    public static CurrentLlmDiagnostics startCurrentLlmDiagnostics() {
+        CurrentLlmDiagnostics diagnostics = new CurrentLlmDiagnostics();
+        CURRENT_LLM_DIAGNOSTICS.set(diagnostics);
+        return diagnostics;
+    }
+
+    public static CurrentLlmDiagnostics currentLlmDiagnostics() {
+        return CURRENT_LLM_DIAGNOSTICS.get();
+    }
+
+    public static void clearCurrentLlmDiagnostics() {
+        CURRENT_LLM_DIAGNOSTICS.remove();
+    }
+
+    public static final class CurrentLlmDiagnostics {
+        private volatile LocalDateTime lastChunkAt;
+        private volatile int chunkCount;
+        private volatile Boolean streamCompleted;
+        private volatile Boolean toolCallStarted;
+        private volatile int partialArgumentsLength;
+        private volatile int retryAttempt = 1;
+        private volatile String failureCode;
+        private volatile String failureStage;
+        private volatile String providerRequestId;
+
+        public CurrentLlmDiagnostics noteChunk() {
+            chunkCount++;
+            lastChunkAt = LocalDateTime.now();
+            return this;
+        }
+
+        public CurrentLlmDiagnostics noteToolCallDelta(int argumentsLength) {
+            toolCallStarted = Boolean.TRUE;
+            partialArgumentsLength = Math.max(partialArgumentsLength, argumentsLength);
+            return noteChunk();
+        }
+
+        public CurrentLlmDiagnostics markStreamCompleted() {
+            streamCompleted = Boolean.TRUE;
+            return this;
+        }
+
+        public CurrentLlmDiagnostics retryAttempt(int value) {
+            retryAttempt = value;
+            return this;
+        }
+
+        public CurrentLlmDiagnostics failureCode(String value) {
+            failureCode = value;
+            return this;
+        }
+
+        public CurrentLlmDiagnostics failureStage(String value) {
+            failureStage = value;
+            return this;
+        }
+
+        public CurrentLlmDiagnostics providerRequestId(String value) {
+            providerRequestId = value;
+            return this;
+        }
+
+        public LocalDateTime lastChunkAt() {
+            return lastChunkAt;
+        }
+
+        public int chunkCount() {
+            return chunkCount;
+        }
+
+        public Integer streamCompleted() {
+            return streamCompleted == null ? null : (streamCompleted ? 1 : 0);
+        }
+
+        public Integer toolCallStarted() {
+            return toolCallStarted == null ? null : (toolCallStarted ? 1 : 0);
+        }
+
+        public int partialArgumentsLength() {
+            return partialArgumentsLength;
+        }
+
+        public int retryAttempt() {
+            return retryAttempt;
+        }
+
+        public String failureCode() {
+            return failureCode;
+        }
+
+        public String failureStage() {
+            return failureStage;
+        }
+
+        public String providerRequestId() {
+            return providerRequestId;
+        }
     }
 }

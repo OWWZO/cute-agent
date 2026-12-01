@@ -319,6 +319,12 @@ public class BaseAgentStreamEventHandler {
         payload.put("messageTime", agentResponse.getMessageTime());
         payload.put("isFinal", Boolean.TRUE.equals(agentResponse.getIsFinal()));
         payload.put("finish", Boolean.TRUE.equals(agentResponse.getFinish()));
+        payload.put("semanticRole", resolveSemanticRole(agentResponse.getMessageType()));
+        payload.put("visibility", "USER_VISIBLE");
+        payload.put("conclusionEligible", "result".equals(agentResponse.getMessageType()));
+        payload.put("producerToolCallId", agentResponse.getResultMap() == null
+                ? null
+                : agentResponse.getResultMap().get("producerToolCallId"));
         if (StringUtils.isNotBlank(agentResponse.getDigitalEmployee())) {
             payload.put("digitalEmployee", agentResponse.getDigitalEmployee());
         }
@@ -372,6 +378,10 @@ public class BaseAgentStreamEventHandler {
                 copyIfPresent(payload, agentResponse.getResultMap(), "llmInvocationId");
                 // 子 agent（SubAgentPrinter 透传回退路径）的正文流也要带嵌套标签：
                 // 前端据此区分主/子 —— 子的挂嵌套时间线，不写主对话结论区。
+                appendSubAgentNestingTags(payload, agentResponse.getResultMap());
+                break;
+            case "subagent_start":
+            case "subagent_end":
                 appendSubAgentNestingTags(payload, agentResponse.getResultMap());
                 break;
             case "stream_settle":
@@ -430,6 +440,8 @@ public class BaseAgentStreamEventHandler {
             nested.putAll(resultMap);
             payload.put("resultMap", nested);
         }
+        copyIfPresent(payload, resultMap, "childSessionId");
+        copyIfPresent(payload, resultMap, "childRequestId");
     }
 
     private void copyIfPresent(Map<String, Object> target, Map<String, Object> source, String key) {
@@ -440,6 +452,20 @@ public class BaseAgentStreamEventHandler {
         if (source.containsKey(key) && source.get(key) != null) {
             target.put(key, source.get(key));
         }
+    }
+
+    private String resolveSemanticRole(String messageType) {
+        if ("result".equals(messageType)) {
+            return "ASSISTANT_FINAL";
+        }
+        if ("agent_stream".equals(messageType)
+                || "tool_thought".equals(messageType)
+                || "plan_thought".equals(messageType)
+                || "llm_reasoning".equals(messageType)
+                || "task_summary".equals(messageType)) {
+            return "ASSISTANT_INTERMEDIATE";
+        }
+        return "SYSTEM_NOTICE";
     }
 
     private void syncPlannerRoundId(AgentStreamAccumulator eventResult, AgentStreamEvent agentResponse) {

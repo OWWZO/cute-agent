@@ -25,6 +25,7 @@ import org.wwz.ai.domain.agent.ledger.model.DialogueSessionView;
 import org.wwz.ai.domain.agent.ledger.model.ExecutionLedgerConstants;
 import org.wwz.ai.domain.agent.ledger.model.ExecutionRunDetail;
 import org.wwz.ai.domain.agent.ledger.model.LlmInvocationView;
+import org.wwz.ai.domain.agent.ledger.model.LatestRunSnapshot;
 import org.wwz.ai.domain.agent.ledger.model.MemoryEventView;
 import org.wwz.ai.domain.agent.ledger.model.RunCursor;
 import org.wwz.ai.domain.agent.ledger.model.ToolInvocationView;
@@ -497,6 +498,107 @@ public class ExecutionLedgerQueryServiceImpl implements ExecutionLedgerQueryServ
     }
 
     @Override
+    public Map<String, Integer> queryLatestRunStatusBySessionIds(List<String> sessionIds) {
+        Map<String, Integer> statuses = new LinkedHashMap<>();
+        for (DialogueRunView run : latestRuns(sessionIds)) {
+            if (run != null && StringUtils.isNotBlank(run.getSessionId()) && run.getStatus() != null) {
+                statuses.put(run.getSessionId(), run.getStatus());
+            }
+        }
+        return statuses;
+    }
+
+    @Override
+    public Map<String, String> queryLatestRunErrorCodeBySessionIds(List<String> sessionIds) {
+        Map<String, String> errorCodes = new LinkedHashMap<>();
+        for (DialogueRunView run : latestRuns(sessionIds)) {
+            if (run != null && StringUtils.isNotBlank(run.getSessionId())) {
+                errorCodes.put(run.getSessionId(), run.getErrorCode());
+            }
+        }
+        return errorCodes;
+    }
+
+    @Override
+    public Map<String, String> queryLatestFailureStageBySessionIds(List<String> sessionIds) {
+        List<DialogueRunView> runs = latestRuns(sessionIds);
+        return latestFailureStages(runs);
+    }
+
+    @Override
+    public Map<String, LatestRunSnapshot> queryLatestRunSnapshots(List<String> sessionIds) {
+        List<DialogueRunView> runs = latestRuns(sessionIds);
+        if (runs.isEmpty()) {
+            return Map.of();
+        }
+        Map<String, String> stages = latestFailureStages(runs);
+        Map<String, LatestRunSnapshot> snapshots = new LinkedHashMap<>();
+        for (DialogueRunView run : runs) {
+            if (run == null || StringUtils.isBlank(run.getSessionId())) {
+                continue;
+            }
+            snapshots.put(run.getSessionId(), new LatestRunSnapshot(
+                    run.getStatus(),
+                    run.getErrorCode(),
+                    stages.get(run.getSessionId())
+            ));
+        }
+        return snapshots;
+    }
+
+    private Map<String, String> latestFailureStages(List<DialogueRunView> runs) {
+        if (runs.isEmpty()) {
+            return Map.of();
+        }
+        Map<Long, String> sessionByRunId = new LinkedHashMap<>();
+        for (DialogueRunView run : runs) {
+            if (run != null && run.getId() != null && StringUtils.isNotBlank(run.getSessionId())) {
+                sessionByRunId.put(run.getId(), run.getSessionId());
+            }
+        }
+        if (sessionByRunId.isEmpty()) {
+            return Map.of();
+        }
+        Map<String, String> stages = new LinkedHashMap<>();
+        List<LlmInvocation> invocations = executionLedgerReadRepository
+                .queryLlmInvocationsByRunIds(new ArrayList<>(sessionByRunId.keySet()));
+        Map<Long, LlmInvocation> latestInvocationByRun = new LinkedHashMap<>();
+        for (LlmInvocation invocation : invocations) {
+            if (invocation == null || invocation.getRunId() == null) {
+                continue;
+            }
+            LlmInvocation previous = latestInvocationByRun.get(invocation.getRunId());
+            if (previous == null || (invocation.getInvocationSeq() != null
+                    && (previous.getInvocationSeq() == null
+                    || invocation.getInvocationSeq() > previous.getInvocationSeq()))) {
+                latestInvocationByRun.put(invocation.getRunId(), invocation);
+            }
+        }
+        for (Map.Entry<Long, LlmInvocation> entry : latestInvocationByRun.entrySet()) {
+            String stage = entry.getValue().getFailureStage();
+            if (StringUtils.isNotBlank(stage)) {
+                stages.put(sessionByRunId.get(entry.getKey()), stage);
+            }
+        }
+        return stages;
+    }
+
+    private List<DialogueRunView> latestRuns(List<String> sessionIds) {
+        if (sessionIds == null || sessionIds.isEmpty()) {
+            return List.of();
+        }
+        List<String> normalized = sessionIds.stream()
+                .filter(StringUtils::isNotBlank)
+                .distinct()
+                .toList();
+        if (normalized.isEmpty()) {
+            return List.of();
+        }
+        List<DialogueRunView> runs = executionLedgerReadRepository.queryLatestRunsBySessionIds(normalized);
+        return runs == null ? List.of() : runs;
+    }
+
+    @Override
     public ConversationSessionPage queryRecentSessions(String userId,
                                                        ConversationSessionCursor after,
                                                        int limit) {
@@ -711,6 +813,7 @@ public class ExecutionLedgerQueryServiceImpl implements ExecutionLedgerQueryServ
                 .sessionId(run.getSessionId())
                 .userId(run.getUserId())
                 .entryAgent(run.getEntryAgent())
+                .triggerSource(run.getTriggerSource())
                 .status(run.getStatus())
                 .queryText(run.getQueryText())
                 .finalSummaryText(run.getFinalSummaryText())
@@ -857,6 +960,8 @@ public class ExecutionLedgerQueryServiceImpl implements ExecutionLedgerQueryServ
                 .subAgentId(invocation.getSubAgentId())
                 .subAgentType(invocation.getSubAgentType())
                 .subAgentDescription(invocation.getSubAgentDescription())
+                .childSessionId(invocation.getChildSessionId())
+                .childRequestId(invocation.getChildRequestId())
                 .dispatchIndex(invocation.getDispatchIndex())
                 .agentName(invocation.getAgentName())
                 .stepNo(invocation.getStepNo())

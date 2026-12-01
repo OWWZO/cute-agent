@@ -291,8 +291,21 @@ public class AgentSessionPrinter implements Printer {
 
             stream.sendRuntimeEvent(response);
             if ("result".equals(messageType) && !nestedSubAgent && terminalPushService != null) {
-                terminalPushService.pushSuccess(
-                        request.getSessionId(), request.getRequestId(), response.getResult());
+                Map<String, Object> terminalResultMap = response.getResultMap();
+                boolean failed = terminalResultMap != null
+                        && "failed".equalsIgnoreCase(String.valueOf(terminalResultMap.get("status")));
+                if (failed) {
+                    Object errorMsg = terminalResultMap.get("errorMsg");
+                    terminalPushService.pushFailure(
+                            request.getSessionId(),
+                            request.getRequestId(),
+                            StringUtils.defaultIfBlank(
+                                    errorMsg == null ? null : String.valueOf(errorMsg),
+                                    response.getResult()));
+                } else {
+                    terminalPushService.pushSuccess(
+                            request.getSessionId(), request.getRequestId(), response.getResult());
+                }
             }
         } catch (Exception e) {
             log.error("stream send error", e);

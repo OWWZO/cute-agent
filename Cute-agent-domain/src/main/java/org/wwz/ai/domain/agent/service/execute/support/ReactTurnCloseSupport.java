@@ -17,6 +17,7 @@ import org.wwz.ai.domain.agent.runtime.tool.state.SkillViewLoadStateStore;
 import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceReadStateStore;
 
 import jakarta.annotation.Resource;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
 
@@ -96,6 +97,36 @@ public class ReactTurnCloseSupport {
         }
     }
 
+    /**
+     * LLM 失败等执行失败的收口：写账本终态、发送 live 失败终态帧、不投影记忆。
+     * <p>正常返回 "failed" 的调用方不会进入外层异常推送，因此这里必须自己发终态帧，
+     * 否则已挂载的 UI 流会一直停在运行中，直到重连回放。</p>
+     */
+    public void closeFailedTurn(AgentContext agentContext,
+                                String userFacingMessage,
+                                String errorCode,
+                                String errorDetail) {
+        if (agentContext == null) {
+            throw new IllegalStateException("agentContext is null");
+        }
+        ExecutionLedgerRunSupport.finishRun(
+                agentContext,
+                ExecutionLedgerConstants.STATUS_FAILED,
+                StringUtils.defaultString(userFacingMessage),
+                StringUtils.defaultIfBlank(errorCode, "LLM_THINK_FAILED"),
+                StringUtils.defaultString(errorDetail)
+        );
+        if (agentContext.getPrinter() != null) {
+            Map<String, Object> failure = new LinkedHashMap<>();
+            failure.put("status", "failed");
+            failure.put("taskSummary", StringUtils.defaultString(userFacingMessage));
+            failure.put("errorCode", StringUtils.defaultIfBlank(errorCode, "LLM_THINK_FAILED"));
+            failure.put("errorMsg", StringUtils.defaultString(errorDetail));
+            agentContext.getPrinter().send("result", failure);
+        }
+        releaseAllClaims(agentContext);
+    }
+
     private void persistWorkingMemory(AgentContext agentContext, ReActAgent executor, String entryAgent) {
         if (sessionWorkingMemoryService == null || agentContext == null || executor == null) {
             return;
@@ -111,6 +142,7 @@ public class ReactTurnCloseSupport {
         if (!persisted) {
             log.warn("working memory persist failed, background notifications stay unnotified requestId={}",
                     agentContext.getRequestId());
+            releaseAllClaims(agentContext);
             return;
         }
         Set<Long> consumedInboxIds = agentContext.control().drainConsumedInboxItemIds();
@@ -124,12 +156,12 @@ public class ReactTurnCloseSupport {
                 if (acked < consumedInboxIds.size()) {
                     log.warn("session inbox ack incomplete requestId={} expected={} acked={}",
                             agentContext.getRequestId(), consumedInboxIds.size(), acked);
-                    releaseUnackedClaims(inbox, agentContext);
+                    releaseClaimedIds(inbox, agentContext, consumedInboxIds);
                 }
             } catch (Exception e) {
                 log.warn("session inbox ack failed requestId={} expected={}",
                         agentContext.getRequestId(), consumedInboxIds.size(), e);
-                releaseUnackedClaims(inbox, agentContext);
+                releaseClaimedIds(inbox, agentContext, consumedInboxIds);
             }
         }
         // 通知只有随工作记忆落库后才算「已投递」；失败时保持 0，下一轮补投。
@@ -139,11 +171,32 @@ public class ReactTurnCloseSupport {
         }
     }
 
-    private void releaseUnackedClaims(SessionInboxPort inbox, AgentContext agentContext) {
+    private void releaseClaimedIds(SessionInboxPort inbox,
+                                   AgentContext agentContext,
+                                   Set<Long> itemIds) {
+        if (itemIds == null || itemIds.isEmpty()) {
+            return;
+        }
         try {
-            inbox.releaseClaims(agentContext.getSessionId(), agentContext.getRequestId());
+            inbox.releaseClaims(agentContext.getSessionId(), agentContext.getRequestId(), itemIds);
         } catch (Exception e) {
-            log.warn("session inbox release claims failed requestId={}",
+            log.warn("session inbox targeted claim release failed requestId={}",
+                    agentContext.getRequestId(), e);
+        }
+    }
+
+    private void releaseAllClaims(AgentContext agentContext) {
+        SessionInboxPort inbox = agentContext.sessionInboxPort();
+        if (inbox == null) {
+            return;
+        }
+        try {
+            Set<Long> claimedIds = agentContext.control().drainClaimedInboxItemIds();
+            if (!claimedIds.isEmpty()) {
+                inbox.releaseClaims(agentContext.getSessionId(), agentContext.getRequestId(), claimedIds);
+            }
+        } catch (Exception e) {
+            log.warn("session inbox claim release after memory persist failure failed requestId={}",
                     agentContext.getRequestId(), e);
         }
     }

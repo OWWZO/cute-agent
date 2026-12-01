@@ -20,4 +20,6 @@ public class ToolResultStreamPayload {
     private Map<String, Object> toolParam;
     private String toolResult;
     private String toolCallId;
+    private String status;
+    private String errorMsg;
 }

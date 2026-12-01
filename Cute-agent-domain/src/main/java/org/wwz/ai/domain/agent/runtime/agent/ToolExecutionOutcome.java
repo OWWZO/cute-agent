@@ -30,6 +30,10 @@ public class ToolExecutionOutcome {
     private String base64Image;
     private String imageMimeType;
     private ReplayTiming timing;
+    /** Agent/SendMessage 派发成功后绑定的子会话，终态 tool_call 用它补齐身份。 */
+    private String childSessionId;
+    /** 子 Agent 本轮 run 的 requestId，必须与 childSessionId 成对写入。 */
+    private String childRequestId;
 
     static ToolExecutionOutcome success(String toolResult,
                                         String llmObservation,

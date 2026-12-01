@@ -22,6 +22,12 @@ public class ConversationSessionRespVO {
 
     private String status;
 
+    /** 最近一轮 run 的错误码；会话树用它区分 SERVER_RESTART / USER_STOP 等终态原因。 */
+    private String latestErrorCode;
+
+    /** 最近一轮 LLM invocation 的失败阶段；用于区分未出首 token 和流中断。 */
+    private String latestFailureStage;
+
     /** 会话类型：conversation / subagent。会话树据此区分根与子节点。 */
     private String sessionKind;
 

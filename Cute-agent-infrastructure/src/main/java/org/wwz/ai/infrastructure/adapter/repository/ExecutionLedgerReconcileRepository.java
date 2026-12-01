@@ -5,6 +5,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Repository;
 import org.wwz.ai.domain.agent.ledger.entity.DialogueRun;
 import org.wwz.ai.domain.agent.ledger.entity.DialogueSession;
+import org.wwz.ai.domain.agent.ledger.entity.LlmInvocation;
 import org.wwz.ai.domain.agent.ledger.entity.ToolInvocation;
 import org.wwz.ai.domain.agent.ledger.reconcile.IExecutionLedgerReconcileRepository;
 import org.wwz.ai.domain.agent.ledger.reconcile.OrphanBackgroundTaskRow;
@@ -12,6 +13,7 @@ import org.wwz.ai.infrastructure.dao.cute.IBackgroundTaskDao;
 import org.wwz.ai.domain.agent.runtime.tasklist.RuntimeBackgroundTask;
 import org.wwz.ai.infrastructure.dao.cute.IDialogueRunLedgerDao;
 import org.wwz.ai.infrastructure.dao.cute.IDialogueSessionLedgerDao;
+import org.wwz.ai.infrastructure.dao.cute.ILlmInvocationLedgerDao;
 import org.wwz.ai.infrastructure.dao.cute.IToolInvocationLedgerDao;
 import org.wwz.ai.infrastructure.dao.cute.po.BackgroundTaskPO;
 import org.wwz.ai.infrastructure.tasklist.MyBatisTasklistPersistence;
@@ -31,12 +33,18 @@ public class ExecutionLedgerReconcileRepository implements IExecutionLedgerRecon
 
     private final IDialogueRunLedgerDao dialogueRunLedgerDao;
     private final IDialogueSessionLedgerDao dialogueSessionLedgerDao;
+    private final ILlmInvocationLedgerDao llmInvocationLedgerDao;
     private final IToolInvocationLedgerDao toolInvocationLedgerDao;
     private final IBackgroundTaskDao backgroundTaskDao;
 
     @Override
     public List<DialogueRun> queryOrphanedRunningRuns(LocalDateTime startedBefore, int limit) {
         return nullToEmpty(dialogueRunLedgerDao.queryOrphanedRunningRuns(startedBefore, limit));
+    }
+
+    @Override
+    public List<LlmInvocation> queryOrphanedRunningLlmInvocations(LocalDateTime startedBefore, int limit) {
+        return nullToEmpty(llmInvocationLedgerDao.queryOrphanedRunningLlmInvocations(startedBefore, limit));
     }
 
     @Override
@@ -71,6 +79,11 @@ public class ExecutionLedgerReconcileRepository implements IExecutionLedgerRecon
     @Override
     public int updateRunFinish(DialogueRun run) {
         return dialogueRunLedgerDao.updateRunFinish(run);
+    }
+
+    @Override
+    public int updateLlmInvocationReconcileFinish(LlmInvocation invocation) {
+        return llmInvocationLedgerDao.updateLlmInvocationReconcileFinish(invocation);
     }
 
     @Override

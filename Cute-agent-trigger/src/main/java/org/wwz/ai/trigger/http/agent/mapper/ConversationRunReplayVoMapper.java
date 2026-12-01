@@ -33,6 +33,7 @@ public final class ConversationRunReplayVoMapper {
                 .sessionId(run.getSessionId())
                 .entryAgent(run.getEntryAgent())
                 .status(toStatusLabel(run.getStatus()))
+                .runKind(toRunKind(run.getTriggerSource()))
                 .queryText(run.getQueryText())
                 .finalSummaryText(run.getFinalSummaryText())
                 .llmCallCount(run.getLlmCallCount())
@@ -49,6 +50,13 @@ public final class ConversationRunReplayVoMapper {
                         : toResponseFrames(replay.getReplayFrames()))
                 .timelineItems(replay.getTimelineItems())
                 .build();
+    }
+
+    private static String toRunKind(String triggerSource) {
+        return ExecutionLedgerConstants.TRIGGER_SOURCE_BACKGROUND_TASK.equals(
+                triggerSource == null ? null : triggerSource.trim())
+                ? ExecutionLedgerConstants.RUN_KIND_BACKGROUND_WAKE
+                : ExecutionLedgerConstants.RUN_KIND_USER;
     }
 
     public static String toStatusLabel(Integer status) {

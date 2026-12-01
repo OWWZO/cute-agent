@@ -343,6 +343,44 @@ abstract class AbstractToolInvocationProjector implements ToolInvocationProjecto
         if (StringUtils.isNotBlank(invocation.getSubAgentDescription())) {
             target.put("subAgentDescription", invocation.getSubAgentDescription());
         }
+        // 结构化身份是派发开始时写入的账本事实，优先级最高：
+        // 子 Agent 运行期间 toolResult 仍为空，只靠回执 JSON 会让运行中/刷新后的卡片丢身份。
+        putIfBlank(target, "childSessionId", invocation.getChildSessionId());
+        putIfBlank(target, "childRequestId", invocation.getChildRequestId());
+        // 旧数据没有结构化列，继续从回执 JSON 兜底。
+        String resultText = invocation.resolveResultText();
+        if (StringUtils.isBlank(resultText) || !resultText.contains("\"childSessionId\"")) {
+            return;
+        }
+        Map<String, Object> observation = readObservation(resultText);
+        putIfBlank(target, "childSessionId", observation.get("childSessionId"));
+        putIfBlank(target, "childRequestId", observation.get("childRequestId"));
+    }
+
+    private Map<String, Object> readObservation(String text) {
+        String trimmed = StringUtils.trimToEmpty(text);
+        if (!trimmed.startsWith("{")) {
+            return Map.of();
+        }
+        try {
+            return MAPPER.readValue(
+                    trimmed,
+                    MAPPER.getTypeFactory().constructMapType(
+                            LinkedHashMap.class, String.class, Object.class)
+            );
+        } catch (Exception e) {
+            return Map.of();
+        }
+    }
+
+    private void putIfBlank(Map<String, Object> target, String key, Object value) {
+        if (target == null
+                || value == null
+                || StringUtils.isBlank(String.valueOf(value))
+                || target.containsKey(key)) {
+            return;
+        }
+        target.put(key, value);
     }
 
     protected String resolveMessageId(ToolInvocationView invocation, String suffix) {

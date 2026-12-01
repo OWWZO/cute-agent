@@ -255,8 +255,8 @@ public class ReplayProjector {
         if (invocation == null) {
             return true;
         }
-        return ExecutionLedgerConstants.CALL_KIND_INTERNAL_DIGITAL_EMPLOYEE.equals(invocation.getCallKind())
-                || ExecutionLedgerConstants.CALL_KIND_INTERNAL_COMPACT.equals(invocation.getCallKind());
+        String callKind = invocation.getCallKind();
+        return callKind != null && callKind.startsWith("internal");
     }
 
     private boolean isSubagentLlm(LlmInvocationView invocation) {
@@ -496,6 +496,9 @@ public class ReplayProjector {
                                                  String plannerRoundId,
                                                  String parentToolUseId) {
         Map<String, Object> response = new LinkedHashMap<>();
+        response.put("semanticRole", resolveSemanticRole(messageType));
+        response.put("visibility", "USER_VISIBLE");
+        response.put("conclusionEligible", "result".equals(messageType));
         response.put("requestId", bundle == null || bundle.getRun() == null ? null : bundle.getRun().getRequestId());
         response.put("messageId", resolveLlmMessageId(invocation, messageType));
         response.put("messageType", messageType);
@@ -536,6 +539,20 @@ public class ReplayProjector {
         }
         appendSubAgentLlmNesting(response, invocation, parentToolUseId);
         return response;
+    }
+
+    private String resolveSemanticRole(String messageType) {
+        if ("result".equals(messageType)) {
+            return "ASSISTANT_FINAL";
+        }
+        if ("agent_stream".equals(messageType)
+                || "tool_thought".equals(messageType)
+                || "plan_thought".equals(messageType)
+                || "llm_reasoning".equals(messageType)
+                || "task_summary".equals(messageType)) {
+            return "ASSISTANT_INTERMEDIATE";
+        }
+        return "SYSTEM_NOTICE";
     }
 
     @SuppressWarnings("unchecked")

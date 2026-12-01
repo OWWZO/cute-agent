@@ -13,6 +13,7 @@
         <result column="agent_id" property="agentId"/>
         <result column="agent_type" property="agentType"/>
         <result column="child_session_id" property="childSessionId"/>
+        <result column="child_request_id" property="childRequestId"/>
         <result column="parent_session_id" property="parentSessionId"/>
         <result column="parent_request_id" property="parentRequestId"/>
         <result column="parent_tool_use_id" property="parentToolUseId"/>
@@ -87,7 +88,7 @@
         INSERT INTO ai_agent_background_task (
             session_id, task_id, type, status, description, command,
             agent_id, agent_type, child_session_id,
-            parent_session_id, parent_request_id, parent_tool_use_id, parent_agent_id,
+            child_request_id, parent_session_id, parent_request_id, parent_tool_use_id, parent_agent_id,
             owner_agent_id, root_session_id, delegation_depth, phase, execution_mode, closing_turn_count,
             prompt, output, error_msg,
             total_tool_use_count, total_duration_ms, started_at_ms, ended_at_ms, notified,
@@ -95,7 +96,7 @@
         ) VALUES (
             #{sessionId}, #{taskId}, #{type}, #{status}, #{description}, #{command},
             #{agentId}, #{agentType}, #{childSessionId},
-            #{parentSessionId}, #{parentRequestId}, #{parentToolUseId}, #{parentAgentId},
+            #{childRequestId}, #{parentSessionId}, #{parentRequestId}, #{parentToolUseId}, #{parentAgentId},
             #{ownerAgentId}, #{rootSessionId}, #{delegationDepth}, #{phase}, #{executionMode}, #{closingTurnCount},
             #{prompt}, #{output}, #{errorMsg},
             #{totalToolUseCount}, #{totalDurationMs}, #{startedAtMs}, #{endedAtMs}, IFNULL(#{notified}, 0),
@@ -109,6 +110,7 @@
             agent_id = VALUES(agent_id),
             agent_type = VALUES(agent_type),
             child_session_id = VALUES(child_session_id),
+            child_request_id = COALESCE(VALUES(child_request_id), child_request_id),
             parent_session_id = VALUES(parent_session_id),
             parent_request_id = VALUES(parent_request_id),
             parent_tool_use_id = VALUES(parent_tool_use_id),
@@ -130,4 +132,10 @@
             deleted = 0,
             update_time = NOW()
     </insert>
+
+    <delete id="deleteBySessionAndTaskId">
+        DELETE FROM ai_agent_background_task
+        WHERE session_id = #{sessionId}
+          AND task_id = #{taskId}
+    </delete>
 </mapper>

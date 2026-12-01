@@ -108,6 +108,21 @@
           AND deleted = 0
     </update>
 
+    <update id="releaseClaimsByIds">
+        UPDATE ai_agent_session_inbox
+        SET state = 'PENDING',
+            claimed_by_run_id = NULL,
+            lease_until_ms = NULL,
+            update_time = NOW()
+        WHERE id IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+          AND claimed_by_run_id = #{runId}
+          AND state = 'CLAIMED'
+          AND deleted = 0
+    </update>
+
     <update id="holdPendingUserMessages">
         UPDATE ai_agent_session_inbox
         SET state = 'HELD',
@@ -150,6 +165,19 @@
           AND (
             state = 'PENDING'
             OR (state = 'CLAIMED' AND lease_until_ms &lt; #{nowMs})
+          )
+    </select>
+
+    <select id="countDeliverableKindExceptRun" resultType="int">
+        SELECT COUNT(*)
+        FROM ai_agent_session_inbox
+        WHERE session_id = #{sessionId}
+          AND kind = #{kind}
+          AND deleted = 0
+          AND (
+            state = 'PENDING'
+            OR (state = 'CLAIMED' AND (claimed_by_run_id IS NULL OR claimed_by_run_id &lt;&gt; #{runId}))
+            OR (state = 'CLAIMED' AND claimed_by_run_id = #{runId} AND lease_until_ms &lt; #{nowMs})
           )
     </select>
 

@@ -55,6 +55,8 @@ public final class ExecutionLedgerRunSupport {
                 .sessionId(request.getSessionId())
                 .userId(request.getUserId())
                 .entryAgent(entryAgent)
+                .triggerSource(StringUtils.defaultIfBlank(
+                        request.getTriggerSource(), ExecutionLedgerConstants.TRIGGER_SOURCE_USER))
                 .queryText(StringUtils.defaultIfBlank(request.getLedgerQueryText(), request.getQuery()))
                 .build());
         agentContext.activateLedgerRun(runId, request.getRequestId());
@@ -150,6 +152,7 @@ public final class ExecutionLedgerRunSupport {
                 .sessionId(agentContext.getSessionId())
                 .userId(agentContext.getUserId())
                 .entryAgent(entryAgent)
+                .triggerSource(ExecutionLedgerConstants.TRIGGER_SOURCE_SUBAGENT)
                 .queryText(queryText)
                 .build());
         // runId 为空表示落库失败；此时不激活 run，子 Agent 的 LLM/tool 记账自然跳过

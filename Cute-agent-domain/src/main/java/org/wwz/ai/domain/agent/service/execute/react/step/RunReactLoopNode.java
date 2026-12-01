@@ -8,6 +8,7 @@ import org.springframework.stereotype.Service;
 import org.wwz.ai.domain.agent.ledger.model.ExecutionLedgerConstants;
 import org.wwz.ai.domain.agent.runtime.command.AgentExecutionCommand;
 import org.wwz.ai.domain.agent.runtime.agent.AgentContext;
+import org.wwz.ai.domain.agent.runtime.agent.ReActAgent;
 import org.wwz.ai.domain.agent.runtime.agent.ReactFinalAnswerResolver;
 import org.wwz.ai.domain.agent.runtime.agent.ReactImplAgent;
 import org.wwz.ai.domain.agent.runtime.askuser.UserInputRequiredException;
@@ -18,6 +19,7 @@ import org.wwz.ai.domain.agent.runtime.planmode.PlanApprovalRequiredException;
 import org.wwz.ai.domain.agent.runtime.planmode.PlanApprovalYieldService;
 import org.wwz.ai.domain.agent.runtime.subagent.SubAgentDefinition;
 import org.wwz.ai.domain.agent.runtime.subagent.SubAgentRegistry;
+import org.wwz.ai.domain.agent.service.execute.support.ReactTurnCloseSupport;
 import org.wwz.ai.domain.agent.service.execute.react.step.factory.DefaultReactAgentExecuteStrategyFactory;
 
 /**
@@ -31,6 +33,9 @@ public class RunReactLoopNode extends AbstractExecuteSupport {
     private CloseTurnNode closeTurnNode;
 
     @Resource
+    private FailedTurnNode failedTurnNode;
+
+    @Resource
     private UserQuestionYieldService userQuestionYieldService;
 
     @Resource
@@ -38,6 +43,9 @@ public class RunReactLoopNode extends AbstractExecuteSupport {
 
     @Resource
     private PlanApprovalYieldService planApprovalYieldService;
+
+    @Resource
+    private ReactTurnCloseSupport reactTurnCloseSupport;
 
     @Override
     protected String doApply(AgentExecutionCommand requestParameter,
@@ -54,6 +62,10 @@ public class RunReactLoopNode extends AbstractExecuteSupport {
         applySelectedMaxSteps(agentContext, requestParameter, executor);
         try {
             String runResult = executor.run(requestParameter.getQuery());
+            if (isLlmThinkFailed(agentContext, executor, runResult)) {
+                closeLlmThinkFailure(executor, agentContext);
+                return applyFailureTerminal(requestParameter, dynamicContext);
+            }
             String finalAnswer = ReactFinalAnswerResolver.resolve(executor, runResult);
             dynamicContext.setFinalAnswer(finalAnswer);
             return router(requestParameter, dynamicContext);
@@ -88,6 +100,29 @@ public class RunReactLoopNode extends AbstractExecuteSupport {
             dynamicContext.setWaitingUserInput(Boolean.TRUE);
             return router(requestParameter, dynamicContext);
         }
+    }
+
+    private String applyFailureTerminal(AgentExecutionCommand requestParameter,
+                                        DefaultReactAgentExecuteStrategyFactory.DynamicContext dynamicContext)
+            throws Exception {
+        return failedTurnNode.apply(requestParameter, dynamicContext);
+    }
+
+    private void closeLlmThinkFailure(ReActAgent executor, AgentContext agentContext) {
+        String userMessage = StringUtils.defaultIfBlank(
+                executor.getThinkFailureReason(), "大模型请求失败，请稍后重试");
+        reactTurnCloseSupport.closeFailedTurn(
+                agentContext,
+                userMessage,
+                "LLM_THINK_FAILED",
+                StringUtils.defaultIfBlank(executor.getThinkFailureDetail(), userMessage));
+    }
+
+    private static boolean isLlmThinkFailed(AgentContext agentContext, ReActAgent executor, String runResult) {
+        return agentContext != null && agentContext.isRunCancelled()
+                ? false
+                : StringUtils.isNotBlank(executor.getThinkFailureReason())
+                || StringUtils.startsWith(runResult, "Terminated: LLM think failed");
     }
 
     /** 所选 Agent 的步数上限是执行配置，不参与 system 提示词装配。 */

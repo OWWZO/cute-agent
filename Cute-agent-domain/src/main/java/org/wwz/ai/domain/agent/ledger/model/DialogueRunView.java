@@ -29,6 +29,8 @@ public class DialogueRunView {
 
     private String entryAgent;
 
+    private String triggerSource;
+
     private Integer status;
 
     private String queryText;

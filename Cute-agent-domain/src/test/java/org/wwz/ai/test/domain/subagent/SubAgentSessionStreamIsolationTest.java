@@ -140,7 +140,7 @@ public class SubAgentSessionStreamIsolationTest {
     }
 
     @Test
-    public void flagOffShouldNotEmitSubAgentSummaryFrames() {
+    public void flagOffStillEmitsSubAgentIdentityFrames() {
         RecordingStreamPort streamPort = new RecordingStreamPort();
         RecordingPrinter parentPrinter = new RecordingPrinter();
         SubAgentRunner runner = new SubAgentRunner(new SubAgentRegistry());
@@ -152,8 +152,10 @@ public class SubAgentSessionStreamIsolationTest {
 
         Assert.assertEquals("flag 关闭时不得打开子会话流", 0, streamPort.calls.size());
         Assert.assertEquals("flag 关闭时不得关闭子会话流", 0, streamPort.closes.size());
-        Assert.assertTrue("flag 关闭时父流不得出现子代理摘要帧",
-                parentPrinter.messageTypes.isEmpty());
+        Assert.assertTrue("flag 关闭时父卡仍必须收到 start 身份帧",
+                parentPrinter.messageTypes.contains("subagent_start"));
+        Assert.assertTrue("flag 关闭时父卡仍必须收到 end 终态帧",
+                parentPrinter.messageTypes.contains("subagent_end"));
     }
 
     @Test
@@ -172,8 +174,10 @@ public class SubAgentSessionStreamIsolationTest {
         Assert.assertFalse("会话流失败不应导致子 Agent 中止",
                 result.getErrorMsg() != null && result.getErrorMsg().contains("会话流"));
         Assert.assertEquals("sub_agent-fixed", result.getChildSessionId());
-        Assert.assertTrue("回退时父流不得残留子代理摘要帧",
-                parentPrinter.messageTypes.isEmpty());
+        Assert.assertTrue("回退时父卡仍必须收到 start 身份帧",
+                parentPrinter.messageTypes.contains("subagent_start"));
+        Assert.assertTrue("回退时父卡仍必须收到 end 终态帧",
+                parentPrinter.messageTypes.contains("subagent_end"));
     }
 
     private static AgentContext newParentContext(SubAgentSessionPort sessionPort,

@@ -219,6 +219,9 @@ public class BackgroundAgentLedgerStatusTest {
         data.put("tool", AgentDispatchTool.NAME);
         data.put("ok", true);
         data.put("status", RuntimeBackgroundTask.STATUS_RUNNING);
+        data.put("agentCreated", true);
+        data.put("resumable", true);
+        data.put("retryable", true);
         data.put("task_id", taskId);
         data.put("agentId", "agent-x");
         data.put("childSessionId", "sub-x");

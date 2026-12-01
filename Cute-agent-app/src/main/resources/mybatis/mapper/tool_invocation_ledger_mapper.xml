@@ -11,6 +11,8 @@
         <result column="sub_agent_id" property="subAgentId"/>
         <result column="sub_agent_type" property="subAgentType"/>
         <result column="sub_agent_description" property="subAgentDescription"/>
+        <result column="child_session_id" property="childSessionId"/>
+        <result column="child_request_id" property="childRequestId"/>
         <result column="dispatch_index" property="dispatchIndex"/>
         <result column="agent_name" property="agentName"/>
         <result column="step_no" property="stepNo"/>
@@ -31,7 +33,8 @@
 
     <sql id="toolInvocationColumns">
         id, run_id, llm_invocation_id, tool_call_id, parent_tool_call_id, sub_agent_id, sub_agent_type,
-        sub_agent_description, dispatch_index, agent_name, step_no, tool_name, tool_provider,
+        sub_agent_description, child_session_id, child_request_id, dispatch_index, agent_name, step_no,
+        tool_name, tool_provider,
         input_json, llm_oberserve, tool_result, status, error_msg, started_at, finished_at, duration_ms,
         create_time, update_time, deleted
     </sql>
@@ -47,6 +50,8 @@
         <result column="sub_agent_id" property="subAgentId"/>
         <result column="sub_agent_type" property="subAgentType"/>
         <result column="sub_agent_description" property="subAgentDescription"/>
+        <result column="child_session_id" property="childSessionId"/>
+        <result column="child_request_id" property="childRequestId"/>
         <result column="dispatch_index" property="dispatchIndex"/>
         <result column="agent_name" property="agentName"/>
         <result column="step_no" property="stepNo"/>
@@ -67,12 +72,12 @@
     <insert id="insertToolInvocation" parameterType="org.wwz.ai.domain.agent.ledger.entity.ToolInvocation" useGeneratedKeys="true" keyProperty="id">
         INSERT INTO ai_agent_tool_invocation (
             run_id, llm_invocation_id, tool_call_id, parent_tool_call_id, sub_agent_id, sub_agent_type,
-            sub_agent_description, dispatch_index, agent_name, step_no,
+            sub_agent_description, child_session_id, child_request_id, dispatch_index, agent_name, step_no,
             tool_name, tool_provider, input_json, llm_oberserve, tool_result, status, error_msg,
             started_at, finished_at, duration_ms, create_time, update_time, deleted
         ) VALUES (
             #{runId}, #{llmInvocationId}, #{toolCallId}, #{parentToolCallId}, #{subAgentId}, #{subAgentType},
-            #{subAgentDescription}, #{dispatchIndex}, #{agentName}, #{stepNo},
+            #{subAgentDescription}, #{childSessionId}, #{childRequestId}, #{dispatchIndex}, #{agentName}, #{stepNo},
             #{toolName}, #{toolProvider}, #{inputJson}, #{llmObservation}, #{toolResult}, #{status}, #{errorMsg},
             #{startedAt}, #{finishedAt}, #{durationMs}, NOW(), NOW(), 0
         )
@@ -81,7 +86,7 @@
     <insert id="batchInsertToolInvocations" useGeneratedKeys="true" keyProperty="id">
         INSERT INTO ai_agent_tool_invocation (
             run_id, llm_invocation_id, tool_call_id, parent_tool_call_id, sub_agent_id, sub_agent_type,
-            sub_agent_description, dispatch_index, agent_name, step_no,
+            sub_agent_description, child_session_id, child_request_id, dispatch_index, agent_name, step_no,
             tool_name, tool_provider, input_json, llm_oberserve, tool_result, status, error_msg,
             started_at, finished_at, duration_ms, create_time, update_time, deleted
         ) VALUES
@@ -89,7 +94,8 @@
             (
                 #{invocation.runId}, #{invocation.llmInvocationId}, #{invocation.toolCallId},
                 #{invocation.parentToolCallId}, #{invocation.subAgentId}, #{invocation.subAgentType},
-                #{invocation.subAgentDescription}, #{invocation.dispatchIndex}, #{invocation.agentName}, #{invocation.stepNo},
+                #{invocation.subAgentDescription}, #{invocation.childSessionId}, #{invocation.childRequestId},
+                #{invocation.dispatchIndex}, #{invocation.agentName}, #{invocation.stepNo},
                 #{invocation.toolName}, #{invocation.toolProvider}, #{invocation.inputJson},
                 #{invocation.llmObservation}, #{invocation.toolResult}, #{invocation.status}, #{invocation.errorMsg},
                 #{invocation.startedAt}, #{invocation.finishedAt}, #{invocation.durationMs}, NOW(), NOW(), 0
@@ -113,6 +119,20 @@
           AND deleted = 0
           AND status = 0
           AND finished_at IS NULL
+    </update>
+
+    <!--
+      派发开始时绑定子会话身份：只做展示身份，不参与主流程事务。
+      COALESCE 保证重复调用/迟到写入幂等：已有值不被覆盖，空值才补写。
+    -->
+    <update id="updateToolInvocationChildIdentity">
+        UPDATE ai_agent_tool_invocation
+        SET child_session_id = COALESCE(NULLIF(child_session_id, ''), #{childSessionId}),
+            child_request_id = COALESCE(NULLIF(child_request_id, ''), #{childRequestId}),
+            update_time = NOW()
+        WHERE run_id = #{runId}
+          AND tool_call_id = #{toolCallId}
+          AND deleted = 0
     </update>
 
     <select id="queryByRunIdAndToolCallId" resultMap="ToolInvocationMap">
@@ -165,6 +185,7 @@
     <select id="queryOrphanedRunningToolInvocations" resultMap="ToolInvocationMap">
         SELECT t.id, t.run_id, t.llm_invocation_id, t.tool_call_id, t.parent_tool_call_id,
                t.sub_agent_id, t.sub_agent_type, t.sub_agent_description, t.dispatch_index,
+               t.child_session_id, t.child_request_id,
                t.agent_name, t.step_no, t.tool_name, t.tool_provider, t.input_json,
                t.llm_oberserve, t.tool_result, t.status, t.error_msg, t.started_at, t.finished_at,
                t.duration_ms, t.create_time, t.update_time, t.deleted
@@ -190,6 +211,8 @@
                t.sub_agent_id,
                t.sub_agent_type,
                t.sub_agent_description,
+               t.child_session_id,
+               t.child_request_id,
                t.dispatch_index,
                t.agent_name,
                t.step_no,

@@ -48,6 +48,8 @@ public class AgentTimelineFrameEnricher {
                 frame.getStatus(),
                 frame.isFinished()
         );
+        // 只有 item.delta 的 delta 是本次新增文本；其余实时项仍是完整快照。
+        item.setContentMode("item.delta".equals(item.getEventType()) ? "append" : "snapshot");
         applyItem(frame, item);
         return item;
     }
@@ -60,6 +62,7 @@ public class AgentTimelineFrameEnricher {
             case "follow_pending" -> "stream.follow_pending";
             case "follow_idle" -> "stream.follow_idle";
             case "stream_settle" -> "stream.closed";
+            case "background_task_settled" -> "background.task.settled";
             case "run_wake" -> "run.wake";
             case "run_wake_failed" -> "run.wake_failed";
             default -> null;
@@ -73,6 +76,7 @@ public class AgentTimelineFrameEnricher {
             case "follow_pending" -> "stream.follow_pending";
             case "follow_idle" -> "stream.follow_idle";
             case "stream_settle" -> "stream.closed";
+            case "background_task_settled" -> "background.task.settled";
             case "run_wake" -> "run.wake";
             case "run_wake_failed" -> "run.wake_failed";
             default -> null;
@@ -114,6 +118,7 @@ public class AgentTimelineFrameEnricher {
         frame.setItemStatus(item.getStatus());
         frame.setOrderKey(item.getOrderKey());
         frame.setSubOrder(item.getSubOrder());
+        frame.setContentMode(item.getContentMode());
         frame.setDelta(item.getDelta());
         frame.setTransientItem(true);
         frame.setPayload(compactPayload(item.getPayload(), frame.getResultMap()));

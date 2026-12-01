@@ -33,6 +33,8 @@ public class TimelineItemView {
     private String status;
     private long orderKey;
     private int subOrder;
+    /** 正文合并语义：live 增量为 append，committed 快照为 snapshot。 */
+    private String contentMode;
     private String delta;
     private Map<String, Object> payload;
     private String errorMsg;

@@ -29,6 +29,9 @@ public class ConversationRunSummary {
 
     private String queryPreview;
 
+    /** 运行来源语义：user / background_wake。 */
+    private String runKind;
+
     private String finalSummaryPreview;
 
     private String finalSummaryText;

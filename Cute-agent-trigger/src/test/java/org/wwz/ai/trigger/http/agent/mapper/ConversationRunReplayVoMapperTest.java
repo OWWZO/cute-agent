@@ -60,6 +60,31 @@ public class ConversationRunReplayVoMapperTest {
         Assert.assertEquals("RUNNING", ConversationRunReplayVoMapper.toStatusLabel(null));
     }
 
+    @Test
+    public void backgroundTaskRunExposesBackgroundWakeKind() {
+        DialogueRunView run = DialogueRunView.builder()
+                .requestId("req-wake")
+                .sessionId("session-1")
+                .status(ExecutionLedgerConstants.STATUS_SUCCESS)
+                .triggerSource(ExecutionLedgerConstants.TRIGGER_SOURCE_BACKGROUND_TASK)
+                .build();
+
+        ConversationRunReplayRespVO response = ConversationRunReplayVoMapper.toRespVO(
+                ConversationRunReplay.builder().run(run).build());
+
+        Assert.assertEquals(
+                ExecutionLedgerConstants.RUN_KIND_BACKGROUND_WAKE,
+                response.getRunKind());
+    }
+
+    @Test
+    public void normalRunExposesUserKind() {
+        ConversationRunReplayRespVO response = ConversationRunReplayVoMapper.toRespVO(
+                ConversationRunReplay.builder().run(run()).build());
+
+        Assert.assertEquals(ExecutionLedgerConstants.RUN_KIND_USER, response.getRunKind());
+    }
+
     private static DialogueRunView run() {
         return DialogueRunView.builder()
                 .requestId("req-1")

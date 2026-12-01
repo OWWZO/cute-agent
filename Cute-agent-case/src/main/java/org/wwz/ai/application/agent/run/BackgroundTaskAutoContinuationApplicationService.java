@@ -19,6 +19,7 @@ import org.wwz.ai.domain.agent.ledger.AgentExecutionRecorder;
 import org.wwz.ai.domain.agent.ledger.IExecutionLedgerReadRepository;
 import org.wwz.ai.domain.agent.ledger.entity.DialogueRun;
 import org.wwz.ai.domain.agent.ledger.entity.DialogueSession;
+import org.wwz.ai.domain.agent.ledger.model.ExecutionLedgerConstants;
 import org.wwz.ai.domain.agent.ledger.model.SessionKind;
 import org.wwz.ai.domain.agent.ledger.timeline.TimelineItemProjection;
 import org.wwz.ai.domain.agent.runtime.CuteRuntimeDependencies;
@@ -40,6 +41,7 @@ import org.wwz.ai.types.agent.exception.AgentConcurrentRunException;
 import org.wwz.ai.types.agent.exception.AgentExecutorBusyException;
 
 import jakarta.annotation.Resource;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -116,19 +118,27 @@ public class BackgroundTaskAutoContinuationApplicationService {
         RuntimeBackgroundTask logicalTask = subAgent
                 ? tasklistPersistencePort.findActiveBackgroundTaskByChildSessionId(sessionId).orElse(null)
                 : null;
+        String requestId = newRequestId();
+        List<SessionInboxItem> claimedInboxItems = claimWakeInboxItems(sessionId, requestId);
+        if (sessionInboxPort != null && claimedInboxItems.isEmpty()) {
+            return false;
+        }
         // 已结束逻辑任务的子会话仍可能被用户直聊，并以自身作为新的本地树根
         // 派发后台孙 Agent。没有 active logicalTask 时照常唤醒，只是不回传旧父。
-        AgentExecutionCommand request = buildWakeRequest(session, triggerSource, displayQuery, subAgent);
+        AgentExecutionCommand request = buildWakeRequest(
+                session, requestId, triggerSource, displayQuery, subAgent, claimedInboxItems);
         try {
             activeAgentRunRegistry.begin(request.getRequestId(), sessionId, request.getUserId());
         } catch (AgentConcurrentRunException e) {
             log.info("background wake skipped, session busy sessionId={} activeRequestId={}",
                     sessionId, e.getActiveRequestId());
+            releaseWakeClaims(sessionId, request.getRequestId());
             return false;
         }
         if (logicalTask != null && !registryFor(logicalTask).tryBeginClosingTurn(logicalTask.getId())) {
             activeAgentRunRegistry.end(request.getRequestId());
             failClosingTurnExhausted(logicalTask);
+            releaseWakeClaims(sessionId, request.getRequestId());
             return false;
         }
 
@@ -221,21 +231,38 @@ public class BackgroundTaskAutoContinuationApplicationService {
         if (run == null || !run.isTerminal()) {
             return;
         }
+        boolean stopped = run.getStatus() != null
+                && run.getStatus() == org.wwz.ai.domain.agent.ledger.model.ExecutionLedgerConstants.STATUS_STOPPED;
         boolean completed = run.getStatus() != null
                 && run.getStatus() == org.wwz.ai.domain.agent.ledger.model.ExecutionLedgerConstants.STATUS_SUCCESS;
         SubAgentResult result = SubAgentResult.builder()
-                .status(completed ? SubAgentResult.STATUS_COMPLETED : SubAgentResult.STATUS_FAILED)
+                .status(stopped
+                        ? SubAgentResult.STATUS_STOPPED
+                        : completed ? SubAgentResult.STATUS_COMPLETED : SubAgentResult.STATUS_FAILED)
                 .agentId(task.getAgentId())
                 .agentType(task.getAgentType())
                 .childSessionId(task.getChildSessionId())
                 .description(task.getDescription())
                 .prompt(task.getPrompt())
                 .content(run.getFinalSummaryText())
-                .errorMsg(completed ? null : run.getErrorMsg())
-                .totalDurationMs(task.getTotalDurationMs())
+                .errorMsg(completed || stopped ? null : run.getErrorMsg())
+                .totalDurationMs(resolveTotalDurationMs(task))
                 .build();
         BackgroundSubAgentExecutor.completePersistedTask(
                 task, result, cuteRuntimeDependencies, agentExecutionRecorder, executionLedgerReadRepository);
+    }
+
+    private static long resolveTotalDurationMs(RuntimeBackgroundTask task) {
+        if (task == null) {
+            return 0L;
+        }
+        if (task.getTotalDurationMs() != null) {
+            return task.getTotalDurationMs();
+        }
+        if (task.getStartedAtMs() > 0L && task.getEndedAtMs() != null && task.getEndedAtMs() > 0L) {
+            return Math.max(0L, task.getEndedAtMs() - task.getStartedAtMs());
+        }
+        return 0L;
     }
 
     private void notifyRunSettled(String requestId, Consumer<String> onRunSettled) {
@@ -261,6 +288,10 @@ public class BackgroundTaskAutoContinuationApplicationService {
             projectingStream.completeWithError(failure);
         } finally {
             activeAgentRunRegistry.end(requestId);
+            if (rollbackClosingTurn) {
+                // 运行尚未开始：认领的 Inbox 行必须立刻归还，不能等 lease 过期。
+                releaseWakeClaims(sessionId, requestId);
+            }
         }
         List<AgentStreamProjection> stale = sessionProjectionRegistry.listLive(sessionId);
         if (activeAgentRunRegistry.findBySessionId(sessionId).isPresent()) {
@@ -310,6 +341,18 @@ public class BackgroundTaskAutoContinuationApplicationService {
                 executionLedgerReadRepository);
     }
 
+    private void releaseWakeClaims(String sessionId, String requestId) {
+        if (sessionInboxPort == null || StringUtils.isBlank(sessionId) || StringUtils.isBlank(requestId)) {
+            return;
+        }
+        try {
+            sessionInboxPort.releaseClaims(sessionId, requestId);
+        } catch (Exception e) {
+            log.warn("background wake claim release failed sessionId={} requestId={}",
+                    sessionId, requestId, e);
+        }
+    }
+
     private void failSettlement(RuntimeBackgroundTask task, Exception failure) {
         String reason = failure == null || StringUtils.isBlank(failure.getMessage())
                 ? "后台子 Agent 收口失败"
@@ -337,9 +380,11 @@ public class BackgroundTaskAutoContinuationApplicationService {
     }
 
     private AgentExecutionCommand buildWakeRequest(DialogueSession session,
+                                                   String requestId,
                                                    String triggerSource,
                                                    String displayQuery,
-                                                   boolean subAgent) {
+                                                   boolean subAgent,
+                                                   List<SessionInboxItem> claimedInboxItems) {
         org.wwz.ai.domain.agent.runtime.enums.CollaborationMode mode =
                 org.wwz.ai.domain.agent.runtime.enums.CollaborationMode.from(session.getCollaborationMode());
         boolean cluster = mode.isCluster();
@@ -347,11 +392,15 @@ public class BackgroundTaskAutoContinuationApplicationService {
                 ? ""
                 : StringUtils.defaultString(cuteConfig.getCuteBasePrompt());
         return AgentExecutionCommand.builder()
-                .requestId(newRequestId())
+                .requestId(requestId)
                 .sessionId(session.getSessionId())
                 .userId(session.getUserId())
                 .query("")
-                .ledgerQueryText(displayQuery)
+                // 回放层目前用这段文本判定 runKind；纯后台唤醒没有用户文本时，
+                // 必须落共享常量，否则永远会被归类成普通用户 run。
+                .ledgerQueryText(StringUtils.defaultIfBlank(
+                        displayQuery,
+                        ExecutionLedgerConstants.BACKGROUND_WAKE_DISPLAY_QUERY))
                 .model(session.getModel())
                 .thinking(session.getThinking())
                 .thinkingEffort(session.getThinkingEffort())
@@ -366,7 +415,26 @@ public class BackgroundTaskAutoContinuationApplicationService {
                 .basePrompt(basePrompt)
                 .isStream(true)
                 .triggerSource(StringUtils.defaultIfBlank(triggerSource, "background_task"))
+                .claimedInboxItems(claimedInboxItems)
                 .build();
+    }
+
+    private List<SessionInboxItem> claimWakeInboxItems(String sessionId, String runId) {
+        if (sessionInboxPort == null) {
+            return List.of();
+        }
+        List<SessionInboxItem> claimed = new ArrayList<>();
+        List<SessionInboxItem> userItems = sessionInboxPort.claimPending(
+                sessionId, runId, SessionInboxItem.KIND_USER_MESSAGE, 100);
+        if (userItems != null && !userItems.isEmpty()) {
+            claimed.addAll(userItems);
+        }
+        List<SessionInboxItem> backgroundItems = sessionInboxPort.claimPending(
+                sessionId, runId, SessionInboxItem.KIND_BACKGROUND_NOTIFICATION, 100);
+        if (backgroundItems != null && !backgroundItems.isEmpty()) {
+            claimed.addAll(backgroundItems);
+        }
+        return claimed;
     }
 
     private void publishWakeFrame(String sessionId,

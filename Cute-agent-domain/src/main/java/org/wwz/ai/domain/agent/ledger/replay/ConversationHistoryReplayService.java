@@ -242,8 +242,11 @@ public class ConversationHistoryReplayService {
             }
             String parentToolCallId = resolveParentToolCallId(eventData);
             if (TimelineItemProjection.isNestedSubAgentDetail(eventData)
+                    && StringUtils.isNotBlank(parentToolCallId)
                     && runToolCallIds.contains(parentToolCallId)) {
                 // 当前 run 里的子 Agent 明细只属于子会话时间线；父 run 只保留摘要卡。
+                log.debug("history nested subagent detail filtered requestId={} frameIndex={} parentToolCallId={}",
+                        run.getRequestId(), currentFrameIndex, parentToolCallId);
                 continue;
             }
             try {
@@ -257,6 +260,8 @@ public class ConversationHistoryReplayService {
                 );
                 // history 的 seq 是投影排序号，不是 transport 续流游标。
                 view.setEventSeq(0L);
+                // 账本回放的 delta 是 invocation 的完整 response_text，只能按快照覆盖。
+                view.setContentMode("snapshot");
                 detachParentOutsideRun(view, runToolCallIds);
                 views.add(view);
             } catch (RuntimeException e) {
@@ -499,6 +504,7 @@ public class ConversationHistoryReplayService {
                 .entryAgent(run.getEntryAgent())
                 .status(run.getStatus())
                 .queryPreview(preview(run.getQueryText()))
+                .runKind(resolveRunKind(run))
                 .finalSummaryPreview(preview(run.getFinalSummaryText()))
                 .finalSummaryText(run.getFinalSummaryText())
                 .contextUsage(contextUsage)
@@ -510,6 +516,21 @@ public class ConversationHistoryReplayService {
                 .durationMs(run.getDurationMs())
                 .hasReplay(StringUtils.isNotBlank(run.getRequestId()))
                 .build();
+    }
+
+    private String resolveRunKind(DialogueRunView run) {
+        String triggerSource = StringUtils.trimToEmpty(run.getTriggerSource());
+        if (ExecutionLedgerConstants.TRIGGER_SOURCE_BACKGROUND_TASK.equals(triggerSource)) {
+            return ExecutionLedgerConstants.RUN_KIND_BACKGROUND_WAKE;
+        }
+        if (StringUtils.isNotBlank(triggerSource)) {
+            return ExecutionLedgerConstants.RUN_KIND_USER;
+        }
+        // 旧数据没有 trigger_source：保留文案兜底，避免历史唤醒轮被误判成用户轮。
+        return ExecutionLedgerConstants.BACKGROUND_WAKE_DISPLAY_QUERY.equals(
+                StringUtils.trimToEmpty(run.getQueryText()))
+                ? ExecutionLedgerConstants.RUN_KIND_BACKGROUND_WAKE
+                : ExecutionLedgerConstants.RUN_KIND_USER;
     }
 
     private List<AgentStreamResult> capReplayFrames(List<AgentStreamResult> frames) {

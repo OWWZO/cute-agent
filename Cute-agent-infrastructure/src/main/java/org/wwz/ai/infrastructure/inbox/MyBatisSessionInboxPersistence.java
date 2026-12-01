@@ -109,6 +109,14 @@ public class MyBatisSessionInboxPersistence implements SessionInboxPort {
     }
 
     @Override
+    public int releaseClaims(String sessionId, String runId, Collection<Long> itemIds) {
+        if (StringUtils.isBlank(runId) || itemIds == null || itemIds.isEmpty()) {
+            return 0;
+        }
+        return sessionInboxDao.releaseClaimsByIds(itemIds, StringUtils.trim(runId));
+    }
+
+    @Override
     public int holdPendingUserMessages(String sessionId) {
         if (StringUtils.isBlank(sessionId)) {
             return 0;
@@ -138,6 +146,16 @@ public class MyBatisSessionInboxPersistence implements SessionInboxPort {
                 && StringUtils.isNotBlank(kind)
                 && sessionInboxDao.countDeliverableKind(
                         StringUtils.trim(sessionId), kind, System.currentTimeMillis()) > 0;
+    }
+
+    @Override
+    public boolean hasDeliverableKindExceptRun(String sessionId, String kind, String runId) {
+        return StringUtils.isNotBlank(sessionId)
+                && StringUtils.isNotBlank(kind)
+                && StringUtils.isNotBlank(runId)
+                && sessionInboxDao.countDeliverableKindExceptRun(
+                        StringUtils.trim(sessionId), StringUtils.trim(kind),
+                        StringUtils.trim(runId), System.currentTimeMillis()) > 0;
     }
 
     @Override

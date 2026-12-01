@@ -126,6 +126,7 @@ public class AgentExecutionRecorderImpl implements AgentExecutionRecorder {
                 .sessionId(record.getSessionId())
                 .userId(record.getUserId())
                 .entryAgent(record.getEntryAgent())
+                .triggerSource(record.getTriggerSource())
                 .status(ExecutionLedgerConstants.STATUS_RUNNING)
                 .queryText(record.getQueryText())
                 .llmCallCount(0)
@@ -293,6 +294,7 @@ public class AgentExecutionRecorderImpl implements AgentExecutionRecorder {
         LlmInvocation entity = LlmInvocation.builder()
                 .runId(record.getRunId())
                 .invocationSeq(record.getInvocationSeq())
+                .retryAttempt(1)
                 .agentName(record.getAgentName())
                 .stepNo(record.getStepNo())
                 .callKind(record.getCallKind())
@@ -369,6 +371,7 @@ public class AgentExecutionRecorderImpl implements AgentExecutionRecorder {
                     .reasoningContent(record.getReasoningContent())
                     .providerStateJson(record.getProviderStateJson())
                     .toolCallCount(defaultZero(record.getToolCallCount()))
+                    .retryAttempt(record.getRetryAttempt())
                     .promptTokens(defaultZero(record.getPromptTokens()))
                     .completionTokens(defaultZero(record.getCompletionTokens()))
                     .totalTokens(defaultZero(record.getTotalTokens()))
@@ -383,8 +386,16 @@ public class AgentExecutionRecorderImpl implements AgentExecutionRecorder {
                     .cacheStatus(record.getCacheStatus())
                     .cacheRiskFlags(record.getCacheRiskFlags())
                     .finishReason(record.getFinishReason())
+                    .failureCode(record.getFailureCode())
+                    .failureStage(record.getFailureStage())
+                    .providerRequestId(record.getProviderRequestId())
                     .errorMsg(trimText(record.getErrorMsg(), 2000))
                     .firstTokenAt(record.getFirstTokenAt())
+                    .lastChunkAt(record.getLastChunkAt())
+                    .chunkCount(record.getChunkCount())
+                    .streamCompleted(record.getStreamCompleted())
+                    .toolCallStarted(record.getToolCallStarted())
+                    .partialArgumentsLength(record.getPartialArgumentsLength())
                     .finishedAt(finishedAt)
                     .build());
             if (writeTimeline) {
@@ -545,6 +556,36 @@ public class AgentExecutionRecorderImpl implements AgentExecutionRecorder {
         } catch (Exception e) {
             log.warn("tool snapshot persist failed requestId={} toolCallId={}",
                     record.getRequestId(), record.getToolCallId(), e);
+        }
+    }
+
+    @Override
+    public int bindSubAgentChildIdentity(Long parentRunId,
+                                         String parentToolCallId,
+                                         String childSessionId,
+                                         String childRequestId) {
+        if (parentRunId == null
+                || StringUtils.isBlank(parentToolCallId)
+                || StringUtils.isBlank(childSessionId)) {
+            return 0;
+        }
+        try {
+            int affected = executionLedgerWriteRepository.updateToolInvocationChildIdentity(
+                    parentRunId,
+                    parentToolCallId,
+                    childSessionId,
+                    childRequestId
+            );
+            if (affected == 0) {
+                log.warn("subagent child identity not bound runId={} parentToolCallId={} childSessionId={}",
+                        parentRunId, parentToolCallId, childSessionId);
+            }
+            return affected;
+        } catch (Exception e) {
+            // 只影响展示身份，不能让身份写入失败反噬子 Agent 启动。
+            log.warn("subagent child identity bind failed runId={} parentToolCallId={} childSessionId={}",
+                    parentRunId, parentToolCallId, childSessionId, e);
+            return 0;
         }
     }
 

@@ -23,6 +23,8 @@ public class ConversationRunSummaryRespVO {
 
     private String status;
 
+    private String runKind;
+
     private String queryPreview;
 
     private String finalSummaryPreview;

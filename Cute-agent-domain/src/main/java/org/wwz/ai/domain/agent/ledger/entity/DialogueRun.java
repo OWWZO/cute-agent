@@ -39,6 +39,9 @@ public class DialogueRun {
     /** 入口执行链 react / plan_solve */
     private String entryAgent;
 
+    /** run 触发来源：background_task / user_inbox / NULL */
+    private String triggerSource;
+
     /** 运行状态 */
     private Integer status;
 

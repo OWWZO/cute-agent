@@ -41,6 +41,12 @@ public class ToolInvocationView {
 
     private String subAgentDescription;
 
+    /** 子 Agent 子会话 ID（账本结构化事实，优先于 observation JSON） */
+    private String childSessionId;
+
+    /** 子 Agent 本轮 run requestId（账本结构化事实，优先于 observation JSON） */
+    private String childRequestId;
+
     private Integer dispatchIndex;
 
     private String agentName;

@@ -186,6 +186,15 @@ public class ExecutionLedgerWriteRepository implements IExecutionLedgerWriteRepo
     }
 
     @Override
+    public int updateToolInvocationChildIdentity(Long runId,
+                                                 String toolCallId,
+                                                 String childSessionId,
+                                                 String childRequestId) {
+        return toolInvocationLedgerDao.updateToolInvocationChildIdentity(
+                runId, toolCallId, childSessionId, childRequestId);
+    }
+
+    @Override
     public int batchInsertArtifacts(List<ArtifactRecord> records) {
         return artifactLedgerDao.batchInsertArtifacts(records);
     }

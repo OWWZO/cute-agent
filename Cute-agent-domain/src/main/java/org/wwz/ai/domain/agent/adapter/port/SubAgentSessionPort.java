@@ -43,4 +43,9 @@ public interface SubAgentSessionPort {
     default String findParentSessionId(String sessionId) {
         return null;
     }
+
+    /** 判断子会话身份行是否存在；与工作记忆是否存在分开。 */
+    default boolean exists(String sessionId) {
+        return false;
+    }
 }

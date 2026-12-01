@@ -83,6 +83,12 @@ public interface IExecutionLedgerReadRepository {
     List<DialogueRunView> queryRecentRunsBySessionId(String sessionId, int limit);
 
     /**
+     * 批量读取每个 session 最新的一条 run，避免会话树状态查询按 session 逐个查库。
+     * {@code null}/空入参返回空列表。
+     */
+    List<DialogueRunView> queryLatestRunsBySessionIds(List<String> sessionIds);
+
+    /**
      * offset 分页读取 session run。
      * <p>实现必须自行收敛参数：{@code offset < 0} 按 0 处理，{@code limit <= 0} 取默认值，
      * 且 {@code limit} 不超过最大页大小（当前实现为 100），不得把调用方传入的

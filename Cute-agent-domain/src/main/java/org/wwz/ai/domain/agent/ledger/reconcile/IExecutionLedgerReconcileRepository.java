@@ -2,6 +2,7 @@ package org.wwz.ai.domain.agent.ledger.reconcile;
 
 import org.wwz.ai.domain.agent.ledger.entity.DialogueRun;
 import org.wwz.ai.domain.agent.ledger.entity.DialogueSession;
+import org.wwz.ai.domain.agent.ledger.entity.LlmInvocation;
 import org.wwz.ai.domain.agent.ledger.entity.ToolInvocation;
 
 import java.time.LocalDateTime;
@@ -24,6 +25,12 @@ public interface IExecutionLedgerReconcileRepository {
      * 扫「仍 RUNNING 且 started_at 早于宽限窗边界」的 run 孤儿。
      */
     List<DialogueRun> queryOrphanedRunningRuns(LocalDateTime startedBefore, int limit);
+
+    /**
+     * 扫「仍 RUNNING 且 started_at 早于宽限窗边界」的 LLM invocation 孤儿。
+     * 判据与 run 孤儿一致：启动时刻本 JVM 没有任何在途模型请求。
+     */
+    List<LlmInvocation> queryOrphanedRunningLlmInvocations(LocalDateTime startedBefore, int limit);
 
     /**
      * 扫「父 run 已终态、自身仍 RUNNING 且 finished_at 为空」的工具孤儿。
@@ -50,6 +57,11 @@ public interface IExecutionLedgerReconcileRepository {
      * 把 {@code finishedDelta}/{@code failedDelta} 重复累加到会话计数。</p>
      */
     int updateRunFinish(DialogueRun run);
+
+    /**
+     * 给卡住的 LLM invocation 补终态。实现必须保留 status=RUNNING 且 finished_at IS NULL 守卫。
+     */
+    int updateLlmInvocationReconcileFinish(LlmInvocation invocation);
 
     /**
      * 写工具终态。实现应保留 status=RUNNING 且 finished_at IS NULL 守卫，保证并发/重复对账幂等。

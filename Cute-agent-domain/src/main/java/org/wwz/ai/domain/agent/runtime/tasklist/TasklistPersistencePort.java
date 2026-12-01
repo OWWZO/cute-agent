@@ -5,7 +5,8 @@ import java.util.Optional;
 
 /**
  * 会话 Todo + 后台任务持久化端口（非 Execution Ledger）。
- * 失败由实现方吞并日志；调用方以内存态为准继续服务。
+ * <p>写入失败必须抛出异常，由 {@link SessionTaskListStore} 捕获后保持旧快照并返回
+ * {@code persisted=false}；实现方不得静默吞并失败。</p>
  */
 public interface TasklistPersistencePort {
 
@@ -14,6 +15,8 @@ public interface TasklistPersistencePort {
 
     /**
      * 整表替换：软删旧行后写入新列表（可为空列表表示清空）。
+     *
+     * @throws RuntimeException 持久化失败；调用方据此拒绝发布内存快照
      */
     void replaceTodos(String sessionId, List<SessionTaskItem> items);
 
@@ -31,6 +34,10 @@ public interface TasklistPersistencePort {
     default List<RuntimeBackgroundTask> findRunningBackgroundTasksByOwner(String rootSessionId,
                                                                           String ownerAgentId) {
         return List.of();
+    }
+
+    /** 创建前执行器拒绝时删除尚未对外发布的后台任务登记。 */
+    default void deleteBackgroundTask(String sessionId, String taskId) {
     }
 
     /**

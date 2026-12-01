@@ -153,7 +153,7 @@ public class SubAgentDefinitionRepository implements ISubAgentDefinitionReposito
     }
 
     private static String toToolJson(Set<String> tools) {
-        if (tools == null || tools.isEmpty()) {
+        if (tools == null) {
             return null;
         }
         return JSON.toJSONString(tools);
@@ -167,7 +167,9 @@ public class SubAgentDefinitionRepository implements ISubAgentDefinitionReposito
             List<String> list = JSON.parseObject(json, new TypeReference<List<String>>() {
             });
             if (list == null) {
-                return null;
+                // 非空但解析成 null（例如字面量 "null"）不是合法白名单，
+                // 按空集合 fail-closed，不能退化成“允许全部”。
+                return Collections.emptySet();
             }
             Set<String> set = new LinkedHashSet<>();
             for (String item : list) {

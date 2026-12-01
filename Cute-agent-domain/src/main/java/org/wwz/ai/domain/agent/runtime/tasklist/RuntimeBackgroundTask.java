@@ -60,6 +60,8 @@ public class RuntimeBackgroundTask {
     private volatile String agentType;
     /** 子 Agent 对应的真实子会话 ID（{@code sub_{agentId}}）；前端据此打开只读详情 */
     private volatile String childSessionId;
+    /** 子 Agent 本轮的真实 requestId；父工具卡据此订阅子会话轨迹。 */
+    private volatile String childRequestId;
     private String prompt;
 
     /** 收到最终回传通知的直接父会话。 */

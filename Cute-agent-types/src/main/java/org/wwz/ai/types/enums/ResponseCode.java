@@ -19,6 +19,7 @@ public enum ResponseCode {
     ILLEGAL_PARAMETER("0002", "非法参数"),
     LOGIN_FAILED("0003", "登录失败"),
     FORBIDDEN("0004", "无权访问"),
+    RUN_PENDING("0005", "运行记录尚未就绪"),
     ;
 
     /** 对外传输的结果码。 */

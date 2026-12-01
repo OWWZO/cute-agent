@@ -21,6 +21,9 @@ public interface IBackgroundTaskDao {
 
     int upsert(BackgroundTaskPO row);
 
+    int deleteBySessionAndTaskId(@Param("sessionId") String sessionId,
+                                 @Param("taskId") String taskId);
+
     /**
      * 启动对账：扫「仍 running 且早于宽限窗之前启动」的后台任务登记行。
      * <p>

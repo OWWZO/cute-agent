@@ -137,6 +137,26 @@ public class SubAgentParentToolUseIdTest {
         Assert.assertEquals(0, parent.requirePlanModeState().getStepsSincePlanAttachment());
     }
 
+    @Test
+    public void childContextFileScopeIsRootSession() {
+        AgentContext parent = parentContext();
+        try {
+            java.lang.reflect.Field rootField = AgentContext.class.getDeclaredField("rootSessionId");
+            rootField.setAccessible(true);
+            rootField.set(parent, "session-root");
+        } catch (Exception e) {
+            Assert.fail("unable to set rootSessionId: " + e.getMessage());
+        }
+
+        AgentContext child = SubAgentContextFactory.create(
+                parent, "scan controllers", "explore", new ToolCollection(),
+                "agent-1", SubAgentRegistry.TYPE_GENERAL_PURPOSE, "agent-call-1");
+
+        Assert.assertEquals("session-root", child.fileScopeId());
+        Assert.assertEquals("session-root", child.getRootSessionId());
+        Assert.assertEquals("sub_agent-1", child.getSessionId());
+    }
+
     private static AgentContext parentContext() {
         return parentContext(new RecordingPrinter(), null);
     }

@@ -24,6 +24,15 @@ public interface IToolInvocationLedgerDao {
 
     int updateToolInvocationFinish(ToolInvocation invocation);
 
+    /**
+     * 派发开始时把子会话身份写回父卡（run_id + tool_call_id 定位）。
+     * <p>幂等：已有身份不被覆盖，仅补写空值。返回受影响行数，0 表示父卡不存在或已软删。</p>
+     */
+    int updateToolInvocationChildIdentity(@Param("runId") Long runId,
+                                          @Param("toolCallId") String toolCallId,
+                                          @Param("childSessionId") String childSessionId,
+                                          @Param("childRequestId") String childRequestId);
+
     ToolInvocation queryById(@Param("id") Long id);
 
     ToolInvocation queryByRunIdAndToolCallId(@Param("runId") Long runId,

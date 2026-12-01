@@ -30,9 +30,9 @@ public class BackgroundRunReconcileConfiguration implements ApplicationListener<
     private TasklistPersistencePort tasklistPersistence;
 
     /**
-     * 是否启用启动对账。单实例默认开启；多实例部署置 false（见类注释）。
+     * 是否启用启动对账。默认关闭：时间窗判据会误杀本进程刚创建的活 run。
      */
-    @Value("${autobots.autoagent.background.reconcile-on-start:true}")
+    @Value("${autobots.autoagent.background.reconcile-on-start:false}")
     private boolean reconcileOnStart;
 
     /**
@@ -57,8 +57,9 @@ public class BackgroundRunReconcileConfiguration implements ApplicationListener<
             BackgroundRunReconciler reconciler = new BackgroundRunReconciler(
                     reconcileRepository, tasklistPersistence, reconcileGraceMs, reconcileBatchSize);
             BackgroundRunReconciler.Report report = reconciler.reconcile(null);
-            log.info("reconcile.done runs={} tools={} tasks={} errors={} durationMs={}",
-                    report.getRunConverged(), report.getToolConverged(), report.getTaskConverged(),
+            log.info("reconcile.done runs={} llmInvocations={} tools={} tasks={} errors={} durationMs={}",
+                    report.getRunConverged(), report.getLlmInvocationConverged(),
+                    report.getToolConverged(), report.getTaskConverged(),
                     report.getErrors().size(),
                     java.time.Duration.between(report.getStartedAt(), report.getFinishedAt()).toMillis());
         } catch (Exception e) {

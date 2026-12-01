@@ -25,17 +25,9 @@ import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * 后台子 Agent 结算与父 SSE 流收口（2026-10-16 定稿：业务态与传输层分离）。
- * <p>
- * 两层语义：
- * <ul>
- *   <li><b>业务态（无条件）</b>：root result 帧恒 {@code finish=true}，前端 loading 立即收口，
- *       与后台是否在飞无关；</li>
- *   <li><b>传输层（默认 deferBackgroundSettle=true）</b>：后台在飞则投影不 complete、父流保持
- *       打开直到 {@code stream_settle}，结算 tool_result 经活连接推送（ZCode delta 推送等价物）；
- *       {@code false} 时全解耦，root result 即关流，父卡走前端冷路径。</li>
- * </ul>
- * 默认断言覆盖传输层挂起，{@code *WithoutDeferFlag} 变体覆盖全解耦，灰度期可一键切换。
+ * 后台子 Agent 结算与父 SSE 流收口。
+ * <p>主 React 循环产出 root result 后本轮立即结束；后台任务只更新父工具卡，
+ * 不再让主投影或主 SSE 保持打开。</p>
  */
 public class BackgroundStreamSettleTest {
 
@@ -143,16 +135,16 @@ public class BackgroundStreamSettleTest {
     public void backgroundIdleDoesNotSettleWhileParentTurnOpen() {
         String sessionId = "sess-bg-parent-open-" + System.nanoTime();
         SessionBackgroundTaskHub.evict(sessionId);
+        SessionInboxPort inbox = Mockito.mock(SessionInboxPort.class);
+        Mockito.when(inbox.hasOutstanding(sessionId)).thenReturn(true);
         try {
             AgentContext parent = AgentContext.builder()
                     .requestId("req-bg-parent-open")
                     .sessionId(sessionId)
+                    .runtimeDependencies(org.wwz.ai.domain.agent.runtime.CuteRuntimeDependencies.builder()
+                            .sessionInboxPort(inbox)
+                            .build())
                     .build();
-            Assert.assertFalse(AgentDispatchTool.shouldSettleParentStream(parent));
-
-            RuntimeBackgroundTask task = SessionBackgroundTaskHub.getOrCreate(sessionId, null)
-                    .registerLocalAgent("后台探查", "general-purpose", "scan");
-            SessionBackgroundTaskHub.getOrCreate(sessionId, null).complete(task.getId(), null);
             Assert.assertFalse("父 run 未 finish 时不得 settle",
                     AgentDispatchTool.shouldSettleParentStream(parent));
         } finally {
@@ -169,12 +161,7 @@ public class BackgroundStreamSettleTest {
                     .requestId("req-bg-parent-closed")
                     .sessionId(sessionId)
                     .build();
-            RuntimeBackgroundTask task = SessionBackgroundTaskHub.getOrCreate(sessionId, null)
-                    .registerLocalAgent("后台探查", "general-purpose", "scan");
             parent.markTurnClosed();
-            Assert.assertFalse(AgentDispatchTool.shouldSettleParentStream(parent));
-
-            SessionBackgroundTaskHub.getOrCreate(sessionId, null).complete(task.getId(), null);
             Assert.assertTrue(AgentDispatchTool.shouldSettleParentStream(parent));
         } finally {
             SessionBackgroundTaskHub.evict(sessionId);
@@ -182,7 +169,7 @@ public class BackgroundStreamSettleTest {
     }
 
     @Test
-    public void backgroundIdleNeverSettlesWithoutDeferFlag() {
+    public void backgroundNeverBlocksSettleWithoutDeferFlag() {
         withDeferBackgroundSettle(false, () -> {
             String sessionId = "sess-bg-parent-nodefer-" + System.nanoTime();
             SessionBackgroundTaskHub.evict(sessionId);
@@ -191,13 +178,10 @@ public class BackgroundStreamSettleTest {
                         .requestId("req-bg-parent-nodefer")
                         .sessionId(sessionId)
                         .build();
-                RuntimeBackgroundTask task = SessionBackgroundTaskHub.getOrCreate(sessionId, null)
+                SessionBackgroundTaskHub.getOrCreate(sessionId, null)
                         .registerLocalAgent("后台探查", "general-purpose", "scan");
                 parent.markTurnClosed();
-                // 全解耦：root result 后父流已关，不需要也没有 settle 帧
-                Assert.assertFalse(AgentDispatchTool.shouldSettleParentStream(parent));
-                SessionBackgroundTaskHub.getOrCreate(sessionId, null).complete(task.getId(), null);
-                Assert.assertFalse(AgentDispatchTool.shouldSettleParentStream(parent));
+                Assert.assertTrue(AgentDispatchTool.shouldSettleParentStream(parent));
             } finally {
                 SessionBackgroundTaskHub.evict(sessionId);
             }
@@ -205,11 +189,11 @@ public class BackgroundStreamSettleTest {
     }
 
     @Test
-    public void gptQueryDefersProjectionCompleteWhileBackgroundRunning() {
+    public void gptQueryCompletesProjectionWhileBackgroundRunning() {
         String sessionId = "sess-bg-gpt-defer-" + System.nanoTime();
         SessionBackgroundTaskHub.evict(sessionId);
         try {
-            RuntimeBackgroundTask task = SessionBackgroundTaskHub.getOrCreate(sessionId, null)
+            SessionBackgroundTaskHub.getOrCreate(sessionId, null)
                     .registerLocalAgent("后台探查", "general-purpose", "scan");
 
             CapturingStream downstream = new CapturingStream();
@@ -221,11 +205,6 @@ public class BackgroundStreamSettleTest {
 
             GptQueryApplicationService.completeProjectionUnlessBackgroundRunning(request, projecting);
 
-            // 传输层默认挂起：后台运行时投影保持打开，结算帧才有活连接可推
-            Assert.assertFalse(downstream.completed.get());
-
-            SessionBackgroundTaskHub.getOrCreate(sessionId, null).complete(task.getId(), null);
-            GptQueryApplicationService.completeProjectionUnlessBackgroundRunning(request, projecting);
             Assert.assertTrue("后台结束后应关闭投影流", downstream.completed.get());
         } finally {
             SessionBackgroundTaskHub.evict(sessionId);
@@ -297,13 +276,13 @@ public class BackgroundStreamSettleTest {
     }
 
     @Test
-    public void completeProjectionKeepsActiveRunWhileBackgroundRunning() {
+    public void completeProjectionEndsActiveRunWhileBackgroundRunning() {
         String sessionId = "sess-keep-run-" + System.nanoTime();
         SessionBackgroundTaskHub.evict(sessionId);
         ActiveAgentRunRegistry registry = new ActiveAgentRunRegistry();
         try {
             registry.begin("req-keep-run", sessionId, null);
-            RuntimeBackgroundTask task = SessionBackgroundTaskHub.getOrCreate(sessionId, null)
+            SessionBackgroundTaskHub.getOrCreate(sessionId, null)
                     .registerLocalAgent("后台探查", "general-purpose", "scan");
             CapturingStream downstream = new CapturingStream();
             AgentExecutionCommand request = new AgentExecutionCommand();
@@ -315,10 +294,8 @@ public class BackgroundStreamSettleTest {
             GptQueryApplicationService.completeProjectionUnlessBackgroundRunning(
                     request, projecting, registry);
 
-            // 默认挂起：投影不关（等结算帧推送），但 ActiveRun 占用照常释放
-            Assert.assertFalse(downstream.completed.get());
+            Assert.assertTrue(downstream.completed.get());
             Assert.assertFalse(registry.find("req-keep-run").isPresent());
-            SessionBackgroundTaskHub.getOrCreate(sessionId, null).complete(task.getId(), null);
         } finally {
             SessionBackgroundTaskHub.evict(sessionId);
         }
@@ -332,7 +309,7 @@ public class BackgroundStreamSettleTest {
             ActiveAgentRunRegistry registry = new ActiveAgentRunRegistry();
             try {
                 registry.begin("req-keep-run-nodefer", sessionId, null);
-                RuntimeBackgroundTask task = SessionBackgroundTaskHub.getOrCreate(sessionId, null)
+                SessionBackgroundTaskHub.getOrCreate(sessionId, null)
                         .registerLocalAgent("后台探查", "general-purpose", "scan");
                 CapturingStream downstream = new CapturingStream();
                 AgentExecutionCommand request = new AgentExecutionCommand();
@@ -346,7 +323,6 @@ public class BackgroundStreamSettleTest {
 
                 Assert.assertTrue(downstream.completed.get());
                 Assert.assertFalse(registry.find("req-keep-run-nodefer").isPresent());
-                SessionBackgroundTaskHub.getOrCreate(sessionId, null).complete(task.getId(), null);
             } finally {
                 SessionBackgroundTaskHub.evict(sessionId);
             }
@@ -371,8 +347,7 @@ public class BackgroundStreamSettleTest {
             GptQueryApplicationService.completeProjectionUnlessBackgroundRunning(
                     request, projecting, registry);
 
-            // 默认挂起：投影保持存活，占用释放后可起新 run
-            Assert.assertFalse(projecting.isClosed());
+            Assert.assertTrue(projecting.isClosed());
             Assert.assertFalse(registry.find("req-parent").isPresent());
             registry.begin("req-next", sessionId, "user-1");
             Assert.assertTrue(registry.find("req-next").isPresent());
@@ -411,7 +386,7 @@ public class BackgroundStreamSettleTest {
     }
 
     @Test
-    public void liveProjectionSurvivesOccupancyRelease() {
+    public void projectionClosesWithOccupancyRelease() {
         String sessionId = "sess-proj-" + System.nanoTime();
         SessionBackgroundTaskHub.evict(sessionId);
         SessionProjectionRegistry projections = new SessionProjectionRegistry();
@@ -427,11 +402,8 @@ public class BackgroundStreamSettleTest {
 
             GptQueryApplicationService.completeProjectionUnlessBackgroundRunning(request, projecting);
 
-            // 默认挂起：投影活着等结算帧；complete 后正常注销
-            Assert.assertTrue(projections.hasLive(sessionId));
-            Assert.assertFalse(projecting.isClosed());
-            projecting.complete();
             Assert.assertFalse(projections.hasLive(sessionId));
+            Assert.assertTrue(projecting.isClosed());
         } finally {
             SessionBackgroundTaskHub.evict(sessionId);
         }

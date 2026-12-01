@@ -10,6 +10,38 @@ import java.util.Map;
 public class TimelineItemProjectionTest {
 
     @Test
+    public void normalizeUiEventDoesNotSelfReferenceWhenResultMapMissing() {
+        Map<String, Object> event = new LinkedHashMap<>();
+        event.put("messageType", "tool_call");
+        event.put("toolCallId", "call-1");
+
+        Map<String, Object> normalized =
+                TimelineItemProjection.normalizeUiEvent("req-1", "session-1", event);
+
+        Assert.assertFalse("resultMap 不能指回事件自身",
+                normalized.get("resultMap") == normalized);
+        Assert.assertFalse("不得改到调用方原始事件", event.containsKey("resultMap"));
+        Assert.assertEquals("call-1", normalized.get("toolCallId"));
+    }
+
+    @Test
+    public void normalizeUiEventCopiesImmutableResultMapBeforeWriting() {
+        Map<String, Object> event = new LinkedHashMap<>();
+        event.put("resultMap", Map.of("messageType", "tool_call", "toolCallId", "call-2"));
+
+        Map<String, Object> normalized =
+                TimelineItemProjection.normalizeUiEvent("req-1", "session-1", event);
+        @SuppressWarnings("unchecked")
+        Map<String, Object> normalizedTask =
+                (Map<String, Object>) normalized.get("resultMap");
+
+        Assert.assertEquals("call-2", normalizedTask.get("toolCallId"));
+        Assert.assertEquals("req-1", normalizedTask.get("requestId"));
+        Assert.assertFalse("原始不可变 resultMap 不能被写入",
+                ((Map<?, ?>) event.get("resultMap")).containsKey("requestId"));
+    }
+
+    @Test
     public void shouldUseStableLlmItemIdForStreamingDelta() {
         TimelineItemView item = TimelineItemProjection.projectEvent(
                 "req-1",
@@ -26,6 +58,7 @@ public class TimelineItemProjectionTest {
 
         Assert.assertEquals("llm:42", item.getItemId());
         Assert.assertEquals("item.delta", item.getEventType());
+        Assert.assertEquals("snapshot", item.getContentMode());
         Assert.assertEquals("你好", item.getDelta());
     }
 

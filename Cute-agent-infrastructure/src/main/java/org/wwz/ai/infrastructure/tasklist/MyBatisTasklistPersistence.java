@@ -140,6 +140,14 @@ public class MyBatisTasklistPersistence implements TasklistPersistencePort {
         }
     }
 
+    @Override
+    public void deleteBackgroundTask(String sessionId, String taskId) {
+        if (StringUtils.isBlank(sessionId) || StringUtils.isBlank(taskId)) {
+            return;
+        }
+        backgroundTaskDao.deleteBySessionAndTaskId(sessionId.trim(), taskId.trim());
+    }
+
     private static SessionTaskItem toTodoItem(SessionTodoPO row) {
         if (row == null) {
             return null;
@@ -187,6 +195,7 @@ public class MyBatisTasklistPersistence implements TasklistPersistencePort {
                 .agentId(row.getAgentId())
                 .agentType(row.getAgentType())
                 .childSessionId(row.getChildSessionId())
+                .childRequestId(row.getChildRequestId())
                 .parentSessionId(row.getParentSessionId())
                 .parentRequestId(row.getParentRequestId())
                 .parentToolUseId(row.getParentToolUseId())
@@ -219,6 +228,7 @@ public class MyBatisTasklistPersistence implements TasklistPersistencePort {
         po.setAgentId(task.getAgentId());
         po.setAgentType(task.getAgentType());
         po.setChildSessionId(task.getChildSessionId());
+        po.setChildRequestId(task.getChildRequestId());
         po.setParentSessionId(task.getParentSessionId());
         po.setParentRequestId(task.getParentRequestId());
         po.setParentToolUseId(task.getParentToolUseId());

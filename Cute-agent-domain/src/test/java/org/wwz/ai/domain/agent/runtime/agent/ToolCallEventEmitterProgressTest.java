@@ -22,6 +22,16 @@ public class ToolCallEventEmitterProgressTest {
                 ToolCall.builder().id("").build(), progress("call-a")));
     }
 
+    @Test
+    public void itemIdTakesPriorityOverToolCallId() {
+        ToolCall command = ToolCall.builder().id("call-a").itemId("item-a").build();
+
+        Assert.assertTrue(ToolCallEventEmitter.matchesToolCallId(command,
+                new McpProgressEvent("mcp", "call-b", "token", "working", 1d, 2d, null, "item-a")));
+        Assert.assertFalse(ToolCallEventEmitter.matchesToolCallId(command,
+                new McpProgressEvent("mcp", "call-a", "token", "working", 1d, 2d, null, "item-b")));
+    }
+
     private static McpProgressEvent progress(String toolCallId) {
         return new McpProgressEvent(
                 "mcp", toolCallId, "token", "working", 1d, 2d, null);

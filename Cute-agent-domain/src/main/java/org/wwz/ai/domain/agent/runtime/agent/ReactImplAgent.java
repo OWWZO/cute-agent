@@ -13,8 +13,13 @@ import org.wwz.ai.domain.agent.runtime.enums.RoleType;
 import org.wwz.ai.domain.agent.runtime.llm.LLM;
 import org.wwz.ai.domain.agent.runtime.llm.LlmCancelledException;
 import org.wwz.ai.domain.agent.runtime.llm.LlmUserFacingError;
+import org.wwz.ai.domain.agent.runtime.llm.retry.LlmFailureInspector;
+import org.wwz.ai.domain.agent.runtime.llm.retry.LlmProviderBusinessException;
+import org.wwz.ai.domain.agent.runtime.llm.retry.LlmProviderStreamException;
+import org.wwz.ai.domain.agent.runtime.llm.retry.LlmSanitizedProviderException;
 import org.wwz.ai.domain.agent.runtime.prompt.AgentPrompt;
 import org.wwz.ai.domain.agent.cute.config.CuteConfig;
+import org.wwz.ai.domain.agent.runtime.tool.ToolCollection;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -54,9 +59,13 @@ public class ReactImplAgent extends ReActAgent {
     private int consecutiveTruncations;
 
     private static final int MAX_CONSECUTIVE_TRUNCATIONS = 3;
+    private static final int MAX_TEXT_TRUNCATION_RECOVERIES = 4;
+    private static final int MAX_EMPTY_COMPLETION_ATTEMPTS = 3;
 
     private static final String TRUNCATED_ANSWER_NOTICE =
             "模型输出达到上限被截断，本次回答不完整。可以让我继续，或把任务拆小后重试。";
+    private static final String EMPTY_COMPLETION_NOTICE =
+            "模型连续返回空响应，未能生成最终答案。请重试；如持续发生，请检查模型服务。";
 
     /**
      * 工具结果最大截断长度
@@ -121,23 +130,42 @@ public class ReactImplAgent extends ReActAgent {
                     ? 1200
                     : configuredTimeout;
 
-            LLM.ToolCallResponse response = awaitFuture(
-                    getLlm().askTool(
-                            context,
-                            getMemory().getMessages(),
-                            Message.systemMessage(getSystemPrompt(), null),
-                            availableTools,
-                            ToolChoice.AUTO,
-                            null,
-                            context.getIsStream(),
-                            llmTimeoutSeconds
-                    )
-            );
+            LLM.ToolCallResponse response = null;
+            for (int attempt = 1; attempt <= MAX_EMPTY_COMPLETION_ATTEMPTS; attempt++) {
+                response = awaitFuture(
+                        getLlm().askTool(
+                                context,
+                                getMemory().getMessages(),
+                                Message.systemMessage(getSystemPrompt(), null),
+                                availableTools,
+                                ToolChoice.AUTO,
+                                null,
+                                context.getIsStream(),
+                                llmTimeoutSeconds
+                        )
+                );
 
-            if (response == null) {
-                throw new IllegalStateException("LLM askTool returned null response");
+                if (response == null) {
+                    throw new IllegalStateException("LLM askTool returned null response");
+                }
+                response = recoverTruncatedText(response, llmTimeoutSeconds);
+                applyOutputTruncation(response);
+                if (!isEmptyCompletion(response)) {
+                    break;
+                }
+                log.warn("{} react returned an empty completion attempt={}/{} "
+                                + "finishReason={} llmInvocationId={}",
+                        context.getRequestId(), attempt, MAX_EMPTY_COMPLETION_ATTEMPTS,
+                        response.getFinishReason(), response.getLlmInvocationId());
+                if (context.isRunCancelled()) {
+                    setToolCalls(List.of());
+                    return false;
+                }
             }
-            applyOutputTruncation(response);
+            if (isEmptyCompletion(response)) {
+                failForEmptyCompletion();
+                return false;
+            }
 
             if (!Boolean.TRUE.equals(context.getIsStream())) {
                 if (response.getReasoningContent() != null && !response.getReasoningContent().isEmpty()) {
@@ -168,6 +196,7 @@ public class ReactImplAgent extends ReActAgent {
             log.error("{} react think error", context.getRequestId(), e);
             String userMsg = LlmUserFacingError.toUserMessage(e);
             setThinkFailureReason(userMsg);
+            setThinkFailureDetail(resolveFailureDetail(e));
             getMemory().addMessage(Message.assistantMessage(userMsg, null));
             // ERROR（非 FINISHED）：上层返回 Terminated: LLM think failed，禁止假成功
             setState(AgentState.ERROR);
@@ -175,6 +204,126 @@ public class ReactImplAgent extends ReActAgent {
         }
 
         return true; // 思考成功
+    }
+
+    private LLM.ToolCallResponse recoverTruncatedText(LLM.ToolCallResponse response, int timeoutSeconds) {
+        if (!isTextOnlyLengthResponse(response)) {
+            return response;
+        }
+        // 原始截断终答已经作为 agent_stream 终帧发过；恢复调用若继续用
+        // agent_stream，会把第二次完整答案当成第二个结论追加。恢复帧降级为
+        // tool_thought，最终答案仍由本轮收口统一发送。
+        String previousStreamMessageType = context.getStreamMessageType();
+        boolean suppressConclusionStream = Boolean.TRUE.equals(context.getIsStream());
+        if (suppressConclusionStream) {
+            context.setStreamMessageType("tool_thought");
+        }
+        try {
+            return recoverTruncatedTextLoop(response, timeoutSeconds);
+        } finally {
+            if (suppressConclusionStream) {
+                context.setStreamMessageType(previousStreamMessageType);
+            }
+        }
+    }
+
+    private LLM.ToolCallResponse recoverTruncatedTextLoop(
+            LLM.ToolCallResponse response, int timeoutSeconds) {
+        LLM.ToolCallResponse lastTruncated = response;
+        Long originalInvocationId = response.getLlmInvocationId();
+        for (int recovery = 1; recovery <= MAX_TEXT_TRUNCATION_RECOVERIES; recovery++) {
+            if (context.isRunCancelled()) {
+                return lastTruncated;
+            }
+            List<Message> recoveryMessages = new ArrayList<>(getMemory().getMessages());
+            if (StringUtils.isNotBlank(lastTruncated.getContent())) {
+                recoveryMessages.add(Message.assistantMessage(lastTruncated.getContent(), null));
+            }
+            recoveryMessages.add(Message.userMessage(
+                    "上一条纯文本终答达到输出长度上限（finish_reason=LENGTH），不能直接结束。"
+                            + "请基于已有上下文给出更短且完整的终答，不要调用工具。"
+                            + "这是第 " + recovery + " 次恢复尝试。",
+                    null));
+            try {
+                LLM.ToolCallResponse recovered = awaitFuture(getLlm().askTool(
+                        context,
+                        recoveryMessages,
+                        Message.systemMessage(getSystemPrompt(), null),
+                        new ToolCollection(),
+                        ToolChoice.NONE,
+                        null,
+                        context.getIsStream(),
+                        false,
+                        timeoutSeconds));
+                if (recovered == null) {
+                    log.warn("{} text truncation recovery returned null originalInvocationId={} attempt={}/{}",
+                            context.getRequestId(), originalInvocationId, recovery,
+                            MAX_TEXT_TRUNCATION_RECOVERIES);
+                    continue;
+                }
+                if (!isTextOnlyLengthResponse(recovered)
+                        && (recovered.getToolCalls() == null || recovered.getToolCalls().isEmpty())
+                        && (recovered.getDroppedToolNames() == null || recovered.getDroppedToolNames().isEmpty())
+                        && StringUtils.isNotBlank(recovered.getContent())) {
+                    log.info("{} recovered truncated text originalInvocationId={} recoveryInvocationId={} attempt={}/{}",
+                            context.getRequestId(), originalInvocationId, recovered.getLlmInvocationId(),
+                            recovery, MAX_TEXT_TRUNCATION_RECOVERIES);
+                    return recovered;
+                }
+                if (isTextOnlyLengthResponse(recovered)) {
+                    lastTruncated = recovered;
+                }
+                log.warn("{} text truncation recovery incomplete originalInvocationId={} recoveryInvocationId={} "
+                                + "attempt={}/{} finishReason={} hasToolCalls={}",
+                        context.getRequestId(), originalInvocationId, recovered.getLlmInvocationId(),
+                        recovery, MAX_TEXT_TRUNCATION_RECOVERIES, recovered.getFinishReason(),
+                        recovered.getToolCalls() != null && !recovered.getToolCalls().isEmpty());
+            } catch (Exception e) {
+                if (context.isRunCancelled()) {
+                    return lastTruncated;
+                }
+                throw e;
+            }
+        }
+        log.warn("{} text truncation recovery exhausted originalInvocationId={} attempts={}",
+                context.getRequestId(), originalInvocationId, MAX_TEXT_TRUNCATION_RECOVERIES);
+        return lastTruncated;
+    }
+
+    private static boolean isTextOnlyLengthResponse(LLM.ToolCallResponse response) {
+        return response != null
+                && (StringUtils.equalsIgnoreCase(response.getFinishReason(), "LENGTH")
+                || StringUtils.equalsIgnoreCase(response.getFinishReason(), "MAX_TOKENS"))
+                && (response.getToolCalls() == null || response.getToolCalls().isEmpty())
+                && (response.getDroppedToolNames() == null || response.getDroppedToolNames().isEmpty());
+    }
+
+    private static String resolveFailureDetail(Throwable failure) {
+        if (failure == null) {
+            return null;
+        }
+        // provider 原始异常可能携带 URL、请求头或响应体；只给统一的用户可读原因，
+        // 不再沿 cause 链把原始文本拼进可见详情。
+        if (failure instanceof LlmSanitizedProviderException
+                || failure instanceof LlmProviderStreamException
+                || failure instanceof LlmProviderBusinessException
+                || LlmFailureInspector.statusCode(failure) != null) {
+            return LlmUserFacingError.toUserMessage(failure);
+        }
+        StringBuilder detail = new StringBuilder();
+        Throwable current = failure;
+        while (current != null && detail.length() < 2000) {
+            String message = current.getMessage();
+            if (message != null && !message.isBlank()) {
+                if (detail.length() > 0) {
+                    detail.append(": ");
+                }
+                detail.append(message);
+            }
+            Throwable next = current.getCause();
+            current = next == current ? null : next;
+        }
+        return detail.length() == 0 ? failure.getClass().getSimpleName() : detail.toString();
     }
 
     /**
@@ -265,10 +414,14 @@ public class ReactImplAgent extends ReActAgent {
                 return "Terminated: model output truncated before final answer (finishReason="
                         + lastFinishReason + ")";
             }
-            setState(AgentState.FINISHED);
             Message last = getMemory().getLastMessage();
             String finalText = last == null ? null : last.getContent();
-            return finalText == null ? "" : finalText;
+            if (StringUtils.isBlank(finalText)) {
+                failForEmptyCompletion();
+                return "Terminated: empty final answer";
+            }
+            setState(AgentState.FINISHED);
+            return finalText;
         }
 
         List<ToolCall> executable = new ArrayList<>();
@@ -322,6 +475,22 @@ public class ReactImplAgent extends ReActAgent {
     private boolean isLengthFinish() {
         return StringUtils.equalsIgnoreCase(lastFinishReason, "length")
                 || StringUtils.equalsIgnoreCase(lastFinishReason, "max_tokens");
+    }
+
+    private static boolean isEmptyCompletion(LLM.ToolCallResponse response) {
+        return response != null
+                && StringUtils.isBlank(response.getContent())
+                && (response.getToolCalls() == null || response.getToolCalls().isEmpty())
+                && (response.getDroppedToolNames() == null
+                || response.getDroppedToolNames().isEmpty());
+    }
+
+    private void failForEmptyCompletion() {
+        setToolCalls(List.of());
+        setThinkFailureReason(EMPTY_COMPLETION_NOTICE);
+        setThinkFailureDetail(EMPTY_COMPLETION_NOTICE);
+        getMemory().addMessage(Message.assistantMessage(EMPTY_COMPLETION_NOTICE, null));
+        setState(AgentState.ERROR);
     }
 
     /**

@@ -44,6 +44,17 @@ public class AgentRunFollowApplicationService {
     public FollowAttachResult authorizeAndAttach(String sessionId,
                                                  long lastEventSeq,
                                                  StreamFrameConsumer replay) {
+        if (!authorizeSession(sessionId)) {
+            return FollowAttachResult.IDLE;
+        }
+        return attachSession(sessionId, lastEventSeq, replay);
+    }
+
+    /**
+     * 只做会话访问校验，不挂载任何 run 投影。
+     * 常驻控制流（keepAlive）只需要会话级授权，不需要回放时间线。
+     */
+    public boolean authorizeSession(String sessionId) {
         try {
             String userId = UserRequestContext.currentUserId();
             if (StringUtils.isBlank(userId)) {
@@ -54,11 +65,11 @@ public class AgentRunFollowApplicationService {
             }
             conversationSessionAuthorizationService.ensureExistingSessionAccessible(
                     userId, sessionId);
+            return true;
         } catch (SessionOwnershipDeniedException | IllegalArgumentException e) {
             log.warn("observe rejected sessionId={}", sessionId, e);
-            return FollowAttachResult.IDLE;
+            return false;
         }
-        return attachSession(sessionId, lastEventSeq, replay);
     }
 
     public FollowAttachResult attachSession(String sessionId,
@@ -177,6 +188,22 @@ public class AgentRunFollowApplicationService {
     }
 
     public void completeIdle(AgentSessionStream observer, String requestId) {
+        notifyIdle(observer, requestId);
+        if (observer == null) {
+            return;
+        }
+        try {
+            observer.complete();
+        } catch (Exception e) {
+            log.debug("complete follow idle failed requestId={}", requestId, e);
+        }
+    }
+
+    /**
+     * 只发送 follow_idle，不结束连接。用于 keepAlive 控制流：
+     * 空闲期仍告诉客户端「当前没有活跃 run」，但后续文件/后台事件要能即时送达。
+     */
+    public void notifyIdle(AgentSessionStream observer, String requestId) {
         if (observer == null) {
             return;
         }
@@ -184,11 +211,6 @@ public class AgentRunFollowApplicationService {
             observer.sendFrame(AgentStreamProjection.buildFollowIdle(requestId));
         } catch (Exception e) {
             log.debug("send follow_idle failed requestId={}", requestId, e);
-        }
-        try {
-            observer.complete();
-        } catch (Exception e) {
-            log.debug("complete follow idle failed requestId={}", requestId, e);
         }
     }
 

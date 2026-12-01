@@ -33,6 +33,9 @@ public interface ISessionInboxDao {
     int releaseClaims(@Param("sessionId") String sessionId,
                       @Param("runId") String runId);
 
+    int releaseClaimsByIds(@Param("ids") Collection<Long> ids,
+                           @Param("runId") String runId);
+
     int holdPendingUserMessages(@Param("sessionId") String sessionId);
 
     int releaseHeldUserMessages(@Param("sessionId") String sessionId,
@@ -43,6 +46,11 @@ public interface ISessionInboxDao {
     int countDeliverableKind(@Param("sessionId") String sessionId,
                              @Param("kind") String kind,
                              @Param("nowMs") long nowMs);
+
+    int countDeliverableKindExceptRun(@Param("sessionId") String sessionId,
+                                      @Param("kind") String kind,
+                                      @Param("runId") String runId,
+                                      @Param("nowMs") long nowMs);
 
     int countHeldUserMessages(@Param("sessionId") String sessionId);
 

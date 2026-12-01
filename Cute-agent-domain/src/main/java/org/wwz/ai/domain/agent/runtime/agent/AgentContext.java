@@ -25,6 +25,7 @@ import org.wwz.ai.domain.agent.runtime.tasklist.TasklistPersistencePort;
 import org.wwz.ai.domain.agent.runtime.tool.ToolCollection;
 import org.wwz.ai.domain.agent.runtime.tool.access.ToolAccessPolicy;
 import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceFileReadState;
+import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspacePaths;
 import org.wwz.ai.domain.agent.runtime.CuteRuntimeDependencies;
 import org.wwz.ai.domain.agent.runtime.llm.ContextTokenTracker;
 import org.wwz.ai.domain.agent.ledger.AgentExecutionRecorder;
@@ -84,6 +85,12 @@ public class AgentContext {
      * 示例："帮我分析这款产品的市场竞争力并生成报告"
      */
     String query;
+
+    /** 本次 run 的触发来源；唤醒轮据此使用调度器预认领的通知。 */
+    String triggerSource;
+
+    /** 唤醒轮预认领的后台通知；仅由 Prepare 在构造时写入。 */
+    List<org.wwz.ai.domain.agent.runtime.inbox.SessionInboxItem> claimedInboxItems;
 
     /**
      * 当前智能体执行的具体任务（结构化的query）
@@ -521,6 +528,20 @@ public class AgentContext {
         this.logicalRunId = logicalRunId;
     }
 
+    /**
+     * 文件产物作用域：父子共享工作区时统一使用根会话 ID。
+     * 账本 run、日志与消息身份仍使用各自的 sessionId/requestId。
+     */
+    public String fileScopeId() {
+        String explicitRoot = StringUtils.defaultIfBlank(rootSessionId, null);
+        if (explicitRoot != null) {
+            return explicitRoot;
+        }
+        String workspaceScope = WorkspacePaths.fileScopeIdFromWorkspaceRoot(workspaceRoot);
+        return StringUtils.defaultIfBlank(workspaceScope,
+                StringUtils.defaultIfBlank(sessionId, requestId));
+    }
+
     public void setToolScopeApplied(Boolean toolScopeApplied) {
         this.toolScopeApplied = Boolean.TRUE.equals(toolScopeApplied);
     }
@@ -568,6 +589,10 @@ public class AgentContext {
      */
     public void setStreamMessageType(String streamMessageType) {
         this.streamMessageType = streamMessageType;
+    }
+
+    public String getStreamMessageType() {
+        return streamMessageType;
     }
 
     /**

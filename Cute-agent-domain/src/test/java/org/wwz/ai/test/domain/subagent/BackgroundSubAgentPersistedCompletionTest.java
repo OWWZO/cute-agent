@@ -2,6 +2,7 @@ package org.wwz.ai.test.domain.subagent;
 
 import org.junit.After;
 import org.junit.Assert;
+import org.junit.Before;
 import org.junit.Test;
 import org.mockito.Mockito;
 import org.wwz.ai.domain.agent.runtime.CuteRuntimeDependencies;
@@ -22,6 +23,12 @@ import java.util.Optional;
  * 跨线程完成 WAITING 子 Agent 时，必须回到根会话的共享 registry。
  */
 public class BackgroundSubAgentPersistedCompletionTest {
+
+    @Before
+    public void setUp() {
+        SessionBackgroundTaskHub.clearAll();
+        SessionNotificationHub.clearAll();
+    }
 
     @After
     public void tearDown() {

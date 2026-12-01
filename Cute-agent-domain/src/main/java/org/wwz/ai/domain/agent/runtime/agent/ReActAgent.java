@@ -42,6 +42,11 @@ public abstract class ReActAgent extends BaseAgent {
     private String thinkFailureReason;
 
     /**
+     * think() 失败的原始异常信息（供运行账本记录，用户侧仍只展示友好文案）。
+     */
+    private String thinkFailureDetail;
+
+    /**
      * 数字员工命名只需要识别工具用途，不需要携带整段实现细节。
      */
     private static final int DIGITAL_EMPLOYEE_TOOL_DESC_MAX_LEN = 50;
@@ -50,6 +55,11 @@ public abstract class ReActAgent extends BaseAgent {
      * 控制工具描述总长度，避免兼容网关在超长 prompt 下返回截断响应。
      */
     private static final int DIGITAL_EMPLOYEE_TOOL_PROMPT_MAX_LEN = 1200;
+
+    private static final int MAX_FINAL_ANSWER_ATTEMPTS = 3;
+
+    private static final String EMPTY_FINAL_ANSWER_NOTICE =
+            "模型连续返回空响应，未能生成最终答案。请重试；如持续发生，请检查模型服务。";
 
     /**
      * ReAct范式的「思考」阶段抽象方法（子类必须实现）
@@ -134,7 +144,10 @@ public abstract class ReActAgent extends BaseAgent {
 
     private String completeWithFinalAnswer(String reason, String guidance) {
         if (context == null || getLlm() == null || getMemory() == null) {
-            return null;
+            setThinkFailureReason(EMPTY_FINAL_ANSWER_NOTICE);
+            setThinkFailureDetail(EMPTY_FINAL_ANSWER_NOTICE);
+            setState(AgentState.ERROR);
+            return EMPTY_FINAL_ANSWER_NOTICE;
         }
         if (context.isRunCancelled()) {
             setState(AgentState.FINISHED);
@@ -150,22 +163,35 @@ public abstract class ReActAgent extends BaseAgent {
                 + "exactly one `FINAL_ANSWER: <answer>` line. Ignore any earlier instruction "
                 + "to append `$$$` or an artifact list, and do not output `$$$` at all.";
         try {
-            String answer = awaitFuture(getLlm().ask(
-                    context,
-                    messages,
-                    Collections.singletonList(Message.systemMessage(systemPrompt, null)),
-                    true,
-                    false,
-                    0.0,
-                    ExecutionLedgerConstants.CALL_KIND_ASK
-            ));
-            String normalized = StringUtils.trimToEmpty(answer);
-            if (StringUtils.isBlank(normalized)) {
-                return null;
+            for (int attempt = 1; attempt <= MAX_FINAL_ANSWER_ATTEMPTS; attempt++) {
+                if (context.isRunCancelled()) {
+                    setState(AgentState.FINISHED);
+                    return null;
+                }
+                String answer = awaitFuture(getLlm().ask(
+                        context,
+                        messages,
+                        Collections.singletonList(Message.systemMessage(systemPrompt, null)),
+                        true,
+                        false,
+                        0.0,
+                        ExecutionLedgerConstants.CALL_KIND_ASK
+                ));
+                String normalized = StringUtils.trimToEmpty(answer);
+                if (StringUtils.isBlank(normalized)) {
+                    log.warn("{} final answer recovery returned empty attempt={}/{} reason={}",
+                            context.getRequestId(), attempt, MAX_FINAL_ANSWER_ATTEMPTS, reason);
+                    continue;
+                }
+                getMemory().addMessage(Message.assistantMessage(normalized, null));
+                setState(AgentState.FINISHED);
+                return normalized;
             }
-            getMemory().addMessage(Message.assistantMessage(normalized, null));
-            setState(AgentState.FINISHED);
-            return normalized;
+            setThinkFailureReason(EMPTY_FINAL_ANSWER_NOTICE);
+            setThinkFailureDetail(EMPTY_FINAL_ANSWER_NOTICE);
+            getMemory().addMessage(Message.assistantMessage(EMPTY_FINAL_ANSWER_NOTICE, null));
+            setState(AgentState.ERROR);
+            return EMPTY_FINAL_ANSWER_NOTICE;
         } catch (Exception e) {
             if (context.isRunCancelled()) {
                 setState(AgentState.FINISHED);
@@ -177,7 +203,9 @@ public abstract class ReActAgent extends BaseAgent {
             ));
             setState(AgentState.ERROR);
             log.warn("{} budget finalization failed reason={}", context.getRequestId(), reason, e);
-            return null;
+            return StringUtils.defaultIfBlank(
+                    getThinkFailureReason(),
+                    EMPTY_FINAL_ANSWER_NOTICE);
         }
     }
 

@@ -134,6 +134,20 @@ public interface IExecutionLedgerWriteRepository {
      */
     int updateToolInvocationFinish(ToolInvocation invocation);
 
+    /**
+     * 派发开始时把子会话身份写回父卡。
+     * <p>只服务展示身份，不参与主流程事务；默认 no-op 兼容轻量/测试实现。
+     * 实现必须幂等：已有身份不被覆盖，仅补写空值。</p>
+     *
+     * @return 受影响行数；0 表示父卡不存在或已软删
+     */
+    default int updateToolInvocationChildIdentity(Long runId,
+                                                  String toolCallId,
+                                                  String childSessionId,
+                                                  String childRequestId) {
+        return 0;
+    }
+
     int batchInsertArtifacts(List<ArtifactRecord> records);
 
     void bumpSessionEventSeq(String sessionId, long eventSeq);

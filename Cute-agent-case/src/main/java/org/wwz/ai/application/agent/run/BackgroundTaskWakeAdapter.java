@@ -22,6 +22,7 @@ import org.wwz.ai.domain.agent.runtime.tasklist.SessionBackgroundTaskHub;
 import org.wwz.ai.domain.agent.runtime.tasklist.SessionNotificationHub;
 
 import jakarta.annotation.PreDestroy;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
@@ -103,13 +104,27 @@ public class BackgroundTaskWakeAdapter implements BackgroundTaskWakePort {
 
     @Override
     public void onRunSettled(String sessionId, String requestId) {
+        onRunSettled(sessionId, requestId, null);
+    }
+
+    void onRunSettled(String sessionId,
+                      String requestId,
+                      Collection<SessionInboxItem> claimedInboxItems) {
         if (StringUtils.isBlank(sessionId)) {
             return;
         }
         String sid = sessionId.trim();
         if (sessionInboxPort != null && StringUtils.isNotBlank(requestId)) {
             try {
-                sessionInboxPort.releaseClaims(sid, requestId.trim());
+                if (claimedInboxItems == null || claimedInboxItems.isEmpty()) {
+                    sessionInboxPort.releaseClaims(sid, requestId.trim());
+                } else {
+                    List<Long> itemIds = claimedInboxItems.stream()
+                            .filter(item -> item != null && item.getId() != null)
+                            .map(SessionInboxItem::getId)
+                            .toList();
+                    sessionInboxPort.releaseClaims(sid, requestId.trim(), itemIds);
+                }
             } catch (Exception e) {
                 log.warn("session inbox release claims failed sessionId={} requestId={}",
                         sid, requestId, e);
@@ -206,7 +221,7 @@ public class BackgroundTaskWakeAdapter implements BackgroundTaskWakePort {
                 : null;
         boolean dispatched = autoContinuationService.dispatchWake(
                 sessionId, null, triggerSource, displayQuery,
-                requestId -> onRunSettled(sessionId, requestId));
+                requestId -> onRunSettled(sessionId, requestId, List.of()));
         if (!dispatched) {
             // 通知仍留在 hub，等下一次用户交互或收口复查；先清掉无人接收的旧投影。
             StaleSessionProjections.complete(sessionId, stale, null, log);

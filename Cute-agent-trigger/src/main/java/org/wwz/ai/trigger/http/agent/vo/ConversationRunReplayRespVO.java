@@ -30,6 +30,8 @@ public class ConversationRunReplayRespVO {
 
     private String status;
 
+    private String runKind;
+
     private String queryText;
 
     private String finalSummaryText;

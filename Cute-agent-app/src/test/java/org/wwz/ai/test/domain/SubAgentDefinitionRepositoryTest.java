@@ -87,6 +87,41 @@ public class SubAgentDefinitionRepositoryTest {
     }
 
     @Test
+    public void invalidAllowedToolsJsonFailsClosedInsteadOfAllowAll() {
+        for (String invalid : List.of("null", "{oops", "true")) {
+            InMemoryDao dao = new InMemoryDao();
+            dao.rows = List.of(
+                    SubAgentDefinitionPO.builder()
+                            .agentKey("broken-config")
+                            .whenToUse("非法配置")
+                            .systemPrompt("sys")
+                            .allowedToolsJson(invalid)
+                            .status(1)
+                            .deleted(0)
+                            .build()
+            );
+            SubAgentDefinition def = new SubAgentDefinitionRepository(dao).listEnabled().get(0);
+
+            Assert.assertNotNull(invalid, def.getAllowedTools());
+            Assert.assertTrue(invalid, def.getAllowedTools().isEmpty());
+            Assert.assertFalse(invalid, def.allowsAllTools());
+        }
+    }
+
+    @Test
+    public void emptyAllowedToolsArePersistedAsExplicitEmptyJsonArray() {
+        InMemoryDao dao = new InMemoryDao();
+        SubAgentDefinitionRepository repository = new SubAgentDefinitionRepository(dao);
+
+        repository.insert(org.wwz.ai.domain.agent.runtime.subagent.SubAgentDefinitionUpsertCommand.builder()
+                .agentKey("locked-down")
+                .allowedTools(java.util.Set.of())
+                .build());
+
+        Assert.assertEquals("[]", dao.inserted.getAllowedToolsJson());
+    }
+
+    @Test
     public void loaderShouldRegisterRepositoryDefinitions() {
         InMemoryDao dao = new InMemoryDao();
         dao.rows = List.of(
@@ -114,6 +149,7 @@ public class SubAgentDefinitionRepositoryTest {
 
     private static final class InMemoryDao implements ISubAgentDefinitionDao {
         private List<SubAgentDefinitionPO> rows = List.of();
+        private SubAgentDefinitionPO inserted;
 
         @Override
         public List<SubAgentDefinitionPO> queryEnabled() {
@@ -143,6 +179,7 @@ public class SubAgentDefinitionRepositoryTest {
 
         @Override
         public int insert(SubAgentDefinitionPO po) {
+            inserted = po;
             return 1;
         }
 

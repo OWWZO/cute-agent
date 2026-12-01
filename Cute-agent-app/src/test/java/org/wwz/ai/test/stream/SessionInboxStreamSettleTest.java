@@ -8,6 +8,7 @@ import org.wwz.ai.domain.agent.runtime.cancel.ActiveAgentRunRegistry;
 import org.wwz.ai.domain.agent.runtime.printer.Printer;
 import org.wwz.ai.domain.agent.runtime.CuteRuntimeDependencies;
 import org.wwz.ai.domain.agent.runtime.inbox.SessionInboxPort;
+import org.wwz.ai.domain.agent.runtime.inbox.SessionInboxItem;
 import org.wwz.ai.domain.agent.runtime.subagent.BackgroundSubAgentExecutor;
 import org.wwz.ai.domain.agent.runtime.tasklist.SessionBackgroundTaskHub;
 import org.wwz.ai.domain.agent.runtime.tasklist.SessionNotificationHub;
@@ -23,7 +24,9 @@ public class SessionInboxStreamSettleTest {
     public void outstandingInboxKeepsParentStreamOpenForWakeFrame() {
         String sessionId = "sess-inbox-settle-" + System.nanoTime();
         SessionInboxPort inbox = Mockito.mock(SessionInboxPort.class);
-        Mockito.when(inbox.hasOutstanding(sessionId)).thenReturn(true);
+        Mockito.when(inbox.hasDeliverableKindExceptRun(
+                sessionId, SessionInboxItem.KIND_BACKGROUND_NOTIFICATION, "req-inbox-settle"))
+                .thenReturn(true);
         AgentContext parent = AgentContext.builder()
                 .sessionId(sessionId)
                 .requestId("req-inbox-settle")
@@ -47,7 +50,9 @@ public class SessionInboxStreamSettleTest {
     public void inboxProbeFailureFallsBackToMemoryOnlySettlement() {
         String sessionId = "sess-inbox-probe-failure-" + System.nanoTime();
         SessionInboxPort inbox = Mockito.mock(SessionInboxPort.class);
-        Mockito.when(inbox.hasOutstanding(sessionId)).thenThrow(new IllegalStateException("db down"));
+        Mockito.when(inbox.hasDeliverableKindExceptRun(
+                sessionId, SessionInboxItem.KIND_USER_MESSAGE, "req-inbox-probe-failure"))
+                .thenThrow(new IllegalStateException("db down"));
         AgentContext parent = AgentContext.builder()
                 .sessionId(sessionId)
                 .requestId("req-inbox-probe-failure")
@@ -64,7 +69,9 @@ public class SessionInboxStreamSettleTest {
     public void settlementClosesStreamWhenNoWakePathCanConsumeOutstandingInbox() throws Exception {
         String sessionId = "sess-inbox-no-wake-" + System.nanoTime();
         SessionInboxPort inbox = Mockito.mock(SessionInboxPort.class);
-        Mockito.when(inbox.hasOutstanding(sessionId)).thenReturn(true);
+        Mockito.when(inbox.hasDeliverableKindExceptRun(
+                sessionId, SessionInboxItem.KIND_USER_MESSAGE, "req-inbox-no-wake"))
+                .thenReturn(true);
         RecordingPrinter printer = new RecordingPrinter();
         AgentContext parent = AgentContext.builder()
                 .sessionId(sessionId)
@@ -82,12 +89,34 @@ public class SessionInboxStreamSettleTest {
                 "emitBackgroundSettlement",
                 AgentContext.class, String.class, String.class, String.class, String.class,
                 String.class, org.wwz.ai.domain.agent.runtime.subagent.SubAgentResult.class,
-                boolean.class, ActiveAgentRunRegistry.class, String.class, boolean.class);
+                boolean.class, ActiveAgentRunRegistry.class, String.class, String.class, boolean.class);
         emit.setAccessible(true);
-        emit.invoke(null, parent, null, null, null, null, null, null, true, runRegistry, null, true);
+        emit.invoke(null, parent, null, null, null, null, null, null, true, runRegistry, null, null, true);
 
         Assert.assertTrue(printer.messageTypes.contains("stream_settle"));
         Assert.assertFalse(runRegistry.find(parent.getRequestId()).isPresent());
+    }
+
+    @Test
+    public void claimedAckResidueDoesNotKeepSettledStreamOpen() {
+        String sessionId = "sess-inbox-ack-residue-" + System.nanoTime();
+        SessionInboxPort inbox = Mockito.mock(SessionInboxPort.class);
+        Mockito.when(inbox.hasDeliverableKindExceptRun(
+                sessionId, SessionInboxItem.KIND_USER_MESSAGE, "req-inbox-ack-residue"))
+                .thenReturn(false);
+        Mockito.when(inbox.hasDeliverableKindExceptRun(
+                sessionId, SessionInboxItem.KIND_BACKGROUND_NOTIFICATION, "req-inbox-ack-residue"))
+                .thenReturn(false);
+        AgentContext parent = AgentContext.builder()
+                .sessionId(sessionId)
+                .requestId("req-inbox-ack-residue")
+                .runtimeDependencies(CuteRuntimeDependencies.builder()
+                        .sessionInboxPort(inbox)
+                        .build())
+                .build();
+        parent.markTurnClosed();
+
+        Assert.assertTrue(BackgroundSubAgentExecutor.shouldSettleParentStream(parent));
     }
 
     private static final class RecordingPrinter implements Printer {

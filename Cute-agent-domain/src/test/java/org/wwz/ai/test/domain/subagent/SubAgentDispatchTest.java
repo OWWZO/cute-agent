@@ -86,6 +86,21 @@ public class SubAgentDispatchTest {
     }
 
     @Test
+    public void maxDepthKeepsManagementToolsButRemovesFurtherDispatch() {
+        ToolCollection parent = new ToolCollection();
+        parent.addTool(new StubTool("file_tool"));
+
+        SubAgentDefinition gp = new SubAgentRegistry().require(SubAgentRegistry.TYPE_GENERAL_PURPOSE);
+        ToolCollection child = SubAgentToolFilter.filter(
+                parent, gp, org.wwz.ai.domain.agent.runtime.subagent.SubAgentTreeLimits.MAX_DELEGATION_DEPTH);
+
+        Assert.assertFalse(child.getToolMap().containsKey(AgentDispatchTool.NAME));
+        Assert.assertTrue(child.getToolMap().containsKey("TaskStop"));
+        Assert.assertTrue(child.getToolMap().containsKey("AgentList"));
+        Assert.assertTrue(child.getToolMap().containsKey("SendMessage"));
+    }
+
+    @Test
     public void customWhitelistCannotRemoveManagementTools() {
         ToolCollection parent = new ToolCollection();
         parent.addTool(new StubTool("file_tool"));
@@ -129,6 +144,22 @@ public class SubAgentDispatchTest {
     }
 
     @Test
+    public void agentPromptSchemaShouldRequireWorkspaceDirectorySplit() {
+        AgentDispatchTool tool = new AgentDispatchTool();
+        @SuppressWarnings("unchecked")
+        Map<String, Object> params = (Map<String, Object>) tool.toParams().get("properties");
+        @SuppressWarnings("unchecked")
+        Map<String, Object> prompt = (Map<String, Object>) params.get("prompt");
+        String description = String.valueOf(prompt.get("description"));
+
+        Assert.assertTrue(description.contains("工作目录"));
+        Assert.assertTrue(description.contains("只读目录"));
+        Assert.assertTrue(description.contains("交付文件"));
+        Assert.assertTrue(description.contains("禁止事项"));
+        Assert.assertTrue(description.contains("互不重叠"));
+    }
+
+    @Test
     public void shouldFailWhenParentToolCollectionMissing() {
         SubAgentRegistry registry = new SubAgentRegistry();
         SubAgentRunner runner = new SubAgentRunner(registry);
@@ -148,6 +179,35 @@ public class SubAgentDispatchTest {
 
         Assert.assertEquals(SubAgentResult.STATUS_FAILED, result.getStatus());
         Assert.assertTrue(result.getErrorMsg().contains("工具池"));
+        Assert.assertFalse(result.isAgentCreated());
+        Assert.assertNull(result.getAgentId());
+    }
+
+    @Test
+    public void quotaRejectionDoesNotExposeCandidateIdentity() {
+        RuntimeBackgroundTaskRegistry tasks = new RuntimeBackgroundTaskRegistry();
+        for (int i = 1; i <= org.wwz.ai.domain.agent.runtime.subagent.SubAgentTreeLimits.MAX_DIRECT_CHILDREN; i++) {
+            Assert.assertTrue(tasks.reserveTreeAgent("session-quota", "session-quota", "child-" + i).allowed());
+        }
+        SubAgentRunner runner = new SubAgentRunner(new SubAgentRegistry());
+        AgentContext context = AgentContext.builder()
+                .requestId("req-quota")
+                .sessionId("session-quota")
+                .query("q")
+                .toolCollection(new ToolCollection())
+                .sessionControl(new SessionControl().withBackgroundTasks(tasks))
+                .build();
+
+        SubAgentResult result = runner.run(context, "第六个", "prompt",
+                SubAgentRegistry.TYPE_GENERAL_PURPOSE, null, null, "candidate-only");
+
+        Assert.assertEquals(SubAgentResult.STATUS_FAILED, result.getStatus());
+        Assert.assertEquals(SubAgentResult.ERROR_DIRECT_CHILD_LIMIT, result.getErrorCode());
+        Assert.assertTrue(result.isRetryable());
+        Assert.assertFalse(result.isAgentCreated());
+        Assert.assertFalse(result.isResumable());
+        Assert.assertNull(result.getAgentId());
+        Assert.assertNull(result.getChildSessionId());
     }
 
     @Test
@@ -169,6 +229,9 @@ public class SubAgentDispatchTest {
         Assert.assertTrue(((java.util.List<?>) params.get("required")).contains("prompt"));
         Assert.assertTrue(tool.getDescription(context).contains(SubAgentRegistry.TYPE_GENERAL_PURPOSE));
         Assert.assertTrue(tool.getDescription(context).contains("SendMessage"));
+        Assert.assertTrue(tool.getDescription(context).contains("同轮并行派发"));
+        Assert.assertTrue(tool.getDescription(context).contains("5 个直接子节点"));
+        Assert.assertTrue(tool.getDescription(context).contains("status=rejected"));
         Assert.assertFalse(((java.util.Map<?, ?>) params.get("properties")).containsKey("resume_agent_id"));
         Assert.assertTrue(tool.getDescription(context).contains("不要用本工具续跑"));
         Assert.assertTrue(String.valueOf(

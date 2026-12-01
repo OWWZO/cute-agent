@@ -131,6 +131,9 @@ public class PrepareAgentContextAssembly {
                 .sessionId(request.getSessionId())
                 .rootSessionId(request.getSessionId())
                 .userId(request.getUserId())
+                .triggerSource(StringUtils.defaultIfBlank(
+                        request.getTriggerSource(), ExecutionLedgerConstants.TRIGGER_SOURCE_USER))
+                .claimedInboxItems(request.getClaimedInboxItems())
                 .printer(printer)
                 .query(request.getQuery())
                 .task("")
@@ -286,6 +289,10 @@ public class PrepareAgentContextAssembly {
     private void failClosingTurnExhausted(RuntimeBackgroundTask task) {
         SubAgentResult result = SubAgentResult.builder()
                 .status(SubAgentResult.STATUS_FAILED)
+                .agentCreated(true)
+                .resumable(false)
+                .retryable(false)
+                .errorCode("CLOSING_TURN_LIMIT")
                 .agentId(task.getAgentId())
                 .agentType(task.getAgentType())
                 .childSessionId(task.getChildSessionId())

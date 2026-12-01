@@ -59,7 +59,7 @@ public final class PlanModePromptInjector {
     public static final String PLAN_MODE_EXIT = """
             <system-reminder>
             (%s) You have exited plan mode. You can now make edits, run tools, and implement.
-            Start with TodoWrite if the plan has multiple steps, then implement the approved plan.
+            If the existing todo list does not already reflect the approved plan, update it once with TodoWrite before implementation. Do not call TodoWrite repeatedly unless the task list changes.
             The approved plan text is in the previous ExitPlanMode tool result (## Approved Plan).
             </system-reminder>
             """.formatted(PLAN_MODE_EXIT_MARKER);
@@ -137,7 +137,8 @@ public final class PlanModePromptInjector {
     public static String buildApprovedPlanToolResult(String planContent, String planFilePath, String restoredMode) {
         StringBuilder sb = new StringBuilder();
         sb.append("User has approved your plan. You can now start coding.\n");
-        sb.append("Start with updating your todo list (TodoWrite) if applicable.\n");
+        sb.append("If the existing todo list does not already reflect the approved plan, update it once with TodoWrite before implementation.\n");
+        sb.append("Do not call TodoWrite repeatedly unless the task list changes.\n");
         sb.append("Restored mode=").append(StringUtils.defaultIfBlank(restoredMode, "default")).append(".\n");
         if (StringUtils.isNotBlank(planFilePath)) {
             // 只展示相对/虚拟路径；任何绝对路径（含 Windows 盘符与规范化 UNC）都视为敏感，统一脱敏。

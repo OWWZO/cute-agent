@@ -82,8 +82,9 @@ autobots:
     background:
       # 启动对账：把进程消亡（kill -9 / OOM / 滚动发布）留下的运行态孤儿收敛到终态
       #   dialogue_run.status=RUNNING / tool_invocation 仍 running / background_task 仍 running
-      # 多实例或滚动发布部署必须置 false——新实例的启动对账会把老实例在跑的任务判成孤儿
-      reconcile-on-start: true
+      # 已默认关闭：启动对账按 started_at 时间窗推断归属，会误杀本进程自己刚创建的活 run
+      #   （应用初始化期间 Web 端口已开放，用户请求可先于 ApplicationReadyEvent 创建 run）
+      reconcile-on-start: false
       # 宽限窗：只扫 started_at 早于「启动时刻 - 宽限窗」的行，容忍上一实例优雅退出拖尾
       reconcile-grace-ms: 60000
       reconcile-batch-size: 500
@@ -134,7 +135,8 @@ autobots:
       llm-enabled: true
       micro-enabled: false
       session-memory-enabled: false
-      threshold-percent: 0.50
+      # 所有模型统一按窗口的 40% 触发压缩（如 1M 窗口 → 400k）
+      threshold-percent: 0.40
       keep-min-tokens: 10000
       keep-min-text-messages: 5
       keep-max-tokens: 40000

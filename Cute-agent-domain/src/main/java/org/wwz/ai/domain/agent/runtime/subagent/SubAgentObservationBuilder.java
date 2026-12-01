@@ -26,10 +26,21 @@ public final class SubAgentObservationBuilder {
         body.put("tool", toolName);
         body.put("ok", result.isCompleted());
         body.put("status", result.getStatus());
-        body.put("agentId", result.getAgentId());
+        body.put("agentCreated", result.isAgentCreated());
+        body.put("resumable", result.isResumable());
+        body.put("retryable", result.isRetryable());
+        if (StringUtils.isNotBlank(result.getErrorCode())) {
+            body.put("errorCode", result.getErrorCode());
+        }
+        if (result.isAgentCreated() && StringUtils.isNotBlank(result.getAgentId())) {
+            body.put("agentId", result.getAgentId());
+        }
         body.put("agentType", result.getAgentType());
-        if (StringUtils.isNotBlank(result.getChildSessionId())) {
+        if (result.isAgentCreated() && StringUtils.isNotBlank(result.getChildSessionId())) {
             body.put("childSessionId", result.getChildSessionId());
+        }
+        if (result.isAgentCreated() && StringUtils.isNotBlank(result.getChildRequestId())) {
+            body.put("childRequestId", result.getChildRequestId());
         }
         body.put("description", result.getDescription());
         body.put("content", result.getContent());

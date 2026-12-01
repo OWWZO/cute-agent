@@ -8,7 +8,6 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * 会话级 Todo 任务列表。
@@ -18,7 +17,8 @@ import java.util.concurrent.ConcurrentHashMap;
 public class SessionTaskListStore {
 
     private final String listId;
-    private final Map<String, SessionTaskItem> tasks = new ConcurrentHashMap<>();
+    /** 不可变有序快照；读者要么看到旧列表，要么看到新列表，不会看到半更新状态。 */
+    private volatile List<SessionTaskItem> snapshot = List.of();
     private final TasklistPersistencePort persistence;
 
     public SessionTaskListStore(String listId) {
@@ -42,12 +42,15 @@ public class SessionTaskListStore {
         try {
             List<SessionTaskItem> loaded = persistence.loadTodos(listId);
             if (loaded != null) {
+                Map<String, SessionTaskItem> hydrated = new LinkedHashMap<>();
                 for (SessionTaskItem item : loaded) {
                     if (item == null || StringUtils.isBlank(item.getId())) {
                         continue;
                     }
-                    tasks.put(item.getId(), item);
+                    hydrated.put(item.getId(), item);
                 }
+                // 持久化实现可能用无序 Map 回读，hydrate 必须恢复稳定的 id 顺序。
+                snapshot = sortedById(new ArrayList<>(hydrated.values()));
             }
         } catch (Exception ignored) {
             // best-effort：hydrate 失败保持空列表
@@ -55,15 +58,19 @@ public class SessionTaskListStore {
     }
 
     public List<SessionTaskItem> list() {
-        List<SessionTaskItem> items = new ArrayList<>(tasks.values());
-        items.sort(Comparator.comparingInt(item -> {
+        return snapshot;
+    }
+
+    private static List<SessionTaskItem> sortedById(List<SessionTaskItem> items) {
+        List<SessionTaskItem> ordered = new ArrayList<>(items);
+        ordered.sort(Comparator.comparingInt(item -> {
             try {
                 return Integer.parseInt(item.getId());
             } catch (NumberFormatException e) {
                 return Integer.MAX_VALUE;
             }
         }));
-        return items;
+        return List.copyOf(ordered);
     }
 
     /**
@@ -108,19 +115,13 @@ public class SessionTaskListStore {
                     .build());
         }
 
-        tasks.clear();
-        for (SessionTaskItem item : newItems) {
-            tasks.put(item.getId(), item);
+        List<SessionTaskItem> newSnapshot = sortedById(newItems);
+        if (!persistReplace(newSnapshot)) {
+            // 持久化失败：共享快照从未改动，读者继续看到旧列表，无需回滚。
+            return new ReplaceResult(oldSnapshot, false);
         }
-        boolean persisted = persistReplace(list());
-        if (!persisted) {
-            // 数据库事务已回滚，内存必须一起回滚；否则刷新页面会退回上一版，看起来像「保存了又没保存」。
-            tasks.clear();
-            for (SessionTaskItem item : oldSnapshot) {
-                tasks.put(item.getId(), item);
-            }
-        }
-        return new ReplaceResult(oldSnapshot, persisted);
+        snapshot = newSnapshot;
+        return new ReplaceResult(oldSnapshot, true);
     }
 
     public List<Map<String, Object>> toClientTaskList() {

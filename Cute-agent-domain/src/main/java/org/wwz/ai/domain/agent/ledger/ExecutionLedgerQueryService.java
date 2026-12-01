@@ -4,6 +4,7 @@ import org.wwz.ai.domain.agent.ledger.model.ConversationSessionCursor;
 import org.wwz.ai.domain.agent.ledger.model.ConversationSessionPage;
 import org.wwz.ai.domain.agent.ledger.model.DialogueRunView;
 import org.wwz.ai.domain.agent.ledger.model.DialogueSessionView;
+import org.wwz.ai.domain.agent.ledger.model.LatestRunSnapshot;
 import org.wwz.ai.domain.agent.ledger.model.ExecutionRunDetail;
 import org.wwz.ai.domain.agent.ledger.model.RunCursor;
 import org.wwz.ai.domain.agent.ledger.model.ToolInvocationView;
@@ -160,4 +161,22 @@ public interface ExecutionLedgerQueryService {
 
     /** 归属校验通过后返回会话树；非 owner 返回空列表。 */
     List<DialogueSessionView> querySessionTree(String userId, String sessionId, int limit);
+
+    /**
+     * 给会话树节点补一层“显示状态”：优先取该会话最新一轮 run 的真实状态，
+     * 避免会话级 status 被旧的 STOPPED 污染后，树节点长期显示已停止。
+     */
+    Map<String, Integer> queryLatestRunStatusBySessionIds(List<String> sessionIds);
+
+    /** 给会话树节点补充最近一轮 run 的错误码，用于把 SERVER_RESTART 等终态原因显示清楚。 */
+    Map<String, String> queryLatestRunErrorCodeBySessionIds(List<String> sessionIds);
+
+    /** 给会话树节点补充最近一次 LLM 调用的失败阶段。 */
+    Map<String, String> queryLatestFailureStageBySessionIds(List<String> sessionIds);
+
+    /**
+     * 一次批量读取会话树节点所需的最新 run 快照。
+     * <p>状态、错误码和失败阶段必须来自同一批 run 结果，调用方不要分别再查一次。</p>
+     */
+    Map<String, LatestRunSnapshot> queryLatestRunSnapshots(List<String> sessionIds);
 }

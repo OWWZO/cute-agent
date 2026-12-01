@@ -29,6 +29,9 @@ public class DialogueRunStartRecord {
 
     private String entryAgent;
 
+    /** 本次 run 的触发来源；后台唤醒轮用于稳定派生 runKind。 */
+    private String triggerSource;
+
     /** 原始用户输入，可能含 PII / 密钥，禁止进入 toString。 */
     @ToString.Exclude
     private String queryText;

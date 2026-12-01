@@ -21,6 +21,8 @@ import org.wwz.ai.domain.agent.ledger.IExecutionLedgerWriteRepository;
 import org.wwz.ai.domain.agent.ledger.entity.DialogueSession;
 import org.wwz.ai.domain.agent.runtime.cancel.ActiveAgentRunRegistry;
 import org.wwz.ai.domain.agent.runtime.command.AgentExecutionCommand;
+import org.wwz.ai.domain.agent.runtime.inbox.SessionInboxItem;
+import org.wwz.ai.domain.agent.runtime.inbox.SessionInboxPort;
 import org.wwz.ai.domain.agent.runtime.tasklist.RuntimeBackgroundTask;
 import org.wwz.ai.domain.agent.runtime.tasklist.SessionBackgroundTaskHub;
 import org.wwz.ai.domain.agent.runtime.tasklist.SessionNotificationHub;
@@ -197,6 +199,112 @@ public class BackgroundTaskAutoContinuationSettlementTest {
         Assert.assertTrue(accepted);
         Assert.assertEquals(0, settleCount.get());
         Assert.assertTrue(activeRuns.findBySessionId(sessionId).isEmpty());
+    }
+
+    @Test
+    public void wakeClaimsInboxBeforeDispatchAndCarriesClaimedItems() {
+        String sessionId = "session-wake-claim";
+        SessionInboxPort inbox = Mockito.mock(SessionInboxPort.class);
+        SessionInboxItem item = SessionInboxItem.builder()
+                .id(42L)
+                .sessionId(sessionId)
+                .kind(SessionInboxItem.KIND_BACKGROUND_NOTIFICATION)
+                .state(SessionInboxItem.STATE_CLAIMED)
+                .build();
+        Mockito.when(inbox.claimPending(
+                Mockito.eq(sessionId), Mockito.anyString(),
+                Mockito.eq(SessionInboxItem.KIND_BACKGROUND_NOTIFICATION), Mockito.eq(100)))
+                .thenReturn(List.of(item));
+
+        ActiveAgentRunRegistry activeRuns = new ActiveAgentRunRegistry();
+        SessionProjectionRegistry projections = new SessionProjectionRegistry();
+        IExecutionLedgerReadRepository readRepository = Mockito.mock(IExecutionLedgerReadRepository.class);
+        Mockito.when(readRepository.querySessionEntity(sessionId))
+                .thenReturn(DialogueSession.builder().sessionId(sessionId).userId("user-1").build());
+        AtomicReference<AgentExecutionCommand> dispatched = new AtomicReference<>();
+
+        CuteConfig config = new CuteConfig();
+        config.setBackgroundAutoContinuation(true);
+        BackgroundTaskAutoContinuationApplicationService continuation =
+                new BackgroundTaskAutoContinuationApplicationService(
+                        readRepository,
+                        (request, stream) -> dispatched.set(request),
+                        activeRuns,
+                        (ignoredSessionId, ignoredFrame) -> {
+                        },
+                        new AgentRunLaunchGate(0),
+                        new SessionEventClock(
+                                readRepository,
+                                Mockito.mock(IExecutionLedgerWriteRepository.class)),
+                        projections,
+                        config);
+        ReflectionTestUtils.setField(continuation, "handlerMap", Collections.emptyMap());
+        ReflectionTestUtils.setField(continuation, "dispatchExecutor", (Executor) Runnable::run);
+        ReflectionTestUtils.setField(continuation, "agentTimelineFrameEnricher",
+                Mockito.mock(AgentTimelineFrameEnricher.class));
+        ReflectionTestUtils.setField(continuation, "sessionInboxPort", inbox);
+
+        Assert.assertTrue(continuation.dispatchWake(
+                sessionId, null, "background_task", null, ignored -> {
+                }));
+        Assert.assertNotNull(dispatched.get());
+        Assert.assertEquals(List.of(item), dispatched.get().getClaimedInboxItems());
+        Mockito.verify(inbox, Mockito.times(2)).claimPending(
+                Mockito.eq(sessionId), Mockito.anyString(), Mockito.anyString(), Mockito.eq(100));
+    }
+
+    @Test
+    public void wakeClaimUsesSameRequestIdAsRun() {
+        String sessionId = "session-wake-claim-id";
+        SessionInboxPort inbox = Mockito.mock(SessionInboxPort.class);
+        SessionInboxItem item = SessionInboxItem.builder()
+                .id(43L)
+                .sessionId(sessionId)
+                .kind(SessionInboxItem.KIND_BACKGROUND_NOTIFICATION)
+                .state(SessionInboxItem.STATE_CLAIMED)
+                .build();
+        Mockito.when(inbox.claimPending(
+                Mockito.eq(sessionId), Mockito.anyString(),
+                Mockito.eq(SessionInboxItem.KIND_BACKGROUND_NOTIFICATION), Mockito.eq(100)))
+                .thenReturn(List.of(item));
+
+        ActiveAgentRunRegistry activeRuns = new ActiveAgentRunRegistry();
+        SessionProjectionRegistry projections = new SessionProjectionRegistry();
+        IExecutionLedgerReadRepository readRepository = Mockito.mock(IExecutionLedgerReadRepository.class);
+        Mockito.when(readRepository.querySessionEntity(sessionId))
+                .thenReturn(DialogueSession.builder().sessionId(sessionId).userId("user-1").build());
+        AtomicReference<AgentExecutionCommand> dispatched = new AtomicReference<>();
+
+        CuteConfig config = new CuteConfig();
+        config.setBackgroundAutoContinuation(true);
+        BackgroundTaskAutoContinuationApplicationService continuation =
+                new BackgroundTaskAutoContinuationApplicationService(
+                        readRepository,
+                        (request, stream) -> dispatched.set(request),
+                        activeRuns,
+                        (ignoredSessionId, ignoredFrame) -> {
+                        },
+                        new AgentRunLaunchGate(0),
+                        new SessionEventClock(
+                                readRepository,
+                                Mockito.mock(IExecutionLedgerWriteRepository.class)),
+                        projections,
+                        config);
+        ReflectionTestUtils.setField(continuation, "handlerMap", Collections.emptyMap());
+        ReflectionTestUtils.setField(continuation, "dispatchExecutor", (Executor) Runnable::run);
+        ReflectionTestUtils.setField(continuation, "agentTimelineFrameEnricher",
+                Mockito.mock(AgentTimelineFrameEnricher.class));
+        ReflectionTestUtils.setField(continuation, "sessionInboxPort", inbox);
+
+        Assert.assertTrue(continuation.dispatchWake(
+                sessionId, null, "background_task", null, ignored -> {
+                }));
+        Assert.assertNotNull(dispatched.get());
+        String runId = dispatched.get().getRequestId();
+        Assert.assertEquals(SessionInboxItem.STATE_CLAIMED, item.getState());
+        Mockito.verify(inbox).claimPending(
+                Mockito.eq(sessionId), Mockito.eq(runId),
+                Mockito.eq(SessionInboxItem.KIND_BACKGROUND_NOTIFICATION), Mockito.eq(100));
     }
 
     @Test

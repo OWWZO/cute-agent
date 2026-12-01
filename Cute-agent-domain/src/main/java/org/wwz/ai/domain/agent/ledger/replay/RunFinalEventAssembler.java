@@ -82,6 +82,9 @@ final class RunFinalEventAssembler {
         resultMap.put("messageId", summaryMessageId(run));
         resultMap.put("messageTime", messageTime(run));
         resultMap.put("messageType", "result");
+        resultMap.put("semanticRole", "ASSISTANT_FINAL");
+        resultMap.put("visibility", "USER_VISIBLE");
+        resultMap.put("conclusionEligible", Boolean.TRUE);
         resultMap.put("isFinal", true);
         resultMap.put("finish", run.getStatus() != null
                 && run.getStatus() != ExecutionLedgerConstants.STATUS_RUNNING);

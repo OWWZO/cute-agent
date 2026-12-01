@@ -29,6 +29,12 @@ public interface SessionInboxPort {
      */
     int releaseClaims(String sessionId, String runId);
 
+    /** 按 id 释放本次 run 尚未投递的 claim；已经 ACK 的行不会回到 PENDING。 */
+    int releaseClaims(String sessionId, String runId, Collection<Long> itemIds);
+
+    /** 查询除当前 run 自己持有的过期 claim 外，是否还有可投递消息。 */
+    boolean hasDeliverableKindExceptRun(String sessionId, String kind, String runId);
+
     /**
      * 用户 Stop 后冻结用户消息，不自动开新 Run。
      */

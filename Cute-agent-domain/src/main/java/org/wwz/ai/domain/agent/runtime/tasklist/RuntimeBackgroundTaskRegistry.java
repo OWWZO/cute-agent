@@ -212,6 +212,27 @@ public class RuntimeBackgroundTaskRegistry {
         }
     }
 
+    /** 创建前失败时撤销本次预占；真实 Agent 进入创建生命周期后只能调用 releaseTreeAgent。 */
+    public synchronized void rollbackTreeAgent(String rootSessionId,
+                                                String parentAgentId,
+                                                String agentId) {
+        String root = StringUtils.trimToNull(rootSessionId);
+        String parent = StringUtils.trimToNull(parentAgentId);
+        String agent = StringUtils.trimToNull(agentId);
+        if (root == null || parent == null || agent == null) {
+            return;
+        }
+        Set<String> alive = aliveTreeAgents.get(root);
+        if (alive != null) {
+            alive.remove(agent);
+        }
+        Set<String> known = knownTreeAgents.get(root);
+        if (known != null) {
+            known.remove(agent);
+        }
+        rollbackDirectChild(agent, parent, null);
+    }
+
     private boolean isActiveTreeChild(String root, String agent) {
         Set<String> alive = aliveTreeAgents.get(root);
         return alive != null && alive.contains(agent);
@@ -359,6 +380,23 @@ public class RuntimeBackgroundTaskRegistry {
         }
         // 跨 run：内存未命中时回源 DB，并并入本进程 registry
         return loadFromPersistence(id);
+    }
+
+    /** 删除创建前失败的后台任务，避免候选 agentId 留在任务目录中被 SendMessage 解析。 */
+    public Optional<RuntimeBackgroundTask> remove(String taskId) {
+        RuntimeBackgroundTask removed;
+        synchronized (this) {
+            removed = tasks.remove(StringUtils.trimToEmpty(taskId));
+            if (removed == null) {
+                return Optional.empty();
+            }
+            registrationOrder.remove(removed.getId());
+            releaseTreeSlotLocked(removed);
+        }
+        if (persistence != null) {
+            persistence.deleteBackgroundTask(sessionId, removed.getId());
+        }
+        return Optional.of(removed);
     }
 
     /**

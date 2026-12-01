@@ -9,6 +9,7 @@
         <result column="session_id" property="sessionId"/>
         <result column="user_id" property="userId"/>
         <result column="entry_agent" property="entryAgent"/>
+        <result column="trigger_source" property="triggerSource"/>
         <result column="status" property="status"/>
         <result column="query_text" property="queryText"/>
         <result column="final_summary_text" property="finalSummaryText"/>
@@ -35,6 +36,7 @@
         <result column="session_id" property="sessionId"/>
         <result column="user_id" property="userId"/>
         <result column="entry_agent" property="entryAgent"/>
+        <result column="trigger_source" property="triggerSource"/>
         <result column="status" property="status"/>
         <result column="query_text" property="queryText"/>
         <result column="final_summary_text" property="finalSummaryText"/>
@@ -54,7 +56,7 @@
     </resultMap>
 
     <sql id="dialogueRunColumns">
-        id, run_uid, request_id, session_id, user_id, entry_agent, status, query_text, final_summary_text,
+        id, run_uid, request_id, session_id, user_id, entry_agent, trigger_source, status, query_text, final_summary_text,
         llm_call_count, tool_call_count, artifact_count,
         prompt_tokens_total, completion_tokens_total, total_tokens_total,
         error_code, error_msg, started_at, finished_at, duration_ms,
@@ -62,14 +64,14 @@
     </sql>
 
     <sql id="dialogueRunViewColumns">
-        id, run_uid, request_id, session_id, user_id, entry_agent, status, query_text, final_summary_text,
+        id, run_uid, request_id, session_id, user_id, entry_agent, trigger_source, status, query_text, final_summary_text,
         llm_call_count, tool_call_count, artifact_count,
         prompt_tokens_total, completion_tokens_total, total_tokens_total,
         error_code, error_msg, started_at, finished_at, duration_ms, create_time
     </sql>
 
     <sql id="dialogueRunSummaryViewColumns">
-        id, run_uid, request_id, session_id, user_id, entry_agent, status,
+        id, run_uid, request_id, session_id, user_id, entry_agent, trigger_source, status,
         LEFT(query_text, 241) AS query_text,
         final_summary_text,
         llm_call_count, tool_call_count, artifact_count,
@@ -78,13 +80,13 @@
 
     <insert id="insertRun" parameterType="org.wwz.ai.domain.agent.ledger.entity.DialogueRun" useGeneratedKeys="true" keyProperty="id">
         INSERT INTO ai_agent_dialogue_run (
-            run_uid, request_id, session_id, user_id, entry_agent, status, query_text, final_summary_text,
+            run_uid, request_id, session_id, user_id, entry_agent, trigger_source, status, query_text, final_summary_text,
             llm_call_count, tool_call_count, artifact_count,
             prompt_tokens_total, completion_tokens_total, total_tokens_total,
             error_code, error_msg, started_at, finished_at, duration_ms,
             create_time, update_time, deleted
         ) VALUES (
-            #{runUid}, #{requestId}, #{sessionId}, #{userId}, #{entryAgent}, #{status}, #{queryText}, #{finalSummaryText},
+            #{runUid}, #{requestId}, #{sessionId}, #{userId}, #{entryAgent}, #{triggerSource}, #{status}, #{queryText}, #{finalSummaryText},
             #{llmCallCount}, #{toolCallCount}, #{artifactCount},
             #{promptTokensTotal}, #{completionTokensTotal}, #{totalTokensTotal},
             #{errorCode}, #{errorMsg}, #{startedAt}, #{finishedAt}, #{durationMs},
@@ -149,6 +151,25 @@
           AND deleted = 0
         ORDER BY create_time DESC, id DESC
         LIMIT #{limit}
+    </select>
+
+    <select id="queryLatestBySessionIds" resultMap="DialogueRunViewMap">
+        SELECT <include refid="dialogueRunViewColumns"/>
+        FROM ai_agent_dialogue_run r
+        WHERE r.deleted = 0
+          AND r.session_id IN
+          <foreach collection="sessionIds" item="sessionId" open="(" separator="," close=")">
+              #{sessionId}
+          </foreach>
+          AND NOT EXISTS (
+              SELECT 1
+              FROM ai_agent_dialogue_run newer
+              WHERE newer.deleted = 0
+                AND newer.session_id = r.session_id
+                AND (newer.create_time &gt; r.create_time
+                     OR (newer.create_time = r.create_time AND newer.id &gt; r.id))
+          )
+        ORDER BY r.session_id ASC, r.create_time DESC, r.id DESC
     </select>
 
     <select id="queryBySessionId" resultMap="DialogueRunViewMap">
