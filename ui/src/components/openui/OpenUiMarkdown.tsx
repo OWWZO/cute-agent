@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ActionEvent, ParseResult } from '@openuidev/react-lang';
 
 import MarkdownRenderer from '@/components/ActionPanel/MarkdownRenderer';
@@ -92,6 +92,8 @@ export function OpenUiMarkdown({
  */
 const repairedCache = new Map<string, string>();
 const REPAIRED_CACHE_LIMIT = 50;
+const safeProgramCache = new Map<string, string>();
+const SAFE_PROGRAM_CACHE_LIMIT = 50;
 
 function rememberRepair(source: string, repaired: string) {
   if (repairedCache.size >= REPAIRED_CACHE_LIMIT) {
@@ -99,6 +101,18 @@ function rememberRepair(source: string, repaired: string) {
     if (oldest !== undefined) repairedCache.delete(oldest);
   }
   repairedCache.set(source, repaired);
+}
+
+function rememberSafeProgram(identity: string, program: string) {
+  if (!identity || !program.trim()) {
+    return;
+  }
+  if (safeProgramCache.size >= SAFE_PROGRAM_CACHE_LIMIT) {
+    const oldest = safeProgramCache.keys().next().value;
+    if (oldest !== undefined) safeProgramCache.delete(oldest);
+  }
+  safeProgramCache.delete(identity);
+  safeProgramCache.set(identity, program);
 }
 
 type RepairState = 'idle' | 'running' | 'failed';
@@ -126,22 +140,22 @@ function OpenUiSegment({
   const [state, setState] = useState<RepairState>('idle');
   const attemptedRef = useRef(false);
   const lastRenderedProgramRef = useRef<string | null>(null);
-  const lastStreamingProgramRef = useRef<string | null>(null);
   const renderedProgramRef = useRef('');
   const previousTextRef = useRef(text);
-  const identityRef = useRef(`${sessionId ?? ''}\0${messageId ?? ''}`);
+  const identityRef = useRef(
+    sessionId || messageId ? `${sessionId ?? ''}\0${messageId ?? ''}` : ''
+  );
 
   // 同一组件被下一条消息复用时清掉旧消息的冻结帧；流式追加则保留。
-  const identity = `${sessionId ?? ''}\0${messageId ?? ''}`;
+  const identity =
+    sessionId || messageId ? `${sessionId ?? ''}\0${messageId ?? ''}` : '';
   if (identityRef.current !== identity) {
     identityRef.current = identity;
     lastRenderedProgramRef.current = null;
-    lastStreamingProgramRef.current = null;
   }
   if (text !== previousTextRef.current) {
     if (!text.startsWith(previousTextRef.current)) {
       lastRenderedProgramRef.current = null;
-      lastStreamingProgramRef.current = null;
     }
     previousTextRef.current = text;
   }
@@ -173,28 +187,42 @@ function OpenUiSegment({
   );
   const repaired =
     selectRepairForSource(text, repairResult) ?? repairedCache.get(text) ?? null;
+  const cachedSafeProgram = safeProgramCache.get(identity) ?? null;
 
-  const invalid = useMemo(
-    () => (streaming ? false : !isRenderableProgram(repaired ?? program)),
-    [program, repaired, streaming]
+  const diagnosis = useMemo(
+    () => diagnoseProgram(repaired ?? program),
+    [program, repaired]
   );
+  const invalid = !diagnosis.renderable;
+  const currentStreamingFrameSafe =
+    diagnosis.hasRoot &&
+    diagnosis.errors.length === 0 &&
+    diagnosis.unresolved.length === 0 &&
+    diagnosis.orphaned.length === 0;
 
   const display = resolveOpenUiDisplay({
     program,
     repaired,
     streaming,
     invalid,
-    lastRendered: lastRenderedProgramRef.current ?? lastStreamingProgramRef.current
+    lastRendered:
+      lastRenderedProgramRef.current ??
+      cachedSafeProgram,
+    currentSafe: currentStreamingFrameSafe
   });
   renderedProgramRef.current = display?.text ?? program;
 
-  useLayoutEffect(() => {
-    if (streaming) lastStreamingProgramRef.current = program;
-  }, [program, streaming]);
-
   const handleParseResult = useCallback((result: ParseResult | null) => {
-    if (result?.root) {
+    const meta = result?.meta;
+    if (
+      result?.root &&
+      meta &&
+      meta.errors.length === 0 &&
+      meta.unresolved.length === 0 &&
+      meta.orphaned.length === 0
+    ) {
       lastRenderedProgramRef.current = renderedProgramRef.current;
+      rememberSafeProgram(identityRef.current, renderedProgramRef.current);
     }
   }, []);
 

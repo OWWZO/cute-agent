@@ -19,7 +19,7 @@ import type { CollaborationMode } from "@/utils/agentMode";
 import AgentBrowserChip from "./AgentBrowserChip";
 import BrowserRelayChip from "./BrowserRelayChip";
 import { shouldShowPlanToggle } from "./composerMode";
-import ContextRing, { type ContextUsageView } from "./ContextRing";
+import ContextMeter, { type ContextMeterView } from "./ContextMeter";
 import ModelPicker from "./ModelPicker";
 import SubAgentsChip from "./SubAgentsChip";
 import ThinkingToggle, { type ThinkingEffort } from "./ThinkingToggle";
@@ -41,7 +41,7 @@ export type ComposerFooterProps = {
   models: CatalogModelRecord[];
   selectedModel: string;
   onModelChange: (modelId: string) => void;
-  contextUsage: ContextUsageView | null;
+  contextUsage: ContextMeterView | null;
   contextWindow?: number | null;
   canSubmit: boolean;
   hasInject: boolean;
@@ -226,7 +226,7 @@ export default function ComposerFooter({
       </PromptInputTools>
 
       <PromptInputTools className="cute-composer-tools cute-composer-tools-right ml-auto shrink-0 items-center gap-1.5 self-end">
-        <ContextRing usage={contextUsage} contextWindow={contextWindow} />
+        <ContextMeter usage={contextUsage} contextWindow={contextWindow} />
         {busy && onStop ? (
           <Tooltip>
             <TooltipTrigger asChild>

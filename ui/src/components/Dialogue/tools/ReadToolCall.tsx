@@ -3,6 +3,7 @@ import { SearchIcon } from "lucide-react";
 import { pathBreadcrumb } from "@/lib/codeViewerSource";
 import { ToolRow, type ToolRowStackPosition } from "./ToolRow";
 import { ToolFileChip } from "./ToolFileChip";
+import { ToolOutputBlock } from "./ToolOutputBlock";
 import { ToolArgStreamCard } from "./ToolArgStreamCard";
 import { ReadInlineContent } from "./ReadInlineContent";
 import { extractToolFilePath, toolLabel, toolSummary } from "./toolMeta";
@@ -12,6 +13,7 @@ import {
   resolveTaskToolStatus,
   resolveToolKey,
 } from "./toolTaskAdapter";
+import { resolveTaskResultMap, resolveTaskToolResult } from "@/utils/chat/toolCalls";
 import { isToolArgStreaming, shouldShowToolArgStream } from "./toolStreamPreview";
 import { useToolCardOpen } from "./useToolCardOpen";
 import {
@@ -63,6 +65,16 @@ export const ReadToolCall = memo(function ReadToolCall({
     () => (showArgStream || status === "error" ? null : extractReadSnippet(tool)),
     [showArgStream, status, tool, arg]
   );
+  const readError = useMemo(() => {
+    const resultMap = resolveTaskResultMap(tool) as Record<string, unknown>;
+    const result = resolveTaskToolResult(tool);
+    return (
+      (typeof resultMap.errorMsg === "string" && resultMap.errorMsg.trim()) ||
+      (typeof resultMap.error_message === "string" && resultMap.error_message.trim()) ||
+      (typeof result?.toolResult === "string" && result.toolResult.trim()) ||
+      ""
+    );
+  }, [tool]);
   const notice = useMemo(
     () =>
       showArgStream || status === "error" || snippet
@@ -71,6 +83,8 @@ export const ReadToolCall = memo(function ReadToolCall({
     [showArgStream, status, snippet, tool]
   );
   const [open, setOpen] = useToolCardOpen(resolveToolKey(tool), false);
+  const errorBody =
+    status === "error" ? readError || "工具执行失败，未返回错误详情" : "";
 
   if (showArgStream) {
     return (
@@ -117,9 +131,10 @@ export const ReadToolCall = memo(function ReadToolCall({
         ) : undefined
       }
       open={open}
-      expandable={Boolean(snippet || notice)}
+      expandable={Boolean(snippet || notice || errorBody)}
       stacked={stackPosition !== "single"}
       stackPosition={stackPosition}
+      statusTitle={status === "error" ? readError : undefined}
       onToggle={() => setOpen((value) => !value)}
     >
       {snippet ? (
@@ -136,6 +151,8 @@ export const ReadToolCall = memo(function ReadToolCall({
             {notice}
           </div>
         </div>
+      ) : errorBody ? (
+        <ToolOutputBlock errorText={errorBody} />
       ) : null}
     </ToolRow>
   );

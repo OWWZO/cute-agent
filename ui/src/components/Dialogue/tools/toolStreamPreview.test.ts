@@ -50,6 +50,17 @@ describe("toolStreamPreview", () => {
     ).toBe(false);
   });
 
+  it("终态后即使还标着 argsStreaming 也不再闪光标", () => {
+    for (const status of ["cancelled", "timeout", "stopped", "failed"]) {
+      expect(
+        isToolArgStreaming({
+          messageType: "tool_call",
+          resultMap: { status, argsStreaming: true },
+        } as CHAT.Task)
+      ).toBe(false);
+    }
+  });
+
   it("streams write content from incomplete JSON", () => {
     const raw =
       '{"path":"demo.py","content":"print(1)\\nprint(2)\\nfor i in range(3):\\n    print(i';

@@ -305,6 +305,7 @@ const FileList: React.FC<{
       mimeType={fileItem.mimeType || fileItem.type}
       downloadUrl={downloadUrl || fileItem.url}
       missingReason={missingReason}
+      artifactFiles={fileList}
       forceSource={forceSource}
       embedded={embedded}
     />

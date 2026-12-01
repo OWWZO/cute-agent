@@ -38,8 +38,8 @@ function agentTab(): WorkspaceTab {
 
 function directoryTab(): WorkspaceTab {
   return {
-    kind: "agent-directory",
-    key: "agent-directory"
+    kind: "session-tree",
+    key: "session-tree"
   } as unknown as WorkspaceTab;
 }
 
@@ -110,14 +110,14 @@ describe("resolveWorkspaceTabDisplay", () => {
     expect(display.hint).toBe("general-purpose");
   });
 
-  it("目录 tab：ListTree 图标 + 固定标题", () => {
+  it("会话树 tab：ListTree 图标 + 固定标题", () => {
     const display = resolveWorkspaceTabDisplay(directoryTab());
-    expect(display.title).toBe("子智能体目录");
+    expect(display.title).toBe("会话树");
     expect(display.icon).toEqual({
       kind: "glyph",
       glyph: "list-tree"
     });
-    expect(display.typeHint).toBe("目录");
+    expect(display.typeHint).toBe("会话树");
   });
 
   it("任务预览 tab：activity 图标 + 类型词「任务」，工具名进 hint", () => {

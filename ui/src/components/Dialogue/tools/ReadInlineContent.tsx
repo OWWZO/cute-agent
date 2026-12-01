@@ -1,16 +1,12 @@
-import { memo, useEffect, useMemo, useState } from "react";
+import { memo, useMemo } from "react";
 import { Maximize2 } from "lucide-react";
-import type { BundledLanguage, ThemedToken } from "shiki";
+import type { BundledLanguage } from "shiki";
 import { useCodePreviewWrap } from "@/hooks/useCodePreviewWrap";
 import { useIsDarkTheme } from "@/hooks/useIsDarkTheme";
 import { DEFAULT_CODE_PREVIEW_SETTINGS } from "@/lib/codePreviewSettings";
 import { resolveCodeLanguage } from "@/lib/filePreview/language";
-import { tokenStyle, tokenizeCode } from "@/lib/shikiTokens";
-import { shouldTokenizeCode } from "../markdown/codeHighlightPolicy";
 import { LightweightDiffPreview } from "./LightweightDiffPreview";
-
-/** 与内联 diff 同一条阈值：超过就不高亮，避免展开时卡住主线程。 */
-const MAX_HIGHLIGHT_CHARS = 120_000;
+import { renderTokenizedLine, useTokenizedCodeLines } from "./useTokenizedCodeLines";
 
 type ReadInlineContentProps = {
   /** read 结果里的正文（后端已按 start_line / line_count 截好） */
@@ -40,36 +36,13 @@ export const ReadInlineContent = memo(function ReadInlineContent({
 }: ReadInlineContentProps) {
   const isDark = useIsDarkTheme();
   const [wrapLongLines] = useCodePreviewWrap();
-  const [tokens, setTokens] = useState<ThemedToken[][] | null>(null);
 
   const code = useMemo(() => content.replace(/\r\n/g, "\n").replace(/\n$/, ""), [content]);
   const language = useMemo(
     () => resolveCodeLanguage(path) as BundledLanguage,
     [path]
   );
-
-  useEffect(() => {
-    let alive = true;
-    setTokens(null);
-
-    if (!shouldTokenizeCode(code, streaming) || code.length > MAX_HIGHLIGHT_CHARS) {
-      return () => {
-        alive = false;
-      };
-    }
-
-    tokenizeCode(code, language, isDark)
-      .then((tokenized) => {
-        if (alive) setTokens(tokenized.tokens);
-      })
-      .catch(() => {
-        if (alive) setTokens(null);
-      });
-
-    return () => {
-      alive = false;
-    };
-  }, [code, language, isDark, streaming]);
+  const tokens = useTokenizedCodeLines(code, language, isDark, streaming);
 
   return (
     <div className="kimi-inline-diff-shell">
@@ -96,17 +69,9 @@ export const ReadInlineContent = memo(function ReadInlineContent({
           wrapLongLines={wrapLongLines}
           fontSizePx={DEFAULT_CODE_PREVIEW_SETTINGS.fontSizePx}
           className="is-read"
-          renderLineContent={(parts, index) => {
-            const lineTokens = tokens?.[index];
-            if (!lineTokens || lineTokens.length === 0) {
-              return parts.content || " ";
-            }
-            return lineTokens.map((token, tokenIndex) => (
-              <span key={tokenIndex} style={tokenStyle(token)}>
-                {token.content}
-              </span>
-            ));
-          }}
+          renderLineContent={(parts, index) =>
+            renderTokenizedLine(parts, tokens, index)
+          }
         />
       </div>
     </div>

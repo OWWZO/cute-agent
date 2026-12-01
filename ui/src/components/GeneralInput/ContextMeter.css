@@ -1,0 +1,212 @@
+/* ══ Context meter ════════════════════════════════════════
+   Component skin layered below Tailwind utilities. Bencho's
+   design tokens are mapped locally to this project's semantic
+   variables so nothing leaks into the global theme. */
+@layer components {
+  .ctx-shell,
+  .ctx {
+    --fill-on: var(--chat-text);
+    --fill-slab: var(--chat-surface);
+    --pane-edge: var(--chat-border);
+    --signal: var(--color-action);
+    --ctx-empty: color-mix(in srgb, var(--fill-on) 8%, var(--fill-slab));
+    --k-chat: var(--color-action);
+    --k-tools: var(--color-success);
+    --k-sys: var(--color-warning);
+    --k-other: var(--chat-text-muted);
+  }
+
+  .ctx-shell {
+    display: inline-flex;
+    width: 64px;
+    height: 32px;
+    align-items: center;
+    justify-content: center;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  .ctx {
+    position: relative;
+    width: 309px;
+    box-sizing: border-box;
+    padding: 16px;
+    border: 1px solid var(--pane-edge);
+    border-radius: 20px;
+    background: var(--fill-slab);
+    color: var(--fill-on);
+    font-family: var(--font-ui);
+    box-shadow: var(--shadow-lg);
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  .ctx[data-hot] .ctx-seg[data-kind] {
+    opacity: 0.28;
+  }
+
+  .ctx[data-hot="chat"] .ctx-seg[data-kind="chat"],
+  .ctx[data-hot="tools"] .ctx-seg[data-kind="tools"],
+  .ctx[data-hot="sys"] .ctx-seg[data-kind="sys"],
+  .ctx[data-hot="other"] .ctx-seg[data-kind="other"] {
+    opacity: 1;
+  }
+
+  .ctx-trigger {
+    display: flex;
+    width: 64px;
+    height: 32px;
+    align-items: center;
+    justify-content: center;
+    border: 0;
+    background: transparent;
+    cursor: pointer;
+  }
+
+  .ctx-trigger:focus-visible {
+    outline: 2px solid var(--signal);
+    outline-offset: 2px;
+  }
+
+  .ctx-trigger-track {
+    display: block;
+    width: 56px;
+    height: 7px;
+    overflow: hidden;
+    border-radius: 999px;
+    background: var(--ctx-empty);
+  }
+
+  .ctx-trigger-seg {
+    display: block;
+    height: 100%;
+    min-width: 0;
+    flex: 0 0 auto;
+    transition: width 240ms var(--ease-out);
+  }
+
+  .ctx-trigger-seg[data-first] {
+    border-top-left-radius: 999px;
+    border-bottom-left-radius: 999px;
+  }
+
+  .ctx-trigger-seg[data-last] {
+    border-top-right-radius: 999px;
+    border-bottom-right-radius: 999px;
+  }
+
+  .ctx-trigger-seg[data-kind="chat"] { background: var(--k-chat); }
+
+  .ctx-trigger-seg[data-kind="tools"] { background: var(--k-tools); }
+
+  .ctx-trigger-seg[data-kind="sys"] { background: var(--k-sys); }
+
+  .ctx-trigger-seg[data-kind="other"] { background: var(--k-other); }
+
+  .ctx-popover {
+    width: 309px;
+  }
+
+  .ctx-head { display: flex; justify-content: space-between; align-items: center; min-height: 24px; }
+
+  .ctx-title { font-size: 16px; line-height: 20px; font-weight: 500; letter-spacing: -0.01em; }
+
+  .ctx-figure { display: flex; align-items: baseline; gap: 6px; margin: 12px 0 16px; }
+
+  .ctx-num { position: relative; font-size: 30px; line-height: 32px; font-weight: 500; letter-spacing: 0; font-variant-numeric: tabular-nums; }
+
+  .ctx-roll { display: flex; line-height: 1; }
+
+  .ctx-wheel { position: relative; display: inline-block; height: 1.15em; overflow: hidden; }
+
+  .ctx-digit { display: block; line-height: 1.15em; }
+
+  .ctx-sym { line-height: 1.15em; }
+
+  .ctx-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+  .ctx-of { font-size: 13px; color: var(--chat-text-muted); }
+
+  .ctx-bar { display: flex; gap: 3px; height: 40px; }
+
+  .ctx-seg {
+    display: block;
+    min-width: 3px;
+    flex-basis: 0;
+    transition: flex-grow 820ms cubic-bezier(0.65, 0, 0.2, 1), opacity 220ms ease;
+  }
+
+  .ctx-seg[data-kind="sys"] { background: var(--k-sys); }
+
+  .ctx-seg[data-kind="tools"] { background: var(--k-tools); }
+
+  .ctx-seg[data-kind="chat"] { background: var(--k-chat); }
+
+  .ctx-seg[data-kind="other"] { background: var(--k-other); }
+
+  .ctx-seg-room { background: var(--ctx-empty); }
+  .ctx-seg[data-dim], .ctx-seg-room[data-dim] { opacity: 0.28; }
+
+  .ctx-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 16px; }
+
+  .ctx-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 32px;
+    padding: 0 12px;
+    border: 0;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--fill-on) 6%, var(--fill-slab));
+    color: var(--fill-on);
+    font: inherit;
+    font-size: 13px;
+    cursor: default;
+    transition: background-color 160ms ease, scale 260ms cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+
+  .ctx-chip[data-on] { background: color-mix(in srgb, var(--fill-on) 12%, var(--fill-slab)); scale: 0.975; }
+
+  .ctx-chip:focus-visible { outline: 2px solid var(--signal); outline-offset: 1px; }
+
+  .ctx-chip-value { margin-left: -4px; color: var(--chat-text-muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+
+  .ctx-swatch { display: block; width: 8px; height: 8px; border-radius: 2px; }
+
+  .ctx-swatch[data-kind="sys"] { background: var(--k-sys); }
+
+  .ctx-swatch[data-kind="tools"] { background: var(--k-tools); }
+
+  .ctx-swatch[data-kind="chat"] { background: var(--k-chat); }
+
+  .ctx-swatch[data-kind="other"] { background: var(--k-other); }
+
+  .ctx-act {
+    height: 28px;
+    padding: 0 12px;
+    border: 0;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--fill-on) 10%, var(--fill-slab));
+    color: var(--fill-on);
+    font: inherit;
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: scale 240ms cubic-bezier(0.22, 1, 0.36, 1), background-color 220ms ease, color 220ms ease;
+  }
+
+  .ctx-act[data-quiet] {
+    background: color-mix(in srgb, var(--fill-on) 5%, var(--fill-slab));
+    color: color-mix(in srgb, var(--fill-on) 64%, var(--fill-slab));
+  }
+
+  .ctx-act:active { scale: 0.96; }
+
+  .ctx-act:focus-visible { outline: 2px solid var(--signal); outline-offset: 2px; }
+
+  @media (prefers-reduced-motion: reduce) {
+    .ctx-seg { transition-duration: 1ms; }
+    .ctx-chip, .ctx-act { transition: none; }
+    .ctx-trigger-seg { transition: none; }
+  }
+}

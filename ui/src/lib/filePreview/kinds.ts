@@ -37,7 +37,7 @@ export const SVG_EXTENSIONS = toSet("svg");
 /** 位图。 */
 export const IMAGE_EXTENSIONS = toSet("png jpg jpeg gif webp bmp ico avif apng");
 /** 视频。 */
-export const VIDEO_EXTENSIONS = toSet("mp4 mov webm m4v");
+export const VIDEO_EXTENSIONS = toSet("mp4 mov webm m4v ogv");
 /** 音频。 */
 export const AUDIO_EXTENSIONS = toSet("mp3 wav m4a ogg opus flac weba");
 export const HTML_EXTENSIONS = toSet("html htm");

@@ -30,6 +30,8 @@ interface ActionPanelProps {
   allowShowToolBar?: boolean;
   className?: string;
   noPadding?: boolean;
+  /** 会话工作区文件清单；文件预览里的 Markdown 相对引用据此解析。 */
+  artifactFiles?: CHAT.TFile[];
 }
 
 // 内容包装动画组件
@@ -58,15 +60,18 @@ const StreamingMarkdownWrapper = memo(
   ({
     content,
     isStreaming,
+    artifactFiles,
   }: {
     content: string;
     isStreaming: boolean;
+    artifactFiles?: CHAT.TFile[];
   }) => {
     return (
       <div className="chat-dialogue flex min-h-full flex-col">
         <MarkdownRenderer
           markDownContent={content}
           isStreaming={isStreaming}
+          artifactFiles={artifactFiles}
           className="chat-markdown conclusion-markdown"
         />
         <div
@@ -80,7 +85,8 @@ const StreamingMarkdownWrapper = memo(
   (prevProps, nextProps) => {
     return (
       prevProps.content === nextProps.content &&
-      prevProps.isStreaming === nextProps.isStreaming
+      prevProps.isStreaming === nextProps.isStreaming &&
+      prevProps.artifactFiles === nextProps.artifactFiles
     );
   }
 );
@@ -88,7 +94,7 @@ const StreamingMarkdownWrapper = memo(
 StreamingMarkdownWrapper.displayName = "StreamingMarkdownWrapper";
 
 const ActionPanel: CuteType.FC<ActionPanelProps> = React.memo((props) => {
-  const { taskItem, className, allowShowToolBar, noPadding } = props;
+  const { taskItem, className, allowShowToolBar, noPadding, artifactFiles } = props;
 
   const msgTypes = useMsgTypes(taskItem);
   // 复用 useMsgTypes 已解析的 resultMap / toolResult，避免同一面板再遍历一次任务树。
@@ -334,6 +340,7 @@ const ActionPanel: CuteType.FC<ActionPanelProps> = React.memo((props) => {
               fileName={panelView.fileName}
               downloadUrl={panelView.downloadUrl}
               missingReason={panelView.missingReason}
+              artifactFiles={artifactFiles}
             />
           </ContentWrapper>
         );
@@ -342,12 +349,13 @@ const ActionPanel: CuteType.FC<ActionPanelProps> = React.memo((props) => {
           <StreamingMarkdownWrapper
             content={panelView.content}
             isStreaming={panelView.isStreaming}
+            artifactFiles={artifactFiles}
           />
         );
       default:
         return null;
     }
-  }, [panelView, noPadding]);
+  }, [panelView, noPadding, artifactFiles]);
 
   const isImmersivePreview =
     panelView.type === "html" ||

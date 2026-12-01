@@ -7,12 +7,17 @@ import { cn } from '@/lib/utils';
 import { usePanelContext } from './PanelProvider';
 import { containsMath, loadMathPlugins, type MathPlugins } from '@/lib/lazy/math';
 import { createCodeBlock } from './MarkdownCodeBlock';
-import { MarkdownImagePreview, MarkdownMediaPlayer } from './MarkdownMedia';
+import {
+  MarkdownFileCard,
+  MarkdownImagePreview,
+  MarkdownMediaPlayer,
+} from './MarkdownMedia';
 import {
   createMarkdownArtifactHrefResolver,
   resolveMarkdownMediaKind,
   rewriteMarkdownArtifactRefs,
 } from '@/utils/markdownArtifacts';
+import { resolveFilePreviewKind } from '@/lib/filePreview/kinds';
 import {
   buildMarkdownBlockContents,
   LinkDefinitionCache,
@@ -39,6 +44,36 @@ function stripNode<T extends { node?: unknown }>(props: T): Omit<T, "node"> {
 function resolvePlayableMediaKind(href?: string | null): 'video' | 'audio' | null {
   const kind = resolveMarkdownMediaKind(href);
   return kind === 'video' || kind === 'audio' ? kind : null;
+}
+
+/**
+ * Markdown 图片语法的目标类型。
+ *
+ * `![]()` 在语法上声明的是「图片」，但目标可能被写成 PDF / Office / 压缩包。
+ * 这类文件交给 `<img>` 只会裂图，必须降级成文件卡；未知类型（如远程无扩展名
+ * 图片）仍保留图片渲染，避免误伤。
+ */
+function resolveMarkdownImageKind(
+  src?: string | null
+): 'image' | 'video' | 'audio' | 'file' {
+  if (!src || /^(?:data:|#)/i.test(src)) {
+    return 'image';
+  }
+  const kind = resolveFilePreviewKind({ name: src, url: src });
+  if (kind === 'video' || kind === 'audio') {
+    return kind;
+  }
+  if (
+    kind === 'image' ||
+    kind === 'svg' ||
+    kind === 'unknown' ||
+    // 未知扩展名在 kinds.ts 里按 text 兜底（如 .heic / .jfif / 动态图片地址）。
+    // 这类目标以前就是 <img>，不能因为「不在已知图片表里」被降级成文件卡。
+    kind === 'text'
+  ) {
+    return 'image';
+  }
+  return 'file';
 }
 
 /**
@@ -94,9 +129,12 @@ const buildMarkdownComponents = (
     };
     const width = toDimension(imgProps.width);
     const height = toDimension(imgProps.height);
-    const mediaKind = resolvePlayableMediaKind(src);
-    if (mediaKind && src) {
-      return <MarkdownMediaPlayer kind={mediaKind} src={src} title={alt} />;
+    const imageKind = resolveMarkdownImageKind(src);
+    if (src && (imageKind === 'video' || imageKind === 'audio')) {
+      return <MarkdownMediaPlayer kind={imageKind} src={src} title={alt} />;
+    }
+    if (src && imageKind === 'file') {
+      return <MarkdownFileCard href={src} label={alt} />;
     }
     return <MarkdownImagePreview src={src || ''} alt={alt} width={width} height={height} />;
   };
@@ -143,10 +181,16 @@ const MarkdownRenderer: CuteType.FC<{
   /** 本轮产物文件；相对路径 Markdown 引用据此解析为 preview/download URL */
   artifactFiles?: CHAT.TFile[];
   /**
-   * 文档自身 URL。文件预览没有产物表，用它作基准解析同目录 / 子目录相对引用
+   * 文档自身 URL。文件预览用它作「文档目录」基准，解析同目录 / 子目录相对引用
    * （`![](equity_curve.png)` → `…/report.md` 所在目录下的 `equity_curve.png`）。
    */
   baseUrl?: string;
+  /**
+   * 是否把正文里的裸文件路径改写成链接 / 图片。
+   *
+   * 聊天终答默认开启；文件预览要保留文档原文，只解析真正的 Markdown 链接和图片。
+   */
+  rewriteBareRefs?: boolean;
   /** 视觉密度；compact 供思考块等次要内容使用 */
   density?: "default" | "compact";
 }> = (props) => {
@@ -156,13 +200,17 @@ const MarkdownRenderer: CuteType.FC<{
     isStreaming = false,
     artifactFiles,
     baseUrl,
+    rewriteBareRefs = true,
     density = "default",
   } = props;
   // Agent 输出按合法 Markdown 原样渲染；仅把相对文件名替换成产物 URL。
   // 同一份内容 / 文件集在父组件重渲染时不重复扫描全文。
   const normalizedContent = useMemo(
-    () => rewriteMarkdownArtifactRefs(markDownContent || '', artifactFiles, baseUrl),
-    [markDownContent, artifactFiles, baseUrl]
+    () =>
+      rewriteMarkdownArtifactRefs(markDownContent || '', artifactFiles, baseUrl, {
+        rewriteBareRefs,
+      }),
+    [markDownContent, artifactFiles, baseUrl, rewriteBareRefs]
   );
 
   const { scrollToBottom } = usePanelContext() || {};
@@ -325,5 +373,6 @@ export default memo(
     prevProps.className === nextProps.className &&
     prevProps.artifactFiles === nextProps.artifactFiles &&
     prevProps.baseUrl === nextProps.baseUrl &&
+    prevProps.rewriteBareRefs === nextProps.rewriteBareRefs &&
     prevProps.density === nextProps.density
 );

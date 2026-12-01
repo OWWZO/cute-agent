@@ -14,6 +14,7 @@ import {
   resolvePreviewTaskRenderKey,
   resolvePreviewTaskSelection,
 } from "./filePreviewModel";
+import { collectWorkspaceFiles } from "./workspaceFiles";
 
 const MissingArtifactState = ({ reason }: { reason?: string }) => (
   <div className="flex h-full items-center justify-center">
@@ -39,6 +40,12 @@ const FilePreview: React.FC<{
   const taskList = useMemo(() => {
     return filterPreviewTaskList(taskListProp);
   }, [taskListProp]);
+  // 产物清单单独从原始任务列表收集：过滤后的列表会剔除纯文件列表任务，
+  // 但 Markdown 内嵌图片仍需要这些文件来解析相对引用。
+  const artifactFiles = useMemo(
+    () => collectWorkspaceFiles(taskListProp),
+    [taskListProp]
+  );
 
   const [curActiveTaskIndex, setCurActiveTaskIndex] = useState<number | undefined>();
 
@@ -113,6 +120,7 @@ const FilePreview: React.FC<{
                     className="h-full"
                     taskItem={taskItem}
                     allowShowToolBar
+                    artifactFiles={artifactFiles}
                   />
                 </motion.div>
               </AnimatePresence>

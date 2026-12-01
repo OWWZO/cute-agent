@@ -1,7 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import {
-  AGENT_DIRECTORY_TAB_KEY,
+  SESSION_TREE_TAB_KEY,
   WORKSPACE_HOME_TAB_KEY,
   agentTabKey,
   buildSessionFileManifestTask,
@@ -11,12 +11,13 @@ import {
   collectWorkspaceFiles,
   desktopTabKey,
   flattenTasksWithFiles,
-  isAgentDirectoryTab,
+  isSessionTreeTab,
   isAgentTab,
   isDesktopTab,
   isSourceTab,
   isTaskTab,
   isWorkspaceHomeTab,
+  resolveWorkspaceFileByPathWithRefresh,
   resolveWorkspacePaneMode,
   tabPreviewFileKey,
   taskTabKey,
@@ -387,6 +388,62 @@ describe("workspaceFiles session aggregation", () => {
   });
 });
 
+describe("resolveWorkspaceFileByPathWithRefresh", () => {
+  const file = (relativePath: string, name = relativePath.split("/").pop() || "") =>
+    ({ name, relativePath } as CHAT.TFile);
+
+  it("内存目录命中时直接返回，不再刷新", async () => {
+    const refresh = vi.fn(async () => [file("other.html")]);
+
+    const hit = await resolveWorkspaceFileByPathWithRefresh(
+      [file("out/random-page.html")],
+      "/workspace/out/random-page.html",
+      refresh
+    );
+
+    expect(hit?.relativePath).toBe("out/random-page.html");
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
+  it("未命中时先等权威刷新，刷新后有结果就返回它", async () => {
+    const refresh = vi.fn(async () => [file("out/random-page.html")]);
+
+    const hit = await resolveWorkspaceFileByPathWithRefresh(
+      [],
+      "/workspace/out/random-page.html",
+      refresh
+    );
+
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(hit?.relativePath).toBe("out/random-page.html");
+  });
+
+  it("刷新后仍然没有才是真的不存在", async () => {
+    const refresh = vi.fn(async () => [file("out/other.html")]);
+
+    const hit = await resolveWorkspaceFileByPathWithRefresh(
+      [],
+      "/workspace/out/random-page.html",
+      refresh
+    );
+
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(hit).toBeUndefined();
+  });
+
+  it("刷新失败不抛错，交给调用方走降级提示", async () => {
+    const refresh = vi.fn(async () => {
+      throw new Error("network");
+    });
+
+    await expect(resolveWorkspaceFileByPathWithRefresh(
+      [],
+      "/workspace/out/random-page.html",
+      refresh
+    )).resolves.toBeUndefined();
+  });
+});
+
 describe("workspace tab model (Stage 4)", () => {
   const patchTab = (patch: string): WorkspaceSourceTab => ({
     kind: "source",
@@ -441,7 +498,7 @@ describe("resolveWorkspacePaneMode", () => {
     expect(resolveWorkspacePaneMode(undefined)).toBe("empty");
   });
 
-  it("按选中 tab 的类型分派：工作区首页 / source / file / task / desktop / agent / agent-directory", () => {
+  it("按选中 tab 的类型分派：工作区首页 / source / file / task / desktop / agent / session-tree", () => {
     const home = {
       kind: "workspace-home",
       key: WORKSPACE_HOME_TAB_KEY,
@@ -482,8 +539,8 @@ describe("resolveWorkspacePaneMode", () => {
       fallbackChat: {},
     } as unknown as WorkspaceTab;
     const directory = {
-      kind: "agent-directory",
-      key: AGENT_DIRECTORY_TAB_KEY,
+      kind: "session-tree",
+      key: SESSION_TREE_TAB_KEY,
     } as unknown as WorkspaceTab;
 
     expect(resolveWorkspacePaneMode(home)).toBe("workspace-home");
@@ -492,7 +549,7 @@ describe("resolveWorkspacePaneMode", () => {
     expect(resolveWorkspacePaneMode(task)).toBe("task");
     expect(resolveWorkspacePaneMode(desktop)).toBe("desktop");
     expect(resolveWorkspacePaneMode(agent)).toBe("agent");
-    expect(resolveWorkspacePaneMode(directory)).toBe("agent-directory");
+    expect(resolveWorkspacePaneMode(directory)).toBe("session-tree");
   });
 });
 
@@ -510,15 +567,15 @@ describe("子智能体 tab 身份", () => {
       fallbackChat: {},
     } as unknown as WorkspaceTab;
     const directoryTab = {
-      kind: "agent-directory",
-      key: AGENT_DIRECTORY_TAB_KEY,
+      kind: "session-tree",
+      key: SESSION_TREE_TAB_KEY,
     } as unknown as WorkspaceTab;
 
     expect(isAgentTab(agentTab)).toBe(true);
-    expect(isAgentDirectoryTab(agentTab)).toBe(false);
-    expect(isAgentDirectoryTab(directoryTab)).toBe(true);
+    expect(isSessionTreeTab(agentTab)).toBe(false);
+    expect(isSessionTreeTab(directoryTab)).toBe(true);
     expect(workspaceTabKey(agentTab)).toBe("agent:tc-1");
-    expect(workspaceTabKey(directoryTab)).toBe("agent-directory");
+    expect(workspaceTabKey(directoryTab)).toBe("session-tree");
   });
 });
 
@@ -568,7 +625,7 @@ describe("任务预览 tab 身份（原「动态」跟随）", () => {
       workspaceTabKey(sourceTab),
       workspaceTabKey(agentTab),
       workspaceTabKey(taskTab("t-1")),
-      AGENT_DIRECTORY_TAB_KEY,
+      SESSION_TREE_TAB_KEY,
     ];
     expect(new Set(keys).size).toBe(keys.length);
     expect(isTaskTab(fileTab)).toBe(false);
@@ -601,7 +658,7 @@ describe("桌面控制预览 tab 身份", () => {
       agentTabKey("tc-1"),
       taskTabKey("tc-1"),
       desktopTabKey("tc-1"),
-      AGENT_DIRECTORY_TAB_KEY,
+      SESSION_TREE_TAB_KEY,
     ];
     expect(new Set(keys).size).toBe(keys.length);
   });
@@ -739,8 +796,8 @@ describe("upsertWorkspaceTab：同一个文件只留一个预览 tab", () => {
     expect(tabPreviewFileKey(fileTab(1))).toBe("workspace/out/page.html");
     expect(tabPreviewFileKey(taskTab("t-1"))).toBe("workspace/out/page.html");
     expect(tabPreviewFileKey({
-      kind: "agent-directory",
-      key: "agent-directory"
+      kind: "session-tree",
+      key: "session-tree"
     } as WorkspaceTab)).toBe("");
   });
 

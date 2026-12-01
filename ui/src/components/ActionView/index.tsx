@@ -5,6 +5,7 @@ export type {
   ActionViewRef,
   OpenAgentTabPayload,
   OpenDesktopTabPayload,
+  OpenSessionTabPayload,
   OpenTaskTabPayload,
 } from "./ActionView";
 

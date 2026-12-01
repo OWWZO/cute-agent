@@ -52,4 +52,57 @@ describe("MarkdownFileRenderer", () => {
 
     previewState.content = "# 深度研究报告\n\n正文内容";
   });
+
+  it("有工作区文件清单时优先按工作区相对路径解析嵌套文档图片", () => {
+    previewState.content = "# 笔记\n\n![一只猫](assets/cat03.jpg)";
+
+    const html = renderToStaticMarkup(
+      <MarkdownFileRenderer
+        fileUrl="https://files.example/preview/s1/notes/%E8%A7%82%E5%AF%9F%E7%AC%94%E8%AE%B0.md"
+        fileName="观察笔记.md"
+        artifactFiles={[
+          {
+            name: "cat03.jpg",
+            url: "https://files.example/preview/s1/assets/cat03.jpg",
+            type: "jpg",
+            size: 1,
+            relativePath: "assets/cat03.jpg",
+          },
+        ]}
+        hideChrome
+      />
+    );
+
+    expect(html).toContain(
+      'src="https://files.example/preview/s1/assets/cat03.jpg"'
+    );
+
+    previewState.content = "# 深度研究报告\n\n正文内容";
+  });
+
+  it("文档预览保留正文里的裸文件路径", () => {
+    previewState.content = "# 笔记\n\n图片在 assets/cat03.jpg 里";
+
+    const html = renderToStaticMarkup(
+      <MarkdownFileRenderer
+        fileUrl="https://files.example/preview/s1/notes/%E8%A7%82%E5%AF%9F%E7%AC%94%E8%AE%B0.md"
+        fileName="观察笔记.md"
+        artifactFiles={[
+          {
+            name: "cat03.jpg",
+            url: "https://files.example/preview/s1/assets/cat03.jpg",
+            type: "jpg",
+            size: 1,
+            relativePath: "assets/cat03.jpg",
+          },
+        ]}
+        hideChrome
+      />
+    );
+
+    expect(html).toContain("图片在 assets/cat03.jpg 里");
+    expect(html).not.toContain("<img");
+
+    previewState.content = "# 深度研究报告\n\n正文内容";
+  });
 });

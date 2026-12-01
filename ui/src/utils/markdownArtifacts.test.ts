@@ -36,6 +36,15 @@ describe("markdownArtifacts", () => {
     );
   });
 
+  it("与独立文件预览共用同一份扩展名判定", () => {
+    expect(resolveMarkdownMediaKind("clip.ogv")).toBe("video");
+    expect(resolveMarkdownMediaKind("tone.weba")).toBe("audio");
+    // 裸 AAC 浏览器支持差：独立预览按二进制下载，Markdown 也不再当音频内嵌。
+    expect(resolveMarkdownMediaKind("tone.aac")).toBe("other");
+    expect(resolveMarkdownMediaKind("icon.ico")).toBe("image");
+    expect(resolveMarkdownMediaKind("anim.apng")).toBe("image");
+  });
+
   it("detects absolute and special urls", () => {
     expect(isAbsoluteOrSpecialMarkdownUrl("https://a.com/x.png")).toBe(true);
     expect(isAbsoluteOrSpecialMarkdownUrl("http://a.com/x.png")).toBe(true);
@@ -97,6 +106,102 @@ describe("markdownArtifacts", () => {
     );
     expect(resolveMarkdownArtifactHref("theme-b/style.css", files)).toBe(
       "http://x/preview/b/style.css"
+    );
+  });
+
+  it("prefers workspace-relative path for nested markdown docs", () => {
+    const files = [
+      sampleFile("cat03.jpg", "http://x/preview/s1/assets/cat03.jpg", {
+        relativePath: "assets/cat03.jpg",
+      }),
+    ];
+
+    expect(
+      rewriteMarkdownArtifactRefs(
+        "![一只猫](assets/cat03.jpg)",
+        files,
+        "http://x/preview/s1/notes/%E8%A7%82%E5%AF%9F%E7%AC%94%E8%AE%B0.md"
+      )
+    ).toBe("![一只猫](http://x/preview/s1/assets/cat03.jpg)");
+  });
+
+  it("prefers the document-relative file when both candidates exist", () => {
+    const files = [
+      sampleFile("cat03.jpg", "http://x/preview/s1/assets/cat03.jpg", {
+        relativePath: "assets/cat03.jpg",
+      }),
+      sampleFile(
+        "cat03.jpg",
+        "http://x/preview/s1/notes/assets/cat03.jpg",
+        {
+          relativePath: "notes/assets/cat03.jpg",
+        }
+      ),
+    ];
+
+    expect(
+      rewriteMarkdownArtifactRefs(
+        "![一只猫](assets/cat03.jpg)",
+        files,
+        "http://x/preview/s1/notes/%E8%A7%82%E5%AF%9F%E7%AC%94%E8%AE%B0.md"
+      )
+    ).toBe("![一只猫](http://x/preview/s1/notes/assets/cat03.jpg)");
+  });
+
+  it("falls back to document-relative url when the catalog misses", () => {
+    const files = [
+      sampleFile("other.png", "http://x/preview/s1/assets/other.png", {
+        relativePath: "assets/other.png",
+      }),
+    ];
+
+    expect(
+      rewriteMarkdownArtifactRefs(
+        "![一只猫](assets/missing.jpg)",
+        files,
+        "http://x/preview/s1/notes/%E8%A7%82%E5%AF%9F%E7%AC%94%E8%AE%B0.md"
+      )
+    ).toBe(
+      "![一只猫](http://x/preview/s1/notes/assets/missing.jpg)"
+    );
+  });
+
+  it("matches document-relative file when only download url is registered", () => {
+    const files: CHAT.TFile[] = [
+      {
+        name: "cat03.jpg",
+        url: "",
+        downloadUrl: "http://x/download/s1/notes/assets/cat03.jpg",
+        type: "jpg",
+        size: 1,
+        relativePath: "notes/assets/cat03.jpg",
+      },
+    ];
+
+    expect(
+      rewriteMarkdownArtifactRefs(
+        "![一只猫](assets/cat03.jpg)",
+        files,
+        "http://x/preview/s1/notes/%E8%A7%82%E5%AF%9F%E7%AC%94%E8%AE%B0.md"
+      )
+    ).toBe("![一只猫](http://x/preview/s1/notes/assets/cat03.jpg)");
+  });
+
+  it("can keep bare prose paths for document previews", () => {
+    const files = [
+      sampleFile("cat03.jpg", "http://x/preview/s1/assets/cat03.jpg", {
+        relativePath: "assets/cat03.jpg",
+      }),
+    ];
+    const content = "图片在 assets/cat03.jpg 里";
+
+    expect(
+      rewriteMarkdownArtifactRefs(content, files, undefined, {
+        rewriteBareRefs: false,
+      })
+    ).toBe(content);
+    expect(rewriteMarkdownArtifactRefs(content, files)).toContain(
+      "![](http://x/preview/s1/assets/cat03.jpg)"
     );
   });
 

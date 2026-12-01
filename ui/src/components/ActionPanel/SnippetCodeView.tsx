@@ -1,16 +1,15 @@
-import { memo, useEffect, useMemo, useState } from "react";
-import type { BundledLanguage, ThemedToken } from "shiki";
+import { memo, useMemo } from "react";
+import type { BundledLanguage } from "shiki";
 import { useCodePreviewWrap } from "@/hooks/useCodePreviewWrap";
 import { useIsDarkTheme } from "@/hooks/useIsDarkTheme";
 import { DEFAULT_CODE_PREVIEW_SETTINGS } from "@/lib/codePreviewSettings";
 import { resolveCodeLanguage } from "@/lib/filePreview/language";
 import type { CodeSnippetTone } from "@/lib/codeViewerSource";
-import { tokenStyle, tokenizeCode } from "@/lib/shikiTokens";
-import { shouldTokenizeCode } from "../Dialogue/markdown/codeHighlightPolicy";
 import { LightweightDiffPreview } from "../Dialogue/tools/LightweightDiffPreview";
-
-/** 与内联面板同一条阈值：超过就不高亮，避免展开时卡住主线程。 */
-const MAX_HIGHLIGHT_CHARS = 120_000;
+import {
+  renderTokenizedLine,
+  useTokenizedCodeLines,
+} from "../Dialogue/tools/useTokenizedCodeLines";
 
 type SnippetCodeViewProps = {
   content: string;
@@ -33,7 +32,6 @@ export const SnippetCodeView = memo(function SnippetCodeView({
 }: SnippetCodeViewProps) {
   const isDark = useIsDarkTheme();
   const [wrapLongLines] = useCodePreviewWrap();
-  const [tokens, setTokens] = useState<ThemedToken[][] | null>(null);
 
   const code = useMemo(
     () => content.replace(/\r\n/g, "\n").replace(/\n$/, ""),
@@ -51,32 +49,7 @@ export const SnippetCodeView = memo(function SnippetCodeView({
         .map((line) => (tone === "added" ? `+${line}` : ` ${line}`)),
     [code, tone]
   );
-
-  useEffect(() => {
-    let alive = true;
-    setTokens(null);
-
-    if (
-      !shouldTokenizeCode(code, streaming) ||
-      code.length > MAX_HIGHLIGHT_CHARS
-    ) {
-      return () => {
-        alive = false;
-      };
-    }
-
-    tokenizeCode(code, language, isDark)
-      .then((tokenized) => {
-        if (alive) setTokens(tokenized.tokens);
-      })
-      .catch(() => {
-        if (alive) setTokens(null);
-      });
-
-    return () => {
-      alive = false;
-    };
-  }, [code, language, isDark, streaming]);
+  const tokens = useTokenizedCodeLines(code, language, isDark, streaming);
 
   return (
     <div className="h-full w-full overflow-auto bg-[var(--chat-surface)]">
@@ -87,17 +60,9 @@ export const SnippetCodeView = memo(function SnippetCodeView({
         wrapLongLines={wrapLongLines}
         fontSizePx={DEFAULT_CODE_PREVIEW_SETTINGS.fontSizePx}
         className={tone === "read" ? "is-read" : undefined}
-        renderLineContent={(parts, index) => {
-          const lineTokens = tokens?.[index];
-          if (!lineTokens || lineTokens.length === 0) {
-            return parts.content || " ";
-          }
-          return lineTokens.map((token, tokenIndex) => (
-            <span key={tokenIndex} style={tokenStyle(token)}>
-              {token.content}
-            </span>
-          ));
-        }}
+        renderLineContent={(parts, index) =>
+          renderTokenizedLine(parts, tokens, index)
+        }
       />
     </div>
   );

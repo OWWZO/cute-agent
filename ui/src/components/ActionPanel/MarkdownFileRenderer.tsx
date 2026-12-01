@@ -55,6 +55,11 @@ interface MarkdownFileRendererProps {
   missingReason?: string;
   hideChrome?: boolean;
   className?: string;
+  /**
+   * 同工作区文件清单。Markdown 里的相对引用先按「文档目录 + 引用」精确匹配，
+   * 未命中再按工作区路径兜底，最后才退回「以文档自身 URL 为基准」。
+   */
+  artifactFiles?: CHAT.TFile[];
 }
 
 const resolveFetchError = (error: unknown) => {
@@ -80,7 +85,15 @@ const resolveFetchError = (error: unknown) => {
  * 流式聊天与文件预览共用；本组件负责「文件级」的取数、双模式切换与外壳。
  */
 const MarkdownFileRenderer: CuteType.FC<MarkdownFileRendererProps> = React.memo((props) => {
-  const { fileUrl, fileName, downloadUrl, missingReason, hideChrome = false, className } = props;
+  const {
+    fileUrl,
+    fileName,
+    downloadUrl,
+    missingReason,
+    hideChrome = false,
+    className,
+    artifactFiles,
+  } = props;
 
   const [mode, setMode] = useState<PreviewViewMode>("preview");
   const markdownRootRef = useRef<HTMLDivElement | null>(null);
@@ -164,7 +177,9 @@ const MarkdownFileRenderer: CuteType.FC<MarkdownFileRendererProps> = React.memo(
           <div className="mx-auto max-w-[720px] px-6 py-6 sm:px-8">
             <MarkdownRenderer
               markDownContent={content || ""}
+              artifactFiles={artifactFiles}
               baseUrl={resolvedUrl}
+              rewriteBareRefs={false}
               className="chat-markdown conclusion-markdown"
             />
           </div>

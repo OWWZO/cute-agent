@@ -444,6 +444,39 @@ describe("workspace_read 结果自带正文（绕开产物 catalog）", () => {
     expect(extractReadNotice(task)).toBeNull();
   });
 
+  it("超大图 soft-fail 的提示要展示给用户", () => {
+    const message =
+      "图片超过多模态读取上限（9000000 > 5000000 字节），未作为图片加载。";
+    const task = toolTask({
+      resultMap: {
+        toolName: "workspace_read",
+        input: { path: "shot.png" },
+        toolResult: JSON.stringify({
+          type: "image_too_large",
+          path: "shot.png",
+          size: 9000000,
+          maxBytes: 5000000,
+          message,
+        }),
+      },
+    });
+
+    expect(extractReadNotice(task)).toBe(message);
+  });
+
+  it("Read 失败时保留结构化错误原因", () => {
+    const task = toolTask({
+      resultMap: {
+        toolName: "workspace_read",
+        input: { path: "missing.ts" },
+        status: "failed",
+        errorMsg: "ENOENT: no such file",
+      },
+    });
+
+    expect(extractReadNotice(task)).toBe("ENOENT: no such file");
+  });
+
   it("结果里带 content 时语言按扩展名推断", () => {
     const view = buildToolPreviewSource(
       toolTask({

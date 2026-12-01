@@ -10,9 +10,10 @@ import {
 import { resolveTaskResultMap } from "@/utils/chat/toolCalls";
 import { sourceTabMeta, type CodeViewerSource } from "@/lib/codeViewerSource";
 import {
-  isAgentDirectoryTab,
   isAgentTab,
   isDesktopTab,
+  isSessionTab,
+  isSessionTreeTab,
   isSourceTab,
   isTaskTab,
   isWorkspaceHomeTab,
@@ -75,15 +76,28 @@ export function resolveWorkspaceTabDisplay(tab: WorkspaceTab): WorkspaceTabDispl
     };
   }
 
-  if (isAgentDirectoryTab(tab)) {
+  if (isSessionTreeTab(tab)) {
     return {
       key,
-      title: "子智能体目录",
+      title: "会话树",
       icon: {
         kind: "glyph",
         glyph: "list-tree",
       },
-      typeHint: "目录",
+      typeHint: "会话树",
+      diffBadge: "",
+    };
+  }
+
+  if (isSessionTab(tab)) {
+    return {
+      key,
+      title: tab.title || "会话预览",
+      icon: {
+        kind: "glyph",
+        glyph: "list-tree",
+      },
+      typeHint: "会话轨迹",
       diffBadge: "",
     };
   }

@@ -23,6 +23,7 @@ import {
   resolveTaskToolStatus,
   resolveToolKey,
 } from "./toolTaskAdapter";
+import { resolveTaskResultMap } from "@/utils/chat/toolCalls";
 import { useToolCardOpen } from "./useToolCardOpen";
 import {
   formatToolStreamChip,
@@ -78,7 +79,12 @@ export const EditToolCall = memo(function EditToolCall({
   // 参数流期间 arg 每帧都在增长，parse 与 LCS diff 都不便宜，必须按内容记忆。
   const inputJson = useMemo(() => parseToolJson(arg), [arg]);
   const isError = status === "error";
-  const errorText = isError ? output.join("\n").trim() : "";
+  // 有些失败结果只把原因放在 `resultMap.errorMsg`，`output` 可能为空数组。
+  // 只读 output 会让失败卡展开后一片空白，所以这里补一次显式读取。
+  const errorText = isError
+    ? output.join("\n").trim() ||
+      String((resolveTaskResultMap(tool) as Record<string, unknown>).errorMsg || "").trim()
+    : "";
 
   /**
    * 内联 diff 的高亮门禁：工具自身还没落定就跳过 shiki。
@@ -96,16 +102,14 @@ export const EditToolCall = memo(function EditToolCall({
   // 逐文件摘要。单文件时数组长度为 1，走同一条渲染路径。
   const fileSummaries = useMemo(
     () =>
-      showArgStream || isError
-        ? []
-        : extractEditFileSummaries(name, arg, backendPatch),
-    [name, arg, backendPatch, showArgStream, isError]
+      showArgStream ? [] : extractEditFileSummaries(name, arg, backendPatch),
+    [name, arg, backendPatch, showArgStream]
   );
 
   // 只算一次 diff 统计：chip 文案与翻页数字节点共用同一份结果。
   // 单文件摘要里已经带了 patch 统计，直接复用，避免同一份 old/new 再跑一次 LCS。
   const diffStats = useMemo(() => {
-    if (showArgStream || isError) return null;
+    if (showArgStream) return null;
     const first = fileSummaries[0];
     // 只有真的产出了 patch / 统计时才复用；replace_all 这类空摘要继续走 editDiffStats 的 null 分支。
     if (first && (first.patch || first.added || first.removed)) {
@@ -119,7 +123,7 @@ export const EditToolCall = memo(function EditToolCall({
     }
     // 多文件只展示 totalStats，不再白算一份 LCS。
     return null;
-  }, [showArgStream, isError, fileSummaries, name, arg, backendPatch]);
+  }, [showArgStream, fileSummaries, name, arg, backendPatch]);
 
   const isMultiFile = fileSummaries.length > 1;
   const totalStats = useMemo(
@@ -166,6 +170,8 @@ export const EditToolCall = memo(function EditToolCall({
 
   // write 走合成 patch（整文件新增）；edit / multi_edit 直接用逐文件摘要里的 patch。
   const singlePatch = useMemo(() => {
+    // 失败态只保留文件列表与 +A −B 概要：diff 正文不再展开，
+    // 避免把「没写成功的变更」渲染得像已经应用。
     if (showArgStream || isError) return undefined;
     const fromSummary = fileSummaries[0]?.patch;
     if (fromSummary) return fromSummary;
@@ -260,6 +266,9 @@ export const EditToolCall = memo(function EditToolCall({
               />
             ))}
           </div>
+          {isError ? (
+            <ToolOutputBlock lines={output} errorText={errorText || undefined} />
+          ) : null}
         </ToolRow>
       </div>
     );
@@ -393,7 +402,7 @@ const EditFileSubCard = memo(function EditFileSubCard({
   onExpand?: () => void;
 }) {
   const [open, setOpen] = useToolCardOpen(persistKey ?? "", false);
-  const expandable = Boolean(file.patch);
+  const expandable = Boolean(file.patch) && status !== "error";
 
   return (
     <ToolRow
@@ -408,7 +417,7 @@ const EditFileSubCard = memo(function EditFileSubCard({
         if (expandable) setOpen((v) => !v);
       }}
     >
-      {file.patch ? (
+      {expandable && file.patch ? (
         <EditInlineDiffContent
           patch={file.patch}
           path={file.path}

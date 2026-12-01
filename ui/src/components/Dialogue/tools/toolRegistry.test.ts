@@ -352,7 +352,7 @@ describe("toolRegistry", () => {
     expect(html).toContain("kimi-tool-row-body");
   });
 
-  it("read 卡即使出错也不提供内联展开（对齐 ZCode canToggle=false）", () => {
+  it("read 卡出错时展开显示真实错误，而不是红色空壳", () => {
     const html = renderToStaticMarkup(
       createElement(ReadToolCall, {
         tool: toolTask({
@@ -367,11 +367,10 @@ describe("toolRegistry", () => {
       })
     );
 
-    // ZCode read 渲染器是 `canToggle={false}` + `content={null}`：失败态同样不给展开入口，
-    // 报错只由摘要行的状态词 tooltip 承载，正文一律走右侧面板。
-    expect(html).not.toContain("kimi-tool-row-toggle");
-    // 展开体恒为空（ToolRow 仍会渲染 body 外壳，但里面没有任何内容）
-    expect(html).toContain('<div class="kimi-tool-row-body-pad"></div>');
+    // 全局 ToolFailureCard 移除后，失败原因必须留在卡片里可展开查看。
+    // 正文本身是折叠态（收起时故意卸载 children），这里只验证展开入口存在；
+    // 错误文本的读取由 toolPreviewSource 的 Read 失败用例覆盖。
+    expect(html).toContain("kimi-tool-row-toggle");
     expect(html).toContain("执行失败");
   });
 

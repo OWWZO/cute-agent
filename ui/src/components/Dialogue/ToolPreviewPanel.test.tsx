@@ -119,4 +119,39 @@ describe("ToolPreviewPanel navigation", () => {
     expect(html).toContain("tool-preview-panel");
     expect(html).toContain("snip");
   });
+
+  it("file source 有可用 URL 时优先加载整份文件，不用片段顶替", () => {
+    const html = renderToStaticMarkup(
+      <ToolPreviewPanel
+        source={{
+          type: "file",
+          title: "a.ts",
+          path: "src/a.ts",
+        }}
+        fileUrl="/files/a.ts"
+        fallbackContent="只读到的一小段"
+        onClose={vi.fn()}
+      />
+    );
+
+    expect(html).not.toContain("只读到的一小段");
+  });
+
+  it("整份文件确实拿不到时才用片段兜底", () => {
+    const html = renderToStaticMarkup(
+      <ToolPreviewPanel
+        source={{
+          type: "file",
+          title: "a.ts",
+          path: "src/a.ts",
+        }}
+        unavailableReason="该文件不在会话产物中，无法预览：src/a.ts"
+        fallbackContent="snippet-line"
+        startLine={120}
+        onClose={vi.fn()}
+      />
+    );
+
+    expect(html).toContain("snippet-line");
+  });
 });

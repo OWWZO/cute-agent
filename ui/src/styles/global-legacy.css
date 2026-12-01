@@ -1052,6 +1052,38 @@
    外层是描边卡 + 内层滚动面（两层底色差），行级增删只用
    ① 行底色 ② 左侧 3px 状态条 ③ 行号着色 三种手段表达，
    **不渲染 `+/-` 协议 marker**，也不给行加边框。 */
+/* 内联 diff 外壳：展开按钮落在右上角，不占正文宽度。 */
+.kimi-inline-diff-shell {
+  position: relative;
+  min-width: 0;
+}
+
+.kimi-inline-diff-expand {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border: 1px solid var(--color-line);
+  border-radius: 6px;
+  background: var(--color-surface-raised);
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+
+.kimi-inline-diff-expand:hover {
+  color: var(--color-text);
+}
+
+.kimi-inline-diff-expand:focus-visible {
+  outline: 2px solid var(--color-action);
+  outline-offset: 1px;
+}
+
 .kimi-inline-diff {
   max-height: 240px;
   overflow: auto;

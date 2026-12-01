@@ -55,6 +55,65 @@ describe('resolveOpenUiDisplay', () => {
     });
   });
 
+  it('流式当前帧不安全时继续显示最近一次安全帧', () => {
+    expect(
+      resolveOpenUiDisplay({
+        program: 'root = Col([broken])',
+        repaired: null,
+        streaming: true,
+        invalid: true,
+        currentSafe: false,
+        lastRendered: 'root = Col([title])\ntitle = Title("Q3")'
+      })
+    ).toEqual({
+      text: 'root = Col([title])\ntitle = Title("Q3")',
+      streaming: true,
+      frozen: true
+    });
+  });
+
+  it('流式阶段当前帧安全时直接展示已生成的界面', () => {
+    expect(
+      resolveOpenUiDisplay({
+        program: 'root = Col([title])\ntitle = Title("Q3")',
+        repaired: null,
+        streaming: true,
+        invalid: true,
+        currentSafe: true,
+        lastRendered: 'root = Col([])'
+      })
+    ).toEqual({
+      text: 'root = Col([title])\ntitle = Title("Q3")',
+      streaming: true,
+      frozen: false
+    });
+  });
+
+  it('流式阶段没有安全帧时不把当前错误程序交给渲染器', () => {
+    expect(
+      resolveOpenUiDisplay({
+        program: 'root = Col([broken])',
+        repaired: null,
+        streaming: true,
+        invalid: true,
+        currentSafe: false,
+        lastRendered: null
+      })
+    ).toBeNull();
+  });
+
+  it('流式安全标记缺省时不放行当前程序', () => {
+    expect(
+      resolveOpenUiDisplay({
+        program: 'root = Col([])',
+        repaired: null,
+        streaming: true,
+        invalid: false,
+        lastRendered: null
+      })
+    ).toBeNull();
+  });
+
   it('修复结果通过验收后优先显示修复版', () => {
     expect(
       resolveOpenUiDisplay({

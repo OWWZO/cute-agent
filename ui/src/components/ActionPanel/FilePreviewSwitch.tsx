@@ -19,6 +19,8 @@ export interface FilePreviewSwitchProps {
   mimeType?: string;
   downloadUrl?: string;
   missingReason?: string;
+  /** 同工作区文件清单；Markdown 内嵌图片 / 音视频的相对引用据此解析。 */
+  artifactFiles?: CHAT.TFile[];
   /** 强制源码高亮（HTML 不直出、SVG 不出图形、3D 不渲染）。 */
   forceSource?: boolean;
   /** 工作区内嵌：渲染器自带顶栏时隐藏，避免双层 chrome。 */
@@ -35,7 +37,16 @@ export interface FilePreviewSwitchProps {
  * 撑满，表格需要 `min-h-0` 参与 flex 收缩，HTML 需要最小高度兜底。
  */
 export function FilePreviewSwitch(props: FilePreviewSwitchProps): ReactNode {
-  const { fileUrl, fileName, mimeType, downloadUrl, missingReason, forceSource = false, embedded = false } = props;
+  const {
+    fileUrl,
+    fileName,
+    mimeType,
+    downloadUrl,
+    missingReason,
+    artifactFiles,
+    forceSource = false,
+    embedded = false,
+  } = props;
 
   const kind = resolveFilePreviewKind({ name: fileName, mimeType, url: fileUrl });
   const resolvedDownload = downloadUrl || fileUrl;
@@ -78,6 +89,7 @@ export function FilePreviewSwitch(props: FilePreviewSwitchProps): ReactNode {
       return (
         <MarkdownFileRenderer
           {...fileProps}
+          artifactFiles={artifactFiles}
           hideChrome={embedded}
           className="h-full"
         />

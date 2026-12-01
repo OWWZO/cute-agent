@@ -1,4 +1,5 @@
 import { getTaskFiles, normalizeRelativePath } from "@/utils/taskArtifacts";
+import { resolveFilePreviewKind } from "@/lib/filePreview/kinds";
 
 /**
  * 终答 Markdown 里的相对文件引用解析。
@@ -10,28 +11,6 @@ import { getTaskFiles, normalizeRelativePath } from "@/utils/taskArtifacts";
 
 const ABSOLUTE_OR_SPECIAL_URL_PATTERN =
   /^(?:[a-z][a-z0-9+.-]*:|\/\/|#|data:|mailto:|tel:)/i;
-
-/** 终答 Markdown 内嵌媒体：与 FileRenderer 扩展名集合对齐 */
-const MARKDOWN_VIDEO_EXTENSIONS = new Set(["mp4", "mov", "webm", "m4v", "ogv"]);
-const MARKDOWN_AUDIO_EXTENSIONS = new Set([
-  "mp3",
-  "wav",
-  "ogg",
-  "m4a",
-  "aac",
-  "flac",
-  "opus",
-]);
-const MARKDOWN_IMAGE_EXTENSIONS = new Set([
-  "png",
-  "jpg",
-  "jpeg",
-  "gif",
-  "webp",
-  "bmp",
-  "svg",
-  "avif",
-]);
 
 export type MarkdownMediaKind = "video" | "audio" | "image" | "other";
 
@@ -76,19 +55,19 @@ export function resolveMarkdownMediaExtension(href?: string | null): string {
 
 /**
  * 终答里 ![]() / []() 指向媒体文件时，用 video/audio 播放器而非 img/链接。
+ *
+ * 扩展名判定复用 `lib/filePreview/kinds.ts` 的唯一真相，避免 Markdown 与独立
+ * 文件预览各维护一份集合后继续漂移（历史上 `.ogv` / `.aac` / `.weba` 已不一致）。
  */
 export function resolveMarkdownMediaKind(href?: string | null): MarkdownMediaKind {
-  const ext = resolveMarkdownMediaExtension(href);
-  if (!ext) {
-    return "other";
-  }
-  if (MARKDOWN_VIDEO_EXTENSIONS.has(ext)) {
+  const kind = resolveFilePreviewKind({ name: href, url: href });
+  if (kind === "video") {
     return "video";
   }
-  if (MARKDOWN_AUDIO_EXTENSIONS.has(ext)) {
+  if (kind === "audio") {
     return "audio";
   }
-  if (MARKDOWN_IMAGE_EXTENSIONS.has(ext)) {
+  if (kind === "image" || kind === "svg") {
     return "image";
   }
   return "other";
@@ -193,13 +172,57 @@ export function buildArtifactFileLookup(
   return lookup;
 }
 
+const urlPathnameKey = (url?: string | null): string => {
+  const text = toText(url);
+  if (!text) {
+    return "";
+  }
+  try {
+    return new URL(text, "https://workspace.local").pathname;
+  } catch {
+    return "";
+  }
+};
+
+/** 预览/下载端点指向同一份文件，匹配时统一收敛到 preview。 */
+const artifactPathKey = (url?: string | null): string =>
+  urlPathnameKey(url).replace("/download/", "/preview/");
+
+/**
+ * 按 preview URL 的 pathname 建表。
+ *
+ * 文件预览知道文档自身的 URL，可以先把「文档目录 + 相对引用」算成绝对 URL，
+ * 再确认该 URL 是否真的对应工作区里的某个文件。命中时以文档相对路径为准，
+ * 避免同名的根目录文件把 `notes/assets/a.png` 劫持成 `assets/a.png`。
+ */
+export function buildArtifactUrlLookup(
+  files?: CHAT.TFile[] | null
+): Map<string, CHAT.TFile> {
+  const lookup = new Map<string, CHAT.TFile>();
+  for (const file of files || []) {
+    if (!file || file.missing) {
+      continue;
+    }
+    for (const rawUrl of [toText(file.url), toText(file.downloadUrl)]) {
+      const key = artifactPathKey(rawUrl);
+      if (key) {
+        lookup.set(key, file);
+      }
+    }
+  }
+  return lookup;
+}
+
 export function resolveMarkdownArtifactHref(
   href?: string | null,
-  files?: CHAT.TFile[] | null
+  files?: CHAT.TFile[] | null,
+  baseUrl?: string | null
 ): string {
   return resolveMarkdownArtifactHrefWithLookup(
     href,
-    buildArtifactFileLookup(files)
+    buildArtifactFileLookup(files),
+    baseUrl,
+    buildArtifactUrlLookup(files)
   );
 }
 
@@ -215,7 +238,9 @@ export function createMarkdownArtifactHrefResolver(
   baseUrl?: string | null
 ): (href?: string | null) => string {
   const lookup = buildArtifactFileLookup(files);
-  return (href) => resolveMarkdownArtifactHrefWithLookup(href, lookup, baseUrl);
+  const urlLookup = buildArtifactUrlLookup(files);
+  return (href) =>
+    resolveMarkdownArtifactHrefWithLookup(href, lookup, baseUrl, urlLookup);
 }
 
 /**
@@ -228,11 +253,24 @@ export function createMarkdownArtifactHrefResolver(
 function resolveMarkdownArtifactHrefWithLookup(
   href: string | null | undefined,
   lookup: Map<string, CHAT.TFile>,
-  baseUrl?: string | null
+  baseUrl?: string | null,
+  urlLookup?: Map<string, CHAT.TFile>
 ): string {
   const raw = toText(href);
   if (!raw || isAbsoluteOrSpecialMarkdownUrl(raw)) {
     return raw;
+  }
+
+  // 文档预览：先按「文档目录 + 相对引用」算出的真实地址匹配文件清单。
+  // 这样 `notes/report.md` 写 `assets/a.png` 时优先命中 `notes/assets/a.png`，
+  // 而不是同名/同路径的根目录文件。
+  if (baseUrl && urlLookup?.size) {
+    const documentRelativeUrl = resolveMarkdownUrlAgainstBase(raw, baseUrl);
+    const matched = urlLookup.get(artifactPathKey(documentRelativeUrl));
+    if (matched) {
+      // 命中的是同一路径的文件；返回文档相对的 preview 地址，下载端点也能内联预览。
+      return documentRelativeUrl;
+    }
   }
 
   const lookupName = normalizeMarkdownArtifactRef(raw);
@@ -319,6 +357,7 @@ type BareWorkspaceRefMatcher = {
 type ArtifactRewriteIndex = {
   matcher: BareWorkspaceRefMatcher | null;
   lookup: Map<string, CHAT.TFile>;
+  urlLookup: Map<string, CHAT.TFile>;
 };
 
 /**
@@ -338,6 +377,7 @@ function getArtifactRewriteIndex(files: CHAT.TFile[]): ArtifactRewriteIndex {
   const index = {
     matcher: buildBareWorkspaceRefMatcher(files),
     lookup: buildArtifactFileLookup(files),
+    urlLookup: buildArtifactUrlLookup(files),
   };
   artifactRewriteIndexCache.set(files, index);
   return index;
@@ -418,7 +458,8 @@ function rewriteBareWorkspaceFileRefs(
 export function rewriteMarkdownArtifactRefs(
   content?: string | null,
   files?: CHAT.TFile[] | null,
-  baseUrl?: string | null
+  baseUrl?: string | null,
+  options?: { rewriteBareRefs?: boolean }
 ): string {
   const source = content ?? "";
   const hasBaseUrl = Boolean(toText(baseUrl));
@@ -431,6 +472,8 @@ export function rewriteMarkdownArtifactRefs(
   const index = files?.length ? getArtifactRewriteIndex(files) : null;
   const matcher = index?.matcher ?? null;
   const lookup = index?.lookup ?? new Map<string, CHAT.TFile>();
+  const urlLookup = index?.urlLookup ?? new Map<string, CHAT.TFile>();
+  const rewriteBareRefs = options?.rewriteBareRefs !== false;
 
   return source
     .split(CODE_FENCE_SEGMENT_PATTERN)
@@ -444,7 +487,8 @@ export function rewriteMarkdownArtifactRefs(
           const resolved = resolveMarkdownArtifactHrefWithLookup(
             href,
             lookup,
-            baseUrl
+            baseUrl,
+            urlLookup
           );
           if (!resolved || resolved === href) {
             return full;
@@ -452,7 +496,9 @@ export function rewriteMarkdownArtifactRefs(
           return `${prefix}${resolved}${suffix}`;
         }
       );
-      return rewriteBareWorkspaceFileRefs(withLinks, matcher);
+      return rewriteBareRefs
+        ? rewriteBareWorkspaceFileRefs(withLinks, matcher)
+        : withLinks;
     })
     .join("");
 }

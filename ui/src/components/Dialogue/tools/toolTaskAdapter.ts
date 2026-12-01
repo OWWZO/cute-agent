@@ -4,6 +4,7 @@ import {
   resolveTaskResultMap,
   resolveTaskToolResult,
   resolveTaskToolResultText,
+  resolveEffectiveToolStatus,
 } from "@/utils/chat/toolCalls";
 import { isSubAgentParentTask } from "@/utils/chat/subagent";
 import { identityKeys, readTaskIdentity } from "@/utils/chat/taskIdentity";
@@ -14,6 +15,26 @@ import { isUsableUnifiedPatch } from "./toolDiff";
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
+
+/**
+ * 非成功的终态。
+ *
+ * 后端会按触发路径给出 `timeout` / `cancelled` / `stopped` 等不同词，
+ * 如果这里只认 `failed` / `error`，这些状态会掉进末尾的 `return "ok"`，
+ * 用户在卡片上看到的是一张绿色成功卡。统一收敛成 `error`。
+ */
+const NON_SUCCESS_TERMINAL_STATUSES = new Set([
+  "failed",
+  "error",
+  "danger",
+  "timeout",
+  "timed_out",
+  "cancelled",
+  "canceled",
+  "stopped",
+  "aborted",
+  "lost",
+]);
 
 function pickStatus(...sources: Array<Record<string, unknown> | undefined>): string {
   for (const source of sources) {
@@ -136,20 +157,10 @@ export function resolveTaskToolArg(tool: CHAT.Task): string {
 export function resolveTaskToolStatus(
   tool: CHAT.Task
 ): "running" | "ok" | "error" {
-  const top = tool as unknown as Record<string, unknown>;
   const resultMap = resolveTaskResultMap(tool);
-  const nested = isRecord(resultMap.resultMap)
-    ? (resultMap.resultMap as Record<string, unknown>)
-    : undefined;
-  const status = pickStatus(
-    resultMap as Record<string, unknown> | undefined,
-    nested,
-    top
-  );
+  const status = resolveEffectiveToolStatus(tool);
   if (
-    status === "failed" ||
-    status === "error" ||
-    status === "danger" ||
+    NON_SUCCESS_TERMINAL_STATUSES.has(status) ||
     Boolean((resultMap as Record<string, unknown>).errorMsg)
   ) {
     return "error";
@@ -157,17 +168,7 @@ export function resolveTaskToolStatus(
   if (isTimelineToolActive(tool) || status === "streaming" || status === "preparing" || status === "running") {
     return "running";
   }
-  if (
-    tool.finish ||
-    tool.isFinal ||
-    resultMap.isFinal ||
-    status === "success" ||
-    status === "ok" ||
-    status === "completed" ||
-    status === "done"
-  ) {
-    return "ok";
-  }
+  // 其余情况（含缺省 status）都按成功终态渲染；真正运行中的任务已在上一步拦下。
   return "ok";
 }
 

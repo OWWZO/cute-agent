@@ -57,7 +57,8 @@ export type WorkspaceTab =
   | (WorkspaceFileItem & { kind?: "file"; key?: string } & WorkspaceTabMeta)
   | WorkspaceSourceTab
   | WorkspaceAgentTab
-  | WorkspaceAgentDirectoryTab
+  | WorkspaceSessionTreeTab
+  | WorkspaceSessionTab
   | WorkspaceTaskTab
   | WorkspaceDesktopTab
   | WorkspaceHomeTab;
@@ -88,14 +89,34 @@ export type WorkspaceAgentTab = WorkspaceTabMeta & {
   title: string;
   subagentType?: string;
   runInBackground?: boolean;
+  previewIdentity?: AgentPreviewIdentity;
   fallbackTool: CHAT.Task;
   fallbackChat: CHAT.ChatItem;
 };
 
-/** 子智能体目录 tab（单例：整个工作区只允许一个目录 tab） */
-export type WorkspaceAgentDirectoryTab = WorkspaceTabMeta & {
-  kind: "agent-directory";
+/** 右侧预览身份：派发卡与会话树节点不再共用“猜子会话 ID”的逻辑。 */
+export type AgentPreviewIdentity = {
+  previewKind: "agent" | "session";
+  sourceSessionId?: string;
+  sourceRequestId?: string;
+  toolCallId?: string;
+  childSessionId?: string;
+  childRequestId?: string;
+  sessionId?: string;
+};
+
+/** 会话树 tab（单例：整个工作区只允许一个会话树 tab） */
+export type WorkspaceSessionTreeTab = WorkspaceTabMeta & {
+  kind: "session-tree";
   key: string;
+};
+
+/** 会话轨迹 tab：每个 sessionId 一个，可预览并继续发消息。 */
+export type WorkspaceSessionTab = WorkspaceTabMeta & {
+  kind: "session";
+  key: string;
+  sessionId: string;
+  title: string;
 };
 
 /**
@@ -130,12 +151,17 @@ export type WorkspaceHomeTab = WorkspaceTabMeta & {
   key: string;
 };
 
-export const AGENT_DIRECTORY_TAB_KEY = "agent-directory";
+export const SESSION_TREE_TAB_KEY = "session-tree";
 export const WORKSPACE_HOME_TAB_KEY = "workspace-home";
 
 /** 子智能体详情 tab 的身份键：同一 toolCallId 只会有一个 tab */
 export function agentTabKey(toolCallId: string): string {
   return `agent:${toolCallId}`;
+}
+
+/** 会话轨迹 tab 的身份键：同一会话只会有一个轨迹预览 tab。 */
+export function sessionTabKey(sessionId: string): string {
+  return `session:${sessionId}`;
 }
 
 /** 任务预览 tab 的身份键：同一任务只会有一个 tab */
@@ -161,7 +187,8 @@ export function workspaceTabKey(tab: WorkspaceTab): string {
       tab as
         | WorkspaceSourceTab
         | WorkspaceAgentTab
-        | WorkspaceAgentDirectoryTab
+        | WorkspaceSessionTreeTab
+        | WorkspaceSessionTab
         | WorkspaceTaskTab
         | WorkspaceDesktopTab
         | WorkspaceHomeTab
@@ -178,10 +205,14 @@ export function isAgentTab(tab: WorkspaceTab): tab is WorkspaceAgentTab {
   return (tab as WorkspaceAgentTab).kind === "agent";
 }
 
-export function isAgentDirectoryTab(
+export function isSessionTreeTab(
   tab: WorkspaceTab
-): tab is WorkspaceAgentDirectoryTab {
-  return (tab as WorkspaceAgentDirectoryTab).kind === "agent-directory";
+): tab is WorkspaceSessionTreeTab {
+  return (tab as WorkspaceSessionTreeTab).kind === "session-tree";
+}
+
+export function isSessionTab(tab: WorkspaceTab): tab is WorkspaceSessionTab {
+  return (tab as WorkspaceSessionTab).kind === "session";
 }
 
 export function isTaskTab(tab: WorkspaceTab): tab is WorkspaceTaskTab {
@@ -227,7 +258,8 @@ export function tabPreviewFileKey(tab: WorkspaceTab): string {
   if (
     isSourceTab(tab) ||
     isAgentTab(tab) ||
-    isAgentDirectoryTab(tab) ||
+    isSessionTreeTab(tab) ||
+    isSessionTab(tab) ||
     isDesktopTab(tab) ||
     isWorkspaceHomeTab(tab)
   ) {
@@ -308,7 +340,8 @@ export function resolveWorkspacePaneMode(
   | "source"
   | "file"
   | "agent"
-  | "agent-directory"
+  | "session-tree"
+  | "session"
   | "task"
   | "desktop"
   | "workspace-home" {
@@ -318,8 +351,11 @@ export function resolveWorkspacePaneMode(
   if (isWorkspaceHomeTab(tab)) {
     return "workspace-home";
   }
-  if (isAgentDirectoryTab(tab)) {
-    return "agent-directory";
+  if (isSessionTreeTab(tab)) {
+    return "session-tree";
+  }
+  if (isSessionTab(tab)) {
+    return "session";
   }
   if (isAgentTab(tab)) {
     return "agent";
@@ -597,6 +633,33 @@ export function findWorkspaceFileByPath(
     }
   }
   return suffixHit;
+}
+
+/**
+ * 把工具路径解析成会话产物；内存目录没命中时，先等一次权威刷新再下结论。
+ *
+ * 子 Agent 写出的文件，其 `file` 事件中继到的是父 run 的流；后台子 Agent 完成时
+ * 父 run 往往已经收尾，浏览器不再读那条流，父会话内存目录因此收不到这个文件。
+ * 它的权威来源是服务端按会话聚合的产物清单。点击时若直接以内存目录下结论，
+ * 会把「清单还没刷新」误判成「文件不存在」，而且这个否定结论会被固化进预览 tab。
+ */
+export async function resolveWorkspaceFileByPathWithRefresh(
+  files: CHAT.TFile[] | null | undefined,
+  path: string | null | undefined,
+  refresh: () => Promise<CHAT.TFile[] | undefined>
+): Promise<WorkspaceFileItem | CHAT.TFile | undefined> {
+  const cached = findWorkspaceFileByPath(files, path);
+  if (cached) {
+    return cached;
+  }
+  let refreshed: CHAT.TFile[] | undefined;
+  try {
+    refreshed = await refresh();
+  } catch {
+    // 刷新失败不能伪装成「文件不存在」的确定结论，交由调用方走降级提示。
+    return undefined;
+  }
+  return findWorkspaceFileByPath(refreshed, path);
 }
 
 function compareTreeNodes(left: WorkspaceTreeNode, right: WorkspaceTreeNode): number {

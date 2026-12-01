@@ -71,18 +71,36 @@ export function isToolArgStreaming(tool?: CHAT.Task | MESSAGE.Task): boolean {
     !Array.isArray(resultMap.resultMap)
       ? (resultMap.resultMap as Record<string, unknown>)
       : {};
+  const status = String(
+    resultMap.status || nested.status || top.status || ""
+  ).toLowerCase();
+  // 终态优先于 argsStreaming：取消/超时/失败后即使上一帧还标着 true，
+  // 也不能继续闪逐字光标。
+  if (
+    status === "success" ||
+    status === "failed" ||
+    status === "error" ||
+    status === "timeout" ||
+    status === "timed_out" ||
+    status === "cancelled" ||
+    status === "canceled" ||
+    status === "stopped" ||
+    status === "lost" ||
+    status === "completed" ||
+    status === "done" ||
+    resultMap.isFinal === true ||
+    nested.isFinal === true ||
+    tool.isFinal ||
+    tool.finish
+  ) {
+    return false;
+  }
   if (resultMap.argsStreaming === true || nested.argsStreaming === true) {
     return true;
   }
   if (resultMap.argsStreaming === false || nested.argsStreaming === false) {
     return false;
   }
-  if (resultMap.isFinal === true || nested.isFinal === true || tool.isFinal) {
-    return false;
-  }
-  const status = String(
-    resultMap.status || nested.status || top.status || ""
-  ).toLowerCase();
   return status === "streaming" || status === "preparing";
 }
 
@@ -113,6 +131,12 @@ export function shouldShowToolArgStream(tool?: CHAT.Task | MESSAGE.Task): boolea
     status === "success" ||
     status === "failed" ||
     status === "error" ||
+    status === "timeout" ||
+    status === "timed_out" ||
+    status === "cancelled" ||
+    status === "canceled" ||
+    status === "stopped" ||
+    status === "lost" ||
     status === "ok" ||
     status === "completed" ||
     status === "done" ||

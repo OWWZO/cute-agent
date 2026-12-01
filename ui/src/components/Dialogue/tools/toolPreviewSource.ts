@@ -17,7 +17,7 @@ import {
   buildTextCodeViewerSource,
   pathBaseName,
 } from "@/lib/codeViewerSource";
-import { resolveTaskToolResult } from "@/utils/chat/toolCalls";
+import { resolveTaskResultMap, resolveTaskToolResult } from "@/utils/chat/toolCalls";
 import {
   extractToolFilePath,
   normalizeToolName,
@@ -149,10 +149,25 @@ export function extractReadSnippet(tool: CHAT.Task): {
  * （“以多模态内容加载”），不适合当成卡片正文展示给用户。
  */
 export function extractReadNotice(tool: CHAT.Task): string | null {
-  const record = parseObject(resolveTaskToolResult(tool)?.toolResult);
+  const resultMap = resolveTaskResultMap(tool) as Record<string, unknown>;
+  const result = resolveTaskToolResult(tool);
+  const directError =
+    (typeof resultMap.errorMsg === "string" && resultMap.errorMsg.trim()) ||
+    (typeof resultMap.error_message === "string" && resultMap.error_message.trim());
+  if (directError) return directError;
+  const record = parseObject(result?.toolResult);
   if (!record) return null;
   const type = typeof record.type === "string" ? record.type : "";
-  if (type !== "file_unchanged" && type !== "text") return null;
+  // `image_too_large` 是 soft-fail：`failed=false`，但 `message` 是给用户看的
+  // 可执行提示（改用更小的截图范围等），必须像 file_unchanged 一样展示。
+  // 成功读取图片的 `image` 类型仍然排除：那条 message 是给模型的技术说明。
+  if (
+    type !== "file_unchanged" &&
+    type !== "text" &&
+    type !== "image_too_large"
+  ) {
+    return null;
+  }
   const content = typeof record.content === "string" ? record.content : "";
   if (content) return null;
   const message = typeof record.message === "string" ? record.message.trim() : "";

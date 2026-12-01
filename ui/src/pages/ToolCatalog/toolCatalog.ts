@@ -253,24 +253,25 @@ const MANUAL_TOOL_CATALOG: ToolCatalogItem[] = [
     ],
   }),
   baseToolItem({
-    id: "base-data-analysis",
-    title: "数据分析",
-    description: "分析表格数据、执行清洗转换、聚合校验与只读 SQL 查询。",
+    id: "base-get-data",
+    title: "数据取数",
+    description: "用自然语言生成取数 SQL，把聚合结果写成工作区 CSV，再交给代码执行分析。",
     category: "data",
     iconKey: "chart",
     functions: [
-      baseToolFunction("data_analysis", "分析数据", "根据自然语言问题分析数据文件并给出结论。", [
-        field("question", "分析问题", "textarea", {
+      baseToolFunction("get_data", "自然语言取数", "按维度、指标和筛选条件生成 SQL，并把结果写入工作区 CSV。", [
+        field("query", "取数描述", "textarea", {
           required: true,
-          placeholder: "描述希望从数据中了解什么"
+          placeholder: "例如：按销售渠道分组，统计最近30天的销售额"
         }),
-        field("data_files", "数据文件", "files", {
-          accept: ".csv,.tsv,.xlsx,.xls,.json",
-          maxFiles: 10
+        field("outputPath", "输出路径", "text", {
+          placeholder: "相对会话工作区，例如 sales/out.csv；省略则落在工作区根目录"
         }),
-        field("period_start", "分析起始时间", "datetime"),
-        field("include_chart", "生成图表", "boolean", { defaultValue: true }),
-      ]),
+        field("maxRows", "最多行数", "number", {
+          min: 1,
+          placeholder: "受服务端上限约束，超过会被拒绝"
+        }),
+      ], "write"),
     ],
   }),
   baseToolItem({

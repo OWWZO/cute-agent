@@ -197,6 +197,7 @@ export const ToolPreviewPanel = memo(function ToolPreviewPanel({
             path={source.path || source.title}
             startLine={startLine}
             tone={source.highlight}
+            streaming={status === "running"}
           />
         );
       }
@@ -229,19 +230,10 @@ export const ToolPreviewPanel = memo(function ToolPreviewPanel({
     }
 
     // source.type === "file"
-    if (fallbackContent !== undefined) {
-      return (
-        <SourceCodeView
-          code={fallbackContent}
-          language={language || "text"}
-          className="h-full"
-          sourcePath={source.path}
-        />
-      );
-    }
-    if (unavailableReason) {
-      return renderUnavailable(unavailableReason);
-    }
+    //
+    // 顺序很重要：先尝试加载整份文件，只有「确实拿不到」时才退回已读片段。
+    // 早前 fallbackContent 放在最前面，导致点文件名永远只看得到片段，
+    // 既不会加载完整文件，也看不到失效提示。
     if (loading) {
       return (
         <div className="flex h-full min-h-[200px] items-center justify-center">
@@ -249,8 +241,22 @@ export const ToolPreviewPanel = memo(function ToolPreviewPanel({
         </div>
       );
     }
-    if (error) {
-      return renderUnavailable(error.message || source.path || source.title);
+    if (unavailableReason || error || !fileUrl) {
+      if (fallbackContent !== undefined) {
+        return (
+          <SnippetCodeView
+            content={fallbackContent}
+            path={source.path || source.title}
+            startLine={startLine}
+            tone="read"
+          />
+        );
+      }
+      return renderUnavailable(
+        unavailableReason ||
+          error?.message ||
+          `该文件不在会话产物中，无法预览：${source.path || source.title}`
+      );
     }
     return (
       <SourceCodeView

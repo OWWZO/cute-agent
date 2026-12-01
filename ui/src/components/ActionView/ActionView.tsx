@@ -32,19 +32,21 @@ import { toFilePreviewUrl } from "@/utils/fileUrl";
 import { toast } from "sonner";
 import { iconType } from "@/utils/constants";
 import {
-  AGENT_DIRECTORY_TAB_KEY,
+  SESSION_TREE_TAB_KEY,
   WORKSPACE_HOME_TAB_KEY,
   agentTabKey,
   collectWorkspaceFiles,
   desktopTabKey,
   findWorkspaceFileByPath,
-  isAgentDirectoryTab,
   isAgentTab,
   isDesktopTab,
+  isSessionTab,
+  isSessionTreeTab,
   isSourceTab,
   isTaskTab,
   isWorkspaceHomeTab,
   resolveWorkspacePaneMode,
+  sessionTabKey,
   taskTabKey,
   upsertWorkspaceTab,
   workspaceFileKey,
@@ -52,7 +54,9 @@ import {
   workspaceTabOpenedAt,
   type WorkspaceAgentTab,
   type WorkspaceDesktopTab,
+  type WorkspaceSessionTab,
   type WorkspaceTaskTab,
+  type AgentPreviewIdentity,
   type WorkspaceFileItem,
   type WorkspaceSourceTab,
   type WorkspaceTab,
@@ -135,8 +139,14 @@ export type OpenAgentTabPayload = {
   title: string;
   subagentType?: string;
   runInBackground?: boolean;
+  previewIdentity?: AgentPreviewIdentity;
   tool: CHAT.Task;
   chat: CHAT.ChatItem;
+};
+
+export type OpenSessionTabPayload = {
+  sessionId: string;
+  title: string;
 };
 
 export type ActionViewRef = PlanViewAction & {
@@ -160,6 +170,8 @@ export type ActionViewRef = PlanViewAction & {
   openAgentTab: (payload: OpenAgentTabPayload) => void;
   /** 打开（或激活）子智能体目录 tab（单例） */
   openAgentDirectoryTab: () => void;
+  /** 打开（或激活）会话轨迹 tab */
+  openSessionTab: (payload: OpenSessionTabPayload) => void;
   /** 打开（或激活）一个任务预览 tab（原「动态」跟随） */
   openTaskTab: (payload: OpenTaskTabPayload) => void;
   /** 打开（或激活）桌面控制实时预览 tab */
@@ -215,6 +227,9 @@ type ActionViewProps = {
   /** 父级待打开的子智能体目录 tab（右上角面板页脚点来的） */
   pendingAgentDirectoryTab?: boolean;
   onPendingAgentDirectoryTabConsumed?: () => void;
+  /** 父级待打开的会话轨迹 tab（会话树节点点来的） */
+  pendingSessionTab?: OpenSessionTabPayload | null;
+  onPendingSessionTabConsumed?: () => void;
   /** 父级待打开的工作区首页 tab（头部展开按钮推来） */
   pendingWorkspaceHome?: boolean;
   onPendingWorkspaceHomeConsumed?: () => void;
@@ -238,6 +253,8 @@ type ActionViewProps = {
    * 「哪个 tab 在前台」，内容由宿主给。
    */
   renderAgentTab?: (tab: WorkspaceAgentTab) => React.ReactNode;
+  /** 会话轨迹 tab 的内容（按 sessionId 加载时间线，可继续发消息） */
+  renderSessionTab?: (tab: WorkspaceSessionTab) => React.ReactNode;
   /** 任务预览 tab 的内容（原「动态」），同样由宿主按 taskKey 回找最新任务 */
   renderTaskTab?: (tab: WorkspaceTaskTab) => React.ReactNode;
   /**
@@ -269,6 +286,8 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
     onPendingAgentTabConsumed,
     pendingAgentDirectoryTab,
     onPendingAgentDirectoryTabConsumed,
+    pendingSessionTab,
+    onPendingSessionTabConsumed,
     pendingWorkspaceHome,
     onPendingWorkspaceHomeConsumed,
     pendingTaskTab,
@@ -279,6 +298,7 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
     agentTreeSessionId,
     onOpenAgentSession,
     renderAgentTab,
+    renderSessionTab,
     renderTaskTab,
     onTabsChange,
   } = props;
@@ -337,7 +357,8 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
       if (
         isSourceTab(tab) ||
         isAgentTab(tab) ||
-        isAgentDirectoryTab(tab) ||
+        isSessionTreeTab(tab) ||
+        isSessionTab(tab) ||
         isTaskTab(tab) ||
         isDesktopTab(tab) ||
         isWorkspaceHomeTab(tab)
@@ -438,6 +459,7 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
         title: payload.title || "子智能体",
         subagentType: payload.subagentType,
         runInBackground: payload.runInBackground,
+        previewIdentity: payload.previewIdentity,
         fallbackTool: payload.tool,
         fallbackChat: payload.chat,
         openedAt: openedAtFor(prev, key),
@@ -452,11 +474,11 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
     selectTab(key);
   });
 
-  /** 打开 / 激活子智能体目录 tab（单例） */
+  /** 打开 / 激活会话树 tab（单例） */
   const openAgentDirectoryInTab = useMemoizedFn(() => {
     setOpenTabs((prev) => {
       const existing = prev.findIndex(
-        (item) => workspaceTabKey(item) === AGENT_DIRECTORY_TAB_KEY
+        (item) => workspaceTabKey(item) === SESSION_TREE_TAB_KEY
       );
       if (existing >= 0) {
         return prev;
@@ -464,13 +486,32 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
       return [
         ...prev,
         {
-          kind: "agent-directory",
-          key: AGENT_DIRECTORY_TAB_KEY,
+          kind: "session-tree",
+          key: SESSION_TREE_TAB_KEY,
           openedAt: Date.now(),
         },
       ];
     });
-    selectTab(AGENT_DIRECTORY_TAB_KEY);
+    selectTab(SESSION_TREE_TAB_KEY);
+  });
+
+  /** 打开 / 激活一个会话轨迹 tab（每个 sessionId 一个，可并存） */
+  const openSessionInTab = useMemoizedFn((payload: OpenSessionTabPayload) => {
+    if (!payload.sessionId) {
+      return;
+    }
+    const key = sessionTabKey(payload.sessionId);
+    setOpenTabs((prev) => {
+      const next: WorkspaceSessionTab = {
+        kind: "session",
+        key,
+        sessionId: payload.sessionId,
+        title: payload.title || "会话预览",
+        openedAt: openedAtFor(prev, key),
+      };
+      return upsertWorkspaceTab(prev, next);
+    });
+    selectTab(key);
   });
 
   /** 打开 / 激活工作区首页（单例，固定在最左侧）。 */
@@ -657,7 +698,9 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
     const { source, ...rest } = pendingSourceTab;
     if (source.type === "file") {
       const hit = findWorkspaceFileByPath(catalog, source.path);
-      if (hit) {
+      // catalog 里可能残留 missing 项（产物已删除 / 未上传完）。合并进去只会
+      // 打开一个打不开的文件 tab，把手里已有的 fallbackContent 丢掉。
+      if (hit && !hit.missing) {
         openFileInTab(hit as CHAT.TFile);
       } else {
         openSourceInTab({
@@ -697,6 +740,12 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
     openAgentDirectoryInTab,
     onPendingAgentDirectoryTabConsumed,
   ]);
+
+  useEffect(() => {
+    if (!pendingSessionTab) return;
+    openSessionInTab(pendingSessionTab);
+    onPendingSessionTabConsumed?.();
+  }, [pendingSessionTab, openSessionInTab, onPendingSessionTabConsumed]);
 
   useEffect(() => {
     if (!pendingWorkspaceHome) return;
@@ -826,6 +875,9 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
       openAgentDirectoryTab: () => {
         openAgentDirectoryInTab();
       },
+      openSessionTab: (payload) => {
+        openSessionInTab(payload);
+      },
       openTaskTab: (payload) => {
         openTaskInTab(payload);
       },
@@ -845,14 +897,15 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
     return files.find((f) => workspaceTabKey(f) === selectedKey) || files[files.length - 1];
   }, [files, selectedKey]);
 
-  // 六种 tab 分流：产物文件 / 工具 source / 任务预览 / 桌面预览 / 子智能体详情 / 子智能体目录。
+  // 八种 tab 分流：产物文件 / source / 任务 / 桌面 / Agent / 会话轨迹 / 会话树 / 工作区首页。
   const isFileTabSelected = Boolean(
     selectedTab &&
       !isSourceTab(selectedTab) &&
       !isTaskTab(selectedTab) &&
       !isDesktopTab(selectedTab) &&
       !isAgentTab(selectedTab) &&
-      !isAgentDirectoryTab(selectedTab) &&
+      !isSessionTreeTab(selectedTab) &&
+      !isSessionTab(selectedTab) &&
       !isWorkspaceHomeTab(selectedTab)
   );
   const selectedFile: WorkspaceFileItem | undefined = isFileTabSelected
@@ -866,6 +919,8 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
     selectedTab && isDesktopTab(selectedTab) ? selectedTab : undefined;
   const selectedAgent: WorkspaceAgentTab | undefined =
     selectedTab && isAgentTab(selectedTab) ? selectedTab : undefined;
+  const selectedSession: WorkspaceSessionTab | undefined =
+    selectedTab && isSessionTab(selectedTab) ? selectedTab : undefined;
 
   const showFileBrowser = files.length > 0;
   /**
@@ -1139,13 +1194,17 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-background">
         {paneMode === "workspace-home" ? (
           <WorkspaceHomePanel files={catalog} onOpenFile={openFileInTab} />
-        ) : paneMode === "agent-directory" ? (
-          // 子智能体目录：与左侧 Agent 树同一份会话树，当前子树高亮、其余分支变淡。
+        ) : paneMode === "session-tree" ? (
+          // 会话树：与左侧 Agent 树同一份会话树，当前子树高亮、其余分支变淡。
           <div className="min-h-0 flex-1 overflow-hidden">
             <SubAgentDirectoryPanel
               sessionId={agentTreeSessionId}
               onOpenSession={onOpenAgentSession}
             />
+          </div>
+        ) : paneMode === "session" && selectedSession ? (
+          <div className="min-h-0 flex-1 overflow-hidden">
+            {renderSessionTab?.(selectedSession)}
           </div>
         ) : paneMode === "agent" && selectedAgent ? (
           // 子智能体详情：内容由宿主给（它持有最新 chatList 与回调），

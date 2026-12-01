@@ -16,7 +16,7 @@ import {
 } from "@/utils/suggestedPrompts";
 import type { CollaborationMode } from "@/utils/agentMode";
 import UploadAttachmentChip from "./UploadAttachmentChip";
-import type { ContextUsageView } from "./ContextRing";
+import type { ContextMeterView } from "./ContextMeter";
 import type { ThinkingEffort } from "./ThinkingToggle";
 import { buildSubmitPayload } from "./inputMode";
 import { useAttachmentUploads } from "./useAttachmentUploads";
@@ -35,7 +35,7 @@ type Props = {
   initialFiles?: File[];
   onInitialFilesConsumed?: () => void;
   /** SSE 推送的上下文占用 */
-  contextUsage?: ContextUsageView | null;
+  contextUsage?: ContextMeterView | null;
   /** Agent 任务进行中时，在发送按钮旁展示轻量运行指示 */
   busy?: boolean;
   /** 任务进行中点击发送区停止本轮 */
