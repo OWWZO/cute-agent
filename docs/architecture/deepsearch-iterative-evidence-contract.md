@@ -4,7 +4,7 @@ type: explanation
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-11-29
+last_reviewed: 2026-12-01
 verified_commit: 86e17304
 scope: cute-tool deep search
 source_zread:
@@ -24,6 +24,7 @@ DeepSearch 不是“搜一次再总结”，而是 Reviewer 判断证据是否�
 - 核对日期：2026-11-29
 - 主要代码入口：
   - `cute-tool/cute_tool/tool/search_component/search_engine.py`
+  - `cute-tool/cute_tool/tool/search_component/core/router.py`
   - `cute-tool/cute_tool/tool/search_component/reviewer.py`
   - `cute-tool/cute_tool/tool/search_component/source_ledger.py`
 - 保护测试：
@@ -33,7 +34,7 @@ DeepSearch 不是“搜一次再总结”，而是 Reviewer 判断证据是否�
 
 ## 搜索与正文抓取
 
-搜索引擎包括 DDG、Bing、Jina、Sogou、Serper、Exa。MixSearch 并发调用 provider，再按正文去重。
+搜索引擎包括 Exa、Tavily、Firecrawl、AnySearch、LangSearch、Diffbot、Tavily keyless、DDG、Exa MCP、Parallel MCP、Brave、Grok、GPT；Bing/Jina/Sogou/Serper 保留为显式模式。provider 只负责发请求和解析 `Doc`。DeepSearch 默认 `USE_SEARCH_ENGINE=auto`，通过 `SearchRouter.fallback()` 按与 Java WebSearch 相同的顺序逐个回退；显式逗号列表才通过 `SearchRouter.fanout()` 并发调用。`MixSearch` 仅保留为兼容壳。
 
 正文抓取规则：
 
@@ -41,7 +42,9 @@ DeepSearch 不是“搜一次再总结”，而是 Reviewer 判断证据是否�
 - Jina 失败或返回空正文时，必须回退直连，不能丢掉搜索命中。
 - 直连支持 HTML、XHTML、text、XML、JSON、octet-stream。
 - HTML 先用 trafilatura 提取 markdown，失败后用 BeautifulSoup 取文本。
-- `search_and_dedup()` 只保留有正文且正文未重复的文档；单个 provider 请求失败时降级为空，不中断整个流程。
+- `SearchRouter.fallback()` 在 auto 模式下按固定顺序续试，异常或 0 条结果继续下一个；`fanout()` 用于显式多引擎并发，并隔离单个 provider 失败。
+- 两种调度都只保留有正文、URL 未重复且正文未重复的文档；单个 provider 请求失败时降级为空，不中断整个流程。
+- `SearchBase.search_and_dedup()` 保留为单 provider 兼容入口，内部同样委托 `SearchRouter.fanout([self])`。
 
 ## Reviewer 契约
 
@@ -100,3 +103,4 @@ Reviewer 用结构化 `ReviewResult` 输出：
 ## 变更记录
 
 - 2026-11-29：根据第 30 轮只读审计新增。
+- 2026-12-01：搜索调度从 `MixSearch` 迁到 `SearchRouter`；provider 集合与 DeepSearch 事件协议不变。

@@ -337,6 +337,22 @@ ZCode **没有**。造了就是新设计而非移植。
 
 **建议：先做 1 + 3，把 2 作为独立后端任务排期。**
 
+#### 解析顺序契约（2026-11-29 补充）
+
+「不在会话产物中」只能作为**权威清单刷新之后**的结论，不能拿内存目录的瞬时状态下判断：
+
+- 内存目录命中 → 直接开文件 tab。
+- 内存目录未命中 → 先打开工作区并等一次强制刷新（`GET /sessions/{rootSessionId}/files`）
+  返回，再判定开文件还是降级。
+- 后台子 Agent 的 `file` 事件中继到的是**父 run 的流**；父 run 收尾后浏览器已不在读那条流，
+  父会话内存目录收不到这个文件。它的权威来源只有服务端按会话聚合的产物清单
+  （`artifact_ledger_mapper.xml` 的 `artifactQueryBySessionId`）。
+- 降级结论一旦写进 tab 就不会自动恢复，所以判定顺序错了会表现成「第一次点报错、
+  关掉再点一次就好」。
+
+实现入口：`resolveWorkspaceFileByPathWithRefresh`
+（`ui/src/components/ActionView/workspaceFiles.ts`）。
+
 ### 决策项 C：侧栏 tab 要不要做多 tab？
 
 ZCode 是多 tab。Reactor-agent 现在单槽替换，但 `ActionView` 已有一套 tab 机制（只认文件）。

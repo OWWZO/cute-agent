@@ -44,7 +44,7 @@ superseded_by:
 ## 默认值来源
 
 - 工具集合由 `AgentToolCollectionFactory` 按本轮 Agent 类型与权限构造。
-- MCP scope 缺省 `SHARED`；未知工具失败时不能静默当成功。
+- MCP scope 缺省 `SHARED`；未知工具返回 `UNKNOWN_TOOL` 结构化失败，不能返回 `null` 或静默当成功。
 - 子 Agent memory scope 由 `AgentContext` 推导，不继承父记忆。
 
 ## 影响范围
@@ -54,6 +54,7 @@ superseded_by:
 ## 保护测试
 
 - `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/subagent/SubAgentDispatchTest.java`
+- `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/tool/ToolCollectionWhitelistTest.java`
 - `Cute-agent-app/src/test/java/org/wwz/ai/test/application/agent/run/SessionInboxWakeAdapterTest.java`
 - `Cute-agent-infrastructure/src/test/java/org/wwz/ai/infrastructure/mcp/registry/McpRegistryInputRequiredTest.java`
 
@@ -95,6 +96,11 @@ superseded_by:
 2. 子会话不继承父工作记忆；审计和授权可通过 root / parent 穿透。
 3. 后台任务结果以 Session Inbox 为事实源，内存队列只做即时唤醒。
 4. UI 结算与账本结算是两条路径，不能互相冒充。
+5. `SubAgentResult.agentCreated=false` 时不得暴露任何候选身份；`resumable=true` 必须同时满足真实身份存在。
+6. 配额拒绝只返回稳定 `errorCode` 和重试建议，不得拼接 `SendMessage` 续跑提示；真实 Agent 失败但有工作记忆时才允许续跑。
+7. `SendMessage` 对不存在的子会话返回“从未成功创建”，对子会话存在但无记忆返回“无可恢复工作记忆”，记忆查询异常不得伪装成无记忆。
+8. `Agent` 同轮并行派发时直接调用多个 `Agent`；单个父 Agent 最多 5 个直接子节点，`status=rejected` 表示未创建且不能续跑。
+9. 未知工具必须返回 `UNKNOWN_TOOL` 结构化失败，不返回 `null`，也不静默当成功。
 
 ## 初始语料线索
 

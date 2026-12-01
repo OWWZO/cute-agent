@@ -4,8 +4,8 @@ type: explanation
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-11-29
-verified_commit: 86e17304
+last_reviewed: 2026-11-30
+verified_commit:
 scope: docs + architecture diagrams
 source_zread: 2026-11-29-111909
 supersedes:
@@ -22,8 +22,8 @@ superseded_by:
 
 ## 证据基线
 
-- 代码基线：`86e17304`
-- 核对日期：2026-11-29
+- 代码基线：2026-11-30 工作区改动（未提交）
+- 核对日期：2026-11-30
 - 主要代码入口：
   - `Cute-agent-case/src/main/java/org/wwz/ai/application/agent/execute/AgentExecuteStrategy.java`
   - `Cute-agent-app/src/main/resources/db/schema.sql`
@@ -46,6 +46,7 @@ superseded_by:
 | `CLAUDE.md` 中“延期区禁止新增主链路” | 规则意图与代码现状不一致 | `RunReactLoopNode` 仍在 react 延期区 | 按过渡态处理，不物理迁移 |
 | zread 第 28 页“数据库 Schema 与迁移” | 生成失败，已从大纲移除 | 缺失数据库专题素材 | 人工从 `schema.sql`、迁移、Mapper 生成正式文档 |
 | 历史 `*_PLAN.md` / handoff | 过程材料 | 与当前契约可能冲突 | 只在历史上下文中读，不进入正式事实层 |
+| `2026-11-28` 子 Agent 预览身份计划里的“previewIdentity 优先” | 已扩展 | 与当前“来源会话优先、快照兜底”冲突 | 以 `2026-11-30` 根治计划和 `docs/reference/agent-preview-identity-snapshot-contract.md` 为准 |
 | 旧文档中的 `ReactAgentExecuteStrategy` | 类名已不存在 | 按它搜索会失败 | 当前入口是 `Cute-agent-case/.../execute/AgentExecuteStrategy.java` |
 | zread 长期记忆 / Skill / DeepSearch / RAG / NL2SQL / E2B / DocGen 专题 | 部分核 | 只能作为能力线索，不能当当前事实 | 已落到 `docs/product/capability-map.md` 与 `docs/reference/tools-and-subagents.md` 的线索表 |
 | zread GenUI 画布与 3D 展示 | 初稿归档，已有正式落点 | 初稿仍不能当事实源 | 画布看 `docs/reference/canvas-publish-contract.md`，3D 看 `docs/reference/genui-3d-preview-contract.md` |

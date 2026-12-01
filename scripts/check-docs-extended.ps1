@@ -103,7 +103,10 @@ function Test-CodeAnchor([string]$MarkdownPath, [string]$Anchor) {
     if (Test-Path -LiteralPath $full) { return $true }
     $fileName = Split-Path -Leaf $candidate
     if ([string]::IsNullOrWhiteSpace($fileName)) { return $true }
-    @(rg --files -g $fileName) | ForEach-Object { return $true } | Out-Null
+    # ForEach-Object 里的 return 只结束当前脚本块，不会返回外层函数；
+    # 这里必须先收集结果再判断，否则「只按文件名存在」的锚点永远判定失败。
+    $matchedFiles = @(rg --files -g $fileName 2>$null)
+    if ($matchedFiles.Count -gt 0) { return $true }
     return $false
 }
 

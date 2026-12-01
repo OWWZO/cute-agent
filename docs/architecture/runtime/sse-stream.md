@@ -4,7 +4,7 @@ type: explanation
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-11-29
+last_reviewed: 2026-11-30
 verified_commit: 86e17304
 scope: ui + trigger + case + domain
 source_zread: 2026-11-29-111909
@@ -61,7 +61,13 @@ AgentStreamEvent
 | 通道 | 粒度 | 游标 | 数据源 |
 |---|---|---|---|
 | 会话流 | session | `lastEventSeq` | 投影缓冲 + 事件总线 |
+| 会话控制流 | session | 无（`keepAlive=true`） | 事件总线；不 attach run、不回放时间线 |
 | Run Timeline | requestId | `afterSeq` | 账本 snapshot + live 缓冲 |
+
+常驻控制流空闲时仍会收到 `follow_idle`，但服务端不结束连接；run 终态也不会关闭它。
+它只消费 `background_task_settled`、`run_wake*`、`workspace_file` 等会话级控制帧。
+前端只在 session 行已落库后建这条流：新建会话首条消息必须等 POST 返回，
+不能因为乐观消息已经进 `chatList` 就提前建连（否则对齐 `/files` 会先于落库）。
 
 ## 代码证据表
 
@@ -113,6 +119,8 @@ AgentStreamEvent
 2. 客户端断开只触发 detach，不能停止 Agent。
 3. attach 结果为 `PENDING` / `IDLE` 时，要区分“暂无流”和“已结束”。
 4. live terminal 不能替代 Ledger 终态；刷新后必须以账本为准。
+5. committed snapshot 与 live 缓冲不能重复投递同一段正文：snapshot 已收口的 item，
+   live 缓冲必须丢弃；前端按 `contentMode=append/snapshot` 区分增量与累计快照。
 
 ## 失败模式
 

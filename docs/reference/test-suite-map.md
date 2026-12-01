@@ -4,8 +4,8 @@ type: reference
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-11-29
-verified_commit: 86e17304
+last_reviewed: 2026-12-01
+verified_commit:
 scope: java + ui + python eval tests
 source_zread:
 supersedes:
@@ -74,6 +74,18 @@ superseded_by:
 
 第四十一轮补充：没有新增独立测试地图条目；Catalog 写链路、DataQuery 初始化编排、渠道装配和 LLM 异常清洗均由各自功能域现有测试与文档检查脚本共同保护。
 
+第四十二轮补充：子 Agent 会话树产物实时同步由 `WorkspaceFileEventPrinterTest.java`、`WorkspaceFileUiEventAdapterTest.java`、`AgentSessionStreamHubTest.java` 与 `ui/src/utils/chat/workspaceFileEvents.test.ts` 保护；常驻控制流 URL 由 `ui/src/services/agentRun.test.ts` 保护。
+
+第四十三轮补充：`ui/src/utils/markdownArtifacts.test.ts` 与 `ui/src/components/ActionPanel/MarkdownFileRenderer.test.tsx` 保护 Markdown 预览的文档相对优先、工作区路径兜底与正文裸路径不改写。
+
+第四十四轮补充：`cute-tool/tests/test_search_router.py` 保护 Python 搜索 `fallback`/`fanout` 的异常续试、空结果续试、超时隔离、URL/正文去重与正文抓取开关；`cute-tool/tests/test_deepsearch_engine_selection.py` 保护 DeepSearch 通过 `SearchRouter.fanout` 调用 provider 的参数绑定。
+
+第四十五轮补充：`cute-tool/tests/test_search_registry.py` 保护 Python auto 顺序与 Java WebSearch 一致、Keyless 开关和 mode 别名；`cute-tool/tests/test_web_search_providers.py` 保护 Tavily/Firecrawl/AnySearch/LangSearch/Diffbot/Brave/Exa MCP/Parallel MCP/Grok/GPT 的请求与解析；`cute-tool/tests/test_web_search_api.py` 保护 `/web_search` 的 auto/显式 mode、域名冲突、空结果与全失败响应。
+
+第四十四轮补充：`ui/src/lib/filePreview/kinds.test.ts`、`ui/src/utils/markdownArtifacts.test.ts`、`ui/src/components/ActionPanel/MarkdownRenderer.test.tsx` 与 `ui/src/components/ActionPanel/MarkdownMedia.test.tsx` 保护 Markdown 与独立预览共用扩展名、图片语法的媒体分流、非图片降级文件卡、未知扩展名不误降级和播放失败提示；`cute-tool/tests/test_file_manage_api.py` 保护 HTML 子资源根目录精确优先、唯一后缀回退、歧义 404、精确命中不回退与路径穿越边界；`cute-tool/tests/test_file_info_suffix_query.py` 用临时 SQLite 保护 `request_id` 隔离与 `LIKE` 通配符转义。
+
+第四十六轮补充：`Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/agent/ReactEmptyCompletionTest.java` 保护空补全重试、连续空响应显式失败、无工具空终答失败和恢复调用上限；`Cute-agent-app/src/test/java/org/wwz/ai/test/domain/EvalBenchmarkBudgetTest.java` 保护无 `answerContract` 时空终答也必须进入恢复；`cute-tool/tests/test_workspace_mirror.py` 保护 baseline 上传可见性与远端空快照失败关闭；`evals/agent/tests/test_workbuddybench_docker_runner.py` 保护 verifier 删除证明与二进制补丁生成。
+
 | 测试 | 保护对象 | 主文档 |
 |---|---|---|
 | `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/DeferredToolCatalogTest.java` | 延迟工具目录搜索与过滤 | `docs/reference/deferred-tool-discovery-contract.md` |
@@ -85,14 +97,30 @@ superseded_by:
 | `Cute-agent-case/src/test/java/org/wwz/ai/application/agent/file/WorkspaceArchiveApplicationServiceTest.java` | 工作区 zip 安全边界 | `docs/reference/workspace-archive-api.md` |
 | `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/ledger/ExecutionLedgerQueryServiceBatchStatusTest.java` | 会话树批量状态查询 | `docs/reference/session-tree-status-contract.md` |
 | `ui/src/utils/chat/sessionTrace.test.ts` | 可展示轨迹判断与去重计数 | `docs/architecture/session-trace-merge-contract.md` |
-| `ui/src/utils/timeline/mergeTimelineItems.test.ts` | 历史与实时 timeline 幂等合并 | `docs/architecture/session-trace-merge-contract.md` |
+| `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/subagent/WorkspaceFileEventPrinterTest.java` | 子 Agent 文件事件发布到根会话、透传回退标记、非文件事件隔离 | `docs/architecture/workspace-and-artifacts.md` |
+| `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/subagent/SubAgentObservationBuilderTest.java` | 创建前拒绝不暴露候选身份，真实结果携带 agentCreated/resumable | `docs/architecture/runtime/subagent-spawn.md` |
+| `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/tool/ToolCollectionWhitelistTest.java` | 未知工具结构化失败与受限上下文白名单 | `docs/reference/tools-and-subagents.md` |
+| `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/ToolObservationFormatterTest.java` | 仅对真实可续跑 Agent 生成 SendMessage 提示 | `docs/reference/tools-and-subagents.md` |
+| `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/subagent/SubAgentChildSessionPersistenceTest.java` | 子会话落库失败不升级为已创建身份 | `docs/architecture/runtime/subagent-spawn.md` |
+| `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/tasklist/SubAgentTreeQuotaTest.java` | 树配额拒绝与终态释放 | `docs/architecture/run-registry-and-background-task-lifecycle-contract.md` |
+| `Cute-agent-case/src/test/java/org/wwz/ai/application/agent/stream/WorkspaceFileUiEventAdapterTest.java` | `workspace_file` 根会话控制帧字段与空值忽略 | `docs/reference/event-catalog.md` |
+| `Cute-agent-app/src/test/java/org/wwz/ai/test/domain/AgentSessionStreamHubTest.java` | 常驻控制流在空闲与 run 终态后保持连接 | `docs/architecture/run-timeline-stream-contract.md` |
+| `ui/src/utils/timeline/mergeTimelineItems.test.ts` | 历史与实时 timeline 幂等合并，live 累计视图不重复拼接正文 | `docs/architecture/session-trace-merge-contract.md` |
+| `ui/src/utils/timeline/timelineStore.test.ts` | `contentMode` 正文合并、committed 快照替换与终态防回退 | `docs/architecture/timeline-render-contract.md` |
 | `cute-tool/tests/test_web_fetcher.py` | WebFetch 下载、内容、重定向与体积错误码 | `docs/reference/webfetch-error-taxonomy.md` |
 | `cute-tool/tests/test_web_fetch_api.py` | WebFetch API 结构化错误响应 | `docs/reference/webfetch-error-taxonomy.md` |
+| `cute-tool/tests/test_document_url_router.py` | WebFetch PDF/Office URL 后缀、路径段与查询参数路由 | `docs/reference/webfetch-cache-and-circuit-breaker.md` |
+| `cute-tool/tests/test_document_providers.py` | Exa Contents / Jina Reader 响应解析与未配置错误 | `docs/reference/webfetch-error-taxonomy.md` |
 | `Cute-agent-app/src/test/java/org/wwz/ai/test/domain/FeaturedConversationPublicQueryApplicationServiceTest.java` | 精选会话 replay 越权边界 | `docs/reference/featured-conversation-publication-contract.md` |
 | `Cute-agent-app/src/test/java/org/wwz/ai/test/domain/AgentBrowserSessionServiceTest.java` | Kernel 浏览器会话隔离与凭证脱敏 | `docs/reference/agent-browser-session-contract.md` |
 | `ui/src/lib/turnGroups.test.ts` | Turn 分组、续跑合并与 pending replay | `docs/architecture/turn-grouping-and-navigation-contract.md` |
+| `ui/src/utils/chat/agentPreviewIdentity.test.ts` | 来源会话优先、快照兜底、禁止跨候选拼身份 | `docs/reference/agent-preview-identity-snapshot-contract.md` |
+| `ui/src/utils/chat/agentPreviewState.test.ts` | 子 Agent 预览五态与派发被拒判定 | `docs/reference/agent-preview-identity-snapshot-contract.md` |
+| `ui/src/utils/chat/subAgentLifecycle.test.ts` | `subagent_end` 终态锁与迟到 progress 丢弃 | `docs/architecture/session-preview-contract.md` |
+| `Cute-agent-domain/src/test/java/org/wwz/ai/domain/agent/runtime/agent/ToolExecutionPipelineSubAgentIdentityTest.java` | Agent observation → 终态 outcome 身份提升 | `docs/reference/database-schema.md` |
 | `Cute-agent-app/src/test/java/org/wwz/ai/test/domain/canvas/CanvasPublishToolTest.java` | Canvas 发布 URL、结构化输出与路径边界 | `docs/reference/canvas-publish-contract.md` |
 | `ui/src/lib/openui/repairIntent.test.ts` | OpenUI SEARCH/REPLACE 块执行约束 | `docs/reference/openui-intent-repair-contract.md` |
+| `ui/src/components/openui/openUiDisplay.test.ts` | OpenUI 安全帧保留、错误帧隔离与修复后切换 | `docs/architecture/openui-protocol.md`、`docs/reference/openui-intent-repair-contract.md` |
 | `ui/src/components/GeneralInput/useComposerModelCatalog.test.ts` | Composer 模型选择回退与思考能力推断 | `docs/reference/composer-model-selection-contract.md` |
 | `cute-tool/tests/test_script_runner.py` | Skill 脚本隔离执行与产物上传 | `docs/reference/skill-script-runtime-contract.md` |
 | `cute-tool/tests/test_docgen_template_security.py` | DocGen 模板与远程资源安全 | `docs/reference/docgen-rendering-and-template-contract.md` |
@@ -128,7 +156,7 @@ superseded_by:
 | 功能域 | 测试目录/代表测试 | 保护重点 |
 |---|---|---|
 | 主 Agent / ReAct | `test/domain/`、`ReactTruncatedToolCallTest.java` | 循环、截断、工具调用 |
-| Ledger / Replay | `ExecutionLedgerQueryServiceTest.java`、`ReplayProjectorTest.java` | 事件完整性、账本一致性 |
+| Ledger / Replay | `ExecutionLedgerQueryServiceTest.java`、`ReplayProjectorTest.java`、`AbstractToolInvocationProjectorMissingLinkTest.java`、`AgentExecutionRecorderSubAgentIdentityTest.java` | 事件完整性、账本一致性、子 Agent 身份回放与派发身份绑定 |
 | 时间线 | `TimelineItemMapperIntegrationTest.java`、`ConversationTraceTest.java` | 投影稳定、字段一致 |
 | 工作记忆 | `WorkingMemoryCompactorTest.java`、`SessionContextCompactionOutcomeTest.java` | 压缩、工具对保护 |
 | 子 Agent | `test/domain/subagent/`、`test/application/agent/run/` | session、inbox、树配额、后台唤醒 |
@@ -146,12 +174,15 @@ superseded_by:
 |---|---|---|
 | 路由 | `router/routes.test.ts` | 路由与懒加载 |
 | 流式状态 | `components/ChatView/streamState.test.ts` | loading、工作区、HITL、注意力 |
-| 聊天投影 | `utils/chat.test.ts` | 工具卡、子 Agent、deep search、replan |
-| 历史回放 | `utils/conversationHistory.test.ts` | summary、replay、RUNNING 保护 |
-| 会话时间线 | `hooks/useSessionTimeline.pages.test.ts`、`sessionTimelineCache.test.ts` | 分页、缓存 |
+| 聊天投影 | `utils/chat.test.ts` | 工具卡、子 Agent、deep search、replan、跨实时/回放的助手正文身份去重 |
+| 历史回放 | `utils/conversationHistory.test.ts` | summary、replay、RUNNING 保护、`runKind` 保留 |
+| 会话时间线 | `hooks/useSessionTimeline.pages.test.ts`、`sessionTimelineCache.test.ts` | 分页、缓存、replay pending、RUNNING 不抢跑、终态补回放 |
+| 子会话投影 | `utils/chat/sessionTimelineChat.test.ts`、`utils/chat/sessionTrace.test.ts` | 父链剥离、子项递归计数、Agent 身份卡 |
 | 服务层 | `services/agentRun.test.ts`、`agentConversation.test.ts` | 提交、stream URL、鉴权刷新 |
 | Task Review | `components/TaskReview/*.test.tsx` | 报告渲染 |
 | 工作区页面 | `WorkspaceMRag`、`WorkspaceImageGeneration` 测试 | 页面状态与工具调用 |
+| 工作区产物解析 | `components/ActionView/workspaceFiles.test.ts` | 路径映射、目录命中不刷新、未命中先等权威刷新 |
+| 文件事件实时合并 | `utils/chat/workspaceFileEvents.test.ts` | 根会话总线帧解析、workspaceOnly、按路径幂等 upsert |
 
 ## Python eval 测试地图
 

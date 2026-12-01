@@ -4,7 +4,7 @@ type: explanation
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-11-29
+last_reviewed: 2026-11-30
 verified_commit: 86e17304
 scope: workspace + artifacts + file preview + action view
 source_zread:
@@ -34,6 +34,20 @@ superseded_by:
 
 产物由 `FileArtifactUploader` 登记，和 request/session/task 建立归属关系。前端 `ActionView` / 工作区标签模型负责把 artifact 映射成 HTML、PDF、PPTX、Word、Excel、代码等预览。
 
+## 会话树产物实时同步
+
+文件产物按根会话作用域登记（`AgentContext.fileScopeId()`）。会话树内任一 Agent（主 Agent、前台/后台子 Agent、任意深度嵌套子 Agent）写出 workspace 文件时：
+
+1. `WorkspaceFileRegistration` / CLI 产物物化 / 代码执行工具照常发送 `file` 事件；
+2. `WorkspaceFileEventPrinter` 把 `file` 事件留给子会话投影流（或透传回退的父流），保持原有时间线行为；
+3. 同一事件同时发布到**根会话**事件总线，`packageType=workspace_file`；
+4. 前端常驻控制流（`GET /api/agent/session/{id}/stream?keepAlive=true`）消费该帧，按 `relativePath/resourceKey` 幂等 upsert 左侧文件列表；
+5. 断线重连、切会话或刷新时，控制流重新建连后强制拉一次 `GET /files` 对齐。
+   控制流只在 session 行已落库后建立：新建会话的首条消息要等 POST 接受后才建流，
+   否则建连回调会比落库更早发出 `/files`，拿到「当前会话不存在」。
+
+父 run 流不再是文件事件的跨会话中继：后台子 Agent 的父 run 已经收尾，嵌套子 Agent 的父流也不是根会话流。`/files` 聚合 SQL 使用 `root_session_id = 根会话` 等值查询覆盖整棵树（复用 `idx_dialogue_session_root`），兜底清单与实时事件作用域一致。
+
 ## 模块边界
 
 - `domain/.../runtime/tool/workspace/`：路径、读写、搜索、编辑。
@@ -55,6 +69,9 @@ superseded_by:
 
 - 所有路径必须落在授权 workspace root。
 - 子 Agent 文件产物要保留根 session 归属，不能丢失 lineage。
+- 子 Agent 文件事件不能只写父 run 流；必须同时按根会话作用域发布。
+- `workspace_file` 控制帧不带 eventSeq，不能进入时间线回放；漏帧靠 `/files` 对齐补偿。
+- `/files` 是后台对齐读取，失败不弹全局 toast；草稿会话（只有前端 sessionId）不建控制流。
 - `$$$` 文件卡要能映射到真实 workspace 文件。
 - HTML 产物不能因截断被误判为损坏。
 - 工作区标签不能因普通 `tool_call` 无产物而空打开。

@@ -4,7 +4,7 @@ type: reference
 status: active
 owner: wwz
 created: 2026-11-19
-last_reviewed: 2026-11-29
+last_reviewed: 2026-11-30
 verified_commit: 86e17304
 scope: trigger + case + domain + ui
 source_zread:
@@ -69,6 +69,28 @@ React Timeline
 - 在 UI 组件里再次推断 Deep Research 阶段。
 - 为同一逻辑卡片在不同链路生成不同 `itemId`。
 
+### 2.1 正文合并语义
+
+`agent_stream` / `tool_thought` / `llm_reasoning` 的正文必须由 `contentMode` 明确描述，
+不能由消费方按文本内容猜测：
+
+| 来源 | `contentMode` | `delta` 含义 | `TimelineStore` 行为 |
+| --- | --- | --- | --- |
+| live SSE（`transient=true`） | `append` | 本帧新增文本 | 追加到上一版 |
+| 账本回放 / committed snapshot | `snapshot` | 截至该帧的完整正文 | 直接替换 |
+| 旧协议无 `contentMode` | 由 `transient` 推导 | live=true 按 `append`，其余按 `snapshot` | 同上 |
+
+- `TimelineStore` 是唯一正文合并点；committed 快照永远不能走追加分支。
+- `mergeTimelineItems` 合并 live 视图时按 `snapshot` 覆盖：`live.items` 是
+  `useRunTimeline` 已经累积后的完整视图，不是待拼接的增量。
+- `timelineItemsToReplayFrames` 必须使用 `TimelineStore` 合并后的
+  `responseAll || delta`；不能因为 `eventType` 已收口就退回单帧 `payload.eventData` 快照。
+- Run timeline 服务端发送 committed snapshot 后，必须丢弃同一 item 已收口
+  （`COMPLETED` / `FAILED` / `CANCELLED`）的 live 缓冲帧，避免快照与增量各投递一次。
+- 中间轮 `agent_stream` 封口时，身份不能只认 provider `messageId`：旧实时会话流与
+  canonical 回放可能分别使用 `b9b...` 与 `react:<round>`。同一 `llmInvocationId`
+  且正文完全一致时视为同一条；同一轮正文不同时仍保留为两条，避免误合并。
+
 ## 3. 深度研究
 
 Deep Research 是一个工具下的多阶段工作流：
@@ -114,6 +136,18 @@ tool:{toolCallId}
 - 父卡只有 `childSessionId`、历史索引尚未写回时，也必须先显示“正在读取轨迹”，
   给索引一个发现窗口；不能立即进入 `completed_empty`。
 - 同一 childSessionId 的旧投影不得与新 run 同时向观察者回放。
+
+### 5.1 会话级读取边界
+
+- 子会话事件可能同时带父会话的 `parentToolUseId`；读取子会话时必须剥离外部父链，
+  否则父卡不存在，事件会被挂起后丢弃。
+- `isolatedSession` 必须由 `sessionId`（`sub_` 前缀）在投影入口统一派生，
+  不能要求每个入口调用方自己记得传。
+- 父 Agent 工具回放优先从账本结构化列 `child_session_id` / `child_request_id` 投影身份；
+  列为空时才解析已持久化的 observation JSON 兜底，禁止从自由文本猜身份。
+- 本端刚发起、仍为 `RUNNING` 的 run 不抢跑 replay；进入终态后补一次完整回放。
+- 该 run 正在回放时进入终态，只能登记「待补」；回放结束后必须强制再拉一次，
+  单 run 回放与页面级批量回放都要消费这个标记，否则终态快照会被固定下来。
 
 ## 6. 观测
 

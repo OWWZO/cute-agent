@@ -30,7 +30,7 @@ WebSearch 多 provider 路由见 `docs/reference/websearch-provider-routing-cont
 | 停止运行 | 停止当前 run | `AgentRunStopApplicationService.java` | `runtime/sse-stream.md` |
 | 会话历史 | 查看历史会话、分页、回放 | `AgentConversationHistoryController.java` | `request-flow.md` |
 | 时间线 | 工具、任务、思考、结论的投影视图 | `Timeline.tsx`、`agentProcessModel.ts` | `timeline-render-contract.md` |
-| 右侧工作区 | HTML/PDF/PPTX/Word/Excel/代码预览 | `ActionPanel/`、`AgentFileController.java` | `frontend-architecture.md` |
+| 右侧工作区 | HTML/PDF/PPTX/Word/Excel/代码预览；Markdown 内嵌图片/音视频、非图片文件卡、HTML 子资源相对路径回退 | `ActionPanel/`、`AgentFileController.java` | `frontend-file-preview-contract.md` |
 
 ## Agent 与工具能力
 
@@ -44,8 +44,8 @@ WebSearch 多 provider 路由见 `docs/reference/websearch-provider-routing-cont
 | Code Mode | 受限 JS 脚本调用工作区能力 | `GraalJsCodeModeExecutor.java` | `code-mode.md` |
 | Skill | 技能发现、加载、脚本执行 | `runtime/tool/skill/` | `mcp-tool-runtime.md` |
 | 浏览器工具 | 配对、网页操作、BSK relay | `AgentBrowserTool.java`、`bsk/` | `browser-relay.md` |
-| Web 搜索 | 多 provider 搜索 | `WebSearchTool.java`、`websearch/provider/` | `tool-catalog.md` |
-| WebFetch | 抓取网页、缓存与结构化结果 | `WebFetchTool.java`、`web_fetcher.py` | `reference/webfetch-cache-and-circuit-breaker.md`、`reference/webfetch-error-taxonomy.md` |
+| Web 搜索 | Grok、GPT、Exa、AnySearch、LangSearch、Diffbot、Firecrawl、Tavily（Key / keyless）、Brave、DDGS、Exa MCP、Parallel MCP、Firecrawl Public 多 provider 搜索 | `WebSearchTool.java`、`websearch/provider/`；`cute-tool/.../search_component/core/` | `tool-catalog.md`、`websearch-provider-routing-contract.md` |
+| WebFetch | 抓取网页，按 URL 提示路由 PDF 到 Exa、Office 到 Jina，并提供缓存与结构化结果 | `WebFetchTool.java`、`web_fetcher.py`、`document_fetch/` | `reference/webfetch-cache-and-circuit-breaker.md`、`reference/webfetch-error-taxonomy.md` |
 
 ## HITL 与人工介入
 

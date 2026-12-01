@@ -4,7 +4,7 @@ type: reference
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-11-29
+last_reviewed: 2026-11-30
 verified_commit: 86e17304
 scope: stream frames + timeline + hitl + data query + background tasks
 source_zread:
@@ -25,6 +25,7 @@ superseded_by:
 - 主要代码入口：
   - `Cute-agent-case/src/main/java/org/wwz/ai/application/agent/stream/AgentSessionPrinter.java`
   - `Cute-agent-case/src/main/java/org/wwz/ai/application/agent/stream/AgentSessionStreamFrame.java`
+  - `Cute-agent-case/src/main/java/org/wwz/ai/application/agent/stream/WorkspaceFileUiEventAdapter.java`
   - `Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/agent/RunTimelineStreamService.java`
   - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/rag/model/query/DataQueryEventType.java`
 - 保护测试：
@@ -59,6 +60,11 @@ superseded_by:
 
 这部分用于单 run timeline 流和终态收口，不能覆盖 session 级 canonical timeline。
 
+`item.delta` / `item.completed` 的正文由 `contentMode` 明确语义：
+
+- `append`：live 增量帧，`delta` 是本次新增文本。
+- `snapshot`：committed 快照或账本回放，`delta` 是截至该帧的完整正文。
+
 ### 4. HITL yield 事件
 
 来源：`AgentSessionPrinter.isHitlYieldMessageType`。
@@ -79,7 +85,18 @@ superseded_by:
 
 用于后台任务完成、UI 收口、inbox wake。它们通常先落账本/inbox，再被投影为前端可见事件。
 
-### 7. 前端 window 会话事件
+### 7. 会话树文件同步事件
+
+来源：`Cute-agent-case/src/main/java/org/wwz/ai/application/agent/stream/WorkspaceFileUiEventAdapter.java`。
+
+- `packageType = "workspace_file"`
+- `eventType = "workspace.file"`
+- 发布目标：根会话 `rootSessionId` 的会话级事件总线
+- `resultMap.eventData`：`messageType=file`、`fileInfo`、`workspaceOnly=true`、`rootSessionId`、`producerSessionId`、`parentToolUseId`、`subAgentId` 等身份字段
+
+它只更新左侧文件列表，不进入时间线、不带 `eventSeq`、不进入回放缓冲。后台子 Agent、前台子 Agent 和任意深度嵌套子 Agent 都发布到同一根会话；漏帧由重连后的 `GET /files` 对齐兜底。
+
+### 8. 前端 window 会话事件
 
 来源：`ui/src/events/sessionEvents.ts`。
 
@@ -88,7 +105,7 @@ superseded_by:
 
 这两个事件不是 SSE 帧，也不进入 Execution Ledger；它们只用于浏览器内多个预览/面板之间同步刷新和后台 wake 追加。
 
-### 8. 前端 Composer Prompt Context 事件
+### 9. 前端 Composer Prompt Context 事件
 
 来源：`ui/src/lib/promptContexts/*`、`ui/src/hooks/useComposerPromptContexts.ts`。
 
@@ -100,6 +117,9 @@ superseded_by:
 - HITL yield 事件不能被终态流吞掉。
 - `run.*` 终态必须可被 replay 和 live stream 一致识别。
 - 子 Agent 的 `result` 事件带 `parentToolUseId` / `subAgentId`，不能误判为主结论。
+- `workspace_file` 是会话级文件清单补丁，不是聊天消息；消费方不得把它写入时间线或结论。
+- run summary / replay 的 `runKind` 是后台唤醒轮的唯一分类依据；不能再用 `query` 是否为空推断。
+- `RUN_PENDING` 表示 run 行尚未创建，是可重试的 pending，不是用户可见失败。
 - 数据 Agent SSE 事件独立解析。
 - 前端 window 事件必须按 `sessionId` 过滤，否则一个会话的刷新会污染另一个会话。
 - `session-run-submitted` 的 `requestId` 是本轮新请求，`session-run-wake` 的 `sourceRunId` 才是触发它的后台 run。

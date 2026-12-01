@@ -42,6 +42,15 @@ superseded_by:
 5. 后端 `OpenUiAutofixService` 检查程序长度、上下文轮数和字符数上限。
 6. 后端返回修复结果或 SEARCH/REPLACE 块，前端执行并再次验收。
 
+### 安全帧与失败显示
+
+`OpenUiMarkdown` 将安全帧按 `sessionId + messageId` 隔离，并在 Renderer 的成功解析回调中记录最近一次可用程序：
+
+1. 流式当前帧有根节点且没有实际诊断错误时，可以直接展示，等待后续增量。
+2. 当前帧出现错误时，冻结最近一次安全帧，并在后台执行修复；不展示错误 DSL，也不把错误最终帧交给 Renderer。
+3. 修复后的程序必须再次通过完整 parser 校验，验收成功后才切换到修复版界面。
+4. 没有历史安全帧时才显示等待态；修复失败时继续保持安全帧，只有没有安全帧时才显示失败说明。
+
 ## 关键不变量
 
 - 程序长度上限 100000 字符。
@@ -50,6 +59,7 @@ superseded_by:
 - 工具轮和非文本 part 文档明确丢弃。
 - 前端负责可渲染性判断，后端负责修复模型调用。
 - intent fix 默认关闭，不能假设所有部署都启用。
+- 用户可见界面只允许来自安全帧；错误或未验收的 OpenUI 程序不能覆盖安全帧。
 
 ## 已知偏差
 
@@ -69,12 +79,14 @@ superseded_by:
 - 主要代码入口：
   - `ui/src/lib/openui/segments.ts`
   - `ui/src/components/openui/OpenUiMarkdown.tsx`
+  - `ui/src/components/openui/openUiDisplay.ts`
   - `ui/src/components/genui/genUiActionBus.ts`
   - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/openui/OpenUiAutofixService.java`
 - 保护测试：
   - `ui/src/services/openUiRepair.test.ts`
   - `ui/src/components/genui/genUiActionBus.test.ts`
   - `ui/src/lib/markdownBlocks.test.ts`
+  - `ui/src/components/openui/openUiDisplay.test.ts`
 - 修改检查清单：
   - 是否改变 segments 解析或混排边界？
   - 是否改变 autofix 长度/上下文上限？

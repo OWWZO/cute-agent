@@ -4,7 +4,7 @@ type: reference
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-11-29
+last_reviewed: 2026-11-30
 verified_commit: 86e17304
 scope: frontend file preview kind + action panel dispatch
 source_zread:
@@ -95,6 +95,83 @@ HTML 流式期间隐藏工具栏，只有最终产物才显示工具栏。PPTX �
 
 这些阈值属于渲染保护，不参与文件类型判定；修改时要同步相应测试。
 
+## Markdown 内嵌资源解析
+
+`MarkdownFileRenderer` 同时接收文档 URL 和同工作区文件清单，交给
+`MarkdownRenderer` 的 `artifactFiles` / `baseUrl` 按以下顺序解析：
+
+1. 先把「文档目录 + 相对引用」算成绝对 URL，再按 URL pathname 在文件清单里
+   精确匹配；命中时使用该文件，保证标准 Markdown 的同目录引用优先。
+2. 未命中时按工作区相对路径匹配（`relativePath`，缺失时用 `originFileName`
+   或 `name`），兼容 Agent 直接写工作区根路径的习惯。
+3. 仍未命中时退回 basename 匹配，与聊天终答的历史行为一致。
+4. 最后才落到文档 URL 解析结果；文件不在清单里时仍可能 404。
+
+媒体扩展名统一复用 `ui/src/lib/filePreview/kinds.ts`，Markdown 不再维护
+`MARKDOWN_*_EXTENSIONS`。因此 `.ogv` 在 Markdown 和独立预览里都按视频，
+`.weba` 两边都按音频，`.aac` 两边都按二进制/下载，不会再出现同一扩展名两边
+结论不同的漂移。
+
+`![]()` 的目标不是图片时不直接交给 `<img>`，而是按 `resolveFilePreviewKind`
+分流：图片 / SVG / 未知类型（无扩展名或未收录扩展名）→ `<img>`，视频 / 音频
+→ 内嵌播放器，PDF / Office / 压缩包 / 3D 等 → 文件卡（点击打开真实 preview
+URL）。未知扩展名保持历史行为，不因为「不在已知图片表里」被误降级。内嵌
+视频或音频加载失败时显示「无法播放该视频/音频，请下载后用本地播放器打开」
+和打开入口，不再只剩一个空白播放器。
+
+原始 HTML（例如在 Markdown 里直接写 `<video src="a.mp4">`）仍然不解析：
+`rehype-raw` 没有开启，原始 HTML 也不会进入文件清单解析。
+
+文件预览传入 `rewriteBareRefs={false}`：正文里的裸路径（例如「图片在
+assets/cat03.jpg 里」）保持原文，只解析真正的 Markdown 链接和图片，不把
+文档正文改写成图片或链接。
+
+工作区文件树把 `fileList` 传给 `FilePreviewSwitch`；任务卡预览由
+`FilePreview` 用 `collectWorkspaceFiles(taskListProp)`（未过滤的原始任务列表）
+收集后经 `ActionPanel`
+传入。两条入口都不能漏传，否则 `notes/观察笔记.md` 引用
+`assets/cat03.jpg` 时会被拼成 `notes/assets/cat03.jpg`，即使文件存在也会 404。
+
+保护测试：
+
+- `ui/src/utils/markdownArtifacts.test.ts`：文档相对命中优先、工作区路径兜底、
+  清单未命中回退文档 URL、裸路径可关闭改写、`.ogv` / `.weba` / `.aac` 与
+  独立预览判定一致。
+- `ui/src/lib/filePreview/kinds.test.ts`：统一扩展名表（含 `.ogv` 视频、
+  `.aac` 二进制）。
+- `ui/src/components/ActionPanel/MarkdownFileRenderer.test.tsx`：文件清单存在时
+  图片 URL 不变形，正文裸路径保持原文。
+- `ui/src/components/ActionPanel/MarkdownRenderer.test.tsx`：图片 / 视频 /
+  音频 / 非图片降级 / 远程无扩展名图片的分流。
+- `ui/src/components/ActionPanel/MarkdownMedia.test.tsx`：播放失败文案与打开
+  入口。
+
+## HTML 子资源解析
+
+HTML 由 iframe 直接加载，浏览器按 HTML 自身地址解析 `<img>`、`<video>`、
+`<audio>`、`<source>`、CSS `url()` / `@import` 以及相对路径 `fetch()`。
+当 `reports/report.html` 引用 `assets/x.png` 时，浏览器会请求
+`reports/assets/x.png`。
+
+文件服务在精确路径缺失时，按同一 `request_id` 从完整路径逐段剥离目录做
+后缀查找：
+
+1. `reports/assets/x.png` 精确查找；
+2. 未命中则依次尝试 `assets/x.png`、`x.png`；
+3. 每个候选先按完整 `filename` 精确匹配，命中直接返回（根目录精确路径优先）；
+4. 精确未命中再做路径后缀匹配，只有唯一命中才返回；多个候选直接 404，
+   避免猜错同名文件；
+5. 回退不跨 `request_id`，不接受绝对路径、盘符、UNC 或 `..`；
+6. 原始请求路径精确存在时不触发回退。
+
+以 `/` 开头的根路径（例如 `/assets/x.png`）仍由浏览器按站点根解析，不在
+这条回退范围内。
+
+保护测试：`cute-tool/tests/test_file_manage_api.py` 覆盖根目录精确优先、
+唯一后缀命中、多候选 404、精确命中不回退与路径穿越不进入回退；
+`cute-tool/tests/test_file_info_suffix_query.py` 用临时 SQLite 真实执行
+`request_id` 隔离与 `LIKE` 通配符转义。
+
 ## 关键不变量
 
 - 扩展名 / MIME 判定只有一处真相。
@@ -102,6 +179,10 @@ HTML 流式期间隐藏工具栏，只有最终产物才显示工具栏。PPTX �
 - 已知二进制不能被当成文本整块读取。
 - DeepSearch 最终报告有产物时走统一文件预览。
 - 同一事件不能被多个 renderer 抢占。
+- Markdown 相对引用先按文档目录精确匹配清单，再按工作区路径和 basename 兜底。
+- Markdown 媒体扩展名与独立预览共用 `kinds.ts`，不得再写第二份集合。
+- Markdown 图片语法指向已知非图片类型时必须降级为文件卡，不能输出裂图。
+- HTML 子资源回退只在精确路径缺失时发生，且必须唯一命中。
 
 ## 修改检查清单
 

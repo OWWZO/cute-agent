@@ -84,6 +84,9 @@ superseded_by:
 - 完成通知队列不能因超限淘汰未投递通知。
 - SendMessage 只能操作自己的直接子 Agent。
 - WAITING 状态必须走持久化 Session Inbox，不能写内存 mailbox。
+- 新 Agent 在配额/深度/执行器拒绝前没有真实身份：拒绝回执不得包含候选 `agentId`、`childSessionId` 或续跑提示；预占失败必须回滚树名额与执行权。
+- 已存在的 Agent 忙碌时可以返回真实 `agentId`，但必须标记不可续跑并提示稍后重试；创建前拒绝与已有 Agent 忙碌不可混为一类。
+- `SendMessage` 先区分目标子会话是否真实存在，再判断工作记忆；不存在、无工作记忆和记忆读取异常必须使用不同错误码。
 
 ## 修改检查清单
 

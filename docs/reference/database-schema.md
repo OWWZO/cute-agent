@@ -4,8 +4,8 @@ type: reference
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-11-29
-verified_commit: 86e17304
+last_reviewed: 2026-11-30
+verified_commit:
 scope: db + domain + infrastructure
 source_zread:
 supersedes:
@@ -21,8 +21,8 @@ superseded_by:
 
 ## 证据基线
 
-- 代码基线：`86e17304`
-- 核对日期：2026-11-29
+- 代码基线：2026-11-30 工作区改动（未提交）
+- 核对日期：2026-11-30
 - 主要代码入口：
   - `Cute-agent-app/src/main/resources/db/schema.sql`
   - `Cute-agent-app/src/main/resources/mybatis/mapper/dialogue_session_ledger_mapper.xml`
@@ -102,6 +102,7 @@ superseded_by:
 | `request_id` | 单次请求 ID，唯一 |
 | `session_id` | 所属会话 |
 | `entry_agent` | `react` / `plan_solve` |
+| `trigger_source` | run 触发来源；`background_task` 派生 `runKind=background_wake`，`NULL`/其他为用户轮 |
 | `status` | `0=RUNNING,1=SUCCESS,2=FAILED,3=TIMEOUT,4=STOPPED,5=WAITING_INPUT` |
 | `final_summary_text` | 最终结论 |
 | `error_code` / `error_msg` | 失败原因 |
@@ -125,11 +126,21 @@ superseded_by:
 |---|---|
 | `tool_call_id` | 模型工具调用 ID |
 | `parent_tool_call_id` | 子 Agent 嵌套父调用 ID |
+| `child_session_id` | 子 Agent 子会话 ID（派发开始时写入，回放身份事实） |
+| `child_request_id` | 子 Agent 本轮 run requestId（派发开始时写入） |
 | `tool_name` / `tool_provider` | 工具名与来源 |
 | `input_json` | 工具入参 |
 | `llm_oberserve` | 回传模型的 observation |
 | `tool_result` | 完整工具结果 |
 | `status` | 工具 Invocation 状态 |
+
+`child_session_id` / `child_request_id` 由
+`db/migrations/20261130_tool_invocation_child_identity.sql` 增加，均为 nullable：
+
+- 只在**派发开始时**写入，不等待 `tool_result`；
+- 旧数据不回填，读取方继续用 observation JSON 兜底；
+- 派发在创建子会话前就被拒绝时，两列保持 `NULL`，UI 显示「本次派发未创建子会话」，
+  不能据此伪造空子会话。
 
 ### `ai_agent_artifact`
 

@@ -4,8 +4,8 @@ type: explanation
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-11-29
-verified_commit: 86e17304
+last_reviewed: 2026-11-30
+verified_commit:
 scope: ui turn grouping + navigator + work duration
 source_zread:
 supersedes:
@@ -26,8 +26,8 @@ superseded_by:
 
 ## 证据基线
 
-- 代码基线：`86e17304`
-- 核对日期：2026-11-29
+- 代码基线：2026-11-30 工作区改动（未提交）
+- 核对日期：2026-11-30
 - 主要代码入口：
   - `ui/src/lib/turnGroups.ts`
   - `ui/src/lib/conversationNavigator.ts`
@@ -45,7 +45,9 @@ superseded_by:
 
 - `backgroundWake = true` 一律不是续跑，后台唤醒独立成新 turn。
 - `requestId` 以 `resume_` 开头是续跑。
-- 没有用户正文 `query` 是兜底判断；但不能只看 query，因为历史首个 run 的 query 可能被覆盖为空。
+- `runKind === "continuation"` 是显式续跑。
+- **空 query 不再是判据**：它可能来自后台唤醒、旧数据或空正文提交；
+  无法识别来源时宁可独立成新 turn，也不能合并后让后一轮 conclusion 覆盖上一轮终答。
 
 `groupChatsIntoTurns` 把首个 run 或非续跑 run 作为新 turn 起点；后续续跑归入当前 turn。turn key 是首个 run 的 requestId。末轮可能还在流式更新，因此不做对象复用缓存。
 
@@ -92,6 +94,12 @@ superseded_by:
 - 工作时长是整个 turn 的 run 时长求和。
 - 导航只展示用户可见 query，尾块不能泄漏到浮层。
 - 刻度渲染只保留焦点窗口。
+- 工具是否仍在运行必须跨多层 `resultMap` 取生命周期最靠后的 status：
+  外层已 `success/isFinal` 时，内层残留的 `running` 不能把卡片重新点亮（否则已完成的工具会继续扫光）。
+- 历史回放帧的 payload 没有显式 status 时，由帧目录的 `itemStatus` 兜底
+  （`COMPLETED → success`），且兜底必须在共享事件投影入口写回同一份 payload：
+  卡片渲染与结论构建不能读到两份不同状态。
+- 后台唤醒轮是独立 turn：它与上一轮终答之间要保留明显的段间距，不能看起来像同一个 run。
 
 ## 修改检查清单
 

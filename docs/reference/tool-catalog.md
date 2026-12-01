@@ -63,6 +63,8 @@ WebSearch 的 provider 顺序、凭证回退与结果契约见 `docs/reference/w
 | `AskUserQuestion` | `common/planmode/AskUserQuestionTool.java` | HITL 提问 |
 | `RequestDesktopControl` | `common/planmode/RequestDesktopControlTool.java` | 请求桌面控制 |
 
+`Agent` 的同轮并行派发、5 个直接子节点上限和 `status=rejected` 语义见 `docs/architecture/runtime/subagent-spawn.md`。
+
 ### 工具发现与 MCP
 
 | 工具/族 | 代码入口 | 作用 |
@@ -99,7 +101,8 @@ WebSearch 的 provider 顺序、凭证回退与结果契约见 `docs/reference/w
 | 工具/族 | 代码入口 | 作用 |
 |---|---|---|
 | `WebSearchTool` | `common/WebSearchTool.java` | 多 provider 搜索 |
-| Web providers | `common/websearch/provider/` | Exa/Brave/GPT/Grok/Tavily |
+| Web providers | `common/websearch/provider/` | AnySearch/Exa/LangSearch/Diffbot/Firecrawl/Brave/GPT/Grok/Tavily（Key / keyless）/DDGS/Exa MCP/Parallel MCP/Firecrawl Public |
+| Python search backend | `cute-tool/.../search_component/core/` | `/web_search` 与 DeepSearch 共用 Java 同序 provider；默认 auto 顺序回退 |
 | `WebFetchTool` | `common/WebFetchTool.java` | 网页抓取 |
 | `OutboundUrlGuard` | `domain/agent/security/OutboundUrlGuard.java` | SSRF 防护 |
 

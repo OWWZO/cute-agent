@@ -294,6 +294,10 @@ history 带 `SUCCESS` 回来 → `shouldFetchChildSessionReplay` 为真 → 拉�
    不要引入第二种派生方式。
 2. **身份列不可覆盖**：`session_kind` / `parent_session_id` 排除在 `ON DUPLICATE KEY UPDATE` 之外；
    `SubAgentSessionPortAdapter` 对已存在行是 no-op。改 upsert 时务必保持。
+   **派发边同样是账本事实**：`ai_agent_tool_invocation.child_session_id` / `child_request_id`
+   必须在 child run 启动前写入父卡行（`SubAgentRunner.bindParentChildIdentity`），
+   回放投影优先读这两列。子 Agent 运行期间 `tool_result` 仍为 `NULL`，
+   不能只靠派发结束后的 observation JSON 还原身份。
 3. **并发闸门先于建会话**（计划书 §5.2）：端口调用必须在 `concurrencyGate.runWithPermit` 之内。
 4. **working memory 钉在父会话**（§5.5）：`persistSubWorkingMemory(childContext, parentContext, …)`，
    resume 按 `parentContext.getSessionId()` 寻址。改成子会话 = resume 全挂。
@@ -435,3 +439,57 @@ domain `SubAgentChildSessionPersistenceTest` 等 **17/17**；全模块 `mvn -o -
 5. §3.5 补 env 文档；跑 §6 全量验证
 6. §3.6 验证「第二句可被接受」验收项，需要时才动 settle 逻辑
 7. 全部绿后按 Phase 6 清单逐条打勾，再考虑 Phase 5 清理
+
+---
+
+## 8. 2026-11-30 追加：身份、预览与 Run 边界根治
+
+> 本节适用于当前 `Cute-agent` 仓库。上文出现的 `Reactor-agent-*` 路径属于历史阶段记录，
+> 当前模块名是 `Cute-agent-*`。
+
+### 8.1 派发边是账本事实
+
+- `ai_agent_tool_invocation` 新增 `child_session_id` / `child_request_id`，
+  迁移：`Cute-agent-app/src/main/resources/db/migrations/20261130_tool_invocation_child_identity.sql`。
+- `SubAgentRunner.bindParentChildIdentity` 在 child run 启动前写父卡行；只写展示身份，fail-open。
+- 回放投影 `AbstractToolInvocationProjector` 优先读两列，observation JSON 只做旧数据兜底。
+- 旧数据不回填；派发在创建子会话前被拒绝时，两列保持空，不能伪造子会话。
+
+### 8.2 右侧 Agent tab 来源感知
+
+- `ChatView` 的 `AgentPreviewTab` 先按 `previewIdentity.sourceSessionId` 读取来源会话时间线，
+  再回退主会话实时卡、兜底卡和打开快照。
+- 从子会话面板下钻孙 Agent 时，主会话 `chatList` 本来就没有那张卡；宿主层禁止据此判
+  「历史身份缺失」。
+- 身份解析按元组整对选取，禁止跨候选拼 `childSessionId` / `childRequestId`。
+
+### 8.3 五态空态
+
+`resolveAgentPreviewState` 区分：
+
+| 状态 | 文案 |
+|---|---|
+| `READY` | 正常渲染 |
+| `IDENTITY_PENDING` | 正在建立子会话… |
+| `NO_CHILD_SESSION` | 本次派发未创建子会话 |
+| `IDENTITY_MISSING` | 子会话身份缺失 |
+| `NO_TRACE` | 该子 Agent 没有可用的独立会话轨迹 |
+
+### 8.4 Run 边界
+
+- Turn 分组只认 `resume_` 前缀或 `runKind === "continuation"`。
+- 空 query 不再默认并入上一轮；后台唤醒、未知来源空 query 都独立成轮。
+- 每条 run 由后端写入 `trigger_source`，前端 `createSessionRunShell` 稳定写 `runKind`。
+
+### 8.5 终态锁
+
+- `subagent_end` 同时写 `subAgentPhase`、`status`、`isFinal`。
+- 终态后迟到的 `subagent_progress` 被丢弃，不改 phase / elapsed；
+  `isTimelineToolActive` 对终态子 Agent 直接返回 false，已完成步骤组不再扫光。
+
+### 8.6 投影收敛
+
+- `TimelineItemProjection.isNestedSubAgentDetail` 只认真实 `parentToolCallId`，
+  不再仅凭 `subAgentId` 把子会话普通工具当嵌套明细。
+- `buildSessionTimelineChat` 的 `isolatedSession` 不再默认 `true`：
+  `sub_` 子会话为 `true`，主会话为 `false`。

@@ -46,6 +46,7 @@ superseded_by:
 | 会话树状态批量显示 | 子 Agent 树节点显示最新 run 状态与中断原因 | `ExecutionLedgerQueryService` → `SubAgentsPanel` / `SubAgentDirectoryPanel` | `docs/reference/session-tree-status-contract.md` |
 | 运行中历史合并 | 运行中会话刷新后恢复并合并历史、实时和预览轨迹 | `sessionBootstrap.ts` → `useSessionTimeline.ts` → `SessionTimelinePreview.tsx` | `docs/architecture/session-trace-merge-contract.md` |
 | WebFetch 结构化失败 | 抓取失败按 HTTP、下载、内容、重定向、体积分类 | `cute-tool/cute_tool/tool/web_fetcher.py` | `docs/reference/webfetch-error-taxonomy.md` |
+| PDF/Office 文档路由 | URL 提示命中时 PDF 走 Exa、DOCX/XLSX/PPTX 走 Jina，失败提示 Bash 下载后阅读 | `cute-tool/cute_tool/tool/document_fetch/` | `docs/reference/webfetch-cache-and-circuit-breaker.md` |
 
 ## 能力到文档的阅读路径
 

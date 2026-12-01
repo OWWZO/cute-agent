@@ -4,8 +4,8 @@ type: explanation
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-11-29
-verified_commit: 86e17304
+last_reviewed: 2026-11-30
+verified_commit:
 scope: session preview + timeline view + event identity
 source_zread:
 supersedes:
@@ -30,6 +30,7 @@ superseded_by:
 - `ui/src/hooks/useSessionTimelineView.ts`：预览数据加载与视图状态。
 - `ui/src/utils/chat/agentEventContract.ts`：事件身份与父子关系。
 - `ui/src/utils/chat/agentPreviewIdentity.ts`：Agent 预览身份快照与解析优先级。
+- `ui/src/utils/chat/agentPreviewState.ts`：子 Agent 预览五态。
 - `ui/src/events/sessionEvents.ts`：会话刷新事件。
 - `ui/src/utils/conversationHistory.ts`：历史 hydrate 与回放合并。
 
@@ -48,7 +49,23 @@ superseded_by:
 - 刷新后的 wake summary 应追加新 turn，而不是替换旧 run。
 - 子事件按 parentToolUseId / toolCallId 精确挂载。
 - 主/子 session 的显示身份不能互换。
-- Agent tab 的父/子身份以打开时的 `previewIdentity` 快照优先，不能靠实时卡重新猜测；详见 `docs/reference/agent-preview-identity-snapshot-contract.md`。
+- Agent tab 的父/子身份先读 `previewIdentity.sourceSessionId` 对应会话，再回退主会话与打开快照；
+  快照不能覆盖来源会话里的实时事实；详见 `docs/reference/agent-preview-identity-snapshot-contract.md`。
+- Agent tab 先按 `previewIdentity.sourceSessionId` 读取来源会话时间线；只有来源会话读不到时，
+  才回退当前主会话与打开快照。从子会话面板下钻孙 Agent 时，主会话本来就扫不到那张卡。
+- 派发边以 `ai_agent_tool_invocation.child_session_id` / `child_request_id` 为账本事实，
+  在派发开始时写入；回放投影优先读结构化列，observation JSON 只做旧数据兜底。
+- `subagent_start` / `subagent_end` 不再依赖隔离流是否可用；隔离流只决定子事件写到哪里，
+  父卡身份必须无条件发出。Agent 终态 `tool_call` / `tool_result` 也带同一对身份字段。
+- 子会话详情订阅「该子会话当前 run」，不能把 spawn 时的 `childRequestId` 钉成订阅键；
+  否则孙 Agent 在后续轮次派发时收不到实时帧。
+- 宿主层不得用「当前会话 `chatList` 里扫不到父卡」判定历史身份缺失；
+  空态必须由 `AgentDetailPanel` 按五态区分：`READY` / `IDENTITY_PENDING` /
+  `NO_CHILD_SESSION` / `IDENTITY_MISSING` / `NO_TRACE`。
+- Run 分组只认显式来源：`resume_` 前缀或 `runKind === "continuation"`。
+  空 query 不再默认并入上一轮，宁可多一轮，也不能让后一轮 conclusion 覆盖上一轮终答。
+- `buildSessionTimelineChat` 的 `isolatedSession` 不再默认 `true`：
+  主会话为 `false`，`sub_` 子会话为 `true`，需要特殊隔离时必须显式传参。
 - 预览中的追问复用主提交协议，不创建第二套事件语义。
 - `session-run-submitted` 携带 `sessionId`、`requestId`、`source`；`session-run-wake` 额外携带 `sourceRunId`、`triggerSource`、`query`。
 - window 事件是浏览器内刷新通道，不进入账本，也不能替代服务端 replay / SSE。
@@ -67,19 +84,23 @@ superseded_by:
 
 ## 证据基线
 
-- 代码基线：`86e17304`
-- 核对日期：2026-11-29
+- 代码基线：2026-11-30 工作区改动（未提交）
+- 核对日期：2026-11-30
 - 主要代码入口：
   - `ui/src/components/Dialogue/SessionTimelinePreview.tsx`
   - `ui/src/hooks/useSessionTimelineView.ts`
   - `ui/src/utils/chat/agentEventContract.ts`
   - `ui/src/utils/chat/agentPreviewIdentity.ts`
+  - `ui/src/utils/chat/agentPreviewState.ts`
+  - `ui/src/lib/turnGroups.ts`
   - `ui/src/events/sessionEvents.ts`
 - 保护测试补充：
   - `ui/src/events/sessionEvents.test.ts`
 - 保护测试：
   - `ui/src/utils/conversationHistory.test.ts`
   - `ui/src/components/ChatView/streamState.test.ts`
+  - `ui/src/utils/chat/agentPreviewState.test.ts`
+  - `ui/src/utils/chat/subAgentLifecycle.test.ts`
   - `ui/src/hooks/useSessionTimeline.pages.test.ts`
 - 修改检查清单：
   - 是否改变事件身份？

@@ -4,7 +4,7 @@ type: reference
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-11-29
+last_reviewed: 2026-11-30
 verified_commit: 86e17304
 scope: final answer file section + artifact keys + markdown resolver
 source_zread:
@@ -52,7 +52,13 @@ superseded_by:
 
 - 前后端解析规则必须一致，否则历史回放和实时展示会出现不同文件卡。
 - `artifactKeys` 只是引用，不承载文件内容。
-- 相对路径要基于 artifact 文件所在目录解析。
+- Markdown 相对引用先按「文档目录 + 引用」精确匹配工作区文件清单，再按工作区
+  相对路径（`relativePath` / `originFileName` / `name`）和 basename 兜底，最后
+  才落到文档自身 URL。聊天终答没有文档目录，等价于以工作区根为基准；文件预览
+  必须传入工作区清单，否则会出现「聊天能显示、预览 404」。
+- Markdown 媒体类型与独立文件预览共用 `ui/src/lib/filePreview/kinds.ts`：
+  `![]()` 指向 PDF / Office / 压缩包等已知非图片时降级为文件卡，只有图片 /
+  SVG / 未知类型才进入 `<img>`，避免裂图。
 - 同名文件要结合 session / artifact lineage 判断，不能全局覆盖。
 - 文件段解析失败时保留正文，不能吞掉最终答案。
 

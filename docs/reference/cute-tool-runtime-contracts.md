@@ -4,7 +4,7 @@ type: reference
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-11-29
+last_reviewed: 2026-11-30
 verified_commit: 86e17304
 scope: fastapi sandbox + e2b sessions + workspace mirror + web fetch limits
 source_zread:
@@ -41,6 +41,7 @@ superseded_by:
   - `cute-tool/cute_tool/tool/e2b_session_sync.py`
   - `cute-tool/cute_tool/tool/user_sandbox_manager.py`
   - `cute-tool/cute_tool/tool/web_fetcher.py`
+  - `cute-tool/cute_tool/tool/document_fetch/`
   - `cute-tool/cute_tool/util/middleware_util.py`
 - 保护测试：
   - `docs/dev-ops/observability.md` 登记的运行入口
@@ -54,6 +55,8 @@ superseded_by:
 - `WorkspaceSyncError`、`SessionWorkspaceMirror`、reconcile、远端变更回写来自 `e2b_session_sync.py`。
 - 沙箱按 owner 复用、session context gate、reaper 来自 `user_sandbox_manager.py`。
 - WebFetch 默认 2MB、5 次重定向、HTML/Markdown/plain text 限制来自 `web_fetcher.py`。
+- WebFetch API 路径会按 URL 后缀/路径段/查询参数把 PDF 路由到 Exa Contents，把 DOCX/XLSX/PPTX 路由到 Jina Reader；带 `url_validator` 的 DeepSearch 路径不走第三方 Reader。
+- `CONTENT_TYPE_UNSUPPORTED` 会返回 `contentType/detectedType/finalUrl`；文档 provider 失败返回 `DOCUMENT_PROVIDER_FAILED` 或 `DOCUMENT_PROVIDER_NOT_CONFIGURED`。
 - 统一异常、请求路由和耗时中间件来自 `middleware_util.py`。
 
 ## 默认值与不变量
@@ -62,6 +65,7 @@ superseded_by:
 - 本地模式下 skills 通过 symlink 进入 workspace，仍受 workspace root 约束。
 - E2B workspace 镜像是双向的，但冲突和失败必须显式 reconcile。
 - WebFetch 默认最多 2MB、最多 5 次重定向。
+- WebFetch 只在 API 路径按 URL 提示路由 PDF/Office；无提示的二进制文档继续返回 415。
 - 统一错误中间件负责把内部异常转成稳定错误结构。
 - cute-tool 是能力提供方，不是主 Agent 账本真相源。
 
@@ -69,6 +73,7 @@ superseded_by:
 
 - 是否改变 sandbox 路由或错误码？
 - 是否扩大 WebFetch 体积或重定向上限？
+- 是否改变 PDF/Office URL 路由或 provider 错误码？
 - 是否影响 owner 隔离？
 - 是否影响 workspace 双向同步幂等？
 - 是否同步配置字典中的环境变量？

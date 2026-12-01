@@ -75,6 +75,14 @@ superseded_by:
 | `GET` | `/api/agent/conversation/sessions` | 会话分页列表 | 分页参数 | session 列表 |
 | `GET` | `/api/agent/conversation/runs/{requestId}/replay` | run 回放 | `requestId` | replay 数据 |
 
+`run` summary 与 replay 均返回 `runKind`：
+
+- `user`：用户轮（含 HITL `resume_` 续跑）。
+- `background_wake`：后台任务完成后的自动唤醒轮，必须独立成 turn。
+
+replay 在 run 行尚未创建时返回业务码 `0005`（`RUN_PENDING`），前端按可重试的
+pending 处理，不弹全局错误。
+
 ## HITL 接口
 
 | 方法 | 路径 | 作用 |

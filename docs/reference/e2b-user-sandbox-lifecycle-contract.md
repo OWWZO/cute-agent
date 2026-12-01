@@ -48,6 +48,8 @@ superseded_by:
 
 同步状态存到 workspace 内的 e2b-sync sidecar，版本 2。本地 workspace 是用户可见真相源，远端 sessions 目录是执行镜像。普通文件和 output 目录双向同步，input 目录只上传，skills 目录由 bash 专用流程处理。指纹使用 size + mtime，必要时可用 hash 复核；状态缺失或损坏时不推导删除。
 
+上传完成后必须重新快照远端，确认本次上传的普通业务文件确实可见；如果上传接口成功但快照仍为空，同步必须以 `WORKSPACE_SYNC_FAILED` 失败关闭，不能保存“本地有 baseline、远端为空”的完整状态。远端快照从多个受管理文件突然整体变空时，视为挂载或沙箱故障信号，不得据此回删整个本地 baseline；单文件的正常远端删除仍按原语义执行。verifier 侧只接受 workspace 内 e2b-sync.json 清单登记过的文件作为删除证明，清单缺失、损坏或未覆盖的文件必须保留 baseline，并记录到 `baseline-deletion-guard.txt`。
+
 ## 默认值与不变量
 
 - 同 owner 只复用一个沙箱；不同 session 通过 context 绑定隔离。
@@ -56,6 +58,8 @@ superseded_by:
 - workspace 删除同步默认开启，可用 `E2B_WORKSPACE_DELETE_SYNC_ENABLED` 关闭。
 - hash 复核默认关闭，可用 `E2B_SYNC_HASH_ON_MISMATCH` 开启。
 - 同步状态损坏时只报 warning，不做删除推断。
+- 上传后的 baseline 必须在远端快照可见；不可见时同步失败关闭，不写入不完整 baseline。
+- 无同步清单证明的缺失文件不能被解释为 agent 删除。
 - 冲突码包括 `WORKSPACE_DELETE_CONFLICT`、`WORKSPACE_WRITE_CONFLICT` 与 `WORKSPACE_SYNC_FAILED`。
 
 ## 修改检查清单

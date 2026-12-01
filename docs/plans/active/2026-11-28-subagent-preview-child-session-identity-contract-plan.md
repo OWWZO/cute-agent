@@ -6,6 +6,11 @@
 优先级：P0  
 目标问题：从子 Agent 预览面板里点击它派发出的子 Agent 卡，右侧工作区显示“历史身份缺失”；但同一个子会话从会话树打开正常，说明子会话本身存在，是预览链路的身份契约和点击上下文出了问题。
 
+> 2026-11-30 后续：身份优先级已由
+> `2026-11-30-subagent-identity-preview-and-run-boundary-root-fix-plan.md` 收敛为
+> 「来源会话优先、快照兜底、五态空态」。本文中“previewIdentity 优先”的描述视为历史方案，
+> 以新计划和 `docs/reference/agent-preview-identity-snapshot-contract.md` 为准。
+
 说明：用户口述“统一身份、统一性别”按上下文理解为“统一身份语义与预览链路”。本计划不涉及任何性别字段。
 
 ---

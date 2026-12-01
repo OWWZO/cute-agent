@@ -4,7 +4,7 @@ type: explanation
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-11-29
+last_reviewed: 2026-11-30
 verified_commit: 86e17304
 scope: ui session bootstrap + history replay + live timeline + preview
 source_zread:
@@ -64,6 +64,10 @@ superseded_by:
 - 同 `itemId` 按 `seq` / 状态幂等升级，不产生重复步骤。
 - 实时为空时不能丢掉已加载历史。
 - 历史晚到时不能把已 COMPLETED 的实时项改回 RUNNING。
+- `live.items` 是 `useRunTimeline` 已经累积后的完整视图，不是待拼接的增量；
+  合并到历史底稿时必须按 `contentMode=snapshot` 覆盖，重复合并不产生重复正文。
+- 正文合并只认 `contentMode`：live 增量帧为 `append`，committed 快照为
+  `snapshot`。禁止用文本前缀/后缀判断增量。
 
 `mergeRunTimelineSource(history, live)` 在 timeline 合并之上处理 run 级状态：
 
@@ -88,6 +92,9 @@ superseded_by:
 - 历史响应晚到不能改变更终态的 run 状态。
 - 半截控制流快照不能覆盖更完整的 canonical 轨迹。
 - 同一 `itemId` 只能有一条时间线项。
+- 同一 `itemId` 的累计正文只能保留一份；live 视图跨源合并必须幂等。
+- 同一 `llmInvocationId` 的中间轮正文跨实时流 / 账本回放只能保留一份；
+  不能因为 provider `messageId` 与 canonical `react:<round>` 不同而重复封口。
 - Bootstrap 恢复必须覆盖 RUNNING run 的 pending replay。
 - 主会话、会话预览、子 Agent 详情共用同一套可展示轨迹判断。
 
@@ -99,6 +106,8 @@ superseded_by:
 | 历史晚到 | SUCCESS 变回 RUNNING | `pickRunStatus` 取更终态 |
 | 实时流断线 | 只剩连接后的新步骤 | 历史 timeline 建立底稿，实时项追加 |
 | 重复 itemId | 时间线出现重复工具卡 | TimelineStore 幂等 upsert |
+| 实时视图重复合并 | 助手正文越来越长、最后才收敛 | live 视图按 `snapshot` 覆盖，不 append |
+| 实时流与回放 messageId 不同 | 同一轮助手正文在时间线出现两次 | 按 `llmInvocationId` + 正文去重，messageId 仅作兼容身份 |
 | 只恢复已完成 run | 运行中会话首屏缺历史 | Bootstrap 覆盖所有 pending replay |
 | 新旧轨迹并存 | 同一轮同时读 items 与 replayFrames | 有 items 时丢弃 replayFrames |
 
@@ -108,8 +117,10 @@ superseded_by:
 - 是否改变 `countRenderableSessionTrace` 的身份键或去重规则？
 - 是否保持历史在前、实时追加的顺序？
 - 是否保持同 `itemId` 幂等升级？
+- 是否保持 `contentMode=append/snapshot` 的正文语义，且跨源合并仍幂等？
 - 是否保持 run 状态“更终态优先”？
-- 是否同步更新 `sessionTrace.test.ts`、`mergeTimelineItems.test.ts`、`useSessionTimeline.pages.test.ts`？
+- 是否同步更新 `sessionTrace.test.ts`、`mergeTimelineItems.test.ts`、
+  `timelineStore.test.ts`、`timelineItems.test.ts`、`useSessionTimeline.pages.test.ts`？
 - 是否同步更新会话预览与子 Agent 面板的轨迹判断？
 
 ## 相关文档

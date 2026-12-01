@@ -1,11 +1,11 @@
 ---
 title: 2026-11-29 Open Code Review 全维度根因修复计划
-status: in_progress
+status: completed
 owner: wwz
 created: 2026-11-29
 last_reviewed: 2026-11-29
 scope: Cute-agent 当前未提交改动的 Open Code Review 全维度审核结果
-source_review: [.ocr-review/worktree-20261129-current.json, .ocr-review/commits-20261125-to-20261128.md]
+source_review: [.ocr-review/worktree-20261129-current.json, .ocr-review/worktree-20261129-rerun.json, .ocr-review/commits-20261125-to-20261128.md]
 related_plan: docs/plans/active/2026-11-29-ocr-reviewed-defect-repair-plan.md
 ---
 
@@ -821,3 +821,103 @@ raw URL -> AgentBrowserCredentialRedactor -> log
 
 - 针对当前未提交工作区重新执行 Open Code Review，并把新增意见按同一全维度流程处理；
   完成前本计划保持 `in_progress`。
+
+### 35.6 第二次 OCR 复审记录（当前未提交工作区）
+
+执行命令：
+
+```powershell
+ocr.exe review --format json --audience agent --timeout 120 `
+  -o .ocr-review/worktree-20261129-rerun.json
+```
+
+结果：`partial`，238 条意见，213 个分组中 5 个未完成（路径/行号探测失败），耗时约 53 分钟。
+
+| 维度 | 数量 | 维度 | 数量 |
+| --- | ---: | --- | ---: |
+| bug | 167 | maintainability | 19 |
+| style | 16 | other | 14 |
+| security | 10 | performance | 8 |
+| documentation | 2 | test | 2 |
+
+严重度：critical 1、high 52、medium 107、low 78。按根因合并去重后处理，不按 238 条逐条打补丁。
+
+#### 35.6.1 本轮确认并修复
+
+- 查询结果语义：`Nl2SqlQueryService` 成功查询显式写 `loadSucceed=true`；端口返回 `success=false`
+  或 `errorMessage` 时抛错，不再当成空结果；保留 `limit + 1` 截断哨兵并补“恰好等于上限不算截断”测试。
+- 时间线投影：`resultMap` 缺失时不再自引用；规范化前深拷贝可变 Map；`requestId` 缺失时回退 `runId`。
+- 流式工具身份：`StreamResponseHandler` 以 `id → itemId → UUID` 兜底；
+  `SpringAiResponseMapper` 的 item 序号按 provider 原始位置推进，跳过非法调用后不再错位。
+- LLM 失败边界：分类器不再把 provider 原始 message 写入分类结果；新增统一
+  `LlmProviderTextSanitizer`，对 URL、鉴权头、`sk-` 密钥、响应体和 request id 做限长脱敏；
+  `LlmProviderStreamException` 不再挂原始 cause；`LlmSanitizedProviderException` 二次归一化；
+  `LlmUserFacingError` 与 `LlmModelFallback` 优先读结构化状态，脱敏后仍能识别超时、限流、鉴权和证书错误。
+- 账本：`retryAttempt` 进入 finish 记录、主/fallback 写入和 mapper `COALESCE`；
+  孤儿扫描包含 `stream_completed=1`，并以 `STREAM_COMPLETED` 收口。
+- 子 Agent：唤醒早失败返回 `WAITING` 而不是终态 `FAILED`；工作记忆轮次键改为
+  `childRequestId:run:<id>`，同一逻辑任务的多次 wake 不再被幂等跳过。
+- Inbox：预领取项不再记成本 run 新领取，失败释放只回滚本 run 真正 claim 的行；
+  wake 的并发拒绝、收尾轮耗尽、调度失败都会立即释放 claim。
+- 失败终态：`ReactTurnCloseSupport.closeFailedTurn` 发送 `status=failed` 的 live result 帧；
+  `AgentSessionPrinter` 对失败 result 走渠道失败推送，不再误推成功。
+- 配置与迁移：显式空 `apiId` 不再被旧值覆盖，并会重置探测结果；测试 fake DAO 补齐
+  账本对账新增方法；基础设施对账测试构造器同步为五参数。
+- E2B/Python：`bash_sandbox` 的 `WorkspaceSyncError` 冲突结果始终合并进 `sync_result_out`；
+  客户端取消会设置 `cancel_event`；`web_fetcher` 无 validator 时 Markdown alternate 只允许同源。
+- 前端：后台控制流在收到任意帧后 EOF 都会重连，避免无关帧消费游标后漏掉结算；
+  会话从 RUNNING 变终态时同步刷新 `forceStop/tip`；非终态结算帧不再冻结卡片；
+  `new_run` 最多重试一次后抛原错误，避免无限空转；合并重复 import，补 `loadRunReplay` 依赖。
+- 评测：断言模式的 `semantic_pass` 要求 `met && evidence_valid`；
+  任务完成结论不再采用证据被拒绝的 `task_completion` 维度。
+
+#### 35.6.2 复核为误报或产品契约冲突（不改）
+
+- WebFetch 缓存命中绕过熔断：既有测试
+  `WebFetchStructuredResultTest.cachedPageIsUsableWhenNetworkCircuitIsOpen`
+  明确要求“源站熔断时仍可读缓存”；按 OCR 修改会破坏产品契约，已回退。
+- `Nl2Sql` 的 `limit + 1` 截断判定：端口契约是“最多返回传入 limit 行”，
+  传 `resultLimit + 1` 后 `size > resultLimit` 可观测，不是永远 false；本轮补充了
+  “合规端口 + 恰好等于上限”测试锁定该语义。
+- `ReactImplAgent` 截断恢复未写回 memory：恢复结果在 `appendAssistantMessage` 前已替换
+  `response`，memory 保存的是恢复后的终答；截断草稿与纠正指令本就不应进入长期记忆。
+- `SpringAiMessageMapper` 的 domain content 与 provider TextPart 互斥：
+  既有测试 `providerReasoningIsKeptAndMissingDomainToolCallIsAdded`
+  已证明 domain content 仍生成 TextPart，未复现丢失。
+- `SpringAiMessageMapper` 空 toolCallId 配对：当前实现会跳过无 id 的 provider part，
+  空 id 的 domain 调用各自补齐；未复现“另一个调用被顶替”的路径，保留观察。
+- `ExecutionLedgerReconcileRepository` 构造器问题属于本轮改动导致，已修，不再作为既有基线。
+
+#### 35.6.3 记录延期（需要产品/内存预算决策）
+
+- 主对话 canonical timeline 与 `useConversationStream` 并行订阅：该订阅是“账本回放 + 实时增量”
+  统一可见轨迹的前提，直接关闭会退回控制流快照语义；需要单独做性能与一致性取舍。
+- `buildConversationTaskData` 在 `multiAgent` 引用频繁变化时仍会重算：已有 WeakMap 缓存，
+  再按 requestId 建长生命周期缓存需要明确内存上限和失效策略。
+- Home 首屏对所有 run（含 RUNNING）拉完整回放：这是中途刷新可恢复的前提；
+  要优化需后端提供“仅状态”轻量接口，不能只在前端跳过。
+- `hydrateSessionWithRunningReplay` 旧名别名：纯命名收敛，改动会波及测试与调用点，
+  价值低于当前风险，留待单独清理。
+
+#### 35.6.4 本轮验证
+
+| 检查 | 结果 |
+| --- | --- |
+| `mvn -pl Cute-agent-domain,Cute-agent-case,Cute-agent-infrastructure -am -DskipTests compile` | 通过 |
+| `mvn -pl Cute-agent-domain,Cute-agent-case -am -Dskip.tests=false test` | domain 1352、case 103，0 失败（跳过 3） |
+| Java 定向测试（查询、时间线、对账、LLM 脱敏/重试、子 Agent、工具卡收口、配置更新） | 通过 |
+| `mvn -pl Cute-agent-infrastructure -am -Dskip.tests=false -Dtest=ExecutionLedgerReconcileRepositoryTest test` | 1 passed |
+| Python `test_bash_sandbox.py` + `test_web_fetcher.py` | 51 passed，6 subtests passed |
+| 评测 `semantic_judge` + `task_review` 定向 pytest | 26 passed |
+| 前端 `vitest`（会话流、会话历史、后台结算） | 4 文件、67 用例通过 |
+| `pnpm tsc -b` | 通过 |
+| 改动文件 ESLint | 0 error（5 条既有 exhaustive-deps warning） |
+| `scripts/check-docs.ps1` | failures 0；18 条历史架构图 revision warning |
+
+至此，第二次 OCR 已按全维度复核完毕：确认的高/严重问题完成修复，误报有测试或契约证据，
+延期项记录了明确原因。本计划标记为 `completed`。
+
+> 全量测试收尾时发现 `ApiConfigApplicationServiceTest.legacyBlankProtocolDefaultsToChatCompletions`
+> 是 4d8fd951 将“空协议默认 Responses”写入产品契约后遗留的陈旧断言，与本轮改动无关。
+> 已按当前契约改为 `legacyBlankProtocolStaysNullAndDefaultsToResponses`：空协议按 Responses
+> 校验（需提供 `responsesPath`），但库中仍保留 NULL，由运行时按 Responses 解释。

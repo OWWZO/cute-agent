@@ -26,6 +26,21 @@ superseded_by:
 | `docs_last_audited_at` | `2026-11-30` | 最近一次完整文档审计日期 |
 | `audit_conclusion` | 没有新的高价值代码簇需要沉淀 | 最近一次只读子 Agent 审计结论 |
 
+## 单篇文档版本一致性
+
+| 检查项 | 当前结果 |
+|---|---|
+| 扫描口径 | `docs/product/`、`docs/architecture/`、`docs/guides/`、`docs/reference/`、`docs/rfcs/` 下排除 `_templates/`、`archive/`、`README.md`、`index.md` 的稳定 Markdown，加 `docs/decisions.md` |
+| `docs_code_baseline` | `86e17304` |
+| 稳定文档总数 | 215 |
+| 与全局基线一致的稳定文档 | 213 |
+| 使用其他显式 `verified_commit` 的稳定文档 | 2 |
+| 落后于全局基线的稳定文档 | 0 |
+
+当前两篇使用其他显式版本的稳定文档是历史证据卡，不代表整体文档落后；如果后续出现 `verified_commit` 早于 `docs_code_baseline` 的稳定文档，必须在集中同步任务中逐篇补齐，或登记到 `docs/architecture/known-drift.md` 说明理由。
+
+稳定文档版本由 `scripts/check-docs-extended.ps1` 检查；`DOCS-VERSION.md` 负责解释这些版本号和全局基线的关系。
+
 ## 基线如何变化
 
 普通任务不得直接提升 `docs_code_baseline`。

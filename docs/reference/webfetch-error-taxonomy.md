@@ -4,7 +4,7 @@ type: reference
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-11-29
+last_reviewed: 2026-11-30
 verified_commit: 86e17304
 scope: cute-tool WebFetch + FastAPI error response + middleware fallback
 source_zread:
@@ -30,11 +30,14 @@ WebFetch 的失败不只是“请求失败”：上游 403、下载超时、TLS�
 - 核对日期：2026-11-29
 - 主要代码入口：
   - `cute-tool/cute_tool/tool/web_fetcher.py`
+  - `cute-tool/cute_tool/tool/document_fetch/`
   - `cute-tool/cute_tool/util/middleware_util.py`
   - `cute-tool/cute_tool/api/tool.py`
 - 保护测试：
   - `cute-tool/tests/test_web_fetcher.py`
   - `cute-tool/tests/test_web_fetch_api.py`
+  - `cute-tool/tests/test_document_url_router.py`
+  - `cute-tool/tests/test_document_providers.py`
 - 已知漂移：
   - Java 侧页面缓存与按 origin 熔断见 `docs/reference/webfetch-cache-and-circuit-breaker.md`；本文只写 Python 工具边界。
 
@@ -77,7 +80,29 @@ API 会保留上游状态码：`WebFetchError.status_code` 同时作为响应 HT
 | 重定向 | `UPSTREAM_REDIRECT_INVALID` | 重定向目标不合法 |
 | 体积 | `RESPONSE_TOO_LARGE` | 响应体超过工具限制 |
 
+`CONTENT_TYPE_UNSUPPORTED` 的 `details` 现在包含 `contentType`、`detectedType`、`finalUrl`。`detectedType` 只根据 `Content-Type` 映射为 `pdf/docx/xlsx/pptx/doc/xls/ppt/unknown`，不读文件头，也不触发二次请求。
+
 `CONTENT_EXTRACTION_FAILED` 的 `details` 可包含 `pageStatusCode`、`contentType`、`responseBytes`、`extractor`、`extractorChars`、`markdownAlternate`。这些字段用于诊断，不是面向最终用户的文案。
+
+## 文档读取 provider 错误码
+
+PDF 走 Exa Contents、DOCX/XLSX/PPTX 走 Jina Reader 时使用以下稳定错误码：
+
+| errorCode | HTTP | 说明 |
+|---|---:|---|
+| `DOCUMENT_PROVIDER_NOT_CONFIGURED` | 503 | provider key 或地址未配置 |
+| `DOCUMENT_PROVIDER_FAILED` | 502 | provider 网络失败、非 2xx、响应无法解析或正文为空 |
+
+`details` 至少包含：
+
+```json
+{
+  "detectedType": "pdf",
+  "provider": "exa"
+}
+```
+
+Java 侧把这两个错误统一映射为 `document_provider_failed`，`retryable=false`，并给出一句“用 Bash 下载到 workspace，再用对应 reader 阅读”的提示。provider 失败不写目标 Origin 的熔断状态。
 
 ## 响应体契约
 
@@ -87,11 +112,11 @@ API 会保留上游状态码：`WebFetchError.status_code` 同时作为响应 HT
 - body `code`：`status_code`
 - body `message`：工具错误文案
 - body `errorCode`：稳定错误码
-- body `stage`：失败阶段，如 `download`、`extract`
+- body `stage`：失败阶段，如 `download`、`extract`、`provider`
 - body `upstreamStatus`：上游状态码（存在时）
 - body `details`：可选诊断对象
 
-`INVALID_WEB_FETCH_REQUEST` 用于请求参数校验失败，例如不支持的 content type。
+`INVALID_WEB_FETCH_REQUEST` 用于请求参数校验失败，例如 `requestId` 为空；不支持的 content type 走 `415 CONTENT_TYPE_UNSUPPORTED`。
 
 ## 中间件兜底
 

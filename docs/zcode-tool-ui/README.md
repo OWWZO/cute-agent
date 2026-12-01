@@ -622,9 +622,17 @@ border-radius 9999px · min-height/min-width 32px · 色 var(--chat-border)
 
 ### 10.3 右上角「智能体」面板（`ChatView/SubAgentsPanel.tsx`）
 
-对齐 ZCode `ConversationStatusPanel` 的 Subagent 部分：正文只放**运行中**条目
-（回答「现在有谁在跑」），已结束的收进页脚一行「已结束 N」，点击开工作区的目录 tab。
-面板被历史条目撑长是上一版的毛病。
+当前形态（有意偏离 ZCode 的「只放运行中 + 页脚已结束」）：正文按名册顺序并列展示
+**全部**子智能体，运行中 / 已完成 / 失败只用状态点与文字颜色区分，不再把已结束条目
+藏进页脚。头部胶囊显示「N 运行」或「N 个智能体」，旁边的会话树按钮直接打开右侧目录。
+
+第二行计时只有两种口径：
+
+- **运行中**：`now - startedAtMs`，由 `useNowTicker` 每秒推进；
+- **已结束**：`endedAtMs - startedAtMs`，静态的最终耗时，缺任一端就不显示。
+
+⚠️ 不能用 `now - endedAtMs` 计算已结束条目 —— 那算的是「结束之后又过了多久」，
+会表现为任务完成后面板仍在计时且数值持续增长（历史 bug，见 `resolveSubAgentTimingLabel`）。
 
 ### 10.4 工作区：子智能体详情 / 目录都是 **tab**
 

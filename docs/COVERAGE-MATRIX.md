@@ -89,7 +89,7 @@
 | 代码/功能区域 | 覆盖 | 主文档 |
 |---|---|---|
 | 后台唤醒与 Session Inbox 行锁投递 | 已覆盖 | `docs/architecture/background-wake-and-session-inbox.md` |
-| WebFetch 缓存与按 Origin 熔断 | 已覆盖 | `docs/reference/webfetch-cache-and-circuit-breaker.md` |
+| WebFetch 缓存、PDF/Office 文档路由与按 Origin 熔断 | 已覆盖 | `docs/reference/webfetch-cache-and-circuit-breaker.md` |
 | Live SSE 到 Canonical Timeline 信封增强 | 已覆盖 | `docs/architecture/live-timeline-envelope-adapter.md` |
 | 会话树批量状态与重启中断显示 | 已覆盖 | `docs/reference/session-tree-status-contract.md` |
 | Semantic Judge 证据与缓存链 | 已覆盖 | `docs/architecture/semantic-judge-contract.md` |
@@ -184,7 +184,7 @@
 | 会话树批量状态查询与树节点显示 | 已覆盖 | `docs/reference/session-tree-status-contract.md` |
 | 运行中历史、实时与预览轨迹合并 | 已覆盖 | `docs/architecture/session-trace-merge-contract.md` |
 | LLM 失败分类、取消与用户提示 | 已覆盖 | `docs/reference/llm-failure-classification-contract.md` |
-| cute-tool WebFetch 结构化错误码 | 已覆盖 | `docs/reference/webfetch-error-taxonomy.md` |
+| cute-tool WebFetch 结构化错误码与文档 provider 错误 | 已覆盖 | `docs/reference/webfetch-error-taxonomy.md` |
 | 本地京东评论采集脚本 | 已覆盖 | `docs/reference/local-collector-script-contract.md` |
 
 ## 子 Agent 第十八轮审计后补充

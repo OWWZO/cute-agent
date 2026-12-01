@@ -102,6 +102,19 @@ AgentDispatchTool
 3. UI 结算成功但账本未结算：不能把 UI 状态当账本事实。
 4. 子 Agent 产物归属：以 root session / parent scope 规则处理，避免串会话。
 
+## 派发契约
+
+- 同轮并行派发时，直接在同一次回复中调用多个 `Agent`；每个调用只负责一个边界清晰、可独立交付的子任务。
+- 单个父 Agent 最多同时保留 5 个直接子节点；超过上限的调用返回 `status=rejected`。
+- `status=rejected` 表示没有创建子 Agent，不能续跑；请等待已有子 Agent 结束后重新派发。
+- 未知工具返回 `UNKNOWN_TOOL` 结构化失败，不能返回 `null` 或静默当成功。
+
+## 身份生命周期
+
+派发过程把身份分成三层：候选 `agentId` 只用于本次内存配额预占，不能进入工具结果；配额通过、子会话身份可用后才升级为已创建身份；只有运行中可指导或工作记忆可读取时，才标记为可续跑。配额、深度、父 run 停止和子会话落库失败都返回 `agentCreated=false`，不携带 `agentId`、`childSessionId` 或 `childRequestId`。
+
+观察结果固定携带 `agentCreated`、`resumable`、`retryable`，必要时携带稳定 `errorCode`。格式化器只有在 `agentCreated=true` 且 `resumable=true` 时才生成 `SendMessage` 提示；因此创建前拒绝不会被模型误认为可唤醒 Agent。
+
 ## 失败模式
 
 | 失败模式 | 表现 | 处理 |

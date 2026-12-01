@@ -22,6 +22,8 @@ superseded_by:
 
 Java 侧入口是 `DeepSearchTool.java`，负责阶段事件映射、结构化结果构建和文件命名策略。实际深度检索能力在 `cute-tool/cute_tool/tool/deepsearch.py`。前端 `deep_search` 事件由 `utils/chat.ts` 投影成查询分解、搜索、章节总结、报告等卡片，并在工作区展示报告产物。
 
+Python 搜索默认使用 `USE_SEARCH_ENGINE=auto`，按与 Java WebSearch 相同的 provider 顺序回退；显式逗号列表才切换为多引擎并发。搜索 provider 与调度器分别在 `search_component/core/registry.py` 和 `search_component/core/router.py`。
+
 ## 模块边界
 
 - `domain/.../runtime/tool/common/DeepSearchTool.java`：Agent 工具与阶段事件。
