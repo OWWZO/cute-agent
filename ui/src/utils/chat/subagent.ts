@@ -18,7 +18,7 @@ export type SubAgentDisplay = {
   description: string;
   subagentType: string;
   prompt: string;
-  status: "running" | "completed" | "failed" | "unknown";
+  status: "running" | "completed" | "failed" | "cancelled" | "unknown";
   agentId: string;
   /**
    * 真实子会话 ID（`sub_{agentId}`）。
@@ -51,6 +51,38 @@ function asText(value: unknown): string {
   }
   return value.trim();
 }
+
+function normalizeStatus(value: unknown): string {
+  return asText(value).toLowerCase();
+}
+
+const RUNNING_SUB_AGENT_STATUSES = new Set([
+  "running",
+  "in_progress",
+  "working",
+  "streaming",
+  "preparing",
+]);
+const COMPLETED_SUB_AGENT_STATUSES = new Set([
+  "completed",
+  "complete",
+  "success",
+  "succeeded",
+  "done",
+  "answered",
+]);
+const FAILED_SUB_AGENT_STATUSES = new Set([
+  "failed",
+  "failure",
+  "error",
+]);
+const CANCELLED_SUB_AGENT_STATUSES = new Set([
+  "cancelled",
+  "canceled",
+  "stopped",
+  "terminated",
+  "suspended",
+]);
 
 function nestedResultMap(resultMap?: Record<string, unknown>) {
   const nested = resultMap?.resultMap;
@@ -342,15 +374,52 @@ export function resolveSubAgentDisplay(
   let status: SubAgentDisplay["status"] = "unknown";
   const resultMap = resolveTaskResultMap(task) as Record<string, unknown>;
   const nested = nestedResultMap(resultMap);
-  const resultStatus = asText(
+  const resultStatus = normalizeStatus(
     resultMap.status || nested?.status
   );
-  if (parsed.status === "running") {
-    status = "running";
-  } else if (parsed.status === "failed" || resultStatus === "failed") {
+  const topLevelStatus = normalizeStatus(
+    (task as Record<string, unknown> | undefined)?.status
+  );
+  const phase = normalizeStatus(
+    resultMap.subAgentPhase || nested?.subAgentPhase
+  );
+  const observedStatus = normalizeStatus(parsed.status);
+  const structuredStatuses = [
+    phase,
+    resultStatus,
+    CANCELLED_SUB_AGENT_STATUSES.has(topLevelStatus) ||
+    FAILED_SUB_AGENT_STATUSES.has(topLevelStatus)
+      ? topLevelStatus
+      : "",
+  ].filter(Boolean);
+
+  // Agent 自己的 observation 语义优先于工具传输状态：
+  // 后台派发的 tool_result 可能是 status=success（工具调用成功），
+  // 但 observation 仍明确写着 status=running（子 Agent 还在跑）。
+  if (CANCELLED_SUB_AGENT_STATUSES.has(observedStatus)) {
+    status = "cancelled";
+  } else if (FAILED_SUB_AGENT_STATUSES.has(observedStatus)) {
     status = "failed";
-  } else if (parsed.status === "completed") {
+  } else if (COMPLETED_SUB_AGENT_STATUSES.has(observedStatus)) {
     status = "completed";
+  } else if (RUNNING_SUB_AGENT_STATUSES.has(observedStatus)) {
+    status = "running";
+  } else if (
+    structuredStatuses.some((value) => CANCELLED_SUB_AGENT_STATUSES.has(value))
+  ) {
+    status = "cancelled";
+  } else if (
+    structuredStatuses.some((value) => FAILED_SUB_AGENT_STATUSES.has(value))
+  ) {
+    status = "failed";
+  } else if (
+    structuredStatuses.some((value) => COMPLETED_SUB_AGENT_STATUSES.has(value))
+  ) {
+    status = "completed";
+  } else if (
+    structuredStatuses.some((value) => RUNNING_SUB_AGENT_STATUSES.has(value))
+  ) {
+    status = "running";
   } else if (
     task?.messageType === "tool_call" &&
     !resultMap.isFinal &&
@@ -361,6 +430,10 @@ export function resolveSubAgentDisplay(
   } else if (resultStatus === "success" || resultMap.isFinal || nested?.isFinal === true) {
     // 终态事实已经成立：空输出也是完成，不能降级成 unknown，
     // 否则详情面板会把正常结束的派发误判成「身份缺失」。
+    status = "completed";
+  } else if (task?.messageType === "tool_result") {
+    // 已有 tool_result 但没给状态：结果已经送达，按完成处理；
+    // 运行中的 tool_result 会带显式 running，走上面的分支。
     status = "completed";
   } else if (task?.messageType === "tool_call") {
     status = "running";
@@ -461,6 +534,15 @@ export function buildSubAgentAction(task: CHAT.Task) {
         : display.subagentType,
     };
   }
+  if (display.status === "cancelled") {
+    return {
+      action: "子智能体已停止",
+      tool: "Agent",
+      name: display.description
+        ? `${display.subagentType} · ${display.description}`
+        : display.subagentType,
+    };
+  }
   const metaParts: string[] = [display.subagentType];
   if (display.description) {
     metaParts.push(display.description);
@@ -510,6 +592,9 @@ export function buildSubAgentMarkdown(
   }
   if (display.status === "failed") {
     badges.push("状态：失败");
+  }
+  if (display.status === "cancelled") {
+    badges.push("状态：已停止");
   }
   if (display.agentId) {
     badges.push(`ID：\`${display.agentId}\``);

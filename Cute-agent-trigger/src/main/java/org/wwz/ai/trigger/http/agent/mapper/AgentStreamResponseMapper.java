@@ -29,6 +29,7 @@ public class AgentStreamResponseMapper {
                 .orderKey(frame.getOrderKey())
                 .subOrder(frame.getSubOrder())
                 .delta(frame.getDelta())
+                .contentMode(frame.getContentMode())
                 .payload(frame.getPayload())
                 .transientItem(frame.isTransientItem())
                 .status(frame.getStatus())

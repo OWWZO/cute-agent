@@ -74,6 +74,9 @@ export function resolvePreviewTitle(
   // 标题按工具结果、文件产物、深搜阶段依次解析，避免把内部 messageType 直接暴露给用户。
   if (messageType === "tool_result") {
     const toolResult = resolveTaskToolResult(taskItem);
+    if (toolResult?.toolName === "get_data") {
+      return "问数";
+    }
     if (
       toolResult?.toolName === "image_generation_tool" &&
       primaryFile?.name
@@ -81,6 +84,13 @@ export function resolvePreviewTitle(
       return primaryFile.name;
     }
     return toolResult?.toolName || "工具执行";
+  }
+
+  if (
+    messageType === "tool_call" &&
+    resolveTaskResultMap(taskItem).toolName === "get_data"
+  ) {
+    return "问数";
   }
 
   if (

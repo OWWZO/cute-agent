@@ -395,7 +395,7 @@ const EditFileSubCard = memo(function EditFileSubCard({
 }: {
   file: EditFileSummary;
   kindLabel: string;
-  status: "running" | "ok" | "error";
+  status: "running" | "ok" | "error" | "suspended";
   persistKey?: string;
   streaming?: boolean;
   onOpen?: () => void;

@@ -154,6 +154,7 @@ function mapAgentPhase(
     return phase;
   }
   if (status === "running") return "working";
+  if (status === "cancelled") return "suspended";
   if (status === "failed") return "failed";
   if (status === "completed") return "completed";
   return "queued";
@@ -176,6 +177,8 @@ export function projectAgentMember(task: CHAT.Task): AgentMember | null {
   const status =
     display.status === "running"
       ? "running"
+      : display.status === "cancelled"
+        ? "cancelled"
       : display.status === "failed"
         ? "failed"
         : display.status === "completed"
@@ -397,9 +400,15 @@ export function projectSubAgentItems(chat: CHAT.ChatItem): DockTaskItem[] {
     const state =
       display.status === "running"
         ? "run"
+        : display.status === "cancelled"
+          ? "stopped"
         : display.status === "failed"
           ? "fail"
-          : "done";
+          : display.status === "completed"
+            ? "done"
+            : chat.loading
+              ? "run"
+              : "done";
     items.push({
       id,
       name: display.description || display.subagentType || "Agent",

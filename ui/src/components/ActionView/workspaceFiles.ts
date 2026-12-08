@@ -46,7 +46,7 @@ export type WorkspaceSourceTab = WorkspaceTabMeta & {
   fileUrl?: string;
   unavailableReason?: string;
   output?: string[];
-  status?: "running" | "ok" | "error";
+  status?: "running" | "ok" | "error" | "suspended";
   /** 片段预览的起始行号（1 基） */
   startLine?: number;
   /** 整文件不可读时的兜底正文 */

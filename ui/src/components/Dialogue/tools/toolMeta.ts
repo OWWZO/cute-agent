@@ -89,6 +89,7 @@ const TOOL_LABELS: Record<string, string> = {
   askuserquestion: "提问",
   canvas_publish: "发布画布",
   html: "发布画布",
+  get_data: "问数",
 };
 
 export type ToolChipInput = {

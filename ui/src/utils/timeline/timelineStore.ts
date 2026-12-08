@@ -119,16 +119,20 @@ export class TimelineStore {
         normalized.orderKey = previous.orderKey;
       }
       const contentMode = resolveContentMode(item, previous);
-      normalized.delta = contentMode === "append" && item.delta
-        ? `${previous?.delta || ""}${item.delta}`
-        : item.delta ?? previous?.delta ?? null;
+      normalized.delta = mergeDeltaText(previous, item, contentMode);
       normalized.payload = mergePayload(previous?.payload, item.payload);
       // snapshot/replace 的 delta 就是完整正文，必须同步覆盖 responseAll；
       // 否则渲染仍会读上一版 live 的较短累计文本。
-      normalized.responseAll = item.responseAll
-        || (contentMode !== "append" ? item.delta : undefined)
+      const nextResponseAll = item.responseAll
+        || (contentMode !== "append" ? normalized.delta : undefined)
         || previous?.responseAll
         || null;
+      // responseAll 是渲染优先读取的字段，同样遵守“助手正文不回退”。
+      normalized.responseAll = preferLongerAssistantText(
+        previous?.responseAll,
+        nextResponseAll,
+        item.kind || previous?.kind,
+      );
       this.items.set(key, normalized);
     }
   }
@@ -136,6 +140,57 @@ export class TimelineStore {
   values(): AgentTimelineItem[] {
     return [...this.items.values()].sort(compareTimelineItems);
   }
+}
+
+/**
+ * 同一 itemId 的正文合并。
+ *
+ * <p>append 是协议明确的增量；snapshot 是“截至当前的完整正文”。断线重连时
+ * 服务端会先发 committed 快照，再发缓冲过的 live 帧；快照可能比前端已经收到的
+ * live 正文更短。助手正文在一次 run 内只会增长，因此快照不能把更长的正文截短，
+ * 否则用户会看到回复刷新后变短甚至消失。</p>
+ */
+function mergeDeltaText(
+  previous: AgentTimelineItem | undefined,
+  incoming: AgentTimelineItem,
+  contentMode: "append" | "replace" | "snapshot",
+): string | null {
+  const previousText = previous?.delta ?? "";
+  const incomingText = incoming.delta ?? "";
+  if (contentMode === "append") {
+    return incomingText
+      ? `${previousText}${incomingText}`
+      : previous?.delta ?? null;
+  }
+  if (!incomingText) {
+    return previous?.delta ?? null;
+  }
+  const kind = incoming.kind || previous?.kind;
+  if (
+    kind === "ASSISTANT_MESSAGE"
+    && previousText.length > incomingText.length
+    && previousText.startsWith(incomingText)
+  ) {
+    return previousText;
+  }
+  return incomingText;
+}
+
+function preferLongerAssistantText(
+  previous: string | null | undefined,
+  incoming: string | null,
+  kind: AgentTimelineItem["kind"] | undefined,
+): string | null {
+  if (
+    kind === "ASSISTANT_MESSAGE"
+    && typeof previous === "string"
+    && typeof incoming === "string"
+    && previous.length > incoming.length
+    && previous.startsWith(incoming)
+  ) {
+    return previous;
+  }
+  return incoming;
 }
 
 const TERMINAL_ITEM_STATUSES = new Set([

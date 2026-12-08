@@ -133,6 +133,7 @@ export function buildTaskFactsSignature(
           String(resultMap.subAgentLiveText || "").length,
           String(resultMap.subAgentElapsedMs ?? ""),
           String(resultMap.childRequestId || nested.childRequestId || ""),
+          getDataQueryFactsSignature(resultMap),
           getDeepSearchFactsSignature(resultMap),
         ].join(":")
       );
@@ -226,6 +227,24 @@ function getDeepSearchFactsSignature(
     hashTextForSignature(String(stageMap.chapterSummary || "")),
     stageMap.chapterStreaming ? 1 : 0,
     hashTextForSignature(String(stageMap.answer || "")),
+  ].join(":");
+}
+
+/**
+ * get_data 的 think / sql 是原地追加的，必须进入任务事实签名；
+ * 否则同一张工具卡只在第一次阶段帧刷新，右侧面板会停住。
+ */
+function getDataQueryFactsSignature(resultMap: Record<string, unknown>): string {
+  const dataQuery = resultMap.dataQuery;
+  if (!dataQuery || typeof dataQuery !== "object" || Array.isArray(dataQuery)) {
+    return "";
+  }
+  const record = dataQuery as Record<string, unknown>;
+  return [
+    String(record.phase || ""),
+    String(record.failedPhase || ""),
+    hashTextForSignature(String(record.think || "")),
+    hashTextForSignature(String(record.sql || "")),
   ].join(":");
 }
 
@@ -341,6 +360,7 @@ export function getTaskRenderSignature(
     artifactRefs.length,
     artifactRefs[0]?.resourceKey || artifactRefs[0]?.previewUrl || artifactRefs[0]?.downloadUrl || "",
     getArtifactSignature(task),
+    getDataQueryFactsSignature(resultMap as Record<string, unknown>),
     querySignature,
     docsSignature,
     getDeepSearchFactsSignature(resultMap as Record<string, unknown>) ||

@@ -43,7 +43,9 @@ export function shouldHydrateConversationHistory(params: {
   );
 }
 
-function isEmptyConversationDraft(conversation: CHAT.ConversationHistory) {
+export function isConversationDraftEmpty(
+  conversation: CHAT.ConversationHistory
+) {
   return (
     conversation.chatList.length === 0 &&
     conversation.dataChatList.length === 0
@@ -60,7 +62,7 @@ export function resolveLocalSessionSelection(
 
   return {
     localConversation,
-    shouldLoadRemote: !localConversation || !isEmptyConversationDraft(localConversation),
+    shouldLoadRemote: !localConversation || !isConversationDraftEmpty(localConversation),
   };
 }
 
@@ -293,7 +295,7 @@ export function mergeLocalRecentConversations(
   currentLocalConversations: CHAT.ConversationHistory[],
   nextConversation: CHAT.ConversationHistory
 ) {
-  const shouldReplaceEmptyDraft = isEmptyConversationDraft(nextConversation);
+  const shouldReplaceEmptyDraft = isConversationDraftEmpty(nextConversation);
   const existingIndex = currentLocalConversations.findIndex(
     (item) => item.sessionId === nextConversation.sessionId
   );
@@ -317,7 +319,7 @@ export function mergeLocalRecentConversations(
       if (item.sessionId === nextConversation.sessionId) {
         return false;
       }
-      return !(shouldReplaceEmptyDraft && isEmptyConversationDraft(item));
+      return !(shouldReplaceEmptyDraft && isConversationDraftEmpty(item));
     }),
   ].slice(0, LOCAL_RECENT_SESSION_LIMIT);
 }

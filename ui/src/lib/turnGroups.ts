@@ -1,3 +1,5 @@
+import { hasConclusionContent } from "@/utils/chat/conclusionContent";
+
 /**
  * 「用户轮次」（turn）分组。
  *
@@ -161,8 +163,14 @@ export function mergeTurnChats(turn: ChatTurn): CHAT.ChatItem {
   }
   const { chats } = turn;
   if (chats.length === 1) {
-    mergedTurnCache.set(turn, chats[0]);
-    return chats[0];
+    const only = chats[0];
+    // 单 run turn 也要过同一道结论判空，否则空 result 外壳会直接渲染成
+    // 「任务已完成」。没有空结论时保持原对象，避免破坏 Dialogue 的引用相等缓存。
+    const normalized = only.conclusion && !hasConclusionContent(only.conclusion)
+      ? { ...only, conclusion: undefined }
+      : only;
+    mergedTurnCache.set(turn, normalized);
+    return normalized;
   }
 
   const first = chats[0];
@@ -193,7 +201,10 @@ export function mergeTurnChats(turn: ChatTurn): CHAT.ChatItem {
       .join("\n\n"),
     // 终态取最后一个 run
     response: last.response,
-    conclusion: last.conclusion,
+    // 续跑 run 可能还没有结论（正在执行 / 该轮只派发了子 Agent）。
+    // 终答只能被“更新的终答”替换，不能被空结论覆盖，否则上一轮的
+    // 最终回复会在续跑开始时直接消失。
+    conclusion: resolveTurnConclusion(chats),
     metrics: last.metrics,
     tip: last.tip,
     taskStatus: last.taskStatus,
@@ -208,4 +219,20 @@ export function mergeTurnChats(turn: ChatTurn): CHAT.ChatItem {
   };
   mergedTurnCache.set(turn, merged);
   return merged;
+}
+
+/**
+ * 一个 turn 只有一条底部终答：取最后一个**真正有内容**的 run 结论。
+ *
+ * 空结论不代表“用户已经看到新答案”，只代表该 run 还没有产出终答；
+ * 这时继续展示前一个 run 的终答，直到新的终答到达。
+ */
+function resolveTurnConclusion(chats: CHAT.ChatItem[]): CHAT.Task | undefined {
+  for (let index = chats.length - 1; index >= 0; index -= 1) {
+    const conclusion = chats[index]?.conclusion;
+    if (hasConclusionContent(conclusion)) {
+      return conclusion;
+    }
+  }
+  return undefined;
 }

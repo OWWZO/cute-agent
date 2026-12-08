@@ -19,4 +19,5 @@ export const AGENT_STATE_LABELS = {
   run: "运行中",
   done: "已完成",
   fail: "失败",
+  stopped: "已停止",
 } as const;

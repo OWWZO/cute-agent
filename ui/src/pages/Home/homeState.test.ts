@@ -5,6 +5,7 @@ import {
   canReuseCompletedSessionSnapshot,
   getConversationPendingFiles,
   getConversationDraft,
+  isConversationDraftEmpty,
   mergeLocalRecentConversations,
   mergeRecentSessions,
   resolveLocalSessionSelection,
@@ -374,6 +375,23 @@ describe("homeState", () => {
       "session-empty-next",
       "session-existing",
     ]);
+  });
+
+  it("空草稿可被识别并从最近会话列表过滤", () => {
+    expect(
+      isConversationDraftEmpty({
+        sessionId: "session-empty",
+        chatList: [],
+        dataChatList: [],
+      } as unknown as CHAT.ConversationHistory)
+    ).toBe(true);
+    expect(
+      isConversationDraftEmpty({
+        sessionId: "session-sent",
+        chatList: [{ query: "你好" } as CHAT.ChatItem],
+        dataChatList: [],
+      } as unknown as CHAT.ConversationHistory)
+    ).toBe(false);
   });
 
   it("同轮流式增量不置顶，避免双会话并发时侧边栏来回跳", () => {

@@ -5,6 +5,7 @@ import {
 } from "@/utils/deepSearch";
 import { buildAction } from "@/utils/chat";
 import { isSubAgentParentTask } from "@/utils/chat/subagent";
+import { hasConclusionContent } from "@/utils/chat/conclusionContent";
 import {
   isTaskToolFinal,
   isTaskToolSettled,
@@ -46,6 +47,23 @@ export function isChatItemRunning(chat?: CHAT.ChatItem | null): boolean {
   return String(chat.metrics?.status || "").toUpperCase() === "RUNNING";
 }
 
+const TERMINAL_CHAT_STATUSES = new Set([
+  "SUCCESS",
+  "FAILED",
+  "STOPPED",
+  "TIMEOUT",
+]);
+
+/** 账本已经给出终态且主卡不再 loading。 */
+export function isChatItemTerminal(chat?: CHAT.ChatItem | null): boolean {
+  if (!chat || chat.loading) {
+    return false;
+  }
+  return TERMINAL_CHAT_STATUSES.has(
+    String(chat.metrics?.status || "").toUpperCase()
+  );
+}
+
 /**
  * 只有实际执行中的 run 才需要自动建立观察流。
  * WAITING_INPUT 是 AskUser/PlanApproval 的业务停驻态，不应被当作断线任务续绑。
@@ -75,7 +93,7 @@ export function isParentLoopLive(chat?: CHAT.ChatItem | null): boolean {
   if (status === "WAITING_INPUT") {
     return true;
   }
-  if (chat.conclusion) {
+  if (hasConclusionContent(chat.conclusion)) {
     return false;
   }
   return status === "RUNNING";
@@ -210,7 +228,7 @@ function hasWorkspaceArtifacts(
   }
 }
 
-function resolveTaskToolName(
+export function resolveTaskToolName(
   task?: Partial<CHAT.Task> | Partial<MESSAGE.Task>
 ) {
   return String(
@@ -266,6 +284,9 @@ export function isWorkspaceAttentionTask(
   }
 
   const messageType = task?.messageType || "";
+  if (resolveTaskToolName(task) === "get_data") {
+    return true;
+  }
   if (messageType === "deep_search") {
     return true;
   }
@@ -296,6 +317,9 @@ export function isStructuredDataOnlyTask(
 
   const messageType = task.messageType || "";
   if (messageType === "tool_call") {
+    if (resolveTaskToolName(task) === "get_data") {
+      return false;
+    }
     if (isCanvasPublishPreviewTask(task) && hasWorkspaceArtifacts(task)) {
       return false;
     }
@@ -305,6 +329,10 @@ export function isStructuredDataOnlyTask(
   }
 
   if (messageType !== "tool_result") {
+    return false;
+  }
+
+  if (resolveTaskToolName(task) === "get_data") {
     return false;
   }
 
@@ -388,12 +416,16 @@ export function shouldRefreshWorkspaceTask(eventData?: MESSAGE.EventData) {
 
   if (innerType === "tool_call") {
     return (
-      isCanvasPublishPreviewTask(pseudoTask) && hasWorkspaceArtifacts(pseudoTask)
+      resolveTaskToolName(pseudoTask) === "get_data" ||
+      (isCanvasPublishPreviewTask(pseudoTask) && hasWorkspaceArtifacts(pseudoTask))
     );
   }
 
   if (innerType === "tool_result") {
-    return hasWorkspaceArtifacts(pseudoTask);
+    return (
+      resolveTaskToolName(pseudoTask) === "get_data" ||
+      hasWorkspaceArtifacts(pseudoTask)
+    );
   }
 
   if (innerType && WORKSPACE_ATTENTION_MESSAGE_TYPES.has(innerType)) {
@@ -669,11 +701,12 @@ export function resolveRunPresence(params: {
       isWorkspaceAttentionTask(tool)
   );
   const conclusionStreaming =
-    chat?.conclusion?.messageType === "agent_stream" ||
-    (Boolean(chat?.conclusion) && !isTaskFinal(chat?.conclusion));
+    (hasConclusionContent(chat?.conclusion)
+      && chat?.conclusion?.messageType === "agent_stream") ||
+    (hasConclusionContent(chat?.conclusion) && !isTaskFinal(chat?.conclusion));
 
   let phase: RunPhase = "queued";
-  if (conclusionStreaming || (chat?.conclusion && loading)) {
+  if (conclusionStreaming || (hasConclusionContent(chat?.conclusion) && loading)) {
     phase = "settling";
   } else if (
     attentionTask &&

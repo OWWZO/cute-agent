@@ -28,7 +28,7 @@ describe("resolveToolKey", () => {
 });
 
 describe("resolveTaskToolStatus", () => {
-  it.each(["timeout", "timed_out", "cancelled", "canceled", "stopped"])(
+  it.each(["timeout", "timed_out", "lost"])(
     "%s 是失败终态，不能显示成成功",
     (status) => {
       expect(
@@ -40,6 +40,25 @@ describe("resolveTaskToolStatus", () => {
           })
         )
       ).toBe("error");
+    }
+  );
+
+  it.each(["cancelled", "canceled", "stopped", "aborted", "suspended"])(
+    "%s 是停止终态，必须显示成已停止而不是执行失败",
+    (status) => {
+      expect(
+        resolveTaskToolStatus(
+          tool({
+            finish: true,
+            isFinal: true,
+            resultMap: {
+              status,
+              errorMsg: "父 run 已取消，连带停止",
+              isFinal: true,
+            },
+          })
+        )
+      ).toBe("suspended");
     }
   );
 

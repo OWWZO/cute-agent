@@ -50,10 +50,7 @@ import {
   buildAgentPreviewIdentity,
   resolveAgentPreviewIdentity,
 } from "@/utils/chat/agentPreviewIdentity";
-import {
-  countRenderableSessionTrace,
-  hasRenderableSessionTrace,
-} from "@/utils/chat/sessionTrace";
+import { hasRenderableSessionTrace } from "@/utils/chat/sessionTrace";
 import { resolveTaskResultMap } from "@/utils/chat/toolCalls";
 import FilePreview from "@/components/ActionView/FilePreview";
 import { resolvePreviewTitle } from "@/components/ActionView/filePreviewModel";
@@ -107,10 +104,12 @@ import {
   createConversationDraftController,
   createDraftConversation,
   useConversationStream,
+  shouldObserveRunTimeline,
 } from "./useConversationStream";
 import {
   canOpenTaskWorkspacePanel,
   isCanvasPublishPreviewTask,
+  resolveTaskToolName,
 } from "./streamState";
 import { useWorkspacePanels } from "./useWorkspacePanels";
 import {
@@ -570,13 +569,14 @@ const ChatView: CuteType.FC<Props> = (props) => {
   const activeMainChat = conversation.chatList?.[conversation.chatList.length - 1];
   const activeMainRequestId = activeMainChat?.requestId || "";
   const activeMainRunStatus = String(activeMainChat?.metrics?.status || "");
+  const activeMainRequestAccepted = shouldObserveRunTimeline(activeMainChat);
   /**
    * 主对话与会话预览共用同一个 canonical 入口：账本回放负责过去，实时 timeline
    * 只在后面追加。不能再单独用 useRunTimeline 的实时片段覆盖整条轨迹。
    */
   const mainSessionTimeline = useSessionTimeline(
     conversation.sessionId || "",
-    Boolean(conversation.sessionId),
+    Boolean(conversation.sessionId) && activeMainRequestAccepted,
     activeMainRequestId,
     {
       loadHistory: false,
@@ -639,11 +639,10 @@ const ChatView: CuteType.FC<Props> = (props) => {
       canonicalMainSource,
       isClusterConversation
     );
-    // 实时 timeline 可能只拿到订阅后的片段；它不能把控制流里更完整的轨迹
-    // 覆盖成更少步骤。等 canonical 追平/超过后再接管可见区。
-    if (countRenderableSessionTrace(projected) < countRenderableSessionTrace(last)) {
-      return list;
-    }
+    // run timeline 流本身先发 committed 快照、再发 live 增量，canonical source
+    // 就是该 run 的完整视图；不再按“行数多少”在两套投影之间来回切换。
+    // 行数比较会让同一轮在“控制流版本 / canonical 版本”之间抖动，
+    // 表现为助手回复重复、顺序跳变和终答被替换。
     return [
       ...list.slice(0, -1),
       projected,
@@ -1232,6 +1231,7 @@ const ChatView: CuteType.FC<Props> = (props) => {
     const target = resolveTaskWorkspaceTarget({
       messageType: task.messageType,
       resultMessageType: resolveTaskResultMap(task).messageType,
+      toolName: resolveTaskToolName(task),
       hasPrimaryFile: Boolean(primaryFile),
     });
     if (target === "file" && primaryFile) {
@@ -1389,7 +1389,18 @@ const ChatView: CuteType.FC<Props> = (props) => {
   const sendDataMessage = useMemoizedFn((inputInfo: CHAT.TInputInfo) => {
     // DataAgent 不复用普通 Agent 的运行账本：先基于当前会话创建带 loading
     // 占位的草稿控制器，再把 SSE THINK/CHART_DATA/READY/ERROR 事件逐个合并回末项。
-    const baseConversation = conversationRef.current;
+    const liveConversation = conversationRef.current;
+    const target = inputInfo.target;
+    const baseConversation = target
+      ? {
+          ...liveConversation,
+          id: target.conversationId,
+          sessionId: target.sessionId,
+          productType: target.productType,
+          collaborationMode: target.collaborationMode,
+          mainAgentKey: target.mainAgentKey,
+        }
+      : liveConversation;
     const conversationId = baseConversation.id;
     const params = {content: inputInfo.message,};
     const currentChat: CHAT.DataChatItem = {
@@ -1965,18 +1976,24 @@ const ChatView: CuteType.FC<Props> = (props) => {
    * - 同一个任务只自动开一次（`lastAutoFollowTaskKeyRef`）。
    */
   useEffect(() => {
-    const shouldFollow = shouldAutoFollowWorkspaceTask({
-      workspaceVisible,
-      showAction,
-      hasLiveTask: Boolean(workspaceStreamTask),
-      userClosedWorkspace: userClosedWorkspaceRef.current,
-      hasTabs: workspaceHasTabs,
-    });
-    if (!shouldFollow || !workspaceStreamTask) {
+    if (!workspaceStreamTask) {
       return;
     }
     const taskKey = getTaskStableKey(workspaceStreamTask);
     if (!taskKey || lastAutoFollowTaskKeyRef.current === taskKey) {
+      return;
+    }
+    const isDataQuery = resolveTaskToolName(workspaceStreamTask) === "get_data";
+    const shouldFollow = isDataQuery
+      ? !userClosedWorkspaceRef.current
+      : shouldAutoFollowWorkspaceTask({
+        workspaceVisible,
+        showAction,
+        hasLiveTask: true,
+        userClosedWorkspace: userClosedWorkspaceRef.current,
+        hasTabs: workspaceHasTabs,
+      });
+    if (!shouldFollow) {
       return;
     }
     lastAutoFollowTaskKeyRef.current = taskKey;
@@ -1987,6 +2004,7 @@ const ChatView: CuteType.FC<Props> = (props) => {
     const tabKind = resolveAutoFollowTabKind({
       messageType: workspaceStreamTask.messageType,
       resultMessageType: resolveTaskResultMap(workspaceStreamTask).messageType,
+      toolName: resolveTaskToolName(workspaceStreamTask),
       hasPrimaryFile: Boolean(primaryFile),
     });
     if (tabKind === "file" && primaryFile) {

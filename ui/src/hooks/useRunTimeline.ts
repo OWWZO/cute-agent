@@ -123,6 +123,46 @@ export function isWaitingInputIdleControl(frame: unknown): boolean {
     && String(frame.status || "").toUpperCase() === "WAITING_INPUT";
 }
 
+export type RunTimelineControlPlan =
+  | { action: "terminal"; status: "SUCCESS" | "STOPPED" | "FAILED" }
+  | { action: "waiting-input" }
+  | { action: "keep" }
+  | { action: "stop" }
+  | { action: "ignore" };
+
+/**
+ * run timeline 控制帧的唯一状态机。
+ *
+ * <p>服务端负责判断“补增量还是重新给快照”；客户端只执行四种明确动作：
+ * 收终态、进入 HITL 停驻、保持连接、停止热重连。</p>
+ */
+export function planRunTimelineControl(frame: unknown): RunTimelineControlPlan {
+  if (!isRecord(frame)) {
+    return { action: "ignore" };
+  }
+  const eventType = String(frame.eventType || "");
+  if (isTerminalRunControl(frame)) {
+    return {
+      action: "terminal",
+      status: eventType === "run.completed"
+        ? "SUCCESS"
+        : eventType === "run.stopped"
+          ? "STOPPED"
+          : "FAILED",
+    };
+  }
+  if (isWaitingInputIdleControl(frame)) {
+    return { action: "waiting-input" };
+  }
+  if (eventType === "stream.follow_pending") {
+    return { action: "keep" };
+  }
+  if (eventType === "stream.follow_idle") {
+    return { action: "stop" };
+  }
+  return { action: "ignore" };
+}
+
 /**
  * run-final 既可能作为无 itemId 的控制帧到达，也可能作为带 itemId 的普通
  * 时间线条目到达。后者必须先保存内容，同时结束订阅；否则流会一直重连，
@@ -158,7 +198,6 @@ export function useRunTimeline(
 ): RunTimelineState {
   const [state, setState] = useState<InternalRunTimelineState>(IDLE_STATE);
   const storeRef = useRef(new TimelineStore());
-  const seqRef = useRef(0);
   const activeRequestIdRef = useRef("");
 
   useEffect(() => {
@@ -166,7 +205,6 @@ export function useRunTimeline(
     activeRequestIdRef.current = requestId;
     if (requestChanged) {
       storeRef.current = new TimelineStore();
-      seqRef.current = 0;
     }
     if (!enabled || !requestId) {
       // 同一 run 从 RUNNING 变为终态时保留已接收的 canonical items。
@@ -196,10 +234,6 @@ export function useRunTimeline(
           handleMessage: (frame) => {
             reconnectAttempts = 0;
             const source = frame as unknown as Record<string, unknown>;
-            const seq = Number(source.eventSeq || 0);
-            if (seq > seqRef.current) {
-              seqRef.current = seq;
-            }
             const eventType = String(source.eventType || "");
             const item = toTimelineItem(frame);
             if (item) {
@@ -218,27 +252,41 @@ export function useRunTimeline(
               }));
               return;
             }
-            if (isTerminalRunControl(frame)) {
+            const plan = planRunTimelineControl(frame);
+            if (plan.action === "terminal") {
               terminal = true;
               setState((prev) => ({
                 ...prev,
-                status: eventType === "run.completed"
-                  ? "SUCCESS"
-                  : eventType === "run.stopped"
-                    ? "STOPPED"
-                    : "FAILED",
+                status: plan.status,
                 loading: false,
                 reconnectAttempts: 0,
                 reconnectExhausted: false,
               }));
               return;
             }
-            if (isWaitingInputIdleControl(frame)) {
+            if (plan.action === "waiting-input") {
               // HITL 停驻态没有活跃投影，不应反复重连；恢复输入时外层会递增 revision 重新订阅。
               terminal = true;
               setState((prev) => ({
                 ...prev,
                 status: "WAITING_INPUT",
+                loading: false,
+                reconnectAttempts: 0,
+                reconnectExhausted: false,
+              }));
+              return;
+            }
+            if (plan.action === "keep") {
+              // 服务端正在恢复投影，会自己续发；客户端不要重连。
+              return;
+            }
+            if (plan.action === "stop") {
+              // 服务端明确告知“该 run 当前没有活跃投影”：连接由服务端收口，
+              // 客户端不再热重连。后续 run 真正恢复时，外层会通过 revision
+              // 重新订阅，而不是让浏览器每秒撞一次空流。
+              terminal = true;
+              setState((prev) => ({
+                ...prev,
                 loading: false,
                 reconnectAttempts: 0,
                 reconnectExhausted: false,
@@ -282,7 +330,9 @@ export function useRunTimeline(
             reconnectTimer = setTimeout(open, delay);
           },
         },
-        buildRunTimelineStreamUrl({ requestId, afterSeq: seqRef.current })
+        // 快照/增量由服务端决定：每次都请求完整 committed 快照，再接收 live
+        // 增量；前端不再用自己维护的游标去猜“该补哪一段”。
+        buildRunTimelineStreamUrl({ requestId, afterSeq: 0 })
       );
     };
     open();

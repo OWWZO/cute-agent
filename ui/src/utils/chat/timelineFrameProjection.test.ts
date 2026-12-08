@@ -119,7 +119,7 @@ describe("旧历史帧的失败态兜底", () => {
     const task = latestTool(chat);
     // buildTaskFromEventData 会把 resultMap 平铺到 task 顶层，状态以顶层为准。
     expect(taskStatus(task)).toBe("cancelled");
-    expect(resolveTaskToolStatus(task)).toBe("error");
+    expect(resolveTaskToolStatus(task)).toBe("suspended");
   });
 
   it("itemStatus=COMPLETED 且 payload 无 status 时，卡片按成功收口", () => {

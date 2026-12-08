@@ -18,6 +18,7 @@ import {
 } from "@/utils/timelineItems";
 import { isSubAgentSessionId } from "@/utils/sessionTree";
 import { buildSessionTimelineChat } from "./chat/sessionTimelineChat";
+import { hasConclusionContent } from "./chat/conclusionContent";
 
 type ConversationHistoryTitleDetail = Pick<
   ConversationHistoryPage,
@@ -252,7 +253,7 @@ function hasLiveRunContent(chat?: CHAT.ChatItem | null): boolean {
     return false;
   }
   return Boolean(
-    chat.conclusion ||
+    hasConclusionContent(chat.conclusion) ||
       hasText(chat.thought) ||
       hasText(chat.response) ||
       (chat.multiAgent?.tasks || []).some((group) =>
@@ -276,7 +277,7 @@ export function isContentlessRunChat(chat?: CHAT.ChatItem | null): boolean {
     return true;
   }
   return (
-    !chat.conclusion &&
+    !hasConclusionContent(chat.conclusion) &&
     !(chat.multiAgent?.tasks?.length) &&
     !chat.multiAgent?.plan &&
     !chat.multiAgent?.plan_thought &&
@@ -299,7 +300,12 @@ function buildConversationHistory(
     productType: GENERIC_TASK_PRODUCT.type,
     collaborationMode: normalizeCollaborationMode(detail.collaborationMode),
     mainAgentKey: detail.mainAgentKey ?? null,
-    mainAgentDisplayName: null,
+    mainAgentDisplayName:
+      detail.collaborationMode === "cluster"
+        ? "协调者"
+        : detail.mainAgentKey === "general-purpose"
+          ? "通用助手"
+          : null,
     sessionModel: detail.model ?? null,
     sessionThinking: detail.thinking ?? null,
     sessionThinkingEffort: detail.thinkingEffort ?? null,
@@ -370,7 +376,7 @@ function hasTraceFacts(chat: CHAT.ChatItem): boolean {
 }
 
 function hasChatTrace(chat: CHAT.ChatItem): boolean {
-  return hasTraceFacts(chat) || Boolean(chat.conclusion);
+  return hasTraceFacts(chat) || hasConclusionContent(chat.conclusion);
 }
 
 /**

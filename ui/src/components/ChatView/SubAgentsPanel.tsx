@@ -44,6 +44,7 @@ function AgentRow({
 }) {
   const running = item.state === "run";
   const failed = item.state === "fail";
+  const stopped = item.state === "stopped";
   const elapsedLabel = resolveSubAgentTimingLabel(item, now);
 
   return (
@@ -59,7 +60,8 @@ function AgentRow({
           "mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full",
           running && "bg-[var(--status-running-bg)]",
           item.state === "done" && "bg-[var(--status-success-bg)]",
-          failed && "bg-[var(--status-failed-bg)]"
+          failed && "bg-[var(--status-failed-bg)]",
+          stopped && "bg-[var(--status-neutral-bg)]"
         )}
         aria-hidden="true"
       >
@@ -68,7 +70,8 @@ function AgentRow({
             "size-1.5 rounded-full",
             running && "bg-[var(--status-running-text)]",
             item.state === "done" && "bg-[var(--status-success-text)]",
-            failed && "bg-[var(--status-failed-text)]"
+            failed && "bg-[var(--status-failed-text)]",
+            stopped && "bg-[var(--status-neutral-text)]"
           )}
         />
       </span>
@@ -80,7 +83,9 @@ function AgentRow({
               ? "text-[var(--status-success-text)]"
               : failed
                 ? "text-[var(--status-failed-text)]"
-                : "text-foreground"
+                : stopped
+                  ? "text-foreground-subtle"
+                  : "text-foreground"
           )}
         >
           {item.name}

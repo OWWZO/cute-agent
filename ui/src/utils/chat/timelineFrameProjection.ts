@@ -7,6 +7,7 @@ import {
 import { applyAgentEventToChat } from "./agentEventProjection";
 import { normalizeAgentUiEvent } from "./agentEventContract";
 import { canBecomeConclusion } from "./conclusionEligibility";
+import { hasConclusionContent } from "./conclusionContent";
 
 type ApplyTimelineFrameOptions = {
   /** 无 itemId 的旧 replay 帧是否允许 result 兼容成结论。 */
@@ -48,7 +49,9 @@ export function applyTimelineFrameToChat(
   const appliedEnvelope = applyAgentEventToChat(chat, { frame, eventData });
   const projected = appliedEnvelope.eventData ?? eventData;
   if (innerType !== "result") {
-    if (options.clearCanonicalProcessConclusion && frame.itemId) {
+    // 终轮正文（moreRounds=false）本身就是结论来源，刚由 combineData 写入
+    // conclusion；这里再清一次会让它在 result 行缺失/晚到时整段消失。
+    if (options.clearCanonicalProcessConclusion && frame.itemId && !resultEligible) {
       chat.conclusion = undefined;
     }
     return undefined;
@@ -58,6 +61,11 @@ export function applyTimelineFrameToChat(
     return chat.conclusion;
   }
   const conclusion = buildTaskFromEventData(projected) as unknown as CHAT.Task;
+  // eligibility 只说明“可以成为终答”，不代表这一帧真的有内容。
+  // 空 result 壳不能覆盖上一轮终答，也不能挡住后面的账本摘要兜底。
+  if (!hasConclusionContent(conclusion)) {
+    return hasConclusionContent(chat.conclusion) ? chat.conclusion : undefined;
+  }
   chat.conclusion = conclusion;
   return conclusion;
 }

@@ -329,6 +329,7 @@ public class RunTimelineStreamService {
                     .orderKey(source.getOrderKey())
                     .subOrder(source.getSubOrder())
                     .delta(source.getDelta())
+                    .contentMode(source.getContentMode())
                     .payload(source.getPayload())
                     .transientItem(true)
                     .status(source.getStatus())

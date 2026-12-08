@@ -1,5 +1,6 @@
 import { mergeRunReplayIntoConversation } from "@/utils/conversationHistory";
 import { normalizeRunStatus } from "@/utils/runStatus";
+import { hasConclusionContent } from "@/utils/chat/conclusionContent";
 import type { ConversationRunReplay } from "@/services/agentConversation";
 
 export type ObservationClosePlan = {
@@ -104,7 +105,7 @@ export function resolveFollowEndedStatus(
   if (nextStatus) {
     return normalizeRunStatus(nextStatus);
   }
-  if (chat.conclusion || chat.metrics?.status === "SUCCESS") {
+  if (hasConclusionContent(chat.conclusion) || chat.metrics?.status === "SUCCESS") {
     return "SUCCESS";
   }
   return chat.metrics?.status === "STOPPED" ? "STOPPED" : "FAILED";
@@ -138,6 +139,8 @@ export function resolveRunReplayState(
   return {
     history,
     chat,
-    status: normalizeRunStatus(chat?.metrics?.status || replay.status),
+    // 账本终态优先。停止收口时本地可能刚被一条无 eventData 的 finished
+    // 误写成 SUCCESS；若再用本地状态覆盖 replay，STOPPED 会永久丢失。
+    status: normalizeRunStatus(replay.status || chat?.metrics?.status),
   };
 }

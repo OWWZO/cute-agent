@@ -16,23 +16,28 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+/** 被用户/父 run 主动停止的终态；展示语义是“已停止”，不是“执行失败”。 */
+const STOPPED_TERMINAL_STATUSES = new Set([
+  "cancelled",
+  "canceled",
+  "stopped",
+  "aborted",
+  "suspended",
+]);
+
 /**
- * 非成功的终态。
+ * 真正的失败终态。
  *
- * 后端会按触发路径给出 `timeout` / `cancelled` / `stopped` 等不同词，
- * 如果这里只认 `failed` / `error`，这些状态会掉进末尾的 `return "ok"`，
- * 用户在卡片上看到的是一张绿色成功卡。统一收敛成 `error`。
+ * 后端会按触发路径给出 `timeout` / `failed` / `lost` 等不同词；如果这里
+ * 只认 `failed` / `error`，这些状态会掉进末尾的 `return "ok"`，用户会看到
+ * 一张绿色成功卡。取消类状态由上面的集合单独收口为 `suspended`。
  */
-const NON_SUCCESS_TERMINAL_STATUSES = new Set([
+const FAILED_TERMINAL_STATUSES = new Set([
   "failed",
   "error",
   "danger",
   "timeout",
   "timed_out",
-  "cancelled",
-  "canceled",
-  "stopped",
-  "aborted",
   "lost",
 ]);
 
@@ -156,11 +161,15 @@ export function resolveTaskToolArg(tool: CHAT.Task): string {
 
 export function resolveTaskToolStatus(
   tool: CHAT.Task
-): "running" | "ok" | "error" {
+): "running" | "ok" | "error" | "suspended" {
   const resultMap = resolveTaskResultMap(tool);
   const status = resolveEffectiveToolStatus(tool);
+  // 取消行通常带 errorMsg 作为停止原因；它不能把“已停止”降级成“执行失败”。
+  if (STOPPED_TERMINAL_STATUSES.has(status)) {
+    return "suspended";
+  }
   if (
-    NON_SUCCESS_TERMINAL_STATUSES.has(status) ||
+    FAILED_TERMINAL_STATUSES.has(status) ||
     Boolean((resultMap as Record<string, unknown>).errorMsg)
   ) {
     return "error";

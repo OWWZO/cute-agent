@@ -1,3 +1,5 @@
+import { hasConclusionContent } from "./conclusionContent";
+
 /** 主会话、会话预览和 Agent 预览共用的可展示轨迹判定。 */
 export function hasRenderableSessionTrace(chat?: CHAT.ChatItem | null): boolean {
   if (!chat) {
@@ -17,7 +19,7 @@ export function hasRenderableSessionTrace(chat?: CHAT.ChatItem | null): boolean 
   return Boolean(
     hasTaskTrace
       || (chat.multiAgent?.tasks || []).some((group) => Array.isArray(group) && group.length)
-      || chat.conclusion
+      || hasConclusionContent(chat.conclusion)
       || chat.thought?.trim()
       || chat.response?.trim()
       || chat.files?.length
@@ -99,7 +101,7 @@ export function countRenderableSessionTrace(
   if (chat.response?.trim()) {
     keys.add("response");
   }
-  if (chat.conclusion) {
+  if (hasConclusionContent(chat.conclusion)) {
     keys.add("conclusion");
   }
   if (chat.files?.length) {

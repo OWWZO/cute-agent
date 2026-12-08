@@ -101,10 +101,16 @@ type DesktopControlPanelView = {
   tool: PanelItemType;
 };
 
+type DataQueryPanelView = {
+  type: "data-query";
+  tool: PanelItemType;
+};
+
 export type PanelView =
   | EmptyPanelView
   | AskUserQuestionPanelView
   | DesktopControlPanelView
+  | DataQueryPanelView
   | SearchPanelView
   | DeepSearchChapterPanelView
   | HtmlPanelView
@@ -185,6 +191,22 @@ export function resolvePanelView(params: ResolvePanelViewParams): PanelView {
     };
   }
 
+  const resolvedToolName =
+    resolvedToolResult?.toolName ||
+    (typeof resolvedResultMap.toolName === "string"
+      ? resolvedResultMap.toolName
+      : "工具执行");
+  if (
+    (taskItem.messageType === "tool_call" ||
+      taskItem.messageType === "tool_result") &&
+    resolvedToolName.toLowerCase() === "get_data"
+  ) {
+    return {
+      type: "data-query",
+      tool: taskItem,
+    };
+  }
+
   // 解析顺序就是展示优先级：搜索/GenUI 先于文件，再到 markdown 兜底，避免同一事件被多个 renderer 抢占。
 
   const {
@@ -237,12 +259,6 @@ export function resolvePanelView(params: ResolvePanelViewParams): PanelView {
       };
     }
   }
-
-  const resolvedToolName =
-    resolvedToolResult?.toolName ||
-    (typeof resolvedResultMap.toolName === "string"
-      ? resolvedResultMap.toolName
-      : "工具执行");
 
   if (searchList?.length) {
     return {

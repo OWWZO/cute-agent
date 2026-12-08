@@ -48,6 +48,7 @@ public class AgentStreamContractTest {
                 .status("success")
                 .response("delta")
                 .responseAll("all")
+                .contentMode("append")
                 .finished(true)
                 .packageType("result")
                 .eventSeq(4L)
@@ -57,6 +58,7 @@ public class AgentStreamContractTest {
 
         Assert.assertEquals("delta", response.getResponse());
         Assert.assertEquals("all", response.getResponseAll());
+        Assert.assertEquals("append", response.getContentMode());
         Assert.assertTrue(response.isFinished());
         Assert.assertEquals("result", response.getPackageType());
         Assert.assertEquals(4L, response.getEventSeq());

@@ -6,6 +6,7 @@ import type {
 import type { SessionRunTimelineSource } from "@/hooks/useSessionTimeline";
 import type { AgentTimelineItem } from "@/types/timeline";
 import { TimelineStore } from "@/utils/timeline/timelineStore";
+import { groupChatsIntoTurns, mergeTurnChats } from "@/lib/turnGroups";
 import {
   buildSessionTimelineChat,
   buildSessionTimelineRounds,
@@ -134,6 +135,28 @@ function findTask(chat: CHAT.ChatItem, toolCallId: string): CHAT.Task | undefine
     }
   }
   return undefined;
+}
+
+/** 收集 chat 里所有 assistant_stream 行的正文（含嵌套子项）。 */
+function assistantStreamTexts(chat: CHAT.ChatItem): string[] {
+  const texts: string[] = [];
+  const visit = (task: CHAT.Task | undefined) => {
+    if (!task) {
+      return;
+    }
+    if (task.messageType === "agent_stream") {
+      texts.push(String(task.result || ""));
+    }
+    for (const child of task.children || []) {
+      visit(child);
+    }
+  };
+  for (const group of chat.tasks || []) {
+    for (const container of group || []) {
+      visit(container as CHAT.Task);
+    }
+  }
+  return texts;
 }
 
 describe("sessionTimelineChat", () => {
@@ -377,6 +400,32 @@ describe("sessionTimelineChat", () => {
     expect(chat.conclusion?.result).toBe("账本终态摘要");
   });
 
+  it("空 result 行不能挡住账本摘要兜底", () => {
+    const emptyResult = eventData({
+      messageType: "result",
+      result: "",
+      taskSummary: "",
+      isFinal: true,
+      finish: true,
+    });
+    const chat = buildSessionTimelineChat({
+      sessionId: "sub-1",
+      run: {
+        ...run("r1", "SUCCESS"),
+        finalSummaryText: "账本终态摘要",
+      },
+      source: source([
+        item("run:r1:final", emptyResult, {
+          kind: "ASSISTANT_MESSAGE",
+          phase: "FINAL",
+          eventType: "run.completed",
+        }),
+      ], "SUCCESS"),
+    });
+
+    expect(chat.conclusion?.result).toBe("账本终态摘要");
+  });
+
   it("restores the last assistant stream when a stopped run has no run-final", () => {
     const stream = eventData({
       messageType: "agent_stream",
@@ -440,6 +489,31 @@ describe("sessionTimelineChat", () => {
       ], "STOPPED"),
     });
 
+    expect(chat.conclusion).toBeUndefined();
+  });
+
+  it("canonical 过程行存在时，ledger 摘要不再复制出第二条助手回复", () => {
+    const text = "我会先派发子 Agent";
+    const stream = eventData({
+      messageType: "agent_stream",
+      result: text,
+      taskSummary: text,
+      moreRounds: true,
+      isFinal: true,
+    });
+    const chat = buildSessionTimelineChat({
+      sessionId: "sub-1",
+      run: { ...run("r1", "SUCCESS"), finalSummaryText: text },
+      source: source([
+        item("llm:1", stream, {
+          kind: "ASSISTANT_MESSAGE",
+          phase: "INTERMEDIATE",
+        }),
+      ], "SUCCESS"),
+    });
+
+    const assistantTexts = assistantStreamTexts(chat);
+    expect(assistantTexts.filter((value) => value === text)).toHaveLength(1);
     expect(chat.conclusion).toBeUndefined();
   });
 
@@ -832,5 +906,65 @@ describe("sessionTimelineChat", () => {
 
     expect(main.tasks).toEqual(child.tasks);
     expect(main.conclusion?.result).toBe(child.conclusion?.result);
+  });
+
+  it("子 Agent 回传的唤醒轮独立成 turn，且不覆盖上一轮终答", () => {
+    const intermediate = eventData({
+      messageType: "agent_stream",
+      result: "我先派发子 Agent",
+      taskSummary: "我先派发子 Agent",
+      moreRounds: true,
+      isFinal: true,
+    });
+    const firstFinal = eventData({
+      messageType: "agent_stream",
+      result: "第一轮终答",
+      taskSummary: "第一轮终答",
+      moreRounds: false,
+      isFinal: true,
+    });
+    const wakeFinal = eventData({
+      messageType: "result",
+      result: "子 Agent 回传后的终答",
+      taskSummary: "子 Agent 回传后的终答",
+      isFinal: true,
+      finish: true,
+    });
+    const rounds = buildSessionTimelineRounds({
+      sessionId: "sub-1",
+      history: history([
+        run("req-1", "SUCCESS"),
+        { ...run("wake-1", "SUCCESS"), runKind: "background_wake" },
+      ]),
+      sources: {
+        "req-1": source([
+          item("llm:1", intermediate, {
+            kind: "ASSISTANT_MESSAGE",
+            phase: "INTERMEDIATE",
+          }),
+          item("llm:2", firstFinal, {
+            kind: "ASSISTANT_MESSAGE",
+            phase: "INTERMEDIATE",
+          }),
+        ], "SUCCESS"),
+        "wake-1": source([
+          item("run:wake-1:final", wakeFinal, {
+            kind: "ASSISTANT_MESSAGE",
+            phase: "FINAL",
+            eventType: "run.completed",
+          }),
+        ], "SUCCESS"),
+      },
+    });
+
+    const turns = groupChatsIntoTurns(rounds).map(mergeTurnChats);
+    expect(turns).toHaveLength(2);
+    expect(turns[0].conclusion?.result).toBe("第一轮终答");
+    expect(turns[1].conclusion?.result).toBe("子 Agent 回传后的终答");
+
+    const firstRoundTexts = assistantStreamTexts(turns[0]);
+    expect(firstRoundTexts.filter((text) => text === "我先派发子 Agent")).toHaveLength(1);
+    // 终轮正文只留在结论区，不能再作为过程行出现一次。
+    expect(firstRoundTexts.filter((text) => text === "第一轮终答")).toHaveLength(0);
   });
 });

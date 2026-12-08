@@ -61,6 +61,7 @@ import {
 } from "./chat/subagent";
 import type { SubAgentProgressKind } from "@/types/agentRuntime";
 import { hashContent } from "@/lib/hashContent";
+import { hasConclusionContent } from "./chat/conclusionContent";
 
 type NestedTaskResultMap = MESSAGE.ResultMap & {
   resultMap?: MESSAGE.ResultMap;
@@ -323,7 +324,12 @@ function handleTaskMessage(
   if (!currentChat.multiAgent.tasks) {
     currentChat.multiAgent.tasks = [];
   }
-  const taskIndex = findTaskIndex(currentChat.multiAgent.tasks, eventData.taskId);
+  const incoming = buildTaskFromEventData(eventData);
+  const taskIndex = findTaskIndex(
+    currentChat.multiAgent.tasks,
+    eventData.taskId,
+    incoming
+  );
   if (eventData.resultMap?.messageType) {
     handleTaskMessageByType(eventData, currentChat, taskIndex);
   }
@@ -1175,12 +1181,58 @@ export function settleRootResultConclusion(
 }
 
 /**
- * 查找任务在任务数组中的索引
- * @param tasks 任务数组
- * @param taskId 任务ID
- * @returns 任务索引，如果未找到则返回-1
+ * 按稳定业务身份查找任务组。
+ *
+ * `taskId` 是运行时随机值：实时流与账本回放对同一逻辑调用会给出不同
+ * `taskId`。如果只用 `taskId` 分组，同一 `toolCallId` 的 tool_call 与
+ * tool_result 会落到两个组，最终渲染成两张卡。
  */
-function findTaskIndex(tasks: MESSAGE.Task[][], taskId: string | undefined): number {
+function findTaskGroupIndexByIdentity(
+  tasks: MESSAGE.Task[][],
+  task: MESSAGE.Task | undefined
+): number {
+  if (!task) {
+    return -1;
+  }
+  const incoming = readTaskIdentity(task);
+  if (!incoming.toolCallId && !incoming.streamToolKey && !incoming.messageId) {
+    return -1;
+  }
+  for (let groupIndex = 0; groupIndex < tasks.length; groupIndex += 1) {
+    for (const item of tasks[groupIndex] || []) {
+      const existing = readTaskIdentity(item);
+      if (incoming.toolCallId && existing.toolCallId === incoming.toolCallId) {
+        return groupIndex;
+      }
+      if (
+        incoming.streamToolKey &&
+        existing.streamToolKey === incoming.streamToolKey
+      ) {
+        return groupIndex;
+      }
+      if (incoming.messageId && existing.messageId === incoming.messageId) {
+        return groupIndex;
+      }
+    }
+  }
+  return -1;
+}
+
+/**
+ * 查找任务在任务数组中的索引。
+ *
+ * 先按稳定业务身份跨组匹配，再退回随机 `taskId`。`taskId` 只能作为弱提示，
+ * 不能成为同一逻辑卡片的唯一分组键。
+ */
+function findTaskIndex(
+  tasks: MESSAGE.Task[][],
+  taskId: string | undefined,
+  incoming?: MESSAGE.Task
+): number {
+  const identityIndex = findTaskGroupIndexByIdentity(tasks, incoming);
+  if (identityIndex !== -1) {
+    return identityIndex;
+  }
   return tasks.findIndex(
     (item: MESSAGE.Task[]) => item[0]?.taskId === taskId
   );
@@ -1633,6 +1685,12 @@ function handleToolCallMessage(
   const toolCallId = resolveTaskToolCallId(nextTask);
   const streamKey = resolveToolCallStreamKey(nextTask);
 
+  if (taskIndex === -1) {
+    taskIndex = findTaskGroupIndexByIdentity(
+      currentChat.multiAgent.tasks,
+      nextTask
+    );
+  }
   if (taskIndex === -1) {
     currentChat.multiAgent.tasks.push([nextTask]);
     flushPendingSubAgentProgress(currentChat, [
@@ -2091,6 +2149,12 @@ function handleNonStreamingMessage(
   taskIndex: number,
 ) {
   const nextTask = buildTaskFromEventData(eventData);
+  if (taskIndex === -1) {
+    taskIndex = findTaskGroupIndexByIdentity(
+      currentChat.multiAgent.tasks,
+      nextTask
+    );
+  }
   // 文件目录同步事件与普通 tool_call/tool_result 共用 toolCallId 时，不能参与
   // 占位卡合并；独立保留事实，避免覆盖普通工具的入参/出参展示。
   if (isFileListOnlyTask(nextTask)) {
@@ -2260,6 +2324,7 @@ function handleNonStreamingMessage(
           previousMap.errorMsg ||
           (previous as unknown as { errorMsg?: string }).errorMsg ||
           undefined,
+        dataQuery: nextMap.dataQuery || previousMap.dataQuery,
       };
       nextTask.resultMap = mergedMap;
       nextTask.messageId =
@@ -2581,6 +2646,7 @@ export const handleTaskData = (
     }
   });
 
+  const previousConclusion = currentChat.conclusion;
   const streamedConclusion = isStreamedConclusion(currentChat.conclusion)
     ? currentChat.conclusion
     : undefined;
@@ -2596,12 +2662,22 @@ export const handleTaskData = (
     );
     currentChat.conclusion = streamedConclusion;
   } else {
-    currentChat.conclusion =
-      (requestConclusion as CHAT.Task | undefined) ||
+    const nextConclusion =
+      (hasConclusionContent(requestConclusion as CHAT.Task)
+        ? requestConclusion as CHAT.Task
+        : undefined) ||
       streamedConclusion ||
       (!currentChat.loading
-        ? (fallbackTaskSummary as CHAT.Task | undefined)
+        ? (hasConclusionContent(fallbackTaskSummary as CHAT.Task)
+          ? fallbackTaskSummary as CHAT.Task
+          : undefined)
         : undefined);
+    // 同一 chat 先有非空终答、后又收到空 result 时，不能用空值把旧终答清掉。
+    currentChat.conclusion = hasConclusionContent(nextConclusion as CHAT.Task)
+      ? nextConclusion
+      : hasConclusionContent(previousConclusion)
+        ? previousConclusion
+        : undefined;
   }
   currentChat.planList = plan?.stages?.reduce(
     (result: CHAT.PlanItem[], stage: string, index: number) => {
@@ -2846,6 +2922,14 @@ export const buildAction = (task: CHAT.Task): TaskAction => {
       nestedResultMap.status === "success"
     );
 
+    if (toolName === "get_data") {
+      return {
+        action: completed ? "问数完成" : "正在问数",
+        tool: "问数",
+        name: String(toolResult?.toolParam?.query || ""),
+      };
+    }
+
     if (completed) {
       return {
         action: "工具调用完成",
@@ -2896,6 +2980,15 @@ export const buildAction = (task: CHAT.Task): TaskAction => {
   function handleToolCallTask(task: CHAT.Task) {
     if (isSubAgentParentTask(task) || task?.resultMap?.toolName === AGENT_DISPATCH_TOOL_NAME) {
       return buildSubAgentAction(task);
+    }
+    if (task?.resultMap?.toolName === "get_data") {
+      return {
+        action: "正在问数",
+        tool: "问数",
+        name: String(
+          resolveToolCallInput(task.resultMap as unknown as MESSAGE.ResultMap)?.query || ""
+        ),
+      };
     }
     return {
       action: resolveToolCallActionText(task),

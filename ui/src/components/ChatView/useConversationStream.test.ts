@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   applyGuardError,
+  buildContentConclusion,
   claimTurnSettledRefresh,
   createConversationDraftController,
   isContentlessRunChat,
@@ -9,6 +10,7 @@ import {
   replaceChatAtIndex,
   resolveLatestContextUsage,
   shouldOpenSessionControlStream,
+  shouldObserveRunTimeline,
 } from "./useConversationStream";
 import {
   planEmptyStreamClose,
@@ -95,6 +97,42 @@ describe("useConversationStream helpers", () => {
       timeline: [{}]
     } as unknown as CHAT.ChatItem;
     expect(isContentlessRunChat(withTimeline)).toBe(false);
+  });
+
+  it("空 result 外壳不生成结论，非空 result 正常生成", () => {
+    const empty = buildContentConclusion({
+      messageType: "task",
+      messageId: "m-empty",
+      resultMap: {
+        messageType: "result",
+        result: "",
+        taskSummary: "",
+      } as unknown as MESSAGE.Task,
+    } as unknown as MESSAGE.EventData);
+    const filled = buildContentConclusion({
+      messageType: "task",
+      messageId: "m-filled",
+      resultMap: {
+        messageType: "result",
+        result: "最终答复",
+        taskSummary: "最终答复",
+      } as unknown as MESSAGE.Task,
+    } as unknown as MESSAGE.EventData);
+
+    expect(empty).toBeUndefined();
+    expect(filled?.result).toBe("最终答复");
+  });
+
+  it("空 conclusion 对象仍视为无内容的 summary 壳", () => {
+    const shell = {
+      requestId: "req-1",
+      response: "",
+      conclusion: { messageType: "result", result: "" },
+      multiAgent: { tasks: [] },
+      timeline: [],
+    } as unknown as CHAT.ChatItem;
+
+    expect(isContentlessRunChat(shell)).toBe(true);
   });
 
   it("全量回放期间序号跳档不按丢包处理", () => {
@@ -185,6 +223,17 @@ describe("useConversationStream helpers", () => {
         unpersisted: false,
       })
     ).toBe(false);
+  });
+
+  it("POST 确认前不订阅 run timeline", () => {
+    expect(
+      shouldObserveRunTimeline({ requestId: "req-1", requestAccepted: false })
+    ).toBe(false);
+    expect(
+      shouldObserveRunTimeline({ requestId: "req-1", requestAccepted: true })
+    ).toBe(true);
+    expect(shouldObserveRunTimeline({ requestId: "req-1" })).toBe(true);
+    expect(shouldObserveRunTimeline(undefined)).toBe(false);
   });
 
   it("新任务沿用上一轮最近的真实上下文快照", () => {

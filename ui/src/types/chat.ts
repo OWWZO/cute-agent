@@ -36,6 +36,13 @@ declare global {
         conclusion?: Task;
         responseType?: string;
         loading: boolean;
+        /**
+         * POST 已确认、run 行已落库。
+         *
+         * 乐观壳在 POST 返回前是 false，此时不能建立 run timeline 流；
+         * 历史回放/旧数据没有该字段时按 true 处理。
+         */
+        requestAccepted?: boolean;
         tasks: Task[][];
         thought?: string;
         response?: string;
@@ -110,6 +117,12 @@ declare global {
     export type TInputInfo = {
       files?: TFile[];
       message: string;
+      /**
+       * 本次提交的不可变会话身份快照。
+       *
+       * 首条消息必须携带它；缺失时调用方只能回退到“当前会话”，并记录警告。
+       */
+      target?: import("@/types/conversation").ConversationTarget;
       outputStyle?: string;
       collaborationMode: import("@/utils/agentMode").CollaborationMode;
       /** 普通模式选中的 Agent；集群模式为空。 */

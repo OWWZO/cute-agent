@@ -150,6 +150,89 @@ describe("subagent display", () => {
     expect(display.status).toBe("running");
   });
 
+  it("treats tool_result status=running as running", () => {
+    const task = {
+      messageType: "tool_result",
+      resultMap: {
+        toolName: "Agent",
+        resultMap: {
+          status: "running",
+          toolName: "Agent",
+          toolCallId: "call-b",
+          subAgentPhase: "working",
+        },
+      },
+    } as unknown as CHAT.Task;
+
+    expect(resolveSubAgentDisplay(task).status).toBe("running");
+  });
+
+  it("maps stopped/cancelled result states to cancelled, not failed", () => {
+    for (const status of ["stopped", "cancelled", "canceled", "suspended"]) {
+      const task = {
+        messageType: "tool_result",
+        resultMap: {
+          toolName: "Agent",
+          resultMap: {
+            status,
+            toolName: "Agent",
+            toolCallId: `call-${status}`,
+          },
+        },
+      } as unknown as CHAT.Task;
+
+      expect(resolveSubAgentDisplay(task).status).toBe("cancelled");
+    }
+  });
+
+  it("keeps explicit failed as failed", () => {
+    const task = {
+      messageType: "tool_result",
+      resultMap: {
+        toolName: "Agent",
+        resultMap: {
+          status: "failed",
+          toolName: "Agent",
+          toolCallId: "call-failed",
+        },
+      },
+    } as unknown as CHAT.Task;
+
+    expect(resolveSubAgentDisplay(task).status).toBe("failed");
+  });
+
+  it("顶层 cancelled 覆盖工具传输层的 success", () => {
+    const task = {
+      messageType: "tool_result",
+      status: "cancelled",
+      resultMap: {
+        toolName: "Agent",
+        status: "success",
+        isFinal: true,
+        toolCallId: "call-parent-stopped",
+      },
+    } as unknown as CHAT.Task;
+
+    expect(resolveSubAgentDisplay(task).status).toBe("cancelled");
+    expect(buildSubAgentAction(task).action).toBe("子智能体已停止");
+    expect(buildSubAgentMarkdown(task)).toContain("状态：已停止");
+  });
+
+  it("顶层 failed 覆盖工具传输层的 success", () => {
+    const task = {
+      messageType: "tool_result",
+      status: "failed",
+      resultMap: {
+        toolName: "Agent",
+        status: "success",
+        isFinal: true,
+        toolCallId: "call-parent-failed",
+      },
+    } as unknown as CHAT.Task;
+
+    expect(resolveSubAgentDisplay(task).status).toBe("failed");
+  });
+
   it("treats resumed SendMessage as a subagent parent, not inject-only", () => {
     const resumed = {
       messageType: "tool_result",

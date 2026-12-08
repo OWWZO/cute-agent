@@ -173,6 +173,22 @@ function createResultEvent(result: string): MESSAGE.EventData {
 }
 
 describe("conversationHistory hydrate", () => {
+  it("历史恢复时保留通用助手展示名", () => {
+    const history = hydrateConversationFromSummaryPage({
+      sessionId: "session-display-name",
+      title: "历史会话",
+      status: "SUCCESS",
+      collaborationMode: "normal",
+      mainAgentKey: "general-purpose",
+      runCount: 0,
+      finishedRunCount: 0,
+      failedRunCount: 0,
+      runs: [],
+    });
+
+    expect(history.mainAgentDisplayName).toBe("通用助手");
+  });
+
   it("summary 合并拒绝跨 session 覆盖", () => {
     const existing = hydrateConversationFromSummaryPage({
       sessionId: "session-a",

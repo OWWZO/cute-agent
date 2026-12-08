@@ -7,6 +7,7 @@ import {
   hasRunningBackgroundTask,
   isChatItemFollowable,
   isChatItemRunning,
+  isChatItemTerminal,
   isParentLoopLive,
   isTimelineRunLive,
   planSessionObservation,
@@ -29,6 +30,33 @@ import {
 } from "./streamState";
 
 describe("streamState presence & attention", () => {
+  it("账本终态且主卡不再 loading 时识别为已收口", () => {
+    for (const status of ["SUCCESS", "FAILED", "STOPPED", "TIMEOUT"]) {
+      expect(
+        isChatItemTerminal({
+          loading: false,
+          metrics: { status },
+        } as CHAT.ChatItem)
+      ).toBe(true);
+    }
+  });
+
+  it("运行中、仍在 loading 或空 chat 都不算终态", () => {
+    expect(
+      isChatItemTerminal({
+        loading: false,
+        metrics: { status: "RUNNING" },
+      } as CHAT.ChatItem)
+    ).toBe(false);
+    expect(
+      isChatItemTerminal({
+        loading: true,
+        metrics: { status: "STOPPED" },
+      } as CHAT.ChatItem)
+    ).toBe(false);
+    expect(isChatItemTerminal(undefined)).toBe(false);
+  });
+
   it("主结论收口后 metrics=RUNNING 仍视为任务进行中", () => {
     expect(
       isChatItemRunning({
@@ -72,7 +100,7 @@ describe("streamState presence & attention", () => {
     expect(
       isParentLoopLive({
         loading: false,
-        conclusion: { messageType: "result" },
+        conclusion: { messageType: "result", result: "终答" },
         metrics: { status: "RUNNING" },
       } as CHAT.ChatItem)
     ).toBe(false);
@@ -383,6 +411,34 @@ describe("streamState presence & attention", () => {
     ).toBe(false);
   });
 
+  it("get_data 工具卡即使没有产物也进入工作区", () => {
+    const dataQueryTask = {
+      messageType: "tool_call",
+      resultMap: {
+        messageType: "tool_call",
+        toolName: "get_data",
+        status: "running",
+      },
+    } as unknown as CHAT.Task;
+
+    expect(isWorkspaceAttentionTask(dataQueryTask)).toBe(true);
+    expect(isStructuredDataOnlyTask(dataQueryTask)).toBe(false);
+    expect(canOpenTaskWorkspacePanel(dataQueryTask)).toBe(true);
+    expect(
+      shouldRefreshWorkspaceTask({
+        messageType: "task",
+        messageId: "m-get-data",
+        taskId: "t-get-data",
+        messageOrder: 1,
+        taskOrder: 1,
+        resultMap: {
+          messageType: "tool_call",
+          toolName: "get_data",
+        },
+      } as unknown as MESSAGE.EventData)
+    ).toBe(true);
+  });
+
   it("子智能体与空工具结果不打开空白 Structured data 面板", () => {
     expect(
       isStructuredDataOnlyTask({
@@ -528,7 +584,7 @@ describe("streamState presence & attention", () => {
       loading: true,
       chat: {
         loading: true,
-        conclusion: { messageType: "agent_stream" },
+        conclusion: { messageType: "agent_stream", result: "部分回复" },
         multiAgent: { tasks: [] },
         metrics: { status: "RUNNING" },
       } as unknown as CHAT.ChatItem,

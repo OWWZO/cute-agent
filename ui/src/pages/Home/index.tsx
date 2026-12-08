@@ -73,6 +73,7 @@ import {
   canReuseCompletedSessionSnapshot,
   getConversationPendingFiles,
   getConversationDraft,
+  isConversationDraftEmpty,
   mergeLocalRecentConversations,
   mergeRecentSessions,
   resolveLocalSessionSelection,
@@ -81,6 +82,11 @@ import {
   setConversationPendingFiles,
   toRecentSessionItem,
 } from "./homeState";
+import {
+  resolveConversationTarget,
+  type ConversationDraft,
+  type ConversationTarget,
+} from "@/types/conversation";
 import FeaturedConversationAdminPanel from "./FeaturedConversationAdminPanel";
 import {
   hydrateSessionWithReplay,
@@ -379,6 +385,27 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
     );
   const currentConversationRef = useRef(currentConversation);
   currentConversationRef.current = currentConversation;
+  /**
+   * 未提交草稿的唯一真相源。
+   *
+   * createNewChat 必须同步写这个 ref，不能只依赖 setState：用户点完“新建任务”
+   * 立刻输入或发送时，下一次事件回调可能早于 React 重新渲染。
+   */
+  const draftRef = useRef<ConversationDraft | null>(null);
+  useEffect(() => {
+    const draft = draftRef.current;
+    if (!draft || draft.sessionId === currentConversation.sessionId) {
+      return;
+    }
+    // 切到已提交会话时，未发送草稿直接丢弃；草稿文本和附件不能跟着串到新会话。
+    draftRef.current = null;
+    setConversationDrafts((previous) =>
+      setConversationDraft(previous, draft.sessionId, "")
+    );
+    setToolTaskFilesBySession((previous) =>
+      setConversationPendingFiles(previous, draft.sessionId, [])
+    );
+  }, [currentConversation.sessionId]);
   const currentCollaborationMode = normalizeCollaborationMode(
     currentConversation.collaborationMode
   );
@@ -427,7 +454,8 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
     currentConversation.sessionId
   );
   const updateCurrentInputDraft = useCallback((draft: string) => {
-    const sessionId = currentConversationRef.current.sessionId;
+    const sessionId =
+      draftRef.current?.sessionId || currentConversationRef.current.sessionId;
     setConversationDrafts((previous) =>
       setConversationDraft(previous, sessionId, draft)
     );
@@ -551,6 +579,7 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
       mergeRecentSessions(
         recentSessions,
         localRecentConversations
+          .filter((conversation) => !isConversationDraftEmpty(conversation))
           .map(toRecentSessionItem)
           .filter((item): item is ConversationSessionItem => Boolean(item))
       ),
@@ -567,6 +596,9 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
    * 这里刻意保持 `mode="wait"`（先出后进）而不是交叉淡入：两个视图都是文字密集界面，
    * 叠在一起会让标题、消息流互相透底。代价是没法用 `layoutId` 做输入框变形，
    * 所以改用「轻微上浮就位」表达方向感 —— 对话页从下方升起，欢迎页从上方落回。
+   *
+   * ChatView 的退场必须零时长：点“新建任务”后旧输入框只要还挂载，就仍可能接收
+   * 下一次输入并提交到旧会话，界面则因新草稿为空退回欢迎页。
    */
   const viewMotion = reduceMotion
     ? {
@@ -581,6 +613,10 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
         exit: { opacity: 0, y: -4 },
         transition: { duration: DURATION.message, ease: EASE_OUT },
       };
+  const chatViewMotion = {
+    ...viewMotion,
+    exit: { opacity: 0, transition: { duration: 0 } },
+  };
 
   const contentContainerClassName =
     activeView === "chat" && canRenderChatView
@@ -819,16 +855,37 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
             : GENERAL_AGENT_PROFILE.displayName),
         ...override,
       });
+      const previousDraft = draftRef.current;
+      if (previousDraft && previousDraft.sessionId !== nextSessionId) {
+        // 再次新建时旧草稿直接丢弃，连同未发送文本和附件一起清理。
+        setConversationDrafts((previous) =>
+          setConversationDraft(previous, previousDraft.sessionId, "")
+        );
+        setToolTaskFilesBySession((previous) =>
+          setConversationPendingFiles(previous, previousDraft.sessionId, [])
+        );
+      }
+      draftRef.current = {
+        draftId: nextConversation.id,
+        sessionId: nextConversation.sessionId,
+        productType: nextConversation.productType,
+        collaborationMode: normalizeCollaborationMode(
+          nextConversation.collaborationMode
+        ),
+        mainAgentKey: nextConversation.mainAgentKey ?? null,
+        mainAgentDisplayName:
+          nextConversation.mainAgentDisplayName || "通用助手",
+        createdAt: nextConversation.createdAt,
+      };
       setCurrentConversation(nextConversation);
       setWorkspaceTaskList([]);
       setSelectedTaskFileKey("");
       setSessionWorkspaceFilesState({ sessionId: nextSessionId, files: [] });
       setSidebarPanel("sessions");
       setToolTaskFilesBySession({});
-      upsertLocalRecentSession(nextConversation);
       resetInput();
     },
-    [product.type, resetInput, setActiveView, upsertLocalRecentSession]
+    [product.type, resetInput, setActiveView]
   );
 
   const updateCurrentConversationMeta = useCallback(
@@ -867,6 +924,7 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
     agentProfiles,
     currentCollaborationMode,
     currentConversation.mainAgentKey,
+    currentConversation.mainAgentDisplayName,
   ]);
 
   const onInputConsumed = useCallback(() => {
@@ -1175,18 +1233,28 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
   const changeInputInfo = useCallback(
     (info: CHAT.TInputInfo) => {
       const nextMeta = deriveConversationMetaFromInput(info, { productType: product.type });
+      const target: ConversationTarget = {
+        ...resolveConversationTarget(
+          draftRef.current,
+          currentConversationRef.current
+        ),
+        productType: nextMeta.productType,
+        collaborationMode: nextMeta.collaborationMode,
+        mainAgentKey: nextMeta.mainAgentKey,
+      };
 
       updateCurrentConversationMeta(nextMeta);
       setToolTaskFilesBySession((previous) =>
-        setConversationPendingFiles(
-          previous,
-          currentConversationRef.current.sessionId,
-          []
-        )
+        setConversationPendingFiles(previous, target.sessionId, [])
       );
+      // 首条消息开始发送，草稿即提升为已提交会话；后续重试沿用同一 sessionId。
+      if (draftRef.current?.sessionId === target.sessionId) {
+        draftRef.current = null;
+      }
 
       setInputInfo({
         ...info,
+        target,
         outputStyle: info.outputStyle,
         collaborationMode: nextMeta.collaborationMode,
         agentKey: nextMeta.mainAgentKey,
@@ -1730,7 +1798,7 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
                   <motion.div
                     key="chat"
                     className="relative h-full min-h-0 w-full"
-                    {...viewMotion}
+                    {...chatViewMotion}
                   >
                     <ChatView
                       inputInfo={inputInfo}

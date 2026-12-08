@@ -178,6 +178,122 @@ describe("流式工具参数", () => {
   });
 });
 
+describe("任务分组身份", () => {
+  function emptyChat(): CHAT.ChatItem {
+    return {
+      sessionId: "session-identity",
+      requestId: "req-identity",
+      query: "并行执行",
+      files: [],
+      forceStop: false,
+      loading: true,
+      tasks: [],
+      timeline: [],
+      multiAgent: { tasks: [] },
+    } as CHAT.ChatItem;
+  }
+
+  function agentEvent(options: {
+    messageType: "tool_call" | "tool_result";
+    taskId: string;
+    messageId: string;
+    toolCallId: string;
+    status: string;
+    description: string;
+  }): MESSAGE.EventData {
+    return {
+      messageType: "task",
+      messageId: options.messageId,
+      taskId: options.taskId,
+      taskOrder: 1,
+      messageOrder: 1,
+      resultMap: {
+        messageType: options.messageType,
+        requestId: "req-identity",
+        messageId: options.messageId,
+        resultMap: {
+          messageType: options.messageType,
+          requestId: "req-identity",
+          messageId: options.messageId,
+          toolName: "Agent",
+          toolCallId: options.toolCallId,
+          status: options.status,
+          isFinal: options.messageType === "tool_result",
+          input: {
+            description: options.description,
+            prompt: options.description,
+            subagent_type: "general-purpose",
+          },
+        },
+      },
+    } as unknown as MESSAGE.EventData;
+  }
+
+  it("同一 toolCallId 跨随机 taskId 仍合并为一张卡", () => {
+    const chat = emptyChat();
+    combineData(
+      agentEvent({
+        messageType: "tool_call",
+        taskId: "task-live",
+        messageId: "stream-live",
+        toolCallId: "call-shared",
+        status: "running",
+        description: "等待并回复B",
+      }),
+      chat
+    );
+    combineData(
+      agentEvent({
+        messageType: "tool_result",
+        taskId: "task-replay",
+        messageId: "call-shared-result",
+        toolCallId: "call-shared",
+        status: "stopped",
+        description: "等待并回复B",
+      }),
+      chat
+    );
+
+    expect(chat.multiAgent.tasks).toHaveLength(1);
+    expect(chat.multiAgent.tasks[0]).toHaveLength(1);
+    expect(chat.multiAgent.tasks[0][0].resultMap?.status).toBe("stopped");
+    expect(chat.multiAgent.tasks[0][0].resultMap?.input?.description).toBe(
+      "等待并回复B"
+    );
+  });
+
+  it("并行 Agent 的真实 toolCallId 不同时仍保留两组", () => {
+    const chat = emptyChat();
+    combineData(
+      agentEvent({
+        messageType: "tool_call",
+        taskId: "task-a",
+        messageId: "stream-a",
+        toolCallId: "call-a",
+        status: "running",
+        description: "等待并回复A",
+      }),
+      chat
+    );
+    combineData(
+      agentEvent({
+        messageType: "tool_call",
+        taskId: "task-b",
+        messageId: "stream-b",
+        toolCallId: "call-b",
+        status: "running",
+        description: "等待并回复B",
+      }),
+      chat
+    );
+
+    expect(chat.multiAgent.tasks).toHaveLength(2);
+    expect(
+      chat.multiAgent.tasks.map((group) => group[0].resultMap?.toolCallId)
+    ).toEqual(["call-a", "call-b"]);
+  });
+});
+
 describe("Plan mode 进入事件", () => {
   it("不进入实时任务或历史时间线投影", () => {
     const event = {

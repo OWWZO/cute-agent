@@ -42,6 +42,16 @@ export function formatSubAgentElapsed(elapsedMs: number): string {
     : `已运行 ${totalSeconds} 秒`;
 }
 
+/** 已结束条目的静态耗时，不再使用会持续增长的「已运行」文案。 */
+export function formatSubAgentDuration(elapsedMs: number): string {
+  const totalSeconds = Math.max(1, Math.floor(elapsedMs / 1000));
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+  return minutes > 0
+    ? `耗时 ${minutes} 分 ${seconds} 秒`
+    : `耗时 ${totalSeconds} 秒`;
+}
+
 /**
  * 名册条目第二行的计时文案。
  *
@@ -59,7 +69,7 @@ export function resolveSubAgentTimingLabel(
   if (item.startedAtMs == null || item.endedAtMs == null) {
     return "";
   }
-  return formatSubAgentElapsed(
+  return formatSubAgentDuration(
     Math.max(0, item.endedAtMs - item.startedAtMs)
   );
 }
@@ -95,6 +105,8 @@ export function formatSubAgentRelativeTime(
 }
 
 /** 目录行的状态文案（运行中 / 已完成 / 失败） */
-export function resolveSubAgentStateLabel(state: "run" | "done" | "fail"): string {
+export function resolveSubAgentStateLabel(
+  state: "run" | "done" | "fail" | "stopped"
+): string {
   return AGENT_STATE_LABELS[state];
 }

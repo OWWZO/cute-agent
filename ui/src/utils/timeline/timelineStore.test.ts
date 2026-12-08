@@ -56,6 +56,54 @@ describe("TimelineStore", () => {
     })).toBe(false);
   });
 
+  it("重连时 committed 快照比已收到的 live 正文短，不能把正文截短", () => {
+    const store = new TimelineStore();
+    store.upsertMany([{
+      itemId: "llm:1",
+      kind: "ASSISTANT_MESSAGE",
+      eventType: "item.delta",
+      contentMode: "append",
+      delta: "完整正文已经到达",
+      seq: 12,
+    }]);
+    store.upsertMany([{
+      itemId: "llm:1",
+      kind: "ASSISTANT_MESSAGE",
+      eventType: "item.upserted",
+      contentMode: "snapshot",
+      delta: "完整正文",
+      seq: 0,
+    }]);
+
+    expect(store.values()[0].delta).toBe("完整正文已经到达");
+    expect(store.values()[0].responseAll).toBe("完整正文已经到达");
+  });
+
+  it("重连快照自带更短 responseAll 时也不能回退", () => {
+    const store = new TimelineStore();
+    store.upsertMany([{
+      itemId: "llm:1",
+      kind: "ASSISTANT_MESSAGE",
+      eventType: "item.delta",
+      contentMode: "append",
+      delta: "完整正文已经到达",
+      responseAll: "完整正文已经到达",
+      seq: 12,
+    }]);
+    store.upsertMany([{
+      itemId: "llm:1",
+      kind: "ASSISTANT_MESSAGE",
+      eventType: "item.upserted",
+      contentMode: "snapshot",
+      delta: "完整正文",
+      responseAll: "完整正文",
+      seq: 0,
+    }]);
+
+    expect(store.values()[0].delta).toBe("完整正文已经到达");
+    expect(store.values()[0].responseAll).toBe("完整正文已经到达");
+  });
+
   it("带 canonical itemId 的非终答 result 不获得结论资格", () => {
     expect(isConclusionEligibleLiveFrame({
       itemId: "llm:15636",

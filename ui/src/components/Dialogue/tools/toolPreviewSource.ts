@@ -43,7 +43,7 @@ export type ToolPreviewSource = {
   unavailableReason?: string;
   /** 工具执行输出，patch 之外的兜底内容 */
   output?: string[];
-  status?: "running" | "ok" | "error";
+  status?: "running" | "ok" | "error" | "suspended";
   /** 源文件路径（供侧栏判断能否并进同 key 的文件 tab） */
   path?: string;
   /** 片段预览的起始行号（1 基）。read 的行片段靠它把 gutter 对齐到真实行号 */

@@ -89,7 +89,7 @@ function chatWithForegroundAgent(): CHAT.ChatItem {
   return chat;
 }
 
-/** 已结束（failed）的同步子 Agent */
+/** 已结束（completed）的同步子 Agent */
 function chatWithEndedAgent(): CHAT.ChatItem {
   let chat = emptyChat();
   chat = combineData(
@@ -97,8 +97,8 @@ function chatWithEndedAgent(): CHAT.ChatItem {
       toolName: "Agent",
       toolCallId: "tc-done",
       messageId: "tc-done",
-      status: "failed",
-      errorMsg: "Upstream HTTP/2 stream failed",
+      status: "success",
+      isFinal: true,
       input: {
         description: "编写 HTML 草稿一",
         prompt: "write",
@@ -133,10 +133,10 @@ describe("resolveSubAgentTimingLabel", () => {
     expect(resolveSubAgentTimingLabel(item, 122_000)).toBe("已运行 2 分 1 秒");
   });
 
-  it("已结束：显示 startedAt → endedAt 的最终耗时，不随 now 增长", () => {
+  it("已结束：显示 startedAt → endedAt 的静态耗时，不随 now 增长", () => {
     const item = { state: "done" as const, startedAtMs: 1_000, endedAtMs: 62_000 };
-    expect(resolveSubAgentTimingLabel(item, 62_000)).toBe("已运行 1 分 1 秒");
-    expect(resolveSubAgentTimingLabel(item, 3_600_000)).toBe("已运行 1 分 1 秒");
+    expect(resolveSubAgentTimingLabel(item, 62_000)).toBe("耗时 1 分 1 秒");
+    expect(resolveSubAgentTimingLabel(item, 3_600_000)).toBe("耗时 1 分 1 秒");
   });
 
   it("已结束但缺少起止时间时不产出文案（不再拿 now 减结束时间凑数）", () => {

@@ -200,6 +200,16 @@ describe("resolveAutoFollowTabKind", () => {
     ).toBe("task");
   });
 
+  it("问数任务即使有 CSV 产物也保持任务 tab，展示流式面板", () => {
+    expect(
+      resolveAutoFollowTabKind({
+        messageType: "tool_result",
+        toolName: "get_data",
+        hasPrimaryFile: true,
+      })
+    ).toBe("task");
+  });
+
   it("深搜过程阶段即便带内部文件也保持任务 tab", () => {
     expect(
       resolveAutoFollowTabKind({

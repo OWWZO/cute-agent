@@ -3,7 +3,7 @@
  * 事实层仍是 multiAgent.tasks；本文件只描述渲染契约。
  */
 
-export type ToolStatus = "ok" | "running" | "error";
+export type ToolStatus = "ok" | "running" | "error" | "suspended";
 
 export type ReplayTiming = {
   startedAt?: string;
@@ -97,7 +97,7 @@ export type ChatTurn = {
   createdAt?: string;
 };
 
-export type TaskState = "run" | "done" | "fail";
+export type TaskState = "run" | "done" | "fail" | "stopped";
 
 /** 子智能体名册条目（右上角「智能体」面板 / 右侧工作区「子智能体目录」共用） */
 export type DockTaskItem = {

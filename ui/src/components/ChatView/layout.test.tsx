@@ -117,11 +117,22 @@ vi.mock("lucide-react", () => ({
   ClipboardCheck: () => <span>review</span>,
   Bot: () => <span>bot</span>,
   ChartColumn: () => <span>chart-column</span>,
+  ChartLine: () => <span>chart-line</span>,
+  BarChart3: () => <span>bar-chart</span>,
+  ChartPie: () => <span>chart-pie</span>,
+  ChevronDown: () => <span>chevron-down</span>,
+  ChevronUp: () => <span>chevron-up</span>,
+  Table2: () => <span>table</span>,
+  CheckCircle2: () => <span>check-circle</span>,
+  Circle: () => <span>circle</span>,
+  LoaderCircle: () => <span>loader</span>,
+  XCircle: () => <span>x-circle</span>,
 }));
 
 vi.mock("./useConversationStream", () => ({
   createConversationDraftController: vi.fn(),
   createDraftConversation: vi.fn(),
+  shouldObserveRunTimeline: () => true,
   useConversationStream: () => ({
     taskList: [],
     workspaceStreamTask: undefined,

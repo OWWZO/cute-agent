@@ -13,6 +13,7 @@ import { AgentStepTimeline } from "./AgentStepTimeline";
 import { MessageToolbar } from "./MessageToolbar";
 import { buildConversationTaskData } from "@/utils/chat";
 import { buildTaskFactsSignature } from "@/utils/chat/renderTasks";
+import { hasConclusionContent } from "@/utils/chat/conclusionContent";
 import {
   Collapsible,
   CollapsibleContent,
@@ -70,7 +71,7 @@ function resolveProcessDefaultOpen(chat: CHAT.ChatItem): boolean {
   if (chat.loading || status === "RUNNING" || status === "WAITING_INPUT") {
     return true;
   }
-  return !chat.response && !chat.conclusion;
+  return !chat.response && !hasConclusionContent(chat.conclusion);
 }
 
 const DialogueComponent: FC<Props> = (props) => {
@@ -184,7 +185,7 @@ const DialogueComponent: FC<Props> = (props) => {
       : undefined;
   const planIsHistoricalSnapshot = planVersionIndex < latestRoundIndex;
   const showStandaloneResponse =
-    isReactType && !!chat.response && !chat.conclusion;
+    isReactType && !!chat.response && !hasConclusionContent(chat.conclusion);
   const showProcessTimeline =
     !showStandaloneResponse &&
     (!!thoughtText || !!displayedPlan || timelineChat.tasks.length > 0);
@@ -388,14 +389,15 @@ const DialogueComponent: FC<Props> = (props) => {
         </Collapsible>
       ) : null}
 
-      {!chat.loading && onReview && !chat.response && !chat.conclusion ? (
+      {!chat.loading && onReview && !chat.response
+        && !hasConclusionContent(chat.conclusion) ? (
         <div className="mt-2 w-full max-w-[min(960px,100%)]">
           <MessageToolbar alwaysVisible onReview={handleReview} />
         </div>
       ) : null}
 
       {/* 结论：过程之后的人话结果 */}
-      {chat.conclusion ? (
+      {hasConclusionContent(chat.conclusion) ? (
         <div className="timeline-segment-enter mt-3 w-full max-w-[min(960px,100%)]">
           <ConclusionSection
             chat={chat}

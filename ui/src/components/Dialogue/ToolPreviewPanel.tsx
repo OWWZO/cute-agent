@@ -35,7 +35,7 @@ type ToolPreviewPanelProps = {
   unavailableReason?: string;
   /** 工具执行输出，作为 patch 之外的兜底内容 */
   output?: string[];
-  status?: "running" | "ok" | "error";
+  status?: "running" | "ok" | "error" | "suspended";
   /** 片段预览的起始行号（1 基）；缺省从 1 开始 */
   startLine?: number;
   /**

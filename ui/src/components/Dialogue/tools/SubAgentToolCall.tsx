@@ -24,6 +24,7 @@ function resolveSubAgentRowStatus(
   tool: CHAT.Task
 ): ToolRowStatus {
   if (sub.status === "failed") return "error";
+  if (sub.status === "cancelled") return "suspended";
   if (sub.status === "running") return "running";
   return resolveTaskToolStatus(tool);
 }

@@ -33,6 +33,8 @@ public class AgentStreamResponseVO {
     private long orderKey;
     private int subOrder;
     private String delta;
+    /** canonical 正文合并语义：append / replace / snapshot。 */
+    private String contentMode;
     @JsonInclude(JsonInclude.Include.NON_NULL)
     private Map<String, Object> payload;
     @JsonProperty("transient")

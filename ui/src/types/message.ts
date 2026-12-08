@@ -285,6 +285,15 @@ declare global {
       subAgentSummary?: string
       /** 工具流式输出行（未来 tool_output / 现有 codeOutput 归一） */
       toolOutputLines?: string[]
+      /** get_data 运行期阶段快照；think 是累计全文，不是增量片段。 */
+      dataQuery?: {
+        phase?: string
+        phaseLabel?: string
+        think?: string
+        sql?: string
+        /** 失败时最后成功进入的阶段，用于把时间线标在正确的节点上。 */
+        failedPhase?: string
+      }
       artifactRefs?: ArtifactReference[]
       plannerRoundId?: string
       refList?: {

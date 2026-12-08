@@ -143,8 +143,10 @@ const TypeBar: CuteType.FC<{
 
 const DataChat: CuteType.FC<{
   data?: DataChatSourceConfig;
+  compact?: boolean;
+  className?: string;
 }> = memo((props) => {
-  const { data } = props;
+  const { data, compact = false, className } = props;
   // 非对象数据降级为空配置，避免流式中间态把图表组件打崩。
   const chartCfg = useMemo(
     () => (typeof data === "object" && data ? data : {}),
@@ -162,13 +164,24 @@ const DataChat: CuteType.FC<{
   }, [chartCfg, currentType]);
 
   return (
-    <div className="mt-6 flex w-full max-w-[1200px] flex-col items-center rounded-2xl border border-[var(--chat-border)]/50 bg-white p-4 shadow-[var(--shadow-xs)] sm:p-5">
+    <div
+      className={cn(
+        "flex w-full flex-col items-center rounded-2xl border border-[var(--chat-border)]/50 bg-white shadow-[var(--shadow-xs)]",
+        compact ? "mt-0 max-w-none p-0 shadow-none" : "mt-6 max-w-[1200px] p-4 sm:p-5",
+        className
+      )}
+    >
       <TypeBar
         currentType={currentType}
         chartCfg={chartCfg}
         onChange={(t) => setTypeOverride(t)}
       />
-      <div className="w-full rounded-xl border border-[var(--chat-border)]/50 bg-[var(--chat-surface)] p-3 sm:p-4">
+      <div
+        className={cn(
+          "w-full rounded-xl border border-[var(--chat-border)]/50 bg-[var(--chat-surface)]",
+          compact ? "p-0" : "p-3 sm:p-4"
+        )}
+      >
         {transConfig.chartType === "kpiGroup" && <Card data={transConfig} />}
         {transConfig.chartType === "table" && <SimpleTable data={transConfig} />}
         {defaultChartPresets.chartTypes.includes(transConfig.chartType) && (

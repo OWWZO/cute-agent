@@ -122,13 +122,20 @@ describe("groupChatsIntoTurns", () => {
     const turns = groupChatsIntoTurns([
       chat({
         requestId: "req-1",
-        conclusion: { id: "first-done" } as never,
+        conclusion: { id: "first-done", result: "第一轮终答" } as never,
       }),
-      chat({ requestId: "req-2", query: "", conclusion: { id: "second-done" } as never }),
+      chat({
+        requestId: "req-2",
+        query: "",
+        conclusion: { id: "second-done", result: "第二轮终答" } as never,
+      }),
     ]);
 
     expect(turns.map((turn) => turn.key)).toEqual(["req-1", "req-2"]);
-    expect(mergeTurnChats(turns[0]).conclusion).toEqual({ id: "first-done" });
+    expect(mergeTurnChats(turns[0]).conclusion).toEqual({
+      id: "first-done",
+      result: "第一轮终答",
+    });
   });
 });
 
@@ -171,6 +178,15 @@ describe("mergeTurnChats", () => {
     });
 
     expect(merged).toBe(single);
+  });
+
+  it("单 run turn 的空结论对象也要清掉", () => {
+    const turns = groupChatsIntoTurns([chat({
+      requestId: "req-1",
+      conclusion: { id: "empty", messageType: "result", result: "" } as never,
+    })]);
+
+    expect(mergeTurnChats(turns[0]).conclusion).toBeUndefined();
   });
 
   it("过程数据按 run 顺序拼接", () => {
@@ -242,6 +258,71 @@ describe("mergeTurnChats", () => {
     });
 
     expect(merged.runDurationMs).toBeUndefined();
+  });
+
+  it("续跑 run 还没有结论时保留上一轮终答，不能用空结论覆盖", () => {
+    const merged = mergeTurnChats({
+      key: "req-1",
+      chats: [
+        chat({
+          requestId: "req-1",
+          conclusion: { id: "first-done", result: "第一轮终答" } as never,
+        }),
+        chat({
+          requestId: "resume_a",
+          query: "",
+          loading: true,
+          conclusion: undefined,
+        }),
+      ],
+    });
+
+    expect(merged.conclusion?.id).toBe("first-done");
+  });
+
+  it("续跑 run 只有空结论对象时也不能覆盖上一轮终答", () => {
+    const merged = mergeTurnChats({
+      key: "req-1",
+      chats: [
+        chat({
+          requestId: "req-1",
+          conclusion: { id: "first-done", result: "第一轮终答" } as never,
+        }),
+        chat({
+          requestId: "resume_a",
+          query: "",
+          conclusion: {
+            id: "empty-result",
+            messageType: "result",
+            result: "",
+          } as never,
+        }),
+      ],
+    });
+
+    expect(merged.conclusion?.id).toBe("first-done");
+  });
+
+  it("新续跑 run 有结论时用新结论替换旧终答", () => {
+    const merged = mergeTurnChats({
+      key: "req-1",
+      chats: [
+        chat({
+          requestId: "req-1",
+          conclusion: { id: "first-done" } as never,
+        }),
+        chat({
+          requestId: "resume_a",
+          query: "",
+          conclusion: {
+            id: "second-done",
+            result: "第二轮终答",
+          } as never,
+        }),
+      ],
+    });
+
+    expect(merged.conclusion?.id).toBe("second-done");
   });
 });
 

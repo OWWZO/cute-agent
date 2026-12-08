@@ -159,6 +159,67 @@ describe("agentRuntimeProjector", () => {
     expect(dock[0].childRequestId).toBe("child-req-1");
   });
 
+  it("projects a running tool_result as run instead of done", () => {
+    const agentTask = {
+      id: "agent-running-result",
+      messageId: "agent-running-result",
+      messageType: "tool_result",
+      resultMap: {
+        toolName: "Agent",
+        resultMap: {
+          toolName: "Agent",
+          toolCallId: "tc-running-result",
+          status: "running",
+          subAgentPhase: "working",
+          input: {
+            description: "等待并回复B",
+            prompt: "sleep",
+            subagent_type: "general-purpose",
+          },
+        },
+      },
+    } as unknown as CHAT.Task;
+
+    const chat = emptyChat({
+      loading: true,
+      multiAgent: { tasks: [[agentTask as unknown as MESSAGE.Task]] },
+      tasks: [[{ messageType: "task", children: [agentTask] } as CHAT.Task]],
+    });
+    const dock = projectSubAgentItems(chat);
+    expect(dock).toHaveLength(1);
+    expect(dock[0].state).toBe("run");
+  });
+
+  it("projects cancelled Agent state as stopped, not failed", () => {
+    const agentTask = {
+      id: "agent-stopped",
+      messageId: "agent-stopped",
+      messageType: "tool_result",
+      resultMap: {
+        toolName: "Agent",
+        resultMap: {
+          toolName: "Agent",
+          toolCallId: "tc-stopped",
+          status: "stopped",
+          subAgentPhase: "suspended",
+          input: {
+            description: "等待并回复B",
+            prompt: "sleep",
+            subagent_type: "general-purpose",
+          },
+        },
+      },
+    } as unknown as CHAT.Task;
+
+    const chat = emptyChat({
+      multiAgent: { tasks: [[agentTask as unknown as MESSAGE.Task]] },
+      tasks: [[{ messageType: "task", children: [agentTask] } as CHAT.Task]],
+    });
+    const dock = projectSubAgentItems(chat);
+    expect(dock).toHaveLength(1);
+    expect(dock[0].state).toBe("stopped");
+  });
+
   it("projects resumed SendMessage into dock", () => {
     const sendTask = {
       id: "sm-1",

@@ -189,16 +189,10 @@ function OpenUiSegment({
     selectRepairForSource(text, repairResult) ?? repairedCache.get(text) ?? null;
   const cachedSafeProgram = safeProgramCache.get(identity) ?? null;
 
-  const diagnosis = useMemo(
-    () => diagnoseProgram(repaired ?? program),
-    [program, repaired]
+  const invalid = useMemo(
+    () => (streaming ? false : !isRenderableProgram(repaired ?? program)),
+    [program, repaired, streaming]
   );
-  const invalid = !diagnosis.renderable;
-  const currentStreamingFrameSafe =
-    diagnosis.hasRoot &&
-    diagnosis.errors.length === 0 &&
-    diagnosis.unresolved.length === 0 &&
-    diagnosis.orphaned.length === 0;
 
   const display = resolveOpenUiDisplay({
     program,
@@ -207,8 +201,7 @@ function OpenUiSegment({
     invalid,
     lastRendered:
       lastRenderedProgramRef.current ??
-      cachedSafeProgram,
-    currentSafe: currentStreamingFrameSafe
+      cachedSafeProgram
   });
   renderedProgramRef.current = display?.text ?? program;
 
@@ -218,7 +211,6 @@ function OpenUiSegment({
       result?.root &&
       meta &&
       meta.errors.length === 0 &&
-      meta.unresolved.length === 0 &&
       meta.orphaned.length === 0
     ) {
       lastRenderedProgramRef.current = renderedProgramRef.current;

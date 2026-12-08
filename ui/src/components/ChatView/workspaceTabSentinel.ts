@@ -133,8 +133,14 @@ export const DEEP_SEARCH_MESSAGE_TYPE = "deep_search";
 export function resolveAutoFollowTabKind(params: {
   messageType?: string;
   resultMessageType?: string;
+  toolName?: string;
   hasPrimaryFile: boolean;
 }): "file" | "task" {
+  // get_data 的 CSV 是面板内的下载产物，不是主视图；自动打开和点击工具卡
+  // 都必须进入问数任务 tab，否则会绕过流式阶段、思考过程和图表。
+  if (params.toolName === "get_data") {
+    return "task";
+  }
   if (params.messageType === DEEP_SEARCH_MESSAGE_TYPE) {
     return params.resultMessageType === "report" && params.hasPrimaryFile
       ? "file"
@@ -147,6 +153,7 @@ export function resolveAutoFollowTabKind(params: {
 export function resolveTaskWorkspaceTarget(params: {
   messageType?: string;
   resultMessageType?: string;
+  toolName?: string;
   hasPrimaryFile: boolean;
 }): "file" | "task" {
   return resolveAutoFollowTabKind(params);

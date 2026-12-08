@@ -162,7 +162,7 @@ export type ActionViewRef = PlanViewAction & {
     fileUrl?: string;
     unavailableReason?: string;
     output?: string[];
-    status?: "running" | "ok" | "error";
+    status?: "running" | "ok" | "error" | "suspended";
     startLine?: number;
     fallbackContent?: string;
   }) => void;
@@ -216,7 +216,7 @@ type ActionViewProps = {
     fileUrl?: string;
     unavailableReason?: string;
     output?: string[];
-    status?: "running" | "ok" | "error";
+    status?: "running" | "ok" | "error" | "suspended";
     startLine?: number;
     fallbackContent?: string;
   } | null;

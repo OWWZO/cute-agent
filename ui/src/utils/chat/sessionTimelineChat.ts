@@ -10,14 +10,11 @@ import {
 import { extractArtifactSection } from "@/utils/artifactContent";
 import { normalizeRunStatus } from "@/utils/runStatus";
 import { isSubAgentSessionId } from "@/utils/sessionTree";
-import {
-  isRunFinalReplayFrame,
-  isRunFinalStatus,
-  isRunFinalTimelineItem,
-} from "@/utils/timeline/timelineStore";
+import { isRunFinalStatus } from "@/utils/timeline/timelineStore";
 import { timelineItemsToReplayFrames } from "@/utils/timelineItems";
 import { normalizeAgentUiEvent } from "./agentEventContract";
 import { canBecomeConclusion } from "./conclusionEligibility";
+import { hasConclusionContent } from "./conclusionContent";
 import { applyTimelineSourcesToChat } from "./timelineProjection";
 
 export type BuildSessionTimelineRoundsInput = {
@@ -73,6 +70,49 @@ function resolveExplicitPreviewConclusion(
     }
   }
   return conclusion;
+}
+
+/**
+ * 该 source 里已经作为助手正文出现过的文本。
+ *
+ * <p>ledger 的 `finalSummaryText` 是“run 终答摘要”，它可能与已经投影出来的
+ * 终轮正文完全相同。结论区只应显示一次：如果同一段文字已经是时间线里的助手行，
+ * 就不能再拿摘要复制一份。</p>
+ */
+function collectAssistantTexts(
+  source?: SessionRunTimelineSource
+): Set<string> {
+  const texts = new Set<string>();
+  if (!source) {
+    return texts;
+  }
+  const canonicalFrames = timelineItemsToReplayFrames(source.items);
+  const frames = canonicalFrames.length
+    ? canonicalFrames
+    : source.replayFrames || [];
+  for (const frame of frames) {
+    const eventData = asRecord(frame.resultMap?.eventData);
+    if (!eventData) {
+      continue;
+    }
+    const task = asRecord(eventData.resultMap) ?? eventData;
+    const type = asText(task.messageType) || asText(eventData.messageType);
+    if (
+      type !== "agent_stream"
+      && type !== "tool_thought"
+      && type !== "result"
+      && type !== "task_summary"
+    ) {
+      continue;
+    }
+    const text = asText(task.result)
+      || asText(task.taskSummary)
+      || asText(task.toolThought);
+    if (text) {
+      texts.add(text);
+    }
+  }
+  return texts;
 }
 
 function createSessionRunShell(
@@ -140,8 +180,11 @@ function applyLegacySummaryConclusion(
   chat: CHAT.ChatItem,
   run: ConversationRunSummary
 ): CHAT.Task | undefined {
-  if (chat.conclusion || !isRunFinalStatus(normalizeRunStatus(run.status))) {
-    return chat.conclusion;
+  if (
+    hasConclusionContent(chat.conclusion)
+    || !isRunFinalStatus(normalizeRunStatus(run.status))
+  ) {
+    return hasConclusionContent(chat.conclusion) ? chat.conclusion : undefined;
   }
   const summary = asText(run.finalSummaryText) || asText(run.finalSummaryPreview);
   if (!summary) {
@@ -177,16 +220,19 @@ function applySourceFallbackConclusion(
   statusValue?: string,
   source?: SessionRunTimelineSource
 ) {
-  if (chat.conclusion) {
+  if (hasConclusionContent(chat.conclusion)) {
     return;
   }
   const terminal = isRunFinalStatus(normalizeRunStatus(statusValue || run.status));
   const explicitConclusion = resolveExplicitPreviewConclusion(source);
-  const summary = terminal
-    ? asText(run.finalSummaryText)
-      || asText(run.finalSummaryPreview)
-      || explicitConclusion
-    : explicitConclusion;
+  const ledgerSummary = asText(run.finalSummaryText)
+    || asText(run.finalSummaryPreview);
+  // 结论优先取 canonical 行；只有在行里找不到终答、且摘要文本没有作为
+  // 助手行出现过时，才用 ledger 摘要兜底。
+  const summary = explicitConclusion
+    || (terminal && ledgerSummary && !collectAssistantTexts(source).has(ledgerSummary)
+      ? ledgerSummary
+      : "");
   if (!summary) {
     return;
   }
@@ -225,6 +271,15 @@ export function buildSessionTimelineChat(input: {
   settleResultMetadata?: boolean;
   isolatedSession?: boolean;
   isClusterMode?: boolean;
+  /**
+   * 已在控制流中的 shell（用户提问、附件、HITL tip、发送/停止状态）。
+   *
+   * <p>可见轨迹仍只由 source 重建；baseChat 只提供控制流事实，不提供
+   * tasks / conclusion / timeline。</p>
+   */
+  baseChat?: CHAT.ChatItem;
+  /** baseChat 已经拿到的终答；canonical 还没有终答时用它兜底。 */
+  fallbackConclusion?: CHAT.Task;
 }): CHAT.ChatItem {
   const {
     sessionId,
@@ -235,15 +290,32 @@ export function buildSessionTimelineChat(input: {
     settleResultMetadata = false,
     isolatedSession,
     isClusterMode = false,
+    baseChat,
+    fallbackConclusion,
   } = input;
   const isolated = isolatedSession ?? isSubAgentSessionId(sessionId);
-  const chat = createSessionRunShell(
-    sessionId,
-    run,
-    fallbackQuery,
-    Boolean(source?.loaded),
-    agentType
-  );
+  const chat: CHAT.ChatItem = baseChat
+    ? {
+        ...baseChat,
+        tasks: [],
+        thought: "",
+        response: "",
+        conclusion: undefined,
+        timeline: [],
+        multiAgent: {
+          ...(baseChat.multiAgent || {}),
+          tasks: [],
+          plan: undefined,
+          plan_thought: undefined,
+        },
+      }
+    : createSessionRunShell(
+        sessionId,
+        run,
+        fallbackQuery,
+        Boolean(source?.loaded),
+        agentType
+      );
   let explicitConclusion: CHAT.Task | undefined;
   let legacyConclusion: CHAT.Task | undefined;
   if (source) {
@@ -262,13 +334,21 @@ export function buildSessionTimelineChat(input: {
   applyRunMetadata(chat, source?.status || run.status, run);
   const derived = buildConversationTaskData(chat, isClusterMode).currentChat;
   if (source) {
+    // “有 run-final 行”不等于“有终答内容”：空 result 行仍要允许
+    // ledger 摘要 / 派生结论兜底。
+    const hasCanonicalFinal = explicitConclusion !== undefined
+      || hasConclusionContent(chat.conclusion);
     const derivedConclusion = derived.conclusion;
     derived.conclusion = explicitConclusion
-      || (derivedConclusion?.messageType === "task_summary"
+      || (hasConclusionContent(chat.conclusion) ? chat.conclusion : undefined)
+      || (hasCanonicalFinal
         ? undefined
-        : derivedConclusion);
+        : derivedConclusion?.messageType === "task_summary"
+          ? undefined
+          : derivedConclusion)
+      || fallbackConclusion;
   } else {
-    derived.conclusion = legacyConclusion;
+    derived.conclusion = legacyConclusion || fallbackConclusion;
   }
   return derived;
 }
@@ -284,76 +364,25 @@ export function projectChatWithTimelineSource(
   source: SessionRunTimelineSource,
   isClusterMode = false
 ): CHAT.ChatItem {
-  const base: CHAT.ChatItem = {
-    ...chat,
-    tasks: [],
-    thought: "",
-    response: "",
-    conclusion: undefined,
-    timeline: [],
-    multiAgent: {
-      ...(chat.multiAgent || {}),
-      tasks: [],
-      plan: undefined,
-      plan_thought: undefined,
-    },
-  };
-  const explicitConclusion = applyTimelineSourcesToChat(base, {
-    items: source.items,
-    replayFrames: source.replayFrames,
-    allowLegacyResult: isRunFinalStatus(
-      normalizeRunStatus(source.status || chat.metrics?.status)
-    ),
-    settleResultMetadata: false,
-    // 子会话里的事件可能仍带着父会话的 parentToolUseId。读取子会话时必须
-    // 剥离外部父链，否则父卡不存在，事件会被当成 pending 后丢弃。
-    isolatedSession: isSubAgentSessionId(chat.sessionId),
-  });
-  const hasCanonicalFinal =
-    (source.items || []).some(isRunFinalTimelineItem)
-    || (source.replayFrames || []).some(isRunFinalReplayFrame);
-  const sourceStatus = source.status || chat.metrics?.status;
-  applySourceFallbackConclusion(
-    base,
-    {
+  const sourceStatus = source.status || chat.metrics?.status || "";
+  return buildSessionTimelineChat({
+    sessionId: chat.sessionId,
+    run: {
       requestId: chat.requestId || "",
-      status: sourceStatus || "",
-      hasReplay: false,
+      status: sourceStatus,
+      runKind: chat.runKind === "background_wake" ? "background_wake" : undefined,
+      queryPreview: chat.query,
+      hasReplay: true,
+      startedAt: chat.startedAt,
+      finishedAt: chat.finishedAt,
     },
-    sourceStatus,
-    source
-  );
-  const derived = buildConversationTaskData(base, isClusterMode).currentChat;
-  const derivedConclusion = derived.conclusion;
-  const conclusion = hasCanonicalFinal
-    ? explicitConclusion
-    : chat.conclusion
-      || (derivedConclusion?.messageType === "task_summary"
-        ? undefined
-        : derivedConclusion);
-  return {
-    ...chat,
-    tasks: derived.tasks,
-    thought: derived.thought,
-    response: derived.response,
-    // 终答是 run 的最后一个 committed item，可能晚于工具卡和聊天终态。
-    // run-final 尚未到达时保留控制流已经拿到的结论，避免用半条时间线覆盖它。
-    conclusion,
-    timeline: derived.timeline,
-    multiAgent: {
-      ...(chat.multiAgent || {}),
-      ...(derived.multiAgent || {}),
-      plan: derived.multiAgent?.plan,
-      plan_thought: derived.multiAgent?.plan_thought,
-    },
-    metrics: {
-      ...(chat.metrics || {}),
-      ...(source.status ? { status: normalizeRunStatus(source.status) } : {}),
-    },
-    loading: source.status
-      ? normalizeRunStatus(source.status) === "RUNNING"
-      : chat.loading,
-  };
+    source,
+    baseChat: chat,
+    fallbackConclusion: hasConclusionContent(chat.conclusion)
+      ? chat.conclusion
+      : undefined,
+    isClusterMode,
+  });
 }
 
 /**

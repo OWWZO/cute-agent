@@ -17,6 +17,7 @@ import SvgFileRenderer from "./SvgFileRenderer";
 import WordRenderer from "./WordRenderer";
 import SearchListRenderer from "./SearchListRenderer";
 import DeepSearchChapterPanel from "./DeepSearchChapterPanel";
+import DataQueryPanel from "./DataQueryPanel";
 import DocumentFallback from "./DocumentFallback";
 import { PanelItemType } from "./type";
 import { PanelProvider } from ".";
@@ -208,6 +209,12 @@ const ActionPanel: CuteType.FC<ActionPanelProps> = React.memo((props) => {
             <DeepSearchChapterPanel model={panelView.model} />
           </ContentWrapper>
         );
+      case "data-query":
+        return (
+          <ContentWrapper key="data-query">
+            <DataQueryPanel taskItem={panelView.tool} />
+          </ContentWrapper>
+        );
       case "html":
         return (
           <ContentWrapper key="html">
@@ -366,6 +373,7 @@ const ActionPanel: CuteType.FC<ActionPanelProps> = React.memo((props) => {
     panelView.type === "svg" ||
     panelView.type === "media" ||
     panelView.type === "legacy-doc";
+  const isDataQueryPreview = panelView.type === "data-query";
 
   const ref = useRef<HTMLDivElement>(null);
   const shouldAutoFollowRef = useRef(true);
@@ -524,7 +532,11 @@ const ActionPanel: CuteType.FC<ActionPanelProps> = React.memo((props) => {
       <div
         className={cn(
           "w-full",
-          isImmersivePreview ? "overflow-hidden px-1 sm:px-2" : "overflow-auto px-16",
+          isImmersivePreview
+            ? "overflow-hidden px-1 sm:px-2"
+            : isDataQueryPreview
+              ? "overflow-hidden px-0"
+              : "overflow-auto px-16",
           noPadding && "px-0",
           className
         )}
