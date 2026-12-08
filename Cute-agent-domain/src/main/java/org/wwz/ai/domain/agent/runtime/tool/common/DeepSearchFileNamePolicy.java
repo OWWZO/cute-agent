@@ -11,7 +11,7 @@ import org.wwz.ai.domain.agent.runtime.util.StringUtil;
 final class DeepSearchFileNamePolicy {
 
     static final int MAX_REPORT_FILE_NAME_LENGTH = 20;
-    private static final String DEFAULT_REPORT_FILE_NAME = "深度搜索报告.md";
+    static final String DEFAULT_REPORT_FILE_NAME = "深度搜索报告.md";
 
     private DeepSearchFileNamePolicy() {
     }

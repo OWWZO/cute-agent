@@ -58,7 +58,9 @@ public class WebFetchTool implements BaseTool {
 
                 Fetches and extracts content from a URL through the cute-tool Python service, then processes it with a prompt using a secondary model.
                 - Inputs: url (required), prompt (required — what to extract/analyze)
-                - Python handles redirects and HTML body extraction
+                - Python handles redirects, HTML body extraction, JSON-as-text, and a Firecrawl/Jina Reader fallback when an HTML page has no extractable body
+                - A 200 response may still be a JS app shell, login page, cookie wall, or navigation-only content; if the result is empty, suspiciously short, or unrelated to the requested page, do not trust it as the full content
+                - In that case, use Bash in the sandbox to open a browser (or use browser/agent_browser) and read the rendered page; do not repeat the same WebFetch URL
                 - The extracted page content is analyzed only against the provided prompt
                 - Read-only; does not write files
                 """;
@@ -777,7 +779,8 @@ public class WebFetchTool implements BaseTool {
                     "extraction_failed",
                     false,
                     false,
-                    "页面已下载但没有可提取正文；已尝试 Markdown 备用地址。请改用浏览器工具或换信息源。"
+                    "页面已下载但没有可提取正文，可能是 JavaScript 动态渲染。不要重复 WebFetch 同一地址；"
+                            + "请用 Bash 在沙箱内打开浏览器抓取，或改用 browser/agent_browser 工具；仍失败则换信息源。"
             );
         }
 
@@ -805,9 +808,13 @@ public class WebFetchTool implements BaseTool {
                     .toLowerCase(Locale.ROOT);
             return switch (type) {
                 case "pdf" -> "PDF 抓取失败：建议用 Bash 下载到 workspace，再用 pdf_reader 阅读。";
+                case "doc" -> "DOC 抓取失败：建议用 Bash 下载到 workspace，再用 word_reader 阅读。";
                 case "docx" -> "DOCX 抓取失败：建议用 Bash 下载到 workspace，再用 word_reader 阅读。";
+                case "xls" -> "XLS 抓取失败：建议用 Bash 下载到 workspace，转换为 .xlsx 后用 excel_reader 阅读。";
                 case "xlsx" -> "XLSX 抓取失败：建议用 Bash 下载到 workspace，再用 excel_reader 阅读。";
+                case "ppt" -> "PPT 抓取失败：建议用 Bash 下载到 workspace，再转换为 .pptx 后用现有文档解析工具阅读。";
                 case "pptx" -> "PPTX 抓取失败：建议用 Bash 下载到 workspace，再用现有文档解析工具阅读。";
+                case "csv" -> "CSV 抓取失败：建议用 Bash 下载到 workspace，再用 pandas/csv 读取。";
                 default -> "该地址不是 HTML/文本：建议用 Bash 下载到 workspace 后阅读。";
             };
         }

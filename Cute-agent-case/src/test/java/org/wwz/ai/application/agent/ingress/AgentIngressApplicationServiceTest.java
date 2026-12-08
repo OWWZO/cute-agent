@@ -11,6 +11,7 @@ import org.wwz.ai.application.agent.query.IGptQueryApplicationService;
 import org.wwz.ai.application.agent.query.SessionPreferences;
 import org.wwz.ai.application.agent.run.AgentRunInjectApplicationService;
 import org.wwz.ai.domain.agent.runtime.cancel.ActiveAgentRunRegistry;
+import org.wwz.ai.domain.agent.runtime.cancel.RunCancellation;
 import org.wwz.ai.types.agent.exception.AgentConcurrentRunException;
 
 import java.util.Map;
@@ -72,6 +73,27 @@ public class AgentIngressApplicationServiceTest {
         Assert.assertEquals(AgentIngressMode.INJECTED, result.getMode());
         Assert.assertEquals("active-req", result.getActiveRequestId());
         Assert.assertEquals("req-1", result.getClientMessageId());
+    }
+
+    @Test
+    public void newTurnAfterCancelledRunStartsNewRunInsteadOfGuidance() {
+        ActiveAgentRunRegistry.ActiveRun cancelled =
+                activeAgentRunRegistry.begin("active-req", "sess-1", "u1");
+        Assert.assertTrue(cancelled.getCancellation().cancel(RunCancellation.REASON_USER_STOP));
+        Mockito.when(gptQueryApplicationService.submitAgentQuery(Mockito.any()))
+                .thenThrow(new AgentConcurrentRunException("busy", "active-req", "sess-1"))
+                .thenReturn(AgentQuerySubmitResult.builder()
+                        .accepted(true)
+                        .sessionId("sess-1")
+                        .requestId("req-1")
+                        .build());
+
+        AgentIngressResult result = service.submit(newTurnCommand("sess-1", "req-1", 1));
+
+        Assert.assertEquals(AgentIngressStatus.NEW_RUN_ACCEPTED, result.getStatus());
+        Assert.assertEquals(AgentIngressMode.NEW_RUN, result.getMode());
+        Assert.assertTrue(result.isAccepted());
+        Mockito.verifyNoInteractions(injectApplicationService);
     }
 
     @Test(expected = AgentConcurrentRunException.class)

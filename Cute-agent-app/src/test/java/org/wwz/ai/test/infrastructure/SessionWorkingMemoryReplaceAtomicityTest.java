@@ -108,6 +108,17 @@ public class SessionWorkingMemoryReplaceAtomicityTest {
         }
 
         @Override
+        public WorkingMemoryTurn selectLatestReadyTurn(String sessionId, String memoryScope) {
+            return null;
+        }
+
+        @Override
+        public int updateTurnStats(Long id, int messageCount, int tokenEstimate,
+                                   java.time.LocalDateTime finishedAt) {
+            return 0;
+        }
+
+        @Override
         public List<WorkingMemoryTurn> selectReadyBySessionIdAndScope(String sessionId, String memoryScope) {
             return List.of();
         }
@@ -121,6 +132,16 @@ public class SessionWorkingMemoryReplaceAtomicityTest {
     }
 
     private static final class FailingMessageDao implements IWorkingMemoryMessageDao {
+        @Override
+        public Integer selectMaxSeqNo(Long turnId) {
+            return null;
+        }
+
+        @Override
+        public int countByRunId(Long runId) {
+            return 0;
+        }
+
         @Override
         public int batchInsertMessages(List<WorkingMemoryMessage> records) {
             throw new IllegalStateException("simulated message insert failure");

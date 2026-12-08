@@ -9,6 +9,8 @@ import org.wwz.ai.domain.agent.runtime.planmode.PendingPlanApprovalRegistry;
 import org.wwz.ai.types.agent.exception.AgentConcurrentRunException;
 
 import jakarta.annotation.Resource;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
@@ -134,13 +136,14 @@ public class ActiveAgentRunRegistry {
         String sid = StringUtils.trimToNull(sessionId);
         if (sid != null) {
             String existingRequestId = bySessionId.get(sid);
-            if (existingRequestId != null
-                    && !existingRequestId.equals(rid)
-                    && byRequestId.containsKey(existingRequestId)) {
-                throw concurrentRun(sid, existingRequestId, rid);
-            }
             if (existingRequestId != null && !existingRequestId.equals(rid)) {
-                // 索引指向的 run 已结束但映射未清掉，允许新 run 接管。
+                ActiveRun existing = byRequestId.get(existingRequestId);
+                // 已取消的 run 不再占用 session：用户停止后立刻发的新消息必须能开新 run，
+                // 旧 run 的迟到写入由 run 身份（requestId/runId）与终态围栏丢弃。
+                if (existing != null && !existing.getCancellation().isCancelled()) {
+                    throw concurrentRun(sid, existingRequestId, rid);
+                }
+                // 索引指向的 run 已结束或已取消，允许新 run 接管。
                 bySessionId.remove(sid, existingRequestId);
             }
         }
@@ -256,6 +259,41 @@ public class ActiveAgentRunRegistry {
         }
         // detached 后台子 Agent 不随父 stop 级联；父占用释放后子任务继续。
         return true;
+    }
+
+    /**
+     * 同根会话下的活跃 run。用户 stop 是整棵树停止，不能只取消根 requestId。
+     *
+     * <p>子 Agent 的 ActiveRun 在 {@code SubAgentRunner.registerChildRun()} 中
+     * 绑定了自己的子上下文，因此 {@code getRootSessionId()} 能给出树根；
+     * 根 run 自己（context 尚未绑定时）回退到 sessionId。</p>
+     */
+    public List<ActiveRun> findByRootSessionId(String rootSessionId) {
+        String root = StringUtils.trimToNull(rootSessionId);
+        if (root == null) {
+            return List.of();
+        }
+        List<ActiveRun> matched = new ArrayList<>();
+        for (ActiveRun run : byRequestId.values()) {
+            if (StringUtils.equals(root, resolveRootSessionId(run))) {
+                matched.add(run);
+            }
+        }
+        return matched;
+    }
+
+    /** run 所属树根；context 未绑定时按 sessionId 兜底。 */
+    public String resolveRootSessionId(ActiveRun run) {
+        if (run == null) {
+            return null;
+        }
+        AgentContext context = run.getAgentContext();
+        if (context == null) {
+            return run.getSessionId();
+        }
+        return StringUtils.defaultIfBlank(
+                context.getRootSessionId(),
+                StringUtils.defaultIfBlank(context.getSessionId(), run.getSessionId()));
     }
 
     public Optional<ActiveRun> find(String requestId) {

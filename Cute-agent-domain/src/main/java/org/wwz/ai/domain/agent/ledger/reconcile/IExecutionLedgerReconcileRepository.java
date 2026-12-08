@@ -51,6 +51,12 @@ public interface IExecutionLedgerReconcileRepository {
     List<OrphanBackgroundTaskRow> queryOrphanedRunningBackgroundTasks(long startedBeforeMs, int limit);
 
     /**
+     * 窄看门狗：只扫「后台任务已终态、对应 run 仍 RUNNING」的不变式违例。
+     * <p>不做全量启动扫描，避免把正常在跑的 run 误判成孤儿。</p>
+     */
+    List<RunTaskMismatch> queryRunsWithTerminalTask(int limit);
+
+    /**
      * 写 run 终态。返回受影响行数，0 表示已是终态（并发/重复回调），调用方不应再累加会话计数。
      * <p><b>幂等契约：</b>实现必须保留 {@code status = RUNNING}（和/或 {@code finished_at IS NULL}）
      * 守卫，只有真正从运行态迁到终态的那一次更新返回 &gt; 0；无条件 UPDATE 会让重复/并发对账

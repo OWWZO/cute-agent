@@ -72,6 +72,8 @@ public class ToolObservationFormatterTest {
                 Map.of("name", "amount", "type", "decimal")));
         data.put("truncated", Boolean.TRUE);
         data.put("sql", "SELECT city, SUM(amount) FROM sales GROUP BY city");
+        data.put("dataList", List.of(Map.of("city", "北京", "amount", 12)));
+        data.put("previewRows", 1);
 
         String projected = ToolObservationFormatter.format("get_data", data);
 
@@ -81,6 +83,9 @@ public class ToolObservationFormatterTest {
         Assert.assertTrue(projected.contains("amount:decimal"));
         Assert.assertTrue(projected.contains("truncated: true"));
         Assert.assertFalse(projected.contains("\"data\""));
+        Assert.assertFalse(projected.contains("dataList"));
+        Assert.assertFalse(projected.contains("previewRows"));
+        Assert.assertFalse(projected.contains("北京"));
     }
 
     @Test

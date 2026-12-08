@@ -9,6 +9,7 @@ import org.wwz.ai.domain.agent.ledger.entity.LlmInvocation;
 import org.wwz.ai.domain.agent.ledger.entity.ToolInvocation;
 import org.wwz.ai.domain.agent.ledger.reconcile.IExecutionLedgerReconcileRepository;
 import org.wwz.ai.domain.agent.ledger.reconcile.OrphanBackgroundTaskRow;
+import org.wwz.ai.domain.agent.ledger.reconcile.RunTaskMismatch;
 import org.wwz.ai.infrastructure.dao.cute.IBackgroundTaskDao;
 import org.wwz.ai.domain.agent.runtime.tasklist.RuntimeBackgroundTask;
 import org.wwz.ai.infrastructure.dao.cute.IDialogueRunLedgerDao;
@@ -74,6 +75,11 @@ public class ExecutionLedgerReconcileRepository implements IExecutionLedgerRecon
                     .build());
         }
         return result;
+    }
+
+    @Override
+    public List<RunTaskMismatch> queryRunsWithTerminalTask(int limit) {
+        return nullToEmpty(dialogueRunLedgerDao.queryRunsWithTerminalTask(limit));
     }
 
     @Override

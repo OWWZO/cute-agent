@@ -19,6 +19,7 @@ import org.wwz.ai.domain.agent.runtime.agent.ReactFinalAnswerResolver;
 import org.wwz.ai.domain.agent.runtime.artifact.TaskSummaryArtifactProtocol;
 import org.wwz.ai.domain.agent.runtime.artifact.ToolArtifactBinding;
 import org.wwz.ai.domain.agent.runtime.cancel.ActiveAgentRunRegistry;
+import org.wwz.ai.domain.agent.runtime.cancel.CancelReason;
 import org.wwz.ai.domain.agent.runtime.cancel.RunCancellation;
 import org.wwz.ai.domain.agent.runtime.dto.Message;
 import org.wwz.ai.domain.agent.runtime.dto.TaskSummaryResult;
@@ -683,15 +684,20 @@ public class SubAgentRunner {
             }
             // 子 run 终态收口（含取消：/stop 走异常或正常路径都已覆盖）
             try {
+                String errorCode = null;
+                String errorMsg = null;
                 if (childContext.isRunCancelled()) {
                     childRunStatus.set(ExecutionLedgerConstants.STATUS_STOPPED);
+                    CancelReason reason = resolveCancelReason(childContext.getRunCancelReason());
+                    errorCode = reason.errorCode();
+                    errorMsg = reason.message();
                 }
                 ExecutionLedgerRunSupport.finishRun(
                         childContext,
                         childRunStatus.get(),
                         childRunSummary.get(),
-                        null,
-                        null);
+                        errorCode,
+                        errorMsg);
             } catch (Exception ledgerError) {
                 // 子 run 记账失败不得影响子 Agent 结果回传
                 log.warn("{} subagent run finish failed id={}: {}",
@@ -809,6 +815,17 @@ public class SubAgentRunner {
             return runSummary.get();
         }
         return runSummary.get();
+    }
+
+    /**
+     * 子 Agent 的取消原因映射：task_stop 是父 Agent 点的；user_stop 只可能从父链透传下来
+     * （子 Agent 没有自己的用户停止入口），因此记为 PARENT_CANCELLED。
+     */
+    private static CancelReason resolveCancelReason(String cancellationReason) {
+        if (RunCancellation.REASON_TASK_STOP.equals(cancellationReason)) {
+            return CancelReason.TASK_STOP;
+        }
+        return CancelReason.PARENT_CANCELLED;
     }
 
     /**
@@ -1100,19 +1117,22 @@ public class SubAgentRunner {
         String workingMemorySessionId = childContext.getSessionId();
         try {
             List<Message> delta = agent.exportWorkingMemoryDelta();
-            List<Message> toPersist = delta;
-            boolean fullSnapshot = false;
-            if (toPersist == null || toPersist.isEmpty()) {
-                // mid-run compact 后 delta 可能为空：全量兜底，避免 resume 空记忆
-                List<Message> all = agent.getMemory() == null ? null : agent.getMemory().getMessages();
-                if (all == null || all.isEmpty()) {
-                    log.info("{} skip persist sub WM empty memory scope={} agentId={}",
-                            childContext.getRequestId(), childContext.resolveMemoryScope(),
-                            childContext.getSubAgentId());
-                    return false;
-                }
-                toPersist = new ArrayList<>(all);
-                fullSnapshot = true;
+            List<Message> all = agent.getMemory() == null ? null : agent.getMemory().getMessages();
+            if (all == null || all.isEmpty()) {
+                log.info("{} skip persist sub WM empty memory scope={} agentId={}",
+                        childContext.getRequestId(), childContext.resolveMemoryScope(),
+                        childContext.getSubAgentId());
+                return false;
+            }
+            if (delta == null || delta.isEmpty()) {
+                // 每个 step 已在边界增量落库（compact 也会自行替换投影），
+                // 结束时不再整轮重写，避免把增量 turn 反复作废。
+                childContext.setWorkingMemoryMessages(new ArrayList<>(all));
+                settleConsumedInboxItems(childContext);
+                log.info("{} sub working memory already persisted scope={} msgs={} requestId={}",
+                        childContext.getRequestId(), childContext.resolveMemoryScope(), all.size(),
+                        memoryTurnRequestId(childContext));
+                return true;
             }
             Long runId = childContext.getAgentRunState() == null
                     ? null
@@ -1121,31 +1141,21 @@ public class SubAgentRunner {
             String entry = "sub_" + StringUtils.defaultIfBlank(
                     definition == null ? null : definition.getAgentType(), "agent");
             String scope = childContext.resolveMemoryScope();
-            if (fullSnapshot) {
-                sessionWorkingMemoryService.replaceReadyProjection(
-                        workingMemorySessionId,
-                        scope,
-                        memoryRequestId,
-                        toPersist);
-                log.info("{} persisted sub working memory scope={} msgs={} fullSnapshot=true "
-                                + "requestId={} persistOk=true",
-                        childContext.getRequestId(), scope, toPersist.size(), memoryRequestId);
-            } else {
-                boolean persisted = sessionWorkingMemoryService.persistTurn(
-                        workingMemorySessionId,
-                        scope,
-                        memoryRequestId,
-                        runId,
-                        entry,
-                        toPersist);
-                if (!persisted) {
-                    releaseInboxClaims(childContext);
-                    return false;
-                }
-                log.info("{} persisted sub working memory scope={} msgs={} fullSnapshot=false "
-                                + "requestId={} persistOk=true",
-                        childContext.getRequestId(), scope, toPersist.size(), memoryRequestId);
+            boolean persisted = sessionWorkingMemoryService.appendTurnMessages(
+                    workingMemorySessionId,
+                    scope,
+                    memoryRequestId,
+                    runId,
+                    entry,
+                    delta);
+            if (!persisted) {
+                releaseInboxClaims(childContext);
+                return false;
             }
+            log.info("{} persisted sub working memory scope={} msgs={} requestId={} persistOk=true",
+                    childContext.getRequestId(), scope, delta.size(), memoryRequestId);
+            // 推进已落库前缀：同一 run 内多次调用（收尾轮）只追加新增消息，不重复写。
+            childContext.setWorkingMemoryMessages(new ArrayList<>(all));
             settleConsumedInboxItems(childContext);
             return true;
         } catch (Exception e) {

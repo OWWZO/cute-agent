@@ -221,6 +221,12 @@ public class AgentContext {
     String basePrompt;
 
     /**
+     * 本轮上传附件清单，仅用于在用户 query 前注入一条模型可见消息。
+     * 由 Prepare 在附件物化后写入，不进入用户 query 或 system prompt。
+     */
+    String turnFileContext;
+
+    /**
      * 装配阶段确定的最终 system 提示词。
      *
      * <p>工具池绑定后才能按实际能力组装，因此该字段由 Prepare 在创建 Agent 前写入。
@@ -500,6 +506,11 @@ public class AgentContext {
     /** 工具装配期懒解析工作区根（resolveAndEnsureRoot 依赖 sessionId）。 */
     public void setWorkspaceRoot(String workspaceRoot) {
         this.workspaceRoot = workspaceRoot;
+    }
+
+    /** Prepare 在附件物化后写入本轮附件清单（无附件时为 null）。 */
+    public void setTurnFileContext(String turnFileContext) {
+        this.turnFileContext = turnFileContext;
     }
 
     /** Prepare 在工具池绑定后写入最终 system 提示词；Agent 构造时只读取一次。 */

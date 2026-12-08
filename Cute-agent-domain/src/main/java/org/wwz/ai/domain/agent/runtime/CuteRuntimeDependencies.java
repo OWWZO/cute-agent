@@ -18,6 +18,7 @@ import org.wwz.ai.domain.agent.adapter.port.SubAgentSessionStreamPort;
 import org.wwz.ai.domain.agent.adapter.port.WorkspaceFileUiEventPort;
 import org.wwz.ai.domain.agent.runtime.llm.LLMSettings;
 import org.wwz.ai.domain.agent.runtime.cancel.ActiveAgentRunRegistry;
+import org.wwz.ai.domain.agent.runtime.cancel.RunCanceller;
 import org.wwz.ai.domain.agent.runtime.inbox.SessionInboxPort;
 import org.wwz.ai.domain.agent.runtime.planmode.PlanArtifactStore;
 import org.wwz.ai.domain.agent.rag.DataAgentQueryService;
@@ -27,6 +28,7 @@ import org.wwz.ai.domain.agent.runtime.tool.codemode.CodeModeExecutorPort;
 import org.wwz.ai.domain.agent.runtime.tool.mcp.port.McpToolExecutor;
 import org.wwz.ai.domain.agent.runtime.tasklist.TasklistPersistencePort;
 import org.wwz.ai.domain.agent.memory.SessionContextCompactionService;
+import org.wwz.ai.domain.agent.memory.SessionWorkingMemoryService;
 import org.wwz.ai.domain.agent.memory.ltm.BackgroundReviewService;
 import org.wwz.ai.domain.agent.memory.ltm.CuratedMemoryStore;
 import org.wwz.ai.domain.agent.memory.ltm.LtmManager;
@@ -114,6 +116,16 @@ public class CuteRuntimeDependencies {
 
     /** 可选：跨轮/中途工作记忆压缩 */
     SessionContextCompactionService sessionContextCompactionService;
+
+    /** 可选：工作记忆增量投影（每个 step 追加一次） */
+    SessionWorkingMemoryService sessionWorkingMemoryService;
+
+    /** 工作记忆增量投影开关；关闭后回退为 run 结束时一次性快照。 */
+    @Builder.Default
+    boolean incrementalWorkingMemoryEnabled = true;
+
+    /** 可选：统一停止入口（用户 stop / TaskStop 共用） */
+    RunCanceller runCanceller;
 
     /** 可选：长期记忆编排（策展 + 深度 Provider） */
     LtmManager ltmManager;
@@ -307,6 +319,14 @@ public class CuteRuntimeDependencies {
 
     public SessionContextCompactionService getOptionalSessionContextCompactionService() {
         return sessionContextCompactionService;
+    }
+
+    public SessionWorkingMemoryService getOptionalSessionWorkingMemoryService() {
+        return sessionWorkingMemoryService;
+    }
+
+    public RunCanceller getOptionalRunCanceller() {
+        return runCanceller;
     }
 
     public LtmManager getOptionalLtmManager() {

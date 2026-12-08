@@ -22,6 +22,20 @@ public interface IWorkingMemoryTurnDao {
                                                                      @Param("memoryScope") String memoryScope);
 
     /**
+     * 查询指定会话与作用域内 {@code turn_seq} 最大的 READY turn（增量追加的落点）。
+     */
+    WorkingMemoryTurn selectLatestReadyTurn(@Param("sessionId") String sessionId,
+                                            @Param("memoryScope") String memoryScope);
+
+    /**
+     * 增量写入后刷新 turn 统计；{@code GREATEST} 保证重试不会把计数改小。
+     */
+    int updateTurnStats(@Param("id") Long id,
+                        @Param("messageCount") int messageCount,
+                        @Param("tokenEstimate") int tokenEstimate,
+                        @Param("finishedAt") java.time.LocalDateTime finishedAt);
+
+    /**
      * 将指定 scope 内全部 READY turns 标为 INVALID（压缩后投影替换）。
      */
     int markReadyInvalidBySessionIdAndScope(@Param("sessionId") String sessionId,

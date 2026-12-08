@@ -136,6 +136,7 @@ public class BackgroundTaskNotificationTest {
         List<Message> hydrated = projector.hydrate(rows);
         Assert.assertEquals(1, hydrated.size());
         Assert.assertTrue(Boolean.TRUE.equals(hydrated.get(0).getModelOnly()));
+        Assert.assertEquals("background_notification", hydrated.get(0).getModelOnlyKind());
     }
 
     private static TaskNotification notification(String taskId) {

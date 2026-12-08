@@ -85,14 +85,18 @@ public class DeepSearchTool implements BaseTool {
         Map<String, Object> reportFileNameParam = new HashMap<>();
         reportFileNameParam.put("type", "string");
         reportFileNameParam.put("maxLength", DeepSearchFileNamePolicy.MAX_REPORT_FILE_NAME_LENGTH);
-        reportFileNameParam.put("description", "最终研究报告文件名称，必填且不超过20个字符（含扩展名），例如：新能源汽车行业报告.md");
+        reportFileNameParam.put("default", DeepSearchFileNamePolicy.DEFAULT_REPORT_FILE_NAME);
+        reportFileNameParam.put(
+                "description",
+                "最终研究报告文件名称，可选，默认" + DeepSearchFileNamePolicy.DEFAULT_REPORT_FILE_NAME
+                        + "，且不超过20个字符（含扩展名），例如：新能源汽车行业报告.md");
         Map<String, Object> parameters = new HashMap<>();
         parameters.put("type", "object");
         Map<String, Object> properties = new HashMap<>();
         properties.put("query", taskParam);
         properties.put("reportFileName", reportFileNameParam);
         parameters.put("properties", properties);
-        parameters.put("required", List.of("query", "reportFileName"));
+        parameters.put("required", List.of("query"));
         return parameters;
     }
 
@@ -109,7 +113,7 @@ public class DeepSearchTool implements BaseTool {
             String requestedReportFileName = params.get("reportFileName") == null
                     ? null
                     : String.valueOf(params.get("reportFileName"));
-            // Schema 用于约束模型；入口仍做最终归一化，避免模型偶尔漏传或生成过长名称导致整次搜索失败。
+            // 文件名是可选参数；入口仍做最终归一化，避免模型生成过长名称导致整次搜索失败。
             String reportFileName = DeepSearchFileNamePolicy.resolveReportFileName(requestedReportFileName);
             CuteConfig cuteConfig = ctx.requireRuntimeDependencies().requireCuteConfig();
             Map<String, Object> srcConfig = new HashMap<>();

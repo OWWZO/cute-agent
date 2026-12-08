@@ -27,6 +27,7 @@ import org.wwz.ai.domain.agent.runtime.tasklist.TasklistPersistencePort;
 import org.wwz.ai.domain.agent.runtime.tool.factory.AgentToolCollectionFactory;
 import org.wwz.ai.domain.agent.runtime.tool.common.openui.OpenUiCatalogLoadStateStore;
 import org.wwz.ai.domain.agent.runtime.tool.state.SkillViewLoadStateStore;
+import org.wwz.ai.domain.agent.runtime.tool.workspace.SessionFileContextFormatter;
 import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceService;
 import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceSessionFileMaterializer;
 import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceReadStateStore;
@@ -413,7 +414,8 @@ public class PrepareAgentContextAssembly {
         try {
             // 文件物化是 best-effort：文件服务异常不应阻止纯文本请求继续执行，工具后续仍可
             // 通过稳定引用或显式错误信息决定是否使用该文件。
-            workspaceSessionFileMaterializer.materialize(agentContext, sessionFiles);
+            var materialized = workspaceSessionFileMaterializer.materialize(agentContext, sessionFiles);
+            agentContext.setTurnFileContext(SessionFileContextFormatter.format(materialized));
         } catch (Exception e) {
             log.warn("materialize session files failed, requestId={}", agentContext == null ? null : agentContext.getRequestId(), e);
         }

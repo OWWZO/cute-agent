@@ -13,6 +13,18 @@ public interface IWorkingMemoryMessageDao {
 
     int batchInsertMessages(@Param("records") List<WorkingMemoryMessage> records);
 
+    /**
+     * 指定 turn 内已落库的最大 seq_no；空 turn 返回 null。
+     * 增量追加用它计算下一段的起始 seq，避免依赖可能滞后的 message_count。
+     */
+    Integer selectMaxSeqNo(@Param("turnId") Long turnId);
+
+    /**
+     * 该 run 是否已经写入过任何投影行。停止结算用它判断是否需要从账本重放：
+     * 增量写成功过（&gt;0）就跳过重放，避免重复。
+     */
+    int countByRunId(@Param("runId") Long runId);
+
     List<WorkingMemoryMessage> selectBySessionIdOrdered(@Param("sessionId") String sessionId);
 
     List<WorkingMemoryMessage> selectByTurnIds(@Param("turnIds") List<Long> turnIds);

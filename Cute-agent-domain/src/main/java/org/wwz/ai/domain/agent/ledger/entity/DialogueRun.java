@@ -39,6 +39,9 @@ public class DialogueRun {
     /** 入口执行链 react / plan_solve */
     private String entryAgent;
 
+    /** 写入该 run 的进程启动标识（看门狗区分本进程漏结算 / 跨重启孤儿） */
+    private String bootId;
+
     /** run 触发来源：background_task / user_inbox / NULL */
     private String triggerSource;
 

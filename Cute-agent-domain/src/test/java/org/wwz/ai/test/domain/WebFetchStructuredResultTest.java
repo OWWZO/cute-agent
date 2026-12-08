@@ -32,6 +32,16 @@ public class WebFetchStructuredResultTest {
     }
 
     @Test
+    public void descriptionWarnsAboutDynamicPageShellAndBrowserFallback() {
+        String description = new WebFetchTool().getDescription();
+
+        Assert.assertTrue(description.contains("200"));
+        Assert.assertTrue(description.contains("JS"));
+        Assert.assertTrue(description.contains("Bash"));
+        Assert.assertTrue(description.contains("browser"));
+    }
+
+    @Test
     public void secondFetchOfSameUrlUsesCachedPage() {
         AtomicInteger calls = new AtomicInteger();
         WebFetchTool tool = new WebFetchTool();
@@ -225,6 +235,8 @@ public class WebFetchStructuredResultTest {
         Assert.assertEquals("trafilatura", result.data.get("extractor"));
         Assert.assertEquals(0, result.data.get("extractorChars"));
         Assert.assertTrue(result.data.containsKey("markdownAlternate"));
+        Assert.assertTrue(String.valueOf(result.data.get("hint")).contains("Bash"));
+        Assert.assertTrue(String.valueOf(result.data.get("hint")).contains("browser"));
     }
 
     @Test

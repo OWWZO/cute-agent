@@ -178,6 +178,12 @@ public class SubAgentSessionPortRaceTest {
         }
 
         @Override
+        public int updateLlmInvocationReconcileFinish(
+                org.wwz.ai.domain.agent.ledger.entity.LlmInvocation invocation) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
         public void insertToolInvocation(org.wwz.ai.domain.agent.ledger.entity.ToolInvocation invocation) {
             throw new UnsupportedOperationException();
         }

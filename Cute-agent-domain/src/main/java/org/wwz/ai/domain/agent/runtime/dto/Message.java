@@ -34,6 +34,10 @@ import java.util.List;
 @NoArgsConstructor // Lombok注解：生成无参构造方法
 @AllArgsConstructor // Lombok注解：生成全参构造方法
 public class Message {
+
+    public static final String MODEL_ONLY_KIND_BACKGROUND_NOTIFICATION = "background_notification";
+    public static final String MODEL_ONLY_KIND_FILE_CONTEXT = "file_context";
+
     /**
      * 消息角色（核心标识）
      * 枚举值（RoleType）：
@@ -50,9 +54,14 @@ public class Message {
 
     /**
      * 仅模型可见：随工作记忆持久化、参与下一轮 hydrate，但不进入用户可见 transcript，
-     * 也不被 LTM / session_search 采集。后台任务完成通知使用。
+     * 也不被 LTM / session_search 采集。后台任务完成通知、附件清单等使用。
      */
     private Boolean modelOnly;
+
+    /**
+     * 仅模型可见消息的分类；为空时按后台任务通知处理，兼容历史 working_memory 行。
+     */
+    private String modelOnlyKind;
 
     /**
      * 消息文本内容
@@ -117,6 +126,7 @@ public class Message {
                 .role(src.getRole())
                 .originMessageKey(src.getOriginMessageKey())
                 .modelOnly(src.getModelOnly())
+                .modelOnlyKind(src.getModelOnlyKind())
                 .content(src.getContent())
                 .reasoningContent(src.getReasoningContent())
                 .base64Image(src.getBase64Image())
@@ -155,10 +165,16 @@ public class Message {
      */
     /** 仅模型可见的 USER 消息（后台任务完成通知）。 */
     public static Message modelOnlyUserMessage(String content) {
+        return modelOnlyUserMessage(content, MODEL_ONLY_KIND_BACKGROUND_NOTIFICATION);
+    }
+
+    /** 仅模型可见的 USER 消息，按用途写入稳定分类。 */
+    public static Message modelOnlyUserMessage(String content, String kind) {
         return Message.builder()
                 .role(RoleType.USER)
                 .content(content)
                 .modelOnly(true)
+                .modelOnlyKind(kind)
                 .build();
     }
 

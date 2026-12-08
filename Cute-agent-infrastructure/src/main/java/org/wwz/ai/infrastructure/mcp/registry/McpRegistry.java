@@ -1229,7 +1229,7 @@ public class McpRegistry implements McpToolExecutor, McpPromptCatalog {
                 cursor = listResult.nextCursor();
             } while (StringUtils.isNotBlank(cursor));
         } catch (Exception e) {
-            log.warn("MCP resources/list 失败（已忽略）: mcpId={}, reason={}",
+            log.debug("MCP resources/list 失败（已忽略）: mcpId={}, reason={}",
                     runtime.getDescriptor() != null ? runtime.getDescriptor().getMcpId() : "unknown",
                     e.getMessage());
         } finally {

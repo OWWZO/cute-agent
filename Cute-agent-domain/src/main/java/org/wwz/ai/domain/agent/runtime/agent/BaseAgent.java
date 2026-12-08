@@ -6,6 +6,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.wwz.ai.domain.agent.memory.ltm.LtmMemoryGuard;
 import org.wwz.ai.domain.agent.memory.ltm.LtmPromptGuidance;
+import org.wwz.ai.domain.agent.memory.SessionWorkingMemoryService;
 import org.wwz.ai.domain.agent.runtime.stream.ToolResultStreamPayload;
 import org.wwz.ai.domain.agent.runtime.artifact.ToolArtifactFormatter;
 import org.wwz.ai.domain.agent.runtime.budget.RunBudget;
@@ -292,6 +293,7 @@ public abstract class BaseAgent {
             }
             seedSessionContextMessages();
         }
+        appendTurnFileContextMessage();
         if (query != null && !query.isEmpty()) {
             String userContent = query;
             // 深度记忆 prefetch 挂在 user 侧围栏；skip_memory 不注入
@@ -352,6 +354,9 @@ public abstract class BaseAgent {
                 }
                 log.info("{} {} Executing step {}/{}", context.getRequestId(), getName(), currentStep, maxSteps);
                 results.add(step());
+                // 每个 step 结束立刻把新增消息追加到工作记忆：中途被停止时只丢最后半步，
+                // 而不是整轮失忆。失败只告警，run 结束时的幂等 append 会兜底。
+                persistStepWorkingMemory();
             }
 
             if (currentStep >= maxSteps && !state.isTerminal()) {
@@ -777,6 +782,24 @@ public abstract class BaseAgent {
         }
     }
 
+    /**
+     * 本轮上传附件清单只进入模型消息链，位于用户 query 之前。
+     * 必须在 working memory 替换 / session_env 初始化之后调用，否则会被历史替换掉。
+     */
+    protected void appendTurnFileContextMessage() {
+        if (context == null || memory == null) {
+            return;
+        }
+        String fileContext = StringUtils.trimToNull(context.getTurnFileContext());
+        if (fileContext == null) {
+            return;
+        }
+        memory.addMessage(Message.modelOnlyUserMessage(
+                fileContext,
+                Message.MODEL_ONLY_KIND_FILE_CONTEXT
+        ));
+    }
+
 
 
 
@@ -981,6 +1004,54 @@ public abstract class BaseAgent {
         }
         // 持久化只写本轮新增后缀，避免把跨轮前缀重复写入 working_memory 投影表。
         return new ArrayList<>(all.subList(preloadSize, all.size()));
+    }
+
+    /**
+     * 步进边界的工作记忆增量落库。
+     * <p>成功后把 {@code context.workingMemoryMessages} 推进到当前位置，
+     * 下一 step 的 delta 只包含新增消息；失败不阻断 ReAct 循环。</p>
+     */
+    protected void persistStepWorkingMemory() {
+        if (context == null || memory == null) {
+            return;
+        }
+        if (StringUtils.isAnyBlank(context.getSessionId(), context.getRequestId())) {
+            return;
+        }
+        if (LtmMemoryGuard.isSideEffectsDisabled(context)) {
+            return;
+        }
+        if (context.getRuntimeDependencies() == null) {
+            return;
+        }
+        if (!context.getRuntimeDependencies().isIncrementalWorkingMemoryEnabled()) {
+            return;
+        }
+        SessionWorkingMemoryService workingMemory =
+                context.getRuntimeDependencies().getOptionalSessionWorkingMemoryService();
+        if (workingMemory == null) {
+            return;
+        }
+        List<Message> delta = exportWorkingMemoryDelta();
+        if (delta.isEmpty()) {
+            return;
+        }
+        Long runId = context.getAgentRunState() == null
+                ? null
+                : context.getAgentRunState().getRunId();
+        boolean appended = workingMemory.appendTurnMessages(
+                context.getSessionId(),
+                context.resolveMemoryScope(),
+                context.getRequestId(),
+                runId,
+                getName(),
+                delta);
+        if (!appended) {
+            log.warn("{} {} step working memory append failed step={}",
+                    context.getRequestId(), getName(), currentStep);
+            return;
+        }
+        context.setWorkingMemoryMessages(new ArrayList<>(memory.getMessages()));
     }
 
     /**

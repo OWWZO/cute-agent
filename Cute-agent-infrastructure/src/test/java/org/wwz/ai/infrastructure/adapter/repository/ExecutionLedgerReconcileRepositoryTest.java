@@ -47,6 +47,11 @@ public class ExecutionLedgerReconcileRepositoryTest {
             }
 
             @Override
+            public int deleteBySessionAndTaskId(String sessionId, String taskId) {
+                return 0;
+            }
+
+            @Override
             public List<BackgroundTaskPO> selectOrphanedRunning(long startedBeforeMs, int limit) {
                 return rows;
             }

@@ -156,6 +156,11 @@ public class ExecutionLedgerWriteRepository implements IExecutionLedgerWriteRepo
     }
 
     @Override
+    public int updateLlmInvocationReconcileFinish(LlmInvocation invocation) {
+        return llmInvocationLedgerDao.updateLlmInvocationReconcileFinish(invocation);
+    }
+
+    @Override
     public void insertToolInvocation(ToolInvocation invocation) {
         toolInvocationLedgerDao.insertToolInvocation(invocation);
     }

@@ -25,6 +25,7 @@ public class MessageCopyOfTest {
                 .role(RoleType.ASSISTANT)
                 .originMessageKey("origin-1")
                 .modelOnly(true)
+                .modelOnlyKind(Message.MODEL_ONLY_KIND_FILE_CONTEXT)
                 .content("answer")
                 .reasoningContent("reasoning")
                 .base64Image("data:image/png;base64,AAA")
@@ -37,6 +38,7 @@ public class MessageCopyOfTest {
         Assert.assertEquals(source.getRole(), copy.getRole());
         Assert.assertEquals(source.getOriginMessageKey(), copy.getOriginMessageKey());
         Assert.assertEquals(source.getModelOnly(), copy.getModelOnly());
+        Assert.assertEquals(source.getModelOnlyKind(), copy.getModelOnlyKind());
         Assert.assertEquals(source.getContent(), copy.getContent());
         Assert.assertEquals(source.getReasoningContent(), copy.getReasoningContent());
         Assert.assertEquals(source.getBase64Image(), copy.getBase64Image());
@@ -51,6 +53,7 @@ public class MessageCopyOfTest {
                 .role(RoleType.USER)
                 .originMessageKey("origin-tail")
                 .modelOnly(true)
+                .modelOnlyKind(Message.MODEL_ONLY_KIND_BACKGROUND_NOTIFICATION)
                 .content("后台通知")
                 .reasoningContent("模型推理")
                 .base64Image("data:image/png;base64,BBB")
@@ -61,6 +64,7 @@ public class MessageCopyOfTest {
         Message merged = compactor.mergeHandoffIntoTail(List.of(tail), wrapped).get(0);
 
         Assert.assertTrue(Boolean.TRUE.equals(merged.getModelOnly()));
+        Assert.assertEquals("background_notification", merged.getModelOnlyKind());
         Assert.assertEquals("模型推理", merged.getReasoningContent());
         Assert.assertEquals("origin-tail", merged.getOriginMessageKey());
         Assert.assertEquals("data:image/png;base64,BBB", merged.getBase64Image());

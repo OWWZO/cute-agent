@@ -628,14 +628,13 @@ public class RuntimeBackgroundTaskRegistry {
             task.setEndedAtMs(System.currentTimeMillis());
             releaseTreeSlotLocked(task);
         }
-        // 取消钩子/中断 Future 可能是阻塞动作，放到锁外执行。
+        // 取消钩子可能是阻塞动作，放到锁外执行。
         if (task.getCancellation() != null) {
             task.getCancellation().cancel(RunCancellation.REASON_TASK_STOP);
         }
-        Future<?> future = task.getFuture();
-        if (future != null) {
-            future.cancel(true);
-        }
+        // 不中断 Agent 逻辑线程：取消信号 + 资源中止钩子负责唤醒它，
+        // 终态由结算方写。future.cancel(true) 会打断收尾的 JDBC 写入，
+        // 这正是 run 永久停在 RUNNING 的根因。
         persist(task);
         notifyTask(task);
         return Optional.of(task);

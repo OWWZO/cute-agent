@@ -4,6 +4,7 @@ import org.junit.Assert;
 import org.junit.Test;
 import org.wwz.ai.domain.agent.runtime.tool.ToolResultPayload;
 
+import java.util.List;
 import java.util.Map;
 
 public class ToolExecutionTruthfulnessTest {
@@ -123,6 +124,74 @@ public class ToolExecutionTruthfulnessTest {
         assertFailed(Map.of("ok", Boolean.TRUE, "body", Map.of("ok", Boolean.FALSE, "status", 403)));
     }
 
+    @Test
+    public void webSearchHitContainingHttp403IsNotAFailure() {
+        assertSearchNotFailed(Map.of(
+                "tool", "web_search",
+                "ok", Boolean.TRUE,
+                "query", "http status",
+                "hits", List.of(Map.of(
+                        "title", "HTTP 403 Forbidden",
+                        "url", "https://example.com/403",
+                        "snippet", "This page explains HTTP/1.1 403 responses."
+                ))
+        ));
+    }
+
+    @Test
+    public void webSearchNestedOkFalseContentIsNotAFailure() {
+        assertSearchNotFailed(Map.of(
+                "tool", "web_search",
+                "ok", Boolean.TRUE,
+                "hits", List.of(Map.of(
+                        "title", "JSON example",
+                        "snippet", "{\"ok\":false}"
+                ))
+        ));
+    }
+
+    @Test
+    public void webSearchTopLevel403StillFails() {
+        ToolResultPayload normalized = ToolExecutionPipeline.normalizeToolResultPayload(
+                null,
+                "WebSearch",
+                ToolResultPayload.fromData(Map.of("tool", "web_search", "status", 403))
+        );
+
+        Assert.assertEquals(Boolean.TRUE, normalized.getFailed());
+        Assert.assertTrue(normalized.getErrorMsg().contains("HTTP 403"));
+    }
+
+    @Test
+    public void bashFailureSummaryIncludesStderr() {
+        Map<String, Object> data = Map.of(
+                "ok", Boolean.FALSE,
+                "stderr", "Traceback (most recent call last):\n"
+                        + "  File \"/home/user/workspace/run.py\", line 1\n"
+                        + "IndentationError: unexpected indent"
+        );
+
+        ToolResultPayload normalized = ToolExecutionPipeline.normalizeToolResultPayload(
+                null, "bash", ToolResultPayload.fromData(data));
+
+        Assert.assertEquals(Boolean.TRUE, normalized.getFailed());
+        Assert.assertTrue(normalized.getErrorMsg().contains("IndentationError"));
+    }
+
+    @Test
+    public void tmpFileNotFoundFailureAddsPersistenceHint() {
+        Map<String, Object> data = Map.of(
+                "ok", Boolean.FALSE,
+                "stderr", "FileNotFoundError: [Errno 2] No such file or directory: '/tmp/report.txt'"
+        );
+
+        ToolResultPayload normalized = ToolExecutionPipeline.normalizeToolResultPayload(
+                null, "bash", ToolResultPayload.fromData(data));
+
+        Assert.assertTrue(normalized.getErrorMsg().contains("FileNotFoundError"));
+        Assert.assertTrue(normalized.getErrorMsg().contains("/home/user/workspace"));
+    }
+
     private static void assertFailed(Map<String, Object> data) {
         ToolResultPayload normalized = ToolExecutionPipeline.normalizeToolResultPayload(
                 null, "tool", ToolResultPayload.fromData(data));
@@ -146,6 +215,12 @@ public class ToolExecutionTruthfulnessTest {
     private static void assertNotFailedRaw(String raw) {
         ToolResultPayload normalized = ToolExecutionPipeline.normalizeToolResultPayload(
                 null, "tool", ToolResultPayload.fromData(raw));
+        Assert.assertNotEquals(Boolean.TRUE, normalized.getFailed());
+    }
+
+    private static void assertSearchNotFailed(Map<String, Object> data) {
+        ToolResultPayload normalized = ToolExecutionPipeline.normalizeToolResultPayload(
+                null, "WebSearch", ToolResultPayload.fromData(data));
         Assert.assertNotEquals(Boolean.TRUE, normalized.getFailed());
     }
 }

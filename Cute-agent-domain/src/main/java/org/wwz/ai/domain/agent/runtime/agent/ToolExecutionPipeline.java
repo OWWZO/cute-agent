@@ -13,6 +13,7 @@ import org.wwz.ai.domain.agent.runtime.tool.ToolObservationFormatter;
 import org.wwz.ai.domain.agent.runtime.tool.ToolObservationSerializer;
 import org.wwz.ai.domain.agent.runtime.tool.ToolResultPayload;
 import org.wwz.ai.domain.agent.runtime.tool.canvas.CanvasPublishArgSalvage;
+import org.wwz.ai.domain.agent.runtime.tool.common.WebSearchTool;
 import org.wwz.ai.domain.agent.runtime.askuser.UserInputRequiredException;
 import org.wwz.ai.domain.agent.runtime.desktopcontrol.DesktopControlRequiredException;
 import org.wwz.ai.domain.agent.runtime.planmode.PlanApprovalRequiredException;
@@ -564,7 +565,7 @@ final class ToolExecutionPipeline {
     static ToolResultPayload normalizeToolResultPayload(AgentContext context, String toolName, Object rawResult) {
         if (rawResult instanceof ToolResultPayload payload) {
             boolean failed = Boolean.TRUE.equals(payload.getFailed());
-            String failure = failed ? null : toolFailureSignal(payload.getLlmData(), payload.getToolResult());
+            String failure = failed ? null : toolFailureSignal(toolName, payload.getLlmData(), payload.getToolResult());
             if (failure != null) {
                 failed = true;
             }
@@ -604,7 +605,7 @@ final class ToolExecutionPipeline {
                     .build();
         }
         if (rawResult instanceof String textResult) {
-            String failure = toolFailureSignal(textResult, textResult);
+            String failure = toolFailureSignal(toolName, textResult, textResult);
             return ToolResultPayload.builder()
                     .toolResult(textResult)
                     .llmObservation(ToolObservationBudget.apply(
@@ -615,7 +616,7 @@ final class ToolExecutionPipeline {
                     .build();
         }
         String serialized = ToolObservationSerializer.serializeSuccess(rawResult);
-        String failure = toolFailureSignal(rawResult, serialized);
+        String failure = toolFailureSignal(toolName, rawResult, serialized);
         return ToolResultPayload.builder()
                 .toolResult(serialized)
                 .llmObservation(ToolObservationBudget.apply(context, toolName, serialized))
@@ -627,13 +628,50 @@ final class ToolExecutionPipeline {
 
     /** 正文已经承认失败时，status=SUCCESS 不能继续把工具洗白。 */
     static String toolFailureSignal(Object data, String rawText) {
+        return toolFailureSignal(null, data, rawText);
+    }
+
+    static String toolFailureSignal(String toolName, Object data, String rawText) {
+        if (isWebSearchTool(toolName)) {
+            return webSearchFailureSignal(data, rawText);
+        }
         return toolFailureSignal(data, rawText, true);
+    }
+
+    /**
+     * WebSearch 的 hits 是搜索结果内容，不是本次调用状态。
+     * 只检查顶层 ok/status 和明确错误字段，避免命中标题/摘要里的 HTTP 403 被误判为工具失败。
+     */
+    private static String webSearchFailureSignal(Object data, String rawText) {
+        if (!(data instanceof Map<?, ?> map)) {
+            String text = data == null ? rawText : String.valueOf(data);
+            return StringUtils.startsWith(text, "MCP_COOLDOWN:") ? text : null;
+        }
+        if (Boolean.FALSE.equals(map.get("ok"))) {
+            return failureSummary(map, "tool result ok=false");
+        }
+        if (is403Status(map.get("status"))) {
+            return "tool result reports HTTP 403";
+        }
+        for (String key : List.of("error", "errorMsg", "error_message")) {
+            Object value = map.get(key);
+            if (StringUtils.isBlank(value == null ? null : String.valueOf(value))) {
+                continue;
+            }
+            String signal = toolFailureSignal(value, null, false);
+            return signal != null ? signal : "tool result reports: " + summarizeFailureDetail(value);
+        }
+        return null;
+    }
+
+    private static boolean isWebSearchTool(String toolName) {
+        return StringUtils.equalsAnyIgnoreCase(toolName, WebSearchTool.TOOL_NAME, "web_search");
     }
 
     private static String toolFailureSignal(Object data, String rawText, boolean topLevel) {
         if (data instanceof Map<?, ?> map) {
             if (Boolean.FALSE.equals(map.get("ok"))) {
-                return "tool result ok=false";
+                return failureSummary(map, "tool result ok=false");
             }
             // 只有最外层的 status 才代表本次调用；抓网页/搜索返回体里的 status:403
             // 是被抓到的数据，不能当成工具失败。
@@ -663,7 +701,7 @@ final class ToolExecutionPipeline {
         }
         String lower = text.toLowerCase(Locale.ROOT);
         if (lower.contains("\"ok\":false") || lower.contains("'ok':false")) {
-            return "tool result ok=false";
+            return "tool result ok=false: " + summarizeFailureDetail(text);
         }
         if (text.startsWith("MCP_COOLDOWN:")) {
             return text;
@@ -681,6 +719,36 @@ final class ToolExecutionPipeline {
         return null;
     }
 
+    private static String failureSummary(Map<?, ?> map, String fallback) {
+        for (String key : List.of("error", "errorMsg", "message", "stderr")) {
+            Object value = map.get(key);
+            if (StringUtils.isNotBlank(value == null ? null : String.valueOf(value))) {
+                String summary = summarizeFailureDetail(value);
+                String detail = fallback + ": " + summary;
+                return looksLikeTmpFileNotFound(summary) ? detail + TMP_FILE_PERSISTENCE_HINT : detail;
+            }
+        }
+        return fallback;
+    }
+
+    private static String summarizeFailureDetail(Object value) {
+        String text = StringUtils.trimToEmpty(value == null ? null : String.valueOf(value))
+                .replaceAll("\\s+", " ");
+        if (text.length() <= FAILURE_DETAIL_LIMIT) {
+            return text;
+        }
+        return "..." + text.substring(text.length() - FAILURE_DETAIL_LIMIT);
+    }
+
+    private static boolean looksLikeTmpFileNotFound(String text) {
+        String lower = text.toLowerCase(Locale.ROOT);
+        return lower.contains("/tmp/")
+                && (lower.contains("filenotfounderror") || lower.contains("no such file or directory"));
+    }
+
+    private static final int FAILURE_DETAIL_LIMIT = 500;
+    private static final String TMP_FILE_PERSISTENCE_HINT =
+            "（提示：/tmp 不是持久目录，沙箱暂停或重建后会丢失；需要跨调用保留的文件请写入 /home/user/workspace。）";
     private static final Pattern HTTP_403 = Pattern.compile("(?i)\\bhttp(?:/[\\d.]+)?[\\s:]*403\\b");
     private static final Pattern STATUS_403 = Pattern.compile("(?i)\\bstatus[\"']?\\s*[:=]\\s*[\"']?403\\b");
     private static final Pattern FORBIDDEN_403 = Pattern.compile("(?i)\\b403\\s+forbidden\\b");

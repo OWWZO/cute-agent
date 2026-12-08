@@ -57,6 +57,26 @@
         ORDER BY turn_seq ASC
     </select>
 
+    <select id="selectLatestReadyTurn" resultMap="WorkingMemoryTurnMap">
+        SELECT *
+        FROM ai_agent_working_memory_turn
+        WHERE session_id = #{sessionId}
+          AND memory_scope = #{memoryScope}
+          AND status = 1
+          AND deleted = 0
+        ORDER BY turn_seq DESC
+        LIMIT 1
+    </select>
+
+    <update id="updateTurnStats">
+        UPDATE ai_agent_working_memory_turn
+        SET message_count = GREATEST(IFNULL(message_count, 0), #{messageCount}),
+            token_estimate = GREATEST(IFNULL(token_estimate, 0), #{tokenEstimate}),
+            finished_at = #{finishedAt},
+            update_time = NOW()
+        WHERE id = #{id}
+    </update>
+
     <update id="markReadyInvalidBySessionIdAndScope">
         UPDATE ai_agent_working_memory_turn
         SET status = 2,

@@ -67,7 +67,8 @@
     </resultMap>
 
     <insert id="batchInsertMessages">
-        INSERT INTO ai_agent_working_memory_message (
+        <!-- 每步增量追加会重试同一段消息：命中 (turn_id, seq_no, deleted) 时静默跳过。 -->
+        INSERT IGNORE INTO ai_agent_working_memory_message (
             session_id, memory_scope, turn_id, request_id, origin_message_key, run_id, seq_no, role, content, reasoning_content,
             tool_call_id, tool_calls_json, base64_image, message_kind, visibility,
             token_estimate, create_time, update_time, deleted
@@ -81,6 +82,20 @@
             )
         </foreach>
     </insert>
+
+    <select id="selectMaxSeqNo" resultType="java.lang.Integer">
+        SELECT MAX(seq_no)
+        FROM ai_agent_working_memory_message
+        WHERE turn_id = #{turnId}
+          AND deleted = 0
+    </select>
+
+    <select id="countByRunId" resultType="int">
+        SELECT COUNT(*)
+        FROM ai_agent_working_memory_message
+        WHERE run_id = #{runId}
+          AND deleted = 0
+    </select>
 
     <select id="selectBySessionIdOrdered" resultMap="WorkingMemoryMessageMap">
         SELECT m.*
@@ -117,7 +132,7 @@
         </if>
     </sql>
 
-    <!-- 后台任务通知仅模型可见，session_search 一律不返回。 -->
+    <!-- MODEL_ONLY 消息（后台任务通知、附件清单等）仅模型可见，session_search 一律不返回。 -->
     <sql id="visibleFilter">
         AND m.visibility &lt;&gt; 'MODEL_ONLY'
     </sql>

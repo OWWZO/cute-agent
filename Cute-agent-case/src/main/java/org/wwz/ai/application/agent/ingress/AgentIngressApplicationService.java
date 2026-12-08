@@ -48,6 +48,10 @@ public class AgentIngressApplicationService implements IAgentIngressApplicationS
     }
 
     private AgentIngressResult submitNewTurn(AgentIngressCommand command) {
+        return submitNewTurn(command, false);
+    }
+
+    private AgentIngressResult submitNewTurn(AgentIngressCommand command, boolean retriedAfterCancelled) {
         Optional<ActiveAgentRunRegistry.ActiveRun> duplicate = activeAgentRunRegistry.find(command.getRequestId());
         if (duplicate.isPresent()) {
             return duplicateResult(command, duplicate.get());
@@ -67,6 +71,13 @@ public class AgentIngressApplicationService implements IAgentIngressApplicationS
             logRouted(command, result);
             return result;
         } catch (AgentConcurrentRunException exception) {
+            // 旧 run 已进入停止流程时，显式新消息不转 guidance、不冻结：
+            // 重新走一次提交，让 begin() 按「已取消不算活跃」接管 session。
+            if (!retriedAfterCancelled && isCancelledActiveRun(exception)) {
+                log.info("agent.ingress.retry_after_cancelled sessionId={} requestId={} activeRequestId={}",
+                        command.getSessionId(), command.getRequestId(), exception.getActiveRequestId());
+                return submitNewTurn(command, true);
+            }
             if (!AgentIngressRoutingPolicy.canConvertConcurrent(command, exception)) {
                 throw exception;
             }
@@ -74,6 +85,11 @@ public class AgentIngressApplicationService implements IAgentIngressApplicationS
             logRouted(command, result);
             return result;
         }
+    }
+
+    private boolean isCancelledActiveRun(AgentConcurrentRunException exception) {
+        return StringUtils.isNotBlank(exception.getActiveRequestId())
+                && activeAgentRunRegistry.isCancelled(exception.getActiveRequestId());
     }
 
     private AgentQuerySubmitResult submitMainChat(AgentIngressCommand command) {

@@ -435,6 +435,41 @@ public final class BackgroundSubAgentExecutor {
         return Optional.of(settled);
     }
 
+    /**
+     * 停止结算专用：不依赖 worker 线程是否退出，按任务行补发终态通知并关闭父侧 Agent 工具行。
+     * <p>只处理已终态任务；任务仍是 running 时交给 worker / 看门狗。</p>
+     */
+    public static void notifyTerminalTask(String taskId,
+                                          String rootSessionId,
+                                          CuteRuntimeDependencies dependencies,
+                                          AgentExecutionRecorder recorder,
+                                          IExecutionLedgerReadRepository readRepository) {
+        if (StringUtils.isBlank(taskId) || dependencies == null) {
+            return;
+        }
+        RuntimeBackgroundTaskRegistry registry = SessionBackgroundTaskHub.getOrCreate(
+                StringUtils.defaultIfBlank(rootSessionId, null),
+                dependencies.getOptionalTasklistPersistencePort());
+        RuntimeBackgroundTask task = registry.get(taskId).orElse(null);
+        if (task == null || RuntimeBackgroundTask.STATUS_RUNNING.equals(task.getStatus())) {
+            return;
+        }
+        String parentSessionId = task.getParentSessionId();
+        if (StringUtils.isBlank(parentSessionId)) {
+            return;
+        }
+        AgentContext parent = AgentContext.builder()
+                .sessionId(parentSessionId)
+                .requestId(task.getParentRequestId())
+                .rootSessionId(StringUtils.defaultIfBlank(task.getRootSessionId(), parentSessionId))
+                .runtimeDependencies(dependencies)
+                .sessionControl(new SessionControl().withBackgroundTasks(registry))
+                .build();
+        notifyCompletion(parent, task, task.getParentToolUseId());
+        settlePersistedParentLedger(task, recorder, readRepository);
+        registry.releaseTreeAgent(task.getRootSessionId(), task.getAgentId());
+    }
+
     private static void settlePersistedChildRun(RuntimeBackgroundTask task,
                                                 SubAgentResult result,
                                                 AgentExecutionRecorder recorder,

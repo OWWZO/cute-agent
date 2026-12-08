@@ -9,6 +9,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.wwz.ai.domain.agent.ledger.IExecutionLedgerWriteRepository;
+import org.wwz.ai.domain.agent.ledger.BootIdProvider;
 import org.wwz.ai.domain.agent.ledger.entity.ArtifactRecord;
 import org.wwz.ai.domain.agent.ledger.entity.DialogueRun;
 import org.wwz.ai.domain.agent.ledger.entity.DialogueSession;
@@ -62,36 +63,48 @@ public class AgentExecutionRecorderImpl implements AgentExecutionRecorder {
     private final ToolOutputWriter toolOutputWriter;
     private final TimelineProjectionWriter timelineProjectionWriter;
     private final ProviderContinuationStateCleaner providerContinuationStateCleaner;
+    private final BootIdProvider bootIdProvider;
 
     private final Map<String, LongAdder> successCounters = new ConcurrentHashMap<>();
     private final Map<String, LongAdder> failureCounters = new ConcurrentHashMap<>();
 
     public AgentExecutionRecorderImpl(IExecutionLedgerWriteRepository executionLedgerWriteRepository,
                                       ToolOutputWriter toolOutputWriter) {
-        this(executionLedgerWriteRepository, toolOutputWriter, (TimelineProjectionWriter) null, null);
+        this(executionLedgerWriteRepository, toolOutputWriter, (TimelineProjectionWriter) null, null, null);
     }
 
     public AgentExecutionRecorderImpl(IExecutionLedgerWriteRepository executionLedgerWriteRepository,
                                       ToolOutputWriter toolOutputWriter,
                                       TimelineProjectionWriter timelineProjectionWriter) {
-        this(executionLedgerWriteRepository, toolOutputWriter, timelineProjectionWriter, null);
+        this(executionLedgerWriteRepository, toolOutputWriter, timelineProjectionWriter, null, null);
     }
 
     public AgentExecutionRecorderImpl(IExecutionLedgerWriteRepository executionLedgerWriteRepository,
                                       ToolOutputWriter toolOutputWriter,
                                       TimelineProjectionWriter timelineProjectionWriter,
                                       ProviderContinuationStateCleaner providerContinuationStateCleaner) {
+        this(executionLedgerWriteRepository, toolOutputWriter, timelineProjectionWriter,
+                providerContinuationStateCleaner, null);
+    }
+
+    public AgentExecutionRecorderImpl(IExecutionLedgerWriteRepository executionLedgerWriteRepository,
+                                      ToolOutputWriter toolOutputWriter,
+                                      TimelineProjectionWriter timelineProjectionWriter,
+                                      ProviderContinuationStateCleaner providerContinuationStateCleaner,
+                                      BootIdProvider bootIdProvider) {
         this.executionLedgerWriteRepository = executionLedgerWriteRepository;
         this.toolOutputWriter = toolOutputWriter;
         this.timelineProjectionWriter = timelineProjectionWriter;
         this.providerContinuationStateCleaner = providerContinuationStateCleaner;
+        this.bootIdProvider = bootIdProvider;
     }
 
     @Autowired
     public AgentExecutionRecorderImpl(IExecutionLedgerWriteRepository executionLedgerWriteRepository,
                                       ToolOutputWriter toolOutputWriter,
                                       ObjectProvider<TimelineProjectionWriter> timelineProjectionWriterProvider,
-                                      ObjectProvider<ProviderContinuationStateCleaner> providerContinuationStateCleanerProvider) {
+                                      ObjectProvider<ProviderContinuationStateCleaner> providerContinuationStateCleanerProvider,
+                                      ObjectProvider<BootIdProvider> bootIdProviderProvider) {
         this.executionLedgerWriteRepository = executionLedgerWriteRepository;
         this.toolOutputWriter = toolOutputWriter;
         this.timelineProjectionWriter = timelineProjectionWriterProvider == null
@@ -100,6 +113,9 @@ public class AgentExecutionRecorderImpl implements AgentExecutionRecorder {
         this.providerContinuationStateCleaner = providerContinuationStateCleanerProvider == null
                 ? null
                 : providerContinuationStateCleanerProvider.getIfAvailable();
+        this.bootIdProvider = bootIdProviderProvider == null
+                ? null
+                : bootIdProviderProvider.getIfAvailable();
     }
 
     @Override
@@ -126,6 +142,7 @@ public class AgentExecutionRecorderImpl implements AgentExecutionRecorder {
                 .sessionId(record.getSessionId())
                 .userId(record.getUserId())
                 .entryAgent(record.getEntryAgent())
+                .bootId(bootIdProvider == null ? null : bootIdProvider.currentBootId())
                 .triggerSource(record.getTriggerSource())
                 .status(ExecutionLedgerConstants.STATUS_RUNNING)
                 .queryText(record.getQueryText())

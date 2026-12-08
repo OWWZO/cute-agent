@@ -110,6 +110,12 @@ public interface IExecutionLedgerWriteRepository {
 
     void updateLlmInvocationFinish(LlmInvocation invocation);
 
+    /**
+     * 结算补终态：只更新 {@code status=RUNNING AND finished_at IS NULL} 的行。
+     * <p>停止结算与看门狗用它关闭残留的 LLM 行，重复调用返回 0。</p>
+     */
+    int updateLlmInvocationReconcileFinish(LlmInvocation invocation);
+
     void insertToolInvocation(ToolInvocation invocation);
 
     ToolInvocation queryToolInvocationById(Long invocationId);

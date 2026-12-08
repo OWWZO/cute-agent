@@ -3,6 +3,10 @@ package org.wwz.ai.domain.agent.runtime.tool.common.planmode;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.wwz.ai.domain.agent.runtime.agent.AgentContext;
+import org.wwz.ai.domain.agent.runtime.cancel.CancelReason;
+import org.wwz.ai.domain.agent.runtime.cancel.CancelRequest;
+import org.wwz.ai.domain.agent.runtime.cancel.CancelScope;
+import org.wwz.ai.domain.agent.runtime.cancel.RunCanceller;
 import org.wwz.ai.domain.agent.runtime.subagent.SubAgentOwnershipResolver;
 import org.wwz.ai.domain.agent.runtime.tasklist.RuntimeBackgroundTask;
 import org.wwz.ai.domain.agent.runtime.tool.BaseTool;
@@ -119,6 +123,22 @@ public class TaskStopTool implements BaseTool {
                     }
                     stoppedAgentIds.add(StringUtils.defaultIfBlank(
                             stopped.getAgentId(), stopped.getId()));
+                    // 统一停止入口：与用户 stop 共用取消信号 + 资源中止 + 异步结算。
+                    // registry.stop 负责任务行终态与任务级令牌；这里再取消 ActiveRun 令牌
+                    // （否则同子会话的新 run 会被「仍有活跃 run」挡住）并提交结算。
+                    RunCanceller canceller = context.getRuntimeDependencies() == null
+                            ? null
+                            : context.getRuntimeDependencies().getOptionalRunCanceller();
+                    if (canceller != null) {
+                        canceller.cancel(CancelRequest.builder()
+                                .scope(recursive ? CancelScope.SUBTREE : CancelScope.AGENT)
+                                .reason(CancelReason.TASK_STOP)
+                                .sessionId(stopped.getChildSessionId())
+                                .requestId(stopped.getChildRequestId())
+                                .agentId(stopped.getAgentId())
+                                .taskId(stopped.getId())
+                                .build());
+                    }
                 }
             }
             if (stopped == null) {

@@ -35,6 +35,9 @@ public class SessionWorkingMemoryProviderStateIsolationTest {
         @Override public int insertTurn(WorkingMemoryTurn turn) { return 1; }
         @Override public Integer selectMaxTurnSeq(String sessionId, String memoryScope) { return 1; }
         @Override public WorkingMemoryTurn selectByRequestId(String requestId) { return null; }
+        @Override public WorkingMemoryTurn selectLatestReadyTurn(String sessionId, String memoryScope) { return null; }
+        @Override public int updateTurnStats(Long id, int messageCount, int tokenEstimate,
+                                             java.time.LocalDateTime finishedAt) { return 0; }
         @Override public List<WorkingMemoryTurn> selectReadyBySessionIdAndScope(String sessionId, String memoryScope) {
             return List.of(WorkingMemoryTurn.builder().id(7L).sessionId(sessionId).memoryScope(memoryScope).build());
         }
@@ -42,6 +45,8 @@ public class SessionWorkingMemoryProviderStateIsolationTest {
     }
 
     private static final class Messages implements IWorkingMemoryMessageDao {
+        @Override public Integer selectMaxSeqNo(Long turnId) { return null; }
+        @Override public int countByRunId(Long runId) { return 0; }
         @Override public int batchInsertMessages(List<WorkingMemoryMessage> records) { return records.size(); }
         @Override public List<WorkingMemoryMessage> selectBySessionIdOrdered(String sessionId) { return List.of(); }
         @Override public List<WorkingMemoryMessage> selectByTurnIds(List<Long> turnIds) {

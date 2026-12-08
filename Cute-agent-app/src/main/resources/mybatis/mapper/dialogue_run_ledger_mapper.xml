@@ -9,6 +9,7 @@
         <result column="session_id" property="sessionId"/>
         <result column="user_id" property="userId"/>
         <result column="entry_agent" property="entryAgent"/>
+        <result column="boot_id" property="bootId"/>
         <result column="trigger_source" property="triggerSource"/>
         <result column="status" property="status"/>
         <result column="query_text" property="queryText"/>
@@ -56,7 +57,7 @@
     </resultMap>
 
     <sql id="dialogueRunColumns">
-        id, run_uid, request_id, session_id, user_id, entry_agent, trigger_source, status, query_text, final_summary_text,
+        id, run_uid, request_id, session_id, user_id, entry_agent, boot_id, trigger_source, status, query_text, final_summary_text,
         llm_call_count, tool_call_count, artifact_count,
         prompt_tokens_total, completion_tokens_total, total_tokens_total,
         error_code, error_msg, started_at, finished_at, duration_ms,
@@ -80,13 +81,13 @@
 
     <insert id="insertRun" parameterType="org.wwz.ai.domain.agent.ledger.entity.DialogueRun" useGeneratedKeys="true" keyProperty="id">
         INSERT INTO ai_agent_dialogue_run (
-            run_uid, request_id, session_id, user_id, entry_agent, trigger_source, status, query_text, final_summary_text,
+            run_uid, request_id, session_id, user_id, entry_agent, boot_id, trigger_source, status, query_text, final_summary_text,
             llm_call_count, tool_call_count, artifact_count,
             prompt_tokens_total, completion_tokens_total, total_tokens_total,
             error_code, error_msg, started_at, finished_at, duration_ms,
             create_time, update_time, deleted
         ) VALUES (
-            #{runUid}, #{requestId}, #{sessionId}, #{userId}, #{entryAgent}, #{triggerSource}, #{status}, #{queryText}, #{finalSummaryText},
+            #{runUid}, #{requestId}, #{sessionId}, #{userId}, #{entryAgent}, #{bootId}, #{triggerSource}, #{status}, #{queryText}, #{finalSummaryText},
             #{llmCallCount}, #{toolCallCount}, #{artifactCount},
             #{promptTokensTotal}, #{completionTokensTotal}, #{totalTokensTotal},
             #{errorCode}, #{errorMsg}, #{startedAt}, #{finishedAt}, #{durationMs},
@@ -208,6 +209,48 @@
           AND deleted = 0
           AND started_at &lt; #{startedBefore}
         ORDER BY started_at ASC, id ASC
+        LIMIT #{limit}
+    </select>
+
+    <resultMap id="RunTaskMismatchMap" type="org.wwz.ai.domain.agent.ledger.reconcile.RunTaskMismatch">
+        <id column="run_id" property="runId"/>
+        <result column="request_id" property="requestId"/>
+        <result column="session_id" property="sessionId"/>
+        <result column="boot_id" property="bootId"/>
+        <result column="task_id" property="taskId"/>
+        <result column="task_status" property="taskStatus"/>
+        <result column="task_output" property="taskOutput"/>
+        <result column="task_error_msg" property="taskErrorMsg"/>
+        <result column="parent_session_id" property="parentSessionId"/>
+        <result column="parent_request_id" property="parentRequestId"/>
+        <result column="parent_tool_use_id" property="parentToolUseId"/>
+        <result column="agent_id" property="agentId"/>
+        <result column="child_session_id" property="childSessionId"/>
+        <result column="root_session_id" property="rootSessionId"/>
+    </resultMap>
+
+    <select id="queryRunsWithTerminalTask" resultMap="RunTaskMismatchMap">
+        SELECT r.id AS run_id,
+               r.request_id,
+               r.session_id,
+               r.boot_id,
+               t.task_id,
+               t.status AS task_status,
+               t.output AS task_output,
+               t.error_msg AS task_error_msg,
+               t.parent_session_id,
+               t.parent_request_id,
+               t.parent_tool_use_id,
+               t.agent_id,
+               t.child_session_id,
+               t.root_session_id
+        FROM ai_agent_dialogue_run r
+        INNER JOIN ai_agent_background_task t ON t.child_request_id = r.request_id
+        WHERE r.status = 0
+          AND r.deleted = 0
+          AND t.deleted = 0
+          AND t.status IN ('completed', 'failed', 'stopped', 'lost')
+        ORDER BY r.id ASC
         LIMIT #{limit}
     </select>
 

@@ -44,6 +44,18 @@ public class SessionWorkingMemoryServiceImpl implements SessionWorkingMemoryServ
     private final ILlmInvocationLedgerDao llmInvocationLedgerDao;
     private final WorkingMemoryProjector projector = new WorkingMemoryProjector();
     private final TokenCounter tokenCounter = new TokenCounter();
+    /**
+     * 同一 (session, scope) 的追加必须串行：seq 由「当前最大值 + 1」推导，
+     * 并发读会把两段消息算到同一段 seq 上，后写的那段被 INSERT IGNORE 静默吞掉。
+     * 固定大小分段锁，避免按 session 建锁导致无界增长。
+     */
+    private final Object[] appendLocks = new Object[64];
+
+    {
+        for (int i = 0; i < appendLocks.length; i++) {
+            appendLocks[i] = new Object();
+        }
+    }
 
     public SessionWorkingMemoryServiceImpl(IWorkingMemoryTurnDao workingMemoryTurnDao,
                                            IWorkingMemoryMessageDao workingMemoryMessageDao,
@@ -108,54 +120,128 @@ public class SessionWorkingMemoryServiceImpl implements SessionWorkingMemoryServ
                                Long runId,
                                String entryAgent,
                                List<Message> turnMessages) {
+        // 兼容旧调用点：写入语义与增量追加一致，避免「先 append 建 turn、再 persistTurn
+        // 因 requestId 命中而把 delta 静默丢掉」的两套实现。
+        return appendTurnMessages(sessionId, memoryScope, requestId, runId, entryAgent, turnMessages);
+    }
+
+    @Override
+    public boolean appendTurnMessages(String sessionId,
+                                      String memoryScope,
+                                      String requestId,
+                                      Long runId,
+                                      String entryAgent,
+                                      List<Message> messages) {
         if (StringUtils.isBlank(sessionId) || StringUtils.isBlank(requestId)) {
             return false;
         }
-        if (turnMessages == null || turnMessages.isEmpty()) {
+        if (messages == null || messages.isEmpty()) {
             return true;
         }
         String scope = WorkingMemoryScopes.normalize(memoryScope);
+        synchronized (appendLock(sessionId, scope)) {
+            return appendLocked(sessionId, scope, requestId, runId, entryAgent, messages);
+        }
+    }
+
+    private boolean appendLocked(String sessionId,
+                                 String scope,
+                                 String requestId,
+                                 Long runId,
+                                 String entryAgent,
+                                 List<Message> messages) {
         try {
-            WorkingMemoryTurn existing = workingMemoryTurnDao.selectByRequestId(requestId);
-            if (existing != null) {
-                return true; // idempotent
+            // 落点永远是「最新 READY turn」：mid-run compaction 会新建 compaction turn，
+            // 后续追加自动接在它后面，Agent 不需要维护 turn 身份。
+            WorkingMemoryTurn turn = workingMemoryTurnDao.selectLatestReadyTurn(sessionId, scope);
+            boolean created = false;
+            if (turn == null) {
+                turn = newReadyTurn(sessionId, scope, requestId, runId, entryAgent);
+                created = true;
             }
-            List<WorkingMemoryMessage> rows = projector.project(turnMessages, sessionId, scope, requestId, runId);
+            // seq 从已落库的最大值续写，而不是 message_count：后者在「插入成功、统计失败」后
+            // 会滞后，继续用它会与已存在的 seq 撞唯一键，导致新消息被 INSERT IGNORE 静默吞掉。
+            Integer maxSeqNo = created ? null : workingMemoryMessageDao.selectMaxSeqNo(turn.getId());
+            int startSeq = maxSeqNo == null ? 0 : maxSeqNo + 1;
+            List<WorkingMemoryMessage> rows = projector.project(
+                    messages, sessionId, scope, requestId, runId, startSeq);
             if (rows.isEmpty()) {
                 return true;
             }
-            Integer maxSeq = workingMemoryTurnDao.selectMaxTurnSeq(sessionId, scope);
-            int nextSeq = (maxSeq == null ? 0 : maxSeq) + 1;
-            LocalDateTime now = LocalDateTime.now();
-            WorkingMemoryTurn turn = WorkingMemoryTurn.builder()
-                    .sessionId(sessionId)
-                    .memoryScope(scope)
-                    .requestId(requestId)
-                    .runId(runId)
-                    .turnSeq(nextSeq)
-                    .entryAgent(StringUtils.defaultIfBlank(entryAgent, "react"))
-                    .status(WorkingMemoryTurn.STATUS_READY)
-                    .schemaVersion(1)
-                    .messageCount(rows.size())
-                    .tokenEstimate(estimateProjectableTokens(turnMessages))
-                    .startedAt(now)
-                    .finishedAt(now)
-                    .deleted(0)
-                    .build();
-            workingMemoryTurnDao.insertTurn(turn);
-            if (turn.getId() == null) {
-                return false;
+            int newCount = startSeq + rows.size();
+            int baseTokens = turn.getTokenEstimate() == null ? 0 : turn.getTokenEstimate();
+            int newTokens = baseTokens + estimateProjectableTokens(messages);
+            if (created) {
+                // 首段直接随 turn 一起写入，避免「先建空 turn 再补统计」的两步窗口。
+                turn.setMessageCount(newCount);
+                turn.setTokenEstimate(newTokens);
+                workingMemoryTurnDao.insertTurn(turn);
+                if (turn.getId() == null) {
+                    return false;
+                }
             }
             for (WorkingMemoryMessage row : rows) {
                 row.setTurnId(turn.getId());
                 row.setMemoryScope(scope);
             }
-            workingMemoryMessageDao.batchInsertMessages(rows);
+            int inserted = workingMemoryMessageDao.batchInsertMessages(rows);
+            if (inserted <= 0) {
+                return true;
+            }
+            if (!created) {
+                workingMemoryTurnDao.updateTurnStats(
+                        turn.getId(), newCount, newTokens, LocalDateTime.now());
+            }
             return true;
         } catch (Exception e) {
-            log.warn("persistTurn failed sessionId={} scope={} requestId={}", sessionId, scope, requestId, e);
+            log.warn("appendTurnMessages failed sessionId={} scope={} requestId={}",
+                    sessionId, scope, requestId, e);
             return false;
         }
+    }
+
+    private Object appendLock(String sessionId, String scope) {
+        int hash = 31 * StringUtils.defaultString(sessionId).hashCode()
+                + StringUtils.defaultString(scope).hashCode();
+        return appendLocks[Math.floorMod(hash, appendLocks.length)];
+    }
+
+    @Override
+    public boolean hasMessagesForRun(Long runId) {
+        if (runId == null) {
+            return false;
+        }
+        try {
+            return workingMemoryMessageDao.countByRunId(runId) > 0;
+        } catch (Exception e) {
+            log.warn("hasMessagesForRun failed runId={}", runId, e);
+            return false;
+        }
+    }
+
+    private WorkingMemoryTurn newReadyTurn(String sessionId,
+                                           String scope,
+                                           String requestId,
+                                           Long runId,
+                                           String entryAgent) {
+        Integer maxSeq = workingMemoryTurnDao.selectMaxTurnSeq(sessionId, scope);
+        LocalDateTime now = LocalDateTime.now();
+        return WorkingMemoryTurn.builder()
+                .sessionId(sessionId)
+                .memoryScope(scope)
+                .requestId(requestId)
+                .runId(runId)
+                .turnSeq((maxSeq == null ? 0 : maxSeq) + 1)
+                .entryAgent(StringUtils.defaultIfBlank(entryAgent, "react"))
+                // 创建即可读：读路径只认 READY；语义是「已落库」，不是「已完工」。
+                .status(WorkingMemoryTurn.STATUS_READY)
+                .schemaVersion(1)
+                .messageCount(0)
+                .tokenEstimate(0)
+                .startedAt(now)
+                .finishedAt(now)
+                .deleted(0)
+                .build();
     }
 
     @Override
@@ -169,6 +255,17 @@ public class SessionWorkingMemoryServiceImpl implements SessionWorkingMemoryServ
             return;
         }
         String scope = WorkingMemoryScopes.normalize(memoryScope);
+        // 与增量追加共用同一把锁：压缩换 turn 和追加落 turn 不能交错，
+        // 否则追加可能写进刚被标 INVALID 的旧 turn，读路径再也看不到。
+        synchronized (appendLock(sessionId, scope)) {
+            replaceReadyProjectionLocked(sessionId, scope, compactRequestId, compactedMessages);
+        }
+    }
+
+    private void replaceReadyProjectionLocked(String sessionId,
+                                              String scope,
+                                              String compactRequestId,
+                                              List<Message> compactedMessages) {
         try {
             WorkingMemoryTurn existing = workingMemoryTurnDao.selectByRequestId(compactRequestId);
             if (existing != null) {

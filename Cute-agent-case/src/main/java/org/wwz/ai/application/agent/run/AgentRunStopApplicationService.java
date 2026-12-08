@@ -10,6 +10,11 @@ import org.wwz.ai.domain.agent.ledger.ExecutionLedgerRunSupport;
 import org.wwz.ai.domain.agent.ledger.model.ExecutionLedgerConstants;
 import org.wwz.ai.domain.agent.runtime.agent.AgentContext;
 import org.wwz.ai.domain.agent.runtime.cancel.ActiveAgentRunRegistry;
+import org.wwz.ai.domain.agent.runtime.cancel.CancelReason;
+import org.wwz.ai.domain.agent.runtime.cancel.CancelRequest;
+import org.wwz.ai.domain.agent.runtime.cancel.CancelResult;
+import org.wwz.ai.domain.agent.runtime.cancel.CancelScope;
+import org.wwz.ai.domain.agent.runtime.cancel.RunCanceller;
 import org.wwz.ai.domain.agent.runtime.cancel.RunCancellation;
 import org.wwz.ai.domain.agent.runtime.inbox.SessionInboxPort;
 import org.wwz.ai.domain.agent.runtime.printer.Printer;
@@ -33,6 +38,9 @@ public class AgentRunStopApplicationService {
 
     @Autowired(required = false)
     private SessionInboxPort sessionInboxPort;
+
+    @Autowired(required = false)
+    private RunCanceller runCanceller;
 
     public Map<String, Object> stop(String sessionId, String requestId) {
         // 停止先置取消令牌（在途模型请求会立刻 dispose / cancel），再写 stopped ledger。
@@ -63,7 +71,19 @@ public class AgentRunStopApplicationService {
             return result;
         }
 
-        boolean first = activeAgentRunRegistry.cancel(requestId, RunCancellation.REASON_USER_STOP);
+        // 用户 stop 与 TaskStop 共用同一套取消/结算入口，只有 scope/reason 不同。
+        boolean first;
+        if (runCanceller != null) {
+            CancelResult cancelResult = runCanceller.cancel(CancelRequest.builder()
+                    .scope(CancelScope.ROOT)
+                    .reason(CancelReason.USER_STOP)
+                    .sessionId(sessionId)
+                    .requestId(requestId)
+                    .build());
+            first = cancelResult.cancelled();
+        } else {
+            first = activeAgentRunRegistry.cancel(requestId, RunCancellation.REASON_USER_STOP);
+        }
         if (sessionInboxPort != null) {
             try {
                 sessionInboxPort.holdPendingUserMessages(sessionId);

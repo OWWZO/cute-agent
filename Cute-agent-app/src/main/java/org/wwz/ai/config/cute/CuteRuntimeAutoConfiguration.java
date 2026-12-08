@@ -1,6 +1,7 @@
 package org.wwz.ai.config.cute;
 
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
@@ -26,6 +27,8 @@ import org.wwz.ai.domain.agent.cute.config.CuteConfig;
 import org.wwz.ai.domain.agent.runtime.CuteLlmDependencies;
 import org.wwz.ai.domain.agent.memory.CompactionBudget;
 import org.wwz.ai.domain.agent.memory.SessionContextCompactionService;
+import org.wwz.ai.domain.agent.memory.SessionWorkingMemoryService;
+import org.wwz.ai.domain.agent.runtime.cancel.RunCanceller;
 import org.wwz.ai.domain.agent.memory.ltm.BackgroundReviewService;
 import org.wwz.ai.domain.agent.memory.ltm.CuratedMemoryStore;
 import org.wwz.ai.domain.agent.memory.ltm.LtmManager;
@@ -231,6 +234,10 @@ public class CuteRuntimeAutoConfiguration {
                                                                   @Qualifier(AgentExecutorNames.TOOL_EXECUTOR) Executor toolExecutor,
                                                                   @Qualifier(AgentExecutorNames.HEARTBEAT_SCHEDULER) TaskScheduler heartbeatScheduler,
                                                                    @Lazy SessionContextCompactionService sessionContextCompactionService,
+                                                                   ObjectProvider<SessionWorkingMemoryService> sessionWorkingMemoryServiceProvider,
+                                                                   ObjectProvider<RunCanceller> runCancellerProvider,
+                                                                   @Value("${autobots.agent.working-memory.incremental-enabled:true}")
+                                                                   boolean incrementalWorkingMemoryEnabled,
                                                                    ObjectProvider<LtmManager> ltmManagerProvider,
                                                                    ObjectProvider<CuratedMemoryStore> curatedMemoryStoreProvider,
                                                                    ObjectProvider<SessionSearchService> sessionSearchServiceProvider,
@@ -278,6 +285,9 @@ public class CuteRuntimeAutoConfiguration {
                 .heartbeatScheduler(heartbeatScheduler)
                 .toolBatchTimeoutSeconds(agentExecutorProperties.getToolBatchTimeoutSeconds())
                 .sessionContextCompactionService(sessionContextCompactionService)
+                .sessionWorkingMemoryService(sessionWorkingMemoryServiceProvider.getIfAvailable())
+                .incrementalWorkingMemoryEnabled(incrementalWorkingMemoryEnabled)
+                .runCanceller(runCancellerProvider.getIfAvailable())
                 .ltmManager(ltmManagerProvider.getIfAvailable())
                 .curatedMemoryStore(curatedMemoryStoreProvider.getIfAvailable())
                 .sessionSearchService(sessionSearchServiceProvider.getIfAvailable())

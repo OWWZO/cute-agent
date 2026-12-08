@@ -33,6 +33,7 @@ import org.wwz.ai.domain.agent.ledger.IExecutionLedgerReadRepository;
 import org.wwz.ai.domain.agent.ledger.model.DialogueRunView;
 import org.wwz.ai.domain.agent.runtime.tool.factory.AgentToolCollectionFactory;
 import org.wwz.ai.domain.agent.service.execute.support.PrepareAgentContextAssembly;
+import org.wwz.ai.domain.agent.runtime.tool.workspace.MaterializedSessionFile;
 import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceService;
 import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceSessionFileMaterializer;
 import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceReadStateStore;
@@ -100,6 +101,67 @@ public class PrepareAgentContextAssemblyTest {
         // 主代理工具集被过滤，子代理保留全量工具
         Assert.assertNotNull("PlanSolve 主代理工具集必须已装配", built.getToolCollection());
         Assert.assertNotNull("PlanSolve 子代理工具集必须保留全量工具", built.getSubAgentToolCollection());
+    }
+
+    @Test
+    public void prepareWritesMaterializedFilesIntoModelOnlyContext() throws Exception {
+        PrepareAgentContextAssembly assembly = assembly(
+                DisabledSets.empty(), null, null);
+        WorkspaceSessionFileMaterializer materializer = Mockito.mock(
+                WorkspaceSessionFileMaterializer.class);
+        Mockito.when(materializer.materialize(Mockito.any(), Mockito.any()))
+                .thenReturn(List.of(new MaterializedSessionFile(
+                        "订单.xlsx",
+                        "uploads/订单.xlsx",
+                        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                        1024L,
+                        MaterializedSessionFile.Status.READY,
+                        null)));
+        set(assembly, "workspaceSessionFileMaterializer", materializer);
+        org.wwz.ai.domain.agent.service.execute.react.step.PrepareAgentContextNode node =
+                new org.wwz.ai.domain.agent.service.execute.react.step.PrepareAgentContextNode();
+        set(node, "prepareAgentContextAssembly", assembly);
+        set(node, "runReactLoopNode", Mockito.mock(
+                org.wwz.ai.domain.agent.service.execute.react.step.RunReactLoopNode.class));
+        DefaultReactAgentExecuteStrategyFactory.DynamicContext ctx =
+                DefaultReactAgentExecuteStrategyFactory.DynamicContext.builder()
+                        .printer(noopPrinter())
+                        .build();
+
+        node.apply(request("req-file-context-asm", "session-file-context-asm"), ctx);
+
+        String fileContext = ctx.getAgentContext().getTurnFileContext();
+        Assert.assertNotNull(fileContext);
+        Assert.assertTrue(fileContext.contains("订单.xlsx"));
+        Assert.assertTrue(fileContext.contains("uploads/订单.xlsx"));
+        Assert.assertTrue(fileContext.contains("可读取"));
+    }
+
+    @Test
+    public void prepareLeavesFileContextNullWhenNoFilesWereUploaded() throws Exception {
+        PrepareAgentContextAssembly assembly = assembly(
+                DisabledSets.empty(), null, null);
+        WorkspaceSessionFileMaterializer materializer = Mockito.mock(
+                WorkspaceSessionFileMaterializer.class);
+        Mockito.when(materializer.materialize(Mockito.any(), Mockito.any()))
+                .thenReturn(List.of());
+        set(assembly, "workspaceSessionFileMaterializer", materializer);
+        org.wwz.ai.domain.agent.service.execute.react.step.PrepareAgentContextNode node =
+                new org.wwz.ai.domain.agent.service.execute.react.step.PrepareAgentContextNode();
+        set(node, "prepareAgentContextAssembly", assembly);
+        set(node, "runReactLoopNode", Mockito.mock(
+                org.wwz.ai.domain.agent.service.execute.react.step.RunReactLoopNode.class));
+        AgentExecutionCommand noFiles = request(
+                "req-no-file-context-asm", "session-no-file-context-asm");
+        noFiles.setSessionFiles(List.of());
+        DefaultReactAgentExecuteStrategyFactory.DynamicContext ctx =
+                DefaultReactAgentExecuteStrategyFactory.DynamicContext.builder()
+                        .printer(noopPrinter())
+                        .build();
+
+        node.apply(noFiles, ctx);
+
+        Assert.assertNull(ctx.getAgentContext().getTurnFileContext());
     }
 
     @Test

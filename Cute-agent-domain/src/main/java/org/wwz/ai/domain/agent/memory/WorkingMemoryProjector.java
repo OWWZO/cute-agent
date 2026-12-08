@@ -26,13 +26,25 @@ public class WorkingMemoryProjector {
                                               String memoryScope,
                                               String requestId,
                                               Long runId) {
+        return project(messages, sessionId, memoryScope, requestId, runId, 0);
+    }
+
+    /**
+     * @param seqOffset 本批消息在目标 turn 内的起始 seq（增量追加时接在已有行之后）
+     */
+    public List<WorkingMemoryMessage> project(List<Message> messages,
+                                              String sessionId,
+                                              String memoryScope,
+                                              String requestId,
+                                              Long runId,
+                                              int seqOffset) {
         // working_memory 是跨轮 prompt 的投影，不是历史回放账本；这里只保存下一轮 hydrate 所需字段。
         if (messages == null || messages.isEmpty()) {
             return List.of();
         }
         String scope = WorkingMemoryScopes.normalize(memoryScope);
         List<WorkingMemoryMessage> rows = new ArrayList<>(messages.size());
-        int seq = 0;
+        int seq = Math.max(0, seqOffset);
         for (Message message : messages) {
             if (message == null || message.getRole() == null) {
                 continue;
@@ -102,16 +114,19 @@ public class WorkingMemoryProjector {
             // 否则重新投影会按普通消息处理，把后台任务通知渲染给用户。
             if ("MODEL_ONLY".equalsIgnoreCase(row.getVisibility())) {
                 messages.get(messages.size() - 1).setModelOnly(Boolean.TRUE);
+                messages.get(messages.size() - 1).setModelOnlyKind(row.getMessageKind());
             }
         }
         return messages;
     }
 
     private String resolveMessageKind(Message message) {
-        // 后台任务通知等「只给模型看、不展示给用户」的消息单独归类，
+        // 后台任务通知、附件清单等「只给模型看、不展示给用户」的消息单独归类，
         // 回放时才能靠 messageKind 还原 modelOnly，而不是当成普通用户提问。
         if (Boolean.TRUE.equals(message.getModelOnly())) {
-            return "background_notification";
+            return StringUtils.defaultIfBlank(
+                    message.getModelOnlyKind(),
+                    Message.MODEL_ONLY_KIND_BACKGROUND_NOTIFICATION);
         }
         if (message.getRole() == RoleType.USER) {
             return "query";

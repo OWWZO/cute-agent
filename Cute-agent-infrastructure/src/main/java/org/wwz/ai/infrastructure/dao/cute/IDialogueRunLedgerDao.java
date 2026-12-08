@@ -4,6 +4,7 @@ import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 import org.wwz.ai.domain.agent.ledger.entity.DialogueRun;
 import org.wwz.ai.domain.agent.ledger.model.DialogueRunView;
+import org.wwz.ai.domain.agent.ledger.reconcile.RunTaskMismatch;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -75,5 +76,10 @@ public interface IDialogueRunLedgerDao {
      */
     List<DialogueRun> queryOrphanedRunningRuns(@Param("startedBefore") LocalDateTime startedBefore,
                                                @Param("limit") int limit);
+
+    /**
+     * 窄看门狗：只扫「后台任务已终态、对应 run 仍 RUNNING」的行。
+     */
+    List<RunTaskMismatch> queryRunsWithTerminalTask(@Param("limit") int limit);
 
 }

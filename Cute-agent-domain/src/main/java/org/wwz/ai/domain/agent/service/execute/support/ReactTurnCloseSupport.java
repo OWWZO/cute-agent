@@ -10,6 +10,7 @@ import org.wwz.ai.domain.agent.memory.ltm.LtmTurnSyncSupport;
 import org.wwz.ai.domain.agent.runtime.agent.AgentContext;
 import org.wwz.ai.domain.agent.runtime.agent.ReActAgent;
 import org.wwz.ai.domain.agent.runtime.artifact.TaskSummaryArtifactProtocol;
+import org.wwz.ai.domain.agent.runtime.dto.Message;
 import org.wwz.ai.domain.agent.runtime.dto.TaskSummaryResult;
 import org.wwz.ai.domain.agent.runtime.inbox.SessionInboxPort;
 import org.wwz.ai.domain.agent.runtime.tool.common.openui.OpenUiCatalogLoadStateStore;
@@ -17,7 +18,9 @@ import org.wwz.ai.domain.agent.runtime.tool.state.SkillViewLoadStateStore;
 import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceReadStateStore;
 
 import jakarta.annotation.Resource;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -132,18 +135,24 @@ public class ReactTurnCloseSupport {
             return;
         }
         Long runId = agentContext.getAgentRunState() == null ? null : agentContext.getAgentRunState().getRunId();
-        boolean persisted = sessionWorkingMemoryService.persistTurn(
+        List<Message> delta = executor.exportWorkingMemoryDelta();
+        boolean persisted = sessionWorkingMemoryService.appendTurnMessages(
                 agentContext.getSessionId(),
+                agentContext.resolveMemoryScope(),
                 agentContext.getRequestId(),
                 runId,
                 entryAgent,
-                executor.exportWorkingMemoryDelta()
+                delta
         );
         if (!persisted) {
             log.warn("working memory persist failed, background notifications stay unnotified requestId={}",
                     agentContext.getRequestId());
             releaseAllClaims(agentContext);
             return;
+        }
+        // 推进已落库前缀：正常结束时通常 delta 为空（最后一步已在 step 边界写入）。
+        if (executor.getMemory() != null) {
+            agentContext.setWorkingMemoryMessages(new ArrayList<>(executor.getMemory().getMessages()));
         }
         Set<Long> consumedInboxIds = agentContext.control().drainConsumedInboxItemIds();
         SessionInboxPort inbox = agentContext.sessionInboxPort();

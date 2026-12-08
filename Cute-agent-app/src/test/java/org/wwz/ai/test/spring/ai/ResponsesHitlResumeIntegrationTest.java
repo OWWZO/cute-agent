@@ -188,6 +188,30 @@ public class ResponsesHitlResumeIntegrationTest {
             }
 
             @Override
+            public WorkingMemoryTurn selectLatestReadyTurn(String sessionId, String memoryScope) {
+                return turns.stream()
+                        .filter(turn -> sessionId.equals(turn.getSessionId())
+                                && memoryScope.equals(turn.getMemoryScope())
+                                && turn.getStatus() == WorkingMemoryTurn.STATUS_READY)
+                        .max(java.util.Comparator.comparing(WorkingMemoryTurn::getTurnSeq))
+                        .orElse(null);
+            }
+
+            @Override
+            public int updateTurnStats(Long id, int messageCount, int tokenEstimate,
+                                       java.time.LocalDateTime finishedAt) {
+                for (WorkingMemoryTurn turn : turns) {
+                    if (id.equals(turn.getId())) {
+                        turn.setMessageCount(messageCount);
+                        turn.setTokenEstimate(tokenEstimate);
+                        turn.setFinishedAt(finishedAt);
+                        return 1;
+                    }
+                }
+                return 0;
+            }
+
+            @Override
             public List<WorkingMemoryTurn> selectReadyBySessionIdAndScope(String sessionId, String memoryScope) {
                 return turns.stream()
                         .filter(turn -> sessionId.equals(turn.getSessionId())
@@ -211,6 +235,22 @@ public class ResponsesHitlResumeIntegrationTest {
             }
         };
         private final IWorkingMemoryMessageDao messageDao = new IWorkingMemoryMessageDao() {
+            @Override
+            public Integer selectMaxSeqNo(Long turnId) {
+                return rows.getOrDefault(turnId, List.of()).stream()
+                        .map(WorkingMemoryMessage::getSeqNo)
+                        .max(Integer::compareTo)
+                        .orElse(null);
+            }
+
+            @Override
+            public int countByRunId(Long runId) {
+                return (int) rows.values().stream()
+                        .flatMap(List::stream)
+                        .filter(row -> runId.equals(row.getRunId()))
+                        .count();
+            }
+
             @Override
             public int batchInsertMessages(List<WorkingMemoryMessage> records) {
                 for (WorkingMemoryMessage row : records) {
@@ -309,6 +349,17 @@ public class ResponsesHitlResumeIntegrationTest {
 
     private static final class InMemoryLlmDao implements ILlmInvocationLedgerDao {
         private final Map<Long, String> states = new LinkedHashMap<>();
+
+        @Override
+        public List<LlmInvocation> queryOrphanedRunningLlmInvocations(
+                java.time.LocalDateTime startedBefore, int limit) {
+            return List.of();
+        }
+
+        @Override
+        public int updateLlmInvocationReconcileFinish(LlmInvocation invocation) {
+            return 0;
+        }
 
         @Override
         public int insertLlmInvocation(LlmInvocation invocation) {

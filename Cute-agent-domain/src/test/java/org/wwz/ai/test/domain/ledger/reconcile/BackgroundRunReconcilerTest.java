@@ -537,6 +537,11 @@ public class BackgroundRunReconcilerTest {
         }
 
         @Override
+        public List<org.wwz.ai.domain.agent.ledger.reconcile.RunTaskMismatch> queryRunsWithTerminalTask(int limit) {
+            return List.of();
+        }
+
+        @Override
         public int updateRunFinish(DialogueRun run) {
             runSettleCalls++;
             if (failRunSettle) {

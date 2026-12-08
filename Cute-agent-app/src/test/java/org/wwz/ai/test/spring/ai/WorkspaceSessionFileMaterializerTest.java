@@ -7,6 +7,8 @@ import org.mockito.Mockito;
 import org.wwz.ai.domain.agent.adapter.port.FileArtifactPort;
 import org.wwz.ai.domain.agent.runtime.command.AgentExecutionFile;
 import org.wwz.ai.domain.agent.runtime.agent.AgentContext;
+import org.wwz.ai.domain.agent.runtime.tool.workspace.MaterializedSessionFile;
+import org.wwz.ai.domain.agent.runtime.tool.workspace.MaterializedSessionFile.Status;
 import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspacePathGuard;
 import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceRuntimeOptions;
 import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceService;
@@ -15,6 +17,7 @@ import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceSessionFileMateri
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.io.IOException;
 import java.util.List;
 
 /**
@@ -51,14 +54,17 @@ public class WorkspaceSessionFileMaterializerTest {
         Mockito.when(fileArtifactPort.readBytes("https://file.example.com/notes.md", 60L, 32L * 1024 * 1024))
                 .thenReturn(textBytes);
 
-        List<String> written = materializer.materialize(agentContext, List.of(
+        List<MaterializedSessionFile> reports = materializer.materialize(agentContext, List.of(
                 AgentExecutionFile.builder()
                         .fileName("notes.md")
                         .ossUrl("https://file.example.com/notes.md")
                         .build()
         ));
 
-        Assert.assertEquals(List.of("notes.md"), written);
+        Assert.assertEquals(1, reports.size());
+        Assert.assertEquals(Status.READY, reports.get(0).status());
+        Assert.assertEquals("notes.md", reports.get(0).relativePath());
+        Assert.assertEquals(Long.valueOf(textBytes.length), reports.get(0).fileSize());
         Path target = workspaceRoot.resolve("notes.md");
         Assert.assertTrue(Files.isRegularFile(target));
         Assert.assertTrue(Files.readString(target, StandardCharsets.UTF_8).contains("hello workspace"));
@@ -71,14 +77,16 @@ public class WorkspaceSessionFileMaterializerTest {
         Mockito.when(fileArtifactPort.readBytes("https://file.example.com/data.xlsx", 60L, 32L * 1024 * 1024))
                 .thenReturn(xlsxMagic);
 
-        List<String> written = materializer.materialize(agentContext, List.of(
+        List<MaterializedSessionFile> reports = materializer.materialize(agentContext, List.of(
                 AgentExecutionFile.builder()
                         .fileName("data.xlsx")
                         .ossUrl("https://file.example.com/data.xlsx")
                         .build()
         ));
 
-        Assert.assertEquals(List.of("data.xlsx"), written);
+        Assert.assertEquals(1, reports.size());
+        Assert.assertEquals(Status.READY, reports.get(0).status());
+        Assert.assertEquals("data.xlsx", reports.get(0).relativePath());
         Path target = workspaceRoot.resolve("data.xlsx");
         Assert.assertTrue(Files.isRegularFile(target));
         byte[] onDisk = Files.readAllBytes(target);
@@ -87,10 +95,11 @@ public class WorkspaceSessionFileMaterializerTest {
 
     @Test
     public void shouldSkipWhenNoUrlAndRejectPathTraversalName() throws Exception {
-        List<String> written = materializer.materialize(agentContext, List.of(
+        List<MaterializedSessionFile> reports = materializer.materialize(agentContext, List.of(
                 AgentExecutionFile.builder().fileName("../secret.txt").build()
         ));
-        Assert.assertTrue(written.isEmpty());
+        Assert.assertEquals(1, reports.size());
+        Assert.assertEquals(Status.INVALID_PATH, reports.get(0).status());
         Assert.assertFalse(Files.exists(workspaceRoot.resolve("secret.txt")));
     }
 
@@ -101,7 +110,7 @@ public class WorkspaceSessionFileMaterializerTest {
                         "https://file.example.com/desktop.png", 60L, 32L * 1024 * 1024))
                 .thenReturn(pngBytes);
 
-        List<String> written = materializer.materialize(agentContext, List.of(
+        List<MaterializedSessionFile> reports = materializer.materialize(agentContext, List.of(
                 AgentExecutionFile.builder()
                         .fileName("desktop.png")
                         .originFileName("test-page/screens/desktop.png")
@@ -109,7 +118,9 @@ public class WorkspaceSessionFileMaterializerTest {
                         .build()
         ));
 
-        Assert.assertEquals(List.of("test-page/screens/desktop.png"), written);
+        Assert.assertEquals(1, reports.size());
+        Assert.assertEquals(Status.READY, reports.get(0).status());
+        Assert.assertEquals("test-page/screens/desktop.png", reports.get(0).relativePath());
         Assert.assertTrue(Files.isRegularFile(workspaceRoot.resolve("test-page/screens/desktop.png")));
         Assert.assertFalse(Files.exists(workspaceRoot.resolve("desktop.png")));
     }
@@ -123,7 +134,7 @@ public class WorkspaceSessionFileMaterializerTest {
                         "https://file.example.com/cover-index", 60L, 32L * 1024 * 1024))
                 .thenReturn("<html>cover</html>".getBytes(StandardCharsets.UTF_8));
 
-        List<String> written = materializer.materialize(agentContext, List.of(
+        List<MaterializedSessionFile> reports = materializer.materialize(agentContext, List.of(
                 AgentExecutionFile.builder()
                         .fileName("index.html")
                         .relativePath("index.html")
@@ -136,7 +147,11 @@ public class WorkspaceSessionFileMaterializerTest {
                         .build()
         ));
 
-        Assert.assertEquals(List.of("index.html", "cover/index.html"), written);
+        Assert.assertEquals(2, reports.size());
+        Assert.assertEquals(Status.READY, reports.get(0).status());
+        Assert.assertEquals("index.html", reports.get(0).relativePath());
+        Assert.assertEquals(Status.READY, reports.get(1).status());
+        Assert.assertEquals("cover/index.html", reports.get(1).relativePath());
         Assert.assertEquals("<html>root</html>",
                 Files.readString(workspaceRoot.resolve("index.html"), StandardCharsets.UTF_8));
         Assert.assertEquals("<html>cover</html>",
@@ -149,7 +164,7 @@ public class WorkspaceSessionFileMaterializerTest {
                         "https://file.example.com/secret", 60L, 32L * 1024 * 1024))
                 .thenReturn("secret".getBytes(StandardCharsets.UTF_8));
 
-        List<String> written = materializer.materialize(agentContext, List.of(
+        List<MaterializedSessionFile> reports = materializer.materialize(agentContext, List.of(
                 AgentExecutionFile.builder()
                         .fileName("secret.txt")
                         .relativePath("../secret.txt")
@@ -157,7 +172,8 @@ public class WorkspaceSessionFileMaterializerTest {
                         .build()
         ));
 
-        Assert.assertTrue(written.isEmpty());
+        Assert.assertEquals(1, reports.size());
+        Assert.assertEquals(Status.INVALID_PATH, reports.get(0).status());
         Assert.assertFalse(Files.exists(workspaceRoot.resolve("secret.txt")));
     }
 
@@ -167,7 +183,7 @@ public class WorkspaceSessionFileMaterializerTest {
                         "https://file.example.com/legacy", 60L, 32L * 1024 * 1024))
                 .thenReturn("legacy".getBytes(StandardCharsets.UTF_8));
 
-        List<String> written = materializer.materialize(agentContext, List.of(
+        List<MaterializedSessionFile> reports = materializer.materialize(agentContext, List.of(
                 AgentExecutionFile.builder()
                         .fileName("safe.txt")
                         .originFileName("C:\\fakepath\\safe.txt")
@@ -175,7 +191,149 @@ public class WorkspaceSessionFileMaterializerTest {
                         .build()
         ));
 
-        Assert.assertEquals(List.of("safe.txt"), written);
+        Assert.assertEquals(1, reports.size());
+        Assert.assertEquals(Status.READY, reports.get(0).status());
+        Assert.assertEquals("safe.txt", reports.get(0).relativePath());
         Assert.assertTrue(Files.isRegularFile(workspaceRoot.resolve("safe.txt")));
+    }
+
+    @Test
+    public void shouldReportMissingSourceUrl() {
+        List<MaterializedSessionFile> reports = materializer.materialize(agentContext, List.of(
+                AgentExecutionFile.builder().fileName("notes.md").build()
+        ));
+
+        Assert.assertEquals(1, reports.size());
+        Assert.assertEquals(Status.NO_SOURCE_URL, reports.get(0).status());
+        Assert.assertNull(reports.get(0).relativePath());
+    }
+
+    @Test
+    public void shouldReportDownloadFailure() throws Exception {
+        Mockito.when(fileArtifactPort.readBytes(
+                        "https://file.example.com/broken.pdf", 60L, 32L * 1024 * 1024))
+                .thenThrow(new IOException("network down"));
+
+        List<MaterializedSessionFile> reports = materializer.materialize(agentContext, List.of(
+                AgentExecutionFile.builder()
+                        .fileName("broken.pdf")
+                        .mimeType("application/pdf")
+                        .ossUrl("https://file.example.com/broken.pdf")
+                        .build()
+        ));
+
+        Assert.assertEquals(1, reports.size());
+        Assert.assertEquals(Status.DOWNLOAD_FAILED, reports.get(0).status());
+        Assert.assertNull(reports.get(0).relativePath());
+    }
+
+    @Test
+    public void shouldReportOversizedFileWithoutDownloading() {
+        List<MaterializedSessionFile> reports = materializer.materialize(agentContext, List.of(
+                AgentExecutionFile.builder()
+                        .fileName("huge.zip")
+                        .fileSize(33 * 1024 * 1024)
+                        .ossUrl("https://file.example.com/huge.zip")
+                        .build()
+        ));
+
+        Assert.assertEquals(1, reports.size());
+        Assert.assertEquals(Status.OVERSIZED, reports.get(0).status());
+        Mockito.verifyNoInteractions(fileArtifactPort);
+    }
+
+    @Test
+    public void shouldReportEmptyContent() throws Exception {
+        Mockito.when(fileArtifactPort.readBytes(
+                        "https://file.example.com/empty.txt", 60L, 32L * 1024 * 1024))
+                .thenReturn(new byte[0]);
+
+        List<MaterializedSessionFile> reports = materializer.materialize(agentContext, List.of(
+                AgentExecutionFile.builder()
+                        .fileName("empty.txt")
+                        .ossUrl("https://file.example.com/empty.txt")
+                        .build()
+        ));
+
+        Assert.assertEquals(1, reports.size());
+        Assert.assertEquals(Status.EMPTY_CONTENT, reports.get(0).status());
+    }
+
+    @Test
+    public void shouldReportDuplicateRelativePath() throws Exception {
+        Mockito.when(fileArtifactPort.readBytes(
+                        "https://file.example.com/first.txt", 60L, 32L * 1024 * 1024))
+                .thenReturn("first".getBytes(StandardCharsets.UTF_8));
+        Mockito.when(fileArtifactPort.readBytes(
+                        "https://file.example.com/second.txt", 60L, 32L * 1024 * 1024))
+                .thenReturn("second".getBytes(StandardCharsets.UTF_8));
+
+        List<MaterializedSessionFile> reports = materializer.materialize(agentContext, List.of(
+                AgentExecutionFile.builder()
+                        .fileName("first.txt")
+                        .relativePath("same.txt")
+                        .ossUrl("https://file.example.com/first.txt")
+                        .build(),
+                AgentExecutionFile.builder()
+                        .fileName("second.txt")
+                        .relativePath("same.txt")
+                        .ossUrl("https://file.example.com/second.txt")
+                        .build()
+        ));
+
+        Assert.assertEquals(2, reports.size());
+        Assert.assertEquals(Status.READY, reports.get(0).status());
+        Assert.assertEquals(Status.DUPLICATE_PATH, reports.get(1).status());
+    }
+
+    @Test
+    public void shouldReportWriteFailure() throws Exception {
+        Files.createDirectories(workspaceRoot.resolve("blocked.txt"));
+        Mockito.when(fileArtifactPort.readBytes(
+                        "https://file.example.com/blocked.txt", 60L, 32L * 1024 * 1024))
+                .thenReturn("blocked".getBytes(StandardCharsets.UTF_8));
+
+        List<MaterializedSessionFile> reports = materializer.materialize(agentContext, List.of(
+                AgentExecutionFile.builder()
+                        .fileName("blocked.txt")
+                        .ossUrl("https://file.example.com/blocked.txt")
+                        .build()
+        ));
+
+        Assert.assertEquals(1, reports.size());
+        Assert.assertEquals(Status.WRITE_FAILED, reports.get(0).status());
+    }
+
+    @Test
+    public void shouldReportWorkspaceUnavailablePerFile() {
+        AgentContext withoutWorkspace = AgentContext.builder()
+                .requestId("req-mat-no-workspace")
+                .sessionId("session-mat-no-workspace")
+                .build();
+
+        List<MaterializedSessionFile> reports = materializer.materialize(withoutWorkspace, List.of(
+                AgentExecutionFile.builder().fileName("a.txt").build(),
+                AgentExecutionFile.builder().fileName("b.txt").build()
+        ));
+
+        Assert.assertEquals(2, reports.size());
+        Assert.assertEquals(Status.WORKSPACE_UNAVAILABLE, reports.get(0).status());
+        Assert.assertEquals(Status.WORKSPACE_UNAVAILABLE, reports.get(1).status());
+    }
+
+    @Test
+    public void shouldReportInvalidWorkspaceRootPerFile() {
+        AgentContext invalidRoot = AgentContext.builder()
+                .requestId("req-mat-invalid-root")
+                .sessionId("session-mat-invalid-root")
+                .workspaceRoot("bad" + (char) 0 + "root")
+                .build();
+
+        List<MaterializedSessionFile> reports = materializer.materialize(invalidRoot, List.of(
+                AgentExecutionFile.builder().fileName("a.txt").build()
+        ));
+
+        Assert.assertEquals(1, reports.size());
+        Assert.assertEquals(Status.WORKSPACE_UNAVAILABLE, reports.get(0).status());
     }
 }

@@ -6,9 +6,13 @@ import org.junit.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
 import org.wwz.ai.domain.agent.ledger.AgentExecutionRecorder;
+import org.wwz.ai.domain.agent.ledger.IExecutionLedgerReadRepository;
+import org.wwz.ai.domain.agent.ledger.entity.DialogueRun;
+import org.wwz.ai.domain.agent.ledger.entity.ToolInvocation;
 import org.wwz.ai.domain.agent.ledger.model.AgentRunState;
 import org.wwz.ai.domain.agent.ledger.model.ExecutionLedgerConstants;
 import org.wwz.ai.domain.agent.ledger.model.ToolInvocationFinishRecord;
+import org.wwz.ai.domain.agent.runtime.CuteRuntimeDependencies;
 import org.wwz.ai.domain.agent.runtime.cancel.ActiveAgentRunRegistry;
 import org.wwz.ai.domain.agent.runtime.cancel.SessionControl;
 import org.wwz.ai.domain.agent.runtime.subagent.BackgroundSubAgentExecutor;
@@ -17,15 +21,17 @@ import org.wwz.ai.domain.agent.runtime.subagent.SubAgentRunner;
 import org.wwz.ai.domain.agent.runtime.tasklist.RuntimeBackgroundTask;
 import org.wwz.ai.domain.agent.runtime.tasklist.RuntimeBackgroundTaskRegistry;
 import org.wwz.ai.domain.agent.runtime.tasklist.SessionAgentMailboxHub;
+import org.wwz.ai.domain.agent.runtime.tasklist.SessionBackgroundTaskHub;
 import org.wwz.ai.domain.agent.runtime.tool.ToolResultPayload;
 import org.wwz.ai.domain.agent.runtime.tool.common.AgentDispatchTool;
 
 import java.util.Map;
+import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
 /**
- * TaskStop 回归：取消异常路径也必须结算父侧工具账本行，不能永远停在 running。
+ * TaskStop 回归：不中断 Agent 线程，由结算方补发终态并关闭父侧工具账本行。
  */
 public class BackgroundSubAgentCancelledSettlementTest {
 
@@ -35,14 +41,16 @@ public class BackgroundSubAgentCancelledSettlementTest {
     @After
     public void cleanup() {
         SessionAgentMailboxHub.clearAll();
+        SessionBackgroundTaskHub.clearAll();
     }
 
     @Test
-    public void cancelledRunSettlesParentToolInvocation() throws Exception {
+    public void taskStopDoesNotInterruptAndSettlementClosesParentToolInvocation() throws Exception {
         AgentExecutionRecorder recorder = Mockito.mock(AgentExecutionRecorder.class);
         AgentRunState runState = AgentRunState.builder().runId(42L).build();
         runState.bindToolInvocationIds(Map.of(TOOL_CALL_ID, TOOL_INVOCATION_ID));
-        RuntimeBackgroundTaskRegistry registry = new RuntimeBackgroundTaskRegistry();
+        RuntimeBackgroundTaskRegistry registry =
+                SessionBackgroundTaskHub.getOrCreate("sess-cancel-settle", null);
         AgentContext parent = AgentContext.builder()
                 .requestId("req-cancel-settle")
                 .sessionId("sess-cancel-settle")
@@ -72,6 +80,21 @@ public class BackgroundSubAgentCancelledSettlementTest {
 
         RuntimeBackgroundTask task = registry.findLatestByAgentId("agent-cancelled").orElseThrow();
         registry.stop(task.getId());
+
+        Assert.assertTrue("任务级令牌必须置位", task.getCancellation().isCancelled());
+        Assert.assertFalse("停止不得中断 Agent 线程",
+                task.getFuture() != null && task.getFuture().isCancelled());
+
+        IExecutionLedgerReadRepository readRepository = Mockito.mock(IExecutionLedgerReadRepository.class);
+        Mockito.when(readRepository.queryRunByRequestId("req-cancel-settle"))
+                .thenReturn(DialogueRun.builder().id(42L).requestId("req-cancel-settle")
+                        .sessionId("sess-cancel-settle").build());
+        Mockito.when(readRepository.queryToolInvocationsByRunId(42L))
+                .thenReturn(List.of(ToolInvocation.builder()
+                        .id(TOOL_INVOCATION_ID).runId(42L).toolCallId(TOOL_CALL_ID).build()));
+
+        BackgroundSubAgentExecutor.notifyTerminalTask(task.getId(), "sess-cancel-settle",
+                CuteRuntimeDependencies.builder().build(), recorder, readRepository);
 
         ArgumentCaptor<ToolInvocationFinishRecord> captor =
                 ArgumentCaptor.forClass(ToolInvocationFinishRecord.class);
