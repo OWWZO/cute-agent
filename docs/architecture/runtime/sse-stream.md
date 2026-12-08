@@ -68,6 +68,8 @@ AgentStreamEvent
 它只消费 `background_task_settled`、`run_wake*`、`workspace_file` 等会话级控制帧。
 前端只在 session 行已落库后建这条流：新建会话首条消息必须等 POST 返回，
 不能因为乐观消息已经进 `chatList` 就提前建连（否则对齐 `/files` 会先于落库）。
+Run Timeline 同理：乐观 chat 的 `requestAccepted=false`，POST 返回并写回
+`requestAccepted=true` 后才允许订阅 `/api/agent/runs/{requestId}/timeline/stream`。
 
 ## 代码证据表
 

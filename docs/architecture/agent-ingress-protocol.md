@@ -50,6 +50,7 @@ superseded_by:
 - 重复请求不能创建两个 active run。
 - 409 必须携带 activeRequestId / activeSessionId，供前端转指导。
 - injected 不等于 new run，不能改变 requestId 归属。
+- `clientMessageId` 只服务前端乐观 UI 与去重；`requestId` 以 POST 返回值为准，首条提交目标由不可变 `ConversationTarget` 携带。
 - queued / held 要有明确恢复路径。
 - inject_failed 不能伪装成接受成功。
 - 旧客户端兼容不能破坏新协议语义。

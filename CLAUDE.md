@@ -146,6 +146,14 @@ Agent 主链路已收敛为：
 仍保留的执行策略工厂主要位于 `domain/agent/service/execute/**`，但它们不再是 Trigger 入口可直接依赖的应用编排边界。
 `cute/config/data/**`、`cute/model/{req,response,multi,dto,imagegeneration}/**`、`cute/service/**`、`service/{execute,armory,runtime}/**` 目前被界定为明确延期的 legacy contract；可以继续被登记的主链路消费，但禁止扩张为新的 bridge 或 catch-all 目录。
 
+**Stop / settlement contract:**
+- 用户 stop 与父 Agent 的 `TaskStop` 共用 `RunCanceller.cancel(scope, reason)`；两者只有 scope / 原因码不同（`USER_STOP` / `TASK_STOP`），不再各自实现一套。
+- 停止是“喊话 + 关火 + 记账”，不是 `future.cancel(true)`：取消信号让 ReAct 循环在检查点退出，资源 abort 唤醒阻塞中的 LLM/工具，`RunSettlementService` 在独立线程池里写 run 终态、关闭未终态 llm/tool 行、释放 inbox claim、通知父任务。
+- Agent 逻辑线程不得被外部中断，否则收尾 JDBC 写入会一起被打断，run 会永久停在 `RUNNING`。
+- `STOPPED` 必须带原因码（`TASK_STOP` / `USER_STOP` / `PARENT_CANCELLED` / `SERVER_RESTART`）；前端和树形图读 `error_code`，不能只显示笼统的“已暂停”。
+- 立即停止路径不做工作记忆重放（worker 可能还在追加）；只有看门狗/历史修复这类“执行体已确认不在”的路径才重放。
+- 孤儿收敛只由窄看门狗负责：扫描“后台任务已终态但 run 仍 RUNNING”。`ai_agent_dialogue_run.boot_id` 区分同进程漏结算与跨进程死亡；同 bootId 按任务终态补结算，跨 bootId 才标 `SERVER_RESTART`。
+
 ### Persistence Architecture
 
 **Single source of truth: Execution Ledger (013/014/017).**
@@ -164,7 +172,7 @@ The live `ai-agent-station` MySQL schema is authoritative. `Cute-agent-app/src/m
 - `ai_agent_featured_conversation` — published featured sessions
 
 **Derived / projection tables (not a second execution ledger):**
-- Cross-turn **working memory hydrate** uses row tables `ai_agent_working_memory_turn` + `ai_agent_working_memory_message` (self-contained messages for `Memory.preload`). Prefer these for next-turn LLM context; they are projections written after run finish (SUCCESS or last complete tool pair on FAILED/STOPPED). Phase-1 does not rebuild from ledger when rows are missing.
+- Cross-turn **working memory hydrate** uses row tables `ai_agent_working_memory_turn` + `ai_agent_working_memory_message` (self-contained messages for `Memory.preload`). Prefer these for next-turn LLM context; they are append-only projections written at **every ReAct step boundary** (idempotent by `turn_id + seq_no`), with one final idempotent append at run close. A mid-run stop therefore loses at most the in-flight step, not the whole turn. Phase-1 does not rebuild from ledger when rows are missing.
 - Legacy `SessionContextMemoryService.buildHistoryDialogue` remains for debug/`legacy-system-prompt` mode only; default mode is hydrate into `Memory` (prompt-cache friendly).
 - Frontend history replay still projects from ledger via `ConversationHistoryReplayService` + tool projectors — **do not** read working_memory tables for UI replay.
 

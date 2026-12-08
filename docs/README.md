@@ -294,7 +294,9 @@
 
 - [`plans/active/`](plans/active/)
 - [`plans/active/2026-11-29-documentation-depth-and-evidence-plan.md`](plans/active/2026-11-29-documentation-depth-and-evidence-plan.md)：文档深度化与证据化计划
+- [`plans/active/2026-12-07-conversation-identity-and-capability-readiness-plan.md`](plans/active/2026-12-07-conversation-identity-and-capability-readiness-plan.md)：会话身份、草稿模型与能力就绪彻底修复计划
 - [`plans/archive/`](plans/archive/)
+- [`plans/archive/2026-12/2026-12-07-get-data-streaming-workspace-integration-plan.md`](plans/archive/2026-12/2026-12-07-get-data-streaming-workspace-integration-plan.md)：get_data 流式展示与主对话工作区集成计划（已完成）
 - [`plans/MIGRATION-MAP.md`](plans/MIGRATION-MAP.md)
 - [`plans/archive/superpowers/`](plans/archive/superpowers/)
 - [`plans/archive/2026-05/ui-animation/`](plans/archive/2026-05/ui-animation/)

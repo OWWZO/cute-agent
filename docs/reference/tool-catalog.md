@@ -103,7 +103,7 @@ WebSearch 的 provider 顺序、凭证回退与结果契约见 `docs/reference/w
 | `WebSearchTool` | `common/WebSearchTool.java` | 多 provider 搜索 |
 | Web providers | `common/websearch/provider/` | AnySearch/Exa/LangSearch/Diffbot/Firecrawl/Brave/GPT/Grok/Tavily（Key / keyless）/DDGS/Exa MCP/Parallel MCP/Firecrawl Public |
 | Python search backend | `cute-tool/.../search_component/core/` | `/web_search` 与 DeepSearch 共用 Java 同序 provider；默认 auto 顺序回退 |
-| `WebFetchTool` | `common/WebFetchTool.java` | 网页抓取 |
+| `WebFetchTool` | `common/WebFetchTool.java` | 网页抓取；JSON 按文本读取，HTML 422 走 Firecrawl/Jina Reader 回退，PDF/Office/CSV 按 provider 链回退 |
 | `OutboundUrlGuard` | `domain/agent/security/OutboundUrlGuard.java` | SSRF 防护 |
 
 ### 文档与多模态
@@ -125,8 +125,13 @@ WebSearch 的 provider 顺序、凭证回退与结果契约见 `docs/reference/w
 |---|---|---|
 | `memory` | `common/MemoryTool.java` | 长期记忆工具入口 |
 | `session_search` | `common/SessionSearchTool.java` | 会话记忆检索 |
-| `get_data` | `common/GetDataTool.java` | 数据查询工具 |
+| `get_data` | `common/GetDataTool.java` | 模型可见的自然语言取数工具；底层调用 Python `/v1/tool/nl2sql`，通过 Agent run SSE 展示准备、生成 SQL、执行查询、写入 CSV 阶段，并落盘 CSV |
 | `DataAnalysisTool` | `common/DataAnalysisTool.java` | 已退役，不再装配；仅保留历史类与账本输出兼容 |
+
+`get_data` 与 `nl2sql` 不是同一个模型工具：`get_data` 是前端时间线可见的工具卡，
+`nl2sql` 是 Python 服务接口。模型只调用 `get_data`；Java 负责只读 SQL 校验、
+JDBC 执行、CSV 落盘、artifact 登记和 `dataQuery` 阶段投影。工具结果只返回预览
+（最多 200 行 / 20,000 字符）和紧凑 observation，完整数据以 CSV 为准。
 
 ### OpenUI 与 Canvas
 

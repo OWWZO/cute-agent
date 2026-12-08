@@ -99,6 +99,8 @@ superseded_by:
 
 cute-tool 管理接口补充：`/v1/sop/*` 见 `docs/reference/sop-workspace-and-recall-contract.md`；MRAG `/documents/*`、`/mrag/sessions/*` 见 `docs/reference/mrag-workspace-contract.md`。
 
+就绪探针补充：`cute-tool/server.py` 的 health 端点返回 `api` / `embedding` / `sandbox` 状态；默认不加载 embedding 模型，`?warmup=true` 才显式预热。Java 侧能力状态见 Actuator health 的 `dataAgentCapability` 组件。
+
 - 路径、方法、入参、出参必须以 Controller 注解和 VO 为准。
 - SSE 接口还要看 `AgentStreamResponseVO`、`AgentSessionStreamFrame` 和前端 services。
 - 鉴权要求看 `AuthenticationFilter` 与资源 owner 校验，不要只看前端路由。

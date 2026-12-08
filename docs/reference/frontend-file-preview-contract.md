@@ -4,7 +4,7 @@ type: reference
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-11-30
+last_reviewed: 2026-12-07
 verified_commit: 86e17304
 scope: frontend file preview kind + action panel dispatch
 source_zread:
@@ -36,9 +36,13 @@ superseded_by:
   - `ui/src/components/ActionPanel/MarkdownFileRenderer.tsx`
   - `ui/src/components/ActionPanel/tableFileSize.ts`
   - `ui/src/components/ActionPanel/SourceCodeView.tsx`
+  - `ui/src/components/ActionPanel/DataQueryPanel.tsx`
+  - `ui/src/components/ActionPanel/dataQueryModel.ts`
 - 保护测试：
   - `ui/src/components/ActionPanel/fileContentRender.test.ts`
   - `ui/src/components/ActionPanel/tableFileSize.test.ts`
+  - `ui/src/components/ActionPanel/dataQueryModel.test.ts`
+  - `ui/src/components/ChatView/workspaceTabSentinel.test.ts`
 
 ## 类型全集
 
@@ -73,14 +77,31 @@ superseded_by:
 `resolvePanelView` 的返回顺序就是展示优先级：
 
 1. `ask_user_question` / `desktop_control` 工具面板。
-2. DeepSearch 章节工作区或搜索面板；报告阶段若有主文件则走统一文件预览，无文件时走 Markdown。
-3. 显式 `searchList` 与 WebSearch 结果。
-4. PPTX、HTML、内联 HTML。
-5. Excel、browser viewport、图片、SVG、媒体、PDF、Word、老式 Word。
-6. 通用文件面板。
-7. 纯 JSON / 空工具结果不进入工作区；最终兜底为 Markdown。
+2. `get_data` 的 `data-query` 问数面板；即使有 CSV 产物也走任务 tab，不把自动跟随重定向成文件预览。
+3. DeepSearch 章节工作区或搜索面板；报告阶段若有主文件则走统一文件预览，无文件时走 Markdown。
+4. 显式 `searchList` 与 WebSearch 结果。
+5. PPTX、HTML、内联 HTML。
+6. Excel、browser viewport、图片、SVG、媒体、PDF、Word、老式 Word。
+7. 通用文件面板。
+8. 纯 JSON / 空工具结果不进入工作区；最终兜底为 Markdown。
 
 HTML 流式期间隐藏工具栏，只有最终产物才显示工具栏。PPTX 没有文件时降级为下载引导。
+
+## 问数面板
+
+`get_data` 的工具卡和最终结果都路由到 `data-query` 面板：
+
+- 阶段条：准备取数 → 生成 SQL → 执行查询 → 写入 CSV；失败节点用
+  `failedPhase` 标注。
+- 思考过程：来自 `dataQuery.think`，是累计全文，直接替换。
+- SQL：来自 `dataQuery.sql` 或最终 `tool_result.sql`。
+- 结果：把 `dataList / columnList / filters / dimCols / measureCols` 映射为
+  `DataChatSourceConfig`，复用 `DataChat compact` 渲染图表、KPI 或表格。
+- 下载与截断：`path` 指向完整 CSV；`previewTruncated=true` 时显示“仅预览前
+  N 行，完整数据请下载 CSV”。
+- 解析失败、空数据、失败状态都要有可读兜底，不能白屏；失败时不能显示成功
+  图表。
+- 多个 `get_data` 按 `toolCallId` 分 tab；用户手动关闭后同一调用不重复弹回。
 
 ## 预览头部分隔线
 

@@ -4,7 +4,7 @@ type: reference
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-11-29
+last_reviewed: 2026-12-02
 verified_commit: 86e17304
 scope: user sandbox acquire/release/pause/reaper + session workspace sync
 source_zread:
@@ -35,12 +35,33 @@ superseded_by:
 - 保护测试：
   - `cute-tool/tests/test_workspace_mirror.py`
   - `cute-tool/tests/test_bash_sandbox.py`
+  - `cute-tool/tests/test_user_sandbox_manager.py`
+  - `cute-tool/tests/test_e2b_sandbox_backend.py`
 
 ## 字段 / 契约来源
 
-沙箱状态包括 `MISSING`、`CREATING`、`RUNNING`、`FULL_PAUSING`、`FULL_PAUSED`、`COMPACTING`、`FS_ONLY_PAUSED`。同 ownerKey 复用沙箱；空闲时优先 pause，不直接 kill。
+沙箱状态包括 `MISSING`、`CREATING`、`RUNNING`、`FULL_PAUSING`、`FULL_PAUSED`、`COMPACTING`、`FS_ONLY_PAUSED`、`LOST`。同 ownerKey 复用沙箱；空闲时优先 pause，不直接 kill。
 
-`acquire` 会取消 pending debounce、连接可恢复的 paused/running sandbox；连接失败且沙箱已消失时删除 session contexts、递增 generation。`release` 递减 in-flight，只有归零后才根据 hold/debounce 决定 full pause。
+绑定是粘性的：只有 owner 完全没有绑定记录、且处于首次 `CREATING` 时，`acquire` 才允许创建第一个沙箱。只要数据库里已有 `sandbox_id`，`acquire` 只能 connect/resume，任何失败都不得进入 `create()`。
+
+**`paused` 不等于 `LOST`。** E2B 的 `on_timeout: pause` 会把沙箱保留为 paused；`SandboxNotRunningException` 的文案可能同时包含 “not found / killed / timeout”，不能按字符串判定。疑似 gone 时必须先用 `Sandbox.get_info(sandbox_id)` 读取权威状态：
+
+- `state=paused|running`：沙箱仍存在，清掉进程内 stale handle，允许下一次 connect/resume；
+- 明确 `SandboxNotFoundException` 或 HTTP 404：才标记 `LOST`，保留原 `sandbox_id`，删除该沙箱的 session contexts，递增 generation，并抛 `SandboxBindingLostError`（410）；
+- 网络错误、超时、鉴权失败或探测本身失败：抛 `SandboxBindingUnavailableError`（503），绑定原样保留；
+- 执行过程中沙箱被暂停：返回可重试的 503，不标记 `LOST`，下一次 `acquire` 恢复同一 ID。
+
+readiness（desktop Chromium / Jupyter）第一次因暂停失败时，只允许对同一个 `sandbox_id` 重新 connect 并重试一次；第二次仍失败时返回 410 或 503，仍然不得创建替代沙箱。显式恢复必须走独立的人工/运维流程，见 `docs/guides/runbooks/e2b-sandbox-binding-recovery.md`。
+
+每次 `acquire` 都会在 connect/create 之前计算并传入有效 TTL：
+
+```text
+effective_timeout = max(300, exec_timeout + 120, timeout_floor, E2B_TIMEOUT_SEC)
+```
+
+续租必须在 desktop/Jupyter readiness 之前执行。短命令不能缩短已提升的 timeout floor；续期失败按上面的 missing/unavailable 分类处理，不能把 TTL 到期留给下一次请求才发现。`release` 递减 in-flight，只有归零后才根据 hold/debounce 决定 full pause。
+
+`/tmp` 是 tmpfs，不是持久契约。filesystem-only pause、resume 或换沙箱后都可能丢失；需要跨调用、跨暂停保留的中间文件必须写入 `/home/user/workspace` 下的会话目录。代码和错误提示不得把 `/tmp` 描述成可恢复位置。
 
 `context_gate` 按 `(owner, sessionId)` 串行化同一会话的 code_execution；`enter_session` / `leave_session` 维护 in-flight 计数，收尾期间的新调用等待。`SessionBusyError` 的错误码是 `SANDBOX_SESSION_BUSY`。
 
@@ -50,21 +71,36 @@ superseded_by:
 
 上传完成后必须重新快照远端，确认本次上传的普通业务文件确实可见；如果上传接口成功但快照仍为空，同步必须以 `WORKSPACE_SYNC_FAILED` 失败关闭，不能保存“本地有 baseline、远端为空”的完整状态。远端快照从多个受管理文件突然整体变空时，视为挂载或沙箱故障信号，不得据此回删整个本地 baseline；单文件的正常远端删除仍按原语义执行。verifier 侧只接受 workspace 内 e2b-sync.json 清单登记过的文件作为删除证明，清单缺失、损坏或未覆盖的文件必须保留 baseline，并记录到 `baseline-deletion-guard.txt`。
 
+`workspaceSync.uploaded` 必须汇总同一次调用中 reconcile 与 apply 两个阶段的上传结果，并按路径去重。首次 baseline 上传即使 apply 阶段没有新增文件，也不能显示 `uploaded=[]`。
+
 ## 默认值与不变量
 
 - 同 owner 只复用一个沙箱；不同 session 通过 context 绑定隔离。
+- 已绑定沙箱只允许 connect/resume，不允许静默创建替代沙箱。
+- paused 是 E2B 的正常生命周期状态，不等于 LOST。
+- 只有明确 404 / `SandboxNotFoundException` 才能进入 LOST。
+- 首次绑定创建与失联恢复必须是两个不同操作；普通 `acquire` 不得承担“恢复”职责。
+- `LOST` 行保留原 `sandbox_id`，便于定位 E2B 侧回收原因；只有显式重置才能清空绑定。
+- 每次 acquire 都要在 readiness 之前续期 TTL，且只能延长不能缩短；生命周期下限 300 秒。
+- readiness 失败只允许同一 `sandbox_id` 重连一次，禁止 create。
+- `/tmp` 不保证跨 pause/resume；持久中间文件必须写 `/home/user/workspace`。
 - 同会话同一时刻只允许一个命令执行。
 - 沙箱暂停/压缩期间恢复必须重新连接并校验 generation。
 - workspace 删除同步默认开启，可用 `E2B_WORKSPACE_DELETE_SYNC_ENABLED` 关闭。
 - hash 复核默认关闭，可用 `E2B_SYNC_HASH_ON_MISMATCH` 开启。
 - 同步状态损坏时只报 warning，不做删除推断。
 - 上传后的 baseline 必须在远端快照可见；不可见时同步失败关闭，不写入不完整 baseline。
+- `workspaceSync.uploaded` 必须覆盖 reconcile 与 apply 两阶段，不能只显示后一次增量。
 - 无同步清单证明的缺失文件不能被解释为 agent 删除。
 - 冲突码包括 `WORKSPACE_DELETE_CONFLICT`、`WORKSPACE_WRITE_CONFLICT` 与 `WORKSPACE_SYNC_FAILED`。
 
 ## 修改检查清单
 
 - 是否改变状态机或暂停策略？
+- 是否把 paused/网络错误误判成 LOST？
+- 是否在已有绑定时引入新的 create 路径？
+- 是否在 readiness 之前续租 timeout？
+- 是否把 `/tmp` 当作持久文件契约？
 - 是否改变 `(owner, sessionId)` 锁粒度？
 - 是否让不同 session 共用 context 绑定？
 - 是否改变同步状态版本或删除推断规则？

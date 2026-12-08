@@ -57,7 +57,9 @@ superseded_by:
 - `requestId` 取最后一个 run，作为当前状态代表。
 - `tasks` / `timeline` / `multiAgent.tasks` 按 run 顺序拼接。
 - `thought` 拼接各 run 的非空文本。
-- `response` / `conclusion` / `metrics` / `tip` / `taskStatus` 取最后一个 run。
+- `response` / `metrics` / `tip` / `taskStatus` 取最后一个 run。
+- `conclusion` 取**最后一个有结论的 run**：续跑 run 还在执行、或本轮只派发了子 Agent
+  时结论为空，空结论不能覆盖上一轮已经展示的终答；新终答到达后再替换。
 - `loading` / `forceStop` 取任一为真。
 - `runDurationMs` 求和，覆盖整轮。
 - `pendingReplayIds` 收集 turn 内所有未加载且未标记不可回放的 run。
@@ -90,6 +92,7 @@ superseded_by:
 
 - HITL 续跑合并进同一 turn；后台唤醒独立成 turn。
 - turn 的稳定 key 是首个 run 的 requestId。
+- 终答只允许被“更新的终答”替换，不允许被空结论覆盖。
 - 回放补抓按 turn 内所有 pending run，不只看代表 requestId。
 - 工作时长是整个 turn 的 run 时长求和。
 - 导航只展示用户可见 query，尾块不能泄漏到浮层。

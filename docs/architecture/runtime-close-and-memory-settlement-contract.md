@@ -4,8 +4,8 @@ type: explanation
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-11-29
-verified_commit: 86e17304
+last_reviewed: 2026-12-06
+verified_commit: working-tree
 scope: domain execute support + react + planexecute
 source_zread:
 supersedes:
@@ -49,6 +49,7 @@ superseded_by:
 
 `persistWorkingMemory()` 只有 working memory 持久化成功后，才处理 Inbox ACK 和后台通知：
 
+- 主链路在每个 ReAct step 边界已经增量 append；这里的 `persistWorkingMemory()` 是收口时的一次幂等补齐，不再承担“整轮唯一一次快照”。
 - 持久化失败：释放所有 claimed inbox items，保持通知未投递。
 - ACK 数量不完整：释放本次消费的 claimed ids。
 - ACK 抛异常：同样释放 claimed ids。

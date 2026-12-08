@@ -20,5 +20,6 @@ superseded_by:
 | HITL 决策后续跑失败 | [`hitl-resume-failed.md`](hitl-resume-failed.md) |
 | 回放缺事件 | [`replay-missing-events.md`](replay-missing-events.md) |
 | MCP 超时 | [`mcp-timeout.md`](mcp-timeout.md) |
+| E2B 沙箱绑定丢失 / 需要人工回切 | [`e2b-sandbox-binding-recovery.md`](e2b-sandbox-binding-recovery.md) |
 
 新增 runbook 时必须包含：症状、先检查哪里、常见原因、对应代码入口、验证方式、回滚或降级方式、相关文档。

@@ -4,7 +4,7 @@ type: reference
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-02
 verified_commit: 86e17304
 scope: WebSearchTool provider routing and credential fallback
 source_zread:
@@ -90,6 +90,8 @@ Firecrawl 对匿名 keyless 层做出口 IP 风控：走被判定为 VPN/代理�
 
 结果 data 包含 `tool`、`ok`、`query`、`provider`、`durationSec`、`hits` 和引用提示；存在 summary 时也返回 summary。
 
+`ToolExecutionPipeline` 对 `WebSearch` / `web_search` 只按顶层 `ok`、`status` 和明确错误字段判断调用失败，不递归扫描 `hits[].title/snippet/url` 或 `summary`。搜索命中内容出现 `HTTP 403`、`403 Forbidden` 时，不应把成功的搜索调用标成失败；真实 provider 全失败仍由 `WebSearchTool` 的失败 payload 表达。
+
 ## 默认值与不变量
 
 - `mode` 默认 `auto`。
@@ -97,6 +99,7 @@ Firecrawl 对匿名 keyless 层做出口 IP 风控：走被判定为 VPN/代理�
 - 非 Grok 模型不能误发 Grok 搜索参数。
 - `allowed_domains` 与 `blocked_domains` 不能同时使用。
 - provider 失败的续试不能污染已成功结果。
+- 搜索结果正文中的 403 是数据，不是本次 WebSearch 调用失败。
 - provider 成功但返回 0 条时视为不可用，继续尝试下一个；只有所有 provider 都成功且都为 0 条时，才返回 `ok=true` 的空结果。
 - AnySearch 的域名过滤通过通用查询语法转换，保持与不支持原生域名过滤的 provider 一致。
 - Firecrawl 的域名过滤通过通用查询语法转换；当前不自动启用 `scrapeOptions`。
@@ -120,3 +123,4 @@ Firecrawl 对匿名 keyless 层做出口 IP 风控：走被判定为 VPN/代理�
 - 是否同步 Tavily Key 与 keyless 的鉴权分支、匿名开关和回退顺序？
 - 是否保持 DDGS 本地端点、MCP JSON-RPC 工具名/解析、Firecrawl Public 无鉴权头和无状态会话处理？
 - 是否同步 LangSearch 的 `data.webPages.value`、Diffbot 的 `search_results` 解析和环境变量鉴权？
+- 是否保持 WebSearch 失败判定只看顶层状态，不误伤命中内容？

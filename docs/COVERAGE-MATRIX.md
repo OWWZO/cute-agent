@@ -89,7 +89,7 @@
 | 代码/功能区域 | 覆盖 | 主文档 |
 |---|---|---|
 | 后台唤醒与 Session Inbox 行锁投递 | 已覆盖 | `docs/architecture/background-wake-and-session-inbox.md` |
-| WebFetch 缓存、PDF/Office 文档路由与按 Origin 熔断 | 已覆盖 | `docs/reference/webfetch-cache-and-circuit-breaker.md` |
+| WebFetch 缓存、文档路由链、HTML Reader 回退与按 Origin 熔断 | 已覆盖 | `docs/reference/webfetch-cache-and-circuit-breaker.md` |
 | Live SSE 到 Canonical Timeline 信封增强 | 已覆盖 | `docs/architecture/live-timeline-envelope-adapter.md` |
 | 会话树批量状态与重启中断显示 | 已覆盖 | `docs/reference/session-tree-status-contract.md` |
 | Semantic Judge 证据与缓存链 | 已覆盖 | `docs/architecture/semantic-judge-contract.md` |
@@ -107,6 +107,7 @@
 | 代码/功能区域 | 覆盖 | 主文档 |
 |---|---|---|
 | get_data 取数落盘 + data-analysis Skill | 已覆盖 | `docs/architecture/dataquery-and-get-data-landing.md` |
+| get_data 阶段流与主对话右侧问数面板 | 已覆盖 | `docs/architecture/dataquery-and-get-data-landing.md`、`docs/architecture/timeline-render-contract.md`、`docs/reference/frontend-file-preview-contract.md` |
 | 官方 Benchmark / Judge Benchmark / A-B 对照 | 已覆盖 | `docs/architecture/benchmark-adapters-and-comparison.md` |
 | 前端工具预览源与模型轮次排序 | 已覆盖 | `docs/architecture/tool-preview-source-contract.md` |
 
@@ -184,7 +185,7 @@
 | 会话树批量状态查询与树节点显示 | 已覆盖 | `docs/reference/session-tree-status-contract.md` |
 | 运行中历史、实时与预览轨迹合并 | 已覆盖 | `docs/architecture/session-trace-merge-contract.md` |
 | LLM 失败分类、取消与用户提示 | 已覆盖 | `docs/reference/llm-failure-classification-contract.md` |
-| cute-tool WebFetch 结构化错误码与文档 provider 错误 | 已覆盖 | `docs/reference/webfetch-error-taxonomy.md` |
+| cute-tool WebFetch 结构化错误码与文档 provider 回退链错误 | 已覆盖 | `docs/reference/webfetch-error-taxonomy.md` |
 | 本地京东评论采集脚本 | 已覆盖 | `docs/reference/local-collector-script-contract.md` |
 
 ## 子 Agent 第十八轮审计后补充
@@ -454,6 +455,13 @@
 | Agent 开始前先读文档、完成后同步文档的入口规则 | 已覆盖 | `docs/AGENT-DOC-ENTRY.md` |
 | 根目录 Agent 入口指向统一文档入口 | 已覆盖 | `AGENTS.md`、`CLAUDE.md` |
 
+## 2026-12-02 E2B 绑定修复补充
+
+| 代码/功能区域 | 覆盖 | 主文档 |
+|---|---|---|
+| E2B paused / 404 / 网络错误分类与同 ID 恢复 | 已覆盖 | `docs/reference/e2b-user-sandbox-lifecycle-contract.md`、`docs/reference/cute-tool-sandbox-error-taxonomy.md` |
+| E2B 绑定丢失后的人工备份与回切 | 已覆盖 | `docs/guides/runbooks/e2b-sandbox-binding-recovery.md` |
+
 ## 全局文档版本补充
 
 | 代码/功能区域 | 覆盖 | 主文档 |
@@ -475,3 +483,13 @@
 3. 派发子 Agent 只读审计：找仍未被稳定文档覆盖的代码簇、功能、工具、接口、事件、配置、测试。
 4. 若子 Agent 给出新增建议，继续沉淀文档，并更新本矩阵。
 5. 直到子 Agent 明确报告没有新的高价值代码簇需要沉淀。
+
+## 会话身份与能力就绪（2026-12-07）
+
+| 代码/功能区域 | 覆盖 | 主文档 |
+|---|---|---|
+| 新建任务草稿、首条提交目标与空草稿过滤 | 已覆盖 | `docs/architecture/request-flow.md` |
+| Run Timeline 在 POST 确认后建连 | 已覆盖 | `docs/architecture/runtime/sse-stream.md` |
+| 可选能力 AVAILABLE / DEGRADED / DISABLED 状态机与恢复 | 已覆盖 | `docs/architecture/runtime/README.md` |
+| Python `/health` 与 `start-all` 就绪探测 | 已覆盖 | `docs/guides/runbooks/service-wont-start.md` |
+| 注册/登录 Bean Validation 边界 | 已覆盖 | `docs/reference/test-suite-map.md` |

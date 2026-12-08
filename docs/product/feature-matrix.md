@@ -4,7 +4,7 @@ type: explanation
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-11-29
+last_reviewed: 2026-12-08
 verified_commit: 86e17304
 scope: product capability inventory
 source_zread:
@@ -44,8 +44,8 @@ WebSearch 多 provider 路由见 `docs/reference/websearch-provider-routing-cont
 | Code Mode | 受限 JS 脚本调用工作区能力 | `GraalJsCodeModeExecutor.java` | `code-mode.md` |
 | Skill | 技能发现、加载、脚本执行 | `runtime/tool/skill/` | `mcp-tool-runtime.md` |
 | 浏览器工具 | 配对、网页操作、BSK relay | `AgentBrowserTool.java`、`bsk/` | `browser-relay.md` |
-| Web 搜索 | Grok、GPT、Exa、AnySearch、LangSearch、Diffbot、Firecrawl、Tavily（Key / keyless）、Brave、DDGS、Exa MCP、Parallel MCP、Firecrawl Public 多 provider 搜索 | `WebSearchTool.java`、`websearch/provider/`；`cute-tool/.../search_component/core/` | `tool-catalog.md`、`websearch-provider-routing-contract.md` |
-| WebFetch | 抓取网页，按 URL 提示路由 PDF 到 Exa、Office 到 Jina，并提供缓存与结构化结果 | `WebFetchTool.java`、`web_fetcher.py`、`document_fetch/` | `reference/webfetch-cache-and-circuit-breaker.md`、`reference/webfetch-error-taxonomy.md` |
+| Web 搜索 | Grok、GPT、Exa、AnySearch、LangSearch、Diffbot、Firecrawl、Tavily（Key / keyless）、Brave、DDGS、Exa MCP、Parallel MCP、Firecrawl Public 多 provider 搜索；命中内容含 403 不会误判为搜索失败 | `WebSearchTool.java`、`websearch/provider/`；`cute-tool/.../search_component/core/` | `tool-catalog.md`、`websearch-provider-routing-contract.md` |
+| WebFetch | 抓取网页并读取 JSON；HTML 422 按 Firecrawl → Jina Reader 回退，PDF 按 Exa → Tavily → Diffbot → Firecrawl → Jina 回退，Office/CSV 按 Firecrawl → Jina 回退，并提供缓存与结构化结果 | `WebFetchTool.java`、`web_fetcher.py`、`document_fetch/` | `reference/webfetch-cache-and-circuit-breaker.md`、`reference/webfetch-error-taxonomy.md` |
 
 ## HITL 与人工介入
 
@@ -61,11 +61,12 @@ WebSearch 多 provider 路由见 `docs/reference/websearch-provider-routing-cont
 | 功能 | 用户可见表现 | 代码入口 | 主文档 |
 |---|---|---|---|
 | 数据查询 | 自然语言查库、NL2SQL、SQL 预览 | `DataAgentController.java` | `dataquery-rag.md` |
+| 问数流式面板 | 主对话 `get_data` 工具卡；右侧问数 tab 展示阶段、思考、SQL、图表/表格与 CSV 下载 | `GetDataTool.java`、`DataQueryPanel.tsx` | `dataquery-and-get-data-landing.md`、`timeline-render-contract.md` |
 | 向量召回 | schema / 文档向量召回 | `QdrantVectorAdapter.java` | `dataquery-rag.md` |
 | 列值召回 | ES 列值检索 | `ElasticsearchColumnValueAdapter.java` | `dataquery-rag.md` |
 | 工作记忆 | 会话上下文压缩、session search | `WorkingMemoryCompactor.java` | `memory-system.md` |
 | 长期记忆 | 可选 OpenViking / Holographic provider | `memory/openviking/`、`memory/holographic/` | `memory-system.md` |
-| DeepSearch | 搜索、章节总结、报告生成 | `DeepSearchTool.java` | `deep-research.md` |
+| DeepSearch | 搜索、章节总结、报告生成；报告文件名可选，默认 `深度搜索报告.md` | `DeepSearchTool.java` | `deep-research.md` |
 
 ## 文件与多模态
 
@@ -73,6 +74,7 @@ WebSearch 多 provider 路由见 `docs/reference/websearch-provider-routing-cont
 |---|---|---|---|
 | 工作区读写 | workspace_read/write/list/glob/grep/edit | `runtime/tool/workspace/` | `workspace-and-artifacts.md` |
 | 文件产物 | `$$$` 文件卡、artifact 预览 | `FileArtifactUploader.java` | `workspace-and-artifacts.md` |
+| 上传附件模型感知 | 用户上传文件后，模型知道本轮附件名、工作区相对路径和可读取状态；聊天记录不重复展示系统清单 | `WorkspaceSessionFileMaterializer.java`、`SessionFileContextFormatter.java`、`BaseAgent.java` | `workspace-and-artifacts.md` |
 | 图片生成 | 工作台图片生成 | `AgentImageGenerationController.java` | `workspace-image-generation-and-history-contract.md` |
 | OCR | 图片 OCR | `ImageOcrTool.java` | `file-and-image-tools.md` |
 | 文档读取 | PDF/Word/Excel/CSV/HTML 读取 | `runtime/tool/common/docread/` | `file-and-image-tools.md` |
@@ -101,9 +103,11 @@ MCP InputRequired 续跑见 `docs/reference/mcp-input-required-resume-contract.m
 
 Code Mode 堆水位熔断见 `docs/code-mode.md`；官方 benchmark evaluator 与 task-server 有效性边界见 `docs/reference/benchmark-official-runners-and-task-servers.md`；Cute-BrowserStack 子模块能力边界见 `docs/reference/browserstack-capability-boundary.md`；虚拟线程容量差异见 `docs/dev-ops/java21-virtual-threads.md`。
 
-子 Agent 种子与前向迁移见 `docs/reference/subagent-definition-seed-migration-contract.md`；Agent 预览身份快照见 `docs/reference/agent-preview-identity-snapshot-contract.md`；cute-tool 沙箱错误分类见 `docs/reference/cute-tool-sandbox-error-taxonomy.md`；GenUI 3D 预览生命周期见 `docs/reference/genui-3d-preview-contract.md`。
+子 Agent 种子与前向迁移见 `docs/reference/subagent-definition-seed-migration-contract.md`；Agent 预览身份快照见 `docs/reference/agent-preview-identity-snapshot-contract.md`；cute-tool 沙箱错误分类见 `docs/reference/cute-tool-sandbox-error-taxonomy.md`；E2B 用户沙箱生命周期见 `docs/reference/e2b-user-sandbox-lifecycle-contract.md`，绑定丢失人工恢复见 `docs/guides/runbooks/e2b-sandbox-binding-recovery.md`；GenUI 3D 预览生命周期见 `docs/reference/genui-3d-preview-contract.md`。
 
 渠道二维码绑定轮询见 `docs/reference/channel-integration.md`；SubAgent 管理草稿同步见 `docs/reference/subagent-definition-admin-contract.md`；Task Review 回合分组见 `docs/architecture/evaluation-and-task-review.md`；Benchmark Docker / 子集 / 许可证阻断 / 契约评分模式见 `docs/reference/benchmark-adapter-mode-contract.md`。
+
+“新建任务”现在只创建本地草稿，首条消息发送时才提交会话；空草稿不进入最近会话列表，切换会话会丢弃未发送草稿。
 
 命令执行边界见 `docs/reference/command-execution-boundary-contract.md`；对照评测运行器见 `docs/reference/agent-comparison-runner-contract.md`；HTML 元素拾取见 `docs/reference/html-preview-element-picker-contract.md`；启动装配边界见 `docs/reference/startup-assembly-boundary.md`。
 

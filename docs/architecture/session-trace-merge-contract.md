@@ -4,7 +4,7 @@ type: explanation
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-11-30
+last_reviewed: 2026-12-08
 verified_commit: 86e17304
 scope: ui session bootstrap + history replay + live timeline + preview
 source_zread:
@@ -75,6 +75,9 @@ superseded_by:
 - 有 `items` 时不再保留 `replayFrames`，避免两套事实并存。
 - 只有完全没有 canonical items 时，才保留 `replayFrames` 作为旧 run 的只读兼容来源。
 - `loaded` 只要历史、实时或 items 任一存在就为真。
+- 取消类终态（`CANCELLED` / `STOPPED`）和 `tool_result.status=cancelled` 必须
+  优先于子会话 live 视图里的旧 `RUNNING`；父 run 停止后，子 Agent 详情的
+  Bash / Agent 行不能继续按运行中展示。
 
 ### Bootstrap 与分页边界
 
@@ -95,6 +98,7 @@ superseded_by:
 - 同一 `itemId` 的累计正文只能保留一份；live 视图跨源合并必须幂等。
 - 同一 `llmInvocationId` 的中间轮正文跨实时流 / 账本回放只能保留一份；
   不能因为 provider `messageId` 与 canonical `react:<round>` 不同而重复封口。
+- 取消类工具行统一显示“已停止”；停止原因放在提示里，不能把取消行降级为失败。
 - Bootstrap 恢复必须覆盖 RUNNING run 的 pending replay。
 - 主会话、会话预览、子 Agent 详情共用同一套可展示轨迹判断。
 
@@ -108,6 +112,7 @@ superseded_by:
 | 重复 itemId | 时间线出现重复工具卡 | TimelineStore 幂等 upsert |
 | 实时视图重复合并 | 助手正文越来越长、最后才收敛 | live 视图按 `snapshot` 覆盖，不 append |
 | 实时流与回放 messageId 不同 | 同一轮助手正文在时间线出现两次 | 按 `llmInvocationId` + 正文去重，messageId 仅作兼容身份 |
+| 父停止后子详情仍显示运行中 | 子会话 live 快照停在旧 RUNNING | 以账本 STOPPED / cancelled 工具行为准，终态回放刷新后投影为“已停止” |
 | 只恢复已完成 run | 运行中会话首屏缺历史 | Bootstrap 覆盖所有 pending replay |
 | 新旧轨迹并存 | 同一轮同时读 items 与 replayFrames | 有 items 时丢弃 replayFrames |
 

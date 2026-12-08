@@ -69,7 +69,7 @@ JSON 规格与 HTML 同目录，改 JSON 后可重新生成（命令见文末）
 | `workingMemoryMessages` | `List<Message>` | **`WorkingMemoryHydration.enrich` `:73`**（`setWorkingMemoryMessages`） | `PrepareAgentContextAssembly.java:119` → `AgentContext`；`BaseAgent.run` `:235-237` | 请求结束 |
 | `basePrompt` | `String` | `:49`（旧文档写 `ReactorConfig.getReactorBasePrompt()`；当前配置入口以 `CuteConfig` 为准） | `PrepareAgentContextAssembly.java:118` → system prompt 组装 | 请求结束 |
 | `isStream` | `Boolean` | `:50` 恒 `true` | `:121` → `ReactImplAgent.think` 的 `askTool(..., stream, ...)` | 请求结束 |
-| `sessionFiles` | `List<AgentExecutionFile>` | `:42` | `:115` 转 `productFiles`；`ExecutionLedgerRunSupport.initializeRun` `:46` 记输入 artifact | 请求结束 |
+| `sessionFiles` | `List<AgentExecutionFile>` | Mapper 映射上传附件引用 | `PrepareAgentContextAssembly.materializeSessionFiles` 物化到 workspace 并生成 `turnFileContext`；`ExecutionLedgerRunSupport.initializeRun` 记输入 artifact | 请求结束 |
 | `resumeQuestionId` / `resumeDesktopControlId` / `resumeApprovalId` | `String` | 由调用方构造，Mapper 不写 | `WorkingMemoryHydration` `:54/:60/:66`；`PrepareAgentContextAssembly` `:176` | 续跑那一轮结束 |
 | `model` / `thinking` / `thinkingEffort` | `String`/`Boolean`/`String` | `:43-45` | `PrepareAgentContextAssembly.java:109-111` | 请求结束 |
 
@@ -95,7 +95,15 @@ JSON 规格与 HTML 同目录，改 JSON 后可重新生成（命令见文末）
 | `turnClosed` | `AtomicBoolean` | `ExecutionLedgerRunSupport.finishRun` `:60`（`markTurnClosed()`） | `AgentRunInjectApplicationService` 判断父 run 是否已收口 | 进程内对象，随 run 丢弃 |
 | `toolArtifactRegistry` | `ToolArtifactRegistry` | builder 默认新建 `:277`；`registerGeneratedArtifact` `:587` | `ToolLedgerRecorder.recordArtifacts` `:195` | run 结束 |
 | `memoryScope` | `String` | builder 默认 `"main"` `:390` | `resolveMemoryScope` `:517` → working_memory 写 scope | run 结束 |
+| `turnFileContext` | `String` | **`PrepareAgentContextAssembly.materializeSessionFiles`**：根据 `MaterializedSessionFile` 报告写入 | `BaseAgent.run` 在 working memory 替换 / `session_env` 之后、用户 query 之前注入 `modelOnly=true`、`kind=file_context` 的 USER 消息 | 请求结束 |
 | `parentToolUseId` / `subAgentId` / `subAgentChildSessionId` | `String` | 仅 `SubAgentContextFactory` 写 | `ToolLedgerRecorder.preRegister` `:102-105`；SSE 子帧标签 | 子 run 结束 |
+
+**上传附件模型可见清单**：`sessionFiles` 先由 `WorkspaceSessionFileMaterializer` 逐文件物化，
+返回成功 / 无下载地址 / 下载失败 / 空内容 / 超限 / 非法路径 / 路径重复 / 写入失败等报告；
+`SessionFileContextFormatter` 只把事实写入 `AgentContext.turnFileContext`。消息顺序固定为
+「历史或 `session_env` → 附件清单 → 用户 query」。清单使用 `role=USER`、`modelOnly=true`、
+`modelOnlyKind=file_context`；working memory 对应 `visibility=MODEL_ONLY`、
+`message_kind=file_context`。它不进入用户可见 transcript、LTM 或 session_search，也不自动读取文件内容。
 
 **为什么 `DynamicContext` 每轮新建**：它只有 5 个字段（`printer` / `agentContext` / `executor` /
 `finalAnswer` / `waitingUserInput`），是 wrench `StrategyHandler` 泛型参数要求的节点间传递载体。
@@ -235,12 +243,12 @@ bySessionId: ConcurrentHashMap<String sessionId, String requestId>  // :91
 
 - 变量：`agentContext`，声明类型 `AgentContext`
 - 锚点：`PrepareAgentContextAssembly.assemble` `:97-144`（经 `PrepareAgentContextNode.doApply` `:34`）
-- 携带的字段子集（`:102-125`）：`requestId` / `sessionId` / `userId` / `printer` / `query` /
+- 携带的字段子集：`requestId` / `sessionId` / `userId` / `printer` / `query` /
   `model` / `thinking` / `thinkingEffort` / `disabledSkillNames` / `disabledMcpIds` / `dateInfo` /
-  `productFiles` / `workspaceRoot` / `sopPrompt` / `basePrompt` / **`workingMemoryMessages`** /
-  `agentType` / `isStream` / `templateType` / `executionRecorder` / `runtimeDependencies`
+  `workspaceRoot` / `basePrompt` / **`workingMemoryMessages`** /
+  `agentType` / `isStream` / `executionRecorder` / `runtimeDependencies`
 - 装配期间发生的副作用（顺序不可换）：
-  1. `materializeSessionFiles`（`:127`）—— 文件物化，best-effort
+  1. `materializeSessionFiles` —— 文件物化，best-effort；同时生成 `turnFileContext`
   2. `hydrateWorkspaceReadState`（`:128`）
   3. `restoreResumePlanMode`（`:129`）
   4. `LtmRuntimeBootstrap.bootstrap`（`:130`）
@@ -253,7 +261,8 @@ bySessionId: ConcurrentHashMap<String sessionId, String requestId>  // :91
 - 变量：`response`，声明类型 `LLM.ToolCallResponse`
 - 锚点：`ReactImplAgent.think` `:97-108`（`getLlm().askTool(...)`）
 - 请求体组成：
-  - `messages` ← `getMemory().getMessages()`（`BaseAgent.run` 已 preload working memory + append query）
+  - `messages` ← `getMemory().getMessages()`（`BaseAgent.run` 已 preload working memory、
+    在本轮有附件时先追加 `modelOnly` 附件清单，再 append 用户 query）
   - `systemMsgs` ← `Message.systemMessage(getSystemPrompt(), null)`（静态段，prompt cache 友好）
   - `tools` ← `availableTools`（即 `AgentContext.toolCollection`）
   - `toolChoice` = `ToolChoice.AUTO`
@@ -442,3 +451,24 @@ node "$SKILL" visual-check docs/architecture/runtime/a-react-turn.html --json
    不证明其当前通过。
 6. **`sequence` 类型的容纳上限是渲染器固有属性**。同一套约束下，7 张图通过显式
    `viewBox` + 收紧消息间距达成，未使用 `overflow: hidden`、内部滚动容器或缩小字体。
+
+---
+
+## 八、可选能力状态机（2026-12-07 起）
+
+DataAgent 的向量 / ES 能力不再把配置开关当健康状态：
+
+| 概念 | 代码 | 语义 |
+|---|---|---|
+| 配置意图 | `DataQuerySettings.qdrantConfig.enable` / `esConfig.enable` | 用户是否希望启用；初始化失败不再改写它 |
+| 运行状态 | `CapabilityState` | `AVAILABLE` / `DEGRADED` / `DISABLED` |
+| 状态快照 | `CapabilityStatus` | 连续失败次数、最近错误、下次重试时间 |
+| 状态注册表 | `DataAgentCapabilityRegistry` | 进程内唯一真相源；查询链路只认 `isAvailable` |
+| 失败分类 | `CapabilityFailureClassifier` | `UnknownHostException` / 配置错误 → 永久；连接/超时/未知 → 瞬时 |
+| 恢复入口 | `DataAgentCapabilityRecoveryService` | 瞬时失败进入 `DEGRADED` 并按 5s→300s 有界退避重试；成功后回到 `AVAILABLE` |
+| 启动编排 | `DataAgentInitRunner` + `BoundedCapabilityRetryScheduler` | 单线程有界执行器异步初始化；`force-refresh=true` 仍同步 fail-fast |
+
+查询链路（`DataAgentQueryServiceImpl` / `TableRagService` / `ChatModelInfoService`）在真实调用失败时调用
+`reportRuntimeFailure`，因此运行中依赖挂掉也会降级，而不是继续把能力当成可用。
+
+Actuator `health` 暴露 `dataAgentCapability` 组件；`/actuator/health` 的 details 在 dev profile 打开。

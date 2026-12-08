@@ -4,7 +4,7 @@ type: explanation
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-11-30
+last_reviewed: 2026-12-08
 verified_commit: 86e17304
 scope: workspace + artifacts + file preview + action view
 source_zread:
@@ -33,6 +33,22 @@ superseded_by:
 工作区路径由 `WorkspacePaths` / `WorkspacePathGuard` 约束，默认 root 是 `cute-tool/skilloutput/{sessionId}`。工具读写都经过 workspace 层，不能绕出授权根目录。
 
 产物由 `FileArtifactUploader` 登记，和 request/session/task 建立归属关系。前端 `ActionView` / 工作区标签模型负责把 artifact 映射成 HTML、PDF、PPTX、Word、Excel、代码等预览。
+
+## 上传附件物化与模型可见清单
+
+用户本轮随消息上传的 `sessionFiles` 先由 `PrepareAgentContextAssembly.materializeSessionFiles` 交给
+`WorkspaceSessionFileMaterializer` 做 best-effort 物化。物化器对每个非空上传条目返回一条
+`MaterializedSessionFile` 报告，覆盖成功、无下载地址、下载失败、空内容、超限、非法路径、
+路径重复、写入失败和工作区不可用；失败只记稳定原因码，不阻断主请求。
+
+`SessionFileContextFormatter` 只根据报告生成事实清单，写入 `AgentContext.turnFileContext`。
+`BaseAgent.run` 在 working memory / `session_env` 初始化之后、用户 query 之前插入一条
+`role=USER`、`modelOnly=true`、`modelOnlyKind=file_context` 的消息。working memory 对应保存为
+`visibility=MODEL_ONLY`、`message_kind=file_context`，下一轮和刷新后续跑可继续 hydrate。
+
+清单只包含文件数量、展示名、工作区相对路径、MIME、大小和是否可读取；不包含文件内容、
+签名 URL、绝对路径、工具选择建议或“不要猜测”等行为指导。用户可见聊天记录只显示原始 query
+和附件 chip；LTM 与 session_search 不采集该消息。
 
 ## 会话树产物实时同步
 
@@ -94,11 +110,16 @@ superseded_by:
 - 核对日期：2026-11-29
 - 主要代码入口：
   - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/artifact/FileArtifactUploader.java`
+  - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/tool/workspace/WorkspaceSessionFileMaterializer.java`
+  - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/tool/workspace/SessionFileContextFormatter.java`
   - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/tool/workspace/WorkspacePaths.java`
   - `ui/src/components/ActionView/workspaceTabsModel.ts`
 - 保护测试：
   - `Cute-agent-app/src/test/java/org/wwz/ai/test/domain/WorkspacePathsTest.java`
   - `Cute-agent-app/src/test/java/org/wwz/ai/test/domain/WorkspaceRootLineageTest.java`
+  - `Cute-agent-app/src/test/java/org/wwz/ai/test/spring/ai/WorkspaceSessionFileMaterializerTest.java`
+  - `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/workspace/SessionFileContextFormatterTest.java`
+  - `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/agent/BaseAgentTurnFileContextTest.java`
   - `ui/src/utils/chat.test.ts`
   - `ui/src/utils/conversationHistory.test.ts`
 - 修改检查清单：
@@ -106,3 +127,4 @@ superseded_by:
   - 是否影响 artifact lineage？
   - 是否影响刷新后的预览恢复？
   - 是否保留无产物工具不打开工作区的规则？
+  - 是否仍把附件清单限制为模型可见，且不改变用户 query / system prompt？

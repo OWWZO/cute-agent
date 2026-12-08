@@ -25,6 +25,7 @@ superseded_by:
 3. 端口是否被其他进程占用。
 4. MySQL 是否可达，数据库和表是否已初始化。
 5. `cute-tool` 是否先于 Java Backend 启动。
+6. `scripts/start-all.ps1` 是否停在“等待 Python/后端/前端就绪”的某一步。
 
 ## 常见原因
 
@@ -42,9 +43,16 @@ superseded_by:
 
 ## 验证方式
 
-- Java：`http://127.0.0.1:8100/web/health`。
+- Python：`http://127.0.0.1:1601/health`（默认轻量；`?warmup=true` 才加载 embedding 模型）。
+- Java：`http://127.0.0.1:8100/actuator/health`；`dataAgentCapability` 组件显示 `qdrant` / `es` / `embedding` 状态。
 - 前端：`http://localhost:3000`。
-- 工具服务：README 中的工具健康检查方式。
+
+## 能力降级怎么看
+
+- `DEGRADED`：依赖暂时不可用，已安排重试；查询链路会走非向量/非 ES 兜底。
+- `DISABLED`：配置关闭或永久错误（如 DNS 解析失败、配置非法），不会自动重试。
+- `AVAILABLE`：初始化成功，查询链路可以使用。
+- 运行中依赖恢复后，重试成功会自动回到 `AVAILABLE`，不需要重启 Java。
 
 ## 回滚或降级方式
 

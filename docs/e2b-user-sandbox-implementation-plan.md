@@ -2,6 +2,12 @@
 
 给实现 agent 用。按任务顺序做。本文件是决策真相源；与现有 `bash_sandbox.py` / `e2b_sandbox_backend.py` 行为冲突时，以本文件为准。
 
+> 2026-12-02 更新：绑定策略以
+> [`reference/e2b-user-sandbox-lifecycle-contract.md`](reference/e2b-user-sandbox-lifecycle-contract.md)
+> 为准。已绑定沙箱 gone 时不再回退到 `MISSING` 并自动创建；只有明确 404 才标记 `LOST`，
+> paused 必须原 ID 恢复。readiness 失败只允许同一 ID 重连一次；timeout 在 readiness 前续租；
+> `/tmp` 不作为持久文件契约。
+
 ## 完成标准
 
 全部为真才算完成：
@@ -90,11 +96,12 @@ Bash 命令里的 `skills/demo/...` 相对 cwd，无需改模型提示里的路�
 ### 状态机
 
 ```text
-MISSING → CREATING → RUNNING
+MISSING（无绑定）→ CREATING → RUNNING
 RUNNING → FULL_PAUSING → FULL_PAUSED
 FULL_PAUSED + 20min idle → COMPACTING → FS_ONLY_PAUSED
 FULL_PAUSED|FS_ONLY_PAUSED + 请求 → RESUMING → RUNNING
-沙箱 404 / 不可 connect → MISSING（清 fingerprint generation，下次全量推该会话）
+已绑定沙箱 404 / gone → LOST（保留 sandbox_id，删除 contexts，报错；不自动创建）
+已绑定沙箱暂时不可 connect → 保持原状态并报错；不自动创建
 ```
 
 `in_flight > 0` 时禁止进入 `FULL_PAUSING` / `COMPACTING`。debounce 到期时若已有新请求，取消本次 pause。
@@ -195,7 +202,9 @@ generation INTEGER
 updated_at REAL
 ```
 
-实现：`acquire` / `release` / `schedule_full_pause` / `reaper_compact` / `connect_or_create`。单测用假 Sandbox：create 一次、第二次 acquire 复用 id、进程内模拟重启后从「DB」恢复 id。
+实现：`acquire` / `release` / `schedule_full_pause` / `reaper_compact` / `reconnect_sandbox`。
+`reconnect_sandbox` 只重连原 ID；paused 恢复原沙箱，明确 404 才进入 `LOST`，网络失败保留绑定。
+单测用假 Sandbox：create 一次、第二次 acquire 复用 id、进程内模拟重启后从「DB」恢复 id。
 
 `sandbox_backend_config.py` 增加：内存/CPU、debounce、fs-only idle。缺省 4GiB、2 CPU、3s、1200s。
 

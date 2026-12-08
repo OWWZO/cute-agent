@@ -70,6 +70,14 @@ GET /api/agent/session/{id}/stream
 | 冲突 | 同一会话存在未完成 run | 返回 409 或进入等待 / 续接语义 | 避免重复执行同一轮 |
 | 繁忙 | 并发闸门拒绝 | 返回 429 或排队语义 | 保护后端和工具资源 |
 
+## 会话草稿与提交目标
+
+- “新建任务”只创建本地 `ConversationDraft`，首条消息发送时才提升为已提交会话；空草稿不进入最近会话列表。
+- 每次提交携带不可变 `ConversationTarget`（`conversationId` / `sessionId` / `productType` / `collaborationMode` / `mainAgentKey`）。提交路径不再从“当前会话”推导目标。
+- `sessionId` 从草稿创建到 POST 保持不变；切换会话时未发送草稿连同附件一起丢弃。
+- `clientMessageId` 只用于前端乐观 UI 与去重；`requestId` 以 POST 返回值为唯一真相源。
+- Run Timeline 只在 POST 确认 `requestAccepted=true` 后建立，避免 run 行尚未落库时的 404。
+
 ## 服务端事件流与时间线的区别
 
 | 维度 | 会话级 SSE | Run Timeline |

@@ -46,10 +46,18 @@ superseded_by:
 | `CLAUDE.md` 中“延期区禁止新增主链路” | 规则意图与代码现状不一致 | `RunReactLoopNode` 仍在 react 延期区 | 按过渡态处理，不物理迁移 |
 | zread 第 28 页“数据库 Schema 与迁移” | 生成失败，已从大纲移除 | 缺失数据库专题素材 | 人工从 `schema.sql`、迁移、Mapper 生成正式文档 |
 | 历史 `*_PLAN.md` / handoff | 过程材料 | 与当前契约可能冲突 | 只在历史上下文中读，不进入正式事实层 |
+| 旧 E2B 计划里的 `connect_or_create` / “404 就 create 新沙箱” | 已废弃策略 | 会掩盖 paused 与生命周期故障，并制造孤儿沙箱 | 以 `docs/reference/e2b-user-sandbox-lifecycle-contract.md` 为准：只有明确 404 才 `LOST`，已有绑定禁止 create |
+| `docs/zread/2026-11-29-111909/23-dai-ma-sha-xiang-yu-e2b-ji-cheng.md` 的状态图 | 旧稿 | 仍写 `FS_ONLY_PAUSED --> CREATING: resume gone then recreate` | 不据此实现；生命周期以 `docs/reference/e2b-user-sandbox-lifecycle-contract.md` 为准 |
 | `2026-11-28` 子 Agent 预览身份计划里的“previewIdentity 优先” | 已扩展 | 与当前“来源会话优先、快照兜底”冲突 | 以 `2026-11-30` 根治计划和 `docs/reference/agent-preview-identity-snapshot-contract.md` 为准 |
 | 旧文档中的 `ReactAgentExecuteStrategy` | 类名已不存在 | 按它搜索会失败 | 当前入口是 `Cute-agent-case/.../execute/AgentExecuteStrategy.java` |
 | zread 长期记忆 / Skill / DeepSearch / RAG / NL2SQL / E2B / DocGen 专题 | 部分核 | 只能作为能力线索，不能当当前事实 | 已落到 `docs/product/capability-map.md` 与 `docs/reference/tools-and-subagents.md` 的线索表 |
 | zread GenUI 画布与 3D 展示 | 初稿归档，已有正式落点 | 初稿仍不能当事实源 | 画布看 `docs/reference/canvas-publish-contract.md`，3D 看 `docs/reference/genui-3d-preview-contract.md` |
+| 旧文档“DataAgent 初始化失败即 `enable=false` 永久关闭” | 已过期 | 会把瞬时连接失败误判为永久不可用 | 当前是 `CapabilityState` 状态机：瞬时失败 `DEGRADED` 并重试，永久失败 `DISABLED` |
+| 旧文档“`start-all.ps1` 固定 `Start-Sleep 2` 猜就绪” | 已过期 | 冷启动仍可能让后端先于 Python 初始化 | 当前按 `GET /health` / `/actuator/health` 探测，并确认端口所有者已更换 |
+| 旧文档“新建任务立即生成已提交会话” | 已过期 | 首条消息可能写进上一个会话 | 当前 `ConversationDraft` + 不可变 `ConversationTarget`，首条发送才提交 |
+| 旧“智能问数”独立整页 | 历史只读兼容 | 新会话若继续走旧页，会与主对话 `get_data` 形成两套事实源 | 新建问数统一走主对话 `get_data`；历史 dataAgent 会话只读打开，不再扩展旧整页状态机 |
+| 旧文档把 `get_data` 描述成纯同步 `apiChatQueryStrict` | 已过期 | 会漏掉 `dataQuery` 阶段、思考、SQL 和右侧面板 | 当前入口是 `apiChatQueryStreaming` + `DataQueryProgressListener`；以 `docs/architecture/dataquery-and-get-data-landing.md` 和 `timeline-render-contract.md` 为准 |
+| 旧文档把 `get_data` 的 CSV 当自动打开的文件 tab | 已过期 | 会绕过问数阶段、思考过程和图表 | `get_data` 固定打开 `data-query` 任务 tab；CSV 只作为面板内下载入口 |
 
 ## 处理规则
 

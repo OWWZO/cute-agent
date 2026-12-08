@@ -4,7 +4,7 @@ type: reference
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-11-29
+last_reviewed: 2026-12-02
 verified_commit: 86e17304
 scope: code_execution + bash + desktop session sandbox routes
 source_zread:
@@ -42,9 +42,16 @@ superseded_by:
 |---|---|---:|---|
 | `/code_execution` | 通用请求参数错误 | 400 | `INVALID_CODE_EXECUTION_REQUEST` |
 | `/code_execution` | workspaceRoot 不在允许目录 | 403 | `WORKSPACE_ROOT_NOT_ALLOWED` |
+| `/code_execution` | 已绑定沙箱 gone | 410 | `SANDBOX_BINDING_LOST` |
+| `/code_execution` | 已绑定沙箱暂时不可连接 | 503 | `SANDBOX_BINDING_UNAVAILABLE` |
+| `/code_execution` | 执行中沙箱被暂停 | 503（可重试，保留绑定） | `SANDBOX_BINDING_UNAVAILABLE` |
 | `/code_execution` | 未归类异常 | 500 | `CODE_EXECUTION_FAILED` |
+| `/bash` | 已绑定沙箱 gone | 410 | `SANDBOX_BINDING_LOST` |
+| `/bash` | 已绑定沙箱暂时不可连接 | 503 | `SANDBOX_BINDING_UNAVAILABLE` |
+| `/bash` | 执行中沙箱被暂停 | 503（可重试，保留绑定） | `SANDBOX_BINDING_UNAVAILABLE` |
 | `/bash` | 沙箱执行超时 | 504 | `SANDBOX_EXEC_TIMEOUT` |
-| `/bash` | 未归类异常 | 500 | 无稳定 errorCode |
+| `/bash` | 未归类异常 | 500 | `BASH_SANDBOX_FAILED` |
+| `/desktop_session/open` | 已绑定沙箱 gone / 不可连接 | 410 / 503 | `SANDBOX_BINDING_LOST` / `SANDBOX_BINDING_UNAVAILABLE` |
 | `/desktop_session/open` | DesktopSessionError | 异常自带 | 无稳定 errorCode |
 | `/desktop_session/close` | DesktopSessionError | 异常自带 | 无稳定 errorCode |
 | 沙箱会话占用 | 同一会话已有命令执行 | 由调用链映射 | `SANDBOX_SESSION_BUSY` |
@@ -55,7 +62,11 @@ superseded_by:
 - `CodeExecutionRequestError` 是可预期的请求错误，默认 400；`WorkspaceRootNotAllowedError` 是 403 子类。
 - `ValueError` 统一降级为 `INVALID_CODE_EXECUTION_REQUEST`，避免把参数错误报成工具故障。
 - 未归类异常记录完整堆栈，但客户端只收到 `CODE_EXECUTION_FAILED` 和固定 message。
-- `/bash` 超时单独报 504；普通失败报 500，当前没有稳定业务 errorCode。
+- 已绑定沙箱 gone 只有在 E2B `get_info` 明确 404 / `SandboxNotFoundException` 时才是 `410 SANDBOX_BINDING_LOST`，不是 500；系统必须保留绑定并停止自动重建。
+- `SandboxNotRunningException` 不等于 gone：它可能只是 paused。必须先探测 `get_info`；暂停时清 stale handle 并按同一 ID 重连。
+- 已绑定沙箱短时间内连不上、探测失败或执行中暂停都是 `503 SANDBOX_BINDING_UNAVAILABLE`，同样不能换新沙箱。
+- readiness 第一次因暂停失败时，只允许同一 `sandbox_id` 重连并重试一次；第二次失败仍只能 410/503。
+- `/bash` 超时单独报 504；未归类普通失败仍报 500，并返回稳定 `BASH_SANDBOX_FAILED` 与 `requestId`；绑定丢失/不可用分别有稳定 errorCode。
 - `UserSandboxManager` 的 `SessionBusyError` 表示同一会话并行命令被拒绝，不能重试成并发执行。
 
 ## 默认值与不变量
@@ -67,6 +78,11 @@ superseded_by:
 | 参数错误与工具故障分开 | 400/403 不能报成 500 |
 | 超时是独立错误类 | `/bash` 504 不等于执行失败 500 |
 | session busy 是拒绝不是崩溃 | 客户端应等待或串行化 |
+| 绑定丢失是拒绝不是自愈 | 410 后只能人工重置，不能自动创建替代沙箱 |
+| 连接失败不改变绑定 | 503 只表示暂时不可用，原 sandbox_id 必须保留 |
+| paused 不等于 lost | paused 必须原 ID 恢复；只有明确 404 才写 LOST |
+| readiness 重试不换 ID | 重连和重试只能使用原 sandbox_id |
+| `/tmp` 不是持久层 | 需要保留的文件写 `/home/user/workspace` |
 
 ## 证据基线
 
@@ -88,3 +104,6 @@ superseded_by:
 ## 变更记录
 
 - 2026-11-29：第 39 轮审计补充有状态沙箱路由与错误码。
+- 2026-12-02：增加粘性绑定失败语义；沙箱 gone 返回 410，连接不可用返回 503，均禁止自动重建。
+- 2026-12-02：补充 paused/404/网络错误分类、同 ID readiness 重试、timeout 续租顺序和 `/tmp` 文件契约。
+- 2026-12-02：`/bash` 未归类异常补稳定 `BASH_SANDBOX_FAILED` 与 `requestId`，服务端继续保留完整堆栈。

@@ -29,9 +29,9 @@
 
 实现：
 
-- `acquire(ownerKey)`：connect 或 create；`in_flight+=1`；`last_used_at=now`；状态 RUNNING
+- `acquire(ownerKey)`：无绑定才 create；已绑定只 connect/resume；paused 恢复原 ID；只有明确 404 才报 `SANDBOX_BINDING_LOST`；`in_flight+=1`；`last_used_at=now`；状态 RUNNING
 - `release(ownerKey)`：`in_flight-=1`；若为 0 则安排 debounce full pause
-- `connect_or_create`：404/失败则 generation+1、create 新沙箱
+- `reconnect_sandbox(sandbox_id)`：只重连原 ID；paused/网络失败不得 create；只有明确 404 才 generation+1 并标记 `LOST`
 - OwnerLifecycleLock；pause/compact 仅当 `in_flight==0`
 - reaper：`FULL_PAUSED && now-last_used_at >= 1200` → resume → `sync` → `pause(keep_memory=False)`
 - debounce：默认 3s 无新 acquire 再 `pause(keep_memory=True)`；期间有新请求则取消 pause
@@ -41,6 +41,7 @@
 **Verify：** 新文件 `tests/test_user_sandbox_manager.py`，假 Sandbox：
 
 - 同 owner 两次 acquire → create 1 次
+- 已绑定沙箱 gone → 报 `SANDBOX_BINDING_LOST`，create 仍为 0 次
 - 假重启从 SQLite 恢复同一 sandbox_id
 - debounce 内第二次 acquire → 不 pause
 - debounce 后 → pause(keep_memory=True) 一次

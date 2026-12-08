@@ -4,7 +4,7 @@ type: reference
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-11-30
+last_reviewed: 2026-12-02
 verified_commit: 86e17304
 scope: fastapi sandbox + e2b sessions + workspace mirror + web fetch limits
 source_zread:
@@ -54,17 +54,26 @@ superseded_by:
 - bash 超时与本地 skill symlink 规则来自 `bash_sandbox.py`。
 - `WorkspaceSyncError`、`SessionWorkspaceMirror`、reconcile、远端变更回写来自 `e2b_session_sync.py`。
 - 沙箱按 owner 复用、session context gate、reaper 来自 `user_sandbox_manager.py`。
-- WebFetch 默认 2MB、5 次重定向、HTML/Markdown/plain text 限制来自 `web_fetcher.py`。
-- WebFetch API 路径会按 URL 后缀/路径段/查询参数把 PDF 路由到 Exa Contents，把 DOCX/XLSX/PPTX 路由到 Jina Reader；带 `url_validator` 的 DeepSearch 路径不走第三方 Reader。
+- WebFetch 默认 2MB、5 次重定向、HTML/Markdown/plain text 限制来自 `web_fetcher.py`；分块响应会循环读到 EOF 后再校验 2MB 上限，不能只读一次 `content.read()`。
+- WebFetch API 路径按 URL 后缀/路径段/查询参数选择文档链：PDF 为 Exa Contents → Tavily Extract → Diffbot Extract → Firecrawl Scrape → Jina Reader（有/无 Key）；Office/CSV 为 Firecrawl Scrape → Jina Reader（有/无 Key）。带 `url_validator` 的 DeepSearch 路径不走第三方 Reader。
+- HTML 页面下载成功但正文提取为空时，API WebFetch 继续走 Firecrawl Scrape → Jina Reader（有/无 Key）；403/Cloudflare 挑战不在该回退链内。
+- `application/json`、`text/json` 和 `application/*+json` 按文本读取；415 只用于非 HTML/Markdown/纯文本/JSON 的内容类型。
 - `CONTENT_TYPE_UNSUPPORTED` 会返回 `contentType/detectedType/finalUrl`；文档 provider 失败返回 `DOCUMENT_PROVIDER_FAILED` 或 `DOCUMENT_PROVIDER_NOT_CONFIGURED`。
 - 统一异常、请求路由和耗时中间件来自 `middleware_util.py`。
 
 ## 默认值与不变量
 
 - 用户沙箱按 owner 复用，不能跨 owner 泄漏 session context。
+- 用户沙箱绑定是粘性的；已绑定 sandbox gone 时只报 `SANDBOX_BINDING_LOST`，不得自动创建替代沙箱。
+- paused 是 E2B 的正常状态，不等于 gone；疑似丢失必须先 `get_info`，只有明确 404 才标记 `LOST`。
+- 连接/探测暂时失败和执行中暂停返回 `SANDBOX_BINDING_UNAVAILABLE`，保留原 `sandbox_id`。
+- 每次 acquire 在 readiness 前续租 TTL，下限 300 秒，短命令不能缩短已有 floor。
+- `/tmp` 是 tmpfs，不保证跨 pause/resume；持久中间文件写 `/home/user/workspace`。
 - 本地模式下 skills 通过 symlink 进入 workspace，仍受 workspace root 约束。
 - E2B workspace 镜像是双向的，但冲突和失败必须显式 reconcile。
 - WebFetch 默认最多 2MB、最多 5 次重定向。
+- chunked 响应的 `responseBytes` 必须是完整解码正文，不能是首个 `StreamReader.read()` 片段。
+- HTML Reader 回退全部失败时，`CONTENT_EXTRACTION_FAILED.details` 带 `readerProvidersTried` 和 `readerFallbackAttempts`；成功时 metadata 带 `readerFallback` 和 `readerProvider`。
 - WebFetch 只在 API 路径按 URL 提示路由 PDF/Office；无提示的二进制文档继续返回 415。
 - 统一错误中间件负责把内部异常转成稳定错误结构。
 - cute-tool 是能力提供方，不是主 Agent 账本真相源。

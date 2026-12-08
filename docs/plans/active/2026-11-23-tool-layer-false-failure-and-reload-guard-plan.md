@@ -3,7 +3,7 @@ title: 工具层误判失败、重复加载与 Agent 状态隔离修复计划
 status: draft
 owner: wwz
 created: 2026-11-23
-last_reviewed: 2026-11-23
+last_reviewed: 2026-12-02
 scope: Cute-agent / 工具失败判定 + skill_view 重复加载 + Agent 状态隔离 + 工具报错可诊断性
 supersedes:
 superseded_by:
@@ -667,3 +667,12 @@ Phase 2 回滚后旧状态文件会被重新使用，升级期间多读一次的
 4. **Phase 4 文案语言**：用中文。
 
 无待确认项。
+
+## 11. 后续修订（2026-12-02）
+
+Phase 1 的「保留全量递归」只适用于普通工具。`WebSearch` / `web_search` 已在
+`ToolExecutionPipeline` 中改为按工具名隔离的窄判定：只检查顶层 `ok`、`status` 和
+`error` / `errorMsg` / `error_message`，不递归扫描 `hits[].title/snippet/url` 与 `summary`。
+原因是搜索结果正文本身就是不可信数据，命中标题或摘要里的 `HTTP 403` 会把成功搜索误判成失败；
+真实 provider 失败仍由 `WebSearchTool` 返回的失败 payload 表达。其他工具继续保留递归扫描。
+详见 `docs/architecture/tool-execution-truthfulness-contract.md`。

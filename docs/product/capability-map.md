@@ -4,7 +4,7 @@ type: explanation
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-11-29
+last_reviewed: 2026-12-07
 verified_commit: 86e17304
 scope: ui + trigger + case + domain + infrastructure + cute-tool
 source_zread: 2026-11-29-111909
@@ -36,8 +36,8 @@ superseded_by:
 | 浏览器遥控 | 通过 bsk / OpenCLI 操作用户本机浏览器 | `browser` 工具、relay 网关、浏览器扩展、技能契约 | `docs/architecture/browser-relay.md` |
 | DeepSearch | 拆解问题、检索证据、分章总结成报告 | `POST /deepsearch`、`cute_tool/tool/deepsearch.py` | `docs/architecture/deep-research.md` |
 | 多模态 RAG | 文档入库、混合检索、生成与会话持久化 | `cute_tool/tool/mrag/` | `docs/reference/mrag-workspace-contract.md` |
-| NL2SQL / Table RAG | 表结构召回、SQL 生成、受控执行 | `table_rag.py`、`nl2sql`、Java 执行闭环 | `docs/architecture/dataquery-rag.md` |
-| 代码沙箱与 E2B | 本地或云端执行代码，同步工作区和技能 | `sandbox_routes.py`、`UserSandboxManager` | `docs/reference/e2b-user-sandbox-lifecycle-contract.md` |
+| NL2SQL / Table RAG | 表结构召回、SQL 生成、受控执行；主对话 `get_data` 展示阶段、思考、SQL、图表和 CSV | `table_rag.py`、`nl2sql`、`GetDataTool.java`、`DataQueryPanel.tsx` | `docs/architecture/dataquery-and-get-data-landing.md`、`docs/architecture/timeline-render-contract.md` |
+| 代码沙箱与 E2B | 本地或云端执行代码，同步工作区和技能；绑定丢失时人工恢复 | `sandbox_routes.py`、`UserSandboxManager` | `docs/reference/e2b-user-sandbox-lifecycle-contract.md`、`docs/guides/runbooks/e2b-sandbox-binding-recovery.md` |
 | 文档与产物交付 | 生成 PPT、Excel、文档、3D 等可预览产物 | Java 工具适配器 + `cute_tool/docgen` + 文件服务 | `docs/architecture/workspace-and-artifacts.md` |
 | Agent 评测 | 用 case、trace、评分器和 gate 判断效果 | `evals/agent` | `docs/architecture/evaluation-and-task-review.md` |
 | 精选会话公网发布 | 发布 ONLINE 精选并提供受控 replay | `FeaturedConversationPublicQueryApplicationService.java` | `docs/reference/featured-conversation-publication-contract.md` |
@@ -46,7 +46,8 @@ superseded_by:
 | 会话树状态批量显示 | 子 Agent 树节点显示最新 run 状态与中断原因 | `ExecutionLedgerQueryService` → `SubAgentsPanel` / `SubAgentDirectoryPanel` | `docs/reference/session-tree-status-contract.md` |
 | 运行中历史合并 | 运行中会话刷新后恢复并合并历史、实时和预览轨迹 | `sessionBootstrap.ts` → `useSessionTimeline.ts` → `SessionTimelinePreview.tsx` | `docs/architecture/session-trace-merge-contract.md` |
 | WebFetch 结构化失败 | 抓取失败按 HTTP、下载、内容、重定向、体积分类 | `cute-tool/cute_tool/tool/web_fetcher.py` | `docs/reference/webfetch-error-taxonomy.md` |
-| PDF/Office 文档路由 | URL 提示命中时 PDF 走 Exa、DOCX/XLSX/PPTX 走 Jina，失败提示 Bash 下载后阅读 | `cute-tool/cute_tool/tool/document_fetch/` | `docs/reference/webfetch-cache-and-circuit-breaker.md` |
+| HTML 动态页面 Reader 回退 | 正文提取为空时按 Firecrawl → Jina Reader 回退；200 空壳/登录页由工具描述引导浏览器复核 | `cute-tool/cute_tool/tool/web_fetcher.py`、`WebFetchTool.java` | `docs/reference/webfetch-cache-and-circuit-breaker.md` |
+| PDF/Office/CSV 文档路由 | URL 提示命中时按 provider 优先级链回退；PDF 为 Exa → Tavily → Diffbot → Firecrawl → Jina，Office/CSV 为 Firecrawl → Jina，全部失败提示 Bash 下载后阅读 | `cute-tool/cute_tool/tool/document_fetch/` | `docs/reference/webfetch-cache-and-circuit-breaker.md` |
 
 ## 能力到文档的阅读路径
 

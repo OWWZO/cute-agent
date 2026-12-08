@@ -4,9 +4,9 @@ type: reference
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-11-30
+last_reviewed: 2026-12-02
 verified_commit: 86e17304
-scope: cute-tool WebFetch + FastAPI error response + middleware fallback
+scope: cute-tool WebFetch + document provider fallback chain + FastAPI error response + middleware fallback
 source_zread:
 supersedes:
 superseded_by:
@@ -74,33 +74,57 @@ API 会保留上游状态码：`WebFetchError.status_code` 同时作为响应 HT
 | 失败阶段 | errorCode | 说明 |
 |---|---|---|
 | 正文提取 | `CONTENT_EXTRACTION_FAILED` | HTTP 成功但无法提取正文；可带 `details` 诊断字段 |
-| 类型检查 | `CONTENT_TYPE_UNSUPPORTED` | 非 HTML / Markdown / 纯文本 |
+| 类型检查 | `CONTENT_TYPE_UNSUPPORTED` | 非 HTML / Markdown / 纯文本 / JSON |
 | 内容为空 | `CONTENT_EMPTY` | 页面内容为空 |
 | 重定向 | `UPSTREAM_REDIRECT_LIMIT` | 上游重定向超过限制 |
 | 重定向 | `UPSTREAM_REDIRECT_INVALID` | 重定向目标不合法 |
 | 体积 | `RESPONSE_TOO_LARGE` | 响应体超过工具限制 |
 
-`CONTENT_TYPE_UNSUPPORTED` 的 `details` 现在包含 `contentType`、`detectedType`、`finalUrl`。`detectedType` 只根据 `Content-Type` 映射为 `pdf/docx/xlsx/pptx/doc/xls/ppt/unknown`，不读文件头，也不触发二次请求。
+`CONTENT_TYPE_UNSUPPORTED` 的 `details` 现在包含 `contentType`、`detectedType`、`finalUrl`。`detectedType` 只根据 `Content-Type` 映射为 `pdf/doc/docx/xls/xlsx/ppt/pptx/csv/unknown`，不读文件头，也不触发二次请求。`application/json`、`text/json` 与 `application/*+json` 按文本接受，不再返回 415。
 
 `CONTENT_EXTRACTION_FAILED` 的 `details` 可包含 `pageStatusCode`、`contentType`、`responseBytes`、`extractor`、`extractorChars`、`markdownAlternate`。这些字段用于诊断，不是面向最终用户的文案。
 
+响应体读取按块循环到 EOF，再校验 2MB 上限；`responseBytes` 表示完整解码后的正文大小。`Transfer-Encoding: chunked` 页面只调用一次 `content.read()` 会导致 HTML 在头部被截断，表现为正文提取 0 字符，不能把这种情况误判为纯前端渲染。
+
+HTML 正文提取为空时，API WebFetch 会继续尝试 Firecrawl Scrape → Jina Reader（有/无 Key）。全部失败时，`details` 增加 `readerFallback`、`readerProvidersTried` 和 `readerFallbackAttempts`。成功结果在 metadata 中记录 `readerFallback=true` 和实际 `readerProvider`。
+
+Java 侧对 `CONTENT_EXTRACTION_FAILED` 的 `hint` 会明确提示：页面可能是 JavaScript 动态渲染，不要重复 WebFetch 同一地址；应使用 Bash 在沙箱内打开浏览器，或改用 `browser`/`agent_browser` 工具，仍失败再换信息源。
+
 ## 文档读取 provider 错误码
 
-PDF 走 Exa Contents、DOCX/XLSX/PPTX 走 Jina Reader 时使用以下稳定错误码：
+PDF 和 Office/CSV 按固定优先级链尝试多个 provider：
+
+- PDF：Exa Contents → Tavily Extract → Diffbot Extract → Firecrawl Scrape → Jina Reader（有 Key）→ Jina Reader（无 Key）。
+- Office/CSV：Firecrawl Scrape → Jina Reader（有 Key）→ Jina Reader（无 Key）。
+
+每个 provider 使用以下稳定错误码：
 
 | errorCode | HTTP | 说明 |
 |---|---:|---|
 | `DOCUMENT_PROVIDER_NOT_CONFIGURED` | 503 | provider key 或地址未配置 |
 | `DOCUMENT_PROVIDER_FAILED` | 502 | provider 网络失败、非 2xx、响应无法解析或正文为空 |
 
-`details` 至少包含：
+全部 provider 失败时，`details` 至少包含：
 
 ```json
 {
   "detectedType": "pdf",
-  "provider": "exa"
+  "provider": "exa",
+  "providersTried": ["exa", "tavily", "diffbot", "firecrawl", "jina-key", "jina-no-key"],
+  "attempts": [
+    {
+      "provider": "exa",
+      "errorCode": "DOCUMENT_PROVIDER_FAILED",
+      "statusCode": 502,
+      "upstreamStatus": 402,
+      "message": "Exa 文档读取失败",
+      "details": {"responseStatus": 402}
+    }
+  ]
 }
 ```
+
+`provider` 是该路由的首选 provider；`providersTried` 按实际尝试顺序列出链上的 provider，`attempts` 与之一一对应。全部 provider 都未配置时，顶层 `errorCode` 为 `DOCUMENT_PROVIDER_NOT_CONFIGURED`。
 
 Java 侧把这两个错误统一映射为 `document_provider_failed`，`retryable=false`，并给出一句“用 Bash 下载到 workspace，再用对应 reader 阅读”的提示。provider 失败不写目标 Origin 的熔断状态。
 
