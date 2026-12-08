@@ -1,6 +1,7 @@
 package org.wwz.ai.trigger.http.auth;
 
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -53,14 +54,14 @@ public class AuthController {
 
     @PostMapping("/register")
     public ResponseEntity<Response<AuthTokenResponseDTO>> register(
-            @RequestBody(required = false) AuthRegisterRequestDTO request) {
+            @Valid @RequestBody(required = false) AuthRegisterRequestDTO request) {
         IssuedAuthToken result = authApplicationService.register(authHttpMapper.toRegisterCommand(request));
         return withRefreshCookie(authHttpMapper.toTokenResponse(result.result()), result.refreshToken());
     }
 
     @PostMapping("/login")
     public ResponseEntity<Response<AuthTokenResponseDTO>> login(
-            @RequestBody(required = false) AuthLoginRequestDTO request) {
+            @Valid @RequestBody(required = false) AuthLoginRequestDTO request) {
         IssuedAuthToken result = authApplicationService.login(authHttpMapper.toLoginCommand(request));
         return withRefreshCookie(authHttpMapper.toTokenResponse(result.result()), result.refreshToken());
     }
@@ -102,7 +103,7 @@ public class AuthController {
     @PutMapping("/password")
     public ResponseEntity<Response<Boolean>> changePassword(
             HttpServletRequest request,
-            @RequestBody(required = false) AuthChangePasswordRequestDTO body) {
+            @Valid @RequestBody(required = false) AuthChangePasswordRequestDTO body) {
         JwtTokenService.AuthenticatedAccount principal = principal(request);
         if (principal == null) {
             return unauthorized();

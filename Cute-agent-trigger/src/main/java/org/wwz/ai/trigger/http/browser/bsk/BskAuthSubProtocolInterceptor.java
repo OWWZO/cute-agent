@@ -2,6 +2,7 @@ package org.wwz.ai.trigger.http.browser.bsk;
 
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.server.ServerHttpRequest;
 import org.springframework.http.server.ServerHttpResponse;
 import org.springframework.web.socket.WebSocketHandler;
@@ -11,6 +12,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * bsk 扩展的 WebSocket 认证拦截器。
@@ -57,6 +59,7 @@ public class BskAuthSubProtocolInterceptor implements HandshakeInterceptor {
     public static final String ATTR_BSK_SUBPROTOCOL = "bskSubProtocol";
 
     private final BskTokenResolver tokenResolver;
+    private final AtomicLong lastInvalidTokenWarnAt = new AtomicLong(0);
 
     public BskAuthSubProtocolInterceptor(BskTokenResolver tokenResolver) {
         this.tokenResolver = tokenResolver;
@@ -76,7 +79,8 @@ public class BskAuthSubProtocolInterceptor implements HandshakeInterceptor {
                     ? null
                     : tokenResolver.resolveUserId(queryToken);
             if (StringUtils.isBlank(userId)) {
-                log.warn("bsk handshake rejected: no Sec-WebSocket-Protocol header and no valid ?token=");
+                rejectInvalidToken(response,
+                        "no Sec-WebSocket-Protocol header and no valid ?token=");
                 return false;
             }
             attributes.put(ATTR_USER_ID, userId);
@@ -90,14 +94,29 @@ public class BskAuthSubProtocolInterceptor implements HandshakeInterceptor {
         }
         String userId = tokenResolver.resolveUserId(auth.token());
         if (StringUtils.isBlank(userId)) {
-            log.warn("bsk handshake rejected: token invalid (protocol={}, tokenLen={})",
-                    auth.subProtocol(), auth.token().length());
+            rejectInvalidToken(response,
+                    "protocol=" + auth.subProtocol() + ", tokenLen=" + auth.token().length());
             return false;
         }
         attributes.put(ATTR_USER_ID, userId);
         attributes.put(ATTR_BSK_TOKEN, auth.token());
         attributes.put(ATTR_BSK_SUBPROTOCOL, auth.subProtocol());
         return true;
+    }
+
+    /**
+     * 无效 token 是扩展配对状态问题，不是服务端故障：返回 401 + 明确错误码，
+     * 并限制 WARN 频率，避免扩展每 8 秒重连一次刷满日志。
+     */
+    private void rejectInvalidToken(ServerHttpResponse response, String detail) {
+        response.setStatusCode(HttpStatus.UNAUTHORIZED);
+        response.getHeaders().set("X-Bsk-Auth-Error", "token-invalid");
+        long now = System.currentTimeMillis();
+        long last = lastInvalidTokenWarnAt.get();
+        if (now - last >= 60_000 && lastInvalidTokenWarnAt.compareAndSet(last, now)) {
+            log.warn("bsk handshake rejected: token invalid ({}); 请在 Cute 设置中重新配对浏览器扩展",
+                    detail);
+        }
     }
 
     @Override
