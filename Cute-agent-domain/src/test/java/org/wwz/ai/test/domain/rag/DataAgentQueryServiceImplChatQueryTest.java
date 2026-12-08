@@ -5,6 +5,8 @@ import org.junit.Before;
 import org.junit.Test;
 import org.wwz.ai.domain.agent.adapter.port.AgentMessageStream;
 import org.wwz.ai.domain.agent.rag.DataAgentQueryServiceImpl;
+import org.wwz.ai.domain.agent.rag.capability.DataAgentCapabilityRegistry;
+import org.wwz.ai.domain.agent.rag.capability.DataAgentCapabilityRecoveryService;
 import org.wwz.ai.domain.agent.rag.Nl2SqlQueryService;
 import org.wwz.ai.domain.agent.rag.TableRagService;
 import org.wwz.ai.domain.agent.rag.model.chatmodel.ChatModelInfo;
@@ -54,6 +56,8 @@ public class DataAgentQueryServiceImplChatQueryTest {
 
         service = new DataAgentQueryServiceImpl(
                 settings,
+                new DataAgentCapabilityRegistry(),
+                mock(DataAgentCapabilityRecoveryService.class),
                 tableRagService,
                 chatModelInfoService,
                 chatModelSchemaService,

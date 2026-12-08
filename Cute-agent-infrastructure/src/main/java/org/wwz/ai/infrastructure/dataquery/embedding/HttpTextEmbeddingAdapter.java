@@ -32,24 +32,45 @@ public class HttpTextEmbeddingAdapter implements TextEmbeddingPort {
         String embeddingUrl = null;
         try {
             embeddingUrl = resolveEmbeddingUrl();
-            if (StringUtils.isBlank(embeddingUrl) || request == null || request.getTexts() == null) {
-                return TextEmbeddingResult.unavailable();
-            }
-            JSONObject body = new JSONObject();
-            body.put("inputs", request.getTexts());
-            body.put("normalize", request.isNormalize());
-            String response = remoteHttpPort.execute(RemoteHttpRequest.builder()
-                    .method("POST")
-                    .url(embeddingUrl)
-                    .headers(Map.of("Content-Type", "application/json"))
-                    .body(body.toJSONString())
-                    .build());
-            List<List<Float>> vectors = parseEmbeddingResponse(response);
-            return vectors == null ? TextEmbeddingResult.unavailable() : TextEmbeddingResult.available(vectors);
+            return requestEmbedding(embeddingUrl, request);
         } catch (Exception e) {
             log.warn("embedding proxy request failed url={}: {}", embeddingUrl, e.toString());
             return TextEmbeddingResult.unavailable();
         }
+    }
+
+    @Override
+    public void probe() throws Exception {
+        String embeddingUrl = resolveEmbeddingUrl();
+        if (StringUtils.isBlank(embeddingUrl)) {
+            throw new IllegalStateException("embedding url is not configured");
+        }
+        TextEmbeddingResult result = requestEmbedding(
+                embeddingUrl,
+                new TextEmbeddingRequest(List.of("health_check"), true));
+        if (result == null || !result.isAvailable()
+                || result.getVectors().isEmpty()
+                || result.getVectors().get(0).isEmpty()) {
+            throw new IllegalStateException("embedding health check returned unavailable");
+        }
+    }
+
+    private TextEmbeddingResult requestEmbedding(
+            String embeddingUrl, TextEmbeddingRequest request) throws Exception {
+        if (StringUtils.isBlank(embeddingUrl) || request == null || request.getTexts() == null) {
+            return TextEmbeddingResult.unavailable();
+        }
+        JSONObject body = new JSONObject();
+        body.put("inputs", request.getTexts());
+        body.put("normalize", request.isNormalize());
+        String response = remoteHttpPort.execute(RemoteHttpRequest.builder()
+                .method("POST")
+                .url(embeddingUrl)
+                .headers(Map.of("Content-Type", "application/json"))
+                .body(body.toJSONString())
+                .build());
+        List<List<Float>> vectors = parseEmbeddingResponse(response);
+        return vectors == null ? TextEmbeddingResult.unavailable() : TextEmbeddingResult.available(vectors);
     }
 
     private String resolveEmbeddingUrl() {

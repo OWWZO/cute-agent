@@ -9,6 +9,8 @@ import org.wwz.ai.domain.agent.rag.model.config.DataQuerySettings;
 import org.wwz.ai.domain.agent.rag.model.config.VectorRecallSettings;
 import org.wwz.ai.domain.agent.rag.model.query.Nl2SqlQuery;
 import org.wwz.ai.domain.agent.rag.TableRagService;
+import org.wwz.ai.domain.agent.rag.capability.DataAgentCapabilityRegistry;
+import org.wwz.ai.domain.agent.rag.capability.DataAgentCapabilityRecoveryService;
 
 import java.util.List;
 
@@ -32,7 +34,11 @@ public class TableRagServiceFallbackTest {
         Mockito.when(remoteHttpPort.execute(Mockito.any()))
                 .thenReturn("{\"code\":200,\"data\":[],\"requestId\":\"req-1\"}");
 
-        TableRagService tableRagService = new TableRagService(settings, remoteHttpPort);
+        DataAgentCapabilityRegistry capabilityRegistry = new DataAgentCapabilityRegistry(settings);
+        capabilityRegistry.markAvailable(DataAgentCapabilityRegistry.QDRANT);
+        TableRagService tableRagService = new TableRagService(
+                settings, capabilityRegistry,
+                Mockito.mock(DataAgentCapabilityRecoveryService.class), remoteHttpPort);
 
         Nl2SqlQuery req = new Nl2SqlQuery();
         req.setTraceId("trace-1");

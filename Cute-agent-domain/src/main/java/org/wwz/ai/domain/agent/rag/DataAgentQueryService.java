@@ -4,6 +4,7 @@ import org.wwz.ai.domain.agent.adapter.port.AgentMessageStream;
 import org.wwz.ai.domain.agent.rag.model.column.ColumnValueSearchRequest;
 import org.wwz.ai.domain.agent.rag.model.query.ColumnSchemaRecallQuery;
 import org.wwz.ai.domain.agent.rag.model.query.DataAgentChatQuery;
+import org.wwz.ai.domain.agent.rag.model.query.DataQueryProgressListener;
 import org.wwz.ai.domain.agent.rag.model.query.DataQueryResult;
 import org.wwz.ai.domain.agent.rag.model.query.Nl2SqlQuery;
 import org.wwz.ai.domain.agent.rag.model.query.SqlExecutionResult;
@@ -50,6 +51,17 @@ public interface DataAgentQueryService {
      * 让工具层能区分「零行结果」和「查询失败」。</p>
      */
     List<DataQueryResult> apiChatQueryStrict(DataAgentChatQuery query) throws Exception;
+
+    /**
+     * 流式取数：在 NL2SQL 的思考、SQL 生成和执行阶段回调进度。
+     * <p>实现必须保持 {@link #apiChatQueryStrict} 的异常语义，方便工具层区分
+     * 零行结果与查询失败。</p>
+     */
+    default List<DataQueryResult> apiChatQueryStreaming(DataAgentChatQuery query,
+                                                        DataQueryProgressListener progress)
+            throws Exception {
+        return apiChatQueryStrict(query);
+    }
 
     /** 单次查询可返回的最大行数（已应用配置硬顶）。 */
     int maxResultRows();

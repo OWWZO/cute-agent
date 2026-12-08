@@ -8,9 +8,13 @@ import org.wwz.ai.domain.agent.cute.config.CuteConfig;
 import org.wwz.ai.domain.agent.adapter.port.FileArtifactPort;
 import org.wwz.ai.domain.agent.rag.model.query.DataAgentChatQuery;
 import org.wwz.ai.domain.agent.rag.model.query.DataQueryColumn;
+import org.wwz.ai.domain.agent.rag.model.query.DataQueryProgress;
+import org.wwz.ai.domain.agent.rag.model.query.DataQueryProgressListener;
 import org.wwz.ai.domain.agent.rag.model.query.DataQueryResult;
 import org.wwz.ai.domain.agent.runtime.CuteRuntimeDependencies;
 import org.wwz.ai.domain.agent.runtime.agent.AgentContext;
+import org.wwz.ai.domain.agent.runtime.artifact.ToolArtifactSource;
+import org.wwz.ai.domain.agent.runtime.printer.Printer;
 import org.wwz.ai.domain.agent.runtime.tool.ToolResultPayload;
 import org.wwz.ai.domain.agent.runtime.tool.common.GetDataTool;
 import org.wwz.ai.domain.agent.runtime.tool.skill.SkillRegistry;
@@ -30,8 +34,12 @@ import java.util.Map;
 import java.util.stream.Stream;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.atLeast;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import org.mockito.ArgumentCaptor;
 
 /** get_data：取数落 CSV、行数上限与路径约束。 */
 public class GetDataToolTest {
@@ -40,12 +48,18 @@ public class GetDataToolTest {
     private DataAgentQueryService queryService;
     private GetDataTool tool;
     private AgentContext context;
+    private Printer printer;
 
     @Before
     public void setUp() throws Exception {
         workspace = Files.createTempDirectory("get-data-tool");
         queryService = mock(DataAgentQueryService.class);
+        printer = mock(Printer.class);
         when(queryService.maxResultRows()).thenReturn(20_000);
+        when(queryService.apiChatQueryStreaming(
+                any(DataAgentChatQuery.class), any(DataQueryProgressListener.class)))
+                .thenAnswer(invocation ->
+                        queryService.apiChatQueryStrict(invocation.getArgument(0)));
 
         WorkspaceRuntimeOptions options = WorkspaceRuntimeOptions.builder()
                 .enabled(true)
@@ -61,6 +75,7 @@ public class GetDataToolTest {
                 .requestId("req-get-data")
                 .sessionId("session-get-data")
                 .workspaceRoot(workspace.toString())
+                .printer(printer)
                 .runtimeDependencies(CuteRuntimeDependencies.builder()
                         .cuteConfig(new CuteConfig())
                         .fileArtifactPort(mock(FileArtifactPort.class))
@@ -95,6 +110,106 @@ public class GetDataToolTest {
         Assert.assertTrue(csv.startsWith("city,amount\n"));
         Assert.assertTrue(csv.contains("北京,12.50"));
         Assert.assertTrue(csv.contains("\"上海,浦东\",8"));
+    }
+
+    @Test
+    public void streamsPhasesAndReturnsChartPreviewMetadata() throws Exception {
+        when(queryService.apiChatQueryStreaming(
+                any(DataAgentChatQuery.class), any(DataQueryProgressListener.class)))
+                .thenAnswer(invocation -> {
+                    DataQueryProgressListener listener = invocation.getArgument(1);
+                    listener.onProgress(DataQueryProgress.generateSql("先确认渠道和销售额"));
+                    listener.onProgress(DataQueryProgress.executeSql(
+                            "SELECT city, SUM(amount) FROM sales GROUP BY city"));
+                    return List.of(result(
+                            List.of(column("city", "STRING"), column("amount", "DECIMAL")),
+                            List.of(
+                                    Map.of("city", "北京", "amount", new BigDecimal("12.50")),
+                                    Map.of("city", "上海", "amount", new BigDecimal("8")))));
+                });
+        context.bindCurrentToolArtifactSource(ToolArtifactSource.builder()
+                .toolCallId("call-stream")
+                .toolName("get_data")
+                .build());
+
+        ToolResultPayload payload = (ToolResultPayload) tool.execute(
+                Map.of("query", "按城市统计销售额", "outputPath", "preview.csv"), context);
+
+        Assert.assertFalse(payload.getFailed());
+        Map<?, ?> data = (Map<?, ?>) payload.getLlmData();
+        Assert.assertEquals(2, data.get("previewRows"));
+        Assert.assertEquals(Boolean.FALSE, data.get("previewTruncated"));
+        Assert.assertEquals(2, ((List<?>) data.get("dataList")).size());
+        Assert.assertEquals(4, ((List<?>) data.get("phases")).size());
+        Map<?, ?> firstColumn = (Map<?, ?>) ((List<?>) data.get("columnList")).get(0);
+        Assert.assertEquals("city", firstColumn.get("guid"));
+        Assert.assertEquals("string", firstColumn.get("dataType"));
+
+        ArgumentCaptor<Object> payloadCaptor = ArgumentCaptor.forClass(Object.class);
+        verify(printer, atLeast(4)).send(
+                eq("call-stream"), eq("tool_call"), payloadCaptor.capture(), eq(false));
+        Assert.assertTrue(payloadCaptor.getAllValues().stream()
+                .filter(Map.class::isInstance)
+                .map(Map.class::cast)
+                .anyMatch(item -> item.get("dataQuery") instanceof Map<?, ?> query
+                        && "generate_sql".equals(query.get("phase"))));
+    }
+
+    @Test
+    public void previewIsCappedAtTwoHundredRows() throws Exception {
+        List<Map<String, Object>> rows = new java.util.ArrayList<>();
+        for (int index = 0; index < 250; index++) {
+            rows.add(Map.of("city", "城市" + index));
+        }
+        when(queryService.apiChatQueryStreaming(
+                any(DataAgentChatQuery.class), any(DataQueryProgressListener.class)))
+                .thenReturn(List.of(result(List.of(column("city", "STRING")), rows)));
+
+        ToolResultPayload payload = (ToolResultPayload) tool.execute(
+                Map.of("query", "列出城市", "outputPath", "large.csv"), context);
+
+        Assert.assertFalse(payload.getFailed());
+        Map<?, ?> data = (Map<?, ?>) payload.getLlmData();
+        Assert.assertEquals(200, data.get("previewRows"));
+        Assert.assertEquals(200, ((List<?>) data.get("dataList")).size());
+        Assert.assertEquals(Boolean.TRUE, data.get("previewTruncated"));
+    }
+
+    @Test
+    public void progressKeepsToolCallIdWhenListenerRunsOnAnotherThread() throws Exception {
+        when(queryService.apiChatQueryStreaming(
+                any(DataAgentChatQuery.class), any(DataQueryProgressListener.class)))
+                .thenAnswer(invocation -> {
+                    DataQueryProgressListener listener = invocation.getArgument(1);
+                    Thread sseThread = new Thread(() -> {
+                        listener.onProgress(DataQueryProgress.generateSql("先确认渠道"));
+                        listener.onProgress(DataQueryProgress.executeSql(
+                                "SELECT city, SUM(amount) FROM sales GROUP BY city"));
+                    });
+                    sseThread.start();
+                    sseThread.join(5_000);
+                    return List.of(result(
+                            List.of(column("city", "STRING")),
+                            List.of(Map.of("city", "北京"))));
+                });
+        context.bindCurrentToolArtifactSource(ToolArtifactSource.builder()
+                .toolCallId("call-from-tool")
+                .toolItemId("item-from-tool")
+                .toolName("get_data")
+                .build());
+
+        ToolResultPayload payload = (ToolResultPayload) tool.execute(
+                Map.of("query", "按城市统计销售额", "outputPath", "threaded.csv"), context);
+
+        Assert.assertFalse(payload.getFailed());
+        ArgumentCaptor<Object> payloadCaptor = ArgumentCaptor.forClass(Object.class);
+        verify(printer, atLeast(3)).send(
+                eq("call-from-tool"), eq("tool_call"), payloadCaptor.capture(), eq(false));
+        Assert.assertTrue(payloadCaptor.getAllValues().stream()
+                .filter(Map.class::isInstance)
+                .map(Map.class::cast)
+                .allMatch(item -> "call-from-tool".equals(item.get("toolCallId"))
+                        && "item-from-tool".equals(item.get("toolItemId"))));
     }
 
     @Test

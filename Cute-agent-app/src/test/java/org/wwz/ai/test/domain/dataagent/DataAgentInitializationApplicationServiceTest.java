@@ -4,12 +4,16 @@ import org.junit.Assert;
 import org.junit.Test;
 import org.mockito.Mockito;
 import org.wwz.ai.application.agent.dataquery.initialization.DataAgentInitializationApplicationService;
-import org.wwz.ai.domain.agent.rag.port.DataAgentInitializerPort;
-import org.wwz.ai.domain.agent.rag.service.ChatModelInfoService;
+import org.wwz.ai.domain.agent.rag.capability.CapabilityState;
+import org.wwz.ai.domain.agent.rag.capability.DataAgentCapabilityRecoveryService;
+import org.wwz.ai.domain.agent.rag.capability.DataAgentCapabilityRegistry;
 import org.wwz.ai.domain.agent.rag.model.config.ColumnValueRecallSettings;
 import org.wwz.ai.domain.agent.rag.model.config.DataQuerySettings;
 import org.wwz.ai.domain.agent.rag.model.config.VectorRecallSettings;
+import org.wwz.ai.domain.agent.rag.port.DataAgentInitializerPort;
+import org.wwz.ai.domain.agent.rag.service.ChatModelInfoService;
 
+import java.net.ConnectException;
 import java.util.Optional;
 
 public class DataAgentInitializationApplicationServiceTest {
@@ -19,43 +23,57 @@ public class DataAgentInitializationApplicationServiceTest {
         DataQuerySettings config = buildConfig(true, true, true);
         DataAgentInitializerPort initializerPort = Mockito.mock(DataAgentInitializerPort.class);
         ChatModelInfoService chatModelInfoService = Mockito.mock(ChatModelInfoService.class);
+        DataAgentCapabilityRegistry registry = new DataAgentCapabilityRegistry(config);
 
-        service(config, initializerPort, chatModelInfoService).initialize(768);
+        service(config, initializerPort, chatModelInfoService, registry).initialize(768);
 
         Mockito.verify(initializerPort).initializeVectorIndex(true, 768);
         Mockito.verify(initializerPort).initializeColumnValueIndex(true);
         Mockito.verify(chatModelInfoService).refreshModelInfo();
         Mockito.verify(chatModelInfoService, Mockito.never()).initModelInfo();
+        Assert.assertEquals(CapabilityState.AVAILABLE, registry.status(DataAgentCapabilityRegistry.QDRANT).state());
+        Assert.assertEquals(CapabilityState.AVAILABLE, registry.status(DataAgentCapabilityRegistry.ES).state());
+        Assert.assertEquals(768, registry.getEmbeddingDimension());
     }
 
     @Test
-    public void shouldDisableUnavailableVectorCapabilityAndContinueRegularStartup() throws Exception {
+    public void shouldReportVectorFailureWithoutRewritingEnableFlag() throws Exception {
         DataQuerySettings config = buildConfig(false, true, true);
         DataAgentInitializerPort initializerPort = Mockito.mock(DataAgentInitializerPort.class);
-        Mockito.doThrow(new IllegalStateException("vector unavailable"))
-                .when(initializerPort).initializeVectorIndex(false, 1024);
+        ConnectException failure = new ConnectException("python not ready");
+        Mockito.doThrow(failure).when(initializerPort).initializeVectorIndex(false, 1024);
         ChatModelInfoService chatModelInfoService = Mockito.mock(ChatModelInfoService.class);
+        DataAgentCapabilityRegistry registry = new DataAgentCapabilityRegistry(config);
+        DataAgentCapabilityRecoveryService recoveryService =
+                Mockito.mock(DataAgentCapabilityRecoveryService.class);
 
-        service(config, initializerPort, chatModelInfoService).initialize(1024);
+        service(config, initializerPort, chatModelInfoService, registry, recoveryService)
+                .initialize(1024);
 
-        Assert.assertFalse(config.getQdrantConfig().getEnable());
+        Assert.assertTrue(config.getQdrantConfig().getEnable());
         Assert.assertTrue(config.getEsConfig().getEnable());
         Mockito.verify(initializerPort).initializeColumnValueIndex(false);
         Mockito.verify(chatModelInfoService).initModelInfo();
+        Mockito.verify(recoveryService).handleFailure(
+                Mockito.eq(DataAgentCapabilityRegistry.QDRANT), Mockito.same(failure));
     }
 
     @Test
-    public void shouldDisableUnavailableColumnValueCapabilityAndContinueRegularStartup() throws Exception {
+    public void shouldReportEsFailureWithoutRewritingEnableFlag() throws Exception {
         DataQuerySettings config = buildConfig(false, false, true);
         DataAgentInitializerPort initializerPort = Mockito.mock(DataAgentInitializerPort.class);
-        Mockito.doThrow(new IllegalStateException("index unavailable"))
-                .when(initializerPort).initializeColumnValueIndex(false);
-        ChatModelInfoService chatModelInfoService = Mockito.mock(ChatModelInfoService.class);
+        IllegalStateException failure = new IllegalStateException("es init failed");
+        Mockito.doThrow(failure).when(initializerPort).initializeColumnValueIndex(false);
+        DataAgentCapabilityRegistry registry = new DataAgentCapabilityRegistry(config);
+        DataAgentCapabilityRecoveryService recoveryService =
+                Mockito.mock(DataAgentCapabilityRecoveryService.class);
 
-        service(config, initializerPort, chatModelInfoService).initialize(1024);
+        service(config, initializerPort, Mockito.mock(ChatModelInfoService.class),
+                registry, recoveryService).initialize(1024);
 
-        Assert.assertFalse(config.getEsConfig().getEnable());
-        Mockito.verify(chatModelInfoService).initModelInfo();
+        Assert.assertTrue(config.getEsConfig().getEnable());
+        Mockito.verify(recoveryService).handleFailure(
+                Mockito.eq(DataAgentCapabilityRegistry.ES), Mockito.same(failure));
     }
 
     @Test
@@ -65,14 +83,20 @@ public class DataAgentInitializationApplicationServiceTest {
         IllegalStateException expected = new IllegalStateException("vector refresh failed");
         Mockito.doThrow(expected).when(initializerPort).initializeVectorIndex(true, 1024);
         ChatModelInfoService chatModelInfoService = Mockito.mock(ChatModelInfoService.class);
+        DataAgentCapabilityRegistry registry = new DataAgentCapabilityRegistry(config);
+        DataAgentCapabilityRecoveryService recoveryService =
+                Mockito.mock(DataAgentCapabilityRecoveryService.class);
 
         IllegalStateException actual = Assert.assertThrows(IllegalStateException.class,
-                () -> service(config, initializerPort, chatModelInfoService).initialize(1024));
+                () -> service(config, initializerPort, chatModelInfoService, registry, recoveryService)
+                        .initialize(1024));
 
         Assert.assertSame(expected, actual);
-        Assert.assertFalse(config.getQdrantConfig().getEnable());
+        Assert.assertTrue(config.getQdrantConfig().getEnable());
+        Assert.assertEquals(CapabilityState.DEGRADED, registry.status(DataAgentCapabilityRegistry.QDRANT).state());
         Mockito.verify(initializerPort, Mockito.never()).initializeColumnValueIndex(true);
         Mockito.verifyNoInteractions(chatModelInfoService);
+        Mockito.verifyNoInteractions(recoveryService);
     }
 
     @Test
@@ -84,7 +108,8 @@ public class DataAgentInitializationApplicationServiceTest {
         Mockito.doThrow(expected).when(chatModelInfoService).refreshModelInfo();
 
         IllegalStateException actual = Assert.assertThrows(IllegalStateException.class,
-                () -> service(config, initializerPort, chatModelInfoService).initialize(1024));
+                () -> service(config, initializerPort, chatModelInfoService,
+                        new DataAgentCapabilityRegistry(config)).initialize(1024));
 
         Assert.assertSame(expected, actual);
         Mockito.verify(chatModelInfoService, Mockito.never()).initModelInfo();
@@ -93,9 +118,21 @@ public class DataAgentInitializationApplicationServiceTest {
     private DataAgentInitializationApplicationService service(
             DataQuerySettings config,
             DataAgentInitializerPort initializerPort,
-            ChatModelInfoService chatModelInfoService) {
+            ChatModelInfoService chatModelInfoService,
+            DataAgentCapabilityRegistry registry) {
+        return service(config, initializerPort, chatModelInfoService, registry,
+                Mockito.mock(DataAgentCapabilityRecoveryService.class));
+    }
+
+    private DataAgentInitializationApplicationService service(
+            DataQuerySettings config,
+            DataAgentInitializerPort initializerPort,
+            ChatModelInfoService chatModelInfoService,
+            DataAgentCapabilityRegistry registry,
+            DataAgentCapabilityRecoveryService recoveryService) {
         return new DataAgentInitializationApplicationService(
-                config, initializerPort, chatModelInfoService, Optional.empty());
+                config, initializerPort, chatModelInfoService, Optional.empty(),
+                registry, recoveryService);
     }
 
     private DataQuerySettings buildConfig(boolean forceRefresh, boolean qdrantEnabled, boolean esEnabled) {

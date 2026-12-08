@@ -14,6 +14,8 @@ import org.wwz.ai.domain.agent.rag.service.ChatModelInfoService;
 import org.wwz.ai.domain.agent.rag.service.ChatModelSchemaService;
 import org.wwz.ai.domain.agent.rag.model.config.DataQueryModelConfig;
 import org.wwz.ai.domain.agent.rag.model.config.DataQuerySettings;
+import org.wwz.ai.domain.agent.rag.capability.DataAgentCapabilityRegistry;
+import org.wwz.ai.domain.agent.rag.capability.DataAgentCapabilityRecoveryService;
 import org.wwz.ai.domain.agent.rag.model.schema.DataQueryTableColumn;
 
 import java.util.List;
@@ -65,6 +67,8 @@ public class ChatModelInfoServiceTest {
         return new ChatModelInfoService(
                 Mockito.mock(IChatModelMetadataRepository.class),
                 dataQuerySettings,
+                new DataAgentCapabilityRegistry(),
+                Mockito.mock(DataAgentCapabilityRecoveryService.class),
                 metadataPort,
                 Mockito.mock(DataQueryExecutionPort.class),
                 Mockito.mock(ChatModelSchemaService.class),

@@ -11,6 +11,8 @@ import org.wwz.ai.domain.agent.adapter.port.RemoteHttpRequest;
 import org.wwz.ai.domain.agent.rag.model.config.DataQuerySettings;
 import org.wwz.ai.domain.agent.rag.model.query.Nl2SqlQuery;
 import org.wwz.ai.domain.agent.rag.model.schema.DataQuerySchema;
+import org.wwz.ai.domain.agent.rag.capability.DataAgentCapabilityRegistry;
+import org.wwz.ai.domain.agent.rag.capability.DataAgentCapabilityRecoveryService;
 
 import java.io.IOException;
 import java.util.ArrayList;
@@ -26,11 +28,13 @@ public class TableRagService {
     public static final String TABLE_RAG_URL = "/v1/tool/table_rag";
 
     private final DataQuerySettings settings;
+    private final DataAgentCapabilityRegistry capabilityRegistry;
+    private final DataAgentCapabilityRecoveryService recoveryService;
     private final RemoteHttpPort remoteHttpPort;
 
     public List<DataQuerySchema> tableRag(Nl2SqlQuery query) throws IOException {
-        if (!Boolean.TRUE.equals(settings.getEsConfig().getEnable())
-                && !Boolean.TRUE.equals(settings.getQdrantConfig().getEnable())) {
+        if (!capabilityRegistry.isAvailable(DataAgentCapabilityRegistry.ES)
+                && !capabilityRegistry.isAvailable(DataAgentCapabilityRegistry.QDRANT)) {
             log.info("{},{} 未开启向量和es，不进行tableRag", query.getTraceId(), query.getRequestId());
             return new ArrayList<>();
         }
@@ -40,7 +44,15 @@ public class TableRagService {
             response = postTableRag(query);
         } catch (Exception e) {
             log.warn("{},{} tableRag server error,retry:{}", query.getTraceId(), query.getRequestId(), e.getMessage());
-            response = postTableRag(query);
+            try {
+                response = postTableRag(query);
+            } catch (Exception retryError) {
+                recoveryService.reportRuntimeFailure(DataAgentCapabilityRegistry.QDRANT, retryError);
+                if (capabilityRegistry.isAvailable(DataAgentCapabilityRegistry.ES)) {
+                    recoveryService.reportRuntimeFailure(DataAgentCapabilityRegistry.ES, retryError);
+                }
+                return new ArrayList<>();
+            }
         }
         // 召回结果是完整 schema 载荷，info 只记大小，完整内容放 debug，避免日志膨胀与内部元数据外泄。
         log.info("{},{} tableRag result size={}", query.getTraceId(), query.getRequestId(),

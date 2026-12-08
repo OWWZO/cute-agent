@@ -3,6 +3,8 @@ package org.wwz.ai.domain.agent.rag.port;
 import org.wwz.ai.domain.agent.rag.model.embedding.TextEmbeddingRequest;
 import org.wwz.ai.domain.agent.rag.model.embedding.TextEmbeddingResult;
 
+import java.util.List;
+
 /**
  * 文本 embedding 能力端口。
  * <p><b>失败语义：</b>实现应以 {@link TextEmbeddingResult#unavailable()} 表达不可用，而不是抛异常
@@ -18,4 +20,18 @@ public interface TextEmbeddingPort {
      * @return 非 {@code null} 的结果；不可用时 {@code isAvailable() == false} 且向量为空
      */
     TextEmbeddingResult embed(TextEmbeddingRequest request);
+
+    /**
+     * 就绪探针：与 {@link #embed} 不同，探针必须把失败原因抛出来，供能力状态机
+     * 区分瞬时失败和永久配置错误。
+     */
+    default void probe() throws Exception {
+        TextEmbeddingResult result = embed(
+                new TextEmbeddingRequest(List.of("health_check"), true));
+        if (result == null || !result.isAvailable()
+                || result.getVectors().isEmpty()
+                || result.getVectors().get(0).isEmpty()) {
+            throw new IllegalStateException("embedding capability is unavailable");
+        }
+    }
 }

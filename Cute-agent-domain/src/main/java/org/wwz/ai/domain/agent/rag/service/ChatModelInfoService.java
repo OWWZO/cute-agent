@@ -27,6 +27,8 @@ import org.wwz.ai.domain.agent.rag.model.embedding.TextEmbeddingRequest;
 import org.wwz.ai.domain.agent.rag.model.embedding.TextEmbeddingResult;
 import org.wwz.ai.domain.agent.rag.model.vector.VectorFilter;
 import org.wwz.ai.domain.agent.rag.model.vector.VectorPoint;
+import org.wwz.ai.domain.agent.rag.capability.DataAgentCapabilityRegistry;
+import org.wwz.ai.domain.agent.rag.capability.DataAgentCapabilityRecoveryService;
 import org.wwz.ai.domain.agent.rag.port.ColumnValueIndexAdminPort;
 import org.wwz.ai.domain.agent.rag.port.ColumnValueSyncPort;
 import org.wwz.ai.domain.agent.rag.port.DataQueryExecutionPort;
@@ -51,6 +53,8 @@ public class ChatModelInfoService {
 
     private final IChatModelMetadataRepository chatModelMetadataRepository;
     private final DataQuerySettings dataQuerySettings;
+    private final DataAgentCapabilityRegistry capabilityRegistry;
+    private final DataAgentCapabilityRecoveryService recoveryService;
     private final DataQueryMetadataPort dataQueryMetadataPort;
     private final DataQueryExecutionPort dataQueryExecutionPort;
     private final ChatModelSchemaService chatModelSchemaService;
@@ -236,22 +240,32 @@ public class ChatModelInfoService {
                                      DataQueryModelConfig modelConfig,
                                      List<ChatModelSchema> chatModelSchemas) throws Exception {
         String modelCode = modelInfo.getCode();
-        if (Boolean.TRUE.equals(dataQuerySettings.getQdrantConfig().getEnable())) {
-            vectorIndexAdminPort.deleteByFilter(
-                    DataQuerySettings.SCHEMA_COLLECTION_NAME,
-                    new VectorFilter(Map.of("modelCode", modelCode))
-            );
-            log.info("model schema clean success:{}", modelCode);
-            int vectorSize = syncVectorInfo(chatModelSchemas);
-            log.info("model schema vector sync success {},vector size:{}", modelCode, vectorSize);
+        if (capabilityRegistry.isAvailable(DataAgentCapabilityRegistry.QDRANT)) {
+            try {
+                vectorIndexAdminPort.deleteByFilter(
+                        DataQuerySettings.SCHEMA_COLLECTION_NAME,
+                        new VectorFilter(Map.of("modelCode", modelCode))
+                );
+                log.info("model schema clean success:{}", modelCode);
+                int vectorSize = syncVectorInfo(chatModelSchemas);
+                log.info("model schema vector sync success {},vector size:{}", modelCode, vectorSize);
+            } catch (Exception e) {
+                recoveryService.reportRuntimeFailure(DataAgentCapabilityRegistry.QDRANT, e);
+                throw e;
+            }
         }
-        if (Boolean.TRUE.equals(dataQuerySettings.getEsConfig().getEnable())
+        if (capabilityRegistry.isAvailable(DataAgentCapabilityRegistry.ES)
                 && columnValueIndexAdminPort.isAvailable()
                 && StringUtils.isNotBlank(modelConfig.getSyncValueFields())) {
-            String[] split = modelConfig.getSyncValueFields().toUpperCase().split(",");
-            List<String> syncColumn = Arrays.asList(split);
-            List<ChatModelSchema> syncValueList = chatModelSchemas.stream().filter(f -> syncColumn.contains(f.getColumnId().toUpperCase())).collect(Collectors.toList());
-            columnValueSyncPort.syncColumnValues(modelInfo, syncValueList);
+            try {
+                String[] split = modelConfig.getSyncValueFields().toUpperCase().split(",");
+                List<String> syncColumn = Arrays.asList(split);
+                List<ChatModelSchema> syncValueList = chatModelSchemas.stream().filter(f -> syncColumn.contains(f.getColumnId().toUpperCase())).collect(Collectors.toList());
+                columnValueSyncPort.syncColumnValues(modelInfo, syncValueList);
+            } catch (Exception e) {
+                recoveryService.reportRuntimeFailure(DataAgentCapabilityRegistry.ES, e);
+                throw e;
+            }
         }
     }
 

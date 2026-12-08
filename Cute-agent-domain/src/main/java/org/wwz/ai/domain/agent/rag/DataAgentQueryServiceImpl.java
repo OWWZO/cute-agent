@@ -12,6 +12,8 @@ import org.wwz.ai.domain.agent.rag.model.config.DataQuerySettings;
 import org.wwz.ai.domain.agent.rag.model.query.ColumnSchemaRecallQuery;
 import org.wwz.ai.domain.agent.rag.model.query.DataAgentChatQuery;
 import org.wwz.ai.domain.agent.rag.model.query.DataQueryEventType;
+import org.wwz.ai.domain.agent.rag.model.query.DataQueryProgress;
+import org.wwz.ai.domain.agent.rag.model.query.DataQueryProgressListener;
 import org.wwz.ai.domain.agent.rag.model.query.DataQueryResult;
 import org.wwz.ai.domain.agent.rag.model.query.DataQueryStreamEvent;
 import org.wwz.ai.domain.agent.rag.model.query.Nl2SqlQuery;
@@ -20,6 +22,8 @@ import org.wwz.ai.domain.agent.rag.model.schema.DataQueryModelDescriptor;
 import org.wwz.ai.domain.agent.rag.model.schema.DataQuerySchema;
 import org.wwz.ai.domain.agent.rag.model.chatmodel.ChatModelInfo;
 import org.wwz.ai.domain.agent.rag.model.chatmodel.ChatModelSchema;
+import org.wwz.ai.domain.agent.rag.capability.DataAgentCapabilityRegistry;
+import org.wwz.ai.domain.agent.rag.capability.DataAgentCapabilityRecoveryService;
 import org.wwz.ai.domain.agent.rag.port.DataQueryExecutionPort;
 import org.wwz.ai.domain.agent.rag.service.ChatModelInfoService;
 import org.wwz.ai.domain.agent.rag.service.ChatModelSchemaService;
@@ -48,6 +52,8 @@ import java.util.stream.Collectors;
 public class DataAgentQueryServiceImpl implements DataAgentQueryService {
 
     private final DataQuerySettings settings;
+    private final DataAgentCapabilityRegistry capabilityRegistry;
+    private final DataAgentCapabilityRecoveryService recoveryService;
     private final TableRagService tableRagService;
     private final ChatModelInfoService chatModelInfoService;
     private final ChatModelSchemaService chatModelSchemaService;
@@ -72,18 +78,28 @@ public class DataAgentQueryServiceImpl implements DataAgentQueryService {
 
     @Override
     public List<Map<String, Object>> recallSchemaColumns(ColumnSchemaRecallQuery query) {
-        if (!Boolean.TRUE.equals(settings.getQdrantConfig().getEnable())) {
+        if (!capabilityRegistry.isAvailable(DataAgentCapabilityRegistry.QDRANT)) {
             return new ArrayList<>();
         }
-        return schemaRecallService.vectorRecall(query);
+        try {
+            return schemaRecallService.vectorRecall(query);
+        } catch (Exception e) {
+            recoveryService.reportRuntimeFailure(DataAgentCapabilityRegistry.QDRANT, e);
+            return new ArrayList<>();
+        }
     }
 
     @Override
     public List<Map<String, Object>> recallColumnValues(ColumnValueSearchRequest query) {
-        if (!Boolean.TRUE.equals(settings.getEsConfig().getEnable())) {
+        if (!capabilityRegistry.isAvailable(DataAgentCapabilityRegistry.ES)) {
             return new ArrayList<>();
         }
-        return schemaRecallService.esValueRecall(query);
+        try {
+            return schemaRecallService.esValueRecall(query);
+        } catch (Exception e) {
+            recoveryService.reportRuntimeFailure(DataAgentCapabilityRegistry.ES, e);
+            return new ArrayList<>();
+        }
     }
 
     @Override
@@ -143,6 +159,16 @@ public class DataAgentQueryServiceImpl implements DataAgentQueryService {
         Nl2SqlQuery nl2SqlQuery = prepareNl2SqlQuery(request.content(), request.traceId(), request.maxRows());
         log.info("{},api chat query (strict) request: {}", nl2SqlQuery.getRequestId(), request);
         return nl2SqlQueryService.runNL2SQLSync(nl2SqlQuery);
+    }
+
+    @Override
+    public List<DataQueryResult> apiChatQueryStreaming(DataAgentChatQuery request,
+                                                       DataQueryProgressListener progress)
+            throws Exception {
+        notifyProgress(progress, DataQueryProgress.prepare());
+        Nl2SqlQuery nl2SqlQuery = prepareNl2SqlQuery(request.content(), request.traceId(), request.maxRows());
+        log.info("{},api chat query (streaming) request: {}", nl2SqlQuery.getRequestId(), request);
+        return nl2SqlQueryService.runNL2SQLSse(nl2SqlQuery, progress);
     }
 
     @Override
@@ -242,9 +268,9 @@ public class DataAgentQueryServiceImpl implements DataAgentQueryService {
     private Nl2SqlQuery buildBaseQuery(String query) {
         Nl2SqlQuery nl2SqlQuery = new Nl2SqlQuery();
         nl2SqlQuery.setQuery(query);
-        // enable 未配置时为 null（见 CloudVectorConfigBindingTest），不能直接拆箱给 primitive setter。
-        nl2SqlQuery.setUseElastic(Boolean.TRUE.equals(settings.getEsConfig().getEnable()));
-        nl2SqlQuery.setUseVector(Boolean.TRUE.equals(settings.getQdrantConfig().getEnable()));
+        // enable 只表达配置意图；运行期是否可用由能力注册表决定。
+        nl2SqlQuery.setUseElastic(capabilityRegistry.isAvailable(DataAgentCapabilityRegistry.ES));
+        nl2SqlQuery.setUseVector(capabilityRegistry.isAvailable(DataAgentCapabilityRegistry.QDRANT));
 
         String week = LocalDate.now().getDayOfWeek().getDisplayName(TextStyle.FULL, Locale.CHINA);
         nl2SqlQuery.setCurrentDateInfo(String.format(nl2SqlQuery.getCurrentDateInfo(), LocalDate.now(), week));
@@ -276,5 +302,18 @@ public class DataAgentQueryServiceImpl implements DataAgentQueryService {
         DataQuerySchema result = new DataQuerySchema();
         BeanUtils.copyProperties(schema, result);
         return result;
+    }
+
+    private void notifyProgress(DataQueryProgressListener progress, DataQueryProgress event) {
+        if (progress == null || event == null) {
+            return;
+        }
+        try {
+            progress.onProgress(event);
+        } catch (Exception exception) {
+            // 前端进度通道异常不能反过来杀死取数；账本和最终 tool_result 仍是权威结果。
+            log.warn("get_data progress callback failed: phase={}, error={}",
+                    event.phase(), exception.getMessage(), exception);
+        }
     }
 }

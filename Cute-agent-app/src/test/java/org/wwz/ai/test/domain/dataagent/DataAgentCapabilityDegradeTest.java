@@ -11,6 +11,8 @@ import org.wwz.ai.domain.agent.cute.config.CuteConfig;
 import org.wwz.ai.domain.agent.rag.port.DataAgentInitializerPort;
 import org.wwz.ai.domain.agent.rag.model.config.ColumnValueRecallSettings;
 import org.wwz.ai.domain.agent.rag.model.config.DataQuerySettings;
+import org.wwz.ai.domain.agent.rag.capability.DataAgentCapabilityRecoveryService;
+import org.wwz.ai.domain.agent.rag.capability.DataAgentCapabilityRegistry;
 import org.wwz.ai.domain.agent.rag.service.ChatModelInfoService;
 import org.wwz.ai.infrastructure.adapter.port.OkHttpRemoteHttpAdapter;
 import org.wwz.ai.infrastructure.adapter.port.OkHttpRemoteStreamAdapter;
@@ -61,7 +63,7 @@ public class DataAgentCapabilityDegradeTest {
     }
 
     @Test
-    public void shouldDisableEsWhenRegularApplicationInitializationFails() throws Exception {
+    public void shouldReportEsFailureWithoutRewritingEnableFlag() throws Exception {
         DataQuerySettings dataQuerySettings = new DataQuerySettings();
         ColumnValueRecallSettings esConfig = new ColumnValueRecallSettings();
         esConfig.setEnable(true);
@@ -69,14 +71,25 @@ public class DataAgentCapabilityDegradeTest {
         dataQuerySettings.setForceRefresh(false);
 
         DataAgentInitializerPort initializerPort = Mockito.mock(DataAgentInitializerPort.class);
-        Mockito.doThrow(new IllegalStateException("es init failed"))
+        IllegalStateException failure = new IllegalStateException("es init failed");
+        Mockito.doThrow(failure)
                 .when(initializerPort).initializeColumnValueIndex(false);
+        DataAgentCapabilityRegistry registry = new DataAgentCapabilityRegistry(dataQuerySettings);
+        DataAgentCapabilityRecoveryService recoveryService =
+                Mockito.mock(DataAgentCapabilityRecoveryService.class);
         DataAgentInitializationApplicationService service = new DataAgentInitializationApplicationService(
-                dataQuerySettings, initializerPort, Mockito.mock(ChatModelInfoService.class), Optional.empty());
+                dataQuerySettings,
+                initializerPort,
+                Mockito.mock(ChatModelInfoService.class),
+                Optional.empty(),
+                registry,
+                recoveryService);
 
         service.initialize(1024);
 
-        Assert.assertFalse(dataQuerySettings.getEsConfig().getEnable());
+        Assert.assertTrue(dataQuerySettings.getEsConfig().getEnable());
+        Mockito.verify(recoveryService).handleFailure(
+                Mockito.eq(DataAgentCapabilityRegistry.ES), Mockito.same(failure));
     }
 
     @Test

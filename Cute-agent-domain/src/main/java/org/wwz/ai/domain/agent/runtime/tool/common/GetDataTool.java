@@ -1,11 +1,16 @@
 package org.wwz.ai.domain.agent.runtime.tool.common;
 
+import com.alibaba.fastjson.JSON;
 import org.apache.commons.lang3.StringUtils;
 import org.wwz.ai.domain.agent.rag.DataAgentQueryService;
 import org.wwz.ai.domain.agent.rag.model.query.DataAgentChatQuery;
 import org.wwz.ai.domain.agent.rag.model.query.DataQueryColumn;
+import org.wwz.ai.domain.agent.rag.model.query.DataQueryPhase;
+import org.wwz.ai.domain.agent.rag.model.query.DataQueryProgress;
+import org.wwz.ai.domain.agent.rag.model.query.DataQueryProgressListener;
 import org.wwz.ai.domain.agent.rag.model.query.DataQueryResult;
 import org.wwz.ai.domain.agent.runtime.agent.AgentContext;
+import org.wwz.ai.domain.agent.runtime.artifact.ToolArtifactSource;
 import org.wwz.ai.domain.agent.runtime.tool.ToolResultPayload;
 import org.wwz.ai.domain.agent.runtime.tool.workspace.AbstractWorkspacePathTool;
 import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceFileRegistration;
@@ -33,6 +38,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Pattern;
 
 /**
@@ -46,6 +52,8 @@ public class GetDataTool extends AbstractWorkspacePathTool {
     public static final String TOOL_NAME = "get_data";
 
     private static final String CSV_EXTENSION = ".csv";
+    private static final int PREVIEW_MAX_ROWS = 200;
+    private static final int PREVIEW_MAX_CHARS = 20_000;
     private static final Pattern WINDOWS_DRIVE = Pattern.compile("^[A-Za-z]:.*");
     private static final DateTimeFormatter FILE_TIME =
             DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss");
@@ -104,9 +112,16 @@ public class GetDataTool extends AbstractWorkspacePathTool {
         if (context == null) {
             return failResult("get_data 执行失败：缺少 AgentContext");
         }
+        // 进度回调可能运行在 nl2sql SSE 线程；ThreadLocal 必须在工具执行线程
+        // 先捕获，否则回调线程读不到真实 toolCallId，阶段帧会挂到 requestId 上。
+        ToolArtifactSource artifactSource = context.getCurrentToolArtifactSource();
+        String queryText = "";
+        AtomicReference<DataQueryProgress> lastProgress =
+                new AtomicReference<>(DataQueryProgress.prepare());
         try {
             Map<String, Object> params = requireInputMap(input);
             String query = text(params.get("query"));
+            queryText = query;
             if (StringUtils.isBlank(query)) {
                 return argumentError("INVALID_ARGUMENT",
                         "query is required", "传入一个非空的自然语言取数描述。");
@@ -135,8 +150,21 @@ public class GetDataTool extends AbstractWorkspacePathTool {
 
             Path root = requireWorkspaceRoot(context);
             Path target = resolveOutputPath(root, params.get("outputPath"));
-            List<DataQueryResult> results = queryService.apiChatQueryStrict(
-                    new DataAgentChatQuery(query.strip(), context.getRequestId(), maxRows));
+            DataQueryProgressListener progress = event -> {
+                if (event == null) {
+                    return;
+                }
+                DataQueryProgress previous = lastProgress.get();
+                String think = event.think() == null
+                        ? previous.think() : event.think();
+                String sql = event.sql() == null
+                        ? previous.sql() : event.sql();
+                DataQueryProgress next = new DataQueryProgress(event.phase(), think, sql);
+                lastProgress.set(next);
+                sendProgress(context, artifactSource, query, next, null);
+            };
+            List<DataQueryResult> results = queryService.apiChatQueryStreaming(
+                    new DataAgentChatQuery(query.strip(), context.getRequestId(), maxRows), progress);
             DataQueryResult result = firstResultWithData(results);
             if (result == null) {
                 return failResult("get_data 查询没有返回结果，未写入文件。");
@@ -157,6 +185,11 @@ public class GetDataTool extends AbstractWorkspacePathTool {
                 rows = new ArrayList<>(rows.subList(0, maxRows));
             }
 
+            DataQueryProgress writing = DataQueryProgress.writeCsv();
+            DataQueryProgress writingWithContext = new DataQueryProgress(
+                    writing.phase(), lastProgress.get().think(), lastProgress.get().sql());
+            lastProgress.set(writingWithContext);
+            sendProgress(context, artifactSource, queryText, writingWithContext, null);
             writeCsv(target, columns, rows, root.toRealPath());
 
             String relativePath = root.relativize(target).toString().replace('\\', '/');
@@ -169,17 +202,131 @@ public class GetDataTool extends AbstractWorkspacePathTool {
             }
 
             Map<String, Object> fields = new LinkedHashMap<>();
+            Map<String, Object> firstRow = rows.get(0);
             fields.put("path", relativePath);
             fields.put("rows", rows.size());
-            fields.put("columns", columns.stream().map(Column::toPayload).toList());
+            fields.put("columns", columns.stream()
+                    .map(column -> column.toPayload(firstRow)).toList());
             fields.put("bytes", Files.size(target));
             fields.put("sql", StringUtils.defaultString(result.getNl2sqlResult()));
             fields.put("truncated", truncated);
+            appendPreviewFields(fields, result, columns, rows);
+            DataQueryProgress done = DataQueryProgress.done();
+            DataQueryProgress doneWithContext = new DataQueryProgress(
+                    done.phase(), lastProgress.get().think(), lastProgress.get().sql());
+            lastProgress.set(doneWithContext);
+            sendProgress(context, artifactSource, queryText, doneWithContext, null);
             return okResult(fields);
         } catch (Exception e) {
             log.error("{} get_data failed", context.getRequestId(), e);
+            DataQueryProgress failed = DataQueryProgress.failed();
+            DataQueryProgress previous = lastProgress.get();
+            DataQueryProgress failedWithContext = new DataQueryProgress(
+                    failed.phase(), previous.think(), previous.sql());
+            sendProgress(context, artifactSource, queryText, failedWithContext,
+                    previous.phase() == null ? null : previous.phase().wireValue());
             return failResult("get_data 执行失败："
                     + StringUtils.defaultIfBlank(e.getMessage(), e.getClass().getSimpleName()));
+        }
+    }
+
+    private static void appendPreviewFields(Map<String, Object> fields,
+                                            DataQueryResult result,
+                                            List<Column> columns,
+                                            List<Map<String, Object>> rows) {
+        List<Map<String, Object>> previewRows = new ArrayList<>();
+        int previewChars = 0;
+        for (Map<String, Object> row : rows) {
+            if (previewRows.size() >= PREVIEW_MAX_ROWS) {
+                break;
+            }
+            int rowChars = JSON.toJSONString(row).length();
+            if (!previewRows.isEmpty() && previewChars + rowChars > PREVIEW_MAX_CHARS) {
+                break;
+            }
+            previewRows.add(row);
+            previewChars += rowChars;
+        }
+
+        Map<String, Object> firstRow = rows.isEmpty() ? Map.of() : rows.get(0);
+        List<Map<String, Object>> columnPayloads = columns.stream()
+                .map(column -> column.toPayload(firstRow))
+                .toList();
+        List<String> dimCols = result.getDimCols();
+        List<String> measureCols = result.getMeasureCols();
+        if (dimCols == null || measureCols == null) {
+            dimCols = columns.stream().filter(column -> !column.measure()).map(Column::name).toList();
+            measureCols = columns.stream().filter(Column::measure).map(Column::name).toList();
+        }
+
+        fields.put("dataList", previewRows);
+        fields.put("columnList", columnPayloads);
+        fields.put("filters", result.getFilters() == null ? List.of() : result.getFilters());
+        fields.put("dimCols", dimCols);
+        fields.put("measureCols", measureCols);
+        fields.put("previewRows", previewRows.size());
+        fields.put("previewTruncated", previewRows.size() < rows.size());
+        fields.put("phases", phasePayloads());
+    }
+
+    private static List<Map<String, Object>> phasePayloads() {
+        return List.of(
+                phasePayload(DataQueryPhase.PREPARE, "done"),
+                phasePayload(DataQueryPhase.GENERATE_SQL, "done"),
+                phasePayload(DataQueryPhase.EXECUTE_SQL, "done"),
+                phasePayload(DataQueryPhase.WRITE_CSV, "done"));
+    }
+
+    private static Map<String, Object> phasePayload(DataQueryPhase phase, String status) {
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("key", phase.wireValue());
+        payload.put("label", phase.label());
+        payload.put("status", status);
+        return payload;
+    }
+
+    private void sendProgress(AgentContext context,
+                              ToolArtifactSource artifactSource,
+                              String query,
+                              DataQueryProgress progress,
+                              String failedPhase) {
+        if (context == null || context.getPrinter() == null || progress == null) {
+            return;
+        }
+        String toolCallId = artifactSource == null ? null : artifactSource.getToolCallId();
+        if (StringUtils.isBlank(toolCallId)) {
+            log.debug("{} get_data progress skipped: missing toolCallId", context.getRequestId());
+            return;
+        }
+
+        Map<String, Object> dataQuery = new LinkedHashMap<>();
+        dataQuery.put("phase", progress.phase().wireValue());
+        dataQuery.put("phaseLabel", progress.phase().label());
+        dataQuery.put("think", StringUtils.defaultString(progress.think()));
+        dataQuery.put("sql", StringUtils.defaultString(progress.sql()));
+        if (StringUtils.isNotBlank(failedPhase)) {
+            dataQuery.put("failedPhase", failedPhase);
+        }
+
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("messageType", "tool_call");
+        payload.put("status", "running");
+        payload.put("toolName", TOOL_NAME);
+        payload.put("toolCallId", toolCallId);
+        payload.put("streamToolKey", toolCallId);
+        if (artifactSource != null && StringUtils.isNotBlank(artifactSource.getToolItemId())) {
+            payload.put("toolItemId", artifactSource.getToolItemId());
+        }
+        payload.put("summary", "正在取数："
+                + StringUtils.abbreviate(StringUtils.defaultString(query), 80));
+        payload.put("progressText", progress.phase().label());
+        payload.put("dataQuery", dataQuery);
+        payload.put("isFinal", false);
+        try {
+            context.getPrinter().send(toolCallId, "tool_call", payload, false);
+        } catch (Exception exception) {
+            log.warn("{} get_data progress send failed: phase={}, error={}",
+                    context.getRequestId(), progress.phase(), exception.getMessage());
         }
     }
 
@@ -224,13 +371,15 @@ public class GetDataTool extends AbstractWorkspacePathTool {
                 columns.add(new Column(
                         uniqueName,
                         normalizeType(item),
-                        lookupKeys(item, name)));
+                        lookupKeys(item, name),
+                        item.getAgg(),
+                        item.getOrder()));
             }
         }
         if (columns.isEmpty() && !rows.isEmpty()) {
             for (String key : rows.get(0).keySet()) {
                 if (StringUtils.isNotBlank(key)) {
-                    columns.add(new Column(key, "string", List.of(key)));
+                    columns.add(new Column(key, "string", List.of(key), null, null));
                 }
             }
         }
@@ -490,11 +639,36 @@ public class GetDataTool extends AbstractWorkspacePathTool {
         return value == null ? "" : String.valueOf(value).strip();
     }
 
-    private record Column(String name, String type, List<String> lookupKeys) {
-        private Map<String, Object> toPayload() {
+    private record Column(String name, String type, List<String> lookupKeys,
+                          String agg, String order) {
+        private boolean measure() {
+            if (StringUtils.isNotBlank(agg)) {
+                return true;
+            }
+            return switch (StringUtils.defaultString(type).toLowerCase(Locale.ROOT)) {
+                case "decimal", "double", "float", "bigdecimal", "number",
+                        "int", "integer", "bigint", "long", "short", "byte" -> true;
+                default -> false;
+            };
+        }
+
+        private Map<String, Object> toPayload(Map<String, Object> row) {
+            String guid = lookupKeys.stream()
+                    .filter(row::containsKey)
+                    .findFirst()
+                    .orElseGet(() -> lookupKeys.stream()
+                            .filter(key -> row.keySet().stream()
+                                    .anyMatch(actual -> StringUtils.equalsIgnoreCase(actual, key)))
+                            .findFirst()
+                            .orElse(name));
             Map<String, Object> payload = new LinkedHashMap<>();
+            payload.put("guid", guid);
+            payload.put("col", guid);
             payload.put("name", name);
             payload.put("type", type);
+            payload.put("dataType", type);
+            payload.put("agg", agg);
+            payload.put("order", order);
             return payload;
         }
     }

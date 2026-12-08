@@ -10,6 +10,8 @@ import org.wwz.ai.domain.agent.rag.model.chatmodel.ChatModelInfo;
 import org.wwz.ai.domain.agent.rag.model.chatmodel.ChatModelSchema;
 import org.wwz.ai.domain.agent.rag.model.config.DataQueryModelConfig;
 import org.wwz.ai.domain.agent.rag.model.config.DataQuerySettings;
+import org.wwz.ai.domain.agent.rag.capability.DataAgentCapabilityRegistry;
+import org.wwz.ai.domain.agent.rag.capability.DataAgentCapabilityRecoveryService;
 import org.wwz.ai.domain.agent.rag.model.embedding.TextEmbeddingRequest;
 import org.wwz.ai.domain.agent.rag.model.embedding.TextEmbeddingResult;
 import org.wwz.ai.domain.agent.rag.model.schema.DataQueryTableColumn;
@@ -42,9 +44,12 @@ public class ChatModelInfoServiceTransactionTest {
     private final TextEmbeddingPort embeddingPort = Mockito.mock(TextEmbeddingPort.class);
     private final VectorIndexAdminPort vectorIndexPort = Mockito.mock(VectorIndexAdminPort.class);
     private final DataQuerySettings settings = new DataQuerySettings();
+    private final DataAgentCapabilityRegistry capabilityRegistry = new DataAgentCapabilityRegistry();
     private final ChatModelInfoService service = new ChatModelInfoService(
             repository,
             settings,
+            capabilityRegistry,
+            Mockito.mock(DataAgentCapabilityRecoveryService.class),
             Mockito.mock(DataQueryMetadataPort.class),
             Mockito.mock(DataQueryExecutionPort.class),
             schemaService,
@@ -72,6 +77,7 @@ public class ChatModelInfoServiceTransactionTest {
     @Test
     public void externalIndexSyncRunsOnlyAfterCommit() throws Exception {
         settings.getQdrantConfig().setEnable(true);
+        capabilityRegistry.markAvailable(DataAgentCapabilityRegistry.QDRANT);
         stubSchemaAndEmbedding();
 
         TransactionSynchronizationManager.initSynchronization();
@@ -91,6 +97,7 @@ public class ChatModelInfoServiceTransactionTest {
     @Test
     public void externalIndexSyncStillRunsWhenNoTransactionIsActive() throws Exception {
         settings.getQdrantConfig().setEnable(true);
+        capabilityRegistry.markAvailable(DataAgentCapabilityRegistry.QDRANT);
         stubSchemaAndEmbedding();
 
         service.saveModelInfo(modelConfig(), columns(), Map.of());

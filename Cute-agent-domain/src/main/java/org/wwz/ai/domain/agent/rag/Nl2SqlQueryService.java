@@ -18,6 +18,8 @@ import org.wwz.ai.domain.agent.adapter.port.RemoteStreamRequest;
 import org.wwz.ai.domain.agent.rag.model.query.DataQueryColumn;
 import org.wwz.ai.domain.agent.rag.model.query.DataQueryFilter;
 import org.wwz.ai.domain.agent.rag.model.query.DataQueryEventType;
+import org.wwz.ai.domain.agent.rag.model.query.DataQueryProgress;
+import org.wwz.ai.domain.agent.rag.model.query.DataQueryProgressListener;
 import org.wwz.ai.domain.agent.rag.model.query.DataQueryResult;
 import org.wwz.ai.domain.agent.rag.model.query.DataQueryStreamEvent;
 import org.wwz.ai.domain.agent.rag.model.query.Nl2SqlQuery;
@@ -90,7 +92,19 @@ public class Nl2SqlQueryService {
     }
 
     public List<DataQueryResult> runNL2SQLSse(Nl2SqlQuery request, AgentMessageStream stream) throws Exception {
-        Nl2SqlSseListener listener = new Nl2SqlSseListener(stream, request.getRequestId(), request.getTraceId());
+        return runNL2SQLSse(request, stream, null);
+    }
+
+    public List<DataQueryResult> runNL2SQLSse(Nl2SqlQuery request,
+                                              DataQueryProgressListener progress) throws Exception {
+        return runNL2SQLSse(request, null, progress);
+    }
+
+    private List<DataQueryResult> runNL2SQLSse(Nl2SqlQuery request,
+                                               AgentMessageStream stream,
+                                               DataQueryProgressListener progress) throws Exception {
+        Nl2SqlSseListener listener = new Nl2SqlSseListener(
+                stream, request.getRequestId(), request.getTraceId(), progress);
         remoteStreamPort.openStream(RemoteStreamRequest.builder()
                 .method("POST")
                 .url(settings.getAgentUrl() + NL2SQL_URL)
@@ -104,7 +118,7 @@ public class Nl2SqlQueryService {
         if (!listener.isSuccess()) {
             throw new RuntimeException("sse listener failed " + listener.getErrorMessage());
         }
-        return nl2sqlQueryData(request, listener.getNl2SQLResult());
+        return nl2sqlQueryData(request, listener.getNl2SQLResult(), progress);
     }
 
     /** 有界等待 SSE 终态；返回 false 表示超时。 */
@@ -131,6 +145,12 @@ public class Nl2SqlQueryService {
     }
 
     private List<DataQueryResult> nl2sqlQueryData(Nl2SqlQuery request, Nl2SqlResult result) throws Exception {
+        return nl2sqlQueryData(request, result, null);
+    }
+
+    private List<DataQueryResult> nl2sqlQueryData(Nl2SqlQuery request,
+                                                  Nl2SqlResult result,
+                                                  DataQueryProgressListener progress) throws Exception {
         if (result == null || result.getCode() == null) {
             throw new RuntimeException("nl2sql result is null");
         }
@@ -145,7 +165,7 @@ public class Nl2SqlQueryService {
         for (Nl2SqlResult.GeneratedQuery generatedQuery : result.getData()) {
             generatedQuery.setNl2sql(replaceFirstMatchedOrThrow(generatedQuery.getNl2sql(), request.getModelCodeList()));
         }
-        return queryData(request, result);
+        return queryData(request, result, progress);
     }
 
     /**
@@ -171,6 +191,12 @@ public class Nl2SqlQueryService {
     }
 
     public List<DataQueryResult> queryData(Nl2SqlQuery request, Nl2SqlResult result) throws Exception {
+        return queryData(request, result, null);
+    }
+
+    public List<DataQueryResult> queryData(Nl2SqlQuery request,
+                                           Nl2SqlResult result,
+                                           DataQueryProgressListener progress) throws Exception {
         Map<String, DataQueryModelDescriptor> modelsByCode = request.getSchemaInfo().stream()
                 .collect(Collectors.toMap(DataQueryModelDescriptor::getModelCode, value -> value));
         List<DataQueryResult> dataList = new ArrayList<>();
@@ -200,6 +226,7 @@ public class Nl2SqlQueryService {
             }
             log.info("{},{} 执行sql:{}", request.getTraceId(), request.getRequestId(), realSql);
             int resultLimit = effectiveResultLimit(request);
+            notifyProgress(progress, DataQueryProgress.executeSql(realSql));
             SqlExecutionResult queryResult = dataQueryExecutionPort.query(realSql, resultLimit + 1);
             if (queryResult == null) {
                 throw new IllegalStateException("查询执行端口未返回结果");
@@ -227,6 +254,18 @@ public class Nl2SqlQueryService {
         }
         parseChartConfig(dataList);
         return dataList;
+    }
+
+    private void notifyProgress(DataQueryProgressListener progress, DataQueryProgress event) {
+        if (progress == null || event == null) {
+            return;
+        }
+        try {
+            progress.onProgress(event);
+        } catch (Exception exception) {
+            log.warn("nl2sql progress callback failed: phase={}, error={}",
+                    event.phase(), exception.getMessage(), exception);
+        }
     }
 
     /** 端口实现应已在数据源侧限流；这里再兜底截断一次，保证上限不依赖单个适配器实现。 */
@@ -443,11 +482,20 @@ public class Nl2SqlQueryService {
         private final String traceId;
 
         private final AgentMessageStream stream;
+        private final DataQueryProgressListener progress;
 
         public Nl2SqlSseListener(AgentMessageStream stream, String requestId, String traceId) {
+            this(stream, requestId, traceId, null);
+        }
+
+        public Nl2SqlSseListener(AgentMessageStream stream,
+                                  String requestId,
+                                  String traceId,
+                                  DataQueryProgressListener progress) {
             this.stream = stream;
             this.requestId = requestId;
             this.traceId = traceId;
+            this.progress = progress;
         }
 
         @Override
@@ -473,11 +521,17 @@ public class Nl2SqlQueryService {
                     return;
                 }
                 if (STATUS_THINK.equalsIgnoreCase(eventResult.getStatus())) {
-                    stream.send(DataQueryStreamEvent.text(DataQueryEventType.THINK, eventResult.getNl2sqlThink()));
+                    notifyProgress(progress, DataQueryProgress.generateSql(eventResult.getNl2sqlThink()));
+                    if (stream != null) {
+                        stream.send(DataQueryStreamEvent.text(
+                                DataQueryEventType.THINK, eventResult.getNl2sqlThink()));
+                    }
                 }
                 if (STATUS_STREAM_FINISHED.equalsIgnoreCase(eventResult.getStatus())) {
-                    stream.send(DataQueryStreamEvent.text(
-                            DataQueryEventType.FINISHED_STREAM, STATUS_STREAM_FINISHED));
+                    if (stream != null) {
+                        stream.send(DataQueryStreamEvent.text(
+                                DataQueryEventType.FINISHED_STREAM, STATUS_STREAM_FINISHED));
+                    }
                 }
                 if (STATUS_DATA.equalsIgnoreCase(eventResult.getStatus())) {
                     log.info("{},{} SSE数据结果：{}", traceId, requestId, data);
@@ -520,6 +574,18 @@ public class Nl2SqlQueryService {
             } catch (Exception e) {
                 log.error("{},{} nl2sql 解析失败 {}", traceId, requestId, e.getMessage(), e);
                 return null;
+            }
+        }
+
+        private void notifyProgress(DataQueryProgressListener listener, DataQueryProgress event) {
+            if (listener == null || event == null) {
+                return;
+            }
+            try {
+                listener.onProgress(event);
+            } catch (Exception exception) {
+                log.warn("{},{} nl2sql progress callback failed: phase={}, error={}",
+                        traceId, requestId, event.phase(), exception.getMessage(), exception);
             }
         }
     }

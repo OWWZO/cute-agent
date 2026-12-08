@@ -3,6 +3,8 @@ package org.wwz.ai.application.agent.dataquery.initialization;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import org.wwz.ai.domain.agent.rag.capability.DataAgentCapabilityRecoveryService;
+import org.wwz.ai.domain.agent.rag.capability.DataAgentCapabilityRegistry;
 import org.wwz.ai.domain.agent.rag.model.config.ColumnValueRecallSettings;
 import org.wwz.ai.domain.agent.rag.model.config.DataQuerySettings;
 import org.wwz.ai.domain.agent.rag.model.config.VectorRecallSettings;
@@ -24,8 +26,11 @@ public class DataAgentInitializationApplicationService {
     private final DataAgentInitializerPort dataAgentInitializerPort;
     private final ChatModelInfoService chatModelInfoService;
     private final Optional<SkillRegistry> skillRegistry;
+    private final DataAgentCapabilityRegistry capabilityRegistry;
+    private final DataAgentCapabilityRecoveryService recoveryService;
 
     public void initialize(int embeddingDimension) throws Exception {
+        capabilityRegistry.setEmbeddingDimension(embeddingDimension);
         boolean forceRefresh = Boolean.TRUE.equals(dataQuerySettings.getForceRefresh());
         prepareVectorCapability(forceRefresh, embeddingDimension);
         prepareColumnValueCapability(forceRefresh);
@@ -40,13 +45,15 @@ public class DataAgentInitializationApplicationService {
         }
         try {
             dataAgentInitializerPort.initializeVectorIndex(forceRefresh, embeddingDimension);
+            capabilityRegistry.markAvailable(DataAgentCapabilityRegistry.QDRANT);
+            capabilityRegistry.markAvailable(DataAgentCapabilityRegistry.EMBEDDING);
             log.info("qdrant collection init success");
         } catch (Exception e) {
-            handleCapabilityFailure("qdrant", forceRefresh, e);
-            config.setEnable(false);
             if (forceRefresh) {
+                capabilityRegistry.markDegraded(DataAgentCapabilityRegistry.QDRANT, e, null);
                 throw e;
             }
+            recoveryService.handleFailure(DataAgentCapabilityRegistry.QDRANT, e);
         }
     }
 
@@ -57,13 +64,14 @@ public class DataAgentInitializationApplicationService {
         }
         try {
             dataAgentInitializerPort.initializeColumnValueIndex(forceRefresh);
+            capabilityRegistry.markAvailable(DataAgentCapabilityRegistry.ES);
             log.info("column value es index init success");
         } catch (Exception e) {
-            handleCapabilityFailure("es", forceRefresh, e);
-            config.setEnable(false);
             if (forceRefresh) {
+                capabilityRegistry.markDegraded(DataAgentCapabilityRegistry.ES, e, null);
                 throw e;
             }
+            recoveryService.handleFailure(DataAgentCapabilityRegistry.ES, e);
         }
     }
 
@@ -92,13 +100,5 @@ public class DataAgentInitializationApplicationService {
                 log.error("Failed to init skill registry", e);
             }
         });
-    }
-
-    private void handleCapabilityFailure(String capability, boolean forceRefresh, Exception e) {
-        if (forceRefresh) {
-            log.error("{} capability force-refresh failed", capability, e);
-        } else {
-            log.warn("{} capability degraded and disabled: {}", capability, e.getMessage(), e);
-        }
     }
 }

@@ -5,6 +5,8 @@ import org.junit.Test;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.wwz.ai.domain.agent.rag.Nl2SqlQueryService;
 import org.wwz.ai.domain.agent.rag.model.config.DataQuerySettings;
+import org.wwz.ai.domain.agent.rag.model.query.DataQueryPhase;
+import org.wwz.ai.domain.agent.rag.model.query.DataQueryProgress;
 import org.wwz.ai.domain.agent.rag.model.query.DataQueryResult;
 import org.wwz.ai.domain.agent.rag.model.query.Nl2SqlQuery;
 import org.wwz.ai.domain.agent.rag.model.query.Nl2SqlResult;
@@ -121,6 +123,35 @@ public class Nl2SqlQueryServiceTest {
                 () -> service.queryData(request("table", "sales_data"), result()));
 
         Assert.assertTrue(exception.getMessage().contains("connection reset"));
+    }
+
+    @Test
+    public void progressReportsExecuteSqlWithFinalStatement() throws Exception {
+        RecordingExecutionPort port = new RecordingExecutionPort();
+        Nl2SqlQueryService service = new Nl2SqlQueryService(
+                new DataQuerySettings(), port, null, null);
+        List<DataQueryProgress> events = new ArrayList<>();
+
+        service.queryData(request("table", "sales_data"), result(), events::add);
+
+        Assert.assertEquals(1, events.size());
+        Assert.assertEquals(DataQueryPhase.EXECUTE_SQL, events.get(0).phase());
+        Assert.assertEquals("SELECT * FROM sales_data", events.get(0).sql());
+    }
+
+    @Test
+    public void sseListenerReportsAccumulatedThinkText() {
+        List<DataQueryProgress> events = new ArrayList<>();
+        Nl2SqlQueryService.Nl2SqlSseListener listener =
+                new Nl2SqlQueryService.Nl2SqlSseListener(
+                        null, "req-test", "trace-test", events::add);
+
+        listener.onLine("data:{\"status\":\"nl2sql_think\","
+                + "\"nl2sql_think\":\"先确认渠道和销售额\"}");
+
+        Assert.assertEquals(1, events.size());
+        Assert.assertEquals(DataQueryPhase.GENERATE_SQL, events.get(0).phase());
+        Assert.assertEquals("先确认渠道和销售额", events.get(0).think());
     }
 
     private static Nl2SqlQuery request(String modelType, String modelContent) {
