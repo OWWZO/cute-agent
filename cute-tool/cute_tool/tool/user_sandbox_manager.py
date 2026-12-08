@@ -19,6 +19,8 @@ from cute_tool.tool.sandbox_backend_config import (
     create_e2b_sandbox,
     get_e2b_full_pause_debounce_sec,
     get_e2b_fs_only_idle_sec,
+    get_e2b_sandbox_effective_timeout_seconds,
+    get_e2b_sandbox_info,
     get_e2b_sandbox_db_path,
     get_e2b_user_operating_hold_sec,
     ensure_e2b_desktop_chromium_ready,
@@ -27,6 +29,7 @@ from cute_tool.tool.sandbox_backend_config import (
 )
 
 STATE_MISSING = "MISSING"
+STATE_LOST = "LOST"
 STATE_CREATING = "CREATING"
 STATE_RUNNING = "RUNNING"
 STATE_FULL_PAUSING = "FULL_PAUSING"
@@ -34,12 +37,17 @@ STATE_FULL_PAUSED = "FULL_PAUSED"
 STATE_COMPACTING = "COMPACTING"
 STATE_FS_ONLY_PAUSED = "FS_ONLY_PAUSED"
 HOLD_MODE_USER_OPERATING = "user_operating"
+BINDING_OK = "OK"
+BINDING_PRESENT = "PRESENT"
+BINDING_MISSING = "MISSING"
+BINDING_UNAVAILABLE = "UNAVAILABLE"
 _STARTUP_SCAN_DELAY_SEC = 30.0
 _LEASE_TTL_SEC = 300.0
 _HEARTBEAT_INTERVAL_SEC = 30.0
 
 CreateFn = Callable[..., Any]
 ConnectFn = Callable[..., Any]
+InfoFn = Callable[[str], Any]
 PauseFn = Callable[..., bool]
 TimeFn = Callable[[], float]
 
@@ -56,6 +64,42 @@ class SessionBusyError(RuntimeError):
     """同一会话已有命令正在执行。"""
 
     error_code = "SANDBOX_SESSION_BUSY"
+
+
+class SandboxBindingLostError(RuntimeError):
+    """已绑定的沙箱不存在；禁止静默创建新沙箱。"""
+
+    error_code = "SANDBOX_BINDING_LOST"
+    status_code = 410
+
+    def __init__(self, owner_key: str, sandbox_id: str, reason: str = ""):
+        detail = f"E2B sandbox binding lost for {owner_key}"
+        if sandbox_id:
+            detail += f" ({sandbox_id})"
+        if reason:
+            detail += f": {reason}"
+        detail += "；系统不会自动重建，请人工恢复该用户的沙箱绑定。"
+        super().__init__(detail)
+        self.owner_key = owner_key
+        self.sandbox_id = sandbox_id
+
+
+class SandboxBindingUnavailableError(RuntimeError):
+    """已绑定的沙箱暂时无法连接；保留绑定，不创建替代沙箱。"""
+
+    error_code = "SANDBOX_BINDING_UNAVAILABLE"
+    status_code = 503
+
+    def __init__(self, owner_key: str, sandbox_id: str, reason: str = ""):
+        detail = f"E2B sandbox binding unavailable for {owner_key}"
+        if sandbox_id:
+            detail += f" ({sandbox_id})"
+        if reason:
+            detail += f": {reason}"
+        detail += "；系统不会自动重建，请稍后重试或人工检查。"
+        super().__init__(detail)
+        self.owner_key = owner_key
+        self.sandbox_id = sandbox_id
 
 
 _manager_guard = threading.Lock()
@@ -87,6 +131,7 @@ class UserSandboxManager:
         db_path: str | None = None,
         create_fn: CreateFn | None = None,
         connect_fn: ConnectFn | None = None,
+        info_fn: InfoFn | None = None,
         pause_fn: PauseFn | None = None,
         debounce_sec: float | None = None,
         idle_sec: float | None = None,
@@ -97,6 +142,7 @@ class UserSandboxManager:
         self._db_path = db_path or get_e2b_sandbox_db_path()
         self._create_fn = create_fn
         self._connect_fn = connect_fn
+        self._info_fn = info_fn
         self._pause_fn = pause_fn
         self._debounce_sec = (
             get_e2b_full_pause_debounce_sec()
@@ -217,7 +263,6 @@ class UserSandboxManager:
         owner_key: str,
         timeout_sec: int = 120,
         *,
-        update_timeout: bool = True,
         ensure_desktop: bool = True,
     ) -> SandboxLease:
         owner = _normalize_owner(owner_key)
@@ -230,9 +275,18 @@ class UserSandboxManager:
             generation = int(row["generation"] or 1) if row else 1
             sandbox_id = str(row["sandbox_id"] or "") if row else ""
             state = str(row["state"] or STATE_MISSING) if row else STATE_MISSING
+            floor = int(row["timeout_floor"] or 0) if row else 0
+            effective_timeout = get_e2b_sandbox_effective_timeout_seconds(
+                float(timeout_sec), floor
+            )
+
+            if state == STATE_LOST:
+                raise SandboxBindingLostError(
+                    owner, sandbox_id, "binding state is LOST"
+                )
 
             if sandbox is None and sandbox_id:
-                if state in {
+                if state not in {
                     STATE_FULL_PAUSED,
                     STATE_FS_ONLY_PAUSED,
                     STATE_FULL_PAUSING,
@@ -240,117 +294,37 @@ class UserSandboxManager:
                     STATE_RUNNING,
                     STATE_CREATING,
                 }:
-                    try:
-                        sandbox = self._connect(sandbox_id, timeout_sec)
-                        logger.debug(
-                            "[user_sandbox] resume owner={} id={} state={}",
-                            owner,
-                            sandbox_id,
-                            state,
-                        )
-                    except Exception as exc:
-                        if _is_gone(exc):
-                            logger.warning(
-                                "[user_sandbox] gone on resume owner={} id={} state={} "
-                                "idle_sec={} reason={}: {}",
-                                owner,
-                                sandbox_id,
-                                state,
-                                self._idle_seconds(row),
-                                type(exc).__name__,
-                                exc,
-                            )
-                            self.delete_contexts_for_sandbox(sandbox_id)
-                        else:
-                            logger.warning(
-                                "[user_sandbox] connect failed owner={} id={}: {}",
-                                owner,
-                                sandbox_id,
-                                exc,
-                            )
-                        sandbox = None
-                        generation += 1
-                        sandbox_id = ""
+                    raise SandboxBindingLostError(
+                        owner, sandbox_id, f"unexpected binding state {state}"
+                    )
+                sandbox = self._connect_bound(
+                    owner, sandbox_id, state, effective_timeout
+                )
 
             if sandbox is None:
-                self._upsert(
-                    owner,
-                    sandbox_id=sandbox_id,
-                    state=STATE_CREATING,
-                    keep_memory=1,
-                    last_used_at=self._time(),
-                    in_flight=(int(row["in_flight"]) if row else 0),
-                    generation=generation,
-                )
-                sandbox = self._create(timeout_sec)
-                sandbox_id = _sandbox_id(sandbox)
-                generation = generation if row else 1
-                logger.info(
-                    "[user_sandbox] create owner={} id={} timeout_sec={}",
-                    owner,
-                    sandbox_id,
-                    int(build_e2b_create_kwargs(float(timeout_sec))["timeout"]),
-                )
-                self._set_timeout_floor(
-                    owner, int(build_e2b_create_kwargs(float(timeout_sec))["timeout"])
-                )
-
-            if ensure_desktop:
-                try:
-                    ensure_e2b_desktop_chromium_ready(sandbox)
-                except Exception as exc:
-                    # E2B may return a handle for a sandbox that has already timed out.
-                    # Treat that as a stale handle and recreate instead of failing the
-                    # first tool call after an idle period.
-                    if not _is_gone(exc):
-                        raise
-                    logger.warning(
-                        "[user_sandbox] sandbox gone during startup owner={} id={}: {}",
+                if row is not None and state != STATE_CREATING:
+                    raise SandboxBindingLostError(
                         owner,
                         sandbox_id,
-                        exc,
+                        f"no bound sandbox in state {state}",
                     )
-                    self._live.pop(owner, None)
-                    self.delete_contexts_for_sandbox(sandbox_id)
-                    generation += 1
-                    sandbox_id = ""
-                    self._upsert(
-                        owner,
-                        sandbox_id="",
-                        state=STATE_CREATING,
-                        keep_memory=1,
-                        last_used_at=self._time(),
-                        in_flight=int(row["in_flight"]) if row else 0,
-                        generation=generation,
-                    )
-                    sandbox = self._create(timeout_sec)
-                    sandbox_id = _sandbox_id(sandbox)
-                    ensure_e2b_desktop_chromium_ready(sandbox)
-                    self._set_timeout_floor(
-                        owner,
-                        int(build_e2b_create_kwargs(float(timeout_sec))["timeout"]),
-                    )
+                sandbox = self._create_bound(
+                    owner, row, generation, sandbox_id, effective_timeout
+                )
+                sandbox_id = _sandbox_id(sandbox)
+                generation = generation if row else 1
 
-            if update_timeout:
-                target = int(build_e2b_create_kwargs(float(timeout_sec))["timeout"])
-                # 只延长不缩短：短命令不能把长任务的沙箱 timeout 改回去。
-                if target > self._timeout_floor(owner):
-                    try:
-                        set_e2b_sandbox_timeout(sandbox, target)
-                        self._set_timeout_floor(owner, target)
-                    except Exception as exc:
-                        # 续期失败不会被上层感知，但沙箱会按旧 TTL 到期消失，必须留痕。
-                        logger.warning(
-                            "[user_sandbox] set_timeout failed owner={} id={} target_sec={} "
-                            "reason={}: {}",
-                            owner,
-                            sandbox_id,
-                            target,
-                            type(exc).__name__,
-                            exc,
-                        )
+            sandbox = self._renew_timeout(
+                owner, sandbox, sandbox_id, effective_timeout
+            )
 
-            in_flight = (int(row["in_flight"]) if row else 0) + 1
+            if ensure_desktop:
+                sandbox = self._ensure_desktop_with_reconnect(
+                    owner, sandbox, sandbox_id, effective_timeout
+                )
+
+            current = self._load(owner)
+            in_flight = (int(current["in_flight"]) if current else 0) + 1
             self._live[owner] = sandbox
             self._upsert(
                 owner,
@@ -368,36 +342,339 @@ class UserSandboxManager:
                 generation=generation,
             )
 
-    def discard_if_gone(self, owner_key: str, exc: BaseException) -> bool:
-        """Forget a stale sandbox handle after a readiness check fails."""
-        if not _is_gone(exc):
-            return False
+    def _connect_bound(
+        self,
+        owner: str,
+        sandbox_id: str,
+        state: str,
+        timeout_sec: int,
+    ) -> Any:
+        try:
+            sandbox = self._connect(sandbox_id, timeout_sec)
+        except Exception as exc:
+            status = self.classify_binding_failure(sandbox_id, exc)
+            if status == BINDING_MISSING:
+                self._mark_lost(owner, sandbox_id, exc)
+                raise SandboxBindingLostError(
+                    owner, sandbox_id, str(exc)
+                ) from exc
+            if status != BINDING_PRESENT:
+                raise SandboxBindingUnavailableError(
+                    owner, sandbox_id, str(exc)
+                ) from exc
+            logger.warning(
+                "[user_sandbox] paused on resume owner={} id={} state={}; "
+                "reconnecting the same binding",
+                owner,
+                sandbox_id,
+                state,
+            )
+            try:
+                sandbox = self._connect(sandbox_id, timeout_sec)
+            except Exception as retry_exc:
+                retry_status = self.classify_binding_failure(
+                    sandbox_id, retry_exc
+                )
+                if retry_status == BINDING_MISSING:
+                    self._mark_lost(owner, sandbox_id, retry_exc)
+                    raise SandboxBindingLostError(
+                        owner, sandbox_id, str(retry_exc)
+                    ) from retry_exc
+                raise SandboxBindingUnavailableError(
+                    owner, sandbox_id, str(retry_exc)
+                ) from retry_exc
+        logger.debug(
+            "[user_sandbox] resume owner={} id={} state={}",
+            owner,
+            sandbox_id,
+            state,
+        )
+        return sandbox
+
+    def _create_bound(
+        self,
+        owner: str,
+        row: Optional[sqlite3.Row],
+        generation: int,
+        sandbox_id: str,
+        timeout_sec: int,
+    ) -> Any:
+        self._upsert(
+            owner,
+            sandbox_id=sandbox_id,
+            state=STATE_CREATING,
+            keep_memory=1,
+            last_used_at=self._time(),
+            in_flight=(int(row["in_flight"]) if row else 0),
+            generation=generation,
+        )
+        sandbox = self._create(timeout_sec)
+        bound_id = _sandbox_id(sandbox)
+        # 沙箱一创建就落绑定，后续 readiness/续期失败才能保留原始 id。
+        self._upsert(
+            owner,
+            sandbox_id=bound_id,
+            state=STATE_CREATING,
+            keep_memory=1,
+            last_used_at=self._time(),
+            in_flight=int(row["in_flight"]) if row else 0,
+            generation=generation,
+        )
+        logger.info(
+            "[user_sandbox] create owner={} id={} timeout_sec={}",
+            owner,
+            bound_id,
+            int(timeout_sec),
+        )
+        floor = int(row["timeout_floor"] or 0) if row else 0
+        if int(timeout_sec) > floor:
+            self._set_timeout_floor(owner, int(timeout_sec))
+        return sandbox
+
+    def _renew_timeout(
+        self,
+        owner: str,
+        sandbox: Any,
+        sandbox_id: str,
+        target: int,
+    ) -> Any:
+        try:
+            set_e2b_sandbox_timeout(sandbox, target)
+        except Exception as exc:
+            status = self.classify_binding_failure(sandbox_id, exc)
+            if status == BINDING_MISSING:
+                self._mark_lost(owner, sandbox_id, exc)
+                raise SandboxBindingLostError(
+                    owner, sandbox_id, str(exc)
+                ) from exc
+            if status != BINDING_PRESENT:
+                raise SandboxBindingUnavailableError(
+                    owner, sandbox_id, str(exc)
+                ) from exc
+            logger.warning(
+                "[user_sandbox] stale handle on set_timeout owner={} id={}; "
+                "reconnecting the same binding",
+                owner,
+                sandbox_id,
+            )
+            self._live.pop(owner, None)
+            try:
+                sandbox = self._connect(sandbox_id, target)
+                set_e2b_sandbox_timeout(sandbox, target)
+            except Exception as retry_exc:
+                retry_status = self.classify_binding_failure(
+                    sandbox_id, retry_exc
+                )
+                if retry_status == BINDING_MISSING:
+                    self._mark_lost(owner, sandbox_id, retry_exc)
+                    raise SandboxBindingLostError(
+                        owner, sandbox_id, str(retry_exc)
+                    ) from retry_exc
+                raise SandboxBindingUnavailableError(
+                    owner, sandbox_id, str(retry_exc)
+                ) from retry_exc
+        floor = self._timeout_floor(owner)
+        if target > floor:
+            self._set_timeout_floor(owner, target)
+        return sandbox
+
+    def _ensure_desktop_with_reconnect(
+        self,
+        owner: str,
+        sandbox: Any,
+        sandbox_id: str,
+        timeout_sec: int,
+    ) -> Any:
+        try:
+            ensure_e2b_desktop_chromium_ready(sandbox)
+            return sandbox
+        except Exception as exc:
+            status = self.classify_binding_failure(sandbox_id, exc)
+            if status == BINDING_MISSING:
+                self._mark_lost(owner, sandbox_id, exc)
+                raise SandboxBindingLostError(
+                    owner, sandbox_id, str(exc)
+                ) from exc
+            if status != BINDING_PRESENT:
+                if status == BINDING_UNAVAILABLE:
+                    raise SandboxBindingUnavailableError(
+                        owner, sandbox_id, str(exc)
+                    ) from exc
+                raise
+            logger.warning(
+                "[user_sandbox] paused during desktop readiness owner={} id={}; "
+                "reconnecting the same binding",
+                owner,
+                sandbox_id,
+            )
+            self._live.pop(owner, None)
+            try:
+                fresh = self._connect(sandbox_id, timeout_sec)
+                set_e2b_sandbox_timeout(fresh, timeout_sec)
+                ensure_e2b_desktop_chromium_ready(fresh)
+            except Exception as retry_exc:
+                retry_status = self.classify_binding_failure(
+                    sandbox_id, retry_exc
+                )
+                if retry_status == BINDING_MISSING:
+                    self._mark_lost(owner, sandbox_id, retry_exc)
+                    raise SandboxBindingLostError(
+                        owner, sandbox_id, str(retry_exc)
+                    ) from retry_exc
+                raise SandboxBindingUnavailableError(
+                    owner, sandbox_id, str(retry_exc)
+                ) from retry_exc
+            return fresh
+
+    def reconnect_sandbox(
+        self,
+        owner_key: str,
+        sandbox_id: str,
+        timeout_sec: int = 120,
+    ) -> Any:
+        """Reconnect an existing binding without ever creating a replacement."""
         owner = _normalize_owner(owner_key)
         with self._owner_lock(owner):
             row = self._load(owner)
-            if row is None:
-                return True
-            logger.warning(
-                "[user_sandbox] gone owner={} id={} idle_sec={} reason={}: {}",
+            if row is None or str(row["sandbox_id"] or "") != sandbox_id:
+                raise SandboxBindingLostError(
+                    owner, sandbox_id, "binding no longer matches"
+                )
+            if str(row["state"] or "") == STATE_LOST:
+                raise SandboxBindingLostError(
+                    owner, sandbox_id, "binding state is LOST"
+                )
+            floor = int(row["timeout_floor"] or 0)
+            effective_timeout = get_e2b_sandbox_effective_timeout_seconds(
+                float(timeout_sec), floor
+            )
+            state = str(row["state"] or STATE_RUNNING)
+            sandbox = self._connect_bound(
+                owner, sandbox_id, state, effective_timeout
+            )
+            sandbox = self._renew_timeout(
+                owner, sandbox, sandbox_id, effective_timeout
+            )
+            self._live[owner] = sandbox
+            self._upsert(
                 owner,
-                str(row["sandbox_id"] or ""),
+                sandbox_id=sandbox_id,
+                state=STATE_RUNNING,
+                keep_memory=1,
+                last_used_at=float(row["last_used_at"] or self._time()),
+                in_flight=int(row["in_flight"] or 0),
+                generation=int(row["generation"] or 1),
+            )
+            return sandbox
+
+    def classify_binding_failure(
+        self, sandbox_id: str, exc: BaseException
+    ) -> str:
+        """Classify a failed sandbox operation using E2B's authoritative state."""
+        if not sandbox_id:
+            return BINDING_UNAVAILABLE
+        if _has_explicit_missing(exc):
+            return BINDING_MISSING
+        if not _looks_like_binding_failure(exc):
+            return BINDING_OK
+        try:
+            info = self._get_info(sandbox_id)
+        except Exception as probe_exc:
+            if _has_explicit_missing(probe_exc):
+                return BINDING_MISSING
+            logger.warning(
+                "[user_sandbox] binding probe failed id={} reason={}: {}",
+                sandbox_id,
+                type(probe_exc).__name__,
+                probe_exc,
+            )
+            return BINDING_UNAVAILABLE
+        state = _sandbox_state(info)
+        logger.info(
+            "[user_sandbox] binding probe id={} state={}", sandbox_id, state
+        )
+        return BINDING_PRESENT
+
+    def raise_if_binding_failure(
+        self,
+        owner_key: str,
+        sandbox_id: str,
+        exc: BaseException,
+    ) -> None:
+        """Translate only confirmed binding failures; leave other errors alone."""
+        status = self.classify_binding_failure(sandbox_id, exc)
+        self.raise_for_binding_status(owner_key, sandbox_id, status, exc)
+
+    def raise_for_binding_status(
+        self,
+        owner_key: str,
+        sandbox_id: str,
+        status: str,
+        exc: BaseException,
+    ) -> None:
+        """Raise for an already-classified binding failure."""
+        if status == BINDING_OK:
+            return
+        owner = _normalize_owner(owner_key)
+        if status == BINDING_MISSING:
+            self._mark_lost(owner, sandbox_id, exc)
+            raise SandboxBindingLostError(
+                owner, sandbox_id, str(exc)
+            ) from exc
+        self._live.pop(owner, None)
+        self._pending_pause_at.pop(owner, None)
+        detail = (
+            "sandbox paused or restarted during execution; retry will resume "
+            f"the same binding: {exc}"
+            if status == BINDING_PRESENT
+            else str(exc)
+        )
+        raise SandboxBindingUnavailableError(
+            owner, sandbox_id, detail
+        ) from exc
+
+    def _mark_lost(
+        self, owner: str, sandbox_id: str, exc: BaseException
+    ) -> None:
+        with self._owner_lock(owner):
+            row = self._load(owner)
+            if row is None:
+                return
+            bound_id = str(row["sandbox_id"] or sandbox_id)
+            if sandbox_id and bound_id and bound_id != sandbox_id:
+                logger.warning(
+                    "[user_sandbox] skip mark lost for stale id={} bound_id={}",
+                    sandbox_id,
+                    bound_id,
+                )
+                return
+            if str(row["state"] or "") == STATE_LOST:
+                return
+            logger.warning(
+                "[user_sandbox] lost owner={} id={} idle_sec={} reason={}: {}",
+                owner,
+                bound_id,
                 self._idle_seconds(row),
                 type(exc).__name__,
                 exc,
             )
-            self.delete_contexts_for_sandbox(str(row["sandbox_id"] or ""))
+            self.delete_contexts_for_sandbox(bound_id)
             self._live.pop(owner, None)
             self._pending_pause_at.pop(owner, None)
             self._upsert(
                 owner,
-                sandbox_id="",
-                state=STATE_MISSING,
+                sandbox_id=bound_id,
+                state=STATE_LOST,
                 keep_memory=1,
                 last_used_at=self._time(),
                 in_flight=0,
                 generation=int(row["generation"] or 1) + 1,
             )
-        return True
+
+    def _get_info(self, sandbox_id: str) -> Any:
+        if self._info_fn is not None:
+            return self._info_fn(sandbox_id)
+        return get_e2b_sandbox_info(sandbox_id)
 
     def release(self, owner_key: str) -> None:
         owner = _normalize_owner(owner_key)
@@ -405,6 +682,8 @@ class UserSandboxManager:
         with lock:
             row = self._load(owner)
             if row is None:
+                return
+            if str(row["state"] or "") == STATE_LOST:
                 return
             in_flight = max(0, int(row["in_flight"] or 0) - 1)
             self._upsert(
@@ -671,10 +950,18 @@ class UserSandboxManager:
             sandbox = self._live.get(owner)
             if sandbox is not None:
                 remaining = max(0.0, hold_until - now)
-                try:
-                    set_e2b_sandbox_timeout(sandbox, int(max(120, remaining + 120)))
-                except Exception as exc:
-                    logger.debug("[user_sandbox] hold set_timeout skipped: {}", exc)
+                target = int(max(120, remaining + 120))
+                floor = self._timeout_floor(owner)
+                # acquire 已经按 floor 续过租；hold 只需在更长的场景下再抬一次。
+                if target > floor:
+                    try:
+                        set_e2b_sandbox_timeout(sandbox, target)
+                    except Exception as exc:
+                        logger.debug(
+                            "[user_sandbox] hold set_timeout skipped: {}", exc
+                        )
+                    else:
+                        self._set_timeout_floor(owner, target)
             return hold_until
 
     def exit_user_operating(self, owner_key: str) -> None:
@@ -768,7 +1055,13 @@ class UserSandboxManager:
             if not pending_due and not hold_expired:
                 return
             state = str(row["state"] or "")
-            if state in {STATE_FULL_PAUSED, STATE_FS_ONLY_PAUSED, STATE_COMPACTING}:
+            if state in {
+                STATE_FULL_PAUSED,
+                STATE_FS_ONLY_PAUSED,
+                STATE_COMPACTING,
+                STATE_MISSING,
+                STATE_LOST,
+            }:
                 self._pending_pause_at.pop(owner, None)
                 if hold_expired:
                     self._clear_hold(owner, row)
@@ -791,6 +1084,14 @@ class UserSandboxManager:
             try:
                 self._pause(sandbox, True)
             except Exception as exc:
+                status = self.classify_binding_failure(
+                    str(row["sandbox_id"] or ""), exc
+                )
+                if status == BINDING_MISSING:
+                    self._mark_lost(
+                        owner, str(row["sandbox_id"] or ""), exc
+                    )
+                    return
                 if _is_busy(exc):
                     logger.warning(
                         "[user_sandbox] pause busy owner={}, keep RUNNING", owner
@@ -807,6 +1108,29 @@ class UserSandboxManager:
                     if hold_expired:
                         return
                     self._pending_pause_at[owner] = self._time() + self._debounce_sec
+                    return
+                if status == BINDING_PRESENT:
+                    # E2B 已经处于 paused：目标状态已经达成，不需要重建。
+                    logger.warning(
+                        "[user_sandbox] pause found sandbox already paused "
+                        "owner={} id={}",
+                        owner,
+                        str(row["sandbox_id"] or ""),
+                    )
+                    self._live.pop(owner, None)
+                    self._pending_pause_at.pop(owner, None)
+                    self._upsert(
+                        owner,
+                        sandbox_id=str(row["sandbox_id"] or ""),
+                        state=STATE_FULL_PAUSED,
+                        keep_memory=1,
+                        last_used_at=float(row["last_used_at"] or self._time()),
+                        in_flight=0,
+                        generation=int(row["generation"] or 1),
+                        hold_mode="",
+                        hold_until=None,
+                        update_hold=True,
+                    )
                     return
                 logger.exception("[user_sandbox] pause failed owner={}", owner)
                 self._upsert(
@@ -853,13 +1177,13 @@ class UserSandboxManager:
             self._live[owner] = sandbox
             return sandbox
         except Exception as exc:
-            if _is_gone(exc):
+            if self.classify_binding_failure(sandbox_id, exc) == BINDING_MISSING:
                 logger.warning(
-                    "[user_sandbox] hold pause connect gone owner={} id={}",
+                    "[user_sandbox] hold pause connect lost owner={} id={}",
                     owner,
                     sandbox_id,
                 )
-                self._clear_hold(owner, row)
+                self._mark_lost(owner, sandbox_id, exc)
                 return None
             logger.warning(
                 "[user_sandbox] hold pause connect failed owner={} id={}: {}",
@@ -910,7 +1234,7 @@ class UserSandboxManager:
             if int(current["in_flight"] or 0) > 0:
                 return
             state = str(current["state"] or "")
-            if state in {STATE_FS_ONLY_PAUSED, STATE_MISSING}:
+            if state in {STATE_FS_ONLY_PAUSED, STATE_MISSING, STATE_LOST}:
                 return
             sandbox_id = str(current["sandbox_id"] or "")
             generation = int(current["generation"] or 1)
@@ -936,14 +1260,17 @@ class UserSandboxManager:
                     sandbox_id,
                 )
             except Exception as exc:
-                if _is_gone(exc):
+                if (
+                    self.classify_binding_failure(sandbox_id, exc)
+                    == BINDING_MISSING
+                ):
                     logger.warning(
-                        "[user_sandbox] compact gone owner={} id={}: {}",
+                        "[user_sandbox] compact lost owner={} id={}: {}",
                         owner,
                         sandbox_id,
                         exc,
                     )
-                    self.discard_if_gone(owner, exc)
+                    self._mark_lost(owner, sandbox_id, exc)
                     return
                 logger.exception(
                     "[user_sandbox] compact failed owner={} id={}: {}",
@@ -996,6 +1323,7 @@ class UserSandboxManager:
                     continue
                 if state in {
                     STATE_MISSING,
+                    STATE_LOST,
                     STATE_CREATING,
                     STATE_COMPACTING,
                     STATE_FULL_PAUSING,
@@ -1059,6 +1387,7 @@ class UserSandboxManager:
         if state in {
             STATE_FS_ONLY_PAUSED,
             STATE_MISSING,
+            STATE_LOST,
             STATE_CREATING,
             STATE_COMPACTING,
             STATE_FULL_PAUSING,
@@ -1085,9 +1414,9 @@ class UserSandboxManager:
         try:
             sandbox = self._connect(sandbox_id, 30)
         except Exception as exc:
-            if _is_gone(exc):
+            if self.classify_binding_failure(sandbox_id, exc) == BINDING_MISSING:
                 # 沙箱已经不存在（进程被强杀后超时回收），记录与 context 一起作废。
-                self.discard_if_gone(owner, exc)
+                self._mark_lost(owner, sandbox_id, exc)
                 return
             logger.warning(
                 "[user_sandbox] startup context reconcile skipped owner={} id={}: {}",
@@ -1128,13 +1457,17 @@ class UserSandboxManager:
                 logger.exception("[user_sandbox] reaper failed")
 
     def _create(self, timeout_sec: int) -> Any:
-        kwargs = build_e2b_create_kwargs(float(timeout_sec))
+        kwargs = build_e2b_create_kwargs(
+            float(timeout_sec), timeout_override=timeout_sec
+        )
         if self._create_fn is not None:
             try:
                 return self._create_fn(timeout_sec, **kwargs)
             except TypeError:
                 return self._create_fn(**kwargs)
-        return create_e2b_sandbox(float(timeout_sec))
+        return create_e2b_sandbox(
+            float(timeout_sec), timeout_override=timeout_sec
+        )
 
     def _connect(self, sandbox_id: str, timeout_sec: int) -> Any:
         if self._connect_fn is not None:
@@ -1381,15 +1714,71 @@ def _sandbox_id(sandbox: Any) -> str:
     return f"anon-{id(sandbox)}"
 
 
-def _is_gone(exc: BaseException) -> bool:
-    text = str(exc).casefold()
-    name = type(exc).__name__.casefold()
-    return (
-        "404" in text
-        or "not found" in text
-        or "does not exist" in text
-        or "notfound" in name
-    )
+def _exception_chain(exc: BaseException) -> Iterator[BaseException]:
+    seen: set[int] = set()
+    current: Optional[BaseException] = exc
+    while current is not None and id(current) not in seen:
+        seen.add(id(current))
+        yield current
+        current = current.__cause__ or current.__context__
+
+
+def _has_explicit_missing(exc: BaseException) -> bool:
+    for item in _exception_chain(exc):
+        if type(item).__name__.casefold() == "sandboxnotfoundexception":
+            return True
+        if getattr(item, "status_code", None) == 404 and "sandbox" in str(
+            item
+        ).casefold():
+            return True
+    return False
+
+
+def _looks_like_binding_failure(exc: BaseException) -> bool:
+    for item in _exception_chain(exc):
+        name = type(item).__name__.casefold()
+        if any(
+            token in name
+            for token in (
+                "sandboxnotfound",
+                "sandboxnotrunning",
+                "sandboxunreachable",
+                "sandboxexception",
+            )
+        ):
+            return True
+        status = getattr(item, "status_code", None)
+        if isinstance(status, int) and (
+            status in {408, 409, 425, 429} or status >= 500
+        ):
+            return True
+        text = str(item).casefold()
+        if "sandbox" in text and any(
+            token in text
+            for token in (
+                "not found",
+                "killed",
+                "timeout",
+                "timed out",
+                "paused",
+                "not running",
+                "no longer running",
+                "unreachable",
+            )
+        ):
+            return True
+    return False
+
+
+def _sandbox_state(info: Any) -> str:
+    state = getattr(info, "state", None)
+    value = getattr(state, "value", state)
+    return str(value or "").casefold()
+
+
+def is_binding_failure_candidate(exc: BaseException) -> bool:
+    """Cheap shape check; never probes E2B and never marks a binding lost."""
+    return _looks_like_binding_failure(exc)
 
 
 def _is_busy(exc: BaseException) -> bool:

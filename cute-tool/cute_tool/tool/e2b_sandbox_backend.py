@@ -42,6 +42,9 @@ from cute_tool.tool.sandbox_backend_config import (
     require_e2b_api_key,
 )
 from cute_tool.tool.user_sandbox_manager import (
+    BINDING_PRESENT,
+    SandboxBindingLostError,
+    SandboxBindingUnavailableError,
     UserSandboxManager,
     get_user_sandbox_manager,
 )
@@ -156,6 +159,9 @@ class E2BPythonSandboxExecutor:
                     self._last_sync_result = exc.result
                     raise
                 except Exception as exc:
+                    self._manager.raise_if_binding_failure(
+                        self._owner_key, self._sandbox_id, exc
+                    )
                     failure = SyncResult(conflicts=[_workspace_sync_failure(exc)])
                     self._last_sync_result = failure
                     raise WorkspaceSyncError(
@@ -173,6 +179,9 @@ class E2BPythonSandboxExecutor:
             try:
                 before = self._mirror.snapshot_remote()
             except Exception as exc:
+                self._manager.raise_if_binding_failure(
+                    self._owner_key, self._sandbox_id, exc
+                )
                 failure = SyncResult(conflicts=[_workspace_sync_failure(exc)])
                 failure.merge(reconcile_result)
                 self._last_sync_result = failure
@@ -207,6 +216,8 @@ class E2BPythonSandboxExecutor:
             started_at = time.monotonic()
             wrapped = self._wrap_user_code(code, source_file=source_file)
             execution, run_error = self._run_code_with_recovery(wrapped, context)
+            if isinstance(run_error, SandboxBindingLostError):
+                raise run_error
 
             sync_result = SyncResult()
             sync_result.merge(reconcile_result)
@@ -235,6 +246,9 @@ class E2BPythonSandboxExecutor:
                     self._last_sync_result = sync_result
                     raise
                 except Exception as exc:
+                    self._manager.raise_if_binding_failure(
+                        self._owner_key, self._sandbox_id, exc
+                    )
                     failure = SyncResult(conflicts=[_workspace_sync_failure(exc)])
                     sync_result.merge(failure)
                     self._last_sync_result = sync_result
@@ -383,20 +397,47 @@ class E2BPythonSandboxExecutor:
             ):
                 ensure_e2b_code_interpreter_ready(lease.sandbox)
         except Exception as exc:
-            self._manager.release(self._owner_key)
-            if not self._manager.discard_if_gone(self._owner_key, exc):
-                raise
-            with stage_timer("code_execution", "reacquire", self._session_id):
-                lease = self._manager.acquire(
+            status = self._manager.classify_binding_failure(
+                lease.sandbox_id, exc
+            )
+            if status == BINDING_PRESENT:
+                logger.warning(
+                    "[e2b_context] sandbox paused during readiness owner={} "
+                    "session={} id={}; reconnecting the same binding",
                     self._owner_key,
-                    max(1, int(self._timeout_seconds)),
-                    ensure_desktop=False,
+                    self._session_id,
+                    lease.sandbox_id,
                 )
-            try:
-                ensure_e2b_code_interpreter_ready(lease.sandbox)
-            except Exception:
+                try:
+                    fresh = self._manager.reconnect_sandbox(
+                        self._owner_key,
+                        lease.sandbox_id,
+                        max(1, int(self._timeout_seconds)),
+                    )
+                    ensure_e2b_code_interpreter_ready(fresh)
+                except Exception as retry_exc:
+                    self._manager.release(self._owner_key)
+                    retry_status = self._manager.classify_binding_failure(
+                        lease.sandbox_id, retry_exc
+                    )
+                    self._manager.raise_for_binding_status(
+                        self._owner_key,
+                        lease.sandbox_id,
+                        retry_status,
+                        retry_exc,
+                    )
+                    raise SandboxBindingUnavailableError(
+                        self._owner_key, lease.sandbox_id, str(retry_exc)
+                    ) from retry_exc
+                lease.sandbox = fresh
+            else:
                 self._manager.release(self._owner_key)
-                raise
+                self._manager.raise_for_binding_status(
+                    self._owner_key, lease.sandbox_id, status, exc
+                )
+                raise SandboxBindingUnavailableError(
+                    self._owner_key, lease.sandbox_id, str(exc)
+                ) from exc
         self._lease = lease
         self._sandbox = lease.sandbox
         self._sandbox_id = lease.sandbox_id
@@ -407,7 +448,13 @@ class E2BPythonSandboxExecutor:
 
     def _prepare_remote_layout(self) -> None:
         assert self._sandbox is not None
-        mkdir_remote(self._sandbox, self._remote_workspace)
+        try:
+            mkdir_remote(self._sandbox, self._remote_workspace)
+        except Exception as exc:
+            self._manager.raise_if_binding_failure(
+                self._owner_key, self._sandbox_id, exc
+            )
+            raise
 
     def _ensure_context(self) -> Any | None:
         if self._context is not None and self._context_sandbox_id == self._sandbox_id:
@@ -520,6 +567,15 @@ class E2BPythonSandboxExecutor:
                 self._restart_context_after_timeout(context)
                 return None, self._timeout_error()
             if not self._is_context_not_found(exc, context):
+                try:
+                    self._manager.raise_if_binding_failure(
+                        self._owner_key, self._sandbox_id, exc
+                    )
+                except (
+                    SandboxBindingLostError,
+                    SandboxBindingUnavailableError,
+                ) as binding_exc:
+                    return None, binding_exc
                 return None, exc
         recovered = self._recreate_context(context)
         try:

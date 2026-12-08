@@ -102,7 +102,29 @@ class WebFetcherTest(unittest.IsolatedAsyncioTestCase):
         )
         download = AsyncMock(return_value=html_page)
 
-        with patch.object(fetcher, "_download_page", new=download):
+        with patch.object(fetcher, "_download_page", new=download), patch(
+            "cute_tool.tool.web_fetcher.FirecrawlScrapeFetcher.fetch",
+            new=AsyncMock(
+                side_effect=DocumentProviderError(
+                    "Firecrawl 文档读取服务未配置",
+                    error_code="DOCUMENT_PROVIDER_NOT_CONFIGURED",
+                    provider="firecrawl",
+                    detected_type="html",
+                    status_code=503,
+                )
+            ),
+        ), patch(
+            "cute_tool.tool.web_fetcher.JinaReaderFetcher.fetch",
+            new=AsyncMock(
+                side_effect=DocumentProviderError(
+                    "Jina 文档读取服务未配置",
+                    error_code="DOCUMENT_PROVIDER_NOT_CONFIGURED",
+                    provider="jina",
+                    detected_type="html",
+                    status_code=503,
+                )
+            ),
+        ):
             with self.assertRaises(WebFetchError):
                 await fetcher.fetch(request)
 
@@ -137,6 +159,28 @@ class WebFetcherTest(unittest.IsolatedAsyncioTestCase):
                 content_format="markdown",
                 content_source="trafilatura",
                 metadata={},
+            ),
+        ), patch(
+            "cute_tool.tool.web_fetcher.FirecrawlScrapeFetcher.fetch",
+            new=AsyncMock(
+                side_effect=DocumentProviderError(
+                    "Firecrawl 文档读取服务未配置",
+                    error_code="DOCUMENT_PROVIDER_NOT_CONFIGURED",
+                    provider="firecrawl",
+                    detected_type="html",
+                    status_code=503,
+                )
+            ),
+        ), patch(
+            "cute_tool.tool.web_fetcher.JinaReaderFetcher.fetch",
+            new=AsyncMock(
+                side_effect=DocumentProviderError(
+                    "Jina 文档读取服务未配置",
+                    error_code="DOCUMENT_PROVIDER_NOT_CONFIGURED",
+                    provider="jina",
+                    detected_type="html",
+                    status_code=503,
+                )
             ),
         ):
             with self.assertRaises(WebFetchError) as raised:
@@ -322,13 +366,14 @@ class WebFetcherTest(unittest.IsolatedAsyncioTestCase):
         ) as exa_fetch:
             result = await fetcher.fetch(request)
 
-        exa_fetch.assert_awaited_once_with(request.url, 30)
+        exa_fetch.assert_awaited_once()
+        self.assertEqual(request.url, exa_fetch.await_args.args[0])
         download.assert_not_awaited()
         self.assertEqual("PDF body", result.content)
         self.assertEqual("exa", result.content_source)
         self.assertEqual("exa", result.metadata["provider"])
 
-    async def test_should_route_office_hint_to_jina_without_local_download(self):
+    async def test_should_fall_back_to_jina_for_office(self):
         fetcher = WebFetcher()
         request = WebFetchRequest(
             requestId="req-web-jina-docx",
@@ -345,16 +390,84 @@ class WebFetcherTest(unittest.IsolatedAsyncioTestCase):
         download = AsyncMock()
 
         with patch.object(fetcher, "_download_page", new=download), patch(
+            "cute_tool.tool.web_fetcher.FirecrawlScrapeFetcher.fetch",
+            new=AsyncMock(
+                side_effect=DocumentProviderError(
+                    "Firecrawl 文档读取服务未配置",
+                    error_code="DOCUMENT_PROVIDER_NOT_CONFIGURED",
+                    provider="firecrawl",
+                    detected_type="docx",
+                    status_code=503,
+                )
+            ),
+        ), patch(
             "cute_tool.tool.web_fetcher.JinaReaderFetcher.fetch",
             new=AsyncMock(return_value=provider_result),
         ) as jina_fetch:
             result = await fetcher.fetch(request)
 
-        jina_fetch.assert_awaited_once_with(request.url, 30)
+        jina_fetch.assert_awaited_once()
         download.assert_not_awaited()
         self.assertEqual("# Word body", result.content)
         self.assertEqual("jina", result.content_source)
         self.assertEqual("docx", result.metadata["detectedType"])
+
+    async def test_should_prefer_firecrawl_for_office_data(self):
+        fetcher = WebFetcher()
+        request = WebFetchRequest(
+            requestId="req-web-firecrawl-docx",
+            url="https://example.com/files/report.docx",
+        )
+        provider_result = DocumentProviderContent(
+            title="Word report",
+            final_url=request.url,
+            content="# Word body",
+            content_format="markdown",
+            content_source="firecrawl",
+            metadata={"provider": "firecrawl"},
+        )
+
+        with patch(
+            "cute_tool.tool.web_fetcher.FirecrawlScrapeFetcher.fetch",
+            new=AsyncMock(return_value=provider_result),
+        ) as firecrawl_fetch, patch(
+            "cute_tool.tool.web_fetcher.JinaReaderFetcher.fetch",
+            new=AsyncMock(),
+        ) as jina_fetch:
+            result = await fetcher.fetch(request)
+
+        firecrawl_fetch.assert_awaited_once()
+        jina_fetch.assert_not_awaited()
+        self.assertEqual("firecrawl", result.content_source)
+        self.assertEqual("firecrawl", result.metadata["documentProvider"])
+
+    async def test_should_route_csv_to_firecrawl_first(self):
+        fetcher = WebFetcher()
+        request = WebFetchRequest(
+            requestId="req-web-firecrawl-csv",
+            url="https://example.com/files/data.csv",
+        )
+        provider_result = DocumentProviderContent(
+            title="data.csv",
+            final_url=request.url,
+            content="a,b\n1,2",
+            content_format="markdown",
+            content_source="firecrawl",
+            metadata={"provider": "firecrawl"},
+        )
+
+        with patch(
+            "cute_tool.tool.web_fetcher.FirecrawlScrapeFetcher.fetch",
+            new=AsyncMock(return_value=provider_result),
+        ) as firecrawl_fetch, patch(
+            "cute_tool.tool.web_fetcher.JinaReaderFetcher.fetch",
+            new=AsyncMock(),
+        ) as jina_fetch:
+            result = await fetcher.fetch(request)
+
+        firecrawl_fetch.assert_awaited_once()
+        jina_fetch.assert_not_awaited()
+        self.assertEqual("csv", result.metadata["detectedType"])
 
     async def test_should_not_route_plain_html_to_document_provider(self):
         fetcher = WebFetcher()
@@ -411,7 +524,44 @@ class WebFetcherTest(unittest.IsolatedAsyncioTestCase):
         exa_fetch.assert_not_awaited()
         self.assertEqual("本地页面", result.content)
 
-    async def test_should_map_exa_failure_to_provider_error(self):
+    async def test_should_fall_back_from_exa_to_tavily_for_pdf(self):
+        fetcher = WebFetcher()
+        request = WebFetchRequest(
+            requestId="req-web-exa-to-tavily",
+            url="https://example.com/report.pdf",
+        )
+        provider_result = DocumentProviderContent(
+            title="Report",
+            final_url=request.url,
+            content="PDF body from Tavily",
+            content_format="markdown",
+            content_source="tavily",
+            metadata={"provider": "tavily"},
+        )
+
+        with patch(
+            "cute_tool.tool.web_fetcher.ExaContentsFetcher.fetch",
+            new=AsyncMock(
+                side_effect=DocumentProviderError(
+                    "Exa 文档读取失败",
+                    error_code="DOCUMENT_PROVIDER_FAILED",
+                    provider="exa",
+                    detected_type="pdf",
+                    upstream_status=402,
+                )
+            ),
+        ) as exa_fetch, patch(
+            "cute_tool.tool.web_fetcher.TavilyExtractFetcher.fetch",
+            new=AsyncMock(return_value=provider_result),
+        ) as tavily_fetch:
+            result = await fetcher.fetch(request)
+
+        exa_fetch.assert_awaited_once()
+        tavily_fetch.assert_awaited_once()
+        self.assertEqual("tavily", result.content_source)
+        self.assertEqual("tavily", result.metadata["documentProvider"])
+
+    async def test_should_map_all_provider_failures_to_chain_error(self):
         fetcher = WebFetcher()
         request = WebFetchRequest(
             requestId="req-web-exa-failed",
@@ -426,7 +576,48 @@ class WebFetcherTest(unittest.IsolatedAsyncioTestCase):
                     error_code="DOCUMENT_PROVIDER_FAILED",
                     provider="exa",
                     detected_type="pdf",
+                    upstream_status=402,
                     details={"contentType": "application/pdf"},
+                )
+            ),
+        ), patch(
+            "cute_tool.tool.web_fetcher.TavilyExtractFetcher.fetch",
+            new=AsyncMock(
+                side_effect=DocumentProviderError(
+                    "Tavily 文档读取失败",
+                    error_code="DOCUMENT_PROVIDER_FAILED",
+                    provider="tavily",
+                    detected_type="pdf",
+                )
+            ),
+        ), patch(
+            "cute_tool.tool.web_fetcher.DiffbotExtractFetcher.fetch",
+            new=AsyncMock(
+                side_effect=DocumentProviderError(
+                    "Diffbot 文档读取失败",
+                    error_code="DOCUMENT_PROVIDER_FAILED",
+                    provider="diffbot",
+                    detected_type="pdf",
+                )
+            ),
+        ), patch(
+            "cute_tool.tool.web_fetcher.FirecrawlScrapeFetcher.fetch",
+            new=AsyncMock(
+                side_effect=DocumentProviderError(
+                    "Firecrawl 文档读取失败",
+                    error_code="DOCUMENT_PROVIDER_FAILED",
+                    provider="firecrawl",
+                    detected_type="pdf",
+                )
+            ),
+        ), patch(
+            "cute_tool.tool.web_fetcher.JinaReaderFetcher.fetch",
+            new=AsyncMock(
+                side_effect=DocumentProviderError(
+                    "Jina 文档读取失败",
+                    error_code="DOCUMENT_PROVIDER_FAILED",
+                    provider="jina",
+                    detected_type="pdf",
                 )
             ),
         ):
@@ -438,6 +629,19 @@ class WebFetcherTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual("provider", raised.exception.stage)
         self.assertEqual("pdf", raised.exception.details["detectedType"])
         self.assertEqual("exa", raised.exception.details["provider"])
+        self.assertEqual(
+            [
+                "exa",
+                "tavily",
+                "diffbot",
+                "firecrawl",
+                "jina-key",
+                "jina-no-key",
+            ],
+            raised.exception.details["providersTried"],
+        )
+        self.assertEqual(6, len(raised.exception.details["attempts"]))
+        self.assertEqual(402, raised.exception.upstream_status)
 
     async def test_should_map_missing_provider_to_not_configured(self):
         fetcher = WebFetcher()
@@ -447,6 +651,17 @@ class WebFetcherTest(unittest.IsolatedAsyncioTestCase):
         )
 
         with patch(
+            "cute_tool.tool.web_fetcher.FirecrawlScrapeFetcher.fetch",
+            new=AsyncMock(
+                side_effect=DocumentProviderError(
+                    "Firecrawl 文档读取服务未配置",
+                    error_code="DOCUMENT_PROVIDER_NOT_CONFIGURED",
+                    provider="firecrawl",
+                    detected_type="docx",
+                    status_code=503,
+                )
+            ),
+        ), patch(
             "cute_tool.tool.web_fetcher.JinaReaderFetcher.fetch",
             new=AsyncMock(
                 side_effect=DocumentProviderError(
@@ -467,6 +682,11 @@ class WebFetcherTest(unittest.IsolatedAsyncioTestCase):
             raised.exception.error_code,
         )
         self.assertEqual("docx", raised.exception.details["detectedType"])
+        self.assertEqual("firecrawl", raised.exception.details["provider"])
+        self.assertEqual(
+            ["firecrawl", "jina-key", "jina-no-key"],
+            raised.exception.details["providersTried"],
+        )
 
     async def test_should_report_extraction_failure_separately(self):
         fetcher = WebFetcher()
@@ -494,6 +714,28 @@ class WebFetcherTest(unittest.IsolatedAsyncioTestCase):
                 content_source="trafilatura",
                 metadata={},
             ),
+        ), patch(
+            "cute_tool.tool.web_fetcher.FirecrawlScrapeFetcher.fetch",
+            new=AsyncMock(
+                side_effect=DocumentProviderError(
+                    "Firecrawl 文档读取服务未配置",
+                    error_code="DOCUMENT_PROVIDER_NOT_CONFIGURED",
+                    provider="firecrawl",
+                    detected_type="html",
+                    status_code=503,
+                )
+            ),
+        ), patch(
+            "cute_tool.tool.web_fetcher.JinaReaderFetcher.fetch",
+            new=AsyncMock(
+                side_effect=DocumentProviderError(
+                    "Jina 文档读取服务未配置",
+                    error_code="DOCUMENT_PROVIDER_NOT_CONFIGURED",
+                    provider="jina",
+                    detected_type="html",
+                    status_code=503,
+                )
+            ),
         ):
             with self.assertRaises(WebFetchError) as raised:
                 await fetcher.fetch(request)
@@ -504,6 +746,143 @@ class WebFetcherTest(unittest.IsolatedAsyncioTestCase):
             raised.exception.error_code,
         )
         self.assertEqual("extract", raised.exception.stage)
+        self.assertEqual(
+            ["firecrawl", "jina-key", "jina-no-key"],
+            raised.exception.details["readerProvidersTried"],
+        )
+
+    async def test_should_treat_json_as_text(self):
+        fetcher = WebFetcher()
+        request = WebFetchRequest(
+            requestId="req-web-json",
+            url="https://api.github.com/repos/example/project/contents",
+        )
+        page = DownloadedPage(
+            final_url=request.url,
+            raw_content='{"name":"memory","type":"dir"}',
+            content_type="application/json; charset=utf-8",
+        )
+
+        with patch.object(
+            fetcher,
+            "_download_page",
+            new=AsyncMock(return_value=page),
+        ):
+            result = await fetcher.fetch(request)
+
+        self.assertEqual('{"name":"memory","type":"dir"}', result.content)
+        self.assertEqual("text", result.content_format)
+        self.assertEqual("plain_text", result.content_source)
+
+    async def test_should_fall_back_to_reader_chain_when_html_extraction_is_empty(
+        self,
+    ):
+        fetcher = WebFetcher()
+        request = WebFetchRequest(
+            requestId="req-web-html-reader-fallback",
+            url="https://example.com/script-only",
+        )
+        page = DownloadedPage(
+            final_url=request.url,
+            raw_content="<html><body></body></html>",
+            content_type="text/html; charset=utf-8",
+        )
+        provider_result = DocumentProviderContent(
+            title="Dynamic page",
+            final_url=request.url,
+            content="# Rendered body",
+            content_format="markdown",
+            content_source="firecrawl",
+            metadata={"provider": "firecrawl"},
+        )
+
+        with patch.object(
+            fetcher,
+            "_download_page",
+            new=AsyncMock(return_value=page),
+        ), patch.object(
+            fetcher,
+            "_extract_content",
+            return_value=ExtractedContent(
+                title="",
+                content="",
+                content_format="markdown",
+                content_source="trafilatura",
+                metadata={},
+            ),
+        ), patch(
+            "cute_tool.tool.web_fetcher.FirecrawlScrapeFetcher.fetch",
+            new=AsyncMock(return_value=provider_result),
+        ) as firecrawl_fetch, patch(
+            "cute_tool.tool.web_fetcher.JinaReaderFetcher.fetch",
+            new=AsyncMock(),
+        ) as jina_fetch:
+            result = await fetcher.fetch(request)
+
+        firecrawl_fetch.assert_awaited_once()
+        jina_fetch.assert_not_awaited()
+        self.assertEqual("# Rendered body", result.content)
+        self.assertEqual("firecrawl", result.content_source)
+        self.assertEqual("firecrawl", result.metadata["readerProvider"])
+        self.assertTrue(result.metadata["readerFallback"])
+        self.assertEqual("trafilatura", result.metadata["originalExtractor"])
+
+    async def test_should_fall_back_to_jina_reader_after_firecrawl_failure(self):
+        fetcher = WebFetcher()
+        request = WebFetchRequest(
+            requestId="req-web-html-jina-fallback",
+            url="https://example.com/script-only",
+        )
+        page = DownloadedPage(
+            final_url=request.url,
+            raw_content="<html><body></body></html>",
+            content_type="text/html; charset=utf-8",
+        )
+        provider_result = DocumentProviderContent(
+            title="Jina rendered page",
+            final_url=request.url,
+            content="# Jina body",
+            content_format="markdown",
+            content_source="jina",
+            metadata={"provider": "jina"},
+        )
+
+        with patch.object(
+            fetcher,
+            "_download_page",
+            new=AsyncMock(return_value=page),
+        ), patch.object(
+            fetcher,
+            "_extract_content",
+            return_value=ExtractedContent(
+                title="",
+                content="",
+                content_format="markdown",
+                content_source="trafilatura",
+                metadata={},
+            ),
+        ), patch(
+            "cute_tool.tool.web_fetcher.FirecrawlScrapeFetcher.fetch",
+            new=AsyncMock(
+                side_effect=DocumentProviderError(
+                    "Firecrawl 文档读取服务未配置",
+                    error_code="DOCUMENT_PROVIDER_NOT_CONFIGURED",
+                    provider="firecrawl",
+                    detected_type="html",
+                    status_code=503,
+                )
+            ),
+        ) as firecrawl_fetch, patch(
+            "cute_tool.tool.web_fetcher.JinaReaderFetcher.fetch",
+            new=AsyncMock(return_value=provider_result),
+        ) as jina_fetch:
+            result = await fetcher.fetch(request)
+
+        firecrawl_fetch.assert_awaited_once()
+        jina_fetch.assert_awaited_once()
+        self.assertEqual("# Jina body", result.content)
+        self.assertEqual("jina", result.content_source)
+        self.assertEqual("jina-key", result.metadata["readerProvider"])
 
     async def test_should_extract_markdown_content_with_trafilatura(self):
         fetcher = WebFetcher()
@@ -650,6 +1029,8 @@ class WebFetcherTest(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(fetcher._is_supported_content_type("application/pdf"))
         self.assertFalse(fetcher._is_supported_content_type("image/png"))
         self.assertTrue(fetcher._is_supported_content_type("text/plain; charset=utf-8"))
+        self.assertTrue(fetcher._is_supported_content_type("application/json; charset=utf-8"))
+        self.assertTrue(fetcher._is_supported_content_type("application/vnd.github+json"))
 
     async def test_validated_download_checks_each_redirect_target(self):
         validated = []
@@ -737,6 +1118,31 @@ class WebFetcherTest(unittest.IsolatedAsyncioTestCase):
         ):
             with self.assertRaisesRegex(ValueError, "大小限制"):
                 await WebFetcher()._read_response_text(Response())
+
+    async def test_should_read_chunked_response_until_eof(self):
+        class Body:
+            def __init__(self):
+                self.chunks = [
+                    b"<html><body><article>",
+                    b"chunked body",
+                    b"</article></body></html>",
+                    b"",
+                ]
+
+            async def read(self, size):
+                return self.chunks.pop(0)
+
+        class Response:
+            headers = {}
+            charset = "utf-8"
+            content = Body()
+
+        text = await WebFetcher()._read_response_text(Response())
+
+        self.assertEqual(
+            "<html><body><article>chunked body</article></body></html>",
+            text,
+        )
 
 
 if __name__ == "__main__":

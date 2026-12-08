@@ -15,6 +15,10 @@ from cute_tool.tool.python_sandbox_executor import (
     PythonSandboxExecutor,
 )
 from cute_tool.tool.sandbox_backend_config import get_sandbox_backend
+from cute_tool.tool.user_sandbox_manager import (
+    SandboxBindingLostError,
+    SandboxBindingUnavailableError,
+)
 from cute_tool.tool.e2b_skill_sync import (
     list_enabled_skill_names,
     resolve_configured_skill_root,
@@ -154,6 +158,8 @@ async def execute_code(request: CodeExecutionRequest) -> dict:
     except PythonSandboxExecutionError as exc:
         execution_error = exc
         status, error, stdout, stderr = "error", str(exc), exc.stdout, exc.stderr
+    except (SandboxBindingLostError, SandboxBindingUnavailableError):
+        raise
     except Exception as exc:
         execution_error = exc
         status, error, stdout, stderr = "error", str(exc), "", ""

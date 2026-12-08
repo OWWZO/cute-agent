@@ -4,6 +4,7 @@ import unittest
 from cute_tool.tool.document_fetch.url_router import (
     DocumentRoute,
     classify_document_url,
+    detected_type_for_url,
 )
 
 
@@ -42,6 +43,9 @@ class DocumentUrlRouterTest(unittest.TestCase):
             ("https://example.com/files/report.docx", DocumentRoute.DOCX),
             ("https://example.com/files/budget.xlsx", DocumentRoute.XLSX),
             ("https://example.com/files/deck.pptx", DocumentRoute.PPTX),
+            ("https://example.com/files/report.doc", DocumentRoute.DOC),
+            ("https://example.com/files/budget.xls", DocumentRoute.XLS),
+            ("https://example.com/files/deck.ppt", DocumentRoute.PPT),
             ("https://example.com/export?format=docx", DocumentRoute.DOCX),
             ("https://example.com/export?type=xlsx", DocumentRoute.XLSX),
             ("https://example.com/download?file=deck.pptx", DocumentRoute.PPTX),
@@ -49,6 +53,30 @@ class DocumentUrlRouterTest(unittest.TestCase):
         for url, expected in cases:
             with self.subTest(url=url):
                 self.assertEqual(expected, classify_document_url(url))
+
+    def test_should_detect_csv_and_legacy_query(self):
+        cases = (
+            ("https://example.com/files/data.csv", DocumentRoute.CSV),
+            ("https://example.com/files/data.tsv", DocumentRoute.CSV),
+            ("https://example.com/export?format=csv", DocumentRoute.CSV),
+            ("https://example.com/download?file=data.csv", DocumentRoute.CSV),
+            ("https://example.com/download?file=report.doc", DocumentRoute.DOC),
+            ("https://example.com/download?file=budget.xls", DocumentRoute.XLS),
+        )
+        for url, expected in cases:
+            with self.subTest(url=url):
+                self.assertEqual(expected, classify_document_url(url))
+
+    def test_should_return_detected_type_for_provider_errors(self):
+        self.assertEqual(
+            "pdf", detected_type_for_url("https://arxiv.org/pdf/2401.12345")
+        )
+        self.assertEqual(
+            "docx", detected_type_for_url("https://example.com/report.docx")
+        )
+        self.assertEqual(
+            "csv", detected_type_for_url("https://example.com/data.csv")
+        )
 
     def test_should_default_to_html_or_text(self):
         self.assertEqual(

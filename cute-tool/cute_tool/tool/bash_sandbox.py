@@ -49,6 +49,7 @@ from cute_tool.tool.e2b_session_sync import (
 from cute_tool.tool.user_sandbox_manager import (
     SessionBusyError,
     get_user_sandbox_manager,
+    is_binding_failure_candidate,
 )
 from cute_tool.util.log_util import stage_timer
 
@@ -558,7 +559,13 @@ def _exec_e2b(
         ) as inflight:
             sandbox = lease.sandbox
             remote_root = session_remote_root(sid)
-            mkdir_remote(sandbox, remote_root)
+            try:
+                mkdir_remote(sandbox, remote_root)
+            except Exception as exc:
+                manager.raise_if_binding_failure(
+                    owner, lease.sandbox_id, exc
+                )
+                raise
             mirror = SessionWorkspaceMirror(
                 sandbox,
                 workspace,
@@ -574,6 +581,9 @@ def _exec_e2b(
                 except WorkspaceSyncError:
                     raise
                 except Exception as exc:
+                    manager.raise_if_binding_failure(
+                        owner, lease.sandbox_id, exc
+                    )
                     raise WorkspaceSyncError(
                         "WORKSPACE_SYNC_FAILED",
                         f"workspace reconcile failed: {exc}",
@@ -611,6 +621,9 @@ def _exec_e2b(
             try:
                 before = mirror.snapshot_remote()
             except Exception as exc:
+                manager.raise_if_binding_failure(
+                    owner, lease.sandbox_id, exc
+                )
                 raise WorkspaceSyncError(
                     "WORKSPACE_SYNC_FAILED",
                     f"workspace snapshot failed: {exc}",
@@ -623,9 +636,15 @@ def _exec_e2b(
                     ),
                 ) from exc
             with stage_timer("bash", "commands.run", sid):
-                exit_code, stdout, stderr, timed_out = _e2b_run_command(
-                    sandbox, command, remote_root, timeout_sec
-                )
+                try:
+                    exit_code, stdout, stderr, timed_out = _e2b_run_command(
+                        sandbox, command, remote_root, timeout_sec
+                    )
+                except Exception as exc:
+                    manager.raise_if_binding_failure(
+                        owner, lease.sandbox_id, exc
+                    )
+                    raise
             if cancel_event is not None and cancel_event.is_set():
                 raise WorkspaceSyncError(
                     "WORKSPACE_SYNC_CANCELLED",
@@ -659,7 +678,9 @@ def _exec_e2b(
                         )
                     sync_result.merge(applied)
                     if sync_result_out is not None:
-                        sync_result_out.merge(applied)
+                        # reconcile 阶段的 baseline 上传也是本次调用的真实同步结果；
+                        # 只合并 apply 阶段会让 uploaded 在首次上传时错误显示为 0。
+                        sync_result_out.merge(sync_result)
                 except WorkspaceSyncError as exc:
                     if sync_result_out is not None:
                         # 冲突也必须回传：外层用 sync_result_out 组装 workspace_sync，
@@ -673,6 +694,9 @@ def _exec_e2b(
                         exc,
                     )
                 except Exception as exc:
+                    manager.raise_if_binding_failure(
+                        owner, lease.sandbox_id, exc
+                    )
                     raise WorkspaceSyncError(
                         "WORKSPACE_SYNC_FAILED",
                         f"workspace apply failed: {exc}",
@@ -882,6 +906,9 @@ def _e2b_run_command(
         message = str(exc).lower()
         if "timeout" in message or "timed out" in message:
             return None, "", f"execution timed out after {timeout_sec}s", True
+        if is_binding_failure_candidate(exc):
+            # 让 _exec_e2b 统一探测并映射 410/503，不能吞成普通命令失败。
+            raise
         logger.warning("[bash_sandbox] commands.run failed: {}", exc)
         return 1, "", str(exc), False
     exit_code = getattr(result, "exit_code", None)

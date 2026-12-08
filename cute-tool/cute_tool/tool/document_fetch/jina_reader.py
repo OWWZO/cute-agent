@@ -11,29 +11,40 @@ from cute_tool.tool.document_fetch.models import (
     DocumentProviderContent,
     DocumentProviderError,
 )
+from cute_tool.tool.document_fetch.url_router import detected_type_for_url
 
 
 DEFAULT_READER_URL = "https://r.jina.ai/"
 
 
 class JinaReaderFetcher:
-    """调用 Jina Reader，返回 DOCX/XLSX/PPTX 的正文。"""
+    """调用 Jina Reader，返回 PDF/Office 等文档的正文。"""
 
-    def __init__(self, proxy: str = ""):
+    def __init__(self, proxy: str = "", *, use_api_key: bool | None = None):
         self.proxy = proxy
         self.api_key = (os.getenv("JINA_API_KEY") or "").strip()
+        self.use_api_key = use_api_key
         self.endpoint = (
             (os.getenv("JINA_READER_URL") or "").strip()
             or DEFAULT_READER_URL
         )
 
     async def fetch(self, url: str, timeout_seconds: int) -> DocumentProviderContent:
+        if self.use_api_key is True and not self.api_key:
+            raise DocumentProviderError(
+                "Jina 文档读取服务未配置",
+                error_code="DOCUMENT_PROVIDER_NOT_CONFIGURED",
+                provider="jina",
+                detected_type=_detected_type(url),
+                status_code=503,
+            )
+
         headers = {
             "Content-Type": "application/json",
             "X-Return-Format": "text",
             "X-Timeout": str(timeout_seconds or 30),
         }
-        if self.api_key:
+        if self.api_key and self.use_api_key is not False:
             headers["Authorization"] = f"Bearer {self.api_key}"
 
         client_timeout = aiohttp.ClientTimeout(
@@ -99,8 +110,5 @@ class JinaReaderFetcher:
 
 
 def _detected_type(url: str) -> str:
-    lowered = url.lower()
-    for suffix in (".docx", ".xlsx", ".pptx"):
-        if lowered.endswith(suffix):
-            return suffix[1:]
-    return "office"
+    detected = detected_type_for_url(url)
+    return detected if detected != "document" else "office"

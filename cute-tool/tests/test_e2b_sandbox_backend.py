@@ -7,8 +7,11 @@ import os
 import shlex
 import tempfile
 import unittest
+import unittest.mock
 from pathlib import Path
 from types import SimpleNamespace
+
+from e2b.exceptions import SandboxNotFoundException, SandboxNotRunningException
 
 from cute_tool.tool.code_interpreter_policy import build_permission_policy
 from cute_tool.tool.e2b_sandbox_backend import E2BPythonSandboxExecutor
@@ -17,6 +20,7 @@ from cute_tool.tool.python_sandbox_executor import (
     PythonSandboxExecutor,
 )
 from cute_tool.tool.user_sandbox_manager import (
+    SandboxBindingLostError,
     UserSandboxManager,
     reset_user_sandbox_manager,
 )
@@ -478,7 +482,7 @@ class E2BSandboxBackendTest(unittest.TestCase):
             finally:
                 self._close_test_executor(executor)
 
-    def test_executor_recreates_stale_sandbox_after_readiness_failure(self):
+    def test_executor_fails_closed_when_bound_sandbox_is_gone(self):
         with tempfile.TemporaryDirectory() as workspace:
             workspace_root = Path(workspace)
             output_dir = workspace_root / "output"
@@ -496,7 +500,9 @@ class E2BSandboxBackendTest(unittest.TestCase):
                 created.append(sandbox)
                 if len(created) == 1:
                     def gone(*_args, **_kwargs):
-                        raise RuntimeError("The sandbox was not found")
+                        raise SandboxNotFoundException(
+                            "The sandbox was not found"
+                        )
 
                     sandbox.commands.run = gone
                 return sandbox
@@ -507,11 +513,51 @@ class E2BSandboxBackendTest(unittest.TestCase):
                 sandbox_factory=factory,
             )
             try:
-                result = executor.execute("print('recovered')\n")
-                self.assertEqual(0, result.returncode)
-                self.assertEqual(2, len(created))
+                with self.assertRaises(SandboxBindingLostError):
+                    executor.execute("print('must not retry')\n")
+                self.assertEqual(1, len(created))
             finally:
                 self._close_test_executor(executor)
+
+    def test_readiness_paused_reconnects_same_sandbox(self):
+        with tempfile.TemporaryDirectory() as workspace, tempfile.TemporaryDirectory() as dbdir:
+            workspace_root = Path(workspace)
+            policy = _policy_for(workspace_root)
+            first = _FakeSandbox()
+            second = _FakeSandbox()
+            manager = UserSandboxManager(
+                db_path=str(Path(dbdir) / "sandbox.db"),
+                create_fn=lambda *args, **kwargs: first,
+                connect_fn=lambda *args, **kwargs: second,
+                info_fn=lambda _sandbox_id: SimpleNamespace(state="paused"),
+                start_reaper=False,
+            )
+            attempts = []
+
+            def ready(sandbox):
+                attempts.append(sandbox)
+                if sandbox is first:
+                    raise SandboxNotRunningException(
+                        "sandbox was not found"
+                    )
+                sandbox.jupyter_ready = True
+
+            executor = E2BPythonSandboxExecutor(
+                policy,
+                timeout_seconds=15,
+                manager=manager,
+            )
+            with unittest.mock.patch(
+                "cute_tool.tool.e2b_sandbox_backend."
+                "ensure_e2b_code_interpreter_ready",
+                ready,
+            ):
+                try:
+                    result = executor.execute("print('recovered')\n")
+                    self.assertIn("recovered", result.stdout)
+                    self.assertEqual([first, second], attempts)
+                finally:
+                    self._close_test_executor(executor)
 
     def test_e2b_pushes_declared_skill_once(self):
         with tempfile.TemporaryDirectory() as workspace, tempfile.TemporaryDirectory() as library:

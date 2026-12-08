@@ -12,12 +12,14 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
+from e2b.exceptions import SandboxNotFoundException, SandboxNotRunningException
 
 from cute_tool.model.protocal import BashSandboxRequest
 from cute_tool.tool import bash_sandbox
 from cute_tool.tool.bash_sandbox import run_bash_sandbox
 from cute_tool.tool.e2b_session_sync import SyncResult, WorkspaceSyncError
 from cute_tool.tool.user_sandbox_manager import (
+    SandboxBindingLostError,
     SessionBusyError,
     UserSandboxManager,
     reset_user_sandbox_manager,
@@ -641,18 +643,15 @@ def test_session_sandbox_reuses_and_incremental_push(tmp_path):
         )
         assert sandbox.files.removes == [f"{remote}/a.txt"]
 
-        replacement = workspace / "a.txt"
-        replacement.write_bytes(b"new")
-        sandbox2 = _FakeSandbox("sandbox-2")
         manager.shutdown()
         creates2 = {"n": 0}
 
         def create2(*args, **kwargs):
             creates2["n"] += 1
-            return sandbox2
+            return _FakeSandbox("sandbox-2")
 
         def gone(*args, **kwargs):
-            raise RuntimeError("404 not found")
+            raise SandboxNotFoundException("sandbox not found")
 
         manager2 = UserSandboxManager(
             db_path=str(tmp_path / "sandbox.db"),
@@ -662,20 +661,22 @@ def test_session_sandbox_reuses_and_incremental_push(tmp_path):
             start_reaper=False,
         )
         reset_user_sandbox_manager(manager2)
-        bash_sandbox._exec_e2b(
-            "session-reuse-1",
-            "python skills/demo/scripts/run.py",
-            workspace,
-            lib.parent,
-            set(),
-            30,
-            64000,
-            owner_key=owner,
-        )
-        assert creates2["n"] == 1
-        assert f"{remote}/a.txt" in sandbox2.files.writes
+        with pytest.raises(SandboxBindingLostError):
+            bash_sandbox._exec_e2b(
+                "session-reuse-1",
+                "python skills/demo/scripts/run.py",
+                workspace,
+                lib.parent,
+                set(),
+                30,
+                64000,
+                owner_key=owner,
+            )
+        assert creates2["n"] == 0
+        row = manager2._load(owner)
+        assert row["sandbox_id"] == "sandbox-1"
+        assert row["state"] == "LOST"
         assert sandbox.kill_calls == 0
-        assert sandbox2.kill_calls == 0
     finally:
         reset_user_sandbox_manager()
 
@@ -704,6 +705,34 @@ def test_e2b_reuses_manager_sandbox_without_kill(tmp_path):
         assert sandbox.kill_calls == 0
         assert all("/sessions/session-reuse/" in path for path in sandbox.files.writes)
     finally:
+        reset_user_sandbox_manager()
+
+
+def test_e2b_reconcile_uploads_are_included_in_workspace_sync(tmp_path):
+    sandbox = _FakeSandbox()
+    manager, _ = _install_manager(tmp_path, sandbox)
+    workspace = tmp_path / "ws"
+    workspace.mkdir()
+    (workspace / "a.txt").write_bytes(b"1")
+
+    sync = SyncResult(backend="e2b", state_version=2)
+    try:
+        result = bash_sandbox._exec_e2b(
+            "session-upload-count",
+            "echo ok",
+            workspace,
+            None,
+            set(),
+            30,
+            64000,
+            owner_key="user:test",
+            sync_result_out=sync,
+        )
+
+        assert result[0] == 0
+        assert sync.to_workspace_sync()["uploaded"] == ["a.txt"]
+    finally:
+        manager.shutdown()
         reset_user_sandbox_manager()
 
 
@@ -769,6 +798,20 @@ def test_e2b_bash_command_failure_does_not_fallback_to_run_code():
 
     assert result == (1, "", "commands unavailable", False)
     assert sandbox.run_code_calls == 0
+
+
+def test_e2b_bash_reraises_binding_failure_instead_of_swallowing_it():
+    class FailingSandbox:
+        class Commands:
+            def run(self, command, **kwargs):
+                raise SandboxNotRunningException("sandbox was not found")
+
+        commands = Commands()
+
+    with pytest.raises(SandboxNotRunningException):
+        bash_sandbox._e2b_run_command(
+            FailingSandbox(), "echo test", "/workspace", 30
+        )
 
 
 def test_e2b_commands_share_manager_sandbox(tmp_path):

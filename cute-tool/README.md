@@ -102,9 +102,14 @@ cute:
 ## Web Fetch 说明
 
 - `POST /v1/tool/web_fetch` 用于抓取单个 `http://` 或 `https://` URL，不负责搜索、批量抓取或浏览器渲染。
-- HTML 页面优先使用 `trafilatura` 输出 Markdown，提取失败时自动回退到 `BeautifulSoup.get_text()`；`raw.githubusercontent.com`、`r.jina.ai` 这类返回 Markdown/纯文本的地址直接按文本处理。
+- HTML 页面优先使用 `trafilatura` 输出 Markdown，提取失败时自动回退到 `BeautifulSoup.get_text()`。
+- HTML 正文仍为空并返回 `422 CONTENT_EXTRACTION_FAILED` 时，API WebFetch 会继续尝试 `Firecrawl Scrape → Jina Reader（有 Key）→ Jina Reader（无 Key）`；Cloudflare/登录挑战或目标站点 403 不走这条链，应改用浏览器工具或替代来源。
+- `application/json`、`text/json` 和 `application/*+json` 按纯文本返回；`raw.githubusercontent.com`、`r.jina.ai` 这类返回 Markdown/纯文本的地址也直接按文本处理。
+- 200 响应也可能只是 JS 应用空壳、登录页、Cookie 墙或导航内容；WebFetch 工具描述会提醒模型在内容明显缺失或无关时用 Bash 沙箱浏览器复核。
 - 成功结果只返回正文和 metadata，不生成文件产物；由 Java 侧负责页面缓存、prompt 抽取和最终展示。
-- URL 以 `.pdf` 结尾、路径段为 `pdf`/`pdfs`，或查询参数明确指向 PDF 时，走 Exa Contents；需要 `EXA_API_KEY`，可用 `EXA_CONTENTS_URL` 覆盖地址。
-- URL 以 `.docx/.xlsx/.pptx` 结尾，或查询参数明确指向对应格式时，走 Jina Reader；`JINA_API_KEY` 可选，可用 `JINA_READER_URL` 覆盖地址。
+- PDF 抓取优先级：Exa Contents → Tavily Extract → Diffbot Extract → Firecrawl Scrape → Jina Reader（有 Key）→ Jina Reader（无 Key）。任一 provider 失败或返回空正文时自动尝试下一个，最终错误带 `providersTried` 和 `attempts`。
+- 其他文档抓取优先级：Firecrawl Scrape → Jina Reader（有 Key）→ Jina Reader（无 Key）。支持 `.doc/.docx/.docm`、`.xls/.xlsx/.xlsm`、`.ppt/.pptx/.pptm`、`.csv/.tsv`，也支持 `format`/`type`/`file` 等查询参数提示。
+- PDF 使用 `EXA_API_KEY`（可选 `EXA_CONTENTS_URL`）；Tavily 使用 `TAVILY_API_KEY`（可选 `TAVILY_EXTRACT_URL`）；Diffbot 使用 `DIFFBOT_API_KEY`（可选 `DIFFBOT_EXTRACT_URL`）；Firecrawl 使用 `FIRECRAWL_API_KEY`（可选 `FIRECRAWL_SCRAPE_URL`）；Jina 的 `JINA_API_KEY` 可选，可用 `JINA_READER_URL` 覆盖地址。
+- Jina 的“有 Key”和“无 Key”是两个独立尝试：有 Key 时先带鉴权请求，未配置或失败后再走无 Key Reader。
 - 没有 URL 提示的二进制文档仍返回 `415 CONTENT_TYPE_UNSUPPORTED`，并在 `details` 中带 `contentType/detectedType/finalUrl`，由上层提示 Agent 用 Bash 下载后阅读。
 - 带 `url_validator` 的 DeepSearch 调用不启用第三方 Reader，仍走原有本地抓取和 SSRF 校验。

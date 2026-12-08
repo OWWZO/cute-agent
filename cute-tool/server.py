@@ -75,6 +75,7 @@ def create_app() -> FastAPI:
 
     register_middleware(_app)
     register_router(_app)
+    register_health(_app)
 
     return _app
 
@@ -95,6 +96,34 @@ def register_router(app: FastAPI):
     from cute_tool.api import build_api_router
 
     app.include_router(build_api_router())
+
+
+def register_health(app: FastAPI):
+    """轻量就绪探针：默认不加载 embedding 模型，避免每次探测都触发重初始化。"""
+
+    @app.get("/health")
+    def health(warmup: bool = False):
+        from cute_tool.service_role import get_service_role
+
+        role = get_service_role()
+        embedding = {"ready": True, "mode": "lazy"}
+        if warmup:
+            from cute_tool.tool.mrag.embedding.text_embedding import (
+                get_text_embedding_model,
+            )
+
+            get_text_embedding_model()
+            embedding = {"ready": True, "mode": "warm"}
+        return {
+            "status": "ok",
+            "role": role,
+            "api": {"ready": True},
+            "embedding": embedding,
+            "sandbox": {
+                "ready": role in ("all", "sandbox"),
+                "mode": "local" if role in ("all", "sandbox") else "proxied",
+            },
+        }
 
 
 def resolve_worker_count(

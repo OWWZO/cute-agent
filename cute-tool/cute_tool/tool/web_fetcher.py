@@ -8,6 +8,7 @@ import asyncio
 import os
 import ssl
 import re
+import time
 from dataclasses import dataclass, field
 from typing import Any
 from urllib.parse import unquote, urljoin, urlparse, urlunparse
@@ -18,15 +19,20 @@ from bs4 import BeautifulSoup
 
 from cute_tool.model.protocal import WebFetchRequest
 from cute_tool.tool.document_fetch import (
+    DiffbotExtractFetcher,
+    DocumentProviderContent,
     DocumentProviderError,
     DocumentRoute,
     ExaContentsFetcher,
+    FirecrawlScrapeFetcher,
     JinaReaderFetcher,
+    TavilyExtractFetcher,
     classify_document_url,
 )
 
 
 DEFAULT_TIMEOUT_SECONDS = 30
+DEFAULT_DOCUMENT_PROVIDER_TIMEOUT_SECONDS = 30
 DEFAULT_USER_AGENT = "CuteToolWebFetch/1.0"
 DEFAULT_MAX_LINK_CANDIDATES = 20
 DEFAULT_MAX_RESPONSE_BYTES = 2_000_000
@@ -279,6 +285,13 @@ class WebFetcher:
             }
             if alternate_error:
                 details["markdownAlternateError"] = alternate_error
+            if self.url_validator is None:
+                return await self._fetch_html_via_readers(
+                    request,
+                    page,
+                    extracted,
+                    details,
+                )
             raise WebFetchError(
                 "网页正文提取失败",
                 status_code=422,
@@ -308,48 +321,219 @@ class WebFetcher:
     async def _fetch_document(
         self, request: WebFetchRequest, route: DocumentRoute
     ) -> WebFetchResult:
-        """按 URL 提示调用 Exa/Jina，返回统一的 WebFetchResult。"""
-        provider = "exa" if route is DocumentRoute.PDF else "jina"
-        try:
-            if route is DocumentRoute.PDF:
-                content = await ExaContentsFetcher(self.proxy).fetch(
-                    request.url, request.timeout_seconds
-                )
-            else:
-                content = await JinaReaderFetcher(self.proxy).fetch(
-                    request.url, request.timeout_seconds
-                )
-        except DocumentProviderError as exc:
-            details = {
-                "detectedType": route.value,
-                "provider": provider,
-            }
-            details.update(exc.details)
-            raise WebFetchError(
-                str(exc),
-                status_code=exc.status_code,
-                error_code=exc.error_code,
-                stage="provider",
-                upstream_status=exc.upstream_status,
-                details=details,
-            ) from exc
-
-        metadata = dict(content.metadata or {})
-        metadata.setdefault("provider", provider)
-        metadata.setdefault("detectedType", route.value)
-        title = content.title or self._build_title_from_url(content.final_url)
-        return WebFetchResult(
-            title=title,
-            final_url=content.final_url,
-            content=content.content,
-            content_format=content.content_format,
-            word_count=self._count_words(content.content),
-            content_source=content.content_source,
-            metadata=metadata,
-            status_code=200,
-            status_text="OK",
-            link_candidates=[],
+        """按固定优先级逐个尝试文档 provider，成功后立即返回。"""
+        providers = self._document_providers(route)
+        primary_provider = providers[0][0]
+        content, provider, attempts = await self._try_provider_chain(
+            request.url,
+            providers,
+            request.timeout_seconds,
+            route.value,
         )
+        if content is not None:
+            metadata = dict(content.metadata or {})
+            metadata.setdefault("provider", provider)
+            metadata.setdefault("documentProvider", provider)
+            metadata.setdefault("detectedType", route.value)
+            title = content.title or self._build_title_from_url(content.final_url)
+            return WebFetchResult(
+                title=title,
+                final_url=content.final_url,
+                content=content.content,
+                content_format=content.content_format,
+                word_count=self._count_words(content.content),
+                content_source=content.content_source,
+                metadata=metadata,
+                status_code=200,
+                status_text="OK",
+                link_candidates=[],
+            )
+
+        if not attempts:
+            raise WebFetchError(
+                "文档读取超时",
+                status_code=504,
+                error_code="DOCUMENT_PROVIDER_FAILED",
+                stage="provider",
+                details={
+                    "detectedType": route.value,
+                    "provider": primary_provider,
+                    "providersTried": [],
+                    "attempts": [],
+                },
+            )
+
+        all_not_configured = all(
+            attempt["errorCode"] == "DOCUMENT_PROVIDER_NOT_CONFIGURED"
+            for attempt in attempts
+        )
+        providers_tried = [attempt["provider"] for attempt in attempts]
+        details = {
+            "detectedType": route.value,
+            "provider": primary_provider,
+            "providersTried": providers_tried,
+            "attempts": attempts,
+        }
+        raise WebFetchError(
+            "文档读取失败（已尝试 " + "、".join(providers_tried) + "）",
+            status_code=503 if all_not_configured else 502,
+            error_code=(
+                "DOCUMENT_PROVIDER_NOT_CONFIGURED"
+                if all_not_configured
+                else "DOCUMENT_PROVIDER_FAILED"
+            ),
+            stage="provider",
+            upstream_status=next(
+                (
+                    attempt["upstreamStatus"]
+                    for attempt in attempts
+                    if attempt.get("upstreamStatus") is not None
+                ),
+                None,
+            ),
+            details=details,
+        )
+
+    async def _fetch_html_via_readers(
+        self,
+        request: WebFetchRequest,
+        page: DownloadedPage,
+        extracted: ExtractedContent,
+        details: dict[str, Any],
+    ) -> WebFetchResult:
+        """HTML 正文为空时，改用可渲染页面的 Reader 链。"""
+        content, provider, attempts = await self._try_provider_chain(
+            request.url,
+            self._reader_providers(),
+            request.timeout_seconds,
+            "html",
+        )
+        if content is not None:
+            metadata = dict(content.metadata or {})
+            metadata.setdefault("provider", provider)
+            metadata.setdefault("readerProvider", provider)
+            metadata["readerFallback"] = True
+            metadata["originalExtractor"] = extracted.content_source
+            title = content.title or self._build_title_from_url(content.final_url)
+            return WebFetchResult(
+                title=title,
+                final_url=content.final_url,
+                content=content.content,
+                content_format=content.content_format,
+                word_count=self._count_words(content.content),
+                content_source=content.content_source,
+                metadata=metadata,
+                status_code=page.status_code,
+                status_text=page.status_text,
+                link_candidates=[],
+            )
+
+        details["readerFallback"] = True
+        details["readerProvidersTried"] = [
+            attempt["provider"] for attempt in attempts
+        ]
+        details["readerFallbackAttempts"] = attempts
+        raise WebFetchError(
+            "网页正文提取失败",
+            status_code=422,
+            error_code="CONTENT_EXTRACTION_FAILED",
+            stage="extract",
+            upstream_status=page.status_code,
+            details=details,
+        )
+
+    async def _try_provider_chain(
+        self,
+        url: str,
+        providers: list[tuple[str, Any]],
+        timeout_seconds: int | None,
+        detected_type: str,
+    ) -> tuple[
+        DocumentProviderContent | None,
+        str,
+        list[dict[str, Any]],
+    ]:
+        """按顺序尝试 provider；返回首个非空正文及全部失败记录。"""
+        total_timeout = timeout_seconds or DEFAULT_TIMEOUT_SECONDS
+        deadline = time.monotonic() + total_timeout
+        attempts: list[dict[str, Any]] = []
+
+        for name, fetcher in providers:
+            remaining = deadline - time.monotonic()
+            if remaining < 1:
+                break
+            attempt_timeout = max(
+                1,
+                min(
+                    DEFAULT_DOCUMENT_PROVIDER_TIMEOUT_SECONDS,
+                    int(remaining + 0.5),
+                ),
+            )
+            try:
+                content = await fetcher.fetch(url, attempt_timeout)
+            except DocumentProviderError as exc:
+                attempts.append(self._document_attempt(name, exc))
+                continue
+            except Exception as exc:
+                wrapped = DocumentProviderError(
+                    f"{name} 读取失败",
+                    error_code="DOCUMENT_PROVIDER_FAILED",
+                    provider=name,
+                    detected_type=detected_type,
+                    details={"exceptionType": type(exc).__name__},
+                )
+                attempts.append(self._document_attempt(name, wrapped))
+                continue
+
+            if not content.content.strip():
+                wrapped = DocumentProviderError(
+                    f"{name} 读取结果为空",
+                    error_code="DOCUMENT_PROVIDER_FAILED",
+                    provider=name,
+                    detected_type=detected_type,
+                )
+                attempts.append(self._document_attempt(name, wrapped))
+                continue
+
+            return content, name, attempts
+
+        return None, "", attempts
+
+    def _document_providers(
+        self, route: DocumentRoute
+    ) -> list[tuple[str, Any]]:
+        """返回文档抓取优先级；Jina 的有 Key/无 Key 是两个独立尝试。"""
+        if route is DocumentRoute.PDF:
+            return [
+                ("exa", ExaContentsFetcher(self.proxy)),
+                ("tavily", TavilyExtractFetcher(self.proxy)),
+                ("diffbot", DiffbotExtractFetcher(self.proxy)),
+                ("firecrawl", FirecrawlScrapeFetcher(self.proxy)),
+                ("jina-key", JinaReaderFetcher(self.proxy, use_api_key=True)),
+                ("jina-no-key", JinaReaderFetcher(self.proxy, use_api_key=False)),
+            ]
+        return self._reader_providers()
+
+    def _reader_providers(self) -> list[tuple[str, Any]]:
+        """返回 HTML/Office/CSV 的动态页面与文档读取链。"""
+        return [
+            ("firecrawl", FirecrawlScrapeFetcher(self.proxy)),
+            ("jina-key", JinaReaderFetcher(self.proxy, use_api_key=True)),
+            ("jina-no-key", JinaReaderFetcher(self.proxy, use_api_key=False)),
+        ]
+
+    @staticmethod
+    def _document_attempt(
+        name: str, error: DocumentProviderError
+    ) -> dict[str, Any]:
+        return {
+            "provider": name,
+            "errorCode": error.error_code,
+            "statusCode": error.status_code,
+            "upstreamStatus": error.upstream_status,
+            "message": str(error),
+            "details": error.details,
+        }
 
     async def _download_page(self, url: str, timeout_seconds: int) -> DownloadedPage:
         """下载网页或文本内容，供后续按内容类型分流处理。"""
@@ -519,14 +703,26 @@ class WebFetcher:
 
         content = getattr(response, "content", None)
         if content is not None and hasattr(content, "read"):
-            raw_bytes = await content.read(max_bytes + 1)
-            if len(raw_bytes) > max_bytes:
-                raise WebFetchError(
-                    "网页响应体超过大小限制",
-                    status_code=413,
-                    error_code="RESPONSE_TOO_LARGE",
-                    stage="download",
+            # StreamReader.read(n) 在一次调用中只保证返回“当前可用”的片段；
+            # chunked 响应必须循环读到 EOF，否则会在 HTML 中途截断。
+            chunks: list[bytes] = []
+            total_bytes = 0
+            while True:
+                chunk = await content.read(
+                    min(64 * 1024, max_bytes + 1 - total_bytes)
                 )
+                if not chunk:
+                    break
+                total_bytes += len(chunk)
+                if total_bytes > max_bytes:
+                    raise WebFetchError(
+                        "网页响应体超过大小限制",
+                        status_code=413,
+                        error_code="RESPONSE_TOO_LARGE",
+                        stage="download",
+                    )
+                chunks.append(chunk)
+            raw_bytes = b"".join(chunks)
             encoding = getattr(response, "charset", None) or "utf-8"
             try:
                 return raw_bytes.decode(encoding, errors="ignore")
@@ -735,17 +931,25 @@ class WebFetcher:
         return normalized.strip()
 
     def _is_supported_content_type(self, content_type: str) -> bool:
-        """仅允许 HTML、Markdown 和纯文本，避免误抓二进制。"""
+        """仅允许 HTML、Markdown、纯文本和 JSON，避免误抓二进制。"""
         if not content_type:
             return True
-        return self._is_html_content_type(content_type) or any(
-            marker in content_type
-            for marker in ("text/plain", "text/markdown", "text/x-markdown")
-        )
+        normalized = content_type.split(";", 1)[0].strip().lower()
+        return self._is_html_content_type(normalized) or any(
+            marker in normalized
+            for marker in (
+                "text/plain",
+                "text/markdown",
+                "text/x-markdown",
+                "application/json",
+                "text/json",
+            )
+        ) or normalized.endswith("+json")
 
     def _is_html_content_type(self, content_type: str) -> bool:
         """识别可走正文提取器的 HTML 响应。"""
-        return "html" in content_type or "xhtml" in content_type
+        normalized = (content_type or "").lower()
+        return "html" in normalized or "xhtml" in normalized
 
     @staticmethod
     def _unsupported_content_details(

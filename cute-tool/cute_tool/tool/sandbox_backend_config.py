@@ -69,6 +69,15 @@ def get_e2b_sandbox_timeout_seconds(exec_timeout_seconds: float) -> int:
     return max(300, int(exec_timeout_seconds) + 120)
 
 
+def get_e2b_sandbox_effective_timeout_seconds(
+    exec_timeout_seconds: float, timeout_floor: int = 0
+) -> int:
+    """Sandbox lifetime that is safe for this call and never shortens the floor."""
+    raw = (os.getenv("E2B_TIMEOUT_SEC") or "").strip()
+    base = int(raw) if raw else int(exec_timeout_seconds) + 120
+    return max(300, base, int(timeout_floor or 0))
+
+
 _E2B_PROXY_DISABLED = frozenset({"", "0", "none", "off", "direct", "false"})
 
 
@@ -135,10 +144,17 @@ def get_e2b_sandbox_db_path() -> str:
     return (os.getenv("SQLITE_DB_PATH") or "").strip() or "autobots.db"
 
 
-def build_e2b_create_kwargs(exec_timeout_seconds: float) -> dict[str, Any]:
+def build_e2b_create_kwargs(
+    exec_timeout_seconds: float, *, timeout_override: int | None = None
+) -> dict[str, Any]:
     """Create 参数沿用当前 template / timeout / proxy，不改沙箱规格。"""
+    timeout = (
+        max(300, int(timeout_override))
+        if timeout_override is not None
+        else get_e2b_sandbox_timeout_seconds(exec_timeout_seconds)
+    )
     kwargs: dict[str, Any] = {
-        "timeout": get_e2b_sandbox_timeout_seconds(exec_timeout_seconds),
+        "timeout": timeout,
         "lifecycle": {"on_timeout": "pause"},
     }
     template = get_e2b_template()
@@ -153,10 +169,13 @@ def build_e2b_create_kwargs(exec_timeout_seconds: float) -> dict[str, Any]:
 def create_e2b_sandbox(
     exec_timeout_seconds: float,
     *,
+    timeout_override: int | None = None,
     factory: Any | None = None,
     api_key: str | None = None,
 ) -> Any:
-    kwargs = build_e2b_create_kwargs(exec_timeout_seconds)
+    kwargs = build_e2b_create_kwargs(
+        exec_timeout_seconds, timeout_override=timeout_override
+    )
     if factory is None:
         from e2b_code_interpreter import Sandbox
 
@@ -164,6 +183,17 @@ def create_e2b_sandbox(
         return Sandbox.create(**kwargs)
     kwargs.setdefault("api_key", api_key or "test-key")
     return factory(**kwargs)
+
+
+def get_e2b_sandbox_info(sandbox_id: str) -> Any:
+    """Return E2B's authoritative sandbox state for an existing binding."""
+    from e2b_code_interpreter import Sandbox
+
+    kwargs: dict[str, Any] = {"api_key": require_e2b_api_key()}
+    proxy = get_e2b_proxy()
+    if proxy:
+        kwargs["proxy"] = proxy
+    return Sandbox.get_info(sandbox_id, **kwargs)
 
 
 def connect_e2b_sandbox(

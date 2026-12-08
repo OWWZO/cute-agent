@@ -6,8 +6,11 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from e2b.exceptions import SandboxNotFoundException, SandboxNotRunningException
 
 from cute_tool.tool.user_sandbox_manager import (
+    SandboxBindingLostError,
+    SandboxBindingUnavailableError,
     SessionBusyError,
     UserSandboxManager,
     _sync_disk,
@@ -91,6 +94,7 @@ def _make_manager(
     idle_sec=1200,
     connect_calls=None,
     create_calls=None,
+    info_fn=None,
 ):
     connect_calls = connect_calls if connect_calls is not None else []
     create_calls = create_calls if create_calls is not None else []
@@ -107,6 +111,7 @@ def _make_manager(
         db_path=str(db_path),
         create_fn=create,
         connect_fn=connect,
+        info_fn=info_fn,
         pause_fn=lambda value, keep_memory: value.pause(keep_memory),
         debounce_sec=debounce_sec,
         idle_sec=idle_sec,
@@ -212,22 +217,192 @@ def test_new_manager_reconnects_persisted_sandbox(tmp_path):
         second.shutdown()
 
 
-def test_acquire_recreates_sandbox_when_connected_handle_is_gone(
+def test_acquire_keeps_binding_when_reconnect_has_transient_failure(tmp_path):
+    db_path = tmp_path / "sandbox.db"
+    clock = [100.0]
+    sandbox = _FakeSandbox("persisted-id")
+    first = _make_manager(db_path, sandbox, clock)
+    first.acquire("user:one")
+    first.release("user:one")
+    first.shutdown()
+
+    creates = []
+
+    def connect(_sandbox_id, **_kwargs):
+        raise RuntimeError("temporary network error")
+
+    second = UserSandboxManager(
+        db_path=str(db_path),
+        create_fn=lambda *args, **kwargs: creates.append(kwargs),
+        connect_fn=connect,
+        pause_fn=lambda value, keep_memory: value.pause(keep_memory),
+        debounce_sec=3,
+        idle_sec=1200,
+        hold_sec=600,
+        time_fn=lambda: clock[0],
+        start_reaper=False,
+    )
+    try:
+        with pytest.raises(SandboxBindingUnavailableError):
+            second.acquire("user:one")
+        assert creates == []
+        with sqlite3.connect(db_path) as connection:
+            row = connection.execute(
+                "SELECT sandbox_id, state FROM e2b_user_sandbox WHERE owner_key = ?",
+                ("user:one",),
+            ).fetchone()
+        assert row == ("persisted-id", "RUNNING")
+    finally:
+        second.shutdown()
+
+
+def test_paused_binding_resumes_same_id_without_create(tmp_path):
+    db_path = tmp_path / "sandbox.db"
+    clock = [100.0]
+    first_sandbox = _FakeSandbox("persisted-id")
+    first = _make_manager(db_path, first_sandbox, clock)
+    first.acquire("user:one")
+    first.release("user:one")
+    first.shutdown()
+
+    created = []
+    connect_calls = []
+    probe_calls = []
+    fresh = _FakeSandbox("persisted-id")
+
+    def connect(sandbox_id, **kwargs):
+        connect_calls.append((sandbox_id, kwargs.get("timeout")))
+        if len(connect_calls) == 1:
+            raise SandboxNotRunningException("sandbox was not found")
+        return fresh
+
+    def probe(sandbox_id):
+        probe_calls.append(sandbox_id)
+        return SimpleNamespace(state="paused")
+
+    second = UserSandboxManager(
+        db_path=str(db_path),
+        create_fn=lambda *args, **kwargs: created.append(kwargs),
+        connect_fn=connect,
+        info_fn=probe,
+        pause_fn=lambda value, keep_memory: value.pause(keep_memory),
+        debounce_sec=3,
+        idle_sec=1200,
+        hold_sec=600,
+        time_fn=lambda: clock[0],
+        start_reaper=False,
+    )
+    try:
+        lease = second.acquire(
+            "user:one", timeout_sec=60, ensure_desktop=False
+        )
+        assert lease.sandbox_id == "persisted-id"
+        assert lease.sandbox is fresh
+        assert created == []
+        assert connect_calls == [
+            ("persisted-id", 300),
+            ("persisted-id", 300),
+        ]
+        assert probe_calls == ["persisted-id"]
+        row = second._load("user:one")
+        assert row["sandbox_id"] == "persisted-id"
+        assert row["state"] == "RUNNING"
+        second.release("user:one")
+    finally:
+        second.shutdown()
+
+
+def test_missing_binding_returns_410_without_create(tmp_path):
+    db_path = tmp_path / "sandbox.db"
+    clock = [100.0]
+    first = _make_manager(db_path, _FakeSandbox("persisted-id"), clock)
+    first.acquire("user:one")
+    first.release("user:one")
+    first.shutdown()
+
+    created = []
+
+    def connect(_sandbox_id, **_kwargs):
+        raise SandboxNotRunningException("sandbox was not found")
+
+    def probe(_sandbox_id):
+        raise SandboxNotFoundException("gone")
+
+    second = UserSandboxManager(
+        db_path=str(db_path),
+        create_fn=lambda *args, **kwargs: created.append(kwargs),
+        connect_fn=connect,
+        info_fn=probe,
+        debounce_sec=3,
+        idle_sec=1200,
+        hold_sec=600,
+        time_fn=lambda: clock[0],
+        start_reaper=False,
+    )
+    try:
+        with pytest.raises(SandboxBindingLostError):
+            second.acquire("user:one", ensure_desktop=False)
+        assert created == []
+        row = second._load("user:one")
+        assert row["sandbox_id"] == "persisted-id"
+        assert row["state"] == "LOST"
+    finally:
+        second.shutdown()
+
+
+def test_unavailable_probe_returns_503_and_preserves_binding(tmp_path):
+    db_path = tmp_path / "sandbox.db"
+    clock = [100.0]
+    first = _make_manager(db_path, _FakeSandbox("persisted-id"), clock)
+    first.acquire("user:one")
+    first.release("user:one")
+    first.shutdown()
+
+    created = []
+
+    def connect(_sandbox_id, **_kwargs):
+        raise SandboxNotRunningException("sandbox was not found")
+
+    def probe(_sandbox_id):
+        raise RuntimeError("network down")
+
+    second = UserSandboxManager(
+        db_path=str(db_path),
+        create_fn=lambda *args, **kwargs: created.append(kwargs),
+        connect_fn=connect,
+        info_fn=probe,
+        debounce_sec=3,
+        idle_sec=1200,
+        hold_sec=600,
+        time_fn=lambda: clock[0],
+        start_reaper=False,
+    )
+    try:
+        with pytest.raises(SandboxBindingUnavailableError):
+            second.acquire("user:one", ensure_desktop=False)
+        assert created == []
+        row = second._load("user:one")
+        assert row["sandbox_id"] == "persisted-id"
+        assert row["state"] == "RUNNING"
+    finally:
+        second.shutdown()
+
+
+def test_acquire_fails_closed_when_bound_sandbox_is_gone(
     tmp_path,
     monkeypatch,
 ):
     clock = [100.0]
     stale = _FakeSandbox("stale-id")
-    replacement = _FakeSandbox("replacement-id")
     creates = []
 
     def create(*args, **kwargs):
         creates.append(kwargs)
-        return stale if len(creates) == 1 else replacement
+        return stale
 
     def ensure(sandbox):
         if sandbox is stale:
-            raise RuntimeError("The sandbox was not found")
+            raise SandboxNotFoundException("The sandbox was not found")
 
     monkeypatch.setattr(
         "cute_tool.tool.user_sandbox_manager.ensure_e2b_desktop_chromium_ready",
@@ -245,11 +420,10 @@ def test_acquire_recreates_sandbox_when_connected_handle_is_gone(
         start_reaper=False,
     )
     try:
-        lease = manager.acquire("user:one")
-        assert lease.sandbox is replacement
-        assert lease.sandbox_id == "replacement-id"
-        assert lease.generation == 2
-        assert len(creates) == 2
+        with pytest.raises(SandboxBindingLostError) as raised:
+            manager.acquire("user:one")
+        assert "stale-id" in str(raised.value)
+        assert len(creates) == 1
         with sqlite3.connect(tmp_path / "sandbox.db") as connection:
             row = connection.execute(
                 """
@@ -258,8 +432,7 @@ def test_acquire_recreates_sandbox_when_connected_handle_is_gone(
                 """,
                 ("user:one",),
             ).fetchone()
-        assert row == ("replacement-id", "RUNNING", 2)
-        manager.release("user:one")
+        assert row == ("stale-id", "LOST", 2)
     finally:
         manager.shutdown()
 
@@ -624,20 +797,141 @@ def test_settle_lock_blocks_new_session_enters(tmp_path):
         manager.shutdown()
 
 
-def test_acquire_only_extends_sandbox_timeout(tmp_path):
+def test_acquire_renews_sandbox_timeout_without_shortening_it(tmp_path):
     clock = [100.0]
     sandbox = _FakeSandbox()
     manager = _make_manager(tmp_path / "sandbox.db", sandbox, clock)
     try:
         manager.release(manager.acquire("user:one", timeout_sec=600).owner_key)
-        # 新建沙箱时 timeout 已由 create kwargs 生效，不重复 set。
-        assert sandbox.timeout_calls == []
 
         manager.release(manager.acquire("user:one", timeout_sec=60).owner_key)
-        assert sandbox.timeout_calls == []
+        # 短命令也必须续期，但不能把 720 秒的 floor 缩回 300 秒。
+        assert sandbox.timeout_calls == [720, 720]
 
         manager.release(manager.acquire("user:one", timeout_sec=1200).owner_key)
-        assert sandbox.timeout_calls == [1320]
+        assert sandbox.timeout_calls == [720, 720, 1320]
+    finally:
+        manager.shutdown()
+
+
+def test_connect_uses_effective_timeout_before_readiness(tmp_path, monkeypatch):
+    db_path = tmp_path / "sandbox.db"
+    clock = [100.0]
+    first = _make_manager(db_path, _FakeSandbox("persisted-id"), clock)
+    first.acquire("user:one", timeout_sec=600)
+    first.release("user:one")
+    first.shutdown()
+
+    connect_calls = []
+    fresh = _FakeSandbox("persisted-id")
+    readiness = []
+
+    def connect(sandbox_id, **kwargs):
+        connect_calls.append((sandbox_id, kwargs.get("timeout")))
+        return fresh
+
+    def ensure(sandbox):
+        readiness.append(list(sandbox.timeout_calls))
+
+    monkeypatch.setattr(
+        "cute_tool.tool.user_sandbox_manager.ensure_e2b_desktop_chromium_ready",
+        ensure,
+    )
+    second = UserSandboxManager(
+        db_path=str(db_path),
+        create_fn=lambda *args, **kwargs: pytest.fail("must not create"),
+        connect_fn=connect,
+        debounce_sec=3,
+        idle_sec=1200,
+        hold_sec=600,
+        time_fn=lambda: clock[0],
+        start_reaper=False,
+    )
+    try:
+        lease = second.acquire("user:one", timeout_sec=60)
+        assert lease.sandbox is fresh
+        assert connect_calls == [("persisted-id", 720)]
+        # set_timeout 必须在 readiness 之前执行；60 秒请求不能缩短 720 秒 floor。
+        assert readiness == [[720]]
+        second.release("user:one")
+    finally:
+        second.shutdown()
+
+
+def test_readiness_paused_reconnects_same_id_and_retries(
+    tmp_path, monkeypatch
+):
+    db_path = tmp_path / "sandbox.db"
+    clock = [100.0]
+    first = _make_manager(db_path, _FakeSandbox("persisted-id"), clock)
+    first.acquire("user:one")
+    first.release("user:one")
+    first.shutdown()
+
+    sandbox_one = _FakeSandbox("persisted-id")
+    sandbox_two = _FakeSandbox("persisted-id")
+    connect_calls = []
+    created = []
+    attempted = []
+
+    def connect(sandbox_id, **kwargs):
+        connect_calls.append((sandbox_id, kwargs.get("timeout")))
+        return sandbox_one if len(connect_calls) == 1 else sandbox_two
+
+    def probe(sandbox_id):
+        assert sandbox_id == "persisted-id"
+        return SimpleNamespace(state="paused")
+
+    def ensure(sandbox):
+        attempted.append(sandbox)
+        if sandbox is sandbox_one:
+            raise SandboxNotRunningException("sandbox was not found")
+
+    monkeypatch.setattr(
+        "cute_tool.tool.user_sandbox_manager.ensure_e2b_desktop_chromium_ready",
+        ensure,
+    )
+    second = UserSandboxManager(
+        db_path=str(db_path),
+        create_fn=lambda *args, **kwargs: created.append(kwargs),
+        connect_fn=connect,
+        info_fn=probe,
+        debounce_sec=3,
+        idle_sec=1200,
+        hold_sec=600,
+        time_fn=lambda: clock[0],
+        start_reaper=False,
+    )
+    try:
+        lease = second.acquire("user:one")
+        assert lease.sandbox is sandbox_two
+        assert attempted == [sandbox_one, sandbox_two]
+        assert connect_calls == [
+            ("persisted-id", 300),
+            ("persisted-id", 300),
+        ]
+        assert created == []
+        second.release("user:one")
+    finally:
+        second.shutdown()
+
+
+def test_acquire_marks_binding_lost_when_timeout_renewal_reports_gone(tmp_path):
+    clock = [100.0]
+    sandbox = _FakeSandbox("sandbox-1")
+
+    def gone_timeout(_timeout):
+        raise SandboxNotFoundException("sandbox not found")
+
+    sandbox.set_timeout = gone_timeout
+    manager = _make_manager(tmp_path / "sandbox.db", sandbox, clock)
+    try:
+        with pytest.raises(SandboxBindingLostError):
+            manager.acquire("user:one")
+
+        row = manager._load("user:one")
+        assert row["sandbox_id"] == "sandbox-1"
+        assert row["state"] == "LOST"
     finally:
         manager.shutdown()
 
@@ -971,7 +1265,7 @@ def test_startup_scan_skips_in_flight_sandbox(tmp_path):
         manager.shutdown()
 
 
-def test_startup_scan_marks_missing_sandbox(tmp_path):
+def test_startup_scan_marks_lost_sandbox(tmp_path):
     db_path = tmp_path / "sandbox.db"
     clock = [100.0]
     sandbox = _FakeSandbox("persisted-id")
@@ -984,7 +1278,7 @@ def test_startup_scan_marks_missing_sandbox(tmp_path):
         first.shutdown()
 
     def connect(sandbox_id, **kwargs):
-        raise RuntimeError("sandbox was not found")
+        raise SandboxNotFoundException("sandbox was not found")
 
     manager = UserSandboxManager(
         db_path=str(db_path),
@@ -1011,7 +1305,7 @@ def test_startup_scan_marks_missing_sandbox(tmp_path):
                 """,
                 ("user:one",),
             ).fetchone()
-        assert row == ("", "MISSING", 2)
+        assert row == ("persisted-id", "LOST", 2)
     finally:
         manager.shutdown()
 
