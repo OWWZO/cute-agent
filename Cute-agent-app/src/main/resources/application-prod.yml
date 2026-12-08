@@ -129,14 +129,14 @@ autobots.autoagent.web_search.mode: auto  # auto|gpt|grok|exa|anysearch|firecraw
 # 可选；不配则用当前 Agent 的 MySQL 模型配置（模型名含 grok 或 base_url 含 x.ai 时启用）
 autobots.autoagent.web_search.grok_api_key: ""
 autobots.autoagent.web_search.grok_base_url:
-autobots.autoagent.web_search.grok_model: grok-4.5
+autobots.autoagent.web_search.grok_model: group/hy
 autobots.autoagent.web_search.grok_interface_url: /chat/completions
 
   # OpenAI Responses API 原生 web search；mode=gpt 强制使用，mode=auto 时排在 Grok 后
   # 凭证已清除；启用该提供方时直接在此处填写
 autobots.autoagent.web_search.gpt_api_key: ""
 autobots.autoagent.web_search.gpt_base_url:
-autobots.autoagent.web_search.gpt_model: grok-4.5
+autobots.autoagent.web_search.gpt_model: group/hy
 autobots.autoagent.web_search.gpt_interface_url: /chat/completions
 
 # Exa：与 cute-tool EXA_* 对齐；mode=exa 或 auto 且配置了 key 时启用
