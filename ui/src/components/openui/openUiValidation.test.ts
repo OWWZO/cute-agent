@@ -215,3 +215,54 @@ describe('diagnoseProgram', () => {
     expect(diagnosis.hasRoot).toBe(false);
   });
 });
+
+/**
+ * 真实会话回归：数据形态（运行时才求值的系列、稀疏行）和游离语句
+ * 都不影响当前这棵树渲染，不能把它们判成致命错误。
+ */
+describe('renderable tolerance', () => {
+  it('accepts chart series whose values are runtime expressions', () => {
+    const program = `$days = 3
+lodging = @Round(650 * 0.45 * $days)
+root = Chart("donut", [{"项目": "住宿", "金额": lodging}], "项目", ["金额"], "number")`;
+
+    expect(isRenderableProgram(program)).toBe(true);
+  });
+
+  it('accepts an inferred series whose values are runtime expressions', () => {
+    const program = `$value = @Round(1.5)
+root = Chart("bar", [{"月": "1月", "值": $value}], "月")`;
+
+    expect(isRenderableProgram(program)).toBe(true);
+  });
+
+  it('accepts sparse chart rows and reports the gap as a warning', () => {
+    const program = `root = Chart("line", [{"月": "1月", "值": 12}, {"月": "2月"}], "月", ["值"])`;
+    const diagnosis = diagnoseProgram(program);
+
+    expect(diagnosis.renderable).toBe(true);
+    expect(diagnosis.errors).toHaveLength(0);
+    expect(
+      diagnosis.warnings.some((warning) => warning.code === 'chart-series-missing')
+    ).toBe(true);
+  });
+
+  it('accepts a program with an unreferenced statement', () => {
+    const program = `root = Col([head])
+head = Title("Q3")
+spare = Title("unused")`;
+    const diagnosis = diagnoseProgram(program);
+
+    expect(diagnosis.renderable).toBe(true);
+    expect(diagnosis.orphaned).toContain('spare');
+    expect(
+      diagnosis.warnings.some((warning) => warning.code === 'statement-orphaned')
+    ).toBe(true);
+  });
+
+  it('still rejects a chart whose literal series is not numeric', () => {
+    const program = `root = Chart("line", [{"年": 2016, "出生率": "-"}, {"年": 2017, "出生率": "待发布"}], "年", ["出生率"])`;
+
+    expect(isRenderableProgram(program)).toBe(false);
+  });
+});

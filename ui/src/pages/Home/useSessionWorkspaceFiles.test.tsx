@@ -1,0 +1,295 @@
+import React, { act } from "react";
+import { createRoot } from "react-dom/client";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import { useSessionWorkspaceFiles } from "./useSessionWorkspaceFiles";
+
+const getSessionFiles = vi.hoisted(() => vi.fn());
+
+vi.mock("@/services/agentConversation", () => ({
+  conversationHistoryApi: {
+    getSessionFiles,
+  },
+}));
+
+class FakeText {
+  readonly nodeType = 3;
+  readonly nodeName = "#text";
+  readonly childNodes: FakeNode[] = [];
+  parentNode: FakeNode | null = null;
+
+  constructor(public data: string) {}
+
+  get textContent(): string {
+    return this.data;
+  }
+
+  set textContent(value: string) {
+    this.data = value;
+  }
+}
+
+class FakeElement {
+  readonly nodeType = 1;
+  readonly tagName: string;
+  readonly namespaceURI = "http://www.w3.org/1999/xhtml";
+  readonly childNodes: FakeNode[] = [];
+  readonly style = {};
+  readonly attributes: Record<string, string> = {};
+  readonly ownerDocument = globalThis.document;
+  parentNode: FakeNode | null = null;
+  firstChild: FakeNode | null = null;
+
+  constructor(readonly nodeName: string) {
+    this.tagName = nodeName.toUpperCase();
+  }
+
+  appendChild(child: FakeNode): FakeNode {
+    this.childNodes.push(child);
+    child.parentNode = this;
+    this.firstChild = this.childNodes[0];
+    return child;
+  }
+
+  insertBefore(child: FakeNode, ref: FakeNode | null): FakeNode {
+    const index = ref ? this.childNodes.indexOf(ref) : -1;
+    if (index < 0) this.childNodes.push(child);
+    else this.childNodes.splice(index, 0, child);
+    child.parentNode = this;
+    this.firstChild = this.childNodes[0];
+    return child;
+  }
+
+  removeChild(child: FakeNode): FakeNode {
+    const index = this.childNodes.indexOf(child);
+    if (index >= 0) this.childNodes.splice(index, 1);
+    child.parentNode = null;
+    this.firstChild = this.childNodes[0] || null;
+    return child;
+  }
+
+  setAttribute(key: string, value: string): void {
+    this.attributes[key] = value;
+  }
+
+  addEventListener(): void {}
+  removeEventListener(): void {}
+
+  get textContent(): string {
+    return this.childNodes.map((child) => child.textContent).join("");
+  }
+
+  set textContent(value: string) {
+    this.childNodes.length = 0;
+    this.firstChild = null;
+    if (value !== "") this.appendChild(new FakeText(value));
+  }
+}
+
+type FakeNode = FakeElement | FakeText;
+
+type FakeDocument = {
+  nodeType: number;
+  nodeName: string;
+  documentElement: FakeElement;
+  body: FakeElement;
+  defaultView: unknown;
+  HTMLIFrameElement: unknown;
+  activeElement: unknown;
+  createElement(name: string): FakeElement;
+  createTextNode(text: string): FakeText;
+  createComment(text: string): FakeText;
+  addEventListener(): void;
+  removeEventListener(): void;
+  querySelectorAll(): unknown[];
+};
+
+function installDom(): void {
+  const fakeWindow = {
+    document: null as unknown as FakeDocument,
+    addEventListener() {},
+    removeEventListener() {},
+    navigator: { userAgent: "node" },
+    location: { protocol: "http:" },
+    HTMLIFrameElement: class {},
+    setTimeout: (callback: () => void, delay?: number) =>
+      globalThis.setTimeout(callback, delay),
+    clearTimeout: (timer?: number) => globalThis.clearTimeout(timer),
+  };
+  const fakeDocument: FakeDocument = {
+    nodeType: 9,
+    nodeName: "#document",
+    documentElement: new FakeElement("html"),
+    body: new FakeElement("body"),
+    defaultView: fakeWindow,
+    HTMLIFrameElement: class {},
+    activeElement: null,
+    createElement: (name) => new FakeElement(name),
+    createTextNode: (text) => new FakeText(text),
+    createComment: (text) => new FakeText(text),
+    addEventListener() {},
+    removeEventListener() {},
+    querySelectorAll: () => [],
+  };
+  fakeWindow.document = fakeDocument;
+
+  Object.defineProperty(globalThis, "IS_REACT_ACT_ENVIRONMENT", {
+    value: true,
+    configurable: true,
+  });
+  Object.defineProperty(globalThis, "document", {
+    value: fakeDocument,
+    configurable: true,
+  });
+  Object.defineProperty(globalThis, "window", {
+    value: fakeWindow,
+    configurable: true,
+  });
+  Object.defineProperty(globalThis, "navigator", {
+    value: fakeWindow.navigator,
+    configurable: true,
+  });
+  Object.defineProperty(globalThis, "HTMLElement", {
+    value: FakeElement,
+    configurable: true,
+  });
+  Object.defineProperty(globalThis, "Element", {
+    value: FakeElement,
+    configurable: true,
+  });
+  Object.defineProperty(globalThis, "Node", {
+    value: FakeElement,
+    configurable: true,
+  });
+  Object.defineProperty(globalThis, "MutationObserver", {
+    value: class {
+      observe() {}
+      disconnect() {}
+    },
+    configurable: true,
+  });
+  Object.defineProperty(globalThis, "requestAnimationFrame", {
+    value: (callback: () => void) => setTimeout(callback, 0),
+    configurable: true,
+  });
+  Object.defineProperty(globalThis, "cancelAnimationFrame", {
+    value: clearTimeout,
+    configurable: true,
+  });
+}
+
+function renderHook<T>(useHook: () => T) {
+  const result = { current: undefined as T };
+  const container = document.createElement("div");
+  const root = createRoot(container as unknown as Element);
+
+  function Probe() {
+    result.current = useHook();
+    return null;
+  }
+
+  return {
+    result,
+    async render() {
+      await act(async () => {
+        root.render(React.createElement(Probe));
+      });
+    },
+    async unmount() {
+      await act(async () => root.unmount());
+    },
+  };
+}
+
+const reportArtifact = {
+  displayName: "report.md",
+  relativePath: "report.md",
+  previewUrl: "https://example.com/report.md",
+  downloadUrl: "https://example.com/report.md",
+  artifactType: "md",
+  fileSize: 12,
+};
+
+const liveFile: CHAT.TFile = {
+  name: "live.md",
+  url: "https://example.com/live.md",
+  type: "md",
+  size: 8,
+};
+
+describe("useSessionWorkspaceFiles", () => {
+  beforeEach(() => {
+    installDom();
+    vi.clearAllMocks();
+    getSessionFiles.mockResolvedValue([reportArtifact]);
+  });
+
+  it("只暴露当前会话的可见文件，并在无内容时跳过 ensure", async () => {
+    const props = {
+      currentSessionId: "session-a",
+      hasContent: true,
+    };
+    const root = renderHook(() => useSessionWorkspaceFiles(props));
+    await root.render();
+
+    const stableLoad = root.result.current.loadSessionWorkspaceFiles;
+    await act(async () => {
+      await root.result.current.loadSessionWorkspaceFiles("session-a");
+    });
+
+    expect(
+      root.result.current.visibleSessionWorkspaceFiles.map((file) => file.name)
+    ).toEqual(["report.md"]);
+
+    props.currentSessionId = "session-b";
+    props.hasContent = false;
+    await root.render();
+
+    expect(root.result.current.loadSessionWorkspaceFiles).toBe(stableLoad);
+    expect(root.result.current.visibleSessionWorkspaceFiles).toEqual([]);
+    await act(async () => {
+      await expect(
+        root.result.current.ensureCurrentSessionWorkspaceFiles()
+      ).resolves.toEqual([]);
+    });
+    expect(getSessionFiles).toHaveBeenCalledTimes(1);
+
+    await root.unmount();
+  });
+
+  it("实时事件先合并到当前会话，再触发 250ms 强制对账", async () => {
+    const root = renderHook(() =>
+      useSessionWorkspaceFiles({
+        currentSessionId: "session-a",
+        hasContent: true,
+      })
+    );
+    await root.render();
+
+    await act(async () => {
+      await root.result.current.loadSessionWorkspaceFiles("session-a");
+    });
+    await act(async () => {
+      root.result.current.applyLiveWorkspaceFiles("session-a", [liveFile]);
+    });
+
+    expect(
+      root.result.current.visibleSessionWorkspaceFiles
+        .map((file) => file.name)
+        .sort()
+    ).toEqual(["live.md", "report.md"]);
+
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 300));
+    });
+
+    expect(getSessionFiles).toHaveBeenCalledTimes(2);
+    expect(
+      root.result.current.visibleSessionWorkspaceFiles
+        .map((file) => file.name)
+        .sort()
+    ).toEqual(["live.md", "report.md"]);
+
+    await root.unmount();
+  });
+});

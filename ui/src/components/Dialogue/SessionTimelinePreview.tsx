@@ -1,10 +1,8 @@
 import { memo, useCallback, useEffect, useState } from "react";
 import { RefreshCw } from "lucide-react";
 
-import { useSessionTimelineView } from "@/hooks/useSessionTimelineView";
-import Dialogue from "@/components/Dialogue";
 import type { OpenToolPreviewHandler } from "@/components/Dialogue/tools/toolPreviewSource";
-import SessionComposer, { type SessionSubmission } from "./SessionComposer";
+import SessionComposer from "./SessionComposer";
 import { cn } from "@/lib/utils";
 import {
   createScrollSnapshot,
@@ -14,6 +12,8 @@ import {
   readWorkspaceTabScroll,
   writeWorkspaceTabScroll,
 } from "@/components/ActionView/workspaceTabScrollCache";
+import { useConversationProjection } from "@/conversation/data/useConversationProjection";
+import { SessionPane } from "@/conversation/SessionPane";
 
 type Props = {
   sessionId: string;
@@ -22,6 +22,7 @@ type Props = {
   scrollRestoreKey?: string;
   scrollScope?: string;
   onSubmitted?: () => void;
+  onOpenTask?: (task: CHAT.Task, chat: CHAT.ChatItem) => void;
   onOpenAgent?: (task: CHAT.Task, chat: CHAT.ChatItem) => void;
   onOpenToolDiff?: OpenToolPreviewHandler;
   onOpenWorkspaceFiles?: () => void;
@@ -34,34 +35,22 @@ export const SessionTimelinePreview = memo(function SessionTimelinePreview({
   scrollRestoreKey,
   scrollScope,
   onSubmitted,
+  onOpenTask,
   onOpenAgent,
   onOpenToolDiff,
   onOpenWorkspaceFiles,
 }: Props) {
-  const timeline = useSessionTimelineView(sessionId, Boolean(sessionId));
-  const reloadTimeline = timeline.reload;
-  const observeRun = timeline.observeRun;
+  const projection = useConversationProjection(sessionId, Boolean(sessionId));
   const [initialScrollSnapshot] = useState(() =>
     readWorkspaceTabScroll(scrollScope, scrollRestoreKey)
   );
-  const setPendingRun = timeline.setPendingRun;
+  const turnCount = projection.turns.length;
 
-  const turns = timeline.turns;
-
-  const handleSubmitted = useCallback((submitted: SessionSubmission) => {
-    if (submitted.kind === "guidance") {
-      setPendingRun(null);
-      reloadTimeline(submitted.activeRequestId);
-      if (submitted.activeRequestId) {
-        observeRun(submitted.activeRequestId);
-      }
-      onSubmitted?.();
-      return;
-    }
-    setPendingRun(submitted);
-    reloadTimeline(submitted.requestId);
+  const reloadProjection = projection.reload;
+  const handleSubmitted = useCallback(() => {
+    reloadProjection();
     onSubmitted?.();
-  }, [observeRun, onSubmitted, reloadTimeline]);
+  }, [onSubmitted, reloadProjection]);
 
   const rememberScroll = useCallback(() => {
     if (!scrollRestoreKey) {
@@ -76,14 +65,14 @@ export const SessionTimelinePreview = memo(function SessionTimelinePreview({
     writeWorkspaceTabScroll(
       scrollScope,
       scrollRestoreKey,
-      createScrollSnapshot(node, turns.length, {}, { includeProcessState: false })
+      createScrollSnapshot(node, turnCount, {}, { includeProcessState: false })
     );
-  }, [scrollRestoreKey, scrollScope, turns.length]);
+  }, [scrollRestoreKey, scrollScope, turnCount]);
 
   useEffect(() => () => rememberScroll(), [rememberScroll]);
 
   useEffect(() => {
-    if (!scrollRestoreKey || !initialScrollSnapshot || !turns.length) {
+    if (!scrollRestoreKey || !initialScrollSnapshot || !turnCount) {
       return;
     }
     const node = document.querySelector<HTMLElement>(
@@ -95,13 +84,15 @@ export const SessionTimelinePreview = memo(function SessionTimelinePreview({
     node.scrollTop = initialScrollSnapshot.atBottom
       ? node.scrollHeight
       : resolveRestoreScrollTop(node, initialScrollSnapshot);
-  }, [initialScrollSnapshot, turns.length, scrollRestoreKey]);
+  }, [initialScrollSnapshot, turnCount, scrollRestoreKey]);
 
   const statusLabel = sessionStatus
     ? String(sessionStatus).toLowerCase()
-    : timeline.history?.status
-      ? String(timeline.history.status).toLowerCase()
-      : "";
+    : projection.streaming
+      ? "running"
+      : projection.state?.status
+        ? String(projection.state.status).toLowerCase()
+        : "";
 
   return (
     <div className="kimi-detail-panel">
@@ -109,7 +100,7 @@ export const SessionTimelinePreview = memo(function SessionTimelinePreview({
         <div className="min-w-0 flex-1">
           <div className="text-ui-sm text-[var(--color-text-faint)]">会话轨迹</div>
           <div className="truncate text-ui-base font-medium text-[var(--color-text)]">
-            {sessionTitle || timeline.history?.title || "主会话"}
+            {sessionTitle || "主会话"}
           </div>
           <div className="mt-1 flex min-w-0 flex-wrap items-center gap-2 text-ui-sm text-[var(--color-text-muted)]">
             {statusLabel ? (
@@ -130,9 +121,14 @@ export const SessionTimelinePreview = memo(function SessionTimelinePreview({
           className="flex size-7 items-center justify-center rounded-full text-[var(--color-text-muted)] transition-colors hover:bg-[var(--color-surface-sunken)] hover:text-[var(--color-text)]"
           aria-label="刷新会话轨迹"
           title="刷新会话轨迹"
-          onClick={() => timeline.reload()}
+          onClick={() => projection.reload()}
         >
-          <RefreshCw className={cn("size-4", timeline.loading && "animate-spin")} />
+          <RefreshCw
+            className={cn(
+              "size-4",
+              projection.connection === "connecting" && "animate-spin"
+            )}
+          />
         </button>
       </div>
 
@@ -145,47 +141,20 @@ export const SessionTimelinePreview = memo(function SessionTimelinePreview({
         onScroll={rememberScroll}
         className="kimi-detail-panel-body px-3 py-2"
       >
-        {timeline.error ? (
-          <div className="kimi-detail-panel-empty">会话轨迹读取失败：{timeline.error}</div>
-        ) : null}
-
-        {!timeline.ready ? (
-          <div className="kimi-detail-panel-empty">正在加载会话轨迹…</div>
-        ) : null}
-
-        {timeline.history?.hasMore && timeline.history?.nextCursor ? (
-          <button
-            type="button"
-            className="self-center rounded-full px-3 py-1.5 text-ui-xs text-[var(--color-text-subtle)] transition-colors hover:bg-[var(--color-surface-sunken)] hover:text-[var(--color-text)]"
-            onClick={() => void timeline.loadMore?.()}
-            disabled={timeline.loadingMore}
-          >
-            {timeline.loadingMore ? "加载中..." : "加载更早记录"}
-          </button>
-        ) : null}
-
-        {turns.map((turn) => (
-          <Dialogue
-            key={turn.key}
-            chat={turn.chat}
-            isClusterMode={false}
-            onOpenAgent={onOpenAgent}
-            onOpenToolDiff={onOpenToolDiff}
-            onOpenWorkspaceFiles={onOpenWorkspaceFiles}
-            onRequestReplay={timeline.loadRun}
-            replayLoading={timeline.loading || timeline.loadingMore}
-          />
-        ))}
-
-        {timeline.ready && !turns.length && !timeline.error ? (
-          <div className="kimi-detail-panel-empty">这个会话还没有可展示的工作轨迹</div>
-        ) : null}
+        <SessionPane
+          sessionId={sessionId}
+          projection={projection}
+          onOpenTask={onOpenTask}
+          onOpenAgent={onOpenAgent}
+          onOpenToolDiff={onOpenToolDiff}
+          onOpenWorkspaceFiles={onOpenWorkspaceFiles}
+        />
       </div>
 
       <div className="kimi-detail-panel-composer">
         <SessionComposer
           sessionId={sessionId}
-          sessionModel={timeline.history?.model ?? null}
+          sessionModel={null}
           source="session-preview"
           onSubmitted={handleSubmitted}
         />

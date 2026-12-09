@@ -61,6 +61,16 @@ public interface IDialogueRunLedgerDao {
                                                 @Param("limit") int limit);
 
     /**
+     * 读取 {@code (create_time, id)} 游标之前、离游标最近的一页 run。
+     *
+     * <p>按 {@code create_time DESC, id DESC} 返回；调用方负责反转成展示顺序。</p>
+     */
+    List<DialogueRunView> queryBySessionIdBefore(@Param("sessionId") String sessionId,
+                                                 @Param("beforeCreateTime") LocalDateTime beforeCreateTime,
+                                                 @Param("beforeId") Long beforeId,
+                                                 @Param("limit") int limit);
+
+    /**
      * 批量读取每个 session 最早一条非空 query，只填 {@code sessionId/queryText}，
      * 供会话列表恢复标题时避免逐 session 分页扫描。
      */

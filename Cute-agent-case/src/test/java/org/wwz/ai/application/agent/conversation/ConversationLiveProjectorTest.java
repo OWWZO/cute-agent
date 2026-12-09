@@ -1,0 +1,511 @@
+package org.wwz.ai.application.agent.conversation;
+
+import org.junit.Assert;
+import org.junit.Test;
+import org.wwz.ai.application.agent.stream.AgentSessionStreamFrame;
+import org.wwz.ai.domain.agent.conversation.ConversationRow;
+import org.wwz.ai.domain.agent.conversation.ConversationRowKind;
+import org.wwz.ai.domain.agent.conversation.ConversationRowStatus;
+import org.wwz.ai.domain.agent.ledger.model.DialogueRunView;
+import org.wwz.ai.domain.agent.ledger.model.ExecutionLedgerConstants;
+import org.wwz.ai.domain.agent.ledger.timeline.TimelineItemView;
+
+import java.time.LocalDateTime;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+public class ConversationLiveProjectorTest {
+
+    @Test
+    public void firstFrameCreatesTurnHeaderUserInputAndAssistantRow() {
+        Fixture fixture = new Fixture();
+
+        List<ConversationDelta> deltas = fixture.projector.onFrame(
+                frame("req-1", 1, "agent_stream", "hello ", false, "running", "写个文件"));
+
+        Assert.assertEquals(3, deltas.size());
+        Assert.assertEquals(ConversationRowKind.TURN_HEADER, deltas.get(0).getRow().getKind());
+        Assert.assertEquals(ConversationRowKind.USER_INPUT, deltas.get(1).getRow().getKind());
+        Assert.assertEquals(ConversationRowKind.ASSISTANT_TEXT, deltas.get(2).getRow().getKind());
+    }
+
+    @Test
+    public void streamingTextAppendsToTheSameRow() {
+        Fixture fixture = new Fixture();
+        fixture.projector.onFrame(
+                frame("req-1", 1, "agent_stream", "hello ", false, "running", "写个文件"));
+
+        List<ConversationDelta> deltas = fixture.projector.onFrame(
+                frame("req-1", 2, "agent_stream", "world", false, "running", "写个文件"));
+
+        Assert.assertEquals(1, deltas.size());
+        Assert.assertEquals(ConversationDelta.OP_APPEND_TEXT, deltas.get(0).getOp());
+        Assert.assertEquals("hello world",
+                fixture.projection.row("llm:1").getPayload().get("text"));
+    }
+
+    @Test
+    public void finalStreamSnapshotReplacesInsteadOfAppending() {
+        Fixture fixture = new Fixture();
+        fixture.projector.onFrame(
+                frame("req-1", 1, "agent_stream", "LIVE_OK", false, "running", "写个文件"));
+
+        fixture.projector.onFrame(
+                frame("req-1", 2, "agent_stream", "LIVE_OK", false, "success", "写个文件", true));
+
+        Assert.assertEquals("LIVE_OK",
+                fixture.projection.row("llm:1").getPayload().get("text"));
+        Assert.assertEquals("final",
+                fixture.projection.row("llm:1").getPayload().get("phase"));
+        Assert.assertEquals(ConversationRowStatus.COMPLETED,
+                fixture.projection.row("llm:1").getStatus());
+    }
+
+    @Test
+    public void finalStreamSnapshotRemainsCanonicalWhenResultArrives() {
+        Fixture fixture = new Fixture();
+        fixture.projector.onFrame(
+                frame("req-1", 1, "agent_stream", "LIVE_OK", false, "running",
+                        "写个文件", true));
+
+        List<ConversationDelta> deltas = fixture.projector.onFrame(
+                frame("req-1", 2, "result", "LIVE_OK", true, "success", "写个文件"));
+
+        Assert.assertFalse(deltas.stream()
+                .anyMatch(delta -> ConversationDelta.OP_UPSERT_ROW.equals(delta.getOp())
+                        && delta.getRow() != null
+                        && "run:req-1:final".equals(delta.getRow().getRowId())));
+        Assert.assertNotNull(fixture.projection.row("llm:1"));
+        Assert.assertNull(fixture.projection.row("run:req-1:final"));
+        Assert.assertEquals("final",
+                fixture.projection.row("llm:1").getPayload().get("phase"));
+    }
+
+    @Test
+    public void runTerminalCompletesRowsLeftRunning() {
+        Fixture fixture = new Fixture();
+        fixture.projector.onFrame(
+                frame("req-1", 1, "agent_stream", "partial", false, "running", "写个文件"));
+
+        fixture.projector.onFrame(
+                frame("req-1", 2, "result", "done", true, "success", "写个文件"));
+
+        Assert.assertEquals(ConversationRowStatus.COMPLETED,
+                fixture.projection.row("llm:1").getStatus());
+    }
+
+    @Test
+    public void finalAnswerCollapsesDuplicatedStreamedText() {
+        Fixture fixture = new Fixture();
+        fixture.projector.onFrame(
+                frame("req-1", 1, "agent_stream", "hello ", false, "running", "写个文件"));
+        fixture.projector.onFrame(
+                frame("req-1", 2, "agent_stream", "world", false, "running", "写个文件"));
+
+        List<ConversationDelta> deltas = fixture.projector.onFrame(
+                frame("req-1", 3, "result", "hello world", true, "success", "写个文件"));
+
+        Assert.assertTrue(deltas.stream()
+                .anyMatch(delta -> ConversationDelta.OP_REMOVE_ROW.equals(delta.getOp())
+                        && "llm:1".equals(delta.getRowId())));
+        Assert.assertNull(fixture.projection.row("llm:1"));
+        Assert.assertNotNull(fixture.projection.row("run:req-1:final"));
+        Assert.assertEquals(ConversationRowStatus.COMPLETED,
+                fixture.projection.row("turn:req-1:header").getStatus());
+    }
+
+    @Test
+    public void resumeRunSharesTurnWithoutDuplicatingUserInput() {
+        Fixture fixture = new Fixture();
+        fixture.projector.onFrame(
+                frame("req-1", 1, "agent_stream", "a", false, "running", "写个文件"));
+
+        fixture.projector.onFrame(
+                frame("resume_1", 2, "agent_stream", "b", false, "running", ""));
+
+        long headers = fixture.projection.rows().stream()
+                .filter(row -> row.getKind() == ConversationRowKind.TURN_HEADER)
+                .count();
+        long inputs = fixture.projection.rows().stream()
+                .filter(row -> row.getKind() == ConversationRowKind.USER_INPUT)
+                .count();
+        Assert.assertEquals(1, headers);
+        Assert.assertEquals(1, inputs);
+        Assert.assertTrue(fixture.projection.rows().stream()
+                .allMatch(row -> "req-1".equals(row.getTurnId())));
+    }
+
+    @Test
+    public void lateQueryFrameStillFillsMissingUserInput() {
+        Fixture fixture = new Fixture();
+        fixture.projector.onFrame(
+                frame("req-1", 1, "agent_stream", "a", false, "running", ""));
+
+        fixture.projector.onFrame(
+                frame("req-1", 2, "agent_stream", "b", false, "running", "写个文件"));
+
+        Assert.assertEquals("写个文件",
+                fixture.projection.row("turn:req-1").getPayload().get("text"));
+    }
+
+    @Test
+    public void missingQueryFramesFallBackToLedgerPrompt() {
+        SessionProjection projection = SessionProjection.rebuild(
+                "session-1", List.of(), false, ConversationRowStatus.RUNNING, null);
+        ConversationLiveProjector projector = new ConversationLiveProjector(
+                "session-1",
+                projection,
+                runId -> "req-2".equals(runId) ? "从账本回填的提示词" : null
+        );
+
+        projector.onFrame(
+                frame("req-2", 1, "agent_stream", "ok", false, "running", ""));
+        projector.onFrame(
+                frame("req-2", 2, "result", "ok", true, "success", ""));
+
+        List<ConversationRow> inputs = projection.rows().stream()
+                .filter(row -> row.getKind() == ConversationRowKind.USER_INPUT)
+                .toList();
+        Assert.assertEquals(1, inputs.size());
+        Assert.assertEquals("从账本回填的提示词", inputs.get(0).getPayload().get("text"));
+    }
+
+    @Test
+    public void workspaceFileControlFrameIsNotARow() {
+        Fixture fixture = new Fixture();
+        AgentSessionStreamFrame control = AgentSessionStreamFrame.builder()
+                .runId("req-1")
+                .packageType("workspace_file")
+                .build();
+
+        Assert.assertTrue(fixture.projector.onFrame(control).isEmpty());
+    }
+
+    @Test
+    public void sessionScopedRunIdMustNotCreateTurn() {
+        Fixture fixture = new Fixture();
+        AgentSessionStreamFrame frame = AgentSessionStreamFrame.builder()
+                .runId("session-1")
+                .eventSeq(1)
+                .packageType("result")
+                .resultMap(Map.of("eventData", Map.of(
+                        "messageType", "file",
+                        "requestId", "session-1",
+                        "runId", "session-1"
+                )))
+                .build();
+
+        Assert.assertTrue(fixture.projector.onFrame(frame).isEmpty());
+        Assert.assertTrue(fixture.projection.rows().isEmpty());
+    }
+
+    @Test
+    public void wakeControlFrameMarksNextHeaderAsBackgroundWake() {
+        Fixture fixture = new Fixture();
+        AgentSessionStreamFrame wake = AgentSessionStreamFrame.builder()
+                .runId("wake-1")
+                .packageType("run_wake")
+                .resultMap(Map.of("triggerSource", "background_task"))
+                .build();
+
+        Assert.assertTrue(fixture.projector.onFrame(wake).isEmpty());
+
+        fixture.projector.onFrame(frame(
+                "wake-1", 1, "agent_stream", "继续执行", false, "running",
+                "后台任务已完成，正在继续处理"));
+
+        Assert.assertEquals(
+                ExecutionLedgerConstants.RUN_KIND_BACKGROUND_WAKE,
+                fixture.projection.row("turn:wake-1:header").getPayload().get("runKind")
+        );
+    }
+
+    @Test
+    public void liveFrameDoesNotOverwriteColdTurnHeaderOrUserInput() {
+        SessionProjection projection = SessionProjection.rebuild(
+                "session-1",
+                List.of(
+                        row("turn:req-1:header", ConversationRowKind.TURN_HEADER,
+                                "req-1", 1L, Map.of("title", "写个文件")),
+                        row("turn:req-1", ConversationRowKind.USER_INPUT,
+                                "req-1", 2L, Map.of("text", "写个文件"))
+                ),
+                false,
+                ConversationRowStatus.COMPLETED,
+                "req-1");
+        ConversationLiveProjector projector =
+                new ConversationLiveProjector("session-1", projection);
+
+        List<ConversationDelta> deltas = projector.onFrame(
+                frame("req-1", 3, "agent_stream", "hello", false, "running", ""));
+
+        Assert.assertEquals(1, deltas.size());
+        Assert.assertEquals(ConversationRowKind.ASSISTANT_TEXT, deltas.get(0).getRow().getKind());
+        Assert.assertEquals("写个文件",
+                projection.row("turn:req-1:header").getPayload().get("title"));
+        Assert.assertEquals("写个文件",
+                projection.row("turn:req-1").getPayload().get("text"));
+    }
+
+    @Test
+    public void liveResumeAfterColdSnapshotKeepsTheSameTurn() {
+        SessionProjection projection = SessionProjection.rebuild(
+                "session-1",
+                List.of(
+                        row("turn:req-1:header", ConversationRowKind.TURN_HEADER,
+                                "req-1", 1L, Map.of("title", "写个文件")),
+                        row("turn:req-1", ConversationRowKind.USER_INPUT,
+                                "req-1", 2L, Map.of("text", "写个文件")),
+                        row("llm:1", ConversationRowKind.ASSISTANT_TEXT,
+                                "req-1", 3L, Map.of("text", "第一轮完成"))
+                ),
+                false,
+                ConversationRowStatus.COMPLETED,
+                "req-1");
+        ConversationLiveProjector projector =
+                new ConversationLiveProjector("session-1", projection);
+
+        projector.onFrame(frame("resume_1", 4, "agent_stream", "续跑", false, "running", ""));
+
+        long headers = projection.rows().stream()
+                .filter(row -> row.getKind() == ConversationRowKind.TURN_HEADER)
+                .count();
+        long inputs = projection.rows().stream()
+                .filter(row -> row.getKind() == ConversationRowKind.USER_INPUT)
+                .count();
+        Assert.assertEquals(1, headers);
+        Assert.assertEquals(1, inputs);
+        Assert.assertTrue(projection.rows().stream()
+                .allMatch(row -> "req-1".equals(row.getTurnId())));
+    }
+
+    @Test
+    public void liveAndColdAgreeOnAssistantRows() {
+        Fixture fixture = new Fixture();
+        fixture.projector.onFrame(
+                frame("req-1", 1, "agent_stream", "hello ", false, "running", "写个文件"));
+        fixture.projector.onFrame(
+                frame("req-1", 2, "agent_stream", "world", false, "running", "写个文件"));
+        fixture.projector.onFrame(
+                frame("req-1", 3, "result", "hello world", true, "success", "写个文件"));
+
+        DialogueRunView run = DialogueRunView.builder()
+                .id(1L)
+                .requestId("req-1")
+                .sessionId("session-1")
+                .status(ExecutionLedgerConstants.STATUS_SUCCESS)
+                .queryText("写个文件")
+                .startedAt(LocalDateTime.of(2026, 12, 8, 10, 0))
+                .finishedAt(LocalDateTime.of(2026, 12, 8, 10, 1))
+                .build();
+        List<ConversationRow> cold = ConversationRowNormalizer.normalize(
+                ConversationRowMapper.mapRun("req-1", run, List.of(
+                        item("llm:1", "agent_stream", "hello world"),
+                        item("run:req-1:final", "result", "hello world")
+                )));
+
+        List<ConversationRow> liveAssistant = fixture.projection.rows().stream()
+                .filter(row -> row.getKind() == ConversationRowKind.ASSISTANT_TEXT)
+                .toList();
+
+        Assert.assertEquals(1, cold.size());
+        Assert.assertEquals(1, liveAssistant.size());
+        Assert.assertEquals(cold.get(0).getRowId(), liveAssistant.get(0).getRowId());
+        Assert.assertEquals(cold.get(0).getPayload().get("text"),
+                liveAssistant.get(0).getPayload().get("text"));
+    }
+
+    @Test
+    public void streamingToolDeltasKeepOneCardAndMergeIntoCanonicalTool() {
+        Fixture fixture = new Fixture();
+
+        fixture.projector.onFrame(toolFrame(
+                "req-1", 1, "tool_call_delta",
+                Map.of(
+                        "streamToolKey", "stream:abc",
+                        "toolName", "Bash",
+                        "argumentsRaw", "{\"command\":\"l",
+                        "argsStreaming", true
+                ),
+                "running", "写个文件"));
+
+        Assert.assertNotNull(fixture.projection.row("tool:stream:abc"));
+        Assert.assertEquals(1, toolRows(fixture));
+
+        fixture.projector.onFrame(toolFrame(
+                "req-1", 2, "tool_call_delta",
+                Map.of(
+                        "streamToolKey", "stream:abc",
+                        "toolName", "Bash",
+                        "argumentsRaw", "{\"command\":\"ls\"}",
+                        "argsStreaming", true
+                ),
+                "running", "写个文件"));
+
+        Assert.assertEquals(1, toolRows(fixture));
+        Assert.assertEquals("{\"command\":\"ls\"}",
+                fixture.projection.row("tool:stream:abc").getPayload().get("argumentsRaw"));
+
+        fixture.projector.onFrame(toolFrame(
+                "req-1", 3, "tool_call",
+                Map.of(
+                        "toolCallId", "call-1",
+                        "streamToolKey", "stream:abc",
+                        "toolName", "Bash"
+                ),
+                "running", "写个文件"));
+
+        Assert.assertNull(fixture.projection.row("tool:stream:abc"));
+        Assert.assertNotNull(fixture.projection.row("tool:call-1"));
+        Assert.assertEquals(1, toolRows(fixture));
+        Assert.assertEquals("{\"command\":\"ls\"}",
+                fixture.projection.row("tool:call-1").getPayload().get("argumentsRaw"));
+
+        fixture.projector.onFrame(toolFrame(
+                "req-1", 4, "tool_result",
+                Map.of(
+                        "toolCallId", "call-1",
+                        "toolName", "Bash",
+                        "toolResult", "ok"
+                ),
+                "success", "写个文件"));
+
+        Assert.assertEquals(1, toolRows(fixture));
+        Assert.assertEquals(ConversationRowStatus.COMPLETED,
+                fixture.projection.row("tool:call-1").getStatus());
+        Assert.assertEquals("Bash",
+                fixture.projection.row("tool:call-1").getPayload().get("toolName"));
+    }
+
+    private long toolRows(Fixture fixture) {
+        return fixture.projection.rows().stream()
+                .filter(row -> row.getKind() == ConversationRowKind.TOOL_CALL)
+                .count();
+    }
+
+    private AgentSessionStreamFrame toolFrame(String runId,
+                                              long eventSeq,
+                                              String messageType,
+                                              Map<String, Object> stagePayload,
+                                              String status,
+                                              String query) {
+        Map<String, Object> stage = new LinkedHashMap<>(stagePayload);
+        stage.put("messageType", messageType);
+
+        Map<String, Object> printerWrapper = new LinkedHashMap<>();
+        printerWrapper.put("agentType", "main");
+        printerWrapper.put("messageType", messageType);
+        printerWrapper.put("resultMap", stage);
+
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("messageType", messageType);
+        payload.put("resultMap", printerWrapper);
+
+        Map<String, Object> eventData = new LinkedHashMap<>();
+        eventData.put("messageType", "task");
+        eventData.put("resultMap", payload);
+
+        Map<String, Object> resultMap = new LinkedHashMap<>();
+        resultMap.put("eventData", eventData);
+        return AgentSessionStreamFrame.builder()
+                .runId(runId)
+                .eventSeq(eventSeq)
+                .status(status)
+                .finished(false)
+                .query(query)
+                .packageType("result")
+                .resultMap(resultMap)
+                .build();
+    }
+
+    private AgentSessionStreamFrame frame(String runId,
+                                          long eventSeq,
+                                          String messageType,
+                                          String text,
+                                          boolean finished,
+                                          String status,
+                                          String query) {
+        return frame(runId, eventSeq, messageType, text, finished, status, query, false);
+    }
+
+    private AgentSessionStreamFrame frame(String runId,
+                                          long eventSeq,
+                                          String messageType,
+                                          String text,
+                                          boolean finished,
+                                          String status,
+                                          String query,
+                                          boolean finalChunk) {
+        Map<String, Object> task = new LinkedHashMap<>();
+        task.put("messageType", messageType);
+        task.put("requestId", runId);
+        task.put("result", text);
+        if (finalChunk) {
+            task.put("isFinal", true);
+        }
+        if ("agent_stream".equals(messageType)) {
+            task.put("llmInvocationId", "1");
+        }
+        Map<String, Object> eventData = new LinkedHashMap<>();
+        eventData.put("resultMap", task);
+        Map<String, Object> resultMap = new LinkedHashMap<>();
+        resultMap.put("eventData", eventData);
+        return AgentSessionStreamFrame.builder()
+                .runId(runId)
+                .eventSeq(eventSeq)
+                .status(status)
+                .finished(finished)
+                .query(query)
+                .packageType("result")
+                .resultMap(resultMap)
+                .build();
+    }
+
+    private TimelineItemView item(String itemId, String messageType, String text) {
+        Map<String, Object> task = new LinkedHashMap<>();
+        task.put("messageType", messageType);
+        task.put("result", text);
+        Map<String, Object> eventData = new LinkedHashMap<>();
+        eventData.put("resultMap", task);
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("eventData", eventData);
+        return TimelineItemView.builder()
+                .itemId(itemId)
+                .kind("ASSISTANT_MESSAGE")
+                .status("COMPLETED")
+                .orderKey(1L)
+                .delta(text)
+                .payload(payload)
+                .build();
+    }
+
+    private ConversationRow row(String rowId,
+                                ConversationRowKind kind,
+                                String turnId,
+                                long orderKey,
+                                Map<String, Object> payload) {
+        return ConversationRow.builder()
+                .protocolVersion(ConversationRow.PROTOCOL_VERSION)
+                .rowId(rowId)
+                .entityId(rowId)
+                .sessionId("session-1")
+                .runId(turnId)
+                .turnId(turnId)
+                .kind(kind)
+                .status(ConversationRowStatus.COMPLETED)
+                .orderKey(orderKey)
+                .createdAt("2026-12-08T10:00:00Z")
+                .updatedAt("2026-12-08T10:00:00Z")
+                .payload(new LinkedHashMap<>(payload))
+                .build();
+    }
+
+    private static final class Fixture {
+
+        private final SessionProjection projection = SessionProjection.rebuild(
+                "session-1", List.of(), false, ConversationRowStatus.RUNNING, null);
+        private final ConversationLiveProjector projector =
+                new ConversationLiveProjector("session-1", projection);
+    }
+}

@@ -10,7 +10,7 @@ import java.util.Map;
 public class TimelineItemProjectionTest {
 
     @Test
-    public void normalizeUiEventDoesNotSelfReferenceWhenResultMapMissing() {
+    public void normalizeUiEventWritesFlatFieldsWithoutCreatingResultMap() {
         Map<String, Object> event = new LinkedHashMap<>();
         event.put("messageType", "tool_call");
         event.put("toolCallId", "call-1");
@@ -18,27 +18,26 @@ public class TimelineItemProjectionTest {
         Map<String, Object> normalized =
                 TimelineItemProjection.normalizeUiEvent("req-1", "session-1", event);
 
-        Assert.assertFalse("resultMap 不能指回事件自身",
-                normalized.get("resultMap") == normalized);
+        Assert.assertFalse("不能再创建 resultMap 信封", normalized.containsKey("resultMap"));
         Assert.assertFalse("不得改到调用方原始事件", event.containsKey("resultMap"));
         Assert.assertEquals("call-1", normalized.get("toolCallId"));
+        Assert.assertEquals("req-1", normalized.get("requestId"));
     }
 
     @Test
-    public void normalizeUiEventCopiesImmutableResultMapBeforeWriting() {
+    public void normalizeUiEventReadsNestedResultMapButWritesFlatFields() {
         Map<String, Object> event = new LinkedHashMap<>();
         event.put("resultMap", Map.of("messageType", "tool_call", "toolCallId", "call-2"));
 
         Map<String, Object> normalized =
                 TimelineItemProjection.normalizeUiEvent("req-1", "session-1", event);
-        @SuppressWarnings("unchecked")
-        Map<String, Object> normalizedTask =
-                (Map<String, Object>) normalized.get("resultMap");
 
-        Assert.assertEquals("call-2", normalizedTask.get("toolCallId"));
-        Assert.assertEquals("req-1", normalizedTask.get("requestId"));
+        Assert.assertEquals("call-2", normalized.get("toolCallId"));
+        Assert.assertEquals("req-1", normalized.get("requestId"));
         Assert.assertFalse("原始不可变 resultMap 不能被写入",
                 ((Map<?, ?>) event.get("resultMap")).containsKey("requestId"));
+        Assert.assertSame("旧 resultMap 只读，不能在副本里替换掉",
+                event.get("resultMap"), normalized.get("resultMap"));
     }
 
     @Test
@@ -60,6 +59,122 @@ public class TimelineItemProjectionTest {
         Assert.assertEquals("item.delta", item.getEventType());
         Assert.assertEquals("snapshot", item.getContentMode());
         Assert.assertEquals("你好", item.getDelta());
+    }
+
+    @Test
+    public void projectEventKeepsFlatEventDataFlat() {
+        Map<String, Object> event = new LinkedHashMap<>();
+        event.put("messageType", "tool_call");
+        event.put("messageId", "msg-tool");
+        event.put("toolCallId", "call-1");
+        event.put("toolName", "Read");
+
+        TimelineItemView item = TimelineItemProjection.projectEvent(
+                "req-1",
+                "session-1",
+                12,
+                event,
+                "running",
+                false
+        );
+
+        @SuppressWarnings("unchecked")
+        Map<String, Object> payloadEvent =
+                (Map<String, Object>) item.getPayload().get("eventData");
+        Assert.assertFalse("新事件不能再被包回 resultMap",
+                payloadEvent.containsKey("resultMap"));
+        Assert.assertEquals("tool:call-1", item.getItemId());
+        Assert.assertEquals("Read", payloadEvent.get("toolName"));
+        Assert.assertEquals("req-1", payloadEvent.get("requestId"));
+    }
+
+    @Test
+    public void payloadRequestIdMustNotHijackRunOwnership() {
+        // 文件事件把 fileScopeId（根会话 ID）写进 requestId/runId；它不是 run 身份。
+        Map<String, Object> event = new LinkedHashMap<>();
+        event.put("messageType", "file");
+        event.put("messageId", "msg-file");
+        event.put("toolCallId", "call-1");
+        event.put("requestId", "session-1");
+        event.put("runId", "session-1");
+
+        TimelineItemView item = TimelineItemProjection.projectEvent(
+                "req-1",
+                "session-1",
+                30,
+                event,
+                "running",
+                false
+        );
+
+        Assert.assertEquals("展示行必须归属当前 run", "req-1", item.getRunId());
+        @SuppressWarnings("unchecked")
+        Map<String, Object> payloadEvent =
+                (Map<String, Object>) item.getPayload().get("eventData");
+        Assert.assertEquals("req-1", payloadEvent.get("runId"));
+        Assert.assertEquals("来源请求语义保留在 requestId",
+                "session-1", payloadEvent.get("requestId"));
+    }
+
+    @Test
+    public void finalAgentStreamSnapshotOwnsFinalPhase() {
+        TimelineItemView item = TimelineItemProjection.projectEvent(
+                "req-1",
+                "session-1",
+                10,
+                event("agent_stream", Map.of(
+                        "messageId", "msg-final",
+                        "llmInvocationId", 42,
+                        "result", "最终答复",
+                        "isFinal", true,
+                        "moreRounds", false
+                )),
+                "running",
+                false
+        );
+
+        Assert.assertEquals(TimelineItemPhase.FINAL.name(), item.getPhase());
+        Assert.assertEquals("llm:42", item.getItemId());
+    }
+
+    @Test
+    public void intermediateAgentStreamSnapshotStaysIntermediate() {
+        TimelineItemView item = TimelineItemProjection.projectEvent(
+                "req-1",
+                "session-1",
+                11,
+                event("agent_stream", Map.of(
+                        "messageId", "msg-middle",
+                        "llmInvocationId", 43,
+                        "result", "我先查一下目录",
+                        "isFinal", true,
+                        "moreRounds", true
+                )),
+                "running",
+                false
+        );
+
+        Assert.assertEquals(TimelineItemPhase.INTERMEDIATE.name(), item.getPhase());
+    }
+
+    @Test
+    public void directoryFinalRowCarriesSelfDescribingMessageType() {
+        TimelineItem directory = TimelineItem.builder()
+                .sessionId("session-1")
+                .runId("req-1")
+                .itemId("run:req-1:final")
+                .kind(TimelineItemKind.ASSISTANT_MESSAGE.name())
+                .phase(TimelineItemPhase.FINAL.name())
+                .status(TimelineItemStatus.CANCELLED.name())
+                .sourceType("RUN")
+                .orderKey(9L)
+                .build();
+
+        TimelineItemView view = TimelineItemProjection.fromDirectory(directory);
+
+        Assert.assertEquals("result", view.getPayload().get("messageType"));
+        Assert.assertEquals("FINAL", view.getPayload().get("phase"));
+        Assert.assertEquals("CANCELLED", view.getPayload().get("status"));
     }
 
     @Test
@@ -93,6 +208,32 @@ public class TimelineItemProjectionTest {
         Assert.assertEquals(running.getItemId(), completed.getItemId());
         Assert.assertEquals(TimelineItemStatus.RUNNING.name(), running.getStatus());
         Assert.assertEquals(TimelineItemStatus.COMPLETED.name(), completed.getStatus());
+    }
+
+    @Test
+    public void shouldReadToolIdentityFromNestedToolResultEnvelope() {
+        Map<String, Object> view = new LinkedHashMap<>();
+        view.put("toolCallId", "call-9");
+        view.put("toolName", "WebSearch");
+        view.put("toolParam", Map.of("query", "腾讯混元"));
+        view.put("toolResult", "ok");
+        Map<String, Object> envelope = new LinkedHashMap<>();
+        envelope.put("messageType", "tool_result");
+        envelope.put("toolResult", view);
+        Map<String, Object> eventData = new LinkedHashMap<>();
+        eventData.put("resultMap", envelope);
+
+        TimelineItemView item = TimelineItemProjection.projectEvent(
+                "req-1",
+                "session-1",
+                20,
+                eventData,
+                "running",
+                false
+        );
+
+        Assert.assertEquals("tool:call-9", item.getItemId());
+        Assert.assertEquals(TimelineItemStatus.COMPLETED.name(), item.getStatus());
     }
 
     @Test
@@ -180,6 +321,24 @@ public class TimelineItemProjectionTest {
         Assert.assertEquals(88, artifact.getPayload().get("artifactId"));
         Assert.assertNotEquals("tool:call-1", artifact.getItemId());
         Assert.assertNotEquals("tool:call-1", hitl.getItemId());
+    }
+
+    @Test
+    public void hitlItemIdUsesBusinessIdSoLiveAndReplayAgree() {
+        TimelineItemView hitl = TimelineItemProjection.projectEvent(
+                "req-1",
+                "session-1",
+                16,
+                event("ask_user_question", Map.of(
+                        "messageId", "msg-hitl",
+                        "toolCallId", "call-live",
+                        "questionId", "uq_stable"
+                )),
+                "waiting",
+                false
+        );
+
+        Assert.assertEquals("hitl:uq_stable", hitl.getItemId());
     }
 
     @Test
@@ -286,6 +445,27 @@ public class TimelineItemProjectionTest {
     }
 
     @Test
+    public void subAgentRunOwnResultMustStayRunTerminal() {
+        TimelineItemView item = TimelineItemProjection.projectEvent(
+                "sub:child:run-1",
+                "sub_child",
+                16,
+                event("result", Map.of(
+                        "requestId", "sub:child:run-1",
+                        "messageId", "msg-child-final",
+                        "parentToolUseId", "call-parent",
+                        "status", "success"
+                )),
+                "success",
+                true
+        );
+
+        Assert.assertEquals("run:sub:child:run-1:final", item.getItemId());
+        Assert.assertEquals("run.completed", item.getEventType());
+        Assert.assertEquals(TimelineItemPhase.FINAL.name(), item.getPhase());
+    }
+
+    @Test
     public void failedDirectoryStatusMustNotBeMaskedByCompletedEvent() {
         TimelineItemView event = TimelineItemProjection.projectEvent(
                 "req-1",
@@ -313,6 +493,38 @@ public class TimelineItemProjectionTest {
                 List.of(event), List.of(directory));
 
         Assert.assertEquals(TimelineItemStatus.FAILED.name(), merged.get(0).getStatus());
+    }
+
+    @Test
+    public void legacyDirectoryPhaseMustNotDowngradeFinalAnswer() {
+        TimelineItemView event = TimelineItemProjection.projectEvent(
+                "req-1",
+                "session-1",
+                21,
+                event("agent_stream", Map.of(
+                        "messageId", "msg-final",
+                        "llmInvocationId", 42,
+                        "result", "最终答复",
+                        "isFinal", true,
+                        "moreRounds", false
+                )),
+                "success",
+                true
+        );
+        TimelineItem directory = TimelineItem.builder()
+                .sessionId("session-1")
+                .runId("req-1")
+                .itemId("llm:42")
+                .kind(TimelineItemKind.ASSISTANT_MESSAGE.name())
+                .phase(TimelineItemPhase.INTERMEDIATE.name())
+                .status(TimelineItemStatus.COMPLETED.name())
+                .orderKey(7L)
+                .build();
+
+        List<TimelineItemView> merged = TimelineItemProjection.mergeDirectory(
+                List.of(event), List.of(directory));
+
+        Assert.assertEquals(TimelineItemPhase.FINAL.name(), merged.get(0).getPhase());
     }
 
     @Test
@@ -680,6 +892,87 @@ public class TimelineItemProjectionTest {
         Assert.assertEquals("run:7", TimelineItemProjection.eventId(null, 7, null));
         Assert.assertEquals("run:0:heartbeat",
                 TimelineItemProjection.eventId(null, 0, "heartbeat"));
+    }
+
+    @Test
+    public void threeLayerToolEnvelopeKeepsRunningToolIdentity() {
+        Map<String, Object> eventData = realtimeToolEnvelope("tool_call", Map.of(
+                "toolCallId", "call-3",
+                "toolName", "Bash",
+                "argumentsText", "{\"command\":\"ls\"}",
+                "status", "running"
+        ));
+
+        TimelineItemView item = TimelineItemProjection.projectEvent(
+                "req-1", "session-1", 30, eventData, "running", false);
+
+        Assert.assertEquals("tool:call-3", item.getItemId());
+        Assert.assertEquals(TimelineItemStatus.RUNNING.name(), item.getStatus());
+    }
+
+    @Test
+    public void toolCallDeltaWithoutIdUsesStableStreamRowId() {
+        Map<String, Object> eventData = realtimeToolEnvelope("tool_call_delta", Map.of(
+                "streamToolKey", "stream:abc",
+                "toolName", "Bash",
+                "argumentsRaw", "{\"command\":\"l",
+                "argsStreaming", true
+        ));
+
+        TimelineItemView item = TimelineItemProjection.projectEvent(
+                "req-1", "session-1", 31, eventData, "running", false);
+
+        Assert.assertEquals("tool:stream:abc", item.getItemId());
+        Assert.assertEquals(TimelineItemStatus.RUNNING.name(), item.getStatus());
+    }
+
+    @Test
+    public void finalReasoningSegmentCompletesWhileRunStillRunning() {
+        TimelineItemView item = TimelineItemProjection.projectEvent(
+                "req-1", "session-1", 32,
+                event("llm_reasoning", Map.of(
+                        "messageId", "reasoning-1",
+                        "reasoningContent", "已经想清楚了",
+                        "isFinal", true
+                )),
+                "running",
+                false);
+
+        Assert.assertEquals(TimelineItemStatus.COMPLETED.name(), item.getStatus());
+    }
+
+    @Test
+    public void nonFinalReasoningSegmentStaysRunning() {
+        TimelineItemView item = TimelineItemProjection.projectEvent(
+                "req-1", "session-1", 33,
+                event("llm_reasoning", Map.of(
+                        "messageId", "reasoning-1",
+                        "reasoningContent", "还在思考"
+                )),
+                "running",
+                false);
+
+        Assert.assertEquals(TimelineItemStatus.RUNNING.name(), item.getStatus());
+    }
+
+    private Map<String, Object> realtimeToolEnvelope(String messageType,
+                                                     Map<String, Object> stagePayload) {
+        Map<String, Object> stage = new LinkedHashMap<>(stagePayload);
+        stage.put("messageType", messageType);
+
+        Map<String, Object> printerWrapper = new LinkedHashMap<>();
+        printerWrapper.put("agentType", "main");
+        printerWrapper.put("messageType", messageType);
+        printerWrapper.put("resultMap", stage);
+
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("messageType", messageType);
+        payload.put("resultMap", printerWrapper);
+
+        Map<String, Object> eventData = new LinkedHashMap<>();
+        eventData.put("messageType", "task");
+        eventData.put("resultMap", payload);
+        return eventData;
     }
 
     private TimelineItem artifactDirectory(long artifactId, String toolCallId, long orderKey) {

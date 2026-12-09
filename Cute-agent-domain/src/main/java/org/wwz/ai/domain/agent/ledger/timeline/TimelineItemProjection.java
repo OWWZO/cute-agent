@@ -44,63 +44,35 @@ public final class TimelineItemProjection {
                                                 String frameStatus,
                                                 boolean finished) {
         Map<String, Object> event = normalizeUiEvent(runId, sessionId, eventData);
-        Map<String, Object> task = firstMap(event.get("resultMap"), event);
-        Map<String, Object> nested = firstMap(task.get("resultMap"), Map.of());
+        StreamPayloadResolver.Resolved resolved = StreamPayloadResolver.resolve(event);
         String logicalType = resolveLogicalType(event);
-        String messageId = firstText(task.get("messageId"), event.get("messageId"));
-        String requestId = firstText(task.get("requestId"), event.get("requestId"), runId);
-        String toolCallId = firstText(
-                task.get("toolCallId"),
-                nested.get("toolCallId"),
-                event.get("toolCallId")
-        );
-        String llmInvocationId = firstText(
-                task.get("llmInvocationId"),
-                nested.get("llmInvocationId"),
-                event.get("llmInvocationId")
-        );
-        String childSessionId = firstText(
-                task.get("childSessionId"),
-                nested.get("childSessionId"),
-                event.get("childSessionId")
-        );
-        String subAgentId = firstText(
-                task.get("subAgentId"),
-                nested.get("subAgentId"),
-                event.get("subAgentId")
-        );
-        Object artifactIdValue = firstNonBlankObject(
-                task.get("artifactId"),
-                nested.get("artifactId"),
-                event.get("artifactId")
-        );
+        String messageId = resolved.text("messageId");
+        String requestId = firstText(resolved.text("requestId"), runId);
+        String toolCallId = resolved.text("toolCallId");
+        String streamToolKey = resolved.text("streamToolKey");
+        String llmInvocationId = resolved.text("llmInvocationId");
+        String childSessionId = resolved.text("childSessionId");
+        String subAgentId = resolved.text("subAgentId");
+        Object artifactIdValue = resolved.value("artifactId");
         String artifactId = text(artifactIdValue);
-        Object toolInvocationIdValue = firstNonBlankObject(
-                task.get("toolInvocationId"),
-                nested.get("toolInvocationId"),
-                event.get("toolInvocationId")
-        );
-        String parentToolCallId = firstText(
-                task.get("parentToolUseId"),
-                task.get("parentToolCallId"),
-                nested.get("parentToolUseId"),
-                nested.get("parentToolCallId"),
-                event.get("parentToolUseId"),
-                event.get("parentToolCallId")
-        );
-        String explicitItemId = firstText(
-                task.get("timelineItemId"),
-                nested.get("timelineItemId"),
-                event.get("timelineItemId")
-        );
+        Object toolInvocationIdValue = resolved.value("toolInvocationId");
+        String parentToolCallId = resolved.text("parentToolUseId", "parentToolCallId");
+        String explicitItemId = resolved.text("timelineItemId");
+        // HITL 行身份优先用业务 id（questionId / approvalId / controlId）：
+        // 实时帧可能拿不到 toolCallId，而冷回放能拿到；用业务 id 才能保证
+        // 刷新前后是同一行，不会在合并时出现两张 HITL 卡。
+        String hitlIdentity = resolved.text("questionId", "approvalId", "controlId");
 
         TimelineItemKind kind = resolveKind(logicalType);
-        boolean nestedSubAgent = isNestedSubAgentDetail(event);
+        boolean nestedSubAgent = isNestedSubAgentDetail(event)
+                && (!"result".equals(logicalType)
+                || isNestedSubAgentResult(logicalType, runId, requestId,
+                subAgentId, parentToolCallId));
         String itemId = StringUtils.defaultIfBlank(
                 explicitItemId,
-                resolveItemId(logicalType, requestId, messageId, toolCallId,
-                        llmInvocationId, childSessionId, subAgentId, artifactId,
-                        parentToolCallId)
+                resolveItemId(logicalType, runId, requestId, messageId, toolCallId,
+                        streamToolKey, llmInvocationId, childSessionId, subAgentId, artifactId,
+                        parentToolCallId, hitlIdentity)
         );
         String parentItemId = resolveParentItemId(explicitItemId, parentToolCallId);
         if (parentItemId == null
@@ -108,11 +80,11 @@ public final class TimelineItemProjection {
                 && StringUtils.isNotBlank(toolCallId)) {
             parentItemId = "tool:" + toolCallId;
         }
-        TimelineItemStatus status = resolveStatus(logicalType, task, nested, frameStatus, finished);
+        TimelineItemStatus status = resolveStatus(logicalType, resolved, frameStatus, finished);
         String eventType = resolveEventType(logicalType, status, nestedSubAgent);
         String agentId = StringUtils.defaultIfBlank(subAgentId, "main");
-        String delta = resolveDelta(logicalType, task, nested);
-        int subOrder = intValue(firstObject(task.get("messageOrder"), event.get("messageOrder")), 0);
+        String delta = resolveDelta(logicalType, event);
+        int subOrder = intValue(resolved.value("messageOrder"), 0);
 
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("eventData", event);
@@ -130,7 +102,9 @@ public final class TimelineItemProjection {
                 .protocolVersion(PROTOCOL_VERSION)
                 .eventType(eventType)
                 .eventId(eventId(sessionId, seq, null))
-                .runId(requestId)
+                // 展示归属只能由调用方的执行上下文决定：payload 里的 requestId
+                // 可能表示“来源请求/文件作用域”，不能反过来覆盖当前 run。
+                .runId(firstText(runId, requestId))
                 .sessionId(sessionId)
                 .seq(seq)
                 .eventSeq(seq)
@@ -138,7 +112,7 @@ public final class TimelineItemProjection {
                 .parentItemId(parentItemId)
                 .agentId(agentId)
                 .kind(kind.name())
-                .phase(resolvePhase(logicalType, nestedSubAgent).name())
+                .phase(resolvePhase(logicalType, nestedSubAgent, resolved).name())
                 .status(status.name())
                 .orderKey(seq)
                 .subOrder(subOrder)
@@ -146,15 +120,16 @@ public final class TimelineItemProjection {
                 .contentMode("snapshot")
                 .delta(delta)
                 .payload(payload)
-                .errorMsg(firstText(task.get("errorMsg"), nested.get("errorMsg"), event.get("errorMsg")))
+                .errorMsg(resolved.text("errorMsg"))
                 .build();
     }
 
     /**
      * 实时帧与回放帧共用的 UI 事件契约。
      *
-     * <p>身份字段必须从顶层或 resultMap 解析后固定写回 resultMap；前端只消费这里
-     * 的规范化字段，不再从不同入口各自猜子会话身份。字段缺失时保持缺失语义。</p>
+     * <p>身份字段可以从任意一层旧 {@code resultMap} 解析，但规范化结果只写到事件
+     * 顶层；{@code resultMap} 只作为旧数据的只读输入，不再创建、不再回写。
+     * 字段缺失时保持缺失语义。</p>
      */
     public static Map<String, Object> normalizeUiEvent(String runId,
                                                        String sessionId,
@@ -162,90 +137,47 @@ public final class TimelineItemProjection {
         Map<String, Object> source = eventData == null
                 ? new LinkedHashMap<>()
                 : new LinkedHashMap<>(eventData);
-        // 深一层拷贝：下面的 putIfBlank 会写规范化身份字段。直接引用调用方的
-        // resultMap 既可能改到共享/不可变 Map，也会让“缺失 resultMap”分支把
-        // source 自己塞进 source，形成自引用。
-        Map<String, Object> task = new LinkedHashMap<>(
-                firstMap(source.get("resultMap"), Map.of()));
-        Map<String, Object> nested = new LinkedHashMap<>(
-                firstMap(task.get("resultMap"), Map.of()));
-        if (task.isEmpty()) {
-            task = new LinkedHashMap<>();
-        } else if (!source.containsKey("resultMap")) {
-            source.put("resultMap", task);
-        }
-
+        // 身份字段可能落在任意一层 resultMap；统一从这里读，只写回事件顶层。
+        StreamPayloadResolver.Resolved resolved = StreamPayloadResolver.resolve(source);
         String requestId = firstText(
-                task.get("requestId"), nested.get("requestId"), source.get("requestId"), runId);
-        String toolCallId = firstText(
-                task.get("toolCallId"), nested.get("toolCallId"), source.get("toolCallId"));
-        String messageType = firstText(
-                task.get("messageType"), nested.get("messageType"), source.get("messageType"));
+                resolved.text("requestId"), runId);
+        String toolCallId = resolved.text("toolCallId");
+        String streamToolKey = resolved.text("streamToolKey");
+        String messageType = resolved.logicalType();
         Map<String, Object> uiEvent = new LinkedHashMap<>();
-        uiEvent.put("eventId", firstText(task.get("eventId"), nested.get("eventId"), source.get("eventId")));
-        uiEvent.put("runId", firstText(task.get("runId"), nested.get("runId"), source.get("runId"), requestId, runId));
-        uiEvent.put("sessionId", firstText(
-                task.get("sessionId"), nested.get("sessionId"), source.get("sessionId"), sessionId));
-        uiEvent.put("itemId", firstText(
-                task.get("timelineItemId"), nested.get("timelineItemId"), source.get("timelineItemId")));
-        uiEvent.put("parentItemId", firstText(
-                task.get("parentTimelineItemId"), nested.get("parentTimelineItemId"),
-                source.get("parentTimelineItemId")));
-        uiEvent.put("agentId", firstText(
-                task.get("subAgentId"), nested.get("subAgentId"), source.get("subAgentId")));
-        uiEvent.put("kind", firstText(task.get("kind"), nested.get("kind"), source.get("kind")));
+        uiEvent.put("eventId", resolved.text("eventId"));
+        // 同 projectEvent：runId 参数表达这条行属于哪一轮执行，优先级最高。
+        uiEvent.put("runId", firstText(runId, resolved.text("runId"), requestId));
+        uiEvent.put("sessionId", firstText(resolved.text("sessionId"), sessionId));
+        uiEvent.put("itemId", resolved.text("timelineItemId"));
+        uiEvent.put("parentItemId", resolved.text("parentTimelineItemId"));
+        uiEvent.put("agentId", resolved.text("subAgentId"));
+        uiEvent.put("kind", resolved.text("kind"));
         uiEvent.put("messageType", messageType);
-        uiEvent.put("messageId", firstText(task.get("messageId"), nested.get("messageId"), source.get("messageId")));
+        uiEvent.put("messageId", resolved.text("messageId"));
         uiEvent.put("requestId", requestId);
         uiEvent.put("toolCallId", toolCallId);
-        uiEvent.put("parentToolUseId", firstText(
-                task.get("parentToolUseId"), task.get("parentToolCallId"),
-                nested.get("parentToolUseId"), nested.get("parentToolCallId"),
-                source.get("parentToolUseId"), source.get("parentToolCallId")));
-        uiEvent.put("subAgentId", firstText(
-                task.get("subAgentId"), nested.get("subAgentId"), source.get("subAgentId")));
-        uiEvent.put("subAgentType", firstText(
-                task.get("subAgentType"), nested.get("subAgentType"), source.get("subAgentType")));
-        uiEvent.put("childSessionId", firstText(
-                task.get("childSessionId"), nested.get("childSessionId"), source.get("childSessionId")));
-        uiEvent.put("childRequestId", firstText(
-                task.get("childRequestId"), nested.get("childRequestId"), source.get("childRequestId")));
-        uiEvent.put("semanticRole", firstText(
-                task.get("semanticRole"), nested.get("semanticRole"), source.get("semanticRole")));
-        uiEvent.put("visibility", firstText(
-                task.get("visibility"), nested.get("visibility"), source.get("visibility")));
-        uiEvent.put("producerToolCallId", firstText(
-                task.get("producerToolCallId"), nested.get("producerToolCallId"), source.get("producerToolCallId")));
-        putBooleanIfAbsent(uiEvent, "conclusionEligible", firstBoolean(
-                task.get("conclusionEligible"), nested.get("conclusionEligible"), source.get("conclusionEligible")));
-        uiEvent.put("status", firstText(task.get("status"), nested.get("status"), source.get("status")));
-        uiEvent.put("itemStatus", firstText(
-                task.get("itemStatus"), nested.get("itemStatus"), source.get("itemStatus")));
-        uiEvent.put("delta", firstText(
-                task.get("delta"), nested.get("delta"), source.get("delta"),
-                task.get("result"), nested.get("result"), source.get("result")));
-        uiEvent.put("responseAll", firstText(
-                task.get("responseAll"), nested.get("responseAll"), source.get("responseAll")));
+        uiEvent.put("streamToolKey", streamToolKey);
+        uiEvent.put("parentToolUseId", resolved.text("parentToolUseId", "parentToolCallId"));
+        uiEvent.put("subAgentId", resolved.text("subAgentId"));
+        uiEvent.put("subAgentType", resolved.text("subAgentType"));
+        uiEvent.put("childSessionId", resolved.text("childSessionId"));
+        uiEvent.put("childRequestId", resolved.text("childRequestId"));
+        uiEvent.put("semanticRole", resolved.text("semanticRole"));
+        uiEvent.put("visibility", resolved.text("visibility"));
+        uiEvent.put("producerToolCallId", resolved.text("producerToolCallId"));
+        putBooleanIfAbsent(uiEvent, "conclusionEligible",
+                firstBoolean(resolved.value("conclusionEligible")));
+        uiEvent.put("status", resolved.text("status"));
+        uiEvent.put("itemStatus", resolved.text("itemStatus"));
+        uiEvent.put("delta", firstText(resolved.text("delta"), resolved.text("result")));
+        uiEvent.put("responseAll", resolved.text("responseAll"));
 
-        putIfBlank(task, "messageType", uiEvent.get("messageType"));
-        putIfBlank(task, "messageId", uiEvent.get("messageId"));
-        putIfBlank(task, "requestId", uiEvent.get("requestId"));
-        putIfBlank(task, "toolCallId", uiEvent.get("toolCallId"));
-        putIfBlank(task, "parentToolUseId", uiEvent.get("parentToolUseId"));
-        putIfBlank(task, "subAgentId", uiEvent.get("subAgentId"));
-        putIfBlank(task, "subAgentType", uiEvent.get("subAgentType"));
-        putIfBlank(task, "childSessionId", uiEvent.get("childSessionId"));
-        putIfBlank(task, "childRequestId", uiEvent.get("childRequestId"));
-        putIfBlank(task, "semanticRole", uiEvent.get("semanticRole"));
-        putIfBlank(task, "visibility", uiEvent.get("visibility"));
-        putIfBlank(task, "producerToolCallId", uiEvent.get("producerToolCallId"));
-        putBooleanIfAbsent(task, "conclusionEligible", (Boolean) uiEvent.get("conclusionEligible"));
-        putIfBlank(task, "status", uiEvent.get("status"));
-        putIfBlank(task, "itemStatus", uiEvent.get("itemStatus"));
         putIfBlank(source, "messageType", uiEvent.get("messageType"));
         putIfBlank(source, "messageId", uiEvent.get("messageId"));
         putIfBlank(source, "requestId", uiEvent.get("requestId"));
         putIfBlank(source, "toolCallId", uiEvent.get("toolCallId"));
+        putIfBlank(source, "streamToolKey", uiEvent.get("streamToolKey"));
         putIfBlank(source, "parentToolUseId", uiEvent.get("parentToolUseId"));
         putIfBlank(source, "subAgentId", uiEvent.get("subAgentId"));
         putIfBlank(source, "subAgentType", uiEvent.get("subAgentType"));
@@ -257,7 +189,9 @@ public final class TimelineItemProjection {
         putBooleanIfAbsent(source, "conclusionEligible", (Boolean) uiEvent.get("conclusionEligible"));
         putIfBlank(source, "status", uiEvent.get("status"));
         putIfBlank(source, "itemStatus", uiEvent.get("itemStatus"));
-        source.put("resultMap", task);
+        if (StringUtils.isNotBlank(text(uiEvent.get("runId")))) {
+            source.put("runId", uiEvent.get("runId"));
+        }
         return source;
     }
 
@@ -371,6 +305,15 @@ public final class TimelineItemProjection {
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("artifactId", item.getArtifactId());
         payload.put("toolInvocationId", item.getToolInvocationId());
+        // 目录行也要能自描述身份：run-final 不依赖 eventData.messageType，
+        // 即使对应 result 事件缺失，投影仍能识别它是终答行而不是未知外壳。
+        String messageType = directoryMessageType(item);
+        if (StringUtils.isNotBlank(messageType)) {
+            payload.put("messageType", messageType);
+        }
+        payload.put("phase", item.getPhase());
+        payload.put("status", item.getStatus());
+        payload.put("sourceType", item.getSourceType());
         boolean terminal = TimelineItemStatus.COMPLETED.name().equals(item.getStatus())
                 || TimelineItemStatus.FAILED.name().equals(item.getStatus())
                 || TimelineItemStatus.CANCELLED.name().equals(item.getStatus());
@@ -397,26 +340,29 @@ public final class TimelineItemProjection {
                 .build();
     }
 
+    private static String directoryMessageType(TimelineItem item) {
+        if (item == null) {
+            return null;
+        }
+        if (TimelineItemKind.ASSISTANT_MESSAGE.name().equals(item.getKind())
+                && TimelineItemPhase.FINAL.name().equals(item.getPhase())) {
+            return "result";
+        }
+        return null;
+    }
+
     /**
      * 子 Agent 的普通输出挂在父工具卡下，不进入父 run 的主时间线。
      * {@code subagent_start/end} 是父链路的摘要帧，仍然保留。
      */
     public static boolean isNestedSubAgentDetail(Map<String, Object> eventData) {
         Map<String, Object> event = eventData == null ? Map.of() : eventData;
-        Map<String, Object> task = firstMap(event.get("resultMap"), event);
-        Map<String, Object> nested = firstMap(task.get("resultMap"), Map.of());
         String logicalType = resolveLogicalType(event);
         if ("subagent_start".equals(logicalType) || "subagent_end".equals(logicalType)) {
             return false;
         }
-        String parentToolCallId = firstText(
-                task.get("parentToolUseId"),
-                task.get("parentToolCallId"),
-                nested.get("parentToolUseId"),
-                nested.get("parentToolCallId"),
-                event.get("parentToolUseId"),
-                event.get("parentToolCallId")
-        );
+        String parentToolCallId = StreamPayloadResolver.resolve(event)
+                .text("parentToolUseId", "parentToolCallId");
         // 只有真实挂到某个父工具卡的输出才是「嵌套明细」。
         // 仅带 subAgentId 的事件可能是子会话自己的普通工具，不能因此过滤掉。
         return StringUtils.isNotBlank(parentToolCallId);
@@ -437,7 +383,14 @@ public final class TimelineItemProjection {
         view.setParentItemId(StringUtils.defaultIfBlank(item.getParentItemId(), view.getParentItemId()));
         view.setAgentId(StringUtils.defaultIfBlank(item.getAgentId(), view.getAgentId()));
         view.setKind(StringUtils.defaultIfBlank(item.getKind(), view.getKind()));
-        view.setPhase(StringUtils.defaultIfBlank(item.getPhase(), view.getPhase()));
+        // 终答是不可逆语义：历史目录可能还是旧的 INTERMEDIATE，不能让它在
+        // 合并时把事件事实已经确认的 FINAL 降级。
+        String directoryPhase = item.getPhase();
+        if (StringUtils.isNotBlank(directoryPhase)
+                && !(TimelineItemPhase.FINAL.name().equals(view.getPhase())
+                && !TimelineItemPhase.FINAL.name().equals(directoryPhase))) {
+            view.setPhase(directoryPhase);
+        }
         view.setStatus(mergeStatus(view.getStatus(), item.getStatus()));
     }
 
@@ -549,11 +502,7 @@ public final class TimelineItemProjection {
     }
 
     private static String resolveLogicalType(Map<String, Object> event) {
-        Map<String, Object> task = firstMap(event.get("resultMap"), event);
-        String outerType = text(event.get("messageType"));
-        return "task".equals(outerType)
-                ? StringUtils.defaultIfBlank(text(task.get("messageType")), outerType)
-                : StringUtils.defaultIfBlank(outerType, text(task.get("messageType")));
+        return StreamPayloadResolver.resolve(event).logicalType();
     }
 
     private static boolean isHitl(String logicalType) {
@@ -563,16 +512,24 @@ public final class TimelineItemProjection {
     }
 
     private static String resolveItemId(String logicalType,
+                                        String runId,
                                         String requestId,
                                         String messageId,
                                         String toolCallId,
+                                        String streamToolKey,
                                         String llmInvocationId,
                                         String childSessionId,
                                         String subAgentId,
                                         String artifactId,
-                                        String parentToolCallId) {
+                                        String parentToolCallId,
+                                        String hitlIdentity) {
         if ("result".equals(logicalType)) {
-            if (StringUtils.isNotBlank(parentToolCallId) || StringUtils.isNotBlank(subAgentId)) {
+            // 子 Agent 自己的 run 终答也会带 parentToolUseId（它属于外层派发），
+            // 但 requestId 已经是子 run 自己。只有真正的嵌套子结果才生成 subagent 行，
+            // 否则子会话的终答会被误当成一张新的派发卡。
+            boolean nestedSubAgentResult = isNestedSubAgentResult(
+                    logicalType, runId, requestId, subAgentId, parentToolCallId);
+            if (nestedSubAgentResult) {
                 return "subagent:" + StringUtils.defaultIfBlank(
                         firstText(subAgentId, parentToolCallId, requestId, messageId), "unknown") + ":final";
             }
@@ -587,7 +544,7 @@ public final class TimelineItemProjection {
                 || "desktop_control".equals(logicalType)
                 || "plan_approval".equals(logicalType)) {
             return "hitl:" + StringUtils.defaultIfBlank(
-                    firstText(toolCallId, messageId), "unknown");
+                    firstText(hitlIdentity, toolCallId, messageId), "unknown");
         }
         if ("subagent_start".equals(logicalType)
                 || "subagent_end".equals(logicalType)
@@ -617,7 +574,24 @@ public final class TimelineItemProjection {
         if (StringUtils.isNotBlank(toolCallId)) {
             return "tool:" + toolCallId;
         }
+        if (("tool_call".equals(logicalType) || "tool_call_delta".equals(logicalType))
+                && StringUtils.isNotBlank(streamToolKey)) {
+            // 首个 delta 可能还没有 toolCallId；先用流键占住同一张卡，
+            // id 到达后由 SessionProjection 把临时行吸收进 tool:<toolCallId>。
+            return "tool:" + streamToolKey;
+        }
         return "item:" + StringUtils.defaultIfBlank(messageId, "unknown");
+    }
+
+    private static boolean isNestedSubAgentResult(String logicalType,
+                                                  String runId,
+                                                  String requestId,
+                                                  String subAgentId,
+                                                  String parentToolCallId) {
+        return "result".equals(logicalType)
+                && (StringUtils.isNotBlank(subAgentId)
+                || (StringUtils.isNotBlank(parentToolCallId)
+                && !StringUtils.equals(requestId, runId)));
     }
 
     private static String resolveParentItemId(String explicitItemId, String parentToolCallId) {
@@ -631,21 +605,40 @@ public final class TimelineItemProjection {
     }
 
     private static TimelineItemStatus resolveStatus(String logicalType,
-                                                    Map<String, Object> task,
-                                                    Map<String, Object> nested,
+                                                    StreamPayloadResolver.Resolved resolved,
                                                     String frameStatus,
                                                     boolean finished) {
-        String clientEvidence = StringUtils.lowerCase(String.join(" ",
-                text(task.get("status")),
-                text(nested.get("status"))
-        ));
+        String clientEvidence = StringUtils.lowerCase(
+                StringUtils.defaultString(resolved.text("status")));
         TimelineItemStatus fromItem = statusFromEvidence(clientEvidence);
         if (fromItem == null) {
-            String persistenceEvidence = StringUtils.lowerCase(String.join(" ",
-                    text(task.get("persistenceStatus")),
-                    text(nested.get("persistenceStatus"))
-            ));
+            String persistenceEvidence = StringUtils.lowerCase(
+                    StringUtils.defaultString(resolved.text("persistenceStatus")));
             fromItem = statusFromEvidence(persistenceEvidence);
+        }
+        TimelineItemStatus fromFrame = statusFromEvidence(
+                StringUtils.lowerCase(StringUtils.defaultString(frameStatus)));
+        // tool_result 是工具已经结束的事实。帧级 status 常常还是整轮 run 的
+        // “running”，不能让它把已完成工具又改回运行中（扫光不消失）。
+        if ("tool_result".equals(logicalType) || "file".equals(logicalType)) {
+            if (fromItem == TimelineItemStatus.FAILED || fromItem == TimelineItemStatus.CANCELLED) {
+                return fromItem;
+            }
+            if (fromFrame == TimelineItemStatus.FAILED || fromFrame == TimelineItemStatus.CANCELLED) {
+                return fromFrame;
+            }
+            return TimelineItemStatus.COMPLETED;
+        }
+        // 思考/正文是“段”而不是整轮 run：isFinal=true 表示这一段已经写完。
+        // 行必须先结束，ThinkingBlock 才会自动折叠；整轮 run 仍可继续执行后续工具。
+        if (isFinalSegment(logicalType, resolved)) {
+            if (fromItem == TimelineItemStatus.FAILED || fromItem == TimelineItemStatus.CANCELLED) {
+                return fromItem;
+            }
+            if (fromFrame == TimelineItemStatus.FAILED || fromFrame == TimelineItemStatus.CANCELLED) {
+                return fromFrame;
+            }
+            return TimelineItemStatus.COMPLETED;
         }
         if (fromItem != null) {
             return fromItem;
@@ -655,8 +648,6 @@ public final class TimelineItemProjection {
             // 卡片是否还在等待用户必须由卡片自身的 payload 状态决定。
             return TimelineItemStatus.WAITING_INPUT;
         }
-        TimelineItemStatus fromFrame = statusFromEvidence(
-                StringUtils.lowerCase(StringUtils.defaultString(frameStatus)));
         if (fromFrame != null) {
             return fromFrame;
         }
@@ -668,6 +659,17 @@ public final class TimelineItemProjection {
             return TimelineItemStatus.COMPLETED;
         }
         return TimelineItemStatus.RUNNING;
+    }
+
+    private static boolean isFinalSegment(String logicalType,
+                                          StreamPayloadResolver.Resolved resolved) {
+        if (!("llm_reasoning".equals(logicalType)
+                || "agent_stream".equals(logicalType)
+                || "tool_thought".equals(logicalType)
+                || "plan_thought".equals(logicalType))) {
+            return false;
+        }
+        return resolved.booleanValue("isFinal");
     }
 
     private static TimelineItemStatus statusFromEvidence(String evidence) {
@@ -735,27 +737,46 @@ public final class TimelineItemProjection {
                 || "subagent_progress".equals(logicalType);
     }
 
-    private static TimelineItemPhase resolvePhase(String logicalType, boolean nestedSubAgent) {
+    private static TimelineItemPhase resolvePhase(String logicalType,
+                                                  boolean nestedSubAgent,
+                                                  StreamPayloadResolver.Resolved resolved) {
         if ("result".equals(logicalType)) {
             return nestedSubAgent ? TimelineItemPhase.INTERMEDIATE : TimelineItemPhase.FINAL;
         }
         if ("task_summary".equals(logicalType)) {
             return TimelineItemPhase.SUMMARY;
         }
+        // react 主 Agent 的终轮正文也是 agent_stream；moreRounds=false 的
+        // isFinal 快照就是这一轮的终答，必须和 result 一样标成 FINAL。
+        // 否则前端只能靠“最后一条正文”猜终答，中间回复会被反复提升/替换。
+        if ("agent_stream".equals(logicalType)
+                && !nestedSubAgent
+                && isFinalAgentStream(resolved)) {
+            return TimelineItemPhase.FINAL;
+        }
         return TimelineItemPhase.INTERMEDIATE;
     }
 
-    private static String resolveDelta(String logicalType,
-                                       Map<String, Object> task,
-                                       Map<String, Object> nested) {
+    private static boolean isFinalAgentStream(StreamPayloadResolver.Resolved resolved) {
+        boolean finalSnapshot = resolved.booleanValue("isFinal");
+        if (!finalSnapshot) {
+            return false;
+        }
+        // 兼容旧数据：没有 moreRounds 时按“本轮已结束”处理；
+        // 只有明确 moreRounds=true 才说明后面还有模型轮。
+        return !resolved.booleanValue("moreRounds");
+    }
+
+    private static String resolveDelta(String logicalType, Map<String, Object> event) {
+        StreamPayloadResolver.Resolved resolved = StreamPayloadResolver.resolve(event);
         if ("llm_reasoning".equals(logicalType)) {
-            return firstText(task.get("reasoningContent"), nested.get("reasoningContent"));
+            return resolved.text("reasoningContent");
         }
         if ("tool_thought".equals(logicalType)) {
-            return firstText(task.get("toolThought"), nested.get("toolThought"));
+            return resolved.text("toolThought");
         }
         if ("agent_stream".equals(logicalType)) {
-            return firstText(task.get("result"), nested.get("result"));
+            return resolved.text("result");
         }
         return null;
     }
@@ -777,13 +798,7 @@ public final class TimelineItemProjection {
         }
         @SuppressWarnings("unchecked")
         Map<String, Object> event = (Map<String, Object>) eventRaw;
-        Map<String, Object> task = firstMap(event.get("resultMap"), event);
-        Map<String, Object> nested = firstMap(task.get("resultMap"), Map.of());
-        return firstText(
-                task.get("toolCallId"),
-                nested.get("toolCallId"),
-                event.get("toolCallId")
-        );
+        return StreamPayloadResolver.resolve(event).text("toolCallId");
     }
 
     private static String parentToolCallId(String parentItemId) {
@@ -881,17 +896,6 @@ public final class TimelineItemProjection {
         String scope = StringUtils.defaultIfBlank(sessionId, "run");
         String base = scope + ":" + seq;
         return StringUtils.isBlank(suffix) ? base : base + ":" + suffix;
-    }
-
-    @SuppressWarnings("unchecked")
-    private static Map<String, Object> firstMap(Object first, Object fallback) {
-        if (first instanceof Map<?, ?> map) {
-            return (Map<String, Object>) map;
-        }
-        if (fallback instanceof Map<?, ?> map) {
-            return (Map<String, Object>) map;
-        }
-        return Map.of();
     }
 
     private static String firstText(Object... values) {

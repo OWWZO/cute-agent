@@ -11,13 +11,7 @@ import {
   normalizeCollaborationMode,
 } from "@/utils/agentMode";
 import { normalizeRunStatus } from "@/utils/runStatus";
-import {
-  hasRenderableTimelineItems,
-  isRunReplay,
-  resolveRunReplayFrames,
-} from "@/utils/timelineItems";
-import { isSubAgentSessionId } from "@/utils/sessionTree";
-import { buildSessionTimelineChat } from "./chat/sessionTimelineChat";
+import { isRunReplay } from "@/utils/timelineItems";
 import { hasConclusionContent } from "./chat/conclusionContent";
 
 type ConversationHistoryTitleDetail = Pick<
@@ -77,48 +71,79 @@ export function hydrateConversationFromSummaryPage(
 export function hydrateConversationFromReplayFrames(
   detail: ConversationHistoryPage | ConversationHistoryDetail
 ): CHAT.ConversationHistory {
-  const chatList = (detail.runs || []).map((run) => {
-    if (hasReplayFrames(run)) {
-      return hydrateRunReplay(detail, run as ConversationRunReplay);
-    }
-    return hydrateRunSummary(detail, run);
-  });
+  const chatList = (detail.runs || []).map((run) =>
+    hydrateRunSummary(detail, run)
+  );
   return buildConversationHistory(detail, chatList);
+}
+
+/**
+ * run 的控制壳：只保留发送、停止、HITL 与文件刷新需要的事实。
+ * 可见轨迹一律由 canonical 行投影提供，这里不再重建 tasks / conclusion。
+ */
+function buildRunControlShell(
+  detail: ConversationHistoryPage | ConversationHistoryDetail,
+  run: ConversationRunSummary | ConversationRunReplay
+): CHAT.ChatItem {
+  const summary = toRunSummary(run);
+  const status = normalizeRunStatus(summary.status);
+  return {
+    sessionId: detail.sessionId,
+    requestId: summary.requestId,
+    query: getRunQuery(run) || "",
+    backgroundWake: summary.runKind === "background_wake" || undefined,
+    runKind: summary.runKind === "background_wake" ? "background_wake" : "user",
+    files: [],
+    responseType: "txt",
+    agentType: resolveConversationAgentType(detail.collaborationMode),
+    loading: status === "RUNNING",
+    forceStop: status === "STOPPED",
+    tasks: [],
+    thought: "",
+    response: "",
+    taskStatus: 0,
+    tip: status === "WAITING_INPUT" ? "需要你的帮助" : "",
+    multiAgent: { tasks: [] },
+    timeline: [],
+    startedAt: summary.startedAt,
+    finishedAt: summary.finishedAt,
+    replayLoaded: false,
+    replayAvailable: Boolean(summary.hasReplay),
+    runDurationMs: summary.durationMs,
+    runTimingSource: "ledger",
+    ...(summary.contextUsage
+      ? {
+          contextUsage: {
+            max: summary.contextUsage.max,
+            promptTokens: summary.contextUsage.promptTokens,
+            ...(typeof summary.contextUsage.sys === "number"
+              ? { sys: summary.contextUsage.sys }
+              : {}),
+            ...(typeof summary.contextUsage.tools === "number"
+              ? { tools: summary.contextUsage.tools }
+              : {}),
+            ...(typeof summary.contextUsage.history === "number"
+              ? { history: summary.contextUsage.history }
+              : {}),
+          },
+        }
+      : {}),
+    metrics: { status },
+  } as unknown as CHAT.ChatItem;
 }
 
 export function hydrateRunSummary(
   detail: ConversationHistoryPage | ConversationHistoryDetail,
   run: ConversationRunSummary | ConversationRunReplay
 ): CHAT.ChatItem {
-  return buildSessionTimelineChat({
-    sessionId: detail.sessionId,
-    run: toRunSummary(run),
-    fallbackQuery: getRunQuery(run),
-    agentType: resolveConversationAgentType(detail.collaborationMode),
-    isClusterMode: normalizeCollaborationMode(detail.collaborationMode) === "cluster",
-  });
+  return buildRunControlShell(detail, run);
 }
 
 export function hydrateRunReplay(
   detail: ConversationHistoryPage | ConversationHistoryDetail,
   run: ConversationRunReplay
 ): CHAT.ChatItem {
-  const isolatedSession = isSubAgentSessionId(detail.sessionId);
-  return buildSessionTimelineChat({
-    sessionId: detail.sessionId,
-    run: toRunSummary(run),
-    source: {
-      items: run.timelineItems || [],
-      replayFrames: resolveRunReplayFrames(run),
-      status: run.status,
-      loaded: true,
-    },
-    fallbackQuery: getRunQuery(run),
-    agentType: resolveConversationAgentType(detail.collaborationMode),
-    settleResultMetadata: true,
-    isolatedSession,
-    isClusterMode: normalizeCollaborationMode(detail.collaborationMode) === "cluster",
-  });
+  return buildRunControlShell(detail, run);
 }
 
 /**
@@ -313,7 +338,6 @@ function buildConversationHistory(
     updatedAt,
     chatTitle: title,
     chatList,
-    dataChatList: [],
     historyNextCursor: detail.nextCursor ?? null,
     historyHasMore: detail.hasMore ?? Boolean(detail.nextCursor),
   };
@@ -486,13 +510,6 @@ export function mergeConversationSummaryPreservingTrace(
     historyNextCursor: summary.nextCursor ?? null,
     historyHasMore: summary.hasMore ?? Boolean(summary.nextCursor),
   };
-}
-
-function hasReplayFrames(run: ConversationRunSummary | ConversationRunReplay) {
-  return isRunReplay(run) && (
-    (run.replayFrames?.length ?? 0) > 0
-    || hasRenderableTimelineItems(run.timelineItems)
-  );
 }
 
 function getRunQuery(run: ConversationRunSummary | ConversationRunReplay) {

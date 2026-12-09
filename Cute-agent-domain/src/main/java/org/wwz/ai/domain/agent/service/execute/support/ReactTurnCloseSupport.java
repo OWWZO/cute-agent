@@ -10,9 +10,11 @@ import org.wwz.ai.domain.agent.memory.ltm.LtmTurnSyncSupport;
 import org.wwz.ai.domain.agent.runtime.agent.AgentContext;
 import org.wwz.ai.domain.agent.runtime.agent.ReActAgent;
 import org.wwz.ai.domain.agent.runtime.artifact.TaskSummaryArtifactProtocol;
+import org.wwz.ai.domain.agent.runtime.cancel.RunCancellation;
 import org.wwz.ai.domain.agent.runtime.dto.Message;
 import org.wwz.ai.domain.agent.runtime.dto.TaskSummaryResult;
 import org.wwz.ai.domain.agent.runtime.inbox.SessionInboxPort;
+import org.wwz.ai.domain.agent.runtime.printer.Printer;
 import org.wwz.ai.domain.agent.runtime.tool.common.openui.OpenUiCatalogLoadStateStore;
 import org.wwz.ai.domain.agent.runtime.tool.state.SkillViewLoadStateStore;
 import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceReadStateStore;
@@ -30,6 +32,12 @@ import java.util.Set;
 @Slf4j
 @Component
 public class ReactTurnCloseSupport {
+
+    public static final String STOPPED_USER_FACING_ANSWER =
+            ExecutionLedgerConstants.STOPPED_USER_FACING_SUMMARY;
+
+    private static final String USER_STOP_MESSAGE = "用户停止本轮对话";
+    private static final String PARENT_STOP_MESSAGE = "父 run 已取消，连带停止";
 
     @Resource
     private SessionWorkingMemoryService sessionWorkingMemoryService;
@@ -61,6 +69,10 @@ public class ReactTurnCloseSupport {
         if (agentContext == null || executor == null) {
             throw new IllegalStateException(linkName + " Close: agentContext/executor is null, Run must run first.");
         }
+        if (agentContext.isRunCancelled()) {
+            closeStoppedTurn(agentContext);
+            return;
+        }
         closeSuccessfulTurn(agentContext, executor, finalAnswer, entryAgent);
     }
 
@@ -70,6 +82,16 @@ public class ReactTurnCloseSupport {
                                     String entryAgent) {
         if (agentContext == null) {
             throw new IllegalStateException("agentContext is null");
+        }
+        if (agentContext.isRunCancelled()) {
+            // 取消信号已经发生：成功收口必须让位给停止终态，不能用兜底终答
+            // 把“用户暂停”伪装成“任务已完成”。
+            closeStoppedTurn(agentContext);
+            return;
+        }
+        if (agentContext.isTurnClosed()) {
+            // 停止服务或其它终态收口已经先到；迟到成功回调不能重复发终答。
+            return;
         }
         persistWorkspaceReadState(agentContext);
         persistOpenUiCatalogState(agentContext);
@@ -97,6 +119,44 @@ public class ReactTurnCloseSupport {
         persistWorkingMemory(agentContext, executor, entryAgent);
         if (executor != null) {
             LtmTurnSyncSupport.syncSuccessfulTurn(agentContext, executor);
+        }
+    }
+
+    /**
+     * 用户停止 / 父 run 取消的唯一收口：写 STOPPED、发一次停止提示、释放 claim。
+     * 不投影 working memory / LTM，也不写 workspace read-state；这些只属于成功轮。
+     */
+    public void closeStoppedTurn(AgentContext agentContext) {
+        if (agentContext == null) {
+            throw new IllegalStateException("agentContext is null");
+        }
+        if (agentContext.isTurnClosed()) {
+            return;
+        }
+        String reason = StringUtils.defaultIfBlank(
+                agentContext.getRunCancelReason(), RunCancellation.REASON_USER_STOP);
+        String errorMsg = RunCancellation.REASON_TASK_STOP.equals(reason)
+                ? PARENT_STOP_MESSAGE
+                : USER_STOP_MESSAGE;
+        ExecutionLedgerRunSupport.finishRun(
+                agentContext,
+                ExecutionLedgerConstants.STATUS_STOPPED,
+                STOPPED_USER_FACING_ANSWER,
+                "USER_STOP",
+                errorMsg
+        );
+        releaseAllClaims(agentContext);
+        if (!agentContext.markStopNotified()) {
+            return;
+        }
+        Printer printer = agentContext.getPrinter();
+        if (printer == null) {
+            return;
+        }
+        try {
+            printer.send("result", STOPPED_USER_FACING_ANSWER);
+        } catch (RuntimeException e) {
+            log.debug("send stopped result skipped, requestId={}", agentContext.getRequestId(), e);
         }
     }
 

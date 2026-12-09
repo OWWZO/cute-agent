@@ -142,7 +142,10 @@ export const ToolPreviewPanel = memo(function ToolPreviewPanel({
   // file 类型：把 URL 上的文本取回来交给 SourceCodeView。
   // text / patch / image 不需要请求，因此用 ready 关掉。
   // 已知不可用（不在产物清单里）时直接跳过请求，同步给出降级说明 —— 不要先闪一个 spinner。
-  const needsFetch = source.type === "file" && !unavailableReason;
+  // 没有 URL 就没有可请求的对象：直接走 fallbackContent / 降级，
+  // 不能先发一个必然失败的请求再闪 spinner。
+  const needsFetch =
+    source.type === "file" && Boolean(fileUrl) && !unavailableReason;
   const { data, loading, error } = useRequest(
     async () => {
       if (!fileUrl) {

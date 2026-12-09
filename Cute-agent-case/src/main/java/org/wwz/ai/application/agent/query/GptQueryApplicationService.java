@@ -20,6 +20,7 @@ import org.wwz.ai.application.agent.query.mapper.AgentExecutionCommandMapper;
 import org.wwz.ai.domain.agent.adapter.port.BackgroundTaskWakePort;
 import org.wwz.ai.domain.agent.ledger.IExecutionLedgerReadRepository;
 import org.wwz.ai.domain.agent.ledger.IExecutionLedgerWriteRepository;
+import org.wwz.ai.domain.agent.ledger.entity.DialogueRun;
 import org.wwz.ai.domain.agent.ledger.entity.DialogueSession;
 import org.wwz.ai.domain.agent.ledger.model.SessionKind;
 import org.wwz.ai.domain.agent.runtime.command.AgentExecutionCommand;
@@ -147,10 +148,11 @@ public class GptQueryApplicationService implements IGptQueryApplicationService {
                 agentRequest.getSessionId(),
                 agentRequest.getQuery()
         );
-        applyPromptBinding(session, agentRequest);
-        if (existing.isPresent()) {
+        // 幂等命中必须在提示词绑定之前：重放请求不该再走一次首轮绑定/快照。
+        if (existing.isPresent() || alreadyPersistedRun(agentRequest.getRequestId(), agentRequest.getSessionId())) {
             return acceptedResult(agentRequest);
         }
+        applyPromptBinding(session, agentRequest);
         // 渠道会话：owner 在 Web 代聊时，run 仍以会话原身份执行，避免长期记忆串到 owner 名下。
         String runUserId = conversationSessionAuthorizationService.resolveRunUserId(userId, session);
         agentRequest.setUserId(runUserId);
@@ -215,6 +217,13 @@ public class GptQueryApplicationService implements IGptQueryApplicationService {
         }
         DialogueSession authorizedSession =
                 conversationSessionAuthorizationService.ensureInteractiveSessionAccessible(userId, sessionId);
+        if (alreadyPersistedRun(normalizedRequestId, sessionId)) {
+            return AgentQuerySubmitResult.builder()
+                    .accepted(true)
+                    .sessionId(sessionId)
+                    .requestId(normalizedRequestId)
+                    .build();
+        }
         if (existing.isPresent()) {
             return AgentQuerySubmitResult.builder()
                     .accepted(true)
@@ -282,6 +291,27 @@ public class GptQueryApplicationService implements IGptQueryApplicationService {
                 .sessionId(agentRequest.getSessionId())
                 .requestId(agentRequest.getRequestId())
                 .build();
+    }
+
+    /**
+     * 命令幂等：同一 requestId 一旦在账本里存在，就只认这一轮，不再开新 run。
+     * <p>{@link ActiveAgentRunRegistry} 只覆盖「本进程、运行中」；ACK 丢失后的重发、
+     * 进程重启后的重发，注册表已经查不到，只有账本仍是事实源。请求体里的 requestId
+     * 由客户端生成，重试复用同一个值即可安全重复提交。</p>
+     */
+    private boolean alreadyPersistedRun(String requestId, String sessionId) {
+        if (StringUtils.isBlank(requestId)) {
+            return false;
+        }
+        DialogueRun persisted = executionLedgerReadRepository.queryRunSummaryByRequestId(requestId);
+        if (persisted == null) {
+            return false;
+        }
+        if (!StringUtils.equals(sessionId, persisted.getSessionId())) {
+            throw new AgentConcurrentRunException(
+                    "requestId 已在其他会话使用", requestId, persisted.getSessionId());
+        }
+        return true;
     }
 
     /**

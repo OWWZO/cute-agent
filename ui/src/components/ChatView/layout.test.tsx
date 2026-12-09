@@ -10,15 +10,9 @@ vi.mock("motion/react", () => ({
 
 vi.mock("@/utils/querySSE", () => ({default: vi.fn(),}));
 
-vi.mock("@/components/Dialogue", () => ({default: ({ chat }: any) => <div data-chat-id={chat.requestId}>{chat.query}</div>,}));
-
-const dataDialogueMock = vi.fn(({ chat }: any) => (
-  <div data-data-chat={chat.query} data-loading={String(Boolean(chat.loading))}>
-    {chat.query}
-  </div>
-));
-
-vi.mock("@/components/Dialogue/DataDialogue", () => ({default: (props: any) => dataDialogueMock(props),}));
+vi.mock("@/components/Dialogue/Timeline", () => ({
+  ToolItem: () => null,
+}));
 
 const generalInputMock = vi.fn((props: any) => (
   <div
@@ -176,56 +170,6 @@ vi.mock("./useWorkspacePanels", () => ({
 }));
 
 describe("ChatView layout", () => {
-  it("data agent pending first input renders optimistic loading dialogue", () => {
-    dataDialogueMock.mockClear();
-
-    const product: CHAT.Product = {
-      type: "dataAgent",
-      name: "数据分析",
-      placeholder: "请输入问题",
-      img: "icon-data",
-      color: "text-brand",
-    };
-
-    const conversation = {
-      id: "conversation-data-1",
-      sessionId: "session-data-1",
-      title: "数据分析会话",
-      productType: "dataAgent",
-      collaborationMode: "normal",
-      createdAt: Date.now(),
-      updatedAt: Date.now(),
-      chatTitle: "",
-      chatList: [],
-      dataChatList: [],
-    } as unknown as CHAT.ConversationHistory;
-
-    renderToStaticMarkup(
-      <ChatView
-        inputInfo={{
-          message: "帮我分析最近7天销量",
-          outputStyle: "dataAgent",
-          collaborationMode: "normal",
-        }}
-        product={product}
-        conversation={conversation}
-        onConversationChange={vi.fn()}
-      />
-    );
-
-    expect(dataDialogueMock).toHaveBeenCalledTimes(1);
-    expect(dataDialogueMock.mock.calls[0]?.[0]).toEqual(
-      expect.objectContaining({
-        chat: expect.objectContaining({
-          query: "帮我分析最近7天销量",
-          loading: true,
-          think: "",
-          error: "",
-        }),
-      })
-    );
-  });
-
   it("deep think conversation keeps structured input mode props in chat view", () => {
     generalInputMock.mockClear();
 
@@ -596,7 +540,7 @@ describe("ChatView layout", () => {
     );
 
     expect(html).toContain('id="chat-view"');
-    expect(html).toContain("展示历史消息");
+    expect(html).toContain("正在加载会话轨迹");
     expect(html).not.toContain('<div data-general-input="true">input</div>');
     expect(generalInputMock).not.toHaveBeenCalled();
   });

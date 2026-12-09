@@ -8,8 +8,6 @@
  * 把当前 chat 改成 FAILED 并覆盖 conclusion。
  */
 
-import { buildConversationTaskData } from "@/utils/chat";
-
 /** submit＝确实需要补发 resume；observe＝续跑在飞，只挂观察；none＝已终态，什么都不做 */
 export type HITLResumeIntent = "submit" | "observe" | "none";
 
@@ -159,12 +157,11 @@ export function resolveHITLChatIndex(
 export function commitHITLChat(
   chatList: CHAT.ChatItem[],
   index: number,
-  chat: CHAT.ChatItem,
-  isClusterMode?: boolean
+  chat: CHAT.ChatItem
 ): void {
-  const derived = buildConversationTaskData(chat, isClusterMode);
   chatList[index] = {
-    ...derived.currentChat,
+    ...chatList[index],
+    ...chat,
     tip: chat.tip,
     loading: chat.loading,
     metrics: chat.metrics,

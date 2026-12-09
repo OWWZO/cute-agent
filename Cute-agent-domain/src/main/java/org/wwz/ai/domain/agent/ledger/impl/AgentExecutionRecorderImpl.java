@@ -131,7 +131,10 @@ public class AgentExecutionRecorderImpl implements AgentExecutionRecorder {
         SessionHeadValues sessionHead;
         try {
             // 先完成只读的会话头解析再落 run：读失败时不应留下永久 RUNNING 的孤儿 run。
-            sessionHead = resolveSessionHead(record.getSessionId(), record.getQueryText());
+            sessionHead = resolveSessionHead(
+                    record.getSessionId(),
+                    record.getQueryText(),
+                    record.getTriggerSource());
         } catch (Exception e) {
             markFailure("createRun", record.getRequestId(), null, null, e);
             return null;
@@ -1100,8 +1103,15 @@ public class AgentExecutionRecorderImpl implements AgentExecutionRecorder {
      * continuation run 的 query 按协议为空，不能覆盖首轮会话标题和问题预览。
      * 同时兼容已经被旧逻辑覆盖成“新对话”的历史 session：从首个非空 run query 恢复展示值。
      */
-    private SessionHeadValues resolveSessionHead(String sessionId, String queryText) {
-        if (StringUtils.isNotBlank(queryText)) {
+    private SessionHeadValues resolveSessionHead(String sessionId,
+                                                 String queryText,
+                                                 String triggerSource) {
+        // 后台唤醒轮的 query 是内部续跑提示，不是用户输入；它只能建这一轮的
+        // turn 标题，不能覆盖会话的展示标题和“最近问题”。
+        boolean backgroundWake = StringUtils.equals(
+                StringUtils.trimToEmpty(triggerSource),
+                ExecutionLedgerConstants.TRIGGER_SOURCE_BACKGROUND_TASK);
+        if (StringUtils.isNotBlank(queryText) && !backgroundWake) {
             return new SessionHeadValues(
                     resolveSessionTitle(queryText),
                     queryText
@@ -1138,7 +1148,12 @@ public class AgentExecutionRecorderImpl implements AgentExecutionRecorder {
     }
 
     private boolean isMeaningfulSessionTitle(String title) {
-        return StringUtils.isNotBlank(title) && !ExecutionLedgerConstants.DEFAULT_SESSION_TITLE.equals(title.trim());
+        if (StringUtils.isBlank(title)) {
+            return false;
+        }
+        String normalized = title.trim();
+        return !ExecutionLedgerConstants.DEFAULT_SESSION_TITLE.equals(normalized)
+                && !ExecutionLedgerConstants.BACKGROUND_WAKE_DISPLAY_QUERY.equals(normalized);
     }
 
     private record SessionHeadValues(String title, String latestQueryText) {

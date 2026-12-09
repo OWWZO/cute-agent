@@ -20,7 +20,9 @@ export interface OpenUiFixResponse {
 
 const OPEN_UI_REPAIR_PATH = "/api/agent/openui/repair";
 const OPEN_UI_REPAIR_INTENTS_PATH = `${OPEN_UI_REPAIR_PATH}/intents`;
-const OPEN_UI_REPAIR_TIMEOUT_MS = 95_000;
+// 单次修复请求的上限；整条修复链路另有 45s 总预算（OpenUiMarkdown），
+// 这里只负责让一次卡住的请求及时让位，不再让界面等一分半。
+const OPEN_UI_REPAIR_TIMEOUT_MS = 30_000;
 const OPEN_UI_INTENTS_TIMEOUT_MS = 5_000;
 
 function resolveBaseUrl() {

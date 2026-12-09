@@ -4,7 +4,6 @@ import type {
   ConversationReplayFrame,
   ConversationRunReplay,
 } from "@/services/agentConversation";
-import { buildConversationTaskData, combineData } from "@/utils/chat";
 import { hydrateConversationFromSummaryPage } from "@/utils/conversationHistory";
 
 import {
@@ -88,26 +87,6 @@ function createToolCallEvent(): MESSAGE.EventData {
         summary: "读取资料",
         input: { fileName: "brief.md" },
       },
-    } as unknown as MESSAGE.Task,
-  } as unknown as MESSAGE.EventData;
-}
-
-function createResultEvent(): MESSAGE.EventData {
-  return {
-    taskId: "task-running",
-    taskOrder: 1,
-    messageType: "task",
-    messageOrder: 3,
-    messageId: "result-running",
-    resultMap: {
-      requestId: "req-running",
-      messageId: "result-running",
-      messageType: "result",
-      messageTime: "1714620002000",
-      finish: true,
-      isFinal: true,
-      result: "最终结论",
-      taskSummary: "最终结论",
     } as unknown as MESSAGE.Task,
   } as unknown as MESSAGE.EventData;
 }
@@ -272,77 +251,14 @@ describe("sessionBootstrap", () => {
       "req-completed",
       "req-running",
     ]);
-    expect(conversation.chatList[0].conclusion?.result).toBe("已完成的结论");
-    // RUNNING run 先恢复账本里已经落库的过去，实时帧再继续追加。
+    // 摘要壳只保留控制事实，正文与轨迹由 canonical 行投影补齐。
+    expect(conversation.chatList[0].conclusion).toBeUndefined();
+    expect(conversation.chatList[0].tasks).toEqual([]);
     expect(conversation.chatList[1].loading).toBe(true);
     expect(conversation.chatList[1].metrics?.status).toBe("RUNNING");
-    expect(conversation.chatList[1].replayLoaded).toBe(true);
-    expect(conversation.chatList[1].multiAgent.plan).toBeDefined();
-    expect(
-      conversation.chatList[1].multiAgent.tasks
-        .flat()
-        .some((task) => task.messageType === "tool_call")
-    ).toBe(true);
+    expect(conversation.chatList[1].replayAvailable).toBe(true);
+    expect(conversation.chatList[1].multiAgent.tasks).toEqual([]);
     expect(conversation.chatList[1].conclusion).toBeUndefined();
-  });
-
-  it("replay 与 follow SSE 收到同一工具事件时保持单张卡片", async () => {
-    const toolCall = createToolCallEvent();
-    const page = createRunningPage();
-    page.runCount = 1;
-    page.runs = [{
-      ...page.runs[1],
-      status: "SUCCESS",
-      finalSummaryPreview: ""
-    }];
-    const conversation = await hydrateSessionWithRunningReplay(
-      page,
-      async () => createReplay("SUCCESS", [createReplayFrame(toolCall)])
-    );
-    const chat = conversation.chatList[0];
-    const afterFollow = buildConversationTaskData(
-      combineData(toolCall, chat),
-      conversation.collaborationMode === "cluster"
-    ).currentChat;
-
-    expect(
-      afterFollow.multiAgent.tasks.flat().filter(
-        (task) => task.messageType === "tool_call"
-      )
-    ).toHaveLength(1);
-  });
-
-  it("replay 与 follow SSE 收到同一最终事件时不重复结论", async () => {
-    const replayResult = createResultEvent();
-    const followResult = createResultEvent();
-    const page = createRunningPage();
-    page.runCount = 1;
-    page.finishedRunCount = 0;
-    // 这里模拟 run 已结束、summary 已落终态的场景。
-    page.runs = [{
-      ...page.runs[1],
-      status: "SUCCESS",
-      finalSummaryPreview: ""
-    }];
-    const conversation = await hydrateSessionWithRunningReplay(
-      page,
-      async () => createReplay("SUCCESS", [createReplayFrame(replayResult)])
-    );
-    const chat = conversation.chatList[0];
-    expect(
-      chat.multiAgent.tasks.flat().filter((task) => task.messageType === "result")
-    ).toHaveLength(1);
-    const afterFollow = buildConversationTaskData(
-      combineData(followResult, chat),
-      conversation.collaborationMode === "cluster"
-    ).currentChat;
-
-    expect(afterFollow.conclusion?.result).toBe("最终结论");
-    expect(
-      afterFollow.multiAgent.tasks.flat().filter(
-        (task) => task.messageType === "result"
-      )
-    ).toHaveLength(1);
   });
 
   it("已完成 run 的回放返回终态时不再保留 loading", async () => {
@@ -363,7 +279,8 @@ describe("sessionBootstrap", () => {
 
     expect(conversation.chatList[0].loading).toBe(false);
     expect(conversation.chatList[0].metrics?.status).toBe("SUCCESS");
-    expect(conversation.chatList[0].conclusion?.result).toBe("已完成");
+    // 终态正文由 canonical 行投影恢复，控制壳不再合成 conclusion。
+    expect(conversation.chatList[0].conclusion).toBeUndefined();
   });
 
   it("replay 请求失败时保留 shell 并报告 requestId", async () => {
@@ -422,7 +339,7 @@ describe("sessionBootstrap", () => {
     // 合并后的 Dialogue 只认最后一个 run 的 requestId，所以 turn 内两个 run 都要补 ——
     // 漏掉 req-ask 就会让 AskUserQuestion 之前那个 run 的工具卡整段消失。
     expect(requested).toEqual(["req-old", "req-ask", "resume_1"]);
-    expect(conversation.chatList.map((chat) => chat.replayLoaded)).toEqual([
+    expect(conversation.chatList.map((chat) => chat.replayAvailable)).toEqual([
       true,
       true,
       true,
@@ -454,7 +371,7 @@ describe("sessionBootstrap", () => {
     );
 
     expect(requested).toEqual(["sub-r1", "sub-r2", "sub-r3"]);
-    expect(conversation.chatList.map((chat) => chat.replayLoaded)).toEqual([
+    expect(conversation.chatList.map((chat) => chat.replayAvailable)).toEqual([
       true,
       true,
       true,
@@ -500,19 +417,11 @@ describe("sessionBootstrap", () => {
       "req-before-hitl",
       "resume_live",
     ]);
-    expect(conversation.chatList[0].replayLoaded).toBe(true);
-    expect(
-      conversation.chatList[0].multiAgent.tasks
-        .flat()
-        .some((task) => task.messageType === "tool_call")
-    ).toBe(true);
+    expect(conversation.chatList[0].replayAvailable).toBe(true);
+    expect(conversation.chatList[0].multiAgent.tasks).toEqual([]);
     expect(conversation.chatList[1].loading).toBe(true);
-    expect(conversation.chatList[1].replayLoaded).toBe(true);
-    expect(
-      conversation.chatList[1].multiAgent.tasks
-        .flat()
-        .some((task) => task.messageType === "tool_call")
-    ).toBe(true);
+    expect(conversation.chatList[1].replayAvailable).toBe(true);
+    expect(conversation.chatList[1].multiAgent.tasks).toEqual([]);
   });
 });
 
@@ -557,10 +466,14 @@ describe("applyInlineReplays", () => {
       "req-first",
       "req-second",
     ]);
-    // 只有带回放的 run 标记为已加载，未内联的仍可被点开补拉。
+    // 回放只更新控制壳；可见轨迹统一由 canonical 行投影提供。
+    expect(merged.chatList.map((chat) => chat.replayAvailable)).toEqual([
+      true,
+      true,
+    ]);
     expect(merged.chatList.map((chat) => chat.replayLoaded)).toEqual([
       false,
-      true,
+      false,
     ]);
   });
 

@@ -230,11 +230,13 @@ export function buildComposerPlanModel(params: {
   chat?: CHAT.ChatItem;
   taskList?: CHAT.Task[];
   structuredPlan?: CHAT.Plan;
+  /** 已由调用方从 canonical 行算好的任务；给出时不再扫描 chat/taskList。 */
+  tasks?: CHAT.Task[];
 }): ComposerPlanModel | null {
-  const { chat, taskList, structuredPlan } = params;
+  const { chat, taskList, structuredPlan, tasks: providedTasks } = params;
 
   // 同一棵任务树只展开一次，两个 finder 共用；pickPlanApprovalFields 也尽量只算一次。
-  const tasks = flattenTasks(chat, taskList);
+  const tasks = providedTasks ?? flattenTasks(chat, taskList);
   const latestApprovalTask = findLatestPlanApproval(chat, taskList, tasks);
   const approvalTask = findLatestPendingPlanApproval(chat, taskList, tasks);
   const approvalFields = approvalTask

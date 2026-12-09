@@ -115,6 +115,13 @@ public interface IExecutionLedgerReadRepository {
      */
     List<DialogueRunView> queryRunsBySessionId(String sessionId, RunCursor after, int limit);
 
+    /**
+     * 按 create_time/id 读取游标之前的一页 session run，返回正序（旧 → 新）。
+     *
+     * <p>用于会话投影的“加载更早记录”；实现层应同样做分页上限收敛。</p>
+     */
+    List<DialogueRunView> queryRunsBySessionIdBefore(String sessionId, RunCursor before, int limit);
+
     /** 兼容已有内部调用方；底层查询仍受分页上限约束。 */
     default List<DialogueRunView> queryRunsBySessionId(String sessionId) {
         return queryRunsBySessionId(sessionId, 0, 100);

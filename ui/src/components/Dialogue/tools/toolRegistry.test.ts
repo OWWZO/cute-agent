@@ -569,6 +569,9 @@ describe("Stage 5 · 卡内展开区", () => {
     const withProgress = renderToStaticMarkup(
       createElement(McpToolCall, {
         tool: toolTask({
+          messageType: "tool_call",
+          finish: false,
+          isFinal: false,
           resultMap: {
             toolName: "mcp__filesystem__read_file",
             status: "running",
@@ -586,6 +589,9 @@ describe("Stage 5 · 卡内展开区", () => {
     const withoutProgress = renderToStaticMarkup(
       createElement(McpToolCall, {
         tool: toolTask({
+          messageType: "tool_call",
+          finish: false,
+          isFinal: false,
           resultMap: {
             toolName: "mcp__filesystem__read_file",
             status: "running",

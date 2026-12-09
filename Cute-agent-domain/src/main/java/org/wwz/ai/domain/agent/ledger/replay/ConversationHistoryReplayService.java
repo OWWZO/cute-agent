@@ -27,6 +27,7 @@ import org.wwz.ai.domain.agent.runtime.llm.ContextUsagePayload;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -186,7 +187,123 @@ public class ConversationHistoryReplayService {
         return buildRunReplay(executionLedgerQueryService.queryRunDetail(userId, requestId));
     }
 
+    /**
+     * 批量回放一组 run：账本事实与时间线目录各查一次，replay projector 仍逐 run 执行。
+     * <p>返回 key 为 requestId；入参为空时返回空 Map。</p>
+     */
+    public Map<String, ConversationRunReplay> queryRunReplays(List<DialogueRunView> runs) {
+        return queryRunReplays(runs, true);
+    }
+
+    /**
+     * 会话行投影专用批量回放：不加载 context usage，进一步减少首屏查询。
+     */
+    public Map<String, ConversationRunReplay> queryRunReplaysForRows(List<DialogueRunView> runs) {
+        return queryRunReplays(runs, false);
+    }
+
+    private Map<String, ConversationRunReplay> queryRunReplays(List<DialogueRunView> runs,
+                                                               boolean includeContextUsage) {
+        if (CollectionUtils.isEmpty(runs) || executionLedgerQueryService == null) {
+            return Map.of();
+        }
+        List<ExecutionRunDetail> details;
+        try {
+            details = executionLedgerQueryService.queryRunFactsForRows(runs);
+        } catch (RuntimeException e) {
+            log.warn("批量读取 run 回放事实失败，退化为逐 run 查询: runCount={}", runs.size(), e);
+            return queryRunReplaysOneByOne(runs);
+        }
+        Map<Long, ContextUsagePayload> contextUsageByRunId = includeContextUsage
+                ? queryContextUsage(runs)
+                : Map.of();
+        Map<String, List<TimelineItem>> directoryByRequestId =
+                loadDirectories(runs.stream()
+                        .filter(java.util.Objects::nonNull)
+                        .map(DialogueRunView::getRequestId)
+                        .filter(StringUtils::isNotBlank)
+                        .distinct()
+                        .toList());
+        Map<String, ExecutionRunDetail> detailByRequestId = new LinkedHashMap<>();
+        if (details != null) {
+            for (ExecutionRunDetail detail : details) {
+                if (detail == null || detail.getRun() == null
+                        || StringUtils.isBlank(detail.getRun().getRequestId())) {
+                    continue;
+                }
+                detailByRequestId.putIfAbsent(detail.getRun().getRequestId(), detail);
+            }
+        }
+
+        Map<String, ConversationRunReplay> replays = new LinkedHashMap<>();
+        for (DialogueRunView run : runs) {
+            if (run == null || StringUtils.isBlank(run.getRequestId())) {
+                continue;
+            }
+            ExecutionRunDetail detail = detailByRequestId.get(run.getRequestId());
+            if (detail == null) {
+                log.warn("批量回放结果缺少 run，退化为逐 run: requestId={}", run.getRequestId());
+                ConversationRunReplay fallback = queryRunReplaySafely(run);
+                if (fallback != null) {
+                    replays.put(run.getRequestId(), fallback);
+                }
+                continue;
+            }
+            ContextUsagePayload contextUsage = includeContextUsage && run.getId() != null
+                    ? contextUsageByRunId.get(run.getId())
+                    : null;
+            ConversationRunReplay replay = buildRunReplay(
+                    detail,
+                    contextUsage,
+                    directoryByRequestId.getOrDefault(run.getRequestId(), List.of())
+            );
+            if (replay != null) {
+                replays.put(run.getRequestId(), replay);
+            }
+        }
+        return replays;
+    }
+
+    private Map<String, ConversationRunReplay> queryRunReplaysOneByOne(List<DialogueRunView> runs) {
+        Map<String, ConversationRunReplay> replays = new LinkedHashMap<>();
+        for (DialogueRunView run : runs) {
+            if (run == null || StringUtils.isBlank(run.getRequestId())) {
+                continue;
+            }
+            ConversationRunReplay replay = queryRunReplaySafely(run);
+            if (replay != null) {
+                replays.put(run.getRequestId(), replay);
+            }
+        }
+        return replays;
+    }
+
+    private ConversationRunReplay queryRunReplaySafely(DialogueRunView run) {
+        try {
+            return buildRunReplay(executionLedgerQueryService.queryRunDetail(run.getRequestId()));
+        } catch (RuntimeException e) {
+            log.warn("逐 run 回放失败，跳过该 run: sessionId={} requestId={}",
+                    run.getSessionId(), run.getRequestId(), e);
+            return null;
+        }
+    }
+
     private ConversationRunReplay buildRunReplay(ExecutionRunDetail runDetail) {
+        if (runDetail == null || runDetail.getRun() == null) {
+            return null;
+        }
+        DialogueRunView run = runDetail.getRun();
+        Map<Long, ContextUsagePayload> contextUsageByRunId = queryContextUsage(List.of(run));
+        return buildRunReplay(
+                runDetail,
+                run.getId() == null ? null : contextUsageByRunId.get(run.getId()),
+                loadDirectory(run.getRequestId())
+        );
+    }
+
+    private ConversationRunReplay buildRunReplay(ExecutionRunDetail runDetail,
+                                                 ContextUsagePayload contextUsage,
+                                                 List<TimelineItem> directory) {
         if (runDetail == null || runDetail.getRun() == null) {
             return null;
         }
@@ -213,21 +330,22 @@ public class ConversationHistoryReplayService {
                 }
             });
         }
-        Map<Long, ContextUsagePayload> contextUsageByRunId =
-                queryContextUsage(List.of(run));
         return ConversationRunReplay.builder()
                 .run(run)
-                .contextUsage(run.getId() == null ? null : contextUsageByRunId.get(run.getId()))
+                .contextUsage(contextUsage)
                 .replayFrames(readableFrames)
                 .timelineItems(buildTimelineItems(
-                        run, readableFrames, runDetail.getArtifacts(), runToolCallIds))
+                        run, readableFrames, runDetail.getArtifacts(),
+                        runDetail.getToolInvocations(), runToolCallIds, directory))
                 .build();
     }
 
     private List<TimelineItemView> buildTimelineItems(DialogueRunView run,
                                                       List<AgentStreamResult> frames,
                                                       List<ArtifactView> artifacts,
-                                                      Set<String> runToolCallIds) {
+                                                      List<org.wwz.ai.domain.agent.ledger.model.ToolInvocationView> toolInvocations,
+                                                      Set<String> runToolCallIds,
+                                                      List<TimelineItem> directory) {
         if (run == null || StringUtils.isBlank(run.getRequestId())) {
             return List.of();
         }
@@ -270,10 +388,9 @@ public class ConversationHistoryReplayService {
                         run.getRequestId(), currentFrameIndex, e);
             }
         }
-        List<TimelineItem> directory = loadDirectory(run.getRequestId());
         List<TimelineItemView> merged = TimelineItemProjection.mergeDirectory(
                 views, directory == null ? List.of() : directory);
-        TimelineFactAssembler.enrich(merged, run, artifacts);
+        TimelineFactAssembler.enrich(merged, run, artifacts, toolInvocations);
         return merged;
     }
 
@@ -368,6 +485,29 @@ public class ConversationHistoryReplayService {
         } catch (Exception e) {
             log.warn("timeline directory query failed, requestId={}", requestId, e);
             return null;
+        }
+    }
+
+    private Map<String, List<TimelineItem>> loadDirectories(List<String> requestIds) {
+        if (timelineItemRepository == null || CollectionUtils.isEmpty(requestIds)) {
+            return Map.of();
+        }
+        try {
+            List<TimelineItem> items = timelineItemRepository.queryByRunIds(requestIds);
+            if (CollectionUtils.isEmpty(items)) {
+                return Map.of();
+            }
+            Map<String, List<TimelineItem>> byRequestId = new HashMap<>();
+            for (TimelineItem item : items) {
+                if (item == null || StringUtils.isBlank(item.getRunId())) {
+                    continue;
+                }
+                byRequestId.computeIfAbsent(item.getRunId(), key -> new ArrayList<>()).add(item);
+            }
+            return byRequestId;
+        } catch (Exception e) {
+            log.warn("timeline directory batch query failed, runCount={}", requestIds.size(), e);
+            return Map.of();
         }
     }
 
@@ -519,18 +659,10 @@ public class ConversationHistoryReplayService {
     }
 
     private String resolveRunKind(DialogueRunView run) {
-        String triggerSource = StringUtils.trimToEmpty(run.getTriggerSource());
-        if (ExecutionLedgerConstants.TRIGGER_SOURCE_BACKGROUND_TASK.equals(triggerSource)) {
-            return ExecutionLedgerConstants.RUN_KIND_BACKGROUND_WAKE;
-        }
-        if (StringUtils.isNotBlank(triggerSource)) {
-            return ExecutionLedgerConstants.RUN_KIND_USER;
-        }
-        // 旧数据没有 trigger_source：保留文案兜底，避免历史唤醒轮被误判成用户轮。
-        return ExecutionLedgerConstants.BACKGROUND_WAKE_DISPLAY_QUERY.equals(
-                StringUtils.trimToEmpty(run.getQueryText()))
-                ? ExecutionLedgerConstants.RUN_KIND_BACKGROUND_WAKE
-                : ExecutionLedgerConstants.RUN_KIND_USER;
+        return ExecutionLedgerConstants.resolveRunKind(
+                run.getTriggerSource(),
+                run.getQueryText()
+        );
     }
 
     private List<AgentStreamResult> capReplayFrames(List<AgentStreamResult> frames) {

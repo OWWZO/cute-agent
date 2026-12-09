@@ -3,6 +3,7 @@ package org.wwz.ai.application.agent.askuser;
 import lombok.RequiredArgsConstructor;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Service;
+import org.wwz.ai.application.agent.conversation.SessionProjectionService;
 import org.wwz.ai.domain.agent.runtime.askuser.AskUserQuestionObservationSupport;
 import org.wwz.ai.domain.agent.runtime.askuser.IUserQuestionRepository;
 import org.wwz.ai.domain.agent.runtime.askuser.UserQuestionRecord;
@@ -23,6 +24,7 @@ import java.util.stream.Collectors;
 public class AskUserQuestionApplicationService {
 
     private final IUserQuestionRepository userQuestionRepository;
+    private final SessionProjectionService sessionProjectionService;
 
     public Map<String, Object> answer(String questionId, Map<String, String> answers) {
         if (StringUtils.isBlank(questionId)) {
@@ -81,6 +83,8 @@ public class AskUserQuestionApplicationService {
         result.put("status", UserQuestionStatuses.RESUME_PENDING);
         result.put("sessionId", existing.getSessionId());
         result.put("message", "答案已提交，请连接 resume SSE 继续执行");
+        sessionProjectionService.settleHitl(
+                existing.getSessionId(), questionId, answeredPatch(answers));
         return result;
     }
 
@@ -93,6 +97,12 @@ public class AskUserQuestionApplicationService {
     public Map<String, Object> cancel(String questionId, String reason) {
         String userId = UserRequestContext.currentUserId();
         boolean ok = userQuestionRepository.casCancel(questionId, userId);
+        if (ok) {
+            userQuestionRepository.findByQuestionId(questionId).ifPresent(record ->
+                    sessionProjectionService.settleHitl(
+                            record.getSessionId(), questionId,
+                            Map.of("hitlStatus", "cancelled")));
+        }
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("questionId", questionId);
         result.put("cancelled", ok);
@@ -110,5 +120,15 @@ public class AskUserQuestionApplicationService {
         result.put("accepted", false);
         result.put("message", message);
         return result;
+    }
+
+    private static Map<String, Object> answeredPatch(Map<String, String> answers) {
+        Map<String, Object> patch = new LinkedHashMap<>();
+        patch.put("hitlStatus", AskUserQuestionObservationSupport.toClientStatus(
+                UserQuestionStatuses.RESUME_PENDING));
+        if (answers != null) {
+            patch.put("answers", answers);
+        }
+        return patch;
     }
 }

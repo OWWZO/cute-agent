@@ -438,7 +438,7 @@ public class ReplayProjector {
             return;
         }
         DialogueRunView run = bundle.getRun();
-        if (StringUtils.isBlank(run.getFinalSummaryText())) {
+        if (StringUtils.isBlank(RunFinalEventAssembler.summaryText(run))) {
             return;
         }
 

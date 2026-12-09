@@ -33,6 +33,8 @@ interface ActionPanelProps {
   noPadding?: boolean;
   /** 会话工作区文件清单；文件预览里的 Markdown 相对引用据此解析。 */
   artifactFiles?: CHAT.TFile[];
+  /** 同一轮的工具调用记录，供问数面板推导阶段与尝试序号。 */
+  peerTasks?: PanelItemType[];
 }
 
 // 内容包装动画组件
@@ -95,7 +97,7 @@ const StreamingMarkdownWrapper = memo(
 StreamingMarkdownWrapper.displayName = "StreamingMarkdownWrapper";
 
 const ActionPanel: CuteType.FC<ActionPanelProps> = React.memo((props) => {
-  const { taskItem, className, allowShowToolBar, noPadding, artifactFiles } = props;
+  const { taskItem, className, allowShowToolBar, noPadding, artifactFiles, peerTasks } = props;
 
   const msgTypes = useMsgTypes(taskItem);
   // 复用 useMsgTypes 已解析的 resultMap / toolResult，避免同一面板再遍历一次任务树。
@@ -212,7 +214,7 @@ const ActionPanel: CuteType.FC<ActionPanelProps> = React.memo((props) => {
       case "data-query":
         return (
           <ContentWrapper key="data-query">
-            <DataQueryPanel taskItem={panelView.tool} />
+            <DataQueryPanel taskItem={panelView.tool} peerTasks={peerTasks} />
           </ContentWrapper>
         );
       case "html":
@@ -362,7 +364,7 @@ const ActionPanel: CuteType.FC<ActionPanelProps> = React.memo((props) => {
       default:
         return null;
     }
-  }, [panelView, noPadding, artifactFiles]);
+  }, [panelView, noPadding, artifactFiles, peerTasks]);
 
   const isImmersivePreview =
     panelView.type === "html" ||

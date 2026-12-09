@@ -784,7 +784,7 @@ function resolveDigitalEmployee(container: CHAT.Task): string | undefined {
   return container.children?.find((child) => child.digitalEmployee)?.digitalEmployee;
 }
 
-function buildGroupTitle(
+export function buildGroupTitle(
   container: CHAT.Task | undefined,
   stepCount: number,
   isPlanSolve: boolean,

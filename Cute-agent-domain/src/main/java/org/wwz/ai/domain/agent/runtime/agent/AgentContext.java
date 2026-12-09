@@ -672,6 +672,14 @@ public class AgentContext {
         return control().isTurnClosed();
     }
 
+    public boolean markStopNotified() {
+        return control().markStopNotified();
+    }
+
+    public boolean isStopNotified() {
+        return control().isStopNotified();
+    }
+
     public boolean isRunCancelled() {
         return control().isCancelled();
     }

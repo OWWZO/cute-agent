@@ -1,0 +1,191 @@
+package org.wwz.ai.trigger.http.agent;
+
+import jakarta.annotation.Resource;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.http.MediaType;
+import org.springframework.scheduling.TaskScheduler;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
+import org.wwz.ai.api.response.Response;
+import org.wwz.ai.application.agent.authorization.ConversationSessionAuthorizationService;
+import org.wwz.ai.application.agent.authorization.SessionOwnershipDeniedException;
+import org.wwz.ai.application.agent.conversation.ConversationFrame;
+import org.wwz.ai.application.agent.conversation.ConversationSnapshot;
+import org.wwz.ai.application.agent.conversation.SessionProjectionService;
+import org.wwz.ai.trigger.http.cute.support.SseLifecycleSupport;
+import org.wwz.ai.types.agent.config.AgentExecutorNames;
+import org.wwz.ai.types.agent.config.AgentExecutorProperties;
+import org.wwz.ai.types.agent.user.UserRequestContext;
+import org.wwz.ai.types.enums.ResponseCode;
+
+import java.time.Duration;
+import java.time.Instant;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.atomic.AtomicBoolean;
+
+/**
+ * 会话展示行投影读取入口。
+ *
+ * <p>与 {@link AgentConversationHistoryController} 属于同一会话读面，但职责不同：
+ * 后者返回账本历史页与 run 回放，供旧展示链使用；本入口返回服务端已经组装好的
+ * typed rows，是前端新渲染链的唯一数据来源。</p>
+ */
+@Slf4j
+@RestController
+@RequestMapping("/api/agent/conversation")
+public class AgentConversationProjectionController {
+
+    @Resource
+    private ConversationSessionAuthorizationService conversationSessionAuthorizationService;
+
+    @Resource
+    private SessionProjectionService sessionProjectionService;
+
+    @Resource
+    private AgentExecutorProperties agentExecutorProperties;
+
+    @Resource
+    @Qualifier(AgentExecutorNames.HEARTBEAT_SCHEDULER)
+    private TaskScheduler heartbeatScheduler;
+
+    /**
+     * 读取会话最近若干轮的展示行快照。
+     *
+     * @param tailRuns 需要回溯的用户可见轮次数（缺省 8，上限 100）
+     */
+    @GetMapping("/sessions/{sessionId}/rows")
+    public Response<ConversationSnapshot> rows(
+            @PathVariable("sessionId") String sessionId,
+            @RequestParam(name = "tailRuns", required = false) Integer tailRuns) {
+        try {
+            String userId = UserRequestContext.requireUserId();
+            conversationSessionAuthorizationService.ensureExistingSessionAccessible(userId, sessionId);
+            ConversationSnapshot snapshot = sessionProjectionService.querySnapshot(sessionId, tailRuns);
+            if (snapshot == null) {
+                throw new IllegalArgumentException("当前会话不存在");
+            }
+            return Response.<ConversationSnapshot>builder()
+                    .code(ResponseCode.SUCCESS.getCode())
+                    .info(ResponseCode.SUCCESS.getInfo())
+                    .data(snapshot)
+                    .build();
+        } catch (Exception e) {
+            return Response.<ConversationSnapshot>builder()
+                    .code(ResponseCode.UN_ERROR.getCode())
+                    .info(e.getMessage())
+                    .build();
+        }
+    }
+
+    /**
+     * 读取比游标更早的一页展示行。
+     *
+     * <p>返回结果只用于按 rowId 合并，不是完整快照；客户端必须保留现有
+     * {@code seq/logEpoch}，不能把更早页当成整体替换。</p>
+     */
+    @GetMapping("/sessions/{sessionId}/rows/older")
+    public Response<ConversationSnapshot> older(
+            @PathVariable("sessionId") String sessionId,
+            @RequestParam(name = "beforeCursor") String beforeCursor,
+            @RequestParam(name = "tailRuns", required = false) Integer tailRuns) {
+        try {
+            String userId = UserRequestContext.requireUserId();
+            conversationSessionAuthorizationService.ensureExistingSessionAccessible(userId, sessionId);
+            ConversationSnapshot snapshot =
+                    sessionProjectionService.queryOlderSnapshot(sessionId, beforeCursor, tailRuns);
+            if (snapshot == null) {
+                throw new IllegalArgumentException("当前会话不存在");
+            }
+            return Response.<ConversationSnapshot>builder()
+                    .code(ResponseCode.SUCCESS.getCode())
+                    .info(ResponseCode.SUCCESS.getInfo())
+                    .data(snapshot)
+                    .build();
+        } catch (Exception e) {
+            return Response.<ConversationSnapshot>builder()
+                    .code(ResponseCode.UN_ERROR.getCode())
+                    .info(e.getMessage())
+                    .build();
+        }
+    }
+
+    /**
+     * 会话展示行的观察流：{@code hello → snapshot → delta*}。
+     *
+     * <p>每次建连都先给完整快照，客户端整体替换；之后只应用 {@code seq} 连续的增量。
+     * 当前阶段不保留增量历史，因此断线重连一律重新取快照，不做“补哪一段”的猜测。</p>
+     */
+    @GetMapping(value = "/sessions/{sessionId}/rows/stream",
+            produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    public SseEmitter stream(@PathVariable("sessionId") String sessionId,
+                             @RequestParam(name = "tailRuns", required = false) Integer tailRuns) {
+        try {
+            conversationSessionAuthorizationService.ensureExistingSessionAccessible(
+                    UserRequestContext.requireUserId(), sessionId);
+        } catch (SessionOwnershipDeniedException e) {
+            // 新建会话在首条消息被 POST 接受前还没有 session 行。这是正常竞态，
+            // 不能把观察流连接变成 500：空收口让客户端按自己的重连节奏再来，
+            // 等 session 落库后自然拿到真实快照。
+            SseEmitter pending = SseLifecycleSupport.createLongLivedEmitter();
+            pending.complete();
+            return pending;
+        }
+
+        SseEmitter emitter = SseLifecycleSupport.createLongLivedEmitter();
+        AtomicBoolean closed = new AtomicBoolean(false);
+
+        AutoCloseable handle = sessionProjectionService.openStream(
+                sessionId,
+                tailRuns,
+                frame -> sendFrame(emitter, frame)
+        );
+
+        ScheduledFuture<?> heartbeat = heartbeatScheduler.scheduleAtFixedRate(
+                () -> sendFrame(emitter, ConversationFrame.heartbeat(sessionId, null, 0L)),
+                Instant.now().plus(Duration.ofMillis(heartbeatIntervalMillis())),
+                Duration.ofMillis(heartbeatIntervalMillis())
+        );
+
+        Runnable cleanup = () -> {
+            if (!closed.compareAndSet(false, true)) {
+                return;
+            }
+            heartbeat.cancel(true);
+            try {
+                handle.close();
+            } catch (Exception e) {
+                log.debug("关闭会话行观察流失败: sessionId={}", sessionId, e);
+            }
+        };
+        emitter.onCompletion(cleanup);
+        emitter.onTimeout(() -> {
+            cleanup.run();
+            emitter.complete();
+        });
+        emitter.onError(throwable -> cleanup.run());
+        return emitter;
+    }
+
+    private void sendFrame(SseEmitter emitter, ConversationFrame frame) {
+        try {
+            emitter.send(SseEmitter.event()
+                    .name("frame")
+                    .data(frame, MediaType.APPLICATION_JSON));
+        } catch (Exception e) {
+            // 客户端断开由 emitter 生命周期回调统一收口，这里不再重复关闭。
+            log.debug("会话行帧发送失败: sessionId={} frameType={}",
+                    frame == null ? null : frame.getSessionId(),
+                    frame == null ? null : frame.getFrameType(), e);
+        }
+    }
+
+    private long heartbeatIntervalMillis() {
+        long configured = agentExecutorProperties.getHeartbeat().getIntervalMillis();
+        return configured > 0 ? configured : 10_000L;
+    }
+}

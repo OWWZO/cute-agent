@@ -25,6 +25,13 @@
       max-file-size: 200MB
       max-request-size: 300MB
 
+server:
+  compression:
+    enabled: true
+    # SSE 不能进压缩列表，否则事件会被缓冲，实时行不再逐帧到达。
+    mime-types: application/json,application/xml,text/plain,text/css,text/javascript,application/javascript
+    min-response-size: 2048
+
 management:
   endpoints:
     web:

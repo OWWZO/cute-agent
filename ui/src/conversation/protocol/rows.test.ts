@@ -1,0 +1,75 @@
+import { describe, expect, it } from "vitest";
+import {
+  compareConversationRows,
+  isConversationRowKind,
+  normalizeConversationRow,
+  sortConversationRows,
+  type ConversationRow,
+} from "./rows";
+
+function row(overrides: Partial<ConversationRow> = {}): ConversationRow {
+  return {
+    protocolVersion: "1.0",
+    rowId: "assistant:llm:42",
+    entityId: "llm:42",
+    sessionId: "session-fixture",
+    runId: "run-fixture",
+    turnId: "turn-fixture",
+    assistantResponseId: "llm:42",
+    kind: "assistantText",
+    status: "COMPLETED",
+    orderKey: 10,
+    createdAt: "2026-12-01T10:00:00.000Z",
+    updatedAt: "2026-12-01T10:00:01.000Z",
+    payload: { text: "fixture assistant text", phase: "final" },
+    ...overrides,
+  };
+}
+
+describe("conversation row protocol", () => {
+  it("keeps known rows unchanged", () => {
+    const normalized = normalizeConversationRow(row());
+    expect(normalized?.kind).toBe("assistantText");
+    expect(normalized?.payload.text).toBe("fixture assistant text");
+  });
+
+  it("degrades unknown kind to systemNotice and keeps the raw kind", () => {
+    const normalized = normalizeConversationRow(
+      row({ kind: "futureRowKind" as ConversationRow["kind"] })
+    );
+    expect(normalized?.kind).toBe("systemNotice");
+    expect(normalized?.payload.unknownKind).toBe("futureRowKind");
+    expect(normalized?.rowId).toBe("assistant:llm:42");
+  });
+
+  it("drops rows without rowId", () => {
+    expect(normalizeConversationRow({ kind: "assistantText" })).toBeNull();
+    expect(normalizeConversationRow(null)).toBeNull();
+  });
+
+  it("treats unknown status as running instead of success", () => {
+    const normalized = normalizeConversationRow(
+      row({ status: "NOT_A_STATUS" as ConversationRow["status"] })
+    );
+    expect(normalized?.status).toBe("RUNNING");
+  });
+
+  it("sorts by orderKey then rowId so ordering is stable", () => {
+    const rows = [
+      row({ rowId: "b", orderKey: 2 }),
+      row({ rowId: "a", orderKey: 2 }),
+      row({ rowId: "c", orderKey: 1 }),
+    ];
+    expect(sortConversationRows(rows).map((item) => item.rowId)).toEqual([
+      "c",
+      "a",
+      "b",
+    ]);
+    expect(compareConversationRows(rows[0], rows[1])).toBeGreaterThan(0);
+  });
+
+  it("recognises exactly the ten frozen kinds", () => {
+    expect(isConversationRowKind("subagent")).toBe(true);
+    expect(isConversationRowKind("task")).toBe(false);
+  });
+});

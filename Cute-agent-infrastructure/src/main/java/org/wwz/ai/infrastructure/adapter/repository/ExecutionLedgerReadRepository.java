@@ -28,6 +28,7 @@ import org.wwz.ai.infrastructure.dao.cute.ILtmForkExecutionReadDao;
 import org.wwz.ai.infrastructure.dao.cute.IWorkingMemoryConversationReadDao;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -155,6 +156,29 @@ public class ExecutionLedgerReadRepository implements IExecutionLedgerReadReposi
                 after == null ? null : after.getId(),
                 normalizedLimit
         );
+    }
+
+    @Override
+    public List<DialogueRunView> queryRunsBySessionIdBefore(String sessionId,
+                                                            RunCursor before,
+                                                            int limit) {
+        if (before == null) {
+            return List.of();
+        }
+        int normalizedLimit = limit <= 0 ? 1 : Math.min(limit, 101);
+        List<DialogueRunView> runs = dialogueRunLedgerDao.queryBySessionIdBefore(
+                sessionId,
+                before.getCreateTime(),
+                before.getId(),
+                normalizedLimit
+        );
+        if (runs == null || runs.size() <= 1) {
+            return runs == null ? List.of() : runs;
+        }
+        // SQL 取的是“离游标最近的一页”（DESC）；对外契约是旧 → 新。
+        List<DialogueRunView> ascending = new ArrayList<>(runs);
+        java.util.Collections.reverse(ascending);
+        return ascending;
     }
 
     @Override

@@ -1,5 +1,9 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { buildTurnRenderUnits } from "@/conversation/render/buildTurnRenderUnits";
+import type { ConversationRow } from "@/conversation/protocol/rows";
+import type { ConversationProjectionView } from "@/conversation/data/useConversationProjection";
 import { AgentDetailPanel } from "./AgentDetailPanel";
 
 const childSessionTool = {
@@ -23,8 +27,64 @@ const childSessionChat = {
   requestId: "r1",
 } as CHAT.ChatItem;
 
-describe("AgentDetailPanel shared dialogue renderer", () => {
-  it("running 且 childSessionId 尚未到达时显示建立中，不显示无轨迹空态", () => {
+function projection(
+  overrides: Partial<ConversationProjectionView> = {}
+): ConversationProjectionView {
+  const rows = overrides.rows ?? [];
+  return {
+    sessionId: "sub_agent-1",
+    rows,
+    turns: overrides.turns ?? [],
+    state: undefined,
+    ready: false,
+    hasRows: rows.length > 0,
+    streaming: false,
+    connection: "idle",
+    error: null,
+    hasOlder: false,
+    loadingOlder: false,
+    reload: vi.fn(),
+    loadOlder: vi.fn(),
+    ...overrides,
+  };
+}
+
+function row(overrides: Partial<ConversationRow> = {}): ConversationRow {
+  return {
+    protocolVersion: "1.0",
+    rowId: "llm:1",
+    entityId: "llm:1",
+    sessionId: "sub_agent-1",
+    runId: "child-req-1",
+    turnId: "child-req-1",
+    kind: "assistantText",
+    status: "COMPLETED",
+    orderKey: 10,
+    createdAt: "2026-12-08T10:00:00.000Z",
+    updatedAt: "2026-12-08T10:00:00.000Z",
+    payload: { text: "final answer", phase: "final" },
+    ...overrides,
+  };
+}
+
+function rowsView(rows: ConversationRow[]): ConversationProjectionView {
+  return projection({
+    rows,
+    turns: buildTurnRenderUnits(rows),
+    ready: true,
+    hasRows: true,
+  });
+}
+
+async function mockProjection(view: ConversationProjectionView) {
+  const module = await import(
+    "@/conversation/data/useConversationProjection"
+  );
+  return vi.spyOn(module, "useConversationProjection").mockReturnValue(view);
+}
+
+describe("AgentDetailPanel shared conversation renderer", () => {
+  it("running 且 childSessionId 尚未到达时显示建立中", () => {
     const html = renderToStaticMarkup(
       <AgentDetailPanel
         tool={
@@ -32,56 +92,30 @@ describe("AgentDetailPanel shared dialogue renderer", () => {
             id: "agent-1",
             messageId: "agent-1",
             messageType: "tool_call",
-            messageTime: "1714041600000",
             resultMap: {
               toolName: "Agent",
-              input: {
-                prompt: "research",
-                subagent_type: "Explore",
-              },
+              input: { prompt: "research", subagent_type: "Explore" },
             },
             children: [
               {
                 id: "child-1",
-                messageId: "child-1",
                 messageType: "deep_search",
-                messageTime: "1714041601000",
-                resultMap: {
-                  messageType: "search",
-                  searchResult: {
-                    query: ["query"],
-                    docs: [
-                      [
-                        {
-                          link: "https://example.com",
-                          title: "source",
-                        },
-                      ],
-                    ],
-                  },
-                },
+                resultMap: { messageType: "search", query: ["query"] },
               },
             ],
           } as unknown as CHAT.Task
         }
-        chat={
-          {
-            sessionId: "s1",
-            requestId: "r1",
-          } as CHAT.ChatItem
-        }
+        chat={childSessionChat}
         onClose={vi.fn()}
       />
     );
 
     expect(html).toContain("正在建立子会话");
     expect(html).not.toContain("历史身份缺失");
-    expect(html).not.toContain("没有可用的独立会话轨迹");
-    expect(html).not.toContain("搜索完成");
     expect(html).not.toContain("query");
   });
 
-  it("终态且确实没有 childSessionId 时显示子会话身份缺失", () => {
+  it("终态且账本没有 childSessionId 时显示历史轨迹不可用", () => {
     const html = renderToStaticMarkup(
       <AgentDetailPanel
         tool={
@@ -91,10 +125,7 @@ describe("AgentDetailPanel shared dialogue renderer", () => {
               toolName: "Agent",
               status: "success",
               isFinal: true,
-              input: {
-                prompt: "research",
-                subagent_type: "Explore"
-              },
+              input: { prompt: "research", subagent_type: "Explore" },
             },
           } as unknown as CHAT.Task
         }
@@ -103,8 +134,8 @@ describe("AgentDetailPanel shared dialogue renderer", () => {
       />
     );
 
-    expect(html).toContain("子会话身份缺失");
-    expect(html).not.toContain("没有可用的独立会话轨迹");
+    expect(html).toContain("历史轨迹不可用");
+    expect(html).not.toContain("历史身份缺失");
   });
 
   it("并发上限拒绝的派发显示未创建子会话，而不是身份缺失", () => {
@@ -118,10 +149,7 @@ describe("AgentDetailPanel shared dialogue renderer", () => {
               status: "failed",
               isFinal: true,
               errorMsg: "同时运行的子 Agent 已超过 8 个",
-              input: {
-                prompt: "research",
-                subagent_type: "Explore"
-              },
+              input: { prompt: "research", subagent_type: "Explore" },
             },
           } as unknown as CHAT.Task
         }
@@ -131,207 +159,52 @@ describe("AgentDetailPanel shared dialogue renderer", () => {
     );
 
     expect(html).toContain("本次派发未创建子会话");
-    expect(html).not.toContain("子会话身份缺失");
+    expect(html).not.toContain("历史身份缺失");
   });
 });
 
-describe("AgentDetailPanel real child session (flag on)", () => {
+describe("AgentDetailPanel conversation projection", () => {
   afterEach(() => {
     vi.unstubAllEnvs();
     vi.restoreAllMocks();
     vi.resetModules();
   });
 
-  it("flag 开启且父卡带 childSessionId 时显示加载骨架，不塞合成投影", async () => {
+  it("有 childSessionId 时先显示连接中，不塞旧轨迹", async () => {
     vi.stubEnv("VITE_SUBAGENT_CHILD_SESSION", "1");
     vi.resetModules();
+    await mockProjection(projection({ connection: "connecting" }));
     const { AgentDetailPanel: Panel } = await import("./AgentDetailPanel");
 
     const html = renderToStaticMarkup(
       <Panel tool={childSessionTool} chat={childSessionChat} onClose={vi.fn()} />
     );
 
-    // SSR 不跑 effect → 订阅未启动 → 只应看到骨架，不应出现合成投影里的子工具内容
-    expect(html).toContain("加载子会话");
+    expect(html).toContain("正在加载会话轨迹");
     expect(html).not.toContain("搜索完成");
+    expect(html).not.toContain("历史身份缺失");
   });
 
-  it("子会话订阅当前 run，不把 spawn 时的 childRequestId 钉成订阅键", async () => {
+  it("订阅键是 childSessionId，不钉在 spawn 时的 childRequestId", async () => {
     vi.stubEnv("VITE_SUBAGENT_CHILD_SESSION", "1");
     vi.resetModules();
-    const sessionModule = await import("@/hooks/useSessionTimeline");
-    const timelineSpy = vi
-      .spyOn(sessionModule, "useSessionTimeline")
-      .mockReturnValue({
-        ready: false,
-        loading: true,
-        error: "",
-        history: null,
-        runs: {},
-        activeRequestId: "",
-        source: "idle",
-        reconnectAttempts: 0,
-        reconnectExhausted: false,
-        reload: vi.fn(),
-        loadRun: vi.fn(),
-        observeRun: vi.fn(),
-      });
-
+    const spy = await mockProjection(projection());
     const { AgentDetailPanel: Panel } = await import("./AgentDetailPanel");
+
     renderToStaticMarkup(
       <Panel tool={childSessionTool} chat={childSessionChat} onClose={vi.fn()} />
     );
 
-    expect(timelineSpy).toHaveBeenCalledWith("sub_agent-1", true, "");
+    expect(spy.mock.calls[0]?.[0]).toBe("sub_agent-1");
+    expect(spy.mock.calls[0]?.[1]).toBe(true);
   });
 
-  it("历史已就绪但本轮 run 尚未到达时显示读取中，不显示无轨迹空态", async () => {
+  it("终态子会话没有行时显示无轨迹空态", async () => {
     vi.stubEnv("VITE_SUBAGENT_CHILD_SESSION", "1");
     vi.resetModules();
-    const sessionModule = await import("@/hooks/useSessionTimeline");
-    vi.spyOn(sessionModule, "useSessionTimeline").mockReturnValue({
-      ready: true,
-      loading: false,
-      error: "",
-      history: {
-        sessionId: "sub_agent-1",
-        title: "子会话",
-        runs: [],
-      } as never,
-      runs: {},
-      activeRequestId: "child-req-1",
-      source: "history",
-      reconnectAttempts: 0,
-      reconnectExhausted: false,
-      reload: vi.fn(),
-      loadRun: vi.fn(),
-      observeRun: vi.fn(),
-    });
-
+    await mockProjection(projection({ ready: true }));
     const { AgentDetailPanel: Panel } = await import("./AgentDetailPanel");
-    const html = renderToStaticMarkup(
-      <Panel tool={childSessionTool} chat={childSessionChat} onClose={vi.fn()} />
-    );
 
-    expect(html).toContain("正在读取子会话轨迹");
-    expect(html).not.toContain("没有可用的独立会话轨迹");
-  });
-
-  it("父卡终态但 child run 尚未被历史索引发现时先等待，不立即显示无轨迹", async () => {
-    vi.stubEnv("VITE_SUBAGENT_CHILD_SESSION", "1");
-    vi.resetModules();
-    const sessionModule = await import("@/hooks/useSessionTimeline");
-    vi.spyOn(sessionModule, "useSessionTimeline").mockReturnValue({
-      ready: true,
-      loading: false,
-      error: "",
-      history: {
-        sessionId: "sub_agent-1",
-        title: "子会话",
-        runs: [],
-      } as never,
-      runs: {},
-      activeRequestId: "child-req-1",
-      source: "history",
-      reconnectAttempts: 0,
-      reconnectExhausted: false,
-      reload: vi.fn(),
-      loadRun: vi.fn(),
-      observeRun: vi.fn(),
-    });
-
-    const { AgentDetailPanel: Panel } = await import("./AgentDetailPanel");
-    const html = renderToStaticMarkup(
-      <Panel
-        tool={{
-          ...childSessionTool,
-          resultMap: {
-            ...childSessionTool.resultMap,
-            status: "success",
-            isFinal: true,
-          },
-        } as unknown as CHAT.Task}
-        chat={childSessionChat}
-        onClose={vi.fn()}
-      />
-    );
-
-    expect(html).toContain("正在读取子会话轨迹");
-    expect(html).not.toContain("没有可用的独立会话轨迹");
-  });
-
-  it("只有 childSessionId、没有 childRequestId 时也给历史索引一个发现窗口", async () => {
-    vi.stubEnv("VITE_SUBAGENT_CHILD_SESSION", "1");
-    vi.resetModules();
-    const sessionModule = await import("@/hooks/useSessionTimeline");
-    vi.spyOn(sessionModule, "useSessionTimeline").mockReturnValue({
-      ready: true,
-      loading: false,
-      error: "",
-      history: {
-        sessionId: "sub_agent-1",
-        title: "子会话",
-        runs: [],
-      } as never,
-      runs: {},
-      activeRequestId: "",
-      source: "history",
-      reconnectAttempts: 0,
-      reconnectExhausted: false,
-      reload: vi.fn(),
-      loadRun: vi.fn(),
-      observeRun: vi.fn(),
-    });
-
-    const { AgentDetailPanel: Panel } = await import("./AgentDetailPanel");
-    const html = renderToStaticMarkup(
-      <Panel
-        tool={{
-          ...childSessionTool,
-          resultMap: {
-            ...childSessionTool.resultMap,
-            childRequestId: undefined,
-            status: "success",
-            isFinal: true,
-          },
-        } as unknown as CHAT.Task}
-        chat={childSessionChat}
-        onClose={vi.fn()}
-      />
-    );
-
-    expect(html).toContain("正在读取子会话轨迹");
-    expect(html).not.toContain("没有可用的独立会话轨迹");
-  }, 10000);
-
-  it("终态子 run 已确认且没有条目时才显示无轨迹", async () => {
-    vi.stubEnv("VITE_SUBAGENT_CHILD_SESSION", "1");
-    vi.resetModules();
-    const sessionModule = await import("@/hooks/useSessionTimeline");
-    vi.spyOn(sessionModule, "useSessionTimeline").mockReturnValue({
-      ready: true,
-      loading: false,
-      error: "",
-      history: {
-        sessionId: "sub_agent-1",
-        title: "子会话",
-        runs: [{
-          requestId: "child-req-1",
-          status: "SUCCESS",
-          hasReplay: false,
-        }],
-      } as never,
-      runs: {},
-      activeRequestId: "child-req-1",
-      source: "history",
-      reconnectAttempts: 0,
-      reconnectExhausted: false,
-      reload: vi.fn(),
-      loadRun: vi.fn(),
-      observeRun: vi.fn(),
-    });
-
-    const { AgentDetailPanel: Panel } = await import("./AgentDetailPanel");
     const html = renderToStaticMarkup(
       <Panel
         tool={{
@@ -349,73 +222,20 @@ describe("AgentDetailPanel real child session (flag on)", () => {
 
     expect(html).toContain("没有可用的独立会话轨迹");
     expect(html).not.toContain("正在读取子会话轨迹");
-  }, 10000);
-
-  it("运行中的子会话读取失败时仍显示读取中，不显示无轨迹空态", async () => {
-    vi.stubEnv("VITE_SUBAGENT_CHILD_SESSION", "1");
-    vi.resetModules();
-    const sessionModule = await import("@/hooks/useSessionTimeline");
-    vi.spyOn(sessionModule, "useSessionTimeline").mockReturnValue({
-      ready: true,
-      loading: false,
-      error: "session not found",
-      history: {
-        sessionId: "sub_agent-1",
-        title: "子会话",
-        runs: [],
-      } as never,
-      runs: {},
-      activeRequestId: "child-req-1",
-      source: "history",
-      reconnectAttempts: 0,
-      reconnectExhausted: false,
-      reload: vi.fn(),
-      loadRun: vi.fn(),
-      observeRun: vi.fn(),
-    });
-
-    const { AgentDetailPanel: Panel } = await import("./AgentDetailPanel");
-    const html = renderToStaticMarkup(
-      <Panel
-        tool={
-          {
-            ...childSessionTool,
-            resultMap: {
-              ...childSessionTool.resultMap,
-              status: "running",
-            },
-          } as unknown as CHAT.Task
-        }
-        chat={childSessionChat}
-        onClose={vi.fn()}
-      />
-    );
-
-    expect(html).toContain("正在读取子会话轨迹");
-    expect(html).not.toContain("没有可用的独立会话轨迹");
-    expect(html).not.toContain("子会话读取失败");
   });
 
-  it("终态子会话读取失败时显示错误，不伪装成无轨迹", async () => {
+  it("连接失败且没有行时显示读取失败，不伪装成空轨迹", async () => {
     vi.stubEnv("VITE_SUBAGENT_CHILD_SESSION", "1");
     vi.resetModules();
-    const sessionModule = await import("@/hooks/useSessionTimeline");
-    vi.spyOn(sessionModule, "useSessionTimeline").mockReturnValue({
-      ready: true,
-      loading: false,
-      error: "session not found",
-      history: null,
-      runs: {},
-      activeRequestId: "child-req-1",
-      source: "history",
-      reconnectAttempts: 0,
-      reconnectExhausted: false,
-      reload: vi.fn(),
-      loadRun: vi.fn(),
-      observeRun: vi.fn(),
-    });
-
+    await mockProjection(
+      projection({
+        ready: true,
+        connection: "error",
+        error: "session not found",
+      })
+    );
     const { AgentDetailPanel: Panel } = await import("./AgentDetailPanel");
+
     const html = renderToStaticMarkup(
       <Panel
         tool={{
@@ -431,76 +251,40 @@ describe("AgentDetailPanel real child session (flag on)", () => {
       />
     );
 
-    expect(html).toContain("子会话读取失败");
+    expect(html).toContain("会话轨迹读取失败");
     expect(html).not.toContain("没有可用的独立会话轨迹");
   });
 
-  it("flag 开启但运行中尚未拿到 childSessionId 时不回退合成投影", async () => {
+  it("渲染提示词与终答各一次", async () => {
     vi.stubEnv("VITE_SUBAGENT_CHILD_SESSION", "1");
     vi.resetModules();
+    await mockProjection(
+      rowsView([
+        row({
+          rowId: "turn:child-req-1",
+          kind: "userInput",
+          orderKey: 1,
+          status: "COMPLETED",
+          payload: { text: "sub agent prompt" },
+        }),
+        row({ rowId: "llm:1", orderKey: 2 }),
+      ])
+    );
     const { AgentDetailPanel: Panel } = await import("./AgentDetailPanel");
 
     const html = renderToStaticMarkup(
-      <Panel
-        tool={
-          {
-            ...childSessionTool,
-            resultMap: {
-              toolName: "Agent",
-              input: {
-                prompt: "research",
-                subagent_type: "Explore"
-              },
-            },
-            children: [
-              {
-                id: "child-1",
-                messageId: "child-1",
-                messageType: "deep_search",
-                messageTime: "1714041601000",
-                resultMap: {
-                  messageType: "search",
-                  searchResult: {
-                    query: ["query"],
-                    docs: []
-                  },
-                },
-              },
-            ],
-          } as unknown as CHAT.Task
-        }
-        chat={childSessionChat}
-        onClose={vi.fn()}
-      />
+      <Panel tool={childSessionTool} chat={childSessionChat} onClose={vi.fn()} />
     );
 
-    expect(html).not.toContain("加载子会话");
-    expect(html).toContain("正在建立子会话");
-    expect(html).not.toContain("历史身份缺失");
-    expect(html).not.toContain("没有可用的独立会话轨迹");
-    expect(html).not.toContain("query");
+    expect(html.split("sub agent prompt").length - 1).toBe(1);
+    expect(html.split("final answer").length - 1).toBe(1);
   });
 
   it("预览面板里点开嵌套子 Agent 使用显式传入的身份", async () => {
     vi.stubEnv("VITE_SUBAGENT_CHILD_SESSION", "1");
     vi.resetModules();
-    const sessionModule = await import("@/hooks/useSessionTimeline");
-    const timelineSpy = vi
-      .spyOn(sessionModule, "useSessionTimeline")
-      .mockReturnValue({
-        ready: false,
-        loading: true,
-        error: "",
-        history: null,
-        runs: {},
-        activeRequestId: "",
-        source: "idle",
-        reconnectAttempts: 0,
-        reconnectExhausted: false,
-        reload: vi.fn(),
-        loadRun: vi.fn(),
-        observeRun: vi.fn(),
-      });
+    const spy = await mockProjection(projection());
+    spy.mockReturnValue(projection({ sessionId: "sub_host_session" }));
     const { AgentDetailPanel: Panel } = await import("./AgentDetailPanel");
 
     const html = renderToStaticMarkup(
@@ -520,8 +304,7 @@ describe("AgentDetailPanel real child session (flag on)", () => {
       />
     );
 
-    expect(timelineSpy).toHaveBeenCalledWith("sub_host_session", true, "");
-    expect(html).toContain("加载子会话");
+    expect(spy.mock.calls[0]?.[0]).toBe("sub_host_session");
     expect(html).not.toContain("历史身份缺失");
   });
 
@@ -538,35 +321,23 @@ describe("AgentDetailPanel real child session (flag on)", () => {
     expect(html).not.toContain("query");
   });
 
-  it("reconnectExhausted 时展示重连失败提示，而不是静默停在原地", async () => {
+  it("重连中保留已收到的行，不切回空态", async () => {
     vi.stubEnv("VITE_SUBAGENT_CHILD_SESSION", "1");
     vi.resetModules();
-
-    // SSR 不跑 effect，hook 的返回值拿不到，直接给订阅钩子喂熔断状态
-    const sessionModule = await import("@/hooks/useSessionTimeline");
-    vi.spyOn(sessionModule, "useSessionTimeline").mockReturnValue({
-      ready: true,
-      loading: false,
-      error: "",
-      history: null,
-      runs: {},
-      activeRequestId: "",
-      source: "live",
-      reconnectAttempts: 20,
-      reconnectExhausted: true,
-      reload: vi.fn(),
-      loadRun: vi.fn(),
-      observeRun: vi.fn(),
+    const view = rowsView([
+      row({ rowId: "llm:1", orderKey: 2, payload: { text: "kept answer" } }),
+    ]);
+    await mockProjection({
+      ...view,
+      connection: "reconnecting",
+      error: "network",
     });
-
     const { AgentDetailPanel: Panel } = await import("./AgentDetailPanel");
+
     const html = renderToStaticMarkup(
       <Panel tool={childSessionTool} chat={childSessionChat} onClose={vi.fn()} />
     );
 
-    expect(html).toContain("重连失败");
-    // 提示必须说明「保留最后一次进度」与可操作的下一步，不能只说断开了
-    expect(html).toContain("最后一次收到的进度");
-    expect(html).toContain("刷新");
+    expect(html).toContain("kept answer");
   });
 });

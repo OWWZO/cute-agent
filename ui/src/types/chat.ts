@@ -25,13 +25,6 @@ declare global {
         forceStop: boolean;
         tip?: string;
         multiAgent: MESSAGE.MultiAgent;
-        /**
-         * `multiAgent.tasks` 的内容签名，由 `combineData` 每次合并后刷新。
-         *
-         * 任务事实是**原地**改写的（`tasks.push`），引用比对发现不了变化；
-         * 派生层（`handleTaskData`）靠这个签名判断是否需要重建 `tasks`。
-         */
-        taskFactsSignature?: string;
         agentType?: MESSAGE.ResultMap["agentType"];
         conclusion?: Task;
         responseType?: string;
@@ -60,6 +53,20 @@ declare global {
         runTimingSource?: MESSAGE.ReplayTiming["source"];
         /** 当前 chat 是否已经用单 run replay 补齐过过程事件。 */
         replayLoaded?: boolean;
+        /**
+         * 该 chat 的可见过程/conclusion 已由 canonical timeline 投影生成。
+         *
+         * <p>控制流仍可能保留 `multiAgent.tasks` 供重连、HITL、工作区选择使用；
+         * 展示层必须认这个标记，不能再从 `multiAgent` 派生第二套 `tasks`。</p>
+         */
+        timelineProjected?: boolean;
+        /**
+         * 投影时控制流任务事实的签名。
+         *
+         * <p>实时事件会继续原地改 `multiAgent.tasks`；签名一旦变化，说明
+         * 当前展示已经落后于控制事实，必须重新投影或暂时回退派生层。</p>
+         */
+        timelineProjectedFactsSignature?: string;
         /** 后端是否允许从该摘要进入单 run replay。 */
         replayAvailable?: boolean;
         /** 后台任务唤醒轮：不渲染用户气泡，只展示「后台任务已完成」系统条。 */
@@ -123,7 +130,6 @@ declare global {
        * 首条消息必须携带它；缺失时调用方只能回退到“当前会话”，并记录警告。
        */
       target?: import("@/types/conversation").ConversationTarget;
-      outputStyle?: string;
       collaborationMode: import("@/utils/agentMode").CollaborationMode;
       /** 普通模式选中的 Agent；集群模式为空。 */
       agentKey?: string | null;
@@ -174,34 +180,6 @@ declare global {
       backTarget?: AgentDetailTarget
     ) => void;
 
-    export type DataChatChartItem = Record<string, unknown>;
-
-    export type DataChatItem = {
-      query: string;
-      loading: boolean;
-      think: string;
-      chartData?: DataChatChartItem[];
-      error: string;
-    };
-
-    export type DataChatEvent =
-      | {
-        eventType: "THINK";
-        data: string;
-      }
-      | {
-        eventType: "CHART_DATA";
-        data: DataChatChartItem[];
-      }
-      | {
-        eventType: "ERROR";
-        data: string;
-      }
-      | {
-        eventType: "READY";
-        data?: unknown;
-      };
-
     export type FileList = MESSAGE.FileInfo;
 
     type PlanStatus = MESSAGE.PlanStatus;
@@ -236,7 +214,6 @@ declare global {
       updatedAt: number;
       chatTitle: string;
       chatList: ChatItem[];
-      dataChatList: DataChatItem[];
       historyNextCursor?: string | null;
       historyHasMore?: boolean;
       /** 刷新/切换会话时从后端恢复的 Todo 当前状态。 */

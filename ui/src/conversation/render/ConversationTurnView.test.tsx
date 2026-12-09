@@ -1,0 +1,501 @@
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it, vi } from "vitest";
+
+import type { ConversationRow } from "../protocol/rows";
+import { buildTurnRenderUnits } from "./buildTurnRenderUnits";
+import { ConversationTurnView } from "./ConversationTurnView";
+import { finalAssistantRow } from "./finalAssistantRow";
+
+function row(overrides: Partial<ConversationRow>): ConversationRow {
+  return {
+    protocolVersion: "1.0",
+    rowId: "row",
+    entityId: "row",
+    sessionId: "session-1",
+    runId: "req-1",
+    turnId: "req-1",
+    kind: "assistantText",
+    status: "COMPLETED",
+    orderKey: 1,
+    createdAt: "2026-12-08T09:00:00Z",
+    updatedAt: "2026-12-08T09:00:00Z",
+    payload: {},
+    ...overrides,
+  };
+}
+
+function unit() {
+  return buildTurnRenderUnits([
+    row({
+      rowId: "turn:req-1:header",
+      kind: "turnHeader",
+      orderKey: 1,
+      payload: {
+        title: "读附件",
+        startedAt: "2026-12-08T09:00:00Z",
+        runIds: ["req-1"],
+      },
+    }),
+    row({
+      rowId: "turn:req-1",
+      kind: "userInput",
+      orderKey: 2,
+      payload: {
+        text: "读一下附件",
+        attachments: [
+          {
+            name: "需求.md",
+            url: "https://files.example.com/req",
+            type: "text/markdown",
+            size: 12,
+          },
+        ],
+      },
+    }),
+    row({
+      rowId: "llm:1",
+      kind: "assistantText",
+      orderKey: 3,
+      payload: { text: "读完了", phase: "final" },
+    }),
+  ])[0];
+}
+
+describe("ConversationTurnView", () => {
+  it("renders prompt, attachment, final text and turn actions from rows", () => {
+    const html = renderToStaticMarkup(
+      <ConversationTurnView
+        unit={unit()}
+        sessionId="session-1"
+        onUndo={vi.fn()}
+        onReview={vi.fn()}
+      />
+    );
+
+    expect(html).toContain("读一下附件");
+    expect(html).toContain("需求.md");
+    expect(html).toContain("读完了");
+    expect(html).toContain("撤销并编辑");
+    expect(html).toContain("复盘这次任务");
+    expect(html).toContain('data-conversation-turn="req-1"');
+  });
+
+  it("does not render turn actions when callbacks are absent", () => {
+    const html = renderToStaticMarkup(
+      <ConversationTurnView unit={unit()} sessionId="session-1" />
+    );
+
+    expect(html).not.toContain("撤销并编辑");
+    expect(html).not.toContain("复盘这次任务");
+  });
+
+  it("uses fallback user text only when the row has no prompt yet", () => {
+    const html = renderToStaticMarkup(
+      <ConversationTurnView
+        unit={unit()}
+        sessionId="session-1"
+        fallbackUserText="投影还没落行的提示词"
+      />
+    );
+
+    expect(html).toContain("读一下附件");
+    expect(html).not.toContain("投影还没落行的提示词");
+  });
+
+  it("renders fallback user text before the userInput row arrives", () => {
+    const [pending] = buildTurnRenderUnits([
+      row({
+        rowId: "turn:req-1:header",
+        kind: "turnHeader",
+        orderKey: 1,
+        payload: { title: "新消息", startedAt: "2026-12-08T09:00:00Z" },
+      }),
+      row({ rowId: "llm:1", kind: "assistantText", orderKey: 2, payload: { text: "思考中" } }),
+    ]);
+    const html = renderToStaticMarkup(
+      <ConversationTurnView
+        unit={pending}
+        sessionId="session-1"
+        fallbackUserText="投影还没落行的提示词"
+      />
+    );
+
+    expect(html).toContain("投影还没落行的提示词");
+  });
+
+  it("renders the final answer through ConclusionSection and strips $$$", () => {
+    const [turn] = buildTurnRenderUnits([
+      row({
+        rowId: "turn:req-1:header",
+        kind: "turnHeader",
+        orderKey: 1,
+        payload: { title: "写文件", startedAt: "2026-12-08T09:00:00Z" },
+      }),
+      row({
+        rowId: "llm:1",
+        kind: "assistantText",
+        orderKey: 2,
+        payload: {
+          text: "已整理完成。\n\n$$$\ndocs/素材收集.md",
+          phase: "final",
+        },
+      }),
+    ]);
+    const html = renderToStaticMarkup(
+      <ConversationTurnView
+        unit={turn}
+        sessionId="session-1"
+        sessionArtifactFiles={[
+          {
+            name: "素材收集.md",
+            relativePath: "docs/素材收集.md",
+            url: "https://files.example.com/report",
+            type: "text/markdown",
+            size: 12,
+          },
+        ]}
+      />
+    );
+
+    expect(html).toContain("已整理完成。");
+    expect(html).toContain("素材收集.md");
+    expect(html).not.toContain("$$$");
+  });
+
+  it("does not promote an intermediate reply while the turn is running", () => {
+    const [turn] = buildTurnRenderUnits([
+      row({
+        rowId: "turn:req-1:header",
+        kind: "turnHeader",
+        orderKey: 1,
+        status: "RUNNING",
+        payload: { title: "继续执行", startedAt: "2026-12-08T09:00:00Z" },
+      }),
+      row({
+        rowId: "llm:1",
+        kind: "assistantText",
+        orderKey: 2,
+        status: "COMPLETED",
+        payload: { text: "我先确认一下目录", phase: "intermediate" },
+      }),
+      row({
+        rowId: "tool:call-1",
+        kind: "toolCall",
+        orderKey: 3,
+        status: "RUNNING",
+        payload: { toolName: "Read", toolCallId: "call-1" },
+      }),
+      row({
+        rowId: "llm:2",
+        kind: "assistantText",
+        orderKey: 4,
+        status: "RUNNING",
+        payload: { text: "正在继续整理素材", phase: "intermediate" },
+      }),
+    ]);
+    const html = renderToStaticMarkup(
+      <ConversationTurnView unit={turn} sessionId="session-1" />
+    );
+
+    expect(html).toContain("我先确认一下目录");
+    expect(html).toContain("正在继续整理素材");
+    expect(html).not.toContain("conclusion-markdown");
+    expect(html).toContain('data-conversation-row="llm:2"');
+  });
+
+  it("does not promote the final row before the turn settles", () => {
+    const [turn] = buildTurnRenderUnits([
+      row({
+        rowId: "turn:req-1:header",
+        kind: "turnHeader",
+        orderKey: 1,
+        status: "RUNNING",
+        payload: { title: "写文件", startedAt: "2026-12-08T09:00:00Z" },
+      }),
+      row({
+        rowId: "llm:1",
+        kind: "assistantText",
+        orderKey: 2,
+        status: "RUNNING",
+        payload: { text: "最终答案仍在生成", phase: "final" },
+      }),
+    ]);
+    const html = renderToStaticMarkup(
+      <ConversationTurnView unit={turn} sessionId="session-1" />
+    );
+
+    expect(html).toContain("最终答案仍在生成");
+    expect(html).not.toContain("conclusion-markdown");
+    expect(html).toContain('data-conversation-row="llm:1"');
+  });
+
+  it("only the last run final is moved to the conclusion slot", () => {
+    const [turn] = buildTurnRenderUnits([
+      row({
+        rowId: "turn:req-1:header",
+        kind: "turnHeader",
+        orderKey: 1,
+        payload: { title: "多段续跑", startedAt: "2026-12-08T09:00:00Z" },
+      }),
+      row({
+        rowId: "llm:first",
+        kind: "assistantText",
+        orderKey: 2,
+        payload: { text: "第一段终答", phase: "final" },
+      }),
+      row({
+        rowId: "tool:call-1",
+        kind: "toolCall",
+        orderKey: 3,
+        payload: { toolName: "Read", toolCallId: "call-1" },
+      }),
+      row({
+        rowId: "llm:second",
+        kind: "assistantText",
+        orderKey: 4,
+        payload: { text: "第二段终答", phase: "final" },
+      }),
+    ]);
+    const html = renderToStaticMarkup(
+      <ConversationTurnView unit={turn} sessionId="session-1" />
+    );
+
+    expect(finalAssistantRow(turn)?.rowId).toBe("llm:second");
+    expect(html).not.toContain('data-conversation-row="llm:second"');
+    expect(html).toContain("conclusion-markdown");
+    expect(html).toContain("第二段终答");
+  });
+
+  it("keeps an earlier run final in place when the latest run has no final", () => {
+    const [turn] = buildTurnRenderUnits([
+      row({
+        rowId: "turn:req-1:header",
+        kind: "turnHeader",
+        orderKey: 1,
+        payload: { title: "续跑中", startedAt: "2026-12-08T09:00:00Z" },
+      }),
+      row({
+        rowId: "llm:first",
+        kind: "assistantText",
+        orderKey: 2,
+        payload: { text: "上一轮终答", phase: "final" },
+      }),
+      row({
+        rowId: "tool:call-1",
+        kind: "toolCall",
+        orderKey: 3,
+        payload: { toolName: "Read", toolCallId: "call-1" },
+      }),
+    ]);
+    const html = renderToStaticMarkup(
+      <ConversationTurnView unit={turn} sessionId="session-1" />
+    );
+
+    expect(html).toContain("上一轮终答");
+    expect(html).toContain('data-conversation-row="llm:first"');
+    expect(html).not.toContain("conclusion-markdown");
+  });
+
+  it("renders reasoning with the shared ThinkingBlock", () => {
+    const [turn] = buildTurnRenderUnits([
+      row({ rowId: "turn:req-1:header", kind: "turnHeader", orderKey: 1 }),
+      row({
+        rowId: "llm:1:reasoning",
+        kind: "reasoning",
+        orderKey: 2,
+        payload: { text: "先读附件，再总结。" },
+      }),
+    ]);
+    const html = renderToStaticMarkup(
+      <ConversationTurnView unit={turn} sessionId="session-1" />
+    );
+
+    expect(html).toContain("kimi-think");
+    expect(html).not.toContain("思考过程");
+  });
+
+  it("folds consecutive tool rows into a step group", () => {
+    const tool = (id: string, orderKey: number) =>
+      row({
+        rowId: `tool:${id}`,
+        kind: "toolCall",
+        orderKey,
+        payload: {
+          toolName: "WebSearch",
+          toolCallId: id,
+          input: { query: id },
+        },
+      });
+    const [turn] = buildTurnRenderUnits([
+      row({ rowId: "turn:req-1:header", kind: "turnHeader", orderKey: 1 }),
+      tool("call-1", 2),
+      tool("call-2", 3),
+    ]);
+    const html = renderToStaticMarkup(
+      <ConversationTurnView unit={turn} sessionId="session-1" />
+    );
+
+    expect(html).toContain("执行了 2 个步骤");
+  });
+
+  it("collapses completed process behind the worked-for disclosure", () => {
+    const [turn] = buildTurnRenderUnits([
+      row({
+        rowId: "turn:req-1:header",
+        kind: "turnHeader",
+        orderKey: 1,
+        payload: { startedAt: "2026-12-08T09:00:00Z", durationMs: 65_000 },
+      }),
+      row({
+        rowId: "tool:call-1",
+        kind: "toolCall",
+        orderKey: 2,
+        payload: { toolName: "WebSearch", toolCallId: "call-1" },
+      }),
+      row({
+        rowId: "llm:1",
+        kind: "assistantText",
+        orderKey: 3,
+        payload: { text: "已完成", phase: "final" },
+      }),
+    ]);
+    const html = renderToStaticMarkup(
+      <ConversationTurnView unit={turn} sessionId="session-1" />
+    );
+
+    expect(html).toContain('data-testid="replay-disclosure"');
+    expect(html).toContain("已工作 1 分 5 秒");
+  });
+
+  it("hides file-list-only artifact rows that duplicate the tool card", () => {
+    const [turn] = buildTurnRenderUnits([
+      row({ rowId: "turn:req-1:header", kind: "turnHeader", orderKey: 1 }),
+      row({
+        rowId: "artifact:1",
+        kind: "artifact",
+        orderKey: 2,
+        payload: {
+          title: "素材收集.md",
+          path: "docs/素材收集.md",
+          fileListOnly: true,
+        },
+      }),
+    ]);
+    const html = renderToStaticMarkup(
+      <ConversationTurnView unit={turn} sessionId="session-1" />
+    );
+
+    expect(html).not.toContain("素材收集.md");
+  });
+
+  it("renders deep search with the legacy timeline card", () => {
+    const [turn] = buildTurnRenderUnits([
+      row({ rowId: "turn:req-1:header", kind: "turnHeader", orderKey: 1 }),
+      row({
+        rowId: "tool:call-ds",
+        kind: "toolCall",
+        orderKey: 2,
+        payload: {
+          messageType: "deep_search",
+          toolName: "deep_search",
+          toolCallId: "call-ds",
+          stage: {
+            messageType: "extend",
+            searchResult: { query: ["新能源汽车"] },
+          },
+        },
+      }),
+    ]);
+    const html = renderToStaticMarkup(
+      <ConversationTurnView unit={turn} sessionId="session-1" />
+    );
+
+    expect(html).toContain("正在搜索");
+    expect(html).toContain("新能源汽车");
+  });
+
+  it("renders browser steps with the legacy tool card", () => {
+    const [turn] = buildTurnRenderUnits([
+      row({ rowId: "turn:req-1:header", kind: "turnHeader", orderKey: 1 }),
+      row({
+        rowId: "tool:call-browser",
+        kind: "toolCall",
+        orderKey: 2,
+        payload: {
+          messageType: "browser",
+          toolName: "browser",
+          toolCallId: "call-browser",
+          stage: {
+            steps: [{ status: "running", goal: "打开官网" }],
+          },
+        },
+      }),
+    ]);
+    const html = renderToStaticMarkup(
+      <ConversationTurnView unit={turn} sessionId="session-1" />
+    );
+
+    expect(html).toContain("打开官网");
+  });
+
+  it("renders session task transitions with the legacy todo list", () => {
+    const todo = (rowId: string, status: string, orderKey: number) =>
+      row({
+        rowId,
+        kind: "systemNotice",
+        orderKey,
+        payload: {
+          messageType: "session_tasks",
+          stage: {
+            tasks: [{ id: "task-1", subject: "写报告", status }],
+          },
+        },
+      });
+    const [turn] = buildTurnRenderUnits([
+      row({ rowId: "turn:req-1:header", kind: "turnHeader", orderKey: 1 }),
+      todo("item:todo-1", "pending", 2),
+      todo("item:todo-2", "in_progress", 3),
+    ]);
+    const html = renderToStaticMarkup(
+      <ConversationTurnView unit={turn} sessionId="session-1" />
+    );
+
+    expect(html).toContain("开始");
+    expect(html).toContain("写报告");
+  });
+
+  it("renders background wake turns as a notice instead of a user bubble", () => {
+    const [turn] = buildTurnRenderUnits([
+      row({
+        rowId: "turn:wake-1:header",
+        kind: "turnHeader",
+        turnId: "wake-1",
+        orderKey: 1,
+        payload: {
+          startedAt: "2026-12-08T09:00:00Z",
+          runKind: "background_wake",
+        },
+      }),
+      row({
+        rowId: "turn:wake-1",
+        kind: "userInput",
+        turnId: "wake-1",
+        orderKey: 2,
+        payload: { text: "后台任务已完成，正在继续处理" },
+      }),
+      row({
+        rowId: "llm:1",
+        kind: "assistantText",
+        turnId: "wake-1",
+        orderKey: 3,
+        payload: { text: "继续完成", phase: "final" },
+      }),
+    ]);
+    const html = renderToStaticMarkup(
+      <ConversationTurnView unit={turn} sessionId="session-1" />
+    );
+
+    expect(html).toContain("后台任务已完成");
+    expect(html).not.toContain("data-user-message-anchor");
+  });
+});

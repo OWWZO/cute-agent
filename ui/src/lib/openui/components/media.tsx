@@ -89,7 +89,9 @@ type PhotoProps = {
 
 /** A photo from src, or, without one or when it fails, the best search result for query. */
 function Photo(props: PhotoProps) {
-  const alt = props.query.trim();
+  // 动态表达式（如 cityData["img"]）求值前可能是 null；这里只负责展示，
+  // 不能因为一个空查询把整棵界面树打崩。
+  const alt = typeof props.query === "string" ? props.query.trim() : "";
   const src = webUrl(props.src);
   const [failed, setFailed] = useState<string[]>([]);
   const [loaded, setLoaded] = useState<string | null>(null);

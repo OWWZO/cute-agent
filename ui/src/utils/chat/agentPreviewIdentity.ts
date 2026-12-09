@@ -77,6 +77,22 @@ function findTaskInChat(
   return undefined;
 }
 
+type IdentityCandidate = ResolvedAgentPreviewIdentity & {
+  sourceSessionId?: string;
+  sourceRequestId?: string;
+};
+
+function candidate(
+  identity: ResolvedAgentPreviewIdentity,
+  sourceChat?: CHAT.ChatItem
+): IdentityCandidate {
+  return {
+    ...identity,
+    sourceSessionId: sourceChat?.sessionId || undefined,
+    sourceRequestId: sourceChat?.requestId || undefined,
+  };
+}
+
 /**
  * 所有 Agent 预览入口共用的身份解析。
  *
@@ -94,12 +110,24 @@ export function resolveAgentPreviewIdentity({
   const preview = tab.previewIdentity as AgentPreviewIdentity | undefined;
   const toolCallId = preview?.toolCallId || tab.toolCallId;
   const resolvedToolId = readTaskIdentity(resolvedTool).toolCallId;
+  const resolvedChatTool = findTaskInChat(resolvedChat, toolCallId);
+  const fallbackChatTool = findTaskInChat(tab.fallbackChat, toolCallId);
   const candidates = [
-    readTaskIdentity(resolvedTool),
-    readTaskIdentity(tab.fallbackTool),
-    readTaskIdentity(findTaskInChat(resolvedChat, toolCallId)),
-    readTaskIdentity(findTaskInChat(tab.fallbackChat, toolCallId)),
-    preview,
+    candidate(readTaskIdentity(resolvedTool), resolvedChat),
+    candidate(readTaskIdentity(tab.fallbackTool), tab.fallbackChat),
+    candidate(
+      readTaskIdentity(resolvedChatTool),
+      resolvedChat
+    ),
+    candidate(
+      readTaskIdentity(fallbackChatTool),
+      tab.fallbackChat
+    ),
+    {
+      ...(preview || {}),
+      sourceSessionId: preview?.sourceSessionId,
+      sourceRequestId: preview?.sourceRequestId,
+    },
   ];
 
   const withIdentity = candidates.find(
@@ -110,13 +138,13 @@ export function resolveAgentPreviewIdentity({
     childRequestId: withIdentity?.childRequestId,
     toolCallId: preview?.toolCallId || resolvedToolId || tab.toolCallId || undefined,
     sourceSessionId:
-      resolvedChat?.sessionId
-      || preview?.sourceSessionId
-      || undefined,
+      withIdentity?.sourceSessionId
+      || resolvedChat?.sessionId
+      || preview?.sourceSessionId,
     sourceRequestId:
-      resolvedChat?.requestId
-      || preview?.sourceRequestId
-      || undefined,
+      withIdentity?.sourceRequestId
+      || resolvedChat?.requestId
+      || preview?.sourceRequestId,
   };
 }
 
@@ -138,4 +166,17 @@ export function buildAgentPreviewIdentity({
     sourceSessionId: chat.sessionId || fallbackSessionId || undefined,
     sourceRequestId: chat.requestId || undefined,
   };
+}
+
+/**
+ * 从一层预览里继续打开下一层 Agent 时，宿主会话的兜底值。
+ *
+ * 外层 tab 的主会话不是子会话面板的真实宿主；优先沿用当前 tab 解析出的
+ * `childSessionId`，其次才是来源会话。否则从子会话点孙 Agent 会去主会话里找卡。
+ */
+export function resolveAgentPreviewFallbackSessionId(
+  currentSessionId: string,
+  hostSessionId?: string
+): string {
+  return hostSessionId || currentSessionId;
 }

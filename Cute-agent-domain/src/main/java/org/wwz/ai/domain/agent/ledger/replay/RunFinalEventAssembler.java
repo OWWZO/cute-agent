@@ -67,16 +67,16 @@ final class RunFinalEventAssembler {
         Map<String, Object> eventData = new LinkedHashMap<>();
         eventData.put("taskId", taskId);
         eventData.put("taskOrder", taskOrder);
-        eventData.put("messageType", "task");
         eventData.put("messageOrder", messageOrder);
         eventData.put("messageId", summaryMessageId(run));
-        eventData.put("resultMap", resultMap(run));
+        // zCode 式扁平事件：终答字段直接放在事件顶层，不再包一层 resultMap 信封。
+        eventData.putAll(resultMap(run));
         return eventData;
     }
 
     static Map<String, Object> resultMap(DialogueRunView run) {
         SummaryReplayResultResolver.ResolvedSummary summary =
-                SummaryReplayResultResolver.resolve(run.getFinalSummaryText());
+                SummaryReplayResultResolver.resolve(summaryText(run));
         Map<String, Object> resultMap = new LinkedHashMap<>();
         resultMap.put("requestId", run.getRequestId());
         resultMap.put("messageId", summaryMessageId(run));
@@ -127,7 +127,19 @@ final class RunFinalEventAssembler {
         return run.getRequestId() + SUMMARY_SUFFIX;
     }
 
-    private static String summaryText(DialogueRunView run) {
+    /**
+     * 停止终态即使历史行没有写摘要，也必须给出可读结论；
+     * 否则目录里有 run-final、回放里却没有 result 事件，前端行投影会只剩半条事实。
+     */
+    static String summaryText(DialogueRunView run) {
+        if (run == null) {
+            return null;
+        }
+        if (StringUtils.isBlank(run.getFinalSummaryText())
+                && Integer.valueOf(ExecutionLedgerConstants.STATUS_STOPPED)
+                .equals(run.getStatus())) {
+            return ExecutionLedgerConstants.STOPPED_USER_FACING_SUMMARY;
+        }
         return SummaryReplayResultResolver.resolve(run.getFinalSummaryText()).getSummaryText();
     }
 

@@ -23,24 +23,6 @@ describe("homeState", () => {
     expect(shouldApplyConversationToView(undefined, "conv-a")).toBe(false);
   });
 
-  it("切到 dataAgent 时回到普通协作模式", () => {
-    expect(
-      deriveConversationMetaFromInput(
-        {
-          outputStyle: "dataAgent",
-          collaborationMode: "cluster",
-        },
-        {
-          productType: "task",
-        }
-      )
-    ).toMatchObject({
-      productType: "dataAgent",
-      collaborationMode: "normal",
-      mainAgentKey: null,
-    });
-  });
-
   it("普通模式保留当前 Agent 和协作模式", () => {
     expect(
       deriveConversationMetaFromInput(

@@ -39,6 +39,9 @@ public final class RunControl {
     /** 父 run 是否已 finishRun（SUCCESS/FAILED/STOPPED/WAITING_INPUT）。 */
     private final AtomicBoolean turnClosed = new AtomicBoolean(false);
 
+    /** 停止结果是否已经发给前端；停止收口与 /stop 请求共用，避免重复提示。 */
+    private final AtomicBoolean stopNotified = new AtomicBoolean(false);
+
     /** 运行中用户/协调注入队列（与 ActiveRun 共享同一实例）。 */
     private volatile ConcurrentLinkedQueue<PendingInjectMessage> pendingInjects;
 
@@ -185,6 +188,15 @@ public final class RunControl {
 
     public boolean isTurnClosed() {
         return turnClosed.get();
+    }
+
+    /** @return true 表示本次调用抢到了停止提示的发送权 */
+    public boolean markStopNotified() {
+        return stopNotified.compareAndSet(false, true);
+    }
+
+    public boolean isStopNotified() {
+        return stopNotified.get();
     }
 
     // ---- 注入队列 ----

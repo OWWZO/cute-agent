@@ -15,6 +15,7 @@ import {
   isStructuredDataOnlyTask,
   isTimelineToolActive,
   isWorkspaceAttentionTask,
+  getLatestRenderableTask,
   resolveActionPanelVisibility,
   markAskUserQuestionsAnswered,
   markDesktopControlCompleted,
@@ -269,6 +270,40 @@ describe("streamState presence & attention", () => {
     ).toBe(false);
   });
 
+  it("canonical 轮次从 chat.tasks 选最新产物，不回到 multiAgent", () => {
+    const legacy = {
+      messageType: "file",
+      messageId: "legacy",
+      resultMap: {
+        messageType: "file",
+        fileInfo: [{ fileName: "legacy.html", relativePath: "legacy.html" }],
+      },
+    } as unknown as CHAT.Task;
+    const canonical = {
+      messageType: "file",
+      messageId: "canonical",
+      resultMap: {
+        messageType: "file",
+        fileInfo: [
+          {
+            fileName: "canonical.html",
+            relativePath: "canonical.html",
+            domainUrl: "http://x/preview/s/canonical.html",
+          },
+        ],
+      },
+    } as unknown as CHAT.Task;
+
+    const task = getLatestRenderableTask({
+      timelineProjected: true,
+      loading: false,
+      tasks: [[{ task: "", children: [canonical] }]] as unknown as CHAT.Task[][],
+      multiAgent: { tasks: [[legacy]] as unknown as MESSAGE.Task[][] },
+    } as unknown as CHAT.ChatItem);
+
+    expect(task).toBe(canonical);
+  });
+
   it("canvas_publish 带 html 产物时会打开工作区，点击也不再当纯结构化数据", () => {
     const task = {
       messageType: "tool_call",
@@ -411,32 +446,57 @@ describe("streamState presence & attention", () => {
     ).toBe(false);
   });
 
-  it("get_data 工具卡即使没有产物也进入工作区", () => {
-    const dataQueryTask = {
+  it("run_sql 只在校验通过后进入工作区", () => {
+    const runningTask = {
       messageType: "tool_call",
       resultMap: {
         messageType: "tool_call",
-        toolName: "get_data",
+        toolName: "run_sql",
         status: "running",
       },
     } as unknown as CHAT.Task;
 
-    expect(isWorkspaceAttentionTask(dataQueryTask)).toBe(true);
-    expect(isStructuredDataOnlyTask(dataQueryTask)).toBe(false);
-    expect(canOpenTaskWorkspacePanel(dataQueryTask)).toBe(true);
+    expect(isWorkspaceAttentionTask(runningTask)).toBe(false);
+    expect(isStructuredDataOnlyTask(runningTask)).toBe(true);
+    expect(canOpenTaskWorkspacePanel(runningTask)).toBe(false);
     expect(
       shouldRefreshWorkspaceTask({
         messageType: "task",
-        messageId: "m-get-data",
-        taskId: "t-get-data",
+        messageId: "m-run-sql",
+        taskId: "t-run-sql",
         messageOrder: 1,
         taskOrder: 1,
         resultMap: {
           messageType: "tool_call",
-          toolName: "get_data",
+          toolName: "run_sql",
         },
       } as unknown as MESSAGE.EventData)
-    ).toBe(true);
+    ).toBe(false);
+
+    const successTask = {
+      messageType: "tool_result",
+      resultMap: {
+        messageType: "tool_result",
+        toolName: "run_sql",
+        status: "success",
+      },
+      toolResult: {
+        toolName: "run_sql",
+        toolResult: JSON.stringify({
+          tool: "run_sql",
+          ok: true,
+          status: "ok",
+          sql: "SELECT 1",
+          columns: [{ name: "total", type: "int" }],
+          rows: [{ total: 1 }],
+          rowCount: 1,
+        }),
+      },
+    } as unknown as CHAT.Task;
+
+    expect(isWorkspaceAttentionTask(successTask)).toBe(true);
+    expect(isStructuredDataOnlyTask(successTask)).toBe(false);
+    expect(canOpenTaskWorkspacePanel(successTask)).toBe(true);
   });
 
   it("子智能体与空工具结果不打开空白 Structured data 面板", () => {

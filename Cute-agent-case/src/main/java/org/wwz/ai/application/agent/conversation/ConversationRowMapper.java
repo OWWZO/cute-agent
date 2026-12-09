@@ -1,0 +1,647 @@
+package org.wwz.ai.application.agent.conversation;
+
+import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.lang3.StringUtils;
+import org.wwz.ai.domain.agent.conversation.ConversationRow;
+import org.wwz.ai.domain.agent.conversation.ConversationRowKind;
+import org.wwz.ai.domain.agent.conversation.ConversationRowStatus;
+import org.wwz.ai.domain.agent.ledger.model.DialogueRunView;
+import org.wwz.ai.domain.agent.ledger.model.ExecutionLedgerConstants;
+import org.wwz.ai.domain.agent.ledger.timeline.StreamPayloadResolver;
+import org.wwz.ai.domain.agent.ledger.timeline.TimelineItemView;
+
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
+
+/**
+ * 账本时间线项 → 会话展示行。
+ *
+ * <p>这是 row 的唯一映射入口：实时帧与冷回放都必须经过这里，
+ * 不允许上游再各写一套“这一行是什么”。</p>
+ */
+@Slf4j
+public final class ConversationRowMapper {
+    private static final String UNKNOWN_LOGICAL_TYPE = "unknown";
+
+    /** 每个 run 在会话排序里的区间宽度；run id 单调递增，作为高位天然稳定。 */
+    static final long ORDER_KEY_RUN_WIDTH = 1_000_000L;
+
+    /**
+     * 这些事件是传输/运维噪音，不构成用户可见的一行。
+     * 保留它们会让每轮都多出 heartbeat、follow_idle 之类空行。
+     */
+    private static final Set<String> NON_RENDERABLE_LOGICAL_TYPES = Set.of(
+            "heartbeat",
+            "follow_pending",
+            "follow_idle",
+            "stream_settle",
+            "context_usage",
+            "ui_tree",
+            "ui_patch",
+            "user_brief",
+            "user_inject",
+            "llm_retry",
+            "task",
+            // 目录行可能只有 itemId/kind/status；没有可识别类型时显式跳过，
+            // 不能把 null 传进 Set.contains 打断整条会话投影。
+            UNKNOWN_LOGICAL_TYPE
+    );
+
+    /** 这些工具会额外发一条只同步文件目录的 file 事件；时间线不应再画文件卡。 */
+    private static final Set<String> WORKSPACE_FILE_TOOL_NAMES = Set.of(
+            "workspace_write",
+            "workspace_edit"
+    );
+
+    /** 仍由旧专用组件渲染、需要额外 stage 载荷的工具类型。 */
+    private static final Set<String> SPECIALIZED_TOOL_TYPES = Set.of(
+            "deep_search",
+            "browser"
+    );
+
+    private ConversationRowMapper() {
+    }
+
+    /**
+     * 把一个 run 的时间线项映射成展示行。
+     *
+     * @param turnId 用户可见轮次；续跑 run 与触发它的那一轮共享
+     */
+    public static List<ConversationRow> mapRun(String turnId,
+                                               DialogueRunView run,
+                                               List<TimelineItemView> items) {
+        if (run == null || StringUtils.isBlank(run.getRequestId())) {
+            return List.of();
+        }
+        String runId = run.getRequestId();
+        ConversationRowStatus runStatus = ConversationRowStatus.fromRunStatus(run.getStatus());
+        long orderBase = orderBase(run);
+        String timestamp = iso(run.getFinishedAt() != null ? run.getFinishedAt() : run.getStartedAt());
+
+        List<ConversationRow> rows = new ArrayList<>();
+        String finalSummary = terminalSummary(run);
+        int position = 0;
+        for (TimelineItemView item : items == null ? List.<TimelineItemView>of() : items) {
+            position++;
+            ConversationRow row;
+            try {
+                row = mapItem(turnId, runId, run.getSessionId(), runStatus,
+                        orderBase + position, timestamp, item, finalSummary);
+            } catch (RuntimeException e) {
+                // 时间线是展示投影：单条坏数据只能丢这一条，不能把整个会话行流打成 500。
+                log.warn("conversation row mapping skipped itemId={} runId={}",
+                        item == null ? null : item.getItemId(), runId, e);
+                row = null;
+            }
+            if (row != null) {
+                rows.add(row);
+            }
+        }
+        return dropWorkspaceFileArtifacts(rows);
+    }
+
+    /**
+     * 冷回放里 file 事件可能只剩目录行，没有 {@code fileListOnly} 字段；
+     * 这时用父工具身份兜底，避免 workspace_write/edit 的产物被画成第二张文件卡。
+     */
+    private static List<ConversationRow> dropWorkspaceFileArtifacts(List<ConversationRow> rows) {
+        Set<String> workspaceToolCalls = rows.stream()
+                .filter(row -> row.getKind() == ConversationRowKind.TOOL_CALL)
+                .filter(row -> WORKSPACE_FILE_TOOL_NAMES.contains(
+                        StringUtils.defaultString(payloadText(row, "toolName"))))
+                .map(row -> payloadText(row, "toolCallId"))
+                .filter(StringUtils::isNotBlank)
+                .collect(Collectors.toSet());
+        if (workspaceToolCalls.isEmpty()) {
+            return rows;
+        }
+        rows.removeIf(row -> row.getKind() == ConversationRowKind.ARTIFACT
+                && workspaceToolCalls.contains(parentToolCallId(row.getParentRowId())));
+        return rows;
+    }
+
+    private static String parentToolCallId(String parentRowId) {
+        return StringUtils.startsWith(parentRowId, "tool:")
+                ? StringUtils.substringAfter(parentRowId, "tool:")
+                : null;
+    }
+
+    private static String payloadText(ConversationRow row, String field) {
+        if (row.getPayload() == null) {
+            return null;
+        }
+        Object value = row.getPayload().get(field);
+        return value == null ? null : String.valueOf(value);
+    }
+
+    /**
+     * 单个时间线项 → 一行。实时帧与冷回放共用这一个入口，不允许两套映射。
+     *
+     * @return 该项不构成用户可见行时返回 {@code null}
+     */
+    public static ConversationRow mapItem(String turnId,
+                                          String runId,
+                                          String sessionId,
+                                          ConversationRowStatus runStatus,
+                                          long orderKey,
+                                          String timestamp,
+                                          TimelineItemView item) {
+        return mapItem(turnId, runId, sessionId, runStatus, orderKey, timestamp, item, null);
+    }
+
+    private static ConversationRow mapItem(String turnId,
+                                           String runId,
+                                           String sessionId,
+                                           ConversationRowStatus runStatus,
+                                           long orderKey,
+                                           String timestamp,
+                                           TimelineItemView item,
+                                           String runFinalSummary) {
+        if (item == null || StringUtils.isBlank(item.getItemId())) {
+            return null;
+        }
+        if (isRunFinalItem(item)) {
+            // run-final 的身份来自 itemId/kind/phase，不依赖 eventData.messageType。
+            // 停止竞态下目录行可能没有对应 result 事件，这里用 run 终态摘要补齐。
+            return mapRunFinalRow(turnId, runId, sessionId, runStatus, orderKey, timestamp,
+                    item, runFinalSummary);
+        }
+        Map<String, Object> eventData = eventData(item);
+        String logicalType = logicalType(eventData);
+        if (NON_RENDERABLE_LOGICAL_TYPES.contains(logicalType)) {
+            return null;
+        }
+        ConversationRowKind kind = promoteDispatchToSubagent(resolveKind(item), item, eventData);
+        if (kind == ConversationRowKind.ARTIFACT && isFileListOnly(eventData)) {
+            // workspace_write/edit 的 file 事件只用于同步文件目录，旧时间线也把它过滤掉。
+            // 落成 artifact 行会额外画一张与工具卡重复的文件卡。
+            return null;
+        }
+        Map<String, Object> payload = payloadOf(kind, item, eventData);
+        if (kind == ConversationRowKind.TOOL_CALL && !hasToolIdentity(item, payload)) {
+            // 没有名字、没有 toolCallId、也没有结果的工具行没有可渲染的事实，
+            // 只会变成一排“tool”空壳。等 tool_call/tool_result 再成卡。
+            return null;
+        }
+        return buildRow(turnId, runId, sessionId, runStatus, orderKey, timestamp, item, kind, payload);
+    }
+
+    private static ConversationRow mapRunFinalRow(String turnId,
+                                                  String runId,
+                                                  String sessionId,
+                                                  ConversationRowStatus runStatus,
+                                                  long orderKey,
+                                                  String timestamp,
+                                                  TimelineItemView item,
+                                                  String runFinalSummary) {
+        StreamPayloadResolver.Resolved resolved =
+                StreamPayloadResolver.resolve(eventData(item));
+        String text = firstRawText(
+                resolved.text("result", "delta", "taskSummary", "responseAll"),
+                item.getDelta());
+        if (StringUtils.isBlank(text)) {
+            text = runFinalSummary;
+        }
+        if (StringUtils.isBlank(text)) {
+            // 没有正文的 final 目录行明确按不可渲染处理，不能交给 Set.contains(null) 炸掉。
+            return null;
+        }
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("text", text);
+        payload.put("phase", "final");
+        payload.put("format", "markdown");
+        return buildRow(turnId, runId, sessionId, runStatus, orderKey, timestamp,
+                item, ConversationRowKind.ASSISTANT_TEXT, payload);
+    }
+
+    private static ConversationRow buildRow(String turnId,
+                                            String runId,
+                                            String sessionId,
+                                            ConversationRowStatus runStatus,
+                                            long orderKey,
+                                            String timestamp,
+                                            TimelineItemView item,
+                                            ConversationRowKind kind,
+                                            Map<String, Object> payload) {
+        return ConversationRow.builder()
+                .protocolVersion(ConversationRow.PROTOCOL_VERSION)
+                .rowId(item.getItemId())
+                .entityId(item.getItemId())
+                .sessionId(sessionId)
+                .runId(runId)
+                .turnId(turnId)
+                .assistantResponseId(assistantResponseId(kind, item.getItemId()))
+                .kind(kind)
+                .status(resolveStatus(item, runStatus))
+                .orderKey(orderKey)
+                .parentRowId(item.getParentItemId())
+                .createdAt(timestamp)
+                .updatedAt(timestamp)
+                .payload(payload)
+                .build();
+    }
+
+    private static boolean isRunFinalItem(TimelineItemView item) {
+        String itemId = StringUtils.defaultString(item.getItemId());
+        return itemId.startsWith("run:") && itemId.endsWith(":final");
+    }
+
+    private static String terminalSummary(DialogueRunView run) {
+        if (run == null) {
+            return null;
+        }
+        if (StringUtils.isNotBlank(run.getFinalSummaryText())) {
+            return run.getFinalSummaryText();
+        }
+        if (Integer.valueOf(ExecutionLedgerConstants.STATUS_STOPPED).equals(run.getStatus())) {
+            return ExecutionLedgerConstants.STOPPED_USER_FACING_SUMMARY;
+        }
+        return null;
+    }
+
+    private static boolean hasToolIdentity(TimelineItemView item, Map<String, Object> payload) {
+        // 一张可读工具卡需要两件事：可读的名字，以及稳定的工具身份。
+        // tool_call_delta 草稿只有名字、没有 toolCallId/streamToolKey 时，
+        // 下一次增量还会生成新行，必须先等稳定身份落库再成卡。
+        boolean named = payload.get("toolName") != null
+                || payload.get("toolInvocationId") != null;
+        if (!named) {
+            return false;
+        }
+        return payload.get("toolCallId") != null
+                || payload.get("streamToolKey") != null
+                || payload.get("toolInvocationId") != null
+                || StringUtils.startsWith(item.getItemId(), "tool:");
+    }
+
+    private static boolean isFileListOnly(Map<String, Object> eventData) {
+        Object value = StreamPayloadResolver.resolve(eventData).flattened().get("fileListOnly");
+        return Boolean.TRUE.equals(value)
+                || (value != null && "true".equalsIgnoreCase(String.valueOf(value)));
+    }
+
+    private static long orderBase(DialogueRunView run) {
+        Long id = run == null ? null : run.getId();
+        if (id != null && id > 0 && id < Long.MAX_VALUE / ORDER_KEY_RUN_WIDTH) {
+            return id * ORDER_KEY_RUN_WIDTH;
+        }
+        LocalDateTime startedAt = run == null ? null : run.getStartedAt();
+        return startedAt == null
+                ? 0L
+                : Math.max(0L, startedAt.toInstant(java.time.ZoneOffset.UTC).toEpochMilli() % ORDER_KEY_RUN_WIDTH);
+    }
+
+    private static ConversationRowKind resolveKind(TimelineItemView item) {
+        String itemId = StringUtils.defaultString(item.getItemId());
+        if (itemId.startsWith("hitl:")) {
+            return ConversationRowKind.HITL;
+        }
+        if (itemId.startsWith("subagent:")) {
+            return ConversationRowKind.SUBAGENT;
+        }
+        if (itemId.startsWith("artifact:")) {
+            return ConversationRowKind.ARTIFACT;
+        }
+        if (itemId.startsWith("plan:")) {
+            return ConversationRowKind.PLAN;
+        }
+        if (itemId.startsWith("tool:")) {
+            return ConversationRowKind.TOOL_CALL;
+        }
+        if (itemId.startsWith("llm:") && itemId.endsWith(":reasoning")) {
+            return ConversationRowKind.REASONING;
+        }
+        return switch (StringUtils.defaultString(item.getKind())) {
+            case "REASONING" -> ConversationRowKind.REASONING;
+            case "TOOL_CALL" -> ConversationRowKind.TOOL_CALL;
+            case "ARTIFACT" -> ConversationRowKind.ARTIFACT;
+            case "PLAN" -> ConversationRowKind.PLAN;
+            case "HITL" -> ConversationRowKind.HITL;
+            case "SUBAGENT" -> ConversationRowKind.SUBAGENT;
+            case "SYSTEM_NOTICE" -> ConversationRowKind.SYSTEM_NOTICE;
+            default -> ConversationRowKind.ASSISTANT_TEXT;
+        };
+    }
+
+    /**
+     * 行状态单向收口：run 已终态时，残留的 RUNNING 行必须跟着终态，
+     * 否则刷新后会看到“跑完了但工具卡还在转”。
+     */
+    private static ConversationRowStatus resolveStatus(TimelineItemView item,
+                                                       ConversationRowStatus runStatus) {
+        ConversationRowStatus status = ConversationRowStatus.fromWire(item.getStatus());
+        if (status == ConversationRowStatus.RUNNING && runStatus.terminal()) {
+            return runStatus;
+        }
+        return status;
+    }
+
+    private static String assistantResponseId(ConversationRowKind kind, String itemId) {
+        if (kind == ConversationRowKind.REASONING) {
+            return StringUtils.removeEnd(itemId, ":reasoning");
+        }
+        if (kind != ConversationRowKind.ASSISTANT_TEXT) {
+            return null;
+        }
+        if (itemId.startsWith("run:") && itemId.endsWith(":final")) {
+            return StringUtils.removeEnd(StringUtils.removeStart(itemId, "run:"), ":final");
+        }
+        return itemId;
+    }
+
+    private static Map<String, Object> payloadOf(ConversationRowKind kind,
+                                                 TimelineItemView item,
+                                                 Map<String, Object> eventData) {
+        StreamPayloadResolver.Resolved resolved = StreamPayloadResolver.resolve(eventData);
+        // 工具卡字段可能在 eventData.toolResult、resultMap.toolResult 或再嵌一层；
+        // 统一按候选视图读取，不能只认某一条链，否则工具卡只剩“tool”空壳。
+        List<Map<String, Object>> toolViews = toolViews(resolved);
+        Map<String, Object> payload = new LinkedHashMap<>();
+
+        switch (kind) {
+            case ASSISTANT_TEXT -> {
+                payload.put("text", firstRawText(
+                        resolved.text("result", "delta", "taskSummary", "responseAll"),
+                        item.getDelta()));
+                payload.put("phase", StringUtils.lowerCase(
+                        StringUtils.defaultIfBlank(item.getPhase(), "intermediate")));
+                payload.put("format", "markdown");
+            }
+            case REASONING -> payload.put("text", firstRawText(
+                    resolved.text("reasoningContent"), item.getDelta()));
+            case TOOL_CALL -> {
+                String cardType = resolved.logicalType();
+                if (SPECIALIZED_TOOL_TYPES.contains(cardType)) {
+                    // 专用卡需要阶段事实（searchResult / steps / answer），
+                    // 但 wire 上不再带 resultMap 信封：stage 已经把信封链摊平。
+                    payload.put("messageType", cardType);
+                    payload.put("stage", StreamPayloadResolver.stage(eventData));
+                }
+                String toolCallId = firstText(firstValueFrom(toolViews, "toolCallId"));
+                putIfPresent(payload, "toolCallId", toolCallId);
+                putIfPresent(payload, "streamToolKey",
+                        firstValueFrom(toolViews, "streamToolKey"));
+                putIfPresent(payload, "toolName",
+                        firstValueFrom(toolViews, "toolName", "displayName"));
+                putIfPresent(payload, "displayName",
+                        firstValueFrom(toolViews, "displayName"));
+                putIfPresent(payload, "input",
+                        firstValueFrom(toolViews, "toolParam", "input", "arguments"));
+                putIfPresent(payload, "output",
+                        firstValueFrom(toolViews, "toolResult", "result", "output"));
+                putIfPresent(payload, "error", firstText(
+                        item.getErrorMsg(), firstValueFrom(toolViews, "errorMsg", "error")));
+                putIfPresent(payload, "artifacts",
+                        firstNonNull(firstValueFrom(toolViews, "artifactRefs"),
+                                eventData.get("artifactRefs")));
+                putIfPresent(payload, "argumentsText",
+                        firstValueFrom(toolViews, "argumentsText"));
+                putIfPresent(payload, "argumentsRaw",
+                        firstValueFrom(toolViews, "argumentsRaw"));
+                putIfPresent(payload, "argsStreaming",
+                        firstValueFrom(toolViews, "argsStreaming"));
+                putIfPresent(payload, "truncated",
+                        firstValueFrom(toolViews, "truncated"));
+                copySubAgentIdentity(payload, toolViews, eventData);
+            }
+            case SUBAGENT -> {
+                copySubAgentIdentity(payload, toolViews, eventData);
+                putIfPresent(payload, "input",
+                        firstValueFrom(toolViews, "toolParam", "input", "arguments"));
+                putIfPresent(payload, "agentName", firstText(
+                        firstValueFrom(toolViews, "subAgentType", "subAgentId", "toolName")));
+                putIfPresent(payload, "description",
+                        firstValueFrom(toolViews, "subAgentDescription"));
+                putIfPresent(payload, "summary",
+                        firstValueFrom(toolViews, "summary", "result"));
+                putIfPresent(payload, "state",
+                        firstValueFrom(toolViews, "subagentState", "status"));
+                putIfPresent(payload, "toolCallId", firstText(
+                        firstValueFrom(toolViews, "toolCallId"),
+                        firstValueFrom(toolViews, "parentToolUseId")));
+            }
+            case ARTIFACT -> {
+                Map<String, Object> artifactRef = firstArtifactRef(resolved);
+                putIfPresent(payload, "path", firstText(
+                        artifactRef.get("relativePath"),
+                        resolved.text("relativePath", "fileName", "filePath")));
+                putIfPresent(payload, "title", firstText(
+                        resolved.text("fileName")));
+                putIfPresent(payload, "mime", resolved.text("mimeType"));
+                putIfPresent(payload, "previewUrl", resolved.text("previewUrl"));
+                putIfPresent(payload, "downloadUrl", resolved.text("downloadUrl"));
+                putIfPresent(payload, "size", resolved.value("fileSize"));
+                putIfPresent(payload, "resourceKey", resolved.text("resourceKey"));
+            }
+            case HITL -> {
+                putIfPresent(payload, "interactionType", resolved.logicalType());
+                // 实时 SSE 比历史回放多一层 resultMap 信封（handler → projector → card），
+                // 卡片字段可能在任意一层的 resultMap 里；按层向下找，不能只读前两层。
+                putIfPresent(payload, "prompt", firstText(
+                        resolved.text("prompt", "question")));
+                putIfPresent(payload, "options", resolved.value("options"));
+                putIfPresent(payload, "questionId", resolved.text("questionId"));
+                // HITL 行必须自包含：卡片要的字段不能再去 chat.tasks / 原始事件里找。
+                putIfPresent(payload, "questions", resolved.value("questions"));
+                putIfPresent(payload, "answers", resolved.value("answers"));
+                putIfPresent(payload, "controlId", resolved.text("controlId"));
+                putIfPresent(payload, "reason", resolved.text("reason"));
+                putIfPresent(payload, "streamUrl", resolved.text("streamUrl"));
+                putIfPresent(payload, "sessionId", resolved.text("sessionId"));
+                putIfPresent(payload, "approvalId", resolved.text("approvalId"));
+                putIfPresent(payload, "planContent", resolved.value("planContent"));
+                putIfPresent(payload, "planFilePath", firstText(
+                        resolved.text("planFilePath", "planPath", "filePath", "path")));
+                putIfPresent(payload, "approved", resolved.value("approved"));
+                putIfPresent(payload, "feedback", resolved.text("feedback"));
+                putIfPresent(payload, "hitlStatus", resolved.text("status"));
+                payload.put("resolved", item.getStatus() != null
+                        && !"WAITING_INPUT".equals(item.getStatus()));
+            }
+            case PLAN -> {
+                putIfPresent(payload, "title", resolved.text("title", "planTitle"));
+                putIfPresent(payload, "steps", resolved.value("steps", "items"));
+                putIfPresent(payload, "text", firstText(
+                        item.getDelta(), resolved.text("result")));
+            }
+            case SYSTEM_NOTICE -> {
+                String cardType = resolved.logicalType();
+                if ("session_tasks".equals(cardType)) {
+                    payload.put("messageType", cardType);
+                    payload.put("stage", StreamPayloadResolver.stage(eventData));
+                }
+                payload.put("level", "info");
+                payload.put("message", StringUtils.defaultString(firstText(
+                        resolved.text("message", "result"), item.getErrorMsg())));
+                putIfPresent(payload, "code", resolved.text("code"));
+            }
+            default -> {
+                // turnHeader / userInput 由会话级组装生成，不会走到 run 映射。
+            }
+        }
+        return payload;
+    }
+
+    private static void copySubAgentIdentity(Map<String, Object> payload,
+                                             List<Map<String, Object>> toolViews,
+                                             Map<String, Object> eventData) {
+        putIfPresent(payload, "childSessionId", firstText(
+                firstValueFrom(toolViews, "childSessionId"),
+                eventData.get("childSessionId")));
+        putIfPresent(payload, "childRequestId", firstText(
+                firstValueFrom(toolViews, "childRequestId"),
+                eventData.get("childRequestId")));
+    }
+
+    /**
+     * 工具视图可能在 {@code eventData.toolResult}、{@code resultMap.toolResult}
+     * 或再嵌一层 resultMap；按“越具体越先读”收集候选，字段不再依赖单一信封。
+     */
+    private static List<Map<String, Object>> toolViews(Map<String, Object> eventData) {
+        return toolViews(StreamPayloadResolver.resolve(eventData));
+    }
+
+    private static List<Map<String, Object>> toolViews(StreamPayloadResolver.Resolved resolved) {
+        List<Map<String, Object>> layers = resolved.layers();
+        List<Map<String, Object>> views = new ArrayList<>(layers.size());
+        // 内层更具体：先读真正的工具载荷，再读外层包装。
+        for (int index = layers.size() - 1; index >= 0; index--) {
+            views.add(layers.get(index));
+        }
+        return views;
+    }
+
+    private static Object firstValueFrom(List<Map<String, Object>> views, String... keys) {
+        for (Map<String, Object> view : views) {
+            for (String key : keys) {
+                Object value = view.get(key);
+                if (value != null && StringUtils.isNotBlank(String.valueOf(value))) {
+                    return value;
+                }
+            }
+        }
+        return null;
+    }
+
+    /**
+     * 派发卡身份是账本事实：工具行一旦带 {@code childSessionId}，它就不再是普通工具，
+     * 而是子 Agent 摘要行。历史回放没有 {@code subagent_start} 帧时也能靠这条还原。
+     */
+    private static ConversationRowKind promoteDispatchToSubagent(ConversationRowKind kind,
+                                                                 TimelineItemView item,
+                                                                 Map<String, Object> eventData) {
+        if (kind != ConversationRowKind.TOOL_CALL) {
+            return kind;
+        }
+        List<Map<String, Object>> views = toolViews(eventData);
+        String childSessionId = firstText(firstValueFrom(views, "childSessionId"));
+        if (StringUtils.isBlank(childSessionId)) {
+            return kind;
+        }
+        String toolName = firstText(firstValueFrom(views, "toolName"));
+        String subAgentType = firstText(firstValueFrom(views, "subAgentType"));
+        String description = firstText(firstValueFrom(views, "subAgentDescription"));
+        boolean dispatch = "Agent".equalsIgnoreCase(toolName)
+                || StringUtils.isNotBlank(subAgentType)
+                || StringUtils.isNotBlank(description)
+                || StringUtils.startsWith(StringUtils.defaultString(item.getItemId()), "subagent:");
+        return dispatch ? ConversationRowKind.SUBAGENT : kind;
+    }
+
+    private static Map<String, Object> eventData(TimelineItemView item) {
+        Map<String, Object> payload = item.getPayload();
+        if (payload == null || payload.isEmpty()) {
+            return new LinkedHashMap<>();
+        }
+        Object raw = payload.get("eventData");
+        // 目录行只有 itemId/kind/phase/status 时没有 eventData；把 payload 本身
+        // 当作规范化事件读取，让缺类型显式落到 unknown，而不是 null。
+        return raw instanceof Map<?, ?> map ? copyMap(map) : copyMap(payload);
+    }
+
+    /**
+     * 产物行优先读 artifactRefs 里的相对路径；没有引用时回落到文件名。
+     */
+    private static Map<String, Object> firstArtifactRef(StreamPayloadResolver.Resolved resolved) {
+        return firstMapEntry(resolved.value("artifactRefs"));
+    }
+
+    private static Map<String, Object> firstMapEntry(Object raw) {
+        if (raw instanceof List<?> list) {
+            for (Object item : list) {
+                if (item instanceof Map<?, ?> map) {
+                    return copyMap(map);
+                }
+            }
+        }
+        return new LinkedHashMap<>();
+    }
+
+    private static String logicalType(Map<String, Object> eventData) {
+        // 与 TimelineItemProjection.resolveLogicalType 共用同一个解析器：
+        // 外层 messageType 才是卡片类型；内层 resultMap.messageType 可能是
+        // deep_search 的运行阶段（search / report），不能拿它冒充卡片类型。
+        return StringUtils.defaultIfBlank(
+                StreamPayloadResolver.resolve(eventData).logicalType(),
+                UNKNOWN_LOGICAL_TYPE);
+    }
+
+    private static Map<String, Object> copyMap(Map<?, ?> raw) {
+        Map<String, Object> copy = new LinkedHashMap<>();
+        raw.forEach((key, value) -> {
+            if (key != null) {
+                copy.put(String.valueOf(key), value);
+            }
+        });
+        return copy;
+    }
+
+    private static String iso(LocalDateTime time) {
+        return ConversationRowWireTime.iso(time);
+    }
+
+    private static String firstText(Object... values) {
+        for (Object value : values) {
+            if (value != null && StringUtils.isNotBlank(String.valueOf(value))) {
+                return String.valueOf(value);
+            }
+        }
+        return null;
+    }
+
+    /**
+     * 与 {@link #firstText} 相同，但保留原始首尾空白：正文和增量不能 trim。
+     */
+    private static String firstRawText(Object... values) {
+        for (Object value : values) {
+            if (value == null) {
+                continue;
+            }
+            String text = String.valueOf(value);
+            if (StringUtils.isNotBlank(text)) {
+                return text;
+            }
+        }
+        return null;
+    }
+
+    private static Object firstNonNull(Object... values) {
+        for (Object value : values) {
+            if (value != null) {
+                return value;
+            }
+        }
+        return null;
+    }
+
+    private static void putIfPresent(Map<String, Object> target, String key, Object value) {
+        if (value != null) {
+            target.put(key, value);
+        }
+    }
+}

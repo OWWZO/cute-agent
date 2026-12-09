@@ -1,5 +1,6 @@
 package org.wwz.ai.domain.agent.runtime.handler;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.wwz.ai.domain.agent.runtime.enums.ResponseTypeEnum;
@@ -31,6 +32,8 @@ import static org.wwz.ai.domain.agent.cute.model.constant.Constants.SUCCESS;
  */
 @Slf4j
 public class BaseAgentStreamEventHandler {
+    private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
+
     /**
      * 只回传 resultMap + 子 Agent 嵌套标签的消息类型。
      * 这些类型的展示载荷完全由上游按 resultMap 提供，handler 不解释其内容。
@@ -57,6 +60,16 @@ public class BaseAgentStreamEventHandler {
             "data_analysis",
             "ui_tree",
             "ui_patch"
+    );
+
+    /**
+     * 这些工具事件的新写入必须同时带扁平字段：工具身份不允许只存在于
+     * {@code resultMap.resultMap} 里，否则行投影和前端只能继续猜深度。
+     * 旧信封仍保留给历史数据与专用卡读取。
+     */
+    private static final Set<String> FLAT_TOOL_PAYLOAD_TYPES = Set.of(
+            "tool_call",
+            "tool_call_delta"
     );
 
     private final ReplayProjector replayProjector;
@@ -365,7 +378,10 @@ public class BaseAgentStreamEventHandler {
                 copyIfPresent(payload, agentResponse.getResultMap(), "llmInvocationId");
                 break;
             case "tool_result":
-                payload.put("toolResult", agentResponse.getToolResult());
+                // 行投影与前端只消费 wire 形状（Map/List/标量）。
+                // 这里若直接放 ToolResultStreamPayload，内存实时帧里的 toolName/toolParam
+                // 会被 ConversationRowMapper 当成非 Map 跳过，工具卡退化成 “tool”。
+                payload.put("toolResult", plainValue(agentResponse.getToolResult()));
                 // 子 Agent 嵌套标签在 resultMap（SubAgentPrinter），需透传到前端
                 appendSubAgentNestingTags(payload, agentResponse.getResultMap());
                 break;
@@ -416,10 +432,45 @@ public class BaseAgentStreamEventHandler {
                 } else if (agentResponse.getResultMap() != null) {
                     payload.put("resultMap", new LinkedHashMap<>(agentResponse.getResultMap()));
                 }
+                if (FLAT_TOOL_PAYLOAD_TYPES.contains(agentResponse.getMessageType())
+                        && agentResponse.getResultMap() != null) {
+                    flattenStagePayload(payload, agentResponse.getResultMap());
+                }
                 break;
         }
         appendPlannerRoundId(payload, agentResponse.getResultMap());
         return payload;
+    }
+
+    /**
+     * 把打印器 wrapper 里的业务载荷平铺到顶层。只补缺失字段，不覆盖
+     * handler 已经确定的类型/身份；旧 {@code resultMap} 继续保留。
+     */
+    @SuppressWarnings("unchecked")
+    private void flattenStagePayload(Map<String, Object> payload,
+                                     Map<String, Object> wrapper) {
+        Object stage = wrapper.get("resultMap");
+        Map<String, Object> source = stage instanceof Map<?, ?>
+                ? (Map<String, Object>) stage
+                : wrapper;
+        source.forEach(payload::putIfAbsent);
+    }
+
+    private static Object plainValue(Object value) {
+        if (value == null
+                || value instanceof Map<?, ?>
+                || value instanceof String
+                || value instanceof Number
+                || value instanceof Boolean) {
+            return value;
+        }
+        try {
+            return OBJECT_MAPPER.convertValue(value, Map.class);
+        } catch (RuntimeException e) {
+            log.debug("agent stream payload 转 Map 失败，保留原对象: type={}",
+                    value.getClass().getName(), e);
+            return value;
+        }
     }
 
     @SuppressWarnings("unchecked")

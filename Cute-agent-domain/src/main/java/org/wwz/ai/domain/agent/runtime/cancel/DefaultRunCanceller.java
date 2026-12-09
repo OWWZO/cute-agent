@@ -120,6 +120,7 @@ public class DefaultRunCanceller implements RunCanceller {
                 .status(ExecutionLedgerConstants.STATUS_STOPPED)
                 .errorCode(reason.errorCode())
                 .errorMsg(reason.message())
+                .summary(ExecutionLedgerConstants.STOPPED_USER_FACING_SUMMARY)
                 .taskId(request.taskId())
                 .rootSessionId(context == null ? null : context.getRootSessionId())
                 .dependencies(context == null ? null : context.getRuntimeDependencies())

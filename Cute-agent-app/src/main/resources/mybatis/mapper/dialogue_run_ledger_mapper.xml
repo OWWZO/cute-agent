@@ -284,4 +284,15 @@
         LIMIT #{limit}
     </select>
 
+    <select id="queryBySessionIdBefore" resultMap="DialogueRunViewMap">
+        SELECT <include refid="dialogueRunSummaryViewColumns"/>
+        FROM ai_agent_dialogue_run
+        WHERE session_id = #{sessionId}
+          AND deleted = 0
+          AND (create_time &lt; #{beforeCreateTime}
+               OR (create_time = #{beforeCreateTime} AND id &lt; #{beforeId}))
+        ORDER BY create_time DESC, id DESC
+        LIMIT #{limit}
+    </select>
+
 </mapper>

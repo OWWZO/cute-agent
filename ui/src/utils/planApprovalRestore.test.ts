@@ -29,7 +29,6 @@ function conversation(): CHAT.ConversationHistory {
     createdAt: 1,
     updatedAt: 1,
     chatTitle: "计划任务",
-    dataChatList: [],
     chatList: [
       {
         sessionId: "session-1",
@@ -58,12 +57,11 @@ describe("planApprovalRestore", () => {
       },
     ]);
     const chat = result.conversation.chatList[0];
-    const task = chat.multiAgent.tasks[0][0];
 
     expect(result.autoResumes).toHaveLength(0);
     expect(chat.metrics?.status).toBe("SUCCESS");
-    expect(task.resultMap?.status).toBe("decided");
-    expect(task.isFinal).toBe(true);
+    // 卡片状态由 canonical 行维护，恢复逻辑只收口控制状态。
+    expect(chat.multiAgent.tasks[0][0].resultMap?.status).toBe("pending");
   });
 
   it("dispatches resume only while the approval continuation is pending", () => {

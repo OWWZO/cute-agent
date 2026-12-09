@@ -663,6 +663,26 @@ public final class ExecutionLedgerFixtureFactory {
         }
 
         @Override
+        public List<DialogueRunView> queryBySessionIdBefore(String sessionId,
+                                                            LocalDateTime beforeCreateTime,
+                                                            Long beforeId,
+                                                            int limit) {
+            return store.runs.values().stream()
+                    .filter(item -> item.getDeleted() == 0 && item.getSessionId().equals(sessionId))
+                    .filter(item -> beforeCreateTime == null
+                            || item.getCreateTime().isBefore(beforeCreateTime)
+                            || (item.getCreateTime().equals(beforeCreateTime)
+                            && beforeId != null
+                            && item.getId() < beforeId))
+                    .sorted(Comparator.comparing(DialogueRun::getCreateTime)
+                            .thenComparing(DialogueRun::getId)
+                            .reversed())
+                    .limit(limit)
+                    .map(ExecutionLedgerFixtureFactory::toRunView)
+                    .toList();
+        }
+
+        @Override
         public List<DialogueRunView> queryByTimeRangeAfter(
                 LocalDateTime from,
                 LocalDateTime to,

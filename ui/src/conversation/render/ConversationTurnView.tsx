@@ -1,0 +1,432 @@
+import { memo, useCallback, useMemo, useState } from "react";
+import { Sparkles } from "lucide-react";
+
+import AttachmentList from "@/components/AttachmentList";
+import { Message, MessageContent } from "@/components/ai-elements/message";
+import ConclusionSection from "@/components/Dialogue/ConclusionSection";
+import { MessageToolbar } from "@/components/Dialogue/MessageToolbar";
+import ReplayDisclosure from "@/components/Dialogue/ReplayDisclosure";
+import TurnWorkStatus from "@/components/Dialogue/TurnWorkStatus";
+import { UserPromptContexts } from "@/components/Dialogue/UserPromptContexts";
+import { buildGroupTitle } from "@/components/Dialogue/agentProcessModel";
+import { ToolGroup } from "@/components/Dialogue/tools";
+import type { OpenToolPreviewHandler } from "@/components/Dialogue/tools/toolPreviewSource";
+import {
+  Collapsible,
+  CollapsibleContent,
+} from "@/components/ui/collapsible";
+import { parseComposerPromptContexts } from "@/lib/promptContexts";
+
+import type { ConversationRow } from "../protocol/rows";
+import { ConversationRowView } from "./ConversationRowView";
+import { toConversationToolTask } from "./conversationToolTask";
+import { finalAssistantRow } from "./finalAssistantRow";
+import type { TurnRenderUnit } from "./buildTurnRenderUnits";
+
+type ConversationTurnViewProps = {
+  unit: TurnRenderUnit;
+  sessionId: string;
+  streaming?: boolean;
+  sessionArtifactFiles?: CHAT.TFile[];
+  onChangeFile?: CHAT.OpenFileHandler;
+  onOpenTask?: (task: CHAT.Task, chat: CHAT.ChatItem) => void;
+  onOpenAgent?: (task: CHAT.Task, chat: CHAT.ChatItem) => void;
+  onOpenToolDiff?: OpenToolPreviewHandler;
+  onChangePlan?: () => void;
+  onUndo?: () => void;
+  onReview?: (sessionId: string, requestIds: string[]) => void;
+  onRequestReplay?: (requestId: string) => Promise<unknown> | void;
+  replayLoading?: boolean;
+  onOpenWorkspaceFiles?: () => void;
+  /**
+   * 行里还没有 userInput 时的本地兜底文本（只用于刚提交、投影尚未落行的当前轮）。
+   * 一旦行里带上提示词，就以行为准。
+   */
+  fallbackUserText?: string;
+};
+
+function text(value: unknown): string {
+  return typeof value === "string" ? value : "";
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
+}
+
+type RenderBlock =
+  | { type: "row"; row: ConversationRow }
+  | { type: "toolGroup"; rows: ConversationRow[] };
+
+/**
+ * 连续工具行落成一个折叠组；其他行（思考、过程回复、HITL…）保持独立。
+ * 这与旧 `AgentStepTimeline` 的纯工具组语义一致，不新增任何事实。
+ */
+function buildRenderBlocks(rows: ConversationRow[]): RenderBlock[] {
+  const blocks: RenderBlock[] = [];
+  let tools: ConversationRow[] = [];
+  const flush = () => {
+    if (tools.length) {
+      blocks.push({ type: "toolGroup", rows: tools });
+      tools = [];
+    }
+  };
+  for (const row of rows) {
+    const messageType = text(row.payload?.messageType);
+    const richInlineTool =
+      row.kind === "toolCall" &&
+      (messageType === "deep_search" || messageType === "browser");
+    if (row.kind === "toolCall" && !richInlineTool) {
+      tools.push(row);
+      continue;
+    }
+    flush();
+    blocks.push({ type: "row", row });
+  }
+  flush();
+  return blocks;
+}
+
+function attachmentFiles(unit: TurnRenderUnit): CHAT.TFile[] {
+  const raw = unit.userInput?.payload?.attachments;
+  if (!Array.isArray(raw)) {
+    return [];
+  }
+  const files: CHAT.TFile[] = [];
+  for (const item of raw) {
+    if (!isRecord(item)) continue;
+    const name = text(item.name);
+    const url = text(item.url);
+    if (!name && !url) continue;
+    files.push({
+      name: name || url,
+      url,
+      type: text(item.type),
+      size: typeof item.size === "number" ? item.size : 0,
+      previewUrl: text(item.previewUrl) || undefined,
+      downloadUrl: text(item.downloadUrl) || undefined,
+      mimeType: text(item.type) || null,
+      relativePath: text(item.relativePath) || undefined,
+    });
+  }
+  return files;
+}
+
+export function conclusionTask(row: ConversationRow): CHAT.Task {
+  const content = text(row.payload?.text);
+  const running = row.status === "RUNNING";
+  return {
+    id: row.rowId,
+    taskId: row.rowId,
+    messageId: row.rowId,
+    messageType: "agent_stream",
+    status: running ? "streaming" : "success",
+    result: content,
+    resultMap: {
+      result: content,
+      status: running ? "streaming" : "success",
+      isFinal: !running,
+    },
+  } as unknown as CHAT.Task;
+}
+
+function reviewRequestIds(unit: TurnRenderUnit): string[] {
+  const raw = unit.header?.payload?.runIds;
+  const ids = Array.isArray(raw)
+    ? raw.filter((value): value is string => typeof value === "string" && value.length > 0)
+    : [];
+  if (ids.length) {
+    return ids;
+  }
+  return unit.runId ? [unit.runId] : [];
+}
+
+function UserInput({
+  unit,
+  onUndo,
+  fallbackUserText,
+}: {
+  unit: TurnRenderUnit;
+  onUndo?: () => void;
+  fallbackUserText?: string;
+}) {
+  const rowText = String(unit.userInput?.payload?.text ?? "");
+  const query = rowText || fallbackUserText || "";
+  const contexts = useMemo(() => parseComposerPromptContexts(query), [query]);
+  if (!contexts.visibleContent) {
+    return null;
+  }
+  return (
+    <div
+      className="user-message-enter mt-5 ml-auto flex w-full max-w-[78%] flex-col items-end gap-1"
+      data-user-message-anchor
+    >
+      {contexts.visibleContent ? (
+        <Message from="user" className="max-w-full">
+          <MessageContent>{contexts.visibleContent}</MessageContent>
+        </Message>
+      ) : null}
+      <UserPromptContexts contexts={contexts} />
+      {onUndo ? <MessageToolbar onUndo={onUndo} /> : null}
+    </div>
+  );
+}
+
+/**
+ * 单轮会话轨迹。
+ *
+ * 与 `Dialogue` 的区别只在数据来源：这里的一行完全来自服务端投影，
+ * 不再读 `chat.tasks` / `multiAgent.tasks`。视觉叶子与主会话共用同一批组件。
+ */
+export const ConversationTurnView = memo(function ConversationTurnView({
+  unit,
+  sessionId,
+  streaming = false,
+  sessionArtifactFiles,
+  onChangeFile,
+  onOpenTask,
+  onOpenAgent,
+  onOpenToolDiff,
+  onChangePlan,
+  onUndo,
+  onReview,
+  onRequestReplay,
+  replayLoading = false,
+  onOpenWorkspaceFiles,
+  fallbackUserText,
+}: ConversationTurnViewProps) {
+  const files = useMemo(() => attachmentFiles(unit), [unit]);
+  const finalRow = useMemo(() => finalAssistantRow(unit), [unit]);
+  const processRows = useMemo(
+    () => (finalRow ? unit.rows.filter((row) => row !== finalRow) : unit.rows),
+    [finalRow, unit.rows]
+  );
+  const blocks = useMemo(() => buildRenderBlocks(processRows), [processRows]);
+  const requestIds = useMemo(() => reviewRequestIds(unit), [unit]);
+  const backgroundWake = unit.header?.payload?.runKind === "background_wake";
+  const sessionTaskTools = useMemo(
+    () =>
+      unit.rows
+        .filter(
+          (row) =>
+            row.kind === "systemNotice" &&
+            row.payload?.messageType === "session_tasks"
+        )
+        .map(toConversationToolTask),
+    [unit.rows]
+  );
+  const [processOpen, setProcessOpen] = useState(
+    () =>
+      unit.status === "RUNNING" ||
+      unit.status === "WAITING_INPUT" ||
+      unit.status === "FAILED" ||
+      unit.status === "CANCELLED" ||
+      !finalRow
+  );
+  const chat = useMemo(
+    () =>
+      ({
+        sessionId,
+        requestId: unit.turnId,
+        query: String(unit.userInput?.payload?.text ?? ""),
+        files,
+        multiAgent: {},
+        tasks: sessionTaskTools.length ? [sessionTaskTools] : [],
+        forceStop: false,
+        loading: unit.status === "RUNNING",
+      }) as unknown as CHAT.ChatItem,
+    [
+      files,
+      sessionId,
+      sessionTaskTools,
+      unit.status,
+      unit.turnId,
+      unit.userInput,
+    ]
+  );
+  const conclusionChat = useMemo(
+    () =>
+      finalRow
+        ? ({
+            ...chat,
+            loading:
+              replayLoading || (streaming && finalRow.status === "RUNNING"),
+            conclusion: conclusionTask(finalRow),
+          } as unknown as CHAT.ChatItem)
+        : chat,
+    [chat, finalRow, replayLoading, streaming]
+  );
+  const replayChat = useMemo(
+    () =>
+      ({
+        ...chat,
+        requestId: unit.turnId,
+        loading: false,
+        replayAvailable: true,
+        replayLoaded: true,
+        runDurationMs: unit.durationMs,
+        metrics: {
+          status:
+            unit.status === "FAILED"
+              ? "FAILED"
+              : unit.status === "CANCELLED"
+                ? "STOPPED"
+                : unit.status === "WAITING_INPUT"
+                  ? "WAITING_INPUT"
+                  : unit.status === "RUNNING"
+                    ? "RUNNING"
+                    : "SUCCESS",
+        },
+      }) as unknown as CHAT.ChatItem,
+    [chat, unit.durationMs, unit.status, unit.turnId]
+  );
+  const handleReview = useCallback(() => {
+    if (!onReview || !sessionId || !requestIds.length) {
+      return;
+    }
+    onReview(sessionId, requestIds);
+  }, [onReview, requestIds, sessionId]);
+
+  return (
+    <section
+      className="chat-dialogue flex h-full w-full flex-col font-normal"
+      data-conversation-turn={unit.turnId}
+      data-request-id={unit.turnId}
+    >
+      {files.length ? (
+        <div className="mt-5 flex w-full justify-end">
+          <AttachmentList
+            files={files}
+            preview
+            review={(file) => onChangeFile?.(file, chat)}
+          />
+        </div>
+      ) : null}
+      {backgroundWake ? (
+        <div className="mt-10 flex items-center gap-2 text-sm text-muted-foreground">
+          <Sparkles className="size-4" aria-hidden="true" />
+          <span>
+            {unit.status === "RUNNING"
+              ? "后台任务已完成，正在继续处理"
+              : "后台任务已完成"}
+          </span>
+        </div>
+      ) : (
+        <UserInput
+          unit={unit}
+          onUndo={onUndo}
+          fallbackUserText={fallbackUserText}
+        />
+      )}
+      {unit.status === "RUNNING" && unit.startedAt ? (
+        <div className="mt-2 w-full">
+          <TurnWorkStatus startedAt={unit.startedAt} />
+        </div>
+      ) : (
+        <div className="mt-2 w-full">
+          <ReplayDisclosure
+            chat={replayChat}
+            onRequestReplay={() => onRequestReplay?.(unit.runId)}
+            open={processOpen}
+            onToggle={blocks.length ? setProcessOpen : undefined}
+          />
+        </div>
+      )}
+      {blocks.length ? (
+        <Collapsible open={processOpen} onOpenChange={setProcessOpen}>
+          <CollapsibleContent className="chat-process-collapse">
+            <div className="agent-step-timeline mt-5 flex w-full max-w-[min(960px,100%)] flex-col gap-1">
+          {blocks.map((block) => {
+            if (block.type === "row") {
+              return (
+                <ConversationRowView
+                  key={block.row.rowId}
+                  row={block.row}
+                  chat={chat}
+                  sessionId={sessionId}
+                  sessionArtifactFiles={sessionArtifactFiles}
+                  streaming={streaming}
+                  onChangeFile={onChangeFile}
+                  onOpenTask={onOpenTask}
+                  onOpenAgent={onOpenAgent}
+                  onOpenToolDiff={onOpenToolDiff}
+                  onChangePlan={onChangePlan}
+                />
+              );
+            }
+            const groupRunning = block.rows.some(
+              (row) => row.status === "RUNNING"
+            );
+            if (block.rows.length === 1 && !groupRunning) {
+              return (
+                <ConversationRowView
+                  key={block.rows[0].rowId}
+                  row={block.rows[0]}
+                  chat={chat}
+                  sessionId={sessionId}
+                  sessionArtifactFiles={sessionArtifactFiles}
+                  streaming={streaming}
+                  onChangeFile={onChangeFile}
+                  onOpenTask={onOpenTask}
+                  onOpenAgent={onOpenAgent}
+                  onOpenToolDiff={onOpenToolDiff}
+                  onChangePlan={onChangePlan}
+                />
+              );
+            }
+            return (
+              <ToolGroup
+                key={`group:${block.rows[0].rowId}`}
+                title={buildGroupTitle(
+                  undefined,
+                  block.rows.length,
+                  false,
+                  groupRunning
+                )}
+                count={block.rows.length}
+                defaultOpen={groupRunning}
+              >
+                {block.rows.map((row, index) => (
+                  <ConversationRowView
+                    key={row.rowId}
+                    row={row}
+                    chat={chat}
+                    sessionId={sessionId}
+                    sessionArtifactFiles={sessionArtifactFiles}
+                    streaming={streaming}
+                    stackPosition={
+                      block.rows.length === 1
+                        ? "single"
+                        : index === 0
+                          ? "first"
+                          : index === block.rows.length - 1
+                            ? "last"
+                            : "middle"
+                    }
+                    onChangeFile={onChangeFile}
+                    onOpenTask={onOpenTask}
+                    onOpenAgent={onOpenAgent}
+                    onOpenToolDiff={onOpenToolDiff}
+                    onChangePlan={onChangePlan}
+                  />
+                ))}
+              </ToolGroup>
+            );
+          })}
+            </div>
+          </CollapsibleContent>
+        </Collapsible>
+      ) : null}
+      {finalRow ? (
+        <div className="timeline-segment-enter mt-3 w-full max-w-[min(960px,100%)]">
+          <ConclusionSection
+            chat={conclusionChat}
+            changeFile={onChangeFile}
+            sessionArtifactFiles={sessionArtifactFiles}
+            onOpenWorkspaceFiles={onOpenWorkspaceFiles}
+            onReview={onReview ? handleReview : undefined}
+          />
+        </div>
+      ) : null}
+    </section>
+  );
+});

@@ -4,7 +4,10 @@ import {
   shouldRenderDeepSearchWorkspace,
 } from "@/utils/deepSearch";
 import { buildAction } from "@/utils/chat";
-import { isSubAgentParentTask } from "@/utils/chat/subagent";
+import {
+  isSubAgentParentTask,
+  isTerminalSubAgentPhase,
+} from "@/utils/chat/subagent";
 import { hasConclusionContent } from "@/utils/chat/conclusionContent";
 import {
   isTaskToolFinal,
@@ -238,6 +241,43 @@ export function resolveTaskToolName(
   ).toLowerCase();
 }
 
+function readRunSqlPayload(
+  task?: Partial<CHAT.Task> | Partial<MESSAGE.Task>
+): Record<string, unknown> {
+  const raw = resolveTaskToolResult(task)?.toolResult;
+  if (!raw || typeof raw !== "string") {
+    return {};
+  }
+  try {
+    const parsed = JSON.parse(raw);
+    return typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)
+      ? (parsed as Record<string, unknown>)
+      : {};
+  } catch {
+    return {};
+  }
+}
+
+export function isRunSqlTask(
+  task?: Partial<CHAT.Task> | Partial<MESSAGE.Task>
+) {
+  return resolveTaskToolName(task) === "run_sql";
+}
+
+/** 只有成功且有结果（或 dry-run 通过）的 run_sql 才值得打开右侧面板。 */
+export function isRunSqlPanelWorthy(
+  task?: Partial<CHAT.Task> | Partial<MESSAGE.Task>
+) {
+  if (!isRunSqlTask(task)) {
+    return false;
+  }
+  const payload = readRunSqlPayload(task);
+  if (payload.dryRun === true) {
+    return false;
+  }
+  return payload.ok === true || payload.status === "ok";
+}
+
 /** canvas_publish 实时是 tool_call，历史回放是 html；两者都应打开右侧预览。 */
 export function isCanvasPublishPreviewTask(
   task?: Partial<CHAT.Task> | Partial<MESSAGE.Task>
@@ -284,8 +324,8 @@ export function isWorkspaceAttentionTask(
   }
 
   const messageType = task?.messageType || "";
-  if (resolveTaskToolName(task) === "get_data") {
-    return true;
+  if (isRunSqlTask(task)) {
+    return isRunSqlPanelWorthy(task);
   }
   if (messageType === "deep_search") {
     return true;
@@ -317,8 +357,8 @@ export function isStructuredDataOnlyTask(
 
   const messageType = task.messageType || "";
   if (messageType === "tool_call") {
-    if (resolveTaskToolName(task) === "get_data") {
-      return false;
+    if (isRunSqlTask(task)) {
+      return !isRunSqlPanelWorthy(task);
     }
     if (isCanvasPublishPreviewTask(task) && hasWorkspaceArtifacts(task)) {
       return false;
@@ -332,8 +372,8 @@ export function isStructuredDataOnlyTask(
     return false;
   }
 
-  if (resolveTaskToolName(task) === "get_data") {
-    return false;
+  if (isRunSqlTask(task)) {
+    return !isRunSqlPanelWorthy(task);
   }
 
   if (hasWorkspaceArtifacts(task)) {
@@ -416,14 +456,14 @@ export function shouldRefreshWorkspaceTask(eventData?: MESSAGE.EventData) {
 
   if (innerType === "tool_call") {
     return (
-      resolveTaskToolName(pseudoTask) === "get_data" ||
+      isRunSqlPanelWorthy(pseudoTask) ||
       (isCanvasPublishPreviewTask(pseudoTask) && hasWorkspaceArtifacts(pseudoTask))
     );
   }
 
   if (innerType === "tool_result") {
     return (
-      resolveTaskToolName(pseudoTask) === "get_data" ||
+      isRunSqlPanelWorthy(pseudoTask) ||
       hasWorkspaceArtifacts(pseudoTask)
     );
   }
@@ -477,6 +517,26 @@ export function shouldForceTimelineFlush(
 }
 
 export function getLatestRenderableTask(chat: CHAT.ChatItem): CHAT.Task | undefined {
+  if (chat.timelineProjected) {
+    const groups = chat.tasks || [];
+    for (let groupIndex = groups.length - 1; groupIndex >= 0; groupIndex -= 1) {
+      const group = groups[groupIndex] || [];
+      for (let taskIndex = group.length - 1; taskIndex >= 0; taskIndex -= 1) {
+        const container = group[taskIndex] as CHAT.Task | undefined;
+        const children = (container?.children || []) as CHAT.Task[];
+        for (let childIndex = children.length - 1; childIndex >= 0; childIndex -= 1) {
+          const child = children[childIndex];
+          if (isWorkspaceAttentionTask(child)) {
+            return child;
+          }
+        }
+        if (container && isWorkspaceAttentionTask(container)) {
+          return container;
+        }
+      }
+    }
+    return undefined;
+  }
   const groups = chat.multiAgent?.tasks || [];
   for (let groupIndex = groups.length - 1; groupIndex >= 0; groupIndex -= 1) {
     const group = groups[groupIndex] || [];
@@ -523,14 +583,13 @@ export function isTimelineToolActive(tool?: CHAT.Task) {
   if (isFileListOnlyTask(tool)) {
     return false;
   }
-  const subAgentPhase = String(
-    resolveTaskResultMap(tool).subAgentPhase || ""
-  ).toLowerCase();
-  if (
-    subAgentPhase === "completed"
-    || subAgentPhase === "failed"
-    || subAgentPhase === "suspended"
-  ) {
+  const topLevel = tool as unknown as Record<string, unknown>;
+  const subAgentPhase =
+    resolveTaskResultMap(tool).subAgentPhase
+    || topLevel.subAgentPhase
+    || topLevel.phase
+    || "";
+  if (isTerminalSubAgentPhase(subAgentPhase)) {
     // subagent_end 后即使父 run 仍在 loading，也不允许卡片/步骤组继续扫光。
     return false;
   }

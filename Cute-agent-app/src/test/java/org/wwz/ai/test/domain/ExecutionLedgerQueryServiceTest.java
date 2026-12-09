@@ -6,6 +6,7 @@ import org.wwz.ai.domain.agent.ledger.model.ArtifactRecordCommand;
 import org.wwz.ai.domain.agent.ledger.model.ConversationSessionCursor;
 import org.wwz.ai.domain.agent.ledger.model.ArtifactView;
 import org.wwz.ai.domain.agent.ledger.model.ConversationHistoryDetail;
+import org.wwz.ai.domain.agent.ledger.model.ConversationRunReplay;
 import org.wwz.ai.domain.agent.ledger.model.DialogueRunFinishRecord;
 import org.wwz.ai.domain.agent.ledger.model.DialogueRunStartRecord;
 import org.wwz.ai.domain.agent.ledger.model.DialogueRunView;
@@ -20,6 +21,7 @@ import org.wwz.ai.domain.agent.ledger.model.ToolInvocationFinishRecord;
 import org.wwz.ai.domain.agent.ledger.model.ToolInvocationView;
 import org.wwz.ai.domain.agent.ledger.model.tooloutput.FileToolOutput;
 import org.wwz.ai.domain.agent.ledger.model.tooloutput.ToolFileRef;
+import org.wwz.ai.application.agent.conversation.ConversationRowMapper;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -185,6 +187,63 @@ public class ExecutionLedgerQueryServiceTest {
         Assert.assertEquals(1, ctx.store.queryArtifactsByRunIdsCount);
         Assert.assertEquals(readToolOutputByInvocationIdBefore, ctx.store.readToolOutputByInvocationIdCount);
         Assert.assertEquals(1, ctx.store.readToolOutputByInvocationIdsCount);
+    }
+
+    @Test
+    public void shouldLoadOnlyRowFactsForConversationProjection() {
+        ExecutionLedgerFixtureFactory.LedgerTestContext ctx = ExecutionLedgerFixtureFactory.newLedgerTestContext();
+        seedRun(ctx, "req-row-facts-001", "session-row-facts-001", "user-row-facts-001", "file_tool", 1, "report-1.md");
+        seedRun(ctx, "req-row-facts-002", "session-row-facts-001", "user-row-facts-001", "file_tool", 2, "report-2.md");
+        List<DialogueRunView> runs = ctx.queryService.querySessionRuns("session-row-facts-001");
+
+        int llmByRunIdBefore = ctx.store.queryLlmByRunIdCount;
+        int llmByRunIdsBefore = ctx.store.queryLlmByRunIdsCount;
+        int toolByRunIdBefore = ctx.store.queryToolByRunIdCount;
+        int toolByRunIdsBefore = ctx.store.queryToolByRunIdsCount;
+        int artifactsByRunIdBefore = ctx.store.queryArtifactsByRunIdCount;
+        int artifactsByRunIdsBefore = ctx.store.queryArtifactsByRunIdsCount;
+        int compactionBefore = ctx.store.queryCompactionByRequestIdsCount;
+        int memoryBefore = ctx.store.queryMemoryForkByRequestIdsCount;
+        int conversationBefore = ctx.store.queryConversationBySessionIdsCount;
+
+        List<ExecutionRunDetail> details = ctx.queryService.queryRunFactsForRows(runs);
+
+        Assert.assertEquals(2, details.size());
+        Assert.assertEquals(1, details.get(0).getToolInvocations().size());
+        Assert.assertEquals(1, details.get(0).getArtifacts().size());
+        Assert.assertEquals(llmByRunIdBefore, ctx.store.queryLlmByRunIdCount);
+        Assert.assertEquals(llmByRunIdsBefore + 1, ctx.store.queryLlmByRunIdsCount);
+        Assert.assertEquals(toolByRunIdBefore, ctx.store.queryToolByRunIdCount);
+        Assert.assertEquals(toolByRunIdsBefore + 1, ctx.store.queryToolByRunIdsCount);
+        Assert.assertEquals(artifactsByRunIdBefore, ctx.store.queryArtifactsByRunIdCount);
+        Assert.assertEquals(artifactsByRunIdsBefore, ctx.store.queryArtifactsByRunIdsCount);
+        Assert.assertEquals(compactionBefore, ctx.store.queryCompactionByRequestIdsCount);
+        Assert.assertEquals(memoryBefore, ctx.store.queryMemoryForkByRequestIdsCount);
+        Assert.assertEquals(conversationBefore, ctx.store.queryConversationBySessionIdsCount);
+    }
+
+    @Test
+    public void batchRowReplaysMatchPerRunReplay() {
+        ExecutionLedgerFixtureFactory.LedgerTestContext ctx = ExecutionLedgerFixtureFactory.newLedgerTestContext();
+        seedRun(ctx, "req-row-replay-001", "session-row-replay-001", "user-row-replay-001", "file_tool", 1, "report-1.md");
+        seedRun(ctx, "req-row-replay-002", "session-row-replay-001", "user-row-replay-001", "file_tool", 2, "report-2.md");
+        List<DialogueRunView> runs = ctx.queryService.querySessionRuns("session-row-replay-001");
+
+        Map<String, ConversationRunReplay> batch =
+                ctx.replayService.queryRunReplaysForRows(runs);
+
+        for (DialogueRunView run : runs) {
+            ConversationRunReplay single = ctx.replayService.queryRunReplay(run.getRequestId());
+            Assert.assertNotNull(batch.get(run.getRequestId()));
+            Assert.assertEquals(
+                    ConversationRowMapper.mapRun(
+                            run.getRequestId(), run, single.getTimelineItems()),
+                    ConversationRowMapper.mapRun(
+                            run.getRequestId(),
+                            run,
+                            batch.get(run.getRequestId()).getTimelineItems())
+            );
+        }
     }
 
     @Test

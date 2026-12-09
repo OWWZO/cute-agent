@@ -20,6 +20,7 @@ import org.wwz.ai.domain.agent.runtime.inbox.SessionInboxPort;
 import org.wwz.ai.domain.agent.runtime.printer.Printer;
 import org.wwz.ai.domain.agent.runtime.tasklist.SessionBackgroundTaskHub;
 import org.wwz.ai.domain.agent.runtime.tasklist.StreamSettlePolicy;
+import org.wwz.ai.domain.agent.service.execute.support.ReactTurnCloseSupport;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -100,10 +101,12 @@ public class AgentRunStopApplicationService {
             // finishRun 只记录一次用户停止事实，Printer 通知是即时 UI 反馈，两者职责不同，
             // 不能用关闭 SSE 代替 ledger 状态迁移。
             try {
+                // 停止也是账本事实：暂停后刷新页面仍要看到同一句停止说明。
+                // 这里不能写 null，否则运行循环来不及收口时，冷回放会丢失这句终答。
                 ExecutionLedgerRunSupport.finishRun(
                         ctx,
                         ExecutionLedgerConstants.STATUS_STOPPED,
-                        null,
+                        ReactTurnCloseSupport.STOPPED_USER_FACING_ANSWER,
                         "USER_STOP",
                         "用户停止本轮对话");
             } catch (Exception e) {
@@ -137,8 +140,13 @@ public class AgentRunStopApplicationService {
         if (printer == null) {
             return;
         }
+        // 停止收口可能已先于 /stop 请求写账本并发出停止提示；
+        // 同一 run 只允许一次停止提示，避免前端收到两条“已停止”。
+        if (!ctx.markStopNotified()) {
+            return;
+        }
         try {
-            printer.send("result", "已停止。你可以继续发送新消息。");
+            printer.send("result", ReactTurnCloseSupport.STOPPED_USER_FACING_ANSWER);
         } catch (Exception e) {
             log.debug("send stop result skipped, requestId={}", ctx.getRequestId());
         }

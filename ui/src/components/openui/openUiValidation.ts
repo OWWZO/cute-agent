@@ -11,6 +11,8 @@ export interface OpenUiDiagnosticError {
   message?: string;
   statementId?: string;
   path?: string;
+  /** 缺省按 error 处理；warning 不阻止渲染，也不进修复 prompt。 */
+  severity?: 'error' | 'warning';
 }
 
 /**
@@ -23,7 +25,10 @@ export interface OpenUiDiagnostic {
   renderable: boolean;
   incomplete: boolean;
   hasRoot: boolean;
+  /** 致命问题：结构坏了，当前这棵树确实画不出来 */
   errors: OpenUiDiagnosticError[];
+  /** 提醒：数据形态/游离语句，不影响当前这棵树渲染 */
+  warnings: OpenUiDiagnosticError[];
   /** 解析中断/游离的语句名（供排查，不进模型 prompt） */
   orphaned: string[];
   /** 悬空引用的语句名（供排查，不进模型 prompt） */
@@ -60,6 +65,14 @@ function isNumericValue(value: unknown): boolean {
 }
 
 /**
+ * 解析期拿不到字面值的表达式（引用、运算、函数调用）在 AST 里是对象；
+ * 它的真实数字要等运行时求值，不能按“不是数字”判死。
+ */
+function isRuntimeValue(value: unknown): boolean {
+  return value !== null && typeof value === 'object';
+}
+
+/**
  * `@Each` 等动态数据在解析阶段还是 AST；裸中文键此时已经被 parser 换成 "?"。
  * 递归检查动态对象模板，避免把静默丢字段误判成可渲染。
  */
@@ -86,8 +99,13 @@ function chartDiagnostics(element: ParsedElement): OpenUiDiagnosticError[] {
   const props = element.props ?? {};
   const statementId = element.statementId;
   const errors: OpenUiDiagnosticError[] = [];
-  const push = (code: string, path: string, message: string) => {
-    errors.push({ code, path, message, statementId });
+  const push = (
+    code: string,
+    path: string,
+    message: string,
+    severity: 'error' | 'warning' = 'error'
+  ) => {
+    errors.push({ code, path, message, statementId, severity });
   };
 
   const data = props.data;
@@ -144,20 +162,36 @@ function chartDiagnostics(element: ParsedElement): OpenUiDiagnosticError[] {
     : keys.filter((key) => key !== x && isNumericValue(first[key]));
 
   if (series.length === 0) {
-    push('chart-series-empty', '/series', 'Chart has no numeric series to draw');
+    // 没写 series 时由 Renderer 按数据推断；推断源是运行时表达式就不能判死。
+    const hasRuntimeSeries = keys.some(
+      (key) => key !== x && rows.some((row) => isRuntimeValue(row[key]))
+    );
+    if (!hasRuntimeSeries) {
+      push('chart-series-empty', '/series', 'Chart has no numeric series to draw');
+    }
     return errors;
   }
 
   const missingSeries = series.filter((key) => !rows.every((row) => hasOwn(row, key)));
   if (missingSeries.length > 0) {
+    // 稀疏数据是合法输入：缺行按断点画，不拦渲染。
     push(
       'chart-series-missing',
       '/series',
-      `Chart series ${missingSeries.map((key) => `"${key}"`).join(', ')} missing from data rows`
+      `Chart series ${missingSeries.map((key) => `"${key}"`).join(', ')} missing from data rows`,
+      'warning'
     );
   }
 
-  const emptySeries = series.filter((key) => !rows.some((row) => isNumericValue(row[key])));
+  const emptySeries = series.filter((key) => {
+    const values = rows
+      .filter((row) => hasOwn(row, key))
+      .map((row) => row[key]);
+    if (values.some(isRuntimeValue)) {
+      return false;
+    }
+    return values.length > 0 && !values.some(isNumericValue);
+  });
   if (emptySeries.length > 0) {
     push(
       'chart-series-no-number',
@@ -209,6 +243,7 @@ function emptyDiagnostic(): OpenUiDiagnostic {
     incomplete: true,
     hasRoot: false,
     errors: [],
+    warnings: [],
     orphaned: [],
     unresolved: []
   };
@@ -231,21 +266,33 @@ export function diagnoseProgram(text: string): OpenUiDiagnostic {
         path: typeof raw.path === 'string' ? raw.path : undefined,
       };
     });
-    const errors = [
+    const allErrors = [
       ...parserErrors,
       ...(result.root === null ? [] : collectChartDiagnostics(result.root))
+    ];
+    // 只有“结构上画不出来”才致命：解析错误、悬空引用、截断、没有 root。
+    // 图表数据形态（稀疏行、运行时才求值的系列）和游离语句只是提醒；
+    // 把它们当致命会让合法界面永久停在“正在准备界面…”。
+    const errors = allErrors.filter((error) => error.severity !== 'warning');
+    const warnings: OpenUiDiagnosticError[] = [
+      ...allErrors.filter((error) => error.severity === 'warning'),
+      ...meta.orphaned.map((name) => ({
+        code: 'statement-orphaned',
+        message: `Statement "${name}" is not referenced by root`,
+        severity: 'warning' as const,
+      })),
     ];
     const renderable =
       !meta.incomplete &&
       errors.length === 0 &&
       meta.unresolved.length === 0 &&
-      meta.orphaned.length === 0 &&
       result.root !== null;
     return {
       renderable,
       incomplete: Boolean(meta.incomplete),
       hasRoot: result.root !== null,
       errors,
+      warnings,
       orphaned: [...meta.orphaned],
       unresolved: [...meta.unresolved],
     };
@@ -263,6 +310,7 @@ export function diagnoseProgram(text: string): OpenUiDiagnostic {
           message
         }
       ],
+      warnings: [],
       orphaned: [],
       unresolved: []
     };

@@ -2,6 +2,7 @@ package org.wwz.ai.test.domain.execute;
 
 import org.junit.Assert;
 import org.junit.Test;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
 import org.wwz.ai.domain.agent.ledger.AgentExecutionRecorder;
 import org.wwz.ai.domain.agent.ledger.model.ArtifactRecordCommand;
@@ -16,6 +17,8 @@ import org.wwz.ai.domain.agent.memory.SessionWorkingMemoryService;
 import org.wwz.ai.domain.agent.memory.ltm.LtmTurnSyncSupport;
 import org.wwz.ai.domain.agent.runtime.agent.AgentContext;
 import org.wwz.ai.domain.agent.runtime.agent.ReActAgent;
+import org.wwz.ai.domain.agent.runtime.cancel.RunCancellation;
+import org.wwz.ai.domain.agent.runtime.cancel.RunControl;
 import org.wwz.ai.domain.agent.runtime.CuteRuntimeDependencies;
 import org.wwz.ai.domain.agent.runtime.inbox.SessionInboxPort;
 import org.wwz.ai.domain.agent.runtime.tasklist.RuntimeBackgroundTask;
@@ -252,6 +255,39 @@ public class ReactTurnCloseSupportTest {
         Assert.assertEquals("failed", payload.get("status"));
         Assert.assertEquals("LLM_THINK_FAILED", payload.get("errorCode"));
         Assert.assertEquals("provider detail", payload.get("errorMsg"));
+    }
+
+    @Test
+    public void cancelledSuccessCloseWritesStoppedAndNeverSuccessFallback() {
+        RecordingPrinter printer = new RecordingPrinter();
+        AgentExecutionRecorder recorder = Mockito.mock(AgentExecutionRecorder.class);
+        RunCancellation cancellation = new RunCancellation();
+        cancellation.cancel(RunCancellation.REASON_USER_STOP);
+        AgentContext context = AgentContext.builder()
+                .requestId("req-stop-1")
+                .sessionId("session-stop-1")
+                .printer(printer)
+                .executionRecorder(recorder)
+                .control(new RunControl().withCancellation(cancellation))
+                .build();
+        context.activateLedgerRun(77L, "req-stop-1");
+
+        new ReactTurnCloseSupport().closeSuccessfulTurn(
+                context,
+                null,
+                "任务已执行完成，但未能生成面向用户的最终说明。",
+                ExecutionLedgerConstants.ENTRY_AGENT_REACT);
+
+        ArgumentCaptor<DialogueRunFinishRecord> captor =
+                ArgumentCaptor.forClass(DialogueRunFinishRecord.class);
+        Mockito.verify(recorder).finishRun(captor.capture());
+        Assert.assertEquals(Integer.valueOf(ExecutionLedgerConstants.STATUS_STOPPED),
+                captor.getValue().getStatus());
+        Assert.assertEquals(ReactTurnCloseSupport.STOPPED_USER_FACING_ANSWER,
+                captor.getValue().getFinalSummaryText());
+        Assert.assertEquals(ReactTurnCloseSupport.STOPPED_USER_FACING_ANSWER,
+                printer.message);
+        Assert.assertTrue(context.isStopNotified());
     }
 
     // ---------- fixtures ----------

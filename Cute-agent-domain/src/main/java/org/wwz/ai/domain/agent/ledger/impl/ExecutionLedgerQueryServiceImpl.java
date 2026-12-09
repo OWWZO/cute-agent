@@ -50,6 +50,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
@@ -165,6 +166,15 @@ public class ExecutionLedgerQueryServiceImpl implements ExecutionLedgerQueryServ
     }
 
     @Override
+    public String queryRunPrompt(String requestId) {
+        if (StringUtils.isBlank(requestId)) {
+            return null;
+        }
+        DialogueRun run = executionLedgerReadRepository.queryRunByRequestId(requestId);
+        return run == null ? null : run.getQueryText();
+    }
+
+    @Override
     public DialogueRunView queryRunSummary(String userId, String requestId) {
         return toRunView(requireReadableRun(userId, requestId));
     }
@@ -230,6 +240,16 @@ public class ExecutionLedgerQueryServiceImpl implements ExecutionLedgerQueryServ
 
     @Override
     public List<ExecutionRunDetail> queryRunDetails(List<DialogueRunView> runs) {
+        return buildRunDetails(runs, true);
+    }
+
+    @Override
+    public List<ExecutionRunDetail> queryRunFactsForRows(List<DialogueRunView> runs) {
+        return buildRunDetails(runs, false);
+    }
+
+    private List<ExecutionRunDetail> buildRunDetails(List<DialogueRunView> runs,
+                                                     boolean includeAuditFacts) {
         if (CollectionUtils.isEmpty(runs)) {
             return List.of();
         }
@@ -260,56 +280,41 @@ public class ExecutionLedgerQueryServiceImpl implements ExecutionLedgerQueryServ
                 artifactsByRunId
         );
         enrichStructuredOutputs(toolViews, allArtifacts);
-        List<String> triggerRequestIds = runViewsById.values().stream()
-                .map(DialogueRunView::getRequestId)
-                .filter(StringUtils::isNotBlank)
-                .distinct()
-                .toList();
-        List<ContextEventView> contextViews = toContextEventViews(
-                executionLedgerReadRepository.queryCompactionEventsByTriggerRequestIds(
-                        triggerRequestIds
-                )
-        );
-        List<MemoryEventView> memoryViews = toMemoryEventViews(
-                executionLedgerReadRepository.queryMemoryForkEventsByTriggerRequestIds(
-                        triggerRequestIds
-                )
-        );
-        Map<String, ConversationData> conversationsBySessionId =
-                loadConversations(runViewsById.values().stream()
-                        .map(DialogueRunView::getSessionId)
-                        .filter(StringUtils::isNotBlank)
-                        .distinct()
-                        .toList());
-
-        Map<Long, List<LlmInvocationView>> llmViewsByRunId = llmViews.stream()
-                .filter(view -> view != null && view.getRunId() != null)
-                .collect(Collectors.groupingBy(
-                        LlmInvocationView::getRunId,
-                        LinkedHashMap::new,
-                        Collectors.toCollection(ArrayList::new)
-                ));
-        Map<Long, List<ToolInvocationView>> toolViewsByRunId = toolViews.stream()
-                .filter(view -> view != null && view.getRunId() != null)
-                .collect(Collectors.groupingBy(
-                        ToolInvocationView::getRunId,
-                        LinkedHashMap::new,
-                        Collectors.toCollection(ArrayList::new)
-                ));
-        Map<String, List<ContextEventView>> contextViewsByRequestId = contextViews.stream()
-                .filter(view -> view != null && view.getTriggerRequestId() != null)
-                .collect(Collectors.groupingBy(
-                        ContextEventView::getTriggerRequestId,
-                        LinkedHashMap::new,
-                        Collectors.toCollection(ArrayList::new)
-                ));
-        Map<String, List<MemoryEventView>> memoryViewsByRequestId = memoryViews.stream()
-                .filter(view -> view != null && view.getTriggerRequestId() != null)
-                .collect(Collectors.groupingBy(
-                        MemoryEventView::getTriggerRequestId,
-                        LinkedHashMap::new,
-                        Collectors.toCollection(ArrayList::new)
-                ));
+        Map<Long, List<LlmInvocationView>> llmViewsByRunId =
+                groupBy(llmViews, LlmInvocationView::getRunId);
+        Map<Long, List<ToolInvocationView>> toolViewsByRunId =
+                groupBy(toolViews, ToolInvocationView::getRunId);
+        Map<String, List<ContextEventView>> contextViewsByRequestId = Map.of();
+        Map<String, List<MemoryEventView>> memoryViewsByRequestId = Map.of();
+        Map<String, ConversationData> conversationsBySessionId = Map.of();
+        if (includeAuditFacts) {
+            List<String> triggerRequestIds = runViewsById.values().stream()
+                    .map(DialogueRunView::getRequestId)
+                    .filter(StringUtils::isNotBlank)
+                    .distinct()
+                    .toList();
+            contextViewsByRequestId = groupBy(
+                    toContextEventViews(
+                            executionLedgerReadRepository.queryCompactionEventsByTriggerRequestIds(
+                                    triggerRequestIds
+                            )
+                    ),
+                    ContextEventView::getTriggerRequestId
+            );
+            memoryViewsByRequestId = groupBy(
+                    toMemoryEventViews(
+                            executionLedgerReadRepository.queryMemoryForkEventsByTriggerRequestIds(
+                                    triggerRequestIds
+                            )
+                    ),
+                    MemoryEventView::getTriggerRequestId
+            );
+            conversationsBySessionId = loadConversations(runViewsById.values().stream()
+                    .map(DialogueRunView::getSessionId)
+                    .filter(StringUtils::isNotBlank)
+                    .distinct()
+                    .toList());
+        }
 
         List<ExecutionRunDetail> details = new ArrayList<>(runs.size());
         for (DialogueRunView run : runs) {
@@ -317,22 +322,40 @@ public class ExecutionLedgerQueryServiceImpl implements ExecutionLedgerQueryServ
                 details.add(emptyRunDetail(run));
                 continue;
             }
-            ConversationData conversation = conversationsBySessionId.getOrDefault(
-                    run.getSessionId(), ConversationData.unavailable());
+            ConversationData conversation = includeAuditFacts
+                    ? conversationsBySessionId.getOrDefault(
+                            run.getSessionId(), ConversationData.unavailable())
+                    : ConversationData.unavailable();
             details.add(ExecutionRunDetail.builder()
                     .run(run)
                     .llmInvocations(llmViewsByRunId.getOrDefault(run.getId(), List.of()))
                     .toolInvocations(toolViewsByRunId.getOrDefault(run.getId(), List.of()))
                     .artifacts(artifactsByRunId.getOrDefault(run.getId(), List.of()))
-                    .contextEvents(contextViewsByRequestId.getOrDefault(
-                            run.getRequestId(), List.of()))
-                    .memoryEvents(memoryViewsByRequestId.getOrDefault(
-                            run.getRequestId(), List.of()))
+                    .contextEvents(includeAuditFacts
+                            ? contextViewsByRequestId.getOrDefault(run.getRequestId(), List.of())
+                            : List.of())
+                    .memoryEvents(includeAuditFacts
+                            ? memoryViewsByRequestId.getOrDefault(run.getRequestId(), List.of())
+                            : List.of())
                     .conversation(conversation.messages())
                     .conversationSource(conversation.source())
                     .build());
         }
         return details;
+    }
+
+    private <T, K> Map<K, List<T>> groupBy(List<T> views,
+                                           Function<? super T, ? extends K> classifier) {
+        if (CollectionUtils.isEmpty(views)) {
+            return Map.of();
+        }
+        return views.stream()
+                .filter(view -> view != null && classifier.apply(view) != null)
+                .collect(Collectors.groupingBy(
+                        classifier,
+                        LinkedHashMap::new,
+                        Collectors.toCollection(ArrayList::new)
+                ));
     }
 
     @Override
@@ -423,6 +446,25 @@ public class ExecutionLedgerQueryServiceImpl implements ExecutionLedgerQueryServ
         }
         int normalizedLimit = Math.max(1, Math.min(limit, MAX_SESSION_RUN_PAGE_SIZE + 1));
         return executionLedgerReadRepository.queryRunsBySessionId(sessionId, after, normalizedLimit);
+    }
+
+    @Override
+    public List<DialogueRunView> querySessionRunsBefore(String sessionId,
+                                                        RunCursor before,
+                                                        int limit) {
+        if (StringUtils.isBlank(sessionId)) {
+            return List.of();
+        }
+        if (before == null) {
+            throw new IllegalArgumentException("更早记录缺少游标");
+        }
+        if (!before.matchesSession(sessionId)) {
+            throw new IllegalArgumentException("cursor 不属于当前 session");
+        }
+        int normalizedLimit = Math.max(1, Math.min(limit, MAX_SESSION_RUN_PAGE_SIZE + 1));
+        return attachArtifactSummaries(
+                executionLedgerReadRepository.queryRunsBySessionIdBefore(
+                        sessionId, before, normalizedLimit));
     }
 
     @Override
@@ -739,7 +781,14 @@ public class ExecutionLedgerQueryServiceImpl implements ExecutionLedgerQueryServ
     }
 
     private boolean isMeaningfulSessionTitle(String title) {
-        return StringUtils.isNotBlank(title) && !ExecutionLedgerConstants.DEFAULT_SESSION_TITLE.equals(title.trim());
+        if (StringUtils.isBlank(title)) {
+            return false;
+        }
+        String normalized = title.trim();
+        // 旧版后台唤醒会把内部续跑提示写成会话标题；读到这种标题时按
+        // “无有效标题”处理，从首个非空 run query 恢复用户可见标题。
+        return !ExecutionLedgerConstants.DEFAULT_SESSION_TITLE.equals(normalized)
+                && !ExecutionLedgerConstants.BACKGROUND_WAKE_DISPLAY_QUERY.equals(normalized);
     }
 
     private String abbreviateSessionTitle(String queryText) {

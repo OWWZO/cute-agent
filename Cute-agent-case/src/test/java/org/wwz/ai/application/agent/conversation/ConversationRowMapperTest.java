@@ -1,0 +1,631 @@
+package org.wwz.ai.application.agent.conversation;
+
+import org.junit.Assert;
+import org.junit.Test;
+import org.wwz.ai.domain.agent.conversation.ConversationRow;
+import org.wwz.ai.domain.agent.conversation.ConversationRowKind;
+import org.wwz.ai.domain.agent.conversation.ConversationRowStatus;
+import org.wwz.ai.domain.agent.ledger.model.DialogueRunView;
+import org.wwz.ai.domain.agent.ledger.model.ExecutionLedgerConstants;
+import org.wwz.ai.domain.agent.ledger.timeline.TimelineItemView;
+import org.wwz.ai.domain.agent.runtime.stream.ToolResultStreamPayload;
+
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+public class ConversationRowMapperTest {
+
+    @Test
+    public void mapsAssistantTextFromDelta() {
+        List<ConversationRow> rows = ConversationRowMapper.mapRun(
+                "turn-1",
+                run(ExecutionLedgerConstants.STATUS_SUCCESS),
+                List.of(item("llm:42", "ASSISTANT_MESSAGE", "COMPLETED",
+                        resultMap("agent_stream", "final answer"), "final answer"))
+        );
+
+        Assert.assertEquals(1, rows.size());
+        ConversationRow row = rows.get(0);
+        Assert.assertEquals(ConversationRowKind.ASSISTANT_TEXT, row.getKind());
+        Assert.assertEquals("final answer", row.getPayload().get("text"));
+        Assert.assertEquals("turn-1", row.getTurnId());
+        Assert.assertEquals("request-1", row.getRunId());
+    }
+
+    @Test
+    public void terminalRunForcesLeftoverRunningRowToTerminal() {
+        Map<String, Object> task = resultMap("tool_result", "boom");
+        task.put("toolName", "Bash");
+        List<ConversationRow> rows = ConversationRowMapper.mapRun(
+                "turn-1",
+                run(ExecutionLedgerConstants.STATUS_FAILED),
+                List.of(item("tool:call-1", "TOOL_CALL", "RUNNING",
+                        task, null))
+        );
+
+        Assert.assertEquals(ConversationRowStatus.FAILED, rows.get(0).getStatus());
+    }
+
+    @Test
+    public void rowTimestampUsesSameZoneAsTurnHeader() {
+        DialogueRunView run = run(ExecutionLedgerConstants.STATUS_SUCCESS);
+
+        ConversationRow row = ConversationRowMapper.mapRun(
+                "turn-1",
+                run,
+                List.of(item("llm:42", "ASSISTANT_MESSAGE", "COMPLETED",
+                        resultMap("agent_stream", "final answer"), "final answer"))
+        ).get(0);
+
+        String expected = run.getFinishedAt()
+                .atZone(ZoneId.systemDefault())
+                .toInstant()
+                .toString();
+        Assert.assertEquals(expected, row.getCreatedAt());
+    }
+
+    @Test
+    public void liveToolResultObjectStillCarriesToolIdentity() {
+        ToolResultStreamPayload payload = ToolResultStreamPayload.builder()
+                .toolName("WebSearch")
+                .toolCallId("call-live")
+                .toolParam(Map.of("query", "腾讯混元"))
+                .toolResult("{\"ok\":true}")
+                .build();
+        Map<String, Object> eventData = new LinkedHashMap<>();
+        eventData.put("messageType", "tool_result");
+        eventData.put("toolResult", payload);
+        Map<String, Object> itemPayload = new LinkedHashMap<>();
+        itemPayload.put("eventData", eventData);
+        TimelineItemView item = TimelineItemView.builder()
+                .itemId("tool:call-live")
+                .kind("TOOL_CALL")
+                .status("COMPLETED")
+                .orderKey(1L)
+                .payload(itemPayload)
+                .build();
+
+        ConversationRow row = ConversationRowMapper.mapRun(
+                "turn-1", run(ExecutionLedgerConstants.STATUS_SUCCESS), List.of(item)).get(0);
+
+        Assert.assertEquals("WebSearch", row.getPayload().get("toolName"));
+        Assert.assertEquals("call-live", row.getPayload().get("toolCallId"));
+        Assert.assertEquals(Map.of("query", "腾讯混元"), row.getPayload().get("input"));
+        Assert.assertEquals("{\"ok\":true}", row.getPayload().get("output"));
+    }
+
+    @Test
+    public void toolRowWithoutNameIsNotRenderedAsToolShell() {
+        Map<String, Object> task = resultMap("tool_result", "ok");
+        task.put("toolCallId", "call-unknown");
+
+        List<ConversationRow> rows = ConversationRowMapper.mapRun(
+                "turn-1",
+                run(ExecutionLedgerConstants.STATUS_SUCCESS),
+                List.of(item("tool:call-unknown", "TOOL_CALL", "COMPLETED", task, null))
+        );
+
+        Assert.assertTrue(rows.isEmpty());
+    }
+
+    @Test
+    public void subagentRowCarriesStructuredIdentity() {
+        Map<String, Object> payload = resultMap("subagent_start", null);
+        payload.put("childSessionId", "sub_child");
+        payload.put("childRequestId", "sub:req");
+        payload.put("subAgentDescription", "扫描项目结构");
+
+        List<ConversationRow> rows = ConversationRowMapper.mapRun(
+                "turn-1",
+                run(ExecutionLedgerConstants.STATUS_RUNNING),
+                List.of(item("subagent:sub_child", "SUBAGENT", "RUNNING", payload, null))
+        );
+
+        ConversationRow row = rows.get(0);
+        Assert.assertEquals(ConversationRowKind.SUBAGENT, row.getKind());
+        Assert.assertEquals("sub_child", row.getPayload().get("childSessionId"));
+        Assert.assertEquals("sub:req", row.getPayload().get("childRequestId"));
+        Assert.assertEquals("扫描项目结构", row.getPayload().get("description"));
+    }
+
+    @Test
+    public void transportNoiseIsNotRenderedAsRows() {
+        List<ConversationRow> rows = ConversationRowMapper.mapRun(
+                "turn-1",
+                run(ExecutionLedgerConstants.STATUS_RUNNING),
+                List.of(
+                        item("item:heartbeat", "SYSTEM_NOTICE", "RUNNING",
+                                resultMap("heartbeat", null), null),
+                        item("item:follow", "SYSTEM_NOTICE", "RUNNING",
+                                resultMap("follow_idle", null), null)
+                )
+        );
+
+        Assert.assertTrue(rows.isEmpty());
+    }
+
+    @Test
+    public void readsTopLevelToolResultEnvelope() {
+        Map<String, Object> envelope = new LinkedHashMap<>();
+        envelope.put("toolName", "workspace_write");
+        envelope.put("toolParam", Map.of("path", "notes/a.md"));
+        envelope.put("toolResult", "written");
+        Map<String, Object> eventData = new LinkedHashMap<>();
+        eventData.put("messageType", "tool_result");
+        eventData.put("toolResult", envelope);
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("eventData", eventData);
+        TimelineItemView item = TimelineItemView.builder()
+                .itemId("tool:call-9")
+                .kind("TOOL_CALL")
+                .status("COMPLETED")
+                .orderKey(1L)
+                .payload(payload)
+                .build();
+
+        ConversationRow row = ConversationRowMapper.mapRun(
+                "turn-1", run(ExecutionLedgerConstants.STATUS_SUCCESS), List.of(item)).get(0);
+
+        Assert.assertEquals("workspace_write", row.getPayload().get("toolName"));
+        Assert.assertEquals("written", row.getPayload().get("output"));
+        Assert.assertEquals(Map.of("path", "notes/a.md"), row.getPayload().get("input"));
+        Assert.assertNull(row.getPayload().get("resultMap"));
+    }
+
+    @Test
+    public void deepSearchRowCarriesCardTypeAndStagePayload() {
+        Map<String, Object> stage = resultMap("search", null);
+        stage.put("toolName", "deep_search");
+        stage.put("toolCallId", "call-ds");
+        stage.put("searchResult", Map.of("query", List.of("新能源汽车")));
+
+        Map<String, Object> eventData = new LinkedHashMap<>();
+        eventData.put("messageType", "deep_search");
+        eventData.put("toolName", "deep_search");
+        eventData.put("toolCallId", "call-ds");
+        eventData.put("resultMap", stage);
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("eventData", eventData);
+        TimelineItemView item = TimelineItemView.builder()
+                .itemId("tool:call-ds")
+                .kind("TOOL_CALL")
+                .status("COMPLETED")
+                .orderKey(1L)
+                .payload(payload)
+                .build();
+
+        ConversationRow row = ConversationRowMapper.mapRun(
+                "turn-1", run(ExecutionLedgerConstants.STATUS_SUCCESS), List.of(item)).get(0);
+
+        Assert.assertEquals(ConversationRowKind.TOOL_CALL, row.getKind());
+        Assert.assertEquals("deep_search", row.getPayload().get("messageType"));
+        @SuppressWarnings("unchecked")
+        Map<String, Object> inner = (Map<String, Object>) row.getPayload().get("stage");
+        Assert.assertEquals("search", inner.get("messageType"));
+        Assert.assertEquals(Map.of("query", List.of("新能源汽车")), inner.get("searchResult"));
+        Assert.assertNull(row.getPayload().get("resultMap"));
+    }
+
+    @Test
+    public void sessionTasksNoticeCarriesTodoSnapshot() {
+        Map<String, Object> snapshot = resultMap("session_tasks", null);
+        snapshot.put("total", 1);
+        snapshot.put("completed", 1);
+        snapshot.put("inProgress", 0);
+        snapshot.put("tasks", List.of(Map.of(
+                "id", "task-1",
+                "subject", "写报告",
+                "status", "completed"
+        )));
+
+        ConversationRow row = ConversationRowMapper.mapRun(
+                "turn-1",
+                run(ExecutionLedgerConstants.STATUS_SUCCESS),
+                List.of(item("item:todo-1", "SYSTEM_NOTICE", "COMPLETED", snapshot, null))
+        ).get(0);
+
+        Assert.assertEquals(ConversationRowKind.SYSTEM_NOTICE, row.getKind());
+        Assert.assertEquals("session_tasks", row.getPayload().get("messageType"));
+        @SuppressWarnings("unchecked")
+        Map<String, Object> inner = (Map<String, Object>) row.getPayload().get("stage");
+        Assert.assertEquals(List.of(Map.of(
+                "id", "task-1",
+                "subject", "写报告",
+                "status", "completed"
+        )), inner.get("tasks"));
+        Assert.assertNull(row.getPayload().get("resultMap"));
+    }
+
+    @Test
+    public void dispatchToolRowBecomesSubagentRowWhenIdentityPresent() {
+        Map<String, Object> task = resultMap("tool_result", null);
+        task.put("toolName", "Agent");
+        task.put("toolCallId", "call-7");
+        task.put("childSessionId", "sub_child");
+        task.put("childRequestId", "sub:req");
+        task.put("subAgentDescription", "扫描项目结构");
+
+        ConversationRow row = ConversationRowMapper.mapRun(
+                "turn-1",
+                run(ExecutionLedgerConstants.STATUS_SUCCESS),
+                List.of(item("tool:call-7", "TOOL_CALL", "COMPLETED", task, null))
+        ).get(0);
+
+        Assert.assertEquals(ConversationRowKind.SUBAGENT, row.getKind());
+        Assert.assertEquals("sub_child", row.getPayload().get("childSessionId"));
+        Assert.assertEquals("sub:req", row.getPayload().get("childRequestId"));
+        Assert.assertEquals("扫描项目结构", row.getPayload().get("description"));
+    }
+
+    @Test
+    public void subagentRowUsesItsOwnToolCallIdNotParentDispatchId() {
+        Map<String, Object> task = resultMap("tool_result", null);
+        task.put("toolName", "Agent");
+        task.put("toolCallId", "call-child");
+        task.put("parentToolUseId", "call-parent");
+        task.put("childSessionId", "sub_grandchild");
+        task.put("childRequestId", "sub:grandchild:req");
+        task.put("subAgentDescription", "派发孙 Agent");
+
+        ConversationRow row = ConversationRowMapper.mapRun(
+                "turn-1",
+                run(ExecutionLedgerConstants.STATUS_SUCCESS),
+                List.of(item("tool:call-child", "TOOL_CALL", "COMPLETED", task, null))
+        ).get(0);
+
+        Assert.assertEquals(ConversationRowKind.SUBAGENT, row.getKind());
+        Assert.assertEquals("call-child", row.getPayload().get("toolCallId"));
+        Assert.assertEquals("sub_grandchild", row.getPayload().get("childSessionId"));
+    }
+
+    @Test
+    public void toolRowWithoutChildIdentityStaysToolCall() {
+        Map<String, Object> task = resultMap("tool_result", null);
+        task.put("toolName", "workspace_read");
+
+        ConversationRow row = ConversationRowMapper.mapRun(
+                "turn-1",
+                run(ExecutionLedgerConstants.STATUS_SUCCESS),
+                List.of(item("tool:call-8", "TOOL_CALL", "COMPLETED", task, null))
+        ).get(0);
+
+        Assert.assertEquals(ConversationRowKind.TOOL_CALL, row.getKind());
+    }
+
+    @Test
+    public void hitlRowCarriesSelfContainedPlanApprovalPayload() {
+        Map<String, Object> task = resultMap("plan_approval", null);
+        task.put("approvalId", "pa-1");
+        task.put("planContent", "## Plan");
+        task.put("planFilePath", "/tmp/plan.md");
+        task.put("status", "pending");
+
+        ConversationRow row = ConversationRowMapper.mapRun(
+                "turn-1",
+                run(ExecutionLedgerConstants.STATUS_WAITING_INPUT),
+                List.of(item("hitl:call-plan", "HITL", "WAITING_INPUT", task, null))
+        ).get(0);
+
+        Assert.assertEquals(ConversationRowKind.HITL, row.getKind());
+        Assert.assertEquals("plan_approval", row.getPayload().get("interactionType"));
+        Assert.assertEquals("pa-1", row.getPayload().get("approvalId"));
+        Assert.assertEquals("## Plan", row.getPayload().get("planContent"));
+        Assert.assertEquals("/tmp/plan.md", row.getPayload().get("planFilePath"));
+        Assert.assertEquals("pending", row.getPayload().get("hitlStatus"));
+        Assert.assertEquals(false, row.getPayload().get("resolved"));
+    }
+
+    @Test
+    public void hitlRowCarriesAskAndDesktopPayload() {
+        Map<String, Object> ask = resultMap("ask_user_question", null);
+        ask.put("questionId", "q-1");
+        ask.put("questions", List.of(Map.of("question", "要继续吗？")));
+        ask.put("status", "answered");
+
+        Map<String, Object> desktop = resultMap("desktop_control", null);
+        desktop.put("controlId", "ctrl-1");
+        desktop.put("reason", "需要人工接管");
+        desktop.put("streamUrl", "http://localhost/stream");
+        desktop.put("sessionId", "session-1");
+        desktop.put("status", "pending");
+
+        List<ConversationRow> rows = ConversationRowMapper.mapRun(
+                "turn-1",
+                run(ExecutionLedgerConstants.STATUS_WAITING_INPUT),
+                List.of(
+                        item("hitl:call-ask", "HITL", "COMPLETED", ask, null),
+                        item("hitl:call-desktop", "HITL", "WAITING_INPUT", desktop, null)
+                )
+        );
+
+        ConversationRow askRow = rows.get(0);
+        Assert.assertEquals("q-1", askRow.getPayload().get("questionId"));
+        Assert.assertEquals("answered", askRow.getPayload().get("hitlStatus"));
+        Assert.assertEquals(true, askRow.getPayload().get("resolved"));
+
+        ConversationRow desktopRow = rows.get(1);
+        Assert.assertEquals("ctrl-1", desktopRow.getPayload().get("controlId"));
+        Assert.assertEquals("需要人工接管", desktopRow.getPayload().get("reason"));
+        Assert.assertEquals("http://localhost/stream", desktopRow.getPayload().get("streamUrl"));
+        Assert.assertEquals("session-1", desktopRow.getPayload().get("sessionId"));
+        Assert.assertEquals(false, desktopRow.getPayload().get("resolved"));
+    }
+
+    @Test
+    public void toolRowReadsIdentityAndPayloadThroughNestedToolResultEnvelope() {
+        Map<String, Object> view = new LinkedHashMap<>();
+        view.put("toolName", "WebSearch");
+        view.put("toolCallId", "call-9");
+        view.put("toolParam", Map.of("query", "腾讯混元"));
+        view.put("toolResult", "{\"ok\":true}");
+        Map<String, Object> envelope = resultMap("tool_result", null);
+        envelope.put("toolResult", view);
+
+        List<ConversationRow> rows = ConversationRowMapper.mapRun(
+                "turn-1",
+                run(ExecutionLedgerConstants.STATUS_SUCCESS),
+                List.of(item("tool:call-9", "TOOL_CALL", "COMPLETED", envelope, null))
+        );
+
+        Assert.assertEquals(1, rows.size());
+        ConversationRow row = rows.get(0);
+        Assert.assertEquals("WebSearch", row.getPayload().get("toolName"));
+        Assert.assertEquals("call-9", row.getPayload().get("toolCallId"));
+        Assert.assertEquals(Map.of("query", "腾讯混元"), row.getPayload().get("input"));
+        Assert.assertEquals("{\"ok\":true}", row.getPayload().get("output"));
+    }
+
+    @Test
+    public void streamingArgumentPreviewDoesNotBecomeAToolRow() {
+        Map<String, Object> delta = resultMap("tool_call_delta", null);
+        delta.put("toolName", "WebSearch");
+        delta.put("argumentsRaw", "{\"query\":\"腾讯");
+
+        List<ConversationRow> rows = ConversationRowMapper.mapRun(
+                "turn-1",
+                run(ExecutionLedgerConstants.STATUS_RUNNING),
+                List.of(item("item:stream:1", "TOOL_CALL", "RUNNING", delta, null))
+        );
+
+        Assert.assertTrue(rows.isEmpty());
+    }
+
+    @Test
+    public void fileListOnlyArtifactRowIsNotRenderedInTimeline() {
+        Map<String, Object> file = resultMap("file", null);
+        file.put("fileListOnly", true);
+        file.put("fileName", "素材收集.md");
+        file.put("relativePath", "docs/素材收集.md");
+
+        List<ConversationRow> rows = ConversationRowMapper.mapRun(
+                "turn-1",
+                run(ExecutionLedgerConstants.STATUS_SUCCESS),
+                List.of(item("artifact:1", "ARTIFACT", "COMPLETED", file, null))
+        );
+
+        Assert.assertTrue(rows.isEmpty());
+    }
+
+    @Test
+    public void directoryArtifactUnderWorkspaceWriteIsNotRenderedInTimeline() {
+        Map<String, Object> write = resultMap("tool_result", null);
+        write.put("toolName", "workspace_write");
+        write.put("toolCallId", "call-write");
+
+        Map<String, Object> artifact = resultMap("file", null);
+        artifact.put("fileName", "素材收集.md");
+        artifact.put("relativePath", "docs/素材收集.md");
+        TimelineItemView artifactItem = TimelineItemView.builder()
+                .itemId("artifact:5640")
+                .parentItemId("tool:call-write")
+                .kind("ARTIFACT")
+                .status("COMPLETED")
+                .phase("INTERMEDIATE")
+                .orderKey(2L)
+                .payload(Map.of("eventData", Map.of("resultMap", artifact)))
+                .build();
+
+        List<ConversationRow> rows = ConversationRowMapper.mapRun(
+                "turn-1",
+                run(ExecutionLedgerConstants.STATUS_SUCCESS),
+                List.of(
+                        item("tool:call-write", "TOOL_CALL", "COMPLETED", write, null),
+                        artifactItem
+                )
+        );
+
+        Assert.assertEquals(1, rows.size());
+        Assert.assertEquals(ConversationRowKind.TOOL_CALL, rows.get(0).getKind());
+    }
+
+    @Test
+    public void hitlPayloadReadsThroughLiveProjectorNesting() {
+        Map<String, Object> cardPayload = new LinkedHashMap<>();
+        cardPayload.put("messageType", "ask_user_question");
+        cardPayload.put("questionId", "uq_live");
+        cardPayload.put("questions", List.of(Map.of("question", "要继续吗？")));
+        cardPayload.put("status", "pending");
+
+        Map<String, Object> handlerEnvelope = new LinkedHashMap<>();
+        handlerEnvelope.put("messageType", "ask_user_question");
+        handlerEnvelope.put("resultMap", cardPayload);
+
+        Map<String, Object> projectorEnvelope = new LinkedHashMap<>();
+        projectorEnvelope.put("messageType", "ask_user_question");
+        projectorEnvelope.put("resultMap", handlerEnvelope);
+
+        ConversationRow row = ConversationRowMapper.mapRun(
+                "turn-1",
+                run(ExecutionLedgerConstants.STATUS_WAITING_INPUT),
+                List.of(item("hitl:uq_live", "HITL", "WAITING_INPUT", projectorEnvelope, null))
+        ).get(0);
+
+        Assert.assertEquals("ask_user_question", row.getPayload().get("interactionType"));
+        Assert.assertEquals("uq_live", row.getPayload().get("questionId"));
+        Assert.assertTrue(row.getPayload().get("questions") instanceof List);
+        Assert.assertEquals("pending", row.getPayload().get("hitlStatus"));
+    }
+
+    @Test
+    public void unknownDirectoryItemDoesNotKillOtherRows() {
+        TimelineItemView directoryOnly = TimelineItemView.builder()
+                .itemId("artifact:1")
+                .kind("ARTIFACT")
+                .status("COMPLETED")
+                .phase("INTERMEDIATE")
+                .orderKey(1L)
+                .payload(Map.of("artifactId", 1L, "toolInvocationId", 2L))
+                .build();
+
+        List<ConversationRow> rows = ConversationRowMapper.mapRun(
+                "turn-1",
+                run(ExecutionLedgerConstants.STATUS_SUCCESS),
+                List.of(
+                        directoryOnly,
+                        item("llm:42", "ASSISTANT_MESSAGE", "COMPLETED",
+                                resultMap("agent_stream", "还能正常显示"), null)
+                )
+        );
+
+        Assert.assertEquals(1, rows.size());
+        Assert.assertEquals("还能正常显示", rows.get(0).getPayload().get("text"));
+    }
+
+    @Test
+    public void runFinalDirectoryRowFallsBackToRunSummary() {
+        TimelineItemView finalDirectory = TimelineItemView.builder()
+                .itemId("run:request-1:final")
+                .kind("ASSISTANT_MESSAGE")
+                .status("CANCELLED")
+                .phase("FINAL")
+                .orderKey(9L)
+                .payload(Map.of("artifactId", 1L, "toolInvocationId", 2L))
+                .build();
+
+        List<ConversationRow> rows = ConversationRowMapper.mapRun(
+                "turn-1",
+                run(ExecutionLedgerConstants.STATUS_STOPPED, "最终答复"),
+                List.of(finalDirectory)
+        );
+
+        Assert.assertEquals(1, rows.size());
+        ConversationRow row = rows.get(0);
+        Assert.assertEquals(ConversationRowKind.ASSISTANT_TEXT, row.getKind());
+        Assert.assertEquals("final", row.getPayload().get("phase"));
+        Assert.assertEquals("最终答复", row.getPayload().get("text"));
+    }
+
+    @Test
+    public void stoppedRunFinalDirectoryRowUsesCanonicalSummaryWhenLedgerSummaryBlank() {
+        TimelineItemView finalDirectory = TimelineItemView.builder()
+                .itemId("run:request-1:final")
+                .kind("ASSISTANT_MESSAGE")
+                .status("CANCELLED")
+                .phase("FINAL")
+                .orderKey(9L)
+                .payload(Map.of("artifactId", 1L, "toolInvocationId", 2L))
+                .build();
+
+        ConversationRow row = ConversationRowMapper.mapRun(
+                "turn-1",
+                run(ExecutionLedgerConstants.STATUS_STOPPED),
+                List.of(finalDirectory)
+        ).get(0);
+
+        Assert.assertEquals(ExecutionLedgerConstants.STOPPED_USER_FACING_SUMMARY,
+                row.getPayload().get("text"));
+    }
+
+    @Test
+    public void threeLayerRealtimeEnvelopeRendersRunningToolWithStreamingArguments() {
+        Map<String, Object> stage = new LinkedHashMap<>();
+        stage.put("messageType", "tool_call_delta");
+        stage.put("streamToolKey", "stream:abc");
+        stage.put("toolName", "Bash");
+        stage.put("argumentsRaw", "{\"command\":\"ls");
+        stage.put("argsStreaming", true);
+
+        Map<String, Object> printerWrapper = new LinkedHashMap<>();
+        printerWrapper.put("agentType", "main");
+        printerWrapper.put("messageType", "tool_call_delta");
+        printerWrapper.put("resultMap", stage);
+
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("messageType", "tool_call_delta");
+        payload.put("resultMap", printerWrapper);
+
+        Map<String, Object> eventData = new LinkedHashMap<>();
+        eventData.put("messageType", "task");
+        eventData.put("resultMap", payload);
+
+        TimelineItemView item = TimelineItemView.builder()
+                .itemId("tool:stream:abc")
+                .kind("TOOL_CALL")
+                .status("RUNNING")
+                .orderKey(1L)
+                .payload(Map.of("eventData", eventData))
+                .build();
+
+        List<ConversationRow> rows = ConversationRowMapper.mapRun(
+                "turn-1",
+                run(ExecutionLedgerConstants.STATUS_RUNNING),
+                List.of(item)
+        );
+
+        Assert.assertEquals(1, rows.size());
+        ConversationRow row = rows.get(0);
+        Assert.assertEquals(ConversationRowKind.TOOL_CALL, row.getKind());
+        Assert.assertEquals("Bash", row.getPayload().get("toolName"));
+        Assert.assertEquals("stream:abc", row.getPayload().get("streamToolKey"));
+        Assert.assertEquals("{\"command\":\"ls", row.getPayload().get("argumentsRaw"));
+        Assert.assertEquals(true, row.getPayload().get("argsStreaming"));
+    }
+
+    private DialogueRunView run(int status) {
+        return run(status, null);
+    }
+
+    private DialogueRunView run(int status, String finalSummaryText) {
+        return DialogueRunView.builder()
+                .id(7L)
+                .requestId("request-1")
+                .sessionId("session-1")
+                .status(status)
+                .finalSummaryText(finalSummaryText)
+                .startedAt(LocalDateTime.of(2026, 12, 1, 10, 0))
+                .finishedAt(LocalDateTime.of(2026, 12, 1, 10, 1))
+                .build();
+    }
+
+    private TimelineItemView item(String itemId,
+                                  String kind,
+                                  String status,
+                                  Map<String, Object> task,
+                                  String delta) {
+        Map<String, Object> eventData = new LinkedHashMap<>();
+        eventData.put("resultMap", task);
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("eventData", eventData);
+        return TimelineItemView.builder()
+                .itemId(itemId)
+                .kind(kind)
+                .status(status)
+                .phase("FINAL")
+                .orderKey(1L)
+                .delta(delta)
+                .payload(payload)
+                .build();
+    }
+
+    private Map<String, Object> resultMap(String messageType, String result) {
+        Map<String, Object> task = new LinkedHashMap<>();
+        task.put("messageType", messageType);
+        if (result != null) {
+            task.put("result", result);
+        }
+        return task;
+    }
+}

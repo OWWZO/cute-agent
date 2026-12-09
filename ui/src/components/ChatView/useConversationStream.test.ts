@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  applyStopAcceptedToChatList,
   applyGuardError,
-  buildContentConclusion,
   claimTurnSettledRefresh,
   createConversationDraftController,
   isContentlessRunChat,
@@ -28,6 +28,32 @@ import {
 import { parseAgentAnswer } from "@/utils/sseParsers";
 
 describe("useConversationStream helpers", () => {
+  it("停止请求被接受后立即清掉本轮 busy 态", () => {
+    const running = {
+      requestId: "req-stop",
+      loading: true,
+      tip: "正在停止…",
+      metrics: { status: "RUNNING" },
+    } as unknown as CHAT.ChatItem;
+    const other = { requestId: "req-other", loading: true } as unknown as CHAT.ChatItem;
+
+    const next = applyStopAcceptedToChatList([running, other], "req-stop");
+
+    expect(next).not.toBeNull();
+    expect(next?.[0].loading).toBe(false);
+    expect(next?.[0].metrics?.status).toBe("STOPPED");
+    expect(next?.[0].tip).toBe("正在同步停止结果…");
+    // 其他轮次保持原引用，停止不能顺带清掉别的会话状态。
+    expect(next?.[1]).toBe(other);
+  });
+
+  it("停止请求命中不到本轮时不做伪更新", () => {
+    const other = { requestId: "req-other", loading: true } as unknown as CHAT.ChatItem;
+
+    expect(applyStopAcceptedToChatList([other], "req-stop")).toBeNull();
+    expect(other.loading).toBe(true);
+  });
+
   it("流式更新只替换命中下标，其他轮次保持原引用", () => {
     const first = { requestId: "req-1" };
     const second = { requestId: "req-2" };
@@ -97,30 +123,6 @@ describe("useConversationStream helpers", () => {
       timeline: [{}]
     } as unknown as CHAT.ChatItem;
     expect(isContentlessRunChat(withTimeline)).toBe(false);
-  });
-
-  it("空 result 外壳不生成结论，非空 result 正常生成", () => {
-    const empty = buildContentConclusion({
-      messageType: "task",
-      messageId: "m-empty",
-      resultMap: {
-        messageType: "result",
-        result: "",
-        taskSummary: "",
-      } as unknown as MESSAGE.Task,
-    } as unknown as MESSAGE.EventData);
-    const filled = buildContentConclusion({
-      messageType: "task",
-      messageId: "m-filled",
-      resultMap: {
-        messageType: "result",
-        result: "最终答复",
-        taskSummary: "最终答复",
-      } as unknown as MESSAGE.Task,
-    } as unknown as MESSAGE.EventData);
-
-    expect(empty).toBeUndefined();
-    expect(filled?.result).toBe("最终答复");
   });
 
   it("空 conclusion 对象仍视为无内容的 summary 壳", () => {
@@ -259,7 +261,7 @@ describe("useConversationStream helpers", () => {
     ).toBeUndefined();
   });
 
-  it("guard error 应将当前 chat 标记为 FAILED 并生成 conclusion", () => {
+  it("guard error 应把控制状态收口为 FAILED", () => {
     const currentChat = {
       requestId: "req-1",
       loading: true,
@@ -271,7 +273,7 @@ describe("useConversationStream helpers", () => {
 
     expect(next.loading).toBe(false);
     expect(next.metrics?.status).toBe("FAILED");
-    expect(next.conclusion?.messageType).toBe("task_summary");
+    expect(next.tip).toBe("当前请求处理失败，请稍后重试");
   });
 
   it("存在 plan 但没有产物 task 时不自动打开右侧工作区", () => {
@@ -341,7 +343,6 @@ describe("useConversationStream helpers", () => {
     const controller = createConversationDraftController<CHAT.ChatItem>(
       "c1",
       latest,
-      "chatList",
       (_id, next) => {
         latest = next;
       },
@@ -395,7 +396,6 @@ describe("useConversationStream helpers", () => {
     const controller = createConversationDraftController<CHAT.ChatItem>(
       "c1",
       latest,
-      "chatList",
       (_id, next) => {
         latest = next;
       },
@@ -430,7 +430,6 @@ describe("useConversationStream helpers", () => {
     const controller = createConversationDraftController<CHAT.ChatItem>(
       "c1",
       latest,
-      "chatList",
       (_id, next) => {
         latest = next;
       },
@@ -466,120 +465,6 @@ describe("useConversationStream helpers", () => {
     expect(next.chatList).toHaveLength(1);
     expect(next.chatList[0].requestId).toBe("resume-b");
     expect(next.chatList[0].conclusion?.result).toBe("已完成");
-  });
-
-  it("Run B replay 会恢复 context_usage、工具过程和最终结果", () => {
-    const event = (
-      messageId: string,
-      resultMap: Record<string, unknown>,
-      finished = false
-    ): MESSAGE.EventData => ({
-      messageType: "task",
-      taskId: "task-1",
-      taskOrder: 1,
-      messageOrder: 1,
-      messageId,
-      resultMap: resultMap as unknown as MESSAGE.Task,
-      finish: finished,
-      isFinal: finished,
-    } as unknown as MESSAGE.EventData);
-    const frame = (eventData: MESSAGE.EventData, finished = false) => ({
-      reqId: "resume-b",
-      status: "success",
-      finished,
-      resultMap: { eventData },
-    });
-    const conversation = {
-      id: "c1",
-      sessionId: "s1",
-      collaborationMode: "normal",
-      chatList: [
-        {
-          sessionId: "s1",
-          requestId: "resume-b",
-          query: "需要确认",
-          loading: true,
-          multiAgent: { tasks: [] },
-          metrics: { status: "RUNNING" },
-        } as unknown as CHAT.ChatItem,
-      ],
-    } as CHAT.ConversationHistory;
-
-    const { chat, status } = resolveRunReplayState(conversation, {
-      requestId: "resume-b",
-      status: "SUCCESS",
-      queryText: "需要确认",
-      replayFrames: [
-        frame(
-          event("context-1", {
-            messageType: "context_usage",
-            max: 200000,
-            promptTokens: 1234,
-          })
-        ),
-        frame(
-          event("thought-1", {
-            messageType: "tool_thought",
-            toolThought: "先读取资料",
-          })
-        ),
-        frame(
-          event("reasoning-1", {
-            messageType: "llm_reasoning",
-            reasoningContent: "正在判断下一步",
-          })
-        ),
-        frame(
-          event("call-1", {
-            messageType: "tool_call",
-            toolName: "read_file",
-            toolCallId: "call-1",
-            status: "running",
-          })
-        ),
-        frame(
-          event("result-1", {
-            messageType: "tool_result",
-            toolName: "read_file",
-            toolCallId: "call-1",
-            status: "success",
-            toolResult: {
-              toolName: "read_file",
-              toolResult: "已读取",
-            },
-          })
-        ),
-        frame(
-          event("answer-1", {
-            messageType: "result",
-            result: "已完成",
-            taskSummary: "已完成",
-            isFinal: true,
-          }, true),
-          true
-        ),
-      ],
-    });
-
-    expect(status).toBe("SUCCESS");
-    expect(chat?.requestId).toBe("resume-b");
-    expect(chat?.loading).toBe(false);
-    expect(chat?.contextUsage).toEqual({
-      max: 200000,
-      promptTokens: 1234,
-    });
-    expect(chat?.conclusion?.result).toBe("已完成");
-    expect(
-      chat?.multiAgent.tasks.flat().map((task) => task.messageType)
-    ).toEqual(
-      expect.arrayContaining([
-        "tool_thought",
-        "llm_reasoning",
-        "tool_result",
-        "result",
-      ])
-    );
-    expect(chat?.tip).not.toBe("需要你的帮助");
   });
 
   it("SUCCESS replay 会清除 HITL 等待状态", () => {

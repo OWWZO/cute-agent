@@ -84,65 +84,6 @@ export function clonePlanForRender(plan?: MESSAGE.Plan) {
   };
 }
 
-/**
- * 任务事实的轻量版本签名：结构 + 每张卡的完成度。
- *
- * 用途是给「要不要重建 chat.tasks」提供一个**能反映原地修改**的判据。
- * `combineData` 是 `multiAgent.tasks.push(...)` 原地改写，引用永远不变，
- * 拿引用比对会把同一轮里第二个及以后的工具卡全部跳过。
- *
- * 只取分组数、每组卡片数、以及每张卡的 `messageType` / `isFinal` /
- * `resultMap.status` / 入参与出参的长度 —— 这几项覆盖了「卡片新增」与
- * 「同一张卡内容推进」两类变化，又不至于每帧对全文做哈希。
- *
- * 子 Agent 的 `subagent_start` / `subagent_progress` 只原地写 childSessionId、
- * 相位和进度字段，不碰 status / result；这些字段必须进签名，否则派生时间线
- * 会停在首帧，详情面板拿不到 childSessionId 只能退回合成视图。
- */
-export function buildTaskFactsSignature(
-  multiAgent?: MESSAGE.MultiAgent
-): string {
-  const groups = multiAgent?.tasks;
-  if (!groups?.length) {
-    return "";
-  }
-  const parts: string[] = [];
-  for (const group of groups) {
-    const cards: string[] = [];
-    for (const task of group || []) {
-      const resultMap = (task?.resultMap || {}) as Record<string, unknown>;
-      const nested = (resultMap.resultMap || {}) as Record<string, unknown>;
-      const progressLines = Array.isArray(resultMap.subAgentProgressLines)
-        ? resultMap.subAgentProgressLines
-        : [];
-      cards.push(
-        [
-          task?.messageType || "",
-          task?.isFinal ? 1 : 0,
-          String(resultMap.status || ""),
-          String(resultMap.result || "").length,
-          JSON.stringify(resultMap.args ?? "").length,
-          String(resultMap.childSessionId || nested.childSessionId || ""),
-          String(resultMap.subAgentId || ""),
-          String(resultMap.subAgentType || ""),
-          String(resultMap.subAgentPhase || ""),
-          String(resultMap.subAgentDescription || "").length,
-          String(resultMap.subAgentSummary || "").length,
-          progressLines.length,
-          String(progressLines[progressLines.length - 1] || ""),
-          String(resultMap.subAgentLiveText || "").length,
-          String(resultMap.subAgentElapsedMs ?? ""),
-          String(resultMap.childRequestId || nested.childRequestId || ""),
-          getDataQueryFactsSignature(resultMap),
-          getDeepSearchFactsSignature(resultMap),
-        ].join(":")
-      );
-    }
-    parts.push(cards.join(","));
-  }
-  return parts.join("|");
-}
-
 export function cloneTaskSnapshot(task: MESSAGE.Task): MESSAGE.Task {
   return {
     ...task,
@@ -179,10 +120,7 @@ function getChaptersSignature(resultMap?: MESSAGE.ResultMap): string {
     .join(",");
 }
 
-/**
- * Deep Research 的阶段内容必须进入任务事实签名，否则同一任务对象原地更新时，
- * `buildConversationTaskData` 会误判任务树没有变化，直到最终 isFinal 才刷新。
- */
+/** Deep Research 的阶段内容必须进入渲染签名，否则同一任务对象原地更新会命中旧缓存。 */
 function getDeepSearchFactsSignature(
   resultMap: Record<string, unknown>
 ): string {
@@ -231,10 +169,10 @@ function getDeepSearchFactsSignature(
 }
 
 /**
- * get_data 的 think / sql 是原地追加的，必须进入任务事实签名；
+ * 历史问数卡的 think / sql 是原地追加的，必须进入任务事实签名；
  * 否则同一张工具卡只在第一次阶段帧刷新，右侧面板会停住。
  */
-function getDataQueryFactsSignature(resultMap: Record<string, unknown>): string {
+function dataQueryFactsSignature(resultMap: Record<string, unknown>): string {
   const dataQuery = resultMap.dataQuery;
   if (!dataQuery || typeof dataQuery !== "object" || Array.isArray(dataQuery)) {
     return "";
@@ -360,7 +298,7 @@ export function getTaskRenderSignature(
     artifactRefs.length,
     artifactRefs[0]?.resourceKey || artifactRefs[0]?.previewUrl || artifactRefs[0]?.downloadUrl || "",
     getArtifactSignature(task),
-    getDataQueryFactsSignature(resultMap as Record<string, unknown>),
+    dataQueryFactsSignature(resultMap as Record<string, unknown>),
     querySignature,
     docsSignature,
     getDeepSearchFactsSignature(resultMap as Record<string, unknown>) ||

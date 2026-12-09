@@ -9,7 +9,6 @@ import {
   resolveSubAgentTimingLabel,
   type AgentsPanelVariant,
 } from "./subAgentsModel";
-import { combineData, handleTaskData } from "@/utils/chat";
 
 function emptyChat(): CHAT.ChatItem {
   return {
@@ -24,91 +23,76 @@ function emptyChat(): CHAT.ChatItem {
   } as CHAT.ChatItem;
 }
 
-function taskEvent(
+function chatWithAgent(
   messageType: string,
   resultMap: Record<string, unknown>
-): MESSAGE.EventData {
-  return {
-    messageOrder: 1,
-    messageType: "task",
-    messageId: String(resultMap.messageId || resultMap.toolCallId || "m1"),
+): CHAT.ChatItem {
+  const chat = emptyChat();
+  const task = {
+    id: String(resultMap.messageId || resultMap.toolCallId || "m1"),
     taskId: "t1",
-    taskOrder: 1,
+    messageId: String(resultMap.messageId || resultMap.toolCallId || "m1"),
+    messageType,
+    finish: resultMap.isFinal === true,
+    isFinal: resultMap.isFinal === true,
     resultMap: {
       messageType,
       messageTime: "2026-01-01T00:00:00Z",
       requestId: "r1",
-      finish: false,
-      isFinal: false,
       id: String(resultMap.messageId || resultMap.toolCallId || "m1"),
       ...resultMap,
-    } as unknown as MESSAGE.Task,
-  } as MESSAGE.EventData;
+    },
+  } as unknown as CHAT.Task;
+  chat.multiAgent = { tasks: [[task as unknown as MESSAGE.Task]] };
+  chat.tasks = [[task]];
+  return chat;
 }
 
 /** 运行中的后台（run_in_background）子 Agent */
 function chatWithBackgroundAgent(): CHAT.ChatItem {
-  let chat = emptyChat();
-  chat = combineData(
-    taskEvent("tool_call", {
-      toolName: "Agent",
-      toolCallId: "tc-bg",
-      messageId: "tc-bg",
-      status: "running",
-      input: {
-        description: "编写主HTML页面",
-        prompt: "scan",
-        subagent_type: "code-executor",
-        run_in_background: true,
-      },
-    }),
-    chat
-  );
-  handleTaskData(chat, true, chat.multiAgent);
-  return chat;
+  return chatWithAgent("tool_call", {
+    toolName: "Agent",
+    toolCallId: "tc-bg",
+    messageId: "tc-bg",
+    status: "running",
+    input: {
+      description: "编写主HTML页面",
+      prompt: "scan",
+      subagent_type: "code-executor",
+      run_in_background: true,
+    },
+  });
 }
 
 /** 运行中的**同步**（前台）子 Agent —— 旧实现会被过滤掉，不在面板里出现 */
 function chatWithForegroundAgent(): CHAT.ChatItem {
-  let chat = emptyChat();
-  chat = combineData(
-    taskEvent("tool_call", {
-      toolName: "Agent",
-      toolCallId: "tc-fg",
-      messageId: "tc-fg",
-      status: "running",
-      input: {
-        description: "继续完善 HTML 页面",
-        prompt: "scan",
-        subagent_type: "general-purpose",
-      },
-    }),
-    chat
-  );
-  handleTaskData(chat, true, chat.multiAgent);
-  return chat;
+  return chatWithAgent("tool_call", {
+    toolName: "Agent",
+    toolCallId: "tc-fg",
+    messageId: "tc-fg",
+    status: "running",
+    input: {
+      description: "继续完善 HTML 页面",
+      prompt: "scan",
+      subagent_type: "general-purpose",
+    },
+  });
 }
 
 /** 已结束（completed）的同步子 Agent */
 function chatWithEndedAgent(): CHAT.ChatItem {
-  let chat = emptyChat();
-  chat = combineData(
-    taskEvent("tool_result", {
-      toolName: "Agent",
-      toolCallId: "tc-done",
-      messageId: "tc-done",
-      status: "success",
-      isFinal: true,
-      input: {
-        description: "编写 HTML 草稿一",
-        prompt: "write",
-        subagent_type: "general-purpose",
-      },
-    }),
-    chat
-  );
-  handleTaskData(chat, true, chat.multiAgent);
-  return chat;
+  return chatWithAgent("tool_result", {
+    toolName: "Agent",
+    toolCallId: "tc-done",
+    messageId: "tc-done",
+    status: "success",
+    isFinal: true,
+    input: {
+      description: "编写 HTML 草稿一",
+      prompt: "write",
+      subagent_type: "general-purpose",
+    },
+  });
 }
 
 describe("formatSubAgentElapsed", () => {

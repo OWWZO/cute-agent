@@ -5,8 +5,13 @@ import {
   resolveTaskToolResult,
   resolveTaskToolResultText,
   resolveEffectiveToolStatus,
+  isTaskToolSettled,
 } from "@/utils/chat/toolCalls";
-import { isSubAgentParentTask } from "@/utils/chat/subagent";
+import {
+  isSubAgentParentTask,
+  isTerminalSubAgentPhase,
+  resolveSubAgentDisplay,
+} from "@/utils/chat/subagent";
 import { identityKeys, readTaskIdentity } from "@/utils/chat/taskIdentity";
 import { isTimelineToolActive } from "@/components/ChatView/streamState";
 import { resolveTaskSummaryText } from "../contentHelpers";
@@ -174,7 +179,31 @@ export function resolveTaskToolStatus(
   ) {
     return "error";
   }
-  if (isTimelineToolActive(tool) || status === "streaming" || status === "preparing" || status === "running") {
+  // 子 Agent 的 subagent_end 相位是单向锁。迟到的 tool_result 可能仍写 running，
+  // 不能让它把已经完成的卡片重新点亮扫光。
+  if (isSubAgentParentTask(tool)) {
+    const display = resolveSubAgentDisplay(tool);
+    if (isTerminalSubAgentPhase(display.status)) {
+      if (display.status === "failed") return "error";
+      if (display.status === "cancelled") return "suspended";
+      return "ok";
+    }
+    // 后台派发的 tool_result 可能已经 isFinal，但子 Agent 自己仍在跑
+    // （observation 明确写着 running）；此时不能按普通工具终态收口。
+    if (display.status === "running") {
+      return "running";
+    }
+  }
+  // isFinal / finish 已经落定，但传输层仍可能残留 running；终态优先。
+  if (isTaskToolSettled(tool)) {
+    return "ok";
+  }
+  if (
+    isTimelineToolActive(tool) ||
+    status === "streaming" ||
+    status === "preparing" ||
+    status === "running"
+  ) {
     return "running";
   }
   // 其余情况（含缺省 status）都按成功终态渲染；真正运行中的任务已在上一步拦下。

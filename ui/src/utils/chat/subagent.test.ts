@@ -345,6 +345,60 @@ describe("subagent display", () => {
     expect(display.content).toBe("");
   });
 
+  it("subagent_end 的终态相位锁住迟到的 running observation", () => {
+    const task = {
+      messageType: "tool_result",
+      resultMap: {
+        toolName: "Agent",
+        toolCallId: "agent-completed",
+        status: "success",
+        isFinal: true,
+        subAgentPhase: "completed",
+      },
+      toolResult: {
+        toolName: "Agent",
+        toolResult: "status=running\nagentType=Explore\n",
+      },
+    } as unknown as CHAT.Task;
+
+    expect(resolveSubAgentDisplay(task).status).toBe("completed");
+  });
+
+  it("顶层 cancelled 锁住迟到的 running observation", () => {
+    const task = {
+      messageType: "tool_result",
+      status: "cancelled",
+      resultMap: {
+        toolName: "Agent",
+        toolCallId: "agent-cancelled",
+        status: "success",
+        isFinal: true,
+      },
+      toolResult: {
+        toolName: "Agent",
+        toolResult: "status=running\nagentType=Explore\n",
+      },
+    } as unknown as CHAT.Task;
+
+    expect(resolveSubAgentDisplay(task).status).toBe("cancelled");
+  });
+
+  it("读取 task 顶层的结构化子会话身份", () => {
+    const task = {
+      messageType: "tool_result",
+      childSessionId: "sub_top-level",
+      childRequestId: "req-top-level",
+      resultMap: {
+        toolName: "Agent",
+        toolCallId: "agent-top-level",
+      },
+    } as unknown as CHAT.Task;
+
+    const display = resolveSubAgentDisplay(task);
+    expect(display.childSessionId).toBe("sub_top-level");
+    expect(display.childRequestId).toBe("req-top-level");
+  });
+
   it("resolves parentToolUseId from nested resultMap", async () => {
     const { resolveParentToolUseId } = await import("./subagent");
     expect(

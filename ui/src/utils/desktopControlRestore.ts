@@ -3,77 +3,11 @@ import {
   dispatchDesktopControlResume,
   type DesktopControlResumeEventDetail,
 } from "@/services/desktopControl";
-import { combineData } from "@/utils/chat";
 import { applyWaitingUserInputState } from "@/components/ChatView/streamState";
 
-function chatHasControl(chat: CHAT.ChatItem, controlId: string, toolCallId: string): boolean {
-  if (!controlId && !toolCallId) {
-    return false;
-  }
-  const groups = chat.multiAgent?.tasks || chat.tasks || [];
-  for (const group of groups) {
-    for (const tool of group || []) {
-      if (tool?.messageType !== "desktop_control") {
-        continue;
-      }
-      const resultMap = (tool.resultMap || {}) as Record<string, unknown>;
-      const nested = (resultMap.resultMap || resultMap) as Record<string, unknown>;
-      const cardControlId = String(nested.controlId || resultMap.controlId || "");
-      const cardToolCallId = String(nested.toolCallId || resultMap.toolCallId || "");
-      if (
-        (controlId && cardControlId === controlId) ||
-        (toolCallId && cardToolCallId === toolCallId)
-      ) {
-        return true;
-      }
-    }
-  }
-  return false;
-}
-
-function buildDesktopEventData(payload: Record<string, unknown>): MESSAGE.EventData {
-  const controlId = String(payload.controlId || "");
-  const status = String(payload.status || "pending");
-  const inner = {
-    messageType: "desktop_control",
-    messageId: controlId,
-    controlId,
-    sessionId: payload.sessionId,
-    requestId: payload.requestId,
-    toolCallId: payload.toolCallId,
-    status,
-    reason: payload.reason,
-    streamUrl: payload.streamUrl,
-    holdUntil: payload.holdUntil,
-    resumeRequestId: payload.resumeRequestId,
-    isFinal: status !== "pending",
-    finish: status !== "pending",
-  };
-  return {
-    taskId: String(payload.requestId || controlId || `dc-${Date.now()}`),
-    taskOrder: 1,
-    messageType: "task",
-    messageOrder: 1,
-    messageId: controlId,
-    resultMap: {
-      messageType: "desktop_control",
-      messageId: controlId,
-      isFinal: status !== "pending",
-      finish: status !== "pending",
-      resultMap: inner,
-    } as unknown as MESSAGE.Task,
-  };
-}
-
 /**
- * 把 pending 的桌面控制卡片合并回会话。
- *
- * 与 askUser / planApproval 两条路径刻意不同，不要为了「统一」合并：
- * - 桌面控制只认**最后一轮**（`nextList[last]`），不做 requestId → WAITING_INPUT
- *   → 最后一轮的三级回退：它的事件总是发生在当前活跃轮，历史分页里不需要回溯。
- * - 它用 `{...target}` + `combineData` 原地改，不深拷贝 multiAgent 组、
- *   也不走 commitHITLChat 重建派生层 —— 桌面控制卡片不参与主时间线的
- *   task 分组，重建派生层反而会把 combineData 刚写进去的结论覆盖掉。
+ * 恢复桌面控制的控制状态并派发未完成的 resume。
+ * 卡片本身由 canonical 行渲染，这里只改 loading / status。
  */
 export function mergePendingDesktopControls(
   conversation: CHAT.ConversationHistory,
@@ -86,23 +20,18 @@ export function mergePendingDesktopControls(
     };
   }
   const autoResumes: DesktopControlResumeEventDetail[] = [];
-  let nextList = conversation.chatList;
+  const nextList = [...conversation.chatList];
   for (const payload of pending) {
     const controlId = String(payload.controlId || "");
-    const toolCallId = String(payload.toolCallId || "");
     const status = String(payload.status || "pending");
     const resumeRequestId = String(payload.resumeRequestId || "");
-    const target = nextList[nextList.length - 1];
+    const lastIndex = nextList.length - 1;
+    const target = nextList[lastIndex];
     if (!target) {
       continue;
     }
-    if (!chatHasControl(target, controlId, toolCallId)) {
-      const chat = { ...target };
-      combineData(buildDesktopEventData(payload), chat);
-      if (status === "pending") {
-        applyWaitingUserInputState(chat);
-      }
-      nextList = [...nextList.slice(0, -1), chat];
+    if (status === "pending") {
+      nextList[lastIndex] = applyWaitingUserInputState(target);
     }
     if (status !== "pending" && resumeRequestId) {
       autoResumes.push({

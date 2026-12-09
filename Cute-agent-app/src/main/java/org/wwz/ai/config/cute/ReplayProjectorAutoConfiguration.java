@@ -12,8 +12,10 @@ import org.wwz.ai.domain.agent.ledger.replay.projector.ToolInvocationProjectorRe
 import org.wwz.ai.domain.agent.ledger.timeline.ITimelineItemRepository;
 import org.wwz.ai.domain.agent.runtime.askuser.IUserQuestionRepository;
 import org.wwz.ai.domain.agent.runtime.desktopcontrol.IDesktopControlRepository;
+import org.wwz.ai.domain.agent.runtime.planmode.IPlanApprovalRepository;
 import org.wwz.ai.domain.agent.ledger.replay.projector.impl.CanvasPublishToolInvocationProjector;
 import org.wwz.ai.domain.agent.ledger.replay.projector.impl.AskUserQuestionToolInvocationProjector;
+import org.wwz.ai.domain.agent.ledger.replay.projector.impl.PlanApprovalToolInvocationProjector;
 import org.wwz.ai.domain.agent.ledger.replay.projector.impl.RequestDesktopControlToolInvocationProjector;
 import org.wwz.ai.domain.agent.ledger.replay.projector.impl.CodeInterpreterToolInvocationProjector;
 import org.wwz.ai.domain.agent.ledger.replay.projector.impl.DataAnalysisToolInvocationProjector;
@@ -42,6 +44,12 @@ public class ReplayProjectorAutoConfiguration {
     public RequestDesktopControlToolInvocationProjector requestDesktopControlToolInvocationProjector(
             IDesktopControlRepository desktopControlRepository) {
         return new RequestDesktopControlToolInvocationProjector(desktopControlRepository);
+    }
+
+    @Bean
+    public PlanApprovalToolInvocationProjector planApprovalToolInvocationProjector(
+            IPlanApprovalRepository planApprovalRepository) {
+        return new PlanApprovalToolInvocationProjector(planApprovalRepository);
     }
 
     @Bean

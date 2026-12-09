@@ -35,8 +35,7 @@ export function FeaturedConversationDetailView(
       ? hydrateConversationFromReplayFrames(props.detail.historyDetail)
       : null;
   const hasRenderableContent = Boolean(
-    conversation &&
-      (conversation.chatList.length > 0 || conversation.dataChatList.length > 0)
+    conversation && conversation.chatList.length > 0
   );
 
   if (props.loading) {

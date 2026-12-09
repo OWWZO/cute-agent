@@ -119,6 +119,8 @@ type RepairState = 'idle' | 'running' | 'failed';
 
 /** 意图修复的最大模型调用次数：首次 + 重试（plans/038 §1.1）。 */
 const INTENT_MAX_ATTEMPTS = 3;
+/** 修复链路的整体预算：超过就停止等待，给出原文入口，不能永久停在“准备中”。 */
+const REPAIR_BUDGET_MS = 45_000;
 
 function OpenUiSegment({
   text,
@@ -207,12 +209,9 @@ function OpenUiSegment({
 
   const handleParseResult = useCallback((result: ParseResult | null) => {
     const meta = result?.meta;
-    if (
-      result?.root &&
-      meta &&
-      meta.errors.length === 0 &&
-      meta.orphaned.length === 0
-    ) {
+    // root 能解析出来就先记成可回退帧：流式阶段 orphaned/前向引用是常态，
+    // 等它们清零才记，终态一旦判不合法就只剩空白占位。
+    if (result?.root && meta && meta.errors.length === 0) {
       lastRenderedProgramRef.current = renderedProgramRef.current;
       rememberSafeProgram(identityRef.current, renderedProgramRef.current);
     }
@@ -292,6 +291,11 @@ function OpenUiSegment({
     if (streaming || !invalid || attemptedRef.current) return;
     attemptedRef.current = true;
     const controller = new AbortController();
+    let budgetExpired = false;
+    const budget = setTimeout(() => {
+      budgetExpired = true;
+      controller.abort(new Error("repair-budget-exceeded"));
+    }, REPAIR_BUDGET_MS);
     setState('running');
 
     const run = async () => {
@@ -344,14 +348,18 @@ function OpenUiSegment({
           setState('failed');
         }
       } finally {
-        if (!controller.signal.aborted) {
+        clearTimeout(budget);
+        if (budgetExpired || !controller.signal.aborted) {
           setState((current) => (current === 'running' ? 'failed' : current));
         }
       }
     };
 
     void run();
-    return () => controller.abort();
+    return () => {
+      clearTimeout(budget);
+      controller.abort();
+    };
   }, [text, program, streaming, invalid, sessionId, messageId, runIntentRepair, adoptRepair]);
 
   if (!display) {
@@ -363,14 +371,12 @@ function OpenUiSegment({
         <div className="mb-2 flex items-center gap-2 text-xs font-medium text-[var(--color-warning)]">
           <span>{state === 'failed' ? '界面暂时无法显示' : '正在准备界面…'}</span>
         </div>
-        {state === 'failed' ? (
-          <details>
-            <summary className="cursor-pointer text-xs text-[var(--chat-text-soft)]">查看原始内容</summary>
-            <pre className="mt-2 overflow-auto whitespace-pre-wrap break-words font-mono text-xs leading-relaxed text-[var(--chat-text-soft)]">
-              {repaired ?? program}
-            </pre>
-          </details>
-        ) : null}
+        <details>
+          <summary className="cursor-pointer text-xs text-[var(--chat-text-soft)]">查看原始内容</summary>
+          <pre className="mt-2 overflow-auto whitespace-pre-wrap break-words font-mono text-xs leading-relaxed text-[var(--chat-text-soft)]">
+            {repaired ?? program}
+          </pre>
+        </details>
       </div>
     );
   }

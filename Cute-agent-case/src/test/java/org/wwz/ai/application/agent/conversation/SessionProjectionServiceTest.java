@@ -1,0 +1,514 @@
+package org.wwz.ai.application.agent.conversation;
+
+import org.junit.Assert;
+import org.junit.Test;
+import org.mockito.Mockito;
+import org.wwz.ai.application.agent.stream.AgentSessionEventBus;
+import org.wwz.ai.application.agent.stream.AgentSessionStreamFrame;
+import org.wwz.ai.domain.agent.conversation.ConversationRow;
+import org.wwz.ai.domain.agent.conversation.ConversationRowKind;
+import org.wwz.ai.domain.agent.conversation.ConversationRowStatus;
+import org.wwz.ai.domain.agent.ledger.ExecutionLedgerQueryService;
+import org.wwz.ai.domain.agent.ledger.model.ArtifactView;
+import org.wwz.ai.domain.agent.ledger.model.ConversationRunReplay;
+import org.wwz.ai.domain.agent.ledger.model.DialogueRunView;
+import org.wwz.ai.domain.agent.ledger.model.ExecutionLedgerConstants;
+import org.wwz.ai.domain.agent.ledger.model.RunCursor;
+import org.wwz.ai.domain.agent.ledger.replay.ConversationHistoryReplayService;
+import org.wwz.ai.domain.agent.ledger.timeline.TimelineItemView;
+
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.util.ArrayList;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Consumer;
+
+public class SessionProjectionServiceTest {
+
+    @Test
+    public void continuationRunSharesTurnAndDoesNotDuplicateUserInput() {
+        ExecutionLedgerQueryService ledger = Mockito.mock(ExecutionLedgerQueryService.class);
+        ConversationHistoryReplayService replay = Mockito.mock(ConversationHistoryReplayService.class);
+
+        DialogueRunView first = run(10L, "request-1", "写个文件");
+        DialogueRunView resumed = run(11L, "resume_abc", "");
+        Mockito.when(ledger.queryRecentSessionRuns("session-1", 2))
+                .thenReturn(List.of(resumed, first));
+        Mockito.when(replay.queryRunReplay("request-1"))
+                .thenReturn(replayOf(first, item("llm:1", "第一轮完成")));
+        Mockito.when(replay.queryRunReplay("resume_abc"))
+                .thenReturn(replayOf(resumed, item("llm:2", "续跑完成")));
+
+        ConversationSnapshot snapshot = service(ledger, replay).querySnapshot("session-1", 2);
+
+        List<ConversationRow> rows = snapshot.getRows();
+        Assert.assertEquals(1, count(rows, ConversationRowKind.USER_INPUT));
+        Assert.assertEquals(1, count(rows, ConversationRowKind.TURN_HEADER));
+
+        ConversationRow header = first(rows, ConversationRowKind.TURN_HEADER);
+        Assert.assertEquals("request-1", header.getTurnId());
+        Assert.assertEquals(List.of("request-1", "resume_abc"), header.getPayload().get("runIds"));
+        Assert.assertEquals(
+                first.getStartedAt().atZone(ZoneId.systemDefault()).toInstant().toString(),
+                header.getPayload().get("startedAt"));
+
+        for (ConversationRow row : rows) {
+            Assert.assertEquals("request-1", row.getTurnId());
+        }
+        Assert.assertFalse(snapshot.isHasOlder());
+    }
+
+    @Test
+    public void backgroundWakeRunCarriesRunKindOnTurnHeader() {
+        ExecutionLedgerQueryService ledger = Mockito.mock(ExecutionLedgerQueryService.class);
+        ConversationHistoryReplayService replay = Mockito.mock(ConversationHistoryReplayService.class);
+
+        DialogueRunView wake = run(10L, "wake-1",
+                ExecutionLedgerConstants.BACKGROUND_WAKE_DISPLAY_QUERY);
+        wake.setTriggerSource(ExecutionLedgerConstants.TRIGGER_SOURCE_BACKGROUND_TASK);
+        Mockito.when(ledger.queryRecentSessionRuns("session-1", 1))
+                .thenReturn(List.of(wake));
+        Mockito.when(replay.queryRunReplay("wake-1"))
+                .thenReturn(replayOf(wake, item("llm:1", "继续执行完成")));
+
+        ConversationSnapshot snapshot = service(ledger, replay).querySnapshot("session-1", 1);
+
+        ConversationRow header = first(snapshot.getRows(), ConversationRowKind.TURN_HEADER);
+        Assert.assertEquals(
+                ExecutionLedgerConstants.RUN_KIND_BACKGROUND_WAKE,
+                header.getPayload().get("runKind")
+        );
+    }
+
+    @Test
+    public void hasOlderIsDecidedByRunsNotRows() {
+        ExecutionLedgerQueryService ledger = Mockito.mock(ExecutionLedgerQueryService.class);
+        ConversationHistoryReplayService replay = Mockito.mock(ConversationHistoryReplayService.class);
+
+        DialogueRunView older = run(9L, "request-older", "更早的一轮");
+        DialogueRunView first = run(10L, "request-1", "第一轮");
+        DialogueRunView second = run(11L, "request-2", "第二轮");
+        Mockito.when(ledger.queryRecentSessionRuns("session-1", 2))
+                .thenReturn(List.of(second, first));
+        Mockito.when(ledger.querySessionRunsBefore(
+                        Mockito.eq("session-1"), Mockito.any(), Mockito.eq(1)))
+                .thenReturn(List.of(older));
+        Mockito.when(replay.queryRunReplay(Mockito.anyString()))
+                .thenAnswer(invocation -> {
+                    String requestId = invocation.getArgument(0);
+                    return replayOf(requestId.equals("request-2") ? second : first,
+                            item("llm:" + requestId, "回复 " + requestId));
+                });
+
+        ConversationSnapshot snapshot = service(ledger, replay).querySnapshot("session-1", 2);
+
+        Assert.assertTrue(snapshot.isHasOlder());
+        Assert.assertEquals(2, count(snapshot.getRows(), ConversationRowKind.USER_INPUT));
+    }
+
+    @Test
+    public void loadsAllRunReplaysInOneBatch() {
+        ExecutionLedgerQueryService ledger = Mockito.mock(ExecutionLedgerQueryService.class);
+        ConversationHistoryReplayService replay = Mockito.mock(ConversationHistoryReplayService.class);
+
+        DialogueRunView first = run(10L, "request-1", "第一轮");
+        DialogueRunView second = run(11L, "request-2", "第二轮");
+        Mockito.when(ledger.queryRecentSessionRuns("session-1", 2))
+                .thenReturn(List.of(second, first));
+        Map<String, ConversationRunReplay> replays = new LinkedHashMap<>();
+        replays.put("request-1", replayOf(first, item("llm:1", "第一轮完成")));
+        replays.put("request-2", replayOf(second, item("llm:2", "第二轮完成")));
+        Mockito.when(replay.queryRunReplaysForRows(Mockito.anyList())).thenReturn(replays);
+
+        ConversationSnapshot snapshot = service(ledger, replay).querySnapshot("session-1", 2);
+
+        Mockito.verify(replay, Mockito.times(1))
+                .queryRunReplaysForRows(Mockito.anyList());
+        Mockito.verify(replay, Mockito.never()).queryRunReplay(Mockito.anyString());
+        Assert.assertEquals(2, count(snapshot.getRows(), ConversationRowKind.USER_INPUT));
+    }
+
+    @Test
+    public void fallsBackToPerRunReplayWhenBatchFails() {
+        ExecutionLedgerQueryService ledger = Mockito.mock(ExecutionLedgerQueryService.class);
+        ConversationHistoryReplayService replay = Mockito.mock(ConversationHistoryReplayService.class);
+
+        DialogueRunView first = run(10L, "request-1", "第一轮");
+        DialogueRunView second = run(11L, "request-2", "第二轮");
+        Mockito.when(ledger.queryRecentSessionRuns("session-1", 2))
+                .thenReturn(List.of(second, first));
+        Mockito.when(replay.queryRunReplaysForRows(Mockito.anyList()))
+                .thenThrow(new IllegalStateException("batch failed"));
+        Mockito.when(replay.queryRunReplay("request-1"))
+                .thenReturn(replayOf(first, item("llm:1", "第一轮完成")));
+        Mockito.when(replay.queryRunReplay("request-2"))
+                .thenReturn(replayOf(second, item("llm:2", "第二轮完成")));
+
+        ConversationSnapshot snapshot = service(ledger, replay).querySnapshot("session-1", 2);
+
+        Assert.assertEquals(2, count(snapshot.getRows(), ConversationRowKind.USER_INPUT));
+        Mockito.verify(replay, Mockito.times(1)).queryRunReplay("request-1");
+        Mockito.verify(replay, Mockito.times(1)).queryRunReplay("request-2");
+    }
+
+    @Test
+    public void tailExpandsToTurnStartWhenWindowBeginsAtContinuation() {
+        ExecutionLedgerQueryService ledger = Mockito.mock(ExecutionLedgerQueryService.class);
+        ConversationHistoryReplayService replay = Mockito.mock(ConversationHistoryReplayService.class);
+
+        DialogueRunView first = run(10L, "request-1", "写个文件");
+        DialogueRunView resumed = run(11L, "resume_abc", "");
+        DialogueRunView second = run(12L, "request-2", "再写一个");
+        Mockito.when(ledger.queryRecentSessionRuns("session-1", 2))
+                .thenReturn(List.of(second, resumed));
+        Mockito.when(ledger.querySessionRunsBefore(
+                        Mockito.eq("session-1"), Mockito.any(), Mockito.eq(20)))
+                .thenReturn(List.of(first));
+        Mockito.when(replay.queryRunReplay(Mockito.anyString()))
+                .thenAnswer(invocation -> {
+                    String requestId = invocation.getArgument(0);
+                    return replayOf(requestId.equals("request-2") ? second : first,
+                            item("llm:" + requestId, "回复 " + requestId));
+                });
+
+        ConversationSnapshot snapshot = service(ledger, replay).querySnapshot("session-1", 2);
+
+        Assert.assertEquals(2, count(snapshot.getRows(), ConversationRowKind.USER_INPUT));
+        Assert.assertEquals(2, count(snapshot.getRows(), ConversationRowKind.TURN_HEADER));
+        ConversationRow firstHeader = first(snapshot.getRows(), ConversationRowKind.TURN_HEADER);
+        Assert.assertEquals("request-1", firstHeader.getTurnId());
+        Assert.assertEquals(List.of("request-1", "resume_abc"),
+                firstHeader.getPayload().get("runIds"));
+        Assert.assertFalse(snapshot.isHasOlder());
+        Assert.assertNull(snapshot.getOldestCursor());
+    }
+
+    @Test
+    public void olderSnapshotPagesByCursorWithoutDuplicatingRows() {
+        ExecutionLedgerQueryService ledger = Mockito.mock(ExecutionLedgerQueryService.class);
+        ConversationHistoryReplayService replay = Mockito.mock(ConversationHistoryReplayService.class);
+
+        DialogueRunView r10 = run(10L, "request-1", "第一轮");
+        DialogueRunView r11 = run(11L, "request-2", "第二轮");
+        DialogueRunView r12 = run(12L, "request-3", "第三轮");
+        DialogueRunView r13 = run(13L, "request-4", "第四轮");
+        Mockito.when(ledger.queryRecentSessionRuns("session-1", 2))
+                .thenReturn(List.of(r13, r12));
+        Mockito.when(ledger.querySessionRunsBefore(
+                        Mockito.eq("session-1"), Mockito.any(), Mockito.anyInt()))
+                .thenAnswer(invocation -> {
+                    RunCursor cursor = invocation.getArgument(1);
+                    int limit = invocation.getArgument(2);
+                    if (cursor.getId() == 12L) {
+                        return limit == 1 ? List.of(r11) : List.of(r10, r11);
+                    }
+                    return List.of();
+                });
+        Mockito.when(replay.queryRunReplay(Mockito.anyString()))
+                .thenAnswer(invocation -> {
+                    String requestId = invocation.getArgument(0);
+                    DialogueRunView source = switch (requestId) {
+                        case "request-1" -> r10;
+                        case "request-2" -> r11;
+                        case "request-3" -> r12;
+                        default -> r13;
+                    };
+                    return replayOf(source, item("llm:" + requestId, "回复 " + requestId));
+                });
+
+        SessionProjectionService service = service(ledger, replay);
+        ConversationSnapshot tail = service.querySnapshot("session-1", 2);
+
+        Assert.assertTrue(tail.isHasOlder());
+        Assert.assertNotNull(tail.getOldestCursor());
+        Assert.assertEquals(12L, RunCursor.decode(tail.getOldestCursor()).getId().longValue());
+        Assert.assertEquals(2, count(tail.getRows(), ConversationRowKind.USER_INPUT));
+
+        ConversationSnapshot older =
+                service.queryOlderSnapshot("session-1", tail.getOldestCursor(), 2);
+
+        Assert.assertFalse(older.isHasOlder());
+        Assert.assertNull(older.getOldestCursor());
+        Assert.assertEquals(2, count(older.getRows(), ConversationRowKind.USER_INPUT));
+        List<String> tailRowIds = tail.getRows().stream().map(ConversationRow::getRowId).toList();
+        Assert.assertTrue(older.getRows().stream()
+                .noneMatch(row -> tailRowIds.contains(row.getRowId())));
+    }
+
+    @Test(expected = IllegalArgumentException.class)
+    public void olderSnapshotRejectsCursorFromAnotherSession() {
+        ExecutionLedgerQueryService ledger = Mockito.mock(ExecutionLedgerQueryService.class);
+        ConversationHistoryReplayService replay = Mockito.mock(ConversationHistoryReplayService.class);
+
+        RunCursor foreign = RunCursor.validated(
+                "session-2", LocalDateTime.of(2026, 12, 1, 10, 0), 1L);
+
+        service(ledger, replay).queryOlderSnapshot("session-1", foreign.encode(), 8);
+    }
+
+    @Test
+    public void rowsAreOrderedByRunThenPosition() {
+        ExecutionLedgerQueryService ledger = Mockito.mock(ExecutionLedgerQueryService.class);
+        ConversationHistoryReplayService replay = Mockito.mock(ConversationHistoryReplayService.class);
+
+        DialogueRunView first = run(10L, "request-1", "第一轮");
+        DialogueRunView second = run(11L, "request-2", "第二轮");
+        Mockito.when(ledger.queryRecentSessionRuns("session-1", 1))
+                .thenReturn(List.of(second));
+        Mockito.when(replay.queryRunReplay(Mockito.anyString()))
+                .thenAnswer(invocation -> {
+                    String requestId = invocation.getArgument(0);
+                    return replayOf(requestId.equals("request-2") ? second : first,
+                            item("llm:" + requestId, "回复 " + requestId));
+                });
+
+        ConversationSnapshot snapshot = service(ledger, replay).querySnapshot("session-1", 1);
+
+        long previous = Long.MIN_VALUE;
+        for (ConversationRow row : snapshot.getRows()) {
+            Assert.assertTrue("orderKey must be strictly increasing",
+                    row.getOrderKey() > previous);
+            previous = row.getOrderKey();
+        }
+        Assert.assertEquals("第二轮", first(snapshot.getRows(), ConversationRowKind.USER_INPUT)
+                .getPayload().get("text"));
+    }
+
+    @Test
+    public void userInputCarriesOnlyVisibleInputAttachments() {
+        ExecutionLedgerQueryService ledger = Mockito.mock(ExecutionLedgerQueryService.class);
+        ConversationHistoryReplayService replay = Mockito.mock(ConversationHistoryReplayService.class);
+
+        DialogueRunView run = run(10L, "request-1", "读一下附件");
+        run.setArtifactSummaries(List.of(
+                ArtifactView.builder()
+                        .id(1L)
+                        .artifactRole(ExecutionLedgerConstants.ARTIFACT_ROLE_INPUT)
+                        .visibility(ExecutionLedgerConstants.VISIBILITY_VISIBLE)
+                        .fileName("需求.md")
+                        .downloadUrl("https://files.example.com/req")
+                        .mimeType("text/markdown")
+                        .fileSize(12L)
+                        .build(),
+                ArtifactView.builder()
+                        .id(2L)
+                        .artifactRole(ExecutionLedgerConstants.ARTIFACT_ROLE_OUTPUT)
+                        .visibility(ExecutionLedgerConstants.VISIBILITY_VISIBLE)
+                        .fileName("报告.md")
+                        .build(),
+                ArtifactView.builder()
+                        .id(3L)
+                        .artifactRole(ExecutionLedgerConstants.ARTIFACT_ROLE_INPUT)
+                        .visibility(ExecutionLedgerConstants.VISIBILITY_INTERNAL)
+                        .fileName("internal.txt")
+                        .build()
+        ));
+        Mockito.when(ledger.queryRecentSessionRuns("session-1", 1))
+                .thenReturn(List.of(run));
+        Mockito.when(replay.queryRunReplay("request-1"))
+                .thenReturn(replayOf(run, item("llm:1", "完成")));
+
+        ConversationSnapshot snapshot = service(ledger, replay).querySnapshot("session-1", 1);
+
+        ConversationRow userInput = first(snapshot.getRows(), ConversationRowKind.USER_INPUT);
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> attachments =
+                (List<Map<String, Object>>) userInput.getPayload().get("attachments");
+        Assert.assertEquals(1, attachments.size());
+        Assert.assertEquals("需求.md", attachments.get(0).get("name"));
+        Assert.assertEquals("https://files.example.com/req", attachments.get(0).get("url"));
+    }
+
+    @Test
+    public void liveSinkResubscribesWhenANewRunStartsAfterAnIdleCompletion() {
+        ExecutionLedgerQueryService ledger = Mockito.mock(ExecutionLedgerQueryService.class);
+        ConversationHistoryReplayService replay = Mockito.mock(ConversationHistoryReplayService.class);
+        RecordingBus bus = new RecordingBus();
+
+        DialogueRunView first = run(10L, "request-1", "第一轮");
+        Mockito.when(ledger.queryRecentSessionRuns("session-1", 1))
+                .thenReturn(List.of(first));
+        Mockito.when(replay.queryRunReplay("request-1"))
+                .thenReturn(replayOf(first, item("llm:1", "第一轮完成")));
+
+        SessionProjectionService service = new SessionProjectionService(ledger, replay, bus);
+        AutoCloseable stream = service.openStream("session-1", 1, frame -> { });
+        Assert.assertEquals(1, bus.subscribeCount);
+
+        // run 收口：总线会关闭订阅，但客户端连接仍然活着。
+        bus.completeAll();
+
+        // 下一轮启动必须重新订阅，否则面板会停在上一轮。
+        service.ensureLive("session-1");
+        Assert.assertEquals(2, bus.subscribeCount);
+
+        try {
+            stream.close();
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    @Test
+    public void settleHitlRefreshesTheLiveRowWithoutANewRunFrame() {
+        ExecutionLedgerQueryService ledger = Mockito.mock(ExecutionLedgerQueryService.class);
+        ConversationHistoryReplayService replay = Mockito.mock(ConversationHistoryReplayService.class);
+        RecordingBus bus = new RecordingBus();
+
+        DialogueRunView run = run(10L, "request-1", "问我一个问题");
+        Mockito.when(ledger.queryRecentSessionRuns("session-1", 1))
+                .thenReturn(List.of(run));
+        Mockito.when(replay.queryRunReplay("request-1"))
+                .thenReturn(replayOf(run, hitlItem("uq_1")));
+
+        List<ConversationFrame> frames = new ArrayList<>();
+        SessionProjectionService service = new SessionProjectionService(ledger, replay, bus);
+        AutoCloseable stream = service.openStream("session-1", 1, frames::add);
+
+        ConversationRow pending = service.querySnapshot("session-1", 1).getRows().stream()
+                .filter(row -> row.getKind() == ConversationRowKind.HITL)
+                .findFirst()
+                .orElseThrow();
+        Assert.assertEquals(Boolean.FALSE, pending.getPayload().get("resolved"));
+
+        frames.clear();
+        service.settleHitl("session-1", "uq_1",
+                Map.of("hitlStatus", "answered", "answers", Map.of("A 还是 B？", "A")));
+
+        ConversationRow settled = frames.stream()
+                .filter(frame -> frame.getFrameType().equals(ConversationFrame.FRAME_DELTA))
+                .map(frame -> (ConversationDelta) frame.getPayload())
+                .filter(delta -> delta.getOp().equals(ConversationDelta.OP_UPSERT_ROW))
+                .map(ConversationDelta::getRow)
+                .filter(row -> row != null && row.getKind() == ConversationRowKind.HITL)
+                .findFirst()
+                .orElseThrow();
+        Assert.assertEquals("hitl:uq_1", settled.getRowId());
+        Assert.assertEquals(ConversationRowStatus.COMPLETED, settled.getStatus());
+        Assert.assertEquals(Boolean.TRUE, settled.getPayload().get("resolved"));
+        Assert.assertEquals("answered", settled.getPayload().get("hitlStatus"));
+
+        try {
+            stream.close();
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private long count(List<ConversationRow> rows, ConversationRowKind kind) {
+        return rows.stream().filter(row -> row.getKind() == kind).count();
+    }
+
+    private SessionProjectionService service(ExecutionLedgerQueryService ledger,
+                                             ConversationHistoryReplayService replay) {
+        return new SessionProjectionService(
+                ledger, replay, Mockito.mock(AgentSessionEventBus.class));
+    }
+
+    private ConversationRow first(List<ConversationRow> rows, ConversationRowKind kind) {
+        return rows.stream()
+                .filter(row -> row.getKind() == kind)
+                .findFirst()
+                .orElseThrow();
+    }
+
+    private DialogueRunView run(Long id, String requestId, String queryText) {
+        return DialogueRunView.builder()
+                .id(id)
+                .requestId(requestId)
+                .sessionId("session-1")
+                .status(ExecutionLedgerConstants.STATUS_SUCCESS)
+                .queryText(queryText)
+                .startedAt(LocalDateTime.of(2026, 12, 1, 10, 0).plusMinutes(id))
+                .finishedAt(LocalDateTime.of(2026, 12, 1, 10, 1).plusMinutes(id))
+                .createTime(LocalDateTime.of(2026, 12, 1, 9, 59).plusMinutes(id))
+                .build();
+    }
+
+    private ConversationRunReplay replayOf(DialogueRunView run, TimelineItemView item) {
+        return ConversationRunReplay.builder()
+                .run(run)
+                .timelineItems(List.of(item))
+                .build();
+    }
+
+    private TimelineItemView item(String itemId, String text) {
+        Map<String, Object> task = new LinkedHashMap<>();
+        task.put("messageType", "agent_stream");
+        task.put("result", text);
+        Map<String, Object> eventData = new LinkedHashMap<>();
+        eventData.put("resultMap", task);
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("eventData", eventData);
+        return TimelineItemView.builder()
+                .itemId(itemId)
+                .kind("ASSISTANT_MESSAGE")
+                .status("COMPLETED")
+                .orderKey(1L)
+                .delta(text)
+                .payload(payload)
+                .build();
+    }
+
+    private TimelineItemView hitlItem(String questionId) {
+        Map<String, Object> task = new LinkedHashMap<>();
+        task.put("messageType", "ask_user_question");
+        task.put("questionId", questionId);
+        task.put("prompt", "请选择 A 还是 B？");
+        task.put("questions", List.of(Map.of(
+                "question", "A 还是 B？",
+                "options", List.of(Map.of("label", "A"), Map.of("label", "B")))));
+        task.put("status", "pending");
+        Map<String, Object> eventData = new LinkedHashMap<>();
+        eventData.put("resultMap", task);
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("eventData", eventData);
+        return TimelineItemView.builder()
+                .itemId("hitl:" + questionId)
+                .kind("HITL")
+                .status("WAITING_INPUT")
+                .orderKey(1L)
+                .payload(payload)
+                .build();
+    }
+
+    /**
+     * 只记录订阅次数与完成回调，用来验证“空档后新 run 必须重订阅”。
+     */
+    private static final class RecordingBus implements AgentSessionEventBus {
+
+        private final List<Consumer<AgentSessionStreamFrame>> subscribers =
+                new CopyOnWriteArrayList<>();
+        private final List<Runnable> completions = new ArrayList<>();
+        private int subscribeCount;
+
+        @Override
+        public void publish(String sessionId, AgentSessionStreamFrame frame) {
+            for (Consumer<AgentSessionStreamFrame> subscriber : subscribers) {
+                subscriber.accept(frame);
+            }
+        }
+
+        @Override
+        public AutoCloseable subscribe(String sessionId,
+                                       Consumer<AgentSessionStreamFrame> subscriber,
+                                       Runnable onComplete) {
+            subscribeCount++;
+            subscribers.add(subscriber);
+            if (onComplete != null) {
+                completions.add(onComplete);
+            }
+            return () -> subscribers.remove(subscriber);
+        }
+
+        private void completeAll() {
+            for (Runnable completion : List.copyOf(completions)) {
+                completion.run();
+            }
+            completions.clear();
+        }
+    }
+}

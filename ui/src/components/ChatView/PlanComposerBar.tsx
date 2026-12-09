@@ -21,6 +21,8 @@ import { cn } from "@/lib/utils";
 type PlanComposerBarProps = {
   chat?: CHAT.ChatItem;
   taskList?: CHAT.Task[];
+  /** canonical 行算出的 HITL 任务；给出时不再扫描 chat/taskList。 */
+  tasks?: CHAT.Task[];
   structuredPlan?: CHAT.Plan;
   loading?: boolean;
 };
@@ -34,15 +36,16 @@ export function hasApprovablePlan(editedPlan: string): boolean {
  * plan_approval 源对齐 ApprovalCard plan_review 视觉。
  */
 const PlanComposerBar: FC<PlanComposerBarProps> = memo(
-  ({ chat, taskList, structuredPlan, loading }) => {
+  ({ chat, taskList, tasks, structuredPlan, loading }) => {
     const model = useMemo(
       () =>
         buildComposerPlanModel({
           chat,
           taskList,
+          tasks,
           structuredPlan,
         }),
-      [chat, taskList, structuredPlan]
+      [chat, taskList, tasks, structuredPlan]
     );
 
     if (!model) {

@@ -84,6 +84,38 @@ const CANCELLED_SUB_AGENT_STATUSES = new Set([
   "suspended",
 ]);
 
+/**
+ * 子 Agent 的生命周期相位一旦进入终态，就必须单向锁定。
+ *
+ * 父流里的 `subagent_end` 是子 Agent 真正结束的事实；之后仍可能收到迟到的
+ * tool_result / progress（例如重连补帧）写着 running。展示层不能再用这些
+ * 迟到字段把卡片改回运行态，否则已经完成的卡片会重新扫光。
+ */
+export function isTerminalSubAgentPhase(value: unknown): boolean {
+  const phase = normalizeStatus(value);
+  return (
+    COMPLETED_SUB_AGENT_STATUSES.has(phase) ||
+    FAILED_SUB_AGENT_STATUSES.has(phase) ||
+    CANCELLED_SUB_AGENT_STATUSES.has(phase)
+  );
+}
+
+function resolveTerminalSubAgentPhaseStatus(
+  value: unknown
+): SubAgentDisplay["status"] | "" {
+  const phase = normalizeStatus(value);
+  if (CANCELLED_SUB_AGENT_STATUSES.has(phase)) {
+    return "cancelled";
+  }
+  if (FAILED_SUB_AGENT_STATUSES.has(phase)) {
+    return "failed";
+  }
+  if (COMPLETED_SUB_AGENT_STATUSES.has(phase)) {
+    return "completed";
+  }
+  return "";
+}
+
 function nestedResultMap(resultMap?: Record<string, unknown>) {
   const nested = resultMap?.resultMap;
   return isRecord(nested) ? nested : undefined;
@@ -377,13 +409,26 @@ export function resolveSubAgentDisplay(
   const resultStatus = normalizeStatus(
     resultMap.status || nested?.status
   );
-  const topLevelStatus = normalizeStatus(
-    (task as Record<string, unknown> | undefined)?.status
-  );
+  const taskRecord = task as Record<string, unknown> | undefined;
+  const topLevelStatus = normalizeStatus(taskRecord?.status);
   const phase = normalizeStatus(
-    resultMap.subAgentPhase || nested?.subAgentPhase
+    resultMap.subAgentPhase ||
+      nested?.subAgentPhase ||
+      taskRecord?.subAgentPhase ||
+      taskRecord?.phase
   );
   const observedStatus = normalizeStatus(parsed.status);
+  const terminalPhaseStatus = resolveTerminalSubAgentPhaseStatus(phase);
+  const terminalTopLevelStatus = CANCELLED_SUB_AGENT_STATUSES.has(topLevelStatus)
+    ? "cancelled"
+    : FAILED_SUB_AGENT_STATUSES.has(topLevelStatus)
+      ? "failed"
+      : "";
+  const terminalResultStatus = CANCELLED_SUB_AGENT_STATUSES.has(resultStatus)
+    ? "cancelled"
+    : FAILED_SUB_AGENT_STATUSES.has(resultStatus)
+      ? "failed"
+      : "";
   const structuredStatuses = [
     phase,
     resultStatus,
@@ -396,7 +441,14 @@ export function resolveSubAgentDisplay(
   // Agent 自己的 observation 语义优先于工具传输状态：
   // 后台派发的 tool_result 可能是 status=success（工具调用成功），
   // 但 observation 仍明确写着 status=running（子 Agent 还在跑）。
-  if (CANCELLED_SUB_AGENT_STATUSES.has(observedStatus)) {
+  // 但 subagent_end 已落成的终态相位是单向锁，迟到的 running 不能覆盖它。
+  if (terminalPhaseStatus) {
+    status = terminalPhaseStatus;
+  } else if (terminalTopLevelStatus) {
+    status = terminalTopLevelStatus;
+  } else if (terminalResultStatus) {
+    status = terminalResultStatus;
+  } else if (CANCELLED_SUB_AGENT_STATUSES.has(observedStatus)) {
     status = "cancelled";
   } else if (FAILED_SUB_AGENT_STATUSES.has(observedStatus)) {
     status = "failed";
@@ -451,12 +503,16 @@ export function resolveSubAgentDisplay(
       : undefined;
 
   // 只认新协议的结构化身份字段；不再从 observation 文本猜 childSessionId/childRequestId。
+  // 顶层、resultMap、nested 都是结构化来源：时间线投影会把身份固定在 resultMap，
+  // 历史/会话树节点也可能把同一字段放在 task 顶层，两种形状都必须识别。
   const childSessionId =
     asText(resultMap.childSessionId) ||
-    asText(nested?.childSessionId);
+    asText(nested?.childSessionId) ||
+    asText(taskRecord?.childSessionId);
   const childRequestId =
     asText(resultMap.childRequestId) ||
-    asText(nested?.childRequestId);
+    asText(nested?.childRequestId) ||
+    asText(taskRecord?.childRequestId);
 
   // 终态摘要：父流 subagent_end 帧先于 observation 到达时用它占位，
   // 观察结果落地后仍以 observation 的 content 为准（这里只是摘要行文案）。

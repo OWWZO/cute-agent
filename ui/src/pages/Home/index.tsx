@@ -51,14 +51,6 @@ import {
   ROUTES,
 } from "@/router/routes";
 import {
-  featuredConversationApi,
-  type FeaturedConversationCard,
-} from "@/services/featuredConversation";
-import {
-  featuredConversationAdminApi,
-  type FeaturedConversationAdminRecord,
-} from "@/services/featuredConversationAdmin";
-import {
   isHistoryDetailEmpty,
   mergeConversationSummaryPreservingTrace,
   mergeRunReplayIntoConversation,
@@ -94,7 +86,6 @@ import {
 } from "./sessionBootstrap";
 import { useRecentSessions } from "./useRecentSessions";
 import { useChannelSessionWatcher } from "./useChannelSessionWatcher";
-import { loadCachedSessionFiles } from "./sessionWorkspaceFiles";
 import {
   readViewFromSearch,
   type SidebarView,
@@ -107,17 +98,9 @@ import {
   workspaceFileKey,
   type WorkspaceFileItem,
 } from "@/components/ActionView/workspaceFiles";
-import { normalizeSessionArtifactFiles } from "@/utils/taskArtifacts";
-import { mergeWorkspaceFiles } from "@/utils/chat/workspaceFileEvents";
 import type { ToolTaskDraft } from "@/pages/ToolCatalog/toolCatalog";
-import {
-  buildFeaturedConversationFormState,
-  canFeatureConversationSession,
-  type FeaturedConversationFormState,
-  isFeaturedConversationOnline,
-  toFeaturedConversationUpsertPayload,
-  validateFeaturedConversationForm,
-} from "./featuredConversationAdminModel";
+import { useFeaturedAdmin } from "./useFeaturedAdmin";
+import { useSessionWorkspaceFiles } from "./useSessionWorkspaceFiles";
 
 type HomeProps = Record<string, never>;
 
@@ -157,16 +140,6 @@ const GENERAL_AGENT_PROFILE: AgentProfileOption = {
   displayName: "通用助手",
   whenToUse: "通用多步骤任务：检索、分析、代码、办公与报告交付。",
 };
-const EMPTY_FEATURED_FORM: FeaturedConversationFormState = {
-  sessionId: "",
-  title: "",
-  summary: "",
-  coverUrl: "",
-  tagsText: "",
-  sortOrder: "100",
-  operator: "ui-featured-manager",
-};
-
 const getRecentSessionSummaryKey = (
   conversation?: CHAT.ConversationHistory
 ) => {
@@ -196,9 +169,7 @@ const hasConversationContent = (
   if (!conversation) {
     return false;
   }
-  return (
-    conversation.chatList.length > 0 || conversation.dataChatList.length > 0
-  );
+  return conversation.chatList.length > 0;
 };
 
 const createConversation = (
@@ -228,7 +199,6 @@ const createConversation = (
     updatedAt: partial.updatedAt ?? now,
     chatTitle: partial.chatTitle || "",
     chatList: partial.chatList || [],
-    dataChatList: partial.dataChatList || [],
   };
 };
 
@@ -241,6 +211,23 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
   // 状态负责视图切换；认证状态由应用启动时的 Cookie refresh 恢复。
   const navigate = useNavigate();
   const auth = useAuth();
+  const {
+    featuredCards,
+    featuredAdminDialogOpen,
+    setFeaturedAdminDialogOpen,
+    featuredAdminLoading,
+    featuredAdminSubmitting,
+    featuredAdminTargetSession,
+    featuredAdminRecord,
+    featuredAdminForm,
+    resetFeaturedAdminDialog,
+    handleFeaturedAdminFormChange,
+    handleOpenFeaturedAdmin,
+    handleSaveFeaturedDraft,
+    handleToggleFeaturedStatus,
+  } = useFeaturedAdmin(
+    auth.user?.nickname?.trim() || auth.user?.account || ""
+  );
   const initialRef = useRef<InitialState>(createInitialState());
   const conversationBootstrapResolvedRef = useRef(false);
   const {
@@ -302,19 +289,7 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
   const suggestedPromptRequestIdRef = useRef(0);
   const [product, setProduct] = useState(() => getProductByType(initialRef.current.productType));
   const [videoModalOpen, setVideoModalOpen] = useState<string>();
-  const [featuredCards, setFeaturedCards] = useState<FeaturedConversationCard[]>(
-    []
-  );
-  const [featuredAdminDialogOpen, setFeaturedAdminDialogOpen] = useState(false);
   const [agentTreeSession, setAgentTreeSession] = useState<ConversationSessionItem | null>(null);
-  const [featuredAdminLoading, setFeaturedAdminLoading] = useState(false);
-  const [featuredAdminSubmitting, setFeaturedAdminSubmitting] = useState(false);
-  const [featuredAdminTargetSession, setFeaturedAdminTargetSession] =
-    useState<ConversationSessionItem | null>(null);
-  const [featuredAdminRecord, setFeaturedAdminRecord] =
-    useState<FeaturedConversationAdminRecord | null>(null);
-  const [featuredAdminForm, setFeaturedAdminForm] =
-    useState<FeaturedConversationFormState>(EMPTY_FEATURED_FORM);
   const [conversationBootstrapLoading, setConversationBootstrapLoading] =
     useState(false);
   /** 目标会话没有本地快照时，先用实色占位盖住旧会话，避免旧智能 UI 露帧。 */
@@ -331,12 +306,6 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
   const historyPageRequestsRef = useRef<Map<string, Promise<void>>>(new Map());
   const runReplayRequestsRef = useRef<
     Map<string, Promise<ConversationRunReplay>>
-  >(new Map());
-  const sessionWorkspaceFilesCacheRef = useRef<Map<string, CHAT.TFile[]>>(
-    new Map()
-  );
-  const sessionWorkspaceFileRequestsRef = useRef<
-    Map<string, Promise<CHAT.TFile[]>>
   >(new Map());
   const sessionSelectionVersionRef = useRef(0);
   const loadRunReplay = useCallback(
@@ -460,81 +429,17 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
       setConversationDraft(previous, sessionId, draft)
     );
   }, []);
-  const [sessionWorkspaceFilesState, setSessionWorkspaceFilesState] = useState<{
-    sessionId: string;
-    files: CHAT.TFile[];
-  }>({
-    sessionId: "",
-    files: [],
+  const {
+    loadSessionWorkspaceFiles,
+    applyLiveWorkspaceFiles,
+    ensureCurrentSessionWorkspaceFiles,
+    syncSessionWorkspaceFiles,
+    clearSessionWorkspaceFiles,
+    visibleSessionWorkspaceFiles,
+  } = useSessionWorkspaceFiles({
+    currentSessionId: currentConversation.sessionId,
+    hasContent: currentConversation.chatList.length > 0,
   });
-
-  const loadSessionWorkspaceFiles = useCallback((sessionId: string, force = false) => {
-    const normalizedSessionId = sessionId?.trim();
-    if (!normalizedSessionId) {
-      return Promise.resolve([] as CHAT.TFile[]);
-    }
-
-    return loadCachedSessionFiles<CHAT.TFile[]>(
-      normalizedSessionId,
-      sessionWorkspaceFilesCacheRef.current,
-      sessionWorkspaceFileRequestsRef.current,
-      async (id) => {
-        const files = await conversationHistoryApi.getSessionFiles(id);
-        return mergeWorkspaceFiles(
-          sessionWorkspaceFilesCacheRef.current.get(id) || [],
-          normalizeSessionArtifactFiles(files, id)
-        );
-      },
-      force
-    )
-      .then((files) => {
-        if (currentConversationRef.current.sessionId === normalizedSessionId) {
-          setSessionWorkspaceFilesState({
-            sessionId: normalizedSessionId,
-            files,
-          });
-        }
-        return files;
-      })
-      .catch((error) => {
-        console.error(
-          `加载会话文件清单失败 (sessionId=${normalizedSessionId})`,
-          error
-        );
-        return [] as CHAT.TFile[];
-      });
-  }, []);
-
-  const applyLiveWorkspaceFiles = useCallback(
-    (sessionId: string, files: CHAT.TFile[]) => {
-      const normalizedSessionId = sessionId?.trim();
-      if (!normalizedSessionId || !files.length) {
-        return;
-      }
-      const existing =
-        sessionWorkspaceFilesCacheRef.current.get(normalizedSessionId) || [];
-      const next = mergeWorkspaceFiles(existing, files);
-      if (next === existing) {
-        return;
-      }
-      sessionWorkspaceFilesCacheRef.current.set(normalizedSessionId, next);
-      if (currentConversationRef.current.sessionId === normalizedSessionId) {
-        setSessionWorkspaceFilesState({
-          sessionId: normalizedSessionId,
-          files: next,
-        });
-      }
-    },
-    []
-  );
-
-  useEffect(() => {
-    setSessionWorkspaceFilesState({
-      sessionId: currentConversation.sessionId,
-      files: sessionWorkspaceFilesCacheRef.current.get(currentConversation.sessionId) || [],
-    });
-  }, [currentConversation.sessionId]);
-
   useEffect(() => {
     const sessionId = currentConversation.sessionId;
     if (!sessionId || isSubAgentSessionId(sessionId)) {
@@ -550,26 +455,6 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
     }
   }, [currentConversation]);
 
-  const ensureCurrentSessionWorkspaceFiles = useCallback((force = false) => {
-    if (!currentConversation.chatList.length) {
-      return Promise.resolve([] as CHAT.TFile[]);
-    }
-    return loadSessionWorkspaceFiles(currentConversation.sessionId, force);
-  }, [
-    currentConversation.chatList.length,
-    currentConversation.sessionId,
-    loadSessionWorkspaceFiles,
-  ]);
-  const syncSessionWorkspaceFiles = useCallback(
-    (sessionId: string) => {
-      void loadSessionWorkspaceFiles(sessionId, true);
-    },
-    [loadSessionWorkspaceFiles]
-  );
-  const visibleSessionWorkspaceFiles =
-    sessionWorkspaceFilesState.sessionId === currentConversation.sessionId
-      ? sessionWorkspaceFilesState.files
-      : [];
   const currentConversationHasContent = hasConversationContent(
     currentConversation
   );
@@ -631,21 +516,6 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
            activeView === "featured"
         ? "min-h-0 flex-1 overflow-hidden"
         : "min-h-0 flex-1 overflow-auto";
-
-  const loadFeaturedCards = useCallback(async () => {
-    // 精品对话属于首页附属内容，单独维护失败边界，不影响当前会话主链路。
-    try {
-      const cards = await featuredConversationApi.listHome(6);
-      setFeaturedCards(cards || []);
-    } catch (error) {
-      console.error("加载精品对话失败", error);
-      setFeaturedCards([]);
-    }
-  }, []);
-
-  useEffect(() => {
-    void loadFeaturedCards();
-  }, [loadFeaturedCards]);
 
   useEffect(() => {
     // Session data loads after the app has completed its silent cookie refresh.
@@ -839,20 +709,13 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
       const nextConversation = createConversation({
         sessionId: nextSessionId,
         productType: nextProductType,
-        collaborationMode:
-          nextProductType === "dataAgent"
-            ? "normal"
-            : override?.collaborationMode ?? "normal",
+        collaborationMode: override?.collaborationMode ?? "normal",
         mainAgentKey:
           override?.mainAgentKey ??
-          (nextProductType === "dataAgent"
-            ? null
-            : GENERAL_AGENT_PROFILE.agentKey),
+          GENERAL_AGENT_PROFILE.agentKey,
         mainAgentDisplayName:
           override?.mainAgentDisplayName ??
-          (nextProductType === "dataAgent"
-            ? null
-            : GENERAL_AGENT_PROFILE.displayName),
+          GENERAL_AGENT_PROFILE.displayName,
         ...override,
       });
       const previousDraft = draftRef.current;
@@ -880,12 +743,12 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
       setCurrentConversation(nextConversation);
       setWorkspaceTaskList([]);
       setSelectedTaskFileKey("");
-      setSessionWorkspaceFilesState({ sessionId: nextSessionId, files: [] });
+      clearSessionWorkspaceFiles(nextSessionId);
       setSidebarPanel("sessions");
       setToolTaskFilesBySession({});
       resetInput();
     },
-    [product.type, resetInput, setActiveView]
+    [clearSessionWorkspaceFiles, product.type, resetInput, setActiveView]
   );
 
   const updateCurrentConversationMeta = useCallback(
@@ -1255,7 +1118,6 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
       setInputInfo({
         ...info,
         target,
-        outputStyle: info.outputStyle,
         collaborationMode: nextMeta.collaborationMode,
         agentKey: nextMeta.mainAgentKey,
       });
@@ -1324,197 +1186,6 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
     },
     [product.type, updateCurrentConversationMeta, updateCurrentInputDraft]
   );
-
-  const syncFeaturedAdminRecord = useCallback(
-    async (session: ConversationSessionItem, operator?: string) => {
-      const page = await featuredConversationAdminApi.queryList({
-        sessionId: session.sessionId,
-        pageNo: 1,
-        pageSize: 1,
-      });
-      const record = page.list?.[0] || null;
-      setFeaturedAdminRecord(record);
-      setFeaturedAdminForm(
-        buildFeaturedConversationFormState({
-          session,
-          existingRecord: record,
-          operator,
-        })
-      );
-      return record;
-    },
-    []
-  );
-
-  const resetFeaturedAdminDialog = useCallback(() => {
-    setFeaturedAdminDialogOpen(false);
-    setFeaturedAdminLoading(false);
-    setFeaturedAdminSubmitting(false);
-    setFeaturedAdminTargetSession(null);
-    setFeaturedAdminRecord(null);
-    setFeaturedAdminForm((prev) => ({
-      ...EMPTY_FEATURED_FORM,
-      operator: prev.operator || EMPTY_FEATURED_FORM.operator,
-    }));
-  }, []);
-
-  const handleFeaturedAdminFormChange = useCallback(
-    (patch: Partial<FeaturedConversationFormState>) => {
-      setFeaturedAdminForm((prev) => ({
-        ...prev,
-        ...patch,
-      }));
-    },
-    []
-  );
-
-  const handleOpenFeaturedAdmin = useCallback(
-    (session: ConversationSessionItem) => {
-      if (!canFeatureConversationSession(session)) {
-        toast.error("请先让该会话至少产生一轮内容，再设为精品");
-        return;
-      }
-
-      const operator =
-        auth.user?.nickname?.trim() ||
-        auth.user?.account ||
-        featuredAdminForm.operator;
-      setFeaturedAdminDialogOpen(true);
-      setFeaturedAdminLoading(true);
-      setFeaturedAdminTargetSession(session);
-      setFeaturedAdminRecord(null);
-      setFeaturedAdminForm(
-        buildFeaturedConversationFormState({
-          session,
-          operator,
-        })
-      );
-
-      syncFeaturedAdminRecord(session, operator)
-        .catch((error) => {
-          console.error("加载精品对话配置失败", error);
-          toast.error("加载精品对话配置失败");
-        })
-        .finally(() => {
-          setFeaturedAdminLoading(false);
-        });
-    },
-    [
-      auth.user?.account,
-      auth.user?.nickname,
-      featuredAdminForm.operator,
-      syncFeaturedAdminRecord,
-    ]
-  );
-
-  const handleSaveFeaturedDraft = useCallback(
-    async (publishAfterSave: boolean) => {
-      if (!featuredAdminTargetSession) {
-        return;
-      }
-
-      const validationError = validateFeaturedConversationForm(featuredAdminForm);
-      if (validationError) {
-        toast.error(validationError);
-        return;
-      }
-
-      setFeaturedAdminSubmitting(true);
-      try {
-        const payload = toFeaturedConversationUpsertPayload(
-          featuredAdminForm,
-          featuredAdminRecord
-        );
-
-        if (featuredAdminRecord) {
-          await featuredConversationAdminApi.update(payload);
-        } else {
-          await featuredConversationAdminApi.create(payload);
-        }
-
-        let latestRecord = await syncFeaturedAdminRecord(
-          featuredAdminTargetSession,
-          featuredAdminForm.operator
-        );
-
-        if (publishAfterSave) {
-          if (!latestRecord?.featuredId) {
-            throw new Error("未查询到新创建的精品记录");
-          }
-          if (!isFeaturedConversationOnline(latestRecord.status)) {
-            await featuredConversationAdminApi.online(
-              latestRecord.featuredId,
-              featuredAdminForm.operator.trim()
-            );
-            latestRecord = await syncFeaturedAdminRecord(
-              featuredAdminTargetSession,
-              featuredAdminForm.operator
-            );
-          }
-          toast.success("精品对话已上线");
-        } else {
-          toast.success(
-            featuredAdminRecord ? "精品对话已更新" : "精品草稿已创建"
-          );
-        }
-
-        await loadFeaturedCards();
-      } catch (error) {
-        console.error("保存精品对话失败", error);
-      } finally {
-        setFeaturedAdminSubmitting(false);
-      }
-    },
-    [
-      featuredAdminForm,
-      featuredAdminRecord,
-      featuredAdminTargetSession,
-      loadFeaturedCards,
-      syncFeaturedAdminRecord,
-    ]
-  );
-
-  const handleToggleFeaturedStatus = useCallback(async () => {
-    if (!featuredAdminTargetSession || !featuredAdminRecord?.featuredId) {
-      return;
-    }
-
-    const operator = featuredAdminForm.operator.trim();
-    if (!operator) {
-      toast.error("请填写操作人");
-      return;
-    }
-
-    setFeaturedAdminSubmitting(true);
-    try {
-      if (isFeaturedConversationOnline(featuredAdminRecord.status)) {
-        await featuredConversationAdminApi.offline(
-          featuredAdminRecord.featuredId,
-          operator
-        );
-        toast.success("精品对话已下线");
-      } else {
-        await featuredConversationAdminApi.online(
-          featuredAdminRecord.featuredId,
-          operator
-        );
-        toast.success("精品对话已上线");
-      }
-
-      await syncFeaturedAdminRecord(featuredAdminTargetSession, operator);
-      await loadFeaturedCards();
-    } catch (error) {
-      console.error("切换精品对话状态失败", error);
-    } finally {
-      setFeaturedAdminSubmitting(false);
-    }
-  }, [
-    featuredAdminForm.operator,
-    featuredAdminRecord,
-    featuredAdminTargetSession,
-    loadFeaturedCards,
-    syncFeaturedAdminRecord,
-  ]);
 
   const handleSidebarNewChat = useCallback(() => {
     setSidebarPanel("sessions");

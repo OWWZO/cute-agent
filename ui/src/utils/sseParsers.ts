@@ -4,8 +4,7 @@ import { timelineEnvelopeToLegacy } from "@/utils/timelineItems";
 /**
  * 前端 SSE 协议边界校验。
  *
- * <p>信封与 eventData 会保留未知字段供后续业务投影消费；dataChatEventSchema
- * 按 eventType 严格解析，未声明字段不会进入 dataChat 投影。</p>
+ * <p>信封与 eventData 会保留未知字段供后续业务投影消费。</p>
  */
 const answerEnvelopeSchema = z.object({
   status: z.string(),
@@ -33,25 +32,6 @@ const eventDataSchema = z.object({
   artifactRefs: z.array(z.object({}).passthrough()).optional(),
 }).passthrough();
 
-const dataChatEventSchema = z.discriminatedUnion("eventType", [
-  z.object({
-    eventType: z.literal("THINK"),
-    data: z.string(),
-  }),
-  z.object({
-    eventType: z.literal("CHART_DATA"),
-    data: z.array(z.record(z.string(), z.unknown())),
-  }),
-  z.object({
-    eventType: z.literal("ERROR"),
-    data: z.string(),
-  }),
-  z.object({
-    eventType: z.literal("READY"),
-    data: z.unknown().optional(),
-  }),
-]);
-
 /**
  * 解析结果的诚实类型：只承诺 `answerEnvelopeSchema` 校验过的字段，其余透传字段
  * 一律为 `unknown`，消费方必须先收窄再使用，避免把未校验字段当成 `MESSAGE.Answer`。
@@ -74,12 +54,8 @@ export function parseAgentAnswer(raw: unknown): AgentAnswerEnvelope {
 
 /**
  * SSE eventData 入口统一做一次骨架校验，确保 message/task 主键存在，
- * 后续 combineData 只处理结构合法的事件。
+ * 后续 canonical 投影只处理结构合法的事件。
  */
 export function parseEventData(raw: unknown): MESSAGE.EventData {
   return eventDataSchema.parse(raw) as unknown as MESSAGE.EventData;
-}
-
-export function parseDataChatEvent(raw: unknown): CHAT.DataChatEvent {
-  return dataChatEventSchema.parse(raw);
 }

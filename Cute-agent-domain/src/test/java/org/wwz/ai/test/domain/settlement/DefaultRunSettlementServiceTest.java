@@ -66,6 +66,8 @@ public class DefaultRunSettlementServiceTest {
                 captor.getValue().getStatus());
         Assert.assertEquals("TASK_STOP", captor.getValue().getErrorCode());
         Assert.assertNotNull(captor.getValue().getFinishedAt());
+        Assert.assertEquals(ExecutionLedgerConstants.STOPPED_USER_FACING_SUMMARY,
+                captor.getValue().getFinalSummaryText());
 
         Assert.assertEquals(Integer.valueOf(ExecutionLedgerConstants.STATUS_STOPPED), tool.getStatus());
         Assert.assertEquals(Integer.valueOf(ExecutionLedgerConstants.STATUS_STOPPED), llm.getStatus());

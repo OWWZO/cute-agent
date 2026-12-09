@@ -3,6 +3,7 @@ package org.wwz.ai.application.agent.planmode;
 import lombok.RequiredArgsConstructor;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Service;
+import org.wwz.ai.application.agent.conversation.SessionProjectionService;
 import org.wwz.ai.domain.agent.runtime.planmode.IPlanApprovalRepository;
 import org.wwz.ai.domain.agent.runtime.planmode.PlanApprovalDecision;
 import org.wwz.ai.domain.agent.runtime.planmode.PlanApprovalObservationSupport;
@@ -24,6 +25,7 @@ import java.util.stream.Collectors;
 public class PlanApprovalApplicationService {
 
     private final IPlanApprovalRepository planApprovalRepository;
+    private final SessionProjectionService sessionProjectionService;
 
     public Map<String, Object> approve(String approvalId, String editedPlanContent, String feedback) {
         return decide(approvalId, PlanApprovalDecision.builder()
@@ -101,6 +103,8 @@ public class PlanApprovalApplicationService {
         result.put("message", decision.isApproved()
                 ? "计划已批准，请连接 resume SSE 继续执行"
                 : "计划已拒绝，请连接 resume SSE 继续修订");
+        sessionProjectionService.settleHitl(
+                existing.getSessionId(), approvalId, decidedPatch(existing, decision));
         return result;
     }
 
@@ -113,11 +117,34 @@ public class PlanApprovalApplicationService {
     public Map<String, Object> cancel(String approvalId, String reason) {
         String userId = UserRequestContext.currentUserId();
         boolean ok = planApprovalRepository.casCancel(approvalId, userId);
+        if (ok) {
+            planApprovalRepository.findByApprovalId(approvalId).ifPresent(record ->
+                    sessionProjectionService.settleHitl(
+                            record.getSessionId(), approvalId,
+                            Map.of("hitlStatus", "cancelled")));
+        }
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("approvalId", approvalId);
         result.put("cancelled", ok);
         result.put("reason", reason);
         return result;
+    }
+
+    private static Map<String, Object> decidedPatch(PlanApprovalRecord record,
+                                                    PlanApprovalDecision decision) {
+        Map<String, Object> patch = new LinkedHashMap<>();
+        patch.put("hitlStatus", PlanApprovalObservationSupport.toClientStatus(
+                PlanApprovalStatuses.RESUME_PENDING));
+        patch.put("approved", decision.isApproved());
+        if (StringUtils.isNotBlank(decision.getFeedback())) {
+            patch.put("feedback", decision.getFeedback());
+        }
+        String planContent = StringUtils.defaultIfBlank(
+                decision.getEditedPlanContent(), record.getPlanContent());
+        if (StringUtils.isNotBlank(planContent)) {
+            patch.put("planContent", planContent);
+        }
+        return patch;
     }
 
     public boolean hasOpenApproval(String sessionId) {

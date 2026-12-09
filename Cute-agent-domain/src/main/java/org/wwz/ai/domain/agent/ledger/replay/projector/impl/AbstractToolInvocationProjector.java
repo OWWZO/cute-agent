@@ -258,6 +258,10 @@ abstract class AbstractToolInvocationProjector implements ToolInvocationProjecto
         Map<String, Object> response = new LinkedHashMap<>();
         response.put("requestId", invocation == null ? null : invocation.getRequestId());
         response.put("messageId", resolveMessageId(invocation, messageType));
+        // 身份必须留在信封层：只看 messageId 会让工具行退化成 item:call_x:tool_result，
+        // 实时与回放拿不到同一个 rowId，卡片也无法按 toolCallId 复用。
+        response.put("toolCallId", invocation == null ? null : invocation.getToolCallId());
+        response.put("toolName", invocation == null ? null : invocation.getToolName());
         response.put("messageTime", resolveMessageTime(invocation));
         response.put("messageType", messageType);
         boolean running = invocation != null

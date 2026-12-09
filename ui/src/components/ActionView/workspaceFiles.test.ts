@@ -431,6 +431,24 @@ describe("resolveWorkspaceFileByPathWithRefresh", () => {
     expect(hit).toBeUndefined();
   });
 
+  it("刚写完的文件索引晚一拍时，有界重试可以等到它", async () => {
+    let calls = 0;
+    const refresh = vi.fn(async () => {
+      calls += 1;
+      return calls === 1 ? [file("out/other.html")] : [file("out/random-page.html")];
+    });
+
+    const hit = await resolveWorkspaceFileByPathWithRefresh(
+      [],
+      "/workspace/out/random-page.html",
+      refresh,
+      { attempts: 2, retryDelayMs: 0 }
+    );
+
+    expect(refresh).toHaveBeenCalledTimes(2);
+    expect(hit?.relativePath).toBe("out/random-page.html");
+  });
+
   it("刷新失败不抛错，交给调用方走降级提示", async () => {
     const refresh = vi.fn(async () => {
       throw new Error("network");

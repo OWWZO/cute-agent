@@ -646,20 +646,40 @@ export function findWorkspaceFileByPath(
 export async function resolveWorkspaceFileByPathWithRefresh(
   files: CHAT.TFile[] | null | undefined,
   path: string | null | undefined,
-  refresh: () => Promise<CHAT.TFile[] | undefined>
+  refresh: () => Promise<CHAT.TFile[] | undefined>,
+  options: {
+    /**
+     * 刚写完的文件，服务端产物索引可能比文件事件晚一拍。
+     * 默认只等一次权威刷新；文件 tab 的点击入口可以多等几次，避免把
+     * “索引还没追上”误报成“文件不存在”。
+     */
+    attempts?: number;
+    retryDelayMs?: number;
+  } = {}
 ): Promise<WorkspaceFileItem | CHAT.TFile | undefined> {
   const cached = findWorkspaceFileByPath(files, path);
   if (cached) {
     return cached;
   }
-  let refreshed: CHAT.TFile[] | undefined;
-  try {
-    refreshed = await refresh();
-  } catch {
-    // 刷新失败不能伪装成「文件不存在」的确定结论，交由调用方走降级提示。
-    return undefined;
+  const attempts = Math.max(1, Math.floor(options.attempts ?? 1));
+  const retryDelayMs = Math.max(0, options.retryDelayMs ?? 120);
+  for (let attempt = 0; attempt < attempts; attempt += 1) {
+    if (attempt > 0 && retryDelayMs > 0) {
+      await new Promise((resolve) => window.setTimeout(resolve, retryDelayMs));
+    }
+    let refreshed: CHAT.TFile[] | undefined;
+    try {
+      refreshed = await refresh();
+    } catch {
+      // 刷新失败不能伪装成「文件不存在」的确定结论，交由调用方走降级提示。
+      continue;
+    }
+    const hit = findWorkspaceFileByPath(refreshed, path);
+    if (hit) {
+      return hit;
+    }
   }
-  return findWorkspaceFileByPath(refreshed, path);
+  return undefined;
 }
 
 function compareTreeNodes(left: WorkspaceTreeNode, right: WorkspaceTreeNode): number {

@@ -12,18 +12,7 @@ import {
   updateActiveRunSeq,
   updateActiveRunEvent,
 } from "@/utils/activeRunStorage";
-import {
-  buildConversationTaskData,
-  buildTaskFromEventData,
-  handleTaskData,
-  normalizeEventData,
-  settleRootResultConclusion,
-} from "@/utils/chat";
-import { applyBackgroundTaskSettlement } from "@/utils/chat/backgroundSettlement";
-import { applyAgentEventToChat } from "@/utils/chat/agentEventProjection";
-import { normalizeAgentUiEvent } from "@/utils/chat/agentEventContract";
-import { canBecomeConclusion } from "@/utils/chat/conclusionEligibility";
-import { hasConclusionContent } from "@/utils/chat/conclusionContent";
+import { normalizeEventData } from "@/utils/chat";
 import { readWorkspaceFileEvent } from "@/utils/chat/workspaceFileEvents";
 import querySSE from "@/utils/querySSE";
 import {
@@ -34,7 +23,6 @@ import { parseAgentAnswer, type AgentAnswerEnvelope } from "@/utils/sseParsers";
 import {
   conversationHistoryApi,
   type ConversationRunReplay,
-  type ConversationReplayFrame,
 } from "@/services/agentConversation";
 import { dispatchSessionRunWake } from "@/events/sessionEvents";
 import { isContentlessRunChat } from "@/utils/conversationHistory";
@@ -44,9 +32,11 @@ import {
   submitAgentQuery,
 } from "@/services/agentRun";
 import {
+  isAmbiguousSubmitStatus,
   isAgentGuidanceMode,
   isAgentHeldMode,
   shouldRetryInjectFailed,
+  shouldRetryUnconfirmedSubmit,
 } from "./agentIngressResult";
 import {
   ASK_USER_RESUME_EVENT,
@@ -66,13 +56,9 @@ import {
 import type {
   ActiveRunState,
   ConversationDraftController,
-  ConversationListKey,
-  ThrottledStreamController,
 } from "./chatView.types";
 import {
   applyWaitingUserInputState,
-  cloneWorkspaceTask,
-  getLatestRenderableTask,
   hasPendingAskUserQuestion,
   isChatItemFollowable,
   isChatItemRunning,
@@ -80,15 +66,7 @@ import {
   isHitlYieldEvent,
   isParentLoopLive,
   planSessionObservation,
-  markAskUserQuestionsAnswered,
-  markDesktopControlCompleted,
-  markPlanApprovalsDecided,
-  resolveActionPanelVisibility,
   resolveLatestRunState,
-  resolveRunPresence,
-  resolveWorkspaceCaption,
-  shouldForceTimelineFlush,
-  shouldRefreshWorkspaceTask,
   shouldStopForegroundLoading,
   WAITING_USER_HELP_HINT,
 } from "./streamState";
@@ -99,7 +77,6 @@ import {
   planRootResultLoading,
   resolveFollowInitialEventSeq,
   resolveFollowEndedStatus,
-  resolveRunReplayState,
   shouldMarkStreamGap,
 } from "./stream/plans";
 
@@ -130,19 +107,6 @@ const SESSION_CARD_PATCH_PACKAGES = new Set([
 
 export function isSessionControlPackage(packageType?: string): boolean {
   return SESSION_CONTROL_PACKAGES.has(String(packageType || ""));
-}
-
-/**
- * 根 result 的结论只接受“有内容”的 payload。
- *
- * <p>空 `result` 外壳不是用户可见终答：既不能覆盖上一轮结论，也不能让
- * 单 run / 后台唤醒 turn 显示成“任务已完成”。</p>
- */
-export function buildContentConclusion(
-  eventData: MESSAGE.EventData
-): CHAT.Task | undefined {
-  const conclusion = buildTaskFromEventData(eventData) as CHAT.Task;
-  return hasConclusionContent(conclusion) ? conclusion : undefined;
 }
 
 /** 只更新卡片/新 run 的会话帧；主 SSE 关闭后仍需要接收。 */
@@ -202,19 +166,17 @@ type UseConversationStreamOptions = {
   onWorkspaceFilesChanged?: (sessionId: string, files: CHAT.TFile[]) => void;
   /** 控制流重连/首次建立时强制与服务端 /files 对齐，补偿漏帧。 */
   onWorkspaceFilesSync?: (sessionId: string) => void;
+  /**
+   * canonical 行已经确认当前 run 终态。控制流可能还停在 follow 观察流上，
+   * 这个信号用来收口 `loading`，避免终答之后又冒出一个“工作中”的幽灵轮。
+   */
+  canonicalRunSettled?: boolean;
 };
 
 type UseConversationStreamResult = {
-  taskList: CHAT.Task[];
-  workspaceStreamTask?: CHAT.Task;
-  workspaceCaption?: string;
   activeRunState?: ActiveRunState;
   setActiveRunState: Dispatch<SetStateAction<ActiveRunState | undefined>>;
-  plan?: CHAT.Plan;
-  showAction: boolean;
-  changeActionStatus: (status: boolean) => void;
   loading: boolean;
-  streamingThoughtMap: Record<string, string>;
   sendMessage: (inputInfo: CHAT.TInputInfo) => void;
   stopActiveRun: () => Promise<void>;
   /** 向进行中的 run 注入用户指导（不开新 SSE） */
@@ -287,81 +249,6 @@ type FollowReconnectContext = {
 /** 重连次数用尽后的兜底收口：按账本终态落 loading=false。 */
 type FollowReconnectSettle = () => Promise<void>;
 
-function useRafThrottle<TValue>(
-  initialValue: TValue,
-  interval: number,
-  onFlush: (value: TValue) => void
-): ThrottledStreamController<TValue> {
-  const frameRef = useRef<number | null>(null);
-  const pendingRef = useRef(initialValue);
-  const lastFlushAtRef = useRef(0);
-
-  const cancel = useMemoizedFn(() => {
-    if (frameRef.current !== null) {
-      cancelAnimationFrame(frameRef.current);
-      frameRef.current = null;
-    }
-  });
-
-  const flush = useMemoizedFn((force = false) => {
-    const now = performance.now();
-    if (!force && now - lastFlushAtRef.current < interval) {
-      return;
-    }
-    lastFlushAtRef.current = now;
-    const nextValue = pendingRef.current;
-    pendingRef.current = initialValue;
-    onFlush(nextValue);
-  });
-
-  const schedule = useMemoizedFn((
-    updater: TValue | ((current: TValue) => TValue),
-    force = false
-  ) => {
-    pendingRef.current =
-      typeof updater === "function"
-        ? (updater as (current: TValue) => TValue)(pendingRef.current)
-        : updater;
-
-    if (force) {
-      cancel();
-      flush(true);
-      return;
-    }
-
-    if (frameRef.current !== null) {
-      return;
-    }
-
-    const requestNextFrame = () => {
-      frameRef.current = requestAnimationFrame(() => {
-        frameRef.current = null;
-        const now = performance.now();
-        if (now - lastFlushAtRef.current < interval) {
-          requestNextFrame();
-          return;
-        }
-        flush(true);
-      });
-    };
-
-    requestNextFrame();
-  });
-
-  const reset = useMemoizedFn((value: TValue) => {
-    cancel();
-    pendingRef.current = value;
-    lastFlushAtRef.current = 0;
-  });
-
-  return useMemo(() => ({
-    cancel,
-    flush,
-    schedule,
-    reset,
-  }), [cancel, flush, reset, schedule]);
-}
-
 function getItemRequestId(item: unknown): string | undefined {
   if (!item || typeof item !== "object") {
     return undefined;
@@ -372,11 +259,10 @@ function getItemRequestId(item: unknown): string | undefined {
 
 function replaceConversationListItem<TItem>(
   conversation: CHAT.ConversationHistory,
-  key: ConversationListKey,
   item: TItem,
   targetRequestId = getItemRequestId(item)
 ) {
-  const prevList = [...((conversation[key] as unknown as TItem[]) || [])];
+  const prevList = [...((conversation.chatList as unknown as TItem[]) || [])];
   if (targetRequestId) {
     const nextList: TItem[] = [];
     let replaced = false;
@@ -395,7 +281,7 @@ function replaceConversationListItem<TItem>(
     }
     return {
       ...conversation,
-      [key]: nextList,
+      chatList: nextList,
     } as CHAT.ConversationHistory;
   }
   if (!prevList.length) {
@@ -404,7 +290,7 @@ function replaceConversationListItem<TItem>(
   prevList[prevList.length - 1] = item;
   return {
     ...conversation,
-    [key]: prevList,
+    chatList: prevList,
   } as CHAT.ConversationHistory;
 }
 
@@ -418,10 +304,37 @@ export function replaceChatAtIndex<T>(
   return next;
 }
 
+/**
+ * 停止请求被后端接受后，先把本轮从“运行中”摘出来。
+ *
+ * <p>账本回放随后会校正真正终态；这里必须先行，否则行投影/回放任何一次
+ * 失败都会把停止按钮永久留在界面上。</p>
+ *
+ * @returns 未命中 requestId 时返回 null，调用方不必提交空变更
+ */
+export function applyStopAcceptedToChatList(
+  chatList: readonly CHAT.ChatItem[],
+  requestId: string
+): CHAT.ChatItem[] | null {
+  const index = chatList.findIndex((chat) => chat.requestId === requestId);
+  if (index < 0) {
+    return null;
+  }
+  const chat = chatList[index];
+  return replaceChatAtIndex(chatList, index, {
+    ...chat,
+    loading: false,
+    tip: "正在同步停止结果…",
+    metrics: {
+      ...(chat.metrics || {}),
+      status: "STOPPED",
+    },
+  });
+}
+
 export function createConversationDraftController<TItem>(
   conversationId: string,
   initialConversation: CHAT.ConversationHistory,
-  listKey: ConversationListKey,
   commit: (conversationId: string, nextConversation: CHAT.ConversationHistory) => void,
   getLatest?: () => CHAT.ConversationHistory | undefined
 ): ConversationDraftController<TItem> {
@@ -432,12 +345,12 @@ export function createConversationDraftController<TItem>(
     getSnapshot: () => snapshot,
     replaceLastItem: (item) => {
       const base = getLatest?.() || snapshot;
-      snapshot = replaceConversationListItem(base, listKey, item);
+      snapshot = replaceConversationListItem(base, item);
       return snapshot;
     },
     replaceItem: (item, targetRequestId) => {
       const base = getLatest?.() || snapshot;
-      snapshot = replaceConversationListItem(base, listKey, item, targetRequestId);
+      snapshot = replaceConversationListItem(base, item, targetRequestId);
       return snapshot;
     },
     commit: (nextConversation) => {
@@ -525,21 +438,6 @@ export function applyGuardError(
       ...(currentChat.metrics || {}),
       status: "FAILED",
     },
-    conclusion: {
-      id: `${currentChat.requestId}-guard-error`,
-      messageId: `${currentChat.requestId}-guard-error`,
-      requestId: currentChat.requestId,
-      messageTime: String(Date.now()),
-      messageType: "task_summary",
-      finish: true,
-      isFinal: true,
-      result: nextErrorText,
-      resultMap: {
-        taskSummary: nextErrorText,
-        fileList: [],
-        isFinal: true,
-      },
-    } as CHAT.Task,
   };
 }
 
@@ -583,15 +481,11 @@ export function useConversationStream(
     onTurnSettled,
     onWorkspaceFilesChanged,
     onWorkspaceFilesSync,
+    canonicalRunSettled = false,
   } = options;
 
-  const [taskList, setTaskList] = useState<CHAT.Task[]>([]);
-  const [workspaceStreamTask, setWorkspaceStreamTask] = useState<CHAT.Task>();
   const [activeRunState, setActiveRunState] = useState<ActiveRunState>();
-  const [plan, setPlan] = useState<CHAT.Plan>();
-  const [showAction, setShowAction] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [streamingThoughtMap, setStreamingThoughtMap] = useState<Record<string, string>>({});
   /** 首条消息被服务端接受后自增，触发常驻控制流重新评估建连时机。 */
   const [sessionReadyVersion, setSessionReadyVersion] = useState(0);
   const conversationIdRef = useRef(conversation.id);
@@ -651,21 +545,7 @@ export function useConversationStream(
           workspaceEvent.files
         );
       }
-      return workspaceEvent?.workspaceOnly
-        ? currentChat
-        : (applyAgentEventToChat(currentChat, {
-          frame: {
-            reqId: String(eventData.taskId || eventData.messageId || ""),
-            status: String(
-              (eventData.resultMap as unknown as Record<string, unknown> | undefined)?.status
-              || eventData.messageType
-              || ""
-            ),
-            finished: Boolean(eventData.resultMap?.finish),
-            resultMap: { eventData },
-          },
-          eventData,
-        }), currentChat);
+      return currentChat;
     }
   );
 
@@ -790,43 +670,9 @@ export function useConversationStream(
     entry.controller.abort();
   });
 
-  const workspaceTaskThrottle = useRafThrottle<CHAT.Task | undefined>(
-    undefined,
-    32,
-    (task) => setWorkspaceStreamTask(task)
-  );
-  const thoughtThrottle = useRafThrottle<Record<string, string>>(
-    {},
-    48,
-    (pendingThoughtMap) => {
-      const pendingEntries = Object.entries(pendingThoughtMap);
-      if (!pendingEntries.length) {
-        return;
-      }
-
-      setStreamingThoughtMap((previous) => {
-        let changed = false;
-        const next = { ...previous };
-
-        pendingEntries.forEach(([requestId, thought]) => {
-          if (next[requestId] !== thought) {
-            next[requestId] = thought;
-            changed = true;
-          }
-        });
-
-        return changed ? next : previous;
-      });
-    }
-  );
-  const resetWorkspaceTaskThrottle = workspaceTaskThrottle.reset;
-  const resetThoughtThrottle = thoughtThrottle.reset;
-  const cancelWorkspaceTaskThrottle = workspaceTaskThrottle.cancel;
-  const cancelThoughtThrottle = thoughtThrottle.cancel;
-
   const commitConversation = useMemoizedFn(
     (conversationId: string, nextConversation: CHAT.ConversationHistory) => {
-      const stamped = {
+      const stamped: CHAT.ConversationHistory = {
         ...nextConversation,
         updatedAt: Date.now(),
       };
@@ -849,34 +695,6 @@ export function useConversationStream(
       return;
     }
     let chat = chatList[index];
-    const eventData = normalizeEventData(data.resultMap?.eventData);
-    if (eventData) {
-      chat = applyStreamEventData(eventData, chat);
-      chat = handleTaskData(
-        chat,
-        snapshot.collaborationMode === "cluster",
-        chat.multiAgent
-      ).currentChat;
-      const isRootResult =
-        eventData.resultMap?.messageType === "result" &&
-        canBecomeConclusion(
-          normalizeAgentUiEvent({ eventData }),
-          { frame: { ...data, reqId: eventData.resultMap?.requestId || "" } as unknown as ConversationReplayFrame }
-        );
-      if (isRootResult) {
-        const conclusion = buildContentConclusion(eventData);
-        chat = {
-          ...chat,
-          ...(conclusion ? { conclusion } : {}),
-          loading: false,
-          tip: "",
-          metrics: {
-            ...(chat.metrics || {}),
-            status: data.finished ? "SUCCESS" : chat.metrics?.status || "RUNNING",
-          },
-        };
-      }
-    }
     if (
       data.finished &&
       !hasPendingAskUserQuestion(chat)
@@ -896,35 +714,6 @@ export function useConversationStream(
       ...snapshot,
       chatList: nextChatList,
     });
-  });
-
-  const patchBackgroundTaskSettlement = useMemoizedFn((
-    conversationId: string,
-    data: AgentAnswerEnvelope
-  ) => {
-    const payload = (data.resultMap || {}) as Record<string, unknown>;
-    const parentRequestId = String(payload.parentRequestId || "");
-    if (!parentRequestId) {
-      return false;
-    }
-    const snapshot =
-      conversationSnapshotsRef.current.get(conversationId) ||
-      conversationRef.current;
-    const chatList = snapshot.chatList || [];
-    const index = chatList.findIndex((chat) => chat.requestId === parentRequestId);
-    if (index < 0) {
-      return false;
-    }
-    const nextChat = applyBackgroundTaskSettlement(chatList[index], payload);
-    if (nextChat === chatList[index]) {
-      // 父卡已终态 / 非终态帧：事件本身已消费，只是无需改动。
-      return true;
-    }
-    commitConversation(conversationId, {
-      ...snapshot,
-      chatList: replaceChatAtIndex(chatList, index, nextChat),
-    });
-    return true;
   });
 
   const backgroundControlStreamsRef = useRef(new Map<string, AbortController>());
@@ -975,7 +764,13 @@ export function useConversationStream(
           }
           let applied = true;
           if (data.packageType === "background_task_settled") {
-            applied = patchBackgroundTaskSettlement(conversationId, data);
+            const parentRequestId = String(
+              (data.resultMap as Record<string, unknown> | undefined)
+                ?.parentRequestId || ""
+            );
+            if (parentRequestId) {
+              notifyTurnSettled(parentRequestId);
+            }
           } else if (data.packageType === "run_wake") {
             applied = handleBackgroundRunWake(conversationId, data);
           } else if (data.packageType === "run_wake_failed") {
@@ -1021,62 +816,37 @@ export function useConversationStream(
     return request;
   });
 
-  const resyncAfterFollowIdle = useMemoizedFn(
-    async (
-      conversationId: string,
-      requestId: string,
-      getFallbackSnapshot: () => CHAT.ConversationHistory
-    ) => {
-      const replay = await requestRunReplay(requestId);
-      const snapshot =
-        conversationSnapshotsRef.current.get(conversationId) ||
-        getFallbackSnapshot();
-      return {
-        replay,
-        ...resolveRunReplayState(snapshot, replay),
-      };
-    }
-  );
-
   /**
    * 用账本回放给单个 run 做终态水合。
    *
-   * 停止请求成功后，服务端已经完成根/子 run、LLM 与 tool 行的结算；但停止时
-   * 关闭旧流后，新观察流可能只收到一个没有 eventData 的 finished 外壳。传输层
-   * 不能据此猜 SUCCESS，否则会出现“主卡成功、Agent 卡仍运行、名册仍 2 运行”。
-   *
-   * 这里直接把 run replay 合并回当前会话，让主卡、Agent 卡、名册、详情和输入框
-   * 从同一份账本事实一起刷新。只接受终态，RUNNING 说明结算尚未可见，调用方继续 follow。
+   * <p>可见内容只由 canonical 行负责；这里只收口控制状态，避免再把
+   * run replay 重新组装成第二套 chat.tasks / conclusion。</p>
    */
   const applyTerminalRunReplay = useMemoizedFn(
     async (conversationId: string, requestId: string): Promise<boolean> => {
+      const replay = await requestRunReplay(requestId);
+      const status = String(replay.status || "").toUpperCase();
+      if (!["SUCCESS", "FAILED", "STOPPED", "TIMEOUT"].includes(status)) {
+        return false;
+      }
       const baseConversation =
         conversationSnapshotsRef.current.get(conversationId) ||
         conversationRef.current;
-      const { replay, history, chat, status } = await resyncAfterFollowIdle(
-        conversationId,
-        requestId,
-        () => baseConversation
-      );
-      if (!chat || !isChatItemTerminal(chat)) {
-        return false;
-      }
-
-      const settledChat: CHAT.ChatItem = {
-        ...chat,
-        loading: false,
-        tip: status === "FAILED" ? replay.errorMsg || "" : "",
-        metrics: {
-          ...(chat.metrics || {}),
-          status,
-        },
-      };
       const nextHistory: CHAT.ConversationHistory = {
-        ...history,
+        ...baseConversation,
         id: conversationId,
-        sessionId: baseConversation.sessionId,
-        chatList: (history.chatList || []).map((item) =>
-          item.requestId === requestId ? settledChat : item
+        chatList: (baseConversation.chatList || []).map((item) =>
+          item.requestId === requestId
+            ? {
+                ...item,
+                loading: false,
+                tip: status === "FAILED" ? replay.errorMsg || "" : "",
+                metrics: {
+                  ...(item.metrics || {}),
+                  status: status as CHAT.RunStatus,
+                },
+              }
+            : item
         ),
       };
 
@@ -1100,20 +870,6 @@ export function useConversationStream(
       commitConversation(conversationId, nextHistory);
       if (conversationRef.current.id === conversationId) {
         setLoading(false);
-        const taskData = handleTaskData(
-          settledChat,
-          baseConversation.collaborationMode === "cluster",
-          settledChat.multiAgent
-        );
-        setTaskList(taskData.taskList);
-        setPlan(taskData.plan);
-        setShowAction(
-          resolveActionPanelVisibility({ taskList: taskData.taskList })
-        );
-        const latestTask = getLatestRenderableTask(taskData.currentChat);
-        setWorkspaceStreamTask(
-          latestTask ? cloneWorkspaceTask(latestTask) : undefined
-        );
       }
       return true;
     }
@@ -1122,26 +878,6 @@ export function useConversationStream(
   useEffect(() => {
     conversationSnapshotsRef.current.set(conversation.id, conversation);
   }, [conversation]);
-
-  const scheduleStreamingThought = useMemoizedFn((requestId: string, thought: string, force = false) => {
-    thoughtThrottle.schedule((current) => ({
-      ...current,
-      [requestId]: thought,
-    }), force);
-  });
-
-  const scheduleWorkspaceStreamTask = useMemoizedFn((chat: CHAT.ChatItem, force = false) => {
-    const latestTask = getLatestRenderableTask(chat);
-    if (!latestTask) {
-      return;
-    }
-
-    workspaceTaskThrottle.schedule(cloneWorkspaceTask(latestTask), force);
-  });
-
-  const changeActionStatus = useMemoizedFn((status: boolean) => {
-    setShowAction(status);
-  });
 
   useEffect(() => {
     conversationRef.current = conversation;
@@ -1158,20 +894,19 @@ export function useConversationStream(
   }, [conversation.id, latestChatTerminal]);
 
   useEffect(() => {
+    if (canonicalRunSettled) {
+      setLoading(false);
+    }
+  }, [canonicalRunSettled]);
+
+  useEffect(() => {
     // 切会话只清理结算去重记录；同一会话内重复 finished 仍只刷新一次。
     if (conversationIdRef.current !== conversation.id) {
       turnSettledRefreshRef.current.clear();
       conversationIdRef.current = conversation.id;
     }
     // 切会话只保留当前这一条观察流；断线或仍在跑则先拆再 follow。
-    resetWorkspaceTaskThrottle(undefined);
-    resetThoughtThrottle({});
-    setTaskList([]);
-    setWorkspaceStreamTask(undefined);
     setActiveRunState(undefined);
-    setPlan(undefined);
-    setShowAction(false);
-    setStreamingThoughtMap({});
 
     const conversationId = conversation.id;
     for (const streamId of liveStreamsRef.current.keys()) {
@@ -1218,11 +953,7 @@ export function useConversationStream(
       conversationId,
       conversation.chatList || []
     );
-  }, [
-    conversation.id,
-    resetThoughtThrottle,
-    resetWorkspaceTaskThrottle,
-  ]);
+  }, [conversation.id]);
 
   /**
    * 会话有内容后建立常驻控制流：后台结算、唤醒和文件事件不再依赖
@@ -1265,37 +996,6 @@ export function useConversationStream(
   }, [conversation.chatList, conversation.id, readOnly]);
 
   useEffect(() => {
-    if (!conversation.chatList.length || loading) {
-      return;
-    }
-
-    const latestChatSnapshot = [...conversation.chatList]
-      .reverse()
-      .find(
-        (chat) =>
-          (chat.multiAgent?.tasks?.length || 0) > 0 ||
-          !!chat.multiAgent?.plan ||
-          !!chat.timeline?.length
-      );
-
-    if (!latestChatSnapshot) {
-      return;
-    }
-
-    const conversationTaskData = buildConversationTaskData(
-      latestChatSnapshot,
-      conversation.collaborationMode === "cluster"
-    );
-    const latestTask = getLatestRenderableTask(conversationTaskData.currentChat);
-
-    setTaskList(conversationTaskData.taskList);
-    setPlan(conversationTaskData.plan);
-    setWorkspaceStreamTask(latestTask ? cloneWorkspaceTask(latestTask) : undefined);
-    setActiveRunState(resolveLatestRunState(latestChatSnapshot));
-    setShowAction(resolveActionPanelVisibility({ taskList: conversationTaskData.taskList }));
-  }, [conversation.chatList, conversation.collaborationMode, conversation.id, loading]);
-
-  useEffect(() => {
     const referenceChat = conversation.chatList[conversation.chatList.length - 1];
     if (!referenceChat) {
       setActiveRunState(undefined);
@@ -1320,19 +1020,12 @@ export function useConversationStream(
       backgroundControlReconnectTimersRef.current.clear();
       streamAbortControllerRef.current = null;
       activeRequestIdRef.current = null;
-      cancelWorkspaceTaskThrottle();
-      cancelThoughtThrottle();
     };
-  }, [
-    cancelThoughtThrottle,
-    cancelWorkspaceTaskThrottle,
-    clearFollowReconnectTimer,
-    markObservationReleased,
-  ]);
+  }, [clearFollowReconnectTimer, markObservationReleased]);
 
   /**
    * 历史 hydrate 出 RUNNING 后，续绑服务端仍在执行的 run（不重发 query）。
-   * 与 sendMessage 共用同一套 combineData / handleTaskData 语义。
+   * 与 sendMessage 共用同一套 canonical 行投影语义。
    * reconnectContext 用于后台会话断流后续绑（不依赖前台 conversationRef）。
    */
   const followActiveRun = useMemoizedFn((
@@ -1405,7 +1098,7 @@ export function useConversationStream(
     );
     // 本地壳没有任何已重建内容，或壳里的内容来自账本快照时，都必须从 0 全量重放：
     // 带游标续绑会跳过服务端内存投影里已缓冲的历史帧 → 正文只剩游标之后的增量。
-    // 账本快照提供已落库的过去，实时帧继续叠加；同 itemId 由 combineData 幂等去重。
+    // 账本快照提供已落库的过去，实时帧继续叠加；同 itemId 由行投影幂等去重。
     const acceptReplayedHistory =
       isContentlessRunChat(seedChat)
       || (seedChat.replayLoaded === true && isChatItemRunning(seedChat));
@@ -1442,7 +1135,6 @@ export function useConversationStream(
      */
     let sawAnyFrame = false;
     /** 上一条事件是否为 llm_retry；心跳据此保留重试提示，避免依赖文案匹配。 */
-    let llmRetryTipActive = false;
 
     const draftBase: CHAT.ConversationHistory =
       conversationSnapshotsRef.current.get(conversationId) ||
@@ -1460,7 +1152,6 @@ export function useConversationStream(
     const draftController = createConversationDraftController<CHAT.ChatItem>(
       conversationId,
       draftBase,
-      "chatList",
       commitConversation,
       () => conversationSnapshotsRef.current.get(conversationId)
     );
@@ -1469,68 +1160,19 @@ export function useConversationStream(
       draftController.commit(draftController.replaceLastItem({ ...currentChat }));
     };
 
-    const syncDerivedConversationSnapshot = (nextChat: CHAT.ChatItem) => {
-      pendingConversation = draftController.replaceLastItem({ ...nextChat });
-    };
-
     let pendingConversation: CHAT.ConversationHistory | null = null;
-    let pendingTaskData: ReturnType<typeof handleTaskData> | null = null;
-    let taskDataDirty = false;
     let pendingFlushFrame: number | null = null;
     let lastConversationFlushAt = 0;
-    let lastTaskFlushAt = 0;
-    /** 上次派生重建所依据的输入：用于跳过纯正文增量触发的空重建。 */
-    let lastDerivedFacts: string | undefined;
     const CONVERSATION_FLUSH_INTERVAL = 16;
-    const TASK_FLUSH_INTERVAL = 96;
 
     const flushNonChatUpdates = (force = false) => {
-      if (!pendingConversation && !pendingTaskData && !taskDataDirty) {
+      if (!pendingConversation) {
         return;
       }
       const now = performance.now();
-      if (taskDataDirty) {
-        // 跳过无意义的重复重建：`handleTaskData` 只消费 `multiAgent` 与 `conclusion`。
-        //
-        // ⚠️ 判据**不能**用 `multiAgent` 的引用比较：`combineData` → `handleTaskMessage`
-        // 是 `tasks.push(...)` 原地改写，引用永远不变。用引用比对会把同一轮里第二个
-        // 及以后的工具卡全部跳过，时间线永久停在第 1 张卡（实测 facts 1→2 而 view 1→1）。
-        // `taskFactsSignature` 由 `combineData` 每次合并后按任务内容重算，
-        // 能反映原地修改；正文增量不改任务事实，签名不变即跳过。
-        const facts = currentChat.taskFactsSignature;
-        if (facts === lastDerivedFacts) {
-          taskDataDirty = false;
-        } else {
-          lastDerivedFacts = facts;
-          const derived = handleTaskData(
-            currentChat,
-            isClusterMode,
-            currentChat.multiAgent
-          );
-          syncDerivedConversationSnapshot(derived.currentChat);
-          taskDataDirty = false;
-          if (force || now - lastTaskFlushAt >= TASK_FLUSH_INTERVAL) {
-            pendingTaskData = derived;
-          }
-        }
-      }
       const shouldFlushConversation =
         !!pendingConversation &&
         (force || now - lastConversationFlushAt >= CONVERSATION_FLUSH_INTERVAL);
-      const shouldFlushTask =
-        !!pendingTaskData && (force || now - lastTaskFlushAt >= TASK_FLUSH_INTERVAL);
-      const streamStillActive = isActiveStream();
-      if (shouldFlushTask && pendingTaskData) {
-        if (streamStillActive) {
-          setTaskList(pendingTaskData.taskList);
-          setPlan(pendingTaskData.plan);
-          setShowAction(
-            resolveActionPanelVisibility({ taskList: pendingTaskData.taskList })
-          );
-        }
-        pendingTaskData = null;
-        lastTaskFlushAt = now;
-      }
       if (shouldFlushConversation && pendingConversation) {
         commitConversation(conversationId, pendingConversation);
         pendingConversation = null;
@@ -1553,7 +1195,7 @@ export function useConversationStream(
       pendingFlushFrame = requestAnimationFrame(() => {
         pendingFlushFrame = null;
         flushNonChatUpdates(false);
-        if (pendingConversation || pendingTaskData || taskDataDirty) {
+        if (pendingConversation) {
           scheduleNonChatFlush(false);
         }
       });
@@ -1643,66 +1285,16 @@ export function useConversationStream(
       scheduleNonChatFlush(true);
 
       try {
-        const { history, chat: hydrated } = await resyncAfterFollowIdle(
-          conversationId,
-          requestId,
-          draftController.getSnapshot
-        );
-        if (!hydrated) {
-          markFollowEnded(
-            hasConclusionContent(currentChat.conclusion)
-              || currentChat.multiAgent?.tasks?.length
-              ? "SUCCESS"
-              : "FAILED"
-          );
-          return;
-        }
-
-        if (
-          String(hydrated.metrics?.status || "").toUpperCase() === "WAITING_INPUT" ||
-          hasPendingAskUserQuestion(hydrated)
-        ) {
-          currentChat = applyWaitingUserInputState(hydrated);
-          clearFollowReconnectTimer(requestId);
-          followReconnectAttemptsRef.current.delete(requestId);
-          followReconnectContextsRef.current.delete(requestId);
-          followReconnectSettleRef.current.delete(requestId);
-          clearActiveRun(requestId);
-          if (streamStillActive) {
-            setLoading(false);
-          }
-          commitConversation(conversationId, {
-            ...history,
-            chatList: (history.chatList || []).map((item) =>
-              item.requestId === requestId ? { ...currentChat } : item
-            ),
-          });
-          if (streamStillActive) {
-            const taskData = handleTaskData(
-              currentChat,
-              isClusterMode,
-              currentChat.multiAgent
-            );
-            setTaskList(taskData.taskList);
-            setPlan(taskData.plan);
-            setShowAction(
-              resolveActionPanelVisibility({ taskList: taskData.taskList })
-            );
-            const latestTask = getLatestRenderableTask(taskData.currentChat);
-            setWorkspaceStreamTask(latestTask ? cloneWorkspaceTask(latestTask) : undefined);
-          }
-          return;
-        }
-
-        const hydratedStatus = String(hydrated.metrics?.status || "").toUpperCase();
-        if (allowReconnect && planFollowIdleReplay(hydratedStatus) === "reconnect") {
+        const replay = await requestRunReplay(requestId);
+        const status = String(replay.status || "").toUpperCase();
+        if (allowReconnect && planFollowIdleReplay(status) === "reconnect") {
           const reconnectContext = followReconnectContextsRef.current.get(requestId);
           currentChat = {
-            ...hydrated,
+            ...currentChat,
             loading: true,
             tip: CONNECTION_LOST_HINT,
             metrics: {
-              ...(hydrated.metrics || {}),
+              ...(currentChat.metrics || {}),
               status: "RUNNING",
             },
           };
@@ -1715,9 +1307,9 @@ export function useConversationStream(
             seedChat: { ...currentChat },
           });
           commitConversation(conversationId, {
-            ...history,
+            ...draftController.getSnapshot(),
             id: conversationId,
-            chatList: (history.chatList || []).map((item) =>
+            chatList: (draftController.getSnapshot().chatList || []).map((item) =>
               item.requestId === requestId ? { ...currentChat } : item
             ),
           });
@@ -1731,60 +1323,52 @@ export function useConversationStream(
         clearFollowReconnectTimer(requestId);
         followReconnectAttemptsRef.current.delete(requestId);
         followReconnectContextsRef.current.delete(requestId);
+        followReconnectSettleRef.current.delete(requestId);
         clearActiveRun(requestId);
-        // 终态照抄账本。RUNNING/未知只有「重连次数用尽」这条兜底路径才会走到：
-        // 有结论说明活干完了，收口成 SUCCESS；仍无结论时保留 RUNNING（没有证据表明失败，
-        // 不能误标 FAILED），但必须停掉转圈并给出断连提示。
         const settledStatus: CHAT.RunStatus =
-          hydratedStatus === "SUCCESS" ||
-          hydratedStatus === "FAILED" ||
-          hydratedStatus === "STOPPED" ||
-          hydratedStatus === "TIMEOUT"
-            ? hydratedStatus
-            : hasConclusionContent(hydrated.conclusion)
-              || hasConclusionContent(currentChat.conclusion)
-              ? "SUCCESS"
-              : "RUNNING";
+          status === "WAITING_INPUT" ||
+          status === "SUCCESS" ||
+          status === "FAILED" ||
+          status === "STOPPED" ||
+          status === "TIMEOUT"
+            ? (status as CHAT.RunStatus)
+            : status === "RUNNING"
+              ? "RUNNING"
+              : "FAILED";
         currentChat = {
-          ...hydrated,
+          ...currentChat,
           loading: false,
-          tip: settledStatus === "RUNNING" ? CONNECTION_LOST_HINT : "",
+          tip:
+            settledStatus === "WAITING_INPUT"
+              ? WAITING_USER_HELP_HINT
+              : settledStatus === "RUNNING"
+                ? CONNECTION_LOST_HINT
+                : settledStatus === "FAILED"
+                  ? replay.errorMsg || ""
+                  : "",
           metrics: {
-            ...(hydrated.metrics || {}),
+            ...(currentChat.metrics || {}),
             status: settledStatus,
           },
         };
-        const nextList = (history.chatList || []).map((item) =>
+        const snapshot = draftController.getSnapshot();
+        const nextList = (snapshot.chatList || []).map((item) =>
           item.requestId === requestId ? { ...currentChat } : item
         );
         commitConversation(conversationId, {
-          ...history,
+          ...snapshot,
           id: conversationId,
           chatList: nextList,
         });
         if (streamStillActive) {
           setLoading(false);
-          const taskData = handleTaskData(
-            currentChat,
-            isClusterMode,
-            currentChat.multiAgent
-          );
-          setTaskList(taskData.taskList);
-          setPlan(taskData.plan);
-          setShowAction(
-            resolveActionPanelVisibility({ taskList: taskData.taskList })
-          );
-          const latestTask = getLatestRenderableTask(taskData.currentChat);
-          setWorkspaceStreamTask(latestTask ? cloneWorkspaceTask(latestTask) : undefined);
+        }
+        if (settledStatus !== "RUNNING") {
+          notifyTurnSettled(requestId);
         }
       } catch (error) {
         console.warn("resync after follow_idle failed", error);
-        markFollowEnded(
-          hasConclusionContent(currentChat.conclusion)
-            || currentChat.multiAgent?.tasks?.length
-            ? "SUCCESS"
-            : undefined
-        );
+        markFollowEnded();
       } finally {
         idleResyncRequestIdsRef.current.delete(requestId);
       }
@@ -1843,7 +1427,13 @@ export function useConversationStream(
         return;
       }
       if (packageType === "background_task_settled") {
-        patchBackgroundTaskSettlement(conversationId, data);
+        const parentRequestId = String(
+          (data.resultMap as Record<string, unknown> | undefined)?.parentRequestId
+          || ""
+        );
+        if (parentRequestId) {
+          notifyTurnSettled(parentRequestId);
+        }
         return;
       }
       if (packageType === "run_wake") {
@@ -1896,23 +1486,6 @@ export function useConversationStream(
       }
 
       if (packageType === "heartbeat") {
-        if (streamStillActive && currentChat.loading) {
-          const presence = resolveRunPresence({
-            loading: true,
-            chat: currentChat,
-            isClusterMode: isClusterMode,
-            plan: currentChat.plan || currentChat.multiAgent?.plan,
-          });
-          // 重试等待期间心跳不要冲掉「正在重试」提示
-          if (presence.hint && !llmRetryTipActive && currentChat.tip !== presence.hint) {
-            currentChat = {
-              ...currentChat,
-              tip: presence.hint,
-            };
-            pendingConversation = draftController.replaceLastItem({ ...currentChat });
-            scheduleNonChatFlush(false);
-          }
-        }
         return;
       }
 
@@ -1962,27 +1535,9 @@ export function useConversationStream(
         }
         return;
       }
-      const isPlanThoughtEvent = eventData.messageType === "plan_thought";
-      const isPlanThoughtFinal = Boolean(eventData.resultMap?.isFinal || finished);
       currentChat = applyStreamEventData(eventData, currentChat);
-      llmRetryTipActive = isLlmRetryEvent(eventData);
-      // 子 Agent result 带 parentToolUseId，只挂工作区，不能覆盖主对话终答。
-      // 根 result 收口：有流式段只并元数据不覆盖正文（ZCode 行模型），无流式段才建结论。
-      // 有后台任务时后端会推迟 finished；这里仍收口主对话 loading，SSE 继续接收结算事件。
       const isRootResult =
-        eventData.resultMap?.messageType === "result" &&
-        canBecomeConclusion(
-          normalizeAgentUiEvent({ eventData }),
-          { frame: { ...data, reqId: eventData.resultMap?.requestId || "" } as unknown as ConversationReplayFrame }
-        );
-      if (isRootResult) {
-        if (!settleRootResultConclusion(currentChat, eventData)) {
-          const conclusion = buildContentConclusion(eventData);
-          if (conclusion) {
-            currentChat.conclusion = conclusion;
-          }
-        }
-      }
+        eventData.resultMap?.messageType === "result";
       if (
         planRootResultLoading({
           isRootResult,
@@ -1996,16 +1551,6 @@ export function useConversationStream(
           setLoading(false);
         }
       }
-      if (streamStillActive && shouldRefreshWorkspaceTask(eventData)) {
-        scheduleWorkspaceStreamTask(currentChat, finished);
-      }
-      if (streamStillActive && isClusterMode && isPlanThoughtEvent) {
-        const latestThought = currentChat.thought || currentChat.multiAgent.plan_thought || "";
-        scheduleStreamingThought(currentChat.requestId, latestThought, isPlanThoughtFinal);
-      }
-      if (!isPlanThoughtEvent) {
-        taskDataDirty = true;
-      }
       if (finished) {
         clearActiveRun(requestId);
         followReconnectContextsRef.current.delete(requestId);
@@ -2013,7 +1558,7 @@ export function useConversationStream(
         clearFollowReconnectTimer(requestId);
         unbindLiveStream(conversationId, abortController);
         notifyTurnSettled(requestId);
-        if (isHitlYieldEvent(eventData) || hasPendingAskUserQuestion(currentChat)) {
+        if (isHitlYieldEvent(eventData)) {
           currentChat = applyWaitingUserInputState(currentChat);
         } else {
           currentChat.loading = false;
@@ -2026,34 +1571,17 @@ export function useConversationStream(
         if (streamStillActive) {
           setLoading(false);
         }
-        if (streamStillActive && isClusterMode) {
-          const finalThought = currentChat.thought || currentChat.multiAgent.plan_thought || "";
-          scheduleStreamingThought(currentChat.requestId, finalThought, true);
-        }
       } else if (isLlmRetryEvent(eventData)) {
-        // combineData 已写入重试 tip，此处保持原样，勿被 presence 覆盖
-      } else if (isHitlYieldEvent(eventData) || hasPendingAskUserQuestion(currentChat)) {
+        // 重试提示由控制帧维护，保持原样。
+      } else if (isHitlYieldEvent(eventData)) {
         currentChat = {
           ...currentChat,
           tip: WAITING_USER_HELP_HINT,
         };
-      } else {
-        const presence = resolveRunPresence({
-          loading: true,
-          chat: currentChat,
-          isClusterMode: isClusterMode,
-          plan: currentChat.plan || currentChat.multiAgent?.plan,
-        });
-        currentChat = {
-          ...currentChat,
-          tip: presence.hint,
-        };
       }
       draftController.replaceLastItem({ ...currentChat });
-      if (!isPlanThoughtEvent || isPlanThoughtFinal) {
-        pendingConversation = draftController.getSnapshot();
-        scheduleNonChatFlush(shouldForceTimelineFlush(eventData, finished));
-      }
+      pendingConversation = draftController.getSnapshot();
+      scheduleNonChatFlush(finished);
     };
 
     querySSE(
@@ -2397,12 +1925,6 @@ export function useConversationStream(
     detail: AskUserResumeEventDetail | PlanApprovalResumeEventDetail | DesktopControlResumeEventDetail,
     options: {
       submit: (resumeRequestId: string) => Promise<unknown>;
-      markDecided: (
-        chat: CHAT.ChatItem,
-        questionId?: string,
-        answers?: Record<string, string>,
-        approved?: boolean
-      ) => CHAT.ChatItem;
       errorLabel: string;
     }
   ) => {
@@ -2440,12 +1962,7 @@ export function useConversationStream(
     setLoading(true);
     onPrepareStreamingWorkspace?.();
 
-    // 续跑开始即把 HITL 卡片标为已决，避免仍被当成 WAITING_INPUT
-    const questionId = "questionId" in detail ? detail.questionId : undefined;
-    const approvalId = "approvalId" in detail ? detail.approvalId : undefined;
-    const answers = "answers" in detail ? detail.answers : undefined;
-    const approved = "approved" in detail ? detail.approved : undefined;
-    let currentChat: CHAT.ChatItem = options.markDecided({
+    let currentChat: CHAT.ChatItem = {
       ...seedChat,
       requestId: resumeRequestId,
       loading: true,
@@ -2454,7 +1971,7 @@ export function useConversationStream(
         ...(seedChat.metrics || {}),
         status: "RUNNING",
       },
-    }, questionId || approvalId, answers, approved);
+    };
 
     const draftController = createConversationDraftController<CHAT.ChatItem>(
       conversationId,
@@ -2462,7 +1979,6 @@ export function useConversationStream(
         ...baseConversation,
         sessionId,
       },
-      "chatList",
       commitConversation,
       () => conversationSnapshotsRef.current.get(conversationId)
     );
@@ -2578,20 +2094,6 @@ export function useConversationStream(
         setLoading(false);
       }
       commitResumeReplay(history, currentChat);
-      if (streamStillActive) {
-        const taskData = handleTaskData(
-          currentChat,
-          baseConversation.collaborationMode === "cluster",
-          currentChat.multiAgent
-        );
-        setTaskList(taskData.taskList);
-        setPlan(taskData.plan);
-        setShowAction(
-          resolveActionPanelVisibility({ taskList: taskData.taskList })
-        );
-        const latestTask = getLatestRenderableTask(taskData.currentChat);
-        setWorkspaceStreamTask(latestTask ? cloneWorkspaceTask(latestTask) : undefined);
-      }
     };
 
     let resumeReplayInFlight = false;
@@ -2607,24 +2109,16 @@ export function useConversationStream(
       resumeReplayInFlight = true;
       idleResyncRequestIdsRef.current.add(resumeRequestId);
       try {
-        const { replay, history, chat: hydrated, status } =
-          await resyncAfterFollowIdle(
-            conversationId,
-            resumeRequestId,
-            draftController.getSnapshot
-          );
+        const replay = await requestRunReplay(resumeRequestId);
+        const status = String(replay.status || "").toUpperCase();
         if (resumeSettled) {
-          return;
-        }
-        if (!hydrated) {
-          parkResumeStream();
           return;
         }
 
         if (status === "WAITING_INPUT") {
           settleResumeReplay(
-            history,
-            applyWaitingUserInputState(hydrated),
+            draftController.getSnapshot(),
+            currentChat,
             "WAITING_INPUT",
             WAITING_USER_HELP_HINT
           );
@@ -2639,7 +2133,12 @@ export function useConversationStream(
         ) {
           const failureTip =
             replay.errorMsg || TERMINAL_FAILURE_TIPS[status] || "";
-          settleResumeReplay(history, hydrated, status, failureTip);
+          settleResumeReplay(
+            draftController.getSnapshot(),
+            currentChat,
+            status as CHAT.RunStatus,
+            failureTip
+          );
           return;
         }
 
@@ -2683,7 +2182,13 @@ export function useConversationStream(
       }
       followReconnectAttemptsRef.current.set(resumeRequestId, 0);
       if (packageType === "background_task_settled") {
-        patchBackgroundTaskSettlement(conversationId, data);
+        const parentRequestId = String(
+          (data.resultMap as Record<string, unknown> | undefined)?.parentRequestId
+          || ""
+        );
+        if (parentRequestId) {
+          notifyTurnSettled(parentRequestId);
+        }
         return;
       }
       if (packageType === "run_wake") {
@@ -2709,21 +2214,6 @@ export function useConversationStream(
       }
 
       if (packageType === "heartbeat") {
-        if (currentChat.loading && isActiveStream()) {
-          const presence = resolveRunPresence({
-            loading: true,
-            chat: currentChat,
-            isClusterMode: baseConversation.collaborationMode === "cluster",
-            plan: currentChat.plan || currentChat.multiAgent?.plan,
-          });
-          if (presence.hint && currentChat.tip !== presence.hint) {
-            currentChat = {
-              ...currentChat,
-              tip: presence.hint,
-            };
-            draftController.commit(draftController.replaceLastItem({ ...currentChat }));
-          }
-        }
         return;
       }
 
@@ -2752,22 +2242,8 @@ export function useConversationStream(
       const eventData = normalizeEventData(resultMap?.eventData);
       if (eventData) {
         currentChat = applyStreamEventData(eventData, currentChat);
-        // 与 sendMessage / followActiveRun 对齐：根 result 一到就收口主对话 loading。
-        // 后台 run_in_background 子 Agent 未完成时后端会推迟 finished
-        // （defer projection complete: background tasks still running），
-        // 但终答已产出，UI 不能一直停在「工作中 X 秒」+ 转圈。
         const isRootResult =
-          eventData.resultMap?.messageType === "result" &&
-          canBecomeConclusion(
-            normalizeAgentUiEvent({ eventData }),
-            { frame: { ...data, reqId: eventData.resultMap?.requestId || "" } as unknown as ConversationReplayFrame }
-          );
-        if (isRootResult) {
-          const conclusion = buildContentConclusion(eventData);
-          if (conclusion) {
-            currentChat.conclusion = conclusion;
-          }
-        }
+          eventData.resultMap?.messageType === "result";
         const rootResultLoadingPlan = planRootResultLoading({
           isRootResult,
           finished: Boolean(finished),
@@ -2783,21 +2259,6 @@ export function useConversationStream(
           if (isActiveStream()) {
             setLoading(false);
           }
-        }
-        if (isActiveStream() && shouldRefreshWorkspaceTask(eventData)) {
-          scheduleWorkspaceStreamTask(currentChat, Boolean(finished));
-        }
-        if (!finished && !resumeSettled && rootResultLoadingPlan === "keep") {
-          const presence = resolveRunPresence({
-            loading: true,
-            chat: currentChat,
-            isClusterMode: baseConversation.collaborationMode === "cluster",
-            plan: currentChat.plan || currentChat.multiAgent?.plan,
-          });
-          currentChat = {
-            ...currentChat,
-            tip: presence.hint,
-          };
         }
       }
 
@@ -2821,15 +2282,31 @@ export function useConversationStream(
         }
       }
 
-      const taskData = handleTaskData(
-        currentChat,
-        baseConversation.collaborationMode === "cluster",
-        currentChat.multiAgent
-      );
-      if (isActiveStream()) {
-        setTaskList(taskData.taskList);
-      }
       draftController.commit(draftController.replaceLastItem({ ...currentChat }));
+    };
+
+    /**
+     * resume 的 ACK 可能丢失。resumeRequestId 本身就是账本身份：
+     * 先按它确认服务端是否已经开了这一轮，再决定「继续观察」还是「恢复待决卡片」。
+     * 0005（RUN_PENDING）是 run 行尚未创建的合法中间态，短窗口内重试。
+     */
+    const confirmResumeRunPersisted = async () => {
+      for (let attempt = 0; attempt < 4; attempt += 1) {
+        try {
+          await requestRunReplay(resumeRequestId);
+          return true;
+        } catch (error) {
+          if ((error as { code?: string } | null)?.code !== "0005") {
+            return false;
+          }
+        }
+        if (attempt < 3) {
+          await new Promise((resolve) =>
+            window.setTimeout(resolve, 350 * (attempt + 1))
+          );
+        }
+      }
+      return false;
     };
 
     void (async () => {
@@ -2839,23 +2316,29 @@ export function useConversationStream(
         const concurrent =
           error instanceof AgentQuerySubmitError && error.concurrent;
         const messageText = error instanceof Error ? error.message : CONCURRENT_RUN_HINT;
-        if (concurrent) {
-          toast.warning(messageText || CONCURRENT_RUN_HINT);
+        const ambiguous =
+          !(error instanceof AgentQuerySubmitError) ||
+          isAmbiguousSubmitStatus(error.status);
+        if (ambiguous && (await confirmResumeRunPersisted())) {
+          // 服务端已接受，只是 ACK 丢了：按成功路径继续订阅，不把卡片恢复成待决。
+        } else {
+          const streamStillActive = isActiveStream();
+          clearActiveRun(resumeRequestId);
+          followReconnectContextsRef.current.delete(resumeRequestId);
+          clearFollowReconnectTimer(resumeRequestId);
+          unbindLiveStream(conversationId, abortController);
+          if (streamStillActive) {
+            setLoading(false);
+          }
+          // 提交确实失败：把源 run 的待决卡片还回去，用户才能重试。
+          draftController.commit(
+            draftController.replaceLastItem(applyWaitingUserInputState(seedChat))
+          );
+          toast.warning(
+            concurrent ? CONCURRENT_RUN_HINT : messageText || "请求未能建立，请稍后重试"
+          );
+          return;
         }
-        const streamStillActive = isActiveStream();
-        clearActiveRun(resumeRequestId);
-        followReconnectContextsRef.current.delete(resumeRequestId);
-        clearFollowReconnectTimer(resumeRequestId);
-        unbindLiveStream(conversationId, abortController);
-        currentChat = applyGuardError(
-          currentChat,
-          concurrent ? CONCURRENT_RUN_HINT : messageText || "请求未能建立，请稍后重试"
-        );
-        if (streamStillActive) {
-          setLoading(false);
-        }
-        draftController.commit(draftController.replaceLastItem({ ...currentChat }));
-        return;
       }
       if (abortController.signal.aborted) {
         return;
@@ -2920,7 +2403,6 @@ export function useConversationStream(
   const resumeAskUserRun = useMemoizedFn((detail: AskUserResumeEventDetail) => {
     resumeHitlRun(detail, {
       submit: submitAskUserResume,
-      markDecided: markAskUserQuestionsAnswered,
       errorLabel: "ask-user",
     });
   });
@@ -2928,7 +2410,6 @@ export function useConversationStream(
   const resumePlanApprovalRun = useMemoizedFn((detail: PlanApprovalResumeEventDetail) => {
     resumeHitlRun(detail, {
       submit: submitPlanApprovalResume,
-      markDecided: markPlanApprovalsDecided,
       errorLabel: "plan-approval",
     });
   });
@@ -2936,7 +2417,6 @@ export function useConversationStream(
   const resumeDesktopControlRun = useMemoizedFn((detail: DesktopControlResumeEventDetail) => {
     resumeHitlRun(detail, {
       submit: submitDesktopControlResume,
-      markDecided: (chat) => markDesktopControlCompleted(chat, detail.controlId),
       errorLabel: "desktop-control",
     });
   });
@@ -3157,11 +2637,7 @@ export function useConversationStream(
     if (isClusterMode) {
       currentChat = {
         ...currentChat,
-        tip: resolveRunPresence({
-          loading: true,
-          chat: currentChat,
-          isClusterMode: isClusterMode,
-        }).hint,
+        tip: "正在制定计划…",
       };
     }
 
@@ -3173,13 +2649,6 @@ export function useConversationStream(
       isClusterMode,
       seedChat: { ...currentChat },
     });
-
-    if (isClusterMode) {
-      setStreamingThoughtMap((previous) => ({
-        ...previous,
-        [requestId]: "",
-      }));
-    }
 
     const initialConversation = createDraftConversation(baseConversation, {
       chatTitle: message || "",
@@ -3196,7 +2665,6 @@ export function useConversationStream(
     const draftController = createConversationDraftController<CHAT.ChatItem>(
       conversationId,
       initialConversation,
-      "chatList",
       commitConversation,
       () => conversationSnapshotsRef.current.get(conversationId)
     );
@@ -3205,21 +2673,12 @@ export function useConversationStream(
     setLoading(true);
     onPrepareStreamingWorkspace?.();
 
-    /**
-     * 流式任务会先把原始事件累积在 multiAgent.tasks，再由 handleTaskData 派生出左侧时间线需要的 chat.tasks。
-     * 这里在节流刷新任务视图时，把派生后的 chat 一并回写到会话快照，避免左侧对话区一直停留在旧数据。
-     */
-    const syncDerivedConversationSnapshot = (nextChat: CHAT.ChatItem) => {
-      pendingConversation = draftController.replaceLastItem({ ...nextChat });
-    };
-
     const params = buildAgentStreamRequest({
       sessionId: baseConversation.sessionId,
       requestId,
       message,
       collaborationMode: isClusterMode ? "cluster" : "normal",
       agentKey: effectiveAgentKey,
-      outputStyle: inputInfo.outputStyle === "dataAgent" ? "dataAgent" : undefined,
       files: inputInfo.files,
       model: inputInfo.model,
       thinking: inputInfo.thinking,
@@ -3227,55 +2686,20 @@ export function useConversationStream(
       forcePlanMode: inputInfo.forcePlanMode,
     });
     let pendingConversation: CHAT.ConversationHistory | null = null;
-    let pendingTaskData: ReturnType<typeof handleTaskData> | null = null;
-    let taskDataDirty = false;
     /** 上一条事件是否为 llm_retry；心跳据此保留重试提示，避免依赖文案匹配。 */
-    let llmRetryTipActive = false;
-    // 原始事件先写入 currentChat.multiAgent，再由 handleTaskData 派生工作区/时间线；两类状态不能混为一谈。
     let pendingFlushFrame: number | null = null;
     let lastConversationFlushAt = 0;
-    let lastTaskFlushAt = 0;
     const CONVERSATION_FLUSH_INTERVAL = 16;
-    /** 工作区 taskList 可略节流；时间线 chat.tasks 必须随事件即时派生 */
-    const TASK_FLUSH_INTERVAL = 96;
 
     const flushNonChatUpdates = (force = false) => {
-      if (!pendingConversation && !pendingTaskData && !taskDataDirty) {
+      if (!pendingConversation) {
         return;
       }
 
       const now = performance.now();
-      // 会话快照与任务面板使用不同刷新频率：前者保持响应，后者避免每个 SSE chunk 都触发重渲染。
-      // 只要有新事件就重建 chat.tasks，避免 multiAgent 已更新但时间线仍停在旧快照
-      if (taskDataDirty) {
-        const derived = handleTaskData(
-          currentChat,
-          isClusterMode,
-          currentChat.multiAgent
-        );
-        syncDerivedConversationSnapshot(derived.currentChat);
-        taskDataDirty = false;
-        if (force || now - lastTaskFlushAt >= TASK_FLUSH_INTERVAL) {
-          pendingTaskData = derived;
-        }
-      }
-
       const shouldFlushConversation =
         !!pendingConversation &&
         (force || now - lastConversationFlushAt >= CONVERSATION_FLUSH_INTERVAL);
-      const shouldFlushTask =
-        !!pendingTaskData && (force || now - lastTaskFlushAt >= TASK_FLUSH_INTERVAL);
-      const streamStillActive = isActiveStream();
-
-      if (shouldFlushTask && pendingTaskData) {
-        if (streamStillActive) {
-          setTaskList(pendingTaskData.taskList);
-          setPlan(pendingTaskData.plan);
-          setShowAction(resolveActionPanelVisibility({ taskList: pendingTaskData.taskList }));
-        }
-        pendingTaskData = null;
-        lastTaskFlushAt = now;
-      }
 
       if (shouldFlushConversation && pendingConversation) {
         commitConversation(conversationId, pendingConversation);
@@ -3301,7 +2725,7 @@ export function useConversationStream(
       pendingFlushFrame = requestAnimationFrame(() => {
         pendingFlushFrame = null;
         flushNonChatUpdates(false);
-        if (pendingConversation || pendingTaskData || taskDataDirty) {
+        if (pendingConversation) {
           scheduleNonChatFlush(false);
         }
       });
@@ -3337,7 +2761,13 @@ export function useConversationStream(
       // 收到任意有效帧说明主观察流正常，后续断开不应沿用旧的退避次数。
       followReconnectAttemptsRef.current.set(requestId, 0);
       if (packageType === "background_task_settled") {
-        patchBackgroundTaskSettlement(conversationId, data);
+        const parentRequestId = String(
+          (data.resultMap as Record<string, unknown> | undefined)?.parentRequestId
+          || ""
+        );
+        if (parentRequestId) {
+          notifyTurnSettled(parentRequestId);
+        }
         return;
       }
       if (packageType === "run_wake") {
@@ -3365,14 +2795,6 @@ export function useConversationStream(
         }
 
         currentChat = applyGuardError(currentChat, errorText);
-        const taskData = handleTaskData(
-          currentChat,
-          isClusterMode,
-          currentChat.multiAgent
-        );
-        if (streamStillActive) {
-          setTaskList(taskData.taskList);
-        }
         draftController.commit(
           draftController.replaceLastItem({ ...currentChat })
         );
@@ -3385,11 +2807,6 @@ export function useConversationStream(
         if (streamStillActive) {
           onTokenUseUp?.();
         }
-        const taskData = handleTaskData(
-          currentChat,
-          isClusterMode,
-          currentChat.multiAgent
-        );
         currentChat = {
           ...currentChat,
           loading: false,
@@ -3400,7 +2817,6 @@ export function useConversationStream(
         };
         if (streamStillActive) {
           setLoading(false);
-          setTaskList(taskData.taskList);
         }
         draftController.commit(
           draftController.replaceLastItem({ ...currentChat })
@@ -3409,23 +2825,6 @@ export function useConversationStream(
       }
 
       if (packageType === "heartbeat") {
-        if (streamStillActive && currentChat.loading) {
-          const presence = resolveRunPresence({
-            loading: true,
-            chat: currentChat,
-            isClusterMode: isClusterMode,
-            plan: currentChat.plan || currentChat.multiAgent?.plan,
-          });
-          // 重试等待期间心跳不要冲掉「正在重试」提示
-          if (presence.hint && !llmRetryTipActive && currentChat.tip !== presence.hint) {
-            currentChat = {
-              ...currentChat,
-              tip: presence.hint,
-            };
-            pendingConversation = draftController.replaceLastItem({ ...currentChat });
-            scheduleNonChatFlush(false);
-          }
-        }
         return;
       }
 
@@ -3461,29 +2860,9 @@ export function useConversationStream(
         return;
       }
 
-      const isPlanThoughtEvent = eventData.messageType === "plan_thought";
-      const isPlanThoughtFinal = Boolean(eventData.resultMap?.isFinal || finished);
-      // combineData 只负责把事件合并进原始会话，后续再根据事件类型触发工作区同步和最终结论覆盖。
       currentChat = applyStreamEventData(eventData, currentChat);
-      llmRetryTipActive = isLlmRetryEvent(eventData);
-      // 根 result 收口：结论区已有流式正文时只并元数据、不覆盖正文（ZCode 行模型）；
-      // 没有流式段才用 result 建结论。$$$ 点名由 ConclusionSection 剥离并映射会话文件。
-      // 子 Agent result 带 parentToolUseId，只挂工作区，不能覆盖主对话终答。
-      // 有后台任务时后端会推迟 finished；这里仍收口主对话 loading，SSE 继续接收结算事件。
       const isRootResult =
-        eventData.resultMap?.messageType === "result" &&
-        canBecomeConclusion(
-          normalizeAgentUiEvent({ eventData }),
-          { frame: { ...data, reqId: eventData.resultMap?.requestId || "" } as unknown as ConversationReplayFrame }
-        );
-      if (isRootResult) {
-        if (!settleRootResultConclusion(currentChat, eventData)) {
-          const conclusion = buildContentConclusion(eventData);
-          if (conclusion) {
-            currentChat.conclusion = conclusion;
-          }
-        }
-      }
+        eventData.resultMap?.messageType === "result";
       const rootResultLoadingPlan = planRootResultLoading({
         isRootResult,
         finished: Boolean(finished),
@@ -3500,16 +2879,6 @@ export function useConversationStream(
           setLoading(false);
         }
       }
-      if (streamStillActive && shouldRefreshWorkspaceTask(eventData)) {
-        scheduleWorkspaceStreamTask(currentChat, finished);
-      }
-      if (streamStillActive && isClusterMode && isPlanThoughtEvent) {
-        const latestThought = currentChat.thought || currentChat.multiAgent.plan_thought || "";
-        scheduleStreamingThought(currentChat.requestId, latestThought, isPlanThoughtFinal);
-      }
-      if (!isPlanThoughtEvent) {
-        taskDataDirty = true;
-      }
       if (finished) {
         clearActiveRun(requestId);
         followReconnectContextsRef.current.delete(requestId);
@@ -3517,8 +2886,7 @@ export function useConversationStream(
         clearFollowReconnectTimer(requestId);
         unbindLiveStream(conversationId, abortController);
         notifyTurnSettled(requestId);
-        // plan_approval / ask_user_question 让步后的 finished 必须进 WAITING_INPUT，不能标 SUCCESS
-        if (isHitlYieldEvent(eventData) || hasPendingAskUserQuestion(currentChat)) {
+        if (isHitlYieldEvent(eventData)) {
           currentChat = applyWaitingUserInputState(currentChat);
         } else {
           currentChat.loading = false;
@@ -3531,12 +2899,7 @@ export function useConversationStream(
         if (streamStillActive) {
           setLoading(false);
         }
-        if (streamStillActive && isClusterMode) {
-          const finalThought = currentChat.thought || currentChat.multiAgent.plan_thought || "";
-          scheduleStreamingThought(currentChat.requestId, finalThought, true);
-        }
       } else if (isLlmRetryEvent(eventData)) {
-        // combineData 已写入重试 tip，此处保持原样，勿被 presence 覆盖
         followReconnectContextsRef.current.set(requestId, {
           conversationId,
           sessionId: baseConversation.sessionId,
@@ -3545,7 +2908,7 @@ export function useConversationStream(
           isClusterMode,
           seedChat: { ...currentChat },
         });
-      } else if (isHitlYieldEvent(eventData) || hasPendingAskUserQuestion(currentChat)) {
+      } else if (isHitlYieldEvent(eventData)) {
         currentChat = {
           ...currentChat,
           tip: WAITING_USER_HELP_HINT,
@@ -3559,16 +2922,6 @@ export function useConversationStream(
           seedChat: { ...currentChat },
         });
       } else {
-        const presence = resolveRunPresence({
-          loading: true,
-          chat: currentChat,
-          isClusterMode: isClusterMode,
-          plan: currentChat.plan || currentChat.multiAgent?.plan,
-        });
-        currentChat = {
-          ...currentChat,
-          tip: presence.hint,
-        };
         followReconnectContextsRef.current.set(requestId, {
           conversationId,
           sessionId: baseConversation.sessionId,
@@ -3580,11 +2933,8 @@ export function useConversationStream(
       }
 
       draftController.replaceLastItem({ ...currentChat });
-      if (!isPlanThoughtEvent || isPlanThoughtFinal) {
-        pendingConversation = draftController.getSnapshot();
-        // 过程文 / 工具占位 / 工具结果：强制刷新，避免等工具跑完才整块冒泡
-        scheduleNonChatFlush(shouldForceTimelineFlush(eventData, finished));
-      }
+      pendingConversation = draftController.getSnapshot();
+      scheduleNonChatFlush(finished);
     };
 
     const shouldKeepObserving = () => {
@@ -3785,6 +3135,22 @@ export function useConversationStream(
           });
           return;
         }
+        // ACK 丢失（网络错误 / 5xx）：复用同一个 requestId 有界重发。
+        // 服务端按账本幂等，已接受的重发只会拿到 accepted，不会产生第二轮 run。
+        if (
+          shouldRetryUnconfirmedSubmit({
+            status: submitError?.status,
+            mode: submitError?.mode,
+            retryCount: ingressRetry?.count ?? 0,
+          })
+        ) {
+          rollbackBeforeStreamOpened();
+          sendMessage(inputInfo, injectRetryDepth + 1, {
+            requestId,
+            count: (ingressRetry?.count ?? 0) + 1,
+          });
+          return;
+        }
         const concurrent = submitError?.concurrent === true;
         const messageText = error instanceof Error ? error.message : CONCURRENT_RUN_HINT;
         const activeRequestId = submitError?.activeRequestId ?? null;
@@ -3930,6 +3296,26 @@ export function useConversationStream(
         });
       }
     };
+    /**
+     * 停止请求一旦被接受，先按“已停止”收掉本地的 busy 态。
+     * 账本回放随后会校正真正终态；不能因为行投影/回放失败，把停止按钮永久留在界面上。
+     */
+    const markStopAccepted = () => {
+      const snapshot =
+        conversationSnapshotsRef.current.get(activeConversation.id) ||
+        conversationRef.current;
+      const chatList = applyStopAcceptedToChatList(
+        snapshot.chatList || [],
+        requestId
+      );
+      if (chatList) {
+        commitConversation(activeConversation.id, {
+          ...snapshot,
+          chatList,
+        });
+      }
+      setLoading(false);
+    };
     markStopTip("正在停止…");
     try {
       const { agentRunApi } = await import("@/services/agentRun");
@@ -3943,6 +3329,8 @@ export function useConversationStream(
       followActiveRun(requestId);
       return;
     }
+
+    markStopAccepted();
 
     // 停止请求已被后端接受：直接用账本终态水合，不能等流传输层再猜一次。
     // 后端 stop 同步完成整棵树结算；回放里同时带有根状态、Agent tool_result
@@ -3959,21 +3347,10 @@ export function useConversationStream(
     }
   });
 
-  const workspaceCaption = useMemo(() => {
-    return resolveWorkspaceCaption(workspaceStreamTask, loading);
-  }, [loading, workspaceStreamTask]);
-
   return {
-    taskList,
-    workspaceStreamTask,
-    workspaceCaption,
     activeRunState,
     setActiveRunState,
-    plan,
-    showAction,
-    changeActionStatus,
     loading,
-    streamingThoughtMap,
     sendMessage,
     stopActiveRun,
     injectActiveRun,

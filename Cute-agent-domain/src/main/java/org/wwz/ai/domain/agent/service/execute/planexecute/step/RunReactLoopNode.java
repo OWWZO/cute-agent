@@ -68,6 +68,12 @@ public class RunReactLoopNode extends AbstractExecuteSupport {
                 closeLlmThinkFailure(planner, agentContext);
                 return applyFailureTerminal(requestParameter, dynamicContext);
             }
+            if (agentContext.isRunCancelled()) {
+                // 取消不是“没生成终答”。直接进入停止收口，避免 resolver
+                // 返回“任务已执行完成”的成功兜底文案。
+                dynamicContext.setFinalAnswer("");
+                return router(requestParameter, dynamicContext);
+            }
             String finalAnswer = ReactFinalAnswerResolver.resolve(planner, runResult);
             dynamicContext.setFinalAnswer(finalAnswer);
             return router(requestParameter, dynamicContext);

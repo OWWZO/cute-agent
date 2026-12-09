@@ -292,11 +292,18 @@ export function buildToolPreviewSource(
 
   // 3b. 点文件名 chip → 整文件（不是 diff）。
   if (intent === "file" && path) {
+    // write 的正文就在入参里：产物索引晚一拍时先用它兜底，
+    // 用户点刚写完的文件不应该看到「不在会话产物中」。
+    const writtenContent =
+      normalizeToolName(name) === "write"
+        ? extractWriteContent(arg)
+        : undefined;
     return {
       source: buildFileCodeViewerSource(path),
       path,
       output,
       status,
+      fallbackContent: writtenContent,
     };
   }
 

@@ -97,4 +97,50 @@ describe("resolveTaskToolStatus", () => {
       )
     ).toBe("ok");
   });
+
+  it("subagent_end 后迟到的 running 不能把完成卡改回运行态", () => {
+    expect(
+      resolveTaskToolStatus(
+        tool({
+          messageType: "tool_result",
+          resultMap: {
+            toolName: "Agent",
+            toolCallId: "agent-completed",
+            status: "running",
+            subAgentPhase: "completed",
+            isFinal: true,
+          },
+          toolResult: {
+            toolName: "Agent",
+            toolResult: "status=running\nagentType=Explore\n",
+          },
+        })
+      )
+    ).toBe("ok");
+  });
+
+  it("后台派发回执仍是 running 时不能因工具 isFinal 提前收口", () => {
+    expect(
+      resolveTaskToolStatus(
+        tool({
+          messageType: "tool_result",
+          resultMap: {
+            toolName: "Agent",
+            toolCallId: "agent-background",
+            status: "success",
+            isFinal: true,
+            input: {
+              run_in_background: true,
+              description: "后台任务",
+              prompt: "继续执行",
+            },
+          },
+          toolResult: {
+            toolName: "Agent",
+            toolResult: "status=running\nagentType=Explore\n",
+          },
+        })
+      )
+    ).toBe("running");
+  });
 });

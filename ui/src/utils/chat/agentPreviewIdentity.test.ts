@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 
 import type { WorkspaceAgentTab } from "@/components/ActionView/workspaceFiles";
-import { resolveAgentPreviewIdentity } from "./agentPreviewIdentity";
+import {
+  resolveAgentPreviewFallbackSessionId,
+  resolveAgentPreviewIdentity,
+} from "./agentPreviewIdentity";
 import { buildAgentPreviewIdentity } from "./agentPreviewIdentity";
 
 function createTab(
@@ -126,6 +129,39 @@ describe("resolveAgentPreviewIdentity", () => {
     });
 
     expect(identity.childSessionId).toBe("fallback-session");
+  });
+
+  it("身份来自子会话 fallback 卡时，来源会话也必须跟着子会话走", () => {
+    const identity = resolveAgentPreviewIdentity({
+      tab: createTab({
+        fallbackTool: agentCard("child-session", "child-request"),
+        fallbackChat: {
+          sessionId: "child-host-session",
+          requestId: "child-host-request",
+        } as CHAT.ChatItem,
+      }),
+      resolvedChat: {
+        sessionId: "main-session",
+        requestId: "main-request",
+      } as CHAT.ChatItem,
+    });
+
+    expect(identity).toEqual({
+      childSessionId: "child-session",
+      childRequestId: "child-request",
+      toolCallId: "call-1",
+      sourceSessionId: "child-host-session",
+      sourceRequestId: "child-host-request",
+    });
+  });
+
+  it("从子会话预览继续打开孙 Agent 时使用子会话作为 fallback 宿主", () => {
+    expect(
+      resolveAgentPreviewFallbackSessionId("main-session", "child-session")
+    ).toBe("child-session");
+    expect(
+      resolveAgentPreviewFallbackSessionId("main-session", "")
+    ).toBe("main-session");
   });
 
   it("最后从当前会话中同 toolCallId 的卡恢复", () => {

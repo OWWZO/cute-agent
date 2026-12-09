@@ -96,6 +96,19 @@ public class ReplayProjectorFinalAnswerTest {
     }
 
     @Test
+    public void stoppedRunWithoutLedgerSummaryStillProducesReadableResult() {
+        List<ProjectedReplayEvent> events = projector.projectHistory(ReplayFactBundle.builder()
+                .run(run(null, ExecutionLedgerConstants.STATUS_STOPPED))
+                .llmInvocations(List.of())
+                .build());
+
+        List<ProjectedReplayEvent> results = events.stream().filter(this::isResult).toList();
+        assertEquals(1, results.size());
+        assertEquals(ExecutionLedgerConstants.STOPPED_USER_FACING_SUMMARY,
+                results.get(0).getResultMap().get("result"));
+    }
+
+    @Test
     public void webFetchInternalExtractMustNotBecomeVisibleAssistantText() {
         LlmInvocationView internalExtract = llm(
                 ExecutionLedgerConstants.ENTRY_AGENT_REACT,

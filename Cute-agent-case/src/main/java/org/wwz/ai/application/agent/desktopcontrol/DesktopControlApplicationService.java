@@ -3,6 +3,7 @@ package org.wwz.ai.application.agent.desktopcontrol;
 import lombok.RequiredArgsConstructor;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Service;
+import org.wwz.ai.application.agent.conversation.SessionProjectionService;
 import org.wwz.ai.domain.agent.adapter.port.RemoteHttpPort;
 import org.wwz.ai.domain.agent.cute.config.CuteConfig;
 import org.wwz.ai.domain.agent.runtime.desktopcontrol.DesktopControlObservationSupport;
@@ -25,6 +26,7 @@ public class DesktopControlApplicationService {
     private final IDesktopControlRepository desktopControlRepository;
     private final RemoteHttpPort remoteHttpPort;
     private final CuteConfig cuteConfig;
+    private final SessionProjectionService sessionProjectionService;
 
     public Map<String, Object> complete(String controlId) {
         if (StringUtils.isBlank(controlId)) {
@@ -86,6 +88,10 @@ public class DesktopControlApplicationService {
         result.put("status", DesktopControlStatuses.RESUME_PENDING);
         result.put("sessionId", existing.getSessionId());
         result.put("message", "桌面操作已完成，请连接 resume SSE 继续执行");
+        sessionProjectionService.settleHitl(
+                existing.getSessionId(), controlId,
+                Map.of("hitlStatus", DesktopControlObservationSupport.toClientStatus(
+                        DesktopControlStatuses.RESUME_PENDING)));
         return result;
     }
 
@@ -103,6 +109,8 @@ public class DesktopControlApplicationService {
         boolean ok = desktopControlRepository.casCancel(controlId, userId);
         if (ok && existing != null) {
             closeQuietly(existing);
+            sessionProjectionService.settleHitl(
+                    existing.getSessionId(), controlId, Map.of("hitlStatus", "cancelled"));
         }
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("controlId", controlId);

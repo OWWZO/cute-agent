@@ -7,13 +7,16 @@ import org.wwz.ai.domain.agent.ledger.AgentExecutionRecorder;
 import org.wwz.ai.domain.agent.ledger.model.ArtifactRecordCommand;
 import org.wwz.ai.domain.agent.ledger.model.DialogueRunFinishRecord;
 import org.wwz.ai.domain.agent.ledger.model.DialogueRunStartRecord;
+import org.wwz.ai.domain.agent.ledger.model.ExecutionLedgerConstants;
 import org.wwz.ai.domain.agent.ledger.model.LlmInvocationFinishRecord;
 import org.wwz.ai.domain.agent.ledger.model.LlmInvocationStartRecord;
 import org.wwz.ai.domain.agent.ledger.model.ToolInvocationBatchStartRecord;
 import org.wwz.ai.domain.agent.ledger.model.ToolInvocationFinishRecord;
 import org.wwz.ai.domain.agent.runtime.agent.AgentContext;
 import org.wwz.ai.domain.agent.runtime.cancel.ActiveAgentRunRegistry;
+import org.wwz.ai.domain.agent.runtime.printer.Printer;
 import org.wwz.ai.domain.agent.runtime.tasklist.StreamSettlePolicy;
+import org.wwz.ai.domain.agent.service.execute.support.ReactTurnCloseSupport;
 
 import java.util.List;
 import java.util.Map;
@@ -52,6 +55,92 @@ public class AgentRunStopApplicationServiceTest {
         }
     }
 
+    @Test
+    public void alreadyNotifiedStopDoesNotSendDuplicateResult() {
+        AgentRunLaunchGate launchGate = new AgentRunLaunchGate(0);
+        try {
+            ActiveAgentRunRegistry registry = new ActiveAgentRunRegistry();
+            ActiveAgentRunRegistry.ActiveRun run = registry.begin(
+                    "req-stop-notified", "sess-stop-notified", "user-1");
+            RecordingPrinter printer = new RecordingPrinter();
+            AgentContext context = AgentContext.builder()
+                    .requestId("req-stop-notified")
+                    .sessionId("sess-stop-notified")
+                    .userId("user-1")
+                    .printer(printer)
+                    .build();
+            context.markStopNotified();
+            run.setAgentContext(context);
+
+            new AgentRunStopApplicationService(registry, launchGate)
+                    .stop("sess-stop-notified", "req-stop-notified");
+
+            Assert.assertEquals(0, printer.resultCount);
+        } finally {
+            launchGate.shutdown();
+        }
+    }
+
+    @Test
+    public void stopPersistsStoppedAnswerSoRefreshKeepsSameConclusion() {
+        AgentRunLaunchGate launchGate = new AgentRunLaunchGate(0);
+        try {
+            ActiveAgentRunRegistry registry = new ActiveAgentRunRegistry();
+            ActiveAgentRunRegistry.ActiveRun run = registry.begin(
+                    "req-stop-summary", "sess-stop-summary", "user-1");
+            CapturingRecorder recorder = new CapturingRecorder();
+            AgentContext context = AgentContext.builder()
+                    .requestId("req-stop-summary")
+                    .sessionId("sess-stop-summary")
+                    .userId("user-1")
+                    .executionRecorder(recorder)
+                    .build();
+            context.activateLedgerRun(11L, "req-stop-summary");
+            run.setAgentContext(context);
+
+            new AgentRunStopApplicationService(registry, launchGate)
+                    .stop("sess-stop-summary", "req-stop-summary");
+
+            Assert.assertNotNull("停止必须写账本终态", recorder.finishRecord);
+            Assert.assertEquals(ExecutionLedgerConstants.STATUS_STOPPED,
+                    recorder.finishRecord.getStatus().intValue());
+            Assert.assertEquals(ReactTurnCloseSupport.STOPPED_USER_FACING_ANSWER,
+                    recorder.finishRecord.getFinalSummaryText());
+            Assert.assertEquals("USER_STOP", recorder.finishRecord.getErrorCode());
+        } finally {
+            launchGate.shutdown();
+        }
+    }
+
+    private static final class RecordingPrinter implements Printer {
+        private int resultCount;
+
+        @Override
+        public void send(String messageId, String messageType, Object message,
+                         String digitalEmployee, Boolean isFinal) {
+            if ("result".equals(messageType)) {
+                resultCount++;
+            }
+        }
+
+        @Override
+        public void send(String messageId, String messageType, Object message,
+                         Map<String, Object> extraResultMap, String digitalEmployee,
+                         Boolean isFinal) {
+            if ("result".equals(messageType)) {
+                resultCount++;
+            }
+        }
+
+        @Override
+        public void close() {
+        }
+
+        @Override
+        public void updateAgentType(org.wwz.ai.domain.agent.runtime.enums.AgentType agentType) {
+        }
+    }
+
     private static final class RecordingStream implements AgentMessageStream {
         private boolean completed;
 
@@ -79,7 +168,7 @@ public class AgentRunStopApplicationServiceTest {
         }
     }
 
-    private static final class ThrowingRecorder implements AgentExecutionRecorder {
+    private static class ThrowingRecorder implements AgentExecutionRecorder {
         @Override
         public Long createRun(DialogueRunStartRecord record) {
             return null;
@@ -131,6 +220,15 @@ public class AgentRunStopApplicationServiceTest {
 
         @Override
         public void recordArtifactsOrThrow(List<ArtifactRecordCommand> records) {
+        }
+    }
+
+    private static final class CapturingRecorder extends ThrowingRecorder {
+        private DialogueRunFinishRecord finishRecord;
+
+        @Override
+        public void finishRun(DialogueRunFinishRecord record) {
+            finishRecord = record;
         }
     }
 }

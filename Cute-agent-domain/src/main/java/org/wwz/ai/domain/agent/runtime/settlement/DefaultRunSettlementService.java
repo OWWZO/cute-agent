@@ -120,11 +120,16 @@ public class DefaultRunSettlementService implements RunSettlementService {
             return;
         }
         try {
+            String summary = request.summary();
+            if (request.status() == ExecutionLedgerConstants.STATUS_STOPPED
+                    && StringUtils.isBlank(summary)) {
+                summary = ExecutionLedgerConstants.STOPPED_USER_FACING_SUMMARY;
+            }
             recorder.finishRun(DialogueRunFinishRecord.builder()
                     .runId(runId)
                     .requestId(requestId)
                     .status(request.status())
-                    .finalSummaryText(request.summary())
+                    .finalSummaryText(summary)
                     .errorCode(request.errorCode())
                     .errorMsg(StringUtils.trimToNull(request.errorMsg()))
                     .finishedAt(now)

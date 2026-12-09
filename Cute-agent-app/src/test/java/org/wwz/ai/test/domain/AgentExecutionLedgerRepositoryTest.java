@@ -4,6 +4,7 @@ import org.junit.Assert;
 import org.junit.Test;
 import org.wwz.ai.domain.agent.ledger.entity.ArtifactRecord;
 import org.wwz.ai.domain.agent.ledger.entity.DialogueRun;
+import org.wwz.ai.domain.agent.ledger.entity.DialogueSession;
 import org.wwz.ai.domain.agent.ledger.model.ArtifactRecordCommand;
 import org.wwz.ai.domain.agent.ledger.model.DialogueRunFinishRecord;
 import org.wwz.ai.domain.agent.ledger.model.DialogueRunStartRecord;
@@ -292,6 +293,68 @@ public class AgentExecutionLedgerRepositoryTest {
                 ctx.sessionDao.queryBySessionId(sessionId).getTitle());
         Assert.assertEquals("请先制定一份项目调研计划",
                 ctx.sessionDao.queryBySessionId(sessionId).getLatestQueryText());
+    }
+
+    @Test
+    public void shouldNotLetBackgroundWakeOverwriteSessionHead() {
+        ExecutionLedgerFixtureFactory.LedgerTestContext ctx = ExecutionLedgerFixtureFactory.newLedgerTestContext();
+        String sessionId = "session-background-wake-001";
+        LocalDateTime now = LocalDateTime.now();
+
+        Long userRunId = ctx.recorder.createRun(DialogueRunStartRecord.builder()
+                .runUid("req-background-wake-user")
+                .requestId("req-background-wake-user")
+                .sessionId(sessionId)
+                .entryAgent(ExecutionLedgerConstants.ENTRY_AGENT_PLAN_SOLVE)
+                .queryText("请帮我调研上海天气")
+                .startedAt(now)
+                .build());
+        ctx.recorder.finishRun(DialogueRunFinishRecord.builder()
+                .runId(userRunId)
+                .requestId("req-background-wake-user")
+                .status(ExecutionLedgerConstants.STATUS_SUCCESS)
+                .finishedAt(now.plusSeconds(1))
+                .build());
+
+        Long wakeRunId = ctx.recorder.createRun(DialogueRunStartRecord.builder()
+                .runUid("req-background-wake-auto")
+                .requestId("req-background-wake-auto")
+                .sessionId(sessionId)
+                .entryAgent(ExecutionLedgerConstants.ENTRY_AGENT_PLAN_SOLVE)
+                .triggerSource(ExecutionLedgerConstants.TRIGGER_SOURCE_BACKGROUND_TASK)
+                .queryText(ExecutionLedgerConstants.BACKGROUND_WAKE_DISPLAY_QUERY)
+                .startedAt(now.plusSeconds(2))
+                .build());
+        ctx.recorder.finishRun(DialogueRunFinishRecord.builder()
+                .runId(wakeRunId)
+                .requestId("req-background-wake-auto")
+                .status(ExecutionLedgerConstants.STATUS_SUCCESS)
+                .finishedAt(now.plusSeconds(3))
+                .build());
+
+        Assert.assertEquals("请帮我调研上海天气",
+                ctx.sessionDao.queryBySessionId(sessionId).getTitle());
+        Assert.assertEquals("请帮我调研上海天气",
+                ctx.sessionDao.queryBySessionId(sessionId).getLatestQueryText());
+
+        DialogueSession legacy = ctx.sessionDao.queryBySessionId(sessionId);
+        ctx.sessionDao.upsertSession(DialogueSessionUpsertRecord.builder()
+                .sessionId(sessionId)
+                .userId(legacy.getUserId())
+                .title(ExecutionLedgerConstants.BACKGROUND_WAKE_DISPLAY_QUERY)
+                .status(legacy.getStatus())
+                .latestRequestId(legacy.getLatestRequestId())
+                .latestQueryText(legacy.getLatestQueryText())
+                .latestSummaryText(legacy.getLatestSummaryText())
+                .runCount(legacy.getRunCount())
+                .finishedRunCount(legacy.getFinishedRunCount())
+                .failedRunCount(legacy.getFailedRunCount())
+                .startedAt(legacy.getStartedAt())
+                .lastActiveAt(legacy.getLastActiveAt())
+                .build());
+
+        Assert.assertEquals("请帮我调研上海天气",
+                ctx.queryService.querySession(sessionId).getTitle());
     }
 
     @Test

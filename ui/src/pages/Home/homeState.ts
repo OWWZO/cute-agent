@@ -14,17 +14,15 @@ export function shouldApplyConversationToView(
 }
 
 export function deriveConversationMetaFromInput(
-  info: Pick<CHAT.TInputInfo, "outputStyle" | "collaborationMode" | "agentKey">,
+  info: Pick<CHAT.TInputInfo, "collaborationMode" | "agentKey">,
   params: {
     productType: string;
   }
 ) {
-  const outputStyle = info.outputStyle || params.productType;
-  const collaborationMode =
-    outputStyle === "dataAgent" ? "normal" : info.collaborationMode;
+  const collaborationMode = info.collaborationMode;
 
   return {
-    productType: outputStyle,
+    productType: params.productType,
     collaborationMode,
     mainAgentKey:
       collaborationMode === "cluster" ? null : info.agentKey?.trim() || null,
@@ -38,7 +36,6 @@ export function shouldHydrateConversationHistory(params: {
   return Boolean(
     params.conversation.sessionId &&
       params.conversation.chatList.length === 0 &&
-      params.conversation.dataChatList.length === 0 &&
       !params.hydratedSessionIds.has(params.conversation.sessionId)
   );
 }
@@ -46,10 +43,7 @@ export function shouldHydrateConversationHistory(params: {
 export function isConversationDraftEmpty(
   conversation: CHAT.ConversationHistory
 ) {
-  return (
-    conversation.chatList.length === 0 &&
-    conversation.dataChatList.length === 0
-  );
+  return conversation.chatList.length === 0;
 }
 
 export function resolveLocalSessionSelection(
@@ -156,15 +150,7 @@ function resolveConversationStatus(conversation: CHAT.ConversationHistory) {
   if (latestChat?.metrics?.status) {
     return latestChat.metrics.status;
   }
-  const latestDataChat =
-    conversation.dataChatList[conversation.dataChatList.length - 1];
-  if (latestDataChat?.error) {
-    return "FAILED";
-  }
   if (latestChat && !latestChat.loading) {
-    return "SUCCESS";
-  }
-  if (latestDataChat && !latestDataChat.loading) {
     return "SUCCESS";
   }
   return "RUNNING";
@@ -175,9 +161,7 @@ function resolveLatestQueryText(conversation: CHAT.ConversationHistory) {
   if (latestChat?.query) {
     return latestChat.query;
   }
-  const latestDataChat =
-    conversation.dataChatList[conversation.dataChatList.length - 1];
-  return latestDataChat?.query || conversation.chatTitle || "";
+  return conversation.chatTitle || "";
 }
 
 /**
@@ -209,7 +193,7 @@ export function toRecentSessionItem(
     // 本地尚未落库的会话还没有任何子会话；不能把“未知”当成“有子会话”。
     subSessionCount: 0,
     latestQueryText: resolveLatestQueryText(conversation),
-    runCount: conversation.chatList.length + conversation.dataChatList.length,
+    runCount: conversation.chatList.length,
     finishedRunCount,
     failedRunCount,
     startedAt,
@@ -278,7 +262,7 @@ export function mergeRecentSessions(
 }
 
 function conversationRunCount(conversation: CHAT.ConversationHistory) {
-  return conversation.chatList.length + conversation.dataChatList.length;
+  return conversation.chatList.length;
 }
 
 const LOCAL_RECENT_SESSION_LIMIT = 20;
@@ -288,7 +272,7 @@ const LOCAL_RECENT_SESSION_LIMIT = 20;
  *
  * 置顶策略：
  * - 新会话 / 空草稿替换 → 置顶
- * - 新一轮 run（chatList/dataChatList 条数增加）→ 置顶
+ * - 新一轮 run（chatList 条数增加）→ 置顶
  * - 同轮流式增量 → 原地更新，避免双任务并发时侧边栏来回跳
  */
 export function mergeLocalRecentConversations(

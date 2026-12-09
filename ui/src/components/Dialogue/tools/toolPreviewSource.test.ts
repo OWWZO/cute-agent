@@ -97,6 +97,26 @@ describe("buildToolPreviewSource", () => {
     expect(view!.source.path).toBe("src/new.ts");
   });
 
+  it("write 点文件名（intent=file）→ 文件 source，并带写入正文兜底", () => {
+    const view = buildToolPreviewSource(
+      toolTask({
+        resultMap: {
+          toolName: "Write",
+          input: {
+            path: "src/new.ts",
+            content: "hello",
+          },
+        },
+      }),
+      undefined,
+      "file"
+    );
+
+    expect(view!.source.type).toBe("file");
+    expect(view!.source.path).toBe("src/new.ts");
+    expect(view!.fallbackContent).toBe("hello");
+  });
+
   it("read → file source（不是 patch），并带行号视图所需的 path", () => {
     const view = buildToolPreviewSource(
       toolTask({

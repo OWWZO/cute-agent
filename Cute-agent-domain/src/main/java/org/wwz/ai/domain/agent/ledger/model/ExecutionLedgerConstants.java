@@ -27,6 +27,9 @@ public final class ExecutionLedgerConstants {
     public static final String ERROR_CODE_MODEL_STREAM_TIMEOUT = "MODEL_STREAM_TIMEOUT";
     public static final String ERROR_CODE_PROVIDER_NO_RESPONSE = "PROVIDER_NO_RESPONSE";
 
+    /** 停止终态的规范用户可见摘要；账本、回放和投影必须共用同一句。 */
+    public static final String STOPPED_USER_FACING_SUMMARY = "已停止。你可以继续发送新消息。";
+
     public static final String CALL_KIND_ASK = "ask";
     public static final String CALL_KIND_ASK_TOOL = "askTool";
     public static final String CALL_KIND_INTERNAL_DIGITAL_EMPLOYEE = "internalDigitalEmployee";
@@ -72,6 +75,26 @@ public final class ExecutionLedgerConstants {
 
     /** run 触发来源：父 Agent 派发的子 Agent。 */
     public static final String TRIGGER_SOURCE_SUBAGENT = "subagent";
+
+    /**
+     * 由 run 触发来源派生展示语义。
+     *
+     * <p>旧数据没有 trigger_source 时保留文案兜底，避免历史唤醒轮被误判成用户轮。
+     * 实时链路与冷回放必须共用同一判据，否则刷新前后轮次类型会漂移。</p>
+     */
+    public static String resolveRunKind(String triggerSource, String queryText) {
+        String source = triggerSource == null ? "" : triggerSource.trim();
+        if (TRIGGER_SOURCE_BACKGROUND_TASK.equals(source)) {
+            return RUN_KIND_BACKGROUND_WAKE;
+        }
+        if (!source.isEmpty()) {
+            return RUN_KIND_USER;
+        }
+        String query = queryText == null ? "" : queryText.trim();
+        return BACKGROUND_WAKE_DISPLAY_QUERY.equals(query)
+                ? RUN_KIND_BACKGROUND_WAKE
+                : RUN_KIND_USER;
+    }
 
     public static final String TOOL_PROVIDER_LOCAL = "local";
     public static final String TOOL_PROVIDER_MCP = "mcp";

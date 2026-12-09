@@ -11,14 +11,10 @@ import {
 } from "react";
 import { motion } from "motion/react";
 import { SPRING_GENTLE } from "@/lib/motion";
-import querySSE from "@/utils/querySSE";
-import { buildConversationTaskData, getStableTaskIdentity } from "@/utils/chat";
+import { getStableTaskIdentity } from "@/utils/chat";
 import {
-  buildChatTurnView,
-  groupChatsIntoTurns,
+  isContinuationRequestId,
 } from "@/lib/turnGroups";
-import Dialogue from "@/components/Dialogue";
-import DataDialogue from "@/components/Dialogue/DataDialogue";
 import GeneralInput from "@/components/GeneralInput";
 import { registerOpenUiSendMessageHandler } from "@/components/openui/openUiActionBridge";
 import ActionView, {
@@ -31,7 +27,6 @@ import { readWorkspaceTabState } from "@/components/ActionView/workspaceTabState
 import { subscribeSessionRunSubmitted } from "@/events/sessionEvents";
 import { AgentDetailPanel } from "@/components/Dialogue/AgentDetailPanel";
 import { SessionTimelinePreview } from "@/components/Dialogue/SessionTimelinePreview";
-import { useSessionTimelineView } from "@/hooks/useSessionTimelineView";
 import {
   buildToolPreviewSource,
   type ToolPreviewIntent,
@@ -48,9 +43,9 @@ import type { ConversationSessionItem } from "@/services/agentConversation";
 import { resolveSubAgentDisplay } from "@/utils/chat/subagent";
 import {
   buildAgentPreviewIdentity,
+  resolveAgentPreviewFallbackSessionId,
   resolveAgentPreviewIdentity,
 } from "@/utils/chat/agentPreviewIdentity";
-import { hasRenderableSessionTrace } from "@/utils/chat/sessionTrace";
 import { resolveTaskResultMap } from "@/utils/chat/toolCalls";
 import FilePreview from "@/components/ActionView/FilePreview";
 import { resolvePreviewTitle } from "@/components/ActionView/filePreviewModel";
@@ -75,6 +70,9 @@ import {
   findLatestPendingDesktopControl,
   resolveHitlDockSlot,
 } from "./hitlDockModel";
+import {
+  resolveHitlDockFromRows,
+} from "./hitlDockFromRows";
 import { hasPendingAskUserQuestion, isParentLoopLive } from "./streamState";
 import { getProductByType } from "@/utils/constants";
 import { useMemoizedFn } from "ahooks";
@@ -98,18 +96,16 @@ import {
   PanelRightClose,
   PanelRightOpen,
 } from "lucide-react";
-import { parseDataChatEvent } from "@/utils/sseParsers";
-import type { DataConversationRuntime } from "./chatView.types";
-import {
-  createConversationDraftController,
-  createDraftConversation,
-  useConversationStream,
-  shouldObserveRunTimeline,
-} from "./useConversationStream";
+import { useConversationStream } from "./useConversationStream";
 import {
   canOpenTaskWorkspacePanel,
+  cloneWorkspaceTask,
+  getLatestRenderableTask,
   isCanvasPublishPreviewTask,
+  isRunSqlPanelWorthy,
+  resolveActionPanelVisibility,
   resolveTaskToolName,
+  resolveWorkspaceCaption,
 } from "./streamState";
 import { useWorkspacePanels } from "./useWorkspacePanels";
 import {
@@ -131,11 +127,19 @@ import {
 import { collectSessionArtifactFiles } from "@/utils/markdownArtifacts";
 import { getPrimaryTaskFile, getTaskFiles } from "@/utils/taskArtifacts";
 import type { PanelItemType } from "@/components/ActionPanel";
-import { useSessionTimeline } from "@/hooks/useSessionTimeline";
-import { projectChatWithTimelineSource } from "@/utils/chat/sessionTimelineChat";
-import { timelineItemsToReplayFrames } from "@/utils/timelineItems";
-import { isRunTimelineTerminal } from "@/utils/timeline/timelineStore";
 import { selectLatestTurnPreviewFile } from "@/utils/workspacePreview";
+import { useConversationProjection } from "@/conversation/data/useConversationProjection";
+import { ConversationTurnView } from "@/conversation/render/ConversationTurnView";
+import {
+  conversationUnitsToChatList,
+  conversationUnitsToPlan,
+  conversationUnitsToTaskList,
+} from "@/conversation/render/rowsToChatItems";
+import {
+  isTurnRunSettled,
+  type TurnRenderUnit,
+} from "@/conversation/render/buildTurnRenderUnits";
+import type { ConversationRow } from "@/conversation/protocol/rows";
 
 type ChatViewApi = {
   openFile: (file: CHAT.TFile, chat?: CHAT.ChatItem) => void;
@@ -143,6 +147,20 @@ type ChatViewApi = {
 
 /** 试用次数用尽时的业务联系邮箱：集中在此，避免组件里散落硬编码。 */
 const TOKEN_QUOTA_CONTACT_EMAIL = "liyang.1236@jd.com";
+
+/**
+ * 主会话行投影开关。
+ *
+ * 生产环境恒为开启；只有单测环境关闭，避免渲染组件时触发真实 SSE。
+ * 不再提供运行时关闭开关——旧展示链已经删除，关掉就没有任何渲染源。
+ */
+const MAIN_SESSION_ROWS_ENABLED = import.meta.env?.MODE !== "test";
+
+/**
+ * 主会话首屏行投影覆盖的 run 数。长会话不再一次拉 100 个 run，
+ * 超出的部分由“加载更早记录”按 run 游标逐页补齐。
+ */
+const MAIN_SESSION_ROWS_TAIL_RUNS = 12;
 
 /**
  * 聊天内容的水平内边距。必须放在滚动容器**内层**（ConversationContent），
@@ -221,34 +239,6 @@ type Props = {
 
 const getTaskStableKey = (task?: CHAT.Task) => {
   return getStableTaskIdentity(task);
-};
-
-const getRenderedChat = (chat: CHAT.ChatItem, isClusterMode: boolean) => {
-  if (!(chat.multiAgent?.tasks || []).some((group) => group?.length)) {
-    return chat;
-  }
-  return buildConversationTaskData(chat, isClusterMode).currentChat;
-};
-
-/** 已落定的历史轮次投影不会继续变化；按 chat 引用缓存，避免子 Agent tab 反复建树。 */
-const renderedChatCache = new WeakMap<
-  CHAT.ChatItem,
-  { isClusterMode: boolean; rendered: CHAT.ChatItem }
->();
-
-const getCachedRenderedChat = (chat: CHAT.ChatItem, isClusterMode: boolean) => {
-  const cached = renderedChatCache.get(chat);
-  if (cached?.isClusterMode === isClusterMode) {
-    return cached.rendered;
-  }
-  const rendered = getRenderedChat(chat, isClusterMode);
-  if (rendered !== chat) {
-    renderedChatCache.set(chat, {
-      isClusterMode,
-      rendered,
-    });
-  }
-  return rendered;
 };
 
 const getFileSnapshot = (file: CHAT.TFile) =>
@@ -394,6 +384,54 @@ const MAX_KEPT_WORKSPACE_SESSIONS = 4;
 
 const TaskTabLiveStateContext = createContext<TaskTabLiveState | null>(null);
 
+/**
+ * 收集同一轮的工具调用记录，供问数面板推导阶段条与尝试序号。
+ * 实时 taskList 与派生 chatList 可能同时持有同一条任务，按 messageId/toolCallId 去重。
+ */
+function collectRunPeerTasks(
+  chatList: CHAT.ChatItem[] | undefined,
+  taskList: PanelItemType[] | undefined,
+  current: PanelItemType | undefined
+) {
+  const requestId = String(
+    (current as { requestId?: unknown } | undefined)?.requestId || ""
+  );
+  const out: PanelItemType[] = [];
+  const seen = new Set<string>();
+  const walk = (task?: PanelItemType | CHAT.Task | null) => {
+    if (!task) {
+      return;
+    }
+    const record = task as unknown as Record<string, unknown>;
+    if (!requestId || String(record.requestId || "") === requestId) {
+      const key = String(
+        record.messageId || record.toolCallId || record.id || ""
+      );
+      if (!key || !seen.has(key)) {
+        if (key) {
+          seen.add(key);
+        }
+        out.push(task as PanelItemType);
+      }
+    }
+    const children = (task as CHAT.Task).children;
+    if (Array.isArray(children)) {
+      children.forEach(walk);
+    }
+  };
+  taskList?.forEach(walk);
+  chatList?.forEach((chat) =>
+    chat.tasks?.forEach((group) => group.forEach((task) => walk(task)))
+  );
+  return out.sort((left, right) => {
+    const order = (task: PanelItemType) => {
+      const record = task as unknown as Record<string, unknown>;
+      return Number(record.messageOrder ?? record.taskOrder ?? record.messageTime ?? 0);
+    };
+    return order(left) - order(right);
+  });
+}
+
 const WorkspaceSessionActivity = memo(function WorkspaceSessionActivity({
   active,
   children,
@@ -431,11 +469,16 @@ const LiveTaskTabView = memo(function LiveTaskTabView({
       ? liveState.workspaceStreamTask
       : undefined) ||
     tab.fallbackTask;
+  const peerTasks = useMemo(
+    () => collectRunPeerTasks(liveState?.chatList, liveState?.taskList, liveTask),
+    [liveState?.chatList, liveState?.taskList, liveTask]
+  );
   return (
     <FilePreview
       key={`task-tab-${tab.taskKey}`}
       taskItem={liveTask}
       taskList={sessionFileTasks}
+      peerTasks={peerTasks}
       className="h-full"
     />
   );
@@ -484,13 +527,20 @@ const AgentPreviewTab = memo(function AgentPreviewTab({
 }) {
   const sourceSessionId = tab.previewIdentity?.sourceSessionId || "";
   const externalSource = Boolean(sourceSessionId) && sourceSessionId !== currentSessionId;
-  const sourceTimeline = useSessionTimelineView(sourceSessionId, externalSource);
+  const sourceProjection = useConversationProjection(sourceSessionId, externalSource);
+  const sourceChatList = useMemo(
+    () =>
+      externalSource
+        ? conversationUnitsToChatList(sourceProjection.turns, sourceSessionId)
+        : [],
+    [externalSource, sourceProjection.turns, sourceSessionId]
+  );
   const resolvedSource = useMemo<AgentPreviewSource | null>(() => {
     if (!externalSource) {
       return null;
     }
-    for (let index = sourceTimeline.turns.length - 1; index >= 0; index -= 1) {
-      const chat = sourceTimeline.turns[index].chat;
+    for (let index = sourceChatList.length - 1; index >= 0; index -= 1) {
+      const chat = sourceChatList[index];
       const tool =
         findDerivedAgentTaskByToolCallId(chat, tab.toolCallId)
         || findAgentTaskByToolCallId(chat, tab.toolCallId);
@@ -499,7 +549,7 @@ const AgentPreviewTab = memo(function AgentPreviewTab({
       }
     }
     return null;
-  }, [externalSource, sourceTimeline.turns, tab.toolCallId]);
+  }, [externalSource, sourceChatList, tab.toolCallId]);
   const resolved = resolvedSource
     || currentSource
     || { tool: tab.fallbackTool, chat: tab.fallbackChat };
@@ -531,7 +581,13 @@ const AgentPreviewTab = memo(function AgentPreviewTab({
           ...buildAgentPreviewIdentity({
             task,
             chat,
-            fallbackSessionId: currentSessionId,
+            // 从子会话面板里继续点孙 Agent 时，当前宿主是子会话，
+            // 优先使用当前 tab 解析出的 childSessionId，其次才是来源会话；
+            // fallback 用错会让新 tab 回外层主会话扫卡，最终表现成“历史身份缺失”。
+            fallbackSessionId: resolveAgentPreviewFallbackSessionId(
+              currentSessionId,
+              resolvedIdentity.childSessionId || sourceSessionId
+            ),
           }),
         });
       }}
@@ -568,92 +624,105 @@ const ChatView: CuteType.FC<Props> = (props) => {
   const isClusterConversation = conversation.collaborationMode === "cluster";
   const activeMainChat = conversation.chatList?.[conversation.chatList.length - 1];
   const activeMainRequestId = activeMainChat?.requestId || "";
-  const activeMainRunStatus = String(activeMainChat?.metrics?.status || "");
-  const activeMainRequestAccepted = shouldObserveRunTimeline(activeMainChat);
-  /**
-   * 主对话与会话预览共用同一个 canonical 入口：账本回放负责过去，实时 timeline
-   * 只在后面追加。不能再单独用 useRunTimeline 的实时片段覆盖整条轨迹。
-   */
-  const mainSessionTimeline = useSessionTimeline(
-    conversation.sessionId || "",
-    Boolean(conversation.sessionId) && activeMainRequestAccepted,
-    activeMainRequestId,
-    {
-      loadHistory: false,
-      liveRunStatus: activeMainRunStatus,
-      liveRunOwned: activeMainChat?.replayLoaded === true,
-    }
+  const mainProjectionSessionId = conversation.sessionId || conversation.id || "";
+  const mainRowTailRuns = MAIN_SESSION_ROWS_TAIL_RUNS;
+  const mainProjection = useConversationProjection(
+    mainProjectionSessionId,
+    MAIN_SESSION_ROWS_ENABLED && Boolean(mainProjectionSessionId),
+    mainRowTailRuns
   );
-  const activeMainTimeline = activeMainRequestId
-    ? mainSessionTimeline.runs[activeMainRequestId]
-    : undefined;
-  const canonicalMainSource = useMemo(() => {
-    const items = (activeMainTimeline?.items || []).filter(
-      (item) => !item.runId || item.runId === activeMainRequestId
-    );
-    if (!timelineItemsToReplayFrames(items).length) {
-      return undefined;
-    }
-    const timelineStatus = activeMainTimeline?.status || "";
-    const status = isRunTimelineTerminal(timelineStatus)
-      ? timelineStatus
-      : activeMainRunStatus || timelineStatus;
-    return {
-      items,
-      status,
-      loaded: true,
-    };
-  }, [
-    activeMainRequestId,
-    activeMainRunStatus,
-    activeMainTimeline?.items,
-    activeMainTimeline?.status,
-  ]);
+  const projectedTurnRequestIds = useMemo(
+    () =>
+      mainProjection.turns.map((unit) => {
+        const ids = new Set<string>();
+        if (unit.runId) {
+          ids.add(unit.runId);
+        }
+        for (const row of unit.rows) {
+          if (row.runId) {
+            ids.add(row.runId);
+          }
+        }
+        return [...ids];
+      }),
+    [mainProjection.turns]
+  );
+  const lastProjectedTurn = mainProjection.turns.at(-1);
+  const lastProjectedTurnText = String(
+    lastProjectedTurn?.userInput?.payload?.text ?? ""
+  ).trim();
+  const activeControlQuery = String(
+    conversation.chatList?.at(-1)?.query ?? ""
+  ).trim();
+  // 收口必须看账本 run 状态：工具轮之间“当前行都完成”只是展示态，
+  // 不是 run 结束，否则停止按钮会在每段助手正文结束时闪没。
+  const canonicalRunSettled = Boolean(
+    mainProjection.ready &&
+      isTurnRunSettled(lastProjectedTurn) &&
+      // 已知活跃 requestId 时必须由同一轮的行确认；文本相同只能用于
+      // 没有 requestId 的恢复场景，否则重复发同一句提示词会误判上一轮已收口。
+      (activeMainRequestId
+        ? projectedTurnRequestIds.at(-1)?.includes(activeMainRequestId)
+        : activeControlQuery && lastProjectedTurnText === activeControlQuery)
+  );
   /**
-   * 控制流仍由 useConversationStream 负责；可见轨迹以 canonical timeline 为准。
-   * run 还没有任何可渲染项时保留控制流快照，避免首帧前闪空。
+   * 名册 / Agent tab / 文件任务唯一读取这份行派生列表。
+   *
+   * <p>它不再消费 `conversation.chatList` 里的旧任务树：控制流仍负责状态、
+   * 停止和 HITL 提交，但“这一轮有哪些任务”只由 canonical 行回答。</p>
    */
-  const visibleChatList = useMemo(() => {
-    const sourceList = conversation.chatList || [];
-    // 不能因为“某一轮已有轨迹”就跳过其它轮的派生；否则同一会话里
-    // 先落的轮次会被 summary 壳盖住，只有最新一轮能显示。
-    const list = sourceList.map((chat) => {
-      if (hasRenderableSessionTrace(chat)) {
-        return chat;
+  const visibleChatList = useMemo(
+    () => {
+      const rows = conversationUnitsToChatList(
+        mainProjection.turns,
+        mainProjectionSessionId
+      );
+      const metaByRequestId = new Map(
+        (conversation.chatList || [])
+          .filter((chat) => chat.requestId)
+          .map((chat) => [chat.requestId, chat])
+      );
+      return rows.map((row) => {
+        const meta = metaByRequestId.get(row.requestId);
+        if (!meta) {
+          return row;
+        }
+        return {
+          ...row,
+          contextUsage: meta.contextUsage ?? row.contextUsage,
+          agentType: meta.agentType ?? row.agentType,
+          backgroundWake: meta.backgroundWake ?? row.backgroundWake,
+          runKind: meta.runKind ?? row.runKind,
+          runDurationMs: meta.runDurationMs ?? row.runDurationMs,
+          runTimingSource: meta.runTimingSource ?? row.runTimingSource,
+        };
+      });
+    },
+    [conversation.chatList, mainProjection.turns, mainProjectionSessionId]
+  );
+  const taskList = useMemo(
+    () => conversationUnitsToTaskList(mainProjection.turns),
+    [mainProjection.turns]
+  );
+  const workspaceStreamTask = useMemo(() => {
+    for (let index = visibleChatList.length - 1; index >= 0; index -= 1) {
+      const task = getLatestRenderableTask(visibleChatList[index]);
+      if (task) {
+        return cloneWorkspaceTask(task);
       }
-      const derived = buildConversationTaskData(
-        chat,
-        isClusterConversation
-      ).currentChat;
-      return hasRenderableSessionTrace(derived) ? derived : chat;
-    });
-    if (!canonicalMainSource || !activeMainRequestId) {
-      return list;
     }
-    const last = list[list.length - 1];
-    if (!last || last.requestId !== activeMainRequestId) {
-      return list;
-    }
-    const projected = projectChatWithTimelineSource(
-      last,
-      canonicalMainSource,
-      isClusterConversation
-    );
-    // run timeline 流本身先发 committed 快照、再发 live 增量，canonical source
-    // 就是该 run 的完整视图；不再按“行数多少”在两套投影之间来回切换。
-    // 行数比较会让同一轮在“控制流版本 / canonical 版本”之间抖动，
-    // 表现为助手回复重复、顺序跳变和终答被替换。
-    return [
-      ...list.slice(0, -1),
-      projected,
-    ];
-  }, [
-    activeMainRequestId,
-    canonicalMainSource,
-    conversation.chatList,
-    isClusterConversation,
-  ]);
-
+    return undefined;
+  }, [visibleChatList]);
+  const plan = useMemo(
+    () => conversationUnitsToPlan(mainProjection.turns),
+    [mainProjection.turns]
+  );
+  const showAction = useMemo(
+    () => resolveActionPanelVisibility({ taskList }),
+    [taskList]
+  );
+  const workspaceCaption =
+    resolveWorkspaceCaption(workspaceStreamTask, mainProjection.streaming) ?? "";
   const [workspaceOpenRequested, setWorkspaceOpenRequested] = useState(false);
   /** 打开工作区前缓存要点的文件，避免 ActionView 未挂载时 setFilePreview 丢失 */
   const [pendingPreviewFile, setPendingPreviewFile] = useState<CHAT.TFile>();
@@ -760,6 +829,12 @@ const ChatView: CuteType.FC<Props> = (props) => {
   const autoOpenedAgentRef = useRef("");
   const lastAutoOpenedDesktopControlRef = useRef("");
   const [composerDraft, setComposerDraft] = useState<string | null>(null);
+  /**
+   * 刚撤销的轮次只在本地隐藏：撤销不删账本，行投影会把它重新读回来。
+   * 切到另一个会话时清空，和旧链“只改当前会话 chatList”的语义一致。
+   */
+  const [undoneTurnId, setUndoneTurnId] = useState("");
+  const lastTurnKeyRef = useRef("");
   const [autoSubmitMessage, setAutoSubmitMessage] = useState<{
     id: number;
     text: string;
@@ -793,18 +868,9 @@ const ChatView: CuteType.FC<Props> = (props) => {
   const deferredChatList =
     deferredConversationList.id === conversation.id
       ? deferredConversationList.chatList
-      : conversation.chatList;
-  /**
-   * 同一提问下的续跑 run（AskUserQuestion / ExitPlanMode 之后的 continuation run）
-   * 归成一个 turn，只渲染一条「已工作」状态条 —— 对齐 ZCode 的 turn 语义。
-   * 合并结果必须 memo：`Dialogue` 是 memo 组件，靠 `chat` 引用相等判断是否重渲染。
-   */
-  const chatTurns = useMemo(
-    () => groupChatsIntoTurns(deferredChatList).map(buildChatTurnView),
-    [deferredChatList]
-  );
+      : visibleChatList;
   const canOpenConversationFiles =
-    conversation.chatList.length > 0 || conversation.dataChatList.length > 0;
+    visibleChatList.length > 0;
   const openTaskReview = useMemoizedFn(
     (sessionId: string, requestIds: string[]) => {
       if (!sessionId) return;
@@ -817,40 +883,31 @@ const ChatView: CuteType.FC<Props> = (props) => {
       }
     }
   );
-  /**
-   * 轮次导航按 turn 出刻度：它的活跃项靠 DOM 锚点（`data-request-id`）测量，
-   * 而合并后的 `Dialogue` 只有一个锚点，传原始 chatList 会让刻度与 DOM 错位。
-   */
-  const turnChatList = useMemo(
-    () => chatTurns.map((turn) => turn.chat),
-    [chatTurns]
-  );
 
   // 工作区的打开、任务选择和文件预览与对话流是两套生命周期。这里保留
   // conversation 的最新快照，同时允许 ActionView 尚未挂载时暂存一次文件预览。
   useEffect(() => {
     onFocusModeChange?.(isFocusMode);
   }, [isFocusMode, onFocusModeChange]);
+  const conversationKey = conversation.sessionId || conversation.id;
+  useEffect(() => {
+    setUndoneTurnId("");
+  }, [conversationKey]);
   const actionViewRef = ActionView.useActionView();
-  const conversationRef = useRef(conversation);
   const lastAutoOpenedCanvasPreviewKeyRef = useRef("");
   const lastAutoOpenedSessionPreviewRef = useRef("");
-  const [dataLoading, setDataLoading] = useState(false);
+  const autoOpenedDataQueryTurnRef = useRef<{ turnKey: string; count: number }>({
+    turnKey: "",
+    count: 0,
+  });
   const [replayLoadingIds, setReplayLoadingIds] = useState<Set<string>>(
     () => new Set()
   );
   const {
-    taskList,
-    workspaceStreamTask,
-    workspaceCaption,
     setActiveRunState,
-    plan,
-    showAction,
-    changeActionStatus,
     loading: streamLoading,
     stopActiveRun,
     injectActiveRun,
-    streamingThoughtMap,
     sendMessage,
     undoLastUserTurn,
   } = useConversationStream({
@@ -889,43 +946,31 @@ const ChatView: CuteType.FC<Props> = (props) => {
     },
     onWorkspaceFilesChanged,
     onWorkspaceFilesSync,
+    canonicalRunSettled,
   });
 
   const requestReplay = useCallback(
     async (requestId: string) => {
-      if (!onRequestRunReplay) {
+      if (!onRequestRunReplay || !requestId || replayLoadingIds.has(requestId)) {
         return;
       }
-      // 状态条属于整个 turn：把该 turn 里**所有**还没补过回放的 run 依次补上。
-      // 只补传入的 requestId（= 最后一个 run）会让提问前的 run 永远没有过程数据。
-      const turn = chatTurns.find((item) => item.requestIds.includes(requestId));
-      const targets = turn ? turn.pendingReplayIds : [requestId];
-      for (const target of targets) {
-        if (!target || replayLoadingIds.has(target)) {
-          continue;
-        }
+      setReplayLoadingIds((previous) => {
+        const next = new Set(previous);
+        next.add(requestId);
+        return next;
+      });
+      try {
+        await onRequestRunReplay(requestId);
+      } finally {
         setReplayLoadingIds((previous) => {
           const next = new Set(previous);
-          next.add(target);
+          next.delete(requestId);
           return next;
         });
-        try {
-          await onRequestRunReplay(target);
-        } finally {
-          setReplayLoadingIds((previous) => {
-            const next = new Set(previous);
-            next.delete(target);
-            return next;
-          });
-        }
       }
     },
-    [chatTurns, onRequestRunReplay, replayLoadingIds]
+    [onRequestRunReplay, replayLoadingIds]
   );
-
-  useEffect(() => {
-    conversationRef.current = conversation;
-  }, [conversation]);
 
   useEffect(() => subscribeSessionRunSubmitted((detail) => {
     if (detail.sessionId === (conversation.sessionId || conversation.id)) {
@@ -938,7 +983,6 @@ const ChatView: CuteType.FC<Props> = (props) => {
     // 属于当前会话；这里只重置本组件持有的瞬时状态，历史内容由父状态提供。
     const cachedHasTabs =
       readWorkspaceTabState(workspaceSessionKey).tabs.length > 0;
-    setDataLoading(false);
     setWorkspaceOpenRequested(false);
     setIsRightCollapsed(false);
     setPendingAgentTab(null);
@@ -958,6 +1002,7 @@ const ChatView: CuteType.FC<Props> = (props) => {
     lastAutoOpenedCanvasPreviewKeyRef.current = "";
     lastAutoOpenedSessionPreviewRef.current = "";
     lastAutoOpenedDesktopControlRef.current = "";
+    autoOpenedDataQueryTurnRef.current = { turnKey: "", count: 0 };
   }, [setIsRightCollapsed, workspaceSessionKey]);
 
   useEffect(() => {
@@ -988,58 +1033,12 @@ const ChatView: CuteType.FC<Props> = (props) => {
   // `renderTaskTab` 在渲染时从最新 chatList / taskList 回找（旧实现靠一段
   // refreshTask 把 activeTask 快照 patch 回来，随「动态」伪模式一起删掉了）。
 
-  const commitConversation = useMemoizedFn(
-    (conversationId: string, nextConversation: CHAT.ConversationHistory) => {
-      // 草稿控制器只提交属于创建它的 conversationId 的结果；updatedAt 在这里
-      // 统一刷新，保证普通对话和 DataAgent 对话使用同一持久化入口。
-      onConversationChange(conversationId, {
-        ...nextConversation,
-        updatedAt: Date.now(),
-      });
-    }
-  );
-
-  const updateDataChatFromEvent = useMemoizedFn((
-    runtime: DataConversationRuntime,
-    event: CHAT.DataChatEvent
-  ) => {
-    // SSE 事件只增量修改当前数据项，再由 draftController 原子替换列表末项。
-    // READY/ERROR 同时收口 loading；只在会话仍匹配时清除全局 dataLoading。
-    switch (event.eventType) {
-      case "THINK":
-        runtime.currentChat.think = event.data;
-        break;
-      case "CHART_DATA":
-        runtime.currentChat.chartData = event.data;
-        break;
-      case "ERROR":
-        runtime.currentChat.error = event.data;
-        runtime.currentChat.loading = false;
-        if (conversationRef.current.id === runtime.draftController.conversationId) {
-          setDataLoading(false);
-        }
-        break;
-      case "READY":
-        runtime.currentChat.loading = false;
-        if (conversationRef.current.id === runtime.draftController.conversationId) {
-          setDataLoading(false);
-        }
-        break;
-      default:
-        break;
-    }
-
-    const nextConversation = runtime.draftController.replaceLastItem({ ...runtime.currentChat });
-    runtime.draftController.commit(nextConversation);
-  });
-
   const openRightWorkspace = useMemoizedFn(() => {
     const sessionFiles = onEnsureSessionFiles?.() ?? Promise.resolve(undefined);
     // 用户显式打开 → 解除「本轮已手动关闭」的记忆，自动跟随可以重新生效。
     userClosedWorkspaceRef.current = false;
     setWorkspaceOpenRequested(true);
     setIsRightCollapsed(false);
-    changeActionStatus(true);
     return sessionFiles;
   });
 
@@ -1055,7 +1054,6 @@ const ChatView: CuteType.FC<Props> = (props) => {
     hadWorkspaceTabsRef.current = false;
     userClosedWorkspaceRef.current = true;
     setWorkspaceOpenRequested(false);
-    changeActionStatus(false);
     collapseRightPanel();
   });
 
@@ -1116,7 +1114,8 @@ const ChatView: CuteType.FC<Props> = (props) => {
         ? await resolveWorkspaceFileByPathWithRefresh(
           sessionArtifactFiles,
           request.path,
-          openRightWorkspace
+          openRightWorkspace,
+          { attempts: 3, retryDelayMs: 180 }
         )
         : undefined;
       if (artifact && !artifact.missing) {
@@ -1301,9 +1300,9 @@ const ChatView: CuteType.FC<Props> = (props) => {
     }
     lastAutoOpenedCanvasPreviewKeyRef.current = key;
     const liveChat =
-      conversation.chatList[conversation.chatList.length - 1];
+      visibleChatList[visibleChatList.length - 1];
     changeFile(file, liveChat);
-  }, [changeFile, conversation.chatList, streamLoading, workspaceStreamTask]);
+  }, [changeFile, streamLoading, visibleChatList, workspaceStreamTask]);
 
   /**
    * 历史会话首次进入时，等文件清单到达后自动打开最新一轮的最终展示文件。
@@ -1321,7 +1320,7 @@ const ChatView: CuteType.FC<Props> = (props) => {
     ) {
       return;
     }
-    const latestTurnRequestIds = chatTurns.at(-1)?.requestIds || [];
+    const latestTurnRequestIds = projectedTurnRequestIds.at(-1) || [];
     const file = selectLatestTurnPreviewFile(
       sessionWorkspaceFiles,
       latestTurnRequestIds
@@ -1336,14 +1335,14 @@ const ChatView: CuteType.FC<Props> = (props) => {
       return;
     }
     lastAutoOpenedSessionPreviewRef.current = intentKey;
-    changeFile(file, conversation.chatList.at(-1));
+    changeFile(file, visibleChatList.at(-1));
   }, [
     changeFile,
-    chatTurns,
-    conversation.chatList,
+    projectedTurnRequestIds,
     sessionWorkspaceFiles,
     streamLoading,
     userClosedWorkspaceRef,
+    visibleChatList,
     workspaceHasTabs,
     workspaceSessionKey,
   ]);
@@ -1386,105 +1385,15 @@ const ChatView: CuteType.FC<Props> = (props) => {
     collapseWorkspace();
   });
 
-  const sendDataMessage = useMemoizedFn((inputInfo: CHAT.TInputInfo) => {
-    // DataAgent 不复用普通 Agent 的运行账本：先基于当前会话创建带 loading
-    // 占位的草稿控制器，再把 SSE THINK/CHART_DATA/READY/ERROR 事件逐个合并回末项。
-    const liveConversation = conversationRef.current;
-    const target = inputInfo.target;
-    const baseConversation = target
-      ? {
-          ...liveConversation,
-          id: target.conversationId,
-          sessionId: target.sessionId,
-          productType: target.productType,
-          collaborationMode: target.collaborationMode,
-          mainAgentKey: target.mainAgentKey,
-        }
-      : liveConversation;
-    const conversationId = baseConversation.id;
-    const params = {content: inputInfo.message,};
-    const currentChat: CHAT.DataChatItem = {
-      query: inputInfo.message,
-      loading: true,
-      think: "",
-      chartData: undefined,
-      error: "",
-    };
-    const initialConversation = createDraftConversation(baseConversation, {
-      chatTitle: inputInfo.message || "",
-      productType: "dataAgent",
-      collaborationMode: "normal",
-      mainAgentKey: null,
-      mainAgentDisplayName: null,
-      dataChatList: [...baseConversation.dataChatList, { ...currentChat }],
-    });
-    const draftController = createConversationDraftController<CHAT.DataChatItem>(
-      conversationId,
-      initialConversation,
-      "dataChatList",
-      commitConversation
-    );
-
-    // 先提交 optimistic 草稿，用户可以立即看到本次查询；后续事件只更新这个
-    // controller，不直接依赖闭包里的 conversation，避免流期间父状态更新导致覆盖。
-    draftController.commit(initialConversation);
-    setDataLoading(true);
-
-    const runtime: DataConversationRuntime = {
-      draftController,
-      currentChat,
-    };
-
-    const handleMessage = (data: CHAT.DataChatEvent) => {
-      updateDataChatFromEvent(runtime, data);
-    };
-    const handleError = (error: unknown) => {
-      console.error("DataAgent SSE stream error", error);
-      if (conversationRef.current.id !== conversationId) {
-        return;
-      }
-      runtime.currentChat = {
-        ...runtime.currentChat,
-        loading: false,
-        error: "连接暂时断开，请重试",
-      };
-      setDataLoading(false);
-      runtime.draftController.commit(
-        runtime.draftController.replaceLastItem({ ...runtime.currentChat })
-      );
-    };
-
-    const handleClose = () => {
-      // DataAgent 流正常收口：状态已由 READY / ERROR 事件落定，这里无需额外处理。
-    };
-    querySSE(
-      {
-        body: params,
-        parser: parseDataChatEvent,
-        handleMessage,
-        handleError,
-        handleClose,
-      },
-      `${SERVICE_BASE_URL}/data/chatQuery`
-    );
-  });
-
   useEffect(() => {
     if (readOnly) {
       return;
     }
     if (inputInfoProp.message?.length !== 0) {
-      // dataAgent 继续走独立 SSE；普通与集群模式统一走 Agent 执行链。
-      const targetOutput =
-        inputInfoProp.outputStyle || conversationRef.current.productType;
-      if (targetOutput === "dataAgent") {
-        sendDataMessage(inputInfoProp);
-      } else {
-        sendMessage(inputInfoProp);
-      }
+      sendMessage(inputInfoProp);
       onInputConsumed?.();
     }
-  }, [inputInfoProp, onInputConsumed, readOnly, sendDataMessage, sendMessage]);
+  }, [inputInfoProp, onInputConsumed, readOnly, sendMessage]);
 
   const handleUndoLastTurn = useMemoizedFn(() => {
     if (loading) {
@@ -1500,6 +1409,9 @@ const ChatView: CuteType.FC<Props> = (props) => {
         if (query) {
           setComposerDraft(query);
         }
+        if (lastTurnKeyRef.current) {
+          setUndoneTurnId(lastTurnKeyRef.current);
+        }
       },
     });
   });
@@ -1508,39 +1420,7 @@ const ChatView: CuteType.FC<Props> = (props) => {
     setComposerDraft(null);
   });
 
-  const loading = streamLoading || dataLoading;
-  const optimisticDataChat = useMemo(() => {
-    const targetOutput = inputInfoProp.outputStyle || conversation.productType;
-    const lastDataChat = conversation.dataChatList[conversation.dataChatList.length - 1];
-    const latestChatAlreadyHydrated =
-      lastDataChat?.loading &&
-      lastDataChat.query === inputInfoProp.message &&
-      !lastDataChat.chartData &&
-      !lastDataChat.error;
-    // 如果真正的草稿尚未回写父状态，先渲染一个临时末项；一旦检测到同查询的
-    // loading 项已存在，就停止追加，避免同一条用户输入显示两次。
-    const shouldRenderOptimisticPlaceholder =
-      targetOutput === "dataAgent" &&
-      inputInfoProp.message?.length > 0 &&
-      !latestChatAlreadyHydrated;
-
-    if (!shouldRenderOptimisticPlaceholder) {
-      return undefined;
-    }
-
-    return {
-      query: inputInfoProp.message,
-      loading: true,
-      think: "",
-      chartData: undefined,
-      error: "",
-    } satisfies CHAT.DataChatItem;
-  }, [
-    conversation.dataChatList,
-    conversation.productType,
-    inputInfoProp.message,
-    inputInfoProp.outputStyle,
-  ]);
+  const loading = streamLoading;
 
   const currentProduct = useMemo(() => {
     return getProductByType(conversation.productType || product?.type);
@@ -1586,8 +1466,8 @@ const ChatView: CuteType.FC<Props> = (props) => {
       next.push(sessionFileManifestTask);
       cacheableTasks.add(sessionFileManifestTask as object);
     }
-    const lastChatIndex = conversation.chatList.length - 1;
-    conversation.chatList.forEach((chat, chatIndex) => {
+    const lastChatIndex = visibleChatList.length - 1;
+    visibleChatList.forEach((chat, chatIndex) => {
       let chatTasks = cache.chatTasks.get(chat);
       if (!chatTasks) {
         chatTasks = collectChatFileTasks(chat);
@@ -1621,7 +1501,7 @@ const ChatView: CuteType.FC<Props> = (props) => {
     cache.snapshots = nextSnapshots;
     return next;
   }, [
-    conversation.chatList,
+    visibleChatList,
     workspaceSessionKey,
     sessionFileManifestTask,
     taskList,
@@ -1693,7 +1573,9 @@ const ChatView: CuteType.FC<Props> = (props) => {
     return next;
   }, [workspaceSessionKey, deferredChatList, sessionFileTasks]);
 
-  const activeChat = conversation.chatList?.[conversation.chatList.length - 1];
+  const activeChat =
+    visibleChatList[visibleChatList.length - 1] ??
+    conversation.chatList?.[conversation.chatList.length - 1];
   const sessionBusy = loading || isParentLoopLive(activeChat);
   const requestAutoSubmitMessage = useMemoizedFn((text: string) => {
     setAutoSubmitMessage({
@@ -1718,8 +1600,8 @@ const ChatView: CuteType.FC<Props> = (props) => {
    * 保证「面板里有、目录里没有」这类割裂不会出现。
    */
   const subAgentRoster = useMemo(
-    () => collectSubAgentRoster(conversation.chatList, activeChat),
-    [conversation.chatList, activeChat]
+    () => collectSubAgentRoster(visibleChatList, activeChat),
+    [activeChat, visibleChatList]
   );
   const subAgentCount = subAgentRoster.length;
   const subAgentRunningCount = subAgentRoster.filter(
@@ -1736,7 +1618,7 @@ const ChatView: CuteType.FC<Props> = (props) => {
   const renderAgentTab = useCallback(
     (tab: WorkspaceAgentTab) => {
       let source: AgentPreviewSource | null = null;
-      const chats = conversation.chatList || [];
+      const chats = visibleChatList;
       // 最新轮次优先：命中当前子 Agent 后立即停止，避免从第一轮正向扫描全部历史。
       for (let index = chats.length - 1; index >= 0; index -= 1) {
         const chat = chats[index];
@@ -1745,21 +1627,6 @@ const ChatView: CuteType.FC<Props> = (props) => {
           source = {
             tool: derivedTool,
             chat,
-          };
-          break;
-        }
-        // 派生层缺失时才从事实层重建；已落定的历史轮次复用缓存。
-        if (!(chat.multiAgent?.tasks || []).some((group) => group?.length)) {
-          continue;
-        }
-        const liveChat = chat.loading
-          ? getRenderedChat(chat, isClusterConversation)
-          : getCachedRenderedChat(chat, isClusterConversation);
-        const liveTool = findAgentTaskByToolCallId(liveChat, tab.toolCallId);
-        if (liveTool) {
-          source = {
-            tool: liveTool,
-            chat: liveChat,
           };
           break;
         }
@@ -1790,9 +1657,8 @@ const ChatView: CuteType.FC<Props> = (props) => {
       changePlan,
       changeTask,
       conversation.id,
-      conversation.chatList,
+      visibleChatList,
       conversation.sessionId,
-      isClusterConversation,
       onOpenTaskFiles,
       openAgentPanel,
       openToolDiffPanel,
@@ -1808,6 +1674,7 @@ const ChatView: CuteType.FC<Props> = (props) => {
         sessionTitle={tab.title}
         scrollRestoreKey={tab.key}
         scrollScope={conversation.id}
+        onOpenTask={changeTask}
         onOpenAgent={openAgentPanel}
         onOpenToolDiff={(task, chat, fileIndex, intent) =>
           openToolDiffPanel(task, chat, fileIndex, intent)
@@ -1815,7 +1682,13 @@ const ChatView: CuteType.FC<Props> = (props) => {
         onOpenWorkspaceFiles={onOpenTaskFiles}
       />
     ),
-    [conversation.id, onOpenTaskFiles, openAgentPanel, openToolDiffPanel]
+    [
+      conversation.id,
+      changeTask,
+      onOpenTaskFiles,
+      openAgentPanel,
+      openToolDiffPanel,
+    ]
   );
 
   /**
@@ -1831,11 +1704,11 @@ const ChatView: CuteType.FC<Props> = (props) => {
    */
   const taskTabLiveState = useMemo<TaskTabLiveState>(
     () => ({
-      chatList: conversation.chatList,
+      chatList: visibleChatList,
       taskList,
       workspaceStreamTask,
     }),
-    [conversation.chatList, taskList, workspaceStreamTask]
+    [taskList, visibleChatList, workspaceStreamTask]
   );
   /** tab 框架只依赖会话级文件任务；实时任务经 context 下发，避免任务帧变化时重建整个 ActionView。 */
   const renderTaskTab = useCallback(
@@ -1870,23 +1743,170 @@ const ChatView: CuteType.FC<Props> = (props) => {
     String(activeChat?.metrics?.status || "").toUpperCase() === "WAITING_INPUT" ||
     activeChat?.tip === "需要你的帮助" ||
     hasPendingAskUserQuestion(activeChat);
-  const hitlDockSlot = useMemo(
+  /**
+   * 普通会话只走 canonical 行渲染；旧 `Dialogue` 分支只留给集群模式。
+   *
+   * 投影还没到时不再切回 `chat.tasks`，而是用本地“待发送轮”占位；
+   * 这样新 run 从第一帧起就只有一套展示事实。
+   */
+  const mainRowsMode =
+    MAIN_SESSION_ROWS_ENABLED && Boolean(mainProjectionSessionId);
+  type RowTranscriptTurn = {
+    key: string;
+    unit: TurnRenderUnit;
+    chat: CHAT.ChatItem;
+  };
+  const rowTranscriptTurns = useMemo<RowTranscriptTurn[]>(
+    () =>
+      mainProjection.turns.map((unit, index) => {
+        const isLastTurn = index === mainProjection.turns.length - 1;
+        const rowText = String(unit.userInput?.payload?.text ?? "");
+        return {
+          key: unit.turnId,
+          unit,
+          chat: {
+            sessionId: mainProjectionSessionId,
+            requestId: unit.turnId,
+            query:
+              rowText ||
+              (isLastTurn && loading ? activeChat?.query || "" : ""),
+            files: [],
+            multiAgent: {},
+            tasks: [],
+            forceStop: false,
+            loading: unit.status === "RUNNING",
+          } as unknown as CHAT.ChatItem,
+        };
+      }),
+    [
+      activeChat?.query,
+      loading,
+      mainProjection.turns,
+      mainProjectionSessionId,
+    ]
+  );
+  const pendingRowTurn = useMemo<RowTranscriptTurn | undefined>(() => {
+    if (!mainRowsMode || !loading) {
+      return undefined;
+    }
+    const requestId = String(
+      activeMainRequestId || activeChat?.requestId || ""
+    );
+    const query = String(activeChat?.query || "").trim();
+    if (!query) {
+      return undefined;
+    }
+    // 续跑 run 属于上一轮的收尾；它没有新的用户输入，也绝不能再开一轮。
+    // 否则续跑刚开始、投影还没带出 RUNNING 行时，会用同一句提示词渲染出
+    // 第二个“待发送轮”，等投影到达又消失，表现为执行轨迹重复闪烁。
+    if (isContinuationRequestId(requestId)) {
+      return undefined;
+    }
+    if (
+      requestId &&
+      mainProjection.turns.some((unit) => unit.turnId === requestId)
+    ) {
+      return undefined;
+    }
+    const lastTurn = mainProjection.turns[mainProjection.turns.length - 1];
+    const lastText = String(lastTurn?.userInput?.payload?.text ?? "").trim();
+    // requestId 可能晚于投影到达；最新运行轮已经带上同一句提示词时，
+    // 投影已经接管，本地占位必须立刻退场，否则同一句用户消息会渲染两轮。
+    if (lastTurn?.status === "RUNNING" && lastText === query) {
+      return undefined;
+    }
+    const turnId = requestId || `pending:${mainProjectionSessionId}`;
+    const now = new Date().toISOString();
+    const userInput: ConversationRow = {
+      protocolVersion: "1.0",
+      rowId: `turn:${turnId}`,
+      entityId: `turn:${turnId}`,
+      sessionId: mainProjectionSessionId,
+      runId: requestId,
+      turnId,
+      kind: "userInput",
+      status: "COMPLETED",
+      orderKey: Number.MAX_SAFE_INTEGER - 2,
+      createdAt: now,
+      updatedAt: now,
+      payload: { text: query, accepted: true },
+    };
+    const unit: TurnRenderUnit = {
+      key: turnId,
+      turnId,
+      runId: requestId,
+      userInput,
+      rows: [],
+      runStatus: "RUNNING",
+      status: "RUNNING",
+      startedAt: now,
+      title: query.slice(0, 40),
+    };
+    return {
+      key: turnId,
+      unit,
+      chat: {
+        ...(activeChat || {}),
+        sessionId: mainProjectionSessionId,
+        requestId: turnId,
+        query,
+        loading: true,
+      } as unknown as CHAT.ChatItem,
+    };
+  }, [
+    activeChat,
+    activeMainRequestId,
+    loading,
+    mainProjection.turns,
+    mainProjectionSessionId,
+    mainRowsMode,
+  ]);
+  const visibleRowTurns = useMemo(
+    () => {
+      const base = undoneTurnId
+        ? rowTranscriptTurns.filter((turn) => turn.key !== undoneTurnId)
+        : rowTranscriptTurns;
+      return pendingRowTurn ? [...base, pendingRowTurn] : base;
+    },
+    [pendingRowTurn, rowTranscriptTurns, undoneTurnId]
+  );
+  const transcriptTurns: RowTranscriptTurn[] = visibleRowTurns;
+  const navigatorChatList = visibleRowTurns.map((turn) => turn.chat);
+  lastTurnKeyRef.current =
+    transcriptTurns[transcriptTurns.length - 1]?.key || "";
+  /**
+   * 普通会话的 HITL dock 只认 canonical 行；旧任务树只在投影还没到
+   * （新会话首帧）或集群模式里兜底。
+   */
+  const rowHitlDock = useMemo(
+    () =>
+      mainRowsMode && mainProjection.turns.length > 0
+        ? resolveHitlDockFromRows(mainProjection.turns)
+        : null,
+    [mainProjection.turns, mainRowsMode]
+  );
+  const legacyHitlDockSlot = useMemo(
     () => resolveHitlDockSlot(activeChat, taskList),
     [activeChat, taskList]
   );
+  const hitlDockSlot = rowHitlDock?.slot ?? legacyHitlDockSlot;
   const pendingAskTool = useMemo(
     () =>
-      hitlDockSlot === "ask"
-        ? findLatestPendingAskUser(activeChat, taskList)
-        : undefined,
-    [activeChat, taskList, hitlDockSlot]
+      rowHitlDock
+        ? rowHitlDock.askTool
+        : legacyHitlDockSlot === "ask"
+          ? findLatestPendingAskUser(activeChat, taskList)
+          : undefined,
+    [activeChat, legacyHitlDockSlot, rowHitlDock, taskList]
   );
   const pendingDesktopTool = useMemo(
     () =>
-      hitlDockSlot === "desktop"
-        ? findLatestPendingDesktopControl(activeChat, taskList)
-        : undefined,
-    [activeChat, taskList, hitlDockSlot]
+      rowHitlDock
+        ? rowHitlDock.desktopTool
+        : legacyHitlDockSlot === "desktop"
+          ? findLatestPendingDesktopControl(activeChat, taskList)
+          : undefined,
+    [activeChat, legacyHitlDockSlot, rowHitlDock, taskList]
   );
   const pendingDesktopStreamUrl = readDesktopStreamUrl(pendingDesktopTool);
   const pendingDesktopPreviewKey = pendingDesktopStreamUrl
@@ -1983,9 +2003,10 @@ const ChatView: CuteType.FC<Props> = (props) => {
     if (!taskKey || lastAutoFollowTaskKeyRef.current === taskKey) {
       return;
     }
-    const isDataQuery = resolveTaskToolName(workspaceStreamTask) === "get_data";
+    const isDataQuery = resolveTaskToolName(workspaceStreamTask) === "run_sql";
     const shouldFollow = isDataQuery
-      ? !userClosedWorkspaceRef.current
+      ? isRunSqlPanelWorthy(workspaceStreamTask) &&
+        !userClosedWorkspaceRef.current
       : shouldAutoFollowWorkspaceTask({
         workspaceVisible,
         showAction,
@@ -1997,6 +2018,25 @@ const ChatView: CuteType.FC<Props> = (props) => {
       return;
     }
     lastAutoFollowTaskKeyRef.current = taskKey;
+
+    // 单轮最多自动开 3 个问数面板；只有第一个抢焦点，后续只新增 tab。
+    let dataQueryActivate = true;
+    if (isDataQuery) {
+      const turnKey = String(
+        (workspaceStreamTask as { requestId?: unknown }).requestId ||
+          workspaceSessionKey
+      );
+      const auto = autoOpenedDataQueryTurnRef.current;
+      if (auto.turnKey !== turnKey) {
+        auto.turnKey = turnKey;
+        auto.count = 0;
+      }
+      if (auto.count >= 3) {
+        return;
+      }
+      dataQueryActivate = auto.count === 0;
+      auto.count += 1;
+    }
 
     // 「跟随」跟的是这个任务**在展示什么**：有可预览主产物就开文件 tab（tab 上是
     // 文件名 + 文件类型角标，也是用户点「打开文件」会得到的那一个），否则退回任务 tab。
@@ -2020,6 +2060,7 @@ const ChatView: CuteType.FC<Props> = (props) => {
         workspaceStreamTask.messageType ||
         "任务",
       task: workspaceStreamTask,
+      activate: dataQueryActivate,
     });
     openRightWorkspace();
   }, [
@@ -2099,8 +2140,8 @@ const ChatView: CuteType.FC<Props> = (props) => {
   }, [conversation.chatTitle, conversation.title, currentProduct?.name]);
 
   const hasReviewEntry = useMemo(
-    () => chatTurns.some((turn) => turn.requestIds.length > 0),
-    [chatTurns]
+    () => projectedTurnRequestIds.some((ids) => ids.length > 0),
+    [projectedTurnRequestIds]
   );
 
   /** Composer 堆栈：任务条常驻；pending HITL 替换 Composer（后台子 Agent 入口在右上角面板 + 输入框徽标） */
@@ -2124,6 +2165,7 @@ const ChatView: CuteType.FC<Props> = (props) => {
           <PlanComposerBar
             chat={activeChat}
             taskList={taskList}
+            tasks={rowHitlDock?.tasks}
             structuredPlan={activeChat?.plan}
             loading={loading}
           />
@@ -2133,6 +2175,7 @@ const ChatView: CuteType.FC<Props> = (props) => {
           <PlanComposerBar
             chat={activeChat}
             taskList={taskList}
+            tasks={rowHitlDock?.tasks}
             structuredPlan={activeChat?.plan}
             loading={loading}
           />
@@ -2168,7 +2211,6 @@ const ChatView: CuteType.FC<Props> = (props) => {
                 ...info,
                 collaborationMode: conversation.collaborationMode || "normal",
                 agentKey: conversation.mainAgentKey,
-                outputStyle: conversation.productType === "dataAgent" ? "dataAgent" : undefined,
               })
             }
           />
@@ -2256,7 +2298,7 @@ const ChatView: CuteType.FC<Props> = (props) => {
     virtualizerScrollRef.current?.(index);
   });
 
-  type ChatTurn = (typeof chatTurns)[number];
+  type ChatTurn = (typeof transcriptTurns)[number];
 
   /**
    * 虚拟列表的行 key：turn 的 requestId 跨渲染稳定，可作测高缓存索引。
@@ -2272,69 +2314,118 @@ const ChatView: CuteType.FC<Props> = (props) => {
   /**
    * 单轮渲染。
    *
-   * 必须保持引用稳定，且**不要在调用处内联新回调** —— `Dialogue` 的 memo 是逐
-   * prop 引用比较，任何内联箭头都会让它失效（流式时每个 token 重渲染全部轮次）。
+   * 必须保持引用稳定：虚拟列表会在流式期间反复取行高，任何内联回调都会让
+   * `ConversationTurnView` 的 memo 失效。
    */
-  const renderTurn = (turn: ChatTurn, lastRequestId: string | undefined) => (
-    <Dialogue
-      chat={turn.chat}
-      streamingThought={streamingThoughtMap[turn.chat.requestId]}
-      isClusterMode={isClusterConversation}
-      sessionArtifactFiles={sessionArtifactFiles}
-      changeTask={changeTask}
-      changeFile={changeFile}
-      changePlan={changePlan}
-      onUndo={
-        !readOnly &&
-        !loading &&
-        turn.chat.requestId === lastRequestId
-          ? handleUndoLastTurn
-          : undefined
-      }
-      onOpenToolDiff={handleOpenToolDiffForChat}
-      onOpenAgent={openAgentPanel}
-      onOpenWorkspaceFiles={onOpenTaskFiles}
-      onRequestReplay={onRequestRunReplay ? requestReplay : undefined}
-      replayLoading={turn.requestIds.some((id) => replayLoadingIds.has(id))}
-      onReview={
-        readOnly ||
-        turn.chat.loading ||
-        ["RUNNING", "WAITING_INPUT"].includes(
-          String(turn.chat.metrics?.status || "").toUpperCase()
-        )
-          ? undefined
-          : openTaskReview
-      }
-      reviewSessionId={conversation.sessionId || conversation.id}
-      reviewRequestIds={turn.requestIds}
-    />
-  );
+  const renderTurn = (turn: ChatTurn, lastTurnKey: string | undefined) => {
+    return (
+      <ConversationTurnView
+        unit={turn.unit}
+        sessionId={mainProjectionSessionId}
+        sessionArtifactFiles={sessionArtifactFiles}
+        onChangeFile={changeFile}
+        onOpenTask={changeTask}
+        onOpenToolDiff={handleOpenToolDiffForChat}
+        onOpenAgent={openAgentPanel}
+        onChangePlan={changePlan}
+        onUndo={
+          !readOnly && !loading && turn.key === lastTurnKey
+            ? handleUndoLastTurn
+            : undefined
+        }
+        fallbackUserText={
+          loading && turn.key === lastTurnKey
+            ? activeChat?.query
+            : undefined
+        }
+        onReview={
+          readOnly || turn.unit.status === "RUNNING"
+            ? undefined
+            : openTaskReview
+        }
+        onRequestReplay={onRequestRunReplay ? requestReplay : undefined}
+        replayLoading={replayLoadingIds.has(turn.unit.runId)}
+        onOpenWorkspaceFiles={onOpenTaskFiles}
+      />
+    );
+  };
 
   const renderChatDialogues = () => {
-    const lastRequestId =
-      deferredChatList[deferredChatList.length - 1]?.requestId;
+    const lastTurnKey =
+      transcriptTurns[transcriptTurns.length - 1]?.key;
+    if (transcriptTurns.length === 0) {
+      const emptyText =
+        mainProjection.connection === "error"
+          ? `会话轨迹读取失败：${mainProjection.error || "请稍后重试"}`
+          : mainProjection.connection === "reconnecting"
+            ? "正在重新连接会话轨迹…"
+            : !mainProjection.ready || loading
+              ? "正在加载会话轨迹…"
+              : "这个会话还没有可展示的工作轨迹";
+      return (
+        <>
+          {streamLoading ? null : (
+            <div className="flex min-h-[200px] items-center justify-center px-4 py-10 text-ui-sm text-foreground-subtlest">
+              {emptyText}
+            </div>
+          )}
+          {streamLoading ? (
+            <div
+              className="mt-3 flex items-center gap-2 pl-1 text-[var(--color-text-muted)]"
+              role="status"
+              aria-live="polite"
+            >
+              <MoonSpinner label="正在等待回复…" />
+            </div>
+          ) : null}
+        </>
+      );
+    }
     // sessionId 在“本地快照 → 远端完整回放”替换时保持不变，conversation.id 可能重建。
-    const sessionKey = conversation.sessionId || conversation.id;
+    // 渲染源切换时一并换 key，避免虚拟列表复用另一套行高的测高缓存。
+    const sessionKey = `${conversation.sessionId || conversation.id}:${
+      mainRowsMode ? "rows" : "legacy"
+    }`;
 
-    const loadMoreSlot =
-      onLoadMoreHistory && conversation.historyHasMore ? (
+    const loadMoreSlot = mainRowsMode ? (
+      mainProjection.hasOlder ? (
         <div className="flex justify-center py-2">
           <button
             type="button"
-            onClick={() => void onLoadMoreHistory()}
-            disabled={historyLoading}
+            onClick={mainProjection.loadOlder}
+            disabled={mainProjection.loadingOlder}
             className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-ui-sm text-foreground-subtlest transition-colors hover:bg-hover hover:text-foreground disabled:cursor-wait disabled:opacity-60"
-            data-testid="load-more-history"
+            data-testid="load-older-projection"
           >
-            {historyLoading ? (
+            {mainProjection.loadingOlder ? (
               <LoaderCircle className="h-3.5 w-3.5 animate-spin" />
             ) : (
               <ChevronUp className="h-3.5 w-3.5" />
             )}
-            <span>{historyLoading ? "加载中..." : "加载更早记录"}</span>
+            <span>
+              {mainProjection.loadingOlder ? "加载中..." : "加载更早记录"}
+            </span>
           </button>
         </div>
-      ) : null;
+      ) : null
+    ) : onLoadMoreHistory && conversation.historyHasMore ? (
+      <div className="flex justify-center py-2">
+        <button
+          type="button"
+          onClick={() => void onLoadMoreHistory()}
+          disabled={historyLoading}
+          className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-ui-sm text-foreground-subtlest transition-colors hover:bg-hover hover:text-foreground disabled:cursor-wait disabled:opacity-60"
+          data-testid="load-more-history"
+        >
+          {historyLoading ? (
+            <LoaderCircle className="h-3.5 w-3.5 animate-spin" />
+          ) : (
+            <ChevronUp className="h-3.5 w-3.5" />
+          )}
+          <span>{historyLoading ? "加载中..." : "加载更早记录"}</span>
+        </button>
+      </div>
+    ) : null;
 
     /**
      * 流式中的最后一轮**不进虚拟列表**（对齐 ZCode `conversationTimelineLiveTail`）。
@@ -2342,9 +2433,11 @@ const ChatView: CuteType.FC<Props> = (props) => {
      * 这一轮高度每帧都在涨，放进 virtualizer 会触发持续的 remeasure + 滚动位置
      * 调整，是流式卡顿的主因。它常驻挂载在虚拟区之后即可。
      */
-    const lastTurn = chatTurns[chatTurns.length - 1];
+    const lastTurn = transcriptTurns[transcriptTurns.length - 1];
     const liveTurn = streamLoading && lastTurn ? lastTurn : undefined;
-    const virtualTurns = liveTurn ? chatTurns.slice(0, -1) : chatTurns;
+    const virtualTurns = liveTurn
+      ? transcriptTurns.slice(0, -1)
+      : transcriptTurns;
 
     return (
       <>
@@ -2355,14 +2448,14 @@ const ChatView: CuteType.FC<Props> = (props) => {
           headerSlot={loadMoreSlot}
           onVirtualItemsChange={setVirtualTurnRows}
           onReady={handleVirtualizerReady}
-          renderItem={(turn) => renderTurn(turn, lastRequestId)}
+           renderItem={(turn) => renderTurn(turn, lastTurnKey)}
           liveTail={
             liveTurn ? (
               <div
                 key={`${sessionKey}\0${liveTurn.key}`}
                 data-live-tail="true"
               >
-                {renderTurn(liveTurn, lastRequestId)}
+                {renderTurn(liveTurn, lastTurnKey)}
               </div>
             ) : null
           }
@@ -2376,20 +2469,6 @@ const ChatView: CuteType.FC<Props> = (props) => {
             <MoonSpinner label="正在等待回复…" />
           </div>
         ) : null}
-      </>
-    );
-  };
-
-  const renderDataDialogues = () => {
-    const visibleDataChats = optimisticDataChat
-      ? [...conversation.dataChatList, optimisticDataChat]
-      : conversation.dataChatList;
-
-    return (
-      <>
-        {visibleDataChats.map((chat, idx) => (
-          <DataDialogue key={`${conversation.id}-${idx}`} chat={chat} />
-        ))}
       </>
     );
   };
@@ -2534,7 +2613,7 @@ const ChatView: CuteType.FC<Props> = (props) => {
                   {/* 智能体入口与文件夹按钮并列；展开面板从头部向下浮出，避免盖住消息。 */}
                   <SubAgentsPanel
                     chat={activeChat}
-                    chats={conversation.chatList}
+                    chats={visibleChatList}
                     variant={agentsPanelVariant}
                     onVariantChange={setAgentsPanelVariant}
                     onOpenAgent={openAgentPanel}
@@ -2583,7 +2662,7 @@ const ChatView: CuteType.FC<Props> = (props) => {
               </Conversation>
 
               <ConversationTurnNavigator
-                chats={turnChatList}
+                chats={navigatorChatList}
                 virtualRows={virtualTurnRows}
                 onJumpToIndex={jumpToTurnIndex}
                 onBeforeJump={() =>
@@ -2648,78 +2727,9 @@ const ChatView: CuteType.FC<Props> = (props) => {
     );
   };
 
-  const renderDataAgent = () => {
-    return (
-      <div className="cute-data-chat-shell flex h-full w-full justify-center overflow-hidden bg-[var(--color-surface-sunken)] px-4 pt-4 md:px-6">
-        <div
-          className="flex h-full min-h-0 w-full max-w-[980px] flex-col overflow-hidden"
-          id="chat-view"
-        >
-          <div className="cute-chat-header mb-3 flex min-h-[36px] items-center justify-between px-1">
-            {renderHeaderStatus({ badge: "数据分析" })}
-          </div>
-
-          <Conversation
-            key={conversation.id}
-            className="chat-fade-bottom min-h-0 flex-1 overflow-hidden"
-          >
-            <ConversationContent
-              scrollClassName="scrollbar-thin"
-              className="mx-auto w-full max-w-[860px] px-1 pb-6"
-            >
-              {renderDataDialogues()}
-            </ConversationContent>
-            <ConversationScrollButton />
-          </Conversation>
-
-          {!readOnly ? (
-            <div
-              className="shrink-0 bg-[var(--color-bg)] pb-5 pt-4"
-              data-composer-dock="true"
-            >
-              <div className="mx-auto w-full max-w-[860px]">
-                <GeneralInput
-                  key={`input-${conversation.sessionId}-data`}
-                  sessionId={conversation.sessionId}
-                  contextUsage={
-                    conversation.chatList?.[conversation.chatList.length - 1]
-                      ?.contextUsage ?? null
-                  }
-                  placeholder={loading ? "任务进行中..." : "希望 Cute 为你做哪些任务呢？"}
-                  showBtn={false}
-                  size="medium"
-                  busy={loading}
-                  disabled={loading}
-                  product={currentProduct}
-                  collaborationMode="normal"
-                  agentKey={null}
-                  draftValue={inputDraft}
-                  onDraftChange={onInputDraftChange}
-                  autoSubmitMessage={autoSubmitMessage}
-                  onAutoSubmitConsumed={consumeAutoSubmitMessage}
-                  send={(info) =>
-                    sendDataMessage({
-                      ...info,
-                      outputStyle: "dataAgent",
-                      collaborationMode: "normal",
-                      agentKey: null,
-                    })
-                  }
-                />
-              </div>
-            </div>
-          ) : null}
-        </div>
-      </div>
-    );
-  };
-
-  const isDataConversation =
-    conversation.productType === "dataAgent";
-
   return (
     <div className="flex h-full w-full justify-center">
-      {isDataConversation ? renderDataAgent() : renderMultAgent()}
+      {renderMultAgent()}
     </div>
   );
 };

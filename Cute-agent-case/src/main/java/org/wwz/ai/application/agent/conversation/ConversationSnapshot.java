@@ -1,0 +1,54 @@
+package org.wwz.ai.application.agent.conversation;
+
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+import org.wwz.ai.domain.agent.conversation.ConversationRow;
+import org.wwz.ai.domain.agent.conversation.ConversationRowStatus;
+
+import java.util.List;
+
+/**
+ * 一次会话投影快照。
+ *
+ * <p>客户端收到快照必须整体替换本地行集合，不允许与已有行合并。</p>
+ *
+ * <p>当前阶段不包含 {@code state}（pendingInteractions / todoPlan / queue）：
+ * 这些会话状态在对应阶段实现前返回空壳会让客户端误判“没有待确认”，
+ * 因此先不出现该字段。</p>
+ */
+@Data
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
+public class ConversationSnapshot {
+
+    private String sessionId;
+
+    /** 投影纪元；进程重启或投影重建后变化，客户端据此决定是否重新取快照。 */
+    private String logEpoch;
+
+    /** 本快照覆盖到的连续水位。 */
+    private long seq;
+
+    /** 已提交事实的最大序号。 */
+    private long watermark;
+
+    private ConversationRowStatus status;
+
+    private List<ConversationRow> rows;
+
+    /** 是否还有更早的行（由“是否还有更早 run”判断，不按行数判断）。 */
+    private boolean hasOlder;
+
+    /**
+     * 继续向前翻页的 run 游标（{@code create_time + id} 的 opaque 编码）。
+     *
+     * <p>只有 {@code hasOlder=true} 时才有值；客户端拿它请求更早一页，
+     * 不能把更早页当成普通快照整体替换。</p>
+     */
+    private String oldestCursor;
+
+    private String latestRequestId;
+}

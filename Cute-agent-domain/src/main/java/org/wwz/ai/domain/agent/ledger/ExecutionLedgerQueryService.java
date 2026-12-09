@@ -67,6 +67,14 @@ public interface ExecutionLedgerQueryService {
     /** 只读取 run 主表字段，用于 ownership 校验和轻量摘要。 */
     DialogueRunView queryRunSummary(String requestId);
 
+    /**
+     * 只读取 run 的原始提示词。
+     *
+     * <p>用户输入是 Execution Ledger 事实；实时投影在事件帧没有携带 query 时
+     * 必须回读这里，不能依赖瞬时帧补齐。</p>
+     */
+    String queryRunPrompt(String requestId);
+
     /** 归属校验通过后返回 run 摘要；非 owner 返回 {@code null}。 */
     DialogueRunView queryRunSummary(String userId, String requestId);
 
@@ -76,6 +84,18 @@ public interface ExecutionLedgerQueryService {
      * 入参为 {@code null} 或空时返回空列表。</p>
      */
     List<ExecutionRunDetail> queryRunDetails(List<DialogueRunView> runs);
+
+    /**
+     * 行投影专用批量事实：只加载 run / LLM / tool / artifact。
+     *
+     * <p>会话行只消费 replay 后的 timeline items，不读取 working-memory
+     * conversation、compaction、memory fork 或 context usage。该入口把这些
+     * 与行展示无关的查询跳过，避免首屏按 run 数放大账本读取。</p>
+     *
+     * <p>返回列表与入参 {@code runs} 顺序、数量一一对应；{@code null} 元素
+     * 返回空明细。入参为 {@code null} 或空时返回空列表。</p>
+     */
+    List<ExecutionRunDetail> queryRunFactsForRows(List<DialogueRunView> runs);
 
     /**
      * 按 runId 批量读取最后一次 LLM 的上下文用量快照，供会话摘要和详情恢复 ContextRing。
@@ -126,6 +146,14 @@ public interface ExecutionLedgerQueryService {
 
     /** 按 create_time/id 正序读取 keyset 页面，返回数量可能为 limit+1。 */
     List<DialogueRunView> querySessionRuns(String sessionId, RunCursor after, int limit);
+
+    /**
+     * 读取游标之前的一页 run，返回按 create_time/id 正序排列的列表。
+     *
+     * <p>用于会话投影的“加载更早记录”。游标不属于当前 session 时必须拒绝，
+     * 避免把另一个会话的 keyset 应用进来造成跳页/重复页。</p>
+     */
+    List<DialogueRunView> querySessionRunsBefore(String sessionId, RunCursor before, int limit);
 
     /** 兼容已有调用方的首页查询；完整历史由 replay/memory 调用方逐页读取。 */
     default List<DialogueRunView> querySessionRuns(String sessionId) {

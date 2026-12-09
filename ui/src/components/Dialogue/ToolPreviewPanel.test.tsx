@@ -154,4 +154,21 @@ describe("ToolPreviewPanel navigation", () => {
 
     expect(html).toContain("snippet-line");
   });
+
+  it("没有产物 URL 但有写入正文时，直接渲染正文而不是报不存在", () => {
+    const html = renderToStaticMarkup(
+      <ToolPreviewPanel
+        source={{
+          type: "file",
+          title: "random-page.html",
+          path: "random-page.html",
+        }}
+        fallbackContent="<html>just written</html>"
+        onClose={vi.fn()}
+      />
+    );
+
+    expect(html).toContain("just written");
+    expect(html).not.toContain("无法预览");
+  });
 });
