@@ -99,7 +99,7 @@
 - [`architecture/semantic-judge-contract.md`](architecture/semantic-judge-contract.md)：Semantic Judge 判定契约
 - [`architecture/model-probe-and-selection-gate.md`](architecture/model-probe-and-selection-gate.md)：Responses 探测与模型门禁
 - [`architecture/agent-ingress-protocol.md`](architecture/agent-ingress-protocol.md)：Agent 统一入站协议
-- [`architecture/dataquery-and-get-data-landing.md`](architecture/dataquery-and-get-data-landing.md)：get_data 落盘与数据分析 Skill
+- [`architecture/dataquery-and-get-data-landing.md`](architecture/dataquery-and-get-data-landing.md)：取数原子工具与右侧问数面板
 - [`architecture/benchmark-adapters-and-comparison.md`](architecture/benchmark-adapters-and-comparison.md)：官方 Benchmark 与对照评测
 - [`reference/benchmark-official-runners-and-task-servers.md`](reference/benchmark-official-runners-and-task-servers.md)：官方评分器与任务服务器有效性边界
 - [`reference/benchmark-adapter-mode-contract.md`](reference/benchmark-adapter-mode-contract.md)：Docker、子集、许可证阻断与契约评分模式
@@ -295,6 +295,7 @@
 - [`plans/active/`](plans/active/)
 - [`plans/active/2026-11-29-documentation-depth-and-evidence-plan.md`](plans/active/2026-11-29-documentation-depth-and-evidence-plan.md)：文档深度化与证据化计划
 - [`plans/active/2026-12-07-conversation-identity-and-capability-readiness-plan.md`](plans/active/2026-12-07-conversation-identity-and-capability-readiness-plan.md)：会话身份、草稿模型与能力就绪彻底修复计划
+- [`plans/active/2026-12-09-resultmap-retirement-typed-stream-event-plan.md`](plans/active/2026-12-09-resultmap-retirement-typed-stream-event-plan.md)：ResultMap 退役与 ZCode 式类型化流事件重构计划
 - [`plans/archive/`](plans/archive/)
 - [`plans/archive/2026-12/2026-12-07-get-data-streaming-workspace-integration-plan.md`](plans/archive/2026-12/2026-12-07-get-data-streaming-workspace-integration-plan.md)：get_data 流式展示与主对话工作区集成计划（已完成）
 - [`plans/MIGRATION-MAP.md`](plans/MIGRATION-MAP.md)

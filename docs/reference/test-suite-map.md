@@ -4,7 +4,7 @@ type: reference
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-12-08
+last_reviewed: 2026-12-09
 verified_commit:
 scope: java + ui + python eval tests
 source_zread:
@@ -24,9 +24,9 @@ superseded_by:
 
 第十六轮补充：`cute-tool/tests/test_workspace_mirror.py` 与 `cute-tool/tests/test_bash_sandbox.py` 保护 E2B 会话同步和沙箱生命周期；`Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/llm/LlmInvocationLedgerTest.java` 保护计时与账本收口；`Cute-agent-app/src/test/java/org/wwz/ai/test/domain/ExecutionLedgerQueryServiceTest.java` 与 `ui/src/components/ChatView/useConversationStream.test.ts` 保护上下文用量聚合与前端消费。
 
-第十七轮补充：`Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/ledger/ExecutionLedgerQueryServiceBatchStatusTest.java` 保护会话树批量状态查询不产生 N+1；`ui/src/utils/chat/sessionTrace.test.ts`、`ui/src/utils/timeline/mergeTimelineItems.test.ts`、`ui/src/hooks/useSessionTimeline.pages.test.ts` 保护运行中历史、实时与预览轨迹合并；`Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/LlmFailureClassifierTest.java` 与 `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/LlmUserFacingErrorTest.java` 保护 LLM 失败分类和中文提示；`cute-tool/tests/test_web_fetcher.py` 与 `cute-tool/tests/test_web_fetch_api.py` 保护 WebFetch 结构化错误码。
+第十七轮补充：`Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/ledger/ExecutionLedgerQueryServiceBatchStatusTest.java` 保护会话树批量状态查询不产生 N+1；`ui/src/utils/chat/sessionTrace.test.ts`、`ui/src/conversation/data/conversationProjectionStore.test.ts`、`ui/src/conversation/render/ConversationTurnView.test.tsx` 保护运行中历史、实时与预览轨迹合并；`Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/LlmFailureClassifierTest.java` 与 `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/LlmUserFacingErrorTest.java` 保护 LLM 失败分类和中文提示；`cute-tool/tests/test_web_fetcher.py` 与 `cute-tool/tests/test_web_fetch_api.py` 保护 WebFetch 结构化错误码。
 
-第十八轮补充：`Cute-agent-app/src/test/java/org/wwz/ai/test/domain/FeaturedConversationPublicQueryApplicationServiceTest.java` 保护精选 replay 的上线状态和 session 归属；`Cute-agent-app/src/test/java/org/wwz/ai/test/domain/AgentBrowserSessionServiceTest.java` 保护 Kernel 浏览器会话隔离和凭证脱敏；`ui/src/lib/turnGroups.test.ts` 保护续跑、后台唤醒、回放 ID 收集与工作时长合并；`run-junit.sh` 是根 pom 字面量跳测时的 Java 单类直跑入口。
+第十八轮补充：`Cute-agent-app/src/test/java/org/wwz/ai/test/domain/FeaturedConversationPublicQueryApplicationServiceTest.java` 保护精选 replay 的上线状态和 session 归属；`Cute-agent-app/src/test/java/org/wwz/ai/test/domain/AgentBrowserSessionServiceTest.java` 保护 Kernel 浏览器会话隔离和凭证脱敏；`ui/src/lib/turnGroups.test.ts` 保护续跑身份判断与回放 ID 收集；`run-junit.sh` 是根 pom 字面量跳测时的 Java 单类直跑入口。
 
 第十九轮补充：`Cute-agent-app/src/test/java/org/wwz/ai/test/domain/canvas/CanvasPublishToolTest.java`、`Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/canvas/CanvasPublishArgSalvageTest.java` 与 `ui/src/utils/chat/toolCalls.test.ts` 保护 HTML 画布发布；`ui/src/lib/openui/repairIntent.test.ts` 保护 OpenUI 意图修复执行器；`ui/src/components/GeneralInput/useComposerModelCatalog.test.ts` 保护输入框模型选择与思考能力推断。
 
@@ -88,7 +88,15 @@ superseded_by:
 
 第四十七轮补充：`Cute-agent-domain/src/test/java/org/wwz/ai/domain/agent/runtime/agent/ToolExecutionTruthfulnessTest.java` 增加 WebSearch 命中内容含 403 不误判、顶层 403 仍失败、失败摘要保留 stderr 与 `/tmp` 持久化提示；`DeepSearchToolSchemaTest.java` 保护 `reportFileName` 可选默认契约；`cute-tool/tests/test_sandbox_routes.py` 保护 `/bash` 未归类异常返回 `BASH_SANDBOX_FAILED`；`cute-tool/tests/test_bash_sandbox.py` 保护 reconcile 上传计入 `workspaceSync.uploaded`。
 
-第四十八轮补充：`GetDataToolTest.java` 保护 `get_data` 阶段帧、跨线程 `toolCallId`、200 行预览截断与模型 observation 不含行数据；`Nl2SqlQueryServiceTest.java` 保护 `nl2sql_think` 累计思考和 `execute_sql` 回调；`ToolObservationFormatterTest.java` 保护 `get_data` 只输出紧凑 CSV 元数据；`ui/src/components/ActionPanel/dataQueryModel.test.ts` 保护运行中、成功、失败、完成态和截断映射；`ui/src/components/ChatView/streamState.test.ts` 与 `workspaceTabSentinel.test.ts` 保护 `get_data` 工作区注意力、关闭后不重复弹回，以及有 CSV 时仍打开问数任务 tab。
+第四十八轮补充（`get_data` 已退役）：`GetDataToolTest.java` 曾保护 `get_data` 阶段帧、跨线程 `toolCallId`、200 行预览截断与模型 observation 不含行数据，已随工具下线删除；`Nl2SqlQueryServiceTest.java` 继续保护 `execute_sql` 回调；`ToolObservationFormatterTest.java` 现保护 `run_sql` 的紧凑 CSV 元数据；`ui/src/components/ActionPanel/dataQueryModel.test.ts` 与 `streamState.test.ts` / `workspaceTabSentinel.test.ts` 已改按 `run_sql` 结果与工作区注意力断言。
+
+第四十九轮补充：`Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/ListDataSourcesToolTest.java` 保护 `list_data_sources` 的目录分页、`columns` 投影、服务端边界收敛与元数据未装配降级；`Cute-agent-infrastructure/src/test/java/org/wwz/ai/infrastructure/adapter/repository/ChatModelCatalogRepositoryTest.java` 保护目录查询参数下推、空查询归一、字段数映射、按编码批量取模型，以及 `chat_model_relation` 的空集合短路与关系映射；`RecallSchemaToolTest.java` 保护 `recall_schema` 的模型/字段投影、条数上限与空召回提示；`DataAgentQueryServiceNullSafetyTest.java` 补充保护 `recallModels` 空召回不回退全量 schema、按列得分聚合排序；`GetModelSchemaToolTest.java` 保护 `get_model_schema` 的 `brief`/`full` 裁剪、双向 `joinHints`、关系去重、缺失模型提示与 8 模型上限；`Nl2SqlQueryServiceTest.java` 补多表重写、别名列解析、裸列歧义与长模型编码优先；`DataAgentQueryServiceRunSqlTest.java` 保护 `run_sql` 的只读、模型白名单、JOIN 白名单与 dryRun 不执行；`RunSqlToolTest.java` 保护 CSV 落盘、空结果、失败语义与 dryRun。
+
+第五十八轮补充（原子取数工具收口）：`Cute-agent-infrastructure/src/test/java/org/wwz/ai/infrastructure/dataquery/DataQueryGoldenCaseTest.java` 用 H2（MySQL 模式）固定种子数据覆盖 20 条金标准场景：5 条单表聚合、5 条双表 JOIN、3 条三表 JOIN、3 条 SQL 写错后修复（6 次执行）、2 条空结果、2 条口径/时间过滤；判定同时检查模型编码已重写为物理表与结果集数值。前端 `dataQueryModel.test.ts` 保护 `run_sql` 阶段条推导、尝试序号、CSV/行数/图表轴映射与 dry-run；`streamState.test.ts` 保护运行中与失败的 `run_sql` 不打开工作区；`layout.test.tsx` 保护历史 `dataAgent` 会话只读渲染且不再渲染输入框。
+
+第五十七轮补充（子 Agent 终态、身份与文件实时同步）：`ui/src/utils/chat/subagent.test.ts` 保护子 Agent 终态相位单向锁、顶层结构化身份与迟到 `running` observation 不反写；`ui/src/components/Dialogue/tools/toolTaskAdapter.test.ts` 保护已完成子 Agent 不收口成运行态、后台派发回执仍 `running` 时不提前收口；`ui/src/utils/chat/agentPreviewIdentity.test.ts` 保护身份候选整组绑定来源会话、嵌套下钻使用当前来源子会话兜底；`ui/src/components/ActionView/workspaceFiles.test.ts` 保护产物索引晚一拍时的有界重试；`ui/src/components/Dialogue/tools/toolPreviewSource.test.ts` 与 `ui/src/components/Dialogue/ToolPreviewPanel.test.tsx` 保护 `write` 文件 chip 用写入正文兜底、无 URL 时不发请求不闪 spinner；`WorkspaceFileEventPrinterTest.java`、`WorkspaceFileUiEventAdapterTest.java` 与 `ui/src/utils/chat/workspaceFileEvents.test.ts` 继续保护根会话文件总线。
+
+行投影批量事实与前端 LRU 补充（2026-12-09）：`Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/ledger/ConversationHistoryReplayServiceBatchTest.java` 保护行投影批量回放只读一次事实、跳过 context usage 以及批量失败逐 run 兜底；`Cute-agent-case/src/test/java/org/wwz/ai/application/agent/conversation/SessionProjectionServiceTest.java` 保护多 run 首屏只走一次批量回放；`Cute-agent-app/src/test/java/org/wwz/ai/test/domain/ExecutionLedgerQueryServiceTest.java` 保护 `queryRunFactsForRows` 不读取 conversation / compaction / memory；`ui/src/conversation/data/conversationProjectionStore.test.ts` 保护非活跃 projection 的 LRU 上限与活跃订阅不被淘汰。
 
 | 测试 | 保护对象 | 主文档 |
 |---|---|---|
@@ -118,10 +126,13 @@ superseded_by:
 | `cute-tool/tests/test_document_providers.py` | Exa/Tavily/Diffbot/Firecrawl/Jina 文档 provider 响应解析与未配置错误 | `docs/reference/webfetch-error-taxonomy.md` |
 | `Cute-agent-app/src/test/java/org/wwz/ai/test/domain/FeaturedConversationPublicQueryApplicationServiceTest.java` | 精选会话 replay 越权边界 | `docs/reference/featured-conversation-publication-contract.md` |
 | `Cute-agent-app/src/test/java/org/wwz/ai/test/domain/AgentBrowserSessionServiceTest.java` | Kernel 浏览器会话隔离与凭证脱敏 | `docs/reference/agent-browser-session-contract.md` |
-| `ui/src/lib/turnGroups.test.ts` | Turn 分组、续跑合并、空结论不覆盖上一轮终答与 pending replay | `docs/architecture/turn-grouping-and-navigation-contract.md` |
-| `ui/src/utils/chat/agentPreviewIdentity.test.ts` | 来源会话优先、快照兜底、禁止跨候选拼身份 | `docs/reference/agent-preview-identity-snapshot-contract.md` |
+| `ui/src/lib/turnGroups.test.ts` | 续跑身份判断与 pending replay 收集 | `docs/architecture/turn-grouping-and-navigation-contract.md` |
+| `ui/src/utils/chat/agentPreviewIdentity.test.ts` | 来源会话优先、快照兜底、身份候选整组绑定来源 | `docs/reference/agent-preview-identity-snapshot-contract.md` |
 | `ui/src/utils/chat/agentPreviewState.test.ts` | 子 Agent 预览五态与派发被拒判定 | `docs/reference/agent-preview-identity-snapshot-contract.md` |
-| `ui/src/utils/chat/subAgentLifecycle.test.ts` | `subagent_end` 终态锁与迟到 progress 丢弃 | `docs/architecture/session-preview-contract.md` |
+| `ui/src/utils/chat/subagent.test.ts` | 子 Agent 终态相位单向锁、顶层结构化身份、迟到 `running` 不反写 | `docs/architecture/timeline-render-contract.md` |
+| `ui/src/components/Dialogue/tools/toolTaskAdapter.test.ts` | 完成子 Agent 不回运行态、后台派发回执未完成时不提前收口 | `docs/architecture/timeline-render-contract.md` |
+| `ui/src/conversation/render/ConversationTurnView.test.tsx` | 主会话/子会话统一行渲染、终答与工具顺序、HITL 行 | `docs/architecture/timeline-render-contract.md` |
+| `ui/src/components/ChatView/streamState.test.ts` | canonical 轮次从 `chat.tasks` 选择最新工作区产物 | `docs/architecture/timeline-render-contract.md` |
 | `Cute-agent-domain/src/test/java/org/wwz/ai/domain/agent/runtime/agent/ToolExecutionPipelineSubAgentIdentityTest.java` | Agent observation → 终态 outcome 身份提升 | `docs/reference/database-schema.md` |
 | `Cute-agent-domain/src/test/java/org/wwz/ai/domain/agent/runtime/agent/ToolExecutionTruthfulnessTest.java` | WebSearch 顶层失败边界、失败摘要与 `/tmp` 提示 | `docs/architecture/tool-execution-truthfulness-contract.md` |
 | `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/workspace/SessionFileContextFormatterTest.java`、`Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/agent/BaseAgentTurnFileContextTest.java`、`LlmRequestAssemblerFileContextTest.java`、`FileContextProjectionTest.java`、`Cute-agent-app/src/test/java/org/wwz/ai/test/spring/ai/WorkspaceSessionFileMaterializerTest.java` | 上传附件逐文件物化状态、模型可见清单格式与注入顺序、`file_context` working memory 分类 | `docs/architecture/workspace-and-artifacts.md`、`docs/architecture/runtime/README.md` |
@@ -130,6 +141,8 @@ superseded_by:
 | `ui/src/lib/openui/repairIntent.test.ts` | OpenUI SEARCH/REPLACE 块执行约束 | `docs/reference/openui-intent-repair-contract.md` |
 | `ui/src/components/openui/openUiDisplay.test.ts` | OpenUI 流式渐进渲染、最终安全帧保留与修复后切换 | `docs/architecture/openui-protocol.md`、`docs/reference/openui-intent-repair-contract.md` |
 | `ui/src/components/openui/OpenUiMarkdown.test.tsx` | OpenUI 流式半截程序不退回准备界面，最终坏程序才显示占位 | `docs/architecture/openui-protocol.md` |
+| `ui/src/components/openui/openUiValidation.test.ts` | OpenUI 校验分级：运行时系列、稀疏行、游离语句不判死；字面量非数字仍拦截 | `docs/architecture/openui-protocol.md` |
+| `ui/src/conversation/render/ConversationRowView.test.tsx` | 正文渲染入口不按 `phase` 分叉，过程行与终答共享 OpenUI 渲染器 | `docs/architecture/openui-protocol.md`、`docs/architecture/timeline-render-contract.md` |
 | `ui/src/components/GeneralInput/useComposerModelCatalog.test.ts` | Composer 模型选择回退与思考能力推断 | `docs/reference/composer-model-selection-contract.md` |
 | `cute-tool/tests/test_script_runner.py` | Skill 脚本隔离执行与产物上传 | `docs/reference/skill-script-runtime-contract.md` |
 | `cute-tool/tests/test_docgen_template_security.py` | DocGen 模板与远程资源安全 | `docs/reference/docgen-rendering-and-template-contract.md` |
@@ -173,7 +186,7 @@ superseded_by:
 | 工具系统 | `AgentToolCollectionFactoryTest.java`、`ToolObservation*Test.java` | 工具可见性、输出预算 |
 | MCP | `infrastructure/mcp/`、`test/domain/mcp/` | 注册、冷却、progress、能力快照 |
 | Code Mode | `GraalJsCodeModeExecutorTest.java`、`CodeModeWorkspaceCapabilityTest.java` | workspace 边界、请求校验 |
-| 数据查询/RAG | `test/domain/dataagent/`、`domain/rag/`、`infrastructure/dataquery/`、`GetDataToolTest.java` | SQL guard、NL2SQL、Qdrant、ES、JDBC、get_data 阶段流与预览 |
+| 数据查询/RAG | `test/domain/dataagent/`、`domain/rag/`、`infrastructure/dataquery/`、`GetDataToolTest.java`、`ListDataSourcesToolTest.java`、`ChatModelCatalogRepositoryTest.java` | SQL guard、NL2SQL、Qdrant、ES、JDBC、get_data 阶段流与预览、取数目录分页 |
 | 浏览器/BSK | `trigger/http/browser/bsk/`、`BrowserRelayBoundaryTest.java` | handshake、queue、relay、ownership |
 | 认证安全 | `AuthenticationFilterTest.java`、`OutboundUrlGuardTest.java` | token、owner、SSRF |
 | Task Review | `TaskReviewApplicationServiceTest.java`、`TaskReviewTraceSanitizerTest.java` | 导出、脱敏、报告 |
@@ -184,14 +197,14 @@ superseded_by:
 |---|---|---|
 | 路由 | `router/routes.test.ts` | 路由与懒加载 |
 | 流式状态 | `components/ChatView/streamState.test.ts` | loading、工作区、HITL、注意力 |
-| 聊天投影 | `utils/chat.test.ts` | 工具卡、子 Agent、deep search、replan、跨实时/回放的助手正文身份去重 |
-| 历史回放 | `utils/conversationHistory.test.ts` | summary、replay、RUNNING 保护、`runKind` 保留 |
-| 会话时间线 | `hooks/useSessionTimeline.pages.test.ts`、`sessionTimelineCache.test.ts` | 分页、缓存、replay pending、RUNNING 不抢跑、终态补回放 |
-| 子会话投影 | `utils/chat/sessionTimelineChat.test.ts`、`utils/chat/sessionTrace.test.ts` | 父链剥离、子项递归计数、Agent 身份卡 |
+| 聊天投影 | `utils/chat.test.ts` | 流式参数合并、工具状态升级、`buildAction` 原型键安全 |
+| 历史回放 | `utils/conversationHistory.controlShell.test.ts` | summary/replay 只生成控制壳、RUNNING 保护、`runKind` 保留 |
+| 会话时间线 | `conversation/data/conversationProjectionStore.test.ts`、`conversation/protocol/rows.test.ts` | 分页、缓存、replay pending、RUNNING 不抢跑、终态补回放 |
+| 子会话投影 | `conversation/render/buildTurnRenderUnits.test.ts`、`utils/chat/sessionTrace.test.ts` | 父链剥离、子项递归计数、Agent 身份卡 |
 | 服务层 | `services/agentRun.test.ts`、`agentConversation.test.ts` | 提交、stream URL、鉴权刷新 |
 | Task Review | `components/TaskReview/*.test.tsx` | 报告渲染 |
 | 工作区页面 | `WorkspaceMRag`、`WorkspaceImageGeneration` 测试 | 页面状态与工具调用 |
-| 工作区产物解析 | `components/ActionView/workspaceFiles.test.ts` | 路径映射、目录命中不刷新、未命中先等权威刷新 |
+| 工作区产物解析 | `components/ActionView/workspaceFiles.test.ts` | 路径映射、目录命中不刷新、未命中先等权威刷新、索引晚一拍有界重试 |
 | 文件事件实时合并 | `utils/chat/workspaceFileEvents.test.ts` | 根会话总线帧解析、workspaceOnly、按路径幂等 upsert |
 | 问数工作区 | `components/ActionPanel/dataQueryModel.test.ts`、`components/ChatView/workspaceTabSentinel.test.ts` | 阶段条、图表预览、失败/截断、CSV 产物仍走任务 tab |
 
@@ -229,7 +242,7 @@ superseded_by:
 - `ui/src/components/Dialogue/tools/toolTaskAdapter.test.ts` 保护 `cancelled` /
   `canceled` / `stopped` / `aborted` / `suspended` 投影为 `suspended`，
   `timeout` / `lost` 才是 `error`。
-- `ui/src/utils/chat/timelineFrameProjection.test.ts` 保护 canonical
+- `ui/src/conversation/render/ConversationTurnView.test.tsx` 保护 canonical
   `itemStatus=CANCELLED` 的 `tool_result` 收口为取消终态，工具行显示“已停止”。
 - `ui/src/components/ChatView/useConversationStream.test.ts` 保护停止后账本回放
   水合主卡、Agent 卡、名册与子 Agent 详情，不再由流传输层猜 `SUCCESS`。
@@ -238,6 +251,272 @@ superseded_by:
   `Cute-agent-case/src/test/java/org/wwz/ai/application/agent/run/AgentRunStopApplicationServiceTest.java`
   与 `Cute-agent-app/src/test/java/org/wwz/ai/config/RunSettlementWatchdogTest.java`
   保护根停止级联、树级结算、失败兜底与看门狗补结算。
+
+第五十七轮补充（命令幂等与 HITL 续跑恢复）：
+
+- `Cute-agent-case/src/test/java/org/wwz/ai/application/agent/query/GptQueryApplicationServiceTest.java`
+  保护 `requestId` 的账本幂等：同会话已落库按 `accepted` 命中，跨会话复用被拒绝，
+  未知 `requestId` 仍走新建。
+- `ui/src/components/ChatView/agentIngressResult.test.ts` 保护「只有结果未知才复用
+  `requestId` 重发」的判定：网络错误 / 5xx 允许最多 2 次，4xx 与 `inject_failed` 不重发。
+- `ui/src/components/ChatView/useConversationStream.test.ts` 继续保护 follow 收口计划；
+  resume ACK 丢失的集成验收入口是该测试与真实浏览器会话。
+
+第五十八轮补充（服务端会话行投影 032 方案 A）：
+
+- `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/conversation/ConversationRowContractTest.java`
+  保护 wire 字段名、10 种 row kind 的取值，以及未知 kind / 未知 status 的降级方向
+  （未知 kind → `systemNotice`，未知 status → `RUNNING`，不伪造成成功）。
+- `Cute-agent-case/src/test/java/org/wwz/ai/application/agent/conversation/ConversationRowMapperTest.java`
+  保护 `TimelineItemView → ConversationRow` 的映射：run 终态强制收口残留运行行、
+  子 Agent 结构化身份进入 payload、派发工具行提升为 `subagent` 行、顶层 `tool_result`
+  信封提取、传输噪音不生成行。
+- `Cute-agent-case/src/test/java/org/wwz/ai/application/agent/conversation/ConversationRowNormalizerTest.java`
+  保护去重规则：终答同文只保留终答行、`subagent` 行替换同 `childSessionId` 的派发工具行、
+  规范 `subagent:*` 行优先于提升行、终态不被迟到帧改回运行中、空助手正文被丢弃。
+- `Cute-agent-case/src/test/java/org/wwz/ai/application/agent/conversation/SessionProjectionServiceTest.java`
+  保护会话级组装：续跑 run 共享 `turnId` 且不重复用户输入、`hasOlder` 按 run 判断、
+  `orderKey` 严格递增。
+- `ui/src/conversation/protocol/rows.test.ts` 保护前端 wire 类型契约：未知 kind 降级、
+  缺 `rowId` 的行被丢弃、稳定排序。
+
+第五十九轮补充（会话投影实时增量）：
+
+- `Cute-agent-case/src/test/java/org/wwz/ai/application/agent/conversation/SessionProjectionTest.java`
+  保护行集合的增量语义：终态单向锁、正文追加、同轮终答去重、子 Agent 规范行替换提升行、
+  水位递增。
+- `Cute-agent-case/src/test/java/org/wwz/ai/application/agent/conversation/ConversationLiveProjectorTest.java`
+  保护实时链路：首帧生成轮次头/用户输入/助手行、流式文本追加不丢空格、终答收敛、
+  续跑 run 共享轮次、文件控制帧不生成行，以及 live 与 cold 的助手行一致。
+- 验收口径：`GET /api/agent/conversation/sessions/{sessionId}/rows/stream` 的
+  `hello → snapshot → delta*` 顺序由 `SessionProjectionService.openStream` 保证，
+  真实浏览器验收在 Phase 3 前端接入后进行。
+
+第六十轮补充（会话投影前端消费，Phase 3）：
+
+- `ui/src/conversation/protocol/delta.test.ts` 保护前端增量协议：四种冻结操作、
+  未知 op / 非法字段被丢弃、未知 frameType 被忽略。
+- `ui/src/conversation/data/conversationProjectionStore.test.ts` 保护 store 语义：
+  快照整体替换、同纪元迟到短快照不截短、只应用 `seq+1`、跨纪元拒绝、
+  终态行不接受运行态回写、按 rowId 删除。
+- `ui/src/conversation/render/buildTurnRenderUnits.test.ts` 保护轮次分组：
+  只按 `turnId` 分组、续跑 run 共享轮次、任一行运行中则整轮运行中；
+  本轮已有正文/工具行时，轮次头的迟到 `RUNNING` 不能把整轮重新点亮；
+  工具轮之间“所有行都完成”不能当作 run 收口，只有轮次头 run 状态终态才算结束。
+- `ui/src/components/Dialogue/AgentDetailPanel.test.tsx` 保护右侧子 Agent 面板：
+  运行中无身份显示“正在建立”、终态无身份显示“历史轨迹不可用”、拒绝派发显示
+  “未创建子会话”、订阅键是 `childSessionId`、提示词与终答各渲染一次。
+- `ui/src/components/Dialogue/SessionTimelinePreview.test.tsx` 保护左侧/右侧会话轨迹：
+  直接渲染投影返回的全部轮次，不再按 8 轮截断。
+- `ConversationLiveProjectorTest` 新增：mid-run 连接不覆盖冷快照的轮次头/用户输入；
+  冷快照之后的续跑 run 仍共享同一 `turnId`；run 收口时轮次头状态必须收敛到终态。
+- `SessionProjectionServiceTest` 新增：run 收口关闭订阅后，下一轮 `ensureLive`
+  必须重新订阅，避免面板停在上一轮。
+
+第六十一轮补充（032 真实验收修复）：
+
+- `TimelineItemProjectionTest.subAgentRunOwnResultMustStayRunTerminal` 保护子 run
+  自己的终答不会被投影成孙 Agent 派发卡。
+- `ConversationRowMapperTest.subagentRowUsesItsOwnToolCallIdNotParentDispatchId`
+  保护孙 Agent 卡使用自己的 `toolCallId`，不与父派发卡撞 tab key。
+- `ConversationLiveProjectorTest` 新增：
+  `finalStreamSnapshotReplacesInsteadOfAppending` 保护实时末帧按快照整行替换；
+  `runTerminalCompletesRowsLeftRunning` 保护 run 收口收敛残留 `RUNNING`；
+  `lateQueryFrameStillFillsMissingUserInput` 与
+  `missingQueryFramesFallBackToLedgerPrompt` 保护任何帧都不带 query 时，
+  用户输入仍从 Execution Ledger 的 `run.query_text` 回填，且只生成一行。
+- 真实验收入口：右侧子 Agent 面板连续发送两轮后不刷新，提示词必须立即出现；
+  刷新后与实时一致；从子面板点孙 Agent 卡不得出现“历史身份缺失”。
+
+第六十二轮补充（主会话 Phase 4 灰度）：
+
+- `ui/src/conversation/render/ConversationTurnView.test.tsx` 保护单轮行渲染：
+  提示词、附件、终答与撤销/复盘动作都来自行 payload，未传回调时不渲染动作。
+- `SessionProjectionServiceTest.userInputCarriesOnlyVisibleInputAttachments`
+  保护 `userInput.attachments` 只收 `input + visible` 产物；
+  同一测试类还断言 turn header 的 `startedAt` 按服务端时区转成绝对时间。
+- 真实验收：发送后用户消息立即出现在行渲染中；运行中 `data-conversation-turn`
+  持续增长且 `.chat-dialogue` 为 0；完成后终答只出现一次，无残留“工作中”。
+
+第六十三轮补充（会话投影按 run 分页）：
+
+- `SessionProjectionServiceTest` 新增：
+  `tailExpandsToTurnStartWhenWindowBeginsAtContinuation` 保护 tail 落在续跑 run
+  上时向前补齐到 turn 起点，不重复用户输入、不拆轮次头；
+  `olderSnapshotPagesByCursorWithoutDuplicatingRows` 保护游标分页不重复行、
+  `oldestCursor` 指向页内最老 run、没有更早页时游标清空；
+  `olderSnapshotRejectsCursorFromAnotherSession` 保护跨 session 游标拒绝。
+- `ui/src/conversation/data/conversationProjectionStore.test.ts` 新增：
+  更早页按 rowId 合并且不回退实时状态、不修改 `seq/logEpoch`；
+  重连 tail 快照保留已加载更早页；`hasOlder=false` 时整体收敛并清空游标。
+- 验收口径：主会话首屏 `tailRuns=20`，点击“加载更早记录”后上方出现更早轮次，
+  不重复、不丢续跑轮次；刷新后仍从 tail 开始并保留“加载更早”入口。
+
+第六十四轮补充（普通会话旧展示链退出）：
+
+- `ChatView` 普通会话不再以 `mainProjection.ready` 或“覆盖旧链最后一轮”为
+  行渲染前置条件；投影未就绪时用本地待发送轮占位，旧 `Dialogue` 只保留给集群模式。
+- 占位轮去重同时认 `requestId` 与“最新运行轮提示词相同”，保护 requestId 晚于
+  投影到达时不会把同一句用户消息渲染成两轮。
+- 真实验收：已有会话 `.chat-dialogue` 为 0；新发消息只新增一轮，
+  没有重复用户消息；无“当前会话不存在 / 历史身份缺失”。
+
+第六十五轮补充（行模式视觉叶子与旧 Dialogue 对齐）：
+
+- `ConversationTurnView.test.tsx` 新增：终答经 `ConclusionSection` 剥离 `$$$`
+  并渲染交付文件卡；思考行使用 `kimi-think` 的 `ThinkingBlock`；连续工具行
+  显示“执行了 N 个步骤”；`fileListOnly` 的 `artifact` 行不渲染重复文件卡。
+- `ConversationRowMapperTest.fileListOnlyArtifactRowIsNotRenderedInTimeline`
+  与 `directoryArtifactUnderWorkspaceWriteIsNotRenderedInTimeline` 保护
+  `workspace_write/edit` 的文件事件不进入时间线；冷回放只剩目录行时按父工具
+  身份兜底过滤。
+- `ConversationTurnView.test.tsx` 还保护已完成轮默认收起过程区、显示
+  `data-testid=replay-disclosure`，并按轮次头 `durationMs` 显示“已工作 X”。
+
+第六十五轮补充（HITL dock 迁到 canonical 行）：
+
+- `ui/src/components/ChatView/hitlDockFromRows.test.ts` 保护：desktop 优先于
+  更晚的 ask、resolved 行不显示、同一 questionId 的后到行覆盖先到 pending、
+  行 payload 原样透传给卡片、无卡片状态时回落行状态、终态行单独让 dock 退场。
+- `SessionProjectionServiceTest.settleHitlRefreshesTheLiveRowWithoutANewRunFrame`
+  保护：HITL 结算只写业务表时，服务端也会把同一行刷新成 COMPLETED 并推送
+  `upsertRow`，前端无需刷新即可看到“已确认”。
+- `ui/src/lib/turnGroups.test.ts` 保护 `isContinuationRequestId`：`resume_` 前缀的
+  续跑 run 不能触发新的“待发送轮”，否则续跑瞬间会重复渲染同一句用户提示词。
+- `ui/src/services/conversationProjection.test.ts` 保护首屏 REST 快照 `silent`：
+  新会话尚未落库时不能弹“当前会话不存在”的全局 toast。
+- `ConversationRowMapperTest.toolRowReadsIdentityAndPayloadThroughNestedToolResultEnvelope`
+  保护工具卡从 `resultMap.toolResult` 里读取 `toolName / toolCallId / input / output`；
+  `streamingArgumentPreviewDoesNotBecomeAToolRow` 保护没有稳定身份的 `tool_call_delta`
+  不生成空工具行；`threeLayerRealtimeEnvelopeRendersRunningToolWithStreamingArguments`
+  保护真实三层信封下 delta 仍能读到 `toolName / streamToolKey / argumentsRaw`。
+- `TimelineItemProjectionTest.shouldReadToolIdentityFromNestedToolResultEnvelope`
+  保护嵌套信封下 `tool:<toolCallId>` 身份与 `COMPLETED` 终态。
+- `TimelineItemProjectionTest.threeLayerToolEnvelopeKeepsRunningToolIdentity`、
+  `toolCallDeltaWithoutIdUsesStableStreamRowId` 保护运行中工具行与
+  `tool:<streamToolKey>` 临时身份；`finalReasoningSegmentCompletesWhileRunStillRunning`
+  保护思考段 `isFinal=true` 时行先 `COMPLETED`、整轮 run 仍可运行。
+- `StreamPayloadResolverTest.flattenedViewPrefersTheDeepestPayload`、
+  `toolResultMapIsReadableAsItsOwnLayer` 保护多层信封的深度优先读取与
+  `toolResult` 视图。
+- `ConversationLiveProjectorTest.streamingToolDeltasKeepOneCardAndMergeIntoCanonicalTool`
+  保护连续 delta 只有一张卡、临时行被 `tool:<toolCallId>` 吸收、`tool_result` 不换卡。
+- `SessionProjectionTest.toolStreamDraftIsAbsorbedIntoCanonicalToolRow`、
+  `completedToolKeepsIdentityWhenLateDeltaArrives`、
+  `terminalDraftStatusSurvivesCanonicalAbsorption` 保护工具字段级合并与终态不回退。
+- `BaseAgentStreamEventHandlerFinishTest.toolCallEmitsFlatIdentityAlongsideLegacyEnvelope`
+  保护新实时工具帧同时输出扁平身份与旧兼容信封。
+- `ConversationRowMapperTest.hitlRowCarriesSelfContainedPlanApprovalPayload`
+  与 `hitlRowCarriesAskAndDesktopPayload` 保护行 payload 自包含
+  `questions / controlId / streamUrl / approvalId / planContent /
+  planFilePath / hitlStatus / resolved`。
+- `ChatView` 的 dock 普通会话只认行；旧任务树仅在投影首帧未到或集群模式兜底。
+
+第六十六轮补充（Home 精品对话管理 hook 抽取）：
+
+- `ui/src/pages/Home/useFeaturedAdmin.test.tsx` 保护后台弹窗的操作人回退，
+  以及保存草稿后重新加载首页精品卡片的行为。
+
+第六十七轮补充（Home 会话文件 hook 抽取）：
+
+- `ui/src/pages/Home/useSessionWorkspaceFiles.test.tsx` 保护当前会话可见文件过滤、
+  无内容时跳过 ensure，以及实时事件合并后触发 250ms 强制对账。
+
+第六十八轮补充（低频专用卡与后台唤醒轮对齐旧 Dialogue）：
+
+- `ConversationRowMapperTest.deepSearchRowCarriesCardTypeAndStagePayload`
+  保护 `deep_search` 行同时带卡片类型与扁平阶段 `stage`，且 wire 不再带
+  `resultMap`；
+  `sessionTasksNoticeCarriesTodoSnapshot` 保护 `session_tasks` 落成
+  `systemNotice` 行且 Todo 快照在 `stage` 中。
+- `ConversationLiveProjectorTest.wakeControlFrameMarksNextHeaderAsBackgroundWake`
+  保护 `run_wake` 控制帧不再丢失，后续内容帧的轮次头带
+  `runKind=background_wake`；`SessionProjectionServiceTest` 的
+  `backgroundWakeRunCarriesRunKindOnTurnHeader` 保护冷回放同一口径。
+- `ConversationTurnView.test.tsx` 新增：`deep_search` 复用旧搜索卡、
+  `browser` 复用旧步骤卡、`session_tasks` 复用旧 Todo 差异行、
+  后台唤醒轮显示提示条且不渲染用户气泡。
+- `ConversationRowMapperTest.terminalRunForcesLeftoverRunningRowToTerminal`
+  同时保护 artifact 父工具过滤在 `toolName` 为空时不再用 `null` 查
+  `Set.of(...)`（原实现会直接 NPE，导致整份行投影失败）。
+
+第六十九轮补充（真实 E2E 验收发现的适配与标题回归）：
+
+- `ui/src/conversation/render/conversationToolTask.test.ts` 保护
+  `deep_search` 专用卡从扁平 `payload.stage` 读取阶段事实，确保
+  `searchResult.query/docs` 能到达
+  `DeepSearchPreviewItem`。
+- `AgentExecutionLedgerRepositoryTest.shouldNotLetBackgroundWakeOverwriteSessionHead`
+  保护后台唤醒轮不覆盖会话标题与 `latestQueryText`，并保护旧
+  “后台任务已完成，正在继续处理”标题在读取时从首个非空 run query 恢复。
+- `ExecutionLedgerFixtureFactory.InMemoryDialogueRunLedgerDao`
+  补齐 `queryBySessionIdBefore`，使会话分页相关测试可重新编译。
+
+第七十轮补充（终答身份对齐 ZCode 的“轮次终态 + 最后一行”规则）：
+
+- `TimelineItemProjectionTest.finalAgentStreamSnapshotOwnsFinalPhase` 保护终轮
+  `agent_stream`（`isFinal=true`、`moreRounds=false`）标 `FINAL`；
+  `intermediateAgentStreamSnapshotStaysIntermediate` 保护中间轮即使 `isFinal=true`
+  也保持 `INTERMEDIATE`。
+- `ConversationRowNormalizerTest.prefersAssistantResponseRowOverSyntheticRunFinal`
+  保护同一 run 同时有 `llm:*` 终答行与 `run:*:final` 别名时，保留真实助手行；
+  旧数据只有 `run:*:final` 时仍按兼容路径渲染。
+- `ConversationLiveProjectorTest.finalStreamSnapshotRemainsCanonicalWhenResultArrives`
+  保护实时链路：最终正文快照的行身份不会被迟到的 `result` 别名替换。
+- `ConversationTurnView.test.tsx` 新增：运行中的中间回复不会被提升到底部、
+  终答行在轮次结束前不进入结论区、多段续跑只把最后一条明确终答放入结论区、
+  最新 run 没有终答时上一条终答保持原位。
+
+第七十一轮补充（工具行身份与停止终态根因修复）：
+
+- `ConversationRowMapperTest.liveToolResultObjectStillCarriesToolIdentity`
+  保护实时帧里的 `ToolResultStreamPayload` 对象仍能读出
+  `toolName/toolParam/toolResult`；`toolRowWithoutNameIsNotRenderedAsToolShell`
+  保护只有 `toolCallId` 的行不再渲染成 `tool` 空壳。
+- `TimelineFactAssemblerTest.directoryOnlyToolRowIsEnrichedFromLedgerIdentity`
+  保护冷回放目录行按 `toolInvocationId` 回查账本，补齐工具名、参数、结果和
+  子会话身份。
+- `ReactTurnCloseSupportTest.cancelledSuccessCloseWritesStoppedAndNeverSuccessFallback`
+  保护取消后的成功收口必须写 `STATUS_STOPPED`、返回停止文案，不能写成功兜底
+  终答。
+- `BaseAgentStreamEventHandlerFinishTest.toolResultObjectIsProjectedAsWireMap`
+  保护实时 `tool_result` 在进入行投影前已从 typed 对象转成 wire Map。
+- `AgentRunStopApplicationServiceTest.stopPersistsStoppedAnswerSoRefreshKeepsSameConclusion`
+  保护 `/stop` 写账本时把停止文案作为终答落库；刷新后仍是同一结论，
+  不会再读回空终答。
+- `ConversationRowMapperTest.rowTimestampUsesSameZoneAsTurnHeader`
+  保护冷回放行时间与轮次头使用同一服务端时区；禁止再出现行按 UTC、
+  轮次头按本地时区导致“已工作”多出 8 小时。
+- `ui/src/conversation/render/conversationToolTask.test.ts` 新增：
+  `toolName` 缺失时不再回落成字面量 `tool`。
+
+第七十二轮补充（停止竞态行投影抗坏数据）：
+
+- `ConversationRowMapperTest.unknownDirectoryItemDoesNotKillOtherRows`
+  保护未知/空 `logicalType` 归 `unknown` 且不生成行，单条坏目录行不得让
+  整条会话行投影 500。
+- `ConversationRowMapperTest.runFinalDirectoryRowFallsBackToRunSummary`、
+  `stoppedRunFinalDirectoryRowUsesCanonicalSummaryWhenLedgerSummaryBlank`
+  保护 `run:*:final` 目录行不依赖 `eventData.messageType`：正文缺失时回落到
+  run 终态摘要，`STOPPED` 无摘要时使用规范停止文案。
+- `ReplayProjectorFinalAnswerTest.stoppedRunWithoutLedgerSummaryStillProducesReadableResult`、
+  `TimelineItemProjectionTest.directoryFinalRowCarriesSelfDescribingMessageType`
+  保护停止 run 的目录行与 `result` 事件都能还原出同一条可读终答。
+- `DefaultRunSettlementServiceTest` 断言 `STOPPED` 结算写入规范摘要；
+  `ui/src/components/ChatView/useConversationStream.test.ts` 的
+  `applyStopAcceptedToChatList` 用例保护停止被接受后立即清 `loading`，
+  不把停止按钮留给回放失败兜底。
+
+第七十三轮补充（文件事件不得冒充 run 身份）：
+
+- `TimelineItemProjectionTest.payloadRequestIdMustNotHijackRunOwnership`
+  保护文件事件 payload 里的 `requestId/runId`（文件作用域 ID）不能覆盖
+  调用方传入的当前 run；展示行归属仍是真实 `requestId`。
+- `ConversationLiveProjectorTest.sessionScopedRunIdMustNotCreateTurn`
+  保护 `runId == sessionId` 的控制帧不会生成一个永远 `RUNNING` 的幽灵轮次。
+- 真实 E2E（Ego + `scripts/start-all.ps1`）：新会话首条“写文件”任务完成后，
+  canonical 只有一个 `COMPLETED` 轮次，顶部/底部/输入框均退出“工作中”；
+  刷新后冷回放与实时一致，文件卡可直接打开且内容可见。
 
 - 单测：`docs/guides/how-to/run-a-single-test.md`
 - 文档检查：`scripts/check-docs.ps1`、`scripts/check-docs-extended.ps1`

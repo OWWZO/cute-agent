@@ -68,6 +68,16 @@ superseded_by:
 
 连续快照通过 `diffSessionTaskTransitions()` 生成安静的时间线提示：从未完成变为 `completed` 是“完成”，从未完成变为 `in_progress` 是“开始”。首个快照只播报进行中任务。
 
+行模式同样复用这套模型：`ConversationRowMapper` 把 `session_tasks` 投影成
+`systemNotice` 行（`payload.messageType=session_tasks`，快照放在
+`payload.resultMap`），`ConversationRowView` 再交给旧 `SessionTaskList`
+做相邻快照差异，不另写一套 Todo 渲染。
+
+后台唤醒轮（`trigger_source=background_task`）的 query 是内部续跑提示，
+只能用于该轮 turn header；会话标题和 `latestQueryText` 必须保留上一条用户
+输入。旧数据里已经被写成“后台任务已完成，正在继续处理”的标题，读取时按
+无效标题处理，从首个非空 run query 恢复。
+
 ## 输入栏任务条
 
 `SessionTaskComposerBar` 展示：

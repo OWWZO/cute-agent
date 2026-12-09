@@ -33,12 +33,11 @@ superseded_by:
   - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/ledger/timeline/TimelineItemProjection.java`
   - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/ledger/replay/RunFinalEventAssembler.java`
   - `Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/agent/RunTimelineStreamService.java`
-  - `ui/src/utils/chat/agentEventContract.ts`
-  - `ui/src/utils/chat/conclusionEligibility.ts`
+  - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/ledger/replay/ConversationRowMapper.java`
 - 保护测试：
-  - `ui/src/utils/chat/agentEventContract.test.ts`
+  - `Cute-agent-domain/src/test/java/org/wwz/ai/domain/agent/ledger/replay/ReplayProjectorFinalAnswerTest.java`
   - `Cute-agent-app/src/test/java/org/wwz/ai/test/domain/TimelineItemMapperIntegrationTest.java`
-  - `ui/src/utils/conversationHistory.test.ts`
+  - `ui/src/conversation/render/ConversationTurnView.test.tsx`
 
 ## 字段 / 契约来源
 
@@ -47,7 +46,8 @@ superseded_by:
 - `conclusionEligible`：是否可以进入终答区。
 - `producerToolCallId`：事件来源工具调用 id，用于父子挂载和去重。
 
-这些字段由后端 ledger/timeline 层投影，前端在 `agentEventContract.ts` 和 `conclusionEligibility.ts` 中再次解释。
+这些字段由后端 ledger/timeline 层投影，并直接收敛进 canonical 行；前端只按行渲染，
+不再保留第二套字段解释层。
 
 ## 默认值与不变量
 

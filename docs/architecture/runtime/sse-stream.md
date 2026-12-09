@@ -28,13 +28,13 @@ superseded_by:
   - `Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/cute/support/AgentSessionStreamHub.java`
   - `Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/cute/support/SseEmitterAgentSessionStream.java`
   - `Cute-agent-case/src/main/java/org/wwz/ai/application/agent/run/AgentRunFollowApplicationService.java`
-  - `ui/src/hooks/useSessionTimeline.ts`
+  - `ui/src/conversation/data/useConversationProjection.ts`
 - 关键数据表 / 事件字段：`ai_agent_dialogue_session.event_seq`、`eventSeq`、`eventId`、
   `packageType`、`Last-Event-ID`、`follow_idle` / `follow_pending`
 - 保护测试：
   - `Cute-agent-app/src/test/java/org/wwz/ai/test/domain/AgentSessionStreamHubTest.java`
   - `Cute-agent-app/src/test/java/org/wwz/ai/test/stream/BackgroundStreamSettleTest.java`
-  - `ui/src/utils/chat/timelineFrameProjection.test.ts`
+  - `ui/src/conversation/render/ConversationTurnView.test.tsx`
 - 已知漂移：`docs/architecture/runtime/*.html/json` 图表冻结在旧 commit，不能替代本文正文。
 
 ## 结论
@@ -79,7 +79,7 @@ Run Timeline 同理：乐观 chat 的 `requestAccepted=false`，POST 返回并�
 | 赋序与缓冲 | `AgentStreamProjection.java` | handler 产出 frame 后赋序、写入回放缓冲，再发布到事件总线 |
 | Hub attach | `AgentSessionStreamHub.java` | 管理 session 到连接集合，处理 attach / detach |
 | SseEmitter 边界 | `SseEmitterAgentSessionStream.java` | 唯一把帧写成 `text/event-stream` 的适配器，位于 trigger |
-| 前端消费 | `ui/src/hooks/useSessionTimeline.ts` | 使用游标合并 live 与 replay，驱动时间线更新 |
+| 前端消费 | `ui/src/conversation/data/useConversationProjection.ts` | 合并 live 与 replay 快照，驱动 canonical 行更新 |
 
 ## 主流程图
 
@@ -137,7 +137,7 @@ Run Timeline 同理：乐观 chat 的 `requestAccepted=false`，POST 返回并�
 
 - `Cute-agent-app/src/test/java/org/wwz/ai/test/domain/AgentSessionStreamHubTest.java`
 - `Cute-agent-app/src/test/java/org/wwz/ai/test/stream/BackgroundStreamSettleTest.java`
-- `ui/src/utils/chat/timelineFrameProjection.test.ts`
+- `ui/src/conversation/render/ConversationTurnView.test.tsx`
 
 ## 排障入口
 

@@ -1,100 +1,118 @@
 ---
-title: get_data 取数落盘与数据分析 Skill 链
+title: 取数原子工具与右侧问数面板
 type: explanation
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-12-07
-verified_commit: 86e17304
-scope: get_data + csv landing + data-analysis skill + retired tools
+last_reviewed: 2026-12-08
+verified_commit:
+scope: list_data_sources + recall_schema + get_model_schema + run_sql + data-query panel
 source_zread:
 supersedes:
 superseded_by:
 ---
 
-# get_data 取数落盘与数据分析 Skill 链
+# 取数原子工具与右侧问数面板
+
+> 文件名保留历史命名；`get_data` 已从工具面下线。当前取数由 4 个原子工具组成，
+> 主对话 Agent 与 `data-query` 子 Agent 共用同一组工具名。
 
 ## 它解决什么问题
 
-本文说明新的取数工作流：数据不直接塞进模型上下文，而是由 `get_data` 落成 CSV，再由 `code_execution` 读取分析；旧的 `data_clean`、`data_merge` 等工具已下线，相关能力由 Skill 脚本承担。
+数据不直接塞进模型上下文：Agent 先看目录、召回模型、确认字段与 JOIN 条件，
+再手写只读 SQL，由 Java 校验并执行，完整结果落成 CSV。
+
+旧的 `get_data` 把“召回 → 生成 SQL → 执行 → 落盘”包成一条不可组合的 Workflow，
+模型既看不到候选表，也无法在 SQL 出错后修正。原子工具化后，每一步都是模型可见、
+可重试的工具调用。
 
 ## 当前系统怎么做
 
-`GetDataTool` 负责查询并落盘，产物进入 workspace/artifact 体系。模型只拿到文件引用和摘要，不直接承载完整数据集。`runtime/skills/data-analysis/SKILL.md` 定义统计洞察脚本。迁移 `20261124_remove_retired_tools.sql` 清理旧工具配置，避免工具白名单继续暴露 retired tools。
+| 工具 | 职责 |
+| --- | --- |
+| `list_data_sources` | 分页列出可查询模型（编码、名称、描述、列数），用于召回漏表时兜底 |
+| `recall_schema` | 按自然语言问题走 table_rag 双路召回，返回候选模型与字段 |
+| `get_model_schema` | 按 `modelCode` 读取字段、口径与双向 `joinHints` |
+| `run_sql` | 校验只读 / 模型白名单 / 表数 / JOIN 白名单，执行并把完整结果落成 CSV |
 
-主对话中的 `get_data` 还会把 Java 能确认的阶段通过同一条 Agent run SSE 投影成 `tool_call.dataQuery`：准备取数 → 生成 SQL → 执行查询 → 写入 CSV → 完成。`think` 是累计全文，前端替换而不是追加；`sql` 在执行阶段写入并在后续阶段保留。失败时发送 `failed` 阶段，并用 `failedPhase` 标出最后一个成功进入的节点。该阶段流不是第二条 SSE，也不把 `nl2sql` 暴露成模型工具。
+典型链路：
 
-右侧工作区用 `data-query` 面板消费同一张工具卡：阶段条、思考过程、生成的 SQL、复用 `DataChat` 的图表/表格/KPI、CSV 下载和预览截断提示都在这里。面板身份按 `toolCallId` 隔离；同一个 `get_data` 调用只自动打开一次，用户关闭后本轮不重复弹回。即使 CSV 已登记为 artifact，`get_data` 仍固定打开任务 tab，CSV 只作为面板内下载入口，避免自动跟随时绕过流式过程。
+```text
+recall_schema("上个月华东区销售额")
+  → get_model_schema(["sales_detail"])
+  → run_sql("SELECT region, SUM(pay_amount - refund_amount) ...")
+```
+
+跨表时从 `joinHints` 照抄连接条件；SQL 写错时 `run_sql` 返回结构化错误，
+Agent 重新看字段后再次执行，每次调用都有独立工具卡。
+
+## 前端展示
+
+- 每次 `run_sql` 是一张独立工具卡；失败的调用只保留卡片与错误，不打开右侧面板。
+- 成功的调用各开一个 `data-query` 面板，标题包含尝试序号与行数，例如
+  `问数 · 尝试 2 · 10 行`。
+- 同一轮最多自动打开 3 个问数面板；第一个抢焦点，后续只新增 tab。
+- 阶段条从同一轮的工具调用记录推导：选择数据源 → 召回数据 → 查看表结构 →
+  校验 SQL → 执行查询；没发生过的阶段不显示。
+- 表格 / 图表 / KPI 继续复用 `DataChat`。`run_sql` 不返回维度度量元数据，
+  前端按列类型推断：数值列作为度量，唯一非数值列作为维度；无法形成稳定轴时退回表格。
+- CSV 是面板内下载产物，不是主视图；`run_sql` 固定打开任务 tab。
 
 ## 模块边界
 
-- `domain/.../runtime/tool/common/GetDataTool.java`
-- `domain/.../agent/rag/model/query/DataQueryPhase.java`
-- `domain/.../agent/rag/model/query/DataQueryProgress.java`
-- `domain/.../agent/rag/model/query/DataQueryProgressListener.java`
+- `Cute-agent-domain/.../runtime/tool/data/DataQueryToolNames.java`
+- `Cute-agent-domain/.../runtime/tool/data/ListDataSourcesTool.java`
+- `Cute-agent-domain/.../runtime/tool/data/RecallSchemaTool.java`
+- `Cute-agent-domain/.../runtime/tool/data/GetModelSchemaTool.java`
+- `Cute-agent-domain/.../runtime/tool/data/RunSqlTool.java`
+- `Cute-agent-domain/.../agent/rag/DataAgentQueryServiceImpl.java`
+- `Cute-agent-domain/.../agent/rag/Nl2SqlQueryService.java`
 - `ui/src/components/ActionPanel/DataQueryPanel.tsx`
 - `ui/src/components/ActionPanel/dataQueryModel.ts`
-- `runtime/skills/data-analysis/SKILL.md`
-- `Cute-agent-app/src/main/resources/db/migrations/20261124_remove_retired_tools.sql`
-- `docs/reference/tool-catalog.md`
-- `docs/architecture/workspace-and-artifacts.md`
-
-## 主调用链
-
-1. 模型调用 `get_data`。
-2. 工具通过 `DataQueryProgressListener` 发送准备、生成 SQL、执行查询、写入 CSV 阶段；这些阶段复用 Agent run 的 `tool_call` 帧。
-3. 工具执行查询，把结果落成 CSV，并把最多 200 行 / 20,000 字符的预览字段写入 `tool_result`。
-4. CSV 注册为 workspace artifact；右侧 `data-query` 面板按 `toolCallId` 展示阶段、SQL、图表和下载入口。
-5. 模型 observation 只保留紧凑字段；完整数据仍由 CSV 承载。
-6. 模型调用 `code_execution` 读取 CSV。
-7. data-analysis Skill 提供统计脚本和洞察步骤。
-8. 分析结果再作为文件产物或文本结论返回。
+- `Cute-agent-app/src/main/resources/db/data.sql`
 
 ## 关键不变量
 
-- 大结果集不进入模型上下文。
-- `tool_result` 只带预览，完整数据以 CSV 为准；预览上限为 200 行 / 20,000 字符；`truncated` 表示服务端已按 `maxRows` 截断。
-- CSV 文件必须落在授权 workspace root。
-- `get_data` 的阶段帧必须带真实 `toolCallId`；进度回调跨线程时要在工具执行线程先捕获来源。
-- 右侧问数面板按 `toolCallId` 隔离，多个 `get_data` 不能串数据。
-- `get_data` 的工具卡和面板失败时不能显示成功图表。
+- 大结果集不进入模型上下文；`run_sql` 只回传列类型、最少预览行、行数和 `csvPath`。
+- 预览上限 200 行 / 20,000 字符；完整数据以 CSV 为准。
+- CSV 必须落在授权 workspace root。
+- 每个 `run_sql` 使用自己的 `toolCallId` 关联卡片与面板，多次执行不能串数据。
+- 失败的 `run_sql` 不能显示成功图表，也不能自动打开右侧面板。
+- 未登记模型、未声明 JOIN、非只读 SQL 必须被拒绝。
+- `dataAgent` 独立产品类型已下线；历史会话只读渲染，不再提供继续执行入口。
 - retired tools 不能重新出现在白名单。
-- Skill 脚本只消费已落盘数据，不绕过数据权限。
-- artifact lineage 要保留到根 session。
 
 ## 已知偏差
 
-- 工具目录中 `get_data` 只是一行入口；本文才是工作流边界。
-- 旧“智能问数”独立整页状态机仍保留历史只读兼容；新建问数统一走主对话 `get_data`。
+- `data-query` 子 Agent 与主 Agent 共用工具名，但子 Agent 还有自己的上下文预算限制。
+- 单轮自动打开 3 个面板是前端上限；超出的结果只在时间线保留工具卡。
+- `chat_model_relation` 目前人工维护；`joinHints` 质量取决于关系是否填全。
 
 ## 相关决策
 
-- 用落盘 + 脚本替代上下文中数据分析。
-- 用 Skill 替代固定 data_clean/data_merge 工具。
+- 放弃 `get_data` 内部 Workflow，改为 Agent 自己编排原子工具。
+- `nl2sql` 保留代码但不再被 Java 调用；选表选列只走 `recall_schema`。
+- 下线 `dataAgent` 独立页，主对话成为唯一问数入口。
 
 ## 证据基线
 
-- 代码基线：`86e17304`
-- 核对日期：2026-11-29
+- 核对日期：2026-12-08
 - 主要代码入口：
-  - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/tool/common/GetDataTool.java`
-  - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/rag/DataAgentQueryService.java`
+  - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/tool/data/`
   - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/rag/DataAgentQueryServiceImpl.java`
   - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/rag/Nl2SqlQueryService.java`
   - `ui/src/components/ActionPanel/DataQueryPanel.tsx`
   - `ui/src/components/ActionPanel/dataQueryModel.ts`
-  - `runtime/skills/data-analysis/SKILL.md`
-  - `Cute-agent-app/src/main/resources/db/migrations/20261124_remove_retired_tools.sql`
 - 保护测试：
-  - `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/GetDataToolTest.java`
-  - `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/rag/Nl2SqlQueryServiceTest.java`
-  - `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/ToolObservationFormatterTest.java`
+  - `ListDataSourcesToolTest`、`RecallSchemaToolTest`、`GetModelSchemaToolTest`、`RunSqlToolTest`
+  - `DataAgentQueryServiceRunSqlTest`、`Nl2SqlQueryServiceTest`
+  - `Cute-agent-infrastructure/src/test/java/org/wwz/ai/infrastructure/dataquery/DataQueryGoldenCaseTest.java`
   - `ui/src/components/ActionPanel/dataQueryModel.test.ts`
   - `ui/src/components/ChatView/streamState.test.ts`
   - `ui/src/components/ChatView/workspaceTabSentinel.test.ts`
-  - `Cute-agent-app/src/test/java/org/wwz/ai/test/domain/dataagent/DataQueryExecutionAdapterTest.java`
 - 修改检查清单：
-  - 是否让大数据集回到模型上下文？
-  - 是否重新启用 retired tools？
-  - 是否影响 workspace 落盘或 artifact 归属？
-  - 是否同步 data-analysis Skill？
+  - 是否把大数据集塞回模型上下文？
+  - 是否绕过只读 / 模型白名单 / JOIN 白名单？
+  - 是否让失败的 `run_sql` 打开了右侧面板？
+  - 是否重新启用了 `get_data` 或 `dataAgent` 新建入口？
+  - 是否同步工具目录与测试映射文档？

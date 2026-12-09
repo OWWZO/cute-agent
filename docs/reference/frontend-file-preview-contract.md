@@ -38,11 +38,42 @@ superseded_by:
   - `ui/src/components/ActionPanel/SourceCodeView.tsx`
   - `ui/src/components/ActionPanel/DataQueryPanel.tsx`
   - `ui/src/components/ActionPanel/dataQueryModel.ts`
+  - `ui/src/components/ActionView/workspaceFiles.ts`
+  - `ui/src/components/Dialogue/tools/toolPreviewSource.ts`
+  - `ui/src/components/ChatView/index.tsx`（文件 chip 打开入口）
+  - `ui/src/pages/Home/index.tsx`（文件事件合并与权威清单对账）
 - 保护测试：
   - `ui/src/components/ActionPanel/fileContentRender.test.ts`
   - `ui/src/components/ActionPanel/tableFileSize.test.ts`
   - `ui/src/components/ActionPanel/dataQueryModel.test.ts`
   - `ui/src/components/ChatView/workspaceTabSentinel.test.ts`
+  - `ui/src/components/ActionView/workspaceFiles.test.ts`
+  - `ui/src/components/Dialogue/tools/toolPreviewSource.test.ts`
+  - `ui/src/utils/chat/workspaceFileEvents.test.ts`
+
+## 工作区文件实时同步与首开兜底
+
+左侧文件列表、工具卡文件 chip 和右侧文件 tab 必须指向同一份 workspace 文件事实，
+不能各自靠“本次会话的转发事件”猜。
+
+- 后端 `WorkspaceFileEventPrinter` 把主 Agent、后台 Agent、任意层级子 Agent 的
+  文件事件都发布到根会话总线；前端 `readWorkspaceFileEvent` 只认 `rootSessionId`
+  对应的 workspace 事件。
+- `Home` 收到文件事件后先本地 `mergeWorkspaceFiles` 即时 upsert；随后按会话做
+  250ms 防抖，强制拉一次 `GET /files` 权威清单。事件载荷不完整或漏帧时，列表
+  仍能在下一拍收敛。
+- 常驻控制流每次（重）连都调用 `onWorkspaceFilesSync`，再与 `/files` 对齐一次，
+  补偿没有 `eventSeq` 的漏帧。
+- 文件 chip 打开时，`resolveWorkspaceFileByPathWithRefresh` 先查内存 catalog；
+  未命中再刷新。默认只等一次；文件 chip 入口使用 3 次、每次 180ms 的有界等待，
+  避免产物索引比文件事件晚一拍时误报“文件不存在”。
+- `write` 工具的正文就在入参里。点文件名 chip 时即使产物 URL 还没登记，
+  `buildToolPreviewSource` 也会把写入正文作为 `fallbackContent` 交给文件 source，
+  所以刚写完的文件可以立即打开；索引追上后再走完整文件 URL。
+- `ToolPreviewPanel` 在 `file` source 没有 `fileUrl` 时不发请求，直接渲染
+  `fallbackContent` 或降级提示，避免先闪一个必然失败的 spinner。
+- 文件列表的权威聚合仍由 `artifactQueryBySessionId` 按 `root_session_id` 覆盖
+  所有子会话与嵌套子 Agent，不需要新增表或 SQL。
 
 ## 类型全集
 
@@ -77,7 +108,7 @@ superseded_by:
 `resolvePanelView` 的返回顺序就是展示优先级：
 
 1. `ask_user_question` / `desktop_control` 工具面板。
-2. `get_data` 的 `data-query` 问数面板；即使有 CSV 产物也走任务 tab，不把自动跟随重定向成文件预览。
+2. `run_sql` 的 `data-query` 问数面板；即使有 CSV 产物也走任务 tab，不把自动跟随重定向成文件预览。
 3. DeepSearch 章节工作区或搜索面板；报告阶段若有主文件则走统一文件预览，无文件时走 Markdown。
 4. 显式 `searchList` 与 WebSearch 结果。
 5. PPTX、HTML、内联 HTML。
@@ -89,19 +120,20 @@ HTML 流式期间隐藏工具栏，只有最终产物才显示工具栏。PPTX �
 
 ## 问数面板
 
-`get_data` 的工具卡和最终结果都路由到 `data-query` 面板：
+`run_sql` 的工具卡和最终结果都路由到 `data-query` 面板：
 
-- 阶段条：准备取数 → 生成 SQL → 执行查询 → 写入 CSV；失败节点用
-  `failedPhase` 标注。
-- 思考过程：来自 `dataQuery.think`，是累计全文，直接替换。
-- SQL：来自 `dataQuery.sql` 或最终 `tool_result.sql`。
-- 结果：把 `dataList / columnList / filters / dimCols / measureCols` 映射为
-  `DataChatSourceConfig`，复用 `DataChat compact` 渲染图表、KPI 或表格。
-- 下载与截断：`path` 指向完整 CSV；`previewTruncated=true` 时显示“仅预览前
+- 阶段条：从同一轮工具调用记录推导（选择数据源 → 召回数据 → 查看表结构 →
+  校验 SQL → 执行查询），只展示发生过的阶段；当前任务决定 running / done / failed。
+- SQL：来自 `tool_result.sql`。
+- 结果：把 `columns / rows` 映射为 `DataChatSourceConfig`，复用 `DataChat compact`
+  渲染图表、KPI 或表格；按列类型推断维度与度量。
+- 下载与截断：`csvPath` 指向完整 CSV；`rowCount > rows.length` 时显示“仅预览前
   N 行，完整数据请下载 CSV”。
 - 解析失败、空数据、失败状态都要有可读兜底，不能白屏；失败时不能显示成功
   图表。
-- 多个 `get_data` 按 `toolCallId` 分 tab；用户手动关闭后同一调用不重复弹回。
+- dry-run 只展示“静态校验通过”，不展示结果图表。
+- 多个 `run_sql` 按 `toolCallId` 分 tab；本轮第一个成功面板自动打开并抢焦点，
+  后续只新增 tab，单轮最多 3 个自动面板。
 
 ## 预览头部分隔线
 

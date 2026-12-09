@@ -30,7 +30,7 @@ superseded_by:
   - `Cute-agent-case/src/test/java/org/wwz/ai/application/agent/stream/AgentStreamProjectionCompletionTest.java`
   - `Cute-agent-app/src/test/java/org/wwz/ai/test/domain/AgentSessionStreamHubTest.java`
   - `Cute-agent-app/src/test/java/org/wwz/ai/test/application/agent/stream/SessionEventClockTest.java`
-  - `ui/src/hooks/useSessionTimeline.ts`
+  - `ui/src/conversation/data/useConversationProjection.ts`
   - `ui/src/hooks/useRunTimeline.ts`
 - 已知漂移：
   - `docs/architecture/runtime/sse-stream.md` 只写 ATTACHED / PENDING / IDLE 三类结果。
@@ -52,7 +52,9 @@ superseded_by:
 
 ## 前端职责
 
-`useSessionTimeline.ts` 与 `useRunTimeline.ts` 根据 ATTACHED / PENDING / IDLE 决定是订阅流、等待还是回查历史。前端不能因为 IDLE 自动提交新 run，否则刷新页面会重复触发 Agent。
+`useConversationProjection.ts` 与 `useRunTimeline.ts` 根据 ATTACHED / PENDING / IDLE
+决定是订阅流、等待还是回查历史。前端不能因为 IDLE 自动提交新 run，否则刷新页面会
+重复触发 Agent。
 
 ## 关键不变量
 

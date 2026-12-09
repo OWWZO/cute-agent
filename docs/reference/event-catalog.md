@@ -31,7 +31,7 @@ superseded_by:
 - 保护测试：
   - `ui/src/components/ChatView/streamState.test.ts`
   - `ui/src/utils/chat.test.ts`
-  - `ui/src/utils/conversationHistory.test.ts`
+  - `ui/src/conversation/protocol/rows.test.ts`
   - `Cute-agent-app/src/test/java/org/wwz/ai/test/domain/SseEmitterAgentSessionStreamTest.java`
 
 ## 事件分层
@@ -42,7 +42,10 @@ superseded_by:
 
 典型值包括：`tool_call_delta`、`tool_result`、`deep_search`、`result`、`stream_settle`、`ask_user_question`、`plan_approval`、`desktop_control`。
 
-这部分进入 `resultMap.eventData.messageType`，前端据此生成工具卡、任务卡、结论和 HITL 卡片。
+业务类型仍可能位于 `resultMap.eventData.messageType`（历史帧），但新实时工具帧会同时把
+`toolCallId`、`toolName`、`streamToolKey`、`argumentsText` 等业务字段平铺到事件顶层。
+行投影统一由 `StreamPayloadResolver` 读取任意深度的旧信封；前端只消费
+`ConversationRow.payload`，不再自己猜 `resultMap` 深度。
 
 ### 2. 会话帧事件
 

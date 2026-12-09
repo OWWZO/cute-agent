@@ -55,9 +55,10 @@ superseded_by:
 | 旧文档“DataAgent 初始化失败即 `enable=false` 永久关闭” | 已过期 | 会把瞬时连接失败误判为永久不可用 | 当前是 `CapabilityState` 状态机：瞬时失败 `DEGRADED` 并重试，永久失败 `DISABLED` |
 | 旧文档“`start-all.ps1` 固定 `Start-Sleep 2` 猜就绪” | 已过期 | 冷启动仍可能让后端先于 Python 初始化 | 当前按 `GET /health` / `/actuator/health` 探测，并确认端口所有者已更换 |
 | 旧文档“新建任务立即生成已提交会话” | 已过期 | 首条消息可能写进上一个会话 | 当前 `ConversationDraft` + 不可变 `ConversationTarget`，首条发送才提交 |
-| 旧“智能问数”独立整页 | 历史只读兼容 | 新会话若继续走旧页，会与主对话 `get_data` 形成两套事实源 | 新建问数统一走主对话 `get_data`；历史 dataAgent 会话只读打开，不再扩展旧整页状态机 |
-| 旧文档把 `get_data` 描述成纯同步 `apiChatQueryStrict` | 已过期 | 会漏掉 `dataQuery` 阶段、思考、SQL 和右侧面板 | 当前入口是 `apiChatQueryStreaming` + `DataQueryProgressListener`；以 `docs/architecture/dataquery-and-get-data-landing.md` 和 `timeline-render-contract.md` 为准 |
-| 旧文档把 `get_data` 的 CSV 当自动打开的文件 tab | 已过期 | 会绕过问数阶段、思考过程和图表 | `get_data` 固定打开 `data-query` 任务 tab；CSV 只作为面板内下载入口 |
+| 旧“智能问数”独立整页 | 已下线，`dataChatList` / `DataDialogue` 已删除 | 旧页与主对话原子工具会形成两套事实源 | 新建问数统一走主对话 `list_data_sources` / `recall_schema` / `get_model_schema` / `run_sql`；历史 dataAgent 会话也由 canonical 行渲染，没有账本行时显示空态 |
+| 旧文档把 `get_data` 当当前取数工具 | 已过期 | 按旧工作流会找不到工具卡，也不知道召回与表结构要先查 | `get_data` 已下线；SQL 由 Agent 手写，`run_sql` 只负责校验、执行与落盘 |
+| 旧文档把 `run_sql` 的 CSV 当自动打开的文件 tab | 已过期 | 会绕过问数阶段条与图表 | `run_sql` 固定打开 `data-query` 任务 tab；CSV 只作为面板内下载入口 |
+| 工具/思考事件的旧多层 `resultMap` 信封 | 只读兼容中 | 新行 wire 已平铺业务字段，`deep_search / browser / session_tasks` 改走 `payload.stage`；只剩旧 Home 派生层仍在读历史信封 | 唯一读取入口是 `StreamPayloadResolver`；新代码不得再新增 `resultMap` 深度猜测，后续按 `2026-12-09-resultmap-retirement-typed-stream-event-plan.md` 删除 |
 
 ## 处理规则
 

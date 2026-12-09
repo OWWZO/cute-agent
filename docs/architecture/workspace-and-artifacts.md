@@ -121,7 +121,7 @@ superseded_by:
   - `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/workspace/SessionFileContextFormatterTest.java`
   - `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/agent/BaseAgentTurnFileContextTest.java`
   - `ui/src/utils/chat.test.ts`
-  - `ui/src/utils/conversationHistory.test.ts`
+  - `ui/src/conversation/render/conversationToolTask.test.ts`
 - 修改检查清单：
   - 是否改变 workspace root 或路径守卫？
   - 是否影响 artifact lineage？

@@ -39,7 +39,7 @@ superseded_by:
 - `AiAgentController`、`AgentSessionStreamController`。
 - `AgentSessionStreamHub`、`AgentRunFollowApplicationService`。
 - `AgentStreamProjection`、`RunTimelineStreamService`。
-- `ui/src/components/ChatView/useConversationStream.ts`、`ui/src/hooks/useSessionTimeline.ts`。
+- `ui/src/components/ChatView/useConversationStream.ts`、`ui/src/conversation/data/useConversationProjection.ts`。
 
 ## 验证方式
 

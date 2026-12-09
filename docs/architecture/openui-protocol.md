@@ -4,7 +4,7 @@ type: explanation
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-11-29
+last_reviewed: 2026-12-09
 verified_commit: 86e17304
 scope: openui + genui + autofix + repair api
 source_zread:
@@ -42,14 +42,26 @@ superseded_by:
 5. 后端 `OpenUiAutofixService` 检查程序长度、上下文轮数和字符数上限。
 6. 后端返回修复结果或 SEARCH/REPLACE 块，前端执行并再次验收。
 
+### 单一正文入口
+
+`assistantText` 行只有一个渲染入口：`OpenUiMarkdown`。`phase` 只决定它落在过程区还是结论区、
+是否带结论卡外框，不能决定用不用 OpenUI 渲染器。否则带工具调用的轮次
+（`moreRounds=true` → `INTERMEDIATE`）在流式期间会退回普通 Markdown，
+OpenUI 永远等不到挂载时机，表现为“以前能流式、现在不流式”。
+
 ### 安全帧与失败显示
 
 `OpenUiMarkdown` 将安全帧按 `sessionId + messageId` 隔离，并在 Renderer 的成功解析回调中记录最近一次可用程序：
 
 1. 流式阶段继续把当前程序交给 Renderer 渐进解析；前向引用和未闭合语句是正常状态，不能因此拦截首屏。
-2. 只有最终帧校验失败时，才冻结最近一次安全帧，并在后台执行修复；不展示错误 DSL，也不把错误最终帧交给 Renderer。
-3. 修复后的程序必须再次通过完整 parser 校验，验收成功后才切换到修复版界面。
-4. 没有历史安全帧时才显示等待态；修复失败时继续保持安全帧，只有没有安全帧时才显示失败说明。
+2. 只要 parser 产出 root 且没有结构性错误，就记录为安全帧；`orphaned`（游离语句）
+   不影响这棵树的渲染，不能作为记录门槛。
+3. 只有最终帧校验失败时，才冻结最近一次安全帧，并在后台执行修复；不展示错误 DSL，也不把错误最终帧交给 Renderer。
+4. 修复后的程序必须再次通过完整 parser 校验，验收成功后才切换到修复版界面。
+5. 校验分两级：`error` 才阻止渲染（截断、无 root、悬空引用、组件参数错误、字面量系列无法成图）；
+   `warning` 只记录（稀疏系列、运行时才求值的系列、游离语句）。
+6. 修复链有界：单次请求 30s，整条链路 45s；超时/失败后保留安全帧并给出「查看原始内容」，
+   不能永久停在等待态。
 
 ## 关键不变量
 
@@ -60,6 +72,7 @@ superseded_by:
 - 前端负责可渲染性判断，后端负责修复模型调用。
 - intent fix 默认关闭，不能假设所有部署都启用。
 - 流式阶段按 Renderer 渐进解析；错误或未验收的最终 OpenUI 程序不能覆盖安全帧。
+- 正文渲染器不按 `phase` 分叉；`warning` 级诊断不阻止渲染。
 
 ## 已知偏差
 

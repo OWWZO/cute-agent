@@ -48,9 +48,18 @@ superseded_by:
 整对使用它自己的字段。**禁止**把 A 候选的 session 与 B 候选的 request 拼在一起。
 快照只做最后兜底，不能覆盖来源会话里的实时事实。
 
+身份候选还必须带上自己的来源作用域：命中某个候选后，
+`sourceSessionId / sourceRequestId` 与 `childSessionId / childRequestId` 必须来自
+同一个候选。只取子身份、却沿用外层主会话的来源，会让嵌套预览去错误的
+`chatList` 扫卡。
+
 `buildAgentPreviewIdentity` 在打开入口统一生成快照：
 工具卡身份来自 `resolveSubAgentDisplay` 与 `resultMap.toolCallId`，
 source 身份来自当前 chat 的 `sessionId` / `requestId`，必要时用 `fallbackSessionId`。
+
+从子会话面板继续下钻孙 Agent 时，`fallbackSessionId` 必须优先取当前 tab 解析出的
+`childSessionId`，其次取当前预览的 `sourceSessionId`；
+`resolveAgentPreviewFallbackSessionId` 是唯一入口，不能用外层主会话覆盖它。
 
 ## 身份事实来源（2026-11-30）
 
@@ -93,6 +102,7 @@ source 身份来自当前 chat 的 `sessionId` / `requestId`，必要时用 `fal
 | 实时卡内容不进 tab 快照 | 避免详情面板停在打开瞬间 |
 | 同一工具卡只解析一次父子身份 | 防止实时卡与兜底卡混拼 |
 | 身份整对选取 | 不能跨候选拼 session/request |
+| 来源作用域跟随身份候选 | 子身份不能配外层主会话的来源 |
 | 身份以账本结构化列为准 | observation JSON 只做旧数据兜底 |
 | 宿主不按当前会话扫描判缺失 | 子会话/孙 Agent 的卡不在宿主会话里 |
 
@@ -107,7 +117,9 @@ source 身份来自当前 chat 的 `sessionId` / `requestId`，必要时用 `fal
   - `ui/src/components/ActionView/workspaceFiles.ts`
   - `docs/architecture/session-preview-contract.md`
 - 保护测试：
-  - 前端预览身份由相关 workspace / chat 测试覆盖，具体以 `docs/reference/test-suite-map.md` 为准
+  - `ui/src/utils/chat/agentPreviewIdentity.test.ts`
+  - `ui/src/utils/chat/agentPreviewState.test.ts`
+  - `ui/src/components/Dialogue/AgentDetailPanel.test.tsx`
 - 修改检查清单：
   - 是否仍按 `sourceSessionId` 读取来源会话？
   - 是否改变解析优先级？
@@ -119,3 +131,4 @@ source 身份来自当前 chat 的 `sessionId` / `requestId`，必要时用 `fal
 
 - 2026-11-29：第 39 轮审计补充 Agent 预览身份快照。
 - 2026-11-30：身份改为来源会话优先、快照兜底；新增五态空态模型与实时身份补发契约。
+- 2026-12-08：身份候选整组绑定来源会话；嵌套下钻的 fallback 宿主改为当前来源子会话。

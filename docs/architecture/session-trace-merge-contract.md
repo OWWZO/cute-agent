@@ -32,7 +32,7 @@ superseded_by:
 - 主要代码入口：
   - `ui/src/utils/chat/sessionTrace.ts`
   - `ui/src/utils/timeline/mergeTimelineItems.ts`
-  - `ui/src/hooks/useSessionTimeline.ts`
+  - `ui/src/conversation/data/useConversationProjection.ts`
   - `ui/src/pages/Home/sessionBootstrap.ts`
   - `ui/src/components/Dialogue/SessionTimelinePreview.tsx`
   - `ui/src/components/ChatView/index.tsx`
@@ -41,8 +41,8 @@ superseded_by:
 - 保护测试：
   - `ui/src/utils/chat/sessionTrace.test.ts`
   - `ui/src/utils/timeline/mergeTimelineItems.test.ts`
-  - `ui/src/hooks/useSessionTimeline.pages.test.ts`
-  - `ui/src/utils/conversationHistory.test.ts`
+  - `ui/src/conversation/data/conversationProjectionStore.test.ts`
+  - `ui/src/conversation/protocol/rows.test.ts`
 - 已知漂移：
   - `docs/plans/active/2026-11-29-ocr-all-dimensions-root-cause-repair-plan.md` 曾把 `sessionTrace` helper 列为“未使用”，当前代码已经在 `ChatView` 与 `AgentDetailPanel` 中使用。
 
@@ -83,7 +83,8 @@ superseded_by:
 
 会话切换到正在运行的 session 时，`sessionBootstrap.ts` 会把 Bootstrap 内联回放里的 replay 合并进会话，覆盖所有 pending replay，包括 RUNNING run。不能只补已完成 run，否则运行中会话在首屏会缺历史步骤。
 
-历史拉取使用 `SESSION_HISTORY_PAGE_SIZE = 20`。`useSessionTimeline.ts` 对分页结果按 `requestId` 追加，并用 `mergeRunTimelineSource` 处理同一 run 的多次来源更新。
+历史拉取使用 `SESSION_HISTORY_PAGE_SIZE = 20`。`useConversationProjection.ts` 对分页
+结果按 `rowId` 合并，并用服务端快照的 `seq/serverSeq` 处理同一 run 的多次来源更新。
 
 ### 预览统一
 
@@ -125,7 +126,7 @@ superseded_by:
 - 是否保持 `contentMode=append/snapshot` 的正文语义，且跨源合并仍幂等？
 - 是否保持 run 状态“更终态优先”？
 - 是否同步更新 `sessionTrace.test.ts`、`mergeTimelineItems.test.ts`、
-  `timelineStore.test.ts`、`timelineItems.test.ts`、`useSessionTimeline.pages.test.ts`？
+  `conversationProjectionStore.test.ts`、`conversation/protocol/rows.test.ts`？
 - 是否同步更新会话预览与子 Agent 面板的轨迹判断？
 
 ## 相关文档

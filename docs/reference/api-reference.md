@@ -74,6 +74,8 @@ superseded_by:
 | `GET` | `/api/agent/conversation/sessions/{sessionId}/bootstrap` | 会话首屏引导 | `sessionId` | bootstrap 数据 |
 | `GET` | `/api/agent/conversation/sessions` | 会话分页列表 | 分页参数 | session 列表 |
 | `GET` | `/api/agent/conversation/runs/{requestId}/replay` | run 回放 | `requestId` | replay 数据 |
+| `GET` | `/api/agent/conversation/sessions/{sessionId}/rows` | 会话展示行快照 | `tailRuns` | `ConversationSnapshot` |
+| `GET` | `/api/agent/conversation/sessions/{sessionId}/rows/older` | 更早一页展示行 | `beforeCursor`、`tailRuns` | `ConversationSnapshot`（只合并，不整体替换） |
 
 `run` summary 与 replay 均返回 `runKind`：
 

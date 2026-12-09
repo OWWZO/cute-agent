@@ -22,12 +22,12 @@ superseded_by:
   - `Cute-agent-app/src/test/java/org/wwz/ai/test/domain/SpringRuntimeBoundaryTest.java`
   - `Cute-agent-app/src/test/java/org/wwz/ai/test/domain/ExecutionLedgerBoundaryTest.java`
   - `Cute-agent-case/src/test/java/org/wwz/ai/test/application/agent/execute/WorkingMemoryHydrationTest.java`
-  - `ui/src/utils/chat/timelineFrameProjection.test.ts`
+  - `ui/src/conversation/render/ConversationTurnView.test.tsx`
 - 关键数据表 / 事件字段：测试围绕 Ledger 终态、SSE 游标、Timeline itemId、working memory scope
 - 保护测试：
   - `Cute-agent-app/src/test/java/org/wwz/ai/test/domain/SpringRuntimeBoundaryTest.java`
   - `Cute-agent-app/src/test/java/org/wwz/ai/test/domain/ExecutionLedgerBoundaryTest.java`
-  - `ui/src/utils/chat/timelineFrameProjection.test.ts`
+  - `ui/src/conversation/render/ConversationTurnView.test.tsx`
 - 已知漂移：根 `pom.xml` 默认 `skip.tests=true`，本文列的是保护测试位置，不表示已运行通过。
 - 跳测绕行：根 `pom.xml` 的 `skipTests` 是字面量 `true`，`-DskipTests=false` 无效；单类排障入口见 `run-junit.sh` 和 `docs/guides/how-to/run-a-single-test.md`。
 
@@ -39,7 +39,7 @@ superseded_by:
 | Ledger 写入边界 | `Cute-agent-app/src/test/java/org/wwz/ai/test/domain/ExecutionLedgerBoundaryTest.java` |
 | LLM 记账 | `Cute-agent-app/src/test/java/org/wwz/ai/test/domain/AgentExecutionRecorderLlmInvocationGuardTest.java` |
 | 工作记忆 hydrate | `Cute-agent-case/src/test/java/org/wwz/ai/test/application/agent/execute/WorkingMemoryHydrationTest.java` |
-| Timeline 投影 | `ui/src/utils/chat/timelineFrameProjection.test.ts`、`ui/src/utils/chat/agentEventProjection.test.ts` |
+| Timeline 投影 | `ui/src/conversation/render/ConversationTurnView.test.tsx`、`ui/src/conversation/protocol/rows.test.ts` |
 | HITL 恢复 | `ui/src/utils/askUserRestore.test.ts`、`ui/src/utils/planApprovalRestore.test.ts` |
 | 后台结算 | `Cute-agent-app/src/test/java/org/wwz/ai/test/application/agent/run/SessionInboxWakeAdapterTest.java` |
 
@@ -77,7 +77,7 @@ superseded_by:
 | SSE 只在 trigger | 边界测试与包扫描 | 传输层污染 case / domain |
 | Ledger 写入经 Repository | `IExecutionLedgerWriteRepository` 相关测试 | 领域服务绕过持久化端口 |
 | 工作记忆投影边界 | hydrate / projector 相关测试 | 投影被误当历史事实源 |
-| Timeline 身份稳定 | `timelineFrameProjection` 等前端测试 | UI 用不稳定 key 导致回放入错 |
+| Timeline 身份稳定 | `conversation/render`、`conversation/protocol` 前端测试 | UI 用不稳定 key 导致回放入错 |
 | 双协议 fail closed | 031 双协议相关 quickstart 与测试 | Responses 状态跨协议泄漏 |
 | 后台任务结算 | BackgroundTask / SessionInbox 相关测试 | 跨 run 结果丢失或重复唤醒 |
 
@@ -85,7 +85,7 @@ superseded_by:
 
 - 命令以 `README.md`、`CLAUDE.md` 和各模块脚本为准。
 - 文档检查：`powershell -NoProfile -ExecutionPolicy Bypass -File scripts\check-docs.ps1`。
-- 当前 HEAD `86e17304` 已核对保护测试文件存在：`SpringRuntimeBoundaryTest`、`WorkingMemoryHydrationTest`、`WorkingMemoryCompactorTest`、`WorkingMemoryMapperBindingTest`、`SessionContextMemoryIntegrationTest`、`ReactExecutionLedgerIntegrationTest`、`AgentExecutionRecorderLlmInvocationGuardTest`、`ExecutionLedgerBoundaryTest`、`LlmInvocationLedgerTest`、`timelineFrameProjection.test.ts`、`agentEventProjection.test.ts`。
+- 当前工作区已核对保护测试文件存在：`SpringRuntimeBoundaryTest`、`WorkingMemoryHydrationTest`、`WorkingMemoryCompactorTest`、`WorkingMemoryMapperBindingTest`、`SessionContextMemoryIntegrationTest`、`ReactExecutionLedgerIntegrationTest`、`AgentExecutionRecorderLlmInvocationGuardTest`、`ExecutionLedgerBoundaryTest`、`LlmInvocationLedgerTest`、`conversation/render/ConversationTurnView.test.tsx`、`conversation/protocol/rows.test.ts`。
 - Java 单类直跑：`./run-junit.sh <module> <TestClassFqn>`；它是为根 pom 字面量跳测准备的排障入口，不代表标准 CI 流程。
 
 ## 变更规则

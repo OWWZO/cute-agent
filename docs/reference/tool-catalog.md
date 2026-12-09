@@ -125,13 +125,26 @@ WebSearch 的 provider 顺序、凭证回退与结果契约见 `docs/reference/w
 |---|---|---|
 | `memory` | `common/MemoryTool.java` | 长期记忆工具入口 |
 | `session_search` | `common/SessionSearchTool.java` | 会话记忆检索 |
-| `get_data` | `common/GetDataTool.java` | 模型可见的自然语言取数工具；底层调用 Python `/v1/tool/nl2sql`，通过 Agent run SSE 展示准备、生成 SQL、执行查询、写入 CSV 阶段，并落盘 CSV |
+| `list_data_sources` | `data/ListDataSourcesTool.java` | 取数目录工具：分页列出可查询模型（编码、名称、描述、列数），默认不带列名；需要字段时走 `get_model_schema` |
+| `recall_schema` | `data/RecallSchemaTool.java` | 按自然语言问题召回相关模型与字段；只返回候选表、字段名、类型与模型总分，不生成 SQL，召回为空也不回退全量 schema |
+| `get_model_schema` | `data/GetModelSchemaTool.java` | 按 `modelCode`（1～8 个）读取字段、口径与双向 `joinHints`；默认 `detail=brief`，不返回长描述、同义词和枚举值 |
+| `run_sql` | `data/RunSqlTool.java` | 执行 Agent 手写的只读 SELECT，落盘 CSV 并登记 artifact；校验只读、模型白名单、表数 ≤ 3、JOIN 白名单；支持 `dryRun` 静态校验 |
 | `DataAnalysisTool` | `common/DataAnalysisTool.java` | 已退役，不再装配；仅保留历史类与账本输出兼容 |
 
-`get_data` 与 `nl2sql` 不是同一个模型工具：`get_data` 是前端时间线可见的工具卡，
-`nl2sql` 是 Python 服务接口。模型只调用 `get_data`；Java 负责只读 SQL 校验、
-JDBC 执行、CSV 落盘、artifact 登记和 `dataQuery` 阶段投影。工具结果只返回预览
-（最多 200 行 / 20,000 字符）和紧凑 observation，完整数据以 CSV 为准。
+`list_data_sources` 是取数原子工具化的第一步：目录查询下推到 SQL，
+每个 `modelCode` 只取最新一条并附带 `COUNT(DISTINCT column_id)`，
+默认 `includeColumns=false`，避免几十张表的字段一次性进入模型上下文。
+`recall_schema` 走 `DataAgentQueryService.recallModels`：只做 table_rag 召回并合并
+`default_recall` 字段，召回为空直接返回空列表；不回退全量 schema。
+`get_model_schema` 从 `chat_model_relation` 双向生成
+`joinHints`（单模型最多 10 条），但提示不替代 `run_sql` 的 JOIN 白名单校验。
+`run_sql` 复用 `Nl2SqlQueryService.queryData` 完成多模型表名重写、字段解析与行数控制；
+真实执行 SQL（物理表名）不回传给模型，模型只看列类型、预览行与 `csvPath`。
+
+`get_data` 已下线，不再装配到任何 Agent。`nl2sql` 仍保留 Python 端点代码，但 Java
+不再调用；选表选列只走 `recall_schema`（table_rag），SQL 由 Agent 自己写。
+Java 负责只读 SQL 校验、JDBC 执行、CSV 落盘与 artifact 登记。`run_sql` 结果只返回
+预览（最多 200 行 / 20,000 字符）和紧凑 observation，完整数据以 CSV 为准。
 
 ### OpenUI 与 Canvas
 

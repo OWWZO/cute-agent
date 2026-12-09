@@ -24,6 +24,10 @@ superseded_by:
 
 前端 `agentIngressProtocol.ts` 定义版本头和响应字段，`agentRun.ts` 处理 409 转指导、503 重试和旧客户端兼容。
 
+重复提交的判定分两层：运行中的重复由 `ActiveAgentRunRegistry` 拦截；已经落库的
+`requestId` 由 `GptQueryApplicationService` 查账本拦截。因此「POST 已被接受，但 ACK
+在网络上丢了」之后，客户端用同一个 `requestId` 重发只会拿到 `accepted`，不会开第二轮 run。
+
 ## 模块边界
 
 - `trigger/.../AiAgentController.java`
@@ -48,6 +52,10 @@ superseded_by:
 
 - 协议版本头是显式契约，不是可选装饰。
 - 重复请求不能创建两个 active run。
+- `requestId` 一旦在 `ai_agent_dialogue_run` 存在，重发一律按幂等命中返回 `accepted`；
+  这条判断不依赖进程内存，重启后仍然成立。
+- 前端只在「结果未知」时复用同一 `requestId` 重发：没有 HTTP 状态（网络错误）或 5xx；
+  4xx 是明确失败，不得自动重发。
 - 409 必须携带 activeRequestId / activeSessionId，供前端转指导。
 - injected 不等于 new run，不能改变 requestId 归属。
 - `clientMessageId` 只服务前端乐观 UI 与去重；`requestId` 以 POST 返回值为准，首条提交目标由不可变 `ConversationTarget` 携带。
@@ -64,6 +72,11 @@ superseded_by:
 - 入站路由集中在 case ingress 包。
 - 前端和后端共享版本头协议。
 - 冲突优先转成指导，而不是直接拒绝用户消息。
+
+## 变更记录
+
+- 2026-12-08：`requestId` 幂等下沉到账本；前端对结果未知的提交复用同一
+  `requestId` 有界重发（最多 2 次），避免 ACK 丢失后被用户手动重发成第二轮 run。
 
 ## 证据基线
 

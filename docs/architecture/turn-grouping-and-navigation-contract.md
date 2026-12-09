@@ -41,30 +41,17 @@ superseded_by:
 
 ## Turn 分组
 
-`isContinuationRun(chat)` 的判断：
+轮次边界由服务端 canonical 行给出：同一 turn 的 `userInput`、`agentText`、`tool`、
+`hitl`、`assistantText(final)` 共享同一个 `turnId`；前端 `buildTurnRenderUnits`
+只按 `turnId` 聚合，不再把多个 `CHAT.ChatItem` 合并成一个 chat。
 
-- `backgroundWake = true` 一律不是续跑，后台唤醒独立成新 turn。
-- `requestId` 以 `resume_` 开头是续跑。
-- `runKind === "continuation"` 是显式续跑。
-- **空 query 不再是判据**：它可能来自后台唤醒、旧数据或空正文提交；
-  无法识别来源时宁可独立成新 turn，也不能合并后让后一轮 conclusion 覆盖上一轮终答。
-
-`groupChatsIntoTurns` 把首个 run 或非续跑 run 作为新 turn 起点；后续续跑归入当前 turn。turn key 是首个 run 的 requestId。末轮可能还在流式更新，因此不做对象复用缓存。
-
-`buildChatTurnView` 合并 turn：
-
-- `query` / `files` 取首个 run。
-- `requestId` 取最后一个 run，作为当前状态代表。
-- `tasks` / `timeline` / `multiAgent.tasks` 按 run 顺序拼接。
-- `thought` 拼接各 run 的非空文本。
-- `response` / `metrics` / `tip` / `taskStatus` 取最后一个 run。
-- `conclusion` 取**最后一个有结论的 run**：续跑 run 还在执行、或本轮只派发了子 Agent
-  时结论为空，空结论不能覆盖上一轮已经展示的终答；新终答到达后再替换。
-- `loading` / `forceStop` 取任一为真。
-- `runDurationMs` 求和，覆盖整轮。
-- `pendingReplayIds` 收集 turn 内所有未加载且未标记不可回放的 run。
-
-`collectPendingReplayIds` 必须按整个 turn 收集，否则 HITL 之前那个 run 的回放永远补不上。
+- HITL 续跑由账本归入原 turn，前端不需要猜 `resume_` 前缀来合并。
+- 后台唤醒 run 有自己的 `turnId`，独立成轮，不覆盖上一轮终答。
+- 终答只认 `assistantText.payload.phase === "final"` 的行；中间轮正文仍是普通
+  `agentText` 行，留在原位置。
+- `isContinuationRequestId` 只用于一个地方：续跑刚开始、投影还没带出新 turn 时，
+  不生成“待发送轮”占位，避免同一句提示词渲染两轮。
+- `collectPendingReplayIds` 仍按 run 收集待补回放，已加载或明确无回放的 run 跳过。
 
 ## 导航轨
 
@@ -90,28 +77,25 @@ superseded_by:
 
 ## 关键不变量
 
-- HITL 续跑合并进同一 turn；后台唤醒独立成 turn。
-- turn 的稳定 key 是首个 run 的 requestId。
+- HITL 续跑由账本归入同一 turn；后台唤醒独立成 turn。
+- turn 的稳定 key 是 canonical 行的 `turnId`。
 - 终答只允许被“更新的终答”替换，不允许被空结论覆盖。
-- 回放补抓按 turn 内所有 pending run，不只看代表 requestId。
-- 工作时长是整个 turn 的 run 时长求和。
+- 回放补抓按 run 列表收集 pending，不只看代表 requestId。
+- 工作时长从 turn header 的 `startedAt/finishedAt` 计算，覆盖整轮。
 - 导航只展示用户可见 query，尾块不能泄漏到浮层。
 - 刻度渲染只保留焦点窗口。
-- 工具是否仍在运行必须跨多层 `resultMap` 取生命周期最靠后的 status：
-  外层已 `success/isFinal` 时，内层残留的 `running` 不能把卡片重新点亮（否则已完成的工具会继续扫光）。
-- 历史回放帧的 payload 没有显式 status 时，由帧目录的 `itemStatus` 兜底
-  （`COMPLETED → success`），且兜底必须在共享事件投影入口写回同一份 payload：
-  卡片渲染与结论构建不能读到两份不同状态。
+- 工具行状态只由 canonical 行的 `status` 决定；迟到的运行态更新不能把终态
+  改回 `RUNNING`。
 - 后台唤醒轮是独立 turn：它与上一轮终答之间要保留明显的段间距，不能看起来像同一个 run。
 
 ## 修改检查清单
 
 - 是否改变续跑判断或 `resume_` 前缀语义？
 - 是否让后台唤醒被误并入上一轮？
-- 是否改变 turn 合并时首/尾 run 的字段来源？
+- 是否改变 `buildTurnRenderUnits` 的 `turnId` 聚合语义？
 - 是否漏掉某个 pending replay id？
 - 是否改变工作时长舍入或最大段数？
-- 是否同步 `turnGroups.test.ts`？
+- 是否同步 `turnGroups.test.ts`、`conversation/render/buildTurnRenderUnits.test.ts`？
 
 ## 相关文档
 

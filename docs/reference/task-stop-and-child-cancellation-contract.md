@@ -94,6 +94,9 @@ superseded_by:
 - 用户停止根 run 时，根 run 收口为 `STOPPED / USER_STOP`，同步子 run 收口为
   `STOPPED / PARENT_CANCELLED`；Agent 工具行与子 Agent 内部的 `code_execution`
   行都必须有终态，不能留下 `RUNNING`。
+- `STOPPED` 必须同时写规范用户可见摘要
+  （`ExecutionLedgerConstants.STOPPED_USER_FACING_SUMMARY`）；目录行与
+  `result` 事件必须能还原出同一条终答，不能只落下 `run:*:final` 半条事实。
 - 前端把 `cancelled` / `stopped` / `aborted` / `suspended` 工具行显示为
   “已停止”；`errorMsg` 只作为停止原因，不得把取消行显示成“执行失败”。
 
@@ -107,6 +110,7 @@ superseded_by:
 - detached 后台任务不随父 stop 级联。
 - Agent 逻辑线程不得被外部中断；中断只允许作用于 LLM/HTTP/沙箱等资源。
 - `STOPPED` 必须带原因码，前端/树形图不能只显示“已暂停”。
+- 停止终态必须带规范摘要；行投影必须能从目录行自描述地还原终答。
 
 ## 修改检查清单
 

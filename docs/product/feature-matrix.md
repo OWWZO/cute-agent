@@ -61,7 +61,7 @@ WebSearch 多 provider 路由见 `docs/reference/websearch-provider-routing-cont
 | 功能 | 用户可见表现 | 代码入口 | 主文档 |
 |---|---|---|---|
 | 数据查询 | 自然语言查库、NL2SQL、SQL 预览 | `DataAgentController.java` | `dataquery-rag.md` |
-| 问数流式面板 | 主对话 `get_data` 工具卡；右侧问数 tab 展示阶段、思考、SQL、图表/表格与 CSV 下载 | `GetDataTool.java`、`DataQueryPanel.tsx` | `dataquery-and-get-data-landing.md`、`timeline-render-contract.md` |
+| 问数流式面板 | 主对话 `run_sql` 工具卡；右侧问数 tab 展示阶段条、SQL、图表/表格与 CSV 下载 | `RunSqlTool.java`、`DataQueryPanel.tsx` | `dataquery-and-get-data-landing.md`、`timeline-render-contract.md` |
 | 向量召回 | schema / 文档向量召回 | `QdrantVectorAdapter.java` | `dataquery-rag.md` |
 | 列值召回 | ES 列值检索 | `ElasticsearchColumnValueAdapter.java` | `dataquery-rag.md` |
 | 工作记忆 | 会话上下文压缩、session search | `WorkingMemoryCompactor.java` | `memory-system.md` |

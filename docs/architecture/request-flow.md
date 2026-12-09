@@ -32,7 +32,7 @@ superseded_by:
 - 关键数据表 / 事件字段：`requestId`、`sessionId`、`eventSeq`、`Last-Event-ID`
 - 保护测试：
   - `Cute-agent-app/src/test/java/org/wwz/ai/test/domain/SpringRuntimeBoundaryTest.java`
-  - `ui/src/utils/chat/timelineFrameProjection.test.ts`
+  - `ui/src/conversation/render/ConversationTurnView.test.tsx`
 - 已知漂移：旧正文中的 `ReactAgentExecuteStrategy` 已合并为 `Cute-agent-case/.../execute/AgentExecuteStrategy.java`。
 
 ## 主调用链

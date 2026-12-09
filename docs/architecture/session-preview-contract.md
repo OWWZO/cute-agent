@@ -20,15 +20,17 @@ superseded_by:
 
 ## 当前系统怎么做
 
-预览页由 `SessionTimelinePreview` 和 `useSessionTimelineView` 组织。`agentEventContract.ts` 统一事件身份与父/子事件判断，`sessionEvents.ts` 广播会话级刷新事件。
+预览页由 `SessionTimelinePreview` 和 `useConversationProjection` 组织。
+`conversation/protocol/rows.ts` 只负责解析服务端下发的 canonical 行，
+`sessionEvents.ts` 广播会话级刷新事件。
 
 预览不是简单只读列表：它支持在预览中继续追问、后台唤醒后追加新 turn、分页合并后保留已加载内容，并且要区分主会话和子会话的 display identity。
 
 ## 模块边界
 
 - `ui/src/components/Dialogue/SessionTimelinePreview.tsx`：预览渲染入口。
-- `ui/src/hooks/useSessionTimelineView.ts`：预览数据加载与视图状态。
-- `ui/src/utils/chat/agentEventContract.ts`：事件身份与父子关系。
+- `ui/src/conversation/data/useConversationProjection.ts`：预览数据加载与视图状态。
+- `ui/src/conversation/protocol/rows.ts`：canonical 行身份与父子关系。
 - `ui/src/utils/chat/agentPreviewIdentity.ts`：Agent 预览身份快照与解析优先级。
 - `ui/src/utils/chat/agentPreviewState.ts`：子 Agent 预览五态。
 - `ui/src/events/sessionEvents.ts`：会话刷新事件。
@@ -53,6 +55,12 @@ superseded_by:
   快照不能覆盖来源会话里的实时事实；详见 `docs/reference/agent-preview-identity-snapshot-contract.md`。
 - Agent tab 先按 `previewIdentity.sourceSessionId` 读取来源会话时间线；只有来源会话读不到时，
   才回退当前主会话与打开快照。从子会话面板下钻孙 Agent 时，主会话本来就扫不到那张卡。
+- 身份候选必须整组绑定：每个候选只提供自己的
+  `(childSessionId, childRequestId)` 与 `(sourceSessionId, sourceRequestId)`；
+  禁止用 A 候选的子身份配 B 候选的来源会话。
+- 从子会话预览继续下钻孙 Agent 时，fallback 宿主必须是当前预览的
+  当前 tab 解析出的 `childSessionId`，其次是 `sourceSessionId`，不是外层主会话；
+  `resolveAgentPreviewFallbackSessionId` 是唯一选择入口。
 - 派发边以 `ai_agent_tool_invocation.child_session_id` / `child_request_id` 为账本事实，
   在派发开始时写入；回放投影优先读结构化列，observation JSON 只做旧数据兜底。
 - `subagent_start` / `subagent_end` 不再依赖隔离流是否可用；隔离流只决定子事件写到哪里，
@@ -71,15 +79,39 @@ superseded_by:
 - window 事件是浏览器内刷新通道，不进入账本，也不能替代服务端 replay / SSE。
 - 所有订阅者必须按 `sessionId` 过滤，并对同一 `requestId` 保持幂等。
 
+## 身份候选的来源绑定
+
+`resolveAgentPreviewIdentity` 的候选既包含子 Agent 身份，也包含这个候选是从哪个
+会话/请求里读出来的。候选命中后，`childSessionId / childRequestId` 与
+`sourceSessionId / sourceRequestId` 必须整组来自同一个候选。
+
+这条约束解决的是嵌套预览：
+
+```text
+主会话
+  └─ 子会话 A（Agent tab 的来源会话）
+       └─ 孙 Agent 派发卡
+```
+
+点孙 Agent 时，如果只带 `childSessionId` 却回主会话找来源，就会去错误的
+`chatList` 扫卡，最后表现成“历史身份缺失”。正确行为是：
+
+- 新 tab 的宿主优先取当前预览的 `childSessionId`（子会话 A），
+  其次取当前预览的 `sourceSessionId`；
+- `AgentPreviewTab` 去子会话 A 的时间线里按 `toolCallId` 找回孙 Agent 派发卡；
+- 找不到实时卡时，才回退打开瞬间的 `fallbackTool` / `fallbackChat`。
+
 ## 已知偏差
 
-- 很多行为由 `conversationHistory.test.ts` 固化，阅读测试比读历史计划更可靠。
-- `SessionTimelinePreview` 与 `ChatView` 有部分投影逻辑重叠，修改时要同时检查两者。
+- 很多行为由 `ConversationTurnView.test.tsx`、`conversationProjectionStore.test.ts`
+  固化，阅读测试比读历史计划更可靠。
+- `SessionTimelinePreview` 与 `ChatView` 共用 `useConversationProjection` 和
+  `ConversationTurnView`，修改渲染规则时只需要改一处。
 
 ## 相关决策
 
 - 预览与 ChatView 共用 canonical timeline 语义。
-- 事件身份集中到 `agentEventContract.ts`。
+- 行身份集中到 `conversation/protocol/rows.ts`。
 - 会话刷新用事件广播解耦。
 
 ## 证据基线
@@ -88,8 +120,8 @@ superseded_by:
 - 核对日期：2026-11-30
 - 主要代码入口：
   - `ui/src/components/Dialogue/SessionTimelinePreview.tsx`
-  - `ui/src/hooks/useSessionTimelineView.ts`
-  - `ui/src/utils/chat/agentEventContract.ts`
+  - `ui/src/conversation/data/useConversationProjection.ts`
+  - `ui/src/conversation/protocol/rows.ts`
   - `ui/src/utils/chat/agentPreviewIdentity.ts`
   - `ui/src/utils/chat/agentPreviewState.ts`
   - `ui/src/lib/turnGroups.ts`
@@ -97,11 +129,10 @@ superseded_by:
 - 保护测试补充：
   - `ui/src/events/sessionEvents.test.ts`
 - 保护测试：
-  - `ui/src/utils/conversationHistory.test.ts`
+  - `ui/src/conversation/data/conversationProjectionStore.test.ts`
+  - `ui/src/conversation/render/ConversationTurnView.test.tsx`
   - `ui/src/components/ChatView/streamState.test.ts`
   - `ui/src/utils/chat/agentPreviewState.test.ts`
-  - `ui/src/utils/chat/subAgentLifecycle.test.ts`
-  - `ui/src/hooks/useSessionTimeline.pages.test.ts`
 - 修改检查清单：
   - 是否改变事件身份？
   - 是否影响分页合并？

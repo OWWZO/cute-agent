@@ -36,7 +36,7 @@ superseded_by:
 - 保护测试：
   - `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/TaskSummaryArtifactProtocolTest.java`
   - `ui/src/utils/markdownArtifacts.test.ts`
-  - `ui/src/utils/conversationHistory.test.ts`
+  - `ui/src/conversation/render/conversationToolTask.test.ts`
 
 ## 字段 / 契约来源
 

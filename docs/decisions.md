@@ -23,12 +23,12 @@ superseded_by:
 - 主要代码入口：
   - `Cute-agent-case/src/main/java/org/wwz/ai/application/agent/execute/AgentExecuteStrategy.java`
   - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/ledger/impl/AgentExecutionRecorderImpl.java`
-  - `ui/src/utils/chat/timelineFrameProjection.ts`
+  - `ui/src/conversation/render/rowsToChatItems.ts`
   - `Cute-agent-case/src/main/java/org/wwz/ai/application/agent/execute/WorkingMemoryHydration.java`
 - 关键数据表 / 事件字段：`eventSeq`、`itemId`、`working_memory_*`、`ai_agent_dialogue_run`
 - 保护测试：
   - `Cute-agent-app/src/test/java/org/wwz/ai/test/domain/ExecutionLedgerBoundaryTest.java`
-  - `ui/src/utils/chat/timelineFrameProjection.test.ts`
+  - `ui/src/conversation/render/ConversationTurnView.test.tsx`
   - `Cute-agent-case/src/test/java/org/wwz/ai/test/application/agent/execute/WorkingMemoryHydrationTest.java`
 - 已知漂移：详细决策正文在 `docs/rfcs/`，本文只做索引。
 
@@ -78,4 +78,15 @@ superseded_by:
   - 排除：把旧 `.zread/wiki` 当维护入口；移植后的 `docs/zread/` 只作为一次性初稿归档。
   - 排除原因：文档漂移无法治理。
   - 证据：`docs/DOCUMENTATION.md`、`docs/architecture/known-drift.md`。
+  - 状态：active。
+
+- 2026-12-08 | DataQuery | 取数改为原子工具，Agent 成为 SQL 作者
+  - 决定：下线 `get_data` 与 `dataAgent` 独立页；主对话与 `data-query` 子 Agent 共用
+    `list_data_sources` / `recall_schema` / `get_model_schema` / `run_sql`。
+  - 原因：固定 Workflow 无法补召回、无法在 SQL 写错后修复，模型也看不到目录。
+  - 排除：继续保留 `get_data` 与原子工具并行的运行时开关。
+  - 排除原因：双路径会让同一轮出现两套事实源，回滚应以 revert 为准。
+  - 证据：`docs/plans/active/2026-12-08-atomic-data-query-tools-plan.md`、
+    `docs/architecture/dataquery-and-get-data-landing.md`、
+    `DataQueryGoldenCaseTest`。
   - 状态：active。

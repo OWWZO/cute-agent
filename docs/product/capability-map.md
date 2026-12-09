@@ -26,7 +26,7 @@ superseded_by:
 |---|---|---|---|
 | 多轮对话与任务执行 | 在会话里提出任务，看到思考、工具过程、结论 | `ui/src/components/ChatView/` → `AiAgentController` → `GptQueryApplicationService` → `BaseAgent` | `docs/architecture/request-flow.md`、`scripts/start-all.ps1` |
 | 流式过程观察 | 正文、工具卡、HITL 卡片逐步出现 | `AgentSessionStreamController`、`AgentStreamProjection`、`RunTimelineStreamService` | `docs/architecture/runtime/README.md` |
-| 会话历史与回放 | 刷新后恢复历史时间线和产物 | `ConversationHistoryReplayService`、`useSessionTimeline` | `docs/architecture/timeline-render-contract.md` |
+| 会话历史与回放 | 刷新后恢复历史时间线和产物 | `ConversationHistoryReplayService`、`useConversationProjection` | `docs/architecture/timeline-render-contract.md` |
 | 工作记忆续跑 | 下一轮沿用有效上下文，避免从零开始 | `WorkingMemoryHydration`、`WorkingMemoryProjector` | `docs/architecture/data-model.md` |
 | 长期记忆 | 保存稳定偏好和项目事实，不作为对话日志 | `domain/agent/memory/ltm`、`infrastructure/memory` | `docs/architecture/ltm-curated-memory-and-forks.md` |
 | 多 Agent 协作 | 主 Agent 派生子会话，后台任务结算并唤醒父会话 | `AgentDispatchTool`、`BackgroundSubAgentExecutor`、`SessionInboxPort` | `docs/architecture/subagent-runtime-invariants.md` |
@@ -36,7 +36,7 @@ superseded_by:
 | 浏览器遥控 | 通过 bsk / OpenCLI 操作用户本机浏览器 | `browser` 工具、relay 网关、浏览器扩展、技能契约 | `docs/architecture/browser-relay.md` |
 | DeepSearch | 拆解问题、检索证据、分章总结成报告 | `POST /deepsearch`、`cute_tool/tool/deepsearch.py` | `docs/architecture/deep-research.md` |
 | 多模态 RAG | 文档入库、混合检索、生成与会话持久化 | `cute_tool/tool/mrag/` | `docs/reference/mrag-workspace-contract.md` |
-| NL2SQL / Table RAG | 表结构召回、SQL 生成、受控执行；主对话 `get_data` 展示阶段、思考、SQL、图表和 CSV | `table_rag.py`、`nl2sql`、`GetDataTool.java`、`DataQueryPanel.tsx` | `docs/architecture/dataquery-and-get-data-landing.md`、`docs/architecture/timeline-render-contract.md` |
+| 取数 / Table RAG | 目录、表结构召回、Agent 手写 SQL、受控执行；主对话展示阶段条、SQL、图表和 CSV | `table_rag.py`、`ListDataSourcesTool.java`、`RunSqlTool.java`、`DataQueryPanel.tsx` | `docs/architecture/dataquery-and-get-data-landing.md`、`docs/architecture/timeline-render-contract.md` |
 | 代码沙箱与 E2B | 本地或云端执行代码，同步工作区和技能；绑定丢失时人工恢复 | `sandbox_routes.py`、`UserSandboxManager` | `docs/reference/e2b-user-sandbox-lifecycle-contract.md`、`docs/guides/runbooks/e2b-sandbox-binding-recovery.md` |
 | 文档与产物交付 | 生成 PPT、Excel、文档、3D 等可预览产物 | Java 工具适配器 + `cute_tool/docgen` + 文件服务 | `docs/architecture/workspace-and-artifacts.md` |
 | Agent 评测 | 用 case、trace、评分器和 gate 判断效果 | `evals/agent` | `docs/architecture/evaluation-and-task-review.md` |
@@ -44,7 +44,7 @@ superseded_by:
 | Agent Browser 云端会话 | 按用户创建、复用、重置 Kernel 浏览器并打开 live view | `AgentBrowserSessionAdapter.java`、`AgentBrowserController.java` | `docs/reference/agent-browser-session-contract.md` |
 | 会话 Todo | 整表替换会话任务清单并跨 run 持久化 | `TodoWriteTool.java`、`SessionTaskListStore.java` | `docs/reference/session-todo-contract.md` |
 | 会话树状态批量显示 | 子 Agent 树节点显示最新 run 状态与中断原因 | `ExecutionLedgerQueryService` → `SubAgentsPanel` / `SubAgentDirectoryPanel` | `docs/reference/session-tree-status-contract.md` |
-| 运行中历史合并 | 运行中会话刷新后恢复并合并历史、实时和预览轨迹 | `sessionBootstrap.ts` → `useSessionTimeline.ts` → `SessionTimelinePreview.tsx` | `docs/architecture/session-trace-merge-contract.md` |
+| 运行中历史合并 | 运行中会话刷新后恢复并合并历史、实时和预览轨迹 | `sessionBootstrap.ts` → `useConversationProjection.ts` → `SessionTimelinePreview.tsx` | `docs/architecture/session-trace-merge-contract.md` |
 | WebFetch 结构化失败 | 抓取失败按 HTTP、下载、内容、重定向、体积分类 | `cute-tool/cute_tool/tool/web_fetcher.py` | `docs/reference/webfetch-error-taxonomy.md` |
 | HTML 动态页面 Reader 回退 | 正文提取为空时按 Firecrawl → Jina Reader 回退；200 空壳/登录页由工具描述引导浏览器复核 | `cute-tool/cute_tool/tool/web_fetcher.py`、`WebFetchTool.java` | `docs/reference/webfetch-cache-and-circuit-breaker.md` |
 | PDF/Office/CSV 文档路由 | URL 提示命中时按 provider 优先级链回退；PDF 为 Exa → Tavily → Diffbot → Firecrawl → Jina，Office/CSV 为 Firecrawl → Jina，全部失败提示 Bash 下载后阅读 | `cute-tool/cute_tool/tool/document_fetch/` | `docs/reference/webfetch-cache-and-circuit-breaker.md` |

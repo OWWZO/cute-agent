@@ -41,7 +41,7 @@ superseded_by:
 - `RunTimelineStreamService`
 - `ConversationHistoryReplayService`
 - `TimelineItemProjection`
-- `ui/src/hooks/useSessionTimeline.ts`
+- `ui/src/conversation/data/useConversationProjection.ts`
 
 ## 验证方式
 

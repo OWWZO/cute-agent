@@ -106,8 +106,8 @@
 
 | 代码/功能区域 | 覆盖 | 主文档 |
 |---|---|---|
-| get_data 取数落盘 + data-analysis Skill | 已覆盖 | `docs/architecture/dataquery-and-get-data-landing.md` |
-| get_data 阶段流与主对话右侧问数面板 | 已覆盖 | `docs/architecture/dataquery-and-get-data-landing.md`、`docs/architecture/timeline-render-contract.md`、`docs/reference/frontend-file-preview-contract.md` |
+| 取数原子工具（目录 / 召回 / 表结构 / run_sql 落盘） | 已覆盖 | `docs/architecture/dataquery-and-get-data-landing.md` |
+| run_sql 阶段条与主对话右侧问数面板 | 已覆盖 | `docs/architecture/dataquery-and-get-data-landing.md`、`docs/architecture/timeline-render-contract.md`、`docs/reference/frontend-file-preview-contract.md` |
 | 官方 Benchmark / Judge Benchmark / A-B 对照 | 已覆盖 | `docs/architecture/benchmark-adapters-and-comparison.md` |
 | 前端工具预览源与模型轮次排序 | 已覆盖 | `docs/architecture/tool-preview-source-contract.md` |
 
