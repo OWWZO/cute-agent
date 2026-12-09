@@ -204,7 +204,7 @@ describe("resolveAutoFollowTabKind", () => {
     expect(
       resolveAutoFollowTabKind({
         messageType: "tool_result",
-        toolName: "get_data",
+        toolName: "run_sql",
         hasPrimaryFile: true,
       })
     ).toBe("task");

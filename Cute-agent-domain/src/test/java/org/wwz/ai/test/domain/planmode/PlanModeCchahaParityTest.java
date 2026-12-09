@@ -49,7 +49,7 @@ public class PlanModeCchahaParityTest {
         state.enterPlanMode();
 
         Assert.assertNotNull(PlanModeToolPolicy.denyReason(state, "code_interpreter", Map.of()));
-        Assert.assertNotNull(PlanModeToolPolicy.denyReason(state, "get_data", Map.of()));
+        Assert.assertNotNull(PlanModeToolPolicy.denyReason(state, "run_sql", Map.of()));
         Assert.assertNotNull(PlanModeToolPolicy.denyReason(state, "workspace_write", Map.of("path", "src/Main.java")));
         Assert.assertNull(PlanModeToolPolicy.denyReason(state, "workspace_write", Map.of("path", ".cute/plan.md")));
         Assert.assertNull(PlanModeToolPolicy.denyReason(state, "workspace_read", Map.of("path", "src/Main.java")));

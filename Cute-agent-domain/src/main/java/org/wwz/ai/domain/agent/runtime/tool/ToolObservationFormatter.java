@@ -16,6 +16,7 @@ import org.wwz.ai.domain.agent.runtime.tool.common.planmode.TaskToolNames;
 import org.wwz.ai.domain.agent.runtime.tool.common.shell.BashTool;
 import org.wwz.ai.domain.agent.runtime.tool.common.skill.SkillViewTool;
 import org.wwz.ai.domain.agent.runtime.tool.common.skill.SkillsSearchTool;
+import org.wwz.ai.domain.agent.runtime.tool.data.DataQueryToolNames;
 import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceReadTool;
 
 import java.util.ArrayList;
@@ -47,7 +48,7 @@ public final class ToolObservationFormatter {
             Map.entry("workspace_list", ToolObservationFormatter::projectList),
             Map.entry("workspace_edit", ToolObservationFormatter::projectEdit),
             Map.entry("workspace_write", ToolObservationFormatter::projectWrite),
-            Map.entry("get_data", ToolObservationFormatter::projectGetData),
+            Map.entry(DataQueryToolNames.RUN_SQL, ToolObservationFormatter::projectRunSql),
             Map.entry(SessionSearchTool.TOOL_NAME, ToolObservationFormatter::projectSessionSearch),
             Map.entry("host_cli", ToolObservationFormatter::projectCli),
             Map.entry("browser", ToolObservationFormatter::projectBrowser),
@@ -107,7 +108,7 @@ public final class ToolObservationFormatter {
             "template_filler", "document_template", "theme_designer",
             "csv_processor", "excel_reader", "html_processor",
             "word_reader", "pdf_reader", "image_ocr",
-            "get_data",
+            DataQueryToolNames.RUN_SQL,
             "data_analysis", "image_generation",
             "image_generation_tool",
             McpToolNames.LIST_MCP_RESOURCES, McpToolNames.READ_MCP_RESOURCE,
@@ -342,18 +343,28 @@ public final class ToolObservationFormatter {
         return "File written successfully: " + path;
     }
 
-    // ---- get_data ----
+    // ---- run_sql ----
 
-    private static String projectGetData(Map<?, ?> data) {
+    private static String projectRunSql(Map<?, ?> data) {
         StringBuilder out = new StringBuilder();
         appendFailureMessage(out, data);
-        String path = text(data.get("path"));
-        if (StringUtils.isNotBlank(path)) {
-            if (out.length() > 0) {
-                out.append('\n');
+        if (out.length() > 0) {
+            appendSqlLine(out, data);
+            return out.toString();
+        }
+        if (Boolean.TRUE.equals(data.get("dryRun"))) {
+            out.append("dry-run ok");
+            String hint = text(data.get("hint"));
+            if (StringUtils.isNotBlank(hint)) {
+                out.append('\n').append(hint);
             }
+            appendSqlLine(out, data);
+            return out.toString();
+        }
+        String path = text(data.get("csvPath"));
+        if (StringUtils.isNotBlank(path)) {
             out.append("CSV written: ").append(path)
-                    .append("\nrows: ").append(intOf(data.get("rows"), 0));
+                    .append("\nrows: ").append(intOf(data.get("rowCount"), 0));
             List<?> columns = list(data.get("columns"));
             if (!columns.isEmpty()) {
                 out.append("\ncolumns: ");
@@ -376,15 +387,26 @@ public final class ToolObservationFormatter {
             if (Boolean.TRUE.equals(data.get("truncated"))) {
                 out.append("\ntruncated: true");
             }
-            String sql = text(data.get("sql"));
-            if (StringUtils.isNotBlank(sql)) {
-                out.append("\nsql: ").append(StringUtils.abbreviate(sql, 300));
-            }
-        } else if (out.length() == 0) {
+            appendSqlLine(out, data);
+        } else {
+            out.append("rows: ").append(intOf(data.get("rowCount"), 0));
             String message = text(data.get("message"));
-            return StringUtils.isBlank(message) ? "(no output)" : message;
+            String hint = text(data.get("hint"));
+            if (StringUtils.isNotBlank(hint)) {
+                out.append('\n').append(hint);
+            } else if (StringUtils.isNotBlank(message)) {
+                out.append('\n').append(message);
+            }
+            appendSqlLine(out, data);
         }
         return out.toString();
+    }
+
+    private static void appendSqlLine(StringBuilder out, Map<?, ?> data) {
+        String sql = text(data.get("sql"));
+        if (StringUtils.isNotBlank(sql)) {
+            out.append("\nsql: ").append(StringUtils.abbreviate(sql, 300));
+        }
     }
 
     // ---- session_search ----

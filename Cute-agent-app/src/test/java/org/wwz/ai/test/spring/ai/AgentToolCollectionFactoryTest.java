@@ -328,7 +328,6 @@ public class AgentToolCollectionFactoryTest {
                 .requestId("req-data")
                 .sessionId("session-data")
                 .query("测试数据分析工具装配")
-                .outputStyle("dataAgent")
                 .build();
 
         ToolCollection toolCollection = factory.buildForReact(buildAgentContext(), request);
@@ -418,11 +417,11 @@ public class AgentToolCollectionFactoryTest {
     }
 
     @Test
-    public void shouldRegisterGetDataWhenWorkspaceEnabled() {
+    public void shouldRegisterAtomicDataQueryToolsWhenWorkspaceEnabled() {
         McpToolExecutor mcpToolExecutor = Mockito.mock(McpToolExecutor.class);
         Mockito.when(mcpToolExecutor.discoverConfiguredTools()).thenReturn(List.of());
         CuteConfig cuteConfig = buildCuteConfig();
-        cuteConfig.setMultiAgentToolList("{\"default\":\"get_data\"}");
+        cuteConfig.setMultiAgentToolList("{\"default\":\"run_sql\"}");
         AgentToolCollectionFactory factory = newFactory(
                 cuteConfig,
                 mcpToolExecutor,
@@ -435,9 +434,13 @@ public class AgentToolCollectionFactoryTest {
         ctx.setWorkspaceRoot(System.getProperty("java.io.tmpdir") + "/cute-agent-workspace-test/session-get-data");
         ToolCollection collection = factory.buildForReact(ctx, buildAgentExecutionCommand("html"));
 
-        Assert.assertTrue(collection.getToolMap().containsKey("get_data"));
-        Map<String, Object> params = collection.getTool("get_data").toParams();
-        Assert.assertEquals(List.of("query"), params.get("required"));
+        Assert.assertFalse(collection.getToolMap().containsKey("get_data"));
+        Assert.assertTrue(collection.getToolMap().containsKey("list_data_sources"));
+        Assert.assertTrue(collection.getToolMap().containsKey("recall_schema"));
+        Assert.assertTrue(collection.getToolMap().containsKey("get_model_schema"));
+        Assert.assertTrue(collection.getToolMap().containsKey("run_sql"));
+        Map<String, Object> params = collection.getTool("run_sql").toParams();
+        Assert.assertEquals(List.of("sql"), params.get("required"));
     }
 
     @Test
@@ -888,39 +891,6 @@ public class AgentToolCollectionFactoryTest {
     }
 
     @Test
-    public void shouldNotRegisterBrowserToolsForDataAgentEvenWhenOnline() {
-        AgentToolCollectionFactory factory = newFactory(
-                buildCuteConfig(),
-                Mockito.mock(McpToolExecutor.class),
-                Mockito.mock(DefaultSkillRegistry.class),
-                SkillRuntimeOptions.builder().enabled(false).build(),
-                disabledWorkspaceService(),
-                disabledWorkspaceOptions()
-        );
-        BrowserRelayPort port = Mockito.mock(BrowserRelayPort.class);
-        Mockito.when(port.isOnline("user-1")).thenReturn(true);
-        AgentContext ctx = buildAgentContext();
-        ctx.setUserId("user-1");
-        ctx.setRuntimeDependencies(ctx.getRuntimeDependencies().toBuilder()
-                .browserRelayPort(port)
-                .cliExecutionPort(resolvableCli("node"))
-                .openCliProperties(enabledOpenCli())
-                .build());
-        AgentExecutionCommand request = AgentExecutionCommand.builder()
-                .requestId("req-001")
-                .sessionId("session-001")
-                .userId("user-1")
-                .outputStyle("dataAgent")
-                .query("问数")
-                .build();
-
-        ToolCollection toolCollection = factory.buildForReact(ctx, request);
-
-        Assert.assertFalse(toolCollection.getToolMap().containsKey("browser"));
-        Assert.assertFalse(toolCollection.getToolMap().containsKey("browser_site"));
-    }
-
-    @Test
     public void shouldRegisterAgentBrowserWhenConfiguredEvenIfRelayOffline() {
         AgentToolCollectionFactory factory = newFactory(
                 buildCuteConfig(),
@@ -951,39 +921,6 @@ public class AgentToolCollectionFactoryTest {
         // browser 常驻挂载，与 relay 在线状态无关
         Assert.assertTrue(toolCollection.getToolMap().containsKey("browser"));
         Mockito.verify(relay, Mockito.never()).isOnline(Mockito.anyString());
-    }
-
-    @Test
-    public void shouldNotRegisterAgentBrowserForDataAgent() {
-        AgentToolCollectionFactory factory = newFactory(
-                buildCuteConfig(),
-                Mockito.mock(McpToolExecutor.class),
-                Mockito.mock(DefaultSkillRegistry.class),
-                SkillRuntimeOptions.builder().enabled(false).build(),
-                disabledWorkspaceService(),
-                disabledWorkspaceOptions()
-        );
-        AgentBrowserSessionPort agentBrowser = Mockito.mock(AgentBrowserSessionPort.class);
-        Mockito.when(agentBrowser.isConfigured()).thenReturn(true);
-        AgentContext ctx = buildAgentContext();
-        ctx.setUserId("user-1");
-        ctx.setRuntimeDependencies(ctx.getRuntimeDependencies().toBuilder()
-                .agentBrowserSessionPort(agentBrowser)
-                .cliExecutionPort(resolvableCli("node"))
-                .openCliProperties(enabledOpenCli())
-                .build());
-        AgentExecutionCommand request = AgentExecutionCommand.builder()
-                .requestId("req-data")
-                .sessionId("session-data")
-                .userId("user-1")
-                .outputStyle("dataAgent")
-                .query("问数")
-                .build();
-
-        ToolCollection toolCollection = factory.buildForReact(ctx, request);
-
-        Assert.assertFalse(toolCollection.getToolMap().containsKey("agent_browser"));
-        Mockito.verify(agentBrowser, Mockito.never()).isConfigured();
     }
 
     @Test
@@ -1125,38 +1062,6 @@ public class AgentToolCollectionFactoryTest {
         Assert.assertFalse(toolCollection.getToolMap().containsKey("pdf_reader"));
         // 但常驻能力仍在：MCP 元工具与子 Agent 派发不受白名单控制
         Assert.assertTrue(toolCollection.getToolMap().containsKey("Agent"));
-    }
-
-    @Test
-    public void dataAgentStyleExposesGetDataAndCodeExecutionOnly() {
-        CuteConfig cuteConfig = buildCuteConfig();
-        cuteConfig.setMultiAgentToolList("{\"default\":\"search,docread,docgen\"}");
-
-        AgentToolCollectionFactory factory = newFactory(
-                cuteConfig,
-                Mockito.mock(McpToolExecutor.class),
-                Mockito.mock(DefaultSkillRegistry.class),
-                SkillRuntimeOptions.builder().enabled(false).build(),
-                enabledWorkspaceService(),
-                enabledWorkspaceOptions());
-        AgentExecutionCommand request = AgentExecutionCommand.builder()
-                .requestId("req-style")
-                .sessionId("session-style")
-                .query("问数场景")
-                .outputStyle("dataAgent")
-                .build();
-
-        ToolCollection toolCollection = factory.buildForReact(buildAgentContext(), request);
-
-        // dataAgent 下白名单完全不生效，只挂取数与代码执行
-        Assert.assertTrue(toolCollection.getToolMap().containsKey("get_data"));
-        Assert.assertTrue(toolCollection.getToolMap().containsKey("code_execution"));
-        Assert.assertFalse(toolCollection.getToolMap().containsKey("data_analysis"));
-        Assert.assertFalse(toolCollection.getToolMap().containsKey("deep_search"));
-        Assert.assertFalse(toolCollection.getToolMap().containsKey("pdf_reader"));
-        Assert.assertFalse(toolCollection.getToolMap().containsKey("document_generate"));
-        // dataAgent 不挂子 Agent 派发与 Plan Mode 工具
-        Assert.assertFalse(toolCollection.getToolMap().containsKey("Agent"));
     }
 
     private ToolCollection buildForReactWith(CuteConfig cuteConfig) {

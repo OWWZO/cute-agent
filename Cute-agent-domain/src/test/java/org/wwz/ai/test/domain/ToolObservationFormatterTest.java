@@ -61,21 +61,20 @@ public class ToolObservationFormatterTest {
     }
 
     @Test
-    public void getDataProjectsMetadataWithoutSqlBody() {
+    public void runSqlProjectsMetadataWithoutSqlBody() {
         Map<String, Object> data = new LinkedHashMap<>();
-        data.put("tool", "get_data");
+        data.put("tool", "run_sql");
         data.put("ok", Boolean.TRUE);
-        data.put("path", "sales/out.csv");
-        data.put("rows", 480);
+        data.put("csvPath", "sales/out.csv");
+        data.put("rowCount", 480);
         data.put("columns", List.of(
                 Map.of("name", "city", "type", "string"),
                 Map.of("name", "amount", "type", "decimal")));
         data.put("truncated", Boolean.TRUE);
         data.put("sql", "SELECT city, SUM(amount) FROM sales GROUP BY city");
-        data.put("dataList", List.of(Map.of("city", "北京", "amount", 12)));
-        data.put("previewRows", 1);
+        data.put("rows", List.of(Map.of("city", "北京", "amount", 12)));
 
-        String projected = ToolObservationFormatter.format("get_data", data);
+        String projected = ToolObservationFormatter.format("run_sql", data);
 
         Assert.assertTrue(projected.contains("CSV written: sales/out.csv"));
         Assert.assertTrue(projected.contains("rows: 480"));
@@ -83,20 +82,20 @@ public class ToolObservationFormatterTest {
         Assert.assertTrue(projected.contains("amount:decimal"));
         Assert.assertTrue(projected.contains("truncated: true"));
         Assert.assertFalse(projected.contains("\"data\""));
-        Assert.assertFalse(projected.contains("dataList"));
-        Assert.assertFalse(projected.contains("previewRows"));
+        Assert.assertFalse(projected.contains("csvPath"));
+        Assert.assertFalse(projected.contains("rowCount"));
         Assert.assertFalse(projected.contains("北京"));
     }
 
     @Test
-    public void getDataFailureKeepsErrorMessage() {
+    public void runSqlFailureKeepsErrorMessage() {
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("ok", Boolean.FALSE);
-        data.put("tool", "get_data");
+        data.put("tool", "run_sql");
         data.put("errorCode", "MAX_ROWS_EXCEEDED");
         data.put("message", "maxRows=30000 exceeds the configured limit of 20000");
 
-        String projected = ToolObservationFormatter.format("get_data", data, true);
+        String projected = ToolObservationFormatter.format("run_sql", data, true);
 
         Assert.assertTrue(projected.contains("20000"));
     }
@@ -1048,7 +1047,7 @@ public class ToolObservationFormatterTest {
         detail.put("message", "maxRows=20001 exceeds the configured limit of 20000");
         detail.put("suggestion", "把 maxRows 降到 20000 或更小。");
 
-        String projected = ToolObservationFormatter.format("get_data", detail, true);
+        String projected = ToolObservationFormatter.format("run_sql", detail, true);
 
         Assert.assertEquals("Error: MAX_ROWS_EXCEEDED: maxRows=20001 exceeds the configured limit of 20000"
                         + "\nsuggestion: 把 maxRows 降到 20000 或更小。",

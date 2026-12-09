@@ -41,7 +41,6 @@ public class AgentExecutionCommandMapper {
                 .agentType(planSolve ? AgentType.PLAN_SOLVE.getValue() : AgentType.REACT.getValue())
                 .collaborationMode(collaborationMode.getValue())
                 .mainAgentKey(command.getAgentKey())
-                .outputStyle("dataAgent".equals(command.getOutputStyle()) ? "dataAgent" : null)
                 .sessionFiles(command.getSessionFiles())
                 .model(StringUtils.trimToNull(command.getModel()))
                 .thinking(command.getThinking())

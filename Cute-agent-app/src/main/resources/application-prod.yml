@@ -225,7 +225,7 @@ autobots:
           truncate_len: 1500
       clear_tool_message: 1
     # 必须与 @Value("${autobots.autoagent.tool_list}") 同级；挂在 task: 下不会绑定。
-    tool_list: '{"default":"search,web_fetch,web_search,code_execution,docgen,docread,canvas,image_generation,get_data,openui"}'
+    tool_list: '{"default":"search,web_fetch,web_search,code_execution,docgen,docread,canvas,image_generation,list_data_sources,recall_schema,get_model_schema,run_sql,openui"}'
     # PlanSolve 主 Agent 只负责编排；完整 tool_list 仍作为子 Agent 的工具来源。
     plan-solve-main-tool-list: "Agent,TodoWrite,TaskStop,AgentList,SendMessage,EnterPlanMode,ExitPlanMode,AskUserQuestion,ToolSearch,ToolDescribe,ToolCall,workspace_read,workspace_list,workspace_glob,workspace_grep,workspace_write,workspace_edit,code_mode,skill_view,skills_search,memory,session_search,image_ocr,canvas_publish,pdf_reader,word_reader,html_processor,excel_reader,csv_processor,get_ui_components"
     code_interpreter_url: "http://127.0.0.1:1601"
@@ -252,7 +252,7 @@ autobots:
       enabled: true
 
   data-query:
-    # get_data / data_analysis 共用的 NL2SQL 行数上限；服务端硬顶 100000
+    # run_sql / data_analysis 共用的 NL2SQL 行数上限；服务端硬顶 100000
     max-result-rows: 20000
 
   data-agent:

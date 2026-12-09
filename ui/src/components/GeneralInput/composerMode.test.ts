@@ -7,7 +7,6 @@ describe("composer mode controls", () => {
     expect(
       shouldShowPlanToggle({
         showBtn: true,
-        isDataAgent: false,
         collaborationMode: "cluster",
       })
     ).toBe(false);
@@ -17,25 +16,16 @@ describe("composer mode controls", () => {
     expect(
       shouldShowPlanToggle({
         showBtn: false,
-        isDataAgent: false,
         collaborationMode: "cluster",
       })
     ).toBe(true);
   });
 
-  it("普通模式和数据分析会话不显示本轮计划", () => {
+  it("普通模式不显示本轮计划", () => {
     expect(
       shouldShowPlanToggle({
         showBtn: false,
-        isDataAgent: false,
         collaborationMode: "normal",
-      })
-    ).toBe(false);
-    expect(
-      shouldShowPlanToggle({
-        showBtn: false,
-        isDataAgent: true,
-        collaborationMode: "cluster",
       })
     ).toBe(false);
   });

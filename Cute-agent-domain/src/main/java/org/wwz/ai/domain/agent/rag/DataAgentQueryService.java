@@ -70,6 +70,27 @@ public interface DataAgentQueryService {
 
     Nl2SqlQuery buildNl2SqlQuery(String query);
 
+    /**
+     * 按自然语言问题召回相关模型与字段。
+     * <p>召回为空时返回空列表，<b>不回退全量 schema</b>；调用方需要全量时改走
+     * {@link #queryAllModelsWithSchema()}。返回结果按模型召回总分降序。</p>
+     */
+    List<DataQueryModelDescriptor> recallModels(String question);
+
+    /**
+     * 执行 Agent 手写的只读 SQL。
+     * <p>依次校验：只读 SELECT、模型已登记、表数 ≤ 3、JOIN 命中
+     * {@code chat_model_relation}；通过后复用 {@code queryData} 的表名重写与行数控制。
+     * 返回的 {@link DataQueryResult} 中 {@code nl2sqlResult} 是真实执行 SQL，
+     * <b>不得直接回传给模型</b>（会泄漏物理表名）。</p>
+     */
+    List<DataQueryResult> runSql(String sql, Integer maxRows) throws Exception;
+
+    /**
+     * 只做静态校验：只读 SELECT、模型已登记、表数上限、JOIN 白名单，不连接数据库。
+     */
+    void validateSql(String sql);
+
     List<DataQueryModelDescriptor> queryAllModelsWithSchema();
 
     SqlExecutionResult previewData(String modelCode);

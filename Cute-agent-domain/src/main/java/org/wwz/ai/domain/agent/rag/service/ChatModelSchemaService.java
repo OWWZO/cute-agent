@@ -130,6 +130,22 @@ public class ChatModelSchemaService {
         return schemaList;
     }
 
+    /** 只加载指定模型的字段，避免 run_sql 为了几列把整库 schema 读进来。 */
+    public List<DataQuerySchema> querySchemas(Collection<String> modelCodes) {
+        if (CollectionUtils.isEmpty(modelCodes)) {
+            return List.of();
+        }
+        return chatModelMetadataRepository.listDistinctSchemas(modelCodes).stream()
+                .map(this::toDataQuerySchema)
+                .toList();
+    }
+
+    private DataQuerySchema toDataQuerySchema(ChatModelSchema schema) {
+        DataQuerySchema result = new DataQuerySchema();
+        BeanUtils.copyProperties(schema, result);
+        return result;
+    }
+
     /**
      * 按模型编码清理历史 schema，避免应用每次启动重复初始化后越积越多。
      */

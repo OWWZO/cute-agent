@@ -1,5 +1,6 @@
 package org.wwz.ai.domain.agent.rag;
 
+import org.apache.calcite.sql.parser.SqlParseException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.collections4.CollectionUtils;
@@ -17,17 +18,24 @@ import org.wwz.ai.domain.agent.rag.model.query.DataQueryProgressListener;
 import org.wwz.ai.domain.agent.rag.model.query.DataQueryResult;
 import org.wwz.ai.domain.agent.rag.model.query.DataQueryStreamEvent;
 import org.wwz.ai.domain.agent.rag.model.query.Nl2SqlQuery;
+import org.wwz.ai.domain.agent.rag.model.query.Nl2SqlResult;
 import org.wwz.ai.domain.agent.rag.model.query.SqlExecutionResult;
 import org.wwz.ai.domain.agent.rag.model.schema.DataQueryModelDescriptor;
 import org.wwz.ai.domain.agent.rag.model.schema.DataQuerySchema;
 import org.wwz.ai.domain.agent.rag.model.chatmodel.ChatModelInfo;
 import org.wwz.ai.domain.agent.rag.model.chatmodel.ChatModelSchema;
+import org.wwz.ai.domain.agent.rag.model.chatmodel.ChatModelRelation;
+import org.wwz.ai.domain.agent.rag.model.sql.FromTable;
+import org.wwz.ai.domain.agent.rag.model.sql.FromTableType;
+import org.wwz.ai.domain.agent.rag.model.sql.SqlModel;
 import org.wwz.ai.domain.agent.rag.capability.DataAgentCapabilityRegistry;
 import org.wwz.ai.domain.agent.rag.capability.DataAgentCapabilityRecoveryService;
 import org.wwz.ai.domain.agent.rag.port.DataQueryExecutionPort;
+import org.wwz.ai.domain.agent.rag.port.IChatModelRelationRepository;
 import org.wwz.ai.domain.agent.rag.service.ChatModelInfoService;
 import org.wwz.ai.domain.agent.rag.service.ChatModelSchemaService;
 import org.wwz.ai.domain.agent.rag.service.SchemaRecallService;
+import org.wwz.ai.domain.agent.rag.sql.SqlParserUtils;
 import org.wwz.ai.domain.agent.runtime.executor.AgentExecutorSupport;
 import org.wwz.ai.types.agent.config.AgentExecutorNames;
 
@@ -37,6 +45,8 @@ import java.time.LocalDate;
 import java.time.format.TextStyle;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -60,6 +70,10 @@ public class DataAgentQueryServiceImpl implements DataAgentQueryService {
     private final Nl2SqlQueryService nl2SqlQueryService;
     private final DataQueryExecutionPort dataQueryExecutionPort;
     private final SchemaRecallService schemaRecallService;
+    private final IChatModelRelationRepository chatModelRelationRepository;
+
+    /** run_sql 允许关联的最大模型数。 */
+    private static final int MAX_SQL_MODELS = 3;
 
     @Resource(name = AgentExecutorNames.TOOL_EXECUTOR)
     private Executor toolExecutor;
@@ -190,8 +204,230 @@ public class DataAgentQueryServiceImpl implements DataAgentQueryService {
     }
 
     @Override
+    public List<DataQueryModelDescriptor> recallModels(String question) {
+        try {
+            Nl2SqlQuery query = buildRecallQuery(question);
+            List<DataQuerySchema> recalled = recallFromTableRag(query);
+            Map<String, List<DataQuerySchema>> byModel = recalled.stream()
+                    .filter(schema -> schema != null
+                            && StringUtils.isNotBlank(schema.getColumnId())
+                            && StringUtils.isNotBlank(schema.getModelCode()))
+                    .collect(Collectors.groupingBy(
+                            DataQuerySchema::getModelCode, LinkedHashMap::new, Collectors.toList()));
+            List<DataQueryModelDescriptor> models = new ArrayList<>();
+            for (DataQueryModelDescriptor model : query.getSchemaInfo()) {
+                List<DataQuerySchema> columns = byModel.remove(model.getModelCode());
+                if (CollectionUtils.isEmpty(columns)) {
+                    continue;
+                }
+                model.setSchemaList(columns);
+                models.add(model);
+            }
+            models.sort(Comparator.comparingDouble(this::modelScore).reversed());
+            return models;
+        } catch (IOException e) {
+            throw new IllegalStateException("召回模型字段失败", e);
+        }
+    }
+
+    @Override
     public List<DataQueryModelDescriptor> queryAllModelsWithSchema() {
         return chatModelInfoService.queryAllModelsWithSchema();
+    }
+
+    @Override
+    public List<DataQueryResult> runSql(String sql, Integer maxRows) throws Exception {
+        ValidatedSql validated = validateReadOnlySql(sql);
+        List<String> modelCodes = validated.modelCodes();
+        Nl2SqlQuery request = validated.request();
+
+        request.setMaxResultRows(maxRows);
+        Map<String, DataQueryModelDescriptor> allModels = request.getSchemaInfo().stream()
+                .collect(Collectors.toMap(DataQueryModelDescriptor::getModelCode, value -> value));
+
+        Map<String, List<DataQuerySchema>> schemaByModel = chatModelSchemaService
+                .querySchemas(modelCodes).stream()
+                .collect(Collectors.groupingBy(DataQuerySchema::getModelCode));
+        List<DataQueryModelDescriptor> selected = new ArrayList<>();
+        for (String modelCode : modelCodes) {
+            DataQueryModelDescriptor model = allModels.get(modelCode);
+            if (model == null) {
+                throw new IllegalArgumentException("未登记的模型：" + modelCode);
+            }
+            model.setSchemaList(schemaByModel.getOrDefault(modelCode, List.of()));
+            selected.add(model);
+        }
+        request.setSchemaInfo(selected);
+        request.setModelCodeList(modelCodes);
+
+        Nl2SqlResult result = new Nl2SqlResult();
+        result.setCode(200);
+        Nl2SqlResult.GeneratedQuery generatedQuery = new Nl2SqlResult.GeneratedQuery();
+        generatedQuery.setQuery(sql);
+        generatedQuery.setNl2sql(sql);
+        result.setData(List.of(generatedQuery));
+        return nl2SqlQueryService.queryData(request, result, null);
+    }
+
+    @Override
+    public void validateSql(String sql) {
+        validateReadOnlySql(sql);
+    }
+
+    private ValidatedSql validateReadOnlySql(String sql) {
+        if (StringUtils.isBlank(sql)) {
+            throw new IllegalArgumentException("SQL 不能为空");
+        }
+        String dbType = settings.getDbConfig().getType();
+        if (!SqlParserUtils.isSelectSql(sql, dbType)) {
+            throw new IllegalArgumentException("只允许只读 SELECT");
+        }
+        SqlModel sqlModel;
+        try {
+            sqlModel = SqlParserUtils.parseSelectSql(sql, dbType);
+        } catch (SqlParseException e) {
+            throw new IllegalArgumentException("SQL 解析失败：" + e.getMessage(), e);
+        }
+        List<String> modelCodes = collectSqlModelCodes(sqlModel.getFromTable());
+        if (modelCodes.isEmpty()) {
+            throw new IllegalArgumentException("SQL 中没有可识别的问数模型");
+        }
+        if (modelCodes.size() > MAX_SQL_MODELS) {
+            throw new IllegalArgumentException("最多只允许关联 " + MAX_SQL_MODELS + " 个模型");
+        }
+
+        Nl2SqlQuery request = buildRecallQuery("");
+        Map<String, DataQueryModelDescriptor> allModels = request.getSchemaInfo().stream()
+                .collect(Collectors.toMap(DataQueryModelDescriptor::getModelCode, value -> value));
+        for (String modelCode : modelCodes) {
+            if (!allModels.containsKey(modelCode)) {
+                throw new IllegalArgumentException("未登记的模型：" + modelCode);
+            }
+        }
+
+        List<ChatModelRelation> relations = chatModelRelationRepository == null
+                ? List.of()
+                : chatModelRelationRepository.listEnabledByModels(modelCodes);
+        validateJoins(sqlModel, modelCodes, relations);
+
+        return new ValidatedSql(request, modelCodes);
+    }
+
+    private List<String> collectSqlModelCodes(FromTable root) {
+        Set<String> codes = new java.util.LinkedHashSet<>();
+        FromTable current = root;
+        while (current != null) {
+            if (current.getFromTableType() != FromTableType.INNER_SQL
+                    && StringUtils.isNotBlank(current.getTableName())) {
+                codes.add(current.getTableName());
+            }
+            current = current.getRightTable();
+        }
+        return new ArrayList<>(codes);
+    }
+
+    /**
+     * JOIN 白名单：条件里能解析出两侧列时做列级匹配，否则退化为模型对匹配。
+     * <p>Calcite 的 JOIN 条件序号形式无法反推列名，因此只在
+     * {@code conditionIdentifiers} 可用时做严格校验。</p>
+     */
+    private void validateJoins(SqlModel sqlModel,
+                               List<String> modelCodes,
+                               List<ChatModelRelation> relations) {
+        Map<String, String> aliasToModel = new LinkedHashMap<>();
+        FromTable current = sqlModel.getFromTable();
+        while (current != null) {
+            if (current.getFromTableType() != FromTableType.INNER_SQL
+                    && StringUtils.isNotBlank(current.getTableName())) {
+                aliasToModel.put(current.getTableName(), current.getTableName());
+                if (StringUtils.isNotBlank(current.getTableAlias())) {
+                    aliasToModel.put(current.getTableAlias(), current.getTableName());
+                }
+            }
+            current = current.getRightTable();
+        }
+
+        current = sqlModel.getFromTable();
+        while (current != null) {
+            if (current.getFromTableType() == FromTableType.JOIN_SQL
+                    && !joinAllowed(current, aliasToModel, modelCodes, relations)) {
+                throw new IllegalArgumentException(
+                        "JOIN 未在 chat_model_relation 中登记：" + current.getCondition());
+            }
+            current = current.getRightTable();
+        }
+    }
+
+    private boolean joinAllowed(FromTable joinTable,
+                                Map<String, String> aliasToModel,
+                                List<String> modelCodes,
+                                List<ChatModelRelation> relations) {
+        if (CollectionUtils.isEmpty(relations)) {
+            return false;
+        }
+        List<ColumnRef> refs = new ArrayList<>();
+        if (joinTable.getConditionIdentifiers() != null) {
+            for (String identifier : joinTable.getConditionIdentifiers()) {
+                ColumnRef ref = resolveColumnRef(identifier, aliasToModel);
+                if (ref != null) {
+                    refs.add(ref);
+                }
+            }
+        }
+        if (refs.size() >= 2) {
+            for (int i = 0; i < refs.size(); i++) {
+                for (int j = i + 1; j < refs.size(); j++) {
+                    ColumnRef left = refs.get(i);
+                    ColumnRef right = refs.get(j);
+                    if (!left.modelCode().equalsIgnoreCase(right.modelCode())
+                            && (matches(left, right, relations) || matches(right, left, relations))) {
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
+        // 条件里没有可解析的列名时，至少要求两侧模型之间存在已登记关系。
+        for (ChatModelRelation relation : relations) {
+            if (modelCodes.contains(relation.getFromModel())
+                    && modelCodes.contains(relation.getToModel())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private ColumnRef resolveColumnRef(String identifier, Map<String, String> aliasToModel) {
+        if (StringUtils.isBlank(identifier)) {
+            return null;
+        }
+        String normalized = identifier.replace("`", "").replace("\"", "");
+        int dot = normalized.lastIndexOf('.');
+        if (dot <= 0 || dot == normalized.length() - 1) {
+            return null;
+        }
+        String alias = normalized.substring(0, dot);
+        String column = normalized.substring(dot + 1);
+        String modelCode = aliasToModel.get(alias);
+        return modelCode == null ? null : new ColumnRef(modelCode, column);
+    }
+
+    private boolean matches(ColumnRef left, ColumnRef right, List<ChatModelRelation> relations) {
+        for (ChatModelRelation relation : relations) {
+            if (relation.getFromModel().equalsIgnoreCase(left.modelCode())
+                    && relation.getFromColumn().equalsIgnoreCase(left.columnId())
+                    && relation.getToModel().equalsIgnoreCase(right.modelCode())
+                    && relation.getToColumn().equalsIgnoreCase(right.columnId())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private record ColumnRef(String modelCode, String columnId) {
+    }
+
+    private record ValidatedSql(Nl2SqlQuery request, List<String> modelCodes) {
     }
 
     @Override
@@ -214,10 +450,10 @@ public class DataAgentQueryServiceImpl implements DataAgentQueryService {
 
     private Nl2SqlQuery prepareNl2SqlQuery(String query, String traceId, Integer maxRows) {
         try {
-            Nl2SqlQuery nl2SqlQuery = buildBaseQuery(query);
-            nl2SqlQuery.setRequestId(UUID.randomUUID().toString());
-            nl2SqlQuery.setTraceId(StringUtils.isNotBlank(traceId) ? traceId : nl2SqlQuery.getRequestId());
-            nl2SqlQuery.setDbType(settings.getDbConfig().getType());
+            Nl2SqlQuery nl2SqlQuery = buildRecallQuery(query);
+            if (StringUtils.isNotBlank(traceId)) {
+                nl2SqlQuery.setTraceId(traceId);
+            }
             nl2SqlQuery.setMaxResultRows(maxRows);
             enrichNl2Sql(nl2SqlQuery);
             return nl2SqlQuery;
@@ -227,6 +463,20 @@ public class DataAgentQueryServiceImpl implements DataAgentQueryService {
     }
 
     private List<DataQuerySchema> recallModelSchema(Nl2SqlQuery query) throws IOException {
+        List<DataQuerySchema> recalled = recallFromTableRag(query);
+        if (CollectionUtils.isEmpty(recalled)) {
+            log.warn("{},{} 召回schema为空，读取数据库", query.getTraceId(), query.getRequestId());
+            return new ArrayList<>(chatModelSchemaService.queryAllSchemas());
+        }
+        return recalled;
+    }
+
+    /**
+     * 只走 table_rag 召回并合并默认召回字段，不做全量回退。
+     * <p>全量回退只保留在 {@link #recallModelSchema}，供历史取数链路使用；
+     * 原子工具需要知道“真的没召回”，不能被静默补齐成整库 schema。</p>
+     */
+    private List<DataQuerySchema> recallFromTableRag(Nl2SqlQuery query) throws IOException {
         List<DataQuerySchema> recalled = null;
         try {
             recalled = tableRagService.tableRag(query);
@@ -235,8 +485,7 @@ public class DataAgentQueryServiceImpl implements DataAgentQueryService {
         }
 
         if (CollectionUtils.isEmpty(recalled)) {
-            log.warn("{},{} 召回schema为空，读取数据库", query.getTraceId(), query.getRequestId());
-            return new ArrayList<>(chatModelSchemaService.queryAllSchemas());
+            return new ArrayList<>();
         }
 
         List<String> modelCodes = recalled.stream()
@@ -247,6 +496,27 @@ public class DataAgentQueryServiceImpl implements DataAgentQueryService {
         List<ChatModelSchema> defaults = chatModelSchemaService.queryDefaultRecallFields(modelCodes);
         mergeSchema(recalled, defaults);
         return recalled;
+    }
+
+    private Nl2SqlQuery buildRecallQuery(String question) {
+        Nl2SqlQuery query = buildBaseQuery(question);
+        query.setRequestId(UUID.randomUUID().toString());
+        query.setTraceId(query.getRequestId());
+        query.setDbType(settings.getDbConfig().getType());
+        return query;
+    }
+
+    private double modelScore(DataQueryModelDescriptor model) {
+        if (model == null || CollectionUtils.isEmpty(model.getSchemaList())) {
+            return 0D;
+        }
+        double total = 0D;
+        for (DataQuerySchema schema : model.getSchemaList()) {
+            if (schema != null && schema.getScore() != null) {
+                total += schema.getScore();
+            }
+        }
+        return total;
     }
 
     private void mergeSchema(List<DataQuerySchema> schemas, List<ChatModelSchema> defaults) {
@@ -312,7 +582,7 @@ public class DataAgentQueryServiceImpl implements DataAgentQueryService {
             progress.onProgress(event);
         } catch (Exception exception) {
             // 前端进度通道异常不能反过来杀死取数；账本和最终 tool_result 仍是权威结果。
-            log.warn("get_data progress callback failed: phase={}, error={}",
+            log.warn("data query progress callback failed: phase={}, error={}",
                     event.phase(), exception.getMessage(), exception);
         }
     }

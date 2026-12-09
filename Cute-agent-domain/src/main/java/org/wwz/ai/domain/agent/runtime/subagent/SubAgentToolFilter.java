@@ -70,8 +70,8 @@ public final class SubAgentToolFilter {
         disallowed.add(org.wwz.ai.domain.agent.runtime.tool.common.planmode.RequestDesktopControlTool.NAME);
         disallowed.addAll(LtmMemoryGuard.MEMORY_WRITE_TOOLS);
         disallowed.add(SessionSearchTool.TOOL_NAME);
-        if ("dataAgent".equals(definition.getAgentType())) {
-            // dataAgent 不参与派发树；即使它继承的是父级全量工具视图，
+        if (isLeafQueryAgent(definition)) {
+            // 取数子 Agent 是叶子 worker，不参与派发树；即使它继承的是父级全量工具视图，
             // 也不能把父 Agent 已装配的管理工具带进来。
             disallowed.add(AgentDispatchTool.NAME);
             disallowed.add(TaskToolNames.TASK_STOP);
@@ -85,12 +85,12 @@ public final class SubAgentToolFilter {
 
     /**
      * 管理工具是 Agent 的运行契约，不属于业务 allowedTools。
-     * 除 dataAgent 外，每个 Agent 都必须能创建、指导、停止自己的后代。
+     * 除取数叶子 worker 外，每个 Agent 都必须能创建、指导、停止自己的后代。
      */
     private static void attachManagementTools(ToolCollection child,
                                               SubAgentDefinition definition,
                                               boolean allowFurtherDelegation) {
-        if ("dataAgent".equals(definition.getAgentType())) {
+        if (isLeafQueryAgent(definition)) {
             return;
         }
         if (allowFurtherDelegation) {
@@ -99,6 +99,12 @@ public final class SubAgentToolFilter {
         child.addTool(new TaskStopTool());
         child.addTool(new AgentListTool());
         child.addTool(new SendMessageTool());
+    }
+
+    /** 历史类型名 dataAgent 与新子 Agent 类型 data-query 都不参与派发树。 */
+    private static boolean isLeafQueryAgent(SubAgentDefinition definition) {
+        return "data-query".equals(definition.getAgentType())
+                || "dataAgent".equals(definition.getAgentType());
     }
 
     private static void copyInheritedView(ToolCollection parentTools,

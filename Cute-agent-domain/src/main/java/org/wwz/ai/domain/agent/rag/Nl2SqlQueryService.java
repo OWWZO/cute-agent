@@ -31,6 +31,8 @@ import org.wwz.ai.domain.agent.rag.model.schema.DataQuerySchema;
 import org.wwz.ai.domain.agent.rag.model.schema.StandardColumnType;
 import org.wwz.ai.domain.agent.rag.model.sql.ComparisonType;
 import org.wwz.ai.domain.agent.rag.model.sql.DataOrderBy;
+import org.wwz.ai.domain.agent.rag.model.sql.FromTable;
+import org.wwz.ai.domain.agent.rag.model.sql.FromTableType;
 import org.wwz.ai.domain.agent.rag.model.sql.ModelColumn;
 import org.wwz.ai.domain.agent.rag.model.sql.SqlModel;
 import org.wwz.ai.domain.agent.rag.model.sql.WhereCondition;
@@ -38,10 +40,15 @@ import org.wwz.ai.domain.agent.rag.port.DataQueryExecutionPort;
 import org.wwz.ai.domain.agent.rag.sql.SqlParserUtils;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
@@ -185,9 +192,15 @@ public class Nl2SqlQueryService {
             return model.getContent();
         }
         if ("sql".equalsIgnoreCase(model.getType())) {
-            return "(" + model.getContent() + ") t";
+            // 别名必须按模型区分：多表时固定用 t 会和另一张子查询撞名。
+            return "(" + model.getContent() + ") t_" + subqueryAlias(model.getModelCode());
         }
         throw new RuntimeException("不支持的模型类型" + model.getType());
+    }
+
+    private String subqueryAlias(String modelCode) {
+        String alias = StringUtils.defaultString(modelCode).replaceAll("[^A-Za-z0-9_]", "_");
+        return StringUtils.isBlank(alias) ? "model" : alias;
     }
 
     public List<DataQueryResult> queryData(Nl2SqlQuery request, Nl2SqlResult result) throws Exception {
@@ -203,21 +216,17 @@ public class Nl2SqlQueryService {
 
         for (Nl2SqlResult.GeneratedQuery generatedQuery : result.getData()) {
             SqlModel sqlModel = SqlParserUtils.parseSelectSql(generatedQuery.getNl2sql(), request.getDbType());
-            String modelCode = sqlModel.getFromTable().getTableName();
-            DataQueryModelDescriptor model = modelsByCode.get(modelCode);
-            if (model == null) {
-                throw new RuntimeException("modelCode:" + modelCode + "不存在");
+            List<ModelRef> modelRefs = collectModelRefs(sqlModel.getFromTable(), modelsByCode);
+            if (modelRefs.isEmpty()) {
+                throw new RuntimeException("SQL 中未找到已登记的问数模型");
             }
 
-            Map<String, DataQuerySchema> columnsById = model.getSchemaList().stream()
-                    .collect(Collectors.toMap(DataQuerySchema::getColumnId, value -> value));
-            List<DataQueryColumn> columns = parseColumns(sqlModel, columnsById);
-            List<DataQueryFilter> filters = parseFilters(sqlModel, columnsById);
+            ColumnIndex columnIndex = buildColumnIndex(modelRefs);
+            List<DataQueryColumn> columns = parseColumns(sqlModel, columnIndex);
+            List<DataQueryFilter> filters = parseFilters(sqlModel, columnIndex);
 
-            String tableName = getTableName(model);
-            // 只重写本查询 FROM 的模型：遍历全部模型会把 join 中的其它表也改成同一张表，
-            // 且模型编码里的正则元字符/替换串里的 $ 会抛异常或篡改 SQL。
-            String realSql = rewriteModelCode(generatedQuery.getNl2sql(), modelCode, tableName);
+            // 多表时逐个重写模型编码；按编码长度倒序，避免 order 先命中把 order_detail 改坏。
+            String realSql = rewriteModelCodes(generatedQuery.getNl2sql(), modelRefs);
 
             // 真正执行的是替换表名后的 realSql，必须对最终 SQL 再做一次只读校验，
             // 否则配置的模型内容/替换结果可以把校验过的 SELECT 改写成非查询语句。
@@ -254,6 +263,126 @@ public class Nl2SqlQueryService {
         }
         parseChartConfig(dataList);
         return dataList;
+    }
+
+    /**
+     * 沿 FROM/JOIN 链收集本次 SQL 实际用到的模型。
+     * <p>子查询节点（{@code INNER_SQL}）的 tableName 是整段 SQL，不是模型编码，跳过；
+     * 模型编码未登记时立刻失败，避免把任意物理表名透传给执行端口。</p>
+     */
+    private List<ModelRef> collectModelRefs(FromTable root,
+                                            Map<String, DataQueryModelDescriptor> modelsByCode) {
+        Map<String, ModelRef> refs = new LinkedHashMap<>();
+        FromTable current = root;
+        while (current != null) {
+            if (current.getFromTableType() != FromTableType.INNER_SQL
+                    && StringUtils.isNotBlank(current.getTableName())) {
+                String modelCode = current.getTableName();
+                DataQueryModelDescriptor model = modelsByCode.get(modelCode);
+                if (model == null) {
+                    throw new RuntimeException("modelCode:" + modelCode + "不存在");
+                }
+                refs.putIfAbsent(modelCode,
+                        new ModelRef(modelCode, current.getTableAlias(), model));
+            }
+            current = current.getRightTable();
+        }
+        return new ArrayList<>(refs.values());
+    }
+
+    private ColumnIndex buildColumnIndex(List<ModelRef> modelRefs) {
+        ColumnIndex index = new ColumnIndex();
+        for (ModelRef ref : modelRefs) {
+            if (ref.model.getSchemaList() == null) {
+                continue;
+            }
+            for (DataQuerySchema schema : ref.model.getSchemaList()) {
+                if (schema != null && StringUtils.isNotBlank(schema.getColumnId())) {
+                    index.add(ref.modelCode, ref.alias, schema);
+                }
+            }
+        }
+        return index;
+    }
+
+    private String rewriteModelCodes(String sql, List<ModelRef> modelRefs) {
+        List<ModelRef> sorted = new ArrayList<>(modelRefs);
+        sorted.sort(Comparator.comparingInt((ModelRef ref) -> ref.modelCode.length()).reversed());
+        String realSql = sql;
+        for (ModelRef ref : sorted) {
+            realSql = rewriteModelCode(realSql, ref.modelCode, getTableName(ref.model));
+        }
+        return realSql;
+    }
+
+    /** 一条 SQL 里实际用到的模型及其别名。 */
+    private static final class ModelRef {
+        private final String modelCode;
+        private final String alias;
+        private final DataQueryModelDescriptor model;
+
+        private ModelRef(String modelCode, String alias, DataQueryModelDescriptor model) {
+            this.modelCode = modelCode;
+            this.alias = alias;
+            this.model = model;
+        }
+    }
+
+    /**
+     * 列元数据索引：优先按 {@code 别名.列名} / {@code 模型.列名} 精确命中，
+     * 再退回裸列名；裸列名在多个模型重复时视为歧义，不猜。
+     */
+    private static final class ColumnIndex {
+        private final Map<String, DataQuerySchema> qualified =
+                new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+        private final Map<String, DataQuerySchema> bare =
+                new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+        private final Map<String, String> bareOwners = new HashMap<>();
+        private final Set<String> ambiguous = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+        private final List<DataQuerySchema> starColumns = new ArrayList<>();
+
+        private void add(String modelCode, String alias, DataQuerySchema schema) {
+            String columnId = normalize(schema.getColumnId());
+            qualified.put(modelCode + "." + columnId, schema);
+            if (StringUtils.isNotBlank(alias)) {
+                qualified.put(normalize(alias) + "." + columnId, schema);
+            }
+            String owner = bareOwners.putIfAbsent(columnId, modelCode);
+            if (owner == null) {
+                bare.put(columnId, schema);
+                starColumns.add(schema);
+            } else if (!owner.equals(modelCode)) {
+                bare.remove(columnId);
+                ambiguous.add(columnId);
+            }
+        }
+
+        private DataQuerySchema resolve(String identifier) {
+            if (StringUtils.isBlank(identifier)) {
+                return null;
+            }
+            String key = normalize(identifier);
+            DataQuerySchema direct = qualified.get(key);
+            if (direct != null) {
+                return direct;
+            }
+            int dot = key.lastIndexOf('.');
+            String columnId = dot >= 0 ? key.substring(dot + 1) : key;
+            if (ambiguous.contains(columnId)) {
+                return null;
+            }
+            return bare.get(columnId);
+        }
+
+        private List<DataQuerySchema> starColumns() {
+            return starColumns;
+        }
+
+        private static String normalize(String value) {
+            return StringUtils.trimToEmpty(value)
+                    .replace("`", "")
+                    .replace("\"", "");
+        }
     }
 
     private void notifyProgress(DataQueryProgressListener progress, DataQueryProgress event) {
@@ -304,10 +433,10 @@ public class Nl2SqlQueryService {
         return configured;
     }
 
-    private List<DataQueryColumn> parseColumns(SqlModel sqlModel, Map<String, DataQuerySchema> columnMap) {
+    private List<DataQueryColumn> parseColumns(SqlModel sqlModel, ColumnIndex columnIndex) {
         List<DataQueryColumn> columns = new ArrayList<>();
         if (sqlModel.getColumnList().size() == 1 && sqlModel.getColumnList().get(0).isStar()) {
-            return parseStarColumn(columnMap);
+            return parseStarColumn(columnIndex);
         }
         List<DataOrderBy> orderByList = sqlModel.getOrderByList();
         if (orderByList == null) {
@@ -325,7 +454,7 @@ public class Nl2SqlQueryService {
             }
             result.setColType(column.getColumnKind());
             if (SqlKind.IDENTIFIER.name().equalsIgnoreCase(column.getColumnKind())) {
-                DataQuerySchema schema = columnMap.get(column.getColumnName());
+                DataQuerySchema schema = columnIndex.resolve(column.getColumnName());
                 if (schema != null) {
                     result.setName(schema.getColumnName());
                     result.setDataType(schema.getDataType());
@@ -337,8 +466,7 @@ public class Nl2SqlQueryService {
                 }
                 if (CollectionUtils.isNotEmpty(column.getFunctionArgList())) {
                     String argument = column.getFunctionArgList().get(0);
-                    DataQuerySchema schema = columnMap.getOrDefault(StringUtils.lowerCase(argument),
-                            columnMap.get(StringUtils.upperCase(argument)));
+                    DataQuerySchema schema = columnIndex.resolve(argument);
                     if (schema != null) {
                         if (StringUtils.isBlank(result.getName())) {
                             result.setName(schema.getColumnName());
@@ -371,12 +499,11 @@ public class Nl2SqlQueryService {
         }
     }
 
-    private List<DataQueryColumn> parseStarColumn(Map<String, DataQuerySchema> columnMap) {
+    private List<DataQueryColumn> parseStarColumn(ColumnIndex columnIndex) {
         List<DataQueryColumn> columns = new ArrayList<>();
-        for (Map.Entry<String, DataQuerySchema> entry : columnMap.entrySet()) {
+        for (DataQuerySchema schema : columnIndex.starColumns()) {
             DataQueryColumn column = new DataQueryColumn();
-            String columnId = StringUtils.lowerCase(entry.getKey());
-            DataQuerySchema schema = entry.getValue();
+            String columnId = StringUtils.lowerCase(schema.getColumnId());
             column.setCol(columnId);
             column.setGuid(columnId);
             column.setColType(schema.getDataType());
@@ -386,7 +513,7 @@ public class Nl2SqlQueryService {
         return columns;
     }
 
-    private List<DataQueryFilter> parseFilters(SqlModel sqlModel, Map<String, DataQuerySchema> columnMap) {
+    private List<DataQueryFilter> parseFilters(SqlModel sqlModel, ColumnIndex columnIndex) {
         List<DataQueryFilter> filters = new ArrayList<>();
         List<WhereCondition> conditions = sqlModel.getWhereConditionList();
         if (CollectionUtils.isNotEmpty(conditions)) {
@@ -396,26 +523,25 @@ public class Nl2SqlQueryService {
                     filter.setSubFilters(new ArrayList<>());
                     filter.setOperator(SqlParserUtils.OR);
                     for (WhereCondition subCondition : condition.getConditionList()) {
-                        filter.getSubFilters().add(parseOneFilter(subCondition, columnMap));
+                        filter.getSubFilters().add(parseOneFilter(subCondition, columnIndex));
                     }
                     filters.add(filter);
                 } else {
-                    filters.add(parseOneFilter(condition, columnMap));
+                    filters.add(parseOneFilter(condition, columnIndex));
                 }
             }
         }
         return filters;
     }
 
-    private DataQueryFilter parseOneFilter(WhereCondition condition, Map<String, DataQuerySchema> columnMap) {
+    private DataQueryFilter parseOneFilter(WhereCondition condition, ColumnIndex columnIndex) {
         DataQueryFilter filter = new DataQueryFilter();
         filter.setCol(condition.getIdentifier());
         filter.setOpt(condition.getComparisonType());
         filter.setOptName(resolveComparisonName(condition.getComparisonType()));
         filter.setVal(CollectionUtils.isEmpty(condition.getValueList())
                 ? condition.getValue() : String.join(",", condition.getValueList()));
-        DataQuerySchema schema = columnMap.getOrDefault(StringUtils.lowerCase(filter.getCol()),
-                columnMap.get(StringUtils.upperCase(filter.getCol())));
+        DataQuerySchema schema = columnIndex.resolve(filter.getCol());
         filter.setName(schema == null ? filter.getCol() : schema.getColumnName());
         filter.setDataType(schema == null ? null : schema.getDataType());
         return filter;

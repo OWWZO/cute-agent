@@ -8,11 +8,13 @@ import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 import org.wwz.ai.domain.agent.rag.model.chatmodel.ChatModelInfo;
+import org.wwz.ai.domain.agent.rag.model.chatmodel.ChatModelCatalogEntry;
 import org.wwz.ai.domain.agent.rag.model.chatmodel.ChatModelSchema;
 import org.wwz.ai.domain.agent.rag.port.IChatModelMetadataRepository;
 import org.wwz.ai.infrastructure.dao.cute.chatmodel.ChatModelInfoMapper;
 import org.wwz.ai.infrastructure.dao.cute.chatmodel.ChatModelSchemaMapper;
 import org.wwz.ai.infrastructure.dao.po.cute.chatmodel.ChatModelInfoPO;
+import org.wwz.ai.infrastructure.dao.po.cute.chatmodel.ChatModelCatalogPO;
 import org.wwz.ai.infrastructure.dao.po.cute.chatmodel.ChatModelSchemaPO;
 
 import java.util.ArrayList;
@@ -50,6 +52,60 @@ public class ChatModelMetadataRepository implements IChatModelMetadataRepository
             result.add(toDomain(modelInfo));
         }
         return result;
+    }
+
+    @Override
+    public List<ChatModelInfo> listDistinctModels(Collection<String> modelCodes) {
+        Set<String> codes = normalizedCodes(modelCodes);
+        if (codes.isEmpty()) {
+            return List.of();
+        }
+        List<ChatModelInfoPO> rows = chatModelInfoMapper.selectList(
+                Wrappers.<ChatModelInfoPO>lambdaQuery()
+                        .in(ChatModelInfoPO::getCode, codes)
+                        .orderByDesc(ChatModelInfoPO::getId)
+        );
+        Map<String, ChatModelInfoPO> byCode = new LinkedHashMap<>();
+        for (ChatModelInfoPO row : rows) {
+            byCode.putIfAbsent(row.getCode(), row);
+        }
+        List<ChatModelInfo> result = new ArrayList<>();
+        for (String code : codes) {
+            ChatModelInfoPO row = byCode.get(code);
+            if (row != null) {
+                result.add(toDomain(row));
+            }
+        }
+        return result;
+    }
+
+    @Override
+    public List<ChatModelCatalogEntry> listModelCatalog(String query, int offset, int limit) {
+        List<ChatModelCatalogPO> rows = chatModelInfoMapper.selectCatalogPage(
+                StringUtils.trimToNull(query), Math.max(0, offset), Math.max(1, limit));
+        if (CollectionUtils.isEmpty(rows)) {
+            return List.of();
+        }
+        List<ChatModelCatalogEntry> result = new ArrayList<>();
+        for (ChatModelCatalogPO row : rows) {
+            result.add(toCatalogEntry(row));
+        }
+        return result;
+    }
+
+    @Override
+    public long countModels(String query) {
+        return chatModelInfoMapper.countCatalog(StringUtils.trimToNull(query));
+    }
+
+    private ChatModelCatalogEntry toCatalogEntry(ChatModelCatalogPO po) {
+        ChatModelCatalogEntry entry = new ChatModelCatalogEntry();
+        entry.setModelCode(po.getModelCode());
+        entry.setModelName(po.getModelName());
+        entry.setDescription(po.getDescription());
+        entry.setType(po.getType());
+        entry.setColumnCount(po.getColumnCount() == null ? 0 : po.getColumnCount());
+        return entry;
     }
 
     @Override
@@ -218,6 +274,10 @@ public class ChatModelMetadataRepository implements IChatModelMetadataRepository
         schema.setVectorUuid(po.getVectorUuid());
         schema.setDefaultRecall(po.getDefaultRecall() == null ? 0 : po.getDefaultRecall());
         schema.setAnalyzeSuggest(po.getAnalyzeSuggest() == null ? 0 : po.getAnalyzeSuggest());
+        schema.setMetricFormula(po.getMetricFormula());
+        schema.setAggregation(po.getAggregation());
+        schema.setDefaultFilter(po.getDefaultFilter());
+        schema.setIsTimeField(po.getIsTimeField() == null ? 0 : po.getIsTimeField());
         schema.setYn(po.getYn());
         return schema;
     }
@@ -235,6 +295,10 @@ public class ChatModelMetadataRepository implements IChatModelMetadataRepository
                 .vectorUuid(schema.getVectorUuid())
                 .defaultRecall(schema.getDefaultRecall())
                 .analyzeSuggest(schema.getAnalyzeSuggest())
+                .metricFormula(schema.getMetricFormula())
+                .aggregation(schema.getAggregation())
+                .defaultFilter(schema.getDefaultFilter())
+                .isTimeField(schema.getIsTimeField())
                 .yn(schema.getYn())
                 .build();
     }

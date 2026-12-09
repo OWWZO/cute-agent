@@ -1,7 +1,7 @@
 package org.wwz.ai.domain.agent.rag.model.query;
 
 /**
- * get_data 运行期可确认的阶段。
+ * 问数运行期可确认的阶段。
  *
  * <p>这里只登记 Java 侧能明确观察到的步骤，不根据“看起来像”推断选表/选列。
  * Python 当前的思考文本仍通过 {@code nl2sql_think} 透传。</p>

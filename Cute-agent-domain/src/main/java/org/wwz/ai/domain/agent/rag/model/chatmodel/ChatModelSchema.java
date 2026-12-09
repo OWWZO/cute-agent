@@ -24,6 +24,14 @@ public class ChatModelSchema implements Serializable {
     private int defaultRecall;
     /** 智能分析建议：-1 禁止 / 0 默认 / 1 建议。 */
     private int analyzeSuggest;
+    /** 口径公式，例如 {@code pay_amount - refund_amount}；空表示没有计算口径。 */
+    private String metricFormula;
+    /** 默认聚合方式：sum/count/avg/min/max。 */
+    private String aggregation;
+    /** 默认过滤条件，例如 {@code status <> 'cancelled'}。 */
+    private String defaultFilter;
+    /** 是否时间字段：0 否 / 1 是。 */
+    private int isTimeField;
     private Integer yn;
 
 }

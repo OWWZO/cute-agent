@@ -1,0 +1,397 @@
+package org.wwz.ai.domain.agent.runtime.tool.data;
+
+import com.alibaba.fastjson.JSON;
+import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.lang3.StringUtils;
+import org.wwz.ai.domain.agent.rag.DataAgentQueryService;
+import org.wwz.ai.domain.agent.rag.model.query.DataQueryColumn;
+import org.wwz.ai.domain.agent.rag.model.query.DataQueryResult;
+import org.wwz.ai.domain.agent.runtime.agent.AgentContext;
+import org.wwz.ai.domain.agent.runtime.tool.ToolArgs;
+import org.wwz.ai.domain.agent.runtime.tool.ToolResultPayload;
+import org.wwz.ai.domain.agent.runtime.tool.workspace.AbstractWorkspacePathTool;
+import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceFileRegistration;
+import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceRuntimeOptions;
+import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceService;
+
+import java.io.BufferedWriter;
+import java.io.IOException;
+import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.stream.Collectors;
+
+/**
+ * 执行 Agent 手写的只读 SQL，并把完整结果写成工作区 CSV。
+ * <p>回传给模型的只有列类型、预览行与文件路径；真实执行 SQL（重写后的物理表名）
+ * 不会出现在 observation 里。</p>
+ */
+@Slf4j
+public class RunSqlTool extends AbstractWorkspacePathTool {
+
+    private static final String CSV_EXTENSION = ".csv";
+    private static final int PREVIEW_MAX_ROWS = 200;
+    private static final int PREVIEW_MAX_CHARS = 20_000;
+    private static final DateTimeFormatter FILE_TIME =
+            DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss");
+
+    public RunSqlTool(WorkspaceService workspaceService,
+                      WorkspaceRuntimeOptions workspaceRuntimeOptions) {
+        super(workspaceService, workspaceRuntimeOptions);
+    }
+
+    @Override
+    public String getName() {
+        return DataQueryToolNames.RUN_SQL;
+    }
+
+    @Override
+    public String getDescription() {
+        return "执行只读 SELECT，并把完整结果写成工作区 CSV。"
+                + "只返回列类型、预览行、行数和 csvPath，不返回完整数据。"
+                + "SQL 直接使用 get_model_schema 给出的模型编码与字段名，不要写物理表名。"
+                + "最多关联 3 个模型；JOIN 必须命中已登记关系。"
+                + "写错时按返回的错误修正后重跑，每次调用都会有独立结果。";
+    }
+
+    @Override
+    public Map<String, Object> toParams() {
+        Map<String, Object> sql = new LinkedHashMap<>();
+        sql.put("type", "string");
+        sql.put("description", "只读 SELECT；表名用模型编码，字段名用 get_model_schema 返回的 id");
+
+        Map<String, Object> dryRun = new LinkedHashMap<>();
+        dryRun.put("type", "boolean");
+        dryRun.put("description", "只做静态校验（只读、模型、表数、JOIN 白名单），不连库，默认 false");
+
+        Map<String, Object> outputPath = new LinkedHashMap<>();
+        outputPath.put("type", "string");
+        outputPath.put("description", "选填，CSV 路径（相对会话工作区）；省略时落在 data/ 下自动命名");
+
+        Map<String, Object> maxRows = new LinkedHashMap<>();
+        maxRows.put("type", "integer");
+        maxRows.put("description", "选填，最多返回多少行；服务端会再夹一次硬上限");
+
+        Map<String, Object> properties = new LinkedHashMap<>();
+        properties.put("sql", sql);
+        properties.put("dryRun", dryRun);
+        properties.put("outputPath", outputPath);
+        properties.put("maxRows", maxRows);
+
+        Map<String, Object> parameters = new LinkedHashMap<>();
+        parameters.put("type", "object");
+        parameters.put("properties", properties);
+        parameters.put("required", List.of("sql"));
+        return parameters;
+    }
+
+    @Override
+    public Object execute(Object input, AgentContext context) {
+        if (context == null) {
+            return failResult("run_sql 执行失败：缺少 AgentContext");
+        }
+        DataAgentQueryService queryService = context.getRuntimeDependencies() == null
+                ? null
+                : context.getRuntimeDependencies().getDataAgentQueryService();
+        if (queryService == null) {
+            return failResult("run_sql 执行失败：未装配问数服务");
+        }
+
+        Map<String, Object> params = ToolArgs.map(input);
+        String sql = ToolArgs.str(params.get("sql"));
+        try {
+            if (StringUtils.isBlank(sql)) {
+                return failResult("run_sql 执行失败：sql 不能为空");
+            }
+            if (coerceBoolean(params.get("dryRun"), false)) {
+                queryService.validateSql(sql);
+                Map<String, Object> fields = new LinkedHashMap<>();
+                fields.put("status", "ok");
+                fields.put("dryRun", true);
+                fields.put("sql", sql);
+                fields.put("hint", "静态校验通过，未连接数据库");
+                return okResult(fields);
+            }
+
+            List<DataQueryResult> results = queryService.runSql(sql, parseMaxRows(params.get("maxRows")));
+            DataQueryResult result = firstResult(results);
+            if (result == null) {
+                return failResult("run_sql 执行失败：查询没有返回结果");
+            }
+            if (!Boolean.TRUE.equals(result.getLoadSucceed())) {
+                return failResult("run_sql 执行失败："
+                        + StringUtils.defaultIfBlank(result.getErrorMessage(), "未知错误"));
+            }
+
+            List<Map<String, Object>> rows = result.getDataList() == null
+                    ? List.of() : result.getDataList();
+            List<DataQueryColumn> columns = result.getColumnList() == null
+                    ? List.of() : result.getColumnList();
+
+            Map<String, Object> fields = new LinkedHashMap<>();
+            fields.put("status", "ok");
+            fields.put("sql", sql);
+            fields.put("columns", columns.stream().map(this::columnView).toList());
+            fields.put("rowCount", rows.size());
+            fields.put("truncated", result.isTruncated());
+            if (rows.isEmpty()) {
+                fields.put("rows", List.of());
+                fields.put("hint", "查询成功但没有数据");
+                return okResult(fields);
+            }
+
+            Path root = requireWorkspaceRoot(context);
+            Path target = resolveTarget(root, params.get("outputPath"));
+            writeCsv(target, columns, rows, root.toRealPath());
+            String relativePath = root.relativize(target).toString().replace('\\', '/');
+            try {
+                WorkspaceFileRegistration.registerLocalFile(
+                        context, relativePath, target, "取数落盘");
+            } catch (Exception registerError) {
+                log.warn("{} run_sql artifact register failed: {}",
+                        context.getRequestId(), registerError.getMessage());
+            }
+
+            fields.put("csvPath", relativePath);
+            fields.put("rows", previewRows(columns, rows));
+            return okResult(fields);
+        } catch (IllegalArgumentException e) {
+            return failResult("run_sql 执行失败：" + e.getMessage());
+        } catch (Exception e) {
+            log.warn("{} run_sql failed", context.getRequestId(), e);
+            return failResult("run_sql 执行失败："
+                    + StringUtils.defaultIfBlank(e.getMessage(), e.getClass().getSimpleName()));
+        }
+    }
+
+    private DataQueryResult firstResult(List<DataQueryResult> results) {
+        if (results == null || results.isEmpty()) {
+            return null;
+        }
+        return results.get(0);
+    }
+
+    private Map<String, Object> columnView(DataQueryColumn column) {
+        Map<String, Object> view = new LinkedHashMap<>();
+        view.put("name", StringUtils.firstNonBlank(column.getName(), column.getGuid(), column.getCol()));
+        view.put("type", StringUtils.firstNonBlank(column.getDataType(), column.getColType(), "string"));
+        return view;
+    }
+
+    /** 预览最多 200 行 / 20k 字符，按行整体加入，避免半行 JSON。 */
+    private List<Map<String, Object>> previewRows(List<DataQueryColumn> columns,
+                                                  List<Map<String, Object>> rows) {
+        List<Map<String, Object>> preview = new ArrayList<>();
+        int chars = 0;
+        for (Map<String, Object> row : rows) {
+            if (preview.size() >= PREVIEW_MAX_ROWS) {
+                break;
+            }
+            Map<String, Object> normalized = normalizeRow(columns, row);
+            int rowChars = JSON.toJSONString(normalized).length();
+            if (!preview.isEmpty() && chars + rowChars > PREVIEW_MAX_CHARS) {
+                break;
+            }
+            preview.add(normalized);
+            chars += rowChars;
+        }
+        return preview;
+    }
+
+    /** 只保留 SQL 里出现过的列，统一小写键，避免把驱动附加列混进 observation。 */
+    private Map<String, Object> normalizeRow(List<DataQueryColumn> columns, Map<String, Object> row) {
+        Map<String, String> keysByLower = row.keySet().stream()
+                .filter(StringUtils::isNotBlank)
+                .collect(Collectors.toMap(
+                        key -> key.toLowerCase(Locale.ROOT), key -> key, (left, right) -> left));
+        Map<String, Object> normalized = new LinkedHashMap<>();
+        for (DataQueryColumn column : columns) {
+            String key = StringUtils.firstNonBlank(column.getGuid(), column.getCol(), column.getName());
+            if (StringUtils.isBlank(key)) {
+                continue;
+            }
+            String display = StringUtils.firstNonBlank(column.getName(), key);
+            normalized.put(display, valueFor(row, keysByLower, key));
+        }
+        return normalized;
+    }
+
+    private Object valueFor(Map<String, Object> row, Map<String, String> keysByLower, String key) {
+        if (row.containsKey(key)) {
+            return row.get(key);
+        }
+        String actual = keysByLower.get(key.toLowerCase(Locale.ROOT));
+        return actual == null ? null : row.get(actual);
+    }
+
+    private Path resolveTarget(Path root, Object rawOutputPath) throws IOException {
+        String requested = StringUtils.trimToEmpty(ToolArgs.str(rawOutputPath));
+        String fileName = "data-query-" + FILE_TIME.format(LocalDateTime.now()) + CSV_EXTENSION;
+        String relative;
+        if (requested.isEmpty()) {
+            relative = "data/" + fileName;
+        } else {
+            String candidate = normalizeOutputPath(requested);
+            rejectUnsafeOutputPath(candidate);
+            relative = candidate.endsWith("/") ? candidate + fileName : ensureCsv(candidate);
+        }
+        if (relative.toLowerCase(Locale.ROOT).startsWith("skills")) {
+            throw new IllegalArgumentException("outputPath 必须位于会话工作区内");
+        }
+        Path realRoot = root.toRealPath();
+        Path target = workspaceService.resolveWritablePath(root, relative)
+                .toAbsolutePath().normalize();
+        if (!isWithinRealRoot(realRoot, target)) {
+            throw new IllegalArgumentException("outputPath 必须位于会话工作区内");
+        }
+        return target;
+    }
+
+    private void writeCsv(Path target,
+                          List<DataQueryColumn> columns,
+                          List<Map<String, Object>> rows,
+                          Path realRoot) throws IOException {
+        Path parent = target.getParent();
+        if (parent == null) {
+            throw new IOException("CSV 输出路径无效");
+        }
+        Files.createDirectories(parent);
+        if (!parent.toRealPath().startsWith(realRoot) || Files.isSymbolicLink(target)) {
+            throw new IOException("CSV 输出路径已不在工作区内");
+        }
+        Path temporary = Files.createTempFile(parent, ".run-sql-", ".tmp");
+        try (BufferedWriter writer = Files.newBufferedWriter(
+                temporary, StandardCharsets.UTF_8, StandardOpenOption.WRITE)) {
+            writer.write(renderCsvRow(columns.stream()
+                    .map(column -> StringUtils.firstNonBlank(
+                            column.getName(), column.getGuid(), column.getCol()))
+                    .toList()));
+            for (Map<String, Object> row : rows) {
+                Map<String, String> keysByLower = row.keySet().stream()
+                        .filter(StringUtils::isNotBlank)
+                        .collect(Collectors.toMap(
+                                key -> key.toLowerCase(Locale.ROOT), key -> key, (left, right) -> left));
+                List<String> cells = new ArrayList<>(columns.size());
+                for (DataQueryColumn column : columns) {
+                    String key = StringUtils.firstNonBlank(column.getGuid(), column.getCol(), column.getName());
+                    cells.add(formatCell(valueFor(row, keysByLower, key)));
+                }
+                writer.write(renderCsvRow(cells));
+            }
+        } catch (IOException exception) {
+            Files.deleteIfExists(temporary);
+            throw exception;
+        }
+        try {
+            Files.move(temporary, target,
+                    StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+        } catch (IOException exception) {
+            Files.deleteIfExists(temporary);
+            throw exception;
+        }
+    }
+
+    private String renderCsvRow(List<String> cells) {
+        return cells.stream().map(this::escapeCsv).collect(Collectors.joining(",")) + "\n";
+    }
+
+    private String escapeCsv(String value) {
+        String text = StringUtils.defaultString(value);
+        if (text.contains(",") || text.contains("\"") || text.contains("\n") || text.contains("\r")) {
+            return "\"" + text.replace("\"", "\"\"") + "\"";
+        }
+        return text;
+    }
+
+    private String formatCell(Object value) {
+        if (value == null) {
+            return "";
+        }
+        if (value instanceof BigDecimal decimal) {
+            return decimal.toPlainString();
+        }
+        return String.valueOf(value);
+    }
+
+    private static boolean isWithinRealRoot(Path realRoot, Path target) {
+        Path ancestor = target;
+        while (ancestor != null && !Files.exists(ancestor, LinkOption.NOFOLLOW_LINKS)) {
+            ancestor = ancestor.getParent();
+        }
+        if (ancestor == null) {
+            return false;
+        }
+        try {
+            Path realAncestor = ancestor.toRealPath();
+            return realAncestor.resolve(ancestor.relativize(target)).normalize().startsWith(realRoot);
+        } catch (IOException exception) {
+            return false;
+        }
+    }
+
+    private static String normalizeOutputPath(String raw) {
+        String normalized = raw.strip().replace('\\', '/');
+        while (normalized.startsWith("./")) {
+            normalized = normalized.substring(2);
+        }
+        return normalized;
+    }
+
+    private static void rejectUnsafeOutputPath(String candidate) {
+        if (candidate.startsWith("/")
+                || candidate.startsWith("~")
+                || candidate.matches("^[A-Za-z]:.*")
+                || Path.of(candidate).isAbsolute()) {
+            throw new IllegalArgumentException("outputPath 必须是相对会话工作区的路径");
+        }
+        for (String part : candidate.split("/")) {
+            if ("..".equals(part)) {
+                throw new IllegalArgumentException("outputPath 不允许包含 ..");
+            }
+        }
+    }
+
+    private static String ensureCsv(String path) {
+        return path.toLowerCase(Locale.ROOT).endsWith(CSV_EXTENSION) ? path : path + CSV_EXTENSION;
+    }
+
+    private static Integer parseMaxRows(Object value) {
+        if (value == null || StringUtils.isBlank(String.valueOf(value))) {
+            return null;
+        }
+        try {
+            int parsed = Integer.parseInt(String.valueOf(value).trim());
+            return parsed > 0 ? parsed : null;
+        } catch (NumberFormatException ignored) {
+            return null;
+        }
+    }
+
+    private static boolean coerceBoolean(Object value, boolean defaultValue) {
+        if (value == null) {
+            return defaultValue;
+        }
+        if (value instanceof Boolean bool) {
+            return bool;
+        }
+        String text = String.valueOf(value).trim().toLowerCase(Locale.ROOT);
+        if ("true".equals(text) || "1".equals(text) || "yes".equals(text)) {
+            return true;
+        }
+        if ("false".equals(text) || "0".equals(text) || "no".equals(text)) {
+            return false;
+        }
+        return defaultValue;
+    }
+}

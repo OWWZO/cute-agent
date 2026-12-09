@@ -24,7 +24,6 @@ type BuildAgentStreamRequestInput = {
   message: string
   collaborationMode: "normal" | "cluster"
   agentKey?: string | null
-  outputStyle?: "dataAgent"
   files?: CHAT.TFile[]
   /** modelId 或上游 modelName */
   model?: string
@@ -72,7 +71,6 @@ export const buildAgentStreamRequest = ({
   message,
   collaborationMode,
   agentKey,
-  outputStyle,
   files,
   model,
   thinking,
@@ -92,7 +90,6 @@ export const buildAgentStreamRequest = ({
     ...(collaborationMode === "normal" && normalizedAgentKey
       ? { agentKey: normalizedAgentKey }
       : {}),
-    ...(outputStyle === "dataAgent" ? { outputStyle } : {}),
     ...(sessionFiles.length ? { sessionFiles } : {}),
     ...(modelRef ? { model: modelRef } : {}),
     ...(thinking !== undefined ? { thinking } : {}),

@@ -73,8 +73,14 @@ function StatusBadge({ view }: { view: ReturnType<typeof resolveDataQueryViewMod
   );
 }
 
-const DataQueryPanel: CuteType.FC<{ taskItem: PanelItemType }> = ({ taskItem }) => {
-  const view = useMemo(() => resolveDataQueryViewModel(taskItem), [taskItem]);
+const DataQueryPanel: CuteType.FC<{
+  taskItem: PanelItemType;
+  peerTasks?: PanelItemType[];
+}> = ({ taskItem, peerTasks }) => {
+  const view = useMemo(
+    () => resolveDataQueryViewModel(taskItem, peerTasks),
+    [taskItem, peerTasks]
+  );
   const primaryFile = useMemo(() => getPrimaryTaskFile(taskItem), [taskItem]);
   const downloadUrl = primaryFile?.downloadUrl || primaryFile?.url || "";
 
@@ -83,7 +89,8 @@ const DataQueryPanel: CuteType.FC<{ taskItem: PanelItemType }> = ({ taskItem }) 
       <div className="flex items-center justify-between gap-3 border-b border-[var(--chat-border)]/60 px-4 py-3">
         <div className="min-w-0">
           <div className="text-ui-base font-semibold text-[var(--chat-text)]">
-            问数
+            问数 · 尝试 {view.attempt}
+            {view.hasResult && !view.dryRun ? ` · ${view.rows} 行` : ""}
           </div>
           <div className="mt-0.5 truncate text-ui-xs text-[var(--chat-text-soft)]">
             {view.path || "自然语言取数"}
@@ -93,22 +100,10 @@ const DataQueryPanel: CuteType.FC<{ taskItem: PanelItemType }> = ({ taskItem }) 
       </div>
 
       <div className="flex min-h-0 flex-1 flex-col gap-4 p-4">
-        <section className="rounded-xl border border-[var(--chat-border)]/60 bg-white p-3">
-          <PhaseTimeline phases={view.phases} />
-        </section>
-
-        {view.think ? (
-          <details
-            className="rounded-xl border border-[var(--chat-border)]/60 bg-white p-3"
-            open
-          >
-            <summary className="cursor-pointer text-ui-sm font-medium text-[var(--chat-text)]">
-              思考过程
-            </summary>
-            <pre className="mt-2 max-h-48 overflow-auto whitespace-pre-wrap break-words text-ui-xs leading-5 text-[var(--chat-text-soft)]">
-              {view.think}
-            </pre>
-          </details>
+        {view.phases.length ? (
+          <section className="rounded-xl border border-[var(--chat-border)]/60 bg-white p-3">
+            <PhaseTimeline phases={view.phases} />
+          </section>
         ) : null}
 
         {view.sql ? (
@@ -127,6 +122,10 @@ const DataQueryPanel: CuteType.FC<{ taskItem: PanelItemType }> = ({ taskItem }) 
             <div className="font-medium">取数失败</div>
             <div className="mt-1 whitespace-pre-wrap break-words">{view.error}</div>
           </section>
+        ) : view.dryRun ? (
+          <div className="flex min-h-24 items-center justify-center rounded-xl border border-[var(--chat-border)] bg-white px-4 text-center text-ui-sm text-[var(--chat-text-soft)]">
+            静态校验通过，未连接数据库
+          </div>
         ) : view.hasResult ? (
           <section className="min-w-0">
             <DataChat data={view.chartConfig} compact />

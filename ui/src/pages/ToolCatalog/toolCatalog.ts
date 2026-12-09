@@ -253,17 +253,44 @@ const MANUAL_TOOL_CATALOG: ToolCatalogItem[] = [
     ],
   }),
   baseToolItem({
-    id: "base-get-data",
+    id: "base-data-query",
     title: "数据取数",
-    description: "用自然语言生成取数 SQL，把聚合结果写成工作区 CSV，再交给代码执行分析。",
+    description: "先看数据目录、召回模型、确认表结构与 JOIN 条件，再执行只读 SQL 并落盘 CSV。",
     category: "data",
     iconKey: "chart",
     functions: [
-      baseToolFunction("get_data", "自然语言取数", "按维度、指标和筛选条件生成 SQL，并把结果写入工作区 CSV。", [
-        field("query", "取数描述", "textarea", {
-          required: true,
-          placeholder: "例如：按销售渠道分组，统计最近30天的销售额"
+      baseToolFunction("list_data_sources", "列出数据目录", "分页查看可查询的模型名、描述和列数。", [
+        field("query", "关键词", "text", {
+          placeholder: "例如：销售、客户"
         }),
+        field("page", "页码", "number", { min: 1, defaultValue: 1 }),
+        field("pageSize", "每页条数", "number", { min: 1, max: 50, defaultValue: 20 }),
+        field("includeColumns", "包含列名", "boolean", { defaultValue: false }),
+      ]),
+      baseToolFunction("recall_schema", "召回相关模型", "按自然语言问题召回可能用到的模型与字段。", [
+        field("question", "业务问题", "textarea", {
+          required: true,
+          placeholder: "例如：上个月华东区各渠道的销售额"
+        }),
+        field("limit", "召回数量", "number", { min: 1, max: 20, defaultValue: 8 }),
+      ]),
+      baseToolFunction("get_model_schema", "查看表结构", "读取字段、口径与可直接照抄的 JOIN 条件。", [
+        field("modelCodes", "模型编码", "text", {
+          required: true,
+          placeholder: "多个用逗号分隔，例如 sales_detail,customer"
+        }),
+        field("detail", "详情级别", "select", {
+          options: options(["brief", "简要"], ["full", "完整"]),
+          defaultValue: "brief"
+        }),
+        field("includeRelations", "包含关系", "boolean", { defaultValue: true }),
+      ]),
+      baseToolFunction("run_sql", "执行只读 SQL", "执行 SELECT，并把完整结果写入工作区 CSV。", [
+        field("sql", "SQL", "textarea", {
+          required: true,
+          placeholder: "SELECT ...（表名用模型编码）"
+        }),
+        field("dryRun", "只做静态校验", "boolean", { defaultValue: false }),
         field("outputPath", "输出路径", "text", {
           placeholder: "相对会话工作区，例如 sales/out.csv；省略则落在工作区根目录"
         }),

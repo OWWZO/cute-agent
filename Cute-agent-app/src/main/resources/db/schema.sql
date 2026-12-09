@@ -175,9 +175,27 @@ CREATE TABLE IF NOT EXISTS chat_model_schema (
   vector_uuid varchar(400) DEFAULT NULL COMMENT '向量库数据id',
   default_recall tinyint NOT NULL DEFAULT '0' COMMENT '默认召回',
   analyze_suggest tinyint NOT NULL DEFAULT '0' COMMENT '分析建议0可选，-1禁止用于分析维度，1建议',
+  metric_formula varchar(500) DEFAULT NULL COMMENT '口径公式，例如 pay_amount - refund_amount',
+  aggregation varchar(20) DEFAULT NULL COMMENT '默认聚合方式 sum/count/avg/min/max',
+  default_filter varchar(500) DEFAULT NULL COMMENT '默认过滤条件，例如 status <> ''cancelled''',
+  is_time_field tinyint NOT NULL DEFAULT '0' COMMENT '是否时间字段：0否/1是',
   yn tinyint NOT NULL DEFAULT '1' COMMENT '是否有效',
   PRIMARY KEY (id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+CREATE TABLE IF NOT EXISTS chat_model_relation (
+  id bigint NOT NULL AUTO_INCREMENT COMMENT '主键',
+  from_model varchar(50) NOT NULL COMMENT '左模型编码',
+  from_column varchar(100) NOT NULL COMMENT '左模型列标识',
+  to_model varchar(50) NOT NULL COMMENT '右模型编码',
+  to_column varchar(100) NOT NULL COMMENT '右模型列标识',
+  join_type varchar(20) NOT NULL DEFAULT 'many_to_one' COMMENT '关系类型：many_to_one/one_to_many/one_to_one',
+  description varchar(200) NOT NULL DEFAULT '' COMMENT '关系说明，例如 下单客户',
+  enabled tinyint NOT NULL DEFAULT '1' COMMENT '是否启用：1是/0否',
+  PRIMARY KEY (id),
+  KEY idx_from_model (from_model, enabled),
+  KEY idx_to_model (to_model, enabled)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='问数模型关系（JOIN 提示与白名单）';
 
 CREATE TABLE IF NOT EXISTS sales_data (
     row_id INT PRIMARY KEY COMMENT '行 ID',

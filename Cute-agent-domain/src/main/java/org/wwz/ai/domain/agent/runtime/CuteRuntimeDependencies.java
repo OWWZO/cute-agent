@@ -22,6 +22,8 @@ import org.wwz.ai.domain.agent.runtime.cancel.RunCanceller;
 import org.wwz.ai.domain.agent.runtime.inbox.SessionInboxPort;
 import org.wwz.ai.domain.agent.runtime.planmode.PlanArtifactStore;
 import org.wwz.ai.domain.agent.rag.DataAgentQueryService;
+import org.wwz.ai.domain.agent.rag.port.IChatModelMetadataRepository;
+import org.wwz.ai.domain.agent.rag.port.IChatModelRelationRepository;
 import org.wwz.ai.domain.agent.runtime.subagent.SubAgentRegistry;
 import org.wwz.ai.domain.agent.runtime.subagent.SubAgentRunner;
 import org.wwz.ai.domain.agent.runtime.tool.codemode.CodeModeExecutorPort;
@@ -136,8 +138,14 @@ public class CuteRuntimeDependencies {
     /** 可选：情节按需检索（ledger） */
     SessionSearchService sessionSearchService;
 
-    /** 可选：进程内数据查询（get_data 工具直连，不走 HTTP） */
+    /** 可选：进程内数据查询（run_sql 工具直连，不走 HTTP） */
     DataAgentQueryService dataAgentQueryService;
+
+    /** 可选：问数模型目录（list_data_sources 工具直连） */
+    IChatModelMetadataRepository chatModelMetadataRepository;
+
+    /** 可选：问数模型关系（joinHints 与 run_sql JOIN 白名单） */
+    IChatModelRelationRepository chatModelRelationRepository;
 
     /** LTM flush-min-turns（0=关闭） */
     Integer ltmFlushMinTurns;

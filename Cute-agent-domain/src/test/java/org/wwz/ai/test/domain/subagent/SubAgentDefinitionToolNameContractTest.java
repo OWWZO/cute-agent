@@ -49,10 +49,14 @@ public class SubAgentDefinitionToolNameContractTest {
                     "workspace_edit", "workspace_list", "workspace_glob", "workspace_grep",
                     "html_processor"),
             "data-analyst", Set.of(
-                    "get_data", "code_execution", "csv_processor", "excel_reader", "workspace_read",
+                    "list_data_sources", "recall_schema", "get_model_schema", "run_sql",
+                    "code_execution", "csv_processor", "excel_reader", "workspace_read",
                     "workspace_write", "workspace_edit", "workspace_list", "workspace_glob",
                     "workspace_grep", "skill_view", "skills_search", "image_generation_tool",
-                    "TodoWrite", "word_reader", "pdf_reader", "html_processor")
+                    "TodoWrite", "word_reader", "pdf_reader", "html_processor"),
+            "data-query", Set.of(
+                    "list_data_sources", "recall_schema", "get_model_schema", "run_sql",
+                    "workspace_read", "workspace_list", "TodoWrite")
     );
 
     @Test
@@ -135,7 +139,10 @@ public class SubAgentDefinitionToolNameContractTest {
         tools.put("template_filler", new StubTool("template_filler"));
         tools.put("document_template", new StubTool("document_template"));
         tools.put("theme_designer", new StubTool("theme_designer"));
-        tools.put("get_data", new StubTool("get_data"));
+        tools.put("list_data_sources", new StubTool("list_data_sources"));
+        tools.put("recall_schema", new StubTool("recall_schema"));
+        tools.put("get_model_schema", new StubTool("get_model_schema"));
+        tools.put("run_sql", new StubTool("run_sql"));
         tools.put("csv_processor", new StubTool("csv_processor"));
         tools.put("excel_reader", new StubTool("excel_reader"));
         tools.put("image_generation_tool", new StubTool("image_generation_tool"));

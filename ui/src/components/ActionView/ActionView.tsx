@@ -190,6 +190,8 @@ export type OpenTaskTabPayload = {
   taskKey: string;
   title: string;
   task: CHAT.Task;
+  /** 自动跟随的后续数据面板只新增 tab，不抢焦点。默认 true。 */
+  activate?: boolean;
 };
 
 export type OpenDesktopTabPayload = {
@@ -559,7 +561,9 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
       };
       return upsertWorkspaceTab(prev, next);
     });
-    selectTab(key);
+    if (payload.activate !== false) {
+      selectTab(key);
+    }
   });
 
   /** 打开 / 激活桌面控制预览 tab。同一个任务只保留一个桌面 tab。 */

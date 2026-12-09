@@ -103,7 +103,6 @@ const GeneralInput: CuteType.FC<Props> = (props) => {
     onStop,
     onInject,
     size,
-    product,
     collaborationMode = "normal",
     agentKey = null,
     collaborationLocked = false,
@@ -162,8 +161,6 @@ const GeneralInput: CuteType.FC<Props> = (props) => {
     supportsThinking,
   } = useComposerModelCatalog(sessionId, sessionModel);
 
-  const isDataAgent = product?.type === "dataAgent";
-
   const hasUploadingAttachment = attachmentOrder.some((id) => {
     const status = attachmentUploads[id]?.status;
     return status === "pending" || status === "uploading";
@@ -190,7 +187,6 @@ const GeneralInput: CuteType.FC<Props> = (props) => {
   const canSubmit = canSend || canInject;
   const showPlanToggle = shouldShowPlanToggle({
     showBtn,
-    isDataAgent,
     collaborationMode,
   });
 
@@ -302,7 +298,6 @@ const GeneralInput: CuteType.FC<Props> = (props) => {
         question: messageWithContexts,
         collaborationMode,
         agentKey,
-        isDataAgent,
         uploadedFiles,
         model: selectedModel || undefined,
         thinking: supportsThinking ? thinking : undefined,
@@ -467,7 +462,6 @@ const GeneralInput: CuteType.FC<Props> = (props) => {
             disabled={disabled}
             busy={busy}
             showBtn={showBtn}
-            isDataAgent={isDataAgent}
             collaborationMode={collaborationMode}
             collaborationLocked={collaborationLocked}
             onCollaborationModeChange={(nextMode) => {

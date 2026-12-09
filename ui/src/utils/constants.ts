@@ -447,41 +447,9 @@ const generalSuggestedQuestions: SuggestedQuestion[] = [
 ];
 
 const PRODUCT_TYPE_TASK = "task";
-const PRODUCT_TYPE_DATA_AGENT = "dataAgent";
-const PRODUCT_TYPE_CHAT = "chat";
 
 export const suggestedQuestionsByProductType: Record<string, SuggestedQuestion[]> = {
   [PRODUCT_TYPE_TASK]: generalSuggestedQuestions,
-  [PRODUCT_TYPE_DATA_AGENT]: [
-    {
-      id: "monthly-sales-trend",
-      category: "数据分析",
-      label: "2024年各月销量变化趋势如何？",
-      template: "分析 2024 年各月销量变化趋势，并指出明显的增长、下降和异常月份。",
-      icon: "chart",
-    },
-    {
-      id: "top-purchase-costs",
-      category: "数据分析",
-      label: "采购成本最高的前十名商品是什么？",
-      template: "找出采购成本最高的前十名商品，并整理商品、成本、占比和可能原因。",
-      icon: "chart",
-    },
-    {
-      id: "sales-comprehensive-analysis",
-      category: "数据分析",
-      label: "对销售数据进行综合分析",
-      template: "对销售数据进行综合分析，覆盖趋势、区域、商品、客户和异常情况，并给出可执行的结论。",
-      icon: "chart",
-    },
-    {
-      id: "product-sales-performance",
-      category: "数据分析",
-      label: "分析产品的销售表现",
-      template: "分析产品的销售表现，比较不同产品的销量、收入、利润和增长情况。",
-      icon: "chart",
-    },
-  ],
 };
 
 export const GENERIC_TASK_PRODUCT: CHAT.Product = {
@@ -492,26 +460,11 @@ export const GENERIC_TASK_PRODUCT: CHAT.Product = {
   color: "text-[#4040FF]",
 };
 
-export const productList = [
-  {
-    name: "数据分析",
-    img: "icon-xinjianduihua",
-    type: PRODUCT_TYPE_DATA_AGENT,
-    placeholder: "Cute 会完成你的数据分析任务",
-    color: "text-[#4040FF]",
-  },
-];
-
 export const defaultProduct = GENERIC_TASK_PRODUCT;
 
+/** dataAgent 独立入口已下线；历史会话类型统一回落到通用任务。 */
 export const getProductByType = (type?: string): CHAT.Product => {
-  if (
-    !type ||
-    type === GENERIC_TASK_PRODUCT.type ||
-    type === PRODUCT_TYPE_CHAT
-  ) {
-    return GENERIC_TASK_PRODUCT;
-  }
-  return productList.find((item) => item.type === type) ?? defaultProduct;
+  void type;
+  return defaultProduct;
 };
 

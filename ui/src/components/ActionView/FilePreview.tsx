@@ -35,8 +35,10 @@ const MissingArtifactState = ({ reason }: { reason?: string }) => (
 const FilePreview: React.FC<{
   taskItem?: CHAT.Task;
   taskList?: PanelItemType[];
+  /** 同一轮工具调用记录：问数面板据此推导阶段与尝试序号。 */
+  peerTasks?: PanelItemType[];
   className?: string;
-}> = memo(({ taskItem: defaultTaskItem, className, taskList: taskListProp }) => {
+}> = memo(({ taskItem: defaultTaskItem, className, taskList: taskListProp, peerTasks }) => {
   const taskList = useMemo(() => {
     return filterPreviewTaskList(taskListProp);
   }, [taskListProp]);
@@ -121,6 +123,7 @@ const FilePreview: React.FC<{
                     taskItem={taskItem}
                     allowShowToolBar
                     artifactFiles={artifactFiles}
+                    peerTasks={peerTasks}
                   />
                 </motion.div>
               </AnimatePresence>

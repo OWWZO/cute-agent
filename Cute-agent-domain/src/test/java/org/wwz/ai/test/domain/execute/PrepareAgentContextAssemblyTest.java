@@ -339,7 +339,6 @@ public class PrepareAgentContextAssemblyTest {
                 .query("帮我查一下订单")
                 .model("gpt-4o-mini")
                 .agentType(1)
-                .outputStyle("dataAgent")
                 .isStream(false)
                 .sessionFiles(List.of(AgentExecutionFile.builder()
                         .fileName("订单.xlsx")

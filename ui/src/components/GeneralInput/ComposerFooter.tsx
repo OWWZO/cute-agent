@@ -28,7 +28,6 @@ export type ComposerFooterProps = {
   disabled: boolean;
   busy: boolean;
   showBtn: boolean;
-  isDataAgent: boolean;
   collaborationMode: CollaborationMode;
   collaborationLocked: boolean;
   onCollaborationModeChange?: (mode: CollaborationMode) => void;
@@ -63,7 +62,6 @@ export default function ComposerFooter({
   disabled,
   busy,
   showBtn,
-  isDataAgent,
   collaborationMode,
   collaborationLocked,
   onCollaborationModeChange,
@@ -90,7 +88,6 @@ export default function ComposerFooter({
 
   const showPlanToggle = shouldShowPlanToggle({
     showBtn,
-    isDataAgent,
     collaborationMode,
   });
 

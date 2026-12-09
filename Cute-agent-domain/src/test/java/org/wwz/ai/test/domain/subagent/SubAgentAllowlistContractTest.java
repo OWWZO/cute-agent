@@ -61,9 +61,9 @@ public class SubAgentAllowlistContractTest {
     }
 
     @Test
-    public void dataAgentNeverInheritsManagementTools() {
+    public void dataQueryNeverInheritsManagementTools() {
         SubAgentDefinition definition = SubAgentDefinition.builder()
-                .agentType("dataAgent")
+                .agentType("data-query")
                 .build();
         ToolCollection parent = parentTools();
         parent.addTool(new StubTool("Agent"));

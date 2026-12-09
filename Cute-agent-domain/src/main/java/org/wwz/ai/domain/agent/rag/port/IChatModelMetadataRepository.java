@@ -1,6 +1,7 @@
 package org.wwz.ai.domain.agent.rag.port;
 
 import org.wwz.ai.domain.agent.rag.model.chatmodel.ChatModelInfo;
+import org.wwz.ai.domain.agent.rag.model.chatmodel.ChatModelCatalogEntry;
 import org.wwz.ai.domain.agent.rag.model.chatmodel.ChatModelSchema;
 
 import java.util.Collection;
@@ -19,6 +20,22 @@ public interface IChatModelMetadataRepository {
      * 每个 modelCode 只返回一条；重复行按 id 倒序取最新一条。
      */
     List<ChatModelInfo> listDistinctModels();
+
+    /**
+     * 按模型编码集合去重读取模型；每个 code 只返回最新一条。
+     * <p>结果按入参顺序返回，缺失的编码直接跳过；空白 / 空集合返回空列表。</p>
+     */
+    List<ChatModelInfo> listDistinctModels(Collection<String> modelCodes);
+
+    /**
+     * 目录分页查询：每个 modelCode 只返回最新一条，附带字段数。
+     * <p>不返回模型 content 与字段明细，查询条件下推到 SQL；
+     * {@code query} 为空时返回全部模型。</p>
+     */
+    List<ChatModelCatalogEntry> listModelCatalog(String query, int offset, int limit);
+
+    /** 目录总数，过滤条件与 {@link #listModelCatalog} 一致。 */
+    long countModels(String query);
 
     /** 直接插入，不做 upsert；调用方负责先清理同名旧行。 */
     void saveModelInfo(ChatModelInfo modelInfo);

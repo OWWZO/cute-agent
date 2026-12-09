@@ -22,4 +22,6 @@ public class DataQuerySchema {
      * 分析建议策略：{@code 1}=允许，{@code -1}=显式排除，{@code 0}=未配置。
      */
     private int analyzeSuggest;
+    /** 召回得分；来自向量/关键词召回，未返回时为 null。 */
+    private Float score;
 }

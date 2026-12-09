@@ -8,7 +8,6 @@ describe("inputMode", () => {
       buildSubmitPayload({
         question: "帮我调研竞品",
         collaborationMode: "cluster",
-        isDataAgent: false,
         uploadedFiles: [],
       })
     ).toMatchObject({
@@ -18,7 +17,6 @@ describe("inputMode", () => {
       buildSubmitPayload({
         question: "帮我调研竞品",
         collaborationMode: "cluster",
-        isDataAgent: false,
         uploadedFiles: [],
       })
     ).not.toHaveProperty("outputStyle");
@@ -29,7 +27,6 @@ describe("inputMode", () => {
       buildSubmitPayload({
         question: "重新规划",
         collaborationMode: "cluster",
-        isDataAgent: false,
         uploadedFiles: [],
         forcePlanMode: true,
       })
@@ -41,7 +38,6 @@ describe("inputMode", () => {
       buildSubmitPayload({
         question: "继续执行",
         collaborationMode: "cluster",
-        isDataAgent: false,
         uploadedFiles: [],
       })
     ).not.toHaveProperty("forcePlanMode");
@@ -52,7 +48,6 @@ describe("inputMode", () => {
       buildSubmitPayload({
         question: "先帮我分析这个问题",
         collaborationMode: "normal",
-        isDataAgent: false,
         uploadedFiles: [],
       })
     ).toMatchObject({
@@ -62,7 +57,6 @@ describe("inputMode", () => {
       buildSubmitPayload({
         question: "先帮我分析这个问题",
         collaborationMode: "normal",
-        isDataAgent: false,
         uploadedFiles: [],
       })
     ).not.toHaveProperty("outputStyle");
@@ -73,7 +67,6 @@ describe("inputMode", () => {
       buildSubmitPayload({
         question: "分析这个问题",
         collaborationMode: "normal",
-        isDataAgent: false,
         uploadedFiles: [],
         thinking: true,
       })
@@ -88,7 +81,6 @@ describe("inputMode", () => {
       buildSubmitPayload({
         question: "分析这个问题",
         collaborationMode: "normal",
-        isDataAgent: false,
         uploadedFiles: [],
         thinking: true,
         thinkingEffort: "  ",

@@ -43,6 +43,8 @@ import org.wwz.ai.domain.agent.adapter.port.BackgroundTaskWakePort;
 import org.wwz.ai.domain.agent.runtime.CuteRuntimeDependencies;
 import org.wwz.ai.domain.agent.runtime.tasklist.TasklistPersistencePort;
 import org.wwz.ai.domain.agent.rag.DataAgentQueryService;
+import org.wwz.ai.domain.agent.rag.port.IChatModelMetadataRepository;
+import org.wwz.ai.domain.agent.rag.port.IChatModelRelationRepository;
 import org.springframework.beans.factory.ObjectProvider;
 import org.wwz.ai.domain.agent.image.service.IImageGenerationExecutionKernel;
 import org.wwz.ai.domain.agent.runtime.cancel.ActiveAgentRunRegistry;
@@ -242,6 +244,8 @@ public class CuteRuntimeAutoConfiguration {
                                                                    ObjectProvider<CuratedMemoryStore> curatedMemoryStoreProvider,
                                                                    ObjectProvider<SessionSearchService> sessionSearchServiceProvider,
                                                                    ObjectProvider<DataAgentQueryService> dataAgentQueryServiceProvider,
+                                                                   ObjectProvider<IChatModelMetadataRepository> chatModelMetadataRepositoryProvider,
+                                                                   ObjectProvider<IChatModelRelationRepository> chatModelRelationRepositoryProvider,
                                                                    ObjectProvider<MemoryFlushService> memoryFlushServiceProvider,
                                                                    ObjectProvider<BackgroundReviewService> backgroundReviewServiceProvider,
                                                                    ObjectProvider<LtmProperties> ltmPropertiesProvider,
@@ -292,6 +296,8 @@ public class CuteRuntimeAutoConfiguration {
                 .curatedMemoryStore(curatedMemoryStoreProvider.getIfAvailable())
                 .sessionSearchService(sessionSearchServiceProvider.getIfAvailable())
                 .dataAgentQueryService(dataAgentQueryServiceProvider.getIfAvailable())
+                .chatModelMetadataRepository(chatModelMetadataRepositoryProvider.getIfAvailable())
+                .chatModelRelationRepository(chatModelRelationRepositoryProvider.getIfAvailable())
                 .memoryFlushService(memoryFlushServiceProvider.getIfAvailable())
                 .backgroundReviewService(backgroundReviewServiceProvider.getIfAvailable())
                 .tasklistPersistencePort(tasklistPersistencePortProvider.getIfAvailable())

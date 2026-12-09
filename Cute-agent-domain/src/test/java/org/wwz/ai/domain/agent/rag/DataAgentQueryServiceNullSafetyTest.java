@@ -19,6 +19,8 @@ import java.util.List;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
@@ -39,7 +41,8 @@ public class DataAgentQueryServiceNullSafetyTest {
             chatModelSchemaService,
             mock(Nl2SqlQueryService.class),
             mock(DataQueryExecutionPort.class),
-            mock(SchemaRecallService.class));
+            mock(SchemaRecallService.class),
+            mock(org.wwz.ai.domain.agent.rag.port.IChatModelRelationRepository.class));
 
     @Test
     public void recalledRowWithoutModelCodeShouldNotAbortEnrichment() throws Exception {
@@ -73,6 +76,34 @@ public class DataAgentQueryServiceNullSafetyTest {
         Assert.assertFalse(query.isUseVector());
     }
 
+    @Test
+    public void recallModelsDoesNotFallBackToAllSchemas() throws Exception {
+        when(chatModelInfoService.listDistinctModels()).thenReturn(List.of(modelInfo("m1")));
+        when(tableRagService.tableRag(any())).thenReturn(new ArrayList<>());
+
+        List<DataQueryModelDescriptor> models = service.recallModels("客户复购");
+
+        Assert.assertTrue(models.isEmpty());
+        verify(chatModelSchemaService, never()).queryAllSchemas();
+    }
+
+    @Test
+    public void recallModelsGroupsColumnsAndSortsByScore() throws Exception {
+        when(chatModelInfoService.listDistinctModels()).thenReturn(List.of(
+                modelInfo("m1"), modelInfo("m2"), modelInfo("m3")));
+        when(tableRagService.tableRag(any())).thenReturn(new ArrayList<>(List.of(
+                scoredSchema("m1", "c1", 0.2f),
+                scoredSchema("m2", "c2", 0.9f),
+                scoredSchema("m2", "c3", 0.6f))));
+
+        List<DataQueryModelDescriptor> models = service.recallModels("订单");
+
+        Assert.assertEquals(2, models.size());
+        Assert.assertEquals("m2", models.get(0).getModelCode());
+        Assert.assertEquals(2, models.get(0).getSchemaList().size());
+        Assert.assertEquals("m1", models.get(1).getModelCode());
+    }
+
     private DataQuerySchema schema(String modelCode, String columnId) {
         DataQuerySchema schema = new DataQuerySchema();
         schema.setModelCode(modelCode);
@@ -84,5 +115,18 @@ public class DataAgentQueryServiceNullSafetyTest {
         DataQueryModelDescriptor descriptor = new DataQueryModelDescriptor();
         descriptor.setModelCode(modelCode);
         return descriptor;
+    }
+
+    private ChatModelInfo modelInfo(String modelCode) {
+        ChatModelInfo model = new ChatModelInfo();
+        model.setCode(modelCode);
+        model.setName(modelCode);
+        return model;
+    }
+
+    private DataQuerySchema scoredSchema(String modelCode, String columnId, float score) {
+        DataQuerySchema schema = schema(modelCode, columnId);
+        schema.setScore(score);
+        return schema;
     }
 }

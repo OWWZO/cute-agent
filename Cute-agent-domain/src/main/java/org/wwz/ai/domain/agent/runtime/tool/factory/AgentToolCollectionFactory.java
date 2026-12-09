@@ -27,7 +27,10 @@ import org.wwz.ai.domain.agent.runtime.tool.common.planmode.TaskStopTool;
 import org.wwz.ai.domain.agent.runtime.tool.common.planmode.TodoWriteTool;
 import org.wwz.ai.domain.agent.runtime.tool.common.CodeExecutionTool;
 import org.wwz.ai.domain.agent.runtime.tool.common.DeepSearchTool;
-import org.wwz.ai.domain.agent.runtime.tool.common.GetDataTool;
+import org.wwz.ai.domain.agent.runtime.tool.data.ListDataSourcesTool;
+import org.wwz.ai.domain.agent.runtime.tool.data.RecallSchemaTool;
+import org.wwz.ai.domain.agent.runtime.tool.data.GetModelSchemaTool;
+import org.wwz.ai.domain.agent.runtime.tool.data.RunSqlTool;
 import org.wwz.ai.domain.agent.runtime.tool.common.ImageGenerationTool;
 import org.wwz.ai.domain.agent.runtime.tool.common.docgen.DocumentGenerateTool;
 import org.wwz.ai.domain.agent.runtime.tool.common.docgen.DocumentTemplateTool;
@@ -206,17 +209,8 @@ public class AgentToolCollectionFactory {
             toolCollection.addTool(sessionSearchTool);
         }
 
-        // dataAgent 只暴露新版问数链路：get_data 落盘 + code_execution 分析。
-        // 旧的 data_analysis 自动分析 Agent 不再挂载，类与账本输出暂时保留。
-        if ("dataAgent".equals(request.getOutputStyle())) {
-            if (workspaceService.isEnabled()) {
-                toolCollection.addTool(
-                        new GetDataTool(workspaceService, workspaceRuntimeOptions));
-            }
-            CodeExecutionTool codeExecutionTool = new CodeExecutionTool();
-            codeExecutionTool.setSkillVirtualPaths(skillVirtualPaths);
-            toolCollection.addTool(codeExecutionTool);
-        } else {
+        // dataAgent 独立产品类型已下线：主对话是唯一入口。
+        {
             // agent 通过 workspace_* 操作会话文件；内部产物上传不作为工具暴露给 LLM。
             if (workspaceService.isEnabled()) {
                 registerWorkspaceTools(toolCollection);
@@ -225,18 +219,20 @@ public class AgentToolCollectionFactory {
             registerAgentBrowserTool(toolCollection, agentContext, request);
             registerHostCliTool(toolCollection, agentContext);
             registerCodeModeTool(toolCollection, agentContext);
+            // 取数目录与执行工具：主对话 Agent 与 data-query 子 Agent 共用同一组工具名。
+            toolCollection.addTool(new ListDataSourcesTool());
+            toolCollection.addTool(new RecallSchemaTool());
+            toolCollection.addTool(new GetModelSchemaTool());
+            if (workspaceService.isEnabled()) {
+                toolCollection.addTool(new RunSqlTool(workspaceService, workspaceRuntimeOptions));
+            }
 
             // 注意：`autobots.autoagent.tool_list` 未配置时用这里的默认串。application-*.yml 里的
             // `task.tool_list` 层级与 @Value 不一致（历史上一直没生效），所以新增能力要同时改这里，
             // 只改 yml 是无效的。
             List<String> agentToolList = parseToolNames(cuteConfig.getMultiAgentToolListMap()
-                            .getOrDefault("default", "search,web_fetch,web_search,code_execution,docgen,docread,canvas,image_generation,get_data,openui")
+                            .getOrDefault("default", "search,web_fetch,web_search,code_execution,docgen,docread,canvas,image_generation,list_data_sources,recall_schema,get_model_schema,run_sql,openui")
                     );
-
-            if (workspaceService.isEnabled() && agentToolList.contains(GetDataTool.TOOL_NAME)) {
-                GetDataTool getDataTool = new GetDataTool(workspaceService, workspaceRuntimeOptions);
-                toolCollection.addTool(getDataTool);
-            }
 
             if (matchesAny(agentToolList, "docgen", "document_generate", "slides_generate",
                     "excel_generator", "template_filler",
@@ -313,19 +309,16 @@ public class AgentToolCollectionFactory {
         attachMcpSurface(toolCollection, agentContext, request);
         applySessionCapabilityFilter(toolCollection, agentContext);
 
-        // 主 Agent 可派发子 Agent；dataAgent 场景不挂载
-        if (!"dataAgent".equals(request.getOutputStyle())
-                && runtimeDependencies.getOptionalSubAgentRunner() != null
+        // 主 Agent 可派发子 Agent；子 Agent 自身的工具池由 allowlist 收敛。
+        if (runtimeDependencies.getOptionalSubAgentRunner() != null
                 && runtimeDependencies.getOptionalSubAgentRegistry() != null) {
-            // 子 Agent 派发工具只挂在主 Agent 上，避免 dataAgent 或子任务再次无限扩散执行边界。
+            // 子 Agent 派发工具只挂在主 Agent 上，避免子任务再次无限扩散执行边界。
             AgentDispatchTool agentDispatchTool = new AgentDispatchTool();
             toolCollection.addTool(agentDispatchTool);
         }
 
         // Task / Plan Mode 工具
-        if (!"dataAgent".equals(request.getOutputStyle())) {
-            registerPlanModeTools(toolCollection);
-        }
+        registerPlanModeTools(toolCollection);
         return applySubAgentSessionScope(toolCollection, agentContext);
     }
 
@@ -425,10 +418,7 @@ public class AgentToolCollectionFactory {
             }
         }
 
-        boolean dataAgent = request != null && "dataAgent".equals(request.getOutputStyle());
-        if (!dataAgent) {
-            registerMcpResourceTools(toolCollection, agentContext);
-        }
+        registerMcpResourceTools(toolCollection, agentContext);
     }
 
     private static boolean isDisabledMcp(AgentContext agentContext, McpToolInfo toolInfo) {
@@ -636,8 +626,7 @@ public class AgentToolCollectionFactory {
     private void registerAgentBrowserTool(ToolCollection toolCollection,
                                           AgentContext agentContext,
                                           AgentExecutionCommand request) {
-        if (request == null || "dataAgent".equals(request.getOutputStyle())
-                || agentContext == null || agentContext.getRuntimeDependencies() == null) {
+        if (request == null || agentContext == null || agentContext.getRuntimeDependencies() == null) {
             return;
         }
         CuteRuntimeDependencies deps = agentContext.getRuntimeDependencies();

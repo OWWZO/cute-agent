@@ -75,7 +75,10 @@ public class SubAgentDefinitionAdminController {
                  "skill_view",
                  "skills_search",
                  "image_generation_tool",
-                 "get_data",
+                 "list_data_sources",
+                 "recall_schema",
+                 "get_model_schema",
+                 "run_sql",
                 // LTM / session（子 Agent 运行时默认剥离写记忆与 session_search）
                 "memory",
                 "session_search",

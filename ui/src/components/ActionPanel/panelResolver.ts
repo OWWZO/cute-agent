@@ -199,7 +199,7 @@ export function resolvePanelView(params: ResolvePanelViewParams): PanelView {
   if (
     (taskItem.messageType === "tool_call" ||
       taskItem.messageType === "tool_result") &&
-    resolvedToolName.toLowerCase() === "get_data"
+    resolvedToolName.toLowerCase() === "run_sql"
   ) {
     return {
       type: "data-query",

@@ -285,7 +285,7 @@ declare global {
       subAgentSummary?: string
       /** 工具流式输出行（未来 tool_output / 现有 codeOutput 归一） */
       toolOutputLines?: string[]
-      /** get_data 运行期阶段快照；think 是累计全文，不是增量片段。 */
+      /** 历史问数卡运行期阶段快照；think 是累计全文，不是增量片段。 */
       dataQuery?: {
         phase?: string
         phaseLabel?: string

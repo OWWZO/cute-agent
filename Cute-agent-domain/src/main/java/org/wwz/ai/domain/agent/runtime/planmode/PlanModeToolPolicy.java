@@ -4,9 +4,9 @@ import org.apache.commons.lang3.StringUtils;
 import org.wwz.ai.domain.agent.runtime.agent.AgentContext;
 import org.wwz.ai.domain.agent.runtime.tool.ToolArgs;
 import org.wwz.ai.domain.agent.runtime.tool.common.AgentDispatchTool;
-import org.wwz.ai.domain.agent.runtime.tool.common.GetDataTool;
 import org.wwz.ai.domain.agent.runtime.tool.common.mcp.McpToolNames;
 import org.wwz.ai.domain.agent.runtime.tool.common.planmode.TaskToolNames;
+import org.wwz.ai.domain.agent.runtime.tool.data.DataQueryToolNames;
 
 import java.util.Arrays;
 import java.util.Locale;
@@ -68,7 +68,7 @@ public final class PlanModeToolPolicy {
             "template_filler",
             "canvas_publish",
             "image_generation",
-            GetDataTool.TOOL_NAME,
+            DataQueryToolNames.RUN_SQL,
             "multimodalagent_tool"
     );
 

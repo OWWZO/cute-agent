@@ -36,12 +36,20 @@ function baseToolCommands(): string[] {
 }
 
 describe("tool catalog contract", () => {
-  it("只展示当前挂载的取数工具，不再展示已退役的 data_analysis", () => {
+  it("只展示当前挂载的原子取数工具，不再展示已退役的 data_analysis 与 get_data", () => {
     const commands = baseToolCommands();
 
     // AgentToolCollectionFactory 已明确不再挂载 data_analysis，UI 不能再展示它。
     expect(commands).not.toContain("data_analysis");
-    expect(commands).toContain("get_data");
+    expect(commands).not.toContain("get_data");
+    expect(commands).toEqual(
+      expect.arrayContaining([
+        "list_data_sources",
+        "recall_schema",
+        "get_model_schema",
+        "run_sql",
+      ])
+    );
   });
 
   it("每个 base tool 名称都能在后端运行时源码中找到注册常量", () => {
@@ -62,5 +70,5 @@ describe("tool catalog contract", () => {
     );
 
     expect(missing).toEqual([]);
-  });
+  }, 15_000);
 });

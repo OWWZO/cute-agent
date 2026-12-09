@@ -63,7 +63,8 @@ public class DataAgentQueryServiceImplChatQueryTest {
                 chatModelSchemaService,
                 mock(Nl2SqlQueryService.class),
                 mock(DataQueryExecutionPort.class),
-                mock(SchemaRecallService.class));
+                mock(SchemaRecallService.class),
+                mock(org.wwz.ai.domain.agent.rag.port.IChatModelRelationRepository.class));
         stream = mock(AgentMessageStream.class);
     }
 

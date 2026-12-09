@@ -172,6 +172,28 @@ public class SqlParserUtils {
         return table;
     }
 
+    /**
+     * 收集 JOIN 条件里的列标识（保留 {@code 别名.列名} 形态）。
+     * <p>Calcite 的 {@code toString()} 会把条件压成 {@code =($0, $3)} 这种序号形式，
+     * 无法反推列名；这里在 AST 还没丢信息时先取一次。</p>
+     */
+    private static List<String> collectIdentifiers(SqlNode condition) {
+        List<String> names = new ArrayList<>();
+        if (condition == null) {
+            return names;
+        }
+        condition.accept(new SqlBasicVisitor<Void>() {
+            @Override
+            public Void visit(SqlIdentifier identifier) {
+                if (!identifier.isStar()) {
+                    names.add(identifier.toString());
+                }
+                return null;
+            }
+        });
+        return names;
+    }
+
     public static WhereCondition parseSelectWhere(SqlNode node, String dialect) {
         WhereCondition whereCondition = new WhereCondition();
         SqlKind kind = node.getKind();
@@ -313,6 +335,7 @@ public class SqlParserUtils {
                     rightTable.setJoinType(join.getJoinType());
                     if (join.getCondition() != null) {
                         rightTable.setCondition(join.getCondition().toString());
+                        rightTable.setConditionIdentifiers(collectIdentifiers(join.getCondition()));
                     }
                     rightTable.setJoinConditionType(join.getConditionType());
                     if (CollectionUtils.isNotEmpty(parseList)) {

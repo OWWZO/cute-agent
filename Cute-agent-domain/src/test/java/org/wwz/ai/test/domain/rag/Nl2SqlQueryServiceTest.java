@@ -154,6 +154,99 @@ public class Nl2SqlQueryServiceTest {
         Assert.assertEquals("先确认渠道和销售额", events.get(0).think());
     }
 
+    @Test
+    public void rewritesEveryModelInJoinAndResolvesQualifiedColumns() throws Exception {
+        RecordingExecutionPort port = new RecordingExecutionPort();
+        Nl2SqlQueryService service = new Nl2SqlQueryService(new DataQuerySettings(), port, null, null);
+        String sql = "SELECT o.customer_id, c.name, SUM(o.pay_amount) AS total "
+                + "FROM orders o JOIN customers c ON o.customer_id = c.id "
+                + "GROUP BY o.customer_id, c.name";
+
+        List<DataQueryResult> results = service.queryData(joinRequest(), result(sql));
+
+        Assert.assertEquals("SELECT o.customer_id, c.name, SUM(o.pay_amount) AS total "
+                        + "FROM t_orders o JOIN t_customers c ON o.customer_id = c.id "
+                        + "GROUP BY o.customer_id, c.name",
+                port.sql);
+        List<org.wwz.ai.domain.agent.rag.model.query.DataQueryColumn> columns =
+                results.get(0).getColumnList();
+        Assert.assertEquals(3, columns.size());
+        Assert.assertEquals("客户ID", columns.get(0).getName());
+        Assert.assertEquals("客户名称", columns.get(1).getName());
+        Assert.assertEquals("total", columns.get(2).getName());
+    }
+
+    @Test
+    public void rewritesLongerModelCodeFirst() throws Exception {
+        RecordingExecutionPort port = new RecordingExecutionPort();
+        Nl2SqlQueryService service = new Nl2SqlQueryService(new DataQuerySettings(), port, null, null);
+        String sql = "SELECT a.id FROM sale a JOIN sale_detail b ON a.id = b.sale_id";
+
+        service.queryData(prefixRequest(), result(sql));
+
+        Assert.assertEquals("SELECT a.id FROM t_sale a JOIN t_sale_detail b ON a.id = b.sale_id",
+                port.sql);
+    }
+
+    @Test
+    public void ambiguousBareColumnDoesNotResolveToWrongModel() throws Exception {
+        RecordingExecutionPort port = new RecordingExecutionPort();
+        Nl2SqlQueryService service = new Nl2SqlQueryService(new DataQuerySettings(), port, null, null);
+        String sql = "SELECT id FROM orders JOIN customers ON orders.customer_id = customers.id";
+
+        List<DataQueryResult> results = service.queryData(joinRequest(), result(sql));
+
+        // 两个模型都有 id，裸列名歧义时不猜，只保留原始列名。
+        Assert.assertEquals("id", results.get(0).getColumnList().get(0).getName());
+    }
+
+    private static Nl2SqlQuery joinRequest() {
+        DataQueryModelDescriptor orders = model("orders", "t_orders",
+                column("id", "订单ID", "BIGINT"),
+                column("customer_id", "客户ID", "VARCHAR"),
+                column("pay_amount", "销售额", "DECIMAL"));
+        DataQueryModelDescriptor customers = model("customers", "t_customers",
+                column("id", "客户ID", "BIGINT"),
+                column("name", "客户名称", "VARCHAR"));
+        Nl2SqlQuery request = new Nl2SqlQuery();
+        request.setRequestId("req-join");
+        request.setTraceId("trace-join");
+        request.setDbType("mysql");
+        request.setSchemaInfo(List.of(orders, customers));
+        return request;
+    }
+
+    private static Nl2SqlQuery prefixRequest() {
+        DataQueryModelDescriptor order = model("sale", "t_sale", column("id", "订单ID", "BIGINT"));
+        DataQueryModelDescriptor detail = model("sale_detail", "t_sale_detail",
+                column("id", "明细ID", "BIGINT"),
+                column("sale_id", "订单ID", "BIGINT"));
+        Nl2SqlQuery request = new Nl2SqlQuery();
+        request.setRequestId("req-prefix");
+        request.setTraceId("trace-prefix");
+        request.setDbType("mysql");
+        request.setSchemaInfo(List.of(order, detail));
+        return request;
+    }
+
+    private static DataQueryModelDescriptor model(String code, String content, DataQuerySchema... schemas) {
+        DataQueryModelDescriptor model = new DataQueryModelDescriptor();
+        model.setModelCode(code);
+        model.setType("table");
+        model.setContent(content);
+        model.setSchemaList(List.of(schemas));
+        return model;
+    }
+
+    private static DataQuerySchema column(String id, String name, String type) {
+        DataQuerySchema schema = new DataQuerySchema();
+        schema.setModelCode("unused");
+        schema.setColumnId(id);
+        schema.setColumnName(name);
+        schema.setDataType(type);
+        return schema;
+    }
+
     private static Nl2SqlQuery request(String modelType, String modelContent) {
         DataQuerySchema schema = new DataQuerySchema();
         schema.setColumnId("id");

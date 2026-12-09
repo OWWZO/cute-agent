@@ -74,7 +74,7 @@ export function resolvePreviewTitle(
   // 标题按工具结果、文件产物、深搜阶段依次解析，避免把内部 messageType 直接暴露给用户。
   if (messageType === "tool_result") {
     const toolResult = resolveTaskToolResult(taskItem);
-    if (toolResult?.toolName === "get_data") {
+    if (toolResult?.toolName === "run_sql") {
       return "问数";
     }
     if (
@@ -88,7 +88,7 @@ export function resolvePreviewTitle(
 
   if (
     messageType === "tool_call" &&
-    resolveTaskResultMap(taskItem).toolName === "get_data"
+    resolveTaskResultMap(taskItem).toolName === "run_sql"
   ) {
     return "问数";
   }
