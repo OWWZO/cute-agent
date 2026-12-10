@@ -42,6 +42,7 @@ superseded_by:
 - 递归稳定排序对象键。
 - 保持数组顺序，因为数组顺序有语义。
 - 规范化结果服务于 prompt cache，不能因为 Map 迭代顺序变化而破坏缓存命中。
+- 不完整 schema 的自动补齐 warning 按 `toolName + 完整 stableSchema` 做 10 分钟时间窗去重，`schemaFp` 仅用于日志展示；详见 `docs/architecture/llm-usage-and-stream-tool-identity.md`。
 
 ## ToolDefinitionCache
 

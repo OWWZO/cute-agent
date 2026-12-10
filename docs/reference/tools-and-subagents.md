@@ -4,7 +4,7 @@ type: reference
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-11-29
+last_reviewed: 2026-12-10
 verified_commit: 86e17304
 scope: domain + case + infrastructure + cute-tool
 source_zread: 2026-11-29-111909
@@ -45,6 +45,8 @@ superseded_by:
 
 - 工具集合由 `AgentToolCollectionFactory` 按本轮 Agent 类型与权限构造。
 - MCP scope 缺省 `SHARED`；未知工具返回 `UNKNOWN_TOOL` 结构化失败，不能返回 `null` 或静默当成功。
+  `detail.candidates` 只对保守等价名给提示：忽略大小写、下划线、连字符和空格后完全相同，最多 3 个，并按当前上下文白名单过滤；
+  候选只查 `toolMap`/`mcpToolMap`，不含 deferred 目录；消息附 `Did you mean: ...`，但绝不自动执行别名。
 - 子 Agent memory scope 由 `AgentContext` 推导，不继承父记忆。
 
 ## 影响范围
@@ -55,6 +57,7 @@ superseded_by:
 
 - `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/subagent/SubAgentDispatchTest.java`
 - `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/tool/ToolCollectionWhitelistTest.java`
+- `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/tool/ToolCollectionUnknownToolHintTest.java`
 - `Cute-agent-app/src/test/java/org/wwz/ai/test/application/agent/run/SessionInboxWakeAdapterTest.java`
 - `Cute-agent-infrastructure/src/test/java/org/wwz/ai/infrastructure/mcp/registry/McpRegistryInputRequiredTest.java`
 

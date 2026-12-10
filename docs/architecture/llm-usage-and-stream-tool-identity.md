@@ -4,7 +4,7 @@ type: explanation
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-11-29
+last_reviewed: 2026-12-10
 verified_commit: 86e17304
 scope: cache tokens + usage snapshot + tool item identity + sanitizer
 source_zread:
@@ -24,10 +24,14 @@ superseded_by:
 
 `SpringAiResponseMapper` 把 Spring AI 的 `cacheWriteInputTokens` 映射到领域 usage。`StreamResponseHandler` 对匿名或同名 tool delta 做累加器归属，并发出 `toolItemId`。`ToolArgumentPreviewSanitizer` 对字符串值本身做密钥脱敏，不只按 key 名判断。
 
+`DiagnosticLogWindow` 对重复诊断告警做 10 分钟时间窗去重：`PROMPT-CACHE-RISK` 按 `sessionId + riskFlags + toolSchemaFingerprint`、`PROMPT-CACHE-MISS?` 按 `sessionId` 聚合，窗口内首次输出 WARN，后续只输出 DEBUG 计数；窗口容量分别为 2048 与 512。`sessionId` 为空时 MISS 不参与去重，避免把未知会话的告警压成一条。`ToolSchemaNormalizer` 按 `toolName + 完整 stableSchema` 聚合不完整 schema 告警，`schemaFp` 只用于日志展示。降噪只影响日志，`ObservationBundle.cacheStatus/cacheRiskFlags` 与账本 usage 不变。
+
 ## 模块边界
 
 - `domain/.../runtime/llm/LlmUsageSnapshot.java`
 - `domain/.../runtime/llm/LlmPromptObservability.java`
+- `domain/.../runtime/util/DiagnosticLogWindow.java`
+- `domain/.../runtime/util/ToolSchemaNormalizer.java`
 - `infrastructure/.../llm/springai/SpringAiResponseMapper.java`
 - `domain/.../runtime/llm/StreamResponseHandler.java`
 - `domain/.../runtime/llm/ToolArgumentPreviewSanitizer.java`
@@ -49,6 +53,7 @@ superseded_by:
 - toolItemId 必须稳定。
 - 参数脱敏不只按 key 名，要看字符串值。
 - usage 事实与用户可见提示分离。
+- 告警降噪只改变日志级别与计数，不能改变 `cacheStatus`、`cacheRiskFlags` 或账本 usage。
 
 ## 已知偏差
 
@@ -75,6 +80,8 @@ superseded_by:
   - `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/LlmUsageSnapshotTest.java`
   - `Cute-agent-domain/src/test/java/org/wwz/ai/domain/agent/runtime/llm/StreamResponseHandlerAccumulatorTest.java`
   - `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/llm/LlmInvocationLedgerTest.java`
+  - `Cute-agent-domain/src/test/java/org/wwz/ai/domain/agent/runtime/llm/LlmPromptObservabilityWarningDedupTest.java`
+  - `Cute-agent-app/src/test/java/org/wwz/ai/test/spring/ai/ToolSchemaNormalizerTest.java`
 - 修改检查清单：
   - 是否改变 cache token 记账？
   - 是否让 tool delta 串到另一卡？

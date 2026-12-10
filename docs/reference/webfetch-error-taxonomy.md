@@ -4,7 +4,7 @@ type: reference
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-12-02
+last_reviewed: 2026-12-10
 verified_commit: 86e17304
 scope: cute-tool WebFetch + document provider fallback chain + FastAPI error response + middleware fallback
 source_zread:
@@ -80,7 +80,7 @@ API 会保留上游状态码：`WebFetchError.status_code` 同时作为响应 HT
 | 重定向 | `UPSTREAM_REDIRECT_INVALID` | 重定向目标不合法 |
 | 体积 | `RESPONSE_TOO_LARGE` | 响应体超过工具限制 |
 
-`CONTENT_TYPE_UNSUPPORTED` 的 `details` 现在包含 `contentType`、`detectedType`、`finalUrl`。`detectedType` 只根据 `Content-Type` 映射为 `pdf/doc/docx/xls/xlsx/ppt/pptx/csv/unknown`，不读文件头，也不触发二次请求。`application/json`、`text/json` 与 `application/*+json` 按文本接受，不再返回 415。
+`CONTENT_TYPE_UNSUPPORTED` 的 `details` 现在包含 `contentType`、`detectedType`、`finalUrl`。`detectedType` 只根据 `Content-Type` 映射为 `pdf/doc/docx/xls/xlsx/ppt/pptx/image/xml_rss/unknown`（`csv` 只来自 URL 文档路由，不属于该 415 details），不读文件头，也不触发二次请求。`application/json`、`text/json` 与 `application/*+json` 按文本接受，不再返回 415。XML/RSS（如 `application/atom+xml`、`application/rss+xml`、`text/xml`）映射为 `xml_rss`，图片映射为 `image`；Java 侧 hint 会提示改用脚本解析或下载后交给专门工具，避免 Agent 重复 WebFetch 同一地址。
 
 `CONTENT_EXTRACTION_FAILED` 的 `details` 可包含 `pageStatusCode`、`contentType`、`responseBytes`、`extractor`、`extractorChars`、`markdownAlternate`。这些字段用于诊断，不是面向最终用户的文案。
 

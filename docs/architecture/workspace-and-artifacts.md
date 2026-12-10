@@ -73,6 +73,13 @@ superseded_by:
 不依赖 artifact 登记或文件服务索引是否已追上。路径仍受 workspace 根约束，
 读取侧不创建目录，未知 sessionId 只返回 404。
 
+左侧「会话文件」列表同样以 workspace 清单为唯一事实源：清单加载完成后，
+不再把每轮 run 的 artifact 合并进列表，只保留 workspace 树和当前流式任务。
+artifact 只在清单尚未到达（草稿会话、首屏请求中）时兜底。原因是 artifact 按
+根会话的 run 登记、身份键是文件服务 URL，而 workspace 条目的身份键是相对路径；
+两者混用会让父会话多出重复或已删除的历史条目，子会话没有这些 run，看起来就像
+“进入子会话后文件变少”。父、子会话应始终看到同一棵 workspace 树。
+
 ## 模块边界
 
 - `domain/.../runtime/tool/workspace/`：路径、读写、搜索、编辑。

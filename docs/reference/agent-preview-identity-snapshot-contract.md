@@ -4,7 +4,7 @@ type: reference
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-11-30
+last_reviewed: 2026-12-10
 verified_commit:
 scope: workspace agent tab preview identity
 source_zread:
@@ -73,6 +73,15 @@ source 身份来自当前 chat 的 `sessionId` / `requestId`，必要时用 `fal
 
 这条事实保证四种场景身份一致：运行中、完成、刷新/重连、后端重启后回放。
 
+## 派发身份最低门槛（2026-12-10）
+
+- 可下钻的 Agent 卡必须至少有 `toolCallId` 或 `childSessionId`。
+- 只有 `agentType` / `description` 的 `subagent_progress` 心跳不是派发卡；
+  它只能补丁已有派发行的运行态，不能进入 Agent tab、名册或会话树。
+- 无身份 `SUBAGENT` 行不生成预览入口；`ConversationRowView` 直接不渲染。
+- 与 ZCode v4 的“裸行不生成下钻入口”一致；本仓库更严格：
+  无身份 `SUBAGENT` 行整行不渲染，而不是显示一条不可点击的摘要。
+
 ## 宿主层门禁
 
 身份解析统一在 `resolveAgentPreviewIdentity`，`AgentPreviewTab` 负责按
@@ -91,7 +100,7 @@ source 身份来自当前 chat 的 `sessionId` / `requestId`，必要时用 `fal
 | `IDENTITY_MISSING` | 终态，应有子会话但身份缺失 | 子会话身份缺失 |
 | `NO_TRACE` | 有身份，但子会话没有可展示轨迹 | 该子 Agent 没有可用的独立会话轨迹 |
 
-`NO_CHILD_SESSION` 只认显式启动前失败原因（并发上限、父 run 停止、工具池为空等），
+`NO_CHILD_SESSION` 只认显式启动前失败原因（并发上限、直接子节点上限、父 run 停止、工具池为空等），
 不能把子 Agent 自己的业务失败算成「未创建子会话」。
 
 ## 默认值与不变量
@@ -105,6 +114,8 @@ source 身份来自当前 chat 的 `sessionId` / `requestId`，必要时用 `fal
 | 来源作用域跟随身份候选 | 子身份不能配外层主会话的来源 |
 | 身份以账本结构化列为准 | observation JSON 只做旧数据兜底 |
 | 宿主不按当前会话扫描判缺失 | 子会话/孙 Agent 的卡不在宿主会话里 |
+| progress 不产生派发身份 | progress-only 行不得进入 Agent 预览 |
+| 无身份不生成卡片 | 没有 toolCallId/childSessionId 的 SUBAGENT 行不可点击 |
 
 ## 证据基线
 
@@ -132,3 +143,6 @@ source 身份来自当前 chat 的 `sessionId` / `requestId`，必要时用 `fal
 - 2026-11-29：第 39 轮审计补充 Agent 预览身份快照。
 - 2026-11-30：身份改为来源会话优先、快照兜底；新增五态空态模型与实时身份补发契约。
 - 2026-12-08：身份候选整组绑定来源会话；嵌套下钻的 fallback 宿主改为当前来源子会话。
+- 2026-12-10：派发卡增加稳定 DOM 身份属性；E2E 不再依赖可见文案定位嵌套 Agent。
+- 2026-12-10：派发身份增加最低门槛；progress 心跳不再生成伪派发卡。
+- 2026-12-10：启动前拒绝补充「单个 Agent 的直接子节点已达上限」，避免被误判为历史身份缺失。

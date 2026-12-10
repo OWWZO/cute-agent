@@ -42,6 +42,9 @@ superseded_by:
 | `Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/agent/AgentSessionCapabilityController.java` | 会话能力快照 |
 | `Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/agent/AgentConversationHistoryController.java` | 会话历史、回放 |
 | `Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/agent/AgentCommandController.java` | 命令 ACK 对账（运行中与落库后） |
+| `Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/agent/AgentConversationProjectionController.java` | canonical 展示行：会话快照、更早分页与观察流；支持 detail=summary 与按轮补齐完整轨迹；帧序为 hello → snapshot → delta/notice → heartbeat |
+| `Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/agent/AgentDiagnosticsOverviewController.java` | 连接预算诊断 overview：返回控制流连接数与活跃投影会话数 |
+| `Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/agent/AgentConversationDiagnosticsController.java` | 会话级诊断：`sinks`、`liveSessions`、队列计数、live/cold 差异 |
 
 ### HITL 与文件
 

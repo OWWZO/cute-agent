@@ -58,7 +58,7 @@ superseded_by:
 - WebFetch API 路径按 URL 后缀/路径段/查询参数选择文档链：PDF 为 Exa Contents → Tavily Extract → Diffbot Extract → Firecrawl Scrape → Jina Reader（有/无 Key）；Office/CSV 为 Firecrawl Scrape → Jina Reader（有/无 Key）。带 `url_validator` 的 DeepSearch 路径不走第三方 Reader。
 - HTML 页面下载成功但正文提取为空时，API WebFetch 继续走 Firecrawl Scrape → Jina Reader（有/无 Key）；403/Cloudflare 挑战不在该回退链内。
 - `application/json`、`text/json` 和 `application/*+json` 按文本读取；415 只用于非 HTML/Markdown/纯文本/JSON 的内容类型。
-- `CONTENT_TYPE_UNSUPPORTED` 会返回 `contentType/detectedType/finalUrl`；文档 provider 失败返回 `DOCUMENT_PROVIDER_FAILED` 或 `DOCUMENT_PROVIDER_NOT_CONFIGURED`。
+- `CONTENT_TYPE_UNSUPPORTED` 会返回 `contentType/detectedType/finalUrl`；`detectedType` 额外区分 `image`（图片）与 `xml_rss`（Atom/RSS/XML），Java 侧按类型提示改用图片工具或脚本解析。文档 provider 失败返回 `DOCUMENT_PROVIDER_FAILED` 或 `DOCUMENT_PROVIDER_NOT_CONFIGURED`。
 - 统一异常、请求路由和耗时中间件来自 `middleware_util.py`。
 
 ## 默认值与不变量

@@ -4,7 +4,7 @@ type: explanation
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-11-29
+last_reviewed: 2026-12-10
 verified_commit: 86e17304
 scope: session bootstrap + replay budget + hitl restore
 source_zread:
@@ -53,6 +53,34 @@ Todo 的写入与持久化不变量见 `docs/reference/session-todo-contract.md`
 - 尾部 replay 不能覆盖 live stream 已有内容。
 - 普通会话打开/翻页不同步等待逐 run replay，轨迹只认 canonical 行；
   集群会话仍按 `replaysIncluded` 补拉缺失部分。
+- 本地发生过变化（刚发送、流式更新、撤销）但还没被服务端 bootstrap 确认的会话，
+  切回时必须重新拉 bootstrap 再合并，不能直接复用本地快照。否则服务端 ACK 与
+  run 落库之间的窗口会让“刚发起的那一轮”在切回时缺失，只能靠整页刷新恢复。
+  `canReuseCompletedSessionSnapshot` 的 `locallyMutated` 参数就是这道门禁；
+  bootstrap 成功合并后清除标记。
+
+## 刷新恢复语义（2026-12-10）
+
+刷新恢复和断线续跑是两本账，不能共用一个 `RUNNING` 门禁：
+
+- `cute.viewedSession.v1:<scope>` 只回答“用户正在看哪个会话”；
+- `cute.activeRun` 只回答“哪个 run 还需要续流”；
+- 恢复条件看首次导航是否为 renderer reload，而不是 run 是否仍在跑。
+
+规则：
+
+1. `performance.getEntriesByType("navigation")[0].type === "reload"` 时，
+   读取 viewed session，只要会话仍存在就恢复。
+2. `SUCCESS / FAILED / STOPPED / WAITING_INPUT` 都允许恢复；
+   不再只恢复 `RUNNING`。
+3. 冷启动（新标签页、新窗口、应用首次进入）不读取 viewed session，
+   直接进入新建任务，并清掉旧指针。
+4. 会话被删除、bootstrap 返回空详情或恢复失败时，清理 viewed session，
+   回到新建任务，不能停在一个只有壳的旧会话。
+5. 空草稿不写入 viewed session；只有用户显式选中会话或会话已有内容后才写。
+
+`resolveInitialSession` 的 `restoreReason` 是唯一入口：`reload` 允许恢复和
+首批列表外的详情补查，`cold_start` 一律返回空。
 
 ## 已知偏差
 
@@ -72,12 +100,22 @@ Todo 的写入与持久化不变量见 `docs/reference/session-todo-contract.md`
   - `Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/agent/AgentConversationHistoryController.java`
   - `Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/agent/vo/ConversationSessionBootstrapRespVO.java`
   - `ui/src/pages/Home/sessionBootstrap.ts`
+  - `ui/src/pages/Home/viewedSessionStorage.ts`
+  - `ui/src/utils/rendererNavigation.ts`
   - `ui/src/utils/hitlRestore.ts`
 - 保护测试：
   - `ui/src/pages/Home/sessionBootstrap.test.ts`
+  - `ui/src/pages/Home/viewedSessionStorage.test.ts`
+  - `ui/src/utils/rendererNavigation.test.ts`
   - `Cute-agent-app/src/test/java/org/wwz/ai/test/domain/ConversationHistoryControllerTest.java`
 - 修改检查清单：
   - 是否改变 bootstrap 聚合内容？
   - 是否改变 256KB 预算？
   - 是否漏恢复任一 HITL pending？
   - 是否影响前端补拉逻辑？
+
+## 变更记录
+
+- 2026-12-10：刷新恢复改为 renderer reload 语义；恢复范围扩展到
+  `SUCCESS / FAILED / STOPPED / WAITING_INPUT`；新增 viewed session 存储，
+  与 active run 指针解耦。

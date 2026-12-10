@@ -41,10 +41,11 @@ superseded_by:
 
 典型值包括：`tool_call_delta`、`tool_result`、`deep_search`、`result`、`stream_settle`、`ask_user_question`、`plan_approval`、`desktop_control`。
 
-业务类型仍可能位于 `resultMap.eventData.messageType`（历史帧），但新实时工具帧会同时把
-`toolCallId`、`toolName`、`streamToolKey`、`argumentsText` 等业务字段平铺到事件顶层。
-行投影统一由 `StreamPayloadResolver` 读取任意深度的旧信封；前端只消费
-`ConversationRow.payload`，不再自己猜 `resultMap` 深度。
+新实时帧不再产生 `resultMap` 信封：工具身份（`toolCallId`、`toolName`、`streamToolKey`、
+`argumentsText` 等）直接平铺在事件顶层；`deep_search` / `browser` 的阶段载荷放在显式
+`stage` 子对象里。旧的多层 `resultMap` 信封已彻底移除：`StreamPayloadResolver` 只读
+扁平 `eventData`、`stage` 与 `toolResult`，不再遍历 `resultMap` 链；前端只消费
+`ConversationRow.payload`，不猜信封深度。
 
 ### 2. 会话帧事件
 
@@ -62,6 +63,18 @@ superseded_by:
 会话行流固定为 `hello → snapshot → delta*`，空闲期发 `heartbeat`。增量操作包括
 `upsertRow`、`appendText`、`updateStatus`、`removeRow` 和 `updateState`；正文增量由
 `contentMode` 明确 `append` / `snapshot` 语义。不存在单独的 run timeline SSE。
+
+`notice` 是同一条流上的旁路通知帧，只承载“前端需要立即反应、但不能变成一行”的事件：
+
+| kind | 来源控制帧 | 前端动作 |
+|---|---|---|
+| `workspace.changed` | `workspace_file` | 重新读取 workspace tree，不拼接事件载荷 |
+| `background.wake` | `run_wake` | 建占位轮 / 订阅新 requestId |
+| `background.settled` | `background_task_settled` | 收敛父卡片、刷新会话 |
+| `background.wake_failed` | `run_wake_failed` | 移除占位轮并提示 |
+
+`notice.seq` 使用投影当前水位，**不推进**增量序号；增量契约仍是
+`delta.seq == 本地 seq + 1`。未知 kind 必须忽略，不能报错或断流。
 
 `run.completed`、`run.failed`、`run.stopped` 等状态进入会话控制帧与轮次头，
 终态仍以 Ledger 为准。
@@ -93,7 +106,7 @@ superseded_by:
 - `packageType = "workspace_file"`
 - `eventType = "workspace.file"`
 - 发布目标：根会话 `rootSessionId` 的会话级事件总线
-- `resultMap.eventData`：`messageType=file`、`fileInfo`、`workspaceOnly=true`、`rootSessionId`、`producerSessionId`、`parentToolUseId`、`subAgentId` 等身份字段
+- 帧载荷顶层：`messageType=file`、`fileInfo`、`workspaceOnly=true`、`rootSessionId`、`producerSessionId`、`parentToolUseId`、`subAgentId` 等身份字段（不再包 `resultMap.eventData`）
 
 它是“workspace 变了”的失效信号，不进入时间线、不带 `eventSeq`、不进入回放缓冲。
 前端收到后重新读取 `GET /api/agent/workspace/files/tree`；后台子 Agent、前台子 Agent

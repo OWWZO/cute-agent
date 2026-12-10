@@ -4,8 +4,8 @@ type: explanation
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-12-09
-verified_commit: 86e17304
+last_reviewed: 2026-12-10
+verified_commit: 6368f7ef
 scope: openui + genui + autofix + repair api
 source_zread:
 supersedes:
@@ -27,6 +27,9 @@ superseded_by:
 ## 模块边界
 
 - `ui/src/lib/openui/`：协议解析、组件、函数、map、资源。
+- `ui/src/lib/openui/library.ts`：智能界面默认库，转发 `library-official.ts`。
+- `ui/src/lib/openui/library-official.ts`：官方 GenUI 组件 + 官方没有的扩展组件。
+- `ui/src/lib/openui/library-legacy.ts`：2026-10 版自研库，只给历史消息兜底。
 - `ui/src/components/openui/`：OpenUI 渲染。
 - `ui/src/components/genui/`：GenUI 组件与动作总线。
 - `domain/.../runtime/openui/OpenUiAutofixService.java`：后端修复。
@@ -36,11 +39,52 @@ superseded_by:
 ## 主调用链
 
 1. 模型输出包含 OpenUI 程序的内容。
-2. 前端解析 segments 并决定混排渲染。
+2. 前端解析 segments 并决定混排渲染；`resolveOpenUiLibrary` 决定这段程序用官方库还是历史库。
 3. 如果 parser 判定不可渲染，前端收集诊断。
 4. 如果 intent fix 开启，走意图修复；否则可回退整段 Thesys 修复。
 5. 后端 `OpenUiAutofixService` 检查程序长度、上下文轮数和字符数上限。
 6. 后端返回修复结果或 SEARCH/REPLACE 块，前端执行并再次验收。
+
+## 组件库组成（2026-12-10 起）
+
+智能界面只有一套面向模型的组件契约，官方优先：
+
+| 来源 | 内容 | 说明 |
+| --- | --- | --- |
+| 官方 `@openuidev/react-ui/genui-lib` | 81 个组件（`Stack`、`Card`、`CardHeader`、`TextContent`、`Table`、`Form`、`Tag`、`BarChart` … `Modal`） | `library-official.ts` 直接导入，不 fork |
+| 官方库摘除 | `Slice` | 旧版饼图占位组件（`component: () => null`），与管道 `@Slice` 函数重名，且新 `PieChart` 已改为 `labels[] + values[]` |
+| 扩展组件 | `Chart`、`HeatmapChart`、`FunnelChart`、`CalendarHeatmap`、`MiniBarChart`、`MiniLineChart`、`MiniAreaChart`、`MapView`/`MapMarker`、Svg 10 个、`HtmlView`、`YouTube`、`Flashcard`、`Celebration`、`SearchImage`、`Math`、`Popover`、`Timer`、`Pressable`、`SegmentedControl`、`Grid` | 官方没有等价能力，或官方只有 React 组件、没有注册进 GenUI |
+
+说明：
+
+- 官方 `genui-lib` 只注册 9 个图表（`BarChart`/`LineChart`/`AreaChart`/`RadarChart`/`HorizontalBarChart`/`PieChart`/`RadialChart`/`SingleStackedBarChart`/`ScatterChart`）。热力图、漏斗、日历热力图和三种迷你图只有 React 组件，扩展组按官方 props 写了薄包装；`SegmentedBar` 与官方 `SingleStackedBarChart` 是同一个组件，不重复注册。
+- `Chart(type, data, x?, series?)` 保留数值容错（`"1,234"`、`"45%"`、`"12.4万"`、全角数字）、series 纠偏和中文键兜底，内部渲染交给官方图表组件。
+- 逐组件签名与说明见 `docs/reference/openui-component-catalog.md`，由 `spec.json` 生成。
+
+### 历史消息兜底
+
+历史回答里存的是旧 DSL（`Card(variant, gap)`、`Chart("bar", ...)`），与官方同名组件入参不兼容。渲染时：
+
+1. 先用官方 `spec.json` 判定；能渲染就用官方库。
+2. 官方判定失败、旧 `spec-legacy.json` 能渲染时，用 `library-legacy.ts` 渲染。
+3. 两套都不行时，按官方诊断进入原有修复链路。
+
+`diagnoseProgram` 默认按“实际会用的那套库”给诊断，所以报错里的组件名与渲染一致，意图修复不会照另一套库去改。`isRenderableProgram` 两套任一可渲染即为真，避免历史程序被当成错误送去付费修复。
+
+### 样式层顺序（升级 0.20.3 时踩过的坑）
+
+官方组件样式全部在 `@layer openui` 里，而 CSS 层顺序由「首次声明」决定：
+
+1. `@openuidev/react-ui/layered/styles/index.css` 必须在 `global.css`（Tailwind）**之后**导入。
+   排到前面时 `openui` 层会先声明，Preflight 的 `button { padding: 0; background: transparent }`
+   会盖掉所有官方组件样式 —— 表现为卡片没有底色、按钮退化成纯文字。当前在 `ui/src/main.tsx`
+   里排在 `global.css`、`global-legacy.css` 之后导入。
+2. 自研组件（`.iui-*`）的 CSS 不分层，天然优先于任何 `@layer`，不受这条影响。
+3. Preflight 会清空 `ol/ul` 的 marker，OpenUI 正文里的 `"1. xxx"` 会只剩文字；
+   `.openui-markdown-renderer` 内的 `decimal/disc` 由 `components.css` 恢复。
+4. 官方 `Card` 默认 variant 是**无底色、无内边距**的布局容器；需要可见卡片时用 `variant="sunk"`。
+   常驻提示词已要求模型「要卡片观感就写 `Card(..., "sunk")`」，并禁止在 `InlineHeader` /
+   `CardHeader` 标题里写 `"1. "`（行内 markdown 会把序号吃掉，编号改用 `TextContent` 或 `Steps`）。
 
 ### 单一正文入口
 
@@ -73,6 +117,7 @@ OpenUI 永远等不到挂载时机，表现为“以前能流式、现在不流�
 - intent fix 默认关闭，不能假设所有部署都启用。
 - 流式阶段按 Renderer 渐进解析；错误或未验收的最终 OpenUI 程序不能覆盖安全帧。
 - 正文渲染器不按 `phase` 分叉；`warning` 级诊断不阻止渲染。
+- `@openuidev/react-ui` 的 CSS 必须晚于 `global.css` 导入，保证 `openui` 层排在 Tailwind 之后。
 
 ## 已知偏差
 
@@ -87,15 +132,21 @@ OpenUI 永远等不到挂载时机，表现为“以前能流式、现在不流�
 
 ## 证据基线
 
-- 代码基线：`86e17304`
-- 核对日期：2026-11-29
+- 代码基线：`6368f7ef`
+- 核对日期：2026-12-10
 - 主要代码入口：
   - `ui/src/lib/openui/segments.ts`
+  - `ui/src/lib/openui/library-official.ts`
+  - `ui/src/lib/openui/library-legacy.ts`
+  - `ui/src/lib/openui/components/charts-extra.tsx`
   - `ui/src/components/openui/OpenUiMarkdown.tsx`
+  - `ui/src/components/openui/openUiValidation.ts`
   - `ui/src/components/openui/openUiDisplay.ts`
   - `ui/src/components/genui/genUiActionBus.ts`
   - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/openui/OpenUiAutofixService.java`
 - 保护测试：
+  - `ui/src/lib/openui/prompt-options.test.ts`（示例必须能被官方 spec 解析）
+  - `ui/src/components/openui/openUiValidation.test.ts`（双库判定 + 诊断一致）
   - `ui/src/services/openUiRepair.test.ts`
   - `ui/src/components/genui/genUiActionBus.test.ts`
   - `ui/src/lib/markdownBlocks.test.ts`

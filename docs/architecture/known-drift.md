@@ -14,8 +14,8 @@ superseded_by:
 
 # 已知文档漂移
 
-> 2026-12-09 复核：工具/思考事件的 resultMap 条目已改为准确描述——新帧扁平化、
-> 旧信封只读兼容，不再声称“后续删除”。当前工作区改动未提交，因此
+> 2026-12-10 复核：工具/思考事件的 resultMap 条目已改为准确描述——新帧扁平化、
+> 旧信封读写兼容已全部移除，不再保留旧账本适配。当前工作区改动未提交，因此
 > `verified_commit` 留空，以“证据基线”中的日期和代码入口为准。
 
 > 第 36 轮补充：`docs/architecture/02-runtime-request-path.json` 与对应 HTML 图仍写着旧策略 bean `reactAgentExecuteStrategy`；当前代码只有 `agentExecuteStrategy`，链路差异由 `AgentExecuteStrategy` 内部按 `agentType` 选择。冻结图不作为当前调用链事实源。
@@ -62,7 +62,7 @@ superseded_by:
 | 旧“智能问数”独立整页 | 已下线，`dataChatList` / `DataDialogue` 已删除 | 旧页与主对话原子工具会形成两套事实源 | 新建问数统一走主对话 `list_data_sources` / `recall_schema` / `get_model_schema` / `run_sql`；历史 dataAgent 会话也由 canonical 行渲染，没有账本行时显示空态 |
 | 旧文档把 `get_data` 当当前取数工具 | 已过期 | 按旧工作流会找不到工具卡，也不知道召回与表结构要先查 | `get_data` 已下线；SQL 由 Agent 手写，`run_sql` 只负责校验、执行与落盘 |
 | 旧文档把 `run_sql` 的 CSV 当自动打开的文件 tab | 已过期 | 会绕过问数阶段条与图表 | `run_sql` 固定打开 `data-query` 任务 tab；CSV 只作为面板内下载入口 |
-| 工具/思考事件的旧多层 `resultMap` 信封 | 新帧已扁平化，旧信封只读兼容 | 新工具帧直接携带扁平身份；`deep_search / browser / session_tasks`、HITL 与 Home 旧派生层仍可能读历史信封 | 读取统一走 `StreamPayloadResolver`；新代码不得再新增 `resultMap` 深度猜测，退役进度见 `2026-12-09-conversation-architecture-status.md` |
+| 工具/思考事件的旧多层 `resultMap` 信封 | 已彻底移除（2026-12-10）：生产端 0 写入，读取端也不再遍历 `resultMap` 链 | 旧持久化帧不再兼容；专用卡新帧改用显式 `stage` | 读取统一走 `StreamPayloadResolver` 的扁平 `eventData` / `stage` / `toolResult`；新代码不得再新增 `resultMap` 深度猜测；退役记录见 `2026-12-09-resultmap-retirement-typed-stream-event-plan.md` |
 
 ## 处理规则
 

@@ -62,7 +62,7 @@ superseded_by:
 `sessionTaskModel.ts` 从 `session_tasks` 工具事件里提取最新快照：
 
 - `asSessionTasks()` 把原始 task 数组规范化为 `id`、`subject`、`description`、`status`、`activeForm`、`blockedBy`。
-- `asSessionTaskSnapshot()` 兼容 `resultMap.resultMap`、`resultMap`、根对象三层结构，并计算 `total`、`completed`、`inProgress`。
+- `asSessionTaskSnapshot()` 只读 `resultMap` 与根对象两层结构，并计算 `total`、`completed`、`inProgress`；不再下钻嵌套 `resultMap`。
 - `findLatestSessionTasks()` 从聊天 tasks 或独立 taskList 里找最后一个 `session_tasks` 事件。
 - `resolveSessionTaskSnapshot()` 规定 live 事件优先于刷新恢复快照。即使 live 是空列表，也优先；否则用户显式清空 Todo 后，旧持久化快照会复活。
 

@@ -22,7 +22,7 @@ Todo 的整表替换、持久化回滚和物理删除边界见 `docs/reference/s
 
 ## 当前系统怎么做
 
-`PlanModeToolPolicy` 定义白名单、副作用工具和执行期门禁。`PlanArtifactStore` 只允许写 `.cute/plan.md`。`PlanModePromptInjector` 每 5 步提醒一次，其中每 5 次用完整指引。
+`PlanModeToolPolicy` 定义白名单、副作用工具和执行期门禁。`PlanArtifactStore` 只允许写 `.cute/plan.md`。`PlanModePromptInjector` 每 10 步提醒一次，其中每 5 次用完整指引。
 
 审批后，`PlanApprovalResumeApplicationService` 先 claim resume，再构造空 query 的 continuation request，并把审批结果补成 tool observation，让模型继续执行计划。
 

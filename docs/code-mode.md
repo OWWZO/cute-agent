@@ -125,6 +125,8 @@ cute:
 - 能力只经 `ProxyObject` / `ProxyExecutable` 暴露，不把 Java 对象放进 JS。
 - browser 复用 `BrowserTool`：用户身份、Relay 在线检查、OpenCLI 参数重写、
   Secret 注入、敏感参数脱敏、超时、输出上限一致。
+- bsk 命令面下，一次 Code Mode 执行复用一个 `bsk serve` 常驻进程：命令仍是
+  CLI 白名单命令，不执行任意脚本；会话失效自动回退到单命令执行。
 - host 与 `host_cli` 共用 `HostCliPolicy`：白名单、argv、**无 shell**、社交 CLI 只读。
 - workspace 只允许会话 workspace 内路径，拒绝 `../` 与宿主绝对路径，
   解析后复查 realPath 防符号链接逃逸；写入走临时文件 + 原子替换。

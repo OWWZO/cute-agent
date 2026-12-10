@@ -65,6 +65,9 @@ superseded_by:
 | 审计默认关闭 | 审计文件不是业务数据真相源 |
 | 抽取是被动读取 | 不点击、不滚动、不翻页 |
 | 录制是显式 opt-in | 视频状态和主仓任务状态要分开 |
+| CLI 缓存按 userId 隔离 | `OPENCLI_CACHE_DIR` 与 `NODE_COMPILE_CACHE` 同源，不跨用户共享 |
+| CLI 入口使用单文件 bundle | 主仓 `bsk-prefix-args` 指向 `dist/src/bsk-cli.bundle.mjs`，构建时由 `npm run build:bsk-cli-bundle` 生成 |
+| Code Mode 复用 bsk serve | 一次 Code Mode 执行复用一个常驻进程，作用域结束即关闭；失效自动回退单命令 |
 
 ## 证据基线
 
@@ -90,4 +93,12 @@ superseded_by:
 
 ## 变更记录
 
+- 2026-12-10：主仓浏览器工具注入 `NODE_COMPILE_CACHE`（与 `OPENCLI_CACHE_DIR` 同源、按 userId 隔离），
+  复用 Node 模块编译缓存，降低每次 CLI 冷启动的模块解析开销；命令契约与安全边界不变。
+- 2026-12-10：`bsk-cli` 增加 esbuild 单文件打包（`npm run build:bsk-cli-bundle`），主仓 CLI 入口改为
+  `dist/src/bsk-cli.bundle.mjs`。冷启动由约 826ms 降到约 272ms，叠加编译缓存约 228ms；命令契约不变。
+  `application-dev.yml` 未纳入版本控制，部署时需把 `bsk-prefix-args` 指向该 bundle。
+- 2026-12-10：Code Mode 的 `browser` capability 在 bsk 命令面下复用一条 `bsk serve` 常驻进程
+  （一次执行一个进程），单条命令的启动开销从约 190ms 降到约 2ms；会话失效自动回退单命令执行，
+  Agent 脚本与命令契约不变。
 - 2026-11-29：第 38 轮审计补充 Cute-BrowserStack 子模块能力面与主仓边界。

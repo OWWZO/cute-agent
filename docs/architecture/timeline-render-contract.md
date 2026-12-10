@@ -235,6 +235,28 @@ run_sql                执行查询 + 落盘 CSV
   给索引一个发现窗口；不能立即进入 `completed_empty`。
 - 同一 childSessionId 的旧投影不得与新 run 同时向观察者回放。
 
+### 5.0 progress 不是派发事实
+
+对齐 ZCode v4 的 `subagent.lifecycle`：只有 `spawned / stopped` 能创建 subagent 行，
+progress 属于运行态，不是一条新的派发事实。
+
+- `subagent_progress` 只允许补丁已有派发行的
+  `subAgentPhase / subAgentElapsedMs / subAgentLiveText / subAgentProgressLines`；
+  不得创建新 row，也不得创建新 turn。
+- 找不到派发行时直接丢弃。子会话自己的心跳即使带 `parentToolUseId`，
+  它指向的派发行也在外层会话、不在当前投影里，因此不会在子会话时间线里
+  长出一张“孙 Agent”卡。
+- 只有 `subagent_start` / `subagent_end` 可以创建 `SUBAGENT` 行；该行必须至少有
+  `toolCallId` 或 `childSessionId`，否则 `ConversationRowMapper` 直接丢弃。
+- `removeDispatchToolRow` 只能删除“已带身份摘要行”对应的工具行；无身份摘要行
+  不得反过来删掉唯一可下钻的 Agent 工具卡。
+- 前端同一规则：progress-only 的 Agent-like 形状不得进入子 Agent 名册，
+  也不得渲染成可点击卡片；无身份 `SUBAGENT` 行在 `ConversationRowView` 不渲染。
+- ZCode 的 `SubagentRowView` 对未配对的 bare subagent 行只显示普通摘要；
+  本仓库选择更严格的规则：无 `toolCallId` / `childSessionId` 的 `SUBAGENT` 行
+  整行不渲染（后端 `ConversationRowMapper` 丢弃、前端 `ConversationRowView` 兜底），
+  避免出现一张点不开的卡片。
+
 ### 5.1 会话级读取边界
 
 - 子会话事件可能同时带父会话的 `parentToolUseId`；读取子会话时必须剥离外部父链，
@@ -272,7 +294,7 @@ run_sql                执行查询 + 落盘 CSV
   `completed / failed / suspended`，后续迟到的 `subagent_start`、
   `subagent_progress` 或仍写 `running` 的 `tool_result` 只能补充元数据，
   不能把相位改回 `working`。
-- `resolveSubAgentDisplay` 同时读取 `resultMap`、嵌套 `resultMap` 与 task 顶层的
+- `resolveSubAgentDisplay` 同时读取 `resultMap` 与 task 顶层的
   `subAgentPhase / phase / status`；终态优先级高于 observation 里的 `running`。
 - `resolveTaskToolStatus` 对子 Agent 先做终态判定，再做普通工具判定；已完成
   子 Agent 不再返回 `running`，因此卡片不会重新扫光，右侧计时也不会重新走。
@@ -488,6 +510,9 @@ rows/stream ──hello/snapshot/delta──▶ sessionConnection（per-session 
   重新取完整快照，避免代理层吞掉上游断连后留下半开连接。
 - 身份文案只保留三种：运行中且尚无 `childSessionId` → “正在建立子会话…”；
   终态且账本没有身份 → “历史轨迹不可用”；连接失败 → 明确的读取失败提示。
+- 派发卡根节点提供稳定测试属性：`data-testid="agent-dispatch-card"`、
+  `data-agent-tool-call-id`、`data-agent-child-session-id`（身份存在时）。
+  E2E 按身份属性定位嵌套 Agent，不再用“Agent / 子智能体”等可见文字猜 DOM。
 
 已接入入口：`Dialogue/AgentDetailPanel.tsx`（右侧子 Agent 面板、嵌套 tab）、
 `Dialogue/SessionTimelinePreview.tsx`（左侧会话树 / 右侧会话轨迹）、
@@ -608,10 +633,10 @@ rows/stream ──hello/snapshot/delta──▶ sessionConnection（per-session 
 
 ### 7.12 工具卡身份与字段（2026-12-08）
 
-- 工具事件的 `toolCallId / toolName / toolParam / toolResult` 可能落在
-  `eventData`、任意一层 `resultMap` 或 `resultMap.toolResult` 里。唯一读取入口是
-  `StreamPayloadResolver`：它收集整条信封链并给出深度优先的扁平视图，
-  `TimelineItemProjection` 与 `ConversationRowMapper` 共用它，不再各写一套猜深度逻辑。
+- 工具事件的 `toolCallId / toolName / toolParam / toolResult` 落在
+  `eventData` 顶层或 `eventData.toolResult` 里。唯一读取入口是
+  `StreamPayloadResolver`：它只合并这两个扁平来源，不再遍历 `resultMap` 链；
+  `TimelineItemProjection` 与 `ConversationRowMapper` 共用它。
 - `TimelineItemProjection.normalizeUiEvent` 只把身份、状态、delta 写到事件顶层，
   **不再创建或回写 `resultMap`**；回放侧 `TimelineFactAssembler` 的工具/产物补全
   与 `RunFinalEventAssembler.eventData` 终答事件同样只写扁平字段。
@@ -627,13 +652,15 @@ rows/stream ──hello/snapshot/delta──▶ sessionConnection（per-session 
   有 `toolCallId` 时行身份固定为 `tool:<toolCallId>`；首帧没有 id 时用
   `tool:<streamToolKey>` 临时行。后续帧带 id 时由 `SessionProjection` 吸收临时行，
   整轮只保留一张卡。
-- 新实时工具帧在打印器边界同时输出扁平 `toolCallId / toolName / streamToolKey`
-  字段；旧 `payload.resultMap` 只作为历史帧的读取兼容，不再进入新行 wire。
+- 2026-12-10 起，打印器、handler 和回放投影器都不再写 `resultMap`：
+  `AgentSessionPrinter`、`BaseAgentStreamEventHandler`、`ReplayProjector.toFrame`、
+  `AbstractToolInvocationProjector` 与 `WorkspaceFileUiEventAdapter` 全部输出扁平字段。
+  读取侧也已删除 `resultMap` 链遍历；旧持久化帧不再兼容，不进入新行 wire。
 - `tool_result` 行一律落 `COMPLETED`（失败/取消除外）；帧级 `status=running`
   只代表整轮 run 还在跑，不能让已完成的工具卡继续扫光。
 - 工具行必须同时带 `payload.messageType` 与 `payload.stage`：前者是卡片
-  类型（`deep_search` / `browser` / `tool_result`），后者是 `resultMap` 信封链
-  摊平后的阶段事实；不能只把它们塞进 `output`，否则专用卡会退化成通用工具卡。
+  类型（`deep_search` / `browser` / `tool_result`），后者是事件 `stage`
+  子对象里的阶段事实；不能只把它们塞进 `output`，否则专用卡会退化成通用工具卡。
 - `deep_search` 行按 `stage.messageType` 还原 `extend / search /
   chapter_summary / report` 阶段，并复用 `DeepSearchPreviewItem`；不能把
   “阶段”当成“卡片类型”再走通用分发。
@@ -691,3 +718,26 @@ rows/stream ──hello/snapshot/delta──▶ sessionConnection（per-session 
 | `run:*:final` 目录行自描述：`itemId/kind/phase/status/sourceType` 足以识别终答，正文优先助手文本、回落 run 终态摘要；仍为空则显式不可渲染 | `ConversationRowMapper#mapRunFinalRow`、`TimelineItemProjection#fromDirectory` | 目录行依赖 `eventData.messageType` 才有身份 |
 | `STOPPED` 终态必须写规范摘要；账本摘要为空时结算/回放/投影统一补 `ExecutionLedgerConstants.STOPPED_USER_FACING_SUMMARY` | `DefaultRunCanceller`、`DefaultRunSettlementService`、`RunFinalEventAssembler`、`ReplayProjector` | 目录行与 `result` 事件各写半条，停止后没有可读终答 |
 | 前端在停止请求被后端接受后先清本轮 `loading`、置 `metrics.status=STOPPED`，再由账本回放校正 | `useConversationStream#applyStopAcceptedToChatList` | 回放失败时停止按钮永久留在界面上 |
+
+### 7.16 两阶段懒加载（2026-12-10）
+
+第一层按轮分页保持原样：首屏只取最近 `12` 个 run，向上翻页走
+`/rows/older`，按 rowId 合并。第二层是轮内轨迹按需加载：
+
+| 层 | 首屏 | 展开后 |
+|---|---|---|
+| 轮次 | 最近 12 个 run | 点“加载更早记录”按页补齐 |
+| 轮内轨迹 | 轮头 + 用户输入 + 最终答复 + 产物 | 点该轮的“已工作 X”展开，按轮补完整行 |
+
+规则：
+
+- `/rows`、`/rows/older`、`/rows/stream` 的 `detail=summary` 只影响**已完成**轮次；
+  运行中 / `WAITING_INPUT` 轮次始终返回 full，避免流式正文或 HITL 卡片缺失。
+- 轮头 payload 固定带 `toolCount / stepCount / hasTrajectory`；
+  `hasTrajectory=true` 且行里没有 `toolCall/reasoning` 时，前端才认为轨迹未加载。
+- 按轮补齐走 `sessions/{sessionId}/turns/{turnId}/rows`；
+  最近窗口找不到时服务端按 run 顺序有界扫描，包含 resume 续跑段。
+- 补回的行只做 rowId upsert（`mergeRows`），**不改变** `seq / logEpoch / state`；
+  它只补行，不是快照，禁止整体替换。
+- 展开入口复用现有 `ReplayDisclosure`（“已工作 X” + 箭头），不新增一套视觉语言。
+- `VITE_TURN_SUMMARY_FIRST=0` 可退回整轮全量；默认开启。

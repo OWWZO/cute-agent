@@ -297,6 +297,9 @@
 - [`plans/active/2026-12-09-zcode-aligned-conversation-architecture-refactor-plan.md`](plans/active/2026-12-09-zcode-aligned-conversation-architecture-refactor-plan.md)：对齐 ZCode 的会话数据层重构计划
 - [`plans/active/2026-12-09-conversation-architecture-status.md`](plans/active/2026-12-09-conversation-architecture-status.md)：会话数据层重构现状（032 Spec + ZCode 计划）
 - [`plans/active/2026-12-09-resultmap-retirement-typed-stream-event-plan.md`](plans/active/2026-12-09-resultmap-retirement-typed-stream-event-plan.md)：ResultMap 退役与 ZCode 式类型化流事件重构计划
+- [`plans/active/2026-12-10-session-restore-control-authority-and-subagent-entry-plan.md`](plans/active/2026-12-10-session-restore-control-authority-and-subagent-entry-plan.md)：会话刷新恢复、控制态单一事实源与子 Agent 入口收敛计划
+- [`plans/active/2026-12-10-llm-retry-and-tool-warning-repair-plan.md`](plans/active/2026-12-10-llm-retry-and-tool-warning-repair-plan.md)：LLM 502 重试与工具告警根因修复计划
+- [`plans/active/2026-12-10-session-stream-connection-budget-root-fix-plan.md`](plans/active/2026-12-10-session-stream-connection-budget-root-fix-plan.md)：会话实时链路连接预算、单一传输与懒加载根治计划
 - [`plans/archive/`](plans/archive/)
 - [`plans/archive/2026-12/2026-12-07-get-data-streaming-workspace-integration-plan.md`](plans/archive/2026-12/2026-12-07-get-data-streaming-workspace-integration-plan.md)：get_data 流式展示与主对话工作区集成计划（已完成）
 - [`plans/MIGRATION-MAP.md`](plans/MIGRATION-MAP.md)
