@@ -2,20 +2,29 @@ package org.wwz.ai.trigger.http.agent;
 
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.util.StringUtils;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.wwz.ai.application.agent.file.WorkspaceArchiveApplicationService;
+import org.wwz.ai.application.agent.file.WorkspaceFileApplicationService;
 import org.wwz.ai.application.agent.authorization.SessionOwnershipDeniedException;
+import org.wwz.ai.api.response.Response;
+import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceFileAccessDeniedException;
+import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceFileMissingException;
 import org.wwz.ai.types.agent.user.UserRequestContext;
+import org.wwz.ai.types.enums.ResponseCode;
 
 import jakarta.servlet.http.HttpServletResponse;
 
 import jakarta.annotation.Resource;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 
 /**
  * 会话工作区下载：整包 zip，路径与真实工作区一致。
@@ -27,6 +36,100 @@ public class AgentWorkspaceController {
 
     @Resource
     private WorkspaceArchiveApplicationService workspaceArchiveApplicationService;
+
+    @Resource
+    private WorkspaceFileApplicationService workspaceFileApplicationService;
+
+    @GetMapping("/files/tree")
+    public Response<WorkspaceFileTreeRespVO> tree(
+            @RequestParam("sessionId") String sessionId,
+            @RequestParam(name = "path", required = false) String path,
+            @RequestParam(name = "limit", required = false) Integer limit,
+            @RequestParam(name = "maxDepth", required = false) Integer maxDepth) {
+        try {
+            WorkspaceFileApplicationService.WorkspaceFileTree tree =
+                    workspaceFileApplicationService.listTree(
+                            UserRequestContext.requireUserId(), sessionId, path, limit, maxDepth);
+            return Response.<WorkspaceFileTreeRespVO>builder()
+                    .code(ResponseCode.SUCCESS.getCode())
+                    .info(ResponseCode.SUCCESS.getInfo())
+                    .data(WorkspaceFileTreeRespVO.builder()
+                            .files(tree.getFiles().stream().map(this::toFileRespVO).toList())
+                            .truncated(tree.isTruncated())
+                            .total(tree.getTotal())
+                            .build())
+                    .build();
+        } catch (WorkspaceFileMissingException e) {
+            return Response.<WorkspaceFileTreeRespVO>builder()
+                    .code(ResponseCode.UN_ERROR.getCode())
+                    .info("文件或目录不存在")
+                    .build();
+        } catch (Exception e) {
+            log.warn("workspace tree failed sessionId={}: {}", sessionId, e.getMessage());
+            return Response.<WorkspaceFileTreeRespVO>builder()
+                    .code(ResponseCode.UN_ERROR.getCode())
+                    .info(e.getMessage())
+                    .build();
+        }
+    }
+
+    @GetMapping("/files/stat")
+    public Response<WorkspaceFileRespVO> stat(
+            @RequestParam("sessionId") String sessionId,
+            @RequestParam("path") String path) {
+        try {
+            return Response.<WorkspaceFileRespVO>builder()
+                    .code(ResponseCode.SUCCESS.getCode())
+                    .info(ResponseCode.SUCCESS.getInfo())
+                    .data(toFileRespVO(workspaceFileApplicationService.stat(
+                            UserRequestContext.requireUserId(), sessionId, path)))
+                    .build();
+        } catch (WorkspaceFileMissingException e) {
+            return Response.<WorkspaceFileRespVO>builder()
+                    .code(ResponseCode.UN_ERROR.getCode())
+                    .info("文件不存在")
+                    .build();
+        } catch (Exception e) {
+            log.warn("workspace stat failed sessionId={} path={}: {}", sessionId, path, e.getMessage());
+            return Response.<WorkspaceFileRespVO>builder()
+                    .code(ResponseCode.UN_ERROR.getCode())
+                    .info(e.getMessage())
+                    .build();
+        }
+    }
+
+    /**
+     * 文件真实内容。浏览器 iframe / img 不能带 Authorization 头，因此该端点
+     * 不校验登录态或 token：拿到含 sessionId + 相对路径的 URL 即可读取。
+     * 路径仍受 workspace 根约束，不能穿越到根外。
+     */
+    @GetMapping("/{sessionId}/content")
+    public ResponseEntity<org.springframework.core.io.Resource> content(
+            @PathVariable("sessionId") String sessionId,
+            @RequestParam("path") String path,
+            @RequestParam(name = "download", required = false) Boolean download) {
+        try {
+            WorkspaceFileApplicationService.WorkspaceFileContent content =
+                    workspaceFileApplicationService.openContent(sessionId, path);
+            String encoded = URLEncoder.encode(content.fileName(), StandardCharsets.UTF_8)
+                    .replace("+", "%20");
+            String disposition = (Boolean.TRUE.equals(download) ? "attachment" : "inline")
+                    + "; filename*=UTF-8''" + encoded;
+            return ResponseEntity.ok()
+                    .header(HttpHeaders.CONTENT_DISPOSITION, disposition)
+                    .header(HttpHeaders.CACHE_CONTROL, "private, max-age=60")
+                    .contentLength(content.size())
+                    .contentType(parseMediaType(content.contentType()))
+                    .body(content.resource());
+        } catch (WorkspaceFileAccessDeniedException e) {
+            return ResponseEntity.status(403).build();
+        } catch (WorkspaceFileMissingException e) {
+            return ResponseEntity.notFound().build();
+        } catch (Exception e) {
+            log.warn("workspace content failed sessionId={} path={}: {}", sessionId, path, e.getMessage());
+            return ResponseEntity.internalServerError().build();
+        }
+    }
 
     @GetMapping("/{sessionId}/archive")
     public void downloadArchive(@PathVariable("sessionId") String sessionId,
@@ -61,5 +164,47 @@ public class AgentWorkspaceController {
                 response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
             }
         }
+    }
+
+    private WorkspaceFileRespVO toFileRespVO(WorkspaceFileApplicationService.WorkspaceFileEntry entry) {
+        return WorkspaceFileRespVO.builder()
+                .relativePath(entry.getRelativePath())
+                .name(entry.getName())
+                .directory(entry.isDirectory())
+                .size(entry.getSize())
+                .modifiedAt(entry.getModifiedAt())
+                .contentType(entry.getContentType())
+                .previewUrl(entry.getPreviewUrl())
+                .downloadUrl(entry.getDownloadUrl())
+                .build();
+    }
+
+    private static MediaType parseMediaType(String contentType) {
+        try {
+            return MediaType.parseMediaType(contentType);
+        } catch (Exception e) {
+            return MediaType.APPLICATION_OCTET_STREAM;
+        }
+    }
+
+    @lombok.Data
+    @lombok.Builder
+    public static class WorkspaceFileRespVO {
+        private String relativePath;
+        private String name;
+        private boolean directory;
+        private long size;
+        private long modifiedAt;
+        private String contentType;
+        private String previewUrl;
+        private String downloadUrl;
+    }
+
+    @lombok.Data
+    @lombok.Builder
+    public static class WorkspaceFileTreeRespVO {
+        private List<WorkspaceFileRespVO> files;
+        private boolean truncated;
+        private int total;
     }
 }

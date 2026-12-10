@@ -4,12 +4,26 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useSessionWorkspaceFiles } from "./useSessionWorkspaceFiles";
 
-const getSessionFiles = vi.hoisted(() => vi.fn());
+const listWorkspaceFiles = vi.hoisted(() => vi.fn());
 
-vi.mock("@/services/agentConversation", () => ({
-  conversationHistoryApi: {
-    getSessionFiles,
+vi.mock("@/services/agentWorkspace", () => ({
+  agentWorkspaceApi: {
+    listFiles: listWorkspaceFiles,
   },
+  toChatWorkspaceFile: (entry: {
+    relativePath: string;
+    name: string;
+    size: number;
+    previewUrl?: string;
+  }) => ({
+    name: entry.name,
+    type: entry.name.split(".").pop() || "",
+    size: entry.size,
+    url: entry.previewUrl || "",
+    previewUrl: entry.previewUrl || "",
+    resourceKey: entry.relativePath,
+    relativePath: entry.relativePath,
+  }),
 }));
 
 class FakeText {
@@ -201,27 +215,35 @@ function renderHook<T>(useHook: () => T) {
   };
 }
 
-const reportArtifact = {
-  displayName: "report.md",
+const reportFile = {
+  name: "report.md",
   relativePath: "report.md",
   previewUrl: "https://example.com/report.md",
   downloadUrl: "https://example.com/report.md",
-  artifactType: "md",
-  fileSize: 12,
+  size: 12,
+  directory: false,
+  modifiedAt: 1,
 };
 
-const liveFile: CHAT.TFile = {
+const liveFile = {
   name: "live.md",
-  url: "https://example.com/live.md",
-  type: "md",
+  relativePath: "live.md",
+  previewUrl: "https://example.com/live.md",
+  downloadUrl: "https://example.com/live.md",
   size: 8,
+  directory: false,
+  modifiedAt: 2,
 };
 
 describe("useSessionWorkspaceFiles", () => {
   beforeEach(() => {
     installDom();
     vi.clearAllMocks();
-    getSessionFiles.mockResolvedValue([reportArtifact]);
+    listWorkspaceFiles.mockResolvedValue({
+      files: [reportFile],
+      truncated: false,
+      total: 1,
+    });
   });
 
   it("只暴露当前会话的可见文件，并在无内容时跳过 ensure", async () => {
@@ -252,12 +274,12 @@ describe("useSessionWorkspaceFiles", () => {
         root.result.current.ensureCurrentSessionWorkspaceFiles()
       ).resolves.toEqual([]);
     });
-    expect(getSessionFiles).toHaveBeenCalledTimes(1);
+    expect(listWorkspaceFiles).toHaveBeenCalledTimes(1);
 
     await root.unmount();
   });
 
-  it("实时事件先合并到当前会话，再触发 250ms 强制对账", async () => {
+  it("实时事件只触发重新读取 workspace 树，不直接拼事件载荷", async () => {
     const root = renderHook(() =>
       useSessionWorkspaceFiles({
         currentSessionId: "session-a",
@@ -269,21 +291,28 @@ describe("useSessionWorkspaceFiles", () => {
     await act(async () => {
       await root.result.current.loadSessionWorkspaceFiles("session-a");
     });
+    listWorkspaceFiles.mockResolvedValueOnce({
+      files: [reportFile, liveFile],
+      truncated: false,
+      total: 2,
+    });
     await act(async () => {
-      root.result.current.applyLiveWorkspaceFiles("session-a", [liveFile]);
+      root.result.current.applyLiveWorkspaceFiles("session-a", [
+        liveFile as unknown as CHAT.TFile,
+      ]);
     });
 
     expect(
       root.result.current.visibleSessionWorkspaceFiles
         .map((file) => file.name)
         .sort()
-    ).toEqual(["live.md", "report.md"]);
+    ).toEqual(["report.md"]);
 
     await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 300));
+      await new Promise((resolve) => setTimeout(resolve, 180));
     });
 
-    expect(getSessionFiles).toHaveBeenCalledTimes(2);
+    expect(listWorkspaceFiles).toHaveBeenCalledTimes(2);
     expect(
       root.result.current.visibleSessionWorkspaceFiles
         .map((file) => file.name)

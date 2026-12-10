@@ -81,6 +81,16 @@ public class WorkspaceService {
         return resolveAndEnsureRoot(resolveRootSessionId(sessionId));
     }
 
+    /**
+     * 只读解析：不创建目录。
+     *
+     * <p>公开的文件内容 URL 没有登录态，不能因为一个不存在的 sessionId 就在磁盘上
+     * 建出空目录；读取侧必须只读。</p>
+     */
+    public Path resolveSessionWorkspaceRootReadOnly(String sessionId) {
+        return resolveRoot(resolveRootSessionId(sessionId));
+    }
+
     private String resolveRootSessionId(String sessionId) {
         if (StringUtils.isBlank(sessionId) || executionLedgerReadRepository == null) {
             return sessionId;

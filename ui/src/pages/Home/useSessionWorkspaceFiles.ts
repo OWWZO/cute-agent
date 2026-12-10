@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { conversationHistoryApi } from "@/services/agentConversation";
-import { mergeWorkspaceFiles } from "@/utils/chat/workspaceFileEvents";
-import { normalizeSessionArtifactFiles } from "@/utils/taskArtifacts";
+import {
+  agentWorkspaceApi,
+  toChatWorkspaceFile,
+} from "@/services/agentWorkspace";
 import { loadCachedSessionFiles } from "./sessionWorkspaceFiles";
 
 export function useSessionWorkspaceFiles(params: {
@@ -15,13 +16,16 @@ export function useSessionWorkspaceFiles(params: {
   const sessionWorkspaceFilesCacheRef = useRef<Map<string, CHAT.TFile[]>>(
     new Map()
   );
-  /** 文件事件只做即时合并；随后按根会话树对账一次权威清单。 */
+  /** 文件事件只是“workspace 变了”的失效信号；合并短时间内的多次事件。 */
   const sessionWorkspaceFilesSyncTimersRef = useRef<Map<string, number>>(
     new Map()
   );
   const sessionWorkspaceFileRequestsRef = useRef<
     Map<string, Promise<CHAT.TFile[]>>
   >(new Map());
+  const sessionWorkspaceFilesVersionRef = useRef<Map<string, number>>(
+    new Map()
+  );
   const [sessionWorkspaceFilesState, setSessionWorkspaceFilesState] = useState<{
     sessionId: string;
     files: CHAT.TFile[];
@@ -35,22 +39,27 @@ export function useSessionWorkspaceFiles(params: {
     if (!normalizedSessionId) {
       return Promise.resolve([] as CHAT.TFile[]);
     }
+    const version =
+      (sessionWorkspaceFilesVersionRef.current.get(normalizedSessionId) || 0) + 1;
+    sessionWorkspaceFilesVersionRef.current.set(normalizedSessionId, version);
 
     return loadCachedSessionFiles<CHAT.TFile[]>(
       normalizedSessionId,
       sessionWorkspaceFilesCacheRef.current,
       sessionWorkspaceFileRequestsRef.current,
       async (id) => {
-        const files = await conversationHistoryApi.getSessionFiles(id);
-        return mergeWorkspaceFiles(
-          sessionWorkspaceFilesCacheRef.current.get(id) || [],
-          normalizeSessionArtifactFiles(files, id)
-        );
+        const tree = await agentWorkspaceApi.listFiles(id);
+        return (tree?.files || [])
+          .filter((entry) => !entry.directory)
+          .map(toChatWorkspaceFile);
       },
       force
     )
       .then((files) => {
-        if (currentSessionIdRef.current === normalizedSessionId) {
+        if (
+          currentSessionIdRef.current === normalizedSessionId &&
+          sessionWorkspaceFilesVersionRef.current.get(normalizedSessionId) === version
+        ) {
           setSessionWorkspaceFilesState({
             sessionId: normalizedSessionId,
             files,
@@ -63,11 +72,13 @@ export function useSessionWorkspaceFiles(params: {
           `加载会话文件清单失败 (sessionId=${normalizedSessionId})`,
           error
         );
-        return [] as CHAT.TFile[];
+        return (
+          sessionWorkspaceFilesCacheRef.current.get(normalizedSessionId) || []
+        );
       });
   }, []);
 
-  const scheduleSessionWorkspaceFilesSync = useCallback(
+  const scheduleSessionWorkspaceFilesRefresh = useCallback(
     (sessionId: string) => {
       const normalizedSessionId = sessionId.trim();
       if (!normalizedSessionId) {
@@ -81,36 +92,23 @@ export function useSessionWorkspaceFiles(params: {
       const timer = window.setTimeout(() => {
         sessionWorkspaceFilesSyncTimersRef.current.delete(normalizedSessionId);
         void loadSessionWorkspaceFiles(normalizedSessionId, true);
-      }, 250);
+      }, 120);
       sessionWorkspaceFilesSyncTimersRef.current.set(normalizedSessionId, timer);
     },
     [loadSessionWorkspaceFiles]
   );
 
   const applyLiveWorkspaceFiles = useCallback(
-    (sessionId: string, files: CHAT.TFile[]) => {
+    (sessionId: string, _files: CHAT.TFile[]) => {
       const normalizedSessionId = sessionId?.trim();
-      if (!normalizedSessionId || !files.length) {
+      if (!normalizedSessionId) {
         return;
       }
-      const existing =
-        sessionWorkspaceFilesCacheRef.current.get(normalizedSessionId) || [];
-      const next = mergeWorkspaceFiles(existing, files);
-      if (next === existing) {
-        return;
-      }
-      sessionWorkspaceFilesCacheRef.current.set(normalizedSessionId, next);
-      if (currentSessionIdRef.current === normalizedSessionId) {
-        setSessionWorkspaceFilesState({
-          sessionId: normalizedSessionId,
-          files: next,
-        });
-      }
-      // 子 Agent / 后台 Agent 的文件事件可能只带来增量元数据；用根会话树
-      // 的权威清单再做一次对账，避免漏帧或事件载荷不完整导致左侧列表缺文件。
-      scheduleSessionWorkspaceFilesSync(normalizedSessionId);
+      // 事件载荷不是文件真相：不把它直接拼进列表，而是重新读取 workspace 树。
+      // 这样主 Agent / 子 Agent / 后台 Agent 的写入都走同一条事实链。
+      scheduleSessionWorkspaceFilesRefresh(normalizedSessionId);
     },
-    [scheduleSessionWorkspaceFilesSync]
+    [scheduleSessionWorkspaceFilesRefresh]
   );
 
   useEffect(() => {
@@ -147,6 +145,12 @@ export function useSessionWorkspaceFiles(params: {
   );
 
   const clearSessionWorkspaceFiles = useCallback((sessionId: string) => {
+    sessionWorkspaceFilesCacheRef.current.delete(sessionId);
+    sessionWorkspaceFileRequestsRef.current.delete(sessionId);
+    sessionWorkspaceFilesVersionRef.current.set(
+      sessionId,
+      (sessionWorkspaceFilesVersionRef.current.get(sessionId) || 0) + 1
+    );
     setSessionWorkspaceFilesState({ sessionId, files: [] });
   }, []);
 
