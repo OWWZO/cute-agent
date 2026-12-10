@@ -281,11 +281,10 @@ function hasLiveRunContent(chat?: CHAT.ChatItem | null): boolean {
     hasConclusionContent(chat.conclusion) ||
       hasText(chat.thought) ||
       hasText(chat.response) ||
-      (chat.multiAgent?.tasks || []).some((group) =>
+      (chat.tasks || []).some((group) =>
         (group || []).some((task) => Boolean(task))
       ) ||
-      chat.multiAgent?.plan ||
-      hasText(chat.multiAgent?.plan_thought) ||
+      chat.plan ||
       (chat.timeline?.length || 0) > 0
   );
 }
@@ -303,9 +302,8 @@ export function isContentlessRunChat(chat?: CHAT.ChatItem | null): boolean {
   }
   return (
     !hasConclusionContent(chat.conclusion) &&
-    !(chat.multiAgent?.tasks?.length) &&
-    !chat.multiAgent?.plan &&
-    !chat.multiAgent?.plan_thought &&
+    !(chat.tasks?.length) &&
+    !chat.plan &&
     !(chat.timeline?.length)
   );
 }
@@ -388,11 +386,6 @@ function hasTraceFacts(chat: CHAT.ChatItem): boolean {
     (chat.tasks || []).some(
       (group) => Array.isArray(group) && group.some(hasRenderableTask)
     )
-    || (chat.multiAgent?.tasks || []).some(
-      (group) => Array.isArray(group) && group.some(hasRenderableTask)
-    )
-    || Boolean(chat.multiAgent?.plan)
-    || hasText(chat.multiAgent?.plan_thought)
     || chat.timeline?.length
     || chat.response?.trim()
     || chat.thought?.trim()

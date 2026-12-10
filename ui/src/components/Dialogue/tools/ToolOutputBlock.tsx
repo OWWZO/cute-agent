@@ -27,11 +27,13 @@ export function ToolOutputBlock({
   const trimmedError = (errorText ?? "").trim();
   const [expanded, setExpanded] = useState(false);
 
-  const outputText = (lines ?? []).join("\n").trim();
+  const outputText = useMemo(() => (lines ?? []).join("\n").trim(), [lines]);
   // 展开后传 limit=0：`clampOutputLines` 对 `limit <= 0` 原样返回，与手写空窗等价。
-  const windowed = expanded
-    ? clampOutputLines(outputText, 0)
-    : clampOutputLines(outputText);
+  // 字符串是原始值，内容相同就能命中 memo，避免流式期间反复 split 全文。
+  const windowed = useMemo(
+    () => clampOutputLines(outputText, expanded ? 0 : undefined),
+    [expanded, outputText]
+  );
 
   /**
    * 按内容缓存解析结果，且必须在任何早退之前调用（hooks 不能条件执行）。

@@ -8,9 +8,11 @@ import { hydrateConversationFromSummaryPage } from "@/utils/conversationHistory"
 
 import {
   applyInlineReplays,
+  hydrateSessionForOpen,
   hydrateSessionWithRunningReplay,
   resolveInitialSession,
   resolveInitialSessionId,
+  shouldHydrateSessionReplay,
 } from "./sessionBootstrap";
 
 function createReplayFrame(eventData: MESSAGE.EventData): ConversationReplayFrame {
@@ -48,6 +50,57 @@ function createRunningPage(): ConversationHistoryPage {
     ],
   };
 }
+
+describe("hydrateSessionForOpen", () => {
+  it("普通会话只返回摘要壳，不逐 run 拉回放", async () => {
+    const loadReplay = vi.fn();
+
+    const conversation = await hydrateSessionForOpen(
+      createRunningPage(),
+      loadReplay
+    );
+
+    expect(loadReplay).not.toHaveBeenCalled();
+    expect(conversation.chatList.map((chat) => chat.requestId)).toEqual([
+      "req-completed",
+      "req-running",
+    ]);
+    expect(conversation.chatList.every((chat) => chat.tasks.length === 0)).toBe(
+      true
+    );
+    expect(conversation.chatList.map((chat) => chat.metrics?.status)).toEqual([
+      "SUCCESS",
+      "RUNNING",
+    ]);
+  });
+
+  it("集群会话仍按 run 补齐历史回放", async () => {
+    const page = createRunningPage();
+    page.collaborationMode = "cluster";
+    const loadReplay = vi.fn(async (requestId: string) => ({
+      requestId,
+      status: "SUCCESS",
+      replayFrames: [],
+    }));
+
+    await hydrateSessionForOpen(page, loadReplay);
+
+    expect(loadReplay).toHaveBeenCalledTimes(2);
+    expect(loadReplay).toHaveBeenCalledWith("req-completed");
+    expect(loadReplay).toHaveBeenCalledWith("req-running");
+  });
+});
+
+describe("shouldHydrateSessionReplay", () => {
+  it("只有集群会话需要回放", () => {
+    expect(
+      shouldHydrateSessionReplay({ collaborationMode: "cluster" })
+    ).toBe(true);
+    expect(shouldHydrateSessionReplay({ collaborationMode: "normal" })).toBe(
+      false
+    );
+  });
+});
 
 function createPlanEvent(): MESSAGE.EventData {
   return {

@@ -36,6 +36,7 @@ function projection(
     rows,
     turns: overrides.turns ?? [],
     state: undefined,
+    sessionState: null,
     ready: false,
     hasRows: rows.length > 0,
     streaming: false,

@@ -42,6 +42,20 @@ public class BaseAgentStreamEventHandlerFinishTest {
     }
 
     @Test
+    public void stoppedResultKeepsStoppedStatusInsteadOfSuccess() {
+        AgentStreamResult result = handler.buildEvent("req-stop", AgentStreamEvent.builder()
+                .requestId("req-stop")
+                .messageType("result")
+                .resultMap(Map.of("runStatus", "stopped"))
+                .finish(Boolean.TRUE)
+                .isFinal(Boolean.TRUE)
+                .build());
+
+        Assert.assertTrue(result.isComplete());
+        Assert.assertEquals("stopped", result.getStatus());
+    }
+
+    @Test
     @SuppressWarnings("unchecked")
     public void toolResultObjectIsProjectedAsWireMap() {
         AgentStreamResult result = handler.buildEvent("req-tool", AgentStreamEvent.builder()

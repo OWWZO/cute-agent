@@ -16,6 +16,7 @@ import org.wwz.ai.domain.agent.ledger.model.ExecutionLedgerConstants;
 import org.wwz.ai.domain.agent.ledger.model.RunCursor;
 import org.wwz.ai.domain.agent.ledger.replay.ConversationHistoryReplayService;
 import org.wwz.ai.domain.agent.ledger.timeline.TimelineItemView;
+import org.wwz.ai.domain.agent.runtime.agent.ReactFinalAnswerResolver;
 
 import java.time.LocalDateTime;
 import java.time.ZoneId;
@@ -54,11 +55,141 @@ public class SessionProjectionServiceTest {
         Assert.assertEquals(
                 first.getStartedAt().atZone(ZoneId.systemDefault()).toInstant().toString(),
                 header.getPayload().get("startedAt"));
+        Assert.assertEquals("COMPLETED", header.getPayload().get("state"));
+        Assert.assertEquals(120_000L, header.getPayload().get("activeMs"));
+        Assert.assertEquals(
+                resumed.getFinishedAt()
+                        .atZone(ZoneId.systemDefault())
+                        .toInstant()
+                        .toString(),
+                header.getPayload().get("endedAt"));
+        List<?> segments = (List<?>) header.getPayload().get("workSegments");
+        Assert.assertEquals(2, segments.size());
+        Assert.assertEquals("request-1", ((Map<?, ?>) segments.get(0)).get("runId"));
+        Assert.assertEquals("resume_abc", ((Map<?, ?>) segments.get(1)).get("runId"));
 
         for (ConversationRow row : rows) {
             Assert.assertEquals("request-1", row.getTurnId());
         }
         Assert.assertFalse(snapshot.isHasOlder());
+    }
+
+    @Test
+    public void turnHeaderCarriesStoppedOutcomeEvenWhenLedgerSummaryIsMissingAnswer() {
+        ExecutionLedgerQueryService ledger = Mockito.mock(ExecutionLedgerQueryService.class);
+        ConversationHistoryReplayService replay = Mockito.mock(ConversationHistoryReplayService.class);
+
+        DialogueRunView stopped = run(10L, "request-1", "写个文件");
+        stopped.setStatus(ExecutionLedgerConstants.STATUS_STOPPED);
+        stopped.setFinalSummaryText(ReactFinalAnswerResolver.MISSING_USER_FACING_ANSWER);
+        Mockito.when(ledger.queryRecentSessionRuns("session-1", 1))
+                .thenReturn(List.of(stopped));
+        Mockito.when(replay.queryRunReplay("request-1"))
+                .thenReturn(replayOf(stopped, item("llm:1", "执行到一半")));
+
+        ConversationSnapshot snapshot = service(ledger, replay).querySnapshot("session-1", 1);
+
+        ConversationRow header = first(snapshot.getRows(), ConversationRowKind.TURN_HEADER);
+        Assert.assertEquals(ConversationRunOutcomes.STOPPED,
+                header.getPayload().get("runOutcome"));
+    }
+
+    @Test
+    public void emptyLiveProjectionIsRebuiltFromLedgerAfterRunSettles() {
+        ExecutionLedgerQueryService ledger = Mockito.mock(ExecutionLedgerQueryService.class);
+        ConversationHistoryReplayService replay = Mockito.mock(ConversationHistoryReplayService.class);
+        RecordingBus bus = new RecordingBus();
+        SessionProjectionService service = new SessionProjectionService(ledger, replay, bus);
+
+        // run 启动时账本行还没落库：活投影从空集合开始。
+        Mockito.when(ledger.queryRecentSessionRuns("session-1", 8))
+                .thenReturn(List.of());
+        service.ensureLive("session-1");
+        bus.completeAll();
+
+        DialogueRunView stopped = run(10L, "request-1", "帮我调研一下");
+        stopped.setStatus(ExecutionLedgerConstants.STATUS_STOPPED);
+        stopped.setFinalSummaryText("已停止。你可以继续发送新消息。");
+        Mockito.when(ledger.queryRecentSessionRuns("session-1", 8))
+                .thenReturn(List.of(stopped));
+        Mockito.when(replay.queryRunReplay("request-1"))
+                .thenReturn(replayOf(stopped, finalItem("request-1")));
+
+        ConversationSnapshot snapshot = service.querySnapshot("session-1", 8);
+
+        Assert.assertEquals(1, count(snapshot.getRows(), ConversationRowKind.TURN_HEADER));
+        Assert.assertEquals(1, count(snapshot.getRows(), ConversationRowKind.USER_INPUT));
+        Assert.assertEquals(1, count(snapshot.getRows(), ConversationRowKind.ASSISTANT_TEXT));
+        ConversationRow header = first(snapshot.getRows(), ConversationRowKind.TURN_HEADER);
+        Assert.assertEquals(ConversationRunOutcomes.STOPPED,
+                header.getPayload().get("runOutcome"));
+    }
+
+    @Test
+    public void turnHeaderMarksCompletedRunWithoutFinalAnswerAsIncomplete() {
+        ExecutionLedgerQueryService ledger = Mockito.mock(ExecutionLedgerQueryService.class);
+        ConversationHistoryReplayService replay = Mockito.mock(ConversationHistoryReplayService.class);
+
+        DialogueRunView completed = run(10L, "request-1", "写个文件");
+        completed.setFinalSummaryText(null);
+        Mockito.when(ledger.queryRecentSessionRuns("session-1", 1))
+                .thenReturn(List.of(completed));
+        Mockito.when(replay.queryRunReplay("request-1"))
+                .thenReturn(replayOf(completed, item("llm:1", "执行到一半")));
+
+        ConversationSnapshot snapshot = service(ledger, replay).querySnapshot("session-1", 1);
+
+        ConversationRow header = first(snapshot.getRows(), ConversationRowKind.TURN_HEADER);
+        Assert.assertEquals(ConversationRunOutcomes.INCOMPLETE,
+                header.getPayload().get("runOutcome"));
+    }
+
+    @Test
+    public void turnHeaderMarksCompletedRunWithFinalSummaryAsSuccess() {
+        ExecutionLedgerQueryService ledger = Mockito.mock(ExecutionLedgerQueryService.class);
+        ConversationHistoryReplayService replay = Mockito.mock(ConversationHistoryReplayService.class);
+
+        DialogueRunView completed = run(10L, "request-1", "写个文件");
+        completed.setFinalSummaryText("文件已写完");
+        Mockito.when(ledger.queryRecentSessionRuns("session-1", 1))
+                .thenReturn(List.of(completed));
+        Mockito.when(replay.queryRunReplay("request-1"))
+                .thenReturn(replayOf(completed, item("llm:1", "文件已写完")));
+
+        ConversationSnapshot snapshot = service(ledger, replay).querySnapshot("session-1", 1);
+
+        ConversationRow header = first(snapshot.getRows(), ConversationRowKind.TURN_HEADER);
+        Assert.assertEquals(ConversationRunOutcomes.SUCCESS,
+                header.getPayload().get("runOutcome"));
+    }
+
+    @Test
+    public void explicitTurnIdGroupsContinuationWithoutResumePrefix() {
+        ExecutionLedgerQueryService ledger = Mockito.mock(ExecutionLedgerQueryService.class);
+        ConversationHistoryReplayService replay = Mockito.mock(ConversationHistoryReplayService.class);
+
+        DialogueRunView first = run(10L, "request-1", "写个文件");
+        first.setTurnId("request-1");
+        DialogueRunView second = run(11L, "request-2", "");
+        second.setTurnId("request-1");
+        Mockito.when(ledger.queryRecentSessionRuns("session-1", 2))
+                .thenReturn(List.of(second, first));
+        Mockito.when(replay.queryRunReplay("request-1"))
+                .thenReturn(replayOf(first, item("llm:1", "第一轮完成")));
+        Mockito.when(replay.queryRunReplay("request-2"))
+                .thenReturn(replayOf(second, item("llm:2", "续跑完成")));
+
+        ConversationSnapshot snapshot = service(ledger, replay).querySnapshot("session-1", 2);
+
+        Assert.assertEquals(1, count(snapshot.getRows(), ConversationRowKind.USER_INPUT));
+        Assert.assertEquals(1, count(snapshot.getRows(), ConversationRowKind.TURN_HEADER));
+        ConversationRow header = first(snapshot.getRows(), ConversationRowKind.TURN_HEADER);
+        Assert.assertEquals("request-1", header.getTurnId());
+        Assert.assertEquals(List.of("request-1", "request-2"),
+                header.getPayload().get("runIds"));
+        for (ConversationRow row : snapshot.getRows()) {
+            Assert.assertEquals("request-1", row.getTurnId());
+        }
     }
 
     @Test
@@ -472,6 +603,16 @@ public class SessionProjectionServiceTest {
                 .status("WAITING_INPUT")
                 .orderKey(1L)
                 .payload(payload)
+                .build();
+    }
+
+    private TimelineItemView finalItem(String requestId) {
+        return TimelineItemView.builder()
+                .itemId("run:" + requestId + ":final")
+                .kind("ASSISTANT_MESSAGE")
+                .phase("FINAL")
+                .status("CANCELLED")
+                .orderKey(1L)
                 .build();
     }
 

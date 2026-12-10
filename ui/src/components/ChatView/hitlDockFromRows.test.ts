@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { TASK_STATUS } from "@/components/Dialogue/taskStatus";
 import type { ConversationRow } from "@/conversation/protocol/rows";
 import type { TurnRenderUnit } from "@/conversation/render/buildTurnRenderUnits";
 
@@ -39,6 +40,7 @@ function turn(rows: ConversationRow[], turnId = "turn-1"): TurnRenderUnit {
     rows,
     runStatus: "WAITING_INPUT",
     status: "WAITING_INPUT",
+    outcome: "waiting_input",
   };
 }
 
@@ -88,6 +90,45 @@ describe("hitlDockFromRows", () => {
 
     expect(dock.slot).toBe("composer");
     expect(dock.askTool).toBeUndefined();
+  });
+
+  it("uses server pending row ids as the authority", () => {
+    const turns = [
+      turn([
+        row({
+          rowId: "hitl:stale",
+          payload: {
+            interactionType: "ask_user_question",
+            questionId: "q-stale",
+            hitlStatus: "pending",
+          },
+        }),
+      ]),
+    ];
+
+    expect(resolveHitlDockFromRows(turns, new Set()).slot).toBe("composer");
+    expect(resolveHitlDockFromRows(turns, new Set()).askTool).toBeUndefined();
+  });
+
+  it("keeps a card pending when state says it is still waiting", () => {
+    const turns = [
+      turn([
+        row({
+          rowId: "hitl:q1",
+          payload: {
+            interactionType: "ask_user_question",
+            questionId: "q-1",
+            hitlStatus: "answered",
+            resolved: true,
+          },
+        }),
+      ]),
+    ];
+
+    const dock = resolveHitlDockFromRows(turns, new Set(["hitl:q1"]));
+
+    expect(dock.slot).toBe("ask");
+    expect(dock.askTool?.resultMap?.status).toBe(TASK_STATUS.pending);
   });
 
   it("keeps the latest row when the same interaction is projected again", () => {

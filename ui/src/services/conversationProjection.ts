@@ -1,6 +1,7 @@
 import api from "./index";
 import { resolveServiceBaseUrl } from "@/utils/origin";
 import type { ConversationSnapshot } from "@/conversation/protocol/rows";
+import { CONVERSATION_PROTOCOL_VERSION } from "@/conversation/protocol/rows";
 
 const customHost = resolveServiceBaseUrl(SERVICE_BASE_URL);
 const PROJECTION_API_PREFIX = "/api/agent/conversation";
@@ -49,6 +50,7 @@ export function buildConversationRowsStreamUrl(
 ): string {
   const search = new URLSearchParams();
   search.set("tailRuns", String(tailRuns));
+  search.set("protocolVersion", CONVERSATION_PROTOCOL_VERSION);
   return `${customHost}${PROJECTION_API_PREFIX}/sessions/${encodeURIComponent(
     sessionId
   )}/rows/stream?${search.toString()}`;

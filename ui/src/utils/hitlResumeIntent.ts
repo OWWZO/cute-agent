@@ -108,20 +108,15 @@ export function markChatSettled(chat: CHAT.ChatItem): CHAT.ChatItem {
 }
 
 /**
- * 复制 chatList，连同每组 tasks 一起浅层展开。
+ * 复制 chatList。
  *
  * 三个 HITL restore 都要「改某一轮但不碰原始会话」，所以先整体铺一层新引用。
+ * 展示任务已经是 canonical 行的只读适配，不需要在这里复制第二棵树。
  */
 export function cloneChatListForHITL(
   conversation: CHAT.ConversationHistory
 ): CHAT.ChatItem[] {
-  return conversation.chatList.map((chat) => ({
-    ...chat,
-    multiAgent: {
-      ...(chat.multiAgent || { tasks: [] }),
-      tasks: [...(chat.multiAgent?.tasks || [])].map((group) => [...(group || [])]),
-    },
-  }));
+  return conversation.chatList.map((chat) => ({ ...chat }));
 }
 
 /**
@@ -151,8 +146,8 @@ export function resolveHITLChatIndex(
 /**
  * 把改过的 chat 写回列表，并重建派生层。
  *
- * Dialogue 渲染的是 chat.tasks，必须像历史 hydrate 一样从 multiAgent 重建；
- * tip / loading / metrics 在渲染层之外单独维护，不能被派生覆盖。
+ * tip / loading / metrics 在渲染层之外单独维护；展示任务由 canonical 行负责，
+ * 这里不再重建第二棵任务树。
  */
 export function commitHITLChat(
   chatList: CHAT.ChatItem[],

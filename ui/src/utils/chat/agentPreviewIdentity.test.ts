@@ -169,7 +169,7 @@ describe("resolveAgentPreviewIdentity", () => {
       tab: createTab(),
       resolvedChat: {
         sessionId: "host-session",
-        multiAgent: { tasks: [[agentCard("chat-session", "chat-request")]] },
+        tasks: [[agentCard("chat-session", "chat-request")]],
       } as unknown as CHAT.ChatItem,
     });
 

@@ -1,7 +1,16 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ConversationFrame } from "../protocol/delta";
 import type { ConversationRow, ConversationSnapshot } from "../protocol/rows";
+
+const syncMocks = vi.hoisted(() => ({
+  publishConversationProgress: vi.fn(),
+}));
+
+vi.mock("./conversationProjectionSync", () => ({
+  publishConversationProgress: syncMocks.publishConversationProgress,
+}));
+
 import {
   MAX_INACTIVE_SESSION_PROJECTIONS,
   createEmptySessionProjection,
@@ -62,15 +71,128 @@ function state() {
 
 describe("conversation projection store", () => {
   beforeEach(() => {
+    syncMocks.publishConversationProgress.mockReset();
     useConversationProjectionStore.setState({
       sessions: { [SESSION]: createEmptySessionProjection(SESSION) },
     });
+  });
+
+  it("publishes the new watermark after applying a snapshot", () => {
+    useConversationProjectionStore.getState().applySnapshot(SESSION, snapshot());
+
+    expect(syncMocks.publishConversationProgress).toHaveBeenCalledWith(
+      SESSION,
+      "epoch-1",
+      2
+    );
+  });
+
+  it("publishes the frame watermark after applying a delta", () => {
+    useConversationProjectionStore.getState().applySnapshot(SESSION, snapshot());
+    syncMocks.publishConversationProgress.mockReset();
+
+    useConversationProjectionStore.getState().applyDelta(SESSION, frame(3), {
+      op: "updateStatus",
+      rowId: "llm:1",
+      status: "COMPLETED",
+    });
+
+    expect(syncMocks.publishConversationProgress).toHaveBeenCalledWith(
+      SESSION,
+      "epoch-1",
+      3
+    );
+  });
+
+  it("does not publish a rejected stale snapshot", () => {
+    useConversationProjectionStore
+      .getState()
+      .applySnapshot(SESSION, snapshot({ seq: 5 }));
+    syncMocks.publishConversationProgress.mockReset();
+
+    useConversationProjectionStore
+      .getState()
+      .applySnapshot(SESSION, snapshot({ seq: 4 }));
+
+    expect(syncMocks.publishConversationProgress).not.toHaveBeenCalled();
+  });
+
+  it("does not publish when only prepending older rows", () => {
+    useConversationProjectionStore.getState().applySnapshot(SESSION, snapshot());
+    syncMocks.publishConversationProgress.mockReset();
+
+    useConversationProjectionStore.getState().prependOlderRows(
+      SESSION,
+      snapshot({
+        seq: 99,
+        hasOlder: false,
+        rows: [row({ rowId: "llm:older", orderKey: 1 })],
+      })
+    );
+
+    expect(syncMocks.publishConversationProgress).not.toHaveBeenCalled();
   });
 
   it("replaces the whole row set on snapshot", () => {
     useConversationProjectionStore.getState().applySnapshot(SESSION, snapshot());
     expect(state()?.seq).toBe(2);
     expect(state()?.rowsById["llm:1"]?.payload.text).toBe("hello");
+  });
+
+  it("restores session state from snapshot and replaces it wholesale", () => {
+    const runningState = {
+      control: {
+        phase: "running" as const,
+        canStop: true,
+        stopState: "stoppable" as const,
+        lastError: null,
+      },
+      queue: { items: [], autoDrain: true, pauseReason: null },
+      pendingInteractions: [
+        {
+          rowId: "hitl:1",
+          interactionType: "ask_user_question",
+          runId: "run-1",
+          turnId: "turn-1",
+          createdAt: "2026-12-08T10:00:00.000Z",
+        },
+      ],
+      subagents: { childSessionIds: [], running: [], endedTotal: 0 },
+      plan: null,
+    };
+    useConversationProjectionStore
+      .getState()
+      .applySnapshot(SESSION, snapshot({ state: runningState }));
+
+    expect(state()?.state).toEqual(runningState);
+
+    useConversationProjectionStore.getState().applyDelta(
+      SESSION,
+      frame(3),
+      {
+        op: "updateState",
+        state: {
+          ...runningState,
+          control: {
+            phase: "completed",
+            canStop: false,
+            stopState: "idle",
+            lastError: null,
+          },
+          pendingInteractions: [],
+        },
+      }
+    );
+
+    expect(state()?.state?.control.phase).toBe("completed");
+    expect(state()?.state?.pendingInteractions).toEqual([]);
+    // state 更新不触碰行集合。
+    expect(state()?.rowsById["llm:1"]?.payload.text).toBe("hello");
+  });
+
+  it("keeps state null for snapshots from an older server", () => {
+    useConversationProjectionStore.getState().applySnapshot(SESSION, snapshot());
+    expect(state()?.state).toBeNull();
   });
 
   it("ignores a stale snapshot from the same epoch", () => {
@@ -300,5 +422,83 @@ describe("conversation projection store", () => {
         "llm:reloaded"
       ]
     ).toBeDefined();
+  });
+
+  it("reuses unchanged row objects when a snapshot repeats the same content", () => {
+    useConversationProjectionStore.getState().applySnapshot(SESSION, snapshot());
+    const firstRow = state()?.rowsById["llm:1"];
+    const firstRevision = state()?.turnRevisions["turn-1"];
+
+    useConversationProjectionStore
+      .getState()
+      .applySnapshot(SESSION, snapshot({ seq: 3, watermark: 3 }));
+
+    expect(state()?.rowsById["llm:1"]).toBe(firstRow);
+    expect(state()?.turnRevisions["turn-1"]).toBe(firstRevision);
+  });
+
+  it("applies a batch of deltas in one commit and bumps only touched turns", () => {
+    useConversationProjectionStore.getState().applySnapshot(
+      SESSION,
+      snapshot({
+        rows: [
+          row(),
+          row({
+            rowId: "llm:2",
+            turnId: "turn-2",
+            runId: "run-2",
+            orderKey: 20,
+            payload: { text: "second" },
+          }),
+        ],
+      })
+    );
+    const untouchedRow = state()?.rowsById["llm:2"];
+    const untouchedRevision = state()?.turnRevisions["turn-2"];
+    syncMocks.publishConversationProgress.mockReset();
+
+    const applied = useConversationProjectionStore.getState().applyDeltas(
+      SESSION,
+      [
+        {
+          frame: frame(3),
+          delta: { op: "appendText", rowId: "llm:1", text: "a" },
+        },
+        {
+          frame: frame(4),
+          delta: { op: "appendText", rowId: "llm:1", text: "b" },
+        },
+      ]
+    );
+
+    expect(applied).toBe(true);
+    expect(state()?.seq).toBe(4);
+    expect(state()?.rowsById["llm:1"]?.payload.text).toBe("helloab");
+    expect(state()?.rowsById["llm:2"]).toBe(untouchedRow);
+    expect(state()?.turnRevisions["turn-2"]).toBe(untouchedRevision);
+    expect(syncMocks.publishConversationProgress).toHaveBeenCalledTimes(1);
+    expect(syncMocks.publishConversationProgress).toHaveBeenCalledWith(
+      SESSION,
+      "epoch-1",
+      4
+    );
+  });
+
+  it("rejects a batch whose first frame is out of sequence", () => {
+    useConversationProjectionStore.getState().applySnapshot(SESSION, snapshot());
+
+    const applied = useConversationProjectionStore.getState().applyDeltas(
+      SESSION,
+      [
+        {
+          frame: frame(5),
+          delta: { op: "appendText", rowId: "llm:1", text: "x" },
+        },
+      ]
+    );
+
+    expect(applied).toBe(false);
+    expect(state()?.seq).toBe(2);
+    expect(state()?.rowsById["llm:1"]?.payload.text).toBe("hello");
   });
 });

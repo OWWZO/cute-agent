@@ -8,7 +8,7 @@ import {
   toConversationHitlTask,
   toConversationToolTask,
 } from "./conversationToolTask";
-import { finalAssistantRow } from "./finalAssistantRow";
+import { finalAssistantRow, isMissingAnswerText } from "./finalAssistantRow";
 
 function text(value: unknown): string {
   return typeof value === "string" ? value : "";
@@ -112,6 +112,10 @@ export function conversationUnitsToChatList(
     }
 
     const finalRow = finalAssistantRow(unit);
+    const hideOutcomeText =
+      Boolean(finalRow) &&
+      (unit.outcome === "stopped" || unit.outcome === "incomplete") &&
+      isMissingAnswerText(finalRow?.payload?.text);
     return {
       sessionId,
       requestId: unit.runId,
@@ -121,7 +125,8 @@ export function conversationUnitsToChatList(
       tasks: tasks.length ? [tasks] : [],
       multiAgent: {},
       loading: unit.status === "RUNNING",
-      conclusion: finalRow ? conclusionTask(finalRow) : undefined,
+      conclusion:
+        finalRow && !hideOutcomeText ? conclusionTask(finalRow) : undefined,
       startedAt: unit.startedAt,
       replayLoaded: true,
       replayAvailable: true,

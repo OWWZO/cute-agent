@@ -35,6 +35,7 @@ public class AgentExecutionCommandMapper {
 
         return AgentExecutionCommand.builder()
                 .requestId(requestId)
+                .clientCommandId(StringUtils.trimToNull(command.getCommandId()))
                 .sessionId(command.getSessionId())
                 .userId(userId)
                 .query(command.getQuery())

@@ -30,6 +30,12 @@ public class DialogueRun {
     /** 单次请求ID */
     private String requestId;
 
+    /** 用户可见轮次ID；续跑 run 与触发它的那一轮共享。 */
+    private String turnId;
+
+    /** 客户端幂等命令ID；同一会话重复提交同一命令只允许一个 run。 */
+    private String clientCommandId;
+
     /** 会话ID */
     private String sessionId;
 

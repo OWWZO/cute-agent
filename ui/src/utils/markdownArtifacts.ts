@@ -561,12 +561,12 @@ const dedupeArtifactFiles = (collected: CHAT.TFile[]): CHAT.TFile[] => {
 
 /**
  * 从单轮对话收集可用于 Markdown 解析的产物文件。
- * 覆盖用户上传 files、派生 tasks（含 children）、multiAgent、结论与 generatedFiles。
+ * 覆盖用户上传 files、canonical 行适配的 tasks（含 children）、结论与 generatedFiles。
  */
 export function collectChatArtifactFiles(
   chat?: Pick<
     CHAT.ChatItem,
-    "tasks" | "conclusion" | "generatedFiles" | "multiAgent" | "files"
+    "tasks" | "conclusion" | "generatedFiles" | "files"
   > | null
 ): CHAT.TFile[] {
   if (!chat) {
@@ -583,7 +583,6 @@ export function collectChatArtifactFiles(
   }
 
   walkTaskGroups(collected, chat.tasks);
-  walkTaskGroups(collected, chat.multiAgent?.tasks);
 
   if (chat.conclusion) {
     walkTaskTree(collected, chat.conclusion);
@@ -603,7 +602,7 @@ export function collectChatArtifactFiles(
  */
 type SessionArtifactChat = Pick<
   CHAT.ChatItem,
-  "tasks" | "conclusion" | "generatedFiles" | "multiAgent" | "files"
+  "tasks" | "conclusion" | "generatedFiles" | "files"
 >;
 
 export function collectSessionArtifactFiles(

@@ -29,6 +29,7 @@ function view(rows: ConversationRow[] = []): ConversationProjectionView {
     rows,
     turns: buildTurnRenderUnits(rows),
     state: undefined,
+    sessionState: null,
     ready: true,
     hasRows: rows.length > 0,
     streaming: false,

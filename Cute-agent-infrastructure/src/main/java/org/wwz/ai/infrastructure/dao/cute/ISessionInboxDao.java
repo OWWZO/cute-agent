@@ -34,6 +34,7 @@ public interface ISessionInboxDao {
                       @Param("runId") String runId);
 
     int releaseClaimsByIds(@Param("ids") Collection<Long> ids,
+                           @Param("sessionId") String sessionId,
                            @Param("runId") String runId);
 
     int holdPendingUserMessages(@Param("sessionId") String sessionId);
@@ -56,4 +57,15 @@ public interface ISessionInboxDao {
 
     SessionInboxPO selectFirstDeliverableUser(@Param("sessionId") String sessionId,
                                               @Param("nowMs") long nowMs);
+
+    List<SessionInboxPO> selectOutstandingUserMessages(@Param("sessionId") String sessionId,
+                                                       @Param("limit") int limit);
+
+    SessionInboxPO selectByIdAndSession(@Param("sessionId") String sessionId,
+                                        @Param("itemId") long itemId);
+
+    int cancelPending(@Param("sessionId") String sessionId,
+                      @Param("itemId") long itemId);
+
+    int countCancelledUserMessages(@Param("sessionId") String sessionId);
 }

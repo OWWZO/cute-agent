@@ -2,8 +2,12 @@ package org.wwz.ai.application.agent.run;
 
 import org.junit.Assert;
 import org.junit.Test;
+import org.mockito.Mockito;
+import org.wwz.ai.application.agent.conversation.SessionProjectionService;
 import org.wwz.ai.domain.agent.adapter.port.AgentMessageStream;
 import org.wwz.ai.domain.agent.ledger.AgentExecutionRecorder;
+import org.wwz.ai.domain.agent.ledger.IExecutionLedgerReadRepository;
+import org.wwz.ai.domain.agent.ledger.entity.DialogueRun;
 import org.wwz.ai.domain.agent.ledger.model.ArtifactRecordCommand;
 import org.wwz.ai.domain.agent.ledger.model.DialogueRunFinishRecord;
 import org.wwz.ai.domain.agent.ledger.model.DialogueRunStartRecord;
@@ -112,8 +116,95 @@ public class AgentRunStopApplicationServiceTest {
         }
     }
 
+    @Test
+    public void stopResultCarriesExplicitStoppedRunStatus() {
+        AgentRunLaunchGate launchGate = new AgentRunLaunchGate(0);
+        try {
+            ActiveAgentRunRegistry registry = new ActiveAgentRunRegistry();
+            ActiveAgentRunRegistry.ActiveRun run = registry.begin(
+                    "req-stop-status", "sess-stop-status", "user-1");
+            RecordingPrinter printer = new RecordingPrinter();
+            AgentContext context = AgentContext.builder()
+                    .requestId("req-stop-status")
+                    .sessionId("sess-stop-status")
+                    .userId("user-1")
+                    .printer(printer)
+                    .build();
+            run.setAgentContext(context);
+
+            new AgentRunStopApplicationService(registry, launchGate)
+                    .stop("sess-stop-status", "req-stop-status");
+
+            Assert.assertEquals("stopped", printer.resultRunStatus);
+        } finally {
+            launchGate.shutdown();
+        }
+    }
+
+    @Test
+    public void stopBeforeContextSettlesLedgerAndRefreshesProjection() {
+        AgentRunLaunchGate launchGate = new AgentRunLaunchGate(0);
+        try {
+            ActiveAgentRunRegistry registry = new ActiveAgentRunRegistry();
+            ActiveAgentRunRegistry.ActiveRun run = registry.begin(
+                    "req-stop-early", "sess-stop-early", "user-1");
+            RecordingStream stream = new RecordingStream();
+            run.setStream(stream);
+            CapturingRecorder recorder = new CapturingRecorder();
+            IExecutionLedgerReadRepository ledger =
+                    Mockito.mock(IExecutionLedgerReadRepository.class);
+            Mockito.when(ledger.queryRunByRequestId("req-stop-early"))
+                    .thenReturn(DialogueRun.builder().id(21L).build());
+            SessionProjectionService projection =
+                    Mockito.mock(SessionProjectionService.class);
+
+            new AgentRunStopApplicationService(
+                    registry, launchGate, recorder, ledger, projection)
+                    .stop("sess-stop-early", "req-stop-early");
+
+            Assert.assertNotNull(recorder.finishRecord);
+            Assert.assertEquals(ExecutionLedgerConstants.STATUS_STOPPED,
+                    recorder.finishRecord.getStatus().intValue());
+            Mockito.verify(projection).resync("sess-stop-early");
+            Assert.assertTrue("账本已收口时可以安全关闭输出流", stream.completed);
+        } finally {
+            launchGate.shutdown();
+        }
+    }
+
+    @Test
+    public void stopBeforeLedgerRowKeepsStreamForRunLoopToSettle() {
+        AgentRunLaunchGate launchGate = new AgentRunLaunchGate(0);
+        try {
+            ActiveAgentRunRegistry registry = new ActiveAgentRunRegistry();
+            ActiveAgentRunRegistry.ActiveRun run = registry.begin(
+                    "req-stop-before-ledger", "sess-stop-before-ledger", "user-1");
+            RecordingStream stream = new RecordingStream();
+            run.setStream(stream);
+            IExecutionLedgerReadRepository ledger =
+                    Mockito.mock(IExecutionLedgerReadRepository.class);
+            Mockito.when(ledger.queryRunByRequestId("req-stop-before-ledger"))
+                    .thenReturn(null);
+
+            new AgentRunStopApplicationService(
+                    registry,
+                    launchGate,
+                    new CapturingRecorder(),
+                    ledger,
+                    Mockito.mock(SessionProjectionService.class))
+                    .stop("sess-stop-before-ledger", "req-stop-before-ledger");
+
+            Assert.assertFalse(
+                    "账本行还没创建时不能提前断流，否则 run 循环的停止结果无处可发",
+                    stream.completed);
+        } finally {
+            launchGate.shutdown();
+        }
+    }
+
     private static final class RecordingPrinter implements Printer {
         private int resultCount;
+        private String resultRunStatus;
 
         @Override
         public void send(String messageId, String messageType, Object message,
@@ -129,6 +220,9 @@ public class AgentRunStopApplicationServiceTest {
                          Boolean isFinal) {
             if ("result".equals(messageType)) {
                 resultCount++;
+                resultRunStatus = extraResultMap == null
+                        ? null
+                        : String.valueOf(extraResultMap.get("runStatus"));
             }
         }
 

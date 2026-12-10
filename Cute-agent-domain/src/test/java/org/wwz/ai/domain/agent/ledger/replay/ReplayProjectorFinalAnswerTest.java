@@ -10,6 +10,7 @@ import org.wwz.ai.domain.agent.ledger.model.ArtifactView;
 import org.wwz.ai.domain.agent.ledger.model.ToolInvocationView;
 import org.wwz.ai.domain.agent.ledger.replay.projector.ToolInvocationProjector;
 import org.wwz.ai.domain.agent.ledger.replay.projector.ToolInvocationProjectorRegistry;
+import org.wwz.ai.domain.agent.runtime.agent.ReactFinalAnswerResolver;
 import org.wwz.ai.domain.agent.runtime.stream.AgentStreamAccumulator;
 
 import java.util.List;
@@ -99,6 +100,20 @@ public class ReplayProjectorFinalAnswerTest {
     public void stoppedRunWithoutLedgerSummaryStillProducesReadableResult() {
         List<ProjectedReplayEvent> events = projector.projectHistory(ReplayFactBundle.builder()
                 .run(run(null, ExecutionLedgerConstants.STATUS_STOPPED))
+                .llmInvocations(List.of())
+                .build());
+
+        List<ProjectedReplayEvent> results = events.stream().filter(this::isResult).toList();
+        assertEquals(1, results.size());
+        assertEquals(ExecutionLedgerConstants.STOPPED_USER_FACING_SUMMARY,
+                results.get(0).getResultMap().get("result"));
+    }
+
+    @Test
+    public void stoppedRunMissingAnswerStillProducesCanonicalStopText() {
+        List<ProjectedReplayEvent> events = projector.projectHistory(ReplayFactBundle.builder()
+                .run(run(ReactFinalAnswerResolver.MISSING_USER_FACING_ANSWER,
+                        ExecutionLedgerConstants.STATUS_STOPPED))
                 .llmInvocations(List.of())
                 .build());
 

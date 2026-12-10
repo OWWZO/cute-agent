@@ -170,12 +170,15 @@ public class ConversationSessionBootstrapApplicationService {
      */
     private List<ConversationRunSummary> resolveTailTurn(List<ConversationRunSummary> runs) {
         List<List<ConversationRunSummary>> turns = new ArrayList<>();
+        String currentTurnId = null;
         for (ConversationRunSummary run : runs) {
-            if (!turns.isEmpty() && isContinuation(run)) {
+            String runTurnId = resolveTurnId(run, currentTurnId);
+            if (!turns.isEmpty() && StringUtils.equals(runTurnId, currentTurnId)) {
                 turns.get(turns.size() - 1).add(run);
                 continue;
             }
             turns.add(new ArrayList<>(List.of(run)));
+            currentTurnId = runTurnId;
         }
         // 有 RUNNING run 的 turn 优先，与前端选取口径一致。
         for (int i = turns.size() - 1; i >= 0; i--) {
@@ -195,6 +198,20 @@ public class ConversationSessionBootstrapApplicationService {
      */
     private boolean isContinuation(ConversationRunSummary run) {
         return run != null && StringUtils.startsWith(run.getRequestId(), RESUME_REQUEST_ID_PREFIX);
+    }
+
+    private String resolveTurnId(ConversationRunSummary run, String currentTurnId) {
+        if (run == null) {
+            return currentTurnId;
+        }
+        String explicit = StringUtils.trimToNull(run.getTurnId());
+        if (explicit != null) {
+            return explicit;
+        }
+        if (isContinuation(run) && StringUtils.isNotBlank(currentTurnId)) {
+            return currentTurnId;
+        }
+        return run.getRequestId();
     }
 
     private boolean isRunning(ConversationRunSummary run) {

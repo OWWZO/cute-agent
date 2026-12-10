@@ -6,6 +6,28 @@
  */
 
 export const CONVERSATION_PROTOCOL_VERSION = "1.0";
+export const CONVERSATION_PROTOCOL_MAJOR = 1;
+
+/**
+ * 主版本相同才兼容；缺省版本按当前版本处理。
+ */
+export function isConversationProtocolCompatible(version: unknown): boolean {
+  if (version == null || version === "") {
+    return true;
+  }
+  if (typeof version !== "string") {
+    return false;
+  }
+  const value = version.trim();
+  if (!value) {
+    return true;
+  }
+  const major = value.split(".", 1)[0];
+  if (!/^\d+$/.test(major)) {
+    return false;
+  }
+  return Number(major) === CONVERSATION_PROTOCOL_MAJOR;
+}
 
 export const CONVERSATION_ROW_KINDS = [
   "turnHeader",
@@ -46,12 +68,85 @@ export type ConversationRow = {
   payload: Record<string, unknown>;
 };
 
+export const CONVERSATION_CONTROL_PHASES = [
+  "idle",
+  "running",
+  "waitingInput",
+  "completed",
+  "failed",
+  "cancelled",
+] as const;
+
+export type ConversationControlPhase =
+  (typeof CONVERSATION_CONTROL_PHASES)[number];
+
+export const CONVERSATION_STOP_STATES = [
+  "idle",
+  "stoppable",
+  "stopped",
+] as const;
+
+export type ConversationStopState =
+  (typeof CONVERSATION_STOP_STATES)[number];
+
+export const CONVERSATION_QUEUE_ITEM_STATES = [
+  "PENDING",
+  "CLAIMED",
+  "HELD",
+] as const;
+
+export type ConversationQueueItemState =
+  (typeof CONVERSATION_QUEUE_ITEM_STATES)[number];
+
+export type ConversationQueueItem = {
+  itemId: string;
+  clientMessageId: string | null;
+  state: ConversationQueueItemState;
+  preview: string;
+  createdAt: string;
+  canCancel: boolean;
+  canResume: boolean;
+};
+
+export type ConversationSessionState = {
+  control: {
+    phase: ConversationControlPhase;
+    canStop: boolean;
+    stopState: ConversationStopState;
+    lastError: string | null;
+  };
+  queue: {
+    items: ConversationQueueItem[];
+    autoDrain: boolean;
+    pauseReason: string | null;
+  };
+  pendingInteractions: Array<{
+    rowId: string;
+    interactionType: string;
+    runId: string;
+    turnId: string;
+    createdAt: string;
+  }>;
+  subagents: {
+    childSessionIds: string[];
+    running: string[];
+    endedTotal: number;
+  };
+  plan: {
+    title: string;
+    steps: unknown[];
+    status: string;
+    updatedAt: string;
+  } | null;
+};
+
 export type ConversationSnapshot = {
   sessionId: string;
   logEpoch: string;
   seq: number;
   watermark: number;
   status: ConversationRowStatus;
+  state?: ConversationSessionState | null;
   rows: ConversationRow[];
   hasOlder: boolean;
   /** 只有 hasOlder=true 时存在，用于请求更早一页。 */
@@ -69,6 +164,15 @@ const ROW_STATUS_SET: ReadonlySet<string> = new Set([
   "CANCELLED",
 ]);
 
+const CONTROL_PHASE_SET: ReadonlySet<string> = new Set(
+  CONVERSATION_CONTROL_PHASES
+);
+
+const STOP_STATE_SET: ReadonlySet<string> = new Set(CONVERSATION_STOP_STATES);
+const QUEUE_ITEM_STATE_SET: ReadonlySet<string> = new Set(
+  CONVERSATION_QUEUE_ITEM_STATES
+);
+
 export function isConversationRowKind(value: unknown): value is ConversationRowKind {
   return typeof value === "string" && ROW_KIND_SET.has(value);
 }
@@ -81,6 +185,120 @@ export function isConversationRowStatus(
 
 export function isTerminalRowStatus(status: ConversationRowStatus): boolean {
   return status === "COMPLETED" || status === "FAILED" || status === "CANCELLED";
+}
+
+function asRecord(value: unknown): Record<string, unknown> | null {
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : null;
+}
+
+function asString(value: unknown, fallback = ""): string {
+  return typeof value === "string" ? value : fallback;
+}
+
+function asStringList(value: unknown): string[] {
+  return Array.isArray(value)
+    ? value.filter(
+        (item): item is string =>
+          typeof item === "string" && item.trim().length > 0
+      )
+    : [];
+}
+
+/**
+ * 会话状态只做结构校验，未知字段忽略、缺失字段回落安全空态。
+ * `state` 缺失（旧服务端）返回 null，调用方必须保留行级兜底。
+ */
+export function normalizeConversationSessionState(
+  raw: unknown
+): ConversationSessionState | null {
+  const source = asRecord(raw);
+  if (!source) {
+    return null;
+  }
+  const control = asRecord(source.control) ?? {};
+  const queue = asRecord(source.queue) ?? {};
+  const subagents = asRecord(source.subagents) ?? {};
+  const plan = asRecord(source.plan);
+
+  const phase = asString(control.phase);
+  const stopState = asString(control.stopState);
+  const lastError = asString(control.lastError);
+  const pauseReason = asString(queue.pauseReason);
+
+  const pendingInteractions: ConversationSessionState["pendingInteractions"] = [];
+  if (Array.isArray(source.pendingInteractions)) {
+    for (const item of source.pendingInteractions) {
+      const entry = asRecord(item);
+      const rowId = asString(entry?.rowId).trim();
+      if (!entry || !rowId) {
+        continue;
+      }
+      pendingInteractions.push({
+        rowId,
+        interactionType: asString(entry.interactionType),
+        runId: asString(entry.runId),
+        turnId: asString(entry.turnId),
+        createdAt: asString(entry.createdAt),
+      });
+    }
+  }
+
+  const endedTotal = Number(subagents.endedTotal);
+  const queueItems: ConversationQueueItem[] = [];
+  if (Array.isArray(queue.items)) {
+    for (const item of queue.items) {
+      const entry = asRecord(item);
+      const itemId = asString(entry?.itemId).trim();
+      const state = asString(entry?.state);
+      if (!entry || !itemId || !QUEUE_ITEM_STATE_SET.has(state)) {
+        continue;
+      }
+      queueItems.push({
+        itemId,
+        clientMessageId: asString(entry.clientMessageId).trim() || null,
+        state: state as ConversationQueueItemState,
+        preview: asString(entry.preview),
+        createdAt: asString(entry.createdAt),
+        canCancel: entry.canCancel === true,
+        canResume: entry.canResume === true,
+      });
+    }
+  }
+  return {
+    control: {
+      phase: CONTROL_PHASE_SET.has(phase)
+        ? (phase as ConversationControlPhase)
+        : "idle",
+      canStop: control.canStop === true,
+      stopState: STOP_STATE_SET.has(stopState)
+        ? (stopState as ConversationStopState)
+        : "idle",
+      lastError: lastError || null,
+    },
+    queue: {
+      items: queueItems,
+      autoDrain: queue.autoDrain !== false,
+      pauseReason: pauseReason || null,
+    },
+    pendingInteractions,
+    subagents: {
+      childSessionIds: asStringList(subagents.childSessionIds),
+      running: asStringList(subagents.running),
+      endedTotal: Number.isFinite(endedTotal) && endedTotal > 0
+        ? Math.floor(endedTotal)
+        : 0,
+    },
+    plan: plan
+      ? {
+          title: asString(plan.title),
+          steps: Array.isArray(plan.steps) ? plan.steps : [],
+          status: asString(plan.status),
+          updatedAt: asString(plan.updatedAt),
+        }
+      : null,
+  };
 }
 
 /**

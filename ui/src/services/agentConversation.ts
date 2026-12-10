@@ -106,6 +106,7 @@ export interface ConversationContextUsage {
 
 export interface ConversationRunSummary {
   requestId: string;
+  turnId?: string;
   status: string;
   runKind?: "user" | "background_wake";
   queryPreview?: string;
@@ -125,6 +126,7 @@ export interface ConversationRunSummary {
 export interface ConversationRunReplay {
   runUid?: string;
   requestId: string;
+  turnId?: string;
   sessionId?: string;
   entryAgent?: string;
   status: string;

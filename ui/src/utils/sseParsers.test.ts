@@ -74,4 +74,16 @@ describe("parseAgentAnswer timeline envelope", () => {
       rootSessionId: "root-1",
     });
   });
+
+  it("treats a null resultMap on control frames as an empty payload", () => {
+    const parsed = parseAgentAnswer({
+      eventType: "stream.follow_idle",
+      status: "success",
+      finished: true,
+      resultMap: null,
+    });
+
+    expect(parsed.packageType).toBe("follow_idle");
+    expect(parsed.resultMap).toEqual({});
+  });
 });

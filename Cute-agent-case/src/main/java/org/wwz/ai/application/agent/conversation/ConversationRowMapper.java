@@ -255,6 +255,10 @@ public final class ConversationRowMapper {
         if (run == null) {
             return null;
         }
+        if (Integer.valueOf(ExecutionLedgerConstants.STATUS_STOPPED).equals(run.getStatus())
+                && ConversationRunOutcomes.isMissingAnswer(run.getFinalSummaryText())) {
+            return ExecutionLedgerConstants.STOPPED_USER_FACING_SUMMARY;
+        }
         if (StringUtils.isNotBlank(run.getFinalSummaryText())) {
             return run.getFinalSummaryText();
         }

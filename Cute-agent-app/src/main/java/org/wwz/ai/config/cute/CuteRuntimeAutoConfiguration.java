@@ -194,6 +194,12 @@ public class CuteRuntimeAutoConfiguration {
             }
 
             @Override
+            public boolean resumeHeld(String sessionId) {
+                BackgroundTaskWakeAdapter adapter = adapterProvider.getIfAvailable();
+                return adapter != null && adapter.resumeHeld(sessionId);
+            }
+
+            @Override
             public boolean isAutoWakePaused(String sessionId) {
                 BackgroundTaskWakeAdapter adapter = adapterProvider.getIfAvailable();
                 return adapter != null && adapter.isAutoWakePaused(sessionId);

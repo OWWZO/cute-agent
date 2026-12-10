@@ -34,6 +34,7 @@ public class ActiveAgentRunRegistry {
         private final String requestId;
         private final String sessionId;
         private final String userId;
+        private final String commandId;
         private final RunCancellation cancellation;
         private final AtomicBoolean dispatchClaimed = new AtomicBoolean(false);
         /** 控制面 inject 队列：与 AgentContext 共享，不 begin 第二次 run */
@@ -42,9 +43,15 @@ public class ActiveAgentRunRegistry {
         private final AtomicReference<AgentMessageStream> stream = new AtomicReference<>();
 
         public ActiveRun(String requestId, String sessionId, String userId, RunCancellation cancellation) {
+            this(requestId, sessionId, userId, null, cancellation);
+        }
+
+        public ActiveRun(String requestId, String sessionId, String userId,
+                         String commandId, RunCancellation cancellation) {
             this.requestId = requestId;
             this.sessionId = sessionId;
             this.userId = userId;
+            this.commandId = commandId;
             this.cancellation = cancellation;
         }
 
@@ -58,6 +65,10 @@ public class ActiveAgentRunRegistry {
 
         public String getUserId() {
             return userId;
+        }
+
+        public String getCommandId() {
+            return commandId;
         }
 
         public RunCancellation getCancellation() {
@@ -119,6 +130,10 @@ public class ActiveAgentRunRegistry {
      * 同一 userId 的不同 session 可以同时 begin。
      */
     public ActiveRun begin(String requestId, String sessionId, String userId) {
+        return begin(requestId, sessionId, userId, null);
+    }
+
+    public ActiveRun begin(String requestId, String sessionId, String userId, String commandId) {
         // begin 只建立进程内索引和取消令牌，不代表 ledger 已初始化；真正的运行账本
         // 仍由执行节点负责创建，避免取消注册表承担持久化职责。
         if (StringUtils.isBlank(requestId)) {
@@ -150,7 +165,7 @@ public class ActiveAgentRunRegistry {
 
         String vid = StringUtils.trimToNull(userId);
         RunCancellation cancellation = new RunCancellation();
-        ActiveRun run = new ActiveRun(rid, sessionId, vid, cancellation);
+        ActiveRun run = new ActiveRun(rid, sessionId, vid, commandId, cancellation);
         // 判空与写入必须是同一原子操作，否则并发 begin 会替换掉仍在运行的记录。
         ActiveRun previous = byRequestId.putIfAbsent(rid, run);
         if (previous != null) {

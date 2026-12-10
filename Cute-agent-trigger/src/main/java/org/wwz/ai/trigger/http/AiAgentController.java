@@ -74,6 +74,7 @@ public class AiAgentController {
                     .protocolVersion(protocolVersion)
                     .sessionId(params == null ? null : params.getSessionId())
                     .requestId(params == null ? null : params.getRequestId())
+                    .commandId(params == null ? null : params.getCommandId())
                     .query(params == null ? null : params.getQuery())
                     .gptQueryCommand(command)
                     .build());

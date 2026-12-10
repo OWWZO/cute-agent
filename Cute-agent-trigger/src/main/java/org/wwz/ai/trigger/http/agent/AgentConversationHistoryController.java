@@ -370,6 +370,7 @@ public class AgentConversationHistoryController {
         }
         return ConversationRunSummaryRespVO.builder()
                 .requestId(run.getRequestId())
+                .turnId(run.getTurnId())
                 .entryAgent(run.getEntryAgent())
                 .status(ConversationRunReplayVoMapper.toStatusLabel(run.getStatus()))
                 .runKind(run.getRunKind())

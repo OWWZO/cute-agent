@@ -19,6 +19,8 @@ public class ConversationRunSummaryRespVO {
 
     private String requestId;
 
+    private String turnId;
+
     private String entryAgent;
 
     private String status;

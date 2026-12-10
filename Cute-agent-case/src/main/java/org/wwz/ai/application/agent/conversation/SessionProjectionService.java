@@ -3,6 +3,9 @@ package org.wwz.ai.application.agent.conversation;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
 import org.wwz.ai.application.agent.stream.AgentSessionEventBus;
 import org.wwz.ai.application.agent.stream.AgentSessionStreamFrame;
@@ -18,12 +21,19 @@ import org.wwz.ai.domain.agent.ledger.model.ExecutionLedgerConstants;
 import org.wwz.ai.domain.agent.ledger.model.RunCursor;
 import org.wwz.ai.domain.agent.ledger.replay.ConversationHistoryReplayService;
 import org.wwz.ai.domain.agent.ledger.timeline.TimelineItemView;
+import org.wwz.ai.domain.agent.runtime.inbox.SessionInboxChangedEvent;
+import org.wwz.ai.domain.agent.runtime.inbox.SessionInboxItem;
+import org.wwz.ai.domain.agent.runtime.inbox.SessionInboxPayloads;
+import org.wwz.ai.domain.agent.runtime.inbox.SessionInboxPort;
 
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
@@ -53,10 +63,18 @@ public class SessionProjectionService {
     private static final int MAX_TAIL_RUNS = 100;
     private static final int CACHE_LIMIT = 32;
     private static final String RESUME_REQUEST_ID_PREFIX = "resume_";
+    private static final int QUEUE_LIMIT = 50;
+    private static final int QUEUE_PREVIEW_CHARS = 80;
 
     private final ExecutionLedgerQueryService executionLedgerQueryService;
     private final ConversationHistoryReplayService conversationHistoryReplayService;
     private final AgentSessionEventBus agentSessionEventBus;
+
+    @Autowired(required = false)
+    private SessionInboxPort sessionInboxPort;
+
+    @Autowired(required = false)
+    private ApplicationEventPublisher eventPublisher;
 
     private final Map<String, SessionProjection> coldCache =
             new LinkedHashMap<>(CACHE_LIMIT, 0.75f, true) {
@@ -74,6 +92,13 @@ public class SessionProjectionService {
         }
         LiveSession live = liveSessions.get(sessionId);
         if (live != null) {
+            ProjectionResumeDecider.Decision decision = ProjectionResumeDecider.decide(
+                    true, live.projection.rows().isEmpty(), live.completed);
+            if (decision.action() == ProjectionResumeDecider.Action.RESYNC_LIVE) {
+                // run 启动时活投影可能先于账本行创建，若之后没有等到任何实时帧，
+                // 它会一直是一份空投影；刷新时不能再把这份空投影当成会话真相。
+                live.resyncFromLedger(tailRuns, decision.reason());
+            }
             return live.projection.snapshot();
         }
         return coldProjection(sessionId, tailRuns).snapshot();
@@ -132,6 +157,20 @@ public class SessionProjectionService {
     }
 
     /**
+     * 强制让活投影重新对齐账本。停止、终态补偿等“账本已经变了但实时帧可能
+     * 丢失”的场景必须显式调用，不能等下一次客户端重连才恢复。
+     */
+    public void resync(String sessionId) {
+        if (StringUtils.isBlank(sessionId)) {
+            return;
+        }
+        LiveSession live = liveSessions.get(sessionId);
+        if (live != null) {
+            live.resyncFromLedger(null, "explicit");
+        }
+    }
+
+    /**
      * HITL 结算（回答/批准/完成）后把同一行刷新成终态并推给所有在线连接。
      *
      * <p>结算只写业务表，不会产生新的 run 事件；不主动补这一帧，客户端就会
@@ -150,6 +189,26 @@ public class SessionProjectionService {
     }
 
     /**
+     * Inbox 写入后刷新会话队列投影。
+     *
+     * <p>队列是会话 state 的一部分，不是 conversation row：这里只重读
+     * Inbox 并推 {@code updateState}，不新开 SSE、不轮询。没有活投影时
+     * 只失效冷缓存，下次快照自然带上最新队列。</p>
+     */
+    @EventListener
+    public void onInboxChanged(SessionInboxChangedEvent event) {
+        if (event == null || StringUtils.isBlank(event.sessionId())) {
+            return;
+        }
+        String sessionId = event.sessionId();
+        invalidateColdCache(sessionId);
+        LiveSession live = liveSessions.get(sessionId);
+        if (live != null) {
+            live.refreshQueue();
+        }
+    }
+
+    /**
      * 打开一个观察连接：先 {@code hello}，再完整快照，之后只推增量。
      *
      * <p>增量在快照发送完成前按连接缓冲；快照的 {@code seq} 与增量序号同源，
@@ -159,6 +218,7 @@ public class SessionProjectionService {
                                     Integer tailRuns,
                                     Consumer<ConversationFrame> sink) {
         LiveSession session = liveFor(sessionId, tailRuns);
+        publish(ConversationProjectionTelemetryEvent.Metric.ROWS_STREAM_OPENED, "open");
         Sink target = new Sink(sink);
         session.sinks.add(target);
 
@@ -192,6 +252,10 @@ public class SessionProjectionService {
                 closeQuietly(existing);
                 return startLive(id, limit);
             }
+            // 上一轮结束后，实时订阅已关闭；客户端仍挂着连接时不能直接复用
+            // 旧投影。run 启动早于账本行时旧投影可能是空的，必须先按账本重建，
+            // 再恢复订阅，否则刷新和实时都会停在空轨迹。
+            existing.resyncFromLedger(limit, "completed");
             // 上一个 run 结束时事件总线会关闭订阅，但客户端连接仍在。
             // 新 run 到来必须重订阅，否则界面会停在上一轮，直到用户手动刷新。
             existing.resume();
@@ -292,12 +356,35 @@ public class SessionProjectionService {
         String cacheKey = sessionId + "|" + latest.getRequestId() + "|" + hasOlder + "|" + limit;
         SessionProjection cached = lookup(cacheKey);
         if (cached != null) {
+            cached.setQueue(queueItems(sessionId));
             return cached;
         }
         SessionProjection projection = build(sessionId, tail, hasOlder, latest);
+        projection.setQueue(queueItems(sessionId));
         if (ConversationRowStatus.fromRunStatus(latest.getStatus()).terminal()) {
             store(cacheKey, projection);
         }
+        return projection;
+    }
+
+    /**
+     * 重建时绕过终态缓存：活投影需要的是账本当前事实，不能拿到早先
+     * 某个时刻构建的终态快照。
+     */
+    private SessionProjection coldProjectionFresh(String sessionId, Integer tailRuns) {
+        int limit = normalizeTailRuns(tailRuns);
+        List<DialogueRunView> runs = executionLedgerQueryService
+                .queryRecentSessionRuns(sessionId, limit);
+        if (runs.isEmpty()) {
+            return emptyProjection(sessionId);
+        }
+        List<DialogueRunView> tail = new ArrayList<>(runs);
+        java.util.Collections.reverse(tail);
+        tail = expandToTurnStart(sessionId, tail);
+        boolean hasOlder = hasOlderBefore(sessionId, tail.get(0));
+        DialogueRunView latest = tail.get(tail.size() - 1);
+        SessionProjection projection = build(sessionId, tail, hasOlder, latest);
+        projection.setQueue(queueItems(sessionId));
         return projection;
     }
 
@@ -308,25 +395,42 @@ public class SessionProjectionService {
         long startedAt = System.nanoTime();
         List<ConversationRow> rows = new ArrayList<>();
         String currentTurnId = null;
-        List<String> currentTurnRunIds = new ArrayList<>();
-        DialogueRunView currentTurnRun = null;
+        List<DialogueRunView> currentTurnRuns = new ArrayList<>();
+        List<ConversationRow> currentTurnRows = new ArrayList<>();
         Map<String, ConversationRunReplay> replayByRequestId = loadRunReplays(runs);
 
         for (DialogueRunView run : runs) {
-            boolean continuation = isContinuation(run) && currentTurnId != null;
-            if (!continuation) {
+            String runTurnId = resolveTurnId(run, currentTurnId);
+            boolean sameTurn = currentTurnId != null
+                    && StringUtils.equals(runTurnId, currentTurnId);
+            if (!sameTurn) {
                 if (currentTurnId != null) {
-                    rows.addAll(turnHeaderRows(currentTurnRun, currentTurnId, currentTurnRunIds));
+                    rows.addAll(turnHeaderRows(
+                            currentTurnRuns, currentTurnId, currentTurnRows));
                 }
-                currentTurnId = run.getRequestId();
-                currentTurnRunIds = new ArrayList<>();
-                currentTurnRun = run;
+                currentTurnId = runTurnId;
+                currentTurnRuns = new ArrayList<>();
+                currentTurnRows = new ArrayList<>();
             }
-            currentTurnRunIds.add(run.getRequestId());
-            rows.addAll(runRows(run, currentTurnId, replayByRequestId));
+            currentTurnRuns.add(run);
+            List<ConversationRow> runRows =
+                    runRows(run, currentTurnId, replayByRequestId);
+            currentTurnRows.addAll(runRows);
+            rows.addAll(runRows);
         }
         if (currentTurnId != null) {
-            rows.addAll(turnHeaderRows(currentTurnRun, currentTurnId, currentTurnRunIds));
+            rows.addAll(turnHeaderRows(
+                    currentTurnRuns, currentTurnId, currentTurnRows));
+        }
+
+        Set<String> rowIds = new HashSet<>();
+        long duplicates = rows.stream()
+                .filter(row -> row != null && StringUtils.isNotBlank(row.getRowId()))
+                .filter(row -> !rowIds.add(row.getRowId()))
+                .count();
+        if (duplicates > 0) {
+            publish(ConversationProjectionTelemetryEvent.Metric.DUPLICATE_ROW,
+                    "cold", duplicates);
         }
 
         long elapsedMs = (System.nanoTime() - startedAt) / 1_000_000L;
@@ -357,21 +461,32 @@ public class SessionProjectionService {
         }
         List<DialogueRunView> page = new ArrayList<>(runsAsc);
         int guard = 0;
-        while (isContinuation(page.get(0)) && guard++ < 20) {
+        while (needsTurnStart(page.get(0)) && guard++ < 20) {
             List<DialogueRunView> previous = executionLedgerQueryService
                     .querySessionRunsBefore(sessionId, RunCursor.from(page.get(0)), 20);
             if (previous == null || previous.isEmpty()) {
                 break;
             }
-            int turnStart = previous.size() - 1;
-            while (turnStart >= 0 && isContinuation(previous.get(turnStart))) {
-                turnStart--;
+            String turnId = StringUtils.trimToNull(page.get(0).getTurnId());
+            if (turnId != null) {
+                int turnStart = previous.size() - 1;
+                while (turnStart >= 0
+                        && StringUtils.equals(turnId, StringUtils.trimToNull(
+                                previous.get(turnStart).getTurnId()))) {
+                    turnStart--;
+                }
+                page.addAll(0, previous.subList(turnStart + 1, previous.size()));
+                break;
             }
-            if (turnStart < 0) {
+            int legacyTurnStart = previous.size() - 1;
+            while (legacyTurnStart >= 0 && isContinuation(previous.get(legacyTurnStart))) {
+                legacyTurnStart--;
+            }
+            if (legacyTurnStart < 0) {
                 page.addAll(0, previous);
                 continue;
             }
-            page.addAll(0, previous.subList(turnStart, previous.size()));
+            page.addAll(0, previous.subList(legacyTurnStart, previous.size()));
             break;
         }
         return page;
@@ -433,27 +548,52 @@ public class SessionProjectionService {
      * 每个用户可见轮次一行 turnHeader + 一行 userInput。
      * 续跑 run 共享同一 turnId，因此不会重复生成用户输入。
      */
-    private List<ConversationRow> turnHeaderRows(DialogueRunView turnRun,
+    private List<ConversationRow> turnHeaderRows(List<DialogueRunView> turnRuns,
                                                  String turnId,
-                                                 List<String> runIds) {
-        if (turnRun == null || StringUtils.isBlank(turnId)) {
+                                                 List<ConversationRow> turnRows) {
+        if (turnRuns == null || turnRuns.isEmpty() || StringUtils.isBlank(turnId)) {
             return List.of();
         }
+        DialogueRunView turnRun = turnRuns.get(0);
+        DialogueRunView latestRun = turnRuns.get(turnRuns.size() - 1);
+        ConversationRowStatus turnStatus =
+                ConversationRowStatus.fromRunStatus(latestRun.getStatus());
         long base = orderBase(turnRun);
         LocalDateTime turnTime = turnRun.getStartedAt() != null
                 ? turnRun.getStartedAt()
                 : turnRun.getCreateTime();
         String timestamp = iso(turnTime);
         String query = StringUtils.defaultString(turnRun.getQueryText());
+        // 运行中的轮次不下发 activeMs；前端运行态用 startedAt + now 显示，
+        // 避免续跑轮把上一段的结束时间当成整轮时长。
+        Long activeMs = turnStatus.terminal()
+                ? turnActiveMs(turnRuns, turnTime)
+                : null;
 
         Map<String, Object> headerPayload = new LinkedHashMap<>();
         headerPayload.put("title", title(query));
         headerPayload.put("startedAt", timestamp);
-        headerPayload.put("status", ConversationRowStatus.fromRunStatus(turnRun.getStatus()).wireValue());
+        headerPayload.put("state", turnStatus.wireValue());
+        headerPayload.put("status", turnStatus.wireValue());
+        boolean hasAnswer = ConversationRunOutcomes.hasUserFacingAnswer(turnRows)
+                || ConversationRunOutcomes.hasUserFacingAnswer(latestRun.getFinalSummaryText());
+        headerPayload.put("runOutcome",
+                ConversationRunOutcomes.resolve(turnStatus, hasAnswer));
         headerPayload.put("runKind", ExecutionLedgerConstants.resolveRunKind(
                 turnRun.getTriggerSource(), query));
-        headerPayload.put("runIds", List.copyOf(runIds));
-        if (turnRun.getDurationMs() != null) {
+        headerPayload.put("runIds", turnRuns.stream()
+                .map(DialogueRunView::getRequestId)
+                .filter(StringUtils::isNotBlank)
+                .toList());
+        headerPayload.put("workSegments", workSegments(turnRuns));
+        LocalDateTime endedAt = latestRun.getFinishedAt();
+        if (endedAt != null) {
+            headerPayload.put("endedAt", iso(endedAt));
+        }
+        if (activeMs != null) {
+            headerPayload.put("activeMs", activeMs);
+            headerPayload.put("durationMs", activeMs);
+        } else if (turnRun.getDurationMs() != null) {
             headerPayload.put("durationMs", turnRun.getDurationMs());
         }
 
@@ -462,8 +602,6 @@ public class SessionProjectionService {
         inputPayload.put("attachments", inputAttachments(turnRun));
         inputPayload.put("accepted", true);
 
-        ConversationRowStatus turnStatus =
-                ConversationRowStatus.fromRunStatus(turnRun.getStatus());
         List<ConversationRow> rows = new ArrayList<>(2);
         rows.add(row("turn:" + turnId + ":header", turnRun, turnId,
                 ConversationRowKind.TURN_HEADER, base - 2, headerPayload, timestamp, turnStatus));
@@ -472,6 +610,51 @@ public class SessionProjectionService {
                     base - 1, inputPayload, timestamp, ConversationRowStatus.COMPLETED));
         }
         return rows;
+    }
+
+    /**
+     * 轮次的真实工作时长：从首 run 开始到最后一个 run 收口。
+     * 运行中或账本缺结束时间时返回 null，前端只在运行中才用 now 计算。
+     */
+    private Long turnActiveMs(List<DialogueRunView> turnRuns,
+                              LocalDateTime startedAt) {
+        if (startedAt == null) {
+            return null;
+        }
+        LocalDateTime endedAt = null;
+        for (DialogueRunView run : turnRuns) {
+            LocalDateTime finishedAt = run.getFinishedAt();
+            if (finishedAt != null && (endedAt == null || finishedAt.isAfter(endedAt))) {
+                endedAt = finishedAt;
+            }
+        }
+        if (endedAt == null) {
+            return null;
+        }
+        long ms = Duration.between(startedAt, endedAt).toMillis();
+        return ms >= 0 ? ms : null;
+    }
+
+    /** 每个 run 一段工作区间；续跑轮只是追加一段，不改写前一段。 */
+    private List<Map<String, Object>> workSegments(List<DialogueRunView> turnRuns) {
+        List<Map<String, Object>> segments = new ArrayList<>(turnRuns.size());
+        for (DialogueRunView run : turnRuns) {
+            Map<String, Object> segment = new LinkedHashMap<>();
+            segment.put("runId", run.getRequestId());
+            segment.put("state",
+                    ConversationRowStatus.fromRunStatus(run.getStatus()).wireValue());
+            LocalDateTime startedAt = run.getStartedAt() != null
+                    ? run.getStartedAt()
+                    : run.getCreateTime();
+            if (startedAt != null) {
+                segment.put("startedAt", iso(startedAt));
+            }
+            if (run.getFinishedAt() != null) {
+                segment.put("endedAt", iso(run.getFinishedAt()));
+            }
+            segments.add(segment);
+        }
+        return segments;
     }
 
     /**
@@ -529,7 +712,7 @@ public class SessionProjectionService {
 
     private SessionProjection emptyProjection(String sessionId) {
         DialogueSessionView session = executionLedgerQueryService.querySession(sessionId);
-        return SessionProjection.rebuild(
+        SessionProjection projection = SessionProjection.rebuild(
                 sessionId,
                 List.of(),
                 false,
@@ -538,6 +721,207 @@ public class SessionProjectionService {
                         : ConversationRowStatus.fromRunStatus(session.getStatus()),
                 session == null ? null : session.getLatestRequestId()
         );
+        projection.setQueue(queueItems(sessionId));
+        return projection;
+    }
+
+    private List<ConversationSessionState.QueueItem> queueItems(String sessionId) {
+        if (sessionInboxPort == null || StringUtils.isBlank(sessionId)) {
+            return List.of();
+        }
+        List<SessionInboxItem> items;
+        try {
+            items = sessionInboxPort.listOutstandingUserMessages(sessionId, QUEUE_LIMIT);
+        } catch (RuntimeException e) {
+            log.warn("会话队列读取失败，按空队列降级: sessionId={}", sessionId, e);
+            return List.of();
+        }
+        if (items == null || items.isEmpty()) {
+            return List.of();
+        }
+        List<ConversationSessionState.QueueItem> queue = new ArrayList<>(items.size());
+        for (SessionInboxItem item : items) {
+            if (item == null || item.getId() == null || !item.isOutstanding()) {
+                continue;
+            }
+            String text = StringUtils.defaultString(
+                    SessionInboxPayloads.userText(item.getPayloadJson()));
+            queue.add(ConversationSessionState.QueueItem.builder()
+                    .itemId(String.valueOf(item.getId()))
+                    .clientMessageId(item.getIdempotencyKey())
+                    .state(item.getState())
+                    .preview(preview(text))
+                    .createdAt(item.getCreatedAtMs() == null
+                            ? null
+                            : java.time.Instant.ofEpochMilli(item.getCreatedAtMs()).toString())
+                    .canCancel(SessionInboxItem.STATE_PENDING.equals(item.getState())
+                            || SessionInboxItem.STATE_HELD.equals(item.getState()))
+                    .canResume(SessionInboxItem.STATE_HELD.equals(item.getState()))
+                    .build());
+        }
+        return queue;
+    }
+
+    private static String preview(String text) {
+        String value = StringUtils.trimToEmpty(text).replaceAll("\\s+", " ");
+        if (value.length() <= QUEUE_PREVIEW_CHARS) {
+            return value;
+        }
+        return value.substring(0, QUEUE_PREVIEW_CHARS) + "…";
+    }
+
+    /**
+     * 会话诊断：只返回身份、状态、计数与耗时，不返回任何正文。
+     */
+    public Map<String, Object> diagnostics(String sessionId) {
+        LiveSession live = liveSessions.get(sessionId);
+        SessionProjection projection = live != null
+                ? live.projection
+                : coldProjection(sessionId, null);
+        List<ConversationRow> rows = projection.rows();
+
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("sessionId", sessionId);
+        result.put("logEpoch", projection.logEpoch());
+        result.put("seq", projection.seq());
+        result.put("watermark", projection.seq());
+        result.put("status", projection.status());
+        result.put("rowCount", rows.size());
+
+        Map<String, Object> liveInfo = new LinkedHashMap<>();
+        liveInfo.put("active", live != null);
+        liveInfo.put("sinks", live == null ? 0 : live.sinks.size());
+        liveInfo.put("startedAt", live == null ? null : live.startedAt);
+        liveInfo.put("lastFrameAt", live == null ? null : live.lastFrameAt);
+        liveInfo.put("completed", live == null || live.completed);
+        result.put("live", liveInfo);
+        result.put("queue", queueCounts(sessionId));
+
+        List<String> duplicateRowIds = new ArrayList<>();
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        List<String> missingOrderKeys = new ArrayList<>();
+        List<String> rowsWithoutIdentity = new ArrayList<>();
+        for (ConversationRow row : rows) {
+            if (!seen.add(row.getRowId())) {
+                duplicateRowIds.add(row.getRowId());
+            }
+            if (row.getOrderKey() <= 0) {
+                missingOrderKeys.add(row.getRowId());
+            }
+            if (StringUtils.isBlank(row.getRunId()) || StringUtils.isBlank(row.getTurnId())) {
+                rowsWithoutIdentity.add(row.getRowId());
+            }
+        }
+        Map<String, Object> inconsistencies = new LinkedHashMap<>();
+        inconsistencies.put("duplicateRowIds", duplicateRowIds);
+        inconsistencies.put("missingOrderKeys", missingOrderKeys);
+        inconsistencies.put("rowsWithoutIdentity", rowsWithoutIdentity);
+        result.put("inconsistencies", inconsistencies);
+        return result;
+    }
+
+    /**
+     * live / cold 逐行对比。字段只比较 kind / status / orderKey / payloadHash。
+     */
+    public Map<String, Object> diff(String sessionId, Integer tailRuns) {
+        SessionProjection cold = coldProjectionFresh(sessionId, tailRuns);
+        LiveSession live = liveSessions.get(sessionId);
+        List<ConversationRow> liveRows = live == null ? cold.rows() : live.projection.rows();
+
+        Map<String, ConversationRow> coldById = byRowId(cold.rows());
+        Map<String, ConversationRow> liveById = byRowId(liveRows);
+        List<String> missingInLive = new ArrayList<>();
+        List<String> extraInLive = new ArrayList<>();
+        List<Map<String, Object>> fieldDiffs = new ArrayList<>();
+        int compared = 0;
+        for (Map.Entry<String, ConversationRow> entry : coldById.entrySet()) {
+            ConversationRow liveRow = liveById.get(entry.getKey());
+            if (liveRow == null) {
+                missingInLive.add(entry.getKey());
+                continue;
+            }
+            compared++;
+            ConversationRow coldRow = entry.getValue();
+            addFieldDiff(fieldDiffs, entry.getKey(), "kind",
+                    coldRow.getKind(), liveRow.getKind());
+            addFieldDiff(fieldDiffs, entry.getKey(), "status",
+                    coldRow.getStatus(), liveRow.getStatus());
+            addFieldDiff(fieldDiffs, entry.getKey(), "orderKey",
+                    coldRow.getOrderKey(), liveRow.getOrderKey());
+            addFieldDiff(fieldDiffs, entry.getKey(), "payloadHash",
+                    payloadHash(coldRow), payloadHash(liveRow));
+        }
+        for (String rowId : liveById.keySet()) {
+            if (!coldById.containsKey(rowId)) {
+                extraInLive.add(rowId);
+            }
+        }
+
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("same", missingInLive.isEmpty()
+                && extraInLive.isEmpty() && fieldDiffs.isEmpty());
+        result.put("comparedRows", compared);
+        result.put("missingInLive", missingInLive);
+        result.put("extraInLive", extraInLive);
+        result.put("fieldDiffs", fieldDiffs);
+        return result;
+    }
+
+    private Map<String, Object> queueCounts(String sessionId) {
+        List<ConversationSessionState.QueueItem> items = queueItems(sessionId);
+        int pending = 0;
+        int claimed = 0;
+        int held = 0;
+        for (ConversationSessionState.QueueItem item : items) {
+            if (SessionInboxItem.STATE_PENDING.equals(item.getState())) {
+                pending++;
+            } else if (SessionInboxItem.STATE_CLAIMED.equals(item.getState())) {
+                claimed++;
+            } else if (SessionInboxItem.STATE_HELD.equals(item.getState())) {
+                held++;
+            }
+        }
+        int cancelled = sessionInboxPort == null
+                ? 0
+                : sessionInboxPort.countCancelledUserMessages(sessionId);
+        Map<String, Object> counts = new LinkedHashMap<>();
+        counts.put("pending", pending);
+        counts.put("claimed", claimed);
+        counts.put("held", held);
+        counts.put("cancelled", cancelled);
+        counts.put("total", items.size());
+        return counts;
+    }
+
+    private static Map<String, ConversationRow> byRowId(List<ConversationRow> rows) {
+        Map<String, ConversationRow> map = new LinkedHashMap<>();
+        for (ConversationRow row : rows) {
+            map.put(row.getRowId(), row);
+        }
+        return map;
+    }
+
+    private static void addFieldDiff(List<Map<String, Object>> diffs,
+                                     String rowId,
+                                     String field,
+                                     Object cold,
+                                     Object live) {
+        if (java.util.Objects.equals(cold, live)) {
+            return;
+        }
+        Map<String, Object> diff = new LinkedHashMap<>();
+        diff.put("rowId", rowId);
+        diff.put("field", field);
+        diff.put("cold", cold);
+        diff.put("live", live);
+        diffs.add(diff);
+    }
+
+    private static String payloadHash(ConversationRow row) {
+        Map<String, Object> payload = row.getPayload() == null
+                ? Map.of()
+                : new java.util.TreeMap<>(row.getPayload());
+        return Integer.toHexString(String.valueOf(payload).hashCode());
     }
 
     private long orderBase(DialogueRunView run) {
@@ -553,6 +937,33 @@ public class SessionProjectionService {
         return run != null && StringUtils.startsWith(run.getRequestId(), RESUME_REQUEST_ID_PREFIX);
     }
 
+    /**
+     * 结构化 turnId 优先；旧数据没有 turnId 时才退回 resume_ 前缀。
+     */
+    private String resolveTurnId(DialogueRunView run, String currentTurnId) {
+        if (run == null) {
+            return currentTurnId;
+        }
+        String explicit = StringUtils.trimToNull(run.getTurnId());
+        if (explicit != null) {
+            return explicit;
+        }
+        if (isContinuation(run) && StringUtils.isNotBlank(currentTurnId)) {
+            return currentTurnId;
+        }
+        return run.getRequestId();
+    }
+
+    private boolean needsTurnStart(DialogueRunView run) {
+        if (run == null) {
+            return false;
+        }
+        String explicit = StringUtils.trimToNull(run.getTurnId());
+        return explicit != null
+                ? !StringUtils.equals(explicit, run.getRequestId())
+                : isContinuation(run);
+    }
+
     private SessionProjection lookup(String cacheKey) {
         synchronized (coldCache) {
             return coldCache.get(cacheKey);
@@ -562,6 +973,31 @@ public class SessionProjectionService {
     private void store(String cacheKey, SessionProjection projection) {
         synchronized (coldCache) {
             coldCache.put(cacheKey, projection);
+        }
+    }
+
+    private void invalidateColdCache(String sessionId) {
+        String prefix = sessionId + "|";
+        synchronized (coldCache) {
+            coldCache.keySet().removeIf(key -> key.startsWith(prefix));
+        }
+    }
+
+    private void publish(ConversationProjectionTelemetryEvent.Metric metric, String reason) {
+        publish(metric, reason, 1L);
+    }
+
+    private void publish(ConversationProjectionTelemetryEvent.Metric metric,
+                         String reason,
+                         long count) {
+        if (eventPublisher == null) {
+            return;
+        }
+        try {
+            eventPublisher.publishEvent(
+                    new ConversationProjectionTelemetryEvent(metric, reason, count));
+        } catch (RuntimeException e) {
+            log.debug("会话投影遥测事件发布失败: metric={} reason={}", metric, reason, e);
         }
     }
 
@@ -621,12 +1057,14 @@ public class SessionProjectionService {
     private final class LiveSession {
 
         private final String sessionId;
-        private final SessionProjection projection;
-        private final ConversationLiveProjector projector;
+        private volatile SessionProjection projection;
+        private volatile ConversationLiveProjector projector;
         private final CopyOnWriteArrayList<Consumer<ConversationFrame>> sinks =
                 new CopyOnWriteArrayList<>();
         private final Object startupLock = new Object();
         private final List<AgentSessionStreamFrame> startupBuffer = new ArrayList<>();
+        private final String startedAt = java.time.Instant.now().toString();
+        private volatile String lastFrameAt;
         private boolean startupDone;
         private volatile boolean completed;
         private AutoCloseable subscription;
@@ -640,6 +1078,7 @@ public class SessionProjectionService {
         }
 
         private void onFrame(AgentSessionStreamFrame frame) {
+            lastFrameAt = java.time.Instant.now().toString();
             synchronized (startupLock) {
                 if (!startupDone) {
                     startupBuffer.add(frame);
@@ -647,6 +1086,62 @@ public class SessionProjectionService {
                 }
             }
             apply(frame);
+        }
+
+        /**
+         * 用账本重建活投影，并给已有观察连接补一份同源快照。
+         *
+         * <p>活投影只是展示缓存；当它落后于账本（尤其是启动期创建的空气投影）
+         * 时，必须以账本为准整体替换，而不是继续在空集合上等后续帧。</p>
+         */
+        private void resyncFromLedger(Integer tailRuns, String reason) {
+            publish(ConversationProjectionTelemetryEvent.Metric.RESYNC, reason);
+            SessionProjection rebuilt;
+            try {
+                rebuilt = coldProjectionFresh(sessionId, tailRuns);
+            } catch (RuntimeException e) {
+                log.warn("会话活投影按账本重建失败，保留现有快照: sessionId={}", sessionId, e);
+                return;
+            }
+            if (rebuilt == null || rebuilt.rows().isEmpty()) {
+                return;
+            }
+            List<Consumer<ConversationFrame>> targets;
+            synchronized (this) {
+                if (!projection.rows().isEmpty()
+                        && projection.rows().size() >= rebuilt.rows().size()
+                        && !completed) {
+                    // 正常实时投影已经不比账本少，避免每个快照请求都重建。
+                    return;
+                }
+                projection = rebuilt;
+                projector = new ConversationLiveProjector(
+                        sessionId,
+                        rebuilt,
+                        executionLedgerQueryService::queryRunPrompt
+                );
+                targets = new ArrayList<>(sinks);
+            }
+            if (targets.isEmpty()) {
+                return;
+            }
+            ConversationFrame snapshot = ConversationFrame.builder()
+                    .protocolVersion(ConversationRow.PROTOCOL_VERSION)
+                    .frameType(ConversationFrame.FRAME_SNAPSHOT)
+                    .topic(ConversationFrame.TOPIC_CONVERSATION)
+                    .sessionId(sessionId)
+                    .logEpoch(rebuilt.logEpoch())
+                    .seq(rebuilt.seq())
+                    .sentAt(java.time.Instant.now().toString())
+                    .payload(rebuilt.snapshot())
+                    .build();
+            for (Consumer<ConversationFrame> target : targets) {
+                try {
+                    target.accept(snapshot);
+                } catch (RuntimeException e) {
+                    log.debug("会话投影补发快照失败: sessionId={}", sessionId, e);
+                }
+            }
         }
 
         private void finishStartup() {
@@ -692,19 +1187,28 @@ public class SessionProjectionService {
             finishStartup();
         }
 
-        private void apply(AgentSessionStreamFrame frame) {
+        private synchronized void apply(AgentSessionStreamFrame frame) {
             List<ConversationDelta> deltas;
             try {
-                deltas = projector.onFrame(frame);
+                deltas = new ArrayList<>(projector.onFrame(frame));
             } catch (RuntimeException e) {
                 log.warn("会话投影应用实时帧失败: sessionId={}", sessionId, e);
                 return;
             }
+            deltas.addAll(projection.syncState(deltas));
             broadcast(deltas);
         }
 
         private void settleHitl(String identity, Map<String, Object> patch) {
-            broadcast(projection.settleHitl(identity, patch));
+            List<ConversationDelta> deltas =
+                    new ArrayList<>(projection.settleHitl(identity, patch));
+            deltas.addAll(projection.syncState(deltas));
+            broadcast(deltas);
+        }
+
+        private synchronized void refreshQueue() {
+            List<ConversationDelta> deltas = projection.setQueue(queueItems(sessionId));
+            broadcast(deltas);
         }
 
         private void broadcast(List<ConversationDelta> deltas) {

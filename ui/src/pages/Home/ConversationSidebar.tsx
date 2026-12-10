@@ -604,11 +604,23 @@ const ConversationSidebar = memo(function ConversationSidebar(
                             transition={reduce ? { duration: 0 } : SPRING_SOFT}
                           />
                         ) : null}
-                        <button
-                          type="button"
+                        <div
+                          role="button"
+                          tabIndex={0}
                           onClick={() => onSelectSession(session)}
+                          onKeyDown={(e) => {
+                            // 行内的展开、Agent 树、更多都是独立操作，键盘事件
+                            // 只在焦点落在整行本身时才切换会话。
+                            if (e.target !== e.currentTarget) {
+                              return;
+                            }
+                            if (e.key === "Enter" || e.key === " ") {
+                              e.preventDefault();
+                              onSelectSession(session);
+                            }
+                          }}
                           className={cn(
-                            "group relative z-[1] flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-left transition-colors",
+                            "group relative z-[1] flex h-9 w-full cursor-pointer items-center gap-2.5 rounded-lg px-2.5 text-left transition-colors",
                             isActive
                               ? "pr-9 text-[var(--chat-text)]"
                               : "pr-9 text-[var(--chat-text)] hover:bg-black/[0.04] active:bg-black/[0.07]"
@@ -707,7 +719,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
                               <MoreHorizontal className="h-3.5 w-3.5" />
                             </button>
                           </span>
-                        </button>
+                        </div>
 
                         {/* 子会话分支：一条竖线 + 每个子节点一根横线连到父行，
                             与「主会话延伸出子会话」的树形直觉一致。 */}

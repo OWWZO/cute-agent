@@ -43,10 +43,7 @@ function approvalTask(status: string, id = "appr-1"): CHAT.Task {
 describe("hitlDockModel", () => {
   it("prefers pending ask over pending approval", () => {
     const chat = {
-      multiAgent: {
-        tasks: [[askTask("pending"), approvalTask("pending")]],
-      },
-      tasks: [],
+      tasks: [[askTask("pending"), approvalTask("pending")]],
     } as unknown as CHAT.ChatItem;
 
     expect(resolveHitlDockSlot(chat)).toBe("ask");
@@ -55,10 +52,7 @@ describe("hitlDockModel", () => {
 
   it("falls back to approval when ask is answered", () => {
     const chat = {
-      multiAgent: {
-        tasks: [[askTask("answered"), approvalTask("pending")]],
-      },
-      tasks: [],
+      tasks: [[askTask("answered"), approvalTask("pending")]],
     } as unknown as CHAT.ChatItem;
 
     expect(resolveHitlDockSlot(chat)).toBe("approval");
@@ -67,10 +61,7 @@ describe("hitlDockModel", () => {
 
   it("returns composer when nothing pending", () => {
     const chat = {
-      multiAgent: {
-        tasks: [[askTask("answered"), approvalTask("approved")]],
-      },
-      tasks: [],
+      tasks: [[askTask("answered"), approvalTask("approved")]],
     } as unknown as CHAT.ChatItem;
 
     expect(resolveHitlDockSlot(chat)).toBe("composer");
@@ -80,10 +71,7 @@ describe("hitlDockModel", () => {
 
   it("treats the restored decided state as non-interactive", () => {
     const chat = {
-      multiAgent: {
-        tasks: [[approvalTask("decided")]],
-      },
-      tasks: [],
+      tasks: [[approvalTask("decided")]],
     } as unknown as CHAT.ChatItem;
 
     expect(resolveHitlDockSlot(chat)).toBe("composer");
@@ -92,10 +80,7 @@ describe("hitlDockModel", () => {
 
   it("prefers a decided chat fact over a stale pending task projection", () => {
     const chat = {
-      multiAgent: {
-        tasks: [[approvalTask("decided")]],
-      },
-      tasks: [],
+      tasks: [[approvalTask("decided")]],
     } as unknown as CHAT.ChatItem;
 
     expect(
@@ -116,17 +101,14 @@ describe("hitlDockModel", () => {
       },
     } as unknown as CHAT.Task;
     const chat = {
-      multiAgent: {
-        tasks: [[settled]],
-      },
-      tasks: [],
+      tasks: [[settled]],
     } as unknown as CHAT.ChatItem;
 
     expect(resolveHitlDockSlot(chat)).toBe("composer");
     expect(findLatestPendingPlanApproval(chat)).toBeUndefined();
   });
 
-  it("reads from taskList when multiAgent empty", () => {
+  it("reads from taskList when chat tasks empty", () => {
     const taskList = [approvalTask("pending", "appr-2")];
     expect(resolveHitlDockSlot(undefined, taskList)).toBe("approval");
   });

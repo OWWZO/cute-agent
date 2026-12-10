@@ -6,7 +6,7 @@ import {
 } from "./delta";
 
 describe("conversation delta protocol", () => {
-  it("normalizes the four frozen operations", () => {
+  it("normalizes the five frozen operations", () => {
     expect(
       normalizeConversationDelta({
         op: "upsertRow",
@@ -26,6 +26,21 @@ describe("conversation delta protocol", () => {
     expect(
       normalizeConversationDelta({ op: "removeRow", rowId: "row-1" })
     ).toEqual({ op: "removeRow", rowId: "row-1" });
+    expect(
+      normalizeConversationDelta({
+        op: "updateState",
+        state: {
+          control: { phase: "running", canStop: true, stopState: "stoppable" },
+          pendingInteractions: [{ rowId: "hitl:1" }],
+        },
+      })
+    ).toMatchObject({
+      op: "updateState",
+      state: {
+        control: { phase: "running", canStop: true },
+        pendingInteractions: [{ rowId: "hitl:1" }],
+      },
+    });
   });
 
   it("drops unknown operations instead of guessing", () => {
@@ -35,6 +50,8 @@ describe("conversation delta protocol", () => {
     expect(
       normalizeConversationDelta({ op: "updateStatus", rowId: "row-1", status: "NOPE" })
     ).toBeNull();
+    expect(normalizeConversationDelta({ op: "updateState" })).toBeNull();
+    expect(normalizeConversationDelta({ op: "updateState", state: null })).toBeNull();
   });
 
   it("keeps the frame envelope and ignores unknown frame types", () => {

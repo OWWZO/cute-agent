@@ -59,6 +59,11 @@ public class ExecutionLedgerReadRepository implements IExecutionLedgerReadReposi
     }
 
     @Override
+    public DialogueRun queryRunByClientCommandId(String sessionId, String clientCommandId) {
+        return dialogueRunLedgerDao.queryByClientCommandId(sessionId, clientCommandId);
+    }
+
+    @Override
     public DialogueRun queryRunSummaryByRequestId(String requestId) {
         return dialogueRunLedgerDao.querySummaryByRequestId(requestId);
     }

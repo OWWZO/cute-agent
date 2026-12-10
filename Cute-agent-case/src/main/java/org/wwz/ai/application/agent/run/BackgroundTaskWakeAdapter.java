@@ -171,12 +171,36 @@ public class BackgroundTaskWakeAdapter implements BackgroundTaskWakePort {
         return scheduleWake(sid, autoWakePaused);
     }
 
+    @Override
+    public boolean resumeHeld(String sessionId) {
+        if (StringUtils.isBlank(sessionId)) {
+            return false;
+        }
+        String sid = sessionId.trim();
+        if (activeAgentRunRegistry.findBySessionId(sid).isPresent()
+                || sessionYieldGate.hasOpenYield(sid)) {
+            return false;
+        }
+        if (!hasPendingKind(sid, SessionInboxItem.KIND_USER_MESSAGE)) {
+            return false;
+        }
+        // 用户已经明确点过“继续”：这次不能再被 STOPPED / HELD 暂停标记挡回。
+        return scheduleWake(sid, false, true);
+    }
+
     private boolean scheduleWake(String sessionId) {
         return scheduleWake(sessionId, isAutoWakePaused(sessionId));
     }
 
     private boolean scheduleWake(String sessionId, boolean autoWakePaused) {
-        if (!hasWakeablePending(sessionId, autoWakePaused)) {
+        return scheduleWake(sessionId, autoWakePaused, false);
+    }
+
+    private boolean scheduleWake(String sessionId, boolean autoWakePaused, boolean force) {
+        if (!force && !hasWakeablePending(sessionId, autoWakePaused)) {
+            return false;
+        }
+        if (force && !hasPendingKind(sessionId, SessionInboxItem.KIND_USER_MESSAGE)) {
             return false;
         }
         long delayMs = Math.max(0L, cuteConfig.getBackgroundAutoContinuationDelayMs());
@@ -188,7 +212,7 @@ public class BackgroundTaskWakeAdapter implements BackgroundTaskWakePort {
             ScheduledFuture<?> scheduled = scheduler.schedule(
                     () -> {
                         pendingWakes.remove(sessionId);
-                        dispatchIfStillIdle(sessionId);
+                        dispatchIfStillIdle(sessionId, force);
                     },
                     delayMs,
                     TimeUnit.MILLISECONDS);
@@ -201,6 +225,10 @@ public class BackgroundTaskWakeAdapter implements BackgroundTaskWakePort {
     }
 
     private void dispatchIfStillIdle(String sessionId) {
+        dispatchIfStillIdle(sessionId, false);
+    }
+
+    private void dispatchIfStillIdle(String sessionId, boolean force) {
         List<AgentStreamProjection> stale = sessionProjectionRegistry.listLive(sessionId);
         if (activeAgentRunRegistry.findBySessionId(sessionId).isPresent()) {
             // 用户抢先开了一轮：让位，通知由这一轮的 drain 取走。
@@ -209,7 +237,7 @@ public class BackgroundTaskWakeAdapter implements BackgroundTaskWakePort {
         if (sessionYieldGate.hasOpenYield(sessionId)) {
             return;
         }
-        boolean autoWakePaused = isAutoWakePaused(sessionId);
+        boolean autoWakePaused = !force && isAutoWakePaused(sessionId);
         if (!hasWakeablePending(sessionId, autoWakePaused)) {
             StaleSessionProjections.complete(sessionId, stale, null, log);
             return;

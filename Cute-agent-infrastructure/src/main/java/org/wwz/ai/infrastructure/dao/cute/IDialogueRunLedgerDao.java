@@ -21,6 +21,9 @@ public interface IDialogueRunLedgerDao {
 
     DialogueRun queryByRequestId(@Param("requestId") String requestId);
 
+    DialogueRun queryByClientCommandId(@Param("sessionId") String sessionId,
+                                       @Param("clientCommandId") String clientCommandId);
+
     DialogueRun queryById(@Param("id") Long id);
 
     /**

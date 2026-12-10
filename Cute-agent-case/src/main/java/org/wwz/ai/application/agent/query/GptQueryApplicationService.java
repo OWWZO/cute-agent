@@ -180,7 +180,8 @@ public class GptQueryApplicationService implements IGptQueryApplicationService {
         ActiveAgentRunRegistry.ActiveRun activeRun = activeAgentRunRegistry.begin(
                 agentRequest.getRequestId(),
                 agentRequest.getSessionId(),
-                runUserId);
+                runUserId,
+                agentRequest.getClientCommandId());
         if (!activeRun.tryClaimDispatch()) {
             return acceptedResult(agentRequest);
         }
@@ -194,7 +195,8 @@ public class GptQueryApplicationService implements IGptQueryApplicationService {
     public AgentQuerySubmitResult submitSessionQuery(String sessionId,
                                                      String query,
                                                      SessionPreferences preferences,
-                                                     String requestId) {
+                                                     String requestId,
+                                                     String commandId) {
         if (StringUtils.isBlank(sessionId) || StringUtils.isBlank(query)) {
             throw new IllegalArgumentException("sessionId 和 query 不能为空");
         }
@@ -248,6 +250,7 @@ public class GptQueryApplicationService implements IGptQueryApplicationService {
 
         AgentExecutionCommand agentRequest = AgentExecutionCommand.builder()
                 .requestId(normalizedRequestId)
+                .clientCommandId(StringUtils.trimToNull(commandId))
                 .sessionId(sessionId)
                 .userId(runUserId)
                 .query(query)
@@ -272,7 +275,11 @@ public class GptQueryApplicationService implements IGptQueryApplicationService {
         }
 
         ActiveAgentRunRegistry.ActiveRun activeRun =
-                activeAgentRunRegistry.begin(agentRequest.getRequestId(), sessionId, runUserId);
+                activeAgentRunRegistry.begin(
+                        agentRequest.getRequestId(),
+                        sessionId,
+                        runUserId,
+                        agentRequest.getClientCommandId());
         if (!activeRun.tryClaimDispatch()) {
             return AgentQuerySubmitResult.builder()
                     .accepted(true)

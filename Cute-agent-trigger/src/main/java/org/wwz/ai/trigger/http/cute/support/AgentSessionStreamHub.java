@@ -394,7 +394,7 @@ public class AgentSessionStreamHub implements AgentSessionEventBus {
             } catch (RuntimeException e) {
                 log.warn("session timeline completion failed sessionId={}", sessionId, e);
             } finally {
-                // 会话完成后不保留空订阅；RunTimelineStreamService 的 close 仍可幂等调用。
+                // 会话完成后不保留空订阅；客户端重连会重新走一次完整快照。
                 close();
             }
         }

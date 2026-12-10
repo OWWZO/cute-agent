@@ -33,12 +33,14 @@ public class AgentIngressHttpMapper {
         data.put("accepted", result.isAccepted());
         putIfNotNull(data, "sessionId", result.getSessionId());
         putIfNotNull(data, "requestId", result.getRequestId());
+        putIfNotNull(data, "commandId", result.getCommandId());
         if (!protocolFields) {
             return data;
         }
         putIfNotNull(data, "mode", result.getMode() == null ? null : result.getMode().value());
         putIfNotNull(data, "activeRequestId", result.getActiveRequestId());
         putIfNotNull(data, "clientMessageId", result.getClientMessageId());
+        putIfNotNull(data, "inboxItemId", result.getInboxItemId());
         data.put("retryable", result.isRetryable());
         data.put("duplicate", result.isDuplicate());
         if (result.getStatus() == AgentIngressStatus.INJECT_FAILED

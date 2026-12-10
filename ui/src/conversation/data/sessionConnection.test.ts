@@ -1,0 +1,472 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { useConversationProjectionStore } from "./conversationProjectionStore";
+import {
+  dispatchConversationProjectionProgress,
+  resetConversationProjectionSyncForTest,
+} from "./conversationProjectionSync";
+
+const mocks = vi.hoisted(() => ({
+  querySSE: vi.fn(),
+  getSnapshot: vi.fn(),
+}));
+
+vi.mock("@/utils/querySSE", () => ({ default: mocks.querySSE }));
+vi.mock("@/services/conversationProjection", () => ({
+  buildConversationRowsStreamUrl: (sessionId: string, tailRuns: number) =>
+    `stream:${sessionId}:${tailRuns}`,
+  conversationProjectionApi: {
+    getSnapshot: mocks.getSnapshot,
+    getOlderSnapshot: vi.fn(),
+  },
+}));
+
+import {
+  SESSION_CONNECTION_IDLE_TIMEOUT_MS,
+  SESSION_CONNECTION_KEEP_WARM_MS,
+  acquireSessionConnection,
+  resetSessionConnectionsForTest,
+  resyncSessionConnection,
+} from "./sessionConnection";
+
+type QuerySSEConfig = {
+  signal: AbortSignal;
+  handleOpen: () => void;
+  handleMessage: (raw: unknown) => void;
+  handleError: (error: Error) => void;
+  handleClose: () => void;
+};
+
+let calls: Array<{ config: QuerySSEConfig; url: string }> = [];
+
+function session(sessionId: string) {
+  return useConversationProjectionStore.getState().sessions[sessionId];
+}
+
+describe("session connection leases", () => {
+  beforeEach(() => {
+    calls = [];
+    mocks.querySSE.mockReset();
+    mocks.querySSE.mockImplementation((config: QuerySSEConfig, url: string) => {
+      calls.push({ config, url });
+    });
+    mocks.getSnapshot.mockReset();
+    mocks.getSnapshot.mockRejectedValue(new Error("no snapshot"));
+    useConversationProjectionStore.setState({ sessions: {} });
+  });
+
+  afterEach(() => {
+    resetSessionConnectionsForTest();
+    resetConversationProjectionSyncForTest();
+    vi.useRealTimers();
+    useConversationProjectionStore.setState({ sessions: {} });
+  });
+
+  it("shares one rows stream across consumers of the same session", () => {
+    const first = acquireSessionConnection("session-1", 8);
+    const second = acquireSessionConnection("session-1", 8);
+
+    expect(mocks.querySSE).toHaveBeenCalledTimes(1);
+    expect(calls[0]?.url).toBe("stream:session-1:8");
+    expect(session("session-1")?.activeConsumers).toBe(1);
+
+    first.release();
+    expect(mocks.querySSE).toHaveBeenCalledTimes(1);
+    expect(calls[0]?.config.signal.aborted).toBe(false);
+
+    second.release();
+  });
+
+  it("keeps the connection warm after the last release, then tears it down", () => {
+    vi.useFakeTimers();
+    const handle = acquireSessionConnection("session-1", 8);
+    calls[0]?.config.handleOpen();
+    handle.release();
+
+    vi.advanceTimersByTime(SESSION_CONNECTION_KEEP_WARM_MS - 1);
+    expect(calls[0]?.config.signal.aborted).toBe(false);
+    expect(session("session-1")?.activeConsumers).toBe(1);
+
+    vi.advanceTimersByTime(1);
+    expect(calls[0]?.config.signal.aborted).toBe(true);
+    expect(session("session-1")?.activeConsumers).toBe(0);
+    expect(session("session-1")?.connection).toBe("idle");
+  });
+
+  it("reuses a warm connection when a panel reopens during the grace period", () => {
+    vi.useFakeTimers();
+    const first = acquireSessionConnection("session-1", 8);
+    calls[0]?.config.handleOpen();
+    first.release();
+
+    const second = acquireSessionConnection("session-1", 8);
+    expect(mocks.querySSE).toHaveBeenCalledTimes(1);
+
+    vi.advanceTimersByTime(SESSION_CONNECTION_KEEP_WARM_MS * 2);
+    expect(calls[0]?.config.signal.aborted).toBe(false);
+
+    second.release();
+    vi.advanceTimersByTime(SESSION_CONNECTION_KEEP_WARM_MS);
+    expect(calls[0]?.config.signal.aborted).toBe(true);
+  });
+
+  it("restarts once with a fresh snapshot when resynced", () => {
+    const handle = acquireSessionConnection("session-1", 8);
+    const firstSignal = calls[0]?.config.signal;
+
+    handle.requestResync();
+
+    expect(mocks.querySSE).toHaveBeenCalledTimes(2);
+    expect(firstSignal?.aborted).toBe(true);
+    expect(calls[1]?.url).toBe("stream:session-1:8");
+  });
+
+  it("restarts the stream when it stays silent past the idle timeout", () => {
+    vi.useFakeTimers();
+    acquireSessionConnection("session-1", 8);
+    calls[0]?.config.handleOpen();
+
+    vi.advanceTimersByTime(SESSION_CONNECTION_IDLE_TIMEOUT_MS - 1);
+    expect(mocks.querySSE).toHaveBeenCalledTimes(1);
+
+    vi.advanceTimersByTime(1);
+    expect(mocks.querySSE).toHaveBeenCalledTimes(2);
+    expect(calls[0]?.config.signal.aborted).toBe(true);
+  });
+
+  it("keeps the stream alive while heartbeat frames keep arriving", () => {
+    vi.useFakeTimers();
+    acquireSessionConnection("session-1", 8);
+    calls[0]?.config.handleOpen();
+
+    for (let i = 0; i < 4; i += 1) {
+      vi.advanceTimersByTime(SESSION_CONNECTION_IDLE_TIMEOUT_MS - 5_000);
+      calls[0]?.config.handleMessage({
+        frameType: "heartbeat",
+        sessionId: "session-1",
+        seq: 0,
+      });
+    }
+
+    expect(mocks.querySSE).toHaveBeenCalledTimes(1);
+  });
+
+  it("stops reconnecting when the server protocol major is incompatible", () => {
+    vi.useFakeTimers();
+    acquireSessionConnection("session-1", 8);
+    calls[0]?.config.handleOpen();
+
+    calls[0]?.config.handleMessage({
+      protocolVersion: "2.0",
+      frameType: "snapshot",
+      sessionId: "session-1",
+      logEpoch: "epoch-2",
+      seq: 1,
+      payload: { rows: [], seq: 1, logEpoch: "epoch-2" },
+    });
+
+    expect(session("session-1")?.connection).toBe("error");
+    expect(session("session-1")?.error).toContain("协议版本不兼容");
+    expect(session("session-1")?.logEpoch).toBe("");
+
+    vi.advanceTimersByTime(60_000);
+    expect(mocks.querySSE).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not restart while the connection is only kept warm", () => {
+    vi.useFakeTimers();
+    const handle = acquireSessionConnection("session-1", 8);
+    calls[0]?.config.handleOpen();
+    handle.release();
+
+    vi.advanceTimersByTime(SESSION_CONNECTION_IDLE_TIMEOUT_MS + 1_000);
+    expect(mocks.querySSE).toHaveBeenCalledTimes(1);
+    expect(calls[0]?.config.signal.aborted).toBe(true);
+  });
+
+  it("resyncs by session id without an explicit handle", () => {
+    acquireSessionConnection("session-1", 8);
+
+    resyncSessionConnection("session-1");
+    resyncSessionConnection("missing-session");
+
+    expect(mocks.querySSE).toHaveBeenCalledTimes(2);
+  });
+
+  it("restarts with the larger tail when consumers ask for more history", () => {
+    acquireSessionConnection("session-1", 8);
+    acquireSessionConnection("session-1", 12);
+
+    expect(mocks.querySSE).toHaveBeenCalledTimes(2);
+    expect(calls[1]?.url).toBe("stream:session-1:12");
+  });
+
+  it("uses one connection per session, not one global connection", () => {
+    acquireSessionConnection("session-1", 8);
+    acquireSessionConnection("session-2", 8);
+
+    expect(mocks.querySSE).toHaveBeenCalledTimes(2);
+    expect(calls.map((call) => call.url)).toEqual([
+      "stream:session-1:8",
+      "stream:session-2:8",
+    ]);
+  });
+
+  it("applies a snapshot frame to the shared store", () => {
+    acquireSessionConnection("session-1", 8);
+
+    calls[0]?.config.handleMessage({
+      protocolVersion: "1.0",
+      frameType: "snapshot",
+      topic: "conversation",
+      sessionId: "session-1",
+      logEpoch: "epoch-1",
+      seq: 3,
+      sentAt: "2026-12-09T10:00:00.000Z",
+      payload: {
+        sessionId: "session-1",
+        logEpoch: "epoch-1",
+        seq: 3,
+        watermark: 3,
+        status: "RUNNING",
+        rows: [
+          {
+            rowId: "llm:1",
+            kind: "assistantText",
+            status: "RUNNING",
+            orderKey: 10,
+            payload: { text: "hello" },
+          },
+        ],
+        hasOlder: false,
+      },
+    });
+
+    const projection = session("session-1");
+    expect(projection?.logEpoch).toBe("epoch-1");
+    expect(projection?.seq).toBe(3);
+    expect(projection?.rowsById["llm:1"]?.payload.text).toBe("hello");
+  });
+
+  it("coalesces consecutive deltas into one store commit", () => {
+    vi.useFakeTimers();
+    acquireSessionConnection("session-1", 8);
+    calls[0]?.config.handleMessage({
+      protocolVersion: "1.0",
+      frameType: "snapshot",
+      topic: "conversation",
+      sessionId: "session-1",
+      logEpoch: "epoch-1",
+      seq: 3,
+      sentAt: "2026-12-09T10:00:00.000Z",
+      payload: {
+        sessionId: "session-1",
+        logEpoch: "epoch-1",
+        seq: 3,
+        watermark: 3,
+        status: "RUNNING",
+        rows: [
+          {
+            rowId: "llm:1",
+            kind: "assistantText",
+            status: "RUNNING",
+            orderKey: 10,
+            payload: { text: "hello" },
+          },
+        ],
+        hasOlder: false,
+      },
+    });
+
+    const delta = (seq: number, text: string) => ({
+      protocolVersion: "1.0",
+      frameType: "delta",
+      topic: "conversation",
+      sessionId: "session-1",
+      logEpoch: "epoch-1",
+      seq,
+      sentAt: "2026-12-09T10:00:01.000Z",
+      payload: { op: "appendText", rowId: "llm:1", text },
+    });
+    calls[0]?.config.handleMessage(delta(4, "a"));
+    calls[0]?.config.handleMessage(delta(5, "b"));
+
+    // 未到合并窗口前不提交。
+    expect(session("session-1")?.seq).toBe(3);
+
+    vi.advanceTimersByTime(16);
+
+    expect(session("session-1")?.seq).toBe(5);
+    expect(session("session-1")?.rowsById["llm:1"]?.payload.text).toBe(
+      "helloab"
+    );
+  });
+
+  it("reconnects with a fresh snapshot when a delta sequence is missed", () => {
+    acquireSessionConnection("session-1", 8);
+    calls[0]?.config.handleMessage({
+      protocolVersion: "1.0",
+      frameType: "snapshot",
+      topic: "conversation",
+      sessionId: "session-1",
+      logEpoch: "epoch-1",
+      seq: 3,
+      sentAt: "2026-12-09T10:00:00.000Z",
+      payload: {
+        sessionId: "session-1",
+        logEpoch: "epoch-1",
+        seq: 3,
+        watermark: 3,
+        status: "RUNNING",
+        rows: [],
+        hasOlder: false,
+      },
+    });
+
+    calls[0]?.config.handleMessage({
+      protocolVersion: "1.0",
+      frameType: "delta",
+      topic: "conversation",
+      sessionId: "session-1",
+      logEpoch: "epoch-1",
+      seq: 5,
+      sentAt: "2026-12-09T10:00:01.000Z",
+      payload: { op: "appendText", rowId: "llm:1", text: "x" },
+    });
+
+    expect(mocks.querySSE).toHaveBeenCalledTimes(2);
+  });
+
+  it("resyncs when another tab reports a newer watermark", () => {
+    vi.useFakeTimers();
+    acquireSessionConnection("session-1", 8);
+    useConversationProjectionStore.getState().applySnapshot("session-1", {
+      sessionId: "session-1",
+      logEpoch: "epoch-1",
+      seq: 2,
+      watermark: 2,
+      status: "RUNNING",
+      rows: [],
+      hasOlder: false,
+      latestRequestId: null,
+    });
+
+    dispatchConversationProjectionProgress({
+      clientId: "tab-b",
+      sessionId: "session-1",
+      logEpoch: "epoch-1",
+      seq: 3,
+    });
+
+    expect(mocks.querySSE).toHaveBeenCalledTimes(1);
+
+    vi.advanceTimersByTime(200);
+
+    expect(mocks.querySSE).toHaveBeenCalledTimes(2);
+  });
+
+  it("ignores an older watermark from another tab", () => {
+    acquireSessionConnection("session-1", 8);
+    useConversationProjectionStore.getState().applySnapshot("session-1", {
+      sessionId: "session-1",
+      logEpoch: "epoch-1",
+      seq: 5,
+      watermark: 5,
+      status: "RUNNING",
+      rows: [],
+      hasOlder: false,
+      latestRequestId: null,
+    });
+
+    dispatchConversationProjectionProgress({
+      clientId: "tab-b",
+      sessionId: "session-1",
+      logEpoch: "epoch-1",
+      seq: 4,
+    });
+
+    expect(mocks.querySSE).toHaveBeenCalledTimes(1);
+  });
+
+  it("resyncs when another tab reports a different projection epoch", () => {
+    vi.useFakeTimers();
+    acquireSessionConnection("session-1", 8);
+    useConversationProjectionStore.getState().applySnapshot("session-1", {
+      sessionId: "session-1",
+      logEpoch: "epoch-1",
+      seq: 5,
+      watermark: 5,
+      status: "RUNNING",
+      rows: [],
+      hasOlder: false,
+      latestRequestId: null,
+    });
+
+    dispatchConversationProjectionProgress({
+      clientId: "tab-b",
+      sessionId: "session-1",
+      logEpoch: "epoch-2",
+      seq: 1,
+    });
+
+    vi.advanceTimersByTime(200);
+
+    expect(mocks.querySSE).toHaveBeenCalledTimes(2);
+  });
+
+  it("ignores progress for a session this tab has not opened", () => {
+    acquireSessionConnection("session-1", 8);
+
+    dispatchConversationProjectionProgress({
+      clientId: "tab-b",
+      sessionId: "session-2",
+      logEpoch: "epoch-1",
+      seq: 9,
+    });
+
+    expect(mocks.querySSE).toHaveBeenCalledTimes(1);
+  });
+
+  it("throttles remote resyncs and retries with the latest watermark", () => {
+    vi.useFakeTimers();
+    acquireSessionConnection("session-1", 8);
+    useConversationProjectionStore.getState().applySnapshot("session-1", {
+      sessionId: "session-1",
+      logEpoch: "epoch-1",
+      seq: 2,
+      watermark: 2,
+      status: "RUNNING",
+      rows: [],
+      hasOlder: false,
+      latestRequestId: null,
+    });
+
+    dispatchConversationProjectionProgress({
+      clientId: "tab-b",
+      sessionId: "session-1",
+      logEpoch: "epoch-1",
+      seq: 3,
+    });
+    dispatchConversationProjectionProgress({
+      clientId: "tab-b",
+      sessionId: "session-1",
+      logEpoch: "epoch-1",
+      seq: 4,
+    });
+
+    vi.advanceTimersByTime(200);
+
+    expect(mocks.querySSE).toHaveBeenCalledTimes(2);
+
+    dispatchConversationProjectionProgress({
+      clientId: "tab-b",
+      sessionId: "session-1",
+      logEpoch: "epoch-1",
+      seq: 5,
+    });
+
+    vi.advanceTimersByTime(1_000);
+
+    expect(mocks.querySSE).toHaveBeenCalledTimes(3);
+  });
+});

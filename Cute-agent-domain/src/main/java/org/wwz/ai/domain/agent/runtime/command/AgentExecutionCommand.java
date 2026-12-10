@@ -20,6 +20,10 @@ public class AgentExecutionCommand {
     private String requestId;
     private String sessionId;
     private String userId;
+    /** 客户端幂等命令ID；与 requestId 分离，重试时保持不变。 */
+    private String clientCommandId;
+    /** 用户可见轮次ID；续跑继承源 run 的轮次，普通请求为空时回退 requestId。 */
+    private String turnId;
     private String erp;
     private String query;
     /**

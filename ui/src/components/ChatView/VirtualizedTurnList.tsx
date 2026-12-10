@@ -14,6 +14,96 @@ export function virtualRowOffset(start: number, scrollMargin: number): number {
   return start - scrollMargin;
 }
 
+/**
+ * 是否是“在顶部前面插入了一页更早记录”。
+ *
+ * 只有这种变化需要补偿滚动位置；追加新轮次或流式正文增长不能动用户视口。
+ */
+export function shouldPreserveScrollOnPrepend(
+  previousFirstKey: string,
+  nextFirstKey: string,
+  previousCount: number,
+  nextCount: number,
+  previousFirstStillPresent: boolean
+): boolean {
+  return Boolean(
+    previousFirstKey &&
+      nextFirstKey &&
+      previousFirstStillPresent &&
+      previousFirstKey !== nextFirstKey &&
+      previousCount > 0 &&
+      nextCount > previousCount
+  );
+}
+
+export function anchoredScrollTop(
+  previousScrollTop: number,
+  previousScrollHeight: number,
+  nextScrollHeight: number
+): number {
+  return previousScrollTop + Math.max(0, nextScrollHeight - previousScrollHeight);
+}
+
+/** 在已挂载的虚拟行里选出视口顶部真正可见的第一行。 */
+export function firstVisibleRowIndex(
+  rows: readonly { index: number; bottom: number }[],
+  viewportTop: number
+): number | null {
+  let found: number | null = null;
+  for (const row of rows) {
+    if (row.bottom <= viewportTop) {
+      continue;
+    }
+    if (found === null || row.index < found) {
+      found = row.index;
+    }
+  }
+  return found;
+}
+
+/**
+ * 把被插入内容顶走的锚点行逐帧拉回原来的视口位置。
+ *
+ * 只靠 `scrollToIndex` 不行：它按“已测量高度 + 默认估算高度”算偏移，
+ * 而刚补进来的一页行还没被测量过，估算误差会让视口整体偏移（实测约 280px）。
+ * 这里先用 `scrollToIndex` 把锚点行拉进虚拟窗口，再用真实 DOM 位置校正。
+ */
+function settlePrependAnchor<T>(
+  element: HTMLDivElement,
+  items: readonly T[],
+  getKey: (item: T) => string,
+  scrollToIndex: (index: number) => void,
+  anchorKey: string,
+  anchorTop: number,
+  onStable?: () => void,
+  attempts = 12
+): void {
+  const containerTop = element.getBoundingClientRect().top;
+  let left = attempts;
+  const settle = () => {
+    const index = items.findIndex((item) => getKey(item) === anchorKey);
+    if (index < 0) {
+      return;
+    }
+    const node = element.querySelector<HTMLElement>(`[data-index="${index}"]`);
+    if (!node) {
+      scrollToIndex(index);
+    } else {
+      const delta = node.getBoundingClientRect().top - containerTop - anchorTop;
+      if (Math.abs(delta) < 1) {
+        onStable?.();
+        return;
+      }
+      element.scrollTop += delta;
+      onStable?.();
+    }
+    if (--left > 0) {
+      requestAnimationFrame(settle);
+    }
+  };
+  requestAnimationFrame(settle);
+}
+
 export function deliverViewerReady(
   onReady: ((api: { scrollToIndex: (index: number) => void }) => void) | undefined,
   scrollToIndex: (index: number) => void
@@ -126,6 +216,16 @@ export function VirtualizedTurnList<T>({
    * 结构约定由 `ai-elements/conversation.tsx` 保证，两边改动需同步。
    */
   const [scrollElement, setScrollElement] = useState<HTMLDivElement | null>(null);
+  const scrollMetricsRef = useRef<{
+    firstKey: string;
+    count: number;
+    scrollTop: number;
+    scrollHeight: number;
+    /** 视口顶部第一条可见行的 key；没有 DOM 时为 null。 */
+    visibleKey: string | null;
+    /** 该行相对滚动容器顶部的偏移（px）。 */
+    visibleTop: number | null;
+  } | null>(null);
 
   /**
    * `getScrollElement` 必须是**引用稳定**的函数：tanstack 用它判断是否要重新
@@ -230,6 +330,119 @@ export function VirtualizedTurnList<T>({
     measureElement,
     scrollMargin: headerHeight,
   });
+
+  /** 把当前视口顶部真实可见行写进 metrics，供下一次 prepend 作为锚点。 */
+  const captureLiveScrollMetrics = useCallback(() => {
+    const element = scrollElementRef.current;
+    const metrics = scrollMetricsRef.current;
+    if (!element || !metrics) {
+      return;
+    }
+    const containerTop = element.getBoundingClientRect().top;
+    const mounted = [
+      ...element.querySelectorAll<HTMLElement>("[data-index]"),
+    ].map((node) => ({
+      index: Number(node.getAttribute("data-index")),
+      bottom: node.getBoundingClientRect().bottom - containerTop,
+    }));
+    const visibleIndex = firstVisibleRowIndex(mounted, 0);
+    const visibleItem = visibleIndex === null ? undefined : itemsRef.current[visibleIndex];
+    const visibleNode =
+      visibleIndex === null
+        ? null
+        : element.querySelector<HTMLElement>(`[data-index="${visibleIndex}"]`);
+    metrics.scrollTop = element.scrollTop;
+    metrics.scrollHeight = element.scrollHeight;
+    metrics.visibleKey =
+      visibleItem === undefined ? null : getScopedItemKey(visibleItem);
+    metrics.visibleTop =
+      visibleNode === null
+        ? null
+        : visibleNode.getBoundingClientRect().top - containerTop;
+  }, [getScopedItemKey]);
+
+  // 用户滚动时持续更新锚点；只在行变化时记录会拿到打开会话那一刻的旧位置。
+  useEffect(() => {
+    if (!scrollElement) {
+      return;
+    }
+    let frame = 0;
+    const onScroll = () => {
+      if (frame) {
+        return;
+      }
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        captureLiveScrollMetrics();
+      });
+    };
+    scrollElement.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      scrollElement.removeEventListener("scroll", onScroll);
+      if (frame) {
+        cancelAnimationFrame(frame);
+      }
+    };
+  }, [scrollElement, captureLiveScrollMetrics]);
+
+  /**
+   * 顶部加载更早记录时保持视口锚点：先记录上一帧视口顶部真实可见的行，
+   * 检测到“首行变了且总数增加”后，用高度差补偿 scrollTop，再把锚点行
+   * 逐帧校正回原来的位置。
+   *
+   * 不这样做时，浏览器只会保持同一个 scrollTop，但新内容插在视口上方，
+   * 用户看到的内容会整体往下跳一屏。
+   */
+  useLayoutEffect(() => {
+    const element = scrollElementRef.current;
+    if (!element) {
+      return;
+    }
+    const firstKey = items[0] === undefined ? "" : getScopedItemKey(items[0]);
+    const previous = scrollMetricsRef.current;
+    if (previous && shouldPreserveScrollOnPrepend(
+      previous.firstKey,
+      firstKey,
+      previous.count,
+      items.length,
+      items.some((item) => getScopedItemKey(item) === previous.firstKey)
+    )) {
+      element.scrollTop = anchoredScrollTop(
+        previous.scrollTop,
+        previous.scrollHeight,
+        element.scrollHeight
+      );
+      if (previous.visibleKey !== null && previous.visibleTop !== null) {
+        settlePrependAnchor(
+          element,
+          items,
+          getScopedItemKey,
+          (index) => virtualizer.scrollToIndex(index, { align: "start" }),
+          previous.visibleKey,
+          previous.visibleTop,
+          captureLiveScrollMetrics
+        );
+      }
+    }
+    const metrics = scrollMetricsRef.current ?? {
+      firstKey: "",
+      count: 0,
+      scrollTop: 0,
+      scrollHeight: 0,
+      visibleKey: null,
+      visibleTop: null,
+    };
+    metrics.firstKey = firstKey;
+    metrics.count = items.length;
+    scrollMetricsRef.current = metrics;
+    captureLiveScrollMetrics();
+  }, [
+    items,
+    getScopedItemKey,
+    scrollElement,
+    virtualizer,
+    captureLiveScrollMetrics,
+  ]);
 
   const virtualRows = virtualizer.getVirtualItems();
   const totalSize = virtualizer.getTotalSize();

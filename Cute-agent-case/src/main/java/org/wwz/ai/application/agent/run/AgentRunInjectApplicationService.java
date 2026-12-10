@@ -145,6 +145,9 @@ public class AgentRunInjectApplicationService {
             result.put("message", "消息队列暂不可用，请稍后重试");
             return result;
         }
+        if (queued.getId() != null) {
+            result.put("inboxItemId", String.valueOf(queued.getId()));
+        }
         if (SessionInboxItem.STATE_DELIVERED.equals(queued.getState())) {
             result.put("accepted", true);
             result.put("mode", "injected");

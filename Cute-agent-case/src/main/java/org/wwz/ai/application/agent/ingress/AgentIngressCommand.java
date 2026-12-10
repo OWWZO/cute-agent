@@ -25,6 +25,8 @@ public class AgentIngressCommand {
     private String userId;
     private String sessionId;
     private String requestId;
+    /** 客户端幂等命令ID；重复提交同一命令不得产生第二个 run。 */
+    private String commandId;
     private String clientMessageId;
     private String idempotencyKey;
     private String query;

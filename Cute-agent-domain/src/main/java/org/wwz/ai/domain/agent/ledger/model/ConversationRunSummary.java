@@ -23,6 +23,9 @@ public class ConversationRunSummary {
 
     private String requestId;
 
+    /** 用户可见轮次ID；旧数据可能为空。 */
+    private String turnId;
+
     private String entryAgent;
 
     private Integer status;

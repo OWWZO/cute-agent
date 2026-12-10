@@ -165,7 +165,7 @@ function visitTaskTree(
 }
 
 function visitTaskGroups(
-  groups: CHAT.ChatItem["tasks"] | CHAT.ChatItem["multiAgent"]["tasks"] | undefined,
+  groups: CHAT.ChatItem["tasks"] | undefined,
   out: CHAT.Task[],
   seen: Set<string>
 ) {
@@ -179,10 +179,7 @@ function visitTaskGroups(
 export function walkChatTasks(chat: CHAT.ChatItem): CHAT.Task[] {
   const out: CHAT.Task[] = [];
   const seen = new Set<string>();
-  // 保持派生层优先：它带着已投影的 children，子 Agent 详情依赖这份结构。
-  // 事实层仍纳入遍历，但同一身份的任务会被去重，不再重复返回。
   visitTaskGroups(chat.tasks, out, seen);
-  visitTaskGroups(chat.multiAgent?.tasks, out, seen);
   return out;
 }
 
@@ -240,12 +237,6 @@ export function findLatestRunningAgentTask(
   for (const group of chat.tasks || []) {
     for (const container of group || []) {
       visit(container as CHAT.Task);
-    }
-  }
-  if (latest) return latest;
-  for (const group of chat.multiAgent?.tasks || []) {
-    for (const task of group || []) {
-      visit(task as CHAT.Task);
     }
   }
   return latest;

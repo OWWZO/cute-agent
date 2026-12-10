@@ -32,7 +32,7 @@ declare global {
         /**
          * POST 已确认、run 行已落库。
          *
-         * 乐观壳在 POST 返回前是 false，此时不能建立 run timeline 流；
+         * 乐观壳在 POST 返回前是 false，此时 session 行尚未落库，不能建立行流；
          * 历史回放/旧数据没有该字段时按 true 处理。
          */
         requestAccepted?: boolean;
@@ -56,15 +56,12 @@ declare global {
         /**
          * 该 chat 的可见过程/conclusion 已由 canonical timeline 投影生成。
          *
-         * <p>控制流仍可能保留 `multiAgent.tasks` 供重连、HITL、工作区选择使用；
-         * 展示层必须认这个标记，不能再从 `multiAgent` 派生第二套 `tasks`。</p>
+         * <p>本字段只标记展示来源；控制流不再维护第二套任务树。</p>
          */
         timelineProjected?: boolean;
         /**
-         * 投影时控制流任务事实的签名。
-         *
-         * <p>实时事件会继续原地改 `multiAgent.tasks`；签名一旦变化，说明
-         * 当前展示已经落后于控制事实，必须重新投影或暂时回退派生层。</p>
+         * 历史字段：旧控制流任务签名。新链路由 canonical 行的 seq/watermark
+         * 判断增量，不再依赖任务树签名。
          */
         timelineProjectedFactsSignature?: string;
         /** 后端是否允许从该摘要进入单 run replay。 */

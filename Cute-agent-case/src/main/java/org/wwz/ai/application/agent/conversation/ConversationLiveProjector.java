@@ -82,6 +82,32 @@ public final class ConversationLiveProjector {
      * 消费一帧实时事件，返回需要推给客户端的增量。
      */
     public synchronized List<ConversationDelta> onFrame(AgentSessionStreamFrame frame) {
+        List<ConversationDelta> deltas = new ArrayList<>(projectFrame(frame));
+        deltas.addAll(advanceSessionState(frame));
+        return deltas;
+    }
+
+    /**
+     * 会话级状态只在这里推进：活投影不会因为新 run 启动而重建，
+     * 所以 status/latestRequestId 必须跟着帧走，不能停在创建时。
+     */
+    private List<ConversationDelta> advanceSessionState(AgentSessionStreamFrame frame) {
+        if (frame == null) {
+            return List.of();
+        }
+        String packageType = StringUtils.defaultString(frame.getPackageType());
+        if (!"run_wake".equals(packageType)
+                && NON_RENDERABLE_PACKAGE_TYPES.contains(packageType)) {
+            return List.of();
+        }
+        String runId = firstText(frame.getRunId(), frame.getReqId());
+        if (StringUtils.isBlank(runId) || StringUtils.equals(runId, sessionId)) {
+            return List.of();
+        }
+        return projection.advanceRun(runId, runStatus(frame));
+    }
+
+    private List<ConversationDelta> projectFrame(AgentSessionStreamFrame frame) {
         if (frame == null || StringUtils.isBlank(sessionId)) {
             return List.of();
         }
@@ -116,55 +142,62 @@ public final class ConversationLiveProjector {
         deltas.addAll(ensureTurn(runId, frame));
         // 轮次头是实时创建的唯一“轮级状态”载体；run 收口时必须同步收敛，
         // 否则前端会一直显示“已工作 X”，即使所有工具和正文都已经结束。
-        if (frame.isFinished() && StringUtils.isNotBlank(currentTurnId)) {
-            ConversationRowStatus terminal = runStatus(frame);
+        ConversationRowStatus terminal =
+                frame.isFinished() && StringUtils.isNotBlank(currentTurnId)
+                        ? runStatus(frame)
+                        : null;
+        if (terminal != null) {
             deltas.addAll(projection.finishRun(runId, terminal));
-            deltas.addAll(projection.updateStatus(
-                    "turn:" + currentTurnId + ":header",
-                    terminal));
         }
 
-        TimelineItemView item;
         try {
-            item = TimelineItemProjection.projectEvent(
+            TimelineItemView item;
+            try {
+                item = TimelineItemProjection.projectEvent(
+                        runId,
+                        sessionId,
+                        frame.getEventSeq(),
+                        eventData,
+                        frame.getStatus(),
+                        frame.isFinished()
+                );
+            } catch (RuntimeException e) {
+                log.warn("实时行投影失败，跳过该帧: sessionId={} runId={} eventSeq={}",
+                        sessionId, runId, frame.getEventSeq(), e);
+                return deltas;
+            }
+
+            ConversationRow row = ConversationRowMapper.mapItem(
+                    currentTurnId,
                     runId,
                     sessionId,
-                    frame.getEventSeq(),
-                    eventData,
-                    frame.getStatus(),
-                    frame.isFinished()
+                    runStatus(frame),
+                    projection.reserveOrderKey(),
+                    java.time.Instant.now().toString(),
+                    item
             );
-        } catch (RuntimeException e) {
-            log.warn("实时行投影失败，跳过该帧: sessionId={} runId={} eventSeq={}",
-                    sessionId, runId, frame.getEventSeq(), e);
-            return deltas;
-        }
+            if (row == null) {
+                return deltas;
+            }
+            if (row.getKind() == ConversationRowKind.ASSISTANT_TEXT
+                    && StringUtils.isBlank(text(row))) {
+                // 终态帧常常只带状态、不带正文；正文已经在流式帧里进过行集合。
+                return deltas;
+            }
 
-        ConversationRow row = ConversationRowMapper.mapItem(
-                currentTurnId,
-                runId,
-                sessionId,
-                runStatus(frame),
-                projection.reserveOrderKey(),
-                java.time.Instant.now().toString(),
-                item
-        );
-        if (row == null) {
+            deltas.addAll(removeDispatchToolRow(row, eventData));
+            if (isAppend(eventData) && projection.row(row.getRowId()) != null) {
+                deltas.addAll(projection.appendText(row.getRowId(), text(row)));
+            } else {
+                deltas.addAll(projection.upsert(row));
+            }
             return deltas;
+        } finally {
+            // 终答行必须先落进投影，轮次头才能判断这轮是 success 还是 incomplete。
+            if (terminal != null) {
+                deltas.addAll(updateTurnHeader(runId, terminal));
+            }
         }
-        if (row.getKind() == ConversationRowKind.ASSISTANT_TEXT
-                && StringUtils.isBlank(text(row))) {
-            // 终态帧常常只带状态、不带正文；正文已经在流式帧里进过行集合。
-            return deltas;
-        }
-
-        deltas.addAll(removeDispatchToolRow(row, eventData));
-        if (isAppend(eventData) && projection.row(row.getRowId()) != null) {
-            deltas.addAll(projection.appendText(row.getRowId(), text(row)));
-        } else {
-            deltas.addAll(projection.upsert(row));
-        }
-        return deltas;
     }
 
     /**
@@ -178,20 +211,25 @@ public final class ConversationLiveProjector {
         }
         currentRunId = runId;
         boolean continuation = isContinuation(runId) && StringUtils.isNotBlank(currentTurnId);
+        List<ConversationDelta> turnDeltas = new ArrayList<>();
         if (!continuation) {
             if (isContinuation(runId)) {
                 log.debug("续跑帧缺少所属轮次，退化为独立轮次: sessionId={} runId={} rows={}",
                         sessionId, runId, projection.rows().size());
             }
             currentTurnId = runId;
+        } else {
+            // 续跑 run 开始时，轮次头要从上一段终态重新打开；否则服务端状态
+            // 会一直停在 COMPLETED，前端只能靠行状态猜“还在跑”。
+            turnDeltas.addAll(reopenTurnHeader(runId));
         }
         if (!initializedTurns.add(currentTurnId)) {
-            return List.of();
+            return turnDeltas;
         }
 
         String timestamp = java.time.Instant.now().toString();
         String query = resolveQuery(runId, frame);
-        List<ConversationDelta> deltas = new ArrayList<>(2);
+        List<ConversationDelta> deltas = new ArrayList<>(turnDeltas);
 
         // 冷快照已经生成过这一轮的头部时，实时帧只允许补缺失的用户输入，
         // 不允许用“新一轮/空 query”覆盖账本里已经确定的事实。
@@ -207,9 +245,16 @@ public final class ConversationLiveProjector {
         Map<String, Object> headerPayload = new LinkedHashMap<>();
         headerPayload.put("title", title(query));
         headerPayload.put("startedAt", timestamp);
+        headerPayload.put("state", ConversationRowStatus.RUNNING.wireValue());
         headerPayload.put("status", ConversationRowStatus.RUNNING.wireValue());
+        headerPayload.put("runOutcome", ConversationRunOutcomes.RUNNING);
         headerPayload.put("runKind", resolveRunKind(runId, frame, query));
         headerPayload.put("runIds", List.of(runId));
+        Map<String, Object> segment = new LinkedHashMap<>();
+        segment.put("runId", runId);
+        segment.put("state", ConversationRowStatus.RUNNING.wireValue());
+        segment.put("startedAt", timestamp);
+        headerPayload.put("workSegments", List.of(segment));
         deltas.addAll(projection.upsert(ConversationRow.builder()
                 .protocolVersion(ConversationRow.PROTOCOL_VERSION)
                 .rowId("turn:" + currentTurnId + ":header")
@@ -229,6 +274,144 @@ public final class ConversationLiveProjector {
             deltas.addAll(projection.upsert(userInputRow(runId, currentTurnId, query, timestamp)));
         }
         return deltas;
+    }
+
+    /** 续跑 run 开始：把轮次头从上一段终态重新打开，并追加一段工作区间。 */
+    private List<ConversationDelta> reopenTurnHeader(String runId) {
+        String headerRowId = "turn:" + currentTurnId + ":header";
+        ConversationRow header = projection.row(headerRowId);
+        if (header == null) {
+            return List.of();
+        }
+        String now = java.time.Instant.now().toString();
+        Map<String, Object> patch = new LinkedHashMap<>();
+        patch.put("state", ConversationRowStatus.RUNNING.wireValue());
+        patch.put("status", ConversationRowStatus.RUNNING.wireValue());
+        patch.put("runOutcome", ConversationRunOutcomes.RUNNING);
+        patch.put("endedAt", null);
+        patch.put("activeMs", null);
+        patch.put("workSegments", mergeWorkSegment(
+                header, runId, ConversationRowStatus.RUNNING, now));
+        List<ConversationDelta> deltas = new ArrayList<>(
+                projection.updatePayload(headerRowId, patch));
+        deltas.addAll(projection.updateStatus(headerRowId, ConversationRowStatus.RUNNING));
+        return deltas;
+    }
+
+    /** run 收口：轮次头的 state / endedAt / activeMs / workSegments 一起收敛。 */
+    private List<ConversationDelta> updateTurnHeader(String runId,
+                                                     ConversationRowStatus state) {
+        String headerRowId = "turn:" + currentTurnId + ":header";
+        ConversationRow header = projection.row(headerRowId);
+        if (header == null) {
+            return projection.updateStatus(headerRowId, state);
+        }
+        String now = java.time.Instant.now().toString();
+        Map<String, Object> patch = new LinkedHashMap<>();
+        patch.put("state", state.wireValue());
+        patch.put("status", state.wireValue());
+        patch.put("endedAt", now);
+        List<ConversationRow> turnRows = projection.rows().stream()
+                .filter(row -> StringUtils.equals(currentTurnId, row.getTurnId()))
+                .toList();
+        patch.put("runOutcome", ConversationRunOutcomes.resolve(state, turnRows));
+        Long activeMs = activeMs(header, now);
+        if (activeMs != null) {
+            patch.put("activeMs", activeMs);
+            patch.put("durationMs", activeMs);
+        }
+        patch.put("workSegments", mergeWorkSegment(header, runId, state, now));
+        List<ConversationDelta> deltas = new ArrayList<>(
+                projection.updatePayload(headerRowId, patch));
+        deltas.addAll(projection.updateStatus(headerRowId, state));
+        return deltas;
+    }
+
+    /**
+     * 续跑轮在已有 segments 末尾追加一段；同一 run 的重复收口只更新末段，
+     * 不重复追加，避免实时重连把工作区间越叠越多。
+     */
+    private List<Map<String, Object>> mergeWorkSegment(ConversationRow header,
+                                                       String runId,
+                                                       ConversationRowStatus state,
+                                                       String at) {
+        List<Map<String, Object>> segments = new ArrayList<>();
+        Object raw = header.getPayload() == null
+                ? null
+                : header.getPayload().get("workSegments");
+        if (raw instanceof List<?> list) {
+            for (Object item : list) {
+                if (!(item instanceof Map<?, ?> map)) {
+                    continue;
+                }
+                Map<String, Object> copy = new LinkedHashMap<>();
+                for (Map.Entry<?, ?> entry : map.entrySet()) {
+                    if (entry.getKey() != null) {
+                        copy.put(String.valueOf(entry.getKey()), entry.getValue());
+                    }
+                }
+                segments.add(copy);
+            }
+        }
+        Map<String, Object> last = segments.isEmpty()
+                ? null
+                : segments.get(segments.size() - 1);
+        if (last != null
+                && StringUtils.equals(String.valueOf(last.get("runId")), runId)) {
+            last.put("state", state.wireValue());
+            if (state.terminal()) {
+                last.put("endedAt", at);
+            } else {
+                last.remove("endedAt");
+            }
+            return segments;
+        }
+        Map<String, Object> segment = new LinkedHashMap<>();
+        segment.put("runId", runId);
+        segment.put("state", state.wireValue());
+        segment.put("startedAt", at);
+        if (state.terminal()) {
+            segment.put("endedAt", at);
+        }
+        segments.add(segment);
+        return segments;
+    }
+
+    private Long activeMs(ConversationRow header, String now) {
+        Object startedAt = header.getPayload() == null
+                ? null
+                : header.getPayload().get("startedAt");
+        Long startMs = parseTimestampMs(startedAt);
+        Long endMs = parseTimestampMs(now);
+        if (startMs == null || endMs == null) {
+            return null;
+        }
+        long ms = endMs - startMs;
+        return ms >= 0 ? ms : null;
+    }
+
+    private Long parseTimestampMs(Object value) {
+        if (!(value instanceof String text) || StringUtils.isBlank(text)) {
+            return null;
+        }
+        try {
+            return java.time.Instant.parse(text).toEpochMilli();
+        } catch (RuntimeException ignored) {
+            // 冷回放写的是带时区的 ISO，继续尝试下一种格式。
+        }
+        try {
+            return java.time.OffsetDateTime.parse(text).toInstant().toEpochMilli();
+        } catch (RuntimeException ignored) {
+            // 最后兼容不带时区的 LocalDateTime。
+        }
+        try {
+            return java.time.LocalDateTime.parse(text)
+                    .atZone(java.time.ZoneId.systemDefault())
+                    .toInstant()
+                    .toEpochMilli();
+        } catch (RuntimeException ignored) {
+            return null;
+        }
     }
 
     private List<ConversationDelta> ensureUserInputIfMissing(String runId,

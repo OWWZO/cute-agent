@@ -154,7 +154,11 @@ public class ReactTurnCloseSupport {
             return;
         }
         try {
-            printer.send("result", STOPPED_USER_FACING_ANSWER);
+            printer.sendWithResultMap(
+                    "result",
+                    STOPPED_USER_FACING_ANSWER,
+                    Map.of("runStatus", "stopped")
+            );
         } catch (RuntimeException e) {
             log.debug("send stopped result skipped, requestId={}", agentContext.getRequestId(), e);
         }

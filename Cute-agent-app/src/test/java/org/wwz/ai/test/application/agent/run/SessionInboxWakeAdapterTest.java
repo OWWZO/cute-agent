@@ -1,5 +1,6 @@
 package org.wwz.ai.test.application.agent.run;
 
+import org.junit.Assert;
 import org.junit.Test;
 import org.mockito.Mockito;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -10,6 +11,7 @@ import org.wwz.ai.application.agent.stream.SessionProjectionRegistry;
 import org.wwz.ai.domain.agent.cute.config.CuteConfig;
 import org.wwz.ai.domain.agent.ledger.IExecutionLedgerReadRepository;
 import org.wwz.ai.domain.agent.ledger.entity.DialogueSession;
+import org.wwz.ai.domain.agent.ledger.model.ExecutionLedgerConstants;
 import org.wwz.ai.domain.agent.runtime.cancel.ActiveAgentRunRegistry;
 import org.wwz.ai.domain.agent.runtime.inbox.SessionInboxPort;
 import org.wwz.ai.domain.agent.runtime.inbox.SessionInboxItem;
@@ -27,6 +29,54 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 public class SessionInboxWakeAdapterTest {
+
+    @Test
+    public void resumeHeldBypassesStoppedSessionPause() {
+        String sessionId = "sess-resume-held";
+        SessionInboxPort inbox = Mockito.mock(SessionInboxPort.class);
+        when(inbox.hasDeliverableKind(sessionId, "USER_MESSAGE")).thenReturn(true);
+        when(inbox.hasHeldUserMessage(sessionId)).thenReturn(true);
+        when(inbox.peekFirstDeliverableUserText(sessionId)).thenReturn("继续处理");
+
+        IExecutionLedgerReadRepository readRepository = Mockito.mock(IExecutionLedgerReadRepository.class);
+        when(readRepository.querySessionEntity(sessionId)).thenReturn(
+                DialogueSession.builder()
+                        .sessionId(sessionId)
+                        .userId("user-1")
+                        .status(ExecutionLedgerConstants.STATUS_STOPPED)
+                        .build());
+
+        BackgroundTaskAutoContinuationApplicationService continuation =
+                Mockito.mock(BackgroundTaskAutoContinuationApplicationService.class);
+        when(continuation.dispatchWake(
+                eq(sessionId), any(), eq("user_inbox"), eq("继续处理"), any(Consumer.class)))
+                .thenReturn(true);
+
+        CuteConfig config = new CuteConfig();
+        config.setBackgroundAutoContinuation(true);
+        config.setBackgroundAutoContinuationDelayMs(0L);
+        BackgroundTaskWakeAdapter adapter = new BackgroundTaskWakeAdapter(
+                new ActiveAgentRunRegistry(),
+                new SessionYieldGate() {
+                    @Override
+                    public boolean hasOpenYield(String ignoredSessionId) {
+                        return false;
+                    }
+                },
+                continuation,
+                new SessionProjectionRegistry(),
+                config);
+        ReflectionTestUtils.setField(adapter, "sessionInboxPort", inbox);
+        ReflectionTestUtils.setField(adapter, "executionLedgerReadRepository", readRepository);
+
+        try {
+            Assert.assertTrue(adapter.resumeHeld(sessionId));
+            verify(continuation, timeout(1000)).dispatchWake(
+                    eq(sessionId), any(), eq("user_inbox"), eq("继续处理"), any(Consumer.class));
+        } finally {
+            adapter.shutdown();
+        }
+    }
 
     @Test
     public void userInboxPendingSchedulesWakeWithDisplayQuery() {

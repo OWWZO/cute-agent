@@ -35,7 +35,7 @@ describe("ToolGroup", () => {
     expect(html).not.toContain("lucide-list");
   });
 
-  it("收起时不渲染内容（inert 挂在外层）", () => {
+  it("收起时不挂载 children", () => {
     const html = renderToStaticMarkup(
       createElement(ToolGroup, {
         title: "执行了 1 个步骤",
@@ -45,7 +45,7 @@ describe("ToolGroup", () => {
       })
     );
 
-    expect(html).toContain("inert");
+    expect(html).not.toContain("child");
     expect(html).toContain("执行了 1 个步骤");
   });
 });

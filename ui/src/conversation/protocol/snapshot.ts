@@ -11,6 +11,7 @@ import {
   type ConversationSnapshot,
   isConversationRowStatus,
   normalizeConversationRow,
+  normalizeConversationSessionState,
   sortConversationRows,
 } from "./rows";
 
@@ -38,6 +39,7 @@ export function normalizeConversationSnapshot(
     status: isConversationRowStatus(source.status)
       ? (source.status as ConversationRowStatus)
       : "COMPLETED",
+    state: normalizeConversationSessionState(source.state),
     rows: sortConversationRows(rows),
     hasOlder: source.hasOlder === true,
     oldestCursor:

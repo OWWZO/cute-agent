@@ -1,8 +1,8 @@
 /**
  * HITL Dock ← canonical 会话行。
  *
- * dock 是否还在等用户，必须由行自己说明；不能再扫 `chat.tasks` /
- * `multiAgent.tasks` 猜。否则历史任务树里一条旧的 pending 卡会在本轮
+ * dock 是否还在等用户，必须由行自己说明；`chat.tasks` 只作为投影未到时的
+ * 本地兜底。否则历史任务树里一条旧的 pending 卡会在本轮
  * 已经回答后把输入框重新顶掉，或者行已经收口、dock 却还是空态。
  */
 
@@ -167,7 +167,12 @@ function collectHitlTasks(turns: TurnRenderUnit[]): CHAT.Task[] {
  * Dock 决策槽：desktop > ask > approval > composer，与 kimi ChatDock 顺序一致。
  */
 export function resolveHitlDockFromRows(
-  turns: TurnRenderUnit[]
+  turns: TurnRenderUnit[],
+  /**
+   * 服务端 state.pendingInteractions 的 rowId 索引。传入时以它为准：
+   * 不在集合里的行即使行状态还是 WAITING_INPUT，也不能再顶掉输入框。
+   */
+  pendingRowIds?: ReadonlySet<string>
 ): HitlDockFromRows {
   const tasks = collectHitlTasks(turns);
   let desktopTool: CHAT.Task | undefined;
@@ -175,8 +180,25 @@ export function resolveHitlDockFromRows(
   let approvalTool: CHAT.Task | undefined;
 
   for (let index = tasks.length - 1; index >= 0; index -= 1) {
-    const task = tasks[index];
-    if (task.resultMap?.status !== TASK_STATUS.pending) continue;
+    let task = tasks[index];
+    const statePending = pendingRowIds
+      ? pendingRowIds.has(task.id || "")
+      : undefined;
+    const pending =
+      statePending === undefined
+        ? task.resultMap?.status === TASK_STATUS.pending
+        : statePending;
+    if (!pending) continue;
+    if (
+      statePending === true &&
+      task.resultMap?.status !== TASK_STATUS.pending
+    ) {
+      task = {
+        ...task,
+        resultMap: { ...task.resultMap, status: TASK_STATUS.pending },
+      };
+      tasks[index] = task;
+    }
     if (task.messageType === "desktop_control") {
       desktopTool ??= task;
     } else if (task.messageType === "ask_user_question") {

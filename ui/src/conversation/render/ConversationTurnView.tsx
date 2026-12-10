@@ -8,7 +8,7 @@ import { MessageToolbar } from "@/components/Dialogue/MessageToolbar";
 import ReplayDisclosure from "@/components/Dialogue/ReplayDisclosure";
 import TurnWorkStatus from "@/components/Dialogue/TurnWorkStatus";
 import { UserPromptContexts } from "@/components/Dialogue/UserPromptContexts";
-import { buildGroupTitle } from "@/components/Dialogue/agentProcessModel";
+import { buildGroupTitle } from "@/components/Dialogue/processGroupTitle";
 import { ToolGroup } from "@/components/Dialogue/tools";
 import type { OpenToolPreviewHandler } from "@/components/Dialogue/tools/toolPreviewSource";
 import {
@@ -20,7 +20,7 @@ import { parseComposerPromptContexts } from "@/lib/promptContexts";
 import type { ConversationRow } from "../protocol/rows";
 import { ConversationRowView } from "./ConversationRowView";
 import { toConversationToolTask } from "./conversationToolTask";
-import { finalAssistantRow } from "./finalAssistantRow";
+import { finalAssistantRow, isMissingAnswerText } from "./finalAssistantRow";
 import type { TurnRenderUnit } from "./buildTurnRenderUnits";
 
 type ConversationTurnViewProps = {
@@ -51,6 +51,22 @@ function text(value: unknown): string {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value);
+}
+
+function outcomeNotice(unit: TurnRenderUnit, finalRow?: ConversationRow) {
+  if (unit.outcome === "stopped") {
+    if (finalRow && !isMissingAnswerText(finalRow.payload?.text)) {
+      return null;
+    }
+    return "已停止。你可以继续发送新消息。";
+  }
+  if (
+    unit.outcome === "incomplete" &&
+    (!finalRow || isMissingAnswerText(finalRow.payload?.text))
+  ) {
+    return "本轮已结束，但没有生成面向用户的最终说明；工具结果已保留。";
+  }
+  return null;
 }
 
 type RenderBlock =
@@ -196,11 +212,20 @@ export const ConversationTurnView = memo(function ConversationTurnView({
 }: ConversationTurnViewProps) {
   const files = useMemo(() => attachmentFiles(unit), [unit]);
   const finalRow = useMemo(() => finalAssistantRow(unit), [unit]);
+  const notice = outcomeNotice(unit, finalRow);
+  const showConclusion =
+    Boolean(finalRow) &&
+    !(finalRow && isMissingAnswerText(finalRow.payload?.text) && Boolean(notice));
   const processRows = useMemo(
     () => (finalRow ? unit.rows.filter((row) => row !== finalRow) : unit.rows),
     [finalRow, unit.rows]
   );
   const blocks = useMemo(() => buildRenderBlocks(processRows), [processRows]);
+  const workSegments = unit.workSegments ?? [];
+  const latestWorkSegment = workSegments[workSegments.length - 1];
+  const turnRunning = latestWorkSegment
+    ? latestWorkSegment.state === "RUNNING"
+    : unit.status === "RUNNING";
   const requestIds = useMemo(() => reviewRequestIds(unit), [unit]);
   const backgroundWake = unit.header?.payload?.runKind === "background_wake";
   const sessionTaskTools = useMemo(
@@ -249,11 +274,12 @@ export const ConversationTurnView = memo(function ConversationTurnView({
         ? ({
             ...chat,
             loading:
-              replayLoading || (streaming && finalRow.status === "RUNNING"),
+              replayLoading ||
+              (streaming && turnRunning && finalRow.status === "RUNNING"),
             conclusion: conclusionTask(finalRow),
           } as unknown as CHAT.ChatItem)
         : chat,
-    [chat, finalRow, replayLoading, streaming]
+    [chat, finalRow, replayLoading, streaming, turnRunning]
   );
   const replayChat = useMemo(
     () =>
@@ -344,7 +370,7 @@ export const ConversationTurnView = memo(function ConversationTurnView({
                   chat={chat}
                   sessionId={sessionId}
                   sessionArtifactFiles={sessionArtifactFiles}
-                  streaming={streaming}
+                  streaming={streaming && turnRunning}
                   onChangeFile={onChangeFile}
                   onOpenTask={onOpenTask}
                   onOpenAgent={onOpenAgent}
@@ -353,9 +379,11 @@ export const ConversationTurnView = memo(function ConversationTurnView({
                 />
               );
             }
-            const groupRunning = block.rows.some(
-              (row) => row.status === "RUNNING"
-            );
+            // 工具组只在“本轮确实还在运行”时显示运行态；轮次已收口后，
+            // 即使某一行迟到状态还是 RUNNING，也不能再出现扫光。
+            const groupRunning =
+              turnRunning &&
+              block.rows.some((row) => row.status === "RUNNING");
             if (block.rows.length === 1 && !groupRunning) {
               return (
                 <ConversationRowView
@@ -364,7 +392,7 @@ export const ConversationTurnView = memo(function ConversationTurnView({
                   chat={chat}
                   sessionId={sessionId}
                   sessionArtifactFiles={sessionArtifactFiles}
-                  streaming={streaming}
+                  streaming={streaming && turnRunning}
                   onChangeFile={onChangeFile}
                   onOpenTask={onOpenTask}
                   onOpenAgent={onOpenAgent}
@@ -392,7 +420,7 @@ export const ConversationTurnView = memo(function ConversationTurnView({
                     chat={chat}
                     sessionId={sessionId}
                     sessionArtifactFiles={sessionArtifactFiles}
-                    streaming={streaming}
+                    streaming={streaming && turnRunning}
                     stackPosition={
                       block.rows.length === 1
                         ? "single"
@@ -416,7 +444,7 @@ export const ConversationTurnView = memo(function ConversationTurnView({
           </CollapsibleContent>
         </Collapsible>
       ) : null}
-      {finalRow ? (
+      {finalRow && showConclusion ? (
         <div className="timeline-segment-enter mt-3 w-full max-w-[min(960px,100%)]">
           <ConclusionSection
             chat={conclusionChat}
@@ -425,6 +453,14 @@ export const ConversationTurnView = memo(function ConversationTurnView({
             onOpenWorkspaceFiles={onOpenWorkspaceFiles}
             onReview={onReview ? handleReview : undefined}
           />
+        </div>
+      ) : null}
+      {notice ? (
+        <div
+          className="timeline-segment-enter mt-3 w-full max-w-[min(960px,100%)] rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] px-4 py-3 text-sm text-muted-foreground"
+          data-turn-outcome={unit.outcome}
+        >
+          {notice}
         </div>
       ) : null}
     </section>

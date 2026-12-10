@@ -635,6 +635,17 @@ public final class ExecutionLedgerFixtureFactory {
         }
 
         @Override
+        public DialogueRun queryByClientCommandId(String sessionId, String clientCommandId) {
+            return store.runs.values().stream()
+                    .filter(item -> item.getDeleted() == 0
+                            && item.getSessionId().equals(sessionId)
+                            && java.util.Objects.equals(item.getClientCommandId(), clientCommandId))
+                    .findFirst()
+                    .map(ExecutionLedgerFixtureFactory::cloneRun)
+                    .orElse(null);
+        }
+
+        @Override
         public DialogueRun querySummaryByRequestId(String requestId) {
             return queryByRequestId(requestId);
         }

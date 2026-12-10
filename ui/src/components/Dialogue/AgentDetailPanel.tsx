@@ -29,7 +29,7 @@ import {
   resolveRestoreScrollTop,
 } from "@/components/ActionView/workspaceTabScrollRestore";
 import { useConversationProjection } from "@/conversation/data/useConversationProjection";
-import { resyncConversationProjection } from "@/conversation/data/conversationProjectionStore";
+import { resyncSessionConnection } from "@/conversation/data/sessionConnection";
 import { SessionPane } from "@/conversation/SessionPane";
 
 /**
@@ -125,7 +125,7 @@ export const AgentDetailPanel = memo(function AgentDetailPanel({
   const visibleCount = projection.turns.length;
   const handleSubmitted = useCallback(
     () => {
-      resyncConversationProjection(childSessionId);
+      resyncSessionConnection(childSessionId);
     },
     [childSessionId]
   );

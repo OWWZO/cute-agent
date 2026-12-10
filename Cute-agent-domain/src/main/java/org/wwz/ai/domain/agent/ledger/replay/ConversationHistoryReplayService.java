@@ -641,6 +641,7 @@ public class ConversationHistoryReplayService {
         }
         return ConversationRunSummary.builder()
                 .requestId(run.getRequestId())
+                .turnId(run.getTurnId())
                 .entryAgent(run.getEntryAgent())
                 .status(run.getStatus())
                 .queryPreview(preview(run.getQueryText()))

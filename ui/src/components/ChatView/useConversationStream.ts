@@ -26,6 +26,7 @@ import {
 } from "@/services/agentConversation";
 import { dispatchSessionRunWake } from "@/events/sessionEvents";
 import { isContentlessRunChat } from "@/utils/conversationHistory";
+import { pendingCommandRegistry } from "@/conversation/data/pendingCommandRegistry";
 import {
   AgentQuerySubmitError,
   buildAgentSessionStreamUrl,
@@ -196,6 +197,7 @@ const MESSAGE_INJECT_RETRY_CAP = 3;
 
 type IngressRetry = {
   requestId: string;
+  commandId: string;
   count: number;
 };
 
@@ -459,16 +461,6 @@ export function shouldOpenSessionControlStream(params: {
   );
 }
 
-/**
- * 乐观壳在 POST 返回前 `requestAccepted=false`；此时 run 行尚未落库，
- * 不能订阅 run timeline 流。
- */
-export function shouldObserveRunTimeline(
-  chat: Pick<CHAT.ChatItem, "requestId" | "requestAccepted"> | undefined
-) {
-  return Boolean(chat?.requestId) && chat?.requestAccepted !== false;
-}
-
 export function useConversationStream(
   options: UseConversationStreamOptions
 ): UseConversationStreamResult {
@@ -539,7 +531,7 @@ export function useConversationStream(
   const applyStreamEventData = useMemoizedFn(
     (eventData: MESSAGE.EventData, currentChat: CHAT.ChatItem) => {
       const workspaceEvent = readWorkspaceFileEvent(eventData);
-      if (workspaceEvent?.files.length) {
+      if (workspaceEvent) {
         onWorkspaceFilesChanged?.(
           workspaceEvent.rootSessionId || conversation.sessionId,
           workspaceEvent.files
@@ -621,7 +613,7 @@ export function useConversationStream(
       const workspaceEvent = readWorkspaceFileEvent(
         normalizeEventData(data.resultMap?.eventData)
       );
-      if (workspaceEvent?.files.length) {
+      if (workspaceEvent) {
         onWorkspaceFilesChanged?.(
           workspaceEvent.rootSessionId || fallbackSessionId,
           workspaceEvent.files
@@ -820,7 +812,7 @@ export function useConversationStream(
    * 用账本回放给单个 run 做终态水合。
    *
    * <p>可见内容只由 canonical 行负责；这里只收口控制状态，避免再把
-   * run replay 重新组装成第二套 chat.tasks / conclusion。</p>
+   * run replay 重新组装成第二套展示事实。</p>
    */
   const applyTerminalRunReplay = useMemoizedFn(
     async (conversationId: string, requestId: string): Promise<boolean> => {
@@ -2599,7 +2591,25 @@ export function useConversationStream(
     }
 
     const requestId = ingressRetry?.requestId || getUniqId();
+    const commandId = ingressRetry?.commandId || getUniqId();
     const clientMessageId = requestId;
+    if (!ingressRetry) {
+      if (
+        pendingCommandRegistry.hasInflightText(
+          baseConversation.sessionId,
+          message
+        )
+      ) {
+        // ACK 还没回来时不重复发同一条命令；刷新后由命令对账收口。
+        return;
+      }
+      pendingCommandRegistry.add({
+        commandId,
+        requestId,
+        sessionId: baseConversation.sessionId,
+        text: message,
+      });
+    }
     if (!(baseConversation.chatList || []).length) {
       // 首条消息：sessionId 还是前端生成的草稿，等提交成功后再建控制流。
       unpersistedSessionIdsRef.current.add(baseConversation.sessionId);
@@ -2676,6 +2686,7 @@ export function useConversationStream(
     const params = buildAgentStreamRequest({
       sessionId: baseConversation.sessionId,
       requestId,
+      commandId,
       message,
       collaborationMode: isClusterMode ? "cluster" : "normal",
       agentKey: effectiveAgentKey,
@@ -3096,6 +3107,10 @@ export function useConversationStream(
         unpersistedSessionIdsRef.current.delete(baseConversation.sessionId);
         setSessionReadyVersion((version) => version + 1);
         if (isAgentGuidanceMode(submitted.mode)) {
+          pendingCommandRegistry.resolveRejected(
+            baseConversation.sessionId,
+            commandId
+          );
           rollbackBeforeStreamOpened();
           toast.success(
             submitted.mode === "queued" ? "已作为指导排队" : "已作为指导发送"
@@ -3109,10 +3124,18 @@ export function useConversationStream(
           return;
         }
         if (isAgentHeldMode(submitted.mode)) {
+          pendingCommandRegistry.resolveRejected(
+            baseConversation.sessionId,
+            commandId
+          );
           rollbackBeforeStreamOpened();
           toast.warning(HELD_MESSAGE_HINT);
           return;
         }
+        pendingCommandRegistry.resolveAccepted(
+          baseConversation.sessionId,
+          commandId
+        );
       } catch (error) {
         const submitError = error instanceof AgentQuerySubmitError ? error : null;
         if (submitError?.concurrent) {
@@ -3131,6 +3154,7 @@ export function useConversationStream(
           rollbackBeforeStreamOpened();
           sendMessage(inputInfo, injectRetryDepth + 1, {
             requestId,
+            commandId,
             count: (ingressRetry?.count ?? 0) + 1,
           });
           return;
@@ -3147,6 +3171,7 @@ export function useConversationStream(
           rollbackBeforeStreamOpened();
           sendMessage(inputInfo, injectRetryDepth + 1, {
             requestId,
+            commandId,
             count: (ingressRetry?.count ?? 0) + 1,
           });
           return;
@@ -3172,6 +3197,10 @@ export function useConversationStream(
               clientMessageId,
             });
             if (data?.mode === "new_run") {
+              pendingCommandRegistry.resolveRejected(
+                baseConversation.sessionId,
+                commandId
+              );
               // 旧 run 已结束：撤回乐观壳，有界重试一次正常提交。
               rollbackBeforeStreamOpened();
               skipInjectRef.current = true;
@@ -3179,11 +3208,19 @@ export function useConversationStream(
               return;
             }
             if (data?.held === true) {
+              pendingCommandRegistry.resolveRejected(
+                baseConversation.sessionId,
+                commandId
+              );
               rollbackBeforeStreamOpened();
               toast.warning(HELD_MESSAGE_HINT);
               return;
             }
             if (data && data.accepted === true) {
+              pendingCommandRegistry.resolveRejected(
+                baseConversation.sessionId,
+                commandId
+              );
               rollbackBeforeStreamOpened();
               toast.success("已作为指导发送");
               return;
@@ -3196,7 +3233,16 @@ export function useConversationStream(
           return;
         }
         if (concurrent) {
+          pendingCommandRegistry.resolveRejected(
+            baseConversation.sessionId,
+            commandId
+          );
           toast.warning(messageText || CONCURRENT_RUN_HINT);
+        } else {
+          pendingCommandRegistry.resolveRejected(
+            baseConversation.sessionId,
+            commandId
+          );
         }
         failBeforeStreamOpened(
           concurrent ? CONCURRENT_RUN_HINT : messageText || "请求未能建立，请稍后重试"

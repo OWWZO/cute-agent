@@ -1,5 +1,5 @@
 /**
- * multiAgent.tasks / chat.tasks → Kimi 对齐 TurnBlock / AgentMember 投影。
+ * canonical 行适配后的 chat.tasks → Kimi 对齐 TurnBlock / AgentMember 投影。
  * 只读派生，不改事实层。
  */
 
@@ -95,19 +95,6 @@ function flattenTimelineTasks(chat: CHAT.ChatItem): CHAT.Task[] {
         !isFileListOnlyTask(container as CHAT.Task)
       ) {
         out.push(container as CHAT.Task);
-      }
-    }
-  }
-  return out;
-}
-
-function flattenFactTasks(chat: CHAT.ChatItem): CHAT.Task[] {
-  const groups = chat.multiAgent?.tasks || [];
-  const out: CHAT.Task[] = [];
-  for (const group of groups) {
-    for (const task of group || []) {
-      if (task.messageType !== "plan_mode_entered") {
-        out.push(task as CHAT.Task);
       }
     }
   }
@@ -381,10 +368,7 @@ function resolveTaskEndedAtMs(task: CHAT.Task): number | undefined {
 export function projectSubAgentItems(chat: CHAT.ChatItem): DockTaskItem[] {
   const seen = new Set<string>();
   const items: DockTaskItem[] = [];
-  const candidates = [
-    ...flattenTimelineTasks(chat),
-    ...flattenFactTasks(chat),
-  ];
+  const candidates = flattenTimelineTasks(chat);
 
   for (const task of candidates) {
     if (!isSubAgentParentTask(task)) {

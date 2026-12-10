@@ -9,7 +9,10 @@ import { ToolCallView } from "@/components/Dialogue/tools/toolRegistry";
 import type { OpenToolPreviewHandler } from "@/components/Dialogue/tools/toolPreviewSource";
 import { cn } from "@/lib/utils";
 
-import type { ConversationRow } from "../protocol/rows";
+import type {
+  ConversationRow,
+  ConversationSessionState,
+} from "../protocol/rows";
 import {
   toConversationHitlTask,
   toConversationToolTask,
@@ -100,6 +103,27 @@ export function conversationPlanFromRow(row: ConversationRow): CHAT.Plan {
     stages: steps,
     stepStatus: steps.map(() =>
       row.status === "RUNNING" ? "in_progress" : "completed"
+    ),
+  } as unknown as CHAT.Plan;
+}
+
+/**
+ * 会话级 state 里的计划与行投影同源，但刷新时不必再扫全部行找最后一条 plan。
+ * `steps` 仍走同一套 planStepText，避免 state 和行渲染出两种步骤文案。
+ */
+export function conversationPlanFromState(
+  plan: ConversationSessionState["plan"] | undefined
+): CHAT.Plan | undefined {
+  if (!plan) {
+    return undefined;
+  }
+  const steps = plan.steps.map(planStepText).filter(Boolean);
+  return {
+    title: plan.title || "执行计划",
+    steps,
+    stages: steps,
+    stepStatus: steps.map(() =>
+      plan.status === "RUNNING" ? "in_progress" : "completed"
     ),
   } as unknown as CHAT.Plan;
 }

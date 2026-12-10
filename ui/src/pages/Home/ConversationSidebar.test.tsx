@@ -40,6 +40,17 @@ function renderSidebarWithSession(
   );
 }
 
+function hasNestedButton(html: string): boolean {
+  let depth = 0;
+  for (const match of html.matchAll(/<(\/?)button\b[^>]*>/g)) {
+    depth += match[1] ? -1 : 1;
+    if (depth > 1) {
+      return true;
+    }
+  }
+  return false;
+}
+
 describe("ConversationSidebar", () => {
   it("renders the featured conversations navigation entry", () => {
     const html = renderToStaticMarkup(
@@ -131,6 +142,12 @@ describe("ConversationSidebar", () => {
     const html = renderSidebarWithSession({ subSessionCount: 1 });
 
     expect(html).toContain("展开子会话");
+  });
+
+  it("会话行不产生嵌套 button", () => {
+    const html = renderSidebarWithSession({ subSessionCount: 1 });
+
+    expect(hasNestedButton(html)).toBe(false);
   });
 
   it("子会话数量未知时默认不展示展开入口", () => {

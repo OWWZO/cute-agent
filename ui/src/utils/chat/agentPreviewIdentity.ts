@@ -41,39 +41,6 @@ function findTaskInChat(
   if (direct) {
     return direct;
   }
-  const identityKeys = new Set([
-    toolCallId,
-    String((chat as unknown as Record<string, unknown>).toolCallId || ""),
-    String((chat as unknown as Record<string, unknown>).messageId || ""),
-  ].filter(Boolean));
-  const visit = (task?: CHAT.Task): CHAT.Task | undefined => {
-    if (!task) {
-      return undefined;
-    }
-    const taskRecord = task as unknown as Record<string, unknown>;
-    if (
-      identityKeys.has(String(taskRecord.toolCallId || ""))
-      || identityKeys.has(String(taskRecord.messageId || ""))
-      || identityKeys.has(String(taskRecord.id || ""))
-    ) {
-      return task;
-    }
-    for (const child of task.children || []) {
-      const found = visit(child as CHAT.Task);
-      if (found) {
-        return found;
-      }
-    }
-    return undefined;
-  };
-  for (const group of chat.multiAgent?.tasks || []) {
-    for (const task of group || []) {
-      const found = visit(task as CHAT.Task);
-      if (found) {
-        return found;
-      }
-    }
-  }
   return undefined;
 }
 

@@ -1,7 +1,6 @@
 import { FC, memo, useEffect, useMemo, useState } from "react";
 import { motion } from "motion/react";
 import AttachmentList from "@/components/AttachmentList";
-import LoadingSpinner from "@/components/LoadingSpinner";
 import { buildAction } from "@/utils/chat";
 import {
   isSubAgentParentTask,
@@ -26,7 +25,6 @@ import {
   CheckIcon,
   ChevronDownIcon,
   ChevronRightIcon,
-  CircleCheckIcon,
   CircleHelpIcon,
   LoaderCircleIcon,
   FileTextIcon,
@@ -36,10 +34,7 @@ import {
 } from "lucide-react";
 import { resolveTaskSummaryText } from "./contentHelpers";
 import type { OpenToolPreviewHandler } from "./tools/toolPreviewSource";
-import {
-  isTimelineTaskContainerCompleted,
-  shouldShowTimelineGroupCompletedIcon,
-} from "./timelineStatus";
+import { isTimelineTaskContainerCompleted } from "./timelineStatus";
 import {
   canOpenTaskWorkspacePanel,
   isTimelineToolActive,
@@ -58,14 +53,6 @@ import {
 import { resolveToolKey } from "./tools/toolTaskAdapter";
 import { useToolEntranceAnimation } from "./tools/useToolEntranceAnimation";
 
-type TimelineProps = {
-  chat: CHAT.ChatItem;
-  isPlanSolveMessage: boolean;
-  changeActiveChat: CHAT.OpenTaskHandler;
-  changePlan?: () => void;
-  changeFile?: CHAT.OpenFileHandler;
-};
-
 type ToolItemProps = {
   tool: CHAT.Task;
   chat: CHAT.ChatItem;
@@ -75,7 +62,6 @@ type ToolItemProps = {
   onOpenToolDiff?: OpenToolPreviewHandler;
   onOpenAgent?: (task: CHAT.Task, chat: CHAT.ChatItem) => void;
 };
-
 /** 桌面控制 / 计划审批的 resultMap 与嵌套 resultMap 同构，取嵌套优先。 */
 function resolveNestedResultMap(tool: CHAT.Task) {
   const resultMap = (tool.resultMap || {}) as Record<string, unknown>;
@@ -615,7 +601,7 @@ const resolveDigitalEmployee = (task: CHAT.Task): string | undefined => {
   return task.children?.find((child) => child.digitalEmployee)?.digitalEmployee;
 };
 
-const TimelineTaskBlock: FC<{
+export const TimelineTaskBlock: FC<{
   chat: CHAT.ChatItem;
   task: CHAT.Task;
   isPlanSolveMessage: boolean;
@@ -746,7 +732,7 @@ const TimelineTaskBlock: FC<{
   );
 };
 
-const TimelineContent: FC<{
+export const TimelineContent: FC<{
   chat: CHAT.ChatItem;
   tasks: CHAT.Task[];
   isPlanSolveMessage: boolean;
@@ -774,63 +760,3 @@ const TimelineContent: FC<{
     </>
   );
 };
-
-export const Timeline: FC<TimelineProps> = ({
-  chat,
-  isPlanSolveMessage,
-  changeActiveChat,
-  changePlan,
-  changeFile,
-}) => (
-  <>
-    {/* 外层 tasks 是后端事件分组；PlanSolve 还要保留左侧计划进度轨道，普通
-        ReAct 则只渲染内容列，避免用不存在的计划序号制造视觉状态。 */}
-    {chat.tasks.map((tasks, index) => {
-      const lastTask = index === chat.tasks.length - 1;
-      const firstChildKey = resolveTimelineTaskKey(
-        tasks[0]?.children?.[0] as CHAT.Task | undefined
-      );
-      const groupKey =
-        resolveTimelineTaskKey(tasks[0]) ||
-        firstChildKey ||
-        "timeline-group:anonymous";
-      const showCompletedIcon = shouldShowTimelineGroupCompletedIcon({
-        isPlanSolve: isPlanSolveMessage,
-        isLastGroup: lastTask,
-        loading: chat.loading,
-        tasks,
-      });
-
-      return (
-        <div className="flex w-full" key={groupKey}>
-          {isPlanSolveMessage ? (
-            <div className="relative mb-2 mt-1 w-8 shrink-0 overflow-hidden">
-              {lastTask && chat.loading ? (
-                <div aria-label="timeline-loading">
-                  <LoadingSpinner />
-                </div>
-              ) : showCompletedIcon ? (
-                <CircleCheckIcon
-                  aria-label="timeline-completed"
-                  className="absolute left-0 top-0 size-4 text-[var(--chat-accent)]"
-                />
-              ) : null}
-            </div>
-          ) : null}
-          <div className="mb-2 flex-1 overflow-hidden">
-            <TimelineContent
-              chat={chat}
-              tasks={tasks}
-              isPlanSolveMessage={isPlanSolveMessage}
-              changeActiveChat={changeActiveChat}
-              changePlan={changePlan}
-              changeFile={changeFile}
-            />
-          </div>
-        </div>
-      );
-    })}
-  </>
-);
-
-Timeline.displayName = "Timeline";

@@ -126,7 +126,6 @@ vi.mock("lucide-react", () => ({
 vi.mock("./useConversationStream", () => ({
   createConversationDraftController: vi.fn(),
   createDraftConversation: vi.fn(),
-  shouldObserveRunTimeline: () => true,
   useConversationStream: () => ({
     taskList: [],
     workspaceStreamTask: undefined,

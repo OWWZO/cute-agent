@@ -3,9 +3,12 @@ package org.wwz.ai.infrastructure.inbox;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.wwz.ai.domain.agent.runtime.inbox.SessionInboxItem;
+import org.wwz.ai.domain.agent.runtime.inbox.SessionInboxChangedEvent;
 import org.wwz.ai.domain.agent.runtime.inbox.SessionInboxPayloads;
 import org.wwz.ai.domain.agent.runtime.inbox.SessionInboxPort;
 import org.wwz.ai.infrastructure.dao.cute.ISessionInboxDao;
@@ -25,8 +28,12 @@ public class MyBatisSessionInboxPersistence implements SessionInboxPort {
 
     private static final long CLAIM_LEASE_MS = 30_000L;
     private static final int CLAIM_BATCH_LIMIT = 100;
+    private static final int QUEUE_READ_LIMIT = 50;
 
     private final ISessionInboxDao sessionInboxDao;
+
+    @Autowired(required = false)
+    private ApplicationEventPublisher eventPublisher;
 
     @Override
     public SessionInboxItem offer(SessionInboxItem item) {
@@ -56,10 +63,14 @@ public class MyBatisSessionInboxPersistence implements SessionInboxPort {
             return null;
         }
         SessionInboxPO row = toPo(item);
-        sessionInboxDao.insertIfAbsent(row);
-        return toDomain(sessionInboxDao.selectByKey(
+        int inserted = sessionInboxDao.insertIfAbsent(row);
+        SessionInboxItem stored = toDomain(sessionInboxDao.selectByKey(
                 sessionId,
                 idempotencyKey));
+        if (inserted > 0) {
+            publishChanged(sessionId);
+        }
+        return stored;
     }
 
     @Override
@@ -81,6 +92,7 @@ public class MyBatisSessionInboxPersistence implements SessionInboxPort {
         if (claimedCount != ids.size()) {
             throw new IllegalStateException("session inbox claim changed concurrently");
         }
+        publishChanged(sessionId);
         List<SessionInboxItem> claimed = new ArrayList<>(rows.size());
         for (SessionInboxPO row : rows) {
             row.setState(SessionInboxItem.STATE_CLAIMED);
@@ -97,7 +109,12 @@ public class MyBatisSessionInboxPersistence implements SessionInboxPort {
                 || itemIds == null || itemIds.isEmpty()) {
             return 0;
         }
-        return sessionInboxDao.ackDelivered(itemIds, StringUtils.trim(runId), System.currentTimeMillis());
+        int affected = sessionInboxDao.ackDelivered(
+                itemIds, StringUtils.trim(runId), System.currentTimeMillis());
+        if (affected > 0) {
+            publishChanged(sessionId);
+        }
+        return affected;
     }
 
     @Override
@@ -105,15 +122,26 @@ public class MyBatisSessionInboxPersistence implements SessionInboxPort {
         if (StringUtils.isBlank(sessionId) || StringUtils.isBlank(runId)) {
             return 0;
         }
-        return sessionInboxDao.releaseClaims(StringUtils.trim(sessionId), StringUtils.trim(runId));
+        int affected = sessionInboxDao.releaseClaims(
+                StringUtils.trim(sessionId), StringUtils.trim(runId));
+        if (affected > 0) {
+            publishChanged(sessionId);
+        }
+        return affected;
     }
 
     @Override
     public int releaseClaims(String sessionId, String runId, Collection<Long> itemIds) {
-        if (StringUtils.isBlank(runId) || itemIds == null || itemIds.isEmpty()) {
+        if (StringUtils.isBlank(sessionId) || StringUtils.isBlank(runId)
+                || itemIds == null || itemIds.isEmpty()) {
             return 0;
         }
-        return sessionInboxDao.releaseClaimsByIds(itemIds, StringUtils.trim(runId));
+        int affected = sessionInboxDao.releaseClaimsByIds(
+                itemIds, StringUtils.trim(sessionId), StringUtils.trim(runId));
+        if (affected > 0) {
+            publishChanged(sessionId);
+        }
+        return affected;
     }
 
     @Override
@@ -121,7 +149,11 @@ public class MyBatisSessionInboxPersistence implements SessionInboxPort {
         if (StringUtils.isBlank(sessionId)) {
             return 0;
         }
-        return sessionInboxDao.holdPendingUserMessages(StringUtils.trim(sessionId));
+        int affected = sessionInboxDao.holdPendingUserMessages(StringUtils.trim(sessionId));
+        if (affected > 0) {
+            publishChanged(sessionId);
+        }
+        return affected;
     }
 
     @Override
@@ -129,9 +161,13 @@ public class MyBatisSessionInboxPersistence implements SessionInboxPort {
         if (StringUtils.isBlank(sessionId)) {
             return 0;
         }
-        return sessionInboxDao.releaseHeldUserMessages(
+        int affected = sessionInboxDao.releaseHeldUserMessages(
                 StringUtils.trim(sessionId),
                 StringUtils.trimToNull(idempotencyKey));
+        if (affected > 0) {
+            publishChanged(sessionId);
+        }
+        return affected;
     }
 
     @Override
@@ -172,6 +208,57 @@ public class MyBatisSessionInboxPersistence implements SessionInboxPort {
         SessionInboxPO row = sessionInboxDao.selectFirstDeliverableUser(
                 StringUtils.trim(sessionId), System.currentTimeMillis());
         return row == null ? null : SessionInboxPayloads.userText(row.getPayloadJson());
+    }
+
+    @Override
+    public List<SessionInboxItem> listOutstandingUserMessages(String sessionId, int limit) {
+        if (StringUtils.isBlank(sessionId)) {
+            return List.of();
+        }
+        int actualLimit = limit <= 0 ? QUEUE_READ_LIMIT : Math.min(limit, QUEUE_READ_LIMIT);
+        List<SessionInboxPO> rows = sessionInboxDao.selectOutstandingUserMessages(
+                StringUtils.trim(sessionId), actualLimit);
+        if (rows == null || rows.isEmpty()) {
+            return List.of();
+        }
+        return rows.stream().map(MyBatisSessionInboxPersistence::toDomain).toList();
+    }
+
+    @Override
+    public SessionInboxItem findItem(String sessionId, long itemId) {
+        if (StringUtils.isBlank(sessionId) || itemId <= 0) {
+            return null;
+        }
+        return toDomain(sessionInboxDao.selectByIdAndSession(
+                StringUtils.trim(sessionId), itemId));
+    }
+
+    @Override
+    public boolean cancelPending(String sessionId, long itemId) {
+        if (StringUtils.isBlank(sessionId) || itemId <= 0) {
+            return false;
+        }
+        boolean cancelled = sessionInboxDao.cancelPending(
+                StringUtils.trim(sessionId), itemId) > 0;
+        if (cancelled) {
+            publishChanged(sessionId);
+        }
+        return cancelled;
+    }
+
+    @Override
+    public int countCancelledUserMessages(String sessionId) {
+        if (StringUtils.isBlank(sessionId)) {
+            return 0;
+        }
+        return sessionInboxDao.countCancelledUserMessages(StringUtils.trim(sessionId));
+    }
+
+    private void publishChanged(String sessionId) {
+        if (eventPublisher == null || StringUtils.isBlank(sessionId)) {
+            return;
+        }
+        eventPublisher.publishEvent(new SessionInboxChangedEvent(sessionId.trim()));
     }
 
     private static SessionInboxPO toPo(SessionInboxItem item) {

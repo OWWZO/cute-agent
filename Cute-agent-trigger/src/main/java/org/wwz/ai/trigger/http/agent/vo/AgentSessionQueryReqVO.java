@@ -21,6 +21,9 @@ public class AgentSessionQueryReqVO {
     /** 新客户端必填，用于重复提交幂等和同会话并发转指导。 */
     private String requestId;
 
+    /** 客户端幂等命令ID；与 requestId 分离，ACK 丢失后用于对账。 */
+    private String commandId;
+
     /** 本轮模型 modelId；空=沿用会话已存模型。 */
     private String model;
 

@@ -18,11 +18,13 @@ import type {
 import {
   type ConversationRow,
   type ConversationRowStatus,
+  type ConversationSessionState,
   type ConversationSnapshot,
   compareConversationRows,
   isTerminalRowStatus,
   normalizeConversationRow,
 } from "../protocol/rows";
+import { publishConversationProgress } from "./conversationProjectionSync";
 
 export const MAX_INACTIVE_SESSION_PROJECTIONS = 8;
 
@@ -46,17 +48,21 @@ export type SessionProjectionState = {
   seq: number;
   watermark: number;
   status: ConversationRowStatus;
+  state: ConversationSessionState | null;
   rowsById: Record<string, ConversationRow>;
+  /**
+   * 轮次版本号：只有该轮的行真正变化时才递增。
+   * 前端渲染层用它判断能否复用上一帧的 TurnRenderUnit 对象。
+   */
+  turnRevisions: Record<string, number>;
   hasOlder: boolean;
   oldestCursor: string | null;
   latestRequestId: string | null;
   connection: ConversationConnection;
   error: string | null;
-  /** 递增表示调用方要求“断开重连、重新取快照”。 */
-  resyncNonce: number;
   /** 最近一次读取/更新时间，用于淘汰非活跃会话。 */
   lastAccessAt: number;
-  /** 当前订阅该会话的 hook 数量；大于 0 时永不被淘汰。 */
+  /** 是否存在连接租约；大于 0 时永不被淘汰（由 sessionConnection 维护）。 */
   activeConsumers: number;
 };
 
@@ -71,6 +77,14 @@ type ConversationProjectionStore = {
     frame: ConversationFrame,
     delta: ConversationDelta
   ) => boolean;
+  /**
+   * 合并应用一批连续增量，只触发一次 store 提交。
+   * 中途失败时保留已应用的前缀并返回 false，由连接层重取快照收敛。
+   */
+  applyDeltas: (
+    sessionId: string,
+    items: Array<{ frame: ConversationFrame; delta: ConversationDelta }>
+  ) => boolean;
   /** 把更早一页的行按 rowId 合并；不改变实时游标/纪元。 */
   prependOlderRows: (
     sessionId: string,
@@ -83,7 +97,6 @@ type ConversationProjectionStore = {
   ) => void;
   /** 标记/解除一个活跃订阅；同一会话可被主会话、左侧树、右侧面板同时订阅。 */
   setSessionActive: (sessionId: string, active: boolean) => void;
-  requestResync: (sessionId: string) => void;
   reset: (sessionId: string) => void;
 };
 
@@ -96,16 +109,156 @@ export function createEmptySessionProjection(
     seq: 0,
     watermark: 0,
     status: "COMPLETED",
+    state: null,
     rowsById: {},
+    turnRevisions: {},
     hasOlder: false,
     oldestCursor: null,
     latestRequestId: null,
     connection: "idle",
     error: null,
-    resyncNonce: 0,
     lastAccessAt: 0,
     activeConsumers: 0,
   };
+}
+
+let turnRevisionClock = 0;
+
+function nextTurnRevision(): number {
+  turnRevisionClock += 1;
+  return turnRevisionClock;
+}
+
+function turnIdOf(row: ConversationRow): string {
+  return row.turnId || row.runId || "turn:unknown";
+}
+
+/**
+ * 快照重建时复用未变化的行对象。
+ *
+ * 服务端每次更新都会推进 updatedAt；这三个字段相同即可认为是同一行。
+ * 复用对象是前端 memo 和轮次缓存能命中的前提。
+ */
+function reuseUnchangedRow(
+  existing: ConversationRow | undefined,
+  incoming: ConversationRow
+): ConversationRow {
+  if (
+    existing &&
+    existing.updatedAt === incoming.updatedAt &&
+    existing.status === incoming.status &&
+    existing.orderKey === incoming.orderKey
+  ) {
+    return existing;
+  }
+  return incoming;
+}
+
+type DeltaWorkingState = {
+  seq: number;
+  rowsById: Record<string, ConversationRow>;
+  status: ConversationRowStatus;
+  state: ConversationSessionState | null;
+  turnRevisions: Record<string, number>;
+};
+
+/**
+ * 把一条增量落到可变工作副本上。
+ *
+ * 只有真正改动了行才推进该轮 revision；`updateState` 与终态拒绝追加
+ * 只推进 seq，不触发轮次重渲染。
+ */
+function applyOneDelta(
+  working: DeltaWorkingState,
+  frame: ConversationFrame,
+  delta: ConversationDelta
+): boolean {
+  if (frame.seq !== working.seq + 1) {
+    return false;
+  }
+
+  if (delta.op === "upsertRow") {
+    const row = delta.row;
+    if (!row) {
+      return false;
+    }
+    const existing = working.rowsById[row.rowId];
+    const merged = existing ? mergeRow(existing, row) : row;
+    if (merged !== existing) {
+      working.rowsById[row.rowId] = merged;
+      working.turnRevisions[turnIdOf(merged)] = nextTurnRevision();
+    }
+    working.seq = frame.seq;
+    return true;
+  }
+
+  if (delta.op === "appendText") {
+    const existing = delta.rowId ? working.rowsById[delta.rowId] : undefined;
+    if (!existing) {
+      return false;
+    }
+    if (existing.status && isTerminalRowStatus(existing.status)) {
+      // 终态行拒绝追加；序号仍前进，避免把一条无害迟到帧当成断流。
+    } else if (delta.text) {
+      const text = String(existing.payload?.text ?? "") + delta.text;
+      working.rowsById[existing.rowId] = {
+        ...existing,
+        updatedAt: frame.sentAt || existing.updatedAt,
+        payload: { ...existing.payload, text },
+      };
+      working.turnRevisions[turnIdOf(existing)] = nextTurnRevision();
+    }
+    working.seq = frame.seq;
+    return true;
+  }
+
+  if (delta.op === "updateStatus") {
+    const existing = delta.rowId ? working.rowsById[delta.rowId] : undefined;
+    if (!existing) {
+      return false;
+    }
+    const incoming = delta.status;
+    if (
+      incoming &&
+      !(
+        existing.status &&
+        isTerminalRowStatus(existing.status) &&
+        !isTerminalRowStatus(incoming)
+      )
+    ) {
+      working.rowsById[existing.rowId] = {
+        ...existing,
+        status: incoming,
+        updatedAt: frame.sentAt || existing.updatedAt,
+      };
+      working.turnRevisions[turnIdOf(existing)] = nextTurnRevision();
+      if (
+        existing.rowId.startsWith("turn:") &&
+        existing.rowId.endsWith(":header")
+      ) {
+        working.status = incoming;
+      }
+    }
+    working.seq = frame.seq;
+    return true;
+  }
+
+  if (delta.op === "updateState") {
+    // 字段级整体替换；不深合并，避免旧字段在服务端删除后仍残留。
+    working.state = delta.state ?? null;
+    working.seq = frame.seq;
+    return true;
+  }
+
+  if (delta.rowId) {
+    const existing = working.rowsById[delta.rowId];
+    delete working.rowsById[delta.rowId];
+    if (existing) {
+      working.turnRevisions[turnIdOf(existing)] = nextTurnRevision();
+    }
+  }
+  working.seq = frame.seq;
+  return true;
 }
 
 function hasPayloadContent(payload: Record<string, unknown>): boolean {
@@ -168,6 +321,7 @@ export const useConversationProjectionStore =
       if (!sessionId) {
         return;
       }
+      const before = get().sessions[sessionId];
       set((state) => {
         const current = state.sessions[sessionId];
         // 同一纪元里迟到的短快照不能把已经收到的更长正文截短。
@@ -181,11 +335,17 @@ export const useConversationProjectionStore =
           return state;
         }
         const rowsById: Record<string, ConversationRow> = {};
+        const turnRevisions = { ...(current?.turnRevisions ?? {}) };
         let minOrderKey = Number.POSITIVE_INFINITY;
         for (const raw of snapshot.rows) {
-          const row = normalizeConversationRow(raw);
-          if (row) {
+          const incoming = normalizeConversationRow(raw);
+          if (incoming) {
+            const existing = current?.rowsById[incoming.rowId];
+            const row = reuseUnchangedRow(existing, incoming);
             rowsById[row.rowId] = row;
+            if (row !== existing) {
+              turnRevisions[turnIdOf(row)] = nextTurnRevision();
+            }
             minOrderKey = Math.min(minOrderKey, row.orderKey);
           }
         }
@@ -217,7 +377,9 @@ export const useConversationProjectionStore =
               seq: snapshot.seq,
               watermark: snapshot.watermark,
               status: snapshot.status,
+              state: snapshot.state ?? null,
               rowsById,
+              turnRevisions,
               hasOlder: snapshot.hasOlder,
               oldestCursor,
               latestRequestId: snapshot.latestRequestId ?? null,
@@ -227,6 +389,11 @@ export const useConversationProjectionStore =
           }),
         };
       });
+      const applied = get().sessions[sessionId];
+      // set 里被拒绝（同纪元更短快照）时返回原对象，不广播旧水位。
+      if (applied && applied !== before) {
+        publishConversationProgress(sessionId, applied.logEpoch, applied.seq);
+      }
     },
 
     applyDelta: (sessionId, frame, delta) => {
@@ -241,62 +408,15 @@ export const useConversationProjectionStore =
       ) {
         return false;
       }
-      if (frame.seq !== current.seq + 1) {
+      const working: DeltaWorkingState = {
+        seq: current.seq,
+        rowsById: { ...current.rowsById },
+        status: current.status,
+        state: current.state,
+        turnRevisions: { ...current.turnRevisions },
+      };
+      if (!applyOneDelta(working, frame, delta)) {
         return false;
-      }
-
-      const rowsById = { ...current.rowsById };
-      let status = current.status;
-
-      if (delta.op === "upsertRow") {
-        const row = delta.row;
-        if (!row) {
-          return false;
-        }
-        const existing = rowsById[row.rowId];
-        rowsById[row.rowId] = existing ? mergeRow(existing, row) : row;
-      } else if (delta.op === "appendText") {
-        const existing = delta.rowId ? rowsById[delta.rowId] : undefined;
-        if (!existing) {
-          return false;
-        }
-        if (existing.status && isTerminalRowStatus(existing.status)) {
-          // 终态行拒绝追加；序号仍前进，避免把一条无害迟到帧当成断流。
-        } else if (delta.text) {
-          const text = String(existing.payload?.text ?? "") + delta.text;
-          rowsById[existing.rowId] = {
-            ...existing,
-            updatedAt: frame.sentAt || existing.updatedAt,
-            payload: { ...existing.payload, text },
-          };
-        }
-      } else if (delta.op === "updateStatus") {
-        const existing = delta.rowId ? rowsById[delta.rowId] : undefined;
-        if (!existing) {
-          return false;
-        }
-        const incoming = delta.status;
-        if (
-          incoming &&
-          !(
-            existing.status &&
-            isTerminalRowStatus(existing.status) &&
-            !isTerminalRowStatus(incoming)
-          )
-        ) {
-          rowsById[existing.rowId] = {
-            ...existing,
-            status: incoming,
-            updatedAt: frame.sentAt || existing.updatedAt,
-          };
-          if (existing.rowId.startsWith("turn:") && existing.rowId.endsWith(":header")) {
-            status = incoming;
-          }
-        }
-      } else {
-        if (delta.rowId) {
-          delete rowsById[delta.rowId];
-        }
       }
 
       set((state) => ({
@@ -304,15 +424,76 @@ export const useConversationProjectionStore =
           ...state.sessions,
           [sessionId]: {
             ...current,
-            seq: frame.seq,
-            watermark: Math.max(current.watermark, frame.seq),
-            rowsById,
-            status,
+            seq: working.seq,
+            watermark: Math.max(current.watermark, working.seq),
+            rowsById: working.rowsById,
+            status: working.status,
+            state: working.state,
+            turnRevisions: working.turnRevisions,
             lastAccessAt: nextAccessAt(),
           },
         }),
       }));
+      publishConversationProgress(
+        sessionId,
+        frame.logEpoch || current.logEpoch,
+        frame.seq
+      );
       return true;
+    },
+
+    applyDeltas: (sessionId, items) => {
+      const current = get().sessions[sessionId];
+      if (!current || items.length === 0) {
+        return false;
+      }
+      const working: DeltaWorkingState = {
+        seq: current.seq,
+        rowsById: { ...current.rowsById },
+        status: current.status,
+        state: current.state,
+        turnRevisions: { ...current.turnRevisions },
+      };
+      let applied = 0;
+      for (const item of items) {
+        if (
+          current.logEpoch &&
+          item.frame.logEpoch &&
+          current.logEpoch !== item.frame.logEpoch
+        ) {
+          break;
+        }
+        if (!applyOneDelta(working, item.frame, item.delta)) {
+          break;
+        }
+        applied += 1;
+      }
+      if (applied === 0) {
+        return false;
+      }
+
+      set((state) => ({
+        sessions: evictInactiveSessions({
+          ...state.sessions,
+          [sessionId]: {
+            ...current,
+            seq: working.seq,
+            watermark: Math.max(current.watermark, working.seq),
+            rowsById: working.rowsById,
+            status: working.status,
+            state: working.state,
+            turnRevisions: working.turnRevisions,
+            lastAccessAt: nextAccessAt(),
+          },
+        }),
+      }));
+      const lastApplied = items[applied - 1];
+      publishConversationProgress(
+        sessionId,
+        lastApplied.frame.logEpoch || current.logEpoch,
+        working.seq
+      );
+      return applied === items.length;
     },
 
     prependOlderRows: (sessionId, snapshot) => {
@@ -328,11 +509,13 @@ export const useConversationProjectionStore =
           return state;
         }
         const rowsById = { ...current.rowsById };
+        const turnRevisions = { ...current.turnRevisions };
         for (const raw of snapshot.rows) {
           const row = normalizeConversationRow(raw);
           // 同 rowId 以现有行为准：实时状态永远比历史页新。
           if (row && !rowsById[row.rowId]) {
             rowsById[row.rowId] = row;
+            turnRevisions[turnIdOf(row)] = nextTurnRevision();
           }
         }
         return {
@@ -341,6 +524,7 @@ export const useConversationProjectionStore =
             [sessionId]: {
               ...current,
               rowsById,
+              turnRevisions,
               hasOlder: snapshot.hasOlder,
               oldestCursor: snapshot.hasOlder
                 ? snapshot.oldestCursor ?? current.oldestCursor
@@ -402,25 +586,6 @@ export const useConversationProjectionStore =
       });
     },
 
-    requestResync: (sessionId) => {
-      if (!sessionId) {
-        return;
-      }
-      set((state) => {
-        const current =
-          state.sessions[sessionId] ?? createEmptySessionProjection(sessionId);
-        return {
-          sessions: {
-            ...state.sessions,
-            [sessionId]: {
-              ...current,
-              resyncNonce: current.resyncNonce + 1,
-            },
-          },
-        };
-      });
-    },
-
     reset: (sessionId) => {
       set((state) => {
         if (!state.sessions[sessionId]) {
@@ -442,8 +607,4 @@ export function selectSessionProjection(
 export function selectSessionRows(sessionId: string): ConversationRow[] {
   const state = useConversationProjectionStore.getState().sessions[sessionId];
   return state ? sortedRows(state.rowsById) : [];
-}
-
-export function resyncConversationProjection(sessionId: string): void {
-  useConversationProjectionStore.getState().requestResync(sessionId);
 }

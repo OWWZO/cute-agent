@@ -23,6 +23,12 @@ public class DialogueRunStartRecord {
 
     private String requestId;
 
+    /** 用户可见轮次ID；为空时由 createRun 回退为 requestId。 */
+    private String turnId;
+
+    /** 客户端幂等命令ID；为空表示旧客户端，不做命令级幂等。 */
+    private String clientCommandId;
+
     private String sessionId;
 
     private String userId;

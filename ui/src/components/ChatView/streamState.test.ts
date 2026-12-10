@@ -4,7 +4,6 @@ import {
   applyWaitingUserInputState,
   hasPendingAskUserQuestion,
   canOpenTaskWorkspacePanel,
-  hasRunningBackgroundTask,
   isChatItemFollowable,
   isChatItemRunning,
   isChatItemTerminal,
@@ -17,9 +16,6 @@ import {
   isWorkspaceAttentionTask,
   getLatestRenderableTask,
   resolveActionPanelVisibility,
-  markAskUserQuestionsAnswered,
-  markDesktopControlCompleted,
-  markPlanApprovalsDecided,
   resolveRunPhaseHint,
   resolveRunPresence,
   isWorkspaceRenderableTask,
@@ -85,14 +81,12 @@ describe("streamState presence & attention", () => {
       isChatItemFollowable({
         loading: true,
         metrics: { status: "RUNNING" },
-        multiAgent: {
-          tasks: [[
-            {
-              messageType: "ask_user_question",
-              resultMap: { status: "pending" },
-            },
-          ]],
-        },
+        tasks: [[
+          {
+            messageType: "ask_user_question",
+            resultMap: { status: "pending" },
+          },
+        ]],
       } as CHAT.ChatItem)
     ).toBe(false);
   });
@@ -138,30 +132,6 @@ describe("streamState presence & attention", () => {
       } as CHAT.ChatItem)
     ).toBe(false);
   });
-
-  it("后台卡仍在跑不能让已结束主 run 继续占用会话", () => {
-    const chat = {
-      loading: false,
-      metrics: { status: "SUCCESS" },
-      multiAgent: {
-        tasks: [[
-          {
-            messageType: "tool_result",
-            resultMap: {
-              run_in_background: true,
-              status: "running",
-              toolResult: '{"status":"running"}',
-            },
-          },
-        ]],
-      },
-    } as unknown as CHAT.ChatItem;
-
-    expect(hasRunningBackgroundTask(chat)).toBe(true);
-    expect(isChatItemRunning(chat)).toBe(false);
-    expect(isChatItemFollowable(chat)).toBe(false);
-  });
-
 
   it("plan 单独存在时不自动打开右侧工作区", () => {
     expect(resolveActionPanelVisibility({ taskList: [] })).toBe(false);
@@ -326,7 +296,7 @@ describe("streamState presence & attention", () => {
     expect(resolveActionPanelVisibility({ taskList: [task] })).toBe(true);
   });
 
-  it("HITL 卡片合并两个任务来源并递归检查 children", () => {
+  it("HITL 卡片从 canonical 任务树递归检查 children", () => {
     const pendingApproval = {
       messageType: "plan_approval",
       resultMap: { status: "pending" },
@@ -334,21 +304,17 @@ describe("streamState presence & attention", () => {
 
     expect(
       hasPendingAskUserQuestion({
-        multiAgent: { tasks: [] },
         tasks: [[pendingApproval]],
       } as unknown as CHAT.ChatItem)
     ).toBe(true);
     expect(
       hasPendingAskUserQuestion({
-        multiAgent: {
-          tasks: [[
-            {
-              messageType: "tool_call",
-              children: [pendingApproval],
-            } as unknown as CHAT.Task,
-          ]],
-        },
-        tasks: [],
+        tasks: [[
+          {
+            messageType: "tool_call",
+            children: [pendingApproval],
+          } as unknown as CHAT.Task,
+        ]],
       } as unknown as CHAT.ChatItem)
     ).toBe(true);
   });
@@ -633,7 +599,7 @@ describe("streamState presence & attention", () => {
       taskList: [workingTask],
       chat: {
         loading: true,
-        multiAgent: { tasks: [[workingTask]] },
+        tasks: [[workingTask]],
         metrics: { status: "RUNNING" },
       } as unknown as CHAT.ChatItem,
     });
@@ -757,19 +723,17 @@ describe("HITL yield parking", () => {
     const chat = {
       loading: true,
       metrics: { status: "RUNNING" },
-      multiAgent: {
-        tasks: [
-          [
-            {
+      tasks: [
+        [
+          {
+            messageType: "plan_approval",
+            resultMap: {
               messageType: "plan_approval",
-              resultMap: {
-                messageType: "plan_approval",
-                resultMap: { status: "pending", approvalId: "pa_1" },
-              },
+              resultMap: { status: "pending", approvalId: "pa_1" },
             },
-          ],
+          },
         ],
-      },
+      ],
     } as unknown as CHAT.ChatItem;
 
     expect(hasPendingAskUserQuestion(chat)).toBe(true);
@@ -1040,145 +1004,6 @@ describe("resolveRunPhaseHint", () => {
     expect(resolveRunPhaseHint("failed")).toBe("本轮未能完成");
     expect(resolveRunPhaseHint("stopped")).toBe("已停止");
     expect(resolveRunPhaseHint("idle")).toBe("");
-  });
-});
-
-describe("HITL 卡片本地标记", () => {
-  const card = (
-    messageType: string,
-    idField: string,
-    id: string,
-    extra: Record<string, unknown> = {}
-  ) =>
-    ({
-      messageType,
-      messageId: id,
-      resultMap: {
-        [idField]: id,
-        status: "pending",
-        ...extra,
-      },
-    }) as unknown as CHAT.Task;
-
-  const chatWith = (...tools: CHAT.Task[]) =>
-    ({
-      multiAgent: { tasks: [tools] },
-    }) as unknown as CHAT.ChatItem;
-
-  it("markAskUserQuestionsAnswered 标 answered 并带上答案", () => {
-    const chat = chatWith(card("ask_user_question", "questionId", "q1"));
-    const next = markAskUserQuestionsAnswered(chat, "q1", { a: "yes" });
-    const tool = next.multiAgent?.tasks?.[0]?.[0] as CHAT.Task;
-    expect(tool.finish).toBe(true);
-    expect(tool.isFinal).toBe(true);
-    expect(tool.resultMap?.status).toBe("answered");
-    expect(tool.resultMap?.answers).toEqual({ a: "yes" });
-    // 内层 resultMap 同步一份，渲染层两处都读
-    expect((tool.resultMap?.resultMap as { status?: string })?.status).toBe(
-      "answered"
-    );
-  });
-
-  it("markAskUserQuestionsAnswered 只改目标 id 的卡片", () => {
-    const chat = chatWith(
-      card("ask_user_question", "questionId", "q1"),
-      card("ask_user_question", "questionId", "q2")
-    );
-    const next = markAskUserQuestionsAnswered(chat, "q1");
-    const [first, second] = next.multiAgent?.tasks?.[0] as CHAT.Task[];
-    expect(first.resultMap?.status).toBe("answered");
-    expect(second.resultMap?.status).toBe("pending");
-  });
-
-  it("markPlanApprovalsDecided 标 decided 并记录 approved", () => {
-    const chat = chatWith(card("plan_approval", "approvalId", "a1"));
-    const next = markPlanApprovalsDecided(chat, "a1", undefined, true);
-    const tool = next.multiAgent?.tasks?.[0]?.[0] as CHAT.Task;
-    expect(tool.resultMap?.status).toBe("decided");
-    expect((tool.resultMap as { approved?: boolean })?.approved).toBe(true);
-  });
-
-  it("markPlanApprovalsDecided 不传 approved 时不写该字段", () => {
-    const chat = chatWith(card("plan_approval", "approvalId", "a1"));
-    const next = markPlanApprovalsDecided(chat, "a1");
-    const tool = next.multiAgent?.tasks?.[0]?.[0] as CHAT.Task;
-    expect(tool.resultMap?.status).toBe("decided");
-    expect("approved" in (tool.resultMap || {})).toBe(false);
-  });
-
-  it("markDesktopControlCompleted 标 completed", () => {
-    const chat = chatWith(card("desktop_control", "controlId", "d1"));
-    const next = markDesktopControlCompleted(chat, "d1");
-    const tool = next.multiAgent?.tasks?.[0]?.[0] as CHAT.Task;
-    expect(tool.resultMap?.status).toBe("completed");
-    expect(tool.finish).toBe(true);
-  });
-
-  it("三个函数都不碰其它类型的卡片", () => {
-    const chat = chatWith(card("tool_call", "toolCallId", "t1"));
-    expect(
-      (markAskUserQuestionsAnswered(chat, "q1").multiAgent?.tasks?.[0]?.[0] as CHAT.Task)
-        .resultMap?.status
-    ).toBe("pending");
-    expect(
-      (markPlanApprovalsDecided(chat, "a1").multiAgent?.tasks?.[0]?.[0] as CHAT.Task)
-        .resultMap?.status
-    ).toBe("pending");
-    expect(
-      (markDesktopControlCompleted(chat, "d1").multiAgent?.tasks?.[0]?.[0] as CHAT.Task)
-        .resultMap?.status
-    ).toBe("pending");
-  });
-
-  it("原 chat 不被修改（返回新对象）", () => {
-    const chat = chatWith(card("ask_user_question", "questionId", "q1"));
-    const before = (chat.multiAgent?.tasks?.[0]?.[0] as CHAT.Task).resultMap?.status;
-    markAskUserQuestionsAnswered(chat, "q1");
-    expect((chat.multiAgent?.tasks?.[0]?.[0] as CHAT.Task).resultMap?.status).toBe(before);
-  });
-});
-
-describe("HITL 卡片 ID 守卫：取不到 ID 时一律跳过", () => {
-  // 三份原代码的守卫措辞不同（plan_approval 少了  那一项），
-  // 但走到 currentId 为 "" 时结果相同："" !== id 成立，都跳过。
-  const card = (messageType: string, idField: string, withId: boolean) =>
-    ({
-      messageType,
-      // 故意不留 messageId：两处都取不到 ID 时 currentId 为 ""
-      resultMap: withId ? { [idField]: "hit" } : {},
-    }) as unknown as CHAT.Task;
-
-  const chatWith = (...cards: CHAT.Task[]) =>
-    ({ multiAgent: { tasks: [cards] } }) as unknown as CHAT.ChatItem;
-
-  const statusOf = (chat: CHAT.ChatItem) =>
-    (chat.multiAgent?.tasks?.[0]?.[0] as CHAT.Task).resultMap?.status;
-
-  it.each([
-    ["plan_approval", "approvalId", markPlanApprovalsDecided],
-    ["ask_user_question", "questionId", markAskUserQuestionsAnswered],
-    ["desktop_control", "controlId", markDesktopControlCompleted],
-  ] as const)("%s：卡片取不到 ID 时跳过", (messageType, idField, mark) => {
-    const chat = chatWith(card(messageType, idField, false));
-    expect(statusOf(mark(chat, "some-id"))).toBeUndefined();
-  });
-
-  it.each([
-    ["plan_approval", "approvalId", markPlanApprovalsDecided],
-    ["ask_user_question", "questionId", markAskUserQuestionsAnswered],
-    ["desktop_control", "controlId", markDesktopControlCompleted],
-  ] as const)("%s：ID 不匹配时跳过", (messageType, idField, mark) => {
-    const chat = chatWith(card(messageType, idField, true));
-    expect(statusOf(mark(chat, "other"))).toBeUndefined();
-  });
-
-  it.each([
-    ["plan_approval", "approvalId", markPlanApprovalsDecided],
-    ["ask_user_question", "questionId", markAskUserQuestionsAnswered],
-    ["desktop_control", "controlId", markDesktopControlCompleted],
-  ] as const)("%s：ID 匹配时标记", (messageType, idField, mark) => {
-    const chat = chatWith(card(messageType, idField, true));
-    expect(statusOf(mark(chat, "hit"))).toBeDefined();
   });
 });
 

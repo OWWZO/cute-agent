@@ -23,6 +23,9 @@ public class DialogueRunView {
 
     private String requestId;
 
+    /** 用户可见轮次ID；旧数据可能为空。 */
+    private String turnId;
+
     private String sessionId;
 
     private String userId;

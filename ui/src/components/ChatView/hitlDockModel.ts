@@ -102,10 +102,6 @@ function flattenCandidateTasks(
     out.push(task);
   };
 
-  for (const group of chat?.multiAgent?.tasks || []) {
-    for (const task of group || []) push(task as CHAT.Task);
-  }
-
   for (const group of chat?.tasks || []) {
     for (const container of group || []) {
       const children = (container as CHAT.Task).children;
@@ -172,7 +168,7 @@ export function findLatestPendingPlanApproval(
     }
   }
 
-  // 兼容旧路径：taskList / chat.tasks 投影
+  // 兜底：taskList / canonical 行适配后的 chat.tasks
   if (!fallback) {
     const latest = findLatestPlanApproval(chat || undefined, taskList);
     if (latest) {

@@ -24,6 +24,8 @@ public class ConversationRunReplayRespVO {
 
     private String requestId;
 
+    private String turnId;
+
     private String sessionId;
 
     private String entryAgent;

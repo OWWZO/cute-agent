@@ -90,6 +90,10 @@ public class BaseAgentStreamEventHandler {
         // finish 是可空 Boolean：只拆箱一次，无 finish 的帧按"未结束"处理。
         boolean finished = Boolean.TRUE.equals(agentResponse.getFinish());
         streamResult.setStatus(finished ? SUCCESS : RUNNING);
+        String runStatus = resolveRunStatus(agentResponse.getResultMap());
+        if (StringUtils.isNotBlank(runStatus)) {
+            streamResult.setStatus(runStatus);
+        }
         streamResult.setComplete(finished);
         if ("result".equals(agentResponse.getMessageType())) {
             streamResult.setContentDelta(agentResponse.getResult());
@@ -124,6 +128,14 @@ public class BaseAgentStreamEventHandler {
         }
         streamResult.setEventData(resultMap);
         return streamResult;
+    }
+
+    private String resolveRunStatus(Map<String, Object> resultMap) {
+        if (resultMap == null) {
+            return null;
+        }
+        Object value = resultMap.get("runStatus");
+        return value == null ? null : String.valueOf(value);
     }
 
     private ProjectedReplayEvent buildProjectedEvent(AgentStreamAccumulator eventResult, AgentStreamEvent agentResponse) {

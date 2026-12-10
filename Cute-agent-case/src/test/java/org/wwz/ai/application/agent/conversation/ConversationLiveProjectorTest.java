@@ -93,6 +93,31 @@ public class ConversationLiveProjectorTest {
 
         Assert.assertEquals(ConversationRowStatus.COMPLETED,
                 fixture.projection.row("llm:1").getStatus());
+        ConversationRow header = fixture.projection.row("turn:req-1:header");
+        Assert.assertEquals(ConversationRowStatus.COMPLETED, header.getStatus());
+        Assert.assertEquals("COMPLETED", header.getPayload().get("state"));
+        Assert.assertEquals(ConversationRunOutcomes.SUCCESS,
+                header.getPayload().get("runOutcome"));
+        List<?> segments = (List<?>) header.getPayload().get("workSegments");
+        Assert.assertEquals(1, segments.size());
+        Assert.assertEquals("COMPLETED",
+                ((Map<?, ?>) segments.get(0)).get("state"));
+    }
+
+    @Test
+    public void hitlYieldStaysWaitingInputInsteadOfIncomplete() {
+        Fixture fixture = new Fixture();
+        fixture.projector.onFrame(
+                frame("req-1", 1, "agent_stream", "先问一下", false, "running", "问我"));
+
+        fixture.projector.onFrame(
+                frame("req-1", 2, "ask_user_question", "", true, "waiting_input", "问我"));
+
+        ConversationRow header = fixture.projection.row("turn:req-1:header");
+        Assert.assertEquals(ConversationRowStatus.WAITING_INPUT, header.getStatus());
+        Assert.assertEquals("WAITING_INPUT", header.getPayload().get("state"));
+        Assert.assertEquals(ConversationRunOutcomes.WAITING_INPUT,
+                header.getPayload().get("runOutcome"));
     }
 
     @Test
@@ -134,6 +159,51 @@ public class ConversationLiveProjectorTest {
         Assert.assertEquals(1, inputs);
         Assert.assertTrue(fixture.projection.rows().stream()
                 .allMatch(row -> "req-1".equals(row.getTurnId())));
+    }
+
+    @Test
+    public void continuationRunReopensSettledTurnHeader() {
+        Fixture fixture = new Fixture();
+        fixture.projector.onFrame(
+                frame("req-1", 1, "agent_stream", "a", false, "running", "写个文件"));
+        fixture.projector.onFrame(
+                frame("req-1", 2, "result", "done", true, "success", "写个文件"));
+        Assert.assertEquals(ConversationRowStatus.COMPLETED,
+                fixture.projection.row("turn:req-1:header").getStatus());
+
+        fixture.projector.onFrame(
+                frame("resume_1", 3, "agent_stream", "b", false, "running", ""));
+
+        ConversationRow reopened = fixture.projection.row("turn:req-1:header");
+        Assert.assertEquals(ConversationRowStatus.RUNNING, reopened.getStatus());
+        Assert.assertEquals("RUNNING", reopened.getPayload().get("state"));
+        Assert.assertEquals(2,
+                ((List<?>) reopened.getPayload().get("workSegments")).size());
+
+        fixture.projector.onFrame(
+                frame("resume_1", 4, "result", "done", true, "success", ""));
+
+        ConversationRow settled = fixture.projection.row("turn:req-1:header");
+        Assert.assertEquals(ConversationRowStatus.COMPLETED, settled.getStatus());
+        Assert.assertEquals("COMPLETED", settled.getPayload().get("state"));
+        Assert.assertNotNull(settled.getPayload().get("activeMs"));
+    }
+
+    @Test
+    public void stoppedTerminalFrameKeepsStoppedOutcomeEvenWithMissingAnswerText() {
+        Fixture fixture = new Fixture();
+        fixture.projector.onFrame(
+                frame("req-1", 1, "agent_stream", "执行到一半", false, "running", "写个文件"));
+
+        fixture.projector.onFrame(frame(
+                "req-1", 2, "result",
+                "任务已执行完成，但未能生成面向用户的最终说明。请补充问题后重试，或查看过程中的工具结果。",
+                true, "stopped", "写个文件"));
+
+        ConversationRow header = fixture.projection.row("turn:req-1:header");
+        Assert.assertEquals("CANCELLED", header.getPayload().get("state"));
+        Assert.assertEquals(ConversationRunOutcomes.STOPPED,
+                header.getPayload().get("runOutcome"));
     }
 
     @Test
@@ -240,12 +310,35 @@ public class ConversationLiveProjectorTest {
         List<ConversationDelta> deltas = projector.onFrame(
                 frame("req-1", 3, "agent_stream", "hello", false, "running", ""));
 
-        Assert.assertEquals(1, deltas.size());
-        Assert.assertEquals(ConversationRowKind.ASSISTANT_TEXT, deltas.get(0).getRow().getKind());
+        Assert.assertTrue(deltas.stream().anyMatch(delta ->
+                ConversationDelta.OP_UPSERT_ROW.equals(delta.getOp())
+                        && delta.getRow() != null
+                        && delta.getRow().getKind() == ConversationRowKind.ASSISTANT_TEXT));
+        Assert.assertEquals(ConversationRowStatus.RUNNING, projection.status());
         Assert.assertEquals("写个文件",
                 projection.row("turn:req-1:header").getPayload().get("title"));
         Assert.assertEquals("写个文件",
                 projection.row("turn:req-1").getPayload().get("text"));
+    }
+
+    @Test
+    public void liveWakeFrameAdvancesSessionStatusAndLatestRun() {
+        SessionProjection projection = SessionProjection.rebuild(
+                "session-1", List.of(), false, ConversationRowStatus.CANCELLED, "req-old");
+        ConversationLiveProjector projector =
+                new ConversationLiveProjector("session-1", projection);
+
+        List<ConversationDelta> deltas = projector.onFrame(
+                AgentSessionStreamFrame.builder()
+                        .runId("wake-1")
+                        .packageType("run_wake")
+                        .resultMap(Map.of("triggerSource", "user_inbox"))
+                        .build());
+
+        Assert.assertEquals(ConversationRowStatus.RUNNING, projection.status());
+        Assert.assertEquals("wake-1", projection.snapshot().getLatestRequestId());
+        Assert.assertTrue(deltas.stream()
+                .anyMatch(delta -> ConversationDelta.OP_UPDATE_STATE.equals(delta.getOp())));
     }
 
     @Test

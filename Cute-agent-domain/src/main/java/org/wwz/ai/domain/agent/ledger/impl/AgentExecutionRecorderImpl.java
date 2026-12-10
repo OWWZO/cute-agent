@@ -142,6 +142,8 @@ public class AgentExecutionRecorderImpl implements AgentExecutionRecorder {
         DialogueRun entity = DialogueRun.builder()
                 .runUid(StringUtils.defaultIfBlank(record.getRunUid(), record.getRequestId()))
                 .requestId(record.getRequestId())
+                .turnId(StringUtils.defaultIfBlank(record.getTurnId(), record.getRequestId()))
+                .clientCommandId(StringUtils.trimToNull(record.getClientCommandId()))
                 .sessionId(record.getSessionId())
                 .userId(record.getUserId())
                 .entryAgent(record.getEntryAgent())

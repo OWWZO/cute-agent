@@ -19,6 +19,8 @@ public class GptQueryRequestVO {
     private String query;
     private String sessionId;
     private String requestId;
+    /** 客户端幂等命令ID；重复提交同一命令不得产生第二个 run。 */
+    private String commandId;
     /** 主模式：normal / cluster。 */
     private String collaborationMode;
     /** 普通模式主 Agent key。 */

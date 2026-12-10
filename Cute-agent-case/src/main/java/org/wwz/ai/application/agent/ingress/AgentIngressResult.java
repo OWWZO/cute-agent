@@ -14,7 +14,9 @@ public class AgentIngressResult {
     AgentIngressMode mode;
     String sessionId;
     String requestId;
+    String commandId;
     String clientMessageId;
+    String inboxItemId;
     String activeRequestId;
     boolean accepted;
     boolean queued;

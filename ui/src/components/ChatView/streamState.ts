@@ -119,52 +119,6 @@ export function isTimelineRunLive(chat?: CHAT.ChatItem | null): boolean {
   return status === "RUNNING" || status === "WAITING_INPUT";
 }
 
-export function hasRunningBackgroundTask(chat?: CHAT.ChatItem | null): boolean {
-  return (chat?.multiAgent?.tasks || []).flat().some((task) => {
-    if (!task) {
-      return false;
-    }
-    const map = (task.resultMap || {}) as Record<string, unknown>;
-    const background =
-      map.run_in_background === true || map.runInBackground === true;
-    if (!background) {
-      return false;
-    }
-    const obs = String(
-      task.toolResult?.toolResult || map.toolResult || map.answer || ""
-    );
-    return (
-      String(map.status || "").toLowerCase() === "running" ||
-      /"status"\s*:\s*"running"/i.test(obs)
-    );
-  });
-}
-
-/**
- * 后台子 Agent 父卡的刷新决策。
- * <p>
- * 注意：传输层默认挂起（deferBackgroundSettle=true）时，后台结算 tool_result 经活连接
- * 推送、stream_settle 关流，父卡天然秒级刷新，本函数暂无消费方；仅全解耦模式
- * （flag=false，父流 root result 即关）才需要它驱动冷路径重拉。保留作模式切换时的
- * 现成积木，默认路径不走轮询。
- */
-export function planBackgroundCardRefresh(input: {
-  loading: boolean;
-  chat?: CHAT.ChatItem | null;
-}): "idle" | "poll" {
-  if (input.loading) {
-    return "idle";
-  }
-  const chat = input.chat;
-  if (!chat?.requestId) {
-    return "idle";
-  }
-  if (String(chat.metrics?.status || "").toUpperCase() === "WAITING_INPUT") {
-    return "idle";
-  }
-  return hasRunningBackgroundTask(chat) ? "poll" : "idle";
-}
-
 const WORKSPACE_HIDDEN_MESSAGE_TYPES = new Set([
   "task_summary",
   "result",
@@ -517,35 +471,21 @@ export function shouldForceTimelineFlush(
 }
 
 export function getLatestRenderableTask(chat: CHAT.ChatItem): CHAT.Task | undefined {
-  if (chat.timelineProjected) {
-    const groups = chat.tasks || [];
-    for (let groupIndex = groups.length - 1; groupIndex >= 0; groupIndex -= 1) {
-      const group = groups[groupIndex] || [];
-      for (let taskIndex = group.length - 1; taskIndex >= 0; taskIndex -= 1) {
-        const container = group[taskIndex] as CHAT.Task | undefined;
-        const children = (container?.children || []) as CHAT.Task[];
-        for (let childIndex = children.length - 1; childIndex >= 0; childIndex -= 1) {
-          const child = children[childIndex];
-          if (isWorkspaceAttentionTask(child)) {
-            return child;
-          }
-        }
-        if (container && isWorkspaceAttentionTask(container)) {
-          return container;
-        }
-      }
-    }
-    return undefined;
-  }
-  const groups = chat.multiAgent?.tasks || [];
+  const groups = chat.tasks || [];
   for (let groupIndex = groups.length - 1; groupIndex >= 0; groupIndex -= 1) {
     const group = groups[groupIndex] || [];
     for (let taskIndex = group.length - 1; taskIndex >= 0; taskIndex -= 1) {
-      const task = group[taskIndex] as CHAT.Task | undefined;
-      if (!isWorkspaceAttentionTask(task)) {
-        continue;
+      const container = group[taskIndex] as CHAT.Task | undefined;
+      const children = (container?.children || []) as CHAT.Task[];
+      for (let childIndex = children.length - 1; childIndex >= 0; childIndex -= 1) {
+        const child = children[childIndex];
+        if (isWorkspaceAttentionTask(child)) {
+          return child;
+        }
       }
-      return task;
+      if (container && isWorkspaceAttentionTask(container)) {
+        return container;
+      }
     }
   }
   return undefined;
@@ -644,17 +584,12 @@ function collectTimelineTools(chat?: CHAT.ChatItem): CHAT.Task[] {
   }
   const isUiTask = (task: { messageType?: string }) =>
     task.messageType !== "plan_mode_entered" && !isFileListOnlyTask(task as CHAT.Task);
-  const fromRendered = (chat.tasks || []).flatMap((group) =>
-    (group || [])
-      .flatMap((container) => container.children || [])
-      .filter(isUiTask)
+  return (chat.tasks || []).flatMap((group) =>
+    (group || []).flatMap((container) => {
+      const children = container.children || [];
+      return children.length ? children : [container];
+    }).filter(isUiTask)
   );
-  if (fromRendered.length) {
-    return fromRendered;
-  }
-  return (chat.multiAgent?.tasks || [])
-    .flatMap((group) => group || [])
-    .filter(isUiTask) as CHAT.Task[];
 }
 
 function resolveWorkspaceTitle(task?: CHAT.Task) {
@@ -748,11 +683,8 @@ export function resolveRunPresence(params: {
   }
 
   const tools = collectTimelineTools(chat);
-  const hasThought = Boolean(
-    chat?.thought?.trim() ||
-      chat?.multiAgent?.plan_thought?.trim()
-  );
-  const hasPlan = Boolean(plan || chat?.plan || chat?.multiAgent?.plan);
+  const hasThought = Boolean(chat?.thought?.trim());
+  const hasPlan = Boolean(plan || chat?.plan);
   const hasActiveTool = tools.some((tool) => isTimelineToolActive(tool));
   const hasCrafting = tools.some(
     (tool) =>
@@ -856,10 +788,7 @@ export function hasPendingAskUserQuestion(chat?: CHAT.ChatItem | null): boolean 
   if (runStatus === "WAITING_INPUT") {
     return true;
   }
-  const groups = [
-    ...(chat.multiAgent?.tasks || []),
-    ...(chat.tasks || []),
-  ];
+  const groups = chat.tasks || [];
   const hasPendingCard = (tool?: HitlTaskNode): boolean => {
     if (!tool) {
       return false;
@@ -997,122 +926,6 @@ export function shouldStopForegroundLoading(input: {
     return false;
   }
   return input.activeRequestId === null || input.activeRequestId === input.requestId;
-}
-
-/**
- * 把指定 HITL 卡片在本地标成终态，让 UI 立刻退出等待态。
- *
- * 后端确认由 resume / 后续帧负责，这里只做即时反馈。三个 mark 函数
- * （ask_user_question / plan_approval / desktop_control）原本是三份
- * 逐字相同的代码，只有 messageType、ID 字段名、终态 status 和额外
- * 字段不同，统一走这里。
- *
- * 卡片 ID 可能出现在内层 resultMap、外层 resultMap 或 tool 顶层，
- * 所以按 idField 从内往外取。
- */
-function markHITLCardsSettled(
-  chat: CHAT.ChatItem,
-  options: {
-    messageType: string;
-    /** 卡片 ID 在 resultMap / 嵌套 resultMap 里的字段名 */
-    idField: string;
-    /** 传入时只标记该 ID 的卡片，否则标记全部同类卡片 */
-    id?: string;
-    /** 终态 status：answered / decided / completed */
-    status: string;
-    /** 额外写进 resultMap 与嵌套 resultMap 的字段（answers / approved） */
-    extra?: Record<string, unknown>;
-  }
-): CHAT.ChatItem {
-  const tasks = (chat.multiAgent?.tasks || []).map((group) =>
-    (group || []).map((tool) => {
-      if (tool?.messageType !== options.messageType) {
-        return tool;
-      }
-      const prevMap = (tool.resultMap || {}) as Record<string, unknown>;
-      const nestedMap = (prevMap.resultMap as Record<string, unknown> | undefined) || {};
-      const currentId = String(
-        nestedMap[options.idField] ||
-          prevMap[options.idField] ||
-          tool.messageId ||
-          ""
-      );
-      // 三个函数的守卫语义一致：卡片自身取不到 ID 时 currentId 为 ""，
-      // `"" !== id` 成立，一律跳过。plan_approval 原代码少了
-      // `currentId &&` 那一项，但走到这里结果相同，故不做分支。
-      if (options.id && currentId !== options.id) {
-        return tool;
-      }
-      const nested = {
-        ...nestedMap,
-        status: options.status,
-        ...(options.extra || {}),
-      };
-      return {
-        ...tool,
-        finish: true,
-        isFinal: true,
-        resultMap: {
-          ...prevMap,
-          status: options.status,
-          isFinal: true,
-          ...(options.extra || {}),
-          resultMap: nested,
-        },
-      } as CHAT.Task;
-    })
-  );
-  return {
-    ...chat,
-    multiAgent: {
-      ...(chat.multiAgent || { tasks: [] }),
-      tasks: tasks as unknown as MESSAGE.Task[][],
-    },
-  };
-}
-
-export function markDesktopControlCompleted(
-  chat: CHAT.ChatItem,
-  controlId?: string
-): CHAT.ChatItem {
-  return markHITLCardsSettled(chat, {
-    messageType: "desktop_control",
-    idField: "controlId",
-    id: controlId,
-    status: "completed",
-  });
-}
-
-/** 用户已提交答案后，把本地卡片标成 answered，避免 UI 仍停在等待态 */
-export function markAskUserQuestionsAnswered(
-  chat: CHAT.ChatItem,
-  questionId?: string,
-  answers?: Record<string, string>
-): CHAT.ChatItem {
-  return markHITLCardsSettled(chat, {
-    messageType: "ask_user_question",
-    idField: "questionId",
-    id: questionId,
-    status: "answered",
-    ...(answers ? { extra: { answers } } : {}),
-  });
-}
-
-/** 用户已提交计划审批后，把本地卡片标成 decided */
-export function markPlanApprovalsDecided(
-  chat: CHAT.ChatItem,
-  approvalId?: string,
-  // 与 ask_user / desktop_control 共用 markDecided 四参签名；计划审批没有 answers 输入。
-  _answers?: Record<string, string>,
-  approved?: boolean
-): CHAT.ChatItem {
-  return markHITLCardsSettled(chat, {
-    messageType: "plan_approval",
-    idField: "approvalId",
-    id: approvalId,
-    status: "decided",
-    ...(typeof approved === "boolean" ? { extra: { approved } } : {}),
-  });
 }
 
 /** 进入等待用户输入终态：不 loading、无停止、tip=需要你的帮助 */

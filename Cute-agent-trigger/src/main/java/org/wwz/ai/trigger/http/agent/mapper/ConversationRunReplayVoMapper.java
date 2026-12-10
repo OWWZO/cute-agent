@@ -30,6 +30,7 @@ public final class ConversationRunReplayVoMapper {
         return ConversationRunReplayRespVO.builder()
                 .runUid(run.getRunUid())
                 .requestId(run.getRequestId())
+                .turnId(run.getTurnId())
                 .sessionId(run.getSessionId())
                 .entryAgent(run.getEntryAgent())
                 .status(toStatusLabel(run.getStatus()))

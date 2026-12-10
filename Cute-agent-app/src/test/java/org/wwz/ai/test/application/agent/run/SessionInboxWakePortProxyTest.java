@@ -18,8 +18,10 @@ public class SessionInboxWakePortProxyTest {
         BackgroundTaskWakePort port = new CuteRuntimeAutoConfiguration().backgroundTaskWakePort(provider);
         port.onRunSettled("sess-proxy", "req-proxy");
         port.onInboxChanged("sess-proxy");
+        port.resumeHeld("sess-proxy");
 
         Mockito.verify(adapter).onRunSettled("sess-proxy", "req-proxy");
         Mockito.verify(adapter).onInboxChanged("sess-proxy");
+        Mockito.verify(adapter).resumeHeld("sess-proxy");
     }
 }

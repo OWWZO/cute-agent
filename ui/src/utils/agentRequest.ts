@@ -21,6 +21,8 @@ export type AgentSessionFile = {
 type BuildAgentStreamRequestInput = {
   sessionId: string
   requestId: string
+  /** 客户端幂等命令 ID；ACK 丢失后用它和 requestId 对账。 */
+  commandId?: string
   message: string
   collaborationMode: "normal" | "cluster"
   agentKey?: string | null
@@ -68,6 +70,7 @@ export const mapSessionFiles = (files?: CHAT.TFile[]): AgentSessionFile[] => {
 export const buildAgentStreamRequest = ({
   sessionId,
   requestId,
+  commandId,
   message,
   collaborationMode,
   agentKey,
@@ -85,6 +88,7 @@ export const buildAgentStreamRequest = ({
   return {
     sessionId,
     requestId,
+    ...(commandId?.trim() ? { commandId: commandId.trim() } : {}),
     query: message,
     collaborationMode,
     ...(collaborationMode === "normal" && normalizedAgentKey

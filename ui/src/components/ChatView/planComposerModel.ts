@@ -182,9 +182,6 @@ function flattenTasks(chat?: CHAT.ChatItem, taskList?: CHAT.Task[]): CHAT.Task[]
     flat.push(task);
   };
 
-  for (const group of chat?.multiAgent?.tasks || []) {
-    for (const task of group || []) push(task as CHAT.Task);
-  }
   for (const group of chat?.tasks || []) {
     for (const container of group || []) {
       const children = (container as CHAT.Task).children;

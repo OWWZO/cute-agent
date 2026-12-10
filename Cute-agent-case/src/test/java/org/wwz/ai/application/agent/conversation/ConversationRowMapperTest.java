@@ -8,6 +8,7 @@ import org.wwz.ai.domain.agent.conversation.ConversationRowStatus;
 import org.wwz.ai.domain.agent.ledger.model.DialogueRunView;
 import org.wwz.ai.domain.agent.ledger.model.ExecutionLedgerConstants;
 import org.wwz.ai.domain.agent.ledger.timeline.TimelineItemView;
+import org.wwz.ai.domain.agent.runtime.agent.ReactFinalAnswerResolver;
 import org.wwz.ai.domain.agent.runtime.stream.ToolResultStreamPayload;
 
 import java.time.LocalDateTime;
@@ -532,6 +533,28 @@ public class ConversationRowMapperTest {
         ConversationRow row = ConversationRowMapper.mapRun(
                 "turn-1",
                 run(ExecutionLedgerConstants.STATUS_STOPPED),
+                List.of(finalDirectory)
+        ).get(0);
+
+        Assert.assertEquals(ExecutionLedgerConstants.STOPPED_USER_FACING_SUMMARY,
+                row.getPayload().get("text"));
+    }
+
+    @Test
+    public void stoppedRunReplacesMissingAnswerSummaryWithCanonicalStopText() {
+        TimelineItemView finalDirectory = TimelineItemView.builder()
+                .itemId("run:request-1:final")
+                .kind("ASSISTANT_MESSAGE")
+                .status("CANCELLED")
+                .phase("FINAL")
+                .orderKey(9L)
+                .payload(Map.of("artifactId", 1L, "toolInvocationId", 2L))
+                .build();
+
+        ConversationRow row = ConversationRowMapper.mapRun(
+                "turn-1",
+                run(ExecutionLedgerConstants.STATUS_STOPPED,
+                        ReactFinalAnswerResolver.MISSING_USER_FACING_ANSWER),
                 List.of(finalDirectory)
         ).get(0);
 

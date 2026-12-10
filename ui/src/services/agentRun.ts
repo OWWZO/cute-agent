@@ -46,15 +46,6 @@ export function buildAgentSessionStreamUrl(params: {
   return `${customHost}/api/agent/session/${encodeURIComponent(params.sessionId)}/stream?${search.toString()}`;
 }
 
-export function buildRunTimelineStreamUrl(params: {
-  requestId: string;
-  afterSeq?: number;
-}): string {
-  const search = new URLSearchParams();
-  search.set("afterSeq", String(params.afterSeq || 0));
-  return `${customHost}/api/agent/runs/${encodeURIComponent(params.requestId)}/timeline/stream?${search.toString()}`;
-}
-
 export type AgentQuerySubmitResult = AgentIngressResponseFields & {
   accepted: boolean;
   sessionId: string;
@@ -178,6 +169,31 @@ export async function submitAcceptedCommand(
 
 export async function submitAgentQuery(body: unknown): Promise<AgentQuerySubmitResult> {
   return submitAcceptedCommand(AGENT_QUERY_SUBMIT_URL, body);
+}
+
+export type AgentCommandReconcileItem = {
+  commandId: string;
+  accepted: boolean;
+  requestId?: string;
+  status?: number;
+};
+
+export async function reconcileAgentCommands(
+  sessionId: string,
+  commandIds: string[]
+): Promise<AgentCommandReconcileItem[]> {
+  if (!sessionId || !commandIds.length) {
+    return [];
+  }
+  const search = new URLSearchParams();
+  search.set("sessionId", sessionId);
+  search.set("commandIds", commandIds.join(","));
+  const data = (await api.get<AgentCommandReconcileItem[]>(
+    `/api/agent/commands?${search.toString()}`,
+    undefined,
+    { silent: true }
+  )) as unknown as AgentCommandReconcileItem[];
+  return Array.isArray(data) ? data : [];
 }
 
 export const agentRunApi = {

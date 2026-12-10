@@ -36,6 +36,24 @@ public interface SessionInboxPort {
     boolean hasDeliverableKindExceptRun(String sessionId, String kind, String runId);
 
     /**
+     * 按入队顺序读取展示队列：只包含用户消息的 PENDING / CLAIMED / HELD。
+     */
+    List<SessionInboxItem> listOutstandingUserMessages(String sessionId, int limit);
+
+    /** 按会话 + 主键读取一条消息，用于取消结果判定。 */
+    SessionInboxItem findItem(String sessionId, long itemId);
+
+    /**
+     * 取消尚未投递的用户消息；只允许 PENDING / HELD。
+     *
+     * @return 是否真正从待投递状态变为 CANCELLED
+     */
+    boolean cancelPending(String sessionId, long itemId);
+
+    /** 已取消的用户消息数量，仅用于诊断。 */
+    int countCancelledUserMessages(String sessionId);
+
+    /**
      * 用户 Stop 后冻结用户消息，不自动开新 Run。
      */
     int holdPendingUserMessages(String sessionId);

@@ -47,12 +47,96 @@ function hasTextSelection(): boolean {
   return Boolean(window.getSelection()?.toString());
 }
 
-export function isThinkingAtBottom(element: {
-  scrollHeight: number;
+/**
+ * 用户回到底部附近即可恢复跟随，真正的“离开底部”由向上滚动意图决定。
+ * 这个阈值只用于恢复，不能拿去判断“用户是否还想继续跟随”。
+ */
+export const THINKING_FOLLOW_RESUME_OFFSET_PX = 70;
+/** 程序化 scrollTop 赋值与浏览器派发 scroll 事件之间的位置误差。 */
+const PROGRAMMATIC_SCROLL_TOLERANCE_PX = 1;
+
+export function isThinkingAtBottom(
+  element: {
+    scrollHeight: number;
+    scrollTop: number;
+    clientHeight: number;
+  },
+  resumeOffsetPx: number = THINKING_FOLLOW_RESUME_OFFSET_PX
+): boolean {
+  return (
+    element.scrollHeight - element.scrollTop - element.clientHeight <=
+    resumeOffsetPx
+  );
+}
+
+type ThinkingScrollInput = {
   scrollTop: number;
+  scrollHeight: number;
   clientHeight: number;
-}): boolean {
-  return element.scrollHeight - element.scrollTop - element.clientHeight < 48;
+  /** 上一次 scroll 事件看到的位置；用来判断这次是向上还是向下。 */
+  lastScrollTop: number;
+  /** 用户是否已经主动向上滚过。 */
+  escaped: boolean;
+  /** 组件自己吸底时写入的目标位置；命中它说明这次 scroll 不是用户操作。 */
+  pendingProgrammaticTop: number | null;
+};
+
+type ThinkingScrollState = {
+  following: boolean;
+  escaped: boolean;
+  lastScrollTop: number;
+  pendingProgrammaticTop: number | null;
+};
+
+/**
+ * 思考块的跟随状态只由两件事决定：
+ * 1. 用户主动向上滚过（escaped）→ 立即停止跟随，直到重新回到底部；
+ * 2. 组件自己吸底产生的 scroll 事件 → 必须忽略，否则内容在事件派发前继续变高，
+ *    就会被误判成“用户已经离开底部”，跟随从此永久失效。
+ */
+export function resolveThinkingScrollState(
+  input: ThinkingScrollInput
+): ThinkingScrollState {
+  const {
+    scrollTop,
+    scrollHeight,
+    clientHeight,
+    lastScrollTop,
+    escaped,
+    pendingProgrammaticTop,
+  } = input;
+
+  if (
+    pendingProgrammaticTop !== null &&
+    Math.abs(scrollTop - pendingProgrammaticTop) <=
+      PROGRAMMATIC_SCROLL_TOLERANCE_PX
+  ) {
+    return {
+      following: !escaped,
+      escaped,
+      lastScrollTop: scrollTop,
+      pendingProgrammaticTop: null,
+    };
+  }
+
+  const wentUp = scrollTop < lastScrollTop;
+  const wentDown = scrollTop > lastScrollTop;
+  let nextEscaped = escaped;
+  if (wentUp) {
+    nextEscaped = true;
+  } else if (wentDown) {
+    nextEscaped = false;
+  }
+  const following =
+    !nextEscaped &&
+    isThinkingAtBottom({ scrollHeight, scrollTop, clientHeight });
+
+  return {
+    following,
+    escaped: nextEscaped,
+    lastScrollTop: scrollTop,
+    pendingProgrammaticTop: null,
+  };
 }
 
 /**
@@ -62,16 +146,29 @@ export function isThinkingAtBottom(element: {
 function scheduleThinkingScrollToBottom(
   element: HTMLElement,
   frameRef: { current: number | null },
-  shouldFollow: () => boolean
+  stateRef: { current: ThinkingScrollState }
 ): void {
   if (frameRef.current !== null) {
     return;
   }
   frameRef.current = requestAnimationFrame(() => {
     frameRef.current = null;
-    if (shouldFollow()) {
-      element.scrollTop = element.scrollHeight;
+    const state = stateRef.current;
+    if (!state.following) {
+      return;
     }
+    const target = element.scrollHeight - element.clientHeight;
+    if (target === element.scrollTop) {
+      return;
+    }
+    // 先登记目标位置再赋值：由此产生的 scroll 事件必须被识别为组件自己滚动。
+    // 同时把 lastScrollTop 提前到目标位置，用户若在同帧内向上滚，方向判断仍然正确。
+    stateRef.current = {
+      ...state,
+      pendingProgrammaticTop: target,
+      lastScrollTop: target,
+    };
+    element.scrollTop = target;
   });
 }
 
@@ -123,7 +220,12 @@ export const ThinkingBlock = memo(function ThinkingBlock({
   const bodyRef = useRef<HTMLPreElement | null>(null);
   const scrollFrameRef = useRef<number | null>(null);
   const streamEndTimerRef = useRef<number | null>(null);
-  const stickToBottomRef = useRef(true);
+  const scrollStateRef = useRef<ThinkingScrollState>({
+    following: true,
+    escaped: false,
+    lastScrollTop: 0,
+    pendingProgrammaticTop: null,
+  });
   const wasStreamingRef = useRef(streaming);
   /** 用户手动点过折叠后，流式过程中不再被强制拉开 */
   const userToggledRef = useRef(false);
@@ -144,7 +246,12 @@ export const ThinkingBlock = memo(function ThinkingBlock({
         streamEndTimerRef.current = null;
       }
       if (!wasStreaming) {
-        stickToBottomRef.current = true;
+        scrollStateRef.current = {
+          ...scrollStateRef.current,
+          following: true,
+          escaped: false,
+          pendingProgrammaticTop: null,
+        };
         if (!userToggledRef.current) {
           setOpen(true);
         }
@@ -201,7 +308,7 @@ export const ThinkingBlock = memo(function ThinkingBlock({
     scheduleThinkingScrollToBottom(
       el,
       scrollFrameRef,
-      () => stickToBottomRef.current
+      scrollStateRef
     );
     return () => {
       if (scrollFrameRef.current !== null) {
@@ -213,9 +320,29 @@ export const ThinkingBlock = memo(function ThinkingBlock({
 
   const handleBodyScroll = useCallback(() => {
     const el = bodyRef.current;
-    if (el) {
-      stickToBottomRef.current = isThinkingAtBottom(el);
+    if (!el) return;
+    scrollStateRef.current = resolveThinkingScrollState({
+      scrollTop: el.scrollTop,
+      scrollHeight: el.scrollHeight,
+      clientHeight: el.clientHeight,
+      ...scrollStateRef.current,
+    });
+  }, []);
+
+  /**
+   * 滚轮向上时先把跟随关掉，避免下一帧的吸底把用户刚滚出来的位置又拽回去。
+   * scroll 事件是异步派发的，只靠 onScroll 会晚一帧。
+   */
+  const handleBodyWheel = useCallback((deltaY: number) => {
+    const el = bodyRef.current;
+    if (deltaY >= 0 || !el || el.scrollHeight <= el.clientHeight) {
+      return;
     }
+    scrollStateRef.current = {
+      ...scrollStateRef.current,
+      following: false,
+      escaped: true,
+    };
   }, []);
 
   /** Radix 负责 toggle；这里只拦「用户正在选中文本」这一种情况，避免打断复制。 */
@@ -359,6 +486,7 @@ export const ThinkingBlock = memo(function ThinkingBlock({
                 ref={bodyRef}
                 className="kimi-think-live"
                 onScroll={handleBodyScroll}
+                onWheel={(event) => handleBodyWheel(event.deltaY)}
                 onClick={() => {
                   handleOpenChange(false);
                 }}

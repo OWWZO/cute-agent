@@ -3,6 +3,7 @@ package org.wwz.ai.trigger.http.agent;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.MediaType;
 import org.springframework.scheduling.TaskScheduler;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -15,6 +16,8 @@ import org.wwz.ai.api.response.Response;
 import org.wwz.ai.application.agent.authorization.ConversationSessionAuthorizationService;
 import org.wwz.ai.application.agent.authorization.SessionOwnershipDeniedException;
 import org.wwz.ai.application.agent.conversation.ConversationFrame;
+import org.wwz.ai.application.agent.conversation.ConversationProtocol;
+import org.wwz.ai.application.agent.conversation.ConversationProjectionTelemetryEvent;
 import org.wwz.ai.application.agent.conversation.ConversationSnapshot;
 import org.wwz.ai.application.agent.conversation.SessionProjectionService;
 import org.wwz.ai.trigger.http.cute.support.SseLifecycleSupport;
@@ -47,6 +50,9 @@ public class AgentConversationProjectionController {
     private SessionProjectionService sessionProjectionService;
 
     @Resource
+    private ApplicationEventPublisher eventPublisher;
+
+    @Resource
     private AgentExecutorProperties agentExecutorProperties;
 
     @Resource
@@ -61,8 +67,13 @@ public class AgentConversationProjectionController {
     @GetMapping("/sessions/{sessionId}/rows")
     public Response<ConversationSnapshot> rows(
             @PathVariable("sessionId") String sessionId,
-            @RequestParam(name = "tailRuns", required = false) Integer tailRuns) {
+            @RequestParam(name = "tailRuns", required = false) Integer tailRuns,
+            @RequestParam(name = "protocolVersion", required = false) String protocolVersion) {
         try {
+            if (!ConversationProtocol.isCompatible(protocolVersion)) {
+                publishProtocolMismatch("rows");
+                throw new IllegalArgumentException("页面协议版本不兼容，请刷新或升级客户端");
+            }
             String userId = UserRequestContext.requireUserId();
             conversationSessionAuthorizationService.ensureExistingSessionAccessible(userId, sessionId);
             ConversationSnapshot snapshot = sessionProjectionService.querySnapshot(sessionId, tailRuns);
@@ -123,7 +134,25 @@ public class AgentConversationProjectionController {
     @GetMapping(value = "/sessions/{sessionId}/rows/stream",
             produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public SseEmitter stream(@PathVariable("sessionId") String sessionId,
-                             @RequestParam(name = "tailRuns", required = false) Integer tailRuns) {
+                             @RequestParam(name = "tailRuns", required = false) Integer tailRuns,
+                             @RequestParam(name = "protocolVersion", required = false) String protocolVersion) {
+        if (!ConversationProtocol.isCompatible(protocolVersion)) {
+            publishProtocolMismatch("stream");
+            SseEmitter rejected = SseLifecycleSupport.createLongLivedEmitter();
+            sendFrame(rejected, ConversationFrame.builder()
+                    .protocolVersion(ConversationProtocol.VERSION)
+                    .frameType(ConversationFrame.FRAME_ERROR)
+                    .topic(ConversationFrame.TOPIC_CONVERSATION)
+                    .sessionId(sessionId)
+                    .sentAt(Instant.now().toString())
+                    .payload(java.util.Map.of(
+                            "message", "页面协议版本不兼容，请刷新或升级客户端"))
+                    .build());
+            rejected.complete();
+            log.warn("会话行协议不兼容，拒绝建流: sessionId={} protocolVersion={}",
+                    sessionId, protocolVersion);
+            return rejected;
+        }
         try {
             conversationSessionAuthorizationService.ensureExistingSessionAccessible(
                     UserRequestContext.requireUserId(), sessionId);
@@ -169,6 +198,15 @@ public class AgentConversationProjectionController {
         });
         emitter.onError(throwable -> cleanup.run());
         return emitter;
+    }
+
+    private void publishProtocolMismatch(String reason) {
+        try {
+            eventPublisher.publishEvent(new ConversationProjectionTelemetryEvent(
+                    ConversationProjectionTelemetryEvent.Metric.PROTOCOL_MISMATCH, reason));
+        } catch (RuntimeException e) {
+            log.debug("会话行协议不兼容指标发布失败: reason={}", reason, e);
+        }
     }
 
     private void sendFrame(SseEmitter emitter, ConversationFrame frame) {

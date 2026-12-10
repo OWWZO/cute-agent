@@ -22,6 +22,8 @@ public class GptQueryCommand {
     private String query;
     private String sessionId;
     private String requestId;
+    /** 客户端幂等命令ID；为空表示旧客户端。 */
+    private String commandId;
     private String collaborationMode;
     private String agentKey;
     private String outputStyle;

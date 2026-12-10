@@ -24,19 +24,22 @@ public final class SessionProjection {
     private final String logEpoch;
     private final LinkedHashMap<String, ConversationRow> rowsById;
     private final boolean hasOlder;
-    private final ConversationRowStatus status;
-    private final String latestRequestId;
+    private volatile ConversationRowStatus status;
+    private volatile String latestRequestId;
     private final String oldestCursor;
 
     private long nextOrderKey;
     private long seq;
+    private ConversationSessionState lastState;
+    private List<ConversationSessionState.QueueItem> queue;
 
     private SessionProjection(String sessionId,
                               List<ConversationRow> rows,
                               boolean hasOlder,
                               ConversationRowStatus status,
                               String latestRequestId,
-                              String oldestCursor) {
+                              String oldestCursor,
+                              List<ConversationSessionState.QueueItem> queue) {
         this.sessionId = sessionId;
         this.logEpoch = UUID.randomUUID().toString();
         this.rowsById = new LinkedHashMap<>();
@@ -51,6 +54,8 @@ public final class SessionProjection {
         this.status = status;
         this.latestRequestId = latestRequestId;
         this.oldestCursor = oldestCursor;
+        this.queue = queue == null ? List.of() : List.copyOf(queue);
+        this.lastState = ConversationSessionState.fromRows(sortedRows(), status, this.queue);
     }
 
     public static SessionProjection rebuild(String sessionId,
@@ -68,7 +73,18 @@ public final class SessionProjection {
                                             String latestRequestId,
                                             String oldestCursor) {
         return new SessionProjection(
-                sessionId, rows, hasOlder, status, latestRequestId, oldestCursor);
+                sessionId, rows, hasOlder, status, latestRequestId, oldestCursor, List.of());
+    }
+
+    public static SessionProjection rebuild(String sessionId,
+                                            List<ConversationRow> rows,
+                                            boolean hasOlder,
+                                            ConversationRowStatus status,
+                                            String latestRequestId,
+                                            String oldestCursor,
+                                            List<ConversationSessionState.QueueItem> queue) {
+        return new SessionProjection(
+                sessionId, rows, hasOlder, status, latestRequestId, oldestCursor, queue);
     }
 
     public String sessionId() {
@@ -90,6 +106,39 @@ public final class SessionProjection {
 
     public synchronized ConversationRowStatus status() {
         return status;
+    }
+
+    /**
+     * 实时帧推进会话级状态。
+     *
+     * <p>活投影创建时会把当时的 {@code status/latestRequestId} 固定下来；之后新 run
+     * 启动、收口只更新行，不会重建投影。若不在这里同步，界面会一直停在创建时的
+     * “已暂停/上一轮”。状态变化同时补一条 {@code updateState}，保证观察连接一致。</p>
+     */
+    public synchronized List<ConversationDelta> advanceRun(String requestId,
+                                                           ConversationRowStatus nextStatus) {
+        boolean changed = false;
+        if (StringUtils.isNotBlank(requestId) && !StringUtils.equals(requestId, latestRequestId)) {
+            latestRequestId = requestId;
+            changed = true;
+        }
+        if (nextStatus != null && nextStatus != status) {
+            status = nextStatus;
+            changed = true;
+        }
+        if (!changed) {
+            return List.of();
+        }
+        ConversationSessionState next =
+                ConversationSessionState.fromRows(sortedRows(), status, queue);
+        if (next.equals(lastState)) {
+            return List.of();
+        }
+        lastState = next;
+        return List.of(ConversationDelta.builder()
+                .op(ConversationDelta.OP_UPDATE_STATE)
+                .state(next)
+                .build());
     }
 
     public synchronized List<ConversationRow> rows() {
@@ -155,11 +204,93 @@ public final class SessionProjection {
                 .seq(seq)
                 .watermark(seq)
                 .status(status)
+                .state(ConversationSessionState.fromRows(sortedRows(), status, queue))
                 .rows(sortedRows())
                 .hasOlder(hasOlder)
                 .oldestCursor(oldestCursor)
                 .latestRequestId(latestRequestId)
                 .build();
+    }
+
+    /**
+     * 在行增量应用后补一条 {@code updateState}。
+     *
+     * <p>只有可能影响 state 的增量（轮次头、HITL、子 Agent、计划）才触发
+     * 重新归约；普通正文追加不扫全量行，避免流式 token 把状态归约变成热点。</p>
+     */
+    public synchronized List<ConversationDelta> syncState(
+            List<ConversationDelta> applied) {
+        if (!affectsState(applied)) {
+            return List.of();
+        }
+        ConversationSessionState next =
+                ConversationSessionState.fromRows(sortedRows(), status, queue);
+        if (next.equals(lastState)) {
+            return List.of();
+        }
+        lastState = next;
+        return List.of(ConversationDelta.builder()
+                .op(ConversationDelta.OP_UPDATE_STATE)
+                .state(next)
+                .build());
+    }
+
+    /**
+     * 队列变化只更新会话 state，不新增/删除行，也不绕开行水位。
+     */
+    public synchronized List<ConversationDelta> setQueue(
+            List<ConversationSessionState.QueueItem> items) {
+        List<ConversationSessionState.QueueItem> nextQueue =
+                items == null ? List.of() : List.copyOf(items);
+        if (nextQueue.equals(queue)) {
+            return List.of();
+        }
+        queue = nextQueue;
+        ConversationSessionState next =
+                ConversationSessionState.fromRows(sortedRows(), status, queue);
+        lastState = next;
+        return List.of(ConversationDelta.builder()
+                .op(ConversationDelta.OP_UPDATE_STATE)
+                .state(next)
+                .build());
+    }
+
+    private boolean affectsState(List<ConversationDelta> deltas) {
+        if (deltas == null || deltas.isEmpty()) {
+            return false;
+        }
+        for (ConversationDelta delta : deltas) {
+            if (delta == null || delta.getOp() == null
+                    || ConversationDelta.OP_UPDATE_STATE.equals(delta.getOp())) {
+                continue;
+            }
+            if (ConversationDelta.OP_UPSERT_ROW.equals(delta.getOp())) {
+                if (delta.getRow() != null && isStateKind(delta.getRow().getKind())) {
+                    return true;
+                }
+            } else if (ConversationDelta.OP_UPDATE_STATUS.equals(delta.getOp())
+                    || ConversationDelta.OP_REMOVE_ROW.equals(delta.getOp())) {
+                if (isStateRowId(delta.getRowId())) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private boolean isStateKind(ConversationRowKind kind) {
+        return kind == ConversationRowKind.TURN_HEADER
+                || kind == ConversationRowKind.HITL
+                || kind == ConversationRowKind.SUBAGENT
+                || kind == ConversationRowKind.PLAN;
+    }
+
+    private boolean isStateRowId(String rowId) {
+        String value = StringUtils.defaultString(rowId);
+        return value.startsWith("hitl:")
+                || value.startsWith("subagent:")
+                || value.startsWith("plan:")
+                || (value.startsWith("turn:") && value.endsWith(":header"));
     }
 
     /** 为即将产生的行预留排序位；实时行按到达顺序单调递增。 */
@@ -295,7 +426,11 @@ public final class SessionProjection {
         if (existing == null || status == null || existing.getStatus() == status) {
             return List.of();
         }
-        if (existing.getStatus().terminal() && status == ConversationRowStatus.RUNNING) {
+        // 轮次头是“当前轮状态”的载体：续跑 run 开始时它需要从上一段终态
+        // 重新回到 RUNNING；普通行仍然终态单向，不能被迟到帧重新打开。
+        if (existing.getStatus().terminal()
+                && status == ConversationRowStatus.RUNNING
+                && existing.getKind() != ConversationRowKind.TURN_HEADER) {
             return List.of();
         }
         existing.setStatus(status);
@@ -305,6 +440,26 @@ public final class SessionProjection {
                 .rowId(rowId)
                 .status(status)
                 .build());
+    }
+
+    /**
+     * 字段级合并 payload 并整行下发。
+     *
+     * <p>轮次头的 state / endedAt / activeMs / workSegments 是服务端派生事实，
+     * 实时收口时需要和状态一起更新；这里只补字段，不清掉其他身份字段。</p>
+     */
+    public synchronized List<ConversationDelta> updatePayload(
+            String rowId, Map<String, Object> patch) {
+        ConversationRow existing = rowId == null ? null : rowsById.get(rowId);
+        if (existing == null || patch == null || patch.isEmpty()) {
+            return List.of();
+        }
+        Map<String, Object> payload = new LinkedHashMap<>(
+                existing.getPayload() == null ? Map.of() : existing.getPayload());
+        payload.putAll(patch);
+        existing.setPayload(payload);
+        existing.setUpdatedAt(java.time.Instant.now().toString());
+        return List.of(delta(ConversationDelta.OP_UPSERT_ROW, existing, null, null));
     }
 
     /**

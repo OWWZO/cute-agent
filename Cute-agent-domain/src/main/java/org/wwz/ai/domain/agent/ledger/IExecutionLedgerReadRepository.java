@@ -41,6 +41,12 @@ public interface IExecutionLedgerReadRepository {
 
     DialogueRun queryRunByRequestId(String requestId);
 
+    /**
+     * 按客户端命令 ID 查询已接受的 run；同一会话内 commandId 唯一。
+     * 用于 ACK 丢失后的幂等对账，不参与执行语义。
+     */
+    DialogueRun queryRunByClientCommandId(String sessionId, String clientCommandId);
+
     DialogueRun queryRunSummaryByRequestId(String requestId);
 
     List<LlmInvocation> queryLlmInvocationsByRunId(Long runId);

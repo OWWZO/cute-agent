@@ -42,10 +42,15 @@ function subAgentPhase(row: ConversationRow): string {
 export function toConversationToolTask(row: ConversationRow): CHAT.Task {
   const payload = row.payload ?? {};
   const subagent = row.kind === "subagent";
+  const toolCallId = text(payload.toolCallId);
   const toolName =
     text(payload.toolName) ||
     text(payload.displayName) ||
-    (subagent ? "Agent" : "工具调用");
+    (subagent
+      ? "Agent"
+      : toolCallId
+        ? `工具身份缺失（toolCallId=${toolCallId}）`
+        : "工具调用");
   const input = isRecord(payload.input)
     ? payload.input
     : subagent
@@ -69,7 +74,7 @@ export function toConversationToolTask(row: ConversationRow): CHAT.Task {
   const resultMap: Record<string, unknown> = {
     ...stage,
     toolName,
-    toolCallId: text(payload.toolCallId),
+    toolCallId,
     toolParam: input ?? stage.toolParam,
     toolResult: payload.output ?? stage.toolResult,
     artifactRefs: payload.artifacts ?? stage.artifactRefs,

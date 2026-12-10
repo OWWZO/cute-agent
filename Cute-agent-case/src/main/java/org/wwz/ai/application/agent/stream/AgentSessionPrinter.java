@@ -289,6 +289,16 @@ public class AgentSessionPrinter implements Printer {
                     break;
             }
 
+            // HITL 让步是 run 的停驻终态，不是成功完成：实时帧必须与冷回放
+            // （run.status=WAITING_USER_INPUT）给出同一个 runStatus，否则实时会
+            // 误判成“已结束但没有最终说明”，刷新后才恢复。
+            if (isHitlYieldMessageType(messageType)) {
+                if (response.getResultMap() == null) {
+                    response.setResultMap(new HashMap<>());
+                }
+                response.getResultMap().put("runStatus", "waiting_input");
+            }
+
             stream.sendRuntimeEvent(response);
             if ("result".equals(messageType) && !nestedSubAgent && terminalPushService != null) {
                 Map<String, Object> terminalResultMap = response.getResultMap();

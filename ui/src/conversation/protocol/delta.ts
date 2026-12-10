@@ -8,8 +8,10 @@
 import {
   type ConversationRow,
   type ConversationRowStatus,
+  type ConversationSessionState,
   isConversationRowStatus,
   normalizeConversationRow,
+  normalizeConversationSessionState,
 } from "./rows";
 
 export const CONVERSATION_DELTA_OPS = [
@@ -17,6 +19,7 @@ export const CONVERSATION_DELTA_OPS = [
   "appendText",
   "updateStatus",
   "removeRow",
+  "updateState",
 ] as const;
 
 export type ConversationDeltaOp = (typeof CONVERSATION_DELTA_OPS)[number];
@@ -27,6 +30,8 @@ export type ConversationDelta = {
   rowId?: string | null;
   text?: string | null;
   status?: ConversationRowStatus | null;
+  /** {@code updateState} 使用：字段级整体替换，不做深合并。 */
+  state?: ConversationSessionState | null;
 };
 
 export const CONVERSATION_FRAME_TYPES = [
@@ -74,6 +79,10 @@ export function normalizeConversationDelta(
   if (op === "upsertRow") {
     const row = normalizeConversationRow(source.row);
     return row ? { op, row } : null;
+  }
+  if (op === "updateState") {
+    const state = normalizeConversationSessionState(source.state);
+    return state ? { op, state } : null;
   }
   if (typeof source.rowId !== "string" || !source.rowId) {
     return null;

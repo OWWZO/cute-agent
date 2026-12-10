@@ -31,6 +31,16 @@ public interface BackgroundTaskWakePort {
     }
 
     /**
+     * 用户显式继续 HELD 消息后触发一次唤醒。
+     *
+     * <p>与 {@link #onInboxChanged(String)} 的区别：这次唤醒是用户确认过的，
+     * 不能被会话的 STOPPED 状态再次挡回。</p>
+     */
+    default boolean resumeHeld(String sessionId) {
+        return onInboxChanged(sessionId);
+    }
+
+    /**
      * 当前会话是否暂停自动唤醒：用户已 Stop，或仍有 HELD 用户消息。
      */
     default boolean isAutoWakePaused(String sessionId) {

@@ -212,6 +212,7 @@ public class AgentFeaturedConversationController {
     private ConversationRunSummaryRespVO toRunSummaryRespVO(ConversationRunSummary run) {
         return ConversationRunSummaryRespVO.builder()
                 .requestId(run.getRequestId())
+                .turnId(run.getTurnId())
                 .entryAgent(run.getEntryAgent())
                 .status(ConversationRunReplayVoMapper.toStatusLabel(run.getStatus()))
                 .queryPreview(run.getQueryPreview())

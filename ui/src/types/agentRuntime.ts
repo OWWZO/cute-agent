@@ -1,6 +1,6 @@
 /**
  * Kimi-web 对齐的 Agent 运行时 UI 投影模型。
- * 事实层仍是 multiAgent.tasks；本文件只描述渲染契约。
+ * 事实层是 canonical ConversationRow；本文件只描述渲染契约。
  */
 
 export type ToolStatus = "ok" | "running" | "error" | "suspended";

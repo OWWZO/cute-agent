@@ -181,6 +181,33 @@ export async function hydrateConversationWithReplays(
 }
 
 /**
+ * 打开会话时是否需要逐 run 补历史回放。
+ *
+ * 普通会话的可见轨迹已经由 canonical 行投影提供，摘要壳只承担停止、HITL
+ * 和文件刷新需要的事实；再按 run 拉回放只会把首屏拖成 N 次往返。
+ * 仍依赖旧任务树的集群会话保留回放补齐。
+ */
+export function shouldHydrateSessionReplay(
+  detail: Pick<ConversationHistoryPage, "collaborationMode">
+): boolean {
+  return detail.collaborationMode === "cluster";
+}
+
+/**
+ * 会话打开与历史翻页的统一入口：按会话类型决定是否补回放。
+ */
+export async function hydrateSessionForOpen(
+  page: ConversationHistoryPage,
+  loadReplay: (requestId: string) => Promise<ConversationRunReplay>,
+  onReplayError?: (requestId: string, error: unknown) => void
+): Promise<CHAT.ConversationHistory> {
+  if (!shouldHydrateSessionReplay(page)) {
+    return hydrateConversationFromSummaryPage(page);
+  }
+  return hydrateSessionWithRunningReplay(page, loadReplay, onReplayError);
+}
+
+/**
  * 语义更准确的别名；旧调用名继续保留，避免一次性改散所有入口。
  */
 export const hydrateSessionWithReplay = hydrateSessionWithRunningReplay;

@@ -10,6 +10,8 @@ import org.wwz.ai.application.agent.query.GptQueryCommand;
 import org.wwz.ai.application.agent.query.IGptQueryApplicationService;
 import org.wwz.ai.application.agent.query.SessionPreferences;
 import org.wwz.ai.application.agent.run.AgentRunInjectApplicationService;
+import org.wwz.ai.domain.agent.ledger.IExecutionLedgerReadRepository;
+import org.wwz.ai.domain.agent.ledger.entity.DialogueRun;
 import org.wwz.ai.domain.agent.runtime.cancel.ActiveAgentRunRegistry;
 import org.wwz.ai.types.agent.exception.AgentConcurrentRunException;
 import org.wwz.ai.types.agent.user.UserRequestContext;
@@ -17,6 +19,7 @@ import org.wwz.ai.types.agent.user.UserRequestContext;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Agent 入站薄应用服务：校验、协议识别、幂等判断、路由和结果映射。
@@ -31,6 +34,13 @@ public class AgentIngressApplicationService implements IAgentIngressApplicationS
     private final AgentRunInjectApplicationService agentRunInjectApplicationService;
     private final ActiveAgentRunRegistry activeAgentRunRegistry;
     private final ConversationSessionAuthorizationService conversationSessionAuthorizationService;
+    private final IExecutionLedgerReadRepository executionLedgerReadRepository;
+
+    /**
+     * 进程内 commandId → requestId 的快速幂等表。持久化事实仍是 run 的
+     * client_command_id；这里只拦并发双击，重启后由账本查询补上。
+     */
+    private final Map<String, String> commandRequestIds = new ConcurrentHashMap<>();
 
     @Override
     public AgentIngressResult submit(AgentIngressCommand command) {
@@ -57,6 +67,15 @@ public class AgentIngressApplicationService implements IAgentIngressApplicationS
             return duplicateResult(command, duplicate.get());
         }
 
+        String commandKey = commandKey(command);
+        if (commandKey != null) {
+            AgentIngressResult commandDuplicate = duplicateByCommand(command, commandKey);
+            if (commandDuplicate != null) {
+                logRouted(command, commandDuplicate);
+                return commandDuplicate;
+            }
+        }
+
         try {
             AgentQuerySubmitResult submitted = command.getCommandOrigin() == AgentIngressOrigin.SESSION_QUERY
                     ? submitSessionQuery(command)
@@ -66,11 +85,13 @@ public class AgentIngressApplicationService implements IAgentIngressApplicationS
                     .mode(AgentIngressMode.NEW_RUN)
                     .sessionId(submitted.getSessionId())
                     .requestId(submitted.getRequestId())
+                    .commandId(command.getCommandId())
                     .accepted(submitted.isAccepted())
                     .build();
             logRouted(command, result);
             return result;
         } catch (AgentConcurrentRunException exception) {
+            forgetCommand(command, commandKey);
             // 旧 run 已进入停止流程时，显式新消息不转 guidance、不冻结：
             // 重新走一次提交，让 begin() 按「已取消不算活跃」接管 session。
             if (!retriedAfterCancelled && isCancelledActiveRun(exception)) {
@@ -84,7 +105,55 @@ public class AgentIngressApplicationService implements IAgentIngressApplicationS
             AgentIngressResult result = convertToGuidance(command, exception.getActiveRequestId());
             logRouted(command, result);
             return result;
+        } catch (RuntimeException exception) {
+            forgetCommand(command, commandKey);
+            throw exception;
         }
+    }
+
+    private AgentIngressResult duplicateByCommand(AgentIngressCommand command, String commandKey) {
+        String requestId = StringUtils.defaultIfBlank(command.getRequestId(), command.getCommandId());
+        String existingRequestId = commandRequestIds.putIfAbsent(commandKey, requestId);
+        if (existingRequestId != null) {
+            return commandDuplicateResult(command, existingRequestId);
+        }
+        DialogueRun existing = executionLedgerReadRepository.queryRunByClientCommandId(
+                command.getSessionId(), command.getCommandId());
+        if (existing == null) {
+            return null;
+        }
+        commandRequestIds.put(commandKey, existing.getRequestId());
+        return commandDuplicateResult(command, existing.getRequestId());
+    }
+
+    private AgentIngressResult commandDuplicateResult(AgentIngressCommand command, String requestId) {
+        ensureSessionAccessible(command);
+        return AgentIngressResult.builder()
+                .status(AgentIngressStatus.DUPLICATE)
+                .mode(AgentIngressMode.NEW_RUN)
+                .sessionId(command.getSessionId())
+                .requestId(requestId)
+                .commandId(command.getCommandId())
+                .activeRequestId(requestId)
+                .accepted(true)
+                .duplicate(true)
+                .message("该命令已接受，请继续观察已有任务")
+                .build();
+    }
+
+    private String commandKey(AgentIngressCommand command) {
+        if (StringUtils.isBlank(command.getCommandId())) {
+            return null;
+        }
+        return command.getSessionId() + "|" + command.getCommandId();
+    }
+
+    private void forgetCommand(AgentIngressCommand command, String commandKey) {
+        if (commandKey == null) {
+            return;
+        }
+        commandRequestIds.remove(commandKey, StringUtils.defaultIfBlank(
+                command.getRequestId(), command.getCommandId()));
     }
 
     private boolean isCancelledActiveRun(AgentConcurrentRunException exception) {
@@ -108,7 +177,8 @@ public class AgentIngressApplicationService implements IAgentIngressApplicationS
                 command.getSessionId(),
                 command.getQuery(),
                 preferences,
-                command.getRequestId());
+                command.getRequestId(),
+                command.getCommandId());
     }
 
     private AgentIngressResult duplicateResult(AgentIngressCommand command,
@@ -125,6 +195,7 @@ public class AgentIngressApplicationService implements IAgentIngressApplicationS
                 .mode(AgentIngressMode.NEW_RUN)
                 .sessionId(command.getSessionId())
                 .requestId(command.getRequestId())
+                .commandId(command.getCommandId())
                 .activeRequestId(activeRun.getRequestId())
                 .accepted(true)
                 .duplicate(true)
@@ -144,6 +215,7 @@ public class AgentIngressApplicationService implements IAgentIngressApplicationS
         AgentIngressResult result = mapInjectionResult(
                 command.getSessionId(),
                 command.getRequestId(),
+                command.getCommandId(),
                 activeRequestId,
                 injected);
         if (result.getStatus() != AgentIngressStatus.INJECT_FAILED) {
@@ -171,6 +243,7 @@ public class AgentIngressApplicationService implements IAgentIngressApplicationS
         AgentIngressResult result = mapInjectionResult(
                 command.getSessionId(),
                 command.getRequestId(),
+                command.getCommandId(),
                 null,
                 injected);
         logRouted(command, result);
@@ -189,6 +262,7 @@ public class AgentIngressApplicationService implements IAgentIngressApplicationS
 
     private static AgentIngressResult mapInjectionResult(String sessionId,
                                                          String requestId,
+                                                         String commandId,
                                                          String activeRequestId,
                                                          Map<String, Object> data) {
         boolean accepted = Boolean.TRUE.equals(data.get("accepted"));
@@ -206,7 +280,9 @@ public class AgentIngressApplicationService implements IAgentIngressApplicationS
                 .mode(mode)
                 .sessionId(sessionId)
                 .requestId(requestId)
+                .commandId(commandId)
                 .clientMessageId(Objects.toString(data.get("clientMessageId"), null))
+                .inboxItemId(Objects.toString(data.get("inboxItemId"), null))
                 .activeRequestId(activeRequestId)
                 .accepted(accepted)
                 .queued(Boolean.TRUE.equals(data.get("queued")))

@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import {
   ThinkingBlock,
   isThinkingAtBottom,
+  resolveThinkingScrollState,
   resolveStreamingSummary,
 } from "./ThinkingBlock";
 
@@ -106,5 +107,86 @@ describe("ThinkingBlock", () => {
     expect(
       isThinkingAtBottom({ scrollHeight: 1000, scrollTop: 500, clientHeight: 340 })
     ).toBe(false);
+  });
+});
+
+describe("思考块流式跟随", () => {
+  const viewport = { clientHeight: 240 };
+  const base = {
+    ...viewport,
+    lastScrollTop: 2000,
+    escaped: false,
+    pendingProgrammaticTop: null as number | null,
+  };
+
+  it("组件自己吸底产生的 scroll 不会关掉跟随", () => {
+    // 吸底写入 2000 后，内容在 scroll 事件派发前又长高 200px：
+    // 旧实现会在这里算出“离底部 200px”，把跟随永久关掉。
+    const state = resolveThinkingScrollState({
+      ...base,
+      scrollTop: 2000,
+      scrollHeight: 2440,
+      pendingProgrammaticTop: 2000,
+    });
+
+    expect(state.following).toBe(true);
+    expect(state.escaped).toBe(false);
+    expect(state.pendingProgrammaticTop).toBeNull();
+  });
+
+  it("用户向上滚动后停止跟随", () => {
+    const state = resolveThinkingScrollState({
+      ...base,
+      scrollTop: 1800,
+      scrollHeight: 2240,
+    });
+
+    expect(state.following).toBe(false);
+    expect(state.escaped).toBe(true);
+  });
+
+  it("用户向上滚动后，即使内容继续增长也不恢复跟随", () => {
+    const scrolledUp = resolveThinkingScrollState({
+      ...base,
+      scrollTop: 1800,
+      scrollHeight: 2240,
+    });
+    const afterGrowth = resolveThinkingScrollState({
+      scrollTop: 1800,
+      scrollHeight: 2600,
+      clientHeight: 240,
+      lastScrollTop: scrolledUp.lastScrollTop,
+      escaped: scrolledUp.escaped,
+      pendingProgrammaticTop: scrolledUp.pendingProgrammaticTop,
+    });
+
+    expect(afterGrowth.following).toBe(false);
+  });
+
+  it("用户重新滚到底部后恢复跟随", () => {
+    const state = resolveThinkingScrollState({
+      scrollTop: 2400,
+      scrollHeight: 2640,
+      clientHeight: 240,
+      lastScrollTop: 1800,
+      escaped: true,
+      pendingProgrammaticTop: null,
+    });
+
+    expect(state.following).toBe(true);
+    expect(state.escaped).toBe(false);
+  });
+
+  it("向下滚动但没回到底部时不恢复跟随", () => {
+    const state = resolveThinkingScrollState({
+      scrollTop: 1900,
+      scrollHeight: 2640,
+      clientHeight: 240,
+      lastScrollTop: 1800,
+      escaped: true,
+      pendingProgrammaticTop: null,
+    });
+
+    expect(state.following).toBe(false);
   });
 });

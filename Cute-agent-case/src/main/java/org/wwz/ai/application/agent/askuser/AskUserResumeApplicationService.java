@@ -18,6 +18,7 @@ import org.wwz.ai.application.agent.stream.SessionEventClock;
 import org.wwz.ai.application.agent.stream.SessionProjectionRegistry;
 import org.wwz.ai.application.agent.authorization.ConversationSessionAuthorizationService;
 import org.wwz.ai.application.agent.authorization.SessionOwnershipDeniedException;
+import org.wwz.ai.application.agent.conversation.ConversationTurnIdResolver;
 import org.wwz.ai.domain.agent.adapter.port.BackgroundTaskWakePort;
 import org.wwz.ai.domain.agent.runtime.command.AgentExecutionCommand;
 import org.wwz.ai.domain.agent.runtime.askuser.AskUserQuestionObservationSupport;
@@ -77,6 +78,9 @@ public class AskUserResumeApplicationService {
 
     @Resource
     private AgentTimelineFrameEnricher agentTimelineFrameEnricher;
+
+    @Resource
+    private ConversationTurnIdResolver conversationTurnIdResolver;
 
     /**
      * CAS claim 后提交 continuation run。观察流走 GET session stream。
@@ -248,6 +252,7 @@ public class AskUserResumeApplicationService {
         Integer agentType = resumeContext.getAgentType();
         return AgentExecutionCommand.builder()
                 .requestId(record.getResumeRequestId())
+                .turnId(resolveTurnId(record.getSourceRequestId()))
                 .sessionId(record.getSessionId())
                 .userId(userId)
                 .query("")
@@ -259,6 +264,12 @@ public class AskUserResumeApplicationService {
                 .resumeQuestionId(record.getQuestionId())
                 .resumeContextJson(record.getResumeContextJson())
                 .build();
+    }
+
+    private String resolveTurnId(String sourceRequestId) {
+        return conversationTurnIdResolver == null
+                ? sourceRequestId
+                : conversationTurnIdResolver.resolveForSource(sourceRequestId);
     }
 
     /**

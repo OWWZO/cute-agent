@@ -52,6 +52,37 @@ public class SessionProjectionTest {
     }
 
     @Test
+    public void queueChangesEmitStateWithoutTouchingRows() {
+        SessionProjection projection = empty();
+        projection.upsert(row("llm:1", ConversationRowKind.ASSISTANT_TEXT, 10, "hello"));
+        long before = projection.snapshot().getSeq();
+
+        List<ConversationDelta> deltas = projection.setQueue(List.of(
+                ConversationSessionState.QueueItem.builder()
+                        .itemId("7")
+                        .clientMessageId("client-7")
+                        .state("PENDING")
+                        .preview("排队消息")
+                        .canCancel(true)
+                        .build()));
+
+        Assert.assertEquals(1, deltas.size());
+        Assert.assertEquals(ConversationDelta.OP_UPDATE_STATE, deltas.get(0).getOp());
+        Assert.assertEquals(1, deltas.get(0).getState().getQueue().getItems().size());
+        Assert.assertEquals(before, projection.snapshot().getSeq());
+        Assert.assertEquals(1, projection.snapshot().getRows().size());
+
+        Assert.assertTrue(projection.setQueue(List.of(
+                ConversationSessionState.QueueItem.builder()
+                        .itemId("7")
+                        .clientMessageId("client-7")
+                        .state("PENDING")
+                        .preview("排队消息")
+                        .canCancel(true)
+                        .build())).isEmpty());
+    }
+
+    @Test
     public void toolStreamDraftIsAbsorbedIntoCanonicalToolRow() {
         SessionProjection projection = empty();
         projection.upsert(toolRow("tool:stream:abc", null, "stream:abc",
@@ -204,6 +235,85 @@ public class SessionProjectionTest {
         Assert.assertEquals(1, projection.snapshot().getRows().size());
     }
 
+    @Test
+    public void snapshotAndLiveDeltaCarryDerivedSessionState() {
+        SessionProjection projection = empty();
+        Map<String, Object> header = new LinkedHashMap<>();
+        header.put("status", "RUNNING");
+        projection.upsert(rowWithPayload(
+                "turn:req-1:header",
+                ConversationRowKind.TURN_HEADER,
+                10,
+                ConversationRowStatus.RUNNING,
+                header));
+
+        Map<String, Object> hitl = new LinkedHashMap<>();
+        hitl.put("interactionType", "ask_user_question");
+        hitl.put("questionId", "q-1");
+        hitl.put("hitlStatus", "pending");
+        hitl.put("resolved", false);
+        projection.upsert(rowWithPayload(
+                "hitl:call-1",
+                ConversationRowKind.HITL,
+                20,
+                ConversationRowStatus.WAITING_INPUT,
+                hitl));
+
+        Map<String, Object> subagent = new LinkedHashMap<>();
+        subagent.put("childSessionId", "sub_1");
+        projection.upsert(rowWithPayload(
+                "subagent:call-2:final",
+                ConversationRowKind.SUBAGENT,
+                30,
+                ConversationRowStatus.RUNNING,
+                subagent));
+
+        Map<String, Object> plan = new LinkedHashMap<>();
+        plan.put("title", "计划");
+        plan.put("steps", List.of("a", "b"));
+        projection.upsert(rowWithPayload(
+                "plan:1",
+                ConversationRowKind.PLAN,
+                40,
+                ConversationRowStatus.RUNNING,
+                plan));
+
+        ConversationSnapshot snapshot = projection.snapshot();
+        Assert.assertNotNull(snapshot.getState());
+        Assert.assertEquals("running", snapshot.getState().getControl().getPhase());
+        Assert.assertTrue(snapshot.getState().getControl().isCanStop());
+        Assert.assertEquals(1, snapshot.getState().getPendingInteractions().size());
+        Assert.assertEquals("hitl:call-1",
+                snapshot.getState().getPendingInteractions().get(0).getRowId());
+        Assert.assertEquals(List.of("sub_1"),
+                snapshot.getState().getSubagents().getChildSessionIds());
+        Assert.assertEquals(List.of("sub_1"),
+                snapshot.getState().getSubagents().getRunning());
+        Assert.assertEquals("计划", snapshot.getState().getPlan().getTitle());
+
+        List<ConversationDelta> statusDeltas =
+                projection.updateStatus(
+                        "turn:req-1:header", ConversationRowStatus.COMPLETED);
+        List<ConversationDelta> stateDeltas = projection.syncState(statusDeltas);
+
+        Assert.assertEquals(1, stateDeltas.size());
+        Assert.assertEquals(ConversationDelta.OP_UPDATE_STATE,
+                stateDeltas.get(0).getOp());
+        Assert.assertFalse(stateDeltas.get(0).getState().getControl().isCanStop());
+        Assert.assertEquals("completed",
+                stateDeltas.get(0).getState().getControl().getPhase());
+    }
+
+    @Test
+    public void textAppendDoesNotEmitStateDelta() {
+        SessionProjection projection = empty();
+
+        List<ConversationDelta> deltas = projection.upsert(
+                row("llm:1", ConversationRowKind.ASSISTANT_TEXT, 10, "hi"));
+
+        Assert.assertTrue(projection.syncState(deltas).isEmpty());
+    }
+
     private SessionProjection empty() {
         return SessionProjection.rebuild(
                 "session-1", List.of(), false, ConversationRowStatus.RUNNING, null);
@@ -222,6 +332,24 @@ public class SessionProjectionTest {
         if (text != null) {
             payload.put("text", text);
         }
+        return ConversationRow.builder()
+                .rowId(rowId)
+                .entityId(rowId)
+                .sessionId("session-1")
+                .runId("req-1")
+                .turnId("req-1")
+                .kind(kind)
+                .status(status)
+                .orderKey(orderKey)
+                .payload(payload)
+                .build();
+    }
+
+    private ConversationRow rowWithPayload(String rowId,
+                                           ConversationRowKind kind,
+                                           long orderKey,
+                                           ConversationRowStatus status,
+                                           Map<String, Object> payload) {
         return ConversationRow.builder()
                 .rowId(rowId)
                 .entityId(rowId)

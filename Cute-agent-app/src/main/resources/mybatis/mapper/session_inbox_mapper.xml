@@ -114,7 +114,8 @@
             claimed_by_run_id = NULL,
             lease_until_ms = NULL,
             update_time = NOW()
-        WHERE id IN
+        WHERE session_id = #{sessionId}
+          AND id IN
         <foreach collection="ids" item="id" open="(" separator="," close=")">
             #{id}
         </foreach>
@@ -202,5 +203,46 @@
           )
         ORDER BY id ASC
         LIMIT 1
+    </select>
+
+    <select id="selectOutstandingUserMessages" resultMap="SessionInboxMap">
+        SELECT <include refid="columns"/>
+        FROM ai_agent_session_inbox
+        WHERE session_id = #{sessionId}
+          AND kind = 'USER_MESSAGE'
+          AND deleted = 0
+          AND state IN ('PENDING', 'CLAIMED', 'HELD')
+        ORDER BY id ASC
+        LIMIT #{limit}
+    </select>
+
+    <select id="selectByIdAndSession" resultMap="SessionInboxMap">
+        SELECT <include refid="columns"/>
+        FROM ai_agent_session_inbox
+        WHERE id = #{itemId}
+          AND session_id = #{sessionId}
+          AND deleted = 0
+        LIMIT 1
+    </select>
+
+    <update id="cancelPending">
+        UPDATE ai_agent_session_inbox
+        SET state = 'CANCELLED',
+            claimed_by_run_id = NULL,
+            lease_until_ms = NULL,
+            update_time = NOW()
+        WHERE id = #{itemId}
+          AND session_id = #{sessionId}
+          AND state IN ('PENDING', 'HELD')
+          AND deleted = 0
+    </update>
+
+    <select id="countCancelledUserMessages" resultType="int">
+        SELECT COUNT(*)
+        FROM ai_agent_session_inbox
+        WHERE session_id = #{sessionId}
+          AND kind = 'USER_MESSAGE'
+          AND state = 'CANCELLED'
+          AND deleted = 0
     </select>
 </mapper>

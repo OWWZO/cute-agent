@@ -5,6 +5,10 @@ function text(value: unknown): string {
   return typeof value === "string" ? value : "";
 }
 
+export function isMissingAnswerText(value: unknown): boolean {
+  return text(value).includes("未能生成面向用户的最终说明");
+}
+
 /**
  * 终答只认服务端明确标记、且确实位于本轮最后的内容行。
  *

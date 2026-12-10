@@ -229,6 +229,68 @@ describe("ConversationTurnView", () => {
     expect(html).toContain('data-conversation-row="llm:1"');
   });
 
+  it("shows the stopped notice instead of the missing-final-answer copy", () => {
+    const [turn] = buildTurnRenderUnits([
+      row({
+        rowId: "turn:req-1:header",
+        kind: "turnHeader",
+        orderKey: 1,
+        status: "CANCELLED",
+        payload: {
+          title: "停止本轮",
+          state: "CANCELLED",
+          runOutcome: "stopped",
+          startedAt: "2026-12-08T09:00:00Z",
+        },
+      }),
+      row({
+        rowId: "llm:1",
+        kind: "assistantText",
+        orderKey: 2,
+        status: "CANCELLED",
+        payload: {
+          text: "任务已执行完成，但未能生成面向用户的最终说明。请补充问题后重试，或查看过程中的工具结果。",
+          phase: "final",
+        },
+      }),
+    ]);
+    const html = renderToStaticMarkup(
+      <ConversationTurnView unit={turn} sessionId="session-1" />
+    );
+
+    expect(html).toContain("已停止。你可以继续发送新消息。");
+    expect(html).not.toContain("未能生成面向用户的最终说明");
+    expect(html).toContain('data-turn-outcome="stopped"');
+  });
+
+  it("shows an incomplete notice when a completed run has no final answer", () => {
+    const [turn] = buildTurnRenderUnits([
+      row({
+        rowId: "turn:req-1:header",
+        kind: "turnHeader",
+        orderKey: 1,
+        payload: {
+          title: "执行完但没终答",
+          state: "COMPLETED",
+          runOutcome: "incomplete",
+          startedAt: "2026-12-08T09:00:00Z",
+        },
+      }),
+      row({
+        rowId: "tool:call-1",
+        kind: "toolCall",
+        orderKey: 2,
+        payload: { toolName: "Read", toolCallId: "call-1" },
+      }),
+    ]);
+    const html = renderToStaticMarkup(
+      <ConversationTurnView unit={turn} sessionId="session-1" />
+    );
+
+    expect(html).toContain("本轮已结束，但没有生成面向用户的最终说明");
+    expect(html).toContain('data-turn-outcome="incomplete"');
+  });
+
   it("only the last run final is moved to the conclusion slot", () => {
     const [turn] = buildTurnRenderUnits([
       row({
@@ -497,5 +559,62 @@ describe("ConversationTurnView", () => {
 
     expect(html).toContain("后台任务已完成");
     expect(html).not.toContain("data-user-message-anchor");
+  });
+
+  it("does not render a settled tool group as running", () => {
+    const [turn] = buildTurnRenderUnits([
+      row({
+        rowId: "turn:req-1:header",
+        kind: "turnHeader",
+        orderKey: 1,
+        status: "COMPLETED",
+        payload: { state: "COMPLETED" },
+      }),
+      row({
+        rowId: "tool:1",
+        kind: "toolCall",
+        orderKey: 2,
+        status: "RUNNING",
+        payload: { toolName: "Read", toolCallId: "1" },
+      }),
+      row({
+        rowId: "tool:2",
+        kind: "toolCall",
+        orderKey: 3,
+        status: "RUNNING",
+        payload: { toolName: "Read", toolCallId: "2" },
+      }),
+    ]);
+    const html = renderToStaticMarkup(
+      <ConversationTurnView unit={turn} sessionId="session-1" streaming />
+    );
+
+    expect(html).toContain("执行了 2 个步骤");
+    expect(html).not.toContain("正在执行");
+  });
+
+  it("does not stream rows of a settled turn", () => {
+    const [turn] = buildTurnRenderUnits([
+      row({
+        rowId: "turn:req-1:header",
+        kind: "turnHeader",
+        orderKey: 1,
+        status: "COMPLETED",
+        payload: { state: "COMPLETED" },
+      }),
+      row({
+        rowId: "llm:1:reasoning",
+        kind: "reasoning",
+        orderKey: 2,
+        status: "RUNNING",
+        payload: { text: "先读附件，再总结。" },
+      }),
+    ]);
+    const html = renderToStaticMarkup(
+      <ConversationTurnView unit={turn} sessionId="session-1" streaming />
+    );
+
+    expect(html).toContain('data-streaming="false"');
+    expect(html).not.toContain("thinking-shimmer");
   });
 });

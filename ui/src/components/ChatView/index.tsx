@@ -35,6 +35,7 @@ import {
 } from "@/components/Dialogue/tools/toolPreviewSource";
 import { MoonSpinner } from "@/components/ui/MoonSpinner";
 import SessionTaskComposerBar from "./SessionTaskComposerBar";
+import SessionQueueBar from "./SessionQueueBar";
 import { VirtualizedTurnList, type VirtualTurnPosition } from "./VirtualizedTurnList";
 import SubAgentsPanel from "./SubAgentsPanel";
 import type { AgentsPanelVariant } from "./subAgentsModel";
@@ -130,6 +131,7 @@ import type { PanelItemType } from "@/components/ActionPanel";
 import { selectLatestTurnPreviewFile } from "@/utils/workspacePreview";
 import { useConversationProjection } from "@/conversation/data/useConversationProjection";
 import { ConversationTurnView } from "@/conversation/render/ConversationTurnView";
+import { conversationPlanFromState } from "@/conversation/render/ConversationRowView";
 import {
   conversationUnitsToChatList,
   conversationUnitsToPlan,
@@ -341,14 +343,6 @@ const findTaskByStableKey = (
     }
     if (chat.conclusion) {
       walk(chat.conclusion);
-    }
-    // 派生层优先；只有未命中时才回退事实层，保留事实层独有任务的查找能力。
-    if (!hit) {
-      for (const group of chat.multiAgent?.tasks || []) {
-        for (const task of group || []) {
-          walk(task);
-        }
-      }
     }
     if (hit) {
       return hit;
@@ -658,6 +652,9 @@ const ChatView: CuteType.FC<Props> = (props) => {
   // 不是 run 结束，否则停止按钮会在每段助手正文结束时闪没。
   const canonicalRunSettled = Boolean(
     mainProjection.ready &&
+      // 服务端 state 明确说还能停时，不能因为“当前行都完成了”提前收口；
+      // 工具轮之间 loading/停止按钮必须继续存在。
+      !mainProjection.sessionState?.control.canStop &&
       isTurnRunSettled(lastProjectedTurn) &&
       // 已知活跃 requestId 时必须由同一轮的行确认；文本相同只能用于
       // 没有 requestId 的恢复场景，否则重复发同一句提示词会误判上一轮已收口。
@@ -714,8 +711,10 @@ const ChatView: CuteType.FC<Props> = (props) => {
     return undefined;
   }, [visibleChatList]);
   const plan = useMemo(
-    () => conversationUnitsToPlan(mainProjection.turns),
-    [mainProjection.turns]
+    () =>
+      conversationPlanFromState(mainProjection.sessionState?.plan) ??
+      conversationUnitsToPlan(mainProjection.turns),
+    [mainProjection.sessionState?.plan, mainProjection.turns]
   );
   const showAction = useMemo(
     () => resolveActionPanelVisibility({ taskList }),
@@ -1839,6 +1838,7 @@ const ChatView: CuteType.FC<Props> = (props) => {
       rows: [],
       runStatus: "RUNNING",
       status: "RUNNING",
+      outcome: "running",
       startedAt: now,
       title: query.slice(0, 40),
     };
@@ -1881,9 +1881,18 @@ const ChatView: CuteType.FC<Props> = (props) => {
   const rowHitlDock = useMemo(
     () =>
       mainRowsMode && mainProjection.turns.length > 0
-        ? resolveHitlDockFromRows(mainProjection.turns)
+        ? resolveHitlDockFromRows(
+            mainProjection.turns,
+            mainProjection.sessionState
+              ? new Set(
+                  mainProjection.sessionState.pendingInteractions.map(
+                    (item) => item.rowId
+                  )
+                )
+              : undefined
+          )
         : null,
-    [mainProjection.turns, mainRowsMode]
+    [mainProjection.sessionState, mainProjection.turns, mainRowsMode]
   );
   const legacyHitlDockSlot = useMemo(
     () => resolveHitlDockSlot(activeChat, taskList),
@@ -2147,6 +2156,11 @@ const ChatView: CuteType.FC<Props> = (props) => {
   /** Composer 堆栈：任务条常驻；pending HITL 替换 Composer（后台子 Agent 入口在右上角面板 + 输入框徽标） */
   const renderComposerStack = (inputKey: string) => (
     <>
+      <SessionQueueBar
+        sessionId={conversation.sessionId}
+        queue={mainProjection.sessionState?.queue}
+        onEdit={(text) => setComposerDraft(text)}
+      />
       <SessionTaskComposerBar
         chat={activeChat}
         taskList={taskList}

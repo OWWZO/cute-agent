@@ -11,6 +11,7 @@ export type AgentIngressMode =
 export type AgentIngressResponseFields = {
   mode?: AgentIngressMode;
   activeRequestId?: string | null;
+  commandId?: string | null;
   retryable?: boolean;
   duplicate?: boolean;
 };

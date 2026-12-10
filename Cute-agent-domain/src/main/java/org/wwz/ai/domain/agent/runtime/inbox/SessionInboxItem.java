@@ -21,6 +21,7 @@ public class SessionInboxItem {
     public static final String STATE_CLAIMED = "CLAIMED";
     public static final String STATE_DELIVERED = "DELIVERED";
     public static final String STATE_HELD = "HELD";
+    public static final String STATE_CANCELLED = "CANCELLED";
 
     private Long id;
     private String sessionId;
@@ -39,5 +40,11 @@ public class SessionInboxItem {
 
     public boolean isHeld() {
         return STATE_HELD.equals(state);
+    }
+
+    public boolean isOutstanding() {
+        return STATE_PENDING.equals(state)
+                || STATE_CLAIMED.equals(state)
+                || STATE_HELD.equals(state);
     }
 }

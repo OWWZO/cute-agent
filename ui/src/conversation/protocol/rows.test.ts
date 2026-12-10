@@ -3,6 +3,7 @@ import {
   compareConversationRows,
   isConversationRowKind,
   normalizeConversationRow,
+  normalizeConversationSessionState,
   sortConversationRows,
   type ConversationRow,
 } from "./rows";
@@ -71,5 +72,38 @@ describe("conversation row protocol", () => {
   it("recognises exactly the ten frozen kinds", () => {
     expect(isConversationRowKind("subagent")).toBe(true);
     expect(isConversationRowKind("task")).toBe(false);
+  });
+
+  it("keeps only valid queue items and drops unknown states", () => {
+    const state = normalizeConversationSessionState({
+      control: { phase: "running" },
+      queue: {
+        items: [
+          {
+            itemId: "7",
+            clientMessageId: "client-7",
+            state: "PENDING",
+            preview: "排队消息",
+            createdAt: "2026-12-09T10:00:00.000Z",
+            canCancel: true,
+            canResume: false,
+          },
+          { itemId: "8", state: "DELIVERED" },
+          { state: "PENDING" },
+        ],
+      },
+    });
+
+    expect(state?.queue.items).toEqual([
+      {
+        itemId: "7",
+        clientMessageId: "client-7",
+        state: "PENDING",
+        preview: "排队消息",
+        createdAt: "2026-12-09T10:00:00.000Z",
+        canCancel: true,
+        canResume: false,
+      },
+    ]);
   });
 });

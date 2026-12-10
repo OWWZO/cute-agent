@@ -10,7 +10,6 @@ import {
   replaceChatAtIndex,
   resolveLatestContextUsage,
   shouldOpenSessionControlStream,
-  shouldObserveRunTimeline,
 } from "./useConversationStream";
 import {
   planEmptyStreamClose,
@@ -21,10 +20,7 @@ import {
   resolveRunReplayState,
   shouldMarkStreamGap,
 } from "./stream/plans";
-import {
-  planBackgroundCardRefresh,
-  resolveActionPanelVisibility,
-} from "./streamState";
+import { resolveActionPanelVisibility } from "./streamState";
 import { parseAgentAnswer } from "@/utils/sseParsers";
 
 describe("useConversationStream helpers", () => {
@@ -99,7 +95,7 @@ describe("useConversationStream helpers", () => {
     // 账本回放灌过工具卡 / 有结论 / 有计划 → 不允许再全量重放（会重复挂卡）。
     const withCards = {
       ...shell,
-      multiAgent: { tasks: [[{ messageType: "tool_call" }]] },
+      tasks: [[{ messageType: "tool_call" }]],
     } as unknown as CHAT.ChatItem;
     expect(isContentlessRunChat(withCards)).toBe(false);
 
@@ -111,10 +107,7 @@ describe("useConversationStream helpers", () => {
 
     const withPlan = {
       ...shell,
-      multiAgent: {
-        tasks: [],
-        plan: { title: "p" }
-      },
+      plan: { title: "p" },
     } as unknown as CHAT.ChatItem;
     expect(isContentlessRunChat(withPlan)).toBe(false);
 
@@ -225,17 +218,6 @@ describe("useConversationStream helpers", () => {
         unpersisted: false,
       })
     ).toBe(false);
-  });
-
-  it("POST 确认前不订阅 run timeline", () => {
-    expect(
-      shouldObserveRunTimeline({ requestId: "req-1", requestAccepted: false })
-    ).toBe(false);
-    expect(
-      shouldObserveRunTimeline({ requestId: "req-1", requestAccepted: true })
-    ).toBe(true);
-    expect(shouldObserveRunTimeline({ requestId: "req-1" })).toBe(true);
-    expect(shouldObserveRunTimeline(undefined)).toBe(false);
   });
 
   it("新任务沿用上一轮最近的真实上下文快照", () => {
@@ -591,96 +573,6 @@ describe("useConversationStream helpers", () => {
 
   it("后台任务结算帧属于会话控制帧，不参与主 run 路由", () => {
     expect(isSessionControlPackage("background_task_settled")).toBe(true);
-  });
-
-  it("后台父卡刷新：流在飞不轮询，收口后有 running 后台卡才轮询", () => {
-    // 对齐 ZCode「账本权威、流可断」：父流 root result 即关，后台终态只落账本，
-    // 前端用有界轮询 replay 把父卡刷到终态（useConversationStream 的 effect 消费本决策）。
-    const runningChat = {
-      requestId: "req-bg",
-      multiAgent: {
-        tasks: [
-          [
-            {
-              messageType: "tool_result",
-              resultMap: {
-                run_in_background: true,
-                status: "running",
-                toolResult: '{"status":"running"}',
-              },
-            } as unknown as CHAT.Task,
-          ],
-        ],
-      },
-      metrics: { status: "SUCCESS" },
-    } as unknown as CHAT.ChatItem;
-
-    const settledChat = {
-      ...runningChat,
-      multiAgent: {
-        tasks: [
-          [
-            {
-              messageType: "tool_result",
-              resultMap: {
-                run_in_background: true,
-                status: "success",
-                toolResult: '{"status":"success"}',
-              },
-            } as unknown as CHAT.Task,
-          ],
-        ],
-      },
-    } as unknown as CHAT.ChatItem;
-
-    const waitingChat = {
-      ...runningChat,
-      metrics: { status: "WAITING_INPUT" },
-    } as unknown as CHAT.ChatItem;
-
-    const noTaskChat = { multiAgent: { tasks: [] } } as unknown as CHAT.ChatItem;
-
-    // 流还在（loading）：等 root result 收口，不轮询
-    expect(
-      planBackgroundCardRefresh({
-        loading: true,
-        chat: runningChat,
-      })
-    ).toBe("idle");
-    // 收口 + running 后台卡：轮询 replay
-    expect(
-      planBackgroundCardRefresh({
-        loading: false,
-        chat: runningChat,
-      })
-    ).toBe("poll");
-    // 后台卡已终态：停止
-    expect(
-      planBackgroundCardRefresh({
-        loading: false,
-        chat: settledChat,
-      })
-    ).toBe("idle");
-    // HITL 停驻不轮询
-    expect(
-      planBackgroundCardRefresh({
-        loading: false,
-        chat: waitingChat,
-      })
-    ).toBe("idle");
-    // 无 requestId / 无后台卡：不动
-    expect(
-      planBackgroundCardRefresh({
-        loading: false,
-        chat: null,
-      })
-    ).toBe("idle");
-    expect(
-      planBackgroundCardRefresh({
-        loading: false,
-        chat: noTaskChat,
-      })
-    ).toBe("idle");
   });
 
   it("空流收口后账本 SUCCESS 会把 loading 归位", () => {

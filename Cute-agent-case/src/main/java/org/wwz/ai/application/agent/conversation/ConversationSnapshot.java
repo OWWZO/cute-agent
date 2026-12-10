@@ -14,9 +14,8 @@ import java.util.List;
  *
  * <p>客户端收到快照必须整体替换本地行集合，不允许与已有行合并。</p>
  *
- * <p>当前阶段不包含 {@code state}（pendingInteractions / todoPlan / queue）：
- * 这些会话状态在对应阶段实现前返回空壳会让客户端误判“没有待确认”，
- * 因此先不出现该字段。</p>
+ * <p>{@code state} 是服务端从同一份行集合归约出的会话级状态（控制态、
+ * 待确认、子 Agent、计划、队列壳），客户端刷新时一次恢复，不再靠旧链路补。</p>
  */
 @Data
 @Builder
@@ -36,6 +35,12 @@ public class ConversationSnapshot {
     private long watermark;
 
     private ConversationRowStatus status;
+
+    /**
+     * 会话级完整状态；与 {@code rows} 来自同一份投影，不会出现
+     * “行还在等确认、state 却说空闲”的漂移。
+     */
+    private ConversationSessionState state;
 
     private List<ConversationRow> rows;
 

@@ -75,43 +75,33 @@ describe("taskIdentity", () => {
       files: [],
       forceStop: false,
       loading: true,
-      tasks: [],
+      tasks: [[
+        agentTask({
+          messageId: "agent-b",
+          resultMap: { toolName: "Agent", toolCallId: "agent-a" },
+        }),
+        agentTask({
+          messageId: "agent-b-real",
+          resultMap: { toolName: "Agent", toolCallId: "agent-b" },
+        }),
+      ]],
       timeline: [],
-      multiAgent: {
-        tasks: [
-          [
-            agentTask({
-              messageId: "agent-b",
-              resultMap: { toolName: "Agent", toolCallId: "agent-a" },
-            }),
-            agentTask({
-              messageId: "agent-b-real",
-              resultMap: { toolName: "Agent", toolCallId: "agent-b" },
-            }),
-          ],
-        ],
-      },
-    } as CHAT.ChatItem;
+    } as unknown as CHAT.ChatItem;
     expect(findBestAgentTask(chat, "agent-b")?.resultMap?.toolCallId).toBe(
       "agent-b"
     );
   });
 
-  it("事实层与派生层出现同一任务时只返回一次", () => {
-    const derivedTask = agentTask({
-      messageId: "shared-task",
-      resultMap: { toolName: "Agent", toolCallId: "shared-call" },
-    });
-    const factTask = agentTask({
+  it("walkChatTasks 只遍历 canonical 行适配后的任务树", () => {
+    const canonicalTask = agentTask({
       messageId: "shared-task",
       resultMap: { toolName: "Agent", toolCallId: "shared-call" },
     });
     const chat = {
-      multiAgent: { tasks: [[factTask]] },
-      tasks: [[derivedTask]],
+      tasks: [[canonicalTask]],
     } as unknown as CHAT.ChatItem;
 
-    expect(walkChatTasks(chat)).toEqual([derivedTask]);
+    expect(walkChatTasks(chat)).toEqual([canonicalTask]);
   });
 
   it("allows stream placeholder upgrade but not merging two real toolCallIds", () => {

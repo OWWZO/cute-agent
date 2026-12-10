@@ -68,7 +68,7 @@ public class AgentSessionStreamFrame {
     @JsonProperty("transient")
     private boolean transientItem;
 
-    /** 运行状态，当前取值为 {@code running}、{@code success}、{@code failed}。 */
+    /** 运行状态，当前取值为 {@code running}、{@code success}、{@code stopped}、{@code failed}。 */
     private String status;
 
     /** 本帧新增的文本增量；来源未设置时可能为 null，客户端不得直接与字符串拼接。 */

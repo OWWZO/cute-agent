@@ -8,9 +8,33 @@
 import {
   type ConversationRow,
   type ConversationRowStatus,
-  isTerminalRowStatus,
+  isConversationRowStatus,
   sortConversationRows,
 } from "../protocol/rows";
+
+export type TurnWorkSegment = {
+  runId?: string;
+  state: ConversationRowStatus;
+  startedAt?: string;
+  endedAt?: string;
+};
+
+export type TurnRunOutcome =
+  | "running"
+  | "waiting_input"
+  | "success"
+  | "incomplete"
+  | "stopped"
+  | "failed";
+
+const RUN_OUTCOMES: ReadonlySet<string> = new Set([
+  "running",
+  "waiting_input",
+  "success",
+  "incomplete",
+  "stopped",
+  "failed",
+]);
 
 export type TurnRenderUnit = {
   key: string;
@@ -20,15 +44,19 @@ export type TurnRenderUnit = {
   userInput?: ConversationRow;
   rows: ConversationRow[];
   /**
-   * 轮次头携带的账本 run 状态。
+   * 服务端 turnHeader 下发的轮次状态。
    *
-   * `status` 是展示状态：工具轮之间所有行都完成了，它会短暂变成 COMPLETED，
-   * 但 run 还在继续。判断“这一轮是否真的结束”必须读 runStatus，不能读 status。
+   * 前端不再从行状态反推“这一轮是否结束”；`status` 与 `runStatus`
+   * 都来自同一个 `turnHeader.state`，避免实时/刷新两套判断。
    */
   runStatus: ConversationRowStatus;
   status: ConversationRowStatus;
+  /** 服务端轮次结论；停止/失败/缺终答不能由前端文案反推。 */
+  outcome: TurnRunOutcome;
   startedAt?: string;
+  endedAt?: string;
   durationMs?: number;
+  workSegments?: TurnWorkSegment[];
   title?: string;
 };
 
@@ -40,63 +68,73 @@ function payloadText(
   return typeof value === "string" && value.trim() ? value : undefined;
 }
 
-function resolveDurationMs(
-  unit: TurnRenderUnit,
-  startedAt: string | undefined
+function payloadNumber(
+  row: ConversationRow | undefined,
+  field: string
 ): number | undefined {
-  const explicit = unit.header?.payload?.durationMs;
-  const explicitMs =
-    typeof explicit === "number" && Number.isFinite(explicit)
-      ? explicit
-      : undefined;
-  if (!startedAt) {
-    return explicitMs;
-  }
-  const start = Date.parse(startedAt);
-  if (!Number.isFinite(start)) {
-    return explicitMs;
-  }
-  let end = start;
-  for (const row of [unit.userInput, ...unit.rows]) {
-    const time = row ? Date.parse(row.createdAt) : Number.NaN;
-    if (Number.isFinite(time) && time > end) {
-      end = time;
-    }
-  }
-  const span = end > start ? end - start : undefined;
-  if (explicitMs === undefined) {
-    return span;
-  }
-  if (span === undefined) {
-    return explicitMs;
-  }
-  // 续跑轮共享 turnId：轮次头只带第一段 run 的时长，跨度更长时以跨度为整轮时长。
-  return Math.max(explicitMs, span);
+  const value = row?.payload?.[field];
+  return typeof value === "number" && Number.isFinite(value)
+    ? value
+    : undefined;
 }
 
-function resolveStatus(unit: TurnRenderUnit): ConversationRowStatus {
-  // 轮次头只是标题行；实时链路可能还没把它的状态收敛到终态。
-  // 只要本轮已经有真实正文/工具行，就以正文行的事实为准，
-  // 避免“所有工具都完成了，计时器还在走”。
-  const bodyStatuses = unit.rows.map((row) => row.status);
-  const statuses = (bodyStatuses.length
-    ? bodyStatuses
-    : [unit.header?.status]
-  )
-    .filter((status): status is ConversationRowStatus => Boolean(status));
-  if (statuses.includes("WAITING_INPUT")) {
-    return "WAITING_INPUT";
+function payloadStatus(
+  row: ConversationRow | undefined,
+  field: string
+): ConversationRowStatus | undefined {
+  const value = row?.payload?.[field];
+  return isConversationRowStatus(value) ? value : undefined;
+}
+
+function payloadOutcome(
+  row: ConversationRow | undefined
+): TurnRunOutcome | undefined {
+  const value = row?.payload?.runOutcome;
+  return typeof value === "string" && RUN_OUTCOMES.has(value)
+    ? (value as TurnRunOutcome)
+    : undefined;
+}
+
+function fallbackOutcome(status: ConversationRowStatus): TurnRunOutcome {
+  switch (status) {
+    case "RUNNING":
+      return "running";
+    case "WAITING_INPUT":
+      return "waiting_input";
+    case "CANCELLED":
+      return "stopped";
+    case "FAILED":
+      return "failed";
+    default:
+      return "success";
   }
-  if (statuses.some((status) => !isTerminalRowStatus(status))) {
-    return "RUNNING";
+}
+
+function readWorkSegments(
+  row: ConversationRow | undefined
+): TurnWorkSegment[] {
+  const raw = row?.payload?.workSegments;
+  if (!Array.isArray(raw)) {
+    return [];
   }
-  if (statuses.includes("FAILED")) {
-    return "FAILED";
+  const segments: TurnWorkSegment[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== "object" || Array.isArray(item)) {
+      continue;
+    }
+    const record = item as Record<string, unknown>;
+    if (!isConversationRowStatus(record.state)) {
+      continue;
+    }
+    segments.push({
+      runId: typeof record.runId === "string" ? record.runId : undefined,
+      state: record.state,
+      startedAt:
+        typeof record.startedAt === "string" ? record.startedAt : undefined,
+      endedAt: typeof record.endedAt === "string" ? record.endedAt : undefined,
+    });
   }
-  if (statuses.includes("CANCELLED")) {
-    return "CANCELLED";
-  }
-  return "COMPLETED";
+  return segments;
 }
 
 /** run 级终态：COMPLETED / FAILED / CANCELLED；WAITING_INPUT 是停驻，不算收口。 */
@@ -124,8 +162,45 @@ export function isTurnRunSettled(
   return turn.status !== "RUNNING" && isRunSettledStatus(turn.runStatus);
 }
 
+export type CachedTurnRenderUnit = {
+  revision: string;
+  unit: TurnRenderUnit;
+};
+
+export type BuildTurnRenderUnitsOptions = {
+  /**
+   * 轮次级身份缓存。未变化的轮次直接返回上一次的 unit 对象，
+   * 让 `ConversationTurnView` 的 memo 在流式期间继续生效。
+   */
+  cache?: Map<string, CachedTurnRenderUnit>;
+  /**
+   * 服务端行变化驱动的轮次版本号。只有该轮的行真正变化时才递增。
+   */
+  revisions?: Record<string, number>;
+  /**
+   * 缓存命名空间。同一份缓存跨会话复用时，turnId 可能相同，
+   * 必须靠 session 作用域隔离，避免把上一个会话的轮次对象串过来。
+   */
+  namespace?: string;
+};
+
+function fallbackRevision(unit: TurnRenderUnit): string {
+  const lastRow = unit.rows[unit.rows.length - 1];
+  return [
+    unit.rows.length,
+    unit.header?.updatedAt ?? "",
+    unit.header?.status ?? "",
+    unit.userInput?.updatedAt ?? "",
+    lastRow?.rowId ?? "",
+    lastRow?.updatedAt ?? "",
+    unit.status,
+    unit.outcome,
+  ].join("|");
+}
+
 export function buildTurnRenderUnits(
-  rows: ConversationRow[]
+  rows: ConversationRow[],
+  options: BuildTurnRenderUnitsOptions = {}
 ): TurnRenderUnit[] {
   const units = new Map<string, TurnRenderUnit>();
   for (const row of sortConversationRows(rows)) {
@@ -139,6 +214,8 @@ export function buildTurnRenderUnits(
         rows: [],
         runStatus: "RUNNING",
         status: "COMPLETED",
+        outcome: "running",
+        workSegments: [],
       };
       units.set(turnId, unit);
     }
@@ -154,17 +231,56 @@ export function buildTurnRenderUnits(
     unit.rows.push(row);
   }
 
-  return [...units.values()].map((unit) => {
+  const built = [...units.values()].map((unit) => {
     const startedAt =
       payloadText(unit.header, "startedAt") ?? unit.header?.createdAt;
-    const status = resolveStatus(unit);
+    // 轮次状态只认服务端 turnHeader.state；旧数据缺字段时退回 header.status，
+    // 不再扫描 body 行猜“是否还在跑”。
+    const state =
+      payloadStatus(unit.header, "state") ??
+      unit.header?.status ??
+      "COMPLETED";
     return {
       ...unit,
-      status,
-      runStatus: unit.header?.status ?? status,
+      status: state,
+      runStatus: state,
+      outcome: payloadOutcome(unit.header) ?? fallbackOutcome(state),
       startedAt,
-      durationMs: resolveDurationMs(unit, startedAt),
+      endedAt: payloadText(unit.header, "endedAt"),
+      durationMs:
+        payloadNumber(unit.header, "activeMs") ??
+        payloadNumber(unit.header, "durationMs"),
+      workSegments: readWorkSegments(unit.header),
       title: payloadText(unit.header, "title"),
     };
   });
+
+  const cache = options.cache;
+  if (!cache) {
+    return built;
+  }
+
+  const revisions = options.revisions;
+  const namespace = options.namespace;
+  const seen = new Set<string>();
+  const stabilized = built.map((unit) => {
+    const revision =
+      revisions && revisions[unit.turnId] !== undefined
+        ? `rev:${revisions[unit.turnId]}`
+        : fallbackRevision(unit);
+    const cacheKey = namespace ? `${namespace}\u0000${unit.turnId}` : unit.turnId;
+    const cached = cache.get(cacheKey);
+    seen.add(cacheKey);
+    if (cached && cached.revision === revision) {
+      return cached.unit;
+    }
+    cache.set(cacheKey, { revision, unit });
+    return unit;
+  });
+  for (const cacheKey of cache.keys()) {
+    if (!seen.has(cacheKey)) {
+      cache.delete(cacheKey);
+    }
+  }
+  return stabilized;
 }

@@ -38,8 +38,20 @@ public interface IGptQueryApplicationService {
      * 带客户端 requestId 的子会话提交。{@code requestId} 为空时保持原生成逻辑，
      * 非空时用于同会话并发转换的幂等键。
      */
+    default AgentQuerySubmitResult submitSessionQuery(String sessionId,
+                                                      String query,
+                                                      SessionPreferences preferences,
+                                                      String requestId) {
+        return submitSessionQuery(sessionId, query, preferences, requestId, null);
+    }
+
+    /**
+     * 带客户端命令 ID 的子会话提交。commandId 用于账本级幂等，
+     * 与 requestId 分离，重复提交不会产生第二轮 run。
+     */
     AgentQuerySubmitResult submitSessionQuery(String sessionId,
                                               String query,
                                               SessionPreferences preferences,
-                                              String requestId);
+                                              String requestId,
+                                              String commandId);
 }

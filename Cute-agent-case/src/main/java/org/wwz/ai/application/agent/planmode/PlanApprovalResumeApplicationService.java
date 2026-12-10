@@ -17,6 +17,7 @@ import org.wwz.ai.application.agent.stream.SessionEventClock;
 import org.wwz.ai.application.agent.stream.SessionProjectionRegistry;
 import org.wwz.ai.application.agent.authorization.ConversationSessionAuthorizationService;
 import org.wwz.ai.application.agent.authorization.SessionOwnershipDeniedException;
+import org.wwz.ai.application.agent.conversation.ConversationTurnIdResolver;
 import org.wwz.ai.domain.agent.adapter.port.BackgroundTaskWakePort;
 import org.wwz.ai.domain.agent.runtime.command.AgentExecutionCommand;
 import org.wwz.ai.domain.agent.runtime.dto.Message;
@@ -71,6 +72,9 @@ public class PlanApprovalResumeApplicationService {
 
     @Resource
     private AgentTimelineFrameEnricher agentTimelineFrameEnricher;
+
+    @Resource
+    private ConversationTurnIdResolver conversationTurnIdResolver;
 
     public AgentQuerySubmitResult resume(String resumeRequestId) {
         if (StringUtils.isBlank(resumeRequestId)) {
@@ -220,6 +224,7 @@ public class PlanApprovalResumeApplicationService {
         Integer agentType = resumeContext.getAgentType();
         return AgentExecutionCommand.builder()
                 .requestId(record.getResumeRequestId())
+                .turnId(resolveTurnId(record.getSourceRequestId()))
                 .sessionId(record.getSessionId())
                 .userId(userId)
                 .query("")
@@ -231,6 +236,12 @@ public class PlanApprovalResumeApplicationService {
                 .resumeApprovalId(record.getApprovalId())
                 .resumeContextJson(record.getResumeContextJson())
                 .build();
+    }
+
+    private String resolveTurnId(String sourceRequestId) {
+        return conversationTurnIdResolver == null
+                ? sourceRequestId
+                : conversationTurnIdResolver.resolveForSource(sourceRequestId);
     }
 
     public static List<Message> appendDecisionObservation(List<Message> working,

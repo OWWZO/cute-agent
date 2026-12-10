@@ -26,6 +26,7 @@ public class GptQueryRequestMapper {
                 .query(request.getQuery())
                 .sessionId(request.getSessionId())
                 .requestId(request.getRequestId())
+                .commandId(request.getCommandId())
                 .collaborationMode(collaborationMode)
                 .agentKey(request.getAgentKey())
                 .traceId(request.getTraceId())

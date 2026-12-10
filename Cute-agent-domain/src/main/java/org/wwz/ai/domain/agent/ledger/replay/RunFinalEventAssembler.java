@@ -5,6 +5,7 @@ import org.wwz.ai.domain.agent.cute.model.constant.Constants;
 import org.wwz.ai.domain.agent.ledger.model.DialogueRunView;
 import org.wwz.ai.domain.agent.ledger.model.ExecutionLedgerConstants;
 import org.wwz.ai.domain.agent.ledger.model.replay.ProjectedReplayEvent;
+import org.wwz.ai.domain.agent.runtime.agent.ReactFinalAnswerResolver;
 import org.wwz.ai.domain.agent.runtime.stream.AgentStreamResult;
 
 import java.time.ZoneId;
@@ -135,12 +136,19 @@ final class RunFinalEventAssembler {
         if (run == null) {
             return null;
         }
-        if (StringUtils.isBlank(run.getFinalSummaryText())
-                && Integer.valueOf(ExecutionLedgerConstants.STATUS_STOPPED)
-                .equals(run.getStatus())) {
+        if (Integer.valueOf(ExecutionLedgerConstants.STATUS_STOPPED)
+                .equals(run.getStatus())
+                && isMissingAnswer(run.getFinalSummaryText())) {
             return ExecutionLedgerConstants.STOPPED_USER_FACING_SUMMARY;
         }
         return SummaryReplayResultResolver.resolve(run.getFinalSummaryText()).getSummaryText();
+    }
+
+    private static boolean isMissingAnswer(String text) {
+        if (StringUtils.isBlank(text)) {
+            return true;
+        }
+        return StringUtils.equals(text, ReactFinalAnswerResolver.MISSING_USER_FACING_ANSWER);
     }
 
     private static String messageTime(DialogueRunView run) {

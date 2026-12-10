@@ -45,6 +45,18 @@ describe("task review run selection", () => {
     expect(turns[1].toolCallCount).toBe(4);
   });
 
+  it("prefers the persisted turnId over requestId prefixes", () => {
+    const turns = groupReviewTurns([
+      run("req-1", "SUCCESS", "第一个请求", { turnId: "req-1" }),
+      run("req-2", "SUCCESS", "", { turnId: "req-1" }),
+      run("req-3", "SUCCESS", "第二个请求", { turnId: "req-3" }),
+    ]);
+
+    expect(turns).toHaveLength(2);
+    expect(turns[0].requestIds).toEqual(["req-1", "req-2"]);
+    expect(turns[1].requestIds).toEqual(["req-3"]);
+  });
+
   it("finds a turn by any of its run ids", () => {
     const turns = groupReviewTurns([
       run("req-1", "SUCCESS", "第一个请求"),

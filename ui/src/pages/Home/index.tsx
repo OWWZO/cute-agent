@@ -81,7 +81,7 @@ import {
 } from "@/types/conversation";
 import FeaturedConversationAdminPanel from "./FeaturedConversationAdminPanel";
 import {
-  hydrateSessionWithReplay,
+  hydrateSessionForOpen,
   resolveInitialSession,
 } from "./sessionBootstrap";
 import { useRecentSessions } from "./useRecentSessions";
@@ -575,7 +575,7 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
               if (disposed || !detail || isHistoryDetailEmpty(detail)) {
                 return;
               }
-              const hydrated = await hydrateSessionWithReplay(
+              const hydrated = await hydrateSessionForOpen(
                 detail,
                 (requestId) => loadRunReplay(initialSessionId, requestId),
                 (requestId, error) => {
@@ -872,7 +872,7 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
           // 无论有没有本地快照，都先补齐服务端回放，再与本地轨迹合并。
           // 不能假设“本地快照一定完整”：它在 follow/摘要刷新后可能只剩空壳，
           // 一旦跳过回放，子会话切进来就会先显示轨迹、随后被摘要壳清空。
-          const hydrated = await hydrateSessionWithReplay(
+          const hydrated = await hydrateSessionForOpen(
             detail,
             (requestId) => loadRunReplay(session.sessionId, requestId),
             (requestId, error) => {
@@ -1051,7 +1051,7 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
         after: historyNextCursor,
       })
       .then(async (page) => {
-        const hydratedPage = await hydrateSessionWithReplay(
+        const hydratedPage = await hydrateSessionForOpen(
           page,
           (requestId) => loadRunReplay(sessionId, requestId),
           (requestId, error) => {

@@ -67,6 +67,7 @@ public class AgentSessionPrinterSubAgentFinishTest {
         AgentStreamEvent response = (AgentStreamEvent) stream.payloads.get(0);
         Assert.assertEquals("plan_approval", response.getMessageType());
         Assert.assertTrue(Boolean.TRUE.equals(response.getFinish()));
+        Assert.assertEquals("waiting_input", response.getResultMap().get("runStatus"));
         Assert.assertFalse(stream.completed.get());
     }
 
@@ -86,6 +87,7 @@ public class AgentSessionPrinterSubAgentFinishTest {
         AgentStreamEvent response = (AgentStreamEvent) stream.payloads.get(0);
         Assert.assertEquals("ask_user_question", response.getMessageType());
         Assert.assertTrue(Boolean.TRUE.equals(response.getFinish()));
+        Assert.assertEquals("waiting_input", response.getResultMap().get("runStatus"));
         Assert.assertFalse(stream.completed.get());
     }
 

@@ -74,6 +74,7 @@ public class AgentSessionQueryController {
                     .protocolVersion(protocolVersion)
                     .sessionId(sessionId)
                     .requestId(body.getRequestId())
+                    .commandId(body.getCommandId())
                     .query(query)
                     .preferences(SessionPreferences.builder()
                             .model(body.getModel())

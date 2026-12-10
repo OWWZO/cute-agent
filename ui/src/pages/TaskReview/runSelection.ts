@@ -21,12 +21,19 @@ function normalizeStatus(value?: string | null) {
   return String(value || "UNKNOWN").trim().toUpperCase();
 }
 
-function isContinuationRun(run: ConversationRunSummary, hasCurrentTurn: boolean) {
+function isContinuationRun(
+  run: ConversationRunSummary,
+  currentTurnId: string | null
+) {
+  const turnId = String(run.turnId || "").trim();
+  if (turnId) {
+    return currentTurnId !== null && turnId === currentTurnId;
+  }
   const requestId = String(run.requestId || "");
   if (requestId.startsWith(RESUME_REQUEST_ID_PREFIX)) {
     return true;
   }
-  return hasCurrentTurn && !String(run.queryPreview || "").trim();
+  return currentTurnId !== null && !String(run.queryPreview || "").trim();
 }
 
 function buildTurn(runs: ConversationRunSummary[]): ReviewTurn {
@@ -70,15 +77,14 @@ export function groupReviewTurns(
   runs: readonly ConversationRunSummary[]
 ): ReviewTurn[] {
   const turns: ConversationRunSummary[][] = [];
+  let currentTurnId: string | null = null;
   for (const run of runs) {
-    if (
-      turns.length > 0 &&
-      isContinuationRun(run, turns[turns.length - 1].length > 0)
-    ) {
+    if (turns.length > 0 && isContinuationRun(run, currentTurnId)) {
       turns[turns.length - 1].push(run);
       continue;
     }
     turns.push([run]);
+    currentTurnId = String(run.turnId || run.requestId || "").trim() || null;
   }
   return turns.map(buildTurn);
 }

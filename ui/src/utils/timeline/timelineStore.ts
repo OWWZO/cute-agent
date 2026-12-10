@@ -573,12 +573,6 @@ export function isRunFinalTimelineItem(
   );
 }
 
-export function isRunTimelineTerminal(status?: string): boolean {
-  return ["SUCCESS", "FAILED", "STOPPED", "TIMEOUT", "WAITING_INPUT"].includes(
-    String(status || "").toUpperCase()
-  );
-}
-
 /** 只有真正交付最终答复的 run 状态才允许产生 conclusion。 */
 export function isRunFinalStatus(status?: string): boolean {
   return ["SUCCESS", "FAILED", "STOPPED", "TIMEOUT"].includes(

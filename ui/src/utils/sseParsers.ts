@@ -11,7 +11,13 @@ const answerEnvelopeSchema = z.object({
   packageType: z.string(),
   finished: z.boolean(),
   errorMsg: z.string().nullable().optional().transform((value) => value ?? ""),
-  resultMap: z.object({ eventData: z.unknown().optional() }).passthrough().optional().default({}),
+  // 控制帧（heartbeat / follow_idle 等）允许显式携带 null；它只表示"本帧没有
+  // 业务载荷"，不是协议错误。统一归一成空对象，避免单帧被整条丢弃。
+  resultMap: z
+    .object({ eventData: z.unknown().optional() })
+    .passthrough()
+    .nullish()
+    .transform((value) => value ?? {}),
 }).passthrough();
 
 const timelineEnvelopeSchema = z.object({

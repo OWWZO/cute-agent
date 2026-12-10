@@ -63,7 +63,9 @@ describe("toConversationToolTask", () => {
       })
     );
 
-    expect(task.resultMap?.toolName).toBe("工具调用");
+    expect(task.resultMap?.toolName).toBe(
+      "工具身份缺失（toolCallId=call_1）"
+    );
     expect(task.resultMap?.toolName).not.toBe("tool");
   });
 
