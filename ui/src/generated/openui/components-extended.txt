@@ -1,4 +1,4 @@
-# generated from library.ts@8e66d1d71ab9 — regenerate with npm run openui:build
+# generated from library.ts@be3362b07594 — regenerate with npm run openui:build
 
 Additional components and @functions beyond the core set already in your system prompt.
 Same syntax as the core set: positional arguments, `?` marks optional ones.

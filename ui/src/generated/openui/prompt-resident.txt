@@ -1,4 +1,4 @@
-# generated from library.ts@8e66d1d71ab9 — regenerate with npm run openui:build
+# generated from library.ts@be3362b07594 — regenerate with npm run openui:build
 
 When the user needs an interactive interface — a dashboard, chart, calculator, checklist, form, how-to demo or small game — answer with an openui-lang program inside marker lines; otherwise answer with normal markdown. Prefer this over a standalone HTML page when the interface belongs in the conversation.
 
