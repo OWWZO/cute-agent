@@ -344,6 +344,59 @@ class WebFetcherTest(unittest.IsolatedAsyncioTestCase):
             raised.exception.details["finalUrl"],
         )
 
+    async def test_should_classify_xml_and_image_as_distinct_unsupported_types(self):
+        cases = (
+            ("application/atom+xml", "xml_rss"),
+            ("image/png", "image"),
+        )
+        for content_type, expected in cases:
+            with self.subTest(content_type=content_type):
+                class FakeResponse:
+                    url = "https://example.com/resource"
+                    status = 200
+                    reason = "OK"
+                    headers = {"Content-Type": content_type}
+
+                    async def __aenter__(self):
+                        return self
+
+                    async def __aexit__(self, *args):
+                        return None
+
+                    def raise_for_status(self):
+                        return None
+
+                class FakeSession:
+                    def __init__(self, **kwargs):
+                        pass
+
+                    async def __aenter__(self):
+                        return self
+
+                    async def __aexit__(self, *args):
+                        return None
+
+                    def get(self, url, **kwargs):
+                        return FakeResponse()
+
+                with patch(
+                    "cute_tool.tool.web_fetcher.aiohttp.ClientSession",
+                    FakeSession,
+                ):
+                    with self.assertRaises(WebFetchError) as raised:
+                        await WebFetcher()._download_page(
+                            "https://example.com/resource", 30
+                        )
+
+                self.assertEqual(415, raised.exception.status_code)
+                self.assertEqual(
+                    "CONTENT_TYPE_UNSUPPORTED",
+                    raised.exception.error_code,
+                )
+                self.assertEqual(
+                    expected, raised.exception.details["detectedType"]
+                )
+
     async def test_should_route_pdf_hint_to_exa_without_local_download(self):
         fetcher = WebFetcher()
         request = WebFetchRequest(

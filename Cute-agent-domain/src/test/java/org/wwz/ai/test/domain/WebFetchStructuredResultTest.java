@@ -342,6 +342,31 @@ public class WebFetchStructuredResultTest {
     }
 
     @Test
+    public void unsupportedXmlRssUsesScriptHint() {
+        AtomicInteger calls = new AtomicInteger();
+        WebFetchTool tool = new WebFetchTool();
+        AgentContext context = context(
+                calls,
+                failingDocumentProviderPort(
+                        415,
+                        "CONTENT_TYPE_UNSUPPORTED",
+                        "{\"contentType\":\"application/atom+xml\",\"detectedType\":\"xml_rss\","
+                                + "\"finalUrl\":\"https://export.arxiv.org/api/query?id_list=1\"}"
+                )
+        );
+
+        ToolResultPayloadHelper result = execute(
+                tool,
+                context,
+                "https://export.arxiv.org/api/query?id_list=1"
+        );
+
+        Assert.assertEquals("content_type_unsupported", result.data.get("failureClass"));
+        Assert.assertTrue(String.valueOf(result.data.get("hint")).contains("XML/RSS"));
+        Assert.assertTrue(String.valueOf(result.data.get("hint")).contains("不要重复 WebFetch"));
+    }
+
+    @Test
     public void providerRouteResultIsCachedWithProviderMetadata() {
         AtomicInteger calls = new AtomicInteger();
         WebFetchTool tool = new WebFetchTool();

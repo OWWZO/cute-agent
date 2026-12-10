@@ -815,6 +815,8 @@ public class WebFetchTool implements BaseTool {
                 case "ppt" -> "PPT 抓取失败：建议用 Bash 下载到 workspace，再转换为 .pptx 后用现有文档解析工具阅读。";
                 case "pptx" -> "PPTX 抓取失败：建议用 Bash 下载到 workspace，再用现有文档解析工具阅读。";
                 case "csv" -> "CSV 抓取失败：建议用 Bash 下载到 workspace，再用 pandas/csv 读取。";
+                case "xml_rss" -> "该地址返回 XML/RSS：请用 Bash 运行脚本（如 xmllint 或 Python）解析，不要重复 WebFetch。";
+                case "image" -> "该地址返回图片，web_fetch 不解析图片：请用 Bash 下载到 workspace，再用图片查看/识别工具处理。";
                 default -> "该地址不是 HTML/文本：建议用 Bash 下载到 workspace 后阅读。";
             };
         }

@@ -111,5 +111,5 @@ cute:
 - 其他文档抓取优先级：Firecrawl Scrape → Jina Reader（有 Key）→ Jina Reader（无 Key）。支持 `.doc/.docx/.docm`、`.xls/.xlsx/.xlsm`、`.ppt/.pptx/.pptm`、`.csv/.tsv`，也支持 `format`/`type`/`file` 等查询参数提示。
 - PDF 使用 `EXA_API_KEY`（可选 `EXA_CONTENTS_URL`）；Tavily 使用 `TAVILY_API_KEY`（可选 `TAVILY_EXTRACT_URL`）；Diffbot 使用 `DIFFBOT_API_KEY`（可选 `DIFFBOT_EXTRACT_URL`）；Firecrawl 使用 `FIRECRAWL_API_KEY`（可选 `FIRECRAWL_SCRAPE_URL`）；Jina 的 `JINA_API_KEY` 可选，可用 `JINA_READER_URL` 覆盖地址。
 - Jina 的“有 Key”和“无 Key”是两个独立尝试：有 Key 时先带鉴权请求，未配置或失败后再走无 Key Reader。
-- 没有 URL 提示的二进制文档仍返回 `415 CONTENT_TYPE_UNSUPPORTED`，并在 `details` 中带 `contentType/detectedType/finalUrl`，由上层提示 Agent 用 Bash 下载后阅读。
+- 没有 URL 提示的二进制文档仍返回 `415 CONTENT_TYPE_UNSUPPORTED`，并在 `details` 中带 `contentType/detectedType/finalUrl`，由上层提示 Agent 用 Bash 下载后阅读。`detectedType` 额外区分 `image` 与 `xml_rss`（Atom/RSS/XML），提示 Agent 改用图片工具或脚本解析，不要重复 WebFetch。
 - 带 `url_validator` 的 DeepSearch 调用不启用第三方 Reader，仍走原有本地抓取和 SSRF 校验。

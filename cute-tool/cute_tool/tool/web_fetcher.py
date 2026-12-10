@@ -556,7 +556,8 @@ class WebFetcher:
                 content_type = (response.headers.get("Content-Type") or "").lower()
                 if not self._is_supported_content_type(content_type):
                     raise WebFetchError(
-                        "web_fetch 仅支持 HTML、Markdown 或纯文本内容",
+                        "web_fetch 仅支持 HTML、Markdown、纯文本或 JSON 内容；"
+                        "XML/RSS 请用脚本解析，图片/PDF/Office 请用专门工具或先下载到 workspace",
                         status_code=415,
                         error_code="CONTENT_TYPE_UNSUPPORTED",
                         stage="download",
@@ -626,7 +627,8 @@ class WebFetcher:
                     ).lower()
                     if not self._is_supported_content_type(content_type):
                         raise WebFetchError(
-                            "web_fetch 仅支持 HTML、Markdown 或纯文本内容",
+                            "web_fetch 仅支持 HTML、Markdown、纯文本或 JSON 内容；"
+                            "XML/RSS 请用脚本解析，图片/PDF/Office 请用专门工具或先下载到 workspace",
                             status_code=415,
                             error_code="CONTENT_TYPE_UNSUPPORTED",
                             stage="download",
@@ -971,6 +973,10 @@ class WebFetcher:
             detected_type = "xls"
         elif "ms-powerpoint" in normalized:
             detected_type = "ppt"
+        elif "image/" in normalized:
+            detected_type = "image"
+        elif "xml" in normalized:
+            detected_type = "xml_rss"
         else:
             detected_type = "unknown"
         return {
