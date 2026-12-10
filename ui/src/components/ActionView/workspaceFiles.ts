@@ -512,9 +512,6 @@ export function collectChatFileTasks(chat?: CHAT.ChatItem | null): PanelItemType
   for (const group of chat.tasks || []) {
     collected.push(...flattenTasksWithFiles(group));
   }
-  for (const group of chat.multiAgent?.tasks || []) {
-    collected.push(...flattenTasksWithFiles(group));
-  }
   if (chat.conclusion) {
     collected.push(...flattenTasksWithFiles([chat.conclusion]));
   }

@@ -926,7 +926,7 @@ CREATE TABLE IF NOT EXISTS ai_agent_session_inbox (
     session_id         VARCHAR(128)   NOT NULL COMMENT '会话ID',
     kind               VARCHAR(32)    NOT NULL COMMENT 'USER_MESSAGE|BACKGROUND_NOTIFICATION',
     visibility         VARCHAR(16)    NOT NULL COMMENT 'ALL|MODEL_ONLY',
-    state              VARCHAR(16)    NOT NULL DEFAULT 'PENDING' COMMENT 'PENDING|CLAIMED|DELIVERED|HELD',
+    state              VARCHAR(16)    NOT NULL DEFAULT 'PENDING' COMMENT 'PENDING|CLAIMED|DELIVERED|HELD|CANCELLED',
     idempotency_key    VARCHAR(160)   NOT NULL COMMENT '幂等键：用户 clientMessageId / background taskId',
     payload_json       MEDIUMTEXT     NOT NULL COMMENT '原始消息载荷 JSON',
     source_run_id      VARCHAR(64)    NULL COMMENT '产生该消息的 run / requestId',
