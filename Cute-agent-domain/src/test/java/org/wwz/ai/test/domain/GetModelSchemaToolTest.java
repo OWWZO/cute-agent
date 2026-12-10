@@ -3,9 +3,12 @@ package org.wwz.ai.test.domain;
 import org.junit.Assert;
 import org.junit.Before;
 import org.junit.Test;
+import org.wwz.ai.domain.agent.rag.DataAgentQueryService;
+import org.wwz.ai.domain.agent.rag.model.chatmodel.ChatMetric;
 import org.wwz.ai.domain.agent.rag.model.chatmodel.ChatModelInfo;
 import org.wwz.ai.domain.agent.rag.model.chatmodel.ChatModelRelation;
 import org.wwz.ai.domain.agent.rag.model.chatmodel.ChatModelSchema;
+import org.wwz.ai.domain.agent.rag.port.IChatMetricRepository;
 import org.wwz.ai.domain.agent.rag.port.IChatModelMetadataRepository;
 import org.wwz.ai.domain.agent.rag.port.IChatModelRelationRepository;
 import org.wwz.ai.domain.agent.runtime.CuteRuntimeDependencies;
@@ -29,12 +32,16 @@ public class GetModelSchemaToolTest {
 
     private IChatModelMetadataRepository metadataRepository;
     private IChatModelRelationRepository relationRepository;
+    private IChatMetricRepository metricRepository;
+    private DataAgentQueryService queryService;
     private GetModelSchemaTool tool;
 
     @Before
     public void setUp() {
         metadataRepository = mock(IChatModelMetadataRepository.class);
         relationRepository = mock(IChatModelRelationRepository.class);
+        metricRepository = mock(IChatMetricRepository.class);
+        queryService = mock(DataAgentQueryService.class);
         tool = new GetModelSchemaTool();
     }
 
@@ -172,6 +179,53 @@ public class GetModelSchemaToolTest {
         Assert.assertTrue(DataQueryToolNames.ALL.contains(tool.getName()));
     }
 
+    @Test
+    public void returnsMetricDictionaryPerModel() {
+        mockModels(model("orders", "订单"));
+        when(metadataRepository.listDistinctSchemas(anyCollection())).thenReturn(List.of());
+        when(relationRepository.listEnabledByModels(anyCollection())).thenReturn(List.of());
+        ChatMetric metric = new ChatMetric();
+        metric.setMetricCode("sales_amount");
+        metric.setDisplayName("销售额");
+        metric.setModelCode("orders");
+        metric.setFormula("pay_amount - refund_amount");
+        metric.setDefaultFilter("status <> 'cancelled'");
+        when(metricRepository.listEnabledByModels(anyCollection())).thenReturn(List.of(metric));
+
+        Map<String, Object> data = execute(Map.of("modelCodes", List.of("orders")));
+
+        Map<?, ?> metricView = (Map<?, ?>) ((List<?>) models(data).get(0).get("metrics")).get(0);
+        Assert.assertEquals("sales_amount", metricView.get("code"));
+        Assert.assertEquals("pay_amount - refund_amount", metricView.get("formula"));
+        Assert.assertEquals("status <> 'cancelled'", metricView.get("defaultFilter"));
+    }
+
+    @Test
+    public void includeValuesSamplesEnumColumnsOnly() {
+        mockModels(model("orders", "订单"));
+        ChatModelSchema status = schema("orders", "status", "状态", "varchar");
+        ChatModelSchema amount = schema("orders", "pay_amount", "销售额", "decimal");
+        amount.setMetricFormula("pay_amount - refund_amount");
+        ChatModelSchema createdAt = schema("orders", "created_at", "创建时间", "datetime");
+        createdAt.setIsTimeField(1);
+        when(metadataRepository.listDistinctSchemas(List.of("orders")))
+                .thenReturn(List.of(status, amount, createdAt));
+        when(relationRepository.listEnabledByModels(anyCollection())).thenReturn(List.of());
+        when(queryService.sampleColumnValues("orders", "status", 10))
+                .thenReturn(List.of(Map.of("value", "PAID", "count", 5L)));
+
+        Map<String, Object> data = execute(Map.of(
+                "modelCodes", List.of("orders"), "detail", "full", "includeValues", true));
+
+        List<?> columnValues = (List<?>) models(data).get(0).get("columnValues");
+        Assert.assertEquals(1, columnValues.size());
+        Map<?, ?> sampled = (Map<?, ?>) columnValues.get(0);
+        Assert.assertEquals("status", sampled.get("column"));
+        Assert.assertEquals(1, ((List<?>) sampled.get("values")).size());
+        Assert.assertNull(sampled.get("truncated"));
+        verify(queryService, never()).sampleColumnValues("orders", "pay_amount", 10);
+    }
+
     @SuppressWarnings("unchecked")
     private Map<String, Object> execute(Map<String, Object> input) {
         ToolResultPayload payload = (ToolResultPayload) tool.execute(input, context());
@@ -186,6 +240,8 @@ public class GetModelSchemaToolTest {
                 .runtimeDependencies(CuteRuntimeDependencies.builder()
                         .chatModelMetadataRepository(metadataRepository)
                         .chatModelRelationRepository(relationRepository)
+                        .chatMetricRepository(metricRepository)
+                        .dataAgentQueryService(queryService)
                         .build())
                 .build();
     }

@@ -101,6 +101,22 @@ public class ToolObservationFormatterTest {
     }
 
     @Test
+    public void runSqlShowsExpandedMetricAndWarnings() {
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("tool", "run_sql");
+        data.put("ok", Boolean.TRUE);
+        data.put("rowCount", 3);
+        data.put("sql", "SELECT metric:sales_amount FROM orders");
+        data.put("expandedSql", "SELECT (pay_amount - refund_amount) FROM orders");
+        data.put("metricWarnings", List.of("指标 sales_amount 缺少口径过滤"));
+
+        String projected = ToolObservationFormatter.format("run_sql", data);
+
+        Assert.assertTrue(projected.contains("expanded: SELECT (pay_amount - refund_amount) FROM orders"));
+        Assert.assertTrue(projected.contains("metric warning: 指标 sales_amount 缺少口径过滤"));
+    }
+
+    @Test
     public void grepUsesPathLineTextFormat() {
         Map<String, Object> hit = new LinkedHashMap<>();
         hit.put("path", "src/Foo.java");

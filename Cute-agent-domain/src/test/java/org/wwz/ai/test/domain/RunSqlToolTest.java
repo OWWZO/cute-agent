@@ -5,8 +5,11 @@ import org.junit.Before;
 import org.junit.Test;
 import org.wwz.ai.domain.agent.adapter.port.FileArtifactPort;
 import org.wwz.ai.domain.agent.rag.DataAgentQueryService;
+import org.wwz.ai.domain.agent.rag.model.chatmodel.ChatMetric;
 import org.wwz.ai.domain.agent.rag.model.query.DataQueryColumn;
 import org.wwz.ai.domain.agent.rag.model.query.DataQueryResult;
+import org.wwz.ai.domain.agent.rag.model.query.SqlExecutionResult;
+import org.wwz.ai.domain.agent.rag.port.IChatMetricRepository;
 import org.wwz.ai.domain.agent.runtime.CuteRuntimeDependencies;
 import org.wwz.ai.domain.agent.runtime.agent.AgentContext;
 import org.wwz.ai.domain.agent.runtime.tool.ToolResultPayload;
@@ -78,11 +81,17 @@ public class RunSqlToolTest {
 
     @Test
     public void dryRunValidatesWithoutExecuting() throws Exception {
+        SqlExecutionResult plan = new SqlExecutionResult("explain SELECT * FROM orders");
+        plan.setDataList(List.of(Map.of("PLAN", "SCAN TABLE orders")));
+        when(queryService.explainSql(anyString())).thenReturn(plan);
+
         Map<String, Object> data = execute(
                 Map.of("sql", "SELECT * FROM orders", "dryRun", true));
 
         Assert.assertEquals(true, data.get("dryRun"));
-        verify(queryService).validateSql("SELECT * FROM orders");
+        Assert.assertEquals(true, data.get("ok"));
+        Assert.assertEquals(1, ((List<?>) data.get("planRows")).size());
+        verify(queryService).explainSql("SELECT * FROM orders");
         verify(queryService, never()).runSql(anyString(), any());
         Assert.assertNull(data.get("csvPath"));
     }
@@ -129,27 +138,80 @@ public class RunSqlToolTest {
         Assert.assertTrue(DataQueryToolNames.ALL.contains(tool.getName()));
     }
 
+    @Test
+    public void expandsMetricPlaceholderBeforeExecution() throws Exception {
+        when(queryService.runSql(anyString(), any())).thenReturn(List.of(result(true)));
+        IChatMetricRepository metrics = mock(IChatMetricRepository.class);
+        when(metrics.listEnabledByCodes(any())).thenReturn(List.of(metric()));
+
+        Map<String, Object> data = execute(
+                Map.of("sql", "SELECT metric:sales_amount FROM orders"), metrics);
+
+        Assert.assertEquals("SELECT (pay_amount - refund_amount) FROM orders",
+                data.get("expandedSql"));
+        Assert.assertEquals(List.of("sales_amount"), data.get("expandedMetrics"));
+        verify(queryService).runSql(
+                org.mockito.ArgumentMatchers.eq("SELECT (pay_amount - refund_amount) FROM orders"),
+                any());
+    }
+
+    @Test
+    public void unknownMetricFailsWithoutExecution() throws Exception {
+        IChatMetricRepository metrics = mock(IChatMetricRepository.class);
+        when(metrics.listEnabledByCodes(any())).thenReturn(List.of());
+
+        ToolResultPayload payload = executePayload(
+                Map.of("sql", "SELECT metric:nope FROM orders"), metrics);
+
+        Assert.assertEquals(Boolean.TRUE, payload.getFailed());
+        Assert.assertTrue(payload.getErrorMsg().contains("未登记的指标：nope"));
+        verify(queryService, never()).runSql(anyString(), any());
+    }
+
     @SuppressWarnings("unchecked")
     private Map<String, Object> execute(Map<String, Object> input) {
-        ToolResultPayload payload = executePayload(input);
+        return execute(input, null);
+    }
+
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> execute(Map<String, Object> input, IChatMetricRepository metrics) {
+        ToolResultPayload payload = executePayload(input, metrics);
         Assert.assertEquals(Boolean.FALSE, payload.getFailed());
         return (Map<String, Object>) payload.getLlmData();
     }
 
     private ToolResultPayload executePayload(Map<String, Object> input) {
-        return (ToolResultPayload) tool.execute(input, context());
+        return executePayload(input, null);
+    }
+
+    private ToolResultPayload executePayload(Map<String, Object> input,
+                                             IChatMetricRepository metrics) {
+        return (ToolResultPayload) tool.execute(input, context(metrics));
     }
 
     private AgentContext context() {
+        return context(null);
+    }
+
+    private AgentContext context(IChatMetricRepository metrics) {
         return AgentContext.builder()
                 .requestId("req-run-sql")
                 .sessionId("session-run-sql")
                 .workspaceRoot(workspace.toString())
                 .runtimeDependencies(CuteRuntimeDependencies.builder()
                         .dataAgentQueryService(queryService)
+                        .chatMetricRepository(metrics)
                         .fileArtifactPort(mock(FileArtifactPort.class))
                         .build())
                 .build();
+    }
+
+    private ChatMetric metric() {
+        ChatMetric metric = new ChatMetric();
+        metric.setMetricCode("sales_amount");
+        metric.setModelCode("orders");
+        metric.setFormula("pay_amount - refund_amount");
+        return metric;
     }
 
     private DataQueryResult result(boolean success) {

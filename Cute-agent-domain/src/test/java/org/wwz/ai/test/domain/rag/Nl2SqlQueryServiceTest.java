@@ -321,5 +321,10 @@ public class Nl2SqlQueryServiceTest {
             result.setDataSize((long) rows.size());
             return result;
         }
+
+        @Override
+        public SqlExecutionResult explain(String sql) {
+            return query("explain " + sql, 50);
+        }
     }
 }

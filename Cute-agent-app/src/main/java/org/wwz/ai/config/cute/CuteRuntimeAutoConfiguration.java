@@ -45,6 +45,7 @@ import org.wwz.ai.domain.agent.runtime.tasklist.TasklistPersistencePort;
 import org.wwz.ai.domain.agent.rag.DataAgentQueryService;
 import org.wwz.ai.domain.agent.rag.port.IChatModelMetadataRepository;
 import org.wwz.ai.domain.agent.rag.port.IChatModelRelationRepository;
+import org.wwz.ai.domain.agent.rag.port.IChatMetricRepository;
 import org.springframework.beans.factory.ObjectProvider;
 import org.wwz.ai.domain.agent.image.service.IImageGenerationExecutionKernel;
 import org.wwz.ai.domain.agent.runtime.cancel.ActiveAgentRunRegistry;
@@ -252,6 +253,7 @@ public class CuteRuntimeAutoConfiguration {
                                                                    ObjectProvider<DataAgentQueryService> dataAgentQueryServiceProvider,
                                                                    ObjectProvider<IChatModelMetadataRepository> chatModelMetadataRepositoryProvider,
                                                                    ObjectProvider<IChatModelRelationRepository> chatModelRelationRepositoryProvider,
+                                                                   ObjectProvider<IChatMetricRepository> chatMetricRepositoryProvider,
                                                                    ObjectProvider<MemoryFlushService> memoryFlushServiceProvider,
                                                                    ObjectProvider<BackgroundReviewService> backgroundReviewServiceProvider,
                                                                    ObjectProvider<LtmProperties> ltmPropertiesProvider,
@@ -304,6 +306,7 @@ public class CuteRuntimeAutoConfiguration {
                 .dataAgentQueryService(dataAgentQueryServiceProvider.getIfAvailable())
                 .chatModelMetadataRepository(chatModelMetadataRepositoryProvider.getIfAvailable())
                 .chatModelRelationRepository(chatModelRelationRepositoryProvider.getIfAvailable())
+                .chatMetricRepository(chatMetricRepositoryProvider.getIfAvailable())
                 .memoryFlushService(memoryFlushServiceProvider.getIfAvailable())
                 .backgroundReviewService(backgroundReviewServiceProvider.getIfAvailable())
                 .tasklistPersistencePort(tasklistPersistencePortProvider.getIfAvailable())

@@ -8,9 +8,11 @@ import org.wwz.ai.domain.agent.rag.capability.DataAgentCapabilityRegistry;
 import org.wwz.ai.domain.agent.rag.capability.DataAgentCapabilityRecoveryService;
 import org.wwz.ai.domain.agent.rag.model.chatmodel.ChatModelInfo;
 import org.wwz.ai.domain.agent.rag.model.chatmodel.ChatModelRelation;
+import org.wwz.ai.domain.agent.rag.model.schema.DataQuerySchema;
 import org.wwz.ai.domain.agent.rag.model.config.DataQuerySettings;
 import org.wwz.ai.domain.agent.rag.model.query.Nl2SqlQuery;
 import org.wwz.ai.domain.agent.rag.model.query.Nl2SqlResult;
+import org.wwz.ai.domain.agent.rag.model.query.SqlExecutionResult;
 import org.wwz.ai.domain.agent.rag.port.DataQueryExecutionPort;
 import org.wwz.ai.domain.agent.rag.port.IChatModelRelationRepository;
 import org.wwz.ai.domain.agent.rag.service.ChatModelInfoService;
@@ -18,6 +20,7 @@ import org.wwz.ai.domain.agent.rag.service.ChatModelSchemaService;
 import org.wwz.ai.domain.agent.rag.service.SchemaRecallService;
 
 import java.util.List;
+import java.util.Map;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.isNull;
@@ -33,6 +36,7 @@ public class DataAgentQueryServiceRunSqlTest {
     private ChatModelSchemaService chatModelSchemaService;
     private Nl2SqlQueryService nl2SqlQueryService;
     private IChatModelRelationRepository relationRepository;
+    private DataQueryExecutionPort dataQueryExecutionPort;
     private DataAgentQueryServiceImpl service;
 
     @Before
@@ -43,6 +47,7 @@ public class DataAgentQueryServiceRunSqlTest {
         chatModelSchemaService = mock(ChatModelSchemaService.class);
         nl2SqlQueryService = mock(Nl2SqlQueryService.class);
         relationRepository = mock(IChatModelRelationRepository.class);
+        dataQueryExecutionPort = mock(DataQueryExecutionPort.class);
         when(chatModelInfoService.listDistinctModels()).thenReturn(List.of(
                 modelInfo("orders"), modelInfo("customers")));
         when(chatModelSchemaService.querySchemas(any())).thenReturn(List.of());
@@ -55,7 +60,7 @@ public class DataAgentQueryServiceRunSqlTest {
                 chatModelInfoService,
                 chatModelSchemaService,
                 nl2SqlQueryService,
-                mock(DataQueryExecutionPort.class),
+                dataQueryExecutionPort,
                 mock(SchemaRecallService.class),
                 relationRepository);
     }
@@ -108,6 +113,51 @@ public class DataAgentQueryServiceRunSqlTest {
         service.validateSql(joinSql());
 
         verify(nl2SqlQueryService, never()).queryData(any(), any(), isNull());
+    }
+
+    @Test
+    public void explainSqlValidatesBeforeTouchingDatabase() {
+        IllegalArgumentException error = Assert.assertThrows(IllegalArgumentException.class,
+                () -> service.explainSql("DELETE FROM orders"));
+
+        Assert.assertTrue(error.getMessage().contains("只允许只读 SELECT"));
+        verify(dataQueryExecutionPort, never()).explain(any());
+    }
+
+    @Test
+    public void explainSqlSurfacesDatabaseError() {
+        when(dataQueryExecutionPort.explain(any()))
+                .thenThrow(new IllegalStateException("Data query execution failed",
+                        new java.sql.SQLException("Unknown column 'nope'")));
+
+        IllegalArgumentException error = Assert.assertThrows(IllegalArgumentException.class,
+                () -> service.explainSql("SELECT nope FROM orders"));
+
+        Assert.assertTrue(error.getMessage().contains("Unknown column 'nope'"));
+    }
+
+    @Test
+    public void sampleColumnValuesBuildsBoundedQuery() {
+        DataQuerySchema status = new DataQuerySchema();
+        status.setModelCode("orders");
+        status.setColumnId("status");
+        when(chatModelSchemaService.querySchemas(any())).thenReturn(List.of(status));
+        when(dataQueryExecutionPort.query(any())).thenReturn(
+                SqlExecutionResult.builder()
+                        .success(true)
+                        .dataList(List.of(Map.of("c_value", "PAID", "c_count", 5L)))
+                        .build());
+
+        List<Map<String, Object>> values = service.sampleColumnValues("orders", "status", 50);
+
+        ArgumentCaptor<String> sql = ArgumentCaptor.forClass(String.class);
+        verify(dataQueryExecutionPort).query(sql.capture());
+        Assert.assertTrue(sql.getValue().contains("from t_orders"));
+        Assert.assertTrue(sql.getValue().contains("group by status"));
+        Assert.assertTrue(sql.getValue().contains("order by c_count desc"));
+        Assert.assertTrue(sql.getValue(), sql.getValue().contains("limit 21"));
+        Assert.assertEquals("PAID", values.get(0).get("value"));
+        Assert.assertEquals(5L, values.get(0).get("count"));
     }
 
     private String joinSql() {

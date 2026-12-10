@@ -22,8 +22,8 @@ import org.wwz.ai.domain.agent.rag.model.query.Nl2SqlResult;
 import org.wwz.ai.domain.agent.rag.model.query.SqlExecutionResult;
 import org.wwz.ai.domain.agent.rag.model.schema.DataQueryModelDescriptor;
 import org.wwz.ai.domain.agent.rag.model.schema.DataQuerySchema;
-import org.wwz.ai.domain.agent.rag.model.chatmodel.ChatModelInfo;
 import org.wwz.ai.domain.agent.rag.model.chatmodel.ChatModelSchema;
+import org.wwz.ai.domain.agent.rag.model.chatmodel.ChatModelInfo;
 import org.wwz.ai.domain.agent.rag.model.chatmodel.ChatModelRelation;
 import org.wwz.ai.domain.agent.rag.model.sql.FromTable;
 import org.wwz.ai.domain.agent.rag.model.sql.FromTableType;
@@ -74,6 +74,9 @@ public class DataAgentQueryServiceImpl implements DataAgentQueryService {
 
     /** run_sql 允许关联的最大模型数。 */
     private static final int MAX_SQL_MODELS = 3;
+
+    /** 单列值采样上限：即使调用方要求更多，也只按频次返回 20 个值。 */
+    private static final int MAX_VALUE_SAMPLES = 20;
 
     @Resource(name = AgentExecutorNames.TOOL_EXECUTOR)
     private Executor toolExecutor;
@@ -272,6 +275,80 @@ public class DataAgentQueryServiceImpl implements DataAgentQueryService {
     @Override
     public void validateSql(String sql) {
         validateReadOnlySql(sql);
+    }
+
+    @Override
+    public SqlExecutionResult explainSql(String sql) {
+        validateReadOnlySql(sql);
+        try {
+            return dataQueryExecutionPort.explain(sql);
+        } catch (IllegalStateException e) {
+            Throwable cause = e.getCause();
+            String message = cause == null || StringUtils.isBlank(cause.getMessage())
+                    ? e.getMessage() : cause.getMessage();
+            throw new IllegalArgumentException("执行计划解析失败：" + message, e);
+        }
+    }
+
+    @Override
+    public List<Map<String, Object>> sampleColumnValues(String modelCode,
+                                                        String columnId,
+                                                        int limit) {
+        if (StringUtils.isBlank(modelCode) || StringUtils.isBlank(columnId)) {
+            throw new IllegalArgumentException("模型编码与列标识不能为空");
+        }
+        int capped = Math.min(Math.max(limit, 1), MAX_VALUE_SAMPLES);
+        ChatModelInfo model = chatModelInfoService.listDistinctModels().stream()
+                .filter(item -> modelCode.equalsIgnoreCase(item.getCode()))
+                .findFirst()
+                .orElseThrow(() -> new IllegalArgumentException("未登记的模型：" + modelCode));
+        DataQuerySchema column = chatModelSchemaService.querySchemas(List.of(model.getCode())).stream()
+                .filter(item -> columnId.equalsIgnoreCase(item.getColumnId()))
+                .findFirst()
+                .orElseThrow(() -> new IllegalArgumentException(
+                        "模型 " + modelCode + " 不存在列：" + columnId));
+
+        String source = tableSource(model);
+        String sql = "select " + column.getColumnId() + " as c_value, count(*) as c_count"
+                + " from " + source
+                + " where " + column.getColumnId() + " is not null"
+                + " group by " + column.getColumnId()
+                + " order by c_count desc limit " + (capped + 1);
+        SqlExecutionResult result = dataQueryExecutionPort.query(sql);
+        if (result != null && Boolean.FALSE.equals(result.getSuccess())) {
+            throw new IllegalArgumentException("列值采样失败："
+                    + StringUtils.defaultIfBlank(result.getErrorMessage(), "未知错误"));
+        }
+        List<Map<String, Object>> rows = result == null || result.getDataList() == null
+                ? List.of() : result.getDataList();
+        List<Map<String, Object>> values = new ArrayList<>(rows.size());
+        for (Map<String, Object> row : rows) {
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("value", firstPresent(row, "c_value", "C_VALUE"));
+            item.put("count", firstPresent(row, "c_count", "C_COUNT"));
+            values.add(item);
+        }
+        return values;
+    }
+
+    private String tableSource(ChatModelInfo model) {
+        String type = StringUtils.trimToEmpty(model.getType());
+        if ("table".equalsIgnoreCase(type)) {
+            return model.getContent();
+        }
+        if ("sql".equalsIgnoreCase(type)) {
+            return "(" + model.getContent() + ") t";
+        }
+        throw new IllegalArgumentException("不支持的模型类型：" + type);
+    }
+
+    private Object firstPresent(Map<String, Object> row, String... keys) {
+        for (String key : keys) {
+            if (row.containsKey(key)) {
+                return row.get(key);
+            }
+        }
+        return null;
     }
 
     private ValidatedSql validateReadOnlySql(String sql) {

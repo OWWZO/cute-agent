@@ -32,4 +32,12 @@ public interface DataQueryExecutionPort {
      * @param limit 最大返回行数；{@code <= 0} 表示使用实现默认上限
      */
     SqlExecutionResult query(String sql, int limit);
+
+    /**
+     * 执行只读 SQL 的执行计划（EXPLAIN），不返回业务数据。
+     * <p>调用方必须先完成只读校验；实现方只能执行
+     * {@code EXPLAIN <select>}，不得执行 {@code EXPLAIN ANALYZE}
+     * （那会真正执行查询）。</p>
+     */
+    SqlExecutionResult explain(String sql);
 }

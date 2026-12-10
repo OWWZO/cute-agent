@@ -24,6 +24,9 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class ElasticsearchColumnValueSyncAdapter implements ColumnValueSyncPort {
 
+    /** 单列最多入索引的不同值数量；超出时只保留频次最高的部分，避免高基数列打爆索引。 */
+    private static final int MAX_DISTINCT_VALUES = 2000;
+
     private final DataQueryExecutionPort dataQueryExecutionPort;
     private final ColumnValueIndexAdminPort columnValueIndexAdminPort;
 
@@ -39,9 +42,12 @@ public class ElasticsearchColumnValueSyncAdapter implements ColumnValueSyncPort 
 
     private void syncColumnValue(ChatModelInfo modelInfo, ChatModelSchema column) {
         String tableName = getTableName(modelInfo);
+        // 按频次倒序取 top-N：既保留最有辨识度的枚举值，也天然给高基数列封顶。
         String valueSql = String.format(
-                "select %s as `value` FROM %s WHERE %s IS NOT NULL GROUP BY %s Limit  10000",
-                column.getColumnId(), tableName, column.getColumnId(), column.getColumnId());
+                "select %s as `value`, count(*) as cnt FROM %s WHERE %s IS NOT NULL"
+                        + " GROUP BY %s ORDER BY cnt DESC Limit %d",
+                column.getColumnId(), tableName, column.getColumnId(), column.getColumnId(),
+                MAX_DISTINCT_VALUES);
         try {
             SqlExecutionResult queryResult = dataQueryExecutionPort.query(valueSql);
             List<Map<String, Object>> dataList = queryResult == null || queryResult.getDataList() == null
@@ -60,6 +66,10 @@ public class ElasticsearchColumnValueSyncAdapter implements ColumnValueSyncPort 
                 fields.put("columnId", column.getColumnId());
                 fields.put("createTime", dateStr);
                 fields.put("valueId", String.format("%s%s%s", modelInfo.getCode(), column.getColumnId(), value));
+                Object count = map.getOrDefault("cnt", map.get("CNT"));
+                if (count != null) {
+                    fields.put("count", count);
+                }
                 putIfPresent(fields, "columnName", column.getColumnName());
                 putIfPresent(fields, "columnComment", column.getColumnComment());
                 putIfPresent(fields, "dataType", column.getDataType());

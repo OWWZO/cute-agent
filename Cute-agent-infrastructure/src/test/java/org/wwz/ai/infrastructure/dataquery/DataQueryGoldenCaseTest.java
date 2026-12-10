@@ -369,5 +369,10 @@ public class DataQueryGoldenCaseTest {
                 throw new IllegalStateException(exception.getMessage(), exception);
             }
         }
+
+        @Override
+        public SqlExecutionResult explain(String sql) {
+            return query("explain " + sql, 50);
+        }
     }
 }

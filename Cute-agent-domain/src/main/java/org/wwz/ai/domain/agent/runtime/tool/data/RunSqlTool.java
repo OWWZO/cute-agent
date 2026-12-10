@@ -4,8 +4,12 @@ import com.alibaba.fastjson.JSON;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.wwz.ai.domain.agent.rag.DataAgentQueryService;
+import org.wwz.ai.domain.agent.rag.metric.MetricPlaceholderExpander;
+import org.wwz.ai.domain.agent.rag.model.chatmodel.ChatMetric;
 import org.wwz.ai.domain.agent.rag.model.query.DataQueryColumn;
 import org.wwz.ai.domain.agent.rag.model.query.DataQueryResult;
+import org.wwz.ai.domain.agent.rag.model.query.SqlExecutionResult;
+import org.wwz.ai.domain.agent.rag.port.IChatMetricRepository;
 import org.wwz.ai.domain.agent.runtime.agent.AgentContext;
 import org.wwz.ai.domain.agent.runtime.tool.ToolArgs;
 import org.wwz.ai.domain.agent.runtime.tool.ToolResultPayload;
@@ -27,9 +31,14 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 /**
@@ -43,6 +52,10 @@ public class RunSqlTool extends AbstractWorkspacePathTool {
     private static final String CSV_EXTENSION = ".csv";
     private static final int PREVIEW_MAX_ROWS = 200;
     private static final int PREVIEW_MAX_CHARS = 20_000;
+    private static final int PLAN_MAX_ROWS = 20;
+    private static final int PLAN_MAX_CHARS = 4_000;
+    private static final Pattern METRIC_TOKEN =
+            Pattern.compile("metric:([A-Za-z0-9_]+)", Pattern.CASE_INSENSITIVE);
     private static final DateTimeFormatter FILE_TIME =
             DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss");
 
@@ -61,8 +74,10 @@ public class RunSqlTool extends AbstractWorkspacePathTool {
         return "执行只读 SELECT，并把完整结果写成工作区 CSV。"
                 + "只返回列类型、预览行、行数和 csvPath，不返回完整数据。"
                 + "SQL 直接使用 get_model_schema 给出的模型编码与字段名，不要写物理表名。"
+                + "指标可写 metric:<code>（get_model_schema 的 metrics 段给出编码），会展开成口径公式。"
                 + "最多关联 3 个模型；JOIN 必须命中已登记关系。"
-                + "写错时按返回的错误修正后重跑，每次调用都会有独立结果。";
+                + "写错时按返回的错误修正后重跑，每次调用都会有独立结果。"
+                + "dryRun=true 会先做静态校验再向数据库要执行计划，不取数。";
     }
 
     @Override
@@ -73,7 +88,7 @@ public class RunSqlTool extends AbstractWorkspacePathTool {
 
         Map<String, Object> dryRun = new LinkedHashMap<>();
         dryRun.put("type", "boolean");
-        dryRun.put("description", "只做静态校验（只读、模型、表数、JOIN 白名单），不连库，默认 false");
+        dryRun.put("description", "只做静态校验 + 数据库 EXPLAIN，不取数、不写 CSV，默认 false");
 
         Map<String, Object> outputPath = new LinkedHashMap<>();
         outputPath.put("type", "string");
@@ -114,17 +129,27 @@ public class RunSqlTool extends AbstractWorkspacePathTool {
             if (StringUtils.isBlank(sql)) {
                 return failResult("run_sql 执行失败：sql 不能为空");
             }
+            MetricPlaceholderExpander.ExpandedSql expansion = expandMetrics(sql, context);
+            String effectiveSql = expansion.sql();
             if (coerceBoolean(params.get("dryRun"), false)) {
-                queryService.validateSql(sql);
+                SqlExecutionResult plan = queryService.explainSql(effectiveSql);
                 Map<String, Object> fields = new LinkedHashMap<>();
                 fields.put("status", "ok");
                 fields.put("dryRun", true);
+                fields.put("ok", true);
                 fields.put("sql", sql);
-                fields.put("hint", "静态校验通过，未连接数据库");
+                putExpansionFields(fields, expansion);
+                List<String> planRows = planRows(plan);
+                fields.put("planRows", planRows);
+                if (planTruncated(plan, planRows)) {
+                    fields.put("planTruncated", true);
+                }
+                fields.put("hint", "静态校验与执行计划均通过，未取数");
                 return okResult(fields);
             }
 
-            List<DataQueryResult> results = queryService.runSql(sql, parseMaxRows(params.get("maxRows")));
+            List<DataQueryResult> results = queryService.runSql(
+                    effectiveSql, parseMaxRows(params.get("maxRows")));
             DataQueryResult result = firstResult(results);
             if (result == null) {
                 return failResult("run_sql 执行失败：查询没有返回结果");
@@ -142,6 +167,7 @@ public class RunSqlTool extends AbstractWorkspacePathTool {
             Map<String, Object> fields = new LinkedHashMap<>();
             fields.put("status", "ok");
             fields.put("sql", sql);
+            putExpansionFields(fields, expansion);
             fields.put("columns", columns.stream().map(this::columnView).toList());
             fields.put("rowCount", rows.size());
             fields.put("truncated", result.isTruncated());
@@ -180,6 +206,77 @@ public class RunSqlTool extends AbstractWorkspacePathTool {
             return null;
         }
         return results.get(0);
+    }
+
+    /** 只取 SQL 里出现过的指标编码，再交给展开器做引号感知的精确替换。 */
+    private MetricPlaceholderExpander.ExpandedSql expandMetrics(String sql, AgentContext context) {
+        IChatMetricRepository repository = context.getRuntimeDependencies() == null
+                ? null : context.getRuntimeDependencies().getChatMetricRepository();
+        if (repository == null || !sql.toLowerCase(Locale.ROOT).contains("metric:")) {
+            return new MetricPlaceholderExpander.ExpandedSql(sql, List.of(), List.of());
+        }
+        Set<String> requested = new LinkedHashSet<>();
+        Matcher matcher = METRIC_TOKEN.matcher(sql);
+        while (matcher.find()) {
+            requested.add(matcher.group(1));
+        }
+        if (requested.isEmpty()) {
+            return new MetricPlaceholderExpander.ExpandedSql(sql, List.of(), List.of());
+        }
+        Map<String, ChatMetric> byCode = new LinkedHashMap<>();
+        try {
+            for (ChatMetric metric : repository.listEnabledByCodes(requested)) {
+                if (metric != null && StringUtils.isNotBlank(metric.getMetricCode())) {
+                    byCode.put(metric.getMetricCode(), metric);
+                }
+            }
+        } catch (Exception e) {
+            log.warn("{} run_sql metric lookup failed: {}", context.getRequestId(), e.getMessage());
+            return new MetricPlaceholderExpander.ExpandedSql(sql, List.of(),
+                    List.of("指标字典不可用，未展开指标：" + StringUtils.defaultIfBlank(
+                            e.getMessage(), e.getClass().getSimpleName())));
+        }
+        return MetricPlaceholderExpander.expand(sql, byCode);
+    }
+
+    private void putExpansionFields(Map<String, Object> fields,
+                                    MetricPlaceholderExpander.ExpandedSql expansion) {
+        if (expansion.expanded()) {
+            fields.put("expandedSql", expansion.sql());
+            fields.put("expandedMetrics", expansion.metricCodes());
+        }
+        if (!expansion.warnings().isEmpty()) {
+            fields.put("metricWarnings", expansion.warnings());
+        }
+    }
+
+    /** EXPLAIN 只回计划文本；最多 20 行 / 4000 字符，避免计划本身撑爆上下文。 */
+    private List<String> planRows(SqlExecutionResult plan) {
+        if (plan == null || plan.getDataList() == null) {
+            return List.of();
+        }
+        List<String> rows = new ArrayList<>();
+        int chars = 0;
+        for (Map<String, Object> row : plan.getDataList()) {
+            if (rows.size() >= PLAN_MAX_ROWS) {
+                break;
+            }
+            String text = row.values().stream()
+                    .filter(Objects::nonNull)
+                    .map(String::valueOf)
+                    .collect(Collectors.joining(" | "));
+            if (!rows.isEmpty() && chars + text.length() > PLAN_MAX_CHARS) {
+                break;
+            }
+            rows.add(text);
+            chars += text.length();
+        }
+        return rows;
+    }
+
+    private boolean planTruncated(SqlExecutionResult plan, List<String> rows) {
+        int total = plan == null || plan.getDataList() == null ? 0 : plan.getDataList().size();
+        return total > rows.size();
     }
 
     private Map<String, Object> columnView(DataQueryColumn column) {

@@ -24,6 +24,7 @@ import org.wwz.ai.domain.agent.runtime.planmode.PlanArtifactStore;
 import org.wwz.ai.domain.agent.rag.DataAgentQueryService;
 import org.wwz.ai.domain.agent.rag.port.IChatModelMetadataRepository;
 import org.wwz.ai.domain.agent.rag.port.IChatModelRelationRepository;
+import org.wwz.ai.domain.agent.rag.port.IChatMetricRepository;
 import org.wwz.ai.domain.agent.runtime.subagent.SubAgentRegistry;
 import org.wwz.ai.domain.agent.runtime.subagent.SubAgentRunner;
 import org.wwz.ai.domain.agent.runtime.tool.codemode.CodeModeExecutorPort;
@@ -146,6 +147,9 @@ public class CuteRuntimeDependencies {
 
     /** 可选：问数模型关系（joinHints 与 run_sql JOIN 白名单） */
     IChatModelRelationRepository chatModelRelationRepository;
+
+    /** 可选：业务指标字典（get_model_schema 指标段与 run_sql 占位符展开） */
+    IChatMetricRepository chatMetricRepository;
 
     /** LTM flush-min-turns（0=关闭） */
     Integer ltmFlushMinTurns;

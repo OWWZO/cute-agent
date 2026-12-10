@@ -407,6 +407,14 @@ public final class ToolObservationFormatter {
         if (StringUtils.isNotBlank(sql)) {
             out.append("\nsql: ").append(StringUtils.abbreviate(sql, 300));
         }
+        String expanded = text(data.get("expandedSql"));
+        if (StringUtils.isNotBlank(expanded) && !expanded.equals(sql)) {
+            out.append("\nexpanded: ").append(StringUtils.abbreviate(expanded, 300));
+        }
+        for (Object warning : list(data.get("metricWarnings"))) {
+            out.append("\nmetric warning: ")
+                    .append(StringUtils.abbreviate(String.valueOf(warning), 200));
+        }
     }
 
     // ---- session_search ----

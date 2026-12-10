@@ -91,6 +91,18 @@ public interface DataAgentQueryService {
      */
     void validateSql(String sql);
 
+    /**
+     * 静态校验后执行真实 EXPLAIN，返回执行计划行，不返回业务数据。
+     * <p>失败抛 {@link IllegalArgumentException}，消息包含数据库原始错误，供模型修复。</p>
+     */
+    SqlExecutionResult explainSql(String sql);
+
+    /**
+     * 采样某列的值分布：按频次倒序返回，最多 {@code limit + 1} 行用于判断是否截断。
+     * <p>只读、有界；模型或列不存在时抛 {@link IllegalArgumentException}。</p>
+     */
+    List<Map<String, Object>> sampleColumnValues(String modelCode, String columnId, int limit);
+
     List<DataQueryModelDescriptor> queryAllModelsWithSchema();
 
     SqlExecutionResult previewData(String modelCode);

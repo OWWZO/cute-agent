@@ -1,6 +1,7 @@
 package org.wwz.ai.infrastructure.dataquery.jdbc;
 
 import lombok.RequiredArgsConstructor;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Component;
 import org.wwz.ai.domain.agent.rag.model.query.SqlExecutionResult;
 import org.wwz.ai.domain.agent.rag.port.DataQueryExecutionPort;
@@ -17,6 +18,8 @@ import java.sql.SQLException;
 @Component
 @RequiredArgsConstructor
 public class DataQueryExecutionAdapter implements DataQueryExecutionPort {
+
+    private static final int EXPLAIN_MAX_ROWS = 50;
 
     private final JdbcDataProvider jdbcDataProvider;
     private final JdbcDataSourceProperties properties;
@@ -38,5 +41,14 @@ public class DataQueryExecutionAdapter implements DataQueryExecutionPort {
         } catch (SQLException exception) {
             throw new IllegalStateException("Data query execution failed", exception);
         }
+    }
+
+    @Override
+    public SqlExecutionResult explain(String sql) {
+        if (StringUtils.isBlank(sql)) {
+            throw new IllegalArgumentException("SQL 不能为空");
+        }
+        // 只拼固定前缀：调用方无法传入 EXPLAIN ANALYZE，避免把预检变成真实执行。
+        return query("explain " + sql, EXPLAIN_MAX_ROWS);
     }
 }
