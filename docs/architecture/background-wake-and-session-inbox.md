@@ -22,6 +22,11 @@ superseded_by:
 
 `BackgroundTaskWakeAdapter` 判断 A/B/C 三态和是否暂停唤醒，`BackgroundTaskAutoContinuationApplicationService` 构造 continuation。`MyBatisSessionInboxPersistence` 和 `session_inbox_mapper.xml` 提供 claim / ack / release / lease 语义，保证同一消息不会重复投递。
 
+会话展示层把同一张 Inbox 表投影成 `ConversationSessionState.queue`：只取
+`USER_MESSAGE` 的 `PENDING / CLAIMED / HELD`，按 `id ASC` 展示；ACK 后才移除。
+Inbox 写操作发布 `SessionInboxChangedEvent`，`SessionProjectionService` 重读后推
+`updateState`，不新开 SSE、不轮询。`CANCELLED` 是取消审计状态，不进入队列。
+
 前端 `useConversationStream.ts` 识别 `run_wake` / `run_wake_failed`，以占位和幂等方式把后台唤醒轮追加到当前会话观察流。
 
 ## 模块边界
@@ -48,6 +53,7 @@ superseded_by:
 - claim / ack / release / lease 必须幂等。
 - STOPPED 状态暂停自动唤醒。
 - 同一 inbox 行不能被两个 run 同时消费。
+- 队列展示只认服务端 state，前端不本地增删；`CLAIMED` 不可取消。
 - `run_wake_failed` 必须在时间线可见，不能静默吞掉。
 - 前端追加 wake turn 时不能覆盖已加载历史。
 

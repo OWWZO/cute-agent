@@ -21,7 +21,12 @@ superseded_by:
 ## 适用范围
 
 - `GET /api/agent/workspace/{sessionId}/archive`
+- `GET /api/agent/workspace/files/tree?sessionId=...&path=...`
+- `GET /api/agent/workspace/files/stat?sessionId=...&path=...`
+- `GET /api/agent/workspace/{sessionId}/content?path=...`
 - `WorkspaceArchiveApplicationService.writeArchive`
+- `WorkspaceFileApplicationService.listTree / stat / openContent`（存储由
+  `WorkspaceStore` 端口负责；本地实现 `LocalFsWorkspaceStore`）
 - 工作区禁用、无权限和路径异常处理。
 
 ## 证据基线
@@ -31,8 +36,10 @@ superseded_by:
 - 主要代码入口：
   - `Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/agent/AgentWorkspaceController.java`
   - `Cute-agent-case/src/main/java/org/wwz/ai/application/agent/file/WorkspaceArchiveApplicationService.java`
+  - `Cute-agent-case/src/main/java/org/wwz/ai/application/agent/file/WorkspaceFileApplicationService.java`
 - 保护测试：
   - `Cute-agent-case/src/test/java/org/wwz/ai/application/agent/file/WorkspaceArchiveApplicationServiceTest.java`
+  - `Cute-agent-case/src/test/java/org/wwz/ai/application/agent/file/WorkspaceFileApplicationServiceTest.java`
 
 ## 字段 / 契约来源
 
@@ -48,6 +55,21 @@ Service 先调用 `ConversationSessionAuthorizationService.ensureExistingSession
 - 已提交响应后出错不再覆盖状态码，只记录日志。
 - 合法文件名中的双点（如 `a..b.txt`）必须保留。
 - 符号链接即使指向 workspace 内文件也不进包，避免路径语义漂移。
+
+## workspace 文件读取面
+
+- 读取面只依赖 `WorkspaceStore`（list / stat / open）；本地磁盘、远端沙箱和
+  对象存储通过替换实现扩展，`WorkspaceFileApplicationService` 不再直接依赖 `Path`。
+- `files/tree` 和 `files/stat` 先做会话归属校验，再通过
+  `LocalFsWorkspaceStore` 解析根 workspace；子会话沿
+  `parent_session_id` 上溯到根，因此主 Agent、子 Agent、后台 Agent 共享文件树。
+- 遍历默认最多 2000 个文件、12 层目录；每次请求上限 5000 个文件、24 层。
+- 跳过 `.git`、`.svn`、`.hg`、`.cute`、`node_modules`、`.venv`、`__pycache__`、
+  `.cache` 和符号链接。
+- 内容 URL 不带 token：拿到 `sessionId + 精确相对路径` 即可读取，供 iframe /
+  img / 外部分享直接打开。路径仍受 workspace 根约束，不能穿越到根外；
+  读取侧不创建目录，未知 sessionId 只返回 404。文件内容不依赖文件服务索引
+  或会话产物登记。
 
 ## 修改检查清单
 

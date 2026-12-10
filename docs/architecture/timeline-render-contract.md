@@ -5,7 +5,7 @@ status: active
 owner: wwz
 created: 2026-11-19
 last_reviewed: 2026-12-09
-verified_commit: 86e17304
+verified_commit:
 scope: trigger + case + domain + ui
 source_zread:
 supersedes:
@@ -13,6 +13,9 @@ superseded_by:
 ---
 
 # 智能体时间线渲染契约
+
+> 2026-12-09 收尾改动（顶部加载锚点、HITL `waiting_input`）仍在工作区，
+> 尚未提交；`verified_commit` 待提交后回填，当前以本文“证据基线”和测试为准。
 
 > 适用版本：`timeline.v1`  
 > 更新时间：2026-11-19
@@ -90,8 +93,6 @@ React Timeline
 - 助手正文（`ASSISTANT_MESSAGE`）在一次 run 内只会增长：committed 快照比已收到的
   live 正文更短、且旧正文以新快照为前缀时，`TimelineStore` 必须保留更长的那一版，
   不能用旧快照把正文截短（刷新/重连回退）。其他 kind 仍按快照替换。
-- `mergeTimelineItems` 合并 live 视图时按 `snapshot` 覆盖：`live.items` 是
-  `useRunTimeline` 已经累积后的完整视图，不是待拼接的增量。
 - `timelineItemsToReplayFrames` 必须使用 `TimelineStore` 合并后的
   `responseAll || delta`；不能因为 `eventType` 已收口就退回单帧 `payload.eventData` 快照。
 - Run timeline 服务端发送 committed snapshot 后，必须丢弃同一 item 已收口
@@ -136,15 +137,11 @@ visibleChatList
 ```
 
 - 当前活跃 run 由 canonical source 重投影；已投影过的历史轮保持原对象；
-  只有确实还没有轨迹的轮次才允许旧派生层补一次首屏。
-- `useConversationStream` 写回会话前调用
-  `projectChatDisplayWithTimelineSource`：只替换可见的 `tasks / conclusion /
-  plan / planList / timeline / files`，控制事实 `multiAgent.tasks` 仍保留给
-  重连、后台唤醒和工作区选择；HITL dock 的待决判断已改读 canonical 行。
-- 投影后的 chat 带 `timelineProjected=true` 与
-  `timelineProjectedFactsSignature`。实时事件继续原地修改 `multiAgent` 时，
-  签名会变化；`resolveChatTaskData` 在签名不一致时暂时回退派生层，下一次
-  canonical 投影到达后再恢复 canonical，不能用过期 `chat.tasks` 盖住新事件。
+  投影还没到时用本地“待发送轮”占位，不再回退旧任务树。
+- `chat.tasks` 只由 canonical 行适配生成，供名册、工作区和视觉叶子复用；
+  `multiAgent.tasks` 不再参与重连、后台唤醒、工作区选择或 HITL 判断。
+- 投影后的 chat 带 `timelineProjected=true`；实时增量只按 canonical 行的
+  `seq/watermark` 合并，不再维护第二套任务签名。
 - 主会话的对话区、子 Agent 名册、Agent tab、文件任务和工作区不得各自回到
   `conversation.chatList` 重新派生；它们必须消费同一个 `visibleChatList`。
 
@@ -209,6 +206,16 @@ run_sql                执行查询 + 落盘 CSV
 - 时间线动画使用 `isTimelineRunLive()`，不复用“父循环是否还能 inject”的结论；
   终答已出现但 run 仍在收口时，思考块保持稳定。
 - 用户手动折叠后，本轮后续更新不得强制展开。
+- 流式跟随只认两种事实：用户向上滚动 = 停止跟随；回到底部附近（70px）= 恢复跟随。
+  思考块自己吸底写入 `scrollTop` 后，浏览器回抛的 `scroll` 事件必须按目标位置识别为
+  程序化滚动并忽略；否则内容在事件派发前继续变高时，会被算成“离底部变远”，
+  跟随从此永久失效。
+- 向下滚动但没回到底部，不恢复跟随；不能只凭“接近底部”就重新吸底，
+  否则用户向上阅读时会被每个 token 拽回底部。
+- 顶部“加载更早记录”时，视口锚点是**加载前第一条真实可见行**，不是列表
+  第 0 行，也不能用 `scrollToIndex` 的估算偏移做最终定位。锚点随用户滚动
+  实时记录（不能只在行变化时记，否则会拿到打开会话那一刻的旧位置）。加载时
+  先按 `scrollHeight` 差值补偿，再用真实 DOM 行位置逐帧校正，直到锚点回到原位置。
 
 ## 5. 子智能体
 
@@ -292,8 +299,8 @@ Timeline 调试面板，记录：
 
 ## 7. 服务端会话行投影（032 方案 A）
 
-> 状态：Phase 0–4 已全部落地。主会话、左侧会话树、右侧 Agent 面板、子会话预览
-> 都只消费 canonical 行；旧事件派生链已删除，不再保留兼容分支。
+> 状态：Phase 0–7 已全部落地。主会话、左侧会话树、右侧 Agent 面板、子会话预览
+> 都只消费 canonical 行；旧事件派生链与 run timeline SSE 已删除。
 
 ### 7.1 为什么要有这一层
 
@@ -319,8 +326,9 @@ GET /api/agent/conversation/sessions/{sessionId}/rows/older?beforeCursor=...&tai
   `hasOlder=true` 时存在，是继续向前翻页的 opaque run 游标。
 - `/rows/older` 只返回更早的 rows，调用方必须按 `rowId` 合并，不能当成快照替换。
   分页边界会向前扩展到 turn 起点，续跑 run 不会跨页后丢掉用户输入或轮次头。
-- 当前阶段不含 `state`（`pendingInteractions` / `todoPlan` / `queue`）：
-  在这些状态真正可读之前返回空壳会让客户端误判“没有待确认”。
+- `state` 与 `rows` 来自同一份投影，包含 `control`、`pendingInteractions`、
+  `subagents`、`plan` 和 `queue` 壳；客户端优先读 state，不能把“没有 state”
+  当成“没有待确认”。
 
 ### 7.3 行身份与收敛规则
 
@@ -330,7 +338,7 @@ GET /api/agent/conversation/sessions/{sessionId}/rows/older?beforeCursor=...&tai
 | `orderKey = runId × 1e6 + run 内序号`；轮次头/用户输入占用 `runId × 1e6 − 2/− 1` | `ConversationRowMapper`、`SessionProjectionService` | 顺序由事实决定，不由到达顺序决定 |
 | `agent_stream` 的 `isFinal=true` 且 `moreRounds=false` 快照标 `FINAL`；其它正文保持 `INTERMEDIATE` | `TimelineItemProjection#resolvePhase` | 终轮正文没有终答身份，前端只能猜 |
 | assistantText 的渲染入口不按 `phase` 分叉：过程区与结论区都用 `OpenUiMarkdown`，`phase` 只决定位置/外框 | `ConversationRowView`、`ConversationTurnView#ConclusionSection` | 工具轮流式正文退回普通 Markdown，OpenUI 不再渐进渲染 |
-| 判断“本轮是否收口”必须读轮次头的账本 run 状态（`runStatus`），不能读展示状态；工具轮之间所有行都完成只是展示态 | `buildTurnRenderUnits#isTurnRunSettled`、`ChatView#canonicalRunSettled` | 停止按钮与月球加载动画在每段助手正文结束时闪没 |
+| 判断“本轮是否收口”只读 `turnHeader.state`；前端不再扫描 body 行推断 RUNNING | `buildTurnRenderUnits#isTurnRunSettled`、`ChatView#canonicalRunSettled` | 停止按钮与月球加载动画在每段助手正文结束时闪没 |
 | 同一 run 内 `llm:*` 助手行与 `run:*:final` 同文时，保留 `llm:*` 助手行；`run:*:final` 只作旧数据别名 | `ConversationRowNormalizer`、`SessionProjection` | 实时/冷回放终答身份不一致、重复出现 |
 | 前端只在轮次已结束、且明确 `FINAL` 的行是本轮最后一行时，才把它放进结论区；没有明确终答就按原顺序全部内联 | `ConversationTurnView#finalAssistantRow` | 中间回复被临时提升到底部、后续回复互相替换 |
 | 同一 run 内存在 `subagent` 行时，删除同 `childSessionId` 的派发 `toolCall` 行 | `ConversationRowNormalizer` | 父会话同时显示工具卡和子 Agent 卡 |
@@ -340,12 +348,18 @@ GET /api/agent/conversation/sessions/{sessionId}/rows/older?beforeCursor=...&tai
 | 工具行按字段级合并：后到的 delta/result 只覆盖自己携带的非空字段 | `SessionProjection#mergePayload` | 迟到帧把 `toolName / toolCallId` 抹掉 |
 | `tool_call_delta` 与后续 `tool_call` 共用同一行；临时 `tool:<streamToolKey>` 被规范行吸收 | `TimelineItemProjection#resolveItemId`、`SessionProjection#absorbToolStreamDraft` | 一个工具出现两张卡、参数不增长 |
 | 思考/正文段 `isFinal=true` 时只结束当前行，不结束整轮 run | `TimelineItemProjection#resolveStatus` | 思考不折叠、中间回复一直闪光 |
-| 实时 run 收口时同步把 `turn:*:header` 状态收敛到终态；前端分组只信正文/工具行 | `ConversationLiveProjector`、`buildTurnRenderUnits` | 工作结束了“已工作 X”还在计时 |
-| 轮次头带 `durationMs` 时，已完成轮直接显示“已工作 X”；没有时用 `startedAt` 到最后一行时间的跨度兜底 | `SessionProjectionService`、`buildTurnRenderUnits` | 行模式需要旧 `Dialogue` 同款工作时长 |
+| 实时 run 收口时同步收敛 `turn:*:header` 的 `state / endedAt / activeMs / workSegments`；续跑 run 开始时重新打开为 RUNNING | `ConversationLiveProjector`、`SessionProjection#updatePayload` | 工作结束了“已工作 X”还在计时；续跑仍停在上一轮已完成 |
+| 轮次头下发 `activeMs`（首 run 开始 → 末 run 收口）；运行中不下发，由 `startedAt + now` 显示 | `SessionProjectionService`、`buildTurnRenderUnits` | 前端按行时间估算导致实时 42 秒、刷新后 54 秒 |
+| 轮次头下发 `runOutcome`（`running / waiting_input / success / incomplete / stopped / failed`）；前端只读它决定停止/缺终答提示 | `ConversationRunOutcomes`、`SessionProjectionService`、`ConversationLiveProjector`、`buildTurnRenderUnits` | 暂停后仍显示“任务已执行完成”，或把缺终答当成成功 |
+| HITL 让步帧（`ask_user_question / plan_approval / desktop_control`）携带 `runStatus=waiting_input`；实时轮次头必须是 `WAITING_INPUT / waiting_input`，不能落成 `COMPLETED / incomplete` | `AgentSessionPrinter#isHitlYieldMessageType`、`BaseAgentStreamEventHandler#resolveRunStatus`、`ConversationRunOutcomes` | 实时多出“本轮已结束但没有最终说明”，刷新后才消失 |
+| 停止 `result` 帧携带 `runStatus=stopped`，不再被协议层统一标成 `success`；STOPPED 账本摘要中的缺终答文案会被规范停止摘要替换 | `AgentRunStopApplicationService`、`ReactTurnCloseSupport`、`BaseAgentStreamEventHandler`、`ConversationRowMapper` | 实时停止后轮次头停在运行中，刷新前后结论不一致 |
+| 工具行缺少 `toolName` 但仍有 `toolCallId` 时显示“工具身份缺失（toolCallId=…）”，不再退化成空壳“工具调用” | `conversationToolTask` | 工具卡只剩一个没有身份的 `tool` 标签 |
 | `heartbeat / follow_idle / stream_settle / context_usage` 等传输与运维事件不生成行 | `ConversationRowMapper` | 每轮多出空行噪音 |
 | `session_tasks` 落成 `systemNotice` 行，`payload.messageType=session_tasks`、快照在扁平 `payload.stage`；前端继续复用旧 `SessionTaskList` | `ConversationRowMapper`、`ConversationRowView` | Todo 变化在行模式下保持旧时间线样式 |
 | `workspace_write/edit` 的 `fileListOnly` 文件事件不生成 `artifact` 行；冷回放只剩目录行时按父工具身份兜底过滤 | `ConversationRowMapper#dropWorkspaceFileArtifacts` | 同一产物在工具卡之外又多画一张文件卡 |
-| 续跑 run（`requestId` 以 `resume_` 开头）共享触发轮的 `turnId`，不重复生成用户输入 | `SessionProjectionService` | 续跑覆盖上一轮终答、轮次边界糊在一起 |
+| 续跑 run 共享源 run 的持久化 `turn_id`，不重复生成用户输入；`resume_` 前缀只作为旧数据兜底 | `SessionProjectionService`、`ConversationTurnIdResolver` | 续跑覆盖上一轮终答、轮次边界糊在一起 |
+| 轮次对象身份只在 `turnRevisions[turnId]` 变化时更新；未变化的轮次复用上一帧 `TurnRenderUnit` | `useConversationProjection`、`buildTurnRenderUnits` | 流式每帧重建全部轮次，已完成轮次和终答 Markdown 跟着重渲染 |
+| 快照归一化按 `updatedAt / status / orderKey` 复用未变化的行对象；变化的行只递增所属轮次的 revision | `conversationProjectionStore#reuseUnchangedRow` | 重连/刷新把整表变成新对象，`memo` 全部失效 |
 
 ### 7.4 已落地代码
 
@@ -377,15 +391,34 @@ Accept: text/event-stream
 | `seq` | 该会话内连续水位 |
 | `payload` | `snapshot` 时是 `ConversationSnapshot`，`delta` 时是 `ConversationDelta` |
 
-增量操作只有四种：`upsertRow`（整行替换）、`appendText`（向运行中的正文行追加）、
-`updateStatus`（单向状态迁移）、`removeRow`（同轮终答收敛、子 Agent 规范行替换）。
+增量操作只有五种：`upsertRow`（整行替换）、`appendText`（向运行中的正文行追加）、
+`updateStatus`（单向状态迁移）、`removeRow`（同轮终答收敛、子 Agent 规范行替换）、
+`updateState`（会话级状态字段级整体替换）。
+
+`ConversationSnapshot.state` 与 `rows` 来自同一份投影，包含：
+
+| 字段 | 内容 | 当前来源 |
+|---|---|---|
+| `control` | `phase` / `canStop` / `stopState` / `lastError` | 最新轮次头的行状态；无轮次头时回落会话顶层状态 |
+| `pendingInteractions` | 仍在等待用户的 HITL 行索引（`rowId` + 类型 + run/turn） | HITL 行的 `hitlStatus` / `resolved` / 行状态 |
+| `subagents` | `childSessionIds` / `running` / `endedTotal` | 规范 `subagent:*` 行 |
+| `plan` | 最新计划的 `title` / `steps` / `status` | 最新 `plan` 行 |
+| `queue` | `items` / `autoDrain` / `pauseReason` | `ai_agent_session_inbox` 的 PENDING / CLAIMED / HELD 用户消息；ACK 后消失 |
 
 规则：
 
 - 客户端收到 `snapshot` 必须整体替换本地行集合；只应用 `seq == 本地 seq + 1` 的增量。
+- `updateState` 是字段级整体替换，不做深合并；只有 state 真正变化时才发，
+  普通正文增量不携带 state。
+- 前端 HITL dock、停止收口、计划优先读 `state`；`state` 缺失（旧服务端）时
+  才回落到行级判断，不能把“没有 state”当成“没有待确认”。
 - 当前不保留增量历史，因此每次建连都由服务端重新给完整快照，不做“补哪一段”的猜测；
   这是协议允许的服务端裁决路径。
 - 增量在快照发出前按连接缓冲，避免“先收到增量、后收到快照”。
+- 客户端把 16ms 内到达的连续增量合并成一次 `applyDeltas` 提交；跳号仍在入队时立即重连，
+  不让错误状态多画一帧。
+- `applySnapshot` 不刷新未变化行的 `turnRevisions`；只有实际改动的轮次才递增，
+  因此刷新和流式共用同一套轮次身份。
 - 活投影在 run 启动时由 `SessionProjectionRegistry` 触发建立，客户端晚连也不会丢掉开头几帧。
 - 新会话在首条消息被 POST 接受前还没有 session 行；此时观察流不能返回 500，
   而是空收口让客户端按重连节奏重试。session 落库后同一入口会自然返回真实快照。
@@ -393,11 +426,24 @@ Accept: text/event-stream
   实时链路只多负责“轮次归属”和“增量还是整行”。
 - 正文与增量必须读原始载荷，不能读 `TimelineItemView.delta`：domain 投影会对文本做 trim，
   流式增量会因此丢掉首尾空格。
+- 队列不是行：`state.queue.items` 只由 Inbox 投影产生，不新增 `queue` row kind，
+  不参与排序、轮次分组和滚动锚点。Inbox 写操作发布 `SessionInboxChangedEvent`，
+  `SessionProjectionService` 重读 Inbox 后推一条同水位的 `updateState`；前端不本地增删。
+- 队列项身份只认 `itemId / clientMessageId`；`preview` 是服务端截断后的展示文本，
+  不能反推消息内容。`PENDING / HELD` 可取消，`CLAIMED` 只能等待 ACK。
+- 点“继续”只释放 `HELD` 用户消息并强制触发一次唤醒：不能被会话的 `STOPPED`
+  状态再次挡回。唤醒成功必须开出新 run，队列项按 `HELD → PENDING → CLAIMED`
+  收敛，投递后从 `state.queue` 消失；如果只把状态改回 `PENDING` 而没有新 run，
+  属于未实现的继续。
+- 协议版本按 `major.minor` 判断：主版本相同兼容，未知字段忽略；主版本不同时
+  客户端不落 store、进入明确错误态并停止自动重连，服务端在握手阶段直接拒绝建流。
 
 ### 7.6 前端消费（Phase 3）
 
 ```
-rows/stream ──hello/snapshot/delta──▶ conversationProjectionStore（per-session）
+rows/stream ──hello/snapshot/delta──▶ sessionConnection（per-session 唯一连接）
+                                          ▼
+                             conversationProjectionStore（per-session）
                                           │ snapshot 整体替换
                                           │ delta 只在 seq+1 时应用
                                           ▼
@@ -409,6 +455,17 @@ rows/stream ──hello/snapshot/delta──▶ conversationProjectionStore（pe
 规则：
 
 - 所有入口只决定 `sessionId`，统一渲染 `SessionPane`；不允许入口自己组装行。
+- store 同时保存 `state`（control / pendingInteractions / subagents / plan / queue），
+  `updateState` 整体替换。HITL dock 以 `state.pendingInteractions` 为准，
+  `control.canStop` 参与停止按钮/loading 收口，计划优先读 `state.plan`；
+  这些字段缺失时才回落到行级判断。
+- 同一 `sessionId` 的多个入口共享一条 rows SSE：`sessionConnection` 按引用计数
+  建连/释放，最后一个消费者释放后 keep-warm 5 秒再断开。`useConversationProjection`
+  不再各自建连，避免主会话 + 多个 Agent tab 撞浏览器同源 6 连接上限。
+- 跨标签页/窗口只广播水位：每个标签页有独立 `clientId`，通过 BroadcastChannel
+  发送 `(sessionId, logEpoch, seq)`，不发送行内容。收到更大水位后先等 200ms
+  让本地流追上；仍落后才 `resyncSessionConnection` 重取完整快照。同水位、更小
+  水位直接丢弃，旧标签页的迟到广播不会覆盖新状态；同一会话最多 1 秒重取一次。
 - store 只在 `frame.seq === local.seq + 1` 时应用增量；跳号、纪元变化、目标行缺失
   一律重新建连取快照，前端不维护“该补哪一段”的游标。
 - 同一纪元的迟到短快照不能覆盖已经收到的更长正文（`snapshot.seq < local.seq` 丢弃）。
@@ -425,7 +482,10 @@ rows/stream ──hello/snapshot/delta──▶ conversationProjectionStore（pe
   展开（已完成默认收起）；根节点保留 `chat-dialogue` 皮肤，HITL 行复用
   `Timeline.ToolItem` 的问答/计划审批卡片，计划行复用 `PlanSection`。
 - 空闲连接由服务端心跳维持；只有连接异常才按 1s→2s→4s→8s→15s 退避重连，最多 8 次，
-  之后显示可刷新的错误态，避免空闲会话形成 1 秒重连风暴。
+  之后显示可刷新的错误态，避免空闲会话形成 1 秒重连风暴。重连与 keep-warm
+  都由 `sessionConnection` 统一管理，多个面板不会各自重试。
+- 服务端心跳每 10 秒一次；客户端 30 秒收不到任何帧（含心跳）就主动断开重开，
+  重新取完整快照，避免代理层吞掉上游断连后留下半开连接。
 - 身份文案只保留三种：运行中且尚无 `childSessionId` → “正在建立子会话…”；
   终态且账本没有身份 → “历史轨迹不可用”；连接失败 → 明确的读取失败提示。
 
@@ -461,6 +521,11 @@ rows/stream ──hello/snapshot/delta──▶ conversationProjectionStore（pe
   “实时缺提示词、刷新才补回来”。
 - **刷新复用活投影**：会话仍有 SSE 订阅时 `querySnapshot` 直接返回同一份内存投影；
   所以上述问题必须在写入投影时就修正，不能指望刷新触发冷重建。
+- **活投影的会话级状态跟着帧走**：`SessionProjection` 创建时的
+  `status / latestRequestId` 不是常量。新 run 的第一帧（含 `run_wake`）到达时，
+  `status` 必须从上一轮的 `CANCELLED/COMPLETED` 推进到 `RUNNING`，
+  `latestRequestId` 必须切到新 run，并补一条 `updateState`。否则行已经在长，
+  前端仍会停在“已暂停/上一轮”，直到手动刷新重建投影。
 
 ### 7.9 主会话 canonical 行（2026-12-08，2026-12-09 全量收口）
 
@@ -483,28 +548,45 @@ rows/stream ──hello/snapshot/delta──▶ conversationProjectionStore（pe
 - **时间戳**：冷投影把 `LocalDateTime` 按服务端时区转成绝对时间，
   与实时帧的 `Instant` 对齐，避免相差 8 小时。轮次头、用户输入、正文、工具行
   必须共用 `ConversationRowWireTime` 这一个转换入口；任何一行单独改用 UTC
-  都会让“已工作 X”按错误的跨度计时。
+  都会让轮次开始时间和行顺序错位。工作时长本身以 `turnHeader.activeMs` 为准，
+  前端不再用行时间估算。
 - **运行中**：保持行渲染。投影还没落 `userInput` 时，当前运行轮用本地输入文本兜底；
   行带上提示词后以行为准。正文增量仍走同一套 `appendText`，不会因为切换渲染源回退。
-- **续跑不新开轮**：`resume_` 前缀的 requestId 属于上一轮的收尾，不能再生成
-  “待发送轮”占位。否则续跑刚开始、投影尚未出现 RUNNING 行时，会用同一句提示词
-  渲染出第二个用户气泡，等投影到达又消失，表现为执行轨迹重复闪烁。
+- **续跑不新开轮**：续跑 run 的 `turn_id` 在账本里继承源 run，属于上一轮的收尾，
+  不能再生成“待发送轮”占位。否则续跑刚开始、投影尚未出现 RUNNING 行时，会用
+  同一句提示词渲染出第二个用户气泡，等投影到达又消失，表现为执行轨迹重复闪烁。
+  前端分组只认服务端下发的 `turnId`；`resume_` 前缀只用于旧数据回退，不再作为
+  新链路的轮次事实。
 - **旧展示链已删除**：`Dialogue`、`DataDialogue`、`combineData` /
   `handleTaskData` / `buildConversationTaskData`、`useSessionTimeline*`、
   `sessionTimelineChat`、`agentEventProjection`、`timelineFrameProjection`、
-  `conclusionEligibility` 均不再存在。`chat.tasks` 只作为行投影给现有视觉组件
-  的只读适配结果，不是事实源，也不存在第二条生成路径。
+  `conclusionEligibility` 均不再存在。`AgentStepTimeline`、旧过程模型
+  `agentProcessModel`、`sessionTrace` 和后台结算本地改树也已删除。
+  `chat.tasks` 只作为行投影给现有视觉组件的只读适配结果，不是事实源；
+  生产代码不再读取 `multiAgent.tasks`，也不存在第二条生成路径。
 
 ### 7.10 按 run 分页（2026-12-08）
 
 - 服务端用 `(create_time, id)` keyset 读取游标之前的一页 run，返回旧 → 新；
   `oldestCursor` 指向当前页最老的 run。
-- 分页边界如果落在 `resume_*` 续跑 run 上，服务端会继续向前补齐到该 turn 的
+- 分页边界如果落在续跑 run 上，服务端会按 `turn_id` 继续向前补齐到该 turn 的
   起始 run，保证同一轮只生成一个 turn header 和一条用户输入。
 - 前端 `prependOlderRows` 只做 rowId 合并，不修改 `seq/logEpoch/watermark`；
   同 rowId 以本地现有行为准，历史页不能把实时状态改回运行中。
 - 重连快照只覆盖 tail 时，本地已经加载的更早页会保留；只有服务端明确返回
   `hasOlder=false` 才整体收敛为完整历史。
+
+### 7.12 轮次身份落库（2026-12-09）
+
+- `ai_agent_dialogue_run.turn_id` 成为用户可见轮次的唯一事实：
+  主 run 写入自身 `request_id`，续跑 run 在创建时写入源 run 的 `turn_id`。
+- 迁移脚本 `20261209_dialogue_run_turn_id.sql` 回填历史主 run 与
+  AskUser / PlanApproval / DesktopControl 三类续跑；无法追溯源 run 的旧数据
+  才退化为自身 `request_id`。
+- `SessionProjectionService`、`ConversationSessionBootstrapApplicationService`、
+  `runSelection` 都改为显式 `turnId` 优先；`resume_` 前缀判断只保留给旧数据。
+- live/cold parity 由 `ConversationProjectionParityTest` 固定：同一 run 的
+  实时增量与冷回放必须得到相同的 rowId、kind、status、正文、工具身份和子 Agent 身份。
 
 ### 7.11 HITL dock 迁到行（2026-12-08）
 

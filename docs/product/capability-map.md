@@ -25,7 +25,7 @@ superseded_by:
 | 能力 | 用户看到的结果 | 主入口或代码区域 | 验证入口 |
 |---|---|---|---|
 | 多轮对话与任务执行 | 在会话里提出任务，看到思考、工具过程、结论 | `ui/src/components/ChatView/` → `AiAgentController` → `GptQueryApplicationService` → `BaseAgent` | `docs/architecture/request-flow.md`、`scripts/start-all.ps1` |
-| 流式过程观察 | 正文、工具卡、HITL 卡片逐步出现 | `AgentSessionStreamController`、`AgentStreamProjection`、`RunTimelineStreamService` | `docs/architecture/runtime/README.md` |
+| 流式过程观察 | 正文、工具卡、HITL 卡片逐步出现 | `AgentSessionStreamController`、`AgentConversationProjectionController`、`SessionProjectionService` | `docs/architecture/runtime/README.md` |
 | 会话历史与回放 | 刷新后恢复历史时间线和产物 | `ConversationHistoryReplayService`、`useConversationProjection` | `docs/architecture/timeline-render-contract.md` |
 | 工作记忆续跑 | 下一轮沿用有效上下文，避免从零开始 | `WorkingMemoryHydration`、`WorkingMemoryProjector` | `docs/architecture/data-model.md` |
 | 长期记忆 | 保存稳定偏好和项目事实，不作为对话日志 | `domain/agent/memory/ltm`、`infrastructure/memory` | `docs/architecture/ltm-curated-memory-and-forks.md` |

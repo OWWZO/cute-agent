@@ -4,7 +4,7 @@ type: reference
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-11-30
+last_reviewed: 2026-12-09
 verified_commit:
 scope: db + domain + infrastructure
 source_zread:
@@ -78,6 +78,7 @@ superseded_by:
 | 长期记忆 | `ai_agent_ltm_curated_entry`、`ai_agent_ltm_fork_execution` | 跨会话稳定事实与 fork 执行记录 |
 | 后台协作 | `ai_agent_background_task`、`ai_agent_session_inbox` | 后台任务与跨 run 结果投递 |
 | 浏览器与渠道 | `ai_agent_kernel_browser_session`、`ai_agent_channel_binding`、`ai_agent_channel_identity` | 浏览器映射与 IM 渠道身份 |
+| 问数元数据 | `chat_model_info`、`chat_model_schema`、`chat_model_relation`、`chat_metric` | 模型目录、字段口径、JOIN 关系与指标字典 |
 
 ## 核心表字段速查
 
@@ -100,6 +101,8 @@ superseded_by:
 | 字段 | 含义 |
 |---|---|
 | `request_id` | 单次请求 ID，唯一 |
+| `turn_id` | 用户可见轮次 ID；主 run 等于自己的 `request_id`，HITL / Plan / DesktopControl 续跑继承源 run |
+| `client_command_id` | 客户端幂等命令 ID；同一会话内唯一，重复提交命中同一 run |
 | `session_id` | 所属会话 |
 | `entry_agent` | `react` / `plan_solve` |
 | `trigger_source` | run 触发来源；`background_task` 派生 `runKind=background_wake`，`NULL`/其他为用户轮 |
@@ -107,6 +110,21 @@ superseded_by:
 | `final_summary_text` | 最终结论 |
 | `error_code` / `error_msg` | 失败原因 |
 | `llm_call_count` / `tool_call_count` / `artifact_count` | 执行统计 |
+
+`turn_id` 由 `Cute-agent-app/src/main/resources/db/migrations/20261209_dialogue_run_turn_id.sql`
+增加并回填，索引为 `(session_id, deleted, turn_id)`：
+
+- 历史主 run 回填为自己的 `request_id`；
+- 历史续跑 run 通过 `ai_agent_user_question` / `ai_agent_plan_approval` /
+  `ai_agent_desktop_control` 的 `resume_request_id → source_request_id` 关系继承源轮次；
+- 无法追溯源 run 的旧续跑才退化为自身 `request_id`。
+
+轮次边界从此读结构化 `turn_id`，不再依赖 `resume_` 前缀猜测。
+
+`client_command_id` 由
+`Cute-agent-app/src/main/resources/db/migrations/20261209_dialogue_run_client_command_id.sql`
+增加，唯一键为 `(session_id, client_command_id)`。同一 commandId 重复提交时，
+`AgentIngressApplicationService` 返回原 requestId（`duplicate=true`），不会产生第二轮 run。
 
 ### `ai_agent_llm_invocation`
 
@@ -169,10 +187,44 @@ superseded_by:
 |---|---|
 | `session_id` | 所属会话 |
 | `kind` | `USER_MESSAGE` / `BACKGROUND_NOTIFICATION` |
-| `state` | `PENDING` / `CLAIMED` / `DELIVERED` / `HELD` |
+| `state` | `PENDING` / `CLAIMED` / `DELIVERED` / `HELD` / `CANCELLED` |
 | `idempotency_key` | 幂等键 |
 | `payload_json` | 原始载荷 |
 | `claimed_by_run_id` | 当前认领 run |
+
+会话队列展示只读取 `kind=USER_MESSAGE`、`deleted=0`、`state IN (PENDING, CLAIMED, HELD)`
+的行，按 `id ASC` 排序，最多 50 条。`CANCELLED` 只用于取消审计，不再进入队列。
+
+### `chat_metric`
+
+业务指标字典；空表时 `get_model_schema` 不返回 `metrics`，旧行为不变。
+
+| 字段 | 含义 |
+|---|---|
+| `metric_code` | 全局唯一指标编码，SQL 中以 `metric:<code>` 引用 |
+| `model_code` | 归属模型；展开时校验 SQL 是否真的使用了该模型 |
+| `formula` | 口径表达式，例如 `pay_amount - refund_amount` |
+| `aggregation` / `unit` / `time_column` | 聚合方式、单位、时间口径列 |
+| `default_filter` | 口径默认过滤；SQL 缺失时 `run_sql` 返回 `metricWarnings` |
+| `status` | 1 启用 / 0 停用；仓储只返回启用项 |
+
+### `chat_model_schema`（口径字段）
+
+| 字段 | 含义 |
+|---|---|
+| `metric_formula` | 列级口径公式，作为 `formula` 返回给模型 |
+| `aggregation` | 默认聚合方式 `sum/count/avg/min/max` |
+| `default_filter` | 列级默认过滤 |
+| `is_time_field` | 是否时间字段，值采样会跳过 |
+
+### `chat_model_relation`
+
+| 字段 | 含义 |
+|---|---|
+| `from_model` / `from_column` | 关系左侧模型与列 |
+| `to_model` / `to_column` | 关系右侧模型与列 |
+| `join_type` | `many_to_one` / `one_to_many` / `one_to_one` |
+| `enabled` | 1 启用；`get_model_schema` 与 `run_sql` JOIN 白名单共用 |
 
 ## 相关文档
 

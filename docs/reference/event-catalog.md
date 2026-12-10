@@ -26,7 +26,6 @@ superseded_by:
   - `Cute-agent-case/src/main/java/org/wwz/ai/application/agent/stream/AgentSessionPrinter.java`
   - `Cute-agent-case/src/main/java/org/wwz/ai/application/agent/stream/AgentSessionStreamFrame.java`
   - `Cute-agent-case/src/main/java/org/wwz/ai/application/agent/stream/WorkspaceFileUiEventAdapter.java`
-  - `Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/agent/RunTimelineStreamService.java`
   - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/rag/model/query/DataQueryEventType.java`
 - 保护测试：
   - `ui/src/components/ChatView/streamState.test.ts`
@@ -55,18 +54,17 @@ superseded_by:
 
 这部分负责连接生命周期、跟随语义和运行失败信号。
 
-### 3. Timeline 运行事件
+### 3. 会话展示行事件
 
-来源：`Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/agent/RunTimelineStreamService.java`。
+来源：`Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/agent/AgentConversationProjectionController.java`
+与 `Cute-agent-case/src/main/java/org/wwz/ai/application/agent/conversation/SessionProjectionService.java`。
 
-典型值包括：`run.completed`、`run.failed`、`run.stopped`，以及 `stream.*` 控制帧。
+会话行流固定为 `hello → snapshot → delta*`，空闲期发 `heartbeat`。增量操作包括
+`upsertRow`、`appendText`、`updateStatus`、`removeRow` 和 `updateState`；正文增量由
+`contentMode` 明确 `append` / `snapshot` 语义。不存在单独的 run timeline SSE。
 
-这部分用于单 run timeline 流和终态收口，不能覆盖 session 级 canonical timeline。
-
-`item.delta` / `item.completed` 的正文由 `contentMode` 明确语义：
-
-- `append`：live 增量帧，`delta` 是本次新增文本。
-- `snapshot`：committed 快照或账本回放，`delta` 是截至该帧的完整正文。
+`run.completed`、`run.failed`、`run.stopped` 等状态进入会话控制帧与轮次头，
+终态仍以 Ledger 为准。
 
 ### 4. HITL yield 事件
 
@@ -97,7 +95,9 @@ superseded_by:
 - 发布目标：根会话 `rootSessionId` 的会话级事件总线
 - `resultMap.eventData`：`messageType=file`、`fileInfo`、`workspaceOnly=true`、`rootSessionId`、`producerSessionId`、`parentToolUseId`、`subAgentId` 等身份字段
 
-它只更新左侧文件列表，不进入时间线、不带 `eventSeq`、不进入回放缓冲。后台子 Agent、前台子 Agent 和任意深度嵌套子 Agent 都发布到同一根会话；漏帧由重连后的 `GET /files` 对齐兜底。
+它是“workspace 变了”的失效信号，不进入时间线、不带 `eventSeq`、不进入回放缓冲。
+前端收到后重新读取 `GET /api/agent/workspace/files/tree`；后台子 Agent、前台子 Agent
+和任意深度嵌套子 Agent 都发布到同一根会话；漏帧由重新读取 workspace tree 兜底。
 
 ### 8. 前端 window 会话事件
 
@@ -120,7 +120,7 @@ superseded_by:
 - HITL yield 事件不能被终态流吞掉。
 - `run.*` 终态必须可被 replay 和 live stream 一致识别。
 - 子 Agent 的 `result` 事件带 `parentToolUseId` / `subAgentId`，不能误判为主结论。
-- `workspace_file` 是会话级文件清单补丁，不是聊天消息；消费方不得把它写入时间线或结论。
+- `workspace_file` 是 workspace 失效信号，不是文件真相，也不是聊天消息；消费方不得把它写入时间线或结论，必须以 workspace tree 为准。
 - run summary / replay 的 `runKind` 是后台唤醒轮的唯一分类依据；不能再用 `query` 是否为空推断。
 - `RUN_PENDING` 表示 run 行尚未创建，是可重试的 pending，不是用户可见失败。
 - 数据 Agent SSE 事件独立解析。

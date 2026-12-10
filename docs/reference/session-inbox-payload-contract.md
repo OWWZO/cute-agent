@@ -35,6 +35,9 @@ superseded_by:
 
 用户消息 payload 只含 `text`。不要塞入额外控制字段，避免把 inbox 当通用消息总线。
 
+会话队列展示从该 payload 读取 `text`，服务端截断为最多 80 字的 `preview`；
+身份仍只认 `itemId / idempotency_key`，`preview` 不能用于取消或去重。
+
 ## 后台通知
 
 后台通知字段：

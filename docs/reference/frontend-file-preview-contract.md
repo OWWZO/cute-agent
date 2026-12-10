@@ -41,7 +41,7 @@ superseded_by:
   - `ui/src/components/ActionView/workspaceFiles.ts`
   - `ui/src/components/Dialogue/tools/toolPreviewSource.ts`
   - `ui/src/components/ChatView/index.tsx`（文件 chip 打开入口）
-  - `ui/src/pages/Home/index.tsx`（文件事件合并与权威清单对账）
+  - `ui/src/pages/Home/index.tsx`（文件事件失效与 workspace 树刷新）
 - 保护测试：
   - `ui/src/components/ActionPanel/fileContentRender.test.ts`
   - `ui/src/components/ActionPanel/tableFileSize.test.ts`
@@ -59,21 +59,22 @@ superseded_by:
 - 后端 `WorkspaceFileEventPrinter` 把主 Agent、后台 Agent、任意层级子 Agent 的
   文件事件都发布到根会话总线；前端 `readWorkspaceFileEvent` 只认 `rootSessionId`
   对应的 workspace 事件。
-- `Home` 收到文件事件后先本地 `mergeWorkspaceFiles` 即时 upsert；随后按会话做
-  250ms 防抖，强制拉一次 `GET /files` 权威清单。事件载荷不完整或漏帧时，列表
-  仍能在下一拍收敛。
-- 常驻控制流每次（重）连都调用 `onWorkspaceFilesSync`，再与 `/files` 对齐一次，
-  补偿没有 `eventSeq` 的漏帧。
-- 文件 chip 打开时，`resolveWorkspaceFileByPathWithRefresh` 先查内存 catalog；
-  未命中再刷新。默认只等一次；文件 chip 入口使用 3 次、每次 180ms 的有界等待，
-  避免产物索引比文件事件晚一拍时误报“文件不存在”。
+- `Home` 收到文件事件后不再把事件载荷拼进列表；`applyLiveWorkspaceFiles` 只做
+  120ms 防抖，然后强制重读一次 `GET /api/agent/workspace/files/tree`。事件只是
+  “workspace 变了”的失效信号，漏帧不影响最终一致性。
+- 常驻控制流每次（重）连都调用 `onWorkspaceFilesSync`，同样重读一次 workspace
+  树，补偿没有 `eventSeq` 的漏帧。
+- 文件 chip 打开时，`resolveWorkspaceFileByPathWithRefresh` 先查当前 workspace
+  清单；未命中再重读。默认只等一次；文件 chip 入口使用 3 次、每次 180ms 的
+  有界等待，避免“刚写完、列表还没刷新”被误报成“文件不存在”。
 - `write` 工具的正文就在入参里。点文件名 chip 时即使产物 URL 还没登记，
   `buildToolPreviewSource` 也会把写入正文作为 `fallbackContent` 交给文件 source，
   所以刚写完的文件可以立即打开；索引追上后再走完整文件 URL。
 - `ToolPreviewPanel` 在 `file` source 没有 `fileUrl` 时不发请求，直接渲染
   `fallbackContent` 或降级提示，避免先闪一个必然失败的 spinner。
-- 文件列表的权威聚合仍由 `artifactQueryBySessionId` 按 `root_session_id` 覆盖
-  所有子会话与嵌套子 Agent，不需要新增表或 SQL。
+- 文件列表的权威来源是根 workspace 磁盘目录：`WorkspaceService` 沿
+  `parent_session_id` / `root_session_id` 上溯到根，因此所有子会话与嵌套子
+  Agent 共享同一棵树，不需要新增表或 SQL。
 
 ## 类型全集
 

@@ -127,8 +127,8 @@ WebSearch 的 provider 顺序、凭证回退与结果契约见 `docs/reference/w
 | `session_search` | `common/SessionSearchTool.java` | 会话记忆检索 |
 | `list_data_sources` | `data/ListDataSourcesTool.java` | 取数目录工具：分页列出可查询模型（编码、名称、描述、列数），默认不带列名；需要字段时走 `get_model_schema` |
 | `recall_schema` | `data/RecallSchemaTool.java` | 按自然语言问题召回相关模型与字段；只返回候选表、字段名、类型与模型总分，不生成 SQL，召回为空也不回退全量 schema |
-| `get_model_schema` | `data/GetModelSchemaTool.java` | 按 `modelCode`（1～8 个）读取字段、口径与双向 `joinHints`；默认 `detail=brief`，不返回长描述、同义词和枚举值 |
-| `run_sql` | `data/RunSqlTool.java` | 执行 Agent 手写的只读 SELECT，落盘 CSV 并登记 artifact；校验只读、模型白名单、表数 ≤ 3、JOIN 白名单；支持 `dryRun` 静态校验 |
+| `get_model_schema` | `data/GetModelSchemaTool.java` | 按 `modelCode`（1～8 个）读取字段、口径、`metrics` 指标与双向 `joinHints`；默认 `detail=brief`；`detail=full&includeValues=true` 额外返回候选列的 top 值分布（有界采样） |
+| `run_sql` | `data/RunSqlTool.java` | 执行 Agent 手写的只读 SELECT，落盘 CSV 并登记 artifact；校验只读、模型白名单、表数 ≤ 3、JOIN 白名单；`dryRun=true` 先静态校验再执行真实 `EXPLAIN`；支持 `metric:<code>` 占位符 |
 | `DataAnalysisTool` | `common/DataAnalysisTool.java` | 已退役，不再装配；仅保留历史类与账本输出兼容 |
 
 `list_data_sources` 是取数原子工具化的第一步：目录查询下推到 SQL，
@@ -138,8 +138,16 @@ WebSearch 的 provider 顺序、凭证回退与结果契约见 `docs/reference/w
 `default_recall` 字段，召回为空直接返回空列表；不回退全量 schema。
 `get_model_schema` 从 `chat_model_relation` 双向生成
 `joinHints`（单模型最多 10 条），但提示不替代 `run_sql` 的 JOIN 白名单校验。
+同一返回里的 `metrics` 来自 `chat_metric`（指标编码、口径公式、默认过滤、时间列），
+写 SQL 时可引用 `metric:<code>`，由 `run_sql` 展开为 `(<formula>)`，
+并在 SQL 未包含指标声明的 `default_filter` 时给出 `metricWarnings`。
+`includeValues=true` 只对枚举倾向列（`few_shot` 非空、列名含
+`status/type/level/channel/region/...`、或字符串类型）采样，每列最多 10 个值、
+每模型最多 3 列、单次调用最多 10 列，单列失败只回 `valuesError`。
 `run_sql` 复用 `Nl2SqlQueryService.queryData` 完成多模型表名重写、字段解析与行数控制；
 真实执行 SQL（物理表名）不回传给模型，模型只看列类型、预览行与 `csvPath`。
+`dryRun=true` 的执行计划最多返回 20 行 / 4,000 字符；执行端口只拼接固定前缀
+`explain `，不接受调用方传入 `EXPLAIN ANALYZE`。
 
 `get_data` 已下线，不再装配到任何 Agent。`nl2sql` 仍保留 Python 端点代码，但 Java
 不再调用；选表选列只走 `recall_schema`（table_rag），SQL 由 Agent 自己写。

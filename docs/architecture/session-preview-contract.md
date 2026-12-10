@@ -31,6 +31,12 @@ superseded_by:
 - `ui/src/components/Dialogue/SessionTimelinePreview.tsx`：预览渲染入口。
 - `ui/src/conversation/data/useConversationProjection.ts`：预览数据加载与视图状态。
 - `ui/src/conversation/protocol/rows.ts`：canonical 行身份与父子关系。
+- `ui/src/pages/Home/useSessionWorkspaceFiles.ts`：按 session 缓存 workspace 文件树；
+  左侧文件列表与预览共用这份事实。
+- `Cute-agent-domain/.../workspace/WorkspaceStore.java`：工作区文件存储端口
+  （list / stat / open）；本地实现为
+  `Cute-agent-infrastructure/.../workspace/LocalFsWorkspaceStore.java`，
+  远端/对象存储只需替换实现，预览 URL 契约不变。
 - `ui/src/utils/chat/agentPreviewIdentity.ts`：Agent 预览身份快照与解析优先级。
 - `ui/src/utils/chat/agentPreviewState.ts`：子 Agent 预览五态。
 - `ui/src/events/sessionEvents.ts`：会话刷新事件。
@@ -47,6 +53,18 @@ superseded_by:
 
 ## 关键不变量
 
+- 工作区文件以存储后端为事实源：`GET /api/agent/workspace/files/tree`
+  和 `GET /api/agent/workspace/files/stat` 通过 `WorkspaceStore` 端口读取；
+  本地实现直接读根工作区，远端实现可替换，不按会话产物索引拼装。
+  `workspace_file` 事件只作为“重新读取 tree/stat”的失效信号，不是文件真相。
+- 子会话与父会话共享根工作区：`WorkspaceService.resolveSessionWorkspaceRoot`
+  沿 `parent_session_id` 上溯；因此主 Agent、子 Agent、后台 Agent 写出的文件
+  会进入同一份文件树。
+- 文件内容 URL 不带 token：拿到 `sessionId + 精确相对路径` 即可读取，供 iframe /
+  img / 外部分享直接打开。路径仍受 workspace 根约束；读取侧不创建目录，
+  未知 sessionId 只返回 404。
+- 文件列表与工具卡预览按同一个 `relativePath` 身份键匹配；刚写完的文件不依赖
+  “先刷新产物索引”才能第一次打开。
 - RUNNING replay 不能覆盖本地已有实时内容。
 - 刷新后的 wake summary 应追加新 turn，而不是替换旧 run。
 - 子事件按 parentToolUseId / toolCallId 精确挂载。

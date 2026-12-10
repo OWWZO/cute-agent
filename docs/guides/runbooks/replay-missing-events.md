@@ -21,10 +21,10 @@ superseded_by:
 ## 先检查哪里
 
 1. 该 run 是否已经在 Ledger 中落库。
-2. 前端用的是 session replay 还是 run timeline。
+2. 前端读的是历史 replay 还是会话行流。
 3. `timelineItems` 是否存在，还是只有旧 `replayFrames`。
 4. `itemId`、`orderKey`、`subOrder` 是否稳定。
-5. `afterSeq` 是否被错误用于过滤 committed 目录。
+5. `logEpoch + seq` 是否被错误用于过滤 committed 快照。
 6. live terminal 是否被误当作账本终态。
 
 ## 常见原因
@@ -37,15 +37,15 @@ superseded_by:
 
 ## 对应代码入口
 
-- `RunTimelineQueryService`
-- `RunTimelineStreamService`
+- `AgentConversationProjectionController`
+- `SessionProjectionService`
 - `ConversationHistoryReplayService`
 - `TimelineItemProjection`
 - `ui/src/conversation/data/useConversationProjection.ts`
 
 ## 验证方式
 
-- 对同一 `requestId` 对比 Ledger replay、run timeline 接口和前端时间线。
+- 对同一 `requestId` 对比 Ledger replay、`/rows` 快照和前端行集合。
 - 检查 `itemId` 是否在 live 和 replay 中一致。
 - 检查终态是否由账本确认。
 

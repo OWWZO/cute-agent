@@ -128,7 +128,6 @@
 - [`architecture/agent-stream-accumulator-contract.md`](architecture/agent-stream-accumulator-contract.md)：流式事件聚合与回放分组
 - [`architecture/runtime/tool-batch-and-yield-isolation-contract.md`](architecture/runtime/tool-batch-and-yield-isolation-contract.md)：工具批次并发、取消与让出独占
 - [`architecture/run-registry-and-background-task-lifecycle-contract.md`](architecture/run-registry-and-background-task-lifecycle-contract.md)：活跃 Run 与后台任务生命周期
-- [`architecture/run-timeline-stream-contract.md`](architecture/run-timeline-stream-contract.md)：Run Timeline 快照与 live 收口
 - [`architecture/session-follow-and-live-projection-contract.md`](architecture/session-follow-and-live-projection-contract.md)：会话跟随与活投影生命周期
 - [`architecture/deferred-run-launch-gate-contract.md`](architecture/deferred-run-launch-gate-contract.md)：延迟启动闸门
 - [`architecture/ledger-timeline-item-projection-contract.md`](architecture/ledger-timeline-item-projection-contract.md)：Ledger Timeline Item 身份与回放装配
@@ -295,6 +294,8 @@
 - [`plans/active/`](plans/active/)
 - [`plans/active/2026-11-29-documentation-depth-and-evidence-plan.md`](plans/active/2026-11-29-documentation-depth-and-evidence-plan.md)：文档深度化与证据化计划
 - [`plans/active/2026-12-07-conversation-identity-and-capability-readiness-plan.md`](plans/active/2026-12-07-conversation-identity-and-capability-readiness-plan.md)：会话身份、草稿模型与能力就绪彻底修复计划
+- [`plans/active/2026-12-09-zcode-aligned-conversation-architecture-refactor-plan.md`](plans/active/2026-12-09-zcode-aligned-conversation-architecture-refactor-plan.md)：对齐 ZCode 的会话数据层重构计划
+- [`plans/active/2026-12-09-conversation-architecture-status.md`](plans/active/2026-12-09-conversation-architecture-status.md)：会话数据层重构现状（032 Spec + ZCode 计划）
 - [`plans/active/2026-12-09-resultmap-retirement-typed-stream-event-plan.md`](plans/active/2026-12-09-resultmap-retirement-typed-stream-event-plan.md)：ResultMap 退役与 ZCode 式类型化流事件重构计划
 - [`plans/archive/`](plans/archive/)
 - [`plans/archive/2026-12/2026-12-07-get-data-streaming-workspace-integration-plan.md`](plans/archive/2026-12/2026-12-07-get-data-streaming-workspace-integration-plan.md)：get_data 流式展示与主对话工作区集成计划（已完成）

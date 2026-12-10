@@ -76,6 +76,12 @@ superseded_by:
 | `GET` | `/api/agent/conversation/runs/{requestId}/replay` | run 回放 | `requestId` | replay 数据 |
 | `GET` | `/api/agent/conversation/sessions/{sessionId}/rows` | 会话展示行快照 | `tailRuns` | `ConversationSnapshot` |
 | `GET` | `/api/agent/conversation/sessions/{sessionId}/rows/older` | 更早一页展示行 | `beforeCursor`、`tailRuns` | `ConversationSnapshot`（只合并，不整体替换） |
+| `GET` | `/api/agent/conversation/sessions/{sessionId}/rows/stream` | 会话展示行 SSE（`hello → snapshot → delta*`） | `tailRuns`、`protocolVersion` | `text/event-stream` |
+| `POST` | `/api/agent/sessions/{sessionId}/inbox/{itemId}/cancel` | 取消尚未投递的排队消息 | `sessionId`、`itemId` | `accepted`、`state`、`message` |
+| `POST` | `/api/agent/sessions/{sessionId}/inbox/resume` | 继续被 Stop 暂停的消息 | `sessionId` | `released`、`wakeScheduled` |
+| `POST` | `/api/agent/sessions/{sessionId}/inbox/{itemId}/edit` | 取消排队消息并返回完整原文，供前端回填输入框 | `sessionId`、`itemId` | `accepted`、`text`、`state`、`message` |
+| `GET` | `/api/agent/diagnostics/sessions/{sessionId}` | 会话投影诊断（连接、队列、行一致性） | `sessionId` | 只读诊断数据，不含正文 |
+| `GET` | `/api/agent/diagnostics/sessions/{sessionId}/diff` | live / cold 逐行差异 | `tailRuns` | 差异摘要；仅管理员或开发环境 |
 
 `run` summary 与 replay 均返回 `runKind`：
 

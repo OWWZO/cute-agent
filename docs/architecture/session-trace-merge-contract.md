@@ -21,7 +21,7 @@ superseded_by:
 ## 适用范围
 
 - 会话切换后从 Bootstrap 恢复正在运行的 run。
-- 历史分页加载与实时 run timeline 同时存在。
+- 历史分页加载与实时会话行流同时存在。
 - 会话预览、子 Agent 详情面板的主会话 / 子会话轨迹判断。
 - 旧 run 的 `replayFrames` 与新 run 的 `timelineItems` 兼容。
 
@@ -30,8 +30,7 @@ superseded_by:
 - 代码基线：`86e17304`
 - 核对日期：2026-11-29
 - 主要代码入口：
-  - `ui/src/utils/chat/sessionTrace.ts`
-  - `ui/src/utils/timeline/mergeTimelineItems.ts`
+  - `ui/src/conversation/render/buildTurnRenderUnits.ts`
   - `ui/src/conversation/data/useConversationProjection.ts`
   - `ui/src/pages/Home/sessionBootstrap.ts`
   - `ui/src/components/Dialogue/SessionTimelinePreview.tsx`
@@ -39,56 +38,52 @@ superseded_by:
   - `ui/src/components/Dialogue/AgentDetailPanel.tsx`
   - `ui/src/utils/sessionPaging.ts`
 - 保护测试：
-  - `ui/src/utils/chat/sessionTrace.test.ts`
-  - `ui/src/utils/timeline/mergeTimelineItems.test.ts`
+  - `ui/src/conversation/render/buildTurnRenderUnits.test.ts`
   - `ui/src/conversation/data/conversationProjectionStore.test.ts`
   - `ui/src/conversation/protocol/rows.test.ts`
 - 已知漂移：
-  - `docs/plans/active/2026-11-29-ocr-all-dimensions-root-cause-repair-plan.md` 曾把 `sessionTrace` helper 列为“未使用”，当前代码已经在 `ChatView` 与 `AgentDetailPanel` 中使用。
+  - 旧的 `sessionTrace` helper 已在 2026-12-09 删除；轨迹是否存在改由 canonical 行集合判断。
 
 ## 当前系统怎么做
 
 ### 轨迹可展示性判断
 
-`hasRenderableSessionTrace` 判断一轮 `CHAT.ChatItem` 是否包含可展示事实：任务轨迹、子 Agent 任务组、结论、思考、响应、文件或 `replayAvailable`。它用于主会话、会话预览和子 Agent 详情面板。
+轨迹是否存在只认 canonical 行：`SessionProjection` 返回的 `ConversationRow`
+集合非空即可展示，轮次由服务端 `turnId` 分组。主会话、会话预览和子 Agent
+详情面板都消费同一份行集合，不再调用旧的 `hasRenderableSessionTrace` /
+`countRenderableSessionTrace` 比较控制流快照和回放谁更完整。
 
-`countRenderableSessionTrace` 统计可展示事实数量。任务按 `messageId`、`id` 或 `toolCallId` 形成身份键，同一个任务同时出现在 `tasks` 和 `multiAgent.tasks` 时只计一次；`thought`、`response`、`conclusion`、`files` 各计一次。它只做“多/少”比较，不承担排序语义。
-
-这套判断解决的是“半截 canonical 覆盖”：控制流快照可能有对象但内容为空，不能因为对象存在就替换已经更完整的回放轨迹。
+投影未就绪时用本地“待发送轮”占位；投影到达后整体替换，避免半截控制流快照
+覆盖已经落库的行。
 
 ### 历史与实时合并
 
-`mergeTimelineItems(history, live)` 以历史 timeline 建立底稿，再把实时项通过 `TimelineStore` upsert 进来：
+当前没有独立的 run timeline live 视图。历史分页与实时行都进入 per-session
+`conversationProjectionStore`：
 
-- 历史项在前，实时新项在后。
-- 同 `itemId` 按 `seq` / 状态幂等升级，不产生重复步骤。
-- 实时为空时不能丢掉已加载历史。
-- 历史晚到时不能把已 COMPLETED 的实时项改回 RUNNING。
-- `live.items` 是 `useRunTimeline` 已经累积后的完整视图，不是待拼接的增量；
-  合并到历史底稿时必须按 `contentMode=snapshot` 覆盖，重复合并不产生重复正文。
-- 正文合并只认 `contentMode`：live 增量帧为 `append`，committed 快照为
-  `snapshot`。禁止用文本前缀/后缀判断增量。
-
-`mergeRunTimelineSource(history, live)` 在 timeline 合并之上处理 run 级状态：
-
-- `status` 取“更终态”的一方，避免历史响应晚到把 SUCCESS 改回 RUNNING。
-- 有 `items` 时不再保留 `replayFrames`，避免两套事实并存。
-- 只有完全没有 canonical items 时，才保留 `replayFrames` 作为旧 run 的只读兼容来源。
-- `loaded` 只要历史、实时或 items 任一存在就为真。
-- 取消类终态（`CANCELLED` / `STOPPED`）和 `tool_result.status=cancelled` 必须
-  优先于子会话 live 视图里的旧 `RUNNING`；父 run 停止后，子 Agent 详情的
-  Bash / Agent 行不能继续按运行中展示。
+- 建连时 `ConversationSnapshot` 整体替换 tail；之后只应用 `seq == 本地 seq + 1` 的 delta。
+- 更早分页只按 `rowId` 合并，不能把更早页当成整体快照，也不能回退实时行状态。
+- 正文合并由服务端 `contentMode` 决定：实时增量是 `append`，committed 快照是
+  `snapshot`；禁止用文本前缀/后缀猜增量。
+- 行终态单向锁；历史响应晚到不能把已 COMPLETED 的行改回 RUNNING。
+- 取消类终态（`CANCELLED` / `STOPPED`）优先于旧 RUNNING；父 run 停止后，
+  子 Agent 详情里的 Bash / Agent 行不能继续按运行中展示。
 
 ### Bootstrap 与分页边界
 
-会话切换到正在运行的 session 时，`sessionBootstrap.ts` 会把 Bootstrap 内联回放里的 replay 合并进会话，覆盖所有 pending replay，包括 RUNNING run。不能只补已完成 run，否则运行中会话在首屏会缺历史步骤。
+会话打开与历史翻页先建“控制壳”（摘要页）：普通会话不再逐 run 补 replay，
+可见轨迹完全由 `conversationProjectionStore` 的 canonical 行提供；摘要壳只承担
+停止、HITL、计时和文件刷新需要的事实。集群会话仍沿用旧任务树，
+`sessionBootstrap.ts` 会继续把回放合并进会话。
 
 历史拉取使用 `SESSION_HISTORY_PAGE_SIZE = 20`。`useConversationProjection.ts` 对分页
 结果按 `rowId` 合并，并用服务端快照的 `seq/serverSeq` 处理同一 run 的多次来源更新。
 
 ### 预览统一
 
-`SessionTimelinePreview` 使用 canonical timeline 渲染预览，并在切换会话时恢复滚动位置。`ChatView` 和 `AgentDetailPanel` 统一使用 `hasRenderableSessionTrace` / `countRenderableSessionTrace` 判断是否需要展示或是否允许替换轨迹，避免主会话预览与子 Agent 预览采用不同标准。
+`SessionTimelinePreview` 与 `AgentDetailPanel` 都通过 `SessionPane` 渲染 canonical 行，
+并在切换会话时恢复滚动位置。是否存在轨迹只由 `conversationProjectionStore` 的行集合判断，
+不存在“主会话一套、子 Agent 一套”的可展示性比较。
 
 ## 关键不变量
 
@@ -100,32 +95,32 @@ superseded_by:
 - 同一 `llmInvocationId` 的中间轮正文跨实时流 / 账本回放只能保留一份；
   不能因为 provider `messageId` 与 canonical `react:<round>` 不同而重复封口。
 - 取消类工具行统一显示“已停止”；停止原因放在提示里，不能把取消行降级为失败。
-- Bootstrap 恢复必须覆盖 RUNNING run 的 pending replay。
+- 普通会话打开/翻页不得同步等待逐 run replay；轨迹只认 canonical 行。
+  集群会话保留回放补齐。
 - 主会话、会话预览、子 Agent 详情共用同一套可展示轨迹判断。
 
 ## 失败模式
 
 | 失败模式 | 表现 | 处理 |
 |---|---|---|
-| 只看对象是否存在 | 空壳 chat 覆盖完整回放 | 用 `hasRenderableSessionTrace` 和计数比较 |
-| 历史晚到 | SUCCESS 变回 RUNNING | `pickRunStatus` 取更终态 |
+| 只看控制流快照 | 空壳 chat 覆盖 canonical 行 | 展示只认行集合，控制流只负责状态与命令 |
+| 历史晚到 | SUCCESS 变回 RUNNING | 行状态单向锁，终态不接受回退 |
 | 实时流断线 | 只剩连接后的新步骤 | 历史 timeline 建立底稿，实时项追加 |
 | 重复 itemId | 时间线出现重复工具卡 | TimelineStore 幂等 upsert |
 | 实时视图重复合并 | 助手正文越来越长、最后才收敛 | live 视图按 `snapshot` 覆盖，不 append |
 | 实时流与回放 messageId 不同 | 同一轮助手正文在时间线出现两次 | 按 `llmInvocationId` + 正文去重，messageId 仅作兼容身份 |
 | 父停止后子详情仍显示运行中 | 子会话 live 快照停在旧 RUNNING | 以账本 STOPPED / cancelled 工具行为准，终态回放刷新后投影为“已停止” |
-| 只恢复已完成 run | 运行中会话首屏缺历史 | Bootstrap 覆盖所有 pending replay |
+| 会话打开逐 run 补回放 | 首屏被 N 次 replay 往返拖慢 | 普通会话只建摘要壳，轨迹由行投影提供 |
 | 新旧轨迹并存 | 同一轮同时读 items 与 replayFrames | 有 items 时丢弃 replayFrames |
 
 ## 修改检查清单
 
-- 是否改变 `hasRenderableSessionTrace` 的可展示事实范围？
-- 是否改变 `countRenderableSessionTrace` 的身份键或去重规则？
+- 是否改变 canonical 行集合的可展示判断？
 - 是否保持历史在前、实时追加的顺序？
 - 是否保持同 `itemId` 幂等升级？
 - 是否保持 `contentMode=append/snapshot` 的正文语义，且跨源合并仍幂等？
 - 是否保持 run 状态“更终态优先”？
-- 是否同步更新 `sessionTrace.test.ts`、`mergeTimelineItems.test.ts`、
+- 是否同步更新 `buildTurnRenderUnits.test.ts`、
   `conversationProjectionStore.test.ts`、`conversation/protocol/rows.test.ts`？
 - 是否同步更新会话预览与子 Agent 面板的轨迹判断？
 

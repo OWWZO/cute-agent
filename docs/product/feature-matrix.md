@@ -62,6 +62,7 @@ WebSearch 多 provider 路由见 `docs/reference/websearch-provider-routing-cont
 |---|---|---|---|
 | 数据查询 | 自然语言查库、NL2SQL、SQL 预览 | `DataAgentController.java` | `dataquery-rag.md` |
 | 问数流式面板 | 主对话 `run_sql` 工具卡；右侧问数 tab 展示阶段条、SQL、图表/表格与 CSV 下载 | `RunSqlTool.java`、`DataQueryPanel.tsx` | `dataquery-and-get-data-landing.md`、`timeline-render-contract.md` |
+| 问数口径与预检 | 指标按 `metric:<code>` 引用并确定性展开；`dryRun` 返回数据库执行计划；可按需查看列值分布 | `MetricPlaceholderExpander.java`、`chat_metric`、`DataQueryExecutionAdapter.java` | `dataquery-and-get-data-landing.md`、`database-schema.md` |
 | 向量召回 | schema / 文档向量召回 | `QdrantVectorAdapter.java` | `dataquery-rag.md` |
 | 列值召回 | ES 列值检索 | `ElasticsearchColumnValueAdapter.java` | `dataquery-rag.md` |
 | 工作记忆 | 会话上下文压缩、session search | `WorkingMemoryCompactor.java` | `memory-system.md` |
@@ -123,7 +124,7 @@ Skill 导入安全见 `docs/reference/skill-import-security-and-trust-policy-con
 
 docread 读取侧边界见 `docs/reference/docread-path-and-output-contract.md`；Prompt 冻结与推理拆分见 `docs/reference/llm-prompt-freeze-and-reasoning-split-contract.md`；多模态检索工具见 `docs/reference/multimodal-agent-tool-contract.md`；DataQuery 基础设施生命周期见 `docs/reference/dataquery-infrastructure-lifecycle-contract.md`。
 
-工作区浏览工具见 `docs/reference/workspace-browse-tool-contract.md`；活跃 Run 与后台任务生命周期见 `docs/architecture/run-registry-and-background-task-lifecycle-contract.md`；Run Timeline 流见 `docs/architecture/run-timeline-stream-contract.md`；出站 URL 安全见 `docs/reference/outbound-url-guard-contract.md`；SSE 生命周期见 `docs/reference/sse-lifecycle-contract.md`；工具入参安全见 `docs/reference/tool-argument-normalization-contract.md`；Benchmark 来源与预算见 `docs/reference/benchmark-source-and-budget-contract.md`。
+工作区浏览工具见 `docs/reference/workspace-browse-tool-contract.md`；活跃 Run 与后台任务生命周期见 `docs/architecture/run-registry-and-background-task-lifecycle-contract.md`；会话行流见 `docs/architecture/runtime/sse-stream.md`；出站 URL 安全见 `docs/reference/outbound-url-guard-contract.md`；SSE 生命周期见 `docs/reference/sse-lifecycle-contract.md`；工具入参安全见 `docs/reference/tool-argument-normalization-contract.md`；Benchmark 来源与预算见 `docs/reference/benchmark-source-and-budget-contract.md`。
 
 长期记忆围栏与抽取见 `docs/reference/ltm-memory-fence-and-extraction-contract.md`；工作台图片生成历史见 `docs/reference/workspace-image-generation-and-history-contract.md`；工具产物注册表见 `docs/reference/tool-artifact-registry-contract.md`；桌面预览 URL 安全见 `docs/reference/desktop-preview-url-contract.md`。
 

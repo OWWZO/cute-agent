@@ -39,12 +39,13 @@ superseded_by:
 
 ## 结论
 
-SSE 有两条 complementary 通道：会话级流负责“这个 session 正在发生什么”，run timeline 流负责
-“某个 requestId 的规范时间线”。两者都通过序号做续接和去重，但终态仍以 Ledger 为准。
+SSE 有两类 complementary 通道：会话级原始/控制流负责“这个 session 正在发生什么”，
+会话行流负责“这个 session 应该画成哪些 canonical 行”。两者职责不同，但终态仍以 Ledger 为准。
 
 ## 当前系统怎么做
 
-POST 只提交任务，GET SSE 只观察运行。会话流由 `AgentSessionStreamHub` 管理；run timeline 流由 `RunTimelineStreamService` 管理。
+POST 只提交任务，GET SSE 只观察运行。会话流由 `AgentSessionStreamHub` 管理；
+会话行流由 `AgentConversationProjectionController` + `SessionProjectionService` 管理。
 
 ```text
 AgentStreamEvent
@@ -62,14 +63,14 @@ AgentStreamEvent
 |---|---|---|---|
 | 会话流 | session | `lastEventSeq` | 投影缓冲 + 事件总线 |
 | 会话控制流 | session | 无（`keepAlive=true`） | 事件总线；不 attach run、不回放时间线 |
-| Run Timeline | requestId | `afterSeq` | 账本 snapshot + live 缓冲 |
+| 会话行流 | session | `logEpoch + seq` | `SessionProjectionService` + Ledger |
 
 常驻控制流空闲时仍会收到 `follow_idle`，但服务端不结束连接；run 终态也不会关闭它。
 它只消费 `background_task_settled`、`run_wake*`、`workspace_file` 等会话级控制帧。
 前端只在 session 行已落库后建这条流：新建会话首条消息必须等 POST 返回，
 不能因为乐观消息已经进 `chatList` 就提前建连（否则对齐 `/files` 会先于落库）。
-Run Timeline 同理：乐观 chat 的 `requestAccepted=false`，POST 返回并写回
-`requestAccepted=true` 后才允许订阅 `/api/agent/runs/{requestId}/timeline/stream`。
+会话行流同理：新会话在首条消息被 POST 接受前还没有 session 行，必须等 session
+落库后才允许订阅 `/api/agent/conversation/sessions/{sessionId}/rows/stream`。
 
 ## 代码证据表
 
@@ -117,12 +118,12 @@ Run Timeline 同理：乐观 chat 的 `requestAccepted=false`，POST 返回并�
 
 ## 关键分支
 
-1. 两类 SSE 不能互相冒充：会话流不等于 run timeline。
+1. 两类 SSE 不能互相冒充：会话控制流不承载展示行，会话行流不负责 attach 状态。
 2. 客户端断开只触发 detach，不能停止 Agent。
 3. attach 结果为 `PENDING` / `IDLE` 时，要区分“暂无流”和“已结束”。
 4. live terminal 不能替代 Ledger 终态；刷新后必须以账本为准。
-5. committed snapshot 与 live 缓冲不能重复投递同一段正文：snapshot 已收口的 item，
-   live 缓冲必须丢弃；前端按 `contentMode=append/snapshot` 区分增量与累计快照。
+5. 会话行流每次建连都发完整 snapshot，之后只应用 `seq+1` 的 delta；重连不补游标，
+   直接重取快照，避免实时流与历史回放两套拼接逻辑。
 
 ## 失败模式
 

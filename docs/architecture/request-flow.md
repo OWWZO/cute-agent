@@ -76,16 +76,16 @@ GET /api/agent/session/{id}/stream
 - 每次提交携带不可变 `ConversationTarget`（`conversationId` / `sessionId` / `productType` / `collaborationMode` / `mainAgentKey`）。提交路径不再从“当前会话”推导目标。
 - `sessionId` 从草稿创建到 POST 保持不变；切换会话时未发送草稿连同附件一起丢弃。
 - `clientMessageId` 只用于前端乐观 UI 与去重；`requestId` 以 POST 返回值为唯一真相源。
-- Run Timeline 只在 POST 确认 `requestAccepted=true` 后建立，避免 run 行尚未落库时的 404。
+- 会话行流只在 session 行落库后建立；新会话首条消息必须等 POST 返回，不能用乐观消息提前建流。
 
-## 服务端事件流与时间线的区别
+## 服务端事件流与展示行流
 
-| 维度 | 会话级 SSE | Run Timeline |
+| 维度 | 会话级 SSE | 会话行流 |
 |---|---|---|
-| 粒度 | session，包含主 / 子 Agent 的活投影 | 单个 requestId 的 canonical items |
-| 游标 | `lastEventSeq` / `Last-Event-ID` | `afterSeq` / `Last-Event-ID` |
-| 数据源 | 投影缓冲 + 事件总线 | 账本 snapshot + live 缓冲 |
-| 终态 | `follow_idle` / `follow_pending` 表达 attach 状态 | 回查账本后发终态控制帧 |
+| 粒度 | session，包含主 / 子 Agent 的活投影与控制帧 | session，服务端组装好的 canonical rows |
+| 游标 | `lastEventSeq` / `Last-Event-ID` | `logEpoch + seq`；重连直接重取完整快照 |
+| 数据源 | 投影缓冲 + 事件总线 | `SessionProjectionService` + Execution Ledger |
+| 终态 | `follow_idle` / `follow_pending` 表达 attach 状态 | 轮次头 run 状态；终态以 Ledger 为准 |
 
 ## 关键不变量
 
@@ -93,7 +93,7 @@ GET /api/agent/session/{id}/stream
 2. `eventSeq` 是回放与去重的唯一传输游标。
 3. 终态以 Ledger 为准，不以 live terminal 单独为准。
 4. 客户端断开只释放观察资源，不改变 Agent 运行状态。
-5. 前端 Timeline 的身份来自 `itemId`，不能用数组下标或时间戳猜。
+5. 前端展示行的身份来自服务端 `rowId`，不能用数组下标或时间戳猜。
 
 ## 失败与排障入口
 

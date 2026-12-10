@@ -368,7 +368,7 @@
 |---|---|---|
 | 工作区浏览工具族与路径参数归一化 | 已覆盖 | `docs/reference/workspace-browse-tool-contract.md` |
 | 活跃 Run 注册与后台任务生命周期 | 已覆盖 | `docs/architecture/run-registry-and-background-task-lifecycle-contract.md` |
-| Run Timeline committed snapshot + live buffer | 已覆盖 | `docs/architecture/run-timeline-stream-contract.md` |
+| 会话展示行 committed snapshot + live delta | 已覆盖 | `docs/architecture/timeline-render-contract.md` |
 | 出站 URL 校验与 Pinned Fetch | 已覆盖 | `docs/reference/outbound-url-guard-contract.md` |
 | SSE 生命周期与断连检测 | 已覆盖 | `docs/reference/sse-lifecycle-contract.md` |
 | 工具入参归一化安全 | 已覆盖 | `docs/reference/tool-argument-normalization-contract.md` |
@@ -489,7 +489,7 @@
 | 代码/功能区域 | 覆盖 | 主文档 |
 |---|---|---|
 | 新建任务草稿、首条提交目标与空草稿过滤 | 已覆盖 | `docs/architecture/request-flow.md` |
-| Run Timeline 在 POST 确认后建连 | 已覆盖 | `docs/architecture/runtime/sse-stream.md` |
+| 会话行流在 session 落库后建连 | 已覆盖 | `docs/architecture/runtime/sse-stream.md` |
 | 可选能力 AVAILABLE / DEGRADED / DISABLED 状态机与恢复 | 已覆盖 | `docs/architecture/runtime/README.md` |
 | Python `/health` 与 `start-all` 就绪探测 | 已覆盖 | `docs/guides/runbooks/service-wont-start.md` |
 | 注册/登录 Bean Validation 边界 | 已覆盖 | `docs/reference/test-suite-map.md` |

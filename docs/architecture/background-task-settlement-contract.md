@@ -22,7 +22,9 @@ superseded_by:
 
 领域层用 `BackgroundTaskUiSettlementPort` / Event 发布 UI 结算，`BackgroundTaskUiSettlementAdapter` 发出 `packageType=background_task_settled`、`eventType=background.task.settled`，且 `finished=false`。
 
-前端 `backgroundSettlement.ts` 只匹配 `parentToolUseId` 的父工具卡做终态升级，已有终态不再覆盖。`useConversationStream.ts` 消费结算事件，同时父 SSE 可以立即收口，不等后台任务全部完成。
+前端不再本地修改第二套任务树：`useConversationStream.ts` 消费结算事件后
+只通知对应 turn 收口，父工具卡的终态由 canonical 行投影负责。父 SSE 可以
+立即收口，不等后台任务全部完成。
 
 ## 模块边界
 
@@ -30,8 +32,8 @@ superseded_by:
 - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/adapter/port/BackgroundTaskUiSettlementEvent.java`
 - `Cute-agent-case/src/main/java/org/wwz/ai/application/agent/run/BackgroundTaskUiSettlementAdapter.java`
 - `Cute-agent-app/src/main/java/org/wwz/ai/config/cute/CuteRuntimeAutoConfiguration.java`
-- `ui/src/utils/chat/backgroundSettlement.ts`
 - `ui/src/components/ChatView/useConversationStream.ts`
+- `ui/src/conversation/data/useConversationProjection.ts`
 
 ## 主调用链
 
@@ -69,8 +71,8 @@ superseded_by:
   - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/adapter/port/BackgroundTaskUiSettlementEvent.java`
   - `Cute-agent-case/src/main/java/org/wwz/ai/application/agent/run/BackgroundTaskUiSettlementAdapter.java`
   - `Cute-agent-app/src/main/java/org/wwz/ai/config/cute/CuteRuntimeAutoConfiguration.java`
-  - `ui/src/utils/chat/backgroundSettlement.ts`
   - `ui/src/components/ChatView/useConversationStream.ts`
+  - `ui/src/conversation/data/useConversationProjection.ts`
 - 保护测试：
   - `Cute-agent-app/src/test/java/org/wwz/ai/test/stream/BackgroundStreamSettleTest.java`
   - `Cute-agent-case/src/test/java/org/wwz/ai/application/agent/run/BackgroundTaskUiSettlementAdapterTest.java`

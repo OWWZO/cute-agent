@@ -40,8 +40,8 @@ superseded_by:
 | `Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/agent/AgentSessionQueryController.java` | 已有会话内发起新一轮 run（含子会话） |
 | `Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/agent/AgentSessionStreamController.java` | 会话观察流 |
 | `Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/agent/AgentSessionCapabilityController.java` | 会话能力快照 |
-| `Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/agent/RunTimelineStreamController.java` | 单 run timeline 流 |
 | `Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/agent/AgentConversationHistoryController.java` | 会话历史、回放 |
+| `Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/agent/AgentCommandController.java` | 命令 ACK 对账（运行中与落库后） |
 
 ### HITL 与文件
 
@@ -57,7 +57,7 @@ superseded_by:
 
 | 代码入口 | 职责 | 主文档 |
 |---|---|---|
-| `Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/agent/AgentWorkspaceController.java` | `/api/agent/workspace/{sessionId}/archive` | `docs/reference/workspace-archive-api.md` |
+| `Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/agent/AgentWorkspaceController.java` | /api/agent/workspace/{sessionId}/archive、/api/agent/workspace/files/tree、/api/agent/workspace/files/stat、/api/agent/workspace/{sessionId}/content | `docs/reference/workspace-archive-api.md`、`docs/architecture/session-preview-contract.md` |
 | `Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/agent/AgentConversationHistoryController.java` | 会话列表、详情、偏好与 bootstrap | `docs/reference/history-pagination-cursor-contract.md`、`docs/reference/session-preferences-contract.md`、`docs/architecture/session-bootstrap-recovery-contract.md` |
 
 ### Agent 能力
@@ -83,6 +83,7 @@ superseded_by:
 | `Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/admin/SkillAdminController.java` | Skill 管理 |
 | `Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/admin/SubAgentDefinitionAdminController.java` | 子 Agent 定义管理 |
 | `Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/admin/FeaturedConversationAdminController.java` | 精选会话管理 |
+| `Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/admin/ChatMetricAdminController.java` | 指标字典管理：列表查询、新增、更新、按 id 删除（路由前缀 api/v1/admin/chat-metrics） |
 | `Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/catalog/CatalogController.java` | catalog 查询、模型/子 Agent/MCP 创建、capabilities 聚合、Skill 包预览/上传/创建/URL 导入 |
 
 ### 认证、渠道、浏览器

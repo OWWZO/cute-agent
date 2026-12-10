@@ -57,17 +57,31 @@ superseded_by:
 1. `WorkspaceFileRegistration` / CLI 产物物化 / 代码执行工具照常发送 `file` 事件；
 2. `WorkspaceFileEventPrinter` 把 `file` 事件留给子会话投影流（或透传回退的父流），保持原有时间线行为；
 3. 同一事件同时发布到**根会话**事件总线，`packageType=workspace_file`；
-4. 前端常驻控制流（`GET /api/agent/session/{id}/stream?keepAlive=true`）消费该帧，按 `relativePath/resourceKey` 幂等 upsert 左侧文件列表；
-5. 断线重连、切会话或刷新时，控制流重新建连后强制拉一次 `GET /files` 对齐。
-   控制流只在 session 行已落库后建立：新建会话的首条消息要等 POST 接受后才建流，
-   否则建连回调会比落库更早发出 `/files`，拿到「当前会话不存在」。
+4. 前端常驻控制流消费该帧，只把它当作“workspace 变了”的失效信号；
+5. `useSessionWorkspaceFiles` 重新读取
+   `GET /api/agent/workspace/files/tree?sessionId=...`，用磁盘 workspace 覆盖左侧文件列表。
 
-父 run 流不再是文件事件的跨会话中继：后台子 Agent 的父 run 已经收尾，嵌套子 Agent 的父流也不是根会话流。`/files` 聚合 SQL 使用 `root_session_id = 根会话` 等值查询覆盖整棵树（复用 `idx_dialogue_session_root`），兜底清单与实时事件作用域一致。
+文件事实不再来自会话产物索引。读取面通过 `WorkspaceStore` 端口取数：本地实现
+`LocalFsWorkspaceStore` 直接遍历 `WorkspaceService.resolveSessionWorkspaceRoot`
+返回的根目录；接远端沙箱或对象存储时替换实现即可，URL 契约不变。子会话沿
+`parent_session_id` 上溯，因此主 Agent、子 Agent、后台 Agent 写出的文件进入同一棵树。
+`workspace_file` 事件只负责低延迟提示，漏帧不会造成永久缺项：切会话、刷新、
+打开文件面板都会重新读取 tree。
+
+内容预览走 `GET /api/agent/workspace/{sessionId}/content?path=...`，不带 token：
+拿到 `sessionId + 精确相对路径` 即可读取，刚写完的文件第一次点击就能打开，
+不依赖 artifact 登记或文件服务索引是否已追上。路径仍受 workspace 根约束，
+读取侧不创建目录，未知 sessionId 只返回 404。
 
 ## 模块边界
 
 - `domain/.../runtime/tool/workspace/`：路径、读写、搜索、编辑。
 - `domain/.../runtime/artifact/`：产物登记与上传。
+- `domain/.../tool/workspace/WorkspaceStore.java`：工作区文件存储端口
+  （list / stat / open）。
+- `infrastructure/.../workspace/LocalFsWorkspaceStore.java`：本地磁盘实现。
+- `case/.../agent/file/WorkspaceFileApplicationService.java`：会话授权 + 把存储事实
+  映射成带内容 URL 的响应。
 - `trigger/.../AgentFileController.java`、`AgentWorkspaceController.java`：文件接口。
 - `ui/src/components/ActionPanel/`、`ui/src/components/ActionView/`：预览渲染与标签模型。
 - `ui/src/lib/filePreview/`、`office/`、`pdf/`、`pptx/`：具体文件预览实现。
@@ -77,8 +91,8 @@ superseded_by:
 1. Agent 工具写入 workspace 文件。
 2. 文件变更进入 workspace read state / registration。
 3. 产物工具或上传器登记 artifact。
-4. 事件携带 artifact 元信息进入前端工具卡。
-5. 前端根据文件类型打开对应工作区标签。
+4. `workspace_file` 事件通知前端重新读取 workspace tree。
+5. 前端根据文件类型打开对应工作区标签，内容直接读签名 workspace 文件 URL。
 6. 刷新后从 session / replay 数据恢复 artifact 引用和预览状态。
 
 ## 关键不变量
@@ -86,7 +100,7 @@ superseded_by:
 - 所有路径必须落在授权 workspace root。
 - 子 Agent 文件产物要保留根 session 归属，不能丢失 lineage。
 - 子 Agent 文件事件不能只写父 run 流；必须同时按根会话作用域发布。
-- `workspace_file` 控制帧不带 eventSeq，不能进入时间线回放；漏帧靠 `/files` 对齐补偿。
+- `workspace_file` 控制帧不带 eventSeq，不能进入时间线回放；漏帧靠重新读取 workspace tree 补偿。
 - `/files` 是后台对齐读取，失败不弹全局 toast；草稿会话（只有前端 sessionId）不建控制流。
 - `$$$` 文件卡要能映射到真实 workspace 文件。
 - HTML 产物不能因截断被误判为损坏。

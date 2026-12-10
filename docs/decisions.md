@@ -90,3 +90,16 @@ superseded_by:
     `docs/architecture/dataquery-and-get-data-landing.md`、
     `DataQueryGoldenCaseTest`。
   - 状态：active。
+
+- 2026-12-09 | DataQuery | 语义层只做“指标片段替换”，不做 MDL 编译
+  - 决定：新增 `chat_metric` 指标字典与 `metric:<code>` 占位符展开；
+    `run_sql(dryRun=true)` 升级为真实 `EXPLAIN`；列值同步改为按频次 top-N，
+    并通过 `get_model_schema(includeValues=true)` 按需暴露。
+  - 原因：口径错误的根因是“指标定义不在元数据里”，不是 SQL 方言编译；
+    MDL 全量编译（wren-core + sqlglot）是月级工程，当前几十张表规模不划算。
+  - 排除：MDL 编译链路、cube 预定义、`EXPLAIN ANALYZE`（会真正执行查询）。
+  - 排除原因：cost 与收益不匹配；安全边界不能被预检绕过。
+  - 证据：`docs/plans/active/2026-12-09-dataquery-semantic-dryplan-plan.md`、
+    `docs/architecture/dataquery-and-get-data-landing.md`、
+    `MetricPlaceholderExpanderTest`、`DataQueryExecutionAdapterTest`。
+  - 状态：active。

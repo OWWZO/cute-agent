@@ -23,7 +23,7 @@ superseded_by:
 - ledger timeline item。
 - run final event assembler。
 - 前端 canonical event contract。
-- 实时 timeline 流与历史回放。
+- 实时会话行流与历史回放。
 
 ## 证据基线
 
@@ -32,7 +32,6 @@ superseded_by:
 - 主要代码入口：
   - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/ledger/timeline/TimelineItemProjection.java`
   - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/ledger/replay/RunFinalEventAssembler.java`
-  - `Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/agent/RunTimelineStreamService.java`
   - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/ledger/replay/ConversationRowMapper.java`
 - 保护测试：
   - `Cute-agent-domain/src/test/java/org/wwz/ai/domain/agent/ledger/replay/ReplayProjectorFinalAnswerTest.java`

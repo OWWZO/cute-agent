@@ -18,7 +18,7 @@ Turn 分组、续跑 / 后台唤醒合并、导航轨和工作时长口径见 `d
 
 ## 它解决什么问题
 
-本文说明前端不是简单的“接口展示层”，而是一个流式事件投影系统：它同时接收提交响应、会话观察流、单 run 时间线流，再把三类数据合并成用户看到的对话、任务卡、工作区和运行阶段。
+本文说明前端不是简单的“接口展示层”，而是一个流式事件投影系统：它同时接收提交响应、会话观察流和会话行流，再把三类数据合并成用户看到的对话、任务卡、工作区和运行阶段。
 
 ## 当前系统怎么做
 
@@ -28,7 +28,7 @@ Turn 分组、续跑 / 后台唤醒合并、导航轨和工作时长口径见 `d
 
 - 提交用户消息：`ui/src/services/agentRun.ts` 的 `submitAcceptedCommand` 走 ingress 协议，带 `X-Device-Id`、ingress version、`Authorization`。409 表示已有 run，会把消息改投为指导。
 - 会话观察流：`buildAgentSessionStreamUrl` 按 `sessionId + lastEventSeq` 订阅会话级事件，负责跨 run 的连续观察。
-- 单 run 时间线流：`buildRunTimelineStreamUrl` 按 `requestId + afterSeq` 订阅某次 run 的 timeline 增量。
+- 会话行流：`buildConversationRowsStreamUrl` 按 `sessionId + tailRuns` 订阅服务端组装好的 canonical 行。
 
 ## 模块边界
 
@@ -38,11 +38,13 @@ Turn 分组、续跑 / 后台唤醒合并、导航轨和工作时长口径见 `d
 - `ui/src/components/ChatView/`：主对话提交、观察流、前台状态判断、HITL 交互。
 - `ui/src/components/Dialogue/`：时间线渲染、工具卡、子智能体卡、最终答案区。
 - `ui/src/components/ActionPanel/`：右侧工作区，承载文件、HTML、PDF、PPTX、代码预览。
-- `ui/src/hooks/`：session timeline、run timeline、流式文本等 hook。
+- `ui/src/hooks/`：会话时间线、流式文本等 hook。
 - `ui/src/conversation/`：服务端会话展示行的唯一消费链。
   - `protocol/`：wire v1 类型、未知 kind 降级、稳定排序、snapshot/delta 校验；
-  - `data/`：per-session Zustand store（快照整体替换、`seq+1` 增量、跳号重取）与订阅 hook；
-  - `render/`：只按 `turnId` 分组的 `buildTurnRenderUnits`，以及按 `kind` 分发的
+  - `data/`：per-session Zustand store（快照整体替换、`seq+1` 增量、
+    `state` 整体替换、跳号重取）、
+    `sessionConnection.ts`（按 session 共享唯一 rows SSE 的连接租约）与订阅 hook；
+  - `render/`：只按服务端持久化的 `turnId` 分组的 `buildTurnRenderUnits`，以及按 `kind` 分发的
     `ConversationTimeline` / `ConversationTurnView` / `ConversationRowView`；
   - `SessionPane.tsx`：所有会话入口共用的加载态、空态、错误态与时间线壳。
   子 Agent 面板、左侧/右侧会话轨迹已接入；主会话在“行投影已覆盖当前已加载轮次”时
@@ -56,15 +58,32 @@ Turn 分组、续跑 / 后台唤醒合并、导航轨和工作时长口径见 `d
 1. 用户在 `ChatView` 提交输入。
 2. `ui/src/services/agentRun.ts` 校验 URL origin 后 POST 到 ingress 接口。
 3. 成功后取得 `sessionId` / `requestId`，`useConversationStream` 建立或复用会话观察流。
-4. 若前端需要 run 级精确时间线，`buildRunTimelineStreamUrl` 再订阅 `requestId` 的 timeline 流。
-5. 控制事件由 `useConversationStream` 消费。主会话的行投影已覆盖当前已加载轮次时，
-   可见轨迹直接读 `/rows` 的 `ConversationRow`（含流式尾行）；否则仍由
-   `buildMainSessionChatList` + `projectChatDisplayWithTimelineSource` 形成
-   canonical 展示列表。两条路径复用同一批工具/正文叶子组件。
+4. 会话行流由 `useConversationProjection` 在 session 落库后订阅 `/rows/stream`；没有单独的 run timeline SSE。
+5. 控制事件由 `useConversationStream` 消费；可见轨迹直接读 `/rows` 的
+   `ConversationRow`（含流式尾行）。`chat.tasks` 仅是把 canonical 行适配给
+   既有工具/正文叶子组件的只读视图，不再有第二条事件派生路径。
+   轮次分组不再由前端按 run 或 `resume_` 前缀推断：服务端在 `ai_agent_dialogue_run.turn_id`
+   落库，续跑 run 继承源 run，前端只消费同一个 `turnId`。
 6. `streamState.ts` 判断当前处于 queued、thinking、working、crafting、settling、idle 或 waiting input，并决定是否展示右侧工作区。
-7. `Timeline.tsx` / `AgentStepTimeline.tsx` 只渲染 `visibleChatList`；子 Agent 名册、
-   Agent tab、文件任务和工作区也读同一份列表，不各自回到 `multiAgent` 重建。
+7. `ConversationTurnView` / `ConversationRowView` 只渲染 canonical 行；子 Agent 名册、
+   Agent tab、文件任务和工作区也读同一份 `visibleChatList`，不各自回到 `multiAgent` 重建。
 8. 刷新或切换会话时，`conversationHistory.ts` 用 ledger / replay 数据重建 chat，但不能覆盖本地已经流式到达的 RUNNING 内容。
+
+### 行连接收口
+
+`ui/src/conversation/data/sessionConnection.ts` 是 rows SSE 的唯一建连点。
+主会话、左侧会话树、右侧 Agent 面板、子 Agent 预览同时订阅同一 session 时，
+只有第一个消费者建立连接，其余消费者共享同一个 store 与 `AbortController`；
+最后一个消费者释放后保留 5 秒 keep-warm，再统一 abort。
+
+服务端每 10 秒发一次心跳。客户端连续 30 秒没有收到任何帧（心跳也算）时，
+认为这条连接已经失效并主动重开、重新取完整快照；这样开发代理没有把上游
+断连传成 `error/close` 时，页面也不会停在“看起来还连着”的僵尸连接上。
+
+这样做的目的不是“省一点内存”，而是消除同源 6 连接上限的结构性风险：
+打开一个会话再点开几个 Agent tab，不应该按面板数量线性增加连接。重连、
+快照兜底、`session-run-submitted` / `session-run-wake` 触发的重启也都收口在
+连接层，`useConversationProjection` 只读 store，不再各自 `querySSE`。
 
 ## 数据流 / 状态流
 
@@ -74,16 +93,16 @@ Turn 分组、续跑 / 后台唤醒合并、导航轨和工作时长口径见 `d
 - **观察态**：session stream 持续推送的事件序列，用 `lastEventSeq` 增量推进。
 - **渲染态**：chat 数组、任务卡、工具卡、时间线项、右侧工作区可见性、前台 loading。
 
-关键不变量是：控制流由 `useConversationStream` 管；普通主会话始终以服务端
-`ConversationRow` 为唯一展示事实，只有集群模式还保留旧 `Dialogue` 分支。
-`multiAgent.tasks` 只作为重连、后台唤醒和工作区选择用的控制事实，
-不能成为第二套展示事实；HITL dock 是否待决已经改读 canonical 行。
+关键不变量是：控制流由 `useConversationStream` 管；所有会话入口都以服务端
+`ConversationRow` 为唯一展示事实，旧 `Dialogue` 分支已经删除。
+`chat.tasks` 只是行投影给现有视觉叶子的只读适配；`multiAgent.tasks` 不再参与
+展示、重连或 HITL 判断。
 
-### 主会话行模式灰度（Phase 4）
+### 主会话行模式（已全量）
 
-- 开关：`VITE_MAIN_SESSION_ROWS`，默认开启，测试环境自动关闭。
-- 生效条件：非集群（历史 `dataAgent` 会话仍走只读兼容分支）。投影尚未就绪时用本地“待发送轮”占位，
-  不再回退 `chat.tasks` 旧渲染；`hasOlder=true` 也不回退。
+- 开关：`MAIN_SESSION_ROWS_ENABLED`，生产默认开启；测试环境为兼容既有 fixture 关闭。
+- 生效条件：所有会话模式。投影尚未就绪时用本地“待发送轮”占位，
+  不回退旧任务树；`hasOlder=true` 也不回退。
 - 覆盖范围：首屏固定 `tailRuns = 20`；更早内容由“加载更早记录”按 run 游标
   逐页向前补齐，不再一次拉 100 个 run，也不因为长会话切回旧链。
 - 新会话首条消息被 POST 接受前，服务端还没有 session 行；REST 快照兜底
@@ -132,8 +151,8 @@ Turn 分组、续跑 / 后台唤醒合并、导航轨和工作时长口径见 `d
 - 有相当多行为约束靠测试固化，而不是单独的说明文档；修改时应先看对应测试名。
 - 服务端会话行投影已接入子 Agent 面板和主会话（含运行中），并按 run 游标支持
   “加载更早记录”。普通主会话的旧展示分支已删除；`combineData` /
-  `handleTaskData` / `chat.tasks` 仍作为任务列表、工作区选择的控制适配层保留，
-  不再参与主会话执行轨迹渲染，也不再决定 HITL 卡片是否出现。
+  `handleTaskData` 已不存在。`chat.tasks` 只作为 canonical 行的只读适配，
+  供名册、工作区和视觉叶子复用；`multiAgent.tasks` 读取已退役。
 
 ## 相关决策
 

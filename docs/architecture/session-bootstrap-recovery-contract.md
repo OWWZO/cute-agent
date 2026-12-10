@@ -19,6 +19,7 @@ Todo 的写入与持久化不变量见 `docs/reference/session-todo-contract.md`
 ## 它解决什么问题
 
 本文说明首屏、切换会话、渠道外部 run 刷新时，前端如何通过 bootstrap 接口一次性恢复历史、文件、Todo、三类 HITL pending 和尾部回放。
+普通会话的可见轨迹由 canonical 行投影提供，bootstrap 只建控制壳，不再逐 run 补回放。
 
 ## 当前系统怎么做
 
@@ -39,7 +40,7 @@ Todo 的写入与持久化不变量见 `docs/reference/session-todo-contract.md`
 1. 首屏 / 切会话 / 渠道外部 run 刷新触发 bootstrap。
 2. 后端聚合历史、文件、Todo、HITL pending、尾部 replay。
 3. 按 256KB 预算裁剪内联内容。
-4. 前端合并 replay 到会话视图。
+4. 前端建控制壳：普通会话直接用摘要页；集群会话再合并 replay。
 5. 恢复 persistent Todo 和三类 HITL pending。
 6. `replaysIncluded=false` 的部分由前端补拉。
 
@@ -50,7 +51,8 @@ Todo 的写入与持久化不变量见 `docs/reference/session-todo-contract.md`
 - Todo 必须恢复持久化状态，不能只恢复展示文本。
 - 三类 HITL pending 都要恢复。
 - 尾部 replay 不能覆盖 live stream 已有内容。
-- 前端必须根据 `replaysIncluded` 补拉缺失部分。
+- 普通会话打开/翻页不同步等待逐 run replay，轨迹只认 canonical 行；
+  集群会话仍按 `replaysIncluded` 补拉缺失部分。
 
 ## 已知偏差
 
