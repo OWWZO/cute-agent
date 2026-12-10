@@ -74,7 +74,7 @@ import {
 import {
   resolveHitlDockFromRows,
 } from "./hitlDockFromRows";
-import { hasPendingAskUserQuestion, isParentLoopLive } from "./streamState";
+import { hasPendingAskUserQuestion } from "./streamState";
 import { getProductByType } from "@/utils/constants";
 import { useMemoizedFn } from "ahooks";
 import { cn } from "@/lib/utils";
@@ -122,6 +122,7 @@ import {
   collectSessionFileTasks,
   collectWorkspaceFiles,
   buildSessionFileManifestTask,
+  buildSidebarFileTasks,
   flattenTasksWithFiles,
   resolveWorkspaceFileByPathWithRefresh,
 } from "@/components/ActionView/workspaceFiles";
@@ -130,6 +131,7 @@ import { getPrimaryTaskFile, getTaskFiles } from "@/utils/taskArtifacts";
 import type { PanelItemType } from "@/components/ActionPanel";
 import { selectLatestTurnPreviewFile } from "@/utils/workspacePreview";
 import { useConversationProjection } from "@/conversation/data/useConversationProjection";
+import { isTurnSummaryFirst } from "@/conversation/data/turnSummaryMode";
 import { ConversationTurnView } from "@/conversation/render/ConversationTurnView";
 import { conversationPlanFromState } from "@/conversation/render/ConversationRowView";
 import {
@@ -218,6 +220,8 @@ type Props = {
     taskList: ReturnType<typeof collectSessionFileTasks>
   ) => void;
   sessionWorkspaceFiles?: CHAT.TFile[];
+  /** workspace 清单是否已加载；加载后它是侧栏文件列表的唯一事实源。 */
+  sessionWorkspaceFilesLoaded?: boolean;
   /**
    * 强制刷新会话产物清单，并返回刷新后的文件列表。
    *
@@ -602,6 +606,7 @@ const ChatView: CuteType.FC<Props> = (props) => {
     onInputConsumed,
     onTaskListChange,
     sessionWorkspaceFiles = [],
+    sessionWorkspaceFilesLoaded = false,
     onEnsureSessionFiles,
     onRefreshSessionFiles,
     onTurnSettled,
@@ -623,7 +628,8 @@ const ChatView: CuteType.FC<Props> = (props) => {
   const mainProjection = useConversationProjection(
     mainProjectionSessionId,
     MAIN_SESSION_ROWS_ENABLED && Boolean(mainProjectionSessionId),
-    mainRowTailRuns
+    mainRowTailRuns,
+    isTurnSummaryFirst() ? "summary" : "full"
   );
   const projectedTurnRequestIds = useMemo(
     () =>
@@ -662,6 +668,22 @@ const ChatView: CuteType.FC<Props> = (props) => {
         ? projectedTurnRequestIds.at(-1)?.includes(activeMainRequestId)
         : activeControlQuery && lastProjectedTurnText === activeControlQuery)
   );
+  /**
+   * follow 退役后，旧 chatList 的终态由 canonical 轮次回写。
+   * 这里只做状态映射，不参与“这一轮是否结束”的判断。
+   */
+  const canonicalRunStatus: CHAT.RunStatus | undefined = lastProjectedTurn
+    ? lastProjectedTurn.status === "RUNNING"
+      ? "RUNNING"
+      : lastProjectedTurn.outcome === "stopped"
+        ? "STOPPED"
+        : lastProjectedTurn.outcome === "failed" ||
+            lastProjectedTurn.outcome === "incomplete"
+          ? "FAILED"
+          : lastProjectedTurn.outcome === "waiting_input"
+            ? "WAITING_INPUT"
+            : "SUCCESS"
+    : undefined;
   /**
    * 名册 / Agent tab / 文件任务唯一读取这份行派生列表。
    *
@@ -946,6 +968,7 @@ const ChatView: CuteType.FC<Props> = (props) => {
     onWorkspaceFilesChanged,
     onWorkspaceFilesSync,
     canonicalRunSettled,
+    canonicalRunStatus,
   });
 
   const requestReplay = useCallback(
@@ -1459,29 +1482,35 @@ const ChatView: CuteType.FC<Props> = (props) => {
       cache.snapshots = [];
     }
 
-    const next: SessionFileTasks = [];
     const cacheableTasks = new WeakSet<object>();
     if (sessionFileManifestTask) {
-      next.push(sessionFileManifestTask);
       cacheableTasks.add(sessionFileManifestTask as object);
     }
+    const chatTaskGroups: PanelItemType[][] = [];
     const lastChatIndex = visibleChatList.length - 1;
-    visibleChatList.forEach((chat, chatIndex) => {
-      let chatTasks = cache.chatTasks.get(chat);
-      if (!chatTasks) {
-        chatTasks = collectChatFileTasks(chat);
-        cache.chatTasks.set(chat, chatTasks);
-      }
-      next.push(...chatTasks);
-      if (chatIndex !== lastChatIndex) {
-        chatTasks.forEach((task) => cacheableTasks.add(task as object));
-      }
-    });
+    if (!sessionWorkspaceFilesLoaded) {
+      visibleChatList.forEach((chat, chatIndex) => {
+        let chatTasks = cache.chatTasks.get(chat);
+        if (!chatTasks) {
+          chatTasks = collectChatFileTasks(chat);
+          cache.chatTasks.set(chat, chatTasks);
+        }
+        chatTaskGroups.push(chatTasks);
+        if (chatIndex !== lastChatIndex) {
+          chatTasks.forEach((task) => cacheableTasks.add(task as object));
+        }
+      });
+    }
     if (cache.liveTaskList !== taskList) {
       cache.liveTaskList = taskList;
       cache.liveTasks = flattenTasksWithFiles(taskList);
     }
-    next.push(...cache.liveTasks);
+    const next = buildSidebarFileTasks({
+      manifestTask: sessionFileManifestTask,
+      chatTaskGroups,
+      liveTasks: cache.liveTasks,
+      workspaceLoaded: sessionWorkspaceFilesLoaded,
+    });
 
     // 历史轮次的任务快照只受文件内容影响，按任务引用缓存；活动轮 / 流式任务每帧重算。
     const nextSnapshots = next.map((task) =>
@@ -1503,6 +1532,7 @@ const ChatView: CuteType.FC<Props> = (props) => {
     visibleChatList,
     workspaceSessionKey,
     sessionFileManifestTask,
+    sessionWorkspaceFilesLoaded,
     taskList,
   ]);
 
@@ -1575,7 +1605,20 @@ const ChatView: CuteType.FC<Props> = (props) => {
   const activeChat =
     visibleChatList[visibleChatList.length - 1] ??
     conversation.chatList?.[conversation.chatList.length - 1];
-  const sessionBusy = loading || isParentLoopLive(activeChat);
+  /**
+   * 控制态只认服务端会话快照：`control.canStop` 是停止按钮、busy 和注入的
+   * 唯一权威。`isParentLoopLive` 继续服务展示态，但不能参与控制路径，
+   * 否则中间正文一出现就会把仍在运行的 run 判成结束。
+   */
+  const authoritativeControl = mainProjection.sessionState?.control;
+  const authoritativeCanStop = authoritativeControl?.canStop === true;
+  const sessionBusy = authoritativeControl ? authoritativeCanStop : loading;
+  const stopAuthoritativeRun = useMemoizedFn(() => {
+    if (!authoritativeCanStop) {
+      return;
+    }
+    void stopActiveRun();
+  });
   const requestAutoSubmitMessage = useMemoizedFn((text: string) => {
     setAutoSubmitMessage({
       id: ++autoSubmitMessageIdRef.current,
@@ -1741,7 +1784,8 @@ const ChatView: CuteType.FC<Props> = (props) => {
   const waitingUserInput =
     String(activeChat?.metrics?.status || "").toUpperCase() === "WAITING_INPUT" ||
     activeChat?.tip === "需要你的帮助" ||
-    hasPendingAskUserQuestion(activeChat);
+    hasPendingAskUserQuestion(activeChat) ||
+    (mainProjection.sessionState?.pendingInteractions?.length ?? 0) > 0;
   /**
    * 普通会话只走 canonical 行渲染；旧 `Dialogue` 分支只留给集群模式。
    *
@@ -2202,8 +2246,12 @@ const ChatView: CuteType.FC<Props> = (props) => {
             size="medium"
             busy={sessionBusy}
             disabled={false}
-            onStop={sessionBusy ? () => void stopActiveRun() : undefined}
-            onInject={sessionBusy ? (text) => void injectActiveRun(text) : undefined}
+            onStop={authoritativeCanStop ? stopAuthoritativeRun : undefined}
+            onInject={
+              authoritativeCanStop
+                ? (text) => void injectActiveRun(text)
+                : undefined
+            }
             draftMessage={composerDraft}
             onDraftConsumed={clearComposerDraft}
             draftValue={inputDraft}
@@ -2359,6 +2407,7 @@ const ChatView: CuteType.FC<Props> = (props) => {
         }
         onRequestReplay={onRequestRunReplay ? requestReplay : undefined}
         replayLoading={replayLoadingIds.has(turn.unit.runId)}
+        onLoadTrajectory={mainProjection.loadTurnRows}
         onOpenWorkspaceFiles={onOpenTaskFiles}
       />
     );

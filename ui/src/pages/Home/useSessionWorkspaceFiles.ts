@@ -3,6 +3,7 @@ import {
   agentWorkspaceApi,
   toChatWorkspaceFile,
 } from "@/services/agentWorkspace";
+import { subscribeSessionNotice } from "@/conversation/data/sessionNoticeBus";
 import { loadCachedSessionFiles } from "./sessionWorkspaceFiles";
 
 export function useSessionWorkspaceFiles(params: {
@@ -29,9 +30,12 @@ export function useSessionWorkspaceFiles(params: {
   const [sessionWorkspaceFilesState, setSessionWorkspaceFilesState] = useState<{
     sessionId: string;
     files: CHAT.TFile[];
+    /** 该会话是否已经拿到过 workspace 清单；空数组只有 loaded=true 才是“真的没有文件”。 */
+    loaded: boolean;
   }>({
     sessionId: "",
     files: [],
+    loaded: false,
   });
 
   const loadSessionWorkspaceFiles = useCallback((sessionId: string, force = false) => {
@@ -63,6 +67,7 @@ export function useSessionWorkspaceFiles(params: {
           setSessionWorkspaceFilesState({
             sessionId: normalizedSessionId,
             files,
+            loaded: true,
           });
         }
         return files;
@@ -99,7 +104,7 @@ export function useSessionWorkspaceFiles(params: {
   );
 
   const applyLiveWorkspaceFiles = useCallback(
-    (sessionId: string, _files: CHAT.TFile[]) => {
+    (sessionId: string) => {
       const normalizedSessionId = sessionId?.trim();
       if (!normalizedSessionId) {
         return;
@@ -112,9 +117,11 @@ export function useSessionWorkspaceFiles(params: {
   );
 
   useEffect(() => {
+    const cached = sessionWorkspaceFilesCacheRef.current.get(currentSessionId);
     setSessionWorkspaceFilesState({
       sessionId: currentSessionId,
-      files: sessionWorkspaceFilesCacheRef.current.get(currentSessionId) || [],
+      files: cached || [],
+      loaded: Boolean(cached),
     });
   }, [currentSessionId]);
 
@@ -125,6 +132,22 @@ export function useSessionWorkspaceFiles(params: {
       timers.clear();
     };
   }, []);
+
+  /**
+   * 工作区文件树只认 canonical 流的失效通知：主 Agent、子 Agent、后台
+   * Agent 写文件都会冒泡到同一棵 workspace，不依赖某一条会话流是否打开。
+   */
+  useEffect(() => {
+    if (!currentSessionId) {
+      return;
+    }
+    return subscribeSessionNotice(currentSessionId, (notice) => {
+      if (notice.kind !== "workspace.changed") {
+        return;
+      }
+      scheduleSessionWorkspaceFilesRefresh(currentSessionId);
+    });
+  }, [currentSessionId, scheduleSessionWorkspaceFilesRefresh]);
 
   const ensureCurrentSessionWorkspaceFiles = useCallback((force = false) => {
     if (!hasContent) {
@@ -151,13 +174,16 @@ export function useSessionWorkspaceFiles(params: {
       sessionId,
       (sessionWorkspaceFilesVersionRef.current.get(sessionId) || 0) + 1
     );
-    setSessionWorkspaceFilesState({ sessionId, files: [] });
+    setSessionWorkspaceFilesState({ sessionId, files: [], loaded: true });
   }, []);
 
   const visibleSessionWorkspaceFiles =
     sessionWorkspaceFilesState.sessionId === currentSessionId
       ? sessionWorkspaceFilesState.files
       : [];
+  const visibleSessionWorkspaceFilesLoaded =
+    sessionWorkspaceFilesState.sessionId === currentSessionId &&
+    sessionWorkspaceFilesState.loaded;
 
   return {
     loadSessionWorkspaceFiles,
@@ -166,5 +192,6 @@ export function useSessionWorkspaceFiles(params: {
     syncSessionWorkspaceFiles,
     clearSessionWorkspaceFiles,
     visibleSessionWorkspaceFiles,
+    visibleSessionWorkspaceFilesLoaded,
   };
 }

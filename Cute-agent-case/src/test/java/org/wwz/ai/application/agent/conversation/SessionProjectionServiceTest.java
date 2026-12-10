@@ -75,6 +75,24 @@ public class SessionProjectionServiceTest {
     }
 
     @Test
+    public void terminalRunWithoutTimelineItemsAddsReplayUnavailableNotice() {
+        ExecutionLedgerQueryService ledger = Mockito.mock(ExecutionLedgerQueryService.class);
+        ConversationHistoryReplayService replay = Mockito.mock(ConversationHistoryReplayService.class);
+        DialogueRunView run = run(20L, "request-empty", "写个文件");
+        Mockito.when(ledger.queryRecentSessionRuns("session-1", 2))
+                .thenReturn(List.of(run));
+        Mockito.when(replay.queryRunReplay("request-empty"))
+                .thenReturn(replayOf(run, List.of()));
+
+        ConversationSnapshot snapshot = service(ledger, replay).querySnapshot("session-1", 2);
+
+        ConversationRow notice = first(snapshot.getRows(), ConversationRowKind.SYSTEM_NOTICE);
+        Assert.assertEquals("run.replay.unavailable", notice.getPayload().get("code"));
+        Assert.assertTrue(String.valueOf(notice.getPayload().get("message")).contains("无法重建"));
+        Assert.assertEquals("request-empty", notice.getTurnId());
+    }
+
+    @Test
     public void turnHeaderCarriesStoppedOutcomeEvenWhenLedgerSummaryIsMissingAnswer() {
         ExecutionLedgerQueryService ledger = Mockito.mock(ExecutionLedgerQueryService.class);
         ConversationHistoryReplayService replay = Mockito.mock(ConversationHistoryReplayService.class);
@@ -529,6 +547,138 @@ public class SessionProjectionServiceTest {
         }
     }
 
+    @Test
+    public void workspaceFileFrameBecomesNoticeWithoutConsumingDeltaSeq() {
+        ExecutionLedgerQueryService ledger = Mockito.mock(ExecutionLedgerQueryService.class);
+        ConversationHistoryReplayService replay = Mockito.mock(ConversationHistoryReplayService.class);
+        RecordingBus bus = new RecordingBus();
+
+        DialogueRunView run = run(10L, "request-1", "写个文件");
+        Mockito.when(ledger.queryRecentSessionRuns("session-1", 1))
+                .thenReturn(List.of(run));
+        Mockito.when(replay.queryRunReplay("request-1"))
+                .thenReturn(replayOf(run, item("llm:1", "完成")));
+
+        List<ConversationFrame> frames = new ArrayList<>();
+        SessionProjectionService service = new SessionProjectionService(ledger, replay, bus);
+        AutoCloseable stream = service.openStream("session-1", 1, frames::add);
+        long seqBefore = service.querySnapshot("session-1", 1).getSeq();
+        int rowsBefore = service.querySnapshot("session-1", 1).getRows().size();
+
+        frames.clear();
+        Map<String, Object> eventData = new LinkedHashMap<>();
+        eventData.put("messageType", "file");
+        eventData.put("rootSessionId", "session-1");
+        bus.publish("session-1", AgentSessionStreamFrame.builder()
+                .packageType("workspace_file")
+                .runId("session-1")
+                .resultMap(Map.of("eventData", eventData))
+                .build());
+
+        ConversationFrame notice = frames.stream()
+                .filter(frame -> ConversationFrame.FRAME_NOTICE.equals(frame.getFrameType()))
+                .findFirst()
+                .orElseThrow();
+        Assert.assertEquals(seqBefore, notice.getSeq());
+        Assert.assertEquals(seqBefore, service.querySnapshot("session-1", 1).getSeq());
+        Assert.assertEquals(rowsBefore, service.querySnapshot("session-1", 1).getRows().size());
+        @SuppressWarnings("unchecked")
+        Map<String, Object> payload = (Map<String, Object>) notice.getPayload();
+        Assert.assertEquals("workspace.changed", payload.get("kind"));
+        Assert.assertEquals("session-1", payload.get("rootSessionId"));
+        Assert.assertTrue("工作区事件不能产生展示行", frames.stream()
+                .noneMatch(frame -> ConversationFrame.FRAME_DELTA.equals(frame.getFrameType())));
+
+        try {
+            stream.close();
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    @Test
+    public void runWakeBecomesNoticeWithoutGhostTurn() {
+        ExecutionLedgerQueryService ledger = Mockito.mock(ExecutionLedgerQueryService.class);
+        ConversationHistoryReplayService replay = Mockito.mock(ConversationHistoryReplayService.class);
+        RecordingBus bus = new RecordingBus();
+
+        DialogueRunView run = run(10L, "request-1", "第一轮");
+        Mockito.when(ledger.queryRecentSessionRuns("session-1", 1))
+                .thenReturn(List.of(run));
+        Mockito.when(replay.queryRunReplay("request-1"))
+                .thenReturn(replayOf(run, item("llm:1", "完成")));
+
+        List<ConversationFrame> frames = new ArrayList<>();
+        SessionProjectionService service = new SessionProjectionService(ledger, replay, bus);
+        AutoCloseable stream = service.openStream("session-1", 1, frames::add);
+        int rowsBefore = service.querySnapshot("session-1", 1).getRows().size();
+
+        frames.clear();
+        bus.publish("session-1", AgentSessionStreamFrame.builder()
+                .packageType("run_wake")
+                .runId("wake-request-1")
+                .resultMap(Map.of(
+                        "requestId", "wake-request-1",
+                        "taskId", "task-1",
+                        "triggerSource", "background_task",
+                        "query", "继续"))
+                .build());
+
+        ConversationFrame notice = frames.stream()
+                .filter(frame -> ConversationFrame.FRAME_NOTICE.equals(frame.getFrameType()))
+                .findFirst()
+                .orElseThrow();
+        @SuppressWarnings("unchecked")
+        Map<String, Object> payload = (Map<String, Object>) notice.getPayload();
+        Assert.assertEquals("background.wake", payload.get("kind"));
+        Assert.assertEquals("wake-request-1", payload.get("requestId"));
+        Assert.assertEquals(rowsBefore, service.querySnapshot("session-1", 1).getRows().size());
+
+        try {
+            stream.close();
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    @Test
+    public void summaryDetailKeepsOnlyInputAndFinalAnswerAndTurnRowsRestoresTrajectory() {
+        ExecutionLedgerQueryService ledger = Mockito.mock(ExecutionLedgerQueryService.class);
+        ConversationHistoryReplayService replay = Mockito.mock(ConversationHistoryReplayService.class);
+
+        DialogueRunView run = run(10L, "request-1", "写个文件");
+        Mockito.when(ledger.queryRecentSessionRuns("session-1", 1))
+                .thenReturn(List.of(run));
+        Mockito.when(ledger.queryRecentSessionRuns("session-1", 8))
+                .thenReturn(List.of(run));
+        Mockito.when(replay.queryRunReplay("request-1"))
+                .thenReturn(replayOf(run, List.of(
+                        item("llm:1", "中间回复"),
+                        toolItem("tool:1"),
+                        item("llm:2", "最终回复"))));
+
+        SessionProjectionService service = service(ledger, replay);
+        ConversationSnapshot summary = service.querySnapshot("session-1", 1, "summary");
+
+        Assert.assertEquals(1, count(summary.getRows(), ConversationRowKind.TURN_HEADER));
+        Assert.assertEquals(1, count(summary.getRows(), ConversationRowKind.USER_INPUT));
+        Assert.assertEquals(1, count(summary.getRows(), ConversationRowKind.ASSISTANT_TEXT));
+        Assert.assertEquals(0, count(summary.getRows(), ConversationRowKind.TOOL_CALL));
+        ConversationRow header = first(summary.getRows(), ConversationRowKind.TURN_HEADER);
+        Assert.assertEquals(1L, header.getPayload().get("toolCount"));
+        Assert.assertEquals(Boolean.TRUE, header.getPayload().get("hasTrajectory"));
+        ConversationRow answer = first(summary.getRows(), ConversationRowKind.ASSISTANT_TEXT);
+        Assert.assertEquals("最终回复", answer.getPayload().get("text"));
+
+        ConversationSnapshot full = service.queryTurnRows("session-1", "request-1");
+        Assert.assertNotNull(full);
+        Assert.assertEquals(1, count(full.getRows(), ConversationRowKind.TOOL_CALL));
+        Assert.assertEquals(2, count(full.getRows(), ConversationRowKind.ASSISTANT_TEXT));
+        // 按轮补齐只按 rowId 合并，不把该响应当成整会话快照应用。
+        Assert.assertTrue(full.getRows().stream()
+                .allMatch(row -> "request-1".equals(row.getTurnId())));
+    }
+
     private long count(List<ConversationRow> rows, ConversationRowKind kind) {
         return rows.stream().filter(row -> row.getKind() == kind).count();
     }
@@ -566,12 +716,38 @@ public class SessionProjectionServiceTest {
                 .build();
     }
 
+    private ConversationRunReplay replayOf(DialogueRunView run, List<TimelineItemView> items) {
+        return ConversationRunReplay.builder()
+                .run(run)
+                .timelineItems(items)
+                .build();
+    }
+
+    private TimelineItemView toolItem(String itemId) {
+        Map<String, Object> task = new LinkedHashMap<>();
+        task.put("messageType", "tool_result");
+        task.put("toolCallId", "call-1");
+        task.put("toolName", "Read");
+        task.put("toolResult", "ok");
+        Map<String, Object> eventData = new LinkedHashMap<>();
+        eventData.putAll(task);
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("eventData", eventData);
+        return TimelineItemView.builder()
+                .itemId(itemId)
+                .kind("TOOL_CALL")
+                .status("COMPLETED")
+                .orderKey(2L)
+                .payload(payload)
+                .build();
+    }
+
     private TimelineItemView item(String itemId, String text) {
         Map<String, Object> task = new LinkedHashMap<>();
         task.put("messageType", "agent_stream");
         task.put("result", text);
         Map<String, Object> eventData = new LinkedHashMap<>();
-        eventData.put("resultMap", task);
+        eventData.putAll(task);
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("eventData", eventData);
         return TimelineItemView.builder()
@@ -594,7 +770,7 @@ public class SessionProjectionServiceTest {
                 "options", List.of(Map.of("label", "A"), Map.of("label", "B")))));
         task.put("status", "pending");
         Map<String, Object> eventData = new LinkedHashMap<>();
-        eventData.put("resultMap", task);
+        eventData.putAll(task);
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("eventData", eventData);
         return TimelineItemView.builder()

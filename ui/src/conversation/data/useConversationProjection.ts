@@ -42,6 +42,9 @@ export type ConversationProjectionView = {
   loadingOlder: boolean;
   reload: () => void;
   loadOlder: () => void;
+  loadingTurnIds: ReadonlySet<string>;
+  /** 展开某一轮时补齐完整执行轨迹；按 rowId 合并，不替换快照。 */
+  loadTurnRows: (turnId: string) => Promise<void>;
 };
 
 function sortRows(rowsById: Record<string, ConversationRow>): ConversationRow[] {
@@ -58,7 +61,8 @@ function sortRows(rowsById: Record<string, ConversationRow>): ConversationRow[] 
 export function useConversationProjection(
   sessionId: string,
   enabled = true,
-  tailRuns = 8
+  tailRuns = 8,
+  detail: "summary" | "full" = "full"
 ): ConversationProjectionView {
   const state = useConversationProjectionStore(
     useCallback(
@@ -68,6 +72,10 @@ export function useConversationProjection(
   );
   const [loadingOlder, setLoadingOlder] = useState(false);
   const loadingOlderRef = useRef(false);
+  const [loadingTurnIds, setLoadingTurnIds] = useState<ReadonlySet<string>>(
+    () => new Set()
+  );
+  const loadingTurnIdsRef = useRef<Set<string>>(new Set());
   /**
    * 轮次级身份缓存：流式期间未变化的轮次返回同一个 unit 对象，
    * 已完成轮次不会因为别的轮次追加正文而重渲染。
@@ -87,9 +95,9 @@ export function useConversationProjection(
     if (!enabled || !sessionId) {
       return;
     }
-    const handle = acquireSessionConnection(sessionId, tailRuns);
+    const handle = acquireSessionConnection(sessionId, tailRuns, detail);
     return () => handle.release();
-  }, [enabled, sessionId, tailRuns]);
+  }, [detail, enabled, sessionId, tailRuns]);
 
   useEffect(() => {
     if (!enabled || !sessionId) {
@@ -155,7 +163,12 @@ export function useConversationProjection(
     loadingOlderRef.current = true;
     setLoadingOlder(true);
     void conversationProjectionApi
-      .getOlderSnapshot(sessionId, cursor, tailRuns)
+      .getOlderSnapshot(
+        sessionId,
+        cursor,
+        tailRuns,
+        detail === "summary" ? "summary" : undefined
+      )
       .then((raw) => {
         const page = normalizeConversationSnapshot(raw);
         if (page) {
@@ -171,7 +184,32 @@ export function useConversationProjection(
         loadingOlderRef.current = false;
         setLoadingOlder(false);
       });
-  }, [reload, sessionId, tailRuns]);
+  }, [detail, reload, sessionId, tailRuns]);
+
+  const loadTurnRows = useCallback(
+    async (turnId: string): Promise<void> => {
+      if (!sessionId || !turnId || loadingTurnIdsRef.current.has(turnId)) {
+        return;
+      }
+      loadingTurnIdsRef.current.add(turnId);
+      setLoadingTurnIds(new Set(loadingTurnIdsRef.current));
+      try {
+        const raw = await conversationProjectionApi.getTurnRows(sessionId, turnId);
+        const page = normalizeConversationSnapshot(raw);
+        if (page) {
+          useConversationProjectionStore
+            .getState()
+            .mergeRows(sessionId, page.rows);
+        }
+      } catch {
+        // 失败保留现有 summary；用户再次展开就是重试。
+      } finally {
+        loadingTurnIdsRef.current.delete(turnId);
+        setLoadingTurnIds(new Set(loadingTurnIdsRef.current));
+      }
+    },
+    [sessionId]
+  );
 
   return {
     sessionId,
@@ -188,5 +226,7 @@ export function useConversationProjection(
     loadingOlder,
     reload,
     loadOlder,
+    loadingTurnIds,
+    loadTurnRows,
   };
 }

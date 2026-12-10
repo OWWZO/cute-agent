@@ -27,7 +27,6 @@ import {
 import {
   createSessionId,
   getUniqId,
-  peekSessionId,
   setSessionId,
 } from "@/utils";
 import { toast } from "sonner";
@@ -56,7 +55,7 @@ import {
   mergeRunReplayIntoConversation,
 } from "@/utils/conversationHistory";
 import { applySessionHitlPending } from "@/utils/hitlRestore";
-import { readActiveRun } from "@/utils/activeRunStorage";
+import { isRendererReloadNavigation } from "@/utils/rendererNavigation";
 import { isSubAgentSessionId } from "@/utils/sessionTree";
 import { SESSION_HISTORY_PAGE_SIZE } from "@/utils/sessionPaging";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
@@ -83,7 +82,13 @@ import FeaturedConversationAdminPanel from "./FeaturedConversationAdminPanel";
 import {
   hydrateSessionForOpen,
   resolveInitialSession,
+  type SessionRestoreReason,
 } from "./sessionBootstrap";
+import {
+  clearViewedSessionId,
+  readViewedSessionId,
+  writeViewedSessionId,
+} from "./viewedSessionStorage";
 import { useRecentSessions } from "./useRecentSessions";
 import { useChannelSessionWatcher } from "./useChannelSessionWatcher";
 import {
@@ -229,6 +234,13 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
     auth.user?.nickname?.trim() || auth.user?.account || ""
   );
   const initialRef = useRef<InitialState>(createInitialState());
+  /**
+   * 刷新恢复只由首次导航类型决定一次；组件重渲染不能把冷启动改判成刷新。
+   */
+  const restoreReasonRef = useRef<SessionRestoreReason>(
+    isRendererReloadNavigation() ? "reload" : "cold_start"
+  );
+  const viewedSessionScope = initialRef.current.productType || "default";
   const conversationBootstrapResolvedRef = useRef(false);
   const {
     recentSessions,
@@ -246,6 +258,11 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
   const localSessionSnapshotsRef = useRef<Map<string, CHAT.ConversationHistory>>(
     new Map()
   );
+  /**
+   * 本地发生过变化、但还没被服务端 bootstrap 确认的会话。
+   * 切回这些会话时不能直接复用本地副本，必须重新拉一次并合并。
+   */
+  const locallyMutatedSessionIdsRef = useRef<Set<string>>(new Set());
   const localRecentSummaryRef = useRef<Map<string, string>>(new Map());
   // 视图以 URL 为唯一数据源：刷新、前进/后退、直接访问 `?view=` 都能落到同一处。
   const [searchParams, setSearchParams] = useSearchParams();
@@ -436,6 +453,7 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
     syncSessionWorkspaceFiles,
     clearSessionWorkspaceFiles,
     visibleSessionWorkspaceFiles,
+    visibleSessionWorkspaceFilesLoaded,
   } = useSessionWorkspaceFiles({
     currentSessionId: currentConversation.sessionId,
     hasContent: currentConversation.chatList.length > 0,
@@ -453,7 +471,11 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
       if (!oldest) break;
       snapshots.delete(oldest);
     }
-  }, [currentConversation]);
+    // 只有真正有内容的会话才成为“当前查看会话”；空草稿不能写入可恢复指针。
+    if (hasConversationContent(currentConversation)) {
+      writeViewedSessionId(viewedSessionScope, sessionId);
+    }
+  }, [currentConversation, viewedSessionScope]);
 
   const currentConversationHasContent = hasConversationContent(
     currentConversation
@@ -528,13 +550,16 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
           return;
         }
 
-        const activeRun = readActiveRun();
+        const restoreReason = restoreReasonRef.current;
+        const viewedSessionId = readViewedSessionId(viewedSessionScope);
         return resolveInitialSession({
           recentSessions: sessions,
-          // 活动 run 与普通会话指针都保存在当前 tab；活动 run 优先，避免首屏
-          // 临时会话 ID 覆盖刷新前仍在执行的会话。
-          storedSessionId: activeRun?.sessionId || peekSessionId(),
-          allowRemoteLookup: Boolean(activeRun),
+          // 只恢复“用户正在看的会话”；是否仍有活动 run 由续流层自己判断。
+          // 冷启动不读取任何指针，直接进入新建任务。
+          storedSessionId:
+            restoreReason === "reload" ? viewedSessionId : null,
+          allowRemoteLookup: restoreReason === "reload",
+          restoreReason,
           loadSessionDetail: (sessionId) =>
             conversationHistoryApi.getSessionDetail(sessionId, {
               limit: SESSION_HISTORY_PAGE_SIZE,
@@ -545,11 +570,15 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
           }
 
           if (!initialSessionId) {
+            // 冷启动同样清掉旧指针，避免用户“进入新建任务后按 F5”
+            // 又被带回上一次旧会话。
+            clearViewedSessionId(viewedSessionScope);
             setCurrentConversation(
               createConversation({productType: initialRef.current.productType,})
             );
             return;
           }
+          writeViewedSessionId(viewedSessionScope, initialSessionId);
           const initialSession = sessions.find(
             (item) => item.sessionId === initialSessionId
           );
@@ -573,6 +602,14 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
             .then(async (bootstrap) => {
               const detail = bootstrap?.detail;
               if (disposed || !detail || isHistoryDetailEmpty(detail)) {
+                if (!disposed) {
+                  clearViewedSessionId(viewedSessionScope);
+                  setCurrentConversation(
+                    createConversation({
+                      productType: initialRef.current.productType,
+                    })
+                  );
+                }
                 return;
               }
               const hydrated = await hydrateSessionForOpen(
@@ -610,6 +647,7 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
               if (disposed) {
                 return;
               }
+              clearViewedSessionId(viewedSessionScope);
               setCurrentConversation(
                 createConversation({productType: initialRef.current.productType,})
               );
@@ -619,6 +657,7 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
       .catch((error) => {
         console.error("恢复默认会话状态失败", error);
         if (!disposed) {
+          clearViewedSessionId(viewedSessionScope);
           setCurrentConversation(
             createConversation({productType: initialRef.current.productType,})
           );
@@ -638,6 +677,7 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
     refreshRecentSessions,
     loadRunReplay,
     loadSessionWorkspaceFiles,
+    viewedSessionScope,
   ]);
 
   useEffect(() => {
@@ -684,6 +724,9 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
       // ChatView 通过 ID 回写草稿；只有当前会话接收更新，历史会话则更新本地
       // 最近列表，避免切换会话期间的流式事件覆盖当前输入。
       // 后台流式更新只刷新本地缓存；仅当前展示的会话才写入主视图，避免其它会话活跃时界面被切走。
+      if (nextState.sessionId) {
+        locallyMutatedSessionIdsRef.current.add(nextState.sessionId);
+      }
       upsertLocalRecentSession(nextState);
       // inputInfo 会在同一轮立即清空；这里必须同步提交首个 chatList，避免 ChatView
       // 在过渡更新落地前被 Home 判断为空而卸载并 abort SSE。
@@ -699,6 +742,7 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
   const createNewChat = useCallback(
     (override?: Partial<CHAT.ConversationHistory>) => {
       sessionSelectionVersionRef.current += 1;
+      clearViewedSessionId(viewedSessionScope);
       // 创建新会话同时清空输入、任务文件和视图壳状态；override 只用于恢复
       // 已存在的 session 元数据，默认路径始终生成新的 sessionId。
       const nextSessionId = override?.sessionId || createSessionId();
@@ -748,7 +792,13 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
       setToolTaskFilesBySession({});
       resetInput();
     },
-    [clearSessionWorkspaceFiles, product.type, resetInput, setActiveView]
+    [
+      clearSessionWorkspaceFiles,
+      product.type,
+      resetInput,
+      setActiveView,
+      viewedSessionScope,
+    ]
   );
 
   const updateCurrentConversationMeta = useCallback(
@@ -797,6 +847,7 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
   const handleSelectRecentSession = useCallback(
     (session: ConversationSessionItem) => {
       const selectionVersion = ++sessionSelectionVersionRef.current;
+      writeViewedSessionId(viewedSessionScope, session.sessionId);
       setWorkspaceTaskList([]);
       setSelectedTaskFileKey("");
       setHistoryPageLoading(false);
@@ -813,7 +864,11 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
       );
       const reusableCompletedSnapshot = canReuseCompletedSessionSnapshot(
         localSelection.localConversation,
-        session
+        session,
+        {
+          locallyMutated:
+            locallyMutatedSessionIdsRef.current.has(session.sessionId),
+        }
       );
       // 右侧工作区自我加载，不再等聊天 bootstrap。即使本次点的是已完成且可直接
       // 复用的会话，也在这里独立补齐文件缓存。
@@ -897,6 +952,25 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
             sessionTasks: bootstrap.sessionTasks ?? null,
           };
           setCurrentConversation(withSessionTasks);
+          // 只有服务端摘要已经包含本地全部 requestId，才认为副本重新可信；
+          // 否则保留标记，下次切回继续重试，避免刚发起的那一轮被旧摘要吞掉。
+          const serverRequestIds = new Set(
+            (detail.runs || [])
+              .map((run) => run.requestId)
+              .filter(Boolean)
+          );
+          const localRequestIds = (
+            localSelection.localConversation?.chatList || []
+          )
+            .map((chat) => chat.requestId)
+            .filter(Boolean);
+          if (
+            localRequestIds.every((requestId) =>
+              serverRequestIds.has(requestId)
+            )
+          ) {
+            locallyMutatedSessionIdsRef.current.delete(session.sessionId);
+          }
           setSessionSwitchPending(null);
           resetInput();
           const nextConversation = applySessionHitlPending(
@@ -936,6 +1010,7 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
       loadRunReplay,
       resetInput,
       setActiveView,
+      viewedSessionScope,
     ]
   );
 
@@ -1484,6 +1559,9 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
                       onInputConsumed={onInputConsumed}
                       onTaskListChange={setWorkspaceTaskList}
                       sessionWorkspaceFiles={visibleSessionWorkspaceFiles}
+                      sessionWorkspaceFilesLoaded={
+                        visibleSessionWorkspaceFilesLoaded
+                      }
                       onEnsureSessionFiles={() =>
                         ensureCurrentSessionWorkspaceFiles(true)
                       }

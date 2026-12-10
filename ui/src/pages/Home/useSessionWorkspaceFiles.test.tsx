@@ -255,6 +255,7 @@ describe("useSessionWorkspaceFiles", () => {
     await root.render();
 
     const stableLoad = root.result.current.loadSessionWorkspaceFiles;
+    expect(root.result.current.visibleSessionWorkspaceFilesLoaded).toBe(false);
     await act(async () => {
       await root.result.current.loadSessionWorkspaceFiles("session-a");
     });
@@ -262,6 +263,7 @@ describe("useSessionWorkspaceFiles", () => {
     expect(
       root.result.current.visibleSessionWorkspaceFiles.map((file) => file.name)
     ).toEqual(["report.md"]);
+    expect(root.result.current.visibleSessionWorkspaceFilesLoaded).toBe(true);
 
     props.currentSessionId = "session-b";
     props.hasContent = false;
@@ -269,6 +271,8 @@ describe("useSessionWorkspaceFiles", () => {
 
     expect(root.result.current.loadSessionWorkspaceFiles).toBe(stableLoad);
     expect(root.result.current.visibleSessionWorkspaceFiles).toEqual([]);
+    // 新会话还没拿到清单：loaded=false，侧栏应退回会话产物兜底。
+    expect(root.result.current.visibleSessionWorkspaceFilesLoaded).toBe(false);
     await act(async () => {
       await expect(
         root.result.current.ensureCurrentSessionWorkspaceFiles()
@@ -297,9 +301,7 @@ describe("useSessionWorkspaceFiles", () => {
       total: 2,
     });
     await act(async () => {
-      root.result.current.applyLiveWorkspaceFiles("session-a", [
-        liveFile as unknown as CHAT.TFile,
-      ]);
+      root.result.current.applyLiveWorkspaceFiles("session-a");
     });
 
     expect(

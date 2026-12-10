@@ -90,6 +90,11 @@ type ConversationProjectionStore = {
     sessionId: string,
     snapshot: ConversationSnapshot
   ) => void;
+  /**
+   * 把按轮补齐的完整轨迹按 rowId 合并进现有投影。
+   * 不改变 seq / logEpoch / 会话状态：它只是补行，不是快照。
+   */
+  mergeRows: (sessionId: string, rows: ConversationRow[]) => void;
   setConnection: (
     sessionId: string,
     connection: ConversationConnection,
@@ -534,6 +539,47 @@ export const useConversationProjectionStore =
           }),
         };
       });
+    },
+
+    mergeRows: (sessionId, incomingRows) => {
+      if (!sessionId || incomingRows.length === 0) {
+        return;
+      }
+      const current = get().sessions[sessionId];
+      if (!current) {
+        return;
+      }
+      const rowsById = { ...current.rowsById };
+      const turnRevisions = { ...current.turnRevisions };
+      let changed = false;
+      for (const raw of incomingRows) {
+        const incoming = normalizeConversationRow(raw);
+        if (!incoming) {
+          continue;
+        }
+        const existing = rowsById[incoming.rowId];
+        const row = reuseUnchangedRow(existing, incoming);
+        if (row === existing) {
+          continue;
+        }
+        rowsById[row.rowId] = row;
+        turnRevisions[turnIdOf(row)] = nextTurnRevision();
+        changed = true;
+      }
+      if (!changed) {
+        return;
+      }
+      set((state) => ({
+        sessions: {
+          ...state.sessions,
+          [sessionId]: {
+            ...current,
+            rowsById,
+            turnRevisions,
+            lastAccessAt: nextAccessAt(),
+          },
+        },
+      }));
     },
 
     setConnection: (sessionId, connection, error = null) => {

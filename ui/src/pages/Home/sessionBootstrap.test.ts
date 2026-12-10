@@ -109,14 +109,12 @@ function createPlanEvent(): MESSAGE.EventData {
     messageType: "plan",
     messageOrder: 1,
     messageId: "plan-running",
-    resultMap: {
-      title: "恢复的执行计划",
-      stages: ["分析"],
-      steps: ["读取资料"],
-      stepStatus: ["in_progress"],
-      notes: [""],
-    } as unknown as MESSAGE.Task,
-  };
+    title: "恢复的执行计划",
+    stages: ["分析"],
+    steps: ["读取资料"],
+    stepStatus: ["in_progress"],
+    notes: [""],
+  } as unknown as MESSAGE.EventData;
 }
 
 function createToolCallEvent(): MESSAGE.EventData {
@@ -195,20 +193,48 @@ describe("sessionBootstrap", () => {
     },
   ] as CHAT.ConversationSessionItem[];
 
-  it("刷新后只恢复本地记录且仍在执行的会话", () => {
+  it("刷新后恢复本地记录的运行中会话", () => {
     expect(
       resolveInitialSessionId({
         recentSessions: sessions,
         storedSessionId: "session-running",
+        restoreReason: "reload",
       })
     ).toBe("session-running");
   });
 
-  it("已完成的本地会话不自动恢复", () => {
+  it("刷新后恢复已完成的本地会话", () => {
     expect(
       resolveInitialSessionId({
         recentSessions: sessions,
         storedSessionId: "session-001",
+        restoreReason: "reload",
+      })
+    ).toBe("session-001");
+  });
+
+  it("刷新后恢复等待输入的本地会话", () => {
+    const waitingSession = {
+      ...sessions[2],
+      sessionId: "session-waiting",
+      status: "WAITING_INPUT",
+    } as CHAT.ConversationSessionItem;
+
+    expect(
+      resolveInitialSessionId({
+        recentSessions: [waitingSession, ...sessions],
+        storedSessionId: "session-waiting",
+        restoreReason: "reload",
+      })
+    ).toBe("session-waiting");
+  });
+
+  it("冷启动不恢复旧会话", () => {
+    expect(
+      resolveInitialSessionId({
+        recentSessions: sessions,
+        storedSessionId: "session-001",
+        restoreReason: "cold_start",
       })
     ).toBeNull();
   });
@@ -231,6 +257,7 @@ describe("sessionBootstrap", () => {
         recentSessions: sessions.slice(1),
         storedSessionId: "session-running",
         allowRemoteLookup: true,
+        restoreReason: "reload",
         loadSessionDetail,
       })
     ).resolves.toEqual({
@@ -249,6 +276,7 @@ describe("sessionBootstrap", () => {
         recentSessions: sessions,
         storedSessionId: "session-empty-draft",
         allowRemoteLookup: false,
+        restoreReason: "reload",
         loadSessionDetail,
       })
     ).resolves.toEqual({
@@ -258,7 +286,7 @@ describe("sessionBootstrap", () => {
     expect(loadSessionDetail).not.toHaveBeenCalled();
   });
 
-  it("列表首批外的已完成会话不自动恢复", async () => {
+  it("列表首批外的已完成会话刷新后也恢复", async () => {
     const detail = {
       ...createRunningPage(),
       status: "SUCCESS",
@@ -270,13 +298,49 @@ describe("sessionBootstrap", () => {
         recentSessions: sessions.slice(1),
         storedSessionId: "session-running",
         allowRemoteLookup: true,
+        restoreReason: "reload",
+        loadSessionDetail,
+      })
+    ).resolves.toEqual({
+      sessionId: "session-running",
+      detail,
+    });
+    expect(loadSessionDetail).toHaveBeenCalledOnce();
+  });
+
+  it("远端会话不存在时不恢复", async () => {
+    const loadSessionDetail = vi.fn(async () => null);
+
+    await expect(
+      resolveInitialSession({
+        recentSessions: sessions.slice(1),
+        storedSessionId: "session-deleted",
+        allowRemoteLookup: true,
+        restoreReason: "reload",
         loadSessionDetail,
       })
     ).resolves.toEqual({
       sessionId: null,
       detail: null,
     });
-    expect(loadSessionDetail).toHaveBeenCalledOnce();
+  });
+
+  it("冷启动即使详情接口有数据也不恢复", async () => {
+    const loadSessionDetail = vi.fn(async () => createRunningPage());
+
+    await expect(
+      resolveInitialSession({
+        recentSessions: sessions,
+        storedSessionId: "session-running",
+        allowRemoteLookup: true,
+        restoreReason: "cold_start",
+        loadSessionDetail,
+      })
+    ).resolves.toEqual({
+      sessionId: null,
+      detail: null,
+    });
+    expect(loadSessionDetail).not.toHaveBeenCalled();
   });
 
   it("RUNNING run 也补账本回放，实时内容后续叠加", async () => {

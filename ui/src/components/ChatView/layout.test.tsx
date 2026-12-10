@@ -1,7 +1,14 @@
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import ChatView from "./index";
+
+const controlState = vi.hoisted(() => ({
+  hasControl: false,
+  canStop: false,
+  loading: false,
+  stop: vi.fn(),
+}));
 
 vi.mock("motion/react", () => ({
   motion: {div: ({ children, ...props }: any) => <div {...props}>{children}</div>,},
@@ -134,13 +141,33 @@ vi.mock("./useConversationStream", () => ({
     plan: undefined,
     showAction: workspaceLayoutState.showAction,
     changeActionStatus: vi.fn(),
-    loading: false,
+    loading: controlState.loading,
     streamingThoughtMap: {},
     sendMessage: vi.fn(),
-    stopActiveRun: vi.fn(),
+    stopActiveRun: controlState.stop,
     injectActiveRun: vi.fn(),
     regenerateLastMessage: vi.fn(),
     undoLastUserTurn: vi.fn(() => null),
+  }),
+}));
+
+vi.mock("@/conversation/data/useConversationProjection", () => ({
+  useConversationProjection: () => ({
+    sessionId: "",
+    rows: [],
+    turns: [],
+    ready: false,
+    hasRows: false,
+    streaming: false,
+    connection: "idle",
+    error: null,
+    sessionState: controlState.hasControl
+      ? { control: { canStop: controlState.canStop } }
+      : null,
+    hasOlder: false,
+    loadingOlder: false,
+    reload: vi.fn(),
+    loadOlder: vi.fn(),
   }),
 }));
 
@@ -168,7 +195,51 @@ vi.mock("./useWorkspacePanels", () => ({
   }),
 }));
 
+const PRODUCT: CHAT.Product = {
+  type: "task",
+  name: "通用任务",
+  placeholder: "请输入问题",
+  img: "icon-task",
+  color: "text-brand",
+};
+
+function createConversationWithResponse(
+  response: string
+): CHAT.ConversationHistory {
+  return {
+    id: "conversation-control",
+    sessionId: "session-control",
+    title: "控制态会话",
+    productType: "task",
+    collaborationMode: "normal",
+    createdAt: Date.now(),
+    updatedAt: Date.now(),
+    chatTitle: "",
+    chatList: [
+      {
+        sessionId: "session-control",
+        requestId: "req-control",
+        query: "继续执行",
+        files: [],
+        forceStop: false,
+        multiAgent: {},
+        loading: false,
+        tasks: [],
+        response,
+      },
+    ],
+    dataChatList: [],
+  } as unknown as CHAT.ConversationHistory;
+}
+
 describe("ChatView layout", () => {
+  beforeEach(() => {
+    controlState.hasControl = false;
+    controlState.canStop = false;
+    controlState.loading = false;
+    controlState.stop.mockClear();
+  });
+
   it("deep think conversation keeps structured input mode props in chat view", () => {
     generalInputMock.mockClear();
 
@@ -542,5 +613,49 @@ describe("ChatView layout", () => {
     expect(html).toContain("正在加载会话轨迹");
     expect(html).not.toContain('<div data-general-input="true">input</div>');
     expect(generalInputMock).not.toHaveBeenCalled();
+  });
+
+  it("control.canStop=true 时即使已有助手正文也保留停止按钮", () => {
+    controlState.hasControl = true;
+    controlState.canStop = true;
+    controlState.loading = false;
+    generalInputMock.mockClear();
+
+    renderToStaticMarkup(
+      <ChatView
+        inputInfo={{ message: "", collaborationMode: "normal" }}
+        product={PRODUCT}
+        conversation={createConversationWithResponse("中间回复")}
+        onConversationChange={vi.fn()}
+      />
+    );
+
+    const lastCall =
+      generalInputMock.mock.calls[generalInputMock.mock.calls.length - 1]?.[0];
+    expect(lastCall).toMatchObject({ busy: true });
+    expect(typeof lastCall?.onStop).toBe("function");
+    expect(typeof lastCall?.onInject).toBe("function");
+  });
+
+  it("control.canStop=false 时停止按钮消失，不被 streamLoading 拉回 busy", () => {
+    controlState.hasControl = true;
+    controlState.canStop = false;
+    controlState.loading = true;
+    generalInputMock.mockClear();
+
+    renderToStaticMarkup(
+      <ChatView
+        inputInfo={{ message: "", collaborationMode: "normal" }}
+        product={PRODUCT}
+        conversation={createConversationWithResponse("最终回复")}
+        onConversationChange={vi.fn()}
+      />
+    );
+
+    const lastCall =
+      generalInputMock.mock.calls[generalInputMock.mock.calls.length - 1]?.[0];
+    expect(lastCall).toMatchObject({ busy: false });
+    expect(lastCall?.onStop).toBeUndefined();
+    expect(lastCall?.onInject).toBeUndefined();
   });
 });

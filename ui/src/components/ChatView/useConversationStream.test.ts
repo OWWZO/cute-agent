@@ -218,6 +218,15 @@ describe("useConversationStream helpers", () => {
         unpersisted: false,
       })
     ).toBe(false);
+    expect(
+      shouldOpenSessionControlStream({
+        readOnly: false,
+        sessionId: "persisted-session",
+        hasChats: true,
+        unpersisted: false,
+        canonicalOnly: true,
+      })
+    ).toBe(false);
   });
 
   it("新任务沿用上一轮最近的真实上下文快照", () => {

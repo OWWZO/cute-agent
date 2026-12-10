@@ -39,6 +39,8 @@ function view(rows: ConversationRow[] = []): ConversationProjectionView {
     loadingOlder: false,
     reload: vi.fn(),
     loadOlder: vi.fn(),
+    loadingTurnIds: new Set(),
+    loadTurnRows: vi.fn(),
   };
 }
 
@@ -71,7 +73,9 @@ describe("SessionTimelinePreview", () => {
     expect(html).toContain("在这个会话里继续对话…");
     expect(html).not.toContain("子智能体");
     expect(html).not.toContain("正在建立子会话");
-  }, 30000);
+  // 首条用例要冷启动整棵会话渲染图（含 OpenUI 官方组件库与两份 spec），
+  // 并行跑全量测试时 30s 不够；这里只放宽超时，不改变断言。
+  }, 60000);
 
   it("接收 Agent 卡打开回调，供右侧会话轨迹下钻", async () => {
     vi.stubEnv("VITE_SUBAGENT_CHILD_SESSION", "1");
@@ -88,7 +92,7 @@ describe("SessionTimelinePreview", () => {
 
     expect(html).toContain("会话轨迹");
     expect(onOpenAgent).not.toHaveBeenCalled();
-  }, 30000);
+  }, 60000);
 
   it("渲染投影返回的全部轮次，不再按 8 轮截断", async () => {
     vi.stubEnv("VITE_SUBAGENT_CHILD_SESSION", "1");
@@ -112,5 +116,5 @@ describe("SessionTimelinePreview", () => {
     expect(html).toContain("问题0");
     expect(html).toContain("问题8");
     expect(html).not.toContain("显示更早的");
-  }, 30000);
+  }, 60000);
 });

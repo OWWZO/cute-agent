@@ -38,6 +38,7 @@ export const CONVERSATION_FRAME_TYPES = [
   "hello",
   "snapshot",
   "delta",
+  "notice",
   "heartbeat",
   "error",
 ] as const;

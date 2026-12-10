@@ -11,18 +11,22 @@ import {
   mergeRunReplayIntoConversation,
 } from "@/utils/conversationHistory";
 
-function isRunningSession(session: ConversationSessionItem): boolean {
-  return String(session.status).toUpperCase() === "RUNNING";
-}
+export type SessionRestoreReason = "reload" | "cold_start";
 
 /**
- * 首页只自动恢复当前 tab 中仍在执行的会话。
- * 已完成历史仍保持原来的行为，由用户从侧栏主动打开，避免刷新后跳到旧会话。
+ * 刷新恢复的是“用户上次正在看的会话”，不是“仍在运行的会话”。
+ *
+ * 已完成 / 失败 / 停止 / 等待输入都允许恢复；只有冷启动不恢复，
+ * 否则新开应用会直接跳进上一次旧会话。
  */
 export function resolveInitialSessionId(params: {
   recentSessions: ConversationSessionItem[];
   storedSessionId?: string | null;
+  restoreReason?: SessionRestoreReason;
 }) {
+  if (params.restoreReason === "cold_start") {
+    return null;
+  }
   const storedSessionId = params.storedSessionId?.trim();
   if (!storedSessionId) {
     return null;
@@ -30,15 +34,14 @@ export function resolveInitialSessionId(params: {
   const storedSession = params.recentSessions.find(
     (session) => session.sessionId === storedSessionId
   );
-  return storedSession && isRunningSession(storedSession)
-    ? storedSession.sessionId
-    : null;
+  return storedSession?.sessionId || null;
 }
 
 export async function resolveInitialSession(params: {
   recentSessions: ConversationSessionItem[];
   storedSessionId?: string | null;
   allowRemoteLookup?: boolean;
+  restoreReason?: SessionRestoreReason;
   loadSessionDetail: (
     sessionId: string
   ) => Promise<ConversationHistoryPage | null>;
@@ -46,6 +49,12 @@ export async function resolveInitialSession(params: {
   sessionId: string | null;
   detail: ConversationHistoryPage | null;
 }> {
+  if (params.restoreReason === "cold_start") {
+    return {
+      sessionId: null,
+      detail: null,
+    };
+  }
   const storedSessionId = params.storedSessionId?.trim();
   if (!storedSessionId) {
     return {
@@ -59,13 +68,13 @@ export async function resolveInitialSession(params: {
   );
   if (storedSession) {
     return {
-      sessionId: isRunningSession(storedSession) ? storedSession.sessionId : null,
+      sessionId: storedSession.sessionId,
       detail: null,
     };
   }
 
-  // 普通 sessionStorage 指针可能只对应前端尚未发送消息的空草稿。
-  // 只有活动 run 才需要探测首批历史列表之外的服务端会话。
+  // “当前查看会话”指针只会在会话真正存在后写入；首批列表没覆盖到的
+  // 旧会话仍允许通过详情接口补查一次。
   if (!params.allowRemoteLookup) {
     return {
       sessionId: null,
@@ -74,7 +83,7 @@ export async function resolveInitialSession(params: {
   }
 
   const detail = await params.loadSessionDetail(storedSessionId);
-  if (String(detail?.status || "").toUpperCase() === "RUNNING") {
+  if (detail?.sessionId) {
     return {
       sessionId: storedSessionId,
       detail,

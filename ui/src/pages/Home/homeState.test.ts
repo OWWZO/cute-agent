@@ -135,6 +135,13 @@ describe("homeState", () => {
         session
       )
     ).toBe(false);
+    // 本地刚发生过变化（例如刚发送、还在等 run 落库）：即使时间戳看起来可复用，
+    // 也必须重新拉服务端，否则切回时会看不到刚发起的那一轮。
+    expect(
+      canReuseCompletedSessionSnapshot(localConversation, session, {
+        locallyMutated: true,
+      })
+    ).toBe(false);
   });
 
   it("输入草稿按会话保存，切换会话后仍可恢复", () => {

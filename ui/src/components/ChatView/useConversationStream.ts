@@ -27,6 +27,15 @@ import {
 import { dispatchSessionRunWake } from "@/events/sessionEvents";
 import { isContentlessRunChat } from "@/utils/conversationHistory";
 import { pendingCommandRegistry } from "@/conversation/data/pendingCommandRegistry";
+import { resyncSessionConnection } from "@/conversation/data/sessionConnection";
+import {
+  isCanonicalStreamOnly,
+  shouldOpenFollowStream,
+} from "@/conversation/data/canonicalStreamMode";
+import {
+  subscribeSessionNotice,
+  type SessionNotice,
+} from "@/conversation/data/sessionNoticeBus";
 import {
   AgentQuerySubmitError,
   buildAgentSessionStreamUrl,
@@ -84,10 +93,7 @@ import {
 export { isContentlessRunChat };
 
 function isLlmRetryEvent(eventData?: MESSAGE.EventData | null): boolean {
-  return (
-    eventData?.messageType === "llm_retry" ||
-    eventData?.resultMap?.messageType === "llm_retry"
-  );
+  return eventData?.messageType === "llm_retry";
 }
 
 const SESSION_CONTROL_PACKAGES = new Set([
@@ -172,6 +178,8 @@ type UseConversationStreamOptions = {
    * 这个信号用来收口 `loading`，避免终答之后又冒出一个“工作中”的幽灵轮。
    */
   canonicalRunSettled?: boolean;
+  /** canonical 轮次终态；follow 退役后用它回写旧 chatList，避免下一轮被误判成注入。 */
+  canonicalRunStatus?: CHAT.RunStatus;
 };
 
 type UseConversationStreamResult = {
@@ -452,13 +460,37 @@ export function shouldOpenSessionControlStream(params: {
   sessionId?: string;
   hasChats: boolean;
   unpersisted: boolean;
+  /**
+   * canonical 行流已经承载控制通知时，不再并行维护一条常驻控制流。
+   * 浏览器同源只有 6 条连接，两套都开会把普通请求挤到超时。
+   */
+  canonicalOnly?: boolean;
 }): boolean {
+  if (params.canonicalOnly) {
+    return false;
+  }
   return (
     !params.readOnly &&
     Boolean(params.sessionId) &&
     params.hasChats &&
     !params.unpersisted
   );
+}
+
+/** 把 canonical 通知还原成旧 handler 认识的信封形状。 */
+function noticeEnvelope(notice: SessionNotice): AgentAnswerEnvelope {
+  return {
+    status: "success",
+    packageType:
+      notice.kind === "background.wake"
+        ? "run_wake"
+        : notice.kind === "background.wake_failed"
+          ? "run_wake_failed"
+          : "background_task_settled",
+    finished: false,
+    errorMsg: "",
+    resultMap: notice.payload,
+  };
 }
 
 export function useConversationStream(
@@ -474,6 +506,7 @@ export function useConversationStream(
     onWorkspaceFilesChanged,
     onWorkspaceFilesSync,
     canonicalRunSettled = false,
+    canonicalRunStatus,
   } = options;
 
   const [activeRunState, setActiveRunState] = useState<ActiveRunState>();
@@ -611,7 +644,7 @@ export function useConversationStream(
         return false;
       }
       const workspaceEvent = readWorkspaceFileEvent(
-        normalizeEventData(data.resultMap?.eventData)
+        normalizeEventData(data.resultMap?.eventData ?? data.resultMap)
       );
       if (workspaceEvent) {
         onWorkspaceFilesChanged?.(
@@ -721,6 +754,11 @@ export function useConversationStream(
     conversationId: string,
     sessionId: string
   ) => {
+    if (isCanonicalStreamOnly()) {
+      // canonical 通知已经覆盖工作区失效、后台唤醒与结算；
+      // 再开一条 per-session 常驻流只会多占浏览器连接槽位。
+      return;
+    }
     if (backgroundControlStreamsRef.current.has(conversationId)) {
       return;
     }
@@ -744,6 +782,7 @@ export function useConversationStream(
           // 控制流每次建连（含断线重连）都与权威清单对齐一次，补偿无 eventSeq 的漏帧。
           onWorkspaceFilesSync?.(sessionId);
         },
+        streamMeta: { kind: "control", sessionId },
         parser: parseAgentAnswer,
         handleMessage: (data) => {
           sawAnyFrame = true;
@@ -891,6 +930,74 @@ export function useConversationStream(
     }
   }, [canonicalRunSettled]);
 
+  /**
+   * follow 退役后，旧 chatList 的终态必须由 canonical 收口。
+   *
+   * <p>不收敛会留下 `loading=true` / `RUNNING` 的旧壳，下一次发送会被
+   * `isParentLoopLive` 误判成“父循环还活着”，把新消息当成指导注入。</p>
+   */
+  useEffect(() => {
+    if (!isCanonicalStreamOnly() || !canonicalRunSettled) {
+      return;
+    }
+    const snapshot =
+      conversationSnapshotsRef.current.get(conversation.id) ||
+      conversationRef.current;
+    const chatList = snapshot.chatList || [];
+    const last = chatList[chatList.length - 1];
+    if (!last?.requestId) {
+      return;
+    }
+    const requestId = last.requestId;
+    const settledStatus: CHAT.RunStatus =
+      canonicalRunStatus && canonicalRunStatus !== "RUNNING"
+        ? canonicalRunStatus
+        : "SUCCESS";
+    const needsConverge =
+      last.loading ||
+      String(last.metrics?.status || "").toUpperCase() === "RUNNING";
+    if (!needsConverge && activeRequestIdRef.current !== requestId) {
+      // 历史已完成轮次不需要每次打开会话都回写一遍。
+      return;
+    }
+    if (needsConverge) {
+      commitConversation(conversation.id, {
+        ...snapshot,
+        chatList: chatList.map((item) =>
+          item.requestId === requestId
+            ? {
+                ...item,
+                loading: false,
+                tip: "",
+                metrics: { ...(item.metrics || {}), status: settledStatus },
+              }
+            : item
+        ),
+      });
+    }
+    clearActiveRun(requestId);
+    const live = liveStreamsRef.current.get(conversation.id);
+    if (live?.requestId === requestId) {
+      markObservationReleased(live.controller);
+      live.controller.abort();
+      unbindLiveStream(conversation.id, live.controller);
+    }
+    if (conversationRef.current.id === conversation.id) {
+      activeRequestIdRef.current = null;
+      streamAbortControllerRef.current = null;
+      setLoading(false);
+    }
+    notifyTurnSettled(requestId);
+  }, [
+    canonicalRunSettled,
+    canonicalRunStatus,
+    commitConversation,
+    conversation.id,
+    markObservationReleased,
+    notifyTurnSettled,
+    unbindLiveStream,
+  ]);
+
   useEffect(() => {
     // 切会话只清理结算去重记录；同一会话内重复 finished 仍只刷新一次。
     if (conversationIdRef.current !== conversation.id) {
@@ -960,6 +1067,7 @@ export function useConversationStream(
         sessionId: conversation.sessionId,
         hasChats: hasConversationChat,
         unpersisted: unpersistedSessionIdsRef.current.has(conversation.sessionId),
+        canonicalOnly: isCanonicalStreamOnly(),
       })
     ) {
       return;
@@ -1059,6 +1167,18 @@ export function useConversationStream(
     const productType = cached?.productType ?? baseConversation.productType;
     const isClusterMode =
       cached?.isClusterMode ?? baseConversation.collaborationMode === "cluster";
+
+    if (isCanonicalStreamOnly()) {
+      // canonical 行流是唯一实时来源：这里只恢复本地控制态，不再开 follow GET。
+      if (conversationRef.current.id === conversationId) {
+        activeRequestIdRef.current = requestId;
+        if (seedChat.loading) {
+          setLoading(true);
+        }
+        onPrepareStreamingWorkspace?.();
+      }
+      return;
+    }
 
     const observedSeed = withoutStaleDisconnectTip({
       ...seedChat,
@@ -1499,7 +1619,7 @@ export function useConversationStream(
         return;
       }
 
-      const eventData = normalizeEventData(resultMap?.eventData);
+      const eventData = normalizeEventData(resultMap?.eventData ?? resultMap);
       if (!eventData) {
         if (finished) {
           clearActiveRun(requestId);
@@ -1529,7 +1649,7 @@ export function useConversationStream(
       }
       currentChat = applyStreamEventData(eventData, currentChat);
       const isRootResult =
-        eventData.resultMap?.messageType === "result";
+        eventData.messageType === "result";
       if (
         planRootResultLoading({
           isRootResult,
@@ -1583,6 +1703,7 @@ export function useConversationStream(
         lastEventId: initialEventSeq > 0 ? String(initialEventSeq) : undefined,
         signal: abortController.signal,
         retryOnError: false,
+        streamMeta: { kind: "follow", sessionId },
         handleEventId: (eventId) => updateActiveRunEvent(sessionId, eventId),
         parser: parseAgentAnswer,
         handleMessage,
@@ -1802,6 +1923,50 @@ export function useConversationStream(
       return true;
     }
   );
+
+  /**
+   * canonical 通知的宿主消费点：旧常驻控制流退役后，后台唤醒、结算和
+   * 工作区失效都由同一条 rows 流送进来，不能再靠第二条 SSE。
+   */
+  useEffect(() => {
+    if (!isCanonicalStreamOnly()) {
+      return;
+    }
+    const sessionId = conversation.sessionId;
+    if (!sessionId) {
+      return;
+    }
+    return subscribeSessionNotice(sessionId, (notice) => {
+      if (notice.kind === "workspace.changed") {
+        const rootSessionId = String(
+          notice.payload.rootSessionId || sessionId
+        );
+        onWorkspaceFilesChanged?.(rootSessionId, []);
+        return;
+      }
+      if (notice.kind === "background.wake") {
+        handleBackgroundRunWake(conversation.id, noticeEnvelope(notice));
+        return;
+      }
+      if (notice.kind === "background.wake_failed") {
+        handleBackgroundRunWakeFailed(conversation.id, noticeEnvelope(notice));
+        return;
+      }
+      if (notice.kind === "background.settled") {
+        const parentRequestId = String(notice.payload.parentRequestId || "");
+        if (parentRequestId) {
+          notifyTurnSettled(parentRequestId);
+        }
+      }
+    });
+  }, [
+    conversation.id,
+    conversation.sessionId,
+    handleBackgroundRunWake,
+    handleBackgroundRunWakeFailed,
+    notifyTurnSettled,
+    onWorkspaceFilesChanged,
+  ]);
 
   applySessionObservationRef.current = (conversationId, chats) => {
     const plan = planSessionObservation({
@@ -2231,11 +2396,11 @@ export function useConversationStream(
         return;
       }
 
-      const eventData = normalizeEventData(resultMap?.eventData);
+      const eventData = normalizeEventData(resultMap?.eventData ?? resultMap);
       if (eventData) {
         currentChat = applyStreamEventData(eventData, currentChat);
         const isRootResult =
-          eventData.resultMap?.messageType === "result";
+          eventData.messageType === "result";
         const rootResultLoadingPlan = planRootResultLoading({
           isRootResult,
           finished: Boolean(finished),
@@ -2335,6 +2500,10 @@ export function useConversationStream(
       if (abortController.signal.aborted) {
         return;
       }
+      if (!shouldOpenFollowStream()) {
+        // canonical 行流接管 resume run 的展示；follow 不再建连。
+        return;
+      }
       lastEventSeqRef.current.set(resumeRequestId, readSessionCursor(sessionId));
       querySSE(
         {
@@ -2343,6 +2512,7 @@ export function useConversationStream(
           lastEventId: undefined,
           signal: abortController.signal,
           retryOnError: false,
+          streamMeta: { kind: "follow", sessionId },
           handleEventId: (eventId) => updateActiveRunEvent(sessionId, eventId),
           parser: parseAgentAnswer,
           handleMessage,
@@ -2839,7 +3009,7 @@ export function useConversationStream(
         return;
       }
 
-      const eventData = normalizeEventData(resultMap?.eventData);
+      const eventData = normalizeEventData(resultMap?.eventData ?? resultMap);
       if (!eventData) {
         // stream_settle / 空 eventData 仍可能带 finished=true，必须收口 loading。
         if (finished) {
@@ -2873,7 +3043,7 @@ export function useConversationStream(
 
       currentChat = applyStreamEventData(eventData, currentChat);
       const isRootResult =
-        eventData.resultMap?.messageType === "result";
+        eventData.messageType === "result";
       const rootResultLoadingPlan = planRootResultLoading({
         isRootResult,
         finished: Boolean(finished),
@@ -3106,6 +3276,9 @@ export function useConversationStream(
         // POST 返回即代表服务端已 upsert session 行，可以安全建常驻控制流。
         unpersistedSessionIdsRef.current.delete(baseConversation.sessionId);
         setSessionReadyVersion((version) => version + 1);
+        // 新会话首条消息前 rows 流鉴权必然失败；POST 成功后立刻重连，
+        // 否则只能等退避重试，首个 token 会明显变慢。
+        resyncSessionConnection(baseConversation.sessionId);
         if (isAgentGuidanceMode(submitted.mode)) {
           pendingCommandRegistry.resolveRejected(
             baseConversation.sessionId,
@@ -3254,28 +3427,31 @@ export function useConversationStream(
       pendingConversation = draftController.replaceLastItem({ ...currentChat });
       scheduleNonChatFlush(true);
       streamOpened = true;
-      querySSE(
-        {
-          method: "GET",
-          body: null,
-          lastEventId: undefined,
-          signal: abortController.signal,
-          retryOnError: false,
-          handleOpen: () => {
-            streamOpened = true;
+      if (shouldOpenFollowStream()) {
+        querySSE(
+          {
+            method: "GET",
+            body: null,
+            lastEventId: undefined,
+            signal: abortController.signal,
+            retryOnError: false,
+            handleOpen: () => {
+              streamOpened = true;
+            },
+            handleEventId: (eventId) =>
+              updateActiveRunEvent(baseConversation.sessionId, eventId),
+            parser: parseAgentAnswer,
+            handleMessage,
+            handleError,
+            handleClose,
+            streamMeta: { kind: "follow", sessionId: baseConversation.sessionId },
           },
-          handleEventId: (eventId) =>
-            updateActiveRunEvent(baseConversation.sessionId, eventId),
-          parser: parseAgentAnswer,
-          handleMessage,
-          handleError,
-          handleClose,
-        },
-        buildAgentSessionStreamUrl({
-          sessionId: baseConversation.sessionId,
-          lastEventSeq: readSessionCursor(baseConversation.sessionId),
-        })
-      );
+          buildAgentSessionStreamUrl({
+            sessionId: baseConversation.sessionId,
+            lastEventSeq: readSessionCursor(baseConversation.sessionId),
+          })
+        );
+      }
     })();
   });
 

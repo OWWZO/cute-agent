@@ -236,6 +236,7 @@ export default function ComposerFooter({
                   onStop();
                 }}
                 aria-label="停止"
+                data-testid="composer-stop"
               >
                 <span className="block size-2.5 rounded-xs bg-current" />
               </button>

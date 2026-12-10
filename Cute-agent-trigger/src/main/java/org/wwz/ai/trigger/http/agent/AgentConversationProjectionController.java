@@ -68,6 +68,7 @@ public class AgentConversationProjectionController {
     public Response<ConversationSnapshot> rows(
             @PathVariable("sessionId") String sessionId,
             @RequestParam(name = "tailRuns", required = false) Integer tailRuns,
+            @RequestParam(name = "detail", required = false) String detail,
             @RequestParam(name = "protocolVersion", required = false) String protocolVersion) {
         try {
             if (!ConversationProtocol.isCompatible(protocolVersion)) {
@@ -76,9 +77,43 @@ public class AgentConversationProjectionController {
             }
             String userId = UserRequestContext.requireUserId();
             conversationSessionAuthorizationService.ensureExistingSessionAccessible(userId, sessionId);
-            ConversationSnapshot snapshot = sessionProjectionService.querySnapshot(sessionId, tailRuns);
+            ConversationSnapshot snapshot =
+                    sessionProjectionService.querySnapshot(sessionId, tailRuns, detail);
             if (snapshot == null) {
                 throw new IllegalArgumentException("当前会话不存在");
+            }
+            return Response.<ConversationSnapshot>builder()
+                    .code(ResponseCode.SUCCESS.getCode())
+                    .info(ResponseCode.SUCCESS.getInfo())
+                    .data(snapshot)
+                    .build();
+        } catch (Exception e) {
+            return Response.<ConversationSnapshot>builder()
+                    .code(ResponseCode.UN_ERROR.getCode())
+                    .info(e.getMessage())
+                    .build();
+        }
+    }
+
+    /**
+     * 按轮读取完整执行轨迹：首屏 summary 之后，用户展开某一轮时补齐。
+     */
+    @GetMapping("/sessions/{sessionId}/turns/{turnId}/rows")
+    public Response<ConversationSnapshot> turnRows(
+            @PathVariable("sessionId") String sessionId,
+            @PathVariable("turnId") String turnId,
+            @RequestParam(name = "protocolVersion", required = false) String protocolVersion) {
+        try {
+            if (!ConversationProtocol.isCompatible(protocolVersion)) {
+                publishProtocolMismatch("turnRows");
+                throw new IllegalArgumentException("页面协议版本不兼容，请刷新或升级客户端");
+            }
+            conversationSessionAuthorizationService.ensureExistingSessionAccessible(
+                    UserRequestContext.requireUserId(), sessionId);
+            ConversationSnapshot snapshot =
+                    sessionProjectionService.queryTurnRows(sessionId, turnId);
+            if (snapshot == null) {
+                throw new IllegalArgumentException("该轮执行轨迹不存在");
             }
             return Response.<ConversationSnapshot>builder()
                     .code(ResponseCode.SUCCESS.getCode())
@@ -103,12 +138,14 @@ public class AgentConversationProjectionController {
     public Response<ConversationSnapshot> older(
             @PathVariable("sessionId") String sessionId,
             @RequestParam(name = "beforeCursor") String beforeCursor,
-            @RequestParam(name = "tailRuns", required = false) Integer tailRuns) {
+            @RequestParam(name = "tailRuns", required = false) Integer tailRuns,
+            @RequestParam(name = "detail", required = false) String detail) {
         try {
             String userId = UserRequestContext.requireUserId();
             conversationSessionAuthorizationService.ensureExistingSessionAccessible(userId, sessionId);
             ConversationSnapshot snapshot =
-                    sessionProjectionService.queryOlderSnapshot(sessionId, beforeCursor, tailRuns);
+                    sessionProjectionService.queryOlderSnapshot(
+                            sessionId, beforeCursor, tailRuns, detail);
             if (snapshot == null) {
                 throw new IllegalArgumentException("当前会话不存在");
             }
@@ -135,6 +172,7 @@ public class AgentConversationProjectionController {
             produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public SseEmitter stream(@PathVariable("sessionId") String sessionId,
                              @RequestParam(name = "tailRuns", required = false) Integer tailRuns,
+                             @RequestParam(name = "detail", required = false) String detail,
                              @RequestParam(name = "protocolVersion", required = false) String protocolVersion) {
         if (!ConversationProtocol.isCompatible(protocolVersion)) {
             publishProtocolMismatch("stream");
@@ -171,7 +209,8 @@ public class AgentConversationProjectionController {
         AutoCloseable handle = sessionProjectionService.openStream(
                 sessionId,
                 tailRuns,
-                frame -> sendFrame(emitter, frame)
+                frame -> sendFrame(emitter, frame),
+                detail
         );
 
         ScheduledFuture<?> heartbeat = heartbeatScheduler.scheduleAtFixedRate(

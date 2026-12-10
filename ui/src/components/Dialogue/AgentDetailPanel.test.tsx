@@ -46,6 +46,8 @@ function projection(
     loadingOlder: false,
     reload: vi.fn(),
     loadOlder: vi.fn(),
+    loadingTurnIds: new Set(),
+    loadTurnRows: vi.fn(),
     ...overrides,
   };
 }

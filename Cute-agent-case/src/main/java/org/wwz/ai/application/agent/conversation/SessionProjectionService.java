@@ -33,6 +33,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -87,9 +88,22 @@ public class SessionProjectionService {
     private final ConcurrentHashMap<String, LiveSession> liveSessions = new ConcurrentHashMap<>();
 
     public ConversationSnapshot querySnapshot(String sessionId, Integer tailRuns) {
+        return querySnapshot(sessionId, tailRuns, null);
+    }
+
+    /**
+     * 读取展示行快照。
+     *
+     * @param detail {@code summary} 只返回轮头、用户输入、最终答复和产物；
+     *               运行中的轮次仍返回全量，避免流式正文缺失。空值等同 full。
+     */
+    public ConversationSnapshot querySnapshot(String sessionId,
+                                              Integer tailRuns,
+                                              String detail) {
         if (StringUtils.isBlank(sessionId)) {
             return null;
         }
+        boolean summary = StringUtils.equalsIgnoreCase("summary", StringUtils.trim(detail));
         LiveSession live = liveSessions.get(sessionId);
         if (live != null) {
             ProjectionResumeDecider.Decision decision = ProjectionResumeDecider.decide(
@@ -99,9 +113,135 @@ public class SessionProjectionService {
                 // 它会一直是一份空投影；刷新时不能再把这份空投影当成会话真相。
                 live.resyncFromLedger(tailRuns, decision.reason());
             }
-            return live.projection.snapshot();
+            return withDetail(live.projection.snapshot(), summary);
         }
-        return coldProjection(sessionId, tailRuns).snapshot();
+        return withDetail(coldProjection(sessionId, tailRuns).snapshot(), summary);
+    }
+
+    /**
+     * 按轮读取完整轨迹：首屏 summary 之后，前端展开某一轮时补齐该轮的所有行。
+     *
+     * <p>仍然复用同一份投影和同一套 rowId，客户端按 rowId 合并即可，
+     * 不需要第二套“轨迹”协议。</p>
+     */
+    public ConversationSnapshot queryTurnRows(String sessionId, String turnId) {
+        if (StringUtils.isBlank(sessionId) || StringUtils.isBlank(turnId)) {
+            return null;
+        }
+        LiveSession live = liveSessions.get(sessionId);
+        ConversationSnapshot snapshot = live != null
+                ? live.projection.snapshot()
+                : coldProjection(sessionId, null).snapshot();
+        List<ConversationRow> rows = snapshot.getRows().stream()
+                .filter(row -> StringUtils.equals(turnId, row.getTurnId()))
+                .toList();
+        if (!rows.isEmpty()) {
+            snapshot.setRows(rows);
+            snapshot.setHasOlder(false);
+            snapshot.setOldestCursor(null);
+            return snapshot;
+        }
+
+        // 更早分页加载进来的轮次不在最近窗口里：按 run 顺序定位该轮，
+        // 只重建这一轮，避免把整个会话重新回放一遍。
+        List<DialogueRunView> turnRuns = findTurnRuns(sessionId, turnId);
+        if (turnRuns.isEmpty()) {
+            return null;
+        }
+        DialogueRunView latest = turnRuns.get(turnRuns.size() - 1);
+        ConversationSnapshot rebuilt = build(sessionId, turnRuns, false, latest).snapshot();
+        rebuilt.setRows(rebuilt.getRows().stream()
+                .filter(row -> StringUtils.equals(turnId, row.getTurnId()))
+                .toList());
+        rebuilt.setHasOlder(false);
+        rebuilt.setOldestCursor(null);
+        return rebuilt;
+    }
+
+    /**
+     * 按创建顺序扫描会话 run，定位某一轮的全部 run（含 resume 续跑段）。
+     * 有界扫描，避免异常数据导致无限翻页。
+     */
+    private List<DialogueRunView> findTurnRuns(String sessionId, String turnId) {
+        final int pageSize = 200;
+        final int maxRuns = 5_000;
+        List<DialogueRunView> matched = new ArrayList<>();
+        String currentTurnId = null;
+        for (int offset = 0; offset < maxRuns; offset += pageSize) {
+            List<DialogueRunView> page =
+                    executionLedgerQueryService.querySessionRuns(sessionId, offset, pageSize);
+            if (page == null || page.isEmpty()) {
+                break;
+            }
+            for (DialogueRunView run : page) {
+                currentTurnId = resolveTurnId(run, currentTurnId);
+                if (StringUtils.equals(turnId, currentTurnId)) {
+                    matched.add(run);
+                } else if (!matched.isEmpty()) {
+                    return matched;
+                }
+            }
+            if (page.size() < pageSize) {
+                break;
+            }
+        }
+        return matched;
+    }
+
+    private ConversationSnapshot withDetail(ConversationSnapshot snapshot, boolean summary) {
+        if (!summary || snapshot == null) {
+            return snapshot;
+        }
+        snapshot.setRows(summaryRows(snapshot.getRows()));
+        return snapshot;
+    }
+
+    /**
+     * summary 只保留“用户问什么 + 最终答什么”，执行轨迹等展开时再按轮取。
+     * 运行中/等待确认的轮次整轮保留，避免把正在流式的正文藏掉。
+     */
+    private List<ConversationRow> summaryRows(List<ConversationRow> rows) {
+        if (rows == null || rows.isEmpty()) {
+            return List.of();
+        }
+        Map<String, List<ConversationRow>> byTurn = new LinkedHashMap<>();
+        for (ConversationRow row : rows) {
+            byTurn.computeIfAbsent(StringUtils.defaultString(row.getTurnId()),
+                    key -> new ArrayList<>()).add(row);
+        }
+        List<ConversationRow> result = new ArrayList<>(rows.size());
+        for (List<ConversationRow> turnRows : byTurn.values()) {
+            ConversationRow header = turnRows.stream()
+                    .filter(row -> row.getKind() == ConversationRowKind.TURN_HEADER)
+                    .findFirst()
+                    .orElse(null);
+            boolean liveTurn = header != null
+                    && (header.getStatus() == ConversationRowStatus.RUNNING
+                    || header.getStatus() == ConversationRowStatus.WAITING_INPUT);
+            if (liveTurn) {
+                result.addAll(turnRows);
+                continue;
+            }
+            ConversationRow finalAnswer = null;
+            for (ConversationRow row : turnRows) {
+                if (row.getKind() == ConversationRowKind.ASSISTANT_TEXT) {
+                    finalAnswer = row;
+                }
+            }
+            for (ConversationRow row : turnRows) {
+                ConversationRowKind kind = row.getKind();
+                if (kind == ConversationRowKind.TURN_HEADER
+                        || kind == ConversationRowKind.USER_INPUT
+                        || kind == ConversationRowKind.ARTIFACT
+                        // 子 Agent 派发卡是名册/会话树的身份来源，summary 不能把它藏掉。
+                        || kind == ConversationRowKind.SUBAGENT
+                        || kind == ConversationRowKind.SYSTEM_NOTICE
+                        || row == finalAnswer) {
+                    result.add(row);
+                }
+            }
+        }
+        return result;
     }
 
     /**
@@ -114,6 +254,13 @@ public class SessionProjectionService {
     public ConversationSnapshot queryOlderSnapshot(String sessionId,
                                                    String beforeCursor,
                                                    Integer tailRuns) {
+        return queryOlderSnapshot(sessionId, beforeCursor, tailRuns, null);
+    }
+
+    public ConversationSnapshot queryOlderSnapshot(String sessionId,
+                                                   String beforeCursor,
+                                                   Integer tailRuns,
+                                                   String detail) {
         if (StringUtils.isBlank(sessionId)) {
             return null;
         }
@@ -137,12 +284,16 @@ public class SessionProjectionService {
         }
         page = expandToTurnStart(sessionId, page);
         DialogueRunView latest = page.get(page.size() - 1);
-        return build(
+        ConversationSnapshot snapshot = build(
                 sessionId,
                 page,
                 hasOlderBefore(sessionId, page.get(0)),
                 latest
         ).snapshot();
+        return withDetail(
+                snapshot,
+                StringUtils.equalsIgnoreCase("summary", StringUtils.trim(detail))
+        );
     }
 
     /**
@@ -217,13 +368,21 @@ public class SessionProjectionService {
     public AutoCloseable openStream(String sessionId,
                                     Integer tailRuns,
                                     Consumer<ConversationFrame> sink) {
+        return openStream(sessionId, tailRuns, sink, null);
+    }
+
+    public AutoCloseable openStream(String sessionId,
+                                    Integer tailRuns,
+                                    Consumer<ConversationFrame> sink,
+                                    String detail) {
         LiveSession session = liveFor(sessionId, tailRuns);
         publish(ConversationProjectionTelemetryEvent.Metric.ROWS_STREAM_OPENED, "open");
-        Sink target = new Sink(sink);
+        boolean summary = StringUtils.equalsIgnoreCase("summary", StringUtils.trim(detail));
+        Sink target = new Sink(sink, summary);
         session.sinks.add(target);
 
         target.accept(helloFrame(session));
-        target.accept(snapshotFrame(session));
+        target.accept(snapshotFrame(session, summary));
         target.flush();
         log.debug("会话行观察流已打开: sessionId={} logEpoch={} rows={} sinks={}",
                 sessionId, session.projection.logEpoch(), session.projection.rows().size(),
@@ -325,16 +484,26 @@ public class SessionProjectionService {
                 .build();
     }
 
-    private ConversationFrame snapshotFrame(LiveSession session) {
+    private ConversationFrame snapshotFrame(LiveSession session, boolean summary) {
+        return snapshotFrame(session.sessionId, session.projection, summary);
+    }
+
+    private ConversationFrame snapshotFrame(String sessionId,
+                                            SessionProjection projection,
+                                            boolean summary) {
+        ConversationSnapshot snapshot = projection.snapshot();
+        if (summary) {
+            snapshot.setRows(summaryRows(snapshot.getRows()));
+        }
         return ConversationFrame.builder()
                 .protocolVersion(ConversationRow.PROTOCOL_VERSION)
                 .frameType(ConversationFrame.FRAME_SNAPSHOT)
                 .topic(ConversationFrame.TOPIC_CONVERSATION)
-                .sessionId(session.sessionId)
-                .logEpoch(session.projection.logEpoch())
-                .seq(session.projection.seq())
+                .sessionId(sessionId)
+                .logEpoch(projection.logEpoch())
+                .seq(projection.seq())
                 .sentAt(java.time.Instant.now().toString())
-                .payload(session.projection.snapshot())
+                .payload(snapshot)
                 .build();
     }
 
@@ -525,13 +694,52 @@ public class SessionProjectionService {
         }
         List<TimelineItemView> items = replay == null ? List.of() : replay.getTimelineItems();
         try {
-            return ConversationRowMapper.mapRun(turnId, run, items);
+            List<ConversationRow> rows =
+                    new ArrayList<>(ConversationRowMapper.mapRun(turnId, run, items));
+            if (shouldMarkReplayUnavailable(run, items)) {
+                rows.add(replayUnavailableRow(run, turnId, rows));
+            }
+            return rows;
         } catch (RuntimeException e) {
             // 单 run 的展示映射失败只丢这个 run，不能让整个会话快照/SSE 500。
             log.warn("会话投影映射 run 失败，跳过该 run: sessionId={} requestId={}",
                     run.getSessionId(), run.getRequestId(), e);
             return List.of();
         }
+    }
+
+    /**
+     * 终态 run 只有用户输入、没有任何可回放时间线项时，明确告诉用户轨迹不可用，
+     * 而不是留下一个看起来“什么都没发生”的空轮次。
+     */
+    private boolean shouldMarkReplayUnavailable(DialogueRunView run,
+                                                List<TimelineItemView> items) {
+        if (run == null || (items != null && !items.isEmpty())) {
+            return false;
+        }
+        Integer status = run.getStatus();
+        if (status == null || Objects.equals(status, ExecutionLedgerConstants.STATUS_RUNNING)) {
+            return false;
+        }
+        return StringUtils.isNotBlank(run.getQueryText()) || isContinuation(run);
+    }
+
+    private ConversationRow replayUnavailableRow(DialogueRunView run,
+                                                 String turnId,
+                                                 List<ConversationRow> existing) {
+        long orderKey = existing.stream()
+                .mapToLong(ConversationRow::getOrderKey)
+                .max()
+                .orElse(0L) + 1;
+        String timestamp = run.getFinishedAt() != null
+                ? run.getFinishedAt().toString()
+                : String.valueOf(run.getStartedAt());
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("message", "这一轮的执行轨迹无法重建：账本里缺少可回放的执行记录。");
+        payload.put("code", "run.replay.unavailable");
+        return row("notice:" + run.getRequestId() + ":replay-unavailable",
+                run, turnId, ConversationRowKind.SYSTEM_NOTICE, orderKey, payload,
+                timestamp, ConversationRowStatus.COMPLETED);
     }
 
     private ConversationRunReplay queryRunReplaySafely(DialogueRunView run) {
@@ -585,6 +793,15 @@ public class SessionProjectionService {
                 .map(DialogueRunView::getRequestId)
                 .filter(StringUtils::isNotBlank)
                 .toList());
+        long toolCount = turnRows == null ? 0 : turnRows.stream()
+                .filter(row -> row.getKind() == ConversationRowKind.TOOL_CALL)
+                .count();
+        long reasoningCount = turnRows == null ? 0 : turnRows.stream()
+                .filter(row -> row.getKind() == ConversationRowKind.REASONING)
+                .count();
+        headerPayload.put("toolCount", toolCount);
+        headerPayload.put("stepCount", turnRows == null ? 0 : turnRows.size());
+        headerPayload.put("hasTrajectory", toolCount > 0 || reasoningCount > 0);
         headerPayload.put("workSegments", workSegments(turnRuns));
         LocalDateTime endedAt = latestRun.getFinishedAt();
         if (endedAt != null) {
@@ -791,6 +1008,7 @@ public class SessionProjectionService {
         Map<String, Object> liveInfo = new LinkedHashMap<>();
         liveInfo.put("active", live != null);
         liveInfo.put("sinks", live == null ? 0 : live.sinks.size());
+        liveInfo.put("liveSessions", liveSessions.size());
         liveInfo.put("startedAt", live == null ? null : live.startedAt);
         liveInfo.put("lastFrameAt", live == null ? null : live.lastFrameAt);
         liveInfo.put("completed", live == null || live.completed);
@@ -818,6 +1036,14 @@ public class SessionProjectionService {
         inconsistencies.put("rowsWithoutIdentity", rowsWithoutIdentity);
         result.put("inconsistencies", inconsistencies);
         return result;
+    }
+
+    /**
+     * 当前进程里仍持有观察连接的会话数。用于连接预算诊断，
+     * 不参与投影语义。
+     */
+    public int liveSessionCount() {
+        return liveSessions.size();
     }
 
     /**
@@ -1027,10 +1253,12 @@ public class SessionProjectionService {
 
         private final Consumer<ConversationFrame> target;
         private final List<ConversationFrame> pending = new ArrayList<>();
+        private final boolean summary;
         private boolean live;
 
-        private Sink(Consumer<ConversationFrame> target) {
+        private Sink(Consumer<ConversationFrame> target, boolean summary) {
             this.target = target;
+            this.summary = summary;
         }
 
         @Override
@@ -1059,7 +1287,7 @@ public class SessionProjectionService {
         private final String sessionId;
         private volatile SessionProjection projection;
         private volatile ConversationLiveProjector projector;
-        private final CopyOnWriteArrayList<Consumer<ConversationFrame>> sinks =
+        private final CopyOnWriteArrayList<Sink> sinks =
                 new CopyOnWriteArrayList<>();
         private final Object startupLock = new Object();
         private final List<AgentSessionStreamFrame> startupBuffer = new ArrayList<>();
@@ -1106,7 +1334,7 @@ public class SessionProjectionService {
             if (rebuilt == null || rebuilt.rows().isEmpty()) {
                 return;
             }
-            List<Consumer<ConversationFrame>> targets;
+            List<Sink> targets;
             synchronized (this) {
                 if (!projection.rows().isEmpty()
                         && projection.rows().size() >= rebuilt.rows().size()
@@ -1125,19 +1353,9 @@ public class SessionProjectionService {
             if (targets.isEmpty()) {
                 return;
             }
-            ConversationFrame snapshot = ConversationFrame.builder()
-                    .protocolVersion(ConversationRow.PROTOCOL_VERSION)
-                    .frameType(ConversationFrame.FRAME_SNAPSHOT)
-                    .topic(ConversationFrame.TOPIC_CONVERSATION)
-                    .sessionId(sessionId)
-                    .logEpoch(rebuilt.logEpoch())
-                    .seq(rebuilt.seq())
-                    .sentAt(java.time.Instant.now().toString())
-                    .payload(rebuilt.snapshot())
-                    .build();
-            for (Consumer<ConversationFrame> target : targets) {
+            for (Sink target : targets) {
                 try {
-                    target.accept(snapshot);
+                    target.accept(snapshotFrame(sessionId, rebuilt, target.summary));
                 } catch (RuntimeException e) {
                     log.debug("会话投影补发快照失败: sessionId={}", sessionId, e);
                 }
@@ -1188,6 +1406,11 @@ public class SessionProjectionService {
         }
 
         private synchronized void apply(AgentSessionStreamFrame frame) {
+            Map<String, Object> notice = noticePayload(frame);
+            if (notice != null) {
+                // 通知先于增量：工作区失效信号不能因为后续投影异常而丢失。
+                broadcastNotice(notice);
+            }
             List<ConversationDelta> deltas;
             try {
                 deltas = new ArrayList<>(projector.onFrame(frame));
@@ -1197,6 +1420,86 @@ public class SessionProjectionService {
             }
             deltas.addAll(projection.syncState(deltas));
             broadcast(deltas);
+        }
+
+        /**
+         * 把控制帧翻译成轻量通知。未知类型返回 {@code null}，由调用方忽略。
+         */
+        private Map<String, Object> noticePayload(AgentSessionStreamFrame frame) {
+            if (frame == null) {
+                return null;
+            }
+            String packageType = StringUtils.defaultString(frame.getPackageType());
+            Map<String, Object> source = frame.getResultMap() == null
+                    ? Map.of()
+                    : frame.getResultMap();
+            Map<String, Object> payload = new LinkedHashMap<>();
+            switch (packageType) {
+                case "workspace_file" -> {
+                    payload.put("kind", "workspace.changed");
+                    copyText(payload, "rootSessionId", source.get("eventData"));
+                    copyText(payload, "sessionId", source.get("eventData"));
+                    if (!payload.containsKey("rootSessionId")) {
+                        payload.put("rootSessionId", sessionId);
+                    }
+                }
+                case "run_wake" -> {
+                    payload.put("kind", "background.wake");
+                    for (String key : List.of("requestId", "taskId", "triggerSource", "query",
+                            "sessionId", "sourceRunId", "parentRequestId", "previousRequestId")) {
+                        copyText(payload, key, source);
+                    }
+                    payload.putIfAbsent("requestId",
+                            StringUtils.defaultString(frame.getRunId(), frame.getReqId()));
+                }
+                case "run_wake_failed" -> {
+                    payload.put("kind", "background.wake_failed");
+                    copyText(payload, "requestId", source);
+                    payload.putIfAbsent("requestId",
+                            StringUtils.defaultString(frame.getRunId(), frame.getReqId()));
+                    if (StringUtils.isNotBlank(frame.getErrorMsg())) {
+                        payload.put("errorMsg", frame.getErrorMsg());
+                    }
+                }
+                case "background_task_settled" -> {
+                    payload.put("kind", "background.settled");
+                    for (String key : List.of("parentRequestId", "parentToolUseId", "taskId",
+                            "status", "errorMsg", "childSessionId", "childRequestId",
+                            "finishedAt")) {
+                        copyText(payload, key, source);
+                    }
+                }
+                default -> {
+                    return null;
+                }
+            }
+            return payload;
+        }
+
+        private void copyText(Map<String, Object> target, String key, Object source) {
+            if (!(source instanceof Map<?, ?> map)) {
+                return;
+            }
+            Object value = map.get(key);
+            if (value != null && StringUtils.isNotBlank(String.valueOf(value))) {
+                target.put(key, value);
+            }
+        }
+
+        private void broadcastNotice(Map<String, Object> payload) {
+            ConversationFrame out = ConversationFrame.notice(
+                    sessionId,
+                    projection.logEpoch(),
+                    projection.seq(),
+                    payload
+            );
+            for (Consumer<ConversationFrame> sink : sinks) {
+                try {
+                    sink.accept(out);
+                } catch (RuntimeException e) {
+                    log.debug("会话通知推送失败: sessionId={}", sessionId, e);
+                }
+            }
         }
 
         private void settleHitl(String identity, Map<String, Object> patch) {

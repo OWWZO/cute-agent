@@ -18,10 +18,24 @@ export const conversationProjectionApi = {
    * 这里失败不能弹全局 toast——SSE 建连后有自己的连接状态与错误呈现，
    * 兜底请求只负责“能拿到就先用”。
    */
-  getSnapshot: (sessionId: string, tailRuns = 8) =>
+  getSnapshot: (
+    sessionId: string,
+    tailRuns = 8,
+    detail?: "summary" | "full"
+  ) =>
     api.get<ConversationSnapshot>(
       `${PROJECTION_API_PREFIX}/sessions/${encodeURIComponent(sessionId)}/rows`,
-      { tailRuns },
+      detail ? { tailRuns, detail } : { tailRuns },
+      { silent: true }
+    ) as unknown as Promise<ConversationSnapshot>,
+
+  /** 按轮补齐完整执行轨迹；结果按 rowId 合并，不能当整会话快照应用。 */
+  getTurnRows: (sessionId: string, turnId: string) =>
+    api.get<ConversationSnapshot>(
+      `${PROJECTION_API_PREFIX}/sessions/${encodeURIComponent(
+        sessionId
+      )}/turns/${encodeURIComponent(turnId)}/rows`,
+      undefined,
       { silent: true }
     ) as unknown as Promise<ConversationSnapshot>,
 
@@ -34,22 +48,27 @@ export const conversationProjectionApi = {
   getOlderSnapshot: (
     sessionId: string,
     beforeCursor: string,
-    tailRuns = 8
+    tailRuns = 8,
+    detail?: "summary" | "full"
   ) =>
     api.get<ConversationSnapshot>(
       `${PROJECTION_API_PREFIX}/sessions/${encodeURIComponent(
         sessionId
       )}/rows/older`,
-      { beforeCursor, tailRuns }
+      detail ? { beforeCursor, tailRuns, detail } : { beforeCursor, tailRuns }
     ) as unknown as Promise<ConversationSnapshot>,
 };
 
 export function buildConversationRowsStreamUrl(
   sessionId: string,
-  tailRuns = 8
+  tailRuns = 8,
+  detail?: "summary" | "full"
 ): string {
   const search = new URLSearchParams();
   search.set("tailRuns", String(tailRuns));
+  if (detail) {
+    search.set("detail", detail);
+  }
   search.set("protocolVersion", CONVERSATION_PROTOCOL_VERSION);
   return `${customHost}${PROJECTION_API_PREFIX}/sessions/${encodeURIComponent(
     sessionId

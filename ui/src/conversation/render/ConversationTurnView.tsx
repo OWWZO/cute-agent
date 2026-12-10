@@ -37,6 +37,8 @@ type ConversationTurnViewProps = {
   onReview?: (sessionId: string, requestIds: string[]) => void;
   onRequestReplay?: (requestId: string) => Promise<unknown> | void;
   replayLoading?: boolean;
+  /** summary 首屏之后，用户展开某一轮时补完整执行轨迹。 */
+  onLoadTrajectory?: (turnId: string) => Promise<unknown> | void;
   onOpenWorkspaceFiles?: () => void;
   /**
    * 行里还没有 userInput 时的本地兜底文本（只用于刚提交、投影尚未落行的当前轮）。
@@ -100,6 +102,19 @@ function buildRenderBlocks(rows: ConversationRow[]): RenderBlock[] {
   }
   flush();
   return blocks;
+}
+
+/**
+ * summary 首屏是否还有未加载的执行轨迹。
+ * 轮头带 hasTrajectory、但行里还没有工具/思考行时，展开需要按轮补拉。
+ */
+export function hasHiddenTrajectory(unit: TurnRenderUnit): boolean {
+  if (unit.header?.payload?.hasTrajectory !== true) {
+    return false;
+  }
+  return !unit.rows.some(
+    (row) => row.kind === "toolCall" || row.kind === "reasoning"
+  );
 }
 
 function attachmentFiles(unit: TurnRenderUnit): CHAT.TFile[] {
@@ -207,6 +222,7 @@ export const ConversationTurnView = memo(function ConversationTurnView({
   onReview,
   onRequestReplay,
   replayLoading = false,
+  onLoadTrajectory,
   onOpenWorkspaceFiles,
   fallbackUserText,
 }: ConversationTurnViewProps) {
@@ -246,6 +262,21 @@ export const ConversationTurnView = memo(function ConversationTurnView({
       unit.status === "FAILED" ||
       unit.status === "CANCELLED" ||
       !finalRow
+  );
+  const hiddenTrajectory = hasHiddenTrajectory(unit);
+  const [trajectoryLoading, setTrajectoryLoading] = useState(false);
+  const handleProcessToggle = useCallback(
+    (next: boolean) => {
+      setProcessOpen(next);
+      if (!next || !hiddenTrajectory || !onLoadTrajectory) {
+        return;
+      }
+      setTrajectoryLoading(true);
+      void Promise.resolve(onLoadTrajectory(unit.turnId)).finally(() =>
+        setTrajectoryLoading(false)
+      );
+    },
+    [hiddenTrajectory, onLoadTrajectory, unit.turnId]
   );
   const chat = useMemo(
     () =>
@@ -353,7 +384,12 @@ export const ConversationTurnView = memo(function ConversationTurnView({
             chat={replayChat}
             onRequestReplay={() => onRequestReplay?.(unit.runId)}
             open={processOpen}
-            onToggle={blocks.length ? setProcessOpen : undefined}
+            onToggle={
+              blocks.length || hiddenTrajectory
+                ? handleProcessToggle
+                : undefined
+            }
+            replayLoading={replayLoading || trajectoryLoading}
           />
         </div>
       )}

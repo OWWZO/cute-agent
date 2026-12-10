@@ -3,7 +3,10 @@ import { describe, expect, it, vi } from "vitest";
 
 import type { ConversationRow } from "../protocol/rows";
 import { buildTurnRenderUnits } from "./buildTurnRenderUnits";
-import { ConversationTurnView } from "./ConversationTurnView";
+import {
+  ConversationTurnView,
+  hasHiddenTrajectory,
+} from "./ConversationTurnView";
 import { finalAssistantRow } from "./finalAssistantRow";
 
 function row(overrides: Partial<ConversationRow>): ConversationRow {
@@ -62,6 +65,56 @@ function unit() {
 }
 
 describe("ConversationTurnView", () => {
+  it("detects a summary turn whose trajectory still needs loading", () => {
+    const summary = buildTurnRenderUnits([
+      row({
+        rowId: "turn:req-1:header",
+        kind: "turnHeader",
+        payload: { runIds: ["req-1"], hasTrajectory: true, toolCount: 4 },
+      }),
+      row({
+        rowId: "turn:req-1",
+        kind: "userInput",
+        orderKey: 2,
+        payload: { text: "查一下" },
+      }),
+      row({
+        rowId: "llm:final",
+        kind: "assistantText",
+        orderKey: 3,
+        payload: { text: "完成了", phase: "final" },
+      }),
+    ])[0];
+    expect(hasHiddenTrajectory(summary)).toBe(true);
+
+    const loaded = buildTurnRenderUnits([
+      row({
+        rowId: "turn:req-1:header",
+        kind: "turnHeader",
+        payload: { runIds: ["req-1"], hasTrajectory: true, toolCount: 1 },
+      }),
+      row({
+        rowId: "turn:req-1",
+        kind: "userInput",
+        orderKey: 2,
+        payload: { text: "查一下" },
+      }),
+      row({
+        rowId: "tool:1",
+        kind: "toolCall",
+        orderKey: 3,
+        payload: { messageType: "tool_result", toolName: "Read" },
+      }),
+      row({
+        rowId: "llm:final",
+        kind: "assistantText",
+        orderKey: 4,
+        payload: { text: "完成了", phase: "final" },
+      }),
+    ])[0];
+    expect(hasHiddenTrajectory(loaded)).toBe(false);
+  });
+
   it("renders prompt, attachment, final text and turn actions from rows", () => {
     const html = renderToStaticMarkup(
       <ConversationTurnView

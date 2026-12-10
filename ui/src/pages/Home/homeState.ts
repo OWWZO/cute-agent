@@ -66,8 +66,14 @@ export function resolveLocalSessionSelection(
  */
 export function canReuseCompletedSessionSnapshot(
   conversation: CHAT.ConversationHistory | undefined,
-  session: CHAT.ConversationSessionItem
+  session: CHAT.ConversationSessionItem,
+  options?: { locallyMutated?: boolean }
 ) {
+  // 本地刚发生过变化（发送、流式更新、撤销）时，副本可能领先或落后于服务端；
+  // 此时必须重新拉一次 bootstrap 再合并，不能直接拿副本渲染。
+  if (options?.locallyMutated) {
+    return false;
+  }
   if (
     !conversation ||
     String(session.status).toUpperCase() === "RUNNING"

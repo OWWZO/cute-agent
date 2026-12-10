@@ -5,6 +5,7 @@ import {
   WORKSPACE_HOME_TAB_KEY,
   agentTabKey,
   buildSessionFileManifestTask,
+  buildSidebarFileTasks,
   buildWorkspaceTree,
   collectChatFileTasks,
   collectSessionFileTasks,
@@ -29,8 +30,41 @@ import {
 } from "./workspaceFiles";
 import { pickFeaturedDeliveryFiles } from "@/components/Dialogue/contentHelpers";
 import { isFileListOnlyTask, normalizeSessionArtifactFiles } from "@/utils/taskArtifacts";
+import type { PanelItemType } from "@/components/ActionPanel";
 
 describe("workspaceFiles session aggregation", () => {
+  it("workspace 清单加载后不再合并会话产物，父子会话看到同一份文件", () => {
+    const manifest = buildSessionFileManifestTask([
+      { name: "a.md", relativePath: "a.md", size: 1 },
+    ] as never);
+    const artifactTask = {
+      messageType: "file",
+      resultMap: { messageType: "file", fileInfo: [{ fileName: "a.md" }] },
+    } as unknown as PanelItemType;
+    const liveTask = {
+      messageType: "file",
+      resultMap: { messageType: "file", fileInfo: [{ fileName: "live.md" }] },
+    } as unknown as PanelItemType;
+
+    const loaded = buildSidebarFileTasks({
+      manifestTask: manifest,
+      chatTaskGroups: [[artifactTask]],
+      liveTasks: [liveTask],
+      workspaceLoaded: true,
+    });
+    expect(loaded).toHaveLength(2);
+    expect(loaded[0]).toBe(manifest);
+    expect(loaded[1]).toBe(liveTask);
+
+    const beforeLoad = buildSidebarFileTasks({
+      manifestTask: null,
+      chatTaskGroups: [[artifactTask]],
+      liveTasks: [],
+      workspaceLoaded: false,
+    });
+    expect(beforeLoad).toEqual([artifactTask]);
+  });
+
   it("flattens nested children file tasks", () => {
     const tasks = [
       {

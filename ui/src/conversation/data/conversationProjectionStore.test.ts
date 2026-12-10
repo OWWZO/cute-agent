@@ -133,6 +133,24 @@ describe("conversation projection store", () => {
     expect(syncMocks.publishConversationProgress).not.toHaveBeenCalled();
   });
 
+  it("merges per-turn full rows without changing the live watermark", () => {
+    useConversationProjectionStore.getState().applySnapshot(SESSION, snapshot());
+    const seq = state()?.seq;
+
+    useConversationProjectionStore.getState().mergeRows(SESSION, [
+      row({ rowId: "tool:1", kind: "toolCall", orderKey: 20 }),
+      row({
+        rowId: "llm:1",
+        status: "COMPLETED",
+        payload: { text: "hello", phase: "final" },
+      }),
+    ]);
+
+    expect(state()?.seq).toBe(seq);
+    expect(state()?.rowsById["tool:1"]?.kind).toBe("toolCall");
+    expect(state()?.rowsById["llm:1"]?.status).toBe("COMPLETED");
+  });
+
   it("replaces the whole row set on snapshot", () => {
     useConversationProjectionStore.getState().applySnapshot(SESSION, snapshot());
     expect(state()?.seq).toBe(2);

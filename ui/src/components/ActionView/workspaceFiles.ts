@@ -543,6 +543,33 @@ export function collectSessionFileTasks(
   return collected;
 }
 
+/**
+ * 左侧「会话文件」列表的来源选择。
+ *
+ * <p>workspace 清单是唯一事实源：它按根会话血缘覆盖整棵 Agent 树，父子会话看到
+ * 同一份文件。只有清单尚未加载时，才用会话产物兜底（草稿会话、首屏请求中）。
+ * 两者混用会让父会话多出按 run 登记的产物条目（URL 与 workspace 相对路径是
+ * 不同身份键，还会重复），而子会话没有这些 run，看起来就像“文件变少”。</p>
+ */
+export function buildSidebarFileTasks(params: {
+  manifestTask: PanelItemType | null;
+  chatTaskGroups?: PanelItemType[][];
+  liveTasks?: PanelItemType[];
+  workspaceLoaded: boolean;
+}): PanelItemType[] {
+  const tasks: PanelItemType[] = [];
+  if (params.manifestTask) {
+    tasks.push(params.manifestTask);
+  }
+  if (!params.workspaceLoaded) {
+    for (const group of params.chatTaskGroups || []) {
+      tasks.push(...group);
+    }
+  }
+  tasks.push(...(params.liveTasks || []));
+  return tasks;
+}
+
 export function collectWorkspaceFiles(
   taskList?: PanelItemType[]
 ): WorkspaceFileItem[] {

@@ -33,6 +33,14 @@ import {
   type ConversationProjectionProgress,
   subscribeConversationProjectionProgress,
 } from "./conversationProjectionSync";
+import {
+  emitSessionNotice,
+  normalizeSessionNotice,
+} from "./sessionNoticeBus";
+import {
+  acquireSessionStreamLeadership,
+  type SessionStreamLeadership,
+} from "./streamLeader";
 
 const RECONNECT_BASE_MS = 1_000;
 const RECONNECT_MAX_MS = 15_000;
@@ -61,6 +69,7 @@ type ConnectionPhase = "opening" | "live" | "retrying" | "error";
 type SessionConnectionEntry = {
   sessionId: string;
   tailRuns: number;
+  detail: "summary" | "full";
   consumers: number;
   controller: AbortController | null;
   retryTimer: ReturnType<typeof setTimeout> | undefined;
@@ -77,6 +86,11 @@ type SessionConnectionEntry = {
     delta: ConversationDelta;
   }>;
   flushTimer: ReturnType<typeof setTimeout> | undefined;
+  /** 同一会话跨标签页选主；null 表示还没建立。 */
+  leadership: SessionStreamLeadership | null;
+  /** follower 等不到快照时的探测次数。 */
+  followerProbeAttempt: number;
+  followerProbeTimer: ReturnType<typeof setTimeout> | undefined;
 };
 
 export type SessionConnectionHandle = {
@@ -238,7 +252,11 @@ function applyRestSnapshot(
     return;
   }
   void conversationProjectionApi
-    .getSnapshot(entry.sessionId, entry.tailRuns)
+    .getSnapshot(
+      entry.sessionId,
+      entry.tailRuns,
+      entry.detail === "summary" ? "summary" : undefined
+    )
     .then((snapshot) => {
       if (entry.generation !== generation) {
         return;
@@ -310,18 +328,127 @@ function enqueueDelta(
   }
 }
 
-function open(entry: SessionConnectionEntry): void {
-  if (entries.get(entry.sessionId) !== entry) {
+/**
+ * 把一帧原始 SSE 数据落到会话投影。
+ *
+ * <p>leader 的真实连接和 follower 的 BroadcastChannel 转发共用这里，
+ * 保证两种角色对快照、增量、通知的解释完全一致。</p>
+ */
+function applyFrame(
+  entry: SessionConnectionEntry,
+  generation: number,
+  raw: unknown
+): void {
+  if (entry.generation !== generation) {
     return;
   }
-  // 重开连接会拿到新快照，待应用增量属于旧纪元/旧游标，必须丢弃。
+  // 心跳也算“连接还活着”，先续期再看业务帧。
+  armIdleTimer(entry);
+  entry.lastFrameAt = new Date().toISOString();
+  const frame = normalizeConversationFrame(raw);
+  if (!frame) {
+    return;
+  }
+  if (
+    frame.frameType !== "heartbeat" &&
+    !isConversationProtocolCompatible(frame.protocolVersion)
+  ) {
+    entry.protocolMismatch = true;
+    clearIdleTimer(entry);
+    entry.phase = "error";
+    setConnection(
+      entry,
+      "error",
+      "页面协议版本不兼容，请刷新或升级客户端"
+    );
+    entry.controller?.abort();
+    return;
+  }
+  if (frame.frameType === "snapshot") {
+    entry.attempt = 0;
+    entry.followerProbeAttempt = 0;
+    clearFollowerProbeTimer(entry);
+    // follower 没有真实连接，快照到达才算真正 live。
+    if (entry.phase !== "live") {
+      entry.phase = "live";
+      setConnection(entry, "live");
+    }
+    // 快照覆盖当前游标，队列里的旧增量不能再补应用。
+    clearPendingDeltas(entry);
+    const snapshot = normalizeConversationSnapshot(frame.payload);
+    if (snapshot) {
+      store().applySnapshot(entry.sessionId, {
+        ...snapshot,
+        sessionId: snapshot.sessionId || frame.sessionId || entry.sessionId,
+        logEpoch: snapshot.logEpoch || frame.logEpoch,
+        seq: snapshot.seq || frame.seq,
+      });
+      // 快照是重连后的唯一收敛点：通知不会补发，这里主动让工作区
+      // 文件树重新对齐一次，避免断线期间漏掉的文件写入一直缺失。
+      emitSessionNotice(entry.sessionId, {
+        kind: "workspace.changed",
+        payload: { kind: "workspace.changed", source: "snapshot" },
+      });
+    }
+    return;
+  }
+  if (frame.frameType === "notice") {
+    // 通知不占增量序号，也不改变本地 seq；它只触发副作用（如重读文件树）。
+    const notice = normalizeSessionNotice(frame.payload);
+    if (notice) {
+      emitSessionNotice(entry.sessionId, notice);
+    }
+    return;
+  }
+  if (frame.frameType !== "delta") {
+    return;
+  }
+  const delta = normalizeConversationDelta(frame.payload);
+  if (!delta) {
+    return;
+  }
+  enqueueDelta(entry, frame, delta);
+}
+
+function clearFollowerProbeTimer(entry: SessionConnectionEntry): void {
+  if (entry.followerProbeTimer !== undefined) {
+    clearTimeout(entry.followerProbeTimer);
+    entry.followerProbeTimer = undefined;
+  }
+}
+
+/**
+ * follower 没有真实连接：等不到快照时主动向 leader 再要一次。
+ * 连续失败不自己建连，否则又回到“两个标签页两条 SSE”。
+ */
+function armFollowerProbe(entry: SessionConnectionEntry, generation: number): void {
+  clearFollowerProbeTimer(entry);
+  if (entry.phase === "live") {
+    return;
+  }
+  const delay = Math.min(8_000, 1_000 * 2 ** Math.min(entry.followerProbeAttempt, 3));
+  entry.followerProbeTimer = setTimeout(() => {
+    entry.followerProbeTimer = undefined;
+    if (entries.get(entry.sessionId) !== entry || entry.phase === "live") {
+      return;
+    }
+    entry.followerProbeAttempt += 1;
+    entry.leadership?.requestSnapshot();
+    armFollowerProbe(entry, generation);
+  }, delay);
+}
+
+function startDirectTransport(
+  entry: SessionConnectionEntry,
+  generation: number
+): void {
+  if (entry.generation !== generation) {
+    return;
+  }
   clearPendingDeltas(entry);
   clearIdleTimer(entry);
-  const generation = ++entry.generation;
   entry.controller?.abort();
   entry.controller = new AbortController();
-  entry.phase = "opening";
-  setConnection(entry, entry.attempt > 0 ? "reconnecting" : "connecting");
   querySSE(
     {
       method: "GET",
@@ -337,54 +464,9 @@ function open(entry: SessionConnectionEntry): void {
         armIdleTimer(entry);
       },
       handleMessage: (raw) => {
-        if (entry.generation !== generation) {
-          return;
-        }
-        // 心跳也算“连接还活着”，先续期再看业务帧。
-        armIdleTimer(entry);
-        entry.lastFrameAt = new Date().toISOString();
-        const frame = normalizeConversationFrame(raw);
-        if (!frame) {
-          return;
-        }
-        if (
-          frame.frameType !== "heartbeat" &&
-          !isConversationProtocolCompatible(frame.protocolVersion)
-        ) {
-          entry.protocolMismatch = true;
-          clearIdleTimer(entry);
-          entry.phase = "error";
-          setConnection(
-            entry,
-            "error",
-            "页面协议版本不兼容，请刷新或升级客户端"
-          );
-          entry.controller?.abort();
-          return;
-        }
-        if (frame.frameType === "snapshot") {
-          entry.attempt = 0;
-          // 快照覆盖当前游标，队列里的旧增量不能再补应用。
-          clearPendingDeltas(entry);
-          const snapshot = normalizeConversationSnapshot(frame.payload);
-          if (snapshot) {
-            store().applySnapshot(entry.sessionId, {
-              ...snapshot,
-              sessionId: snapshot.sessionId || frame.sessionId || entry.sessionId,
-              logEpoch: snapshot.logEpoch || frame.logEpoch,
-              seq: snapshot.seq || frame.seq,
-            });
-          }
-          return;
-        }
-        if (frame.frameType !== "delta") {
-          return;
-        }
-        const delta = normalizeConversationDelta(frame.payload);
-        if (!delta) {
-          return;
-        }
-        enqueueDelta(entry, frame, delta);
+        // leader 把原始帧原样转给 follower；follower 不重复广播。
+        entry.leadership?.broadcastFrame(raw);
+        applyFrame(entry, generation, raw);
       },
       handleError: (error) => {
         if (entry.generation !== generation) {
@@ -402,10 +484,100 @@ function open(entry: SessionConnectionEntry): void {
         clearIdleTimer(entry);
         scheduleRetry(entry);
       },
+      streamMeta: { kind: "rows", sessionId: entry.sessionId },
     },
-    buildConversationRowsStreamUrl(entry.sessionId, entry.tailRuns)
+    buildConversationRowsStreamUrl(
+      entry.sessionId,
+      entry.tailRuns,
+      entry.detail === "summary" ? "summary" : undefined
+    )
   );
+}
+
+function open(entry: SessionConnectionEntry): void {
+  if (entries.get(entry.sessionId) !== entry) {
+    return;
+  }
+  // 重开连接会拿到新快照，待应用增量属于旧纪元/旧游标，必须丢弃。
+  clearPendingDeltas(entry);
+  clearIdleTimer(entry);
+  clearFollowerProbeTimer(entry);
+  const generation = ++entry.generation;
+  entry.controller?.abort();
+  entry.controller = null;
+  entry.phase = "opening";
+  setConnection(entry, entry.attempt > 0 ? "reconnecting" : "connecting");
+
+  if (!entry.leadership) {
+    entry.leadership = acquireSessionStreamLeadership({
+      sessionId: entry.sessionId,
+      getSnapshotFrame: () => buildStoreSnapshotFrame(entry.sessionId),
+      onRoleChange: (role) => {
+        if (entries.get(entry.sessionId) !== entry) {
+          return;
+        }
+        if (role === "leader") {
+          startDirectTransport(entry, entry.generation);
+        } else {
+          entry.leadership?.requestSnapshot();
+          armFollowerProbe(entry, entry.generation);
+        }
+      },
+      onFrame: (raw) => {
+        if (entries.get(entry.sessionId) !== entry) {
+          return;
+        }
+        applyFrame(entry, entry.generation, raw);
+      },
+    });
+  }
+
+  if (entry.leadership.role() === "leader") {
+    startDirectTransport(entry, generation);
+  } else if (entry.leadership.role() === "follower") {
+    entry.leadership.requestSnapshot();
+    armFollowerProbe(entry, generation);
+  }
   applyRestSnapshot(entry, generation);
+}
+
+/**
+ * leader 用本地投影拼一份最新快照给刚加入的 follower。
+ * 直接复用行模型，不重新发明一套“跨标签页快照”结构。
+ */
+function buildStoreSnapshotFrame(sessionId: string): unknown | null {
+  const session = store().sessions[sessionId];
+  if (!session?.logEpoch) {
+    return null;
+  }
+  const rows = Object.values(session.rowsById).sort(
+    (left, right) =>
+      left.orderKey - right.orderKey || left.rowId.localeCompare(right.rowId)
+  );
+  if (rows.length === 0) {
+    return null;
+  }
+  return {
+    protocolVersion: "1.0",
+    frameType: "snapshot",
+    topic: "conversation",
+    sessionId,
+    logEpoch: session.logEpoch,
+    seq: session.seq,
+    sentAt: new Date().toISOString(),
+    payload: {
+      sessionId,
+      logEpoch: session.logEpoch,
+      seq: session.seq,
+      watermark: session.watermark,
+      status: session.status,
+      state: session.state,
+      rows,
+      hasOlder: session.hasOlder,
+      oldestCursor: session.oldestCursor,
+      latestRequestId: session.latestRequestId,
+    },
+  };
 }
 
 function restart(entry: SessionConnectionEntry): void {
@@ -425,8 +597,11 @@ function teardown(entry: SessionConnectionEntry): void {
   entry.generation += 1;
   entry.controller?.abort();
   entry.controller = null;
+  entry.leadership?.release();
+  entry.leadership = null;
   clearRetryTimer(entry);
   clearIdleTimer(entry);
+  clearFollowerProbeTimer(entry);
   clearPendingDeltas(entry);
   if (entry.releaseTimer !== undefined) {
     clearTimeout(entry.releaseTimer);
@@ -463,7 +638,8 @@ function scheduleTeardown(entry: SessionConnectionEntry): void {
  */
 export function acquireSessionConnection(
   sessionId: string,
-  tailRuns = 8
+  tailRuns = 8,
+  detail: "summary" | "full" = "full"
 ): SessionConnectionHandle {
   if (!sessionId) {
     return {
@@ -478,6 +654,7 @@ export function acquireSessionConnection(
     const created: SessionConnectionEntry = {
       sessionId,
       tailRuns,
+      detail,
       consumers: 0,
       controller: null,
       retryTimer: undefined,
@@ -491,6 +668,9 @@ export function acquireSessionConnection(
       listeners: [],
       pendingDeltas: [],
       flushTimer: undefined,
+      leadership: null,
+      followerProbeAttempt: 0,
+      followerProbeTimer: undefined,
     };
     entries.set(sessionId, created);
     store().setSessionActive(sessionId, true);
@@ -519,6 +699,11 @@ export function acquireSessionConnection(
     }
     if (tailRuns > entry.tailRuns) {
       entry.tailRuns = tailRuns;
+      restart(entry);
+    } else if (detail === "full" && entry.detail === "summary") {
+      // 某个消费者需要完整轨迹（例如运行中的子会话面板）时升级，
+      // 重新取一份 full 快照；反向降级不触发，避免来回抖动。
+      entry.detail = "full";
       restart(entry);
     } else if (entry.phase === "error") {
       restart(entry);
@@ -585,8 +770,10 @@ export function getSessionConnectionDiagnostics(): Array<{
   phase: ConnectionPhase;
   attempt: number;
   tailRuns: number;
+  detail: "summary" | "full";
   lastFrameAt: string | null;
   protocolMismatch: boolean;
+  role: "pending" | "leader" | "follower";
 }> {
   return [...entries.values()].map((entry) => ({
     sessionId: entry.sessionId,
@@ -594,7 +781,9 @@ export function getSessionConnectionDiagnostics(): Array<{
     phase: entry.phase,
     attempt: entry.attempt,
     tailRuns: entry.tailRuns,
+    detail: entry.detail,
     lastFrameAt: entry.lastFrameAt,
     protocolMismatch: entry.protocolMismatch,
+    role: entry.leadership?.role() ?? "leader",
   }));
 }

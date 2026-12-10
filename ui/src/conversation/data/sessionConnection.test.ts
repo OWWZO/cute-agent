@@ -28,6 +28,7 @@ import {
   resetSessionConnectionsForTest,
   resyncSessionConnection,
 } from "./sessionConnection";
+import { subscribeSessionNotice } from "./sessionNoticeBus";
 
 type QuerySSEConfig = {
   signal: AbortSignal;
@@ -149,6 +150,38 @@ describe("session connection leases", () => {
     }
 
     expect(mocks.querySSE).toHaveBeenCalledTimes(1);
+  });
+
+  it("forwards notice frames without consuming the delta sequence", () => {
+    const handler = vi.fn();
+    const unsubscribe = subscribeSessionNotice("session-1", handler);
+    acquireSessionConnection("session-1", 8);
+
+    calls[0]?.config.handleMessage({
+      protocolVersion: "1.0",
+      frameType: "snapshot",
+      sessionId: "session-1",
+      logEpoch: "epoch-1",
+      seq: 3,
+      payload: { sessionId: "session-1", logEpoch: "epoch-1", seq: 3, rows: [] },
+    });
+    handler.mockClear();
+
+    calls[0]?.config.handleMessage({
+      protocolVersion: "1.0",
+      frameType: "notice",
+      sessionId: "session-1",
+      logEpoch: "epoch-1",
+      seq: 3,
+      payload: { kind: "workspace.changed", rootSessionId: "session-1" },
+    });
+
+    expect(handler).toHaveBeenCalledWith({
+      kind: "workspace.changed",
+      payload: { kind: "workspace.changed", rootSessionId: "session-1" },
+    });
+    expect(session("session-1")?.seq).toBe(3);
+    unsubscribe();
   });
 
   it("stops reconnecting when the server protocol major is incompatible", () => {

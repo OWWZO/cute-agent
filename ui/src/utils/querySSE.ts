@@ -5,6 +5,11 @@ import { AGENT_QUERY_SUBMIT_URL } from '@/services/agentRun';
 import { refreshAccessToken } from '@/services/authTransport';
 import { emitAuthSessionExpired } from '@/services/authSessionExpired';
 import { clearAuthSession, getAccessToken } from '@/stores/auth';
+import {
+  registerStream,
+  type StreamKind,
+  unregisterStream,
+} from '@/utils/streamStats';
 
 /**
  * Cute Agent SSE 客户端适配器。
@@ -38,6 +43,11 @@ interface SSEConfig<TMessage = unknown> {
   handleMessage: (data: TMessage) => void | boolean;
   handleError: (error: Error) => void;
   handleClose: () => void;
+  /** 长连接观测元数据；短请求不要设置。 */
+  streamMeta?: {
+    kind: StreamKind;
+    sessionId?: string;
+  };
 }
 
 /**
@@ -63,7 +73,13 @@ export default <TMessage = unknown>(
     handleMessage,
     handleError,
     handleClose,
+    streamMeta,
   } = config;
+
+  const streamId = streamMeta
+    ? registerStream(streamMeta.kind, streamMeta.sessionId)
+    : undefined;
+  const releaseStream = () => unregisterStream(streamId);
 
   const headers = { ...SSE_HEADERS };
   const accessToken = getAccessToken();
@@ -143,9 +159,11 @@ export default <TMessage = unknown>(
     },
     onclose() {
       console.log('SSE connection closed');
+      releaseStream();
       handleClose();
     }
   }).catch((error: unknown) => {
+    releaseStream();
     // 主动 abort 是组件生命周期清理，不应冒泡成对话失败。
     if (
       (error instanceof DOMException && error.name === 'AbortError') ||
