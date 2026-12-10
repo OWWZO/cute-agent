@@ -102,6 +102,13 @@ async def run_bash_sandbox(body: BashSandboxRequest) -> BashSandboxResponse:
     synced: List[str] = []
     produced_paths: List[Path] = []
     backend = get_sandbox_backend()
+    if backend == "floo":
+        # The Floo backend covers Python code execution only; never fall
+        # through to local shell execution under a cloud backend name.
+        raise RuntimeError(
+            "bash sandbox does not support CODE_SANDBOX_BACKEND=floo yet; "
+            "use 'local' or 'e2b' for bash (Floo covers code execution)"
+        )
     before_local = _snapshot_local_workspace(workspace) if backend != "e2b" else None
     workspace_sync = SyncResult(
         backend=backend, state_version=0 if backend == "local" else 2

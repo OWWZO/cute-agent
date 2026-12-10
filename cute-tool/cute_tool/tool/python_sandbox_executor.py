@@ -44,7 +44,7 @@ class PythonSandboxExecutionError(RuntimeError):
 
 
 class PythonSandboxExecutor:
-    """Facade: local subprocess runner or E2B cloud sandbox (CODE_SANDBOX_BACKEND)."""
+    """Facade: local subprocess runner, E2B or Floo cloud sandbox (CODE_SANDBOX_BACKEND)."""
 
     def __init__(
         self,
@@ -77,6 +77,22 @@ class PythonSandboxExecutor:
                 disabled_skill_names=disabled_skill_names,
             )
             self._local: _LocalPythonSandboxExecutor | None = None
+        elif backend_name == "floo":
+            # Lazy import keeps local/E2B deployments free of floo-sandbox.
+            from cute_tool.tool.floo_sandbox_backend import FlooPythonSandboxExecutor
+
+            self._impl = FlooPythonSandboxExecutor(
+                policy,
+                timeout_seconds,
+                initial_variables,
+                sandbox_factory=sandbox_factory,
+                owner_key=owner_key,
+                session_id=session_id,
+                manager=manager,
+                skill_library_root=skill_library_root,
+                disabled_skill_names=disabled_skill_names,
+            )
+            self._local = None
         elif backend_name == "local":
             self._impl = None
             self._local = _LocalPythonSandboxExecutor(
