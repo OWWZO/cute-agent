@@ -2,6 +2,7 @@ import {
   buildFilePreviewUrlForBrowser,
   normalizeFileUrlForBrowser,
 } from "@/utils/fileUrl";
+import { createStringMemo } from "@/utils/stringMemo";
 import { resolveTaskResultMap } from "@/utils/chat/toolCalls";
 import {
   isBinaryBackedKind,
@@ -21,6 +22,17 @@ const toText = (value: unknown) => {
   }
   return String(value).trim();
 };
+
+const basePathMemo = createStringMemo(600);
+const relativePathMemo = createStringMemo(900);
+const extensionMemo = createStringMemo(600);
+
+/** 供测试在切换全局环境后清空缓存。 */
+export function resetTaskArtifactCaches(): void {
+  basePathMemo.clear();
+  relativePathMemo.clear();
+  extensionMemo.clear();
+}
 
 const firstText = (...values: unknown[]) => {
   for (const value of values) {
@@ -42,30 +54,42 @@ const isBareFileReference = (value: string) => {
 };
 
 export function basenameOfPath(pathLike?: string | null): string {
-  const normalized = toText(pathLike).replace(/\\/g, "/");
-  if (!normalized) {
-    return "";
+  const raw = pathLike == null ? "" : String(pathLike);
+  const cached = basePathMemo.get(raw);
+  if (cached !== undefined) {
+    return cached;
   }
+  const normalized = toText(pathLike).replace(/\\/g, "/");
   const segments = normalized.split("/").filter(Boolean);
-  return segments[segments.length - 1] || normalized;
+  const value = normalized
+    ? segments[segments.length - 1] || normalized
+    : "";
+  basePathMemo.set(raw, value);
+  return value;
 }
 
 export function normalizeRelativePath(pathLike?: string | null): string {
-  let stripped = toText(pathLike).replace(/\\/g, "/");
-  if (!stripped) {
-    return "";
+  const raw = pathLike == null ? "" : String(pathLike);
+  const cached = relativePathMemo.get(raw);
+  if (cached !== undefined) {
+    return cached;
   }
+  let stripped = toText(pathLike).replace(/\\/g, "/");
   while (stripped.startsWith("./")) {
     stripped = stripped.slice(2);
   }
   while (stripped.startsWith("/")) {
     stripped = stripped.slice(1);
   }
-  const parts = stripped.split("/").filter((part) => part && part !== ".");
-  if (!parts.length || parts.some((part) => part === "..")) {
-    return "";
-  }
-  return parts.join("/");
+  const parts = stripped
+    ? stripped.split("/").filter((part) => part && part !== ".")
+    : [];
+  const value =
+    !parts.length || parts.some((part) => part === "..")
+      ? ""
+      : parts.join("/");
+  relativePathMemo.set(raw, value);
+  return value;
 }
 
 /** workspace_write/edit 的 file 事件只同步文件目录，不参与工作区自动跟随。 */
@@ -116,6 +140,19 @@ const toSize = (value: unknown) => {
 };
 
 const toExtension = (name: string, fallbackType?: string) => {
+  const nameText = String(name || "");
+  // 长度前缀让 name 与 fallbackType 的边界唯一，避免分隔符出现在文件名里时串键。
+  const key = `${nameText.length}:${nameText}${String(fallbackType || "")}`;
+  const cached = extensionMemo.get(key);
+  if (cached !== undefined) {
+    return cached;
+  }
+  const value = computeExtension(nameText, fallbackType);
+  extensionMemo.set(key, value);
+  return value;
+};
+
+function computeExtension(name: string, fallbackType?: string): string {
   const base = String(name || "").trim();
   const fromName = base.includes(".")
     ? base.split(".").pop()?.toLowerCase() || ""
@@ -147,7 +184,7 @@ const toExtension = (name: string, fallbackType?: string) => {
     if (leaf.length <= 8) return leaf;
   }
   return fallback.length <= 8 ? fallback : fromName;
-};
+}
 
 const normalizeExtension = (value?: string | null) => {
   return String(value || "")

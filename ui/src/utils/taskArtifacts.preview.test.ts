@@ -8,6 +8,7 @@ import {
   isPdfFileLike,
   isTextCopyableFileLike,
   normalizeTaskFile,
+  normalizeRelativePath,
   isWordFileLike,
 } from "./taskArtifacts";
 
@@ -128,5 +129,15 @@ describe("taskArtifacts document type helpers", () => {
     expect(files).toHaveLength(1);
     expect(files[0]?.relativePath).toBe("site/css/style.css");
     expect(files[0]?.name).toBe("style.css");
+  });
+
+  it("keeps path normalization stable across repeated calls", () => {
+    const raw = "./site\\\\css/./style.css";
+
+    expect(normalizeRelativePath(raw)).toBe("site/css/style.css");
+    expect(normalizeRelativePath(raw)).toBe("site/css/style.css");
+    expect(normalizeRelativePath("site/css/style.css")).toBe(
+      "site/css/style.css"
+    );
   });
 });
