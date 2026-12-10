@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { ActionEvent, ParseResult } from '@openuidev/react-lang';
+import type { ActionEvent, OpenUIError, ParseResult } from '@openuidev/react-lang';
 
 import MarkdownRenderer from '@/components/ActionPanel/MarkdownRenderer';
 import {
@@ -22,7 +22,13 @@ import {
   type SourceRepair
 } from './openUiDisplay';
 import { OpenUiRender } from './OpenUiRender';
-import { diagnoseProgram, isRenderableProgram } from './openUiValidation';
+import {
+  createProgramDiagnoser,
+  diagnoseProgram,
+  isRenderableProgram,
+  resolveOpenUiLibrary,
+  type OpenUiProgramDiagnoser,
+} from './openUiValidation';
 
 export interface OpenUiMarkdownProps {
   content: string;
@@ -79,6 +85,7 @@ export function OpenUiMarkdown({
             onAction={onAction ?? dispatchOpenUiAction}
             sessionId={sessionId}
             messageId={messageId}
+            segmentIndex={index}
           />
         );
       })}
@@ -115,6 +122,37 @@ function rememberSafeProgram(identity: string, program: string) {
   safeProgramCache.set(identity, program);
 }
 
+/**
+ * 表单状态按「会话 + 消息 + 段落」持久化：刷新或重开会话后 Renderer 用它回填输入框、
+ * 勾选和滑块，而不是让模型重新猜一遍用户填了什么。
+ */
+const STATE_KEY_PREFIX = 'openui:state:';
+/** 单个界面的状态上限；超过就放弃持久化，别把 localStorage 撑爆。 */
+const STATE_BYTES_LIMIT = 16 * 1024;
+
+function readFormState(key: string | null): Record<string, unknown> | undefined {
+  if (!key) return undefined;
+  try {
+    const raw = window.localStorage.getItem(key);
+    if (!raw || raw.length > STATE_BYTES_LIMIT) return undefined;
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function writeFormState(key: string | null, state: Record<string, unknown>) {
+  if (!key) return;
+  try {
+    const serialized = JSON.stringify(state);
+    if (serialized.length > STATE_BYTES_LIMIT) return;
+    window.localStorage.setItem(key, serialized);
+  } catch {
+    // 隐私模式 / 配额满：回填只是体验优化，失败不影响当前渲染。
+  }
+}
+
 type RepairState = 'idle' | 'running' | 'failed';
 
 /** 意图修复的最大模型调用次数：首次 + 重试（plans/038 §1.1）。 */
@@ -128,12 +166,14 @@ function OpenUiSegment({
   onAction,
   sessionId,
   messageId,
+  segmentIndex,
 }: {
   text: string;
   streaming: boolean;
   onAction?: (event: ActionEvent) => void;
   sessionId?: string;
   messageId?: string;
+  segmentIndex: number;
 }) {
   const [repairResult, setRepairResult] = useState<SourceRepair | null>(() => {
     const cached = repairedCache.get(text);
@@ -141,6 +181,12 @@ function OpenUiSegment({
   });
   const [state, setState] = useState<RepairState>('idle');
   const attemptedRef = useRef(false);
+  // 每个段落一个增量解析器：流式追加时只解析新增部分，纠偏换了文本会自动退回全量。
+  const diagnoserRef = useRef<OpenUiProgramDiagnoser>(createProgramDiagnoser());
+  const isRenderable = useCallback(
+    (value: string) => diagnoserRef.current.diagnose(value).renderable,
+    []
+  );
   const lastRenderedProgramRef = useRef<string | null>(null);
   const renderedProgramRef = useRef('');
   const previousTextRef = useRef(text);
@@ -178,22 +224,22 @@ function OpenUiSegment({
       const unicodeNormalized = normalizeOpenUiUnicodeSyntax(text);
       if (
         unicodeNormalized !== null &&
-        isRenderableProgram(unicodeNormalized)
+        isRenderable(unicodeNormalized)
       ) {
         return unicodeNormalized;
       }
       const normalized = normalizeOpenUiProgram(text);
-      return normalized === null || isRenderableProgram(text) ? text : normalized;
+      return normalized === null || isRenderable(text) ? text : normalized;
     },
-    [text]
+    [text, isRenderable]
   );
   const repaired =
     selectRepairForSource(text, repairResult) ?? repairedCache.get(text) ?? null;
   const cachedSafeProgram = safeProgramCache.get(identity) ?? null;
 
   const invalid = useMemo(
-    () => (streaming ? false : !isRenderableProgram(repaired ?? program)),
-    [program, repaired, streaming]
+    () => (streaming ? false : !isRenderable(repaired ?? program)),
+    [program, repaired, streaming, isRenderable]
   );
 
   const display = resolveOpenUiDisplay({
@@ -205,6 +251,28 @@ function OpenUiSegment({
       lastRenderedProgramRef.current ??
       cachedSafeProgram
   });
+  // 官方库吃不下的旧程序（旧 Card/Chart 入参）回落到历史库，避免老回答变成占位提示。
+  const displayText = display?.text ?? '';
+  const displayLibrary = useMemo(
+    () => (displayText ? resolveOpenUiLibrary(displayText) : 'official'),
+    [displayText]
+  );
+  const formStateKey =
+    sessionId && messageId
+      ? `${STATE_KEY_PREFIX}${sessionId}:${messageId}:${segmentIndex}`
+      : null;
+  const initialState = useMemo(() => readFormState(formStateKey), [formStateKey]);
+  const handleStateUpdate = useCallback(
+    (state: Record<string, unknown>) => writeFormState(formStateKey, state),
+    [formStateKey]
+  );
+  const handleRendererErrors = useCallback((errors: OpenUIError[]) => {
+    // 本地 diagnoseProgram 已经覆盖生成错误并驱动修复链路，这里只保留结构化上报，
+    // 避免同一个错误被修两次。
+    if (errors.length > 0 && import.meta.env.DEV) {
+      console.warn('[openui] renderer errors', errors);
+    }
+  }, []);
   renderedProgramRef.current = display?.text ?? program;
 
   const handleParseResult = useCallback((result: ParseResult | null) => {
@@ -388,8 +456,12 @@ function OpenUiSegment({
     >
       <OpenUiRender
         text={display.text}
+        libraryKind={displayLibrary}
         streaming={display.streaming}
         onAction={onAction}
+        initialState={initialState}
+        onStateUpdate={handleStateUpdate}
+        onError={handleRendererErrors}
         onParseResult={handleParseResult}
       />
     </div>

@@ -21,13 +21,19 @@ import { generateSystemPrompt } from '@openuidev/lang-core';
 const here = dirname(fileURLToPath(import.meta.url));
 const uiRoot = resolve(here, '..');
 const libraryPath = join(uiRoot, 'src/lib/openui/library.ts');
+/** 库的入口 split 成三份文件，hash 要一起算，否则改了官方库产物不会判过期。 */
+const libraryFiles = [
+  libraryPath,
+  join(uiRoot, 'src/lib/openui/library-official.ts'),
+  join(uiRoot, 'src/lib/openui/library-legacy.ts'),
+];
 const outDir = join(uiRoot, 'src/generated/openui');
 
 /** 常驻组件：覆盖 90% 的界面需求，剩下的靠 get_ui_components 按需取。 */
 const CORE_COMPONENTS = [
-  'Col', 'Row', 'Box', 'Card', 'Grid',
-  'Title', 'Text', 'Caption', 'Badge',
-  'Button', 'Table', 'Chart', 'Input', 'Slider', 'Form',
+  'Stack', 'Card', 'CardHeader', 'TextContent',
+  'Button', 'Form', 'Icon', 'SearchImage',
+  'Table', 'Col', 'Chart',
 ];
 
 /** 常驻 @ 函数：列表/数值/文本/日期四类里最常用的。@Set/@Reset 在 Action 段已全文收录。 */
@@ -44,25 +50,29 @@ const KEPT_RULES = [
   'Use @ToAssistant only for what the page cannot compute',
   'To change a page from an earlier answer',
   'Chart data values must be bare numbers',
+  'Write Card([...], "sunk") when a block should read as a card',
 ];
 
 // 这段会被追加到主 agent 的 system prompt 末尾，所以不能自称角色（原版第一句
 // "Your ENTIRE response must be valid openui-lang" 会把 markdown 能力一并接管）。
-const RESIDENT_OPENING = `When the user needs an interactive interface — a dashboard, chart, calculator, checklist, form, how-to demo or small game — answer with an openui-lang program inside marker lines; for everything else answer with normal markdown. Prefer this over writing a standalone HTML page when the interface should live inside the conversation.
+const RESIDENT_OPENING = `When the user needs an interactive interface — a dashboard, chart, calculator, checklist, form, how-to demo or small game — answer with an openui-lang program inside marker lines; otherwise answer with normal markdown. Prefer this over a standalone HTML page when the interface belongs in the conversation.
 
 ]]>openui:content
-root = Col([head])
-head = Title("Title", "xl")
+root = Stack([head])
+head = CardHeader("Title")
 ]]>openui:end
 
 Everything inside the markers must be valid openui-lang: no markdown, no prose, one statement per line, \`root\` first. Everything outside the markers is normal markdown for the user. At most one marker block per reply, never inside a code fence.
 
 Double-quote every object key, especially Chinese keys: [{"年": 2016, "出生率": 12.95}].
-After input rows are known, compute shared derived values in one script pass and assert once. Discovery/fix iterations are allowed.
+Compute shared derived values once, in one pass, after the input rows are known.
 Identifiers and $state names must be ASCII. Use row["字段"], never row.字段.`;
 
-function sha12(file) {
-  return createHash('sha256').update(readFileSync(file)).digest('hex').slice(0, 12);
+function sha12(files) {
+  return createHash('sha256')
+    .update(files.map((file) => readFileSync(file)).join('\0'))
+    .digest('hex')
+    .slice(0, 12);
 }
 
 /**
@@ -267,7 +277,7 @@ function writeArtifact(name, content) {
  * `pnpm openui:check`
  */
 function checkFreshness() {
-  const expected = sha12(libraryPath);
+  const expected = sha12(libraryFiles);
   const file = join(outDir, 'prompt-resident.txt');
   let firstLine = '';
   try {
@@ -290,10 +300,16 @@ function main() {
     return;
   }
   mkdirSync(outDir, { recursive: true });
-  const hash = sha12(libraryPath);
+  const hash = sha12(libraryFiles);
 
   console.log('[openui] 生成 spec.json …');
   runCli(['generate', 'src/lib/openui/library.ts', '--spec', '--out', 'src/generated/openui/spec.json'], 'spec.json');
+
+  console.log('[openui] 生成 spec-legacy.json（历史消息兜底）…');
+  runCli(
+    ['generate', 'src/lib/openui/library-legacy.ts', '--spec', '--out', 'src/generated/openui/spec-legacy.json'],
+    'spec-legacy.json'
+  );
 
   console.log('[openui] 生成全量 system prompt …');
   const tmp = mkdtempSync(join(tmpdir(), 'openui-prompt-'));
@@ -322,7 +338,8 @@ function main() {
 
     // 常驻提示词直接进主 agent 的上下文，超了会挤压其他指令；这里设一条硬上限防止悄悄膨胀。
     // 2026-10-18：新增 chart 数据卫生规则后从 10KB 放宽到 10.5KB（system prompt 预算仍远低于注入的 24KB 组件目录）。
-    const LIMIT = 10.5 * 1024;
+    // 2026-12-10：换成官方组件后补「Card 要 sunk / 标题不要写 1.」这条组合规则，放宽到 11KB（+252B）。
+    const LIMIT = 11 * 1024;
     if (residentBytes > LIMIT) {
       throw new Error(`prompt-resident.txt ${residentBytes}B 超过上限 ${LIMIT}B，请裁剪常驻组件/函数清单`);
     }

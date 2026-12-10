@@ -254,26 +254,15 @@
 .iui-table tbody tr:last-child td { border-bottom: 0; }
 
 .iui-chart { position: relative; width: 100%; min-width: 0; margin: 0; }
-.iui-chart-plot { position: relative; }
-.iui-chart svg { display: block; overflow: visible; touch-action: pan-y; }
 .iui-chart-error { display: flex; min-height: 140px; align-items: center; justify-content: center; padding: 16px; border: 1px dashed var(--iui-border-strong); border-radius: var(--iui-radius-md); background: var(--iui-surface); color: var(--iui-muted); font-size: 13px; text-align: center; }
-.iui-chart-grid { stroke: var(--iui-border); }
-.iui-chart-tick { fill: var(--iui-faint); font-size: 11px; font-variant-numeric: tabular-nums; }
-.iui-chart-category { fill: var(--iui-muted); font-size: 12px; }
-.iui-chart-hover { fill: var(--iui-surface); }
-.iui-chart-guide { stroke: var(--iui-border-strong); stroke-dasharray: 3 3; }
-.iui-chart-tooltip { position: absolute; z-index: 2; display: flex; flex-direction: column; gap: 3px; min-width: 110px; padding: 10px 12px; transform: translateX(-50%); border: 1px solid var(--iui-border); border-radius: var(--iui-radius-lg); background: var(--iui-canvas); box-shadow: var(--iui-shadow); font-size: 12px; pointer-events: none; }
-.iui-chart-tooltip > strong { font-weight: 640; }
-.iui-chart-tooltip > span { display: flex; align-items: center; gap: 6px; color: var(--iui-muted); }
-.iui-chart-tooltip b { margin-left: auto; padding-left: 8px; color: var(--iui-ink); font-weight: 560; font-variant-numeric: tabular-nums; }
-.iui-chart-tooltip i, .iui-chart-legend i, .iui-pie-legend i { flex: none; width: 8px; height: 8px; border-radius: 50%; }
-.iui-chart-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 10px; color: var(--iui-muted); font-size: 12px; }
-.iui-chart-legend > span { display: inline-flex; align-items: center; gap: 7px; }
-.iui-pie { display: flex; flex-wrap: wrap; align-items: center; gap: 24px; }
-.iui-pie-legend { display: flex; flex-direction: column; gap: 9px; flex: 1 1 160px; min-width: 0; font-size: 13px; }
-.iui-pie-legend > div { display: flex; align-items: center; gap: 8px; }
-.iui-pie-legend span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.iui-pie-legend b { font-weight: 560; font-variant-numeric: tabular-nums; }
+
+.iui-openui-error { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border: 1px solid var(--iui-border); border-radius: var(--iui-radius-md); background: var(--iui-surface); color: var(--iui-muted); font-size: 13px; }
+
+/* Tailwind Preflight 把 ol/ul 的序号和圆点清空了，OpenUI 正文里的
+   "1. xxx" 会只剩文字。只在 OpenUI 渲染区内恢复，避免影响全站列表。 */
+.openui-markdown-renderer :is(ol, ul) { margin: 0.25em 0; padding-left: 1.4em; }
+.openui-markdown-renderer ol { list-style: decimal; }
+.openui-markdown-renderer ul { list-style: disc; }
 
 .iui-svg { display: block; max-width: 100%; height: auto; margin-inline: auto; overflow: visible; color: var(--iui-ink); }
 

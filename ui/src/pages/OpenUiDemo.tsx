@@ -6,6 +6,7 @@ import { Pause, Play, RotateCcw } from 'lucide-react';
 
 import MarkdownRenderer from '@/components/ActionPanel/MarkdownRenderer';
 import { OpenUiRender } from '@/components/openui/OpenUiRender';
+import { resolveOpenUiLibrary } from '@/components/openui/openUiValidation';
 import { splitOpenUiSegments } from '@/lib/openui/segments';
 
 /**
@@ -15,14 +16,14 @@ import { splitOpenUiSegments } from '@/lib/openui/segments';
 const SAMPLE = `第三季度整体表现好于预期，营收环比增长 8.2%，主要来自 9 月的渠道放量。
 
 ]]>openui:content
-root = Col([head, kpis, chart, note], 5)
-head = Title("Q3 营收报告", "xl")
+root = Stack([head, kpis, chart, note], "column", "m")
+head = CardHeader("Q3 营收报告")
 kpis = Grid([k1, k2, k3], 3, 180, 4)
-k1 = Card([Title("¥12.4M", "2xl"), Caption("总营收")], "soft", 4, 3)
-k2 = Card([Title("+8.2%", "2xl", "success"), Caption("同比增长")], "soft", 4, 3)
-k3 = Card([Title("3.1%", "2xl", "warning"), Caption("退货率")], "soft", 4, 3)
-chart = Chart("bar", [{month: "7月", value: 12}, {month: "8月", value: 15}, {month: "9月", value: 18}], "month", ["value"], "currency", "CNY", null, 200)
-note = Text("数据来源：ERP 系统，未经审计。", "xs", "muted")
+k1 = Card([TextContent("¥12.4M", "large-heavy"), TextContent("总营收", "small")])
+k2 = Card([TextContent("+8.2%", "large-heavy"), TextContent("同比增长", "small")])
+k3 = Card([TextContent("3.1%", "large-heavy"), TextContent("退货率", "small")])
+chart = Chart("bar", [{"month": "7月", "value": 12}, {"month": "8月", "value": 15}, {"month": "9月", "value": 18}], "month", ["value"], "currency", "CNY", null, 200)
+note = TextContent("数据来源：ERP 系统，未经审计。", "small")
 ]]>openui:end
 
 如果需要看 9 月的渠道明细，可以继续问我。`;
@@ -117,6 +118,7 @@ export default function OpenUiDemo() {
               <div key={`ui-${index}`} className="my-3 rounded-lg border border-dashed border-[var(--chat-border)] p-3">
                 <OpenUiRender
                   text={seg.text}
+                  libraryKind={resolveOpenUiLibrary(seg.text)}
                   streaming={streaming && !seg.closed}
                   onAction={(event) => {
                     // 验证页只打印，真实接入在 T8 里做。

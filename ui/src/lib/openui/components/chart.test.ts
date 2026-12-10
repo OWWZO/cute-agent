@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
-import { chartRenderIssue, parseChartNumber, toSpec } from './chart';
+import {
+  CATEGORY_KEY,
+  chartRenderIssue,
+  parseChartNumber,
+  toCategoryRows,
+  toPieRows,
+  toScatterDatasets,
+  toSpec,
+} from './chartData';
 
 describe('parseChartNumber', () => {
   it('passes clean numbers and numeric strings through', () => {
@@ -123,5 +131,93 @@ describe('chartRenderIssue', () => {
     } as never);
 
     expect(chartRenderIssue(spec)).toBeNull();
+  });
+});
+
+describe('series auto-detection', () => {
+  it('detects columns written as decorated numeric strings', () => {
+    const spec = toSpec({
+      type: 'bar',
+      data: [{ 月份: '1月', 营收: '1,234', 备注: '持平' }],
+    } as never);
+
+    expect(spec?.series).toEqual(['营收']);
+    expect(spec?.x).toBe('月份');
+  });
+});
+
+describe('toCategoryRows', () => {
+  const spec = toSpec({
+    type: 'bar',
+    data: [
+      { 月份: '1月', 营收: '1,234', 成本: 80 },
+      { 月份: '2月', 营收: '12.4万', 成本: '90' },
+    ],
+    x: '月份',
+    series: ['营收', '成本'],
+  } as never);
+
+  it('cleans decorated values and keeps Chinese category labels', () => {
+    expect(toCategoryRows(spec!)).toEqual([
+      { [CATEGORY_KEY]: '1月', 营收: 1234, 成本: 80 },
+      { [CATEGORY_KEY]: '2月', 营收: 124000, 成本: 90 },
+    ]);
+  });
+
+  it('treats a missing series value as zero instead of dropping the row', () => {
+    const sparse = toSpec({
+      type: 'line',
+      data: [{ 月份: '1月', 营收: 120 }, { 月份: '2月' }],
+      x: '月份',
+      series: ['营收'],
+    } as never);
+
+    expect(toCategoryRows(sparse!)).toEqual([
+      { [CATEGORY_KEY]: '1月', 营收: 120 },
+      { [CATEGORY_KEY]: '2月', 营收: 0 },
+    ]);
+  });
+});
+
+describe('toPieRows', () => {
+  it('uses the first series and clamps negatives', () => {
+    const spec = toSpec({
+      type: 'donut',
+      data: [
+        { 渠道: '线上', 占比: '45%' },
+        { 渠道: '线下', 占比: -5 },
+      ],
+      x: '渠道',
+      series: ['占比'],
+    } as never);
+
+    expect(toPieRows(spec!)).toEqual([
+      { category: '线上', value: 45 },
+      { category: '线下', value: 0 },
+    ]);
+  });
+});
+
+describe('toScatterDatasets', () => {
+  it('maps each series to a named dataset with cleaned points', () => {
+    const spec = toSpec({
+      type: 'scatter',
+      data: [
+        { 身高: '170', 体重: '60' },
+        { 身高: 180, 体重: '75.5' },
+      ],
+      x: '身高',
+      series: ['体重'],
+    } as never);
+
+    expect(toScatterDatasets(spec!)).toEqual([
+      {
+        name: '体重',
+        data: [
+          { x: 170, y: 60 },
+          { x: 180, y: 75.5 },
+        ],
+      },
+    ]);
   });
 });

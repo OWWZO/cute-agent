@@ -1,22 +1,22 @@
-# generated from library.ts@c6a1f6e52408 — regenerate with npm run openui:build
+# generated from library.ts@8e66d1d71ab9 — regenerate with npm run openui:build
 
-When the user needs an interactive interface — a dashboard, chart, calculator, checklist, form, how-to demo or small game — answer with an openui-lang program inside marker lines; for everything else answer with normal markdown. Prefer this over writing a standalone HTML page when the interface should live inside the conversation.
+When the user needs an interactive interface — a dashboard, chart, calculator, checklist, form, how-to demo or small game — answer with an openui-lang program inside marker lines; otherwise answer with normal markdown. Prefer this over a standalone HTML page when the interface belongs in the conversation.
 
 ]]>openui:content
-root = Col([head])
-head = Title("Title", "xl")
+root = Stack([head])
+head = CardHeader("Title")
 ]]>openui:end
 
 Everything inside the markers must be valid openui-lang: no markdown, no prose, one statement per line, `root` first. Everything outside the markers is normal markdown for the user. At most one marker block per reply, never inside a code fence.
 
 Double-quote every object key, especially Chinese keys: [{"年": 2016, "出生率": 12.95}].
-After input rows are known, compute shared derived values in one script pass and assert once. Discovery/fix iterations are allowed.
+Compute shared derived values once, in one pass, after the input rows are known.
 Identifiers and $state names must be ASCII. Use row["字段"], never row.字段.
 
 ## Syntax Rules
 
 1. Each statement is on its own line: `identifier = Expression`
-2. `root` is the entry point — every program must define `root = Col(...)`
+2. `root` is the entry point — every program must define `root = Stack(...)`
 3. Expressions are: strings ("..."), numbers, booleans (true/false), null, arrays ([...]), objects ({...}), or component calls TypeName(arg1, arg2, ...)
 4. Use references for readability: define `name = ...` on one line, then use `name` later
 5. EVERY variable (except root) MUST be referenced by at least one other variable. Unreferenced variables are silently dropped and will NOT render. Always include defined variables in their parent's children/items array.
@@ -38,21 +38,17 @@ Identifiers and $state names must be ASCII. Use row["字段"], never row.字段.
 Arguments marked with ? are optional and positional — order matters, not names.
 Props typed `ActionExpression` take one @step or Action([...]). Props marked `$binding<type>` take a `$variable`.
 
-Col(children: Node[], gap?: number, align?: "start" | "center" | "end" | "stretch")
-Row(children: Node[], gap?: number, align?: "start" | "center" | "end" | "stretch", justify?: "start" | "center" | "end" | "between", wrap?: boolean)
-Box(children?: Node[], direction?: "row" | "col", gap?: number, padding?: number, background?: Color, radius?: Radius, border?: boolean, width?: Length, height?: Length, flex?: number, align?: "start" | "center" | "end" | "stretch", justify?: "start" | "center" | "end" | "between", wrap?: boolean)
-Card(children: Node[], variant?: "outline" | "soft", padding?: number, gap?: number)
-Grid(children: Node[], columns?: number, minChildWidth?: number, gap?: number)
-Title(text: string, size?: "sm" | "md" | "lg" | "xl" | "2xl" | "3xl", color?: Color)
-Text(text: string | Node[], size?: "xs" | "sm" | "md" | "lg", color?: Color, weight?: "normal" | "medium" | "semibold", italic?: boolean, lineThrough?: boolean, tabularNums?: boolean, maxLines?: number)
-Caption(text: string, color?: Color)
-Badge(text: string, color?: "neutral" | "info" | "success" | "warning" | "danger" | "purple" | "pink", icon?: string)
-Button(label: string, action?: ActionExpression, variant?: "solid" | "outline" | "soft" | "ghost", color?: "primary" | "danger" | "success", size?: "sm" | "md" | "lg", icon?: string, disabled?: boolean, block?: boolean)
-Table(columns: string[], rows: any[][])
+Stack(children: any[], direction?: "row" | "column", gap?: "none" | "xs" | "s" | "m" | "l" | "xl" | "2xl", align?: "start" | "center" | "end" | "stretch" | "baseline", justify?: "start" | "center" | "end" | "between" | "around" | "evenly", wrap?: boolean)
+Card(children: (TextContent | MarkDownRenderer | CardHeader | Callout | TextCallout | CodeBlock | Image | ImageBlock | ImageGallery | Separator | HorizontalBarChart | RadarChart | PieChart | RadialChart | SingleStackedBarChart | ScatterChart | AreaChart | BarChart | LineChart | Table | TagBlock | Form | Buttons | IconButton | Steps | InlineHeader | EntityList | EditableTable | SnippetCardBlock | OverviewCardBlock | ContextCardBlock | CompositeCardBlock | VisualCardBlock | Tabs | Carousel | Stack)[], variant?: "card" | "sunk" | "clear", direction?: "row" | "column", gap?: "none" | "xs" | "s" | "m" | "l" | "xl" | "2xl", align?: "start" | "center" | "end" | "stretch" | "baseline", justify?: "start" | "center" | "end" | "between" | "around" | "evenly", wrap?: boolean)
+CardHeader(title?: string, subtitle?: string)
+TextContent(text: string, size?: "small" | "default" | "large" | "small-heavy" | "large-heavy")
+Button(label: string, action?: ActionExpression, variant?: "primary" | "secondary" | "tertiary", type?: "normal" | "destructive", size?: "extra-small" | "small" | "medium" | "large")
+Form(name: string, buttons: Buttons, fields?: FormControl[])
+Icon(name: string, category?: string)
+SearchImage(query: string, aspectRatio?: number, radius?: Radius, fit?: "cover" | "contain")
+Table(columns: Col[])
+Col(label: string, data: any, type?: "string" | "number" | "action")
 Chart(type: "bar" | "line" | "area" | "pie" | "donut" | "scatter", data: Record<string, string | number>[], x?: string, series?: string[], format?: "number" | "currency" | "percent", currency?: string, stacked?: boolean, height?: number)
-Input(value: $binding<string | number>, label?: string, type?: "text" | "number", placeholder?: string)
-Slider(value: $binding<number>, min: number, max: number, step?: number, label?: string, unit?: string, marks?: {value: number, label: string}[])
-Form(children: Node[])
 
 ## Built-in Functions (core)
 
@@ -61,7 +57,7 @@ Use these instead of hardcoding computed values.
 @Each(array: any[], varName: string, template: any)
 @Default(value?: any, fallback: any) → any
 @Clamp(number: number, min: number, max: number) → number
-@Round(number: number, decimals?: number) → number
+@Round(number: number | number[], decimals?: number) → number | number[]
 @Format(value: number, kind?: "number" | "currency" | "percent" | "compact", decimals?: number, currency?: string) → string
 @Join(list: any[], sep?: string, field?: string) → string
 @Plural(n: number, word: string, plural?: string) → string
@@ -104,30 +100,30 @@ openui-lang supports hoisting: a reference can be used BEFORE it is defined. The
 During streaming, the output is re-parsed on every chunk. Undefined references are temporarily unresolved and appear once their definitions stream in. This creates a progressive top-down reveal — structure first, then data fills in.
 
 **Recommended statement order for optimal streaming:**
-1. `root = Col(...)` — UI shell appears immediately
+1. `root = Stack(...)` — UI shell appears immediately
 2. $variable declarations — state ready for bindings
 3. Component definitions — fill in with data already available
 4. Data values — leaf content last
 
-Always write the root = Col(...) statement first so the UI shell appears immediately, even before child data has streamed in.
+Always write the root = Stack(...) statement first so the UI shell appears immediately, even before child data has streamed in.
 
 ## Example
 
 Example 1: A guest stepper that rescales a shopping list, with a checklist and a copy button:
 
-root = Card([title, stepper, list, copy])
+root = Stack([head, guests, items, copy], "column", "m")
 $guests = 4
 $got = []
-title = Title("Pasta night for " + @Plural($guests, "guest"), "lg")
-stepper = Row([IconButton("minus", @Set($guests, @Clamp($guests - 1, 1, 20)), "Fewer"), Text($guests + "", "lg", null, "semibold"), IconButton("plus", @Set($guests, @Clamp($guests + 1, 1, 20)), "More")], 3)
-lines = @Each(base, "i", {name: i.name, qty: @Round(i.qty * $guests / 4) + i.unit})
-list = Col(@Each(lines, "l", Pressable([Row([Icon(@Includes($got, l.name) ? "check-circle" : "circle", "sm"), Text(l.qty + " " + l.name, "sm", null, null, false, @Includes($got, l.name))], 2)], @Set($got, @Toggle($got, l.name)), @Includes($got, l.name), 2)), 1)
-copy = Button("Copy list", @CopyToClipboard(@Join(@Each(lines, "l", l.qty + " " + l.name), "\n")), "outline", null, "sm", "copy")
-base = [{name: "spaghetti", qty: 400, unit: " g"}, {name: "tomatoes", qty: 6, unit: ""}, {name: "parmesan", qty: 80, unit: " g"}]
+head = CardHeader("Pasta night for " + @Plural($guests, "guest"), "Change the number and every amount follows.")
+guests = Stack([IconButton("Fewer", Icon("minus"), @Set($guests, @Clamp($guests - 1, 1, 20))), TextContent($guests + "", "large-heavy"), IconButton("More", Icon("plus"), @Set($guests, @Clamp($guests + 1, 1, 20)))], "row", "s", "center")
+amounts = @Each(base, "i", {"name": i.name, "qty": @Round(i.qty * $guests / 4) + i.unit})
+items = Stack(@Each(amounts, "a", Pressable([Stack([Icon(@Includes($got, a.name) ? "circle-check" : "circle", "sm"), TextContent(a.qty + " " + a.name)], "row", "s")], @Set($got, @Toggle($got, a.name)), @Includes($got, a.name))), "column", "xs")
+copy = Button("Copy list", @CopyToClipboard(@Join(@Each(amounts, "a", a.qty + " " + a.name), "\n")), "secondary", "normal", "small")
+base = [{"name": "spaghetti", "qty": 400, "unit": " g"}, {"name": "tomatoes", "qty": 6, "unit": ""}, {"name": "parmesan", "qty": 80, "unit": " g"}]
 
 ## Before you finish
 
-1. root = Col(...) is the FIRST line (for optimal streaming).
+1. root = Stack(...) is the FIRST line (for optimal streaming).
 2. Every referenced name is defined. Every defined name (other than root) is reachable from root.
 3. Every $binding appears in at least one component or expression.
 
@@ -136,5 +132,6 @@ base = [{name: "spaghetti", qty: 400, unit: " g"}, {name: "tomatoes", qty: 6, un
 - Use @ToAssistant only for what the page cannot compute: a Form's submit Button, or a new request ("Plan another day"). Its message is short and first person, like the user typing it ("Help me choose a bike"); the form values travel with it, so never repeat them in the message.
 - To change a page from an earlier answer, keep its $variable names and start them from that answer's "context and form values", so what the user typed, added or ticked carries over.
 - Chart data values must be bare numbers — never "1,234", "45%" or "12.4万"; units go in the series name or format. Copy x/series names character for character from the data keys, or omit series to auto-use every number key.
+- Write Card([...], "sunk") when a block should read as a card — a plain Card draws no surface, so its content looks like loose text on the page. Never start an InlineHeader or CardHeader title with "1. ": markdown eats the number; number with TextContent or Steps.
 
 Components or functions beyond the lists above exist: call the `get_ui_components` tool before using them.

@@ -1,10 +1,41 @@
-import { createParser, type LibraryJSONSchema } from '@openuidev/lang-core';
+import {
+  createParser,
+  createStreamingParser,
+  type LibraryJSONSchema,
+  type ParseResult,
+} from '@openuidev/lang-core';
 
 import spec from '@/generated/openui/spec.json';
+import legacySpec from '@/generated/openui/spec-legacy.json';
 
 // spec.json 由 scripts/openui-generate.mjs 生成；单层断言仍会做结构兼容检查，
 // 生成器改动导致 shape 漂移时会在编译期而不是 parse 时才暴露。
 const parser = createParser(spec.schema as LibraryJSONSchema, spec.root);
+
+/**
+ * 升级前的自研库 schema，只用于历史消息：
+ * 旧程序里的 `Card(variant, gap)`、`Chart("bar", ...)` 与官方同名组件入参不兼容，
+ * 用官方 parser 判会整段变成“界面暂时无法显示”。
+ */
+const legacyParser = createParser(legacySpec.schema as LibraryJSONSchema, legacySpec.root);
+
+/** 渲染时该用哪套库：默认官方，只有官方解析不了、旧库能解析时回落到旧库。 */
+export type OpenUiLibraryKind = 'official' | 'legacy';
+
+export function resolveOpenUiLibrary(text: string): OpenUiLibraryKind {
+  if (diagnoseWith(text, parser).renderable) {
+    return 'official';
+  }
+  return diagnoseWith(text, legacyParser).renderable ? 'legacy' : 'official';
+}
+
+/**
+ * 同一次渲染里 `isRenderableProgram` 会被调用六七次（原文、两种纠偏结果、诊断），
+ * 流式时每个 chunk 还要再来一遍。解析本身是 O(长度) 纯函数，按文本缓存结果最省事，
+ * 也不需要引入增量的 streaming parser（三次调用的文本各不相同，没有单一流可推进）。
+ */
+const diagnosisCache = new Map<string, OpenUiDiagnostic>();
+const DIAGNOSIS_CACHE_LIMIT = 64;
 
 export interface OpenUiDiagnosticError {
   code?: string;
@@ -231,9 +262,56 @@ function collectChartDiagnostics(value: unknown): OpenUiDiagnosticError[] {
  * 与 openui 的 isValid 同义：没有截断、没有未知组件/参数错误、没有悬空引用、root 存在。
  *
  * 只在流结束后判定 —— 流中间 `incomplete` / `unresolved` 是正常状态，那时候报错会满屏闪。
+ *
+ * 两套库任一能渲染就算可渲染：旧程序是合法历史数据，不该被当成错误送去付费修复。
  */
 export function isRenderableProgram(text: string): boolean {
-  return diagnoseProgram(text).renderable;
+  return diagnoseWith(text, parser).renderable || diagnoseWith(text, legacyParser).renderable;
+}
+
+/**
+ * 增量诊断器：流式输出时程序只会在末尾追加，`push(delta)` 只解析新增部分。
+ *
+ * 传入的文本若不是上一次的前缀（例如换成了纠偏后的另一份文本），自动退回全量 `set`，
+ * 所以调用方可以按任意顺序喂多种文本，结果始终正确。
+ * 每个消息段落持有一个实例，不要跨段落复用。
+ */
+export interface OpenUiProgramDiagnoser {
+  diagnose(text: string): OpenUiDiagnostic;
+}
+
+export function createProgramDiagnoser(): OpenUiProgramDiagnoser {
+  const official = createStreamingParser(spec.schema as LibraryJSONSchema, spec.root);
+  const legacy = createStreamingParser(legacySpec.schema as LibraryJSONSchema, legacySpec.root);
+  const seen: Record<OpenUiLibraryKind, string> = { official: '', legacy: '' };
+
+  const feed = (kind: OpenUiLibraryKind, text: string): ParseResult => {
+    const target = kind === 'official' ? official : legacy;
+    const previous = seen[kind];
+    if (text !== previous) {
+      if (text.startsWith(previous)) {
+        target.push(text.slice(previous.length));
+      } else {
+        target.set(text);
+      }
+      seen[kind] = text;
+    }
+    return target.getResult();
+  };
+
+  return {
+    diagnose(text: string): OpenUiDiagnostic {
+      if (!text.trim()) {
+        return emptyDiagnostic();
+      }
+      const officialDiagnosis = diagnoseResult(feed('official', text));
+      if (officialDiagnosis.renderable) {
+        return officialDiagnosis;
+      }
+      const legacyDiagnosis = diagnoseResult(feed('legacy', text));
+      return legacyDiagnosis.renderable ? legacyDiagnosis : officialDiagnosis;
+    },
+  };
 }
 
 /** 空输入与 parse 异常共用的「尚不可渲染」诊断，避免两处字面量漂移。 */
@@ -249,13 +327,70 @@ function emptyDiagnostic(): OpenUiDiagnostic {
   };
 }
 
-/** 跑一次 parser 并保留完整诊断信息；parse 抛异常时按"结构崩坏"处理。 */
-export function diagnoseProgram(text: string): OpenUiDiagnostic {
+/**
+ * 跑一次 parser 并保留完整诊断信息；parse 抛异常时按"结构崩坏"处理。
+ *
+ * 不指定库时按实际会用的那套诊断：官方能渲染就用官方，否则用旧库 —— 这样报错里的
+ * 组件名和参数跟渲染时一致，意图修复不会照着另一套库去改。两套都不行时报官方错误。
+ */
+export function diagnoseProgram(text: string, kind?: OpenUiLibraryKind): OpenUiDiagnostic {
+  if (kind) {
+    return diagnoseWith(text, kind === 'legacy' ? legacyParser : parser);
+  }
+  const official = diagnoseWith(text, parser);
+  if (official.renderable) {
+    return official;
+  }
+  const legacy = diagnoseWith(text, legacyParser);
+  return legacy.renderable ? legacy : official;
+}
+
+function diagnoseWith(text: string, active: typeof parser): OpenUiDiagnostic {
+  const kind = active === legacyParser ? 'legacy' : 'official';
+  const key = `${kind}\0${text}`;
+  const cached = diagnosisCache.get(key);
+  if (cached) {
+    return cached;
+  }
+  const result = runDiagnosis(text, active);
+  if (diagnosisCache.size >= DIAGNOSIS_CACHE_LIMIT) {
+    const oldest = diagnosisCache.keys().next().value;
+    if (oldest !== undefined) diagnosisCache.delete(oldest);
+  }
+  diagnosisCache.set(key, result);
+  return result;
+}
+
+function runDiagnosis(text: string, active: typeof parser): OpenUiDiagnostic {
   if (!text.trim()) {
     return emptyDiagnostic();
   }
   try {
-    const result = parser.parse(text);
+    return diagnoseResult(active.parse(text));
+  } catch (error) {
+    // parser 本身崩溃（而非截断）时也要把原因带给意图修复链路，否则与"输入不完整"无法区分。
+    const message = error instanceof Error ? error.message : String(error);
+    console.error('[openui] parser crashed', error);
+    return {
+      renderable: false,
+      incomplete: true,
+      hasRoot: false,
+      errors: [
+        {
+          code: 'parser-crash',
+          message
+        }
+      ],
+      warnings: [],
+      orphaned: [],
+      unresolved: []
+    };
+  }
+}
+
+/** 把一次解析结果翻译成诊断；全量与增量解析共用这一段。 */
+function diagnoseResult(result: ParseResult): OpenUiDiagnostic {
+  {
     const meta = result.meta;
     const parserErrors: OpenUiDiagnosticError[] = (meta.errors ?? []).map((error) => {
       const raw = error as unknown as Record<string, unknown>;
@@ -295,24 +430,6 @@ export function diagnoseProgram(text: string): OpenUiDiagnostic {
       warnings,
       orphaned: [...meta.orphaned],
       unresolved: [...meta.unresolved],
-    };
-  } catch (error) {
-    // parser 本身崩溃（而非截断）时也要把原因带给意图修复链路，否则与"输入不完整"无法区分。
-    const message = error instanceof Error ? error.message : String(error);
-    console.error('[openui] parser crashed', error);
-    return {
-      renderable: false,
-      incomplete: true,
-      hasRoot: false,
-      errors: [
-        {
-          code: 'parser-crash',
-          message
-        }
-      ],
-      warnings: [],
-      orphaned: [],
-      unresolved: []
     };
   }
 }
