@@ -9,6 +9,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.wwz.ai.domain.agent.runtime.agent.AgentContext;
 import org.wwz.ai.domain.agent.runtime.dto.Message;
 import org.wwz.ai.domain.agent.runtime.tool.ToolCollection;
+import org.wwz.ai.domain.agent.runtime.util.DiagnosticLogWindow;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -32,6 +33,8 @@ public final class LlmPromptObservability {
             .expireAfterAccess(6, TimeUnit.HOURS)
             .build();
     private static final ThreadLocal<ObservationBundle> LAST_BUNDLE = new ThreadLocal<>();
+    private static final DiagnosticLogWindow PROMPT_CACHE_WARNINGS =
+            new DiagnosticLogWindow(2_048, 10, TimeUnit.MINUTES);
 
     private LlmPromptObservability() {
     }
@@ -100,7 +103,14 @@ public final class LlmPromptObservability {
                         + ") curr(systemFp=" + curr.systemFingerprint()
                         + ",tools=" + curr.toolNamesKey()
                         + ",msgN=" + curr.messageCount() + ")";
-                log.warn("{} {}", requestId, cacheLine);
+                int occurrences = PROMPT_CACHE_WARNINGS.hit(
+                        "risk|" + sessionId + "|" + cacheRiskFlags + "|" + curr.toolSchemaFingerprint());
+                if (occurrences == 1) {
+                    log.warn("{} {}", requestId, cacheLine);
+                } else {
+                    log.debug("{} [PROMPT-CACHE-RISK] repeated count={} session={} flags={}",
+                            requestId, occurrences, sessionId, cacheRiskFlags);
+                }
             } else {
                 cacheStatus = "OK";
                 cacheLine = "[PROMPT-CACHE-OK] session=" + sessionId
@@ -160,6 +170,7 @@ public final class LlmPromptObservability {
         TokenCounter.PromptEstimate estimate = bundle == null ? null : bundle.getEstimate();
         String requestId = context == null ? "-" : StringUtils.defaultString(context.getRequestId(), "-");
         int est = estimate == null ? -1 : estimate.getEstimatedTotalTokens();
+        String sessionId = context == null ? "-" : StringUtils.defaultString(context.getSessionId(), "-");
         Integer promptTokens = snapshot.getPromptTokens();
         Integer completionTokens = snapshot.getCompletionTokens();
         Integer totalTokens = snapshot.getTotalTokens();
@@ -197,7 +208,17 @@ public final class LlmPromptObservability {
         String cacheRiskFlags = bundle == null ? null : bundle.getCacheRiskFlags();
         if (cachedPromptTokens != null && cachedPromptTokens == 0 && promptTokens != null && promptTokens > 500) {
             missLine = "[PROMPT-CACHE-MISS?] cachedPrompt=0 promptTokens=" + promptTokens;
-            log.warn("{} {}", requestId, missLine);
+            if ("-".equals(sessionId)) {
+                log.warn("{} {}", requestId, missLine);
+            } else {
+                int occurrences = PROMPT_CACHE_WARNINGS.hit("miss|" + sessionId);
+                if (occurrences == 1) {
+                    log.warn("{} {}", requestId, missLine);
+                } else {
+                    log.debug("{} [PROMPT-CACHE-MISS?] repeated count={} session={} promptTokens={}",
+                            requestId, occurrences, sessionId, promptTokens);
+                }
+            }
             if (!"RISK".equals(cacheStatus)) {
                 cacheStatus = "MISS";
             } else if (cacheRiskFlags == null || !cacheRiskFlags.contains("cachedZero")) {

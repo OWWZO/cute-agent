@@ -2,6 +2,7 @@ package org.wwz.ai.test.spring.ai;
 
 import com.alibaba.fastjson.JSON;
 import com.alibaba.fastjson.TypeReference;
+import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
@@ -89,6 +90,48 @@ public class ToolSchemaNormalizerTest {
         Assert.assertTrue(normalized.get("properties") instanceof Map);
         Assert.assertEquals("string", ((Map<?, ?>) ((Map<?, ?>) normalized.get("properties")).get("query")).get("type"));
         Assert.assertEquals(List.of("query"), normalized.get("required"));
+    }
+
+    @Test
+    public void test_repeatedIncompleteSchemaWarnsOncePerWindow() {
+        Logger logger = (Logger) LoggerFactory.getLogger(ToolSchemaNormalizer.class);
+        ListAppender<ILoggingEvent> listAppender = new ListAppender<>();
+        listAppender.start();
+        logger.addAppender(listAppender);
+
+        try {
+            String toolName = "dedupe_mcp_" + System.nanoTime();
+            for (int i = 0; i < 5; i++) {
+                ToolSchemaNormalizer.normalizeSchema("{\"type\":\"object\"}", toolName);
+            }
+
+            List<ILoggingEvent> warnings = incompleteSchemaWarnings(listAppender, Level.WARN);
+            Assert.assertEquals("同一 schema 在时间窗内只应完整告警一次: " + warnings, 1, warnings.size());
+        } finally {
+            logger.detachAppender(listAppender);
+            listAppender.stop();
+        }
+    }
+
+    @Test
+    public void test_distinctIncompleteSchemasWarnIndependently() {
+        Logger logger = (Logger) LoggerFactory.getLogger(ToolSchemaNormalizer.class);
+        ListAppender<ILoggingEvent> listAppender = new ListAppender<>();
+        listAppender.start();
+        logger.addAppender(listAppender);
+
+        try {
+            String toolName = "dedupe_distinct_" + System.nanoTime();
+            ToolSchemaNormalizer.normalizeSchema("{\"type\":\"object\"}", toolName);
+            ToolSchemaNormalizer.normalizeSchema(
+                    "{\"type\":\"object\",\"properties\":{\"q\":{\"type\":\"string\"}}}", toolName);
+
+            List<ILoggingEvent> warnings = incompleteSchemaWarnings(listAppender, Level.WARN);
+            Assert.assertEquals("不同 schema 仍应各自记录一次: " + warnings, 2, warnings.size());
+        } finally {
+            logger.detachAppender(listAppender);
+            listAppender.stop();
+        }
     }
 
     @Test
@@ -197,5 +240,13 @@ public class ToolSchemaNormalizerTest {
     private Map<String, Object> parseSchema(String schema) {
         return JSON.parseObject(schema, new TypeReference<LinkedHashMap<String, Object>>() {
         });
+    }
+
+    private static List<ILoggingEvent> incompleteSchemaWarnings(
+            ListAppender<ILoggingEvent> appender, Level level) {
+        return appender.list.stream()
+                .filter(event -> event.getLevel() == level)
+                .filter(event -> event.getFormattedMessage().contains("检测到不完整 object schema"))
+                .toList();
     }
 }

@@ -10,6 +10,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.TimeUnit;
 
 /**
  * 工具 Schema 规范化工具。
@@ -17,6 +18,9 @@ import java.util.Objects;
  */
 @Slf4j
 public final class ToolSchemaNormalizer {
+
+    private static final DiagnosticLogWindow INCOMPLETE_SCHEMA_WARNINGS =
+            new DiagnosticLogWindow(512, 10, TimeUnit.MINUTES);
 
     private ToolSchemaNormalizer() {
     }
@@ -37,8 +41,17 @@ public final class ToolSchemaNormalizer {
         boolean completedObjectSchema = sanitizeSchemaNode(normalized, true);
 
         if (completedObjectSchema) {
-            log.warn("检测到不完整 object schema，已自动补齐 properties/required: toolName={}",
-                    StringUtils.defaultIfBlank(toolName, "unknown"));
+            String safeName = StringUtils.defaultIfBlank(toolName, "unknown");
+            String stableSchema = toStableJson(normalized);
+            String schemaFingerprint = Integer.toHexString(stableSchema.hashCode());
+            int occurrences = INCOMPLETE_SCHEMA_WARNINGS.hit(safeName + "|" + stableSchema);
+            if (occurrences == 1) {
+                log.warn("检测到不完整 object schema，已自动补齐 properties/required: toolName={} schemaFp={}",
+                        safeName, schemaFingerprint);
+            } else {
+                log.debug("不完整 object schema 告警已在当前时间窗内记录: toolName={} schemaFp={} count={}",
+                        safeName, schemaFingerprint, occurrences);
+            }
         }
 
         return normalized;
