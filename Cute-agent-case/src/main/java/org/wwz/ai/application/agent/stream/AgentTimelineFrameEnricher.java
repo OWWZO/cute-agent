@@ -87,10 +87,6 @@ public class AgentTimelineFrameEnricher {
         if (eventData == null || eventData.isEmpty()) {
             return "";
         }
-        Object nested = eventData.get("resultMap");
-        if (nested instanceof Map<?, ?> map && map.get("messageType") != null) {
-            return StringUtils.trimToEmpty(String.valueOf(map.get("messageType")));
-        }
         return StringUtils.trimToEmpty(String.valueOf(eventData.getOrDefault("messageType", "")));
     }
 

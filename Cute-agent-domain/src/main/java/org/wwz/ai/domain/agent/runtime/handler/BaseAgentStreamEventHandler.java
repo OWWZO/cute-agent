@@ -34,44 +34,6 @@ import static org.wwz.ai.domain.agent.cute.model.constant.Constants.SUCCESS;
 public class BaseAgentStreamEventHandler {
     private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
 
-    /**
-     * 只回传 resultMap + 子 Agent 嵌套标签的消息类型。
-     * 这些类型的展示载荷完全由上游按 resultMap 提供，handler 不解释其内容。
-     */
-    private static final Set<String> RESULT_MAP_AND_NESTING_TYPES = Set.of(
-            "tool_call",
-            "tool_call_delta",
-            "ask_user_question",
-            "desktop_control",
-            "plan_approval",
-            "plan_mode_entered",
-            "session_tasks",
-            "llm_retry",
-            "subagent_progress",
-            "browser",
-            "browser_viewport",
-            "code",
-            "html",
-            "markdown",
-            "ppt",
-            "file",
-            "knowledge",
-            "deep_search",
-            "data_analysis",
-            "ui_tree",
-            "ui_patch"
-    );
-
-    /**
-     * 这些工具事件的新写入必须同时带扁平字段：工具身份不允许只存在于
-     * {@code resultMap.resultMap} 里，否则行投影和前端只能继续猜深度。
-     * 旧信封仍保留给历史数据与专用卡读取。
-     */
-    private static final Set<String> FLAT_TOOL_PAYLOAD_TYPES = Set.of(
-            "tool_call",
-            "tool_call_delta"
-    );
-
     private final ReplayProjector replayProjector;
 
     protected BaseAgentStreamEventHandler(ReplayProjector replayProjector) {
@@ -244,11 +206,11 @@ public class BaseAgentStreamEventHandler {
         if (agentResponse.getResultMap() == null) {
             return null;
         }
-        return toReplayTiming(findTiming(agentResponse.getResultMap(), 0));
+        return toReplayTiming(findTiming(agentResponse.getResultMap()));
     }
 
-    private Object findTiming(Object value, int depth) {
-        if (value == null || depth > 4) {
+    private Object findTiming(Object value) {
+        if (value == null) {
             return null;
         }
         if (value instanceof ReplayTiming) {
@@ -261,7 +223,7 @@ public class BaseAgentStreamEventHandler {
         if (timing != null) {
             return timing;
         }
-        return findTiming(map.get("resultMap"), depth + 1);
+        return null;
     }
 
     private ReplayTiming toReplayTiming(Object value) {
@@ -372,7 +334,7 @@ public class BaseAgentStreamEventHandler {
             case "task_summary":
                 payload.put("taskSummary", agentResponse.getTaskSummary());
                 if (agentResponse.getResultMap() != null) {
-                    payload.put("resultMap", new LinkedHashMap<>(agentResponse.getResultMap()));
+                    agentResponse.getResultMap().forEach(payload::putIfAbsent);
                 }
                 break;
             case "plan_thought":
@@ -434,38 +396,26 @@ public class BaseAgentStreamEventHandler {
                 appendSubAgentNestingTags(payload, agentResponse.getResultMap());
                 break;
             default:
-                if (RESULT_MAP_AND_NESTING_TYPES.contains(agentResponse.getMessageType())) {
-                    if (agentResponse.getResultMap() != null) {
-                        payload.put("resultMap", new LinkedHashMap<>(agentResponse.getResultMap()));
+                if (agentResponse.getResultMap() != null) {
+                    Map<String, Object> source = agentResponse.getResultMap();
+                    Object stage = source.get("stage");
+                    if (stage instanceof Map<?, ?> stageMap) {
+                        Map<String, Object> stageCopy = new LinkedHashMap<>();
+                        stageMap.forEach((key, value) -> stageCopy.put(String.valueOf(key), value));
+                        payload.put("stage", stageCopy);
                     }
-                    // 子 Agent 嵌套标签需同时出现在外层 envelope 与内层 resultMap，
-                    // 否则前端 resolveParentToolUseId 在部分结构下读不到 parentToolUseId。
-                    appendSubAgentNestingTags(payload, agentResponse.getResultMap());
-                } else if (agentResponse.getResultMap() != null) {
-                    payload.put("resultMap", new LinkedHashMap<>(agentResponse.getResultMap()));
-                }
-                if (FLAT_TOOL_PAYLOAD_TYPES.contains(agentResponse.getMessageType())
-                        && agentResponse.getResultMap() != null) {
-                    flattenStagePayload(payload, agentResponse.getResultMap());
+                    // 其余字段直接平铺到顶层；payload 已确定的类型/身份不被内层覆盖。
+                    source.forEach((key, value) -> {
+                        if (!"stage".equals(key)) {
+                            payload.putIfAbsent(key, value);
+                        }
+                    });
+                    appendSubAgentNestingTags(payload, source);
                 }
                 break;
         }
         appendPlannerRoundId(payload, agentResponse.getResultMap());
         return payload;
-    }
-
-    /**
-     * 把打印器 wrapper 里的业务载荷平铺到顶层。只补缺失字段，不覆盖
-     * handler 已经确定的类型/身份；旧 {@code resultMap} 继续保留。
-     */
-    @SuppressWarnings("unchecked")
-    private void flattenStagePayload(Map<String, Object> payload,
-                                     Map<String, Object> wrapper) {
-        Object stage = wrapper.get("resultMap");
-        Map<String, Object> source = stage instanceof Map<?, ?>
-                ? (Map<String, Object>) stage
-                : wrapper;
-        source.forEach(payload::putIfAbsent);
     }
 
     private static Object plainValue(Object value) {
@@ -485,7 +435,6 @@ public class BaseAgentStreamEventHandler {
         }
     }
 
-    @SuppressWarnings("unchecked")
     private void appendSubAgentNestingTags(Map<String, Object> payload, Map<String, Object> resultMap) {
         if (payload == null || resultMap == null || resultMap.isEmpty()) {
             return;
@@ -494,15 +443,6 @@ public class BaseAgentStreamEventHandler {
         copyIfPresent(payload, resultMap, "subAgentId");
         copyIfPresent(payload, resultMap, "subAgentType");
         copyIfPresent(payload, resultMap, "subAgentDescription");
-        // 前端 resolveParentToolUseId 读 resultMap.parentToolUseId，
-        // tool_result 顶层也放一份，并镜像进 resultMap 字段以便 buildTaskFromEventData 展开。
-        if (resultMap.containsKey("parentToolUseId")) {
-            Map<String, Object> nested = payload.get("resultMap") instanceof Map
-                    ? new LinkedHashMap<>((Map<String, Object>) payload.get("resultMap"))
-                    : new LinkedHashMap<>();
-            nested.putAll(resultMap);
-            payload.put("resultMap", nested);
-        }
         copyIfPresent(payload, resultMap, "childSessionId");
         copyIfPresent(payload, resultMap, "childRequestId");
     }

@@ -32,16 +32,14 @@ describe("planComposerModel", () => {
     });
   });
 
-  it("picks planContent from nested resultMap", () => {
+  it("picks planContent from resultMap", () => {
     const task = {
       messageType: "plan_approval",
       resultMap: {
-        resultMap: {
-          approvalId: "a1",
-          planContent: "## Steps\n1. A",
-          planFilePath: ".cute/plan.md",
-          status: "pending",
-        },
+        approvalId: "a1",
+        planContent: "## Steps\n1. A",
+        planFilePath: ".cute/plan.md",
+        status: "pending",
       },
     } as unknown as CHAT.Task;
 
@@ -53,7 +51,7 @@ describe("planComposerModel", () => {
     });
   });
 
-  it("reads absolute planFilePath through live SSE extra resultMap wrapping", () => {
+  it("reads absolute planFilePath from live SSE resultMap", () => {
     const planFilePath =
       "D:\\Java Code\\ai-agent\\Cute-agent\\cute-tool\\skilloutput\\session-1788672643180-455\\.cute\\plan.md";
     const task = {
@@ -61,13 +59,10 @@ describe("planComposerModel", () => {
       resultMap: {
         agentType: 5,
         messageType: "plan_approval",
-        resultMap: {
-          messageType: "plan_approval",
-          approvalId: "pa_live",
-          planContent: "## Plan",
-          planFilePath,
-          status: "pending",
-        },
+        approvalId: "pa_live",
+        planContent: "## Plan",
+        planFilePath,
+        status: "pending",
       },
     } as unknown as CHAT.Task;
 

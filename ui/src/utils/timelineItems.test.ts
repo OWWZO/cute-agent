@@ -8,25 +8,20 @@ import {
 } from "./timelineItems";
 import { TimelineStore } from "./timeline/timelineStore";
 
-function eventData(messageType: string, resultMap: Record<string, unknown>): MESSAGE.EventData {
+function eventData(messageType: string, fields: Record<string, unknown>): MESSAGE.EventData {
   return {
     taskId: "task-1",
     taskOrder: 1,
     messageOrder: 1,
     messageType,
     messageId: "msg-1",
-    resultMap: {
-      requestId: "req-1",
-      messageId: "msg-1",
-      messageTime: "0",
-      messageType,
-      finish: false,
-      isFinal: true,
-      id: "task-1",
-      resultMap: {},
-      ...resultMap,
-    } as MESSAGE.Task,
-  };
+    requestId: "req-1",
+    messageTime: "0",
+    finish: false,
+    isFinal: true,
+    id: "task-1",
+    ...fields,
+  } as unknown as MESSAGE.EventData;
 }
 
 describe("timelineItems", () => {
@@ -184,7 +179,7 @@ describe("timelineItems", () => {
     });
 
     expect(frames).toHaveLength(1);
-    expect(frames[0].resultMap.eventData?.resultMap.messageType).toBe("result");
+    expect(frames[0].resultMap.eventData?.messageType).toBe("result");
   });
 
   it("committed ARTIFACT without artifact identity never becomes a File card", () => {
@@ -301,7 +296,7 @@ describe("timelineItems", () => {
     ]);
 
     expect(frames).toHaveLength(2);
-    expect(frames[0].resultMap.eventData?.resultMap.messageType).toBe("tool_result");
+    expect(frames[0].resultMap.eventData?.messageType).toBe("tool_result");
     expect(frames[1].finished).toBe(true);
   });
 
@@ -357,7 +352,7 @@ describe("timelineItems", () => {
       },
     }]);
 
-    expect(frames[0].resultMap.eventData?.resultMap.result).toBe("完整正文");
+    expect(frames[0].resultMap.eventData?.result).toBe("完整正文");
   });
 
   it("已完成的 agent_stream 没有 responseAll 时使用已合并正文", () => {
@@ -375,7 +370,7 @@ describe("timelineItems", () => {
       },
     }]);
 
-    expect(frames[0].resultMap.eventData?.resultMap.result).toBe("完整正文");
+    expect(frames[0].resultMap.eventData?.result).toBe("完整正文");
   });
 
   it("deep_search 的多个阶段快照在同一条工具项下不会互相覆盖", () => {
@@ -383,7 +378,7 @@ describe("timelineItems", () => {
       eventData("task", {
         messageType: "deep_search",
         toolCallId: "call-1",
-        resultMap: {
+        stage: {
           messageType: "extend",
           isFinal: false,
           searchFinish: false,
@@ -396,7 +391,7 @@ describe("timelineItems", () => {
       eventData("task", {
         messageType: "deep_search",
         toolCallId: "call-1",
-        resultMap: {
+        stage: {
           messageType: "chapter_summary",
           isFinal: false,
           chapterId: "C1",
@@ -411,7 +406,7 @@ describe("timelineItems", () => {
       eventData("task", {
         messageType: "deep_search",
         toolCallId: "call-1",
-        resultMap: {
+        stage: {
           messageType: "report",
           isFinal: true,
           answer: "完整报告",
@@ -432,7 +427,7 @@ describe("timelineItems", () => {
     );
 
     expect(frames.map((frame) => {
-      const nested = frame.resultMap.eventData?.resultMap.resultMap as
+      const nested = frame.resultMap.eventData?.stage as
         | Record<string, unknown>
         | undefined;
       return nested?.messageType;
@@ -444,7 +439,7 @@ describe("timelineItems", () => {
       eventData("task", {
         messageType: "deep_search",
         toolCallId: "call-1",
-        resultMap: {
+        stage: {
           messageType: "search",
           searchResult: {
             query: ["query-a"],
@@ -455,7 +450,7 @@ describe("timelineItems", () => {
       eventData("task", {
         messageType: "deep_search",
         toolCallId: "call-1",
-        resultMap: {
+        stage: {
           messageType: "search",
           searchResult: {
             query: ["query-b"],
@@ -466,7 +461,7 @@ describe("timelineItems", () => {
       eventData("task", {
         messageType: "deep_search",
         toolCallId: "call-1",
-        resultMap: {
+        stage: {
           messageType: "report",
           isFinal: false,
           answer: "前半",
@@ -475,7 +470,7 @@ describe("timelineItems", () => {
       eventData("task", {
         messageType: "deep_search",
         toolCallId: "call-1",
-        resultMap: {
+        stage: {
           messageType: "report",
           isFinal: false,
           answer: "后半",
@@ -484,7 +479,7 @@ describe("timelineItems", () => {
       eventData("task", {
         messageType: "deep_search",
         toolCallId: "call-1",
-        resultMap: {
+        stage: {
           messageType: "report",
           isFinal: true,
           answer: "完整报告",
@@ -504,7 +499,7 @@ describe("timelineItems", () => {
       }))
     );
     const stages = frames.map((frame) =>
-      frame.resultMap.eventData?.resultMap.resultMap as
+      frame.resultMap.eventData?.stage as
         | Record<string, unknown>
         | undefined
     );

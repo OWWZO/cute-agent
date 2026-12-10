@@ -58,7 +58,7 @@ export function resolveToolRendererKind(tool: CHAT.Task): ToolRendererKind {
   if (name === "read") {
     return "read";
   }
-  if (name === "task" || isSubAgentParentTask(tool)) {
+  if (isSubAgentParentTask(tool)) {
     return "agent";
   }
   if (name === "askuserquestion" || tool.messageType === "ask_user_question") {

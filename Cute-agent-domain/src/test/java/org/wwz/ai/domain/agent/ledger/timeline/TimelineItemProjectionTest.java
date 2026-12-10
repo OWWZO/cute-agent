@@ -25,19 +25,17 @@ public class TimelineItemProjectionTest {
     }
 
     @Test
-    public void normalizeUiEventReadsNestedResultMapButWritesFlatFields() {
+    public void normalizeUiEventIgnoresLegacyResultMap() {
         Map<String, Object> event = new LinkedHashMap<>();
         event.put("resultMap", Map.of("messageType", "tool_call", "toolCallId", "call-2"));
 
         Map<String, Object> normalized =
                 TimelineItemProjection.normalizeUiEvent("req-1", "session-1", event);
 
-        Assert.assertEquals("call-2", normalized.get("toolCallId"));
+        Assert.assertNull("旧 resultMap 不再参与身份解析", normalized.get("toolCallId"));
         Assert.assertEquals("req-1", normalized.get("requestId"));
-        Assert.assertFalse("原始不可变 resultMap 不能被写入",
-                ((Map<?, ?>) event.get("resultMap")).containsKey("requestId"));
-        Assert.assertSame("旧 resultMap 只读，不能在副本里替换掉",
-                event.get("resultMap"), normalized.get("resultMap"));
+        Assert.assertFalse("新事件不再保留 resultMap", normalized.containsKey("resultMap"));
+        Assert.assertTrue("不得改到调用方原始事件", event.containsKey("resultMap"));
     }
 
     @Test
@@ -220,8 +218,7 @@ public class TimelineItemProjectionTest {
         Map<String, Object> envelope = new LinkedHashMap<>();
         envelope.put("messageType", "tool_result");
         envelope.put("toolResult", view);
-        Map<String, Object> eventData = new LinkedHashMap<>();
-        eventData.put("resultMap", envelope);
+        Map<String, Object> eventData = new LinkedHashMap<>(envelope);
 
         TimelineItemView item = TimelineItemProjection.projectEvent(
                 "req-1",
@@ -399,15 +396,11 @@ public class TimelineItemProjectionTest {
     @Test
     public void envelopeLevelSubAgentLinkageMustBeProjected() {
         Map<String, Object> event = new LinkedHashMap<>();
-        event.put("messageType", "task");
+        event.put("messageType", "agent_stream");
         event.put("messageId", "msg-child");
         event.put("parentToolCallId", "call-parent");
         event.put("subAgentId", "agent-child");
-        event.put("resultMap", new LinkedHashMap<>(Map.of(
-                "messageType", "agent_stream",
-                "messageId", "msg-child",
-                "status", "success"
-        )));
+        event.put("status", "success");
 
         TimelineItemView item = TimelineItemProjection.projectEvent(
                 "req-1",
@@ -895,7 +888,7 @@ public class TimelineItemProjectionTest {
     }
 
     @Test
-    public void threeLayerToolEnvelopeKeepsRunningToolIdentity() {
+    public void flatToolEnvelopeKeepsRunningToolIdentity() {
         Map<String, Object> eventData = realtimeToolEnvelope("tool_call", Map.of(
                 "toolCallId", "call-3",
                 "toolName", "Bash",
@@ -957,21 +950,9 @@ public class TimelineItemProjectionTest {
 
     private Map<String, Object> realtimeToolEnvelope(String messageType,
                                                      Map<String, Object> stagePayload) {
-        Map<String, Object> stage = new LinkedHashMap<>(stagePayload);
-        stage.put("messageType", messageType);
-
-        Map<String, Object> printerWrapper = new LinkedHashMap<>();
-        printerWrapper.put("agentType", "main");
-        printerWrapper.put("messageType", messageType);
-        printerWrapper.put("resultMap", stage);
-
-        Map<String, Object> payload = new LinkedHashMap<>();
-        payload.put("messageType", messageType);
-        payload.put("resultMap", printerWrapper);
-
-        Map<String, Object> eventData = new LinkedHashMap<>();
-        eventData.put("messageType", "task");
-        eventData.put("resultMap", payload);
+        Map<String, Object> eventData = new LinkedHashMap<>(stagePayload);
+        eventData.put("agentType", "main");
+        eventData.put("messageType", messageType);
         return eventData;
     }
 
@@ -991,16 +972,8 @@ public class TimelineItemProjectionTest {
     }
 
     private Map<String, Object> event(String nestedType, Map<String, Object> fields) {
-        Map<String, Object> task = new LinkedHashMap<>(fields);
-        task.put("messageType", nestedType);
-        Map<String, Object> taskResult = new LinkedHashMap<>();
-        taskResult.put("toolCallId", fields.get("toolCallId"));
-        task.put("resultMap", taskResult);
-
-        Map<String, Object> event = new LinkedHashMap<>();
-        event.put("messageType", "task");
-        event.put("messageId", fields.get("messageId"));
-        event.put("resultMap", task);
+        Map<String, Object> event = new LinkedHashMap<>(fields);
+        event.put("messageType", nestedType);
         return event;
     }
 }

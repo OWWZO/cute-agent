@@ -89,7 +89,7 @@ public class PlanApprovalToolInvocationProjectorTest {
 
     private Map<String, Object> payloadOf(List<ProjectedReplayEvent> events) {
         Assert.assertEquals(1, events.size());
-        return castMap(castMap(events.get(0).getResultMap()).get("resultMap"));
+        return castMap(events.get(0).getResultMap());
     }
 
     private IPlanApprovalRepository repository(PlanApprovalRecord record) {

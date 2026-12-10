@@ -23,32 +23,30 @@ type AskUserToolCallProps = {
   defaultExpanded?: boolean;
 };
 
-/** ask-user 载荷固定三层查找顺序：resultMap.resultMap → resultMap → task 顶层。 */
+/** ask-user 载荷查找顺序：resultMap → task 顶层。 */
 function readToolPayload(tool: CHAT.Task) {
   const resultMap = (tool.resultMap || {}) as Record<string, unknown>;
-  const nested = (resultMap.resultMap || {}) as Record<string, unknown>;
   const toolAny = tool as unknown as Record<string, unknown>;
   return {
     resultMap,
-    nested,
     toolAny,
   };
 }
 
 function resolveQuestions(tool: CHAT.Task) {
-  const { resultMap, nested, toolAny } = readToolPayload(tool);
+  const { resultMap, toolAny } = readToolPayload(tool);
   const fromMap =
-    nested.questions || resultMap.questions || toolAny.questions || undefined;
+    resultMap.questions || toolAny.questions || undefined;
   const fromMapParsed = normalizeAskQuestions(fromMap);
   if (fromMapParsed.length) return fromMapParsed;
   return parseAskInput(resolveTaskToolArg(tool));
 }
 
 function resolveAnswers(tool: CHAT.Task) {
-  const { resultMap, nested, toolAny } = readToolPayload(tool);
+  const { resultMap, toolAny } = readToolPayload(tool);
   const fromMap = parseAskAnswersRecord({
-    answers: nested.answers || resultMap.answers || toolAny.answers,
-    note: nested.note || resultMap.note || toolAny.note,
+    answers: resultMap.answers || toolAny.answers,
+    note: resultMap.note || toolAny.note,
   });
   if (fromMap.recognized) return fromMap;
   return parseAskOutput(resolveTaskToolOutput(tool));

@@ -383,20 +383,15 @@ export function shouldRefreshWorkspaceTask(eventData?: MESSAGE.EventData) {
     return false;
   }
 
-  if (
-    eventData.messageType === "task" &&
-    ["agent_stream", "tool_thought"].includes(
-      eventData.resultMap?.messageType || ""
-    )
-  ) {
+  if (["agent_stream", "tool_thought"].includes(eventData.messageType || "")) {
     return false;
   }
 
-  const innerType = eventData.resultMap?.messageType || eventData.messageType;
+  const innerType = eventData.messageType;
   // 事件数据不是完整 CHAT.Task：构造一次伪任务，供下面各判定函数复用。
   const pseudoTask = {
     messageType: innerType,
-    resultMap: eventData.resultMap,
+    resultMap: eventData,
     artifactRefs: eventData.artifactRefs,
   } as unknown as CHAT.Task;
 
@@ -463,7 +458,7 @@ export function shouldForceTimelineFlush(
     return false;
   }
   const outerType = String(eventData.messageType || "");
-  const innerType = String(eventData.resultMap?.messageType || "");
+  const innerType = String(eventData.messageType || "");
   return (
     FORCE_TIMELINE_FLUSH_TYPES.has(outerType) ||
     FORCE_TIMELINE_FLUSH_TYPES.has(innerType)
@@ -760,21 +755,16 @@ function readAskUserStatus(tool?: HitlTaskNode): string {
     return "";
   }
   const resultMap = (tool.resultMap || {}) as Record<string, unknown>;
-  const nested = (resultMap.resultMap || resultMap) as Record<string, unknown>;
-  return String(nested.status || resultMap.status || "").trim().toLowerCase();
+  return String(resultMap.status || "").trim().toLowerCase();
 }
 
 /** SSE 帧是否为 AskUserQuestion / ExitPlanMode 让步卡片 */
 export function isHitlYieldEvent(eventData?: MESSAGE.EventData | null): boolean {
   const type = eventData?.messageType;
-  const nestedType = eventData?.resultMap?.messageType;
   return (
     type === "ask_user_question" ||
     type === "desktop_control" ||
-    type === "plan_approval" ||
-    nestedType === "ask_user_question" ||
-    nestedType === "desktop_control" ||
-    nestedType === "plan_approval"
+    type === "plan_approval"
   );
 }
 
@@ -805,12 +795,10 @@ export function hasPendingAskUserQuestion(chat?: CHAT.ChatItem | null): boolean 
       if (!status) {
         // 缺 status：已 finish/isFinal 视为已决，避免续跑收尾后误判回 WAITING
         const resultMap = (tool.resultMap || {}) as Record<string, unknown>;
-        const nested = (resultMap.resultMap || resultMap) as Record<string, unknown>;
         const settled = Boolean(
           tool.finish ||
             tool.isFinal ||
-            resultMap.isFinal === true ||
-            nested.isFinal === true
+            resultMap.isFinal === true
         );
         if (!settled) {
           return true;

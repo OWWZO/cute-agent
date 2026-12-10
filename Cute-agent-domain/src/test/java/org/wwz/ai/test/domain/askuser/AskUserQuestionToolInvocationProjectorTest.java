@@ -30,7 +30,7 @@ public class AskUserQuestionToolInvocationProjectorTest {
 
         Assert.assertEquals(1, events.size());
         Map<String, Object> response = castMap(events.get(0).getResultMap());
-        Map<String, Object> payload = castMap(response.get("resultMap"));
+        Map<String, Object> payload = response;
         Assert.assertEquals("ask_user_question", payload.get("messageType"));
         Assert.assertEquals("answered", payload.get("status"));
         Assert.assertEquals("uq_1", payload.get("questionId"));
@@ -71,7 +71,7 @@ public class AskUserQuestionToolInvocationProjectorTest {
                 .project(invocation, List.of(), new AgentStreamAccumulator());
 
         Map<String, Object> response = castMap(events.get(0).getResultMap());
-        Map<String, Object> payload = castMap(response.get("resultMap"));
+        Map<String, Object> payload = response;
         Assert.assertEquals("answered", payload.get("status"));
         Assert.assertEquals("React", castMap(payload.get("answers")).get("选框架？"));
     }
@@ -109,7 +109,7 @@ public class AskUserQuestionToolInvocationProjectorTest {
                 .project(invocation, List.of(), new AgentStreamAccumulator());
 
         Map<String, Object> response = castMap(events.get(0).getResultMap());
-        Map<String, Object> payload = castMap(response.get("resultMap"));
+        Map<String, Object> payload = response;
         Assert.assertEquals("answered", payload.get("status"));
         Assert.assertEquals("uq_3", payload.get("questionId"));
         Assert.assertEquals("React", castMap(payload.get("answers")).get("选框架？"));
@@ -146,7 +146,7 @@ public class AskUserQuestionToolInvocationProjectorTest {
                 .project(invocation, List.of(), new AgentStreamAccumulator());
 
         Assert.assertEquals(1, events.size());
-        Map<String, Object> payload = castMap(castMap(events.get(0).getResultMap()).get("resultMap"));
+        Map<String, Object> payload = castMap(events.get(0).getResultMap());
         Assert.assertEquals("ask_user_question", payload.get("messageType"));
         Assert.assertEquals("pending", payload.get("status"));
         Assert.assertEquals("uq_9", payload.get("questionId"));

@@ -65,14 +65,8 @@ export function isToolArgStreaming(tool?: CHAT.Task | MESSAGE.Task): boolean {
   }
   const top = tool as unknown as Record<string, unknown>;
   const resultMap = (tool.resultMap || {}) as Record<string, unknown>;
-  const nested =
-    resultMap.resultMap &&
-    typeof resultMap.resultMap === "object" &&
-    !Array.isArray(resultMap.resultMap)
-      ? (resultMap.resultMap as Record<string, unknown>)
-      : {};
   const status = String(
-    resultMap.status || nested.status || top.status || ""
+    resultMap.status || top.status || ""
   ).toLowerCase();
   // 终态优先于 argsStreaming：取消/超时/失败后即使上一帧还标着 true，
   // 也不能继续闪逐字光标。
@@ -89,16 +83,15 @@ export function isToolArgStreaming(tool?: CHAT.Task | MESSAGE.Task): boolean {
     status === "completed" ||
     status === "done" ||
     resultMap.isFinal === true ||
-    nested.isFinal === true ||
     tool.isFinal ||
     tool.finish
   ) {
     return false;
   }
-  if (resultMap.argsStreaming === true || nested.argsStreaming === true) {
+  if (resultMap.argsStreaming === true) {
     return true;
   }
-  if (resultMap.argsStreaming === false || nested.argsStreaming === false) {
+  if (resultMap.argsStreaming === false) {
     return false;
   }
   return status === "streaming" || status === "preparing";
@@ -118,14 +111,8 @@ export function shouldShowToolArgStream(tool?: CHAT.Task | MESSAGE.Task): boolea
     return true;
   }
   const resultMap = (tool.resultMap || {}) as Record<string, unknown>;
-  const nested =
-    resultMap.resultMap &&
-    typeof resultMap.resultMap === "object" &&
-    !Array.isArray(resultMap.resultMap)
-      ? (resultMap.resultMap as Record<string, unknown>)
-      : {};
   const status = String(
-    resultMap.status || nested.status || ""
+    resultMap.status || ""
   ).toLowerCase();
   if (
     status === "success" ||
@@ -141,7 +128,6 @@ export function shouldShowToolArgStream(tool?: CHAT.Task | MESSAGE.Task): boolea
     status === "completed" ||
     status === "done" ||
     resultMap.isFinal === true ||
-    nested.isFinal === true ||
     tool.isFinal ||
     tool.finish
   ) {
@@ -152,8 +138,6 @@ export function shouldShowToolArgStream(tool?: CHAT.Task | MESSAGE.Task): boolea
     const args =
       (typeof resultMap.argumentsRaw === "string" && resultMap.argumentsRaw) ||
       (typeof resultMap.argumentsText === "string" && resultMap.argumentsText) ||
-      (typeof nested.argumentsRaw === "string" && nested.argumentsRaw) ||
-      (typeof nested.argumentsText === "string" && nested.argumentsText) ||
       "";
     if (!args.trim()) {
       return false;

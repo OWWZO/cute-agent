@@ -36,7 +36,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value);
 }
 
-function readNestedTimelineField(
+function readTimelineField(
   value: unknown,
   key: "artifactId" | "toolInvocationId",
 ): number | string | undefined {
@@ -47,7 +47,7 @@ function readNestedTimelineField(
   if (direct !== null && direct !== undefined && String(direct).trim()) {
     return direct as number | string;
   }
-  return readNestedTimelineField(value.resultMap, key);
+  return undefined;
 }
 
 function isPositiveNumericId(value: unknown): boolean {
@@ -73,13 +73,13 @@ export function isRenderableTimelineItem(item: AgentTimelineItem): boolean {
   }
   const artifactId =
     item.payload?.artifactId
-    ?? readNestedTimelineField(item.payload?.eventData, "artifactId");
+    ?? readTimelineField(item.payload?.eventData, "artifactId");
   if (!isPositiveNumericId(artifactId)) {
     return false;
   }
   const toolInvocationId =
     item.payload?.toolInvocationId
-    ?? readNestedTimelineField(item.payload?.eventData, "toolInvocationId");
+    ?? readTimelineField(item.payload?.eventData, "toolInvocationId");
   if (!isPositiveNumericId(toolInvocationId)) {
     return false;
   }
@@ -142,7 +142,6 @@ export function timelineEnvelopeToLegacy(raw: Record<string, unknown>): Record<s
     errorMsg: runTerminal ? raw.errorMsg ?? "" : raw.errorMsg,
     resultMap: eventData
       ? {
-        ...(isRecord(raw.resultMap) ? raw.resultMap : {}),
         eventData,
       }
       : raw.resultMap,
@@ -203,7 +202,7 @@ export function timelineItemsToReplayFrames(
     for (const eventData of eventDatas) {
       const itemStatus = item.itemStatus ?? item.status;
       frames.push({
-        reqId: String(item.runId || eventData.resultMap?.requestId || ""),
+        reqId: String(item.runId || eventData.requestId || ""),
         status: replayStatus(itemStatus),
         finished: isRunTerminal(item.eventType),
         itemId: item.itemId,
@@ -246,20 +245,14 @@ function withTimelineResponseText(item: AgentTimelineItem): MESSAGE.EventData | 
     return source;
   }
   const eventData = { ...source } as MESSAGE.EventData;
-  const task = eventData.resultMap;
-  if (task && typeof task === "object") {
-    const messageType = String(task.messageType || "");
-    eventData.resultMap = {
-      ...task,
-      ...(messageType === "llm_reasoning" ? { reasoningContent: text } : {}),
-      ...(messageType === "tool_thought" ? { toolThought: text } : {}),
-      ...(messageType === "agent_stream" || messageType === "result" || !messageType
-        ? { result: text, taskSummary: text }
-        : {}),
-    };
-  } else {
-    (eventData as unknown as Record<string, unknown>).result = text;
-  }
+  const messageType = String(eventData.messageType || "");
+  Object.assign(eventData, {
+    ...(messageType === "llm_reasoning" ? { reasoningContent: text } : {}),
+    ...(messageType === "tool_thought" ? { toolThought: text } : {}),
+    ...(messageType === "agent_stream" || messageType === "result" || !messageType
+      ? { result: text, taskSummary: text }
+      : {}),
+  });
   return eventData;
 }
 

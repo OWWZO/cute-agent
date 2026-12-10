@@ -56,9 +56,8 @@ export function resolvePlanApprovalSessionId(
   responseSessionId: string | undefined,
   resultMap: Record<string, unknown>
 ): string {
-  const nested = (resultMap.resultMap || {}) as Record<string, unknown>;
   return String(
-    responseSessionId || nested.sessionId || resultMap.sessionId || ""
+    responseSessionId || resultMap.sessionId || ""
   );
 }
 
@@ -69,10 +68,8 @@ export function resolvePlanApprovalSessionId(
 function pickPlanFields(tool: CHAT.Task) {
   const fields = pickPlanApprovalFields(tool);
   const resultMap = (tool.resultMap || {}) as Record<string, unknown>;
-  const nested = (resultMap.resultMap || {}) as Record<string, unknown>;
-  const inner = (nested.resultMap || {}) as Record<string, unknown>;
   const editedPlanContent = String(
-    inner.editedPlanContent || nested.editedPlanContent || resultMap.editedPlanContent || ""
+    resultMap.editedPlanContent || ""
   );
   return {
     resultMap,

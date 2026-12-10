@@ -46,6 +46,63 @@ public class ConversationLiveProjectorTest {
     }
 
     @Test
+    public void subagentProgressPatchesDispatchRowWithoutCreatingAnotherRow() {
+        Fixture fixture = new Fixture();
+        fixture.projector.onFrame(toolFrame(
+                "req-1", 1, "subagent_start",
+                Map.of(
+                        "toolName", "Agent",
+                        "toolCallId", "call-1",
+                        "childSessionId", "sub_1",
+                        "childRequestId", "sub:req",
+                        "subAgentType", "Explore",
+                        "subAgentDescription", "扫描项目",
+                        "status", "running"
+                ),
+                "running", "派发任务"));
+
+        Assert.assertEquals(1, subagentRows(fixture));
+        Assert.assertNotNull(fixture.projection.row("subagent:sub_1"));
+
+        fixture.projector.onFrame(toolFrame(
+                "req-1", 2, "subagent_progress",
+                Map.of(
+                        "parentToolUseId", "call-1",
+                        "kind", "line",
+                        "text", "已读取 3 个文件",
+                        "phase", "working",
+                        "status", "running",
+                        "elapsedMs", 1200
+                ),
+                "running", "派发任务"));
+
+        Assert.assertEquals(1, subagentRows(fixture));
+        ConversationRow row = fixture.projection.row("subagent:sub_1");
+        Assert.assertEquals("working", row.getPayload().get("subAgentPhase"));
+        Assert.assertEquals(1200L, row.getPayload().get("subAgentElapsedMs"));
+        Assert.assertEquals(List.of("已读取 3 个文件"),
+                row.getPayload().get("subAgentProgressLines"));
+    }
+
+    @Test
+    public void subagentProgressWithoutDispatchTargetIsDropped() {
+        Fixture fixture = new Fixture();
+
+        List<ConversationDelta> deltas = fixture.projector.onFrame(toolFrame(
+                "req-1", 1, "subagent_progress",
+                Map.of(
+                        "agentId", "agent-1",
+                        "kind", "heartbeat",
+                        "status", "running",
+                        "elapsedMs", 1200
+                ),
+                "running", "派发任务"));
+
+        Assert.assertTrue(deltas.isEmpty());
+        Assert.assertTrue(fixture.projection.rows().isEmpty());
+    }
+
+    @Test
     public void finalStreamSnapshotReplacesInsteadOfAppending() {
         Fixture fixture = new Fixture();
         fixture.projector.onFrame(
@@ -477,27 +534,21 @@ public class ConversationLiveProjectorTest {
                 .count();
     }
 
+    private long subagentRows(Fixture fixture) {
+        return fixture.projection.rows().stream()
+                .filter(row -> row.getKind() == ConversationRowKind.SUBAGENT)
+                .count();
+    }
+
     private AgentSessionStreamFrame toolFrame(String runId,
                                               long eventSeq,
                                               String messageType,
                                               Map<String, Object> stagePayload,
                                               String status,
                                               String query) {
-        Map<String, Object> stage = new LinkedHashMap<>(stagePayload);
-        stage.put("messageType", messageType);
-
-        Map<String, Object> printerWrapper = new LinkedHashMap<>();
-        printerWrapper.put("agentType", "main");
-        printerWrapper.put("messageType", messageType);
-        printerWrapper.put("resultMap", stage);
-
-        Map<String, Object> payload = new LinkedHashMap<>();
-        payload.put("messageType", messageType);
-        payload.put("resultMap", printerWrapper);
-
-        Map<String, Object> eventData = new LinkedHashMap<>();
-        eventData.put("messageType", "task");
-        eventData.put("resultMap", payload);
+        Map<String, Object> eventData = new LinkedHashMap<>(stagePayload);
+        eventData.put("agentType", "main");
+        eventData.put("messageType", messageType);
 
         Map<String, Object> resultMap = new LinkedHashMap<>();
         resultMap.put("eventData", eventData);
@@ -541,7 +592,7 @@ public class ConversationLiveProjectorTest {
             task.put("llmInvocationId", "1");
         }
         Map<String, Object> eventData = new LinkedHashMap<>();
-        eventData.put("resultMap", task);
+        eventData.putAll(task);
         Map<String, Object> resultMap = new LinkedHashMap<>();
         resultMap.put("eventData", eventData);
         return AgentSessionStreamFrame.builder()
@@ -560,7 +611,7 @@ public class ConversationLiveProjectorTest {
         task.put("messageType", messageType);
         task.put("result", text);
         Map<String, Object> eventData = new LinkedHashMap<>();
-        eventData.put("resultMap", task);
+        eventData.putAll(task);
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("eventData", eventData);
         return TimelineItemView.builder()

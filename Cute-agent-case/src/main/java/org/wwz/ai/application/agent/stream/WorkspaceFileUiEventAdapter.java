@@ -26,8 +26,6 @@ public class WorkspaceFileUiEventAdapter implements WorkspaceFileUiEventPort {
                 || fileEventData == null || fileEventData.isEmpty()) {
             return;
         }
-        Map<String, Object> resultMap = new LinkedHashMap<>();
-        resultMap.put("eventData", new LinkedHashMap<>(fileEventData));
         agentSessionEventBus.publish(rootSessionId, AgentSessionStreamFrame.builder()
                 .reqId(rootSessionId)
                 .packageType("workspace_file")
@@ -37,7 +35,8 @@ public class WorkspaceFileUiEventAdapter implements WorkspaceFileUiEventPort {
                 .status("running")
                 .finished(false)
                 .responseType("text")
-                .resultMap(resultMap)
+                // 文件事件直接放在帧载荷顶层，不再包一层 eventData 信封。
+                .resultMap(new LinkedHashMap<>(fileEventData))
                 .build());
     }
 }

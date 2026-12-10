@@ -21,6 +21,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * 工具调用历史回放投影基类。
@@ -32,6 +33,11 @@ import java.util.Map;
 abstract class AbstractToolInvocationProjector implements ToolInvocationProjector {
 
     private static final ObjectMapper MAPPER = new ObjectMapper();
+    /** 需要保留独立 stage 子对象的专用卡类型，与实时打印器保持一致。 */
+    private static final Set<String> STAGE_PAYLOAD_TYPES = Set.of(
+            "deep_search",
+            "browser"
+    );
 
     protected String stringValue(Object value) {
         return value == null ? null : String.valueOf(value);
@@ -228,7 +234,13 @@ abstract class AbstractToolInvocationProjector implements ToolInvocationProjecto
                                                               Map<String, Object> resultMap) {
         decorateToolPayload(resultMap, invocation);
         Map<String, Object> response = newToolReplayEnvelope(invocation, logicalMessageType);
-        response.put("resultMap", resultMap);
+        // 专用卡保留 stage 子对象；其余业务字段直接摊进信封顶层，不再产生 resultMap 嵌套。
+        if (STAGE_PAYLOAD_TYPES.contains(logicalMessageType)) {
+            response.put("stage", resultMap);
+        } else {
+            // 投影后的状态比账本原始 status 更具体，必须覆盖 envelope 的同名字段。
+            resultMap.forEach(response::put);
+        }
         // 内层 payload + 外层 envelope 都需要嵌套标签（对齐实时 SSE）
         mirrorNestingToOuter(response, invocation);
         return response;
@@ -240,12 +252,6 @@ abstract class AbstractToolInvocationProjector implements ToolInvocationProjecto
         Map<String, Object> response = newToolReplayEnvelope(invocation, "tool_result");
         response.put("toolResult", toolResult);
         mirrorNestingToOuter(response, invocation);
-        // 镜像进 resultMap，对齐 BaseAgentStreamEventHandler 实时路径
-        if (StringUtils.isNotBlank(invocation == null ? null : invocation.getParentToolCallId())) {
-            Map<String, Object> nested = new LinkedHashMap<>();
-            decorateToolPayload(nested, invocation);
-            response.put("resultMap", nested);
-        }
         return response;
     }
 

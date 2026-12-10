@@ -32,7 +32,7 @@ public class DeepSearchToolInvocationProjectorTest {
         Map<String, Object> response = events.get(0).getResultMap();
         Assert.assertEquals("deep_search", response.get("messageType"));
         @SuppressWarnings("unchecked")
-        Map<String, Object> stage = (Map<String, Object>) response.get("resultMap");
+        Map<String, Object> stage = (Map<String, Object>) response.get("stage");
         Assert.assertEquals("extend", stage.get("messageType"));
         Assert.assertEquals(Boolean.FALSE, stage.get("isFinal"));
         Assert.assertEquals("call-deep-search", stage.get("toolCallId"));
@@ -72,7 +72,7 @@ public class DeepSearchToolInvocationProjectorTest {
         @SuppressWarnings("unchecked")
         Map<String, Object> nested = (Map<String, Object>) events.get(0)
                 .getResultMap()
-                .get("resultMap");
+                .get("stage");
         Assert.assertTrue(nested.get("fileInfo") instanceof List<?>);
         Assert.assertEquals(
                 "新能源汽车行业研究.md",
@@ -115,7 +115,7 @@ public class DeepSearchToolInvocationProjectorTest {
         @SuppressWarnings("unchecked")
         Map<String, Object> nested = (Map<String, Object>) events.get(0)
                 .getResultMap()
-                .get("resultMap");
+                .get("stage");
         Assert.assertEquals("report", nested.get("messageType"));
         List<?> fileInfo = (List<?>) nested.get("fileInfo");
         Assert.assertEquals(1, fileInfo.size());

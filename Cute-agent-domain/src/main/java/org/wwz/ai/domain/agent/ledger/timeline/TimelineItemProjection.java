@@ -137,7 +137,8 @@ public final class TimelineItemProjection {
         Map<String, Object> source = eventData == null
                 ? new LinkedHashMap<>()
                 : new LinkedHashMap<>(eventData);
-        // 身份字段可能落在任意一层 resultMap；统一从这里读，只写回事件顶层。
+        // 新协议只接受扁平事件；旧 resultMap 不再解析，也不再保留在输出里。
+        source.remove("resultMap");
         StreamPayloadResolver.Resolved resolved = StreamPayloadResolver.resolve(source);
         String requestId = firstText(
                 resolved.text("requestId"), runId);

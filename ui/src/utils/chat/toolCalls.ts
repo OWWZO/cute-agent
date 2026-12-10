@@ -28,7 +28,6 @@ export function pickFirstText(...values: unknown[]) {
 
 export function resolveToolCallInput(resultMap?: MESSAGE.ResultMap) {
   // 新旧事件分别使用 input/toolParam；只接受普通对象，避免数组或 null 被误当成参数映射。
-  // 实时 SSE 经 AgentSessionPrinter 多包一层 resultMap，入参常在 nested.input。
   const input = resultMap?.input;
   if (isRecord(input)) {
     return input;
@@ -37,18 +36,6 @@ export function resolveToolCallInput(resultMap?: MESSAGE.ResultMap) {
   const toolParam = resultMap?.toolParam;
   if (isRecord(toolParam)) {
     return toolParam;
-  }
-
-  const nested = isRecord(resultMap?.resultMap)
-    ? (resultMap.resultMap as MESSAGE.ResultMap)
-    : undefined;
-  if (nested && nested !== resultMap) {
-    if (isRecord(nested.input)) {
-      return nested.input;
-    }
-    if (isRecord(nested.toolParam)) {
-      return nested.toolParam;
-    }
   }
 
   return {};
@@ -62,18 +49,13 @@ export type ResolvedToolResult = {
 };
 
 function readResultMapLayers(task?: Record<string, unknown>) {
-  const layers: Record<string, unknown>[] = [];
-  let current = task?.resultMap;
-  for (let depth = 0; depth < 4 && isRecord(current); depth += 1) {
-    layers.push(current);
-    current = current.resultMap;
-  }
-  return layers;
+  const resultMap = task?.resultMap;
+  return isRecord(resultMap) ? [resultMap] : [];
 }
 
 /**
  * 工具状态的生命周期序：越大越靠后。
- * 多层 resultMap 里外层已终态、内层仍残留 running 时，必须让终态赢。
+ * 同一行多次合并时，终态必须赢过迟到的 running。
  */
 const TOOL_STATUS_RANK: Record<string, number> = {
   streaming: 1,
@@ -313,13 +295,7 @@ export function resolveToolCallArgumentsText(resultMap?: MESSAGE.ResultMap) {
   if (typeof resultMap.argumentsText === "string" && resultMap.argumentsText) {
     return resultMap.argumentsText;
   }
-  const nested = isRecord(resultMap.resultMap)
-    ? (resultMap.resultMap as MESSAGE.ResultMap)
-    : null;
-  if (typeof nested?.argumentsRaw === "string" && nested.argumentsRaw) {
-    return nested.argumentsRaw;
-  }
-  return typeof nested?.argumentsText === "string" ? nested.argumentsText : "";
+  return "";
 }
 
 /** 流式 tool_call 卡片稳定键：streamToolKey > toolCallId > messageId */
@@ -331,15 +307,10 @@ export function resolveToolCallStreamKey(
   }
   const record = task as Record<string, unknown>;
   const resultMap = (record.resultMap || record) as Record<string, unknown>;
-  const nested = isRecord(resultMap.resultMap)
-    ? (resultMap.resultMap as Record<string, unknown>)
-    : {};
   return pickFirstText(
     resultMap.toolItemId && `item:${resultMap.toolItemId}`,
-    nested.toolItemId && `item:${nested.toolItemId}`,
     record.toolItemId && `item:${record.toolItemId}`,
     resultMap.streamToolKey,
-    nested.streamToolKey,
     record.streamToolKey,
     resolveTaskToolCallId(task as Partial<MESSAGE.Task>),
     typeof record.messageId === "string" ? record.messageId : "",
@@ -372,15 +343,13 @@ export function resolveTaskToolCallId(
 
   const record = task as Record<string, unknown>;
   const resultMap = (record.resultMap || {}) as Record<string, unknown>;
-  const nested = (resultMap.resultMap || {}) as Record<string, unknown>;
   const toolResult = (record.toolResult || {}) as Record<string, unknown>;
   const resolvedToolResult = resolveTaskToolResult(task);
 
-  // 兼容 realtime / history / 多层 resultMap 展开后的多种落点，避免父 Agent
-  // 无法登记 toolCallId 导致子工具挂不上 children。
+  // realtime / history 都读同一份扁平 resultMap，避免父 Agent 无法登记
+  // toolCallId 导致子工具挂不上 children。
   return pickFirstText(
     resultMap.toolCallId,
-    nested.toolCallId,
     toolResult.toolCallId,
     resolvedToolResult?.toolCallId,
     record.toolCallId,
@@ -477,9 +446,7 @@ function readHtmlPreviewFileInfo(task: MESSAGE.Task | undefined) {
     return [];
   }
   const resultMap = resolveTaskResultMap(task) as Record<string, unknown>;
-  const nested = isRecord(resultMap.resultMap) ? resultMap.resultMap : undefined;
   const candidates = [
-    nested?.fileInfo,
     resultMap.fileInfo,
     task.resultMap?.fileInfo,
     (task as { fileInfo?: unknown }).fileInfo,
@@ -501,7 +468,6 @@ export function mergeHtmlPreviewIntoToolCall(
   htmlTask: MESSAGE.Task
 ): MESSAGE.Task {
   const htmlMap = resolveTaskResultMap(htmlTask) as Record<string, unknown>;
-  const nested = isRecord(htmlMap.resultMap) ? htmlMap.resultMap : undefined;
   const fileInfo = readHtmlPreviewFileInfo(htmlTask);
   const artifactRefs = Array.isArray(htmlTask.artifactRefs) && htmlTask.artifactRefs.length
     ? [...htmlTask.artifactRefs]
@@ -510,21 +476,15 @@ export function mergeHtmlPreviewIntoToolCall(
       : undefined;
   const previewUrl = pickFirstText(
     htmlMap.previewUrl,
-    nested?.previewUrl,
-    htmlMap.domainUrl,
-    nested?.domainUrl
+    htmlMap.domainUrl
   );
   const downloadUrl = pickFirstText(
     htmlMap.downloadUrl,
-    nested?.downloadUrl,
-    htmlMap.ossUrl,
-    nested?.ossUrl
+    htmlMap.ossUrl
   );
   const primaryFileName = pickFirstText(
     htmlMap.primaryFileName,
-    nested?.primaryFileName,
-    htmlMap.fileName,
-    nested?.fileName
+    htmlMap.fileName
   );
 
   return {

@@ -47,6 +47,9 @@ public final class ConversationRowMapper {
             "user_inject",
             "llm_retry",
             "task",
+            // progress 是已有派发行的运行态补丁，不是独立事实。
+            // 让它成行会在子会话里长出一张没有 childSessionId 的“幽灵派发卡”。
+            "subagent_progress",
             // 目录行可能只有 itemId/kind/status；没有可识别类型时显式跳过，
             // 不能把 null 传进 Set.contains 打断整条会话投影。
             UNKNOWN_LOGICAL_TYPE
@@ -183,12 +186,27 @@ public final class ConversationRowMapper {
             return null;
         }
         Map<String, Object> payload = payloadOf(kind, item, eventData);
+        if (kind == ConversationRowKind.SUBAGENT && !hasDispatchIdentity(payload)) {
+            // SUBAGENT 行必须能回答“这次派发是谁触发的、子会话在哪”。
+            // 没有 toolCallId / childSessionId 的行只是进度或损坏数据，
+            // 不能进入时间线变成一张点不开的卡片。
+            return null;
+        }
         if (kind == ConversationRowKind.TOOL_CALL && !hasToolIdentity(item, payload)) {
             // 没有名字、没有 toolCallId、也没有结果的工具行没有可渲染的事实，
             // 只会变成一排“tool”空壳。等 tool_call/tool_result 再成卡。
             return null;
         }
         return buildRow(turnId, runId, sessionId, runStatus, orderKey, timestamp, item, kind, payload);
+    }
+
+    private static boolean hasDispatchIdentity(Map<String, Object> payload) {
+        return StringUtils.isNotBlank(payloadTextValue(payload.get("toolCallId")))
+                || StringUtils.isNotBlank(payloadTextValue(payload.get("childSessionId")));
+    }
+
+    private static String payloadTextValue(Object value) {
+        return value == null ? null : String.valueOf(value);
     }
 
     private static ConversationRow mapRunFinalRow(String turnId,
@@ -425,6 +443,14 @@ public final class ConversationRowMapper {
                         firstValueFrom(toolViews, "summary", "result"));
                 putIfPresent(payload, "state",
                         firstValueFrom(toolViews, "subagentState", "status"));
+                putIfPresent(payload, "subAgentPhase",
+                        firstValueFrom(toolViews, "subAgentPhase", "subagentState", "phase", "status"));
+                putIfPresent(payload, "subAgentElapsedMs",
+                        firstValueFrom(toolViews, "subAgentElapsedMs", "elapsedMs", "durationMs"));
+                putIfPresent(payload, "subAgentLiveText",
+                        firstValueFrom(toolViews, "subAgentLiveText", "text"));
+                putIfPresent(payload, "subAgentProgressLines",
+                        firstValueFrom(toolViews, "subAgentProgressLines"));
                 putIfPresent(payload, "toolCallId", firstText(
                         firstValueFrom(toolViews, "toolCallId"),
                         firstValueFrom(toolViews, "parentToolUseId")));

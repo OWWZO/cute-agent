@@ -184,10 +184,8 @@ public class ConversationProjectionParityTest {
     }
 
     private Map<String, Object> eventData(String messageType, Map<String, Object> task) {
-        Map<String, Object> resultMap = new LinkedHashMap<>(task);
-        resultMap.put("messageType", messageType);
-        Map<String, Object> eventData = new LinkedHashMap<>();
-        eventData.put("resultMap", resultMap);
+        Map<String, Object> eventData = new LinkedHashMap<>(task);
+        eventData.put("messageType", messageType);
         return eventData;
     }
 
@@ -243,7 +241,7 @@ public class ConversationProjectionParityTest {
                                           String query) {
         Map<String, Object> eventData = new LinkedHashMap<>();
         task.put("requestId", runId);
-        eventData.put("resultMap", task);
+        eventData.putAll(task);
         Map<String, Object> resultMap = new LinkedHashMap<>();
         resultMap.put("eventData", eventData);
         return AgentSessionStreamFrame.builder()

@@ -109,7 +109,7 @@ describe("TimelineStore", () => {
       itemId: "llm:15636",
       kind: "ASSISTANT_MESSAGE",
       phase: "INTERMEDIATE",
-      resultMap: { eventData: { resultMap: { messageType: "result" } } },
+      resultMap: { eventData: { messageType: "result" } },
     })).toBe(false);
   });
 
@@ -130,24 +130,20 @@ describe("TimelineStore", () => {
       kind: "TOOL_CALL" as const,
       payload: {
         eventData: {
-          messageType: "task",
+          messageType: "deep_search",
           messageId: "msg-deep",
           taskId: "task-deep",
           taskOrder: 1,
           messageOrder: 1,
-          resultMap: {
-            messageType: "deep_search",
-            messageId: "msg-deep",
-            messageTime: "1",
-            resultMap: {
-              messageType: "chapter_summary",
-              chapterId: "C1",
-              chapterTitle: "第一章",
-              chapterOrder: 1,
-              chapterSummary: summary,
-              answer: summary,
-              chapterStreaming: streaming,
-            },
+          messageTime: "1",
+          stage: {
+            messageType: "chapter_summary",
+            chapterId: "C1",
+            chapterTitle: "第一章",
+            chapterOrder: 1,
+            chapterSummary: summary,
+            answer: summary,
+            chapterStreaming: streaming,
           },
         },
       },
@@ -156,10 +152,10 @@ describe("TimelineStore", () => {
     store.upsertMany([chapter("第一段", true) as never]);
     store.upsertMany([chapter("第一段第二段", true) as never]);
 
-    const payload = store.values()[0].payload?.eventData?.resultMap as
+    const payload = store.values()[0].payload?.eventData as
       | Record<string, unknown>
       | undefined;
-    const stage = payload?.resultMap as Record<string, unknown> | undefined;
+    const stage = payload?.stage as Record<string, unknown> | undefined;
     expect(stage?.chapterSummary).toBe("第一段第二段");
     expect(stage?.chapterStreaming).toBe(true);
   });
@@ -172,17 +168,13 @@ describe("TimelineStore", () => {
       kind: "TOOL_CALL" as const,
       payload: {
         eventData: {
-          messageType: "task",
+          messageType: "deep_search",
           messageId: "msg-deep",
           taskId: "task-deep",
           taskOrder: 1,
           messageOrder: 1,
-          resultMap: {
-            messageType: "deep_search",
-            messageId: "msg-deep",
-            messageTime: "1",
-            resultMap: stage,
-          },
+          messageTime: "1",
+          stage,
         },
       },
     });
@@ -208,12 +200,11 @@ describe("TimelineStore", () => {
     }) as never]);
 
     const history = store.values()[0].payload?.eventDataHistory || [];
-    const search = history.find((event) => {
-      const payload = event.resultMap as unknown as Record<string, unknown> | undefined;
-      return (payload?.resultMap as Record<string, unknown> | undefined)?.messageType === "search";
-    });
-    const searchPayload = search?.resultMap as unknown as Record<string, unknown> | undefined;
-    const searchResult = (searchPayload?.resultMap as Record<string, unknown> | undefined)
+    const search = history.find((event) =>
+      (event.stage as Record<string, unknown> | undefined)?.messageType === "search"
+    );
+    const searchPayload = search as unknown as Record<string, unknown> | undefined;
+    const searchResult = (searchPayload?.stage as Record<string, unknown> | undefined)
       ?.searchResult as Record<string, unknown> | undefined;
     expect(searchResult?.docs).toEqual([
       [{ title: "来源一", link: "https://example.com/a" }],
@@ -228,17 +219,13 @@ describe("TimelineStore", () => {
       orderKey,
       payload: {
         eventData: {
-          messageType: "task",
+          messageType: "deep_search",
           messageId: "msg-deep",
           taskId: "task-deep",
           taskOrder: 1,
           messageOrder: orderKey,
-          resultMap: {
-            messageType: "deep_search",
-            messageId: "msg-deep",
-            messageTime: String(orderKey),
-            resultMap: stage,
-          },
+          messageTime: String(orderKey),
+          stage,
         },
       },
     });
@@ -267,8 +254,7 @@ describe("TimelineStore", () => {
 
     const history = store.values()[0]?.payload?.eventDataHistory || [];
     expect(history.map((event) => {
-      const outer = event.resultMap as unknown as Record<string, unknown>;
-      const nested = outer.resultMap as Record<string, unknown> | undefined;
+      const nested = event.stage as Record<string, unknown> | undefined;
       return nested?.messageType;
     })).toEqual(["search", "chapter_summary", "report"]);
   });
@@ -287,20 +273,16 @@ describe("TimelineStore", () => {
       seq: eventId.endsWith("2") ? 2 : eventId.endsWith("3") ? 3 : 1,
       payload: {
         eventData: {
-          messageType: "task",
+          messageType: "deep_search",
           messageId: "msg-deep",
           taskId: "task-deep",
           taskOrder: 1,
           messageOrder: 1,
-          resultMap: {
-            messageType: "deep_search",
-            messageId: "msg-deep",
-            messageTime: "1",
-            resultMap: {
-              messageType: "report",
-              answer,
-              isFinal,
-            },
+          messageTime: "1",
+          stage: {
+            messageType: "report",
+            answer,
+            isFinal,
           },
         },
       },
@@ -311,8 +293,8 @@ describe("TimelineStore", () => {
     expect(
       (
         (
-          store.values()[0].payload?.eventData?.resultMap as unknown as Record<string, unknown>
-        ).resultMap as Record<string, unknown>
+          store.values()[0].payload?.eventData as unknown as Record<string, unknown>
+        ).stage as Record<string, unknown>
       ).answer
     ).toBe("第一段第二段");
 
@@ -320,8 +302,8 @@ describe("TimelineStore", () => {
     expect(
       (
         (
-          store.values()[0].payload?.eventData?.resultMap as unknown as Record<string, unknown>
-        ).resultMap as Record<string, unknown>
+          store.values()[0].payload?.eventData as unknown as Record<string, unknown>
+        ).stage as Record<string, unknown>
       ).answer
     ).toBe("完整报告");
   });

@@ -114,8 +114,7 @@ final class RunFinalEventAssembler {
         if (eventDataMap != null && hasNestedSubAgentParent(eventDataMap)) {
             return false;
         }
-        Object nested = resultMap.get("resultMap");
-        return !(nested instanceof Map<?, ?> nestedMap) || !hasNestedSubAgentParent(nestedMap);
+        return true;
     }
 
     private static boolean hasNestedSubAgentParent(Map<?, ?> resultMap) {

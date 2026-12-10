@@ -57,21 +57,18 @@ export function extractSessionTaskSnapshot(tool?: CHAT.Task | null): SessionTask
 export function asSessionTaskSnapshot(raw?: unknown): SessionTaskSnapshot | null {
   const root = asRecord(raw);
   const resultMap = asRecord(root.resultMap);
-  const nested = asRecord(resultMap.resultMap);
-  const tasks = asSessionTasks(nested.tasks || resultMap.tasks || root.tasks);
+  const tasks = asSessionTasks(resultMap.tasks || root.tasks);
   if (!tasks.length) {
     return null;
   }
-  const total = Number(nested.total ?? resultMap.total ?? root.total ?? tasks.length);
+  const total = Number(resultMap.total ?? root.total ?? tasks.length);
   const completed = Number(
-    nested.completed ??
-      resultMap.completed ??
+    resultMap.completed ??
       root.completed ??
       tasks.filter((task) => task.status === "completed").length
   );
   const inProgress = Number(
-    nested.inProgress ??
-      resultMap.inProgress ??
+    resultMap.inProgress ??
       root.inProgress ??
       tasks.filter((task) => task.status === "in_progress").length
   );

@@ -179,22 +179,20 @@ describe("contentHelpers delivery files", () => {
     ]);
   });
 
-  it("matches simple-showcase.html from nested workspace file events", () => {
+  it("matches simple-showcase.html from workspace file events", () => {
     const files = getTaskFiles({
       messageType: "file",
       resultMap: {
         messageType: "file",
-        resultMap: {
-          fileListOnly: true,
-          fileInfo: [
-            {
-              fileName: "simple-showcase.html",
-              relativePath: "simple-showcase.html",
-              domainUrl: "https://example.com/preview/simple-showcase.html",
-              ossUrl: "https://example.com/download/simple-showcase.html",
-            },
-          ],
-        },
+        fileListOnly: true,
+        fileInfo: [
+          {
+            fileName: "simple-showcase.html",
+            relativePath: "simple-showcase.html",
+            domainUrl: "https://example.com/preview/simple-showcase.html",
+            ossUrl: "https://example.com/download/simple-showcase.html",
+          },
+        ],
       },
     });
     const task = {

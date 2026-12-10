@@ -116,19 +116,11 @@ function resolveTerminalSubAgentPhaseStatus(
   return "";
 }
 
-function nestedResultMap(resultMap?: Record<string, unknown>) {
-  const nested = resultMap?.resultMap;
-  return isRecord(nested) ? nested : undefined;
-}
-
 function pickInput(task?: Partial<CHAT.Task> | Partial<MESSAGE.Task>) {
   const resultMap = resolveTaskResultMap(task) as Record<string, unknown>;
-  const nested = nestedResultMap(resultMap);
   const fromResultMap =
     resultMap?.input ??
-    resultMap?.toolParam ??
-    nested?.input ??
-    nested?.toolParam;
+    resultMap?.toolParam;
   if (isRecord(fromResultMap)) {
     return fromResultMap;
   }
@@ -150,14 +142,77 @@ function pickInput(task?: Partial<CHAT.Task> | Partial<MESSAGE.Task>) {
 function resolveToolName(task?: Partial<CHAT.Task> | Partial<MESSAGE.Task>) {
   const top = task as Record<string, unknown> | undefined;
   const resultMap = resolveTaskResultMap(task) as Record<string, unknown>;
-  const nested = nestedResultMap(resultMap);
   const toolResult = resolveTaskToolResult(task);
   return asText(
     toolResult?.toolName ||
       resultMap?.toolName ||
-      nested?.toolName ||
       // tool_call spread 后 toolName 常在顶层
       top?.toolName
+  );
+}
+
+function hasDispatchIdentity(task?: Partial<CHAT.Task> | Partial<MESSAGE.Task>) {
+  if (!task) {
+    return false;
+  }
+  const top = task as Record<string, unknown>;
+  const resultMap = resolveTaskResultMap(task) as Record<string, unknown>;
+  return Boolean(
+    asText(resultMap.childSessionId) ||
+    asText(top.childSessionId) ||
+    asText(resultMap.toolCallId) ||
+    asText(top.toolCallId)
+  );
+}
+
+/**
+ * 真实派发至少要有“派发调用形状”：Agent/Task 的 prompt、subagent_type 或 description。
+ * 子 Agent 自己的 progress 心跳只有 agentType/description 摘要，没有这些入参；
+ * 不能因为标题像 Agent 就把它当成可下钻的派发卡。
+ */
+function hasDispatchInput(task?: Partial<CHAT.Task> | Partial<MESSAGE.Task>) {
+  if (!task) {
+    return false;
+  }
+  const input = pickInput(task) as Record<string, unknown>;
+  return Boolean(
+    asText(input.prompt) ||
+    asText(input.subagent_type) ||
+    asText(input.subagentType) ||
+    asText(input.description)
+  );
+}
+
+/**
+ * 旧 Agent 观察结果即使没有 toolCallId，也带有 agentType/agentId 元数据。
+ * 这是真实派发的历史形状；progress 心跳没有观察结果，不会命中。
+ */
+function hasObservedAgentResult(task?: Partial<CHAT.Task> | Partial<MESSAGE.Task>) {
+  if (!task) {
+    return false;
+  }
+  const observation = asText(resolveTaskToolResultText(task));
+  if (!observation) {
+    return false;
+  }
+  if (/agentType\s*[:=]/i.test(observation)) {
+    return true;
+  }
+  try {
+    const parsed = JSON.parse(observation) as Record<string, unknown>;
+    return Boolean(asText(parsed.agentType) || asText(parsed.agentId));
+  } catch {
+    return false;
+  }
+}
+
+function hasAgentToolObservation(
+  task?: Partial<CHAT.Task> | Partial<MESSAGE.Task>
+) {
+  const result = resolveTaskToolResult(task);
+  return Boolean(
+    result?.toolName === AGENT_DISPATCH_TOOL_NAME &&
+    (result.toolResult || result.toolParam)
   );
 }
 
@@ -166,10 +221,20 @@ export function isAgentDispatchTask(task?: Partial<CHAT.Task> | Partial<MESSAGE.
     return false;
   }
   const toolName = resolveToolName(task);
-  if (toolName === AGENT_DISPATCH_TOOL_NAME) {
-    return true;
+  const messageType = String(
+    (task as Record<string, unknown>).messageType || ""
+  );
+  if (
+    toolName !== AGENT_DISPATCH_TOOL_NAME &&
+    toolName !== "task" &&
+    messageType !== "task"
+  ) {
+    return false;
   }
-  return false;
+  return hasDispatchIdentity(task)
+    || hasDispatchInput(task)
+    || hasObservedAgentResult(task)
+    || hasAgentToolObservation(task);
 }
 
 /** Agent 卡，或 SendMessage 后台续跑卡：可挂子工具 / 进度 */
@@ -188,14 +253,9 @@ function hasBackgroundFlag(task?: Partial<CHAT.Task> | Partial<MESSAGE.Task>) {
     return true;
   }
   const resultMap = resolveTaskResultMap(task) as Record<string, unknown>;
-  const nested = isRecord(resultMap.resultMap)
-    ? (resultMap.resultMap as Record<string, unknown>)
-    : {};
   if (
     resultMap.run_in_background === true ||
-    resultMap.runInBackground === true ||
-    nested.run_in_background === true ||
-    nested.runInBackground === true
+    resultMap.runInBackground === true
   ) {
     return true;
   }
@@ -219,10 +279,7 @@ function hasResumeFlag(task?: Partial<CHAT.Task> | Partial<MESSAGE.Task>) {
     return false;
   }
   const resultMap = resolveTaskResultMap(task) as Record<string, unknown>;
-  const nested = isRecord(resultMap.resultMap)
-    ? (resultMap.resultMap as Record<string, unknown>)
-    : {};
-  if (resultMap.resumed === true || nested.resumed === true) {
+  if (resultMap.resumed === true) {
     return true;
   }
   const observation = asText(resolveTaskToolResultText(task));
@@ -245,10 +302,7 @@ function hasNestedSubAgentId(task?: Partial<CHAT.Task> | Partial<MESSAGE.Task>) 
     return false;
   }
   const resultMap = resolveTaskResultMap(task) as Record<string, unknown>;
-  const nested = isRecord(resultMap.resultMap)
-    ? (resultMap.resultMap as Record<string, unknown>)
-    : {};
-  return Boolean(asText(resultMap.subAgentId) || asText(nested.subAgentId));
+  return Boolean(asText(resultMap.subAgentId));
 }
 
 export function isSendMessageTool(task?: Partial<CHAT.Task> | Partial<MESSAGE.Task>) {
@@ -287,11 +341,9 @@ export function resolveParentToolUseId(
   }
   const record = task as Record<string, unknown>;
   const resultMap = (record.resultMap || {}) as Record<string, unknown>;
-  const nested = (resultMap.resultMap || {}) as Record<string, unknown>;
   const toolResult = (record.toolResult || {}) as Record<string, unknown>;
   return asText(
     resultMap.parentToolUseId ||
-      nested.parentToolUseId ||
       record.parentToolUseId ||
       toolResult.parentToolUseId
   );
@@ -405,15 +457,13 @@ export function resolveSubAgentDisplay(
 
   let status: SubAgentDisplay["status"] = "unknown";
   const resultMap = resolveTaskResultMap(task) as Record<string, unknown>;
-  const nested = nestedResultMap(resultMap);
   const resultStatus = normalizeStatus(
-    resultMap.status || nested?.status
+    resultMap.status
   );
   const taskRecord = task as Record<string, unknown> | undefined;
   const topLevelStatus = normalizeStatus(taskRecord?.status);
   const phase = normalizeStatus(
     resultMap.subAgentPhase ||
-      nested?.subAgentPhase ||
       taskRecord?.subAgentPhase ||
       taskRecord?.phase
   );
@@ -475,11 +525,10 @@ export function resolveSubAgentDisplay(
   } else if (
     task?.messageType === "tool_call" &&
     !resultMap.isFinal &&
-    nested?.isFinal !== true &&
     resultStatus !== "success"
   ) {
     status = "running";
-  } else if (resultStatus === "success" || resultMap.isFinal || nested?.isFinal === true) {
+  } else if (resultStatus === "success" || resultMap.isFinal) {
     // 终态事实已经成立：空输出也是完成，不能降级成 unknown，
     // 否则详情面板会把正常结束的派发误判成「身份缺失」。
     status = "completed";
@@ -503,21 +552,19 @@ export function resolveSubAgentDisplay(
       : undefined;
 
   // 只认新协议的结构化身份字段；不再从 observation 文本猜 childSessionId/childRequestId。
-  // 顶层、resultMap、nested 都是结构化来源：时间线投影会把身份固定在 resultMap，
+  // 顶层和 resultMap 都是结构化来源：时间线投影会把身份固定在 resultMap，
   // 历史/会话树节点也可能把同一字段放在 task 顶层，两种形状都必须识别。
   const childSessionId =
     asText(resultMap.childSessionId) ||
-    asText(nested?.childSessionId) ||
     asText(taskRecord?.childSessionId);
   const childRequestId =
     asText(resultMap.childRequestId) ||
-    asText(nested?.childRequestId) ||
     asText(taskRecord?.childRequestId);
 
   // 终态摘要：父流 subagent_end 帧先于 observation 到达时用它占位，
   // 观察结果落地后仍以 observation 的 content 为准（这里只是摘要行文案）。
   const summary =
-    asText(resultMap.subAgentSummary) || asText(nested?.subAgentSummary);
+    asText(resultMap.subAgentSummary);
 
   return {
     isAgent: isSubAgentParentTask(task),
@@ -565,7 +612,7 @@ export function isRejectedDispatch(
   ]
     .filter(Boolean)
     .join("\n");
-  return /同时运行的子 Agent|子 Agent 并发|并发上限|工具池为空|prompt 不能为空|父 Agent 已停止|父 run 已取消|子 Agent 深度|嵌套深度|启动失败|SubAgentRunner 未注入|子会话身份落库失败/.test(
+  return /同时运行的子 Agent|子 Agent 并发|并发上限|直接子节点已达上限|工具池为空|prompt 不能为空|父 Agent 已停止|父 run 已取消|子 Agent 深度|嵌套深度|启动失败|SubAgentRunner 未注入|子会话身份落库失败/.test(
     evidence
   );
 }

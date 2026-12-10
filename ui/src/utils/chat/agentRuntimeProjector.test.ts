@@ -148,16 +148,13 @@ describe("agentRuntimeProjector", () => {
       messageType: "tool_result",
       resultMap: {
         toolName: "Agent",
-        resultMap: {
-          toolName: "Agent",
-          toolCallId: "tc-running-result",
-          status: "running",
-          subAgentPhase: "working",
-          input: {
-            description: "等待并回复B",
-            prompt: "sleep",
-            subagent_type: "general-purpose",
-          },
+        toolCallId: "tc-running-result",
+        status: "running",
+        subAgentPhase: "working",
+        input: {
+          description: "等待并回复B",
+          prompt: "sleep",
+          subagent_type: "general-purpose",
         },
       },
     } as unknown as CHAT.Task;
@@ -179,16 +176,13 @@ describe("agentRuntimeProjector", () => {
       messageType: "tool_result",
       resultMap: {
         toolName: "Agent",
-        resultMap: {
-          toolName: "Agent",
-          toolCallId: "tc-stopped",
-          status: "stopped",
-          subAgentPhase: "suspended",
-          input: {
-            description: "等待并回复B",
-            prompt: "sleep",
-            subagent_type: "general-purpose",
-          },
+        toolCallId: "tc-stopped",
+        status: "stopped",
+        subAgentPhase: "suspended",
+        input: {
+          description: "等待并回复B",
+          prompt: "sleep",
+          subagent_type: "general-purpose",
         },
       },
     } as unknown as CHAT.Task;
@@ -224,5 +218,25 @@ describe("agentRuntimeProjector", () => {
     expect(dock).toHaveLength(1);
     expect(dock[0].id).toBe("tc-sm");
     expect(dock[0].runInBackground).toBe(true);
+  });
+
+  it("does not project progress-only Agent-shaped rows into the roster", () => {
+    const phantom = {
+      id: "subagent:subagent_progress",
+      messageId: "subagent:subagent_progress",
+      messageType: "tool_call",
+      resultMap: {
+        toolName: "Agent",
+        subAgentType: "Explore",
+        subAgentDescription: "正在扫描项目",
+        subAgentPhase: "working",
+        status: "running",
+      },
+    } as unknown as CHAT.Task;
+    const chat = emptyChat({
+      tasks: [[{ messageType: "task", children: [phantom] } as CHAT.Task]],
+    });
+
+    expect(projectSubAgentItems(chat)).toHaveLength(0);
   });
 });

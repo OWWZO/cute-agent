@@ -13,13 +13,7 @@ function isRecord(value: unknown): value is RecordLike {
 }
 
 function nestedMaps(eventData: unknown): RecordLike[] {
-  const maps: RecordLike[] = [];
-  let current: unknown = eventData;
-  for (let depth = 0; depth < 5 && isRecord(current); depth += 1) {
-    maps.push(current);
-    current = current.resultMap;
-  }
-  return maps;
+  return isRecord(eventData) ? [eventData] : [];
 }
 
 function firstText(maps: RecordLike[], key: string): string {

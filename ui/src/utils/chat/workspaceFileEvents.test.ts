@@ -9,23 +9,17 @@ function fileEvent(workspaceOnly = false) {
   return {
     messageType: "file",
     messageId: "file-1",
-    resultMap: {
-      messageType: "file",
-      workspaceOnly,
-      rootSessionId: "root-1",
-      resultMap: {
-        messageType: "file",
-        fileInfo: [
-          {
-            fileName: "data/result.csv",
-            relativePath: "data/result.csv",
-            ossUrl: "https://files.example/result.csv",
-            domainUrl: "https://preview.example/result.csv",
-            fileSize: 12,
-          },
-        ],
+    workspaceOnly,
+    rootSessionId: "root-1",
+    fileInfo: [
+      {
+        fileName: "data/result.csv",
+        relativePath: "data/result.csv",
+        ossUrl: "https://files.example/result.csv",
+        domainUrl: "https://preview.example/result.csv",
+        fileSize: 12,
       },
-    },
+    ],
   } as unknown as MESSAGE.EventData;
 }
 

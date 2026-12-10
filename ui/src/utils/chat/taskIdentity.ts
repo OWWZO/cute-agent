@@ -23,10 +23,8 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function readRawStreamToolKey(record: Record<string, unknown>): string {
   const resultMap = isRecord(record.resultMap) ? record.resultMap : {};
-  const nested = isRecord(resultMap.resultMap) ? resultMap.resultMap : {};
   return pickFirstText(
     resultMap.streamToolKey,
-    nested.streamToolKey,
     record.streamToolKey
   );
 }
@@ -43,14 +41,12 @@ export function readTaskIdentity(task?: TaskLike): TaskIdentity {
   }
   const record = task as Record<string, unknown>;
   const resultMap = isRecord(record.resultMap) ? record.resultMap : {};
-  const nested = isRecord(resultMap.resultMap) ? resultMap.resultMap : {};
   return {
     toolCallId: resolveTaskToolCallId(task as Partial<CHAT.Task>),
     streamToolKey: readRawStreamToolKey(record),
     messageId: pickFirstText(
       record.messageId,
-      resultMap.messageId,
-      nested.messageId
+      resultMap.messageId
     ),
     id: pickFirstText(record.id),
   };

@@ -10,15 +10,11 @@ import java.util.Map;
 public class StreamPayloadResolverTest {
 
     @Test
-    public void flattenedViewPrefersTheDeepestPayload() {
+    public void resolvedViewReadsFlatFields() {
         Map<String, Object> outer = new LinkedHashMap<>();
-        outer.put("messageType", "task");
-        outer.put("toolName", "Outer");
-        outer.put("resultMap", Map.of(
-                "messageType", "tool_call",
-                "toolName", "Inner",
-                "toolCallId", "call-1"
-        ));
+        outer.put("messageType", "tool_call");
+        outer.put("toolName", "Inner");
+        outer.put("toolCallId", "call-1");
 
         StreamPayloadResolver.Resolved resolved = StreamPayloadResolver.resolve(outer);
 
@@ -35,9 +31,7 @@ public class StreamPayloadResolverTest {
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("messageType", "tool_result");
         payload.put("toolResult", toolResult);
-        Map<String, Object> eventData = new LinkedHashMap<>();
-        eventData.put("messageType", "task");
-        eventData.put("resultMap", payload);
+        Map<String, Object> eventData = new LinkedHashMap<>(payload);
 
         StreamPayloadResolver.Resolved resolved = StreamPayloadResolver.resolve(eventData);
 
@@ -46,19 +40,15 @@ public class StreamPayloadResolverTest {
     }
 
     @Test
-    public void stageFlattensResultMapChainWithoutToolResultLayers() {
+    public void stageReadsExplicitStageWithoutToolResultLayers() {
         Map<String, Object> nested = new LinkedHashMap<>();
         nested.put("messageType", "search");
         nested.put("searchResult", Map.of("query", List.of("新能源汽车")));
 
-        Map<String, Object> outer = new LinkedHashMap<>();
-        outer.put("messageType", "deep_search");
-        outer.put("toolName", "deep_search");
-        outer.put("resultMap", nested);
-
         Map<String, Object> eventData = new LinkedHashMap<>();
-        eventData.put("messageType", "task");
-        eventData.put("resultMap", outer);
+        eventData.put("messageType", "deep_search");
+        eventData.put("toolName", "deep_search");
+        eventData.put("stage", nested);
         eventData.put("toolResult", Map.of("messageType", "tool_result", "toolName", "Bash"));
 
         Map<String, Object> stage = StreamPayloadResolver.stage(eventData);

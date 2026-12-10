@@ -24,14 +24,6 @@ import {
   isSubAgentParentTask,
   resolveParentToolUseId,
 } from "./chat/subagent";
-type NestedTaskResultMap = MESSAGE.ResultMap & {
-  resultMap?: MESSAGE.ResultMap;
-};
-
-function toNestedResultMap(resultMap?: MESSAGE.ResultMap): NestedTaskResultMap {
-  return (resultMap || {}) as NestedTaskResultMap;
-}
-
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -54,10 +46,16 @@ export function buildTaskFromEventData(eventData: MESSAGE.EventData): MESSAGE.Ta
     ? [...eventData.artifactRefs]
     : undefined;
 
+  // 新协议把业务字段直接放在 eventData 顶层，不再解析 resultMap 信封。
+  const merged: Record<string, unknown> = {
+    ...(eventData as unknown as Record<string, unknown>),
+  };
+  delete merged.resultMap;
+
   const task = {
     taskId: eventData.taskId,
     ...(artifactRefs?.length ? { artifactRefs } : {}),
-    ...eventData.resultMap,
+    ...merged,
     ...(eventData.timing ? { timing: eventData.timing } : {}),
   } as MESSAGE.Task;
   const toolResult = resolveTaskToolResult(task);
@@ -168,10 +166,8 @@ function readLlmRoundKey(
   }
   const record = task as Record<string, unknown>;
   const resultMap = (record.resultMap || {}) as Record<string, unknown>;
-  const nested = (resultMap.resultMap || {}) as Record<string, unknown>;
   return toLlmRoundKey(
     resultMap.llmInvocationId ??
-      nested.llmInvocationId ??
       record.llmInvocationId
   );
 }
@@ -383,8 +379,8 @@ export function initializeResultMap(originalResultMap: unknown) {
 
 /**
  * tool_call_delta → 统一成 tool_call 卡片语义，并标记 argsStreaming。
- * 实时 SSE 经 AgentSessionPrinter 把真实载荷放在 resultMap.resultMap；
- * 这里提升 toolName/input/toolCallId，让 live 与 history 共用同一套父卡识别。
+ * 实时 SSE 的载荷已经是扁平 eventData；这里合并 toolName/input/toolCallId，
+ * 让 live 与 history 共用同一套父卡识别。
  */
 
 /**
@@ -399,20 +395,14 @@ export function mergeToolCallStreamingTask(
 ): MESSAGE.Task {
   const prevMap = (previous.resultMap || {}) as MESSAGE.ResultMap;
   const nextMap = (next.resultMap || {}) as MESSAGE.ResultMap;
-  const prevNested = toNestedResultMap(prevMap.resultMap);
-  const nextNested = toNestedResultMap(nextMap.resultMap);
 
-  const prevArgs =
-    resolveToolCallArgumentsText(prevMap) ||
-    resolveToolCallArgumentsText(prevNested as MESSAGE.ResultMap);
-  const nextArgs =
-    resolveToolCallArgumentsText(nextMap) ||
-    resolveToolCallArgumentsText(nextNested as MESSAGE.ResultMap);
+  const prevArgs = resolveToolCallArgumentsText(prevMap);
+  const nextArgs = resolveToolCallArgumentsText(nextMap);
   const mergedArgs =
     nextArgs.length >= prevArgs.length ? nextArgs : prevArgs || nextArgs;
 
-  const prevStatus = String(prevMap.status || prevNested.status || "");
-  const nextStatus = String(nextMap.status || nextNested.status || "");
+  const prevStatus = String(prevMap.status || "");
+  const nextStatus = String(nextMap.status || "");
   const mergedStatus =
     toolStatusRank(nextStatus) >= toolStatusRank(prevStatus)
       ? nextStatus || prevStatus
@@ -420,17 +410,11 @@ export function mergeToolCallStreamingTask(
   const mergedStatusKey = mergedStatus.toLowerCase();
 
   const nextMessageType = String(
-    next.messageType || nextMap.messageType || nextNested.messageType || ""
+    next.messageType || nextMap.messageType || ""
   ).toLowerCase();
-  const prevArgsStreaming =
-    prevMap.argsStreaming === true ||
-    (prevNested as { argsStreaming?: boolean }).argsStreaming === true;
-  const nextArgsStreamingExplicit =
-    nextMap.argsStreaming === true ||
-    (nextNested as { argsStreaming?: boolean }).argsStreaming === true;
-  const nextArgsStreamingFalse =
-    nextMap.argsStreaming === false ||
-    (nextNested as { argsStreaming?: boolean }).argsStreaming === false;
+  const prevArgsStreaming = prevMap.argsStreaming === true;
+  const nextArgsStreamingExplicit = nextMap.argsStreaming === true;
+  const nextArgsStreamingFalse = nextMap.argsStreaming === false;
   // delta 事件或显式 true → 参数仍在涨；终态 isFinal / 显式 false → 停
   let mergedArgsStreaming = false;
   if (nextArgsStreamingFalse || Boolean(nextMap.isFinal) || Boolean(next.isFinal)) {
@@ -671,19 +655,15 @@ export const buildAction = (task: CHAT.Task): TaskAction => {
     const toolResult = resolveTaskToolResult(task);
     const primaryFile = getPrimaryTaskFile(task);
     const resultMap = task?.resultMap || {};
-    const nestedResultMap = (resultMap.resultMap || {}) as typeof resultMap;
     const toolName =
       toolResult?.toolName ||
       resultMap.toolName ||
-      nestedResultMap.toolName ||
       "";
     const completed = Boolean(
       task.finish ||
       task.isFinal ||
       resultMap.isFinal ||
-      nestedResultMap.isFinal ||
-      resultMap.status === "success" ||
-      nestedResultMap.status === "success"
+      resultMap.status === "success"
     );
 
     if (toolName === "run_sql") {

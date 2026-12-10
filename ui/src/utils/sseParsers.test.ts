@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { parseAgentAnswer } from "./sseParsers";
+import { parseAgentAnswer, parseEventData } from "./sseParsers";
 
 function eventData(): MESSAGE.EventData {
   return {
@@ -9,16 +9,26 @@ function eventData(): MESSAGE.EventData {
     messageOrder: 1,
     messageType: "task",
     messageId: "msg-1",
-    resultMap: {
-      requestId: "req-1",
-      messageId: "msg-1",
-      messageType: "agent_stream",
-      result: "正文",
-    } as MESSAGE.Task,
+    requestId: "req-1",
+    result: "正文",
   };
 }
 
 describe("parseAgentAnswer timeline envelope", () => {
+  it("accepts flat eventData without a resultMap key", () => {
+    const parsed = parseEventData({
+      messageType: "tool_call",
+      toolCallId: "call-1",
+      toolName: "Bash",
+    });
+
+    expect(parsed.messageType).toBe("tool_call");
+    expect(parsed).toMatchObject({
+      toolCallId: "call-1",
+      toolName: "Bash",
+    });
+  });
+
   it("normalizes item events to legacy task frames", () => {
     const parsed = parseAgentAnswer({
       eventType: "item.delta",

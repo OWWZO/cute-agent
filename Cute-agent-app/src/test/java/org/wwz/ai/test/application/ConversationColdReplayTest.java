@@ -33,6 +33,8 @@ public class ConversationColdReplayTest {
         ConversationHistoryReplayService replay = Mockito.mock(ConversationHistoryReplayService.class);
         DialogueRunView oldRun = run(10L, "old-req", "旧会话问题");
         DialogueRunView resumed = run(11L, "resume_old", "");
+        // 迁移后续跑 run 的 turn_id 继承源 run；这里模拟真实账本形状。
+        resumed.setTurnId("old-req");
 
         Mockito.when(ledger.queryRecentSessionRuns("session-old", 8))
                 .thenReturn(List.of(resumed, oldRun));

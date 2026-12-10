@@ -40,7 +40,7 @@ function asRecord(value: unknown): Record<string, unknown> {
     : {};
 }
 
-/** 按 `[merged, nested, resultMap, toolAny]` 的顺序取第一个真正的 boolean。 */
+/** 按 `[merged, resultMap, toolAny]` 的顺序取第一个真正的 boolean。 */
 function pickBoolean(...values: unknown[]): boolean | undefined {
   for (const value of values) {
     if (typeof value === "boolean") {
@@ -54,12 +54,11 @@ function pickBoolean(...values: unknown[]): boolean | undefined {
 function resolvePlanApprovalStatus(
   tool: CHAT.Task,
   merged: Record<string, unknown>,
-  nested: Record<string, unknown>,
   resultMap: Record<string, unknown>,
   toolAny: Record<string, unknown>
 ): string {
   const raw = String(
-    merged.status || nested.status || resultMap.status || toolAny.status || ""
+    merged.status || resultMap.status || toolAny.status || ""
   )
     .trim()
     .toLowerCase();
@@ -70,8 +69,7 @@ function resolvePlanApprovalStatus(
     tool.finish ||
     tool.isFinal ||
     merged.isFinal === true ||
-    resultMap.isFinal === true ||
-    nested.isFinal === true
+    resultMap.isFinal === true
   ) {
     return "decided";
   }
@@ -80,20 +78,17 @@ function resolvePlanApprovalStatus(
 
 export function pickPlanApprovalFields(tool: CHAT.Task) {
   const resultMap = asRecord(tool.resultMap);
-  const nested = asRecord(resultMap.resultMap);
   const merged = asRecord(resolveTaskResultMap(tool));
   const toolAny = tool as unknown as Record<string, unknown>;
   return {
     approvalId: pickFirstText(
       merged.approvalId,
-      nested.approvalId,
       resultMap.approvalId,
       toolAny.approvalId,
       tool.messageId
     ),
     planContent: pickFirstText(
       merged.planContent,
-      nested.planContent,
       resultMap.planContent,
       toolAny.planContent
     ),
@@ -102,10 +97,6 @@ export function pickPlanApprovalFields(tool: CHAT.Task) {
       merged.planPath,
       merged.filePath,
       merged.path,
-      nested.planFilePath,
-      nested.planPath,
-      nested.filePath,
-      nested.path,
       resultMap.planFilePath,
       resultMap.planPath,
       resultMap.filePath,
@@ -114,16 +105,14 @@ export function pickPlanApprovalFields(tool: CHAT.Task) {
       toolAny.planPath,
       toolAny.filePath
     ),
-    status: resolvePlanApprovalStatus(tool, merged, nested, resultMap, toolAny),
+    status: resolvePlanApprovalStatus(tool, merged, resultMap, toolAny),
     approved: pickBoolean(
       merged.approved,
-      nested.approved,
       resultMap.approved,
       toolAny.approved
     ),
     feedback: pickFirstText(
       merged.feedback,
-      nested.feedback,
       resultMap.feedback,
       toolAny.feedback
     ),

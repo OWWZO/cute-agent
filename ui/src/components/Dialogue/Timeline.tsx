@@ -62,14 +62,8 @@ type ToolItemProps = {
   onOpenToolDiff?: OpenToolPreviewHandler;
   onOpenAgent?: (task: CHAT.Task, chat: CHAT.ChatItem) => void;
 };
-/** 桌面控制 / 计划审批的 resultMap 与嵌套 resultMap 同构，取嵌套优先。 */
-function resolveNestedResultMap(tool: CHAT.Task) {
-  const resultMap = (tool.resultMap || {}) as Record<string, unknown>;
-  const nested = (resultMap.resultMap || resultMap) as Record<string, unknown>;
-  return {
-    resultMap,
-    nested,
-  };
+function resolveToolResultMap(tool: CHAT.Task) {
+  return (tool.resultMap || {}) as Record<string, unknown>;
 }
 
 const taskRowClass =
@@ -172,8 +166,8 @@ export const ToolItem: FC<ToolItemProps> = memo(({
       );
     }
     case "desktop_control": {
-      const { nested, resultMap } = resolveNestedResultMap(tool);
-      const status = String(nested.status || resultMap.status || "pending");
+      const resultMap = resolveToolResultMap(tool);
+      const status = String(resultMap.status || "pending");
       return (
         <div className="kimi-ui-card kimi-qcard">
           <div className="kimi-ui-card__head">
@@ -216,10 +210,10 @@ export const ToolItem: FC<ToolItemProps> = memo(({
       );
     }
     case "plan_approval": {
-      const { nested, resultMap } = resolveNestedResultMap(tool);
+      const resultMap = resolveToolResultMap(tool);
       const toolAny = tool as unknown as Record<string, unknown>;
       const approvalStatus = String(
-        nested.status || resultMap.status || toolAny.status || TASK_STATUS.pending
+        resultMap.status || toolAny.status || TASK_STATUS.pending
       ).toLowerCase();
       const pending = !approvalStatus || approvalStatus === TASK_STATUS.pending;
       if (pending) {

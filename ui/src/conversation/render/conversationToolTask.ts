@@ -43,6 +43,9 @@ export function toConversationToolTask(row: ConversationRow): CHAT.Task {
   const payload = row.payload ?? {};
   const subagent = row.kind === "subagent";
   const toolCallId = text(payload.toolCallId);
+  const hasDispatchIdentity = Boolean(
+    toolCallId || text(payload.childSessionId)
+  );
   const toolName =
     text(payload.toolName) ||
     text(payload.displayName) ||
@@ -53,7 +56,7 @@ export function toConversationToolTask(row: ConversationRow): CHAT.Task {
         : "工具调用");
   const input = isRecord(payload.input)
     ? payload.input
-    : subagent
+    : subagent && hasDispatchIdentity
       ? {
           description: text(payload.description),
           subagent_type: text(payload.agentName),

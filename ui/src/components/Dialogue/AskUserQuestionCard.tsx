@@ -38,24 +38,21 @@ export function bypassesAskUserEnterShortcut(tagName: string): boolean {
 
 function resolveAskUserQuestions(tool: CHAT.Task): unknown {
   const resultMap = (tool.resultMap || {}) as Record<string, unknown>;
-  const nested = (resultMap.resultMap || {}) as Record<string, unknown>;
   const toolAny = tool as unknown as Record<string, unknown>;
-  return nested.questions || resultMap.questions || toolAny.questions || undefined;
+  return resultMap.questions || toolAny.questions || undefined;
 }
 
 function resolveAskFields(tool: CHAT.Task) {
   const resultMap = (tool.resultMap || {}) as Record<string, unknown>;
-  const nested = (resultMap.resultMap || resultMap) as Record<string, unknown>;
   const toolAny = tool as unknown as Record<string, unknown>;
   return {
     resultMap,
-    nested,
     toolAny,
     questionId: String(
-      nested.questionId || resultMap.questionId || toolAny.questionId || tool.messageId || ""
+      resultMap.questionId || toolAny.questionId || tool.messageId || ""
     ),
     status: String(
-      nested.status || resultMap.status || toolAny.status || TASK_STATUS.pending
+      resultMap.status || toolAny.status || TASK_STATUS.pending
     ),
   };
 }
@@ -65,7 +62,7 @@ function resolveAskFields(tool: CHAT.Task) {
  * 视觉对齐 Kimi QuestionCard；提交后 CAS 拿 resumeRequestId，再派发 resume SSE。
  */
 const AskUserQuestionCard: FC<AskUserQuestionCardProps> = memo(({ tool }) => {
-  const { resultMap, nested, toolAny, questionId, status } = resolveAskFields(tool);
+  const { resultMap, toolAny, questionId, status } = resolveAskFields(tool);
   const questions = useMemo(
     () => normalizeAskQuestions(resolveAskUserQuestions(tool)),
     [tool]
@@ -188,7 +185,7 @@ const AskUserQuestionCard: FC<AskUserQuestionCardProps> = memo(({ tool }) => {
         dispatchAskUserResume({
           resumeRequestId,
           sessionId: String(
-            nested.sessionId || resultMap.sessionId || toolAny.sessionId || ""
+            resultMap.sessionId || toolAny.sessionId || ""
           ),
           questionId,
           answers: finalAnswers,

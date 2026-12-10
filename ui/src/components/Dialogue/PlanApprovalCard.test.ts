@@ -31,12 +31,12 @@ describe("PlanApprovalCard shortcuts", () => {
     });
   });
 
-  it("resolves the current nested session id without stale closure state", () => {
+  it("resolves the current session id without stale closure state", () => {
     expect(
       resolvePlanApprovalSessionId(undefined, {
-        resultMap: { sessionId: "s-nested" },
+        sessionId: "s-current",
       })
-    ).toBe("s-nested");
+    ).toBe("s-current");
     expect(
       resolvePlanApprovalSessionId("s-response", {
         sessionId: "s-old",

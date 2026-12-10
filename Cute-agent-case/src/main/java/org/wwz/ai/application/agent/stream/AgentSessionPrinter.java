@@ -20,6 +20,7 @@ import java.time.LocalDateTime;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 
 /**
  * 基于应用层输出端口的 Printer 适配器。
@@ -28,6 +29,12 @@ import java.util.Objects;
 @Slf4j
 @Setter
 public class AgentSessionPrinter implements Printer {
+
+    /** 需要保留独立 stage 子对象的专用卡类型；其余类型直接平铺到载荷顶层。 */
+    private static final Set<String> STAGE_PAYLOAD_TYPES = Set.of(
+            "deep_search",
+            "browser"
+    );
 
     private final AgentSessionStream stream;
     private final AgentExecutionCommand request;
@@ -217,22 +224,12 @@ public class AgentSessionPrinter implements Printer {
                 case "file":
                 case "knowledge":
                 case "deep_search":
-                    // deep_search 载荷自身带 extend/search/chapter_summary/report 阶段。
-                    // 必须嵌套进 resultMap.resultMap，不能把外层 messageType=deep_search 覆盖掉阶段字段，
-                    // 否则前端无法按章节拆成多张查询卡。
+                    // 专用卡的阶段载荷放进显式 stage 子对象，不再套 resultMap 信封：
+                    // 外层 messageType 是卡片类型，阶段类型保留在 stage.messageType。
                     {
-                        @SuppressWarnings("unchecked")
                         Map<String, Object> stagePayload = JSON.parseObject(JSON.toJSONString(message));
-                        Map<String, Object> wrapper = new HashMap<>();
-                        wrapper.put("agentType", agentType);
-                        wrapper.put("messageType", messageType);
-                        wrapper.put("resultMap", stagePayload);
-                        if (extraResultMap != null && !extraResultMap.isEmpty()) {
-                            wrapper.putAll(extraResultMap);
-                            // 避免 extra 误覆盖嵌套阶段载荷
-                            wrapper.put("resultMap", stagePayload);
-                        }
-                        response.setResultMap(wrapper);
+                        response.setResultMap(stageAwarePayload(
+                                agentType, messageType, extraResultMap, stagePayload));
                     }
                     break;
                 case "data_analysis":
@@ -415,5 +412,27 @@ public class AgentSessionPrinter implements Printer {
         } catch (NumberFormatException ignored) {
             return null;
         }
+    }
+
+    /**
+     * 整理阶段载荷：专用卡保留 {@code stage} 子对象，其余类型直接摊到顶层。
+     * 结果不再包含 {@code resultMap} 键，读取端无需继续猜嵌套深度。
+     */
+    private static Map<String, Object> stageAwarePayload(Integer agentType,
+                                                         String messageType,
+                                                         Map<String, Object> extraResultMap,
+                                                         Map<String, Object> stagePayload) {
+        Map<String, Object> payload = new HashMap<>();
+        if (extraResultMap != null && !extraResultMap.isEmpty()) {
+            payload.putAll(extraResultMap);
+        }
+        if (STAGE_PAYLOAD_TYPES.contains(messageType)) {
+            payload.put("stage", stagePayload);
+        } else {
+            payload.putAll(stagePayload);
+        }
+        payload.put("agentType", agentType);
+        payload.put("messageType", messageType);
+        return payload;
     }
 }

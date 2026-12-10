@@ -6,6 +6,7 @@ import {
   resolveSubAgentDisplay,
   type SubAgentDisplay,
 } from "@/utils/chat/subagent";
+import { resolveTaskResultMap } from "@/utils/chat/toolCalls";
 import { ToolRow, type ToolRowStackPosition, type ToolRowStatus } from "./ToolRow";
 import { toolLabel } from "./toolMeta";
 import { resolveTaskToolStatus } from "./toolTaskAdapter";
@@ -48,6 +49,17 @@ export const SubAgentToolCall = memo(function SubAgentToolCall({
   onOpenAgent,
 }: SubAgentToolCallProps) {
   const sub = useMemo(() => resolveSubAgentDisplay(tool), [tool]);
+  const toolCallId = useMemo(
+    () =>
+      String(
+        resolveTaskResultMap(tool).toolCallId ||
+          (tool as unknown as Record<string, unknown>).toolCallId ||
+          tool.messageId ||
+          tool.id ||
+          ""
+      ),
+    [tool]
+  );
 
   const status = resolveSubAgentRowStatus(sub, tool);
 
@@ -105,6 +117,11 @@ export const SubAgentToolCall = memo(function SubAgentToolCall({
       stacked={stackPosition !== "single"}
       stackPosition={stackPosition}
       onOpenWorkspace={openDetail}
+      rootData={{
+        "data-testid": "agent-dispatch-card",
+        "data-agent-tool-call-id": toolCallId || undefined,
+        "data-agent-child-session-id": sub.childSessionId || undefined,
+      }}
     />
   );
 });

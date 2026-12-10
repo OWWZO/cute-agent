@@ -28,12 +28,7 @@ const timelineEnvelopeSchema = z.object({
 }).passthrough();
 
 const eventDataSchema = z.object({
-  messageOrder: z.number(),
   messageType: z.string(),
-  messageId: z.string(),
-  taskId: z.string(),
-  taskOrder: z.number(),
-  resultMap: z.object({ messageType: z.string().optional() }).passthrough(),
   /** 只校验数组外壳；ArtifactReference 各字段由业务消费层再次收窄。 */
   artifactRefs: z.array(z.object({}).passthrough()).optional(),
 }).passthrough();

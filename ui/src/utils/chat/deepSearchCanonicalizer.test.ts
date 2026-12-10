@@ -19,26 +19,23 @@ function realRunTask(stageIndex: number): CHAT.Task {
     messageType: "deep_search",
     taskId: "task-deep-real",
     resultMap: {
-      messageType: "deep_search",
       toolCallId: "chatcmpl-tool-b171719ed41f0a16",
-      resultMap: {
-        messageType: stageIndex === 0 ? "extend" : "report",
-        ...(stageIndex === 0
-          ? {
-            queries: [
-              "AI Agent 的概念与能力边界",
-              "AI Agent 的产业应用与落地挑战",
-              "AI Agent 定义 核心组件 规划 记忆 工具调用 2026",
-            ],
-            isFinal: false,
-            searchFinish: false,
-          }
-          : {
-            answer: realReportSummary,
-            isFinal: true,
-            searchFinish: true,
-          }),
-      },
+      messageType: stageIndex === 0 ? "extend" : "report",
+      ...(stageIndex === 0
+        ? {
+          queries: [
+            "AI Agent 的概念与能力边界",
+            "AI Agent 的产业应用与落地挑战",
+            "AI Agent 定义 核心组件 规划 记忆 工具调用 2026",
+          ],
+          isFinal: false,
+          searchFinish: false,
+        }
+        : {
+          answer: realReportSummary,
+          isFinal: true,
+          searchFinish: true,
+        }),
     },
   } as unknown as CHAT.Task;
 }
@@ -82,24 +79,18 @@ describe("Deep Research canonicalizer", () => {
       messageType: "deep_search",
       messageId: "msg-deep",
       resultMap: {
-        messageType: "deep_search",
-        resultMap: {
-          messageType: "extend",
-          searchResult: { query: ["查询一"], docs: [] },
-        },
+        messageType: "extend",
+        searchResult: { query: ["查询一"], docs: [] },
       },
     } as unknown as CHAT.Task, baseId);
     const search = canonicalizeDeepSearchTask({
       messageType: "deep_search",
       messageId: "msg-deep",
       resultMap: {
-        messageType: "deep_search",
-        resultMap: {
-          messageType: "search",
-          searchResult: {
-            query: ["查询一"],
-            docs: [[{ link: "https://example.com/a", title: "来源一" }]],
-          },
+        messageType: "search",
+        searchResult: {
+          query: ["查询一"],
+          docs: [[{ link: "https://example.com/a", title: "来源一" }]],
         },
       },
     } as unknown as CHAT.Task, baseId);
@@ -107,17 +98,14 @@ describe("Deep Research canonicalizer", () => {
       messageType: "deep_search",
       messageId: "msg-deep",
       resultMap: {
-        messageType: "deep_search",
-        resultMap: {
-          messageType: "chapter_summary",
-          chapters: {
-            C1: {
-              chapterId: "C1",
-              chapterTitle: "第一章",
-              chapterOrder: 1,
-              queries: ["查询一"],
-              summary: "章节总结",
-            },
+        messageType: "chapter_summary",
+        chapters: {
+          C1: {
+            chapterId: "C1",
+            chapterTitle: "第一章",
+            chapterOrder: 1,
+            queries: ["查询一"],
+            summary: "章节总结",
           },
         },
       },
@@ -133,22 +121,16 @@ describe("Deep Research canonicalizer", () => {
       messageType: "deep_search",
       messageId: "call-placeholder",
       resultMap: {
-        messageType: "deep_search",
-        resultMap: {
-          messageType: "extend",
-          searchResult: { query: [], docs: [] },
-        },
+        messageType: "extend",
+        searchResult: { query: [], docs: [] },
       },
     } as unknown as CHAT.Task, baseId);
     const extended = canonicalizeDeepSearchTask({
       messageType: "deep_search",
       messageId: "call-placeholder",
       resultMap: {
-        messageType: "deep_search",
-        resultMap: {
-          messageType: "extend",
-          searchResult: { query: ["查询一", "查询二"], docs: [] },
-        },
+        messageType: "extend",
+        searchResult: { query: ["查询一", "查询二"], docs: [] },
       },
     } as unknown as CHAT.Task, baseId);
 
@@ -163,50 +145,41 @@ describe("Deep Research canonicalizer", () => {
       messageId: "call-stages",
       resultMap: {
         messageType: "deep_search",
-        resultMap: {
-          messageType: "deep_search",
-          stages: [
-            {
-              stage: "extend",
-              queries: ["查询一", "查询二"],
-            },
-            {
-              stage: "search",
-              results: [
-                { query: "查询一", docs: [] },
-                { query: "查询二", docs: [] },
-              ],
-            },
-            {
-              stage: "report",
-              answer: "完整报告",
-              isFinal: true,
-            },
-          ],
-        },
+        stages: [
+          {
+            stage: "extend",
+            queries: ["查询一", "查询二"],
+          },
+          {
+            stage: "search",
+            results: [
+              { query: "查询一", docs: [] },
+              { query: "查询二", docs: [] },
+            ],
+          },
+          {
+            stage: "report",
+            answer: "完整报告",
+            isFinal: true,
+          },
+        ],
       },
     } as unknown as CHAT.Task, researchBaseId);
     const liveExtend = canonicalizeDeepSearchTask({
       messageType: "deep_search",
       messageId: "call-stages",
       resultMap: {
-        messageType: "deep_search",
-        resultMap: {
-          messageType: "extend",
-          searchResult: { query: ["查询一", "查询二"], docs: [] },
-        },
+        messageType: "extend",
+        searchResult: { query: ["查询一", "查询二"], docs: [] },
       },
     } as unknown as CHAT.Task, researchBaseId);
     const liveReport = canonicalizeDeepSearchTask({
       messageType: "deep_search",
       messageId: "call-stages",
       resultMap: {
-        messageType: "deep_search",
-        resultMap: {
-          messageType: "report",
-          answer: "完整报告",
-          isFinal: true,
-        },
+        messageType: "report",
+        answer: "完整报告",
+        isFinal: true,
       },
     } as unknown as CHAT.Task, "deep_search:call-stages:report");
 
@@ -246,11 +219,8 @@ describe("Deep Research canonicalizer", () => {
       messageType: "deep_search",
       messageId: "call-unknown",
       resultMap: {
-        messageType: "deep_search",
-        resultMap: {
-          messageType: "unexpected_stage",
-          searchResult: { query: ["查询"], docs: [] },
-        },
+        messageType: "unexpected_stage",
+        searchResult: { query: ["查询"], docs: [] },
       },
     } as unknown as CHAT.Task, "deep_search:call-unknown:research");
 

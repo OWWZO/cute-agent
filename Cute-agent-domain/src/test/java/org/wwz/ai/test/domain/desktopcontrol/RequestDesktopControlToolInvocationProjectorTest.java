@@ -31,7 +31,7 @@ public class RequestDesktopControlToolInvocationProjectorTest {
 
         Assert.assertEquals(1, events.size());
         Map<String, Object> response = castMap(events.get(0).getResultMap());
-        Map<String, Object> payload = castMap(response.get("resultMap"));
+        Map<String, Object> payload = response;
         Assert.assertEquals("desktop_control", payload.get("messageType"));
         Assert.assertEquals("dc_1", payload.get("controlId"));
         Assert.assertEquals("请登录", payload.get("reason"));
@@ -105,7 +105,7 @@ public class RequestDesktopControlToolInvocationProjectorTest {
 
         List<ProjectedReplayEvent> events = new RequestDesktopControlToolInvocationProjector(repository)
                 .project(invocation, List.of(), new AgentStreamAccumulator());
-        Map<String, Object> payload = castMap(castMap(events.get(0).getResultMap()).get("resultMap"));
+        Map<String, Object> payload = castMap(events.get(0).getResultMap());
         Assert.assertEquals("completed", payload.get("status"));
         Assert.assertEquals("COMPLETED", payload.get("persistenceStatus"));
         Assert.assertFalse(payload.containsKey("streamUrl"));
@@ -177,7 +177,7 @@ public class RequestDesktopControlToolInvocationProjectorTest {
                 .project(invocation, List.of(), new AgentStreamAccumulator());
 
         Assert.assertEquals(1, events.size());
-        Map<String, Object> payload = castMap(castMap(events.get(0).getResultMap()).get("resultMap"));
+        Map<String, Object> payload = castMap(events.get(0).getResultMap());
         Assert.assertEquals("desktop_control", payload.get("messageType"));
         Assert.assertEquals("pending", payload.get("status"));
         Assert.assertEquals("dc_9", payload.get("controlId"));
@@ -197,7 +197,7 @@ public class RequestDesktopControlToolInvocationProjectorTest {
         List<ProjectedReplayEvent> events = new RequestDesktopControlToolInvocationProjector()
                 .project(invocation, List.of(), new AgentStreamAccumulator());
 
-        Map<String, Object> payload = castMap(castMap(events.get(0).getResultMap()).get("resultMap"));
+        Map<String, Object> payload = castMap(events.get(0).getResultMap());
         Assert.assertEquals("cancelled", payload.get("status"));
     }
 
@@ -214,7 +214,7 @@ public class RequestDesktopControlToolInvocationProjectorTest {
         List<ProjectedReplayEvent> events = new RequestDesktopControlToolInvocationProjector()
                 .project(invocation, List.of(), new AgentStreamAccumulator());
 
-        Map<String, Object> payload = castMap(castMap(events.get(0).getResultMap()).get("resultMap"));
+        Map<String, Object> payload = castMap(events.get(0).getResultMap());
         Assert.assertEquals("cancelled", payload.get("status"));
     }
 
@@ -231,7 +231,7 @@ public class RequestDesktopControlToolInvocationProjectorTest {
         List<ProjectedReplayEvent> events = new RequestDesktopControlToolInvocationProjector()
                 .project(invocation, List.of(), new AgentStreamAccumulator());
 
-        Map<String, Object> payload = castMap(castMap(events.get(0).getResultMap()).get("resultMap"));
+        Map<String, Object> payload = castMap(events.get(0).getResultMap());
         Assert.assertEquals("pending", payload.get("status"));
     }
 

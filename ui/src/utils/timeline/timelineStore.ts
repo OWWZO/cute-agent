@@ -362,12 +362,12 @@ function deepSearchStage(
   if (!eventData || typeof eventData !== "object") {
     return undefined;
   }
-  const outer = asRecord(eventData.resultMap);
-  const nested = asRecord(outer?.resultMap);
-  const payload = nested && DEEP_SEARCH_STAGES.has(String(nested.messageType || ""))
-    ? nested
-    : outer && DEEP_SEARCH_STAGES.has(String(outer.messageType || ""))
-      ? outer
+  const stage = asRecord(eventData.stage);
+  const direct = asRecord(eventData);
+  const payload = stage && DEEP_SEARCH_STAGES.has(String(stage.messageType || ""))
+    ? stage
+    : direct && DEEP_SEARCH_STAGES.has(String(direct.messageType || ""))
+      ? direct
       : undefined;
   if (!payload) {
     return undefined;
@@ -492,22 +492,9 @@ function replaceDeepSearchPayload(
   eventData: MESSAGE.EventData,
   payload: Record<string, unknown>,
 ): MESSAGE.EventData {
-  const outer = asRecord(eventData.resultMap);
-  if (!outer) {
-    return eventData;
-  }
-  if (asRecord(outer.resultMap)) {
-    return {
-      ...eventData,
-      resultMap: {
-        ...outer,
-        resultMap: payload,
-      },
-    } as unknown as MESSAGE.EventData;
-  }
   return {
     ...eventData,
-    resultMap: payload as unknown as MESSAGE.Task,
+    stage: payload,
   };
 }
 

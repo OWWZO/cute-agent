@@ -170,9 +170,8 @@ const ActionPanel: CuteType.FC<ActionPanelProps> = React.memo((props) => {
         );
       case "desktop_control": {
         const resultMap = (panelView.tool.resultMap || {}) as Record<string, unknown>;
-        const nested = (resultMap.resultMap || resultMap) as Record<string, unknown>;
-        const streamUrl = String(nested.streamUrl || resultMap.streamUrl || "");
-        const status = String(nested.status || resultMap.status || "pending");
+        const streamUrl = String(resultMap.streamUrl || "");
+        const status = String(resultMap.status || "pending");
         return (
           <ContentWrapper key="desktop_control">
             <div className={cn("flex h-full flex-col", !noPadding && "px-1 py-1")}>

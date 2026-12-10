@@ -53,7 +53,6 @@ public class CodeInterpreterToolInvocationProjectorTest {
     @SuppressWarnings("unchecked")
     private Map<String, Object> projectResultMap(ToolInvocationView invocation) {
         List<ProjectedReplayEvent> events = projector.project(invocation, List.of(), new AgentStreamAccumulator());
-        Map<String, Object> response = (Map<String, Object>) events.get(0).getResultMap();
-        return (Map<String, Object>) response.get("resultMap");
+        return (Map<String, Object>) events.get(0).getResultMap();
     }
 }

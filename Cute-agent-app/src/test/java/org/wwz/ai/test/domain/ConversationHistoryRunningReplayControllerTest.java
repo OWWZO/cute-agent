@@ -182,9 +182,7 @@ public class ConversationHistoryRunningReplayControllerTest {
             if (!(eventData instanceof Map<?, ?> event)) {
                 return false;
             }
-            Object resultMap = event.get("resultMap");
-            return resultMap instanceof Map<?, ?> map
-                    && "deep_search".equals(map.get("messageType"));
+            return "deep_search".equals(event.get("messageType"));
         }));
     }
 }

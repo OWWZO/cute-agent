@@ -85,15 +85,13 @@ describe("subagent display", () => {
     expect(display.childSessionId).toBe("");
   });
 
-  it("reads childSessionId from projected nested resultMap", () => {
+  it("reads childSessionId from projected resultMap", () => {
     const task = {
       messageType: "tool_result",
       resultMap: {
         toolName: "Agent",
-        resultMap: {
-          childSessionId: "sub_parent_session",
-          childRequestId: "child-req-parent",
-        },
+        childSessionId: "sub_parent_session",
+        childRequestId: "child-req-parent",
       },
     } as unknown as CHAT.Task;
 
@@ -123,22 +121,34 @@ describe("subagent display", () => {
     expect(display.status).toBe("completed");
   });
 
-  it("reads toolName and prompt from live nested resultMap", () => {
+  it("does not treat a progress-only Agent-like payload as a dispatch", () => {
+    const task = {
+      messageType: "tool_call",
+      resultMap: {
+        toolName: "Agent",
+        subAgentType: "Explore",
+        subAgentDescription: "正在扫描项目",
+        subAgentPhase: "working",
+        status: "running",
+      },
+    } as unknown as CHAT.Task;
+
+    expect(isAgentDispatchTask(task)).toBe(false);
+  });
+
+  it("reads toolName and prompt from live resultMap", () => {
     const task = {
       messageType: "tool_call",
       resultMap: {
         agentType: 5,
         messageType: "tool_call",
-        resultMap: {
-          messageType: "tool_call",
-          status: "running",
-          toolName: "Agent",
-          toolCallId: "parent-agent-call",
-          input: {
-            description: "调研主流媒体评论抓取",
-            prompt: "抓取主流媒体评论并总结",
-            subagent_type: "Explore",
-          },
+        status: "running",
+        toolName: "Agent",
+        toolCallId: "parent-agent-call",
+        input: {
+          description: "调研主流媒体评论抓取",
+          prompt: "抓取主流媒体评论并总结",
+          subagent_type: "Explore",
         },
       },
     } as unknown as CHAT.Task;
@@ -155,12 +165,9 @@ describe("subagent display", () => {
       messageType: "tool_result",
       resultMap: {
         toolName: "Agent",
-        resultMap: {
-          status: "running",
-          toolName: "Agent",
-          toolCallId: "call-b",
-          subAgentPhase: "working",
-        },
+        status: "running",
+        toolCallId: "call-b",
+        subAgentPhase: "working",
       },
     } as unknown as CHAT.Task;
 
@@ -173,11 +180,8 @@ describe("subagent display", () => {
         messageType: "tool_result",
         resultMap: {
           toolName: "Agent",
-          resultMap: {
-            status,
-            toolName: "Agent",
-            toolCallId: `call-${status}`,
-          },
+          status,
+          toolCallId: `call-${status}`,
         },
       } as unknown as CHAT.Task;
 
@@ -190,11 +194,8 @@ describe("subagent display", () => {
       messageType: "tool_result",
       resultMap: {
         toolName: "Agent",
-        resultMap: {
-          status: "failed",
-          toolName: "Agent",
-          toolCallId: "call-failed",
-        },
+        status: "failed",
+        toolCallId: "call-failed",
       },
     } as unknown as CHAT.Task;
 
@@ -399,7 +400,7 @@ describe("subagent display", () => {
     expect(display.childRequestId).toBe("req-top-level");
   });
 
-  it("resolves parentToolUseId from nested resultMap", async () => {
+  it("resolves parentToolUseId from resultMap", async () => {
     const { resolveParentToolUseId } = await import("./subagent");
     expect(
       resolveParentToolUseId({
@@ -410,17 +411,6 @@ describe("subagent display", () => {
         },
       } as unknown as CHAT.Task)
     ).toBe("parent-1");
-    expect(
-      resolveParentToolUseId({
-        messageType: "tool_call",
-        resultMap: {
-          resultMap: {
-            parentToolUseId: "parent-2",
-            toolName: "deep_search"
-          },
-        },
-      } as unknown as CHAT.Task)
-    ).toBe("parent-2");
   });
 
   it("并发上限拒绝的派发被识别为未创建子会话", () => {
@@ -432,6 +422,20 @@ describe("subagent display", () => {
           status: "failed",
           isFinal: true,
           errorMsg: "同时运行的子 Agent 已超过 8 个",
+        },
+      } as unknown as CHAT.Task)
+    ).toBe(true);
+  });
+
+  it("直接子节点上限拒绝的派发被识别为未创建子会话", () => {
+    expect(
+      isRejectedDispatch({
+        messageType: "tool_call",
+        resultMap: {
+          toolName: "Agent",
+          status: "failed",
+          isFinal: true,
+          errorMsg: "Agent 执行失败：单个 Agent 的直接子节点已达上限 5",
         },
       } as unknown as CHAT.Task)
     ).toBe(true);

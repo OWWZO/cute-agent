@@ -93,4 +93,34 @@ describe("toConversationToolTask", () => {
       '{"command":"ls'
     );
   });
+
+  it("does not synthesize dispatch input for an identityless subagent row", () => {
+    const task = toConversationToolTask({
+      ...row({
+        agentName: "Explore",
+        description: "正在扫描项目",
+        status: "RUNNING",
+      }),
+      kind: "subagent",
+    });
+
+    expect(task.resultMap?.toolParam).toBeUndefined();
+  });
+
+  it("synthesizes dispatch input only when the subagent row has an identity", () => {
+    const task = toConversationToolTask({
+      ...row({
+        childSessionId: "sub_1",
+        agentName: "Explore",
+        description: "扫描项目",
+      }),
+      kind: "subagent",
+    });
+
+    expect(task.resultMap?.toolParam).toEqual({
+      description: "扫描项目",
+      subagent_type: "Explore",
+      prompt: "",
+    });
+  });
 });

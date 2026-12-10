@@ -207,6 +207,16 @@ export const ConversationRowView = memo(function ConversationRowView({
     );
   }
 
+  // SUBAGENT 行只有带派发身份（toolCallId / childSessionId）才是可下钻的
+  // Agent 卡；progress 心跳或损坏行不能变成一张点不开的“幽灵派发卡”。
+  if (
+    row.kind === "subagent" &&
+    !text(row.payload?.childSessionId) &&
+    !text(row.payload?.toolCallId)
+  ) {
+    return null;
+  }
+
   if ((row.kind === "toolCall" || row.kind === "subagent") && tool) {
     if (row.payload?.messageType === "deep_search") {
       return (

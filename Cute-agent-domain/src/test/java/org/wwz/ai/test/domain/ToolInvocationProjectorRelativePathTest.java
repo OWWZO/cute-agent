@@ -71,8 +71,7 @@ public class ToolInvocationProjectorRelativePathTest {
                 .project(invocation, List.of(html), new AgentStreamAccumulator());
 
         Map<String, Object> response = castMap(events.get(0).getResultMap());
-        Map<String, Object> resultMap = castMap(response.get("resultMap"));
-        List<?> fileInfo = (List<?>) resultMap.get("fileInfo");
+        List<?> fileInfo = (List<?>) response.get("fileInfo");
         Assert.assertEquals("site/index.html", castMap(fileInfo.get(0)).get("relativePath"));
         Assert.assertEquals("site/index.html", events.get(0).getArtifactRefs().get(0).get("relativePath"));
     }

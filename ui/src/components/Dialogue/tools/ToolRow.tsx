@@ -84,6 +84,8 @@ type ToolRowProps = {
   children?: ReactNode;
   onToggle?: () => void;
   onOpenWorkspace?: () => void;
+  /** 根节点上的稳定测试/身份属性；E2E 不再按可见文字猜 DOM。 */
+  rootData?: Record<string, string | undefined>;
 };
 
 export function ToolRow({
@@ -107,6 +109,7 @@ export function ToolRow({
   children,
   onToggle,
   onOpenWorkspace,
+  rootData,
 }: ToolRowProps) {
   const [headRef, pinScroll] = usePinScrollOnToggle<HTMLElement>();
   /**
@@ -182,6 +185,7 @@ export function ToolRow({
         stackPosition === "middle" && "is-stack-middle",
         stackPosition === "last" && "is-stack-last"
       )}
+      {...rootData}
     >
       <div className="kimi-tool-row-head">
         {headInteractive ? (

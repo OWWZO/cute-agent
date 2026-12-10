@@ -138,6 +138,15 @@ public final class ConversationLiveProjector {
             return List.of();
         }
 
+        if ("subagent_progress".equals(
+                StreamPayloadResolver.resolve(eventData).logicalType())) {
+            // 与 ZCode v4 对齐：progress 只补已有派发行的运行态，
+            // 不创建 row、不创建 turn。子会话自己的心跳找不到派发行时直接丢弃。
+            // progress 的 phase/status 在旧信封链的最内层，必须先摊平再读。
+            return projection.applySubAgentProgress(
+                    StreamPayloadResolver.resolve(eventData).flattened());
+        }
+
         List<ConversationDelta> deltas = new ArrayList<>();
         deltas.addAll(ensureTurn(runId, frame));
         // 轮次头是实时创建的唯一“轮级状态”载体；run 收口时必须同步收敛，
@@ -490,6 +499,14 @@ public final class ConversationLiveProjector {
     private List<ConversationDelta> removeDispatchToolRow(ConversationRow row,
                                                           Map<String, Object> eventData) {
         if (row.getKind() != ConversationRowKind.SUBAGENT) {
+            return List.of();
+        }
+        Map<String, Object> payload = row.getPayload();
+        boolean identified = payload != null
+                && (StringUtils.isNotBlank(String.valueOf(payload.get("childSessionId")))
+                || StringUtils.isNotBlank(String.valueOf(payload.get("toolCallId"))));
+        if (!identified) {
+            // 没有身份摘要行不能反过来删掉唯一一张可下钻的 Agent 工具卡。
             return List.of();
         }
         String parentToolUseId = StreamPayloadResolver.resolve(eventData)

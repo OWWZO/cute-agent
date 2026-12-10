@@ -506,30 +506,11 @@ public class AgentStreamProjection implements AgentSessionStream {
                 || MESSAGE_GROUPED_STREAM_TYPES.contains(direct)) {
             return direct;
         }
-        Object resultMap = eventData.get("resultMap");
-        if (resultMap instanceof Map<?, ?> outer) {
-            String outerType = asText(outer.get("messageType"));
-            if (!outerType.isEmpty()) {
-                return outerType;
-            }
-            Object inner = outer.get("resultMap");
-            if (inner instanceof Map<?, ?> innerMap) {
-                return asText(innerMap.get("messageType"));
-            }
-        }
         return direct;
     }
 
     private static String resolveNestedToolCallId(Map<String, Object> eventData) {
-        Object resultMap = eventData.get("resultMap");
-        for (int depth = 0; depth < 3 && resultMap instanceof Map<?, ?> map; depth += 1) {
-            String toolCallId = asText(map.get("toolCallId"));
-            if (!toolCallId.isEmpty()) {
-                return toolCallId;
-            }
-            resultMap = map.get("resultMap");
-        }
-        return "";
+        return asText(eventData.get("toolCallId"));
     }
 
     /** 帧的 eventData：与前端 {@code resultMap.eventData} 同源，isFinal / messageType / messageId 都在这里。 */

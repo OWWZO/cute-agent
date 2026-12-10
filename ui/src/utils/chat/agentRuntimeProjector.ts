@@ -70,10 +70,9 @@ function isUserBriefTask(tool?: CHAT.Task): boolean {
 
 function resolveUserBriefText(tool: CHAT.Task): string {
   const resultMap = (tool.resultMap || {}) as Record<string, unknown>;
-  const nested = (resultMap.resultMap || {}) as Record<string, unknown>;
   const toolAny = tool as unknown as Record<string, unknown>;
   return asText(
-    nested.message || resultMap.message || toolAny.message || tool.toolThought
+    resultMap.message || toolAny.message || tool.toolThought
   );
 }
 
@@ -268,14 +267,10 @@ function isToolishTask(task: CHAT.Task): boolean {
 function resolveTaskStartedAtMs(task: CHAT.Task): number | undefined {
   const top = task as unknown as Record<string, unknown>;
   const resultMap = (task.resultMap || {}) as Record<string, unknown>;
-  const nested = isRecord(resultMap.resultMap)
-    ? (resultMap.resultMap as Record<string, unknown>)
-    : {};
   const sources: Array<Record<string, unknown>> = [
     isRecord(top.timing) ? (top.timing as Record<string, unknown>) : {},
     top,
     resultMap,
-    nested,
   ];
   for (const source of sources) {
     const startedAt = parseEpochMs(source.startedAt ?? source.started_at, 0);
@@ -283,8 +278,7 @@ function resolveTaskStartedAtMs(task: CHAT.Task): number | undefined {
   }
   return (
     parseEpochMs(top.messageTime, 0) ??
-    parseEpochMs(resultMap.messageTime, 0) ??
-    parseEpochMs(nested.messageTime, 0)
+    parseEpochMs(resultMap.messageTime, 0)
   );
 }
 
@@ -327,14 +321,10 @@ export function projectTurnBlocks(chat: CHAT.ChatItem): TurnBlock[] {
 function resolveTaskEndedAtMs(task: CHAT.Task): number | undefined {
   const top = task as unknown as Record<string, unknown>;
   const resultMap = (task.resultMap || {}) as Record<string, unknown>;
-  const nested = isRecord(resultMap.resultMap)
-    ? (resultMap.resultMap as Record<string, unknown>)
-    : {};
   const sources: Array<Record<string, unknown>> = [
     isRecord(top.timing) ? (top.timing as Record<string, unknown>) : {},
     top,
     resultMap,
-    nested,
   ];
   for (const source of sources) {
     const finishedAt = parseEpochMs(

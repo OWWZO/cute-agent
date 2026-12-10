@@ -145,14 +145,19 @@ declare global {
     }
 
     interface EventData {
-      messageOrder: number
+      messageOrder?: number
       messageType: string
       artifactRefs?: ArtifactReference[]
-      resultMap: Task
-      messageId: string
-      taskId: string
-      taskOrder: number
+      messageId?: string
+      taskId?: string
+      taskOrder?: number
       timing?: ReplayTiming
+      requestId?: string
+      isFinal?: boolean
+      planThought?: string
+      plannerRoundId?: string
+      result?: string
+      stage?: Record<string, unknown>
     }
 
     interface ArtifactReference {
@@ -176,7 +181,6 @@ declare global {
       eventResult?: EventResult
       agentType?: number
       searchResult?: SearchResult
-      resultMap?: ResultMap
        messageType?: string
        requestId?: string
        sessionId?: string

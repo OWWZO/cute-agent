@@ -71,4 +71,24 @@ describe("ConversationRowView assistant body", () => {
     expect(html).toContain('data-testid="openui-markdown"');
     expect(html).toContain('data-streaming="0"');
   });
+
+  it("drops a subagent row without dispatch identity", () => {
+    const html = renderToStaticMarkup(
+      <ConversationRowView
+        row={row({
+          kind: "subagent",
+          payload: {
+            agentName: "Explore",
+            description: "正在扫描项目",
+            status: "running",
+          },
+        })}
+        chat={{} as CHAT.ChatItem}
+        sessionId="session-1"
+        streaming
+      />
+    );
+
+    expect(html).toBe("");
+  });
 });

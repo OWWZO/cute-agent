@@ -75,21 +75,18 @@ export function isDeepSearchStageMap(resultMap?: MESSAGE.ResultMap | null): bool
 export function resolveDeepSearchInnerMap(
   task: RenderableTask,
 ): MESSAGE.ResultMap | undefined {
-  const nested = task.resultMap as MESSAGE.ResultMap | undefined;
-  if (isDeepSearchStageMap(nested) && nested?.messageType !== "deep_search") {
-    return nested;
+  const resultMap = task.resultMap as MESSAGE.ResultMap | undefined;
+  if (isDeepSearchStageMap(resultMap) && resultMap?.messageType !== "deep_search") {
+    return resultMap;
   }
-  if (isDeepSearchStageMap(nested?.resultMap)) {
-    return nested?.resultMap;
-  }
-  if (nested?.searchResult || nested?.chapters || nested?.chapterSummary) {
-    return nested;
+  if (resultMap?.searchResult || resultMap?.chapters || resultMap?.chapterSummary) {
+    return resultMap;
   }
   const flat = task as MESSAGE.ResultMap & RenderableTask;
   if (flat.searchResult) {
     return flat as unknown as MESSAGE.ResultMap;
   }
-  return nested?.resultMap || nested;
+  return resultMap;
 }
 
 export function inferDeepSearchStage(
@@ -758,8 +755,7 @@ export function canonicalizeDeepSearchStages(
       ...task,
       resultMap: {
         ...(task.resultMap || {}),
-        messageType: "deep_search",
-        resultMap: stage,
+        ...stage,
       },
     } as unknown as RenderableTask;
     // 实时链路 report 使用 `:report`，其余阶段统一使用 research 身份。
@@ -840,10 +836,8 @@ export function buildDeepSearchShadowItems(
 
 function resolveToolCallId(task: RenderableTask): string {
   const resultMap = task.resultMap as Record<string, unknown> | undefined;
-  const nested = resultMap?.resultMap as Record<string, unknown> | undefined;
   return String(
     resultMap?.toolCallId
-      || nested?.toolCallId
       || task.messageId
       || "unknown",
   );

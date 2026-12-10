@@ -43,15 +43,12 @@ function taskFromStage(
     messageType: "deep_search",
     taskId: `task-${index}`,
     resultMap: {
-      messageType: "deep_search",
       toolCallId: fixture.source.toolCallId,
-      resultMap: {
-        ...stage,
-        messageType: stage.stage,
-        searchResult: {
-          query: stage.queries || [],
-          docs: [],
-        },
+      ...stage,
+      messageType: stage.stage,
+      searchResult: {
+        query: stage.queries || [],
+        docs: [],
       },
     },
   } as unknown as CHAT.Task;
@@ -111,10 +108,7 @@ describe("真实 Deep Research run fixture", () => {
       resultMap: {
         messageType: "deep_search",
         toolCallId: fixture.source.toolCallId,
-        resultMap: {
-          messageType: "deep_search",
-          stages: fixture.stages,
-        },
+        stages: fixture.stages,
       },
     } as unknown as CHAT.Task;
 

@@ -126,13 +126,6 @@ public final class TimelineFactAssembler {
             if (toolCallId != null && StringUtils.isNotBlank(String.valueOf(toolCallId))) {
                 return String.valueOf(toolCallId);
             }
-            Object resultMap = eventData.get("resultMap");
-            if (resultMap instanceof Map<?, ?> task) {
-                Object nestedToolCallId = task.get("toolCallId");
-                if (nestedToolCallId != null && StringUtils.isNotBlank(String.valueOf(nestedToolCallId))) {
-                    return String.valueOf(nestedToolCallId);
-                }
-            }
         }
         return null;
     }

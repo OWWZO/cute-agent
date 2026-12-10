@@ -133,6 +133,39 @@ public class ConversationRowMapperTest {
     }
 
     @Test
+    public void subagentProgressIsNotRenderedAsRow() {
+        Map<String, Object> payload = resultMap("subagent_progress", null);
+        payload.put("kind", "heartbeat");
+        payload.put("phase", "working");
+        payload.put("agentId", "agent-1");
+        payload.put("description", "正在扫描项目");
+        payload.put("status", "running");
+
+        List<ConversationRow> rows = ConversationRowMapper.mapRun(
+                "turn-1",
+                run(ExecutionLedgerConstants.STATUS_RUNNING),
+                List.of(item("subagent:subagent_progress", "SUBAGENT", "RUNNING", payload, null))
+        );
+
+        Assert.assertTrue(rows.isEmpty());
+    }
+
+    @Test
+    public void subagentRowWithoutDispatchIdentityIsNotRendered() {
+        Map<String, Object> payload = resultMap("subagent_start", null);
+        payload.put("subAgentType", "Explore");
+        payload.put("description", "没有子会话身份的损坏行");
+
+        List<ConversationRow> rows = ConversationRowMapper.mapRun(
+                "turn-1",
+                run(ExecutionLedgerConstants.STATUS_RUNNING),
+                List.of(item("subagent:broken", "SUBAGENT", "RUNNING", payload, null))
+        );
+
+        Assert.assertTrue(rows.isEmpty());
+    }
+
+    @Test
     public void transportNoiseIsNotRenderedAsRows() {
         List<ConversationRow> rows = ConversationRowMapper.mapRun(
                 "turn-1",
@@ -187,7 +220,7 @@ public class ConversationRowMapperTest {
         eventData.put("messageType", "deep_search");
         eventData.put("toolName", "deep_search");
         eventData.put("toolCallId", "call-ds");
-        eventData.put("resultMap", stage);
+        eventData.put("stage", stage);
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("eventData", eventData);
         TimelineItemView item = TimelineItemView.builder()
@@ -450,18 +483,10 @@ public class ConversationRowMapperTest {
         cardPayload.put("questions", List.of(Map.of("question", "要继续吗？")));
         cardPayload.put("status", "pending");
 
-        Map<String, Object> handlerEnvelope = new LinkedHashMap<>();
-        handlerEnvelope.put("messageType", "ask_user_question");
-        handlerEnvelope.put("resultMap", cardPayload);
-
-        Map<String, Object> projectorEnvelope = new LinkedHashMap<>();
-        projectorEnvelope.put("messageType", "ask_user_question");
-        projectorEnvelope.put("resultMap", handlerEnvelope);
-
         ConversationRow row = ConversationRowMapper.mapRun(
                 "turn-1",
                 run(ExecutionLedgerConstants.STATUS_WAITING_INPUT),
-                List.of(item("hitl:uq_live", "HITL", "WAITING_INPUT", projectorEnvelope, null))
+                List.of(item("hitl:uq_live", "HITL", "WAITING_INPUT", cardPayload, null))
         ).get(0);
 
         Assert.assertEquals("ask_user_question", row.getPayload().get("interactionType"));
@@ -563,7 +588,7 @@ public class ConversationRowMapperTest {
     }
 
     @Test
-    public void threeLayerRealtimeEnvelopeRendersRunningToolWithStreamingArguments() {
+    public void flatRealtimeEnvelopeRendersRunningToolWithStreamingArguments() {
         Map<String, Object> stage = new LinkedHashMap<>();
         stage.put("messageType", "tool_call_delta");
         stage.put("streamToolKey", "stream:abc");
@@ -571,18 +596,8 @@ public class ConversationRowMapperTest {
         stage.put("argumentsRaw", "{\"command\":\"ls");
         stage.put("argsStreaming", true);
 
-        Map<String, Object> printerWrapper = new LinkedHashMap<>();
-        printerWrapper.put("agentType", "main");
-        printerWrapper.put("messageType", "tool_call_delta");
-        printerWrapper.put("resultMap", stage);
-
-        Map<String, Object> payload = new LinkedHashMap<>();
-        payload.put("messageType", "tool_call_delta");
-        payload.put("resultMap", printerWrapper);
-
-        Map<String, Object> eventData = new LinkedHashMap<>();
-        eventData.put("messageType", "task");
-        eventData.put("resultMap", payload);
+        Map<String, Object> eventData = new LinkedHashMap<>(stage);
+        eventData.put("agentType", "main");
 
         TimelineItemView item = TimelineItemView.builder()
                 .itemId("tool:stream:abc")
@@ -629,7 +644,7 @@ public class ConversationRowMapperTest {
                                   Map<String, Object> task,
                                   String delta) {
         Map<String, Object> eventData = new LinkedHashMap<>();
-        eventData.put("resultMap", task);
+        eventData.putAll(task);
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("eventData", eventData);
         return TimelineItemView.builder()

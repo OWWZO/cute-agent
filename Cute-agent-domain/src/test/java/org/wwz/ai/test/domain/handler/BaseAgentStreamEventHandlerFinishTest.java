@@ -72,12 +72,11 @@ public class BaseAgentStreamEventHandlerFinishTest {
 
         Map<String, Object> eventData =
                 (Map<String, Object>) result.getEventData().get("eventData");
-        Map<String, Object> resultMap =
-                (Map<String, Object>) eventData.get("resultMap");
-        Object toolResult = resultMap.get("toolResult");
+        Object toolResult = eventData.get("toolResult");
 
         Assert.assertTrue("实时帧里的 toolResult 必须是 Map，行投影才能读到工具身份",
                 toolResult instanceof Map);
+        Assert.assertFalse("新协议不再写 resultMap 信封", eventData.containsKey("resultMap"));
         Assert.assertEquals("WebSearch", ((Map<String, Object>) toolResult).get("toolName"));
         Assert.assertEquals("call-1", ((Map<String, Object>) toolResult).get("toolCallId"));
         Assert.assertEquals(Map.of("q", "cute-agent"),
@@ -86,7 +85,7 @@ public class BaseAgentStreamEventHandlerFinishTest {
 
     @Test
     @SuppressWarnings("unchecked")
-    public void toolCallEmitsFlatIdentityAlongsideLegacyEnvelope() {
+    public void toolCallEmitsFlatIdentityWithoutLegacyEnvelope() {
         AgentStreamResult result = handler.buildEvent("req-tool-call", AgentStreamEvent.builder()
                 .requestId("req-tool-call")
                 .messageId("stream:abc")
@@ -94,25 +93,20 @@ public class BaseAgentStreamEventHandlerFinishTest {
                 .resultMap(Map.of(
                         "agentType", "main",
                         "messageType", "tool_call",
-                        "resultMap", Map.of(
-                                "messageType", "tool_call",
-                                "toolCallId", "call-1",
-                                "toolName", "Bash",
-                                "streamToolKey", "stream:abc",
-                                "status", "running"
-                        )
+                        "toolCallId", "call-1",
+                        "toolName", "Bash",
+                        "streamToolKey", "stream:abc",
+                        "status", "running"
                 ))
                 .build());
 
         Map<String, Object> eventData =
                 (Map<String, Object>) result.getEventData().get("eventData");
-        Map<String, Object> payload = (Map<String, Object>) eventData.get("resultMap");
 
-        Assert.assertEquals("call-1", payload.get("toolCallId"));
-        Assert.assertEquals("Bash", payload.get("toolName"));
-        Assert.assertEquals("stream:abc", payload.get("streamToolKey"));
-        Assert.assertTrue("旧信封仍需保留给历史/专用卡读取",
-                payload.get("resultMap") instanceof Map);
+        Assert.assertEquals("call-1", eventData.get("toolCallId"));
+        Assert.assertEquals("Bash", eventData.get("toolName"));
+        Assert.assertEquals("stream:abc", eventData.get("streamToolKey"));
+        Assert.assertFalse("新协议不再写 resultMap 信封", eventData.containsKey("resultMap"));
     }
 
     private static final class TestableHandler extends BaseAgentStreamEventHandler {

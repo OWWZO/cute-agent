@@ -35,11 +35,7 @@ public class HistoryReplayPrinter {
             if (!(eventData instanceof Map<?, ?> eventDataMap)) {
                 continue;
             }
-            Object resultMap = eventDataMap.get("resultMap");
-            if (!(resultMap instanceof Map<?, ?> nestedMap)) {
-                continue;
-            }
-            if (RunFinalEventAssembler.isReadableConclusion(nestedMap, eventDataMap)) {
+            if (RunFinalEventAssembler.isReadableConclusion(eventDataMap, eventDataMap)) {
                 return true;
             }
         }

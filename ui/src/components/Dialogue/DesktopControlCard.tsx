@@ -13,18 +13,16 @@ type DesktopControlCardProps = {
 
 function readDesktopFields(tool: CHAT.Task) {
   const resultMap = (tool.resultMap || {}) as Record<string, unknown>;
-  const nested = (resultMap.resultMap || resultMap) as Record<string, unknown>;
   const toolAny = tool as unknown as Record<string, unknown>;
   return {
     resultMap,
-    nested,
     controlId: String(
-      nested.controlId || resultMap.controlId || toolAny.controlId || tool.messageId || ""
+      resultMap.controlId || toolAny.controlId || tool.messageId || ""
     ),
-    reason: String(nested.reason || resultMap.reason || toolAny.reason || ""),
-    streamUrl: String(nested.streamUrl || resultMap.streamUrl || toolAny.streamUrl || ""),
-    status: String(nested.status || resultMap.status || toolAny.status || "pending"),
-    sessionId: String(nested.sessionId || resultMap.sessionId || toolAny.sessionId || ""),
+    reason: String(resultMap.reason || toolAny.reason || ""),
+    streamUrl: String(resultMap.streamUrl || toolAny.streamUrl || ""),
+    status: String(resultMap.status || toolAny.status || "pending"),
+    sessionId: String(resultMap.sessionId || toolAny.sessionId || ""),
   };
 }
 

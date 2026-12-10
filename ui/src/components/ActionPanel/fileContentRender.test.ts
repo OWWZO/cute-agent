@@ -168,16 +168,14 @@ describe("ActionPanel file content rendering", () => {
     });
   });
 
-  it("should hide nested tool result JSON instead of Structured data panel", () => {
+  it("should hide tool result JSON instead of Structured data panel", () => {
     const task = {
       messageType: "tool_result",
       resultMap: {
         messageType: "tool_result",
-        resultMap: {
-          toolResult: {
-            toolName: "workspace_grep",
-            toolResult: JSON.stringify({ matches: ["a.ts", "b.ts"] }),
-          },
+        toolResult: {
+          toolName: "workspace_grep",
+          toolResult: JSON.stringify({ matches: ["a.ts", "b.ts"] }),
         },
       },
     } as unknown as MESSAGE.Task;

@@ -8,18 +8,16 @@ import {
 } from "./toolCalls";
 
 describe("tool result resolution", () => {
-  it("reads a tool result from nested resultMap layers", () => {
+  it("reads a tool result from resultMap", () => {
     const task = {
       messageType: "tool_result",
       resultMap: {
         messageType: "tool_result",
-        resultMap: {
-          toolResult: {
-            toolName: "workspace_grep",
-            toolCallId: "child-call-1",
-            toolParam: { pattern: "Controller" },
-            toolResult: "2 matches",
-          },
+        toolResult: {
+          toolName: "workspace_grep",
+          toolCallId: "child-call-1",
+          toolParam: { pattern: "Controller" },
+          toolResult: "2 matches",
         },
       },
     } as unknown as CHAT.Task;
@@ -114,17 +112,15 @@ describe("mergeHtmlPreviewIntoToolCall", () => {
       messageId: "call-1",
       resultMap: {
         messageType: "html",
-        resultMap: {
-          toolCallId: "call-1",
-          fileInfo: [
-            {
-              fileName: "page.html",
-              relativePath: "page.html",
-              domainUrl: "http://x/preview/page.html",
-              ossUrl: "http://x/download/page.html",
-            },
-          ],
-        },
+        toolCallId: "call-1",
+        fileInfo: [
+          {
+            fileName: "page.html",
+            relativePath: "page.html",
+            domainUrl: "http://x/preview/page.html",
+            ossUrl: "http://x/download/page.html",
+          },
+        ],
       },
     } as unknown as MESSAGE.Task;
 
@@ -139,51 +135,7 @@ describe("mergeHtmlPreviewIntoToolCall", () => {
   });
 });
 
-describe("resolveTaskResultMap 多层语义", () => {
-  it("内层字段覆盖外层，外层的独有字段保留", () => {
-    const task = {
-      messageType: "tool_result",
-      resultMap: {
-        messageType: "outer",
-        outerOnly: "keep",
-        shared: "outer",
-        resultMap: {
-          shared: "inner",
-          innerOnly: "inner-value",
-        },
-      },
-    } as unknown as CHAT.Task;
-
-    const merged = resolveTaskResultMap(task) as unknown as Record<string, unknown>;
-    expect(merged.shared).toBe("inner");
-    expect(merged.outerOnly).toBe("keep");
-    expect(merged.innerOnly).toBe("inner-value");
-  });
-
-  it("三层嵌套也逐层合并", () => {
-    const task = {
-      messageType: "tool_result",
-      resultMap: {
-        level: 1,
-        a: "a1",
-        resultMap: {
-          level: 2,
-          b: "b2",
-          resultMap: {
-            level: 3,
-            c: "c3",
-          },
-        },
-      },
-    } as unknown as CHAT.Task;
-
-    const merged = resolveTaskResultMap(task) as unknown as Record<string, unknown>;
-    expect(merged.level).toBe(3);
-    expect(merged.a).toBe("a1");
-    expect(merged.b).toBe("b2");
-    expect(merged.c).toBe("c3");
-  });
-
+describe("resolveTaskResultMap 语义", () => {
   it("只读 task.resultMap 及其内层，task 自身的字段不在视图内", () => {
     expect(resolveTaskResultMap(undefined)).toEqual({});
     // messageType 挂在 task 上而非 resultMap 内，所以不进合并结果

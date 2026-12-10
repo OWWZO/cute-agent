@@ -124,12 +124,9 @@ function getChaptersSignature(resultMap?: MESSAGE.ResultMap): string {
 function getDeepSearchFactsSignature(
   resultMap: Record<string, unknown>
 ): string {
-  const nested = (resultMap.resultMap || {}) as Record<string, unknown>;
-  const stageMap = isDeepSearchStageMap(nested as MESSAGE.ResultMap)
-    ? nested
-    : isDeepSearchStageMap(resultMap as MESSAGE.ResultMap)
-      ? resultMap
-      : null;
+  const stageMap = isDeepSearchStageMap(resultMap as MESSAGE.ResultMap)
+    ? resultMap
+    : null;
   if (!stageMap) {
     return "";
   }
@@ -266,13 +263,8 @@ export function getTaskRenderSignature(
     resultMap.searchFinish ? "1" : "0",
     resultMap.status || "",
     resultMap.summary || "",
-    resultMap.toolName ||
-      (resultMap as { resultMap?: { toolName?: string } }).resultMap?.toolName ||
-      "",
-    resultMap.toolCallId ||
-      (resultMap as { resultMap?: { toolCallId?: string } }).resultMap
-        ?.toolCallId ||
-      "",
+    resultMap.toolName || "",
+    resultMap.toolCallId || "",
     Array.isArray(resultMap.subAgentProgressLines)
       ? `${resultMap.subAgentProgressLines.length}:${resultMap.subAgentProgressLines[resultMap.subAgentProgressLines.length - 1] || ""}`
       : 0,
@@ -282,13 +274,6 @@ export function getTaskRenderSignature(
     // 用「长度 + 内容哈希」：见 hashTextForSignature 的说明。
     typeof resultMap.argumentsText === "string"
       ? hashTextForSignature(resultMap.argumentsText)
-      : "",
-    typeof (resultMap as { resultMap?: { argumentsText?: string } }).resultMap
-      ?.argumentsText === "string"
-      ? hashTextForSignature(
-        (resultMap as { resultMap?: { argumentsText?: string } }).resultMap!
-          .argumentsText!
-      )
       : "",
     toolCallTargetName,
     task.toolThought || "",

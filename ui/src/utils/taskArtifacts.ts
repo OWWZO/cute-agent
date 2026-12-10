@@ -392,11 +392,6 @@ export const isTextCopyableFileLike = (
     normalizeExtension(fileLike.name?.split(".").pop()) === "txt";
 };
 
-const readNestedResultMap = (taskLike: any) => {
-  const nested = taskLike?.resultMap?.resultMap;
-  return nested && typeof nested === "object" ? nested : undefined;
-};
-
 const readResultMapFile = (
   resultMap?: Record<string, unknown>,
   requestId?: string
@@ -445,21 +440,16 @@ const readResultMapFile = (
 
 const readPrimaryResultMapFile = (taskLike: any, requestId?: string) => {
   const resolvedResultMap = resolveTaskResultMap(taskLike);
-  const nestedResultMap = readNestedResultMap(taskLike);
-  const nestedFile = readResultMapFile(nestedResultMap, requestId);
   const currentFile = readResultMapFile(
     resolvedResultMap as unknown as Record<string, unknown>,
     requestId
   );
 
-  if (!nestedFile && !currentFile) {
+  if (!currentFile) {
     return null;
   }
 
-  return {
-    ...(nestedFile || {}),
-    ...(currentFile || {}),
-  };
+  return currentFile;
 };
 
 const readRawFiles = (taskLike: any) => {
@@ -467,18 +457,14 @@ const readRawFiles = (taskLike: any) => {
     return [];
   }
 
-  const nestedResultMap = readNestedResultMap(taskLike);
   const resolvedResultMap = resolveTaskResultMap(taskLike);
   const candidates: unknown[] = [
     taskLike?.artifactRefs,
     taskLike?.fileInfo,
     taskLike?.fileList,
     taskLike?.resultMap?.artifactRefs,
-    nestedResultMap?.artifactRefs,
     taskLike?.resultMap?.fileInfo,
     taskLike?.resultMap?.fileList,
-    nestedResultMap?.fileInfo,
-    nestedResultMap?.fileList,
     resolvedResultMap.artifactRefs,
     resolvedResultMap.fileInfo,
     resolvedResultMap.fileList,
@@ -536,14 +522,11 @@ const resolveTaskFileRequestId = (taskLike: any) => {
   if (!taskLike || typeof taskLike !== "object") {
     return "";
   }
-  const nestedResultMap = readNestedResultMap(taskLike);
   const resolvedResultMap = resolveTaskResultMap(taskLike);
   return firstText(
     taskLike.sessionId,
-    nestedResultMap?.sessionId,
     resolvedResultMap.sessionId,
     taskLike.requestId,
-    nestedResultMap?.requestId,
     resolvedResultMap.requestId
   );
 };
@@ -622,13 +605,9 @@ export const getPrimaryTaskFileName = (taskLike: any): string => {
     return primaryFile.name.trim();
   }
 
-  const nestedResultMap = readNestedResultMap(taskLike);
   return firstText(
     taskLike?.resultMap?.primaryFileName,
-    nestedResultMap?.primaryFileName,
     taskLike?.resultMap?.fileName,
-    nestedResultMap?.fileName,
-    taskLike?.resultMap?.filename,
-    nestedResultMap?.filename
+    taskLike?.resultMap?.filename
   );
 };

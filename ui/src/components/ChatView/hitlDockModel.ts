@@ -19,10 +19,9 @@ function asRecord(value: unknown): Record<string, unknown> {
 function readHitlStatus(tool?: CHAT.Task | null): string {
   if (!tool) return "";
   const resultMap = asRecord(tool.resultMap);
-  const nested = asRecord(resultMap.resultMap);
   const toolAny = tool as unknown as Record<string, unknown>;
   return String(
-    nested.status || resultMap.status || toolAny.status || ""
+    resultMap.status || toolAny.status || ""
   )
     .trim()
     .toLowerCase();
@@ -31,12 +30,10 @@ function readHitlStatus(tool?: CHAT.Task | null): string {
 function isHitlCardSettled(tool?: CHAT.Task | null): boolean {
   if (!tool) return false;
   const resultMap = asRecord(tool.resultMap);
-  const nested = asRecord(resultMap.resultMap);
   return Boolean(
     tool.finish ||
       tool.isFinal ||
-      resultMap.isFinal === true ||
-      nested.isFinal === true
+      resultMap.isFinal === true
   );
 }
 
@@ -51,13 +48,9 @@ function isEffectivelyPending(tool?: CHAT.Task | null): boolean {
 
 function readHitlId(task: CHAT.Task): string {
   const resultMap = asRecord(task.resultMap);
-  const nested = asRecord(resultMap.resultMap);
   const taskAny = task as unknown as Record<string, unknown>;
   return String(
-    nested.questionId ||
-      nested.approvalId ||
-      nested.controlId ||
-      resultMap.questionId ||
+    resultMap.questionId ||
       resultMap.approvalId ||
       resultMap.controlId ||
       taskAny.questionId ||

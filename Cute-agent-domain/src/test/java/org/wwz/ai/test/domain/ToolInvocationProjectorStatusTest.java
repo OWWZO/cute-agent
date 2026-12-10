@@ -60,7 +60,7 @@ public class ToolInvocationProjectorStatusTest {
 
         Map<String, Object> envelope = castMap(events.get(0).getResultMap());
         Assert.assertEquals("html", envelope.get("messageType"));
-        Assert.assertEquals("发布画布", castMap(envelope.get("resultMap")).get("command"));
+        Assert.assertEquals("发布画布", envelope.get("command"));
     }
 
     @Test
@@ -101,7 +101,7 @@ public class ToolInvocationProjectorStatusTest {
 
         Map<String, Object> envelope = castMap(events.get(0).getResultMap());
         Assert.assertEquals("data_analysis", envelope.get("messageType"));
-        Assert.assertEquals("销售额同比上升 12%", castMap(envelope.get("resultMap")).get("data"));
+        Assert.assertEquals("销售额同比上升 12%", envelope.get("data"));
     }
 
     @Test

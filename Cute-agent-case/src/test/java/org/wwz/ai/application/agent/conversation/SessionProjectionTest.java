@@ -236,6 +236,43 @@ public class SessionProjectionTest {
     }
 
     @Test
+    public void subagentProgressPatchesExistingDispatchRow() {
+        SessionProjection projection = empty();
+        projection.upsert(subagentWithTool("subagent:call-1", "call-1", "sub_1"));
+
+        Map<String, Object> progress = new LinkedHashMap<>();
+        progress.put("parentToolUseId", "call-1");
+        progress.put("kind", "line");
+        progress.put("text", "已读取 3 个文件");
+        progress.put("phase", "working");
+        progress.put("elapsedMs", 1200);
+
+        List<ConversationDelta> deltas = projection.applySubAgentProgress(progress);
+
+        Assert.assertEquals(1, deltas.size());
+        Assert.assertEquals(ConversationDelta.OP_UPSERT_ROW, deltas.get(0).getOp());
+        ConversationRow row = projection.row("subagent:call-1");
+        Assert.assertEquals("working", row.getPayload().get("subAgentPhase"));
+        Assert.assertEquals(1200L, row.getPayload().get("subAgentElapsedMs"));
+        List<?> lines = (List<?>) row.getPayload().get("subAgentProgressLines");
+        Assert.assertEquals(List.of("已读取 3 个文件"), lines);
+    }
+
+    @Test
+    public void subagentProgressWithoutDispatchTargetIsDropped() {
+        SessionProjection projection = empty();
+
+        Map<String, Object> progress = new LinkedHashMap<>();
+        progress.put("agentId", "agent-1");
+        progress.put("kind", "heartbeat");
+        progress.put("status", "running");
+        progress.put("elapsedMs", 1200);
+
+        Assert.assertTrue(projection.applySubAgentProgress(progress).isEmpty());
+        Assert.assertTrue(projection.snapshot().getRows().isEmpty());
+    }
+
+    @Test
     public void snapshotAndLiveDeltaCarryDerivedSessionState() {
         SessionProjection projection = empty();
         Map<String, Object> header = new LinkedHashMap<>();

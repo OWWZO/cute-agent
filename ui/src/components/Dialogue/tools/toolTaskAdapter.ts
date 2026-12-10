@@ -82,13 +82,9 @@ function stringifyRecord(value: unknown): string {
 
 export function resolveTaskToolName(tool: CHAT.Task): string {
   const resultMap = resolveTaskResultMap(tool) as Record<string, unknown>;
-  const nested = isRecord(resultMap.resultMap)
-    ? (resultMap.resultMap as Record<string, unknown>)
-    : {};
   const resolvedToolResult = resolveTaskToolResult(tool);
   const fromResult =
     (typeof resultMap.toolName === "string" && resultMap.toolName) ||
-    (typeof nested.toolName === "string" && nested.toolName) ||
     (typeof (tool as { toolName?: string }).toolName === "string" &&
       (tool as { toolName?: string }).toolName) ||
     "";
@@ -105,19 +101,14 @@ export function resolveTaskToolName(tool: CHAT.Task): string {
 export function resolveTaskToolArg(tool: CHAT.Task): string {
   const top = tool as unknown as Record<string, unknown>;
   const resultMap = resolveTaskResultMap(tool);
-  const nested = isRecord(resultMap.resultMap)
-    ? (resultMap.resultMap as MESSAGE.ResultMap)
-    : undefined;
   // 执行态已有完整 input 时优先用 input（避免旧 argumentsText 盖住终态）
   const status = pickStatus(
     resultMap as Record<string, unknown> | undefined,
-    nested as Record<string, unknown> | undefined,
     top
   );
   const argsStreamingFlag =
     (resultMap as { argsStreaming?: boolean } | undefined)?.argsStreaming ===
-      true ||
-    (nested as { argsStreaming?: boolean } | undefined)?.argsStreaming === true;
+      true;
   // 参数流/running 早期优先 raw args（argumentsRaw 在 running 时仍展示）
   const preferRawArgs =
     argsStreamingFlag ||
@@ -127,9 +118,7 @@ export function resolveTaskToolArg(tool: CHAT.Task): string {
     !status;
   const argumentsText = pickArgumentsText(
     resultMap,
-    nested,
-    top,
-    isRecord(top.resultMap) ? top.resultMap : undefined
+    top
   );
   if (preferRawArgs && argumentsText) {
     return argumentsText;
@@ -148,13 +137,6 @@ export function resolveTaskToolArg(tool: CHAT.Task): string {
   const toolParam = stringifyRecord(resolveTaskToolResult(tool)?.toolParam);
   if (toolParam) {
     return toolParam;
-  }
-
-  if (nested) {
-    const nestedInput = stringifyRecord(resolveToolCallInput(nested));
-    if (nestedInput) {
-      return nestedInput;
-    }
   }
 
   if (argumentsText) {

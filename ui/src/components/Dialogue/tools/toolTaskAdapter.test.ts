@@ -74,20 +74,6 @@ describe("resolveTaskToolStatus", () => {
     ).toBe("ok");
   });
 
-  it("外层已终态、内层残留 running 时仍按完成渲染", () => {
-    expect(
-      resolveTaskToolStatus(
-        tool({
-          resultMap: {
-            status: "success",
-            isFinal: true,
-            resultMap: { status: "running" },
-          },
-        })
-      )
-    ).toBe("ok");
-  });
-
   it("completed 也是终态，不再保留运行态扫光", () => {
     expect(
       resolveTaskToolStatus(

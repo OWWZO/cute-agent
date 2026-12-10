@@ -494,16 +494,14 @@ describe("streamState presence & attention", () => {
     ).toBe(true);
   });
 
-  it("嵌套纯文本 tool_result 允许点击打开工作区", () => {
+  it("纯文本 tool_result 允许点击打开工作区", () => {
     expect(
       isStructuredDataOnlyTask({
         messageType: "tool_result",
         resultMap: {
-          resultMap: {
-            toolResult: {
-              toolName: "workspace_grep",
-              toolResult: "matches",
-            },
+          toolResult: {
+            toolName: "workspace_grep",
+            toolResult: "matches",
           },
         },
       } as unknown as CHAT.Task)
@@ -513,15 +511,12 @@ describe("streamState presence & attention", () => {
   it("tool_call 事件不刷新工作区跟随", () => {
     expect(
       shouldRefreshWorkspaceTask({
-        messageType: "task",
+        messageType: "tool_call",
         messageId: "m1",
         taskId: "t1",
         messageOrder: 1,
         taskOrder: 1,
-        resultMap: {
-          messageType: "tool_call",
-          status: "running",
-        },
+        status: "running",
       } as unknown as MESSAGE.EventData)
     ).toBe(false);
   });
@@ -529,15 +524,12 @@ describe("streamState presence & attention", () => {
   it("markdown 事件会刷新工作区跟随", () => {
     expect(
       shouldRefreshWorkspaceTask({
-        messageType: "task",
+        messageType: "markdown",
         messageId: "m2",
         taskId: "t1",
         messageOrder: 2,
         taskOrder: 1,
-        resultMap: {
-          messageType: "markdown",
-          isFinal: false,
-        },
+        isFinal: false,
       } as unknown as MESSAGE.EventData)
     ).toBe(true);
   });
@@ -701,20 +693,17 @@ describe("HITL yield parking", () => {
     ).toBe(true);
     expect(
       isHitlYieldEvent({
-        messageType: "task",
-        resultMap: { messageType: "plan_approval" },
+        messageType: "ask_user_question",
+      } as MESSAGE.EventData)
+    ).toBe(true);
+    expect(
+      isHitlYieldEvent({
+        messageType: "desktop_control",
       } as MESSAGE.EventData)
     ).toBe(true);
     expect(
       isHitlYieldEvent({
         messageType: "task",
-        resultMap: { messageType: "ask_user_question" },
-      } as MESSAGE.EventData)
-    ).toBe(true);
-    expect(
-      isHitlYieldEvent({
-        messageType: "task",
-        resultMap: { messageType: "tool_result" },
       } as MESSAGE.EventData)
     ).toBe(false);
   });
@@ -1010,12 +999,10 @@ describe("resolveRunPhaseHint", () => {
 describe("时间线强制刷新判定", () => {
   it("正常流和重连流共用同一套工具与过程事件规则", () => {
     const toolCall = {
-      messageType: "task",
-      resultMap: { messageType: "tool_call" },
+      messageType: "tool_call",
     } as unknown as MESSAGE.EventData;
     const ordinaryText = {
-      messageType: "task",
-      resultMap: { messageType: "agent_stream" },
+      messageType: "agent_stream",
     } as unknown as MESSAGE.EventData;
 
     expect(shouldForceTimelineFlush(toolCall)).toBe(true);
@@ -1025,7 +1012,7 @@ describe("时间线强制刷新判定", () => {
   it("终态始终刷新", () => {
     expect(
       shouldForceTimelineFlush(
-        { messageType: "task", resultMap: {} } as MESSAGE.EventData,
+        { messageType: "task" } as MESSAGE.EventData,
         true
       )
     ).toBe(true);

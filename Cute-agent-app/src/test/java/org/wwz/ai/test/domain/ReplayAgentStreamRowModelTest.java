@@ -24,8 +24,7 @@ public class ReplayAgentStreamRowModelTest {
 
     @SuppressWarnings("unchecked")
     private Map<String, Object> inner(AgentStreamResult frame) {
-        Map<String, Object> ed = (Map<String, Object>) frame.getEventData().get("eventData");
-        return (Map<String, Object>) ed.get("resultMap");
+        return (Map<String, Object>) frame.getEventData().get("eventData");
     }
 
     @Test

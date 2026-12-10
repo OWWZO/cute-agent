@@ -463,6 +463,100 @@ public final class SessionProjection {
     }
 
     /**
+     * 子 Agent 进度是已有派发行的运行态补丁，不是一条独立事实。
+     *
+     * <p>ZCode 的 v4 协议把 subagent 行限制为 spawned/stopped 生命周期，
+     * progress 只更新运行态。这里保持同一语义：找不到派发行就丢弃，
+     * 绝不允许 progress 自己长出一张没有 childSessionId 的卡片。</p>
+     */
+    public synchronized List<ConversationDelta> applySubAgentProgress(
+            Map<String, Object> eventData) {
+        if (eventData == null || eventData.isEmpty()) {
+            return List.of();
+        }
+        String parentToolCallId = firstEventText(
+                eventData, "parentToolUseId", "parentToolCallId");
+        String childSessionId = firstEventText(eventData, "childSessionId");
+        ConversationRow target = findDispatchRow(parentToolCallId, childSessionId);
+        if (target == null) {
+            return List.of();
+        }
+
+        Map<String, Object> patch = new LinkedHashMap<>();
+        String phase = firstEventText(eventData, "phase", "status");
+        if (StringUtils.isNotBlank(phase)) {
+            patch.put("subAgentPhase", phase);
+        }
+        Object elapsed = eventData.get("elapsedMs");
+        if (!(elapsed instanceof Number)) {
+            elapsed = eventData.get("durationMs");
+        }
+        if (elapsed instanceof Number number) {
+            patch.put("subAgentElapsedMs", number.longValue());
+        }
+        String progressKind = firstEventText(eventData, "kind");
+        String body = firstEventText(eventData, "text", "message", "summary");
+        if ("text".equals(progressKind) && StringUtils.isNotBlank(body)) {
+            patch.put("subAgentLiveText", body);
+        }
+        if ("line".equals(progressKind) && StringUtils.isNotBlank(body)) {
+            List<String> lines = new ArrayList<>();
+            Object raw = target.getPayload() == null
+                    ? null
+                    : target.getPayload().get("subAgentProgressLines");
+            if (raw instanceof List<?> existing) {
+                for (Object item : existing) {
+                    if (item != null && StringUtils.isNotBlank(String.valueOf(item))) {
+                        lines.add(String.valueOf(item));
+                    }
+                }
+            }
+            lines.add(body);
+            patch.put("subAgentProgressLines", lines);
+        }
+        if (patch.isEmpty()) {
+            return List.of();
+        }
+        return updatePayload(target.getRowId(), patch);
+    }
+
+    private ConversationRow findDispatchRow(String parentToolCallId,
+                                            String childSessionId) {
+        ConversationRow toolRow = null;
+        for (ConversationRow row : rowsById.values()) {
+            if (row.getKind() != ConversationRowKind.SUBAGENT
+                    && row.getKind() != ConversationRowKind.TOOL_CALL) {
+                continue;
+            }
+            boolean sameTool = StringUtils.isNotBlank(parentToolCallId)
+                    && StringUtils.equals(parentToolCallId,
+                    payloadText(row, "toolCallId"));
+            boolean sameChild = StringUtils.isNotBlank(childSessionId)
+                    && StringUtils.equals(childSessionId,
+                    payloadText(row, "childSessionId"));
+            if (row.getKind() == ConversationRowKind.SUBAGENT
+                    && (sameTool || sameChild)) {
+                return row;
+            }
+            if (row.getKind() == ConversationRowKind.TOOL_CALL && sameTool) {
+                toolRow = row;
+            }
+        }
+        return toolRow;
+    }
+
+    private static String firstEventText(Map<String, Object> eventData,
+                                         String... keys) {
+        for (String key : keys) {
+            Object value = eventData.get(key);
+            if (value != null && StringUtils.isNotBlank(String.valueOf(value))) {
+                return String.valueOf(value);
+            }
+        }
+        return null;
+    }
+
+    /**
      * run 收口时把它名下所有仍为 RUNNING 的行一起收敛。
      *
      * <p>实时流里的思考/正文行只会在自己的末帧升级；如果末帧被合并进终答、

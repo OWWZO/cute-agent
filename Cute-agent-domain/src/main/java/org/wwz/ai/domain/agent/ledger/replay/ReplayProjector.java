@@ -524,7 +524,6 @@ public class ReplayProjector {
             response.put("toolThought", invocation.getResponseText());
         } else if ("task_summary".equals(messageType)) {
             response.put("taskSummary", invocation.getResponseText());
-            response.put("resultMap", new LinkedHashMap<>());
         } else if ("result".equals(messageType)) {
             SummaryReplayResultResolver.ResolvedSummary resolvedSummary =
                     SummaryReplayResultResolver.resolve(invocation.getResponseText());
@@ -555,7 +554,6 @@ public class ReplayProjector {
         return "SYSTEM_NOTICE";
     }
 
-    @SuppressWarnings("unchecked")
     private void appendSubAgentLlmNesting(Map<String, Object> response,
                                           LlmInvocationView invocation,
                                           String parentToolUseId) {
@@ -567,14 +565,6 @@ public class ReplayProjector {
         if (StringUtils.isNotBlank(type)) {
             response.put("subAgentType", type);
         }
-        Map<String, Object> nested = response.get("resultMap") instanceof Map<?, ?> existing
-                ? new LinkedHashMap<>((Map<String, Object>) existing)
-                : new LinkedHashMap<>();
-        nested.put("parentToolUseId", parentToolUseId);
-        if (StringUtils.isNotBlank(type)) {
-            nested.put("subAgentType", type);
-        }
-        response.put("resultMap", nested);
     }
 
     private void syncPlannerRoundState(AgentStreamAccumulator state, String messageType, String plannerRoundId) {
@@ -628,7 +618,17 @@ public class ReplayProjector {
         if (event.getTiming() != null) {
             eventData.put("timing", event.getTiming());
         }
-        eventData.put("resultMap", event.getResultMap());
+        // 业务载荷直接落在 eventData 顶层，不再套 resultMap 信封。
+        // 外层 task 只是传输包装，真实逻辑类型以内层 messageType 为准。
+        if (event.getResultMap() != null && !event.getResultMap().isEmpty()) {
+            Object logicalType = event.getResultMap().get("messageType");
+            if (logicalType != null
+                    && StringUtils.isNotBlank(String.valueOf(logicalType))
+                    && !"task".equals(String.valueOf(logicalType))) {
+                eventData.put("messageType", logicalType);
+            }
+            event.getResultMap().forEach(eventData::putIfAbsent);
+        }
         resultMap.put("eventData", eventData);
         return AgentStreamResult.builder()
                 .status(status)

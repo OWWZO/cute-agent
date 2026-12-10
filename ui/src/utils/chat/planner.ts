@@ -9,9 +9,8 @@ export function ensurePlannerRounds(currentChat: CHAT.ChatItem) {
 }
 
 export function resolveLegacyPlannerRoundId(eventData: MESSAGE.EventData) {
-  const resultMap = eventData?.resultMap;
   return (
-    resultMap?.plannerRoundId ||
+    eventData?.plannerRoundId ||
     eventData?.taskId ||
     eventData?.messageId ||
     ""
@@ -79,7 +78,7 @@ export function handlePlanMessage(
 
   const nextPlan = {
     taskId: eventData.taskId,
-    ...eventData?.resultMap,
+    ...eventData,
   } as unknown as CHAT.Plan;
 
   upsertPlannerRound(currentChat, plannerRoundId, (round) => {
@@ -104,11 +103,11 @@ export function handlePlanThoughtMessage(
 
   upsertPlannerRound(currentChat, plannerRoundId, (round) => {
     const currentThought = round.planThought || "";
-    const isFinal = Boolean(eventData.resultMap.isFinal);
+    const isFinal = Boolean(eventData.isFinal);
     if (isFinal) {
-      round.planThought = eventData.resultMap.planThought;
+      round.planThought = eventData.planThought;
     } else {
-      round.planThought = `${currentThought}${eventData.resultMap.planThought || ""}`;
+      round.planThought = `${currentThought}${eventData.planThought || ""}`;
     }
     // 思考的终态属于 planner round，而不是整轮 Agent；后续工具执行时不能继续闪动。
     // 迟到的非 final 增量只补字，不能把已收口的思考重新拉开。

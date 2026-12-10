@@ -43,17 +43,16 @@ function basename(path: string): string {
  */
 const UserBriefCard: FC<UserBriefCardProps> = memo(({ tool }) => {
   const resultMap = asRecord(tool.resultMap);
-  const nested = asRecord(resultMap.resultMap);
   const toolAny = asRecord(tool);
 
   const message = String(
-    nested.message || resultMap.message || toolAny.message || ""
+    resultMap.message || toolAny.message || ""
   ).trim();
   const status = String(
-    nested.status || resultMap.status || toolAny.status || "normal"
+    resultMap.status || toolAny.status || "normal"
   ).toLowerCase();
   const attachments = asAttachments(
-    nested.attachments || resultMap.attachments || toolAny.attachments
+    resultMap.attachments || toolAny.attachments
   );
 
   if (!message && attachments.length === 0) {

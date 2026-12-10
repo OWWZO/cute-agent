@@ -429,27 +429,10 @@ public class ConversationHistoryReplayService {
     }
 
     private String resolveParentToolCallId(Map<String, Object> eventData) {
-        Map<String, Object> task = firstMap(eventData.get("resultMap"), eventData);
-        Map<String, Object> nested = firstMap(task.get("resultMap"), Map.of());
         return firstText(
-                task.get("parentToolUseId"),
-                task.get("parentToolCallId"),
-                nested.get("parentToolUseId"),
-                nested.get("parentToolCallId"),
                 eventData.get("parentToolUseId"),
                 eventData.get("parentToolCallId")
         );
-    }
-
-    @SuppressWarnings("unchecked")
-    private Map<String, Object> firstMap(Object first, Object fallback) {
-        if (first instanceof Map<?, ?> map) {
-            return (Map<String, Object>) map;
-        }
-        if (fallback instanceof Map<?, ?> map) {
-            return (Map<String, Object>) map;
-        }
-        return Map.of();
     }
 
     private String firstText(Object... values) {

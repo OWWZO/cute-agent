@@ -70,16 +70,10 @@ export const McpToolCall = memo(function McpToolCall({
   const inputJson = useMemo(() => parseToolJson(arg), [arg]);
   const resultText = useMemo(() => output.join("\n").trim(), [output]);
   const resultJson = useMemo(() => parseToolJson(resultText), [resultText]);
-  const nestedResultMap = tool.resultMap?.resultMap as
-    | MESSAGE.ResultMap
-    | undefined;
   const progressText =
-    tool.resultMap?.progressText ||
-    nestedResultMap?.progressText ||
-    "";
+    tool.resultMap?.progressText || "";
   const progressPercent =
-    tool.resultMap?.progressPercent ??
-    nestedResultMap?.progressPercent;
+    tool.resultMap?.progressPercent;
 
   // 对齐 ZCode `renderers/mcp.tsx`：类别标签固定 "MCP"，server 名走 kindDetail，
   // 两者之间用 `·` 分隔，工具名才是主文本。拆不出 server/tool 时退回原始工具名，
