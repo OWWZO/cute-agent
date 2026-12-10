@@ -60,6 +60,24 @@ public class MyBatisTasklistPersistenceBackgroundTaskTest {
     }
 
     @Test
+    public void nullClosingTurnCountDefaultsToZero() {
+        IBackgroundTaskDao dao = mock(IBackgroundTaskDao.class);
+        MyBatisTasklistPersistence persistence =
+                new MyBatisTasklistPersistence(mock(ISessionTodoDao.class), dao);
+        RuntimeBackgroundTask task = RuntimeBackgroundTask.builder()
+                .id("task-1")
+                .type(RuntimeBackgroundTask.TYPE_LOCAL_AGENT)
+                .status(RuntimeBackgroundTask.STATUS_RUNNING)
+                .build();
+
+        persistence.upsertBackgroundTask("root", task);
+
+        ArgumentCaptor<BackgroundTaskPO> captor = ArgumentCaptor.forClass(BackgroundTaskPO.class);
+        verify(dao).upsert(captor.capture());
+        Assert.assertEquals(Integer.valueOf(0), captor.getValue().getClosingTurnCount());
+    }
+
+    @Test
     public void activeChildSessionLookupMapsRunningTask() {
         IBackgroundTaskDao dao = mock(IBackgroundTaskDao.class);
         MyBatisTasklistPersistence persistence =

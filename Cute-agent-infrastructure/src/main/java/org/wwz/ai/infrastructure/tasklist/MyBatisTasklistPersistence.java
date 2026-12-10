@@ -238,7 +238,7 @@ public class MyBatisTasklistPersistence implements TasklistPersistencePort {
         po.setDelegationDepth(task.getDelegationDepth());
         po.setPhase(task.getPhase());
         po.setExecutionMode(task.getExecutionMode());
-        po.setClosingTurnCount(task.getClosingTurnCount());
+        po.setClosingTurnCount(task.getClosingTurnCount() == null ? 0 : task.getClosingTurnCount());
         po.setPrompt(task.getPrompt());
         po.setOutput(task.getOutput());
         po.setErrorMsg(task.getErrorMsg());
