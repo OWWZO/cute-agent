@@ -22,8 +22,12 @@ import org.wwz.ai.domain.agent.runtime.tool.deferred.DeferredToolCall;
 import org.wwz.ai.domain.agent.runtime.tool.mcp.port.McpProgressListener;
 import org.wwz.ai.domain.agent.runtime.tool.mcp.port.McpToolExecutor;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * 智能体工具集合管理类
@@ -43,6 +47,8 @@ import java.util.Map;
 @Data
 @Slf4j
 public class ToolCollection {
+    private static final int MAX_UNKNOWN_TOOL_CANDIDATES = 3;
+
     /**
      * 基础工具映射表（核心工具容器）
      * Key：工具名称（唯一标识）；
@@ -249,14 +255,68 @@ public class ToolCollection {
                     currentToolCallId(effective), currentToolItemId(effective), progressListener, effective);
         }
         log.error("Error: Unknown tool {}", name);
+        List<String> candidates = unknownToolCandidates(name, effective);
         String message = "Unknown tool: " + name + ". Use only tools registered for this agent.";
+        if (!candidates.isEmpty()) {
+            message = message + " Did you mean: " + String.join(", ", candidates) + "?";
+        }
         Map<String, Object> detail = new LinkedHashMap<>();
         detail.put("type", "unknown_tool");
         detail.put("tool", name);
         detail.put("errorCode", "UNKNOWN_TOOL");
         detail.put("message", message);
-        detail.put("suggestion", "Retry with a registered tool name from the current tool schema.");
+        if (candidates.isEmpty()) {
+            detail.put("suggestion", "Retry with a registered tool name from the current tool schema.");
+        } else {
+            detail.put("candidates", candidates);
+            detail.put("suggestion", "Retry with one of the candidates: "
+                    + String.join(", ", candidates) + ".");
+        }
         return ToolResultPayload.failureFrom(message, detail);
+    }
+
+    /**
+     * 只做保守等价匹配：忽略大小写、下划线、连字符和空格后完全相同。
+     * 不做编辑距离猜测，避免把语义不同的工具误报成候选。
+     */
+    private List<String> unknownToolCandidates(String name, AgentContext context) {
+        if (StringUtils.isBlank(name)) {
+            return List.of();
+        }
+        String normalized = normalizeToolName(name);
+        List<String> candidates = new ArrayList<>();
+        addUnknownToolCandidates(candidates, toolMap == null ? null : toolMap.keySet(), normalized);
+        addUnknownToolCandidates(candidates, mcpToolMap == null ? null : mcpToolMap.keySet(), normalized);
+        if (context != null && context.getToolDispatchWhitelist() != null
+                && !context.getToolDispatchWhitelist().isEmpty()) {
+            candidates.removeIf(candidate -> !context.getToolDispatchWhitelist().contains(candidate));
+        }
+        candidates.sort(String::compareTo);
+        return candidates.size() <= MAX_UNKNOWN_TOOL_CANDIDATES
+                ? candidates
+                : new ArrayList<>(candidates.subList(0, MAX_UNKNOWN_TOOL_CANDIDATES));
+    }
+
+    private static void addUnknownToolCandidates(List<String> candidates,
+                                                 Set<String> registeredNames,
+                                                 String normalized) {
+        if (registeredNames == null) {
+            return;
+        }
+        for (String registered : registeredNames) {
+            if (registered != null
+                    && normalizeToolName(registered).equals(normalized)
+                    && !candidates.contains(registered)) {
+                candidates.add(registered);
+            }
+        }
+    }
+
+    private static String normalizeToolName(String name) {
+        return name.trim().toLowerCase(Locale.ROOT)
+                .replace("_", "")
+                .replace("-", "")
+                .replace(" ", "");
     }
 
     private static String currentToolCallId(AgentContext context) {
