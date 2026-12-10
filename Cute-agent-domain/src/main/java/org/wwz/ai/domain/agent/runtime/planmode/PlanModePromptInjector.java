@@ -19,7 +19,7 @@ public final class PlanModePromptInjector {
     public static final String PLAN_MODE_EXIT_MARKER = "PLAN_MODE_EXIT_V1";
 
     /** 每 N 步注入一次 sparse/full 提醒。 */
-    public static final int STEPS_BETWEEN_ATTACHMENTS = 5;
+    public static final int STEPS_BETWEEN_ATTACHMENTS = 10;
     /** 每 N 次附件用一次完整指引，其余 sparse */
     public static final int FULL_EVERY_N_ATTACHMENTS = 5;
 
