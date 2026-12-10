@@ -117,6 +117,27 @@ public class BrowserCliSupportTest {
     }
 
     @Test
+    public void injectsNodeCompileCacheUnderUserCacheDir() {
+        OpenCliProperties properties = new OpenCliProperties();
+        properties.setCacheDir("/tmp/opencli");
+        Map<String, String> env = new LinkedHashMap<>();
+
+        BrowserCliSupport.applyCacheEnv(env, properties, "user-1");
+
+        String cacheDir = env.get("OPENCLI_CACHE_DIR");
+        String compileCache = env.get("NODE_COMPILE_CACHE");
+        Assert.assertTrue(cacheDir.endsWith("user-1"));
+        Assert.assertNotNull(compileCache);
+        Assert.assertTrue(compileCache.startsWith(cacheDir));
+        Assert.assertTrue(compileCache.endsWith("node-compile-cache"));
+    }
+
+    @Test
+    public void applyCacheEnvIgnoresNullEnvironment() {
+        BrowserCliSupport.applyCacheEnv(null, new OpenCliProperties(), "user-1");
+    }
+
+    @Test
     public void redactsCdpUrlFromStructuredStderrHints() {
         String cdpWsUrl = "ws://127.0.0.1:9222/devtools/browser/secret";
         CliResult result = CliResult.builder()

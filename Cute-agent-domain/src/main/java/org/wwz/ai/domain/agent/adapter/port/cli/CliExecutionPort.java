@@ -7,6 +7,12 @@ package org.wwz.ai.domain.agent.adapter.port.cli;
 public interface CliExecutionPort {
 
     /**
+     * 会话型执行器已不可用。真实进程退出码非负，不会与此值冲突；
+     * 调用方收到该值时应回退到普通单命令执行。
+     */
+    int SESSION_DEAD_EXIT = -2;
+
+    /**
      * 执行一次 CLI 调用并同步等待结果。
      *
      * <p>失败契约：本方法不抛异常也不返回 null，所有失败都通过 {@link CliResult} 表达——

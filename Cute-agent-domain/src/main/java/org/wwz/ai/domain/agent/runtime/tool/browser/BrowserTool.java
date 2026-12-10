@@ -34,6 +34,17 @@ public class BrowserTool implements BaseTool {
     public static final String TOOL_NAME = "browser";
     private static final String BROWSER_TIMEOUT_TEXT = "浏览器操作超时";
 
+    private volatile CliExecutionPort sessionOverride;
+
+    /**
+     * 让本次调用复用一条常驻 CLI 会话（Code Mode 一次执行内有效）。
+     * 会话失效时 {@link #execute} 会自动回退到普通单命令执行。
+     */
+    public BrowserTool withSession(CliExecutionPort session) {
+        this.sessionOverride = session;
+        return this;
+    }
+
     /** opencli 命令面的参数说明（改造前原样保留）。 */
     private static final String OPENCLI_ARGS_DESCRIPTION =
             "CLI argv 参数数组。先用 list 查看可用命令，再用 <site> --help 或 <site> <command> --help 查询参数；下载命令必须传入当前任务专属的 --output 目录，并行下载使用不同目录；每项命令行参数分别传入。";
@@ -119,7 +130,8 @@ public class BrowserTool implements BaseTool {
         if (userId == null) {
             return ToolResultPayload.failure("缺少用户身份", "缺少用户身份", null, "missing userId");
         }
-        CliExecutionPort cli = deps.getOptionalCliExecutionPort();
+        CliExecutionPort session = this.sessionOverride;
+        CliExecutionPort cli = session != null ? session : deps.getOptionalCliExecutionPort();
         OpenCliProperties properties = deps.getOpenCliProperties();
         if (cli == null || properties == null || !properties.isEnabled()) {
             return ToolResultPayload.failure("opencli 未配置", "opencli 未配置", null, "opencli_unavailable");
@@ -127,6 +139,15 @@ public class BrowserTool implements BaseTool {
         long budgetMs = BrowserCliSupport.resolveTimeout(params.get("timeout_ms"), properties);
         long started = System.nanoTime();
         Execution execution = executeCli(context, deps, args, userId, cli, properties, budgetMs, started);
+        if (session != null && execution.result != null
+                && execution.result.getExitCode() == CliExecutionPort.SESSION_DEAD_EXIT) {
+            // 常驻会话失效时退回单命令执行，避免一次进程异常拖垮整段 Code Mode。
+            this.sessionOverride = null;
+            CliExecutionPort fallback = deps.getOptionalCliExecutionPort();
+            if (fallback != null) {
+                execution = executeCli(context, deps, args, userId, fallback, properties, budgetMs, started);
+            }
+        }
         if (execution.failure != null) {
             return execution.failure;
         }
@@ -281,7 +302,7 @@ public class BrowserTool implements BaseTool {
         if (StringUtils.isNotBlank(secret)) {
             env.put("OPENCLI_RELAY_SECRET", secret);
         }
-        env.put("OPENCLI_CACHE_DIR", BrowserCliSupport.resolveCacheDir(properties, userId));
+        BrowserCliSupport.applyCacheEnv(env, properties, userId);
         try (CliArtifactCaptureLease lease = CliArtifactCaptureCoordinator.acquire(capturePlan)) {
             Set<String> baseline = capturePlan.requiresCaptureLease()
                     ? CliArtifactMaterializer.snapshotWorkspace(lease.getCaptureRootAbsolute())

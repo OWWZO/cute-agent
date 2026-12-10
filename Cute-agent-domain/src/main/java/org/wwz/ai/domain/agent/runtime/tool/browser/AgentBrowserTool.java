@@ -169,7 +169,7 @@ public class AgentBrowserTool implements BaseTool {
         processArgs.addAll(rewritten);
         Map<String, String> env = new LinkedHashMap<>();
         env.put("OPENCLI_CDP_ENDPOINT", session.getCdpWsUrl());
-        env.put("OPENCLI_CACHE_DIR", BrowserCliSupport.resolveCacheDir(properties, userId));
+        BrowserCliSupport.applyCacheEnv(env, properties, userId);
         ToolArtifactSource source = context.getCurrentToolArtifactSource();
         CliArtifactCapturePlan capturePlan = CliArtifactCaptureCoordinator.plan(
                 TOOL_NAME,

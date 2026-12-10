@@ -253,6 +253,23 @@ public final class BrowserCliSupport {
         return userPath.toString();
     }
 
+    /**
+     * 注入 CLI 缓存相关的环境变量。
+     * <p>
+     * {@code NODE_COMPILE_CACHE} 让 Node 复用模块编译产物：adapter-host 的入口
+     * 依赖约三百个模块，每次冷启动都要重新解析并编译，是 CLI 单次启动的主要成本。
+     * 缓存目录与 {@code OPENCLI_CACHE_DIR} 同源，按 userId 隔离。
+     * </p>
+     */
+    public static void applyCacheEnv(Map<String, String> env, OpenCliProperties properties, String userId) {
+        if (env == null) {
+            return;
+        }
+        String cacheDir = resolveCacheDir(properties, userId);
+        env.put("OPENCLI_CACHE_DIR", cacheDir);
+        env.put("NODE_COMPILE_CACHE", Path.of(cacheDir, "node-compile-cache").toString());
+    }
+
     public static List<String> stringList(Object raw) {
         if (!(raw instanceof List<?> list) || list.isEmpty()) {
             return List.of();

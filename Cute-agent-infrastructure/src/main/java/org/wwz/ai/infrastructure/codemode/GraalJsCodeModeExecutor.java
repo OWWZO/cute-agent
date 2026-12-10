@@ -117,13 +117,16 @@ public class GraalJsCodeModeExecutor implements CodeModeExecutorPort {
         ScheduledFuture<?> timeout = null;
         Runnable unregisterAbort = null;
         CodeModeHeapGuard.Handle heapWatch = null;
+        BrowserCodeCapability browserCapability = null;
         try {
             context = GraalJsContextFactory.newContext();
+            browserCapability = new BrowserCodeCapability(
+                    agentContext, budget, this.properties.getMaxOutputChars());
             bindings = CodeModeJsBindings.bind(
                     context,
                     budget,
                     new WorkspaceCodeCapability(agentContext, budget, workspaceService, this.properties.getWorkspace()),
-                    new BrowserCodeCapability(agentContext, budget, this.properties.getMaxOutputChars()),
+                    browserCapability,
                     new HostCodeCapability(agentContext, budget, this.properties.getMaxOutputChars(),
                             HostCodeCapability.resolveAvailableTools(agentContext.getRuntimeDependencies())),
                     request.inputs());
@@ -166,6 +169,9 @@ public class GraalJsCodeModeExecutor implements CodeModeExecutorPort {
             return failure(CodeModeErrorCode.CODE_MODE_RUNTIME_ERROR,
                     "Code Mode 执行失败：" + e.getMessage(), budget, sourceHash);
         } finally {
+            if (browserCapability != null) {
+                browserCapability.close();
+            }
             if (heapWatch != null) {
                 heapWatch.close();
             }
