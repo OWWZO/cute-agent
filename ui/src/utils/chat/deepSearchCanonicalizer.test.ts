@@ -18,10 +18,9 @@ function realRunTask(stageIndex: number): CHAT.Task {
     messageId: "chatcmpl-tool-b171719ed41f0a16",
     messageType: "deep_search",
     taskId: "task-deep-real",
-    resultMap: {
-      toolCallId: "chatcmpl-tool-b171719ed41f0a16",
-      messageType: stageIndex === 0 ? "extend" : "report",
-      ...(stageIndex === 0
+    toolCallId: "chatcmpl-tool-b171719ed41f0a16",
+    stage: { messageType: stageIndex === 0 ? "extend" : "report" },
+    ...(stageIndex === 0
         ? {
           queries: [
             "AI Agent 的概念与能力边界",
@@ -36,7 +35,6 @@ function realRunTask(stageIndex: number): CHAT.Task {
           isFinal: true,
           searchFinish: true,
         }),
-    },
   } as unknown as CHAT.Task;
 }
 
@@ -70,7 +68,7 @@ describe("Deep Research canonicalizer", () => {
     expect(cards[0].itemId).toBe(
       "deep_search:chatcmpl-tool-b171719ed41f0a16:report",
     );
-    expect(cards[0].task.resultMap?.answer).toBe(realReportSummary);
+    expect(cards[0].task.answer).toBe(realReportSummary);
   });
 
   it("同一 query 在 extend/search/chapter_summary 之间保持身份", () => {
@@ -78,27 +76,22 @@ describe("Deep Research canonicalizer", () => {
     const extend = canonicalizeDeepSearchTask({
       messageType: "deep_search",
       messageId: "msg-deep",
-      resultMap: {
-        messageType: "extend",
+      stage: { messageType: "extend" },
         searchResult: { query: ["查询一"], docs: [] },
-      },
     } as unknown as CHAT.Task, baseId);
     const search = canonicalizeDeepSearchTask({
       messageType: "deep_search",
       messageId: "msg-deep",
-      resultMap: {
-        messageType: "search",
+      stage: { messageType: "search" },
         searchResult: {
           query: ["查询一"],
           docs: [[{ link: "https://example.com/a", title: "来源一" }]],
         },
-      },
     } as unknown as CHAT.Task, baseId);
     const chapter = canonicalizeDeepSearchTask({
       messageType: "deep_search",
       messageId: "msg-deep",
-      resultMap: {
-        messageType: "chapter_summary",
+      stage: { messageType: "chapter_summary" },
         chapters: {
           C1: {
             chapterId: "C1",
@@ -108,7 +101,6 @@ describe("Deep Research canonicalizer", () => {
             summary: "章节总结",
           },
         },
-      },
     } as unknown as CHAT.Task, baseId);
 
     expect(extend[0].itemId).toBe(search[0].itemId);
@@ -120,18 +112,14 @@ describe("Deep Research canonicalizer", () => {
     const placeholder = canonicalizeDeepSearchTask({
       messageType: "deep_search",
       messageId: "call-placeholder",
-      resultMap: {
-        messageType: "extend",
+      stage: { messageType: "extend" },
         searchResult: { query: [], docs: [] },
-      },
     } as unknown as CHAT.Task, baseId);
     const extended = canonicalizeDeepSearchTask({
       messageType: "deep_search",
       messageId: "call-placeholder",
-      resultMap: {
-        messageType: "extend",
+      stage: { messageType: "extend" },
         searchResult: { query: ["查询一", "查询二"], docs: [] },
-      },
     } as unknown as CHAT.Task, baseId);
 
     expect(placeholder[0].itemId).toBe(baseId);
@@ -143,9 +131,7 @@ describe("Deep Research canonicalizer", () => {
     const history = canonicalizeDeepSearchStages({
       messageType: "deep_search",
       messageId: "call-stages",
-      resultMap: {
-        messageType: "deep_search",
-        stages: [
+      stages: [
           {
             stage: "extend",
             queries: ["查询一", "查询二"],
@@ -163,24 +149,19 @@ describe("Deep Research canonicalizer", () => {
             isFinal: true,
           },
         ],
-      },
     } as unknown as CHAT.Task, researchBaseId);
     const liveExtend = canonicalizeDeepSearchTask({
       messageType: "deep_search",
       messageId: "call-stages",
-      resultMap: {
-        messageType: "extend",
+      stage: { messageType: "extend" },
         searchResult: { query: ["查询一", "查询二"], docs: [] },
-      },
     } as unknown as CHAT.Task, researchBaseId);
     const liveReport = canonicalizeDeepSearchTask({
       messageType: "deep_search",
       messageId: "call-stages",
-      resultMap: {
-        messageType: "report",
+      stage: { messageType: "report" },
         answer: "完整报告",
         isFinal: true,
-      },
     } as unknown as CHAT.Task, "deep_search:call-stages:report");
 
     expect(history.map((card) => card.itemId)).toEqual([
@@ -205,7 +186,7 @@ describe("Deep Research canonicalizer", () => {
   });
 
   it("阶段推断只保留一个入口", () => {
-    expect(inferDeepSearchStage({ messageType: "report", answer: "报告" })).toBe(
+    expect(inferDeepSearchStage({ stage: { messageType: "report" }, answer: "报告" })).toBe(
       "report",
     );
     expect(inferDeepSearchStage({ searchFinish: false })).toBe("extend");
@@ -218,10 +199,8 @@ describe("Deep Research canonicalizer", () => {
     const cards = canonicalizeDeepSearchTask({
       messageType: "deep_search",
       messageId: "call-unknown",
-      resultMap: {
-        messageType: "unexpected_stage",
-        searchResult: { query: ["查询"], docs: [] },
-      },
+      stage: { messageType: "unexpected_stage" },
+      searchResult: { query: ["查询"], docs: [] },
     } as unknown as CHAT.Task, "deep_search:call-unknown:research");
 
     expect(cards).toHaveLength(1);

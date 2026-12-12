@@ -41,8 +41,5 @@ export type { PanelItemType };
 
 export default ActionPanel;
 
-export { getSearchList } from './useMsgTypes';
-export type { ParsedTaskResult } from './useMsgTypes';
-
 export { usePanelContext } from './PanelProvider';
 export type { PanelContextValue } from './PanelProvider';

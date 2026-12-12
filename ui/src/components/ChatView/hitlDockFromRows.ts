@@ -9,6 +9,13 @@
 import { TASK_STATUS } from "@/components/Dialogue/taskStatus";
 import type { ConversationRow } from "@/conversation/protocol/rows";
 import type { TurnRenderUnit } from "@/conversation/render/buildTurnRenderUnits";
+import {
+  toHitlCardModel,
+  type AskUserHitlCardModel,
+  type DesktopHitlCardModel,
+  type HitlCardModel,
+  type PlanApprovalHitlCardModel,
+} from "@/conversation/render/hitlCardModel";
 
 import type { HitlDockSlot } from "./hitlDockModel";
 
@@ -43,6 +50,10 @@ export type HitlDockFromRows = {
   slot: HitlDockSlot;
   /** 行里出现过的全部 HITL 任务，按发生顺序；供计划条复用同一份事实。 */
   tasks: CHAT.Task[];
+  models: HitlCardModel[];
+  desktopModel?: DesktopHitlCardModel;
+  askModel?: AskUserHitlCardModel;
+  approvalModel?: PlanApprovalHitlCardModel;
   desktopTool?: CHAT.Task;
   askTool?: CHAT.Task;
   approvalTool?: CHAT.Task;
@@ -124,8 +135,9 @@ export function conversationRowToHitlTask(
     messageTime: row.createdAt,
     taskId: row.rowId,
     messageType: interactionType,
-    // 卡片仍按 resultMap 读取；行 payload 就是它需要的全部事实。
-    resultMap: { ...payload, status },
+    // 行 payload 就是卡片需要的全部事实，直接扁平展开。
+    ...payload,
+    status,
     requestId: row.runId,
     messageId: toolIdentity(row),
     finish: settled,
@@ -135,7 +147,7 @@ export function conversationRowToHitlTask(
 }
 
 function hitlIdentity(task: CHAT.Task): string {
-  const resultMap = (task.resultMap || {}) as Record<string, unknown>;
+  const resultMap = (task) as Record<string, unknown>;
   const explicit = String(
     resultMap.questionId ||
       resultMap.approvalId ||
@@ -163,6 +175,19 @@ function collectHitlTasks(turns: TurnRenderUnit[]): CHAT.Task[] {
   return [...byIdentity.values()];
 }
 
+function collectHitlModels(turns: TurnRenderUnit[]): HitlCardModel[] {
+  const byIdentity = new Map<string, HitlCardModel>();
+  for (const turn of turns || []) {
+    for (const row of turn.rows || []) {
+      if (row.kind !== "hitl") continue;
+      const model = toHitlCardModel(row);
+      byIdentity.delete(model.identity);
+      byIdentity.set(model.identity, model);
+    }
+  }
+  return [...byIdentity.values()];
+}
+
 /**
  * Dock 决策槽：desktop > ask > approval > composer，与 kimi ChatDock 顺序一致。
  */
@@ -175,9 +200,13 @@ export function resolveHitlDockFromRows(
   pendingRowIds?: ReadonlySet<string>
 ): HitlDockFromRows {
   const tasks = collectHitlTasks(turns);
+  const models = collectHitlModels(turns);
   let desktopTool: CHAT.Task | undefined;
   let askTool: CHAT.Task | undefined;
   let approvalTool: CHAT.Task | undefined;
+  let desktopModel: DesktopHitlCardModel | undefined;
+  let askModel: AskUserHitlCardModel | undefined;
+  let approvalModel: PlanApprovalHitlCardModel | undefined;
 
   for (let index = tasks.length - 1; index >= 0; index -= 1) {
     let task = tasks[index];
@@ -186,16 +215,16 @@ export function resolveHitlDockFromRows(
       : undefined;
     const pending =
       statePending === undefined
-        ? task.resultMap?.status === TASK_STATUS.pending
+        ? task.status === TASK_STATUS.pending
         : statePending;
     if (!pending) continue;
     if (
       statePending === true &&
-      task.resultMap?.status !== TASK_STATUS.pending
+      task.status !== TASK_STATUS.pending
     ) {
       task = {
         ...task,
-        resultMap: { ...task.resultMap, status: TASK_STATUS.pending },
+        status: TASK_STATUS.pending,
       };
       tasks[index] = task;
     }
@@ -208,13 +237,49 @@ export function resolveHitlDockFromRows(
     }
   }
 
-  const slot: HitlDockSlot = desktopTool
+  for (let index = models.length - 1; index >= 0; index -= 1) {
+    const model = models[index];
+    const statePending = pendingRowIds
+      ? pendingRowIds.has(model.rowId)
+      : undefined;
+    const pending = statePending === undefined ? model.pending : statePending;
+    if (!pending) continue;
+    const effective =
+      statePending === true && !model.pending
+        ? {
+            ...model,
+            pending: true,
+            settled: false,
+            status: TASK_STATUS.pending,
+          }
+        : model;
+    models[index] = effective;
+    if (effective.kind === "desktop_control") {
+      desktopModel ??= effective;
+    } else if (effective.kind === "ask_user") {
+      askModel ??= effective;
+    } else {
+      approvalModel ??= effective;
+    }
+  }
+
+  const slot: HitlDockSlot = desktopModel || desktopTool
     ? "desktop"
-    : askTool
+    : askModel || askTool
       ? "ask"
-      : approvalTool
+      : approvalModel || approvalTool
         ? "approval"
         : "composer";
 
-  return { slot, tasks, desktopTool, askTool, approvalTool };
+  return {
+    slot,
+    tasks,
+    models,
+    desktopModel,
+    askModel,
+    approvalModel,
+    desktopTool,
+    askTool,
+    approvalTool,
+  };
 }

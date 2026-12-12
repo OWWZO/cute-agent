@@ -1,7 +1,6 @@
 import {
   useCallback,
   useEffect,
-  useMemo,
   useRef,
   useState,
   type FC,
@@ -10,12 +9,13 @@ import {
   type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
 } from "react";
+import { useVirtualizer } from "@tanstack/react-virtual";
 import {
   TICK_RAIL_PAD_PX,
   TICK_ROW_HEIGHT_COARSE_PX,
   TICK_ROW_HEIGHT_PX,
-  resolveMarkWindow,
   resolvePointerRow,
+  resolveTickCenter,
   resolveTickScale,
 } from "@/lib/conversationNavigator";
 import { cn } from "@/lib/utils";
@@ -86,6 +86,7 @@ export const TurnNavigatorMarks: FC<{
   const pointerCanceledRef = useRef(false);
   const lastPreviewedIndexRef = useRef<number | null>(null);
   const touchPreviewConsumedRef = useRef(false);
+  const pendingFocusIndexRef = useRef<number | null>(null);
   const didInitialScrollRef = useRef(false);
 
   const [pointerRow, setPointerRow] = useState<number | undefined>(undefined);
@@ -94,22 +95,15 @@ export const TurnNavigatorMarks: FC<{
   const [instant, setInstant] = useState(false);
   const [keyboardLitIndex, setKeyboardLitIndex] = useState<number | null>(null);
 
-  /**
-   * 刻度窗口的锚点。
-   *
-   * 鼠标浏览时跟随当前轮；键盘浏览时跟随**焦点刻度**。否则焦点走到窗口边缘后，
-   * Home/↑↓ 只能在已渲染的 120 条里打转，永远到不了更早的轮次。
-   */
-  const windowFocusIndex =
-    railMode === "browse" && keyboardLitIndex !== null
-      ? keyboardLitIndex
-      : activeIndex;
-  const markWindow = useMemo(
-    () => resolveMarkWindow(items.length, windowFocusIndex),
-    [items.length, windowFocusIndex]
-  );
-  const markItems = items.slice(markWindow.start, markWindow.end);
-  const activeLocal = activeIndex - markWindow.start;
+  const railVirtualizer = useVirtualizer({
+    count: items.length,
+    estimateSize: () => rowHeight,
+    getScrollElement: () => railRef.current,
+    overscan: 8,
+  });
+  const virtualRows = railVirtualizer.getVirtualItems();
+  const railContentHeight =
+    railVirtualizer.getTotalSize() + TICK_RAIL_PAD_PX * 2;
 
   const clearOpenTimer = useCallback(() => {
     if (openTimerRef.current !== null) {
@@ -211,11 +205,21 @@ export const TurnNavigatorMarks: FC<{
   }, [expanded, railMode, syncPointerRow]);
 
   useEffect(() => {
+    railVirtualizer.measure();
+  }, [railVirtualizer, rowHeight]);
+
+  /**
+   * 跟随模式只负责把“当前轮”带到轨道中央。
+   *
+   * 轨道覆盖全部轮次（虚拟化），活动项从 0 走到 499 时，这里按真实
+   * scrollTop 计算居中位置，保持和旧窗口实现一致的平滑跟随观感。
+   */
+  useEffect(() => {
     const rail = railRef.current;
     if (!rail || railMode !== "follow" || isJumping) return;
-    if (activeLocal < 0 || activeLocal >= markItems.length) return;
+    if (activeIndex < 0 || activeIndex >= items.length) return;
 
-    const target = TICK_RAIL_PAD_PX + activeLocal * rowHeight + rowHeight / 2;
+    const target = resolveTickCenter(activeIndex, rowHeight);
     const viewTop = rail.scrollTop;
     const viewBottom = viewTop + rail.clientHeight;
     if (
@@ -224,7 +228,7 @@ export const TurnNavigatorMarks: FC<{
     ) {
       return;
     }
-    const maxScroll = Math.max(0, rail.scrollHeight - rail.clientHeight);
+    const maxScroll = Math.max(0, railContentHeight - rail.clientHeight);
     const desired = Math.min(
       Math.max(target - rail.clientHeight / 2, 0),
       maxScroll
@@ -235,7 +239,30 @@ export const TurnNavigatorMarks: FC<{
       top: desired,
       behavior: first || reducedMotion ? "auto" : "smooth",
     });
-  }, [activeLocal, isJumping, markItems.length, railMode, reducedMotion, rowHeight]);
+  }, [
+    activeIndex,
+    isJumping,
+    items.length,
+    railContentHeight,
+    railMode,
+    reducedMotion,
+    rowHeight,
+  ]);
+
+  useEffect(() => {
+    const index = pendingFocusIndexRef.current;
+    if (index === null) return;
+    if (index >= items.length) {
+      pendingFocusIndexRef.current = null;
+      return;
+    }
+    const tick = railRef.current?.querySelector<HTMLElement>(
+      `[data-turn-index="${index}"]`
+    );
+    if (!tick) return;
+    pendingFocusIndexRef.current = null;
+    tick.focus();
+  }, [items.length, virtualRows]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -343,15 +370,10 @@ export const TurnNavigatorMarks: FC<{
       setRailMode("browse");
       setInstant(true);
       setExpanded(true);
-      const ticks = Array.from(
-        railRef.current?.querySelectorAll<HTMLElement>("[data-tick]") ?? []
-      );
-      const localIndex = ticks.indexOf(event.currentTarget);
-      setKeyboardLitIndex(
-        localIndex >= 0 ? markWindow.start + localIndex : null
-      );
+      const index = Number(event.currentTarget.dataset.turnIndex);
+      setKeyboardLitIndex(Number.isFinite(index) ? index : null);
     },
-    [markWindow.start]
+    []
   );
 
   /**
@@ -376,16 +398,15 @@ export const TurnNavigatorMarks: FC<{
 
   const handleKeyDown = useCallback(
     (event: ReactKeyboardEvent<HTMLDivElement>) => {
-      const ticks = Array.from(
-        railRef.current?.querySelectorAll<HTMLElement>("[data-tick]") ?? []
+      const current = Number(
+        (event.target as HTMLElement).dataset.turnIndex
       );
-      const current = ticks.indexOf(event.target as HTMLElement);
-      if (current < 0) return;
+      if (!Number.isFinite(current)) return;
 
       let next = current;
       switch (event.key) {
         case "ArrowDown":
-          next = Math.min(ticks.length - 1, current + 1);
+          next = Math.min(items.length - 1, current + 1);
           break;
         case "ArrowUp":
           next = Math.max(0, current - 1);
@@ -394,20 +415,28 @@ export const TurnNavigatorMarks: FC<{
           next = 0;
           break;
         case "End":
-          next = ticks.length - 1;
+          next = items.length - 1;
           break;
         default:
           return;
       }
       event.preventDefault();
       setInstant(true);
-      ticks[next]?.focus();
-      setKeyboardLitIndex(markWindow.start + next);
+      setKeyboardLitIndex(next);
+      railVirtualizer.scrollToIndex(next, { align: "auto" });
+      const immediateTick = railRef.current?.querySelector<HTMLElement>(
+        `[data-turn-index="${next}"]`
+      );
+      if (immediateTick) {
+        immediateTick.focus();
+      } else {
+        pendingFocusIndexRef.current = next;
+      }
     },
-    [markWindow.start]
+    [items.length, railVirtualizer]
   );
 
-  if (markItems.length === 0) return null;
+  if (items.length === 0) return null;
 
   return (
     <div
@@ -418,87 +447,94 @@ export const TurnNavigatorMarks: FC<{
       onScroll={handleRailScroll}
       onBlur={handleRailBlur}
       onKeyDown={handleKeyDown}
-      style={{
-        paddingTop: TICK_RAIL_PAD_PX,
-        paddingBottom: TICK_RAIL_PAD_PX,
-      }}
       className={cn(
-        "pointer-events-auto absolute right-0 top-1/2 flex max-h-[calc(100%-2rem)] -translate-y-1/2 flex-col overflow-y-auto rounded-2xl border border-transparent",
+        "pointer-events-auto absolute right-0 top-1/2 max-h-[calc(100%-2rem)] -translate-y-1/2 overflow-y-auto rounded-2xl border border-transparent",
         expanded
           ? "w-[280px] border-[var(--chat-border)] bg-[var(--chat-surface)]/98 shadow-[var(--shadow-lg)] backdrop-blur-xl"
           : "w-9 bg-[var(--chat-surface)]/72"
       )}
     >
-      <div className="pointer-events-none sticky top-0 z-10 h-0" aria-hidden="true" />
-      {markItems.map((item, offset) => {
-        const index = markWindow.start + offset;
-        const scale = resolveTickScale(offset, pointerRow, activeLocal);
-        const isCurrent = index === activeIndex;
-        const isPointerLit =
-          pointerRow !== undefined && Math.round(pointerRow) === offset;
-        const isLit = keyboardLitIndex === index || isPointerLit;
-        return (
-          <a
-            key={item.key}
-            data-tick
-            data-lit={isLit || undefined}
-            href={`#turn-${index + 1}`}
-            aria-current={isCurrent ? "location" : undefined}
-            aria-describedby={`turn-nav-desc-${index}`}
-            style={{ height: rowHeight }}
-            onPointerDown={(event) => {
-              pointerTypeRef.current = event.pointerType;
-              setKeyboardLitIndex(index);
-              if (event.pointerType === "touch") {
-                if (lastPreviewedIndexRef.current !== index) {
-                  lastPreviewedIndexRef.current = index;
-                  touchPreviewConsumedRef.current = false;
-                  clearOpenTimer();
-                  clearCloseTimer();
-                  setExpanded(true);
+      <div className="relative w-full" style={{ height: railContentHeight }}>
+        {virtualRows.map((virtualRow) => {
+          const index = virtualRow.index;
+          const item = items[index];
+          if (!item) return null;
+          const scale = resolveTickScale(index, pointerRow, activeIndex);
+          const isCurrent = index === activeIndex;
+          const isPointerLit =
+            pointerRow !== undefined && Math.round(pointerRow) === index;
+          const isLit = keyboardLitIndex === index || isPointerLit;
+          return (
+            <a
+              key={item.key}
+              data-tick
+              data-turn-index={index}
+              data-lit={isLit || undefined}
+              href={`#turn-${index + 1}`}
+              aria-current={isCurrent ? "location" : undefined}
+              aria-describedby={`turn-nav-desc-${index}`}
+              style={{
+                height: rowHeight,
+                transform: `translateY(${TICK_RAIL_PAD_PX + virtualRow.start}px)`,
+              }}
+              onPointerDown={(event) => {
+                pointerTypeRef.current = event.pointerType;
+                setKeyboardLitIndex(index);
+                if (event.pointerType === "touch") {
+                  if (lastPreviewedIndexRef.current !== index) {
+                    lastPreviewedIndexRef.current = index;
+                    touchPreviewConsumedRef.current = false;
+                    clearOpenTimer();
+                    clearCloseTimer();
+                    setExpanded(true);
+                  }
                 }
-              }
-            }}
-            onClick={(event) => handleActivate(event, index)}
-            onFocus={handleFocus}
-            className={cn(
-              "flex shrink-0 items-center gap-2 rounded-lg pr-2 text-right text-[var(--chat-text-muted)] [-webkit-tap-highlight-color:transparent] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--chat-accent)]",
-              expanded ? "w-full gap-3 px-3" : "w-9 justify-end"
-            )}
-          >
-            <span
+              }}
+              onClick={(event) => handleActivate(event, index)}
+              onFocus={handleFocus}
               className={cn(
-                "min-w-0 flex-1 truncate text-ui-xs",
-                isCurrent && "font-medium",
-                isLit && "text-[var(--chat-accent)]"
+                "absolute left-0 top-0 flex items-center gap-2 rounded-lg pr-2 text-right text-[var(--chat-text-muted)] [-webkit-tap-highlight-color:transparent] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--chat-accent)]",
+                expanded ? "w-full gap-3 px-3" : "w-9 justify-end"
               )}
             >
-              {expanded ? item.userPreview : ""}
-            </span>
-            <span
-              aria-hidden="true"
-              className={cn(
-                "block h-0.5 w-6 shrink-0 origin-right rounded-full",
-                isLit ? "bg-[var(--chat-accent)]" : "bg-[var(--chat-text-soft)]",
-              )}
-              style={{
-                transform: `scaleX(${scale})`,
-                opacity: isLit ? 1 : 0.65,
-                transition:
-                  instant || reducedMotion
-                    ? "none"
-                    : `transform 160ms ${EASE_TICK}, opacity 160ms ${EASE_TICK}, background-color 160ms ${EASE_TICK}`,
-              }}
-            />
-          </a>
-        );
-      })}
+              <span
+                className={cn(
+                  "min-w-0 flex-1 truncate text-ui-xs",
+                  isCurrent && "font-medium",
+                  isLit && "text-[var(--chat-accent)]"
+                )}
+              >
+                {expanded ? item.userPreview : ""}
+              </span>
+              <span
+                aria-hidden="true"
+                className={cn(
+                  "block h-0.5 w-6 shrink-0 origin-right rounded-full",
+                  isLit ? "bg-[var(--chat-accent)]" : "bg-[var(--chat-text-soft)]"
+                )}
+                style={{
+                  transform: `scaleX(${scale})`,
+                  opacity: isLit ? 1 : 0.65,
+                  transition:
+                    instant || reducedMotion
+                      ? "none"
+                      : `transform 160ms ${EASE_TICK}, opacity 160ms ${EASE_TICK}, background-color 160ms ${EASE_TICK}`,
+                }}
+              />
+            </a>
+          );
+        })}
+      </div>
       <div hidden>
-        {markItems.map((item, offset) => (
-          <span key={item.key} id={`turn-nav-desc-${markWindow.start + offset}`}>
-            {item.assistantPreview}
-          </span>
-        ))}
+        {virtualRows.map((virtualRow) => {
+          const item = items[virtualRow.index];
+          if (!item) return null;
+          return (
+            <span key={item.key} id={`turn-nav-desc-${virtualRow.index}`}>
+              {item.assistantPreview}
+            </span>
+          );
+        })}
       </div>
       {/* 触屏首次点击只展开；这里保留空节点以确保 pointerup 能识别轨道内点击。 */}
     </div>

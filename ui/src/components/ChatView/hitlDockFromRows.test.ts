@@ -10,7 +10,7 @@ import {
 } from "./hitlDockFromRows";
 
 function row(
-  overrides: Partial<ConversationRow> & {
+  overrides: Record<string, unknown> & {
     payload?: Record<string, unknown>;
   }
 ): ConversationRow {
@@ -29,7 +29,7 @@ function row(
     updatedAt: "2026-12-08T10:00:00Z",
     payload: {},
     ...overrides,
-  };
+  } as unknown as ConversationRow;
 }
 
 function turn(rows: ConversationRow[], turnId = "turn-1"): TurnRenderUnit {
@@ -71,6 +71,9 @@ describe("hitlDockFromRows", () => {
     expect(dock.slot).toBe("desktop");
     expect(dock.desktopTool?.messageId).toBe("call-desktop");
     expect(dock.askTool?.messageId).toBe("call-ask");
+    expect(dock.desktopModel?.controlId).toBe("ctrl-1");
+    expect(dock.askModel?.questionId).toBe("q-1");
+    expect(dock.models).toHaveLength(2);
   });
 
   it("does not show a resolved interaction", () => {
@@ -89,6 +92,8 @@ describe("hitlDockFromRows", () => {
     ]);
 
     expect(dock.slot).toBe("composer");
+    expect(dock.askModel).toBeUndefined();
+    expect(dock.models).toHaveLength(1);
     expect(dock.askTool).toBeUndefined();
   });
 
@@ -128,7 +133,7 @@ describe("hitlDockFromRows", () => {
     const dock = resolveHitlDockFromRows(turns, new Set(["hitl:q1"]));
 
     expect(dock.slot).toBe("ask");
-    expect(dock.askTool?.resultMap?.status).toBe(TASK_STATUS.pending);
+    expect(dock.askTool?.status).toBe(TASK_STATUS.pending);
   });
 
   it("keeps the latest row when the same interaction is projected again", () => {
@@ -178,7 +183,7 @@ describe("hitlDockFromRows", () => {
     );
 
     expect(task?.messageType).toBe("plan_approval");
-    expect(task?.resultMap).toMatchObject({
+    expect(task).toMatchObject({
       approvalId: "approval-1",
       planContent: "## Plan",
       planFilePath: ".cute/plan.md",
@@ -199,8 +204,8 @@ describe("hitlDockFromRows", () => {
       })
     );
 
-    expect(pending?.resultMap.status).toBe("pending");
-    expect(settled?.resultMap.status).toBe("answered");
+    expect(pending?.status).toBe("pending");
+    expect(settled?.status).toBe("answered");
   });
 
   it("translates a settled plan approval into a decided card status", () => {
@@ -215,7 +220,7 @@ describe("hitlDockFromRows", () => {
       })
     );
 
-    expect(task?.resultMap.status).toBe("decided");
+    expect(task?.status).toBe("decided");
     expect(task?.isFinal).toBe(true);
   });
 

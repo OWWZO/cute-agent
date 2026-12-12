@@ -85,18 +85,20 @@ export function clonePlanForRender(plan?: MESSAGE.Plan) {
 }
 
 export function cloneTaskSnapshot(task: MESSAGE.Task): MESSAGE.Task {
+  const fields = cloneResultMapSnapshot(task);
   return {
     ...task,
+    ...fields,
     plan: clonePlanForRender(task.plan),
-    resultMap: cloneResultMapSnapshot(task.resultMap),
-    toolResult: task.toolResult
-      ? {
-        ...task.toolResult,
-        toolParam: task.toolResult.toolParam
-          ? { ...task.toolResult.toolParam }
-          : task.toolResult.toolParam,
-      }
-      : task.toolResult,
+    toolResult:
+      typeof task.toolResult === "object" && task.toolResult !== null
+        ? {
+          ...task.toolResult,
+          toolParam: (task.toolResult as MESSAGE.ToolResult).toolParam
+            ? { ...(task.toolResult as MESSAGE.ToolResult).toolParam }
+            : (task.toolResult as MESSAGE.ToolResult).toolParam,
+        }
+        : task.toolResult,
   };
 }
 
@@ -204,7 +206,7 @@ function hashTextForSignature(text: string): string {
 }
 
 function getArtifactSignature(task: RenderableTask): string {
-  const resultMap = task.resultMap || {};
+  const resultMap = task;
   const files: unknown[] = [
     ...(task.fileList || []),
     ...(resultMap.fileList || []),
@@ -236,7 +238,7 @@ export function getTaskRenderSignature(
   task: RenderableTask,
   baseId: string
 ): string {
-  const resultMap = task.resultMap || {};
+  const resultMap = task;
   const searchResult = resultMap.searchResult;
   const plan = task.plan;
   const artifactRefs = Array.isArray(task.artifactRefs) ? task.artifactRefs : [];
@@ -301,17 +303,16 @@ function createRenderTask(
   id: string,
   searchResult?: RenderSearchResult,
 ): CHAT.Task {
-  const baseResultMap = task.resultMap ? { ...task.resultMap } : task.resultMap;
+  const baseResultMap = task ? { ...task } : task;
   const nextTask = {
-    ...task,
+    ...baseResultMap,
     id,
     __timelineRendered: true,
-    resultMap: baseResultMap,
     plan: clonePlanForRender(task.plan),
   } as unknown as CHAT.Task;
 
-  if (searchResult && nextTask.resultMap) {
-    nextTask.resultMap.searchResult = searchResult as CHAT.Task["resultMap"]["searchResult"];
+  if (searchResult && nextTask) {
+    nextTask.searchResult = searchResult as CHAT.Task["searchResult"];
   }
 
   return nextTask;

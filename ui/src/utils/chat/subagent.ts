@@ -1,5 +1,5 @@
 import {
-  resolveTaskResultMap,
+  resolveTaskFields,
   resolveTaskToolResult,
   resolveTaskToolResultText,
 } from "./toolCalls";
@@ -117,14 +117,14 @@ function resolveTerminalSubAgentPhaseStatus(
 }
 
 function pickInput(task?: Partial<CHAT.Task> | Partial<MESSAGE.Task>) {
-  const resultMap = resolveTaskResultMap(task) as Record<string, unknown>;
+  const resultMap = resolveTaskFields(task) as Record<string, unknown>;
   const fromResultMap =
     resultMap?.input ??
     resultMap?.toolParam;
   if (isRecord(fromResultMap)) {
     return fromResultMap;
   }
-  const toolParam = resolveTaskToolResult(task)?.toolParam || task?.toolResult?.toolParam;
+  const toolParam = resolveTaskToolResult(task)?.toolParam;
   if (isRecord(toolParam)) {
     return toolParam;
   }
@@ -141,7 +141,7 @@ function pickInput(task?: Partial<CHAT.Task> | Partial<MESSAGE.Task>) {
 
 function resolveToolName(task?: Partial<CHAT.Task> | Partial<MESSAGE.Task>) {
   const top = task as Record<string, unknown> | undefined;
-  const resultMap = resolveTaskResultMap(task) as Record<string, unknown>;
+  const resultMap = resolveTaskFields(task) as Record<string, unknown>;
   const toolResult = resolveTaskToolResult(task);
   return asText(
     toolResult?.toolName ||
@@ -156,7 +156,7 @@ function hasDispatchIdentity(task?: Partial<CHAT.Task> | Partial<MESSAGE.Task>) 
     return false;
   }
   const top = task as Record<string, unknown>;
-  const resultMap = resolveTaskResultMap(task) as Record<string, unknown>;
+  const resultMap = resolveTaskFields(task) as Record<string, unknown>;
   return Boolean(
     asText(resultMap.childSessionId) ||
     asText(top.childSessionId) ||
@@ -252,7 +252,7 @@ function hasBackgroundFlag(task?: Partial<CHAT.Task> | Partial<MESSAGE.Task>) {
   if (input.run_in_background === true || input.runInBackground === true) {
     return true;
   }
-  const resultMap = resolveTaskResultMap(task) as Record<string, unknown>;
+  const resultMap = resolveTaskFields(task) as Record<string, unknown>;
   if (
     resultMap.run_in_background === true ||
     resultMap.runInBackground === true
@@ -278,7 +278,7 @@ function hasResumeFlag(task?: Partial<CHAT.Task> | Partial<MESSAGE.Task>) {
   if (!task) {
     return false;
   }
-  const resultMap = resolveTaskResultMap(task) as Record<string, unknown>;
+  const resultMap = resolveTaskFields(task) as Record<string, unknown>;
   if (resultMap.resumed === true) {
     return true;
   }
@@ -301,7 +301,7 @@ function hasNestedSubAgentId(task?: Partial<CHAT.Task> | Partial<MESSAGE.Task>) 
   if (!task) {
     return false;
   }
-  const resultMap = resolveTaskResultMap(task) as Record<string, unknown>;
+  const resultMap = resolveTaskFields(task) as Record<string, unknown>;
   return Boolean(asText(resultMap.subAgentId));
 }
 
@@ -340,11 +340,9 @@ export function resolveParentToolUseId(
     return "";
   }
   const record = task as Record<string, unknown>;
-  const resultMap = (record.resultMap || {}) as Record<string, unknown>;
   const toolResult = (record.toolResult || {}) as Record<string, unknown>;
   return asText(
-    resultMap.parentToolUseId ||
-      record.parentToolUseId ||
+    record.parentToolUseId ||
       toolResult.parentToolUseId
   );
 }
@@ -456,7 +454,7 @@ export function resolveSubAgentDisplay(
   const parsed = parseAgentObservation(observationText);
 
   let status: SubAgentDisplay["status"] = "unknown";
-  const resultMap = resolveTaskResultMap(task) as Record<string, unknown>;
+  const resultMap = resolveTaskFields(task) as Record<string, unknown>;
   const resultStatus = normalizeStatus(
     resultMap.status
   );
@@ -604,7 +602,7 @@ export function isRejectedDispatch(
   if (display.childSessionId || display.status === "running") {
     return false;
   }
-  const resultMap = resolveTaskResultMap(task) as Record<string, unknown>;
+  const resultMap = resolveTaskFields(task) as Record<string, unknown>;
   const evidence = [
     display.errorMsg,
     asText(resultMap.errorMsg),

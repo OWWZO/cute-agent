@@ -10,22 +10,15 @@ function asText(value: unknown): string {
   return typeof value === "string" ? value : "";
 }
 
-function resolveSummaryRecords(task?: CHAT.Task) {
-  const taskRecord = (task || {}) as unknown as Record<string, unknown>;
-  const resultMapRecord = (task?.resultMap || {}) as Record<string, unknown>;
-  return { taskRecord, resultMapRecord };
-}
-
 function collectSummaryProtocolTexts(task?: CHAT.Task): string[] {
   if (!task) {
     return [];
   }
-  const { taskRecord, resultMapRecord } = resolveSummaryRecords(task);
+  const fieldsRecord = task as unknown as Record<string, unknown>;
   return [
-    asText(resultMapRecord.taskSummary),
-    asText(taskRecord.taskSummary),
+    asText(fieldsRecord.taskSummary),
     asText(task.result),
-    asText(resultMapRecord.result),
+    asText(fieldsRecord.result),
   ].filter(Boolean);
 }
 
@@ -58,8 +51,8 @@ function readStoredArtifactKeys(task?: CHAT.Task): string[] {
   if (!task) {
     return [];
   }
-  const { taskRecord, resultMapRecord } = resolveSummaryRecords(task);
-  const fromMap = parseArtifactKeys(resultMapRecord.artifactKeys);
+  const taskRecord = task as unknown as Record<string, unknown>;
+  const fromMap = parseArtifactKeys(taskRecord.artifactKeys);
   if (fromMap.length) {
     return fromMap;
   }

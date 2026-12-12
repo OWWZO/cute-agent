@@ -51,7 +51,7 @@ TimelinePatch v1
         ↓
 TimelineStore（唯一 reducer）
         ↓
-ChatItem / tasks selector
+SessionTurnSummary / tasks selector
         ↓
 React Timeline
 ```
@@ -59,6 +59,9 @@ React Timeline
 - 实时 SSE 与历史 replay 必须表达同一份 `itemId`、`seq`、`status` 和正文语义。
 - React 身份只能来自 `itemId`（兼容旧数据时来自规范化适配器生成的稳定 ID）。
 - `tasks` 只允许作为由 timeline facts 派生的 selector 结果，不能成为第二套事实源。
+- 名册、工作区文件、任务预览和输入框任务条只读 `CHAT.SessionTurnSummary`
+  （`sessionId / requestId / query / files / tasks / loading / metrics` 等），
+  不再要求一个完整的 `CHAT.ChatItem`；canonical 行投影与历史 `ChatItem` 都满足它。
 
 ## 2. 时间线补丁写入规则
 
@@ -294,7 +297,7 @@ progress 属于运行态，不是一条新的派发事实。
   `completed / failed / suspended`，后续迟到的 `subagent_start`、
   `subagent_progress` 或仍写 `running` 的 `tool_result` 只能补充元数据，
   不能把相位改回 `working`。
-- `resolveSubAgentDisplay` 同时读取 `resultMap` 与 task 顶层的
+- `resolveSubAgentDisplay` 只读 task 顶层的
   `subAgentPhase / phase / status`；终态优先级高于 observation 里的 `running`。
 - `resolveTaskToolStatus` 对子 Agent 先做终态判定，再做普通工具判定；已完成
   子 Agent 不再返回 `running`，因此卡片不会重新扫光，右侧计时也不会重新走。
@@ -382,6 +385,7 @@ GET /api/agent/conversation/sessions/{sessionId}/rows/older?beforeCursor=...&tai
 | 续跑 run 共享源 run 的持久化 `turn_id`，不重复生成用户输入；`resume_` 前缀只作为旧数据兜底 | `SessionProjectionService`、`ConversationTurnIdResolver` | 续跑覆盖上一轮终答、轮次边界糊在一起 |
 | 轮次对象身份只在 `turnRevisions[turnId]` 变化时更新；未变化的轮次复用上一帧 `TurnRenderUnit` | `useConversationProjection`、`buildTurnRenderUnits` | 流式每帧重建全部轮次，已完成轮次和终答 Markdown 跟着重渲染 |
 | 快照归一化按 `updatedAt / status / orderKey` 复用未变化的行对象；变化的行只递增所属轮次的 revision | `conversationProjectionStore#reuseUnchangedRow` | 重连/刷新把整表变成新对象，`memo` 全部失效 |
+| 工具卡的 askuser / desktop / browser 视图由 `ToolCardModel.presentation` 直接携带；Agent 预览身份只来自 `ToolPreviewRef`，不再回扫父会话任务 | `conversation/render/toolCardModel.ts`、`toolPreviewRef.ts`、`ChatView#openAgentPanel` | 预览身份不再依赖“当前主会话里能不能找到卡” |
 
 ### 7.4 已落地代码
 
@@ -391,7 +395,7 @@ GET /api/agent/conversation/sessions/{sessionId}/rows/older?beforeCursor=...&tai
 | case | `application/agent/conversation/SessionProjectionService.java`、`SessionProjection.java`、`ConversationLiveProjector.java`、`ConversationRowMapper.java`、`ConversationRowNormalizer.java`、`ConversationSnapshot.java`、`ConversationDelta.java`、`ConversationFrame.java` |
 | trigger | `trigger/http/agent/AgentConversationProjectionController.java`（快照 + 观察流） |
 | ui | `ui/src/conversation/protocol/`（wire 类型、未知 kind 降级、稳定排序）、`data/`（per-session store + 订阅 hook）、`render/`（按 turnId 分组 + 按 kind 分发）、`SessionPane.tsx` |
-| 保护测试 | `ConversationRowContractTest`、`ConversationRowMapperTest`、`ConversationRowNormalizerTest`、`SessionProjectionServiceTest`、`ConversationLiveProjectorTest`、`TimelineItemProjectionTest`、`rows.test.ts`、`delta.test.ts`、`conversationProjectionStore.test.ts`、`buildTurnRenderUnits.test.ts`、`ConversationTurnView.test.tsx` |
+| 保护测试 | `ConversationRowContractTest`、`ConversationRowPayloadWireTest`、`ConversationFrameWireTest`、`ConversationRowMapperTest`、`ConversationRowNormalizerTest`、`SessionProjectionServiceTest`、`ConversationLiveProjectorTest`、`TimelineItemProjectionTest`、`rows.test.ts`、`delta.test.ts`、`frameContract.test.ts`、`conversationProjectionStore.test.ts`、`buildTurnRenderUnits.test.ts`、`ConversationTurnView.test.tsx` |
 
 ### 7.5 实时增量与观察流
 
@@ -405,13 +409,20 @@ Accept: text/event-stream
 
 | 字段 | 说明 |
 |---|---|
-| `protocolVersion` | 当前 `1.0`；主版本不匹配时客户端必须拒绝 |
-| `frameType` | `hello` / `snapshot` / `delta` / `heartbeat` |
+| `protocolVersion` | 当前 `2.0`；主版本不匹配时客户端必须拒绝 |
+| `frameType` | `hello` / `snapshot` / `delta` / `notice` / `heartbeat` / `error` |
 | `topic` | 当前固定 `conversation` |
 | `sessionId` | 会话 |
 | `logEpoch` | 投影纪元；投影重建后变化 |
 | `seq` | 该会话内连续水位 |
-| `payload` | `snapshot` 时是 `ConversationSnapshot`，`delta` 时是 `ConversationDelta` |
+| `payload` | 按 `frameType` 判别的封闭类型：`ConversationSnapshot` / `ConversationDelta` / 通知 / hello / null |
+
+帧类型与载荷一一对应，前端在 `normalizeConversationFrame` 边界只解析一次，
+消费方拿到的是判别联合，不再持 `unknown` 二次猜测。后端对应
+`ConversationFramePayload` sealed 类型；`payload` 直接序列化为业务对象，
+不额外包一层 `{"snapshot": …}`。契约由同一份
+`ui/src/conversation/protocol/__fixtures__/frames.json` 同时约束
+`ConversationFrameWireTest`（Java）与 `frameContract.test.ts`（TS）。
 
 增量操作只有五种：`upsertRow`（整行替换）、`appendText`（向运行中的正文行追加）、
 `updateStatus`（单向状态迁移）、`removeRow`（同轮终答收敛、子 Agent 规范行替换）、
@@ -460,6 +471,20 @@ Accept: text/event-stream
 - 协议版本按 `major.minor` 判断：主版本相同兼容，未知字段忽略；主版本不同时
   客户端不落 store、进入明确错误态并停止自动重连，服务端在握手阶段直接拒绝建流。
 
+### 7.5.1 行 payload 判别联合（协议 2.0）
+
+`ConversationRow.payload` 不是自由 map，而是按 `kind` 判别的封闭 schema：
+
+- 后端 `ConversationRowPayload` 为 10 种 kind 各定义一个 record；
+  投影内部的 `Map` 只作为归约载体，序列化时统一经
+  `ConversationRowPayloads.of(kind, map)` 转成 wire payload，多余键在这里丢弃。
+- 前端 `ConversationRow` 是 `ConversationRowBase & { kind; payload }` 的联合，
+  `normalizeConversationRow` 按 kind 解析 payload，未知字段不进入结果；
+  `payload` 不再出现 `Record<string, unknown>`。
+- 工具自有 JSON（`stage` / `input` / `output` / `artifacts` / `steps` /
+  `questions` / `answers` / `options`）按不透明值透传，由工具卡适配器解释。
+- 协议主版本为 `2.0`；`1.x` 客户端/服务端在握手阶段直接拒绝，不做降级解析。
+
 ### 7.6 前端消费（Phase 3）
 
 ```
@@ -493,6 +518,22 @@ rows/stream ──hello/snapshot/delta──▶ sessionConnection（per-session 
 - 同一纪元的迟到短快照不能覆盖已经收到的更长正文（`snapshot.seq < local.seq` 丢弃）。
 - `appendText` 只追加到非终态正文行；`updateStatus` 不允许把终态改回 `RUNNING`。
 - 轮次边界只由服务端 `turnId` 决定；`buildTurnRenderUnits` 不按时间、run 或行数二次切分。
+- 工具卡渲染统一经过 `conversation/render/toolCardModel.ts` 的单一适配器：
+  `ConversationRow → ToolCardModel`。通用 / 编辑 / 读取 / MCP 卡只读命名视图字段，
+  不再从 `resultMap` 取展示事实；`toolRegistry` 只按 `presentation.kind` 分流。
+  Agent 卡也走命名视图：`presentation.view` 是 `SubAgentDisplay`，
+  `childSessionId / prompt / agentType / phase / progressLines / summary` 只解析一次；
+  `legacyTask` 只给打开详情/切换会话的回调。AskUser / Desktop / `session_tasks`
+  也各自有只读模型（`hitlCardModel.ts`、`sessionTaskCardModel.ts`），canonical 行
+  不再构造 `CHAT.Task`。
+- 右侧预览面板（`ActionPanel` 一族）统一经过
+  `components/ActionPanel/panelTaskModel.ts` 的 `toPanelTaskModel(task)`：
+  `useMsgTypes / panelContent / panelResolver / dataQueryModel / ActionPanel`
+  只读 `PanelTaskModel` 的扁平字段，不再各自下钻 `resultMap`。
+  `status` 取生命周期最靠后的值，迟到的 `running` 帧不会把终态改回运行中。
+- `deep_search` 行也走同一模型：适配器产出 `presentation.view`
+  （`DeepSearchTimelineCardModel`），时间线与主会话只渲染这个视图，
+  不再在组件里调用 `buildDeepSearchTimelineCardModel(task)` 或读 `resultMap`。
 - 工具卡/子 Agent 卡复用 `Dialogue/tools/toolRegistry.tsx` 的叶子组件，输入只来自
   当前行的自包含 `payload`，不再回扫父会话 `chatList` 找身份。
 - 单轮内部继续复用旧 `Dialogue` 的正式叶子：思考行走 `ThinkingBlock`，过程回复走
@@ -664,14 +705,31 @@ rows/stream ──hello/snapshot/delta──▶ sessionConnection（per-session 
 - `deep_search` 行按 `stage.messageType` 还原 `extend / search /
   chapter_summary / report` 阶段，并复用 `DeepSearchPreviewItem`；不能把
   “阶段”当成“卡片类型”再走通用分发。
-- 专用卡适配层直接把 `payload.stage` 映射成旧组件需要的 `task.resultMap`，
-  不再下钻嵌套信封；`stage` 是自包含的，`searchResult.query/docs` 不会丢失。
+- `hitl` 行由 `hitlCardModel.ts` 一次解析成
+  `ask_user / plan_approval / desktop_control` 三种只读模型；主行渲染直接
+  消费模型，不再构造 `CHAT.Task` 交给 `ToolItem`。旧 Timeline 入口仍可传
+  `tool`，但 canonical 行不走 legacy 解析。
+- 目录行只有 `tool_call` / `tool_result` 时，`ConversationRowMapper` 仍按
+  `toolName=deep_search` 补最小阶段：运行中为 `extend`、终态为 `report`，
+  查询方向取自工具入参。阶段帧是瞬时事件，不能因为目录行没有帧就让
+  刷新后的富卡退化成普通工具行。
+- `report` 阶段可能只有顶层 `query` 而没有 `searchResult.query`；卡片标题
+  必须按 `chapterTitle → searchResult.query → query → 默认文案` 回退。
+- `extend` 阶段进入 `cancelled/failed` 终态后必须停止 `loading`，显示
+  “已停止”，不能继续显示“正在搜索”。
+- 专用卡适配层把 `payload.stage` 直接摊平进旧组件需要的任务字段
+  （`task.stage` 保留原始载荷）；不再生成 `task.resultMap` 信封，
+  `searchResult.query/docs` 不会丢失。
 - `browser` 行复用旧 `ToolItem` 的步骤卡；`session_tasks` 行复用
   `SessionTaskList`，并通过同一轮行派生的 `chat.tasks` 取得上一份 Todo
   快照做差异。
 - 轮次头的 `payload.runKind` 由账本 `trigger_source` + 展示文案推导；
   `background_wake` 轮在行模式下显示“后台任务已完成”提示条，不渲染
   展示文案对应用户气泡。
+- summary 首屏只带轮头 + 终答时，终态轮（停止/失败）默认展开过程区；
+  `ConversationTurnView` 必须在过程区打开且 `hasTrajectory=true` 时
+  自动补拉一次完整轨迹，不能等用户先“折叠再展开”。否则过程区会
+  一直空白，看起来像历史执行轨迹丢失。
 
 ### 7.13 行投影批量事实边界（2026-12-09）
 

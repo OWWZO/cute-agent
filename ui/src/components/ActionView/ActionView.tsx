@@ -31,6 +31,8 @@ import { copyText, downloadFile } from "@/utils";
 import { toFilePreviewUrl } from "@/utils/fileUrl";
 import { toast } from "sonner";
 import { iconType } from "@/utils/constants";
+import type { AgentToolCardModel } from "@/conversation/render/toolCardModel";
+import type { ToolPreviewRef } from "@/conversation/render/toolPreviewRef";
 import {
   SESSION_TREE_TAB_KEY,
   WORKSPACE_HOME_TAB_KEY,
@@ -140,8 +142,9 @@ export type OpenAgentTabPayload = {
   subagentType?: string;
   runInBackground?: boolean;
   previewIdentity?: AgentPreviewIdentity;
-  tool: CHAT.Task;
-  chat: CHAT.ChatItem;
+  previewRef: ToolPreviewRef;
+  fallbackModel: AgentToolCardModel;
+  fallbackChat: CHAT.ChatItem;
 };
 
 export type OpenSessionTabPayload = {
@@ -462,8 +465,9 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
         subagentType: payload.subagentType,
         runInBackground: payload.runInBackground,
         previewIdentity: payload.previewIdentity,
-        fallbackTool: payload.tool,
-        fallbackChat: payload.chat,
+        previewRef: payload.previewRef,
+        fallbackModel: payload.fallbackModel,
+        fallbackChat: payload.fallbackChat,
         openedAt: openedAtFor(prev, key),
       };
       if (existing >= 0) {

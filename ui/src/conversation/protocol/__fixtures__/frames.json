@@ -1,0 +1,50 @@
+{
+  "hello": {
+    "frameType": "hello",
+    "payload": {
+      "connectionId": "conn-1",
+      "heartbeatMillis": 10000
+    }
+  },
+  "snapshot": {
+    "frameType": "snapshot",
+    "payload": {
+      "sessionId": "s1",
+      "logEpoch": "epoch-1",
+      "seq": 3,
+      "watermark": 3,
+      "status": "RUNNING",
+      "state": null,
+      "rows": [],
+      "hasOlder": false,
+      "oldestCursor": null,
+      "latestRequestId": "run-1"
+    }
+  },
+  "delta": {
+    "frameType": "delta",
+    "payload": {
+      "op": "appendText",
+      "rowId": "row-1",
+      "text": "hi"
+    }
+  },
+  "notice": {
+    "frameType": "notice",
+    "payload": {
+      "kind": "workspace.changed",
+      "source": "snapshot"
+    }
+  },
+  "heartbeat": {
+    "frameType": "heartbeat",
+    "payload": null
+  },
+  "error": {
+    "frameType": "error",
+    "payload": {
+      "message": "boom",
+      "code": "E1"
+    }
+  }
+}

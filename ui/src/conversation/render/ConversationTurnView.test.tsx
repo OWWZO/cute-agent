@@ -9,7 +9,7 @@ import {
 } from "./ConversationTurnView";
 import { finalAssistantRow } from "./finalAssistantRow";
 
-function row(overrides: Partial<ConversationRow>): ConversationRow {
+function row(overrides: Record<string, unknown>): ConversationRow {
   return {
     protocolVersion: "1.0",
     rowId: "row",
@@ -24,7 +24,7 @@ function row(overrides: Partial<ConversationRow>): ConversationRow {
     updatedAt: "2026-12-08T09:00:00Z",
     payload: {},
     ...overrides,
-  };
+  } as unknown as ConversationRow;
 }
 
 function unit() {

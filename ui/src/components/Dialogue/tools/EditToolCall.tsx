@@ -1,5 +1,6 @@
 import { memo, useEffect, useMemo, useState } from "react";
 import { PencilIcon } from "lucide-react";
+import type { ToolCardModel } from "@/conversation/render/toolCardModel";
 import { ToolRow, type ToolRowStackPosition } from "./ToolRow";
 import { ToolFileChip } from "./ToolFileChip";
 import { ToolOutputBlock } from "./ToolOutputBlock";
@@ -15,28 +16,19 @@ import {
 } from "./toolDiff";
 import { ToolDiffCount } from "./ToolDiffCount";
 import { normalizeToolName, toolLabel, toolSummary } from "./toolMeta";
-import {
-  resolveTaskToolArg,
-  resolveTaskToolName,
-  resolveTaskToolOutput,
-  resolveTaskToolPatch,
-  resolveTaskToolStatus,
-  resolveToolKey,
-} from "./toolTaskAdapter";
-import { resolveTaskResultMap } from "@/utils/chat/toolCalls";
 import { useToolCardOpen } from "./useToolCardOpen";
 import {
   formatToolStreamChip,
-  isToolArgStreaming,
   resolveToolStreamPath,
-  shouldShowToolArgStream,
 } from "./toolStreamPreview";
 import { parseToolJson } from "./ToolJsonBlock";
 import type { OpenToolPreviewHandler, ToolPreviewIntent } from "./toolPreviewSource";
 
 type EditToolCallProps = {
-  tool: CHAT.Task;
-  chat: CHAT.ChatItem;
+  model: ToolCardModel;
+  /** 仅用于右侧预览回调；不得读取展示字段。Phase 4 删除。 */
+  previewTask: CHAT.Task;
+  chat: CHAT.SessionTurnSummary;
   stackPosition?: ToolRowStackPosition;
   defaultExpanded?: boolean;
   onOpenToolDiff?: OpenToolPreviewHandler;
@@ -55,18 +47,19 @@ type EditToolCallProps = {
  * 多文件时主行只做总览，逐文件拆成 `border-l` 左导轨下的可展开子卡，各自带自己的 diff。
  */
 export const EditToolCall = memo(function EditToolCall({
-  tool,
+  model,
+  previewTask,
   chat,
   stackPosition = "single",
   defaultExpanded,
   onOpenToolDiff,
 }: EditToolCallProps) {
-  const name = resolveTaskToolName(tool);
-  const arg = resolveTaskToolArg(tool);
-  const status = resolveTaskToolStatus(tool);
-  const output = resolveTaskToolOutput(tool);
-  const argStreaming = isToolArgStreaming(tool);
-  const showArgStream = shouldShowToolArgStream(tool);
+  const name = model.toolName;
+  const arg = model.inputText;
+  const status = model.status;
+  const output = model.output;
+  const argStreaming = model.argsStreaming;
+  const showArgStream = model.showArgStream;
   const streamPath = showArgStream ? resolveToolStreamPath(arg) : "";
   let summary = toolSummary(name, arg);
   if (showArgStream) {
@@ -79,11 +72,11 @@ export const EditToolCall = memo(function EditToolCall({
   // 参数流期间 arg 每帧都在增长，parse 与 LCS diff 都不便宜，必须按内容记忆。
   const inputJson = useMemo(() => parseToolJson(arg), [arg]);
   const isError = status === "error";
-  // 有些失败结果只把原因放在 `resultMap.errorMsg`，`output` 可能为空数组。
+  // 有些失败结果只把原因放在错误字段里，`output` 可能为空数组。
   // 只读 output 会让失败卡展开后一片空白，所以这里补一次显式读取。
   const errorText = isError
     ? output.join("\n").trim() ||
-      String((resolveTaskResultMap(tool) as Record<string, unknown>).errorMsg || "").trim()
+      model.errorMessage.trim()
     : "";
 
   /**
@@ -97,7 +90,7 @@ export const EditToolCall = memo(function EditToolCall({
 
   // 后端产出的 unified diff（带真实行号 + 3 行上下文）。拿不到时由 toolDiff 回退到片段 LCS。
   // toolResult 里现在会带整份 patch，JSON.parse 不宜每次渲染都跑，所以按 tool 记忆。
-  const backendPatch = useMemo(() => resolveTaskToolPatch(tool), [tool]);
+  const backendPatch = model.patch;
 
   // 逐文件摘要。单文件时数组长度为 1，走同一条渲染路径。
   const fileSummaries = useMemo(
@@ -141,7 +134,7 @@ export const EditToolCall = memo(function EditToolCall({
   // 默认折叠：入参流分支提前 return 自己的预览面板、不看 `open`，所以不能拿
   // `showArgStream` 当展开种子 —— 否则参数流结束切回常规卡片时 diff 是摊开的。
   const [open, setOpen] = useToolCardOpen(
-    resolveToolKey(tool),
+    model.rowId,
     Boolean(defaultExpanded)
   );
   const [userToggled, setUserToggled] = useState(false);
@@ -153,7 +146,7 @@ export const EditToolCall = memo(function EditToolCall({
    */
   const openPreview = (intent: ToolPreviewIntent, fileIndex?: number) => {
     if (!onOpenToolDiff) return;
-    onOpenToolDiff(tool, chat, fileIndex, intent);
+    onOpenToolDiff(previewTask, chat, fileIndex, intent);
   };
 
   useEffect(() => {
@@ -192,7 +185,7 @@ export const EditToolCall = memo(function EditToolCall({
         chip={streamChip}
         text={arg}
         streaming={argStreaming}
-        truncated={tool.resultMap?.truncated === true}
+        truncated={model.truncated}
         testId="edit-tool-arg-stream"
       />
     );
@@ -251,7 +244,7 @@ export const EditToolCall = memo(function EditToolCall({
                 file={file}
                 kindLabel={toolLabel(name)}
                 status={status}
-                persistKey={editFilePersistKey(tool, fileSummaries, file, index)}
+                persistKey={editFilePersistKey(model.rowId, fileSummaries, file, index)}
                 streaming={isStreaming}
                 onOpen={
                   onOpenToolDiff
@@ -339,7 +332,7 @@ export const EditToolCall = memo(function EditToolCall({
 
 /** 子卡展开态的身份：优先用文件路径，路径重复时才追加下标兜底。 */
 function editFilePersistKey(
-  tool: CHAT.Task,
+  rowId: string,
   files: EditFileSummary[],
   file: EditFileSummary,
   index: number
@@ -347,7 +340,7 @@ function editFilePersistKey(
   const duplicated = files.some(
     (other, otherIndex) => otherIndex !== index && other.path === file.path
   );
-  return `${resolveToolKey(tool)}:${duplicated ? `${file.path}:${index}` : file.path}`;
+  return `${rowId}:${duplicated ? `${file.path}:${index}` : file.path}`;
 }
 
 /**

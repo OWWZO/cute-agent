@@ -12,14 +12,14 @@ import { findAgentTaskByToolCallId } from "./taskIdentity";
  * 点击下钻时用它去找 Agent 父卡（父卡可能在历史轮次里，不在 activeChat）。
  */
 export type SubAgentRosterItem = DockTaskItem & {
-  hostChat: CHAT.ChatItem;
+  hostChat: CHAT.SessionTurnSummary;
 };
 
 /**
  * 已完成的历史轮次不会继续追加子 Agent；按 chat 引用缓存投影结果，
  * 流式时只重算当前活动轮，避免每个 token 都重走全部历史任务树。
  */
-const idleChatRosterCache = new WeakMap<CHAT.ChatItem, DockTaskItem[]>();
+const idleChatRosterCache = new WeakMap<CHAT.SessionTurnSummary, DockTaskItem[]>();
 
 /**
  * 聚合全部子智能体条目（同步 + 后台）。
@@ -29,8 +29,8 @@ const idleChatRosterCache = new WeakMap<CHAT.ChatItem, DockTaskItem[]>();
  * 面板只关心运行中，两处诉求不同，排序策略留在各自消费点。
  */
 export function collectSubAgentRoster(
-  chats?: CHAT.ChatItem[] | null,
-  activeChat?: CHAT.ChatItem
+  chats?: CHAT.SessionTurnSummary[] | null,
+  activeChat?: CHAT.SessionTurnSummary
 ): SubAgentRosterItem[] {
   const host =
     activeChat ?? (chats && chats.length ? chats[chats.length - 1] : undefined);
@@ -95,18 +95,16 @@ export function resolveRosterAgentTool(item: SubAgentRosterItem): CHAT.Task {
     messageType: "tool_call",
     messageId: item.id,
     toolCallId: item.id,
-    resultMap: {
-      toolName: "Agent",
-      childSessionId: item.childSessionId,
-      childRequestId: item.childRequestId,
-      subAgentType: item.meta,
-      subAgentDescription: item.name,
-      runInBackground: Boolean(item.runInBackground),
-      input: {
-        description: item.name,
-        subagent_type: item.meta,
-        run_in_background: Boolean(item.runInBackground),
-      },
+    toolName: "Agent",
+    childSessionId: item.childSessionId,
+    childRequestId: item.childRequestId,
+    subAgentType: item.meta,
+    subAgentDescription: item.name,
+    runInBackground: Boolean(item.runInBackground),
+    input: {
+      description: item.name,
+      subagent_type: item.meta,
+      run_in_background: Boolean(item.runInBackground),
     },
   } as unknown as CHAT.Task;
 }

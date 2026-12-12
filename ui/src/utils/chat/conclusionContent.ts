@@ -27,19 +27,6 @@ export function hasConclusionContent(
     return true;
   }
 
-  const resultMap = raw.resultMap;
-  if (resultMap && typeof resultMap === "object" && !Array.isArray(resultMap)) {
-    const nested = resultMap as Record<string, unknown>;
-    if (
-      text(nested.result)
-      || text(nested.taskSummary)
-      || list(nested.artifactKeys).length
-      || list(nested.fileList).length
-      || list(nested.artifactRefs).length
-    ) {
-      return true;
-    }
-  }
   return false;
 }
 

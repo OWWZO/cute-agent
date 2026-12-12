@@ -106,7 +106,7 @@ export function createReplayRequestGate(): ReplayRequestGate {
 }
 
 type ReplayDisclosureProps = {
-  chat: CHAT.ChatItem;
+  chat: CHAT.SessionTurnSummary;
   onRequestReplay: ReplayRequestHandler;
   replayLoading?: boolean;
   /** 过程区当前是否展开（受控） */

@@ -18,7 +18,7 @@ const chatWithLoading = (loading: boolean) =>
     conclusion: {
       messageType: "agent_stream",
       result: "页面已生成。",
-      resultMap: { taskSummary: "页面已生成。" },
+      taskSummary: "页面已生成。",
     },
   }) as unknown as CHAT.ChatItem;
 

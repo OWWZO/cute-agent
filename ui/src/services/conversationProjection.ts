@@ -55,7 +55,8 @@ export const conversationProjectionApi = {
       `${PROJECTION_API_PREFIX}/sessions/${encodeURIComponent(
         sessionId
       )}/rows/older`,
-      detail ? { beforeCursor, tailRuns, detail } : { beforeCursor, tailRuns }
+      detail ? { beforeCursor, tailRuns, detail } : { beforeCursor, tailRuns },
+      { silent: true }
     ) as unknown as Promise<ConversationSnapshot>,
 };
 

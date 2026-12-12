@@ -18,7 +18,7 @@ function asRecord(value: unknown): Record<string, unknown> {
 
 function readHitlStatus(tool?: CHAT.Task | null): string {
   if (!tool) return "";
-  const resultMap = asRecord(tool.resultMap);
+  const resultMap = asRecord(tool);
   const toolAny = tool as unknown as Record<string, unknown>;
   return String(
     resultMap.status || toolAny.status || ""
@@ -29,7 +29,7 @@ function readHitlStatus(tool?: CHAT.Task | null): string {
 
 function isHitlCardSettled(tool?: CHAT.Task | null): boolean {
   if (!tool) return false;
-  const resultMap = asRecord(tool.resultMap);
+  const resultMap = asRecord(tool);
   return Boolean(
     tool.finish ||
       tool.isFinal ||
@@ -47,7 +47,7 @@ function isEffectivelyPending(tool?: CHAT.Task | null): boolean {
 }
 
 function readHitlId(task: CHAT.Task): string {
-  const resultMap = asRecord(task.resultMap);
+  const resultMap = asRecord(task);
   const taskAny = task as unknown as Record<string, unknown>;
   return String(
     resultMap.questionId ||
@@ -63,7 +63,7 @@ function readHitlId(task: CHAT.Task): string {
 }
 
 function flattenCandidateTasks(
-  chat?: CHAT.ChatItem | null,
+  chat?: CHAT.SessionTurnSummary | null,
   taskList?: CHAT.Task[]
 ): CHAT.Task[] {
   const out: CHAT.Task[] = [];
@@ -116,7 +116,7 @@ function flattenCandidateTasks(
 
 /** 从后往前找最新未决 ask_user_question */
 export function findLatestPendingAskUser(
-  chat?: CHAT.ChatItem | null,
+  chat?: CHAT.SessionTurnSummary | null,
   taskList?: CHAT.Task[],
   tasks: CHAT.Task[] = flattenCandidateTasks(chat, taskList)
 ): CHAT.Task | undefined {
@@ -128,7 +128,7 @@ export function findLatestPendingAskUser(
 }
 
 export function findLatestPendingDesktopControl(
-  chat?: CHAT.ChatItem | null,
+  chat?: CHAT.SessionTurnSummary | null,
   taskList?: CHAT.Task[],
   tasks: CHAT.Task[] = flattenCandidateTasks(chat, taskList)
 ): CHAT.Task | undefined {
@@ -141,7 +141,7 @@ export function findLatestPendingDesktopControl(
 
 /** 最新未决 plan_approval（含正文优先，再回退任意 pending） */
 export function findLatestPendingPlanApproval(
-  chat?: CHAT.ChatItem | null,
+  chat?: CHAT.SessionTurnSummary | null,
   taskList?: CHAT.Task[],
   tasks: CHAT.Task[] = flattenCandidateTasks(chat, taskList)
 ): CHAT.Task | undefined {
@@ -180,7 +180,7 @@ export function findLatestPendingPlanApproval(
  * （与 kimi ChatDock v-if 顺序一致；桌面控制需要用户立即接管，因此优先）。
  */
 export function resolveHitlDockSlot(
-  chat?: CHAT.ChatItem | null,
+  chat?: CHAT.SessionTurnSummary | null,
   taskList?: CHAT.Task[]
 ): HitlDockSlot {
   // 三个 finder 共用一次任务树展开，避免同一帧里遍历三遍。

@@ -1,7 +1,7 @@
 import {
   resolveToolCallArgumentsText,
   resolveToolCallInput,
-  resolveTaskResultMap,
+  resolveTaskFields,
   resolveTaskToolResult,
   resolveTaskToolResultText,
   resolveEffectiveToolStatus,
@@ -81,7 +81,7 @@ function stringifyRecord(value: unknown): string {
 }
 
 export function resolveTaskToolName(tool: CHAT.Task): string {
-  const resultMap = resolveTaskResultMap(tool) as Record<string, unknown>;
+  const resultMap = resolveTaskFields(tool) as Record<string, unknown>;
   const resolvedToolResult = resolveTaskToolResult(tool);
   const fromResult =
     (typeof resultMap.toolName === "string" && resultMap.toolName) ||
@@ -100,7 +100,7 @@ export function resolveTaskToolName(tool: CHAT.Task): string {
 
 export function resolveTaskToolArg(tool: CHAT.Task): string {
   const top = tool as unknown as Record<string, unknown>;
-  const resultMap = resolveTaskResultMap(tool);
+  const resultMap = resolveTaskFields(tool);
   // 执行态已有完整 input 时优先用 input（避免旧 argumentsText 盖住终态）
   const status = pickStatus(
     resultMap as Record<string, unknown> | undefined,
@@ -149,7 +149,7 @@ export function resolveTaskToolArg(tool: CHAT.Task): string {
 export function resolveTaskToolStatus(
   tool: CHAT.Task
 ): "running" | "ok" | "error" | "suspended" {
-  const resultMap = resolveTaskResultMap(tool);
+  const resultMap = resolveTaskFields(tool);
   const status = resolveEffectiveToolStatus(tool);
   // 取消行通常带 errorMsg 作为停止原因；它不能把“已停止”降级成“执行失败”。
   if (STOPPED_TERMINAL_STATUSES.has(status)) {
@@ -218,7 +218,7 @@ export function resolveTaskToolPatch(tool: CHAT.Task): string | null {
 }
 
 export function resolveTaskToolOutput(tool: CHAT.Task): string[] {
-  const resultMap = resolveTaskResultMap(tool);
+  const resultMap = resolveTaskFields(tool);
   const toolResultText = resolveTaskToolResultText(tool);
   const chunks: string[] = [];
   const seenBlocks = new Set<string>();

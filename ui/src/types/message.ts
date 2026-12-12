@@ -106,13 +106,18 @@ declare global {
 
     type ReplayTiming = import("./agentRuntime").ReplayTiming;
 
-    interface Task {
+    /**
+     * 任务行。
+     *
+     * 业务字段直接挂在任务顶层；不再有 `resultMap` 这一层信封。
+     * 字段集合复用 `ResultMap`，保证一次校验、一处类型。
+     */
+    interface Task extends ResultMap {
       messageTime: string
       task?: string
       taskId?: string
       messageType: string
       artifactRefs?: ArtifactReference[]
-      resultMap: ResultMap
       requestId: string
       messageId: string
       finish: boolean
@@ -130,7 +135,8 @@ declare global {
        */
       moreRounds?: boolean
       fileList?: FileInfo[]
-      toolResult?: ToolResult
+      /** 工具结果既可能是标准对象，也可能是旧事件里的纯文本或任意 JSON。 */
+      toolResult?: ToolResult | string | Record<string, unknown>
       planThought?: string
       plannerRoundId?: string
       id: string
@@ -181,6 +187,8 @@ declare global {
       eventResult?: EventResult
       agentType?: number
       searchResult?: SearchResult
+      /** 服务端专用卡的阶段载荷（如 deep_search 的 extend/search/report）。 */
+      stage?: Record<string, unknown>
        messageType?: string
        requestId?: string
        sessionId?: string

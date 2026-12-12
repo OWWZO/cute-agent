@@ -57,9 +57,13 @@ function parseEpochMs(value: unknown, minimum: number): number | undefined {
 function isUserBriefTask(tool?: CHAT.Task): boolean {
   if (!tool) return false;
   if (tool.messageType === "user_brief") return true;
+  const toolResult =
+    typeof tool.toolResult === "object" && tool.toolResult !== null
+      ? (tool.toolResult as { toolName?: string })
+      : undefined;
   const toolName = asText(
-    tool.toolResult?.toolName ||
-      (tool.resultMap as Record<string, unknown> | undefined)?.toolName
+    toolResult?.toolName ||
+      (tool as Record<string, unknown> | undefined)?.toolName
   ).toLowerCase();
   return (
     toolName === "sendusermessage" ||
@@ -69,14 +73,14 @@ function isUserBriefTask(tool?: CHAT.Task): boolean {
 }
 
 function resolveUserBriefText(tool: CHAT.Task): string {
-  const resultMap = (tool.resultMap || {}) as Record<string, unknown>;
+  const resultMap = (tool) as Record<string, unknown>;
   const toolAny = tool as unknown as Record<string, unknown>;
   return asText(
     resultMap.message || toolAny.message || tool.toolThought
   );
 }
 
-function flattenTimelineTasks(chat: CHAT.ChatItem): CHAT.Task[] {
+function flattenTimelineTasks(chat: CHAT.SessionTurnSummary): CHAT.Task[] {
   const groups = chat.tasks || [];
   const out: CHAT.Task[] = [];
   for (const group of groups) {
@@ -151,7 +155,7 @@ export function projectAgentMember(task: CHAT.Task): AgentMember | null {
     return null;
   }
   const display = resolveSubAgentDisplay(task);
-  const resultMap = (task.resultMap || {}) as Record<string, unknown>;
+  const resultMap = (task) as Record<string, unknown>;
   const toolCallId =
     resolveTaskToolCallId(task) || task.messageId || task.id || "";
   const progressLines = Array.isArray(resultMap.subAgentProgressLines)
@@ -178,7 +182,7 @@ export function projectAgentMember(task: CHAT.Task): AgentMember | null {
     subagentType: display.subagentType,
     phase: mapAgentPhase(
       display.status,
-      task.resultMap as unknown as MESSAGE.ResultMap
+      task as unknown as MESSAGE.ResultMap
     ),
     status,
     prompt: display.prompt || undefined,
@@ -217,8 +221,8 @@ function resolveThinkingText(task: CHAT.Task): string {
   return asText(
     task.toolThought ||
       task.planThought ||
-      task.resultMap?.answer ||
-      (task.resultMap as Record<string, unknown> | undefined)?.data
+      task.answer ||
+      (task as Record<string, unknown> | undefined)?.data
   );
 }
 
@@ -229,9 +233,9 @@ function resolveAssistantText(task: CHAT.Task): string {
   return asText(
     task.toolThought ||
       task.result ||
-      task.resultMap?.answer ||
-      task.resultMap?.taskSummary ||
-      (task.resultMap as Record<string, unknown> | undefined)?.data
+      task.answer ||
+      task.taskSummary ||
+      (task as Record<string, unknown> | undefined)?.data
   );
 }
 
@@ -260,13 +264,17 @@ function isToolishTask(task: CHAT.Task): boolean {
   ) {
     return true;
   }
-  return Boolean(resolveTaskToolCallId(task) || task.toolResult?.toolName);
+  const toolResult =
+    typeof task.toolResult === "object" && task.toolResult !== null
+      ? (task.toolResult as { toolName?: string })
+      : undefined;
+  return Boolean(resolveTaskToolCallId(task) || toolResult?.toolName);
 }
 
 /** 解析任务起始时间（ms）：timing/resultMap/messageTime 依次兜底，运行中计时用 */
 function resolveTaskStartedAtMs(task: CHAT.Task): number | undefined {
   const top = task as unknown as Record<string, unknown>;
-  const resultMap = (task.resultMap || {}) as Record<string, unknown>;
+  const resultMap = (task) as Record<string, unknown>;
   const sources: Array<Record<string, unknown>> = [
     isRecord(top.timing) ? (top.timing as Record<string, unknown>) : {},
     top,
@@ -286,7 +294,7 @@ function resolveTaskStartedAtMs(task: CHAT.Task): number | undefined {
  * 从派生时间线（chat.tasks）投影有序 TurnBlock。
  * 规则：保持事件到达顺序；thinking / text / tool 交错，不把 tools 提到文末。
  */
-export function projectTurnBlocks(chat: CHAT.ChatItem): TurnBlock[] {
+export function projectTurnBlocks(chat: CHAT.SessionTurnSummary): TurnBlock[] {
   const tasks = flattenTimelineTasks(chat);
   const blocks: TurnBlock[] = [];
 
@@ -320,7 +328,7 @@ export function projectTurnBlocks(chat: CHAT.ChatItem): TurnBlock[] {
  */
 function resolveTaskEndedAtMs(task: CHAT.Task): number | undefined {
   const top = task as unknown as Record<string, unknown>;
-  const resultMap = (task.resultMap || {}) as Record<string, unknown>;
+  const resultMap = (task) as Record<string, unknown>;
   const sources: Array<Record<string, unknown>> = [
     isRecord(top.timing) ? (top.timing as Record<string, unknown>) : {},
     top,
@@ -355,7 +363,7 @@ function resolveTaskEndedAtMs(task: CHAT.Task): number | undefined {
  * `runInBackground` 只是条目属性（面板据此决定是否显示实时计时、目录据此分组），
  * **不再作为过滤条件** —— 旧实现只收 run_in_background，导致同步子 Agent 在面板里查无此人。
  */
-export function projectSubAgentItems(chat: CHAT.ChatItem): DockTaskItem[] {
+export function projectSubAgentItems(chat: CHAT.SessionTurnSummary): DockTaskItem[] {
   const seen = new Set<string>();
   const items: DockTaskItem[] = [];
   const candidates = flattenTimelineTasks(chat);

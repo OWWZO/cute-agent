@@ -85,15 +85,13 @@ describe("taskArtifacts document type helpers", () => {
 
     const files = getTaskFiles({
       messageType: "file",
-      resultMap: {
-        sessionId: "session-image-002",
-        fileInfo: [
-          {
-            fileName: "pexels-cat-1931369-fixed.jpg",
-            url: "pexels-cat-1931369-fixed.jpg",
-          },
-        ],
-      },
+      sessionId: "session-image-002",
+      fileInfo: [
+        {
+          fileName: "pexels-cat-1931369-fixed.jpg",
+          url: "pexels-cat-1931369-fixed.jpg",
+        },
+      ],
     });
 
     expect(files[0]?.url).toBe(
@@ -114,16 +112,14 @@ describe("taskArtifacts document type helpers", () => {
           previewUrl: "https://file.example.com/preview/site/css/style.css",
         },
       ],
-      resultMap: {
-        fileInfo: [
-          {
-            fileName: "style.css",
-            ossUrl: "https://file.example.com/site/css/style.css",
-            domainUrl: "https://file.example.com/preview/site/css/style.css",
-            downloadUrl: "https://file.example.com/site/css/style.css",
-          },
-        ],
-      },
+      fileInfo: [
+        {
+          fileName: "style.css",
+          ossUrl: "https://file.example.com/site/css/style.css",
+          domainUrl: "https://file.example.com/preview/site/css/style.css",
+          downloadUrl: "https://file.example.com/site/css/style.css",
+        },
+      ],
     });
 
     expect(files).toHaveLength(1);

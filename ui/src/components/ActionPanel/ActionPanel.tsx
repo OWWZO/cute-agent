@@ -24,7 +24,6 @@ import { PanelProvider } from ".";
 import { useMemoizedFn } from "ahooks";
 import { getPrimaryTaskFile } from "@/utils/taskArtifacts";
 import { resolvePanelView } from "./panelResolver";
-import { resolveTaskResultMap } from "@/utils/chat/toolCalls";
 
 interface ActionPanelProps {
   taskItem?: PanelItemType;
@@ -100,52 +99,35 @@ const ActionPanel: CuteType.FC<ActionPanelProps> = React.memo((props) => {
   const { taskItem, className, allowShowToolBar, noPadding, artifactFiles, peerTasks } = props;
 
   const msgTypes = useMsgTypes(taskItem);
-  // 复用 useMsgTypes 已解析的 resultMap / toolResult，避免同一面板再遍历一次任务树。
-  const { markDownContent } = resolvePanelContent(taskItem, msgTypes);
-
-  const resultMap = msgTypes?.resultMap ?? resolveTaskResultMap(taskItem);
-  const toolResult = msgTypes?.toolResult;
-  const toolResultText = msgTypes?.toolResultText ?? "";
+  const model = msgTypes?.model;
+  const { markDownContent } = resolvePanelContent(model);
   const primaryFile = useMemo(() => getPrimaryTaskFile(taskItem), [taskItem]);
   const htmlUrl = primaryFile?.url;
   const downloadHtmlUrl = primaryFile?.downloadUrl;
   const missingReason = primaryFile?.missingReason;
 
-  const { codeOutput } = resultMap || {};
-  const isFinal = Boolean(
-    taskItem?.isFinal || taskItem?.finish || resultMap?.isFinal
-  );
-
   const panelView = useMemo(() => {
     return resolvePanelView({
       taskItem,
+      model,
       msgTypes,
       markDownContent,
       htmlUrl,
       downloadHtmlUrl,
       missingReason,
       allowShowToolBar,
-      isFinal,
-      codeOutput,
-      resultMap,
-      toolResult,
-      toolResultText,
       primaryFile,
     });
   }, [
     taskItem,
+    model,
     msgTypes,
     markDownContent,
     htmlUrl,
     downloadHtmlUrl,
     missingReason,
     allowShowToolBar,
-    isFinal,
-    resultMap,
-    toolResult,
-    toolResultText,
     primaryFile,
-    codeOutput,
   ]);
 
   const panelNode = useMemo(() => {
@@ -169,9 +151,7 @@ const ActionPanel: CuteType.FC<ActionPanelProps> = React.memo((props) => {
           </ContentWrapper>
         );
       case "desktop_control": {
-        const resultMap = (panelView.tool.resultMap || {}) as Record<string, unknown>;
-        const streamUrl = String(resultMap.streamUrl || "");
-        const status = String(resultMap.status || "pending");
+        const { streamUrl, status } = panelView.desktop;
         return (
           <ContentWrapper key="desktop_control">
             <div className={cn("flex h-full flex-col", !noPadding && "px-1 py-1")}>

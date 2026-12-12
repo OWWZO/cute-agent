@@ -1,8 +1,15 @@
 import { describe, expect, it } from "vitest";
-import type { ConversationRow } from "../protocol/rows";
+import type {
+  ConversationRow,
+  SubagentPayload,
+  ToolCallPayload,
+} from "../protocol/rows";
 import { toConversationToolTask } from "./conversationToolTask";
 
-function row(payload: Record<string, unknown>): ConversationRow {
+type ToolRow = Extract<ConversationRow, { kind: "toolCall" }>;
+type SubagentRow = Extract<ConversationRow, { kind: "subagent" }>;
+
+function row(payload: ToolCallPayload): ToolRow {
   return {
     protocolVersion: "1.0",
     rowId: "tool:call_1",
@@ -15,6 +22,16 @@ function row(payload: Record<string, unknown>): ConversationRow {
     orderKey: 1,
     createdAt: "2026-12-08T00:00:00Z",
     updatedAt: "2026-12-08T00:00:00Z",
+    payload,
+  };
+}
+
+function subagentRow(payload: SubagentPayload): SubagentRow {
+  return {
+    ...row({}),
+    rowId: "subagent:call_1",
+    entityId: "subagent:call_1",
+    kind: "subagent",
     payload,
   };
 }
@@ -37,8 +54,8 @@ describe("toConversationToolTask", () => {
     );
 
     expect(task.messageType).toBe("deep_search");
-    expect(task.resultMap?.messageType).toBe("search");
-    expect(task.resultMap?.searchResult?.query).toBe("上海今天天气");
+    expect((task.stage as { messageType?: string })?.messageType).toBe("search");
+    expect(task.searchResult?.query).toBe("上海今天天气");
   });
 
   it("keeps the stage when a specialized card has no nested payload", () => {
@@ -52,7 +69,7 @@ describe("toConversationToolTask", () => {
     );
 
     expect(task.messageType).toBe("browser");
-    expect(task.resultMap?.toolParam).toEqual({ action: "click" });
+    expect(task.toolParam).toEqual({ action: "click" });
   });
 
   it("never falls back to the literal tool label when toolName is missing", () => {
@@ -63,10 +80,10 @@ describe("toConversationToolTask", () => {
       })
     );
 
-    expect(task.resultMap?.toolName).toBe(
+    expect(task.toolName).toBe(
       "工具身份缺失（toolCallId=call_1）"
     );
-    expect(task.resultMap?.toolName).not.toBe("tool");
+    expect(task.toolName).not.toBe("tool");
   });
 
   it("passes streaming tool arguments through to the existing preview reader", () => {
@@ -85,42 +102,38 @@ describe("toConversationToolTask", () => {
 
     const task = toConversationToolTask(streaming);
 
-    expect(task.resultMap?.argumentsText).toBe('{"command":"ls');
-    expect(task.resultMap?.argumentsRaw).toBe('{"command":"ls');
-    expect(task.resultMap?.argsStreaming).toBe(true);
-    expect(task.resultMap?.truncated).toBe(false);
+    expect(task.argumentsText).toBe('{"command":"ls');
+    expect(task.argumentsRaw).toBe('{"command":"ls');
+    expect(task.argsStreaming).toBe(true);
+    expect(task.truncated).toBe(false);
     expect((task as unknown as Record<string, unknown>).argumentsText).toBe(
       '{"command":"ls'
     );
   });
 
   it("does not synthesize dispatch input for an identityless subagent row", () => {
-    const task = toConversationToolTask({
-      ...row({
+    const task = toConversationToolTask(
+      subagentRow({
         agentName: "Explore",
         description: "正在扫描项目",
-        status: "RUNNING",
-      }),
-      kind: "subagent",
-    });
+      })
+    );
 
-    expect(task.resultMap?.toolParam).toBeUndefined();
+    expect(task.toolParam).toBeUndefined();
   });
 
   it("synthesizes dispatch input only when the subagent row has an identity", () => {
-    const task = toConversationToolTask({
-      ...row({
+    const task = toConversationToolTask(
+      subagentRow({
         childSessionId: "sub_1",
         agentName: "Explore",
         description: "扫描项目",
-      }),
-      kind: "subagent",
-    });
+      })
+    );
 
-    expect(task.resultMap?.toolParam).toEqual({
+    expect(task.toolParam).toEqual({
       description: "扫描项目",
       subagent_type: "Explore",
-      prompt: "",
     });
   });
 });

@@ -18,7 +18,7 @@ vi.mock("@/components/openui/OpenUiMarkdown", () => ({
 import type { ConversationRow } from "../protocol/rows";
 import { ConversationRowView } from "./ConversationRowView";
 
-function row(overrides: Partial<ConversationRow>): ConversationRow {
+function row(overrides: Record<string, unknown>): ConversationRow {
   return {
     protocolVersion: "1.0",
     rowId: "row",
@@ -33,7 +33,7 @@ function row(overrides: Partial<ConversationRow>): ConversationRow {
     updatedAt: "2026-12-09T09:00:00Z",
     payload: {},
     ...overrides,
-  };
+  } as unknown as ConversationRow;
 }
 
 describe("ConversationRowView assistant body", () => {
@@ -46,7 +46,7 @@ describe("ConversationRowView assistant body", () => {
             phase: "INTERMEDIATE",
           },
         })}
-        chat={{} as CHAT.ChatItem}
+        chat={{} as CHAT.SessionTurnSummary}
         sessionId="session-1"
         streaming
       />
@@ -63,7 +63,7 @@ describe("ConversationRowView assistant body", () => {
           status: "COMPLETED",
           payload: { text: "完成", phase: "final" },
         })}
-        chat={{} as CHAT.ChatItem}
+        chat={{} as CHAT.SessionTurnSummary}
         sessionId="session-1"
       />
     );
@@ -80,15 +80,122 @@ describe("ConversationRowView assistant body", () => {
           payload: {
             agentName: "Explore",
             description: "正在扫描项目",
-            status: "running",
+            state: "running",
           },
         })}
-        chat={{} as CHAT.ChatItem}
+        chat={{} as CHAT.SessionTurnSummary}
         sessionId="session-1"
         streaming
       />
     );
 
     expect(html).toBe("");
+  });
+
+  it("renders a canonical read tool row through the typed card model", () => {
+    const html = renderToStaticMarkup(
+      <ConversationRowView
+        row={row({
+          kind: "toolCall",
+          status: "COMPLETED",
+          payload: {
+            toolName: "Read",
+            messageType: "tool_call",
+            input: { path: "src/app.ts" },
+            argumentsText: '{"path":"src/app.ts"}',
+            output: JSON.stringify({
+              type: "text",
+              content: "const a = 1;",
+              path: "src/app.ts",
+            }),
+          },
+        })}
+        chat={{} as CHAT.SessionTurnSummary}
+        sessionId="session-1"
+      />
+    );
+
+    expect(html).toContain("app.ts");
+    expect(html).toContain("kimi-tool-row");
+    expect(html).not.toContain("历史身份缺失");
+  });
+
+  it("renders a canonical edit tool row with its file chip", () => {
+    const html = renderToStaticMarkup(
+      <ConversationRowView
+        row={row({
+          kind: "toolCall",
+          status: "COMPLETED",
+          payload: {
+            toolName: "Edit",
+            messageType: "tool_call",
+            input: {
+              path: "src/app.ts",
+              old_string: "const a = 1;",
+              new_string: "const a = 2;",
+            },
+            argumentsText: JSON.stringify({
+              path: "src/app.ts",
+              old_string: "const a = 1;",
+              new_string: "const a = 2;",
+            }),
+          },
+        })}
+        chat={{} as CHAT.SessionTurnSummary}
+        sessionId="session-1"
+      />
+    );
+
+    expect(html).toContain("app.ts");
+    expect(html).toContain("kimi-tool-row");
+  });
+
+  it("renders a canonical MCP tool row with the MCP label", () => {
+    const html = renderToStaticMarkup(
+      <ConversationRowView
+        row={row({
+          kind: "toolCall",
+          status: "COMPLETED",
+          payload: {
+            toolName: "mcp__filesystem__read_file",
+            messageType: "tool_call",
+            input: { path: "a.ts" },
+            argumentsText: '{"path":"a.ts"}',
+            output: "ok",
+          },
+        })}
+        chat={{} as CHAT.SessionTurnSummary}
+        sessionId="session-1"
+      />
+    );
+
+    expect(html).toContain("MCP");
+    expect(html).toContain("filesystem");
+  });
+
+  it("renders a canonical deep search row from its typed presentation", () => {
+    const html = renderToStaticMarkup(
+      <ConversationRowView
+        row={row({
+          kind: "toolCall",
+          status: "RUNNING",
+          payload: {
+            messageType: "deep_search",
+            stage: {
+              messageType: "search",
+              searchResult: {
+                query: ["AI agent"],
+                docs: [[{ title: "Agent 综述", link: "https://example.com/a" }]],
+              },
+            },
+          },
+        })}
+        chat={{} as CHAT.SessionTurnSummary}
+        sessionId="session-1"
+      />
+    );
+
+    expect(html).toContain("AI agent");
+    expect(html).toContain("搜索完成");
   });
 });

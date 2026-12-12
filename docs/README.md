@@ -173,6 +173,7 @@
 - [`reference/event-catalog.md`](reference/event-catalog.md)：事件与帧协议目录
 - [`reference/configuration-catalog.md`](reference/configuration-catalog.md)：配置字典
 - [`reference/test-suite-map.md`](reference/test-suite-map.md)：测试地图
+- [`reference/chatview-refactor-e2e-2026-12-11.md`](reference/chatview-refactor-e2e-2026-12-11.md)：ChatView 重构真实浏览器验收结果
 - [`reference/channel-integration.md`](reference/channel-integration.md)：渠道与 QQ Bot 集成
 - [`reference/file-and-image-tools.md`](reference/file-and-image-tools.md)：文件与图片工具链
 - [`reference/hitl-cards.md`](reference/hitl-cards.md)：HITL 卡片字段参考

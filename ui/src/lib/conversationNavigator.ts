@@ -1,9 +1,9 @@
 /**
  * 会话轮次导航的纯逻辑层。
  *
- * 移植自 ZCode `v4/conversationTurnNavigatorHelpers.ts`，但去掉虚拟列表依赖：
- * 本项目消息是 `deferredChatList.map` **全量 DOM**（`ChatView/index.tsx`），
- * 活跃项直接用 DOM 测量算，不需要 `@tanstack/react-virtual`。
+ * 移植自 ZCode `v4/conversationTurnNavigatorHelpers.ts`。导航轨和会话列表
+ * 一样使用 `@tanstack/react-virtual`：DOM 只渲染视口附近的刻度，但轨道
+ * 总高度覆盖全部轮次，任意轮次都可以滚动到并跳转。
  *
  * 视觉状态（`resolveBarVisualState`）的数值**逐值照抄** ZCode，
  * 因为那是设计稿定死的刻度手感：越靠近焦点越粗越长、越不透明。
@@ -90,26 +90,6 @@ export function buildPreviewText(
  */
 const MAX_ASSISTANT_SOURCE_CHARS =
   DEFAULT_MAX_PREVIEW_CHARS * DEFAULT_MAX_PREVIEW_PARAGRAPHS * 4;
-
-/** 刻度条只渲染焦点附近的窗口，避免导航 DOM 随总轮数线性增长。 */
-export function resolveMarkWindow(
-  total: number,
-  focusIndex: number,
-  windowSize = 120
-): { start: number; end: number } {
-  if (total <= windowSize) {
-    return {
-      start: 0,
-      end: total,
-    };
-  }
-  const half = Math.floor(windowSize / 2);
-  const start = Math.max(0, Math.min(focusIndex - half, total - windowSize));
-  return {
-    start,
-    end: start + windowSize,
-  };
-}
 
 function buildAssistantPreview(text: string): string {
   // 长回复先截到「最多两段、最多 220 字」所需的前缀，再走原有整理逻辑；

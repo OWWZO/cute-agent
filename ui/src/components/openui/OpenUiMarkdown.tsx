@@ -181,6 +181,11 @@ function OpenUiSegment({
   });
   const [state, setState] = useState<RepairState>('idle');
   const attemptedRef = useRef(false);
+  /** 上一帧渲染时的程序文本；文本变长说明还在流式到达（即使上层 streaming 标记没跟上）。 */
+  const arrivedTextRef = useRef(text);
+  useEffect(() => {
+    arrivedTextRef.current = text;
+  }, [text]);
   // 每个段落一个增量解析器：流式追加时只解析新增部分，纠偏换了文本会自动退回全量。
   const diagnoserRef = useRef<OpenUiProgramDiagnoser>(createProgramDiagnoser());
   const isRenderable = useCallback(
@@ -237,16 +242,24 @@ function OpenUiSegment({
     selectRepairForSource(text, repairResult) ?? repairedCache.get(text) ?? null;
   const cachedSafeProgram = safeProgramCache.get(identity) ?? null;
 
-  const invalid = useMemo(
-    () => (streaming ? false : !isRenderable(repaired ?? program)),
-    [program, repaired, streaming, isRenderable]
+  const arrivedThisRender = arrivedTextRef.current !== text;
+  const diagnosis = useMemo(
+    () => (streaming ? null : diagnoseProgram(repaired ?? program)),
+    [program, repaired, streaming]
   );
+  const invalid = !streaming && !!diagnosis && !diagnosis.renderable;
+  /**
+   * 还在路上的程序不是"坏程序"：被截断（incomplete）或这一帧文本刚变长，
+   * 都说明它还没吐完。这时继续把已有部分交给渲染器逐步长出来，只在结构真损坏
+   * 且文本已经稳定时才退回源码。修复链路照旧由 `invalid` 触发，不受这里影响。
+   */
+  const inFlight = invalid && !!diagnosis && (diagnosis.incomplete || arrivedThisRender);
 
   const display = resolveOpenUiDisplay({
     program,
     repaired,
-    streaming,
-    invalid,
+    streaming: streaming || inFlight,
+    invalid: invalid && !inFlight,
     lastRendered:
       lastRenderedProgramRef.current ??
       cachedSafeProgram
@@ -355,8 +368,9 @@ function OpenUiSegment({
   );
 
   useEffect(() => {
-    // 流还没结束不判定；已经修过 / 修过没成功都不再重复调用。
-    if (streaming || !invalid || attemptedRef.current) return;
+    // 流还没结束、程序还在路上（截断/这一帧刚到）都不判定；
+    // 已经修过 / 修过没成功也不重复调用。
+    if (streaming || !invalid || inFlight || attemptedRef.current) return;
     attemptedRef.current = true;
     const controller = new AbortController();
     let budgetExpired = false;
@@ -428,7 +442,7 @@ function OpenUiSegment({
       clearTimeout(budget);
       controller.abort();
     };
-  }, [text, program, streaming, invalid, sessionId, messageId, runIntentRepair, adoptRepair]);
+  }, [text, program, streaming, invalid, inFlight, sessionId, messageId, runIntentRepair, adoptRepair]);
 
   if (!display) {
     return (

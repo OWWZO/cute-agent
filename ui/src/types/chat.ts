@@ -143,16 +143,11 @@ declare global {
     export type Task = CuteType.Merge<
       MESSAGE.Task,
       {
-        resultMap: CuteType.Merge<
-          MESSAGE.ResultMap,
+        /** 实时事件的 `searchResult.docs` 已被拍平为 `Doc[]`。 */
+        searchResult?: CuteType.Merge<
+          MESSAGE.SearchResult,
           {
-            searchResult?: CuteType.Merge<
-              MESSAGE.SearchResult,
-              {
-                docs: MESSAGE.Doc[];
-              }
-            >;
-            code?: string;
+            docs: MESSAGE.Doc[];
           }
         >;
         id: string;
@@ -173,9 +168,48 @@ declare global {
 
     export type OpenFileHandler = (
       file: TFile,
-      chat: ChatItem,
+      chat: SessionTurnSummary,
       backTarget?: AgentDetailTarget
     ) => void;
+
+    /**
+     * 非展示消费者使用的“一轮 run”摘要。
+     *
+     * <p>名册、工作区文件、任务预览、输入框任务条只需要轮次身份和任务树，
+     * 不需要、也不应该拿到一个完整的 {@link ChatItem}。这里只保留
+     * `ChatItem` 的必填字段加消费者实际读取的可选字段：真实 `ChatItem`
+     * （历史入口）和 canonical 行投影都满足它，消费者按需读取，不再用
+     * `as unknown as` 伪造会话对象。</p>
+     */
+    export type SessionTurnSummary = {
+      sessionId: string;
+      requestId: string;
+      query: string;
+      files: TFile[];
+      generatedFiles?: TFile[];
+      plan?: MESSAGE.Plan;
+      forceStop: boolean;
+      tip?: string;
+      multiAgent: MESSAGE.MultiAgent;
+      conclusion?: Task;
+      thought?: string;
+      loading: boolean;
+      tasks: Task[][];
+      metrics?: {
+        status?: RunStatus;
+      };
+      agentType?: MESSAGE.ResultMap["agentType"];
+      backgroundWake?: boolean;
+      runKind?: "user" | "background_wake" | "continuation";
+      runTimingSource?: MESSAGE.ReplayTiming["source"];
+      startedAt?: string;
+      finishedAt?: string;
+      runDurationMs?: number;
+      replayLoaded?: boolean;
+      replayAvailable?: boolean;
+      timelineProjected?: boolean;
+      contextUsage?: ContextUsage;
+    };
 
     export type FileList = MESSAGE.FileInfo;
 

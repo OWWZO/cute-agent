@@ -5,7 +5,7 @@ import type { ConversationProjectionView } from "@/conversation/data/useConversa
 import type { ConversationRow } from "@/conversation/protocol/rows";
 import { buildTurnRenderUnits } from "@/conversation/render/buildTurnRenderUnits";
 
-function row(overrides: Partial<ConversationRow> = {}): ConversationRow {
+function row(overrides: Record<string, unknown> = {}): ConversationRow {
   return {
     protocolVersion: "1.0",
     rowId: "turn:req-0",
@@ -20,7 +20,7 @@ function row(overrides: Partial<ConversationRow> = {}): ConversationRow {
     updatedAt: "2026-12-08T10:00:00.000Z",
     payload: { text: "问题0" },
     ...overrides,
-  };
+  } as unknown as ConversationRow;
 }
 
 function view(rows: ConversationRow[] = []): ConversationProjectionView {
@@ -74,8 +74,8 @@ describe("SessionTimelinePreview", () => {
     expect(html).not.toContain("子智能体");
     expect(html).not.toContain("正在建立子会话");
   // 首条用例要冷启动整棵会话渲染图（含 OpenUI 官方组件库与两份 spec），
-  // 并行跑全量测试时 30s 不够；这里只放宽超时，不改变断言。
-  }, 60000);
+  // 并行跑全量测试时 60s 仍可能不够；这里只放宽超时，不改变断言。
+  }, 120000);
 
   it("接收 Agent 卡打开回调，供右侧会话轨迹下钻", async () => {
     vi.stubEnv("VITE_SUBAGENT_CHILD_SESSION", "1");

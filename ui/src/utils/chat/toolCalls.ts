@@ -48,11 +48,6 @@ export type ResolvedToolResult = {
   toolCallId?: string;
 };
 
-function readResultMapLayers(task?: Record<string, unknown>) {
-  const resultMap = task?.resultMap;
-  return isRecord(resultMap) ? [resultMap] : [];
-}
-
 /**
  * 工具状态的生命周期序：越大越靠后。
  * 同一行多次合并时，终态必须赢过迟到的 running。
@@ -105,11 +100,10 @@ export function isTerminalToolStatus(status?: string): boolean {
 }
 
 /**
- * 跨多层 resultMap 取生命周期最靠后的 status。
+ * 取生命周期最靠后的 status。
  *
- * `resolveTaskResultMap` 是「内层覆盖外层」的渲染视图：外层的 success 会被
- * 内层残留的 running 盖掉。工具是否还在执行必须按 rank 取最高，否则已完成的
- * 卡片会一直挂着运行态扫光。
+ * 同一行可能陆续收到 running / success 帧；工具是否还在执行必须按 rank
+ * 取最高，否则已完成的卡片会一直挂着运行态扫光。
  */
 export function resolveEffectiveToolStatus(
   task?: Partial<MESSAGE.Task> | Partial<CHAT.Task> | Record<string, unknown>
@@ -131,12 +125,11 @@ export function resolveEffectiveToolStatus(
       bestRank = rank;
     }
   };
-  readResultMapLayers(record).forEach((layer) => consider(layer.status));
   consider(record.status);
   return best;
 }
 
-/** finish / isFinal 出现在任意一层都算终态。 */
+/** finish / isFinal 任一成立都算终态。 */
 export function isTaskToolFinal(
   task?: Partial<MESSAGE.Task> | Partial<CHAT.Task> | Record<string, unknown>
 ): boolean {
@@ -147,7 +140,7 @@ export function isTaskToolFinal(
   if (record.finish === true || record.isFinal === true) {
     return true;
   }
-  return readResultMapLayers(record).some((layer) => layer.isFinal === true);
+  return false;
 }
 
 /** 工具任务是否已经收口：终态标志或终态 status 任一成立。 */
@@ -157,23 +150,16 @@ export function isTaskToolSettled(
   return isTaskToolFinal(task) || isTerminalToolStatus(resolveEffectiveToolStatus(task));
 }
 
-/** 将任务的多层 resultMap 合并为 renderer 可直接读取的结果视图。 */
-export function resolveTaskResultMap(
+/**
+ * 任务行的扁平业务字段视图。
+ *
+ * 实时事件与回放都把业务字段直接写在任务顶层；这里只做一次类型收窄，
+ * 不做二次解析，也不存在第二层信封。
+ */
+export function resolveTaskFields(
   task?: Partial<MESSAGE.Task> | Partial<CHAT.Task> | Record<string, unknown>
 ): MESSAGE.ResultMap {
-  if (!task) {
-    return {} as MESSAGE.ResultMap;
-  }
-
-  const layers = readResultMapLayers(task as Record<string, unknown>);
-  return layers
-    .reduce<Record<string, unknown>>(
-      (merged, layer) => ({
-        ...merged,
-        ...layer,
-      }),
-      {}
-    ) as MESSAGE.ResultMap;
+  return (task ?? {}) as MESSAGE.ResultMap;
 }
 
 function readToolResultCandidate(value: unknown): ResolvedToolResult | undefined {
@@ -218,10 +204,8 @@ export function resolveTaskToolResult(
   }
 
   const record = task as Record<string, unknown>;
-  const layers = readResultMapLayers(record);
   const candidates = [
     readToolResultCandidate(record.toolResult),
-    ...layers.map((layer) => readToolResultCandidate(layer.toolResult)),
   ].filter((candidate): candidate is ResolvedToolResult => Boolean(candidate));
 
   if (!candidates.length) {
@@ -232,22 +216,19 @@ export function resolveTaskToolResult(
   const result = {
     toolName: pickFirstText(
       ...candidates.map((candidate) => candidate.toolName),
-      ...layers.map((layer) => layer.toolName),
       record.toolName
     ) || undefined,
-    toolResult: pickFirstText(
-      ...candidates.map((candidate) => candidate.toolResult),
-      ...layers.map((layer) => layer.toolResult)
-    ) || undefined,
+    toolResult:
+      pickFirstText(...candidates.map((candidate) => candidate.toolResult)) ||
+      undefined,
     toolParam:
       firstParam ||
       (() => {
-        const input = resolveToolCallInput(record.resultMap as MESSAGE.ResultMap | undefined);
+        const input = resolveToolCallInput(record as MESSAGE.ResultMap);
         return Object.keys(input).length ? input : undefined;
       })(),
     toolCallId: pickFirstText(
       ...candidates.map((candidate) => candidate.toolCallId),
-      ...layers.map((layer) => layer.toolCallId),
       record.toolCallId
     ) || undefined,
   };
@@ -255,7 +236,7 @@ export function resolveTaskToolResult(
   return Object.values(result).some(Boolean) ? result : undefined;
 }
 
-/** 工具结果正文的统一读取入口，兼容旧事件的 data/answer/codeOutput 兜底字段。 */
+/** 工具结果正文的统一读取入口，兼容 data/answer/codeOutput 兜底字段。 */
 export function resolveTaskToolResultText(
   task?: Partial<MESSAGE.Task> | Partial<CHAT.Task> | Record<string, unknown>,
   /**
@@ -270,17 +251,13 @@ export function resolveTaskToolResultText(
     return result.toolResult;
   }
 
-  const layers = readResultMapLayers(record);
   return pickFirstText(
     record?.result,
-    ...layers.map((layer) => layer.result),
-    ...layers.flatMap((layer) => [
-      layer.data,
-      layer.codeOutput,
-      layer.answer,
-      layer.summary,
-      layer.errorMsg,
-    ])
+    record?.data,
+    record?.codeOutput,
+    record?.answer,
+    record?.summary,
+    record?.errorMsg
   );
 }
 
@@ -306,15 +283,11 @@ export function resolveToolCallStreamKey(
     return "";
   }
   const record = task as Record<string, unknown>;
-  const resultMap = (record.resultMap || record) as Record<string, unknown>;
   return pickFirstText(
-    resultMap.toolItemId && `item:${resultMap.toolItemId}`,
     record.toolItemId && `item:${record.toolItemId}`,
-    resultMap.streamToolKey,
     record.streamToolKey,
     resolveTaskToolCallId(task as Partial<MESSAGE.Task>),
-    typeof record.messageId === "string" ? record.messageId : "",
-    typeof resultMap.messageId === "string" ? resultMap.messageId : ""
+    typeof record.messageId === "string" ? record.messageId : ""
   );
 }
 
@@ -342,22 +315,20 @@ export function resolveTaskToolCallId(
   }
 
   const record = task as Record<string, unknown>;
-  const resultMap = (record.resultMap || {}) as Record<string, unknown>;
   const toolResult = (record.toolResult || {}) as Record<string, unknown>;
   const resolvedToolResult = resolveTaskToolResult(task);
 
-  // realtime / history 都读同一份扁平 resultMap，避免父 Agent 无法登记
+  // realtime / history 都读同一份扁平字段，避免父 Agent 无法登记
   // toolCallId 导致子工具挂不上 children。
   return pickFirstText(
-    resultMap.toolCallId,
+    record.toolCallId,
     toolResult.toolCallId,
     resolvedToolResult?.toolCallId,
-    record.toolCallId,
   );
 }
 
 export function resolveToolCallActionText(task: CHAT.Task) {
-  const status = task.resultMap?.status;
+  const status = task.status;
   if (status === "success") {
     return "工具调用完成";
   }
@@ -370,7 +341,7 @@ export function resolveToolCallActionText(task: CHAT.Task) {
   if (status === "streaming" || status === "preparing") {
     return "正在生成工具参数";
   }
-  if (task.resultMap?.isFinal) {
+  if (task.isFinal === true) {
     return "工具调用完成";
   }
   return "正在调用工具";
@@ -383,7 +354,7 @@ export function isImageGenerationToolResultTask(task?: Partial<MESSAGE.Task>) {
 
 export function isImageGenerationFileTask(task?: Partial<MESSAGE.Task>) {
   return task?.messageType === "file" &&
-    task?.resultMap?.command === "生成图片";
+    task?.command === "生成图片";
 }
 
 export function findLastTaskIndex<TTask>(
@@ -445,10 +416,9 @@ function readHtmlPreviewFileInfo(task: MESSAGE.Task | undefined) {
   if (!task) {
     return [];
   }
-  const resultMap = resolveTaskResultMap(task) as Record<string, unknown>;
+  const fields = resolveTaskFields(task) as Record<string, unknown>;
   const candidates = [
-    resultMap.fileInfo,
-    task.resultMap?.fileInfo,
+    fields.fileInfo,
     (task as { fileInfo?: unknown }).fileInfo,
   ];
   for (const candidate of candidates) {
@@ -467,7 +437,7 @@ export function mergeHtmlPreviewIntoToolCall(
   toolTask: MESSAGE.Task,
   htmlTask: MESSAGE.Task
 ): MESSAGE.Task {
-  const htmlMap = resolveTaskResultMap(htmlTask) as Record<string, unknown>;
+  const htmlMap = resolveTaskFields(htmlTask) as Record<string, unknown>;
   const fileInfo = readHtmlPreviewFileInfo(htmlTask);
   const artifactRefs = Array.isArray(htmlTask.artifactRefs) && htmlTask.artifactRefs.length
     ? [...htmlTask.artifactRefs]
@@ -490,13 +460,10 @@ export function mergeHtmlPreviewIntoToolCall(
   return {
     ...toolTask,
     ...(artifactRefs?.length ? { artifactRefs } : {}),
-    resultMap: {
-      ...(toolTask.resultMap || {}),
-      ...(fileInfo.length ? { fileInfo } : {}),
-      ...(previewUrl ? { previewUrl } : {}),
-      ...(downloadUrl ? { downloadUrl } : {}),
-      ...(primaryFileName ? { primaryFileName } : {}),
-    },
+    ...(fileInfo.length ? { fileInfo } : {}),
+    ...(previewUrl ? { previewUrl } : {}),
+    ...(downloadUrl ? { downloadUrl } : {}),
+    ...(primaryFileName ? { primaryFileName } : {}),
   };
 }
 
@@ -510,17 +477,14 @@ export function mergeImageGenerationToolTask(
     : Array.isArray(toolTask.artifactRefs)
       ? [...toolTask.artifactRefs]
       : undefined;
-  const mergedFileInfo = Array.isArray(fileTask.resultMap?.fileInfo)
-    ? [...fileTask.resultMap.fileInfo]
-    : toolTask.resultMap?.fileInfo;
+  const mergedFileInfo = Array.isArray(fileTask.fileInfo)
+    ? [...fileTask.fileInfo]
+    : toolTask.fileInfo;
 
   return {
     ...toolTask,
     ...(artifactRefs?.length ? { artifactRefs } : {}),
-    resultMap: {
-      ...(toolTask.resultMap || {}),
-      ...(mergedFileInfo?.length ? { fileInfo: mergedFileInfo } : {}),
-    },
+    ...(mergedFileInfo?.length ? { fileInfo: mergedFileInfo } : {}),
   };
 }
 

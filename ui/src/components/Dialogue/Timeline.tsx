@@ -8,11 +8,8 @@ import {
 } from "@/utils/chat/subagent";
 import { formatDurationCompact } from "@/lib/formatDuration";
 import { ToolIcon } from "@/lib/toolIcon";
-import {
-  buildDeepSearchTimelineCardModel,
-  resolveDeepSearchStage,
-  shouldRenderDeepSearchTimelineCard,
-} from "@/utils/deepSearch";
+import { resolveTaskDeepSearchStage } from "@/utils/deepSearch";
+import type { DeepSearchTimelineCardModel } from "@/types/deepSearch";
 import { getTaskFiles, isFileListOnlyTask } from "@/utils/taskArtifacts";
 import { DEEP_SEARCH_PREVIEW_ENTER } from "@/lib/motion";
 import {
@@ -51,6 +48,10 @@ import {
   resolveStackPosition,
 } from "./tools";
 import { resolveToolKey } from "./tools/toolTaskAdapter";
+import { toToolCardModelFromTask } from "@/conversation/render/toolCardModel";
+import { toolPreviewRefFromModel } from "@/conversation/render/toolPreviewRef";
+import { BrowserToolCall } from "./tools/BrowserToolCall";
+import { browserCardModelFromTask } from "@/conversation/render/browserCardModel";
 import { useToolEntranceAnimation } from "./tools/useToolEntranceAnimation";
 
 type ToolItemProps = {
@@ -60,10 +61,9 @@ type ToolItemProps = {
   changeActiveChat: CHAT.OpenTaskHandler;
   changeFile?: CHAT.OpenFileHandler;
   onOpenToolDiff?: OpenToolPreviewHandler;
-  onOpenAgent?: (task: CHAT.Task, chat: CHAT.ChatItem) => void;
 };
 function resolveToolResultMap(tool: CHAT.Task) {
-  return (tool.resultMap || {}) as Record<string, unknown>;
+  return (tool) as Record<string, unknown>;
 }
 
 const taskRowClass =
@@ -111,7 +111,6 @@ export const ToolItem: FC<ToolItemProps> = memo(({
   changeActiveChat,
   changeFile,
   onOpenToolDiff,
-  onOpenAgent,
 }) => {
   const actionInfo = useMemo(() => buildAction(tool), [tool]);
 
@@ -241,21 +240,7 @@ export const ToolItem: FC<ToolItemProps> = memo(({
       return <UserBriefCard tool={tool} />;
     }
     case "browser": {
-      return (
-        <div className="mt-[8px]">
-          {(tool.resultMap?.steps || [])
-            .filter((step) => step.status !== "completed")
-            .map((step, index) => (
-              <div key={`${step.goal}-${index}`}>
-                <ToolIcon type={tool.messageType} className="size-4" />
-                <div>
-                  <div>{actionInfo.action}</div>
-                  <div>{step.goal}</div>
-                </div>
-              </div>
-            ))}
-        </div>
-      );
+      return <BrowserToolCall view={browserCardModelFromTask(tool)} />;
     }
     case "task_summary": {
       const attachmentFiles = getTaskFiles(tool);
@@ -274,10 +259,10 @@ export const ToolItem: FC<ToolItemProps> = memo(({
       const loadingType = ["html", "markdown", "data_analysis"];
       const deepSearchStage =
         tool.messageType === "deep_search"
-          ? resolveDeepSearchStage(tool.resultMap?.messageType)
+          ? resolveTaskDeepSearchStage(tool)
           : undefined;
       const loading =
-        !tool.resultMap?.isFinal &&
+        !tool.isFinal &&
         ((tool.messageType === "deep_search" &&
           (deepSearchStage === "extend" || deepSearchStage === "report")) ||
           loadingType.includes(tool.messageType));
@@ -305,7 +290,6 @@ export const ToolItem: FC<ToolItemProps> = memo(({
             changeFile={changeFile}
             changePlan={changePlan}
             onOpenToolDiff={onOpenToolDiff}
-            onOpenAgent={onOpenAgent}
           />
         );
       }
@@ -341,7 +325,7 @@ export const ToolItem: FC<ToolItemProps> = memo(({
                 <ToolIcon
                   type={
                     tool.messageType === "deep_search" &&
-                    tool.resultMap.messageType === "report"
+                    resolveTaskDeepSearchStage(tool) === "report"
                       ? "file"
                       : tool.messageType
                   }
@@ -380,7 +364,6 @@ const SubAgentTimelineCard: FC<{
   changeFile?: CHAT.OpenFileHandler;
   changePlan?: () => void;
   onOpenToolDiff?: OpenToolPreviewHandler;
-  onOpenAgent?: (task: CHAT.Task, chat: CHAT.ChatItem) => void;
 }> = memo(({
   tool,
   chat,
@@ -390,10 +373,13 @@ const SubAgentTimelineCard: FC<{
   changeFile,
   changePlan,
   onOpenToolDiff,
-  onOpenAgent,
 }) => {
-  const nested = tool.children || [];
+  const nested = useMemo(() => tool.children || [], [tool.children]);
   const nestedCount = nested.length;
+  const nestedModels = useMemo(
+    () => nested.map(toToolCardModelFromTask),
+    [nested]
+  );
   // 有嵌套工具时默认展开，避免历史回放/完成后折叠导致「看不了子工具」
   const [expanded, setExpanded] = useState(
     () => subAgent.status === "running" || nestedCount > 0
@@ -484,7 +470,9 @@ const SubAgentTimelineCard: FC<{
           {nested.map((child, index) => (
             <ToolCallView
               key={resolveTimelineTaskKey(child)}
-              tool={child}
+              model={nestedModels[index]}
+              previewRef={toolPreviewRefFromModel(nestedModels[index])}
+              legacyTask={child}
               chat={chat}
               stackPosition={resolveStackPosition(index, nested.length)}
               streaming={chat.loading}
@@ -492,7 +480,6 @@ const SubAgentTimelineCard: FC<{
               changeFile={changeFile}
               changePlan={changePlan}
               onOpenToolDiff={onOpenToolDiff}
-              onOpenAgent={onOpenAgent}
             />
           ))}
         </div>
@@ -504,25 +491,26 @@ const SubAgentTimelineCard: FC<{
 SubAgentTimelineCard.displayName = "SubAgentTimelineCard";
 
 export const DeepSearchPreviewItem: FC<{
-  tool: CHAT.Task;
+  view: DeepSearchTimelineCardModel | undefined;
+  previewTask: CHAT.Task;
+  rowId: string;
   chat: CHAT.ChatItem;
   changeActiveChat: CHAT.OpenTaskHandler;
   animateEntrance?: boolean;
-}> = memo(({ tool, chat, changeActiveChat, animateEntrance = true }) => {
-  const model = useMemo(() => buildDeepSearchTimelineCardModel(tool), [tool]);
+}> = memo(({ view, previewTask, rowId, chat, changeActiveChat, animateEntrance = true }) => {
   const shouldAnimateEntrance = useToolEntranceAnimation(
-    tool.id || resolveToolKey(tool),
+    rowId,
     Boolean(chat.loading) && animateEntrance
   );
 
-  if (!model) {
+  if (!view) {
     return null;
   }
 
-  const clickable = model.interactive;
+  const clickable = view.interactive;
   const handleClick = () => {
     if (clickable) {
-      changeActiveChat(tool, chat);
+      changeActiveChat(previewTask, chat);
     }
   };
 
@@ -563,9 +551,9 @@ export const DeepSearchPreviewItem: FC<{
     >
       <div className="flex items-start gap-3">
         <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[var(--chat-border)]/40 bg-hover text-[var(--chat-text-muted)]">
-          {model.loading ? (
+          {view.loading ? (
             <LoaderCircleIcon className="size-4 animate-spin" />
-          ) : model.stage === "report" ? (
+          ) : view.stage === "report" ? (
             <FileTextIcon className="size-4" />
           ) : (
             <SearchIcon className="size-4" />
@@ -574,14 +562,14 @@ export const DeepSearchPreviewItem: FC<{
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
             <span className="truncate text-ui-base font-medium leading-snug tracking-[-0.01em] text-[var(--chat-text)]">
-              {model.query}
+              {view.query}
             </span>
             <span className="inline-flex shrink-0 items-center rounded-full border border-[var(--chat-border)]/40 bg-hover px-2 py-0.5 text-ui-xs font-medium text-[var(--chat-text-muted)]">
-              {model.statusLabel}
+              {view.statusLabel}
             </span>
           </div>
           <p className="mt-1 text-ui-sm leading-relaxed text-[var(--chat-text-soft)]">
-            {model.description}
+            {view.description}
           </p>
         </div>
       </div>
@@ -590,6 +578,53 @@ export const DeepSearchPreviewItem: FC<{
 });
 
 DeepSearchPreviewItem.displayName = "DeepSearchPreviewItem";
+
+const NestedToolNode = memo(function NestedToolNode({
+  tool,
+  chat,
+  changePlan,
+  changeActiveChat,
+  changeFile,
+}: {
+  tool: CHAT.Task;
+  chat: CHAT.ChatItem;
+  changePlan?: () => void;
+  changeActiveChat: CHAT.OpenTaskHandler;
+  changeFile?: CHAT.OpenFileHandler;
+}) {
+  const card = useMemo(
+    () =>
+      tool.messageType === "deep_search"
+        ? toToolCardModelFromTask(tool)
+        : null,
+    [tool]
+  );
+  const view =
+    card?.presentation.kind === "deep_search"
+      ? card.presentation.view
+      : undefined;
+  if (card && view) {
+    return (
+      <DeepSearchPreviewItem
+        view={view}
+        previewTask={tool}
+        rowId={card.rowId}
+        chat={chat}
+        changeActiveChat={changeActiveChat}
+        animateEntrance={false}
+      />
+    );
+  }
+  return (
+    <ToolItem
+      tool={tool}
+      chat={chat}
+      changePlan={changePlan}
+      changeActiveChat={changeActiveChat}
+      changeFile={changeFile}
+    />
+  );
+});
 
 const resolveDigitalEmployee = (task: CHAT.Task): string | undefined => {
   return task.children?.find((child) => child.digitalEmployee)?.digitalEmployee;
@@ -689,35 +724,18 @@ export const TimelineTaskBlock: FC<{
       ) : null}
       {expanded || !canCollapse
         ? children.map((tool) => {
-            const stage =
-              tool.messageType === "deep_search"
-                ? resolveDeepSearchStage(tool.resultMap?.messageType)
-                : undefined;
-            const shouldRenderPreview =
-              tool.messageType === "deep_search" &&
-              shouldRenderDeepSearchTimelineCard(stage);
-
             return (
               <div
                 key={resolveTimelineTaskKey(tool)}
                 className="overflow-hidden"
               >
-                {shouldRenderPreview ? (
-                  <DeepSearchPreviewItem
-                    tool={tool}
-                    chat={chat}
-                    changeActiveChat={changeActiveChat}
-                    animateEntrance={false}
-                  />
-                ) : (
-                  <ToolItem
-                    tool={tool}
-                    chat={chat}
-                    changePlan={changePlan}
-                    changeActiveChat={changeActiveChat}
-                    changeFile={changeFile}
-                  />
-                )}
+                <NestedToolNode
+                  tool={tool}
+                  chat={chat}
+                  changePlan={changePlan}
+                  changeActiveChat={changeActiveChat}
+                  changeFile={changeFile}
+                />
               </div>
             );
           })

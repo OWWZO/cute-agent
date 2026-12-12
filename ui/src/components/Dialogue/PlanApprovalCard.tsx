@@ -14,10 +14,12 @@ import {
   isPlanApprovalApproved,
   pickPlanApprovalFields,
 } from "@/components/ChatView/planComposerModel";
+import type { PlanApprovalHitlCardModel } from "@/conversation/render/hitlCardModel";
 import { cn } from "@/lib/utils";
 
 type PlanApprovalCardProps = {
-  tool: CHAT.Task;
+  tool?: CHAT.Task;
+  model?: PlanApprovalHitlCardModel;
 };
 
 /**
@@ -67,7 +69,7 @@ export function resolvePlanApprovalSessionId(
  */
 function pickPlanFields(tool: CHAT.Task) {
   const fields = pickPlanApprovalFields(tool);
-  const resultMap = (tool.resultMap || {}) as Record<string, unknown>;
+  const resultMap = (tool) as Record<string, unknown>;
   const editedPlanContent = String(
     resultMap.editedPlanContent || ""
   );
@@ -94,7 +96,7 @@ function resolveDecision(
   return null;
 }
 
-const PlanApprovalCard: FC<PlanApprovalCardProps> = memo(({ tool }) => {
+const PlanApprovalCard: FC<PlanApprovalCardProps> = memo(({ tool, model }) => {
   const {
     resultMap,
     approvalId,
@@ -102,7 +104,25 @@ const PlanApprovalCard: FC<PlanApprovalCardProps> = memo(({ tool }) => {
     status,
     editedPlanContent,
     approved,
-  } = pickPlanFields(tool);
+  } = model
+    ? {
+        resultMap: { isFinal: model.isFinal },
+        approvalId: model.approvalId,
+        planContent: model.planContent,
+        status: model.status,
+        editedPlanContent: model.editedPlanContent,
+        approved: model.approved,
+      }
+    : tool
+      ? pickPlanFields(tool)
+      : {
+          resultMap: {},
+          approvalId: "",
+          planContent: "",
+          status: "",
+          editedPlanContent: "",
+          approved: undefined,
+        };
   const alreadyDone =
     status === "approved" ||
     status === "rejected" ||

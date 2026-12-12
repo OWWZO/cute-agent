@@ -1,15 +1,6 @@
 import type { DeepSearchChapterWorkspaceModel } from "@/types/deepSearch";
-import {
-  buildDeepSearchChapterWorkspaceModel,
-  resolveDeepSearchStage,
-} from "@/utils/deepSearch";
-import {
-  resolveTaskResultMap,
-  resolveTaskToolResult,
-  resolveTaskToolResultText,
-  type ResolvedToolResult,
-} from "@/utils/chat/toolCalls";
 import type { PanelItemType, SearchListItem } from "./type";
+import { toPanelTaskModel, type PanelTaskModel } from "./panelTaskModel";
 
 export interface PanelResolverMessageTypes {
   useCode?: boolean;
@@ -99,6 +90,7 @@ type AskUserQuestionPanelView = {
 type DesktopControlPanelView = {
   type: "desktop_control";
   tool: PanelItemType;
+  desktop: PanelTaskModel["desktop"];
 };
 
 type DataQueryPanelView = {
@@ -122,18 +114,13 @@ export type PanelView =
 
 interface ResolvePanelViewParams {
   taskItem?: PanelItemType;
+  model?: PanelTaskModel;
   msgTypes?: PanelResolverMessageTypes;
   markDownContent: string;
   htmlUrl?: string;
   downloadHtmlUrl?: string;
   missingReason?: string;
   allowShowToolBar?: boolean;
-  isFinal?: boolean;
-  codeOutput?: string;
-  /** 已解析的 resultMap / toolResult，供上游复用，缺失时回退解析。 */
-  resultMap?: MESSAGE.ResultMap;
-  toolResult?: ResolvedToolResult;
-  toolResultText?: string;
   primaryFile?: CHAT.TFile;
 }
 
@@ -154,28 +141,22 @@ function fileView(
 export function resolvePanelView(params: ResolvePanelViewParams): PanelView {
   const {
     taskItem,
+    model,
     msgTypes,
     markDownContent,
     htmlUrl,
     downloadHtmlUrl,
     missingReason,
     allowShowToolBar,
-    isFinal,
-    codeOutput,
-    resultMap,
-    toolResult,
-    toolResultText,
     primaryFile,
   } = params;
 
-  if (!taskItem) {
+  const resolvedModel = model ?? toPanelTaskModel(taskItem);
+  if (!taskItem || !resolvedModel) {
     return { type: "empty" };
   }
 
-  const resolvedResultMap = resultMap ?? resolveTaskResultMap(taskItem);
-  const resolvedToolResult = toolResult ?? resolveTaskToolResult(taskItem);
-  const resolvedToolResultText =
-    toolResultText ?? resolveTaskToolResultText(taskItem, resolvedToolResult);
+  const isFinal = resolvedModel.isFinal;
 
   if (taskItem.messageType === "ask_user_question") {
     return {
@@ -188,18 +169,15 @@ export function resolvePanelView(params: ResolvePanelViewParams): PanelView {
     return {
       type: "desktop_control",
       tool: taskItem,
+      desktop: resolvedModel.desktop,
     };
   }
 
-  const resolvedToolName =
-    resolvedToolResult?.toolName ||
-    (typeof resolvedResultMap.toolName === "string"
-      ? resolvedResultMap.toolName
-      : "工具执行");
+  const resolvedToolName = resolvedModel.toolName || "工具执行";
   if (
     (taskItem.messageType === "tool_call" ||
       taskItem.messageType === "tool_result") &&
-    resolvedToolName.toLowerCase() === "run_sql"
+    resolvedToolName === "run_sql"
   ) {
     return {
       type: "data-query",
@@ -226,53 +204,49 @@ export function resolvePanelView(params: ResolvePanelViewParams): PanelView {
     searchList,
     usePpt,
   } = msgTypes || {};
+  const resolvedSearchList = searchList ?? resolvedModel.searchList;
 
   if (taskItem.messageType === "deep_search") {
-    const stage = resolveDeepSearchStage(resolvedResultMap.messageType);
-    if (stage === "report") {
+    if (resolvedModel.deepSearchStage === "report") {
       // 报告是普通 Markdown 文档：有 artifact 时继续走统一文件预览，
       // 尚未产出文件时直接复用 MarkdownRenderer，不再进入深搜专属 UI。
       if (!primaryFile?.url) {
         return {
           type: "markdown",
-          content: markDownContent || String(resolvedResultMap.answer || ""),
+          content: markDownContent || resolvedModel.answer,
           isStreaming: !isFinal,
         };
       }
     }
-    const deepSearchTask = {
-      ...taskItem,
-      resultMap: resolvedResultMap,
-    } as unknown as Pick<CHAT.Task, "messageType" | "resultMap">;
-    const chapterModel = buildDeepSearchChapterWorkspaceModel(deepSearchTask);
-    if (chapterModel) {
+    if (resolvedModel.deepSearchChapter) {
       return {
         type: "deep-search-chapter",
-        model: chapterModel,
+        model: resolvedModel.deepSearchChapter,
       };
     }
 
-    if (stage === "search" || stage === "chapter_summary") {
+    if (
+      resolvedModel.deepSearchStage === "search" ||
+      resolvedModel.deepSearchStage === "chapter_summary"
+    ) {
       return {
         type: "search",
-        searchList: searchList || [],
+        searchList: resolvedSearchList,
       };
     }
   }
 
-  if (searchList?.length) {
+  if (resolvedSearchList.length) {
     return {
       type: "search",
-      searchList,
+      searchList: resolvedSearchList,
     };
   }
 
   if (
     taskItem.messageType === "tool_result" &&
-    ["internal_search", "web_search", "websearch", "search"].includes(
-      resolvedToolName.toLowerCase()
-    ) &&
-    (!resolvedToolResultText.trim() || useJSON)
+    resolvedToolName === "search" &&
+    (!resolvedModel.toolResultText.trim() || useJSON)
   ) {
     return {
       type: "search",
@@ -305,16 +279,17 @@ export function resolvePanelView(params: ResolvePanelViewParams): PanelView {
       htmlUrl,
       downloadUrl: downloadHtmlUrl,
       missingReason,
-      outputCode: codeOutput,
+      outputCode: resolvedModel.codeOutput,
       showToolBar: Boolean(allowShowToolBar && isFinal),
       isStreaming: !isFinal,
     };
   }
 
   if (useCode && isHtml) {
+    const inlineHtml = resolvedModel.codeOutput || resolvedModel.toolResultText;
     return {
       type: "inline-html",
-      htmlUrl: `data:text/html;charset=utf-8,${encodeURIComponent(resolvedToolResultText)}`,
+      htmlUrl: `data:text/html;charset=utf-8,${encodeURIComponent(inlineHtml)}`,
     };
   }
 
@@ -326,10 +301,9 @@ export function resolvePanelView(params: ResolvePanelViewParams): PanelView {
     if (primaryFile) {
       return fileView("image", primaryFile, missingReason);
     }
-    const browserResultMap = resolvedResultMap as unknown as Record<string, unknown>;
-    const url = typeof browserResultMap.url === "string" ? browserResultMap.url : "";
-    const title = typeof browserResultMap.title === "string" ? browserResultMap.title : "";
-    const tree = typeof browserResultMap.tree === "string" ? browserResultMap.tree : markDownContent;
+    const url = resolvedModel.browserViewport?.url ?? "";
+    const title = resolvedModel.browserViewport?.title ?? "";
+    const tree = resolvedModel.browserViewport?.tree || markDownContent;
     return {
       type: "markdown",
       content: [title, url, tree].filter(Boolean).join("\n\n"),
@@ -380,7 +354,7 @@ export function resolvePanelView(params: ResolvePanelViewParams): PanelView {
   if (
     taskItem.messageType === "tool_result" &&
     !markDownContent.trim() &&
-    !resolvedToolResultText.trim() &&
+    !resolvedModel.toolResultText.trim() &&
     !primaryFile
   ) {
     return { type: "empty" };

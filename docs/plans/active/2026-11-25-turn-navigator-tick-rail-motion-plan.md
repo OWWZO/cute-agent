@@ -122,6 +122,10 @@ const scaleX = REST + (1 - REST) * weight;   // REST = 1 / 3
 
 ### 4.2 刻度窗口与指针的冲突
 
+> 2026-12-11 后续：本节的手写 `resolveMarkWindow` 窗口方案已退役。导航轨改为
+> `@tanstack/react-virtual` 全量虚拟化，轨道总高度覆盖全部轮次，DOM 只渲染
+> 视口附近刻度；指针行号直接使用绝对轮次下标，不再做 `markWindow.start` 偏移。
+
 现有 `resolveMarkWindow(total, focusIndex)` 会随焦点移动窗口。指针跟手后 `focusIndex` 来自指针，
 窗口会在指针靠近边缘时整体平移，出现「手没动、刻度自己跳」。
 

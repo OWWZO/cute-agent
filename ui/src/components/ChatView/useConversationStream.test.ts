@@ -7,6 +7,7 @@ import {
   createConversationDraftController,
   isContentlessRunChat,
   isSessionControlPackage,
+  isChatSettledByCanonical,
   replaceChatAtIndex,
   resolveLatestContextUsage,
   shouldOpenSessionControlStream,
@@ -24,6 +25,40 @@ import { resolveActionPanelVisibility } from "./streamState";
 import { parseAgentAnswer } from "@/utils/sseParsers";
 
 describe("useConversationStream helpers", () => {
+  it("canonical 已确认同一 requestId 收口后，旧 RUNNING 壳不再阻止新轮次", () => {
+    const staleShell = {
+      requestId: "req-1",
+      loading: true,
+      metrics: { status: "RUNNING" },
+    } as unknown as CHAT.ChatItem;
+
+    expect(
+      isChatSettledByCanonical({
+        chat: staleShell,
+        canonicalRunSettled: true,
+        canonicalRequestIds: ["req-1"],
+        followRequestIds: ["req-1"],
+        activeRequestId: "req-1",
+      })
+    ).toBe(true);
+    expect(
+      isChatSettledByCanonical({
+        chat: staleShell,
+        canonicalRunSettled: false,
+        canonicalRequestIds: ["req-1"],
+        activeRequestId: "req-1",
+      })
+    ).toBe(false);
+    expect(
+      isChatSettledByCanonical({
+        chat: staleShell,
+        canonicalRunSettled: true,
+        canonicalRequestIds: ["req-1"],
+        activeRequestId: "req-2",
+      })
+    ).toBe(false);
+  });
+
   it("停止请求被接受后立即清掉本轮 busy 态", () => {
     const running = {
       requestId: "req-stop",

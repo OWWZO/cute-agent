@@ -6,7 +6,7 @@ describe("AskUserQuestion timeline status", () => {
     expect(
       isAnsweredAskUserTask({
         messageType: "ask_user_question",
-        resultMap: { status: "ANSWERED" },
+        status: "ANSWERED",
       } as CHAT.Task)
     ).toBe(true);
   });

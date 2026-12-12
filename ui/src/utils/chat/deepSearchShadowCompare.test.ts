@@ -25,14 +25,8 @@ function historyTask(fixture: RealFixture): CHAT.Task {
     messageId: fixture.source.toolCallId,
     messageType: "deep_search",
     taskId: "task-shadow-history",
-    resultMap: {
-      messageType: "deep_search",
-      toolCallId: fixture.source.toolCallId,
-      resultMap: {
-        messageType: "deep_search",
-        stages: fixture.stages,
-      },
-    },
+    toolCallId: fixture.source.toolCallId,
+    stages: fixture.stages,
   } as unknown as CHAT.Task;
 }
 
@@ -56,23 +50,20 @@ describe("Deep Research projection consistency", () => {
       messageId: fixture.source.toolCallId,
       messageType: "deep_search",
       taskId: "task-shadow-live",
-      resultMap: {
-        messageType: "deep_search",
-        toolCallId: fixture.source.toolCallId,
-        resultMap: {
-          messageType: "chapter_summary",
-          searchResult: {
-            query: ["AI Agent 定义 核心组件 规划 记忆 工具调用 2026"],
-            docs: [[]],
-          },
-          chapters: {
-            C1: {
-              chapterId: "C1",
-              chapterTitle: "AI Agent 的定义",
-              chapterOrder: 1,
-              queries: ["AI Agent 定义 核心组件 规划 记忆 工具调用 2026"],
-              summary: "章节总结",
-            },
+      toolCallId: fixture.source.toolCallId,
+      stage: {
+        messageType: "chapter_summary",
+        searchResult: {
+          query: ["AI Agent 定义 核心组件 规划 记忆 工具调用 2026"],
+          docs: [[]],
+        },
+        chapters: {
+          C1: {
+            chapterId: "C1",
+            chapterTitle: "AI Agent 的定义",
+            chapterOrder: 1,
+            queries: ["AI Agent 定义 核心组件 规划 记忆 工具调用 2026"],
+            summary: "章节总结",
           },
         },
       },

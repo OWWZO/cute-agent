@@ -35,13 +35,9 @@ function chatWithAgent(
     messageType,
     finish: resultMap.isFinal === true,
     isFinal: resultMap.isFinal === true,
-    resultMap: {
-      messageType,
-      messageTime: "2026-01-01T00:00:00Z",
-      requestId: "r1",
-      id: String(resultMap.messageId || resultMap.toolCallId || "m1"),
-      ...resultMap,
-    },
+    messageTime: "2026-01-01T00:00:00Z",
+    requestId: "r1",
+    ...resultMap,
   } as unknown as CHAT.Task;
   chat.multiAgent = { tasks: [[task as unknown as MESSAGE.Task]] };
   chat.tasks = [[task]];

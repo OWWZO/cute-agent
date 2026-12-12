@@ -1,9 +1,7 @@
 import type { DataChatSourceConfig } from "@/components/DataChat/chartConfig";
-import {
-  pickFirstText,
-  resolveTaskResultMap,
-  resolveTaskToolResult,
-} from "@/utils/chat/toolCalls";
+import { pickFirstText } from "@/utils/chat/toolCalls";
+import { toPanelTaskModel, type PanelTaskModel } from "./panelTaskModel";
+import type { PanelItemType } from "./type";
 
 export type DataQueryPhaseStatus = "pending" | "running" | "done" | "failed";
 
@@ -70,65 +68,40 @@ function readNumber(value: unknown): number {
   return typeof value === "number" && Number.isFinite(value) ? value : 0;
 }
 
-function parseToolResult(value: unknown): Record<string, unknown> | undefined {
-  if (isRecord(value)) {
-    return value;
-  }
-  if (typeof value !== "string" || !value.trim()) {
-    return undefined;
-  }
-  try {
-    const parsed = JSON.parse(value);
-    return isRecord(parsed) ? parsed : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
 function readTaskRecord(task: TaskLike | undefined): Record<string, unknown> {
   return isRecord(task) ? (task as Record<string, unknown>) : {};
 }
 
-function resolveToolName(task?: TaskLike): string {
-  const record = readTaskRecord(task);
-  const toolResult = resolveTaskToolResult(task as CHAT.Task);
-  const resultMap = resolveTaskResultMap(task as CHAT.Task) as Record<string, unknown>;
-  return (
-    toolResult?.toolName ||
-    pickFirstText(resultMap.toolName, record.toolName)
-  );
+function toModel(task?: TaskLike): PanelTaskModel | undefined {
+  return toPanelTaskModel(task as PanelItemType | undefined);
 }
 
-function resolveTaskPayload(task?: TaskLike): Record<string, unknown> {
-  const toolResult = resolveTaskToolResult(task as CHAT.Task);
-  return parseToolResult(toolResult?.toolResult) || {};
+function resolveToolName(model: PanelTaskModel): string {
+  return model.toolName || pickFirstText(readTaskRecord(model.task).toolName);
 }
 
-function resolveTaskStatus(task?: TaskLike): string {
-  const record = readTaskRecord(task);
-  const resultMap = resolveTaskResultMap(task as CHAT.Task) as Record<string, unknown>;
-  return String(resultMap.status || record.status || "").toLowerCase();
+function resolveTaskPayload(model: PanelTaskModel): Record<string, unknown> {
+  return isRecord(model.parsedToolResult) ? model.parsedToolResult : {};
 }
 
-function isDryRunTask(task?: TaskLike): boolean {
-  return resolveTaskPayload(task).dryRun === true;
+function isDryRunTask(model: PanelTaskModel): boolean {
+  return resolveTaskPayload(model).dryRun === true;
 }
 
-function matchesStage(task: TaskLike | undefined, stage: StageDefinition) {
-  if (resolveToolName(task) !== stage.tool) {
+function matchesStage(model: PanelTaskModel, stage: StageDefinition) {
+  if (resolveToolName(model) !== stage.tool) {
     return false;
   }
   if (stage.tool !== RUN_SQL) {
     return true;
   }
-  return isDryRunTask(task) === (stage.dryRun === true);
+  return isDryRunTask(model) === (stage.dryRun === true);
 }
 
-function taskIdentity(task: TaskLike): string {
-  const record = readTaskRecord(task);
-  const toolResult = resolveTaskToolResult(task as CHAT.Task);
+function taskIdentity(model: PanelTaskModel): string {
+  const record = readTaskRecord(model.task);
   return pickFirstText(
-    toolResult?.toolCallId,
+    model.toolCallId,
     record.toolCallId,
     record.messageId,
     record.taskId,
@@ -137,14 +110,14 @@ function taskIdentity(task: TaskLike): string {
 }
 
 function buildPhases(params: {
-  task: TaskLike;
-  peers: TaskLike[];
+  model: PanelTaskModel;
+  peers: PanelTaskModel[];
   status: string;
   failed: boolean;
   settled: boolean;
 }): DataQueryPhaseView[] {
-  const { task, peers, status, failed, settled } = params;
-  const currentKey = taskIdentity(task);
+  const { model, peers, status, failed, settled } = params;
+  const currentKey = taskIdentity(model);
   const ordered =
     currentKey && peers.some((peer) => taskIdentity(peer) === currentKey)
       ? peers.slice(0, peers.findIndex((peer) => taskIdentity(peer) === currentKey) + 1)
@@ -152,7 +125,7 @@ function buildPhases(params: {
 
   return STAGE_DEFINITIONS.flatMap((stage) => {
     const matched = ordered.filter((peer) => matchesStage(peer, stage));
-    const current = matchesStage(task, stage);
+    const current = matchesStage(model, stage);
     if (!matched.length && !current) {
       return [];
     }
@@ -207,11 +180,11 @@ function inferAxes(columns: Array<{ guid: string; type: string }>) {
   };
 }
 
-function resolveAttempt(task: TaskLike, peers: TaskLike[]) {
+function resolveAttempt(model: PanelTaskModel, peers: PanelTaskModel[]) {
   const executable = peers.filter(
     (peer) => resolveToolName(peer) === RUN_SQL && !isDryRunTask(peer)
   );
-  const key = taskIdentity(task);
+  const key = taskIdentity(model);
   const index = key
     ? executable.findIndex((peer) => taskIdentity(peer) === key)
     : -1;
@@ -228,7 +201,6 @@ export function resolveDataQueryViewModel(
   task?: TaskLike,
   peerTasks?: TaskLike[]
 ): DataQueryViewModel {
-  const peers = (peerTasks || []).filter(Boolean);
   const empty: DataQueryViewModel = {
     phases: [],
     sql: "",
@@ -248,14 +220,21 @@ export function resolveDataQueryViewModel(
     return empty;
   }
 
-  const payload = resolveTaskPayload(task);
-  const status = resolveTaskStatus(task);
-  const resultMap = resolveTaskResultMap(task as CHAT.Task) as Record<string, unknown>;
+  const model = toModel(task);
+  if (!model) {
+    return empty;
+  }
+  const peers = (peerTasks || [])
+    .filter(Boolean)
+    .map(toModel)
+    .filter((peer): peer is PanelTaskModel => Boolean(peer));
+  const payload = resolveTaskPayload(model);
+  const status = model.status;
   const record = readTaskRecord(task);
   const settled = Boolean(
     record.finish ||
       record.isFinal ||
-      resultMap.isFinal ||
+      model.isFinal ||
       TERMINAL_STATUSES.has(status) ||
       typeof payload.status === "string"
   );
@@ -269,12 +248,12 @@ export function resolveDataQueryViewModel(
       status === "stopped"
   );
   const error = pickFirstText(
-    resultMap.errorMsg,
+    model.errorMsg,
     payload.errorMsg,
     payload.message,
     payload.error
   ) || (failed ? "取数失败" : "");
-  const dryRun = isDryRunTask(task);
+  const dryRun = isDryRunTask(model);
   const sql = pickFirstText(payload.sql);
   const columns = deriveColumns(payload);
   const dataList = deriveRows(payload);
@@ -288,7 +267,7 @@ export function resolveDataQueryViewModel(
   const axes = inferAxes(columns);
 
   return {
-    phases: buildPhases({ task, peers, status, failed, settled }),
+    phases: buildPhases({ model, peers, status, failed, settled }),
     sql,
     chartConfig: {
       columnList: columns as unknown as DataChatSourceConfig["columnList"],
@@ -305,7 +284,7 @@ export function resolveDataQueryViewModel(
     error,
     loading,
     hasResult,
-    attempt: resolveAttempt(task, peers),
+    attempt: resolveAttempt(model, peers),
     dryRun,
   };
 }

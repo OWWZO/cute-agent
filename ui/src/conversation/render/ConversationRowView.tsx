@@ -5,7 +5,21 @@ import { OpenUiMarkdown } from "@/components/openui/OpenUiMarkdown";
 import { ThinkingBlock } from "@/components/Dialogue/ThinkingBlock";
 import { DeepSearchPreviewItem, ToolItem } from "@/components/Dialogue/Timeline";
 import { PlanSection } from "@/components/Dialogue/PlanSection";
+import SessionTaskList from "@/components/Dialogue/SessionTaskList";
+import DesktopControlCard from "@/components/Dialogue/DesktopControlCard";
+import PlanApprovalCard from "@/components/Dialogue/PlanApprovalCard";
+import { AskUserToolCall } from "@/components/Dialogue/tools/AskUserToolCall";
 import { ToolCallView } from "@/components/Dialogue/tools/toolRegistry";
+import { toHitlCardModel } from "./hitlCardModel";
+import { toSessionTaskCardModel } from "./sessionTaskCardModel";
+import {
+  toToolCardModelFromTask,
+  type ToolCardModel,
+} from "./toolCardModel";
+import {
+  toolPreviewRefFromModel,
+  type ToolPreviewRef,
+} from "./toolPreviewRef";
 import type { OpenToolPreviewHandler } from "@/components/Dialogue/tools/toolPreviewSource";
 import { cn } from "@/lib/utils";
 
@@ -13,21 +27,22 @@ import type {
   ConversationRow,
   ConversationSessionState,
 } from "../protocol/rows";
-import {
-  toConversationHitlTask,
-  toConversationToolTask,
-} from "./conversationToolTask";
+import { toConversationToolTask } from "./conversationToolTask";
 
 type ConversationRowViewProps = {
   row: ConversationRow;
-  chat: CHAT.ChatItem;
+  chat: CHAT.SessionTurnSummary;
   sessionId: string;
   sessionArtifactFiles?: CHAT.TFile[];
   streaming?: boolean;
   stackPosition?: "single" | "first" | "middle" | "last";
   onChangeFile?: CHAT.OpenFileHandler;
-  onOpenTask?: (task: CHAT.Task, chat: CHAT.ChatItem) => void;
-  onOpenAgent?: (task: CHAT.Task, chat: CHAT.ChatItem) => void;
+  onOpenTask?: (task: CHAT.Task, chat: CHAT.SessionTurnSummary) => void;
+  onOpenAgent?: (
+    ref: ToolPreviewRef,
+    chat: CHAT.SessionTurnSummary,
+    model: ToolCardModel
+  ) => void;
   onOpenToolDiff?: OpenToolPreviewHandler;
   onChangePlan?: () => void;
 };
@@ -45,11 +60,11 @@ function ArtifactCard({
   chat,
   onChangeFile,
 }: {
-  row: ConversationRow;
-  chat: CHAT.ChatItem;
+  row: Extract<ConversationRow, { kind: "artifact" }>;
+  chat: CHAT.SessionTurnSummary;
   onChangeFile?: CHAT.OpenFileHandler;
 }) {
-  const payload = row.payload ?? {};
+  const payload = row.payload;
   const path = text(payload.path);
   const title = text(payload.title) || path.split("/").pop() || "产物";
   const size = typeof payload.size === "number" ? payload.size : 0;
@@ -92,8 +107,10 @@ function planStepText(step: unknown): string {
   return typeof step === "string" ? step : String(step ?? "");
 }
 
-export function conversationPlanFromRow(row: ConversationRow): CHAT.Plan {
-  const payload = row.payload ?? {};
+export function conversationPlanFromRow(
+  row: Extract<ConversationRow, { kind: "plan" }>
+): CHAT.Plan {
+  const payload = row.payload;
   const steps = Array.isArray(payload.steps)
     ? payload.steps.map(planStepText).filter(Boolean)
     : [];
@@ -142,13 +159,30 @@ export const ConversationRowView = memo(function ConversationRowView({
   onChangePlan,
 }: ConversationRowViewProps) {
   const tool = useMemo(
-    () =>
-      row.kind === "toolCall" ||
-      row.kind === "subagent" ||
-      (row.kind === "systemNotice" && row.payload?.messageType === "session_tasks")
-        ? toConversationToolTask(row)
-        : null,
+    () => {
+      if (row.kind === "toolCall" || row.kind === "subagent") {
+        return toConversationToolTask(row);
+      }
+      if (
+        row.kind === "systemNotice" &&
+        row.payload.messageType === "session_tasks"
+      ) {
+        return toConversationToolTask(row);
+      }
+      return null;
+    },
     [row]
+  );
+  const toolCardModel = useMemo(
+    () =>
+      tool && (row.kind === "toolCall" || row.kind === "subagent")
+        ? toToolCardModelFromTask(tool)
+        : null,
+    [row, tool]
+  );
+  const previewRef = useMemo(
+    () => (toolCardModel ? toolPreviewRefFromModel(toolCardModel) : null),
+    [toolCardModel]
   );
 
   if (row.kind === "assistantText") {
@@ -217,43 +251,37 @@ export const ConversationRowView = memo(function ConversationRowView({
     return null;
   }
 
-  if ((row.kind === "toolCall" || row.kind === "subagent") && tool) {
-    if (row.payload?.messageType === "deep_search") {
+  if (
+    (row.kind === "toolCall" || row.kind === "subagent") &&
+    tool &&
+    toolCardModel &&
+    previewRef
+  ) {
+    if (toolCardModel.presentation.kind === "deep_search") {
       return (
         <div className="py-0.5" data-conversation-row={row.rowId}>
           <DeepSearchPreviewItem
-            tool={tool}
+            view={toolCardModel.presentation.view}
+            previewTask={tool}
+            rowId={toolCardModel.rowId}
             chat={chat}
             changeActiveChat={(task, targetChat) =>
-              (onOpenTask ?? onOpenAgent)?.(task, targetChat)
+              onOpenTask?.(task, targetChat)
             }
             animateEntrance={false}
           />
         </div>
       );
     }
-    if (row.payload?.messageType === "browser") {
-      return (
-        <div className="py-0.5" data-conversation-row={row.rowId}>
-          <ToolItem
-            tool={tool}
-            chat={chat}
-            changeActiveChat={(task, targetChat) =>
-              (onOpenTask ?? onOpenAgent)?.(task, targetChat)
-            }
-            changeFile={onChangeFile}
-            changePlan={onChangePlan}
-          />
-        </div>
-      );
-    }
     return (
       <ToolCallView
-        tool={tool}
+        model={toolCardModel}
+        previewRef={previewRef}
+        legacyTask={tool}
         chat={chat}
         stackPosition={stackPosition}
         streaming={streaming && row.status === "RUNNING"}
-        changeActiveChat={(task) => onOpenAgent?.(task, chat)}
+        changeActiveChat={(task) => onOpenTask?.(task, chat)}
         changeFile={onChangeFile}
         changePlan={onChangePlan}
         onOpenToolDiff={onOpenToolDiff}
@@ -263,13 +291,24 @@ export const ConversationRowView = memo(function ConversationRowView({
   }
 
   if (row.kind === "systemNotice" && tool) {
+    if (row.payload.messageType === "session_tasks") {
+      const model = toSessionTaskCardModel(row, chat);
+      if (!model) {
+        return null;
+      }
+      return (
+        <div className="py-0.5" data-conversation-row={row.rowId}>
+          <SessionTaskList model={model} />
+        </div>
+      );
+    }
     return (
       <div className="py-0.5" data-conversation-row={row.rowId}>
         <ToolItem
           tool={tool}
           chat={chat}
           changeActiveChat={(task, targetChat) =>
-            onOpenAgent?.(task, targetChat)
+            onOpenTask?.(task, targetChat)
           }
           changeFile={onChangeFile}
           changePlan={onChangePlan}
@@ -297,19 +336,16 @@ export const ConversationRowView = memo(function ConversationRowView({
   }
 
   if (row.kind === "hitl") {
+    const hitl = toHitlCardModel(row);
     return (
       <div className="py-0.5" data-conversation-row={row.rowId}>
-        <ToolItem
-          tool={toConversationHitlTask(row)}
-          chat={chat}
-          changeActiveChat={(task, targetChat) =>
-            onOpenAgent?.(task, targetChat)
-          }
-          changePlan={onChangePlan}
-          changeFile={onChangeFile}
-          onOpenToolDiff={onOpenToolDiff}
-          onOpenAgent={onOpenAgent}
-        />
+        {hitl.kind === "plan_approval" ? (
+          <PlanApprovalCard model={hitl} />
+        ) : hitl.kind === "desktop_control" ? (
+          <DesktopControlCard model={hitl} />
+        ) : (
+          <AskUserToolCall model={hitl} />
+        )}
       </div>
     );
   }

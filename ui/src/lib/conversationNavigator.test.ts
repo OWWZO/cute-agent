@@ -12,7 +12,6 @@ import {
   buildPreviewText,
   resolveActiveItemIndex,
   resolveCurrentTurnIndex,
-  resolveMarkWindow,
   resolvePointerRow,
   resolveTickCenter,
   resolveTickScale,
@@ -114,18 +113,6 @@ describe("buildNavigatorItems", () => {
     );
     expect(items[0].assistantPreview.endsWith("...")).toBe(true);
     expect(items[0].assistantPreview.startsWith("很长的正文")).toBe(true);
-  });
-});
-
-describe("resolveMarkWindow", () => {
-  it("短会话全部渲染", () => {
-    expect(resolveMarkWindow(10, 3)).toEqual({ start: 0, end: 10 });
-  });
-
-  it("长会话围绕焦点开窗且不越界", () => {
-    expect(resolveMarkWindow(500, 250)).toEqual({ start: 190, end: 310 });
-    expect(resolveMarkWindow(500, 0)).toEqual({ start: 0, end: 120 });
-    expect(resolveMarkWindow(500, 499)).toEqual({ start: 380, end: 500 });
   });
 });
 

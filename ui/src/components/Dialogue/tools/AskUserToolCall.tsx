@@ -1,86 +1,46 @@
 import { memo, useEffect, useMemo } from "react";
 import { HelpCircleIcon } from "lucide-react";
+import type { AskUserHitlCardModel } from "@/conversation/render/hitlCardModel";
+import {
+  askUserCardModelFromTask,
+  askUserRowStatus,
+  EMPTY_ASK_USER_VIEW,
+} from "@/conversation/render/askUserCardModel";
 import { ToolRow, type ToolRowStackPosition } from "./ToolRow";
 import {
   answerFor,
   askAnswerText,
-  normalizeAskQuestions,
-  parseAskAnswersRecord,
-  parseAskInput,
-  parseAskOutput,
 } from "./askUserToolParse";
-import {
-  resolveTaskToolArg,
-  resolveTaskToolOutput,
-  resolveTaskToolStatus,
-  resolveToolKey,
-} from "./toolTaskAdapter";
 import { useToolCardOpen } from "./useToolCardOpen";
 
 type AskUserToolCallProps = {
-  tool: CHAT.Task;
+  tool?: CHAT.Task;
+  model?: AskUserHitlCardModel;
   stackPosition?: ToolRowStackPosition;
   defaultExpanded?: boolean;
 };
 
-/** ask-user 载荷查找顺序：resultMap → task 顶层。 */
-function readToolPayload(tool: CHAT.Task) {
-  const resultMap = (tool.resultMap || {}) as Record<string, unknown>;
-  const toolAny = tool as unknown as Record<string, unknown>;
-  return {
-    resultMap,
-    toolAny,
-  };
-}
-
-function resolveQuestions(tool: CHAT.Task) {
-  const { resultMap, toolAny } = readToolPayload(tool);
-  const fromMap =
-    resultMap.questions || toolAny.questions || undefined;
-  const fromMapParsed = normalizeAskQuestions(fromMap);
-  if (fromMapParsed.length) return fromMapParsed;
-  return parseAskInput(resolveTaskToolArg(tool));
-}
-
-function resolveAnswers(tool: CHAT.Task) {
-  const { resultMap, toolAny } = readToolPayload(tool);
-  const fromMap = parseAskAnswersRecord({
-    answers: resultMap.answers || toolAny.answers,
-    note: resultMap.note || toolAny.note,
-  });
-  if (fromMap.recognized) return fromMap;
-  return parseAskOutput(resolveTaskToolOutput(tool));
-}
-
 export const AskUserToolCall = memo(function AskUserToolCall({
   tool,
+  model,
   stackPosition = "single",
   defaultExpanded,
 }: AskUserToolCallProps) {
-  // 解析本身很便宜；用 memo 只按 `tool` 引用做 key 反而会在原地更新时留下旧值。
-  const questions = resolveQuestions(tool);
-  const output = resolveAnswers(tool);
-  const status = resolveTaskToolStatus(tool);
-  const rawLines = resolveTaskToolOutput(tool);
-
-  // ZCode `wasAutomaticallyContinued`：已跑完、非失败、answers 已识别但一条都没有。
-  const hasNoAnswer =
-    output.recognized && Object.keys(output.answers).length === 0;
-  const noAnswerText = hasNoAnswer
-    ? output.note || "未回答，已自动继续"
-    : "未提供回答";
+  const view =
+    model ?? (tool ? askUserCardModelFromTask(tool) : EMPTY_ASK_USER_VIEW);
+  const { questions, output, status, rawLines, hasNoAnswer, noAnswerText } = view;
 
   const summary = useMemo(() => {
     // 对齐 ZCode `renderers/ask-question.tsx`：摘要行不放问句 ——
     // 自动继续 → 提示文案；否则 → 「N 个问题」（原版 secondaryText）。
-    if (status === "running") return "";
+    if (askUserRowStatus(status) === "running") return "";
     if (hasNoAnswer) return noAnswerText;
     return `${questions.length} 个问题`;
   }, [status, hasNoAnswer, noAnswerText, questions.length]);
 
   const canExpand = output.recognized || rawLines.length > 0;
   const [open, setOpen] = useToolCardOpen(
-    resolveToolKey(tool),
+    view.rowId,
     Boolean(defaultExpanded && canExpand)
   );
 
@@ -90,12 +50,12 @@ export const AskUserToolCall = memo(function AskUserToolCall({
 
   return (
     <ToolRow
-      status={status}
+      status={askUserRowStatus(status)}
       icon={<HelpCircleIcon className="size-4" />}
       // ZCode 的 kindLabel 随运行态切换：正在询问 / 已询问
-      name={status === "running" ? "正在询问" : "已询问"}
+      name={askUserRowStatus(status) === "running" ? "正在询问" : "已询问"}
       arg={!open ? summary : ""}
-      animateSummary={status === "running"}
+      animateSummary={askUserRowStatus(status) === "running"}
       open={open}
       expandable={canExpand}
       stacked={stackPosition !== "single"}

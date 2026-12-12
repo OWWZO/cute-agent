@@ -51,11 +51,9 @@ describe("subagent display", () => {
   it("only reads structured childSessionId and ignores observation text", () => {
     const task = {
       messageType: "tool_result",
-      resultMap: {
-        toolName: "Agent",
+      toolName: "Agent",
         toolCallId: "parent-agent-call",
         childSessionId: "sub_agent-fixed",
-      },
       toolResult: {
         toolName: "Agent",
         toolParam: { description: "搜索 API", prompt: "find endpoints" },
@@ -70,10 +68,8 @@ describe("subagent display", () => {
   it("does not infer childSessionId from observation text", () => {
     const task = {
       messageType: "tool_result",
-      resultMap: {
-        toolName: "Agent",
+      toolName: "Agent",
         toolCallId: "parent-agent-call",
-      },
       toolResult: {
         toolName: "Agent",
         toolParam: { description: "搜索 API", prompt: "find endpoints" },
@@ -88,11 +84,9 @@ describe("subagent display", () => {
   it("reads childSessionId from projected resultMap", () => {
     const task = {
       messageType: "tool_result",
-      resultMap: {
-        toolName: "Agent",
+      toolName: "Agent",
         childSessionId: "sub_parent_session",
         childRequestId: "child-req-parent",
-      },
     } as unknown as CHAT.Task;
 
     const display = resolveSubAgentDisplay(task);
@@ -124,33 +118,28 @@ describe("subagent display", () => {
   it("does not treat a progress-only Agent-like payload as a dispatch", () => {
     const task = {
       messageType: "tool_call",
-      resultMap: {
-        toolName: "Agent",
+      toolName: "Agent",
         subAgentType: "Explore",
         subAgentDescription: "正在扫描项目",
         subAgentPhase: "working",
         status: "running",
-      },
     } as unknown as CHAT.Task;
 
     expect(isAgentDispatchTask(task)).toBe(false);
   });
 
-  it("reads toolName and prompt from live resultMap", () => {
+  it("reads toolName and prompt from flat fields", () => {
     const task = {
       messageType: "tool_call",
-      resultMap: {
-        agentType: 5,
-        messageType: "tool_call",
-        status: "running",
-        toolName: "Agent",
-        toolCallId: "parent-agent-call",
-        input: {
+      agentType: 5,
+      status: "running",
+      toolName: "Agent",
+      toolCallId: "parent-agent-call",
+      input: {
           description: "调研主流媒体评论抓取",
           prompt: "抓取主流媒体评论并总结",
           subagent_type: "Explore",
         },
-      },
     } as unknown as CHAT.Task;
 
     expect(isAgentDispatchTask(task)).toBe(true);
@@ -163,12 +152,10 @@ describe("subagent display", () => {
   it("treats tool_result status=running as running", () => {
     const task = {
       messageType: "tool_result",
-      resultMap: {
-        toolName: "Agent",
+      toolName: "Agent",
         status: "running",
         toolCallId: "call-b",
         subAgentPhase: "working",
-      },
     } as unknown as CHAT.Task;
 
     expect(resolveSubAgentDisplay(task).status).toBe("running");
@@ -178,11 +165,9 @@ describe("subagent display", () => {
     for (const status of ["stopped", "cancelled", "canceled", "suspended"]) {
       const task = {
         messageType: "tool_result",
-        resultMap: {
-          toolName: "Agent",
+        toolName: "Agent",
           status,
           toolCallId: `call-${status}`,
-        },
       } as unknown as CHAT.Task;
 
       expect(resolveSubAgentDisplay(task).status).toBe("cancelled");
@@ -192,11 +177,9 @@ describe("subagent display", () => {
   it("keeps explicit failed as failed", () => {
     const task = {
       messageType: "tool_result",
-      resultMap: {
-        toolName: "Agent",
+      toolName: "Agent",
         status: "failed",
         toolCallId: "call-failed",
-      },
     } as unknown as CHAT.Task;
 
     expect(resolveSubAgentDisplay(task).status).toBe("failed");
@@ -206,12 +189,8 @@ describe("subagent display", () => {
     const task = {
       messageType: "tool_result",
       status: "cancelled",
-      resultMap: {
-        toolName: "Agent",
-        status: "success",
-        isFinal: true,
-        toolCallId: "call-parent-stopped",
-      },
+      toolName: "Agent",
+      toolCallId: "call-parent-stopped",
     } as unknown as CHAT.Task;
 
     expect(resolveSubAgentDisplay(task).status).toBe("cancelled");
@@ -223,12 +202,8 @@ describe("subagent display", () => {
     const task = {
       messageType: "tool_result",
       status: "failed",
-      resultMap: {
-        toolName: "Agent",
-        status: "success",
-        isFinal: true,
-        toolCallId: "call-parent-failed",
-      },
+      toolName: "Agent",
+      toolCallId: "call-parent-failed",
     } as unknown as CHAT.Task;
 
     expect(resolveSubAgentDisplay(task).status).toBe("failed");
@@ -237,23 +212,19 @@ describe("subagent display", () => {
   it("treats resumed SendMessage as a subagent parent, not inject-only", () => {
     const resumed = {
       messageType: "tool_result",
-      resultMap: {
-        toolName: "SendMessage",
+      toolName: "SendMessage",
         toolCallId: "sm-1",
         resumed: true,
         run_in_background: true,
         agentId: "agent-1",
-      },
     } as unknown as CHAT.Task;
     const injected = {
       messageType: "tool_result",
-      resultMap: {
-        toolName: "SendMessage",
+      toolName: "SendMessage",
         toolCallId: "sm-inject",
         ok: true,
         queued: 1,
         agentId: "agent-1",
-      },
     } as unknown as CHAT.Task;
 
     expect(isSendMessageResumeTask(resumed)).toBe(true);
@@ -266,8 +237,7 @@ describe("subagent display", () => {
   it("buildAction text for running and completed", () => {
     const running = {
       messageType: "tool_call",
-      resultMap: {
-        toolName: "Agent",
+      toolName: "Agent",
         status: "running",
         isFinal: false,
         input: {
@@ -275,7 +245,6 @@ describe("subagent display", () => {
           subagent_type: "Explore",
           prompt: "scan ui/",
         },
-      },
     } as unknown as CHAT.Task;
 
     expect(buildSubAgentAction(running)).toMatchObject({
@@ -296,10 +265,8 @@ describe("subagent display", () => {
         toolResult:
           "status=completed\nagentType=Explore\ntotalToolUseCount=3\ntotalDurationMs=2500\n\ndone",
       },
-      resultMap: {
-        status: "success",
-        isFinal: true
-      },
+      status: "success",
+        isFinal: true,
     } as unknown as CHAT.Task;
 
     expect(buildSubAgentAction(completed).action).toBe("子智能体完成");
@@ -330,8 +297,7 @@ describe("subagent display", () => {
         toolName: "Agent",
         toolResult: receipt,
       },
-      resultMap: {
-        toolName: "Agent",
+      toolName: "Agent",
         status: "success",
         isFinal: true,
         input: {
@@ -340,7 +306,6 @@ describe("subagent display", () => {
           subagent_type: "general-purpose",
           run_in_background: true,
         },
-      },
     } as unknown as CHAT.Task);
     expect(display.status).toBe("running");
     expect(display.content).toBe("");
@@ -349,13 +314,11 @@ describe("subagent display", () => {
   it("subagent_end 的终态相位锁住迟到的 running observation", () => {
     const task = {
       messageType: "tool_result",
-      resultMap: {
-        toolName: "Agent",
+      toolName: "Agent",
         toolCallId: "agent-completed",
         status: "success",
         isFinal: true,
         subAgentPhase: "completed",
-      },
       toolResult: {
         toolName: "Agent",
         toolResult: "status=running\nagentType=Explore\n",
@@ -369,12 +332,8 @@ describe("subagent display", () => {
     const task = {
       messageType: "tool_result",
       status: "cancelled",
-      resultMap: {
-        toolName: "Agent",
-        toolCallId: "agent-cancelled",
-        status: "success",
-        isFinal: true,
-      },
+      toolName: "Agent",
+      toolCallId: "agent-cancelled",
       toolResult: {
         toolName: "Agent",
         toolResult: "status=running\nagentType=Explore\n",
@@ -389,10 +348,8 @@ describe("subagent display", () => {
       messageType: "tool_result",
       childSessionId: "sub_top-level",
       childRequestId: "req-top-level",
-      resultMap: {
-        toolName: "Agent",
+      toolName: "Agent",
         toolCallId: "agent-top-level",
-      },
     } as unknown as CHAT.Task;
 
     const display = resolveSubAgentDisplay(task);
@@ -405,10 +362,8 @@ describe("subagent display", () => {
     expect(
       resolveParentToolUseId({
         messageType: "tool_call",
-        resultMap: {
-          parentToolUseId: "parent-1",
+        parentToolUseId: "parent-1",
           toolName: "workspace_grep",
-        },
       } as unknown as CHAT.Task)
     ).toBe("parent-1");
   });
@@ -417,12 +372,10 @@ describe("subagent display", () => {
     expect(
       isRejectedDispatch({
         messageType: "tool_call",
-        resultMap: {
-          toolName: "Agent",
+        toolName: "Agent",
           status: "failed",
           isFinal: true,
           errorMsg: "同时运行的子 Agent 已超过 8 个",
-        },
       } as unknown as CHAT.Task)
     ).toBe(true);
   });
@@ -431,12 +384,10 @@ describe("subagent display", () => {
     expect(
       isRejectedDispatch({
         messageType: "tool_call",
-        resultMap: {
-          toolName: "Agent",
+        toolName: "Agent",
           status: "failed",
           isFinal: true,
           errorMsg: "Agent 执行失败：单个 Agent 的直接子节点已达上限 5",
-        },
       } as unknown as CHAT.Task)
     ).toBe(true);
   });
@@ -445,13 +396,11 @@ describe("subagent display", () => {
     expect(
       isRejectedDispatch({
         messageType: "tool_call",
-        resultMap: {
-          toolName: "Agent",
+        toolName: "Agent",
           status: "failed",
           isFinal: true,
           childSessionId: "sub_1",
           errorMsg: "子 Agent 执行失败",
-        },
       } as unknown as CHAT.Task)
     ).toBe(false);
   });

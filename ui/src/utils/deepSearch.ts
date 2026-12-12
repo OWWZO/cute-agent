@@ -189,6 +189,9 @@ export function buildDeepSearchResultItems(value: unknown): DeepSearchCardItem[]
 
 type DeepSearchResultMapLike = {
   messageType?: string;
+  /** 服务端摊平的阶段载荷；`stage.messageType` 才是 extend/search/report。 */
+  stage?: unknown;
+  deepSearchStage?: string;
   chapterSummary?: string;
   chapterTitle?: string;
   chapterContent?: string;
@@ -204,13 +207,40 @@ type DeepSearchResultMapLike = {
   chapters?: Record<string, MESSAGE.DeepSearchChapterState>;
 };
 
+/** 任务行的 `messageType` 是行类型（deep_search），阶段类型在 `stage` 载荷里。 */
+function resolveStageType(task: DeepSearchResultMapLike): string {
+  const stage = task.stage;
+  if (stage && typeof stage === "object") {
+    const messageType = (stage as Record<string, unknown>).messageType;
+    if (isDeepSearchStage(messageType)) {
+      return messageType;
+    }
+  }
+  // 旧卡片把阶段直接写在任务 messageType 上。
+  if (isDeepSearchStage(task.messageType)) {
+    return task.messageType;
+  }
+  return task.deepSearchStage || "";
+}
+
+/** 任务 → deep_search 阶段；行类型 `deep_search` 与阶段类型分开判断。 */
+export function resolveTaskDeepSearchStage(
+  task?: {
+    messageType?: string;
+    stage?: unknown;
+    deepSearchStage?: string;
+  } | null
+): DeepSearchStage {
+  return resolveDeepSearchStage(resolveStageType((task ?? {}) as DeepSearchResultMapLike));
+}
+
 export function resolveChapterSummary(resultMap?: DeepSearchResultMapLike | null): string {
   if (!resultMap) {
     return "";
   }
   return String(
     resultMap.chapterSummary ||
-      (resolveDeepSearchStage(resultMap.messageType) === "chapter_summary"
+      (resolveDeepSearchStage(resolveStageType(resultMap)) === "chapter_summary"
         ? resultMap.answer
         : "") ||
       ""
@@ -234,34 +264,43 @@ function resolveChapterPreviewDescription(
 }
 
 export function buildDeepSearchPreviewModel(
-  task: { messageType?: string; resultMap?: DeepSearchResultMapLike | null }
+  task: DeepSearchResultMapLike & {
+    messageType?: string;
+    isFinal?: boolean;
+    status?: string;
+  }
 ): DeepSearchPreviewModel | undefined {
   if (task.messageType !== "deep_search") {
     return undefined;
   }
 
   // extend/search/chapter_summary 生成左侧预览；report 交给右侧工作区渲染。
-  const stage = resolveDeepSearchStage(task.resultMap?.messageType);
+  const stage = resolveDeepSearchStage(resolveStageType(task));
   if (stage === "report") {
     return undefined;
   }
 
   const query =
-    String(task.resultMap?.chapterTitle || "").trim() ||
-    formatDeepSearchQueryText(task.resultMap?.searchResult?.query) ||
+    String(task.chapterTitle || "").trim() ||
+    formatDeepSearchQueryText(task.searchResult?.query) ||
+    String(task.query || "").trim() ||
     "未命名搜索方向";
-  const chapterSummary = resolveChapterSummary(task.resultMap);
-  const resultItems = buildDeepSearchResultItems(task.resultMap?.searchResult?.docs);
+  const chapterSummary = resolveChapterSummary(task);
+  const resultItems = buildDeepSearchResultItems(task.searchResult?.docs);
   const resultCount = resultItems.length;
-  const summaryStreaming = Boolean(task.resultMap?.chapterStreaming);
+  const summaryStreaming = Boolean(task.chapterStreaming);
 
   if (stage === "extend" && !chapterSummary && resultCount === 0) {
+    const status = String(task.status || "").toLowerCase();
+    const stopped = ["cancelled", "canceled", "stopped", "failed", "error", "timeout"].includes(status);
     return {
       stage,
       query,
-      statusLabel: "正在搜索",
-      description: "已完成查询分解，正在检索这个搜索方向。",
-      loading: true,
+      statusLabel: stopped ? "已停止" : "正在搜索",
+      description: stopped
+        ? "本轮搜索已停止。"
+        : "已完成查询分解，正在检索这个搜索方向。",
+      loading: !stopped,
       interactive: false,
       resultCount: 0,
       hasSummary: false,
@@ -306,11 +345,7 @@ export function buildDeepSearchPreviewModel(
 }
 
 export function buildDeepSearchTimelineCardModel(
-  task: {
-    messageType?: string;
-    isFinal?: boolean;
-    resultMap?: DeepSearchResultMapLike | null;
-  }
+  task: DeepSearchResultMapLike & { messageType?: string; isFinal?: boolean }
 ): DeepSearchTimelineCardModel | undefined {
   const preview = buildDeepSearchPreviewModel(task);
   if (preview) {
@@ -319,16 +354,17 @@ export function buildDeepSearchTimelineCardModel(
   if (task.messageType !== "deep_search") {
     return undefined;
   }
-  const stage = resolveDeepSearchStage(task.resultMap?.messageType);
+  const stage = resolveDeepSearchStage(resolveStageType(task));
   if (stage !== "report") {
     return undefined;
   }
-  const answer = String(task.resultMap?.answer || "").trim();
+  const answer = String(task.answer || "").trim();
   return {
     stage,
     query:
-      String(task.resultMap?.chapterTitle || "").trim() ||
-      formatDeepSearchQueryText(task.resultMap?.searchResult?.query) ||
+      String(task.chapterTitle || "").trim() ||
+      formatDeepSearchQueryText(task.searchResult?.query) ||
+      String(task.query || "").trim() ||
       "研究报告",
     statusLabel: task.isFinal ? "报告完成" : "正在生成报告",
     description: task.isFinal
@@ -345,30 +381,30 @@ export function buildDeepSearchTimelineCardModel(
 }
 
 export function buildDeepSearchChapterWorkspaceModel(
-  task: { messageType?: string; resultMap?: DeepSearchResultMapLike | null }
+  task: DeepSearchResultMapLike & { messageType?: string }
 ): DeepSearchChapterWorkspaceModel | undefined {
   if (task.messageType !== "deep_search") {
     return undefined;
   }
-  const stage = resolveDeepSearchStage(task.resultMap?.messageType);
+  const stage = resolveDeepSearchStage(resolveStageType(task));
   if (stage === "report" || stage === "extend") {
     return undefined;
   }
 
-  const summary = resolveChapterSummary(task.resultMap);
-  const sources = buildDeepSearchResultItems(task.resultMap?.searchResult?.docs);
+  const summary = resolveChapterSummary(task);
+  const sources = buildDeepSearchResultItems(task.searchResult?.docs);
   if (!summary && sources.length === 0) {
     return undefined;
   }
 
   return {
     title:
-      String(task.resultMap?.chapterTitle || "").trim() ||
-      formatDeepSearchQueryText(task.resultMap?.searchResult?.query) ||
+      String(task.chapterTitle || "").trim() ||
+      formatDeepSearchQueryText(task.searchResult?.query) ||
       "章节研究",
     summary,
     sources,
-    order: task.resultMap?.chapterOrder,
-    isStreaming: Boolean(task.resultMap?.chapterStreaming),
+    order: task.chapterOrder,
+    isStreaming: Boolean(task.chapterStreaming),
   };
 }

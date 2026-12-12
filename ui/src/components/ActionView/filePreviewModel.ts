@@ -1,13 +1,13 @@
 import type { PanelItemType } from "../ActionPanel";
 import {
-  resolveDeepSearchStage,
   resolveDeepSearchTitle,
+  resolveTaskDeepSearchStage,
   shouldRenderDeepSearchPreview,
   shouldRenderDeepSearchWorkspace,
 } from "@/utils/deepSearch";
 import { getStableTaskIdentity } from "@/utils/chat";
 import {
-  resolveTaskResultMap,
+  resolveTaskFields,
   resolveTaskToolResult,
 } from "@/utils/chat/toolCalls";
 import { isFileListOnlyTask } from "@/utils/taskArtifacts";
@@ -33,7 +33,7 @@ export function filterPreviewTaskList(taskList?: PanelItemType[]) {
       !NON_ARTIFACT_MESSAGE_TYPES.includes(item.messageType) &&
       (
         item.messageType !== "deep_search" ||
-        shouldRenderDeepSearchWorkspace(resolveTaskResultMap(item).messageType)
+        shouldRenderDeepSearchWorkspace(resolveTaskDeepSearchStage(item))
       )
   );
 }
@@ -88,7 +88,7 @@ export function resolvePreviewTitle(
 
   if (
     messageType === "tool_call" &&
-    resolveTaskResultMap(taskItem).toolName === "run_sql"
+    resolveTaskFields(taskItem).toolName === "run_sql"
   ) {
     return "问数";
   }
@@ -100,8 +100,8 @@ export function resolvePreviewTitle(
   }
 
   if (messageType === "deep_search") {
-    const resolvedResultMap = resolveTaskResultMap(taskItem);
-    const stage = resolveDeepSearchStage(resolvedResultMap.messageType);
+    const resolvedResultMap = resolveTaskFields(taskItem);
+    const stage = resolveTaskDeepSearchStage(taskItem);
     const titleQueries =
       stage === "report"
         ? resolvedResultMap.query
@@ -119,7 +119,7 @@ export function resolvePreviewLeadingIcon(
     return undefined;
   }
 
-  const stage = resolveDeepSearchStage(resolveTaskResultMap(taskItem).messageType);
+  const stage = resolveTaskDeepSearchStage(taskItem);
   // 与左侧预览同一份阶段判定，避免深搜加阶段时前导图标漂移。
   return shouldRenderDeepSearchPreview(stage) ? "search" : undefined;
 }

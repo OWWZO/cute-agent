@@ -99,7 +99,7 @@ export function planFollowIdleReplay(status?: string): FollowIdleReplayPlan {
 
 /** follow 流收口时的终态：显式状态优先，其次沿用已有结论 / STOPPED，否则判失败。 */
 export function resolveFollowEndedStatus(
-  chat: CHAT.ChatItem,
+  chat: CHAT.SessionTurnSummary,
   nextStatus?: string
 ): CHAT.RunStatus {
   if (nextStatus) {
@@ -123,7 +123,7 @@ export function planRootResultLoading(input: {
 
 export type RunReplayState = {
   history: CHAT.ConversationHistory;
-  chat?: CHAT.ChatItem;
+  chat?: CHAT.SessionTurnSummary;
   status: CHAT.RunStatus;
 };
 

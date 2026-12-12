@@ -98,14 +98,10 @@ describe("resolveSessionTaskSnapshot", () => {
   it("实时空列表会覆盖刷新时恢复的旧快照", () => {
     const live = {
       messageType: "session_tasks",
-      resultMap: {
-        resultMap: {
-          tasks: [],
-          total: 0,
-          completed: 0,
-          inProgress: 0,
-        },
-      },
+      tasks: [],
+      total: 0,
+      completed: 0,
+      inProgress: 0,
     } as unknown as CHAT.Task;
 
     expect(

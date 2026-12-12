@@ -29,8 +29,10 @@ function runStatus(status: ConversationRowStatus): CHAT.RunStatus {
   }
 }
 
-function artifactRowToTask(row: ConversationRow): CHAT.Task | null {
-  const payload = row.payload ?? {};
+function artifactRowToTask(
+  row: Extract<ConversationRow, { kind: "artifact" }>
+): CHAT.Task | null {
+  const payload = row.payload;
   if (payload.fileListOnly === true) {
     return null;
   }
@@ -59,7 +61,7 @@ function rowToTask(row: ConversationRow): CHAT.Task | null {
   }
   if (
     row.kind === "systemNotice" &&
-    row.payload?.messageType === "session_tasks"
+    row.payload.messageType === "session_tasks"
   ) {
     return toConversationToolTask(row);
   }
@@ -73,16 +75,16 @@ function rowToTask(row: ConversationRow): CHAT.Task | null {
 }
 
 /**
- * canonical 行 → 非展示消费者使用的 ChatItem。
+ * canonical 行 → 非展示消费者使用的轮次摘要。
  *
  * <p>名册、Agent tab、工作区文件、任务预览只需要“这一轮有哪些任务”，不负责
- * 画时间线。这里直接由 canonical 行生成 `chat.tasks`，不再有任何派生层
- * 事件事实层重建。</p>
+ * 画时间线。这里直接由 canonical 行生成 `tasks`，不再有任何派生层
+ * 事件事实层重建，也不再伪造一个完整的 `CHAT.ChatItem`。</p>
  */
-export function conversationUnitsToChatList(
+export function conversationUnitsToTurnSummaries(
   units: TurnRenderUnit[],
   sessionId: string
-): CHAT.ChatItem[] {
+): CHAT.SessionTurnSummary[] {
   return units.map((unit) => {
     const tasks: CHAT.Task[] = [];
     const byToolCallId = new Map<string, CHAT.Task>();
@@ -115,15 +117,21 @@ export function conversationUnitsToChatList(
     const hideOutcomeText =
       Boolean(finalRow) &&
       (unit.outcome === "stopped" || unit.outcome === "incomplete") &&
-      isMissingAnswerText(finalRow?.payload?.text);
+      isMissingAnswerText(
+        finalRow?.kind === "assistantText" ? finalRow.payload.text : undefined
+      );
     return {
       sessionId,
       requestId: unit.runId,
-      query: text(unit.userInput?.payload?.text),
+      query: text(
+        unit.userInput?.kind === "userInput"
+          ? unit.userInput.payload.text
+          : undefined
+      ),
       files: [],
       forceStop: false,
       tasks: tasks.length ? [tasks] : [],
-      multiAgent: {},
+      multiAgent: { tasks: [] },
       loading: unit.status === "RUNNING",
       conclusion:
         finalRow && !hideOutcomeText ? conclusionTask(finalRow) : undefined,
@@ -132,7 +140,7 @@ export function conversationUnitsToChatList(
       replayAvailable: true,
       timelineProjected: true,
       metrics: { status: runStatus(unit.status) },
-    } as unknown as CHAT.ChatItem;
+    };
   });
 }
 

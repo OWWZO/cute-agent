@@ -1,6 +1,11 @@
 import type { ConversationRow } from "../protocol/rows";
 import type { TurnRenderUnit } from "./buildTurnRenderUnits";
 
+export type FinalAssistantRow = Extract<
+  ConversationRow,
+  { kind: "assistantText" }
+>;
+
 function text(value: unknown): string {
   return typeof value === "string" ? value : "";
 }
@@ -19,7 +24,7 @@ export function isMissingAnswerText(value: unknown): boolean {
  */
 export function finalAssistantRow(
   unit: TurnRenderUnit
-): ConversationRow | undefined {
+): FinalAssistantRow | undefined {
   if (unit.status === "RUNNING" || unit.status === "WAITING_INPUT") {
     return undefined;
   }
@@ -27,11 +32,11 @@ export function finalAssistantRow(
   if (!last || last.kind !== "assistantText") {
     return undefined;
   }
-  if (!text(last.payload?.text).trim()) {
+  if (!text(last.payload.text).trim()) {
     return undefined;
   }
   const explicitFinal =
-    last.payload?.phase === "final" ||
+    last.payload.phase === "final" ||
     (last.rowId.startsWith("run:") && last.rowId.endsWith(":final"));
   return explicitFinal ? last : undefined;
 }

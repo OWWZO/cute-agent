@@ -11,7 +11,7 @@ import {
   SquareTerminalIcon,
   WrenchIcon,
 } from "lucide-react";
-import { getTaskFiles } from "@/utils/taskArtifacts";
+import type { ToolCardModel } from "@/conversation/render/toolCardModel";
 import { ToolRow, type ToolRowStackPosition } from "./ToolRow";
 import { ToolOutputBlock } from "./ToolOutputBlock";
 import { ToolParametersBlock } from "./ToolParametersBlock";
@@ -22,21 +22,11 @@ import {
   toolLabel,
   toolSummary,
 } from "./toolMeta";
-import {
-  resolveTaskToolArg,
-  resolveTaskToolName,
-  resolveTaskToolOutput,
-  resolveTaskToolPatch,
-  resolveTaskToolStatus,
-  resolveToolKey,
-} from "./toolTaskAdapter";
 import { useToolCardOpen } from "./useToolCardOpen";
 import {
   formatToolStreamChip,
-  isToolArgStreaming,
   resolveToolStreamBody,
   resolveToolStreamPath,
-  shouldShowToolArgStream,
 } from "./toolStreamPreview";
 import { parseToolJson } from "./ToolJsonBlock";
 import { safeStringify } from "./safeStringify";
@@ -83,11 +73,13 @@ function toolGlyph(name: string): ReactNode {
 }
 
 type GenericToolCallProps = {
-  tool: CHAT.Task;
-  chat: CHAT.ChatItem;
+  model: ToolCardModel;
+  /** 仅用于尚未迁移的打开工作区回调；不得读取展示字段。Phase 4 删除。 */
+  previewTask: CHAT.Task;
+  chat: CHAT.SessionTurnSummary;
   stackPosition?: ToolRowStackPosition;
   defaultExpanded?: boolean;
-  changeActiveChat: (task: CHAT.Task, chat: CHAT.ChatItem) => void;
+  changeActiveChat: (task: CHAT.Task, chat: CHAT.SessionTurnSummary) => void;
   changeFile?: CHAT.OpenFileHandler;
 };
 
@@ -97,28 +89,21 @@ type GenericToolCallProps = {
  *
  * 展开体顺序对齐 ZCode `ToolCallBody.tsx`：Parameters → Result → 原始 JSON 兜底。
  */
-function shouldOpenCanvasPreview(tool: CHAT.Task): boolean {
-  const name = normalizeToolName(resolveTaskToolName(tool));
-  if (name !== "canvas_publish" && name !== "html" && tool.messageType !== "html") {
-    return false;
-  }
-  return getTaskFiles(tool).length > 0;
-}
-
 export const GenericToolCall = memo(function GenericToolCall({
-  tool,
+  model,
+  previewTask,
   chat,
   stackPosition = "single",
   defaultExpanded,
   changeActiveChat,
   changeFile,
 }: GenericToolCallProps) {
-  const name = resolveTaskToolName(tool);
-  const arg = resolveTaskToolArg(tool);
-  const status = resolveTaskToolStatus(tool);
-  const output = resolveTaskToolOutput(tool);
-  const argStreaming = isToolArgStreaming(tool);
-  const showArgStream = shouldShowToolArgStream(tool);
+  const name = model.toolName;
+  const arg = model.inputText;
+  const status = model.status;
+  const output = model.output;
+  const argStreaming = model.argsStreaming;
+  const showArgStream = model.showArgStream;
   const streamPath = showArgStream ? resolveToolStreamPath(arg) : "";
   const summary = showArgStream
     ? streamPath || (argStreaming ? "生成参数中…" : toolSummary(name, arg))
@@ -133,7 +118,7 @@ export const GenericToolCall = memo(function GenericToolCall({
   // 变更计数走翻页节点（对齐 ZCode）。Edit/Write 正常由 EditToolCall 接管，
   // 这里只是让 registry 分流变化时同一份 diff 语义不会退化成静态字符串。
   // 优先用后端 unified diff（带真实行号 + 上下文），缺失时 toolDiff 自己回退 LCS。
-  const backendPatch = useMemo(() => resolveTaskToolPatch(tool), [tool]);
+  const backendPatch = model.patch;
   const diffStats = showArgStream
     ? null
     : editDiffStats(name, arg, backendPatch);
@@ -148,7 +133,7 @@ export const GenericToolCall = memo(function GenericToolCall({
   const isExecute = normalizeToolName(name) === "bash";
   const executeCommand = isExecute ? extractExecuteCommand(arg) : "";
   const isError = status === "error";
-  const opensCanvas = shouldOpenCanvasPreview(tool);
+  const opensCanvas = model.files.length > 0;
 
   /**
    * 失败态只保留可读错误文本：ZCode `ToolOutput` 在 `errorText` 存在时**不渲染**结构化输出，
@@ -169,9 +154,9 @@ export const GenericToolCall = memo(function GenericToolCall({
   const rawFallbackPayload = useMemo(
     () => ({
       input: arg,
-      resultMap: tool.resultMap,
+      result: model.rawResult,
     }),
-    [arg, tool.resultMap]
+    [arg, model.rawResult]
   );
   // 循环引用 / BigInt 会让 JSON.stringify 抛异常；顺带按依赖缓存，避免每帧序列化整份结果。
   const rawFallbackJson = useMemo(
@@ -194,7 +179,7 @@ export const GenericToolCall = memo(function GenericToolCall({
    * 而且再也不会自己收起来（时间线此前还额外传了 `defaultExpanded={step.active}`）。
    */
   const [open, setOpen] = useToolCardOpen(
-    resolveToolKey(tool),
+    model.rowId,
     Boolean(defaultExpanded)
   );
   const [userToggled, setUserToggled] = useState(false);
@@ -237,7 +222,7 @@ export const GenericToolCall = memo(function GenericToolCall({
         chip={chip}
         text={arg}
         streaming={argStreaming}
-        truncated={tool.resultMap?.truncated === true}
+        truncated={model.truncated}
         testId="generic-tool-arg-stream"
       />
     );
@@ -265,12 +250,11 @@ export const GenericToolCall = memo(function GenericToolCall({
       onOpenWorkspace={
         opensCanvas
           ? () => {
-              const files = getTaskFiles(tool);
-              if (files.length && changeFile) {
-                changeFile(files[0], chat);
+              if (model.files.length && changeFile) {
+                changeFile(model.files[0], chat);
                 return;
               }
-              changeActiveChat(tool, chat);
+              changeActiveChat(previewTask, chat);
             }
           : undefined
       }

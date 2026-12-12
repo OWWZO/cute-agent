@@ -6,13 +6,16 @@
  */
 
 import {
+  CONVERSATION_PROTOCOL_VERSION,
   type ConversationRow,
   type ConversationRowStatus,
+  type ConversationSnapshot,
   type ConversationSessionState,
   isConversationRowStatus,
   normalizeConversationRow,
   normalizeConversationSessionState,
 } from "./rows";
+import { normalizeConversationSnapshot } from "./snapshot";
 
 export const CONVERSATION_DELTA_OPS = [
   "upsertRow",
@@ -45,16 +48,62 @@ export const CONVERSATION_FRAME_TYPES = [
 
 export type ConversationFrameType = (typeof CONVERSATION_FRAME_TYPES)[number];
 
-export type ConversationFrame = {
+export type ConversationHelloPayload = {
+  connectionId: string;
+  heartbeatMillis: number;
+};
+
+/**
+ * 通知载荷只要求 `kind` 存在；其余字段按 kind 由订阅方解释。
+ * 未知 kind 不在这里拒绝，避免服务端新增通知时旧客户端断流。
+ */
+export type ConversationNoticePayload = {
+  kind: string;
+} & Record<string, unknown>;
+
+export type ConversationErrorPayload = {
+  message?: string;
+  code?: string;
+};
+
+type ConversationFrameBase = {
   protocolVersion: string;
-  frameType: ConversationFrameType;
   topic: string;
   sessionId: string;
   logEpoch: string;
   seq: number;
   sentAt: string;
-  payload: unknown;
 };
+
+/**
+ * 实时帧是按 `frameType` 判别的联合：payload 在边界解析一次，
+ * 消费方不再拿 `unknown` 二次猜测。
+ */
+export type ConversationFrame =
+  | (ConversationFrameBase & {
+      frameType: "hello";
+      payload: ConversationHelloPayload | null;
+    })
+  | (ConversationFrameBase & {
+      frameType: "snapshot";
+      payload: ConversationSnapshot;
+    })
+  | (ConversationFrameBase & {
+      frameType: "delta";
+      payload: ConversationDelta;
+    })
+  | (ConversationFrameBase & {
+      frameType: "notice";
+      payload: ConversationNoticePayload;
+    })
+  | (ConversationFrameBase & {
+      frameType: "heartbeat";
+      payload: null;
+    })
+  | (ConversationFrameBase & {
+      frameType: "error";
+      payload: ConversationErrorPayload | null;
+    });
 
 const DELTA_OP_SET: ReadonlySet<string> = new Set(CONVERSATION_DELTA_OPS);
 const FRAME_TYPE_SET: ReadonlySet<string> = new Set(CONVERSATION_FRAME_TYPES);
@@ -114,17 +163,75 @@ export function normalizeConversationFrame(
   ) {
     return null;
   }
-  return {
+  const base = {
     protocolVersion:
       typeof source.protocolVersion === "string"
         ? source.protocolVersion
-        : "1.0",
-    frameType: source.frameType as ConversationFrameType,
+        : CONVERSATION_PROTOCOL_VERSION,
     topic: typeof source.topic === "string" ? source.topic : "conversation",
     sessionId: typeof source.sessionId === "string" ? source.sessionId : "",
     logEpoch: typeof source.logEpoch === "string" ? source.logEpoch : "",
     seq: typeof source.seq === "number" ? source.seq : 0,
     sentAt: typeof source.sentAt === "string" ? source.sentAt : "",
-    payload: source.payload,
   };
+  switch (source.frameType) {
+    case "hello": {
+      const payload = asRecord(source.payload);
+      return {
+        ...base,
+        frameType: "hello",
+        payload: payload
+          ? {
+              connectionId:
+                typeof payload.connectionId === "string"
+                  ? payload.connectionId
+                  : "",
+              heartbeatMillis:
+                typeof payload.heartbeatMillis === "number"
+                  ? payload.heartbeatMillis
+                  : 0,
+            }
+          : null,
+      };
+    }
+    case "snapshot": {
+      const payload = normalizeConversationSnapshot(source.payload);
+      return payload ? { ...base, frameType: "snapshot", payload } : null;
+    }
+    case "delta": {
+      const payload = normalizeConversationDelta(source.payload);
+      return payload ? { ...base, frameType: "delta", payload } : null;
+    }
+    case "notice": {
+      const payload = asRecord(source.payload);
+      if (!payload || typeof payload.kind !== "string" || !payload.kind.trim()) {
+        return null;
+      }
+      return {
+        ...base,
+        frameType: "notice",
+        payload: payload as ConversationNoticePayload,
+      };
+    }
+    case "heartbeat":
+      return { ...base, frameType: "heartbeat", payload: null };
+    case "error": {
+      const payload = asRecord(source.payload);
+      return {
+        ...base,
+        frameType: "error",
+        payload: payload
+          ? {
+              message:
+                typeof payload.message === "string"
+                  ? payload.message
+                  : undefined,
+              code: typeof payload.code === "string" ? payload.code : undefined,
+            }
+          : null,
+      };
+    }
+    default:
+      return null;
+  }
 }

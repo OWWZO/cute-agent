@@ -4,7 +4,7 @@ type: reference
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-12-10
+last_reviewed: 2026-12-11
 verified_commit:
 scope: java + ui + python eval tests
 source_zread:
@@ -166,6 +166,7 @@ FR-033 指标补充：`Cute-agent-app/src/test/java/org/wwz/ai/test/application/
 | `ui/src/components/openui/OpenUiMarkdown.test.tsx` | OpenUI 流式半截程序不退回准备界面，最终坏程序才显示占位 | `docs/architecture/openui-protocol.md` |
 | `ui/src/components/openui/openUiValidation.test.ts` | OpenUI 校验分级：运行时系列、稀疏行、游离语句不判死；字面量非数字仍拦截 | `docs/architecture/openui-protocol.md` |
 | `ui/src/conversation/render/ConversationRowView.test.tsx` | 正文渲染入口不按 `phase` 分叉，过程行与终答共享 OpenUI 渲染器 | `docs/architecture/openui-protocol.md`、`docs/architecture/timeline-render-contract.md` |
+| `ui/src/conversation/render/toolCardModel.test.ts` | 工具卡单一适配器：分流规则、扁平字段解析、read 快照、deep_search 视图、canonical 行映射与 raw 兜底 | `docs/architecture/timeline-render-contract.md` |
 | `ui/src/components/GeneralInput/useComposerModelCatalog.test.ts` | Composer 模型选择回退与思考能力推断 | `docs/reference/composer-model-selection-contract.md` |
 | `cute-tool/tests/test_script_runner.py` | Skill 脚本隔离执行与产物上传 | `docs/reference/skill-script-runtime-contract.md` |
 | `cute-tool/tests/test_docgen_template_security.py` | DocGen 模板与远程资源安全 | `docs/reference/docgen-rendering-and-template-contract.md` |
@@ -230,6 +231,7 @@ FR-033 指标补充：`Cute-agent-app/src/test/java/org/wwz/ai/test/application/
 | 工作区产物解析 | `components/ActionView/workspaceFiles.test.ts` | 路径映射、目录命中不刷新、未命中先等权威刷新、索引晚一拍有界重试 |
 | 文件事件实时合并 | `utils/chat/workspaceFileEvents.test.ts` | 根会话总线帧解析、workspaceOnly、按路径幂等 upsert |
 | 问数工作区 | `components/ActionPanel/dataQueryModel.test.ts`、`components/ChatView/workspaceTabSentinel.test.ts` | 阶段条、图表预览、失败/截断、CSV 产物仍走任务 tab |
+| 面板视图模型 | `components/ActionPanel/panelTaskModel.test.ts` | 终态抗迟到 running、桌面控制/知识引用/deep_search 字段摊平 |
 
 ## Python eval 测试地图
 
@@ -821,6 +823,75 @@ FR-033 指标补充：`Cute-agent-app/src/test/java/org/wwz/ai/test/application/
 保护「单个 Agent 的直接子节点已达上限」这类启动前拒绝被识别为
 `NO_CHILD_SESSION`，不会误报历史身份缺失。
 
+第九十二轮补充（2026-12-11 工具卡类型化视图模型 Phase 2 真实 E2E）：
+
+- `ConversationRowMapperTest.runningDeepSearchToolRowCarriesExtendStage`
+  保护只有 `tool_call` 的目录行也能补出 `deep_search/extend` 阶段与查询方向；
+  `completedDeepSearchToolRowCarriesReportStage` 保护终态补成 `report`，
+  不再退化成普通工具行。
+- `ui/src/utils/deepSearch.test.ts` 新增：report 阶段只有顶层 `query` 时
+  仍显示真实查询方向；`extend` 阶段进入 `cancelled` 后 `loading=false`，
+  显示“已停止”。
+- 真实浏览器验收：实时首帧显示“正在搜索”，刷新后显示“报告完成/搜索完成”，
+  点击富卡可打开来源与 Markdown 报告。
+
+第九十三轮补充（2026-12-11 工具卡类型化视图模型 Phase 3 第一步）：
+
+- `ui/src/conversation/render/toolCardModel.test.ts` 新增
+  `keeps subagent identity and prompt inside the agent presentation`：
+  保护 `childSessionId / childRequestId / prompt / agentType / status`
+  只从行 payload 进入 `presentation.view`。
+- `ui/src/components/Dialogue/tools/SubAgentToolCall.test.tsx` 改为先构造
+  `AgentToolCardModel` 再渲染，保护派发卡测试标识、toolCallId 与子会话身份
+  都来自模型，而不是组件内部再解析 `CHAT.Task`。
+- `ui/src/components/Dialogue/AgentDetailPanel.test.tsx` 新增
+  `优先使用行适配器给出的 Agent 模型`：传入 `model` 后即使 `tool` 的
+  `subagent_type` 不同，也只显示模型里的身份，证明面板不再二次解析。
+
+第九十四轮补充（2026-12-11 工具卡类型化视图模型 Phase 4 第一步）：
+
+- `ui/src/conversation/render/hitlCardModel.test.ts` 保护
+  `ask_user / plan_approval / desktop_control` 三种 HITL 行到只读模型的
+  字段解析，包括问题/回答、审批终态和桌面控制完成态。
+- `ui/src/components/ChatView/hitlDockFromRows.test.ts` 新增
+  `desktopModel / askModel / models` 断言：dock 选槽读模型，已 resolved
+  的行不再产出 pending 模型。
+- `ui/src/conversation/render/sessionTaskCardModel.test.ts` 保护
+  `session_tasks` 行从 `stage` 读取当前 Todo 快照，缺快照时返回 null。
+- `ConversationRowView.test.tsx` 继续保护 HITL 行的摘要文案与终态，
+  证明 direct 渲染替换 `ToolItem` 后视觉与状态不漂移。
+
+第九十五轮补充（2026-12-11 工具卡类型化视图模型 Phase 4 第二步）：
+
+- `ui/src/components/ActionPanel/panelTaskModel.test.ts` 保护右侧预览面板的
+  单一适配边界：终态不会被迟到的 `running` 帧改回运行中、桌面控制直接给出
+  `streamUrl / status`、知识引用列表摊平、`deep_search` extend 文案。
+- `ui/src/components/ActionPanel/panelContent.test.ts` 改为通过
+  `toPanelTaskModel` 断言 code / reasoning 的 Markdown 选择。
+- `ui/src/components/ActionPanel/dataQueryModel.test.ts`、
+  `fileContentRender.test.ts` 继续保护问数阶段与文件分派；面板内部已不再
+  直接读 `resultMap`。
+
+第九十六轮补充（2026-12-11 工具卡类型化视图模型 Phase 5：删除 `Task.resultMap`）：
+
+- `ui/src/utils/chat/toolCalls.test.ts`、`taskIdentity.test.ts`、`subagent.test.ts`、
+  `agentPreviewIdentity.test.ts` 保护扁平任务身份：`toolCallId / childSessionId /
+  childRequestId / streamToolKey` 只从任务顶层读取。
+- `ui/src/utils/chat/deepSearchCanonicalizer.test.ts`、`deepSearch.test.ts`、
+  `conversationToolTask.test.ts` 保护“行 `messageType=deep_search`、阶段在
+  `stage.messageType`”的语义，并保留未知阶段的兜底诊断。
+- `ui/src/utils/chat.test.ts` 保护 `mergeToolCallStreamingTask` 终态后
+  清空扁平 `progress*` 字段，迟到帧不能把已完成卡片改回运行中。
+- `ui/src/components/Dialogue/AgentDetailPanel.test.tsx`、`SubAgentsPanel.test.tsx`、
+  `SubAgentDirectoryPanel.test.tsx`、`tools/SubAgentToolCall.test.tsx` 继续保护
+  子 Agent 身份与终态；夹具已改为扁平任务，不再构造 `resultMap`。
+- `ui/src/utils/taskArtifacts.preview.test.ts`、`components/ActionView/workspaceFiles.test.ts`、
+  `components/ActionPanel/fileContentRender.test.ts` 保护文件任务扁平字段与
+  `fileListOnly` 判定。
+- `ui/src/conversation/render/ConversationTurnView.test.tsx` 继续保护
+  `hasHiddenTrajectory`；真实浏览器额外验证：停止轮刷新后过程区自动补拉，
+  思考、ToolDescribe、deep_search 卡和来源列表都能恢复。
+
 - 单测：`docs/guides/how-to/run-a-single-test.md`
 - 文档检查：`scripts/check-docs.ps1`、`scripts/check-docs-extended.ps1`
 - 评测启动：`scripts/start-eval.ps1`
@@ -831,3 +902,85 @@ FR-033 指标补充：`Cute-agent-app/src/test/java/org/wwz/ai/test/application/
 - 新增测试是否属于已有地图？
 - 是否把禁用测试误当保护网？
 - 是否同步更新 `testing-contract.md` 中列出的不变量？
+
+## 第九十七轮补充（协议 2.0：行 payload 判别联合）
+
+- `Cute-agent-domain/.../ConversationRowPayloadWireTest`：10 种 row kind 的
+  wire payload 只包含 schema 字段，未知键在序列化边界丢弃，HITL/工具身份字段
+  不丢；`ConversationRowContractTest` 固定 `protocolVersion=2.0`。
+- `ui/src/conversation/protocol/rows.test.ts`：按 kind 解析 payload，
+  未知 kind 降级 `systemNotice` 并保留 `unknownKind`。
+- `ui/src/conversation/data/sessionConnection.test.ts`：协议 2.0 快照可应用，
+  主版本不兼容（`3.0`）时不落 store、不自动重连。
+- `ui/src/conversation/render/*`：工具卡、HITL、计划、轮次头只从对应 kind 的
+  payload 读取；`conversationProjectionStore.appendText` 只对
+  `assistantText` / `reasoning` 生效。
+
+## 第九十八轮补充（实时帧判别联合）
+
+- `Cute-agent-case/.../ConversationFrameWireTest`：`hello / snapshot / delta /
+  notice / heartbeat / error` 六种帧的 `payload` 直接是业务对象，不出现
+  `{"snapshot": …}` 之类的额外信封；同时读取共享 fixture，约束后端序列化
+  至少覆盖 fixture 声明的字段。
+- `ui/src/conversation/protocol/frameContract.test.ts`：同一份
+  `protocol/__fixtures__/frames.json` 约束前端 `normalizeConversationFrame`
+  解析成对应判别分支。
+- `ui/src/conversation/protocol/delta.test.ts`：snapshot / delta / notice /
+  heartbeat 的 payload 在边界一次解析；非法 delta op 与缺 `kind` 的通知被丢弃。
+- `ui/src/conversation/data/sessionConnection.ts`：快照、增量、通知不再各自
+  二次解析帧载荷，直接消费判别联合。
+
+## 第九十九轮补充（工具卡视图与 Agent 预览身份）
+
+- `ui/src/conversation/render/toolCardModel.test.ts`：askuser / desktop /
+  browser 三个专用卡的视图由 `presentation` 直接携带；agent 卡同时携带
+  `rejectedDispatch / phase / nestedCount` 元数据。
+- `ui/src/conversation/render/toolPreviewRef.ts`：Agent 预览身份只取
+  `ToolPreviewRef`；`ui/src/utils/chat/agentPreviewIdentity.test.ts` 保护
+  “实时 ref 优先、快照只兜底、不跨候选拼字段”的优先级。
+- `ui/src/components/Dialogue/AgentDetailPanel.tsx`：面板只吃
+  `AgentToolCardModel + ToolPreviewRef`，不再从 `CHAT.Task` 二次解析。
+
+## 第一百轮补充（非展示消费者类型收口）
+
+- `ui/src/types/chat.ts`：新增 `CHAT.SessionTurnSummary`，保留轮次身份、
+  任务树、文件、运行状态等非展示消费者真正读取的字段；真实 `ChatItem`
+  与 canonical 行投影都满足它。
+- `ui/src/conversation/render/rowsToChatItems.test.ts`：
+  `conversationUnitsToTurnSummaries` 直接产出摘要，覆盖“有终答 / 无终答”
+  两条路径，断言不再伪造完整 `ChatItem`。
+- `ui/src/conversation/render/ConversationTurnView.tsx` 与
+  `ConversationRowView.tsx`：删除 `as unknown as CHAT.ChatItem`，
+  轮次、终答、回放三个视图都用同一份摘要类型。
+- 名册、工作区文件、任务预览、输入框任务条、HITL dock 的入参统一改为
+  `CHAT.SessionTurnSummary`；`tsc -b` 是这条边界的编译期保护。
+
+## 第一百零一轮补充（连续发消息的 canonical 收口）
+
+- `ui/src/components/ChatView/useConversationStream.test.ts` 的 canonical
+  收口用例保护“旧 `RUNNING` 壳 + 残留 follow context 不阻断下一轮新 run”。
+- `docs/reference/chatview-refactor-e2e-2026-12-11.md` 是真实浏览器复测入口，
+  覆盖连续 5 轮发送、运行中刷新、三层 Agent、多标签页和 HITL。
+
+## 第一百零二轮补充（500 行首屏与更早页验收）
+
+- `ui/src/services/conversationProjection.test.ts` 保护 `/rows/older` 走
+  `silent` 请求：游标过期时由投影 hook 静默保留当前快照，不弹全局错误 toast。
+- `docs/reference/chatview-refactor-e2e-2026-12-11.md` 记录本地 500 run / 500
+  invocation fixture 的真实浏览器验收：首屏点击到首批行 `872ms`，37 次向上分页
+  到达最早页，导航轨与虚拟窗口证明离屏行不是数据丢失。
+
+## 第一百零三轮补充（0-run 刷新恢复与导航轨全量虚拟化）
+
+- `ui/src/pages/Home/sessionBootstrap.test.ts` 新增
+  `isRestorableSessionDetail` 用例：只要 `sessionId` 存在就允许恢复，
+  `runs=[]` 不再被当成空会话；同时保护 0-run 会话 hydrate 后仍返回
+  带 `sessionId` 的空壳会话。
+- `ui/src/pages/Home/index.tsx` 的“当前查看会话”改为显式已提交状态：
+  提交首条消息即写 `viewedSession`，新建任务清空；`canRenderChatView`
+  不再依赖旧 `chatList.length`。
+- `ui/src/components/Dialogue/TurnNavigatorMarks.tsx` 改用
+  `@tanstack/react-virtual` 全量虚拟化，删除 `resolveMarkWindow` 及其
+  单测；`ui/src/lib/conversationNavigator.test.ts` 保留指针行、刻度中心
+  （`resolveTickCenter`，跟随滚动复用）、刻度比例和活跃项定位测试。真实 E2E 见
+  `docs/reference/chatview-refactor-e2e-2026-12-11.md` 的“后续修复复验”。

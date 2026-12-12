@@ -5,7 +5,9 @@ import {
   getTaskFiles,
   normalizeRelativePath,
 } from "@/utils/taskArtifacts";
-import { resolveTaskResultMap } from "@/utils/chat/toolCalls";
+import { resolveTaskFields } from "@/utils/chat/toolCalls";
+import type { AgentToolCardModel } from "@/conversation/render/toolCardModel";
+import type { ToolPreviewRef } from "@/conversation/render/toolPreviewRef";
 import type { PanelItemType } from "../ActionPanel";
 
 const MESSAGE_TYPES_WITH_FILES = [
@@ -20,7 +22,7 @@ const MESSAGE_TYPES_WITH_FILES = [
 ];
 
 function isCanvasPublishPreviewTask(task: PanelItemType | CHAT.Task): boolean {
-  const resultMap = resolveTaskResultMap(task);
+  const resultMap = resolveTaskFields(task);
   return String(resultMap.toolName || "").toLowerCase() === "canvas_publish";
 }
 
@@ -79,8 +81,8 @@ export type WorkspaceTabMeta = {
  *
  * 身份键只用 `toolCallId`（`agentTabKey`），**不存 tool 本体** —— 父卡在流式过程中
  * 每秒都在变，把快照存进 tab 会让详情面板停在打开那一刻。渲染时由宿主
- * （ChatView）按 `toolCallId` 取实时卡；`fallbackTool/fallbackChat` 只在
- * 父卡已被历史裁剪（例如后台子 Agent 的老会话）时兜底，保证 tab 不白屏。
+ * （ChatView）按 `toolCallId` 取实时卡；`previewRef` 提供稳定身份，
+ * `fallbackModel / fallbackChat` 只在父卡已被历史裁剪时兜底，保证 tab 不白屏。
  */
 export type WorkspaceAgentTab = WorkspaceTabMeta & {
   kind: "agent";
@@ -90,8 +92,9 @@ export type WorkspaceAgentTab = WorkspaceTabMeta & {
   subagentType?: string;
   runInBackground?: boolean;
   previewIdentity?: AgentPreviewIdentity;
-  fallbackTool: CHAT.Task;
-  fallbackChat: CHAT.ChatItem;
+  previewRef: ToolPreviewRef;
+  fallbackModel: AgentToolCardModel;
+  fallbackChat: CHAT.SessionTurnSummary;
 };
 
 /** 右侧预览身份：派发卡与会话树节点不再共用“猜子会话 ID”的逻辑。 */
@@ -458,10 +461,8 @@ export function buildUserUploadFileTask(
   return {
     messageType: "file",
     messageTime: messageTime || "",
-    resultMap: {
-      command: "用户上传",
-      fileInfo,
-    },
+    command: "用户上传",
+    fileInfo,
   } as unknown as PanelItemType;
 }
 
@@ -485,18 +486,15 @@ export function buildSessionFileManifestTask(
   return {
     messageType: "file",
     messageTime: messageTime || "",
-    resultMap: {
-      messageType: "file",
-      fileListOnly: true,
-      fileInfo,
-    },
+    fileListOnly: true,
+    fileInfo,
   } as unknown as PanelItemType;
 }
 
 /**
  * 收集单轮会话的文件任务，供流式更新时按 chat 对象复用历史结果。
  */
-export function collectChatFileTasks(chat?: CHAT.ChatItem | null): PanelItemType[] {
+export function collectChatFileTasks(chat?: CHAT.SessionTurnSummary | null): PanelItemType[] {
   if (!chat) {
     return [];
   }
@@ -532,7 +530,7 @@ export function collectChatFileTasks(chat?: CHAT.ChatItem | null): PanelItemType
  * 含用户上传 chat.files，避免上传图不进侧栏、终答相对引用解析失败。
  */
 export function collectSessionFileTasks(
-  chatList?: CHAT.ChatItem[] | null,
+  chatList?: CHAT.SessionTurnSummary[] | null,
   liveTaskList?: PanelItemType[] | null
 ): PanelItemType[] {
   const collected: PanelItemType[] = [];

@@ -1,6 +1,8 @@
 import { FC, memo, useMemo, useState } from "react";
 import { LoaderCircleIcon, MonitorIcon, PanelRightOpen } from "lucide-react";
 import { toast } from "sonner";
+import type { DesktopHitlCardModel } from "@/conversation/render/hitlCardModel";
+import { desktopCardModelFromTask } from "@/conversation/render/desktopCardModel";
 import {
   desktopControlApi,
   dispatchDesktopControlPreview,
@@ -8,27 +10,27 @@ import {
 } from "@/services/desktopControl";
 
 type DesktopControlCardProps = {
-  tool: CHAT.Task;
+  tool?: CHAT.Task;
+  model?: DesktopHitlCardModel;
 };
 
-function readDesktopFields(tool: CHAT.Task) {
-  const resultMap = (tool.resultMap || {}) as Record<string, unknown>;
-  const toolAny = tool as unknown as Record<string, unknown>;
-  return {
-    resultMap,
-    controlId: String(
-      resultMap.controlId || toolAny.controlId || tool.messageId || ""
-    ),
-    reason: String(resultMap.reason || toolAny.reason || ""),
-    streamUrl: String(resultMap.streamUrl || toolAny.streamUrl || ""),
-    status: String(resultMap.status || toolAny.status || "pending"),
-    sessionId: String(resultMap.sessionId || toolAny.sessionId || ""),
-  };
-}
-
-const DesktopControlCard: FC<DesktopControlCardProps> = memo(({ tool }) => {
-  const fields = useMemo(() => readDesktopFields(tool), [tool]);
-  const alreadyDone = fields.status === "completed" || Boolean(fields.resultMap.isFinal);
+const DesktopControlCard: FC<DesktopControlCardProps> = memo(({ tool, model }) => {
+  const fields = useMemo(() => {
+    if (model) return model;
+    return tool
+      ? desktopCardModelFromTask(tool)
+      : {
+          kind: "desktop_control" as const,
+          rowId: "",
+          controlId: "",
+          reason: "",
+          streamUrl: "",
+          status: "pending",
+          sessionId: "",
+          done: false,
+        };
+  }, [model, tool]);
+  const alreadyDone = fields.done;
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(alreadyDone);
   const busy = submitting;
@@ -115,6 +117,6 @@ export default DesktopControlCard;
 
 export function readDesktopStreamUrl(tool?: CHAT.Task | null): string {
   if (!tool) return "";
-  return readDesktopFields(tool).streamUrl;
+  return desktopCardModelFromTask(tool).streamUrl;
 }
 

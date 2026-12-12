@@ -19,7 +19,7 @@ import {
 
 const SESSION = "session-1";
 
-function row(overrides: Partial<ConversationRow> = {}): ConversationRow {
+function row(overrides: Record<string, unknown> = {}): ConversationRow {
   return {
     protocolVersion: "1.0",
     rowId: "llm:1",
@@ -34,7 +34,11 @@ function row(overrides: Partial<ConversationRow> = {}): ConversationRow {
     updatedAt: "2026-12-08T10:00:00.000Z",
     payload: { text: "hello", phase: "intermediate" },
     ...overrides,
-  };
+  } as unknown as ConversationRow;
+}
+
+function rowText(row?: ConversationRow): string | undefined {
+  return row?.kind === "assistantText" ? row.payload.text : undefined;
 }
 
 function snapshot(overrides: Partial<ConversationSnapshot> = {}): ConversationSnapshot {
@@ -51,7 +55,10 @@ function snapshot(overrides: Partial<ConversationSnapshot> = {}): ConversationSn
   };
 }
 
-function frame(seq: number, overrides: Partial<ConversationFrame> = {}): ConversationFrame {
+function frame(
+  seq: number,
+  overrides: Record<string, unknown> = {}
+): ConversationFrame {
   return {
     protocolVersion: "1.0",
     frameType: "delta",
@@ -60,9 +67,9 @@ function frame(seq: number, overrides: Partial<ConversationFrame> = {}): Convers
     logEpoch: "epoch-1",
     seq,
     sentAt: "2026-12-08T10:00:01.000Z",
-    payload: null,
+    payload: { op: "removeRow", rowId: "row-1" },
     ...overrides,
-  };
+  } as unknown as ConversationFrame;
 }
 
 function state() {
@@ -154,7 +161,7 @@ describe("conversation projection store", () => {
   it("replaces the whole row set on snapshot", () => {
     useConversationProjectionStore.getState().applySnapshot(SESSION, snapshot());
     expect(state()?.seq).toBe(2);
-    expect(state()?.rowsById["llm:1"]?.payload.text).toBe("hello");
+    expect(rowText(state()?.rowsById["llm:1"])).toBe("hello");
   });
 
   it("restores session state from snapshot and replaces it wholesale", () => {
@@ -205,7 +212,7 @@ describe("conversation projection store", () => {
     expect(state()?.state?.control.phase).toBe("completed");
     expect(state()?.state?.pendingInteractions).toEqual([]);
     // state 更新不触碰行集合。
-    expect(state()?.rowsById["llm:1"]?.payload.text).toBe("hello");
+    expect(rowText(state()?.rowsById["llm:1"])).toBe("hello");
   });
 
   it("keeps state null for snapshots from an older server", () => {
@@ -243,7 +250,7 @@ describe("conversation projection store", () => {
         text: "!",
       })
     ).toBe(true);
-    expect(state()?.rowsById["llm:1"]?.payload.text).toBe("hello!");
+    expect(rowText(state()?.rowsById["llm:1"])).toBe("hello!");
     expect(state()?.seq).toBe(3);
   });
 
@@ -304,8 +311,8 @@ describe("conversation projection store", () => {
 
     expect(state()?.seq).toBe(5);
     expect(state()?.logEpoch).toBe("epoch-1");
-    expect(state()?.rowsById["llm:old"]?.payload.text).toBe("older");
-    expect(state()?.rowsById["llm:new"]?.payload.text).toBe("hello");
+    expect(rowText(state()?.rowsById["llm:old"])).toBe("older");
+    expect(rowText(state()?.rowsById["llm:new"])).toBe("hello");
     expect(state()?.hasOlder).toBe(false);
     expect(state()?.oldestCursor).toBeNull();
   });
@@ -491,7 +498,7 @@ describe("conversation projection store", () => {
 
     expect(applied).toBe(true);
     expect(state()?.seq).toBe(4);
-    expect(state()?.rowsById["llm:1"]?.payload.text).toBe("helloab");
+    expect(rowText(state()?.rowsById["llm:1"])).toBe("helloab");
     expect(state()?.rowsById["llm:2"]).toBe(untouchedRow);
     expect(state()?.turnRevisions["turn-2"]).toBe(untouchedRevision);
     expect(syncMocks.publishConversationProgress).toHaveBeenCalledTimes(1);
@@ -517,6 +524,6 @@ describe("conversation projection store", () => {
 
     expect(applied).toBe(false);
     expect(state()?.seq).toBe(2);
-    expect(state()?.rowsById["llm:1"]?.payload.text).toBe("hello");
+    expect(rowText(state()?.rowsById["llm:1"])).toBe("hello");
   });
 });

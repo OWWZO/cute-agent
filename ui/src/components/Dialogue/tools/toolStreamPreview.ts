@@ -64,7 +64,7 @@ export function isToolArgStreaming(tool?: CHAT.Task | MESSAGE.Task): boolean {
     return false;
   }
   const top = tool as unknown as Record<string, unknown>;
-  const resultMap = (tool.resultMap || {}) as Record<string, unknown>;
+  const resultMap = (tool) as Record<string, unknown>;
   const status = String(
     resultMap.status || top.status || ""
   ).toLowerCase();
@@ -110,7 +110,7 @@ export function shouldShowToolArgStream(tool?: CHAT.Task | MESSAGE.Task): boolea
   if (isToolArgStreaming(tool)) {
     return true;
   }
-  const resultMap = (tool.resultMap || {}) as Record<string, unknown>;
+  const resultMap = (tool) as Record<string, unknown>;
   const status = String(
     resultMap.status || ""
   ).toLowerCase();

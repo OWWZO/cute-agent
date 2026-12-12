@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { askUserApi, dispatchAskUserResume } from "@/services/askUser";
+import type { AskUserHitlCardModel } from "@/conversation/render/hitlCardModel";
 import {
   normalizeAskQuestions,
   type AskQuestion,
@@ -27,7 +28,8 @@ import { cn } from "@/lib/utils";
 import { TASK_STATUS } from "./taskStatus";
 
 type AskUserQuestionCardProps = {
-  tool: CHAT.Task;
+  tool?: CHAT.Task;
+  model?: AskUserHitlCardModel;
 };
 
 export function bypassesAskUserEnterShortcut(tagName: string): boolean {
@@ -37,22 +39,22 @@ export function bypassesAskUserEnterShortcut(tagName: string): boolean {
 }
 
 function resolveAskUserQuestions(tool: CHAT.Task): unknown {
-  const resultMap = (tool.resultMap || {}) as Record<string, unknown>;
+  const fields = tool as unknown as Record<string, unknown>;
   const toolAny = tool as unknown as Record<string, unknown>;
-  return resultMap.questions || toolAny.questions || undefined;
+  return fields.questions || toolAny.questions || undefined;
 }
 
 function resolveAskFields(tool: CHAT.Task) {
-  const resultMap = (tool.resultMap || {}) as Record<string, unknown>;
+  const fields = tool as unknown as Record<string, unknown>;
   const toolAny = tool as unknown as Record<string, unknown>;
   return {
-    resultMap,
+    fields,
     toolAny,
     questionId: String(
-      resultMap.questionId || toolAny.questionId || tool.messageId || ""
+      fields.questionId || toolAny.questionId || tool.messageId || ""
     ),
     status: String(
-      resultMap.status || toolAny.status || TASK_STATUS.pending
+      fields.status || toolAny.status || TASK_STATUS.pending
     ),
   };
 }
@@ -61,15 +63,28 @@ function resolveAskFields(tool: CHAT.Task) {
  * AskUserQuestion 挂起卡片（continuation 版 HITL）。
  * 视觉对齐 Kimi QuestionCard；提交后 CAS 拿 resumeRequestId，再派发 resume SSE。
  */
-const AskUserQuestionCard: FC<AskUserQuestionCardProps> = memo(({ tool }) => {
-  const { resultMap, toolAny, questionId, status } = resolveAskFields(tool);
+const AskUserQuestionCard: FC<AskUserQuestionCardProps> = memo(({ tool, model }) => {
+  const legacy = tool ? resolveAskFields(tool) : null;
+  const fields = legacy?.fields ?? {};
+  const toolAny = model ? {} : legacy?.toolAny || {};
+  const questionId = model?.questionId || legacy?.questionId || "";
+  const status = model?.status || legacy?.status || TASK_STATUS.pending;
+  const sessionId =
+    model?.sessionId ||
+    String(fields.sessionId || toolAny.sessionId || "");
   const questions = useMemo(
-    () => normalizeAskQuestions(resolveAskUserQuestions(tool)),
-    [tool]
+    () =>
+      model
+        ? model.questions
+        : tool
+          ? normalizeAskQuestions(resolveAskUserQuestions(tool))
+          : [],
+    [model, tool]
   );
   const alreadyAnswered =
     status === TASK_STATUS.answered ||
-    Boolean(resultMap.isFinal && status !== TASK_STATUS.pending);
+    Boolean(model?.isFinal && status !== TASK_STATUS.pending) ||
+    Boolean(fields.isFinal && status !== TASK_STATUS.pending);
 
   const [step, setStep] = useState(0);
   const [minimized, setMinimized] = useState(false);
@@ -184,9 +199,7 @@ const AskUserQuestionCard: FC<AskUserQuestionCardProps> = memo(({ tool }) => {
       if (resumeRequestId) {
         dispatchAskUserResume({
           resumeRequestId,
-          sessionId: String(
-            resultMap.sessionId || toolAny.sessionId || ""
-          ),
+          sessionId,
           questionId,
           answers: finalAnswers,
         });

@@ -378,7 +378,6 @@ function hasTraceFacts(chat: CHAT.ChatItem): boolean {
   ) => Boolean(
     task.messageType
       || task.messageId
-      || task.resultMap
       || task.result
       || task.taskSummary
   );

@@ -1,4 +1,8 @@
-import type { ConversationRow } from "../protocol/rows";
+import type {
+  ConversationRow,
+  SubagentPayload,
+  ToolCallPayload,
+} from "../protocol/rows";
 
 function text(value: unknown): string {
   return typeof value === "string" ? value : "";
@@ -39,9 +43,27 @@ function subAgentPhase(row: ConversationRow): string {
  *
  * 只做形状转换：工具名、卡片类型、入参、结果都来自同一行自包含 payload。
  */
-export function toConversationToolTask(row: ConversationRow): CHAT.Task {
-  const payload = row.payload ?? {};
+type ToolRow = Extract<
+  ConversationRow,
+  { kind: "toolCall" | "subagent" | "systemNotice" }
+>;
+
+type HitlRow = Extract<ConversationRow, { kind: "hitl" }>;
+
+export function toConversationToolTask(row: ToolRow): CHAT.Task {
   const subagent = row.kind === "subagent";
+  const agent: SubagentPayload | undefined = subagent ? row.payload : undefined;
+  const payload: ToolCallPayload =
+    row.kind === "toolCall"
+      ? row.payload
+      : row.kind === "systemNotice"
+        ? { messageType: row.payload.messageType, stage: row.payload.stage }
+        : {
+            toolCallId: agent?.toolCallId,
+            childSessionId: agent?.childSessionId,
+            childRequestId: agent?.childRequestId,
+            input: agent?.input,
+          };
   const toolCallId = text(payload.toolCallId);
   const hasDispatchIdentity = Boolean(
     toolCallId || text(payload.childSessionId)
@@ -58,9 +80,8 @@ export function toConversationToolTask(row: ConversationRow): CHAT.Task {
     ? payload.input
     : subagent && hasDispatchIdentity
       ? {
-          description: text(payload.description),
-          subagent_type: text(payload.agentName),
-          prompt: text(payload.prompt),
+          description: text(agent?.description),
+          subagent_type: text(agent?.agentName),
         }
       : undefined;
   const status = toolStatus(row);
@@ -74,30 +95,9 @@ export function toConversationToolTask(row: ConversationRow): CHAT.Task {
   // 这里只做 wire → 旧组件的视图映射，不再下钻 resultMap 信封。
   const stage = isRecord(payload.stage) ? payload.stage : {};
   const messageType = text(payload.messageType) || "tool_call";
-  const resultMap: Record<string, unknown> = {
-    ...stage,
-    toolName,
-    toolCallId,
-    toolParam: input ?? stage.toolParam,
-    toolResult: payload.output ?? stage.toolResult,
-    artifactRefs: payload.artifacts ?? stage.artifactRefs,
-    fileInfo: stage.fileInfo,
-    argumentsText,
-    argumentsRaw,
-    argsStreaming,
-    truncated,
-    status,
-    isFinal: row.status !== "RUNNING",
-    errorMsg: text(payload.error),
-    childSessionId: text(payload.childSessionId),
-    childRequestId: text(payload.childRequestId),
-    subAgentType: text(payload.agentName),
-    subAgentDescription: text(payload.description),
-    subAgentSummary: text(payload.summary),
-    subAgentPhase: subagent ? subAgentPhase(row) : undefined,
-  };
   return {
     ...stage,
+    ...(isRecord(payload.stage) ? { stage: payload.stage } : {}),
     id: row.rowId,
     taskId: row.rowId,
     messageId: row.rowId,
@@ -112,13 +112,21 @@ export function toConversationToolTask(row: ConversationRow): CHAT.Task {
     status,
     isFinal: row.status !== "RUNNING",
     finish: row.status !== "RUNNING",
-    resultMap,
+    toolParam: input ?? stage.toolParam,
+    toolResult: payload.output ?? stage.toolResult,
+    errorMsg: text(payload.error),
+    childSessionId: text(payload.childSessionId),
+    childRequestId: text(payload.childRequestId),
+    subAgentType: text(agent?.agentName),
+    subAgentDescription: text(agent?.description),
+    subAgentSummary: text(agent?.summary),
+    subAgentPhase: subagent ? subAgentPhase(row) : undefined,
   } as unknown as CHAT.Task;
 }
 
 /** HITL 行 → 旧卡片需要的 `CHAT.Task` 视图；载荷本身已是扁平字段。 */
-export function toConversationHitlTask(row: ConversationRow): CHAT.Task {
-  const payload = row.payload ?? {};
+export function toConversationHitlTask(row: HitlRow): CHAT.Task {
+  const payload = row.payload;
   const interactionType =
     text(payload.interactionType) || "ask_user_question";
   const status =
@@ -128,12 +136,8 @@ export function toConversationHitlTask(row: ConversationRow): CHAT.Task {
     id: row.rowId,
     taskId: row.rowId,
     messageId: row.rowId,
-    messageType: interactionType,
     status,
-    resultMap: {
-      ...payload,
-      messageType: interactionType,
-      status,
-    },
+    ...payload,
+    messageType: interactionType,
   } as unknown as CHAT.Task;
 }

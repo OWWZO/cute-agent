@@ -10,12 +10,9 @@ function approvalTask(status = "pending"): CHAT.Task {
     requestId: "request-1",
     finish: status !== "pending",
     isFinal: status !== "pending",
-    resultMap: {
-      messageType: "plan_approval",
-      approvalId: "approval-1",
-      planContent: "# 已批准计划",
-      status,
-    },
+    approvalId: "approval-1",
+    planContent: "# 已批准计划",
+    status,
   } as unknown as CHAT.Task;
 }
 
@@ -61,7 +58,7 @@ describe("planApprovalRestore", () => {
     expect(result.autoResumes).toHaveLength(0);
     expect(chat.metrics?.status).toBe("SUCCESS");
     // 卡片状态由 canonical 行维护，恢复逻辑只收口控制状态。
-    expect(chat.multiAgent.tasks[0][0].resultMap?.status).toBe("pending");
+    expect(chat.multiAgent.tasks[0][0].status).toBe("pending");
   });
 
   it("dispatches resume only while the approval continuation is pending", () => {

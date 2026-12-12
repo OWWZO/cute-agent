@@ -5,8 +5,8 @@
  * 来补事实。未知 kind 一律降级为 systemNotice，未知字段直接忽略。
  */
 
-export const CONVERSATION_PROTOCOL_VERSION = "1.0";
-export const CONVERSATION_PROTOCOL_MAJOR = 1;
+export const CONVERSATION_PROTOCOL_VERSION = "2.0";
+export const CONVERSATION_PROTOCOL_MAJOR = 2;
 
 /**
  * 主版本相同才兼容；缺省版本按当前版本处理。
@@ -51,7 +51,154 @@ export type ConversationRowStatus =
   | "FAILED"
   | "CANCELLED";
 
-export type ConversationRow = {
+export type TurnWorkSegmentPayload = {
+  runId?: string;
+  state?: ConversationRowStatus;
+  startedAt?: string;
+  endedAt?: string;
+};
+
+export type TurnHeaderPayload = {
+  title?: string;
+  startedAt?: string;
+  state?: ConversationRowStatus;
+  status?: ConversationRowStatus;
+  runOutcome?: string;
+  runKind?: string;
+  runIds?: string[];
+  toolCount?: number;
+  stepCount?: number;
+  hasTrajectory?: boolean;
+  workSegments?: TurnWorkSegmentPayload[];
+  endedAt?: string;
+  activeMs?: number;
+  durationMs?: number;
+};
+
+export type UserInputAttachment = {
+  id?: string;
+  name?: string;
+  url?: string;
+  previewUrl?: string;
+  downloadUrl?: string;
+  type?: string;
+  size?: number;
+  relativePath?: string;
+};
+
+export type UserInputPayload = {
+  text?: string;
+  attachments?: UserInputAttachment[];
+  accepted?: boolean;
+};
+
+export type AssistantTextPayload = {
+  text?: string;
+  phase?: string;
+  format?: string;
+};
+
+export type ReasoningPayload = {
+  text?: string;
+};
+
+export type ToolCallPayload = {
+  messageType?: string;
+  /** 工具自有 JSON，由工具卡适配器解释。 */
+  stage?: unknown;
+  toolCallId?: string;
+  streamToolKey?: string;
+  toolName?: string;
+  displayName?: string;
+  input?: unknown;
+  output?: unknown;
+  error?: string;
+  artifacts?: unknown;
+  argumentsText?: string;
+  argumentsRaw?: string;
+  argsStreaming?: boolean;
+  truncated?: boolean;
+  childSessionId?: string;
+  childRequestId?: string;
+};
+
+export type ArtifactPayload = {
+  path?: string;
+  title?: string;
+  mime?: string;
+  previewUrl?: string;
+  downloadUrl?: string;
+  size?: number;
+  resourceKey?: string;
+  fileListOnly?: boolean;
+};
+
+export type PlanPayload = {
+  title?: string;
+  /** 计划步骤是自由结构，由计划卡解释。 */
+  steps?: unknown;
+  text?: string;
+};
+
+export type HitlPayload = {
+  interactionType?: string;
+  prompt?: string;
+  options?: unknown;
+  questionId?: string;
+  questions?: unknown;
+  answers?: unknown;
+  controlId?: string;
+  reason?: string;
+  streamUrl?: string;
+  sessionId?: string;
+  approvalId?: string;
+  planContent?: string;
+  planFilePath?: string;
+  approved?: boolean;
+  feedback?: string;
+  hitlStatus?: string;
+  resolved?: boolean;
+};
+
+export type SubagentPayload = {
+  childSessionId?: string;
+  childRequestId?: string;
+  input?: unknown;
+  agentName?: string;
+  description?: string;
+  summary?: string;
+  state?: string;
+  subAgentPhase?: string;
+  subAgentElapsedMs?: number;
+  subAgentLiveText?: string;
+  subAgentProgressLines?: string[];
+  toolCallId?: string;
+};
+
+export type SystemNoticePayload = {
+  messageType?: string;
+  stage?: unknown;
+  level?: string;
+  message?: string;
+  code?: string;
+  /** 未知 kind 降级时保留原始值，仅用于排障。 */
+  unknownKind?: string | null;
+};
+
+export type ConversationRowPayloadByKind = {
+  turnHeader: TurnHeaderPayload;
+  userInput: UserInputPayload;
+  assistantText: AssistantTextPayload;
+  reasoning: ReasoningPayload;
+  toolCall: ToolCallPayload;
+  artifact: ArtifactPayload;
+  plan: PlanPayload;
+  hitl: HitlPayload;
+  subagent: SubagentPayload;
+  systemNotice: SystemNoticePayload;
+};
+
+export type ConversationRowBase = {
   protocolVersion: string;
   rowId: string;
   entityId: string;
@@ -59,14 +206,29 @@ export type ConversationRow = {
   runId: string;
   turnId: string;
   assistantResponseId?: string | null;
-  kind: ConversationRowKind;
   status: ConversationRowStatus;
   orderKey: number;
   parentRowId?: string | null;
   createdAt: string;
   updatedAt: string;
-  payload: Record<string, unknown>;
 };
+
+export type ConversationRowOf<
+  K extends ConversationRowKind,
+  P,
+> = ConversationRowBase & { kind: K; payload: P };
+
+export type ConversationRow =
+  | ConversationRowOf<"turnHeader", TurnHeaderPayload>
+  | ConversationRowOf<"userInput", UserInputPayload>
+  | ConversationRowOf<"assistantText", AssistantTextPayload>
+  | ConversationRowOf<"reasoning", ReasoningPayload>
+  | ConversationRowOf<"toolCall", ToolCallPayload>
+  | ConversationRowOf<"artifact", ArtifactPayload>
+  | ConversationRowOf<"plan", PlanPayload>
+  | ConversationRowOf<"hitl", HitlPayload>
+  | ConversationRowOf<"subagent", SubagentPayload>
+  | ConversationRowOf<"systemNotice", SystemNoticePayload>;
 
 export const CONVERSATION_CONTROL_PHASES = [
   "idle",
@@ -206,6 +368,196 @@ function asStringList(value: unknown): string[] {
     : [];
 }
 
+function optionalString(value: unknown): string | undefined {
+  return typeof value === "string" ? value : undefined;
+}
+
+function optionalNumber(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isFinite(value) ? value : undefined;
+}
+
+function optionalBoolean(value: unknown): boolean | undefined {
+  return typeof value === "boolean" ? value : undefined;
+}
+
+function optionalStatus(value: unknown): ConversationRowStatus | undefined {
+  return isConversationRowStatus(value) ? value : undefined;
+}
+
+function turnsSegments(value: unknown): TurnWorkSegmentPayload[] | undefined {
+  if (!Array.isArray(value)) {
+    return undefined;
+  }
+  const segments: TurnWorkSegmentPayload[] = [];
+  for (const item of value) {
+    const entry = asRecord(item);
+    if (!entry) {
+      continue;
+    }
+    segments.push({
+      runId: optionalString(entry.runId),
+      state: optionalStatus(entry.state),
+      startedAt: optionalString(entry.startedAt),
+      endedAt: optionalString(entry.endedAt),
+    });
+  }
+  return segments;
+}
+
+function attachments(value: unknown): UserInputAttachment[] | undefined {
+  if (!Array.isArray(value)) {
+    return undefined;
+  }
+  const items: UserInputAttachment[] = [];
+  for (const item of value) {
+    const entry = asRecord(item);
+    if (!entry) {
+      continue;
+    }
+    items.push({
+      id: optionalString(entry.id),
+      name: optionalString(entry.name),
+      url: optionalString(entry.url),
+      previewUrl: optionalString(entry.previewUrl),
+      downloadUrl: optionalString(entry.downloadUrl),
+      type: optionalString(entry.type),
+      size: optionalNumber(entry.size),
+      relativePath: optionalString(entry.relativePath),
+    });
+  }
+  return items;
+}
+
+/**
+ * 按 kind 解析 payload：只保留该 kind 声明的字段，未知字段丢弃。
+ *
+ * `stage` / `input` / `output` / `steps` 等是工具自有 JSON，按不透明值透传。
+ */
+function normalizeRowPayload<K extends ConversationRowKind>(
+  kind: K,
+  raw: unknown,
+  unknownKind?: string | null
+): ConversationRowPayloadByKind[K] {
+  const source = asRecord(raw) ?? {};
+  switch (kind) {
+    case "turnHeader":
+      return {
+        title: optionalString(source.title),
+        startedAt: optionalString(source.startedAt),
+        state: optionalStatus(source.state),
+        status: optionalStatus(source.status),
+        runOutcome: optionalString(source.runOutcome),
+        runKind: optionalString(source.runKind),
+        runIds: Array.isArray(source.runIds)
+          ? asStringList(source.runIds)
+          : undefined,
+        toolCount: optionalNumber(source.toolCount),
+        stepCount: optionalNumber(source.stepCount),
+        hasTrajectory: optionalBoolean(source.hasTrajectory),
+        workSegments: turnsSegments(source.workSegments),
+        endedAt: optionalString(source.endedAt),
+        activeMs: optionalNumber(source.activeMs),
+        durationMs: optionalNumber(source.durationMs),
+      } as ConversationRowPayloadByKind[K];
+    case "userInput":
+      return {
+        text: optionalString(source.text),
+        attachments: attachments(source.attachments),
+        accepted: optionalBoolean(source.accepted),
+      } as ConversationRowPayloadByKind[K];
+    case "assistantText":
+      return {
+        text: optionalString(source.text),
+        phase: optionalString(source.phase),
+        format: optionalString(source.format),
+      } as ConversationRowPayloadByKind[K];
+    case "reasoning":
+      return { text: optionalString(source.text) } as ConversationRowPayloadByKind[K];
+    case "toolCall":
+      return {
+        messageType: optionalString(source.messageType),
+        stage: source.stage,
+        toolCallId: optionalString(source.toolCallId),
+        streamToolKey: optionalString(source.streamToolKey),
+        toolName: optionalString(source.toolName),
+        displayName: optionalString(source.displayName),
+        input: source.input,
+        output: source.output,
+        error: optionalString(source.error),
+        artifacts: source.artifacts,
+        argumentsText: optionalString(source.argumentsText),
+        argumentsRaw: optionalString(source.argumentsRaw),
+        argsStreaming: optionalBoolean(source.argsStreaming),
+        truncated: optionalBoolean(source.truncated),
+        childSessionId: optionalString(source.childSessionId),
+        childRequestId: optionalString(source.childRequestId),
+      } as ConversationRowPayloadByKind[K];
+    case "artifact":
+      return {
+        path: optionalString(source.path),
+        title: optionalString(source.title),
+        mime: optionalString(source.mime),
+        previewUrl: optionalString(source.previewUrl),
+        downloadUrl: optionalString(source.downloadUrl),
+        size: optionalNumber(source.size),
+        resourceKey: optionalString(source.resourceKey),
+        fileListOnly: optionalBoolean(source.fileListOnly),
+      } as ConversationRowPayloadByKind[K];
+    case "plan":
+      return {
+        title: optionalString(source.title),
+        steps: source.steps,
+        text: optionalString(source.text),
+      } as ConversationRowPayloadByKind[K];
+    case "hitl":
+      return {
+        interactionType: optionalString(source.interactionType),
+        prompt: optionalString(source.prompt),
+        options: source.options,
+        questionId: optionalString(source.questionId),
+        questions: source.questions,
+        answers: source.answers,
+        controlId: optionalString(source.controlId),
+        reason: optionalString(source.reason),
+        streamUrl: optionalString(source.streamUrl),
+        sessionId: optionalString(source.sessionId),
+        approvalId: optionalString(source.approvalId),
+        planContent: optionalString(source.planContent),
+        planFilePath: optionalString(source.planFilePath),
+        approved: optionalBoolean(source.approved),
+        feedback: optionalString(source.feedback),
+        hitlStatus: optionalString(source.hitlStatus),
+        resolved: optionalBoolean(source.resolved),
+      } as ConversationRowPayloadByKind[K];
+    case "subagent":
+      return {
+        childSessionId: optionalString(source.childSessionId),
+        childRequestId: optionalString(source.childRequestId),
+        input: source.input,
+        agentName: optionalString(source.agentName),
+        description: optionalString(source.description),
+        summary: optionalString(source.summary),
+        state: optionalString(source.state),
+        subAgentPhase: optionalString(source.subAgentPhase),
+        subAgentElapsedMs: optionalNumber(source.subAgentElapsedMs),
+        subAgentLiveText: optionalString(source.subAgentLiveText),
+        subAgentProgressLines: Array.isArray(source.subAgentProgressLines)
+          ? asStringList(source.subAgentProgressLines)
+          : undefined,
+        toolCallId: optionalString(source.toolCallId),
+      } as ConversationRowPayloadByKind[K];
+    default:
+      return {
+        messageType: optionalString(source.messageType),
+        stage: source.stage,
+        level: optionalString(source.level),
+        message: optionalString(source.message),
+        code: optionalString(source.code),
+        unknownKind,
+      } as ConversationRowPayloadByKind[K];
+  }
+}
+
 /**
  * 会话状态只做结构校验，未知字段忽略、缺失字段回落安全空态。
  * `state` 缺失（旧服务端）返回 null，调用方必须保留行级兜底。
@@ -315,14 +667,15 @@ export function normalizeConversationRow(raw: unknown): ConversationRow | null {
     return null;
   }
   const unknownKind = !isConversationRowKind(source.kind);
-  const payload =
-    source.payload && typeof source.payload === "object"
-      ? { ...(source.payload as Record<string, unknown>) }
-      : {};
-  if (unknownKind) {
-    payload.unknownKind = typeof source.kind === "string" ? source.kind : null;
-  }
-  return {
+  const kind: ConversationRowKind = unknownKind
+    ? "systemNotice"
+    : (source.kind as ConversationRowKind);
+  const payload = normalizeRowPayload(
+    kind,
+    source.payload,
+    unknownKind && typeof source.kind === "string" ? source.kind : null
+  );
+  const base: ConversationRowBase = {
     protocolVersion:
       typeof source.protocolVersion === "string"
         ? source.protocolVersion
@@ -336,14 +689,13 @@ export function normalizeConversationRow(raw: unknown): ConversationRow | null {
       typeof source.assistantResponseId === "string"
         ? source.assistantResponseId
         : null,
-    kind: unknownKind ? "systemNotice" : (source.kind as ConversationRowKind),
     status: isConversationRowStatus(source.status) ? source.status : "RUNNING",
     orderKey: typeof source.orderKey === "number" ? source.orderKey : 0,
     parentRowId: typeof source.parentRowId === "string" ? source.parentRowId : null,
     createdAt: typeof source.createdAt === "string" ? source.createdAt : "",
     updatedAt: typeof source.updatedAt === "string" ? source.updatedAt : "",
-    payload,
   };
+  return { ...base, kind, payload } as ConversationRow;
 }
 
 /**

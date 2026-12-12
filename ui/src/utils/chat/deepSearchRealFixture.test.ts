@@ -42,14 +42,12 @@ function taskFromStage(
     messageId: fixture.source.toolCallId,
     messageType: "deep_search",
     taskId: `task-${index}`,
-    resultMap: {
-      toolCallId: fixture.source.toolCallId,
-      ...stage,
-      messageType: stage.stage,
-      searchResult: {
-        query: stage.queries || [],
-        docs: [],
-      },
+    toolCallId: fixture.source.toolCallId,
+    ...stage,
+    stage: { messageType: stage.stage },
+    searchResult: {
+      query: stage.queries || [],
+      docs: [],
     },
   } as unknown as CHAT.Task;
 }
@@ -96,7 +94,7 @@ describe("真实 Deep Research run fixture", () => {
 
     expect(cards).toHaveLength(1);
     expect(cards[0].stage).toBe("report");
-    expect(cards[0].task.resultMap?.answer).toContain("AI Agent");
+    expect(cards[0].task.answer).toContain("AI Agent");
   });
 
   it("历史 stages[] 能展开为完整查询、章节与报告卡", () => {
@@ -105,11 +103,8 @@ describe("真实 Deep Research run fixture", () => {
       messageId: fixture.source.toolCallId,
       messageType: "deep_search",
       taskId: "task-real-history",
-      resultMap: {
-        messageType: "deep_search",
-        toolCallId: fixture.source.toolCallId,
-        stages: fixture.stages,
-      },
+      toolCallId: fixture.source.toolCallId,
+      stages: fixture.stages,
     } as unknown as CHAT.Task;
 
     const cards = canonicalizeDeepSearchStages(

@@ -23,20 +23,19 @@ import querySSE from "@/utils/querySSE";
 import {
   type ConversationDelta,
   type ConversationFrame,
-  normalizeConversationDelta,
   normalizeConversationFrame,
 } from "../protocol/delta";
 import { normalizeConversationSnapshot } from "../protocol/snapshot";
-import { isConversationProtocolCompatible } from "../protocol/rows";
+import {
+  CONVERSATION_PROTOCOL_VERSION,
+  isConversationProtocolCompatible,
+} from "../protocol/rows";
 import { useConversationProjectionStore } from "./conversationProjectionStore";
 import {
   type ConversationProjectionProgress,
   subscribeConversationProjectionProgress,
 } from "./conversationProjectionSync";
-import {
-  emitSessionNotice,
-  normalizeSessionNotice,
-} from "./sessionNoticeBus";
+import { emitSessionNotice } from "./sessionNoticeBus";
 import {
   acquireSessionStreamLeadership,
   type SessionStreamLeadership,
@@ -375,39 +374,32 @@ function applyFrame(
     }
     // 快照覆盖当前游标，队列里的旧增量不能再补应用。
     clearPendingDeltas(entry);
-    const snapshot = normalizeConversationSnapshot(frame.payload);
-    if (snapshot) {
-      store().applySnapshot(entry.sessionId, {
-        ...snapshot,
-        sessionId: snapshot.sessionId || frame.sessionId || entry.sessionId,
-        logEpoch: snapshot.logEpoch || frame.logEpoch,
-        seq: snapshot.seq || frame.seq,
-      });
-      // 快照是重连后的唯一收敛点：通知不会补发，这里主动让工作区
-      // 文件树重新对齐一次，避免断线期间漏掉的文件写入一直缺失。
-      emitSessionNotice(entry.sessionId, {
-        kind: "workspace.changed",
-        payload: { kind: "workspace.changed", source: "snapshot" },
-      });
-    }
+    store().applySnapshot(entry.sessionId, {
+      ...frame.payload,
+      sessionId: frame.payload.sessionId || frame.sessionId || entry.sessionId,
+      logEpoch: frame.payload.logEpoch || frame.logEpoch,
+      seq: frame.payload.seq || frame.seq,
+    });
+    // 快照是重连后的唯一收敛点：通知不会补发，这里主动让工作区
+    // 文件树重新对齐一次，避免断线期间漏掉的文件写入一直缺失。
+    emitSessionNotice(entry.sessionId, {
+      kind: "workspace.changed",
+      payload: { kind: "workspace.changed", source: "snapshot" },
+    });
     return;
   }
   if (frame.frameType === "notice") {
     // 通知不占增量序号，也不改变本地 seq；它只触发副作用（如重读文件树）。
-    const notice = normalizeSessionNotice(frame.payload);
-    if (notice) {
-      emitSessionNotice(entry.sessionId, notice);
-    }
+    emitSessionNotice(entry.sessionId, {
+      kind: frame.payload.kind,
+      payload: frame.payload,
+    });
     return;
   }
   if (frame.frameType !== "delta") {
     return;
   }
-  const delta = normalizeConversationDelta(frame.payload);
-  if (!delta) {
-    return;
-  }
-  enqueueDelta(entry, frame, delta);
+  enqueueDelta(entry, frame, frame.payload);
 }
 
 function clearFollowerProbeTimer(entry: SessionConnectionEntry): void {
@@ -558,7 +550,7 @@ function buildStoreSnapshotFrame(sessionId: string): unknown | null {
     return null;
   }
   return {
-    protocolVersion: "1.0",
+    protocolVersion: CONVERSATION_PROTOCOL_VERSION,
     frameType: "snapshot",
     topic: "conversation",
     sessionId,

@@ -437,6 +437,10 @@ upsert 的更新段直接把 `child_request_id` 设置为传入值。某些只�
 
 ### 8.6 D6：修正导航键盘高亮索引
 
+> 2026-12-12 注记：`markWindow` / `resolveMarkWindow` 已退役，导航轨改为
+> `@tanstack/react-virtual` 全量虚拟化；`keyboardLitIndex` 仍然保存全局 index，
+> 但不再做窗口 offset 换算（窗口本身已不存在）。
+
 #### 修复方案
 
 1. `keyboardLitIndex` 始终保存全局 index，不能保存当前窗口内的 offset。

@@ -10,6 +10,7 @@ import {
   applyInlineReplays,
   hydrateSessionForOpen,
   hydrateSessionWithRunningReplay,
+  isRestorableSessionDetail,
   resolveInitialSession,
   resolveInitialSessionId,
   shouldHydrateSessionReplay,
@@ -52,6 +53,21 @@ function createRunningPage(): ConversationHistoryPage {
 }
 
 describe("hydrateSessionForOpen", () => {
+  it("会话存在但首轮 run 还没落库时仍返回空壳会话", async () => {
+    const loadReplay = vi.fn();
+    const page = {
+      ...createRunningPage(),
+      runCount: 0,
+      finishedRunCount: 0,
+      runs: [],
+    };
+
+    const conversation = await hydrateSessionForOpen(page, loadReplay);
+
+    expect(conversation.sessionId).toBe("session-running");
+    expect(conversation.chatList).toEqual([]);
+  });
+
   it("普通会话只返回摘要壳，不逐 run 拉回放", async () => {
     const loadReplay = vi.fn();
 
@@ -91,6 +107,21 @@ describe("hydrateSessionForOpen", () => {
   });
 });
 
+describe("isRestorableSessionDetail", () => {
+  it("只要 sessionId 存在就允许恢复，0 个 run 不算空会话", () => {
+    const emptyPage: ConversationHistoryPage = {
+      ...createRunningPage(),
+      runCount: 0,
+      runs: [],
+    };
+    expect(isRestorableSessionDetail(emptyPage)).toBe(true);
+    expect(isRestorableSessionDetail(null)).toBe(false);
+    expect(
+      isRestorableSessionDetail({ sessionId: "  " } as ConversationHistoryPage)
+    ).toBe(false);
+  });
+});
+
 describe("shouldHydrateSessionReplay", () => {
   it("只有集群会话需要回放", () => {
     expect(
@@ -121,24 +152,17 @@ function createToolCallEvent(): MESSAGE.EventData {
   return {
     taskId: "task-running",
     taskOrder: 1,
-    messageType: "task",
+    messageType: "tool_call",
     messageOrder: 2,
     messageId: "tool-call-running",
-    resultMap: {
-      requestId: "req-running",
-      messageId: "tool-call-running",
-      messageType: "tool_call",
-      finish: false,
-      isFinal: false,
-      resultMap: {
-        messageType: "tool_call",
-        status: "running",
-        toolName: "read_file",
-        toolCallId: "call-running",
-        summary: "读取资料",
-        input: { fileName: "brief.md" },
-      },
-    } as unknown as MESSAGE.Task,
+    requestId: "req-running",
+    finish: false,
+    isFinal: false,
+    status: "running",
+    toolName: "read_file",
+    toolCallId: "call-running",
+    summary: "读取资料",
+    input: { fileName: "brief.md" },
   } as unknown as MESSAGE.EventData;
 }
 

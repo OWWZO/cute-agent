@@ -9,8 +9,7 @@ describe("DeepSearch 展示任务拆分", () => {
     const task = {
       messageType: "deep_search",
       messageTime: "1714041600000",
-      resultMap: {
-        messageType: "chapter_summary",
+      stage: { messageType: "chapter_summary" },
         searchResult: {
           query: ["一章查询一", "一章查询二", "一章查询三", "二章查询一", "二章查询二", "二章查询三"],
           docs: [],
@@ -33,14 +32,13 @@ describe("DeepSearch 展示任务拆分", () => {
             summary: "第二章总结",
           },
         },
-      },
     } as unknown as CHAT.Task;
 
     const rendered = processTaskForRender(task, "deep-search-");
 
     expect(rendered).toHaveLength(2);
-    expect(rendered.map((item) => item.resultMap?.chapterId)).toEqual(["C1", "C2"]);
-    expect(rendered.map((item) => item.resultMap?.chapterTitle)).toEqual([
+    expect(rendered.map((item) => item.chapterId)).toEqual(["C1", "C2"]);
+    expect(rendered.map((item) => item.chapterTitle)).toEqual([
       "第一章",
       "第二章",
     ]);
@@ -50,8 +48,7 @@ describe("DeepSearch 展示任务拆分", () => {
     const task = {
       messageType: "deep_search",
       messageTime: "1714041600001",
-      resultMap: {
-        messageType: "search",
+      stage: { messageType: "search" },
         searchResult: {
           query: ["查询一", "查询二", "查询三", "查询四"],
           docs: [
@@ -83,21 +80,19 @@ describe("DeepSearch 展示任务拆分", () => {
             },
           ],
         },
-      },
     } as unknown as CHAT.Task;
 
     const rendered = processTaskForRender(task, "deep-search-early-");
 
     expect(rendered).toHaveLength(2);
-    expect(rendered.map((item) => item.resultMap?.chapterId)).toEqual(["C1", "C2"]);
+    expect(rendered.map((item) => item.chapterId)).toEqual(["C1", "C2"]);
   });
 
   it("章节重排不会改变已有卡片的 React 身份", () => {
     const makeTask = (c1Order: number, c2Order: number) => ({
       messageType: "deep_search",
       messageTime: "1714041600002",
-      resultMap: {
-        messageType: "chapter_summary",
+      stage: { messageType: "chapter_summary" },
         chapters: {
           C1: {
             chapterId: "C1",
@@ -114,13 +109,12 @@ describe("DeepSearch 展示任务拆分", () => {
             summary: "第二章总结",
           },
         },
-      },
     }) as unknown as CHAT.Task;
 
     const before = processTaskForRender(makeTask(1, 2), "deep-search-stable-");
     const after = processTaskForRender(makeTask(2, 1), "deep-search-stable-");
     const idOf = (items: CHAT.Task[], chapterId: string) =>
-      items.find((item) => item.resultMap?.chapterId === chapterId)?.id;
+      items.find((item) => item.chapterId === chapterId)?.id;
 
     expect(idOf(before, "C1")).toBe(idOf(after, "C1"));
     expect(idOf(before, "C2")).toBe(idOf(after, "C2"));
@@ -131,19 +125,16 @@ describe("DeepSearch 展示任务拆分", () => {
     const searching = {
       messageType: "deep_search",
       messageTime: "1714041600003",
-      resultMap: {
-        messageType: "search",
+      stage: { messageType: "search" },
         searchResult: {
           query: ["查询一"],
           docs: [[{ link: "https://example.com", title: "来源一" }]],
         },
-      },
     } as unknown as CHAT.Task;
     const summarizing = {
       messageType: "deep_search",
       messageTime: "1714041600003",
-      resultMap: {
-        messageType: "chapter_summary",
+      stage: { messageType: "chapter_summary" },
         chapters: {
           C1: {
             chapterId: "C1",
@@ -154,7 +145,6 @@ describe("DeepSearch 展示任务拆分", () => {
             summary: "第一章总结",
           },
         },
-      },
     } as unknown as CHAT.Task;
 
     const [searchCard] = processTaskForRender(searching, "deep-search-identity-");
@@ -167,8 +157,7 @@ describe("DeepSearch 展示任务拆分", () => {
     const partial = {
       messageType: "deep_search",
       messageTime: "1714041600004",
-      resultMap: {
-        messageType: "chapter_summary",
+      stage: { messageType: "chapter_summary" },
         searchResult: {
           query: ["查询一", "查询二"],
           docs: [
@@ -186,16 +175,15 @@ describe("DeepSearch 展示任务拆分", () => {
             summary: "第一章总结",
           },
         },
-      },
     } as unknown as CHAT.Task;
 
     const rendered = processTaskForRender(partial, "deep-search-partial-");
     const queryCard = rendered.find(
-      (item) => item.resultMap?.chapterTitle === "查询二"
+      (item) => item.chapterTitle === "查询二"
     );
 
     expect(rendered).toHaveLength(2);
-    expect(queryCard?.resultMap?.messageType).toBe("search");
+    expect(queryCard?.messageType).toBe("search");
     expect(queryCard?.id).toContain("query:");
   });
 
@@ -205,8 +193,7 @@ describe("DeepSearch 展示任务拆分", () => {
       messageTime: withSecondChapter
         ? "1714041600006"
         : "1714041600005",
-      resultMap: {
-        messageType: "chapter_summary",
+      stage: { messageType: "chapter_summary" },
         searchResult: {
           query: ["查询一", "查询二"],
           docs: [
@@ -236,16 +223,15 @@ describe("DeepSearch 展示任务拆分", () => {
             }
             : {}),
         },
-      },
     }) as unknown as CHAT.Task;
 
     const before = processTaskForRender(makeTask(false), "deep-search-incremental-");
     const after = processTaskForRender(makeTask(true), "deep-search-incremental-");
     const beforeSecond = before.find(
-      (item) => item.resultMap?.chapterTitle === "查询二"
+      (item) => item.chapterTitle === "查询二"
     );
     const afterSecond = after.find(
-      (item) => item.resultMap?.chapterId === "C2"
+      (item) => item.chapterId === "C2"
     );
 
     expect(beforeSecond?.id).toBe(afterSecond?.id);
@@ -257,8 +243,7 @@ describe("DeepSearch 展示任务拆分", () => {
       messageTime: withSecondChapter
         ? "1714041600008"
         : "1714041600007",
-      resultMap: {
-        messageType: "chapter_summary",
+      stage: { messageType: "chapter_summary" },
         searchResult: {
           query: ["查询一", "查询二", "查询三"],
           docs: [
@@ -289,7 +274,6 @@ describe("DeepSearch 展示任务拆分", () => {
             }
             : {}),
         },
-      },
     }) as unknown as CHAT.Task;
 
     const before = processTaskForRender(makeTask(false), "deep-search-order-");
@@ -298,15 +282,14 @@ describe("DeepSearch 展示任务拆分", () => {
     expect(before.map((item) => item.id)).toEqual(
       after.slice(0, before.length).map((item) => item.id)
     );
-    expect(after.map((item) => item.resultMap?.chapterId || item.resultMap?.chapterTitle))
+    expect(after.map((item) => item.chapterId || item.chapterTitle))
       .toEqual(["C1", "C2", "查询三"]);
   });
 
   it("目录先到、查询词后补齐时章节卡保持同一身份", () => {
     const catalogOnly = {
       messageType: "deep_search",
-      resultMap: {
-        messageType: "search",
+      stage: { messageType: "search" },
         searchResult: {
           query: ["查询一"],
           docs: [],
@@ -319,12 +302,10 @@ describe("DeepSearch 展示任务拆分", () => {
             },
           ],
         },
-      },
     } as unknown as CHAT.Task;
     const summarizing = {
       messageType: "deep_search",
-      resultMap: {
-        messageType: "chapter_summary",
+      stage: { messageType: "chapter_summary" },
         searchResult: {
           query: ["查询一"],
           docs: [[{ link: "https://example.com/a", title: "来源一" }]],
@@ -339,7 +320,6 @@ describe("DeepSearch 展示任务拆分", () => {
             summary: "第一章总结",
           },
         },
-      },
     } as unknown as CHAT.Task;
 
     const [catalogCard] = processTaskForRender(
@@ -358,8 +338,7 @@ describe("DeepSearch 展示任务拆分", () => {
     const task = {
       messageType: "deep_search",
       messageTime: "1714041600009",
-      resultMap: {
-        messageType: "chapter_summary",
+      stage: { messageType: "chapter_summary" },
         answer: "最终总结",
         chapterSummary: "最终总结",
         chapterTitle: "最终总结",
@@ -388,20 +367,19 @@ describe("DeepSearch 展示任务拆分", () => {
             summary: "第二章总结",
           },
         },
-      },
     } as unknown as CHAT.Task;
 
     const rendered = processTaskForRender(task, "deep-search-isolated-");
 
-    expect(rendered.map((item) => item.resultMap?.chapterSummary)).toEqual([
+    expect(rendered.map((item) => item.chapterSummary)).toEqual([
       "第一章总结",
       "第二章总结",
     ]);
-    expect(rendered.map((item) => item.resultMap?.answer)).toEqual([
+    expect(rendered.map((item) => item.answer)).toEqual([
       "第一章总结",
       "第二章总结",
     ]);
-    expect(rendered.every((item) => item.resultMap?.answer !== "最终总结")).toBe(
+    expect(rendered.every((item) => item.answer !== "最终总结")).toBe(
       true
     );
   });
@@ -412,12 +390,9 @@ describe("getTaskRenderSignature 缓存失效契约", () => {
     messageId: "m1",
     messageType: "tool_call",
     messageTime: "1714041600000",
-    resultMap: {
-      messageType: "tool_call",
-      toolName: "workspace_read",
-      toolCallId: "c1",
-      argumentsText: '{"path":"a.ts"}',
-    },
+    toolName: "workspace_read",
+    toolCallId: "c1",
+    argumentsText: '{"path":"a.ts"}',
   } as unknown as Parameters<typeof getTaskRenderSignature>[0];
 
   const sig = (patch: Record<string, unknown>, baseId = "m1") =>
@@ -440,13 +415,11 @@ describe("getTaskRenderSignature 缓存失效契约", () => {
       messageId: "deep-1",
       messageType: "deep_search",
       messageTime: "1714041600000",
-      resultMap: {
-        messageType: "search",
+      stage: { messageType: "search" },
         searchResult: {
           query: ["查询一"],
           docs: [[]],
         },
-      },
     } as unknown as Parameters<typeof getTaskRenderSignature>[0];
 
     expect(
@@ -461,16 +434,16 @@ describe("getTaskRenderSignature 缓存失效契约", () => {
     ["messageId", { messageId: "m2" }],
     ["messageType", { messageType: "tool_result" }],
     ["messageTime", { messageTime: "1714041600001" }],
-    ["resultMap.status", { resultMap: { ...base.resultMap, status: "running" } }],
-    ["resultMap.summary", { resultMap: { ...base.resultMap, summary: "s" } }],
-    ["resultMap.isFinal", { resultMap: { ...base.resultMap, isFinal: true } }],
+    ["status", { ...base, status: "running" }],
+    ["summary", { ...base, summary: "s" }],
+    ["isFinal", { ...base, isFinal: true }],
     [
       "argumentsText 增长",
-      { resultMap: { ...base.resultMap, argumentsText: '{"path":"a.ts","x":1}' } },
+      { ...base, argumentsText: '{"path":"a.ts","x":1}' },
     ],
     [
       "argumentsText 相同长度但内容不同",
-      { resultMap: { ...base.resultMap, argumentsText: '{"path":"b.ts"}' } },
+      { ...base, argumentsText: '{"path":"b.ts"}' },
     ],
     ["toolThought", { toolThought: "想一下" }],
     ["plan.stepStatus", { plan: { steps: [], stepStatus: ["completed"] } }],
@@ -501,7 +474,7 @@ describe("签名对大 payload 的规模", () => {
     getTaskRenderSignature(
       {
         ...base,
-        resultMap: { messageType: "tool_call", argumentsText },
+        messageType: "tool_call", argumentsText,
       } as never,
       "m1"
     );
@@ -528,14 +501,12 @@ describe("DeepSearch React 身份", () => {
       messageType: "deep_search",
       messageId: "deep-msg",
       messageTime: "1714041600000",
-      resultMap: {
-        messageType: "search",
+      stage: { messageType: "search" },
         toolCallId: "call-deep-1",
         searchResult: {
           query: ["查询一", "查询二"],
           docs: [[], []],
         },
-      },
     } as unknown as CHAT.Task;
 
     const cards = canonicalizeDeepSearchTask(

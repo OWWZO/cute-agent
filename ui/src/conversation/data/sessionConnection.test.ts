@@ -29,6 +29,7 @@ import {
   resyncSessionConnection,
 } from "./sessionConnection";
 import { subscribeSessionNotice } from "./sessionNoticeBus";
+import type { ConversationRow } from "../protocol/rows";
 
 type QuerySSEConfig = {
   signal: AbortSignal;
@@ -42,6 +43,10 @@ let calls: Array<{ config: QuerySSEConfig; url: string }> = [];
 
 function session(sessionId: string) {
   return useConversationProjectionStore.getState().sessions[sessionId];
+}
+
+function rowText(row?: ConversationRow): string | undefined {
+  return row?.kind === "assistantText" ? row.payload.text : undefined;
 }
 
 describe("session connection leases", () => {
@@ -158,7 +163,7 @@ describe("session connection leases", () => {
     acquireSessionConnection("session-1", 8);
 
     calls[0]?.config.handleMessage({
-      protocolVersion: "1.0",
+      protocolVersion: "2.0",
       frameType: "snapshot",
       sessionId: "session-1",
       logEpoch: "epoch-1",
@@ -168,7 +173,7 @@ describe("session connection leases", () => {
     handler.mockClear();
 
     calls[0]?.config.handleMessage({
-      protocolVersion: "1.0",
+      protocolVersion: "2.0",
       frameType: "notice",
       sessionId: "session-1",
       logEpoch: "epoch-1",
@@ -190,7 +195,7 @@ describe("session connection leases", () => {
     calls[0]?.config.handleOpen();
 
     calls[0]?.config.handleMessage({
-      protocolVersion: "2.0",
+      protocolVersion: "3.0",
       frameType: "snapshot",
       sessionId: "session-1",
       logEpoch: "epoch-2",
@@ -249,7 +254,7 @@ describe("session connection leases", () => {
     acquireSessionConnection("session-1", 8);
 
     calls[0]?.config.handleMessage({
-      protocolVersion: "1.0",
+      protocolVersion: "2.0",
       frameType: "snapshot",
       topic: "conversation",
       sessionId: "session-1",
@@ -278,14 +283,14 @@ describe("session connection leases", () => {
     const projection = session("session-1");
     expect(projection?.logEpoch).toBe("epoch-1");
     expect(projection?.seq).toBe(3);
-    expect(projection?.rowsById["llm:1"]?.payload.text).toBe("hello");
+    expect(rowText(projection?.rowsById["llm:1"])).toBe("hello");
   });
 
   it("coalesces consecutive deltas into one store commit", () => {
     vi.useFakeTimers();
     acquireSessionConnection("session-1", 8);
     calls[0]?.config.handleMessage({
-      protocolVersion: "1.0",
+      protocolVersion: "2.0",
       frameType: "snapshot",
       topic: "conversation",
       sessionId: "session-1",
@@ -312,7 +317,7 @@ describe("session connection leases", () => {
     });
 
     const delta = (seq: number, text: string) => ({
-      protocolVersion: "1.0",
+      protocolVersion: "2.0",
       frameType: "delta",
       topic: "conversation",
       sessionId: "session-1",
@@ -330,7 +335,7 @@ describe("session connection leases", () => {
     vi.advanceTimersByTime(16);
 
     expect(session("session-1")?.seq).toBe(5);
-    expect(session("session-1")?.rowsById["llm:1"]?.payload.text).toBe(
+    expect(rowText(session("session-1")?.rowsById["llm:1"])).toBe(
       "helloab"
     );
   });
@@ -338,7 +343,7 @@ describe("session connection leases", () => {
   it("reconnects with a fresh snapshot when a delta sequence is missed", () => {
     acquireSessionConnection("session-1", 8);
     calls[0]?.config.handleMessage({
-      protocolVersion: "1.0",
+      protocolVersion: "2.0",
       frameType: "snapshot",
       topic: "conversation",
       sessionId: "session-1",
@@ -357,7 +362,7 @@ describe("session connection leases", () => {
     });
 
     calls[0]?.config.handleMessage({
-      protocolVersion: "1.0",
+      protocolVersion: "2.0",
       frameType: "delta",
       topic: "conversation",
       sessionId: "session-1",

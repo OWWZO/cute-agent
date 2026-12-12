@@ -38,12 +38,10 @@ describe("workspaceFiles session aggregation", () => {
       { name: "a.md", relativePath: "a.md", size: 1 },
     ] as never);
     const artifactTask = {
-      messageType: "file",
-      resultMap: { messageType: "file", fileInfo: [{ fileName: "a.md" }] },
+      messageType: "file", fileInfo: [{ fileName: "a.md" }],
     } as unknown as PanelItemType;
     const liveTask = {
-      messageType: "file",
-      resultMap: { messageType: "file", fileInfo: [{ fileName: "live.md" }] },
+      messageType: "file", fileInfo: [{ fileName: "live.md" }],
     } as unknown as PanelItemType;
 
     const loaded = buildSidebarFileTasks({
@@ -94,11 +92,10 @@ describe("workspaceFiles session aggregation", () => {
     const tasks = [
       {
         messageType: "tool_result",
-        resultMap: { toolName: "Read" },
+        toolName: "Read",
       },
       {
         messageType: "html",
-        resultMap: { messageType: "html" },
       },
     ] as any;
 
@@ -109,13 +106,10 @@ describe("workspaceFiles session aggregation", () => {
     const tasks = [
       {
         messageType: "html",
-        resultMap: {
-          messageType: "html",
           toolName: "canvas_publish",
           primaryFileName: "page.html",
           previewUrl: "http://x/preview/s/page.html",
           downloadUrl: "http://x/download/s/page.html",
-        },
       },
     ] as any;
 
@@ -167,8 +161,6 @@ describe("workspaceFiles session aggregation", () => {
     const tasks = [
       {
         messageType: "file",
-        resultMap: {
-          messageType: "file",
           fileListOnly: true,
           fileInfo: [
             {
@@ -178,7 +170,6 @@ describe("workspaceFiles session aggregation", () => {
               ossUrl: "http://x/download/s/out/report.md",
             },
           ],
-        },
       },
     ] as any;
 
@@ -216,9 +207,7 @@ describe("workspaceFiles session aggregation", () => {
       tasks: [],
       multiAgent: { tasks: [] },
       conclusion: {
-        resultMap: {
-          artifactKeys: ["data.csv"],
-        },
+        artifactKeys: ["data.csv"],
       },
       generatedFiles: [
         {
@@ -735,8 +724,7 @@ describe("upsertWorkspaceTab：同一个文件只留一个预览 tab", () => {
     ({
       id,
       messageType: "tool_result",
-      resultMap: {
-        toolName: "Write",
+      toolName: "Write",
         fileInfo: [
           {
             fileName: "page.html",
@@ -746,7 +734,6 @@ describe("upsertWorkspaceTab：同一个文件只留一个预览 tab", () => {
             ossUrl: "http://x/download/s/out/page.html",
           },
         ],
-      },
     }) as unknown as CHAT.Task;
 
   const taskTab = (id: string): WorkspaceTab =>

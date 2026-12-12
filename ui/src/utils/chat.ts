@@ -10,7 +10,6 @@ import {
 import { parseEventData } from "@/utils/sseParsers";
 import {
   resolveTaskToolResult,
-  resolveTaskResultMap,
   TERMINAL_TOOL_STATUSES,
   toolStatusRank,
   resolveToolCallActionText,
@@ -22,7 +21,6 @@ import {
   AGENT_DISPATCH_TOOL_NAME,
   buildSubAgentAction,
   isSubAgentParentTask,
-  resolveParentToolUseId,
 } from "./chat/subagent";
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -50,7 +48,6 @@ export function buildTaskFromEventData(eventData: MESSAGE.EventData): MESSAGE.Ta
   const merged: Record<string, unknown> = {
     ...(eventData as unknown as Record<string, unknown>),
   };
-  delete merged.resultMap;
 
   const task = {
     taskId: eventData.taskId,
@@ -62,16 +59,7 @@ export function buildTaskFromEventData(eventData: MESSAGE.EventData): MESSAGE.Ta
   if (toolResult && !task.toolResult) {
     task.toolResult = toolResult as MESSAGE.ToolResult;
   }
-  const resultMap = resolveTaskResultMap(task);
-  if (resultMap.status && !task.resultMap?.status) {
-    task.resultMap = {
-      ...(task.resultMap || {}),
-      status: String(resultMap.status),
-      ...(resultMap.errorMsg && !task.resultMap?.errorMsg
-        ? { errorMsg: String(resultMap.errorMsg) }
-        : {}),
-    } as MESSAGE.ResultMap;
-  }
+  // 业务字段已经随 eventData 平铺到任务顶层，无需再补第二份。
   return task;
 }
 
@@ -149,65 +137,6 @@ export function getStableTaskIdentity(
 
 
 
-function toLlmRoundKey(raw: unknown): number | undefined {
-  if (raw === null || raw === undefined || raw === "") {
-    return undefined;
-  }
-  const value = Number(raw);
-  return Number.isFinite(value) ? value : undefined;
-}
-
-/** 读取行事件所属的模型轮次；缺失时返回 undefined，交由到达顺序兜底。 */
-function readLlmRoundKey(
-  task?: Partial<CHAT.Task> | Partial<MESSAGE.Task>
-): number | undefined {
-  if (!task) {
-    return undefined;
-  }
-  const record = task as Record<string, unknown>;
-  const resultMap = (record.resultMap || {}) as Record<string, unknown>;
-  return toLlmRoundKey(
-    resultMap.llmInvocationId ??
-      record.llmInvocationId
-  );
-}
-
-/**
- * 正文封口位置：同一轮里正文永远排在本轮第一张工具卡之前，后续轮排在前面所有轮之后。
- * 只看轮次、不看到达顺序，因此工具帧先到、重复投递、断线重放都不会改变结果。
- * 没有轮次的行（子 Agent 透传、旧数据）不参与定位，保持原有相对顺序。
- */
-function findRoundInsertIndex(
-  group: MESSAGE.Task[],
-  roundKey?: number
-): number {
-  if (roundKey === undefined) {
-    return group.length;
-  }
-  let insertAt = group.length;
-  for (let index = 0; index < group.length; index += 1) {
-    const item = group[index];
-    // 子 Agent 透传行跟随父卡，不参与父会话的轮次排序。
-    if (resolveParentToolUseId(item)) {
-      continue;
-    }
-    const itemKey = readLlmRoundKey(item);
-    if (itemKey === undefined) continue;
-    if (itemKey > roundKey) {
-      insertAt = index;
-      break;
-    }
-    // 同一轮里正文必须排在本轮第一张工具卡之前；但如果前面已经有同轮正文
-    // （重试 / 重复投递产生不同 messageId），后来的正文要排在它后面，
-    // 否则两段文字的顺序会被反转。
-    if (itemKey === roundKey && item.messageType !== "agent_stream") {
-      insertAt = index;
-      break;
-    }
-  }
-  return insertAt;
-}
-
 /**
  * 同一段正文的身份判定。
  *
@@ -217,10 +146,6 @@ function findRoundInsertIndex(
  * 同一轮确实可能产生两段不同正文，因此正文不同不能合并。
  */
 
-/**
- * 兜底锚点：没有轮次信息的旧数据/旧版本后端，仍按“开段时组内已有几张卡”归位。
- * 带 llmInvocationId 的行不读它，走 {@link findRoundInsertIndex}。
- */
 /**
  * 处理总结阶段的流式增量文本（agent_stream）。
  * 多智能体模式下先写入临时 conclusion，等待最终 result 覆盖。
@@ -250,7 +175,7 @@ function isStreamedConclusion(
 /**
  * 把 result 侧的元数据合并进流式正文段（正文不动）。
  *
- * buildTaskFromEventData 会把 resultMap 平铺到 task 顶层，这里精确挑选文件/产物字段，
+ * buildTaskFromEventData 会把业务字段平铺到 task 顶层，这里精确挑选文件/产物字段，
  * 避免把 taskId / messageId 等标识覆盖掉流式段自己的。
  */
 function mergeResultMetadataIntoStreamed(
@@ -259,14 +184,14 @@ function mergeResultMetadataIntoStreamed(
 ) {
   streamed.isFinal = true;
   streamed.finish = true;
-  streamed.resultMap = {
-    ...(streamed.resultMap || {}),
-    ...(Array.isArray(meta.fileList) ? { fileList: meta.fileList } : {}),
-    ...(Array.isArray(meta.artifactRefs) ? { artifactRefs: meta.artifactRefs } : {}),
-    ...(meta.artifactKeys !== undefined ? { artifactKeys: meta.artifactKeys } : {}),
-    // 正文以流式段为准；文件/产物等元数据以 result 为准
-    taskSummary: streamed.result,
-  };
+  if (Array.isArray(meta.fileList)) {
+    streamed.fileList = meta.fileList as MESSAGE.FileInfo[];
+  }
+  if (Array.isArray(meta.artifactRefs)) {
+    streamed.artifactRefs = meta.artifactRefs as MESSAGE.ArtifactReference[];
+  }
+  // 正文以流式段为准；文件/产物等元数据以 result 为准
+  streamed.taskSummary = streamed.result;
 }
 
 export function settleRootResultConclusion(
@@ -393,8 +318,8 @@ export function mergeToolCallStreamingTask(
   previous: MESSAGE.Task,
   next: MESSAGE.Task
 ): MESSAGE.Task {
-  const prevMap = (previous.resultMap || {}) as MESSAGE.ResultMap;
-  const nextMap = (next.resultMap || {}) as MESSAGE.ResultMap;
+  const prevMap = (previous) as MESSAGE.ResultMap;
+  const nextMap = (next) as MESSAGE.ResultMap;
 
   const prevArgs = resolveToolCallArgumentsText(prevMap);
   const nextArgs = resolveToolCallArgumentsText(nextMap);
@@ -485,14 +410,22 @@ export function mergeToolCallStreamingTask(
     next.messageId;
   const timing = mergeTaskTiming(previous.timing, next.timing);
 
-  return {
+  const mergedTask = {
     ...previous,
     ...next,
+    ...mergedResultMap,
     ...(timing ? { timing } : {}),
     messageId: stableMessageId,
     messageType: "tool_call",
-    resultMap: mergedResultMap,
   } as MESSAGE.Task;
+  if (terminal) {
+    // 扁平化后 progress 字段可能来自 ...next/...previous，需要在最终对象上再清一次。
+    delete mergedTask.progressText;
+    delete mergedTask.progressCurrent;
+    delete mergedTask.progressTotal;
+    delete mergedTask.progressPercent;
+  }
+  return mergedTask;
 }
 
 /**
@@ -635,7 +568,7 @@ export const buildAction = (task: CHAT.Task): TaskAction => {
       return {
         action: "正在分析数据",
         tool: "数据分析工具",
-        name: task.resultMap.task
+        name: task.task
       };
 
     default:
@@ -654,16 +587,16 @@ export const buildAction = (task: CHAT.Task): TaskAction => {
   function handleToolResult(task: CHAT.Task) {
     const toolResult = resolveTaskToolResult(task);
     const primaryFile = getPrimaryTaskFile(task);
-    const resultMap = task?.resultMap || {};
+    const fields = task;
     const toolName =
       toolResult?.toolName ||
-      resultMap.toolName ||
+      fields.toolName ||
       "";
     const completed = Boolean(
       task.finish ||
       task.isFinal ||
-      resultMap.isFinal ||
-      resultMap.status === "success"
+      fields.isFinal ||
+      fields.status === "success"
     );
 
     if (toolName === "run_sql") {
@@ -722,22 +655,22 @@ export const buildAction = (task: CHAT.Task): TaskAction => {
    * 工具下发阶段优先展示目标文件/路径，让用户立刻知道当前卡在“调用哪个工具做什么”。
    */
   function handleToolCallTask(task: CHAT.Task) {
-    if (isSubAgentParentTask(task) || task?.resultMap?.toolName === AGENT_DISPATCH_TOOL_NAME) {
+    if (isSubAgentParentTask(task) || task?.toolName === AGENT_DISPATCH_TOOL_NAME) {
       return buildSubAgentAction(task);
     }
-    if (task?.resultMap?.toolName === "run_sql") {
+    if (task?.toolName === "run_sql") {
       return {
         action: "正在查询数据",
         tool: "问数",
         name: String(
-          resolveToolCallInput(task.resultMap as unknown as MESSAGE.ResultMap)?.sql || ""
+          resolveToolCallInput(task as unknown as MESSAGE.ResultMap)?.sql || ""
         ),
       };
     }
     return {
       action: resolveToolCallActionText(task),
-      tool: task?.resultMap?.toolName || "",
-      name: resolveToolCallTargetName(task?.resultMap as unknown as MESSAGE.ResultMap | undefined)
+      tool: task?.toolName || "",
+      name: resolveToolCallTargetName(task as unknown as MESSAGE.ResultMap | undefined)
     };
   }
 
@@ -748,7 +681,7 @@ export const buildAction = (task: CHAT.Task): TaskAction => {
    */
   function handleFileTask(task: CHAT.Task) {
     return {
-      action: task?.resultMap?.command || "",
+      action: task?.command || "",
       tool: "文件编辑器",
       name: getPrimaryTaskFileName(task)
     };
@@ -760,15 +693,15 @@ export const buildAction = (task: CHAT.Task): TaskAction => {
    * @returns 动作信息对象
    */
   function handleDeepSearchTask(task: CHAT.Task) {
-    const stage = resolveDeepSearchStage(task?.resultMap?.messageType);
+    const stage = resolveDeepSearchStage(task?.messageType);
     const queryText =
       stage === "report"
-        ? formatDeepSearchQueryText(task?.resultMap?.query) ||
-          formatDeepSearchQueryText(task?.resultMap?.searchResult?.query)
-        : formatDeepSearchQueryText(task?.resultMap?.searchResult?.query);
+        ? formatDeepSearchQueryText(task?.query) ||
+          formatDeepSearchQueryText(task?.searchResult?.query)
+        : formatDeepSearchQueryText(task?.searchResult?.query);
 
     return {
-      action: resolveDeepSearchActionText(stage, task?.resultMap?.isFinal),
+      action: resolveDeepSearchActionText(stage, task?.isFinal),
       tool: "深度搜索",
       name: queryText
     };

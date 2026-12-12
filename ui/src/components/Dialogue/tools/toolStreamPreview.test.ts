@@ -11,19 +11,19 @@ describe("toolStreamPreview", () => {
     expect(
       isToolArgStreaming({
         messageType: "tool_call",
-        resultMap: { status: "streaming" },
+        status: "streaming",
       } as CHAT.Task)
     ).toBe(true);
     expect(
       isToolArgStreaming({
         messageType: "tool_call",
-        resultMap: { status: "running" },
+        status: "running",
       } as CHAT.Task)
     ).toBe(false);
     expect(
       isToolArgStreaming({
         messageType: "tool_call",
-        resultMap: { status: "running", argsStreaming: true },
+        status: "running", argsStreaming: true,
       } as CHAT.Task)
     ).toBe(true);
   });
@@ -32,20 +32,16 @@ describe("toolStreamPreview", () => {
     expect(
       shouldShowToolArgStream({
         messageType: "tool_call",
-        resultMap: {
-          status: "running",
+        status: "running",
           argumentsRaw: '{"code":"print(1)"}',
-        },
       } as CHAT.Task)
     ).toBe(true);
     expect(
       shouldShowToolArgStream({
         messageType: "tool_call",
-        resultMap: {
-          status: "success",
+        status: "success",
           argumentsRaw: '{"code":"print(1)"}',
           isFinal: true,
-        },
       } as CHAT.Task)
     ).toBe(false);
   });
@@ -55,7 +51,7 @@ describe("toolStreamPreview", () => {
       expect(
         isToolArgStreaming({
           messageType: "tool_call",
-          resultMap: { status, argsStreaming: true },
+          status, argsStreaming: true,
         } as CHAT.Task)
       ).toBe(false);
     }

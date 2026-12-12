@@ -493,3 +493,9 @@
 | 可选能力 AVAILABLE / DEGRADED / DISABLED 状态机与恢复 | 已覆盖 | `docs/architecture/runtime/README.md` |
 | Python `/health` 与 `start-all` 就绪探测 | 已覆盖 | `docs/guides/runbooks/service-wont-start.md` |
 | 注册/登录 Bean Validation 边界 | 已覆盖 | `docs/reference/test-suite-map.md` |
+
+## ChatView 重构浏览器验收（2026-12-11）
+
+| 代码/功能区域 | 覆盖 | 主文档 |
+|---|---|---|
+| 主会话 canonical 行投影、连续发消息收口与 500 行首屏/分页 E2E | 已覆盖 | `docs/reference/chatview-refactor-e2e-2026-12-11.md` |

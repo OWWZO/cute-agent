@@ -19,7 +19,7 @@ import {
 import { cn } from "@/lib/utils";
 
 type PlanComposerBarProps = {
-  chat?: CHAT.ChatItem;
+  chat?: CHAT.SessionTurnSummary;
   taskList?: CHAT.Task[];
   /** canonical 行算出的 HITL 任务；给出时不再扫描 chat/taskList。 */
   tasks?: CHAT.Task[];

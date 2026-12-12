@@ -16,9 +16,9 @@ import {
 } from "./deepSearch";
 import { canOpenTaskWorkspacePanel } from "@/components/ChatView/streamState";
 
-type DeepSearchPreviewTask = Pick<CHAT.Task, "messageType" | "resultMap">;
+type DeepSearchPreviewTask = Pick<CHAT.Task, "messageType" | "stage" | "searchResult">;
 type DeepSearchPreviewSearchResult = NonNullable<
-  CHAT.Task["resultMap"]["searchResult"]
+  CHAT.Task["searchResult"]
 >;
 
 function createDoc(link: string, title: string, content: string): MESSAGE.Doc {
@@ -33,15 +33,13 @@ function createDoc(link: string, title: string, content: string): MESSAGE.Doc {
 function createPreviewTask(
   stage: "extend" | "search" | "chapter_summary" | "report",
   searchResult: DeepSearchPreviewSearchResult,
-  extra?: Partial<CHAT.Task["resultMap"]>
+  extra?: Partial<CHAT.Task>
 ): DeepSearchPreviewTask {
   return {
     messageType: "deep_search",
-    resultMap: {
-      messageType: stage,
-      searchResult,
-      ...extra,
-    } as CHAT.Task["resultMap"],
+    stage: { messageType: stage },
+    searchResult,
+    ...extra,
   };
 }
 
@@ -213,6 +211,23 @@ describe("deepSearch utils", () => {
     expect(model).toBeUndefined();
   });
 
+  it("extend 阶段进入终态后不再保持加载中", () => {
+    const model = buildDeepSearchPreviewModel({
+      ...createPreviewTask("extend", {
+        query: ["问题A"],
+        docs: [],
+      }),
+      status: "cancelled",
+      isFinal: true,
+    });
+
+    expect(model).toMatchObject({
+      stage: "extend",
+      statusLabel: "已停止",
+      loading: false,
+    });
+  });
+
   it("report 阶段复用同一时间线卡片，不切换组件树", () => {
     const task = {
       ...createPreviewTask("report", {
@@ -229,6 +244,22 @@ describe("deepSearch utils", () => {
       statusLabel: "报告完成",
       loading: false,
       interactive: true,
+    });
+  });
+
+  it("report 阶段只有顶层 query 时也能显示真实查询方向", () => {
+    const task = {
+      messageType: "deep_search",
+      isFinal: true,
+      stage: { messageType: "report" },
+      query: "React 19 的主要新特性",
+      answer: "报告正文",
+    };
+
+    expect(buildDeepSearchTimelineCardModel(task)).toMatchObject({
+      stage: "report",
+      query: "React 19 的主要新特性",
+      statusLabel: "报告完成",
     });
   });
 });

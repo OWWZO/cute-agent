@@ -1,0 +1,142 @@
+package org.wwz.ai.test.domain.conversation;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.junit.Assert;
+import org.junit.Test;
+import org.wwz.ai.domain.agent.conversation.ConversationRow;
+import org.wwz.ai.domain.agent.conversation.ConversationRowKind;
+import org.wwz.ai.domain.agent.conversation.ConversationRowStatus;
+
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * wire payload 只允许 schema 字段：未知键必须在序列化边界丢弃。
+ */
+public class ConversationRowPayloadWireTest {
+
+    private final ObjectMapper mapper = new ObjectMapper();
+
+    @Test
+    public void turnHeaderDropsUnknownKeys() throws Exception {
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("title", "hi");
+        payload.put("runIds", List.of("run-1", "run-2"));
+        payload.put("toolCount", 3);
+        payload.put("hasTrajectory", true);
+        payload.put("workSegments", List.of(Map.of(
+                "runId", "run-1",
+                "state", "RUNNING",
+                "startedAt", "2026-12-11T00:00:00Z",
+                "legacyField", "drop-me"
+        )));
+        payload.put("legacyEventData", Map.of("secret", "drop-me"));
+
+        Map<?, ?> wire = wirePayload(ConversationRowKind.TURN_HEADER, payload);
+
+        Assert.assertEquals("hi", wire.get("title"));
+        Assert.assertEquals(List.of("run-1", "run-2"), wire.get("runIds"));
+        Assert.assertEquals(3, ((Number) wire.get("toolCount")).intValue());
+        Assert.assertEquals(Boolean.TRUE, wire.get("hasTrajectory"));
+        Assert.assertFalse(wire.containsKey("legacyEventData"));
+        Map<?, ?> segment = (Map<?, ?>) ((List<?>) wire.get("workSegments")).get(0);
+        Assert.assertFalse(segment.containsKey("legacyField"));
+    }
+
+    @Test
+    public void toolCallKeepsIdentityAndOpaqueJsonOnly() throws Exception {
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("toolCallId", "call-1");
+        payload.put("streamToolKey", 17);
+        payload.put("toolName", "read_file");
+        payload.put("argumentsText", "{\"path\":\"a.txt\"");
+        payload.put("argsStreaming", true);
+        payload.put("input", Map.of("path", "a.txt"));
+        payload.put("output", Map.of("ok", true));
+        payload.put("stage", Map.of("messageType", "deep_search"));
+        payload.put("errorMsg", "legacy-alias");
+
+        Map<?, ?> wire = wirePayload(ConversationRowKind.TOOL_CALL, payload);
+
+        Assert.assertEquals("call-1", wire.get("toolCallId"));
+        Assert.assertEquals("17", wire.get("streamToolKey"));
+        Assert.assertEquals("read_file", wire.get("toolName"));
+        Assert.assertEquals(Boolean.TRUE, wire.get("argsStreaming"));
+        Assert.assertFalse(wire.containsKey("displayName"));
+        Assert.assertFalse(wire.containsKey("errorMsg"));
+        Assert.assertTrue(wire.get("input") instanceof Map);
+    }
+
+    @Test
+    public void hitlKeepsDecisionFields() throws Exception {
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("interactionType", "plan_approval");
+        payload.put("approvalId", "approval-1");
+        payload.put("planContent", "# plan");
+        payload.put("approved", true);
+        payload.put("feedback", "ok");
+        payload.put("hitlStatus", "completed");
+        payload.put("resolved", true);
+        payload.put("editedPlanContent", "legacy");
+
+        Map<?, ?> wire = wirePayload(ConversationRowKind.HITL, payload);
+
+        Assert.assertEquals("approval-1", wire.get("approvalId"));
+        Assert.assertEquals("# plan", wire.get("planContent"));
+        Assert.assertEquals(Boolean.TRUE, wire.get("approved"));
+        Assert.assertEquals(Boolean.TRUE, wire.get("resolved"));
+        Assert.assertFalse(wire.containsKey("editedPlanContent"));
+    }
+
+    @Test
+    public void everyKindSerialisesAnObjectPayload() throws Exception {
+        Set<String> allowed = Set.of(
+                "title", "startedAt", "state", "status", "runOutcome", "runKind",
+                "runIds", "toolCount", "stepCount", "hasTrajectory", "workSegments",
+                "endedAt", "activeMs", "durationMs", "text", "attachments", "accepted",
+                "phase", "format", "messageType", "stage", "toolCallId", "streamToolKey",
+                "toolName", "displayName", "input", "output", "error", "artifacts",
+                "argumentsText", "argumentsRaw", "argsStreaming", "truncated",
+                "childSessionId", "childRequestId", "agentName", "description", "summary",
+                "subAgentPhase", "subAgentElapsedMs", "subAgentLiveText",
+                "subAgentProgressLines", "path", "mime", "previewUrl", "downloadUrl",
+                "size", "resourceKey", "fileListOnly", "interactionType", "prompt",
+                "options", "questionId", "questions", "answers", "controlId", "reason",
+                "streamUrl", "sessionId", "approvalId", "planContent", "planFilePath",
+                "approved", "feedback", "hitlStatus", "resolved", "steps", "level",
+                "message", "code"
+        );
+        for (ConversationRowKind kind : ConversationRowKind.values()) {
+            Map<String, Object> payload = new LinkedHashMap<>();
+            payload.put("unknownLegacyKey", "drop-me");
+            Map<?, ?> wire = wirePayload(kind, payload);
+            for (Object key : wire.keySet()) {
+                Assert.assertTrue("unexpected key for " + kind + ": " + key,
+                        allowed.contains(String.valueOf(key)));
+            }
+        }
+    }
+
+    private Map<?, ?> wirePayload(ConversationRowKind kind,
+                                  Map<String, Object> payload) throws Exception {
+        ConversationRow row = ConversationRow.builder()
+                .protocolVersion(ConversationRow.PROTOCOL_VERSION)
+                .rowId("row-1")
+                .entityId("row-1")
+                .sessionId("session-1")
+                .runId("run-1")
+                .turnId("turn-1")
+                .kind(kind)
+                .status(ConversationRowStatus.RUNNING)
+                .orderKey(1L)
+                .createdAt("2026-12-11T00:00:00Z")
+                .updatedAt("2026-12-11T00:00:00Z")
+                .payload(payload)
+                .build();
+        Map<?, ?> json = mapper.readValue(mapper.writeValueAsString(row), Map.class);
+        Assert.assertTrue(json.get("payload") instanceof Map);
+        return (Map<?, ?>) json.get("payload");
+    }
+}

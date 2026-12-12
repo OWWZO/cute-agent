@@ -50,7 +50,6 @@ import {
   ROUTES,
 } from "@/router/routes";
 import {
-  isHistoryDetailEmpty,
   mergeConversationSummaryPreservingTrace,
   mergeRunReplayIntoConversation,
 } from "@/utils/conversationHistory";
@@ -81,6 +80,7 @@ import {
 import FeaturedConversationAdminPanel from "./FeaturedConversationAdminPanel";
 import {
   hydrateSessionForOpen,
+  isRestorableSessionDetail,
   resolveInitialSession,
   type SessionRestoreReason,
 } from "./sessionBootstrap";
@@ -372,6 +372,22 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
   const currentConversationRef = useRef(currentConversation);
   currentConversationRef.current = currentConversation;
   /**
+   * 已提交会话的唯一真相源。
+   *
+   * 新建任务是草稿；用户选择历史会话或提交首条消息后，会话才成为已提交事实。
+   * 不能用 chatList.length 推断：canonical 行投影和旧 chatList 的到达时机不同，
+   * 首条消息的 run 也可能先建 session 行、后建 run 行。
+   */
+  const [committedSessionId, setCommittedSessionId] = useState<string | null>(
+    null
+  );
+  const markSessionCommitted = useCallback((sessionId: string | null) => {
+    setCommittedSessionId(sessionId);
+  }, []);
+  const currentSessionCommitted =
+    Boolean(currentConversation.sessionId) &&
+    committedSessionId === currentConversation.sessionId;
+  /**
    * 未提交草稿的唯一真相源。
    *
    * createNewChat 必须同步写这个 ref，不能只依赖 setState：用户点完“新建任务”
@@ -456,7 +472,10 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
     visibleSessionWorkspaceFilesLoaded,
   } = useSessionWorkspaceFiles({
     currentSessionId: currentConversation.sessionId,
-    hasContent: currentConversation.chatList.length > 0,
+    // 与 canRenderChatView 使用同一语义：提交成功即视为会话已成立，
+    // 不能因为 canonical 行还没回填、chatList 仍为空就拒绝加载文件树。
+    hasContent:
+      currentSessionCommitted || currentConversation.chatList.length > 0,
   });
   useEffect(() => {
     const sessionId = currentConversation.sessionId;
@@ -471,15 +490,14 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
       if (!oldest) break;
       snapshots.delete(oldest);
     }
-    // 只有真正有内容的会话才成为“当前查看会话”；空草稿不能写入可恢复指针。
-    if (hasConversationContent(currentConversation)) {
+    // 已提交会话就是“当前查看会话”；空草稿不能写入可恢复指针。
+    if (currentSessionCommitted || hasConversationContent(currentConversation)) {
       writeViewedSessionId(viewedSessionScope, sessionId);
     }
-  }, [currentConversation, viewedSessionScope]);
+  }, [currentConversation, currentSessionCommitted, viewedSessionScope]);
 
-  const currentConversationHasContent = hasConversationContent(
-    currentConversation
-  );
+  const currentConversationHasContent =
+    currentSessionCommitted || hasConversationContent(currentConversation);
 
   const displayedRecentSessions = useMemo(
     () =>
@@ -495,7 +513,9 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
 
   const canRenderChatView =
     activeView === "chat" &&
-    (hasConversationContent(currentConversation) || inputInfo.message.length > 0);
+    (currentSessionCommitted ||
+      hasConversationContent(currentConversation) ||
+      inputInfo.message.length > 0);
   const { reduce: reduceMotion } = useMotionConfig();
   /**
    * 欢迎页 ↔ 对话页的整屏切换。
@@ -573,12 +593,14 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
             // 冷启动同样清掉旧指针，避免用户“进入新建任务后按 F5”
             // 又被带回上一次旧会话。
             clearViewedSessionId(viewedSessionScope);
+            markSessionCommitted(null);
             setCurrentConversation(
               createConversation({productType: initialRef.current.productType,})
             );
             return;
           }
           writeViewedSessionId(viewedSessionScope, initialSessionId);
+          markSessionCommitted(initialSessionId);
           const initialSession = sessions.find(
             (item) => item.sessionId === initialSessionId
           );
@@ -601,9 +623,10 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
             })
             .then(async (bootstrap) => {
               const detail = bootstrap?.detail;
-              if (disposed || !detail || isHistoryDetailEmpty(detail)) {
+              if (disposed || !isRestorableSessionDetail(detail)) {
                 if (!disposed) {
                   clearViewedSessionId(viewedSessionScope);
+                  markSessionCommitted(null);
                   setCurrentConversation(
                     createConversation({
                       productType: initialRef.current.productType,
@@ -648,6 +671,7 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
                 return;
               }
               clearViewedSessionId(viewedSessionScope);
+              markSessionCommitted(null);
               setCurrentConversation(
                 createConversation({productType: initialRef.current.productType,})
               );
@@ -658,6 +682,7 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
         console.error("恢复默认会话状态失败", error);
         if (!disposed) {
           clearViewedSessionId(viewedSessionScope);
+          markSessionCommitted(null);
           setCurrentConversation(
             createConversation({productType: initialRef.current.productType,})
           );
@@ -677,6 +702,7 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
     refreshRecentSessions,
     loadRunReplay,
     loadSessionWorkspaceFiles,
+    markSessionCommitted,
     viewedSessionScope,
   ]);
 
@@ -743,6 +769,7 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
     (override?: Partial<CHAT.ConversationHistory>) => {
       sessionSelectionVersionRef.current += 1;
       clearViewedSessionId(viewedSessionScope);
+      markSessionCommitted(null);
       // 创建新会话同时清空输入、任务文件和视图壳状态；override 只用于恢复
       // 已存在的 session 元数据，默认路径始终生成新的 sessionId。
       const nextSessionId = override?.sessionId || createSessionId();
@@ -794,6 +821,7 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
     },
     [
       clearSessionWorkspaceFiles,
+      markSessionCommitted,
       product.type,
       resetInput,
       setActiveView,
@@ -848,6 +876,7 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
     (session: ConversationSessionItem) => {
       const selectionVersion = ++sessionSelectionVersionRef.current;
       writeViewedSessionId(viewedSessionScope, session.sessionId);
+      markSessionCommitted(session.sessionId);
       setWorkspaceTaskList([]);
       setSelectedTaskFileKey("");
       setHistoryPageLoading(false);
@@ -904,11 +933,15 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
             return;
           }
           const detail = bootstrap?.detail;
-          if (!detail || isHistoryDetailEmpty(detail)) {
+          if (!isRestorableSessionDetail(detail)) {
             let nextConversation: CHAT.ConversationHistory;
             if (localSelection.localConversation) {
               nextConversation = localSelection.localConversation;
             } else {
+              // 服务端已没有这个会话，本地也没有快照：回滚“已提交”标记，
+              // 否则会停在一个已提交但空的 ChatView 壳里。
+              clearViewedSessionId(viewedSessionScope);
+              markSessionCommitted(null);
               nextConversation = createConversation({
                 sessionId: session.sessionId,
                 title: session.title,
@@ -989,6 +1022,8 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
               setCurrentConversation(localSelection.localConversation);
               return;
             }
+            clearViewedSessionId(viewedSessionScope);
+            markSessionCommitted(null);
             setCurrentConversation(
               createConversation({
                 sessionId: session.sessionId,
@@ -1008,6 +1043,7 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
     [
       loadSessionWorkspaceFiles,
       loadRunReplay,
+      markSessionCommitted,
       resetInput,
       setActiveView,
       viewedSessionScope,
@@ -1045,7 +1081,7 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
         includeReplays: false,
       });
       const detail = bootstrap?.detail;
-      if (!detail || isHistoryDetailEmpty(detail)) {
+      if (!detail || (detail.runs?.length ?? 0) === 0) {
         return;
       }
       setCurrentConversation((previous) => {
@@ -1189,6 +1225,11 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
       if (draftRef.current?.sessionId === target.sessionId) {
         draftRef.current = null;
       }
+      if (target.sessionId && !isSubAgentSessionId(target.sessionId)) {
+        // 提交即代表会话已成立；不能等 ACK 或 chatList，否则刷新会丢掉恢复指针。
+        markSessionCommitted(target.sessionId);
+        writeViewedSessionId(viewedSessionScope, target.sessionId);
+      }
 
       setInputInfo({
         ...info,
@@ -1197,7 +1238,12 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
         agentKey: nextMeta.mainAgentKey,
       });
     },
-    [product.type, updateCurrentConversationMeta]
+    [
+      markSessionCommitted,
+      product.type,
+      updateCurrentConversationMeta,
+      viewedSessionScope,
+    ]
   );
 
   const handleAgentProfileChange = useCallback(

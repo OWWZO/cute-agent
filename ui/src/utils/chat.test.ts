@@ -7,11 +7,9 @@ describe("流式工具参数", () => {
   it("优先展示尚未闭合的累计 argumentsText", () => {
     const task = {
       messageType: "tool_call",
-      resultMap: {
-        toolName: "workspace_grep",
+      toolName: "workspace_grep",
         status: "streaming",
         argumentsText: '{"query":"spring',
-      },
     } as CHAT.Task;
 
     expect(resolveTaskToolArg(task)).toBe('{"query":"spring');
@@ -20,14 +18,14 @@ describe("流式工具参数", () => {
 
 describe("mergeToolCallStreamingTask", () => {
   const tool = (
-    resultMap: Record<string, unknown>,
+    fields: Record<string, unknown>,
     extra: Record<string, unknown> = {}
   ) =>
     ({
       messageType: (extra.messageType as string) || "tool_call",
       messageId: "m1",
       toolCallId: "c1",
-      resultMap,
+      ...fields,
       ...extra,
     }) as unknown as MESSAGE.Task;
 
@@ -44,8 +42,8 @@ describe("mergeToolCallStreamingTask", () => {
       { messageId: "stream-key", messageType: "tool_call_delta" }
     );
     const merged = mergeToolCallStreamingTask(prev, next);
-    expect(merged.resultMap?.argsStreaming).toBe(true);
-    expect(merged.resultMap?.argumentsText).toBe('{"a":12}');
+    expect(merged.argsStreaming).toBe(true);
+    expect(merged.argumentsText).toBe('{"a":12}');
     expect(merged.messageId).toBe("stream-key");
   });
 
@@ -56,7 +54,7 @@ describe("mergeToolCallStreamingTask", () => {
       argumentsText: '{"a":1}',
     });
 
-    expect(mergeToolCallStreamingTask(prev, next).resultMap?.argumentsText).toBe(
+    expect(mergeToolCallStreamingTask(prev, next).argumentsText).toBe(
       '{"a":123456789}'
     );
   });
@@ -67,13 +65,13 @@ describe("mergeToolCallStreamingTask", () => {
       prev,
       tool({ isFinal: true, argumentsText: "x" })
     );
-    expect(byFinal.resultMap?.argsStreaming).toBe(false);
+    expect(byFinal.argsStreaming).toBe(false);
 
     const byFalse = mergeToolCallStreamingTask(
       prev,
       tool({ argsStreaming: false, argumentsText: "x" })
     );
-    expect(byFalse.resultMap?.argsStreaming).toBe(false);
+    expect(byFalse.argsStreaming).toBe(false);
   });
 
   it("状态按 streaming→running→success 升级，不回退", () => {
@@ -81,13 +79,13 @@ describe("mergeToolCallStreamingTask", () => {
       tool({ status: "running" }),
       tool({ status: "streaming" })
     );
-    expect(running.resultMap?.status).toBe("running");
+    expect(running.status).toBe("running");
 
     const success = mergeToolCallStreamingTask(
       tool({ status: "success" }),
       tool({ status: "running" })
     );
-    expect(success.resultMap?.status).toBe("success");
+    expect(success.status).toBe("success");
   });
 
   it("delta 的 messageType 被统一成 tool_call，避免渲染分流", () => {
@@ -95,7 +93,7 @@ describe("mergeToolCallStreamingTask", () => {
       tool({}),
       tool({ messageType: "tool_call_delta" })
     );
-    expect(merged.resultMap?.messageType).toBe("tool_call");
+    expect(merged.messageType).toBe("tool_call");
   });
 
   it("MCP progress 原位合并，终态后清除进度字段", () => {
@@ -108,15 +106,15 @@ describe("mergeToolCallStreamingTask", () => {
         progressPercent: 30,
       })
     );
-    expect(running.resultMap?.progressText).toBe("已完成 3/10");
-    expect(running.resultMap?.progressPercent).toBe(30);
+    expect(running.progressText).toBe("已完成 3/10");
+    expect(running.progressPercent).toBe(30);
 
     const finished = mergeToolCallStreamingTask(
       running,
       tool({ status: "success", isFinal: true, toolResult: "done" })
     );
-    expect(finished.resultMap?.progressText).toBeUndefined();
-    expect(finished.resultMap?.progressPercent).toBeUndefined();
+    expect(finished.progressText).toBeUndefined();
+    expect(finished.progressPercent).toBeUndefined();
   });
 
   it("旧历史没有 progress 字段时不会被注入默认进度", () => {
@@ -124,8 +122,8 @@ describe("mergeToolCallStreamingTask", () => {
       tool({ status: "running", toolName: "mcp__filesystem__read_file" }),
       tool({ status: "running", toolName: "mcp__filesystem__read_file" })
     );
-    expect(merged.resultMap?.progressText).toBeUndefined();
-    expect(merged.resultMap?.progressPercent).toBeUndefined();
+    expect(merged.progressText).toBeUndefined();
+    expect(merged.progressPercent).toBeUndefined();
   });
 
   it("超时与取消属于终态，合并后清掉旧进度", () => {
@@ -145,9 +143,9 @@ describe("mergeToolCallStreamingTask", () => {
         tool({ status: terminalStatus })
       );
 
-      expect(merged.resultMap?.status).toBe(terminalStatus);
-      expect(merged.resultMap?.progressText).toBeUndefined();
-      expect(merged.resultMap?.progressPercent).toBeUndefined();
+      expect(merged.status).toBe(terminalStatus);
+      expect(merged.progressText).toBeUndefined();
+      expect(merged.progressPercent).toBeUndefined();
     }
   });
 });
@@ -191,7 +189,7 @@ describe("mergeToolCallStreamingTask 的状态排序安全性", () => {
     ({
       messageType: "tool_call",
       messageId: "m1",
-      resultMap: { status },
+      status,
     }) as unknown as MESSAGE.Task;
 
   it("prev 是原型键时，真实状态能正常顶替它", () => {
@@ -199,21 +197,21 @@ describe("mergeToolCallStreamingTask 的状态排序安全性", () => {
       tool("constructor"),
       tool("running")
     );
-    expect(merged.resultMap?.status).toBe("running");
+    expect(merged.status).toBe("running");
   });
 
   it("正常状态仍按 streaming < running < success 排序", () => {
     expect(
       mergeToolCallStreamingTask(tool("running"), tool("streaming"))
-        .resultMap?.status
+        .status
     ).toBe("running");
     expect(
       mergeToolCallStreamingTask(tool("running"), tool("success"))
-        .resultMap?.status
+        .status
     ).toBe("success");
     expect(
       mergeToolCallStreamingTask(tool("success"), tool("running"))
-        .resultMap?.status
+        .status
     ).toBe("success");
   });
 });

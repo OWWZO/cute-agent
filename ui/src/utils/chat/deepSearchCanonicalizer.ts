@@ -75,7 +75,13 @@ export function isDeepSearchStageMap(resultMap?: MESSAGE.ResultMap | null): bool
 export function resolveDeepSearchInnerMap(
   task: RenderableTask,
 ): MESSAGE.ResultMap | undefined {
-  const resultMap = task.resultMap as MESSAGE.ResultMap | undefined;
+  const record = task as Record<string, unknown> | undefined;
+  const stage = record?.stage;
+  // 行 messageType 是 deep_search，真正的阶段载荷在顶层 stage；
+  // 先合并成一张“阶段 map”，后续推断只认一种形状。
+  const resultMap = (stage && typeof stage === "object" && !Array.isArray(stage)
+    ? { ...(record as MESSAGE.ResultMap), ...(stage as MESSAGE.ResultMap) }
+    : (task as MESSAGE.ResultMap | undefined));
   if (isDeepSearchStageMap(resultMap) && resultMap?.messageType !== "deep_search") {
     return resultMap;
   }
@@ -390,19 +396,24 @@ function resolveChapterDocs(
   return Array.isArray(bucket) ? bucket : [];
 }
 
-function pickCardResultMap(resultMap: MESSAGE.ResultMap): MESSAGE.ResultMap {
-  const copy = { ...resultMap } as MESSAGE.ResultMap;
-  delete copy.answer;
-  delete copy.chapterContent;
-  delete copy.chapterId;
-  delete copy.chapterOrder;
-  delete copy.chapterStreaming;
-  delete copy.chapterSummary;
-  delete copy.chapterTitle;
-  delete copy.chapters;
-  delete copy.messageType;
-  delete copy.searchFinish;
-  delete copy.searchResult;
+/** 卡片本体只保留身份与通用字段；阶段字段由每张卡自己提供。 */
+function stripCardStageFields(task: RenderableTask): Record<string, unknown> {
+  const copy = { ...(task as unknown as Record<string, unknown>) };
+  for (const key of [
+    "answer",
+    "chapterContent",
+    "chapterId",
+    "chapterOrder",
+    "chapterStreaming",
+    "chapterSummary",
+    "chapterTitle",
+    "chapters",
+    "messageType",
+    "searchFinish",
+    "searchResult",
+  ]) {
+    delete copy[key];
+  }
   return copy;
 }
 
@@ -412,12 +423,9 @@ function createCardTask(
   searchResult?: RenderSearchResult,
 ): CHAT.Task {
   const next = {
-    ...task,
+    ...(task ? stripCardStageFields(task) : {}),
     id: itemId,
     __timelineRendered: true,
-    resultMap: task.resultMap
-      ? pickCardResultMap(task.resultMap as MESSAGE.ResultMap)
-      : task.resultMap,
     plan: task.plan
       ? {
         ...task.plan,
@@ -428,9 +436,9 @@ function createCardTask(
       }
       : task.plan,
   } as unknown as CHAT.Task;
-  if (searchResult && next.resultMap) {
-    next.resultMap.searchResult =
-      searchResult as CHAT.Task["resultMap"]["searchResult"];
+  if (searchResult && next) {
+    next.searchResult =
+      searchResult as CHAT.Task["searchResult"];
   }
   return next;
 }
@@ -498,15 +506,15 @@ function buildQueryCard(
   const docs = Array.isArray(rawDocs) ? rawDocs : rawDocs ? [rawDocs] : [];
   const searchResult = { query: [query], docs };
   const itemId = queryIdentity(baseId, query, occurrence, order === 0);
-  const renderTask = createCardTask(task, itemId, searchResult);
-  if (!renderTask.resultMap) {
-    renderTask.resultMap = {} as CHAT.Task["resultMap"];
+  let renderTask = createCardTask(task, itemId, searchResult);
+  if (!renderTask) {
+    renderTask = {} as CHAT.Task;
   }
   const stage = resolveCardStage(Boolean(chapter?.summary), docs.length);
-  renderTask.resultMap = {
-    ...renderTask.resultMap,
+  renderTask = {
+    ...renderTask,
     messageType: stage,
-    searchResult: searchResult as CHAT.Task["resultMap"]["searchResult"],
+    searchResult: searchResult as CHAT.Task["searchResult"],
     chapterId: chapter?.chapterId,
     chapterTitle: chapter?.chapterTitle || query,
     chapterOrder: chapter?.chapterOrder ?? index + 1,
@@ -514,7 +522,7 @@ function buildQueryCard(
     chapterStreaming: Boolean(chapter?.streaming),
     answer: chapter?.summary || "",
     chapters: inner?.chapters,
-  } as unknown as CHAT.Task["resultMap"];
+  } as unknown as CHAT.Task;
   return { itemId, task: renderTask, stage, order };
 }
 
@@ -545,15 +553,15 @@ function buildChapterCard(
     anchorQuery,
     primary,
   );
-  const renderTask = createCardTask(task, itemId, searchResult);
-  if (!renderTask.resultMap) {
-    renderTask.resultMap = {} as CHAT.Task["resultMap"];
+  let renderTask = createCardTask(task, itemId, searchResult);
+  if (!renderTask) {
+    renderTask = {} as CHAT.Task;
   }
   const stage = resolveCardStage(Boolean(chapter.summary), docs.length);
-  renderTask.resultMap = {
-    ...renderTask.resultMap,
+  renderTask = {
+    ...renderTask,
     messageType: stage,
-    searchResult: searchResult as CHAT.Task["resultMap"]["searchResult"],
+    searchResult: searchResult as CHAT.Task["searchResult"],
     chapterId: chapter.chapterId || key,
     chapterTitle: chapterTitle || query,
     chapterOrder: chapter.chapterOrder ?? index + 1,
@@ -561,7 +569,7 @@ function buildChapterCard(
     chapterStreaming: Boolean(chapter.streaming),
     answer: chapter.summary || "",
     chapters: inner?.chapters,
-  } as unknown as CHAT.Task["resultMap"];
+  } as unknown as CHAT.Task;
   return { itemId, task: renderTask, stage, order };
 }
 
@@ -589,13 +597,13 @@ export function canonicalizeDeepSearchTask(
   }
   const messageType = inferDeepSearchStage(inner);
   if (messageType === "report") {
-    const reportTask = createCardTask(task, baseId);
-    if (reportTask.resultMap && inner && reportTask.resultMap !== inner) {
-      reportTask.resultMap = {
-        ...reportTask.resultMap,
+    let reportTask = createCardTask(task, baseId);
+    if (reportTask && inner && reportTask !== inner) {
+      reportTask = {
+        ...reportTask,
         ...inner,
         messageType: "report",
-      } as unknown as CHAT.Task["resultMap"];
+      } as unknown as CHAT.Task;
     }
     return [{
       itemId: baseId,
@@ -703,13 +711,13 @@ export function canonicalizeDeepSearchTask(
   }
 
   if (!searchQueries.length) {
-    const fallback = createCardTask(task, baseId);
-    if (fallback.resultMap && inner && fallback.resultMap !== inner) {
-      fallback.resultMap = {
-        ...fallback.resultMap,
+    let fallback = createCardTask(task, baseId);
+    if (fallback && inner && fallback !== inner) {
+      fallback = {
+        ...fallback,
         ...inner,
         messageType: messageType === "extend" ? "extend" : "search",
-      } as unknown as CHAT.Task["resultMap"];
+      } as unknown as CHAT.Task;
     }
     return [{
       itemId: baseId,
@@ -753,10 +761,8 @@ export function canonicalizeDeepSearchStages(
     const stageMessageType = String(stage.messageType || "");
     const stageTask = {
       ...task,
-      resultMap: {
-        ...(task.resultMap || {}),
-        ...stage,
-      },
+      ...stage,
+      ...(stageMessageType ? { messageType: stageMessageType } : {}),
     } as unknown as RenderableTask;
     // 实时链路 report 使用 `:report`，其余阶段统一使用 research 身份。
     // 历史 stages[] 必须复用同一条身份规则，否则刷新后会变成一批新卡。
@@ -776,10 +782,10 @@ export function canonicalizeDeepSearchStages(
         // 历史章节阶段即使尚未携带总结正文，也必须作为章节卡到达，
         // 不能被降级成查询卡后丢掉。
         card.stage = "chapter_summary";
-        card.task.resultMap = {
-          ...card.task.resultMap,
+        card.task = {
+          ...card.task,
           messageType: "chapter_summary",
-        } as CHAT.Task["resultMap"];
+        } as CHAT.Task;
       }
       const existingIndex = cardIndexById.get(card.itemId);
       if (existingIndex === undefined) {
@@ -825,17 +831,16 @@ export function buildDeepSearchShadowItems(
     orderKey: index,
     payload: {
       eventData: {
-        messageType: "task",
+        ...card.task,
         messageId: task.messageId,
         taskId: task.taskId,
-        resultMap: card.task.resultMap,
       } as unknown as MESSAGE.EventData,
     },
   }));
 }
 
 function resolveToolCallId(task: RenderableTask): string {
-  const resultMap = task.resultMap as Record<string, unknown> | undefined;
+  const resultMap = task as Record<string, unknown> | undefined;
   return String(
     resultMap?.toolCallId
       || task.messageId

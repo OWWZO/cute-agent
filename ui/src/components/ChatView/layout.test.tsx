@@ -128,6 +128,14 @@ vi.mock("lucide-react", () => ({
   Circle: () => <span>circle</span>,
   LoaderCircle: () => <span>loader</span>,
   XCircle: () => <span>x-circle</span>,
+  CodeXml: () => <span>code-xml</span>,
+  Lightbulb: () => <span>lightbulb</span>,
+  ListChecks: () => <span>list-checks</span>,
+  ListTodo: () => <span>list-todo</span>,
+  MessageCircleQuestion: () => <span>message-question</span>,
+  MonitorSmartphone: () => <span>monitor-smartphone</span>,
+  Search: () => <span>search</span>,
+  Wrench: () => <span>wrench</span>,
 }));
 
 vi.mock("./useConversationStream", () => ({
@@ -524,11 +532,9 @@ describe("ChatView layout", () => {
               messageId: "control-1",
               messageType: "desktop_control",
               reason: "请检查桌面页面",
-              resultMap: {
-                controlId: "control-1",
-                streamUrl: desktopUrl,
-                status: "pending",
-              },
+              controlId: "control-1",
+              streamUrl: desktopUrl,
+              status: "pending",
             },
           ]],
           response: "",

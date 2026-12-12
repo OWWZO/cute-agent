@@ -40,4 +40,18 @@ describe("OpenUiMarkdown streaming", () => {
     expect(html).toContain("正在准备界面");
     expect(html).not.toContain("openui-render");
   });
+
+  it("被截断的程序继续渲染已有部分，不退回源码", () => {
+    const html = renderToStaticMarkup(
+      <OpenUiMarkdown
+        content={"]]>openui:content\nroot = Stack([head\nhead = CardHeader(\"标题\")"}
+        sessionId="session-1"
+        messageId="request-1"
+      />
+    );
+
+    expect(html).toContain("openui-render");
+    expect(html).not.toContain("正在准备界面");
+  });
+
 });

@@ -4,7 +4,7 @@ import { clonePlanForRender } from "@/utils/chat/renderTasks";
 const LEGACY_LATEST_ROUND_ID = "latest";
 
 export function buildPlannerRoundsForDisplay(
-  chat: CHAT.ChatItem,
+  chat: CHAT.SessionTurnSummary,
   streamingThought?: string
 ): CHAT.PlannerRound[] {
   // SSE 只可能继续原地更新最后一轮；历史轮次保持原引用，

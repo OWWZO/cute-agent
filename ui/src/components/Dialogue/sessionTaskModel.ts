@@ -56,20 +56,17 @@ export function extractSessionTaskSnapshot(tool?: CHAT.Task | null): SessionTask
 
 export function asSessionTaskSnapshot(raw?: unknown): SessionTaskSnapshot | null {
   const root = asRecord(raw);
-  const resultMap = asRecord(root.resultMap);
-  const tasks = asSessionTasks(resultMap.tasks || root.tasks);
+  const tasks = asSessionTasks(root.tasks);
   if (!tasks.length) {
     return null;
   }
-  const total = Number(resultMap.total ?? root.total ?? tasks.length);
+  const total = Number(root.total ?? tasks.length);
   const completed = Number(
-    resultMap.completed ??
-      root.completed ??
+    root.completed ??
       tasks.filter((task) => task.status === "completed").length
   );
   const inProgress = Number(
-    resultMap.inProgress ??
-      root.inProgress ??
+    root.inProgress ??
       tasks.filter((task) => task.status === "in_progress").length
   );
   return { tasks, total, completed, inProgress };
@@ -89,7 +86,7 @@ export function resolveSessionTaskSnapshot(
   return asSessionTaskSnapshot(restored);
 }
 
-function flattenTasks(chat?: CHAT.ChatItem, taskList?: CHAT.Task[]): CHAT.Task[] {
+function flattenTasks(chat?: CHAT.SessionTurnSummary, taskList?: CHAT.Task[]): CHAT.Task[] {
   if (taskList?.length) {
     return taskList;
   }
@@ -106,7 +103,7 @@ function flattenTasks(chat?: CHAT.ChatItem, taskList?: CHAT.Task[]): CHAT.Task[]
 }
 
 export function findLatestSessionTasks(
-  chat?: CHAT.ChatItem,
+  chat?: CHAT.SessionTurnSummary,
   taskList?: CHAT.Task[]
 ): CHAT.Task | undefined {
   const tasks = flattenTasks(chat, taskList);
@@ -117,7 +114,7 @@ export function findLatestSessionTasks(
 }
 
 export function findPreviousSessionTasks(
-  chat: CHAT.ChatItem | undefined,
+  chat: CHAT.SessionTurnSummary | undefined,
   current: CHAT.Task
 ): CHAT.Task | undefined {
   const sessionTasks = flattenTasks(chat).filter(
@@ -153,6 +150,29 @@ export function findPreviousSessionTasks(
     index = sessionTasks.length - 1;
   }
   return index > 0 ? sessionTasks[index - 1] : undefined;
+}
+
+/** 按快照内容定位上一条 session_tasks；canonical 行没有 CHAT.Task 身份时使用。 */
+export function findPreviousSessionTaskSnapshot(
+  chat: CHAT.SessionTurnSummary | undefined,
+  current: SessionTaskSnapshot
+): SessionTaskSnapshot | null {
+  const snapshots = flattenTasks(chat)
+    .filter((task) => task?.messageType === "session_tasks")
+    .map((task) => extractSessionTaskSnapshot(task))
+    .filter((snapshot): snapshot is SessionTaskSnapshot => Boolean(snapshot));
+  if (snapshots.length < 2) {
+    return null;
+  }
+  const index = snapshots.findIndex(
+    (snapshot) =>
+      snapshot.total === current.total &&
+      snapshot.completed === current.completed &&
+      snapshot.inProgress === current.inProgress &&
+      snapshot.tasks.length === current.tasks.length
+  );
+  const resolved = index < 0 ? snapshots.length - 1 : index;
+  return resolved > 0 ? snapshots[resolved - 1] : null;
 }
 
 function taskLabel(task: SessionTask): string {

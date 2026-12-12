@@ -1,9 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildToolPreviewSource, extractReadNotice } from "./toolPreviewSource";
 
-function toolTask(
-  partial: Partial<CHAT.Task> & { resultMap?: Record<string, unknown> }
-): CHAT.Task {
+function toolTask(partial: Partial<CHAT.Task>): CHAT.Task {
   return {
     id: "t1",
     messageId: "t1",
@@ -12,11 +10,7 @@ function toolTask(
     requestId: "r1",
     finish: true,
     isFinal: true,
-    resultMap: {
-      status: "success",
-      isFinal: true,
-      ...(partial.resultMap || {}),
-    },
+    status: "success",
     ...partial,
   } as CHAT.Task;
 }
@@ -25,14 +19,12 @@ describe("buildToolPreviewSource", () => {
   it("edit 有 patch → patch source，且 path 用真实路径", () => {
     const view = buildToolPreviewSource(
       toolTask({
-        resultMap: {
-          toolName: "Edit",
+        toolName: "Edit",
           input: {
             path: "src/app/main.ts",
             old_string: "const a = 1;",
             new_string: "const a = 2;",
           },
-        },
       })
     );
 
@@ -45,14 +37,12 @@ describe("buildToolPreviewSource", () => {
 
   it("点文件名 chip（intent=file）→ 整文件，而不是 diff", () => {
     const task = toolTask({
-      resultMap: {
-        toolName: "workspace_edit",
+      toolName: "workspace_edit",
         input: {
           path: "src/app/main.ts",
           old_string: "const a = 1;",
           new_string: "const a = 2;",
         },
-      },
     });
 
     const file = buildToolPreviewSource(task, undefined, "file");
@@ -66,13 +56,11 @@ describe("buildToolPreviewSource", () => {
   it("write 无 patch → 展示入参里写入的正文（text source）", () => {
     const view = buildToolPreviewSource(
       toolTask({
-        resultMap: {
-          toolName: "Write",
+        toolName: "Write",
           input: {
             path: "src/new.ts",
             content: "hello"
           },
-        },
       })
     );
 
@@ -86,10 +74,8 @@ describe("buildToolPreviewSource", () => {
   it("write 连 content 都没有 → 退化为 file source", () => {
     const view = buildToolPreviewSource(
       toolTask({
-        resultMap: {
-          toolName: "Write",
-          input: { path: "src/new.ts" }
-        },
+        toolName: "Write",
+          input: { path: "src/new.ts" },
       })
     );
 
@@ -100,13 +86,11 @@ describe("buildToolPreviewSource", () => {
   it("write 点文件名（intent=file）→ 文件 source，并带写入正文兜底", () => {
     const view = buildToolPreviewSource(
       toolTask({
-        resultMap: {
-          toolName: "Write",
+        toolName: "Write",
           input: {
             path: "src/new.ts",
             content: "hello",
           },
-        },
       }),
       undefined,
       "file"
@@ -120,11 +104,9 @@ describe("buildToolPreviewSource", () => {
   it("read → file source（不是 patch），并带行号视图所需的 path", () => {
     const view = buildToolPreviewSource(
       toolTask({
-        resultMap: {
-          toolName: "Read",
+        toolName: "Read",
           input: { path: "src/app/main.ts" },
           toolResult: "1\tconst a = 1;",
-        },
       })
     );
 
@@ -136,8 +118,7 @@ describe("buildToolPreviewSource", () => {
   it("read 点展开（intent=detail）→ 片段文本 + 真实起始行", () => {
     const view = buildToolPreviewSource(
       toolTask({
-        resultMap: {
-          toolName: "workspace_read",
+        toolName: "workspace_read",
           input: { path: "src/a.ts", start_line: 120, line_count: 20 },
           toolResult: JSON.stringify({
             type: "text",
@@ -147,7 +128,6 @@ describe("buildToolPreviewSource", () => {
             numLines: 20,
             content: "line120\nline121",
           }),
-        },
       }),
       undefined,
       "detail"
@@ -162,8 +142,7 @@ describe("buildToolPreviewSource", () => {
   it("read 点文件名（intent=file）→ 整文件 source，并带兜底正文", () => {
     const view = buildToolPreviewSource(
       toolTask({
-        resultMap: {
-          toolName: "workspace_read",
+        toolName: "workspace_read",
           input: { path: "src/a.ts", start_line: 120, line_count: 20 },
           toolResult: JSON.stringify({
             type: "text",
@@ -173,7 +152,6 @@ describe("buildToolPreviewSource", () => {
             numLines: 20,
             content: "line120",
           }),
-        },
       }),
       undefined,
       "file"
@@ -185,15 +163,13 @@ describe("buildToolPreviewSource", () => {
 
   it("多文件 edit 点 chip 打开整文件，点展开打开该文件 diff", () => {
     const task = toolTask({
-      resultMap: {
-        toolName: "MultiEdit",
+      toolName: "MultiEdit",
         input: {
           files: [
             { path: "src/a.ts", old_string: "a", new_string: "a!" },
             { path: "src/b.ts", old_string: "b", new_string: "b!" },
           ],
         },
-      },
     });
 
     expect(buildToolPreviewSource(task, 1, "file")!.source.type).toBe("file");
@@ -203,10 +179,8 @@ describe("buildToolPreviewSource", () => {
   it("read 未命中产物 → 给出降级原因（决策点 B：前端读不到任意绝对路径）", () => {
     const view = buildToolPreviewSource(
       toolTask({
-        resultMap: {
-          toolName: "Read",
+        toolName: "Read",
           input: { path: "D:/other/place/foo.ts" },
-        },
       })
     );
 
@@ -216,8 +190,7 @@ describe("buildToolPreviewSource", () => {
 
   it("多文件 edit 按 fileIndex 各开各的 patch", () => {
     const task = toolTask({
-      resultMap: {
-        toolName: "MultiEdit",
+      toolName: "MultiEdit",
         input: {
           files: [
             {
@@ -232,7 +205,6 @@ describe("buildToolPreviewSource", () => {
             },
           ],
         },
-      },
     });
 
     const first = buildToolPreviewSource(task, 0);
@@ -249,12 +221,10 @@ describe("buildToolPreviewSource", () => {
   it("保留工具输出与状态，供面板做 patch 之外的兜底", () => {
     const view = buildToolPreviewSource(
       toolTask({
-        resultMap: {
-          toolName: "Edit",
+        toolName: "Edit",
           status: "failed",
           input: { path: "src/a.ts" },
           errorMsg: "boom",
-        },
       })
     );
 
@@ -288,15 +258,13 @@ describe("edit 的 patch 来源（后端 unified diff 优先）", () => {
   it("结果带 diff → 右侧直接用后端 patch（真实行号 + 上下文）", () => {
     const view = buildToolPreviewSource(
       toolTask({
-        resultMap: {
-          toolName: "workspace_edit",
+        toolName: "workspace_edit",
           input: {
             path: "src/a.ts",
             old_string: "第47行",
             new_string: "第47行-新"
           },
           toolResult: editResult({ diff: backendPatch }),
-        },
       })
     );
 
@@ -307,15 +275,13 @@ describe("edit 的 patch 来源（后端 unified diff 优先）", () => {
   it("历史会话没有 diff 字段 → 回退到前端 LCS 合成（裸 @@）", () => {
     const view = buildToolPreviewSource(
       toolTask({
-        resultMap: {
-          toolName: "workspace_edit",
+        toolName: "workspace_edit",
           input: {
             path: "src/a.ts",
             old_string: "const a = 1;",
             new_string: "const a = 2;"
           },
           toolResult: editResult({}),
-        },
       })
     );
 
@@ -329,15 +295,13 @@ describe("edit 的 patch 来源（后端 unified diff 优先）", () => {
   it("diff 是空壳（没有 @@）→ 同样回退 LCS", () => {
     const view = buildToolPreviewSource(
       toolTask({
-        resultMap: {
-          toolName: "workspace_edit",
+        toolName: "workspace_edit",
           input: {
             path: "src/a.ts",
             old_string: "const a = 1;",
             new_string: "const a = 2;"
           },
           toolResult: editResult({ diff: "" }),
-        },
       })
     );
 
@@ -361,11 +325,9 @@ describe("workspace_read 结果自带正文（绕开产物 catalog）", () => {
   it("结果里有 content → 产出 text source，不依赖产物清单", () => {
     const view = buildToolPreviewSource(
       toolTask({
-        resultMap: {
-          toolName: "workspace_read",
+        toolName: "workspace_read",
           input: { path: "src/a.ts" },
-          toolResult: readResult("src/a.ts", "const a = 1;\nconst b = 2;")
-        },
+          toolResult: readResult("src/a.ts", "const a = 1;\nconst b = 2;"),
       })
     );
 
@@ -379,11 +341,9 @@ describe("workspace_read 结果自带正文（绕开产物 catalog）", () => {
   it("结果路径优先于入参路径（后端回 agent 可见路径）", () => {
     const view = buildToolPreviewSource(
       toolTask({
-        resultMap: {
-          toolName: "workspace_read",
+        toolName: "workspace_read",
           input: { path: "/abs/weird/a.ts" },
-          toolResult: readResult("skills/demo/a.ts", "x")
-        },
+          toolResult: readResult("skills/demo/a.ts", "x"),
       })
     );
     expect(view!.source.path).toBe("skills/demo/a.ts");
@@ -392,8 +352,7 @@ describe("workspace_read 结果自带正文（绕开产物 catalog）", () => {
   it("file_unchanged 占位结果 → 回退到 file source 并给降级原因", () => {
     const view = buildToolPreviewSource(
       toolTask({
-        resultMap: {
-          toolName: "workspace_read",
+        toolName: "workspace_read",
           input: { path: "src/a.ts" },
           toolResult: JSON.stringify({
             type: "file_unchanged",
@@ -401,8 +360,7 @@ describe("workspace_read 结果自带正文（绕开产物 catalog）", () => {
             path: "src/a.ts",
             startLine: 1,
             lineCount: 100
-          })
-        },
+          }),
       })
     );
 
@@ -413,8 +371,7 @@ describe("workspace_read 结果自带正文（绕开产物 catalog）", () => {
   it("file_unchanged 有 message → 作为提示文案取出", () => {
     const notice = "该文件自上次读取后未变化，请复用之前的读取结果。";
     const task = toolTask({
-      resultMap: {
-        toolName: "workspace_read",
+      toolName: "workspace_read",
         input: { path: "src/a.ts" },
         toolResult: JSON.stringify({
           type: "file_unchanged",
@@ -422,7 +379,6 @@ describe("workspace_read 结果自带正文（绕开产物 catalog）", () => {
           path: "src/a.ts",
           message: notice,
         }),
-      },
     });
 
     expect(extractReadNotice(task)).toBe(notice);
@@ -430,8 +386,7 @@ describe("workspace_read 结果自带正文（绕开产物 catalog）", () => {
 
   it("有正文时不产出提示（避免和片段重复展示）", () => {
     const task = toolTask({
-      resultMap: {
-        toolName: "workspace_read",
+      toolName: "workspace_read",
         input: { path: "src/a.ts" },
         toolResult: JSON.stringify({
           type: "text",
@@ -440,7 +395,6 @@ describe("workspace_read 结果自带正文（绕开产物 catalog）", () => {
           content: "hello",
           message: "不该被当成提示",
         }),
-      },
     });
 
     expect(extractReadNotice(task)).toBeNull();
@@ -448,8 +402,7 @@ describe("workspace_read 结果自带正文（绕开产物 catalog）", () => {
 
   it("图片结果不产出提示（message 是给模型的技术说明）", () => {
     const task = toolTask({
-      resultMap: {
-        toolName: "workspace_read",
+      toolName: "workspace_read",
         input: { path: "a.png" },
         toolResult: JSON.stringify({
           type: "image",
@@ -458,7 +411,6 @@ describe("workspace_read 结果自带正文（绕开产物 catalog）", () => {
           size: 1024,
           message: "Image loaded as multimodal content; inspect the attached image media.",
         }),
-      },
     });
 
     expect(extractReadNotice(task)).toBeNull();
@@ -468,8 +420,7 @@ describe("workspace_read 结果自带正文（绕开产物 catalog）", () => {
     const message =
       "图片超过多模态读取上限（9000000 > 5000000 字节），未作为图片加载。";
     const task = toolTask({
-      resultMap: {
-        toolName: "workspace_read",
+      toolName: "workspace_read",
         input: { path: "shot.png" },
         toolResult: JSON.stringify({
           type: "image_too_large",
@@ -478,7 +429,6 @@ describe("workspace_read 结果自带正文（绕开产物 catalog）", () => {
           maxBytes: 5000000,
           message,
         }),
-      },
     });
 
     expect(extractReadNotice(task)).toBe(message);
@@ -486,12 +436,10 @@ describe("workspace_read 结果自带正文（绕开产物 catalog）", () => {
 
   it("Read 失败时保留结构化错误原因", () => {
     const task = toolTask({
-      resultMap: {
-        toolName: "workspace_read",
+      toolName: "workspace_read",
         input: { path: "missing.ts" },
         status: "failed",
         errorMsg: "ENOENT: no such file",
-      },
     });
 
     expect(extractReadNotice(task)).toBe("ENOENT: no such file");
@@ -500,11 +448,9 @@ describe("workspace_read 结果自带正文（绕开产物 catalog）", () => {
   it("结果里带 content 时语言按扩展名推断", () => {
     const view = buildToolPreviewSource(
       toolTask({
-        resultMap: {
-          toolName: "workspace_read",
+        toolName: "workspace_read",
           input: { path: "a.py" },
-          toolResult: readResult("a.py", "print(1)")
-        },
+          toolResult: readResult("a.py", "print(1)"),
       })
     );
     expect((view!.source as { language: string }).language).toBe("python");

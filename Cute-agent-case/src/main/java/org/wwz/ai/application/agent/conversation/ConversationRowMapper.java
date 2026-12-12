@@ -398,11 +398,27 @@ public final class ConversationRowMapper {
                     resolved.text("reasoningContent"), item.getDelta()));
             case TOOL_CALL -> {
                 String cardType = resolved.logicalType();
+                String toolName = firstText(firstValueFrom(toolViews, "toolName"));
+                Map<String, Object> deepSearchStage = null;
+                if (!SPECIALIZED_TOOL_TYPES.contains(cardType)
+                        && "deep_search".equals(toolName)
+                        && StringUtils.isBlank(firstText(
+                                item.getErrorMsg(),
+                                firstValueFrom(toolViews, "errorMsg", "error")))) {
+                    // deep_search 的实时阶段帧是瞬时事件，目录行只有 tool_call/tool_result。
+                    // 这里按工具身份补一张最小阶段卡，实时与刷新后才不会退化成普通工具行。
+                    deepSearchStage = deepSearchStage(item, toolViews);
+                    if (deepSearchStage != null) {
+                        cardType = "deep_search";
+                    }
+                }
                 if (SPECIALIZED_TOOL_TYPES.contains(cardType)) {
                     // 专用卡需要阶段事实（searchResult / steps / answer），
                     // 但 wire 上不再带 resultMap 信封：stage 已经把信封链摊平。
                     payload.put("messageType", cardType);
-                    payload.put("stage", StreamPayloadResolver.stage(eventData));
+                    payload.put("stage", deepSearchStage != null
+                            ? deepSearchStage
+                            : StreamPayloadResolver.stage(eventData));
                 }
                 String toolCallId = firstText(firstValueFrom(toolViews, "toolCallId"));
                 putIfPresent(payload, "toolCallId", toolCallId);
@@ -515,6 +531,47 @@ public final class ConversationRowMapper {
             }
         }
         return payload;
+    }
+
+    /**
+     * 从工具入参生成 deep_search 的最小阶段事实。
+     *
+     * <p>目录行只保留 tool_call/tool_result，不保存逐帧搜索阶段；但卡片需要的
+     * 只有查询方向和阶段类型。查询在入参里，阶段由行状态决定，因此无需复制
+     * 整份研究报告。</p>
+     */
+    private static Map<String, Object> deepSearchStage(TimelineItemView item,
+                                                        List<Map<String, Object>> toolViews) {
+        String query = deepSearchQuery(firstValueFrom(
+                toolViews, "toolParam", "input", "arguments"));
+        if (StringUtils.isBlank(query)) {
+            return null;
+        }
+        boolean running = "RUNNING".equalsIgnoreCase(item.getStatus());
+        Map<String, Object> stage = new LinkedHashMap<>();
+        stage.put("messageType", running ? "extend" : "report");
+        stage.put("toolName", "deep_search");
+        putIfPresent(stage, "toolCallId", firstText(firstValueFrom(toolViews, "toolCallId")));
+        stage.put("searchResult", Map.of("query", List.of(query)));
+        return stage;
+    }
+
+    private static String deepSearchQuery(Object rawInput) {
+        if (rawInput instanceof Map<?, ?> input) {
+            return firstText(input.get("query"));
+        }
+        if (rawInput instanceof CharSequence text) {
+            String value = text.toString();
+            int key = value.indexOf("\"query\"");
+            if (key < 0) {
+                return "";
+            }
+            int colon = value.indexOf(':', key);
+            int start = colon < 0 ? -1 : value.indexOf('"', colon + 1);
+            int end = start < 0 ? -1 : value.indexOf('"', start + 1);
+            return start >= 0 && end > start ? value.substring(start + 1, end) : "";
+        }
+        return "";
     }
 
     private static void copySubAgentIdentity(Map<String, Object> payload,

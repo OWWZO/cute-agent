@@ -4,8 +4,8 @@ type: explanation
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-11-29
-verified_commit: 86e17304
+last_reviewed: 2026-12-12
+verified_commit: ec64d0195
 scope: ui/src + services + hooks + timeline
 source_zread:
 supersedes:
@@ -41,11 +41,15 @@ Turn 分组、续跑 / 后台唤醒合并、导航轨和工作时长口径见 `d
 - `ui/src/hooks/`：会话时间线、流式文本等 hook。
 - `ui/src/conversation/`：服务端会话展示行的唯一消费链。
   - `protocol/`：wire v1 类型、未知 kind 降级、稳定排序、snapshot/delta 校验；
+    实时帧是 `frameType` 判别联合，`payload` 在边界一次解析，消费方不再读
+    `unknown`；
   - `data/`：per-session Zustand store（快照整体替换、`seq+1` 增量、
     `state` 整体替换、跳号重取）、
     `sessionConnection.ts`（按 session 共享唯一 rows SSE 的连接租约）与订阅 hook；
   - `render/`：只按服务端持久化的 `turnId` 分组的 `buildTurnRenderUnits`，以及按 `kind` 分发的
     `ConversationTimeline` / `ConversationTurnView` / `ConversationRowView`；
+    Agent 预览统一用 `ToolPreviewRef` 传身份（toolCallId / childSessionId），
+    右侧 tab 不再以 `CHAT.Task` 作为身份载体。
   - `SessionPane.tsx`：所有会话入口共用的加载态、空态、错误态与时间线壳。
   子 Agent 面板、左侧/右侧会话轨迹已接入；主会话在“行投影已覆盖当前已加载轮次”时
   走行渲染（Phase 4 灰度，含运行中），覆盖不足时回退旧链。
@@ -67,7 +71,13 @@ Turn 分组、续跑 / 后台唤醒合并、导航轨和工作时长口径见 `d
 6. `streamState.ts` 判断当前处于 queued、thinking、working、crafting、settling、idle 或 waiting input，并决定是否展示右侧工作区。
 7. `ConversationTurnView` / `ConversationRowView` 只渲染 canonical 行；子 Agent 名册、
    Agent tab、文件任务和工作区也读同一份 `visibleChatList`，不各自回到 `multiAgent` 重建。
+   这些非展示消费者拿到的是 `CHAT.SessionTurnSummary`（轮次身份 + 任务树 + 运行状态），
+   不是伪造的完整 `CHAT.ChatItem`；canonical 行投影、历史入口和子会话面板共用同一形状。
 8. 刷新或切换会话时，`conversationHistory.ts` 用 ledger / replay 数据重建 chat，但不能覆盖本地已经流式到达的 RUNNING 内容。
+   “当前查看会话”由显式的已提交会话状态维护，不再用 `chatList.length` 推断；
+   `sessionId` 已存在但首轮 run 还没落库时仍算已提交会话，必须继续渲染该会话
+  的加载态，不能清掉恢复指针回欢迎页。反过来，点到一个服务端已不存在、
+  本地也没有快照的会话时，必须回滚已提交状态并清指针，避免停在空壳 ChatView。
 
 ### 行连接收口
 
@@ -114,7 +124,8 @@ Turn 分组、续跑 / 后台唤醒合并、导航轨和工作时长口径见 `d
 - 渲染结构：仍复用 `VirtualizedTurnList` 与流式尾行（运行中的最后一轮常驻挂载）；
   单轮由
   `ConversationTurnView` 渲染，用户消息、附件、思考、工具、子 Agent、终答和
-  撤销/复制/复盘动作都来自行 payload。
+  撤销/复制/复盘动作都来自行 payload；`ConversationRow.payload` 在协议 2.0
+  起是按 `kind` 收窄的判别联合，组件必须先判断 `row.kind` 再读字段。
   行内叶子与旧 `Dialogue` 同源：思考用 `ThinkingBlock`、过程回复用
   `MarkdownRenderer`、连续工具行用 `ToolGroup` 折叠、终答用 `ConclusionSection`
   （含 `$$$` 文件卡与全部文件入口），避免行模式出现“简化版”视觉。
@@ -148,11 +159,17 @@ Turn 分组、续跑 / 后台唤醒合并、导航轨和工作时长口径见 `d
 - `ui/src/pages/ToolCatalog/openCliCatalog.generated.ts` 是生成物，不应人工维护。
 - `ui/dist-doc/` 是构建产物，不应作为源码入口。
 - 前端源码文件数量大，但真正需要优先维护的是 `ChatView`、`Dialogue`、`services`、`hooks`、`utils/timeline` 这几组。
+- `ChatView` 的边界按职责拆：会话文件/产物缓存在 `ChatView/useSessionFileTasks.ts`，
+  稳定身份与快照辅助在 `ChatView/sessionFiles.ts`，待打开 tab 意图在
+  `ChatView/workspaceTabIntents.ts`，流式纯状态函数在
+  `ChatView/stream/streamStateHelpers.ts`；`index.tsx` 只保留布局与接线。
 - 有相当多行为约束靠测试固化，而不是单独的说明文档；修改时应先看对应测试名。
 - 服务端会话行投影已接入子 Agent 面板和主会话（含运行中），并按 run 游标支持
   “加载更早记录”。普通主会话的旧展示分支已删除；`combineData` /
   `handleTaskData` 已不存在。`chat.tasks` 只作为 canonical 行的只读适配，
-  供名册、工作区和视觉叶子复用；`multiAgent.tasks` 读取已退役。
+  供名册、工作区和视觉叶子复用；`multiAgent.tasks` 读取已退役。非展示消费者的
+  入参类型统一为 `CHAT.SessionTurnSummary`，不再用 `as unknown as CHAT.ChatItem`
+  伪造会话对象。
 
 ## 相关决策
 
@@ -162,8 +179,8 @@ Turn 分组、续跑 / 后台唤醒合并、导航轨和工作时长口径见 `d
 
 ## 证据基线
 
-- 代码基线：`86e17304`
-- 核对日期：2026-11-29
+- 代码基线：`ec64d0195`（2026-12-12 复审，含未提交改动）
+- 核对日期：2026-12-12
 - 主要代码入口：
   - `ui/src/router/index.tsx`
   - `ui/src/components/ChatView/useConversationStream.ts`

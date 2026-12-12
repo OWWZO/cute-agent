@@ -17,16 +17,8 @@ export type TaskIdentity = {
   id: string;
 };
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
 function readRawStreamToolKey(record: Record<string, unknown>): string {
-  const resultMap = isRecord(record.resultMap) ? record.resultMap : {};
-  return pickFirstText(
-    resultMap.streamToolKey,
-    record.streamToolKey
-  );
+  return pickFirstText(record.streamToolKey);
 }
 
 /** 统一身份：toolCallId > streamToolKey > messageId > id。streamToolKey 只读原始字段，不含 fallback。 */
@@ -40,14 +32,10 @@ export function readTaskIdentity(task?: TaskLike): TaskIdentity {
     };
   }
   const record = task as Record<string, unknown>;
-  const resultMap = isRecord(record.resultMap) ? record.resultMap : {};
   return {
     toolCallId: resolveTaskToolCallId(task as Partial<CHAT.Task>),
     streamToolKey: readRawStreamToolKey(record),
-    messageId: pickFirstText(
-      record.messageId,
-      resultMap.messageId
-    ),
+    messageId: pickFirstText(record.messageId),
     id: pickFirstText(record.id),
   };
 }
@@ -161,7 +149,7 @@ function visitTaskTree(
 }
 
 function visitTaskGroups(
-  groups: CHAT.ChatItem["tasks"] | undefined,
+  groups: CHAT.SessionTurnSummary["tasks"] | undefined,
   out: CHAT.Task[],
   seen: Set<string>
 ) {
@@ -172,7 +160,7 @@ function visitTaskGroups(
   }
 }
 
-export function walkChatTasks(chat: CHAT.ChatItem): CHAT.Task[] {
+export function walkChatTasks(chat: CHAT.SessionTurnSummary): CHAT.Task[] {
   const out: CHAT.Task[] = [];
   const seen = new Set<string>();
   visitTaskGroups(chat.tasks, out, seen);
@@ -181,7 +169,7 @@ export function walkChatTasks(chat: CHAT.ChatItem): CHAT.Task[] {
 
 /** 只遍历派生时间线；子 Agent tab 优先在派生层命中，避免为历史轮次重建投影。 */
 export function findDerivedAgentTaskByToolCallId(
-  chat: CHAT.ChatItem,
+  chat: CHAT.SessionTurnSummary,
   key: string
 ): CHAT.Task | undefined {
   const out: CHAT.Task[] = [];
@@ -193,7 +181,7 @@ export function findDerivedAgentTaskByToolCallId(
 }
 
 export function findBestAgentTask(
-  chat: CHAT.ChatItem,
+  chat: CHAT.SessionTurnSummary,
   key: string
 ): CHAT.Task | undefined {
   return pickBestTaskByKey(
@@ -204,7 +192,7 @@ export function findBestAgentTask(
 
 /** 按 toolCallId（或 messageId/id 兜底）在当前会话里找 Agent 父卡 */
 export function findAgentTaskByToolCallId(
-  chat: CHAT.ChatItem,
+  chat: CHAT.SessionTurnSummary,
   key: string
 ): CHAT.Task | undefined {
   return findBestAgentTask(chat, key);
@@ -212,7 +200,7 @@ export function findAgentTaskByToolCallId(
 
 /** 当前会话最近一张运行中的 Agent 父卡（前台/后台通用） */
 export function findLatestRunningAgentTask(
-  chat?: CHAT.ChatItem
+  chat?: CHAT.SessionTurnSummary
 ): CHAT.Task | null {
   if (!chat) return null;
   let latest: CHAT.Task | null = null;

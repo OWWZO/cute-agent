@@ -65,7 +65,7 @@ public class ConversationRowContractTest {
 
         Map<?, ?> json = mapper.readValue(mapper.writeValueAsString(row), Map.class);
 
-        Assert.assertEquals("1.0", json.get("protocolVersion"));
+        Assert.assertEquals("2.0", json.get("protocolVersion"));
         Assert.assertEquals("assistant:llm:42", json.get("rowId"));
         Assert.assertEquals("assistantText", json.get("kind"));
         Assert.assertEquals("COMPLETED", json.get("status"));
@@ -73,5 +73,9 @@ public class ConversationRowContractTest {
         Assert.assertTrue(json.containsKey("createdAt"));
         Assert.assertTrue(json.containsKey("updatedAt"));
         Assert.assertTrue(json.containsKey("payload"));
+        Map<?, ?> payload = (Map<?, ?>) json.get("payload");
+        Assert.assertEquals("fixture assistant text", payload.get("text"));
+        Assert.assertEquals("final", payload.get("phase"));
+        Assert.assertFalse(payload.containsKey("phase_typo"));
     }
 }

@@ -14,6 +14,8 @@ import {
 } from "@/components/ActionView/workspaceTabScrollCache";
 import { useConversationProjection } from "@/conversation/data/useConversationProjection";
 import { SessionPane } from "@/conversation/SessionPane";
+import type { ToolCardModel } from "@/conversation/render/toolCardModel";
+import type { ToolPreviewRef } from "@/conversation/render/toolPreviewRef";
 
 type Props = {
   sessionId: string;
@@ -22,8 +24,12 @@ type Props = {
   scrollRestoreKey?: string;
   scrollScope?: string;
   onSubmitted?: () => void;
-  onOpenTask?: (task: CHAT.Task, chat: CHAT.ChatItem) => void;
-  onOpenAgent?: (task: CHAT.Task, chat: CHAT.ChatItem) => void;
+  onOpenTask?: (task: CHAT.Task, chat: CHAT.SessionTurnSummary) => void;
+  onOpenAgent?: (
+    ref: ToolPreviewRef,
+    chat: CHAT.SessionTurnSummary,
+    model: ToolCardModel
+  ) => void;
   onOpenToolDiff?: OpenToolPreviewHandler;
   onOpenWorkspaceFiles?: () => void;
 };

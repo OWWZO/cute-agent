@@ -529,7 +529,7 @@ public class SessionProjectionServiceTest {
 
         ConversationRow settled = frames.stream()
                 .filter(frame -> frame.getFrameType().equals(ConversationFrame.FRAME_DELTA))
-                .map(frame -> (ConversationDelta) frame.getPayload())
+                .map(frame -> ((ConversationFramePayload.Delta) frame.getPayload()).delta())
                 .filter(delta -> delta.getOp().equals(ConversationDelta.OP_UPSERT_ROW))
                 .map(ConversationDelta::getRow)
                 .filter(row -> row != null && row.getKind() == ConversationRowKind.HITL)
@@ -582,8 +582,7 @@ public class SessionProjectionServiceTest {
         Assert.assertEquals(seqBefore, notice.getSeq());
         Assert.assertEquals(seqBefore, service.querySnapshot("session-1", 1).getSeq());
         Assert.assertEquals(rowsBefore, service.querySnapshot("session-1", 1).getRows().size());
-        @SuppressWarnings("unchecked")
-        Map<String, Object> payload = (Map<String, Object>) notice.getPayload();
+        Map<String, Object> payload = ((ConversationFramePayload.Notice) notice.getPayload()).notice();
         Assert.assertEquals("workspace.changed", payload.get("kind"));
         Assert.assertEquals("session-1", payload.get("rootSessionId"));
         Assert.assertTrue("工作区事件不能产生展示行", frames.stream()
@@ -628,8 +627,7 @@ public class SessionProjectionServiceTest {
                 .filter(frame -> ConversationFrame.FRAME_NOTICE.equals(frame.getFrameType()))
                 .findFirst()
                 .orElseThrow();
-        @SuppressWarnings("unchecked")
-        Map<String, Object> payload = (Map<String, Object>) notice.getPayload();
+        Map<String, Object> payload = ((ConversationFramePayload.Notice) notice.getPayload()).notice();
         Assert.assertEquals("background.wake", payload.get("kind"));
         Assert.assertEquals("wake-request-1", payload.get("requestId"));
         Assert.assertEquals(rowsBefore, service.querySnapshot("session-1", 1).getRows().size());

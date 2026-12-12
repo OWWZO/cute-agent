@@ -9,14 +9,11 @@ import {
   walkChatTasks,
 } from "./taskIdentity";
 
-function agentTask(overrides: Partial<CHAT.Task> & { resultMap?: MESSAGE.ResultMap }): CHAT.Task {
+function agentTask(overrides: Partial<CHAT.Task>): CHAT.Task {
   return {
     messageType: "tool_call",
     ...overrides,
-    resultMap: {
-      toolName: "Agent",
-      ...(overrides.resultMap || {}),
-    },
+    toolName: "Agent",
   } as CHAT.Task;
 }
 
@@ -25,11 +22,8 @@ describe("taskIdentity", () => {
     const identity = readTaskIdentity({
       id: "id-1",
       messageId: "msg-1",
-      resultMap: {
-        toolCallId: "call-1",
-        streamToolKey: "stream-1",
-        messageId: "nested-msg",
-      },
+      toolCallId: "call-1",
+      streamToolKey: "stream-1",
     });
     expect(identityKeys(identity)).toEqual([
       "call-1",
@@ -47,7 +41,7 @@ describe("taskIdentity", () => {
   it("does not treat fallback streamToolKey as a parent alias", () => {
     const identity = readTaskIdentity({
       messageId: "msg-1",
-      resultMap: { toolCallId: "call-1" },
+      toolCallId: "call-1",
     });
     expect(identity.streamToolKey).toBe("");
     expect(identityRank(identity, "call-1")).toBe(4);
@@ -57,14 +51,14 @@ describe("taskIdentity", () => {
   it("weak messageId alias does not steal a stronger toolCallId match", () => {
     const agentA = agentTask({
       messageId: "agent-b",
-      resultMap: { toolName: "Agent", toolCallId: "agent-a" },
+      toolName: "Agent", toolCallId: "agent-a",
     });
     const agentB = agentTask({
       messageId: "agent-b-real",
-      resultMap: { toolName: "Agent", toolCallId: "agent-b" },
+      toolName: "Agent", toolCallId: "agent-b",
     });
     const winner = pickBestTaskByKey([agentA, agentB], "agent-b");
-    expect(winner?.resultMap?.toolCallId).toBe("agent-b");
+    expect(winner?.toolCallId).toBe("agent-b");
   });
 
   it("findBestAgentTask prefers toolCallId over another Agent's messageId", () => {
@@ -78,16 +72,16 @@ describe("taskIdentity", () => {
       tasks: [[
         agentTask({
           messageId: "agent-b",
-          resultMap: { toolName: "Agent", toolCallId: "agent-a" },
+          toolName: "Agent", toolCallId: "agent-a",
         }),
         agentTask({
           messageId: "agent-b-real",
-          resultMap: { toolName: "Agent", toolCallId: "agent-b" },
+          toolName: "Agent", toolCallId: "agent-b",
         }),
       ]],
       timeline: [],
     } as unknown as CHAT.ChatItem;
-    expect(findBestAgentTask(chat, "agent-b")?.resultMap?.toolCallId).toBe(
+    expect(findBestAgentTask(chat, "agent-b")?.toolCallId).toBe(
       "agent-b"
     );
   });
@@ -95,7 +89,7 @@ describe("taskIdentity", () => {
   it("walkChatTasks 只遍历 canonical 行适配后的任务树", () => {
     const canonicalTask = agentTask({
       messageId: "shared-task",
-      resultMap: { toolName: "Agent", toolCallId: "shared-call" },
+      toolName: "Agent", toolCallId: "shared-call",
     });
     const chat = {
       tasks: [[canonicalTask]],

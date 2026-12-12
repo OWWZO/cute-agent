@@ -4,8 +4,8 @@ type: explanation
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-12-10
-verified_commit: 86e17304
+last_reviewed: 2026-12-12
+verified_commit: ec64d0195
 scope: session bootstrap + replay budget + hitl restore
 source_zread:
 supersedes:
@@ -75,12 +75,30 @@ Todo 的写入与持久化不变量见 `docs/reference/session-todo-contract.md`
    不再只恢复 `RUNNING`。
 3. 冷启动（新标签页、新窗口、应用首次进入）不读取 viewed session，
    直接进入新建任务，并清掉旧指针。
-4. 会话被删除、bootstrap 返回空详情或恢复失败时，清理 viewed session，
-   回到新建任务，不能停在一个只有壳的旧会话。
-5. 空草稿不写入 viewed session；只有用户显式选中会话或会话已有内容后才写。
+4. 服务端会话消失（例如被其他端删除）后，下一次 bootstrap 返回空详情、
+   或恢复失败时，清理 viewed session，回到新建任务，不能停在一个只有壳的旧会话。
+   “空详情”只指响应没有 `detail` 或 `detail.sessionId` 为空；
+   `runs=[]`（session 行已建、首轮 run 还没落库）不算空，必须继续 hydrate。
+5. 空草稿不写入 viewed session；用户显式选中会话、提交首条消息、
+   或会话已有内容后都写入。提交首条消息时不能等 ACK 或 `chatList` 回填，
+   否则刷新会丢掉恢复指针。
 
 `resolveInitialSession` 的 `restoreReason` 是唯一入口：`reload` 允许恢复和
 首批列表外的详情补查，`cold_start` 一律返回空。
+
+## 已提交会话状态（2026-12-11）
+
+前端用显式的 `committedSessionId` 表示“这个会话已经被用户提交过”，
+不再用 `chatList.length` 推断：
+
+- 提交首条消息时立即标记并同步写 viewed session，不等 POST/ACK 或入队；
+- 刷新 bootstrap 拿到 `sessionId` 后立即标记，再拉详情；
+- 新建任务、bootstrap 空详情/失败时清空标记和指针；
+- `canRenderChatView` / 文件树加载 / viewed session 写入以这个标记为主，
+  旧 `chatList` 内容和首条输入仅作兜底。
+
+不能用 `chatList` 判断的原因：canonical 行投影和 `chatList` 是两条回填链路，
+首条消息发出后主区已经能渲染轨迹，但旧 `chatList` 可能还是空的。
 
 ## 已知偏差
 
@@ -93,13 +111,14 @@ Todo 的写入与持久化不变量见 `docs/reference/session-todo-contract.md`
 
 ## 证据基线
 
-- 代码基线：`86e17304`
-- 核对日期：2026-11-29
+- 代码基线：`ec64d0195`（P0 刷新恢复改动尚未提交，核对于工作区）
+- 核对日期：2026-12-12
 - 主要代码入口：
   - `Cute-agent-case/src/main/java/org/wwz/ai/application/agent/query/ConversationSessionBootstrapApplicationService.java`
   - `Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/agent/AgentConversationHistoryController.java`
   - `Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/agent/vo/ConversationSessionBootstrapRespVO.java`
   - `ui/src/pages/Home/sessionBootstrap.ts`
+  - `ui/src/pages/Home/index.tsx`（`committedSessionId` / `markSessionCommitted`）
   - `ui/src/pages/Home/viewedSessionStorage.ts`
   - `ui/src/utils/rendererNavigation.ts`
   - `ui/src/utils/hitlRestore.ts`
@@ -119,3 +138,7 @@ Todo 的写入与持久化不变量见 `docs/reference/session-todo-contract.md`
 - 2026-12-10：刷新恢复改为 renderer reload 语义；恢复范围扩展到
   `SUCCESS / FAILED / STOPPED / WAITING_INPUT`；新增 viewed session 存储，
   与 active run 指针解耦。
+- 2026-12-11：新增“已提交会话”显式状态；`runs=[]` 不再判为空会话；
+  viewed session 在提交首条消息时即写入，修复新会话刷新回欢迎页。
+- 2026-12-12：补“服务端无此会话且本地无快照时回滚已提交状态”的边界；
+  明确空详情口径、标记与兜底条件的主次。

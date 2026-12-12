@@ -34,19 +34,17 @@ export function buildSessionAgentTask(
     messageId: taskKey,
     toolCallId: taskKey,
     id: taskKey,
-    resultMap: {
-      toolName: "Agent",
-      childSessionId: session.sessionId,
-      subAgentType: subagentType,
-      subAgentDescription: description,
-      subAgentSummary: description,
-      status: failed ? "failed" : terminal ? "success" : "running",
-      isFinal: terminal,
-      summary: terminal ? terminalSummary : undefined,
-      input: {
-        description,
-        subagent_type: subagentType,
-      },
+    toolName: "Agent",
+    childSessionId: session.sessionId,
+    subAgentType: subagentType,
+    subAgentDescription: description,
+    subAgentSummary: description,
+    status: failed ? "failed" : terminal ? "success" : "running",
+    isFinal: terminal,
+    summary: terminal ? terminalSummary : undefined,
+    input: {
+      description,
+      subagent_type: subagentType,
     },
   } as unknown as CHAT.Task;
 }

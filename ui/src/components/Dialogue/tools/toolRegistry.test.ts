@@ -1,15 +1,106 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { createElement } from "react";
+import type { ComponentProps } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { resolveToolRendererKind, ToolCallView } from "./toolRegistry";
+import {
+  resolveToolRendererKind as resolveToolRendererKindOfModel,
+  ToolCallView as ToolCallViewRaw,
+} from "./toolRegistry";
+import {
+  toReadToolCardModel,
+  toToolCardModelFromTask,
+} from "@/conversation/render/toolCardModel";
+import { toolPreviewRefFromModel } from "@/conversation/render/toolPreviewRef";
 import { buildEditDiffCode, editDiffStats, formatEditDiffChip } from "./toolDiff";
 import { normalizeToolName } from "./toolMeta";
 import { resolveTaskToolOutput } from "./toolTaskAdapter";
 import { resetToolCardOpenState } from "./toolCardOpenState";
-import { GenericToolCall } from "./GenericToolCall";
-import { EditToolCall } from "./EditToolCall";
-import { ReadToolCall } from "./ReadToolCall";
-import { McpToolCall } from "./McpToolCall";
+import { GenericToolCall as GenericToolCallRaw } from "./GenericToolCall";
+import { EditToolCall as EditToolCallRaw } from "./EditToolCall";
+import { ReadToolCall as ReadToolCallRaw } from "./ReadToolCall";
+import { McpToolCall as McpToolCallRaw } from "./McpToolCall";
+
+/**
+ * 测试侧适配：用例仍按 `CHAT.Task` 构造 payload，进入组件前统一走
+ * 唯一适配器，验证的仍是真实渲染器而不是测试替身。
+ */
+function resolveToolRendererKind(task: CHAT.Task) {
+  return resolveToolRendererKindOfModel(toToolCardModelFromTask(task));
+}
+
+function ToolCallView(
+  props: Omit<
+    ComponentProps<typeof ToolCallViewRaw>,
+    "model" | "legacyTask" | "previewRef"
+  > & {
+    tool: CHAT.Task;
+  }
+) {
+  const { tool, ...rest } = props;
+  const model = toToolCardModelFromTask(tool);
+  return createElement(ToolCallViewRaw, {
+    model,
+    legacyTask: tool,
+    previewRef: toolPreviewRefFromModel(model),
+    ...rest,
+  });
+}
+
+function GenericToolCall(
+  props: Omit<
+    ComponentProps<typeof GenericToolCallRaw>,
+    "model" | "previewTask"
+  > & { tool: CHAT.Task }
+) {
+  const { tool, ...rest } = props;
+  return createElement(GenericToolCallRaw, {
+    model: toToolCardModelFromTask(tool),
+    previewTask: tool,
+    ...rest,
+  });
+}
+
+function EditToolCall(
+  props: Omit<ComponentProps<typeof EditToolCallRaw>, "model" | "previewTask"> & {
+    tool: CHAT.Task;
+  }
+) {
+  const { tool, ...rest } = props;
+  return createElement(EditToolCallRaw, {
+    model: toToolCardModelFromTask(tool),
+    previewTask: tool,
+    ...rest,
+  });
+}
+
+function ReadToolCall(
+  props: Omit<ComponentProps<typeof ReadToolCallRaw>, "model" | "previewTask"> & {
+    tool: CHAT.Task;
+  }
+) {
+  const { tool, ...rest } = props;
+  const model = toReadToolCardModel(toToolCardModelFromTask(tool));
+  if (!model) {
+    throw new Error("expected read tool card");
+  }
+  return createElement(ReadToolCallRaw, {
+    model,
+    previewTask: tool,
+    ...rest,
+  });
+}
+
+function McpToolCall(
+  props: Omit<ComponentProps<typeof McpToolCallRaw>, "model"> & {
+    tool: CHAT.Task;
+  }
+) {
+  const { tool, ...rest } = props;
+  return createElement(McpToolCallRaw, {
+    model: toToolCardModelFromTask(tool),
+    ...rest,
+  });
+}
 
 // 折叠状态是模块级持久表（对齐 ZCode toolLayoutOpenState）。
 // 用例里所有工具都复用同一个 id，必须逐条清空，否则前一条的展开态会漏进下一条。
@@ -17,9 +108,7 @@ beforeEach(() => {
   resetToolCardOpenState();
 });
 
-function toolTask(
-  partial: Partial<CHAT.Task> & { resultMap?: Record<string, unknown> }
-): CHAT.Task {
+function toolTask(partial: Partial<CHAT.Task>): CHAT.Task {
   return {
     id: "t1",
     messageId: "t1",
@@ -28,11 +117,7 @@ function toolTask(
     requestId: "r1",
     finish: true,
     isFinal: true,
-    resultMap: {
-      status: "success",
-      isFinal: true,
-      ...(partial.resultMap || {}),
-    },
+    status: "success",
     ...partial,
   } as CHAT.Task;
 }
@@ -40,20 +125,19 @@ function toolTask(
 /**
  * 按真实 payload 形态构造任务。
  *
- * 单独抽出来是为了让调用点保持单行 —— 直接写 `toolTask({ resultMap: {...} })`
+ * 单独抽出来是为了让调用点保持单行 —— 直接写 `toolTask({ ... })`
  * 会同时踩 `object-curly-newline` 与 `object-property-newline`（本仓库既有规则冲突）。
  */
 function taskOf(
   toolName: string,
   input?: Record<string, unknown>,
-  resultMapExtra?: Record<string, unknown>
+  extra?: Record<string, unknown>
 ): CHAT.Task {
-  const resultMap = {
+  return toolTask({
     toolName,
     input,
-    ...(resultMapExtra || {})
-  };
-  return toolTask({ resultMap });
+    ...(extra || {}),
+  } as Partial<CHAT.Task>);
 }
 
 describe("toolRegistry", () => {
@@ -61,21 +145,21 @@ describe("toolRegistry", () => {
     expect(
       resolveToolRendererKind(
         toolTask({
-          resultMap: { toolName: "Edit", input: { path: "a.ts" } },
+          toolName: "Edit", input: { path: "a.ts" },
         })
       )
     ).toBe("edit");
     expect(
       resolveToolRendererKind(
         toolTask({
-          resultMap: { toolName: "Write", input: { path: "b.ts" } },
+          toolName: "Write", input: { path: "b.ts" },
         })
       )
     ).toBe("edit");
     expect(
       resolveToolRendererKind(
         toolTask({
-          resultMap: { toolName: "MultiEdit", input: { path: "c.ts" } },
+          toolName: "MultiEdit", input: { path: "c.ts" },
         })
       )
     ).toBe("edit");
@@ -90,10 +174,8 @@ describe("toolRegistry", () => {
     expect(
       resolveToolRendererKind(
         toolTask({
-          resultMap: {
-            toolName: "mcp__filesystem__read_file",
-            input: { path: "a.ts" }
-          },
+          toolName: "mcp__filesystem__read_file",
+            input: { path: "a.ts" },
         })
       )
     ).toBe("mcp");
@@ -101,10 +183,8 @@ describe("toolRegistry", () => {
     expect(
       resolveToolRendererKind(
         toolTask({
-          resultMap: {
-            toolName: "mcp__GitHubServer__listIssues",
-            input: { repo: "a/b" }
-          },
+          toolName: "mcp__GitHubServer__listIssues",
+            input: { repo: "a/b" },
         })
       )
     ).toBe("mcp");
@@ -112,10 +192,8 @@ describe("toolRegistry", () => {
     expect(
       resolveToolRendererKind(
         toolTask({
-          resultMap: {
-            toolName: "mcp_health_check",
-            input: {}
-          },
+          toolName: "mcp_health_check",
+            input: {},
         })
       )
     ).toBe("generic");
@@ -125,10 +203,8 @@ describe("toolRegistry", () => {
     expect(
       resolveToolRendererKind(
         toolTask({
-          resultMap: {
-            toolName: "Agent",
+          toolName: "Agent",
             input: { prompt: "x", subagent_type: "Explore" },
-          },
         })
       )
     ).toBe("agent");
@@ -150,7 +226,7 @@ describe("toolRegistry", () => {
       resolveToolRendererKind(
         toolTask({
           messageType: "ask_user_question",
-          resultMap: { toolName: "AskUserQuestion" },
+          toolName: "AskUserQuestion",
         })
       )
     ).toBe("askuser");
@@ -160,7 +236,7 @@ describe("toolRegistry", () => {
     expect(
       resolveToolRendererKind(
         toolTask({
-          resultMap: { toolName: "Bash", input: { command: "ls" } },
+          toolName: "Bash", input: { command: "ls" },
         })
       )
     ).toBe("generic");
@@ -203,10 +279,8 @@ describe("toolRegistry", () => {
     const html = renderToStaticMarkup(
       createElement(GenericToolCall, {
         tool: toolTask({
-          resultMap: {
-            toolName: "Bash",
+          toolName: "Bash",
             status: "success",
-          },
         }),
         chat: {} as CHAT.ChatItem,
         changeActiveChat: () => undefined,
@@ -218,12 +292,10 @@ describe("toolRegistry", () => {
 
   it("reads nested tool output for a child tool result", () => {
     const task = toolTask({
-      resultMap: {
-        toolResult: {
+      toolResult: {
           toolName: "workspace_grep",
           toolResult: "found Controller",
         },
-      },
     });
 
     expect(resolveTaskToolOutput(task)).toContain("found Controller");
@@ -233,11 +305,9 @@ describe("toolRegistry", () => {
     const html = renderToStaticMarkup(
       createElement(GenericToolCall, {
         tool: toolTask({
-          resultMap: {
-            toolName: "workspace_grep",
+          toolName: "workspace_grep",
             input: { pattern: "Controller" },
             toolResult: "found Controller",
-          },
         }),
         chat: {} as CHAT.ChatItem,
         // 展开体的内容只在展开后才进 DOM（对齐 ZCode ToolLayout「未展开不渲染 children」），
@@ -257,11 +327,9 @@ describe("toolRegistry", () => {
     const html = renderToStaticMarkup(
       createElement(GenericToolCall, {
         tool: toolTask({
-          resultMap: {
-            toolName: "workspace_grep",
+          toolName: "workspace_grep",
             input: { pattern: "Controller" },
             toolResult: "found Controller",
-          },
         }),
         chat: {} as CHAT.ChatItem,
         changeActiveChat: () => undefined,
@@ -280,12 +348,10 @@ describe("toolRegistry", () => {
         tool: toolTask({
           finish: false,
           isFinal: false,
-          resultMap: {
-            toolName: "Bash",
+          toolName: "Bash",
             status: "streaming",
             argsStreaming: true,
             argumentsText: '{"command":"ls -la"}',
-          },
         }),
         chat: {} as CHAT.ChatItem,
         changeActiveChat: () => undefined,
@@ -303,8 +369,7 @@ describe("toolRegistry", () => {
       createElement(GenericToolCall, {
         tool: toolTask({
           messageType: "tool_call",
-          resultMap: {
-            toolName: "canvas_publish",
+          toolName: "canvas_publish",
             status: "success",
             input: { html_path: "pages/index.html" },
             fileInfo: [
@@ -316,7 +381,6 @@ describe("toolRegistry", () => {
                 fileSize: 12,
               },
             ],
-          },
         }),
         chat: {} as CHAT.ChatItem,
         changeActiveChat: () => undefined,
@@ -332,11 +396,9 @@ describe("toolRegistry", () => {
     const html = renderToStaticMarkup(
       createElement(ReadToolCall, {
         tool: toolTask({
-          resultMap: {
-            toolName: "Read",
+          toolName: "Read",
             input: { path: "src/app/main.ts" },
             toolResult: "1\tconst a = 1;",
-          },
         }),
         chat: {} as CHAT.ChatItem,
         onOpenToolDiff,
@@ -356,12 +418,10 @@ describe("toolRegistry", () => {
     const html = renderToStaticMarkup(
       createElement(ReadToolCall, {
         tool: toolTask({
-          resultMap: {
-            toolName: "Read",
+          toolName: "Read",
             status: "failed",
             input: { path: "missing.ts" },
             errorMsg: "ENOENT: no such file",
-          },
         }),
         chat: {} as CHAT.ChatItem,
       })
@@ -378,11 +438,9 @@ describe("toolRegistry", () => {
     const html = renderToStaticMarkup(
       createElement(EditToolCall, {
         tool: toolTask({
-          resultMap: {
-            toolName: "Edit",
+          toolName: "Edit",
             input: { path: "a.ts", old_string: "old", new_string: "new" },
             toolResult: "updated a.ts",
-          },
         }),
         chat: {} as CHAT.ChatItem,
         defaultExpanded: true,
@@ -401,8 +459,7 @@ describe("toolRegistry", () => {
     const html = renderToStaticMarkup(
       createElement(GenericToolCall, {
         tool: toolTask({
-          resultMap: {
-            // 用非 execute 工具：Bash 已改走 `$ 命令` + 吸底输出（见 Stage 5 用例），
+          // 用非 execute 工具：Bash 已改走 `$ 命令` + 吸底输出（见 Stage 5 用例），
             // 这里的意图是验证通用卡对 JSON 入参 / 出参的美化打印。
             toolName: "WebFetch",
             input: {
@@ -413,7 +470,6 @@ describe("toolRegistry", () => {
               ok: true,
               files: ["a.ts", "b.ts"],
             }),
-          },
         }),
         chat: {} as CHAT.ChatItem,
         defaultExpanded: true,
@@ -453,11 +509,9 @@ describe("Stage 5 · 卡内展开区", () => {
     const html = renderToStaticMarkup(
       createElement(GenericToolCall, {
         tool: toolTask({
-          resultMap: {
-            toolName: "Bash",
+          toolName: "Bash",
             input: { command: "npm run build" },
-            toolResult: "build ok"
-          },
+            toolResult: "build ok",
         }),
         chat: {} as CHAT.ChatItem,
         defaultExpanded: true,
@@ -478,12 +532,10 @@ describe("Stage 5 · 卡内展开区", () => {
     const html = renderToStaticMarkup(
       createElement(McpToolCall, {
         tool: toolTask({
-          resultMap: {
-            toolName: "mcp__filesystem__read_file",
+          toolName: "mcp__filesystem__read_file",
             input: { path: "src/a.ts" },
             // 多行结果走完整代码块分支（单行短结果会走 compact 分支，见下一个用例）
-            toolResult: "line one\nline two\nline three"
-          },
+            toolResult: "line one\nline two\nline three",
         }),
         defaultExpanded: true,
       })
@@ -508,11 +560,9 @@ describe("Stage 5 · 卡内展开区", () => {
     const html = renderToStaticMarkup(
       createElement(McpToolCall, {
         tool: toolTask({
-          resultMap: {
-            toolName: "mcp__filesystem__read_file",
+          toolName: "mcp__filesystem__read_file",
             input: { path: "src/a.ts" },
-            toolResult: "file contents"
-          },
+            toolResult: "file contents",
         }),
         defaultExpanded: true,
       })
@@ -549,12 +599,10 @@ describe("Stage 5 · 卡内展开区", () => {
         tool: toolTask({
           finish: false,
           isFinal: false,
-          resultMap: {
-            toolName: "mcp__filesystem__read_file",
+          toolName: "mcp__filesystem__read_file",
             status: "streaming",
             argsStreaming: true,
             argumentsText: '{"path":"src/a.ts"}',
-          },
         }),
       })
     );
@@ -572,12 +620,10 @@ describe("Stage 5 · 卡内展开区", () => {
           messageType: "tool_call",
           finish: false,
           isFinal: false,
-          resultMap: {
-            toolName: "mcp__filesystem__read_file",
+          toolName: "mcp__filesystem__read_file",
             status: "running",
             progressText: "已处理 3/10",
             progressPercent: 30,
-          },
         }),
         defaultExpanded: true,
       })
@@ -592,10 +638,8 @@ describe("Stage 5 · 卡内展开区", () => {
           messageType: "tool_call",
           finish: false,
           isFinal: false,
-          resultMap: {
-            toolName: "mcp__filesystem__read_file",
+          toolName: "mcp__filesystem__read_file",
             status: "running",
-          },
         }),
         defaultExpanded: true,
       })
@@ -607,9 +651,7 @@ describe("Stage 5 · 卡内展开区", () => {
     const html = renderToStaticMarkup(
       createElement(McpToolCall, {
         tool: toolTask({
-          resultMap: {
-            toolName: "mcp__filesystem__read_file",
-          },
+          toolName: "mcp__filesystem__read_file",
         }),
       })
     );
@@ -621,9 +663,7 @@ describe("Stage 5 · 卡内展开区", () => {
     const html = renderToStaticMarkup(
       createElement(ReadToolCall, {
         tool: toolTask({
-          resultMap: {
-            toolName: "Read",
-          },
+          toolName: "Read",
         }),
         chat: {} as CHAT.ChatItem,
       })
@@ -749,15 +789,13 @@ describe("Edit 卡内联 diff（对齐 ZCode EditInlineDiffContent）", () => {
     const html = renderToStaticMarkup(
       createElement(EditToolCall, {
         tool: toolTask({
-          resultMap: {
-            toolName: "Edit",
+          toolName: "Edit",
             input: {
               path: "a.ts",
               old_string: "const a = 1",
               new_string: "const a = 2"
             },
             toolResult: "updated a.ts"
-          }
         }),
         chat: {} as CHAT.ChatItem,
         defaultExpanded: true,
@@ -789,8 +827,7 @@ describe("Edit 卡内联 diff（对齐 ZCode EditInlineDiffContent）", () => {
     const html = renderToStaticMarkup(
       createElement(EditToolCall, {
         tool: toolTask({
-          resultMap: {
-            toolName: "workspace_edit",
+          toolName: "workspace_edit",
             input: {
               path: "a.ts",
               old_string: "第47行",
@@ -801,7 +838,6 @@ describe("Edit 卡内联 diff（对齐 ZCode EditInlineDiffContent）", () => {
               replacements: 1,
               diff: backendPatch
             })
-          }
         }),
         chat: {} as CHAT.ChatItem,
         defaultExpanded: true,
@@ -819,8 +855,7 @@ describe("Edit 卡内联 diff（对齐 ZCode EditInlineDiffContent）", () => {
     const failed = renderToStaticMarkup(
       createElement(EditToolCall, {
         tool: toolTask({
-          resultMap: {
-            toolName: "workspace_edit",
+          toolName: "workspace_edit",
             status: "failed",
             input: {
               path: "a.ts",
@@ -828,7 +863,6 @@ describe("Edit 卡内联 diff（对齐 ZCode EditInlineDiffContent）", () => {
               new_string: "y"
             },
             errorMsg: "old_string not found"
-          }
         }),
         chat: {} as CHAT.ChatItem,
         defaultExpanded: true,
@@ -843,8 +877,7 @@ describe("Edit 卡内联 diff（对齐 ZCode EditInlineDiffContent）", () => {
     const html = renderToStaticMarkup(
       createElement(EditToolCall, {
         tool: toolTask({
-          resultMap: {
-            toolName: "MultiEdit",
+          toolName: "MultiEdit",
             input: {
               files: [
                 {
@@ -860,7 +893,6 @@ describe("Edit 卡内联 diff（对齐 ZCode EditInlineDiffContent）", () => {
               ]
             },
             toolResult: "done"
-          }
         }),
         chat: {} as CHAT.ChatItem,
         defaultExpanded: true,
@@ -881,14 +913,12 @@ describe("Edit 卡内联 diff（对齐 ZCode EditInlineDiffContent）", () => {
     const html = renderToStaticMarkup(
       createElement(EditToolCall, {
         tool: toolTask({
-          resultMap: {
-            toolName: "Write",
+          toolName: "Write",
             input: {
               path: "new.ts",
               content: "alpha\nbeta"
             },
             toolResult: "written"
-          }
         }),
         chat: {} as CHAT.ChatItem,
         defaultExpanded: true,
@@ -904,14 +934,12 @@ describe("Edit 卡内联 diff（对齐 ZCode EditInlineDiffContent）", () => {
     const html = renderToStaticMarkup(
       createElement(EditToolCall, {
         tool: toolTask({
-          resultMap: {
-            toolName: "Write",
+          toolName: "Write",
             input: {
               path: "new.ts",
               content: "alpha\nbeta"
             },
             toolResult: "written"
-          }
         }),
         chat: {} as CHAT.ChatItem,
       })
@@ -925,8 +953,7 @@ describe("Edit 卡内联 diff（对齐 ZCode EditInlineDiffContent）", () => {
     const html = renderToStaticMarkup(
       createElement(EditToolCall, {
         tool: toolTask({
-          resultMap: {
-            toolName: "Edit",
+          toolName: "Edit",
             status: "failed",
             input: {
               path: "a.ts",
@@ -934,7 +961,6 @@ describe("Edit 卡内联 diff（对齐 ZCode EditInlineDiffContent）", () => {
               new_string: "y"
             },
             errorMsg: "old_string not found"
-          }
         }),
         chat: {} as CHAT.ChatItem,
         defaultExpanded: true,

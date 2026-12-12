@@ -13,7 +13,7 @@ import {
 } from "@/components/Dialogue/sessionTaskModel";
 
 type SessionTaskComposerBarProps = {
-  chat?: CHAT.ChatItem;
+  chat?: CHAT.SessionTurnSummary;
   taskList?: CHAT.Task[];
   sessionTasks?: CHAT.ConversationSessionTaskSnapshot | null;
 };

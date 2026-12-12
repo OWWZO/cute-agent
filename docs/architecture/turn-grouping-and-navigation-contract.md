@@ -4,7 +4,7 @@ type: explanation
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-11-30
+last_reviewed: 2026-12-12
 verified_commit:
 scope: ui turn grouping + navigator + work duration
 source_zread:
@@ -26,16 +26,19 @@ superseded_by:
 
 ## 证据基线
 
-- 代码基线：2026-11-30 工作区改动（未提交）
-- 核对日期：2026-11-30
+- 代码基线：2026-12-12 工作区改动（未提交，父提交 `ec64d0195`）
+- 核对日期：2026-12-12
 - 主要代码入口：
   - `ui/src/lib/turnGroups.ts`
   - `ui/src/lib/conversationNavigator.ts`
   - `ui/src/lib/workDuration.ts`
   - `ui/src/components/Dialogue/ConversationTurnNavigator.tsx`
+  - `ui/src/components/Dialogue/TurnNavigatorMarks.tsx`
   - `ui/src/components/Dialogue/TurnWorkStatus.tsx`
 - 保护测试：
   - `ui/src/lib/turnGroups.test.ts`
+  - `ui/src/lib/conversationNavigator.test.ts`
+  - 真实 E2E：`docs/reference/chatview-refactor-e2e-2026-12-11.md`
 - 已知漂移：
   - 导航逻辑从 ZCode 移植，但本项目不做 i18n，单位词直接内联中文。
 
@@ -62,10 +65,17 @@ superseded_by:
 - 普通行高 24px，粗指针设备 32px。
 - 上下 padding 16px，满刻度 24px。
 - 静息比例 1/3，当前轮最低 2/3。
-- 焦点附近 3 行余弦衰减；窗口默认 120 项，避免 DOM 随轮数线性增长。
+- 焦点附近 3 行余弦衰减。
 - 指针位置保留小数行号，按行取整会造成跨行跳变。
 
-组件优先用虚拟行位置定位；拿不到时才回退 DOM 测量。
+刻度轨使用 `@tanstack/react-virtual` 做全量虚拟化：轨道总高度覆盖全部轮次，
+DOM 只渲染视口附近的刻度；任意轮次都可以通过滚动、`Home/End` 或直接点击到达，
+不再维护 120 条手写窗口。每个真实刻度带 `data-turn-index`，用于测试和跳转定位。
+
+指针定位一律按 `resolvePointerRow` / `resolveTickCenter` 的内容坐标计算，
+不做单个刻度的 DOM 测量回退。
+跟随模式下当前轮滚出轨道视口时，按 `resolveTickCenter` 算出的内容坐标
+滚动到视口中央（首次挂载直接跳转，之后平滑），与旧窗口实现保持同一观感。
 
 ## 工作时长
 
@@ -83,7 +93,8 @@ superseded_by:
 - 回放补抓按 run 列表收集 pending，不只看代表 requestId。
 - 工作时长从 turn header 的 `startedAt/finishedAt` 计算，覆盖整轮。
 - 导航只展示用户可见 query，尾块不能泄漏到浮层。
-- 刻度渲染只保留焦点窗口。
+- 刻度渲染只保留视口附近的虚拟行，但轨道总高度覆盖全部轮次，不能把“DOM 中
+  只有几十个刻度”误判成轮次缺失。
 - 工具行状态只由 canonical 行的 `status` 决定；迟到的运行态更新不能把终态
   改回 `RUNNING`。
 - 后台唤醒轮是独立 turn：它与上一轮终答之间要保留明显的段间距，不能看起来像同一个 run。

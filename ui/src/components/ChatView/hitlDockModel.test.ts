@@ -14,11 +14,8 @@ function askTask(status: string, id = "ask-1"): CHAT.Task {
     requestId: "r1",
     finish: false,
     isFinal: false,
-    resultMap: {
-      messageType: "ask_user_question",
-      status,
-      questions: [{ question: "选一个？", options: ["A", "B"] }],
-    },
+    status,
+    questions: [{ question: "选一个？", options: ["A", "B"] }],
   } as unknown as CHAT.Task;
 }
 
@@ -31,12 +28,9 @@ function approvalTask(status: string, id = "appr-1"): CHAT.Task {
     requestId: "r1",
     finish: false,
     isFinal: false,
-    resultMap: {
-      messageType: "plan_approval",
-      status,
-      approvalId: id,
-      planContent: "# Plan\n\n1. do x",
-    },
+    status,
+    approvalId: id,
+    planContent: "# Plan\n\n1. do x",
   } as unknown as CHAT.Task;
 }
 
@@ -93,12 +87,8 @@ describe("hitlDockModel", () => {
       ...approvalTask(""),
       finish: true,
       isFinal: true,
-      resultMap: {
-        messageType: "plan_approval",
-        approvalId: "appr-1",
-        planContent: "# Plan\n\n1. do x",
-        isFinal: true,
-      },
+      approvalId: "appr-1",
+      planContent: "# Plan\n\n1. do x",
     } as unknown as CHAT.Task;
     const chat = {
       tasks: [[settled]],

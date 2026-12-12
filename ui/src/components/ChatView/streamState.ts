@@ -1,6 +1,6 @@
 import {
   resolveChapterSummary,
-  resolveDeepSearchStage,
+  resolveTaskDeepSearchStage,
   shouldRenderDeepSearchWorkspace,
 } from "@/utils/deepSearch";
 import { buildAction } from "@/utils/chat";
@@ -12,7 +12,7 @@ import { hasConclusionContent } from "@/utils/chat/conclusionContent";
 import {
   isTaskToolFinal,
   isTaskToolSettled,
-  resolveTaskResultMap,
+  resolveTaskFields,
   resolveTaskToolResult,
   resolveTaskToolResultText,
 } from "@/utils/chat/toolCalls";
@@ -40,7 +40,7 @@ export type RunPresence = {
   workspaceTitle?: string;
 };
 
-export function isChatItemRunning(chat?: CHAT.ChatItem | null): boolean {
+export function isChatItemRunning(chat?: CHAT.SessionTurnSummary | null): boolean {
   if (!chat) {
     return false;
   }
@@ -58,7 +58,7 @@ const TERMINAL_CHAT_STATUSES = new Set([
 ]);
 
 /** 账本已经给出终态且主卡不再 loading。 */
-export function isChatItemTerminal(chat?: CHAT.ChatItem | null): boolean {
+export function isChatItemTerminal(chat?: CHAT.SessionTurnSummary | null): boolean {
   if (!chat || chat.loading) {
     return false;
   }
@@ -71,7 +71,7 @@ export function isChatItemTerminal(chat?: CHAT.ChatItem | null): boolean {
  * 只有实际执行中的 run 才需要自动建立观察流。
  * WAITING_INPUT 是 AskUser/PlanApproval 的业务停驻态，不应被当作断线任务续绑。
  */
-export function isChatItemFollowable(chat?: CHAT.ChatItem | null): boolean {
+export function isChatItemFollowable(chat?: CHAT.SessionTurnSummary | null): boolean {
   if (!isChatItemRunning(chat)) {
     return false;
   }
@@ -82,7 +82,7 @@ export function isChatItemFollowable(chat?: CHAT.ChatItem | null): boolean {
 }
 
 /** 父 ReAct 循环仍可 inject；根 result 后即使后台子 Agent 还在跑也返回 false。 */
-export function isParentLoopLive(chat?: CHAT.ChatItem | null): boolean {
+export function isParentLoopLive(chat?: CHAT.SessionTurnSummary | null): boolean {
   if (!chat) {
     return false;
   }
@@ -108,7 +108,7 @@ export function isParentLoopLive(chat?: CHAT.ChatItem | null): boolean {
  * 父循环可能已经产出终答但 run 仍在收口（后台任务 / 结算帧）；此时不能
  * 让思考块因为 conclusion 短暂出现而收起。只有 run 真正进入终态才结束动画。
  */
-export function isTimelineRunLive(chat?: CHAT.ChatItem | null): boolean {
+export function isTimelineRunLive(chat?: CHAT.SessionTurnSummary | null): boolean {
   if (!chat) {
     return false;
   }
@@ -190,7 +190,7 @@ export function resolveTaskToolName(
 ) {
   return String(
     resolveTaskToolResult(task)?.toolName ||
-      resolveTaskResultMap(task).toolName ||
+      resolveTaskFields(task).toolName ||
       ""
   ).toLowerCase();
 }
@@ -261,7 +261,7 @@ export function isWorkspaceRenderableTask(
   }
 
   if (task.messageType === "deep_search") {
-    return shouldRenderDeepSearchWorkspace(resolveTaskResultMap(task).messageType);
+    return shouldRenderDeepSearchWorkspace(resolveTaskFields(task).messageType);
   }
 
   return true;
@@ -390,8 +390,7 @@ export function shouldRefreshWorkspaceTask(eventData?: MESSAGE.EventData) {
   const innerType = eventData.messageType;
   // 事件数据不是完整 CHAT.Task：构造一次伪任务，供下面各判定函数复用。
   const pseudoTask = {
-    messageType: innerType,
-    resultMap: eventData,
+    ...eventData,
     artifactRefs: eventData.artifactRefs,
   } as unknown as CHAT.Task;
 
@@ -465,7 +464,7 @@ export function shouldForceTimelineFlush(
   );
 }
 
-export function getLatestRenderableTask(chat: CHAT.ChatItem): CHAT.Task | undefined {
+export function getLatestRenderableTask(chat: CHAT.SessionTurnSummary): CHAT.Task | undefined {
   const groups = chat.tasks || [];
   for (let groupIndex = groups.length - 1; groupIndex >= 0; groupIndex -= 1) {
     const group = groups[groupIndex] || [];
@@ -489,7 +488,6 @@ export function getLatestRenderableTask(chat: CHAT.ChatItem): CHAT.Task | undefi
 export function cloneWorkspaceTask(task: CHAT.Task): CHAT.Task {
   return {
     ...task,
-    resultMap: task.resultMap ? { ...task.resultMap } : task.resultMap,
   } as CHAT.Task;
 }
 
@@ -499,7 +497,7 @@ export function resolveActionPanelVisibility(params: { taskList: CHAT.Task[] }) 
 }
 
 export function resolveLatestRunState(
-  chat?: Pick<CHAT.ChatItem, "metrics" | "finishedAt">
+  chat?: Pick<CHAT.SessionTurnSummary, "metrics" | "finishedAt">
 ): ActiveRunState | undefined {
   if (!chat) {
     return undefined;
@@ -520,7 +518,7 @@ export function isTimelineToolActive(tool?: CHAT.Task) {
   }
   const topLevel = tool as unknown as Record<string, unknown>;
   const subAgentPhase =
-    resolveTaskResultMap(tool).subAgentPhase
+    resolveTaskFields(tool).subAgentPhase
     || topLevel.subAgentPhase
     || topLevel.phase
     || "";
@@ -554,8 +552,8 @@ export function isTimelineToolActive(tool?: CHAT.Task) {
     return !settled;
   }
   if (tool.messageType === "deep_search") {
-    const resultMap = resolveTaskResultMap(tool);
-    const stage = resolveDeepSearchStage(resultMap.messageType);
+    const resultMap = resolveTaskFields(tool);
+    const stage = resolveTaskDeepSearchStage(tool);
     if (stage === "report") {
       return !isTaskFinal(tool);
     }
@@ -573,7 +571,7 @@ export function isTimelineToolActive(tool?: CHAT.Task) {
   return !settled;
 }
 
-function collectTimelineTools(chat?: CHAT.ChatItem): CHAT.Task[] {
+function collectTimelineTools(chat?: CHAT.SessionTurnSummary): CHAT.Task[] {
   if (!chat) {
     return [];
   }
@@ -631,7 +629,7 @@ export function resolveRunPhaseHint(
 
 export function resolveRunPresence(params: {
   loading: boolean;
-  chat?: CHAT.ChatItem;
+  chat?: CHAT.SessionTurnSummary;
   isClusterMode?: boolean;
   plan?: CHAT.Plan;
   taskList?: CHAT.Task[];
@@ -744,7 +742,7 @@ export const WAITING_USER_HELP_HINT = "需要你的帮助";
 
 type HitlTaskNode = {
   messageType?: string;
-  resultMap?: unknown;
+  status?: unknown;
   finish?: boolean;
   isFinal?: boolean;
   children?: HitlTaskNode[];
@@ -754,8 +752,7 @@ function readAskUserStatus(tool?: HitlTaskNode): string {
   if (!tool) {
     return "";
   }
-  const resultMap = (tool.resultMap || {}) as Record<string, unknown>;
-  return String(resultMap.status || "").trim().toLowerCase();
+  return String(tool.status || "").trim().toLowerCase();
 }
 
 /** SSE 帧是否为 AskUserQuestion / ExitPlanMode 让步卡片 */
@@ -769,7 +766,7 @@ export function isHitlYieldEvent(eventData?: MESSAGE.EventData | null): boolean 
 }
 
 /** 会话是否仍有未决 HITL（AskUserQuestion / PlanApproval） */
-export function hasPendingAskUserQuestion(chat?: CHAT.ChatItem | null): boolean {
+export function hasPendingAskUserQuestion(chat?: CHAT.SessionTurnSummary | null): boolean {
   if (!chat) {
     return false;
   }
@@ -794,12 +791,7 @@ export function hasPendingAskUserQuestion(chat?: CHAT.ChatItem | null): boolean 
       }
       if (!status) {
         // 缺 status：已 finish/isFinal 视为已决，避免续跑收尾后误判回 WAITING
-        const resultMap = (tool.resultMap || {}) as Record<string, unknown>;
-        const settled = Boolean(
-          tool.finish ||
-            tool.isFinal ||
-            resultMap.isFinal === true
-        );
+        const settled = Boolean(tool.finish || tool.isFinal);
         if (!settled) {
           return true;
         }
@@ -835,7 +827,7 @@ export type ObservationPlan = {
  */
 export function planSessionObservation(input: {
   conversationId: string;
-  chats: CHAT.ChatItem[];
+  chats: CHAT.SessionTurnSummary[];
   live: LiveObservation[];
   disconnectTip: string;
 }): ObservationPlan {
@@ -849,7 +841,7 @@ export function planSessionObservation(input: {
   };
 
   const chats = input.chats || [];
-  let target: CHAT.ChatItem | undefined;
+  let target: CHAT.SessionTurnSummary | undefined;
   for (let index = chats.length - 1; index >= 0; index -= 1) {
     const chat = chats[index];
     if (!chat) {
@@ -917,7 +909,7 @@ export function shouldStopForegroundLoading(input: {
 }
 
 /** 进入等待用户输入终态：不 loading、无停止、tip=需要你的帮助 */
-export function applyWaitingUserInputState(chat: CHAT.ChatItem): CHAT.ChatItem {
+export function applyWaitingUserInputState(chat: CHAT.SessionTurnSummary): CHAT.SessionTurnSummary {
   return {
     ...chat,
     loading: false,

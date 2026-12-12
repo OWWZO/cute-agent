@@ -18,4 +18,18 @@ describe("conversationProjectionApi", () => {
       { silent: true }
     );
   });
+
+  it("keeps older-page fetch silent when the cursor is stale", async () => {
+    getMock.mockRejectedValueOnce(new Error("stale cursor"));
+
+    await expect(
+      conversationProjectionApi.getOlderSnapshot("session-old", "cursor", 4)
+    ).rejects.toThrow("stale cursor");
+
+    expect(getMock).toHaveBeenCalledWith(
+      "/api/agent/conversation/sessions/session-old/rows/older",
+      { beforeCursor: "cursor", tailRuns: 4 },
+      { silent: true }
+    );
+  });
 });

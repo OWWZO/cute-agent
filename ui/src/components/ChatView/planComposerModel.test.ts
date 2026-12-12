@@ -19,11 +19,9 @@ describe("planComposerModel", () => {
       messageType: "plan_approval",
       approved: false,
       feedback: "请补充回滚步骤",
-      resultMap: {
-        approvalId: "a-flat",
+      approvalId: "a-flat",
         planContent: "plan",
         status: "pending",
-      },
     } as unknown as CHAT.Task;
 
     expect(pickPlanApprovalFields(task)).toMatchObject({
@@ -35,12 +33,10 @@ describe("planComposerModel", () => {
   it("picks planContent from resultMap", () => {
     const task = {
       messageType: "plan_approval",
-      resultMap: {
-        approvalId: "a1",
+      approvalId: "a1",
         planContent: "## Steps\n1. A",
         planFilePath: ".cute/plan.md",
         status: "pending",
-      },
     } as unknown as CHAT.Task;
 
     expect(pickPlanApprovalFields(task)).toMatchObject({
@@ -56,14 +52,11 @@ describe("planComposerModel", () => {
       "D:\\Java Code\\ai-agent\\Cute-agent\\cute-tool\\skilloutput\\session-1788672643180-455\\.cute\\plan.md";
     const task = {
       messageType: "plan_approval",
-      resultMap: {
-        agentType: 5,
-        messageType: "plan_approval",
-        approvalId: "pa_live",
-        planContent: "## Plan",
-        planFilePath,
-        status: "pending",
-      },
+      agentType: 5,
+      approvalId: "pa_live",
+      planContent: "## Plan",
+      planFilePath,
+      status: "pending",
     } as unknown as CHAT.Task;
 
     expect(pickPlanApprovalFields(task).planFilePath).toBe(planFilePath);
@@ -76,16 +69,14 @@ describe("planComposerModel", () => {
     const taskList = [
       {
         messageType: "plan_approval",
-        resultMap: {
-          approvalId: "a2",
+        approvalId: "a2",
           planContent: "final plan",
           status: "pending",
-        },
       },
     ] as unknown as CHAT.Task[];
 
     const latest = findLatestPlanApproval(undefined, taskList);
-    const latestMap = latest?.resultMap as unknown as Record<string, unknown> | undefined;
+    const latestMap = latest as unknown as Record<string, unknown> | undefined;
     expect(latestMap?.planContent || latestMap?.approvalId).toBeTruthy();
 
     const model = buildComposerPlanModel({ taskList });
@@ -113,11 +104,9 @@ describe("planComposerModel", () => {
       taskList: [
         {
           messageType: "plan_approval",
-          resultMap: {
-            approvalId: "a-done",
+          approvalId: "a-done",
             planContent: "已批准的计划",
             status: "decided",
-          },
         },
       ] as unknown as CHAT.Task[],
     });
@@ -132,11 +121,8 @@ describe("planComposerModel", () => {
           messageType: "plan_approval",
           finish: true,
           isFinal: true,
-          resultMap: {
-            approvalId: "a-fin",
-            planContent: "收尾计划",
-            isFinal: true,
-          },
+          approvalId: "a-fin",
+          planContent: "收尾计划",
         },
       ] as unknown as CHAT.Task[],
     });
@@ -150,10 +136,8 @@ describe("findLatestPlanApproval 回退顺序", () => {
     ({
       messageType: "plan_approval",
       messageId: id,
-      resultMap: {
-        approvalId: id,
-        planContent
-      },
+      approvalId: id,
+        planContent,
     }) as unknown as CHAT.Task;
 
   it("有正文的最后一个优先，即使后面还有空正文卡", () => {

@@ -8,7 +8,7 @@ import org.wwz.ai.domain.agent.conversation.ConversationRow;
  */
 public final class ConversationProtocol {
 
-    public static final int MAJOR = 1;
+    public static final int MAJOR = 2;
     public static final String VERSION = ConversationRow.PROTOCOL_VERSION;
 
     private ConversationProtocol() {

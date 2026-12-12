@@ -52,7 +52,7 @@ function taskTab(): WorkspaceTab {
     fallbackTask: {
       id: "tc-9",
       messageType: "tool_result",
-      resultMap: { toolName: "Read" },
+      toolName: "Read",
     },
   } as unknown as WorkspaceTab;
 }

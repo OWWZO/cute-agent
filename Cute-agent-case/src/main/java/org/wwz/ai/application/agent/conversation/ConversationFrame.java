@@ -41,7 +41,7 @@ public class ConversationFrame {
 
     private String sentAt;
 
-    private Object payload;
+    private ConversationFramePayload payload;
 
     public static ConversationFrame heartbeat(String sessionId, String logEpoch, long seq) {
         return ConversationFrame.builder()
@@ -65,7 +65,7 @@ public class ConversationFrame {
     public static ConversationFrame notice(String sessionId,
                                            String logEpoch,
                                            long seq,
-                                           Object payload) {
+                                           ConversationFramePayload.Notice payload) {
         return ConversationFrame.builder()
                 .protocolVersion(ConversationRow.PROTOCOL_VERSION)
                 .frameType(FRAME_NOTICE)

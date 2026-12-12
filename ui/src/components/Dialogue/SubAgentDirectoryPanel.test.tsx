@@ -119,7 +119,7 @@ describe("buildSessionAgentTask", () => {
     const task = buildSessionAgentTask(
       sessionRow("sub_chart_01", "绘制渠道转化漏斗图", "RUNNING", "root", "visualizer")
     );
-    const resultMap = task.resultMap as Record<string, unknown>;
+    const resultMap = task as unknown as Record<string, unknown>;
 
     expect(resultMap.toolName).toBe("Agent");
     expect(resultMap.childSessionId).toBe("sub_chart_01");
@@ -136,7 +136,7 @@ describe("buildSessionAgentTask", () => {
     const task = buildSessionAgentTask(
       sessionRow("sub_done", "已完成的子任务", "SUCCESS", "root", "writer")
     );
-    const resultMap = task.resultMap as Record<string, unknown>;
+    const resultMap = task as unknown as Record<string, unknown>;
 
     expect(resultMap.status).toBe("success");
     expect(resultMap.isFinal).toBe(true);
@@ -175,7 +175,7 @@ describe("sub-agent roster selectors", () => {
         childRequestId: "child-req-1",
       })
     );
-    const resultMap = tool.resultMap as Record<string, unknown>;
+    const resultMap = tool as unknown as Record<string, unknown>;
     expect(resultMap.toolName).toBe("Agent");
     expect(resultMap.childSessionId).toBe("sub_agent-1");
     expect(resultMap.childRequestId).toBe("child-req-1");

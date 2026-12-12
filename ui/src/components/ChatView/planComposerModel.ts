@@ -1,4 +1,4 @@
-import { pickFirstText, resolveTaskResultMap } from "@/utils/chat/toolCalls";
+import { pickFirstText, resolveTaskFields } from "@/utils/chat/toolCalls";
 
 const PLAN_STEP_MARKS: Record<string, string> = {
   completed: "[x]",
@@ -77,8 +77,8 @@ function resolvePlanApprovalStatus(
 }
 
 export function pickPlanApprovalFields(tool: CHAT.Task) {
-  const resultMap = asRecord(tool.resultMap);
-  const merged = asRecord(resolveTaskResultMap(tool));
+  const resultMap = asRecord(tool);
+  const merged = asRecord(resolveTaskFields(tool));
   const toolAny = tool as unknown as Record<string, unknown>;
   return {
     approvalId: pickFirstText(
@@ -127,7 +127,7 @@ function isPendingPlanApproval(task?: CHAT.Task): boolean {
 }
 
 function findLatestPendingPlanApproval(
-  chat?: CHAT.ChatItem,
+  chat?: CHAT.SessionTurnSummary,
   taskList?: CHAT.Task[],
   tasks: CHAT.Task[] = flattenTasks(chat, taskList)
 ): CHAT.Task | undefined {
@@ -145,7 +145,7 @@ function findLatestPendingPlanApproval(
   return fallback;
 }
 
-function flattenTasks(chat?: CHAT.ChatItem, taskList?: CHAT.Task[]): CHAT.Task[] {
+function flattenTasks(chat?: CHAT.SessionTurnSummary, taskList?: CHAT.Task[]): CHAT.Task[] {
   const flat: CHAT.Task[] = [];
   const approvalIndexes = new Map<string, number>();
   const push = (task?: CHAT.Task) => {
@@ -191,7 +191,7 @@ function flattenTasks(chat?: CHAT.ChatItem, taskList?: CHAT.Task[]): CHAT.Task[]
  * `tasks` 供同一次推导里已经展开过任务树的调用方复用，避免重复遍历。
  */
 export function findLatestPlanApproval(
-  chat?: CHAT.ChatItem,
+  chat?: CHAT.SessionTurnSummary,
   taskList?: CHAT.Task[],
   tasks: CHAT.Task[] = flattenTasks(chat, taskList)
 ): CHAT.Task | undefined {
@@ -213,7 +213,7 @@ export function findLatestPlanApproval(
 }
 
 export function buildComposerPlanModel(params: {
-  chat?: CHAT.ChatItem;
+  chat?: CHAT.SessionTurnSummary;
   taskList?: CHAT.Task[];
   structuredPlan?: CHAT.Plan;
   /** 已由调用方从 canonical 行算好的任务；给出时不再扫描 chat/taskList。 */

@@ -4,6 +4,8 @@ import type { OpenToolPreviewHandler } from "@/components/Dialogue/tools/toolPre
 
 import { ConversationTurnView } from "./ConversationTurnView";
 import type { TurnRenderUnit } from "./buildTurnRenderUnits";
+import type { ToolCardModel } from "./toolCardModel";
+import type { ToolPreviewRef } from "./toolPreviewRef";
 
 type ConversationTimelineProps = {
   sessionId: string;
@@ -11,8 +13,12 @@ type ConversationTimelineProps = {
   streaming?: boolean;
   sessionArtifactFiles?: CHAT.TFile[];
   onChangeFile?: CHAT.OpenFileHandler;
-  onOpenTask?: (task: CHAT.Task, chat: CHAT.ChatItem) => void;
-  onOpenAgent?: (task: CHAT.Task, chat: CHAT.ChatItem) => void;
+  onOpenTask?: (task: CHAT.Task, chat: CHAT.SessionTurnSummary) => void;
+  onOpenAgent?: (
+    ref: ToolPreviewRef,
+    chat: CHAT.SessionTurnSummary,
+    model: ToolCardModel
+  ) => void;
   onOpenToolDiff?: OpenToolPreviewHandler;
   onChangePlan?: () => void;
   onUndo?: () => void;

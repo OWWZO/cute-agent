@@ -28,8 +28,7 @@ const conclusionTask = (
 ): CHAT.Task =>
   ({
     result: summary,
-    resultMap: {
-      taskSummary: summary,
+    taskSummary: summary,
       fileList: files.map((item) => ({
         fileName: item.name,
         displayName: item.name,
@@ -45,7 +44,6 @@ const conclusionTask = (
         resourceKey: item.resourceKey,
         relativePath: item.relativePath,
       })),
-    },
   }) as unknown as CHAT.Task;
 
 describe("contentHelpers delivery files", () => {
@@ -108,7 +106,7 @@ describe("contentHelpers delivery files", () => {
     const json = file("report.json");
     const css = file("style.css");
     const task = conclusionTask("请查看数据。", [json, css]);
-    (task.resultMap as Record<string, unknown>).artifactKeys = ["report.json"];
+    (task as unknown as Record<string, unknown>).artifactKeys = ["report.json"];
 
     expect(pickFeaturedDeliveryFiles(task).map((item) => item.name)).toEqual([
       "report.json",
@@ -143,7 +141,7 @@ describe("contentHelpers delivery files", () => {
   it("uses stored artifactKeys after live result strips $$$", () => {
     const html = file("index.html", { relativePath: "site/index.html" });
     const task = conclusionTask("页面已生成。", []);
-    (task.resultMap as Record<string, unknown>).artifactKeys = ["site/index.html"];
+    (task as unknown as Record<string, unknown>).artifactKeys = ["site/index.html"];
 
     expect(pickFeaturedDeliveryFiles(task, [html]).map((item) => item.relativePath)).toEqual([
       "site/index.html",
@@ -169,7 +167,7 @@ describe("contentHelpers delivery files", () => {
     const html = file("simple-showcase.html");
     const task = {
       result: "页面已生成。$$$ simple-showcase.html",
-      resultMap: { taskSummary: "页面已生成。" },
+      taskSummary: "页面已生成。",
     } as unknown as CHAT.Task;
 
     expect(resolveTaskSummaryText(task)).toBe("页面已生成。");
@@ -182,8 +180,6 @@ describe("contentHelpers delivery files", () => {
   it("matches simple-showcase.html from workspace file events", () => {
     const files = getTaskFiles({
       messageType: "file",
-      resultMap: {
-        messageType: "file",
         fileListOnly: true,
         fileInfo: [
           {
@@ -193,7 +189,6 @@ describe("contentHelpers delivery files", () => {
             ossUrl: "https://example.com/download/simple-showcase.html",
           },
         ],
-      },
     });
     const task = {
       result: "已生成。",

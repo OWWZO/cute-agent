@@ -13,11 +13,8 @@ function toolTask(params: {
     messageType: params.messageType || "tool_result",
     finish: params.messageType === "tool_result",
     isFinal: params.messageType === "tool_result",
-    resultMap: {
-      messageType: params.messageType || "tool_result",
-      toolName: params.toolName,
-      status: params.status || "success",
-    },
+    toolName: params.toolName,
+    status: params.status || "success",
     ...(params.payload
       ? {
           toolResult: {
@@ -180,11 +177,9 @@ describe("resolveDataQueryViewModel", () => {
     const view = resolveDataQueryViewModel({
       messageId: "sql-1",
       messageType: "tool_result",
-      resultMap: {
-        toolName: "run_sql",
+      toolName: "run_sql",
         status: "failed",
         errorMsg: "查询执行失败：connection reset",
-      },
     } as unknown as CHAT.Task);
 
     expect(view.error).toContain("connection reset");

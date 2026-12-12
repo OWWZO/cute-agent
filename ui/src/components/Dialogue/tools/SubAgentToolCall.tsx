@@ -1,33 +1,42 @@
-import { memo, useMemo } from "react";
+import { memo } from "react";
 import { BotIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { resolveSubagentColorFromName } from "@/lib/subagentColors";
-import {
-  resolveSubAgentDisplay,
-  type SubAgentDisplay,
-} from "@/utils/chat/subagent";
-import { resolveTaskResultMap } from "@/utils/chat/toolCalls";
+import type { ToolCardModel } from "@/conversation/render/toolCardModel";
+import type { ToolPreviewRef } from "@/conversation/render/toolPreviewRef";
+import type { SubAgentDisplay } from "@/utils/chat/subagent";
 import { ToolRow, type ToolRowStackPosition, type ToolRowStatus } from "./ToolRow";
 import { toolLabel } from "./toolMeta";
-import { resolveTaskToolStatus } from "./toolTaskAdapter";
+
+type SubAgentCardModel = Extract<
+  ToolCardModel,
+  { presentation: { kind: "agent" } }
+>;
 
 type SubAgentToolCallProps = {
-  tool: CHAT.Task;
-  chat: CHAT.ChatItem;
+  model: SubAgentCardModel;
+  previewRef: ToolPreviewRef;
+  chat: CHAT.SessionTurnSummary;
   stackPosition?: ToolRowStackPosition;
-  changeActiveChat: (task: CHAT.Task, chat: CHAT.ChatItem) => void;
-  onOpenAgent?: (task: CHAT.Task, chat: CHAT.ChatItem) => void;
+  onOpenAgent?: (
+    ref: ToolPreviewRef,
+    chat: CHAT.SessionTurnSummary,
+    model: SubAgentCardModel
+  ) => void;
 };
 
 /** 子代理状态 → ToolRow 状态。唯一映射入口，避免摘要行与状态词各写一份。 */
 function resolveSubAgentRowStatus(
   sub: SubAgentDisplay,
-  tool: CHAT.Task
+  toolStatus: ToolCardModel["status"]
 ): ToolRowStatus {
   if (sub.status === "failed") return "error";
   if (sub.status === "cancelled") return "suspended";
   if (sub.status === "running") return "running";
-  return resolveTaskToolStatus(tool);
+  if (toolStatus === "running") return "running";
+  if (toolStatus === "error") return "error";
+  if (toolStatus === "suspended") return "suspended";
+  return "ok";
 }
 
 /**
@@ -42,26 +51,16 @@ function resolveSubAgentRowStatus(
  * 同步与后台（run_in_background）共用这一张卡，后台仅多一个「后台」chip。
  */
 export const SubAgentToolCall = memo(function SubAgentToolCall({
-  tool,
+  model,
+  previewRef,
   chat,
   stackPosition = "single",
-  changeActiveChat,
   onOpenAgent,
 }: SubAgentToolCallProps) {
-  const sub = useMemo(() => resolveSubAgentDisplay(tool), [tool]);
-  const toolCallId = useMemo(
-    () =>
-      String(
-        resolveTaskResultMap(tool).toolCallId ||
-          (tool as unknown as Record<string, unknown>).toolCallId ||
-          tool.messageId ||
-          tool.id ||
-          ""
-      ),
-    [tool]
-  );
+  const sub = model.presentation.view;
+  const toolCallId = model.toolCallId || model.rowId;
 
-  const status = resolveSubAgentRowStatus(sub, tool);
+  const status = resolveSubAgentRowStatus(sub, model.status);
 
   const agentName = sub.subagentType || "";
   const agentColor = agentName ? resolveSubagentColorFromName(agentName) : null;
@@ -84,11 +83,7 @@ export const SubAgentToolCall = memo(function SubAgentToolCall({
   const backgroundChip = sub.runInBackground ? "后台" : "";
 
   const openDetail = () => {
-    if (onOpenAgent) {
-      onOpenAgent(tool, chat);
-      return;
-    }
-    changeActiveChat(tool, chat);
+    onOpenAgent?.(previewRef, chat, model);
   };
 
   return (

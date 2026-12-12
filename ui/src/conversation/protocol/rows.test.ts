@@ -8,9 +8,9 @@ import {
   type ConversationRow,
 } from "./rows";
 
-function row(overrides: Partial<ConversationRow> = {}): ConversationRow {
+function row(overrides: Record<string, unknown> = {}): ConversationRow {
   return {
-    protocolVersion: "1.0",
+    protocolVersion: "2.0",
     rowId: "assistant:llm:42",
     entityId: "llm:42",
     sessionId: "session-fixture",
@@ -24,14 +24,22 @@ function row(overrides: Partial<ConversationRow> = {}): ConversationRow {
     updatedAt: "2026-12-01T10:00:01.000Z",
     payload: { text: "fixture assistant text", phase: "final" },
     ...overrides,
-  };
+  } as unknown as ConversationRow;
+}
+
+function assistantText(row?: ConversationRow | null): string | undefined {
+  return row?.kind === "assistantText" ? row.payload.text : undefined;
+}
+
+function unknownKind(row?: ConversationRow | null): string | null | undefined {
+  return row?.kind === "systemNotice" ? row.payload.unknownKind : undefined;
 }
 
 describe("conversation row protocol", () => {
   it("keeps known rows unchanged", () => {
     const normalized = normalizeConversationRow(row());
     expect(normalized?.kind).toBe("assistantText");
-    expect(normalized?.payload.text).toBe("fixture assistant text");
+    expect(assistantText(normalized)).toBe("fixture assistant text");
   });
 
   it("degrades unknown kind to systemNotice and keeps the raw kind", () => {
@@ -39,7 +47,7 @@ describe("conversation row protocol", () => {
       row({ kind: "futureRowKind" as ConversationRow["kind"] })
     );
     expect(normalized?.kind).toBe("systemNotice");
-    expect(normalized?.payload.unknownKind).toBe("futureRowKind");
+    expect(unknownKind(normalized)).toBe("futureRowKind");
     expect(normalized?.rowId).toBe("assistant:llm:42");
   });
 

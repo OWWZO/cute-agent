@@ -428,6 +428,48 @@ public class ConversationRowMapperTest {
     }
 
     @Test
+    public void runningDeepSearchToolRowCarriesExtendStage() {
+        Map<String, Object> task = resultMap("tool_call", null);
+        task.put("toolName", "deep_search");
+        task.put("toolCallId", "call-ds");
+        task.put("toolParam", Map.of("query", "React 19 的主要新特性"));
+
+        ConversationRow row = ConversationRowMapper.mapRun(
+                "turn-1",
+                run(ExecutionLedgerConstants.STATUS_RUNNING),
+                List.of(item("tool:call-ds", "TOOL_CALL", "RUNNING", task, null))
+        ).get(0);
+
+        Assert.assertEquals("deep_search", row.getPayload().get("messageType"));
+        @SuppressWarnings("unchecked")
+        Map<String, Object> stage = (Map<String, Object>) row.getPayload().get("stage");
+        Assert.assertEquals("extend", stage.get("messageType"));
+        Assert.assertEquals(Map.of("query", List.of("React 19 的主要新特性")),
+                stage.get("searchResult"));
+    }
+
+    @Test
+    public void completedDeepSearchToolRowCarriesReportStage() {
+        Map<String, Object> task = resultMap("tool_result", "报告正文");
+        task.put("toolName", "deep_search");
+        task.put("toolCallId", "call-ds");
+        task.put("toolParam", Map.of("query", "React 19 的主要新特性"));
+
+        ConversationRow row = ConversationRowMapper.mapRun(
+                "turn-1",
+                run(ExecutionLedgerConstants.STATUS_SUCCESS),
+                List.of(item("tool:call-ds", "TOOL_CALL", "COMPLETED", task, null))
+        ).get(0);
+
+        Assert.assertEquals("deep_search", row.getPayload().get("messageType"));
+        @SuppressWarnings("unchecked")
+        Map<String, Object> stage = (Map<String, Object>) row.getPayload().get("stage");
+        Assert.assertEquals("report", stage.get("messageType"));
+        Assert.assertEquals(Map.of("query", List.of("React 19 的主要新特性")),
+                stage.get("searchResult"));
+    }
+
+    @Test
     public void fileListOnlyArtifactRowIsNotRenderedInTimeline() {
         Map<String, Object> file = resultMap("file", null);
         file.put("fileListOnly", true);

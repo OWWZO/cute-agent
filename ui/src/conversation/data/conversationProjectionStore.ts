@@ -205,13 +205,27 @@ function applyOneDelta(
     if (existing.status && isTerminalRowStatus(existing.status)) {
       // 终态行拒绝追加；序号仍前进，避免把一条无害迟到帧当成断流。
     } else if (delta.text) {
-      const text = String(existing.payload?.text ?? "") + delta.text;
-      working.rowsById[existing.rowId] = {
-        ...existing,
-        updatedAt: frame.sentAt || existing.updatedAt,
-        payload: { ...existing.payload, text },
-      };
-      working.turnRevisions[turnIdOf(existing)] = nextTurnRevision();
+      if (existing.kind === "assistantText") {
+        working.rowsById[existing.rowId] = {
+          ...existing,
+          updatedAt: frame.sentAt || existing.updatedAt,
+          payload: {
+            ...existing.payload,
+            text: String(existing.payload.text ?? "") + delta.text,
+          },
+        };
+        working.turnRevisions[turnIdOf(existing)] = nextTurnRevision();
+      } else if (existing.kind === "reasoning") {
+        working.rowsById[existing.rowId] = {
+          ...existing,
+          updatedAt: frame.sentAt || existing.updatedAt,
+          payload: {
+            ...existing.payload,
+            text: String(existing.payload.text ?? "") + delta.text,
+          },
+        };
+        working.turnRevisions[turnIdOf(existing)] = nextTurnRevision();
+      }
     }
     working.seq = frame.seq;
     return true;
@@ -266,8 +280,8 @@ function applyOneDelta(
   return true;
 }
 
-function hasPayloadContent(payload: Record<string, unknown>): boolean {
-  return Object.values(payload).some(
+function hasPayloadContent(payload: object): boolean {
+  return Object.values(payload as Record<string, unknown>).some(
     (value) => value != null && String(value).trim().length > 0
   );
 }
@@ -284,9 +298,10 @@ function mergeRow(
     existing.status && isTerminalRowStatus(existing.status)
       ? existing.status
       : incoming.status;
-  const payload = hasPayloadContent(incoming.payload)
-    ? incoming.payload
-    : existing.payload;
+  const payload =
+    existing.kind === incoming.kind && !hasPayloadContent(incoming.payload)
+      ? existing.payload
+      : incoming.payload;
   return {
     ...existing,
     ...incoming,
@@ -294,7 +309,7 @@ function mergeRow(
     orderKey: existing.orderKey || incoming.orderKey,
     createdAt: existing.createdAt || incoming.createdAt,
     payload,
-  };
+  } as ConversationRow;
 }
 
 function sortedRows(rowsById: Record<string, ConversationRow>): ConversationRow[] {

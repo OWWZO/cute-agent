@@ -3,7 +3,7 @@ import {
   normalizeFileUrlForBrowser,
 } from "@/utils/fileUrl";
 import { createStringMemo } from "@/utils/stringMemo";
-import { resolveTaskResultMap } from "@/utils/chat/toolCalls";
+import { resolveTaskFields } from "@/utils/chat/toolCalls";
 import {
   isBinaryBackedKind,
   resolveFilePreviewKind,
@@ -99,7 +99,7 @@ export function isFileListOnlyTask(
   if (!task) {
     return false;
   }
-  const resultMap = resolveTaskResultMap(task);
+  const resultMap = resolveTaskFields(task);
   const taskType = toText(task.messageType).toLowerCase();
   const resultType = toText(resultMap.messageType).toLowerCase();
   const messageType = taskType && taskType !== "task" ? taskType : resultType;
@@ -439,7 +439,7 @@ const readResultMapFile = (
 };
 
 const readPrimaryResultMapFile = (taskLike: any, requestId?: string) => {
-  const resolvedResultMap = resolveTaskResultMap(taskLike);
+  const resolvedResultMap = resolveTaskFields(taskLike);
   const currentFile = readResultMapFile(
     resolvedResultMap as unknown as Record<string, unknown>,
     requestId
@@ -457,14 +457,11 @@ const readRawFiles = (taskLike: any) => {
     return [];
   }
 
-  const resolvedResultMap = resolveTaskResultMap(taskLike);
+  const resolvedResultMap = resolveTaskFields(taskLike);
   const candidates: unknown[] = [
     taskLike?.artifactRefs,
     taskLike?.fileInfo,
     taskLike?.fileList,
-    taskLike?.resultMap?.artifactRefs,
-    taskLike?.resultMap?.fileInfo,
-    taskLike?.resultMap?.fileList,
     resolvedResultMap.artifactRefs,
     resolvedResultMap.fileInfo,
     resolvedResultMap.fileList,
@@ -477,7 +474,7 @@ const readRawFiles = (taskLike: any) => {
 };
 
 const readToolResultFiles = (taskLike: any): unknown[] => {
-  const resultMap = resolveTaskResultMap(taskLike) as unknown as Record<string, unknown>;
+  const resultMap = resolveTaskFields(taskLike) as unknown as Record<string, unknown>;
   const candidates = [taskLike?.toolResult, resultMap.toolResult];
   const files: unknown[] = [];
 
@@ -522,7 +519,7 @@ const resolveTaskFileRequestId = (taskLike: any) => {
   if (!taskLike || typeof taskLike !== "object") {
     return "";
   }
-  const resolvedResultMap = resolveTaskResultMap(taskLike);
+  const resolvedResultMap = resolveTaskFields(taskLike);
   return firstText(
     taskLike.sessionId,
     resolvedResultMap.sessionId,
@@ -606,8 +603,8 @@ export const getPrimaryTaskFileName = (taskLike: any): string => {
   }
 
   return firstText(
-    taskLike?.resultMap?.primaryFileName,
-    taskLike?.resultMap?.fileName,
-    taskLike?.resultMap?.filename
+    taskLike?.primaryFileName,
+    taskLike?.fileName,
+    taskLike?.filename
   );
 };

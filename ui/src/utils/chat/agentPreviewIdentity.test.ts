@@ -1,11 +1,25 @@
 import { describe, expect, it } from "vitest";
 
 import type { WorkspaceAgentTab } from "@/components/ActionView/workspaceFiles";
+import type { ToolPreviewRef } from "@/conversation/render/toolPreviewRef";
 import {
+  buildAgentPreviewIdentity,
   resolveAgentPreviewFallbackSessionId,
   resolveAgentPreviewIdentity,
 } from "./agentPreviewIdentity";
-import { buildAgentPreviewIdentity } from "./agentPreviewIdentity";
+
+function previewRef(
+  overrides: Partial<ToolPreviewRef> = {}
+): ToolPreviewRef {
+  return {
+    rowId: "row-1",
+    toolCallId: "call-1",
+    toolName: "Agent",
+    messageType: "tool_call",
+    status: "running",
+    ...overrides,
+  };
+}
 
 function createTab(
   overrides: Partial<WorkspaceAgentTab> = {}
@@ -15,39 +29,26 @@ function createTab(
     key: "agent:call-1",
     toolCallId: "call-1",
     title: "Explore",
-    fallbackTool: {
-      messageType: "tool_call",
-      resultMap: { toolName: "Agent", toolCallId: "call-1" },
-    } as unknown as CHAT.Task,
+    previewRef: previewRef(),
+    fallbackModel: {} as WorkspaceAgentTab["fallbackModel"],
     fallbackChat: { sessionId: "fallback-session" } as CHAT.ChatItem,
     ...overrides,
   } as WorkspaceAgentTab;
 }
 
-function agentCard(
-  childSessionId: string,
-  childRequestId?: string
-): CHAT.Task {
-  return {
-    messageType: "tool_call",
-    resultMap: {
-      toolName: "Agent",
-      toolCallId: "call-1",
-      childSessionId,
-      childRequestId,
-      resultMap: {},
-    },
-  } as unknown as CHAT.Task;
-}
-
 describe("resolveAgentPreviewIdentity", () => {
   it("所有入口共用同一套身份快照生成", () => {
-    const task = agentCard("shared-session", "shared-request");
     const chat = {
       sessionId: "host-session",
       requestId: "host-request",
     } as unknown as CHAT.ChatItem;
-    const snapshot = buildAgentPreviewIdentity({ task, chat });
+    const snapshot = buildAgentPreviewIdentity({
+      ref: previewRef({
+        childSessionId: "shared-session",
+        childRequestId: "shared-request",
+      }),
+      chat,
+    });
 
     expect(snapshot).toEqual({
       childSessionId: "shared-session",
@@ -56,14 +57,16 @@ describe("resolveAgentPreviewIdentity", () => {
       sourceSessionId: "host-session",
       sourceRequestId: "host-request",
     });
-    expect(resolveAgentPreviewIdentity({
-      tab: createTab({
-        previewIdentity: { previewKind: "agent", ...snapshot },
-      }),
-    })).toEqual(snapshot);
+    expect(
+      resolveAgentPreviewIdentity({
+        tab: createTab({
+          previewIdentity: { previewKind: "agent", ...snapshot },
+        }),
+      })
+    ).toEqual(snapshot);
   });
 
-  it("来源会话实时卡优先于打开时的快照", () => {
+  it("来源会话实时 ref 优先于打开时的快照", () => {
     const identity = resolveAgentPreviewIdentity({
       tab: createTab({
         previewIdentity: {
@@ -72,7 +75,10 @@ describe("resolveAgentPreviewIdentity", () => {
           childRequestId: "snapshot-request",
         },
       }),
-      resolvedTool: agentCard("live-session", "live-request"),
+      resolvedRef: previewRef({
+        childSessionId: "live-session",
+        childRequestId: "live-request",
+      }),
     });
 
     expect(identity).toEqual({
@@ -82,7 +88,7 @@ describe("resolveAgentPreviewIdentity", () => {
     });
   });
 
-  it("快照只做最后兜底，不与实时卡跨候选拼字段", () => {
+  it("快照只做最后兜底，不与实时 ref 跨候选拼字段", () => {
     const identity = resolveAgentPreviewIdentity({
       tab: createTab({
         previewIdentity: {
@@ -91,15 +97,7 @@ describe("resolveAgentPreviewIdentity", () => {
           childRequestId: "snapshot-request",
         },
       }),
-      resolvedTool: {
-        messageType: "tool_call",
-        resultMap: {
-          toolName: "Agent",
-          toolCallId: "call-1",
-          childSessionId: "live-session",
-          resultMap: {},
-        },
-      } as unknown as CHAT.Task,
+      resolvedRef: previewRef({ childSessionId: "live-session" }),
     });
 
     expect(identity).toEqual({
@@ -110,31 +108,32 @@ describe("resolveAgentPreviewIdentity", () => {
     expect(identity.childRequestId).not.toBe("snapshot-request");
   });
 
-  it("快照缺失时从实时解析卡恢复身份", () => {
+  it("快照缺失时从 tab 的 previewRef 恢复身份", () => {
     const identity = resolveAgentPreviewIdentity({
-      tab: createTab(),
-      resolvedTool: agentCard("live-session", "live-request"),
+      tab: createTab({
+        previewRef: previewRef({
+          childSessionId: "tab-session",
+          childRequestId: "tab-request",
+        }),
+      }),
     });
 
     expect(identity).toEqual({
-      childSessionId: "live-session",
-      childRequestId: "live-request",
+      childSessionId: "tab-session",
+      childRequestId: "tab-request",
       toolCallId: "call-1",
+      sourceSessionId: "fallback-session",
+      sourceRequestId: undefined,
     });
   });
 
-  it("快照与实时卡都缺失时从 fallbackTool 恢复", () => {
-    const identity = resolveAgentPreviewIdentity({
-      tab: createTab({ fallbackTool: agentCard("fallback-session") }),
-    });
-
-    expect(identity.childSessionId).toBe("fallback-session");
-  });
-
-  it("身份来自子会话 fallback 卡时，来源会话也必须跟着子会话走", () => {
+  it("身份来自 tab 兜底时，来源会话跟着兜底 chat 走", () => {
     const identity = resolveAgentPreviewIdentity({
       tab: createTab({
-        fallbackTool: agentCard("child-session", "child-request"),
+        previewRef: previewRef({
+          childSessionId: "child-session",
+          childRequestId: "child-request",
+        }),
         fallbackChat: {
           sessionId: "child-host-session",
           requestId: "child-host-request",
@@ -159,49 +158,9 @@ describe("resolveAgentPreviewIdentity", () => {
     expect(
       resolveAgentPreviewFallbackSessionId("main-session", "child-session")
     ).toBe("child-session");
-    expect(
-      resolveAgentPreviewFallbackSessionId("main-session", "")
-    ).toBe("main-session");
-  });
-
-  it("最后从当前会话中同 toolCallId 的卡恢复", () => {
-    const identity = resolveAgentPreviewIdentity({
-      tab: createTab(),
-      resolvedChat: {
-        sessionId: "host-session",
-        tasks: [[agentCard("chat-session", "chat-request")]],
-      } as unknown as CHAT.ChatItem,
-    });
-
-    expect(identity).toEqual({
-      childSessionId: "chat-session",
-      childRequestId: "chat-request",
-      toolCallId: "call-1",
-      sourceSessionId: "host-session",
-      sourceRequestId: undefined,
-    });
-  });
-
-  it("子轮次 chat 没有 multiAgent 分组时仍能按身份找到卡", () => {
-    const nested = agentCard("nested-session", "nested-request") as unknown as Record<string, unknown>;
-    nested.id = "call-1";
-    nested.messageId = "call-1";
-    const identity = resolveAgentPreviewIdentity({
-      tab: createTab(),
-      resolvedChat: {
-        sessionId: "child-session",
-        toolCallId: "call-1",
-      } as unknown as CHAT.ChatItem,
-      resolvedTool: nested as unknown as CHAT.Task,
-    });
-
-    expect(identity).toEqual({
-      childSessionId: "nested-session",
-      childRequestId: "nested-request",
-      toolCallId: "call-1",
-      sourceSessionId: "child-session",
-      sourceRequestId: undefined,
-    });
+    expect(resolveAgentPreviewFallbackSessionId("main-session", "")).toBe(
+      "main-session"
+    );
   });
 
   it("所有来源都没有身份时才返回空", () => {

@@ -55,21 +55,55 @@ describe("conversation delta protocol", () => {
   });
 
   it("keeps the frame envelope and ignores unknown frame types", () => {
-    expect(
-      normalizeConversationFrame({
-        frameType: "delta",
-        sessionId: "s1",
-        logEpoch: "epoch-1",
-        seq: 7,
-        payload: { op: "removeRow", rowId: "row-1" },
-      })
-    ).toMatchObject({
+    const delta = normalizeConversationFrame({
+      frameType: "delta",
+      sessionId: "s1",
+      logEpoch: "epoch-1",
+      seq: 7,
+      payload: { op: "removeRow", rowId: "row-1" },
+    });
+    expect(delta).toMatchObject({
       frameType: "delta",
       sessionId: "s1",
       logEpoch: "epoch-1",
       seq: 7,
     });
+    expect(delta?.frameType === "delta" && delta.payload).toEqual({
+      op: "removeRow",
+      rowId: "row-1",
+    });
     expect(normalizeConversationFrame({ frameType: "future" })).toBeNull();
     expect(normalizeConversationFrame(null)).toBeNull();
+  });
+
+  it("normalizes each frame payload once at the boundary", () => {
+    const snapshot = normalizeConversationFrame({
+      frameType: "snapshot",
+      sessionId: "s1",
+      payload: { sessionId: "s1", seq: 2, rows: [] },
+    });
+    expect(snapshot?.frameType).toBe("snapshot");
+    expect(snapshot?.frameType === "snapshot" && snapshot.payload.rows).toEqual(
+      []
+    );
+
+    const notice = normalizeConversationFrame({
+      frameType: "notice",
+      payload: { kind: "workspace.changed", source: "snapshot" },
+    });
+    expect(notice?.frameType).toBe("notice");
+    expect(notice?.frameType === "notice" && notice.payload.kind).toBe(
+      "workspace.changed"
+    );
+
+    expect(
+      normalizeConversationFrame({ frameType: "heartbeat", payload: null })
+    ).toMatchObject({ frameType: "heartbeat", payload: null });
+    expect(
+      normalizeConversationFrame({ frameType: "delta", payload: { op: "nope" } })
+    ).toBeNull();
+    expect(
+      normalizeConversationFrame({ frameType: "notice", payload: {} })
+    ).toBeNull();
   });
 });

@@ -1,7 +1,7 @@
 import { TASK_STATUS, isAnsweredTaskStatus } from "./taskStatus";
 
 export function isAnsweredAskUserTask(tool: CHAT.Task): boolean {
-  const resultMap = (tool.resultMap || {}) as Record<string, unknown>;
+  const resultMap = (tool) as Record<string, unknown>;
   const toolAny = tool as unknown as Record<string, unknown>;
   const askStatus = String(
     resultMap.status || toolAny.status || TASK_STATUS.pending

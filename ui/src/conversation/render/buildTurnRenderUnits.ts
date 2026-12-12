@@ -8,6 +8,7 @@
 import {
   type ConversationRow,
   type ConversationRowStatus,
+  type TurnHeaderPayload,
   isConversationRowStatus,
   sortConversationRows,
 } from "../protocol/rows";
@@ -60,36 +61,16 @@ export type TurnRenderUnit = {
   title?: string;
 };
 
-function payloadText(
-  row: ConversationRow | undefined,
-  field: string
-): string | undefined {
-  const value = row?.payload?.[field];
-  return typeof value === "string" && value.trim() ? value : undefined;
-}
-
-function payloadNumber(
-  row: ConversationRow | undefined,
-  field: string
-): number | undefined {
-  const value = row?.payload?.[field];
-  return typeof value === "number" && Number.isFinite(value)
-    ? value
-    : undefined;
-}
-
-function payloadStatus(
-  row: ConversationRow | undefined,
-  field: string
-): ConversationRowStatus | undefined {
-  const value = row?.payload?.[field];
-  return isConversationRowStatus(value) ? value : undefined;
+function headerPayload(
+  row: ConversationRow | undefined
+): TurnHeaderPayload | undefined {
+  return row?.kind === "turnHeader" ? row.payload : undefined;
 }
 
 function payloadOutcome(
-  row: ConversationRow | undefined
+  header: TurnHeaderPayload | undefined
 ): TurnRunOutcome | undefined {
-  const value = row?.payload?.runOutcome;
+  const value = header?.runOutcome;
   return typeof value === "string" && RUN_OUTCOMES.has(value)
     ? (value as TurnRunOutcome)
     : undefined;
@@ -111,27 +92,22 @@ function fallbackOutcome(status: ConversationRowStatus): TurnRunOutcome {
 }
 
 function readWorkSegments(
-  row: ConversationRow | undefined
+  header: TurnHeaderPayload | undefined
 ): TurnWorkSegment[] {
-  const raw = row?.payload?.workSegments;
-  if (!Array.isArray(raw)) {
+  const raw = header?.workSegments;
+  if (!raw) {
     return [];
   }
   const segments: TurnWorkSegment[] = [];
   for (const item of raw) {
-    if (!item || typeof item !== "object" || Array.isArray(item)) {
-      continue;
-    }
-    const record = item as Record<string, unknown>;
-    if (!isConversationRowStatus(record.state)) {
+    if (!isConversationRowStatus(item.state)) {
       continue;
     }
     segments.push({
-      runId: typeof record.runId === "string" ? record.runId : undefined,
-      state: record.state,
-      startedAt:
-        typeof record.startedAt === "string" ? record.startedAt : undefined,
-      endedAt: typeof record.endedAt === "string" ? record.endedAt : undefined,
+      runId: item.runId,
+      state: item.state,
+      startedAt: item.startedAt,
+      endedAt: item.endedAt,
     });
   }
   return segments;
@@ -232,26 +208,21 @@ export function buildTurnRenderUnits(
   }
 
   const built = [...units.values()].map((unit) => {
-    const startedAt =
-      payloadText(unit.header, "startedAt") ?? unit.header?.createdAt;
+    const header = headerPayload(unit.header);
+    const startedAt = header?.startedAt ?? unit.header?.createdAt;
     // 轮次状态只认服务端 turnHeader.state；旧数据缺字段时退回 header.status，
     // 不再扫描 body 行猜“是否还在跑”。
-    const state =
-      payloadStatus(unit.header, "state") ??
-      unit.header?.status ??
-      "COMPLETED";
+    const state = header?.state ?? unit.header?.status ?? "COMPLETED";
     return {
       ...unit,
       status: state,
       runStatus: state,
-      outcome: payloadOutcome(unit.header) ?? fallbackOutcome(state),
+      outcome: payloadOutcome(header) ?? fallbackOutcome(state),
       startedAt,
-      endedAt: payloadText(unit.header, "endedAt"),
-      durationMs:
-        payloadNumber(unit.header, "activeMs") ??
-        payloadNumber(unit.header, "durationMs"),
-      workSegments: readWorkSegments(unit.header),
-      title: payloadText(unit.header, "title"),
+      endedAt: header?.endedAt,
+      durationMs: header?.activeMs ?? header?.durationMs,
+      workSegments: readWorkSegments(header),
+      title: header?.title,
     };
   });
 

@@ -7,7 +7,7 @@ import {
   isTurnRunSettled,
 } from "./buildTurnRenderUnits";
 
-function row(overrides: Partial<ConversationRow> = {}): ConversationRow {
+function row(overrides: Record<string, unknown> = {}): ConversationRow {
   return {
     protocolVersion: "1.0",
     rowId: "row",
@@ -22,7 +22,7 @@ function row(overrides: Partial<ConversationRow> = {}): ConversationRow {
     updatedAt: "2026-12-08T10:00:00.000Z",
     payload: {},
     ...overrides,
-  };
+  } as unknown as ConversationRow;
 }
 
 describe("buildTurnRenderUnits", () => {
@@ -49,7 +49,11 @@ describe("buildTurnRenderUnits", () => {
     expect(turns.map((turn) => turn.turnId)).toEqual(["turn-1", "turn-2"]);
     expect(turns[0].userInput?.rowId).toBe("turn:1");
     expect(turns[0].rows.map((item) => item.rowId)).toEqual(["llm:1"]);
-    expect(turns[1].userInput?.payload.text).toBe("second question");
+    expect(
+      turns[1].userInput?.kind === "userInput"
+        ? turns[1].userInput.payload.text
+        : undefined
+    ).toBe("second question");
   });
 
   it("treats a continuation run as the same turn", () => {

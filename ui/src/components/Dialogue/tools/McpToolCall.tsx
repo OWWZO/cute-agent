@@ -3,6 +3,7 @@ import { CheckIcon, ChevronRightIcon, CopyIcon, PlugIcon, WrapTextIcon } from "l
 import { cn } from "@/lib/utils";
 import { copyText } from "@/utils";
 import { useCodePreviewWrap } from "@/hooks/useCodePreviewWrap";
+import type { ToolCardModel } from "@/conversation/render/toolCardModel";
 import {
   Collapsible,
   CollapsibleContent,
@@ -11,23 +12,14 @@ import {
 import { ToolRow, type ToolRowStackPosition } from "./ToolRow";
 import { ToolArgStreamCard } from "./ToolArgStreamCard";
 import { ToolJsonBlock, parseToolJson } from "./ToolJsonBlock";
-import {
-  resolveTaskToolArg,
-  resolveTaskToolName,
-  resolveTaskToolOutput,
-  resolveTaskToolStatus,
-  resolveToolKey,
-} from "./toolTaskAdapter";
 import { isCompactMcpResult, parseMcpToolName } from "./mcpToolName";
 import { useToolCardOpen } from "./useToolCardOpen";
 import {
   formatToolStreamChip,
-  isToolArgStreaming,
-  shouldShowToolArgStream,
 } from "./toolStreamPreview";
 
 type McpToolCallProps = {
-  tool: CHAT.Task;
+  model: ToolCardModel;
   stackPosition?: ToolRowStackPosition;
   defaultExpanded?: boolean;
 };
@@ -50,19 +42,19 @@ const iconBtn =
  * 这个 renderer **不打开右侧面板**（TASKS.md §2.1：ZCode 的 mcp 不开侧栏）。
  */
 export const McpToolCall = memo(function McpToolCall({
-  tool,
+  model,
   stackPosition = "single",
   defaultExpanded,
 }: McpToolCallProps) {
-  const rawName = resolveTaskToolName(tool);
+  const rawName = model.toolName;
   const identity = parseMcpToolName(rawName);
-  const arg = resolveTaskToolArg(tool);
-  const status = resolveTaskToolStatus(tool);
-  const output = resolveTaskToolOutput(tool);
-  const argStreaming = isToolArgStreaming(tool);
-  const showArgStream = shouldShowToolArgStream(tool);
+  const arg = model.inputText;
+  const status = model.status;
+  const output = model.output;
+  const argStreaming = model.argsStreaming;
+  const showArgStream = model.showArgStream;
 
-  const [open, setOpen] = useToolCardOpen(resolveToolKey(tool), Boolean(defaultExpanded));
+  const [open, setOpen] = useToolCardOpen(model.rowId, Boolean(defaultExpanded));
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [copied, setCopied] = useState(false);
   const [wrap, , toggleWrap] = useCodePreviewWrap();
@@ -70,10 +62,8 @@ export const McpToolCall = memo(function McpToolCall({
   const inputJson = useMemo(() => parseToolJson(arg), [arg]);
   const resultText = useMemo(() => output.join("\n").trim(), [output]);
   const resultJson = useMemo(() => parseToolJson(resultText), [resultText]);
-  const progressText =
-    tool.resultMap?.progressText || "";
-  const progressPercent =
-    tool.resultMap?.progressPercent;
+  const progressText = model.progressText || "";
+  const progressPercent = model.progressPercent;
 
   // 对齐 ZCode `renderers/mcp.tsx`：类别标签固定 "MCP"，server 名走 kindDetail，
   // 两者之间用 `·` 分隔，工具名才是主文本。拆不出 server/tool 时退回原始工具名，
@@ -113,7 +103,7 @@ export const McpToolCall = memo(function McpToolCall({
         chip={formatToolStreamChip(arg, arg)}
         text={arg}
         streaming={argStreaming}
-        truncated={tool.resultMap?.truncated === true}
+        truncated={model.truncated}
         testId="mcp-tool-arg-stream"
       />
     );

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   mergeHtmlPreviewIntoToolCall,
-  resolveTaskResultMap,
+  resolveTaskFields,
   resolveTaskToolCallId,
   resolveTaskToolResult,
   resolveTaskToolResultText,
@@ -11,14 +11,11 @@ describe("tool result resolution", () => {
   it("reads a tool result from resultMap", () => {
     const task = {
       messageType: "tool_result",
-      resultMap: {
-        messageType: "tool_result",
-        toolResult: {
-          toolName: "workspace_grep",
-          toolCallId: "child-call-1",
-          toolParam: { pattern: "Controller" },
-          toolResult: "2 matches",
-        },
+      toolResult: {
+        toolName: "workspace_grep",
+        toolCallId: "child-call-1",
+        toolParam: { pattern: "Controller" },
+        toolResult: "2 matches",
       },
     } as unknown as CHAT.Task;
 
@@ -30,21 +27,19 @@ describe("tool result resolution", () => {
     });
     expect(resolveTaskToolResultText(task)).toBe("2 matches");
     expect(resolveTaskToolCallId(task)).toBe("child-call-1");
-    expect(resolveTaskResultMap(task).messageType).toBe("tool_result");
+    expect(resolveTaskFields(task).messageType).toBe("tool_result");
   });
 
   it("keeps structured result objects readable as JSON text", () => {
     const task = {
       messageType: "tool_result",
-      resultMap: {
-        toolResult: {
+      toolResult: {
           toolName: "workspace_read",
           toolResult: {
             content: "hello",
             lines: 1,
           },
         },
-      },
     } as unknown as CHAT.Task;
 
     expect(resolveTaskToolResultText(task)).toBe(
@@ -58,10 +53,8 @@ describe("tool result resolution", () => {
   it("falls back to result fields when a tool result wrapper is absent", () => {
     const task = {
       messageType: "tool_result",
-      resultMap: {
-        toolName: "workspace_read",
+      toolName: "workspace_read",
         data: "file contents",
-      },
     } as unknown as CHAT.Task;
 
     expect(resolveTaskToolResultText(task)).toBe("file contents");
@@ -72,13 +65,9 @@ describe("tool result resolution", () => {
   it("传入已解析结果时与内部自行解析等价", () => {
     const task = {
       messageType: "tool_result",
-      resultMap: {
-        resultMap: {
-          toolResult: {
-            toolName: "workspace_grep",
-            toolResult: { matches: ["a", "b"] },
-          },
-        },
+      toolResult: {
+        toolName: "workspace_grep",
+        toolResult: { matches: ["a", "b"] },
       },
     } as unknown as CHAT.Task;
 
@@ -100,52 +89,41 @@ describe("mergeHtmlPreviewIntoToolCall", () => {
     const toolTask = {
       messageType: "tool_call",
       messageId: "call-1",
-      resultMap: {
-        messageType: "tool_call",
-        toolName: "canvas_publish",
-        toolCallId: "call-1",
-        status: "running",
-      },
+      toolName: "canvas_publish",
+      toolCallId: "call-1",
+      status: "running",
     } as unknown as MESSAGE.Task;
     const htmlTask = {
       messageType: "html",
       messageId: "call-1",
-      resultMap: {
-        messageType: "html",
-        toolCallId: "call-1",
-        fileInfo: [
-          {
-            fileName: "page.html",
-            relativePath: "page.html",
-            domainUrl: "http://x/preview/page.html",
-            ossUrl: "http://x/download/page.html",
-          },
-        ],
-      },
+      toolCallId: "call-1",
+      fileInfo: [
+        {
+          fileName: "page.html",
+          relativePath: "page.html",
+          domainUrl: "http://x/preview/page.html",
+          ossUrl: "http://x/download/page.html",
+        },
+      ],
     } as unknown as MESSAGE.Task;
 
     const merged = mergeHtmlPreviewIntoToolCall(toolTask, htmlTask);
 
     expect(merged.messageType).toBe("tool_call");
-    expect(merged.resultMap?.toolName).toBe("canvas_publish");
-    expect(merged.resultMap?.fileInfo?.[0]?.fileName).toBe("page.html");
-    expect(merged.resultMap?.fileInfo?.[0]?.domainUrl).toBe(
+    expect(merged.toolName).toBe("canvas_publish");
+    expect(merged.fileInfo?.[0]?.fileName).toBe("page.html");
+    expect(merged.fileInfo?.[0]?.domainUrl).toBe(
       "http://x/preview/page.html"
     );
   });
 });
 
-describe("resolveTaskResultMap 语义", () => {
-  it("只读 task.resultMap 及其内层，task 自身的字段不在视图内", () => {
-    expect(resolveTaskResultMap(undefined)).toEqual({});
-    // messageType 挂在 task 上而非 resultMap 内，所以不进合并结果
+describe("resolveTaskFields 语义", () => {
+  it("直接返回任务顶层字段", () => {
+    expect(resolveTaskFields(undefined)).toEqual({});
     expect(
-      resolveTaskResultMap({ messageType: "tool_result" } as unknown as CHAT.Task)
-    ).toEqual({});
-    expect(
-      resolveTaskResultMap({
-        resultMap: { messageType: "tool_result" },
-      } as unknown as CHAT.Task).messageType
+      resolveTaskFields({ messageType: "tool_result" } as unknown as CHAT.Task)
+        .messageType
     ).toBe("tool_result");
   });
 });

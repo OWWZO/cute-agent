@@ -15,20 +15,18 @@ describe("ActionPanel file content rendering", () => {
     finish: true,
     isFinal: true,
     id: "file-task-001",
-    resultMap: {
-      command: "读取文件",
-      primaryFileName: "风险日报.md",
-      previewUrl: "https://example.com/risk.md",
-      downloadUrl: "https://example.com/risk-download.md",
-      fileInfo: [
-        {
-          fileName: "风险日报.md",
-          ossUrl: "https://example.com/risk.md",
-          domainUrl: "https://example.com/risk-preview.md",
-          fileSize: 128,
-        },
-      ],
-    },
+    command: "读取文件",
+    primaryFileName: "风险日报.md",
+    previewUrl: "https://example.com/risk.md",
+    downloadUrl: "https://example.com/risk-download.md",
+    fileInfo: [
+      {
+        fileName: "风险日报.md",
+        ossUrl: "https://example.com/risk.md",
+        domainUrl: "https://example.com/risk-preview.md",
+        fileSize: 128,
+      },
+    ],
     ...overrides,
   });
 
@@ -43,12 +41,11 @@ describe("ActionPanel file content rendering", () => {
 
   it("should synthesize file when replay payload only keeps preview url and file name", () => {
     const task = buildFileTask({
-      resultMap: {
-        command: "读取文件",
-        primaryFileName: "日报汇总.md",
-        previewUrl: "https://example.com/preview-only.md",
-        downloadUrl: "https://example.com/download-only.md",
-      },
+      command: "读取文件",
+      primaryFileName: "日报汇总.md",
+      previewUrl: "https://example.com/preview-only.md",
+      downloadUrl: "https://example.com/download-only.md",
+      fileInfo: [],
     });
     const primaryFile = getPrimaryTaskFile(task as unknown as any);
 
@@ -99,8 +96,7 @@ describe("ActionPanel file content rendering", () => {
   it("should resolve a final deep search report file through the shared file preview", () => {
     const task = {
       messageType: "deep_search",
-      resultMap: {
-        messageType: "report",
+      stage: { messageType: "report" },
         answer: "最终章节合并总结",
         query: "深度研究",
         fileInfo: [
@@ -114,7 +110,6 @@ describe("ActionPanel file content rendering", () => {
           query: [],
           docs: [],
         },
-      },
     } as unknown as MESSAGE.Task;
     let msgTypes: ReturnType<typeof useMsgTypes> | undefined;
     const HookProbe = () => {
@@ -141,11 +136,9 @@ describe("ActionPanel file content rendering", () => {
     const task = {
       messageType: "deep_search",
       isFinal: false,
-      resultMap: {
-        messageType: "report",
-        answer: "## 流式报告\n\n正文",
-        searchResult: { query: [], docs: [] },
-      },
+      stage: { messageType: "report" },
+      answer: "## 流式报告\n\n正文",
+      searchResult: { query: [], docs: [] },
     } as unknown as MESSAGE.Task;
     let msgTypes: ReturnType<typeof useMsgTypes> | undefined;
     const HookProbe = () => {
@@ -171,13 +164,10 @@ describe("ActionPanel file content rendering", () => {
   it("should hide tool result JSON instead of Structured data panel", () => {
     const task = {
       messageType: "tool_result",
-      resultMap: {
-        messageType: "tool_result",
         toolResult: {
           toolName: "workspace_grep",
           toolResult: JSON.stringify({ matches: ["a.ts", "b.ts"] }),
         },
-      },
     } as unknown as MESSAGE.Task;
     let msgTypes: ReturnType<typeof useMsgTypes> | undefined;
 
@@ -215,7 +205,7 @@ describe("ActionPanel file content rendering", () => {
           ],
         }),
       },
-      resultMap: {},
+
     } as unknown as MESSAGE.Task;
     let msgTypes: ReturnType<typeof useMsgTypes> | undefined;
 
@@ -244,12 +234,10 @@ describe("ActionPanel file content rendering", () => {
   it("should hide empty tool results instead of Structured data panel", () => {
     const task = {
       messageType: "tool_result",
-      resultMap: {
-        toolResult: {
+      toolResult: {
           toolName: "workspace_grep",
           toolResult: "",
         },
-      },
     } as unknown as MESSAGE.Task;
     let msgTypes: ReturnType<typeof useMsgTypes> | undefined;
 
@@ -279,14 +267,13 @@ describe("ActionPanel file content rendering", () => {
         toolName: "workspace_read",
         toolResult: "file contents",
       },
-      resultMap: { parentToolUseId: "parent-1" },
+      parentToolUseId: "parent-1",
     } as unknown as MESSAGE.Task;
 
     const panelView = resolvePanelView({
       taskItem: task as unknown as any,
       msgTypes: {},
       markDownContent: "file contents",
-      isFinal: true,
     });
 
     expect(panelView).toEqual({
@@ -299,13 +286,11 @@ describe("ActionPanel file content rendering", () => {
   it("should preserve an empty deep search result panel", () => {
     const task = {
       messageType: "deep_search",
-      resultMap: {
-        messageType: "search",
+      stage: { messageType: "search" },
         searchResult: {
           query: ["empty query"],
           docs: [],
         },
-      },
     } as unknown as MESSAGE.Task;
 
     expect(
@@ -325,20 +310,18 @@ describe("ActionPanel file content rendering", () => {
     overrides?: Partial<MESSAGE.Task>
   ): MESSAGE.Task =>
     buildFileTask({
-      resultMap: {
-        command: "读取文件",
-        primaryFileName: fileName,
-        previewUrl: `https://example.com/${encodeURIComponent(fileName)}`,
-        downloadUrl: `https://example.com/dl/${encodeURIComponent(fileName)}`,
-        fileInfo: [
-          {
-            fileName,
-            ossUrl: `https://example.com/${encodeURIComponent(fileName)}`,
-            domainUrl: `https://example.com/${encodeURIComponent(fileName)}`,
-            fileSize: 1024,
-          },
-        ],
-      },
+      command: "读取文件",
+      primaryFileName: fileName,
+      previewUrl: `https://example.com/${encodeURIComponent(fileName)}`,
+      downloadUrl: `https://example.com/dl/${encodeURIComponent(fileName)}`,
+      fileInfo: [
+        {
+          fileName,
+          ossUrl: `https://example.com/${encodeURIComponent(fileName)}`,
+          domainUrl: `https://example.com/${encodeURIComponent(fileName)}`,
+          fileSize: 1024,
+        },
+      ],
       ...overrides,
     });
 
@@ -438,11 +421,11 @@ describe("ActionPanel file content rendering", () => {
 
   it("should fall back to download-only for ppt without a readable url", () => {
     const task = buildBinaryFileTask("路演.pptx", {
-      resultMap: {
-        command: "读取文件",
-        primaryFileName: "路演.pptx",
-        fileInfo: [{ fileName: "路演.pptx", fileSize: 1024 }],
-      },
+      command: "读取文件",
+      primaryFileName: "路演.pptx",
+      previewUrl: "",
+      downloadUrl: "",
+      fileInfo: [{ fileName: "路演.pptx", fileSize: 1024 }],
     } as unknown as Partial<MESSAGE.Task>);
     let msgTypes: ReturnType<typeof useMsgTypes> | undefined;
 

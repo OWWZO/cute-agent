@@ -1,5 +1,6 @@
 import { FC, memo, useMemo } from "react";
 import { ListIcon } from "lucide-react";
+import type { SessionTaskCardModel } from "@/conversation/render/sessionTaskCardModel";
 import {
   diffSessionTaskTransitions,
   extractSessionTaskSnapshot,
@@ -7,8 +8,9 @@ import {
 } from "./sessionTaskModel";
 
 type SessionTaskListProps = {
-  tool: CHAT.Task;
-  chat?: CHAT.ChatItem;
+  tool?: CHAT.Task;
+  model?: SessionTaskCardModel;
+  chat?: CHAT.SessionTurnSummary;
 };
 
 /** 未知 kind 原样展示，避免新增状态被静默误标成「开始」。 */
@@ -21,15 +23,21 @@ const KIND_LABELS: Record<string, string> = {
  * 时间线内：仅渲染 todo 状态变化（完成 / 开始）。
  * 完整列表见输入框上方 SessionTaskComposerBar。
  */
-const SessionTaskList: FC<SessionTaskListProps> = memo(({ tool, chat }) => {
-  const current = useMemo(() => extractSessionTaskSnapshot(tool), [tool]);
+const SessionTaskList: FC<SessionTaskListProps> = memo(({ tool, model, chat }) => {
+  const current = useMemo(
+    () => model?.current ?? extractSessionTaskSnapshot(tool),
+    [model, tool]
+  );
   const previousTool = useMemo(
-    () => findPreviousSessionTasks(chat, tool),
-    [chat, tool]
+    () => (model ? undefined : tool ? findPreviousSessionTasks(chat, tool) : undefined),
+    [chat, model, tool]
   );
   const previous = useMemo(
-    () => extractSessionTaskSnapshot(previousTool)?.tasks || null,
-    [previousTool]
+    () =>
+      model
+        ? model.previous?.tasks || null
+        : extractSessionTaskSnapshot(previousTool)?.tasks || null,
+    [model, previousTool]
   );
   const transitions = useMemo(
     () =>

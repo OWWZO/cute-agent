@@ -17,7 +17,7 @@ import {
   buildTextCodeViewerSource,
   pathBaseName,
 } from "@/lib/codeViewerSource";
-import { resolveTaskResultMap, resolveTaskToolResult } from "@/utils/chat/toolCalls";
+import { resolveTaskFields, resolveTaskToolResult } from "@/utils/chat/toolCalls";
 import {
   extractToolFilePath,
   normalizeToolName,
@@ -69,7 +69,7 @@ export type ToolPreviewIntent = "file" | "detail";
 /** 工具卡 → 右侧预览的统一点击载荷。 */
 export type OpenToolPreviewHandler = (
   task: CHAT.Task,
-  chat: CHAT.ChatItem,
+  chat: CHAT.SessionTurnSummary,
   fileIndex?: number,
   intent?: ToolPreviewIntent
 ) => void;
@@ -123,11 +123,13 @@ function positiveLine(value: unknown): number | undefined {
  *
  * `type === "file_unchanged"` 时后端只回一个占位 stub、不带 content，返回 null 让调用方回退。
  */
-export function extractReadSnippet(tool: CHAT.Task): {
+export type ReadSnippet = {
   content: string;
   path?: string;
   startLine?: number;
-} | null {
+};
+
+export function extractReadSnippet(tool: CHAT.Task): ReadSnippet | null {
   const record = parseObject(resolveTaskToolResult(tool)?.toolResult);
   if (!record || record.type === "file_unchanged") return null;
   const content = typeof record.content === "string" ? record.content : "";
@@ -149,7 +151,7 @@ export function extractReadSnippet(tool: CHAT.Task): {
  * （“以多模态内容加载”），不适合当成卡片正文展示给用户。
  */
 export function extractReadNotice(tool: CHAT.Task): string | null {
-  const resultMap = resolveTaskResultMap(tool) as Record<string, unknown>;
+  const resultMap = resolveTaskFields(tool) as Record<string, unknown>;
   const result = resolveTaskToolResult(tool);
   const directError =
     (typeof resultMap.errorMsg === "string" && resultMap.errorMsg.trim()) ||

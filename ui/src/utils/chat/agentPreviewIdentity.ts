@@ -1,12 +1,11 @@
 import type { AgentPreviewIdentity } from "@/components/ActionView/workspaceFiles";
 import type { WorkspaceAgentTab } from "@/components/ActionView/workspaceFiles";
-import { findAgentTaskByToolCallId } from "./taskIdentity";
-import { resolveSubAgentDisplay } from "./subagent";
+import type { ToolPreviewRef } from "@/conversation/render/toolPreviewRef";
 
 type AgentPreviewIdentitySource = {
   tab: WorkspaceAgentTab;
-  resolvedTool?: CHAT.Task;
-  resolvedChat?: CHAT.ChatItem;
+  resolvedRef?: ToolPreviewRef;
+  resolvedChat?: CHAT.SessionTurnSummary;
 };
 
 export type ResolvedAgentPreviewIdentity = {
@@ -17,31 +16,17 @@ export type ResolvedAgentPreviewIdentity = {
   sourceRequestId?: string;
 };
 
-function readTaskIdentity(task?: CHAT.Task): ResolvedAgentPreviewIdentity {
-  const display = resolveSubAgentDisplay(task);
-  const record = task as unknown as Record<string, unknown> | undefined;
-  const resultMap = (record?.resultMap || {}) as Record<string, unknown>;
+function readRefIdentity(
+  ref?: ToolPreviewRef
+): ResolvedAgentPreviewIdentity {
+  if (!ref) {
+    return {};
+  }
   return {
-    childSessionId: display.childSessionId || undefined,
-    childRequestId: display.childRequestId || undefined,
-    toolCallId: String(
-      resultMap.toolCallId || record?.toolCallId || record?.messageId || ""
-    ) || undefined,
+    childSessionId: ref.childSessionId || undefined,
+    childRequestId: ref.childRequestId || undefined,
+    toolCallId: ref.toolCallId || ref.rowId || undefined,
   };
-}
-
-function findTaskInChat(
-  chat: CHAT.ChatItem | undefined,
-  toolCallId: string
-): CHAT.Task | undefined {
-  if (!chat || !toolCallId) {
-    return undefined;
-  }
-  const direct = findAgentTaskByToolCallId(chat, toolCallId);
-  if (direct) {
-    return direct;
-  }
-  return undefined;
 }
 
 type IdentityCandidate = ResolvedAgentPreviewIdentity & {
@@ -51,7 +36,7 @@ type IdentityCandidate = ResolvedAgentPreviewIdentity & {
 
 function candidate(
   identity: ResolvedAgentPreviewIdentity,
-  sourceChat?: CHAT.ChatItem
+  sourceChat?: CHAT.SessionTurnSummary
 ): IdentityCandidate {
   return {
     ...identity,
@@ -71,25 +56,13 @@ function candidate(
  */
 export function resolveAgentPreviewIdentity({
   tab,
-  resolvedTool,
+  resolvedRef,
   resolvedChat,
 }: AgentPreviewIdentitySource): ResolvedAgentPreviewIdentity {
   const preview = tab.previewIdentity as AgentPreviewIdentity | undefined;
-  const toolCallId = preview?.toolCallId || tab.toolCallId;
-  const resolvedToolId = readTaskIdentity(resolvedTool).toolCallId;
-  const resolvedChatTool = findTaskInChat(resolvedChat, toolCallId);
-  const fallbackChatTool = findTaskInChat(tab.fallbackChat, toolCallId);
   const candidates = [
-    candidate(readTaskIdentity(resolvedTool), resolvedChat),
-    candidate(readTaskIdentity(tab.fallbackTool), tab.fallbackChat),
-    candidate(
-      readTaskIdentity(resolvedChatTool),
-      resolvedChat
-    ),
-    candidate(
-      readTaskIdentity(fallbackChatTool),
-      tab.fallbackChat
-    ),
+    candidate(readRefIdentity(resolvedRef), resolvedChat),
+    candidate(readRefIdentity(tab.previewRef), tab.fallbackChat),
     {
       ...(preview || {}),
       sourceSessionId: preview?.sourceSessionId,
@@ -103,7 +76,11 @@ export function resolveAgentPreviewIdentity({
   return {
     childSessionId: withIdentity?.childSessionId,
     childRequestId: withIdentity?.childRequestId,
-    toolCallId: preview?.toolCallId || resolvedToolId || tab.toolCallId || undefined,
+    toolCallId:
+      preview?.toolCallId ||
+      resolvedRef?.toolCallId ||
+      tab.toolCallId ||
+      undefined,
     sourceSessionId:
       withIdentity?.sourceSessionId
       || resolvedChat?.sessionId
@@ -117,19 +94,19 @@ export function resolveAgentPreviewIdentity({
 
 /** 所有入口打开 Agent 预览时共用的身份快照生成函数。 */
 export function buildAgentPreviewIdentity({
-  task,
+  ref,
   chat,
   fallbackSessionId,
 }: {
-  task: CHAT.Task;
-  chat: CHAT.ChatItem;
+  ref: ToolPreviewRef;
+  chat: CHAT.SessionTurnSummary;
   fallbackSessionId?: string;
 }): ResolvedAgentPreviewIdentity {
-  const identity = readTaskIdentity(task);
+  const identity = readRefIdentity(ref);
   return {
     childSessionId: identity.childSessionId,
     childRequestId: identity.childRequestId,
-    toolCallId: identity.toolCallId || task.id || task.messageId || undefined,
+    toolCallId: identity.toolCallId || ref.rowId || undefined,
     sourceSessionId: chat.sessionId || fallbackSessionId || undefined,
     sourceRequestId: chat.requestId || undefined,
   };

@@ -18,7 +18,6 @@ describe("filePreviewModel", () => {
       isFinal: true,
       id: "task-1",
       messageType: "file",
-      resultMap: {},
       ...overrides,
     }) as CHAT.Task;
 
@@ -27,10 +26,8 @@ describe("filePreviewModel", () => {
       resolvePreviewTitle(
         buildTask({
           messageType: "deep_search",
-          resultMap: {
-            messageType: "report",
-            query: "帮我总结 5 月投放效果",
-          } as CHAT.Task["resultMap"],
+          stage: { messageType: "report" },
+          query: "帮我总结 5 月投放效果",
         })
       )
     ).toContain("帮我总结 5 月投放效果");
@@ -42,17 +39,13 @@ describe("filePreviewModel", () => {
       buildTask({
         id: "deep-search-extend",
         messageType: "deep_search",
-        resultMap: {
-          messageType: "extend",
-        } as CHAT.Task["resultMap"],
+        stage: { messageType: "extend" },
       }),
       buildTask({
         id: "deep-search-report",
         messageType: "deep_search",
-        resultMap: {
-          messageType: "report",
-          answer: "最终总结",
-        } as CHAT.Task["resultMap"],
+        stage: { messageType: "report" },
+        answer: "最终总结",
       }),
       buildTask({ id: "file-task", messageType: "file" }),
     ]);
@@ -74,9 +67,7 @@ describe("filePreviewModel", () => {
       resolvePreviewLeadingIcon(
         buildTask({
           messageType: "deep_search",
-          resultMap: {
-            messageType: "search",
-          } as CHAT.Task["resultMap"],
+          stage: { messageType: "search" },
         })
       )
     ).toBe("search");
@@ -84,9 +75,7 @@ describe("filePreviewModel", () => {
       resolvePreviewLeadingIcon(
         buildTask({
           messageType: "deep_search",
-          resultMap: {
-            messageType: "report",
-          } as CHAT.Task["resultMap"],
+          stage: { messageType: "report" },
         })
       )
     ).toBeUndefined();

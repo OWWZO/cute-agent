@@ -24,15 +24,13 @@ describe("AskUserQuestionCard visual language", () => {
           id: "ask-1",
           messageId: "ask-1",
           messageType: "ask_user_question",
-          resultMap: {
-            status: "pending",
+          status: "pending",
             questions: [
               {
                 question: "选择方案",
                 options: [{ label: "方案 A" }, { label: "方案 B" }],
               },
             ],
-          },
         } as unknown as CHAT.Task,
       })
     );
@@ -49,10 +47,8 @@ describe("AskUserQuestionCard visual language", () => {
           id: "desktop-1",
           messageId: "desktop-1",
           messageType: "desktop_control",
-          resultMap: {
-            status: "pending",
+          status: "pending",
             controlId: "control-1",
-          },
         } as unknown as CHAT.Task,
       })
     );

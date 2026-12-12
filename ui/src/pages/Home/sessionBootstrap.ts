@@ -14,6 +14,18 @@ import {
 export type SessionRestoreReason = "reload" | "cold_start";
 
 /**
+ * 会话是否已经落库。
+ *
+ * 首轮消息的写入顺序是“先建 session 行，再建 run 行”，因此 `runs=[]`
+ * 只代表首轮还没可见，不代表会话不存在。恢复判定只看 sessionId。
+ */
+export function isRestorableSessionDetail(
+  detail: ConversationHistoryPage | null | undefined
+): detail is ConversationHistoryPage {
+  return Boolean(detail?.sessionId?.trim());
+}
+
+/**
  * 刷新恢复的是“用户上次正在看的会话”，不是“仍在运行的会话”。
  *
  * 已完成 / 失败 / 停止 / 等待输入都允许恢复；只有冷启动不恢复，

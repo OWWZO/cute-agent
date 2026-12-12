@@ -3,13 +3,15 @@ import {
   useCallback,
   useEffect,
   useLayoutEffect,
-  useMemo,
   useRef,
   useState,
 } from "react";
 import { X } from "lucide-react";
-import { isRejectedDispatch, resolveSubAgentDisplay } from "@/utils/chat/subagent";
-import { projectAgentMember } from "@/utils/chat/agentRuntimeProjector";
+import {
+  type AgentToolCardModel,
+  type ToolCardModel,
+} from "@/conversation/render/toolCardModel";
+import type { ToolPreviewRef } from "@/conversation/render/toolPreviewRef";
 import {
   formatAgentElapsed,
   resolveAgentPhaseLabel,
@@ -47,7 +49,10 @@ const useIsomorphicLayoutEffect =
   typeof window === "undefined" ? useEffect : useLayoutEffect;
 
 type AgentDetailPanelProps = {
-  tool: CHAT.Task;
+  /** 已由行适配器解析好的 Agent 卡模型。 */
+  model: AgentToolCardModel;
+  /** 预览身份；只提供 toolCallId / childSessionId，不携带任务字段袋。 */
+  previewRef: ToolPreviewRef;
   chat: CHAT.ChatItem;
   previewChildSessionId?: string;
   previewChildRequestId?: string;
@@ -64,7 +69,11 @@ type AgentDetailPanelProps = {
   sessionArtifactFiles?: CHAT.TFile[];
   changePlan?: () => void;
   onOpenToolDiff?: OpenToolPreviewHandler;
-  onOpenAgent?: (task: CHAT.Task, chat: CHAT.ChatItem) => void;
+  onOpenAgent?: (
+    ref: ToolPreviewRef,
+    chat: CHAT.ChatItem,
+    model: ToolCardModel
+  ) => void;
   onOpenWorkspaceFiles?: () => void;
   /** ActionView 工作区的阅读现场身份；不传时保持独立面板原行为。 */
   scrollRestoreKey?: string;
@@ -72,7 +81,8 @@ type AgentDetailPanelProps = {
 };
 
 export const AgentDetailPanel = memo(function AgentDetailPanel({
-  tool,
+  model,
+  previewRef,
   chat,
   previewChildSessionId,
   onClose,
@@ -97,19 +107,17 @@ export const AgentDetailPanel = memo(function AgentDetailPanel({
   const restoreObserverRef = useRef<ResizeObserver | null>(null);
   const restoreObserverTimerRef = useRef<number | undefined>(undefined);
   const lastRestoreScrollTopRef = useRef<number | null>(null);
-  const sub = useMemo(() => resolveSubAgentDisplay(tool), [tool]);
-  const rejectedDispatch = useMemo(() => isRejectedDispatch(tool), [tool]);
-  const member = useMemo(() => projectAgentMember(tool), [tool]);
-  const nested = tool.children || [];
+  const sub = model.presentation.view;
+  const { rejectedDispatch, phase, nestedCount } = model.presentation.meta;
   const duration = formatAgentElapsed(sub);
-  const phaseLabel = resolveAgentPhaseLabel(member?.phase, sub.status);
-  const phaseTone = resolveAgentPhaseTone(member?.phase, sub.status);
+  const phaseLabel = resolveAgentPhaseLabel(phase ?? undefined, sub.status);
+  const phaseTone = resolveAgentPhaseTone(phase ?? undefined, sub.status);
 
   // 子会话真实详情：只有开关开启且父卡确实带 childSessionId 时才订阅。
   // 不能把订阅钉在派发时的 childRequestId 上：孙 Agent 可能在该子会话的后续轮次派发，
   // 钉死会让实时 subagent_start 帧进不来。childRequestId 仍用于身份快照与终态判定。
   const childSessionId = SUBAGENT_CHILD_SESSION_ENABLED
-    ? previewChildSessionId || sub.childSessionId
+    ? previewChildSessionId || previewRef.childSessionId || sub.childSessionId
     : "";
   const projection = useConversationProjection(
     childSessionId,
@@ -142,14 +150,14 @@ export const AgentDetailPanel = memo(function AgentDetailPanel({
     [onOpenToolDiff, chat]
   );
   const handleOpenAgent = useCallback(
-    (task: CHAT.Task, turnChat: CHAT.ChatItem) => {
-      if (onOpenAgent) {
-        onOpenAgent(task, turnChat);
-        return;
-      }
-      changeActiveChat?.(task, turnChat);
+    (
+      ref: ToolPreviewRef,
+      turnChat: CHAT.ChatItem,
+      model: ToolCardModel
+    ) => {
+      onOpenAgent?.(ref, turnChat, model);
     },
-    [changeActiveChat, onOpenAgent]
+    [onOpenAgent]
   );
   const handleChangeFile = useCallback(
     (file: CHAT.TFile) => {
@@ -301,7 +309,7 @@ export const AgentDetailPanel = memo(function AgentDetailPanel({
     });
     return () => cancelAnimationFrame(frame);
   }, [
-    nested.length,
+    nestedCount,
     sub.content,
     sub.status,
     sub.liveText,
@@ -332,7 +340,7 @@ export const AgentDetailPanel = memo(function AgentDetailPanel({
               {phaseLabel}
             </span>
             {sub.subagentType ? <span>{sub.subagentType}</span> : null}
-            {nested.length > 0 ? <span>{nested.length} tools</span> : null}
+            {nestedCount > 0 ? <span>{nestedCount} tools</span> : null}
             {duration ? <span>{duration}</span> : null}
             {sub.runInBackground ? (
               <span className="rounded border border-[var(--color-line)] px-1.5 py-0.5 text-ui-xs uppercase tracking-wide">

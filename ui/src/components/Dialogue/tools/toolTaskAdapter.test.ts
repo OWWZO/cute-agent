@@ -4,7 +4,7 @@ import { resolveTaskToolStatus, resolveToolKey } from "./toolTaskAdapter";
 function tool(partial: Partial<CHAT.Task>): CHAT.Task {
   return {
     messageType: "tool_call",
-    resultMap: {},
+
     ...partial,
   } as CHAT.Task;
 }
@@ -14,12 +14,12 @@ describe("resolveToolKey", () => {
     const first = tool({
       taskId: "parent-agent",
       id: "child-1",
-      resultMap: { toolCallId: "call-1" },
+      toolCallId: "call-1",
     });
     const second = tool({
       taskId: "parent-agent",
       id: "child-2",
-      resultMap: { toolCallId: "call-2" },
+      toolCallId: "call-2",
     });
 
     expect(resolveToolKey(first)).toBe("call-1");
@@ -36,7 +36,7 @@ describe("resolveTaskToolStatus", () => {
           tool({
             finish: true,
             isFinal: true,
-            resultMap: { status, isFinal: true },
+            status,
           })
         )
       ).toBe("error");
@@ -51,11 +51,8 @@ describe("resolveTaskToolStatus", () => {
           tool({
             finish: true,
             isFinal: true,
-            resultMap: {
-              status,
+            status,
               errorMsg: "父 run 已取消，连带停止",
-              isFinal: true,
-            },
           })
         )
       ).toBe("suspended");
@@ -68,7 +65,7 @@ describe("resolveTaskToolStatus", () => {
         tool({
           finish: true,
           isFinal: true,
-          resultMap: { status: "success", isFinal: true },
+          status: "success",
         })
       )
     ).toBe("ok");
@@ -78,7 +75,7 @@ describe("resolveTaskToolStatus", () => {
     expect(
       resolveTaskToolStatus(
         tool({
-          resultMap: { status: "completed" },
+          status: "completed",
         })
       )
     ).toBe("ok");
@@ -89,13 +86,11 @@ describe("resolveTaskToolStatus", () => {
       resolveTaskToolStatus(
         tool({
           messageType: "tool_result",
-          resultMap: {
-            toolName: "Agent",
+          toolName: "Agent",
             toolCallId: "agent-completed",
             status: "running",
             subAgentPhase: "completed",
             isFinal: true,
-          },
           toolResult: {
             toolName: "Agent",
             toolResult: "status=running\nagentType=Explore\n",
@@ -110,17 +105,14 @@ describe("resolveTaskToolStatus", () => {
       resolveTaskToolStatus(
         tool({
           messageType: "tool_result",
-          resultMap: {
-            toolName: "Agent",
+          toolName: "Agent",
             toolCallId: "agent-background",
             status: "success",
-            isFinal: true,
             input: {
               run_in_background: true,
               description: "后台任务",
               prompt: "继续执行",
             },
-          },
           toolResult: {
             toolName: "Agent",
             toolResult: "status=running\nagentType=Explore\n",

@@ -1,4 +1,4 @@
-import { memo, useCallback, useMemo, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Sparkles } from "lucide-react";
 
 import AttachmentList from "@/components/AttachmentList";
@@ -18,6 +18,8 @@ import {
 import { parseComposerPromptContexts } from "@/lib/promptContexts";
 
 import type { ConversationRow } from "../protocol/rows";
+import type { ToolCardModel } from "./toolCardModel";
+import type { ToolPreviewRef } from "./toolPreviewRef";
 import { ConversationRowView } from "./ConversationRowView";
 import { toConversationToolTask } from "./conversationToolTask";
 import { finalAssistantRow, isMissingAnswerText } from "./finalAssistantRow";
@@ -29,8 +31,12 @@ type ConversationTurnViewProps = {
   streaming?: boolean;
   sessionArtifactFiles?: CHAT.TFile[];
   onChangeFile?: CHAT.OpenFileHandler;
-  onOpenTask?: (task: CHAT.Task, chat: CHAT.ChatItem) => void;
-  onOpenAgent?: (task: CHAT.Task, chat: CHAT.ChatItem) => void;
+  onOpenTask?: (task: CHAT.Task, chat: CHAT.SessionTurnSummary) => void;
+  onOpenAgent?: (
+    ref: ToolPreviewRef,
+    chat: CHAT.SessionTurnSummary,
+    model: ToolCardModel
+  ) => void;
   onOpenToolDiff?: OpenToolPreviewHandler;
   onChangePlan?: () => void;
   onUndo?: () => void;
@@ -55,20 +61,32 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value);
 }
 
+function headerPayload(unit: TurnRenderUnit) {
+  return unit.header?.kind === "turnHeader" ? unit.header.payload : undefined;
+}
+
+function userInputPayload(unit: TurnRenderUnit) {
+  return unit.userInput?.kind === "userInput" ? unit.userInput.payload : undefined;
+}
+
 function outcomeNotice(unit: TurnRenderUnit, finalRow?: ConversationRow) {
   if (unit.outcome === "stopped") {
-    if (finalRow && !isMissingAnswerText(finalRow.payload?.text)) {
+    if (finalRow && !isMissingAnswerText(assistantTextOf(finalRow))) {
       return null;
     }
     return "已停止。你可以继续发送新消息。";
   }
   if (
     unit.outcome === "incomplete" &&
-    (!finalRow || isMissingAnswerText(finalRow.payload?.text))
+    (!finalRow || isMissingAnswerText(assistantTextOf(finalRow)))
   ) {
     return "本轮已结束，但没有生成面向用户的最终说明；工具结果已保留。";
   }
   return null;
+}
+
+function assistantTextOf(row: ConversationRow | undefined): string | undefined {
+  return row?.kind === "assistantText" ? row.payload.text : undefined;
 }
 
 type RenderBlock =
@@ -89,7 +107,8 @@ function buildRenderBlocks(rows: ConversationRow[]): RenderBlock[] {
     }
   };
   for (const row of rows) {
-    const messageType = text(row.payload?.messageType);
+    const messageType =
+      row.kind === "toolCall" ? text(row.payload.messageType) : "";
     const richInlineTool =
       row.kind === "toolCall" &&
       (messageType === "deep_search" || messageType === "browser");
@@ -109,7 +128,7 @@ function buildRenderBlocks(rows: ConversationRow[]): RenderBlock[] {
  * 轮头带 hasTrajectory、但行里还没有工具/思考行时，展开需要按轮补拉。
  */
 export function hasHiddenTrajectory(unit: TurnRenderUnit): boolean {
-  if (unit.header?.payload?.hasTrajectory !== true) {
+  if (headerPayload(unit)?.hasTrajectory !== true) {
     return false;
   }
   return !unit.rows.some(
@@ -118,7 +137,7 @@ export function hasHiddenTrajectory(unit: TurnRenderUnit): boolean {
 }
 
 function attachmentFiles(unit: TurnRenderUnit): CHAT.TFile[] {
-  const raw = unit.userInput?.payload?.attachments;
+  const raw = userInputPayload(unit)?.attachments;
   if (!Array.isArray(raw)) {
     return [];
   }
@@ -142,8 +161,10 @@ function attachmentFiles(unit: TurnRenderUnit): CHAT.TFile[] {
   return files;
 }
 
-export function conclusionTask(row: ConversationRow): CHAT.Task {
-  const content = text(row.payload?.text);
+export function conclusionTask(
+  row: Extract<ConversationRow, { kind: "assistantText" }>
+): CHAT.Task {
+  const content = text(row.payload.text);
   const running = row.status === "RUNNING";
   return {
     id: row.rowId,
@@ -152,16 +173,12 @@ export function conclusionTask(row: ConversationRow): CHAT.Task {
     messageType: "agent_stream",
     status: running ? "streaming" : "success",
     result: content,
-    resultMap: {
-      result: content,
-      status: running ? "streaming" : "success",
-      isFinal: !running,
-    },
+    isFinal: !running,
   } as unknown as CHAT.Task;
 }
 
 function reviewRequestIds(unit: TurnRenderUnit): string[] {
-  const raw = unit.header?.payload?.runIds;
+  const raw = headerPayload(unit)?.runIds;
   const ids = Array.isArray(raw)
     ? raw.filter((value): value is string => typeof value === "string" && value.length > 0)
     : [];
@@ -180,7 +197,7 @@ function UserInput({
   onUndo?: () => void;
   fallbackUserText?: string;
 }) {
-  const rowText = String(unit.userInput?.payload?.text ?? "");
+  const rowText = String(userInputPayload(unit)?.text ?? "");
   const query = rowText || fallbackUserText || "";
   const contexts = useMemo(() => parseComposerPromptContexts(query), [query]);
   if (!contexts.visibleContent) {
@@ -231,7 +248,7 @@ export const ConversationTurnView = memo(function ConversationTurnView({
   const notice = outcomeNotice(unit, finalRow);
   const showConclusion =
     Boolean(finalRow) &&
-    !(finalRow && isMissingAnswerText(finalRow.payload?.text) && Boolean(notice));
+    !(finalRow && isMissingAnswerText(assistantTextOf(finalRow)) && Boolean(notice));
   const processRows = useMemo(
     () => (finalRow ? unit.rows.filter((row) => row !== finalRow) : unit.rows),
     [finalRow, unit.rows]
@@ -243,14 +260,16 @@ export const ConversationTurnView = memo(function ConversationTurnView({
     ? latestWorkSegment.state === "RUNNING"
     : unit.status === "RUNNING";
   const requestIds = useMemo(() => reviewRequestIds(unit), [unit]);
-  const backgroundWake = unit.header?.payload?.runKind === "background_wake";
+  const backgroundWake = headerPayload(unit)?.runKind === "background_wake";
   const sessionTaskTools = useMemo(
     () =>
       unit.rows
         .filter(
-          (row) =>
+          (
+            row
+          ): row is Extract<ConversationRow, { kind: "systemNotice" }> =>
             row.kind === "systemNotice" &&
-            row.payload?.messageType === "session_tasks"
+            row.payload.messageType === "session_tasks"
         )
         .map(toConversationToolTask),
     [unit.rows]
@@ -265,31 +284,48 @@ export const ConversationTurnView = memo(function ConversationTurnView({
   );
   const hiddenTrajectory = hasHiddenTrajectory(unit);
   const [trajectoryLoading, setTrajectoryLoading] = useState(false);
+  const trajectoryRequestedRef = useRef(false);
+  const loadTrajectory = useCallback(() => {
+    if (!hiddenTrajectory || !onLoadTrajectory) {
+      return;
+    }
+    setTrajectoryLoading(true);
+    void Promise.resolve(onLoadTrajectory(unit.turnId)).finally(() =>
+      setTrajectoryLoading(false)
+    );
+  }, [hiddenTrajectory, onLoadTrajectory, unit.turnId]);
   const handleProcessToggle = useCallback(
     (next: boolean) => {
       setProcessOpen(next);
-      if (!next || !hiddenTrajectory || !onLoadTrajectory) {
+      if (!next) {
         return;
       }
-      setTrajectoryLoading(true);
-      void Promise.resolve(onLoadTrajectory(unit.turnId)).finally(() =>
-        setTrajectoryLoading(false)
-      );
+      trajectoryRequestedRef.current = true;
+      loadTrajectory();
     },
-    [hiddenTrajectory, onLoadTrajectory, unit.turnId]
+    [loadTrajectory]
   );
+  // 终态轮（停止/失败）默认展开；summary 首屏只有轮头+终答时，
+  // 必须主动补拉一次完整轨迹，否则用户看到的是一个永远空白的过程区。
+  useEffect(() => {
+    if (!processOpen || trajectoryRequestedRef.current) {
+      return;
+    }
+    trajectoryRequestedRef.current = true;
+    loadTrajectory();
+  }, [loadTrajectory, processOpen]);
   const chat = useMemo(
     () =>
       ({
         sessionId,
         requestId: unit.turnId,
-        query: String(unit.userInput?.payload?.text ?? ""),
+        query: String(userInputPayload(unit)?.text ?? ""),
         files,
-        multiAgent: {},
+        multiAgent: { tasks: [] },
         tasks: sessionTaskTools.length ? [sessionTaskTools] : [],
         forceStop: false,
         loading: unit.status === "RUNNING",
-      }) as unknown as CHAT.ChatItem,
+      }),
     [
       files,
       sessionId,
@@ -308,7 +344,7 @@ export const ConversationTurnView = memo(function ConversationTurnView({
               replayLoading ||
               (streaming && turnRunning && finalRow.status === "RUNNING"),
             conclusion: conclusionTask(finalRow),
-          } as unknown as CHAT.ChatItem)
+          })
         : chat,
     [chat, finalRow, replayLoading, streaming, turnRunning]
   );
@@ -322,7 +358,7 @@ export const ConversationTurnView = memo(function ConversationTurnView({
         replayLoaded: true,
         runDurationMs: unit.durationMs,
         metrics: {
-          status:
+          status: (
             unit.status === "FAILED"
               ? "FAILED"
               : unit.status === "CANCELLED"
@@ -331,9 +367,10 @@ export const ConversationTurnView = memo(function ConversationTurnView({
                   ? "WAITING_INPUT"
                   : unit.status === "RUNNING"
                     ? "RUNNING"
-                    : "SUCCESS",
+                    : "SUCCESS"
+          ) as CHAT.RunStatus,
         },
-      }) as unknown as CHAT.ChatItem,
+      }),
     [chat, unit.durationMs, unit.status, unit.turnId]
   );
   const handleReview = useCallback(() => {

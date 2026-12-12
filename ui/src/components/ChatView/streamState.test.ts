@@ -84,7 +84,7 @@ describe("streamState presence & attention", () => {
         tasks: [[
           {
             messageType: "ask_user_question",
-            resultMap: { status: "pending" },
+            status: "pending",
           },
         ]],
       } as CHAT.ChatItem)
@@ -143,8 +143,6 @@ describe("streamState presence & attention", () => {
         taskList: [
           {
             messageType: "html",
-            resultMap: {
-              messageType: "html",
               isFinal: false,
               fileInfo: [
                 {
@@ -152,7 +150,6 @@ describe("streamState presence & attention", () => {
                   domainUrl: "http://x/preview/s/page.html",
                 },
               ],
-            },
           } as CHAT.Task,
         ],
       })
@@ -164,16 +161,14 @@ describe("streamState presence & attention", () => {
       resolveActionPanelVisibility({
         taskList: [
           {
-            messageType: "html",
-            resultMap: { messageType: "html", isFinal: false },
+            messageType: "html", isFinal: false,
           } as CHAT.Task,
         ],
       })
     ).toBe(false);
     expect(
       isWorkspaceAttentionTask({
-        messageType: "tool_result",
-        resultMap: { messageType: "tool_result", toolName: "Read" },
+        messageType: "tool_result", toolName: "Read",
       } as unknown as CHAT.Task)
     ).toBe(false);
   });
@@ -181,8 +176,6 @@ describe("streamState presence & attention", () => {
   it("fileListOnly 文件保留文件列表但不抢工作区焦点", () => {
     const task = {
       messageType: "file",
-      resultMap: {
-        messageType: "file",
         fileListOnly: true,
         fileInfo: [
           {
@@ -191,7 +184,6 @@ describe("streamState presence & attention", () => {
             domainUrl: "http://x/preview/s/out/report.md",
           },
         ],
-      },
     } as unknown as CHAT.Task;
 
     expect(isWorkspaceAttentionTask(task)).toBe(false);
@@ -207,7 +199,7 @@ describe("streamState presence & attention", () => {
         taskId: "t1",
         messageOrder: 1,
         taskOrder: 1,
-        resultMap: task.resultMap,
+        fileInfo: task.fileInfo,
       } as unknown as MESSAGE.EventData)
     ).toBe(false);
   });
@@ -215,16 +207,14 @@ describe("streamState presence & attention", () => {
   it("ask_user_question 不抢右侧工作区（交互在底部 Dock）", () => {
     expect(
       isWorkspaceAttentionTask({
-        messageType: "ask_user_question",
-        resultMap: { messageType: "ask_user_question", status: "pending" },
+        messageType: "ask_user_question", status: "pending",
       } as unknown as CHAT.Task)
     ).toBe(false);
     expect(
       resolveActionPanelVisibility({
         taskList: [
           {
-            messageType: "ask_user_question",
-            resultMap: { messageType: "ask_user_question", status: "pending" },
+            messageType: "ask_user_question", status: "pending",
           } as CHAT.Task,
         ],
       })
@@ -234,8 +224,7 @@ describe("streamState presence & attention", () => {
   it("tool_call 不作为自动工作区注意力目标", () => {
     expect(
       isWorkspaceAttentionTask({
-        messageType: "tool_call",
-        resultMap: { messageType: "tool_call", status: "running" },
+        messageType: "tool_call", status: "running",
       } as unknown as CHAT.Task)
     ).toBe(false);
   });
@@ -244,16 +233,11 @@ describe("streamState presence & attention", () => {
     const legacy = {
       messageType: "file",
       messageId: "legacy",
-      resultMap: {
-        messageType: "file",
         fileInfo: [{ fileName: "legacy.html", relativePath: "legacy.html" }],
-      },
     } as unknown as CHAT.Task;
     const canonical = {
       messageType: "file",
       messageId: "canonical",
-      resultMap: {
-        messageType: "file",
         fileInfo: [
           {
             fileName: "canonical.html",
@@ -261,7 +245,6 @@ describe("streamState presence & attention", () => {
             domainUrl: "http://x/preview/s/canonical.html",
           },
         ],
-      },
     } as unknown as CHAT.Task;
 
     const task = getLatestRenderableTask({
@@ -277,8 +260,6 @@ describe("streamState presence & attention", () => {
   it("canvas_publish 带 html 产物时会打开工作区，点击也不再当纯结构化数据", () => {
     const task = {
       messageType: "tool_call",
-      resultMap: {
-        messageType: "tool_call",
         toolName: "canvas_publish",
         status: "success",
         fileInfo: [
@@ -288,7 +269,6 @@ describe("streamState presence & attention", () => {
             domainUrl: "http://x/preview/s/pages/index.html",
           },
         ],
-      },
     } as unknown as CHAT.Task;
 
     expect(isWorkspaceAttentionTask(task)).toBe(true);
@@ -299,7 +279,7 @@ describe("streamState presence & attention", () => {
   it("HITL 卡片从 canonical 任务树递归检查 children", () => {
     const pendingApproval = {
       messageType: "plan_approval",
-      resultMap: { status: "pending" },
+      status: "pending",
     } as unknown as CHAT.Task;
 
     expect(
@@ -324,14 +304,14 @@ describe("streamState presence & attention", () => {
       isTimelineToolActive({
         messageType: "deep_search",
         finish: true,
-        resultMap: { messageType: "extend" },
+        stage: { messageType: "extend" },
       } as unknown as CHAT.Task)
     ).toBe(false);
     expect(
       isTimelineToolActive({
         messageType: "deep_search",
         finish: false,
-        resultMap: { messageType: "extend" },
+        stage: { messageType: "extend" },
       } as unknown as CHAT.Task)
     ).toBe(true);
   });
@@ -341,7 +321,7 @@ describe("streamState presence & attention", () => {
       isTimelineToolActive({
         messageType: "llm_reasoning",
         isFinal: true,
-        resultMap: {},
+
       } as CHAT.Task)
     ).toBe(false);
   });
@@ -350,23 +330,20 @@ describe("streamState presence & attention", () => {
     expect(
       isTimelineToolActive({
         messageType: "tool_call",
-        resultMap: {
-          status: "success",
+        status: "success",
           isFinal: true,
-          resultMap: { status: "running" },
-        },
       } as unknown as CHAT.Task)
     ).toBe(false);
     expect(
       isTimelineToolActive({
         messageType: "tool_call",
-        resultMap: { status: "completed" },
+        status: "completed",
       } as unknown as CHAT.Task)
     ).toBe(false);
     expect(
       isTimelineToolActive({
         messageType: "tool_call",
-        resultMap: { status: "running" },
+        status: "running",
       } as unknown as CHAT.Task)
     ).toBe(true);
   });
@@ -375,10 +352,7 @@ describe("streamState presence & attention", () => {
     expect(
       isStructuredDataOnlyTask({
         messageType: "tool_call",
-        resultMap: {
-          messageType: "tool_call",
           toolName: "foo",
-        },
       } as CHAT.Task)
     ).toBe(true);
 
@@ -415,11 +389,8 @@ describe("streamState presence & attention", () => {
   it("run_sql 只在校验通过后进入工作区", () => {
     const runningTask = {
       messageType: "tool_call",
-      resultMap: {
-        messageType: "tool_call",
         toolName: "run_sql",
         status: "running",
-      },
     } as unknown as CHAT.Task;
 
     expect(isWorkspaceAttentionTask(runningTask)).toBe(false);
@@ -427,25 +398,19 @@ describe("streamState presence & attention", () => {
     expect(canOpenTaskWorkspacePanel(runningTask)).toBe(false);
     expect(
       shouldRefreshWorkspaceTask({
-        messageType: "task",
+        messageType: "tool_call",
         messageId: "m-run-sql",
         taskId: "t-run-sql",
         messageOrder: 1,
         taskOrder: 1,
-        resultMap: {
-          messageType: "tool_call",
           toolName: "run_sql",
-        },
       } as unknown as MESSAGE.EventData)
     ).toBe(false);
 
     const successTask = {
       messageType: "tool_result",
-      resultMap: {
-        messageType: "tool_result",
         toolName: "run_sql",
         status: "success",
-      },
       toolResult: {
         toolName: "run_sql",
         toolResult: JSON.stringify({
@@ -468,8 +433,7 @@ describe("streamState presence & attention", () => {
   it("子智能体与空工具结果不打开空白 Structured data 面板", () => {
     expect(
       isStructuredDataOnlyTask({
-        messageType: "tool_call",
-        resultMap: { messageType: "tool_call", toolName: "Agent" },
+        messageType: "tool_call", toolName: "Agent",
       } as CHAT.Task)
     ).toBe(true);
 
@@ -498,12 +462,10 @@ describe("streamState presence & attention", () => {
     expect(
       isStructuredDataOnlyTask({
         messageType: "tool_result",
-        resultMap: {
-          toolResult: {
+        toolResult: {
             toolName: "workspace_grep",
             toolResult: "matches",
           },
-        },
       } as unknown as CHAT.Task)
     ).toBe(false);
   });
@@ -552,8 +514,6 @@ describe("streamState presence & attention", () => {
   it("有进行中产物时应进入 crafting 并指向工作区", () => {
     const task = {
       messageType: "html",
-      resultMap: {
-        messageType: "html",
         isFinal: false,
         fileInfo: [
           {
@@ -561,7 +521,6 @@ describe("streamState presence & attention", () => {
             domainUrl: "http://x/preview/s/page.html",
           },
         ],
-      },
     } as CHAT.Task;
 
     const presence = resolveRunPresence({
@@ -583,7 +542,7 @@ describe("streamState presence & attention", () => {
   it("settling 与 working 阶段的注意力都指向时间线", () => {
     const workingTask = {
       messageType: "tool_call",
-      resultMap: { isFinal: false },
+      isFinal: false,
     } as CHAT.Task;
 
     const working = resolveRunPresence({
@@ -716,10 +675,7 @@ describe("HITL yield parking", () => {
         [
           {
             messageType: "plan_approval",
-            resultMap: {
-              messageType: "plan_approval",
-              resultMap: { status: "pending", approvalId: "pa_1" },
-            },
+              status: "pending", approvalId: "pa_1",
           },
         ],
       ],
@@ -833,7 +789,7 @@ describe("planSessionObservation", () => {
             tasks: [[
               {
                 messageType: "ask_user_question",
-                resultMap: { status: "pending" },
+                status: "pending",
               },
             ]],
           },
@@ -893,11 +849,11 @@ describe("planSessionObservation", () => {
 describe("工作区可见性判定链", () => {
   const task = (
     messageType: string,
-    resultMap: Record<string, unknown> = {}
+    fields: Record<string, unknown> = {}
   ) =>
     ({
       messageType,
-      resultMap,
+      ...fields,
     }) as unknown as CHAT.Task;
 
   it("isWorkspaceRenderableTask 排除隐藏类型与空任务", () => {
@@ -911,7 +867,9 @@ describe("工作区可见性判定链", () => {
   it("deep_search 在 search / chapter_summary / report 三阶段都进工作区", () => {
     for (const stage of ["search", "chapter_summary", "report"]) {
       expect(
-        isWorkspaceRenderableTask(task("deep_search", { messageType: stage }))
+        isWorkspaceRenderableTask(
+          task("deep_search", { stage: { messageType: stage } })
+        )
       ).toBe(true);
     }
     // 未知 stage 被 resolveDeepSearchStage 归一成 search，所以仍进工作区

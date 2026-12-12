@@ -1,5 +1,7 @@
 package org.wwz.ai.domain.agent.conversation;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -21,7 +23,7 @@ import java.util.Map;
 @AllArgsConstructor
 public class ConversationRow {
 
-    public static final String PROTOCOL_VERSION = "1.0";
+    public static final String PROTOCOL_VERSION = "2.0";
 
     private String protocolVersion;
 
@@ -59,4 +61,20 @@ public class ConversationRow {
 
     @Builder.Default
     private Map<String, Object> payload = new LinkedHashMap<>();
+
+    /**
+     * 投影归约内部使用的字段袋，只允许服务端读写，不直接出现在 wire 上。
+     */
+    @JsonIgnore
+    public Map<String, Object> getPayload() {
+        return payload;
+    }
+
+    /**
+     * wire 出口：按 kind 输出封闭 payload；未知键在这里被丢弃。
+     */
+    @JsonProperty("payload")
+    public ConversationRowPayload wirePayload() {
+        return ConversationRowPayloads.of(kind, payload);
+    }
 }

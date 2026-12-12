@@ -16,6 +16,15 @@ import {
   useNowTicker,
   type AgentsPanelVariant,
 } from "./subAgentsModel";
+import {
+  toAgentToolCardModel,
+  toToolCardModelFromTask,
+  type ToolCardModel,
+} from "@/conversation/render/toolCardModel";
+import {
+  toolPreviewRefFromModel,
+  type ToolPreviewRef,
+} from "@/conversation/render/toolPreviewRef";
 
 /** 视口 ≥1280px 才允许 auto 展开（与 ZCode `@min-[1280px]/conversation` 同阈值） */
 function useIsWideViewport(): boolean {
@@ -113,16 +122,20 @@ const SubAgentsPanel = memo(function SubAgentsPanel({
   onOpenAgent,
   onOpenDirectory,
 }: {
-  chat?: CHAT.ChatItem;
-  chats?: CHAT.ChatItem[];
+  chat?: CHAT.SessionTurnSummary;
+  chats?: CHAT.SessionTurnSummary[];
   variant: AgentsPanelVariant;
   onVariantChange: (variant: AgentsPanelVariant) => void;
-  onOpenAgent?: (task: CHAT.Task, chat: CHAT.ChatItem) => void;
+  onOpenAgent?: (
+    ref: ToolPreviewRef,
+    chat: CHAT.SessionTurnSummary,
+    model: ToolCardModel
+  ) => void;
   onOpenDirectory?: () => void;
 }) {
   const isWide = useIsWideViewport();
   const items = useMemo(() => {
-    let rosterChats: CHAT.ChatItem[] = [];
+    let rosterChats: CHAT.SessionTurnSummary[] = [];
     if (chats?.length) {
       rosterChats = chats;
     } else if (chat) {
@@ -157,7 +170,13 @@ const SubAgentsPanel = memo(function SubAgentsPanel({
       if (!onOpenAgent) {
         return;
       }
-      onOpenAgent(resolveRosterAgentTool(item), item.hostChat);
+      const model = toAgentToolCardModel(
+        toToolCardModelFromTask(resolveRosterAgentTool(item))
+      );
+      if (!model) {
+        return;
+      }
+      onOpenAgent(toolPreviewRefFromModel(model), item.hostChat, model);
     },
     [onOpenAgent]
   );

@@ -42,7 +42,7 @@ function basename(path: string): string {
  * SendUserMessage / Brief 可见消息卡片。
  */
 const UserBriefCard: FC<UserBriefCardProps> = memo(({ tool }) => {
-  const resultMap = asRecord(tool.resultMap);
+  const resultMap = asRecord(tool);
   const toolAny = asRecord(tool);
 
   const message = String(

@@ -469,9 +469,10 @@ public class SessionProjectionService {
     }
 
     private ConversationFrame helloFrame(LiveSession session) {
-        Map<String, Object> payload = new LinkedHashMap<>();
-        payload.put("connectionId", java.util.UUID.randomUUID().toString());
-        payload.put("heartbeatMillis", 10_000L);
+        ConversationFramePayload.Hello payload = new ConversationFramePayload.Hello(
+                java.util.UUID.randomUUID().toString(),
+                10_000L
+        );
         return ConversationFrame.builder()
                 .protocolVersion(ConversationRow.PROTOCOL_VERSION)
                 .frameType(ConversationFrame.FRAME_HELLO)
@@ -503,7 +504,7 @@ public class SessionProjectionService {
                 .logEpoch(projection.logEpoch())
                 .seq(projection.seq())
                 .sentAt(java.time.Instant.now().toString())
-                .payload(snapshot)
+                .payload(new ConversationFramePayload.Snapshot(snapshot))
                 .build();
     }
 
@@ -1491,7 +1492,7 @@ public class SessionProjectionService {
                     sessionId,
                     projection.logEpoch(),
                     projection.seq(),
-                    payload
+                    new ConversationFramePayload.Notice(payload)
             );
             for (Consumer<ConversationFrame> sink : sinks) {
                 try {
@@ -1524,7 +1525,7 @@ public class SessionProjectionService {
                         .logEpoch(projection.logEpoch())
                         .seq(projection.nextSeq())
                         .sentAt(java.time.Instant.now().toString())
-                        .payload(delta)
+                        .payload(new ConversationFramePayload.Delta(delta))
                         .build();
                 for (Consumer<ConversationFrame> sink : sinks) {
                     try {
