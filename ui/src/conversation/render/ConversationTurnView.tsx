@@ -244,8 +244,16 @@ export const ConversationTurnView = memo(function ConversationTurnView({
   fallbackUserText,
 }: ConversationTurnViewProps) {
   const files = useMemo(() => attachmentFiles(unit), [unit]);
-  const finalRow = useMemo(() => finalAssistantRow(unit), [unit]);
-  const notice = outcomeNotice(unit, finalRow);
+  const conclusionRow = useMemo(() => finalAssistantRow(unit), [unit]);
+  // 终答只允许在本轮最后一行时进入底部结论位；否则原位渲染，保证行不搬家。
+  const finalRow = useMemo(
+    () =>
+      conclusionRow && unit.rows[unit.rows.length - 1] === conclusionRow
+        ? conclusionRow
+        : undefined,
+    [conclusionRow, unit.rows]
+  );
+  const notice = outcomeNotice(unit, conclusionRow);
   const showConclusion =
     Boolean(finalRow) &&
     !(finalRow && isMissingAnswerText(assistantTextOf(finalRow)) && Boolean(notice));

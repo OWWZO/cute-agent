@@ -365,7 +365,8 @@ GET /api/agent/conversation/sessions/{sessionId}/rows/older?beforeCursor=...&tai
 | assistantText 的渲染入口不按 `phase` 分叉：过程区与结论区都用 `OpenUiMarkdown`，`phase` 只决定位置/外框 | `ConversationRowView`、`ConversationTurnView#ConclusionSection` | 工具轮流式正文退回普通 Markdown，OpenUI 不再渐进渲染 |
 | 判断“本轮是否收口”只读 `turnHeader.state`；前端不再扫描 body 行推断 RUNNING | `buildTurnRenderUnits#isTurnRunSettled`、`ChatView#canonicalRunSettled` | 停止按钮与月球加载动画在每段助手正文结束时闪没 |
 | 同一 run 内 `llm:*` 助手行与 `run:*:final` 同文时，保留 `llm:*` 助手行；`run:*:final` 只作旧数据别名 | `ConversationRowNormalizer`、`SessionProjection` | 实时/冷回放终答身份不一致、重复出现 |
-| 前端只在轮次已结束、且明确 `FINAL` 的行是本轮最后一行时，才把它放进结论区；没有明确终答就按原顺序全部内联 | `ConversationTurnView#finalAssistantRow` | 中间回复被临时提升到底部、后续回复互相替换 |
+| 终答身份是轮次级事实：`turnHeader.payload` 下发 `closed` 与 `conclusionRowId`，只有该行保留 `phase=final`，其余终答降级为 `intermediate` | `ConversationRowMapper#resolveTurnConclusionRowId`、`SessionProjectionService#turnHeaderRows`、`ConversationLiveProjector#updateTurnHeader` | 前一段 run 被画成“最终回复”，后一段 run 的工具卡又接在它下面 |
+| 前端只认 `closed` + `conclusionRowId`：`closed=false` 时任何正文都不进结论区；终答不是本轮最后一行时原位渲染 | `ConversationTurnView#finalAssistantRow`、`ConversationTurnView` | 前端把中间回复临时提升到底部、结论与后续 run 互相替换 |
 | 同一 run 内存在 `subagent` 行时，删除同 `childSessionId` 的派发 `toolCall` 行 | `ConversationRowNormalizer` | 父会话同时显示工具卡和子 Agent 卡 |
 | 派发工具行一旦带 `childSessionId`，直接产出 `subagent` 行（规范身份为 `subagent:*`） | `ConversationRowMapper#promoteDispatchToSubagent` | 历史回放没有 `subagent_start` 帧时也能还原子 Agent 身份 |
 | 行进入终态后，迟到的正文/状态不得改回 `RUNNING` | `ConversationRowNormalizer#mergeStatus`、`ConversationRowMapper#resolveStatus` | 已完成工具卡又扫光 |

@@ -411,6 +411,101 @@ describe("ConversationTurnView", () => {
     expect(html).not.toContain("conclusion-markdown");
   });
 
+  it("does not raise a final row that is followed by a later run card", () => {
+    const [turn] = buildTurnRenderUnits([
+      row({
+        rowId: "turn:req-1:header",
+        kind: "turnHeader",
+        orderKey: 1,
+        payload: { title: "多段续跑", startedAt: "2026-12-08T09:00:00Z" },
+      }),
+      row({
+        rowId: "run:req-1:final",
+        kind: "assistantText",
+        orderKey: 2,
+        payload: { text: "第一段结论", phase: "final" },
+      }),
+      row({
+        rowId: "subagent:sub_1",
+        kind: "subagent",
+        orderKey: 3,
+        payload: { childSessionId: "sub_1", subAgentDescription: "继续调研" },
+      }),
+    ]);
+    const html = renderToStaticMarkup(
+      <ConversationTurnView unit={turn} sessionId="session-1" />
+    );
+
+    expect(finalAssistantRow(turn)).toBeUndefined();
+    expect(html).toContain('data-conversation-row="run:req-1:final"');
+    expect(html).toContain("第一段结论");
+    expect(html).not.toContain("conclusion-markdown");
+  });
+
+  it("trusts the server closed flag over the last final row", () => {
+    const [turn] = buildTurnRenderUnits([
+      row({
+        rowId: "turn:req-1:header",
+        kind: "turnHeader",
+        orderKey: 1,
+        payload: { title: "续跑中", closed: false, conclusionRowId: null },
+      }),
+      row({
+        rowId: "run:req-1:final",
+        kind: "assistantText",
+        orderKey: 2,
+        payload: { text: "上一段结论", phase: "final" },
+      }),
+    ]);
+    const html = renderToStaticMarkup(
+      <ConversationTurnView unit={turn} sessionId="session-1" />
+    );
+
+    expect(finalAssistantRow(turn)).toBeUndefined();
+    expect(html).not.toContain("conclusion-markdown");
+  });
+
+  it("uses the server conclusion row identity", () => {
+    const [turn] = buildTurnRenderUnits([
+      row({
+        rowId: "turn:req-1:header",
+        kind: "turnHeader",
+        orderKey: 1,
+        payload: {
+          title: "已收口",
+          closed: true,
+          conclusionRowId: "run:req-1:final",
+        },
+      }),
+      row({
+        rowId: "llm:mid",
+        kind: "assistantText",
+        orderKey: 2,
+        payload: { text: "中间过程", phase: "intermediate" },
+      }),
+      row({
+        rowId: "tool:call-1",
+        kind: "toolCall",
+        orderKey: 3,
+        payload: { toolName: "Read", toolCallId: "call-1" },
+      }),
+      row({
+        rowId: "run:req-1:final",
+        kind: "assistantText",
+        orderKey: 4,
+        payload: { text: "权威结论", phase: "final" },
+      }),
+    ]);
+    const html = renderToStaticMarkup(
+      <ConversationTurnView unit={turn} sessionId="session-1" />
+    );
+
+    expect(finalAssistantRow(turn)?.rowId).toBe("run:req-1:final");
+    expect(html).toContain("conclusion-markdown");
+    expect(html).toContain("权威结论");
+    expect(html).not.toContain('data-conversation-row="run:req-1:final"');
+  });
+
   it("renders reasoning with the shared ThinkingBlock", () => {
     const [turn] = buildTurnRenderUnits([
       row({ rowId: "turn:req-1:header", kind: "turnHeader", orderKey: 1 }),

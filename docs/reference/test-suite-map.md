@@ -38,6 +38,8 @@ superseded_by:
 
 US6 队列补充：`Cute-agent-app/src/test/java/org/wwz/ai/test/application/agent/run/SessionInboxWakePortProxyTest.java` 保护惰性唤醒代理对 `resumeHeld` 的委托（漏委托会让“继续”退化成被暂停挡回的 `onInboxChanged`）；`Cute-agent-case/src/test/java/org/wwz/ai/application/agent/conversation/ConversationLiveProjectorTest.java` 的 `liveWakeFrameAdvancesSessionStatusAndLatestRun` 保护活投影在新 run / wake 帧到达时推进会话级 `status/latestRequestId`。
 
+终答身份补充：`Cute-agent-case/src/test/java/org/wwz/ai/application/agent/conversation/ConversationRowMapperTest.java` 的 `demotesEarlierRunFinalWhenTurnContinues`、`ConversationLiveProjectorTest#continuationRunReopensSettledTurnHeader` 保护 `turnHeader.closed/conclusionRowId` 的实时收口与续跑降级；`SessionProjectionServiceTest#coldReplayKeepsSingleTurnConclusionAcrossContinuationRuns` 保护冷回放只保留一个终答、`summaryDetailKeepsOnlyInputAndFinalAnswerAndTurnRowsRestoresTrajectory` 保护 summary 首屏；`ui/src/conversation/render/ConversationTurnView.test.tsx` 的 `trusts the server closed flag over the last final row`、`uses the server conclusion row identity`、`does not raise a final row that is followed by a later run card` 保护前端只读收口事实、不自行提升终答。
+
 渲染身份与增量合并补充（2026-12-09）：`ui/src/conversation/render/buildTurnRenderUnits.test.ts` 保护轮次身份复用（revision 相同返回同一 unit、只替换发生变化的轮次）；`ui/src/conversation/data/conversationProjectionStore.test.ts` 保护快照复用未变化行对象、`applyDeltas` 只提交一次、跳号批次整批拒绝；`ui/src/conversation/data/sessionConnection.test.ts` 保护 16ms 增量合并窗口与跳号立即重连；`ui/src/components/Dialogue/tools/ToolGroup.test.tsx` 保护收起组不挂载 children。
 
 FR-033 指标补充：`Cute-agent-app/src/test/java/org/wwz/ai/test/application/agent/conversation/ConversationProjectionMetricsTest.java` 保护 case 遥测事件到 Micrometer 计数器名与 `reason` 标签的映射。

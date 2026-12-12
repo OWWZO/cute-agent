@@ -640,6 +640,47 @@ public class SessionProjectionServiceTest {
     }
 
     @Test
+    public void coldReplayKeepsSingleTurnConclusionAcrossContinuationRuns() {
+        ExecutionLedgerQueryService ledger = Mockito.mock(ExecutionLedgerQueryService.class);
+        ConversationHistoryReplayService replay = Mockito.mock(ConversationHistoryReplayService.class);
+
+        DialogueRunView first = run(10L, "request-1", "第一轮");
+        DialogueRunView second = runWithTurn(11L, "resume_1", "", "request-1");
+        Mockito.when(ledger.queryRecentSessionRuns("session-1", 8))
+                .thenReturn(List.of(second, first));
+        Mockito.when(replay.queryRunReplay("request-1"))
+                .thenReturn(replayOf(first, List.of(
+                        finalAnswerItem("request-1", "第一段结论"))));
+        Mockito.when(replay.queryRunReplay("resume_1"))
+                .thenReturn(replayOf(second, List.of(
+                        finalAnswerItem("resume_1", "第二段结论"))));
+
+        SessionProjectionService service = service(ledger, replay);
+        ConversationSnapshot snapshot = service.querySnapshot("session-1", 8);
+
+        ConversationRow header = first(snapshot.getRows(), ConversationRowKind.TURN_HEADER);
+        Assert.assertEquals(Boolean.TRUE, header.getPayload().get("closed"));
+        Assert.assertEquals("run:resume_1:final",
+                header.getPayload().get("conclusionRowId"));
+        ConversationRow demoted = snapshot.getRows().stream()
+                .filter(row -> "run:request-1:final".equals(row.getRowId()))
+                .findFirst()
+                .orElseThrow();
+        Assert.assertEquals("intermediate", demoted.getPayload().get("phase"));
+        ConversationRow conclusion = snapshot.getRows().stream()
+                .filter(row -> "run:resume_1:final".equals(row.getRowId()))
+                .findFirst()
+                .orElseThrow();
+        Assert.assertEquals("final", conclusion.getPayload().get("phase"));
+
+        ConversationSnapshot summary = service.querySnapshot("session-1", 8, "summary");
+        Assert.assertEquals(1, count(summary.getRows(), ConversationRowKind.ASSISTANT_TEXT));
+        Assert.assertEquals("第二段结论",
+                first(summary.getRows(), ConversationRowKind.ASSISTANT_TEXT)
+                        .getPayload().get("text"));
+    }
+
+    @Test
     public void summaryDetailKeepsOnlyInputAndFinalAnswerAndTurnRowsRestoresTrajectory() {
         ExecutionLedgerQueryService ledger = Mockito.mock(ExecutionLedgerQueryService.class);
         ConversationHistoryReplayService replay = Mockito.mock(ConversationHistoryReplayService.class);
@@ -653,7 +694,7 @@ public class SessionProjectionServiceTest {
                 .thenReturn(replayOf(run, List.of(
                         item("llm:1", "中间回复"),
                         toolItem("tool:1"),
-                        item("llm:2", "最终回复"))));
+                        finalAnswerItem("request-1", "最终回复"))));
 
         SessionProjectionService service = service(ledger, replay);
         ConversationSnapshot summary = service.querySnapshot("session-1", 1, "summary");
@@ -695,6 +736,11 @@ public class SessionProjectionServiceTest {
     }
 
     private DialogueRunView run(Long id, String requestId, String queryText) {
+        return runWithTurn(id, requestId, queryText, null);
+    }
+
+    private DialogueRunView runWithTurn(Long id, String requestId, String queryText,
+                                        String turnId) {
         return DialogueRunView.builder()
                 .id(id)
                 .requestId(requestId)
@@ -704,6 +750,7 @@ public class SessionProjectionServiceTest {
                 .startedAt(LocalDateTime.of(2026, 12, 1, 10, 0).plusMinutes(id))
                 .finishedAt(LocalDateTime.of(2026, 12, 1, 10, 1).plusMinutes(id))
                 .createTime(LocalDateTime.of(2026, 12, 1, 9, 59).plusMinutes(id))
+                .turnId(turnId)
                 .build();
     }
 
@@ -787,6 +834,23 @@ public class SessionProjectionServiceTest {
                 .phase("FINAL")
                 .status("CANCELLED")
                 .orderKey(1L)
+                .build();
+    }
+
+    private TimelineItemView finalAnswerItem(String requestId, String text) {
+        Map<String, Object> task = new LinkedHashMap<>();
+        task.put("messageType", "agent_stream");
+        task.put("result", text);
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("eventData", task);
+        return TimelineItemView.builder()
+                .itemId("run:" + requestId + ":final")
+                .kind("ASSISTANT_MESSAGE")
+                .phase("FINAL")
+                .status("COMPLETED")
+                .orderKey(3L)
+                .delta(text)
+                .payload(payload)
                 .build();
     }
 

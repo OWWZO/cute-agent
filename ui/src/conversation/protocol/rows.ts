@@ -66,6 +66,10 @@ export type TurnHeaderPayload = {
   runOutcome?: string;
   runKind?: string;
   runIds?: string[];
+  /** 轮次是否已收口；由服务端给出，前端不得自行推断。 */
+  closed?: boolean;
+  /** 本轮唯一终答行；closed=false 或没有可展示终答时为空。 */
+  conclusionRowId?: string | null;
   toolCount?: number;
   stepCount?: number;
   hasTrajectory?: boolean;

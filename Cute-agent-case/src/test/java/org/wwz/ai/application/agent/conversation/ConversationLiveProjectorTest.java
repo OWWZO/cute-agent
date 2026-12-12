@@ -153,6 +153,9 @@ public class ConversationLiveProjectorTest {
         ConversationRow header = fixture.projection.row("turn:req-1:header");
         Assert.assertEquals(ConversationRowStatus.COMPLETED, header.getStatus());
         Assert.assertEquals("COMPLETED", header.getPayload().get("state"));
+        Assert.assertEquals(Boolean.TRUE, header.getPayload().get("closed"));
+        Assert.assertEquals("run:req-1:final",
+                header.getPayload().get("conclusionRowId"));
         Assert.assertEquals(ConversationRunOutcomes.SUCCESS,
                 header.getPayload().get("runOutcome"));
         List<?> segments = (List<?>) header.getPayload().get("workSegments");
@@ -227,6 +230,14 @@ public class ConversationLiveProjectorTest {
                 frame("req-1", 2, "result", "done", true, "success", "写个文件"));
         Assert.assertEquals(ConversationRowStatus.COMPLETED,
                 fixture.projection.row("turn:req-1:header").getStatus());
+        Assert.assertEquals(Boolean.TRUE,
+                fixture.projection.row("turn:req-1:header").getPayload().get("closed"));
+        Assert.assertEquals("run:req-1:final",
+                fixture.projection.row("turn:req-1:header")
+                        .getPayload().get("conclusionRowId"));
+        Assert.assertTrue(fixture.projection.rows().stream()
+                .anyMatch(row -> row.getKind() == ConversationRowKind.ASSISTANT_TEXT
+                        && "final".equals(row.getPayload().get("phase"))));
 
         fixture.projector.onFrame(
                 frame("resume_1", 3, "agent_stream", "b", false, "running", ""));
@@ -236,6 +247,11 @@ public class ConversationLiveProjectorTest {
         Assert.assertEquals("RUNNING", reopened.getPayload().get("state"));
         Assert.assertEquals(2,
                 ((List<?>) reopened.getPayload().get("workSegments")).size());
+        Assert.assertEquals(Boolean.FALSE, reopened.getPayload().get("closed"));
+        Assert.assertNull(reopened.getPayload().get("conclusionRowId"));
+        Assert.assertTrue(fixture.projection.rows().stream()
+                .filter(row -> row.getKind() == ConversationRowKind.ASSISTANT_TEXT)
+                .noneMatch(row -> "final".equals(row.getPayload().get("phase"))));
 
         fixture.projector.onFrame(
                 frame("resume_1", 4, "result", "done", true, "success", ""));

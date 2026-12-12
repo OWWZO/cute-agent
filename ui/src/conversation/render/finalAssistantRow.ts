@@ -15,19 +15,34 @@ export function isMissingAnswerText(value: unknown): boolean {
 }
 
 /**
- * 终答只认服务端明确标记、且确实位于本轮最后的内容行。
+ * 终答由服务端轮次头给出：`closed` + `conclusionRowId`。
  *
- * <p>不能用“最后一条 assistantText”兜底：那会把中途状态回复临时提升成终答，
- * 下一条正文到达后再把旧回复塞回过程区，表现为中间回复在页面底部互相替换。
- * 本轮还没结束、最后一行不是正文、或没有 final 标记时，所有正文都按行顺序
- * 原位渲染。</p>
+ * <p>前端不再判断“最后一条是不是终答”。没有收口事实时一律没有结论区，
+ * 所有正文按行顺序原位渲染。旧数据没有 `closed` 字段时才回退到
+ * “已收口 + 明确 final + 最后一行”的历史规则。</p>
  */
 export function finalAssistantRow(
   unit: TurnRenderUnit
 ): FinalAssistantRow | undefined {
+  const header = unit.header?.kind === "turnHeader" ? unit.header.payload : undefined;
+  if (typeof header?.closed === "boolean") {
+    if (!header.closed) {
+      return undefined;
+    }
+    const conclusionRowId = header.conclusionRowId;
+    if (typeof conclusionRowId !== "string" || !conclusionRowId) {
+      return undefined;
+    }
+    const row = unit.rows.find((item) => item.rowId === conclusionRowId);
+    if (!row || row.kind !== "assistantText") {
+      return undefined;
+    }
+    return text(row.payload.text).trim() ? row : undefined;
+  }
   if (unit.status === "RUNNING" || unit.status === "WAITING_INPUT") {
     return undefined;
   }
+  // 旧数据兼容：新链路在上面的 closed 分支已经返回。
   const last = unit.rows[unit.rows.length - 1];
   if (!last || last.kind !== "assistantText") {
     return undefined;

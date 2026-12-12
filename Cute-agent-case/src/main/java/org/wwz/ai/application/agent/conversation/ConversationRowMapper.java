@@ -109,6 +109,71 @@ public final class ConversationRowMapper {
     }
 
     /**
+     * 解析一个已收口轮次的唯一终答行。
+     *
+     * <p>只认关闭 run 自己的正文：更早 run 的 {@code run:*:final} 只是过程段。
+     * 优先 {@code run:<closingRunId>:final} 的规范身份，其次取 orderKey 最大的
+     * {@code phase=final} 助手行。</p>
+     */
+    public static String resolveTurnConclusionRowId(List<ConversationRow> rows,
+                                                    String closingRunId) {
+        if (rows == null || rows.isEmpty() || StringUtils.isBlank(closingRunId)) {
+            return null;
+        }
+        String canonicalId = "run:" + closingRunId + ":final";
+        ConversationRow best = null;
+        for (ConversationRow row : rows) {
+            if (row == null
+                    || row.getKind() != ConversationRowKind.ASSISTANT_TEXT
+                    || row.getPayload() == null
+                    || StringUtils.isBlank(String.valueOf(row.getPayload().get("text")))
+                    || !StringUtils.equals(row.getRunId(), closingRunId)) {
+                continue;
+            }
+            if (StringUtils.equals(row.getRowId(), canonicalId)) {
+                return canonicalId;
+            }
+            if (!"final".equalsIgnoreCase(
+                    String.valueOf(row.getPayload().get("phase")))) {
+                continue;
+            }
+            if (best == null || row.getOrderKey() > best.getOrderKey()) {
+                best = row;
+            }
+        }
+        return best == null ? null : best.getRowId();
+    }
+
+    /**
+     * 同一 turn 只有终答行保留 {@code phase=final}。
+     *
+     * @param conclusionRowId 轮次头下发的唯一终答行；为空时全部降级
+     * @return 被降级的行数
+     */
+    public static int demoteNonConclusionFinals(List<ConversationRow> rows,
+                                                String conclusionRowId) {
+        if (rows == null || rows.isEmpty()) {
+            return 0;
+        }
+        int demoted = 0;
+        for (ConversationRow row : rows) {
+            if (row == null
+                    || row.getKind() != ConversationRowKind.ASSISTANT_TEXT
+                    || row.getPayload() == null
+                    || StringUtils.equals(row.getRowId(), conclusionRowId)) {
+                continue;
+            }
+            Object phase = row.getPayload().get("phase");
+            if (!"final".equalsIgnoreCase(String.valueOf(phase))) {
+                continue;
+            }
+            row.getPayload().put("phase", "intermediate");
+            demoted++;
+        }
+        return demoted;
+    }
+
+    /**
      * 冷回放里 file 事件可能只剩目录行，没有 {@code fileListOnly} 字段；
      * 这时用父工具身份兜底，避免 workspace_write/edit 的产物被画成第二张文件卡。
      */

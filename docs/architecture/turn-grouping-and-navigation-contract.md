@@ -52,6 +52,10 @@ superseded_by:
 - 后台唤醒 run 有自己的 `turnId`，独立成轮，不覆盖上一轮终答。
 - 终答只认 `assistantText.payload.phase === "final"` 的行；中间轮正文仍是普通
   `agentText` 行，留在原位置。
+- 终答是轮次级事实：轮头下发 `closed` 与 `conclusionRowId`，只有该行保留
+  `phase = "final"`；其余 run 的终答降级为 `intermediate`，不会画成第二个结论区。
+- `closed = false`（运行中 / 等待确认 / 续跑中）时任何正文都不进结论区；
+  终答不是本轮最后一行时原位渲染，行位置只由服务端 `orderKey` 决定。
 - `isContinuationRequestId` 只用于一个地方：续跑刚开始、投影还没带出新 turn 时，
   不生成“待发送轮”占位，避免同一句提示词渲染两轮。
 - `collectPendingReplayIds` 仍按 run 收集待补回放，已加载或明确无回放的 run 跳过。

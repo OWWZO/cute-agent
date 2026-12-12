@@ -222,9 +222,23 @@ public class SessionProjectionService {
                 result.addAll(turnRows);
                 continue;
             }
+            Object conclusionValue = header == null || header.getPayload() == null
+                    ? null
+                    : header.getPayload().get("conclusionRowId");
+            String conclusionRowId = conclusionValue == null
+                    ? null
+                    : StringUtils.trimToNull(String.valueOf(conclusionValue));
             ConversationRow finalAnswer = null;
             for (ConversationRow row : turnRows) {
-                if (row.getKind() == ConversationRowKind.ASSISTANT_TEXT) {
+                if (row.getKind() != ConversationRowKind.ASSISTANT_TEXT) {
+                    continue;
+                }
+                boolean conclusion = conclusionRowId != null
+                        ? StringUtils.equals(row.getRowId(), conclusionRowId)
+                        : row.getPayload() != null
+                        && "final".equalsIgnoreCase(
+                                String.valueOf(row.getPayload().get("phase")));
+                if (conclusion) {
                     finalAnswer = row;
                 }
             }
@@ -786,6 +800,19 @@ public class SessionProjectionService {
         headerPayload.put("status", turnStatus.wireValue());
         boolean hasAnswer = ConversationRunOutcomes.hasUserFacingAnswer(turnRows)
                 || ConversationRunOutcomes.hasUserFacingAnswer(latestRun.getFinalSummaryText());
+        boolean closed = turnStatus.terminal();
+        String conclusionRowId = closed
+                ? ConversationRowMapper.resolveTurnConclusionRowId(
+                        turnRows, latestRun.getRequestId())
+                : null;
+        int demoted = ConversationRowMapper.demoteNonConclusionFinals(
+                turnRows, conclusionRowId);
+        if (demoted > 0) {
+            log.debug("轮次终答降级: turnId={} conclusionRowId={} demoted={}",
+                    turnId, conclusionRowId, demoted);
+        }
+        headerPayload.put("closed", closed);
+        headerPayload.put("conclusionRowId", conclusionRowId);
         headerPayload.put("runOutcome",
                 ConversationRunOutcomes.resolve(turnStatus, hasAnswer));
         headerPayload.put("runKind", ExecutionLedgerConstants.resolveRunKind(

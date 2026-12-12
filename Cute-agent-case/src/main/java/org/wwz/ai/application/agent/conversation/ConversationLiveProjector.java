@@ -257,6 +257,8 @@ public final class ConversationLiveProjector {
         headerPayload.put("state", ConversationRowStatus.RUNNING.wireValue());
         headerPayload.put("status", ConversationRowStatus.RUNNING.wireValue());
         headerPayload.put("runOutcome", ConversationRunOutcomes.RUNNING);
+        headerPayload.put("closed", false);
+        headerPayload.put("conclusionRowId", null);
         headerPayload.put("runKind", resolveRunKind(runId, frame, query));
         headerPayload.put("runIds", List.of(runId));
         Map<String, Object> segment = new LinkedHashMap<>();
@@ -297,13 +299,39 @@ public final class ConversationLiveProjector {
         patch.put("state", ConversationRowStatus.RUNNING.wireValue());
         patch.put("status", ConversationRowStatus.RUNNING.wireValue());
         patch.put("runOutcome", ConversationRunOutcomes.RUNNING);
+        patch.put("closed", false);
+        patch.put("conclusionRowId", null);
         patch.put("endedAt", null);
         patch.put("activeMs", null);
         patch.put("workSegments", mergeWorkSegment(
                 header, runId, ConversationRowStatus.RUNNING, now));
-        List<ConversationDelta> deltas = new ArrayList<>(
-                projection.updatePayload(headerRowId, patch));
+        List<ConversationDelta> deltas = new ArrayList<>(demoteRunFinals(null));
+        deltas.addAll(projection.updatePayload(headerRowId, patch));
         deltas.addAll(projection.updateStatus(headerRowId, ConversationRowStatus.RUNNING));
+        return deltas;
+    }
+
+    /**
+     * 只保留 {@code keepRowId} 指向的终答，其余 final 助手行降级为过程回复。
+     *
+     * <p>轮次未收口或续跑 run 开始时 {@code keepRowId} 为空，全部降级；
+     * 否则前一段会被画成“最终回复”，后一段的工具卡再出现在它下面。</p>
+     */
+    private List<ConversationDelta> demoteRunFinals(String keepRowId) {
+        List<ConversationDelta> deltas = new ArrayList<>();
+        for (ConversationRow row : projection.rows()) {
+            if (!StringUtils.equals(row.getTurnId(), currentTurnId)
+                    || row.getKind() != ConversationRowKind.ASSISTANT_TEXT
+                    || row.getPayload() == null
+                    || StringUtils.equals(row.getRowId(), keepRowId)
+                    || !"final".equalsIgnoreCase(
+                            String.valueOf(row.getPayload().get("phase")))) {
+                continue;
+            }
+            Map<String, Object> patch = new LinkedHashMap<>();
+            patch.put("phase", "intermediate");
+            deltas.addAll(projection.updatePayload(row.getRowId(), patch));
+        }
         return deltas;
     }
 
@@ -323,15 +351,21 @@ public final class ConversationLiveProjector {
         List<ConversationRow> turnRows = projection.rows().stream()
                 .filter(row -> StringUtils.equals(currentTurnId, row.getTurnId()))
                 .toList();
+        boolean closed = state.terminal();
+        String conclusionRowId = closed
+                ? ConversationRowMapper.resolveTurnConclusionRowId(turnRows, runId)
+                : null;
         patch.put("runOutcome", ConversationRunOutcomes.resolve(state, turnRows));
+        patch.put("closed", closed);
+        patch.put("conclusionRowId", conclusionRowId);
         Long activeMs = activeMs(header, now);
         if (activeMs != null) {
             patch.put("activeMs", activeMs);
             patch.put("durationMs", activeMs);
         }
         patch.put("workSegments", mergeWorkSegment(header, runId, state, now));
-        List<ConversationDelta> deltas = new ArrayList<>(
-                projection.updatePayload(headerRowId, patch));
+        List<ConversationDelta> deltas = new ArrayList<>(demoteRunFinals(conclusionRowId));
+        deltas.addAll(projection.updatePayload(headerRowId, patch));
         deltas.addAll(projection.updateStatus(headerRowId, state));
         return deltas;
     }

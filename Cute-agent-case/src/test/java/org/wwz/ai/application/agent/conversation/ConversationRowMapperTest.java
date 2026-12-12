@@ -664,14 +664,45 @@ public class ConversationRowMapperTest {
         Assert.assertEquals(true, row.getPayload().get("argsStreaming"));
     }
 
+    @Test
+    public void demotesEarlierRunFinalWhenTurnContinues() {
+        List<ConversationRow> rows = new java.util.ArrayList<>();
+        rows.addAll(ConversationRowMapper.mapRun(
+                "turn-1",
+                run(ExecutionLedgerConstants.STATUS_SUCCESS, "第一段结论", "request-1"),
+                List.of(item("run:request-1:final", "ASSISTANT_MESSAGE", "COMPLETED",
+                        resultMap("result", "第一段结论"), "第一段结论"))
+        ));
+        rows.addAll(ConversationRowMapper.mapRun(
+                "turn-1",
+                run(ExecutionLedgerConstants.STATUS_SUCCESS, "第二段结论", "request-2"),
+                List.of(item("run:request-2:final", "ASSISTANT_MESSAGE", "COMPLETED",
+                        resultMap("result", "第二段结论"), "第二段结论"))
+        ));
+
+        String conclusionRowId = ConversationRowMapper.resolveTurnConclusionRowId(
+                rows, "request-2");
+        int demoted = ConversationRowMapper.demoteNonConclusionFinals(
+                rows, conclusionRowId);
+
+        Assert.assertEquals("run:request-2:final", conclusionRowId);
+        Assert.assertEquals(1, demoted);
+        Assert.assertEquals("intermediate", rows.get(0).getPayload().get("phase"));
+        Assert.assertEquals("final", rows.get(1).getPayload().get("phase"));
+    }
+
     private DialogueRunView run(int status) {
         return run(status, null);
     }
 
     private DialogueRunView run(int status, String finalSummaryText) {
+        return run(status, finalSummaryText, "request-1");
+    }
+
+    private DialogueRunView run(int status, String finalSummaryText, String requestId) {
         return DialogueRunView.builder()
                 .id(7L)
-                .requestId("request-1")
+                .requestId(requestId)
                 .sessionId("session-1")
                 .status(status)
                 .finalSummaryText(finalSummaryText)
