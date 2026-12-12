@@ -51,6 +51,7 @@ const KEPT_RULES = [
   'To change a page from an earlier answer',
   'Chart data values must be bare numbers',
   'Write Card([...], "sunk") when a block should read as a card',
+  'Positional args:',
 ];
 
 // 这段会被追加到主 agent 的 system prompt 末尾，所以不能自称角色（原版第一句

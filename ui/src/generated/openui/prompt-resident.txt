@@ -133,5 +133,6 @@ base = [{"name": "spaghetti", "qty": 400, "unit": " g"}, {"name": "tomatoes", "q
 - To change a page from an earlier answer, keep its $variable names and start them from that answer's "context and form values", so what the user typed, added or ticked carries over.
 - Chart data values must be bare numbers — never "1,234", "45%" or "12.4万"; units go in the series name or format. Copy x/series names character for character from the data keys, or omit series to auto-use every number key.
 - Write Card([...], "sunk") when a block should read as a card — a plain Card draws no surface, so its content looks like loose text on the page. Never start an InlineHeader or CardHeader title with "1. ": markdown eats the number; number with TextContent or Steps.
+- Positional args: wrap is Stack's 6th arg (Stack([...], "row", "s", "start", "start", true)); Polyline(points,stroke,width,fill,opacity); Polygon(points,fill,stroke,width,opacity); width is never fill.
 
 Components or functions beyond the lists above exist: call the `get_ui_components` tool before using them.
