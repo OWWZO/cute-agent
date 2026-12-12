@@ -29,4 +29,13 @@ describe('OpenUiRender library wiring', () => {
     );
     expect(html).toContain('旧程序');
   });
+
+  it('keeps painting a rooted program when one prop is invalid', () => {
+    const program = `root = Stack([head, filters], "column", "m")
+head = CardHeader("标题还在")
+filters = Stack([Tag("筛选")], "row", "s", "wrap")`;
+
+    const html = renderToStaticMarkup(<OpenUiRender text={program} streaming />);
+    expect(html).toContain('标题还在');
+  });
 });

@@ -123,6 +123,19 @@ function rememberSafeProgram(identity: string, program: string) {
 }
 
 /**
+ * 安全帧按「会话 + 段落 + 程序前 512 字符」缓存，而不是按行 id：
+ * 服务端在收尾时会用终答行替换流式行，行 id 变了、组件会重挂载，
+ * 只按 messageId 缓存会让刚画好的界面在最后一帧变成占位。
+ */
+function safeProgramKey(
+  sessionId: string | undefined,
+  segmentIndex: number,
+  program: string
+) {
+  return `${sessionId ?? ''}\0${segmentIndex}\0${program.slice(0, 512)}`;
+}
+
+/**
  * 表单状态按「会话 + 消息 + 段落」持久化：刷新或重开会话后 Renderer 用它回填输入框、
  * 勾选和滑块，而不是让模型重新猜一遍用户填了什么。
  */
@@ -198,6 +211,9 @@ function OpenUiSegment({
   const identityRef = useRef(
     sessionId || messageId ? `${sessionId ?? ''}\0${messageId ?? ''}` : ''
   );
+  const safeKey = safeProgramKey(sessionId, segmentIndex, text);
+  const safeKeyRef = useRef(safeKey);
+  safeKeyRef.current = safeKey;
 
   // 同一组件被下一条消息复用时清掉旧消息的冻结帧；流式追加则保留。
   const identity =
@@ -240,7 +256,14 @@ function OpenUiSegment({
   );
   const repaired =
     selectRepairForSource(text, repairResult) ?? repairedCache.get(text) ?? null;
-  const cachedSafeProgram = safeProgramCache.get(identity) ?? null;
+  // 缓存里可能是同一段程序更早的一帧（严格前缀）；不是前缀说明撞了别的消息，宁可不采用。
+  const cachedSafeProgram = useMemo(() => {
+    const candidate = safeProgramCache.get(safeKey);
+    if (!candidate) return null;
+    return text.startsWith(candidate) || program.startsWith(candidate)
+      ? candidate
+      : null;
+  }, [safeKey, text, program]);
 
   const arrivedThisRender = arrivedTextRef.current !== text;
   const diagnosis = useMemo(
@@ -262,7 +285,8 @@ function OpenUiSegment({
     invalid: invalid && !inFlight,
     lastRendered:
       lastRenderedProgramRef.current ??
-      cachedSafeProgram
+      cachedSafeProgram,
+    hasRoot: Boolean(diagnosis?.hasRoot)
   });
   // 官方库吃不下的旧程序（旧 Card/Chart 入参）回落到历史库，避免老回答变成占位提示。
   const displayText = display?.text ?? '';
@@ -289,12 +313,12 @@ function OpenUiSegment({
   renderedProgramRef.current = display?.text ?? program;
 
   const handleParseResult = useCallback((result: ParseResult | null) => {
-    const meta = result?.meta;
-    // root 能解析出来就先记成可回退帧：流式阶段 orphaned/前向引用是常态，
-    // 等它们清零才记，终态一旦判不合法就只剩空白占位。
-    if (result?.root && meta && meta.errors.length === 0) {
+    // root 能解析出来就先记成可回退帧：流式阶段 incomplete/前向引用/个别参数
+    // 不合法都是常态，等全部清零才记，往往整段流完都记不到一帧，终态一旦判定
+    // 失败就只剩空白占位。root 存在即说明 Renderer 已经画出了东西。
+    if (result?.root) {
       lastRenderedProgramRef.current = renderedProgramRef.current;
-      rememberSafeProgram(identityRef.current, renderedProgramRef.current);
+      rememberSafeProgram(safeKeyRef.current, renderedProgramRef.current);
     }
   }, []);
 
@@ -478,6 +502,16 @@ function OpenUiSegment({
         onError={handleRendererErrors}
         onParseResult={handleParseResult}
       />
+      {display.frozen ? (
+        <details className="mt-2 px-1 text-xs text-[var(--chat-text-soft)]">
+          <summary className="cursor-pointer select-none">
+            界面可能不完整 · 查看原始内容
+          </summary>
+          <pre className="mt-2 overflow-auto whitespace-pre-wrap break-words font-mono text-xs leading-relaxed">
+            {repaired ?? program}
+          </pre>
+        </details>
+      ) : null}
     </div>
   );
 }

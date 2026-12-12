@@ -201,6 +201,8 @@ export const ConversationRowView = memo(function ConversationRowView({
             content={content}
             streaming={streaming && row.status === "RUNNING"}
             className="chat-markdown kimi-md"
+            sessionId={sessionId}
+            messageId={row.assistantResponseId ?? row.rowId}
           />
         </div>
       );

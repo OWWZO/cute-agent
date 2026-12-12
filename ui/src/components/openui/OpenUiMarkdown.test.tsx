@@ -54,4 +54,21 @@ describe("OpenUiMarkdown streaming", () => {
     expect(html).not.toContain("正在准备界面");
   });
 
+  it("终态有 root 但参数不合法时保留界面，只把源码放进折叠区", () => {
+    const html = renderToStaticMarkup(
+      <OpenUiMarkdown
+        content={
+          ']]>openui:content\nroot = Stack([head, filters], "column", "m")\nhead = CardHeader("标题")\nfilters = Stack([btn], "row", "s", "wrap")\nbtn = Button("全部", @Set($x, "全部"))\n$x = "全部"\n]]>openui:end'
+        }
+        sessionId="session-1"
+        messageId="request-1"
+      />
+    );
+
+    expect(html).toContain("openui-render");
+    expect(html).not.toContain("正在准备界面");
+    expect(html).toContain("界面可能不完整");
+    expect(html).toContain("查看原始内容");
+  });
+
 });

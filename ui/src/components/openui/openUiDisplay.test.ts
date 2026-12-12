@@ -114,4 +114,21 @@ describe('resolveOpenUiDisplay', () => {
       })
     ).toBeNull();
   });
+
+  it('终态校验失败但仍有 root 时继续渲染当前程序，不退回占位', () => {
+    expect(
+      resolveOpenUiDisplay({
+        program: 'root = Stack([head], "row", "s", "wrap")',
+        repaired: null,
+        streaming: false,
+        invalid: true,
+        lastRendered: null,
+        hasRoot: true
+      })
+    ).toEqual({
+      text: 'root = Stack([head], "row", "s", "wrap")',
+      streaming: true,
+      frozen: true
+    });
+  });
 });

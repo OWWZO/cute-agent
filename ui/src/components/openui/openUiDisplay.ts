@@ -29,13 +29,20 @@ export function resolveOpenUiDisplay({
   repaired,
   streaming,
   invalid,
-  lastRendered
+  lastRendered,
+  hasRoot = false
 }: {
   program: string;
   repaired: string | null;
   streaming: boolean;
   invalid: boolean;
   lastRendered: string | null;
+  /**
+   * 终态程序虽然校验失败，但 parser 仍产出了 root。root 存在说明 Renderer
+   * 已经能画出这棵树，此时继续按流式模式渲染当前程序，比整块换成"正在准备界面"
+   * 更接近用户刚才看到的内容。
+   */
+  hasRoot?: boolean;
 }): OpenUiDisplay | null {
   if (!invalid) {
     return {
@@ -44,11 +51,16 @@ export function resolveOpenUiDisplay({
       frozen: false
     };
   }
-  if (!lastRendered?.trim()) {
+  const fallback = lastRendered?.trim()
+    ? lastRendered
+    : hasRoot
+      ? repaired ?? program
+      : null;
+  if (!fallback?.trim()) {
     return null;
   }
   return {
-    text: lastRendered,
+    text: fallback,
     streaming: true,
     frozen: true
   };
