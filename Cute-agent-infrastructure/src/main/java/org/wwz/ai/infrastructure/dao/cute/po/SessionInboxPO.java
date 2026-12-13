@@ -18,6 +18,11 @@ public class SessionInboxPO {
     private String sourceRunId;
     private String claimedByRunId;
     private Long leaseUntilMs;
+    private Integer attemptCount;
+    private Long nextAttemptAtMs;
+    private Long lastAttemptAtMs;
+    private String lastErrorCode;
+    private String lastErrorMsg;
     private Long createdAtMs;
     private Long deliveredAtMs;
     private LocalDateTime createTime;

@@ -81,14 +81,18 @@ public class MyBatisSessionInboxPersistence implements SessionInboxPort {
         }
         int actualLimit = limit <= 0 ? CLAIM_BATCH_LIMIT : Math.min(limit, CLAIM_BATCH_LIMIT);
         long now = System.currentTimeMillis();
+        int maxAttempts = SessionInboxItem.maxAttempts(StringUtils.trim(kind));
+        sessionInboxDao.failExhausted(
+                StringUtils.trim(sessionId), StringUtils.trim(kind), maxAttempts, now);
         List<SessionInboxPO> rows = sessionInboxDao.selectClaimableForUpdate(
-                StringUtils.trim(sessionId), kind, StringUtils.trim(runId), now, actualLimit);
+                StringUtils.trim(sessionId), kind, StringUtils.trim(runId),
+                now, maxAttempts, actualLimit);
         if (rows == null || rows.isEmpty()) {
             return List.of();
         }
         List<Long> ids = rows.stream().map(SessionInboxPO::getId).toList();
         int claimedCount = sessionInboxDao.markClaimed(
-                ids, StringUtils.trim(runId), now + CLAIM_LEASE_MS, now);
+                ids, StringUtils.trim(runId), now + CLAIM_LEASE_MS, now, maxAttempts);
         if (claimedCount != ids.size()) {
             throw new IllegalStateException("session inbox claim changed concurrently");
         }
@@ -98,6 +102,10 @@ public class MyBatisSessionInboxPersistence implements SessionInboxPort {
             row.setState(SessionInboxItem.STATE_CLAIMED);
             row.setClaimedByRunId(StringUtils.trim(runId));
             row.setLeaseUntilMs(now + CLAIM_LEASE_MS);
+            row.setAttemptCount(row.getAttemptCount() == null
+                    ? 1 : row.getAttemptCount() + 1);
+            row.setLastAttemptAtMs(now);
+            row.setNextAttemptAtMs(null);
             claimed.add(toDomain(row));
         }
         return claimed;
@@ -119,29 +127,97 @@ public class MyBatisSessionInboxPersistence implements SessionInboxPort {
 
     @Override
     public int releaseClaims(String sessionId, String runId) {
-        if (StringUtils.isBlank(sessionId) || StringUtils.isBlank(runId)) {
+        return releaseClaimsForRetry(
+                sessionId, runId, null, "RUN_INTERRUPTED", "run 未成功投递 Inbox 消息");
+    }
+
+    @Override
+    public int releaseClaims(String sessionId, String runId, Collection<Long> itemIds) {
+        return releaseClaimsForRetry(
+                sessionId, runId, itemIds, "RUN_INTERRUPTED", "run 未成功投递 Inbox 消息");
+    }
+
+    @Override
+    public int releaseClaimsForRetry(String sessionId,
+                                     String runId,
+                                     Collection<Long> itemIds,
+                                     String errorCode,
+                                     String errorMsg) {
+        if (StringUtils.isBlank(sessionId) || StringUtils.isBlank(runId)
+                || (itemIds != null && itemIds.isEmpty())) {
             return 0;
         }
-        int affected = sessionInboxDao.releaseClaims(
-                StringUtils.trim(sessionId), StringUtils.trim(runId));
+        String sid = StringUtils.trim(sessionId);
+        String rid = StringUtils.trim(runId);
+        List<SessionInboxPO> claimed = sessionInboxDao.selectClaimedByRun(
+                sid, rid, itemIds, CLAIM_BATCH_LIMIT);
+        if (claimed == null || claimed.isEmpty()) {
+            return 0;
+        }
+        long now = System.currentTimeMillis();
+        int affected = 0;
+        for (SessionInboxPO row : claimed) {
+            if (row == null || row.getId() == null) {
+                continue;
+            }
+            int attempts = row.getAttemptCount() == null ? 0 : row.getAttemptCount();
+            int maxAttempts = SessionInboxItem.maxAttempts(row.getKind());
+            boolean exhausted = attempts >= maxAttempts;
+            String state = exhausted
+                    ? SessionInboxItem.STATE_FAILED
+                    : SessionInboxItem.STATE_PENDING;
+            Long nextAttemptAtMs = exhausted
+                    ? null
+                    : now + SessionInboxItem.retryDelayMs(attempts);
+            affected += sessionInboxDao.releaseClaimForRetry(
+                    row.getId(), sid, rid, state, nextAttemptAtMs,
+                    StringUtils.trimToNull(errorCode), StringUtils.trimToNull(errorMsg));
+        }
         if (affected > 0) {
-            publishChanged(sessionId);
+            publishChanged(sid);
         }
         return affected;
     }
 
     @Override
-    public int releaseClaims(String sessionId, String runId, Collection<Long> itemIds) {
+    public int releaseClaimsForStop(String sessionId,
+                                    String runId,
+                                    Collection<Long> itemIds) {
         if (StringUtils.isBlank(sessionId) || StringUtils.isBlank(runId)
-                || itemIds == null || itemIds.isEmpty()) {
+                || (itemIds != null && itemIds.isEmpty())) {
             return 0;
         }
-        int affected = sessionInboxDao.releaseClaimsByIds(
-                itemIds, StringUtils.trim(sessionId), StringUtils.trim(runId));
+        String sid = StringUtils.trim(sessionId);
+        String rid = StringUtils.trim(runId);
+        List<SessionInboxPO> claimed = sessionInboxDao.selectClaimedByRun(
+                sid, rid, itemIds, CLAIM_BATCH_LIMIT);
+        if (claimed == null || claimed.isEmpty()) {
+            return 0;
+        }
+        int affected = 0;
+        for (SessionInboxPO row : claimed) {
+            if (row == null || row.getId() == null) {
+                continue;
+            }
+            affected += sessionInboxDao.releaseClaimForStop(row.getId(), sid, rid);
+        }
         if (affected > 0) {
-            publishChanged(sessionId);
+            publishChanged(sid);
         }
         return affected;
+    }
+
+    @Override
+    public boolean retryFailed(String sessionId, long itemId) {
+        if (StringUtils.isBlank(sessionId) || itemId <= 0) {
+            return false;
+        }
+        boolean retried = sessionInboxDao.retryFailed(
+                StringUtils.trim(sessionId), itemId) > 0;
+        if (retried) {
+            publishChanged(sessionId);
+        }
+        return retried;
     }
 
     @Override
@@ -181,7 +257,8 @@ public class MyBatisSessionInboxPersistence implements SessionInboxPort {
         return StringUtils.isNotBlank(sessionId)
                 && StringUtils.isNotBlank(kind)
                 && sessionInboxDao.countDeliverableKind(
-                        StringUtils.trim(sessionId), kind, System.currentTimeMillis()) > 0;
+                        StringUtils.trim(sessionId), kind, System.currentTimeMillis(),
+                        SessionInboxItem.maxAttempts(kind)) > 0;
     }
 
     @Override
@@ -191,7 +268,19 @@ public class MyBatisSessionInboxPersistence implements SessionInboxPort {
                 && StringUtils.isNotBlank(runId)
                 && sessionInboxDao.countDeliverableKindExceptRun(
                         StringUtils.trim(sessionId), StringUtils.trim(kind),
-                        StringUtils.trim(runId), System.currentTimeMillis()) > 0;
+                        StringUtils.trim(runId), System.currentTimeMillis(),
+                        SessionInboxItem.maxAttempts(kind)) > 0;
+    }
+
+    @Override
+    public long nextDeliverableAtMs(String sessionId, String kind) {
+        if (StringUtils.isBlank(sessionId) || StringUtils.isBlank(kind)) {
+            return 0L;
+        }
+        Long next = sessionInboxDao.selectNextDeliverableAtMs(
+                StringUtils.trim(sessionId), StringUtils.trim(kind),
+                System.currentTimeMillis(), SessionInboxItem.maxAttempts(kind));
+        return next == null ? 0L : next;
     }
 
     @Override
@@ -206,7 +295,8 @@ public class MyBatisSessionInboxPersistence implements SessionInboxPort {
             return null;
         }
         SessionInboxPO row = sessionInboxDao.selectFirstDeliverableUser(
-                StringUtils.trim(sessionId), System.currentTimeMillis());
+                StringUtils.trim(sessionId), System.currentTimeMillis(),
+                SessionInboxItem.USER_MESSAGE_MAX_ATTEMPTS);
         return row == null ? null : SessionInboxPayloads.userText(row.getPayloadJson());
     }
 
@@ -270,6 +360,11 @@ public class MyBatisSessionInboxPersistence implements SessionInboxPort {
         row.setIdempotencyKey(StringUtils.trim(item.getIdempotencyKey()));
         row.setPayloadJson(item.getPayloadJson());
         row.setSourceRunId(StringUtils.trimToNull(item.getSourceRunId()));
+        row.setAttemptCount(item.getAttemptCount() == null ? 0 : item.getAttemptCount());
+        row.setNextAttemptAtMs(item.getNextAttemptAtMs());
+        row.setLastAttemptAtMs(item.getLastAttemptAtMs());
+        row.setLastErrorCode(StringUtils.trimToNull(item.getLastErrorCode()));
+        row.setLastErrorMsg(StringUtils.trimToNull(item.getLastErrorMsg()));
         row.setCreatedAtMs(item.getCreatedAtMs() == null
                 ? System.currentTimeMillis() : item.getCreatedAtMs());
         return row;
@@ -290,6 +385,11 @@ public class MyBatisSessionInboxPersistence implements SessionInboxPort {
                 .sourceRunId(row.getSourceRunId())
                 .claimedByRunId(row.getClaimedByRunId())
                 .leaseUntilMs(row.getLeaseUntilMs())
+                .attemptCount(row.getAttemptCount())
+                .nextAttemptAtMs(row.getNextAttemptAtMs())
+                .lastAttemptAtMs(row.getLastAttemptAtMs())
+                .lastErrorCode(row.getLastErrorCode())
+                .lastErrorMsg(row.getLastErrorMsg())
                 .createdAtMs(row.getCreatedAtMs())
                 .deliveredAtMs(row.getDeliveredAtMs())
                 .build();

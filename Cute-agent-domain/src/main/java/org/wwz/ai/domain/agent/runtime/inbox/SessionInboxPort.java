@@ -32,11 +32,36 @@ public interface SessionInboxPort {
     /** 按 id 释放本次 run 尚未投递的 claim；已经 ACK 的行不会回到 PENDING。 */
     int releaseClaims(String sessionId, String runId, Collection<Long> itemIds);
 
-    /** 查询除当前 run 自己持有的过期 claim 外，是否还有可投递消息。 */
+    /**
+     * Run 失败/未成功收口时按重试预算释放 claim。
+     *
+     * <p>未超过上限回到带退避的 PENDING；超过上限进入 FAILED，不再自动唤醒。</p>
+     */
+    int releaseClaimsForRetry(String sessionId,
+                              String runId,
+                              Collection<Long> itemIds,
+                              String errorCode,
+                              String errorMsg);
+
+    /** 用户 Stop 时释放 claim 并冻结为 HELD，不能回到 PENDING 自动开新 run。 */
+    int releaseClaimsForStop(String sessionId,
+                             String runId,
+                             Collection<Long> itemIds);
+
+    /** 用户显式重试一条 FAILED 消息；成功返回 true。 */
+    boolean retryFailed(String sessionId, long itemId);
+
+    /**
+     * 查询是否还有可投递消息（到期 PENDING 或租约过期的 CLAIMED）。
+     * 有效 CLAIMED 即使属于其他 run 也不算可投递。
+     */
     boolean hasDeliverableKindExceptRun(String sessionId, String kind, String runId);
 
     /**
-     * 按入队顺序读取展示队列：只包含用户消息的 PENDING / CLAIMED / HELD。
+     * 按入队顺序读取“待处理消息”展示队列。
+     *
+     * <p>只包含尚未被当前 run 接管的 PENDING / HELD / FAILED；CLAIMED 已进入
+     * 执行中的 run，不再展示，避免指导消息被消费后仍长期停留在输入框上方。</p>
      */
     List<SessionInboxItem> listOutstandingUserMessages(String sessionId, int limit);
 
@@ -44,7 +69,7 @@ public interface SessionInboxPort {
     SessionInboxItem findItem(String sessionId, long itemId);
 
     /**
-     * 取消尚未投递的用户消息；只允许 PENDING / HELD。
+     * 取消尚未投递的用户消息；只允许 PENDING / HELD / FAILED。
      *
      * @return 是否真正从待投递状态变为 CANCELLED
      */
@@ -60,6 +85,7 @@ public interface SessionInboxPort {
 
     /**
      * 用户显式确认后释放 HELD 消息；key 为空时释放该会话全部 HELD 用户消息。
+     * 释放时清零尝试次数与退避，让用户动作获得一份新的投递预算。
      */
     int releaseHeldUserMessages(String sessionId, String idempotencyKey);
 
@@ -68,6 +94,12 @@ public interface SessionInboxPort {
     boolean hasDeliverableKind(String sessionId, String kind);
 
     boolean hasHeldUserMessage(String sessionId);
+
+    /**
+     * 最早一条可投递/待重试消息的时间；0 表示没有待投递消息。
+     * 已到期返回当前时间，未来重试返回未来的 epoch ms。
+     */
+    long nextDeliverableAtMs(String sessionId, String kind);
 
     /**
      * 唤醒轮控制帧用于展示首条待投递用户输入。

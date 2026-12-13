@@ -19,12 +19,34 @@ public interface ISessionInboxDao {
                                                   @Param("kind") String kind,
                                                   @Param("runId") String runId,
                                                   @Param("nowMs") long nowMs,
+                                                  @Param("maxAttempts") int maxAttempts,
                                                   @Param("limit") int limit);
 
     int markClaimed(@Param("ids") Collection<Long> ids,
                     @Param("runId") String runId,
                     @Param("leaseUntilMs") long leaseUntilMs,
-                    @Param("nowMs") long nowMs);
+                    @Param("nowMs") long nowMs,
+                    @Param("maxAttempts") int maxAttempts);
+
+    List<SessionInboxPO> selectClaimedByRun(@Param("sessionId") String sessionId,
+                                            @Param("runId") String runId,
+                                            @Param("ids") Collection<Long> ids,
+                                            @Param("limit") int limit);
+
+    int releaseClaimForRetry(@Param("id") Long id,
+                             @Param("sessionId") String sessionId,
+                             @Param("runId") String runId,
+                             @Param("state") String state,
+                             @Param("nextAttemptAtMs") Long nextAttemptAtMs,
+                             @Param("errorCode") String errorCode,
+                             @Param("errorMsg") String errorMsg);
+
+    int releaseClaimForStop(@Param("id") Long id,
+                            @Param("sessionId") String sessionId,
+                            @Param("runId") String runId);
+
+    int retryFailed(@Param("sessionId") String sessionId,
+                    @Param("itemId") long itemId);
 
     int ackDelivered(@Param("ids") Collection<Long> ids,
                      @Param("runId") String runId,
@@ -46,17 +68,30 @@ public interface ISessionInboxDao {
 
     int countDeliverableKind(@Param("sessionId") String sessionId,
                              @Param("kind") String kind,
-                             @Param("nowMs") long nowMs);
+                             @Param("nowMs") long nowMs,
+                             @Param("maxAttempts") int maxAttempts);
 
     int countDeliverableKindExceptRun(@Param("sessionId") String sessionId,
                                       @Param("kind") String kind,
                                       @Param("runId") String runId,
-                                      @Param("nowMs") long nowMs);
+                                      @Param("nowMs") long nowMs,
+                                      @Param("maxAttempts") int maxAttempts);
+
+    Long selectNextDeliverableAtMs(@Param("sessionId") String sessionId,
+                                   @Param("kind") String kind,
+                                   @Param("nowMs") long nowMs,
+                                   @Param("maxAttempts") int maxAttempts);
+
+    int failExhausted(@Param("sessionId") String sessionId,
+                      @Param("kind") String kind,
+                      @Param("maxAttempts") int maxAttempts,
+                      @Param("nowMs") long nowMs);
 
     int countHeldUserMessages(@Param("sessionId") String sessionId);
 
     SessionInboxPO selectFirstDeliverableUser(@Param("sessionId") String sessionId,
-                                              @Param("nowMs") long nowMs);
+                                              @Param("nowMs") long nowMs,
+                                              @Param("maxAttempts") int maxAttempts);
 
     List<SessionInboxPO> selectOutstandingUserMessages(@Param("sessionId") String sessionId,
                                                        @Param("limit") int limit);

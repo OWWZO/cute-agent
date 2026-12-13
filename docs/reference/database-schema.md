@@ -136,6 +136,7 @@ superseded_by:
 | `model_name` | 实际模型 |
 | `provider_state_json` | Responses 隐藏续接状态 |
 | `prompt_tokens` / `completion_tokens` / `total_tokens` | token 统计 |
+| `context_breakdown_json` | 输入侧上下文分项估算（展示专用；非压缩预算） |
 | `failure_stage` | 失败阶段诊断字段 |
 
 ### `ai_agent_tool_invocation`
@@ -147,7 +148,7 @@ superseded_by:
 | `child_session_id` | 子 Agent 子会话 ID（派发开始时写入，回放身份事实） |
 | `child_request_id` | 子 Agent 本轮 run requestId（派发开始时写入） |
 | `tool_name` / `tool_provider` | 工具名与来源 |
-| `input_json` | 工具入参 |
+| `input_json` | 工具入参；MySQL JSON 列，写入前必须经 `LedgerJson.ensureJsonObject` 归一化 |
 | `llm_oberserve` | 回传模型的 observation |
 | `tool_result` | 完整工具结果 |
 | `status` | 工具 Invocation 状态 |
@@ -187,13 +188,27 @@ superseded_by:
 |---|---|
 | `session_id` | 所属会话 |
 | `kind` | `USER_MESSAGE` / `BACKGROUND_NOTIFICATION` |
-| `state` | `PENDING` / `CLAIMED` / `DELIVERED` / `HELD` / `CANCELLED` |
+| `state` | `PENDING` / `CLAIMED` / `DELIVERED` / `HELD` / `FAILED` / `CANCELLED` |
 | `idempotency_key` | 幂等键 |
 | `payload_json` | 原始载荷 |
 | `claimed_by_run_id` | 当前认领 run |
+| `attempt_count` | 已尝试投递次数 |
+| `next_attempt_at_ms` | 下一次允许投递时间；`NULL` 表示立即可投 |
+| `last_attempt_at_ms` | 最近一次 claim 时间 |
+| `last_error_code` / `last_error_msg` | 最近一次失败原因 |
 
-会话队列展示只读取 `kind=USER_MESSAGE`、`deleted=0`、`state IN (PENDING, CLAIMED, HELD)`
-的行，按 `id ASC` 排序，最多 50 条。`CANCELLED` 只用于取消审计，不再进入队列。
+会话队列展示只读取 `kind=USER_MESSAGE`、`deleted=0`、
+`state IN (PENDING, HELD, FAILED)` 的行，按 `id ASC` 排序，最多 50 条。
+`CANCELLED` 只用于取消审计，不再进入队列。
+
+历史 `FAILED` 但消息已写入工作记忆的行，由
+`db/migrations/20261213_session_inbox_reconcile_delivered_failures.sql` 收口为
+`DELIVERED`；新写入的 ACK 同时支持 `CLAIMED`、`FAILED` 与重复 `DELIVERED`。
+
+投递预算：用户消息默认最多 3 次，后台通知默认最多 5 次；失败后按
+`3s / 10s / 30s` 退避，超过上限进入 `FAILED`，不再自动唤醒。用户显式重试
+`FAILED` 或对 `HELD` 点“继续”时，会清零 `attempt_count`、清空
+`next_attempt_at_ms` 与错误摘要后重新排队。
 
 ### `chat_metric`
 

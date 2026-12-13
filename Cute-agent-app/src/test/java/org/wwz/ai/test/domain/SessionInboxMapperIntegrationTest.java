@@ -50,6 +50,33 @@ public class SessionInboxMapperIntegrationTest {
     }
 
     @Test
+    public void claimedUserMessageLeavesPendingQueueUntilReleased() throws Exception {
+        DataSource dataSource = new DriverManagerDataSource(
+                "jdbc:h2:mem:session_inbox_queue;MODE=MySQL;DB_CLOSE_DELAY=-1", "sa", "");
+        JdbcTemplate jdbc = new JdbcTemplate(dataSource);
+        createSchema(jdbc);
+
+        try (SqlSession session = mapperFactory(dataSource).openSession(true)) {
+            MyBatisSessionInboxPersistence inbox =
+                    new MyBatisSessionInboxPersistence(session.getMapper(ISessionInboxDao.class));
+            SessionInboxItem item = inbox.offer(userItem("client-queue-claimed", "指导消息"));
+
+            Assert.assertEquals(1,
+                    inbox.listOutstandingUserMessages("sess-inbox", 10).size());
+
+            Assert.assertEquals(1, inbox.claimPending(
+                    "sess-inbox", "run-queue", SessionInboxItem.KIND_USER_MESSAGE, 10).size());
+            Assert.assertTrue("已接管的 CLAIMED 消息不应继续显示在待处理队列",
+                    inbox.listOutstandingUserMessages("sess-inbox", 10).isEmpty());
+
+            Assert.assertEquals(1, inbox.releaseClaims(
+                    "sess-inbox", "run-queue", List.of(item.getId())));
+            Assert.assertEquals(1,
+                    inbox.listOutstandingUserMessages("sess-inbox", 10).size());
+        }
+    }
+
+    @Test
     public void sameRunCanReclaimItsExpiredLease() throws Exception {
         DataSource dataSource = new DriverManagerDataSource(
                 "jdbc:h2:mem:session_inbox_same_run;MODE=MySQL;DB_CLOSE_DELAY=-1", "sa", "");
@@ -72,6 +99,36 @@ public class SessionInboxMapperIntegrationTest {
                     0,
                     inbox.claimPending(
                             "sess-inbox", "run-2", SessionInboxItem.KIND_USER_MESSAGE, 10).size());
+        }
+    }
+
+    @Test
+    public void exhaustedFailureCanStillBeClosedAsDeliveredIdempotently() throws Exception {
+        DataSource dataSource = new DriverManagerDataSource(
+                "jdbc:h2:mem:session_inbox_ack_failed;MODE=MySQL;DB_CLOSE_DELAY=-1", "sa", "");
+        JdbcTemplate jdbc = new JdbcTemplate(dataSource);
+        createSchema(jdbc);
+
+        try (SqlSession session = mapperFactory(dataSource).openSession(true)) {
+            MyBatisSessionInboxPersistence inbox =
+                    new MyBatisSessionInboxPersistence(session.getMapper(ISessionInboxDao.class));
+            SessionInboxItem item = inbox.offer(userItem("client-ack-failed", "已收到"));
+            Assert.assertEquals(1, inbox.claimPending(
+                    "sess-inbox", "run-1", SessionInboxItem.KIND_USER_MESSAGE, 10).size());
+
+            // failExhausted 先于 ACK 抢跑：行已 FAILED，但消息其实已经写进工作记忆。
+            jdbc.update("UPDATE ai_agent_session_inbox"
+                    + " SET state = 'FAILED', claimed_by_run_id = NULL, lease_until_ms = NULL"
+                    + " WHERE id = ?", item.getId());
+
+            Assert.assertEquals(1, inbox.ackDelivered(
+                    "sess-inbox", List.of(item.getId()), "run-1"));
+            Assert.assertEquals("重复 ACK 必须幂等",
+                    1, inbox.ackDelivered("sess-inbox", List.of(item.getId()), "run-1"));
+            Assert.assertEquals("DELIVERED", jdbc.queryForObject(
+                    "SELECT state FROM ai_agent_session_inbox WHERE id = ?",
+                    String.class, item.getId()));
+            Assert.assertTrue(inbox.listOutstandingUserMessages("sess-inbox", 10).isEmpty());
         }
     }
 
@@ -151,6 +208,11 @@ public class SessionInboxMapperIntegrationTest {
                 + "source_run_id VARCHAR(64),"
                 + "claimed_by_run_id VARCHAR(64),"
                 + "lease_until_ms BIGINT,"
+                + "attempt_count INT NOT NULL DEFAULT 0,"
+                + "next_attempt_at_ms BIGINT,"
+                + "last_attempt_at_ms BIGINT,"
+                + "last_error_code VARCHAR(64),"
+                + "last_error_msg VARCHAR(512),"
                 + "created_at_ms BIGINT NOT NULL,"
                 + "delivered_at_ms BIGINT,"
                 + "create_time TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,"

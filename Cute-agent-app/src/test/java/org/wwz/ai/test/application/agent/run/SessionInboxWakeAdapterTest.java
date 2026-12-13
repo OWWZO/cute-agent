@@ -156,7 +156,9 @@ public class SessionInboxWakeAdapterTest {
         String requestId = "req-wake-release";
         SessionInboxItem unacked = SessionInboxItem.builder().id(2L).sessionId(sessionId).build();
         SessionInboxPort inbox = Mockito.mock(SessionInboxPort.class);
-        when(inbox.releaseClaims(sessionId, requestId, List.of(2L))).thenReturn(1);
+        when(inbox.releaseClaimsForRetry(
+                sessionId, requestId, List.of(2L),
+                "WAKE_RUN_SETTLED", "唤醒轮收口前未投递 Inbox 消息")).thenReturn(1);
         Collection<SessionInboxItem> claimedItems = List.of(unacked);
         when(inbox.hasDeliverableKind(sessionId, "USER_MESSAGE")).thenReturn(false);
         when(inbox.hasDeliverableKind(sessionId, "BACKGROUND_NOTIFICATION")).thenReturn(false);
@@ -182,8 +184,11 @@ public class SessionInboxWakeAdapterTest {
                     "onRunSettled", String.class, String.class, Collection.class);
             settle.setAccessible(true);
             settle.invoke(adapter, sessionId, requestId, claimedItems);
-            verify(inbox).releaseClaims(sessionId, requestId, List.of(2L));
-            verify(inbox, Mockito.never()).releaseClaims(sessionId, requestId);
+            verify(inbox).releaseClaimsForRetry(
+                    sessionId, requestId, List.of(2L),
+                    "WAKE_RUN_SETTLED", "唤醒轮收口前未投递 Inbox 消息");
+            verify(inbox, Mockito.never()).releaseClaimsForStop(
+                    sessionId, requestId, List.of(2L));
         } finally {
             adapter.shutdown();
         }

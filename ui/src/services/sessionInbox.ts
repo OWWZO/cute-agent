@@ -20,6 +20,13 @@ export type SessionInboxEditResult = {
   message?: string;
 };
 
+export type SessionInboxRetryResult = {
+  accepted?: boolean;
+  state?: string;
+  wakeScheduled?: boolean;
+  message?: string;
+};
+
 const INBOX_API_PREFIX = "/api/agent/sessions";
 
 export const sessionInboxApi = {
@@ -37,4 +44,9 @@ export const sessionInboxApi = {
     api.post<SessionInboxEditResult>(
       `${INBOX_API_PREFIX}/${encodeURIComponent(sessionId)}/inbox/${encodeURIComponent(itemId)}/edit`
     ) as unknown as Promise<SessionInboxEditResult>,
+
+  retry: (sessionId: string, itemId: string) =>
+    api.post<SessionInboxRetryResult>(
+      `${INBOX_API_PREFIX}/${encodeURIComponent(sessionId)}/inbox/${encodeURIComponent(itemId)}/retry`
+    ) as unknown as Promise<SessionInboxRetryResult>,
 };

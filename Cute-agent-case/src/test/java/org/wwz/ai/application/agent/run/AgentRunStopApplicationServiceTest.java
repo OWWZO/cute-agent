@@ -202,6 +202,65 @@ public class AgentRunStopApplicationServiceTest {
         }
     }
 
+    @Test
+    public void stopWithoutActiveRunSettlesRunningLedgerOrphan() {
+        AgentRunLaunchGate launchGate = new AgentRunLaunchGate(0);
+        try {
+            ActiveAgentRunRegistry registry = new ActiveAgentRunRegistry();
+            CapturingRecorder recorder = new CapturingRecorder();
+            IExecutionLedgerReadRepository ledger =
+                    Mockito.mock(IExecutionLedgerReadRepository.class);
+            Mockito.when(ledger.queryRunByRequestId("req-orphan-running"))
+                    .thenReturn(DialogueRun.builder()
+                            .id(31L)
+                            .status(ExecutionLedgerConstants.STATUS_RUNNING)
+                            .build());
+            SessionProjectionService projection =
+                    Mockito.mock(SessionProjectionService.class);
+
+            Map<String, Object> result = new AgentRunStopApplicationService(
+                    registry, launchGate, recorder, ledger, projection)
+                    .stop("sess-orphan-running", "req-orphan-running");
+
+            Assert.assertEquals(Boolean.TRUE, result.get("stopped"));
+            Assert.assertNotNull("内存无执行体时也必须按账本补停止", recorder.finishRecord);
+            Assert.assertEquals(ExecutionLedgerConstants.STATUS_STOPPED,
+                    recorder.finishRecord.getStatus().intValue());
+            Assert.assertEquals("USER_STOP", recorder.finishRecord.getErrorCode());
+            Mockito.verify(projection).resync("sess-orphan-running");
+        } finally {
+            launchGate.shutdown();
+        }
+    }
+
+    @Test
+    public void stopWithoutActiveRunKeepsAlreadyTerminalLedgerStatus() {
+        AgentRunLaunchGate launchGate = new AgentRunLaunchGate(0);
+        try {
+            ActiveAgentRunRegistry registry = new ActiveAgentRunRegistry();
+            CapturingRecorder recorder = new CapturingRecorder();
+            IExecutionLedgerReadRepository ledger =
+                    Mockito.mock(IExecutionLedgerReadRepository.class);
+            Mockito.when(ledger.queryRunByRequestId("req-orphan-terminal"))
+                    .thenReturn(DialogueRun.builder()
+                            .id(32L)
+                            .status(ExecutionLedgerConstants.STATUS_SUCCESS)
+                            .build());
+            SessionProjectionService projection =
+                    Mockito.mock(SessionProjectionService.class);
+
+            Map<String, Object> result = new AgentRunStopApplicationService(
+                    registry, launchGate, recorder, ledger, projection)
+                    .stop("sess-orphan-terminal", "req-orphan-terminal");
+
+            Assert.assertEquals(Boolean.TRUE, result.get("stopped"));
+            Assert.assertNull("已终态不能被 stop 覆盖", recorder.finishRecord);
+            Mockito.verify(projection).resync("sess-orphan-terminal");
+        } finally {
+            launchGate.shutdown();
+        }
+    }
+
     private static final class RecordingPrinter implements Printer {
         private int resultCount;
         private String resultRunStatus;

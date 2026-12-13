@@ -89,6 +89,46 @@ public class SessionInboxQueueApplicationService {
         return result;
     }
 
+    public Map<String, Object> retry(String sessionId, long itemId) {
+        Map<String, Object> result = new LinkedHashMap<>();
+        if (sessionInboxPort == null || StringUtils.isBlank(sessionId) || itemId <= 0) {
+            result.put("accepted", false);
+            result.put("message", "消息不存在");
+            return result;
+        }
+        SessionInboxItem current = sessionInboxPort.findItem(sessionId, itemId);
+        if (current == null) {
+            result.put("accepted", false);
+            result.put("message", "消息不存在");
+            return result;
+        }
+        if (!SessionInboxItem.STATE_FAILED.equals(current.getState())) {
+            result.put("accepted", false);
+            result.put("state", current.getState());
+            result.put("message", "只有投递失败的消息可以重试");
+            return result;
+        }
+        if (!sessionInboxPort.retryFailed(sessionId, itemId)) {
+            result.put("accepted", false);
+            result.put("state", SessionInboxItem.STATE_FAILED);
+            result.put("message", "消息状态已变化，请刷新后重试");
+            return result;
+        }
+        boolean wakeScheduled = false;
+        if (backgroundTaskWakePort != null) {
+            try {
+                wakeScheduled = backgroundTaskWakePort.onInboxChanged(sessionId);
+            } catch (RuntimeException e) {
+                log.warn("retry inbox wake failed sessionId={} itemId={}", sessionId, itemId, e);
+            }
+        }
+        result.put("accepted", true);
+        result.put("state", SessionInboxItem.STATE_PENDING);
+        result.put("wakeScheduled", wakeScheduled);
+        result.put("message", "已重新排队");
+        return result;
+    }
+
     /**
      * 编辑一条尚未投递的用户消息：取消原队列项，并把完整原文交还前端回填输入框。
      *

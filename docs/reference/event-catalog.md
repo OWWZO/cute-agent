@@ -68,13 +68,27 @@ superseded_by:
 
 | kind | 来源控制帧 | 前端动作 |
 |---|---|---|
-| `workspace.changed` | `workspace_file` | 重新读取 workspace tree，不拼接事件载荷 |
+| `workspace.changed` | `workspace_file` | 携带 `paths` 时逐文件 `stat`；无 `paths` 时重读 workspace tree |
 | `background.wake` | `run_wake` | 建占位轮 / 订阅新 requestId |
 | `background.settled` | `background_task_settled` | 收敛父卡片、刷新会话 |
 | `background.wake_failed` | `run_wake_failed` | 移除占位轮并提示 |
 
 `notice.seq` 使用投影当前水位，**不推进**增量序号；增量契约仍是
 `delta.seq == 本地 seq + 1`。未知 kind 必须忽略，不能报错或断流。
+
+`workspace.changed` 的载荷：
+
+```json
+{
+  "kind": "workspace.changed",
+  "rootSessionId": "session-root",
+  "sessionId": "session-root",
+  "paths": ["reports/report.pdf", "assets/chart.png"]
+}
+```
+
+`paths` 从 `eventData.relativePath`、`eventData.fileInfo[].relativePath` 或
+`artifactRefs[].relativePath` 提取并去重；缺失时前端回退为整树重读。
 
 `run.completed`、`run.failed`、`run.stopped` 等状态进入会话控制帧与轮次头，
 终态仍以 Ledger 为准。
@@ -109,8 +123,10 @@ superseded_by:
 - 帧载荷顶层：`messageType=file`、`fileInfo`、`workspaceOnly=true`、`rootSessionId`、`producerSessionId`、`parentToolUseId`、`subAgentId` 等身份字段（不再包 `resultMap.eventData`）
 
 它是“workspace 变了”的失效信号，不进入时间线、不带 `eventSeq`、不进入回放缓冲。
-前端收到后重新读取 `GET /api/agent/workspace/files/tree`；后台子 Agent、前台子 Agent
-和任意深度嵌套子 Agent 都发布到同一根会话；漏帧由重新读取 workspace tree 兜底。
+投影会把帧里的 `relativePath` / `fileInfo` / `artifactRefs` 收敛成
+`workspace.changed.paths`：前端收到后只对受影响路径调用 `stat`，没有路径时才重读
+`GET /api/agent/workspace/files/tree`。后台子 Agent、前台子 Agent 和任意深度嵌套
+子 Agent 都发布到同一根会话；漏帧由重新读取 workspace tree 兜底。
 
 ### 8. 前端 window 会话事件
 

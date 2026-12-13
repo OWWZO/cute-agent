@@ -75,10 +75,30 @@ declare global {
 
     export type ContextUsage = {
       max: number;
+      /** 当前窗口占用；实测为 prompt + completion，没有实测时使用后端估算值。 */
+      used?: number;
       promptTokens?: number;
+      completionTokens?: number;
       sys?: number;
       tools?: number;
       history?: number;
+      breakdown?: ContextUsageBreakdownItem[];
+      method?: string;
+      confidence?: string;
+      tokenizer?: string;
+      /** measured 优先；estimate 只能在没有实测值时兜底。 */
+      source?: "estimate" | "measured";
+      /** 新一轮开始时沿用上一轮快照的标记；允许被本轮 estimate 帧替换。 */
+      carried?: boolean;
+    };
+
+    export type ContextUsageBreakdownItem = {
+      source: string;
+      chars: number;
+      tokens: number;
+      tokenMethod?: string;
+      confidence?: string;
+      tokenizer?: string;
     };
 
     export type TimelineEntry = {
@@ -106,6 +126,9 @@ declare global {
       url: string;
       type: string;
       size: number;
+      /** 工作区文件内容版本；版本变化时预览 URL 也会变化。 */
+      version?: string;
+      modifiedAt?: number;
       requestId?: string;
       artifactRole?: string;
       previewUrl?: string;

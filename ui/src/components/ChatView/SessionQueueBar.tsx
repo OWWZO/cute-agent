@@ -4,6 +4,7 @@ import {
   Loader2Icon,
   PencilIcon,
   PlayIcon,
+  RotateCcwIcon,
   Rows3Icon,
   XIcon,
 } from "lucide-react";
@@ -22,6 +23,7 @@ const STATE_LABEL: Record<string, string> = {
   PENDING: "排队中",
   CLAIMED: "正在接入 Agent",
   HELD: "已暂停",
+  FAILED: "投递失败",
 };
 
 const SessionQueueBar: FC<SessionQueueBarProps> = memo(({ sessionId, queue, onEdit }) => {
@@ -38,10 +40,12 @@ const SessionQueueBar: FC<SessionQueueBarProps> = memo(({ sessionId, queue, onEd
   const pending = items.filter((item) => item.state === "PENDING").length;
   const claimed = items.filter((item) => item.state === "CLAIMED").length;
   const held = items.filter((item) => item.state === "HELD").length;
+  const failed = items.filter((item) => item.state === "FAILED").length;
   const summary = [
     pending > 0 ? `${pending} 条排队` : "",
     claimed > 0 ? `${claimed} 条接入中` : "",
     held > 0 ? `${held} 条已暂停` : "",
+    failed > 0 ? `${failed} 条失败` : "",
   ]
     .filter(Boolean)
     .join(" · ");
@@ -104,6 +108,25 @@ const SessionQueueBar: FC<SessionQueueBarProps> = memo(({ sessionId, queue, onEd
     }
   };
 
+  const retry = async (itemId: string) => {
+    if (busyItemId) {
+      return;
+    }
+    setBusyItemId(itemId);
+    try {
+      const data = await sessionInboxApi.retry(sessionId, itemId);
+      if (data?.accepted === true) {
+        toast.success(String(data?.message || "已重新排队"));
+      } else {
+        toast.warning(String(data?.message || "重试失败"));
+      }
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "重试失败");
+    } finally {
+      setBusyItemId(null);
+    }
+  };
+
   return (
     <div className="mb-2 overflow-hidden rounded-2xl bg-[var(--chat-surface)]/95 shadow-[var(--shadow-sm)]">
       <button
@@ -147,7 +170,27 @@ const SessionQueueBar: FC<SessionQueueBarProps> = memo(({ sessionId, queue, onEd
               </span>
               <span className="min-w-0 flex-1 break-words text-[var(--chat-text)]">
                 {item.preview || "（空消息）"}
+                {item.state === "FAILED" && item.lastErrorMsg ? (
+                  <span className="mt-0.5 block text-[var(--chat-text-soft)]">
+                    {item.lastErrorMsg}
+                  </span>
+                ) : null}
               </span>
+              {item.canRetry ? (
+                <button
+                  type="button"
+                  onClick={() => void retry(item.itemId)}
+                  disabled={busyItemId === item.itemId}
+                  className="flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[var(--chat-text-soft)] transition-colors hover:bg-[var(--chat-surface-soft)] disabled:opacity-50"
+                >
+                  {busyItemId === item.itemId ? (
+                    <Loader2Icon className="size-3 animate-spin" />
+                  ) : (
+                    <RotateCcwIcon className="size-3" />
+                  )}
+                  重试
+                </button>
+              ) : null}
               {item.canResume ? (
                 <button
                   type="button"

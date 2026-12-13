@@ -73,6 +73,21 @@ public class AgentSessionInboxController {
         }
     }
 
+    @PostMapping("/{sessionId}/inbox/{itemId}/retry")
+    public Response<Map<String, Object>> retry(
+            @PathVariable("sessionId") String sessionId,
+            @PathVariable("itemId") long itemId) {
+        try {
+            conversationSessionAuthorizationService.ensureExistingSessionAccessible(
+                    UserRequestContext.requireUserId(), sessionId);
+            return success(sessionInboxQueueApplicationService.retry(sessionId, itemId));
+        } catch (SessionOwnershipDeniedException e) {
+            return forbidden(e.getMessage());
+        } catch (Exception e) {
+            return error(e.getMessage());
+        }
+    }
+
     private static Response<Map<String, Object>> success(Map<String, Object> data) {
         return Response.<Map<String, Object>>builder()
                 .code(ResponseCode.SUCCESS.getCode())

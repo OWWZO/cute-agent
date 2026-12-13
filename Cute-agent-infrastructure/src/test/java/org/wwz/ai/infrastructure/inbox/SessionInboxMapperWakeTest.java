@@ -43,7 +43,43 @@ public class SessionInboxMapperWakeTest {
             Assert.assertEquals(1, inbox.releaseClaims(
                     "sess-inbox", "run-wake", List.of(unacked.getId())));
             Assert.assertEquals("PENDING", stateById(jdbc, unacked.getId()));
+            Assert.assertFalse(inbox.hasDeliverableKind("sess-inbox", SessionInboxItem.KIND_USER_MESSAGE));
+            Assert.assertTrue(inbox.nextDeliverableAtMs(
+                    "sess-inbox", SessionInboxItem.KIND_USER_MESSAGE) > System.currentTimeMillis());
+            jdbc.update("UPDATE ai_agent_session_inbox SET next_attempt_at_ms = 0 WHERE id = ?",
+                    unacked.getId());
             Assert.assertTrue(inbox.hasDeliverableKind("sess-inbox", SessionInboxItem.KIND_USER_MESSAGE));
+        }
+    }
+
+    @Test
+    public void failedDeliveryIsCappedAndCanBeRetriedByUser() throws Exception {
+        DataSource dataSource = new DriverManagerDataSource(
+                "jdbc:h2:mem:session_inbox_retry_cap;MODE=MySQL;DB_CLOSE_DELAY=-1", "sa", "");
+        JdbcTemplate jdbc = new JdbcTemplate(dataSource);
+        createSchema(jdbc);
+
+        try (SqlSession session = mapperFactory(dataSource).openSession(true)) {
+            MyBatisSessionInboxPersistence inbox =
+                    new MyBatisSessionInboxPersistence(session.getMapper(ISessionInboxDao.class));
+            SessionInboxItem item = inbox.offer(userItem("client-wake-retry-cap", "重试上限"));
+
+            for (int attempt = 1; attempt <= SessionInboxItem.USER_MESSAGE_MAX_ATTEMPTS; attempt++) {
+                jdbc.update("UPDATE ai_agent_session_inbox SET next_attempt_at_ms = 0 WHERE id = ?",
+                        item.getId());
+                Assert.assertEquals(1, inbox.claimPending(
+                        "sess-inbox", "run-" + attempt,
+                        SessionInboxItem.KIND_USER_MESSAGE, 10).size());
+                Assert.assertEquals(1, inbox.releaseClaims(
+                        "sess-inbox", "run-" + attempt, List.of(item.getId())));
+            }
+
+            Assert.assertEquals("FAILED", stateById(jdbc, item.getId()));
+            Assert.assertFalse(inbox.hasDeliverableKind(
+                    "sess-inbox", SessionInboxItem.KIND_USER_MESSAGE));
+            Assert.assertTrue(inbox.retryFailed("sess-inbox", item.getId()));
+            Assert.assertEquals("PENDING", stateById(jdbc, item.getId()));
+            Assert.assertEquals(0, attemptCountById(jdbc, item.getId()));
         }
     }
 
@@ -67,6 +103,52 @@ public class SessionInboxMapperWakeTest {
                     "sess-inbox", "run-new", SessionInboxItem.KIND_USER_MESSAGE, 10);
             Assert.assertEquals(1, reclaimed.size());
             Assert.assertEquals("run-new", reclaimed.get(0).getClaimedByRunId());
+        }
+    }
+
+    @Test
+    public void resumeHeldMessageResetsAttemptBudgetAndBackoff() throws Exception {
+        DataSource dataSource = new DriverManagerDataSource(
+                "jdbc:h2:mem:session_inbox_resume_held;MODE=MySQL;DB_CLOSE_DELAY=-1", "sa", "");
+        JdbcTemplate jdbc = new JdbcTemplate(dataSource);
+        createSchema(jdbc);
+
+        try (SqlSession session = mapperFactory(dataSource).openSession(true)) {
+            MyBatisSessionInboxPersistence inbox =
+                    new MyBatisSessionInboxPersistence(session.getMapper(ISessionInboxDao.class));
+            SessionInboxItem item = inbox.offer(userItem("client-resume-held", "停止后继续"));
+
+            for (int attempt = 1; attempt <= SessionInboxItem.USER_MESSAGE_MAX_ATTEMPTS; attempt++) {
+                jdbc.update("UPDATE ai_agent_session_inbox SET next_attempt_at_ms = 0 WHERE id = ?",
+                        item.getId());
+                Assert.assertEquals(1, inbox.claimPending(
+                        "sess-inbox", "run-" + attempt,
+                        SessionInboxItem.KIND_USER_MESSAGE, 10).size());
+                if (attempt < SessionInboxItem.USER_MESSAGE_MAX_ATTEMPTS) {
+                    Assert.assertEquals(1, inbox.releaseClaims(
+                            "sess-inbox", "run-" + attempt, List.of(item.getId())));
+                }
+            }
+            Assert.assertEquals("最后一次尝试中用户 Stop 应进入 HELD",
+                    1, inbox.holdPendingUserMessages("sess-inbox"));
+            Assert.assertEquals("HELD", stateById(jdbc, item.getId()));
+            Assert.assertFalse(inbox.hasDeliverableKind(
+                    "sess-inbox", SessionInboxItem.KIND_USER_MESSAGE));
+
+            Assert.assertEquals(1, inbox.releaseHeldUserMessages("sess-inbox", "client-resume-held"));
+            Assert.assertEquals("PENDING", stateById(jdbc, item.getId()));
+            Assert.assertEquals("显式继续必须重置尝试预算", 0, attemptCountById(jdbc, item.getId()));
+            Assert.assertNull("显式继续必须清掉旧退避",
+                    jdbc.queryForObject(
+                            "SELECT next_attempt_at_ms FROM ai_agent_session_inbox WHERE id = ?",
+                            Object.class, item.getId()));
+            Assert.assertTrue(inbox.hasDeliverableKind(
+                    "sess-inbox", SessionInboxItem.KIND_USER_MESSAGE));
+
+            List<SessionInboxItem> claimed = inbox.claimPending(
+                    "sess-inbox", "run-resumed", SessionInboxItem.KIND_USER_MESSAGE, 10);
+            Assert.assertEquals(1, claimed.size());
+            Assert.assertEquals(1, attemptCountById(jdbc, item.getId()));
         }
     }
 
@@ -102,6 +184,11 @@ public class SessionInboxMapperWakeTest {
                 "SELECT delivered_at_ms FROM ai_agent_session_inbox WHERE id = ?", Object.class, id);
     }
 
+    private static int attemptCountById(JdbcTemplate jdbc, Long id) {
+        return jdbc.queryForObject(
+                "SELECT attempt_count FROM ai_agent_session_inbox WHERE id = ?", Integer.class, id);
+    }
+
     private static void createSchema(JdbcTemplate jdbc) {
         jdbc.execute("CREATE TABLE ai_agent_session_inbox ("
                 + "id BIGINT AUTO_INCREMENT PRIMARY KEY,"
@@ -114,6 +201,11 @@ public class SessionInboxMapperWakeTest {
                 + "source_run_id VARCHAR(64),"
                 + "claimed_by_run_id VARCHAR(64),"
                 + "lease_until_ms BIGINT,"
+                + "attempt_count INT NOT NULL DEFAULT 0,"
+                + "next_attempt_at_ms BIGINT,"
+                + "last_attempt_at_ms BIGINT,"
+                + "last_error_code VARCHAR(64),"
+                + "last_error_msg VARCHAR(512),"
                 + "created_at_ms BIGINT NOT NULL,"
                 + "delivered_at_ms BIGINT,"
                 + "create_time TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,"

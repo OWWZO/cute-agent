@@ -116,14 +116,27 @@ public class BackgroundTaskWakeAdapter implements BackgroundTaskWakePort {
         String sid = sessionId.trim();
         if (sessionInboxPort != null && StringUtils.isNotBlank(requestId)) {
             try {
+                boolean stopped = isSessionStopped(sid);
                 if (claimedInboxItems == null || claimedInboxItems.isEmpty()) {
-                    sessionInboxPort.releaseClaims(sid, requestId.trim());
+                    if (stopped) {
+                        sessionInboxPort.releaseClaimsForStop(sid, requestId.trim(), null);
+                    } else {
+                        sessionInboxPort.releaseClaimsForRetry(
+                                sid, requestId.trim(), null,
+                                "WAKE_RUN_SETTLED", "唤醒轮收口前未投递 Inbox 消息");
+                    }
                 } else {
                     List<Long> itemIds = claimedInboxItems.stream()
                             .filter(item -> item != null && item.getId() != null)
                             .map(SessionInboxItem::getId)
                             .toList();
-                    sessionInboxPort.releaseClaims(sid, requestId.trim(), itemIds);
+                    if (stopped) {
+                        sessionInboxPort.releaseClaimsForStop(sid, requestId.trim(), itemIds);
+                    } else {
+                        sessionInboxPort.releaseClaimsForRetry(
+                                sid, requestId.trim(), itemIds,
+                                "WAKE_RUN_SETTLED", "唤醒轮收口前未投递 Inbox 消息");
+                    }
                 }
             } catch (Exception e) {
                 log.warn("session inbox release claims failed sessionId={} requestId={}",
@@ -151,6 +164,9 @@ public class BackgroundTaskWakeAdapter implements BackgroundTaskWakePort {
             scheduleWake(sid, autoWakePaused);
             return;
         }
+        if (scheduleWakeForFutureRetry(sid, autoWakePaused)) {
+            return;
+        }
         StaleSessionProjections.complete(sid, stale, null, log);
     }
 
@@ -165,10 +181,10 @@ public class BackgroundTaskWakeAdapter implements BackgroundTaskWakePort {
             return false;
         }
         boolean autoWakePaused = isAutoWakePaused(sid);
-        if (!hasWakeablePending(sid, autoWakePaused)) {
-            return false;
+        if (hasWakeablePending(sid, autoWakePaused)) {
+            return scheduleWake(sid, autoWakePaused);
         }
-        return scheduleWake(sid, autoWakePaused);
+        return scheduleWakeForFutureRetry(sid, autoWakePaused);
     }
 
     @Override
@@ -203,7 +219,24 @@ public class BackgroundTaskWakeAdapter implements BackgroundTaskWakePort {
         if (force && !hasPendingKind(sessionId, SessionInboxItem.KIND_USER_MESSAGE)) {
             return false;
         }
-        long delayMs = Math.max(0L, cuteConfig.getBackgroundAutoContinuationDelayMs());
+        long nextAtMs = nextWakeAtMs(sessionId, autoWakePaused);
+        long waitForRetryMs = nextAtMs <= 0 ? 0L : Math.max(0L, nextAtMs - System.currentTimeMillis());
+        long delayMs = Math.max(waitForRetryMs, Math.max(0L, cuteConfig.getBackgroundAutoContinuationDelayMs()));
+        return scheduleWakeAt(sessionId, delayMs, force);
+    }
+
+    private boolean scheduleWakeForFutureRetry(String sessionId, boolean autoWakePaused) {
+        long nextAtMs = nextWakeAtMs(sessionId, autoWakePaused);
+        if (nextAtMs <= System.currentTimeMillis()) {
+            return false;
+        }
+        return scheduleWakeAt(
+                sessionId,
+                Math.max(0L, nextAtMs - System.currentTimeMillis()),
+                false);
+    }
+
+    private boolean scheduleWakeAt(String sessionId, long delayMs, boolean force) {
         ScheduledFuture<?> previous = pendingWakes.remove(sessionId);
         if (previous != null) {
             previous.cancel(false);
@@ -239,6 +272,9 @@ public class BackgroundTaskWakeAdapter implements BackgroundTaskWakePort {
         }
         boolean autoWakePaused = !force && isAutoWakePaused(sessionId);
         if (!hasWakeablePending(sessionId, autoWakePaused)) {
+            if (scheduleWakeForFutureRetry(sessionId, autoWakePaused)) {
+                return;
+            }
             StaleSessionProjections.complete(sessionId, stale, null, log);
             return;
         }
@@ -274,6 +310,39 @@ public class BackgroundTaskWakeAdapter implements BackgroundTaskWakePort {
         // 兼容未装配 Inbox 的单元测试/旧运行时：只保留后台通知内存队列语义。
         return SessionInboxItem.KIND_BACKGROUND_NOTIFICATION.equals(kind)
                 && SessionNotificationHub.hasPending(sessionId);
+    }
+
+    private long nextWakeAtMs(String sessionId, boolean autoWakePaused) {
+        if (autoWakePaused || sessionInboxPort == null) {
+            return 0L;
+        }
+        long userNext = sessionInboxPort.nextDeliverableAtMs(
+                sessionId, SessionInboxItem.KIND_USER_MESSAGE);
+        long backgroundNext = cuteConfig.isBackgroundAutoContinuation()
+                ? sessionInboxPort.nextDeliverableAtMs(
+                        sessionId, SessionInboxItem.KIND_BACKGROUND_NOTIFICATION)
+                : 0L;
+        if (userNext <= 0) {
+            return backgroundNext;
+        }
+        if (backgroundNext <= 0) {
+            return userNext;
+        }
+        return Math.min(userNext, backgroundNext);
+    }
+
+    private boolean isSessionStopped(String sessionId) {
+        if (executionLedgerReadRepository == null) {
+            return false;
+        }
+        try {
+            DialogueSession session = executionLedgerReadRepository.querySessionEntity(sessionId);
+            return session != null && session.getStatus() != null
+                    && session.getStatus() == ExecutionLedgerConstants.STATUS_STOPPED;
+        } catch (Exception e) {
+            log.debug("session stopped check failed sessionId={}", sessionId, e);
+            return false;
+        }
     }
 
     @Override

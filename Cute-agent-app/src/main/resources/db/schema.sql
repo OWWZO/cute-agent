@@ -347,6 +347,7 @@ CREATE TABLE IF NOT EXISTS ai_agent_llm_invocation (
     est_system_tokens   INT            NULL COMMENT '粗估 system token',
     est_message_tokens  INT            NULL COMMENT '粗估 messages token',
     est_tool_tokens     INT            NULL COMMENT '粗估 tools token',
+    context_breakdown_json JSON        NULL COMMENT '上下文分项估算（JSON 数组，展示专用）',
     message_count       INT            NULL COMMENT 'messages 条数',
     tool_count          INT            NULL COMMENT 'tools 数量',
     cached_prompt_tokens INT           NULL COMMENT '缓存命中 prompt token',
@@ -926,12 +927,17 @@ CREATE TABLE IF NOT EXISTS ai_agent_session_inbox (
     session_id         VARCHAR(128)   NOT NULL COMMENT '会话ID',
     kind               VARCHAR(32)    NOT NULL COMMENT 'USER_MESSAGE|BACKGROUND_NOTIFICATION',
     visibility         VARCHAR(16)    NOT NULL COMMENT 'ALL|MODEL_ONLY',
-    state              VARCHAR(16)    NOT NULL DEFAULT 'PENDING' COMMENT 'PENDING|CLAIMED|DELIVERED|HELD|CANCELLED',
+    state              VARCHAR(16)    NOT NULL DEFAULT 'PENDING' COMMENT 'PENDING|CLAIMED|DELIVERED|HELD|FAILED|CANCELLED',
     idempotency_key    VARCHAR(160)   NOT NULL COMMENT '幂等键：用户 clientMessageId / background taskId',
     payload_json       MEDIUMTEXT     NOT NULL COMMENT '原始消息载荷 JSON',
     source_run_id      VARCHAR(64)    NULL COMMENT '产生该消息的 run / requestId',
     claimed_by_run_id  VARCHAR(64)    NULL COMMENT '当前认领该消息的 run',
     lease_until_ms     BIGINT         NULL COMMENT '认领租约到期 epoch ms',
+    attempt_count      INT            NOT NULL DEFAULT 0 COMMENT '已尝试投递次数',
+    next_attempt_at_ms BIGINT         NULL COMMENT '下一次允许投递的 epoch ms；NULL 表示立即可投',
+    last_attempt_at_ms BIGINT         NULL COMMENT '最近一次 claim 的 epoch ms',
+    last_error_code    VARCHAR(64)    NULL COMMENT '最近一次失败错误码',
+    last_error_msg     VARCHAR(512)   NULL COMMENT '最近一次失败摘要',
     created_at_ms      BIGINT         NOT NULL COMMENT '创建时间 epoch ms',
     delivered_at_ms    BIGINT         NULL COMMENT '写入工作记忆并 ACK 的时间 epoch ms',
     create_time        DATETIME       NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
@@ -940,7 +946,8 @@ CREATE TABLE IF NOT EXISTS ai_agent_session_inbox (
     PRIMARY KEY (id),
     UNIQUE KEY uk_session_inbox_key (session_id, idempotency_key, deleted),
     KEY idx_session_inbox_claim (session_id, kind, state, id, deleted),
-    KEY idx_session_inbox_state (session_id, state, id, deleted)
+    KEY idx_session_inbox_state (session_id, state, id, deleted),
+    KEY idx_session_inbox_retry (session_id, kind, state, next_attempt_at_ms, id, deleted)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='会话级用户输入/后台通知统一投递队列';
 
 CREATE TABLE IF NOT EXISTS ai_agent_kernel_browser_session (

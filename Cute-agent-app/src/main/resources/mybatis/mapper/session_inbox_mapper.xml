@@ -13,6 +13,11 @@
         <result column="source_run_id" property="sourceRunId"/>
         <result column="claimed_by_run_id" property="claimedByRunId"/>
         <result column="lease_until_ms" property="leaseUntilMs"/>
+        <result column="attempt_count" property="attemptCount"/>
+        <result column="next_attempt_at_ms" property="nextAttemptAtMs"/>
+        <result column="last_attempt_at_ms" property="lastAttemptAtMs"/>
+        <result column="last_error_code" property="lastErrorCode"/>
+        <result column="last_error_msg" property="lastErrorMsg"/>
         <result column="created_at_ms" property="createdAtMs"/>
         <result column="delivered_at_ms" property="deliveredAtMs"/>
         <result column="create_time" property="createTime"/>
@@ -22,7 +27,8 @@
 
     <sql id="columns">
         id, session_id, kind, visibility, state, idempotency_key, payload_json,
-        source_run_id, claimed_by_run_id, lease_until_ms, created_at_ms,
+        source_run_id, claimed_by_run_id, lease_until_ms, attempt_count,
+        next_attempt_at_ms, last_attempt_at_ms, last_error_code, last_error_msg, created_at_ms,
         delivered_at_ms, create_time, update_time, deleted
     </sql>
 
@@ -52,10 +58,11 @@
         WHERE session_id = #{sessionId}
           AND kind = #{kind}
           AND deleted = 0
+          AND attempt_count &lt; #{maxAttempts}
           AND (
-            state = 'PENDING'
-            OR (state = 'CLAIMED' AND lease_until_ms &lt; #{nowMs}
-                AND (claimed_by_run_id IS NULL OR claimed_by_run_id &lt;&gt; #{runId}))
+            (state = 'PENDING'
+             AND (next_attempt_at_ms IS NULL OR next_attempt_at_ms &lt;= #{nowMs}))
+            OR (state = 'CLAIMED' AND lease_until_ms &lt; #{nowMs})
           )
         ORDER BY id ASC
         LIMIT #{limit}
@@ -67,17 +74,83 @@
         SET state = 'CLAIMED',
             claimed_by_run_id = #{runId},
             lease_until_ms = #{leaseUntilMs},
+            attempt_count = attempt_count + 1,
+            last_attempt_at_ms = #{nowMs},
+            next_attempt_at_ms = NULL,
             update_time = NOW()
         WHERE id IN
         <foreach collection="ids" item="id" open="(" separator="," close=")">
             #{id}
         </foreach>
           AND deleted = 0
+          AND attempt_count &lt; #{maxAttempts}
           AND (
-            state = 'PENDING'
-            OR (state = 'CLAIMED' AND lease_until_ms &lt; #{nowMs}
-                AND (claimed_by_run_id IS NULL OR claimed_by_run_id &lt;&gt; #{runId}))
+            (state = 'PENDING'
+             AND (next_attempt_at_ms IS NULL OR next_attempt_at_ms &lt;= #{nowMs}))
+            OR (state = 'CLAIMED' AND lease_until_ms &lt; #{nowMs})
           )
+    </update>
+
+    <select id="selectClaimedByRun" resultMap="SessionInboxMap">
+        SELECT <include refid="columns"/>
+        FROM ai_agent_session_inbox
+        WHERE session_id = #{sessionId}
+          AND claimed_by_run_id = #{runId}
+          AND state = 'CLAIMED'
+          AND deleted = 0
+        <if test="ids != null and ids.size() > 0">
+          AND id IN
+          <foreach collection="ids" item="id" open="(" separator="," close=")">
+            #{id}
+          </foreach>
+        </if>
+        ORDER BY id ASC
+        LIMIT #{limit}
+    </select>
+
+    <update id="releaseClaimForRetry">
+        UPDATE ai_agent_session_inbox
+        SET state = #{state},
+            claimed_by_run_id = NULL,
+            lease_until_ms = NULL,
+            next_attempt_at_ms = #{nextAttemptAtMs},
+            last_error_code = #{errorCode},
+            last_error_msg = #{errorMsg},
+            update_time = NOW()
+        WHERE id = #{id}
+          AND session_id = #{sessionId}
+          AND claimed_by_run_id = #{runId}
+          AND state = 'CLAIMED'
+          AND deleted = 0
+    </update>
+
+    <update id="releaseClaimForStop">
+        UPDATE ai_agent_session_inbox
+        SET state = 'HELD',
+            claimed_by_run_id = NULL,
+            lease_until_ms = NULL,
+            next_attempt_at_ms = NULL,
+            update_time = NOW()
+        WHERE id = #{id}
+          AND session_id = #{sessionId}
+          AND claimed_by_run_id = #{runId}
+          AND state = 'CLAIMED'
+          AND deleted = 0
+    </update>
+
+    <update id="retryFailed">
+        UPDATE ai_agent_session_inbox
+        SET state = 'PENDING',
+            attempt_count = 0,
+            next_attempt_at_ms = NULL,
+            last_attempt_at_ms = NULL,
+            last_error_code = NULL,
+            last_error_msg = NULL,
+            update_time = NOW()
+        WHERE id = #{itemId}
+          AND session_id = #{sessionId}
+          AND state = 'FAILED'
+          AND deleted = 0
     </update>
 
     <update id="ackDelivered">
@@ -86,13 +159,19 @@
             delivered_at_ms = #{deliveredAtMs},
             claimed_by_run_id = NULL,
             lease_until_ms = NULL,
+            next_attempt_at_ms = NULL,
+            last_error_code = NULL,
+            last_error_msg = NULL,
             update_time = NOW()
         WHERE id IN
         <foreach collection="ids" item="id" open="(" separator="," close=")">
             #{id}
         </foreach>
-          AND state = 'CLAIMED'
-          AND claimed_by_run_id = #{runId}
+          AND (
+            (state = 'CLAIMED' AND claimed_by_run_id = #{runId})
+            OR state = 'FAILED'
+            OR state = 'DELIVERED'
+          )
           AND deleted = 0
     </update>
 
@@ -139,6 +218,11 @@
     <update id="releaseHeldUserMessages">
         UPDATE ai_agent_session_inbox
         SET state = 'PENDING',
+            attempt_count = 0,
+            next_attempt_at_ms = NULL,
+            last_attempt_at_ms = NULL,
+            last_error_code = NULL,
+            last_error_msg = NULL,
             update_time = NOW()
         WHERE session_id = #{sessionId}
           AND kind = 'USER_MESSAGE'
@@ -163,8 +247,10 @@
         WHERE session_id = #{sessionId}
           AND kind = #{kind}
           AND deleted = 0
+          AND attempt_count &lt; #{maxAttempts}
           AND (
-            state = 'PENDING'
+            (state = 'PENDING'
+             AND (next_attempt_at_ms IS NULL OR next_attempt_at_ms &lt;= #{nowMs}))
             OR (state = 'CLAIMED' AND lease_until_ms &lt; #{nowMs})
           )
     </select>
@@ -175,12 +261,45 @@
         WHERE session_id = #{sessionId}
           AND kind = #{kind}
           AND deleted = 0
+          AND attempt_count &lt; #{maxAttempts}
           AND (
-            state = 'PENDING'
-            OR (state = 'CLAIMED' AND (claimed_by_run_id IS NULL OR claimed_by_run_id &lt;&gt; #{runId}))
-            OR (state = 'CLAIMED' AND claimed_by_run_id = #{runId} AND lease_until_ms &lt; #{nowMs})
+            (state = 'PENDING'
+             AND (next_attempt_at_ms IS NULL OR next_attempt_at_ms &lt;= #{nowMs}))
+            OR (state = 'CLAIMED' AND lease_until_ms &lt; #{nowMs})
           )
     </select>
+
+    <select id="selectNextDeliverableAtMs" resultType="java.lang.Long">
+        SELECT MIN(COALESCE(next_attempt_at_ms, #{nowMs}))
+        FROM ai_agent_session_inbox
+        WHERE session_id = #{sessionId}
+          AND kind = #{kind}
+          AND deleted = 0
+          AND attempt_count &lt; #{maxAttempts}
+          AND (
+            state = 'PENDING'
+            OR (state = 'CLAIMED' AND lease_until_ms &lt; #{nowMs})
+          )
+    </select>
+
+    <update id="failExhausted">
+        UPDATE ai_agent_session_inbox
+        SET state = 'FAILED',
+            claimed_by_run_id = NULL,
+            lease_until_ms = NULL,
+            next_attempt_at_ms = NULL,
+            last_error_code = COALESCE(last_error_code, 'INBOX_RETRY_EXHAUSTED'),
+            last_error_msg = COALESCE(last_error_msg, '消息投递重试次数已用尽'),
+            update_time = NOW()
+        WHERE session_id = #{sessionId}
+          AND kind = #{kind}
+          AND deleted = 0
+          AND attempt_count &gt;= #{maxAttempts}
+          AND (
+            state = 'PENDING'
+            OR (state = 'CLAIMED' AND lease_until_ms &lt; #{nowMs})
+          )
+    </update>
 
     <select id="countHeldUserMessages" resultType="int">
         SELECT COUNT(*)
@@ -197,8 +316,10 @@
         WHERE session_id = #{sessionId}
           AND kind = 'USER_MESSAGE'
           AND deleted = 0
+          AND attempt_count &lt; #{maxAttempts}
           AND (
-            state = 'PENDING'
+            (state = 'PENDING'
+             AND (next_attempt_at_ms IS NULL OR next_attempt_at_ms &lt;= #{nowMs}))
             OR (state = 'CLAIMED' AND lease_until_ms &lt; #{nowMs})
           )
         ORDER BY id ASC
@@ -211,7 +332,7 @@
         WHERE session_id = #{sessionId}
           AND kind = 'USER_MESSAGE'
           AND deleted = 0
-          AND state IN ('PENDING', 'CLAIMED', 'HELD')
+          AND state IN ('PENDING', 'HELD', 'FAILED')
         ORDER BY id ASC
         LIMIT #{limit}
     </select>
@@ -233,7 +354,7 @@
             update_time = NOW()
         WHERE id = #{itemId}
           AND session_id = #{sessionId}
-          AND state IN ('PENDING', 'HELD')
+          AND state IN ('PENDING', 'HELD', 'FAILED')
           AND deleted = 0
     </update>
 

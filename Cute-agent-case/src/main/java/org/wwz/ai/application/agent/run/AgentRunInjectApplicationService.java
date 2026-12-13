@@ -201,9 +201,9 @@ public class AgentRunInjectApplicationService {
                 notifyInjected(ctx, body, idempotencyKey);
             }
             result.put("accepted", true);
-            result.put("mode", "injected");
+            result.put("mode", "queued");
             result.put("queued", true);
-            result.put("message", "已接受指导，将在下一步生效");
+            result.put("message", "已加入队列，Agent 将在下一步处理");
             return result;
         }
 

@@ -85,8 +85,15 @@ public class AgentRunStopApplicationService {
 
         Optional<ActiveAgentRunRegistry.ActiveRun> found = activeAgentRunRegistry.find(requestId);
         if (found.isEmpty()) {
-            result.put("stopped", false);
-            result.put("message", "未找到进行中的 run（可能已结束）");
+            // 进程重启/崩溃后内存里的 ActiveRun 已经消失，但账本可能仍是 RUNNING。
+            // 停止是用户可见操作，必须按账本做幂等补偿，不能只回一句“未找到”。
+            LedgerStopResult ledgerResult = settleStoppedRunFromLedger(sessionId, requestId);
+            result.put("stopped", ledgerResult != LedgerStopResult.NOT_FOUND);
+            result.put("message", switch (ledgerResult) {
+                case SETTLED -> "已按账本补偿停止";
+                case ALREADY_TERMINAL -> "run 已结束";
+                case NOT_FOUND -> "未找到进行中的 run（可能已结束）";
+            });
             return result;
         }
 
@@ -145,7 +152,8 @@ public class AgentRunStopApplicationService {
             // 停止可能落在 Prepare 阶段：此时 AgentContext 还没绑定，但 run 已经
             // 建了账本行。先把停止事实落账本并刷新活投影，前端不用等 run 循环
             // 走到 Close；如果账本行还没建出来，则保留流，等 run 循环自己收口。
-            settledWithoutContext = settleStoppedRunFromLedger(sessionId, requestId);
+            settledWithoutContext =
+                    settleStoppedRunFromLedger(sessionId, requestId) != LedgerStopResult.NOT_FOUND;
         }
 
         AgentMessageStream stream = run.getStream();
@@ -172,11 +180,16 @@ public class AgentRunStopApplicationService {
         return result;
     }
 
-    private boolean settleStoppedRunFromLedger(String sessionId, String requestId) {
+    private LedgerStopResult settleStoppedRunFromLedger(String sessionId, String requestId) {
         try {
             DialogueRun run = executionLedgerReadRepository.queryRunByRequestId(requestId);
             if (run == null || run.getId() == null) {
-                return false;
+                return LedgerStopResult.NOT_FOUND;
+            }
+            if (!run.isRunning()) {
+                // 已经终态：不覆盖既有结果，只让投影重新读一次账本。
+                sessionProjectionService.resync(sessionId);
+                return LedgerStopResult.ALREADY_TERMINAL;
             }
             agentExecutionRecorder.finishRun(DialogueRunFinishRecord.builder()
                     .runId(run.getId())
@@ -187,14 +200,20 @@ public class AgentRunStopApplicationService {
                     .errorMsg("用户停止本轮对话")
                     .build());
             sessionProjectionService.resync(sessionId);
-            return true;
+            return LedgerStopResult.SETTLED;
         } catch (Exception e) {
             // 停止是用户可见操作：账本补偿失败不能反过来让 /stop 500；
             // 保留流给 run 循环收口即可。
             log.warn("settle stopped run from ledger failed sessionId={} requestId={}",
                     sessionId, requestId, e);
-            return false;
+            return LedgerStopResult.NOT_FOUND;
         }
+    }
+
+    private enum LedgerStopResult {
+        SETTLED,
+        ALREADY_TERMINAL,
+        NOT_FOUND
     }
 
     private void notifyStopped(AgentContext ctx) {

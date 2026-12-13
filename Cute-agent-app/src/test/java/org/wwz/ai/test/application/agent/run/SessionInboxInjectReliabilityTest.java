@@ -130,7 +130,7 @@ public class SessionInboxInjectReliabilityTest {
         verify(inbox).offer(any());
         verify(wakePort).onInboxChanged("sess-live");
         Assert.assertEquals(true, result.get("accepted"));
-        Assert.assertEquals("injected", result.get("mode"));
+        Assert.assertEquals("queued", result.get("mode"));
     }
 
     @Test

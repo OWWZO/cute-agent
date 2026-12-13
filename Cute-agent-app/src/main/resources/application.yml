@@ -89,9 +89,10 @@ autobots:
     background:
       # 启动对账：把进程消亡（kill -9 / OOM / 滚动发布）留下的运行态孤儿收敛到终态
       #   dialogue_run.status=RUNNING / tool_invocation 仍 running / background_task 仍 running
-      # 已默认关闭：启动对账按 started_at 时间窗推断归属，会误杀本进程自己刚创建的活 run
-      #   （应用初始化期间 Web 端口已开放，用户请求可先于 ApplicationReadyEvent 创建 run）
-      reconcile-on-start: false
+      # 单实例默认开启：重启后必须把上一进程留下的 RUNNING 收敛掉，否则前端永远停不下来。
+      # 多实例/滚动发布必须覆盖为 false，否则新实例会把老实例正在跑的任务判成孤儿。
+      # 宽限窗会保护本进程初始化期间刚创建的活 run。
+      reconcile-on-start: true
       # 宽限窗：只扫 started_at 早于「启动时刻 - 宽限窗」的行，容忍上一实例优雅退出拖尾
       reconcile-grace-ms: 60000
       reconcile-batch-size: 500

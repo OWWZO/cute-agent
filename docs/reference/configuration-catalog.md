@@ -4,7 +4,7 @@ type: reference
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-11-29
+last_reviewed: 2026-12-12
 verified_commit: 86e17304
 scope: application yml + configuration properties
 source_zread:
@@ -21,7 +21,7 @@ superseded_by:
 ## 证据基线
 
 - 代码基线：`86e17304`
-- 核对日期：2026-11-29
+- 核对日期：2026-12-12
 - 主要代码入口：
   - `Cute-agent-app/src/main/resources/application.yml`
   - `Cute-agent-app/src/main/resources/application-prod.yml`
@@ -77,7 +77,8 @@ cute-tool 侧补充：`MRAG_IMAGE_INDEX_MODE` 控制 `multimodal` / `text_proxy`
 - Java 配置类中的虚拟线程缺省值可能为关闭，但当前 `application.yml` 部署默认开启 `autobots.execution.virtual-threads-enabled: true`；Agent 执行器以当前配置文件和 `docs/dev-ops/java21-virtual-threads.md` 为准。
 - workspace root 使用 `{repoRoot}/cute-tool/skilloutput/{sessionId}`。
 - `subagent-isolated-session` 必须与前端 `VITE_SUBAGENT_CHILD_SESSION` 成对。
-- `background.reconcile-on-start` 默认 false，避免误杀当前进程刚创建的 run。
+- `background.reconcile-on-start` 单实例默认 true，重启后收敛上一进程留下的 RUNNING 孤儿；多实例/滚动发布必须覆盖为 false。
+- `JdbcConnectionConfig` 的 dataAgent 连接池默认值：connectionTimeout=30s、validationTimeout=5s、idleTimeout=10m、maxLifetime=30m、keepAliveTime=5m；`keepAliveTime` 必须小于 `maxLifetime`，否则 Hikari 会禁用 keepalive 并输出告警。
 - compaction 开关包含 enabled、llm-enabled、micro-enabled、session-memory-enabled、mid-run-enabled 等多个维度。
 - auth secret 优先使用环境变量，refresh cookie secure 在开发环境默认 false。
 

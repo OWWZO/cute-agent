@@ -83,6 +83,9 @@ public class SessionInboxBaseAgentDrainTest {
         Assert.assertTrue(messages.get(0).getContent().contains("用户指导"));
         Assert.assertTrue(messages.get(1).getContent().contains("协调者指导"));
         Assert.assertEquals(Set.of(1L), context.control().drainConsumedInboxItemIds());
+        // 重复 claim 说明 lease 过期后被重新领取；本 run 已经消费过，必须立即 ack，
+        // 否则 attempt_count 会继续累加到上限并误判 FAILED。
+        Mockito.verify(inbox).ackDelivered(sessionId, List.of(1L), requestId);
     }
 
     @Test
