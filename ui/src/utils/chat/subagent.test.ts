@@ -375,7 +375,7 @@ describe("subagent display", () => {
         toolName: "Agent",
           status: "failed",
           isFinal: true,
-          errorMsg: "同时运行的子 Agent 已超过 8 个",
+          errorMsg: "同时运行的子 Agent 已超过 10 个",
       } as unknown as CHAT.Task)
     ).toBe(true);
   });
@@ -390,6 +390,55 @@ describe("subagent display", () => {
           errorMsg: "Agent 执行失败：单个 Agent 的直接子节点已达上限 5",
       } as unknown as CHAT.Task)
     ).toBe(true);
+  });
+
+  it("同树同时存活上限拒绝的派发被识别为未创建子会话", () => {
+    expect(
+      isRejectedDispatch({
+        messageType: "tool_call",
+        toolName: "Agent",
+        status: "failed",
+        isFinal: true,
+        errorMsg: "Agent 执行失败：单树同时存活子 Agent 已达上限 10",
+      } as unknown as CHAT.Task)
+    ).toBe(true);
+  });
+
+  it("结构化 agentCreated=false 优先判定为未创建子会话", () => {
+    expect(
+      isRejectedDispatch({
+        messageType: "tool_call",
+        toolName: "Agent",
+        status: "failed",
+        isFinal: true,
+        agentCreated: false,
+      } as unknown as CHAT.Task)
+    ).toBe(true);
+  });
+
+  it("结构化 TREE_QUOTA_EXCEEDED 优先判定为未创建子会话", () => {
+    expect(
+      isRejectedDispatch({
+        messageType: "tool_call",
+        toolName: "Agent",
+        status: "failed",
+        isFinal: true,
+        errorCode: "TREE_QUOTA_EXCEEDED",
+      } as unknown as CHAT.Task)
+    ).toBe(true);
+  });
+
+  it("rejected 状态按失败展示且识别为未创建子会话", () => {
+    const task = {
+      messageType: "tool_call",
+      toolName: "Agent",
+      status: "rejected",
+      isFinal: true,
+      errorMsg: "单树同时存活子 Agent 已达上限 10",
+    } as unknown as CHAT.Task;
+
+    expect(resolveSubAgentDisplay(task).status).toBe("failed");
+    expect(isRejectedDispatch(task)).toBe(true);
   });
 
   it("有真实 childSessionId 的失败不算派发被拒", () => {

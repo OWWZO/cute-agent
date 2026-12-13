@@ -129,7 +129,6 @@ public class SubAgentRunnerMailboxReleaseTest {
         CuteConfig config = new CuteConfig();
         ReflectionTestUtils.setField(config, "reactMaxSteps", 5);
         ReflectionTestUtils.setField(config, "maxObserve", "0");
-        ReflectionTestUtils.setField(config, "digitalEmployeePrompt", "");
         MockEnvironment environment = new MockEnvironment();
         environment.setProperty("llm.default.base_url", "https://test.local");
         CuteLlmDependencies llmDependencies = CuteLlmDependencies.builder()

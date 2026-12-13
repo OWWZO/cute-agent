@@ -44,10 +44,7 @@ public class RuntimeBackgroundTaskRegistry {
     private final String sessionId;
     private final TasklistPersistencePort persistence;
     /** 首版单实例强一致的树控状态；跨实例配额需要后续数据库级改造。 */
-    private final Map<String, Set<String>> knownTreeAgents = new HashMap<>();
     private final Map<String, Set<String>> aliveTreeAgents = new HashMap<>();
-    private final Map<String, Set<String>> directChildren = new HashMap<>();
-    private final Map<String, String> childParents = new HashMap<>();
 
     public RuntimeBackgroundTaskRegistry() {
         this(null, null);
@@ -129,7 +126,7 @@ public class RuntimeBackgroundTaskRegistry {
 
     /**
      * 在创建子会话、child ledger run、后台任务之前原子预占树名额。
-     * 同一个 agentId 复活只重新占用存活名额，不重复消耗累计/直接子节点名额。
+     * 累计创建数和直系子节点数不再是配额，只预占同树同时存活名额。
      */
     public synchronized TreeQuotaDecision reserveTreeAgent(String rootSessionId,
                                                            String parentAgentId,
@@ -141,65 +138,19 @@ public class RuntimeBackgroundTaskRegistry {
             return TreeQuotaDecision.deny("missing tree identity");
         }
 
-        Set<String> known = knownTreeAgents.computeIfAbsent(root, key -> new HashSet<>());
-        boolean addedKnown = known.add(agent);
-        if (known.size() > SubAgentTreeLimits.MAX_AGENTS_PER_TREE) {
-            if (addedKnown) {
-                known.remove(agent);
-            }
-            return TreeQuotaDecision.deny("单树累计子 Agent 已达上限 "
-                    + SubAgentTreeLimits.MAX_AGENTS_PER_TREE);
-        }
-
-        Set<String> children = directChildren.computeIfAbsent(parent, key -> new HashSet<>());
-        String existingParent = childParents.get(agent);
-        boolean movedChild = existingParent != null && !existingParent.equals(parent);
-        boolean addedChild = existingParent == null;
-        if (addedChild) {
-            children.add(agent);
-            childParents.put(agent, parent);
-        } else if (movedChild) {
-            Set<String> previousChildren = directChildren.get(existingParent);
-            if (previousChildren != null) {
-                previousChildren.remove(agent);
-            }
-            children.add(agent);
-            childParents.put(agent, parent);
-        }
         Set<String> alive = aliveTreeAgents.computeIfAbsent(root, key -> new HashSet<>());
         boolean addedAlive = alive.add(agent);
         if (alive.size() > SubAgentTreeLimits.MAX_ALIVE_AGENTS_PER_TREE) {
             if (addedAlive) {
                 alive.remove(agent);
             }
-            rollbackDirectChild(agent, parent, existingParent);
-            if (addedKnown) {
-                known.remove(agent);
-            }
             return TreeQuotaDecision.deny("单树同时存活子 Agent 已达上限 "
                     + SubAgentTreeLimits.MAX_ALIVE_AGENTS_PER_TREE);
-        }
-        int activeDirectChildren = 0;
-        for (String child : children) {
-            if (isActiveTreeChild(root, child)) {
-                activeDirectChildren++;
-            }
-        }
-        if (activeDirectChildren > SubAgentTreeLimits.MAX_DIRECT_CHILDREN) {
-            if (addedAlive) {
-                alive.remove(agent);
-            }
-            rollbackDirectChild(agent, parent, existingParent);
-            if (addedKnown) {
-                known.remove(agent);
-            }
-            return TreeQuotaDecision.deny("单个 Agent 的直接子节点已达上限 "
-                    + SubAgentTreeLimits.MAX_DIRECT_CHILDREN);
         }
         return TreeQuotaDecision.allow();
     }
 
-    /** 前台 turn 或后台逻辑任务真正进入终态后释放存活名额；累计名额永不回收。 */
+    /** 前台 turn 或后台逻辑任务真正进入终态后释放存活名额。 */
     public synchronized void releaseTreeAgent(String rootSessionId, String agentId) {
         String root = StringUtils.trimToNull(rootSessionId);
         String agent = StringUtils.trimToNull(agentId);
@@ -226,29 +177,6 @@ public class RuntimeBackgroundTaskRegistry {
         if (alive != null) {
             alive.remove(agent);
         }
-        Set<String> known = knownTreeAgents.get(root);
-        if (known != null) {
-            known.remove(agent);
-        }
-        rollbackDirectChild(agent, parent, null);
-    }
-
-    private boolean isActiveTreeChild(String root, String agent) {
-        Set<String> alive = aliveTreeAgents.get(root);
-        return alive != null && alive.contains(agent);
-    }
-
-    private void rollbackDirectChild(String agent, String parent, String previousParent) {
-        Set<String> children = directChildren.get(parent);
-        if (children != null) {
-            children.remove(agent);
-        }
-        if (previousParent == null) {
-            childParents.remove(agent);
-        } else {
-            childParents.put(agent, previousParent);
-            directChildren.computeIfAbsent(previousParent, key -> new HashSet<>()).add(agent);
-        }
     }
 
     /** 调用方已持有 registry monitor；按任务行身份释放，供所有终态迁移共用。 */
@@ -267,14 +195,8 @@ public class RuntimeBackgroundTaskRegistry {
         if (root == null) {
             return;
         }
-        knownTreeAgents.computeIfAbsent(root, key -> new HashSet<>()).add(task.getAgentId());
         if (RuntimeBackgroundTask.STATUS_RUNNING.equals(task.getStatus())) {
             aliveTreeAgents.computeIfAbsent(root, key -> new HashSet<>()).add(task.getAgentId());
-        }
-        String parent = StringUtils.trimToNull(task.getParentAgentId());
-        if (parent != null) {
-            directChildren.computeIfAbsent(parent, key -> new HashSet<>()).add(task.getAgentId());
-            childParents.putIfAbsent(task.getAgentId(), parent);
         }
     }
 

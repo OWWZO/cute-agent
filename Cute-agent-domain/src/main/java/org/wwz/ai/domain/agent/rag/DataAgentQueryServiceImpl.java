@@ -241,35 +241,7 @@ public class DataAgentQueryServiceImpl implements DataAgentQueryService {
     @Override
     public List<DataQueryResult> runSql(String sql, Integer maxRows) throws Exception {
         ValidatedSql validated = validateReadOnlySql(sql);
-        List<String> modelCodes = validated.modelCodes();
-        Nl2SqlQuery request = validated.request();
-
-        request.setMaxResultRows(maxRows);
-        Map<String, DataQueryModelDescriptor> allModels = request.getSchemaInfo().stream()
-                .collect(Collectors.toMap(DataQueryModelDescriptor::getModelCode, value -> value));
-
-        Map<String, List<DataQuerySchema>> schemaByModel = chatModelSchemaService
-                .querySchemas(modelCodes).stream()
-                .collect(Collectors.groupingBy(DataQuerySchema::getModelCode));
-        List<DataQueryModelDescriptor> selected = new ArrayList<>();
-        for (String modelCode : modelCodes) {
-            DataQueryModelDescriptor model = allModels.get(modelCode);
-            if (model == null) {
-                throw new IllegalArgumentException("未登记的模型：" + modelCode);
-            }
-            model.setSchemaList(schemaByModel.getOrDefault(modelCode, List.of()));
-            selected.add(model);
-        }
-        request.setSchemaInfo(selected);
-        request.setModelCodeList(modelCodes);
-
-        Nl2SqlResult result = new Nl2SqlResult();
-        result.setCode(200);
-        Nl2SqlResult.GeneratedQuery generatedQuery = new Nl2SqlResult.GeneratedQuery();
-        generatedQuery.setQuery(sql);
-        generatedQuery.setNl2sql(sql);
-        result.setData(List.of(generatedQuery));
-        return nl2SqlQueryService.queryData(request, result, null);
+        return executeValidatedSql(validated, sql, maxRows, null);
     }
 
     @Override
@@ -279,15 +251,74 @@ public class DataAgentQueryServiceImpl implements DataAgentQueryService {
 
     @Override
     public SqlExecutionResult explainSql(String sql) {
-        validateReadOnlySql(sql);
+        ValidatedSql validated = validateReadOnlySql(sql);
+        String physicalSql = buildPhysicalSql(validated, sql);
         try {
-            return dataQueryExecutionPort.explain(sql);
+            return dataQueryExecutionPort.explain(physicalSql);
         } catch (IllegalStateException e) {
             Throwable cause = e.getCause();
             String message = cause == null || StringUtils.isBlank(cause.getMessage())
                     ? e.getMessage() : cause.getMessage();
             throw new IllegalArgumentException("执行计划解析失败：" + message, e);
         }
+    }
+
+    private List<DataQueryResult> executeValidatedSql(ValidatedSql validated,
+                                                       String sql,
+                                                       Integer maxRows,
+                                                       DataQueryProgressListener progress) throws Exception {
+        Nl2SqlQuery request = validated.request();
+        request.setMaxResultRows(maxRows);
+        Map<String, DataQueryModelDescriptor> allModels = request.getSchemaInfo().stream()
+                .collect(Collectors.toMap(DataQueryModelDescriptor::getModelCode, value -> value));
+
+        Map<String, List<DataQuerySchema>> schemaByModel = chatModelSchemaService
+                .querySchemas(validated.modelCodes()).stream()
+                .collect(Collectors.groupingBy(DataQuerySchema::getModelCode));
+        List<DataQueryModelDescriptor> selected = new ArrayList<>();
+        for (String modelCode : validated.modelCodes()) {
+            DataQueryModelDescriptor model = allModels.get(modelCode);
+            if (model == null) {
+                throw new IllegalArgumentException("未登记的模型：" + modelCode);
+            }
+            model.setSchemaList(schemaByModel.getOrDefault(modelCode, List.of()));
+            selected.add(model);
+        }
+        request.setSchemaInfo(selected);
+        request.setModelCodeList(validated.modelCodes());
+
+        Nl2SqlResult result = new Nl2SqlResult();
+        result.setCode(200);
+        Nl2SqlResult.GeneratedQuery generatedQuery = new Nl2SqlResult.GeneratedQuery();
+        generatedQuery.setQuery(sql);
+        generatedQuery.setNl2sql(sql);
+        result.setData(List.of(generatedQuery));
+        return nl2SqlQueryService.queryData(request, result, progress);
+    }
+
+    private String buildPhysicalSql(ValidatedSql validated, String sql) {
+        Nl2SqlQuery request = validated.request();
+        Map<String, DataQueryModelDescriptor> allModels = request.getSchemaInfo().stream()
+                .collect(Collectors.toMap(DataQueryModelDescriptor::getModelCode, value -> value));
+        Map<String, List<DataQuerySchema>> schemaByModel = chatModelSchemaService
+                .querySchemas(validated.modelCodes()).stream()
+                .collect(Collectors.groupingBy(DataQuerySchema::getModelCode));
+        String physicalSql = sql;
+        List<String> sortedCodes = new ArrayList<>(validated.modelCodes());
+        sortedCodes.sort(Comparator.comparingInt(String::length).reversed());
+        for (String modelCode : sortedCodes) {
+            DataQueryModelDescriptor model = allModels.get(modelCode);
+            if (model == null) {
+                throw new IllegalArgumentException("未登记的模型：" + modelCode);
+            }
+            model.setSchemaList(schemaByModel.getOrDefault(modelCode, List.of()));
+            String source = nl2SqlQueryService.getTableName(model);
+            physicalSql = Nl2SqlQueryService.rewriteModelCode(physicalSql, modelCode, source);
+        }
+        if (!SqlParserUtils.isSelectSql(physicalSql, settings.getDbConfig().getType())) {
+            throw new IllegalArgumentException("模型改写后的 SQL 不是只读 SELECT");
+        }
+        return physicalSql;
     }
 
     @Override

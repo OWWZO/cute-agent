@@ -33,11 +33,11 @@ public class JdbcConnectionConfig implements Serializable {
     private boolean proxy = false;
 
 
-    private static final long CONNECTION_TIMEOUT = TimeUnit.SECONDS.toMillis(10000L);
-    private static final long VALIDATION_TIMEOUT = TimeUnit.SECONDS.toMillis(300000L);
-    private static final long IDLE_TIMEOUT = TimeUnit.MINUTES.toMillis(10000L);
-    private static final long MAX_LIFETIME = TimeUnit.MINUTES.toMillis(30000L);
-    private static final long KEEP_ALIVE_TIME = TimeUnit.MINUTES.toMillis(50000L);
+    private static final long CONNECTION_TIMEOUT = TimeUnit.SECONDS.toMillis(30L);
+    private static final long VALIDATION_TIMEOUT = TimeUnit.SECONDS.toMillis(5L);
+    private static final long IDLE_TIMEOUT = TimeUnit.MINUTES.toMillis(10L);
+    private static final long MAX_LIFETIME = TimeUnit.MINUTES.toMillis(30L);
+    private static final long KEEP_ALIVE_TIME = TimeUnit.MINUTES.toMillis(5L);
 
     private Boolean readOnly;
 

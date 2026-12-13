@@ -100,8 +100,9 @@ source 身份来自当前 chat 的 `sessionId` / `requestId`，必要时用 `fal
 | `IDENTITY_MISSING` | 终态，应有子会话但身份缺失 | 子会话身份缺失 |
 | `NO_TRACE` | 有身份，但子会话没有可展示轨迹 | 该子 Agent 没有可用的独立会话轨迹 |
 
-`NO_CHILD_SESSION` 只认显式启动前失败原因（并发上限、直接子节点上限、父 run 停止、工具池为空等），
+`NO_CHILD_SESSION` 只认显式启动前失败原因（同树存活上限、并发上限、父 run 停止、工具池为空等），
 不能把子 Agent 自己的业务失败算成「未创建子会话」。
+判定优先读结构化 `agentCreated=false` / `errorCode`，历史行没有结构化字段时才回退到错误文案匹配。
 
 ## 默认值与不变量
 

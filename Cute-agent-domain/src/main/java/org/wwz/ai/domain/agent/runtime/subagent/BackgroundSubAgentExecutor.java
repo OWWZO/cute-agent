@@ -115,10 +115,7 @@ public final class BackgroundSubAgentExecutor {
             registry.releaseAgentRun(preferredAgentId);
             return ToolResultPayload.failureFrom(
                     "Agent 执行失败：" + quota.reason(),
-                    quotaDeniedData(toolName,
-                            quota.reason().contains("直接子节点")
-                                    ? SubAgentResult.ERROR_DIRECT_CHILD_LIMIT : "TREE_QUOTA_EXCEEDED",
-                            quota.reason()));
+                    quotaDeniedData(toolName, "TREE_QUOTA_EXCEEDED", quota.reason()));
         }
 
         RuntimeBackgroundTask task;

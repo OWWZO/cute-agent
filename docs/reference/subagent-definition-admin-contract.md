@@ -73,7 +73,7 @@ VO 转领域命令时，`allowedTools`、`disallowedTools`、`deferredTools` 去
 
 ## 工具目录的语义
 
-`tool-catalog` 包含 workspace、搜索、代码 / skill / 媒体、LTM / session、plan mode / task、docgen、docread、canvas 等工具名，以及 `*`。
+`tool-catalog` 包含 workspace、搜索、代码 / skill / 媒体、LTM / session、plan mode / task、docread、canvas 等工具名，以及 `*`。
 
 这只是管理页的静态白名单展示，不代表每个子 Agent 都能用全部工具。运行时仍由定义中的 allowed / disallowed / deferred 集合与 `SubAgentToolFilter` 共同决定；Agent 派发、PlanMode 写入口、LTM 等会被全局剥离。
 

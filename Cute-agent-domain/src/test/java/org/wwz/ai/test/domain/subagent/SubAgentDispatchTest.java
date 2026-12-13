@@ -186,7 +186,7 @@ public class SubAgentDispatchTest {
     @Test
     public void quotaRejectionDoesNotExposeCandidateIdentity() {
         RuntimeBackgroundTaskRegistry tasks = new RuntimeBackgroundTaskRegistry();
-        for (int i = 1; i <= org.wwz.ai.domain.agent.runtime.subagent.SubAgentTreeLimits.MAX_DIRECT_CHILDREN; i++) {
+        for (int i = 1; i <= org.wwz.ai.domain.agent.runtime.subagent.SubAgentTreeLimits.MAX_ALIVE_AGENTS_PER_TREE; i++) {
             Assert.assertTrue(tasks.reserveTreeAgent("session-quota", "session-quota", "child-" + i).allowed());
         }
         SubAgentRunner runner = new SubAgentRunner(new SubAgentRegistry());
@@ -202,7 +202,7 @@ public class SubAgentDispatchTest {
                 SubAgentRegistry.TYPE_GENERAL_PURPOSE, null, null, "candidate-only");
 
         Assert.assertEquals(SubAgentResult.STATUS_FAILED, result.getStatus());
-        Assert.assertEquals(SubAgentResult.ERROR_DIRECT_CHILD_LIMIT, result.getErrorCode());
+        Assert.assertEquals("TREE_QUOTA_EXCEEDED", result.getErrorCode());
         Assert.assertTrue(result.isRetryable());
         Assert.assertFalse(result.isAgentCreated());
         Assert.assertFalse(result.isResumable());
@@ -230,7 +230,7 @@ public class SubAgentDispatchTest {
         Assert.assertTrue(tool.getDescription(context).contains(SubAgentRegistry.TYPE_GENERAL_PURPOSE));
         Assert.assertTrue(tool.getDescription(context).contains("SendMessage"));
         Assert.assertTrue(tool.getDescription(context).contains("同轮并行派发"));
-        Assert.assertTrue(tool.getDescription(context).contains("5 个直接子节点"));
+        Assert.assertTrue(tool.getDescription(context).contains("同时存活"));
         Assert.assertTrue(tool.getDescription(context).contains("status=rejected"));
         Assert.assertFalse(((java.util.Map<?, ?>) params.get("properties")).containsKey("resume_agent_id"));
         Assert.assertTrue(tool.getDescription(context).contains("不要用本工具续跑"));

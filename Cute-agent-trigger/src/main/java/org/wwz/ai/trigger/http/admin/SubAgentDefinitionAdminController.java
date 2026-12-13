@@ -88,19 +88,7 @@ public class SubAgentDefinitionAdminController {
                 "EnterPlanMode",
                 "ExitPlanMode",
                 "AskUserQuestion",
-                // docgen
-                "document_generate",
-                "slides_generate",
-                "excel_generator",
-                "template_filler",
-                "document_template",
-                "theme_designer",
-                // docread
-                "csv_processor",
-                "excel_reader",
-                "html_processor",
-                "word_reader",
-                "pdf_reader",
+                // 保留的图片识别能力
                 "image_ocr",
                 // canvas
                 "canvas_publish"

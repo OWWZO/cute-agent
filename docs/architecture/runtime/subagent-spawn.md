@@ -105,9 +105,9 @@ AgentDispatchTool
 ## 派发契约
 
 - 同轮并行派发时，直接在同一次回复中调用多个 `Agent`；每个调用只负责一个边界清晰、可独立交付的子任务。
-- 单个父 Agent 最多同时保留 5 个直接子节点；超过上限的调用返回 `status=rejected`。
+- 不再限制单个父 Agent 的直系子节点数量；同树同时存活上限为 10，树深上限为 2。后台派发超过上限返回 `status=rejected`，前台调用返回 `failed` 结果，二者都表示未创建子 Agent。
 - `status=rejected` 表示没有创建子 Agent，不能续跑；请等待已有子 Agent 结束后重新派发。
-- 未知工具返回 `UNKNOWN_TOOL` 结构化失败，不能返回 `null` 或静默当成功。
+- 未知工具返回 `UNKNOWN_TOOL` 结构化失败，不能返回 `null` 或静默当成功。执行前只做 trim、去末尾问号、大小写不敏感唯一匹配、CamelCase 转 snake_case 唯一匹配的最小归一化；精确名优先，归一化结果必须已注册且通过白名单，才允许执行。
 
 ## 身份生命周期
 

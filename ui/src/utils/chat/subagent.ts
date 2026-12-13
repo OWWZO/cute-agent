@@ -75,6 +75,7 @@ const FAILED_SUB_AGENT_STATUSES = new Set([
   "failed",
   "failure",
   "error",
+  "rejected",
 ]);
 const CANCELLED_SUB_AGENT_STATUSES = new Set([
   "cancelled",
@@ -603,6 +604,17 @@ export function isRejectedDispatch(
     return false;
   }
   const resultMap = resolveTaskFields(task) as Record<string, unknown>;
+  const structuredErrorCode = asText(resultMap.errorCode);
+  if (
+    resultMap.agentCreated === false ||
+    resultMap.agentCreated === "false" ||
+    structuredErrorCode === "TREE_QUOTA_EXCEEDED" ||
+    structuredErrorCode === "DIRECT_CHILD_LIMIT" ||
+    structuredErrorCode === "MAX_DEPTH" ||
+    structuredErrorCode === "BACKGROUND_EXECUTOR_REJECTED"
+  ) {
+    return true;
+  }
   const evidence = [
     display.errorMsg,
     asText(resultMap.errorMsg),
@@ -610,7 +622,7 @@ export function isRejectedDispatch(
   ]
     .filter(Boolean)
     .join("\n");
-  return /同时运行的子 Agent|子 Agent 并发|并发上限|直接子节点已达上限|工具池为空|prompt 不能为空|父 Agent 已停止|父 run 已取消|子 Agent 深度|嵌套深度|启动失败|SubAgentRunner 未注入|子会话身份落库失败/.test(
+  return /同时运行的子 Agent|同时存活子 Agent|子 Agent 并发|并发上限|直接子节点已达上限|工具池为空|prompt 不能为空|父 Agent 已停止|父 run 已取消|子 Agent 深度|嵌套深度|启动失败|SubAgentRunner 未注入|子会话身份落库失败/.test(
     evidence
   );
 }

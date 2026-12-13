@@ -17,52 +17,46 @@ import static org.mockito.Mockito.when;
 public class SubAgentTreeQuotaTest {
 
     @Test
-    public void rejectsSixthDirectChildBeforeTaskCreation() {
+    public void allowsMoreThanFiveDirectChildren() {
         RuntimeBackgroundTaskRegistry registry = new RuntimeBackgroundTaskRegistry();
 
-        for (int i = 1; i <= SubAgentTreeLimits.MAX_DIRECT_CHILDREN; i++) {
+        for (int i = 1; i <= 6; i++) {
             Assert.assertTrue(registry.reserveTreeAgent("root", "parent", "child-" + i).allowed());
         }
-
-        RuntimeBackgroundTaskRegistry.TreeQuotaDecision denied =
-                registry.reserveTreeAgent("root", "parent", "child-6");
-        Assert.assertFalse(denied.allowed());
-        Assert.assertTrue(denied.reason().contains("直接子节点"));
     }
 
     @Test
-    public void terminalDirectChildrenReleaseSlotForNewDispatch() {
+    public void allowsMoreThanTwentyUniqueAgentsInOneTree() {
         RuntimeBackgroundTaskRegistry registry = new RuntimeBackgroundTaskRegistry();
-        for (int i = 1; i <= SubAgentTreeLimits.MAX_DIRECT_CHILDREN; i++) {
+
+        for (int i = 1; i <= 25; i++) {
             Assert.assertTrue(registry.reserveTreeAgent("root", "parent", "child-" + i).allowed());
-        }
-        for (int i = 1; i <= SubAgentTreeLimits.MAX_DIRECT_CHILDREN; i++) {
             registry.releaseTreeAgent("root", "child-" + i);
         }
-
-        for (int i = 1; i <= SubAgentTreeLimits.MAX_DIRECT_CHILDREN; i++) {
-            Assert.assertTrue(registry.reserveTreeAgent("root", "parent", "child-new-" + i).allowed());
-        }
-        Assert.assertFalse(registry.reserveTreeAgent("root", "parent", "child-new-6").allowed());
     }
+
     @Test
     public void aliveSlotReturnsAfterTerminal() {
         RuntimeBackgroundTaskRegistry registry = new RuntimeBackgroundTaskRegistry();
+        int overflow = SubAgentTreeLimits.MAX_ALIVE_AGENTS_PER_TREE + 1;
         for (int i = 1; i <= SubAgentTreeLimits.MAX_ALIVE_AGENTS_PER_TREE; i++) {
             Assert.assertTrue(registry.reserveTreeAgent(
                     "root", "parent-" + i, "alive-" + i).allowed());
         }
 
-        Assert.assertFalse(registry.reserveTreeAgent("root", "parent-9", "alive-9").allowed());
+        Assert.assertFalse(registry.reserveTreeAgent(
+                "root", "parent-" + overflow, "alive-" + overflow).allowed());
 
         registry.releaseTreeAgent("root", "alive-1");
-        Assert.assertTrue(registry.reserveTreeAgent("root", "parent-9", "alive-9").allowed());
+        Assert.assertTrue(registry.reserveTreeAgent(
+                "root", "parent-" + overflow, "alive-" + overflow).allowed());
     }
 
     @Test
     public void waitingTasksKeepAliveSlotUntilTerminal() {
         RuntimeBackgroundTaskRegistry registry = new RuntimeBackgroundTaskRegistry();
         List<RuntimeBackgroundTask> tasks = new ArrayList<>();
+        int overflow = SubAgentTreeLimits.MAX_ALIVE_AGENTS_PER_TREE + 1;
         for (int i = 1; i <= SubAgentTreeLimits.MAX_ALIVE_AGENTS_PER_TREE; i++) {
             RuntimeBackgroundTask task = backgroundTask(registry, "waiting-" + i, "parent-" + i);
             task.setPhase(RuntimeBackgroundTask.PHASE_WAITING_BACKGROUND);
@@ -71,18 +65,20 @@ public class SubAgentTreeQuotaTest {
                     "root", "parent-" + i, "waiting-" + i).allowed());
         }
 
-        Assert.assertFalse(registry.reserveTreeAgent("root", "parent-9", "waiting-9").allowed());
+        Assert.assertFalse(registry.reserveTreeAgent(
+                "root", "parent-" + overflow, "waiting-" + overflow).allowed());
 
         registry.complete(tasks.get(0).getId(), SubAgentResult.builder()
                 .status(SubAgentResult.STATUS_COMPLETED)
                 .agentId("waiting-1")
                 .build());
 
-        Assert.assertTrue(registry.reserveTreeAgent("root", "parent-9", "waiting-9").allowed());
+        Assert.assertTrue(registry.reserveTreeAgent(
+                "root", "parent-" + overflow, "waiting-" + overflow).allowed());
     }
 
     @Test
-    public void resumeSameAgentDoesNotConsumeCumulativeSlotAgain() {
+    public void resumeSameAgentReusesAliveSlot() {
         RuntimeBackgroundTaskRegistry registry = new RuntimeBackgroundTaskRegistry();
 
         Assert.assertTrue(registry.reserveTreeAgent("root", "parent", "child").allowed());
@@ -95,18 +91,21 @@ public class SubAgentTreeQuotaTest {
     public void terminalTransitionReleasesAliveSlotWithoutCallerCleanup() {
         RuntimeBackgroundTaskRegistry registry = new RuntimeBackgroundTaskRegistry();
         RuntimeBackgroundTask first = backgroundTask(registry, "alive-1", "parent-1");
+        int overflow = SubAgentTreeLimits.MAX_ALIVE_AGENTS_PER_TREE + 1;
         for (int i = 1; i <= SubAgentTreeLimits.MAX_ALIVE_AGENTS_PER_TREE; i++) {
             Assert.assertTrue(registry.reserveTreeAgent(
                     "root", "parent-" + i, "alive-" + i).allowed());
         }
-        Assert.assertFalse(registry.reserveTreeAgent("root", "parent-9", "alive-9").allowed());
+        Assert.assertFalse(registry.reserveTreeAgent(
+                "root", "parent-" + overflow, "alive-" + overflow).allowed());
 
         registry.complete(first.getId(), SubAgentResult.builder()
                 .status(SubAgentResult.STATUS_COMPLETED)
                 .agentId("alive-1")
                 .build());
 
-        Assert.assertTrue(registry.reserveTreeAgent("root", "parent-9", "alive-9").allowed());
+        Assert.assertTrue(registry.reserveTreeAgent(
+                "root", "parent-" + overflow, "alive-" + overflow).allowed());
     }
 
     @Test
@@ -129,6 +128,7 @@ public class SubAgentTreeQuotaTest {
     public void hydrateRestoresAliveSlotsForRunningRows() {
         String root = "root-hydrated";
         List<RuntimeBackgroundTask> rows = new ArrayList<>();
+        int overflow = SubAgentTreeLimits.MAX_ALIVE_AGENTS_PER_TREE + 1;
         for (int i = 1; i <= SubAgentTreeLimits.MAX_ALIVE_AGENTS_PER_TREE; i++) {
             rows.add(RuntimeBackgroundTask.builder()
                     .id("task-" + i)
@@ -143,7 +143,8 @@ public class SubAgentTreeQuotaTest {
 
         RuntimeBackgroundTaskRegistry registry = new RuntimeBackgroundTaskRegistry(root, persistence);
 
-        Assert.assertFalse(registry.reserveTreeAgent(root, "parent-9", "alive-9").allowed());
+        Assert.assertFalse(registry.reserveTreeAgent(
+                root, "parent-" + overflow, "alive-" + overflow).allowed());
     }
 
     private static RuntimeBackgroundTask backgroundTask(RuntimeBackgroundTaskRegistry registry,

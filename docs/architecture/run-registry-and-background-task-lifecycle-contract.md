@@ -57,7 +57,7 @@ superseded_by:
 
 `RuntimeBackgroundTaskRegistry` 维护后台任务的进程内状态和持久化边界：
 
-- 启动/复活子 Agent 前进行树名额预占；同一 agentId 复活只重新占用存活名额，不重复累计名额。
+- 启动/复活子 Agent 前只预占同树同时存活名额；累计创建数与直系子节点数不再作为配额。
 - `tryClaimAgentRun(agentId)` 原子占位执行权，防止两次 SendMessage 同时续跑同一子 Agent。
 - `bindFuture()` 绑定本地 future，`bindAgentId()` 绑定真实 agentId。
 - `claimNotification()` 用 `AtomicBoolean.compareAndSet` 保证通知只投递一次；`markNotified()` 持久化已通知状态。

@@ -30,7 +30,7 @@ superseded_by:
 
 迁移中的 `scrub_retired_tools` 遍历 `ai_agent_sub_agent_definition.allowed_tools_json`：
 
-- 清理 retired 列表中的旧工具名，例如 TaskOutput、dataprep 系列、旧 docread/docgen 处理器、data_analysis。
+- 清理 retired 列表中的旧工具名，例如 TaskOutput、dataprep 系列、旧 docread 处理器、data_analysis、docgen 六工具。
 - 使用 `JSON_SEARCH` 定位路径后 `JSON_REMOVE`，并用 `JSON_CONTAINS` 循环处理重复项。
 - `_` 和 `%` 必须转义，否则 `data_analysis` 会误删同形名字。
 - 游标循环内每次成功取到行都要把 `done` 清零，避免内层 SELECT 影响外层循环结束判断。
@@ -39,7 +39,7 @@ superseded_by:
 ## 前向回填
 
 - `data-analyst` 缺失 `get_data` 时追加。
-- `doc-writer` 缺失 `html_processor` 时追加。
+- `doc-writer` 只保留代码/Skill 生成工具；旧 `html_processor` 已退役，不再回填。
 - 两个 Agent 的 `when_to_use` 与 `system_prompt` 用迁移同步到与种子一致。
 - 提示词字面量在迁移和 `db/data.sql` 中重复维护；修改种子时必须同步迁移。
 

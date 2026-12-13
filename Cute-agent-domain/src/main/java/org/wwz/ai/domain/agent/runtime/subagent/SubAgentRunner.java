@@ -277,8 +277,7 @@ public class SubAgentRunner {
                             agentId);
             if (!quota.allowed()) {
                 return failedBeforeAgentCreated(definition, description, prompt, start,
-                        quota.reason(), quota.reason().contains("直接子节点")
-                                ? SubAgentResult.ERROR_DIRECT_CHILD_LIMIT : "TREE_QUOTA_EXCEEDED", true);
+                        quota.reason(), "TREE_QUOTA_EXCEEDED", true);
             }
         }
         try {
@@ -1209,7 +1208,12 @@ public class SubAgentRunner {
             return;
         }
         try {
-            inbox.releaseClaims(childContext.getSessionId(), childContext.getRequestId());
+            inbox.releaseClaimsForRetry(
+                    childContext.getSessionId(),
+                    childContext.getRequestId(),
+                    null,
+                    "SUBAGENT_INBOX_DELIVERY_FAILED",
+                    "子 Agent Inbox 消息未成功投递");
         } catch (Exception e) {
             log.warn("{} subagent inbox claim release failed", childContext.getRequestId(), e);
         }

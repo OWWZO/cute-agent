@@ -52,7 +52,6 @@ public class SubAgentRunnerResumeSelfRejectionTest {
         CuteConfig config = new CuteConfig();
         ReflectionTestUtils.setField(config, "reactMaxSteps", 1);
         ReflectionTestUtils.setField(config, "maxObserve", "0");
-        ReflectionTestUtils.setField(config, "digitalEmployeePrompt", "");
         MockEnvironment environment = new MockEnvironment();
         environment.setProperty("llm.default.base_url", "https://test.local");
         CuteLlmDependencies llmDependencies = CuteLlmDependencies.builder()

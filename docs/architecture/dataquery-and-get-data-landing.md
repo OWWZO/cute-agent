@@ -33,7 +33,7 @@ superseded_by:
 | `list_data_sources` | 分页列出可查询模型（编码、名称、描述、列数），用于召回漏表时兜底 |
 | `recall_schema` | 按自然语言问题走 table_rag 双路召回，返回候选模型与字段 |
 | `get_model_schema` | 按 `modelCode` 读取字段、口径、`metrics` 指标与双向 `joinHints`；可选用 `includeValues` 取列值分布 |
-| `run_sql` | 校验只读 / 模型白名单 / 表数 / JOIN 白名单；`dryRun` 走真实 EXPLAIN；执行后把完整结果落成 CSV |
+| `run_sql` | 校验只读 / 模型白名单 / 表数 / JOIN 白名单；`dryRun` 复用真实执行的模型编码改写链路后走真实 EXPLAIN；执行后把完整结果落成 CSV |
 
 典型链路：
 
@@ -57,7 +57,8 @@ Agent 重新看字段后再次执行，每次调用都有独立工具卡。
   Agent 需要时通过 `get_model_schema(includeValues=true)` 按需采样，
   样本有界且失败降级，不影响取数主链路。
 - **dry-plan**：`run_sql(dryRun=true)` 先做只读/模型/JOIN 静态校验，
-  再向数据库要 `EXPLAIN`，返回计划行而不取数；数据库原始报错会回给模型用于修复。
+  再按模型编码长度倒序改写成真实表名，向数据库要 `EXPLAIN`，返回计划行而不取数、不写 CSV；
+  数据库原始报错会回给模型用于修复。
 
 ## 前端展示
 

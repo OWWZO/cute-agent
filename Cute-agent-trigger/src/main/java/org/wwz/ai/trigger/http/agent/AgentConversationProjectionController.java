@@ -183,8 +183,9 @@ public class AgentConversationProjectionController {
                     .topic(ConversationFrame.TOPIC_CONVERSATION)
                     .sessionId(sessionId)
                     .sentAt(Instant.now().toString())
-                    .payload(java.util.Map.of(
-                            "message", "页面协议版本不兼容，请刷新或升级客户端"))
+                    .payload(new org.wwz.ai.application.agent.conversation.ConversationFramePayload.Error(
+                            "页面协议版本不兼容，请刷新或升级客户端",
+                            "PROTOCOL_VERSION_MISMATCH"))
                     .build());
             rejected.complete();
             log.warn("会话行协议不兼容，拒绝建流: sessionId={} protocolVersion={}",

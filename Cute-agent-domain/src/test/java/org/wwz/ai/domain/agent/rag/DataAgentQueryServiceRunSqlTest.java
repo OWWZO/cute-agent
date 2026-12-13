@@ -51,6 +51,11 @@ public class DataAgentQueryServiceRunSqlTest {
         when(chatModelInfoService.listDistinctModels()).thenReturn(List.of(
                 modelInfo("orders"), modelInfo("customers")));
         when(chatModelSchemaService.querySchemas(any())).thenReturn(List.of());
+        when(nl2SqlQueryService.getTableName(any())).thenAnswer(invocation -> {
+            Object argument = invocation.getArgument(0);
+            return "t_" + ((org.wwz.ai.domain.agent.rag.model.schema.DataQueryModelDescriptor) argument)
+                    .getModelCode();
+        });
 
         service = new DataAgentQueryServiceImpl(
                 settings,
@@ -134,6 +139,15 @@ public class DataAgentQueryServiceRunSqlTest {
                 () -> service.explainSql("SELECT nope FROM orders"));
 
         Assert.assertTrue(error.getMessage().contains("Unknown column 'nope'"));
+    }
+
+    @Test
+    public void explainSqlRewritesModelCodeBeforeExplain() {
+        service.explainSql("SELECT * FROM orders");
+
+        ArgumentCaptor<String> sql = ArgumentCaptor.forClass(String.class);
+        verify(dataQueryExecutionPort).explain(sql.capture());
+        Assert.assertEquals("SELECT * FROM t_orders", sql.getValue());
     }
 
     @Test
