@@ -259,6 +259,7 @@ export const CONVERSATION_QUEUE_ITEM_STATES = [
   "PENDING",
   "CLAIMED",
   "HELD",
+  "FAILED",
 ] as const;
 
 export type ConversationQueueItemState =
@@ -272,6 +273,10 @@ export type ConversationQueueItem = {
   createdAt: string;
   canCancel: boolean;
   canResume: boolean;
+  canRetry: boolean;
+  attemptCount: number;
+  lastErrorCode: string | null;
+  lastErrorMsg: string | null;
 };
 
 export type ConversationSessionState = {
@@ -304,6 +309,31 @@ export type ConversationSessionState = {
     status: string;
     updatedAt: string;
   } | null;
+  contextUsage: ConversationContextUsage | null;
+};
+
+export type ConversationContextUsage = {
+  max: number;
+  used: number;
+  promptTokens?: number;
+  completionTokens?: number;
+  sys?: number;
+  tools?: number;
+  history?: number;
+  breakdown?: ConversationContextUsageBreakdownItem[];
+  method?: string;
+  confidence?: string;
+  tokenizer?: string;
+  source?: "estimate" | "measured";
+};
+
+export type ConversationContextUsageBreakdownItem = {
+  source: string;
+  chars: number;
+  tokens: number;
+  tokenMethod?: string;
+  confidence?: string;
+  tokenizer?: string;
 };
 
 export type ConversationSnapshot = {
@@ -577,6 +607,7 @@ export function normalizeConversationSessionState(
   const queue = asRecord(source.queue) ?? {};
   const subagents = asRecord(source.subagents) ?? {};
   const plan = asRecord(source.plan);
+  const contextUsage = normalizeContextUsage(source.contextUsage);
 
   const phase = asString(control.phase);
   const stopState = asString(control.stopState);
@@ -619,6 +650,10 @@ export function normalizeConversationSessionState(
         createdAt: asString(entry.createdAt),
         canCancel: entry.canCancel === true,
         canResume: entry.canResume === true,
+        canRetry: entry.canRetry === true,
+        attemptCount: Number(entry.attemptCount) || 0,
+        lastErrorCode: asString(entry.lastErrorCode).trim() || null,
+        lastErrorMsg: asString(entry.lastErrorMsg).trim() || null,
       });
     }
   }
@@ -654,7 +689,66 @@ export function normalizeConversationSessionState(
           updatedAt: asString(plan.updatedAt),
         }
       : null,
+    contextUsage,
   };
+}
+
+function normalizeContextUsage(raw: unknown): ConversationContextUsage | null {
+  const entry = asRecord(raw);
+  if (!entry) {
+    return null;
+  }
+  const used = Number(entry.used);
+  if (!Number.isFinite(used) || used <= 0) {
+    return null;
+  }
+  const max = Number(entry.max);
+  const optional = (value: unknown): number | undefined => {
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : undefined;
+  };
+  return {
+    max: Number.isFinite(max) && max > 0 ? max : 0,
+    used,
+    promptTokens: optional(entry.promptTokens),
+    completionTokens: optional(entry.completionTokens),
+    sys: optional(entry.sys),
+    tools: optional(entry.tools),
+    history: optional(entry.history),
+    breakdown: normalizeBreakdown(entry.breakdown),
+    method: optionalString(entry.method),
+    confidence: optionalString(entry.confidence),
+    tokenizer: optionalString(entry.tokenizer),
+    source: entry.source === "measured" ? "measured" : "estimate",
+  };
+}
+
+function normalizeBreakdown(value: unknown): ConversationContextUsageBreakdownItem[] | undefined {
+  if (!Array.isArray(value) || value.length === 0) {
+    return undefined;
+  }
+  const items: ConversationContextUsageBreakdownItem[] = [];
+  for (const raw of value) {
+    const item = asRecord(raw);
+    if (!item) {
+      continue;
+    }
+    const source = optionalString(item.source);
+    const chars = Number(item.chars);
+    const tokens = Number(item.tokens);
+    if (!source || !Number.isFinite(chars) || !Number.isFinite(tokens)) {
+      continue;
+    }
+    items.push({
+      source,
+      chars: Math.max(0, chars),
+      tokens: Math.max(0, tokens),
+      tokenMethod: optionalString(item.tokenMethod),
+      confidence: optionalString(item.confidence),
+      tokenizer: optionalString(item.tokenizer),
+    });
+  }
+  return items.length > 0 ? items : undefined;
 }
 
 /**

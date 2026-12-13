@@ -115,7 +115,16 @@ function buildRunControlShell(
       ? {
           contextUsage: {
             max: summary.contextUsage.max,
+            ...(typeof summary.contextUsage.used === "number"
+              ? { used: summary.contextUsage.used }
+              : {}),
             promptTokens: summary.contextUsage.promptTokens,
+            ...(typeof summary.contextUsage.completionTokens === "number"
+              ? { completionTokens: summary.contextUsage.completionTokens }
+              : {}),
+            ...(summary.contextUsage.source
+              ? { source: summary.contextUsage.source }
+              : {}),
             ...(typeof summary.contextUsage.sys === "number"
               ? { sys: summary.contextUsage.sys }
               : {}),
@@ -124,6 +133,18 @@ function buildRunControlShell(
               : {}),
             ...(typeof summary.contextUsage.history === "number"
               ? { history: summary.contextUsage.history }
+              : {}),
+            ...(summary.contextUsage.breakdown?.length
+              ? { breakdown: summary.contextUsage.breakdown }
+              : {}),
+            ...(summary.contextUsage.method
+              ? { method: summary.contextUsage.method }
+              : {}),
+            ...(summary.contextUsage.confidence
+              ? { confidence: summary.contextUsage.confidence }
+              : {}),
+            ...(summary.contextUsage.tokenizer
+              ? { tokenizer: summary.contextUsage.tokenizer }
               : {}),
           },
         }

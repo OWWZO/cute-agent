@@ -38,16 +38,23 @@ function artifactRowToTask(
   }
   const path = text(payload.path);
   const name = text(payload.title) || path.split("/").pop() || "产物";
+  const previewUrl = text(payload.previewUrl);
+  const downloadUrl = text(payload.downloadUrl);
+  // 没有可解析 URL 的 artifact 行不进入任务树；否则文件侧栏/预览会拿到
+  // 一个永远打不开的死文件。
+  if (!previewUrl && !downloadUrl) {
+    return null;
+  }
   return buildSessionFileManifestTask(
     [
       {
         name,
-        url: text(payload.downloadUrl) || text(payload.previewUrl),
+        url: downloadUrl || previewUrl,
         type: text(payload.mime),
         size: typeof payload.size === "number" ? payload.size : 0,
         relativePath: path || undefined,
-        previewUrl: text(payload.previewUrl) || undefined,
-        downloadUrl: text(payload.downloadUrl) || undefined,
+        previewUrl: previewUrl || undefined,
+        downloadUrl: downloadUrl || undefined,
         mimeType: text(payload.mime) || null,
       },
     ],

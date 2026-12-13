@@ -100,8 +100,24 @@ export interface ConversationContextUsage {
   sys?: number;
   tools?: number;
   history?: number;
+  breakdown?: ConversationContextUsageBreakdownItem[];
+  method?: string;
+  confidence?: string;
+  tokenizer?: string;
   max: number;
+  used?: number;
   promptTokens?: number;
+  completionTokens?: number;
+  source?: "estimate" | "measured";
+}
+
+export interface ConversationContextUsageBreakdownItem {
+  source: string;
+  chars: number;
+  tokens: number;
+  tokenMethod?: string;
+  confidence?: string;
+  tokenizer?: string;
 }
 
 export interface ConversationRunSummary {

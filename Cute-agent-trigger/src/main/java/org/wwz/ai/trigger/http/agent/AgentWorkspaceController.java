@@ -7,6 +7,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.util.StringUtils;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -107,17 +108,38 @@ public class AgentWorkspaceController {
     public ResponseEntity<org.springframework.core.io.Resource> content(
             @PathVariable("sessionId") String sessionId,
             @RequestParam("path") String path,
-            @RequestParam(name = "download", required = false) Boolean download) {
+            @RequestParam(name = "download", required = false) Boolean download,
+            @RequestParam(name = "v", required = false) String version,
+            @RequestHeader(name = HttpHeaders.IF_NONE_MATCH, required = false) String ifNoneMatch) {
         try {
             WorkspaceFileApplicationService.WorkspaceFileContent content =
                     workspaceFileApplicationService.openContent(sessionId, path);
+            String currentVersion = content.version();
+            String etag = "\"" + currentVersion + "\"";
             String encoded = URLEncoder.encode(content.fileName(), StandardCharsets.UTF_8)
                     .replace("+", "%20");
             String disposition = (Boolean.TRUE.equals(download) ? "attachment" : "inline")
                     + "; filename*=UTF-8''" + encoded;
+
+            boolean versionMatches = StringUtils.hasText(version)
+                    && version.equals(currentVersion);
+            String cacheControl = versionMatches
+                    ? "private, max-age=31536000, immutable"
+                    : "private, no-cache";
+
+            if (matchesEtag(ifNoneMatch, etag)) {
+                return ResponseEntity.status(304)
+                        .header(HttpHeaders.CACHE_CONTROL, cacheControl)
+                        .header(HttpHeaders.ETAG, etag)
+                        .header("X-Workspace-Version", currentVersion)
+                        .build();
+            }
+
             return ResponseEntity.ok()
                     .header(HttpHeaders.CONTENT_DISPOSITION, disposition)
-                    .header(HttpHeaders.CACHE_CONTROL, "private, max-age=60")
+                    .header(HttpHeaders.CACHE_CONTROL, cacheControl)
+                    .header(HttpHeaders.ETAG, etag)
+                    .header("X-Workspace-Version", currentVersion)
                     .contentLength(content.size())
                     .contentType(parseMediaType(content.contentType()))
                     .body(content.resource());
@@ -173,10 +195,31 @@ public class AgentWorkspaceController {
                 .directory(entry.isDirectory())
                 .size(entry.getSize())
                 .modifiedAt(entry.getModifiedAt())
+                .version(entry.getVersion())
                 .contentType(entry.getContentType())
                 .previewUrl(entry.getPreviewUrl())
                 .downloadUrl(entry.getDownloadUrl())
                 .build();
+    }
+
+    private static boolean matchesEtag(String ifNoneMatch, String etag) {
+        if (!StringUtils.hasText(ifNoneMatch)) {
+            return false;
+        }
+        String normalized = ifNoneMatch.trim();
+        if ("*".equals(normalized)) {
+            return true;
+        }
+        for (String candidate : normalized.split(",")) {
+            String value = candidate.trim();
+            if (value.startsWith("W/")) {
+                value = value.substring(2).trim();
+            }
+            if (etag.equals(value)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static MediaType parseMediaType(String contentType) {
@@ -195,6 +238,7 @@ public class AgentWorkspaceController {
         private boolean directory;
         private long size;
         private long modifiedAt;
+        private String version;
         private String contentType;
         private String previewUrl;
         private String downloadUrl;

@@ -87,4 +87,40 @@ describe("conversationUnitsToTurnSummaries", () => {
     expect(summary.conclusion).toBeUndefined();
     expect(summary.tasks).toEqual([]);
   });
+
+  it("不把没有 URL 的 artifact 行注入任务树", () => {
+    const [summary] = conversationUnitsToTurnSummaries(
+      [
+        unit([
+          row("userInput", { text: "截个图", accepted: true }),
+          row(
+            "artifact",
+            {
+              path: "hw8-detail.png",
+              title: "hw8-detail.png",
+            },
+            { rowId: "artifact:browser-shot" }
+          ),
+          row(
+            "artifact",
+            {
+              path: "reports/报告.pdf",
+              title: "报告.pdf",
+              previewUrl: "https://files.example.com/reports/report.pdf",
+              downloadUrl: "https://oss.example.com/reports/report.pdf",
+            },
+            { rowId: "artifact:doc-1" }
+          ),
+        ]),
+      ],
+      "session-1"
+    );
+
+    expect(summary.tasks).toHaveLength(1);
+    expect(summary.tasks[0]).toHaveLength(1);
+    expect(summary.tasks[0][0]).toMatchObject({
+      messageType: "file",
+      fileInfo: [{ fileName: "报告.pdf" }],
+    });
+  });
 });

@@ -150,6 +150,7 @@ vi.mock("./useConversationStream", () => ({
     showAction: workspaceLayoutState.showAction,
     changeActionStatus: vi.fn(),
     loading: controlState.loading,
+    pendingSubmitText: vi.fn(() => ""),
     streamingThoughtMap: {},
     sendMessage: vi.fn(),
     stopActiveRun: controlState.stop,

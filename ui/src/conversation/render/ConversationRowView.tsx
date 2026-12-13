@@ -28,6 +28,7 @@ import type {
   ConversationSessionState,
 } from "../protocol/rows";
 import { toConversationToolTask } from "./conversationToolTask";
+import { normalizeTaskFile } from "@/utils/taskArtifacts";
 
 type ConversationRowViewProps = {
   row: ConversationRow;
@@ -68,16 +69,24 @@ function ArtifactCard({
   const path = text(payload.path);
   const title = text(payload.title) || path.split("/").pop() || "产物";
   const size = typeof payload.size === "number" ? payload.size : 0;
-  const file: CHAT.TFile = {
-    name: title,
-    url: text(payload.downloadUrl) || text(payload.previewUrl),
-    type: text(payload.mime),
-    size,
-    relativePath: path || undefined,
-    previewUrl: text(payload.previewUrl) || undefined,
-    downloadUrl: text(payload.downloadUrl) || undefined,
-    mimeType: text(payload.mime) || null,
-  };
+  const file = normalizeTaskFile(
+    {
+      fileName: title,
+      displayName: title,
+      relativePath: path || undefined,
+      previewUrl: text(payload.previewUrl) || undefined,
+      downloadUrl: text(payload.downloadUrl) || undefined,
+      fileSize: size,
+      mimeType: text(payload.mime) || null,
+      artifactType: text(payload.mime) || undefined,
+    },
+    { sessionId: row.sessionId }
+  );
+  // 没有可解析 URL 的 artifact 行不渲染成可点击卡：
+  // 否则用户点开只会看到“引用资源不存在或已失效”。
+  if (!file || file.missing || (!file.url && !file.downloadUrl)) {
+    return null;
+  }
   return (
     <button
       type="button"
@@ -89,7 +98,7 @@ function ArtifactCard({
     >
       <FileText className="size-4 shrink-0 text-[var(--color-text-muted)]" />
       <span className="min-w-0 flex-1 truncate text-ui-sm text-[var(--color-text)]">
-        {title}
+        {file.name}
       </span>
       {path ? (
         <span className="max-w-[45%] truncate text-ui-xs text-[var(--color-text-faint)]">

@@ -231,6 +231,9 @@ public final class CliArtifactMaterializer {
         event.put("requestId", StringUtils.defaultIfBlank(
                 agentContext.getSessionId(), agentContext.getRequestId()));
         event.put("sessionId", agentContext.getSessionId());
+        // CLI 产物只同步文件索引；时间线文件卡由工具卡/助手正文/文件树承担，
+        // 不能把 browser 截图、下载文件这类中间产物再画成一张 artifact 行。
+        event.put("fileListOnly", true);
         if (source != null) {
             event.put("toolCallId", source.getToolCallId());
             event.put("toolName", source.getToolName());

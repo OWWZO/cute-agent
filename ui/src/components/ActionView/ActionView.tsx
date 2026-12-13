@@ -94,11 +94,13 @@ import {
   resolveFileKind,
 } from "@/utils/fileKind";
 import { isTextCopyableFileLike } from "@/utils/taskArtifacts";
+import { agentWorkspaceApi, toChatWorkspaceFile } from "@/services/agentWorkspace";
 import {
   readWorkspaceTabState,
   rememberWorkspaceTabState,
   type WorkspaceTabViewMode,
 } from "./workspaceTabStateCache";
+import { mergeFileTabWithCatalog } from "./fileTabFreshness";
 
 // ZCode PreviewPane.tsx:1596-1605 —— 头部操作一律 ghost 图标按钮：rounded-lg、
 // 三级前景、hover 才升到主前景；不用实心底色，保持头部安静。
@@ -317,6 +319,15 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
     () => readWorkspaceTabState(workspaceStateKey).selectedKey
   );
   const [refreshToken, setRefreshToken] = useState(0);
+  /**
+   * 手动 stat 得到的版本覆盖。
+   *
+   * workspace 事件和手动刷新可能先后到达；stat 结果比当前渲染用的 catalog 新，
+   * 必须暂时覆盖 catalog，等下一次 catalog 变更后再释放。
+   */
+  const [fileOverrides, setFileOverrides] = useState<
+    Map<string, WorkspaceFileItem>
+  >(new Map());
   const [viewMode, setViewMode] = useState<WorkspaceTabViewMode>(
     () => readWorkspaceTabState(workspaceStateKey).viewMode
   );
@@ -351,12 +362,21 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
       const key = workspaceFileKey(file);
       if (key) map.set(key, file);
     });
+    fileOverrides.forEach((file, key) => {
+      const existing = map.get(key);
+      map.set(key, existing ? { ...existing, ...file } : file);
+    });
     return map;
+  }, [catalog, fileOverrides]);
+
+  useEffect(() => {
+    // catalog 已经重新取到新事实，旧的 stat 覆盖不再优先。
+    setFileOverrides(new Map());
   }, [catalog]);
 
   const files = useMemo(() => {
-    // tab 优先保留用户刚点击时的 URL/文件信息，catalog 只补充任务等元数据；
-    // 这是应对流式产物后续补全、但同一资源 key 已在预览中的合并边界。
+    // workspace catalog 是文件当前事实：命中时用 catalog 的 URL/版本覆盖 tab；
+    // tab 只保留身份和 catalog 缺失时的兜底，工具卡旧快照不能复活。
     // source / agent / task / desktop / directory tab 不参与 catalog 合并（它们没有产物身份），原样透传。
     return openTabs.map((tab) => {
       if (
@@ -373,18 +393,8 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
       const key = workspaceFileKey(tab);
       const catalogHit = catalogMap.get(key);
       if (!catalogHit) return tab;
-      // catalog 只补元数据，URL 以 tab 为准，避免同 key 覆盖错文件
-      return {
-        ...catalogHit,
-        ...tab,
-        url: tab.url || catalogHit.url,
-        downloadUrl: tab.downloadUrl || tab.url || catalogHit.downloadUrl,
-        name: tab.name || catalogHit.name,
-        resourceKey: tab.resourceKey || catalogHit.resourceKey,
-        type: tab.type || catalogHit.type,
-        mimeType: tab.mimeType ?? catalogHit.mimeType,
-        task: tab.task || catalogHit.task,
-      };
+      // workspace catalog 是文件当前事实；tab 只保留身份和 catalog 缺失时的兜底。
+      return mergeFileTabWithCatalog(tab, catalogHit);
     });
   }, [openTabs, catalogMap]);
 
@@ -652,24 +662,45 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
     const key = workspaceFileKey(file);
     if (!key) return;
 
-    const catalogHit = catalogMap.get(key);
-    // 以用户点击的文件为准，catalog 仅补充 task 等元数据
+    const catalogHit =
+      catalogMap.get(key) ||
+      findWorkspaceFileByPath(
+        catalog,
+        file.relativePath || file.originFileName || file.name
+      );
+    const catalogFile = catalogHit as WorkspaceFileItem | undefined;
+    // workspace catalog 是当前事实；工具卡 URL 只是该文件历史快照的兜底。
+    const preferred =
+      catalogHit && !catalogHit.missing ? catalogHit : file;
     const resolved: WorkspaceFileItem = {
-      name: file.name || catalogHit?.name || "未命名文件",
-      url: file.url || catalogHit?.url || "",
-      type: file.type || catalogHit?.type || "",
-      size: file.size ?? catalogHit?.size ?? 0,
-      previewUrl: file.previewUrl || file.url || catalogHit?.previewUrl || catalogHit?.url,
-      downloadUrl: file.downloadUrl || file.url || catalogHit?.downloadUrl,
-      missing: file.missing ?? catalogHit?.missing,
-      missingReason: file.missingReason || catalogHit?.missingReason,
-      resourceKey: file.resourceKey || catalogHit?.resourceKey,
-      mimeType: file.mimeType ?? catalogHit?.mimeType,
-      originFileName: file.originFileName || catalogHit?.originFileName,
-      relativePath: file.relativePath || catalogHit?.relativePath,
-      messageTime: catalogHit?.messageTime,
+      name: preferred.name || file.name || "未命名文件",
+      url: preferred.url || file.url || "",
+      type: preferred.type || file.type || "",
+      size: preferred.size ?? file.size ?? 0,
+      version: preferred.version ?? file.version,
+      modifiedAt: preferred.modifiedAt ?? file.modifiedAt,
+      previewUrl:
+        preferred.previewUrl ||
+        preferred.url ||
+        file.previewUrl ||
+        file.url,
+      downloadUrl:
+        preferred.downloadUrl ||
+        preferred.url ||
+        file.downloadUrl ||
+        file.url,
+      missing: preferred.missing ?? file.missing,
+      missingReason: preferred.missingReason || file.missingReason,
+      resourceKey: preferred.resourceKey || file.resourceKey,
+      mimeType: preferred.mimeType ?? file.mimeType,
+      originFileName: preferred.originFileName || file.originFileName,
+      relativePath: preferred.relativePath || file.relativePath,
+      messageTime:
+        catalogFile?.messageTime ||
+        (preferred as WorkspaceFileItem).messageTime,
       task:
-        catalogHit?.task ||
+        catalogFile?.task ||
+        (preferred as WorkspaceFileItem).task ||
         (file as WorkspaceFileItem).task ||
         ({ messageType: "file" } as PanelItemType),
     };
@@ -958,6 +989,54 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
   const handleDownload = useMemoizedFn(() => {
     if (!downloadUrl || !selectedFile) return;
     downloadFile(downloadUrl, selectedFile.name);
+  });
+
+  /**
+   * 刷新不是盲目 remount，而是先向 workspace 对账版本。
+   *
+   * 版本没变时保留当前 URL，让浏览器命中缓存；版本变化时更新 URL，renderer 自然
+   * 重新读取。这样既不会出现 60 秒陈旧，也不会每次刷新都重下整份大文件。
+   */
+  const refreshActiveFile = useMemoizedFn(async () => {
+    const relativePath = selectedFile?.relativePath || selectedFile?.originFileName;
+    if (!relativePath || !workspaceStateKey) {
+      setRefreshToken((n) => n + 1);
+      return;
+    }
+    try {
+      const entry = await agentWorkspaceApi.statFile(
+        workspaceStateKey,
+        relativePath
+      );
+      const latest = toChatWorkspaceFile(entry);
+      const selectedKey = workspaceFileKey(selectedFile);
+      const latestFile = latest as WorkspaceFileItem;
+      setFileOverrides((prev) => {
+        const next = new Map(prev);
+        next.set(workspaceFileKey(latestFile), latestFile);
+        return next;
+      });
+      setOpenTabs((prev) =>
+        prev.map((tab) => {
+          if (workspaceTabKey(tab) !== selectedKey || isTaskTab(tab)) {
+            return tab;
+          }
+          return mergeFileTabWithCatalog(
+            tab as WorkspaceFileItem,
+            latestFile
+          );
+        })
+      );
+      if (selectedFile?.version && latest.version === selectedFile.version) {
+        toast.success("文件未变化");
+      }
+    } catch (error) {
+      const message =
+        error instanceof Error && error.message
+          ? error.message
+          : "刷新文件失败";
+      toast.error(message);
+    }
   });
 
   const handleOpenExternal = useMemoizedFn(() => {
@@ -1351,7 +1430,7 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
                     type="button"
                     className={iconBtnClass}
                     title="刷新"
-                    onClick={() => setRefreshToken((n) => n + 1)}
+                    onClick={() => void refreshActiveFile()}
                   >
                     <RefreshCw className="h-3.5 w-3.5" />
                   </button>
@@ -1379,7 +1458,7 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
 
             <div
               className="tab-content-enter flex min-h-0 flex-1 flex-col overflow-hidden bg-background"
-              key={`${workspaceFileKey(selectedFile)}-${refreshToken}-${viewMode}`}
+              key={`${workspaceFileKey(selectedFile)}-${selectedFile.version || ""}-${refreshToken}-${viewMode}`}
             >
               <div
                 className={

@@ -288,6 +288,8 @@ public class CliArtifactMaterializerTest {
         Assert.assertEquals("session-1", event.get("sessionId"));
         Assert.assertEquals("call-1", event.get("toolCallId"));
         Assert.assertEquals("host_cli", event.get("toolName"));
+        // CLI 产物只同步文件索引，不能落成时间线 artifact 行。
+        Assert.assertEquals(true, event.get("fileListOnly"));
         @SuppressWarnings("unchecked")
         List<org.wwz.ai.domain.agent.runtime.dto.CodeInterpreterResponse.FileInfo> fileInfo =
                 (List<org.wwz.ai.domain.agent.runtime.dto.CodeInterpreterResponse.FileInfo>) event.get("fileInfo");

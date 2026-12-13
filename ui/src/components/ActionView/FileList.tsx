@@ -182,7 +182,12 @@ const FileList: React.FC<{
   const treeNodes = useMemo(() => buildWorkspaceTree(visibleFiles), [visibleFiles]);
 
   const fileItem = activeFile || (activeItem ? fileMap[activeItem] : undefined);
-  const missing = !!fileItem && "missing" in fileItem && Boolean(fileItem.missing);
+  // 文件对象可能来自旧 artifact 行：上游漏标 missing 时，空 URL 同样不可预览。
+  // 这里兜底成缺失态，避免把空 URL 交给 FilePreviewSwitch 抛异常。
+  const missing =
+    !!fileItem &&
+    (("missing" in fileItem && Boolean(fileItem.missing)) ||
+      (!fileItem.url && !fileItem.downloadUrl));
   const missingReason =
     fileItem && "missingReason" in fileItem ? fileItem.missingReason : undefined;
   const downloadUrl =

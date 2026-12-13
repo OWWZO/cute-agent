@@ -7,6 +7,7 @@ export type WorkspaceFileEntry = {
   directory: boolean;
   size: number;
   modifiedAt: number;
+  version?: string | null;
   contentType?: string | null;
   previewUrl?: string | null;
   downloadUrl?: string | null;
@@ -44,6 +45,8 @@ export function toChatWorkspaceFile(entry: WorkspaceFileEntry): CHAT.TFile {
     name: entry.name,
     type: fileType(entry.name),
     size: entry.size,
+    version: entry.version || undefined,
+    modifiedAt: entry.modifiedAt,
     mimeType: entry.contentType,
     previewUrl,
     downloadUrl,

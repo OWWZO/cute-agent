@@ -28,6 +28,7 @@ superseded_by:
   - `Cute-agent-app/src/test/java/org/wwz/ai/test/application/auth/AuthControllerTest.java`
   - `Cute-agent-app/src/test/java/org/wwz/ai/test/domain/ConversationHistoryControllerTest.java`
   - `Cute-agent-case/src/test/java/org/wwz/ai/application/agent/subagent/SubAgentDefinitionAdminApplicationServiceTest.java`
+  - `Cute-agent-trigger/src/test/java/org/wwz/ai/trigger/http/agent/AgentWorkspaceControllerTest.java`
 
 ## Controller 分组
 
@@ -62,6 +63,17 @@ superseded_by:
 |---|---|---|
 | `Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/agent/AgentWorkspaceController.java` | /api/agent/workspace/{sessionId}/archive、/api/agent/workspace/files/tree、/api/agent/workspace/files/stat、/api/agent/workspace/{sessionId}/content | `docs/reference/workspace-archive-api.md`、`docs/architecture/session-preview-contract.md` |
 | `Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/agent/AgentConversationHistoryController.java` | 会话列表、详情、偏好与 bootstrap | `docs/reference/history-pagination-cursor-contract.md`、`docs/reference/session-preferences-contract.md`、`docs/architecture/session-bootstrap-recovery-contract.md` |
+
+### Workspace 内容版本与缓存
+
+GET /api/agent/workspace/files/tree 与 GET /api/agent/workspace/files/stat
+返回文件和 `version`；内容端点接收 `v`，并按版本返回：
+
+- `v` 与当前版本一致：`Cache-Control: private, max-age=31536000, immutable`、`ETag`；
+- `v` 缺失或与当前版本不一致：`Cache-Control: private, no-cache`、最新内容、`X-Workspace-Version`；
+- `If-None-Match` 命中当前 ETag：304。
+
+详细契约见 `docs/reference/workspace-archive-api.md`。
 
 ### Agent 能力
 

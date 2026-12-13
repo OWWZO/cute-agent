@@ -29,10 +29,10 @@ from cute_tool.util.blocking_executor import run_blocking
 from cute_tool.util.file_util import upload_file_by_path
 from cute_tool.util.log_util import stage_timer
 from cute_tool.util.path_safety import is_path_within_root
+from cute_tool.util.workspace_roots import DEFAULT_SKILL_OUTPUT, allowed_workspace_roots
 
 # cute-tool 包根：.../cute-tool/cute_tool/tool/this.py → parents[2] = cute-tool
-_CUTE_TOOL_ROOT = Path(__file__).resolve().parents[2]
-_DEFAULT_SKILL_OUTPUT = _CUTE_TOOL_ROOT / "skilloutput"
+_DEFAULT_SKILL_OUTPUT = DEFAULT_SKILL_OUTPUT
 
 
 class CodeExecutionRequestError(ValueError):
@@ -271,7 +271,7 @@ def _workspace_path(request: CodeExecutionRequest) -> Path:
         candidate = Path(str(request.workspace_root).strip()).expanduser().resolve()
         if not any(
             is_path_within_root(candidate, root)
-            for root in _allowed_workspace_roots()
+            for root in allowed_workspace_roots()
         ):
             raise WorkspaceRootNotAllowedError(
                 "workspaceRoot is outside allowed workspace roots"
@@ -291,26 +291,6 @@ def _workspace_path(request: CodeExecutionRequest) -> Path:
         return (Path(skill_root).expanduser().resolve() / safe_id).resolve()
 
     return (_DEFAULT_SKILL_OUTPUT / safe_id).resolve()
-
-
-def _allowed_workspace_roots() -> tuple[Path, ...]:
-    roots = [_DEFAULT_SKILL_OUTPUT]
-    multi_root = (os.getenv("CODE_EXECUTION_WORKSPACE_ROOTS") or "").strip()
-    if multi_root:
-        roots.extend(
-            Path(item).expanduser().resolve()
-            for item in multi_root.split(os.pathsep)
-            if item.strip()
-        )
-    for env_name in (
-        "CODE_EXECUTION_WORKSPACE_ROOT",
-        "SKILL_OUTPUT_ROOT",
-        "CUTE_SKILL_OUTPUT_ROOT",
-    ):
-        value = (os.getenv(env_name) or "").strip()
-        if value:
-            roots.append(Path(value).expanduser().resolve())
-    return tuple(dict.fromkeys(roots))
 
 
 def _safe_session_id(request_id: str) -> str:

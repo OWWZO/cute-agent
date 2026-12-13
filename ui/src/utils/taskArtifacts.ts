@@ -278,6 +278,10 @@ export const normalizeTaskFile = (
     url: previewUrl || downloadUrl || "",
     type: toExtension(name, raw.artifactType || raw.type),
     size: toSize(raw.fileSize ?? raw.size),
+    version: firstText(raw.version) || undefined,
+    modifiedAt: Number.isFinite(Number(raw.modifiedAt))
+      ? Number(raw.modifiedAt)
+      : undefined,
     requestId: firstText(raw.requestId) || undefined,
     artifactRole: firstText(raw.artifactRole) || undefined,
     previewUrl: previewUrl || undefined,
@@ -530,28 +534,47 @@ const resolveTaskFileRequestId = (taskLike: any) => {
 
 export const getTaskFiles = (taskLike: any): CHAT.TFile[] => {
   const dedup = new Map<string, CHAT.TFile>();
+  // 同一文件在 artifactRefs / fileInfo 里可能一份带相对路径、一份只有下载地址。
+  // 身份以 relativePath 为主，但所有已知地址都作为别名参与合并，避免同一文件被拆成两张卡。
+  const aliases = new Map<string, string>();
   const requestId = resolveTaskFileRequestId(taskLike);
+
+  const identitiesOf = (file: CHAT.TFile): string[] => {
+    const values = [file.relativePath, file.resourceKey, file.downloadUrl, file.url]
+      .map((value) => value?.trim())
+      .filter(Boolean) as string[];
+    if (!values.length && file.name) {
+      values.push(`name:${file.name.trim()}`);
+    }
+    return [...new Set(values)];
+  };
 
   readRawFiles(taskLike).forEach((raw) => {
     const file = normalizeTaskFile(raw, { requestId });
     if (!file) {
       return;
     }
-    const key = file.downloadUrl || file.url || file.relativePath || file.resourceKey || file.name;
+    const identities = identitiesOf(file);
+    const key =
+      identities.map((identity) => aliases.get(identity)).find(Boolean) ||
+      identities[0];
     if (!key) {
       return;
     }
     const existing = dedup.get(key);
     if (!existing) {
       dedup.set(key, file);
+      identities.forEach((identity) => aliases.set(identity, key));
       return;
     }
-    dedup.set(key, {
+    const merged = {
       ...existing,
       ...file,
       relativePath: file.relativePath || existing.relativePath,
       originFileName: file.originFileName || existing.originFileName,
-    });
+    };
+    dedup.set(key, merged);
+    identitiesOf(merged).forEach((identity) => aliases.set(identity, key));
   });
 
   const files = Array.from(dedup.values());
@@ -580,6 +603,8 @@ export const getTaskFiles = (taskLike: any): CHAT.TFile[] => {
     missing: files[0].missing && primaryFilePatch.missing,
     missingReason: files[0].missingReason || primaryFilePatch.missingReason,
     resourceKey: files[0].resourceKey || primaryFilePatch.resourceKey,
+    version: files[0].version || primaryFilePatch.version,
+    modifiedAt: files[0].modifiedAt ?? primaryFilePatch.modifiedAt,
     mimeType: files[0].mimeType || primaryFilePatch.mimeType,
     relativePath: files[0].relativePath || primaryFilePatch.relativePath,
     originFileName: files[0].originFileName || primaryFilePatch.originFileName,

@@ -177,6 +177,45 @@ describe("workspaceFiles session aggregation", () => {
     expect(files.map((file) => file.relativePath)).toEqual(["out/report.md"]);
   });
 
+  it("keeps the versioned workspace entry over a live tool-card snapshot", () => {
+    const manifest = buildSessionFileManifestTask([
+      {
+        name: "report.md",
+        relativePath: "out/report.md",
+        size: 20,
+        modifiedAt: 2,
+        version: "v2",
+        previewUrl: "https://x/api/content?path=out%2Freport.md&v=v2",
+        downloadUrl: "https://x/api/content?path=out%2Freport.md&v=v2&download=1",
+        url: "https://x/api/content?path=out%2Freport.md&v=v2",
+      },
+    ] as never);
+    const liveTask = {
+      messageType: "file",
+      fileInfo: [
+        {
+          fileName: "report.md",
+          relativePath: "out/report.md",
+          domainUrl: "https://x/tool/preview/s/report.md",
+          ossUrl: "https://x/tool/download/s/report.md",
+          fileSize: 10,
+        },
+      ],
+    } as unknown as PanelItemType;
+    const tasks = buildSidebarFileTasks({
+      manifestTask: manifest,
+      liveTasks: [liveTask],
+      workspaceLoaded: true,
+    });
+
+    const files = collectWorkspaceFiles(tasks);
+
+    expect(files).toHaveLength(1);
+    expect(files[0]?.version).toBe("v2");
+    expect(files[0]?.url).toContain("v=v2");
+    expect(files[0]?.url).not.toContain("/tool/");
+  });
+
   it("includes user-uploaded chat.files in session file list", () => {
     const chatList = [
       {
@@ -408,6 +447,40 @@ describe("workspaceFiles session aggregation", () => {
     ]);
     expect(files).toHaveLength(1);
     expect(files[0]?.resourceKey).toBe("workspace/report.md");
+  });
+
+  it("同路径的工具卡文件与 workspace 文件共用路径身份，并保留最新版本", () => {
+    const artifactTask = {
+      messageType: "file",
+      fileInfo: [
+        {
+          fileName: "report.md",
+          relativePath: "reports/report.md",
+          resourceKey: "https://files.test/old/report.md",
+          domainUrl: "https://files.test/old/report.md",
+        },
+      ],
+    } as any;
+    const workspaceTask = buildSessionFileManifestTask([
+      {
+        name: "report.md",
+        relativePath: "reports/report.md",
+        size: 256,
+        version: "18bcfe56800-100-0",
+        previewUrl:
+          "https://files.test/content?path=reports%2Freport.md&v=18bcfe56800-100-0",
+      } as CHAT.TFile,
+    ]);
+
+    const files = collectWorkspaceFiles([
+      artifactTask,
+      ...(workspaceTask ? [workspaceTask] : []),
+    ]);
+
+    expect(files).toHaveLength(1);
+    expect(files[0]?.relativePath).toBe("reports/report.md");
+    expect(files[0]?.version).toBe("18bcfe56800-100-0");
+    expect(files[0]?.url).toContain("v=18bcfe56800-100-0");
   });
 });
 
@@ -766,7 +839,7 @@ describe("upsertWorkspaceTab：同一个文件只留一个预览 tab", () => {
 
     expect(next).toHaveLength(2);
     expect(next.map((tab) => workspaceTabKey(tab))).toEqual([
-      "workspace/out/page.html",
+      "out/page.html",
       "workspace/a.md",
     ]);
     expect(isTaskTab(next[0])).toBe(false);
@@ -797,7 +870,7 @@ describe("upsertWorkspaceTab：同一个文件只留一个预览 tab", () => {
     const once = upsertWorkspaceTab([], fileTab(1));
     const twice = upsertWorkspaceTab(once, fileTab(2));
     expect(twice).toHaveLength(1);
-    expect(workspaceTabKey(twice[0])).toBe("workspace/out/page.html");
+    expect(workspaceTabKey(twice[0])).toBe("out/page.html");
   });
 
   it("同一个任务重复打开仍然只有一个 tab（幂等）", () => {
@@ -832,8 +905,8 @@ describe("upsertWorkspaceTab：同一个文件只留一个预览 tab", () => {
   });
 
   it("tabPreviewFileKey：文件 tab 是它自己，任务 tab 是主产物，其余为空串", () => {
-    expect(tabPreviewFileKey(fileTab(1))).toBe("workspace/out/page.html");
-    expect(tabPreviewFileKey(taskTab("t-1"))).toBe("workspace/out/page.html");
+    expect(tabPreviewFileKey(fileTab(1))).toBe("out/page.html");
+    expect(tabPreviewFileKey(taskTab("t-1"))).toBe("out/page.html");
     expect(tabPreviewFileKey({
       kind: "session-tree",
       key: "session-tree"
@@ -841,7 +914,7 @@ describe("upsertWorkspaceTab：同一个文件只留一个预览 tab", () => {
   });
 
   it("taskTabPrimaryFileKey 只对任务 tab 生效，拿不到文件时是空串", () => {
-    expect(taskTabPrimaryFileKey(taskTab("t-1"))).toBe("workspace/out/page.html");
+    expect(taskTabPrimaryFileKey(taskTab("t-1"))).toBe("out/page.html");
     expect(taskTabPrimaryFileKey(fileTab(1))).toBe("");
     expect(
       taskTabPrimaryFileKey({

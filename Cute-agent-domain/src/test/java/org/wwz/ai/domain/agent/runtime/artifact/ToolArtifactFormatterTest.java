@@ -36,12 +36,12 @@ public class ToolArtifactFormatterTest {
     }
 
     @Test
-    public void docGenerateObservationAndArtifactSummaryContainOneFileList() {
+    public void fileToolObservationAndArtifactSummaryContainOneFileList() {
         org.wwz.ai.domain.agent.runtime.agent.AgentContext context =
                 org.wwz.ai.domain.agent.runtime.agent.AgentContext.builder().build();
         ToolArtifactSource source = ToolArtifactSource.builder()
                 .toolCallId("call-doc")
-                .toolName("document_generate")
+                .toolName("code_execution")
                 .build();
         context.bindCurrentToolArtifactSource(source);
         context.registerGeneratedArtifact(source, File.builder()
@@ -51,7 +51,7 @@ public class ToolArtifactFormatterTest {
                 .build());
 
         String observation = org.wwz.ai.domain.agent.runtime.tool.ToolObservationFormatter.format(
-                "document_generate",
+                "code_execution",
                 java.util.Map.of(
                         "ok", Boolean.TRUE,
                         "produced_files", List.of(java.util.Map.of("file_name", "report.docx"))));

@@ -136,8 +136,10 @@ Turn 分组、续跑 / 后台唤醒合并、导航轨和工作时长口径见 `d
   `undoneTurnId` 隐藏该轮，切换会话时清空。
 - 时间戳：冷投影按服务端本地时区把 `LocalDateTime` 转成绝对时间，避免与实时帧
   相差 8 小时。
-- 乐观消息：投影还没落 `userInput` 时，当前运行轮用本地输入文本兜底；
-  行一旦带上提示词就以行为准。
+- 乐观消息：投影还没落 `userInput` 时，当前运行轮按 `requestId` 读取本次提交快照，
+  不能用 canonical 上一轮的 `query` 兜底；行一旦带上同一 `requestId` 的提示词就以行为准。
+  该判断集中在 `ui/src/components/ChatView/pendingTurn.ts`，由 `pendingTurn.test.ts`
+  覆盖“提交快照优先 / 同 requestId 退场 / 运行中同文本去重 / 续跑不新开占位轮”。
 - HITL dock：`hitlDockFromRows` 只认 `kind=hitl` 的行，按 desktop > ask >
   approval 选最新 pending；旧任务树只在投影首帧未到（新会话）或集群模式兜底。
   用户提交后由服务端把同一行原地刷新成终态并推送，前端只读行状态，不再保留

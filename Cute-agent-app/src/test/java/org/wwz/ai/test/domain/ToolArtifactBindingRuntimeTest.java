@@ -24,7 +24,7 @@ public class ToolArtifactBindingRuntimeTest {
     @Test
     public void shouldMaintainArtifactRegistryAndHideInternalFiles() {
         AgentContext context = newAgentContext();
-        ToolArtifactSource source = newSource("call-file-001", "document_generate");
+        ToolArtifactSource source = newSource("call-file-001", "code_execution");
 
         context.registerGeneratedArtifact(source, createFile("scratch.txt",
                 "https://file.example.com/internal/scratch.txt", "内部草稿", true));
@@ -106,7 +106,7 @@ public class ToolArtifactBindingRuntimeTest {
         AgentContext context = newAgentContext();
         context.registerGeneratedArtifact(newSource("call-attach-001", "deep_search"),
                 createFile("summary.md", "https://file.example.com/deep/summary.md", "搜索摘要", false));
-        context.registerGeneratedArtifact(newSource("call-attach-002", "document_generate"),
+        context.registerGeneratedArtifact(newSource("call-attach-002", "code_execution"),
                 createFile("summary.md", "https://file.example.com/report/summary.md", "报告成品", false));
 
         TestAgent agent = new TestAgent();

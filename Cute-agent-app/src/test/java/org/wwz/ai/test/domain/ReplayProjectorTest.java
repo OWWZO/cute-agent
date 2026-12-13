@@ -255,13 +255,13 @@ public class ReplayProjectorTest {
     }
 
     @Test
-    public void shouldIgnoreInternalDigitalEmployeeAskDuringReplayProjection() {
+    public void shouldIgnoreInternalToolExtractDuringReplayProjection() {
         LocalDateTime now = LocalDateTime.of(2026, 5, 2, 12, 10, 0);
-        LlmInvocationView internalDigitalEmployeeInvocation = LlmInvocationView.builder()
+        LlmInvocationView internalToolExtractInvocation = LlmInvocationView.builder()
                 .invocationSeq(1)
                 .agentName("executor")
-                .callKind(ExecutionLedgerConstants.CALL_KIND_INTERNAL_DIGITAL_EMPLOYEE)
-                .responseText("{\"file_tool\":\"市场洞察专员\"}")
+                .callKind(ExecutionLedgerConstants.CALL_KIND_INTERNAL_TOOL_EXTRACT)
+                .responseText("extracted page summary")
                 .finishedAt(now.minusSeconds(5))
                 .build();
         LlmInvocationView executorInvocation = LlmInvocationView.builder()
@@ -273,7 +273,7 @@ public class ReplayProjectorTest {
                 .build();
 
         List<AgentStreamResult> frames = replayProjector.projectHistoryFrames(ReplayFactBundle.builder()
-                .llmInvocations(List.of(internalDigitalEmployeeInvocation, executorInvocation))
+                .llmInvocations(List.of(internalToolExtractInvocation, executorInvocation))
                 .build());
 
         Assert.assertEquals(1, frames.size());

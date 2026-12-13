@@ -28,6 +28,7 @@ public interface WorkspaceStore {
             boolean directory,
             long size,
             long modifiedAt,
+            String version,
             String contentType
     ) {
     }
@@ -36,6 +37,7 @@ public interface WorkspaceStore {
             String fileName,
             long size,
             String contentType,
+            String version,
             Resource resource
     ) {
     }

@@ -71,6 +71,15 @@ superseded_by:
 - `/tmp` 是 tmpfs，不保证跨 pause/resume；持久中间文件写 `/home/user/workspace`。
 - 本地模式下 skills 通过 symlink 进入 workspace，仍受 workspace root 约束。
 - E2B workspace 镜像是双向的，但冲突和失败必须显式 reconcile。
+- 回传写本地统一走 `_write_local_atomic`（临时文件 + `os.replace`）；Windows 上
+  目标文件被读取时按 `50/150/400/1000ms` 退避重试，而不是一次失败就放弃。
+- 恢复下载、远端删除回写的瞬时 I/O 失败记为 `warnings` + `pending_retry`，
+  `workspace_sync.status=partial`，不进入 `conflicts`，也不改变命令退出码。
+  真正双向冲突（`WORKSPACE_WRITE_CONFLICT`、`WORKSPACE_DELETE_CONFLICT`、
+  `WORKSPACE_PATH_REJECTED`）仍是失败终态。
+- manifest 的读取-合并-保存由 `merge_manifest` 在 `mirror_lock` 内完成：
+  进程内线程锁 + `.cute/e2b-sync.lock` 文件锁；新增/更新按 key 合并，删除用
+  CAS（锁内当前值必须仍等于锁外读到的旧值）。
 - WebFetch 默认最多 2MB、最多 5 次重定向。
 - chunked 响应的 `responseBytes` 必须是完整解码正文，不能是首个 `StreamReader.read()` 片段。
 - HTML Reader 回退全部失败时，`CONTENT_EXTRACTION_FAILED.details` 带 `readerProvidersTried` 和 `readerFallbackAttempts`；成功时 metadata 带 `readerFallback` 和 `readerProvider`。

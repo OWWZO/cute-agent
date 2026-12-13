@@ -61,6 +61,10 @@ superseded_by:
   SVG / 未知类型才进入 `<img>`，避免裂图。
 - 同名文件要结合 session / artifact lineage 判断，不能全局覆盖。
 - 文件段解析失败时保留正文，不能吞掉最终答案。
+- 时间线 `artifact` 文件卡只消费自包含产物（`previewUrl / downloadUrl / path /
+  title / size`）；空 URL 不渲染可点击卡，直接显示缺失态或不渲染。
+- CLI / browser / code_mode / workspace write/edit 的 `fileListOnly` 事件只同步
+  文件树，不生成时间线文件卡；文件展示走工具卡、助手正文和 workspace 文件树。
 
 ## 修改检查清单
 

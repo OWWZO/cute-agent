@@ -3,6 +3,7 @@ package org.wwz.ai.application.agent.file;
 import lombok.RequiredArgsConstructor;
 import org.springframework.core.io.Resource;
 import org.springframework.stereotype.Service;
+import org.springframework.util.StringUtils;
 import org.wwz.ai.application.agent.authorization.ConversationSessionAuthorizationService;
 import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceStore;
 
@@ -54,6 +55,7 @@ public class WorkspaceFileApplicationService {
                 content.fileName(),
                 content.size(),
                 content.contentType(),
+                content.version(),
                 content.resource()
         );
     }
@@ -61,22 +63,26 @@ public class WorkspaceFileApplicationService {
     private WorkspaceFileEntry toEntry(String sessionId, WorkspaceStore.WorkspaceEntry entry) {
         String contentUrl = entry.directory()
                 ? null
-                : buildContentUrl(sessionId, entry.relativePath());
+                : buildContentUrl(sessionId, entry.relativePath(), entry.version());
         return WorkspaceFileEntry.builder()
                 .relativePath(entry.relativePath())
                 .name(entry.name())
                 .directory(entry.directory())
                 .size(entry.size())
                 .modifiedAt(entry.modifiedAt())
+                .version(entry.version())
                 .contentType(entry.contentType())
                 .previewUrl(contentUrl)
                 .downloadUrl(contentUrl == null ? null : contentUrl + "&download=1")
                 .build();
     }
 
-    private static String buildContentUrl(String sessionId, String relativePath) {
+    private static String buildContentUrl(String sessionId, String relativePath, String version) {
         return "/api/agent/workspace/" + encodePathSegment(sessionId) + "/content?path="
-                + encodeQueryValue(relativePath);
+                + encodeQueryValue(relativePath)
+                + (StringUtils.hasText(version)
+                ? "&v=" + encodeQueryValue(version)
+                : "");
     }
 
     private static String encodePathSegment(String value) {
@@ -95,6 +101,7 @@ public class WorkspaceFileApplicationService {
         private boolean directory;
         private long size;
         private long modifiedAt;
+        private String version;
         private String contentType;
         private String previewUrl;
         private String downloadUrl;
@@ -112,6 +119,7 @@ public class WorkspaceFileApplicationService {
             String fileName,
             long size,
             String contentType,
+            String version,
             Resource resource
     ) {
     }

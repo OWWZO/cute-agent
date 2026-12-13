@@ -134,6 +134,10 @@ import {
   type SessionFileTasks,
 } from "./sessionFiles";
 import { useSessionFileTasks } from "./useSessionFileTasks";
+import {
+  resolvePendingTurnQuery,
+  shouldShowPendingTurn,
+} from "./pendingTurn";
 import { selectLatestTurnPreviewFile } from "@/utils/workspacePreview";
 import { useConversationProjection } from "@/conversation/data/useConversationProjection";
 import { isTurnSummaryFirst } from "@/conversation/data/turnSummaryMode";
@@ -240,7 +244,11 @@ type Props = {
   onEnsureSessionFiles?: () => Promise<CHAT.TFile[] | undefined>;
   onRefreshSessionFiles?: () => void;
   onTurnSettled?: () => void;
-  onWorkspaceFilesChanged?: (sessionId: string, files: CHAT.TFile[]) => void;
+  onWorkspaceFilesChanged?: (
+    sessionId: string,
+    files: CHAT.TFile[],
+    paths?: string[]
+  ) => void;
   onWorkspaceFilesSync?: (sessionId: string) => void;
   onRequestRunReplay?: (requestId: string) => Promise<unknown> | void;
   onLoadMoreHistory?: () => Promise<void> | void;
@@ -733,6 +741,7 @@ const ChatView: CuteType.FC<Props> = (props) => {
   const {
     setActiveRunState,
     loading: streamLoading,
+    pendingSubmitText,
     stopActiveRun,
     injectActiveRun,
     sendMessage,
@@ -771,6 +780,8 @@ const ChatView: CuteType.FC<Props> = (props) => {
     canonicalRunStatus,
     canonicalRequestIds: projectedTurnRequestIds.at(-1),
   });
+
+  const pendingSubmitQuery = pendingSubmitText(activeMainRequestId).trim();
 
   const requestReplay = useCallback(
     async (requestId: string) => {
@@ -1459,7 +1470,9 @@ const ChatView: CuteType.FC<Props> = (props) => {
             requestId: unit.turnId,
             query:
               rowText ||
-              (isLastTurn && loading ? activeChat?.query || "" : ""),
+              (isLastTurn && loading
+                ? resolvePendingTurnQuery(pendingSubmitQuery, activeChat?.query)
+                : ""),
             files: [],
             multiAgent: { tasks: [] },
             tasks: [],
@@ -1473,40 +1486,35 @@ const ChatView: CuteType.FC<Props> = (props) => {
       loading,
       mainProjection.turns,
       mainProjectionSessionId,
+      pendingSubmitQuery,
     ]
   );
   const pendingRowTurn = useMemo<RowTranscriptTurn | undefined>(() => {
-    if (!mainRowsMode || !loading) {
-      return undefined;
-    }
     const requestId = String(
       activeMainRequestId || activeChat?.requestId || ""
     );
-    const query = String(activeChat?.query || "").trim();
-    if (!query) {
-      return undefined;
-    }
-    // 续跑 run 属于上一轮的收尾；它没有新的用户输入，也绝不能再开一轮。
-    // 否则续跑刚开始、投影还没带出 RUNNING 行时，会用同一句提示词渲染出
-    // 第二个“待发送轮”，等投影到达又消失，表现为执行轨迹重复闪烁。
-    if (isContinuationRequestId(requestId)) {
-      return undefined;
-    }
-    if (
-      requestId &&
-      mainProjection.turns.some((unit) => unit.turnId === requestId)
-    ) {
-      return undefined;
-    }
+    const query = resolvePendingTurnQuery(
+      pendingSubmitQuery,
+      activeChat?.query
+    );
     const lastTurn = mainProjection.turns[mainProjection.turns.length - 1];
     const lastText = String(
       lastTurn?.userInput?.kind === "userInput"
         ? lastTurn.userInput.payload.text
         : ""
     ).trim();
-    // requestId 可能晚于投影到达；最新运行轮已经带上同一句提示词时，
-    // 投影已经接管，本地占位必须立刻退场，否则同一句用户消息会渲染两轮。
-    if (lastTurn?.status === "RUNNING" && lastText === query) {
+    if (
+      !shouldShowPendingTurn({
+        mainRowsMode,
+        loading,
+        requestId,
+        query,
+        turnIds: mainProjection.turns.map((unit) => unit.turnId),
+        lastTurnStatus: lastTurn?.status,
+        lastTurnText: lastText,
+        isContinuation: isContinuationRequestId(requestId),
+      })
+    ) {
       return undefined;
     }
     const turnId = requestId || `pending:${mainProjectionSessionId}`;
@@ -1555,6 +1563,7 @@ const ChatView: CuteType.FC<Props> = (props) => {
     mainProjection.turns,
     mainProjectionSessionId,
     mainRowsMode,
+    pendingSubmitQuery,
   ]);
   const visibleRowTurns = useMemo(
     () => {
@@ -1887,7 +1896,11 @@ const ChatView: CuteType.FC<Props> = (props) => {
           <GeneralInput
             key={inputKey}
             sessionId={conversation.sessionId}
-            contextUsage={activeChat?.contextUsage ?? null}
+            contextUsage={
+              mainProjection.sessionState?.contextUsage ??
+              activeChat?.contextUsage ??
+              null
+            }
             placeholder={sessionBusy ? "任务进行中，可发送指导…" : "希望 Cute 为你做哪些任务呢？"}
             showBtn={false}
             size="medium"
@@ -2044,7 +2057,7 @@ const ChatView: CuteType.FC<Props> = (props) => {
         }
         fallbackUserText={
           loading && turn.key === lastTurnKey
-            ? activeChat?.query
+            ? resolvePendingTurnQuery(pendingSubmitQuery, activeChat?.query)
             : undefined
         }
         onReview={

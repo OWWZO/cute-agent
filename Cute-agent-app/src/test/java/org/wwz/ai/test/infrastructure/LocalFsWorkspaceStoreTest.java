@@ -66,6 +66,41 @@ public class LocalFsWorkspaceStoreTest {
         );
     }
 
+    @Test
+    public void reportsSameVersionForListStatAndOpen() throws Exception {
+        Path root = Files.createTempDirectory("workspace-file-version");
+        Files.writeString(root.resolve("report.md"), "hello", StandardCharsets.UTF_8);
+        LocalFsWorkspaceStore store = store(root);
+
+        WorkspaceStore.WorkspaceEntry listed = store
+                .list("session-1", null, 100, 8)
+                .files()
+                .stream()
+                .filter(entry -> "report.md".equals(entry.relativePath()))
+                .findFirst()
+                .orElseThrow();
+        WorkspaceStore.WorkspaceEntry stat = store.stat("session-1", "report.md");
+        WorkspaceStore.WorkspaceContent content = store.open("session-1", "report.md");
+
+        Assert.assertNotNull(listed.version());
+        Assert.assertEquals(listed.version(), stat.version());
+        Assert.assertEquals(stat.version(), content.version());
+    }
+
+    @Test
+    public void versionChangesAfterFileIsModified() throws Exception {
+        Path root = Files.createTempDirectory("workspace-file-version-change");
+        Path file = root.resolve("report.md");
+        Files.writeString(file, "hello", StandardCharsets.UTF_8);
+        LocalFsWorkspaceStore store = store(root);
+        String before = store.stat("session-1", "report.md").version();
+
+        Files.writeString(file, "hello, workspace", StandardCharsets.UTF_8);
+        String after = store.stat("session-1", "report.md").version();
+
+        Assert.assertNotEquals(before, after);
+    }
+
     @Test(expected = WorkspaceFileMissingException.class)
     public void openingMissingFileFails() throws Exception {
         Path root = Files.createTempDirectory("workspace-file-missing");

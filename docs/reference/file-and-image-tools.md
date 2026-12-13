@@ -6,7 +6,7 @@ owner: wwz
 created: 2026-11-29
 last_reviewed: 2026-11-29
 verified_commit: 86e17304
-scope: ocr + pdf + word + excel + csv + html + docgen + image generation
+scope: ocr + image generation
 source_zread:
 supersedes:
 superseded_by:
@@ -20,8 +20,9 @@ superseded_by:
 
 ## 适用范围
 
-- 文档读取：`image_ocr`、`pdf_reader`、`word_reader`、`excel_reader`、`csv_processor`、`html_processor`。
-- 文档生成：Document、Excel、Slides、Template、ThemeDesigner。
+- 图片文字识别：`image_ocr`。
+- PDF/Word/Excel/CSV/HTML 文件读取：已退役，统一由 `code_execution` 或 Skill 脚本在工作区内完成。
+- 文档生成：已退役，统一由 `code_execution` 或 Skill 脚本生成可交付文件。
 - 图片生成：工具、执行内核、工作区服务、前端页面。
 
 ## 证据基线
@@ -30,7 +31,7 @@ superseded_by:
 - 核对日期：2026-11-29
 - 主要代码入口：
   - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/tool/common/docread/`
-  - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/tool/common/docgen/`
+  - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/tool/common/CodeExecutionTool.java`
   - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/image/service/impl/ImageGenerationExecutionKernelImpl.java`
 - 保护测试：
   - `Cute-agent-app/src/test/java/org/wwz/ai/test/domain/WorkspaceImageGenerationServiceTest.java`
@@ -46,11 +47,11 @@ superseded_by:
 
 ## 默认值与不变量
 
-- 文档读取工具应输出结构化结果和可读文本，不应把原始二进制塞给模型。
-- 文档生成工具产生的文件必须进入 workspace / artifact 体系。
+- `image_ocr` 应输出结构化结果和可读文本，不应把原始二进制塞给模型。
+- `code_execution` / Skill 脚本产生的文件必须进入 workspace / artifact 体系。
 - 图片生成默认配置可能为空，工具不可用时应明确降级。
 - Grok 明确不支持 mask；非 Grok 的 2k / 4k 档可能强制 `n=1`，并在 notes 中说明。
-- OCR / 文档读取要受文件大小、格式和工作区路径约束。
+- OCR 要受文件大小、格式和工作区路径约束。
 - 前端预览失败不能导致产物丢失。
 
 ## 修改检查清单

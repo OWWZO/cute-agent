@@ -9,6 +9,8 @@ import org.wwz.ai.domain.agent.ledger.model.DialogueRunView;
 import org.wwz.ai.domain.agent.ledger.model.ExecutionLedgerConstants;
 import org.wwz.ai.domain.agent.ledger.timeline.StreamPayloadResolver;
 import org.wwz.ai.domain.agent.ledger.timeline.TimelineItemView;
+import org.wwz.ai.domain.agent.runtime.dto.CodeInterpreterResponse;
+import org.wwz.ai.domain.agent.runtime.dto.File;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -27,6 +29,29 @@ import java.util.stream.Collectors;
 @Slf4j
 public final class ConversationRowMapper {
     private static final String UNKNOWN_LOGICAL_TYPE = "unknown";
+
+    /**
+     * 索引型文件事件：只同步 workspace 文件树，不再单独成卡。
+     *
+     * <p>CLI / browser / code_mode 的产物是“工具执行过程中的文件”，
+     * 不是用户可见的正式交付物；它们的展示入口是工具卡、助手终答和文件树。</p>
+     */
+    private static final Set<String> INDEX_ONLY_FILE_TOOL_NAMES = Set.of(
+            "run_sql",
+            "workspace_write",
+            "workspace_edit",
+            "code_interpreter",
+            "code_execution",
+            "data_analysis",
+            "browser",
+            "agent_browser",
+            "host_cli",
+            "bash",
+            "code_mode"
+    );
+
+    /** code_mode 内部调用登记为 code_mode.browser / code_mode.host。 */
+    private static final String CODE_MODE_TOOL_PREFIX = "code_mode.";
 
     /** 每个 run 在会话排序里的区间宽度；run id 单调递增，作为高位天然稳定。 */
     static final long ORDER_KEY_RUN_WIDTH = 1_000_000L;
@@ -53,12 +78,6 @@ public final class ConversationRowMapper {
             // 目录行可能只有 itemId/kind/status；没有可识别类型时显式跳过，
             // 不能把 null 传进 Set.contains 打断整条会话投影。
             UNKNOWN_LOGICAL_TYPE
-    );
-
-    /** 这些工具会额外发一条只同步文件目录的 file 事件；时间线不应再画文件卡。 */
-    private static final Set<String> WORKSPACE_FILE_TOOL_NAMES = Set.of(
-            "workspace_write",
-            "workspace_edit"
     );
 
     /** 仍由旧专用组件渲染、需要额外 stage 载荷的工具类型。 */
@@ -105,7 +124,7 @@ public final class ConversationRowMapper {
                 rows.add(row);
             }
         }
-        return dropWorkspaceFileArtifacts(rows);
+        return dropIndexOnlyFileArtifacts(rows);
     }
 
     /**
@@ -175,22 +194,43 @@ public final class ConversationRowMapper {
 
     /**
      * 冷回放里 file 事件可能只剩目录行，没有 {@code fileListOnly} 字段；
-     * 这时用父工具身份兜底，避免 workspace_write/edit 的产物被画成第二张文件卡。
+     * 这时用工具身份兜底，避免 CLI / browser / code_mode 的中间文件被画成文件卡。
      */
-    private static List<ConversationRow> dropWorkspaceFileArtifacts(List<ConversationRow> rows) {
-        Set<String> workspaceToolCalls = rows.stream()
+    private static List<ConversationRow> dropIndexOnlyFileArtifacts(List<ConversationRow> rows) {
+        if (rows == null || rows.isEmpty()) {
+            return rows;
+        }
+        Set<String> indexOnlyToolCalls = rows.stream()
                 .filter(row -> row.getKind() == ConversationRowKind.TOOL_CALL)
-                .filter(row -> WORKSPACE_FILE_TOOL_NAMES.contains(
-                        StringUtils.defaultString(payloadText(row, "toolName"))))
+                .filter(row -> isIndexOnlyToolName(payloadText(row, "toolName")))
                 .map(row -> payloadText(row, "toolCallId"))
                 .filter(StringUtils::isNotBlank)
                 .collect(Collectors.toSet());
-        if (workspaceToolCalls.isEmpty()) {
-            return rows;
-        }
         rows.removeIf(row -> row.getKind() == ConversationRowKind.ARTIFACT
-                && workspaceToolCalls.contains(parentToolCallId(row.getParentRowId())));
+                && isIndexOnlyArtifactRow(row, indexOnlyToolCalls));
         return rows;
+    }
+
+    private static boolean isIndexOnlyArtifactRow(ConversationRow row,
+                                                  Set<String> indexOnlyToolCalls) {
+        Object fileListOnly = row.getPayload() == null
+                ? null
+                : row.getPayload().get("fileListOnly");
+        if (Boolean.TRUE.equals(fileListOnly)
+                || (fileListOnly != null && "true".equalsIgnoreCase(String.valueOf(fileListOnly)))) {
+            return true;
+        }
+        if (isIndexOnlyToolName(payloadText(row, "toolName"))) {
+            return true;
+        }
+        String parentToolCallId = parentToolCallId(row.getParentRowId());
+        return parentToolCallId != null && indexOnlyToolCalls.contains(parentToolCallId);
+    }
+
+    private static boolean isIndexOnlyToolName(String rawToolName) {
+        String normalized = StringUtils.lowerCase(StringUtils.trimToEmpty(rawToolName));
+        return INDEX_ONLY_FILE_TOOL_NAMES.contains(normalized)
+                || normalized.startsWith(CODE_MODE_TOOL_PREFIX);
     }
 
     private static String parentToolCallId(String parentRowId) {
@@ -245,9 +285,10 @@ public final class ConversationRowMapper {
             return null;
         }
         ConversationRowKind kind = promoteDispatchToSubagent(resolveKind(item), item, eventData);
-        if (kind == ConversationRowKind.ARTIFACT && isFileListOnly(eventData)) {
-            // workspace_write/edit 的 file 事件只用于同步文件目录，旧时间线也把它过滤掉。
-            // 落成 artifact 行会额外画一张与工具卡重复的文件卡。
+        if (kind == ConversationRowKind.ARTIFACT
+                && (isFileListOnly(eventData) || isLegacyIndexOnlyFileEvent(eventData))) {
+            // 索引型 file 事件只同步文件目录，不能落成时间线文件卡。
+            // 新事件显式带 fileListOnly；旧数据按工具身份兜底。
             return null;
         }
         Map<String, Object> payload = payloadOf(kind, item, eventData);
@@ -370,6 +411,14 @@ public final class ConversationRowMapper {
         Object value = StreamPayloadResolver.resolve(eventData).flattened().get("fileListOnly");
         return Boolean.TRUE.equals(value)
                 || (value != null && "true".equalsIgnoreCase(String.valueOf(value)));
+    }
+
+    /**
+     * 旧数据没有 {@code fileListOnly}：按工具身份识别索引型文件事件。
+     * 新事件必须显式带 {@code fileListOnly=true}，不依赖这条兜底。
+     */
+    private static boolean isLegacyIndexOnlyFileEvent(Map<String, Object> eventData) {
+        return isIndexOnlyToolName(StreamPayloadResolver.resolve(eventData).text("toolName"));
     }
 
     private static long orderBase(DialogueRunView run) {
@@ -537,17 +586,42 @@ public final class ConversationRowMapper {
                         firstValueFrom(toolViews, "parentToolUseId")));
             }
             case ARTIFACT -> {
+                Map<String, Object> fileInfo = firstFileInfoEntry(resolved);
                 Map<String, Object> artifactRef = firstArtifactRef(resolved);
                 putIfPresent(payload, "path", firstText(
+                        fileInfo.get("relativePath"),
                         artifactRef.get("relativePath"),
                         resolved.text("relativePath", "fileName", "filePath")));
                 putIfPresent(payload, "title", firstText(
+                        fileInfo.get("fileName"),
+                        artifactRef.get("fileName"),
                         resolved.text("fileName")));
-                putIfPresent(payload, "mime", resolved.text("mimeType"));
-                putIfPresent(payload, "previewUrl", resolved.text("previewUrl"));
-                putIfPresent(payload, "downloadUrl", resolved.text("downloadUrl"));
-                putIfPresent(payload, "size", resolved.value("fileSize"));
-                putIfPresent(payload, "resourceKey", resolved.text("resourceKey"));
+                putIfPresent(payload, "mime", firstText(
+                        fileInfo.get("mimeType"),
+                        artifactRef.get("mimeType"),
+                        resolved.text("mimeType")));
+                putIfPresent(payload, "previewUrl", firstText(
+                        fileInfo.get("domainUrl"),
+                        fileInfo.get("previewUrl"),
+                        artifactRef.get("domainUrl"),
+                        artifactRef.get("previewUrl"),
+                        resolved.text("previewUrl")));
+                putIfPresent(payload, "downloadUrl", firstText(
+                        fileInfo.get("ossUrl"),
+                        fileInfo.get("downloadUrl"),
+                        artifactRef.get("ossUrl"),
+                        artifactRef.get("downloadUrl"),
+                        resolved.text("downloadUrl")));
+                putIfPresent(payload, "size", firstNonNull(
+                        fileInfo.get("fileSize"),
+                        artifactRef.get("fileSize"),
+                        resolved.value("fileSize")));
+                putIfPresent(payload, "resourceKey", firstText(
+                        fileInfo.get("resourceKey"),
+                        artifactRef.get("resourceKey"),
+                        resolved.text("resourceKey")));
+                putIfPresent(payload, "toolName", resolved.text("toolName"));
+                putIfPresent(payload, "fileListOnly", resolved.value("fileListOnly"));
             }
             case HITL -> {
                 putIfPresent(payload, "interactionType", resolved.logicalType());
@@ -721,6 +795,41 @@ public final class ConversationRowMapper {
      */
     private static Map<String, Object> firstArtifactRef(StreamPayloadResolver.Resolved resolved) {
         return firstMapEntry(resolved.value("artifactRefs"));
+    }
+
+    /**
+     * fileInfo 可能是已序列化的 Map，也可能是实时链路里的 File / FileInfo 值对象。
+     * 产物行必须从这三种形态里拿到同一组 URL 字段。
+     */
+    private static Map<String, Object> firstFileInfoEntry(StreamPayloadResolver.Resolved resolved) {
+        Object raw = resolved.value("fileInfo");
+        if (!(raw instanceof List<?> list)) {
+            return new LinkedHashMap<>();
+        }
+        for (Object item : list) {
+            if (item instanceof Map<?, ?> map) {
+                return copyMap(map);
+            }
+            if (item instanceof File file) {
+                Map<String, Object> entry = new LinkedHashMap<>();
+                entry.put("fileName", file.getFileName());
+                entry.put("relativePath", file.getRelativePath());
+                entry.put("domainUrl", file.getDomainUrl());
+                entry.put("ossUrl", file.getOssUrl());
+                entry.put("fileSize", file.getFileSize());
+                return entry;
+            }
+            if (item instanceof CodeInterpreterResponse.FileInfo fileInfo) {
+                Map<String, Object> entry = new LinkedHashMap<>();
+                entry.put("fileName", fileInfo.getFileName());
+                entry.put("relativePath", fileInfo.getRelativePath());
+                entry.put("domainUrl", fileInfo.getDomainUrl());
+                entry.put("ossUrl", fileInfo.getOssUrl());
+                entry.put("fileSize", fileInfo.getFileSize());
+                return entry;
+            }
+        }
+        return new LinkedHashMap<>();
     }
 
     private static Map<String, Object> firstMapEntry(Object raw) {

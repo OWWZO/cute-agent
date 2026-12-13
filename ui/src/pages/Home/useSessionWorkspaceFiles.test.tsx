@@ -3,24 +3,31 @@ import { createRoot } from "react-dom/client";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useSessionWorkspaceFiles } from "./useSessionWorkspaceFiles";
+import { emitSessionNotice } from "@/conversation/data/sessionNoticeBus";
 
 const listWorkspaceFiles = vi.hoisted(() => vi.fn());
+const statWorkspaceFile = vi.hoisted(() => vi.fn());
 
 vi.mock("@/services/agentWorkspace", () => ({
   agentWorkspaceApi: {
     listFiles: listWorkspaceFiles,
+    statFile: statWorkspaceFile,
   },
   toChatWorkspaceFile: (entry: {
     relativePath: string;
     name: string;
     size: number;
     previewUrl?: string;
+    version?: string;
+    modifiedAt?: number;
   }) => ({
     name: entry.name,
     type: entry.name.split(".").pop() || "",
     size: entry.size,
     url: entry.previewUrl || "",
     previewUrl: entry.previewUrl || "",
+    version: entry.version,
+    modifiedAt: entry.modifiedAt,
     resourceKey: entry.relativePath,
     relativePath: entry.relativePath,
   }),
@@ -239,6 +246,7 @@ describe("useSessionWorkspaceFiles", () => {
   beforeEach(() => {
     installDom();
     vi.clearAllMocks();
+    statWorkspaceFile.mockResolvedValue(liveFile);
     listWorkspaceFiles.mockResolvedValue({
       files: [reportFile],
       truncated: false,
@@ -320,6 +328,119 @@ describe("useSessionWorkspaceFiles", () => {
         .map((file) => file.name)
         .sort()
     ).toEqual(["live.md", "report.md"]);
+
+    await root.unmount();
+  });
+
+  it("带相对路径的文件事件只 stat 受影响文件，不重读整棵树", async () => {
+    const root = renderHook(() =>
+      useSessionWorkspaceFiles({
+        currentSessionId: "session-a",
+        hasContent: true,
+      })
+    );
+    await root.render();
+
+    await act(async () => {
+      await root.result.current.loadSessionWorkspaceFiles("session-a");
+    });
+    statWorkspaceFile.mockResolvedValueOnce({
+      ...liveFile,
+      version: "v-live-2",
+      modifiedAt: 2,
+    });
+
+    await act(async () => {
+      root.result.current.applyLiveWorkspaceFiles("session-a", [
+        { name: "live.md", relativePath: "live.md" } as CHAT.TFile,
+      ]);
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 180));
+    });
+
+    expect(statWorkspaceFile).toHaveBeenCalledWith("session-a", "live.md");
+    expect(listWorkspaceFiles).toHaveBeenCalledTimes(1);
+    expect(
+      root.result.current.visibleSessionWorkspaceFiles
+        .map((file) => file.name)
+        .sort()
+    ).toEqual(["live.md", "report.md"]);
+
+    await root.unmount();
+  });
+
+  it("workspace.changed 通知携带 paths 时只 stat 通知路径", async () => {
+    const root = renderHook(() =>
+      useSessionWorkspaceFiles({
+        currentSessionId: "session-a",
+        hasContent: true,
+      })
+    );
+    await root.render();
+
+    await act(async () => {
+      await root.result.current.loadSessionWorkspaceFiles("session-a");
+    });
+    statWorkspaceFile.mockResolvedValueOnce({
+      ...liveFile,
+      version: "v-live-3",
+      modifiedAt: 3,
+    });
+
+    await act(async () => {
+      emitSessionNotice("session-a", {
+        kind: "workspace.changed",
+        payload: {
+          kind: "workspace.changed",
+          rootSessionId: "session-a",
+          paths: ["live.md"],
+        },
+      });
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 180));
+    });
+
+    expect(statWorkspaceFile).toHaveBeenCalledWith("session-a", "live.md");
+    expect(listWorkspaceFiles).toHaveBeenCalledTimes(1);
+
+    await root.unmount();
+  });
+
+  it("stat 失败时回退整树重读，而不是把文件当成已删除", async () => {
+    const root = renderHook(() =>
+      useSessionWorkspaceFiles({
+        currentSessionId: "session-a",
+        hasContent: true,
+      })
+    );
+    await root.render();
+
+    await act(async () => {
+      await root.result.current.loadSessionWorkspaceFiles("session-a");
+    });
+    statWorkspaceFile.mockRejectedValueOnce(new Error("network down"));
+    listWorkspaceFiles.mockResolvedValueOnce({
+      files: [reportFile, liveFile],
+      truncated: false,
+      total: 2,
+    });
+
+    await act(async () => {
+      root.result.current.applyLiveWorkspaceFiles("session-a", [
+        { name: "live.md", relativePath: "live.md" } as CHAT.TFile,
+      ]);
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 320));
+    });
+
+    expect(statWorkspaceFile).toHaveBeenCalledWith("session-a", "live.md");
+    expect(listWorkspaceFiles).toHaveBeenCalledTimes(2);
+    expect(
+      root.result.current.visibleSessionWorkspaceFiles.map((file) => file.name)
+    ).toContain("live.md");
 
     await root.unmount();
   });

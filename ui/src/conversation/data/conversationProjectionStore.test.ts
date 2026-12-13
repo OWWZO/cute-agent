@@ -184,6 +184,7 @@ describe("conversation projection store", () => {
       ],
       subagents: { childSessionIds: [], running: [], endedTotal: 0 },
       plan: null,
+      contextUsage: null,
     };
     useConversationProjectionStore
       .getState()

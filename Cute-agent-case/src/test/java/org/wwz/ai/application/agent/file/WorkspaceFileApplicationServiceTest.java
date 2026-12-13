@@ -23,9 +23,10 @@ public class WorkspaceFileApplicationServiceTest {
         WorkspaceFileApplicationService.WorkspaceFileEntry file = tree.getFiles().get(0);
         Assert.assertEquals("notes/report.md", file.getRelativePath());
         Assert.assertEquals(
-                "/api/agent/workspace/session-1/content?path=notes%2Freport.md",
+                "/api/agent/workspace/session-1/content?path=notes%2Freport.md&v=18bcfe56800-5-0",
                 file.getPreviewUrl()
         );
+        Assert.assertEquals("18bcfe56800-5-0", file.getVersion());
         Assert.assertFalse(file.getPreviewUrl().contains("token="));
         Assert.assertEquals(file.getPreviewUrl() + "&download=1", file.getDownloadUrl());
     }
@@ -48,6 +49,7 @@ public class WorkspaceFileApplicationServiceTest {
         Assert.assertEquals("report.md", content.fileName());
         Assert.assertEquals(5L, content.size());
         Assert.assertEquals("text/markdown; charset=utf-8", content.contentType());
+        Assert.assertEquals("18bcfe56800-5-0", content.version());
         Assert.assertEquals(
                 "hello",
                 new String(content.resource().getInputStream().readAllBytes(), StandardCharsets.UTF_8)
@@ -80,7 +82,7 @@ public class WorkspaceFileApplicationServiceTest {
             @Override
             public WorkspaceEntry stat(String sessionId, String path) {
                 if ("notes".equals(path)) {
-                    return new WorkspaceEntry("notes", "notes", true, 0L, 1L, null);
+                    return new WorkspaceEntry("notes", "notes", true, 0L, 1L, "1-0-0", null);
                 }
                 return fileEntry();
             }
@@ -94,6 +96,7 @@ public class WorkspaceFileApplicationServiceTest {
                         "report.md",
                         5L,
                         "text/markdown; charset=utf-8",
+                        "18bcfe56800-5-0",
                         resource
                 );
             }
@@ -105,6 +108,7 @@ public class WorkspaceFileApplicationServiceTest {
                         false,
                         5L,
                         1_700_000_000_000L,
+                        "18bcfe56800-5-0",
                         "text/markdown; charset=utf-8"
                 );
             }

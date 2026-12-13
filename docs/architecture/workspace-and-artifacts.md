@@ -58,8 +58,10 @@ superseded_by:
 2. `WorkspaceFileEventPrinter` 把 `file` 事件留给子会话投影流（或透传回退的父流），保持原有时间线行为；
 3. 同一事件同时发布到**根会话**事件总线，`packageType=workspace_file`；
 4. 前端常驻控制流消费该帧，只把它当作“workspace 变了”的失效信号；
-5. `useSessionWorkspaceFiles` 重新读取
-   `GET /api/agent/workspace/files/tree?sessionId=...`，用磁盘 workspace 覆盖左侧文件列表。
+5. 事件带 `relativePath` 时，`useSessionWorkspaceFiles` 只对受影响路径调用
+   `GET /api/agent/workspace/files/stat`，用返回的版本化 URL 更新文件列表；
+   事件没有路径、路径过多或 stat 失败时才回退重读
+   `GET /api/agent/workspace/files/tree?sessionId=...`。
 
 文件事实不再来自会话产物索引。读取面通过 `WorkspaceStore` 端口取数：本地实现
 `LocalFsWorkspaceStore` 直接遍历 `WorkspaceService.resolveSessionWorkspaceRoot`
@@ -68,10 +70,16 @@ superseded_by:
 `workspace_file` 事件只负责低延迟提示，漏帧不会造成永久缺项：切会话、刷新、
 打开文件面板都会重新读取 tree。
 
-内容预览走 `GET /api/agent/workspace/{sessionId}/content?path=...`，不带 token：
+内容预览走 `GET /api/agent/workspace/{sessionId}/content?path=...&v=...`，不带 token：
 拿到 `sessionId + 精确相对路径` 即可读取，刚写完的文件第一次点击就能打开，
 不依赖 artifact 登记或文件服务索引是否已追上。路径仍受 workspace 根约束，
 读取侧不创建目录，未知 sessionId 只返回 404。
+
+`version` 由 `WorkspaceStore` 按文件元数据生成（本地实现是修改时间、大小和文件身份），
+不读取文件内容。带 `v` 且与当前版本一致的请求返回
+`Cache-Control: private, max-age=31536000, immutable` 和 `ETag`；`v` 缺失或与当前
+版本不一致时返回 `private, no-cache` 和最新内容；`If-None-Match` 命中时返回 304。
+这样文件未变时走浏览器缓存，文件变更时 URL 变化、立即读取最新版本。
 
 左侧「会话文件」列表同样以 workspace 清单为唯一事实源：清单加载完成后，
 不再把每轮 run 的 artifact 合并进列表，只保留 workspace 树和当前流式任务。
@@ -98,9 +106,9 @@ artifact 只在清单尚未到达（草稿会话、首屏请求中）时兜底�
 1. Agent 工具写入 workspace 文件。
 2. 文件变更进入 workspace read state / registration。
 3. 产物工具或上传器登记 artifact。
-4. `workspace_file` 事件通知前端重新读取 workspace tree。
-5. 前端根据文件类型打开对应工作区标签，内容直接读签名 workspace 文件 URL。
-6. 刷新后从 session / replay 数据恢复 artifact 引用和预览状态。
+4. `workspace_file` 事件携带路径时，前端逐文件 `stat`；没有路径或漏帧时重读 workspace tree。
+5. 文件标签以 `relativePath` 为身份；workspace catalog 的版本化 URL 优先，工具卡快照 URL 只做兜底。
+6. 刷新后从 session / replay 数据恢复 artifact 引用；打开文件时先对账版本，再决定命中缓存还是重载。
 
 ## 关键不变量
 
@@ -108,6 +116,8 @@ artifact 只在清单尚未到达（草稿会话、首屏请求中）时兜底�
 - 子 Agent 文件产物要保留根 session 归属，不能丢失 lineage。
 - 子 Agent 文件事件不能只写父 run 流；必须同时按根会话作用域发布。
 - `workspace_file` 控制帧不带 eventSeq，不能进入时间线回放；漏帧靠重新读取 workspace tree 补偿。
+- 文件身份是 `relativePath`，不是某一次 artifact 的 URL；同路径的工具卡和文件树必须收敛到同一个 tab。
+- 有 `v` 且版本匹配的内容 URL 才允许 immutable；无版本或旧版本 URL 必须 no-cache。
 - `/files` 是后台对齐读取，失败不弹全局 toast；草稿会话（只有前端 sessionId）不建控制流。
 - `$$$` 文件卡要能映射到真实 workspace 文件。
 - HTML 产物不能因截断被误判为损坏。

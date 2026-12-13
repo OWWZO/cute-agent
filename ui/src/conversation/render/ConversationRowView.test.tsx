@@ -198,4 +198,46 @@ describe("ConversationRowView assistant body", () => {
     expect(html).toContain("AI agent");
     expect(html).toContain("搜索完成");
   });
+
+  it("renders a self-contained artifact row as a file card", () => {
+    const html = renderToStaticMarkup(
+      <ConversationRowView
+        row={row({
+          kind: "artifact",
+          status: "COMPLETED",
+          payload: {
+            path: "reports/报告.pdf",
+            title: "报告.pdf",
+            previewUrl: "https://files.example.com/reports/report.pdf",
+            downloadUrl: "https://oss.example.com/reports/report.pdf",
+            size: 2048,
+          },
+        })}
+        chat={{} as CHAT.SessionTurnSummary}
+        sessionId="session-1"
+      />
+    );
+
+    expect(html).toContain("报告.pdf");
+    expect(html).toContain("data-conversation-kind=\"artifact\"");
+  });
+
+  it("drops an artifact row without any readable URL", () => {
+    const html = renderToStaticMarkup(
+      <ConversationRowView
+        row={row({
+          kind: "artifact",
+          status: "COMPLETED",
+          payload: {
+            path: "hw8-detail.png",
+            title: "hw8-detail.png",
+          },
+        })}
+        chat={{} as CHAT.SessionTurnSummary}
+        sessionId="session-1"
+      />
+    );
+
+    expect(html).toBe("");
+  });
 });

@@ -18,6 +18,8 @@ export const getFileSnapshot = (file: CHAT.TFile) =>
     file.downloadUrl,
     file.type,
     file.size,
+    file.version,
+    file.modifiedAt,
     file.missing,
     file.missingReason,
     file.resourceKey,

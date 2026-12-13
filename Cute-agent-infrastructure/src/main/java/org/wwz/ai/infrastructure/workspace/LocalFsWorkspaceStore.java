@@ -57,7 +57,7 @@ public class LocalFsWorkspaceStore implements WorkspaceStore {
         List<WorkspaceEntry> entries = new ArrayList<>();
         if (!Files.isDirectory(base, LinkOption.NOFOLLOW_LINKS)) {
             if (Files.isRegularFile(base, LinkOption.NOFOLLOW_LINKS)) {
-                entries.add(toEntry(root, base));
+                entries.add(toEntry(root, base, readAttributes(base)));
             }
             return new WorkspaceTree(entries, false, entries.size());
         }
@@ -85,7 +85,7 @@ public class LocalFsWorkspaceStore implements WorkspaceStore {
                     if (!attrs.isRegularFile() || Files.isSymbolicLink(file)) {
                         return FileVisitResult.CONTINUE;
                     }
-                    entries.add(toEntry(root, file));
+                    entries.add(toEntry(root, file, attrs));
                     return FileVisitResult.CONTINUE;
                 }
 
@@ -107,44 +107,49 @@ public class LocalFsWorkspaceStore implements WorkspaceStore {
     public WorkspaceEntry stat(String sessionId, String path) {
         Path root = requireRoot(sessionId);
         Path target = resolveInsideRoot(root, path);
-        if (Files.isDirectory(target, LinkOption.NOFOLLOW_LINKS)) {
+        BasicFileAttributes attrs = readAttributes(target);
+        if (attrs.isDirectory()) {
             return new WorkspaceEntry(
                     relativePath(root, target),
                     fileName(target),
                     true,
                     0L,
-                    modifiedAt(target),
+                    attrs.lastModifiedTime().toMillis(),
+                    versionOf(attrs),
                     null
             );
         }
-        if (!Files.isRegularFile(target, LinkOption.NOFOLLOW_LINKS)) {
+        if (!attrs.isRegularFile()) {
             throw new WorkspaceFileMissingException("文件不存在");
         }
-        return toEntry(root, target);
+        return toEntry(root, target, attrs);
     }
 
     @Override
     public WorkspaceContent open(String sessionId, String path) {
         Path root = requireRoot(sessionId);
         Path target = resolveInsideRoot(root, normalizeRelativePath(path));
-        if (!Files.isRegularFile(target, LinkOption.NOFOLLOW_LINKS)) {
+        BasicFileAttributes attrs = readAttributes(target);
+        if (!attrs.isRegularFile()) {
             throw new WorkspaceFileMissingException("文件不存在");
         }
         return new WorkspaceContent(
                 fileName(target),
-                fileSize(target),
+                attrs.size(),
                 contentType(target),
+                versionOf(attrs),
                 new FileSystemResource(target)
         );
     }
 
-    private WorkspaceEntry toEntry(Path root, Path file) {
+    private WorkspaceEntry toEntry(Path root, Path file, BasicFileAttributes attrs) {
         return new WorkspaceEntry(
                 relativePath(root, file),
                 fileName(file),
                 false,
-                fileSize(file),
-                modifiedAt(file),
+                attrs.size(),
+                attrs.lastModifiedTime().toMillis(),
+                versionOf(attrs),
                 contentType(file)
         );
     }
@@ -202,20 +207,26 @@ public class LocalFsWorkspaceStore implements WorkspaceStore {
         return name == null ? "" : name.toString();
     }
 
-    private static long fileSize(Path file) {
+    private static BasicFileAttributes readAttributes(Path file) {
         try {
-            return Files.size(file);
+            return Files.readAttributes(file, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
         } catch (IOException e) {
-            return 0L;
+            throw new WorkspaceFileMissingException("文件或目录不存在");
         }
     }
 
-    private static long modifiedAt(Path file) {
-        try {
-            return Files.getLastModifiedTime(file).toMillis();
-        } catch (IOException e) {
-            return 0L;
-        }
+    /**
+     * 轻量内容版本：不读文件内容，只依赖大小、修改时间和文件身份。
+     *
+     * <p>同一个路径只要版本变化，内容 URL 就变化，浏览器缓存自然失效；版本不变时
+     * 可以安全地长期缓存。远端实现可以返回自己的 etag / revision。</p>
+     */
+    private static String versionOf(BasicFileAttributes attrs) {
+        Object fileKey = attrs.fileKey();
+        int keyHash = fileKey == null ? 0 : String.valueOf(fileKey).hashCode();
+        return Long.toHexString(attrs.lastModifiedTime().toMillis())
+                + "-" + Long.toHexString(attrs.size())
+                + "-" + Integer.toHexString(keyHash);
     }
 
     private static String contentType(Path file) {

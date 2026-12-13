@@ -2,9 +2,13 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   agentWorkspaceApi,
   toChatWorkspaceFile,
+  type WorkspaceFileEntry,
 } from "@/services/agentWorkspace";
 import { subscribeSessionNotice } from "@/conversation/data/sessionNoticeBus";
+import { workspaceFileKey } from "@/components/ActionView/workspaceFiles";
 import { loadCachedSessionFiles } from "./sessionWorkspaceFiles";
+
+const MAX_STAT_PATHS_PER_EVENT = 20;
 
 export function useSessionWorkspaceFiles(params: {
   currentSessionId: string;
@@ -19,6 +23,11 @@ export function useSessionWorkspaceFiles(params: {
   );
   /** 文件事件只是“workspace 变了”的失效信号；合并短时间内的多次事件。 */
   const sessionWorkspaceFilesSyncTimersRef = useRef<Map<string, number>>(
+    new Map()
+  );
+  /** 文件事件按路径合并，避免 Agent 连续写入时每次事件都发一组 stat。 */
+  const pendingStatPathsRef = useRef<Map<string, Set<string>>>(new Map());
+  const sessionWorkspaceFileStatTimersRef = useRef<Map<string, number>>(
     new Map()
   );
   const sessionWorkspaceFileRequestsRef = useRef<
@@ -103,17 +112,126 @@ export function useSessionWorkspaceFiles(params: {
     [loadSessionWorkspaceFiles]
   );
 
+  const applyFileStat = useCallback(
+    (sessionId: string, entry: WorkspaceFileEntry) => {
+      const cached = sessionWorkspaceFilesCacheRef.current.get(sessionId);
+      if (!cached) {
+        return;
+      }
+      const nextFile = toChatWorkspaceFile(entry);
+      const nextKey = workspaceFileKey(nextFile);
+      const next = cached.filter(
+        (file) => workspaceFileKey(file) !== nextKey
+      );
+      next.push({ ...nextFile, url: nextFile.url || "" });
+      sessionWorkspaceFilesCacheRef.current.set(sessionId, next);
+      sessionWorkspaceFilesVersionRef.current.set(
+        sessionId,
+        (sessionWorkspaceFilesVersionRef.current.get(sessionId) || 0) + 1
+      );
+      if (currentSessionIdRef.current === sessionId) {
+        setSessionWorkspaceFilesState({
+          sessionId,
+          files: next,
+          loaded: true,
+        });
+      }
+    },
+    []
+  );
+
+  const refreshLiveFilePaths = useCallback(
+    async (sessionId: string, paths: string[]) => {
+      if (!sessionWorkspaceFilesCacheRef.current.has(sessionId)) {
+        scheduleSessionWorkspaceFilesRefresh(sessionId);
+        return;
+      }
+      if (!paths.length || paths.length > MAX_STAT_PATHS_PER_EVENT) {
+        scheduleSessionWorkspaceFilesRefresh(sessionId);
+        return;
+      }
+      const results = await Promise.all(
+        paths.map(async (path) => {
+          try {
+            return {
+              path,
+              entry: await agentWorkspaceApi.statFile(sessionId, path),
+            };
+          } catch {
+            return { path, entry: null };
+          }
+        })
+      );
+      let failed = false;
+      for (const result of results) {
+        if (result.entry) {
+          applyFileStat(sessionId, result.entry);
+        } else {
+          // stat 失败不能等同于“文件已删除”：鉴权过期、网络抖动、服务重启
+          // 都会走到这里。回退整树重读，让真正的删除和临时失败都能收敛。
+          failed = true;
+        }
+      }
+      if (failed) {
+        scheduleSessionWorkspaceFilesRefresh(sessionId);
+      }
+    },
+    [applyFileStat, scheduleSessionWorkspaceFilesRefresh]
+  );
+
+  const scheduleLiveFileStats = useCallback(
+    (sessionId: string, paths: string[]) => {
+      if (!paths.length) {
+        scheduleSessionWorkspaceFilesRefresh(sessionId);
+        return;
+      }
+      const pending =
+        pendingStatPathsRef.current.get(sessionId) || new Set<string>();
+      paths.forEach((path) => pending.add(path));
+      pendingStatPathsRef.current.set(sessionId, pending);
+
+      const existing =
+        sessionWorkspaceFileStatTimersRef.current.get(sessionId);
+      if (existing !== undefined) {
+        window.clearTimeout(existing);
+      }
+      const timer = window.setTimeout(() => {
+        sessionWorkspaceFileStatTimersRef.current.delete(sessionId);
+        const batch = [...(pendingStatPathsRef.current.get(sessionId) || [])];
+        pendingStatPathsRef.current.delete(sessionId);
+        void refreshLiveFilePaths(sessionId, batch);
+      }, 120);
+      sessionWorkspaceFileStatTimersRef.current.set(sessionId, timer);
+    },
+    [refreshLiveFilePaths, scheduleSessionWorkspaceFilesRefresh]
+  );
+
   const applyLiveWorkspaceFiles = useCallback(
-    (sessionId: string) => {
+    (sessionId: string, files: CHAT.TFile[] = [], eventPaths: string[] = []) => {
       const normalizedSessionId = sessionId?.trim();
       if (!normalizedSessionId) {
         return;
       }
-      // 事件载荷不是文件真相：不把它直接拼进列表，而是重新读取 workspace 树。
-      // 这样主 Agent / 子 Agent / 后台 Agent 的写入都走同一条事实链。
-      scheduleSessionWorkspaceFilesRefresh(normalizedSessionId);
+      const paths = [
+        ...new Set(
+          [
+            ...eventPaths,
+            ...files.map(
+              (file) => file.relativePath || file.originFileName || ""
+            ),
+          ]
+            .map((path) => path.trim())
+            .filter(Boolean)
+        ),
+      ];
+      // 有相对路径时只 stat 受影响文件；没有路径时仍重读整棵树，作为漏帧兜底。
+      if (paths.length) {
+        scheduleLiveFileStats(normalizedSessionId, paths);
+      } else {
+        scheduleSessionWorkspaceFilesRefresh(normalizedSessionId);
+      }
     },
-    [scheduleSessionWorkspaceFilesRefresh]
+    [scheduleLiveFileStats, scheduleSessionWorkspaceFilesRefresh]
   );
 
   useEffect(() => {
@@ -127,9 +245,13 @@ export function useSessionWorkspaceFiles(params: {
 
   useEffect(() => {
     const timers = sessionWorkspaceFilesSyncTimersRef.current;
+    const statTimers = sessionWorkspaceFileStatTimersRef.current;
     return () => {
       timers.forEach((timer) => window.clearTimeout(timer));
       timers.clear();
+      statTimers.forEach((timer) => window.clearTimeout(timer));
+      statTimers.clear();
+      pendingStatPathsRef.current.clear();
     };
   }, []);
 
@@ -145,9 +267,17 @@ export function useSessionWorkspaceFiles(params: {
       if (notice.kind !== "workspace.changed") {
         return;
       }
-      scheduleSessionWorkspaceFilesRefresh(currentSessionId);
+      const rootSessionId = String(
+        notice.payload.rootSessionId || currentSessionId
+      ).trim();
+      const paths = Array.isArray(notice.payload.paths)
+        ? notice.payload.paths
+            .map((path) => String(path || "").trim())
+            .filter(Boolean)
+        : [];
+      applyLiveWorkspaceFiles(rootSessionId, [], paths);
     });
-  }, [currentSessionId, scheduleSessionWorkspaceFilesRefresh]);
+  }, [applyLiveWorkspaceFiles, currentSessionId]);
 
   const ensureCurrentSessionWorkspaceFiles = useCallback((force = false) => {
     if (!hasContent) {
@@ -170,6 +300,12 @@ export function useSessionWorkspaceFiles(params: {
   const clearSessionWorkspaceFiles = useCallback((sessionId: string) => {
     sessionWorkspaceFilesCacheRef.current.delete(sessionId);
     sessionWorkspaceFileRequestsRef.current.delete(sessionId);
+    pendingStatPathsRef.current.delete(sessionId);
+    const statTimer = sessionWorkspaceFileStatTimersRef.current.get(sessionId);
+    if (statTimer !== undefined) {
+      window.clearTimeout(statTimer);
+      sessionWorkspaceFileStatTimersRef.current.delete(sessionId);
+    }
     sessionWorkspaceFilesVersionRef.current.set(
       sessionId,
       (sessionWorkspaceFilesVersionRef.current.get(sessionId) || 0) + 1

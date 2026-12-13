@@ -5,10 +5,7 @@ Endpoints:
   /code_interpreter  /deepsearch  /web_fetch
   /embedding/text    /table_rag  /cal_engine  /auto_analysis  /nl2sql
   /sopRecall         /script_runner  /mragQuery
-  /document_generate /slides_generate /excel_generator /template_filler
-  /document_template /theme_designer
-  /csv_processor /excel_reader /html_processor
-  /word_reader /pdf_reader /image_ocr
+  /image_ocr
 """
 
 import asyncio
@@ -932,19 +929,6 @@ async def post_mrag_query(body: MultimodalRAGRequest):
     return sse_response(generator())
 
 
-# docgen 工具族注册表：tool_name -> (service 里的 runner 名, payload 归一化器种类)。
-# 用名字而非对象引用，避免在模块导入期就加载 docgen.service 的重依赖。
-# payload_kind: "file" -> _camel_file_payload（产物文件），"meta" -> _docgen_meta_payload（主题/模板等元数据）。
-_DOCGEN_TOOLS: dict[str, tuple[str, str]] = {
-    "document_generate": ("run_document_generate", "file"),
-    "slides_generate": ("run_slides_generate", "file"),
-    "excel_generator": ("run_excel_generator", "file"),
-    "template_filler": ("run_template_filler", "file"),
-    "document_template": ("run_document_template", "meta"),
-    "theme_designer": ("run_theme_designer", "meta"),
-}
-
-
 def _tool_params(body: DocgenRequest) -> tuple[str | None, dict]:
     """把请求模型拆成 (request_id, 业务参数)。
 
@@ -953,112 +937,17 @@ def _tool_params(body: DocgenRequest) -> tuple[str | None, dict]:
     """
     data = body.model_dump(by_alias=False, exclude_none=False)
     request_id = data.pop("request_id", None) or getattr(body, "request_id", None)
-    # 响应侧字段不应回流进业务参数。
+    # request 元数据与响应侧字段不应回流进业务参数；workspace_root 由 docread 适配层单独保留。
     data.pop("extra", None)
+    data.pop("workspace_root", None)
+    data.pop("workspaceRoot", None)
     return request_id, data
-
-
-async def _post_docgen(tool_name: str, body: DocgenRequest):
-    """docgen 工具族统一入口：查表取 runner 与 payload 归一化器。
-
-    原先是 8 个逐字相同的端点（只差 import 的符号名和日志串），
-    新增第 9 个工具必须再复制 13 行；现在只需在 ``_DOCGEN_TOOLS`` 里登记。
-    """
-    from cute_tool.tool.docgen import service as docgen_service
-
-    runner_name, payload_kind = _DOCGEN_TOOLS[tool_name]
-    runner = getattr(docgen_service, runner_name)
-    payload_fn = (
-        _docgen_meta_payload if payload_kind == "meta" else _camel_file_payload
-    )
-    try:
-        request_id, params = _tool_params(body)
-        result = await runner(request_id, params)
-        return JSONResponse(content={"requestId": request_id, **payload_fn(result)})
-    except Exception as e:
-        logger.exception(f"{tool_name} failed: {e}")
-        return _error_response(400, str(e))
-
-
-@router.post("/document_generate")
-async def post_document_generate(body: DocgenRequest):
-    """Generate a document (PDF/DOCX/HTML/Markdown)."""
-    return await _post_docgen("document_generate", body)
-
-
-@router.post("/slides_generate")
-async def post_slides_generate(body: DocgenRequest):
-    """Generate slides (PPTX)."""
-    return await _post_docgen("slides_generate", body)
-
-
-@router.post("/excel_generator")
-async def post_excel_generator(body: DocgenRequest):
-    """Generate an Excel workbook."""
-    return await _post_docgen("excel_generator", body)
-
-
-
-@router.post("/template_filler")
-async def post_template_filler(body: DocgenRequest):
-    """Fill a document template (Jinja2)."""
-    return await _post_docgen("template_filler", body)
-
-
-def _docgen_meta_payload(result: dict) -> dict:
-    """Payload for docgen metadata tools (theme/template list etc.)."""
-    out = (
-        _camel_file_payload(result)
-        if result.get("fileInfo")
-        or result.get("outputPath")
-        or result.get("output_path")
-        else {
-            "success": bool(result.get("success", True)),
-            "message": result.get("message") or "ok",
-            "fileInfo": [],
-        }
-    )
-    # pass through useful keys for agent observation
-    for k in (
-        "templates",
-        "template",
-        "themes",
-        "theme",
-        "payload",
-        "resolved",
-        "lint_warnings",
-        "colors",
-        "usage",
-        "saved",
-        "deleted",
-        "name",
-        "kind",
-        "path",
-        "rendered",
-        "variables",
-        "chart_type",
-        "format",
-    ):
-        if k in result:
-            out[k] = result[k]
-    return out
-
-
-@router.post("/document_template")
-async def post_document_template(body: DocgenRequest):
-    return await _post_docgen("document_template", body)
-
-
-@router.post("/theme_designer")
-async def post_theme_designer(body: DocgenRequest):
-    return await _post_docgen("theme_designer", body)
 
 
 def _file_payload(result: dict) -> dict:
     """把 service 返回的 fileInfo 归一成 Java BaseTool 消费的 camelCase 结构。
 
-    docread / docgen 两族共用同一份文件引用协议，原先各有一份逐字相同的
-    拷贝；这里统一，避免某一族悄悄少归一化一个字段。
+    docread 族共用这一份文件引用协议，避免不同工具各自归一化出不同形状。
     """
     file_info = result.get("fileInfo") or result.get("file_info") or []
     norm_files = []
@@ -1082,7 +971,12 @@ def _file_payload(result: dict) -> dict:
     }
 
 
-async def _post_file_tool(family: str, tool_name: str, body: DocgenRequest):
+async def _post_file_tool(
+    family: str,
+    tool_name: str,
+    body: DocgenRequest,
+    params: dict | None = None,
+):
     """docread 入口：查 RUNNERS 表执行并归一响应。
 
     ``family`` 仅用于日志和 404 文案。
@@ -1093,7 +987,10 @@ async def _post_file_tool(family: str, tool_name: str, body: DocgenRequest):
     if runner is None:
         return _error_response(404, f"unknown {family} tool: {tool_name}")
     try:
-        request_id, params = _tool_params(body)
+        if params is None:
+            request_id, params = _tool_params(body)
+        else:
+            request_id = body.request_id
         result = await runner(request_id, params)
         payload = {"requestId": request_id, **_file_payload(result)}
         # 工具自身判定失败时用 400 让 Java 侧走错误分支，而不是 200 + success:false。
@@ -1105,74 +1002,14 @@ async def _post_file_tool(family: str, tool_name: str, body: DocgenRequest):
 
 
 async def _post_docread(tool_name: str, body: DocgenRequest):
-    return await _post_file_tool("docread", tool_name, body)
-
-
-@router.post("/csv_processor")
-async def post_csv_processor(body: DocgenRequest):
-    return await _post_docread("csv_processor", body)
-
-
-@router.post("/excel_reader")
-async def post_excel_reader(body: DocgenRequest):
-    return await _post_docread("excel_reader", body)
-
-
-@router.post("/html_processor")
-async def post_html_processor(body: DocgenRequest):
-    return await _post_docread("html_processor", body)
-
-
-@router.post("/word_reader")
-async def post_word_reader(body: DocgenRequest):
-    return await _post_docread("word_reader", body)
-
-
-@router.post("/pdf_reader")
-async def post_pdf_reader(body: DocgenRequest):
-    return await _post_docread("pdf_reader", body)
+    _, params = _tool_params(body)
+    raw = body.model_dump(by_alias=False, exclude_none=False)
+    for key in ("workspace_root", "workspaceRoot"):
+        if raw.get(key):
+            params[key] = raw[key]
+    return await _post_file_tool("docread", tool_name, body, params)
 
 
 @router.post("/image_ocr")
 async def post_image_ocr(body: DocgenRequest):
     return await _post_docread("image_ocr", body)
-
-
-def _camel_file_payload(result: dict) -> dict:
-    """Normalize service payload keys for Java clients."""
-    file_info = result.get("fileInfo") or result.get("file_info") or []
-    # ensure camelCase keys inside fileInfo
-    norm_files = []
-    for f in file_info:
-        if not isinstance(f, dict):
-            continue
-        norm_files.append(
-            {
-                "fileName": f.get("fileName") or f.get("file_name"),
-                "ossUrl": f.get("ossUrl") or f.get("oss_url"),
-                "domainUrl": f.get("domainUrl") or f.get("domain_url"),
-                "downloadUrl": f.get("downloadUrl") or f.get("download_url"),
-                "fileSize": f.get("fileSize") or f.get("file_size") or 0,
-            }
-        )
-    out = {
-        "success": bool(result.get("success", True)),
-        "message": result.get("message") or "ok",
-        "fileInfo": norm_files,
-        "outputPath": result.get("outputPath") or result.get("output_path"),
-        "stats": result.get("stats") or {},
-        "warnings": result.get("warnings") or [],
-    }
-    if result.get("rendered") is not None:
-        out["rendered"] = result.get("rendered")
-    for k in (
-        "format",
-        "sheet_names",
-        "file_size_bytes",
-        "rendered_length",
-        "variables_used",
-        "output_format",
-    ):
-        if k in result:
-            out[k] = result[k]
-    return out

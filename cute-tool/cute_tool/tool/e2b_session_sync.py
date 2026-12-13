@@ -14,7 +14,9 @@ import os
 import re
 import shlex
 import tempfile
+import threading
 import time
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Tuple
@@ -115,6 +117,7 @@ class SyncResult:
     ignored_deletes: List[str] = field(default_factory=list)
     conflicts: List[Dict[str, str]] = field(default_factory=list)
     warnings: List[str] = field(default_factory=list)
+    pending_retry: List[str] = field(default_factory=list)
     state_version: int = SYNC_STATE_VERSION
     deletion_sync_enabled: bool = field(default_factory=_deletion_sync_enabled)
 
@@ -126,6 +129,7 @@ class SyncResult:
         self.ignored_deletes.extend(other.ignored_deletes)
         self.conflicts.extend(other.conflicts)
         self.warnings.extend(other.warnings)
+        self.pending_retry.extend(other.pending_retry)
 
     def error_code(self) -> str:
         if self.conflicts:
@@ -169,6 +173,110 @@ class WorkspaceSyncError(RuntimeError):
         super().__init__(message)
         self.code = code
         self.result = result or SyncResult()
+
+
+_MIRROR_LOCKS: Dict[str, threading.Lock] = {}
+_MIRROR_LOCKS_GUARD = threading.Lock()
+_MIRROR_LOCK_REL = ".cute/e2b-sync.lock"
+_REPLACE_RETRY_DELAYS = (0.05, 0.15, 0.4, 1.0)
+
+
+def _mirror_thread_lock(workspace: Path) -> threading.Lock:
+    key = str(workspace)
+    with _MIRROR_LOCKS_GUARD:
+        lock = _MIRROR_LOCKS.get(key)
+        if lock is None:
+            lock = threading.Lock()
+            _MIRROR_LOCKS[key] = lock
+        return lock
+
+
+@contextmanager
+def mirror_lock(workspace: Path, timeout: float = 180.0):
+    """同一个 workspace 的镜像串行执行；命令本身仍在远端并行。
+
+    进程内用 threading.Lock（Windows 的字节锁在同一进程内可重入），
+    跨进程再用文件锁兜底（cute-tool 多 worker 时必需）。
+    """
+    local = _mirror_thread_lock(workspace)
+    if not local.acquire(timeout=timeout):
+        raise WorkspaceSyncError(
+            "WORKSPACE_SYNC_BUSY",
+            f"workspace mirror lock not acquired within {timeout}s",
+        )
+    handle = None
+    try:
+        lock_path = workspace / _MIRROR_LOCK_REL
+        lock_path.parent.mkdir(parents=True, exist_ok=True)
+        handle = open(lock_path, "a+b")
+        if os.name == "nt":
+            import msvcrt
+
+            if lock_path.stat().st_size == 0:
+                handle.write(b"\0")
+                handle.flush()
+                os.fsync(handle.fileno())
+            handle.seek(0)
+            deadline = time.monotonic() + timeout
+            while True:
+                try:
+                    msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+                    break
+                except OSError:
+                    if time.monotonic() >= deadline:
+                        raise WorkspaceSyncError(
+                            "WORKSPACE_SYNC_BUSY",
+                            f"workspace mirror file lock busy for {timeout}s",
+                        )
+                    time.sleep(0.05)
+        else:
+            import fcntl
+
+            deadline = time.monotonic() + timeout
+            while True:
+                try:
+                    fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    break
+                except OSError:
+                    if time.monotonic() >= deadline:
+                        raise WorkspaceSyncError(
+                            "WORKSPACE_SYNC_BUSY",
+                            f"workspace mirror file lock busy for {timeout}s",
+                        )
+                    time.sleep(0.05)
+        yield
+    finally:
+        if handle is not None:
+            try:
+                if os.name == "nt":
+                    import msvcrt
+
+                    handle.seek(0)
+                    msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
+                else:
+                    import fcntl
+
+                    fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+            except OSError:
+                pass
+            finally:
+                handle.close()
+        local.release()
+
+
+def _replace_with_retry(temp_name: str, target: Path) -> None:
+    """Windows 上正在被读取的目标文件不能 replace；等一小会儿通常就过去了。"""
+    for delay in (0.0,) + _REPLACE_RETRY_DELAYS:
+        if delay:
+            time.sleep(delay)
+        if not os.path.exists(temp_name):
+            return
+        try:
+            os.replace(temp_name, target)
+            return
+        except PermissionError:
+            continue
+    os.replace(temp_name, target)
 
 
 def normalize_session_id(session_id: str) -> str:
@@ -290,6 +398,58 @@ def save_manifest(workspace: Path, manifest: SyncState) -> None:
                 os.unlink(temp_name)
             except OSError:
                 pass
+
+
+def merge_manifest(
+    workspace: Path,
+    *,
+    local: Optional[Dict[str, FileFingerprint]] = None,
+    remote: Optional[Dict[str, Tuple[int, int]]] = None,
+    drop_local: Iterable[str] = (),
+    drop_remote: Iterable[str] = (),
+    expected_local: Optional[Dict[str, FileFingerprint]] = None,
+    expected_remote: Optional[Dict[str, Tuple[int, int]]] = None,
+    pending_retry: Iterable[str] = (),
+    scope: Optional[SyncState] = None,
+) -> SyncState:
+    """锁内重读-合并-保存，避免并行 reconcile 用旧快照互相覆盖。
+
+    新增/更新按 key 合并；删除只有在锁内当前值仍等于锁外读到的旧值时才执行，
+    否则说明另一个 reconcile 已经改过它，交给对方。
+    """
+    with mirror_lock(workspace):
+        state, _, _ = load_sync_state(workspace)
+        if scope is not None:
+            state.version = SYNC_STATE_VERSION
+            state.workspace_scope_id = scope.workspace_scope_id
+            state.owner_key = scope.owner_key
+            state.sandbox_id = scope.sandbox_id
+            state.generation = scope.generation
+        if local:
+            state.local.update(local)
+        if remote:
+            state.remote.update(remote)
+        for rel in drop_local:
+            if expected_local is not None and rel in expected_local:
+                current = state.local.get(rel)
+                if current is not None and not _same_fingerprint(
+                    current, expected_local[rel]
+                ):
+                    continue
+            state.local.pop(rel, None)
+        for rel in drop_remote:
+            if expected_remote is not None and rel in expected_remote:
+                if state.remote.get(rel) != expected_remote[rel]:
+                    continue
+            state.remote.pop(rel, None)
+        for rel in pending_retry:
+            # 回传失败的文件保留旧基线，下一轮仍会被识别为“远端有变化”并重试。
+            if expected_remote is not None and rel in expected_remote:
+                state.remote[rel] = expected_remote[rel]
+            else:
+                state.remote.pop(rel, None)
+        save_manifest(workspace, state)
+        return state
 
 
 def file_sig(path: Path) -> Tuple[int, int]:
@@ -641,7 +801,7 @@ def _write_local_atomic(workspace: Path, rel: str, data: bytes) -> Path:
     try:
         with os.fdopen(fd, "wb") as handle:
             handle.write(data)
-        os.replace(temp_name, target)
+        _replace_with_retry(temp_name, target)
     finally:
         if os.path.exists(temp_name):
             os.unlink(temp_name)
@@ -827,7 +987,21 @@ class SessionWorkspaceMirror:
             for rel, signature in previous_remote.items():
                 if rel not in state.remote and not rel.startswith(f"{SKILLS_DIR}/"):
                     state.remote[rel] = signature
-        save_manifest(self.workspace, state)
+        state = merge_manifest(
+            self.workspace,
+            local=dict(state.local),
+            remote=dict(state.remote),
+            drop_local=[
+                rel for rel in previous_local if rel not in state.local
+            ],
+            drop_remote=[
+                rel for rel in previous_remote if rel not in state.remote
+            ],
+            expected_local=previous_local,
+            expected_remote=previous_remote,
+            pending_retry=result.pending_retry,
+            scope=state,
+        )
         self._state = state
         self._reconciled = True
         return result
@@ -931,13 +1105,8 @@ class SessionWorkspaceMirror:
             except WorkspaceSyncError:
                 raise
             except Exception as exc:
-                result.conflicts.append(
-                    _conflict(
-                        rel,
-                        "WORKSPACE_SYNC_FAILED",
-                        f"download failed: {exc}",
-                    )
-                )
+                result.pending_retry.append(rel)
+                result.warnings.append(f"download pending {rel}: {exc}")
 
         for rel in sorted(set(before) - set(after_remote)):
             if not _is_safe_remote_relative_path(rel):
@@ -975,13 +1144,8 @@ class SessionWorkspaceMirror:
             except WorkspaceSyncError:
                 raise
             except Exception as exc:
-                result.conflicts.append(
-                    _conflict(
-                        rel,
-                        "WORKSPACE_SYNC_FAILED",
-                        f"local delete failed: {exc}",
-                    )
-                )
+                result.pending_retry.append(rel)
+                result.warnings.append(f"local delete pending {rel}: {exc}")
 
         if result.conflicts:
             return result
@@ -996,6 +1160,11 @@ class SessionWorkspaceMirror:
         state.local = dict(final_local)
         state.local.update(skill_state)
         state.remote = dict(after_remote)
+        for rel in result.pending_retry:
+            if rel in previous_remote:
+                state.remote[rel] = previous_remote[rel]
+            else:
+                state.remote.pop(rel, None)
         if not result.deletion_sync_enabled:
             for rel, fingerprint in previous_local.items():
                 if rel not in state.local and not rel.startswith(f"{SKILLS_DIR}/"):
@@ -1003,7 +1172,21 @@ class SessionWorkspaceMirror:
             for rel, signature in previous_remote.items():
                 if rel not in state.remote and not rel.startswith(f"{SKILLS_DIR}/"):
                     state.remote[rel] = signature
-        save_manifest(self.workspace, state)
+        state = merge_manifest(
+            self.workspace,
+            local=dict(state.local),
+            remote=dict(state.remote),
+            drop_local=[
+                rel for rel in previous_local if rel not in state.local
+            ],
+            drop_remote=[
+                rel for rel in previous_remote if rel not in state.remote
+            ],
+            expected_local=previous_local,
+            expected_remote=previous_remote,
+            pending_retry=result.pending_retry,
+            scope=state,
+        )
         self._baseline_local = final_local
         self._baseline_remote = after_remote
         return result
@@ -1018,6 +1201,7 @@ class SessionWorkspaceMirror:
         remote: Dict[str, Tuple[int, int]],
         result: SyncResult,
     ) -> None:
+        baseline_remote_map = dict(state.remote)
         for rel, signature in sorted(remote.items()):
             if rel.startswith("input/") or rel.startswith(f"{SKILLS_DIR}/"):
                 continue
@@ -1035,13 +1219,12 @@ class SessionWorkspaceMirror:
                     )
                     _write_local_atomic(self.workspace, rel, data)
                     result.downloaded.append(rel)
+                except WorkspaceSyncError as exc:
+                    result.conflicts.append(_conflict(rel, exc.code, str(exc)))
                 except Exception as exc:
-                    result.conflicts.append(
-                        _conflict(
-                            rel,
-                            "WORKSPACE_SYNC_FAILED",
-                            f"recovery download failed: {exc}",
-                        )
+                    result.pending_retry.append(rel)
+                    result.warnings.append(
+                        f"recovery download pending {rel}: {exc}"
                     )
                 continue
             if current_local is None and baseline_local is not None:
@@ -1080,14 +1263,11 @@ class SessionWorkspaceMirror:
                 )
                 _write_local_atomic(self.workspace, rel, data)
                 result.downloaded.append(rel)
+            except WorkspaceSyncError as exc:
+                result.conflicts.append(_conflict(rel, exc.code, str(exc)))
             except Exception as exc:
-                result.conflicts.append(
-                    _conflict(
-                        rel,
-                        "WORKSPACE_SYNC_FAILED",
-                        f"recovery download failed: {exc}",
-                    )
-                )
+                result.pending_retry.append(rel)
+                result.warnings.append(f"recovery download pending {rel}: {exc}")
 
         for rel in sorted(set(state.remote) - set(remote)):
             if not _reverse_managed(rel):
@@ -1112,14 +1292,11 @@ class SessionWorkspaceMirror:
             try:
                 if _remove_local_file(self.workspace, rel):
                     result.deleted_local.append(rel)
+            except WorkspaceSyncError as exc:
+                result.conflicts.append(_conflict(rel, exc.code, str(exc)))
             except Exception as exc:
-                result.conflicts.append(
-                    _conflict(
-                        rel,
-                        "WORKSPACE_SYNC_FAILED",
-                        f"recovery delete failed: {exc}",
-                    )
-                )
+                result.pending_retry.append(rel)
+                result.warnings.append(f"recovery delete pending {rel}: {exc}")
 
         if result.conflicts:
             raise WorkspaceSyncError(
@@ -1128,6 +1305,11 @@ class SessionWorkspaceMirror:
                 result,
             )
         state.remote = dict(remote)
+        for rel in result.pending_retry:
+            if rel in baseline_remote_map:
+                state.remote[rel] = baseline_remote_map[rel]
+            else:
+                state.remote.pop(rel, None)
 
     def _delete_remote_for_local_deletes(
         self,

@@ -486,6 +486,61 @@ public class ConversationRowMapperTest {
     }
 
     @Test
+    public void browserFileEventWithoutFileListOnlyIsNotRenderedInTimeline() {
+        Map<String, Object> file = resultMap("file", null);
+        file.put("toolName", "code_mode.browser");
+        file.put("fileName", "hw8-detail.png");
+        file.put("relativePath", "hw8-detail.png");
+        file.put("fileInfo", List.of(Map.of(
+                "fileName", "hw8-detail.png",
+                "relativePath", "hw8-detail.png",
+                "domainUrl", "https://files.example.com/hw8-detail.png",
+                "ossUrl", "https://oss.example.com/hw8-detail.png",
+                "fileSize", 43305
+        )));
+
+        List<ConversationRow> rows = ConversationRowMapper.mapRun(
+                "turn-1",
+                run(ExecutionLedgerConstants.STATUS_SUCCESS),
+                List.of(item("artifact:browser-shot", "ARTIFACT", "COMPLETED", file, null))
+        );
+
+        Assert.assertTrue(rows.isEmpty());
+    }
+
+    @Test
+    public void documentArtifactRowCarriesFileInfoPreviewUrls() {
+        Map<String, Object> file = resultMap("file", null);
+        file.put("toolName", "document_generate");
+        file.put("fileName", "报告.pdf");
+        file.put("relativePath", "reports/报告.pdf");
+        file.put("fileInfo", List.of(Map.of(
+                "fileName", "报告.pdf",
+                "relativePath", "reports/报告.pdf",
+                "domainUrl", "https://files.example.com/reports/report.pdf",
+                "ossUrl", "https://oss.example.com/reports/report.pdf",
+                "fileSize", 2048
+        )));
+
+        List<ConversationRow> rows = ConversationRowMapper.mapRun(
+                "turn-1",
+                run(ExecutionLedgerConstants.STATUS_SUCCESS),
+                List.of(item("artifact:doc-1", "ARTIFACT", "COMPLETED", file, null))
+        );
+
+        Assert.assertEquals(1, rows.size());
+        ConversationRow row = rows.get(0);
+        Assert.assertEquals(ConversationRowKind.ARTIFACT, row.getKind());
+        Assert.assertEquals("reports/报告.pdf", row.getPayload().get("path"));
+        Assert.assertEquals("报告.pdf", row.getPayload().get("title"));
+        Assert.assertEquals("https://files.example.com/reports/report.pdf",
+                row.getPayload().get("previewUrl"));
+        Assert.assertEquals("https://oss.example.com/reports/report.pdf",
+                row.getPayload().get("downloadUrl"));
+        Assert.assertEquals(2048, row.getPayload().get("size"));
+    }
+
+    @Test
     public void directoryArtifactUnderWorkspaceWriteIsNotRenderedInTimeline() {
         Map<String, Object> write = resultMap("tool_result", null);
         write.put("toolName", "workspace_write");
@@ -509,6 +564,38 @@ public class ConversationRowMapperTest {
                 run(ExecutionLedgerConstants.STATUS_SUCCESS),
                 List.of(
                         item("tool:call-write", "TOOL_CALL", "COMPLETED", write, null),
+                        artifactItem
+                )
+        );
+
+        Assert.assertEquals(1, rows.size());
+        Assert.assertEquals(ConversationRowKind.TOOL_CALL, rows.get(0).getKind());
+    }
+
+    @Test
+    public void directoryArtifactUnderRunSqlIsNotRenderedInTimeline() {
+        Map<String, Object> write = resultMap("tool_result", null);
+        write.put("toolName", "run_sql");
+        write.put("toolCallId", "call-sql");
+
+        Map<String, Object> artifact = resultMap("file", null);
+        artifact.put("fileName", "test_category_sales.csv");
+        artifact.put("relativePath", "data/test_category_sales.csv");
+        TimelineItemView artifactItem = TimelineItemView.builder()
+                .itemId("artifact:5641")
+                .parentItemId("tool:call-sql")
+                .kind("ARTIFACT")
+                .status("COMPLETED")
+                .phase("INTERMEDIATE")
+                .orderKey(2L)
+                .payload(Map.of("eventData", Map.of("resultMap", artifact)))
+                .build();
+
+        List<ConversationRow> rows = ConversationRowMapper.mapRun(
+                "turn-1",
+                run(ExecutionLedgerConstants.STATUS_SUCCESS),
+                List.of(
+                        item("tool:call-sql", "TOOL_CALL", "COMPLETED", write, null),
                         artifactItem
                 )
         );

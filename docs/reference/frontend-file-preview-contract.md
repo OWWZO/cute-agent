@@ -39,6 +39,9 @@ superseded_by:
   - `ui/src/components/ActionPanel/DataQueryPanel.tsx`
   - `ui/src/components/ActionPanel/dataQueryModel.ts`
   - `ui/src/components/ActionView/workspaceFiles.ts`
+  - `ui/src/components/ActionView/fileTabFreshness.ts`
+  - `ui/src/services/agentWorkspace.ts`
+  - `ui/src/pages/Home/useSessionWorkspaceFiles.ts`
   - `ui/src/components/Dialogue/tools/toolPreviewSource.ts`
   - `ui/src/components/ChatView/index.tsx`（文件 chip 打开入口）
   - `ui/src/pages/Home/index.tsx`（文件事件失效与 workspace 树刷新）
@@ -48,6 +51,9 @@ superseded_by:
   - `ui/src/components/ActionPanel/dataQueryModel.test.ts`
   - `ui/src/components/ChatView/workspaceTabSentinel.test.ts`
   - `ui/src/components/ActionView/workspaceFiles.test.ts`
+  - `ui/src/components/ActionView/fileTabFreshness.test.ts`
+  - `ui/src/services/agentWorkspace.test.ts`
+  - `ui/src/pages/Home/useSessionWorkspaceFiles.test.tsx`
   - `ui/src/components/Dialogue/tools/toolPreviewSource.test.ts`
   - `ui/src/utils/chat/workspaceFileEvents.test.ts`
 
@@ -59,9 +65,11 @@ superseded_by:
 - 后端 `WorkspaceFileEventPrinter` 把主 Agent、后台 Agent、任意层级子 Agent 的
   文件事件都发布到根会话总线；前端 `readWorkspaceFileEvent` 只认 `rootSessionId`
   对应的 workspace 事件。
-- `Home` 收到文件事件后不再把事件载荷拼进列表；`applyLiveWorkspaceFiles` 只做
-  120ms 防抖，然后强制重读一次 `GET /api/agent/workspace/files/tree`。事件只是
-  “workspace 变了”的失效信号，漏帧不影响最终一致性。
+- `Home` 收到文件事件后不再把事件载荷直接拼进列表。事件带 `relativePath` 时，
+  `applyLiveWorkspaceFiles` 做 120ms 防抖后只对这些路径调用 `files/stat`；
+  事件没有路径、路径过多或 stat 失败时才回退重读
+  `GET /api/agent/workspace/files/tree`。事件仍只是“workspace 变了”的失效信号，
+  漏帧不影响最终一致性。
 - 常驻控制流每次（重）连都调用 `onWorkspaceFilesSync`，同样重读一次 workspace
   树，补偿没有 `eventSeq` 的漏帧。
 - 文件 chip 打开时，`resolveWorkspaceFileByPathWithRefresh` 先查当前 workspace
@@ -75,6 +83,13 @@ superseded_by:
 - 文件列表的权威来源是根 workspace 磁盘目录：`WorkspaceService` 沿
   `parent_session_id` / `root_session_id` 上溯到根，因此所有子会话与嵌套子
   Agent 共享同一棵树，不需要新增表或 SQL。
+- 文件身份优先使用 `relativePath`；工具卡里的 artifact URL 只是历史快照，
+  不能覆盖 workspace catalog 的当前 URL。
+- `CHAT.TFile` 保存 `version` / `modifiedAt`；workspace 内容 URL 带 `v`。
+  版本未变时 Content 请求命中浏览器缓存或返回 304；版本变化时 URL 变化，
+  PDF / PPTX / Word / 图片 / iframe 都会重新读取。
+- 右侧文件 tab 不再长期保存“唯一正确 URL”：渲染时从最新 catalog 解析，
+  刷新按钮先 `stat` 对账，版本没变不重下文件，版本变化才替换 URL。
 
 ## 类型全集
 

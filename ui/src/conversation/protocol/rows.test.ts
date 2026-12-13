@@ -111,7 +111,40 @@ describe("conversation row protocol", () => {
         createdAt: "2026-12-09T10:00:00.000Z",
         canCancel: true,
         canResume: false,
+        canRetry: false,
+        attemptCount: 0,
+        lastErrorCode: null,
+        lastErrorMsg: null,
       },
     ]);
+  });
+
+  it("keeps failed queue items with retry metadata", () => {
+    const state = normalizeConversationSessionState({
+      control: { phase: "idle" },
+      queue: {
+        items: [
+          {
+            itemId: "9",
+            state: "FAILED",
+            preview: "失败消息",
+            canCancel: true,
+            canRetry: true,
+            attemptCount: 3,
+            lastErrorCode: "LLM_THINK_FAILED",
+            lastErrorMsg: "大模型请求失败",
+          },
+        ],
+      },
+    });
+
+    expect(state?.queue.items[0]).toMatchObject({
+      itemId: "9",
+      state: "FAILED",
+      canRetry: true,
+      attemptCount: 3,
+      lastErrorCode: "LLM_THINK_FAILED",
+      lastErrorMsg: "大模型请求失败",
+    });
   });
 });

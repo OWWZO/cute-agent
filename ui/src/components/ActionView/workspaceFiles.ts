@@ -434,6 +434,8 @@ function mapTaskFileInfo(file: CHAT.TFile) {
     resourceKey: file.resourceKey,
     relativePath: file.relativePath,
     originFileName: file.originFileName,
+    version: file.version,
+    modifiedAt: file.modifiedAt,
     missing: file.missing,
     missingReason: file.missingReason,
     mimeType: file.mimeType,
@@ -479,6 +481,8 @@ export function buildSessionFileManifestTask(
     previewUrl: file.previewUrl || file.url || file.downloadUrl || "",
     downloadUrl: file.downloadUrl || file.url || file.previewUrl || "",
     artifactType: file.type,
+    version: file.version,
+    modifiedAt: file.modifiedAt,
   }));
   if (!fileInfo.length) {
     return null;
@@ -579,6 +583,12 @@ export function collectWorkspaceFiles(
       if (!key) {
         continue;
       }
+      const existing = seen.get(key);
+      // workspace 清单里的文件带 version，是当前事实；工具卡里同一路径的文件
+      // 只是本次产物快照，不能把版本化 URL 盖回去。清单尚未命中时才用工具卡兜底。
+      if (existing?.version && !file.version) {
+        continue;
+      }
       // 后写覆盖：同 key 保留较新 task（会话后轮优先）
       seen.set(key, {
         ...file,
@@ -591,16 +601,23 @@ export function collectWorkspaceFiles(
 }
 
 /**
- * 工作区文件身份：优先稳定 resourceKey，其次相对路径，避免同名产物互相覆盖。
+ * 工作区文件身份：优先相对路径（workspace 的稳定身份），其次 resourceKey /
+ * URL；工具卡里的 artifact URL 只是某一次快照，不能作为文件身份。
  */
 export function workspaceFileKey(
-  file?: Pick<CHAT.TFile, "resourceKey" | "relativePath" | "name" | "url" | "downloadUrl"> | null
+  file?: Pick<
+    CHAT.TFile,
+    "resourceKey" | "relativePath" | "originFileName" | "name" | "url" | "downloadUrl"
+  > | null
 ) {
   if (!file) {
     return "";
   }
-  return file.resourceKey ||
-    workspaceRelativePath(file) ||
+  const relativePath =
+    normalizeRelativePath(file.relativePath) ||
+    normalizeRelativePath(file.originFileName);
+  return relativePath ||
+    file.resourceKey ||
     file.url ||
     file.downloadUrl ||
     file.name ||

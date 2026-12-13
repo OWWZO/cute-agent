@@ -23,7 +23,7 @@ superseded_by:
 - `GET /api/agent/workspace/{sessionId}/archive`
 - `GET /api/agent/workspace/files/tree?sessionId=...&path=...`
 - `GET /api/agent/workspace/files/stat?sessionId=...&path=...`
-- `GET /api/agent/workspace/{sessionId}/content?path=...`
+- `GET /api/agent/workspace/{sessionId}/content?path=...&v=...`
 - `WorkspaceArchiveApplicationService.writeArchive`
 - `WorkspaceFileApplicationService.listTree / stat / openContent`（存储由
   `WorkspaceStore` 端口负责；本地实现 `LocalFsWorkspaceStore`）
@@ -40,6 +40,7 @@ superseded_by:
 - 保护测试：
   - `Cute-agent-case/src/test/java/org/wwz/ai/application/agent/file/WorkspaceArchiveApplicationServiceTest.java`
   - `Cute-agent-case/src/test/java/org/wwz/ai/application/agent/file/WorkspaceFileApplicationServiceTest.java`
+  - `Cute-agent-trigger/src/test/java/org/wwz/ai/trigger/http/agent/AgentWorkspaceControllerTest.java`
 
 ## 字段 / 契约来源
 
@@ -70,6 +71,10 @@ Service 先调用 `ConversationSessionAuthorizationService.ensureExistingSession
   img / 外部分享直接打开。路径仍受 workspace 根约束，不能穿越到根外；
   读取侧不创建目录，未知 sessionId 只返回 404。文件内容不依赖文件服务索引
   或会话产物登记。
+- `files/tree` / `files/stat` 返回 `version`，内容 URL 带 `v`。`v` 与当前版本
+  一致时返回 `Cache-Control: private, max-age=31536000, immutable` 和 `ETag`；
+  `v` 缺失或与当前版本不一致时返回 `private, no-cache` 和最新内容；
+  `If-None-Match` 命中时返回 304。旧版本 URL 不会被长期缓存。
 
 ## 修改检查清单
 

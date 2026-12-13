@@ -50,7 +50,10 @@ superseded_by:
 - Range 请求不能被 304 吞掉，PDF 分段加载依赖此行为。
 - HTML 预览必须设置 CSP sandbox。
 - 上传路径与 register root 必须隔离。
-- `fileListOnly` 事件只填充文件列表，不自动打开预览。
+- `fileListOnly` 事件只填充文件列表，不自动打开预览；CLI / browser / code_mode /
+  workspace write/edit 的产物都属于这一类，不得生成时间线 `artifact` 行。
+- 可展示的文档产物事件必须带完整 `fileInfo`（`fileName / relativePath / domainUrl /
+  ossUrl / fileSize`）；`artifact` 行只能从这份自包含数据渲染文件卡。
 - 下载 URL 与预览 URL 的转换不能跨 origin。
 
 ## 修改检查清单
