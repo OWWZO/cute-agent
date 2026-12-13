@@ -50,6 +50,8 @@ relay URL 根据 `X-Forwarded-Proto` / `X-Forwarded-Host` 或当前请求构造�
 
 `POST /api/agent/browser/claim` 用短码换取配对视图；异常统一返回 `ILLEGAL_PARAMETER`。`GET /status` 与 `POST /disconnect` 都依赖当前用户身份，disconnect 撤销该用户连接。
 
+前端输入框的浏览器 chip 默认自动连接：挂载时先查 `/status`，未连接就自动创建一次 pairing 并通过 `window.postMessage` 交给扩展。老 Cute 扩展与 bsk 扩展在 content script 注入完成时分别发送 `browser-extension-ready` / `bsk-extension-ready`；前端收到 ready 后会把当前 pairing 再补发一次，避免扩展晚于页面注入而错过首次配对消息。用户手动断开后，同一页面生命周期内不会自动重连；刷新页面恢复默认自动连接。
+
 ## 短码与长 token
 
 两条浏览器扩展链路共用同一张配对表。扩展在 `/authorize` 阶段把 6 位短码换成自己生成的长 token，后续 WebSocket 连接使用长 token。BSK 的凭证写在 URL fragment 中，fragment 不进入 HTTP 请求 URL；实际凭证通过 WS 子协议头发送，避免落进普通请求日志。

@@ -156,6 +156,12 @@ public class BskCliRelay {
         this.frameRelay.setSessionEventListener(new BskFrameRelay.SessionEventListener() {
             @Override
             public void onDialogChanged(String extensionConnectionId, JSONObject payload) {
+                // 缺路由身份的 dialog.changed 是畸形事件：忽略即可，既不关连接也不刷 WARN。
+                if (payload == null
+                        || StringUtils.isBlank(payload.getString("session_id"))
+                        || StringUtils.isBlank(payload.getString("operation_id"))) {
+                    return;
+                }
                 if (!dialogOperations.dialogChanged(extensionConnectionId, payload)) {
                     log.warn("ignoring dialog.changed from connection {} without a matching operation",
                             extensionConnectionId);

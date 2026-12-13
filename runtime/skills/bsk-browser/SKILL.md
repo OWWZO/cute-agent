@@ -12,8 +12,21 @@ description: Use when driving the user's already-connected browser through the b
 - **Never** call `session start` repeatedly to "get a session". Every call creates a **new agent window + new tab**, and the user will notice and object.
 - Call `session start` **once** at the beginning of a task if and only if no agent tab exists yet. Afterwards every command inherits the same session.
 - Prefer acting on the tab you already have: `navigate` on the current tab instead of opening new tabs; `tab list` to see what exists before creating anything.
-- If you must branch, use `tab create` (no URL argument — see quirks) then `navigate` inside it, and close it when done.
+- If you must branch, use `tab create --url <url>`, then close it when done.
 - Do not use `host_cli` (bsk/twitter/rdt) or `agent_browser` when the user asked for the `browser` tool.
+
+## Global parameters (read this before writing argv)
+
+`--session` and `--tab-id` are **root options**, not subcommand options. They must appear before the subcommand:
+
+```text
+bsk --session my-task tab list              # correct
+bsk tab list --session my-task              # wrong: unknown option '--session'
+bsk --session my-task tab select 580758928  # correct: positional tab id
+bsk --session my-task tab select --tab-id 580758928  # wrong: --tab-id belongs to the root
+```
+
+`--tab-id` is only needed when you want the tab-scoped command to inherit a tab without passing one positionally; either way it goes before the subcommand.
 
 ## Command surface (verified working)
 
@@ -36,14 +49,15 @@ description: Use when driving the user's already-connected browser through the b
 | `press <key>` | e.g. `Tab`; returns `key`, `code`, `modifiers` |
 | `scroll-to <ref>` | scroll element into view |
 | `tab list` | `tab_id`, `scope` (`user`/`agent`), `active`, `window_id`, `title`, `url` |
-| `tab create` / `tab close` / `tab select --tab-id <id>` | see quirks |
+| `tab create --url <url>` | takes `--url`; positional URL is rejected |
+| `tab close <id>` / `tab select <id>` / `tab borrow <id>` | positional tab id; `--tab-id` must be a root option |
 | `wait-for-navigation` | blocks until navigation settles |
 
 ## Verified quirks and failures
 
 - `wait-ms <duration>` is handled by the BSK daemon and does not need a session or extension hop. Use it between `evaluate` polls, for example `wait-ms 500ms`; it only pauses and does not prove the page has settled.
-- `tab create <url>` → `too many arguments for 'create'. Expected 0 arguments`. Create empty, then `navigate`.
-- `tab select <id>` (positional) → `requires a tab id (positional or --tab-id)` even though one was passed. Use `--tab-id <id>`.
+- `tab create <url>` → `too many arguments for 'create'. Expected 0 arguments`. Use `tab create --url <url>`.
+- `tab select <id>` positional **works**. The old failure came from putting `--tab-id` after the subcommand; root options must come first.
 - `navigate data:text/html,...` → `cdp_failed: Page.navigate rejected: net::ERR_ABORTED`. Use a real http(s) page for local HTML fixtures (or a file:// URL).
 - `select` without `--value` → `select requires at least one --value` (expected, not a bug).
 - `observe` and `snapshot` are indistinguishable — don't burn a call on both.
@@ -64,32 +78,32 @@ description: Use when driving the user's already-connected browser through the b
 
 Use `code_mode` with `browser.command({ args: [...] })` — note the object wrapper; a bare array argument throws `browser.command 需要对象参数`.
 
+Every argv starts with `--session <name>`:
+
 ```js
-async function main(ctx) {
+async function main({ browser }) {
+  const SESSION = "my-task";
   const out = {};
-  const run = async (k, args) => {
-    try {
-      const r = await ctx.browser.command({ args });
-      if (!r.ok) {
-        out[k] = { ok: false, error: r.error || r.stderr || "browser command failed" };
-        return;
-      }
-      const s = typeof r.stdout === "string" ? r.stdout.trim() : "";
-      let p = null;
-      if (s) {
-        try { p = JSON.parse(s); } catch (e) {}
-      }
-      let summary = p ? { ...p } : s.slice(0, 300);
-      for (const key of ["image_base64", "html", "text"])
-        if (typeof summary[key] === "string") summary[key] = `<len ${summary[key].length}>`;
-      out[k] = { ok: r.ok, res: summary, err: (r.stderr || "").slice(0, 200) };
-    } catch (e) { out[k] = { error: String(e) }; }
-  };
-  await run("nav", ["navigate", "https://example.com"]);
-  await run("observe", ["observe"]);
+
+  // 必须成功的命令：自己检查 !ok 后 throw，整段中止
+  const nav = await browser.command({
+    args: ["--session", SESSION, "navigate", "https://example.com"],
+  });
+  if (!nav.ok) throw new Error(`navigate failed: ${nav.error || nav.stderr}`);
+
+  // 可选探测：失败也继续跑。外层会把它记进 failed_calls，但不会因为这一条把整张卡判红
+  const shot = await browser.command({
+    args: ["--session", SESSION, "screenshot"],
+  });
+  out.screenshot = shot.ok
+    ? { width: shot.width, height: shot.height }
+    : { error: shot.error || shot.stderr || "screenshot failed" };
+
   return out;
 }
 ```
+
+`browser.command` 失败不会抛异常、不会中断脚本，也不会让 `code_mode` 卡片变红。失败的 argv 和错误会出现在外层结果的 `failed_calls` / `failures` 里；需要中止就自己 `throw`。
 
 Always truncate `html` / `text` / `image_base64` before returning — otherwise a single call floods the conversation.
 
@@ -130,7 +144,7 @@ to be revised or reused.
 
 ## Command-surface test recipe
 
-1. `session start` once, `tab list` to record baseline.
+1. `session start` once, then `--session <name> tab list` to record baseline.
 2. Read-only: `navigate`, `observe`, `snapshot`, `get-html`, `screenshot`, `evaluate`, `tab list`.
 3. Navigation: `navigate-back`, `navigate-forward`, `reload`, `wait-for-navigation`.
 4. Interaction on a form fixture (`https://www.selenium.dev/selenium/web/web-form.html` or `https://httpbin.org/forms/post`): `fill`, `click` (radio/checkbox), `select --value`, `focus`, `blur`, `hover`, `press`, `scroll-to`.

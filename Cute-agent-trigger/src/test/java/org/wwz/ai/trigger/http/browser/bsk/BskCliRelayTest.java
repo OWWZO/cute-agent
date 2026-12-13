@@ -780,6 +780,22 @@ public class BskCliRelayTest {
     }
 
     @Test
+    public void dialogChangedWithoutOperationIdIsIgnoredWithoutDroppingRelay() {
+        frameRelay.registerSession("ext-1", null, "user-1", extensionSink);
+        frameRelay.handleHandshake("ext-1", handshakeFrame("hs-1", "inst-1"));
+        frameRelay.registerSession("s1", "ext-1", 1L, new JSONObject());
+
+        JSONObject payload = new JSONObject();
+        payload.put("session_id", "s1");
+        payload.put("dialog", new JSONObject(java.util.Map.of("id", "dialog-malformed")));
+        Assert.assertTrue(frameRelay.handleEvent("ext-1", event("dialog.changed", payload)));
+
+        // 畸形事件不能被当成“连接坏了”：同一扩展连接后续事件仍应被正常接收。
+        Assert.assertTrue(frameRelay.handleEvent("ext-1",
+                event("system.heartbeat", new JSONObject())));
+    }
+
+    @Test
     public void dialogChangedReturnsDialogPendingAndOriginalResultRemainsAwaitable() throws Exception {
         frameRelay.registerSession("ext-1", null, "user-1", extensionSink);
         frameRelay.handleHandshake("ext-1", handshakeFrame("hs-1", "inst-1"));

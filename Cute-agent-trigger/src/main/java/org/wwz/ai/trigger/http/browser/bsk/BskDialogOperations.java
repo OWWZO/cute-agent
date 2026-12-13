@@ -55,6 +55,10 @@ final class BskDialogOperations {
     }
 
     Operation get(String sessionId, String operationId) {
+        if (sessionId == null || sessionId.isBlank()
+                || operationId == null || operationId.isBlank()) {
+            return null;
+        }
         Operation operation = operations.get(operationId);
         if (operation == null || !operation.sessionId.equals(sessionId)) {
             return null;
@@ -96,7 +100,7 @@ final class BskDialogOperations {
     }
 
     boolean dialogChanged(String extensionConnectionId, JSONObject payload) {
-        if (payload == null) {
+        if (extensionConnectionId == null || payload == null) {
             return false;
         }
         String sessionId = payload.getString("session_id");

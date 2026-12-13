@@ -73,6 +73,7 @@ Cute-BrowserStack 子模块自身的 MCP、profile、审计、抽取和录制能
 - 协议版本不兼容时明确 reject 或 skew，不能静默接受。
 - 同一 session 的命令必须串行。
 - response 必须按 id 精确路由，不能串到另一张 pending future。
+- `dialog.changed` 缺 `session_id` / `operation_id` 时只能静默忽略：不能抛空指针，也不能因此关闭扩展 WebSocket。
 - CLI 断开不会让已排队任务永久悬挂。
 - session 只能被所属用户控制。
 - 浏览器断线、CLI 断线、扩展断线要有不同 reason，便于排障。

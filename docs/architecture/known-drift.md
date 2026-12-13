@@ -63,6 +63,7 @@ superseded_by:
 | 旧文档把 `get_data` 当当前取数工具 | 已过期 | 按旧工作流会找不到工具卡，也不知道召回与表结构要先查 | `get_data` 已下线；SQL 由 Agent 手写，`run_sql` 只负责校验、执行与落盘 |
 | 旧文档把 `run_sql` 的 CSV 当自动打开的文件 tab | 已过期 | 会绕过问数阶段条与图表 | `run_sql` 固定打开 `data-query` 任务 tab；CSV 只作为面板内下载入口 |
 | 工具/思考事件的旧多层 `resultMap` 信封 | 已彻底移除（2026-12-10）：生产端 0 写入，读取端也不再遍历 `resultMap` 链 | 旧持久化帧不再兼容；专用卡新帧改用显式 `stage` | 读取统一走 `StreamPayloadResolver` 的扁平 `eventData` / `stage` / `toolResult`；新代码不得再新增 `resultMap` 深度猜测；退役记录见 `2026-12-09-resultmap-retirement-typed-stream-event-plan.md` |
+| `runtime/skills/bsk-browser/SKILL.md` 的 `tab select --tab-id` 写法 | 已修正（2026-12-13） | skill 与 CLI 参数模型相反，模型照写必然 `unknown option '--tab-id'` | 以 `Cute-BrowserStack/adapter-host/src/bsk-cli.ts:1574/2938` 为准：`--session` / `--tab-id` 是全局参数，必须放在子命令前；`tab select <id>` 收位置参数，`tab create` 用 `--url` |
 
 ## 处理规则
 
