@@ -24,7 +24,6 @@ public final class AgentBootstrap {
             String defaultSystemPrompt,
             Function<CuteConfig, String> modelName,
             ToIntFunction<CuteConfig> maxSteps,
-            boolean wireDigitalEmployeePrompt,
             boolean bindContextTools
     ) {
     }
@@ -49,9 +48,6 @@ public final class AgentBootstrap {
         agent.setLlm(llm);
         if (profile.bindContextTools() && context.getToolCollection() != null) {
             agent.availableTools = context.getToolCollection();
-        }
-        if (profile.wireDigitalEmployeePrompt()) {
-            agent.setDigitalEmployeePrompt(config.getDigitalEmployeePrompt());
         }
         return config;
     }

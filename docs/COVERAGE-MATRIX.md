@@ -212,7 +212,7 @@
 | 代码/功能区域 | 覆盖 | 主文档 |
 |---|---|---|
 | Skill 脚本隔离执行与产物上传 | 已覆盖 | `docs/reference/skill-script-runtime-contract.md` |
-| DocGen 渲染、模板与远程资源安全 | 已覆盖 | `docs/reference/docgen-rendering-and-template-contract.md` |
+| 文件产物交付与 Skill 脚本生成 | 已覆盖 | `docs/reference/skill-script-runtime-contract.md`、`docs/architecture/workspace-and-artifacts.md` |
 | TaskStop 与后台子 Agent 递归取消 | 已覆盖 | `docs/reference/task-stop-and-child-cancellation-contract.md` |
 | WorkBuddyBench Docker 官方验证器 | 已覆盖 | `docs/reference/workbuddybench-docker-verifier-contract.md` |
 | Composer 附件上传队列状态机 | 已覆盖 | `docs/reference/composer-attachment-upload-contract.md` |
@@ -357,7 +357,7 @@
 
 | 代码/功能区域 | 覆盖 | 主文档 |
 |---|---|---|
-| 文档读取工具族路径、输出与上传安全 | 已覆盖 | `docs/reference/docread-path-and-output-contract.md` |
+| 图片 OCR 路径与输出边界 | 已覆盖 | `docs/reference/file-and-image-tools.md` |
 | LLM Prompt 冻结、快照折叠、推理拆分与上下文估算 | 已覆盖 | `docs/reference/llm-prompt-freeze-and-reasoning-split-contract.md` |
 | `multimodalagent_tool` 远端流式检索 | 已覆盖 | `docs/reference/multimodal-agent-tool-contract.md` |
 | DataQuery 基础设施生命周期与 SQL 结构化解析 | 已覆盖 | `docs/reference/dataquery-infrastructure-lifecycle-contract.md` |
@@ -475,6 +475,13 @@
 - `cute-tool/` 内嵌 Python 依赖与工具运行环境：只写边界和调用方式。
 - `evals/agent/cases/`、`baselines/`、`fixtures/`：评测数据，不逐条写文档。
 - `docs/zread/2026-11-29-111909/`：一次性归档素材，不是当前真相源。
+
+## 2026-12-12 工具路径与预检补充
+
+| 代码/功能区域 | 覆盖 | 主文档 |
+|---|---|---|
+| 代码/Skill 产物写入当前会话工作区与统一 workspace root 授权边界 | 已覆盖 | `docs/reference/skill-script-runtime-contract.md`、`docs/reference/configuration-catalog.md` |
+| `run_sql dryRun` 复用真实静态校验和模型编码物理改写链路 | 已覆盖 | `docs/architecture/dataquery-and-get-data-landing.md`、`docs/reference/tool-catalog.md` |
 
 ## 审计节奏
 

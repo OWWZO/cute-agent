@@ -528,26 +528,6 @@ public class AgentToolCollectionFactoryTest {
     }
 
     @Test
-    public void shouldRegisterAllDocumentGenerationToolsForReactAndPlanSolve() {
-        McpToolExecutor mcpToolExecutor = Mockito.mock(McpToolExecutor.class);
-        Mockito.when(mcpToolExecutor.discoverConfiguredTools()).thenReturn(List.of());
-
-        CuteConfig cuteConfig = buildCuteConfig();
-        cuteConfig.setMultiAgentToolList("{\"default\":\"docgen\"}");
-        AgentToolCollectionFactory factory = newFactory(
-                cuteConfig,
-                mcpToolExecutor,
-                Mockito.mock(DefaultSkillRegistry.class),
-                SkillRuntimeOptions.builder().enabled(false).build(),
-                disabledWorkspaceService(),
-                disabledWorkspaceOptions()
-        );
-
-        assertDocumentGenerationTools(factory.buildForReact(buildAgentContext(), buildAgentExecutionCommand("html")));
-        assertDocumentGenerationTools(factory.buildForPlanSolve(buildAgentContext(), buildAgentExecutionCommand("html")));
-    }
-
-    @Test
     public void shouldFilterPlanSolveMainToolsWithoutChangingChildToolSource() {
         McpToolExecutor mcpToolExecutor = Mockito.mock(McpToolExecutor.class);
         Mockito.when(mcpToolExecutor.discoverConfiguredTools()).thenReturn(List.of());
@@ -601,7 +581,7 @@ public class AgentToolCollectionFactoryTest {
         Assert.assertFalse(line.contains("web_search"));
 
         CuteConfig cuteConfig = buildCuteConfig();
-        cuteConfig.setMultiAgentToolList("{\"default\":\"code_execution,docread\"}");
+        cuteConfig.setMultiAgentToolList("{\"default\":\"code_execution,image_ocr\"}");
 
         McpToolExecutor mcpToolExecutor = Mockito.mock(McpToolExecutor.class);
         Mockito.when(mcpToolExecutor.discoverConfiguredTools()).thenReturn(List.of());
@@ -720,7 +700,7 @@ public class AgentToolCollectionFactoryTest {
         parentContext.setTask("父任务");
 
         JSONObject parentEmployees = new JSONObject();
-        parentEmployees.put("document_generate", "父数字员工");
+        parentEmployees.put("code_execution", "父数字员工");
         parentToolCollection.updateDigitalEmployee(parentEmployees);
         parentToolCollection.setCurrentTask("父任务");
 
@@ -737,16 +717,16 @@ public class AgentToolCollectionFactoryTest {
         Assert.assertEquals("父任务", parentContext.getTask());
         Assert.assertEquals("父任务", childToolCollection.getCurrentTask());
         Assert.assertEquals("父任务", parentToolCollection.getCurrentTask());
-        Assert.assertEquals("父数字员工", childToolCollection.getDigitalEmployee("document_generate"));
+        Assert.assertEquals("父数字员工", childToolCollection.getDigitalEmployee("code_execution"));
 
         childToolCollection.setCurrentTask("子任务");
         JSONObject childEmployees = new JSONObject();
-        childEmployees.put("document_generate", "子数字员工");
+        childEmployees.put("code_execution", "子数字员工");
         childToolCollection.updateDigitalEmployee(childEmployees);
         childContext.getCurrentToolArtifactSourceHolder().set(null);
 
         Assert.assertEquals("父任务", parentToolCollection.getCurrentTask());
-        Assert.assertEquals("父数字员工", parentToolCollection.getDigitalEmployee("document_generate"));
+        Assert.assertEquals("父数字员工", parentToolCollection.getDigitalEmployee("code_execution"));
     }
 
     @Test
@@ -1024,26 +1004,17 @@ public class AgentToolCollectionFactoryTest {
     }
 
     /**
-     * 配置白名单装配契约：锁定 build() 里 9 个 if 块的语义。
-     * <p>
-     * 这些块是「白名单名命中 → new → addTool」的平铺，重构时最容易改错的是
-     * 「组内任一别名命中即整组装配」这条规则——组名与工具别名是或关系，不是与关系。
+     * 配置白名单装配契约：image_ocr 是独立工具，只按自身名字装配。
      */
     @Test
-    public void whitelistGroupIsAssembledWhenAnyAliasMatches() {
+    public void imageOcrIsAssembledOnlyByItsOwnName() {
         CuteConfig cuteConfig = buildCuteConfig();
-        // docread 组的别名之一；组名本身不出现，验证别名也能触发整组装配
-        cuteConfig.setMultiAgentToolList("{\"default\":\"pdf_reader\"}");
+        cuteConfig.setMultiAgentToolList("{\"default\":\"image_ocr\"}");
 
         ToolCollection toolCollection = buildForReactWith(cuteConfig);
 
-        // 别名命中整组：组内其它工具一并装配，而不是只装 pdf_reader
-        Assert.assertTrue("docread 组应按别名整组装配",
-                toolCollection.getToolMap().containsKey("pdf_reader"));
-        Assert.assertTrue(toolCollection.getToolMap().containsKey("excel_reader"));
-        Assert.assertTrue(toolCollection.getToolMap().containsKey("word_reader"));
-        // 未命中的组不装配
-        Assert.assertFalse(toolCollection.getToolMap().containsKey("document_generate"));
+        Assert.assertTrue(toolCollection.getToolMap().containsKey("image_ocr"));
+        Assert.assertFalse(toolCollection.getToolMap().containsKey("code_execution"));
         Assert.assertFalse(toolCollection.getToolMap().containsKey("deep_search"));
     }
 
@@ -1058,8 +1029,8 @@ public class AgentToolCollectionFactoryTest {
         Assert.assertFalse(toolCollection.getToolMap().containsKey("deep_search"));
         Assert.assertFalse(toolCollection.getToolMap().containsKey("WebFetch"));
         Assert.assertFalse(toolCollection.getToolMap().containsKey("WebSearch"));
-        Assert.assertFalse(toolCollection.getToolMap().containsKey("document_generate"));
-        Assert.assertFalse(toolCollection.getToolMap().containsKey("pdf_reader"));
+        Assert.assertFalse(toolCollection.getToolMap().containsKey("code_execution"));
+        Assert.assertFalse(toolCollection.getToolMap().containsKey("image_ocr"));
         // 但常驻能力仍在：MCP 元工具与子 Agent 派发不受白名单控制
         Assert.assertTrue(toolCollection.getToolMap().containsKey("Agent"));
     }
@@ -1166,22 +1137,6 @@ public class AgentToolCollectionFactoryTest {
         return cuteConfig;
     }
 
-    private void assertDocumentGenerationTools(ToolCollection toolCollection) {
-        Assert.assertTrue(toolCollection.getToolMap().containsKey("document_generate"));
-        Assert.assertTrue(toolCollection.getToolMap().containsKey("slides_generate"));
-        Assert.assertTrue(toolCollection.getToolMap().containsKey("excel_generator"));
-        Assert.assertTrue(toolCollection.getToolMap().containsKey("template_filler"));
-
-        Map<String, Object> documentParameters = toolCollection.getTool("document_generate").toParams();
-        Map<String, Object> properties = (Map<String, Object>) documentParameters.get("properties");
-        Assert.assertTrue(((List<String>) documentParameters.get("required")).contains("output_path"));
-        Assert.assertFalse(((List<String>) documentParameters.get("required")).contains("content"));
-        Assert.assertTrue(properties.containsKey("blocks"));
-        Assert.assertTrue(properties.containsKey("header"));
-        Assert.assertTrue(properties.containsKey("footer"));
-        Assert.assertTrue(properties.containsKey("watermark"));
-        Assert.assertTrue(properties.containsKey("encryption"));
-    }
 
     /** 指定 sessionId 的上下文：AgentContext 不提供 setter，只能重建。 */
     private AgentContext buildAgentContextWithSession(String sessionId) {

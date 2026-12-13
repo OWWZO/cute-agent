@@ -38,7 +38,7 @@ superseded_by:
 | 多模态 RAG | 文档入库、混合检索、生成与会话持久化 | `cute_tool/tool/mrag/` | `docs/reference/mrag-workspace-contract.md` |
 | 取数 / Table RAG | 目录、表结构召回、Agent 手写 SQL、受控执行；主对话展示阶段条、SQL、图表和 CSV | `table_rag.py`、`ListDataSourcesTool.java`、`RunSqlTool.java`、`DataQueryPanel.tsx` | `docs/architecture/dataquery-and-get-data-landing.md`、`docs/architecture/timeline-render-contract.md` |
 | 代码沙箱与 E2B | 本地或云端执行代码，同步工作区和技能；绑定丢失时人工恢复 | `sandbox_routes.py`、`UserSandboxManager` | `docs/reference/e2b-user-sandbox-lifecycle-contract.md`、`docs/guides/runbooks/e2b-sandbox-binding-recovery.md` |
-| 文档与产物交付 | 生成 PPT、Excel、文档、3D 等可预览产物 | Java 工具适配器 + `cute_tool/docgen` + 文件服务 | `docs/architecture/workspace-and-artifacts.md` |
+| 文档与产物交付 | 通过代码/Skill 脚本生成 PPT、Excel、文档、3D 等可预览产物 | CodeExecutionTool + Skill Runtime + 文件服务 | `docs/architecture/workspace-and-artifacts.md` |
 | Agent 评测 | 用 case、trace、评分器和 gate 判断效果 | `evals/agent` | `docs/architecture/evaluation-and-task-review.md` |
 | 精选会话公网发布 | 发布 ONLINE 精选并提供受控 replay | `FeaturedConversationPublicQueryApplicationService.java` | `docs/reference/featured-conversation-publication-contract.md` |
 | Agent Browser 云端会话 | 按用户创建、复用、重置 Kernel 浏览器并打开 live view | `AgentBrowserSessionAdapter.java`、`AgentBrowserController.java` | `docs/reference/agent-browser-session-contract.md` |
@@ -64,7 +64,7 @@ superseded_by:
 | 多模态 RAG | `docs/reference/tools-and-subagents.md` | 部分核 | 入口在 `cute_tool/tool/mrag/`，细节未逐行核 |
 | NL2SQL / Table RAG | `docs/reference/tools-and-subagents.md` | 部分核 | 入口在 `table_rag.py` 与 Java 执行闭环 |
 | E2B 沙箱 | `docs/reference/tools-and-subagents.md` | 部分核 | 入口在 `sandbox_routes.py`、`UserSandboxManager` |
-| 文档生成 | `docs/reference/tools-and-subagents.md` | 部分核 | 入口在 `cute_tool/docgen` 与文件产物链路 |
+| 文档生成 | `docs/reference/tools-and-subagents.md` | 部分核 | 入口在 CodeExecutionTool / Skill Runtime 与文件产物链路 |
 | 前端工作台 | `docs/architecture/request-flow.md`、`docs/architecture/timeline-render-contract.md` | 已核前端关键路径 | 流式渲染与时间线身份规则已吸收 |
 | 文件预览与回放 | `docs/architecture/timeline-render-contract.md`、`docs/guides/runbooks/replay-missing-events.md` | 部分核 | 排障边界已吸收，组件细节仍需专题化 |
 | 评测框架 | `docs/reference/testing-contract.md` | 部分核 | `evals/agent` 作为能力索引，非测试契约真相源 |

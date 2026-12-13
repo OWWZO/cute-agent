@@ -34,7 +34,7 @@ public class SubAgentDefinitionToolNameContractTest {
             "report_agent", Set.of(
                     "workspace_read", "workspace_list", "workspace_glob", "workspace_grep",
                     "workspace_write", "workspace_edit", "skill_view", "skills_search",
-                    "TodoWrite", "html_processor", "canvas_publish"),
+                    "TodoWrite", "canvas_publish"),
             "deep-search", Set.of(
                     "workspace_read", "workspace_list", "workspace_glob", "workspace_grep",
                     "workspace_write", "workspace_edit", "deep_search", "WebFetch", "WebSearch",
@@ -44,16 +44,15 @@ public class SubAgentDefinitionToolNameContractTest {
                     "workspace_glob", "workspace_grep", "code_execution", "TodoWrite",
                     "skill_view", "skills_search"),
             "doc-writer", Set.of(
-                    "document_generate", "slides_generate", "excel_generator", "template_filler",
-                    "document_template", "theme_designer", "workspace_read", "workspace_write",
-                    "workspace_edit", "workspace_list", "workspace_glob", "workspace_grep",
-                    "html_processor"),
+                    "code_execution", "workspace_write", "workspace_edit", "workspace_glob",
+                    "workspace_grep", "workspace_list", "workspace_read",
+                    "skill_view", "skills_search"),
             "data-analyst", Set.of(
                     "list_data_sources", "recall_schema", "get_model_schema", "run_sql",
-                    "code_execution", "csv_processor", "excel_reader", "workspace_read",
+                    "code_execution", "workspace_read",
                     "workspace_write", "workspace_edit", "workspace_list", "workspace_glob",
                     "workspace_grep", "skill_view", "skills_search", "image_generation_tool",
-                    "TodoWrite", "word_reader", "pdf_reader", "html_processor"),
+                    "TodoWrite"),
             "data-query", Set.of(
                     "list_data_sources", "recall_schema", "get_model_schema", "run_sql",
                     "workspace_read", "workspace_list", "TodoWrite")
@@ -130,24 +129,20 @@ public class SubAgentDefinitionToolNameContractTest {
         tools.put("code_execution", new StubTool("code_execution"));
         tools.put("deep_search", new StubTool("deep_search"));
         tools.put("TodoWrite", new StubTool("TodoWrite"));
-        tools.put("html_processor", new StubTool("html_processor"));
         tools.put("WebFetch", new StubTool("WebFetch"));
         tools.put("WebSearch", new StubTool("WebSearch"));
-        tools.put("document_generate", new StubTool("document_generate"));
-        tools.put("slides_generate", new StubTool("slides_generate"));
-        tools.put("excel_generator", new StubTool("excel_generator"));
-        tools.put("template_filler", new StubTool("template_filler"));
-        tools.put("document_template", new StubTool("document_template"));
-        tools.put("theme_designer", new StubTool("theme_designer"));
+        tools.put("code_execution", new StubTool("code_execution"));
+        tools.put("workspace_write", new StubTool("workspace_write"));
+        tools.put("workspace_edit", new StubTool("workspace_edit"));
+        tools.put("workspace_glob", new StubTool("workspace_glob"));
+        tools.put("workspace_grep", new StubTool("workspace_grep"));
+        tools.put("workspace_list", new StubTool("workspace_list"));
         tools.put("list_data_sources", new StubTool("list_data_sources"));
         tools.put("recall_schema", new StubTool("recall_schema"));
         tools.put("get_model_schema", new StubTool("get_model_schema"));
         tools.put("run_sql", new StubTool("run_sql"));
-        tools.put("csv_processor", new StubTool("csv_processor"));
-        tools.put("excel_reader", new StubTool("excel_reader"));
         tools.put("image_generation_tool", new StubTool("image_generation_tool"));
-        tools.put("word_reader", new StubTool("word_reader"));
-        tools.put("pdf_reader", new StubTool("pdf_reader"));
+        tools.put("image_ocr", new StubTool("image_ocr"));
         tools.values().forEach(pool::addTool);
         return pool;
     }

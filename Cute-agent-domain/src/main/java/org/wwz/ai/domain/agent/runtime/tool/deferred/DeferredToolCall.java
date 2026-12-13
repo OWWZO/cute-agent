@@ -31,6 +31,21 @@ public final class DeferredToolCall {
         if (McpToolNames.isBridge(name)) {
             return Result.error(payload("ToolCall cannot invoke '" + name + "' (it is itself a bridge tool)"));
         }
+        // 直连工具已在 tools[] 里：直接转发，账本/时间线用真实工具名。
+        // 只拒绝桥工具，不拦直连工具，否则模型把 workspace_read 包一层就必然失败。
+        if (collection != null
+                && (collection.getTool(name) != null || collection.getMcpTool(name) != null)) {
+            Object parsedDirectArgs;
+            try {
+                parsedDirectArgs = parseArguments(args.get("arguments"));
+            } catch (IllegalArgumentException e) {
+                return Result.error(payload(e.getMessage()));
+            }
+            if (!(parsedDirectArgs instanceof Map<?, ?>)) {
+                return Result.error(payload("ToolCall 'arguments' must be an object"));
+            }
+            return Result.ok(name, coerceMap(parsedDirectArgs));
+        }
         DeferredToolCatalog catalog = collection == null ? null : collection.getDeferredToolCatalog();
         if (catalog == null || !catalog.contains(name)) {
             return Result.error(payload("'" + name + "' is not a deferred tool in this collection. "

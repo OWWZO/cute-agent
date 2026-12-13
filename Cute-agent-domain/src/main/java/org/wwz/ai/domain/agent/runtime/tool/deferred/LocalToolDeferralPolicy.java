@@ -1,17 +1,6 @@
 package org.wwz.ai.domain.agent.runtime.tool.deferred;
 
-import org.wwz.ai.domain.agent.runtime.tool.common.docread.CsvProcessorTool;
-import org.wwz.ai.domain.agent.runtime.tool.common.docread.ExcelReaderTool;
-import org.wwz.ai.domain.agent.runtime.tool.common.docread.HtmlProcessorTool;
-import org.wwz.ai.domain.agent.runtime.tool.common.docread.PdfReaderTool;
 import org.wwz.ai.domain.agent.runtime.tool.common.DeepSearchTool;
-import org.wwz.ai.domain.agent.runtime.tool.common.docgen.DocumentGenerateTool;
-import org.wwz.ai.domain.agent.runtime.tool.common.docgen.DocumentTemplateTool;
-import org.wwz.ai.domain.agent.runtime.tool.common.docgen.ExcelGeneratorTool;
-import org.wwz.ai.domain.agent.runtime.tool.common.docgen.SlidesGenerateTool;
-import org.wwz.ai.domain.agent.runtime.tool.common.docgen.TemplateFillerTool;
-import org.wwz.ai.domain.agent.runtime.tool.common.docgen.ThemeDesignerTool;
-
 import java.util.Set;
 
 /**
@@ -23,16 +12,6 @@ import java.util.Set;
 public final class LocalToolDeferralPolicy {
 
     public static final Set<String> DEFERRED_LOCAL_TOOL_NAMES = Set.of(
-            DocumentGenerateTool.TOOL_NAME,
-            DocumentTemplateTool.TOOL_NAME,
-            ExcelGeneratorTool.TOOL_NAME,
-            SlidesGenerateTool.TOOL_NAME,
-            TemplateFillerTool.TOOL_NAME,
-            ThemeDesignerTool.TOOL_NAME,
-            CsvProcessorTool.TOOL_NAME,
-            ExcelReaderTool.TOOL_NAME,
-            HtmlProcessorTool.TOOL_NAME,
-            PdfReaderTool.TOOL_NAME,
             DeepSearchTool.TOOL_NAME
     );
 

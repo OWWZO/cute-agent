@@ -9,14 +9,15 @@ import org.wwz.ai.domain.agent.catalog.model.AiClientModelConfig;
 import org.wwz.ai.domain.agent.catalog.model.CatalogModel;
 import org.wwz.ai.domain.agent.catalog.model.ResponsesProbePolicy;
 
-import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * 把「请求里的 model 引用」解析成可出站的 {@link LLMSettings}。
@@ -134,19 +135,37 @@ public class LlmModelCatalog {
 
     /**
      * 按模型目录顺序解析全部备用模型，主模型本身不会重复加入候选列表。
+     *
+     * <p>显式标记 {@code model_usage=fallback/backup/备用} 的模型优先；若没有显式备用模型，
+     * 或显式备用模型耗尽，则把其余可出站主模型作为最后兜底。对于自动兜底，优先选择
+     * 不同 API 连接的模型，避免同一账号的 401/限额故障被原样复制到备援路径。</p>
      */
     public List<String> resolveFallbackModelNames(String primaryModel) {
         List<LlmModelBinding> bindings = loadUsable(System.currentTimeMillis());
         if (bindings.isEmpty()) {
             return Collections.emptyList();
         }
-        List<String> fallbackModels = new ArrayList<>();
         LlmModelBinding primary = pick(bindings, primaryModel);
+        Set<String> fallbackModels = new LinkedHashSet<>();
+        addFallbackCandidates(fallbackModels, bindings, primary, true, false);
+        addFallbackCandidates(fallbackModels, bindings, primary, false, true);
+        addFallbackCandidates(fallbackModels, bindings, primary, false, false);
+        return List.copyOf(fallbackModels);
+    }
+
+    private static void addFallbackCandidates(Set<String> fallbackModels,
+                                              List<LlmModelBinding> bindings,
+                                              LlmModelBinding primary,
+                                              boolean explicitFallback,
+                                              boolean differentApiOnly) {
         for (LlmModelBinding binding : bindings) {
-            if (!isFallback(binding.getModelUsage())) {
+            if (binding == null || sameBinding(binding, primary)) {
                 continue;
             }
-            if (sameBinding(binding, primary)) {
+            if (isFallback(binding.getModelUsage()) != explicitFallback) {
+                continue;
+            }
+            if (differentApiOnly && sameApi(binding, primary)) {
                 continue;
             }
             String modelRef = toFallbackReference(binding, bindings);
@@ -154,7 +173,12 @@ public class LlmModelCatalog {
                 fallbackModels.add(modelRef.trim());
             }
         }
-        return fallbackModels;
+    }
+
+    private static boolean sameApi(LlmModelBinding left, LlmModelBinding right) {
+        return left != null && right != null
+                && StringUtils.isNotBlank(left.getApiId())
+                && StringUtils.equals(left.getApiId(), right.getApiId());
     }
 
     /** 管理台写模型/API 后调用：清绑定缓存 + ChatModel 实例缓存。 */

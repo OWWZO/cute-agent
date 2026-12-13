@@ -45,7 +45,7 @@ final class LlmInvocationLedger {
         ReplayTiming.CurrentLlmDiagnostics diagnostics = ReplayTiming.startCurrentLlmDiagnostics();
         if (context == null || !context.hasActiveLedgerRun() || context.getAgentRunState() == null) {
             ReplayTiming.clearCurrentLlmDiagnostics();
-            return Handle.disabled(runtimeTiming, stream);
+            return Handle.disabled(runtimeTiming, stream, callKind);
         }
         // invocation 的 prompt 估算和观测快照来自当前线程上下文，必须在异步切换前捕获。
         LocalDateTime startedAt = runtimeTiming.getStartedAt();
@@ -56,7 +56,7 @@ final class LlmInvocationLedger {
             log.error("{} skip llm invocation ledger insert: blank agentName, seq={}, stepNo={}, model={}, callKind={}, thread={}",
                     context.getRequestId(), invocationSeq, stepNo, model, callKind, Thread.currentThread().getName());
             ReplayTiming.clearCurrentLlmDiagnostics();
-            return Handle.disabled(runtimeTiming, stream);
+            return Handle.disabled(runtimeTiming, stream, callKind);
         }
         log.info("{} start llm invocation seq={} agentName={} stepNo={} model={} callKind={} stream={} thread={}",
                 context.getRequestId(), invocationSeq, agentName, stepNo, model, callKind, stream,
@@ -84,8 +84,10 @@ final class LlmInvocationLedger {
                     .estToolTokens(est == null ? null : est.getToolTokens())
                     .messageCount(est == null ? null : est.getMessageCount())
                     .toolCount(est == null ? null : est.getToolCount())
-                    .cacheStatus(obs == null ? null : obs.getCacheStatus())
-                    .cacheRiskFlags(obs == null ? null : obs.getCacheRiskFlags())
+                    .cacheStatus(LlmPromptObservability.cacheStatusForLedger(obs))
+                    .cacheRiskFlags(LlmPromptObservability.cacheRiskFlagsForLedger(obs))
+                    .contextBreakdownJson(ContextUsageBreakdownCodec.toJson(
+                            obs == null ? null : obs.getBreakdown()))
                     .build());
         } catch (RuntimeException e) {
             log.warn("{} llm invocation ledger start failed, model={}, callKind={}",
@@ -96,10 +98,10 @@ final class LlmInvocationLedger {
             }
             context.getAgentRunState().bindCurrentLlmInvocationId(null);
             ReplayTiming.clearCurrentLlmDiagnostics();
-            return Handle.disabled(runtimeTiming, stream);
+            return Handle.disabled(runtimeTiming, stream, callKind);
         }
         context.getAgentRunState().bindCurrentLlmInvocationId(invocationId);
-        return new Handle(invocationId, obs, runtimeTiming, diagnostics, stream);
+        return new Handle(invocationId, obs, runtimeTiming, diagnostics, stream, callKind);
     }
 
     /** 成功收口：从响应里取正文、推理正文、工具数、用量、结束原因。 */
@@ -233,7 +235,8 @@ final class LlmInvocationLedger {
             LlmPromptObservability.ObservationBundle obs = LlmPromptObservability.current();
             if (obs == null || obs.getUsage() == null || obs.getUsage().isEmpty()) {
                 if (!snapshot.isEmpty()) {
-                    LlmPromptObservability.logResponse(context, model, "ask", snapshot, 0L);
+                    LlmPromptObservability.logResponse(
+                            context, model, handle.callKind(), snapshot, 0L);
                     obs = LlmPromptObservability.current();
                 }
             }
@@ -260,8 +263,8 @@ final class LlmInvocationLedger {
                     .completionTextTokens(snapshot.getCompletionTextTokens())
                     .completionAudioTokens(snapshot.getCompletionAudioTokens())
                     .reasoningTokens(snapshot.getReasoningTokens())
-                    .cacheStatus(obs == null ? null : obs.getCacheStatus())
-                    .cacheRiskFlags(obs == null ? null : obs.getCacheRiskFlags())
+                    .cacheStatus(LlmPromptObservability.cacheStatusForLedger(obs))
+                    .cacheRiskFlags(LlmPromptObservability.cacheRiskFlagsForLedger(obs))
                     .finishReason(finishReason)
                     .errorMsg(errorMsg)
                     .firstTokenAt(handle.runtimeTiming() == null
@@ -373,20 +376,21 @@ final class LlmInvocationLedger {
     }
 
     /**
-     * 一次 invocation 的账本句柄：ID、创建时的观测快照、墙钟计时。
+     * 一次 invocation 的账本句柄：ID、创建时的观测快照、墙钟计时和真实 callKind。
      */
     record Handle(Long invocationId,
                   LlmPromptObservability.ObservationBundle observationBundle,
                   ReplayTiming runtimeTiming,
                   ReplayTiming.CurrentLlmDiagnostics diagnostics,
-                  boolean streaming) {
+                  boolean streaming,
+                  String callKind) {
 
-        static Handle disabled(ReplayTiming runtimeTiming, boolean streaming) {
-            return new Handle(null, null, runtimeTiming, null, streaming);
+        static Handle disabled(ReplayTiming runtimeTiming, boolean streaming, String callKind) {
+            return new Handle(null, null, runtimeTiming, null, streaming, callKind);
         }
 
         static Handle disabled(ReplayTiming runtimeTiming) {
-            return disabled(runtimeTiming, false);
+            return new Handle(null, null, runtimeTiming, null, false, null);
         }
 
         boolean enabled() {

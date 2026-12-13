@@ -201,7 +201,6 @@
 - [`reference/base-tool-stateless-contract.md`](reference/base-tool-stateless-contract.md)：BaseTool 无状态与描述一致性
 - [`reference/working-memory-provider-state-isolation-contract.md`](reference/working-memory-provider-state-isolation-contract.md)：Provider 隐藏状态隔离
 - [`reference/bsk-device-authorization-and-token-renewal-contract.md`](reference/bsk-device-authorization-and-token-renewal-contract.md)：BSK 设备授权与续期
-- [`reference/docread-path-and-output-contract.md`](reference/docread-path-and-output-contract.md)：文档读取工具路径与输出边界
 - [`reference/llm-prompt-freeze-and-reasoning-split-contract.md`](reference/llm-prompt-freeze-and-reasoning-split-contract.md)：Prompt 冻结、推理拆分与上下文估算
 - [`reference/multimodal-agent-tool-contract.md`](reference/multimodal-agent-tool-contract.md)：multimodalagent_tool 流式检索
 - [`reference/dataquery-infrastructure-lifecycle-contract.md`](reference/dataquery-infrastructure-lifecycle-contract.md)：DataQuery 基础设施生命周期与 SQL 解析
@@ -229,7 +228,7 @@
 - [`reference/openui-intent-repair-contract.md`](reference/openui-intent-repair-contract.md)：OpenUI 意图修复执行器约束
 - [`reference/composer-model-selection-contract.md`](reference/composer-model-selection-contract.md)：Composer 模型选择与思考能力推断
 - [`reference/skill-script-runtime-contract.md`](reference/skill-script-runtime-contract.md)：Skill 脚本隔离执行与产物上传
-- [`reference/docgen-rendering-and-template-contract.md`](reference/docgen-rendering-and-template-contract.md)：DocGen 渲染、模板与远程资源安全
+- [`reference/skill-script-runtime-contract.md`](reference/skill-script-runtime-contract.md)：Skill 脚本隔离执行与产物上传
 - [`reference/task-stop-and-child-cancellation-contract.md`](reference/task-stop-and-child-cancellation-contract.md)：TaskStop 与子 Agent 递归取消
 - [`reference/workbuddybench-docker-verifier-contract.md`](reference/workbuddybench-docker-verifier-contract.md)：WorkBuddyBench Docker 验证器
 - [`reference/composer-attachment-upload-contract.md`](reference/composer-attachment-upload-contract.md)：Composer 附件上传队列
@@ -301,6 +300,11 @@
 - [`plans/active/2026-12-10-session-restore-control-authority-and-subagent-entry-plan.md`](plans/active/2026-12-10-session-restore-control-authority-and-subagent-entry-plan.md)：会话刷新恢复、控制态单一事实源与子 Agent 入口收敛计划
 - [`plans/active/2026-12-10-llm-retry-and-tool-warning-repair-plan.md`](plans/active/2026-12-10-llm-retry-and-tool-warning-repair-plan.md)：LLM 502 重试与工具告警根因修复计划
 - [`plans/active/2026-12-10-session-stream-connection-budget-root-fix-plan.md`](plans/active/2026-12-10-session-stream-connection-budget-root-fix-plan.md)：会话实时链路连接预算、单一传输与懒加载根治计划
+- [`plans/active/2026-12-12-e2b-workspace-sync-p1-ledger-and-quarantine-plan.md`](plans/active/2026-12-12-e2b-workspace-sync-p1-ledger-and-quarantine-plan.md)：E2B 工作区同步逐文件记账、Partial 账本与失败隔离计划
+- [`plans/active/2026-12-12-file-event-artifact-row-and-screenshot-preview-p1-plan.md`](plans/active/2026-12-12-file-event-artifact-row-and-screenshot-preview-p1-plan.md)：file 事件不再生成时间线文件卡与截图预览自包含计划
+- [`plans/active/2026-12-13-workspace-preview-freshness-and-cache-plan.md`](plans/active/2026-12-13-workspace-preview-freshness-and-cache-plan.md)：Workspace 文件预览新鲜度与高性能缓存计划
+- [`plans/active/2026-12-13-code-mode-failure-visibility-and-bsk-doc-alignment-plan.md`](plans/active/2026-12-13-code-mode-failure-visibility-and-bsk-doc-alignment-plan.md)：Code Mode 失败可见性、bsk 文档对齐、ToolCall 直连转发与 OpenUI 组件索引计划
+- [`plans/active/2026-12-13-e2b-workspace-sync-resilience-plan.md`](plans/active/2026-12-13-e2b-workspace-sync-resilience-plan.md)：E2B 工作区回传的 Windows 替换重试、提交段细粒度锁与失败降级计划
 - [`plans/archive/`](plans/archive/)
 - [`plans/archive/2026-12/2026-12-07-get-data-streaming-workspace-integration-plan.md`](plans/archive/2026-12/2026-12-07-get-data-streaming-workspace-integration-plan.md)：get_data 流式展示与主对话工作区集成计划（已完成）
 - [`plans/MIGRATION-MAP.md`](plans/MIGRATION-MAP.md)

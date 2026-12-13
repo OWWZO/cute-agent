@@ -17,6 +17,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * get_ui_components 只读目录工具：返回扩展组件文本，且不重复收录常驻组件。
@@ -27,7 +28,7 @@ public class GetUiComponentsToolTest {
     public TemporaryFolder folder = new TemporaryFolder();
 
     @Test
-    public void shouldExposeEmptyParameterSchema() {
+    public void shouldExposeSelectionParameterSchema() {
         GetUiComponentsTool tool = new GetUiComponentsTool();
 
         Assert.assertEquals("get_ui_components", tool.getName());
@@ -35,32 +36,69 @@ public class GetUiComponentsToolTest {
         Map<?, ?> parameters = (Map<?, ?>) tool.toParams();
         Assert.assertEquals("object", parameters.get("type"));
         Assert.assertEquals(List.of(), parameters.get("required"));
-        Assert.assertTrue(((Map<?, ?>) parameters.get("properties")).isEmpty());
+        Assert.assertEquals(Set.of("query", "category", "names"),
+                ((Map<?, ?>) parameters.get("properties")).keySet());
     }
 
     @Test
-    public void shouldReturnExtendedCatalogAsPlainText() {
+    public void shouldReturnCompactIndexAsPlainText() {
         ToolResultPayload result = (ToolResultPayload) new GetUiComponentsTool().execute(Map.of(), null);
 
         Assert.assertFalse(result.getFailed());
         Assert.assertTrue(result.getLlmData() instanceof String);
-        String catalog = (String) result.getLlmData();
+        String index = (String) result.getLlmData();
 
-        Assert.assertTrue(catalog.contains("Map("));
-        Assert.assertTrue(catalog.contains("Svg("));
-        Assert.assertTrue(catalog.contains("HtmlView("));
+        Assert.assertTrue(index.contains("Map("));
+        Assert.assertTrue(index.contains("Svg("));
+        Assert.assertTrue(index.contains("HtmlView("));
         // 常驻组件不应在扩展目录里重复出现（避免模型看到两份签名）。
-        Assert.assertFalse(catalog.contains("Col(children"));
-        Assert.assertFalse(catalog.contains("Title(text"));
+        Assert.assertFalse(index.contains("Col(children"));
+        Assert.assertFalse(index.contains("Title(text"));
+        // 索引不带描述，完整定义按需取。
+        Assert.assertFalse(index.contains("Street map fitted"));
+        Assert.assertTrue(index.length() < 20_000);
     }
 
     @Test
-    public void shouldReturnFullCatalogWhenContextIsNull() {
+    public void shouldReturnIndexWhenContextIsNull() {
         ToolResultPayload result = (ToolResultPayload) new GetUiComponentsTool().execute(Map.of(), null);
 
-        String catalog = (String) result.getLlmData();
-        Assert.assertEquals(catalog, result.getToolResult());
-        Assert.assertEquals(catalog, result.getLlmObservation());
+        String index = (String) result.getLlmData();
+        Assert.assertEquals(index, result.getToolResult());
+        Assert.assertEquals(index, result.getLlmObservation());
+    }
+
+    @Test
+    public void shouldReturnFullDefinitionByName() {
+        ToolResultPayload result = (ToolResultPayload) new GetUiComponentsTool().execute(
+                Map.of("names", List.of("HeatmapChart")), null);
+
+        Assert.assertEquals(Boolean.FALSE, result.getFailed());
+        String text = (String) result.getLlmData();
+        Assert.assertTrue(text.contains("HeatmapChart(data:"));
+        Assert.assertTrue(text.contains("Grid of values"));
+        Assert.assertFalse(text.contains("Map(markers"));
+    }
+
+    @Test
+    public void shouldReturnFullDefinitionsByCategory() {
+        ToolResultPayload result = (ToolResultPayload) new GetUiComponentsTool().execute(
+                Map.of("category", "Charts (2D)"), null);
+
+        Assert.assertEquals(Boolean.FALSE, result.getFailed());
+        String text = (String) result.getLlmData();
+        Assert.assertTrue(text.contains("### Charts (2D)"));
+        Assert.assertTrue(text.contains("BarChart("));
+        Assert.assertFalse(text.contains("HtmlView("));
+    }
+
+    @Test
+    public void shouldRejectUnknownQueryWithGroupList() {
+        ToolResultPayload result = (ToolResultPayload) new GetUiComponentsTool().execute(
+                Map.of("query", "no-such-component"), null);
+
+        Assert.assertEquals(Boolean.TRUE, result.getFailed());
+        Assert.assertTrue(result.getErrorMsg().contains("Available groups: Layout"));
     }
 
     @Test

@@ -271,7 +271,7 @@ public class ImageGenerationTool implements BaseTool {
      */
     private ToolResultPayload buildSuccessPayload(ImageGenerationExecutionResult result) {
         // 返回结构同时保留摘要、生成参数和稳定文件引用：摘要给模型继续推理，
-        // fileRefs/produced_files 给 ledger、replay 及 document_generate 等下游复用。
+        // fileRefs/produced_files 给 ledger、replay 及后续步骤复用。
         String summary = normalizeSummary(result);
         ImageGenerationToolOutput structuredOutput = ImageGenerationToolOutput.builder()
                 .prompt(result.getPrompt())
@@ -311,7 +311,7 @@ public class ImageGenerationTool implements BaseTool {
                 produced.add(row);
             }
             data.put("produced_files", produced);
-            data.put("hint", "Use produced_files.url as image.url for document_generate when needed.");
+            data.put("hint", "Use produced_files.url when the generated image is needed downstream.");
         }
         return ToolResultPayload.fromData(data, structuredOutput);
     }

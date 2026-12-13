@@ -76,21 +76,13 @@ public abstract class BaseAgent {
 
     /** 不单独向前端发送工具结果的工具；它们通过产物或结构化事件展示结果。 */
     private static final Set<String> TOOLS_WITHOUT_RESULT_EVENT = Set.of(
-            "code_interpreter", "document_generate", "slides_generate",
-            "excel_generator", "checklist_generate", "template_filler", "document_template",
-            "theme_designer", "chart_generator", "deep_search",
+            "code_interpreter", "checklist_generate", "chart_generator", "deep_search",
             "multimodalagent_tool", "data_analysis", "canvas_publish");
 
     /** 只有最终文件交付工具需要把 artifactKey 暴露给模型完成精确文件选择。 */
     private static final Set<String> TOOLS_REQUIRING_LLM_ARTIFACT_SUMMARY = Set.of(
             "deep_search",
-            "document_generate",
-            "slides_generate",
-            "excel_generator",
             "checklist_generate",
-            "template_filler",
-            "document_template",
-            "theme_designer",
             "chart_generator");
 
     /** Agent 名称 */
@@ -107,6 +99,8 @@ public abstract class BaseAgent {
     private Memory memory = new Memory();
     /** LLM 门面 */
     protected LLM llm;
+    /** 覆盖 askTool 账本语义；内部 fork 不参与父会话 prompt cache 健康判断。 */
+    protected String askToolCallKind;
     /** Agent 上下文 */
     protected AgentContext context;
 
@@ -121,9 +115,6 @@ public abstract class BaseAgent {
 
     /** 输出器 */
     Printer printer;
-
-    /** 数字员工提示词 */
-    private String digitalEmployeePrompt;
 
     private final transient ToolExecutionPipeline toolPipeline = new ToolExecutionPipeline(this);
 
@@ -575,6 +566,18 @@ public abstract class BaseAgent {
                 if (itemId == null || context.control().markInboxItemClaimed(itemId)) {
                     fresh.add(item);
                 } else {
+                    // 本 run 已经消费过这条消息（lease 过期后被重新 claim）。
+                    // 只 skip 不 ack 会让 attempt_count 继续累加，最终被
+                    // failExhausted 标成 FAILED；已经投递成功的事实必须立即收口。
+                    try {
+                        inbox.ackDelivered(
+                                context.getSessionId(),
+                                List.of(itemId),
+                                context.getRequestId());
+                    } catch (Exception e) {
+                        log.warn("{} {} ack duplicate inbox claim failed id={}",
+                                context.getRequestId(), getName(), itemId, e);
+                    }
                     log.warn("{} {} skipped duplicate inbox claim id={} kind={}",
                             context.getRequestId(), getName(), itemId, kind);
                 }

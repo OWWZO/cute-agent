@@ -24,6 +24,7 @@ import org.wwz.ai.domain.agent.runtime.tool.mcp.port.McpToolExecutor;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -103,7 +104,7 @@ public class ToolCollection {
 
     /**
      * 数字员工配置JSON对象
-     * 结构示例：{"document_generate": "文档专家", "search_tool": "数据分析师"}
+     * 结构示例：{"code_execution": "代码执行专家", "search_tool": "数据分析师"}
      * 用途：存储工具名称与数字员工的映射关系，实现「工具-数字员工」的动态绑定。
      * 与 {@link #currentTask} 成组更新，见上。
      */
@@ -185,21 +186,22 @@ public class ToolCollection {
                           AgentContext context,
                           McpProgressListener progressListener) {
         AgentContext effective = context != null ? context : agentContext;
-        if (McpToolNames.TOOL_CALL.equals(name)) {
+        String executionName = resolveExecutionName(name, effective);
+        if (McpToolNames.TOOL_CALL.equals(executionName)) {
             DeferredToolCall.Result resolved = DeferredToolCall.resolve(this, toolInput);
             if (!resolved.ok()) {
                 return resolved.errorPayload();
             }
             return executeResolved(resolved.name(), resolved.arguments(), effective, progressListener);
         }
-        if (deferredToolCatalog != null && deferredToolCatalog.contains(name)
-                && (mcpToolMap == null || !mcpToolMap.containsKey(name))) {
-            String hint = "Error: Tool " + name + " is deferred. Invoke it via ToolCall "
+        if (deferredToolCatalog != null && deferredToolCatalog.contains(executionName)
+                && (mcpToolMap == null || !mcpToolMap.containsKey(executionName))) {
+            String hint = "Error: Tool " + executionName + " is deferred. Invoke it via ToolCall "
                     + "(name + arguments), not as a direct function call.";
             log.warn("requestId:{} {}", effective == null ? "unknown" : effective.getRequestId(), hint);
             return hint;
         }
-        return executeResolved(name, toolInput, effective, progressListener);
+        return executeResolved(executionName, toolInput, effective, progressListener);
     }
 
     /**
@@ -221,26 +223,27 @@ public class ToolCollection {
                                   AgentContext context,
                                   McpProgressListener progressListener) {
         AgentContext effective = context != null ? context : agentContext;
-        String deny = denyIfNotWhitelisted(name, effective);
+        String executionName = resolveExecutionName(name, effective);
+        String deny = denyIfNotWhitelisted(executionName, effective);
         if (deny != null) {
             return deny;
         }
-        if (toolMap != null && toolMap.containsKey(name)) {
-            BaseTool tool = getTool(name);
+        if (toolMap != null && toolMap.containsKey(executionName)) {
+            BaseTool tool = getTool(executionName);
             return tool.execute(toolInput, context);
         }
-        McpToolInfo toolInfo = mcpToolMap == null ? null : mcpToolMap.get(name);
+        McpToolInfo toolInfo = mcpToolMap == null ? null : mcpToolMap.get(executionName);
         if (toolInfo != null) {
             McpToolExecutor executor = mcpToolExecutor;
             if (executor == null) {
                 log.error("requestId:{} execute mcp tool {} failed, McpToolExecutor not found",
-                        agentContext != null ? agentContext.getRequestId() : "unknown", name);
-                return "Tool " + name + " Error.";
+                        agentContext != null ? agentContext.getRequestId() : "unknown", executionName);
+                return "Tool " + executionName + " Error.";
             }
             return executor.callTool(toolInfo, toolInput, currentToolCallId(effective),
                     currentToolItemId(effective), progressListener, effective);
         }
-        DeferredToolEntry deferred = deferredToolCatalog == null ? null : deferredToolCatalog.get(name);
+        DeferredToolEntry deferred = deferredToolCatalog == null ? null : deferredToolCatalog.get(executionName);
         if (deferred != null) {
             if (deferred.getSource() == DeferredToolSource.LOCAL) {
                 return deferred.getLocalTool().execute(toolInput, context);
@@ -248,8 +251,8 @@ public class ToolCollection {
             McpToolExecutor executor = mcpToolExecutor;
             if (executor == null) {
                 log.error("requestId:{} execute deferred mcp tool {} failed, McpToolExecutor not found",
-                        agentContext != null ? agentContext.getRequestId() : "unknown", name);
-                return "Tool " + name + " Error.";
+                        agentContext != null ? agentContext.getRequestId() : "unknown", executionName);
+                return "Tool " + executionName + " Error.";
             }
             return executor.callTool(deferred.getMcpToolInfo(), toolInput,
                     currentToolCallId(effective), currentToolItemId(effective), progressListener, effective);
@@ -273,6 +276,107 @@ public class ToolCollection {
                     + String.join(", ", candidates) + ".");
         }
         return ToolResultPayload.failureFrom(message, detail);
+    }
+
+    /** 精确名优先；只有归一化结果能唯一命中已注册工具时才改写。 */
+    private String resolveExecutionName(String name, AgentContext effective) {
+        if (name == null || isRegisteredToolName(name)) {
+            return name;
+        }
+        String trimmed = name.trim();
+        if (isRegisteredToolName(trimmed)) {
+            return trimmed;
+        }
+        String withoutQuestion = stripTrailingQuestionMarks(trimmed);
+        if (isRegisteredToolName(withoutQuestion)) {
+            return withoutQuestion;
+        }
+        String lower = withoutQuestion.toLowerCase(Locale.ROOT);
+        String snake = toSnakeCase(withoutQuestion);
+        String resolved = findUniqueRegisteredNameIgnoringCase(lower, snake);
+        if (resolved != null) {
+            log.debug("requestId:{} normalized tool name from={} to={}",
+                    effective == null ? "unknown" : effective.getRequestId(), name, resolved);
+            return resolved;
+        }
+        return name;
+    }
+
+    /** 只去掉末尾误输入的问号，不删除任何分隔符。 */
+    private static String stripTrailingQuestionMarks(String name) {
+        String result = name;
+        while (result.endsWith("?")) {
+            result = result.substring(0, result.length() - 1).trim();
+        }
+        return result;
+    }
+
+    /** 多个注册名命中同一候选时视为歧义，不做自动纠正。 */
+    private String findUniqueRegisteredNameIgnoringCase(String... lowerCandidates) {
+        Set<String> matches = new LinkedHashSet<>();
+        for (String registered : registeredToolNames()) {
+            if (registered == null) {
+                continue;
+            }
+            String lowerRegistered = registered.toLowerCase(Locale.ROOT);
+            for (String candidate : lowerCandidates) {
+                if (candidate != null && lowerRegistered.equals(candidate)) {
+                    matches.add(registered);
+                    break;
+                }
+            }
+        }
+        return matches.size() == 1 ? matches.iterator().next() : null;
+    }
+
+    /**
+     * 把 CamelCase / PascalCase 转成 snake_case，供唯一匹配使用。
+     * 已有下划线、连字符和空格保持原样，不做删除。
+     */
+    private static String toSnakeCase(String value) {
+        StringBuilder result = new StringBuilder(value.length() + 8);
+        for (int i = 0; i < value.length(); i++) {
+            char current = value.charAt(i);
+            if (!Character.isUpperCase(current)) {
+                result.append(current);
+                continue;
+            }
+            boolean previousIsLowerOrDigit = i > 0
+                    && (Character.isLowerCase(value.charAt(i - 1))
+                    || Character.isDigit(value.charAt(i - 1)));
+            boolean previousIsUpper = i > 0 && Character.isUpperCase(value.charAt(i - 1));
+            boolean nextIsLower = i + 1 < value.length()
+                    && Character.isLowerCase(value.charAt(i + 1));
+            if (i > 0 && (previousIsLowerOrDigit || (previousIsUpper && nextIsLower))) {
+                result.append('_');
+            }
+            result.append(Character.toLowerCase(current));
+        }
+        return result.toString();
+    }
+
+    private Set<String> registeredToolNames() {
+        Set<String> names = new LinkedHashSet<>();
+        if (toolMap != null) {
+            names.addAll(toolMap.keySet());
+        }
+        if (mcpToolMap != null) {
+            names.addAll(mcpToolMap.keySet());
+        }
+        if (deferredToolCatalog != null) {
+            for (DeferredToolEntry entry : deferredToolCatalog.listAll()) {
+                if (entry != null && entry.getName() != null) {
+                    names.add(entry.getName());
+                }
+            }
+        }
+        return names;
+    }
+
+    private boolean isRegisteredToolName(String name) {
+        return (toolMap != null && toolMap.containsKey(name))
+                || (mcpToolMap != null && mcpToolMap.containsKey(name))
+                || (deferredToolCatalog != null && deferredToolCatalog.contains(name));
     }
 
     /**

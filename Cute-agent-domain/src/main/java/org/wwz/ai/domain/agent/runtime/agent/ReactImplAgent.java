@@ -88,7 +88,6 @@ public class ReactImplAgent extends ReActAgent {
                 AgentPrompt.REACT_SYSTEM_PROMPT,
                 CuteConfig::getReactModelName,
                 CuteConfig::getReactMaxSteps,
-                true,
                 true
         ));
         // maxObserve 之前从未被赋值，yml 里的 max_observe 是死配置，实际只有 96k 序列化兜底生效。
@@ -141,7 +140,12 @@ public class ReactImplAgent extends ReActAgent {
                                 ToolChoice.AUTO,
                                 null,
                                 context.getIsStream(),
-                                llmTimeoutSeconds
+                                true,
+                                llmTimeoutSeconds,
+                                StringUtils.defaultIfBlank(
+                                        askToolCallKind,
+                                        org.wwz.ai.domain.agent.ledger.model.ExecutionLedgerConstants
+                                                .CALL_KIND_ASK_TOOL)
                         )
                 );
 
@@ -254,7 +258,9 @@ public class ReactImplAgent extends ReActAgent {
                         null,
                         context.getIsStream(),
                         false,
-                        timeoutSeconds));
+                        timeoutSeconds,
+                        org.wwz.ai.domain.agent.ledger.model.ExecutionLedgerConstants
+                                .CALL_KIND_INTERNAL_ASK_TOOL_RECOVERY));
                 if (recovered == null) {
                     log.warn("{} text truncation recovery returned null originalInvocationId={} attempt={}/{}",
                             context.getRequestId(), originalInvocationId, recovery,

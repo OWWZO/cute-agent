@@ -807,11 +807,11 @@ public class WebFetchTool implements BaseTool {
                     .trim()
                     .toLowerCase(Locale.ROOT);
             return switch (type) {
-                case "pdf" -> "PDF 抓取失败：建议用 Bash 下载到 workspace，再用 pdf_reader 阅读。";
-                case "doc" -> "DOC 抓取失败：建议用 Bash 下载到 workspace，再用 word_reader 阅读。";
-                case "docx" -> "DOCX 抓取失败：建议用 Bash 下载到 workspace，再用 word_reader 阅读。";
-                case "xls" -> "XLS 抓取失败：建议用 Bash 下载到 workspace，转换为 .xlsx 后用 excel_reader 阅读。";
-                case "xlsx" -> "XLSX 抓取失败：建议用 Bash 下载到 workspace，再用 excel_reader 阅读。";
+                case "pdf" -> "PDF 抓取失败：建议用 Bash 下载到 workspace，再用 code_execution 阅读。";
+                case "doc" -> "DOC 抓取失败：建议用 Bash 下载到 workspace，再用 code_execution 阅读。";
+                case "docx" -> "DOCX 抓取失败：建议用 Bash 下载到 workspace，再用 code_execution 阅读。";
+                case "xls" -> "XLS 抓取失败：建议用 Bash 下载到 workspace，再用 code_execution 阅读。";
+                case "xlsx" -> "XLSX 抓取失败：建议用 Bash 下载到 workspace，再用 code_execution 阅读。";
                 case "ppt" -> "PPT 抓取失败：建议用 Bash 下载到 workspace，再转换为 .pptx 后用现有文档解析工具阅读。";
                 case "pptx" -> "PPTX 抓取失败：建议用 Bash 下载到 workspace，再用现有文档解析工具阅读。";
                 case "csv" -> "CSV 抓取失败：建议用 Bash 下载到 workspace，再用 pandas/csv 读取。";

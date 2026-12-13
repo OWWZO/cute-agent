@@ -4,6 +4,7 @@ import com.alibaba.fastjson.JSONArray;
 import com.alibaba.fastjson.JSONObject;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
+import org.wwz.ai.domain.agent.ledger.model.ExecutionLedgerConstants;
 import org.wwz.ai.domain.agent.runtime.cancel.RunCancellation;
 import org.wwz.ai.domain.agent.runtime.command.AgentExecutionCommand;
 import org.wwz.ai.domain.agent.runtime.CuteRuntimeDependencies;
@@ -166,6 +167,7 @@ public final class LtmAgentForkSupport {
 
             ReactImplAgent agent = new ReactImplAgent(child);
             agent.setName("ltm-" + label);
+            agent.setAskToolCallKind(ExecutionLedgerConstants.CALL_KIND_INTERNAL_LTM_FORK);
             agent.setMaxSteps(steps);
             // LTM fork 的 printer 是 LogPrinter（不推用户会话），正文走 agent_stream 也只进日志，
             // 与主 agent 保持同一套 streamMessageType 逻辑，不再特判。

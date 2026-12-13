@@ -46,7 +46,6 @@ public class CodeInterpreterTool implements BaseTool {
 
             - 如果上下文中有.xlsx 、.csv 等Excel表格文件需要处理分析，可以直接使用此工具读取 .xlsx 、.csv 等Excel表格文件进行分析处理
 
-            - 结果里的 produced_files[].url 可直接作为 document_generate 的 image.url。
             """;
 
     private static final String PARAMS = """
@@ -339,7 +338,7 @@ public class CodeInterpreterTool implements BaseTool {
     }
 
     /**
-     * 流式代码解释器在任务结束后才取得上传 URL，需写入 observation 供后续 document_generate 使用。
+     * 流式代码解释器在任务结束后才取得上传 URL，需写入 observation 供后续步骤引用。
      */
     private String appendArtifactUrls(String output, List<CodeInterpreterResponse.FileInfo> files) {
         if (Objects.isNull(files) || files.isEmpty()) {
@@ -356,7 +355,7 @@ public class CodeInterpreterTool implements BaseTool {
                 continue;
             }
             if (!appended) {
-                result.append("\n后续工具可用产物（图片传给 document_generate 时使用 image.url）：");
+                result.append("\n后续步骤可引用的产物：");
                 appended = true;
             }
             result.append("\n- fileName:").append(StringUtils.defaultString(file.getFileName()))

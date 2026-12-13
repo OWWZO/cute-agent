@@ -261,7 +261,7 @@ public class WebFetchStructuredResultTest {
         Assert.assertEquals("document_provider_failed", second.data.get("failureClass"));
         Assert.assertEquals("document_provider_failed", third.data.get("failureClass"));
         Assert.assertEquals(Boolean.FALSE, first.data.get("retryable"));
-        Assert.assertTrue(String.valueOf(first.data.get("hint")).contains("pdf_reader"));
+        Assert.assertTrue(String.valueOf(first.data.get("hint")).contains("code_execution"));
         Assert.assertEquals(0, context.getToolAccessPolicy().getConsecutiveNetworkFailures(url));
         Assert.assertFalse(context.getToolAccessPolicy().isWebFetchCircuitOpen(url));
     }
@@ -312,7 +312,7 @@ public class WebFetchStructuredResultTest {
 
         Assert.assertEquals("document_provider_failed", result.data.get("failureClass"));
         Assert.assertEquals(Boolean.FALSE, result.data.get("retryable"));
-        Assert.assertTrue(String.valueOf(result.data.get("hint")).contains("word_reader"));
+        Assert.assertTrue(String.valueOf(result.data.get("hint")).contains("code_execution"));
     }
 
     @Test
@@ -336,7 +336,7 @@ public class WebFetchStructuredResultTest {
         );
 
         Assert.assertEquals("content_type_unsupported", result.data.get("failureClass"));
-        Assert.assertTrue(String.valueOf(result.data.get("hint")).contains("pdf_reader"));
+        Assert.assertTrue(String.valueOf(result.data.get("hint")).contains("code_execution"));
         Assert.assertFalse(String.valueOf(result.data.get("hint")).contains("Exa"));
         Assert.assertFalse(String.valueOf(result.data.get("hint")).contains("Jina"));
     }

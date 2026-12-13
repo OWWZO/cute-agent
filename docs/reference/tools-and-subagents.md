@@ -102,8 +102,8 @@ superseded_by:
 5. `SubAgentResult.agentCreated=false` 时不得暴露任何候选身份；`resumable=true` 必须同时满足真实身份存在。
 6. 配额拒绝只返回稳定 `errorCode` 和重试建议，不得拼接 `SendMessage` 续跑提示；真实 Agent 失败但有工作记忆时才允许续跑。
 7. `SendMessage` 对不存在的子会话返回“从未成功创建”，对子会话存在但无记忆返回“无可恢复工作记忆”，记忆查询异常不得伪装成无记忆。
-8. `Agent` 同轮并行派发时直接调用多个 `Agent`；单个父 Agent 最多 5 个直接子节点，`status=rejected` 表示未创建且不能续跑。
-9. 未知工具必须返回 `UNKNOWN_TOOL` 结构化失败，不返回 `null`，也不静默当成功。
+8. `Agent` 同轮并行派发时直接调用多个 `Agent`；直系子节点数量不设配额，同树同时存活限 10、树深限 2，`status=rejected` 表示未创建且不能续跑。
+9. 未知工具必须返回 `UNKNOWN_TOOL` 结构化失败，不返回 `null`，也不静默当成功；执行前仅对工具名做 trim、去末尾问号、大小写不敏感唯一匹配、CamelCase 转 snake_case 唯一匹配的保守归一化，精确名优先，歧义不猜。
 
 ## 初始语料线索
 

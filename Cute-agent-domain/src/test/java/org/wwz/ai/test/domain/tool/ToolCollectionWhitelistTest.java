@@ -47,6 +47,22 @@ public class ToolCollectionWhitelistTest {
     }
 
     @Test
+    public void normalizedNameCannotBypassWhitelist() {
+        ToolCollection tools = new ToolCollection();
+        tools.addTool(echoTool("workspace_read"));
+
+        AgentContext child = AgentContext.builder()
+                .requestId("child")
+                .toolDispatchWhitelist(Set.of("bash"))
+                .build();
+
+        Object result = tools.executeResolved("Workspace_read?", Map.of(), child);
+
+        Assert.assertTrue("归一化不能绕过白名单，实际返回: " + result,
+                String.valueOf(result).contains("denied non-whitelisted tool"));
+    }
+
+    @Test
     public void unknownToolReturnsStructuredFailureInsteadOfNull() {
         ToolCollection tools = new ToolCollection();
         AgentContext context = AgentContext.builder().requestId("unknown-tool").build();

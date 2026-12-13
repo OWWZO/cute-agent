@@ -32,21 +32,21 @@ public class DeferredLocalToolCallTest {
         Map<?, ?> searchData = (Map<?, ?>) ((ToolResultPayload) search.execute(
                 Map.of("query", "generate document"), context)).getLlmData();
         Map<?, ?> row = (Map<?, ?>) ((List<?>) searchData.get("matches")).get(0);
-        Assert.assertEquals("document_generate", row.get("name"));
+        Assert.assertEquals("local_document_tool", row.get("name"));
         Assert.assertEquals("local", row.get("source"));
         Assert.assertEquals("cute", row.get("source_name"));
         Assert.assertFalse(row.containsKey("parameters"));
 
         ToolDescribeTool describe = new ToolDescribeTool();
         Map<?, ?> described = (Map<?, ?>) ((ToolResultPayload) describe.execute(
-                Map.of("name", "document_generate"), context)).getLlmData();
+                Map.of("name", "local_document_tool"), context)).getLlmData();
         Assert.assertTrue(((Map<?, ?>) described.get("parameters")).containsKey("required"));
 
         Assert.assertTrue(String.valueOf(collection.execute(
-                "document_generate", Map.of("title", "x"), null)).contains("ToolCall"));
+                "local_document_tool", Map.of("title", "x"), null)).contains("ToolCall"));
 
         Map<String, Object> call = new LinkedHashMap<>();
-        call.put("name", "document_generate");
+        call.put("name", "local_document_tool");
         call.put("arguments", Map.of("title", "x"));
         DeferredToolCall.Result resolved = DeferredToolCall.resolve(collection, call);
         Assert.assertTrue(resolved.ok());
@@ -57,7 +57,7 @@ public class DeferredLocalToolCallTest {
         Assert.assertEquals("generated:x", bridge.execute(call, context));
         Assert.assertEquals(2, local.invocations);
         Assert.assertFalse(LlmToolCallbackProvider.buildToolSignature(collection)
-                .contains("document_generate"));
+                .contains("local_document_tool"));
     }
 
     @Test
@@ -67,10 +67,34 @@ public class DeferredLocalToolCallTest {
         collection.setDeferredToolCatalog(new DeferredToolCatalog(List.of(localEntry(local))));
 
         DeferredToolCall.Result result = DeferredToolCall.resolve(collection, Map.of(
-                "name", "document_generate",
+                "name", "local_document_tool",
                 "arguments", Map.of()));
         Assert.assertFalse(result.ok());
         Assert.assertEquals(0, local.invocations);
+    }
+
+    @Test
+    public void directToolIsForwardedUnderItsRealName() {
+        LocalTool direct = new LocalTool();
+        ToolCollection collection = new ToolCollection();
+        collection.addTool(direct);
+
+        DeferredToolCall.Result result = DeferredToolCall.resolve(collection, Map.of(
+                "name", "local_document_tool",
+                "arguments", Map.of("title", "y")));
+
+        Assert.assertTrue(result.ok());
+        Assert.assertEquals("local_document_tool", result.name());
+        Assert.assertEquals("generated:y", collection.executeResolved(result.name(), result.arguments(), null));
+        Assert.assertEquals(1, direct.invocations);
+    }
+
+    @Test
+    public void bridgeToolsAndUnknownToolsStayRejected() {
+        ToolCollection collection = new ToolCollection();
+
+        Assert.assertFalse(DeferredToolCall.resolve(collection, Map.of("name", "ToolDescribe")).ok());
+        Assert.assertFalse(DeferredToolCall.resolve(collection, Map.of("name", "not_a_tool")).ok());
     }
 
     private static DeferredToolEntry localEntry(LocalTool local) {
@@ -82,7 +106,7 @@ public class DeferredLocalToolCallTest {
 
         @Override
         public String getName() {
-            return "document_generate";
+            return "local_document_tool";
         }
 
         @Override

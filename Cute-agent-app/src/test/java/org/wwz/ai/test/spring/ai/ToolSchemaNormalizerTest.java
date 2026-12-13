@@ -14,12 +14,6 @@ import org.wwz.ai.domain.agent.runtime.tool.mcp.model.McpToolInfo;
 import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceGrepTool;
 import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceReadTool;
 import org.wwz.ai.domain.agent.runtime.tool.common.CodeExecutionTool;
-import org.wwz.ai.domain.agent.runtime.tool.common.docgen.DocumentGenerateTool;
-import org.wwz.ai.domain.agent.runtime.tool.common.docgen.DocumentTemplateTool;
-import org.wwz.ai.domain.agent.runtime.tool.common.docgen.ExcelGeneratorTool;
-import org.wwz.ai.domain.agent.runtime.tool.common.docgen.SlidesGenerateTool;
-import org.wwz.ai.domain.agent.runtime.tool.common.docgen.TemplateFillerTool;
-import org.wwz.ai.domain.agent.runtime.tool.common.docgen.ThemeDesignerTool;
 import org.wwz.ai.domain.agent.runtime.tool.common.docread.PdfReaderTool;
 import org.wwz.ai.domain.agent.runtime.tool.codemode.CodeModeTool;
 import org.wwz.ai.domain.agent.runtime.tool.common.mcp.ToolCallTool;
@@ -166,13 +160,8 @@ public class ToolSchemaNormalizerTest {
     public void test_fixedRuntimeToolSchemasShouldNotEmitIncompleteSchemaWarning() {
         assertNoIncompleteSchemaWarning(
                 new CodeExecutionTool(),
-                new DocumentGenerateTool(),
-                new DocumentTemplateTool(),
-                new ExcelGeneratorTool(),
                 new PdfReaderTool(),
-                new SlidesGenerateTool(),
-                new TemplateFillerTool(),
-                new ThemeDesignerTool()
+                new WorkspaceGrepTool(null, null)
         );
     }
 

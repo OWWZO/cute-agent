@@ -32,20 +32,9 @@ import org.wwz.ai.domain.agent.runtime.tool.data.RecallSchemaTool;
 import org.wwz.ai.domain.agent.runtime.tool.data.GetModelSchemaTool;
 import org.wwz.ai.domain.agent.runtime.tool.data.RunSqlTool;
 import org.wwz.ai.domain.agent.runtime.tool.common.ImageGenerationTool;
-import org.wwz.ai.domain.agent.runtime.tool.common.docgen.DocumentGenerateTool;
-import org.wwz.ai.domain.agent.runtime.tool.common.docgen.DocumentTemplateTool;
-import org.wwz.ai.domain.agent.runtime.tool.common.docgen.ExcelGeneratorTool;
-import org.wwz.ai.domain.agent.runtime.tool.common.docgen.SlidesGenerateTool;
-import org.wwz.ai.domain.agent.runtime.tool.common.docgen.TemplateFillerTool;
 import org.wwz.ai.domain.agent.runtime.tool.common.openui.GetUiComponentsTool;
 import org.wwz.ai.domain.agent.runtime.tool.common.openui.OpenUiToolNames;
-import org.wwz.ai.domain.agent.runtime.tool.common.docgen.ThemeDesignerTool;
-import org.wwz.ai.domain.agent.runtime.tool.common.docread.CsvProcessorTool;
-import org.wwz.ai.domain.agent.runtime.tool.common.docread.ExcelReaderTool;
-import org.wwz.ai.domain.agent.runtime.tool.common.docread.HtmlProcessorTool;
 import org.wwz.ai.domain.agent.runtime.tool.common.docread.ImageOcrTool;
-import org.wwz.ai.domain.agent.runtime.tool.common.docread.PdfReaderTool;
-import org.wwz.ai.domain.agent.runtime.tool.common.docread.WordReaderTool;
 import org.wwz.ai.domain.agent.runtime.tool.common.canvas.CanvasPublishTool;
 import org.wwz.ai.domain.agent.runtime.tool.common.MemoryTool;
 import org.wwz.ai.domain.agent.runtime.tool.common.SessionSearchTool;
@@ -231,33 +220,10 @@ public class AgentToolCollectionFactory {
             // `task.tool_list` 层级与 @Value 不一致（历史上一直没生效），所以新增能力要同时改这里，
             // 只改 yml 是无效的。
             List<String> agentToolList = parseToolNames(cuteConfig.getMultiAgentToolListMap()
-                            .getOrDefault("default", "search,web_fetch,web_search,code_execution,docgen,docread,canvas,image_generation,list_data_sources,recall_schema,get_model_schema,run_sql,openui")
+                            .getOrDefault("default", "search,web_fetch,web_search,code_execution,image_ocr,canvas,image_generation,list_data_sources,recall_schema,get_model_schema,run_sql,openui")
                     );
 
-            if (matchesAny(agentToolList, "docgen", "document_generate", "slides_generate",
-                    "excel_generator", "template_filler",
-                    "document_template", "theme_designer")) {
-                DocumentGenerateTool documentGenerateTool = new DocumentGenerateTool();
-                toolCollection.addTool(documentGenerateTool);
-
-                SlidesGenerateTool slidesGenerateTool = new SlidesGenerateTool();
-                toolCollection.addTool(slidesGenerateTool);
-
-                ExcelGeneratorTool excelGeneratorTool = new ExcelGeneratorTool();
-                toolCollection.addTool(excelGeneratorTool);
-
-                TemplateFillerTool templateFillerTool = new TemplateFillerTool();
-                toolCollection.addTool(templateFillerTool);
-
-                DocumentTemplateTool documentTemplateTool = new DocumentTemplateTool();
-                toolCollection.addTool(documentTemplateTool);
-
-                ThemeDesignerTool themeDesignerTool = new ThemeDesignerTool();
-                toolCollection.addTool(themeDesignerTool);
-
-            }
-            if (matchesAny(agentToolList, "docread", "csv_processor", "excel_reader",
-                    "pdf_reader", "word_reader", "html_processor", "image_ocr")) {
+            if (agentToolList.contains("image_ocr")) {
                 registerDocReadTools(toolCollection);
             }
             // canvas：把 workspace 里的 HTML 发布成可预览链接。它不产出界面 DSL，与 genui 树无关，保持可用。
@@ -287,7 +253,7 @@ public class AgentToolCollectionFactory {
                 codeExecutionTool.setSkillVirtualPaths(skillVirtualPaths);
                 toolCollection.addTool(codeExecutionTool);
             }
-            if (agentToolList.contains("image_generation")) {
+            if (matchesAny(agentToolList, "image_generation", "image_generation_tool")) {
                 // 未配置上游地址/密钥时不要暴露工具，否则模型只会拿到一个必然失败的能力入口。
                 ImageGenerationProperties imageGeneration = runtimeDependencies.getOptionalImageGenerationProperties();
                 boolean configured = imageGeneration != null
@@ -582,21 +548,6 @@ public class AgentToolCollectionFactory {
     }
 
     private void registerDocReadTools(ToolCollection toolCollection) {
-        CsvProcessorTool csvProcessorTool = new CsvProcessorTool();
-        toolCollection.addTool(csvProcessorTool);
-
-        ExcelReaderTool excelReaderTool = new ExcelReaderTool();
-        toolCollection.addTool(excelReaderTool);
-
-        HtmlProcessorTool htmlProcessorTool = new HtmlProcessorTool();
-        toolCollection.addTool(htmlProcessorTool);
-
-        WordReaderTool wordReaderTool = new WordReaderTool();
-        toolCollection.addTool(wordReaderTool);
-
-        PdfReaderTool pdfReaderTool = new PdfReaderTool();
-        toolCollection.addTool(pdfReaderTool);
-
         ImageOcrTool imageOcrTool = new ImageOcrTool();
         toolCollection.addTool(imageOcrTool);
     }
@@ -692,8 +643,8 @@ public class AgentToolCollectionFactory {
     /**
      * 白名单组判定：组名或组内任一工具别名命中即装配整组。
      * <p>
-     * 组名与别名是<b>或</b>关系——配置里写组名（如 {@code docread}）或写某个具体
-     * 工具别名（如 {@code pdf_reader}）都应触发整组装配，因为组内工具彼此协作，
+     * 组名与别名是<b>或</b>关系——配置里写组名（如 {@code canvas}）或写某个具体
+     * 工具别名（如 {@code canvas_publish}）都应触发整组装配，因为组内工具彼此协作，
      * 只装一个会让模型拿到半套能力。
      */
     private static boolean matchesAny(List<String> agentToolList, String group, String... aliases) {

@@ -25,9 +25,9 @@ public class DeferredToolCatalogTest {
                         .parameters("{\"type\":\"object\",\"required\":[\"title\"]}")
                         .build(), "github", Map.of("type", "object"), "")));
 
-        Assert.assertEquals("document_generate", catalog.search("documents", 5).get(0).getName());
-        Assert.assertEquals("document_generate", catalog.search("select:document_generate", 5).get(0).getName());
-        Assert.assertEquals("local", catalog.search("select:document_generate", 5).get(0).getSource().name().toLowerCase());
+        Assert.assertEquals("local_document_tool", catalog.search("documents", 5).get(0).getName());
+        Assert.assertEquals("local_document_tool", catalog.search("select:local_document_tool", 5).get(0).getName());
+        Assert.assertEquals("local", catalog.search("select:local_document_tool", 5).get(0).getSource().name().toLowerCase());
         Assert.assertEquals("github", catalog.search("select:mcp__github__create_issue", 5).get(0).getSourceName());
     }
 
@@ -112,7 +112,7 @@ public class DeferredToolCatalogTest {
     private static final class LocalTool implements BaseTool {
         @Override
         public String getName() {
-            return "document_generate";
+            return "local_document_tool";
         }
 
         @Override

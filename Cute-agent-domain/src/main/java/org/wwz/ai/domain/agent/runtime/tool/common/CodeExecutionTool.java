@@ -45,7 +45,6 @@ public class CodeExecutionTool implements BaseTool {
                 + "例如 Path('chinagt-shanghai-fire-report/index.html').read_text(encoding='utf-8')；"
                 + "plt.savefig('chart.png')；df.to_excel('结果.xlsx')。\n"
                 + "本次新增或修改的工作区文件会自动采集上传，前端可预览/下载。\n"
-                + "结果里的 produced_files[].url 可直接作为 document_generate 的 image.url。\n"
                 + "同一会话会复用同一个 Jupyter 沙箱，短间隔内上一次的变量、import 通常会保留，但不保证："
                 + "空闲约 20 分钟、沙箱回收或会话切换都会丢内存。"
                 + "跨轮使用时，不确定就重新 pd.read_csv(...)；确定要复用就加 try/except NameError 兜底。"

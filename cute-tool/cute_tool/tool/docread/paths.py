@@ -1,12 +1,16 @@
 # -*- coding: utf-8 -*-
-"""Resolve input/output paths for docread tools under session workspace roots."""
+"""Resolve input paths for docread tools under session workspace roots."""
 from __future__ import annotations
 
 import os
 from pathlib import Path
 
-from cute_tool.docgen.paths import OUTPUT_DIR, UPLOAD_DIR
-from cute_tool.util.path_safety import resolve_within_root, safe_path_segment
+from cute_tool.util.file_paths import UPLOAD_DIR
+from cute_tool.util.path_safety import safe_path_segment
+
+OUTPUT_DIR = Path(
+    os.getenv("CUTE_DOCGEN_OUTPUT_DIR") or (Path.cwd() / "skilloutput" / "docgen")
+)
 
 
 def _safe_segment(value: str, fallback: str = "default") -> str:
@@ -96,31 +100,3 @@ def resolve_input_path(
             return resolved
 
     raise FileNotFoundError("File not found")
-
-
-def resolve_output_path(
-    raw: str | None,
-    *,
-    request_id: str,
-    workspace_root: str | None = None,
-    default_name: str = "docread_output.bin",
-) -> Path:
-    # 输出目录允许创建，输入目录由 resolve_input_path 单独校验，避免读写策略混用。
-    rid = _safe_segment(request_id, "default")
-    base = Path(workspace_root).expanduser().resolve() if workspace_root else (Path.cwd() / "skilloutput" / rid)
-    base.mkdir(parents=True, exist_ok=True)
-    if not raw or not str(raw).strip():
-        return resolve_within_root(
-            base, safe_path_segment(default_name, label="output filename")
-        )
-    text = str(raw).strip().replace("\\", "/")
-    p = Path(text).expanduser()
-    if p.is_absolute():
-        raise ValueError("Output path escapes workspace root")
-    safe_path_segment(Path(text).name, label="output filename")
-    try:
-        out = resolve_within_root(base, text, label="output path")
-    except ValueError as exc:
-        raise ValueError("Output path escapes workspace root") from exc
-    out.parent.mkdir(parents=True, exist_ok=True)
-    return out

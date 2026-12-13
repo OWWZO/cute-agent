@@ -13,6 +13,7 @@ import org.wwz.ai.domain.agent.runtime.subagent.SubAgentRegistry;
 import org.wwz.ai.domain.agent.runtime.subagent.SubAgentObservationBuilder;
 import org.wwz.ai.domain.agent.runtime.subagent.SubAgentResult;
 import org.wwz.ai.domain.agent.runtime.subagent.SubAgentRunner;
+import org.wwz.ai.domain.agent.runtime.subagent.SubAgentTreeLimits;
 import org.wwz.ai.domain.agent.runtime.tool.BaseTool;
 import org.wwz.ai.domain.agent.runtime.tool.ToolResultPayload;
 
@@ -52,7 +53,11 @@ public class AgentDispatchTool implements BaseTool {
         sb.append("派发一个新的子 Agent 执行独立任务。")
                 .append("默认阻塞等待完成后返回精简报告；run_in_background=true 时立即返回 agentId。")
                 .append("同轮并行派发时，请直接在同一次回复中调用多个 Agent；每个 Agent 只负责一个边界清晰、可独立交付的子任务。")
-                .append("单个父 Agent 最多同时保留 5 个直接子节点；超过上限的调用会被拒绝。")
+                .append("同树同时存活的子 Agent 上限为 ")
+                .append(SubAgentTreeLimits.MAX_ALIVE_AGENTS_PER_TREE)
+                .append("、树深上限为 ")
+                .append(SubAgentTreeLimits.MAX_DELEGATION_DEPTH)
+                .append("；超过上限的调用会被拒绝。")
                 .append("回执 status=rejected 表示没有创建子 Agent，不能续跑；请等待已有子 Agent 结束后重新派发。")
                 .append("后台运行中：完成结果自动回传；TaskStop 取消、SendMessage 中途指导。")
                 .append("已结束/失败/停止的子 Agent 用 SendMessage(to=agentId, message=…) 后台唤醒，不要用本工具续跑。")

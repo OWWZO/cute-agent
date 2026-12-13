@@ -16,26 +16,71 @@ import java.util.Map;
 public class ToolCollectionUnknownToolHintTest {
 
     @Test
-    public void camelCaseNameSuggestsRegisteredLowerCaseTool() {
+    public void camelCaseNameExecutesRegisteredLowerCaseTool() {
         ToolCollection tools = new ToolCollection();
         tools.addTool(echoTool("bash"));
 
-        ToolResultPayload payload = executeUnknown(tools, "Bash");
+        Object result = tools.executeResolved("Bash", Map.of(), context());
 
-        Assert.assertEquals("UNKNOWN_TOOL", detail(payload).get("errorCode"));
-        Assert.assertTrue(payload.getErrorMsg().contains("Did you mean: bash?"));
-        Assert.assertEquals(List.of("bash"), detail(payload).get("candidates"));
+        Assert.assertEquals("executed", result);
     }
 
     @Test
-    public void nameWithoutSeparatorsSuggestsRegisteredSnakeCaseTool() {
+    public void questionMarkSuffixExecutesRegisteredTool() {
+        ToolCollection tools = new ToolCollection();
+        tools.addTool(echoTool("workspace_read"));
+
+        Assert.assertEquals("executed", tools.executeResolved("Workspace_read?", Map.of(), context()));
+    }
+
+    @Test
+    public void whitespaceAroundNameExecutesRegisteredTool() {
+        ToolCollection tools = new ToolCollection();
+        tools.addTool(echoTool("workspace_read"));
+
+        Assert.assertEquals("executed", tools.executeResolved("  workspace_read  ", Map.of(), context()));
+    }
+
+    @Test
+    public void mixedCaseRegisteredToolAcceptsQuestionMarkAndCaseVariants() {
+        ToolCollection tools = new ToolCollection();
+        tools.addTool(echoTool("Agent"));
+
+        Assert.assertEquals("executed", tools.executeResolved("Agent?", Map.of(), context()));
+        Assert.assertEquals("executed", tools.executeResolved(" agent ", Map.of(), context()));
+        Assert.assertEquals("executed", tools.executeResolved("agent", Map.of(), context()));
+    }
+
+    @Test
+    public void exactNameWinsWhenOnlyCaseDiffers() {
+        ToolCollection tools = new ToolCollection();
+        tools.addTool(echoTool("Bash", "upper"));
+        tools.addTool(echoTool("bash", "lower"));
+
+        Assert.assertEquals("upper", tools.executeResolved("Bash", Map.of(), context()));
+        Assert.assertEquals("lower", tools.executeResolved("bash", Map.of(), context()));
+        Assert.assertTrue(executeUnknown(tools, "BASH") instanceof ToolResultPayload);
+    }
+
+    @Test
+    public void camelCaseNameExecutesRegisteredSnakeCaseTool() {
         ToolCollection tools = new ToolCollection();
         tools.addTool(echoTool("skill_view"));
+        tools.addTool(echoTool("web_search"));
 
-        ToolResultPayload payload = executeUnknown(tools, "SkillView");
+        Assert.assertEquals("executed", tools.executeResolved("SkillView", Map.of(), context()));
+        Assert.assertEquals("executed", tools.executeResolved("WebSearch", Map.of(), context()));
+    }
 
-        Assert.assertEquals(List.of("skill_view"), detail(payload).get("candidates"));
-        Assert.assertTrue(payload.getErrorMsg().contains("Did you mean: skill_view?"));
+    @Test
+    public void ambiguousCamelCaseNameIsNotGuessed() {
+        ToolCollection tools = new ToolCollection();
+        tools.addTool(echoTool("foobar"));
+        tools.addTool(echoTool("foo_bar"));
+
+        ToolResultPayload payload = executeUnknown(tools, "FooBar");
+
+        Assert.assertEquals(List.of("foo_bar", "foobar"), detail(payload).get("candidates"));
     }
 
     @Test
@@ -50,12 +95,15 @@ public class ToolCollectionUnknownToolHintTest {
     }
 
     private static ToolResultPayload executeUnknown(ToolCollection tools, String name) {
-        AgentContext context = AgentContext.builder().requestId("unknown-tool-hint").build();
-        Object result = tools.executeResolved(name, Map.of(), context);
+        Object result = tools.executeResolved(name, Map.of(), context());
         Assert.assertTrue(result instanceof ToolResultPayload);
         ToolResultPayload payload = (ToolResultPayload) result;
         Assert.assertTrue(Boolean.TRUE.equals(payload.getFailed()));
         return payload;
+    }
+
+    private static AgentContext context() {
+        return AgentContext.builder().requestId("unknown-tool-hint").build();
     }
 
     private static Map<?, ?> detail(ToolResultPayload payload) {
@@ -64,6 +112,10 @@ public class ToolCollectionUnknownToolHintTest {
     }
 
     private static BaseTool echoTool(String name) {
+        return echoTool(name, "executed");
+    }
+
+    private static BaseTool echoTool(String name, String result) {
         return new BaseTool() {
             @Override
             public String getName() {
@@ -82,7 +134,7 @@ public class ToolCollectionUnknownToolHintTest {
 
             @Override
             public Object execute(Object input, AgentContext context) {
-                return "executed";
+                return result;
             }
         };
     }

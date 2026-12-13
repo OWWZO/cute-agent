@@ -150,6 +150,80 @@ public class LlmModelCatalogTest {
     }
 
     @Test
+    public void enabledModelsFillFallbackChainWhenNoExplicitFallbackExists() {
+        LlmModelBinding primary = LlmModelBinding.builder()
+                .id(1L)
+                .modelId("primary")
+                .modelName("primary-upstream")
+                .apiId("api-primary")
+                .modelUsage("default")
+                .apiMode(ApiMode.CHAT_COMPLETIONS.value())
+                .build();
+        LlmModelBinding sameApiReserve = LlmModelBinding.builder()
+                .id(2L)
+                .modelId("same-api-reserve")
+                .modelName("same-api-upstream")
+                .apiId("api-primary")
+                .modelUsage("default")
+                .apiMode(ApiMode.CHAT_COMPLETIONS.value())
+                .build();
+        LlmModelBinding differentApiReserve = LlmModelBinding.builder()
+                .id(3L)
+                .modelId("different-api-reserve")
+                .modelName("different-api-upstream")
+                .apiId("api-reserve")
+                .modelUsage("default")
+                .apiMode(ApiMode.CHAT_COMPLETIONS.value())
+                .build();
+        ILlmModelConfigRepository repository = Mockito.mock(ILlmModelConfigRepository.class);
+        Mockito.when(repository.listUsable())
+                .thenReturn(List.of(primary, sameApiReserve, differentApiReserve));
+        LlmModelCatalog catalog = new LlmModelCatalog(repository, null, 0L);
+
+        Assert.assertEquals(
+                List.of("different-api-reserve", "same-api-reserve"),
+                catalog.resolveFallbackModelNames("primary")
+        );
+    }
+
+    @Test
+    public void explicitFallbackStillPrecedesAutomaticReserve() {
+        LlmModelBinding primary = LlmModelBinding.builder()
+                .id(1L)
+                .modelId("primary")
+                .modelName("primary-upstream")
+                .apiId("api-primary")
+                .modelUsage("default")
+                .apiMode(ApiMode.CHAT_COMPLETIONS.value())
+                .build();
+        LlmModelBinding reserve = LlmModelBinding.builder()
+                .id(2L)
+                .modelId("reserve")
+                .modelName("reserve-upstream")
+                .apiId("api-reserve")
+                .modelUsage("default")
+                .apiMode(ApiMode.CHAT_COMPLETIONS.value())
+                .build();
+        LlmModelBinding explicitFallback = LlmModelBinding.builder()
+                .id(3L)
+                .modelId("explicit-fallback")
+                .modelName("explicit-fallback-upstream")
+                .apiId("api-fallback")
+                .modelUsage("fallback")
+                .apiMode(ApiMode.CHAT_COMPLETIONS.value())
+                .build();
+        ILlmModelConfigRepository repository = Mockito.mock(ILlmModelConfigRepository.class);
+        Mockito.when(repository.listUsable())
+                .thenReturn(List.of(primary, reserve, explicitFallback));
+        LlmModelCatalog catalog = new LlmModelCatalog(repository, null, 0L);
+
+        Assert.assertEquals(
+                List.of("explicit-fallback", "reserve"),
+                catalog.resolveFallbackModelNames("primary")
+        );
+    }
+
+    @Test
     public void responsesModelsRequirePassedProbeInRuntimeCatalog() {
         LlmModelBinding passed = LlmModelBinding.builder()
                 .modelId("responses-passed")

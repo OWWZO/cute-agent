@@ -78,8 +78,8 @@ WebSearch 多 provider 路由见 `docs/reference/websearch-provider-routing-cont
 | 上传附件模型感知 | 用户上传文件后，模型知道本轮附件名、工作区相对路径和可读取状态；聊天记录不重复展示系统清单 | `WorkspaceSessionFileMaterializer.java`、`SessionFileContextFormatter.java`、`BaseAgent.java` | `workspace-and-artifacts.md` |
 | 图片生成 | 工作台图片生成 | `AgentImageGenerationController.java` | `workspace-image-generation-and-history-contract.md` |
 | OCR | 图片 OCR | `ImageOcrTool.java` | `file-and-image-tools.md` |
-| 文档读取 | PDF/Word/Excel/CSV/HTML 读取 | `runtime/tool/common/docread/` | `file-and-image-tools.md` |
-| 文档生成 | Document/Excel/Slides/Template | `runtime/tool/common/docgen/` | `file-and-image-tools.md` |
+| 文件读取 | PDF/Word/Excel/CSV/HTML 由脚本按需读取；图片由 OCR 工具识别 | `CodeExecutionTool.java`、`runtime/tool/common/docread/ImageOcrTool.java` | `file-and-image-tools.md` |
+| 文档生成 | code_execution / Skill 脚本 | `runtime/tool/common/CodeExecutionTool.java`、Skill Runtime | `skill-script-runtime-contract.md` |
 | Canvas | HTML 发布和预览 | `CanvasPublishTool.java` | `canvas-publish-contract.md` |
 
 会话树状态批量投影见 `docs/reference/session-tree-status-contract.md`；运行中历史与实时轨迹合并见 `docs/architecture/session-trace-merge-contract.md`。
@@ -88,7 +88,7 @@ Agent Browser 云端会话见 `docs/reference/agent-browser-session-contract.md`
 
 HTML 画布发布见 `docs/reference/canvas-publish-contract.md`；OpenUI 意图修复执行器见 `docs/reference/openui-intent-repair-contract.md`；Composer 模型选择见 `docs/reference/composer-model-selection-contract.md`。
 
-Skill 脚本执行见 `docs/reference/skill-script-runtime-contract.md`；DocGen 渲染与模板见 `docs/reference/docgen-rendering-and-template-contract.md`；TaskStop 取消见 `docs/reference/task-stop-and-child-cancellation-contract.md`；WorkBuddyBench Docker 验证器见 `docs/reference/workbuddybench-docker-verifier-contract.md`；附件上传队列见 `docs/reference/composer-attachment-upload-contract.md`。
+Skill 脚本执行见 `docs/reference/skill-script-runtime-contract.md`；文件产物交付见 `docs/architecture/workspace-and-artifacts.md`；TaskStop 取消见 `docs/reference/task-stop-and-child-cancellation-contract.md`；WorkBuddyBench Docker 验证器见 `docs/reference/workbuddybench-docker-verifier-contract.md`；附件上传队列见 `docs/reference/composer-attachment-upload-contract.md`。
 
 E2B Desktop 启动自检见 `docs/reference/e2b-desktop-template-startup-contract.md`；MRAG 文档解析服务见 `docs/reference/mrag-document-parsing-contract.md`。
 
@@ -122,7 +122,7 @@ PlanSolve 执行树见 `docs/architecture/plansolve-execution-and-orchestration.
 
 Skill 导入安全见 `docs/reference/skill-import-security-and-trust-policy-contract.md`；Token 与工具 Schema 缓存见 `docs/reference/llm-token-and-tool-schema-cache-contract.md`；BaseTool 无状态约束见 `docs/reference/base-tool-stateless-contract.md`；Provider 隐藏状态隔离见 `docs/reference/working-memory-provider-state-isolation-contract.md`；BSK 设备授权与续期见 `docs/reference/bsk-device-authorization-and-token-renewal-contract.md`。
 
-docread 读取侧边界见 `docs/reference/docread-path-and-output-contract.md`；Prompt 冻结与推理拆分见 `docs/reference/llm-prompt-freeze-and-reasoning-split-contract.md`；多模态检索工具见 `docs/reference/multimodal-agent-tool-contract.md`；DataQuery 基础设施生命周期见 `docs/reference/dataquery-infrastructure-lifecycle-contract.md`。
+文件与图片工具边界见 `docs/reference/file-and-image-tools.md`；Prompt 冻结与推理拆分见 `docs/reference/llm-prompt-freeze-and-reasoning-split-contract.md`；多模态检索工具见 `docs/reference/multimodal-agent-tool-contract.md`；DataQuery 基础设施生命周期见 `docs/reference/dataquery-infrastructure-lifecycle-contract.md`。
 
 工作区浏览工具见 `docs/reference/workspace-browse-tool-contract.md`；活跃 Run 与后台任务生命周期见 `docs/architecture/run-registry-and-background-task-lifecycle-contract.md`；会话行流见 `docs/architecture/runtime/sse-stream.md`；出站 URL 安全见 `docs/reference/outbound-url-guard-contract.md`；SSE 生命周期见 `docs/reference/sse-lifecycle-contract.md`；工具入参安全见 `docs/reference/tool-argument-normalization-contract.md`；Benchmark 来源与预算见 `docs/reference/benchmark-source-and-budget-contract.md`。
 
