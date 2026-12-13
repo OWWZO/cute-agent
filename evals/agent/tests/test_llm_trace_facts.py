@@ -114,6 +114,7 @@ def test_cache_metrics_only_aggregate_verified_samples() -> None:
 
     assert metrics == {
         "sampledInvocations": 2,
+        "excludedInvocations": 0,
         "unverifiedInvocations": 3,
         "missingCachedPromptTokens": 1,
         "nullCachedPromptTokens": 1,
@@ -163,6 +164,7 @@ def test_report_exposes_cache_sample_count(tmp_path: Path) -> None:
 
     assert report["summary"]["cache"] == {
         "sampledInvocations": 2,
+        "excludedInvocations": 0,
         "unverifiedInvocations": 3,
         "missingCachedPromptTokens": 1,
         "nullCachedPromptTokens": 1,

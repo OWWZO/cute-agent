@@ -320,9 +320,11 @@ def _merge_cache_metrics(items: list[CaseResult]) -> dict[str, int | float | Non
     invalid_prompt_tokens = 0
     prompt_tokens = 0
     cached_tokens = 0
+    excluded_invocations = 0
     for item in items:
         metrics = item.trace.cache_hit_metrics()
         sampled_invocations += int(metrics["sampledInvocations"] or 0)
+        excluded_invocations += int(metrics["excludedInvocations"] or 0)
         unverified_invocations += int(metrics["unverifiedInvocations"] or 0)
         missing_cached_tokens += int(
             metrics["missingCachedPromptTokens"] or 0
@@ -333,6 +335,7 @@ def _merge_cache_metrics(items: list[CaseResult]) -> dict[str, int | float | Non
         cached_tokens += int(metrics["cachedPromptTokens"] or 0)
     return {
         "sampledInvocations": sampled_invocations,
+        "excludedInvocations": excluded_invocations,
         "unverifiedInvocations": unverified_invocations,
         "missingCachedPromptTokens": missing_cached_tokens,
         "nullCachedPromptTokens": null_cached_tokens,

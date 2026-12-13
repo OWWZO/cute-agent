@@ -57,6 +57,7 @@ superseded_by:
 
 `cache_efficiency_metrics()` 按每次 LLM invocation 归类：
 
+- 有 `callKind` 但非 `askTool` 的内部调用计为 excluded，不进入 cache 命中率与 false-OK/risk 口径；旧 trace 无 `callKind` 时按历史口径计入，保持向后兼容。
 - 缺 `cachedPromptTokens`：missing + unverified。
 - `cachedPromptTokens = null`：null + unverified。
 - promptTokens 非正整数或 cachedTokens 非整数：invalid + unverified。

@@ -9,23 +9,39 @@ def test_cache_efficiency_excludes_cold_start_and_keeps_unverified_explicit() ->
             "run": {},
             "llmInvocations": [
                 {
+                    "callKind": "askTool",
                     "promptTokens": 1000,
                     "cachedPromptTokens": 0,
                     "cacheStatus": "OK",
                 },
                 {
+                    "callKind": "askTool",
                     "promptTokens": 1200,
                     "cachedPromptTokens": 900,
                     "cacheStatus": "OK",
                 },
                 {
+                    "callKind": "askTool",
                     "promptTokens": 1300,
                     "cachedPromptTokens": 1000,
                     "cacheStatus": "RISK",
                 },
                 {
+                    "callKind": "askTool",
                     "promptTokens": 1400,
                     "cachedPromptTokens": None,
+                    "cacheStatus": "OK",
+                },
+                {
+                    "callKind": "ask",
+                    "promptTokens": 8000,
+                    "cachedPromptTokens": 0,
+                    "cacheStatus": "OK",
+                },
+                {
+                    "callKind": "internalToolExtract",
+                    "promptTokens": 9000,
+                    "cachedPromptTokens": 0,
                     "cacheStatus": "OK",
                 },
             ],
@@ -37,6 +53,7 @@ def test_cache_efficiency_excludes_cold_start_and_keeps_unverified_explicit() ->
     metrics = trace.cache_efficiency_metrics()
 
     assert metrics["sampledInvocations"] == 3
+    assert metrics["excludedInvocations"] == 2
     assert metrics["eligibleInvocations"] == 2
     assert metrics["promptTokens"] == 3500
     assert metrics["cachedPromptTokens"] == 1900

@@ -272,7 +272,12 @@ class RunTrace:
         missing_cached_tokens = 0
         null_cached_tokens = 0
         invalid_prompt_tokens = 0
+        excluded_invocations = 0
         for invocation in self.llm_invocations:
+            call_kind = invocation.get("callKind")
+            if call_kind and str(call_kind) != "askTool":
+                excluded_invocations += 1
+                continue
             if "cachedPromptTokens" not in invocation:
                 missing_cached_tokens += 1
                 unverified_invocations += 1
@@ -296,6 +301,7 @@ class RunTrace:
             sampled_cached_tokens += cached_tokens
         return {
             "sampledInvocations": sampled_invocations,
+            "excludedInvocations": excluded_invocations,
             "unverifiedInvocations": unverified_invocations,
             "missingCachedPromptTokens": missing_cached_tokens,
             "nullCachedPromptTokens": null_cached_tokens,
@@ -316,9 +322,14 @@ class RunTrace:
         missing_cached_tokens = 0
         null_cached_tokens = 0
         invalid_prompt_tokens = 0
+        excluded_invocations = 0
         false_ok = 0
         risk = 0
         for invocation in self.llm_invocations:
+            call_kind = invocation.get("callKind")
+            if call_kind and str(call_kind) != "askTool":
+                excluded_invocations += 1
+                continue
             if "cachedPromptTokens" not in invocation:
                 missing_cached_tokens += 1
                 unverified_invocations += 1
@@ -357,6 +368,7 @@ class RunTrace:
         eligible_cached_tokens = sum(item[1] for item in eligible)
         return {
             "sampledInvocations": len(sampled),
+            "excludedInvocations": excluded_invocations,
             "eligibleInvocations": len(eligible),
             "unverifiedInvocations": unverified_invocations,
             "missingCachedPromptTokens": missing_cached_tokens,
