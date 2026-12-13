@@ -188,7 +188,9 @@ public class ReactTurnCloseSupportTest {
         Assert.assertEquals("result", printer.messageType);
         Assert.assertTrue(context.isTurnClosed());
         Assert.assertTrue(task.getNotified());
-        Mockito.verify(inbox).releaseClaims("session-close-ack", "req-close-ack", Set.of(1L));
+        Mockito.verify(inbox).releaseClaimsForRetry(
+                "session-close-ack", "req-close-ack", Set.of(1L),
+                "INBOX_ACK_INCOMPLETE", "Inbox 消息 ACK 不完整，等待重试");
     }
 
     @Test
@@ -215,8 +217,9 @@ public class ReactTurnCloseSupportTest {
         support.closeSuccessfulTurn(context, new StubExecutor(), "答复",
                 ExecutionLedgerConstants.ENTRY_AGENT_REACT);
 
-        Mockito.verify(inbox).releaseClaims("session-close-persist-failed",
-                "req-close-persist-failed", Set.of(9L));
+        Mockito.verify(inbox).releaseClaimsForRetry(
+                "session-close-persist-failed", "req-close-persist-failed", Set.of(9L),
+                "WORKING_MEMORY_PERSIST_FAILED", "工作记忆落库失败，Inbox 消息未投递");
         Mockito.verify(inbox, Mockito.never()).ackDelivered(
                 Mockito.anyString(), Mockito.anyCollection(), Mockito.anyString());
     }
@@ -236,7 +239,9 @@ public class ReactTurnCloseSupportTest {
         new ReactTurnCloseSupport().closeFailedTurn(
                 context, "执行失败", "TEST_FAILED", "测试错误");
 
-        Mockito.verify(inbox).releaseClaims("session-close-failed", "req-close-failed", Set.of(11L));
+        Mockito.verify(inbox).releaseClaimsForRetry(
+                "session-close-failed", "req-close-failed", Set.of(11L),
+                "TEST_FAILED", "测试错误");
         Mockito.verify(inbox, Mockito.never()).ackDelivered(
                 Mockito.anyString(), Mockito.anyCollection(), Mockito.anyString());
     }

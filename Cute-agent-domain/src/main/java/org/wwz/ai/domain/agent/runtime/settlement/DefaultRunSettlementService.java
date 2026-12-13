@@ -101,7 +101,7 @@ public class DefaultRunSettlementService implements RunSettlementService {
         finishRun(runId, requestId, request, now);
         closeRunningInvocations(runId, request, now);
         replayWorkingMemory(sessionId, requestId, runId, run, request);
-        releaseInboxClaims(sessionId, requestId);
+        releaseInboxClaims(sessionId, requestId, request);
         notifyParentTask(request);
     }
 
@@ -202,7 +202,7 @@ public class DefaultRunSettlementService implements RunSettlementService {
         }
     }
 
-    private void releaseInboxClaims(String sessionId, String requestId) {
+    private void releaseInboxClaims(String sessionId, String requestId, SettlementRequest request) {
         if (StringUtils.isAnyBlank(sessionId, requestId)) {
             return;
         }
@@ -211,7 +211,16 @@ public class DefaultRunSettlementService implements RunSettlementService {
             return;
         }
         try {
-            inbox.releaseClaims(sessionId, requestId);
+            if (request.status() == ExecutionLedgerConstants.STATUS_STOPPED) {
+                inbox.releaseClaimsForStop(sessionId, requestId, null);
+            } else {
+                inbox.releaseClaimsForRetry(
+                        sessionId,
+                        requestId,
+                        null,
+                        StringUtils.defaultIfBlank(request.errorCode(), "RUN_SETTLED"),
+                        StringUtils.defaultIfBlank(request.errorMsg(), "run 收口前未投递 Inbox 消息"));
+            }
         } catch (Exception e) {
             log.warn("settlement release inbox claims failed sessionId={} requestId={}",
                     sessionId, requestId, e);

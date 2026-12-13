@@ -145,7 +145,7 @@ public class ReactTurnCloseSupport {
                 "USER_STOP",
                 errorMsg
         );
-        releaseAllClaims(agentContext);
+        releaseAllClaimsForStop(agentContext);
         if (!agentContext.markStopNotified()) {
             return;
         }
@@ -191,7 +191,10 @@ public class ReactTurnCloseSupport {
             failure.put("errorMsg", StringUtils.defaultString(errorDetail));
             agentContext.getPrinter().send("result", failure);
         }
-        releaseAllClaims(agentContext);
+        releaseAllClaimsForRetry(
+                agentContext,
+                StringUtils.defaultIfBlank(errorCode, "LLM_THINK_FAILED"),
+                StringUtils.defaultString(errorDetail));
     }
 
     private void persistWorkingMemory(AgentContext agentContext, ReActAgent executor, String entryAgent) {
@@ -211,7 +214,10 @@ public class ReactTurnCloseSupport {
         if (!persisted) {
             log.warn("working memory persist failed, background notifications stay unnotified requestId={}",
                     agentContext.getRequestId());
-            releaseAllClaims(agentContext);
+            releaseAllClaimsForRetry(
+                    agentContext,
+                    "WORKING_MEMORY_PERSIST_FAILED",
+                    "工作记忆落库失败，Inbox 消息未投递");
             return;
         }
         // 推进已落库前缀：正常结束时通常 delta 为空（最后一步已在 step 边界写入）。
@@ -251,14 +257,21 @@ public class ReactTurnCloseSupport {
             return;
         }
         try {
-            inbox.releaseClaims(agentContext.getSessionId(), agentContext.getRequestId(), itemIds);
+            inbox.releaseClaimsForRetry(
+                    agentContext.getSessionId(),
+                    agentContext.getRequestId(),
+                    itemIds,
+                    "INBOX_ACK_INCOMPLETE",
+                    "Inbox 消息 ACK 不完整，等待重试");
         } catch (Exception e) {
             log.warn("session inbox targeted claim release failed requestId={}",
                     agentContext.getRequestId(), e);
         }
     }
 
-    private void releaseAllClaims(AgentContext agentContext) {
+    private void releaseAllClaimsForRetry(AgentContext agentContext,
+                                          String errorCode,
+                                          String errorMsg) {
         SessionInboxPort inbox = agentContext.sessionInboxPort();
         if (inbox == null) {
             return;
@@ -266,10 +279,34 @@ public class ReactTurnCloseSupport {
         try {
             Set<Long> claimedIds = agentContext.control().drainClaimedInboxItemIds();
             if (!claimedIds.isEmpty()) {
-                inbox.releaseClaims(agentContext.getSessionId(), agentContext.getRequestId(), claimedIds);
+                inbox.releaseClaimsForRetry(
+                        agentContext.getSessionId(),
+                        agentContext.getRequestId(),
+                        claimedIds,
+                        errorCode,
+                        errorMsg);
             }
         } catch (Exception e) {
-            log.warn("session inbox claim release after memory persist failure failed requestId={}",
+            log.warn("session inbox claim release for retry failed requestId={}",
+                    agentContext.getRequestId(), e);
+        }
+    }
+
+    private void releaseAllClaimsForStop(AgentContext agentContext) {
+        SessionInboxPort inbox = agentContext.sessionInboxPort();
+        if (inbox == null) {
+            return;
+        }
+        try {
+            Set<Long> claimedIds = agentContext.control().drainClaimedInboxItemIds();
+            if (!claimedIds.isEmpty()) {
+                inbox.releaseClaimsForStop(
+                        agentContext.getSessionId(),
+                        agentContext.getRequestId(),
+                        claimedIds);
+            }
+        } catch (Exception e) {
+            log.warn("session inbox claim release for stop failed requestId={}",
                     agentContext.getRequestId(), e);
         }
     }

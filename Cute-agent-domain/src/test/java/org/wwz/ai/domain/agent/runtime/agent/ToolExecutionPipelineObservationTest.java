@@ -88,7 +88,7 @@ public class ToolExecutionPipelineObservationTest {
 
         ToolResultPayload normalized = ToolExecutionPipeline.normalizeToolResultPayload(
                 context,
-                "pdf_reader",
+                "image_ocr",
                 ToolResultPayload.builder().failed(Boolean.TRUE).llmData(data).build());
 
         Assert.assertTrue(normalized.getLlmObservation().contains("parse failed"));
