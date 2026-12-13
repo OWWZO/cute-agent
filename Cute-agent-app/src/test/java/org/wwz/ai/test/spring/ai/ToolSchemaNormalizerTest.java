@@ -14,7 +14,6 @@ import org.wwz.ai.domain.agent.runtime.tool.mcp.model.McpToolInfo;
 import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceGrepTool;
 import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceReadTool;
 import org.wwz.ai.domain.agent.runtime.tool.common.CodeExecutionTool;
-import org.wwz.ai.domain.agent.runtime.tool.common.docread.PdfReaderTool;
 import org.wwz.ai.domain.agent.runtime.tool.codemode.CodeModeTool;
 import org.wwz.ai.domain.agent.runtime.tool.common.mcp.ToolCallTool;
 import org.wwz.ai.domain.agent.runtime.tool.common.mcp.ToolDescribeTool;
@@ -160,7 +159,6 @@ public class ToolSchemaNormalizerTest {
     public void test_fixedRuntimeToolSchemasShouldNotEmitIncompleteSchemaWarning() {
         assertNoIncompleteSchemaWarning(
                 new CodeExecutionTool(),
-                new PdfReaderTool(),
                 new WorkspaceGrepTool(null, null)
         );
     }
