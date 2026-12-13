@@ -4,7 +4,7 @@ type: reference
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-11-29
+last_reviewed: 2026-12-12
 verified_commit: 86e17304
 scope: request retry, empty completion retry and fallback model chain
 source_zread:
@@ -27,13 +27,14 @@ LLM 失败恢复不是单次重试：空补全重试、请求级重试和模型�
 ## 证据基线
 
 - 代码基线：`86e17304`
-- 核对日期：2026-11-29
+- 核对日期：2026-12-12
 - 主要代码入口：
   - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/llm/LlmModelFallback.java`
   - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/llm/LlmRequestRetry.java`
   - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/llm/retry/LlmFailureClassifier.java`
 - 保护测试：
   - `Cute-agent-domain/src/test/java/org/wwz/ai/domain/agent/runtime/llm/LlmModelFallbackChainTest.java`
+  - `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/LlmModelCatalogTest.java`
   - `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/LlmRequestRetryTest.java`
   - `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/llm/LlmRequestRetryCancellationTest.java`
   - `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/LlmFailureClassifierTest.java`
@@ -77,7 +78,9 @@ LLM 失败恢复不是单次重试：空补全重试、请求级重试和模型�
 
 ## 顺序与执行现场
 
-`resolveFallbackModelNames` 从 `LlmDependencies.modelCatalog.resolveFallbackModelNames(primaryModel)` 获取顺序，解析失败按无备用处理。
+`resolveFallbackModelNames` 从 `LlmDependencies.modelCatalog.resolveFallbackModelNames(primaryModel)` 获取顺序，解析失败按无备用处理。顺序规则是：先返回显式标记 `model_usage=fallback/backup/备用` 的模型；没有显式备用或显式备用耗尽后，再把其余可出站主模型作为最后兜底。自动兜底优先选择不同 `apiId` 的模型，避免同一账号的 401/限额故障原样复制到备援路径。
+
+401/403 被分类为 `PROVIDER_NOT_CONFIGURED/AUTH_FAILED` 且不可请求级重试：当前模型不会在同一账号上反复重试，而是直接进入 fallback 链。因此多子 Agent 同时遇到 WorkBuddy 401 时，每个调用应只失败一次并尝试下一个模型，而不是反复撞同一个失效账号。
 
 `executeFallbackChain` 顺序尝试候选：
 

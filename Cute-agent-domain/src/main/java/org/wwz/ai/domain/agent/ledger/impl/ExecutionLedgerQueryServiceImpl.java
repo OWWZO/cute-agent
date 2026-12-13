@@ -196,8 +196,11 @@ public class ExecutionLedgerQueryServiceImpl implements ExecutionLedgerQueryServ
             Integer promptTokens = usage.getPromptTokens() != null && usage.getPromptTokens() > 0
                     ? usage.getPromptTokens()
                     : null;
+            int completionTokens = usage.getCompletionTokens() != null && usage.getCompletionTokens() > 0
+                    ? usage.getCompletionTokens()
+                    : 0;
             int used = promptTokens != null
-                    ? promptTokens
+                    ? ContextUsagePayload.measuredUsed(promptTokens, completionTokens)
                     : estimated > 0 ? estimated : sys + tools + history;
             if (used <= 0) {
                 continue;
@@ -211,10 +214,13 @@ public class ExecutionLedgerQueryServiceImpl implements ExecutionLedgerQueryServ
                     .used(used)
                     .estimatedTotal(estimated > 0 ? estimated : sys + tools + history)
                     .promptTokens(promptTokens)
-                    .completionTokens(usage.getCompletionTokens() != null && usage.getCompletionTokens() > 0
-                            ? usage.getCompletionTokens()
-                            : null)
+                    .completionTokens(completionTokens > 0 ? completionTokens : null)
                     .source(promptTokens != null ? "measured" : "estimate")
+                    .breakdown(org.wwz.ai.domain.agent.runtime.llm.ContextUsageBreakdownCodec.fromJson(
+                            usage.getContextBreakdownJson()))
+                    .method(promptTokens != null ? "measured" : "estimated")
+                    .confidence("low")
+                    .tokenizer(org.wwz.ai.domain.agent.runtime.llm.ContextUsageEstimator.TOKENIZER)
                     .build());
         }
         return result;

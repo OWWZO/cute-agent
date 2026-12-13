@@ -21,6 +21,8 @@ import org.wwz.ai.domain.agent.ledger.model.ExecutionLedgerConstants;
 import org.wwz.ai.domain.agent.ledger.model.RunCursor;
 import org.wwz.ai.domain.agent.ledger.replay.ConversationHistoryReplayService;
 import org.wwz.ai.domain.agent.ledger.timeline.TimelineItemView;
+import org.wwz.ai.domain.agent.runtime.dto.CodeInterpreterResponse;
+import org.wwz.ai.domain.agent.runtime.dto.File;
 import org.wwz.ai.domain.agent.runtime.inbox.SessionInboxChangedEvent;
 import org.wwz.ai.domain.agent.runtime.inbox.SessionInboxItem;
 import org.wwz.ai.domain.agent.runtime.inbox.SessionInboxPayloads;
@@ -628,8 +630,49 @@ public class SessionProjectionService {
                 hasOlder,
                 ConversationRowStatus.fromRunStatus(latest.getStatus()),
                 latest.getRequestId(),
-                hasOlder && !runs.isEmpty() ? RunCursor.from(runs.get(0)).encode() : null
+                hasOlder && !runs.isEmpty() ? RunCursor.from(runs.get(0)).encode() : null,
+                List.of(),
+                contextUsageFromReplay(replayByRequestId, runs)
         );
+    }
+
+    /**
+     * 冷回放里 {@code context_usage} 同样被行投影丢弃；上下文用量必须取
+     * 最近一个 run 的最后一帧，保证刷新前后一致。
+     */
+    private ConversationSessionState.ContextUsage contextUsageFromReplay(
+            Map<String, ConversationRunReplay> replayByRequestId,
+            List<DialogueRunView> runs) {
+        if (replayByRequestId == null || runs == null) {
+            return null;
+        }
+        for (int runIndex = runs.size() - 1; runIndex >= 0; runIndex--) {
+            DialogueRunView run = runs.get(runIndex);
+            ConversationRunReplay replay = run == null
+                    ? null : replayByRequestId.get(run.getRequestId());
+            if (replay == null) {
+                continue;
+            }
+            org.wwz.ai.domain.agent.runtime.llm.ContextUsagePayload usage =
+                    replay.getContextUsage();
+            if (usage != null && usage.getUsed() > 0) {
+                return ConversationSessionState.ContextUsage.builder()
+                        .max(usage.getMax())
+                        .used(usage.getUsed())
+                        .promptTokens(usage.getPromptTokens())
+                        .completionTokens(usage.getCompletionTokens())
+                        .sys(usage.getSys())
+                        .tools(usage.getTools())
+                        .history(usage.getHistory())
+                        .source(usage.getSource())
+                        .breakdown(usage.getBreakdown())
+                        .method(usage.getMethod())
+                        .confidence(usage.getConfidence())
+                        .tokenizer(usage.getTokenizer())
+                        .build();
+            }
+        }
+        return null;
     }
 
     /**
@@ -986,11 +1029,12 @@ public class SessionProjectionService {
         }
         List<ConversationSessionState.QueueItem> queue = new ArrayList<>(items.size());
         for (SessionInboxItem item : items) {
-            if (item == null || item.getId() == null || !item.isOutstanding()) {
+            if (item == null || item.getId() == null || !item.isQueueVisible()) {
                 continue;
             }
             String text = StringUtils.defaultString(
                     SessionInboxPayloads.userText(item.getPayloadJson()));
+            boolean failed = SessionInboxItem.STATE_FAILED.equals(item.getState());
             queue.add(ConversationSessionState.QueueItem.builder()
                     .itemId(String.valueOf(item.getId()))
                     .clientMessageId(item.getIdempotencyKey())
@@ -1000,8 +1044,13 @@ public class SessionProjectionService {
                             ? null
                             : java.time.Instant.ofEpochMilli(item.getCreatedAtMs()).toString())
                     .canCancel(SessionInboxItem.STATE_PENDING.equals(item.getState())
-                            || SessionInboxItem.STATE_HELD.equals(item.getState()))
+                            || SessionInboxItem.STATE_HELD.equals(item.getState())
+                            || failed)
                     .canResume(SessionInboxItem.STATE_HELD.equals(item.getState()))
+                    .canRetry(failed)
+                    .attemptCount(item.attemptCount())
+                    .lastErrorCode(item.getLastErrorCode())
+                    .lastErrorMsg(item.getLastErrorMsg())
                     .build());
         }
         return queue;
@@ -1465,10 +1514,21 @@ public class SessionProjectionService {
             switch (packageType) {
                 case "workspace_file" -> {
                     payload.put("kind", "workspace.changed");
-                    copyText(payload, "rootSessionId", source.get("eventData"));
-                    copyText(payload, "sessionId", source.get("eventData"));
+                    Object eventData = source.get("eventData");
+                    copyText(payload, "rootSessionId", eventData);
+                    copyText(payload, "sessionId", eventData);
+                    if (!payload.containsKey("rootSessionId")) {
+                        copyText(payload, "rootSessionId", source);
+                    }
+                    if (!payload.containsKey("sessionId")) {
+                        copyText(payload, "sessionId", source);
+                    }
                     if (!payload.containsKey("rootSessionId")) {
                         payload.put("rootSessionId", sessionId);
+                    }
+                    List<String> paths = workspaceChangedPaths(source, eventData);
+                    if (!paths.isEmpty()) {
+                        payload.put("paths", paths);
                     }
                 }
                 case "run_wake" -> {
@@ -1512,6 +1572,67 @@ public class SessionProjectionService {
             if (value != null && StringUtils.isNotBlank(String.valueOf(value))) {
                 target.put(key, value);
             }
+        }
+
+        /**
+         * 工作区通知携带受影响路径，前端才能只 stat 变更文件，而不是每次重读整棵树。
+         * fileInfo 在实时链路里可能是 Map，也可能是 File / FileInfo 值对象。
+         */
+        private List<String> workspaceChangedPaths(Object source, Object eventData) {
+            List<String> paths = new ArrayList<>();
+            Set<String> seen = new HashSet<>();
+            for (Object candidate : new Object[]{source, eventData}) {
+                if (!(candidate instanceof Map<?, ?> map)) {
+                    continue;
+                }
+                collectPath(map.get("relativePath"), paths, seen);
+                collectPaths(map.get("fileInfo"), paths, seen);
+                collectPaths(map.get("artifactRefs"), paths, seen);
+            }
+            return paths;
+        }
+
+        private void collectPaths(Object raw, List<String> paths, Set<String> seen) {
+            if (!(raw instanceof List<?> list)) {
+                return;
+            }
+            for (Object item : list) {
+                collectPath(item, paths, seen);
+            }
+        }
+
+        private void collectPath(Object raw, List<String> paths, Set<String> seen) {
+            String path = null;
+            if (raw instanceof Map<?, ?> map) {
+                path = firstText(map, "relativePath");
+            } else if (raw instanceof File file) {
+                path = file.getRelativePath();
+            } else if (raw instanceof CodeInterpreterResponse.FileInfo fileInfo) {
+                path = fileInfo.getRelativePath();
+            }
+            if (StringUtils.isBlank(path)) {
+                return;
+            }
+            String normalized = path.replace('\\', '/').trim();
+            while (normalized.startsWith("./")) {
+                normalized = normalized.substring(2);
+            }
+            while (normalized.startsWith("/")) {
+                normalized = normalized.substring(1);
+            }
+            if (StringUtils.isNotBlank(normalized) && seen.add(normalized)) {
+                paths.add(normalized);
+            }
+        }
+
+        private String firstText(Map<?, ?> source, String... keys) {
+            for (String key : keys) {
+                Object value = source.get(key);
+                if (value != null && StringUtils.isNotBlank(String.valueOf(value))) {
+                    return String.valueOf(value).trim();
+                }
+            }
+            return null;
         }
 
         private void broadcastNotice(Map<String, Object> payload) {

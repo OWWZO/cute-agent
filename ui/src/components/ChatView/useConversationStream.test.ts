@@ -8,8 +8,10 @@ import {
   isContentlessRunChat,
   isSessionControlPackage,
   isChatSettledByCanonical,
+  readContextUsage,
   replaceChatAtIndex,
   resolveLatestContextUsage,
+  settleContextUsage,
   shouldOpenSessionControlStream,
 } from "./useConversationStream";
 import {
@@ -268,6 +270,8 @@ describe("useConversationStream helpers", () => {
     const usage = {
       max: 200000,
       promptTokens: 24000,
+      used: 24000,
+      source: "measured" as const,
     };
     const result = resolveLatestContextUsage([
       { contextUsage: usage } as CHAT.ChatItem,
@@ -275,15 +279,120 @@ describe("useConversationStream helpers", () => {
       { contextUsage: { max: 200000 } } as CHAT.ChatItem,
     ]);
 
-    expect(result).toEqual(usage);
+    expect(result).toEqual({ ...usage, carried: true });
     expect(result).not.toBe(usage);
   });
 
-  it("没有真实 prompt_tokens 时不生成上下文快照", () => {
+  it("没有实测 prompt_tokens 时沿用估算占用", () => {
     expect(
       resolveLatestContextUsage([
-        { contextUsage: { max: 200000 } } as CHAT.ChatItem,
+        {
+          contextUsage: { max: 200000, used: 12000, source: "estimate" },
+        } as CHAT.ChatItem,
       ])
+    ).toEqual({
+      max: 200000,
+      used: 12000,
+      source: "estimate",
+      carried: true,
+    });
+  });
+
+  it("context_usage 的实测帧刷新上下文占用", () => {
+    expect(
+      readContextUsage({
+        messageType: "context_usage",
+        max: 200000,
+        promptTokens: 45678,
+        sys: 1200,
+        tools: 3600,
+        history: 40878,
+      })
+    ).toEqual({
+      max: 200000,
+      promptTokens: 45678,
+      used: 45678,
+      source: "measured",
+      sys: 1200,
+      tools: 3600,
+      history: 40878,
+    });
+  });
+
+  it("context_usage 的实测帧把 completion 计入 used 并透传 breakdown", () => {
+    expect(
+      readContextUsage({
+        messageType: "context_usage",
+        max: 200000,
+        promptTokens: 45678,
+        completionTokens: 500,
+        used: 46178,
+        breakdown: [
+          { source: "messages", chars: 400, tokens: 500 },
+          { source: "system_prompt", chars: 600, tokens: 700 },
+        ],
+        method: "measured",
+        confidence: "low",
+        tokenizer: "zcode.estimateTokens.v1",
+      })
+    ).toEqual({
+      max: 200000,
+      promptTokens: 45678,
+      completionTokens: 500,
+      used: 46178,
+      source: "measured",
+      method: "measured",
+      confidence: "low",
+      tokenizer: "zcode.estimateTokens.v1",
+      breakdown: [
+        { source: "messages", chars: 400, tokens: 500 },
+        { source: "system_prompt", chars: 600, tokens: 700 },
+      ],
+    });
+  });
+
+  it("context_usage 的 estimate 帧生成估算快照", () => {
+    expect(
+      readContextUsage({
+        messageType: "context_usage",
+        max: 200000,
+        used: 30000,
+        sys: 1200,
+        tools: 3600,
+        history: 25200,
+      })
+    ).toEqual({
+      max: 200000,
+      used: 30000,
+      source: "estimate",
+      sys: 1200,
+      tools: 3600,
+      history: 25200,
+    });
+  });
+
+  it("同一轮实测值不被估算帧覆盖，继承的旧快照允许替换", () => {
+    const measured = {
+      max: 200000,
+      promptTokens: 45678,
+      used: 45678,
+      source: "measured" as const,
+    };
+    const estimate = {
+      max: 200000,
+      used: 30000,
+      source: "estimate" as const,
+    };
+
+    expect(settleContextUsage(measured, estimate)).toBe(measured);
+    expect(
+      settleContextUsage({ ...measured, carried: true }, estimate)
+    ).toBe(estimate);
+  });
+
+  it("非 context_usage 事件不生成上下文占用", () => {
+    expect(
+      readContextUsage({ messageType: "agent_stream", promptTokens: 100 })
     ).toBeUndefined();
   });
 

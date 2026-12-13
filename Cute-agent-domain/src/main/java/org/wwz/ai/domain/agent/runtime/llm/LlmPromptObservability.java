@@ -6,6 +6,7 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
+import org.wwz.ai.domain.agent.ledger.model.ExecutionLedgerConstants;
 import org.wwz.ai.domain.agent.runtime.agent.AgentContext;
 import org.wwz.ai.domain.agent.runtime.dto.Message;
 import org.wwz.ai.domain.agent.runtime.tool.ToolCollection;
@@ -35,6 +36,8 @@ public final class LlmPromptObservability {
     private static final ThreadLocal<ObservationBundle> LAST_BUNDLE = new ThreadLocal<>();
     private static final DiagnosticLogWindow PROMPT_CACHE_WARNINGS =
             new DiagnosticLogWindow(2_048, 10, TimeUnit.MINUTES);
+    private static final String CACHE_HEALTH_SNAPSHOT_PREFIX = "prompt-cache-health:";
+    private static final String CACHE_STATUS_EXCLUDED = "EXCLUDED";
 
     private LlmPromptObservability() {
     }
@@ -56,6 +59,7 @@ public final class LlmPromptObservability {
         String requestId = context == null ? "-" : StringUtils.defaultString(context.getRequestId(), "-");
         String sessionId = context == null ? "-" : StringUtils.defaultString(context.getSessionId(), "-");
         String roleSeq = TOKEN_COUNTER.summarizeRoles(shape == null ? null : shape.getMessages());
+        List<ContextUsageBreakdownItem> breakdown = ContextUsageEstimator.breakdown(shape, TOKEN_COUNTER);
 
         String reqLine = "[LLM-REQ] kind=" + callKind + " model=" + model + " session=" + sessionId + " " + estimate.toLogLine();
         String roleLine = "[LLM-REQ] roleSeq=[" + roleSeq + "] messageCount=" + estimate.getMessageCount();
@@ -63,9 +67,8 @@ public final class LlmPromptObservability {
         log.info("{} {}", requestId, roleLine);
 
         // 推送上下文分段给前端 ContextRing（非阻塞；打印机缺失则跳过）
-        publishContextUsage(context, model, estimate);
+        publishContextUsage(context, model, estimate, breakdown);
 
-        PromptSnapshot prev = LAST_BY_SESSION.getIfPresent(sessionId);
         PromptSnapshot curr = new PromptSnapshot(
                 estimate.getSystemFingerprint(),
                 String.join(",", estimate.getToolNames() == null ? List.of() : estimate.getToolNames()),
@@ -75,11 +78,26 @@ public final class LlmPromptObservability {
 
         String cacheStatus = "UNKNOWN";
         String cacheRiskFlags = null;
+        boolean cacheWarmup = false;
         String cacheLine;
-        if (prev != null && !"-".equals(sessionId)) {
-            boolean systemChanged = !Objects.equals(prev.systemFingerprint(), curr.systemFingerprint());
-            boolean toolsChanged = !Objects.equals(prev.toolSchemaFingerprint(), curr.toolSchemaFingerprint());
-            boolean messagesShrunk = curr.messageCount() + 1 < prev.messageCount();
+        if (!isPrimaryPromptCacheCall(callKind)) {
+            cacheStatus = CACHE_STATUS_EXCLUDED;
+            cacheLine = "[PROMPT-CACHE-SKIP] non-primary callKind=" + callKind
+                    + " systemFp=" + curr.systemFingerprint();
+            log.info("{} {}", requestId, cacheLine);
+        } else if (!hasStableCachePrefix(estimate)) {
+            cacheStatus = CACHE_STATUS_EXCLUDED;
+            cacheLine = "[PROMPT-CACHE-SKIP] no stable prefix systemChars="
+                    + estimate.getSystemChars() + " toolCount=" + estimate.getToolCount();
+            log.info("{} {}", requestId, cacheLine);
+        } else if (!"-".equals(sessionId)) {
+            String snapshotKey = CACHE_HEALTH_SNAPSHOT_PREFIX + sessionId;
+            PromptSnapshot prev = LAST_BY_SESSION.getIfPresent(snapshotKey);
+            boolean systemChanged = prev != null
+                    && !Objects.equals(prev.systemFingerprint(), curr.systemFingerprint());
+            boolean toolsChanged = prev != null
+                    && !Objects.equals(prev.toolSchemaFingerprint(), curr.toolSchemaFingerprint());
+            boolean messagesShrunk = prev != null && curr.messageCount() + 1 < prev.messageCount();
             if (systemChanged || toolsChanged || messagesShrunk) {
                 cacheStatus = "RISK";
                 List<String> flags = new ArrayList<>();
@@ -93,7 +111,8 @@ public final class LlmPromptObservability {
                     flags.add("messagesShrunk");
                 }
                 cacheRiskFlags = String.join(",", flags);
-                cacheLine = "[PROMPT-CACHE-RISK] session=" + sessionId
+                cacheLine = "[PROMPT-CACHE-RISK] primaryKind=" + ExecutionLedgerConstants.CALL_KIND_ASK_TOOL
+                        + " session=" + sessionId
                         + " systemChanged=" + systemChanged
                         + " toolsChanged=" + toolsChanged
                         + " messagesShrunk=" + messagesShrunk
@@ -113,19 +132,30 @@ public final class LlmPromptObservability {
                 }
             } else {
                 cacheStatus = "OK";
-                cacheLine = "[PROMPT-CACHE-OK] session=" + sessionId
+                cacheWarmup = prev == null;
+                cacheLine = cacheWarmup
+                        ? "[PROMPT-CACHE-WARMUP] primaryKind=" + ExecutionLedgerConstants.CALL_KIND_ASK_TOOL
+                        + " session=" + sessionId + " firstSeen=true systemFp=" + curr.systemFingerprint()
+                        : "[PROMPT-CACHE-OK] primaryKind=" + ExecutionLedgerConstants.CALL_KIND_ASK_TOOL
+                        + " session=" + sessionId
                         + " systemFp=" + curr.systemFingerprint()
                         + " tools=" + curr.toolNamesKey()
                         + " msgN=" + curr.messageCount();
                 log.info("{} {}", requestId, cacheLine);
             }
         } else {
-            cacheLine = "[PROMPT-CACHE-OK] session=" + sessionId + " firstSeen=true systemFp=" + curr.systemFingerprint();
+            cacheWarmup = true;
+            cacheLine = "[PROMPT-CACHE-WARMUP] session=" + sessionId
+                    + " firstSeen=true systemFp=" + curr.systemFingerprint();
             cacheStatus = "OK";
             log.info("{} {}", requestId, cacheLine);
         }
-        if (!"-".equals(sessionId)) {
-            LAST_BY_SESSION.put(sessionId, curr);
+        if (isPrimaryPromptCacheCall(callKind)) {
+            if ("-".equals(sessionId)) {
+                LAST_BY_SESSION.invalidate(CACHE_HEALTH_SNAPSHOT_PREFIX + "-");
+            } else {
+                LAST_BY_SESSION.put(CACHE_HEALTH_SNAPSHOT_PREFIX + sessionId, curr);
+            }
         }
 
         List<String> lines = new ArrayList<>();
@@ -137,7 +167,9 @@ public final class LlmPromptObservability {
                 .estimate(estimate)
                 .systemFingerprint(estimate.getSystemFingerprint())
                 .cacheStatus(cacheStatus)
-                .cacheRiskFlags(cacheRiskFlags)
+                .cacheRiskFlags(CACHE_STATUS_EXCLUDED.equals(cacheStatus) ? null : cacheRiskFlags)
+                .cacheWarmup(cacheWarmup)
+                .breakdown(breakdown)
                 .obsLines(lines)
                 .build();
         LAST_BUNDLE.set(bundle);
@@ -206,26 +238,38 @@ public final class LlmPromptObservability {
         String missLine = null;
         String cacheStatus = bundle == null ? "UNKNOWN" : bundle.getCacheStatus();
         String cacheRiskFlags = bundle == null ? null : bundle.getCacheRiskFlags();
-        if (cachedPromptTokens != null && cachedPromptTokens == 0 && promptTokens != null && promptTokens > 500) {
-            missLine = "[PROMPT-CACHE-MISS?] cachedPrompt=0 promptTokens=" + promptTokens;
-            if ("-".equals(sessionId)) {
-                log.warn("{} {}", requestId, missLine);
-            } else {
-                int occurrences = PROMPT_CACHE_WARNINGS.hit("miss|" + sessionId);
-                if (occurrences == 1) {
-                    log.warn("{} {}", requestId, missLine);
+        boolean cacheExcluded = CACHE_STATUS_EXCLUDED.equals(cacheStatus);
+        if (!cacheExcluded
+                && cachedPromptTokens != null && cachedPromptTokens == 0
+                && promptTokens != null && promptTokens > 500) {
+            if (isPrimaryPromptCacheCall(callKind)) {
+                if (bundle != null && bundle.isCacheWarmup()) {
+                    missLine = "[PROMPT-CACHE-WARMUP] cachedPrompt=0 promptTokens=" + promptTokens;
+                    log.debug("{} {}", requestId, missLine);
                 } else {
-                    log.debug("{} [PROMPT-CACHE-MISS?] repeated count={} session={} promptTokens={}",
-                            requestId, occurrences, sessionId, promptTokens);
+                    missLine = "[PROMPT-CACHE-MISS?] cachedPrompt=0 promptTokens=" + promptTokens;
+                    if ("-".equals(sessionId)) {
+                        log.warn("{} {}", requestId, missLine);
+                    } else {
+                        int occurrences = PROMPT_CACHE_WARNINGS.hit("miss|" + sessionId);
+                        if (occurrences == 1) {
+                            log.warn("{} {}", requestId, missLine);
+                        } else {
+                            log.debug("{} [PROMPT-CACHE-MISS?] repeated count={} session={} promptTokens={}",
+                                    requestId, occurrences, sessionId, promptTokens);
+                        }
+                    }
+                    if (!"RISK".equals(cacheStatus)) {
+                        cacheStatus = "MISS";
+                    } else if (cacheRiskFlags == null || !cacheRiskFlags.contains("cachedZero")) {
+                        cacheRiskFlags = cacheRiskFlags == null ? "cachedZero" : cacheRiskFlags + ",cachedZero";
+                    }
                 }
-            }
-            if (!"RISK".equals(cacheStatus)) {
-                cacheStatus = "MISS";
-            } else if (cacheRiskFlags == null || !cacheRiskFlags.contains("cachedZero")) {
-                cacheRiskFlags = cacheRiskFlags == null ? "cachedZero" : cacheRiskFlags + ",cachedZero";
+            } else {
+                cacheStatus = CACHE_STATUS_EXCLUDED;
+                cacheRiskFlags = null;
             }
         }
-
         if (bundle != null) {
             List<String> lines = new ArrayList<>(bundle.getObsLines() == null ? List.of() : bundle.getObsLines());
             lines.add(respLine);
@@ -237,26 +281,44 @@ public final class LlmPromptObservability {
             bundle.setUsage(snapshot);
             bundle.setObsLines(lines);
         }
-        // 上游真实 prompt_tokens 校准 ContextRing
+        // 上游真实用量校准 ContextRing：窗口占用 = prompt + completion
         if (promptTokens != null && promptTokens > 0) {
             TokenCounter.PromptEstimate measuredEst = bundle == null ? null : bundle.getEstimate();
             ContextUsagePayload measured = ContextUsagePayload.fromEstimate(
-                    measuredEst, resolveMaxTokens(context, model));
+                    measuredEst,
+                    resolveMaxTokens(context, model),
+                    bundle == null ? List.of() : bundle.getBreakdown());
             measured.setPromptTokens(promptTokens);
             measured.setCompletionTokens(completionTokens);
-            measured.setUsed(promptTokens);
+            measured.setUsed(ContextUsagePayload.measuredUsed(promptTokens, completionTokens));
             // Hermes 同样区分当前窗口的实测总量与分类估算合计；分段无法由 provider 反推。
             measured.setSource("measured");
+            measured.setMethod("measured");
             emitContextUsage(context, measured);
         }
         // keep bundle for finishLlmInvocation to read via current()
     }
 
+    /** 只有主 ReAct askTool 调用参与 prompt cache 健康判断。 */
+    private static boolean isPrimaryPromptCacheCall(String callKind) {
+        return ExecutionLedgerConstants.CALL_KIND_ASK_TOOL.equals(callKind);
+    }
+
+    /**
+     * 没有 system 或工具 schema 的请求没有稳定可复用前缀，不能拿 cachedPrompt=0 判定缓存退化。
+     * 这类调用仍记录 usage，但不参与 PROMPT-CACHE-RISK/MISS 健康判断。
+     */
+    private static boolean hasStableCachePrefix(TokenCounter.PromptEstimate estimate) {
+        return estimate != null && (estimate.getSystemChars() > 0 || estimate.getToolCount() > 0);
+    }
+
     private static void publishContextUsage(AgentContext context,
                                             String model,
-                                            TokenCounter.PromptEstimate estimate) {
+                                            TokenCounter.PromptEstimate estimate,
+                                            List<ContextUsageBreakdownItem> breakdown) {
         try {
-            ContextUsagePayload payload = ContextUsagePayload.fromEstimate(estimate, resolveMaxTokens(context, model));
+            ContextUsagePayload payload = ContextUsagePayload.fromEstimate(
+                    estimate, resolveMaxTokens(context, model), breakdown);
             emitContextUsage(context, payload);
         } catch (Exception e) {
             log.debug("publish context usage skipped: {}", e.getMessage());
@@ -305,6 +367,18 @@ public final class LlmPromptObservability {
         LAST_BUNDLE.remove();
     }
 
+    static String cacheStatusForLedger(ObservationBundle bundle) {
+        return CACHE_STATUS_EXCLUDED.equals(bundle == null ? null : bundle.getCacheStatus())
+                ? "OK"
+                : bundle == null ? null : bundle.getCacheStatus();
+    }
+
+    static String cacheRiskFlagsForLedger(ObservationBundle bundle) {
+        return CACHE_STATUS_EXCLUDED.equals(bundle == null ? null : bundle.getCacheStatus())
+                ? null
+                : bundle == null ? null : bundle.getCacheRiskFlags();
+    }
+
     private record PromptSnapshot(String systemFingerprint, String toolNamesKey, String toolSchemaFingerprint,
                                  int messageCount) {
     }
@@ -316,7 +390,9 @@ public final class LlmPromptObservability {
         private String systemFingerprint;
         private String cacheStatus;
         private String cacheRiskFlags;
+        private boolean cacheWarmup;
         private LlmUsageSnapshot usage;
+        private List<ContextUsageBreakdownItem> breakdown;
         private List<String> obsLines;
     }
 }

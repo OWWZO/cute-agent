@@ -17,6 +17,8 @@ import org.wwz.ai.domain.agent.ledger.model.RunCursor;
 import org.wwz.ai.domain.agent.ledger.replay.ConversationHistoryReplayService;
 import org.wwz.ai.domain.agent.ledger.timeline.TimelineItemView;
 import org.wwz.ai.domain.agent.runtime.agent.ReactFinalAnswerResolver;
+import org.wwz.ai.domain.agent.runtime.dto.CodeInterpreterResponse;
+import org.wwz.ai.domain.agent.runtime.dto.File;
 
 import java.time.LocalDateTime;
 import java.time.ZoneId;
@@ -569,6 +571,10 @@ public class SessionProjectionServiceTest {
         Map<String, Object> eventData = new LinkedHashMap<>();
         eventData.put("messageType", "file");
         eventData.put("rootSessionId", "session-1");
+        eventData.put("fileInfo", List.of(CodeInterpreterResponse.FileInfo.builder()
+                .fileName("report.pdf")
+                .relativePath("reports/report.pdf")
+                .build()));
         bus.publish("session-1", AgentSessionStreamFrame.builder()
                 .packageType("workspace_file")
                 .runId("session-1")
@@ -585,8 +591,56 @@ public class SessionProjectionServiceTest {
         Map<String, Object> payload = ((ConversationFramePayload.Notice) notice.getPayload()).notice();
         Assert.assertEquals("workspace.changed", payload.get("kind"));
         Assert.assertEquals("session-1", payload.get("rootSessionId"));
+        Assert.assertEquals(List.of("reports/report.pdf"), payload.get("paths"));
         Assert.assertTrue("工作区事件不能产生展示行", frames.stream()
                 .noneMatch(frame -> ConversationFrame.FRAME_DELTA.equals(frame.getFrameType())));
+
+        try {
+            stream.close();
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    @Test
+    public void flatWorkspaceFileFramePublishesChangedPaths() {
+        ExecutionLedgerQueryService ledger = Mockito.mock(ExecutionLedgerQueryService.class);
+        ConversationHistoryReplayService replay = Mockito.mock(ConversationHistoryReplayService.class);
+        RecordingBus bus = new RecordingBus();
+
+        DialogueRunView run = run(10L, "request-1", "写个文件");
+        Mockito.when(ledger.queryRecentSessionRuns("session-1", 1))
+                .thenReturn(List.of(run));
+        Mockito.when(replay.queryRunReplay("request-1"))
+                .thenReturn(replayOf(run, item("llm:1", "完成")));
+
+        List<ConversationFrame> frames = new ArrayList<>();
+        SessionProjectionService service = new SessionProjectionService(ledger, replay, bus);
+        AutoCloseable stream = service.openStream("session-1", 1, frames::add);
+        frames.clear();
+
+        Map<String, Object> event = new LinkedHashMap<>();
+        event.put("messageType", "file");
+        event.put("rootSessionId", "session-1");
+        event.put("relativePath", "assets/chart.png");
+        event.put("fileInfo", List.of(File.builder()
+                .fileName("chart.png")
+                .relativePath("assets/chart.png")
+                .build()));
+        bus.publish("session-1", AgentSessionStreamFrame.builder()
+                .packageType("workspace_file")
+                .runId("session-1")
+                .resultMap(event)
+                .build());
+
+        ConversationFrame notice = frames.stream()
+                .filter(frame -> ConversationFrame.FRAME_NOTICE.equals(frame.getFrameType()))
+                .findFirst()
+                .orElseThrow();
+        Map<String, Object> payload = ((ConversationFramePayload.Notice) notice.getPayload()).notice();
+        Assert.assertEquals("workspace.changed", payload.get("kind"));
+        Assert.assertEquals("session-1", payload.get("rootSessionId"));
+        Assert.assertEquals(List.of("assets/chart.png"), payload.get("paths"));
 
         try {
             stream.close();

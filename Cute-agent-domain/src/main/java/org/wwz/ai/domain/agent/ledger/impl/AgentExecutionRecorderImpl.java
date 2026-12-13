@@ -26,6 +26,7 @@ import org.wwz.ai.domain.agent.ledger.model.LlmInvocationStartRecord;
 import org.wwz.ai.domain.agent.ledger.model.ToolInvocationBatchStartRecord;
 import org.wwz.ai.domain.agent.ledger.model.ToolInvocationFinishRecord;
 import org.wwz.ai.domain.agent.ledger.model.ToolInvocationSnapshotRecord;
+import org.wwz.ai.domain.agent.ledger.support.LedgerJson;
 import org.wwz.ai.domain.agent.ledger.model.tooloutput.ToolOutputNames;
 import org.wwz.ai.domain.agent.ledger.model.tooloutput.ToolOutputPersistCommand;
 import org.wwz.ai.domain.agent.ledger.AgentExecutionRecorder;
@@ -331,6 +332,7 @@ public class AgentExecutionRecorderImpl implements AgentExecutionRecorder {
                 .estSystemTokens(record.getEstSystemTokens())
                 .estMessageTokens(record.getEstMessageTokens())
                 .estToolTokens(record.getEstToolTokens())
+                .contextBreakdownJson(record.getContextBreakdownJson())
                 .messageCount(record.getMessageCount())
                 .toolCount(record.getToolCount())
                 .cacheStatus(record.getCacheStatus())
@@ -469,7 +471,7 @@ public class AgentExecutionRecorderImpl implements AgentExecutionRecorder {
                     .stepNo(record.getStepNo())
                     .toolName(item.getToolName())
                     .toolProvider(item.getToolProvider())
-                    .inputJson(item.getInputJson())
+                    .inputJson(LedgerJson.ensureJsonObject(item.getInputJson()))
                     .status(ExecutionLedgerConstants.STATUS_RUNNING)
                     .startedAt(defaultNow(item.getStartedAt()))
                     .build());

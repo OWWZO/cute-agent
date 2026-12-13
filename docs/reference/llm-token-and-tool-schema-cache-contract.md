@@ -4,7 +4,7 @@ type: reference
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-11-29
+last_reviewed: 2026-12-13
 verified_commit: 86e17304
 scope: domain llm runtime util and cache
 source_zread:
@@ -61,6 +61,8 @@ superseded_by:
 - `estimateTokens`：面向 LLM token 预算的粗估。
 
 图片或媒体 part 固定按 2000 tokens 计入粗估，避免多模态输入被当成普通短文本。
+
+`TokenCounter.estimateToolSchemas` 只为 ContextMeter 暴露逐工具 schema 的字符/粗估 token 分组，不改变 `estimateTools` 的汇总值。上下文分项展示使用独立的 `ContextUsageEstimator`（中文 ×2、其余 ×1、除以 3），不得反向接入压缩阈值、历史预算或工具 observation 预算。
 
 ## 关键不变量
 

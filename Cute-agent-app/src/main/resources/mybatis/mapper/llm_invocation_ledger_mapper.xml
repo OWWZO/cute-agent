@@ -11,6 +11,7 @@
         <result column="est_system_tokens" property="estSystemTokens"/>
         <result column="est_message_tokens" property="estMessageTokens"/>
         <result column="est_tool_tokens" property="estToolTokens"/>
+        <result column="context_breakdown_json" property="contextBreakdownJson"/>
     </resultMap>
 
     <resultMap id="LlmInvocationMap" type="org.wwz.ai.domain.agent.ledger.entity.LlmInvocation">
@@ -45,6 +46,7 @@
         <result column="est_system_tokens" property="estSystemTokens"/>
         <result column="est_message_tokens" property="estMessageTokens"/>
         <result column="est_tool_tokens" property="estToolTokens"/>
+        <result column="context_breakdown_json" property="contextBreakdownJson"/>
         <result column="message_count" property="messageCount"/>
         <result column="tool_count" property="toolCount"/>
         <result column="cache_status" property="cacheStatus"/>
@@ -73,7 +75,7 @@
         response_text, reasoning_content, provider_state_json, tool_call_count, prompt_tokens, completion_tokens, total_tokens,
         cached_prompt_tokens, cache_write_prompt_tokens, prompt_text_tokens, prompt_audio_tokens, prompt_image_tokens,
         completion_text_tokens, completion_audio_tokens, reasoning_tokens, system_fingerprint, provider_request_id,
-        est_total_tokens, est_system_tokens, est_message_tokens, est_tool_tokens,
+        est_total_tokens, est_system_tokens, est_message_tokens, est_tool_tokens, context_breakdown_json,
         message_count, tool_count, cache_status, cache_risk_flags, finish_reason, failure_code, failure_stage, status, error_msg,
         started_at, first_token_at, last_chunk_at, chunk_count, stream_completed, tool_call_started,
         partial_arguments_length, finished_at, duration_ms, create_time, update_time, deleted
@@ -85,7 +87,7 @@
             tool_call_count, prompt_tokens, completion_tokens, total_tokens,
             cached_prompt_tokens, cache_write_prompt_tokens, prompt_text_tokens, prompt_audio_tokens, prompt_image_tokens,
             completion_text_tokens, completion_audio_tokens, reasoning_tokens,
-            system_fingerprint, provider_request_id, est_total_tokens, est_system_tokens, est_message_tokens, est_tool_tokens,
+            system_fingerprint, provider_request_id, est_total_tokens, est_system_tokens, est_message_tokens, est_tool_tokens, context_breakdown_json,
             message_count, tool_count, cache_status, cache_risk_flags,
             finish_reason, failure_code, failure_stage, status, error_msg,
             started_at, first_token_at, last_chunk_at, chunk_count, stream_completed, tool_call_started,
@@ -95,7 +97,7 @@
             #{toolCallCount}, #{promptTokens}, #{completionTokens}, #{totalTokens},
             #{cachedPromptTokens}, #{cacheWritePromptTokens}, #{promptTextTokens}, #{promptAudioTokens}, #{promptImageTokens},
             #{completionTextTokens}, #{completionAudioTokens}, #{reasoningTokens},
-            #{systemFingerprint}, #{providerRequestId}, #{estTotalTokens}, #{estSystemTokens}, #{estMessageTokens}, #{estToolTokens},
+            #{systemFingerprint}, #{providerRequestId}, #{estTotalTokens}, #{estSystemTokens}, #{estMessageTokens}, #{estToolTokens}, #{contextBreakdownJson},
             #{messageCount}, #{toolCount}, #{cacheStatus}, #{cacheRiskFlags},
             #{finishReason}, #{failureCode}, #{failureStage}, #{status}, #{errorMsg},
             #{startedAt}, #{firstTokenAt}, #{lastChunkAt}, #{chunkCount}, #{streamCompleted}, #{toolCallStarted},
@@ -205,16 +207,25 @@
     <!-- 每个 run 只取最后一次 LLM 调用的 usage；摘要页不加载响应正文和过程事实。 -->
     <select id="queryUsageSummariesByRunIds" resultMap="LlmUsageSummaryMap">
         SELECT s.run_id, s.model_name, s.prompt_tokens, s.completion_tokens,
-               s.est_total_tokens, s.est_system_tokens, s.est_message_tokens, s.est_tool_tokens
+               s.est_total_tokens, s.est_system_tokens, s.est_message_tokens, s.est_tool_tokens,
+               s.context_breakdown_json
         FROM ai_agent_llm_invocation s
         INNER JOIN (
             SELECT run_id, MAX(id) AS usage_id
-            FROM ai_agent_llm_invocation
-            WHERE deleted = 0
-              AND run_id IN
+            FROM ai_agent_llm_invocation x
+            WHERE x.deleted = 0
+              AND x.run_id IN
             <foreach collection="runIds" item="runId" open="(" separator="," close=")">
                 #{runId}
             </foreach>
+              AND (x.call_kind NOT LIKE 'internal%'
+                   OR NOT EXISTS (
+                       SELECT 1
+                       FROM ai_agent_llm_invocation y
+                       WHERE y.run_id = x.run_id
+                         AND y.deleted = 0
+                         AND y.call_kind NOT LIKE 'internal%'
+                   ))
             GROUP BY run_id
         ) latest ON latest.usage_id = s.id
         WHERE s.deleted = 0

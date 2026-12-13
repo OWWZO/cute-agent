@@ -199,7 +199,9 @@ public class ConversationHistoryReplayService {
      * 会话行投影专用批量回放：不加载 context usage，进一步减少首屏查询。
      */
     public Map<String, ConversationRunReplay> queryRunReplaysForRows(List<DialogueRunView> runs) {
-        return queryRunReplays(runs, false);
+        // 会话投影要把上下文占用作为会话级状态展示；usage 必须随行回放一起返回，
+        // 否则刷新后 ContextMeter 只能退回 0。
+        return queryRunReplays(runs, true);
     }
 
     private Map<String, ConversationRunReplay> queryRunReplays(List<DialogueRunView> runs,

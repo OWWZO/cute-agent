@@ -288,7 +288,7 @@ public class ExecutionLedgerQueryServiceTest {
         Assert.assertEquals(1200, detail.getRuns().get(0).getContextUsage().getSys());
         Assert.assertEquals(2600, detail.getRuns().get(0).getContextUsage().getTools());
         Assert.assertEquals(9000, detail.getRuns().get(0).getContextUsage().getHistory());
-        Assert.assertEquals(13100, detail.getRuns().get(0).getContextUsage().getUsed());
+        Assert.assertEquals(13800, detail.getRuns().get(0).getContextUsage().getUsed());
         Assert.assertEquals("measured", detail.getRuns().get(0).getContextUsage().getSource());
     }
 

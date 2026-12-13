@@ -27,4 +27,6 @@ public class LlmUsageSummary {
     private Integer estMessageTokens;
 
     private Integer estToolTokens;
+
+    private String contextBreakdownJson;
 }

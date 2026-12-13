@@ -81,11 +81,13 @@ public class LlmInvocationView {
 
     private Integer estToolTokens;
 
+    private String contextBreakdownJson;
+
     private Integer messageCount;
 
     private Integer toolCount;
 
-    /** OK / RISK / MISS / UNKNOWN */
+    /** OK / RISK / MISS / UNKNOWN；内部调用归一为 OK。 */
     private String cacheStatus;
 
     private String cacheRiskFlags;

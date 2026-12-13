@@ -83,6 +83,75 @@ public class SessionProjectionTest {
     }
 
     @Test
+    public void contextUsageChangesEmitStateWithoutTouchingRows() {
+        SessionProjection projection = empty();
+        projection.upsert(row("llm:1", ConversationRowKind.ASSISTANT_TEXT, 10, "hello"));
+        long before = projection.snapshot().getSeq();
+
+        List<ConversationDelta> deltas = projection.setContextUsage(
+                ConversationSessionState.ContextUsage.builder()
+                        .max(1_000_000)
+                        .used(50_046)
+                        .promptTokens(50_046)
+                        .sys(12_000)
+                        .tools(3_000)
+                        .history(35_046)
+                        .source("measured")
+                        .build());
+
+        Assert.assertEquals(1, deltas.size());
+        Assert.assertEquals(ConversationDelta.OP_UPDATE_STATE, deltas.get(0).getOp());
+        Assert.assertEquals(Integer.valueOf(50_046),
+                deltas.get(0).getState().getContextUsage().getUsed());
+        Assert.assertEquals(before, projection.snapshot().getSeq());
+        Assert.assertEquals(1, projection.snapshot().getRows().size());
+        Assert.assertTrue(projection.setContextUsage(
+                ConversationSessionState.ContextUsage.builder()
+                        .max(1_000_000)
+                        .used(50_046)
+                        .promptTokens(50_046)
+                        .sys(12_000)
+                        .tools(3_000)
+                        .history(35_046)
+                        .source("measured")
+                        .build()).isEmpty());
+    }
+
+    @Test
+    public void snapshotAndStateSyncKeepContextUsage() {
+        ConversationSessionState.ContextUsage usage =
+                ConversationSessionState.ContextUsage.builder()
+                        .max(1_000_000)
+                        .used(50_046)
+                        .promptTokens(50_046)
+                        .source("measured")
+                        .build();
+        SessionProjection projection = SessionProjection.rebuild(
+                "session-1",
+                List.of(),
+                false,
+                ConversationRowStatus.RUNNING,
+                "req-1",
+                null,
+                List.of(),
+                usage);
+
+        Assert.assertEquals(usage, projection.snapshot().getState().getContextUsage());
+
+        List<ConversationDelta> deltas = projection.upsert(row(
+                "turn:req-1:header",
+                ConversationRowKind.TURN_HEADER,
+                10,
+                null,
+                ConversationRowStatus.COMPLETED));
+        List<ConversationDelta> stateDeltas = projection.syncState(deltas);
+
+        Assert.assertEquals(1, stateDeltas.size());
+        Assert.assertEquals(usage, stateDeltas.get(0).getState().getContextUsage());
+        Assert.assertEquals(usage, projection.snapshot().getState().getContextUsage());
+    }
+
+    @Test
     public void toolStreamDraftIsAbsorbedIntoCanonicalToolRow() {
         SessionProjection projection = empty();
         projection.upsert(toolRow("tool:stream:abc", null, "stream:abc",

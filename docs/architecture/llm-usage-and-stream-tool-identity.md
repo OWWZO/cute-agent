@@ -4,7 +4,7 @@ type: explanation
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-12-10
+last_reviewed: 2026-12-12
 verified_commit: 86e17304
 scope: cache tokens + usage snapshot + tool item identity + sanitizer
 source_zread:
@@ -20,11 +20,11 @@ superseded_by:
 
 ## 当前系统怎么做
 
-`LlmUsageSnapshot` 把 `cacheWritePromptTokens` 作为独立 usage 字段，并支持合并多次观测。`LlmPromptObservability` 计算 cache hit ratio 并记录 `PROMPT-CACHE-MISS?` 风险信号。迁移 `20261125_llm_cache_write_tokens.sql` 明确 cache-write token 不能重复计入 prompt/total 成本。
+`LlmUsageSnapshot` 把 `cacheWritePromptTokens` 作为独立 usage 字段，并支持合并多次观测。`LlmPromptObservability` 计算 cache hit ratio；`PROMPT-CACHE-RISK` / `PROMPT-CACHE-MISS?` 只以主 `askTool` 调用做缓存健康判断，内部 `ask`、工具抽取、截断恢复、LTM fork 等不参与该判断：运行观测标记为 `EXCLUDED`，账本落库归一为 `OK`，避免把正常的低缓存命中误报为故障。数字员工动态生成链路已移除。迁移 `20261125_llm_cache_write_tokens.sql` 明确 cache-write token 不能重复计入 prompt/total 成本。
 
 `SpringAiResponseMapper` 把 Spring AI 的 `cacheWriteInputTokens` 映射到领域 usage。`StreamResponseHandler` 对匿名或同名 tool delta 做累加器归属，并发出 `toolItemId`。`ToolArgumentPreviewSanitizer` 对字符串值本身做密钥脱敏，不只按 key 名判断。
 
-`DiagnosticLogWindow` 对重复诊断告警做 10 分钟时间窗去重：`PROMPT-CACHE-RISK` 按 `sessionId + riskFlags + toolSchemaFingerprint`、`PROMPT-CACHE-MISS?` 按 `sessionId` 聚合，窗口内首次输出 WARN，后续只输出 DEBUG 计数；窗口容量分别为 2048 与 512。`sessionId` 为空时 MISS 不参与去重，避免把未知会话的告警压成一条。`ToolSchemaNormalizer` 按 `toolName + 完整 stableSchema` 聚合不完整 schema 告警，`schemaFp` 只用于日志展示。降噪只影响日志，`ObservationBundle.cacheStatus/cacheRiskFlags` 与账本 usage 不变。
+每个会话的第一次主 `askTool` 调用是 cache warmup：provider 首次本就没有可命中前缀，`cachedPrompt=0` 只记录 `PROMPT-CACHE-WARMUP`，不再输出 `PROMPT-CACHE-MISS?` WARN。没有 system 正文或工具 schema 的调用也没有稳定可复用前缀，运行观测直接标记为 `EXCLUDED`，仍记录 usage 但不参与 cache 健康判断。`DiagnosticLogWindow` 对重复诊断告警做 10 分钟时间窗去重：`PROMPT-CACHE-RISK` 按 `sessionId + riskFlags + toolSchemaFingerprint`、`PROMPT-CACHE-MISS?` 按 `sessionId` 聚合，窗口内首次输出 WARN，后续只输出 DEBUG 计数；窗口容量分别为 2048 与 512。`sessionId` 为空时 MISS 不参与去重，避免把未知会话的告警压成一条。`ToolSchemaNormalizer` 按 `toolName + 完整 stableSchema` 聚合不完整 schema 告警，`schemaFp` 只用于日志展示。降噪只影响日志，`ObservationBundle.cacheStatus/cacheRiskFlags` 与账本 usage 不变。
 
 ## 模块边界
 

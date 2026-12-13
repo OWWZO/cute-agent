@@ -32,11 +32,14 @@ public final class ExecutionLedgerConstants {
 
     public static final String CALL_KIND_ASK = "ask";
     public static final String CALL_KIND_ASK_TOOL = "askTool";
-    public static final String CALL_KIND_INTERNAL_DIGITAL_EMPLOYEE = "internalDigitalEmployee";
     /** 内部会话压缩摘要，不进入 UI 回放主语义。 */
     public static final String CALL_KIND_INTERNAL_COMPACT = "internalCompact";
     /** 工具内部小模型抽取，不进入助手正文或最终回复。 */
     public static final String CALL_KIND_INTERNAL_TOOL_EXTRACT = "internalToolExtract";
+    /** 截断终答恢复，不参与主 askTool 的 prompt cache 健康判断。 */
+    public static final String CALL_KIND_INTERNAL_ASK_TOOL_RECOVERY = "internalAskToolRecovery";
+    /** LTM flush/review fork 的内部 Agent 调用，不参与父会话 prompt cache 健康判断。 */
+    public static final String CALL_KIND_INTERNAL_LTM_FORK = "internalLtmFork";
 
     public static final String ENTRY_AGENT_REACT = "react";
     public static final String ENTRY_AGENT_PLAN_SOLVE = "plan_solve";

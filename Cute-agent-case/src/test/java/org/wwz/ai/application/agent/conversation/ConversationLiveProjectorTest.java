@@ -18,6 +18,42 @@ import java.util.Map;
 public class ConversationLiveProjectorTest {
 
     @Test
+    public void contextUsageFrameBecomesSessionStateWithoutNoticeRow() {
+        Fixture fixture = new Fixture();
+        Map<String, Object> eventData = new LinkedHashMap<>();
+        eventData.put("messageType", "context_usage");
+        eventData.put("promptTokens", 50_046);
+        eventData.put("used", 50_046);
+        eventData.put("max", 1_000_000);
+        eventData.put("sys", 12_000);
+        eventData.put("tools", 3_000);
+        eventData.put("history", 35_046);
+        Map<String, Object> resultMap = new LinkedHashMap<>();
+        resultMap.put("eventData", eventData);
+        AgentSessionStreamFrame frame = AgentSessionStreamFrame.builder()
+                .runId("req-1")
+                .eventSeq(1)
+                .status("running")
+                .packageType("result")
+                .resultMap(resultMap)
+                .build();
+
+        List<ConversationDelta> deltas = fixture.projector.onFrame(frame);
+
+        ConversationDelta stateDelta = deltas.stream()
+                .filter(delta -> ConversationDelta.OP_UPDATE_STATE.equals(delta.getOp()))
+                .findFirst()
+                .orElse(null);
+        Assert.assertNotNull(stateDelta);
+        Assert.assertEquals(Integer.valueOf(50_046),
+                stateDelta.getState().getContextUsage().getUsed());
+        Assert.assertEquals(Integer.valueOf(1_000_000),
+                stateDelta.getState().getContextUsage().getMax());
+        Assert.assertTrue(fixture.projection.rows().stream()
+                .noneMatch(row -> row.getKind() == ConversationRowKind.SYSTEM_NOTICE));
+    }
+
+    @Test
     public void firstFrameCreatesTurnHeaderUserInputAndAssistantRow() {
         Fixture fixture = new Fixture();
 

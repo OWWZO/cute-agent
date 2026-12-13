@@ -14,6 +14,12 @@
     --k-tools: var(--color-success);
     --k-sys: var(--color-warning);
     --k-other: var(--chat-text-muted);
+    --k-skills: color-mix(in srgb, var(--k-chat) 62%, var(--fill-slab));
+    --k-openui: color-mix(in srgb, var(--k-chat) 78%, var(--fill-slab));
+    --k-ltm: color-mix(in srgb, var(--k-sys) 72%, var(--fill-slab));
+    --k-system-tools: color-mix(in srgb, var(--k-tools) 62%, var(--fill-slab));
+    --k-mcp-tools: color-mix(in srgb, var(--k-tools) 38%, var(--fill-slab));
+    --k-reply: var(--k-other);
   }
 
   .ctx-shell {
@@ -48,7 +54,14 @@
   .ctx[data-hot="chat"] .ctx-seg[data-kind="chat"],
   .ctx[data-hot="tools"] .ctx-seg[data-kind="tools"],
   .ctx[data-hot="sys"] .ctx-seg[data-kind="sys"],
-  .ctx[data-hot="other"] .ctx-seg[data-kind="other"] {
+  .ctx[data-hot="openui"] .ctx-seg[data-kind="openui"],
+  .ctx[data-hot="ltm"] .ctx-seg[data-kind="ltm"],
+  .ctx[data-hot="other"] .ctx-seg[data-kind="other"],
+  .ctx[data-hot="skills"] .ctx-seg[data-kind="skills"],
+  .ctx[data-hot="systemTools"] .ctx-seg[data-kind="systemTools"],
+  .ctx[data-hot="mcpTools"] .ctx-seg[data-kind="mcpTools"],
+  .ctx[data-hot="toolPrompt"] .ctx-seg[data-kind="toolPrompt"],
+  .ctx[data-hot="reply"] .ctx-seg[data-kind="reply"] {
     opacity: 1;
   }
 
@@ -101,7 +114,21 @@
 
   .ctx-trigger-seg[data-kind="sys"] { background: var(--k-sys); }
 
+  .ctx-trigger-seg[data-kind="openui"] { background: var(--k-openui); }
+
+  .ctx-trigger-seg[data-kind="ltm"] { background: var(--k-ltm); }
+
   .ctx-trigger-seg[data-kind="other"] { background: var(--k-other); }
+
+  .ctx-trigger-seg[data-kind="skills"] { background: var(--k-skills); }
+
+  .ctx-trigger-seg[data-kind="systemTools"] { background: var(--k-system-tools); }
+
+  .ctx-trigger-seg[data-kind="mcpTools"] { background: var(--k-mcp-tools); }
+
+  .ctx-trigger-seg[data-kind="toolPrompt"] { background: var(--k-tools); }
+
+  .ctx-trigger-seg[data-kind="reply"] { background: var(--k-reply); }
 
   .ctx-popover {
     width: 309px;
@@ -138,11 +165,25 @@
 
   .ctx-seg[data-kind="sys"] { background: var(--k-sys); }
 
+  .ctx-seg[data-kind="openui"] { background: var(--k-openui); }
+
+  .ctx-seg[data-kind="ltm"] { background: var(--k-ltm); }
+
   .ctx-seg[data-kind="tools"] { background: var(--k-tools); }
 
   .ctx-seg[data-kind="chat"] { background: var(--k-chat); }
 
   .ctx-seg[data-kind="other"] { background: var(--k-other); }
+
+  .ctx-seg[data-kind="skills"] { background: var(--k-skills); }
+
+  .ctx-seg[data-kind="systemTools"] { background: var(--k-system-tools); }
+
+  .ctx-seg[data-kind="mcpTools"] { background: var(--k-mcp-tools); }
+
+  .ctx-seg[data-kind="toolPrompt"] { background: var(--k-tools); }
+
+  .ctx-seg[data-kind="reply"] { background: var(--k-reply); }
 
   .ctx-seg-room { background: var(--ctx-empty); }
   .ctx-seg[data-dim], .ctx-seg-room[data-dim] { opacity: 0.28; }
@@ -175,11 +216,25 @@
 
   .ctx-swatch[data-kind="sys"] { background: var(--k-sys); }
 
+  .ctx-swatch[data-kind="openui"] { background: var(--k-openui); }
+
+  .ctx-swatch[data-kind="ltm"] { background: var(--k-ltm); }
+
   .ctx-swatch[data-kind="tools"] { background: var(--k-tools); }
 
   .ctx-swatch[data-kind="chat"] { background: var(--k-chat); }
 
   .ctx-swatch[data-kind="other"] { background: var(--k-other); }
+
+  .ctx-swatch[data-kind="skills"] { background: var(--k-skills); }
+
+  .ctx-swatch[data-kind="systemTools"] { background: var(--k-system-tools); }
+
+  .ctx-swatch[data-kind="mcpTools"] { background: var(--k-mcp-tools); }
+
+  .ctx-swatch[data-kind="toolPrompt"] { background: var(--k-tools); }
+
+  .ctx-swatch[data-kind="reply"] { background: var(--k-reply); }
 
   .ctx-act {
     height: 28px;

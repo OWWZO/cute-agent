@@ -382,7 +382,8 @@ GET /api/agent/conversation/sessions/{sessionId}/rows/older?beforeCursor=...&tai
 | 工具行缺少 `toolName` 但仍有 `toolCallId` 时显示“工具身份缺失（toolCallId=…）”，不再退化成空壳“工具调用” | `conversationToolTask` | 工具卡只剩一个没有身份的 `tool` 标签 |
 | `heartbeat / follow_idle / stream_settle / context_usage` 等传输与运维事件不生成行 | `ConversationRowMapper` | 每轮多出空行噪音 |
 | `session_tasks` 落成 `systemNotice` 行，`payload.messageType=session_tasks`、快照在扁平 `payload.stage`；前端继续复用旧 `SessionTaskList` | `ConversationRowMapper`、`ConversationRowView` | Todo 变化在行模式下保持旧时间线样式 |
-| `workspace_write/edit` 的 `fileListOnly` 文件事件不生成 `artifact` 行；冷回放只剩目录行时按父工具身份兜底过滤 | `ConversationRowMapper#dropWorkspaceFileArtifacts` | 同一产物在工具卡之外又多画一张文件卡 |
+| 索引型文件事件（`run_sql` / `workspace_write/edit` / `code_interpreter` / `data_analysis` / `browser` / `agent_browser` / `host_cli` / `code_mode*`）的 `fileListOnly` 事件不生成 `artifact` 行；冷回放只剩目录行时按父工具/`toolName` 兜底过滤 | `ConversationRowMapper#dropIndexOnlyFileArtifacts`、`CliArtifactMaterializer#emitFileEvent` | 同一产物在工具卡之外又多画一张文件卡，截图点开报“引用资源不存在” |
+| 保留下来的文档产物 `artifact` 行必须自包含 `previewUrl / downloadUrl / path / title / size`；payload 从 `fileInfo[0]` 读取，再回落到 `artifactRefs` 和顶层字段 | `ConversationRowMapper#payloadOf(ARTIFACT)` | 文件卡只有文件名、没有可读 URL，点击后无法预览 |
 | 续跑 run 共享源 run 的持久化 `turn_id`，不重复生成用户输入；`resume_` 前缀只作为旧数据兜底 | `SessionProjectionService`、`ConversationTurnIdResolver` | 续跑覆盖上一轮终答、轮次边界糊在一起 |
 | 轮次对象身份只在 `turnRevisions[turnId]` 变化时更新；未变化的轮次复用上一帧 `TurnRenderUnit` | `useConversationProjection`、`buildTurnRenderUnits` | 流式每帧重建全部轮次，已完成轮次和终答 Markdown 跟着重渲染 |
 | 快照归一化按 `updatedAt / status / orderKey` 复用未变化的行对象；变化的行只递增所属轮次的 revision | `conversationProjectionStore#reuseUnchangedRow` | 重连/刷新把整表变成新对象，`memo` 全部失效 |
@@ -437,7 +438,8 @@ Accept: text/event-stream
 | `pendingInteractions` | 仍在等待用户的 HITL 行索引（`rowId` + 类型 + run/turn） | HITL 行的 `hitlStatus` / `resolved` / 行状态 |
 | `subagents` | `childSessionIds` / `running` / `endedTotal` | 规范 `subagent:*` 行 |
 | `plan` | 最新计划的 `title` / `steps` / `status` | 最新 `plan` 行 |
-| `queue` | `items` / `autoDrain` / `pauseReason` | `ai_agent_session_inbox` 的 PENDING / CLAIMED / HELD 用户消息；ACK 后消失 |
+| `queue` | `items` / `autoDrain` / `pauseReason` | `ai_agent_session_inbox` 的 PENDING / CLAIMED / HELD / FAILED 用户消息；ACK 后消失 |
+| `contextUsage` | `max` / `used` / `promptTokens` / `completionTokens` / `sys` / `tools` / `history` / `source` / `breakdown` / `method` / `confidence` / `tokenizer` | `context_usage` 帧的摊平载荷；`used = prompt + completion`，`breakdown` 只描述输入侧；冷回放取最近 run 的 usage 摘要 |
 
 规则：
 
@@ -446,6 +448,11 @@ Accept: text/event-stream
   普通正文增量不携带 state。
 - 前端 HITL dock、停止收口、计划优先读 `state`；`state` 缺失（旧服务端）时
   才回落到行级判断，不能把“没有 state”当成“没有待确认”。
+- `context_usage` 不是一行：行投影会把它当噪音丢弃，但它是会话级状态，
+  必须由 `SessionProjection.setContextUsage()` 进入 `updateState`。
+  前端上下文仪表只读 `state.contextUsage`，不要再从旧 chatList 兜底。
+- `SessionProjection.snapshot()` 与 `syncState()` 重新归约 state 时必须带上
+  当前 `contextUsage`；漏传会让冷回放和任何状态增量把仪表打回 0。
 - 当前不保留增量历史，因此每次建连都由服务端重新给完整快照，不做“补哪一段”的猜测；
   这是协议允许的服务端裁决路径。
 - 增量在快照发出前按连接缓冲，避免“先收到增量、后收到快照”。
@@ -464,7 +471,11 @@ Accept: text/event-stream
   不参与排序、轮次分组和滚动锚点。Inbox 写操作发布 `SessionInboxChangedEvent`，
   `SessionProjectionService` 重读 Inbox 后推一条同水位的 `updateState`；前端不本地增删。
 - 队列项身份只认 `itemId / clientMessageId`；`preview` 是服务端截断后的展示文本，
-  不能反推消息内容。`PENDING / HELD` 可取消，`CLAIMED` 只能等待 ACK。
+  不能反推消息内容。`PENDING / HELD / FAILED` 可取消，`CLAIMED` 只能等待 ACK。
+- `FAILED` 表示重试预算耗尽，不再自动唤醒；前端显示失败摘要和“重试”按钮。
+  重试只把 Inbox 项从 `FAILED` 重置为 `PENDING`，是否开新 run 仍由服务端唤醒裁决。
+- 队列项带 `attemptCount / lastErrorCode / lastErrorMsg / canRetry`；它们只用于展示，
+  不能作为前端自行重投的依据。
 - 点“继续”只释放 `HELD` 用户消息并强制触发一次唤醒：不能被会话的 `STOPPED`
   状态再次挡回。唤醒成功必须开出新 run，队列项按 `HELD → PENDING → CLAIMED`
   收敛，投递后从 `state.queue` 消失；如果只把状态改回 `PENDING` 而没有新 run，

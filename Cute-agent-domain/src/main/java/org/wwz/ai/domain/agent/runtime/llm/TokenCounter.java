@@ -36,7 +36,7 @@ public class TokenCounter {
     public static final String SOURCE_LOCAL_ESTIMATE = "local_estimate";
     public static final String SOURCE_PROVIDER_USAGE = "provider_usage";
     private static final int BASE_MESSAGE_TOKENS = 4;
-    private static final int FORMAT_TOKENS = 2;
+    public static final int FORMAT_TOKENS = 2;
     public static final int IMAGE_DEFAULT_TOKENS = 2000;
 
     public TokenCounter() {
@@ -247,50 +247,79 @@ public class TokenCounter {
     }
 
     public int estimateTools(ToolCollection tools) {
-        if (tools == null) {
-            return 0;
-        }
         int tokens = 0;
+        for (ToolSchemaEstimate item : estimateToolSchemas(tools)) {
+            tokens += item.tokens();
+        }
+        return tokens;
+    }
+
+    /**
+     * 逐工具 schema 估算。展示层按本地 / MCP 分组，不改变 {@link #estimateTools} 的汇总值。
+     */
+    public List<ToolSchemaEstimate> estimateToolSchemas(ToolCollection tools) {
+        if (tools == null) {
+            return List.of();
+        }
+        List<ToolSchemaEstimate> items = new ArrayList<>();
         if (tools.getToolMap() != null) {
             for (BaseTool tool : tools.getToolMap().values()) {
-                tokens += estimateOneToolSchema(tool, tools.getAgentContext());
+                ToolSchemaEstimate item = estimateOneToolSchema(tool, tools.getAgentContext());
+                if (item != null) {
+                    items.add(item);
+                }
             }
         }
         if (tools.getMcpToolMap() != null) {
             for (McpToolInfo mcp : tools.getMcpToolMap().values()) {
-                tokens += estimateOneMcpSchema(mcp);
+                ToolSchemaEstimate item = estimateOneMcpSchema(mcp);
+                if (item != null) {
+                    items.add(item);
+                }
             }
         }
-        return tokens;
+        return items;
     }
 
-    private int estimateOneToolSchema(BaseTool tool, AgentContext context) {
+    private ToolSchemaEstimate estimateOneToolSchema(BaseTool tool, AgentContext context) {
         if (tool == null) {
-            return 0;
+            return null;
         }
-        int tokens = estimateTokens(tool.getName());
-        tokens += estimateTokens(tool.getDescription(context));
+        String name = StringUtils.defaultString(tool.getName());
+        String description = StringUtils.defaultString(tool.getDescription(context));
+        String parameters = "";
         try {
             Object params = tool.toParams(context);
             if (params != null) {
-                tokens += estimateTokens(stableJson(params));
+                parameters = stableJson(params);
             }
         } catch (Exception ignored) {
             // ignore schema reflection failures
         }
-        return tokens;
+        return new ToolSchemaEstimate(
+                name,
+                name.length() + description.length() + parameters.length(),
+                estimateTokens(name) + estimateTokens(description) + estimateTokens(parameters),
+                false);
     }
 
-    private int estimateOneMcpSchema(McpToolInfo mcp) {
+    private ToolSchemaEstimate estimateOneMcpSchema(McpToolInfo mcp) {
         if (mcp == null) {
-            return 0;
+            return null;
         }
-        int tokens = estimateTokens(mcp.getName());
-        tokens += estimateTokens(mcp.getDesc());
-        if (StringUtils.isNotBlank(mcp.getParameters())) {
-            tokens += estimateTokens(stableJsonFromRaw(mcp.getParameters()));
-        }
-        return tokens;
+        String name = StringUtils.defaultString(mcp.getName());
+        String description = StringUtils.defaultString(mcp.getDesc());
+        String parameters = StringUtils.isBlank(mcp.getParameters())
+                ? ""
+                : stableJsonFromRaw(mcp.getParameters());
+        return new ToolSchemaEstimate(
+                name,
+                name.length() + description.length() + parameters.length(),
+                estimateTokens(name) + estimateTokens(description) + estimateTokens(parameters),
+                true);
+    }
+
+    public record ToolSchemaEstimate(String name, int chars, int tokens, boolean mcp) {
     }
 
     public List<String> listToolNames(ToolCollection tools) {

@@ -59,5 +59,8 @@ public class LlmInvocationStartRecord {
     private String cacheStatus;
 
     private String cacheRiskFlags;
+
+    /** 输入侧分项估算 JSON；展示专用，不参与压缩预算。 */
+    private String contextBreakdownJson;
 }
 

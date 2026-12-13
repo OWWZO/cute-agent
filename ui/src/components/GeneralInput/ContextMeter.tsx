@@ -12,36 +12,22 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
-
-type ContextKind = {
-  id: string;
-  name: string;
-  tokens: number;
-};
-
-type ContextMeterView = {
-  max: number;
-  promptTokens?: number;
-  sys?: number;
-  tools?: number;
-  history?: number;
-};
+import {
+  formatPercent,
+  formatTokenCount,
+  resolveContextMeterModel,
+  type ContextMeterView,
+} from "./contextMeterModel";
 
 type Props = {
   usage?: ContextMeterView | null;
   contextWindow?: number | null;
 };
 
-const CHAT_COMPACT_RATIO = 0.28;
 const DIGIT_DURATION_SECONDS = 0.5;
 const DIGIT_STAGGER_SECONDS = 0.07;
 const DIGIT_EASE = [0.34, 1.45, 0.64, 1] as const;
 const DIGIT_EXIT_TRANSITION = { duration: 0.16 } as const;
-
-const clampTokens = (value: number | null | undefined) =>
-  typeof value === "number" && Number.isFinite(value) && value > 0 ? value : 0;
-
-const formatTokens = (tokens: number) => `${(tokens / 1000).toFixed(1)}K`;
 
 function Roll({ text, up }: { text: string; up: boolean }) {
   const chars = text.split("");
@@ -96,36 +82,22 @@ export default function ContextMeter({ usage, contextWindow }: Props) {
   const [compact, setCompact] = useState(false);
   const [hot, setHot] = useState<string | null>(null);
 
-  const max = Math.max(1, clampTokens(usage?.max) || clampTokens(contextWindow) || 100_000);
-  const measured = Math.min(max, clampTokens(usage?.promptTokens));
-  const historyTokens = clampTokens(usage?.history);
-  const toolsTokens = clampTokens(usage?.tools);
-  const sysTokens = clampTokens(usage?.sys);
-  const compactReduction = historyTokens - Math.round(historyTokens * CHAT_COMPACT_RATIO);
-  const estimatedSum = historyTokens + toolsTokens + sysTokens;
-  const unattributed = Math.max(0, measured - estimatedSum);
-  const used = Math.max(0, (measured || estimatedSum) - (compact ? compactReduction : 0));
-  const chatTokens = historyTokens - (compact ? compactReduction : 0);
-  const kinds: ContextKind[] = [
-    { id: "chat", name: "对话", tokens: chatTokens },
-    { id: "tools", name: "工具", tokens: toolsTokens },
-    { id: "sys", name: "系统", tokens: sysTokens },
-    ...(unattributed > 0 ? [{ id: "other", name: "未分类", tokens: unattributed }] : []),
-  ];
+  const { max, used, kinds, barKinds, roomTokens } = resolveContextMeterModel(
+    usage,
+    contextWindow,
+    compact
+  );
 
-  const hotIndex = hot ? kinds.findIndex((kind) => kind.id === hot) : -1;
-  const target = hotIndex >= 0 ? kinds[hotIndex].tokens : used;
+  const hotKind = hot ? barKinds.find((kind) => kind.id === hot) ?? null : null;
+  const target = hotKind ? hotKind.tokens : used;
   const previousTarget = useRef(target);
   const up = target >= previousTarget.current;
   if (target !== previousTarget.current) {
     previousTarget.current = target;
   }
 
-  const visibleTokens = kinds.reduce((sum, kind) => sum + kind.tokens, 0);
-  const roomTokens = Math.max(0, max - visibleTokens);
-  const hotKind = hotIndex >= 0 ? kinds[hotIndex] : null;
   const triggerWidth = 56;
-  const triggerSegments = kinds.filter((kind) => kind.tokens > 0);
+  const triggerSegments = barKinds.filter((kind) => kind.tokens > 0);
 
   return (
     <div className="ctx-shell">
@@ -136,7 +108,7 @@ export default function ContextMeter({ usage, contextWindow }: Props) {
               <button
                 type="button"
                 className="ctx-trigger"
-                aria-label={`上下文 ${formatTokens(used)}，共 ${formatTokens(max)}`}
+                aria-label={`上下文 ${formatTokenCount(used)}，共 ${formatTokenCount(max)}`}
               >
                 <span className="ctx-trigger-track">
                   {triggerSegments.map((kind, index) => (
@@ -156,7 +128,7 @@ export default function ContextMeter({ usage, contextWindow }: Props) {
             </PopoverTrigger>
           </TooltipTrigger>
           <TooltipContent side="top" sideOffset={8}>
-            上下文 {formatTokens(used)} / {formatTokens(max)}
+            上下文 {formatTokenCount(used)} / {formatTokenCount(max)}
           </TooltipContent>
         </Tooltip>
         <PopoverContent
@@ -186,11 +158,11 @@ export default function ContextMeter({ usage, contextWindow }: Props) {
         </div>
         <div className="ctx-figure" aria-live="polite">
           <span className="ctx-num">
-            <span className="ctx-sr">{formatTokens(target)}</span>
-            <Roll text={formatTokens(target)} up={up} />
+            <span className="ctx-sr">{formatTokenCount(target)}</span>
+            <Roll text={formatTokenCount(target)} up={up} />
           </span>
           <span className="ctx-of">
-            {hotKind ? hotKind.name : `共 ${formatTokens(max)}`}
+            {hotKind ? hotKind.name : `共 ${formatTokenCount(max)}`}
           </span>
         </div>
         <div
@@ -198,7 +170,7 @@ export default function ContextMeter({ usage, contextWindow }: Props) {
           aria-hidden="true"
           onPointerLeave={() => setHot(null)}
         >
-          {kinds.map((kind, index) => (
+          {barKinds.map((kind, index) => (
             <i
               key={kind.id}
               className="ctx-seg"
@@ -226,6 +198,7 @@ export default function ContextMeter({ usage, contextWindow }: Props) {
               key={kind.id}
               type="button"
               className="ctx-chip"
+              title={`${kind.name} ${formatTokenCount(kind.tokens)}`}
               data-on={hot === kind.id || undefined}
               onPointerEnter={() => setHot(kind.id)}
               onFocus={() => setHot(kind.id)}
@@ -233,7 +206,9 @@ export default function ContextMeter({ usage, contextWindow }: Props) {
             >
               <i className="ctx-swatch" data-kind={kind.id} />
               {kind.name}
-              <span className="ctx-chip-value">{formatTokens(kind.tokens)}</span>
+              <span className="ctx-chip-value">
+                {formatPercent(kind.percent)}
+              </span>
             </button>
           ))}
         </div>

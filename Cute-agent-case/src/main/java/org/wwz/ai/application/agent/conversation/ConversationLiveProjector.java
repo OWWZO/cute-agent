@@ -82,9 +82,36 @@ public final class ConversationLiveProjector {
      * 消费一帧实时事件，返回需要推给客户端的增量。
      */
     public synchronized List<ConversationDelta> onFrame(AgentSessionStreamFrame frame) {
-        List<ConversationDelta> deltas = new ArrayList<>(projectFrame(frame));
+        List<ConversationDelta> deltas = new ArrayList<>();
+        ConversationSessionState.ContextUsage usage = contextUsage(frame);
+        if (usage != null) {
+            deltas.addAll(projection.setContextUsage(usage));
+        }
+        deltas.addAll(projectFrame(frame));
         deltas.addAll(advanceSessionState(frame));
         return deltas;
+    }
+
+    /**
+     * {@code context_usage} 是会话级状态，不是一行；行投影会把它当噪音丢弃，
+     * 这里必须在丢弃前截获，否则上下文用量永远停在 0。
+     */
+    private ConversationSessionState.ContextUsage contextUsage(
+            AgentSessionStreamFrame frame) {
+        if (frame == null) {
+            return null;
+        }
+        Map<String, Object> eventData = eventData(frame);
+        if (eventData.isEmpty()) {
+            return null;
+        }
+        StreamPayloadResolver.Resolved resolved =
+                StreamPayloadResolver.resolve(eventData);
+        if (!"context_usage".equals(resolved.logicalType())) {
+            return null;
+        }
+        return ConversationSessionState.ContextUsage.fromPayload(
+                resolved.flattened());
     }
 
     /**

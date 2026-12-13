@@ -94,8 +94,10 @@ import {
   createDraftConversation,
   isChatSettledByCanonical,
   planWakeFailedSnapshot,
+  readContextUsage,
   replaceChatAtIndex,
   resolveLatestContextUsage,
+  settleContextUsage,
   shouldOpenSessionControlStream,
 } from "./stream/streamStateHelpers";
 
@@ -107,8 +109,10 @@ export {
   createDraftConversation,
   isChatSettledByCanonical,
   planWakeFailedSnapshot,
+  readContextUsage,
   replaceChatAtIndex,
   resolveLatestContextUsage,
+  settleContextUsage,
   shouldOpenSessionControlStream,
 };
 
@@ -153,7 +157,11 @@ type UseConversationStreamOptions = {
   onPrepareStreamingWorkspace?: () => void;
   onTokenUseUp?: () => void;
   onTurnSettled?: () => void;
-  onWorkspaceFilesChanged?: (sessionId: string, files: CHAT.TFile[]) => void;
+  onWorkspaceFilesChanged?: (
+    sessionId: string,
+    files: CHAT.TFile[],
+    paths?: string[]
+  ) => void;
   /** 控制流重连/首次建立时强制与服务端 /files 对齐，补偿漏帧。 */
   onWorkspaceFilesSync?: (sessionId: string) => void;
   /**
@@ -171,6 +179,8 @@ type UseConversationStreamResult = {
   activeRunState?: ActiveRunState;
   setActiveRunState: Dispatch<SetStateAction<ActiveRunState | undefined>>;
   loading: boolean;
+  /** 新 run 投影到达前的本次提交文本；按 requestId 取，不能用上一轮 query 推导。 */
+  pendingSubmitText: (requestId: string) => string;
   sendMessage: (inputInfo: CHAT.TInputInfo) => void;
   stopActiveRun: () => Promise<void>;
   /** 向进行中的 run 注入用户指导（不开新 SSE） */
@@ -304,6 +314,7 @@ export function useConversationStream(
 
   const [activeRunState, setActiveRunState] = useState<ActiveRunState>();
   const [loading, setLoading] = useState(false);
+  const [pendingSubmissions, setPendingSubmissions] = useState<Record<string, string>>({});
   /** 首条消息被服务端接受后自增，触发常驻控制流重新评估建连时机。 */
   const [sessionReadyVersion, setSessionReadyVersion] = useState(0);
   const conversationIdRef = useRef(conversation.id);
@@ -343,6 +354,30 @@ export function useConversationStream(
   const skipInjectRef = useRef(false);
   const turnSettledRefreshRef = useRef(new Set<string>());
 
+  useEffect(() => {
+    setPendingSubmissions((previous) => {
+      const liveRequestIds = new Set(
+        (conversation.chatList || [])
+          .map((chat) => chat.requestId)
+          .filter((requestId): requestId is string => Boolean(requestId))
+      );
+      const canonicalIds = new Set(canonicalRequestIds || []);
+      let changed = false;
+      const next: Record<string, string> = { ...previous };
+      for (const requestId of Object.keys(next)) {
+        if (!liveRequestIds.has(requestId) || canonicalIds.has(requestId)) {
+          delete next[requestId];
+          changed = true;
+        }
+      }
+      return changed ? next : previous;
+    });
+  }, [canonicalRequestIds, conversation.chatList]);
+
+  const pendingSubmitText = useMemoizedFn((requestId: string) => {
+    return requestId ? pendingSubmissions[requestId] || "" : "";
+  });
+
   const notifyTurnSettled = useMemoizedFn((requestId: string) => {
     if (claimTurnSettledRefresh(requestId, turnSettledRefreshRef.current)) {
       onTurnSettled?.();
@@ -362,6 +397,13 @@ export function useConversationStream(
           workspaceEvent.rootSessionId || conversation.sessionId,
           workspaceEvent.files
         );
+      }
+      const contextUsage = settleContextUsage(
+        currentChat.contextUsage,
+        readContextUsage(eventData)
+      );
+      if (contextUsage !== currentChat.contextUsage) {
+        return { ...currentChat, contextUsage };
       }
       return currentChat;
     }
@@ -1734,7 +1776,12 @@ export function useConversationStream(
         const rootSessionId = String(
           notice.payload.rootSessionId || sessionId
         );
-        onWorkspaceFilesChanged?.(rootSessionId, []);
+        const paths = Array.isArray(notice.payload.paths)
+          ? notice.payload.paths
+              .map((path) => String(path || "").trim())
+              .filter(Boolean)
+          : [];
+        onWorkspaceFilesChanged?.(rootSessionId, [], paths);
         return;
       }
       if (notice.kind === "background.wake") {
@@ -2541,7 +2588,7 @@ export function useConversationStream(
     if (parentLoopLive) {
       void injectActiveRun(message).then((outcome) => {
         if (outcome === true) {
-          toast.success("已作为指导发送");
+          toast.success("已加入队列，等待 Agent 处理");
           return;
         }
         if (outcome === "new_run") {
@@ -2567,6 +2614,10 @@ export function useConversationStream(
     const requestId = ingressRetry?.requestId || getUniqId();
     const commandId = ingressRetry?.commandId || getUniqId();
     const clientMessageId = requestId;
+    setPendingSubmissions((previous) => ({
+      ...previous,
+      [requestId]: message,
+    }));
     if (!ingressRetry) {
       if (
         pendingCommandRegistry.hasInflightText(
@@ -3090,7 +3141,7 @@ export function useConversationStream(
           );
           rollbackBeforeStreamOpened();
           toast.success(
-            submitted.mode === "queued" ? "已作为指导排队" : "已作为指导发送"
+            submitted.mode === "queued" ? "已加入队列，等待 Agent 处理" : "已送达 Agent"
           );
           if (
             submitted.activeRequestId &&
@@ -3199,7 +3250,7 @@ export function useConversationStream(
                 commandId
               );
               rollbackBeforeStreamOpened();
-              toast.success("已作为指导发送");
+              toast.success("已加入队列，等待 Agent 处理");
               return;
             }
           } catch (injectError) {
@@ -3345,10 +3396,17 @@ export function useConversationStream(
     markStopTip("正在停止…");
     try {
       const { agentRunApi } = await import("@/services/agentRun");
-      await agentRunApi.stop({
+      const stopResult = await agentRunApi.stop({
         sessionId: activeConversation.sessionId,
         requestId,
       });
+      if (stopResult?.stopped === false) {
+        markStopTip(
+          String(stopResult.message || "停止请求未被接受，正在等待账本状态…")
+        );
+        followActiveRun(requestId);
+        return;
+      }
     } catch (error) {
       console.warn("stop run failed", error);
       markStopTip("停止请求失败，正在等待账本状态…");
@@ -3377,6 +3435,7 @@ export function useConversationStream(
     activeRunState,
     setActiveRunState,
     loading,
+    pendingSubmitText,
     sendMessage,
     stopActiveRun,
     injectActiveRun,

@@ -201,22 +201,131 @@ export function isChatSettledByCanonical(params: {
   return true;
 }
 
-/** 新一轮尚未收到模型 usage 前，沿用上一轮最近的真实上下文快照。 */
+function contextUsageTotal(usage: CHAT.ContextUsage | undefined): number {
+  if (!usage) {
+    return 0;
+  }
+  return Math.max(
+    tokenCount(usage.promptTokens) ?? 0,
+    tokenCount(usage.used) ?? 0,
+    (tokenCount(usage.sys) ?? 0) +
+      (tokenCount(usage.tools) ?? 0) +
+      (tokenCount(usage.history) ?? 0)
+  );
+}
+
+/** 新一轮尚未收到模型 usage 前，沿用上一轮最近的上下文快照。 */
 export function resolveLatestContextUsage(
   chatList: readonly CHAT.ChatItem[]
 ): CHAT.ContextUsage | undefined {
   for (let index = chatList.length - 1; index >= 0; index -= 1) {
     const usage = chatList[index]?.contextUsage;
-    if (
-      usage &&
-      typeof usage.promptTokens === "number" &&
-      Number.isFinite(usage.promptTokens) &&
-      usage.promptTokens >= 0
-    ) {
-      return { ...usage };
+    if (usage && contextUsageTotal(usage) > 0) {
+      return { ...usage, carried: true };
     }
   }
   return undefined;
+}
+
+function tokenCount(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0
+    ? Math.round(value)
+    : undefined;
+}
+
+/**
+ * SSE `context_usage` → ContextMeter 视图。
+ *
+ * <p>实测帧带 `promptTokens`，估算帧带 `used`。估算值只在没有实测值时兜底，
+ * 不能把上一轮已确认的实测占用重置成更小的估算值。</p>
+ */
+export function readContextUsage(
+  eventData: MESSAGE.EventData | Record<string, unknown> | undefined
+): CHAT.ContextUsage | undefined {
+  if (!eventData) {
+    return undefined;
+  }
+  const raw = eventData as Record<string, unknown>;
+  if (raw.messageType !== "context_usage") {
+    return undefined;
+  }
+  const promptTokens = tokenCount(raw.promptTokens);
+  const completionTokens = tokenCount(raw.completionTokens);
+  const usedRaw = tokenCount(raw.used);
+  const sys = tokenCount(raw.sys);
+  const tools = tokenCount(raw.tools);
+  const history = tokenCount(raw.history);
+  const segmentTotal = (sys ?? 0) + (tools ?? 0) + (history ?? 0);
+  const measuredTotal = (promptTokens ?? 0) + (completionTokens ?? 0);
+  const used = Math.max(usedRaw ?? 0, measuredTotal, segmentTotal);
+  if (used <= 0) {
+    return undefined;
+  }
+  const max = tokenCount(raw.max);
+  const measured = promptTokens !== undefined && promptTokens > 0;
+  const usage: CHAT.ContextUsage = {
+    max: max && max > 0 ? max : 100_000,
+    used,
+    ...(measured ? { promptTokens, source: "measured" } : { source: "estimate" }),
+  };
+  if (completionTokens !== undefined) usage.completionTokens = completionTokens;
+  if (sys !== undefined) usage.sys = sys;
+  if (tools !== undefined) usage.tools = tools;
+  if (history !== undefined) usage.history = history;
+  if (typeof raw.method === "string") usage.method = raw.method;
+  if (typeof raw.confidence === "string") usage.confidence = raw.confidence;
+  if (typeof raw.tokenizer === "string") usage.tokenizer = raw.tokenizer;
+  const breakdown = readBreakdown(raw.breakdown);
+  if (breakdown.length > 0) usage.breakdown = breakdown;
+  return usage;
+}
+
+function readBreakdown(value: unknown): CHAT.ContextUsageBreakdownItem[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+  const items: CHAT.ContextUsageBreakdownItem[] = [];
+  for (const raw of value) {
+    if (!raw || typeof raw !== "object") {
+      continue;
+    }
+    const item = raw as Record<string, unknown>;
+    const source = typeof item.source === "string" ? item.source : "";
+    const chars = tokenCount(item.chars);
+    const tokens = tokenCount(item.tokens);
+    if (!source || chars === undefined || tokens === undefined) {
+      continue;
+    }
+    items.push({
+      source,
+      chars,
+      tokens,
+      ...(typeof item.tokenMethod === "string" ? { tokenMethod: item.tokenMethod } : {}),
+      ...(typeof item.confidence === "string" ? { confidence: item.confidence } : {}),
+      ...(typeof item.tokenizer === "string" ? { tokenizer: item.tokenizer } : {}),
+    });
+  }
+  return items;
+}
+
+/**
+ * 同一轮内实测值优先；新一轮继承的旧快照允许被本轮估算值替换。
+ */
+export function settleContextUsage(
+  current: CHAT.ContextUsage | undefined,
+  next: CHAT.ContextUsage | undefined
+): CHAT.ContextUsage | undefined {
+  if (!next) {
+    return current;
+  }
+  if (
+    next.source === "estimate" &&
+    current?.source === "measured" &&
+    !current.carried
+  ) {
+    return current;
+  }
+  return next;
 }
 
 /**

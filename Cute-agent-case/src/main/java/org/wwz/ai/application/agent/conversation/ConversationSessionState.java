@@ -8,6 +8,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.wwz.ai.domain.agent.conversation.ConversationRow;
 import org.wwz.ai.domain.agent.conversation.ConversationRowKind;
 import org.wwz.ai.domain.agent.conversation.ConversationRowStatus;
+import org.wwz.ai.domain.agent.runtime.llm.ContextUsageBreakdownItem;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -45,6 +46,12 @@ public class ConversationSessionState {
     private Plan plan;
 
     /**
+     * 当前轮次的上下文占用。它不是一行：{@code context_usage} 是会话级状态，
+     * 刷新后必须和实时流看到同一个值。
+     */
+    private ContextUsage contextUsage;
+
+    /**
      * 从行集合归约。控制态优先认最新轮次头，其次才是会话顶层状态；
      * 这样实时投影里轮次头收口后，state 不会停在冷快照的旧状态。
      */
@@ -64,6 +71,14 @@ public class ConversationSessionState {
             List<ConversationRow> rows,
             ConversationRowStatus fallbackStatus,
             List<QueueItem> queueItems) {
+        return fromRows(rows, fallbackStatus, queueItems, null);
+    }
+
+    public static ConversationSessionState fromRows(
+            List<ConversationRow> rows,
+            ConversationRowStatus fallbackStatus,
+            List<QueueItem> queueItems,
+            ContextUsage contextUsage) {
         List<ConversationRow> safeRows = rows == null ? List.of() : rows;
         ConversationRow latestHeader = null;
         ConversationRow latestFailed = null;
@@ -167,7 +182,116 @@ public class ConversationSessionState {
                         .endedTotal(endedTotal)
                         .build())
                 .plan(plan(latestPlan))
+                .contextUsage(contextUsage)
                 .build();
+    }
+
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class ContextUsage {
+        private Integer max;
+        private Integer used;
+        private Integer promptTokens;
+        private Integer completionTokens;
+        private Integer sys;
+        private Integer tools;
+        private Integer history;
+        private String source;
+        private java.util.List<ContextUsageBreakdownItem> breakdown;
+        private String method;
+        private String confidence;
+        private String tokenizer;
+
+        /**
+         * 从 {@code context_usage} 帧的摊平载荷读取；没有有效占用时返回 null。
+         */
+        public static ContextUsage fromPayload(Map<String, Object> payload) {
+            if (payload == null || payload.isEmpty()) {
+                return null;
+            }
+            Integer promptTokens = intValue(payload.get("promptTokens"));
+            Integer completionTokens = intValue(payload.get("completionTokens"));
+            Integer usedRaw = intValue(payload.get("used"));
+            Integer sys = intValue(payload.get("sys"));
+            Integer tools = intValue(payload.get("tools"));
+            Integer history = intValue(payload.get("history"));
+            int segment = zero(sys) + zero(tools) + zero(history);
+            int measured = zero(promptTokens) + zero(completionTokens);
+            int used = Math.max(Math.max(zero(usedRaw), measured), segment);
+            if (used <= 0) {
+                return null;
+            }
+            Integer max = intValue(payload.get("max"));
+            String source = payload.get("source") == null
+                    ? null : String.valueOf(payload.get("source"));
+            return ContextUsage.builder()
+                    .max(max != null && max > 0 ? max : null)
+                    .used(used)
+                    .promptTokens(promptTokens)
+                    .completionTokens(completionTokens)
+                    .sys(sys)
+                    .tools(tools)
+                    .history(history)
+                    .breakdown(breakdownItems(payload.get("breakdown")))
+                    .method(stringValue(payload.get("method")))
+                    .confidence(stringValue(payload.get("confidence")))
+                    .tokenizer(stringValue(payload.get("tokenizer")))
+                    .source(StringUtils.isNotBlank(source)
+                            ? source
+                            : (promptTokens != null && promptTokens > 0
+                                    ? "measured" : "estimate"))
+                    .build();
+        }
+
+        private static int zero(Integer value) {
+            return value == null ? 0 : Math.max(0, value);
+        }
+
+        private static Integer intValue(Object value) {
+            if (value instanceof Number number) {
+                return number.intValue();
+            }
+            if (value == null) {
+                return null;
+            }
+            try {
+                return Integer.parseInt(String.valueOf(value).trim());
+            } catch (NumberFormatException ignored) {
+                return null;
+            }
+        }
+
+        private static String stringValue(Object value) {
+            return value == null ? null : String.valueOf(value);
+        }
+
+        private static java.util.List<ContextUsageBreakdownItem> breakdownItems(Object value) {
+            if (!(value instanceof java.util.List<?> list) || list.isEmpty()) {
+                return java.util.List.of();
+            }
+            java.util.List<ContextUsageBreakdownItem> items = new java.util.ArrayList<>();
+            for (Object raw : list) {
+                if (!(raw instanceof java.util.Map<?, ?> map)) {
+                    continue;
+                }
+                items.add(ContextUsageBreakdownItem.builder()
+                        .source(stringValue(map.get("source")))
+                        .chars(intValueOrZero(map.get("chars")))
+                        .tokens(intValueOrZero(map.get("tokens")))
+                        .tokenMethod(stringValue(map.get("tokenMethod")))
+                        .confidence(stringValue(map.get("confidence")))
+                        .tokenizer(stringValue(map.get("tokenizer")))
+                        .build());
+            }
+            return java.util.List.copyOf(items);
+        }
+
+        private static int intValueOrZero(Object value) {
+            Integer parsed = intValue(value);
+            return parsed == null ? 0 : Math.max(0, parsed);
+        }
     }
 
     private static PendingInteraction pendingInteraction(ConversationRow row) {
@@ -310,6 +434,10 @@ public class ConversationSessionState {
         private String createdAt;
         private boolean canCancel;
         private boolean canResume;
+        private boolean canRetry;
+        private Integer attemptCount;
+        private String lastErrorCode;
+        private String lastErrorMsg;
     }
 
     @Data

@@ -42,7 +42,6 @@ public class LlmInvocation {
      * 调用类型，取值见
      * {@link org.wwz.ai.domain.agent.ledger.model.ExecutionLedgerConstants#CALL_KIND_ASK}、
      * {@link org.wwz.ai.domain.agent.ledger.model.ExecutionLedgerConstants#CALL_KIND_ASK_TOOL}、
-     * {@link org.wwz.ai.domain.agent.ledger.model.ExecutionLedgerConstants#CALL_KIND_INTERNAL_DIGITAL_EMPLOYEE}、
      * {@link org.wwz.ai.domain.agent.ledger.model.ExecutionLedgerConstants#CALL_KIND_INTERNAL_COMPACT}。
      * <p>该列是自由文本，写入方必须使用上述常量；拼写错误不会报错，但会静默破坏
      * 历史回放与 UI 过滤。</p>
@@ -121,11 +120,14 @@ public class LlmInvocation {
 
     private Integer estToolTokens;
 
+    /** 输入侧分项估算 JSON；展示专用。 */
+    private String contextBreakdownJson;
+
     private Integer messageCount;
 
     private Integer toolCount;
 
-    /** OK / RISK / MISS / UNKNOWN */
+    /** OK / RISK / MISS / UNKNOWN；内部调用归一为 OK。 */
     private String cacheStatus;
 
     private String cacheRiskFlags;

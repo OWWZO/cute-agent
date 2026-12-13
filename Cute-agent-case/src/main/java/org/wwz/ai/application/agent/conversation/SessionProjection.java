@@ -32,6 +32,7 @@ public final class SessionProjection {
     private long seq;
     private ConversationSessionState lastState;
     private List<ConversationSessionState.QueueItem> queue;
+    private ConversationSessionState.ContextUsage contextUsage;
 
     private SessionProjection(String sessionId,
                               List<ConversationRow> rows,
@@ -39,7 +40,8 @@ public final class SessionProjection {
                               ConversationRowStatus status,
                               String latestRequestId,
                               String oldestCursor,
-                              List<ConversationSessionState.QueueItem> queue) {
+                              List<ConversationSessionState.QueueItem> queue,
+                              ConversationSessionState.ContextUsage contextUsage) {
         this.sessionId = sessionId;
         this.logEpoch = UUID.randomUUID().toString();
         this.rowsById = new LinkedHashMap<>();
@@ -55,7 +57,9 @@ public final class SessionProjection {
         this.latestRequestId = latestRequestId;
         this.oldestCursor = oldestCursor;
         this.queue = queue == null ? List.of() : List.copyOf(queue);
-        this.lastState = ConversationSessionState.fromRows(sortedRows(), status, this.queue);
+        this.contextUsage = contextUsage;
+        this.lastState = ConversationSessionState.fromRows(
+                sortedRows(), status, this.queue, this.contextUsage);
     }
 
     public static SessionProjection rebuild(String sessionId,
@@ -73,7 +77,8 @@ public final class SessionProjection {
                                             String latestRequestId,
                                             String oldestCursor) {
         return new SessionProjection(
-                sessionId, rows, hasOlder, status, latestRequestId, oldestCursor, List.of());
+                sessionId, rows, hasOlder, status, latestRequestId, oldestCursor,
+                List.of(), null);
     }
 
     public static SessionProjection rebuild(String sessionId,
@@ -84,7 +89,21 @@ public final class SessionProjection {
                                             String oldestCursor,
                                             List<ConversationSessionState.QueueItem> queue) {
         return new SessionProjection(
-                sessionId, rows, hasOlder, status, latestRequestId, oldestCursor, queue);
+                sessionId, rows, hasOlder, status, latestRequestId, oldestCursor,
+                queue, null);
+    }
+
+    public static SessionProjection rebuild(String sessionId,
+                                            List<ConversationRow> rows,
+                                            boolean hasOlder,
+                                            ConversationRowStatus status,
+                                            String latestRequestId,
+                                            String oldestCursor,
+                                            List<ConversationSessionState.QueueItem> queue,
+                                            ConversationSessionState.ContextUsage contextUsage) {
+        return new SessionProjection(
+                sessionId, rows, hasOlder, status, latestRequestId, oldestCursor,
+                queue, contextUsage);
     }
 
     public String sessionId() {
@@ -130,7 +149,8 @@ public final class SessionProjection {
             return List.of();
         }
         ConversationSessionState next =
-                ConversationSessionState.fromRows(sortedRows(), status, queue);
+                ConversationSessionState.fromRows(
+                        sortedRows(), status, queue, contextUsage);
         if (next.equals(lastState)) {
             return List.of();
         }
@@ -204,7 +224,8 @@ public final class SessionProjection {
                 .seq(seq)
                 .watermark(seq)
                 .status(status)
-                .state(ConversationSessionState.fromRows(sortedRows(), status, queue))
+                .state(ConversationSessionState.fromRows(
+                        sortedRows(), status, queue, contextUsage))
                 .rows(sortedRows())
                 .hasOlder(hasOlder)
                 .oldestCursor(oldestCursor)
@@ -224,7 +245,8 @@ public final class SessionProjection {
             return List.of();
         }
         ConversationSessionState next =
-                ConversationSessionState.fromRows(sortedRows(), status, queue);
+                ConversationSessionState.fromRows(
+                        sortedRows(), status, queue, contextUsage);
         if (next.equals(lastState)) {
             return List.of();
         }
@@ -247,12 +269,40 @@ public final class SessionProjection {
         }
         queue = nextQueue;
         ConversationSessionState next =
-                ConversationSessionState.fromRows(sortedRows(), status, queue);
+                ConversationSessionState.fromRows(
+                        sortedRows(), status, queue, contextUsage);
         lastState = next;
         return List.of(ConversationDelta.builder()
                 .op(ConversationDelta.OP_UPDATE_STATE)
                 .state(next)
                 .build());
+    }
+
+    /**
+     * 上下文占用变化只更新会话 state，不新增行。
+     */
+    public synchronized List<ConversationDelta> setContextUsage(
+            ConversationSessionState.ContextUsage usage) {
+        if (java.util.Objects.equals(usage, contextUsage)) {
+            return List.of();
+        }
+        contextUsage = usage;
+        ConversationSessionState next =
+                ConversationSessionState.fromRows(
+                        sortedRows(), status, queue, contextUsage);
+        lastState = next;
+        return List.of(ConversationDelta.builder()
+                .op(ConversationDelta.OP_UPDATE_STATE)
+                .state(next)
+                .build());
+    }
+
+    /** 冷回放重建时静默写入，不产生增量。 */
+    public synchronized void applyContextUsage(
+            ConversationSessionState.ContextUsage usage) {
+        contextUsage = usage;
+        lastState = ConversationSessionState.fromRows(
+                sortedRows(), status, queue, contextUsage);
     }
 
     private boolean affectsState(List<ConversationDelta> deltas) {
