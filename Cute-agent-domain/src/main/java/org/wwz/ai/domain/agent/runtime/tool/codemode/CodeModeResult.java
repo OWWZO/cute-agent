@@ -43,8 +43,12 @@ public class CodeModeResult {
     /** source 或 workspaceFile 源码的 SHA-256（不写源码全文）。 */
     private String sourceHash;
 
+    /** 本次执行中被记录的内部 capability 失败；不参与 success 判定。 */
+    private List<CodeModeFailure> failures;
+
     public static CodeModeResult success(Object result, List<String> logs, long durationMs,
-                                         List<String> producedFiles, int toolCallCount, String sourceHash) {
+                                         List<String> producedFiles, int toolCallCount, String sourceHash,
+                                         List<CodeModeFailure> failures) {
         return CodeModeResult.builder()
                 .success(true)
                 .result(result)
@@ -53,6 +57,7 @@ public class CodeModeResult {
                 .producedFiles(producedFiles == null ? new ArrayList<>() : producedFiles)
                 .toolCallCount(toolCallCount)
                 .sourceHash(sourceHash)
+                .failures(failures == null ? new ArrayList<>() : failures)
                 .build();
     }
 
@@ -62,7 +67,8 @@ public class CodeModeResult {
                                          long durationMs,
                                          List<String> producedFiles,
                                          int toolCallCount,
-                                         String sourceHash) {
+                                         String sourceHash,
+                                         List<CodeModeFailure> failures) {
         return CodeModeResult.builder()
                 .success(false)
                 .errorCode(errorCode == null ? null : errorCode.code())
@@ -72,6 +78,7 @@ public class CodeModeResult {
                 .producedFiles(producedFiles == null ? new ArrayList<>() : producedFiles)
                 .toolCallCount(toolCallCount)
                 .sourceHash(sourceHash)
+                .failures(failures == null ? new ArrayList<>() : failures)
                 .build();
     }
 }

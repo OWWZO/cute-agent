@@ -42,12 +42,14 @@ Code Mode 由 `GraalJsCodeModeExecutor` 执行，`WorkspaceCodeCapability` 暴�
 
 1. Agent 启动时，`AgentToolCollectionFactory` 根据 AgentContext 和 command 构造工具集合。
 2. 模型输出 tool call。
-3. `ToolExecutionPipeline` 找到对应工具并执行。
+3. `ToolExecutionPipeline` 解析分发：`ToolCall` 先解包——桥工具拒绝、直连工具直接转发、deferred 工具按 catalog 校验；账本和事件都使用解析后的真实工具名。
 4. 若是 MCP 工具，调用落到 `McpRegistry.callTool` / `executeTool`，再由对应 client runtime 发到外部服务。
 5. 工具结果进入 `ToolObservationFormatter`，按工具名和失败状态格式化。
 6. 格式化结果写回模型上下文，同时投影为 SSE / timeline 事件供前端展示。
 7. 若失败触发 MCP 冷却，`McpRegistry` 与相关测试约束后续可见性和探测频率。
 8. Code Mode 工具把脚本交给 `GraalJsCodeModeExecutor`，脚本只能通过 `WorkspaceCodeCapability` 访问工作区能力。
+9. Code Mode 内部 capability 不写独立 tool invocation，只保留外层 `code_mode` 一行；
+   内部命令失败记在结果的 `failed_calls` / `failures` 里，不改外层 `ok`。
 
 ## 数据流 / 状态流
 
@@ -66,6 +68,8 @@ Code Mode 由 `GraalJsCodeModeExecutor` 执行，`WorkspaceCodeCapability` 暴�
 - MCP 失败不能无限重试，必须进入冷却或探测。
 - 工具输出预算不能无限增长。
 - Code Mode 只能访问授权 workspace 能力，不能通过脚本绕出工作区。
+- 账本 JSON 列只接受合法 JSON；Code Mode 的参数摘要不能写成 `{key=value}`。
+- `ToolCall` 转发直连工具后，账本/时间线必须显示真实工具名（如 `workspace_read`），不能显示成 `ToolCall`。
 - 新增工具名或别名时必须考虑 ToolSearch / ToolDescribe 的发现契约。
 
 ## 已知偏差

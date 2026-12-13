@@ -78,20 +78,21 @@ public class GraalJsCodeModeExecutor implements CodeModeExecutorPort {
         CodeModeExecutionBudget budget = new CodeModeExecutionBudget(
                 resolveTimeout(request),
                 this.properties.getMaxTotalMemoryBytes());
+        CodeModeFailureCollector failures = new CodeModeFailureCollector();
         if (request == null) {
-            return failure(CodeModeErrorCode.CODE_MODE_INVALID_ARGUMENT, "请求为空", budget, null);
+            return failure(CodeModeErrorCode.CODE_MODE_INVALID_ARGUMENT, "请求为空", budget, null, failures);
         }
         if (agentContext == null) {
-            return failure(CodeModeErrorCode.CODE_MODE_INVALID_ARGUMENT, "缺少 AgentContext", budget, null);
+            return failure(CodeModeErrorCode.CODE_MODE_INVALID_ARGUMENT, "缺少 AgentContext", budget, null, failures);
         }
         if (agentContext.isRunCancelled()) {
-            return failure(CodeModeErrorCode.CODE_MODE_CANCELLED, "用户已停止本轮对话", budget, null);
+            return failure(CodeModeErrorCode.CODE_MODE_CANCELLED, "用户已停止本轮对话", budget, null, failures);
         }
         long cooldownMs = this.properties.getHeapTripCooldownMs();
         if (heapGuard.coolingDown(cooldownMs)) {
             return failure(CodeModeErrorCode.CODE_MODE_MEMORY_LIMIT,
                     "上一次执行触发堆内存熔断，冷却中，剩余 "
-                            + heapGuard.remainingCooldownMs(cooldownMs) + "ms", budget, null);
+                            + heapGuard.remainingCooldownMs(cooldownMs) + "ms", budget, null, failures);
         }
 
         CodeModeRequestValidator.Validation validation = CodeModeRequestValidator.validateSourceTarget(
@@ -99,7 +100,7 @@ public class GraalJsCodeModeExecutor implements CodeModeExecutorPort {
                 request.workspaceFile(),
                 maxSourceChars());
         if (!validation.isValid()) {
-            return failure(validation.errorCode(), validation.message(), budget, null);
+            return failure(validation.errorCode(), validation.message(), budget, null, failures);
         }
 
         String source;
@@ -108,7 +109,7 @@ public class GraalJsCodeModeExecutor implements CodeModeExecutorPort {
                     ? request.source()
                     : readWorkspaceScript(agentContext, request.workspaceFile());
         } catch (CodeModeExecutionException e) {
-            return failure(e.getErrorCode(), e.getMessage(), budget, null);
+            return failure(e.getErrorCode(), e.getMessage(), budget, null, failures);
         }
 
         String sourceHash = sha256Hex(source.getBytes(StandardCharsets.UTF_8));
@@ -121,13 +122,14 @@ public class GraalJsCodeModeExecutor implements CodeModeExecutorPort {
         try {
             context = GraalJsContextFactory.newContext();
             browserCapability = new BrowserCodeCapability(
-                    agentContext, budget, this.properties.getMaxOutputChars());
+                    agentContext, budget, failures, this.properties.getMaxOutputChars());
             bindings = CodeModeJsBindings.bind(
                     context,
                     budget,
+                    failures,
                     new WorkspaceCodeCapability(agentContext, budget, workspaceService, this.properties.getWorkspace()),
                     browserCapability,
-                    new HostCodeCapability(agentContext, budget, this.properties.getMaxOutputChars(),
+                    new HostCodeCapability(agentContext, budget, failures, this.properties.getMaxOutputChars(),
                             HostCodeCapability.resolveAvailableTools(agentContext.getRuntimeDependencies())),
                     request.inputs());
 
@@ -138,36 +140,38 @@ public class GraalJsCodeModeExecutor implements CodeModeExecutorPort {
             heapWatch = heapGuard.watch(context, this.properties);
 
             context.eval("js", String.format(WRAPPER, source));
-            return resolve(bindings, budget, sourceHash);
+            return resolve(bindings, budget, sourceHash, failures);
         } catch (PolyglotException e) {
             if (e.isCancelled()) {
                 if (heapWatch != null && heapWatch.tripped()) {
                     return failure(CodeModeErrorCode.CODE_MODE_MEMORY_LIMIT,
-                            "堆内存使用超过阈值，已终止本次执行", budget, sourceHash);
+                            "堆内存使用超过阈值，已终止本次执行", budget, sourceHash, failures);
                 }
                 return agentContext.isRunCancelled()
-                        ? failure(CodeModeErrorCode.CODE_MODE_CANCELLED, "用户已停止本轮对话", budget, sourceHash)
+                        ? failure(CodeModeErrorCode.CODE_MODE_CANCELLED, "用户已停止本轮对话", budget, sourceHash, failures)
                         : failure(CodeModeErrorCode.CODE_MODE_TIMEOUT,
-                        "Code Mode 执行超时（" + resolveTimeout(request) + "ms）", budget, sourceHash);
+                        "Code Mode 执行超时（" + resolveTimeout(request) + "ms）", budget, sourceHash, failures);
             }
             if (e.isSyntaxError()) {
                 return failure(CodeModeErrorCode.CODE_MODE_INVALID_SOURCE,
-                        "JavaScript 语法错误：" + e.getMessage(), budget, sourceHash);
+                        "JavaScript 语法错误：" + e.getMessage()
+                                + "（code_mode 只接受 JavaScript；Python 请用 code_execution）",
+                        budget, sourceHash, failures);
             }
             // 采样窗口内的一次性大分配会先于熔断打穿堆，统一按内存上限归类
             if (isOutOfMemory(e)) {
                 return failure(CodeModeErrorCode.CODE_MODE_MEMORY_LIMIT,
-                        "堆内存耗尽，已终止本次执行", budget, sourceHash);
+                        "堆内存耗尽，已终止本次执行", budget, sourceHash, failures);
             }
             return failure(bindings == null || bindings.errorCode() == null
                             ? CodeModeErrorCode.CODE_MODE_RUNTIME_ERROR
                             : CodeModeErrorCode.valueOf(bindings.errorCode()),
-                    e.getMessage(), budget, sourceHash);
+                    e.getMessage(), budget, sourceHash, failures);
         } catch (CodeModeExecutionException e) {
-            return failure(e.getErrorCode(), e.getMessage(), budget, sourceHash);
+            return failure(e.getErrorCode(), e.getMessage(), budget, sourceHash, failures);
         } catch (RuntimeException e) {
             return failure(CodeModeErrorCode.CODE_MODE_RUNTIME_ERROR,
-                    "Code Mode 执行失败：" + e.getMessage(), budget, sourceHash);
+                    "Code Mode 执行失败：" + e.getMessage(), budget, sourceHash, failures);
         } finally {
             if (browserCapability != null) {
                 browserCapability.close();
@@ -189,14 +193,15 @@ public class GraalJsCodeModeExecutor implements CodeModeExecutorPort {
 
     private CodeModeResult resolve(CodeModeJsBindings bindings,
                                    CodeModeExecutionBudget budget,
-                                   String sourceHash) {
+                                   String sourceHash,
+                                   CodeModeFailureCollector failures) {
         if (bindings.latch().getCount() > 0) {
             // main 是同步且没有走 await 的极少数情况下，给微任务队列一点排空时间
             try {
                 bindings.latch().await(Math.min(budget.remainingMs(), 1_000L), TimeUnit.MILLISECONDS);
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
-                return failure(CodeModeErrorCode.CODE_MODE_CANCELLED, "执行被中断", budget, sourceHash);
+                return failure(CodeModeErrorCode.CODE_MODE_CANCELLED, "执行被中断", budget, sourceHash, failures);
             }
         }
         String failureMessage = bindings.failure();
@@ -205,17 +210,17 @@ public class GraalJsCodeModeExecutor implements CodeModeExecutorPort {
             CodeModeErrorCode errorCode = code == null
                     ? CodeModeErrorCode.CODE_MODE_RUNTIME_ERROR
                     : safeCodeOf(code);
-            return failure(errorCode, failureMessage, budget, sourceHash);
+            return failure(errorCode, failureMessage, budget, sourceHash, failures);
         }
         Object result = bindings.result() == null
                 ? null
                 : GraalJsValueConverter.toJavaObject(bindings.result());
         if (exceedsMaxOutputChars(result)) {
             return failure(CodeModeErrorCode.CODE_MODE_OUTPUT_TOO_LARGE,
-                    "返回值序列化后超过上限 " + maxOutputChars(), budget, sourceHash);
+                    "返回值序列化后超过上限 " + maxOutputChars(), budget, sourceHash, failures);
         }
         return CodeModeResult.success(result, budget.snapshotLogs(), budget.elapsedMs(),
-                budget.snapshotProducedFiles(), budget.toolCallCount(), sourceHash);
+                budget.snapshotProducedFiles(), budget.toolCallCount(), sourceHash, failures.snapshot());
     }
 
     private boolean exceedsMaxOutputChars(Object result) {
@@ -297,14 +302,16 @@ public class GraalJsCodeModeExecutor implements CodeModeExecutorPort {
     private static CodeModeResult failure(CodeModeErrorCode code,
                                           String message,
                                           CodeModeExecutionBudget budget,
-                                          String sourceHash) {
-        return failure(code.code(), message, budget, sourceHash);
+                                          String sourceHash,
+                                          CodeModeFailureCollector failures) {
+        return failure(code.code(), message, budget, sourceHash, failures);
     }
 
     private static CodeModeResult failure(String errorCode,
                                           String message,
                                           CodeModeExecutionBudget budget,
-                                          String sourceHash) {
+                                          String sourceHash,
+                                          CodeModeFailureCollector failures) {
         return CodeModeResult.failure(
                 errorCode == null ? null : safeCodeOf(errorCode),
                 message,
@@ -312,7 +319,8 @@ public class GraalJsCodeModeExecutor implements CodeModeExecutorPort {
                 budget.elapsedMs(),
                 budget.snapshotProducedFiles(),
                 budget.toolCallCount(),
-                sourceHash);
+                sourceHash,
+                failures == null ? null : failures.snapshot());
     }
 
     private static CodeModeErrorCode safeCodeOf(String code) {

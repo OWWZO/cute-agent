@@ -73,6 +73,7 @@ public final class CodeModeJsBindings {
 
     public static CodeModeJsBindings bind(Context context,
                                           CodeModeExecutionBudget budget,
+                                          CodeModeFailureCollector failures,
                                           WorkspaceCodeCapability workspaceCapability,
                                           BrowserCodeCapability browserCapability,
                                           HostCodeCapability hostCapability,
@@ -82,16 +83,16 @@ public final class CodeModeJsBindings {
 
         Map<String, Object> contextObject = new LinkedHashMap<>();
         contextObject.put("browser", ProxyObject.fromMap(Map.of(
-                "command", guarded(bindings, browserCapability::command))));
+                "command", guarded(bindings, failures, "browser", browserCapability::command))));
         contextObject.put("host", ProxyObject.fromMap(Map.of(
-                "exec", guarded(bindings, hostCapability::exec))));
+                "exec", guarded(bindings, failures, "host", hostCapability::exec))));
         contextObject.put("workspace", ProxyObject.fromMap(Map.of(
-                "readText", guarded(bindings, workspaceCapability::readText),
-                "readBytes", guarded(bindings, workspaceCapability::readBytes),
-                "readCsv", guarded(bindings, workspaceCapability::readCsv),
-                "writeText", guarded(bindings, workspaceCapability::writeText),
-                "writeBytes", guarded(bindings, workspaceCapability::writeBytes),
-                "writeCsv", guarded(bindings, workspaceCapability::writeCsv))));
+                "readText", guarded(bindings, failures, "workspace", workspaceCapability::readText),
+                "readBytes", guarded(bindings, failures, "workspace", workspaceCapability::readBytes),
+                "readCsv", guarded(bindings, failures, "workspace", workspaceCapability::readCsv),
+                "writeText", guarded(bindings, failures, "workspace", workspaceCapability::writeText),
+                "writeBytes", guarded(bindings, failures, "workspace", workspaceCapability::writeBytes),
+                "writeCsv", guarded(bindings, failures, "workspace", workspaceCapability::writeCsv))));
         contextObject.put("input", GraalJsValueConverter.toJsObject(
                 inputs == null ? Map.of() : inputs));
 
@@ -102,6 +103,8 @@ public final class CodeModeJsBindings {
 
     /** capability 调用包装：统一参数转换、错误码留存和异常上抛。 */
     private static ProxyExecutable guarded(CodeModeJsBindings bindings,
+                                           CodeModeFailureCollector failures,
+                                           String capabilityName,
                                            Function<Map<String, Object>, Object> capability) {
         return args -> {
             Map<String, Object> params;
@@ -111,6 +114,7 @@ public final class CodeModeJsBindings {
                         : GraalJsValueConverter.toJavaMap(args[0]);
             } catch (CodeModeExecutionException e) {
                 bindings.errorCode.set(e.getErrorCode().code());
+                failures.record(capabilityName, null, e.getMessage());
                 throw e;
             }
             try {
@@ -118,10 +122,12 @@ public final class CodeModeJsBindings {
                 return GraalJsValueConverter.toJsObject(capability.apply(params));
             } catch (CodeModeExecutionException e) {
                 bindings.errorCode.set(e.getErrorCode().code());
+                failures.record(capabilityName, params, e.getMessage());
                 throw e;
             } catch (RuntimeException e) {
                 bindings.errorCode.set(org.wwz.ai.domain.agent.runtime.tool.codemode
                         .CodeModeErrorCode.CODE_MODE_RUNTIME_ERROR.code());
+                failures.record(capabilityName, params, e.getMessage());
                 throw e;
             }
         };

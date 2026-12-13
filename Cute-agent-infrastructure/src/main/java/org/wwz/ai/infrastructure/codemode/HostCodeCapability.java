@@ -2,18 +2,14 @@ package org.wwz.ai.infrastructure.codemode;
 
 import org.apache.commons.lang3.StringUtils;
 import org.wwz.ai.domain.agent.adapter.port.cli.CliExecutionPort;
-import org.wwz.ai.domain.agent.ledger.model.ExecutionLedgerConstants;
 import org.wwz.ai.domain.agent.runtime.CuteRuntimeDependencies;
 import org.wwz.ai.domain.agent.runtime.agent.AgentContext;
-import org.wwz.ai.domain.agent.runtime.artifact.ToolArtifactSource;
 import org.wwz.ai.domain.agent.runtime.tool.ToolResultPayload;
 import org.wwz.ai.domain.agent.runtime.tool.cli.HostCliPolicy;
 import org.wwz.ai.domain.agent.runtime.tool.cli.HostCliTool;
 import org.wwz.ai.domain.agent.runtime.tool.codemode.CodeModeErrorCode;
-import org.wwz.ai.domain.agent.runtime.tool.codemode.CodeModeInvocationRecorder;
 import org.wwz.ai.types.agent.config.HostCliProperties;
 
-import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -34,15 +30,18 @@ public final class HostCodeCapability {
 
     private final AgentContext agentContext;
     private final CodeModeExecutionBudget budget;
+    private final CodeModeFailureCollector failures;
     private final int maxOutputChars;
     private final List<String> availableTools;
 
     public HostCodeCapability(AgentContext agentContext,
                               CodeModeExecutionBudget budget,
+                              CodeModeFailureCollector failures,
                               int maxOutputChars,
                               List<String> availableTools) {
         this.agentContext = agentContext;
         this.budget = budget;
+        this.failures = failures;
         this.maxOutputChars = maxOutputChars > 0 ? maxOutputChars : 1_048_576;
         this.availableTools = availableTools == null ? List.of() : List.copyOf(availableTools);
     }
@@ -107,26 +106,10 @@ public final class HostCodeCapability {
         toolParams.put("args", argv);
         toolParams.put("timeout_ms", timeoutMs);
 
-        ToolArtifactSource source = agentContext.getCurrentToolArtifactSource();
-        String parentToolCallId = source == null ? null : source.getToolCallId();
-        LocalDateTime startedAt = LocalDateTime.now();
-        CodeModeInvocationRecorder.InvocationHandle invocation = CodeModeInvocationRecorder.begin(
-                agentContext, parentToolCallId, CodeModeInvocationRecorder.TOOL_HOST,
-                CodeModeInvocationRecorder.summarize(toolParams), startedAt);
-        try {
-            HostCliTool hostCliTool = new HostCliTool(availableTools);
-            Map<String, Object> fields = invoke(hostCliTool, toolParams, agentContext);
-            CodeModeInvocationRecorder.end(agentContext, invocation, CodeModeInvocationRecorder.TOOL_HOST,
-                    fields.get("ok") == Boolean.TRUE
-                            ? ExecutionLedgerConstants.STATUS_SUCCESS
-                            : ExecutionLedgerConstants.STATUS_FAILED,
-                    summarize(fields), null, LocalDateTime.now());
-            return fields;
-        } catch (RuntimeException e) {
-            CodeModeInvocationRecorder.end(agentContext, invocation, CodeModeInvocationRecorder.TOOL_HOST,
-                    ExecutionLedgerConstants.STATUS_FAILED, null, e.getMessage(), LocalDateTime.now());
-            throw e;
-        }
+        HostCliTool hostCliTool = new HostCliTool(availableTools);
+        Map<String, Object> fields = invoke(hostCliTool, toolParams, agentContext);
+        failures.recordIfFailed("host", summarizeArgs(tool, argv), fields);
+        return fields;
     }
 
     @SuppressWarnings("unchecked")
@@ -167,12 +150,10 @@ public final class HostCodeCapability {
         return result;
     }
 
-    private static String summarize(Map<String, Object> fields) {
-        Object stdout = fields.get("stdout");
-        if (stdout == null) {
-            return String.valueOf(fields.get("ok"));
+    private static String summarizeArgs(String tool, List<String> argv) {
+        if (argv == null || argv.isEmpty()) {
+            return tool;
         }
-        String text = String.valueOf(stdout);
-        return text.length() <= 500 ? text : text.substring(0, 500) + "...";
+        return tool + " " + String.join(" ", argv);
     }
 }

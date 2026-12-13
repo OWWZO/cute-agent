@@ -93,6 +93,14 @@ public class BashTool implements BaseTool {
             if (command.isBlank()) {
                 return ToolResultPayload.failureFrom("command 不能为空", null);
             }
+            // .cute 是本地控制目录，E2B 同步会跳过所有点目录；直接给可执行提示，避免白跑一次云端。
+            if (command.contains(".cute/") || command.contains(".cute\\")) {
+                return ToolResultPayload.failureFrom(
+                        "This path is a local observation file under .cute/. Use workspace_read instead; "
+                                + "the E2B sandbox does not sync dot-directories. Example: "
+                                + "workspace_read({ path: \".cute/observations/<name>.txt\" })",
+                        null);
+            }
             if (context == null || context.getRuntimeDependencies() == null) {
                 return ToolResultPayload.failureFrom("AgentContext 未就绪", null);
             }

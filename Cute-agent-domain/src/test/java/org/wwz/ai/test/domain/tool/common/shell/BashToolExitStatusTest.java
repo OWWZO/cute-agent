@@ -14,6 +14,8 @@ import java.util.Map;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
@@ -70,6 +72,31 @@ public class BashToolExitStatusTest {
 
         Assert.assertNotNull(data.get("workspace_sync"));
         Assert.assertNotNull(data.get("deleted_files"));
+    }
+
+    @Test
+    public void cutePathIsRejectedBeforeRemoteCall() throws Exception {
+        RemoteHttpPort port = mock(RemoteHttpPort.class);
+        CuteConfig config = new CuteConfig();
+        ReflectionTestUtils.setField(config, "codeInterpreterUrl", "http://test.local");
+        CuteRuntimeDependencies dependencies = CuteRuntimeDependencies.builder()
+                .cuteConfig(config)
+                .remoteHttpPort(port)
+                .build();
+        AgentContext context = AgentContext.builder()
+                .requestId("req-bash-cute")
+                .sessionId("sess-bash-cute")
+                .userId("user-bash-cute")
+                .workspaceRoot("C:/tmp/bash-ws")
+                .runtimeDependencies(dependencies)
+                .build();
+
+        ToolResultPayload payload = (ToolResultPayload) new BashTool(null, null).execute(
+                Map.of("command", "sed -n '1,20p' .cute/observations/report.txt"), context);
+
+        Assert.assertEquals(Boolean.TRUE, payload.getFailed());
+        Assert.assertTrue(payload.getErrorMsg().contains("workspace_read"));
+        verify(port, never()).execute(any());
     }
 
     private static Map<?, ?> execute(String responseBody) throws Exception {

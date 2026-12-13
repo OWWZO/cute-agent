@@ -33,6 +33,8 @@ public class ToolObservationBudgetTest {
         Assert.assertTrue(result.contains("</persisted-output>"));
         Assert.assertTrue(result.contains(".cute/observations/"));
         Assert.assertTrue(result.contains("workspace_grep-"));
+        Assert.assertTrue(result.contains("workspace_read({ path:"));
+        Assert.assertTrue(result.contains("bash/E2B cannot see .cute/"));
         Assert.assertTrue("信封长度应远小于原文", result.length() < 3_000);
 
         try (Stream<Path> files = Files.list(root.resolve(".cute/observations"))) {

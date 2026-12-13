@@ -23,12 +23,12 @@ public class ToolObservationSerializerTest {
     @Test
     public void successObjectBecomesJson() {
         Map<String, Object> data = new LinkedHashMap<>();
-        data.put("tool", "document_generate");
+        data.put("tool", "code_execution");
         data.put("ok", true);
         data.put("produced_files", List.of(Map.of("file_name", "a.pdf")));
 
         String serialized = ToolObservationSerializer.serializeSuccess(data);
-        Assert.assertTrue(serialized.contains("\"tool\":\"document_generate\""));
+        Assert.assertTrue(serialized.contains("\"tool\":\"code_execution\""));
         Assert.assertTrue(serialized.contains("\"ok\":true"));
         Assert.assertTrue(serialized.contains("a.pdf"));
     }
@@ -83,7 +83,7 @@ public class ToolObservationSerializerTest {
 
     @Test
     public void jsonUnderCapStaysByteIdenticalToDefaultSerializer() {
-        Map<String, Object> data = Map.of("tool", "excel_reader", "ok", true);
+        Map<String, Object> data = Map.of("tool", "code_execution", "ok", true);
 
         Assert.assertEquals(JSON.toJSONString(data),
                 ToolObservationSerializer.serializeSuccess(data, ToolObservationSerializer.DEFAULT_LLM_TOOL_STRING_CAP));
@@ -102,11 +102,11 @@ public class ToolObservationSerializerTest {
 
     @Test
     public void payloadFromDataSerializesViaCentralPath() {
-        Map<String, Object> data = Map.of("tool", "excel_reader", "ok", true);
+        Map<String, Object> data = Map.of("tool", "code_execution", "ok", true);
         ToolResultPayload payload = ToolResultPayload.fromData(data);
         Assert.assertNull(payload.getLlmObservation());
         String observation = ToolObservationSerializer.serializePayload(payload);
-        Assert.assertTrue(observation.contains("excel_reader"));
+        Assert.assertTrue(observation.contains("code_execution"));
         Assert.assertTrue(observation.contains("\"ok\":true") || observation.contains("\"ok\": true"));
     }
 

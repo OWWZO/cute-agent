@@ -147,6 +147,8 @@ public final class ToolObservationBudget {
     private static String envelope(int length, String path, String preview) {
         return "<persisted-output>\n"
                 + "Output too large (" + (length / 1024) + " KB). Full output saved to: " + path + "\n\n"
+                + "Read it with workspace_read({ path: \"" + path + "\" }).\n"
+                + "bash/E2B cannot see .cute/ because the sandbox sync skips dot-directories.\n\n"
                 + "Preview (first 2 KB):\n"
                 + preview + "\n"
                 + "</persisted-output>";

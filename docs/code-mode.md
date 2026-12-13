@@ -19,9 +19,15 @@ CodeModeContext
 
 脚本入口固定为 `async function main({ browser, host, workspace, input })`。
 
+内部命令失败不会抛异常、不会中断脚本，也不会让本次调用判失败；失败会记在结果的
+`failed_calls` / `failures` 里。需要“必须成功”时，脚本自己检查 `!r.ok` 后 `throw`。
+
 **明确不支持**：`agentBrowser`、`require`、`import`、ES Module、`process`、
 `Java.type`、`Packages`、`Polyglot.import`、文件系统 API、网络客户端、子进程、环境变量。
 本期也只有 JavaScript 一种语言。
+
+前端工具卡把 `code_mode` 显示为 `Code Mode`；它与 `code_execution` 共用 execute 卡渲染，
+但两者不是同一个工具，标签必须区分。
 
 ## 2. 工具参数
 
@@ -158,10 +164,27 @@ CODE_MODE_RUNTIME_ERROR            脚本运行期异常
 ## 6. Execution Ledger
 
 - 顶层 `code_mode` 调用由现有 `ToolExecutionPipeline` 记录。
-- 内部调用登记为独立 tool invocation，虚拟工具名：
-  `code_mode.browser`、`code_mode.host`、`code_mode.workspace.read`、`code_mode.workspace.write`，
-  通过 `parentToolCallId` 指向外层 `code_mode` 调用。
+- **只记这一行**：内部 `browser.command` / `host.exec` / `workspace.*` 不写子行，
+  `code_mode.browser` 这类虚拟工具名已移除。
+- 内部命令失败以 `failed_calls` + `failures`（capability / args / error）附在外层
+  `tool_result` 里；成功行不占 `error_msg`，避免账本把成功行读成失败行。
 - 只记录参数摘要与源码 hash，不写源码全文，不写敏感参数。
+
+### 6.1 失败语义
+
+- 外层 `ok` 只看脚本本身：语法错、脚本抛异常、超时、预算耗尽 → `ok=false`，工具卡红。
+- `browser.command` / `host.exec` 返回 `ok:false` 时不抛异常、不改变外层状态，脚本照常往下跑。
+- 失败的 argv 和错误进入 `failures`；模型 observation 最多回放 5 条，完整列表留在 `tool_result`。
+- 脚本希望“必须成功的命令失败就中止”，自己检查 `!r.ok` 后 `throw`；工具不强制中止。
+- 不存在 `allowFailure` 参数：单条失败本来就不改状态，这个开关只会误导。
+
+### 6.2 大输出与 `.cute/observations`
+
+- 结果超过工具上限时，`ToolObservationBudget` 落盘到 `.cute/observations/`；
+  observation 只保留 2KB 预览 + 路径。
+- E2B 同步跳过所有点目录，`bash` 看不到 `.cute/`；信封会写明用
+  `workspace_read({ path })` 读。
+- `bash` 命令里出现 `.cute/` 或 `.cute\` 时直接返回提示，不请求云端，避免白跑一轮。
 
 ## 7. 示例
 

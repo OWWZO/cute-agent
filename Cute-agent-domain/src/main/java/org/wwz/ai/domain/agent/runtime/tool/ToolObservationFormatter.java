@@ -75,20 +75,7 @@ public final class ToolObservationFormatter {
             Map.entry("code_execution", ToolObservationFormatter::projectCodeExecution),
             Map.entry("bash", ToolObservationFormatter::projectBash),
             Map.entry("code_mode", ToolObservationFormatter::projectCodeMode),
-            // 文档生成类：产物清单统一由 BaseAgent 的 artifact 摘要提供，投影器不再重复输出文件。
-            Map.entry("document_generate", ToolObservationFormatter::projectDocGenerate),
-            Map.entry("slides_generate", ToolObservationFormatter::projectDocGenerate),
-            Map.entry("excel_generator", ToolObservationFormatter::projectDocGenerate),
-            // 模板/主题类：rendered 可能本身就是主要业务输出，保留截断后的正文。
-            Map.entry("template_filler", ToolObservationFormatter::projectDocTemplate),
-            Map.entry("document_template", ToolObservationFormatter::projectDocTemplate),
-            Map.entry("theme_designer", ToolObservationFormatter::projectDocTemplate),
             // 文档读取 / 数据处理：data 是正文，必须保留；外层 JSON 元数据丢弃。
-            Map.entry("csv_processor", ToolObservationFormatter::projectDocRead),
-            Map.entry("excel_reader", ToolObservationFormatter::projectDocRead),
-            Map.entry("html_processor", ToolObservationFormatter::projectDocRead),
-            Map.entry("word_reader", ToolObservationFormatter::projectDocRead),
-            Map.entry("pdf_reader", ToolObservationFormatter::projectDocRead),
             Map.entry("image_ocr", ToolObservationFormatter::projectDocRead),
             Map.entry("data_analysis", ToolObservationFormatter::projectDataAnalysis),
             Map.entry("image_generation", ToolObservationFormatter::projectImageGeneration),
@@ -104,10 +91,7 @@ public final class ToolObservationFormatter {
     private static final Set<String> STATE_AWARE_TOOLS = Set.of(
             "bash", "code_execution", "host_cli", "browser", "agent_browser",
             "code_mode",
-            "document_generate", "slides_generate", "excel_generator",
-            "template_filler", "document_template", "theme_designer",
-            "csv_processor", "excel_reader", "html_processor",
-            "word_reader", "pdf_reader", "image_ocr",
+            "image_ocr",
             DataQueryToolNames.RUN_SQL,
             "data_analysis", "image_generation",
             "image_generation_tool",
@@ -1153,7 +1137,7 @@ public final class ToolObservationFormatter {
         appendDistinctResult(out, data, stdout);
         appendDeletedPaths(out, data.get("deleted_files"));
         appendWorkspaceSyncIssues(out, data.get("workspace_sync"));
-        // code_execution 的 url 是 document_generate / image block 的既有兼容契约：
+        // produced_files 的 url 是 image block 的既有兼容契约：
         // 只保留 produced_files 上的一个规范 url，其他文件元数据仍只留在 toolResult。
         appendPaths(out, data.get("produced_files"), "files", true);
         return out.length() == 0 ? "(no output)" : out.toString();
@@ -1211,9 +1195,36 @@ public final class ToolObservationFormatter {
                 out.append(out.length() == 0 ? "" : "\n\n").append(result.stripTrailing());
             }
         }
+        appendCodeModeFailures(out, data.get("failures"));
         appendCodeModeLogs(out, data.get("logs"));
         appendPaths(out, data.get("produced_files"), "files");
         return out.length() == 0 ? "(no output)" : out.toString();
+    }
+
+    /**
+     * 内部命令失败不改变外层状态，但必须让模型看见；只给前 5 条，避免长错误列表塞回上下文。
+     */
+    private static void appendCodeModeFailures(StringBuilder out, Object rawFailures) {
+        if (!(rawFailures instanceof List<?> failures) || failures.isEmpty()) {
+            return;
+        }
+        out.append("\n\ninternal failures (").append(failures.size()).append("):");
+        int shown = 0;
+        for (Object item : failures) {
+            if (shown >= 5) {
+                out.append("\n- ...");
+                break;
+            }
+            shown++;
+            if (item instanceof Map<?, ?> failure) {
+                out.append("\n- ")
+                        .append(StringUtils.defaultString(text(failure.get("capability"))))
+                        .append(" ")
+                        .append(StringUtils.defaultString(text(failure.get("args"))))
+                        .append(": ")
+                        .append(StringUtils.defaultString(truncate(text(failure.get("error")), 300)));
+            }
+        }
     }
 
     private static void appendCodeModeLogs(StringBuilder out, Object rawLogs) {
@@ -1247,43 +1258,6 @@ public final class ToolObservationFormatter {
         for (String line : diagnostics) {
             out.append("\n").append(line);
         }
-    }
-
-    // ---- 文档生成 ----
-
-    private static String projectDocGenerate(Map<?, ?> data) {
-        StringBuilder out = new StringBuilder();
-        appendFailureMessage(out, data);
-        appendWarnings(out, data);
-        // 正常路径由 BaseAgent 的“关联文件”统一追加；失败明细没有 artifact 绑定，
-        // 只能在这里补一次产物路径，避免部分成功文件对模型不可见。
-        if (isFailureData(data)) {
-            appendPaths(out, data.get("produced_files"), "files");
-        }
-        return out.length() == 0 ? "(completed)" : out.toString();
-    }
-
-    private static String projectDocTemplate(Map<?, ?> data) {
-        StringBuilder out = new StringBuilder();
-        appendFailureMessage(out, data);
-        if (Boolean.TRUE.equals(data.get("ok"))) {
-            String message = text(data.get("message"));
-            if (StringUtils.isNotBlank(message)) {
-                out.append(message.strip());
-            }
-        }
-        appendField(out, "name", text(data.get("name")));
-        appendField(out, "kind", text(data.get("kind")));
-        appendField(out, "path", text(data.get("path")));
-        String rendered = text(data.get("rendered"));
-        if (StringUtils.isNotBlank(rendered)) {
-            if (out.length() > 0) {
-                out.append("\n\n");
-            }
-            out.append(truncate(rendered.stripTrailing(), 2_000));
-        }
-        appendWarnings(out, data);
-        return out.length() == 0 ? "(completed)" : out.toString();
     }
 
     private static void appendFailureMessage(StringBuilder out, Map<?, ?> data) {

@@ -39,14 +39,20 @@ public class CodeModeTool implements BaseTool {
 
     @Override
     public String getDescription() {
-        return "在当前 JVM 内执行一段 JavaScript，用于把 browser、host、workspace 的多步调用编排成一次执行。"
+        return "用 JavaScript（GraalJS）把多次工具调用编排成一次执行。"
                 + "入口固定为 async function main({ browser, host, workspace, input })。"
+                + "只接受 JavaScript；不用于在真实电脑上执行脚本。执行 shell / Python 请用 bash / code_execution。"
                 + "source 与 workspaceFile 二选一：source 直接传源码，workspaceFile 执行会话 workspace 内已存在的 .js 脚本。"
-                + "脚本内不能 require / import，不能访问 Java 类、文件系统和进程；"
-                + "浏览器和 CLI 只能经由 browser.command / host.exec 调用，host 只接受白名单 CLI 的 argv。"
-                + "workspace 文件接口统一接收对象：writeText({ path, content })、readText({ path })、"
-                + "writeBytes({ path, base64 })、writeCsv({ path, columns, rows })。"
-                + "已有的 Bash 工具是用来操作云端沙箱的，这个工具是用 JavaScript 来替代 本地Bash 的执行能力，所以本地Bash怎么调用这些CLI，JavaScript就怎么写。"
+                + "支持："
+                + "browser.command({ args, timeoutMs })；"
+                + "host.exec({ tool, args, timeoutMs })，只接受白名单 CLI 的 argv，不接受 shell 字符串；"
+                + "workspace.readText / readBytes / readCsv / writeText / writeBytes / writeCsv，统一接收对象："
+                + "writeText({ path, content })、writeBytes({ path, base64 })、writeCsv({ path, columns, rows })。"
+                + "不支持在 code_mode 内调用 workspace_read / workspace_glob / workspace_grep / workspace_edit 等 workspace_* 工具；"
+                + "需要它们时直接调用对应工具。"
+                + "browser.command 的 argv 语法见 bsk-browser skill，本工具不展开 CLI 参数细节。"
+                + "内部命令失败不会中断脚本，也不会让本次调用判失败；失败会记在结果的 failed_calls / failures 里。"
+                + "需要“必须成功”时自己检查 !r.ok 后 throw。"
                 + ToolCallIntentSchema.descriptionSuffix();
     }
 
@@ -142,6 +148,11 @@ public class CodeModeTool implements BaseTool {
         fields.put("ok", result.isSuccess());
         fields.put("duration_ms", result.getDurationMs());
         fields.put("tool_calls", result.getToolCallCount());
+        if (result.getFailures() != null && !result.getFailures().isEmpty()) {
+            // 内部失败只作附加事实：不参与 ok，也不会让卡片变红。
+            fields.put("failed_calls", result.getFailures().size());
+            fields.put("failures", result.getFailures());
+        }
         if (!result.getProducedFiles().isEmpty()) {
             fields.put("produced_files", result.getProducedFiles());
         }

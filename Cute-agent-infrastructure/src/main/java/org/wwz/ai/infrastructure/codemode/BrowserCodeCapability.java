@@ -1,18 +1,14 @@
 package org.wwz.ai.infrastructure.codemode;
 
 import org.apache.commons.lang3.StringUtils;
-import org.wwz.ai.domain.agent.ledger.model.ExecutionLedgerConstants;
 import org.wwz.ai.domain.agent.runtime.agent.AgentContext;
-import org.wwz.ai.domain.agent.runtime.artifact.ToolArtifactSource;
 import org.wwz.ai.domain.agent.runtime.tool.ToolResultPayload;
 import org.wwz.ai.domain.agent.runtime.tool.browser.BrowserTool;
 import org.wwz.ai.domain.agent.runtime.tool.codemode.CodeModeErrorCode;
-import org.wwz.ai.domain.agent.runtime.tool.codemode.CodeModeInvocationRecorder;
 import org.wwz.ai.types.agent.config.OpenCliProperties;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -33,13 +29,18 @@ public final class BrowserCodeCapability {
 
     private final AgentContext agentContext;
     private final CodeModeExecutionBudget budget;
+    private final CodeModeFailureCollector failures;
     private final int maxOutputChars;
     private BskServeSession serveSession;
     private boolean serveDisabled;
 
-    public BrowserCodeCapability(AgentContext agentContext, CodeModeExecutionBudget budget, int maxOutputChars) {
+    public BrowserCodeCapability(AgentContext agentContext,
+                                 CodeModeExecutionBudget budget,
+                                 CodeModeFailureCollector failures,
+                                 int maxOutputChars) {
         this.agentContext = agentContext;
         this.budget = budget;
+        this.failures = failures;
         this.maxOutputChars = maxOutputChars > 0 ? maxOutputChars : 1_048_576;
     }
 
@@ -66,32 +67,16 @@ public final class BrowserCodeCapability {
         params.put("args", argv);
         params.put("timeout_ms", timeoutMs);
 
-        ToolArtifactSource source = agentContext.getCurrentToolArtifactSource();
-        String parentToolCallId = source == null ? null : source.getToolCallId();
-        LocalDateTime startedAt = LocalDateTime.now();
-        CodeModeInvocationRecorder.InvocationHandle invocation = CodeModeInvocationRecorder.begin(
-                agentContext, parentToolCallId, CodeModeInvocationRecorder.TOOL_BROWSER,
-                CodeModeInvocationRecorder.summarize(params), startedAt);
-        try {
-            BrowserTool tool = new BrowserTool();
-            BskServeSession session = session();
-            if (session != null) {
-                tool.withSession(session);
-            }
-            Map<String, Object> fields = BrowserCodeModeGate.withUserLock(
-                    agentContext.getUserId(),
-                    () -> invoke(tool, params, agentContext));
-            CodeModeInvocationRecorder.end(agentContext, invocation, CodeModeInvocationRecorder.TOOL_BROWSER,
-                    fields.get("ok") == Boolean.TRUE
-                            ? ExecutionLedgerConstants.STATUS_SUCCESS
-                            : ExecutionLedgerConstants.STATUS_FAILED,
-                    summarize(fields), null, LocalDateTime.now());
-            return fields;
-        } catch (RuntimeException e) {
-            CodeModeInvocationRecorder.end(agentContext, invocation, CodeModeInvocationRecorder.TOOL_BROWSER,
-                    ExecutionLedgerConstants.STATUS_FAILED, null, e.getMessage(), LocalDateTime.now());
-            throw e;
+        BrowserTool tool = new BrowserTool();
+        BskServeSession session = session();
+        if (session != null) {
+            tool.withSession(session);
         }
+        Map<String, Object> fields = BrowserCodeModeGate.withUserLock(
+                agentContext.getUserId(),
+                () -> invoke(tool, params, agentContext));
+        failures.recordIfFailed("browser", argv, fields);
+        return fields;
     }
 
     /**
@@ -189,15 +174,6 @@ public final class BrowserCodeCapability {
             }
         }
         return result;
-    }
-
-    private static String summarize(Map<String, Object> fields) {
-        Object stdout = fields.get("stdout");
-        if (stdout == null) {
-            return String.valueOf(fields.get("ok"));
-        }
-        String text = String.valueOf(stdout);
-        return text.length() <= 500 ? text : text.substring(0, 500) + "...";
     }
 
     private static List<String> toStringList(Object raw) {

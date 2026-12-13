@@ -769,85 +769,30 @@ public class ToolObservationFormatterTest {
     }
 
     @Test
-    public void docGenerateDropsInternalPayloadAndDoesNotRepeatFiles() {
-        Map<String, Object> file = new LinkedHashMap<>();
-        file.put("file_name", "report.docx");
-        file.put("file_size", 4096);
+    public void codeModeKeepsInternalFailuresWithoutChangingStatus() {
+        Map<String, Object> failure = new LinkedHashMap<>();
+        failure.put("capability", "browser");
+        failure.put("args", "--session xhs tab list");
+        failure.put("error", "opencli_execution_failed");
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("ok", Boolean.TRUE);
-        data.put("message", "生成完成");
-        data.put("warnings", List.of("missing chart alt text"));
-        data.put("lint_warnings", List.of("font fallback"));
-        data.put("payload", "internal request payload");
-        data.put("resolved", "resolved config");
-        data.put("colors", List.of("#fff"));
-        data.put("usage", Map.of("tokens", 10));
-        data.put("stats", Map.of("duration", 3));
-        data.put("rendered", "internal render");
-        data.put("produced_files", List.of(file));
+        data.put("failed_calls", 1);
+        data.put("failures", List.of(failure));
+        data.put("result", Map.of("done", Boolean.TRUE));
 
-        String projected = ToolObservationFormatter.format("document_generate", data);
+        String projected = ToolObservationFormatter.format("code_mode", data);
 
-        Assert.assertTrue(projected.contains("missing chart alt text"));
-        Assert.assertTrue(projected.contains("font fallback"));
-        Assert.assertFalse(projected.contains("生成完成"));
-        Assert.assertFalse(projected.contains("report.docx"));
-        Assert.assertFalse(projected.contains("internal request payload"));
-        Assert.assertFalse(projected.contains("resolved config"));
-        Assert.assertFalse(projected.contains("internal render"));
+        Assert.assertTrue(projected.contains("internal failures (1)"));
+        Assert.assertTrue(projected.contains("browser --session xhs tab list: opencli_execution_failed"));
     }
 
     @Test
-    public void docGenerateFailureKeepsWarningsAndPartialFilesWithoutEnvelope() {
-        Map<String, Object> file = new LinkedHashMap<>();
-        file.put("file_name", "partial.docx");
-        file.put("file_size", 4096);
-        Map<String, Object> data = new LinkedHashMap<>();
-        data.put("ok", Boolean.FALSE);
-        data.put("message", "lint failed");
-        data.put("lint_warnings", List.of("missing title"));
-        data.put("payload", "internal payload");
-        data.put("produced_files", List.of(file));
-
-        String projected = ToolObservationFormatter.format("document_generate", data, true);
-
-        Assert.assertTrue(projected.contains("Error: lint failed"));
-        Assert.assertTrue(projected.contains("missing title"));
-        Assert.assertTrue(projected.contains("partial.docx"));
-        Assert.assertFalse(projected.contains("internal payload"));
-        Assert.assertFalse(projected.contains("file_size"));
-    }
-
-    @Test
-    public void docTemplateKeepsRenderedAsPrimaryOutputButDropsInternalConfig() {
-        Map<String, Object> data = new LinkedHashMap<>();
-        data.put("ok", Boolean.TRUE);
-        data.put("message", "template ready");
-        data.put("name", "quarterly");
-        data.put("kind", "docx");
-        data.put("path", "templates/quarterly.docx");
-        data.put("rendered", "Rendered template body");
-        data.put("variables", List.of("title", "owner"));
-        data.put("resolved", "resolved config");
-        data.put("usage", Map.of("tokens", 42));
-
-        String projected = ToolObservationFormatter.format("document_template", data);
-
-        Assert.assertTrue(projected.contains("template ready"));
-        Assert.assertTrue(projected.contains("name: quarterly"));
-        Assert.assertTrue(projected.contains("Rendered template body"));
-        Assert.assertFalse(projected.contains("variables"));
-        Assert.assertFalse(projected.contains("resolved config"));
-        Assert.assertFalse(projected.contains("tokens"));
-    }
-
-    @Test
-    public void docReadKeepsStructuredData() {
+    public void imageOcrKeepsStructuredData() {
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("ok", Boolean.TRUE);
         data.put("data", Map.of("rows", List.of(Map.of("a", 1)), "columns", List.of("a")));
 
-        String projected = ToolObservationFormatter.format("excel_reader", data);
+        String projected = ToolObservationFormatter.format("image_ocr", data);
 
         Assert.assertTrue(projected.contains("\"columns\":[\"a\"]"));
         Assert.assertFalse(projected.contains("\"ok\""));

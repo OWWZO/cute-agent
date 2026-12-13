@@ -46,7 +46,7 @@ WebSearch 的 provider 顺序、凭证回退与结果契约见 `docs/reference/w
 
 稳定工具清单来自 `application.yml`、`application-prod.yml`、配置类和环境变量；`application-dev.yml` 本地可能存在但未跟踪，不作为稳定证据源：
 
-`Agent, TodoWrite, TaskStop, AgentList, SendMessage, EnterPlanMode, ExitPlanMode, AskUserQuestion, ToolSearch, ToolDescribe, ToolCall, workspace_read, workspace_list, workspace_glob, workspace_grep, workspace_write, workspace_edit, code_mode, skill_view, skills_search, memory, session_search, image_ocr, canvas_publish, pdf_reader, word_reader, html_processor, excel_reader, csv_processor, get_ui_components`
+`Agent, TodoWrite, TaskStop, AgentList, SendMessage, EnterPlanMode, ExitPlanMode, AskUserQuestion, ToolSearch, ToolDescribe, ToolCall, workspace_read, workspace_list, workspace_glob, workspace_grep, workspace_write, workspace_edit, code_mode, skill_view, skills_search, memory, session_search, image_ocr, canvas_publish, get_ui_components`
 
 ## 工具族
 
@@ -63,7 +63,7 @@ WebSearch 的 provider 顺序、凭证回退与结果契约见 `docs/reference/w
 | `AskUserQuestion` | `common/planmode/AskUserQuestionTool.java` | HITL 提问 |
 | `RequestDesktopControl` | `common/planmode/RequestDesktopControlTool.java` | 请求桌面控制 |
 
-`Agent` 的同轮并行派发、5 个直接子节点上限和 `status=rejected` 语义见 `docs/architecture/runtime/subagent-spawn.md`。
+`Agent` 的同轮并行派发、同树存活与树深上限、`status=rejected` 语义见 `docs/architecture/runtime/subagent-spawn.md`。
 
 ### 工具发现与 MCP
 
@@ -71,7 +71,7 @@ WebSearch 的 provider 顺序、凭证回退与结果契约见 `docs/reference/w
 |---|---|---|
 | `ToolSearch` | `common/mcp/ToolSearchTool.java` | 搜索延迟工具/MCP 工具 |
 | `ToolDescribe` | `common/mcp/ToolDescribeTool.java` | 描述工具 schema |
-| `ToolCall` | `common/mcp/ToolCallTool.java` | 调用延迟工具 |
+| `ToolCall` | `common/mcp/ToolCallTool.java` | 调用延迟工具；直连工具自动转发，账本/时间线用真实工具名 |
 | MCP 工具 | `mcp/model/`、`McpRegistry.java` | 外部 MCP server 工具 |
 | MCP resources | `common/mcp/ListMcpResourcesTool.java`、`ReadMcpResourceTool.java` | 资源列表与读取 |
 
@@ -85,7 +85,7 @@ WebSearch 的 provider 顺序、凭证回退与结果契约见 `docs/reference/w
 | `workspace_list` | `workspace/WorkspaceListTool.java` | 列目录 |
 | `workspace_glob` | `workspace/WorkspaceGlobTool.java` | glob 匹配 |
 | `workspace_grep` | `workspace/WorkspaceGrepTool.java` | 文本搜索 |
-| `code_mode` | `codemode/CodeModeTool.java` | 受限脚本执行 |
+| `code_mode` | `codemode/CodeModeTool.java` | JavaScript 编排（仅 JS；内部命令失败只记录，不改外层状态） |
 | `bash` | `common/shell/BashTool.java` | shell 执行 |
 
 ### Skill
@@ -111,13 +111,9 @@ WebSearch 的 provider 顺序、凭证回退与结果契约见 `docs/reference/w
 | 工具/族 | 代码入口 | 作用 |
 |---|---|---|
 | `image_ocr` | `common/docread/ImageOcrTool.java` | 图片 OCR |
-| `pdf_reader` | `common/docread/PdfReaderTool.java` | PDF 读取 |
-| `word_reader` | `common/docread/WordReaderTool.java` | Word 读取 |
-| `excel_reader` | `common/docread/ExcelReaderTool.java` | Excel 读取 |
-| `csv_processor` | `common/docread/CsvProcessorTool.java` | CSV 处理 |
-| `html_processor` | `common/docread/HtmlProcessorTool.java` | HTML 处理 |
+| PDF/Word/Excel/CSV/HTML 文件读取（已退役） | — | 由 `code_execution` / Skill 脚本替代，不再装配 |
 | `ImageGenerationTool` | `common/ImageGenerationTool.java` | 图片生成 |
-| docgen | `common/docgen/` | Document/Excel/Slides/Template 生成 |
+| docgen（已退役） | — | 由 `code_execution` / Skill 脚本生成文件替代，不再装配 |
 
 ### 数据与记忆
 
@@ -128,7 +124,7 @@ WebSearch 的 provider 顺序、凭证回退与结果契约见 `docs/reference/w
 | `list_data_sources` | `data/ListDataSourcesTool.java` | 取数目录工具：分页列出可查询模型（编码、名称、描述、列数），默认不带列名；需要字段时走 `get_model_schema` |
 | `recall_schema` | `data/RecallSchemaTool.java` | 按自然语言问题召回相关模型与字段；只返回候选表、字段名、类型与模型总分，不生成 SQL，召回为空也不回退全量 schema |
 | `get_model_schema` | `data/GetModelSchemaTool.java` | 按 `modelCode`（1～8 个）读取字段、口径、`metrics` 指标与双向 `joinHints`；默认 `detail=brief`；`detail=full&includeValues=true` 额外返回候选列的 top 值分布（有界采样） |
-| `run_sql` | `data/RunSqlTool.java` | 执行 Agent 手写的只读 SELECT，落盘 CSV 并登记 artifact；校验只读、模型白名单、表数 ≤ 3、JOIN 白名单；`dryRun=true` 先静态校验再执行真实 `EXPLAIN`；支持 `metric:<code>` 占位符 |
+| `run_sql` | `data/RunSqlTool.java` | 执行 Agent 手写的只读 SELECT，落盘 CSV 并登记 artifact；校验只读、模型白名单、表数 ≤ 3、JOIN 白名单；`dryRun=true` 复用真实执行的静态校验与模型编码改写链路，再执行真实 `EXPLAIN`，只停在取数/CSV 写盘之前；支持 `metric:<code>` 占位符 |
 | `DataAnalysisTool` | `common/DataAnalysisTool.java` | 已退役，不再装配；仅保留历史类与账本输出兼容 |
 
 `list_data_sources` 是取数原子工具化的第一步：目录查询下推到 SQL，
@@ -145,6 +141,7 @@ WebSearch 的 provider 顺序、凭证回退与结果契约见 `docs/reference/w
 `status/type/level/channel/region/...`、或字符串类型）采样，每列最多 10 个值、
 每模型最多 3 列、单次调用最多 10 列，单列失败只回 `valuesError`。
 `run_sql` 复用 `Nl2SqlQueryService.queryData` 完成多模型表名重写、字段解析与行数控制；
+模型编码按长度倒序改写，真实执行与 `dryRun` 共用同一条改写链路；
 真实执行 SQL（物理表名）不回传给模型，模型只看列类型、预览行与 `csvPath`。
 `dryRun=true` 的执行计划最多返回 20 行 / 4,000 字符；执行端口只拼接固定前缀
 `explain `，不接受调用方传入 `EXPLAIN ANALYZE`。
@@ -158,7 +155,7 @@ Java 负责只读 SQL 校验、JDBC 执行、CSV 落盘与 artifact 登记。`ru
 
 | 工具/族 | 代码入口 | 作用 |
 |---|---|---|
-| `get_ui_components` | `common/openui/GetUiComponentsTool.java` | 获取 UI 组件 |
+| `get_ui_components` | `common/openui/GetUiComponentsTool.java` | 无参返回组件索引；`names` / `query` / `category` 取完整定义 |
 | `canvas_publish` | `common/canvas/CanvasPublishTool.java` | 发布 HTML 预览 |
 | OpenUI names | `common/openui/OpenUiToolNames.java` | 工具名常量 |
 
