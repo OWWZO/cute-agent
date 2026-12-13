@@ -103,14 +103,21 @@ export type ToolChipInput = {
   status?: string;
 };
 
+function rawKey(name: string): string {
+  return (name ?? "").trim().toLowerCase().replace(/[\s-]+/g, "_");
+}
+
 export function normalizeToolName(name: string): string {
-  const lower = (name ?? "").trim().toLowerCase().replace(/[\s-]+/g, "_");
-  return NAME_ALIASES[lower] ?? lower;
+  const key = rawKey(name);
+  return NAME_ALIASES[key] ?? key;
 }
 
 export function toolLabel(name: string): string {
-  const key = normalizeToolName(name);
-  return TOOL_LABELS[key] ?? (name?.trim() || "Tool");
+  const key = rawKey(name);
+  // code_mode 与 code_execution 共用 execute 卡渲染，但两者不是同一个工具：
+  // 前者是 JS 编排，后者是 Python 解释器，标签必须区分。
+  if (key === "code_mode") return "Code Mode";
+  return TOOL_LABELS[NAME_ALIASES[key] ?? key] ?? (name?.trim() || "Tool");
 }
 
 function clip(s: string, max = SUMMARY_MAX): string {

@@ -18,11 +18,15 @@ public final class OpenUiResources {
     /** 扩展组件目录：get_ui_components 的返回值。 */
     public static final String COMPONENTS_CATALOG = "openui/components-extended.txt";
 
+    /** 扩展组件索引：get_ui_components 无参时的返回值（组件名 + 一行签名）。 */
+    public static final String COMPONENTS_INDEX = "openui/components-index.txt";
+
     /** Autofix 用的 cloud 形态组件库声明（`]]>openui:config` 块），只发给 Thesys，不进模型上下文。 */
     public static final String AUTOFIX_CONFIG = "openui/openui-cloud-config.txt";
 
     private static final LazyResource RESIDENT_PROMPT_RESOURCE = new LazyResource(RESIDENT_PROMPT);
     private static final LazyResource COMPONENTS_CATALOG_RESOURCE = new LazyResource(COMPONENTS_CATALOG);
+    private static final LazyResource COMPONENTS_INDEX_RESOURCE = new LazyResource(COMPONENTS_INDEX);
     private static final LazyResource AUTOFIX_CONFIG_RESOURCE = new LazyResource(AUTOFIX_CONFIG);
 
     private OpenUiResources() {
@@ -34,6 +38,10 @@ public final class OpenUiResources {
 
     public static String componentsCatalog() {
         return COMPONENTS_CATALOG_RESOURCE.get();
+    }
+
+    public static String componentsIndex() {
+        return COMPONENTS_INDEX_RESOURCE.get();
     }
 
     public static String autofixConfigBlock() {

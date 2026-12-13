@@ -177,7 +177,7 @@ describe("ToolCatalog", () => {
 
   it("builds a draft, keeps files outside the message, deduplicates them, and calls the parent", async () => {
     const tool = getTool("base-document-read");
-    const toolFunction = getFunction(tool, "csv_processor");
+    const toolFunction = getFunction(tool, "image_ocr");
     const repeatedFileFunction: ToolFunction = {
       ...toolFunction,
       fields: [
@@ -188,12 +188,11 @@ describe("ToolCatalog", () => {
         },
       ],
     };
-    const file = new File(["a,b\n1,2"], "data.csv", { type: "text/csv" });
+    const file = new File(["png-bytes"], "shot.png", { type: "image/png" });
     const values = {
-      file,
+      files: [file],
       same_file: file,
-      operation: "read",
-      row_limit: 200,
+      languages: ["zh"],
     };
     const onStartToolTask = vi.fn();
 
@@ -206,8 +205,8 @@ describe("ToolCatalog", () => {
     expect(errors).toEqual({});
     expect(onStartToolTask).toHaveBeenCalledOnce();
     const draft = onStartToolTask.mock.calls[0]?.[0];
-    expect(draft?.message).toContain("BaseTool 的 csv_processor");
-    expect(draft?.message).not.toContain("data.csv");
+    expect(draft?.message).toContain("BaseTool 的 image_ocr");
+    expect(draft?.message).not.toContain("shot.png");
     expect(draft?.files).toEqual([file]);
   });
 

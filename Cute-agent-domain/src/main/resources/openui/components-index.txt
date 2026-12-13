@@ -1,0 +1,183 @@
+# generated from library.ts@be3362b07594 — regenerate with npm run openui:build
+
+Component index beyond the core set already in your system prompt.
+Call get_ui_components with { names: [...] }, { category: "<group>" } or { query: "..." } for full definitions.
+
+### Layout
+Tabs(items: TabItem[])
+TabItem(value: string, trigger: string, content: (…)[])
+Accordion(items: AccordionItem[])
+AccordionItem(value: string, trigger: string, content: (…)[])
+Steps(items: StepsItem[])
+StepsItem(title: string, details: string)
+Carousel(children: (…)[][], variant?: "card" | "sunk")
+Separator(orientation?: "horizontal" | "vertical", decorative?: boolean)
+Modal(title: string, open?: $binding<boolean>, children: (…)[], size?: "sm" | "md" | "lg")
+
+### Content
+MarkDownRenderer(textMarkdown: string, variant?: "clear" | "card" | "sunk")
+Callout(variant: "info" | "warning" | "error" | "success" | "neutral", title: string, description: string, visible?: $binding<boolean>)
+TextCallout(variant?: "neutral" | "info" | "warning" | "success" | "danger", title?: string, description?: string)
+Image(alt: string, src?: string)
+ImageBlock(src: string, alt?: string)
+ImageGallery(images: {src: string, alt?: string, details?: string}[])
+CodeBlock(language: string, codeString: string)
+InlineHeader(heading: string, description?: string)
+
+### Tables
+EditableTable(name?: string, columns?: {type: "text" | "number" | "date-single" | "select" | "url", key?: string, header?: string, width?: number, options?: {value: string, label: string}[]}[], data?: {id: string, values: (string | number)[]}[])
+
+### Charts (2D)
+BarChart(labels: string[], series: Series[], variant?: "grouped" | "stacked", xLabel?: string, yLabel?: string, height?: number)
+LineChart(labels: string[], series: Series[], variant?: "linear" | "natural" | "step", xLabel?: string, yLabel?: string, height?: number)
+AreaChart(labels: string[], series: Series[], variant?: "linear" | "natural" | "step", xLabel?: string, yLabel?: string, height?: number)
+RadarChart(labels: string[], series: Series[])
+HorizontalBarChart(labels: string[], series: Series[], variant?: "grouped" | "stacked", xLabel?: string, yLabel?: string)
+Series(category: string, values: number[])
+
+### Charts (1D)
+PieChart(labels: string[], values: number[], variant?: "pie" | "donut", appearance?: "circular" | "semiCircular")
+RadialChart(labels: string[], values: number[])
+SingleStackedBarChart(labels: string[], values: number[])
+
+### Charts (Scatter)
+ScatterChart(datasets: ScatterSeries[], xLabel?: string, yLabel?: string)
+ScatterSeries(name: string, points: Point[])
+Point(x: number, y: number, z?: number)
+
+### Forms
+FormControl(label: string, input: Input | TextArea | Select | DatePicker | Slider | CheckBoxGroup | RadioGroup | Chips | OptionCards, hint?: string)
+Label(text: string)
+Input(name: string, placeholder?: string, type?: "text" | "email" | "password" | "number" | "url", rules?: {required?: boolean, email?: boolean, url?: boolean, numeric?: boolean, min?: number, max?: number, minLength?: number, maxLength?: number, pattern?: string}, value?: $binding<string>)
+TextArea(name: string, placeholder?: string, rows?: number, rules?: {required?: boolean, email?: boolean, url?: boolean, numeric?: boolean, min?: number, max?: number, minLength?: number, maxLength?: number, pattern?: string}, value?: $binding<string>)
+Select(name: string, items: SelectItem[], placeholder?: string, rules?: {required?: boolean, email?: boolean, url?: boolean, numeric?: boolean, min?: number, max?: number, minLength?: number, maxLength?: number, pattern?: string}, value?: $binding<string>, size?: "small" | "medium" | "large")
+SelectItem(value: string, label: string)
+DatePicker(name: string, mode?: "single" | "range", rules?: {required?: boolean, email?: boolean, url?: boolean, numeric?: boolean, min?: number, max?: number, minLength?: number, maxLength?: number, pattern?: string}, value?: $binding<any>)
+Slider(name: string, variant: "continuous" | "discrete", min: number, max: number, step?: number, defaultValue?: number[], label?: string, rules?: {required?: boolean, email?: boolean, url?: boolean, numeric?: boolean, min?: number, max?: number, minLength?: number, maxLength?: number, pattern?: string}, value?: $binding<number[]>)
+CheckBoxGroup(name: string, items: CheckBoxItem[], rules?: {required?: boolean, email?: boolean, url?: boolean, numeric?: boolean, min?: number, max?: number, minLength?: number, maxLength?: number, pattern?: string}, value?: $binding<Record<string, boolean>>)
+CheckBoxItem(label: string, description: string, name: string, defaultChecked?: boolean)
+RadioGroup(name: string, items: RadioItem[], defaultValue?: string, rules?: {required?: boolean, email?: boolean, url?: boolean, numeric?: boolean, min?: number, max?: number, minLength?: number, maxLength?: number, pattern?: string}, value?: $binding<string>)
+RadioItem(label: string, description: string, value: string)
+SwitchGroup(name: string, items: SwitchItem[], variant?: "clear" | "card" | "sunk", value?: $binding<Record<string, boolean>>)
+SwitchItem(label?: string, description?: string, name: string, defaultChecked?: boolean)
+Chips(name: string, type?: "single" | "multiple", items?: ChipItem[], rules?: {required?: boolean, email?: boolean, url?: boolean, numeric?: boolean, min?: number, max?: number, minLength?: number, maxLength?: number, pattern?: string}, defaultValue?: string | string[])
+ChipItem(value: string, label: string, icon?: Icon, disabled?: boolean)
+OptionCards(name: string, type?: "single" | "multiple", items?: OptionCard[], rules?: {required?: boolean, email?: boolean, url?: boolean, numeric?: boolean, min?: number, max?: number, minLength?: number, maxLength?: number, pattern?: string}, defaultValue?: string | string[])
+OptionCard(value: string, title: string, subtitle?: string, topContent?: Icon | Image, disabled?: boolean)
+
+### Buttons
+Buttons(buttons: Button[], direction?: "row" | "column")
+IconButton(name: string, icon: Icon, action?: ActionExpression, variant?: "primary" | "secondary" | "tertiary", size?: "extra-small" | "small" | "medium" | "large", shape?: "square" | "circle")
+
+### Data Display
+TagBlock(tags: string[], size?: "sm" | "md" | "lg")
+Tag(text: string, icon?: Icon, size?: "sm" | "md" | "lg", variant?: "neutral" | "info" | "success" | "warning" | "danger")
+EntityList(rows?: {left: string, right: string, rightVariant?: "text" | "number"}[], size?: "small" | "default", header?: {left: string, right: string, rightVariant?: "text" | "number"}, footer?: {left: string, right: string, rightVariant?: "text" | "number"})
+ListBlock(items: ListItem[], variant?: "number" | "image", size?: "default" | "small")
+ListItem(title: string, subtitle?: string, image?: {src: string, alt: string}, actionLabel?: string, action?: ActionExpression)
+
+### Cards
+SnippetCardBlock(items: SnippetCardItem[], layout?: "grid", responsive?: boolean, action?: ActionExpression, gap?: number | string)
+SnippetCardItem(id?: string, lhs: IconText | ImageText, rhs?: Text | BoldText)
+OverviewCardBlock(items: OverviewCardItem[], layout?: "grid" | "carousel", responsive?: boolean, action?: ActionExpression, gap?: number | string)
+OverviewCardItem(id?: string, top: IconText | ImageText | Text, bottom?: MetricIndicatorInline)
+ContextCardBlock(items: ContextCardItem[], layout?: "grid" | "carousel", responsive?: boolean, action?: ActionExpression, gap?: number | string)
+ContextCardItem(id?: string, title: string | Tag, body?: string, bgColor?: "gray", bgImageSrc?: string, bgImageAlt?: string)
+CompositeCardBlock(items: CompositeCardItem[], layout?: "grid" | "carousel", responsive?: boolean, action?: ActionExpression, gap?: number | string)
+CompositeCardItem(id?: string, header?: IconText | ImageText | ImageTextLarge | Text | Image, body?: (…)[], footer?: {price?: BoldText | MetricIndicatorWithStrikethrough, button?: Button})
+VisualCardBlock(items: VisualCardItem[], layout?: "grid" | "carousel", responsive?: boolean, action?: ActionExpression, gap?: number | string)
+VisualCardItem(body: BoldText, id?: string, bgImageSrc?: string, tag?: Tag, bgImageAlt?: string)
+Text(variant?: "text" | "number", value: string, subtext?: string, subtextVariant?: "text" | "number" | "metric", size?: "xs" | "sm" | "md" | "lg")
+BoldText(variant?: "text" | "number", value: string, subtext?: string, subtextVariant?: "text" | "number" | "metric", size?: "xs" | "sm" | "md" | "lg")
+IconText(icon: Icon, iconVariant?: "neutral" | "info" | "success" | "warning" | "danger" | "inverted" | "filled" | "soft", iconSize?: "xs" | "s" | "m" | "l" | "xl" | "sm" | "md" | "lg", title: string, subtitle?: string, bold?: boolean, layout?: "horizontal" | "vertical")
+ImageText(src: string, alt?: string, title: string, subtitle?: string, bold?: boolean, layout?: "horizontal" | "vertical", imageSize?: number)
+ImageTextLarge(src: string, alt?: string, title: string, subtitle?: string, bold?: boolean)
+MetricIndicatorInline(value: string, subtext?: string, trend?: {direction: "up" | "down", value: number})
+MetricIndicatorWithStrikethrough(value: string, subtext?: string, previousValue?: string, trend?: {direction: "up" | "down", value: number})
+
+### Extended capabilities
+HeatmapChart(data: Record<string, string | number>[], categoryKey: string, rampMode?: "sequential" | "diverging", showCellLabels?: boolean, legend?: boolean, height?: number)
+FunnelChart(data: Record<string, string | number>[], categoryKey: string, dataKey: string, orientation?: "horizontal" | "vertical", showPercentage?: boolean, height?: number)
+CalendarHeatmap(data: {date: string, value: string | number | any}[], range?: "6m" | "12m", height?: number)
+MiniBarChart(data: (string | number | any | {value: string | number | any, label?: string})[], size?: number)
+MiniLineChart(data: (string | number | any | {value: string | number | any, label?: string})[], size?: number, variant?: "linear" | "natural" | "step")
+MiniAreaChart(data: (string | number | any | {value: string | number | any, label?: string})[], size?: number, variant?: "linear" | "natural" | "step")
+Map(markers: MapMarker[], route?: boolean, selected?: $binding<string>, height?: number)
+MapMarker(label: string, lat: number, lng: number, category?: string, icon?: string)
+Svg(children: Node[], viewBox: string, width?: Length, height?: Length)
+Circle(cx: number, cy: number, r: number, fill?: Color, stroke?: Color, strokeWidth?: number, opacity?: number)
+Ellipse(cx: number, cy: number, rx: number, ry: number, fill?: Color, stroke?: Color, strokeWidth?: number, opacity?: number)
+Rect(x: number, y: number, width: number, height: number, fill?: Color, stroke?: Color, strokeWidth?: number, opacity?: number, rx?: number)
+Line(x1: number, y1: number, x2: number, y2: number, stroke?: Color, strokeWidth?: number, opacity?: number)
+Path(d: string, fill?: Color, stroke?: Color, strokeWidth?: number, opacity?: number)
+Polyline(points: string, stroke?: Color, strokeWidth?: number, fill?: Color, opacity?: number)
+Polygon(points: string, fill?: Color, stroke?: Color, strokeWidth?: number, opacity?: number)
+G(children: Node[], transform?: string, opacity?: number)
+SvgText(text: string, x: number, y: number, size?: number, fill?: Color, anchor?: "start" | "middle" | "end", weight?: "normal" | "medium" | "semibold")
+HtmlView(html: string, height?: number, title?: string)
+YouTube(video: string, title?: string)
+Flashcard(front: string | Node[], back: string | Node[], hint?: string)
+Celebration(when: boolean)
+Math(tex: string, inline?: boolean)
+Popover(trigger: string | Node[], content: string | Node[])
+Timer(seconds: $binding<number>, label?: string)
+Pressable(children: Node[], action?: ActionExpression, selected?: boolean, padding?: number, background?: Color, radius?: Radius)
+SegmentedControl(value: $binding<string>, options: (string | {value: string, label: string})[], block?: boolean)
+Grid(children: Node[], columns?: number, minChildWidth?: number, gap?: number)
+
+## Functions
+
+@First(array: any[]) → any
+@Last(array: any[]) → any
+@Min(numbers: number[]) → number
+@Max(numbers: number[]) → number
+@Sort(array: any[], field: string, direction?: "asc" | "desc") → any[]
+@Abs(number: number | number[]) → number | number[]
+@Floor(number: number | number[]) → number | number[]
+@Ceil(number: number | number[]) → number | number[]
+@Prepend(list: any[], item: any) → any[]
+@Concat(list: any[], more: any[]) → any[]
+@RemoveAt(list: any[], index: number) → any[]
+@Update(list: any[], field: string, value: any, setField: string, setValue: any) → any[]
+@Find(list: any[], field: string, value: any) → any
+@IndexOf(list: any[], item: any) → number
+@Take(list: any[], n: number) → any[]
+@Slice(list: any[] | string, start: number, end?: number) → any[] | string
+@Unique(list: any[]) → any[]
+@Reverse(list: any[]) → any[]
+@Pick(list: any[]) → any
+@Shuffle(list: any[]) → any[]
+@Flatten(list: any[]) → any[]
+@Chunk(list: any[], size: number) → any[][]
+@Pow(base: number, exponent: number) → number
+@Sqrt(number: number) → number
+@Random(min: number, max: number, integer?: boolean) → number
+@Lerp(a: number, b: number, t: number) → number
+@Allocate(total: number, weights: number[], decimals?: number) → number[]
+@Payment(principal: number, rate: number, periods: number) → number
+@Convert(value: number, from: string, to: string) → number
+@Pad(value: string | number, length: number, char?: string) → string
+@Upper(text: string) → string
+@Lower(text: string) → string
+@Trim(text: string) → string
+@Capitalize(text: string) → string
+@Split(text: string, sep?: string) → string[]
+@Replace(text: string, find: string, replacement: string) → string
+@Duration(seconds: number, style?: "short" | "clock") → string
+@MixColor(from: string, to: string, t: number) → string
+@Now() → string
+@AddDays(date: string | number, days: number) → string
+@AddMonths(date: string | number, months: number) → string
+@DaysBetween(from: string | number, to: string | number) → number
+@MonthsBetween(from: string | number, to: string | number) → number
+@StartOf(date: string | number, unit: "week" | "month" | "year") → string
+@GroupBy(rows: any[], key: string, field?: string, agg?: "sum" | "avg" | "count" | "min" | "max") → {key: string | number, value: number}[]
+@Pivot(rows: any[], rowKey: string, colKey: string, field?: string, agg?: "sum" | "avg" | "count" | "min" | "max") → Record<string, string | number>[]
+@Top(rows: any[], field: string, n: number, direction?: "desc" | "asc") → any[]
+@Between(rows: any[], field: string, min?: any, max?: any) → any[]
+@Bucket(rows: any[], dateField: string, unit: "day" | "week" | "month", field?: string, agg?: "sum" | "avg" | "count" | "min" | "max") → {key: string | number, value: number}[]
+@Cumulative(rows: any[], field: string) → any[]
+@MovingAvg(rows: any[], field: string, window: number) → any[]
+@Change(current: number, previous: number) → number
+@Histogram(values: number[], bins: number, min?: number, max?: number) → {key: string, value: number, start: number, end: number}[]
+@Stats(values: number[]) → {count: number, min: number, max: number, mean: number, median: number, stdev: number}

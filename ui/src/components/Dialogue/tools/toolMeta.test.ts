@@ -86,6 +86,8 @@ describe("toolMeta", () => {
 
   it("labels and chips", () => {
     expect(toolLabel("web_search")).toBe("Search");
+    expect(toolLabel("code_mode")).toBe("Code Mode");
+    expect(toolLabel("code_execution")).toBe("Bash");
     expect(
       toolChip({
         name: "read",

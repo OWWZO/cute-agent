@@ -181,7 +181,7 @@ describe("AgentDetailPanel shared conversation renderer", () => {
               childSessionId: undefined,
               status: "failed",
               isFinal: true,
-              errorMsg: "同时运行的子 Agent 已超过 8 个",
+              errorMsg: "同时运行的子 Agent 已超过 10 个",
               input: { prompt: "research", subagent_type: "Explore" },
           } as unknown as CHAT.Task)}
         chat={childSessionChat}

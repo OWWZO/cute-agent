@@ -304,64 +304,10 @@ const MANUAL_TOOL_CATALOG: ToolCatalogItem[] = [
   baseToolItem({
     id: "base-document-read",
     title: "文档读取",
-    description: "读取常见文档、表格、PDF 与图片，并提取需要的信息。",
+    description: "识别图片中的文字并提取需要的信息。",
     category: "document",
     iconKey: "file-input",
     functions: [
-      baseToolFunction("csv_processor", "读取 CSV 表格", "读取、统计或查询 CSV/TSV 表格内容。", [
-        field("file", "CSV/TSV 文件", "file", {
-          required: true,
-          accept: ".csv,.tsv"
-        }),
-        field("operation", "读取方式", "select", {
-          options: options(["read", "读取行"], ["stats", "统计摘要"], ["query", "筛选查询"], ["convert", "格式转换"]),
-          defaultValue: "read"
-        }),
-        field("row_limit", "读取行数", "number", {
-          min: 1,
-          max: 5000,
-          defaultValue: 200
-        }),
-      ]),
-      baseToolFunction("excel_reader", "读取 Excel", "读取 Excel 工作表、指定区域或表格摘要。", [
-        field("file", "Excel 文件", "file", {
-          required: true,
-          accept: ".xlsx,.xls,.xlsm"
-        }),
-        field("sheet", "工作表名称", "text"),
-        field("cell_range", "单元格范围", "text", { placeholder: "例如 A1:F30" }),
-      ]),
-      baseToolFunction("html_processor", "读取 HTML", "读取 HTML 文件并提取链接、表格或页面元数据。", [
-        field("file", "HTML 文件", "file", {
-          required: true,
-          accept: ".html,.htm"
-        }),
-        field("operation", "提取内容", "select", {
-          options: options(["read", "正文"], ["extract_links", "链接"], ["extract_tables", "表格"], ["extract_metadata", "页面元数据"]),
-          defaultValue: "read"
-        }),
-        field("selector", "CSS 选择器", "text"),
-      ]),
-      baseToolFunction("word_reader", "读取 Word 文档", "提取 Word 文档的段落、标题和表格内容。", [
-        field("file", "Word 文档", "file", {
-          required: true,
-          accept: ".doc,.docx,.docm"
-        }),
-        field("section", "目标章节", "text"),
-        field("include_tables", "包含表格", "boolean", { defaultValue: true }),
-      ]),
-      baseToolFunction("pdf_reader", "读取 PDF", "读取 PDF 页面、检索文本或提取表格。", [
-        field("file", "PDF 文件", "file", {
-          required: true,
-          accept: ".pdf"
-        }),
-        field("operation", "读取方式", "select", {
-          options: options(["read", "读取正文"], ["extract_tables", "提取表格"], ["search", "搜索文本"], ["extract_links", "提取链接"]),
-          defaultValue: "read"
-        }),
-        field("pages", "页码范围", "text", { placeholder: "例如 1-5" }),
-        field("keyword", "搜索词", "text"),
-      ]),
       baseToolFunction("image_ocr", "图片文字识别", "识别图片中的文字并保留主要段落与字段结构。", [
         field("files", "图片文件", "files", {
           required: true,
@@ -374,77 +320,6 @@ const MANUAL_TOOL_CATALOG: ToolCatalogItem[] = [
           defaultValue: ["zh", "en"]
         }),
       ]),
-    ],
-  }),
-  baseToolItem({
-    id: "base-document-create",
-    title: "文档生成",
-    description: "生成文档、演示文稿、表格、模板与主题文件。",
-    category: "creation",
-    iconKey: "file-output",
-    functions: [
-      baseToolFunction("document_generate", "生成文档", "根据内容生成 PDF、DOCX、HTML 或 Markdown 文档。", [
-        field("title", "文档标题", "text", { required: true }),
-        field("content", "文档内容", "textarea", {
-          required: true,
-          placeholder: "输入或描述需要整理的内容"
-        }),
-        field("format", "文件格式", "select", {
-          options: options(["docx", "Word"], ["pdf", "PDF"], ["html", "HTML"], ["markdown", "Markdown"]),
-          defaultValue: "docx"
-        }),
-        field("output_path", "输出路径", "local-path", { required: true }),
-      ], "write"),
-      baseToolFunction("slides_generate", "生成演示文稿", "根据大纲生成分页面的 PowerPoint 演示文稿。", [
-        field("title", "演示标题", "text", { required: true }),
-        field("outline", "演示大纲", "textarea", {
-          required: true,
-          placeholder: "描述每页主题或粘贴分点大纲"
-        }),
-        field("slide_count", "页数", "number", {
-          min: 1,
-          max: 40,
-          defaultValue: 10
-        }),
-        field("theme", "视觉主题", "text"),
-      ], "write"),
-      baseToolFunction("excel_generator", "生成 Excel", "创建包含多个工作表、表头和公式的 Excel 文件。", [
-        field("workbook_name", "工作簿名称", "text", { required: true }),
-        field("sheets", "工作表内容", "textarea", {
-          required: true,
-          placeholder: "逐项描述工作表、列和数据"
-        }),
-        field("output_path", "输出路径", "local-path"),
-      ], "write"),
-      baseToolFunction("template_filler", "填充文档模板", "使用变量填充现有模板并生成结果文件。", [
-        field("template", "模板文件", "file", {
-          required: true,
-          accept: ".docx,.html,.md,.txt"
-        }),
-        field("variables", "变量内容", "textarea", {
-          required: true,
-          placeholder: "填写变量名和值，或描述替换规则"
-        }),
-        field("output_path", "输出路径", "local-path"),
-      ], "write"),
-      baseToolFunction("document_template", "管理文档模板", "查看、保存或按已配置模板生成文档。", [
-        field("action", "模板操作", "select", {
-          required: true,
-          options: options(["list", "查看模板"], ["get", "读取模板"], ["save", "保存模板"], ["preview", "预览模板"], ["generate", "生成文档"]),
-          defaultValue: "list"
-        }),
-        field("template_name", "模板名称", "text"),
-        field("content", "模板内容或生成说明", "textarea"),
-      ], "write"),
-      baseToolFunction("theme_designer", "设计文档主题", "创建或查看文档与演示文稿使用的视觉主题。", [
-        field("action", "主题操作", "select", {
-          required: true,
-          options: options(["list", "查看主题"], ["get", "读取主题"], ["create", "创建主题"]),
-          defaultValue: "create"
-        }),
-        field("theme_name", "主题名称", "text"),
-        field("style", "风格描述", "textarea", { placeholder: "描述色彩、字体和整体气质" }),
-      ], "write"),
     ],
   }),
   baseToolItem({

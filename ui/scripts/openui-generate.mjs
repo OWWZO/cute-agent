@@ -2,7 +2,8 @@
  * 一次性构建脚本：把 library.ts 的组件库固化成四个静态产物。
  *
  *   src/generated/openui/prompt-resident.txt    常驻提示词（注入主 agent system prompt）
- *   src/generated/openui/components-extended.txt 扩展目录（get_ui_components 工具的返回值）
+ *   src/generated/openui/components-index.txt   组件索引（get_ui_components 无参返回值）
+ *   src/generated/openui/components-extended.txt 扩展目录全文（按 query/name 筛选取详情）
  *   src/generated/openui/spec.json               组件 schema（前端做渲染校验）
  *   src/generated/openui/openui-cloud-config.txt 云端渲染配置
  *
@@ -165,6 +166,15 @@ function splitComponentGroups(lines) {
 
 const signatureName = (line) => line.slice(0, line.indexOf('('));
 const stripDescription = (line) => line.split(' — ')[0];
+/**
+ * 索引里把超长联合类型折叠成 (…)：只折叠 `: (A | B | C | ...)` 这种类型枚举，
+ * 保留参数名/顺序/可选性；不动参数列表本身，也不动 "a" | "b" 这种字面量枚举。
+ */
+const compactSignature = (line) =>
+  stripDescription(line).replace(
+    /(:\s*)\([A-Za-z][A-Za-z0-9]*(?:\s*\|\s*[A-Za-z][A-Za-z0-9]*){3,}\)/g,
+    '$1(…)'
+  );
 
 function buildResident(sections, hash) {
   const componentGroups = splitComponentGroups(sectionBody(sections, 'Component Signatures'));
@@ -265,6 +275,34 @@ function buildExtended(sections, hash) {
   return parts.join('\n');
 }
 
+/**
+ * 无参索引：只保留组件名 + 一行签名，去掉描述。
+ * 目标 < 8KB，让它直接进上下文、不触发 observation 落盘。
+ */
+function buildIndex(sections, hash) {
+  const componentGroups = splitComponentGroups(sectionBody(sections, 'Component Signatures'));
+  const functionLines = sectionBody(sections, 'Built-in Functions').filter((line) => line.startsWith('@'));
+  const restFunctions = functionLines.filter((line) => !CORE_FUNCTIONS.includes(line.split('(')[0]));
+
+  const parts = [
+    `# generated from library.ts@${hash} — regenerate with npm run openui:build`,
+    '',
+    'Component index beyond the core set already in your system prompt.',
+    'Call get_ui_components with { names: [...] }, { category: "<group>" } or { query: "..." } for full definitions.',
+  ];
+
+  for (const group of componentGroups) {
+    const rest = group.signatures
+      .filter((line) => !CORE_COMPONENTS.includes(signatureName(line)))
+      .map(compactSignature);
+    if (!rest.length) continue;
+    parts.push('', `### ${group.name}`, ...rest);
+  }
+
+  parts.push('', '## Functions', '', ...restFunctions.map(compactSignature), '');
+  return parts.join('\n');
+}
+
 function writeArtifact(name, content) {
   const file = join(outDir, name);
   writeFileSync(file, content, 'utf8');
@@ -323,9 +361,11 @@ function main() {
     const sections = splitSections(readFileSync(promptFile, 'utf8'));
     const resident = buildResident(sections, hash);
     const extended = buildExtended(sections, hash);
+    const index = buildIndex(sections, hash);
 
     console.log(`[openui] 产物（library.ts@${hash}）：`);
     const residentBytes = writeArtifact('prompt-resident.txt', resident);
+    writeArtifact('components-index.txt', index);
     writeArtifact('components-extended.txt', extended);
     const specBytes = readFileSync(join(outDir, 'spec.json')).byteLength;
     console.log(`  ${'spec.json'.padEnd(24)} ${String(specBytes).padStart(7)} B`);
