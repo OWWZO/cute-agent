@@ -1,4 +1,4 @@
-"""Code-execution sandbox backend selection (local subprocess vs E2B cloud)."""
+"""Code-execution sandbox backend selection (local subprocess, E2B or Floo cloud)."""
 
 from __future__ import annotations
 
@@ -10,9 +10,11 @@ from typing import Any, Literal
 
 from cute_tool.tool.e2b_file_upload import write_e2b_files
 
-SandboxBackendName = Literal["local", "e2b"]
+SandboxBackendName = Literal["local", "e2b", "floo"]
 
 _DEFAULT_E2B_WORKDIR = "/home/user/workspace"
+_DEFAULT_FLOO_WORKDIR = "/workspace"
+_DEFAULT_FLOO_APP_NAME = "cute-agent"
 _DEFAULT_BACKEND: SandboxBackendName = "local"
 _DEFAULT_FULL_PAUSE_DEBOUNCE_SEC = 3
 _DEFAULT_FS_ONLY_IDLE_SEC = 1200
@@ -34,10 +36,11 @@ _E2B_DESKTOP_CHROMIUM_HEALTH_CHECK = (
 
 def get_sandbox_backend() -> SandboxBackendName:
     raw = (os.getenv("CODE_SANDBOX_BACKEND") or _DEFAULT_BACKEND).strip().lower()
-    if raw in {"local", "e2b"}:
+    if raw in {"local", "e2b", "floo"}:
         return raw  # type: ignore[return-value]
     raise ValueError(
-        f"Unsupported CODE_SANDBOX_BACKEND={raw!r}; expected 'local' or 'e2b'"
+        f"Unsupported CODE_SANDBOX_BACKEND={raw!r}; "
+        "expected 'local', 'e2b' or 'floo'"
     )
 
 
@@ -49,6 +52,43 @@ def require_e2b_api_key() -> str:
             "生产环境请配置密钥，本地调试可设 CODE_SANDBOX_BACKEND=local"
         )
     return api_key
+
+
+def require_floo_api_key() -> str:
+    """Floo API key from FLOO_API_KEY (the floo-sandbox SDK variable).
+
+    FLOO_KEY is accepted as an alias and mirrored into FLOO_API_KEY so the
+    SDK, which reads the environment itself, sees it.
+    """
+    api_key = (os.getenv("FLOO_API_KEY") or "").strip()
+    if not api_key:
+        api_key = (os.getenv("FLOO_KEY") or "").strip()
+        if api_key:
+            os.environ["FLOO_API_KEY"] = api_key
+    if not api_key:
+        raise RuntimeError(
+            "CODE_SANDBOX_BACKEND=floo but no Floo API key is configured; "
+            "set FLOO_API_KEY (see https://getfloo.com/docs/guides/mcp), "
+            "or use CODE_SANDBOX_BACKEND=local for local debugging"
+        )
+    return api_key
+
+
+def get_floo_app_name() -> str:
+    return (os.getenv("FLOO_APP_NAME") or "").strip() or _DEFAULT_FLOO_APP_NAME
+
+
+def get_floo_workdir() -> str:
+    value = (os.getenv("FLOO_WORKDIR") or _DEFAULT_FLOO_WORKDIR).strip()
+    return value.rstrip("/") or _DEFAULT_FLOO_WORKDIR
+
+
+def get_floo_sandbox_timeout_seconds(exec_timeout_seconds: float) -> int:
+    """Sandbox lifetime (seconds). Must outlive a single exec timeout."""
+    raw = (os.getenv("FLOO_TIMEOUT_SEC") or "").strip()
+    if raw:
+        return max(60, int(raw))
+    return max(300, int(exec_timeout_seconds) + 120)
 
 
 def get_e2b_template() -> str | None:
