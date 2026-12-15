@@ -23,9 +23,12 @@ type ConversationTimelineProps = {
   onChangePlan?: () => void;
   onUndo?: () => void;
   onOpenWorkspaceFiles?: () => void;
+  /** summary 首屏之后，展开某一轮时补完整执行轨迹。 */
+  onLoadTrajectory?: (turnId: string) => Promise<unknown> | void;
   /** 只有该轮显示撤销；通常传最后一轮。 */
   undoTurnId?: string;
   onReview?: (sessionId: string, requestIds: string[]) => void;
+  defaultToolGroupsOpen?: boolean;
 };
 
 /**
@@ -46,8 +49,10 @@ export const ConversationTimeline = memo(function ConversationTimeline({
   onChangePlan,
   onUndo,
   onOpenWorkspaceFiles,
+  onLoadTrajectory,
   undoTurnId,
   onReview,
+  defaultToolGroupsOpen,
 }: ConversationTimelineProps) {
   return (
     <div className="flex flex-col">
@@ -66,6 +71,8 @@ export const ConversationTimeline = memo(function ConversationTimeline({
           onUndo={onUndo && unit.turnId === undoTurnId ? onUndo : undefined}
           onReview={onReview}
           onOpenWorkspaceFiles={onOpenWorkspaceFiles}
+          onLoadTrajectory={onLoadTrajectory}
+          defaultToolGroupsOpen={defaultToolGroupsOpen}
         />
       ))}
     </div>

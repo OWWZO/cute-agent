@@ -5,8 +5,8 @@
  * 来补事实。未知 kind 一律降级为 systemNotice，未知字段直接忽略。
  */
 
-export const CONVERSATION_PROTOCOL_VERSION = "2.0";
-export const CONVERSATION_PROTOCOL_MAJOR = 2;
+export const CONVERSATION_PROTOCOL_VERSION = "3.0";
+export const CONVERSATION_PROTOCOL_MAJOR = 3;
 
 /**
  * 主版本相同才兼容；缺省版本按当前版本处理。
@@ -58,6 +58,14 @@ export type TurnWorkSegmentPayload = {
   endedAt?: string;
 };
 
+export type TurnHeaderOrigin = "userInput" | "backgroundResult";
+
+export type TurnHeaderOriginMeta = {
+  backgroundSource: "subagent" | "bash" | "generic";
+  workId: string;
+  title: string;
+};
+
 export type TurnHeaderPayload = {
   title?: string;
   startedAt?: string;
@@ -65,6 +73,8 @@ export type TurnHeaderPayload = {
   status?: ConversationRowStatus;
   runOutcome?: string;
   runKind?: string;
+  origin?: TurnHeaderOrigin;
+  originMeta?: TurnHeaderOriginMeta;
   runIds?: string[];
   /** 轮次是否已收口；由服务端给出，前端不得自行推断。 */
   closed?: boolean;
@@ -77,6 +87,47 @@ export type TurnHeaderPayload = {
   endedAt?: string;
   activeMs?: number;
   durationMs?: number;
+};
+
+export type RunningSubagentStatus = "running" | "waiting" | "blocked";
+
+export type RunningSubagent = {
+  childSessionId: string;
+  agentId?: string;
+  toolCallId?: string;
+  subagentType: string;
+  title: string;
+  summary?: string;
+  status: RunningSubagentStatus;
+  startedAt?: string;
+};
+
+export type SubagentRoster = {
+  revision: number;
+  childSessionIds: string[];
+  running: RunningSubagent[];
+  endedTotal: number;
+  degraded?: boolean;
+};
+
+export type BackgroundWorkKind = "subagent" | "bash" | "generic";
+export type BackgroundWorkStatus =
+  | "running"
+  | "resultPending"
+  | "failed"
+  | "cancelled";
+
+export type BackgroundWork = {
+  workId: string;
+  kind: BackgroundWorkKind;
+  title: string;
+  status: BackgroundWorkStatus;
+  startedAt?: string;
+  endedAt?: string;
+  cancellable?: boolean;
+  blocked?: boolean;
+  anchorRowId?: string | null;
+  childSessionId?: string;
 };
 
 export type UserInputAttachment = {
@@ -94,6 +145,10 @@ export type UserInputPayload = {
   text?: string;
   attachments?: UserInputAttachment[];
   accepted?: boolean;
+  /** 提交这条消息的客户端命令身份；用于回收乐观占位，不是服务端必填字段。 */
+  sourceCommandId?: string;
+  /** 服务端快照尚未确认时由前端合成的临时行。 */
+  provisional?: boolean;
 };
 
 export type AssistantTextPayload = {
@@ -168,6 +223,7 @@ export type SubagentPayload = {
   childSessionId?: string;
   childRequestId?: string;
   input?: unknown;
+  agentId?: string;
   agentName?: string;
   description?: string;
   summary?: string;
@@ -177,6 +233,9 @@ export type SubagentPayload = {
   subAgentLiveText?: string;
   subAgentProgressLines?: string[];
   toolCallId?: string;
+  backgroundTaskId?: string;
+  totalTokens?: number;
+  errorMsg?: string;
 };
 
 export type SystemNoticePayload = {
@@ -291,6 +350,15 @@ export type ConversationSessionState = {
     autoDrain: boolean;
     pauseReason: string | null;
   };
+  /**
+   * 服务端裁决的入站路由；旧服务端没有该字段时为 null。
+   * 客户端只读它决定“要不要先问用户”，不再自行判断 inject。
+   */
+  inputRouting: {
+    mode: "startNow" | "enqueue" | "guide" | "reject" | "choice";
+    reasonCode: string | null;
+    queueSize: number;
+  } | null;
   pendingInteractions: Array<{
     rowId: string;
     interactionType: string;
@@ -298,11 +366,8 @@ export type ConversationSessionState = {
     turnId: string;
     createdAt: string;
   }>;
-  subagents: {
-    childSessionIds: string[];
-    running: string[];
-    endedTotal: number;
-  };
+  subagents: SubagentRoster;
+  backgroundWorks: BackgroundWork[];
   plan: {
     title: string;
     steps: unknown[];
@@ -368,6 +433,38 @@ const STOP_STATE_SET: ReadonlySet<string> = new Set(CONVERSATION_STOP_STATES);
 const QUEUE_ITEM_STATE_SET: ReadonlySet<string> = new Set(
   CONVERSATION_QUEUE_ITEM_STATES
 );
+const INPUT_ROUTING_MODES: ReadonlySet<string> = new Set([
+  "startNow",
+  "enqueue",
+  "guide",
+  "reject",
+  "choice",
+]);
+const TURN_HEADER_ORIGINS: ReadonlySet<string> = new Set([
+  "userInput",
+  "backgroundResult",
+]);
+const BACKGROUND_SOURCES: ReadonlySet<string> = new Set([
+  "subagent",
+  "bash",
+  "generic",
+]);
+const RUNNING_SUBAGENT_STATUSES: ReadonlySet<string> = new Set([
+  "running",
+  "waiting",
+  "blocked",
+]);
+const BACKGROUND_WORK_KINDS: ReadonlySet<string> = new Set([
+  "subagent",
+  "bash",
+  "generic",
+]);
+const BACKGROUND_WORK_STATUSES: ReadonlySet<string> = new Set([
+  "running",
+  "resultPending",
+  "failed",
+  "cancelled",
+]);
 
 export function isConversationRowKind(value: unknown): value is ConversationRowKind {
   return typeof value === "string" && ROW_KIND_SET.has(value);
@@ -412,6 +509,95 @@ function optionalNumber(value: unknown): number | undefined {
 
 function optionalBoolean(value: unknown): boolean | undefined {
   return typeof value === "boolean" ? value : undefined;
+}
+
+function normalizeOriginMeta(value: unknown): TurnHeaderOriginMeta | undefined {
+  const source = asRecord(value);
+  if (!source) {
+    return undefined;
+  }
+  const backgroundSource = asString(source.backgroundSource);
+  const workId = asString(source.workId).trim();
+  const title = asString(source.title).trim();
+  if (
+    !BACKGROUND_SOURCES.has(backgroundSource) ||
+    !workId ||
+    !title
+  ) {
+    return undefined;
+  }
+  return {
+    backgroundSource: backgroundSource as TurnHeaderOriginMeta["backgroundSource"],
+    workId,
+    title,
+  };
+}
+
+function normalizeRunningSubagents(value: unknown): RunningSubagent[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+  const items: RunningSubagent[] = [];
+  for (const raw of value) {
+    const source = asRecord(raw);
+    if (!source) {
+      continue;
+    }
+    const childSessionId = asString(source.childSessionId).trim();
+    const status = asString(source.status);
+    if (!childSessionId || !RUNNING_SUBAGENT_STATUSES.has(status)) {
+      continue;
+    }
+    items.push({
+      childSessionId,
+      agentId: optionalString(source.agentId),
+      toolCallId: optionalString(source.toolCallId),
+      subagentType:
+        asString(source.subagentType).trim() || "general-purpose",
+      title: asString(source.title).trim() || childSessionId,
+      summary: optionalString(source.summary),
+      status: status as RunningSubagentStatus,
+      startedAt: optionalString(source.startedAt),
+    });
+  }
+  return items;
+}
+
+function normalizeBackgroundWorks(value: unknown): BackgroundWork[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+  const items: BackgroundWork[] = [];
+  for (const raw of value) {
+    const source = asRecord(raw);
+    if (!source) {
+      continue;
+    }
+    const workId = asString(source.workId).trim();
+    const kind = asString(source.kind);
+    const status = asString(source.status);
+    if (
+      !workId ||
+      !BACKGROUND_WORK_KINDS.has(kind) ||
+      !BACKGROUND_WORK_STATUSES.has(status)
+    ) {
+      continue;
+    }
+    items.push({
+      workId,
+      kind: kind as BackgroundWorkKind,
+      title: asString(source.title).trim() || workId,
+      status: status as BackgroundWorkStatus,
+      startedAt: optionalString(source.startedAt),
+      endedAt: optionalString(source.endedAt),
+      cancellable: optionalBoolean(source.cancellable),
+      blocked: optionalBoolean(source.blocked),
+      anchorRowId:
+        typeof source.anchorRowId === "string" ? source.anchorRowId : null,
+      childSessionId: optionalString(source.childSessionId),
+    });
+  }
+  return items;
 }
 
 function optionalStatus(value: unknown): ConversationRowStatus | undefined {
@@ -482,6 +668,15 @@ function normalizeRowPayload<K extends ConversationRowKind>(
         status: optionalStatus(source.status),
         runOutcome: optionalString(source.runOutcome),
         runKind: optionalString(source.runKind),
+        origin: TURN_HEADER_ORIGINS.has(asString(source.origin))
+          ? (asString(source.origin) as TurnHeaderOrigin)
+          : undefined,
+        originMeta: normalizeOriginMeta(source.originMeta),
+        closed: optionalBoolean(source.closed),
+        conclusionRowId:
+          typeof source.conclusionRowId === "string"
+            ? source.conclusionRowId
+            : null,
         runIds: Array.isArray(source.runIds)
           ? asStringList(source.runIds)
           : undefined,
@@ -498,6 +693,8 @@ function normalizeRowPayload<K extends ConversationRowKind>(
         text: optionalString(source.text),
         attachments: attachments(source.attachments),
         accepted: optionalBoolean(source.accepted),
+        sourceCommandId: optionalString(source.sourceCommandId),
+        provisional: optionalBoolean(source.provisional),
       } as ConversationRowPayloadByKind[K];
     case "assistantText":
       return {
@@ -568,6 +765,7 @@ function normalizeRowPayload<K extends ConversationRowKind>(
         childSessionId: optionalString(source.childSessionId),
         childRequestId: optionalString(source.childRequestId),
         input: source.input,
+        agentId: optionalString(source.agentId),
         agentName: optionalString(source.agentName),
         description: optionalString(source.description),
         summary: optionalString(source.summary),
@@ -579,6 +777,9 @@ function normalizeRowPayload<K extends ConversationRowKind>(
           ? asStringList(source.subAgentProgressLines)
           : undefined,
         toolCallId: optionalString(source.toolCallId),
+        backgroundTaskId: optionalString(source.backgroundTaskId),
+        totalTokens: optionalNumber(source.totalTokens),
+        errorMsg: optionalString(source.errorMsg),
       } as ConversationRowPayloadByKind[K];
     default:
       return {
@@ -613,6 +814,10 @@ export function normalizeConversationSessionState(
   const stopState = asString(control.stopState);
   const lastError = asString(control.lastError);
   const pauseReason = asString(queue.pauseReason);
+  const inputRoutingRaw = asRecord(source.inputRouting);
+  const inputRoutingMode = asString(inputRoutingRaw?.mode);
+  const knownInputRoutingMode = INPUT_ROUTING_MODES.has(inputRoutingMode);
+  const routingQueueSize = Number(inputRoutingRaw?.queueSize);
 
   const pendingInteractions: ConversationSessionState["pendingInteractions"] = [];
   if (Array.isArray(source.pendingInteractions)) {
@@ -633,6 +838,7 @@ export function normalizeConversationSessionState(
   }
 
   const endedTotal = Number(subagents.endedTotal);
+  const revision = Number(subagents.revision);
   const queueItems: ConversationQueueItem[] = [];
   if (Array.isArray(queue.items)) {
     for (const item of queue.items) {
@@ -673,14 +879,35 @@ export function normalizeConversationSessionState(
       autoDrain: queue.autoDrain !== false,
       pauseReason: pauseReason || null,
     },
+    inputRouting: inputRoutingRaw
+      ? {
+          mode: knownInputRoutingMode
+            ? (inputRoutingMode as NonNullable<
+                ConversationSessionState["inputRouting"]
+              >["mode"])
+            : "reject",
+          reasonCode:
+            asString(inputRoutingRaw.reasonCode).trim() ||
+            (knownInputRoutingMode ? null : "ROUTING_UNSUPPORTED"),
+          queueSize:
+            Number.isFinite(routingQueueSize) && routingQueueSize > 0
+              ? Math.floor(routingQueueSize)
+              : 0,
+        }
+      : null,
     pendingInteractions,
     subagents: {
+      revision:
+        Number.isFinite(revision) && revision > 0 ? Math.floor(revision) : 0,
       childSessionIds: asStringList(subagents.childSessionIds),
-      running: asStringList(subagents.running),
-      endedTotal: Number.isFinite(endedTotal) && endedTotal > 0
-        ? Math.floor(endedTotal)
-        : 0,
+      running: normalizeRunningSubagents(subagents.running),
+      endedTotal:
+        Number.isFinite(endedTotal) && endedTotal > 0
+          ? Math.floor(endedTotal)
+          : 0,
+      degraded: subagents.degraded === true,
     },
+    backgroundWorks: normalizeBackgroundWorks(source.backgroundWorks),
     plan: plan
       ? {
           title: asString(plan.title),

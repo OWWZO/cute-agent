@@ -57,6 +57,15 @@ describe("conversationHistoryApi", () => {
     );
   });
 
+  it("forwards a global session search query", async () => {
+    await conversationHistoryApi.listSessions({ query: "121", limit: 10 });
+
+    expect(getMock).toHaveBeenCalledWith(
+      "/api/agent/conversation/sessions",
+      { limit: 10, query: "121" }
+    );
+  });
+
   it("requests one run replay by requestId", async () => {
     await conversationHistoryApi.getRunReplay("request-001");
 

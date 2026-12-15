@@ -1,6 +1,5 @@
 import type { ConversationRunSummary } from "@/services/agentConversation";
 
-const RESUME_REQUEST_ID_PREFIX = "resume_";
 const ACTIVE_STATUSES = new Set(["RUNNING", "WAITING_INPUT"]);
 
 export type ReviewTurn = {
@@ -28,10 +27,6 @@ function isContinuationRun(
   const turnId = String(run.turnId || "").trim();
   if (turnId) {
     return currentTurnId !== null && turnId === currentTurnId;
-  }
-  const requestId = String(run.requestId || "");
-  if (requestId.startsWith(RESUME_REQUEST_ID_PREFIX)) {
-    return true;
   }
   return currentTurnId !== null && !String(run.queryPreview || "").trim();
 }

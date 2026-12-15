@@ -46,6 +46,8 @@ type ConversationTurnViewProps = {
   /** summary 首屏之后，用户展开某一轮时补完整执行轨迹。 */
   onLoadTrajectory?: (turnId: string) => Promise<unknown> | void;
   onOpenWorkspaceFiles?: () => void;
+  /** 详情预览等“检查执行轨迹”场景默认展开工具组。 */
+  defaultToolGroupsOpen?: boolean;
   /**
    * 行里还没有 userInput 时的本地兜底文本（只用于刚提交、投影尚未落行的当前轮）。
    * 一旦行里带上提示词，就以行为准。
@@ -241,6 +243,7 @@ export const ConversationTurnView = memo(function ConversationTurnView({
   replayLoading = false,
   onLoadTrajectory,
   onOpenWorkspaceFiles,
+  defaultToolGroupsOpen = false,
   fallbackUserText,
 }: ConversationTurnViewProps) {
   const files = useMemo(() => attachmentFiles(unit), [unit]);
@@ -268,7 +271,14 @@ export const ConversationTurnView = memo(function ConversationTurnView({
     ? latestWorkSegment.state === "RUNNING"
     : unit.status === "RUNNING";
   const requestIds = useMemo(() => reviewRequestIds(unit), [unit]);
-  const backgroundWake = headerPayload(unit)?.runKind === "background_wake";
+  const backgroundResult =
+    headerPayload(unit)?.origin === "backgroundResult";
+  const backgroundTitle =
+    backgroundResult &&
+    headerPayload(unit)?.originMeta?.backgroundSource &&
+    headerPayload(unit)?.originMeta?.workId
+      ? headerPayload(unit)?.originMeta?.title
+      : undefined;
   const sessionTaskTools = useMemo(
     () =>
       unit.rows
@@ -291,17 +301,29 @@ export const ConversationTurnView = memo(function ConversationTurnView({
       !finalRow
   );
   const hiddenTrajectory = hasHiddenTrajectory(unit);
+  /**
+   * 停止/失败的轮次即使首屏没有任何过程行，也必须保留展开入口：
+   * summary 的 hasTrajectory 只统计工具/思考行，子 Agent 派发卡可能还没回来。
+   * 否则用户只能看到一行不可点击的“已停止 X 分 Y 秒”。
+   */
+  const needsTrajectoryProbe =
+    blocks.length === 0 &&
+    (unit.outcome === "stopped" || unit.outcome === "failed");
+  const canToggleProcess =
+    blocks.length > 0 ||
+    hiddenTrajectory ||
+    (needsTrajectoryProbe && Boolean(onLoadTrajectory));
   const [trajectoryLoading, setTrajectoryLoading] = useState(false);
   const trajectoryRequestedRef = useRef(false);
   const loadTrajectory = useCallback(() => {
-    if (!hiddenTrajectory || !onLoadTrajectory) {
+    if ((!hiddenTrajectory && !needsTrajectoryProbe) || !onLoadTrajectory) {
       return;
     }
     setTrajectoryLoading(true);
     void Promise.resolve(onLoadTrajectory(unit.turnId)).finally(() =>
       setTrajectoryLoading(false)
     );
-  }, [hiddenTrajectory, onLoadTrajectory, unit.turnId]);
+  }, [hiddenTrajectory, needsTrajectoryProbe, onLoadTrajectory, unit.turnId]);
   const handleProcessToggle = useCallback(
     (next: boolean) => {
       setProcessOpen(next);
@@ -403,15 +425,16 @@ export const ConversationTurnView = memo(function ConversationTurnView({
           />
         </div>
       ) : null}
-      {backgroundWake ? (
-        <div className="mt-10 flex items-center gap-2 text-sm text-muted-foreground">
-          <Sparkles className="size-4" aria-hidden="true" />
-          <span>
-            {unit.status === "RUNNING"
-              ? "后台任务已完成，正在继续处理"
-              : "后台任务已完成"}
-          </span>
-        </div>
+      {backgroundResult ? (
+        backgroundTitle ? (
+          <div
+            className="mt-10 flex items-center gap-2 text-sm text-muted-foreground"
+            data-testid="background-result-heading"
+          >
+            <Sparkles className="size-4" aria-hidden="true" />
+            <span>{backgroundTitle}</span>
+          </div>
+        ) : null
       ) : (
         <UserInput
           unit={unit}
@@ -429,11 +452,7 @@ export const ConversationTurnView = memo(function ConversationTurnView({
             chat={replayChat}
             onRequestReplay={() => onRequestReplay?.(unit.runId)}
             open={processOpen}
-            onToggle={
-              blocks.length || hiddenTrajectory
-                ? handleProcessToggle
-                : undefined
-            }
+            onToggle={canToggleProcess ? handleProcessToggle : undefined}
             replayLoading={replayLoading || trajectoryLoading}
           />
         </div>
@@ -492,7 +511,8 @@ export const ConversationTurnView = memo(function ConversationTurnView({
                   groupRunning
                 )}
                 count={block.rows.length}
-                defaultOpen={groupRunning}
+                defaultOpen={groupRunning || defaultToolGroupsOpen}
+                storageKey={`${defaultToolGroupsOpen ? "tool-group-inspect" : "tool-group"}:${sessionId}:${block.rows[0].rowId}`}
               >
                 {block.rows.map((row, index) => (
                   <ConversationRowView

@@ -4,8 +4,10 @@ import {
   type ConversationProjectionProgress,
   dispatchConversationProjectionProgress,
   publishConversationProgress,
+  publishSessionsIndexChanged,
   resetConversationProjectionSyncForTest,
   subscribeConversationProjectionProgress,
+  subscribeSessionsIndexChanged,
 } from "./conversationProjectionSync";
 
 class FakeBroadcastChannel {
@@ -130,5 +132,39 @@ describe("conversation projection cross-tab sync", () => {
       vi.advanceTimersByTime(80);
     }).not.toThrow();
     expect(received).toHaveLength(0);
+  });
+
+  it("broadcasts a sessions-index refresh request without payload", () => {
+    publishSessionsIndexChanged();
+    publishSessionsIndexChanged();
+
+    vi.advanceTimersByTime(240);
+
+    const channel = FakeBroadcastChannel.instances[0];
+    expect(channel?.posted).toHaveLength(1);
+    expect(channel?.posted[0]).toMatchObject({ type: "sessions-index" });
+  });
+
+  it("notifies another tab's sessions-index listener", () => {
+    let refreshes = 0;
+    const stop = subscribeSessionsIndexChanged(() => {
+      refreshes += 1;
+    });
+
+    FakeBroadcastChannel.instances[0]?.emit({
+      type: "sessions-index",
+      clientId: "tab-b",
+      at: 1,
+    });
+    FakeBroadcastChannel.instances[0]?.emit({
+      type: "progress",
+      clientId: "tab-b",
+      sessionId: "session-1",
+      logEpoch: "epoch-1",
+      seq: 1,
+    });
+
+    expect(refreshes).toBe(1);
+    stop();
   });
 });

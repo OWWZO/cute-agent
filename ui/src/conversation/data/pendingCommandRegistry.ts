@@ -77,14 +77,17 @@ export const pendingCommandRegistry = {
     return read(sessionId).some((item) => item.text.trim() === normalized);
   },
 
-  add(item: Omit<PendingCommand, "issuedAt">) {
+  add(item: Omit<PendingCommand, "issuedAt">): number {
     const items = read(item.sessionId).filter(
       (existing) => existing.commandId !== item.commandId
     );
-    items.push({ ...item, issuedAt: Date.now() });
+    const issuedAt = Date.now();
+    items.push({ ...item, issuedAt });
     write(item.sessionId, items);
+    return issuedAt;
   },
 
+  /** 服务端已确认接受该命令；不代表乐观行可以立刻删除，由快照/队列对账回收。 */
   resolveAccepted(sessionId: string, commandId: string) {
     const items = read(sessionId);
     const next = items.filter((item) => item.commandId !== commandId);

@@ -453,4 +453,244 @@ describe("subagent display", () => {
       } as unknown as CHAT.Task)
     ).toBe(false);
   });
+
+  it("结构化 async_launched 返回映射为运行中并保留后台任务与 token", () => {
+    const receipt = JSON.stringify({
+      status: "async_launched",
+      isAsync: true,
+      agentId: "agent-100",
+      agentType: "Explore",
+      description: "后台调研",
+      prompt: "scan repo",
+      childSessionId: "sub_agent-100",
+      childRequestId: "req-agent-100",
+      backgroundTaskId: "agent-100",
+      totalTokens: 88,
+    });
+    const task = {
+      messageType: "tool_result",
+      toolName: "Agent",
+      toolCallId: "call-async",
+      status: "success",
+      isFinal: true,
+      input: {
+        description: "后台调研",
+        prompt: "scan repo",
+        subagent_type: "Explore",
+        run_in_background: true,
+      },
+      toolResult: receipt,
+    } as unknown as CHAT.Task;
+
+    const parsed = parseAgentObservation(receipt);
+    expect(parsed.status).toBe("async_launched");
+    expect(parsed.isAsync).toBe(true);
+    expect(parsed.backgroundTaskId).toBe("agent-100");
+    expect(parsed.totalTokens).toBe(88);
+
+    const display = resolveSubAgentDisplay(task);
+    expect(display.status).toBe("running");
+    expect(display.runInBackground).toBe(true);
+    expect(display.backgroundTaskId).toBe("agent-100");
+    expect(display.totalTokens).toBe(88);
+    expect(display.childSessionId).toBe("sub_agent-100");
+  });
+
+  it("结构化 isAsync 与 content 文本块解析为运行态和正文", () => {
+    const parsed = parseAgentObservation(
+      JSON.stringify({
+        isAsync: true,
+        agentId: "agent-101",
+        content: [
+          { type: "text", text: "第一段" },
+          { type: "text", text: "第二段" },
+        ],
+      })
+    );
+
+    expect(parsed.isAsync).toBe(true);
+    expect(parsed.content).toBe("第一段\n第二段");
+
+    const display = resolveSubAgentDisplay({
+      messageType: "tool_result",
+      toolName: "Agent",
+      toolCallId: "call-async-content",
+      input: { description: "后台任务", prompt: "run", subagent_type: "Explore" },
+      toolResult: JSON.stringify({
+        isAsync: true,
+        agentId: "agent-101",
+        content: [{ type: "text", text: "后台结果" }],
+        totalTokens: 42,
+      }),
+    } as unknown as CHAT.Task);
+
+    expect(display.status).toBe("running");
+    expect(display.content).toBe("后台结果");
+    expect(display.totalTokens).toBe(42);
+  });
+
+  it("解析 ZCode 后台启动文本", () => {
+    const text = [
+      "Async agent launched successfully.",
+      "agentId: agent-100 (internal ID - do not mention to user. Use SendMessage with to: 'agent-100' to continue this agent.)",
+      "The agent is working in the background. You will be notified automatically when it completes.",
+      "Briefly tell the user what you launched and end your response.",
+    ].join("\n");
+
+    const parsed = parseAgentObservation(text);
+    expect(parsed.status).toBe("async_launched");
+    expect(parsed.agentId).toBe("agent-100");
+    expect(parsed.isAsync).toBe(true);
+    expect(parsed.backgroundTaskId).toBe("agent-100");
+
+    const display = resolveSubAgentDisplay({
+      messageType: "tool_result",
+      toolName: "Agent",
+      toolCallId: "call-zcode-async",
+      input: { description: "后台任务", prompt: "run", subagent_type: "Explore" },
+      toolResult: text,
+    } as unknown as CHAT.Task);
+    expect(display.status).toBe("running");
+    expect(display.agentId).toBe("agent-100");
+    expect(display.backgroundTaskId).toBe("agent-100");
+    expect(display.runInBackground).toBe(true);
+  });
+
+  it("解析 ZCode 完成文本的正文与 usage", () => {
+    const text = [
+      "完成结果",
+      "agentId: agent-200 (use SendMessage with to: 'agent-200' to continue this agent)",
+      "<usage>subagent_tokens: 12",
+      "tool_uses: 3",
+      "duration_ms: 1200</usage>",
+    ].join("\n");
+
+    const parsed = parseAgentObservation(text);
+    expect(parsed.agentId).toBe("agent-200");
+    expect(parsed.content).toBe("完成结果");
+    expect(parsed.totalTokens).toBe(12);
+    expect(parsed.totalToolUseCount).toBe(3);
+    expect(parsed.totalDurationMs).toBe(1200);
+  });
+
+  it("ZCode 空输出提示不带入正文", () => {
+    const text = [
+      "(Subagent completed but returned no output.)",
+      "agentId: agent-201",
+      "<usage>subagent_tokens: 1",
+      "tool_uses: 0",
+      "duration_ms: 10</usage>",
+    ].join("\n");
+
+    const parsed = parseAgentObservation(text);
+    expect(parsed.content).toBe("");
+    expect(parsed.agentId).toBe("agent-201");
+  });
+
+  it("兼容旧协议 run_in_background 与 key=value 元数据头", () => {
+    const legacy = [
+      "status=running",
+      "agentType=Explore",
+      "agentId=agent-old",
+      "childSessionId=sub_agent-old",
+      "run_in_background=true",
+      "",
+      "旧结果正文",
+    ].join("\n");
+    const parsed = parseAgentObservation(legacy);
+    expect(parsed.status).toBe("running");
+    expect(parsed.content).toBe("旧结果正文");
+
+    const display = resolveSubAgentDisplay({
+      messageType: "tool_result",
+      toolName: "Agent",
+      toolCallId: "call-legacy",
+      input: { description: "旧后台", prompt: "x", subagent_type: "Explore" },
+      toolResult: legacy,
+    } as unknown as CHAT.Task);
+    expect(display.status).toBe("running");
+    expect(display.runInBackground).toBe(true);
+
+    const oldReceipt = JSON.stringify({
+      tool: "Agent",
+      ok: true,
+      status: "running",
+      agentId: "agent-old-2",
+      run_in_background: true,
+    });
+    expect(parseAgentObservation(oldReceipt).status).toBe("running");
+  });
+
+  it("终态相位锁住迟到的 async_launched 回执", () => {
+    const task = {
+      messageType: "tool_result",
+      toolName: "Agent",
+      toolCallId: "call-late-ack",
+      status: "success",
+      isFinal: true,
+      subAgentPhase: "completed",
+      input: { description: "已完成", prompt: "x", subagent_type: "Explore" },
+      toolResult: JSON.stringify({
+        status: "async_launched",
+        isAsync: true,
+        agentId: "agent-late",
+      }),
+    } as unknown as CHAT.Task;
+
+    expect(resolveSubAgentDisplay(task).status).toBe("completed");
+  });
+
+  it("SendMessage 仅把 resumed_background 视为后台续跑", () => {
+    const queued = {
+      messageType: "tool_result",
+      toolName: "SendMessage",
+      toolCallId: "sm-queued",
+      status: "success",
+      toolResult: JSON.stringify({
+        status: "queued",
+        messageId: "m-1",
+        agentId: "agent-1",
+        delivery: "queued",
+        message: "已排队",
+      }),
+    } as unknown as CHAT.Task;
+    const steered = {
+      ...queued,
+      toolCallId: "sm-steered",
+      toolResult: JSON.stringify({
+        status: "steered",
+        agentId: "agent-1",
+        delivery: "steered",
+      }),
+    } as unknown as CHAT.Task;
+    const resumed = {
+      ...queued,
+      toolCallId: "sm-resumed",
+      toolResult: JSON.stringify({
+        status: "resumed",
+        agentId: "agent-1",
+        delivery: "resumed_background",
+        taskId: "agent-1",
+      }),
+    } as unknown as CHAT.Task;
+    const failed = {
+      ...queued,
+      toolCallId: "sm-failed",
+      status: "failed",
+      toolResult: JSON.stringify({
+        status: "failed",
+        agentId: "agent-1",
+        delivery: "queued",
+        error: "目标 Agent 不存在",
+      }),
+    } as unknown as CHAT.Task;
+
+    expect(isSendMessageResumeTask(queued)).toBe(false);
+    expect(isSendMessageResumeTask(steered)).toBe(false);
+    expect(isSendMessageResumeTask(resumed)).toBe(true);
+    expect(isSubAgentParentTask(resumed)).toBe(true);
+    expect(isSendMessageResumeTask(failed)).toBe(false);
+    expect(resolveSubAgentDisplay(failed).status).toBe("failed");
+    expect(resolveSubAgentDisplay(failed).errorMsg).toBe("目标 Agent 不存在");
+  });
 });

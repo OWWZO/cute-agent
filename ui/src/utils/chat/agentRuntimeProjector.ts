@@ -190,12 +190,14 @@ export function projectAgentMember(task: CHAT.Task): AgentMember | null {
     outputLines: progressLines.length ? progressLines : undefined,
     text: liveText || display.content || undefined,
     runInBackground: isRunInBackgroundAgent(task),
+    backgroundTaskId: display.backgroundTaskId || undefined,
     elapsedMs:
       typeof resultMap.subAgentElapsedMs === "number"
         ? resultMap.subAgentElapsedMs
         : undefined,
     totalToolUseCount: display.totalToolUseCount,
     totalDurationMs: display.totalDurationMs,
+    totalTokens: display.totalTokens,
     errorMsg: display.errorMsg || undefined,
   };
 }
@@ -400,12 +402,14 @@ export function projectSubAgentItems(chat: CHAT.SessionTurnSummary): DockTaskIte
       meta: display.subagentType,
       output: display.content ? display.content.split("\n") : undefined,
       runInBackground: isRunInBackgroundAgent(task),
+      backgroundTaskId: display.backgroundTaskId || undefined,
       parentToolCallId: id,
       childSessionId: display.childSessionId || undefined,
       childRequestId: display.childRequestId || undefined,
       startedAtMs: resolveTaskStartedAtMs(task),
       summary: display.summary || undefined,
       endedAtMs: resolveTaskEndedAtMs(task),
+      totalTokens: display.totalTokens,
     });
   }
 

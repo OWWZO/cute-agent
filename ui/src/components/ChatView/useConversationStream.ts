@@ -27,6 +27,8 @@ import {
 import { dispatchSessionRunWake } from "@/events/sessionEvents";
 import { isContentlessRunChat } from "@/utils/conversationHistory";
 import { pendingCommandRegistry } from "@/conversation/data/pendingCommandRegistry";
+import { useConversationProjectionStore } from "@/conversation/data/conversationProjectionStore";
+import { sessionInboxApi } from "@/services/sessionInbox";
 import { resyncSessionConnection } from "@/conversation/data/sessionConnection";
 import {
   isCanonicalStreamOnly,
@@ -71,7 +73,6 @@ import {
   isChatItemRunning,
   isChatItemTerminal,
   isHitlYieldEvent,
-  isParentLoopLive,
   planSessionObservation,
   resolveLatestRunState,
   shouldStopForegroundLoading,
@@ -130,6 +131,7 @@ const SESSION_CONTROL_PACKAGES = new Set([
   "run_wake",
   "run_wake_failed",
   "workspace_file",
+  "session_title",
 ]);
 
 const SESSION_CARD_PATCH_PACKAGES = new Set([
@@ -164,6 +166,12 @@ type UseConversationStreamOptions = {
   ) => void;
   /** 控制流重连/首次建立时强制与服务端 /files 对齐，补偿漏帧。 */
   onWorkspaceFilesSync?: (sessionId: string) => void;
+  /** AI 生成或用户手动重命名后，服务端通过 notice 推送最新标题与来源。 */
+  onSessionTitleChanged?: (
+    sessionId: string,
+    title: string,
+    titleSource: import("@/services/agentConversation").SessionTitleSource
+  ) => void;
   /**
    * canonical 行已经确认当前 run 终态。控制流可能还停在 follow 观察流上，
    * 这个信号用来收口 `loading`，避免终答之后又冒出一个“工作中”的幽灵轮。
@@ -186,17 +194,12 @@ type UseConversationStreamResult = {
   /** 向进行中的 run 注入用户指导（不开新 SSE） */
   injectActiveRun: (text: string, clientMessageId?: string) => Promise<boolean | "new_run" | "held">;
   regenerateLastMessage: () => void;
-  /** 撤销末轮并返回 user query；busy 时返回 null */
-  undoLastUserTurn: () => string | null;
 };
 
 const CONNECTION_LOST_HINT = "连接暂时断开，任务仍在后台执行";
 const CONCURRENT_RUN_HINT =
   "已有任务在进行中，请等待完成或先停止后再试";
 const HELD_MESSAGE_HINT = "消息已保留，发送新消息后继续";
-
-/** inject 应答 new_run 后允许重开新 run 的次数上限，防止后端持续应答时无限递归。 */
-const MESSAGE_INJECT_RETRY_CAP = 3;
 
 type IngressRetry = {
   requestId: string;
@@ -307,6 +310,7 @@ export function useConversationStream(
     onTurnSettled,
     onWorkspaceFilesChanged,
     onWorkspaceFilesSync,
+    onSessionTitleChanged,
     canonicalRunSettled = false,
     canonicalRunStatus,
     canonicalRequestIds,
@@ -1784,6 +1788,16 @@ export function useConversationStream(
         onWorkspaceFilesChanged?.(rootSessionId, [], paths);
         return;
       }
+      if (notice.kind === "session.title") {
+        const title = String(notice.payload.title || "").trim();
+        const titleSource = String(
+          notice.payload.titleSource || "generated"
+        ) as import("@/services/agentConversation").SessionTitleSource;
+        if (title) {
+          onSessionTitleChanged?.(sessionId, title, titleSource);
+        }
+        return;
+      }
       if (notice.kind === "background.wake") {
         handleBackgroundRunWake(conversation.id, noticeEnvelope(notice));
         return;
@@ -1806,6 +1820,7 @@ export function useConversationStream(
     handleBackgroundRunWakeFailed,
     notifyTurnSettled,
     onWorkspaceFilesChanged,
+    onSessionTitleChanged,
   ]);
 
   applySessionObservationRef.current = (conversationId, chats) => {
@@ -2498,6 +2513,19 @@ export function useConversationStream(
     return lastRunning?.requestId || null;
   });
 
+  const settleOptimisticCommand = useMemoizedFn(
+    (sessionId: string, commandId: string, accepted: boolean) => {
+      if (accepted) {
+        pendingCommandRegistry.resolveAccepted(sessionId, commandId);
+      } else {
+        pendingCommandRegistry.resolveRejected(sessionId, commandId);
+      }
+      useConversationProjectionStore
+        .getState()
+        .dropOptimisticCommand(commandId);
+    }
+  );
+
   const injectActiveRun = useMemoizedFn(async (text: string, clientMessageId?: string) => {
     const activeConversation = conversationRef.current;
     const requestId = resolveActiveRequestId(activeConversation.id);
@@ -2505,27 +2533,74 @@ export function useConversationStream(
     if (!requestId || !trimmed) {
       return false;
     }
+    const idempotencyKey = clientMessageId || getUniqId();
+    const commandId = getUniqId();
+    const issuedAt = pendingCommandRegistry.add({
+      commandId,
+      requestId: idempotencyKey,
+      sessionId: activeConversation.sessionId,
+      text: trimmed,
+    });
+    useConversationProjectionStore.getState().addOptimisticCommand({
+      commandId,
+      requestId: idempotencyKey,
+      sessionId: activeConversation.sessionId,
+      text: trimmed,
+      createdAt: issuedAt,
+    });
     try {
       const { agentRunApi } = await import("@/services/agentRun");
       const data = await agentRunApi.inject({
         sessionId: activeConversation.sessionId,
         requestId,
         text: trimmed,
-        clientMessageId: clientMessageId || getUniqId(),
+        clientMessageId: idempotencyKey,
       });
       if (data?.mode === "new_run") {
+        settleOptimisticCommand(
+          activeConversation.sessionId,
+          commandId,
+          false
+        );
         return "new_run";
       }
       if (data?.held === true) {
+        settleOptimisticCommand(
+          activeConversation.sessionId,
+          commandId,
+          false
+        );
+        toast.warning(HELD_MESSAGE_HINT);
         return "held";
       }
       if (!data || data.accepted !== true) {
+        settleOptimisticCommand(
+          activeConversation.sessionId,
+          commandId,
+          false
+        );
         console.warn("inject run rejected", data);
+        const rejectedMessage =
+          typeof data?.message === "string" && data.message.trim()
+            ? data.message
+            : "消息未被接受，请重试";
+        toast.warning(rejectedMessage);
         return false;
       }
+      settleOptimisticCommand(
+        activeConversation.sessionId,
+        commandId,
+        true
+      );
       return true;
     } catch (error) {
+      settleOptimisticCommand(
+        activeConversation.sessionId,
+        commandId,
+        false
+      );
       console.warn("inject run failed", error);
+      toast.error("消息注入失败，请重试");
       return false;
     }
   });
@@ -2533,7 +2608,8 @@ export function useConversationStream(
   const sendMessage = useMemoizedFn((
     inputInfo: CHAT.TInputInfo,
     injectRetryDepth = 0,
-    ingressRetry?: IngressRetry
+    ingressRetry?: IngressRetry,
+    routingChoice?: "clear" | "keep"
   ) => {
     const liveConversation = conversationRef.current;
     const target = inputInfo.target;
@@ -2564,52 +2640,76 @@ export function useConversationStream(
       ? null
       : agentKey?.trim() || baseConversation.mainAgentKey || "general-purpose";
 
-    const lastChat = (baseConversation.chatList || [])[baseConversation.chatList.length - 1];
-    const settledByCanonical = isChatSettledByCanonical({
-      chat: lastChat,
-      canonicalRunSettled,
-      canonicalRequestIds,
-      followRequestIds: [...followReconnectContextsRef.current.values()]
-        .filter((ctx) => ctx.conversationId === conversationId)
-        .map((ctx) => ctx.requestId),
-      activeRequestId: activeRequestIdRef.current || undefined,
-    });
-    const parentLoopLive =
-      !injectRetryDepth &&
-      !skipInjectRef.current &&
-      (!settledByCanonical && isParentLoopLive(lastChat) ||
-        [...followReconnectContextsRef.current.values()].some(
-          (ctx) =>
-            ctx.conversationId === conversationId &&
-            !settledByCanonical &&
-            isParentLoopLive(ctx.seedChat)
-        ));
-    skipInjectRef.current = false;
-    if (parentLoopLive) {
-      void injectActiveRun(message).then((outcome) => {
-        if (outcome === true) {
-          toast.success("已加入队列，等待 Agent 处理");
-          return;
-        }
-        if (outcome === "new_run") {
-          // 后端持续应答 new_run 时必须有界：超过上限按并发冲突提示，不无限递归。
-          if (injectRetryDepth >= MESSAGE_INJECT_RETRY_CAP) {
-            console.warn("inject run new_run retry cap reached", injectRetryDepth);
-            toast.warning(CONCURRENT_RUN_HINT);
-            return;
-          }
-          skipInjectRef.current = true;
-          sendMessage(inputInfo, injectRetryDepth + 1);
-          return;
-        }
-        if (outcome === "held") {
-          toast.warning(HELD_MESSAGE_HINT);
-          return;
-        }
-        toast.warning(CONCURRENT_RUN_HINT);
+    /*
+     * 停止后队列里还留着 HELD 消息时，服务端返回 choice。
+     * 这里只负责把选择权交给用户：清空后发送 / 保留并发送。
+     */
+    const routing =
+      useConversationProjectionStore.getState().sessions[
+        baseConversation.sessionId
+      ]?.state?.inputRouting;
+    if (routing?.mode === "choice" && !routingChoice) {
+      const heldIds =
+        useConversationProjectionStore
+          .getState()
+          .sessions[baseConversation.sessionId]?.state?.queue.items
+          .filter((item) => item.state === "HELD")
+          .map((item) => item.itemId) ?? [];
+      toast("队列里还有已暂停的消息", {
+        description: `共 ${routing.queueSize} 条。发送前请选择如何处理。`,
+        duration: 15000,
+        action: {
+          label: "清空后发送",
+          onClick: () => {
+            void (async () => {
+              try {
+                for (const itemId of heldIds) {
+                  const result = await sessionInboxApi.cancel(
+                    baseConversation.sessionId,
+                    itemId
+                  );
+                  if (result?.accepted === false) {
+                    throw new Error(result.message || "清空队列失败");
+                  }
+                }
+              } catch (error) {
+                toast.error(
+                  error instanceof Error ? error.message : "清空队列失败"
+                );
+                return;
+              }
+              sendMessage(inputInfo, injectRetryDepth, undefined, "clear");
+            })();
+          },
+        },
+        cancel: {
+          label: "保留并发送",
+          onClick: () => {
+            void (async () => {
+              try {
+                const result = await sessionInboxApi.resume(
+                  baseConversation.sessionId
+                );
+                if (result?.accepted === false) {
+                  throw new Error(result.message || "恢复队列失败");
+                }
+              } catch (error) {
+                toast.error(
+                  error instanceof Error ? error.message : "恢复队列失败"
+                );
+                return;
+              }
+              sendMessage(inputInfo, injectRetryDepth, undefined, "keep");
+            })();
+          },
+        },
       });
       return;
     }
+
+    // 入站路由由服务端裁决：运行中提交同一接口，后端按 inputRouting 决定
+    // guide / enqueue / new run。前端不再用 isParentLoopLive 预判 inject。
+    skipInjectRef.current = false;
 
     const requestId = ingressRetry?.requestId || getUniqId();
     const commandId = ingressRetry?.commandId || getUniqId();
@@ -2628,11 +2728,18 @@ export function useConversationStream(
         // ACK 还没回来时不重复发同一条命令；刷新后由命令对账收口。
         return;
       }
-      pendingCommandRegistry.add({
+      const issuedAt = pendingCommandRegistry.add({
         commandId,
         requestId,
         sessionId: baseConversation.sessionId,
         text: message,
+      });
+      useConversationProjectionStore.getState().addOptimisticCommand({
+        commandId,
+        requestId,
+        sessionId: baseConversation.sessionId,
+        text: message,
+        createdAt: issuedAt,
       });
     }
     if (!(baseConversation.chatList || []).length) {
@@ -3131,13 +3238,19 @@ export function useConversationStream(
         // POST 返回即代表服务端已 upsert session 行，可以安全建常驻控制流。
         unpersistedSessionIdsRef.current.delete(baseConversation.sessionId);
         setSessionReadyVersion((version) => version + 1);
+        const guidanceMode = isAgentGuidanceMode(submitted.mode)
+          || isAgentHeldMode(submitted.mode);
         // 新会话首条消息前 rows 流鉴权必然失败；POST 成功后立刻重连，
-        // 否则只能等退避重试，首个 token 会明显变慢。
-        resyncSessionConnection(baseConversation.sessionId);
+        // 否则只能等退避重试，首个 token 会明显变慢。guidance/held 不新开 run，
+        // 全量快照重连会用旧快照覆盖刚保留的乐观行；队列状态由 inbox 增量推送。
+        if (!guidanceMode) {
+          resyncSessionConnection(baseConversation.sessionId);
+        }
         if (isAgentGuidanceMode(submitted.mode)) {
-          pendingCommandRegistry.resolveRejected(
+          settleOptimisticCommand(
             baseConversation.sessionId,
-            commandId
+            commandId,
+            true
           );
           rollbackBeforeStreamOpened();
           toast.success(
@@ -3152,9 +3265,10 @@ export function useConversationStream(
           return;
         }
         if (isAgentHeldMode(submitted.mode)) {
-          pendingCommandRegistry.resolveRejected(
+          settleOptimisticCommand(
             baseConversation.sessionId,
-            commandId
+            commandId,
+            false
           );
           rollbackBeforeStreamOpened();
           toast.warning(HELD_MESSAGE_HINT);
@@ -3225,9 +3339,10 @@ export function useConversationStream(
               clientMessageId,
             });
             if (data?.mode === "new_run") {
-              pendingCommandRegistry.resolveRejected(
+              settleOptimisticCommand(
                 baseConversation.sessionId,
-                commandId
+                commandId,
+                false
               );
               // 旧 run 已结束：撤回乐观壳，有界重试一次正常提交。
               rollbackBeforeStreamOpened();
@@ -3236,24 +3351,36 @@ export function useConversationStream(
               return;
             }
             if (data?.held === true) {
-              pendingCommandRegistry.resolveRejected(
+              settleOptimisticCommand(
                 baseConversation.sessionId,
-                commandId
+                commandId,
+                false
               );
               rollbackBeforeStreamOpened();
               toast.warning(HELD_MESSAGE_HINT);
               return;
             }
             if (data && data.accepted === true) {
-              pendingCommandRegistry.resolveRejected(
+              settleOptimisticCommand(
                 baseConversation.sessionId,
-                commandId
+                commandId,
+                true
               );
               rollbackBeforeStreamOpened();
               toast.success("已加入队列，等待 Agent 处理");
               return;
             }
+            settleOptimisticCommand(
+              baseConversation.sessionId,
+              commandId,
+              false
+            );
           } catch (injectError) {
+            settleOptimisticCommand(
+              baseConversation.sessionId,
+              commandId,
+              false
+            );
             console.warn("concurrent run inject fallback failed", injectError);
           }
           rollbackBeforeStreamOpened();
@@ -3261,15 +3388,17 @@ export function useConversationStream(
           return;
         }
         if (concurrent) {
-          pendingCommandRegistry.resolveRejected(
+          settleOptimisticCommand(
             baseConversation.sessionId,
-            commandId
+            commandId,
+            false
           );
           toast.warning(messageText || CONCURRENT_RUN_HINT);
         } else {
-          pendingCommandRegistry.resolveRejected(
+          settleOptimisticCommand(
             baseConversation.sessionId,
-            commandId
+            commandId,
+            false
           );
         }
         failBeforeStreamOpened(
@@ -3321,27 +3450,6 @@ export function useConversationStream(
       collaborationMode: conversation.collaborationMode,
       agentKey: conversation.mainAgentKey,
     });
-  });
-
-  /** Kimi 式 Undo：删除末轮对话，返回 user query 供回填输入框 */
-  const undoLastUserTurn = useMemoizedFn((): string | null => {
-    const lastChat = conversationRef.current.chatList?.[conversationRef.current.chatList.length - 1];
-    if (loading || isChatItemRunning(lastChat)) {
-      return null;
-    }
-    const activeConversation = conversationRef.current;
-    const chatList = activeConversation.chatList || [];
-    const last = chatList[chatList.length - 1];
-    if (!last?.query) {
-      return null;
-    }
-    const query = last.query;
-    onConversationChange(activeConversation.id, {
-      ...activeConversation,
-      chatList: chatList.slice(0, -1),
-      updatedAt: Date.now(),
-    });
-    return query;
   });
 
   const stopActiveRun = useMemoizedFn(async () => {
@@ -3407,6 +3515,9 @@ export function useConversationStream(
         followActiveRun(requestId);
         return;
       }
+      useConversationProjectionStore
+        .getState()
+        .markOptimisticInterrupted(activeConversation.sessionId, requestId);
     } catch (error) {
       console.warn("stop run failed", error);
       markStopTip("停止请求失败，正在等待账本状态…");
@@ -3440,6 +3551,5 @@ export function useConversationStream(
     stopActiveRun,
     injectActiveRun,
     regenerateLastMessage,
-    undoLastUserTurn,
   };
 }

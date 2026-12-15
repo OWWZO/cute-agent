@@ -11,6 +11,7 @@ import {
   type AgentIngressMode,
   type AgentIngressResponseFields,
 } from "@/services/agentIngressProtocol";
+import { CONVERSATION_PROTOCOL_VERSION } from "@/conversation/protocol/rows";
 
 const DEFAULT_DEVICE_ID = "device-default";
 const CONVERSATION_API_PREFIX = "/api/agent/conversation";
@@ -32,6 +33,8 @@ export function getDeviceId(): string {
 export interface ConversationSessionItem {
   sessionId: string;
   title: string;
+  /** 标题来源：default / first_input / generated / delegated / custom；前端据此决定合并优先级 */
+  titleSource?: SessionTitleSource | null;
   status: string;
   /** 最近一轮 run 的错误码；会话树用它区分 SERVER_RESTART / USER_STOP 等终态原因。 */
   latestErrorCode?: string | null;
@@ -61,6 +64,13 @@ export interface ConversationSessionItem {
   lastActiveAt: string;
 }
 
+export type SessionTitleSource =
+  | "default"
+  | "first_input"
+  | "generated"
+  | "delegated"
+  | "custom";
+
 export interface ConversationSessionPage {
   sessions: ConversationSessionItem[];
   nextCursor?: string | null;
@@ -73,6 +83,33 @@ export interface ConversationSessionStatus {
   status: string;
   latestRequestId?: string | null;
   bindingId?: number | null;
+}
+
+export interface SubagentDirectoryEntry {
+  childSessionId?: string | null;
+  childRequestId?: string | null;
+  agentId?: string | null;
+  toolCallId?: string | null;
+  backgroundTaskId?: string | null;
+  subagentType?: string | null;
+  title?: string | null;
+  summary?: string | null;
+  status: string;
+  startedAt?: string | null;
+  endedAt?: string | null;
+}
+
+export interface SubagentDirectoryResponse {
+  revision: number;
+  childSessionIds: string[];
+  running: SubagentDirectoryEntry[];
+  ended: {
+    total: number;
+    items: SubagentDirectoryEntry[];
+    nextCursor?: string | null;
+    hasMore: boolean;
+  };
+  degraded?: boolean;
 }
 
 export interface ConversationReplayFrame {
@@ -125,6 +162,12 @@ export interface ConversationRunSummary {
   turnId?: string;
   status: string;
   runKind?: "user" | "background_wake";
+  turnOrigin?: "userInput" | "backgroundResult";
+  originMeta?: {
+    backgroundSource?: "subagent" | "bash" | "generic" | string;
+    workId?: string;
+    title?: string;
+  };
   queryPreview?: string;
   finalSummaryPreview?: string;
   finalSummaryText?: string;
@@ -147,6 +190,12 @@ export interface ConversationRunReplay {
   entryAgent?: string;
   status: string;
   runKind?: "user" | "background_wake";
+  turnOrigin?: "userInput" | "backgroundResult";
+  originMeta?: {
+    backgroundSource?: "subagent" | "bash" | "generic" | string;
+    workId?: string;
+    title?: string;
+  };
   queryText?: string;
   finalSummaryText?: string;
   llmCallCount?: number;
@@ -168,6 +217,8 @@ export type ConversationSessionFile = MESSAGE.ArtifactReference;
 export interface ConversationHistoryPage {
   sessionId: string;
   title: string;
+  /** 标题来源：default / first_input / generated / delegated / custom */
+  titleSource?: SessionTitleSource | null;
   status: string;
   collaborationMode: "normal" | "cluster";
   mainAgentKey?: string | null;
@@ -231,7 +282,9 @@ export interface ConversationHistoryQuery {
   includeReplays?: boolean;
 }
 
-export type ConversationSessionQuery = ConversationHistoryQuery;
+export type ConversationSessionQuery = ConversationHistoryQuery & {
+  query?: string;
+};
 
 export type AgentSessionQueryResult = AgentIngressResponseFields & {
   accepted: boolean;
@@ -306,6 +359,7 @@ export const conversationHistoryApi = {
     api.get<ConversationSessionPage>(`${CONVERSATION_API_PREFIX}/sessions`, {
       limit: params.limit ?? 10,
       ...(params.after ? { after: params.after } : {}),
+      ...(params.query ? { query: params.query } : {}),
     }) as unknown as Promise<ConversationSessionPage>,
   getSessionDetail: (sessionId: string, params: ConversationHistoryQuery = {}) =>
     api.get<ConversationHistoryPage>(
@@ -327,6 +381,39 @@ export const conversationHistoryApi = {
       `${CONVERSATION_API_PREFIX}/sessions/${encodeURIComponent(sessionId)}/tree`,
       { limit }
     ) as unknown as Promise<ConversationSessionItem[]>,
+  /**
+   * 直接子 Agent 目录：运行中与已结束分开，已结束按 opaque cursor 分页；
+   * 不再使用 /tree 的 100 节点上限作为名册来源。
+   */
+  getSessionSubagents: (
+    sessionId: string,
+    params: { endedCursor?: string; endedLimit?: number } = {}
+  ) =>
+    api.get<SubagentDirectoryResponse>(
+      `${CONVERSATION_API_PREFIX}/sessions/${encodeURIComponent(
+        sessionId
+      )}/subagents`,
+      {
+        endedLimit: params.endedLimit ?? 20,
+        ...(params.endedCursor ? { endedCursor: params.endedCursor } : {}),
+        protocolVersion: CONVERSATION_PROTOCOL_VERSION,
+      },
+      { silent: true }
+    ) as unknown as Promise<SubagentDirectoryResponse>,
+  /** 手动重命名会话：写入 custom 来源，之后自动标题不再覆盖。 */
+  renameSession: (sessionId: string, title: string) =>
+    api.patch<{
+      sessionId: string;
+      title: string;
+      titleSource: SessionTitleSource;
+    }>(
+      `${CONVERSATION_API_PREFIX}/sessions/${encodeURIComponent(sessionId)}/title`,
+      { title }
+    ) as unknown as Promise<{
+      sessionId: string;
+      title: string;
+      titleSource: SessionTitleSource;
+    }>,
   /**
    * 在已有会话（含子会话）上发起新一轮 run。
    * 偏好四项不传即沿用会话已存值；传了就落库。

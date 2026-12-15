@@ -67,9 +67,11 @@ export type AgentMember = {
   suspendedReason?: string;
   swarmIndex?: number;
   runInBackground?: boolean;
+  backgroundTaskId?: string;
   elapsedMs?: number;
   totalToolUseCount?: number;
   totalDurationMs?: number;
+  totalTokens?: number;
   errorMsg?: string;
 };
 
@@ -110,6 +112,8 @@ export type DockTaskItem = {
   output?: string[];
   /** 是否 run_in_background 派发；false 即同步（前台）子 Agent */
   runInBackground?: boolean;
+  /** 后台任务 ID（与 agentId 对齐） */
+  backgroundTaskId?: string;
   parentToolCallId?: string;
   /** 真实子会话 ID（sub_{agentId}）：详情面板据此订阅子会话，父卡缺失时也能下钻 */
   childSessionId?: string;
@@ -119,6 +123,8 @@ export type DockTaskItem = {
   startedAtMs?: number;
   /** 结束时间（ms epoch）：目录里算「刚刚 / X 分前」相对时间 */
   endedAtMs?: number;
+  /** 子 Agent 真实 token 用量（未知时省略） */
+  totalTokens?: number;
   /** 终态摘要（subagent_end 帧 / 回传正文首行）：目录行第二行的描述文案 */
   summary?: string;
 };

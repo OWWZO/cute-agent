@@ -30,8 +30,10 @@ export type SubAgentDisplay = {
   content: string;
   totalToolUseCount?: number;
   totalDurationMs?: number;
+  totalTokens?: number;
   errorMsg: string;
   runInBackground: boolean;
+  backgroundTaskId?: string;
   /** 子 Agent 直播文本（SSE subagent_progress kind=text） */
   liveText: string;
   /** Calling… / heartbeat 进度行 */
@@ -62,6 +64,7 @@ const RUNNING_SUB_AGENT_STATUSES = new Set([
   "working",
   "streaming",
   "preparing",
+  "async_launched",
 ]);
 const COMPLETED_SUB_AGENT_STATUSES = new Set([
   "completed",
@@ -256,7 +259,18 @@ function hasBackgroundFlag(task?: Partial<CHAT.Task> | Partial<MESSAGE.Task>) {
   const resultMap = resolveTaskFields(task) as Record<string, unknown>;
   if (
     resultMap.run_in_background === true ||
-    resultMap.runInBackground === true
+    resultMap.runInBackground === true ||
+    resultMap.isAsync === true ||
+    resultMap.status === "async_launched" ||
+    asText(resultMap.backgroundTaskId).length > 0
+  ) {
+    return true;
+  }
+  const top = task as Record<string, unknown> | undefined;
+  if (
+    top?.isAsync === true ||
+    top?.status === "async_launched" ||
+    asText(top?.backgroundTaskId).length > 0
   ) {
     return true;
   }
@@ -264,13 +278,13 @@ function hasBackgroundFlag(task?: Partial<CHAT.Task> | Partial<MESSAGE.Task>) {
   if (/run_in_background\s*[:=]\s*true/i.test(observation)) {
     return true;
   }
-  try {
-    const parsed = JSON.parse(observation) as Record<string, unknown>;
-    if (isRecord(parsed) && (parsed.run_in_background === true || parsed.runInBackground === true)) {
-      return true;
-    }
-  } catch {
-    // ignore
+  const parsed = parseAgentObservation(observation);
+  if (
+    parsed.status === "async_launched" ||
+    parsed.isAsync === true ||
+    Boolean(parsed.backgroundTaskId)
+  ) {
+    return true;
   }
   return false;
 }
@@ -306,6 +320,30 @@ function hasNestedSubAgentId(task?: Partial<CHAT.Task> | Partial<MESSAGE.Task>) 
   return Boolean(asText(resultMap.subAgentId));
 }
 
+function hasResumedBackgroundDelivery(task?: Partial<CHAT.Task> | Partial<MESSAGE.Task>) {
+  if (!task) {
+    return false;
+  }
+  const resultMap = resolveTaskFields(task) as Record<string, unknown>;
+  const top = task as Record<string, unknown>;
+  if (
+    resultMap.delivery === "resumed_background" ||
+    top.delivery === "resumed_background"
+  ) {
+    return true;
+  }
+  const observation = asText(resolveTaskToolResultText(task));
+  if (!observation) {
+    return false;
+  }
+  try {
+    const parsed = JSON.parse(observation) as Record<string, unknown>;
+    return isRecord(parsed) && parsed.delivery === "resumed_background";
+  } catch {
+    return false;
+  }
+}
+
 export function isSendMessageTool(task?: Partial<CHAT.Task> | Partial<MESSAGE.Task>) {
   return resolveToolName(task) === SEND_MESSAGE_TOOL_NAME;
 }
@@ -317,7 +355,12 @@ export function isSendMessageResumeTask(
   if (!isSendMessageTool(task)) {
     return false;
   }
-  return hasResumeFlag(task) || hasBackgroundFlag(task) || hasNestedSubAgentId(task);
+  return (
+    hasResumedBackgroundDelivery(task) ||
+    hasResumeFlag(task) ||
+    hasBackgroundFlag(task) ||
+    hasNestedSubAgentId(task)
+  );
 }
 
 /** 是否后台子 Agent（Dock Tasks；前台仍走内联 Agent 卡） */
@@ -356,27 +399,182 @@ export function resolveParentToolUseId(
  *
  * 报告正文
  */
-export function parseAgentObservation(text?: string) {
-  const raw = asText(text);
-  if (!raw) {
+type ParsedAgentObservation = {
+  status: string;
+  agentType: string;
+  agentId: string;
+  childSessionId: string;
+  childRequestId: string;
+  backgroundTaskId: string;
+  isAsync: boolean;
+  totalToolUseCount?: number;
+  totalDurationMs?: number;
+  totalTokens?: number;
+  description: string;
+  prompt: string;
+  content: string;
+  errorMsg: string;
+  structured: boolean;
+};
+
+function asFiniteNumber(value: unknown): number | undefined {
+  if (typeof value === "number") {
+    return Number.isFinite(value) ? value : undefined;
+  }
+  if (typeof value === "string" && value.trim()) {
+    const parsed = Number(value.trim());
+    return Number.isFinite(parsed) ? parsed : undefined;
+  }
+  return undefined;
+}
+
+function parseAgentContent(value: unknown): string {
+  if (typeof value === "string") {
+    return asText(value);
+  }
+  if (!Array.isArray(value)) {
+    return "";
+  }
+  const texts: string[] = [];
+  for (const block of value) {
+    if (typeof block === "string") {
+      texts.push(block);
+      continue;
+    }
+    if (isRecord(block) && block.type === "text" && typeof block.text === "string") {
+      texts.push(block.text);
+    }
+  }
+  return asText(texts.join("\n"));
+}
+
+function emptyParsedAgentObservation(): ParsedAgentObservation {
+  return {
+    status: "",
+    agentType: "",
+    agentId: "",
+    childSessionId: "",
+    childRequestId: "",
+    backgroundTaskId: "",
+    isAsync: false,
+    totalToolUseCount: undefined,
+    totalDurationMs: undefined,
+    totalTokens: undefined,
+    description: "",
+    prompt: "",
+    content: "",
+    errorMsg: "",
+    structured: false,
+  };
+}
+
+function parseStructuredAgentObservation(raw: string): ParsedAgentObservation | null {
+  if (!raw.startsWith("{")) {
+    return null;
+  }
+  try {
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    if (
+      !isRecord(parsed) ||
+      !(
+        "status" in parsed ||
+        "agentId" in parsed ||
+        "agentType" in parsed ||
+        "content" in parsed ||
+        "isAsync" in parsed ||
+        "backgroundTaskId" in parsed
+      )
+    ) {
+      return null;
+    }
+    const status = asText(parsed.status);
+    const agentId = asText(parsed.agentId);
+    const isAsync = parsed.isAsync === true || status === "async_launched";
+    const backgroundTaskId = asText(parsed.backgroundTaskId) || (isAsync ? agentId : "");
     return {
-      status: "" as string,
-      agentType: "",
-      agentId: "",
-      childSessionId: "",
-      childRequestId: "",
-      totalToolUseCount: undefined as number | undefined,
-      totalDurationMs: undefined as number | undefined,
-      content: "",
-      errorMsg: "",
+      status,
+      agentType: asText(parsed.agentType),
+      agentId,
+      childSessionId: asText(parsed.childSessionId),
+      childRequestId: asText(parsed.childRequestId),
+      backgroundTaskId,
+      isAsync,
+      totalToolUseCount: asFiniteNumber(parsed.totalToolUseCount),
+      totalDurationMs: asFiniteNumber(parsed.totalDurationMs),
+      totalTokens: asFiniteNumber(parsed.totalTokens),
+      description: asText(parsed.description),
+      prompt: asText(parsed.prompt),
+      content: parseAgentContent(parsed.content),
+      errorMsg: asText(parsed.errorMsg) || asText(parsed.error),
+      structured: true,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function parseZCodeTextObservation(raw: string): ParsedAgentObservation | null {
+  const usageMatch = raw.match(/<usage>([\s\S]*?)<\/usage>/i);
+  const usage = usageMatch?.[1] ?? "";
+  const tokenMatch = usage.match(/subagent_tokens:\s*(\d+)/i);
+  const toolMatch = usage.match(/tool_uses:\s*(\d+)/i);
+  const durationMatch = usage.match(/duration_ms:\s*(\d+)/i);
+  const totalTokens = tokenMatch ? Number(tokenMatch[1]) : undefined;
+  const totalToolUseCount = toolMatch ? Number(toolMatch[1]) : undefined;
+  const totalDurationMs = durationMatch ? Number(durationMatch[1]) : undefined;
+
+  const asyncLaunched = /(?:^|\n)Async agent launched successfully\./i.test(raw);
+  let agentId = "";
+  let agentIdLine = -1;
+  const lines = raw.split(/\r?\n/);
+  for (let index = 0; index < lines.length; index += 1) {
+    const match = lines[index].match(/^agentId:\s*([^\s(]+)/);
+    if (match) {
+      agentId = match[1];
+      agentIdLine = index;
+    }
+  }
+  if (asyncLaunched) {
+    return {
+      ...emptyParsedAgentObservation(),
+      status: "async_launched",
+      agentId,
+      backgroundTaskId: agentId,
+      isAsync: true,
     };
   }
+  if (agentIdLine >= 0 || usageMatch) {
+    const childText = agentIdLine > 0 ? lines.slice(0, agentIdLine).join("\n").trim() : "";
+    const content =
+      childText === "(Subagent completed but returned no output.)" ? "" : childText;
+    return {
+      ...emptyParsedAgentObservation(),
+      status: agentIdLine >= 0 ? "completed" : "",
+      agentId,
+      totalToolUseCount,
+      totalDurationMs,
+      totalTokens,
+      content,
+    };
+  }
+  return null;
+}
 
-  // 优先按「元数据头 + 空行 + 正文」解析
+export function parseAgentObservation(text?: string): ParsedAgentObservation {
+  const raw = asText(text);
+  if (!raw) {
+    return emptyParsedAgentObservation();
+  }
+
+  const structured = parseStructuredAgentObservation(raw);
+  if (structured) {
+    return structured;
+  }
+
+  // 兼容旧「元数据头 + 空行 + 正文」格式
   const parts = raw.split(/\n\n/);
   const header = parts[0] || "";
   const body = parts.slice(1).join("\n\n").trim();
-
   const meta: Record<string, string> = {};
   for (const line of header.split("\n")) {
     const idx = line.indexOf("=");
@@ -389,55 +587,36 @@ export function parseAgentObservation(text?: string) {
       meta[key] = value;
     }
   }
-
   if (meta.status || meta.agentType || meta.agentId) {
-    const count = meta.totalToolUseCount ? Number(meta.totalToolUseCount) : undefined;
-    const duration = meta.totalDurationMs ? Number(meta.totalDurationMs) : undefined;
+    const status = meta.status || "";
+    const agentId = meta.agentId || "";
+    const isAsync = status === "async_launched";
     return {
-      status: meta.status || "",
+      ...emptyParsedAgentObservation(),
+      status,
       agentType: meta.agentType || "",
-      agentId: meta.agentId || "",
+      agentId,
       childSessionId: meta.childSessionId || "",
       childRequestId: meta.childRequestId || "",
-      totalToolUseCount: Number.isFinite(count) ? count : undefined,
-      totalDurationMs: Number.isFinite(duration) ? duration : undefined,
-      content: body || (meta.status ? "" : raw),
+      backgroundTaskId:
+        meta.backgroundTaskId || (isAsync ? agentId : ""),
+      isAsync,
+      totalToolUseCount: asFiniteNumber(meta.totalToolUseCount),
+      totalDurationMs: asFiniteNumber(meta.totalDurationMs),
+      totalTokens: asFiniteNumber(meta.totalTokens),
+      content: body || (status ? "" : raw),
       errorMsg: meta.errorMsg || "",
     };
   }
 
-  // JSON fallback
-  try {
-    const parsed = JSON.parse(raw) as Record<string, unknown>;
-    if (isRecord(parsed)) {
-      return {
-        status: asText(parsed.status),
-        agentType: asText(parsed.agentType),
-        agentId: asText(parsed.agentId),
-        childSessionId: asText(parsed.childSessionId),
-        childRequestId: asText(parsed.childRequestId),
-        totalToolUseCount:
-          typeof parsed.totalToolUseCount === "number" ? parsed.totalToolUseCount : undefined,
-        totalDurationMs:
-          typeof parsed.totalDurationMs === "number" ? parsed.totalDurationMs : undefined,
-        content: asText(parsed.content),
-        errorMsg: asText(parsed.errorMsg),
-      };
-    }
-  } catch {
-    // ignore
+  const zcode = parseZCodeTextObservation(raw);
+  if (zcode) {
+    return zcode;
   }
 
   return {
-    status: "",
-    agentType: "",
-    agentId: "",
-    childSessionId: "",
-    childRequestId: "",
-    totalToolUseCount: undefined,
-    totalDurationMs: undefined,
+    ...emptyParsedAgentObservation(),
     content: raw,
-    errorMsg: "",
   };
 }
 
@@ -445,21 +624,31 @@ export function resolveSubAgentDisplay(
   task?: Partial<CHAT.Task> | Partial<MESSAGE.Task>
 ): SubAgentDisplay {
   const input = pickInput(task) as Record<string, unknown>;
-  const description = asText(input.description);
-  const subagentType = asText(input.subagent_type) || "general-purpose";
-  const prompt = asText(input.prompt);
-
   const observationText = asText(
     resolveTaskToolResultText(task)
   );
   const parsed = parseAgentObservation(observationText);
+  const taskRecord = task as Record<string, unknown> | undefined;
+  const resultMap = resolveTaskFields(task) as Record<string, unknown>;
+  const description =
+    asText(input.description) ||
+    parsed.description ||
+    asText(resultMap.description) ||
+    asText(taskRecord?.description);
+  const subagentType =
+    parsed.agentType ||
+    asText(input.subagent_type) ||
+    asText(taskRecord?.subAgentType) ||
+    "general-purpose";
+  const prompt =
+    asText(input.prompt) ||
+    parsed.prompt ||
+    asText(resultMap.prompt);
 
   let status: SubAgentDisplay["status"] = "unknown";
-  const resultMap = resolveTaskFields(task) as Record<string, unknown>;
   const resultStatus = normalizeStatus(
     resultMap.status
   );
-  const taskRecord = task as Record<string, unknown> | undefined;
   const topLevelStatus = normalizeStatus(taskRecord?.status);
   const phase = normalizeStatus(
     resultMap.subAgentPhase ||
@@ -504,6 +693,8 @@ export function resolveSubAgentDisplay(
   } else if (COMPLETED_SUB_AGENT_STATUSES.has(observedStatus)) {
     status = "completed";
   } else if (RUNNING_SUB_AGENT_STATUSES.has(observedStatus)) {
+    status = "running";
+  } else if (parsed.isAsync) {
     status = "running";
   } else if (
     structuredStatuses.some((value) => CANCELLED_SUB_AGENT_STATUSES.has(value))
@@ -555,10 +746,44 @@ export function resolveSubAgentDisplay(
   // 历史/会话树节点也可能把同一字段放在 task 顶层，两种形状都必须识别。
   const childSessionId =
     asText(resultMap.childSessionId) ||
-    asText(taskRecord?.childSessionId);
+    asText(taskRecord?.childSessionId) ||
+    (parsed.structured ? parsed.childSessionId : "");
   const childRequestId =
     asText(resultMap.childRequestId) ||
-    asText(taskRecord?.childRequestId);
+    asText(taskRecord?.childRequestId) ||
+    (parsed.structured ? parsed.childRequestId : "");
+  const agentId =
+    parsed.agentId ||
+    asText(resultMap.agentId) ||
+    asText(taskRecord?.agentId) ||
+    asText(resultMap.subAgentId) ||
+    asText(taskRecord?.subAgentId);
+  const backgroundTaskId =
+    parsed.backgroundTaskId ||
+    asText(resultMap.backgroundTaskId) ||
+    asText(taskRecord?.backgroundTaskId) ||
+    (parsed.isAsync ? agentId : "");
+  const totalTokens =
+    parsed.totalTokens ??
+    asFiniteNumber(resultMap.totalTokens) ??
+    asFiniteNumber(taskRecord?.totalTokens);
+  const totalToolUseCount =
+    parsed.totalToolUseCount ??
+    asFiniteNumber(resultMap.totalToolUseCount) ??
+    asFiniteNumber(taskRecord?.totalToolUseCount);
+  const totalDurationMs =
+    parsed.totalDurationMs ??
+    asFiniteNumber(resultMap.totalDurationMs) ??
+    asFiniteNumber(taskRecord?.totalDurationMs) ??
+    (typeof resultMap.subAgentElapsedMs === "number"
+      ? resultMap.subAgentElapsedMs
+      : undefined);
+  const errorMsg =
+    parsed.errorMsg ||
+    asText(resultMap.errorMsg) ||
+    asText(resultMap.error) ||
+    asText(taskRecord?.errorMsg) ||
+    asText(taskRecord?.error);
 
   // 终态摘要：父流 subagent_end 帧先于 observation 到达时用它占位，
   // 观察结果落地后仍以 observation 的 content 为准（这里只是摘要行文案）。
@@ -568,17 +793,19 @@ export function resolveSubAgentDisplay(
   return {
     isAgent: isSubAgentParentTask(task),
     description,
-    subagentType: parsed.agentType || subagentType,
+    subagentType,
     prompt,
     status,
-    agentId: parsed.agentId,
+    agentId,
     childSessionId,
     childRequestId,
     content: parsed.content,
-    totalToolUseCount: parsed.totalToolUseCount,
-    totalDurationMs: parsed.totalDurationMs,
-    errorMsg: parsed.errorMsg,
+    totalToolUseCount,
+    totalDurationMs,
+    totalTokens,
+    errorMsg,
     runInBackground: isRunInBackgroundAgent(task),
+    backgroundTaskId: backgroundTaskId || undefined,
     liveText,
     progressLines,
     elapsedMs,
@@ -611,18 +838,22 @@ export function isRejectedDispatch(
     structuredErrorCode === "TREE_QUOTA_EXCEEDED" ||
     structuredErrorCode === "DIRECT_CHILD_LIMIT" ||
     structuredErrorCode === "MAX_DEPTH" ||
-    structuredErrorCode === "BACKGROUND_EXECUTOR_REJECTED"
+    structuredErrorCode === "BACKGROUND_EXECUTOR_REJECTED" ||
+    structuredErrorCode === "BACKGROUND_UNAVAILABLE" ||
+    structuredErrorCode === "AGENT_BUSY" ||
+    structuredErrorCode === "CANCELLED_BEFORE_READY"
   ) {
     return true;
   }
   const evidence = [
     display.errorMsg,
     asText(resultMap.errorMsg),
+    asText(resultMap.error),
     resolveTaskToolResultText(task),
   ]
     .filter(Boolean)
     .join("\n");
-  return /同时运行的子 Agent|同时存活子 Agent|子 Agent 并发|并发上限|直接子节点已达上限|工具池为空|prompt 不能为空|父 Agent 已停止|父 run 已取消|子 Agent 深度|嵌套深度|启动失败|SubAgentRunner 未注入|子会话身份落库失败/.test(
+  return /同时运行的子 Agent|同时存活子 Agent|子 Agent 并发|并发上限|直接子节点已达上限|工具池为空|prompt 不能为空|父 Agent 已停止|父 run 已取消|子 Agent 深度|嵌套深度|启动失败|后台执行器拒绝|就绪前|SubAgentRunner 未注入|子会话身份落库失败/.test(
     evidence
   );
 }

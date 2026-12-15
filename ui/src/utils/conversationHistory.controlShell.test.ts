@@ -56,6 +56,34 @@ describe("conversationHistory control shell", () => {
     expect(stopped.metrics?.status).toBe("STOPPED");
   });
 
+  it("typed turnOrigin 优先于旧 runKind 兜底", () => {
+    const userTurn = hydrateRunSummary(page, {
+      requestId: "req-typed-user",
+      status: "SUCCESS",
+      runKind: "background_wake",
+      turnOrigin: "userInput",
+      queryPreview: "用户消息",
+      hasReplay: false,
+    });
+    const backgroundTurn = hydrateRunSummary(page, {
+      requestId: "req-typed-background",
+      status: "SUCCESS",
+      runKind: "user",
+      turnOrigin: "backgroundResult",
+      originMeta: {
+        backgroundSource: "subagent",
+        workId: "task-1",
+        title: "调研模块 A 完成",
+      },
+      hasReplay: false,
+    });
+
+    expect(userTurn.backgroundWake).toBeUndefined();
+    expect(userTurn.runKind).toBe("user");
+    expect(backgroundTurn.backgroundWake).toBe(true);
+    expect(backgroundTurn.runKind).toBe("background_wake");
+  });
+
   it("summary 页只生成控制壳列表", () => {
     const history = hydrateConversationFromSummaryPage({
       ...page,

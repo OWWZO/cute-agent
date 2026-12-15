@@ -24,9 +24,18 @@ import {
   isTerminalRowStatus,
   normalizeConversationRow,
 } from "../protocol/rows";
-import { publishConversationProgress } from "./conversationProjectionSync";
+import {
+  publishConversationProgress,
+  publishSessionsIndexChanged,
+} from "./conversationProjectionSync";
+import {
+  type OptimisticCommand,
+  reconcileOptimisticCommands,
+} from "./optimisticCommands";
+import { pendingCommandRegistry } from "./pendingCommandRegistry";
 
 export const MAX_INACTIVE_SESSION_PROJECTIONS = 8;
+const MAX_OPTIMISTIC_COMMAND_AGE_MS = 24 * 60 * 60 * 1000;
 
 let accessClock = 0;
 
@@ -68,6 +77,8 @@ export type SessionProjectionState = {
 
 type ConversationProjectionStore = {
   sessions: Record<string, SessionProjectionState>;
+  /** 已上行、未对账的命令；按 commandId 去重，不参与快照游标。 */
+  optimistic: Record<string, OptimisticCommand>;
   applySnapshot: (
     sessionId: string,
     snapshot: ConversationSnapshot
@@ -102,6 +113,22 @@ type ConversationProjectionStore = {
   ) => void;
   /** 标记/解除一个活跃订阅；同一会话可被主会话、左侧树、右侧面板同时订阅。 */
   setSessionActive: (sessionId: string, active: boolean) => void;
+  addOptimisticCommand: (
+    command: Omit<OptimisticCommand, "createdAt" | "interrupted"> & {
+      createdAt?: number;
+    }
+  ) => void;
+  hydrateOptimisticCommands: (
+    sessionId: string,
+    commands: Array<{
+      commandId: string;
+      requestId: string;
+      text: string;
+      createdAt?: number;
+    }>
+  ) => void;
+  markOptimisticInterrupted: (sessionId: string, requestId: string) => void;
+  dropOptimisticCommand: (commandId: string) => void;
   reset: (sessionId: string) => void;
 };
 
@@ -318,24 +345,64 @@ function sortedRows(rowsById: Record<string, ConversationRow>): ConversationRow[
 
 function evictInactiveSessions(
   sessions: Record<string, SessionProjectionState>
-): Record<string, SessionProjectionState> {
+): {
+  sessions: Record<string, SessionProjectionState>;
+  evicted: string[];
+} {
   const inactive = Object.values(sessions)
     .filter((session) => session.activeConsumers <= 0)
     .sort((left, right) => left.lastAccessAt - right.lastAccessAt);
   if (inactive.length <= MAX_INACTIVE_SESSION_PROJECTIONS) {
-    return sessions;
+    return { sessions, evicted: [] };
   }
   const next = { ...sessions };
   const removeCount = inactive.length - MAX_INACTIVE_SESSION_PROJECTIONS;
+  const evicted: string[] = [];
   for (let index = 0; index < removeCount; index += 1) {
     delete next[inactive[index].sessionId];
+    evicted.push(inactive[index].sessionId);
   }
-  return next;
+  return { sessions: next, evicted };
+}
+
+function pruneOptimisticCommands(
+  optimistic: Record<string, OptimisticCommand>,
+  evictedSessionIds: string[]
+): Record<string, OptimisticCommand> {
+  const now = Date.now();
+  const evicted = new Set(evictedSessionIds);
+  const localPendingBySession = new Map<string, Set<string>>();
+  let changed = false;
+  const next: Record<string, OptimisticCommand> = {};
+  for (const [commandId, command] of Object.entries(optimistic)) {
+    if (evicted.has(command.sessionId)) {
+      changed = true;
+      continue;
+    }
+    if (now - command.createdAt > MAX_OPTIMISTIC_COMMAND_AGE_MS) {
+      let pendingIds = localPendingBySession.get(command.sessionId);
+      if (!pendingIds) {
+        pendingIds = new Set(
+          pendingCommandRegistry
+            .list(command.sessionId)
+            .map((item) => item.commandId)
+        );
+        localPendingBySession.set(command.sessionId, pendingIds);
+      }
+      if (!pendingIds.has(command.commandId)) {
+        changed = true;
+        continue;
+      }
+    }
+    next[commandId] = command;
+  }
+  return changed ? next : optimistic;
 }
 
 export const useConversationProjectionStore =
   create<ConversationProjectionStore>((set, get) => ({
     sessions: {},
+    optimistic: {},
 
     applySnapshot: (sessionId, snapshot) => {
       if (!sessionId) {
@@ -387,32 +454,46 @@ export const useConversationProjectionStore =
             oldestCursor = current.oldestCursor;
           }
         }
+        const eviction = evictInactiveSessions({
+          ...state.sessions,
+          [sessionId]: {
+            ...(current ?? createEmptySessionProjection(sessionId)),
+            sessionId,
+            logEpoch: snapshot.logEpoch,
+            seq: snapshot.seq,
+            watermark: snapshot.watermark,
+            status: snapshot.status,
+            state: snapshot.state ?? null,
+            rowsById,
+            turnRevisions,
+            hasOlder: snapshot.hasOlder,
+            oldestCursor,
+            latestRequestId: snapshot.latestRequestId ?? null,
+            lastAccessAt: nextAccessAt(),
+            error: null,
+          },
+        });
         return {
-          sessions: evictInactiveSessions({
-            ...state.sessions,
-            [sessionId]: {
-              ...(current ?? createEmptySessionProjection(sessionId)),
+          optimistic: pruneOptimisticCommands(
+            reconcileOptimisticCommands(
+              state.optimistic,
               sessionId,
-              logEpoch: snapshot.logEpoch,
-              seq: snapshot.seq,
-              watermark: snapshot.watermark,
-              status: snapshot.status,
-              state: snapshot.state ?? null,
-              rowsById,
-              turnRevisions,
-              hasOlder: snapshot.hasOlder,
-              oldestCursor,
-              latestRequestId: snapshot.latestRequestId ?? null,
-              lastAccessAt: nextAccessAt(),
-              error: null,
-            },
-          }),
+              Object.values(rowsById),
+              snapshot.state ?? null
+            ),
+            eviction.evicted
+          ),
+          sessions: eviction.sessions,
         };
       });
       const applied = get().sessions[sessionId];
       // set 里被拒绝（同纪元更短快照）时返回原对象，不广播旧水位。
       if (applied && applied !== before) {
         publishConversationProgress(sessionId, applied.logEpoch, applied.seq);
+        if (!before || before.status !== applied.status) {
+          // 侧栏的运行态/终态跟着快照走；广播只触发其它标签页重取权威列表。
+          publishSessionsIndexChanged();
+        }
       }
     },
 
@@ -439,8 +520,8 @@ export const useConversationProjectionStore =
         return false;
       }
 
-      set((state) => ({
-        sessions: evictInactiveSessions({
+      set((state) => {
+        const eviction = evictInactiveSessions({
           ...state.sessions,
           [sessionId]: {
             ...current,
@@ -452,8 +533,23 @@ export const useConversationProjectionStore =
             turnRevisions: working.turnRevisions,
             lastAccessAt: nextAccessAt(),
           },
-        }),
-      }));
+        });
+        return {
+          optimistic: pruneOptimisticCommands(
+            reconcileOptimisticCommands(
+              state.optimistic,
+              sessionId,
+              Object.values(working.rowsById),
+              working.state
+            ),
+            eviction.evicted
+          ),
+          sessions: eviction.sessions,
+        };
+      });
+      if (get().sessions[sessionId]?.status !== current.status) {
+        publishSessionsIndexChanged();
+      }
       publishConversationProgress(
         sessionId,
         frame.logEpoch || current.logEpoch,
@@ -492,8 +588,8 @@ export const useConversationProjectionStore =
         return false;
       }
 
-      set((state) => ({
-        sessions: evictInactiveSessions({
+      set((state) => {
+        const eviction = evictInactiveSessions({
           ...state.sessions,
           [sessionId]: {
             ...current,
@@ -505,8 +601,23 @@ export const useConversationProjectionStore =
             turnRevisions: working.turnRevisions,
             lastAccessAt: nextAccessAt(),
           },
-        }),
-      }));
+        });
+        return {
+          optimistic: pruneOptimisticCommands(
+            reconcileOptimisticCommands(
+              state.optimistic,
+              sessionId,
+              Object.values(working.rowsById),
+              working.state
+            ),
+            eviction.evicted
+          ),
+          sessions: eviction.sessions,
+        };
+      });
+      if (get().sessions[sessionId]?.status !== current.status) {
+        publishSessionsIndexChanged();
+      }
       const lastApplied = items[applied - 1];
       publishConversationProgress(
         sessionId,
@@ -538,20 +649,22 @@ export const useConversationProjectionStore =
             turnRevisions[turnIdOf(row)] = nextTurnRevision();
           }
         }
+        const eviction = evictInactiveSessions({
+          ...state.sessions,
+          [sessionId]: {
+            ...current,
+            rowsById,
+            turnRevisions,
+            hasOlder: snapshot.hasOlder,
+            oldestCursor: snapshot.hasOlder
+              ? snapshot.oldestCursor ?? current.oldestCursor
+              : null,
+            lastAccessAt: nextAccessAt(),
+          },
+        });
         return {
-          sessions: evictInactiveSessions({
-            ...state.sessions,
-            [sessionId]: {
-              ...current,
-              rowsById,
-              turnRevisions,
-              hasOlder: snapshot.hasOlder,
-              oldestCursor: snapshot.hasOlder
-                ? snapshot.oldestCursor ?? current.oldestCursor
-                : null,
-              lastAccessAt: nextAccessAt(),
-            },
-          }),
+          optimistic: pruneOptimisticCommands(state.optimistic, eviction.evicted),
+          sessions: eviction.sessions,
         };
       });
     },
@@ -606,16 +719,18 @@ export const useConversationProjectionStore =
         if (!current) {
           return state;
         }
+        const eviction = evictInactiveSessions({
+          ...state.sessions,
+          [sessionId]: {
+            ...current,
+            connection,
+            error,
+            lastAccessAt: nextAccessAt(),
+          },
+        });
         return {
-          sessions: evictInactiveSessions({
-            ...state.sessions,
-            [sessionId]: {
-              ...current,
-              connection,
-              error,
-              lastAccessAt: nextAccessAt(),
-            },
-          }),
+          optimistic: pruneOptimisticCommands(state.optimistic, eviction.evicted),
+          sessions: eviction.sessions,
         };
       });
     },
@@ -634,27 +749,109 @@ export const useConversationProjectionStore =
           0,
           base.activeConsumers + (active ? 1 : -1)
         );
+        const eviction = evictInactiveSessions({
+          ...state.sessions,
+          [sessionId]: {
+            ...base,
+            activeConsumers,
+            lastAccessAt: nextAccessAt(),
+          },
+        });
         return {
-          sessions: evictInactiveSessions({
-            ...state.sessions,
-            [sessionId]: {
-              ...base,
-              activeConsumers,
-              lastAccessAt: nextAccessAt(),
-            },
-          }),
+          optimistic: pruneOptimisticCommands(state.optimistic, eviction.evicted),
+          sessions: eviction.sessions,
         };
+      });
+    },
+
+    addOptimisticCommand: (command) => {
+      if (!command?.commandId || !command.sessionId) {
+        return;
+      }
+      set((state) => ({
+        optimistic: {
+          ...state.optimistic,
+          [command.commandId]: {
+            ...command,
+            createdAt: command.createdAt ?? Date.now(),
+            interrupted: false,
+          },
+        },
+      }));
+    },
+
+    hydrateOptimisticCommands: (sessionId, commands) => {
+      if (!sessionId || !commands.length) {
+        return;
+      }
+      set((state) => {
+        let changed = false;
+        const next = { ...state.optimistic };
+        for (const command of commands) {
+          if (!command.commandId || next[command.commandId]) {
+            continue;
+          }
+          next[command.commandId] = {
+            commandId: command.commandId,
+            requestId: command.requestId,
+            sessionId,
+            text: command.text,
+            createdAt: command.createdAt ?? Date.now(),
+            interrupted: false,
+          };
+          changed = true;
+        }
+        return changed ? { optimistic: next } : state;
+      });
+    },
+
+    markOptimisticInterrupted: (sessionId, requestId) => {
+      set((state) => {
+        let changed = false;
+        const next = { ...state.optimistic };
+        for (const [commandId, command] of Object.entries(next)) {
+          if (
+            command.sessionId === sessionId &&
+            command.requestId === requestId &&
+            !command.interrupted
+          ) {
+            next[commandId] = { ...command, interrupted: true };
+            changed = true;
+          }
+        }
+        return changed ? { optimistic: next } : state;
+      });
+    },
+
+    dropOptimisticCommand: (commandId) => {
+      if (!commandId) {
+        return;
+      }
+      set((state) => {
+        if (!state.optimistic[commandId]) {
+          return state;
+        }
+        const optimistic = { ...state.optimistic };
+        delete optimistic[commandId];
+        return { optimistic };
       });
     },
 
     reset: (sessionId) => {
       set((state) => {
+        const optimistic = Object.fromEntries(
+          Object.entries(state.optimistic).filter(
+            ([, command]) => command.sessionId !== sessionId
+          )
+        );
+        const optimisticChanged =
+          Object.keys(optimistic).length !== Object.keys(state.optimistic).length;
         if (!state.sessions[sessionId]) {
-          return state;
+          return optimisticChanged ? { optimistic } : state;
         }
         const sessions = { ...state.sessions };
         delete sessions[sessionId];
-        return { sessions };
+        return { sessions, optimistic };
       });
     },
   }));

@@ -23,10 +23,13 @@ export type ConversationProjectionProgress = {
 };
 
 type ProgressListener = (progress: ConversationProjectionProgress) => void;
+type SessionsIndexListener = () => void;
 
 const listeners = new Set<ProgressListener>();
+const sessionsIndexListeners = new Set<SessionsIndexListener>();
 const pending = new Map<string, { logEpoch: string; seq: number }>();
 const publishTimers = new Map<string, ReturnType<typeof setTimeout>>();
+let sessionsIndexTimer: ReturnType<typeof setTimeout> | null = null;
 
 let channel: BroadcastChannel | null | undefined;
 let clientId = "";
@@ -77,6 +80,22 @@ function dispatchProgress(raw: unknown): void {
   }
 }
 
+function dispatchSessionsIndex(raw: unknown): void {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    return;
+  }
+  const source = raw as Record<string, unknown>;
+  if (source.type !== "sessions-index") {
+    return;
+  }
+  if (source.clientId === currentClientId()) {
+    return;
+  }
+  for (const listener of [...sessionsIndexListeners]) {
+    listener();
+  }
+}
+
 function getChannel(): BroadcastChannel | null {
   if (channel !== undefined) {
     return channel;
@@ -90,6 +109,7 @@ function getChannel(): BroadcastChannel | null {
   (created as BroadcastChannel & { unref?: () => void }).unref?.();
   created.onmessage = (event: MessageEvent) => {
     dispatchProgress(event.data);
+    dispatchSessionsIndex(event.data);
   };
   channel = created;
   return channel;
@@ -151,6 +171,36 @@ export function subscribeConversationProjectionProgress(
   };
 }
 
+/**
+ * 会话目录发生变化（新建会话、会话状态更新）。
+ *
+ * 只广播“去重取一次列表”，不广播目录内容；接收方仍以服务端列表为权威。
+ */
+export function publishSessionsIndexChanged(): void {
+  if (sessionsIndexTimer) {
+    return;
+  }
+  sessionsIndexTimer = setTimeout(() => {
+    sessionsIndexTimer = null;
+    getChannel()?.postMessage({
+      type: "sessions-index",
+      clientId: currentClientId(),
+      at: Date.now(),
+    });
+  }, PUBLISH_DEBOUNCE_MS * 3);
+}
+
+/** 订阅其它标签页的会话目录变更；返回取消订阅函数。 */
+export function subscribeSessionsIndexChanged(
+  listener: SessionsIndexListener
+): () => void {
+  getChannel();
+  sessionsIndexListeners.add(listener);
+  return () => {
+    sessionsIndexListeners.delete(listener);
+  };
+}
+
 /** 仅供测试：清掉通道与未发送的水位，保留已注册的监听方。 */
 export function resetConversationProjectionSyncForTest(): void {
   for (const timer of publishTimers.values()) {
@@ -158,6 +208,10 @@ export function resetConversationProjectionSyncForTest(): void {
   }
   publishTimers.clear();
   pending.clear();
+  if (sessionsIndexTimer) {
+    clearTimeout(sessionsIndexTimer);
+    sessionsIndexTimer = null;
+  }
   channel?.close();
   channel = undefined;
   clientId = "";

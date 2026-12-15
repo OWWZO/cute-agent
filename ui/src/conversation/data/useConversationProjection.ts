@@ -15,6 +15,7 @@ import {
   type SessionProjectionState,
   useConversationProjectionStore,
 } from "./conversationProjectionStore";
+import { buildOptimisticRows } from "./optimisticCommands";
 import {
   buildTurnRenderUnits,
   type CachedTurnRenderUnit,
@@ -76,6 +77,9 @@ export function useConversationProjection(
     () => new Set()
   );
   const loadingTurnIdsRef = useRef<Set<string>>(new Set());
+  const optimistic = useConversationProjectionStore(
+    useCallback((store) => store.optimistic, [])
+  );
   /**
    * 轮次级身份缓存：流式期间未变化的轮次返回同一个 unit 对象，
    * 已完成轮次不会因为别的轮次追加正文而重渲染。
@@ -107,18 +111,35 @@ export function useConversationProjection(
     if (!pending.length) {
       return;
     }
+    useConversationProjectionStore.getState().hydrateOptimisticCommands(
+      sessionId,
+      pending.map((item) => ({
+        commandId: item.commandId,
+        requestId: item.requestId,
+        text: item.text,
+        createdAt: item.issuedAt,
+      }))
+    );
     void reconcileAgentCommands(
       sessionId,
       pending.map((item) => item.commandId)
     )
       .then((items) => {
-        for (const item of items) {
-          // 服务端只回答“接受/未接受”，不自动重放。两种结果都收口，
-          // 避免刷新后本地 pending 永远挡住同一句提示词。
-          pendingCommandRegistry.resolveAccepted(
-            sessionId,
-            item.commandId
-          );
+        const byCommandId = new Map(
+          items.map((item) => [item.commandId, item])
+        );
+        for (const item of pending) {
+          const reconciled = byCommandId.get(item.commandId);
+          if (reconciled?.accepted === true) {
+            // 已确认接受：保留乐观行，等待快照/队列对账自然回收。
+            pendingCommandRegistry.resolveAccepted(sessionId, item.commandId);
+          } else {
+            // 被明确拒绝或服务端无记录：本地 pending 与乐观行都必须收口。
+            pendingCommandRegistry.resolveRejected(sessionId, item.commandId);
+            useConversationProjectionStore
+              .getState()
+              .dropOptimisticCommand(item.commandId);
+          }
         }
       })
       .catch(() => {
@@ -126,10 +147,24 @@ export function useConversationProjection(
       });
   }, [enabled, sessionId]);
 
-  const rows = useMemo(
+  const serverRows = useMemo(
     () => (state ? sortRows(state.rowsById) : []),
     [state]
   );
+  const rows = useMemo(() => {
+    const provisional = buildOptimisticRows(
+      Object.values(optimistic).filter(
+        (command) => command.sessionId === sessionId
+      ),
+      serverRows,
+      sessionId
+    );
+    return provisional.length
+      ? [...serverRows, ...provisional].sort(
+          (left, right) => left.orderKey - right.orderKey
+        )
+      : serverRows;
+  }, [optimistic, serverRows, sessionId]);
   const turns = useMemo(
     () =>
       buildTurnRenderUnits(rows, {

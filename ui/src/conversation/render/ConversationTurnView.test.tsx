@@ -8,6 +8,10 @@ import {
   hasHiddenTrajectory,
 } from "./ConversationTurnView";
 import { finalAssistantRow } from "./finalAssistantRow";
+import {
+  resetToolCardOpenState,
+  setToolCardOpen,
+} from "@/components/Dialogue/tools/toolCardOpenState";
 
 function row(overrides: Record<string, unknown>): ConversationRow {
   return {
@@ -60,6 +64,45 @@ function unit() {
       kind: "assistantText",
       orderKey: 3,
       payload: { text: "读完了", phase: "final" },
+    }),
+  ])[0];
+}
+
+function toolGroupUnit() {
+  return buildTurnRenderUnits([
+    row({
+      rowId: "turn:req-1:header",
+      kind: "turnHeader",
+      orderKey: 1,
+      payload: { runIds: ["req-1"], startedAt: "2026-12-08T09:00:00Z" },
+    }),
+    row({
+      rowId: "turn:req-1",
+      kind: "userInput",
+      orderKey: 2,
+      payload: { text: "写两个文件" },
+    }),
+    row({
+      rowId: "tool:write",
+      kind: "toolCall",
+      orderKey: 3,
+      payload: {
+        toolName: "Write",
+        toolCallId: "write",
+        messageType: "tool_result",
+        input: { file_path: "a.txt" },
+      },
+    }),
+    row({
+      rowId: "tool:bash",
+      kind: "toolCall",
+      orderKey: 4,
+      payload: {
+        toolName: "Bash",
+        toolCallId: "bash",
+        messageType: "tool_result",
+        input: { command: "echo ok" },
+      },
     }),
   ])[0];
 }
@@ -140,6 +183,45 @@ describe("ConversationTurnView", () => {
 
     expect(html).not.toContain("撤销并编辑");
     expect(html).not.toContain("复盘这次任务");
+  });
+
+  it("详情预览默认展开已完成轮次的工具组", () => {
+    const collapsed = renderToStaticMarkup(
+      <ConversationTurnView unit={toolGroupUnit()} sessionId="session-1" />
+    );
+    expect(collapsed).toContain("执行了 2 个步骤");
+    expect(collapsed).not.toContain("Write");
+
+    const expanded = renderToStaticMarkup(
+      <ConversationTurnView
+        unit={toolGroupUnit()}
+        sessionId="session-1"
+        defaultToolGroupsOpen
+      />
+    );
+    expect(expanded).toContain("执行了 2 个步骤");
+    expect(expanded).toContain("Write");
+    expect(expanded).toContain("Bash");
+  });
+
+  it("检查视图使用独立工具组状态，不被聊天区折叠态影响", () => {
+    resetToolCardOpenState();
+    setToolCardOpen("tool-group:session-1:tool:write", false);
+
+    const chatCollapsed = renderToStaticMarkup(
+      <ConversationTurnView unit={toolGroupUnit()} sessionId="session-1" />
+    );
+    expect(chatCollapsed).not.toContain("Write");
+
+    const inspectExpanded = renderToStaticMarkup(
+      <ConversationTurnView
+        unit={toolGroupUnit()}
+        sessionId="session-1"
+        defaultToolGroupsOpen
+      />
+    );
+    expect(inspectExpanded).toContain("Write");
+    resetToolCardOpenState();
   });
 
   it("uses fallback user text only when the row has no prompt yet", () => {
@@ -314,6 +396,58 @@ describe("ConversationTurnView", () => {
     expect(html).toContain("已停止。你可以继续发送新消息。");
     expect(html).not.toContain("未能生成面向用户的最终说明");
     expect(html).toContain('data-turn-outcome="stopped"');
+  });
+
+  it("keeps the stopped status line expandable when summary has no process rows", () => {
+    const [turn] = buildTurnRenderUnits([
+      row({
+        rowId: "turn:req-1:header",
+        kind: "turnHeader",
+        orderKey: 1,
+        status: "CANCELLED",
+        payload: {
+          title: "派发多个 Agent",
+          state: "CANCELLED",
+          runOutcome: "stopped",
+          startedAt: "2026-12-08T09:00:00Z",
+        },
+      }),
+      row({
+        rowId: "turn:req-1",
+        kind: "userInput",
+        orderKey: 2,
+        payload: { text: "你派发多个 Agent 深度调研一下" },
+      }),
+      row({
+        rowId: "run:req-1:final",
+        kind: "assistantText",
+        orderKey: 3,
+        status: "CANCELLED",
+        payload: { text: "已停止。你可以继续发送新消息。", phase: "final" },
+      }),
+    ]);
+
+    const html = renderToStaticMarkup(
+      <ConversationTurnView
+        unit={turn}
+        sessionId="session-1"
+        onLoadTrajectory={vi.fn()}
+      />
+    );
+
+    expect(html).toContain('data-testid="replay-disclosure"');
+    expect(html).toContain('data-testid="replay-chevron"');
+    expect(html).toContain('data-process-open="true"');
+    expect(html).toContain("折叠过程");
+  });
+
+  it("does not make a successful turn with no process rows expandable", () => {
+    const html = renderToStaticMarkup(
+      <ConversationTurnView unit={unit()} sessionId="session-1" />
+    );
+
+    expect(html).toContain('data-testid="replay-disclosure"');
+    expect(html).not.toContain('data-testid="replay-chevron"');
   });
 
   it("shows an incomplete notice when a completed run has no final answer", () => {
@@ -674,7 +808,7 @@ describe("ConversationTurnView", () => {
     expect(html).toContain("写报告");
   });
 
-  it("renders background wake turns as a notice instead of a user bubble", () => {
+  it("renders background result turns with typed origin meta instead of a user bubble", () => {
     const [turn] = buildTurnRenderUnits([
       row({
         rowId: "turn:wake-1:header",
@@ -683,15 +817,13 @@ describe("ConversationTurnView", () => {
         orderKey: 1,
         payload: {
           startedAt: "2026-12-08T09:00:00Z",
-          runKind: "background_wake",
+          origin: "backgroundResult",
+          originMeta: {
+            backgroundSource: "subagent",
+            workId: "task-1",
+            title: "调研模块 A 完成",
+          },
         },
-      }),
-      row({
-        rowId: "turn:wake-1",
-        kind: "userInput",
-        turnId: "wake-1",
-        orderKey: 2,
-        payload: { text: "后台任务已完成，正在继续处理" },
       }),
       row({
         rowId: "llm:1",
@@ -705,8 +837,9 @@ describe("ConversationTurnView", () => {
       <ConversationTurnView unit={turn} sessionId="session-1" />
     );
 
-    expect(html).toContain("后台任务已完成");
+    expect(html).toContain("调研模块 A 完成");
     expect(html).not.toContain("data-user-message-anchor");
+    expect(html).not.toContain("后台任务已完成，正在继续处理");
   });
 
   it("does not render a settled tool group as running", () => {

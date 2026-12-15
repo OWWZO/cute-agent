@@ -1,9 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import {
-  collectPendingReplayIds,
-  isContinuationRequestId,
-} from "./turnGroups";
+import { collectPendingReplayIds } from "./turnGroups";
 
 function chat(partial: Partial<CHAT.ChatItem>): CHAT.ChatItem {
   return {
@@ -17,15 +14,6 @@ function chat(partial: Partial<CHAT.ChatItem>): CHAT.ChatItem {
     ...partial,
   } as CHAT.ChatItem;
 }
-
-describe("isContinuationRequestId", () => {
-  it("只把 resume_ 前缀视为续跑", () => {
-    expect(isContinuationRequestId("resume_abc")).toBe(true);
-    expect(isContinuationRequestId("req-1")).toBe(false);
-    expect(isContinuationRequestId("")).toBe(false);
-    expect(isContinuationRequestId(undefined)).toBe(false);
-  });
-});
 
 describe("collectPendingReplayIds", () => {
   it("收集还没有回放的 run，跳过已加载或明确无回放的 run", () => {

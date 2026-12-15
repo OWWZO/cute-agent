@@ -136,4 +136,39 @@ describe("toConversationToolTask", () => {
       subagent_type: "Explore",
     });
   });
+
+  it("maps subagent identity, background task, tokens, phase and error", () => {
+    const task = toConversationToolTask(
+      subagentRow({
+        childSessionId: "sub_1",
+        childRequestId: "req-1",
+        toolCallId: "call-1",
+        agentId: "agent-1",
+        agentName: "Explore",
+        description: "扫描项目",
+        summary: "完成摘要",
+        subAgentPhase: "failed",
+        backgroundTaskId: "agent-1",
+        totalTokens: 128,
+        errorMsg: "子 Agent 执行失败",
+      })
+    ) as unknown as Record<string, unknown>;
+
+    expect(task.agentId).toBe("agent-1");
+    expect(task.childSessionId).toBe("sub_1");
+    expect(task.childRequestId).toBe("req-1");
+    expect(task.subAgentPhase).toBe("failed");
+    expect(task.backgroundTaskId).toBe("agent-1");
+    expect(task.totalTokens).toBe(128);
+    expect(task.errorMsg).toBe("子 Agent 执行失败");
+  });
+
+  it("prefers tool error over subagent error when both exist", () => {
+    const toolRow: ToolRow = row({
+      toolCallId: "call-2",
+      toolName: "Agent",
+      error: "工具错误",
+    });
+    expect(toConversationToolTask(toolRow).errorMsg).toBe("工具错误");
+  });
 });

@@ -26,6 +26,7 @@ type SessionPaneProps = {
   onOpenWorkspaceFiles?: () => void;
   undoTurnId?: string;
   onReview?: (sessionId: string, requestIds: string[]) => void;
+  defaultToolGroupsOpen?: boolean;
 };
 
 /**
@@ -48,6 +49,7 @@ export const SessionPane = memo(function SessionPane({
   onOpenWorkspaceFiles,
   undoTurnId,
   onReview,
+  defaultToolGroupsOpen,
 }: SessionPaneProps) {
   if (!sessionId) {
     return <div className="kimi-detail-panel-empty">历史轨迹不可用</div>;
@@ -104,8 +106,10 @@ export const SessionPane = memo(function SessionPane({
         onChangePlan={onChangePlan}
         onUndo={onUndo}
         onOpenWorkspaceFiles={onOpenWorkspaceFiles}
+        onLoadTrajectory={projection.loadTurnRows}
         undoTurnId={undoTurnId}
         onReview={onReview}
+        defaultToolGroupsOpen={defaultToolGroupsOpen}
       />
     </div>
   );

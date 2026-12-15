@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  CONVERSATION_PROTOCOL_VERSION,
   compareConversationRows,
   isConversationRowKind,
   normalizeConversationRow,
@@ -10,7 +11,7 @@ import {
 
 function row(overrides: Record<string, unknown> = {}): ConversationRow {
   return {
-    protocolVersion: "2.0",
+    protocolVersion: CONVERSATION_PROTOCOL_VERSION,
     rowId: "assistant:llm:42",
     entityId: "llm:42",
     sessionId: "session-fixture",
@@ -146,5 +147,175 @@ describe("conversation row protocol", () => {
       lastErrorCode: "LLM_THINK_FAILED",
       lastErrorMsg: "大模型请求失败",
     });
+  });
+
+  it("retains optimistic reconciliation fields on userInput rows", () => {
+    const normalized = normalizeConversationRow({
+      protocolVersion: CONVERSATION_PROTOCOL_VERSION,
+      rowId: "turn:req-1",
+      entityId: "turn:req-1",
+      sessionId: "session-1",
+      runId: "req-1",
+      turnId: "req-1",
+      kind: "userInput",
+      status: "COMPLETED",
+      orderKey: 10,
+      createdAt: "2026-12-01T10:00:00.000Z",
+      updatedAt: "2026-12-01T10:00:00.000Z",
+      payload: {
+        text: "带对账字段的消息",
+        accepted: true,
+        sourceCommandId: "cmd-1",
+        provisional: true,
+      },
+    });
+
+    expect(normalized?.kind).toBe("userInput");
+    if (normalized?.kind === "userInput") {
+      expect(normalized.payload.sourceCommandId).toBe("cmd-1");
+      expect(normalized.payload.provisional).toBe(true);
+    }
+  });
+
+  it("normalizes unknown input routing to reject and clamps queueSize", () => {
+    const unknown = normalizeConversationSessionState({
+      inputRouting: { mode: "future_mode", reasonCode: "", queueSize: "3" },
+    });
+    expect(unknown?.inputRouting).toEqual({
+      mode: "reject",
+      reasonCode: "ROUTING_UNSUPPORTED",
+      queueSize: 3,
+    });
+
+    for (const invalid of [-1, Number.POSITIVE_INFINITY, "abc", null]) {
+      const state = normalizeConversationSessionState({
+        inputRouting: { mode: "enqueue", reasonCode: null, queueSize: invalid },
+      });
+      expect(state?.inputRouting?.queueSize).toBe(0);
+    }
+  });
+
+  it("normalizes typed running subagents and background works", () => {
+    const state = normalizeConversationSessionState({
+      subagents: {
+        revision: 2,
+        childSessionIds: ["sub_1", "sub_2"],
+        running: [
+          {
+            childSessionId: "sub_1",
+            title: "扫描项目",
+            subagentType: "Explore",
+            status: "running",
+            startedAt: "2026-12-14T10:00:00Z",
+          },
+          "legacy-string",
+          {
+            childSessionId: "sub_2",
+            title: "坏状态",
+            subagentType: "Explore",
+            status: "unknown-status",
+          },
+        ],
+        endedTotal: 3,
+      },
+      backgroundWorks: [
+        {
+          workId: "task-1",
+          kind: "subagent",
+          title: "后台任务",
+          status: "running",
+          childSessionId: "sub_1",
+          cancellable: true,
+        },
+        { workId: "task-2", kind: "nope", title: "坏类型", status: "running" },
+        { workId: "task-3", kind: "bash", title: "坏状态", status: "done" },
+      ],
+    });
+
+    expect(state?.subagents.running).toHaveLength(1);
+    expect(state?.subagents.running[0]).toMatchObject({
+      childSessionId: "sub_1",
+      title: "扫描项目",
+      status: "running",
+    });
+    expect(state?.subagents.endedTotal).toBe(3);
+    expect(state?.backgroundWorks).toHaveLength(1);
+    expect(state?.backgroundWorks[0]).toMatchObject({
+      workId: "task-1",
+      kind: "subagent",
+      status: "running",
+    });
+  });
+
+  it("keeps closed conclusion and typed origin meta on turn headers", () => {
+    const normalized = normalizeConversationRow(
+      row({
+        protocolVersion: "3.0",
+        rowId: "turn:req-1:header",
+        kind: "turnHeader",
+        payload: {
+          title: "子 Agent 完成",
+          origin: "backgroundResult",
+          originMeta: {
+            backgroundSource: "subagent",
+            workId: "task-1",
+            title: "子 Agent 完成",
+          },
+          closed: true,
+          conclusionRowId: "assistant:llm:7",
+        },
+      })
+    );
+
+    expect(normalized?.kind).toBe("turnHeader");
+    if (normalized?.kind === "turnHeader") {
+      expect(normalized.payload.origin).toBe("backgroundResult");
+      expect(normalized.payload.originMeta).toEqual({
+        backgroundSource: "subagent",
+        workId: "task-1",
+        title: "子 Agent 完成",
+      });
+      expect(normalized.payload.closed).toBe(true);
+      expect(normalized.payload.conclusionRowId).toBe("assistant:llm:7");
+    }
+  });
+
+  it("retains subagent background task, tokens, phase and error on normalize", () => {
+    const normalized = normalizeConversationRow(
+      row({
+        rowId: "subagent:call-1",
+        entityId: "subagent:call-1",
+        kind: "subagent",
+        payload: {
+          childSessionId: "sub_1",
+          childRequestId: "req-1",
+          toolCallId: "call-1",
+          agentId: "agent-1",
+          agentName: "Explore",
+          description: "扫描项目",
+          state: "running",
+          subAgentPhase: "working",
+          backgroundTaskId: "agent-1",
+          totalTokens: 256,
+          errorMsg: "执行失败",
+        },
+      })
+    );
+
+    expect(normalized?.kind).toBe("subagent");
+    if (normalized?.kind === "subagent") {
+      expect(normalized.payload).toMatchObject({
+        childSessionId: "sub_1",
+        childRequestId: "req-1",
+        toolCallId: "call-1",
+        agentId: "agent-1",
+        agentName: "Explore",
+        description: "扫描项目",
+        subAgentPhase: "working",
+        backgroundTaskId: "agent-1",
+        totalTokens: 256,
+        errorMsg: "执行失败",
+      });
+    }
   });
 });

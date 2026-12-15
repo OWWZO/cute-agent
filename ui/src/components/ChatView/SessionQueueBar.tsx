@@ -49,6 +49,10 @@ const SessionQueueBar: FC<SessionQueueBarProps> = memo(({ sessionId, queue, onEd
   ]
     .filter(Boolean)
     .join(" · ");
+  const previewText = items
+    .map((item) => item.preview?.trim())
+    .filter(Boolean)
+    .join("；");
 
   const cancel = async (itemId: string) => {
     if (busyItemId) {
@@ -148,8 +152,12 @@ const SessionQueueBar: FC<SessionQueueBarProps> = memo(({ sessionId, queue, onEd
               {summary}
             </span>
           </div>
-          <div className="mt-0.5 line-clamp-1 text-ui-xs text-[var(--chat-text-soft)]">
-            {items[0]?.preview || "消息将在当前步骤结束后接入"}
+          <div
+            className="mt-0.5 line-clamp-2 text-ui-xs text-[var(--chat-text-soft)]"
+            title={previewText || undefined}
+            data-testid="session-queue-summary-preview"
+          >
+            {previewText || "消息将在当前步骤结束后接入"}
           </div>
         </div>
         <ChevronDownIcon

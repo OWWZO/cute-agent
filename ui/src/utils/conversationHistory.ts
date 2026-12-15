@@ -13,6 +13,11 @@ import {
 import { normalizeRunStatus } from "@/utils/runStatus";
 import { isRunReplay } from "@/utils/timelineItems";
 import { hasConclusionContent } from "./chat/conclusionContent";
+import {
+  normalizeSessionTitleSource,
+  resolveConversationDisplayTitle,
+  resolveTitleAdoption,
+} from "@/utils/conversationTitle";
 
 type ConversationHistoryTitleDetail = Pick<
   ConversationHistoryPage,
@@ -87,12 +92,15 @@ function buildRunControlShell(
 ): CHAT.ChatItem {
   const summary = toRunSummary(run);
   const status = normalizeRunStatus(summary.status);
+  const backgroundResult =
+    summary.turnOrigin === "backgroundResult" ||
+    (!summary.turnOrigin && summary.runKind === "background_wake");
   return {
     sessionId: detail.sessionId,
     requestId: summary.requestId,
     query: getRunQuery(run) || "",
-    backgroundWake: summary.runKind === "background_wake" || undefined,
-    runKind: summary.runKind === "background_wake" ? "background_wake" : "user",
+    backgroundWake: backgroundResult || undefined,
+    runKind: backgroundResult ? "background_wake" : "user",
     files: [],
     responseType: "txt",
     agentType: resolveConversationAgentType(detail.collaborationMode),
@@ -179,15 +187,25 @@ export function mergeConversationHistoryPage(
   const chatList = mergeSummaryChatsByRequestId(conversation.chatList, incoming);
   const createdAt = toTimestamp(page.startedAt, conversation.createdAt);
   const updatedAt = toTimestamp(page.lastActiveAt, conversation.updatedAt);
-  const title =
-    conversation.title && conversation.title !== "新对话"
-      ? conversation.title
-      : conversation.chatTitle || toConversationHistoryTitle(page);
+  const localTitle = resolveConversationDisplayTitle(conversation);
+  const adoption = resolveTitleAdoption(
+    localTitle,
+    conversation.titleSource,
+    page.title,
+    page.titleSource
+  );
+  const title = adoption.adopt
+    ? adoption.title
+    : localTitle || toConversationHistoryTitle(page);
+  const titleSource = adoption.adopt
+    ? adoption.titleSource
+    : normalizeSessionTitleSource(conversation.titleSource ?? page.titleSource);
 
   return {
     ...conversation,
     sessionId: page.sessionId || conversation.sessionId,
     title,
+    titleSource,
     collaborationMode: normalizeCollaborationMode(page.collaborationMode),
     mainAgentKey: page.mainAgentKey ?? conversation.mainAgentKey,
     createdAt,
@@ -223,12 +241,18 @@ export function mergeRunReplayIntoConversation(
     runs: [],
   };
   const replayChat = hydrateRunReplay(detail, replay);
-  // 旧 replay 可能没有 runKind；若本端已经通过 run_wake 标记过这一轮，
+  // 旧 replay 可能没有 typed turnOrigin；若本端已经通过 run_wake 标记过这一轮，
   // 合并时保留标记，避免刷新/补回放把唤醒轮重新并回上一轮。
   const existingReplayChat = (conversation.chatList || []).find(
     (chat) => chat.requestId === replay.requestId
   );
-  if (existingReplayChat?.backgroundWake) {
+  const replayBackgroundResult =
+    replay.turnOrigin === "backgroundResult" ||
+    (!replay.turnOrigin && replay.runKind === "background_wake");
+  if (replayBackgroundResult) {
+    replayChat.backgroundWake = true;
+    replayChat.runKind = "background_wake";
+  } else if (existingReplayChat?.backgroundWake) {
     replayChat.backgroundWake = true;
   }
   const keepLiveRunningChat =
@@ -336,11 +360,16 @@ function buildConversationHistory(
   const createdAt = toTimestamp(detail.startedAt);
   const updatedAt = toTimestamp(detail.lastActiveAt, createdAt);
   const title = toConversationHistoryTitle(detail);
+  const titleSource = normalizeSessionTitleSource(
+    detail.titleSource ??
+      (title !== "新对话" && title !== detail.title ? "first_input" : "default")
+  );
 
   return {
     id: `conversation-${detail.sessionId}`,
     sessionId: detail.sessionId,
     title,
+    titleSource,
     productType: GENERIC_TASK_PRODUCT.type,
     collaborationMode: normalizeCollaborationMode(detail.collaborationMode),
     mainAgentKey: detail.mainAgentKey ?? null,
@@ -507,11 +536,26 @@ export function mergeConversationSummaryPreservingTrace(
     chatList.push(localChat);
   }
 
+  const localTitle = resolveConversationDisplayTitle(existing);
+  const adoption = resolveTitleAdoption(
+    localTitle,
+    existing.titleSource,
+    summary.title,
+    summary.titleSource
+  );
+  const title = adoption.adopt
+    ? adoption.title
+    : localTitle || toConversationHistoryTitle(summary);
+  const titleSource = adoption.adopt
+    ? adoption.titleSource
+    : normalizeSessionTitleSource(existing.titleSource ?? summary.titleSource);
+
   return {
     ...existing,
     sessionId: summary.sessionId || existing.sessionId,
-    title: toConversationHistoryTitle(summary),
-    chatTitle: toConversationHistoryTitle(summary),
+    title,
+    titleSource,
+    chatTitle: title,
     collaborationMode: normalizeCollaborationMode(summary.collaborationMode),
     mainAgentKey: summary.mainAgentKey ?? existing.mainAgentKey,
     sessionModel: summary.model ?? existing.sessionModel,
@@ -541,6 +585,8 @@ function toRunSummary(
     requestId: run.requestId,
     status: run.status,
     runKind: run.runKind,
+    turnOrigin: run.turnOrigin,
+    originMeta: run.originMeta,
     queryPreview: run.queryText,
     finalSummaryPreview: run.finalSummaryText,
     finalSummaryText: run.finalSummaryText,

@@ -95,6 +95,12 @@ export function toConversationToolTask(row: ToolRow): CHAT.Task {
   // 这里只做 wire → 旧组件的视图映射，不再下钻 resultMap 信封。
   const stage = isRecord(payload.stage) ? payload.stage : {};
   const messageType = text(payload.messageType) || "tool_call";
+  const payloadSubAgentPhase =
+    subagent && text(agent?.subAgentPhase)
+      ? text(agent?.subAgentPhase)
+      : subagent
+        ? subAgentPhase(row)
+        : undefined;
   return {
     ...stage,
     ...(isRecord(payload.stage) ? { stage: payload.stage } : {}),
@@ -114,13 +120,17 @@ export function toConversationToolTask(row: ToolRow): CHAT.Task {
     finish: row.status !== "RUNNING",
     toolParam: input ?? stage.toolParam,
     toolResult: payload.output ?? stage.toolResult,
-    errorMsg: text(payload.error),
+    errorMsg: text(payload.error) || text(agent?.errorMsg),
     childSessionId: text(payload.childSessionId),
     childRequestId: text(payload.childRequestId),
+    agentId: text(agent?.agentId),
     subAgentType: text(agent?.agentName),
     subAgentDescription: text(agent?.description),
     subAgentSummary: text(agent?.summary),
-    subAgentPhase: subagent ? subAgentPhase(row) : undefined,
+    subAgentPhase: payloadSubAgentPhase,
+    backgroundTaskId: text(agent?.backgroundTaskId),
+    totalTokens:
+      typeof agent?.totalTokens === "number" ? agent.totalTokens : undefined,
   } as unknown as CHAT.Task;
 }
 

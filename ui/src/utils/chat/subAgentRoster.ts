@@ -1,4 +1,8 @@
 import type { DockTaskItem } from "@/types/agentRuntime";
+import type {
+  RunningSubagent,
+  SubagentRoster,
+} from "@/conversation/protocol/rows";
 import { projectSubAgentItems } from "./agentRuntimeProjector";
 import { findAgentTaskByToolCallId } from "./taskIdentity";
 
@@ -14,6 +18,94 @@ import { findAgentTaskByToolCallId } from "./taskIdentity";
 export type SubAgentRosterItem = DockTaskItem & {
   hostChat: CHAT.SessionTurnSummary;
 };
+
+export type SubAgentProjection = Pick<
+  SubagentRoster,
+  "childSessionIds" | "running" | "endedTotal"
+> & {
+  revision?: number;
+  degraded?: boolean;
+};
+
+function parseTimeMs(value?: string): number | undefined {
+  if (!value) {
+    return undefined;
+  }
+  const parsed = Date.parse(value);
+  return Number.isFinite(parsed) ? parsed : undefined;
+}
+
+/**
+ * 用服务端会话投影校正名册。
+ *
+ * 名册仍负责“这一行长什么样”，但**是否有子 Agent、有几个**由投影决定：
+ * 历史行未加载完整时，入口不能因此消失或少数。投影里存在、名册里暂时
+ * 找不到的子会话用最小身份占位，点击下钻仍走真实 childSessionId。
+ */
+export function mergeSubAgentProjection(
+  items: SubAgentRosterItem[],
+  projection: SubAgentProjection | null | undefined,
+  hostChat?: CHAT.SessionTurnSummary
+): SubAgentRosterItem[] {
+  if (!projection || projection.childSessionIds.length === 0) {
+    return items;
+  }
+  const byChildId = new Map<string, SubAgentRosterItem>();
+  for (const item of items) {
+    const childId = item.childSessionId || item.id;
+    if (childId && !byChildId.has(childId)) {
+      byChildId.set(childId, item);
+    }
+  }
+  const runningById = new Map<string, RunningSubagent>();
+  for (const item of projection.running) {
+    if (item.childSessionId && !runningById.has(item.childSessionId)) {
+      runningById.set(item.childSessionId, item);
+    }
+  }
+  const merged: SubAgentRosterItem[] = [];
+  for (const childId of projection.childSessionIds) {
+    const existing = byChildId.get(childId);
+    const runningEntry = runningById.get(childId);
+    if (existing) {
+      const isRunning = Boolean(runningEntry);
+      const nextState = isRunning
+        ? "run"
+        : existing.state === "run"
+          ? "done"
+          : existing.state;
+      const startedAtMs =
+        existing.startedAtMs ?? parseTimeMs(runningEntry?.startedAt);
+      const next: SubAgentRosterItem = {
+        ...existing,
+        name: runningEntry?.title?.trim() || existing.name,
+        meta: existing.meta ?? runningEntry?.subagentType,
+        state: nextState,
+        ...(startedAtMs != null ? { startedAtMs } : {}),
+      };
+      merged.push(next);
+      continue;
+    }
+    if (!hostChat) {
+      continue;
+    }
+    const startedAtMs = parseTimeMs(runningEntry?.startedAt);
+    merged.push({
+      id: runningEntry?.toolCallId || childId,
+      name: runningEntry?.title?.trim() || `子 Agent ${childId.slice(-6)}`,
+      kind: "subagent",
+      state: runningEntry ? "run" : "done",
+      timing: "",
+      meta: runningEntry?.subagentType,
+      childSessionId: childId,
+      ...(startedAtMs != null ? { startedAtMs } : {}),
+      hostChat,
+    });
+  }
+  return merged.sort(
+    (left, right) => Number(right.state === "run") - Number(left.state === "run")
+  );
+}
 
 /**
  * 已完成的历史轮次不会继续追加子 Agent；按 chat 引用缓存投影结果，

@@ -157,13 +157,17 @@ export function createDraftConversation(
   baseConversation: CHAT.ConversationHistory,
   overrides: Partial<CHAT.ConversationHistory>
 ) {
+  const startsFirstTurn =
+    baseConversation.title === "新对话" && Boolean(overrides.chatTitle);
   return {
     ...baseConversation,
     chatTitle: baseConversation.chatTitle || overrides.chatTitle || "",
-    title:
-      baseConversation.title === "新对话" && overrides.chatTitle
-        ? overrides.chatTitle.slice(0, 30)
-        : baseConversation.title,
+    title: startsFirstTurn
+      ? (overrides.chatTitle || "").slice(0, 30)
+      : baseConversation.title,
+    titleSource: startsFirstTurn
+      ? "first_input"
+      : baseConversation.titleSource ?? "default",
     ...overrides,
   };
 }

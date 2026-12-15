@@ -5,10 +5,12 @@ import type { ConversationRow, ConversationSnapshot } from "../protocol/rows";
 
 const syncMocks = vi.hoisted(() => ({
   publishConversationProgress: vi.fn(),
+  publishSessionsIndexChanged: vi.fn(),
 }));
 
 vi.mock("./conversationProjectionSync", () => ({
   publishConversationProgress: syncMocks.publishConversationProgress,
+  publishSessionsIndexChanged: syncMocks.publishSessionsIndexChanged,
 }));
 
 import {
@@ -81,6 +83,7 @@ describe("conversation projection store", () => {
     syncMocks.publishConversationProgress.mockReset();
     useConversationProjectionStore.setState({
       sessions: { [SESSION]: createEmptySessionProjection(SESSION) },
+      optimistic: {},
     });
   });
 
@@ -158,6 +161,43 @@ describe("conversation projection store", () => {
     expect(state()?.rowsById["llm:1"]?.status).toBe("COMPLETED");
   });
 
+  it("keeps roster and background works when merging or prepending rows", () => {
+    const sessionState = {
+      subagents: {
+        revision: 1,
+        childSessionIds: ["sub_1"],
+        running: [],
+        endedTotal: 0,
+        degraded: false,
+      },
+      backgroundWorks: [
+        {
+          workId: "task-1",
+          kind: "subagent",
+          title: "后台任务",
+          status: "running",
+        },
+      ],
+    } as never;
+    useConversationProjectionStore
+      .getState()
+      .applySnapshot(SESSION, snapshot({ state: sessionState }));
+
+    useConversationProjectionStore.getState().mergeRows(SESSION, [
+      row({ rowId: "tool:1", kind: "toolCall", orderKey: 20 }),
+    ]);
+    useConversationProjectionStore.getState().prependOlderRows(
+      SESSION,
+      snapshot({
+        seq: 0,
+        rows: [row({ rowId: "llm:old", orderKey: 1 })],
+      })
+    );
+
+    expect(state()?.state?.subagents.childSessionIds).toEqual(["sub_1"]);
+    expect(state()?.state?.backgroundWorks).toHaveLength(1);
+  });
+
   it("replaces the whole row set on snapshot", () => {
     useConversationProjectionStore.getState().applySnapshot(SESSION, snapshot());
     expect(state()?.seq).toBe(2);
@@ -182,9 +222,17 @@ describe("conversation projection store", () => {
           createdAt: "2026-12-08T10:00:00.000Z",
         },
       ],
-      subagents: { childSessionIds: [], running: [], endedTotal: 0 },
+      subagents: {
+        revision: 0,
+        childSessionIds: [],
+        running: [],
+        endedTotal: 0,
+        degraded: false,
+      },
+      backgroundWorks: [],
       plan: null,
       contextUsage: null,
+      inputRouting: null,
     };
     useConversationProjectionStore
       .getState()
@@ -526,5 +574,105 @@ describe("conversation projection store", () => {
     expect(applied).toBe(false);
     expect(state()?.seq).toBe(2);
     expect(rowText(state()?.rowsById["llm:1"])).toBe("hello");
+  });
+
+  it("keeps original createdAt for optimistic commands added or hydrated", () => {
+    const store = useConversationProjectionStore.getState();
+    store.addOptimisticCommand({
+      commandId: "cmd-add",
+      requestId: "req-add",
+      sessionId: SESSION,
+      text: "新增命令",
+      createdAt: 12345,
+    });
+    store.hydrateOptimisticCommands(SESSION, [
+      {
+        commandId: "cmd-hydrate",
+        requestId: "req-hydrate",
+        text: "水合命令",
+        createdAt: 67890,
+      },
+    ]);
+
+    expect(
+      useConversationProjectionStore.getState().optimistic["cmd-add"].createdAt
+    ).toBe(12345);
+    expect(
+      useConversationProjectionStore.getState().optimistic["cmd-hydrate"]
+        .createdAt
+    ).toBe(67890);
+  });
+
+  it("broadcasts session index only when a delta changes session status", () => {
+    useConversationProjectionStore.getState().applySnapshot(
+      SESSION,
+      snapshot({
+        status: "RUNNING",
+        rows: [
+          row(),
+          row({
+            rowId: "turn:turn-1:header",
+            entityId: "turn:turn-1:header",
+            kind: "turnHeader",
+            status: "RUNNING",
+            payload: { title: "进行中", startedAt: "2026-12-08T10:00:00.000Z" },
+          }),
+        ],
+      })
+    );
+    syncMocks.publishSessionsIndexChanged.mockReset();
+
+    useConversationProjectionStore.getState().applyDelta(
+      SESSION,
+      frame(3),
+      { op: "updateStatus", rowId: "turn:turn-1:header", status: "COMPLETED" }
+    );
+    expect(syncMocks.publishSessionsIndexChanged).toHaveBeenCalledTimes(1);
+
+    syncMocks.publishSessionsIndexChanged.mockReset();
+    useConversationProjectionStore.getState().applyDelta(
+      SESSION,
+      frame(4),
+      { op: "appendText", rowId: "llm:1", text: "!" }
+    );
+    expect(syncMocks.publishSessionsIndexChanged).not.toHaveBeenCalled();
+  });
+
+  it("prunes optimistic commands when their inactive session is evicted", () => {
+    const store = useConversationProjectionStore.getState();
+    store.setSessionActive("active-session", true);
+    store.addOptimisticCommand({
+      commandId: "cmd-active",
+      requestId: "req-active",
+      sessionId: "active-session",
+      text: "活动会话命令",
+    });
+
+    for (let index = 0; index < 12; index += 1) {
+      const sessionId = `session-${index}`;
+      store.setSessionActive(sessionId, true);
+      if (index === 0 || index === 11) {
+        store.addOptimisticCommand({
+          commandId: `cmd-${index}`,
+          requestId: `req-${index}`,
+          sessionId,
+          text: `消息 ${index}`,
+        });
+      }
+      store.applySnapshot(
+        sessionId,
+        snapshot({
+          sessionId,
+          rows: [row({ sessionId, rowId: `llm:${index}` })],
+        })
+      );
+      store.setSessionActive(sessionId, false);
+    }
+
+    const current = useConversationProjectionStore.getState();
+    expect(current.sessions["session-0"]).toBeUndefined();
+    expect(current.optimistic["cmd-0"]).toBeUndefined();
+    expect(current.optimistic["cmd-11"]).toBeDefined();
+    expect(current.optimistic["cmd-active"]).toBeDefined();
   });
 });

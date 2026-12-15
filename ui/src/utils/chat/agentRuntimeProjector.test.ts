@@ -227,4 +227,57 @@ describe("agentRuntimeProjector", () => {
 
     expect(projectSubAgentItems(chat)).toHaveLength(0);
   });
+
+  it("projects an async ACK as a running member with task id and tokens", () => {
+    const agentTask = {
+      id: "agent-async",
+      messageId: "agent-async",
+      messageType: "tool_result",
+      toolName: "Agent",
+      toolCallId: "tc-async",
+      status: "success",
+      isFinal: true,
+      input: {
+        description: "后台扫描",
+        prompt: "scan",
+        subagent_type: "Explore",
+        run_in_background: true,
+      },
+      toolResult: JSON.stringify({
+        status: "async_launched",
+        isAsync: true,
+        agentId: "agent-async",
+        agentType: "Explore",
+        description: "后台扫描",
+        backgroundTaskId: "agent-async",
+        childSessionId: "sub_agent-async",
+        totalTokens: 66,
+      }),
+    } as unknown as CHAT.Task;
+
+    const member = projectAgentMember(agentTask);
+    expect(member).toMatchObject({
+      id: "agent-async",
+      status: "running",
+      runInBackground: true,
+      backgroundTaskId: "agent-async",
+      totalTokens: 66,
+    });
+
+    const chat = emptyChat({
+      loading: true,
+      multiAgent: { tasks: [[agentTask as unknown as MESSAGE.Task]] },
+      tasks: [[{ messageType: "task", children: [agentTask] } as CHAT.Task]],
+    });
+    const dock = projectSubAgentItems(chat);
+    expect(dock).toHaveLength(1);
+    expect(dock[0]).toMatchObject({
+      kind: "subagent",
+      state: "run",
+      runInBackground: true,
+      backgroundTaskId: "agent-async",
+      totalTokens: 66,
+      childSessionId: "sub_agent-async",
+    });
+  });
 });

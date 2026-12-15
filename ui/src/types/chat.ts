@@ -253,6 +253,8 @@ declare global {
       id: string;
       sessionId: string;
       title: string;
+      /** 标题来源：default / first_input / generated / delegated / custom */
+      titleSource?: import("@/services/agentConversation").SessionTitleSource | null;
       productType: string;
       collaborationMode: import("@/utils/agentMode").CollaborationMode;
       /** 普通模式绑定的 Agent；集群模式为空。 */

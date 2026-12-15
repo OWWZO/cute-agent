@@ -8,6 +8,12 @@ import {
 } from "./agentIngressResult";
 
 describe("agent ingress result", () => {
+  it("guidance ACK 只表示已受理，不意味着占位可被删除", () => {
+    const mode = "queued" as const;
+
+    expect(isAgentGuidanceMode(mode)).toBe(true);
+  });
+
   it("只把 injected/queued 当作已有 run 的指导", () => {
     expect(isAgentGuidanceMode("injected")).toBe(true);
     expect(isAgentGuidanceMode("queued")).toBe(true);

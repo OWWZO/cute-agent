@@ -5,14 +5,6 @@
  * 两个跨入口共用的纯函数：续跑身份判断与待补回放 run 收集。
  */
 
-/** 后端 continuation run 的 requestId 前缀。 */
-const RESUME_REQUEST_ID_PREFIX = "resume_";
-
-/** 只按协议事实判断 requestId 是否属于续跑 run（不涉及 chat 其他字段）。 */
-export function isContinuationRequestId(requestId?: string): boolean {
-  return String(requestId || "").startsWith(RESUME_REQUEST_ID_PREFIX);
-}
-
 /**
  * run 内**仍需补历史回放**的 requestId。
  *

@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import type { ConversationRow } from "../protocol/rows";
+import {
+  CONVERSATION_PROTOCOL_VERSION,
+  type ConversationRow,
+} from "../protocol/rows";
 import type { TurnRenderUnit } from "./buildTurnRenderUnits";
 import { conversationUnitsToTurnSummaries } from "./rowsToChatItems";
 
@@ -10,7 +13,7 @@ function row(
   overrides?: Partial<ConversationRow>
 ): ConversationRow {
   return {
-    protocolVersion: "2.0",
+    protocolVersion: CONVERSATION_PROTOCOL_VERSION,
     rowId: `${kind}:1`,
     entityId: `${kind}:1`,
     sessionId: "session-1",

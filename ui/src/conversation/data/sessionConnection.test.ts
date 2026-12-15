@@ -163,7 +163,7 @@ describe("session connection leases", () => {
     acquireSessionConnection("session-1", 8);
 
     calls[0]?.config.handleMessage({
-      protocolVersion: "2.0",
+      protocolVersion: "3.0",
       frameType: "snapshot",
       sessionId: "session-1",
       logEpoch: "epoch-1",
@@ -173,7 +173,7 @@ describe("session connection leases", () => {
     handler.mockClear();
 
     calls[0]?.config.handleMessage({
-      protocolVersion: "2.0",
+      protocolVersion: "3.0",
       frameType: "notice",
       sessionId: "session-1",
       logEpoch: "epoch-1",
@@ -195,7 +195,7 @@ describe("session connection leases", () => {
     calls[0]?.config.handleOpen();
 
     calls[0]?.config.handleMessage({
-      protocolVersion: "3.0",
+      protocolVersion: "4.0",
       frameType: "snapshot",
       sessionId: "session-1",
       logEpoch: "epoch-2",
@@ -209,6 +209,23 @@ describe("session connection leases", () => {
 
     vi.advanceTimersByTime(60_000);
     expect(mocks.querySSE).toHaveBeenCalledTimes(1);
+  });
+
+  it("rejects the retired 2.0 conversation protocol major", () => {
+    acquireSessionConnection("session-1", 8);
+    calls[0]?.config.handleOpen();
+
+    calls[0]?.config.handleMessage({
+      protocolVersion: "2.0",
+      frameType: "snapshot",
+      sessionId: "session-1",
+      logEpoch: "epoch-2",
+      seq: 1,
+      payload: { rows: [], seq: 1, logEpoch: "epoch-2" },
+    });
+
+    expect(session("session-1")?.connection).toBe("error");
+    expect(session("session-1")?.error).toContain("协议版本不兼容");
   });
 
   it("does not restart while the connection is only kept warm", () => {
@@ -254,7 +271,7 @@ describe("session connection leases", () => {
     acquireSessionConnection("session-1", 8);
 
     calls[0]?.config.handleMessage({
-      protocolVersion: "2.0",
+      protocolVersion: "3.0",
       frameType: "snapshot",
       topic: "conversation",
       sessionId: "session-1",
@@ -290,7 +307,7 @@ describe("session connection leases", () => {
     vi.useFakeTimers();
     acquireSessionConnection("session-1", 8);
     calls[0]?.config.handleMessage({
-      protocolVersion: "2.0",
+      protocolVersion: "3.0",
       frameType: "snapshot",
       topic: "conversation",
       sessionId: "session-1",
@@ -317,7 +334,7 @@ describe("session connection leases", () => {
     });
 
     const delta = (seq: number, text: string) => ({
-      protocolVersion: "2.0",
+      protocolVersion: "3.0",
       frameType: "delta",
       topic: "conversation",
       sessionId: "session-1",
@@ -343,7 +360,7 @@ describe("session connection leases", () => {
   it("reconnects with a fresh snapshot when a delta sequence is missed", () => {
     acquireSessionConnection("session-1", 8);
     calls[0]?.config.handleMessage({
-      protocolVersion: "2.0",
+      protocolVersion: "3.0",
       frameType: "snapshot",
       topic: "conversation",
       sessionId: "session-1",
@@ -362,7 +379,7 @@ describe("session connection leases", () => {
     });
 
     calls[0]?.config.handleMessage({
-      protocolVersion: "2.0",
+      protocolVersion: "3.0",
       frameType: "delta",
       topic: "conversation",
       sessionId: "session-1",

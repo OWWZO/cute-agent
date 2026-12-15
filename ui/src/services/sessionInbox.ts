@@ -27,6 +27,14 @@ export type SessionInboxRetryResult = {
   message?: string;
 };
 
+export type SessionRewindResult = {
+  rewound?: boolean;
+  sessionId?: string;
+  turnId?: string;
+  requestId?: string;
+  message?: string;
+};
+
 const INBOX_API_PREFIX = "/api/agent/sessions";
 
 export const sessionInboxApi = {
@@ -49,4 +57,11 @@ export const sessionInboxApi = {
     api.post<SessionInboxRetryResult>(
       `${INBOX_API_PREFIX}/${encodeURIComponent(sessionId)}/inbox/${encodeURIComponent(itemId)}/retry`
     ) as unknown as Promise<SessionInboxRetryResult>,
+
+  /** 账本级撤销最后一轮；成功后调用方重新拉取投影快照。 */
+  rewind: (sessionId: string, requestId: string) =>
+    api.post<SessionRewindResult>(
+      `${INBOX_API_PREFIX}/${encodeURIComponent(sessionId)}/rewind`,
+      { requestId }
+    ) as unknown as Promise<SessionRewindResult>,
 };
