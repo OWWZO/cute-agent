@@ -4,7 +4,7 @@ type: reference
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-12-02
+last_reviewed: 2026-12-14
 verified_commit: 86e17304
 scope: fastapi sandbox + e2b sessions + workspace mirror + web fetch limits
 source_zread:
@@ -55,8 +55,8 @@ superseded_by:
 - `WorkspaceSyncError`、`SessionWorkspaceMirror`、reconcile、远端变更回写来自 `e2b_session_sync.py`。
 - 沙箱按 owner 复用、session context gate、reaper 来自 `user_sandbox_manager.py`。
 - WebFetch 默认 2MB、5 次重定向、HTML/Markdown/plain text 限制来自 `web_fetcher.py`；分块响应会循环读到 EOF 后再校验 2MB 上限，不能只读一次 `content.read()`。
-- WebFetch API 路径按 URL 后缀/路径段/查询参数选择文档链：PDF 为 Exa Contents → Tavily Extract → Diffbot Extract → Firecrawl Scrape → Jina Reader（有/无 Key）；Office/CSV 为 Firecrawl Scrape → Jina Reader（有/无 Key）。带 `url_validator` 的 DeepSearch 路径不走第三方 Reader。
-- HTML 页面下载成功但正文提取为空时，API WebFetch 继续走 Firecrawl Scrape → Jina Reader（有/无 Key）；403/Cloudflare 挑战不在该回退链内。
+- 普通 WebFetch 与 DeepSearch 的 URL 抓取统一走 `WebFetcher.fetch()`。搜索侧抓取后端按搜索 auto 优先级排序：Exa Contents → Tavily Extract → Firecrawl Scrape → AnySearch Extract → Diffbot Article → Tavily keyless → Exa MCP → Parallel MCP；Jina Reader（有/无 Key）固定在最后兜底。按 URL 后缀/路径段/查询参数选择文档链：PDF 使用完整链；Office 使用 Exa Contents → Firecrawl Scrape → Exa MCP → Jina Reader；CSV/TSV 使用 Exa Contents → Tavily Extract → Firecrawl Scrape → AnySearch Extract → Tavily keyless → Exa MCP → Parallel MCP → Jina Reader。DeepSearch 带 `url_validator` 时，初始 URL 在交给第三方 provider 前先做公网地址校验，直连下载继续逐跳校验重定向。
+- HTML 直连优先；下载阶段失败（403/404/401/402/5xx、超时、连接失败等，`image`/`xml_rss` 的 415 除外）或正文提取为空时，继续走 Exa Contents → Tavily Extract → Firecrawl Scrape → AnySearch Extract → Diffbot Article → Tavily keyless → Exa MCP → Parallel MCP → Jina Reader（有/无 Key）。全部失败时下载类错误保留原始错误码和 `upstreamStatus`，正文提取继续返回 `422 CONTENT_EXTRACTION_FAILED`。
 - `application/json`、`text/json` 和 `application/*+json` 按文本读取；415 只用于非 HTML/Markdown/纯文本/JSON 的内容类型。
 - `CONTENT_TYPE_UNSUPPORTED` 会返回 `contentType/detectedType/finalUrl`；`detectedType` 额外区分 `image`（图片）与 `xml_rss`（Atom/RSS/XML），Java 侧按类型提示改用图片工具或脚本解析。文档 provider 失败返回 `DOCUMENT_PROVIDER_FAILED` 或 `DOCUMENT_PROVIDER_NOT_CONFIGURED`。
 - 统一异常、请求路由和耗时中间件来自 `middleware_util.py`。
@@ -82,8 +82,9 @@ superseded_by:
   CAS（锁内当前值必须仍等于锁外读到的旧值）。
 - WebFetch 默认最多 2MB、最多 5 次重定向。
 - chunked 响应的 `responseBytes` 必须是完整解码正文，不能是首个 `StreamReader.read()` 片段。
-- HTML Reader 回退全部失败时，`CONTENT_EXTRACTION_FAILED.details` 带 `readerProvidersTried` 和 `readerFallbackAttempts`；成功时 metadata 带 `readerFallback` 和 `readerProvider`。
-- WebFetch 只在 API 路径按 URL 提示路由 PDF/Office；无提示的二进制文档继续返回 415。
+- Reader 回退全部失败时，下载类错误在 `details` 带 `readerProvidersTried` 和 `readerFallbackAttempts` 并保留原始错误；正文提取仍返回 `CONTENT_EXTRACTION_FAILED`。成功时 metadata 带 `readerFallback` 和 `readerProvider`，下载失败兜底成功还带 `originalError`。
+- WebFetch 与 DeepSearch 都按 URL 提示路由 PDF/Office；无提示的二进制文档由直连返回 415，其中 `image` 与 `xml_rss` 立即终止，其他二进制尝试兜底链后仍失败时保留原 415。
+- 搜索侧抓取链必须是搜索 auto 顺序的子序列；顺序变化时同步 `URL_FETCH_PROVIDER_ORDER`，避免搜索与 WebFetch 优先级漂移。
 - 统一错误中间件负责把内部异常转成稳定错误结构。
 - cute-tool 是能力提供方，不是主 Agent 账本真相源。
 

@@ -19,13 +19,16 @@ from bs4 import BeautifulSoup
 
 from cute_tool.model.protocal import WebFetchRequest
 from cute_tool.tool.document_fetch import (
+    AnySearchExtractFetcher,
     DiffbotExtractFetcher,
     DocumentProviderContent,
     DocumentProviderError,
     DocumentRoute,
     ExaContentsFetcher,
+    ExaMcpFetchFetcher,
     FirecrawlScrapeFetcher,
     JinaReaderFetcher,
+    ParallelMcpFetchFetcher,
     TavilyExtractFetcher,
     classify_document_url,
 )
@@ -37,6 +40,36 @@ DEFAULT_USER_AGENT = "CuteToolWebFetch/1.0"
 DEFAULT_MAX_LINK_CANDIDATES = 20
 DEFAULT_MAX_RESPONSE_BYTES = 2_000_000
 MAX_REDIRECTS = 5
+URL_FETCH_PROVIDER_ORDER = (
+    "exa",
+    "tavily",
+    "firecrawl",
+    "anysearch",
+    "diffbot",
+    "tavily-keyless",
+    "exa-mcp",
+    "parallel-mcp",
+)
+_FETCH_PROVIDER_CLASSES = {
+    "exa": ExaContentsFetcher,
+    "tavily": TavilyExtractFetcher,
+    "firecrawl": FirecrawlScrapeFetcher,
+    "anysearch": AnySearchExtractFetcher,
+    "diffbot": DiffbotExtractFetcher,
+    "tavily-keyless": TavilyExtractFetcher,
+    "exa-mcp": ExaMcpFetchFetcher,
+    "parallel-mcp": ParallelMcpFetchFetcher,
+}
+_OFFICE_ROUTES = frozenset(
+    {
+        DocumentRoute.DOC,
+        DocumentRoute.DOCX,
+        DocumentRoute.XLS,
+        DocumentRoute.XLSX,
+        DocumentRoute.PPT,
+        DocumentRoute.PPTX,
+    }
+)
 _STATIC_RESOURCE_SUFFIXES = {
     ".7z",
     ".avi",
@@ -108,7 +141,7 @@ def _http_error_code(status_code: int) -> str:
     )
 
 
-def _client_error_code(exc: aiohttp.ClientError) -> str:
+def _client_error_code(exc: aiohttp.ClientError | ConnectionError) -> str:
     """把 aiohttp 网络异常细分成 Java 可消费的稳定错误码。"""
     if isinstance(exc, (asyncio.TimeoutError, TimeoutError)):
         return "DOWNLOAD_TIMEOUT"
@@ -222,34 +255,61 @@ class WebFetcher:
     async def fetch(self, request: WebFetchRequest) -> WebFetchResult:
         """抓取网页、提取正文，并生成统一返回结果。"""
         # Python 只负责抓取和提取；正文完整返回，由 Java 侧结合 prompt 分析。
-        # 带 url_validator 的调用来自 DeepSearch，第三方 Reader 可能绕过本地 SSRF 校验，
-        # 因此只对 API WebFetch 路径启用文档路由。
+        # 普通 WebFetch 与 DeepSearch 共用文档路由和 Reader 回退链；DeepSearch 的
+        # 初始 URL 在交给第三方 provider 前仍经过 UrlSafetyValidator 校验。
+        total_timeout = request.timeout_seconds or DEFAULT_TIMEOUT_SECONDS
+        deadline = time.monotonic() + total_timeout
         route = classify_document_url(request.url)
-        if self.url_validator is None and route is not DocumentRoute.HTML_OR_TEXT:
-            return await self._fetch_document(request, route)
+        if route is not DocumentRoute.HTML_OR_TEXT:
+            if self.url_validator is not None:
+                await self.url_validator.validate(request.url)
+            return await self._fetch_document(request, route, deadline)
 
         try:
-            page = await self._download_page(
-                request.url, request.timeout_seconds
+            page = await self._download_page(request.url, self._direct_timeout(deadline))
+        except WebFetchError as exc:
+            if not self._should_fallback_after_download_error(exc):
+                raise
+            return await self._fallback_html_to_readers(
+                request,
+                deadline=deadline,
+                original_error=exc,
             )
-        except WebFetchError:
-            raise
-        except (asyncio.TimeoutError, TimeoutError) as exc:
-            raise WebFetchError(
-                "网页下载超时",
-                status_code=504,
-                error_code="DOWNLOAD_TIMEOUT",
-                stage="download",
-            ) from exc
-        except aiohttp.ClientError as exc:
+        except (asyncio.TimeoutError, TimeoutError):
+            return await self._fallback_html_to_readers(
+                request,
+                deadline=deadline,
+                original_error=WebFetchError(
+                    "网页下载超时",
+                    status_code=504,
+                    error_code="DOWNLOAD_TIMEOUT",
+                    stage="download",
+                ),
+            )
+        except ssl.SSLError:
+            return await self._fallback_html_to_readers(
+                request,
+                deadline=deadline,
+                original_error=WebFetchError(
+                    _client_error_message("TLS_FAILED"),
+                    status_code=502,
+                    error_code="TLS_FAILED",
+                    stage="download",
+                ),
+            )
+        except (aiohttp.ClientError, ConnectionError) as exc:
             error_code = _client_error_code(exc)
             status_code = 504 if error_code == "DOWNLOAD_TIMEOUT" else 502
-            raise WebFetchError(
-                _client_error_message(error_code),
-                status_code=status_code,
-                error_code=error_code,
-                stage="download",
-            ) from exc
+            return await self._fallback_html_to_readers(
+                request,
+                deadline=deadline,
+                original_error=WebFetchError(
+                    _client_error_message(error_code),
+                    status_code=status_code,
+                    error_code=error_code,
+                    stage="download",
+                ),
+            )
         extracted = self._extract_content(page)
         alternate_url = None
         alternate_error = None
@@ -263,7 +323,7 @@ class WebFetcher:
             ):
                 try:
                     alternate_page = await self._download_page(
-                        alternate_url, request.timeout_seconds
+                        alternate_url, self._direct_timeout(deadline)
                     )
                     alternate_extracted = self._extract_content(alternate_page)
                     if alternate_extracted.content:
@@ -285,19 +345,11 @@ class WebFetcher:
             }
             if alternate_error:
                 details["markdownAlternateError"] = alternate_error
-            if self.url_validator is None:
-                return await self._fetch_html_via_readers(
-                    request,
-                    page,
-                    extracted,
-                    details,
-                )
-            raise WebFetchError(
-                "网页正文提取失败",
-                status_code=422,
-                error_code="CONTENT_EXTRACTION_FAILED",
-                stage="extract",
-                upstream_status=page.status_code,
+            return await self._fallback_html_to_readers(
+                request,
+                deadline=deadline,
+                page=page,
+                extracted=extracted,
                 details=details,
             )
 
@@ -318,17 +370,34 @@ class WebFetcher:
             ],
         )
 
+    @staticmethod
+    def _direct_timeout(deadline: float) -> float:
+        """直连占用约 2/3 预算，给失败后的第三方兜底链保留时间。"""
+        remaining = max(1.0, deadline - time.monotonic())
+        return max(1.0, remaining * 2 / 3)
+
+    @staticmethod
+    def _should_fallback_after_download_error(error: WebFetchError) -> bool:
+        if error.error_code != "CONTENT_TYPE_UNSUPPORTED":
+            return True
+        detected_type = str((error.details or {}).get("detectedType") or "")
+        return detected_type not in {"image", "xml_rss"}
+
     async def _fetch_document(
-        self, request: WebFetchRequest, route: DocumentRoute
+        self,
+        request: WebFetchRequest,
+        route: DocumentRoute,
+        deadline: float | None = None,
     ) -> WebFetchResult:
         """按固定优先级逐个尝试文档 provider，成功后立即返回。"""
-        providers = self._document_providers(route)
+        providers = self._fallback_providers(route)
         primary_provider = providers[0][0]
         content, provider, attempts = await self._try_provider_chain(
             request.url,
             providers,
             request.timeout_seconds,
             route.value,
+            deadline=deadline,
         )
         if content is not None:
             metadata = dict(content.metadata or {})
@@ -394,26 +463,42 @@ class WebFetcher:
             details=details,
         )
 
-    async def _fetch_html_via_readers(
+    async def _fallback_html_to_readers(
         self,
         request: WebFetchRequest,
-        page: DownloadedPage,
-        extracted: ExtractedContent,
-        details: dict[str, Any],
+        *,
+        deadline: float,
+        original_error: WebFetchError | None = None,
+        page: DownloadedPage | None = None,
+        extracted: ExtractedContent | None = None,
+        details: dict[str, Any] | None = None,
     ) -> WebFetchResult:
-        """HTML 正文为空时，改用可渲染页面的 Reader 链。"""
+        """HTML 下载或正文提取失败后，按固定优先级尝试 Reader 链。"""
+        if self.url_validator is not None:
+            await self.url_validator.validate(request.url)
         content, provider, attempts = await self._try_provider_chain(
             request.url,
-            self._reader_providers(),
-            request.timeout_seconds,
+            self._fallback_providers(DocumentRoute.HTML_OR_TEXT),
+            None,
             "html",
+            deadline=deadline,
         )
+        providers_tried = [attempt["provider"] for attempt in attempts]
         if content is not None:
             metadata = dict(content.metadata or {})
             metadata.setdefault("provider", provider)
             metadata.setdefault("readerProvider", provider)
             metadata["readerFallback"] = True
-            metadata["originalExtractor"] = extracted.content_source
+            if extracted is not None:
+                metadata["originalExtractor"] = extracted.content_source
+            if original_error is not None:
+                metadata["originalError"] = {
+                    "statusCode": original_error.status_code,
+                    "errorCode": original_error.error_code,
+                    "stage": original_error.stage,
+                    "upstreamStatus": original_error.upstream_status,
+                    "message": str(original_error),
+                }
             title = content.title or self._build_title_from_url(content.final_url)
             return WebFetchResult(
                 title=title,
@@ -423,24 +508,44 @@ class WebFetcher:
                 word_count=self._count_words(content.content),
                 content_source=content.content_source,
                 metadata=metadata,
-                status_code=page.status_code,
-                status_text=page.status_text,
+                status_code=page.status_code if page is not None else 200,
+                status_text=page.status_text if page is not None else "OK",
                 link_candidates=[],
             )
 
-        details["readerFallback"] = True
-        details["readerProvidersTried"] = [
-            attempt["provider"] for attempt in attempts
-        ]
-        details["readerFallbackAttempts"] = attempts
+        if page is not None and extracted is not None:
+            failure_details = dict(details or {})
+            failure_details["readerFallback"] = True
+            failure_details["readerProvidersTried"] = providers_tried
+            failure_details["readerFallbackAttempts"] = attempts
+            raise WebFetchError(
+                "网页正文提取失败",
+                status_code=422,
+                error_code="CONTENT_EXTRACTION_FAILED",
+                stage="extract",
+                upstream_status=page.status_code,
+                details=failure_details,
+            )
+
+        if original_error is None:
+            original_error = WebFetchError(
+                "网页下载失败",
+                status_code=502,
+                error_code="DOWNLOAD_FAILED",
+                stage="download",
+            )
+        failure_details = dict(original_error.details or {})
+        failure_details["readerFallback"] = True
+        failure_details["readerProvidersTried"] = providers_tried
+        failure_details["readerFallbackAttempts"] = attempts
         raise WebFetchError(
-            "网页正文提取失败",
-            status_code=422,
-            error_code="CONTENT_EXTRACTION_FAILED",
-            stage="extract",
-            upstream_status=page.status_code,
-            details=details,
-        )
+            str(original_error),
+            status_code=original_error.status_code,
+            error_code=original_error.error_code,
+            stage=original_error.stage,
+            upstream_status=original_error.upstream_status,
+            details=failure_details,
+        ) from original_error
 
     async def _try_provider_chain(
         self,
@@ -448,14 +553,17 @@ class WebFetcher:
         providers: list[tuple[str, Any]],
         timeout_seconds: int | None,
         detected_type: str,
+        *,
+        deadline: float | None = None,
     ) -> tuple[
         DocumentProviderContent | None,
         str,
         list[dict[str, Any]],
     ]:
         """按顺序尝试 provider；返回首个非空正文及全部失败记录。"""
-        total_timeout = timeout_seconds or DEFAULT_TIMEOUT_SECONDS
-        deadline = time.monotonic() + total_timeout
+        if deadline is None:
+            total_timeout = timeout_seconds or DEFAULT_TIMEOUT_SECONDS
+            deadline = time.monotonic() + total_timeout
         attempts: list[dict[str, Any]] = []
 
         for name, fetcher in providers:
@@ -499,28 +607,45 @@ class WebFetcher:
 
         return None, "", attempts
 
-    def _document_providers(
+    def _fallback_providers(
         self, route: DocumentRoute
     ) -> list[tuple[str, Any]]:
-        """返回文档抓取优先级；Jina 的有 Key/无 Key 是两个独立尝试。"""
-        if route is DocumentRoute.PDF:
-            return [
-                ("exa", ExaContentsFetcher(self.proxy)),
-                ("tavily", TavilyExtractFetcher(self.proxy)),
-                ("diffbot", DiffbotExtractFetcher(self.proxy)),
-                ("firecrawl", FirecrawlScrapeFetcher(self.proxy)),
+        """按搜索优先级返回当前格式的第三方抓取链。"""
+        supported = self._supported_fetch_providers(route)
+        providers = [
+            (name, self._create_fetch_provider(name))
+            for name in URL_FETCH_PROVIDER_ORDER
+            if name in supported
+        ]
+        providers.extend(
+            [
                 ("jina-key", JinaReaderFetcher(self.proxy, use_api_key=True)),
                 ("jina-no-key", JinaReaderFetcher(self.proxy, use_api_key=False)),
             ]
-        return self._reader_providers()
+        )
+        return providers
 
-    def _reader_providers(self) -> list[tuple[str, Any]]:
-        """返回 HTML/Office/CSV 的动态页面与文档读取链。"""
-        return [
-            ("firecrawl", FirecrawlScrapeFetcher(self.proxy)),
-            ("jina-key", JinaReaderFetcher(self.proxy, use_api_key=True)),
-            ("jina-no-key", JinaReaderFetcher(self.proxy, use_api_key=False)),
-        ]
+    def _create_fetch_provider(self, name: str) -> Any:
+        if name == "tavily-keyless":
+            return TavilyExtractFetcher(self.proxy, use_keyless=True)
+        return _FETCH_PROVIDER_CLASSES[name](self.proxy)
+
+    @staticmethod
+    def _supported_fetch_providers(route: DocumentRoute) -> set[str]:
+        """按格式声明可用的搜索侧抓取后端，Jina Reader 始终作为最后兜底。"""
+        if route in _OFFICE_ROUTES:
+            return {"exa", "firecrawl", "exa-mcp"}
+        if route is DocumentRoute.CSV:
+            return {
+                "exa",
+                "tavily",
+                "firecrawl",
+                "anysearch",
+                "tavily-keyless",
+                "exa-mcp",
+                "parallel-mcp",
+            }
+        return set(URL_FETCH_PROVIDER_ORDER)
 
     @staticmethod
     def _document_attempt(

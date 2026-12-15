@@ -4,9 +4,9 @@ type: reference
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-11-29
-verified_commit: 86e17304
-scope: domain outbound security
+last_reviewed: 2026-12-15
+verified_commit: working-tree
+scope: domain outbound security + infrastructure pinned fetch
 source_zread:
 supersedes:
 superseded_by:
@@ -24,10 +24,12 @@ superseded_by:
 - 核对日期：2026-11-29
 - 主要代码入口：
   - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/security/OutboundUrlGuard.java`
-  - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/security/PinnedHttpFetcher.java`
+  - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/tool/skill/SkillPackageDownloadPort.java`
+  - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/tool/skill/SkillPackageService.java`
+  - `Cute-agent-infrastructure/src/main/java/org/wwz/ai/infrastructure/http/PinnedHttpFetcher.java`
 - 保护测试：
   - `Cute-agent-domain/src/test/java/org/wwz/ai/domain/agent/security/OutboundUrlGuardTest.java`
-  - `Cute-agent-domain/src/test/java/org/wwz/ai/domain/agent/security/OutboundUrlGuardPinnedFetchTest.java`
+  - `Cute-agent-infrastructure/src/test/java/org/wwz/ai/infrastructure/http/OutboundUrlGuardPinnedFetchTest.java`
 - 已知漂移：
   - `docs/architecture/auth-and-authorization.md` 只写“阻止 SSRF”的总原则。
 
@@ -46,7 +48,10 @@ superseded_by:
 
 ## Pinned Fetch
 
-`PinnedHttpFetcher` 防止 DNS rebinding：
+分层边界：`OutboundUrlGuard` 与 `SkillPackageDownloadPort` 留在 domain，OkHttp 与 IP 钉住实现
+`PinnedHttpFetcher` 放在 infrastructure，由 Spring 注入 `SkillPackageService`；domain 不直接 import
+`okhttp3`。`SkillPackageService` 在委派下载前先做 URL 语法与字面量内网 host 的轻量拒绝，下载器在真正
+连接前再做 DNS 校验并固定解析结果，防止 DNS rebinding：
 
 - 校验阶段解析得到固定地址。
 - 连接阶段自定义 DNS 只返回该固定地址，不再重新解析域名。
@@ -66,3 +71,4 @@ superseded_by:
 ## 变更记录
 
 - 2026-11-29：根据第 34 轮只读审计新增。
+- 2026-12-15：`PinnedHttpFetcher` 下沉到 infrastructure，domain 通过 `SkillPackageDownloadPort` 注入；恢复 DDD 导入守卫并通过全量测试。

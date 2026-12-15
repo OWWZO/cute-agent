@@ -95,7 +95,8 @@ cute:
 - Query 分解与 `extend/search/report` 三阶段 SSE 协议保持不变。
 - DeepSearch 的 LLM 调用支持独立配置 `DEEPSEARCH_BASE_URL`、`DEEPSEARCH_API_KEY`；留空时自动回退到 `OPENAI_BASE_URL`、`OPENAI_API_KEY`。
 - 搜索由 `search_component/core/SearchRouter` 统一调度，auto 顺序与 Java WebSearch 一致：Exa → Tavily → Firecrawl → AnySearch → LangSearch → Diffbot → Tavily keyless → DDG → Exa MCP → Parallel MCP → Brave → Grok → GPT。`USE_SEARCH_ENGINE=auto` 时 DeepSearch 走同序回退；显式逗号列表才使用并发 fanout。`/web_search` 默认 `mode=auto`，`mode=ddgs` 保留本地 DDGS 单独调用。
-- 页面正文优先通过 `Jina Reader` 抓取，失败时会自动回退到原始 HTTP 页面解析。
+- 搜索结果正文解析默认直连 HTTP 抓取（显式开启 Jina 时先走 Jina Reader，失败或空正文再回退直连）；显式 URL 抓取通过 `UrlFetchCache → WebFetcher`，与 Java WebFetch 共用文档路由和 Reader 回退链。
+- 每次 DeepSearch 运行共享一个 `UrlFetchCache`：按规范化 URL 缓存成功和失败结果，并发章节访问同一 URL 时只抓取一次；缓存只在单次运行内有效，不跨运行、也不与 Java 侧页面缓存共享。
 - 可通过 `DDG_REGION`、`DDG_SAFESEARCH`、`JINA_API_KEY`、`JINA_READER_TIMEOUT` 调整抓取行为。
 - Java 侧 `deep_search` 调用、数据库持久化与前端历史回放展示无需额外改造。
 
@@ -103,13 +104,15 @@ cute:
 
 - `POST /v1/tool/web_fetch` 用于抓取单个 `http://` 或 `https://` URL，不负责搜索、批量抓取或浏览器渲染。
 - HTML 页面优先使用 `trafilatura` 输出 Markdown，提取失败时自动回退到 `BeautifulSoup.get_text()`。
-- HTML 正文仍为空并返回 `422 CONTENT_EXTRACTION_FAILED` 时，API WebFetch 会继续尝试 `Firecrawl Scrape → Jina Reader（有 Key）→ Jina Reader（无 Key）`；Cloudflare/登录挑战或目标站点 403 不走这条链，应改用浏览器工具或替代来源。
+- 第三方抓取链中，支持按 URL 抓取正文的搜索后端按搜索 auto 优先级排序：`Exa Contents → Tavily Extract → Firecrawl Scrape → AnySearch Extract → Diffbot Article → Tavily keyless → Exa MCP web_fetch_exa → Parallel MCP web_fetch`；Jina Reader 不属于 auto 搜索链，作为最后的独立兜底（有 Key → 无 Key）。
+- HTML 直连优先；直连下载失败（包括 403/404/5xx、超时、连接失败等，图片与 XML/RSS 的 415 除外）或正文提取为空时，继续依次尝试上述搜索侧抓取链，最后尝试 `Jina Reader（有 Key）→ Jina Reader（无 Key）`。全部失败时保留原始下载错误或 `422 CONTENT_EXTRACTION_FAILED`，并在 `details` 记录尝试过的 Reader。
 - `application/json`、`text/json` 和 `application/*+json` 按纯文本返回；`raw.githubusercontent.com`、`r.jina.ai` 这类返回 Markdown/纯文本的地址也直接按文本处理。
 - 200 响应也可能只是 JS 应用空壳、登录页、Cookie 墙或导航内容；WebFetch 工具描述会提醒模型在内容明显缺失或无关时用 Bash 沙箱浏览器复核。
 - 成功结果只返回正文和 metadata，不生成文件产物；由 Java 侧负责页面缓存、prompt 抽取和最终展示。
-- PDF 抓取优先级：Exa Contents → Tavily Extract → Diffbot Extract → Firecrawl Scrape → Jina Reader（有 Key）→ Jina Reader（无 Key）。任一 provider 失败或返回空正文时自动尝试下一个，最终错误带 `providersTried` 和 `attempts`。
-- 其他文档抓取优先级：Firecrawl Scrape → Jina Reader（有 Key）→ Jina Reader（无 Key）。支持 `.doc/.docx/.docm`、`.xls/.xlsx/.xlsm`、`.ppt/.pptx/.pptm`、`.csv/.tsv`，也支持 `format`/`type`/`file` 等查询参数提示。
-- PDF 使用 `EXA_API_KEY`（可选 `EXA_CONTENTS_URL`）；Tavily 使用 `TAVILY_API_KEY`（可选 `TAVILY_EXTRACT_URL`）；Diffbot 使用 `DIFFBOT_API_KEY`（可选 `DIFFBOT_EXTRACT_URL`）；Firecrawl 使用 `FIRECRAWL_API_KEY`（可选 `FIRECRAWL_SCRAPE_URL`）；Jina 的 `JINA_API_KEY` 可选，可用 `JINA_READER_URL` 覆盖地址。
+- PDF 抓取优先级：`Exa Contents → Tavily Extract → Firecrawl Scrape → AnySearch Extract → Diffbot Article → Tavily keyless → Exa MCP → Parallel MCP → Jina Reader（有 Key）→ Jina Reader（无 Key）`。任一 provider 失败或返回空正文时自动尝试下一个，最终错误带 `providersTried` 和 `attempts`。
+- Office 文档（`.doc/.docx/.docm`、`.xls/.xlsx/.xlsm`、`.ppt/.pptx/.pptm`）抓取优先级：`Exa Contents → Firecrawl Scrape → Exa MCP → Jina Reader（有 Key）→ Jina Reader（无 Key）`。
+- CSV/TSV 抓取优先级：`Exa Contents → Tavily Extract → Firecrawl Scrape → AnySearch Extract → Tavily keyless → Exa MCP → Parallel MCP → Jina Reader（有 Key）→ Jina Reader（无 Key）`。支持 `format`/`type`/`file` 等查询参数提示。
+- Exa Contents 使用 `EXA_API_KEY`（可选 `EXA_CONTENTS_URL`）；Exa MCP 可用 `EXA_MCP_URL` 覆盖地址；Tavily 使用 `TAVILY_API_KEY`（可选 `TAVILY_EXTRACT_URL`）；Firecrawl 使用 `FIRECRAWL_API_KEY`（可选 `FIRECRAWL_SCRAPE_URL`）；AnySearch 使用 `ANYSEARCH_API_KEY`（可选 `ANYSEARCH_EXTRACT_URL`）；Diffbot 使用 `DIFFBOT_API_KEY`（可选 `DIFFBOT_EXTRACT_URL`）；Parallel MCP 可用 `PARALLEL_MCP_URL` 覆盖地址；Jina 的 `JINA_API_KEY` 可选，可用 `JINA_READER_URL` 覆盖地址。
 - Jina 的“有 Key”和“无 Key”是两个独立尝试：有 Key 时先带鉴权请求，未配置或失败后再走无 Key Reader。
-- 没有 URL 提示的二进制文档仍返回 `415 CONTENT_TYPE_UNSUPPORTED`，并在 `details` 中带 `contentType/detectedType/finalUrl`，由上层提示 Agent 用 Bash 下载后阅读。`detectedType` 额外区分 `image` 与 `xml_rss`（Atom/RSS/XML），提示 Agent 改用图片工具或脚本解析，不要重复 WebFetch。
-- 带 `url_validator` 的 DeepSearch 调用不启用第三方 Reader，仍走原有本地抓取和 SSRF 校验。
+- 没有 URL 提示的二进制文档会先由直连返回 `415 CONTENT_TYPE_UNSUPPORTED`；`image` 与 `xml_rss`（Atom/RSS/XML）立即终止，其他二进制仍会尝试兜底链，全部失败时保留原 415 和 `contentType/detectedType/finalUrl`。`detectedType` 用于提示上层改用图片工具、脚本解析或 Bash 下载后阅读，不要重复 WebFetch。
+- 带 `url_validator` 的 DeepSearch 调用同样启用文档路由和 Reader 回退；初始 URL 在交给第三方 provider 前先经过 `UrlSafetyValidator` 校验，直连下载仍逐跳校验重定向目标。

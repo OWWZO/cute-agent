@@ -21,9 +21,14 @@ DEFAULT_EXTRACT_URL = "https://api.tavily.com/extract"
 class TavilyExtractFetcher:
     """调用 Tavily Extract，读取 PDF 或其他公开文档 URL。"""
 
-    def __init__(self, proxy: str = ""):
+    def __init__(self, proxy: str = "", *, use_keyless: bool = False):
         self.proxy = proxy
-        self.api_key = (os.getenv("TAVILY_API_KEY") or "").strip()
+        self.use_keyless = use_keyless
+        self.provider = "tavily-keyless" if use_keyless else "tavily"
+        self.display_name = "Tavily keyless" if use_keyless else "Tavily"
+        self.api_key = (
+            "" if use_keyless else (os.getenv("TAVILY_API_KEY") or "").strip()
+        )
         self.endpoint = (
             (os.getenv("TAVILY_EXTRACT_URL") or "").strip()
             or DEFAULT_EXTRACT_URL
@@ -31,11 +36,11 @@ class TavilyExtractFetcher:
 
     async def fetch(self, url: str, timeout_seconds: int) -> DocumentProviderContent:
         detected_type = detected_type_for_url(url)
-        if not self.api_key:
+        if not self.use_keyless and not self.api_key:
             raise DocumentProviderError(
                 "Tavily 文档读取服务未配置",
                 error_code="DOCUMENT_PROVIDER_NOT_CONFIGURED",
-                provider="tavily",
+                provider=self.provider,
                 detected_type=detected_type,
                 status_code=503,
                 details={"contentType": "application/octet-stream"},
@@ -50,8 +55,11 @@ class TavilyExtractFetcher:
         headers = {
             "Accept": "application/json",
             "Content-Type": "application/json",
-            "Authorization": f"Bearer {self.api_key}",
         }
+        if self.use_keyless:
+            headers["X-Tavily-Access-Mode"] = "keyless"
+        else:
+            headers["Authorization"] = f"Bearer {self.api_key}"
         client_timeout = aiohttp.ClientTimeout(total=timeout_seconds or 30)
         request_kwargs: dict[str, Any] = {}
         if self.proxy:
@@ -67,9 +75,9 @@ class TavilyExtractFetcher:
                     response_text = await response.text(errors="ignore")
                     if response.status < 200 or response.status >= 300:
                         raise DocumentProviderError(
-                            "Tavily 文档读取失败",
+                            f"{self.display_name} 文档读取失败",
                             error_code="DOCUMENT_PROVIDER_FAILED",
-                            provider="tavily",
+                            provider=self.provider,
                             detected_type=detected_type,
                             upstream_status=response.status,
                             details={"responseStatus": response.status},
@@ -78,17 +86,17 @@ class TavilyExtractFetcher:
             raise
         except (asyncio.TimeoutError, TimeoutError) as exc:
             raise DocumentProviderError(
-                "Tavily 文档读取超时",
+                f"{self.display_name} 文档读取超时",
                 error_code="DOCUMENT_PROVIDER_FAILED",
-                provider="tavily",
+                provider=self.provider,
                 detected_type=detected_type,
                 details={"contentType": "application/octet-stream"},
             ) from exc
         except aiohttp.ClientError as exc:
             raise DocumentProviderError(
-                "Tavily 文档读取失败",
+                f"{self.display_name} 文档读取失败",
                 error_code="DOCUMENT_PROVIDER_FAILED",
-                provider="tavily",
+                provider=self.provider,
                 detected_type=detected_type,
                 details={"exceptionType": type(exc).__name__},
             ) from exc
@@ -97,17 +105,17 @@ class TavilyExtractFetcher:
             payload = json.loads(response_text or "{}")
         except json.JSONDecodeError as exc:
             raise DocumentProviderError(
-                "Tavily 文档读取响应无法解析",
+                f"{self.display_name} 文档读取响应无法解析",
                 error_code="DOCUMENT_PROVIDER_FAILED",
-                provider="tavily",
+                provider=self.provider,
                 detected_type=detected_type,
             ) from exc
 
         if not isinstance(payload, dict):
             raise DocumentProviderError(
-                "Tavily 文档读取响应无法解析",
+                f"{self.display_name} 文档读取响应无法解析",
                 error_code="DOCUMENT_PROVIDER_FAILED",
-                provider="tavily",
+                provider=self.provider,
                 detected_type=detected_type,
             )
 
@@ -116,9 +124,9 @@ class TavilyExtractFetcher:
             failed = payload.get("failed_results")
             details = {"failedResults": failed} if failed else {}
             raise DocumentProviderError(
-                "Tavily 文档读取结果为空",
+                f"{self.display_name} 文档读取结果为空",
                 error_code="DOCUMENT_PROVIDER_FAILED",
-                provider="tavily",
+                provider=self.provider,
                 detected_type=detected_type,
                 details=details,
             )
@@ -129,9 +137,9 @@ class TavilyExtractFetcher:
         ).strip()
         if not content:
             raise DocumentProviderError(
-                "Tavily 文档读取结果为空",
+                f"{self.display_name} 文档读取结果为空",
                 error_code="DOCUMENT_PROVIDER_FAILED",
-                provider="tavily",
+                provider=self.provider,
                 detected_type=detected_type,
             )
 
@@ -140,6 +148,9 @@ class TavilyExtractFetcher:
             final_url=str(result.get("url") or url),
             content=content,
             content_format="markdown",
-            content_source="tavily",
-            metadata={"provider": "tavily", "url": result.get("url") or url},
+            content_source=self.provider,
+            metadata={
+                "provider": self.provider,
+                "url": result.get("url") or url,
+            },
         )

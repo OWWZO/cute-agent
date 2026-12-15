@@ -4,7 +4,7 @@ type: reference
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-12-10
+last_reviewed: 2026-12-14
 verified_commit: 86e17304
 scope: cute-tool WebFetch + document provider fallback chain + FastAPI error response + middleware fallback
 source_zread:
@@ -86,16 +86,19 @@ API 会保留上游状态码：`WebFetchError.status_code` 同时作为响应 HT
 
 响应体读取按块循环到 EOF，再校验 2MB 上限；`responseBytes` 表示完整解码后的正文大小。`Transfer-Encoding: chunked` 页面只调用一次 `content.read()` 会导致 HTML 在头部被截断，表现为正文提取 0 字符，不能把这种情况误判为纯前端渲染。
 
-HTML 正文提取为空时，API WebFetch 会继续尝试 Firecrawl Scrape → Jina Reader（有/无 Key）。全部失败时，`details` 增加 `readerFallback`、`readerProvidersTried` 和 `readerFallbackAttempts`。成功结果在 metadata 中记录 `readerFallback=true` 和实际 `readerProvider`。
+HTML 直连下载优先；下载阶段失败（403/404/401/402/5xx、超时、连接失败、空响应等，`image`/`xml_rss` 的 415 除外）或正文提取为空时，继续尝试 `Exa Contents → Tavily Extract → Firecrawl Scrape → AnySearch Extract → Diffbot Article → Tavily keyless → Exa MCP → Parallel MCP → Jina Reader（有/无 Key）`。普通 API WebFetch 与 DeepSearch（带 `url_validator`）共用同一链；DeepSearch 在把初始 URL 交给第三方 provider 前先经过 `UrlSafetyValidator` 校验。
+
+全部 Reader 失败时，下载类失败保留原始 HTTP/传输错误码、状态码、`stage=download` 和 `upstreamStatus`，仅在 `details` 中增加 `readerFallback`、`readerProvidersTried` 和 `readerFallbackAttempts`；正文提取为空仍返回 `422 CONTENT_EXTRACTION_FAILED`，并带提取诊断和 Reader 尝试记录。成功结果在 metadata 中记录 `readerFallback=true` 和实际 `readerProvider`；下载失败后由 Reader 兜底成功时还记录 `originalError`（原状态码、`errorCode`、`stage`、`upstreamStatus`、`message`），正文提取为空后兜底成功时保留 `originalExtractor`。
 
 Java 侧对 `CONTENT_EXTRACTION_FAILED` 的 `hint` 会明确提示：页面可能是 JavaScript 动态渲染，不要重复 WebFetch 同一地址；应使用 Bash 在沙箱内打开浏览器，或改用 `browser`/`agent_browser` 工具，仍失败再换信息源。
 
 ## 文档读取 provider 错误码
 
-PDF 和 Office/CSV 按固定优先级链尝试多个 provider：
+搜索侧抓取 provider 的顺序与搜索 auto 优先级保持一致：`Exa → Tavily → Firecrawl → AnySearch → Diffbot → Tavily keyless → Exa MCP → Parallel MCP`；不属于 auto 搜索链的 Jina Reader 作为最后的独立兜底（有 Key → 无 Key）。不同文档格式只保留支持该格式的 provider：
 
-- PDF：Exa Contents → Tavily Extract → Diffbot Extract → Firecrawl Scrape → Jina Reader（有 Key）→ Jina Reader（无 Key）。
-- Office/CSV：Firecrawl Scrape → Jina Reader（有 Key）→ Jina Reader（无 Key）。
+- HTML / PDF：Exa Contents → Tavily Extract → Firecrawl Scrape → AnySearch Extract → Diffbot Article → Tavily keyless → Exa MCP → Parallel MCP → Jina Reader（有 Key）→ Jina Reader（无 Key）。
+- Office（DOC/DOCX、XLS/XLSX、PPT/PPTX）：Exa Contents → Firecrawl Scrape → Exa MCP → Jina Reader（有 Key）→ Jina Reader（无 Key）。
+- CSV/TSV：Exa Contents → Tavily Extract → Firecrawl Scrape → AnySearch Extract → Tavily keyless → Exa MCP → Parallel MCP → Jina Reader（有 Key）→ Jina Reader（无 Key）。
 
 每个 provider 使用以下稳定错误码：
 
@@ -110,7 +113,7 @@ PDF 和 Office/CSV 按固定优先级链尝试多个 provider：
 {
   "detectedType": "pdf",
   "provider": "exa",
-  "providersTried": ["exa", "tavily", "diffbot", "firecrawl", "jina-key", "jina-no-key"],
+  "providersTried": ["exa", "tavily", "firecrawl", "anysearch", "diffbot", "tavily-keyless", "exa-mcp", "parallel-mcp", "jina-key", "jina-no-key"],
   "attempts": [
     {
       "provider": "exa",
@@ -158,6 +161,9 @@ Java 侧把这两个错误统一映射为 `document_provider_failed`，`retryabl
 - 错误码是稳定契约，不能直接用异常类名替代。
 - 上游 HTTP 状态码要尽量原样保留。
 - 提取失败与下载失败必须区分。
+- HTML Reader 回退不得覆盖原始下载错误码与 `upstreamStatus`；Reader 尝试记录只补充到 `details`。
+- 搜索侧抓取链顺序必须保持为搜索 auto 顺序的子序列；调整搜索优先级时必须同步调整 `URL_FETCH_PROVIDER_ORDER`。
+- DeepSearch 复用文档/Reader 回退链前必须校验初始 URL 是公开地址，安全校验失败不发送给第三方 provider。
 - 堆栈只进日志，不进入响应。
 - 诊断字段只补充解释，不改变错误码。
 

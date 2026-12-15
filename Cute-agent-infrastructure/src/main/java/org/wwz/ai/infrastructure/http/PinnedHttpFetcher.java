@@ -1,10 +1,13 @@
-package org.wwz.ai.domain.agent.security;
+package org.wwz.ai.infrastructure.http;
 
 import okhttp3.Dns;
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
 import okhttp3.Response;
 import okhttp3.ResponseBody;
+import org.springframework.stereotype.Component;
+import org.wwz.ai.domain.agent.runtime.tool.skill.SkillPackageDownloadPort;
+import org.wwz.ai.domain.agent.security.OutboundUrlGuard;
 
 import javax.net.SocketFactory;
 import java.io.ByteArrayOutputStream;
@@ -23,7 +26,8 @@ import java.util.Locale;
  * <p>请求 URL 始终保持原始主机名，因此 Host 头和 HTTPS SNI / 证书校验仍按原主机执行；
  * 自定义 DNS 只返回校验阶段得到的固定地址，连接阶段不会再次解析域名。</p>
  */
-public final class PinnedHttpFetcher {
+@Component
+public final class PinnedHttpFetcher implements SkillPackageDownloadPort {
 
     private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(10);
     private static final Duration CALL_TIMEOUT = Duration.ofSeconds(60);
@@ -39,6 +43,10 @@ public final class PinnedHttpFetcher {
     private final OutboundUrlGuard.HostResolver resolver;
     private final SocketFactory socketFactory;
 
+    public PinnedHttpFetcher() {
+        this(InetAddress::getAllByName, SocketFactory.getDefault());
+    }
+
     PinnedHttpFetcher(OutboundUrlGuard.HostResolver resolver, SocketFactory socketFactory) {
         this.resolver = resolver;
         this.socketFactory = socketFactory;
@@ -47,9 +55,9 @@ public final class PinnedHttpFetcher {
     /**
      * 下载 URL，逐跳校验重定向并限制响应体大小。
      */
-    public static byte[] fetch(String rawUrl, int maxRedirects, long maxBytes) throws IOException {
-        return new PinnedHttpFetcher(InetAddress::getAllByName, SocketFactory.getDefault())
-                .fetchUrl(rawUrl, maxRedirects, maxBytes);
+    @Override
+    public byte[] download(String rawUrl, int maxRedirects, long maxBytes) throws IOException {
+        return fetchUrl(rawUrl, maxRedirects, maxBytes);
     }
 
     byte[] fetchUrl(String rawUrl, int maxRedirects, long maxBytes) throws IOException {

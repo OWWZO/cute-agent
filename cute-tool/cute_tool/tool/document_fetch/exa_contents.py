@@ -12,6 +12,7 @@ from cute_tool.tool.document_fetch.models import (
     DocumentProviderContent,
     DocumentProviderError,
 )
+from cute_tool.tool.document_fetch.url_router import detected_type_for_url
 
 
 DEFAULT_CONTENTS_URL = "https://api.exa.ai/contents"
@@ -30,14 +31,15 @@ class ExaContentsFetcher:
         )
 
     async def fetch(self, url: str, timeout_seconds: int) -> DocumentProviderContent:
+        detected_type = detected_type_for_url(url)
         if not self.api_key:
             raise DocumentProviderError(
                 "Exa 文档读取服务未配置",
                 error_code="DOCUMENT_PROVIDER_NOT_CONFIGURED",
                 provider="exa",
-                detected_type="pdf",
+                detected_type=detected_type,
                 status_code=503,
-                details={"contentType": "application/pdf"},
+                details={"contentType": "application/octet-stream"},
             )
 
         body = {
@@ -69,10 +71,10 @@ class ExaContentsFetcher:
                             "Exa 文档读取失败",
                             error_code="DOCUMENT_PROVIDER_FAILED",
                             provider="exa",
-                            detected_type="pdf",
+                            detected_type=detected_type,
                             upstream_status=response.status,
                             details={
-                                "contentType": "application/pdf",
+                                "contentType": "application/octet-stream",
                                 "responseStatus": response.status,
                             },
                         )
@@ -83,17 +85,17 @@ class ExaContentsFetcher:
                 "Exa 文档读取超时",
                 error_code="DOCUMENT_PROVIDER_FAILED",
                 provider="exa",
-                detected_type="pdf",
-                details={"contentType": "application/pdf"},
+                detected_type=detected_type,
+                details={"contentType": "application/octet-stream"},
             ) from exc
         except aiohttp.ClientError as exc:
             raise DocumentProviderError(
                 "Exa 文档读取失败",
                 error_code="DOCUMENT_PROVIDER_FAILED",
                 provider="exa",
-                detected_type="pdf",
+                detected_type=detected_type,
                 details={
-                    "contentType": "application/pdf",
+                    "contentType": "application/octet-stream",
                     "exceptionType": type(exc).__name__,
                 },
             ) from exc
@@ -105,8 +107,8 @@ class ExaContentsFetcher:
                 "Exa 文档读取响应无法解析",
                 error_code="DOCUMENT_PROVIDER_FAILED",
                 provider="exa",
-                detected_type="pdf",
-                details={"contentType": "application/pdf"},
+                detected_type=detected_type,
+                details={"contentType": "application/octet-stream"},
             ) from exc
 
         results = payload.get("results") if isinstance(payload, dict) else None
@@ -115,8 +117,8 @@ class ExaContentsFetcher:
                 "Exa 文档读取结果为空",
                 error_code="DOCUMENT_PROVIDER_FAILED",
                 provider="exa",
-                detected_type="pdf",
-                details={"contentType": "application/pdf"},
+                detected_type=detected_type,
+                details={"contentType": "application/octet-stream"},
             )
 
         result = results[0] if isinstance(results[0], dict) else {}
@@ -126,8 +128,8 @@ class ExaContentsFetcher:
                 "Exa 文档读取结果为空",
                 error_code="DOCUMENT_PROVIDER_FAILED",
                 provider="exa",
-                detected_type="pdf",
-                details={"contentType": "application/pdf"},
+                detected_type=detected_type,
+                details={"contentType": "application/octet-stream"},
             )
 
         metadata: dict[str, Any] = {

@@ -4,8 +4,8 @@ type: explanation
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-11-29
-verified_commit: 86e17304
+last_reviewed: 2026-12-15
+verified_commit: working-tree
 scope: auth + session ownership + channel binding + outbound security
 source_zread:
 supersedes:
@@ -29,14 +29,15 @@ refresh token 使用 cookie `cute_refresh_token`；服务端只存 SHA-256 摘�
 - session 访问由 `ConversationSessionAuthorizationService` 一类服务判断。
 - channel binding 由 `ChannelBindingOwnershipAdapter` 判断 owner。
 - browser / BSK session 由 relay 层判断 session 是否属于用户。
-- 外部 URL 访问由 `OutboundUrlGuard` 和 `PinnedHttpFetcher` 阻止 SSRF 与危险地址。
+- 外部 URL 访问由 domain 的 `OutboundUrlGuard` 做校验，并通过端口交由 infrastructure 的 `PinnedHttpFetcher` 钉住已校验 IP，阻止 SSRF 与危险地址。
 
 ## 模块边界
 
 - `Cute-agent-domain/.../auth/`：用户账号、认证 session 实体与仓储接口。
 - `Cute-agent-case/.../auth/`：认证用例、JWT、密码策略。
 - `Cute-agent-trigger/.../http/auth/`：HTTP 入口与过滤器，含 `AuthController.java`。
-- `Cute-agent-domain/.../agent/security/`：外部 URL 与 pinned HTTP 安全。
+- `Cute-agent-domain/.../agent/security/`：外部 URL 校验规则；`SkillPackageDownloadPort` 声明下载端口。
+- `Cute-agent-infrastructure/.../http/`：`PinnedHttpFetcher` 的 OkHttp 连接与 IP 钉住实现。
 - `Cute-agent-infrastructure/.../channel/`：渠道绑定与 QQ Bot 接入安全。
 - `Cute-agent-trigger/.../browser/bsk/`：浏览器连接鉴权。
 
@@ -65,6 +66,7 @@ refresh token 使用 cookie `cute_refresh_token`；服务端只存 SHA-256 摘�
 - 渠道绑定只能由 owner 操作。
 - 浏览器 session 只能由所属用户控制。
 - 外部 HTTP 访问要防 localhost、内网地址、DNS rebinding 和危险重定向。
+- 领域层不得直接依赖技术 HTTP 客户端；需要下载时必须经端口注入，由基础设施实现 IP 钉住。
 - 敏感字段不能进入 toString、日志或评测 bundle。
 - 管理角色与普通用户权限边界不能混在前端隐藏逻辑里。
 
@@ -79,6 +81,7 @@ refresh token 使用 cookie `cute_refresh_token`；服务端只存 SHA-256 摘�
 - 认证与资源授权分离。
 - JWT secret 支持配置和文件两种来源。
 - 外部 URL 安全放在 domain 层，确保所有工具路径都能复用。
+- 校验规则与具体 HTTP 客户端分离：domain 保留规则和端口，infrastructure 承载 OkHttp 与连接钉住实现。
 
 ## 证据基线
 
@@ -89,11 +92,14 @@ refresh token 使用 cookie `cute_refresh_token`；服务端只存 SHA-256 摘�
   - `Cute-agent-case/src/main/java/org/wwz/ai/application/auth/JwtTokenService.java`
   - `Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/auth/AuthenticationFilter.java`
   - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/security/OutboundUrlGuard.java`
+  - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/tool/skill/SkillPackageDownloadPort.java`
+  - `Cute-agent-infrastructure/src/main/java/org/wwz/ai/infrastructure/http/PinnedHttpFetcher.java`
   - `Cute-agent-infrastructure/src/main/java/org/wwz/ai/infrastructure/channel/ChannelBindingOwnershipAdapter.java`
 - 保护测试：
   - `Cute-agent-app/src/test/java/org/wwz/ai/test/domain/AuthenticationFilterTest.java`
   - `Cute-agent-app/src/test/java/org/wwz/ai/test/domain/ConversationSessionAuthorizationServiceTest.java`
   - `Cute-agent-domain/src/test/java/org/wwz/ai/domain/agent/security/OutboundUrlGuardTest.java`
+  - `Cute-agent-infrastructure/src/test/java/org/wwz/ai/infrastructure/http/OutboundUrlGuardPinnedFetchTest.java`
   - `Cute-agent-app/src/test/java/org/wwz/ai/test/domain/channel/ChannelBindingOwnershipAdapterTest.java`
 - 修改检查清单：
   - 是否只验证了身份而漏掉资源 owner？

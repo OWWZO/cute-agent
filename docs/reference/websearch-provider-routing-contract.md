@@ -63,6 +63,7 @@ exa → tavily → firecrawl → anysearch → langsearch → diffbot
 - `allowedDomains` / `blockedDomains` 不能同时指定；DDGS、Firecrawl、AnySearch、LangSearch、Diffbot、Brave 使用 site 查询语法，Tavily 和 Exa 优先使用原生域名字段。
 - 单个 provider 的异常、非 2xx、0 条结果都不会中断链路；全部为空返回空结果，全部失败返回统一错误。
 - DeepSearch 的 `USE_SEARCH_ENGINE=auto` 走与 `/web_search` 相同的顺序回退，并继续对命中结果抓取正文；显式逗号列表（如 `ddg,exa`）才使用 `fanout()` 并发。
+- WebFetch 的搜索侧抓取链复用同一优先级，只保留支持 URL 抓取的 provider：`exa → tavily → firecrawl → anysearch → diffbot → tavily-keyless → exa-mcp → parallel-mcp`；Jina Reader 不属于 auto 搜索链，固定作为最后的独立兜底。搜索顺序变化时需同步 `web_fetcher.py` 的 `URL_FETCH_PROVIDER_ORDER` 并由 `test_web_fetcher.py` 校验仍是 `AUTO_PROVIDER_ORDER` 的子序列。
 - Java `DdgsSearchProvider` 显式发送 `"mode": "ddgs"`，避免 Java 的 DDGS 回退再次进入 Python auto 链形成嵌套回退。
 - Firecrawl Public 仍不进入 Python auto；它只在 Java 显式 `mode=firecrawl-public` 保留。
 

@@ -1,12 +1,13 @@
 package org.wwz.ai.domain.agent.runtime.tool.skill;
 
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
-import org.wwz.ai.domain.agent.security.PinnedHttpFetcher;
+import org.wwz.ai.domain.agent.security.OutboundUrlGuard;
 
 import java.io.IOException;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
@@ -22,13 +23,29 @@ import java.util.Map;
  */
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class SkillPackageService {
 
     private static final int MAX_REDIRECTS = 5;
 
     private final SkillRuntimeOptions skillRuntimeOptions;
     private final SkillRegistry skillRegistry;
+    private final SkillPackageDownloadPort skillPackageDownloadPort;
+
+    @Autowired
+    public SkillPackageService(SkillRuntimeOptions skillRuntimeOptions,
+                               SkillRegistry skillRegistry,
+                               SkillPackageDownloadPort skillPackageDownloadPort) {
+        this.skillRuntimeOptions = skillRuntimeOptions;
+        this.skillRegistry = skillRegistry;
+        this.skillPackageDownloadPort = skillPackageDownloadPort;
+    }
+
+    /**
+     * 兼容仅做本地安装/预览的测试与调用方；在线导入必须经由 Spring 注入下载端口。
+     */
+    public SkillPackageService(SkillRuntimeOptions skillRuntimeOptions, SkillRegistry skillRegistry) {
+        this(skillRuntimeOptions, skillRegistry, null);
+    }
 
     /** 静态威胁扫描器（无状态，直接 new；加初始化器后不进入 @RequiredArgsConstructor）。 */
     private final SkillThreatScanner threatScanner = new SkillThreatScanner();
@@ -191,8 +208,15 @@ public class SkillPackageService {
     }
 
     private byte[] downloadZip(String url) throws IOException {
+        URI uri = OutboundUrlGuard.parseHttpUri(url);
+        if (OutboundUrlGuard.isBlockedHostForDisplay(uri.getHost())) {
+            throw new IllegalArgumentException("目标地址指向内网或非法主机: " + uri.getHost());
+        }
+        if (skillPackageDownloadPort == null) {
+            throw new IllegalStateException("技能包下载端口未配置");
+        }
         try {
-            return PinnedHttpFetcher.fetch(
+            return skillPackageDownloadPort.download(
                     url, MAX_REDIRECTS, SkillPackageParser.MAX_PACKAGE_BYTES);
         } catch (IOException e) {
             throw new SkillLoadException(e.getMessage(), e);

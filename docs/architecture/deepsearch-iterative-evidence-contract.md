@@ -4,7 +4,7 @@ type: explanation
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-14
 verified_commit: 86e17304
 scope: cute-tool deep search
 source_zread:
@@ -42,6 +42,8 @@ DeepSearch 不是“搜一次再总结”，而是 Reviewer 判断证据是否�
 - Jina 失败或返回空正文时，必须回退直连，不能丢掉搜索命中。
 - 直连支持 HTML、XHTML、text、XML、JSON、octet-stream。
 - HTML 先用 trafilatura 提取 markdown，失败后用 BeautifulSoup 取文本。
+- 显式 URL 抓取（初始 URL、候选取证链接、Reviewer 的 `fetch_url`）通过 `UrlFetchCache → WebFetcher` 与普通 WebFetch 共用 PDF/Office 文档路由和 HTML 失败后的第三方抓取回退链：搜索侧后端按 Exa Contents → Tavily Extract → Firecrawl Scrape → AnySearch Extract → Diffbot Article → Tavily keyless → Exa MCP → Parallel MCP 排序，Jina Reader（有/无 Key）固定最后；初始 URL 在交给第三方 provider 前通过 `UrlSafetyValidator` 校验。
+- 单次 DeepSearch 运行共享一个 `UrlFetchCache`：按规范化 URL 缓存成功和失败结果，并用 per-URL `asyncio.Lock` 合并并发章节的同一 URL 抓取；每次 `run()` 重新创建，不跨运行、也不与 Java `WebFetchPageCache` 共享。搜索结果正文解析 `SearchBase.parser` 是独立的批量轻量路径，不走 `UrlFetchCache`。
 - `SearchRouter.fallback()` 在 auto 模式下按固定顺序续试，异常或 0 条结果继续下一个；`fanout()` 用于显式多引擎并发，并隔离单个 provider 失败。
 - 两种调度都只保留有正文、URL 未重复且正文未重复的文档；单个 provider 请求失败时降级为空，不中断整个流程。
 - `SearchBase.search_and_dedup()` 保留为单 provider 兼容入口，内部同样委托 `SearchRouter.fanout([self])`。
@@ -104,3 +106,4 @@ Reviewer 用结构化 `ReviewResult` 输出：
 
 - 2026-11-29：根据第 30 轮只读审计新增。
 - 2026-12-01：搜索调度从 `MixSearch` 迁到 `SearchRouter`；provider 集合与 DeepSearch 事件协议不变。
+- 2026-12-14：DeepSearch URL 抓取与普通 WebFetch 共用文档/Reader 回退链；搜索侧抓取 provider 按搜索优先级排序并接入 AnySearch/Tavily keyless/Exa MCP/Parallel MCP；补充运行级 `UrlFetchCache` 缓存边界。

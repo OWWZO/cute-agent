@@ -1,8 +1,9 @@
-package org.wwz.ai.domain.agent.security;
+package org.wwz.ai.infrastructure.http;
 
 import com.sun.net.httpserver.HttpServer;
 import org.junit.Assert;
 import org.junit.Test;
+import org.wwz.ai.domain.agent.security.OutboundUrlGuard;
 
 import javax.net.SocketFactory;
 import java.io.IOException;
