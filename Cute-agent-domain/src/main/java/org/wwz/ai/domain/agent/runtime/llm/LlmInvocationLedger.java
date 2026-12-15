@@ -224,6 +224,9 @@ final class LlmInvocationLedger {
         if (context.getRunBudget() != null && snapshot.getTotalTokens() != null) {
             context.getRunBudget().recordTokens(snapshot.getTotalTokens());
         }
+        if (context.getAgentRunState() != null) {
+            context.getAgentRunState().recordTokenUsage(snapshot.getTotalTokens());
+        }
         if (!handle.enabled()) {
             LlmPromptObservability.clear();
             return;

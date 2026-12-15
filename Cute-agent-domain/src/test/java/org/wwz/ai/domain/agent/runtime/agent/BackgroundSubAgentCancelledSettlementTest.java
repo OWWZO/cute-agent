@@ -8,14 +8,14 @@ import org.mockito.Mockito;
 import org.wwz.ai.domain.agent.ledger.AgentExecutionRecorder;
 import org.wwz.ai.domain.agent.ledger.IExecutionLedgerReadRepository;
 import org.wwz.ai.domain.agent.ledger.entity.DialogueRun;
-import org.wwz.ai.domain.agent.ledger.entity.ToolInvocation;
 import org.wwz.ai.domain.agent.ledger.model.AgentRunState;
+import org.wwz.ai.domain.agent.ledger.model.DialogueRunFinishRecord;
 import org.wwz.ai.domain.agent.ledger.model.ExecutionLedgerConstants;
-import org.wwz.ai.domain.agent.ledger.model.ToolInvocationFinishRecord;
 import org.wwz.ai.domain.agent.runtime.CuteRuntimeDependencies;
 import org.wwz.ai.domain.agent.runtime.cancel.ActiveAgentRunRegistry;
 import org.wwz.ai.domain.agent.runtime.cancel.SessionControl;
 import org.wwz.ai.domain.agent.runtime.subagent.BackgroundSubAgentExecutor;
+import org.wwz.ai.domain.agent.runtime.subagent.SubAgentReadyGate;
 import org.wwz.ai.domain.agent.runtime.subagent.SubAgentResult;
 import org.wwz.ai.domain.agent.runtime.subagent.SubAgentRunner;
 import org.wwz.ai.domain.agent.runtime.tasklist.RuntimeBackgroundTask;
@@ -26,12 +26,11 @@ import org.wwz.ai.domain.agent.runtime.tool.ToolResultPayload;
 import org.wwz.ai.domain.agent.runtime.tool.common.AgentDispatchTool;
 
 import java.util.Map;
-import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
 /**
- * TaskStop 回归：不中断 Agent 线程，由结算方补发终态并关闭父侧工具账本行。
+ * TaskStop 回归：不中断 Agent 线程；结算只收敛任务与子 run，不覆盖父工具调用行。
  */
 public class BackgroundSubAgentCancelledSettlementTest {
 
@@ -45,7 +44,7 @@ public class BackgroundSubAgentCancelledSettlementTest {
     }
 
     @Test
-    public void taskStopDoesNotInterruptAndSettlementClosesParentToolInvocation() throws Exception {
+    public void taskStopDoesNotInterruptAndSettlementClosesChildRunOnly() throws Exception {
         AgentExecutionRecorder recorder = Mockito.mock(AgentExecutionRecorder.class);
         AgentRunState runState = AgentRunState.builder().runId(42L).build();
         runState.bindToolInvocationIds(Map.of(TOOL_CALL_ID, TOOL_INVOCATION_ID));
@@ -62,8 +61,11 @@ public class BackgroundSubAgentCancelledSettlementTest {
         CountDownLatch started = new CountDownLatch(1);
         SubAgentRunner runner = Mockito.mock(SubAgentRunner.class);
         Mockito.when(runner.run(Mockito.any(), Mockito.any(), Mockito.any(), Mockito.any(),
-                        Mockito.any(), Mockito.any(), Mockito.any(), Mockito.any(), Mockito.any(), Mockito.any()))
+                        Mockito.any(), Mockito.any(), Mockito.any(), Mockito.any(), Mockito.any(),
+                        Mockito.any(), Mockito.any()))
                 .thenAnswer(invocation -> {
+                    SubAgentReadyGate readyGate = invocation.getArgument(10, SubAgentReadyGate.class);
+                    readyGate.markReady();
                     started.countDown();
                     Thread.sleep(10_000L);
                     return SubAgentResult.builder()
@@ -75,7 +77,9 @@ public class BackgroundSubAgentCancelledSettlementTest {
         ToolResultPayload ack = BackgroundSubAgentExecutor.submit(parent, runner,
                 new ActiveAgentRunRegistry(), "desc", "prompt", "general-purpose",
                 "agent-cancelled", TOOL_CALL_ID, AgentDispatchTool.NAME);
-        Assert.assertEquals(Boolean.TRUE, ((Map<?, ?>) ack.getLlmData()).get("ok"));
+        Assert.assertEquals("async_launched", ((Map<?, ?>) ack.getLlmData()).get("status"));
+        Assert.assertEquals(Boolean.TRUE, ((Map<?, ?>) ack.getLlmData()).get("isAsync"));
+        Assert.assertFalse(ack.getFailed());
         Assert.assertTrue(started.await(5, TimeUnit.SECONDS));
 
         RuntimeBackgroundTask task = registry.findLatestByAgentId("agent-cancelled").orElseThrow();
@@ -86,23 +90,25 @@ public class BackgroundSubAgentCancelledSettlementTest {
                 task.getFuture() != null && task.getFuture().isCancelled());
 
         IExecutionLedgerReadRepository readRepository = Mockito.mock(IExecutionLedgerReadRepository.class);
-        Mockito.when(readRepository.queryRunByRequestId("req-cancel-settle"))
-                .thenReturn(DialogueRun.builder().id(42L).requestId("req-cancel-settle")
-                        .sessionId("sess-cancel-settle").build());
-        Mockito.when(readRepository.queryToolInvocationsByRunId(42L))
-                .thenReturn(List.of(ToolInvocation.builder()
-                        .id(TOOL_INVOCATION_ID).runId(42L).toolCallId(TOOL_CALL_ID).build()));
+        String childRequestId = task.getChildRequestId();
+        Mockito.when(readRepository.queryRunByRequestId(childRequestId))
+                .thenReturn(DialogueRun.builder().id(43L).requestId(childRequestId)
+                        .sessionId(task.getChildSessionId())
+                        .status(ExecutionLedgerConstants.STATUS_RUNNING)
+                        .build());
 
         BackgroundSubAgentExecutor.notifyTerminalTask(task.getId(), "sess-cancel-settle",
                 CuteRuntimeDependencies.builder().build(), recorder, readRepository);
 
-        ArgumentCaptor<ToolInvocationFinishRecord> captor =
-                ArgumentCaptor.forClass(ToolInvocationFinishRecord.class);
+        ArgumentCaptor<DialogueRunFinishRecord> captor =
+                ArgumentCaptor.forClass(DialogueRunFinishRecord.class);
         Mockito.verify(recorder, Mockito.timeout(3_000).times(1))
-                .finishToolInvocation(captor.capture());
-        ToolInvocationFinishRecord settlement = captor.getValue();
+                .finishRun(captor.capture());
+        DialogueRunFinishRecord settlement = captor.getValue();
+        Assert.assertEquals(Long.valueOf(43L), settlement.getRunId());
         Assert.assertEquals(Integer.valueOf(ExecutionLedgerConstants.STATUS_STOPPED), settlement.getStatus());
+        Assert.assertEquals("TASK_STOP", settlement.getErrorCode());
         Assert.assertNotNull(settlement.getFinishedAt());
-        Assert.assertEquals(TOOL_CALL_ID, settlement.getToolCallId());
+        Mockito.verify(recorder, Mockito.never()).finishToolInvocation(Mockito.any());
     }
 }

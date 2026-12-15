@@ -163,6 +163,109 @@ public class ToolExecutionTruthfulnessTest {
     }
 
     @Test
+    public void webFetchReaderFallbackSuccessWithOriginalError403IsNotAFailure() {
+        assertFetchNotFailed(Map.of(
+                "tool", "web_fetch",
+                "ok", Boolean.TRUE,
+                "url", "https://console.groq.com/docs/billing-faqs",
+                "status", 200,
+                "contentSource", "exa",
+                "content", "GroqCloud billing FAQ content",
+                "metadata", Map.of(
+                        "readerFallback", Boolean.TRUE,
+                        "provider", "exa",
+                        "originalError", Map.of(
+                                "statusCode", 403,
+                                "errorCode", "HTTP_FORBIDDEN",
+                                "stage", "download",
+                                "message", "目标网页返回 HTTP 403 Forbidden"
+                        )
+                )
+        ));
+    }
+
+    @Test
+    public void webFetchReaderFallbackSuccessWithOriginalConnectionErrorIsNotAFailure() {
+        ToolResultPayload normalized = ToolExecutionPipeline.normalizeToolResultPayload(
+                null,
+                "web_fetch",
+                ToolResultPayload.fromData(Map.of(
+                        "tool", "web_fetch",
+                        "ok", Boolean.TRUE,
+                        "status", 200,
+                        "contentSource", "exa",
+                        "content", "Cohere rate limits content",
+                        "metadata", Map.of(
+                                "readerFallback", Boolean.TRUE,
+                                "provider", "exa",
+                                "originalError", Map.of(
+                                        "statusCode", 502,
+                                        "errorCode", "CONNECTION_FAILED",
+                                        "stage", "download",
+                                        "message", "网页连接失败"
+                                )
+                        )
+                ))
+        );
+
+        Assert.assertNotEquals(Boolean.TRUE, normalized.getFailed());
+    }
+
+    @Test
+    public void webFetchContentContainingHttp403IsNotAFailure() {
+        assertFetchNotFailed(Map.of(
+                "tool", "web_fetch",
+                "ok", Boolean.TRUE,
+                "status", 200,
+                "content", "When a site returns HTTP/1.1 403 Forbidden, try another source.",
+                "metadata", Map.of("originalError", Map.of("message", "HTTP 403"))
+        ));
+    }
+
+    @Test
+    public void webFetchTopLevelOkFalseStillFails() {
+        ToolResultPayload normalized = ToolExecutionPipeline.normalizeToolResultPayload(
+                null,
+                "WebFetch",
+                ToolResultPayload.fromData(Map.of(
+                        "tool", "web_fetch",
+                        "ok", Boolean.FALSE,
+                        "error", "WebFetch 失败：页面抓取失败"
+                ))
+        );
+
+        Assert.assertEquals(Boolean.TRUE, normalized.getFailed());
+        Assert.assertTrue(normalized.getErrorMsg().contains("页面抓取失败"));
+    }
+
+    @Test
+    public void webFetchTopLevelStatus403StillFails() {
+        ToolResultPayload normalized = ToolExecutionPipeline.normalizeToolResultPayload(
+                null,
+                "WebFetch",
+                ToolResultPayload.fromData(Map.of("tool", "web_fetch", "status", 403))
+        );
+
+        Assert.assertEquals(Boolean.TRUE, normalized.getFailed());
+        Assert.assertTrue(normalized.getErrorMsg().contains("HTTP 403"));
+    }
+
+    @Test
+    public void webFetchFailurePayloadRemainsFailed() {
+        ToolResultPayload normalized = ToolExecutionPipeline.normalizeToolResultPayload(
+                null,
+                "WebFetch",
+                ToolResultPayload.failureFrom(
+                        "WebFetch 失败：HTTP 502",
+                        Map.of("tool", "web_fetch", "message", "网页连接失败")
+                )
+        );
+
+        Assert.assertEquals(Boolean.TRUE, normalized.getFailed());
+        Assert.assertTrue(normalized.getErrorMsg().contains("HTTP 502"));
+    }
+
+    @Test
     public void bashFailureSummaryIncludesStderr() {
         Map<String, Object> data = Map.of(
                 "ok", Boolean.FALSE,
@@ -221,6 +324,12 @@ public class ToolExecutionTruthfulnessTest {
     private static void assertSearchNotFailed(Map<String, Object> data) {
         ToolResultPayload normalized = ToolExecutionPipeline.normalizeToolResultPayload(
                 null, "WebSearch", ToolResultPayload.fromData(data));
+        Assert.assertNotEquals(Boolean.TRUE, normalized.getFailed());
+    }
+
+    private static void assertFetchNotFailed(Map<String, Object> data) {
+        ToolResultPayload normalized = ToolExecutionPipeline.normalizeToolResultPayload(
+                null, "WebFetch", ToolResultPayload.fromData(data));
         Assert.assertNotEquals(Boolean.TRUE, normalized.getFailed());
     }
 }

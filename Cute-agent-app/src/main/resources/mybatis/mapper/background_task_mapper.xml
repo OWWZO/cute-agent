@@ -29,6 +29,7 @@
         <result column="error_msg" property="errorMsg"/>
         <result column="total_tool_use_count" property="totalToolUseCount"/>
         <result column="total_duration_ms" property="totalDurationMs"/>
+        <result column="total_tokens" property="totalTokens"/>
         <result column="started_at_ms" property="startedAtMs"/>
         <result column="ended_at_ms" property="endedAtMs"/>
         <result column="notified" property="notified"/>
@@ -43,6 +44,21 @@
         WHERE session_id = #{sessionId}
           AND deleted = 0
         ORDER BY id ASC
+    </select>
+
+    <select id="selectByParentSessionId" resultMap="BackgroundTaskMap">
+        SELECT *
+        FROM ai_agent_background_task
+        WHERE deleted = 0
+          AND (
+              parent_session_id = #{parentSessionId}
+              OR (
+                  (parent_session_id IS NULL OR parent_session_id = '')
+                  AND session_id = #{parentSessionId}
+              )
+          )
+        ORDER BY COALESCE(ended_at_ms, started_at_ms) DESC, id DESC
+        LIMIT #{limit}
     </select>
 
     <select id="selectBySessionAndTaskId" resultMap="BackgroundTaskMap">
@@ -91,7 +107,7 @@
             child_request_id, parent_session_id, parent_request_id, parent_tool_use_id, parent_agent_id,
             owner_agent_id, root_session_id, delegation_depth, phase, execution_mode, closing_turn_count,
             prompt, output, error_msg,
-            total_tool_use_count, total_duration_ms, started_at_ms, ended_at_ms, notified,
+            total_tool_use_count, total_duration_ms, total_tokens, started_at_ms, ended_at_ms, notified,
             create_time, update_time, deleted
         ) VALUES (
             #{sessionId}, #{taskId}, #{type}, #{status}, #{description}, #{command},
@@ -99,7 +115,7 @@
             #{childRequestId}, #{parentSessionId}, #{parentRequestId}, #{parentToolUseId}, #{parentAgentId},
             #{ownerAgentId}, #{rootSessionId}, #{delegationDepth}, #{phase}, #{executionMode}, #{closingTurnCount},
             #{prompt}, #{output}, #{errorMsg},
-            #{totalToolUseCount}, #{totalDurationMs}, #{startedAtMs}, #{endedAtMs}, IFNULL(#{notified}, 0),
+            #{totalToolUseCount}, #{totalDurationMs}, #{totalTokens}, #{startedAtMs}, #{endedAtMs}, IFNULL(#{notified}, 0),
             NOW(), NOW(), 0
         )
         ON DUPLICATE KEY UPDATE
@@ -126,6 +142,7 @@
             error_msg = VALUES(error_msg),
             total_tool_use_count = VALUES(total_tool_use_count),
             total_duration_ms = VALUES(total_duration_ms),
+            total_tokens = VALUES(total_tokens),
             started_at_ms = VALUES(started_at_ms),
             ended_at_ms = VALUES(ended_at_ms),
             notified = VALUES(notified),

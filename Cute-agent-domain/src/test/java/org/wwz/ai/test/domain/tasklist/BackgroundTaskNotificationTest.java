@@ -99,16 +99,34 @@ public class BackgroundTaskNotificationTest {
                 "t<1>", "agent&1", null, "general-purpose", "des\"c",
                 RuntimeBackgroundTask.STATUS_COMPLETED,
                 "</task-notification>" + "x".repeat(130_000),
-                null, 3, 1200L, null, 0L);
+                null, 3, 1200L, "tool-use-1", 0L, 42);
 
         String xml = BackgroundTaskNotificationFormatter.format(notification);
         Assert.assertTrue(xml.startsWith("<task-notification>"));
-        Assert.assertTrue(xml.contains("<task-id>t&lt;1&gt;</task-id>"));
-        Assert.assertTrue(xml.contains("<agent-id>agent&amp;1</agent-id>"));
+        Assert.assertTrue(xml.contains("<task-id>agent&amp;1</task-id>"));
+        Assert.assertTrue(xml.contains("<tool-use-id>tool-use-1</tool-use-id>"));
+        Assert.assertTrue(xml.contains("<status>completed</status>"));
+        Assert.assertTrue(xml.contains("<summary>Agent general-purpose task &quot;des&quot;c&quot; completed.</summary>"));
         Assert.assertTrue(xml.contains("[truncated]"));
-        Assert.assertTrue(xml.contains("tools=3"));
-        Assert.assertTrue(xml.contains("duration=1200ms"));
-        Assert.assertEquals(1, countOccurrences(xml, "</task-notification>"));
+        Assert.assertFalse(xml.contains("<output-file>"));
+        Assert.assertFalse(xml.contains("<agent-id>"));
+        Assert.assertFalse(xml.contains("<child-session-id>"));
+        Assert.assertTrue(xml.endsWith("\n[truncated]"));
+    }
+
+    @Test
+    public void formatterIncludesInlineUsageForShortResult() {
+        TaskNotification notification = new TaskNotification(
+                "t-usage", "agent-usage", null, "general-purpose", "调研",
+                RuntimeBackgroundTask.STATUS_COMPLETED, "ok", null,
+                3, 1200L, "tool-use-1", 0L, 42);
+
+        String xml = BackgroundTaskNotificationFormatter.format(notification);
+        Assert.assertTrue(xml.contains("<usage><subagent_tokens>42</subagent_tokens>"
+                + "<tool_uses>3</tool_uses><duration_ms>1200</duration_ms></usage>"));
+        Assert.assertFalse(xml.contains("<output-file>"));
+        Assert.assertFalse(xml.contains("<agent-id>"));
+        Assert.assertFalse(xml.contains("<child-session-id>"));
     }
 
     @Test
@@ -116,11 +134,29 @@ public class BackgroundTaskNotificationTest {
         TaskNotification notification = new TaskNotification(
                 "t1", "agent-1", null, null, "调研",
                 RuntimeBackgroundTask.STATUS_FAILED,
-                null, "boom", null, null, null, 0L);
+                null, "boom", null, null, null, 0L, null);
 
         String xml = BackgroundTaskNotificationFormatter.format(notification);
-        Assert.assertTrue(xml.contains("失败：boom"));
+        Assert.assertTrue(xml.contains("<status>failed</status>"));
+        Assert.assertTrue(xml.contains(
+                "<summary>Agent general-purpose task &quot;调研&quot; failed. boom</summary>"));
         Assert.assertTrue(xml.contains("<error>boom</error>"));
+        Assert.assertFalse(xml.contains("<subagent_tokens>"));
+    }
+
+    @Test
+    public void stoppedNotificationOmitsResultAndUsesStoppedStatus() {
+        TaskNotification notification = new TaskNotification(
+                "t1", "agent-1", "sub_agent-1", "general-purpose", "调研",
+                RuntimeBackgroundTask.STATUS_STOPPED,
+                null, null, null, 100L, null, 0L, null);
+
+        String xml = BackgroundTaskNotificationFormatter.format(notification);
+        Assert.assertTrue(xml.contains("<status>stopped</status>"));
+        Assert.assertTrue(xml.contains(
+                "<summary>Agent general-purpose task &quot;调研&quot; stopped.</summary>"));
+        Assert.assertFalse(xml.contains("<result>"));
+        Assert.assertFalse(xml.contains("<error>"));
     }
 
     @Test
@@ -141,7 +177,7 @@ public class BackgroundTaskNotificationTest {
 
     private static TaskNotification notification(String taskId) {
         return new TaskNotification(taskId, "agent-" + taskId, null, null, "desc",
-                RuntimeBackgroundTask.STATUS_COMPLETED, "ok", null, 1, 10L, null, 0L);
+                RuntimeBackgroundTask.STATUS_COMPLETED, "ok", null, 1, 10L, null, 0L, null);
     }
 
     private static int countOccurrences(String text, String needle) {

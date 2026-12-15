@@ -16,23 +16,28 @@ import org.wwz.ai.application.agent.stream.SessionEventClock;
 import org.wwz.ai.application.agent.stream.SessionProjectionRegistry;
 import org.wwz.ai.domain.agent.cute.config.CuteConfig;
 import org.wwz.ai.domain.agent.ledger.AgentExecutionRecorder;
+import org.wwz.ai.domain.agent.ledger.ExecutionLedgerRunSupport;
 import org.wwz.ai.domain.agent.ledger.IExecutionLedgerReadRepository;
 import org.wwz.ai.domain.agent.ledger.entity.DialogueRun;
 import org.wwz.ai.domain.agent.ledger.entity.DialogueSession;
 import org.wwz.ai.domain.agent.ledger.model.ExecutionLedgerConstants;
 import org.wwz.ai.domain.agent.ledger.model.SessionKind;
 import org.wwz.ai.domain.agent.ledger.timeline.TimelineItemProjection;
+import org.wwz.ai.domain.agent.conversation.TurnOrigin;
+import org.wwz.ai.domain.agent.conversation.TurnOriginMeta;
 import org.wwz.ai.domain.agent.runtime.CuteRuntimeDependencies;
 import org.wwz.ai.domain.agent.runtime.cancel.ActiveAgentRunRegistry;
 import org.wwz.ai.domain.agent.runtime.command.AgentExecutionCommand;
 import org.wwz.ai.domain.agent.runtime.enums.AgentType;
 import org.wwz.ai.domain.agent.runtime.inbox.SessionInboxItem;
+import org.wwz.ai.domain.agent.runtime.inbox.SessionInboxPayloads;
 import org.wwz.ai.domain.agent.runtime.inbox.SessionInboxPort;
 import org.wwz.ai.domain.agent.runtime.subagent.BackgroundSubAgentExecutor;
 import org.wwz.ai.domain.agent.runtime.subagent.SubAgentResult;
 import org.wwz.ai.domain.agent.runtime.tasklist.RuntimeBackgroundTask;
 import org.wwz.ai.domain.agent.runtime.tasklist.RuntimeBackgroundTaskRegistry;
 import org.wwz.ai.domain.agent.runtime.tasklist.SessionBackgroundTaskHub;
+import org.wwz.ai.domain.agent.runtime.tasklist.TaskNotification;
 import org.wwz.ai.domain.agent.runtime.tasklist.TasklistPersistencePort;
 import org.wwz.ai.domain.agent.runtime.executor.AgentExecutorSupport;
 import org.wwz.ai.domain.agent.runtime.handler.AgentStreamEventHandler;
@@ -42,10 +47,14 @@ import org.wwz.ai.types.agent.exception.AgentExecutorBusyException;
 
 import jakarta.annotation.Resource;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.TreeMap;
 import java.util.UUID;
 import java.util.concurrent.Executor;
 import java.util.function.Consumer;
@@ -126,7 +135,7 @@ public class BackgroundTaskAutoContinuationApplicationService {
         // 已结束逻辑任务的子会话仍可能被用户直聊，并以自身作为新的本地树根
         // 派发后台孙 Agent。没有 active logicalTask 时照常唤醒，只是不回传旧父。
         AgentExecutionCommand request = buildWakeRequest(
-                session, requestId, triggerSource, displayQuery, subAgent, claimedInboxItems);
+                session, requestId, taskId, triggerSource, displayQuery, subAgent, claimedInboxItems);
         try {
             activeAgentRunRegistry.begin(request.getRequestId(), sessionId, request.getUserId());
         } catch (AgentConcurrentRunException e) {
@@ -147,7 +156,7 @@ public class BackgroundTaskAutoContinuationApplicationService {
                         sessionEventClock, agentTimelineFrameEnricher)
                         .bindRegistry(sessionProjectionRegistry);
         // 先发控制帧，前端据此建占位 chat 并重新订阅；再结束旧投影的观察流。
-        publishWakeFrame(sessionId, request.getRequestId(), taskId, triggerSource, displayQuery);
+        publishWakeFrame(sessionId, request, taskId, triggerSource, displayQuery);
         StaleSessionProjections.complete(
                 sessionId, sessionProjectionRegistry.listLive(sessionId), projectingStream, log);
 
@@ -282,6 +291,7 @@ public class BackgroundTaskAutoContinuationApplicationService {
                           RuntimeBackgroundTask logicalTask,
                           boolean rollbackClosingTurn,
                           Exception failure) {
+        settleFailedWakeIfRunning(requestId, failure);
         // 先发失败控制帧，再关流；否则 completeWithError 会先把会话连接收掉。
         publishWakeFailed(sessionId, requestId, failure);
         try {
@@ -300,6 +310,40 @@ public class BackgroundTaskAutoContinuationApplicationService {
         restoreWaiting(logicalTask, rollbackClosingTurn);
         // 只收口快照内的旧投影；检查期间新建的投影留给接班的 run。
         StaleSessionProjections.complete(sessionId, stale, projectingStream, log);
+    }
+
+    private void settleFailedWakeIfRunning(String requestId, Exception failure) {
+        if (StringUtils.isBlank(requestId)
+                || executionLedgerReadRepository == null
+                || agentExecutionRecorder == null) {
+            return;
+        }
+        DialogueRun run;
+        try {
+            run = executionLedgerReadRepository.queryRunByRequestId(requestId);
+        } catch (Exception queryError) {
+            log.warn("background wake ledger lookup failed requestId={}", requestId, queryError);
+            return;
+        }
+        if (run == null || run.getId() == null || !run.isRunning()) {
+            return;
+        }
+        boolean cancelled = activeAgentRunRegistry.find(requestId)
+                .map(active -> active.getCancellation().isCancelled())
+                .orElse(false);
+        ExecutionLedgerRunSupport.finishRun(
+                agentExecutionRecorder,
+                run.getId(),
+                requestId,
+                cancelled
+                        ? ExecutionLedgerConstants.STATUS_STOPPED
+                        : ExecutionLedgerConstants.resolveFailureStatus(failure),
+                cancelled ? ExecutionLedgerConstants.STOPPED_USER_FACING_SUMMARY : null,
+                cancelled ? ExecutionLedgerConstants.ERROR_CODE_USER_STOP : "BACKGROUND_WAKE_FAILED",
+                cancelled
+                        ? "用户停止本轮对话"
+                        : StringUtils.defaultIfBlank(
+                                failure == null ? null : failure.getMessage(), "后台唤醒启动失败"));
     }
 
     private RuntimeBackgroundTaskRegistry registryFor(RuntimeBackgroundTask task) {
@@ -381,6 +425,7 @@ public class BackgroundTaskAutoContinuationApplicationService {
 
     private AgentExecutionCommand buildWakeRequest(DialogueSession session,
                                                    String requestId,
+                                                   String taskId,
                                                    String triggerSource,
                                                    String displayQuery,
                                                    boolean subAgent,
@@ -391,6 +436,15 @@ public class BackgroundTaskAutoContinuationApplicationService {
         String basePrompt = cluster || subAgent
                 ? ""
                 : StringUtils.defaultString(cuteConfig.getCuteBasePrompt());
+        boolean hasUserMessage = claimedInboxItems != null
+                && claimedInboxItems.stream().anyMatch(item -> item != null
+                && SessionInboxItem.KIND_USER_MESSAGE.equals(item.getKind()));
+        TurnOriginMeta originMeta = hasUserMessage
+                ? null
+                : buildBackgroundOriginMeta(session.getSessionId(), taskId, claimedInboxItems);
+        String origin = hasUserMessage
+                ? TurnOrigin.USER_INPUT
+                : TurnOrigin.BACKGROUND_RESULT;
         return AgentExecutionCommand.builder()
                 .requestId(requestId)
                 .sessionId(session.getSessionId())
@@ -415,8 +469,131 @@ public class BackgroundTaskAutoContinuationApplicationService {
                 .basePrompt(basePrompt)
                 .isStream(true)
                 .triggerSource(StringUtils.defaultIfBlank(triggerSource, "background_task"))
+                .turnOrigin(origin)
+                .turnOriginMeta(originMeta)
                 .claimedInboxItems(claimedInboxItems)
                 .build();
+    }
+
+    private TurnOriginMeta buildBackgroundOriginMeta(String sessionId,
+                                                      String fallbackTaskId,
+                                                      List<SessionInboxItem> claimedInboxItems) {
+        Map<String, TaskNotification> notifications = new TreeMap<>();
+        if (claimedInboxItems != null) {
+            for (SessionInboxItem item : claimedInboxItems) {
+                if (item == null
+                        || !SessionInboxItem.KIND_BACKGROUND_NOTIFICATION.equals(item.getKind())) {
+                    continue;
+                }
+                TaskNotification notification =
+                        SessionInboxPayloads.backgroundNotification(item.getPayloadJson());
+                if (notification == null) {
+                    continue;
+                }
+                String key = StringUtils.defaultIfBlank(
+                        notification.taskId(),
+                        StringUtils.defaultIfBlank(notification.agentId(),
+                                String.valueOf(notification.createdAt())));
+                notifications.putIfAbsent(key, notification);
+            }
+        }
+
+        Map<String, RuntimeBackgroundTask> tasksById = new LinkedHashMap<>();
+        if (tasklistPersistencePort != null) {
+            try {
+                List<RuntimeBackgroundTask> tasks =
+                        tasklistPersistencePort.findBackgroundTasksByParentSessionId(
+                                sessionId, 500);
+                if (tasks != null) {
+                    for (RuntimeBackgroundTask task : tasks) {
+                        if (task != null && StringUtils.isNotBlank(task.getId())) {
+                            tasksById.put(task.getId(), task);
+                        }
+                    }
+                }
+            } catch (RuntimeException e) {
+                log.debug("background wake: task metadata query failed sessionId={}", sessionId, e);
+            }
+        }
+
+        if (notifications.isEmpty() && StringUtils.isNotBlank(fallbackTaskId)) {
+            RuntimeBackgroundTask task = tasksById.get(fallbackTaskId);
+            String description = task == null ? null : task.getDescription();
+            String agentId = task == null ? null : task.getAgentId();
+            String childSessionId = task == null ? null : task.getChildSessionId();
+            notifications.put(fallbackTaskId, new TaskNotification(
+                    fallbackTaskId,
+                    agentId,
+                    childSessionId,
+                    task == null ? null : task.getAgentType(),
+                    StringUtils.defaultIfBlank(description, "后台任务"),
+                    task == null ? null : task.getStatus(),
+                    null,
+                    null,
+                    null,
+                    null,
+                    task == null ? null : task.getParentToolUseId(),
+                    0L,
+                    task == null ? null : task.getTotalTokens()));
+        }
+        if (notifications.isEmpty()) {
+            return null;
+        }
+
+        List<TaskNotification> ordered = new ArrayList<>(notifications.values());
+        ordered.sort(Comparator.comparing(notification ->
+                StringUtils.defaultString(notification.taskId())));
+        List<String> titles = new ArrayList<>();
+        Set<String> sources = new LinkedHashSet<>();
+        for (TaskNotification notification : ordered) {
+            RuntimeBackgroundTask task = tasksById.get(notification.taskId());
+            String title = StringUtils.defaultIfBlank(
+                    notification.description(),
+                    task == null ? null : task.getDescription());
+            if (StringUtils.isNotBlank(title)) {
+                titles.add(title);
+            }
+            sources.add(backgroundSource(task, notification));
+        }
+        String firstWorkId = StringUtils.defaultIfBlank(
+                ordered.get(0).taskId(),
+                StringUtils.defaultIfBlank(ordered.get(0).agentId(), fallbackTaskId));
+        String title;
+        if (titles.isEmpty()) {
+            title = "后台任务结果";
+        } else {
+            List<String> visible = titles.subList(0, Math.min(3, titles.size()));
+            int remaining = titles.size() - visible.size();
+            title = String.join("、", visible) + (remaining > 0 ? " +" + remaining : "");
+        }
+        String source = sources.size() == 1
+                ? sources.iterator().next()
+                : TurnOriginMeta.SOURCE_GENERIC;
+        return TurnOriginMeta.builder()
+                .backgroundSource(source)
+                .workId(firstWorkId)
+                .title(title)
+                .build();
+    }
+
+    private static String backgroundSource(RuntimeBackgroundTask task,
+                                           TaskNotification notification) {
+        String type = task == null ? null : task.getType();
+        if (RuntimeBackgroundTask.TYPE_LOCAL_AGENT.equalsIgnoreCase(type)) {
+            return TurnOriginMeta.SOURCE_SUBAGENT;
+        }
+        if (RuntimeBackgroundTask.TYPE_LOCAL_SHELL.equalsIgnoreCase(type)) {
+            return TurnOriginMeta.SOURCE_BASH;
+        }
+        if (StringUtils.isNotBlank(type)) {
+            return TurnOriginMeta.SOURCE_GENERIC;
+        }
+        if (notification != null
+                && (StringUtils.isNotBlank(notification.childSessionId())
+                || StringUtils.isNotBlank(notification.agentId()))) {
+            return TurnOriginMeta.SOURCE_SUBAGENT;
+        }
+        return TurnOriginMeta.SOURCE_GENERIC;
     }
 
     private List<SessionInboxItem> claimWakeInboxItems(String sessionId, String runId) {
@@ -438,10 +615,11 @@ public class BackgroundTaskAutoContinuationApplicationService {
     }
 
     private void publishWakeFrame(String sessionId,
-                                  String requestId,
+                                  AgentExecutionCommand request,
                                   String taskId,
                                   String triggerSource,
                                   String displayQuery) {
+        String requestId = request.getRequestId();
         Map<String, Object> resultMap = new LinkedHashMap<>();
         resultMap.put("requestId", requestId);
         resultMap.put("sessionId", sessionId);
@@ -451,6 +629,21 @@ public class BackgroundTaskAutoContinuationApplicationService {
         }
         if (StringUtils.isNotBlank(displayQuery)) {
             resultMap.put("query", displayQuery);
+        }
+        resultMap.put("origin", TurnOrigin.normalize(request.getTurnOrigin()));
+        TurnOriginMeta originMeta = request.getTurnOriginMeta();
+        if (originMeta != null) {
+            Map<String, Object> meta = new LinkedHashMap<>();
+            if (StringUtils.isNotBlank(originMeta.getBackgroundSource())) {
+                meta.put("backgroundSource", originMeta.getBackgroundSource());
+            }
+            if (StringUtils.isNotBlank(originMeta.getWorkId())) {
+                meta.put("workId", originMeta.getWorkId());
+            }
+            if (StringUtils.isNotBlank(originMeta.getTitle())) {
+                meta.put("title", originMeta.getTitle());
+            }
+            resultMap.put("originMeta", meta);
         }
         agentSessionEventBus.publish(sessionId, AgentSessionStreamFrame.builder()
                 .reqId(requestId)

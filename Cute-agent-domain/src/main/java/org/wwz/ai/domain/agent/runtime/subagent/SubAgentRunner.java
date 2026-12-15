@@ -35,7 +35,9 @@ import org.wwz.ai.domain.agent.runtime.tasklist.RuntimeBackgroundTaskRegistry;
 import org.wwz.ai.domain.agent.runtime.tasklist.SessionAgentMailboxHub;
 import org.wwz.ai.domain.agent.runtime.tasklist.SessionBackgroundTaskHub;
 import org.wwz.ai.domain.agent.runtime.tasklist.SessionNotificationHub;
+import org.wwz.ai.domain.agent.runtime.tool.ToolResultPayload;
 import org.wwz.ai.domain.agent.runtime.tool.ToolCollection;
+import org.wwz.ai.domain.agent.runtime.tool.common.AgentOutputFormatter;
 import org.wwz.ai.domain.agent.runtime.tool.common.openui.OpenUiCatalogLoadStateStore;
 import org.wwz.ai.domain.agent.runtime.tool.state.SkillViewLoadStateStore;
 import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceReadStateStore;
@@ -127,6 +129,70 @@ public class SubAgentRunner {
                 WorkingMemoryScopes.MAIN,
                 null);
         return prior != null && !prior.isEmpty();
+    }
+
+    /**
+     * 统一派发入口：按 run_in_background 在同步 run 与后台 start 之间分叉。
+     * <p>与 ZCode 的 launch 对齐：前台返回 completed，后台等到子会话 ready 后返回 async_launched。</p>
+     */
+    public ToolResultPayload launch(AgentContext parentContext,
+                                    String description,
+                                    String prompt,
+                                    String subagentType,
+                                    boolean runInBackground,
+                                    String explicitParentToolUseId,
+                                    String parentToolName) {
+        if (runInBackground) {
+            return start(parentContext, description, prompt, subagentType, null,
+                    explicitParentToolUseId, parentToolName);
+        }
+        SubAgentResult result = run(parentContext, description, prompt, subagentType,
+                null, null, null, explicitParentToolUseId);
+        return toToolResult(result);
+    }
+
+    /**
+     * 后台 start：注册后台任务并在子会话就绪后返回 ACK；终态由任务表、Inbox 和事件承载。
+     */
+    public ToolResultPayload start(AgentContext parentContext,
+                                   String description,
+                                   String prompt,
+                                   String subagentType,
+                                   String resumeAgentId,
+                                   String explicitParentToolUseId,
+                                   String parentToolName) {
+        return BackgroundSubAgentExecutor.submit(
+                parentContext,
+                this,
+                parentContext == null ? null : parentContext.activeAgentRunRegistry(),
+                description,
+                prompt,
+                subagentType,
+                resumeAgentId,
+                explicitParentToolUseId,
+                parentToolName);
+    }
+
+    private static ToolResultPayload toToolResult(SubAgentResult result) {
+        if (result == null || !result.isCompleted()) {
+            String error = StringUtils.defaultIfBlank(
+                    result == null ? null : result.getErrorMsg(), "Agent 执行失败");
+            String errorCode = result == null ? null : result.getErrorCode();
+            return ToolResultPayload.builder()
+                    .toolResult(error)
+                    .llmData(AgentOutputFormatter.failedData("failed", errorCode, error))
+                    .childSessionId(result == null ? null : result.getChildSessionId())
+                    .childRequestId(result == null ? null : result.getChildRequestId())
+                    .failed(Boolean.TRUE)
+                    .errorMsg(error)
+                    .build();
+        }
+        return ToolResultPayload.builder()
+                .llmData(AgentOutputFormatter.completedData(result))
+                .childSessionId(result.getChildSessionId())
+                .childRequestId(result.getChildRequestId())
+                .failed(Boolean.FALSE)
+                .build();
     }
 
     /** {@code sub_{agentId}} → {@code agentId}；非该前缀时原样返回。 */
@@ -222,6 +288,52 @@ public class SubAgentRunner {
                               String explicitParentToolUseId,
                               String logicalRunId,
                               String childRequestIdOverride) {
+        return run(parentContext, description, prompt, subagentType, resumeAgentId,
+                cancellationOverride, preferredAgentId, explicitParentToolUseId,
+                logicalRunId, childRequestIdOverride, null);
+    }
+
+    /**
+     * 后台 start 路径传入就绪闸门：会话落库、身份绑定并广播 subagent_start 后才放行 ACK。
+     */
+    public SubAgentResult run(AgentContext parentContext,
+                              String description,
+                              String prompt,
+                              String subagentType,
+                              String resumeAgentId,
+                              RunCancellation cancellationOverride,
+                              String preferredAgentId,
+                              String explicitParentToolUseId,
+                              String logicalRunId,
+                              String childRequestIdOverride,
+                              SubAgentReadyGate readyGate) {
+        try {
+            SubAgentResult result = runCore(parentContext, description, prompt, subagentType,
+                    resumeAgentId, cancellationOverride, preferredAgentId,
+                    explicitParentToolUseId, logicalRunId, childRequestIdOverride, readyGate);
+            if (readyGate != null) {
+                readyGate.rejectIfUnresolved(result);
+            }
+            return result;
+        } catch (RuntimeException | Error e) {
+            if (readyGate != null) {
+                readyGate.fail(e);
+            }
+            throw e;
+        }
+    }
+
+    private SubAgentResult runCore(AgentContext parentContext,
+                                   String description,
+                                   String prompt,
+                                   String subagentType,
+                                   String resumeAgentId,
+                                   RunCancellation cancellationOverride,
+                                   String preferredAgentId,
+                                   String explicitParentToolUseId,
+                                   String logicalRunId,
+                                   String childRequestIdOverride,
+                                   SubAgentReadyGate readyGate) {
         long start = System.currentTimeMillis();
         boolean resume = StringUtils.isNotBlank(resumeAgentId);
         String agentId;
@@ -234,8 +346,17 @@ public class SubAgentRunner {
         }
         String effectiveType = subagentType;
         SubAgentDefinition definition = registry.resolveOrDefault(effectiveType);
+        boolean background = cancellationOverride != null;
+        SubAgentLifecycle lifecycle = SubAgentLifecycle.create(
+                agentId,
+                SubAgentContextFactory.newChildSessionId(agentId),
+                definition.getAgentType(),
+                description,
+                prompt,
+                start,
+                background ? agentId : null);
         // 确定性子会话 ID：续跑复用同一个，首跑由 agentId 派生（见 SubAgentContextFactory#newChildSessionId）
-        String childSessionId = SubAgentContextFactory.newChildSessionId(agentId);
+        String childSessionId = lifecycle.childSessionId();
 
         if (parentContext == null) {
             return failedBeforeAgentCreated(definition, description, prompt, start,
@@ -255,6 +376,10 @@ public class SubAgentRunner {
             return failedBeforeAgentCreated(definition, description, prompt, start,
                     "父 run 已停止，取消子 Agent 启动", SubAgentResult.ERROR_PARENT_CANCELLED, false);
         }
+        if (cancellationOverride != null && cancellationOverride.isCancelled()) {
+            return failedBeforeAgentCreated(definition, description, prompt, start,
+                    "子 Agent 在就绪前已被停止", "CANCELLED_BEFORE_READY", false);
+        }
         if (parentContext.getToolCollection() == null
                 && parentContext.getSubAgentToolCollection() == null) {
             return failedBeforeAgentCreated(definition, description, prompt, start,
@@ -267,7 +392,6 @@ public class SubAgentRunner {
                     false, false, null, null);
         }
 
-        boolean background = cancellationOverride != null;
         String rootSessionId = SubAgentContextFactory.rootSessionId(parentContext);
         if (!background) {
             RuntimeBackgroundTaskRegistry.TreeQuotaDecision quota =
@@ -286,12 +410,12 @@ public class SubAgentRunner {
                 // task 池已拒绝并 CallerRuns：当前线程没有 gate permit，也不能再抢第二把。
                 gated = runUnlocked(parentContext, description, prompt, definition, agentId, childSessionId,
                         start, resume, cancellationOverride, explicitParentToolUseId, logicalRunId,
-                        childRequestIdOverride);
+                        childRequestIdOverride, readyGate);
             } else {
                 gated = concurrencyGate.runWithPermit(() ->
                         runUnlocked(parentContext, description, prompt, definition, agentId, childSessionId,
                                 start, resume, cancellationOverride, explicitParentToolUseId, logicalRunId,
-                                childRequestIdOverride));
+                                childRequestIdOverride, readyGate));
             }
             if (gated == null) {
                 parentContext.requireBackgroundTasks().rollbackTreeAgent(
@@ -328,7 +452,8 @@ public class SubAgentRunner {
                                        RunCancellation cancellationOverride,
                                        String explicitParentToolUseId,
                                        String logicalRunId,
-                                       String childRequestIdOverride) {
+                                       String childRequestIdOverride,
+                                       SubAgentReadyGate readyGate) {
         ToolCollection parentToolCollection = parentContext.getSubAgentToolCollection() != null
                 ? parentContext.getSubAgentToolCollection()
                 : parentContext.getToolCollection();
@@ -352,7 +477,7 @@ public class SubAgentRunner {
         try {
             return runClaimed(parentContext, description, prompt, definition, agentId, childSessionId,
                     start, resume, cancellationOverride, parentToolUseId, childTools, logicalRunId, sessionKey,
-                    rejectionReason, childRequestIdOverride);
+                    rejectionReason, childRequestIdOverride, readyGate);
         } finally {
             // 只有本次真正占位成功才允许释放：否则会清掉另一个运行实例的邮箱。
             if (claimed) {
@@ -375,7 +500,8 @@ public class SubAgentRunner {
                                       String logicalRunId,
                                       String sessionKey,
                                       String rejectionReason,
-                                      String childRequestIdOverride) {
+                                      String childRequestIdOverride,
+                                      SubAgentReadyGate readyGate) {
         // 先落库后运行：子会话身份行必须在 child run 启动前写入（对齐 ZCode「持久化早于 Spawned 广播」）。
         // 落库失败即中止，避免无主运行与不可查询的孤儿会话；端口缺失时降级放行（仅告警）。
         if (!ensureChildSessionPersisted(parentContext, childSessionId, description, definition)) {
@@ -387,6 +513,11 @@ public class SubAgentRunner {
             return failedBeforeAgentCreated(definition, description, prompt, start,
                     "子会话身份落库失败，已中止子 Agent 启动",
                     SubAgentResult.ERROR_CHILD_SESSION_PERSIST_FAILED, true);
+        }
+        if ((cancellationOverride != null && cancellationOverride.isCancelled())
+                || parentContext.isRunCancelled()) {
+            return failedBeforeAgentCreated(definition, description, prompt, start,
+                    "子 Agent 在就绪前已被停止", "CANCELLED_BEFORE_READY", false);
         }
 
         // Phase 3 SSE 隔离：开关开启且端口可用时，子事件写子会话自己的投影流，
@@ -459,6 +590,9 @@ public class SubAgentRunner {
         // 否则端口缺失 / 前端晚连时，父卡在终态帧到达前完全没有身份。
         emitParentSubAgentFrame(parentContext, "subagent_start", childSessionId, childRequestId,
                 parentToolUseId, agentId, definition.getAgentType(), description, "running", null);
+        if (readyGate != null) {
+            readyGate.markReady();
+        }
         ReactImplAgent agent = null;
         // 子 run 终态收口：resume 早退、异常与正常路径都要收敛到同一个 finally，
         // 避免漏写导致 run 永挂 RUNNING、子会话投影流泄漏。
@@ -564,12 +698,17 @@ public class SubAgentRunner {
                     // 否则 finally 会把账本改写成 STOPPED，而返回给父 Agent 的结果仍是成功。
                     int toolUseCount = countToolUses(agent);
                     boolean memoryPersisted = persistSubWorkingMemory(childContext, parentContext, agent, definition);
-                    String content = emitSubAgentFinalReply(childContext, agent, buildResumeHintContent(
-                            "Terminated: 用户已停止本轮执行", agentId, memoryPersisted));
+                    String content = emitSubAgentFinalReply(
+                            childContext,
+                            agent,
+                            ExecutionLedgerConstants.STOPPED_USER_FACING_SUMMARY
+                    );
                     childRunStatus.set(ExecutionLedgerConstants.STATUS_STOPPED);
                     childRunSummary.set(content);
-                    return failed(agentId, childSessionId, definition, description, prompt, start,
-                            "用户已停止本轮执行", content, memoryPersisted, childRequestId);
+                    return stopped(agentId, childSessionId, definition, description, prompt, start,
+                            content, toolUseCount, memoryPersisted, childRequestId,
+                            resolveCancelReason(childContext.getRunCancelReason()),
+                            totalTokensOf(childContext));
                 }
                 boolean thinkFailed = isThinkFailed(agent, runResult);
                 int toolUseCount = countToolUses(agent);
@@ -598,6 +737,7 @@ public class SubAgentRunner {
                             .content(content)
                             .totalToolUseCount(toolUseCount)
                             .totalDurationMs(System.currentTimeMillis() - start)
+                            .totalTokens(totalTokensOf(childContext))
                             .errorMsg("LLM think failed: " + reason
                                     + "；请用 SendMessage(to=\"" + agentId + "\", message=…) 续跑"
                                     + (memoryPersisted ? "" : "（注意：工作记忆未落库，resume 可能失败）"))
@@ -626,6 +766,7 @@ public class SubAgentRunner {
                                 .content(content)
                                 .totalToolUseCount(toolUseCount)
                                 .totalDurationMs(System.currentTimeMillis() - start)
+                                .totalTokens(totalTokensOf(childContext))
                                 .memoryPersisted(memoryPersisted)
                                 .build();
                     }
@@ -639,7 +780,8 @@ public class SubAgentRunner {
                         childRunSummary.set(content);
                         return failed(agentId, childSessionId, definition, description, prompt, start,
                                 "子 Agent 的后台工作未在收尾轮上限内完成",
-                                content, memoryPersisted, childRequestId);
+                                content, memoryPersisted, childRequestId,
+                                totalTokensOf(childContext));
                     }
                 }
                 content = emitSubAgentFinalReply(childContext, agent, content);
@@ -658,6 +800,7 @@ public class SubAgentRunner {
                         .content(content)
                         .totalToolUseCount(toolUseCount)
                         .totalDurationMs(System.currentTimeMillis() - start)
+                        .totalTokens(totalTokensOf(childContext))
                         .memoryPersisted(memoryPersisted)
                         .build();
             } finally {
@@ -665,6 +808,21 @@ public class SubAgentRunner {
                 heartbeat.cancel(false);
             }
         } catch (Exception e) {
+            if (childContext != null && childContext.isRunCancelled()) {
+                int toolUseCount = agent == null ? 0 : countToolUses(agent);
+                boolean memoryPersisted = persistSubWorkingMemory(childContext, parentContext, agent, definition);
+                String content = emitSubAgentFinalReply(
+                        childContext,
+                        agent,
+                        ExecutionLedgerConstants.STOPPED_USER_FACING_SUMMARY
+                );
+                childRunStatus.set(ExecutionLedgerConstants.STATUS_STOPPED);
+                childRunSummary.set(content);
+                return stopped(agentId, childSessionId, definition, description, prompt, start,
+                        content, toolUseCount, memoryPersisted, childRequestId,
+                        resolveCancelReason(childContext.getRunCancelReason()),
+                        totalTokensOf(childContext));
+            }
             log.error("{} streaming subagent failed type={} id={}",
                     parentContext.getRequestId(), definition.getAgentType(), agentId, e);
             boolean memoryPersisted = persistSubWorkingMemory(childContext, parentContext, agent, definition);
@@ -675,7 +833,8 @@ public class SubAgentRunner {
             childRunStatus.set(ExecutionLedgerConstants.STATUS_FAILED);
             childRunSummary.set(err);
             return failed(agentId, childSessionId, definition, description, prompt, start,
-                    err, content, memoryPersisted, childRequestId);
+                    err, content, memoryPersisted, childRequestId,
+                    totalTokensOf(childContext));
         } finally {
             ActiveAgentRunRegistry activeRunRegistry = parentContext.activeAgentRunRegistry();
             if (activeRunRegistry != null) {
@@ -784,6 +943,12 @@ public class SubAgentRunner {
         }
         childContext.requireBackgroundTasks().markNotified(
                 childContext.control().drainConsumedBackgroundNotifications());
+    }
+
+    private static Integer totalTokensOf(AgentContext context) {
+        return context == null || context.getAgentRunState() == null
+                ? null
+                : context.getAgentRunState().getTotalTokens();
     }
 
     private record ForegroundDrainResult(String content,
@@ -1466,6 +1631,21 @@ public class SubAgentRunner {
                                          String content,
                                          Boolean memoryPersisted,
                                          String childRequestId) {
+        return failed(agentId, childSessionId, definition, description, prompt, start,
+                errorMsg, content, memoryPersisted, childRequestId, null);
+    }
+
+    private static SubAgentResult failed(String agentId,
+                                         String childSessionId,
+                                         SubAgentDefinition definition,
+                                         String description,
+                                         String prompt,
+                                         long start,
+                                         String errorMsg,
+                                         String content,
+                                         Boolean memoryPersisted,
+                                         String childRequestId,
+                                         Integer totalTokens) {
         return SubAgentResult.builder()
                 .status(SubAgentResult.STATUS_FAILED)
                 .agentCreated(StringUtils.isNotBlank(agentId))
@@ -1479,7 +1659,42 @@ public class SubAgentRunner {
                 .content(StringUtils.defaultString(content))
                 .totalToolUseCount(0)
                 .totalDurationMs(System.currentTimeMillis() - start)
+                .totalTokens(totalTokens)
                 .errorMsg(errorMsg)
+                .memoryPersisted(memoryPersisted)
+                .build();
+    }
+
+    private static SubAgentResult stopped(String agentId,
+                                          String childSessionId,
+                                          SubAgentDefinition definition,
+                                          String description,
+                                          String prompt,
+                                          long start,
+                                          String content,
+                                          int toolUseCount,
+                                          Boolean memoryPersisted,
+                                          String childRequestId,
+                                          CancelReason reason,
+                                          Integer totalTokens) {
+        CancelReason resolvedReason = reason == null ? CancelReason.PARENT_CANCELLED : reason;
+        return SubAgentResult.builder()
+                .status(SubAgentResult.STATUS_STOPPED)
+                .agentCreated(StringUtils.isNotBlank(agentId))
+                .resumable(Boolean.TRUE.equals(memoryPersisted))
+                .retryable(false)
+                .errorCode(resolvedReason.errorCode())
+                .agentId(agentId)
+                .childSessionId(childSessionId)
+                .childRequestId(childRequestId)
+                .agentType(definition == null ? null : definition.getAgentType())
+                .description(description)
+                .prompt(prompt)
+                .content(StringUtils.defaultString(content))
+                .totalToolUseCount(toolUseCount)
+                .totalDurationMs(System.currentTimeMillis() - start)
+                .totalTokens(totalTokens)
+                .errorMsg(resolvedReason.message())
                 .memoryPersisted(memoryPersisted)
                 .build();
     }

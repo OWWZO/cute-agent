@@ -16,6 +16,7 @@ import org.wwz.ai.domain.agent.ledger.IExecutionLedgerReadRepository;
 import org.wwz.ai.domain.agent.ledger.IExecutionLedgerWriteRepository;
 import org.wwz.ai.domain.agent.runtime.cancel.ActiveAgentRunRegistry;
 import org.wwz.ai.domain.agent.runtime.command.AgentExecutionCommand;
+import org.wwz.ai.domain.agent.runtime.tasklist.RuntimeBackgroundTask;
 
 import java.util.Map;
 import java.util.Optional;
@@ -115,6 +116,7 @@ public class BackgroundTaskFailWakeProjectionTest {
                                  AgentStreamProjection projection) {
         ReflectionTestUtils.invokeMethod(
                 service, "failWake", sessionId, requestId, projection,
+                (RuntimeBackgroundTask) null, false,
                 new IllegalStateException("dispatch failed"));
     }
 

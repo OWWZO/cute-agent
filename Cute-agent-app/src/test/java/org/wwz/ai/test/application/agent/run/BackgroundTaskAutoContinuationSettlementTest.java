@@ -434,6 +434,7 @@ public class BackgroundTaskAutoContinuationSettlementTest {
                 1,
                 10L,
                 null,
-                0L);
+                0L,
+                null);
     }
 }

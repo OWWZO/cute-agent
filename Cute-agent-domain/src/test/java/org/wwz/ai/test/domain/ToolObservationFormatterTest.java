@@ -586,15 +586,15 @@ public class ToolObservationFormatterTest {
     @Test
     public void agentKeepsAgentIdWithActionableHint() {
         Map<String, Object> data = new LinkedHashMap<>();
-        data.put("ok", Boolean.TRUE);
         data.put("status", "completed");
-        data.put("agentCreated", Boolean.TRUE);
-        data.put("resumable", Boolean.TRUE);
         data.put("agentId", "b968e75b");
         data.put("content", "done");
         data.put("agentType", "code-executor");
         data.put("totalToolUseCount", 3);
+        data.put("totalDurationMs", 1200L);
+        data.put("totalTokens", 88);
         data.put("childSessionId", "sub_b968e75b");
+        data.put("prompt", "secret prompt");
 
         String projected = ToolObservationFormatter.format("Agent", data);
 
@@ -602,9 +602,13 @@ public class ToolObservationFormatterTest {
         // agentId 是续跑入口，必须带可执行的 SendMessage 提示。
         Assert.assertTrue(projected.contains("agentId: b968e75b"));
         Assert.assertTrue(projected.contains("SendMessage with to: 'b968e75b'"));
+        Assert.assertTrue(projected.contains("subagent_tokens: 88"));
+        Assert.assertTrue(projected.contains("tool_uses: 3"));
+        Assert.assertTrue(projected.contains("duration_ms: 1200"));
         Assert.assertFalse(projected.contains("sub_b968e75b"));
-        Assert.assertFalse(projected.contains("tool_uses"));
+        Assert.assertFalse(projected.contains("secret prompt"));
         Assert.assertFalse(projected.contains("status: completed"));
+        Assert.assertFalse(projected.contains("\"status\""));
     }
 
     @Test
@@ -623,38 +627,40 @@ public class ToolObservationFormatterTest {
     @Test
     public void agentBackgroundKeepsOneAgentIdAndBackgroundMarker() {
         Map<String, Object> data = new LinkedHashMap<>();
-        data.put("ok", Boolean.TRUE);
-        data.put("status", "running");
-        data.put("agentCreated", Boolean.TRUE);
-        data.put("resumable", Boolean.TRUE);
+        data.put("status", "async_launched");
+        data.put("isAsync", Boolean.TRUE);
         data.put("agentId", "bg-1");
-        data.put("content", "");
-        data.put("message", "后台子 Agent 已启动。任务完成结果会自动回传主 Agent。");
-        data.put("run_in_background", Boolean.TRUE);
+        data.put("agentType", "general-purpose");
+        data.put("description", "后台任务");
+        data.put("prompt", "scan");
+        data.put("backgroundTaskId", "bg-1");
 
         String projected = ToolObservationFormatter.format("Agent", data);
 
         Assert.assertEquals(1, countOccurrences(projected, "agentId: bg-1"));
-        Assert.assertTrue(projected.contains("run_in_background: true"));
-        Assert.assertTrue(projected.contains("status: running"));
-        Assert.assertTrue(projected.startsWith("后台子 Agent 已启动"));
+        Assert.assertTrue(projected.startsWith("Async agent launched successfully."));
+        Assert.assertTrue(projected.contains("The agent is working in the background."));
+        Assert.assertTrue(projected.contains("Briefly tell the user what you launched"));
+        Assert.assertFalse(projected.contains("run_in_background: true"));
+        Assert.assertFalse(projected.contains("status: running"));
+        Assert.assertFalse(projected.contains("output_file"));
+        Assert.assertFalse(projected.contains("outputFile"));
         Assert.assertFalse(projected.contains("Subagent completed but returned no output"));
     }
 
     @Test
     public void agentRunningWithoutMessageDoesNotClaimCompleted() {
         Map<String, Object> data = new LinkedHashMap<>();
-        data.put("ok", Boolean.TRUE);
-        data.put("status", "running");
-        data.put("agentCreated", Boolean.TRUE);
+        data.put("status", "async_launched");
+        data.put("isAsync", Boolean.TRUE);
         data.put("agentId", "bg-2");
-        data.put("content", "");
 
         String projected = ToolObservationFormatter.format("Agent", data);
 
+        Assert.assertNotNull(projected);
         Assert.assertFalse(projected.contains("Subagent completed but returned no output"));
-        Assert.assertTrue(projected.contains("Subagent is still running"));
-        Assert.assertTrue(projected.contains("status: running"));
+        Assert.assertTrue(projected.startsWith("Async agent launched successfully."));
+        Assert.assertTrue(projected.contains("agentId: bg-2"));
     }
 
     @Test
@@ -677,14 +683,15 @@ public class ToolObservationFormatterTest {
     @Test
     public void agentFailureKeepsActionableHint() {
         Map<String, Object> data = new LinkedHashMap<>();
-        data.put("ok", Boolean.FALSE);
+        data.put("status", "failed");
+        data.put("errorCode", "INVALID_PROMPT");
         data.put("errorMsg", "resume_agent_id removed");
         data.put("hint", "SendMessage(to=\"a1\", message=\"continue\")");
 
         String projected = ToolObservationFormatter.format("Agent", data, true);
 
-        Assert.assertTrue(projected.contains("Error: resume_agent_id removed"));
-        Assert.assertTrue(projected.contains("hint: SendMessage"));
+        Assert.assertTrue(projected.contains("Error: INVALID_PROMPT: resume_agent_id removed"));
+        Assert.assertTrue(projected.contains("suggestion: SendMessage"));
     }
 
     @Test

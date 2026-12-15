@@ -36,7 +36,7 @@ public class BackgroundTaskDrainTest {
         Assert.assertEquals(1, messages.size());
         Assert.assertTrue(Boolean.TRUE.equals(messages.get(0).getModelOnly()));
         Assert.assertTrue(messages.get(0).getContent().contains("task-notification"));
-        Assert.assertTrue(messages.get(0).getContent().contains("task-1"));
+        Assert.assertTrue(messages.get(0).getContent().contains("agent-1"));
         Set<String> consumed = agent.getContext().control().drainConsumedBackgroundNotifications();
         Assert.assertTrue(consumed.contains("task-1"));
     }
@@ -88,7 +88,7 @@ public class BackgroundTaskDrainTest {
 
     private static TaskNotification notification(String taskId) {
         return new TaskNotification(taskId, "agent-1", null, "general-purpose", "调研",
-                RuntimeBackgroundTask.STATUS_COMPLETED, "完成", null, 1, 10L, null, 0L);
+                RuntimeBackgroundTask.STATUS_COMPLETED, "完成", null, 1, 10L, null, 0L, null);
     }
 
     private static final class TestAgent extends BaseAgent {

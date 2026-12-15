@@ -12,6 +12,7 @@ import org.wwz.ai.domain.agent.runtime.enums.AgentType;
 import org.wwz.ai.domain.agent.runtime.printer.Printer;
 import org.wwz.ai.domain.agent.runtime.subagent.SubAgentContextFactory;
 import org.wwz.ai.domain.agent.runtime.subagent.SubAgentPrinter;
+import org.wwz.ai.domain.agent.runtime.subagent.SubAgentReadyGate;
 import org.wwz.ai.domain.agent.runtime.subagent.SubAgentRegistry;
 import org.wwz.ai.domain.agent.runtime.subagent.SubAgentResult;
 import org.wwz.ai.domain.agent.runtime.subagent.SubAgentRunner;
@@ -207,9 +208,15 @@ public class SubAgentParentToolUseIdTest {
                                   String resumeAgentId,
                                   RunCancellation cancellationOverride,
                                   String preferredAgentId,
-                                  String explicitParentToolUseId) {
+                                  String explicitParentToolUseId,
+                                  String logicalRunId,
+                                  String childRequestIdOverride,
+                                  SubAgentReadyGate readyGate) {
             capturedParentToolUseId = explicitParentToolUseId;
             called.countDown();
+            if (readyGate != null) {
+                readyGate.markReady();
+            }
             return SubAgentResult.builder()
                     .status(SubAgentResult.STATUS_COMPLETED)
                     .agentId(preferredAgentId)
@@ -217,6 +224,8 @@ public class SubAgentParentToolUseIdTest {
                     .description(description)
                     .prompt(prompt)
                     .content("ok")
+                    .childSessionId("sub_" + preferredAgentId)
+                    .childRequestId(childRequestIdOverride)
                     .build();
         }
 

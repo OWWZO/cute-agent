@@ -35,9 +35,10 @@ public class AgentListTool implements BaseTool {
 
     @Override
     public String getDescription() {
-        return "列出当前 Agent 直接派发的子 Agent 及状态。"
-                + "只读查询，不唤醒、不停止；唤醒用 SendMessage，停止用 TaskStop。"
-                + "不列孙级 Agent。";
+        return "只读查询当前 Agent 直接派发的子 Agent；"
+                + "用于用户明确询问状态或需要恢复子 Agent 身份时按需查询；"
+                + "后台完成会自动通知，不要为了等待结果反复轮询。"
+                + "不唤醒、不停止；唤醒用 SendMessage，停止用 TaskStop。不列孙级 Agent。";
     }
 
     @Override

@@ -4,6 +4,7 @@ import com.alibaba.fastjson.JSON;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.wwz.ai.domain.agent.runtime.tool.common.AgentDispatchTool;
+import org.wwz.ai.domain.agent.runtime.tool.common.AgentOutputFormatter;
 import org.wwz.ai.domain.agent.runtime.tool.common.MemoryTool;
 import org.wwz.ai.domain.agent.runtime.tool.common.SessionSearchTool;
 import org.wwz.ai.domain.agent.runtime.tool.common.WebFetchTool;
@@ -96,7 +97,8 @@ public final class ToolObservationFormatter {
             "data_analysis", "image_generation",
             "image_generation_tool",
             McpToolNames.LIST_MCP_RESOURCES, McpToolNames.READ_MCP_RESOURCE,
-            AgentDispatchTool.NAME, MemoryTool.TOOL_NAME);
+            AgentDispatchTool.NAME, TaskToolNames.SEND_MESSAGE, TaskToolNames.TASK_STOP,
+            MemoryTool.TOOL_NAME);
 
     private static final String[] BINARY_JSON_KEYS = {
             "\"imageBase64\"", "\"image_base64\"", "\"base64Image\"", "\"base64_image\""
@@ -785,84 +787,59 @@ public final class ToolObservationFormatter {
     // ---- Agent / SendMessage / TaskStop ----
 
     private static String projectAgent(Map<?, ?> data) {
-        String content = text(data.get("content"));
-        String message = text(data.get("message"));
-        String status = text(data.get("status"));
-        String agentId = text(data.get("agentId"));
-        String errorMsg = text(data.get("errorMsg"));
-        StringBuilder out = new StringBuilder();
-        if (StringUtils.isNotBlank(content)) {
-            out.append(content.strip());
-        } else if (StringUtils.isBlank(errorMsg)) {
-            out.append(agentHeadline(status, message));
+        String formatted = AgentOutputFormatter.formatForModel(data);
+        if (formatted != null) {
+            return formatted;
         }
-        if (StringUtils.isNotBlank(errorMsg)) {
-            if (out.length() > 0) {
-                out.append("\n\n");
-            }
-            out.append("Error: ").append(errorMsg);
+        String error = StringUtils.firstNonBlank(
+                text(data.get("errorMsg")), text(data.get("error")), text(data.get("message")));
+        if (StringUtils.isBlank(error)) {
+            return null;
         }
-        // agentId 是续跑入口：模型要靠它调 SendMessage，必须给可执行提示而不是裸 id。
-        if (Boolean.TRUE.equals(data.get("agentCreated"))
-                && Boolean.TRUE.equals(data.get("resumable"))
-                && StringUtils.isNotBlank(agentId)) {
-            out.append("\n\nagentId: ").append(agentId)
-                    .append(" (use SendMessage with to: '").append(agentId)
-                    .append("' to continue this agent)");
+        String errorCode = StringUtils.firstNonBlank(text(data.get("errorCode")), text(data.get("code")));
+        StringBuilder out = new StringBuilder("Error: ");
+        if (StringUtils.isNotBlank(errorCode) && !error.contains(errorCode)) {
+            out.append(errorCode).append(": ");
         }
-        if (StringUtils.isNotBlank(status) && !"completed".equalsIgnoreCase(status)) {
-            out.append("\nstatus: ").append(status);
-        }
-        if (Boolean.TRUE.equals(data.get("run_in_background"))) {
-            out.append("\nrun_in_background: true");
-        }
-        String hint = text(data.get("hint"));
+        out.append(error.strip());
+        String hint = StringUtils.firstNonBlank(text(data.get("suggestion")), text(data.get("hint")));
         if (StringUtils.isNotBlank(hint)) {
-            out.append("\nhint: ").append(hint.strip());
+            out.append("\nsuggestion: ").append(hint.strip());
         }
         return out.toString();
-    }
-
-    /**
-     * 后台派发的 ACK 没有 content，但 status=running 且有 message；
-     * 不能仅凭 content 为空就断言子 Agent 已完成。
-     */
-    private static String agentHeadline(String status, String message) {
-        if ("completed".equalsIgnoreCase(status)) {
-            return "(Subagent completed but returned no output.)";
-        }
-        if (StringUtils.isNotBlank(message)) {
-            return message.strip();
-        }
-        if ("running".equalsIgnoreCase(status)) {
-            return "(Subagent is still running; its result will be delivered automatically.)";
-        }
-        if ("waiting".equalsIgnoreCase(status)) {
-            return "(Subagent is waiting; no output yet.)";
-        }
-        if ("stopped".equalsIgnoreCase(status)) {
-            return "(Subagent was stopped.)";
-        }
-        if ("failed".equalsIgnoreCase(status)) {
-            return "(Subagent failed without an error message.)";
-        }
-        return "(Subagent has no output yet.)";
     }
 
     private static String projectSendMessage(Map<?, ?> data) {
         String message = text(data.get("message"));
-        if (StringUtils.isBlank(message)) {
-            return null;
+        if (StringUtils.isNotBlank(message)) {
+            return message.strip();
         }
-        StringBuilder out = new StringBuilder(message);
         String agentId = text(data.get("agentId"));
-        if (StringUtils.isNotBlank(agentId)) {
-            out.append("\nagentId: ").append(agentId);
+        String target = StringUtils.defaultIfBlank(agentId, text(data.get("taskId")));
+        String messageId = StringUtils.defaultString(text(data.get("messageId")));
+        if ("success".equalsIgnoreCase(text(data.get("status")))) {
+            String delivery = text(data.get("delivery"));
+            String resolvedTarget = StringUtils.defaultIfBlank(target, "unknown");
+            if ("queued".equalsIgnoreCase(delivery)) {
+                return "Message queued for delivery to " + resolvedTarget + " at its next tool round.";
+            }
+            if ("steered".equalsIgnoreCase(delivery)) {
+                return "Message " + messageId + " was sent to its active turn for local agent "
+                        + resolvedTarget + ".";
+            }
+            if ("resumed_background".equalsIgnoreCase(delivery)) {
+                return "Agent \"" + resolvedTarget
+                        + "\" was resumed in the background with your message. "
+                        + "You'll be notified when it finishes.";
+            }
+            return "Message " + messageId + " was queued for local agent " + resolvedTarget + ".";
         }
-        if (Boolean.TRUE.equals(data.get("queued"))) {
-            out.append("\nqueued: true");
+        if ("failed".equalsIgnoreCase(text(data.get("status")))) {
+            return "Message " + messageId + " failed to send to local agent "
+                    + StringUtils.defaultIfBlank(target, "unknown") + ": "
+                    + StringUtils.defaultIfBlank(text(data.get("error")), "unknown error") + ".";
         }
-        return out.toString();
+        return null;
     }
 
     private static String projectTaskStop(Map<?, ?> data) {
@@ -870,16 +847,7 @@ public final class ToolObservationFormatter {
         if (StringUtils.isBlank(message)) {
             return null;
         }
-        StringBuilder out = new StringBuilder(message);
-        String agentId = text(data.get("agent_id"));
-        if (StringUtils.isNotBlank(agentId)) {
-            out.append("\nagent_id: ").append(agentId);
-        }
-        String status = text(data.get("status"));
-        if (StringUtils.isNotBlank(status)) {
-            out.append("\nstatus: ").append(status);
-        }
-        return out.toString();
+        return JSON.toJSONString(data);
     }
 
     // ---- TodoWrite ----

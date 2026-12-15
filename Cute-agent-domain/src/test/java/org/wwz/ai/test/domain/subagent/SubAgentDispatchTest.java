@@ -2,14 +2,11 @@ package org.wwz.ai.test.domain.subagent;
 
 import org.junit.Assert;
 import org.junit.Test;
-import org.mockito.ArgumentCaptor;
-import org.wwz.ai.domain.agent.ledger.AgentExecutionRecorder;
-import org.wwz.ai.domain.agent.ledger.model.AgentRunState;
-import org.wwz.ai.domain.agent.ledger.model.ExecutionLedgerConstants;
-import org.wwz.ai.domain.agent.ledger.model.ToolInvocationFinishRecord;
 import org.wwz.ai.domain.agent.runtime.CuteRuntimeDependencies;
 import org.wwz.ai.domain.agent.runtime.agent.AgentContext;
+import org.wwz.ai.domain.agent.runtime.cancel.RunCancellation;
 import org.wwz.ai.domain.agent.runtime.enums.AgentType;
+import org.wwz.ai.domain.agent.runtime.prompt.AgentPrompt;
 import org.wwz.ai.domain.agent.runtime.printer.Printer;
 import org.wwz.ai.domain.agent.runtime.subagent.SubAgentDefinition;
 import org.wwz.ai.domain.agent.runtime.subagent.SubAgentRegistry;
@@ -20,15 +17,13 @@ import org.wwz.ai.domain.agent.runtime.tool.BaseTool;
 import org.wwz.ai.domain.agent.runtime.tool.ToolCollection;
 import org.wwz.ai.domain.agent.runtime.tool.ToolResultPayload;
 import org.wwz.ai.domain.agent.runtime.tool.common.AgentDispatchTool;
-import org.wwz.ai.domain.agent.runtime.tasklist.RuntimeBackgroundTask;
+import org.wwz.ai.domain.agent.runtime.tool.common.AgentOutputFormatter;
 import org.wwz.ai.domain.agent.runtime.tasklist.RuntimeBackgroundTaskRegistry;
 
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.verify;
 import org.wwz.ai.domain.agent.runtime.cancel.SessionControl;
 
 /**
@@ -144,19 +139,20 @@ public class SubAgentDispatchTest {
     }
 
     @Test
-    public void agentPromptSchemaShouldRequireWorkspaceDirectorySplit() {
+    public void agentPromptSchemaAlignsZCodeAndKeepsWorkspaceBoundaryInSystemPrompt() {
         AgentDispatchTool tool = new AgentDispatchTool();
         @SuppressWarnings("unchecked")
         Map<String, Object> params = (Map<String, Object>) tool.toParams().get("properties");
         @SuppressWarnings("unchecked")
         Map<String, Object> prompt = (Map<String, Object>) params.get("prompt");
-        String description = String.valueOf(prompt.get("description"));
-
-        Assert.assertTrue(description.contains("工作目录"));
-        Assert.assertTrue(description.contains("只读目录"));
-        Assert.assertTrue(description.contains("交付文件"));
-        Assert.assertTrue(description.contains("禁止事项"));
-        Assert.assertTrue(description.contains("互不重叠"));
+        Assert.assertEquals("The task for the agent to perform", prompt.get("description"));
+        Assert.assertEquals(java.util.Set.of("description", "prompt", "subagent_type", "run_in_background"),
+                params.keySet());
+        Assert.assertTrue(AgentPrompt.AGENT_DISPATCH_GUIDANCE.contains("工作目录"));
+        Assert.assertTrue(AgentPrompt.AGENT_DISPATCH_GUIDANCE.contains("只读目录"));
+        Assert.assertTrue(AgentPrompt.AGENT_DISPATCH_GUIDANCE.contains("交付文件"));
+        Assert.assertTrue(AgentPrompt.AGENT_DISPATCH_GUIDANCE.contains("禁止事项"));
+        Assert.assertTrue(AgentPrompt.AGENT_DISPATCH_GUIDANCE.contains("互不重叠"));
     }
 
     @Test
@@ -225,54 +221,78 @@ public class SubAgentDispatchTest {
                 .build();
         Map<String, Object> params = tool.toParams(context);
         Assert.assertEquals("object", params.get("type"));
-        Assert.assertTrue(((java.util.List<?>) params.get("required")).contains("description"));
-        Assert.assertTrue(((java.util.List<?>) params.get("required")).contains("prompt"));
-        Assert.assertTrue(tool.getDescription(context).contains(SubAgentRegistry.TYPE_GENERAL_PURPOSE));
-        Assert.assertTrue(tool.getDescription(context).contains("SendMessage"));
-        Assert.assertTrue(tool.getDescription(context).contains("同轮并行派发"));
-        Assert.assertTrue(tool.getDescription(context).contains("同时存活"));
-        Assert.assertTrue(tool.getDescription(context).contains("status=rejected"));
+        Assert.assertEquals(java.util.List.of("description", "prompt"), params.get("required"));
+        Assert.assertEquals("A short (3-5 word) description of the task",
+                ((Map<?, ?>) ((Map<?, ?>) params.get("properties")).get("description")).get("description"));
+        Assert.assertEquals("The type of specialized agent to use for this task",
+                ((Map<?, ?>) ((Map<?, ?>) params.get("properties")).get("subagent_type")).get("description"));
+        Assert.assertEquals("Set to true to run this agent in the background. You will be notified when it completes.",
+                ((Map<?, ?>) ((Map<?, ?>) params.get("properties")).get("run_in_background")).get("description"));
+        String description = tool.getDescription(context);
+        Assert.assertTrue(description.startsWith(
+                "Launch a new agent to handle complex, multi-step tasks."));
+        Assert.assertTrue(description.contains("Available agent types and the tools they have access to:"));
+        Assert.assertTrue(description.contains(SubAgentRegistry.TYPE_GENERAL_PURPOSE));
+        Assert.assertTrue(description.contains("## When to use"));
+        Assert.assertTrue(description.contains("`run_in_background: true` runs the agent asynchronously"));
+        Assert.assertFalse(description.contains("同轮并行派发"));
+        Assert.assertFalse(description.contains("同时存活"));
+        Assert.assertFalse(description.contains("status=rejected"));
+        Assert.assertFalse(description.contains("CreateWorkflow"));
+        Assert.assertFalse(description.contains("outputFile"));
+        Assert.assertFalse(description.contains("resume_agent_id"));
         Assert.assertFalse(((java.util.Map<?, ?>) params.get("properties")).containsKey("resume_agent_id"));
-        Assert.assertTrue(tool.getDescription(context).contains("不要用本工具续跑"));
-        Assert.assertTrue(String.valueOf(
-                ((java.util.Map<?, ?>) ((java.util.Map<?, ?>) params.get("properties")).get("subagent_type"))
-                        .get("description")).contains(SubAgentRegistry.TYPE_GENERAL_PURPOSE));
     }
 
     @Test
-    public void terminalBackgroundTaskUpdatesParentLedgerObservation() {
-        RuntimeBackgroundTaskRegistry registry = new RuntimeBackgroundTaskRegistry();
-        RuntimeBackgroundTask task = registry.registerLocalAgent(
-                "探索前端", SubAgentRegistry.TYPE_GENERAL_PURPOSE, "scan ui");
-        registry.complete(task.getId(), SubAgentResult.builder()
-                .status(SubAgentResult.STATUS_COMPLETED)
-                .agentId("agent-1")
-                .agentType(SubAgentRegistry.TYPE_GENERAL_PURPOSE)
-                .content("done")
-                .build());
+    public void backgroundDataUsesAsyncLaunchedContractWithoutOutputFile() {
+        Map<String, Object> data = AgentOutputFormatter.backgroundData(
+                "agent-1", SubAgentRegistry.TYPE_GENERAL_PURPOSE,
+                "探索前端", "scan ui", "sub_agent-1");
 
-        AgentExecutionRecorder recorder = mock(AgentExecutionRecorder.class);
-        AgentRunState runState = AgentRunState.builder().runId(42L).build();
-        runState.bindToolInvocationIds(Map.of("parent-tool-1", 99L));
-        AgentContext parent = AgentContext.builder()
-                .requestId("req-ledger")
-                .sessionId("session-ledger")
-                .executionRecorder(recorder)
-                .agentRunState(runState)
-                .sessionControl(new SessionControl().withBackgroundTasks(registry))
+        Assert.assertEquals("async_launched", data.get("status"));
+        Assert.assertEquals(Boolean.TRUE, data.get("isAsync"));
+        Assert.assertEquals("agent-1", data.get("agentId"));
+        Assert.assertEquals("agent-1", data.get("backgroundTaskId"));
+        Assert.assertEquals("sub_agent-1", data.get("childSessionId"));
+        Assert.assertFalse(data.containsKey("outputFile"));
+        Assert.assertFalse(data.containsKey("canReadOutputFile"));
+        Assert.assertFalse(data.containsKey("run_in_background"));
+        Assert.assertFalse(data.containsKey("ok"));
+
+        String text = AgentOutputFormatter.formatForModel(data);
+        Assert.assertTrue(text.startsWith("Async agent launched successfully."));
+        Assert.assertTrue(text.contains("Briefly tell the user what you launched"));
+        Assert.assertFalse(text.contains("output_file"));
+    }
+
+    @Test
+    public void launchDispatchesToRunOrStartByBackgroundFlag() {
+        DispatchingRunner runner = new DispatchingRunner();
+        AgentContext context = AgentContext.builder()
+                .requestId("req-launch")
+                .sessionId("sess-launch")
                 .build();
 
-        // 回执对模型只暴露 agentId（task_id 不外露），结算按 agentId 找回任务
-        String receipt = com.alibaba.fastjson.JSON.toJSONString(Map.of("agentId", "agent-1"));
-        AgentDispatchTool.settleLedgerIfTerminal(parent, "parent-tool-1", receipt);
+        ToolResultPayload completed = runner.launch(
+                context, "同步探索", "scan", "Explore", false,
+                "call-sync", AgentDispatchTool.NAME);
+        Assert.assertFalse(completed.getFailed());
+        Map<?, ?> completedData = (Map<?, ?>) completed.getLlmData();
+        Assert.assertEquals("completed", completedData.get("status"));
+        Assert.assertEquals(1, runner.runCalls);
+        Assert.assertEquals(0, runner.startCalls);
 
-        ArgumentCaptor<ToolInvocationFinishRecord> captor =
-                ArgumentCaptor.forClass(ToolInvocationFinishRecord.class);
-        verify(recorder).finishToolInvocation(captor.capture());
-        Assert.assertEquals(Integer.valueOf(ExecutionLedgerConstants.STATUS_SUCCESS),
-                captor.getValue().getStatus());
-        Assert.assertTrue(captor.getValue().getLlmObservation().contains("completed"));
-        Assert.assertTrue(captor.getValue().getLlmObservation().contains("done"));
+        ToolResultPayload launched = runner.launch(
+                context, "后台探索", "scan", "Explore", true,
+                "call-bg", AgentDispatchTool.NAME);
+        Assert.assertFalse(launched.getFailed());
+        Map<?, ?> launchedData = (Map<?, ?>) launched.getLlmData();
+        Assert.assertEquals("async_launched", launchedData.get("status"));
+        Assert.assertEquals(Boolean.TRUE, launchedData.get("isAsync"));
+        Assert.assertEquals(1, runner.runCalls);
+        Assert.assertEquals(1, runner.startCalls);
+        Assert.assertEquals("call-bg", runner.lastParentToolUseId);
     }
 
     private static final class StubTool implements BaseTool {
@@ -300,6 +320,55 @@ public class SubAgentDispatchTest {
         @Override
         public Object execute(Object input, AgentContext context) {
             return "ok";
+        }
+    }
+
+    private static final class DispatchingRunner extends SubAgentRunner {
+
+        private int runCalls;
+        private int startCalls;
+        private String lastParentToolUseId;
+
+        private DispatchingRunner() {
+            super(new SubAgentRegistry());
+        }
+
+        @Override
+        public SubAgentResult run(AgentContext parentContext,
+                                  String description,
+                                  String prompt,
+                                  String subagentType,
+                                  String resumeAgentId,
+                                  RunCancellation cancellationOverride,
+                                  String preferredAgentId,
+                                  String explicitParentToolUseId) {
+            runCalls++;
+            lastParentToolUseId = explicitParentToolUseId;
+            return SubAgentResult.builder()
+                    .status(SubAgentResult.STATUS_COMPLETED)
+                    .agentId("agent-sync")
+                    .agentType(subagentType)
+                    .description(description)
+                    .prompt(prompt)
+                    .content("done")
+                    .build();
+        }
+
+        @Override
+        public ToolResultPayload start(AgentContext parentContext,
+                                       String description,
+                                       String prompt,
+                                       String subagentType,
+                                       String resumeAgentId,
+                                       String explicitParentToolUseId,
+                                       String parentToolName) {
+            startCalls++;
+            lastParentToolUseId = explicitParentToolUseId;
+            return ToolResultPayload.builder()
+                    .llmData(AgentOutputFormatter.backgroundData(
+                            "agent-bg", subagentType, description, prompt, "sub_agent-bg"))
+                    .failed(Boolean.FALSE)
+                    .build();
         }
     }
 

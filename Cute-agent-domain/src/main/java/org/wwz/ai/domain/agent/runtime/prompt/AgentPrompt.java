@@ -90,7 +90,7 @@ public class AgentPrompt {
     public static final String BACKGROUND_TASK_GUIDANCE = """
             # 后台任务
             - 用 Agent 工具且 run_in_background=true 派发 Worker 后，完成结果会自动回传；可以继续做别的工作，不要轮询。
-            - 需要中途指导用 SendMessage（仅直接子 Agent）；查询直接子 Agent 用 AgentList；取消用 TaskStop（默认只停目标）。
+            - 需要中途指导用 SendMessage（仅直接子 Agent）；取消用 TaskStop（默认只停目标）。
             - 本轮没有其它工作时直接结束即可；后台结果到达后系统会自动续跑。
             """;
 
@@ -122,6 +122,7 @@ public class AgentPrompt {
             # Agent 调度
             - 只有子任务边界清晰、可独立完成时才派发 Agent。
             - 派发消息要写清目标、输入、边界和期望交付；不要把同一任务重复派给多个 Agent。
+            - 如果子 Agent 会写入工作区文件，prompt 必须写明：工作目录、只读目录、交付文件、禁止事项；并发派发多个写入型子 Agent 时必须分配互不重叠的写入路径，无法分配就不要并发派发。
             - Worker 的结果回到当前上下文后，由当前 Agent 负责核对和综合。
             """;
 

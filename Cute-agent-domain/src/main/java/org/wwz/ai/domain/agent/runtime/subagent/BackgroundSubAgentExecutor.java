@@ -1,6 +1,5 @@
 package org.wwz.ai.domain.agent.runtime.subagent;
 
-import com.alibaba.fastjson.JSON;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.wwz.ai.domain.agent.adapter.port.BackgroundTaskUiSettlementEvent;
@@ -9,12 +8,9 @@ import org.wwz.ai.domain.agent.adapter.port.BackgroundTaskCompletionEvent;
 import org.wwz.ai.domain.agent.adapter.port.BackgroundTaskWakePort;
 import org.wwz.ai.domain.agent.ledger.AgentExecutionRecorder;
 import org.wwz.ai.domain.agent.ledger.IExecutionLedgerReadRepository;
-import org.wwz.ai.domain.agent.ledger.ExecutionLedgerRunSupport;
 import org.wwz.ai.domain.agent.ledger.entity.DialogueRun;
-import org.wwz.ai.domain.agent.ledger.entity.ToolInvocation;
 import org.wwz.ai.domain.agent.ledger.model.ExecutionLedgerConstants;
 import org.wwz.ai.domain.agent.ledger.model.DialogueRunFinishRecord;
-import org.wwz.ai.domain.agent.ledger.model.ToolInvocationFinishRecord;
 import org.wwz.ai.domain.agent.runtime.CuteRuntimeDependencies;
 import org.wwz.ai.domain.agent.runtime.stream.ToolResultStreamPayload;
 import org.wwz.ai.domain.agent.runtime.agent.AgentContext;
@@ -24,7 +20,6 @@ import org.wwz.ai.domain.agent.runtime.cancel.SessionControl;
 import org.wwz.ai.domain.agent.runtime.inbox.SessionInboxItem;
 import org.wwz.ai.domain.agent.runtime.inbox.SessionInboxPayloads;
 import org.wwz.ai.domain.agent.runtime.inbox.SessionInboxPort;
-import org.wwz.ai.domain.agent.runtime.inbox.SessionInboxItem;
 import org.wwz.ai.domain.agent.runtime.printer.Printer;
 import org.wwz.ai.domain.agent.runtime.tasklist.RuntimeBackgroundTask;
 import org.wwz.ai.domain.agent.runtime.tasklist.RuntimeBackgroundTaskRegistry;
@@ -36,10 +31,12 @@ import org.wwz.ai.domain.agent.runtime.tasklist.TaskNotification;
 import org.wwz.ai.domain.agent.runtime.tool.ToolObservationSerializer;
 import org.wwz.ai.domain.agent.runtime.tool.ToolResultPayload;
 import org.wwz.ai.domain.agent.runtime.tool.common.AgentDispatchTool;
+import org.wwz.ai.domain.agent.runtime.tool.common.AgentOutputFormatter;
 
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -48,6 +45,8 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * 后台子 Agent 提交与结算。创建（Agent）与续跑（SendMessage）共用。
@@ -97,15 +96,17 @@ public final class BackgroundSubAgentExecutor {
         // 先原子占位再登记任务：isActive / isBackgroundRunning 的检查与 submit 之间没有原子性，
         // 两次并发的 SendMessage 会各自登记一条 run，并共享同一 childSessionId/working memory。
         if (!registry.tryClaimAgentRun(preferredAgentId)) {
-            return ToolResultPayload.softFailData(toolName, softBusy(toolName, resume ? preferredAgentId : null));
+            String error = "该子 Agent 正在启动或收尾，请稍后重试。";
+            return ToolResultPayload.failureFrom(error,
+                    AgentOutputFormatter.failedData("failed", "AGENT_BUSY", error));
         }
         int childDepth = SubAgentContextFactory.childDelegationDepth(parent);
         if (childDepth > SubAgentTreeLimits.MAX_DELEGATION_DEPTH) {
             registry.releaseAgentRun(preferredAgentId);
+            String error = "Agent 执行失败：子 Agent 深度上限为 "
+                    + SubAgentTreeLimits.MAX_DELEGATION_DEPTH;
             return ToolResultPayload.failureFrom(
-                    "Agent 执行失败：子 Agent 深度上限为 "
-                            + SubAgentTreeLimits.MAX_DELEGATION_DEPTH,
-                    quotaDeniedData(toolName, "MAX_DEPTH", "子 Agent 深度已达上限"));
+                    error, AgentOutputFormatter.failedData("failed", "MAX_DEPTH", error));
         }
         RuntimeBackgroundTaskRegistry.TreeQuotaDecision quota = registry.reserveTreeAgent(
                 SubAgentContextFactory.rootSessionId(parent),
@@ -113,9 +114,9 @@ public final class BackgroundSubAgentExecutor {
                 preferredAgentId);
         if (!quota.allowed()) {
             registry.releaseAgentRun(preferredAgentId);
+            String error = "Agent 执行失败：" + quota.reason();
             return ToolResultPayload.failureFrom(
-                    "Agent 执行失败：" + quota.reason(),
-                    quotaDeniedData(toolName, "TREE_QUOTA_EXCEEDED", quota.reason()));
+                    error, AgentOutputFormatter.failedData("failed", "TREE_QUOTA_EXCEEDED", error));
         }
 
         RuntimeBackgroundTask task;
@@ -165,6 +166,10 @@ public final class BackgroundSubAgentExecutor {
         final String taskId = task.getId();
         final String sessionKey = StringUtils.defaultIfBlank(parent.getSessionId(), parent.getRequestId());
         SessionAgentMailboxHub.queue(sessionKey, preferredAgentId);
+        final SubAgentReadyGate readyGate = new SubAgentReadyGate();
+        final AtomicBoolean unstartedCleaned = new AtomicBoolean(false);
+        final String rootSessionIdForTask = StringUtils.defaultIfBlank(
+                task.getRootSessionId(), SubAgentContextFactory.rootSessionId(parent));
 
         Future<?> future;
         try {
@@ -172,7 +177,12 @@ public final class BackgroundSubAgentExecutor {
             try {
                 SubAgentResult result = subAgentRunner.run(
                         parent, desc, pmt, type, resumeId, taskCancel, preferredAgentId,
-                        parentToolUseId, taskId, childRequestId);
+                        parentToolUseId, taskId, childRequestId, readyGate);
+                if (!readyGate.isReady()) {
+                    cleanupUnstartedTask(registry, task, parent, preferredAgentId, sessionKey,
+                            unstartedCleaned);
+                    return;
+                }
                 if (result == null) {
                     boolean stopped = taskCancel.isCancelled()
                             || RuntimeBackgroundTask.STATUS_STOPPED.equals(
@@ -209,9 +219,8 @@ public final class BackgroundSubAgentExecutor {
                         t.setAgentType(settledResult.getAgentType());
                         t.setTotalToolUseCount(settledResult.getTotalToolUseCount());
                         t.setTotalDurationMs(settledResult.getTotalDurationMs());
+                        t.setTotalTokens(settledResult.getTotalTokens());
                     });
-                    persistLedgerSettlement(parent, parentToolUseId, toolName,
-                            registry.get(taskId).orElse(task));
                     SubAgentResult stopped = settledResult;
                     stopped.setStatus(SubAgentResult.STATUS_STOPPED);
                     // 子 Agent 已停止也要回传确定的终态，否则父 Agent 的 AgentList/轮询永远看不到完成。
@@ -223,7 +232,6 @@ public final class BackgroundSubAgentExecutor {
                 if (settledResult.isCompleted()) {
                     registry.complete(taskId, settledResult);
                     RuntimeBackgroundTask completedTask = registry.get(taskId).orElse(task);
-                    persistLedgerSettlement(parent, parentToolUseId, toolName, completedTask);
                     boolean wakeHandled = notifyCompletion(parent, completedTask, parentToolUseId);
                     emitBackgroundSettlement(parent, parentToolUseId, toolName, desc, pmt, type, settledResult, true,
                             runRegistry, childSessionId, childRequestId, !wakeHandled);
@@ -242,19 +250,24 @@ public final class BackgroundSubAgentExecutor {
                 } else {
                     registry.fail(taskId, settledResult);
                     RuntimeBackgroundTask failedTask = registry.get(taskId).orElse(task);
-                    persistLedgerSettlement(parent, parentToolUseId, toolName, failedTask);
                     boolean wakeHandled = notifyCompletion(parent, failedTask, parentToolUseId);
                     emitBackgroundSettlement(parent, parentToolUseId, toolName, desc, pmt, type, settledResult, false,
                             runRegistry, childSessionId, childRequestId, !wakeHandled);
                 }
             } catch (Exception e) {
+                if (!readyGate.isReady()) {
+                    readyGate.fail(e);
+                    log.warn("{} background subagent failed before ready taskId={}: {}",
+                            parent.getRequestId(), taskId, e.getMessage());
+                    cleanupUnstartedTask(registry, task, parent, preferredAgentId, sessionKey,
+                            unstartedCleaned);
+                    return;
+                }
                 log.error("{} background subagent failed taskId={}", parent.getRequestId(), taskId, e);
                 if (taskCancel.isCancelled() || RuntimeBackgroundTask.STATUS_STOPPED.equals(
                         registry.get(taskId).map(RuntimeBackgroundTask::getStatus).orElse(null))) {
-                    // TaskStop 取消：先登记终态、再结算账本，最后广播确定终态。
+                    // TaskStop 取消：先登记终态，最后广播确定终态。
                     registry.stop(taskId);
-                    persistLedgerSettlement(parent, parentToolUseId, toolName,
-                            registry.get(taskId).orElse(task));
                     SubAgentResult stopped = SubAgentResult.builder()
                             .status(SubAgentResult.STATUS_STOPPED)
                             .agentCreated(true)
@@ -283,86 +296,85 @@ public final class BackgroundSubAgentExecutor {
                         .errorMsg(err)
                         .build();
                 RuntimeBackgroundTask failedTask = registry.get(taskId).orElse(task);
-                persistLedgerSettlement(parent, parentToolUseId, toolName, failedTask);
                 boolean wakeHandled = notifyCompletion(parent, failedTask, parentToolUseId);
                 emitBackgroundSettlement(parent, parentToolUseId, toolName, desc, pmt, type, failed, false,
                         runRegistry, childSessionId, childRequestId, !wakeHandled);
             } finally {
                 // 无论正常结束、取消还是异常，都必须释放 agentId 占位，否则该子 Agent 永远无法再次唤醒。
-                RuntimeBackgroundTask current = registry.get(taskId).orElse(task);
-                if (!RuntimeBackgroundTask.STATUS_RUNNING.equals(current.getStatus())) {
-                    registry.releaseTreeAgent(
-                            StringUtils.defaultIfBlank(
-                                    current.getRootSessionId(), SubAgentContextFactory.rootSessionId(parent)),
-                            preferredAgentId);
+                if (readyGate.isReady()) {
+                    RuntimeBackgroundTask current = registry.get(taskId).orElse(null);
+                    if (current == null || !RuntimeBackgroundTask.STATUS_RUNNING.equals(current.getStatus())) {
+                        registry.releaseTreeAgent(rootSessionIdForTask, preferredAgentId);
+                    }
+                    registry.releaseAgentRun(preferredAgentId);
+                } else {
+                    cleanupUnstartedTask(registry, task, parent, preferredAgentId, sessionKey,
+                            unstartedCleaned);
                 }
-                registry.releaseAgentRun(preferredAgentId);
             }
             });
         } catch (RejectedExecutionException e) {
             // 执行器关闭等拒绝场景：必须结算已登记的 RUNNING 任务，否则 TaskOutput 永远等不到终态。
             log.warn("{} background subagent rejected, taskId={}, agentId={}",
                     parent.getRequestId(), taskId, preferredAgentId);
-            registry.remove(taskId);
-            registry.rollbackTreeAgent(
-                    StringUtils.defaultIfBlank(task.getRootSessionId(), SubAgentContextFactory.rootSessionId(parent)),
-                    SubAgentContextFactory.currentAgentId(parent), preferredAgentId);
-            registry.releaseAgentRun(preferredAgentId);
-            SessionAgentMailboxHub.evict(sessionKey, preferredAgentId);
-            return ToolResultPayload.fromData(rejectedData(toolName, preferredAgentId, childSessionId,
-                    description, subagentType));
+            cleanupUnstartedTask(registry, task, parent, preferredAgentId, sessionKey,
+                    unstartedCleaned);
+            String error = "Agent 执行失败：后台执行器拒绝启动";
+            return ToolResultPayload.failureFrom(
+                    error, AgentOutputFormatter.failedData("failed", "BACKGROUND_UNAVAILABLE", error));
         }
         registry.bindFuture(taskId, future);
 
-        Map<String, Object> data = new LinkedHashMap<>();
-        data.put("tool", toolName);
-        data.put("ok", true);
-        data.put("status", RuntimeBackgroundTask.STATUS_RUNNING);
-        data.put("agentCreated", true);
-        data.put("resumable", true);
-        data.put("retryable", true);
-        // 模型侧只有 agentId 一种句柄：task_id 不暴露，否则模型会拿它去调 TaskOutput。
-        data.put("agentId", preferredAgentId);
-        data.put("childSessionId", childSessionId);
-        data.put("task_type", RuntimeBackgroundTask.TYPE_LOCAL_AGENT);
-        data.put("description", description);
-        data.put("agentType", StringUtils.defaultIfBlank(subagentType, SubAgentRegistry.TYPE_GENERAL_PURPOSE));
-        data.put("run_in_background", true);
-        data.put("executionMode", task.getExecutionMode());
-        if (resume) {
-            data.put("resumed", true);
-            data.put("message", "已在后台唤醒子 Agent。任务完成结果会自动回传主 Agent；SendMessage(to=\""
-                    + preferredAgentId + "\") 中途指导；TaskStop(agent_id) 取消。");
-        } else {
-            data.put("message", "后台子 Agent 已启动。任务完成结果会自动回传主 Agent；SendMessage(to=\""
-                    + preferredAgentId + "\") 中途指导；TaskStop(agent_id) 取消。");
-        }
-        return ToolResultPayload.fromData(data);
-    }
-
-    /**
-     * 判断字符串是否为后台派发 ACK 回执：{@code "run_in_background":true} 说明子 Agent
-     * 仍在后台运行，父侧工具调用尚未真正完成。回执格式的知识归本类所有（submit 的产物），
-     * 账本管线据此不写终态（保持 running + finished_at=null），
-     * 让 {@link #settleLedgerIfTerminal} / {@link #persistLedgerSettlement} 的终态更新
-     * 能过 mapper 守卫（status=0 AND finished_at IS NULL）。
-     */
-    public static boolean isBackgroundAckObservation(String llmObservation) {
-        if (StringUtils.isBlank(llmObservation)) {
-            return false;
+        Runnable disposeReadyAbort = taskCancel.registerAbort(() ->
+                readyGate.fail(new SubAgentReadyGate.SubAgentStartFailure(
+                        "子 Agent 在就绪前被停止", "CANCELLED_BEFORE_READY")));
+        List<Runnable> disposeParentAborts = new ArrayList<>();
+        if (parent != null) {
+            for (RunCancellation token : parent.getRunCancellationChain()) {
+                disposeParentAborts.add(token.registerAbort(() -> {
+                    taskCancel.cancel(RunCancellation.REASON_TASK_STOP);
+                    readyGate.fail(new SubAgentReadyGate.SubAgentStartFailure(
+                            "父 run 已停止，子 Agent 未能就绪", "CANCELLED_BEFORE_READY"));
+                }));
+            }
         }
         try {
-            Map<?, ?> parsed = JSON.parseObject(llmObservation, Map.class);
-            return parsed != null && Boolean.TRUE.equals(parsed.get("run_in_background"));
-        } catch (Exception e) {
-            return false;
+            readyGate.await(SubAgentReadyGate.DEFAULT_TIMEOUT_MS, TimeUnit.MILLISECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            readyGate.fail(new SubAgentReadyGate.SubAgentStartFailure(
+                    "等待子 Agent 就绪被中断", "INTERRUPTED", e));
+            taskCancel.cancel(RunCancellation.REASON_TASK_STOP);
+            cleanupUnstartedTask(registry, task, parent, preferredAgentId, sessionKey,
+                    unstartedCleaned);
+            String error = "Agent 执行失败：等待子 Agent 就绪被中断";
+            return ToolResultPayload.failureFrom(
+                    error, AgentOutputFormatter.failedData("failed", "INTERRUPTED", error));
+        } catch (SubAgentReadyGate.SubAgentStartFailure e) {
+            readyGate.fail(e);
+            taskCancel.cancel(RunCancellation.REASON_TASK_STOP);
+            cleanupUnstartedTask(registry, task, parent, preferredAgentId, sessionKey,
+                    unstartedCleaned);
+            SubAgentResult failedResult = e.result();
+            String error = StringUtils.defaultIfBlank(
+                    failedResult == null ? null : failedResult.getErrorMsg(), e.getMessage());
+            String errorCode = StringUtils.defaultIfBlank(
+                    failedResult == null ? null : failedResult.getErrorCode(), e.errorCode());
+            return ToolResultPayload.failureFrom(
+                    error, AgentOutputFormatter.failedData("failed", errorCode, error));
+        } finally {
+            disposeReadyAbort.run();
+            for (Runnable dispose : disposeParentAborts) {
+                dispose.run();
+            }
         }
-    }
-
-    public static void settleLedgerIfTerminal(AgentContext parent,
-                                              String parentToolUseId,
-                                              String runningObservation) {
-        settleLedgerIfTerminal(parent, parentToolUseId, AgentDispatchTool.NAME, runningObservation);
+        return ToolResultPayload.builder()
+                .llmData(AgentOutputFormatter.backgroundData(
+                        preferredAgentId, subagentType, description, prompt, childSessionId))
+                .childSessionId(childSessionId)
+                .childRequestId(childRequestId)
+                .failed(Boolean.FALSE)
+                .build();
     }
 
     /**
@@ -427,13 +439,12 @@ public final class BackgroundSubAgentExecutor {
                 .sessionControl(new SessionControl().withBackgroundTasks(registry))
                 .build();
         notifyCompletion(parent, settled, settled.getParentToolUseId());
-        settlePersistedParentLedger(settled, recorder, readRepository);
         registry.releaseTreeAgent(settled.getRootSessionId(), settled.getAgentId());
         return Optional.of(settled);
     }
 
     /**
-     * 停止结算专用：不依赖 worker 线程是否退出，按任务行补发终态通知并关闭父侧 Agent 工具行。
+     * 停止结算专用：不依赖 worker 线程是否退出，按任务行补发终态通知并修正子 run 终态。
      * <p>只处理已终态任务；任务仍是 running 时交给 worker / 看门狗。</p>
      */
     public static void notifyTerminalTask(String taskId,
@@ -462,8 +473,26 @@ public final class BackgroundSubAgentExecutor {
                 .runtimeDependencies(dependencies)
                 .sessionControl(new SessionControl().withBackgroundTasks(registry))
                 .build();
+        SubAgentResult terminalResult = SubAgentResult.builder()
+                .status(RuntimeBackgroundTask.STATUS_COMPLETED.equals(task.getStatus())
+                        ? SubAgentResult.STATUS_COMPLETED
+                        : RuntimeBackgroundTask.STATUS_STOPPED.equals(task.getStatus())
+                        ? SubAgentResult.STATUS_STOPPED
+                        : SubAgentResult.STATUS_FAILED)
+                .agentId(task.getAgentId())
+                .agentType(task.getAgentType())
+                .description(task.getDescription())
+                .prompt(task.getPrompt())
+                .childSessionId(task.getChildSessionId())
+                .childRequestId(task.getChildRequestId())
+                .content(task.getOutput())
+                .totalToolUseCount(task.getTotalToolUseCount() == null ? 0 : task.getTotalToolUseCount())
+                .totalDurationMs(task.getTotalDurationMs() == null ? 0L : task.getTotalDurationMs())
+                .totalTokens(task.getTotalTokens())
+                .errorMsg(task.getErrorMsg())
+                .build();
+        settlePersistedChildRun(task, terminalResult, recorder, readRepository);
         notifyCompletion(parent, task, task.getParentToolUseId());
-        settlePersistedParentLedger(task, recorder, readRepository);
         registry.releaseTreeAgent(task.getRootSessionId(), task.getAgentId());
     }
 
@@ -537,30 +566,10 @@ public final class BackgroundSubAgentExecutor {
         return ExecutionLedgerConstants.STATUS_FAILED;
     }
 
-    public static void settleLedgerIfTerminal(AgentContext parent,
-                                              String parentToolUseId,
-                                              String parentToolName,
-                                              String runningObservation) {
-        if (parent == null || StringUtils.isBlank(parentToolUseId)
-                || StringUtils.isBlank(runningObservation)) {
-            return;
-        }
-        try {
-            Map<String, Object> receipt = JSON.parseObject(runningObservation, Map.class);
-            String agentId = receipt == null ? null : trimToString(receipt.get("agentId"));
-            if (StringUtils.isBlank(agentId)) {
-                return;
-            }
-            String toolName = StringUtils.defaultIfBlank(parentToolName, AgentDispatchTool.NAME);
-            parent.requireBackgroundTasks().findLatestByAgentId(agentId)
-                    .filter(task -> !RuntimeBackgroundTask.STATUS_RUNNING.equals(task.getStatus()))
-                    .ifPresent(task -> persistLedgerSettlement(parent, parentToolUseId, toolName, task));
-        } catch (Exception e) {
-            log.debug("background ledger settlement check skipped: {}", e.getMessage());
-        }
-    }
-
     public static boolean shouldSettleParentStream(AgentContext parent) {
+        if (!shouldReleaseParentRun(parent)) {
+            return false;
+        }
         RuntimeBackgroundTaskRegistry registry = parent == null
                 ? null
                 : parent.sessionControl().getBackgroundTasks();
@@ -682,137 +691,6 @@ public final class BackgroundSubAgentExecutor {
         }
     }
 
-    private static void persistLedgerSettlement(AgentContext parent,
-                                                String parentToolUseId,
-                                                String parentToolName,
-                                                RuntimeBackgroundTask task) {
-        if (parent == null || task == null || StringUtils.isBlank(parentToolUseId)
-                || !parent.hasActiveLedgerRun()
-                || parent.getAgentRunState() == null
-                || parent.getExecutionRecorder() == null) {
-            return;
-        }
-        Long toolInvocationId = parent.getAgentRunState().resolveToolInvocationId(parentToolUseId);
-        if (toolInvocationId == null) {
-            return;
-        }
-
-        boolean completed = RuntimeBackgroundTask.STATUS_COMPLETED.equals(task.getStatus());
-        String toolName = StringUtils.defaultIfBlank(parentToolName, AgentDispatchTool.NAME);
-        Map<String, Object> data = new LinkedHashMap<>();
-        data.put("tool", toolName);
-        data.put("ok", completed);
-        data.put("status", task.getStatus());
-        data.put("agentId", task.getAgentId());
-        data.put("agentType", task.getAgentType());
-        if (StringUtils.isNotBlank(task.getChildSessionId())) {
-            data.put("childSessionId", task.getChildSessionId());
-        }
-        if (StringUtils.isNotBlank(task.getChildRequestId())) {
-            data.put("childRequestId", task.getChildRequestId());
-        }
-        data.put("description", task.getDescription());
-        data.put("content", task.getOutput());
-        data.put("totalToolUseCount", task.getTotalToolUseCount());
-        data.put("totalDurationMs", task.getTotalDurationMs());
-        data.put("run_in_background", true);
-        if (StringUtils.isNotBlank(task.getErrorMsg())) {
-            data.put("errorMsg", task.getErrorMsg());
-        }
-
-        int ledgerStatus = RuntimeBackgroundTask.STATUS_STOPPED.equals(task.getStatus())
-                ? ExecutionLedgerConstants.STATUS_STOPPED
-                : completed ? ExecutionLedgerConstants.STATUS_SUCCESS : ExecutionLedgerConstants.STATUS_FAILED;
-        ToolInvocationFinishRecord record = ToolInvocationFinishRecord.builder()
-                .toolInvocationId(toolInvocationId)
-                .runId(parent.getAgentRunState().getRunId())
-                .requestId(ExecutionLedgerRunSupport.ledgerRequestId(parent))
-                .sessionId(parent.getSessionId())
-                .toolCallId(parentToolUseId)
-                .toolName(toolName)
-                .status(ledgerStatus)
-                .llmObservation(ToolObservationSerializer.serializeSuccess(data))
-                .toolResult(ToolObservationSerializer.serializeSuccess(data))
-                .errorMsg(task.getErrorMsg())
-                .finishedAt(resolveFinishedAt(task))
-                .build();
-        try {
-            parent.getExecutionRecorder().finishToolInvocation(record);
-        } catch (RuntimeException e) {
-            log.warn("background sub-agent ledger settle failed, parentSessionId={}, toolCallId={}",
-                    parent.getSessionId(), parentToolUseId, e);
-            try {
-                parent.getExecutionRecorder().finishToolInvocationWithoutTimeline(record);
-            } catch (RuntimeException fallbackError) {
-                log.warn("background sub-agent ledger fallback failed, parentSessionId={}, toolCallId={}",
-                        parent.getSessionId(), parentToolUseId, fallbackError);
-            }
-        }
-    }
-
-    private static void settlePersistedParentLedger(RuntimeBackgroundTask task,
-                                                    AgentExecutionRecorder recorder,
-                                                    IExecutionLedgerReadRepository readRepository) {
-        if (task == null || recorder == null || readRepository == null
-                || StringUtils.isBlank(task.getParentRequestId())
-                || StringUtils.isBlank(task.getParentToolUseId())) {
-            return;
-        }
-        try {
-            var run = readRepository.queryRunByRequestId(task.getParentRequestId());
-            if (run == null || run.getId() == null) {
-                return;
-            }
-            List<ToolInvocation> invocations = readRepository.queryToolInvocationsByRunId(run.getId());
-            ToolInvocation invocation = invocations == null ? null : invocations.stream()
-                    .filter(item -> item != null
-                            && task.getParentToolUseId().equals(item.getToolCallId()))
-                    .findFirst()
-                    .orElse(null);
-            if (invocation == null || invocation.getId() == null) {
-                return;
-            }
-            boolean completed = RuntimeBackgroundTask.STATUS_COMPLETED.equals(task.getStatus());
-            Map<String, Object> data = new LinkedHashMap<>();
-            data.put("tool", AgentDispatchTool.NAME);
-            data.put("ok", completed);
-            data.put("status", task.getStatus());
-            data.put("agentId", task.getAgentId());
-            data.put("agentType", task.getAgentType());
-            data.put("childSessionId", task.getChildSessionId());
-            data.put("childRequestId", task.getChildRequestId());
-            data.put("description", task.getDescription());
-            data.put("content", task.getOutput());
-            data.put("totalToolUseCount", task.getTotalToolUseCount());
-            data.put("totalDurationMs", task.getTotalDurationMs());
-            data.put("run_in_background", true);
-            if (StringUtils.isNotBlank(task.getErrorMsg())) {
-                data.put("errorMsg", task.getErrorMsg());
-            }
-            String observation = ToolObservationSerializer.serializeSuccess(data);
-            int ledgerStatus = RuntimeBackgroundTask.STATUS_COMPLETED.equals(task.getStatus())
-                    ? ExecutionLedgerConstants.STATUS_SUCCESS
-                    : RuntimeBackgroundTask.STATUS_STOPPED.equals(task.getStatus())
-                    ? ExecutionLedgerConstants.STATUS_STOPPED
-                    : ExecutionLedgerConstants.STATUS_FAILED;
-            recorder.finishToolInvocation(ToolInvocationFinishRecord.builder()
-                    .toolInvocationId(invocation.getId())
-                    .runId(run.getId())
-                    .requestId(task.getParentRequestId())
-                    .sessionId(task.getParentSessionId())
-                    .toolCallId(task.getParentToolUseId())
-                    .toolName(AgentDispatchTool.NAME)
-                    .status(ledgerStatus)
-                    .llmObservation(observation)
-                    .toolResult(observation)
-                    .errorMsg(task.getErrorMsg())
-                    .finishedAt(resolveFinishedAt(task))
-                    .build());
-        } catch (Exception e) {
-            log.warn("persisted subagent parent ledger settle failed taskId={}", task.getId(), e);
-        }
-    }
-
     private static LocalDateTime resolveFinishedAt(RuntimeBackgroundTask task) {
         if (task != null && task.getEndedAtMs() != null) {
             return LocalDateTime.ofInstant(
@@ -846,10 +724,7 @@ public final class BackgroundSubAgentExecutor {
             if (StringUtils.isNotBlank(parentToolUseId)) {
                 Map<String, Object> data = result == null
                         ? new LinkedHashMap<>()
-                        : SubAgentObservationBuilder.build(result, toolName, true);
-                data.put("tool", toolName);
-                data.put("ok", completed);
-                data.put("run_in_background", true);
+                        : SubAgentObservationBuilder.buildInternal(result);
                 if (StringUtils.isNotBlank(childSessionId)) {
                     data.put("childSessionId", childSessionId);
                 }
@@ -925,59 +800,25 @@ public final class BackgroundSubAgentExecutor {
         return deps == null ? null : deps.getOptionalBackgroundTaskWakePort();
     }
 
-    /** 已有同 agentId 的后台 run 未收尾：返回可重试的业务失败，不再叠加第二条 run。 */
-    private static Map<String, Object> softBusy(String toolName, String agentId) {
-        Map<String, Object> data = new LinkedHashMap<>();
-        data.put("tool", toolName);
-        data.put("ok", false);
-        data.put("status", RuntimeBackgroundTask.STATUS_RUNNING);
-        data.put("agentCreated", StringUtils.isNotBlank(agentId));
-        data.put("resumable", false);
-        data.put("retryable", true);
-        if (StringUtils.isNotBlank(agentId)) {
-            data.put("agentId", agentId);
+    private static void cleanupUnstartedTask(RuntimeBackgroundTaskRegistry registry,
+                                             RuntimeBackgroundTask task,
+                                             AgentContext parent,
+                                             String agentId,
+                                             String sessionKey,
+                                             AtomicBoolean cleaned) {
+        if (registry == null || task == null || StringUtils.isBlank(task.getId())) {
+            return;
         }
-        data.put("message", "该子 Agent 正在启动或收尾，请稍后重试。");
-        return data;
-    }
-
-    private static Map<String, Object> rejectedData(String toolName,
-                                                    String agentId,
-                                                    String childSessionId,
-                                                    String description,
-                                                    String subagentType) {
-        Map<String, Object> data = new LinkedHashMap<>();
-        data.put("tool", toolName);
-        data.put("ok", false);
-        data.put("status", RuntimeBackgroundTask.STATUS_FAILED);
-        data.put("agentCreated", false);
-        data.put("resumable", false);
-        data.put("retryable", true);
-        data.put("errorCode", "BACKGROUND_EXECUTOR_REJECTED");
-        data.put("task_type", RuntimeBackgroundTask.TYPE_LOCAL_AGENT);
-        data.put("description", description);
-        data.put("agentType", StringUtils.defaultIfBlank(subagentType, SubAgentRegistry.TYPE_GENERAL_PURPOSE));
-        data.put("errorMsg", "background executor rejected");
-        return data;
-    }
-
-    private static Map<String, Object> quotaDeniedData(String toolName,
-                                                       String errorCode,
-                                                       String reason) {
-        Map<String, Object> data = new LinkedHashMap<>();
-        data.put("tool", toolName);
-        data.put("ok", false);
-        data.put("status", "rejected");
-        data.put("agentCreated", false);
-        data.put("resumable", false);
-        data.put("retryable", true);
-        data.put("errorCode", errorCode);
-        data.put("errorMsg", reason);
-        data.put("retryHint", "请等待已有子 Agent 结束后重新调用 Agent");
-        return data;
-    }
-
-    private static String trimToString(Object value) {
-        return value == null ? "" : String.valueOf(value).trim();
+        if (cleaned != null && !cleaned.compareAndSet(false, true)) {
+            return;
+        }
+        registry.remove(task.getId());
+        registry.rollbackTreeAgent(
+                StringUtils.defaultIfBlank(
+                        task.getRootSessionId(), SubAgentContextFactory.rootSessionId(parent)),
+                SubAgentContextFactory.currentAgentId(parent),
+                agentId);
+        registry.releaseAgentRun(agentId);
+        SessionAgentMailboxHub.evict(sessionKey, agentId);
     }
 }

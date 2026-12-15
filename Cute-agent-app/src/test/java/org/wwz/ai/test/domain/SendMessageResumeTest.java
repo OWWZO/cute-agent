@@ -8,6 +8,7 @@ import org.wwz.ai.domain.agent.runtime.cancel.ActiveAgentRunRegistry;
 import org.wwz.ai.domain.agent.runtime.artifact.ToolArtifactSource;
 import org.wwz.ai.domain.agent.runtime.cancel.RunCancellation;
 import org.wwz.ai.domain.agent.runtime.subagent.SubAgentRegistry;
+import org.wwz.ai.domain.agent.runtime.subagent.SubAgentReadyGate;
 import org.wwz.ai.domain.agent.runtime.subagent.SubAgentResult;
 import org.wwz.ai.domain.agent.runtime.subagent.SubAgentRunner;
 import org.wwz.ai.domain.agent.runtime.tasklist.RuntimeBackgroundTask;
@@ -66,12 +67,16 @@ public class SendMessageResumeTest {
         int runningBefore = registry.listRunning().size();
         ToolResultPayload payload = (ToolResultPayload) tool.execute(Map.of(
                 "to", "agent-live",
+                "summary", "继续检查",
                 "message", "先列目录"), injectContext);
         @SuppressWarnings("unchecked")
         Map<String, Object> data = (Map<String, Object>) payload.getLlmData();
 
-        Assert.assertEquals(Boolean.TRUE, data.get("ok"));
-        Assert.assertEquals(1, data.get("queued"));
+        Assert.assertEquals("success", data.get("status"));
+        Assert.assertEquals("queued", data.get("delivery"));
+        Assert.assertEquals("agent-live", data.get("agentId"));
+        Assert.assertEquals("agent-live", data.get("taskId"));
+        Assert.assertFalse(payload.getFailed());
         Assert.assertEquals(runningBefore, registry.listRunning().size());
         Assert.assertEquals(0, runner.runCount.get());
         SessionAgentMailboxHub.clearAll();
@@ -101,15 +106,19 @@ public class SendMessageResumeTest {
 
         ToolResultPayload payload = (ToolResultPayload) tool.execute(Map.of(
                 "to", "agent-done",
+                "summary", "继续写报告",
                 "message", "继续写报告"), parent);
         @SuppressWarnings("unchecked")
         Map<String, Object> data = (Map<String, Object>) payload.getLlmData();
 
-        Assert.assertEquals(Boolean.TRUE, data.get("ok"));
-        Assert.assertEquals(Boolean.TRUE, data.get("resumed"));
+        Assert.assertEquals("success", data.get("status"));
+        Assert.assertEquals("resumed_background", data.get("delivery"));
         Assert.assertEquals("agent-done", data.get("agentId"));
-        Assert.assertFalse("task_id 不再对模型暴露", data.containsKey("task_id"));
-        Assert.assertEquals(RuntimeBackgroundTask.STATUS_RUNNING, data.get("status"));
+        Assert.assertEquals("agent-done", data.get("taskId"));
+        Assert.assertTrue(String.valueOf(data.get("message")).contains("resumed it in the background"));
+        Assert.assertFalse(data.containsKey("ok"));
+        Assert.assertFalse(data.containsKey("resumed"));
+        Assert.assertFalse(data.containsKey("task_id"));
         Assert.assertTrue(runner.awaitCalled());
         Assert.assertEquals("agent-done", runner.capturedResumeAgentId);
         Assert.assertEquals("sm-1", runner.capturedParentToolUseId);
@@ -136,12 +145,14 @@ public class SendMessageResumeTest {
         int runningBefore = registry.listRunning().size();
         ToolResultPayload payload = (ToolResultPayload) tool.execute(Map.of(
                 "to", "agent-empty",
+                "summary", "再来一次",
                 "message", "再来一次"), injectContext);
         @SuppressWarnings("unchecked")
         Map<String, Object> data = (Map<String, Object>) payload.getLlmData();
 
-        Assert.assertEquals(Boolean.FALSE, data.get("ok"));
-        Assert.assertTrue(String.valueOf(data.get("message")).contains("工作记忆"));
+        Assert.assertEquals("failed", data.get("status"));
+        Assert.assertTrue(String.valueOf(data.get("error")).contains("工作记忆"));
+        Assert.assertTrue(payload.getFailed());
         Assert.assertEquals(runningBefore, registry.listRunning().size());
         Assert.assertEquals(0, runner.runCount.get());
     }
@@ -193,12 +204,17 @@ public class SendMessageResumeTest {
                                   RunCancellation cancellationOverride,
                                   String preferredAgentId,
                                   String explicitParentToolUseId,
-                                  String logicalRunId) {
+                                  String logicalRunId,
+                                  String childRequestIdOverride,
+                                  SubAgentReadyGate readyGate) {
             runCount.incrementAndGet();
             capturedResumeAgentId = resumeAgentId;
             capturedParentToolUseId = explicitParentToolUseId;
             capturedPrompt = prompt;
             called.countDown();
+            if (readyGate != null) {
+                readyGate.markReady();
+            }
             return SubAgentResult.builder()
                     .status(SubAgentResult.STATUS_COMPLETED)
                     .agentId(preferredAgentId)
@@ -206,6 +222,8 @@ public class SendMessageResumeTest {
                     .description(description)
                     .prompt(prompt)
                     .content("ok")
+                    .childSessionId("sub_" + preferredAgentId)
+                    .childRequestId(childRequestIdOverride)
                     .build();
         }
 

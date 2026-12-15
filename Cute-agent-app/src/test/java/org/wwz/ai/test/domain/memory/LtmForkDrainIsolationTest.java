@@ -103,7 +103,7 @@ public class LtmForkDrainIsolationTest {
         List<Message> messages = agent.getMemory().getMessages();
         Assert.assertEquals(1, messages.size());
         Assert.assertTrue(Boolean.TRUE.equals(messages.get(0).getModelOnly()));
-        Assert.assertTrue(messages.get(0).getContent().contains("task-main"));
+        Assert.assertTrue(messages.get(0).getContent().contains("<task-id>agent-1</task-id>"));
     }
 
     private static SessionInboxItem userItem(String sessionId) {
@@ -120,7 +120,7 @@ public class LtmForkDrainIsolationTest {
 
     private static TaskNotification notification(String taskId) {
         return new TaskNotification(taskId, "agent-1", null, "general-purpose", "调研",
-                "completed", "完成", null, 1, 10L, null, 0L);
+                "completed", "完成", null, 1, 10L, null, 0L, null);
     }
 
     private static final class TestAgent extends BaseAgent {

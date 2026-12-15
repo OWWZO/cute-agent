@@ -46,6 +46,7 @@ public class BackgroundTaskPO {
     private String errorMsg;
     private Integer totalToolUseCount;
     private Long totalDurationMs;
+    private Integer totalTokens;
     /** 开始时间，Unix epoch 毫秒。 */
     private Long startedAtMs;
     /** 结束时间，Unix epoch 毫秒；未结束时为 null。 */

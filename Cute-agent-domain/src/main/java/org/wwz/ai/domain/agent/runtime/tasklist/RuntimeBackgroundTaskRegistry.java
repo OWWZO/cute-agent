@@ -398,6 +398,7 @@ public class RuntimeBackgroundTaskRegistry {
                 task.setOutput(result.getContent());
                 task.setTotalToolUseCount(result.getTotalToolUseCount());
                 task.setTotalDurationMs(result.getTotalDurationMs());
+                task.setTotalTokens(result.getTotalTokens());
                 if (StringUtils.isNotBlank(result.getErrorMsg())) {
                     task.setErrorMsg(result.getErrorMsg());
                 }
@@ -506,6 +507,7 @@ public class RuntimeBackgroundTaskRegistry {
                 task.setErrorMsg(StringUtils.defaultIfBlank(result.getErrorMsg(), "failed"));
                 task.setTotalToolUseCount(result.getTotalToolUseCount());
                 task.setTotalDurationMs(result.getTotalDurationMs());
+                task.setTotalTokens(result.getTotalTokens());
             } else {
                 task.setErrorMsg("failed");
             }
@@ -605,6 +607,7 @@ public class RuntimeBackgroundTaskRegistry {
                             applyIfNotNull(done.getAgentType(), task::setAgentType);
                             applyIfNotNull(done.getTotalToolUseCount(), task::setTotalToolUseCount);
                             applyIfNotNull(done.getTotalDurationMs(), task::setTotalDurationMs);
+                            applyIfNotNull(done.getTotalTokens(), task::setTotalTokens);
                             applyIfNotNull(done.getEndedAtMs(), task::setEndedAtMs);
                             releaseTreeSlotLocked(task);
                         }
@@ -728,7 +731,7 @@ public class RuntimeBackgroundTaskRegistry {
 
     /**
      * 沿显式父链判断调用者是否能操作目标子树。SendMessage / TaskStop 默认要求“直接子”，
-     * 只有 TaskStop(recursive=true) 仍用这个方法递归停止整棵子树。
+     * 只有内部子树取消仍用这个方法递归定位后代。
      */
     public boolean callerOwnsTask(RuntimeBackgroundTask task, String callerAgentId) {
         if (task == null || StringUtils.isBlank(callerAgentId)) {

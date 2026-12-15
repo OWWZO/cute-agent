@@ -48,6 +48,11 @@ public class ToolResultPayload {
 
     private String imageMimeType;
 
+    /** 父子会话身份的内部投影元数据，不进入 llmData / 模型可见 JSON。 */
+    private String childSessionId;
+
+    private String childRequestId;
+
     /**
      * 是否失败。
      */

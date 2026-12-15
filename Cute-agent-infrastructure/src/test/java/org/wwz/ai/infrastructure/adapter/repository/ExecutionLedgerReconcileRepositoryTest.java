@@ -26,6 +26,11 @@ public class ExecutionLedgerReconcileRepositoryTest {
             }
 
             @Override
+            public List<BackgroundTaskPO> selectByParentSessionId(String parentSessionId, int limit) {
+                return List.of();
+            }
+
+            @Override
             public BackgroundTaskPO selectBySessionAndTaskId(String sessionId, String taskId) {
                 return null;
             }

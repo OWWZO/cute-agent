@@ -45,7 +45,7 @@ public class SessionInboxBaseAgentDrainTest {
         Assert.assertEquals(2, messages.size());
         Assert.assertTrue(messages.get(0).getContent().contains("用户指导"));
         Assert.assertFalse(Boolean.TRUE.equals(messages.get(0).getModelOnly()));
-        Assert.assertTrue(messages.get(1).getContent().contains("task-1"));
+        Assert.assertTrue(messages.get(1).getContent().contains("agent-1"));
         Assert.assertTrue(Boolean.TRUE.equals(messages.get(1).getModelOnly()));
 
         Set<Long> consumed = context.control().drainConsumedInboxItemIds();
@@ -130,7 +130,7 @@ public class SessionInboxBaseAgentDrainTest {
     private static SessionInboxItem backgroundItem(long id) {
         TaskNotification notification = new TaskNotification(
                 "task-1", "agent-1", null, "general-purpose", "调研",
-                "completed", "完成", null, 1, 10L, null, 0L);
+                "completed", "完成", null, 1, 10L, null, 0L, null);
         return SessionInboxItem.builder()
                 .id(id)
                 .sessionId("sess-inbox-drain")

@@ -54,6 +54,7 @@ public final class SessionInboxPayloads {
         payload.put("totalDurationMs", notification.totalDurationMs());
         payload.put("parentToolUseId", notification.parentToolUseId());
         payload.put("createdAt", notification.createdAt());
+        payload.put("totalTokens", notification.totalTokens());
         return payload.toJSONString();
     }
 
@@ -78,7 +79,8 @@ public final class SessionInboxPayloads {
                     payload.getInteger("totalToolUseCount"),
                     payload.getLong("totalDurationMs"),
                     payload.getString("parentToolUseId"),
-                    payload.getLongValue("createdAt"));
+                    payload.getLongValue("createdAt"),
+                    payload.getInteger("totalTokens"));
         } catch (Exception e) {
             log.warn("session inbox notification payload decode failed type={} payloadChars={}",
                     e.getClass().getSimpleName(), payloadJson.length());

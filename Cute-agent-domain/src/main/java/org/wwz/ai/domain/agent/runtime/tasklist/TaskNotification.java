@@ -16,7 +16,8 @@ public record TaskNotification(
         Integer totalToolUseCount,
         Long totalDurationMs,
         String parentToolUseId,
-        long createdAt) {
+        long createdAt,
+        Integer totalTokens) {
 
     public static TaskNotification from(RuntimeBackgroundTask task, String parentToolUseId) {
         if (task == null) {
@@ -34,7 +35,8 @@ public record TaskNotification(
                 task.getTotalToolUseCount(),
                 task.getTotalDurationMs(),
                 parentToolUseId,
-                task.getEndedAtMs() == null ? System.currentTimeMillis() : task.getEndedAtMs());
+                task.getEndedAtMs() == null ? System.currentTimeMillis() : task.getEndedAtMs(),
+                task.getTotalTokens());
     }
 
     public boolean completed() {

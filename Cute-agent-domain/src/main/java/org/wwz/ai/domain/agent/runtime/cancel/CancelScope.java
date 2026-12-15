@@ -11,6 +11,6 @@ public enum CancelScope {
     /** 单个 Agent：TaskStop 默认只停目标，不级联到它的后代。 */
     AGENT,
 
-    /** 目标及其运行中的后代：TaskStop(recursive=true)。 */
+    /** 目标及其运行中的后代：内部整棵子树取消。 */
     SUBTREE
 }

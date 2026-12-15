@@ -18,12 +18,15 @@ public class TaskStopScopeTest {
     public void defaultStopDoesNotTouchGrandchild() {
         Fixture fixture = new Fixture();
         ToolResultPayload payload = (ToolResultPayload) new TaskStopTool().execute(
-                Map.of("agent_id", "child"), fixture.rootContext);
+                Map.of("task_id", "child"), fixture.rootContext);
 
-        Assert.assertEquals(Boolean.FALSE, payload.getFailed());
+        Assert.assertFalse(payload.getFailed());
         Map<?, ?> data = (Map<?, ?>) payload.getLlmData();
-        Assert.assertEquals(Boolean.FALSE, data.get("recursive"));
-        Assert.assertEquals(1, ((java.util.List<?>) data.get("stoppedAgentIds")).size());
+        Assert.assertEquals("Successfully stopped task: child (local_agent)", data.get("message"));
+        Assert.assertEquals("child", data.get("task_id"));
+        Assert.assertEquals("local_agent", data.get("task_type"));
+        Assert.assertFalse(data.containsKey("recursive"));
+        Assert.assertFalse(data.containsKey("stoppedAgentIds"));
         Assert.assertEquals(RuntimeBackgroundTask.STATUS_STOPPED,
                 fixture.registry.findLatestByAgentId("child").orElseThrow().getStatus());
         Assert.assertEquals(RuntimeBackgroundTask.STATUS_RUNNING,
@@ -31,27 +34,32 @@ public class TaskStopScopeTest {
     }
 
     @Test
-    public void recursiveStopTouchesGrandchild() {
+    public void modelSchemaOnlyExposesTaskIdAndRecursiveIsIgnored() {
         Fixture fixture = new Fixture();
         java.util.Map<String, Object> params = new java.util.LinkedHashMap<>();
-        params.put("agent_id", "child");
+        params.put("task_id", "child");
         params.put("recursive", true);
         ToolResultPayload payload = (ToolResultPayload) new TaskStopTool().execute(
                 params, fixture.rootContext);
 
-        Assert.assertEquals(Boolean.FALSE, payload.getFailed());
-        Map<?, ?> data = (Map<?, ?>) payload.getLlmData();
-        Assert.assertEquals(Boolean.TRUE, data.get("recursive"));
-        Assert.assertEquals(2, ((java.util.List<?>) data.get("stoppedAgentIds")).size());
+        Assert.assertFalse(payload.getFailed());
         Assert.assertEquals(RuntimeBackgroundTask.STATUS_STOPPED,
+                fixture.registry.findLatestByAgentId("child").orElseThrow().getStatus());
+        Assert.assertEquals("旧 recursive 参数不暴露也不扩展模型面停止范围",
+                RuntimeBackgroundTask.STATUS_RUNNING,
                 fixture.registry.findLatestByAgentId("grandchild").orElseThrow().getStatus());
+
+        Map<String, Object> schema = new TaskStopTool().toParams();
+        Assert.assertEquals(java.util.List.of("task_id"), schema.get("required"));
+        Assert.assertEquals(java.util.Set.of("task_id"),
+                ((Map<?, ?>) schema.get("properties")).keySet());
     }
 
     @Test
     public void rootCannotStopGrandchild() {
         Fixture fixture = new Fixture();
         ToolResultPayload payload = (ToolResultPayload) new TaskStopTool().execute(
-                Map.of("agent_id", "grandchild"), fixture.rootContext);
+                Map.of("task_id", "grandchild"), fixture.rootContext);
 
         Assert.assertEquals(Boolean.TRUE, payload.getFailed());
         Assert.assertEquals("not_owned", payload.getErrorMsg());

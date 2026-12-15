@@ -13,6 +13,7 @@ import org.wwz.ai.domain.agent.runtime.tool.ToolObservationFormatter;
 import org.wwz.ai.domain.agent.runtime.tool.ToolObservationSerializer;
 import org.wwz.ai.domain.agent.runtime.tool.ToolResultPayload;
 import org.wwz.ai.domain.agent.runtime.tool.canvas.CanvasPublishArgSalvage;
+import org.wwz.ai.domain.agent.runtime.tool.common.WebFetchTool;
 import org.wwz.ai.domain.agent.runtime.tool.common.WebSearchTool;
 import org.wwz.ai.domain.agent.runtime.askuser.UserInputRequiredException;
 import org.wwz.ai.domain.agent.runtime.desktopcontrol.DesktopControlRequiredException;
@@ -600,6 +601,8 @@ final class ToolExecutionPipeline {
                     .structuredOutput(payload.getStructuredOutput())
                     .base64Image(payload.getBase64Image())
                     .imageMimeType(payload.getImageMimeType())
+                    .childSessionId(payload.getChildSessionId())
+                    .childRequestId(payload.getChildRequestId())
                     .failed(failed)
                     .errorMsg(StringUtils.defaultIfBlank(payload.getErrorMsg(), failure))
                     .build();
@@ -632,17 +635,19 @@ final class ToolExecutionPipeline {
     }
 
     static String toolFailureSignal(String toolName, Object data, String rawText) {
-        if (isWebSearchTool(toolName)) {
-            return webSearchFailureSignal(data, rawText);
+        if (isWebSearchTool(toolName) || isWebFetchTool(toolName)) {
+            return topLevelFailureSignal(data, rawText);
         }
         return toolFailureSignal(data, rawText, true);
     }
 
     /**
-     * WebSearch 的 hits 是搜索结果内容，不是本次调用状态。
-     * 只检查顶层 ok/status 和明确错误字段，避免命中标题/摘要里的 HTTP 403 被误判为工具失败。
+     * WebSearch 的 hits 和 WebFetch 的正文/metadata 都是工具数据，不是本次调用状态。
+     * 只检查顶层 ok/status 和明确错误字段，避免命中搜索结果里的 HTTP 403、
+     * 或 WebFetch 直连失败后由 Reader 回退成功时留下的 metadata.originalError，
+     * 被误判为工具失败。
      */
-    private static String webSearchFailureSignal(Object data, String rawText) {
+    private static String topLevelFailureSignal(Object data, String rawText) {
         if (!(data instanceof Map<?, ?> map)) {
             String text = data == null ? rawText : String.valueOf(data);
             return StringUtils.startsWith(text, "MCP_COOLDOWN:") ? text : null;
@@ -666,6 +671,10 @@ final class ToolExecutionPipeline {
 
     private static boolean isWebSearchTool(String toolName) {
         return StringUtils.equalsAnyIgnoreCase(toolName, WebSearchTool.TOOL_NAME, "web_search");
+    }
+
+    private static boolean isWebFetchTool(String toolName) {
+        return StringUtils.equalsAnyIgnoreCase(toolName, WebFetchTool.TOOL_NAME, "web_fetch");
     }
 
     private static String toolFailureSignal(Object data, String rawText, boolean topLevel) {
@@ -852,11 +861,20 @@ final class ToolExecutionPipeline {
      */
     static ToolExecutionOutcome attachSubAgentIdentity(ToolExecutionOutcome outcome,
                                                        ToolResultPayload payload) {
-        if (outcome == null || payload == null || !(payload.getLlmData() instanceof Map<?, ?> data)) {
+        if (outcome == null || payload == null) {
             return outcome;
         }
-        Object childSessionId = data.get("childSessionId");
-        Object childRequestId = data.get("childRequestId");
+        Object childSessionId = payload.getChildSessionId();
+        Object childRequestId = payload.getChildRequestId();
+        if ((childSessionId == null || childRequestId == null)
+                && payload.getLlmData() instanceof Map<?, ?> data) {
+            if (childSessionId == null) {
+                childSessionId = data.get("childSessionId");
+            }
+            if (childRequestId == null) {
+                childRequestId = data.get("childRequestId");
+            }
+        }
         if (childSessionId != null) {
             outcome.setChildSessionId(String.valueOf(childSessionId));
         }

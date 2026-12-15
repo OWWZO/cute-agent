@@ -2,23 +2,22 @@ package org.wwz.ai.domain.agent.runtime.tool.common.planmode;
 
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
-import org.wwz.ai.domain.agent.runtime.agent.AgentContext;
 import org.wwz.ai.domain.agent.adapter.port.BackgroundTaskWakePort;
-import org.wwz.ai.domain.agent.runtime.cancel.ActiveAgentRunRegistry;
+import org.wwz.ai.domain.agent.adapter.port.SubAgentSessionPort;
+import org.wwz.ai.domain.agent.runtime.agent.AgentContext;
 import org.wwz.ai.domain.agent.runtime.cancel.PendingInjectMessage;
 import org.wwz.ai.domain.agent.runtime.inbox.SessionInboxItem;
 import org.wwz.ai.domain.agent.runtime.inbox.SessionInboxPayloads;
 import org.wwz.ai.domain.agent.runtime.inbox.SessionInboxPort;
-import org.wwz.ai.domain.agent.runtime.subagent.BackgroundSubAgentExecutor;
 import org.wwz.ai.domain.agent.runtime.subagent.SubAgentContextFactory;
 import org.wwz.ai.domain.agent.runtime.subagent.SubAgentOwnershipResolver;
 import org.wwz.ai.domain.agent.runtime.subagent.SubAgentRunner;
-import org.wwz.ai.domain.agent.adapter.port.SubAgentSessionPort;
 import org.wwz.ai.domain.agent.runtime.tasklist.RuntimeBackgroundTask;
 import org.wwz.ai.domain.agent.runtime.tasklist.SessionAgentMailboxHub;
 import org.wwz.ai.domain.agent.runtime.tool.BaseTool;
 import org.wwz.ai.domain.agent.runtime.tool.ToolArgs;
 import org.wwz.ai.domain.agent.runtime.tool.ToolResultPayload;
+import org.wwz.ai.domain.agent.runtime.tool.common.AgentOutputFormatter;
 
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -27,10 +26,14 @@ import java.util.Optional;
 import java.util.UUID;
 
 /**
- * 主 Agent → 子 Agent：运行中注入 mailbox；已结束则后台续跑。
+ * 主 Agent → 子 Agent：运行中注入 mailbox；等待/已结束后台续跑。
  */
 @Slf4j
 public class SendMessageTool implements BaseTool {
+
+    private static final int MAX_TO_CHARS = 200;
+    private static final int MAX_SUMMARY_CHARS = 200;
+    private static final int MAX_MESSAGE_CHARS = 20_000;
 
     @Override
     public String getName() {
@@ -39,62 +42,67 @@ public class SendMessageTool implements BaseTool {
 
     @Override
     public String getDescription() {
-        return "向后台子 Agent 发送消息。"
-                + " to 填 agentId。"
-                + " 目标仍在运行或邮箱仍活跃时注入指导，不新开任务。"
-                + " 目标已 completed/failed/stopped 时后台唤醒（同一 agentId），完成结果会自动回传。";
+        return """
+                # SendMessage
+
+                Send a message to another agent.
+
+                ```json
+                {"to": "agent_<uuid>", "summary": "assign task 1", "message": "start on task #1"}
+                ```
+
+                Your plain text output is NOT visible to other agents — to communicate, you MUST call this tool. Messages from agents are delivered automatically; you don't check an inbox. Refer to local agents by the `agentId` returned in the Agent spawn result. To resume a completed agent, use its `agentId`; it resumes in the background and you'll be notified when it finishes.""";
     }
 
     @Override
     public Map<String, Object> toParams() {
         Map<String, Object> to = new LinkedHashMap<>();
         to.put("type", "string");
-        to.put("description", "目标子 Agent 的 agentId");
-
-        Map<String, Object> message = new LinkedHashMap<>();
-        message.put("type", "string");
-        message.put("description", "指导内容，子 Agent 下一步会看到");
+        to.put("description", "Recipient: local agent ID returned by Agent (format agent_<uuid>).");
+        to.put("minLength", 1);
+        to.put("maxLength", MAX_TO_CHARS);
 
         Map<String, Object> summary = new LinkedHashMap<>();
         summary.put("type", "string");
-        summary.put("description", "可选，5-10 字摘要（展示用）");
+        summary.put("description", "A 5-10 word summary shown as a preview in the UI.");
+        summary.put("minLength", 1);
+        summary.put("maxLength", MAX_SUMMARY_CHARS);
+
+        Map<String, Object> message = new LinkedHashMap<>();
+        message.put("type", "string");
+        message.put("description", "Plain text message content");
+        message.put("minLength", 1);
+        message.put("maxLength", MAX_MESSAGE_CHARS);
 
         Map<String, Object> properties = new LinkedHashMap<>();
         properties.put("to", to);
-        properties.put("message", message);
         properties.put("summary", summary);
+        properties.put("message", message);
 
         Map<String, Object> parameters = new LinkedHashMap<>();
         parameters.put("type", "object");
         parameters.put("properties", properties);
-        parameters.put("required", List.of("to", "message"));
+        parameters.put("required", List.of("to", "summary", "message"));
         return parameters;
     }
 
     @Override
     public Object execute(Object input, AgentContext agentContext) {
+        String messageId = newMessageId();
         try {
             Map<String, Object> params = ToolArgs.map(input);
             String to = ToolArgs.str(params.get("to"));
-            String message = ToolArgs.str(params.get("message"));
             String summary = ToolArgs.str(params.get("summary"));
-            if (StringUtils.isBlank(to) || StringUtils.isBlank(message)) {
-                return ToolResultPayload.failure(
-                        "SendMessage 失败：to 与 message 必填",
-                        "SendMessage 失败：to 与 message 必填",
-                        null,
-                        "missing fields");
+            String message = ToolArgs.str(params.get("message"));
+            String invalid = validate(to, summary, message);
+            if (invalid != null) {
+                return failure(messageId, StringUtils.defaultIfBlank(to, null), invalid);
             }
 
             String sessionId = StringUtils.defaultIfBlank(agentContext.getSessionId(), agentContext.getRequestId());
             ResolvedTarget target = resolveTarget(agentContext, to);
             if (target == null || StringUtils.isBlank(target.agentId)) {
-                return ToolResultPayload.softFailData(TaskToolNames.SEND_MESSAGE, Map.of(
-                        "ok", false,
-                        "to", to,
-                        "message", "无法解析目标 agentId。请使用后台 Agent 回执里给出的 agentId。",
-                        "hint", "Agent(run_in_background=true) 后使用返回的 agentId"
-                ));
+                return failure(messageId, to, "无法解析目标 agentId。请使用 Agent 回执里给出的 agentId。");
             }
             String callerAgentId = SubAgentOwnershipResolver.currentAgentId(agentContext);
             boolean directChild = SubAgentOwnershipResolver.ownsDirectChild(
@@ -106,40 +114,43 @@ public class SendMessageTool implements BaseTool {
                         agentContext, target.task, target.agentId);
                 String hint = StringUtils.isBlank(owningParent)
                         ? "请先唤醒/联系派发该 Agent 的父 Agent，再由父 Agent 转发。"
-                        : "请先唤醒/联系直接父 Agent " + owningParent
-                                + "，再由父 Agent 转发。";
-                Map<String, Object> fields = new LinkedHashMap<>();
-                fields.put("ok", false);
-                fields.put("to", to);
-                fields.put("agentId", target.agentId);
-                fields.put("callerAgentId", callerAgentId);
-                fields.put("owningParentAgentId", owningParent);
-                fields.put("hint", hint);
-                return ToolResultPayload.failure(
-                        "SendMessage 失败：agentId=" + target.agentId + " 不是你的直接子 Agent。" + hint,
-                        "SendMessage 失败：agentId=" + target.agentId + " 不是你的直接子 Agent。" + hint,
-                        null,
-                        "not_owned");
+                        : "请先唤醒/联系直接父 Agent " + owningParent + "，再由父 Agent 转发。";
+                String error = "agentId=" + target.agentId + " 不是你的直接子 Agent。" + hint;
+                return failure(messageId, target.agentId, error);
             }
 
             if (isWaitingBackground(target)) {
-                return injectWaiting(agentContext, to, target, message, summary);
+                return injectWaiting(agentContext, messageId, target, message, summary);
             }
             if (SessionAgentMailboxHub.isActive(sessionId, target.agentId)
                     || isBackgroundRunning(agentContext, target)) {
-                return injectRunning(agentContext, sessionId, to, target, message, summary);
+                return injectRunning(agentContext, sessionId, messageId, target, message, summary);
             }
-            return resumeStopped(agentContext, to, target, message, summary);
+            return resumeStopped(agentContext, messageId, target, message, summary);
         } catch (Exception e) {
             log.warn("SendMessage failed", e);
-            String msg = "SendMessage 失败：" + (e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage());
-            return ToolResultPayload.failureFrom(msg, null);
+            String error = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+            return failure(messageId, null, error);
         }
     }
 
+    private static String validate(String to, String summary, String message) {
+        if (StringUtils.isBlank(to) || StringUtils.isBlank(summary) || StringUtils.isBlank(message)) {
+            return "to、summary、message 均必填";
+        }
+        if (to.length() > MAX_TO_CHARS) {
+            return "to 长度不能超过 " + MAX_TO_CHARS;
+        }
+        if (summary.length() > MAX_SUMMARY_CHARS) {
+            return "summary 长度不能超过 " + MAX_SUMMARY_CHARS;
+        }
+        if (message.length() > MAX_MESSAGE_CHARS) {
+            return "message 长度不能超过 " + MAX_MESSAGE_CHARS;
+        }
+        return null;
+    }
+
     private ResolvedTarget resolveTarget(AgentContext agentContext, String to) {
-        // 模型侧只有 agentId 一种句柄：先在本会话的后台任务里找该子 Agent 最近一次运行，
-        // 取不到就直接当 agentId 用（mailbox 可能仍 active，或该子 Agent 从未落过后台任务）。
         Optional<RuntimeBackgroundTask> latest =
                 agentContext.requireBackgroundTasks().findLatestByAgentId(to);
         if (latest.isPresent()) {
@@ -150,61 +161,38 @@ public class SendMessageTool implements BaseTool {
     }
 
     private Object injectRunning(AgentContext agentContext,
-                                  String sessionId,
-                                 String to,
+                                 String sessionId,
+                                 String messageId,
                                  ResolvedTarget target,
                                  String message,
                                  String summary) {
         PendingInjectMessage inject = PendingInjectMessage.builder()
-                .text(StringUtils.isNotBlank(summary)
-                        ? ("[" + summary + "] " + message)
-                        : message)
+                .text("[" + summary + "] " + message)
                 .source(PendingInjectMessage.SOURCE_COORDINATOR)
                 .createdAtMs(System.currentTimeMillis())
                 .build();
         int queued = SessionAgentMailboxHub.offer(sessionId, target.agentId, inject);
         if (queued == SessionAgentMailboxHub.MAILBOX_CLOSED) {
-            // isActive 检查后邮箱被并发关闭：仍在跑说明处于启动/收尾窗口，显式报错让模型稍后重试；
-            // 已结束则回退为后台唤醒，消息不会静默丢失。
             if (isBackgroundRunning(agentContext, target)) {
-                return ToolResultPayload.softFailData(TaskToolNames.SEND_MESSAGE, Map.of(
-                        "ok", false,
-                        "to", to,
-                        "agentId", target.agentId,
-                        "message", "目标子 Agent 正在启动或收尾，邮箱暂不可用，请稍后重试。"
-                ));
+                return failure(messageId, target.agentId,
+                        "目标子 Agent 正在启动或收尾，邮箱暂不可用，请稍后重试。");
             }
-            return resumeStopped(agentContext, to, target, message, summary);
+            return resumeStopped(agentContext, messageId, target, message, summary);
         }
         if (queued < 0) {
-            return ToolResultPayload.softFailData(TaskToolNames.SEND_MESSAGE, Map.of(
-                    "ok", false,
-                    "to", to,
-                    "agentId", target.agentId,
-                    "message", "目标子 Agent 邮箱已满，指导未投递。"
-            ));
+            return failure(messageId, target.agentId, "目标子 Agent 邮箱已满，指导未投递。");
         }
         if (!SessionAgentMailboxHub.isActive(sessionId, target.agentId)) {
-            // 投递与子 Agent 收尾并发：邮箱已关闭时队列会被清空，消息不可能被消费。
-            // 撤回这条消息并回退为后台续跑，避免「返回成功但消息静默丢失」。
             SessionAgentMailboxHub.withdraw(sessionId, target.agentId, inject);
-            return resumeStopped(agentContext, to, target, message, summary);
+            return resumeStopped(agentContext, messageId, target, message, summary);
         }
-        Map<String, Object> fields = new LinkedHashMap<>();
-        fields.put("ok", true);
-        fields.put("to", to);
-        fields.put("agentId", target.agentId);
-        fields.put("queued", queued);
-        fields.put("message", "已投递指导，子 Agent 下一步可见。");
-        return ToolResultPayload.okData(TaskToolNames.SEND_MESSAGE, fields);
+        return success(messageId, target.agentId, "queued",
+                queuedMessage(target.agentId), target.agentId,
+                childSessionIdOf(target.task), childRequestIdOf(target.task));
     }
 
-    /**
-     * WAITING 没有活动线程/邮箱，不能写内存 mailbox；消息必须落 Session Inbox，
-     * 再唤醒同一个 childSessionId 的逻辑任务继续跑。
-     */
     private Object injectWaiting(AgentContext agentContext,
-                                 String to,
+                                 String messageId,
                                  ResolvedTarget target,
                                  String message,
                                  String summary) {
@@ -213,16 +201,10 @@ public class SendMessageTool implements BaseTool {
                 SubAgentContextFactory.newChildSessionId(target.agentId));
         SessionInboxPort inbox = agentContext.sessionInboxPort();
         if (inbox == null) {
-            return ToolResultPayload.softFailData(TaskToolNames.SEND_MESSAGE, Map.of(
-                    "ok", false,
-                    "to", to,
-                    "agentId", target.agentId,
-                    "message", "目标正在等待后台任务，但 Session Inbox 未装配，消息无法持久投递。"
-            ));
+            return failure(messageId, target.agentId,
+                    "目标正在等待后台任务，但 Session Inbox 未装配，消息无法持久投递。");
         }
-        String text = StringUtils.isNotBlank(summary)
-                ? ("[" + summary + "] " + message)
-                : message;
+        String text = "[" + summary + "] " + message;
         SessionInboxItem queued = inbox.offer(SessionInboxItem.builder()
                 .sessionId(childSessionId)
                 .kind(SessionInboxItem.KIND_USER_MESSAGE)
@@ -233,100 +215,83 @@ public class SendMessageTool implements BaseTool {
                 .sourceRunId(agentContext.getRequestId())
                 .build());
         if (queued == null) {
-            return ToolResultPayload.softFailData(TaskToolNames.SEND_MESSAGE, Map.of(
-                    "ok", false,
-                    "to", to,
-                    "agentId", target.agentId,
-                    "message", "消息写入 Session Inbox 失败。"
-            ));
+            return failure(messageId, target.agentId, "消息写入 Session Inbox 失败。");
         }
-        boolean wakeScheduled = false;
         BackgroundTaskWakePort wakePort = agentContext.getRuntimeDependencies() == null
                 ? null
                 : agentContext.getRuntimeDependencies().getOptionalBackgroundTaskWakePort();
         if (wakePort != null) {
             try {
-                wakeScheduled = wakePort.onInboxChanged(childSessionId);
+                wakePort.onInboxChanged(childSessionId);
             } catch (Exception e) {
                 log.warn("SendMessage waiting wake failed agentId={}", target.agentId, e);
             }
         }
-        Map<String, Object> fields = new LinkedHashMap<>();
-        fields.put("ok", true);
-        fields.put("to", to);
-        fields.put("agentId", target.agentId);
-        fields.put("phase", RuntimeBackgroundTask.PHASE_WAITING_BACKGROUND);
-        fields.put("wakeScheduled", wakeScheduled);
-        fields.put("message", "目标正在等待后台任务，消息已持久入队；完成后会在同一逻辑任务中处理。");
-        return ToolResultPayload.okData(TaskToolNames.SEND_MESSAGE, fields);
+        return success(messageId, target.agentId, "resumed_background",
+                queuedMessage(target.agentId), target.agentId,
+                childSessionId, childRequestIdOf(target.task));
     }
 
-    private Object resumeStopped(AgentContext agentContext, String to, ResolvedTarget target,
-                                 String message, String summary) {
+    private Object resumeStopped(AgentContext agentContext,
+                                 String messageId,
+                                 ResolvedTarget target,
+                                 String message,
+                                 String summary) {
         SubAgentRunner subAgentRunner = agentContext.subAgentRunner();
-        ActiveAgentRunRegistry activeAgentRunRegistry = agentContext.activeAgentRunRegistry();
         if (subAgentRunner == null) {
-            return ToolResultPayload.softFailData(TaskToolNames.SEND_MESSAGE, Map.of(
-                    "ok", false,
-                    "to", to,
-                    "agentId", target.agentId,
-                    "message", "无法唤醒子 Agent：SubAgentRunner 未注入。"
-            ));
+            return failure(messageId, target.agentId, "无法唤醒子 Agent：SubAgentRunner 未注入。");
         }
         String childSessionId = SubAgentContextFactory.newChildSessionId(target.agentId);
         SubAgentSessionPort sessionPort = agentContext.getRuntimeDependencies() == null
                 ? null : agentContext.getRuntimeDependencies().getOptionalSubAgentSessionPort();
         try {
             if (target.task == null && (sessionPort == null || !sessionPort.exists(childSessionId))) {
-                Map<String, Object> fields = new LinkedHashMap<>();
-                fields.put("ok", false);
-                fields.put("to", to);
-                fields.put("agentId", target.agentId);
-                fields.put("errorCode", "AGENT_NOT_CREATED");
-                fields.put("message", "目标子 Agent 从未成功创建，无法唤醒；请重新调用 Agent。");
-                return ToolResultPayload.softFailData(TaskToolNames.SEND_MESSAGE, fields);
+                return failure(messageId, target.agentId,
+                        "目标子 Agent 从未成功创建，无法唤醒；请重新调用 Agent。");
             }
             if (!subAgentRunner.hasPersistedMemory(childSessionId)) {
-            Map<String, Object> fields = new LinkedHashMap<>();
-            fields.put("ok", false);
-            fields.put("to", to);
-            fields.put("agentId", target.agentId);
-            fields.put("errorCode", "MEMORY_NOT_FOUND");
-            fields.put("message", "目标子 Agent 已创建，但没有可恢复工作记忆，无法续跑；请重新调用 Agent。");
-            return ToolResultPayload.softFailData(TaskToolNames.SEND_MESSAGE, fields);
+                return failure(messageId, target.agentId,
+                        "目标子 Agent 已创建，但没有可恢复工作记忆，无法续跑；请重新调用 Agent。");
             }
         } catch (RuntimeException e) {
             log.warn("SendMessage working memory lookup failed agentId={}", target.agentId, e);
-            return ToolResultPayload.softFailData(TaskToolNames.SEND_MESSAGE, Map.of(
-                    "ok", false,
-                    "to", to,
-                    "agentId", target.agentId,
-                    "errorCode", "MEMORY_LOOKUP_FAILED",
-                    "message", "目标子 Agent 的工作记忆读取失败，请稍后重试；不要把读取异常当成记忆不存在。"
-            ));
+            return failure(messageId, target.agentId,
+                    "目标子 Agent 的工作记忆读取失败，请稍后重试；不要把读取异常当成记忆不存在。");
         }
-        String description = StringUtils.isNotBlank(summary)
-                ? summary
-                : "resume-" + target.agentId;
         String parentToolUseId = null;
         if (agentContext.getCurrentToolArtifactSource() != null) {
             parentToolUseId = StringUtils.trimToNull(
                     agentContext.getCurrentToolArtifactSource().getToolCallId());
         }
         String type = target.task == null ? null : target.task.getAgentType();
-        return BackgroundSubAgentExecutor.submit(
+        ToolResultPayload launched = subAgentRunner.start(
                 agentContext,
-                subAgentRunner,
-                activeAgentRunRegistry,
-                description,
+                summary,
                 message,
                 type,
                 target.agentId,
                 parentToolUseId,
                 TaskToolNames.SEND_MESSAGE);
+        if (Boolean.TRUE.equals(launched.getFailed())) {
+            return failure(messageId, target.agentId,
+                    StringUtils.defaultIfBlank(launched.getErrorMsg(), "后台唤醒失败"));
+        }
+        Map<?, ?> data = launched.getLlmData() instanceof Map<?, ?> map ? map : Map.of();
+        if (!AgentOutputFormatter.STATUS_ASYNC_LAUNCHED.equals(StringUtils.defaultString(
+                data.get("status") == null ? null : String.valueOf(data.get("status"))))) {
+            return failure(messageId, target.agentId, "后台唤醒失败");
+        }
+        String taskId = StringUtils.firstNonBlank(
+                text(data.get("backgroundTaskId")), text(data.get("agentId")), target.agentId);
+        String previousStatus = target.task == null
+                ? "unknown"
+                : StringUtils.defaultIfBlank(target.task.getStatus(), "unknown");
+        return success(messageId, target.agentId, "resumed_background",
+                resumedMessage(target.agentId, previousStatus), taskId,
+                launched.getChildSessionId(), launched.getChildRequestId());
     }
 
-    private boolean isBackgroundRunning(AgentContext agentContext, ResolvedTarget target) {
+    private static boolean isBackgroundRunning(AgentContext agentContext, ResolvedTarget target) {
         if (target.task != null) {
             return RuntimeBackgroundTask.STATUS_RUNNING.equals(target.task.getStatus());
         }
@@ -347,7 +312,80 @@ public class SendMessageTool implements BaseTool {
                 && RuntimeBackgroundTask.PHASE_WAITING_BACKGROUND.equals(target.task.getPhase());
     }
 
-    private record ResolvedTarget(String agentId, RuntimeBackgroundTask task) {
+    private static ToolResultPayload success(String messageId,
+                                             String agentId,
+                                             String delivery,
+                                             String message,
+                                             String taskId) {
+        return success(messageId, agentId, delivery, message, taskId, null, null);
     }
 
+    private static ToolResultPayload success(String messageId,
+                                             String agentId,
+                                             String delivery,
+                                             String message,
+                                             String taskId,
+                                             String childSessionId,
+                                             String childRequestId) {
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("status", "success");
+        data.put("messageId", messageId);
+        if (StringUtils.isNotBlank(agentId)) {
+            data.put("agentId", agentId);
+        }
+        data.put("delivery", delivery);
+        data.put("message", message);
+        if (StringUtils.isNotBlank(taskId)) {
+            data.put("taskId", taskId);
+        }
+        return ToolResultPayload.builder()
+                .llmData(data)
+                .childSessionId(StringUtils.trimToNull(childSessionId))
+                .childRequestId(StringUtils.trimToNull(childRequestId))
+                .failed(Boolean.FALSE)
+                .build();
+    }
+
+    private static ToolResultPayload failure(String messageId, String agentId, String error) {
+        String resolvedError = StringUtils.defaultIfBlank(error, "SendMessage 失败");
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("status", "failed");
+        data.put("messageId", messageId);
+        if (StringUtils.isNotBlank(agentId)) {
+            data.put("agentId", agentId);
+        }
+        data.put("error", resolvedError);
+        data.put("message", resolvedError);
+        return ToolResultPayload.failureFrom(resolvedError, data);
+    }
+
+    private static String queuedMessage(String agentId) {
+        return "Message queued for delivery to " + StringUtils.defaultString(agentId)
+                + " at its next tool round.";
+    }
+
+    private static String resumedMessage(String agentId, String previousStatus) {
+        return "Agent \"" + StringUtils.defaultString(agentId) + "\" was stopped ("
+                + StringUtils.defaultString(previousStatus)
+                + "); resumed it in the background with your message. You'll be notified when it finishes.";
+    }
+
+    private static String childSessionIdOf(RuntimeBackgroundTask task) {
+        return task == null ? null : task.getChildSessionId();
+    }
+
+    private static String childRequestIdOf(RuntimeBackgroundTask task) {
+        return task == null ? null : task.getChildRequestId();
+    }
+
+    private static String newMessageId() {
+        return "msg_" + UUID.randomUUID().toString().replace("-", "").substring(0, 16);
+    }
+
+    private static String text(Object value) {
+        return value == null ? null : String.valueOf(value);
+    }
+
+    private record ResolvedTarget(String agentId, RuntimeBackgroundTask task) {
+    }
 }

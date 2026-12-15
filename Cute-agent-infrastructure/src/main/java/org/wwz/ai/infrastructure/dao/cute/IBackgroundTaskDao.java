@@ -11,6 +11,9 @@ public interface IBackgroundTaskDao {
 
     List<BackgroundTaskPO> selectBySessionId(@Param("sessionId") String sessionId);
 
+    List<BackgroundTaskPO> selectByParentSessionId(@Param("parentSessionId") String parentSessionId,
+                                                   @Param("limit") int limit);
+
     BackgroundTaskPO selectBySessionAndTaskId(@Param("sessionId") String sessionId,
                                               @Param("taskId") String taskId);
 

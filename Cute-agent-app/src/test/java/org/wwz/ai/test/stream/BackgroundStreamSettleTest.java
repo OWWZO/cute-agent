@@ -135,15 +135,10 @@ public class BackgroundStreamSettleTest {
     public void backgroundIdleDoesNotSettleWhileParentTurnOpen() {
         String sessionId = "sess-bg-parent-open-" + System.nanoTime();
         SessionBackgroundTaskHub.evict(sessionId);
-        SessionInboxPort inbox = Mockito.mock(SessionInboxPort.class);
-        Mockito.when(inbox.hasOutstanding(sessionId)).thenReturn(true);
         try {
             AgentContext parent = AgentContext.builder()
                     .requestId("req-bg-parent-open")
                     .sessionId(sessionId)
-                    .runtimeDependencies(org.wwz.ai.domain.agent.runtime.CuteRuntimeDependencies.builder()
-                            .sessionInboxPort(inbox)
-                            .build())
                     .build();
             Assert.assertFalse("父 run 未 finish 时不得 settle",
                     AgentDispatchTool.shouldSettleParentStream(parent));

@@ -85,7 +85,7 @@ public class BackgroundWakePortStreamSettleTest {
 
     private static TaskNotification notification(String taskId) {
         return new TaskNotification(taskId, "agent-1", null, "general-purpose", "后台任务",
-                "completed", "done", null, 1, 10L, null, 1L);
+                "completed", "done", null, 1, 10L, null, 1L, null);
     }
 
     private static final class NoopWakePort implements BackgroundTaskWakePort {

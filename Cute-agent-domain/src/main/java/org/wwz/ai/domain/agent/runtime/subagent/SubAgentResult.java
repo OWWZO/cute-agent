@@ -47,6 +47,8 @@ public class SubAgentResult {
     private String content;
     private int totalToolUseCount;
     private long totalDurationMs;
+    /** 仅当子会话账本/模型返回真实 token 用量时填写；未知时保持 null。 */
+    private Integer totalTokens;
     private String errorMsg;
     /**
      * 本轮结束时工作记忆是否成功写入（三态）：{@code true}=已写入，{@code false}=写入失败，

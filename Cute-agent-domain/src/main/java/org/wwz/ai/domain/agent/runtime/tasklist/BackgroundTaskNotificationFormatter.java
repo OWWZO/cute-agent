@@ -2,11 +2,11 @@ package org.wwz.ai.domain.agent.runtime.tasklist;
 
 import org.apache.commons.lang3.StringUtils;
 
+import java.util.ArrayList;
 import java.util.List;
 
 /**
- * 后台任务完成通知的模型可见文本（XML 形状对齐 ZCode）。
- * <p>通知只注入模型上下文，不写用户可见 transcript。</p>
+ * 后台任务完成通知的模型可见文本，对齐 ZCode local_agent 无文件版本。
  */
 public final class BackgroundTaskNotificationFormatter {
 
@@ -36,71 +36,75 @@ public final class BackgroundTaskNotificationFormatter {
         if (notification == null) {
             return "";
         }
-        StringBuilder sb = new StringBuilder(256);
-        sb.append("<task-notification>\n");
-        appendTag(sb, "task-id", notification.taskId());
-        appendTag(sb, "agent-id", notification.agentId());
-        appendTag(sb, "child-session-id", notification.childSessionId());
-        appendTag(sb, "tool-use-id", notification.parentToolUseId());
-        appendTag(sb, "status", notification.status());
-        appendTag(sb, "summary", summary(notification));
-        String result = truncate(notification.result());
-        if (StringUtils.isNotBlank(result)) {
-            appendTag(sb, "result", result);
+        String status = notificationStatus(notification.status());
+        List<String> lines = new ArrayList<>();
+        lines.add("<task-notification>");
+        lines.add("<task-id>" + escapeXml(StringUtils.defaultIfBlank(
+                notification.agentId(), notification.taskId())) + "</task-id>");
+        if (StringUtils.isNotBlank(notification.parentToolUseId())) {
+            lines.add("<tool-use-id>" + escapeXml(notification.parentToolUseId()) + "</tool-use-id>");
         }
-        if (StringUtils.isNotBlank(notification.errorMsg())) {
-            appendTag(sb, "error", notification.errorMsg());
+        lines.add("<status>" + status + "</status>");
+        lines.add("<summary>" + escapeXml(summary(notification, status)) + "</summary>");
+        if (notification.result() != null) {
+            lines.add("<result>" + escapeXml(notification.result()) + "</result>");
+        }
+        if (notification.errorMsg() != null) {
+            lines.add("<error>" + escapeXml(notification.errorMsg()) + "</error>");
         }
         String usage = usage(notification);
         if (StringUtils.isNotBlank(usage)) {
-            appendTag(sb, "usage", usage);
+            lines.add(usage);
         }
-        sb.append("</task-notification>");
-        return sb.toString();
+        lines.add("</task-notification>");
+        return truncate(String.join("\n", lines));
     }
 
-    private static String summary(TaskNotification notification) {
+    private static String notificationStatus(String status) {
+        if (RuntimeBackgroundTask.STATUS_COMPLETED.equals(status)) {
+            return "completed";
+        }
+        if (RuntimeBackgroundTask.STATUS_STOPPED.equals(status)) {
+            return "stopped";
+        }
+        return "failed";
+    }
+
+    private static String summary(TaskNotification notification, String status) {
+        String agentType = StringUtils.defaultIfBlank(
+                notification.agentType(), "general-purpose");
         String description = StringUtils.defaultIfBlank(
                 notification.description(),
                 StringUtils.defaultIfBlank(notification.agentId(), notification.taskId()));
-        if (notification.completed()) {
-            return "后台任务 \"" + description + "\" 已完成";
+        String summary = "Agent " + agentType + " task \"" + description + "\" " + status + ".";
+        if ("failed".equals(status) && StringUtils.isNotBlank(notification.errorMsg())) {
+            return summary + " " + notification.errorMsg();
         }
-        String reason = StringUtils.defaultIfBlank(notification.errorMsg(), "未知原因");
-        return "后台任务 \"" + description + "\" 失败：" + reason;
+        return summary;
     }
 
     private static String usage(TaskNotification notification) {
-        StringBuilder usage = new StringBuilder();
+        List<String> segments = new ArrayList<>();
+        if (notification.totalTokens() != null && notification.totalTokens() >= 0) {
+            segments.add("<subagent_tokens>" + notification.totalTokens() + "</subagent_tokens>");
+        }
         if (notification.totalToolUseCount() != null) {
-            usage.append("tools=").append(notification.totalToolUseCount());
+            segments.add("<tool_uses>" + notification.totalToolUseCount() + "</tool_uses>");
         }
         if (notification.totalDurationMs() != null) {
-            if (!usage.isEmpty()) {
-                usage.append(", ");
-            }
-            usage.append("duration=").append(notification.totalDurationMs()).append("ms");
+            segments.add("<duration_ms>" + notification.totalDurationMs() + "</duration_ms>");
         }
-        return usage.toString();
+        if (segments.isEmpty()) {
+            return "";
+        }
+        return "<usage>" + String.join("", segments) + "</usage>";
     }
 
     private static String truncate(String text) {
-        if (text == null) {
-            return null;
-        }
-        if (text.length() <= MAX_RESULT_CHARS) {
+        if (text == null || text.length() <= MAX_RESULT_CHARS) {
             return text;
         }
         return text.substring(0, MAX_RESULT_CHARS) + "\n[truncated]";
-    }
-
-    private static void appendTag(StringBuilder sb, String tag, String value) {
-        if (StringUtils.isBlank(value)) {
-            return;
-        }
-        sb.append('<').append(tag).append('>')
-                .append(escapeXml(value))
-                .append("</").append(tag).append(">\n");
     }
 
     static String escapeXml(String value) {

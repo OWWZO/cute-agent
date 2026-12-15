@@ -85,6 +85,7 @@ public class RuntimeBackgroundTask {
     private volatile String errorMsg;
     private volatile Integer totalToolUseCount;
     private volatile Long totalDurationMs;
+    private volatile Integer totalTokens;
 
     /** 任务级取消令牌（TaskStop / 父 run cancel） */
     @ToString.Exclude

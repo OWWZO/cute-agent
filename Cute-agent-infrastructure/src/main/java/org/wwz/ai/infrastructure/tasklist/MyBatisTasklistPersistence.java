@@ -106,6 +106,28 @@ public class MyBatisTasklistPersistence implements TasklistPersistencePort {
     }
 
     @Override
+    public List<RuntimeBackgroundTask> findBackgroundTasksByParentSessionId(String parentSessionId,
+                                                                            int limit) {
+        if (StringUtils.isBlank(parentSessionId)) {
+            return List.of();
+        }
+        int bounded = limit <= 0 ? 200 : Math.min(limit, 500);
+        List<BackgroundTaskPO> rows =
+                backgroundTaskDao.selectByParentSessionId(parentSessionId.trim(), bounded);
+        if (rows == null || rows.isEmpty()) {
+            return List.of();
+        }
+        List<RuntimeBackgroundTask> tasks = new ArrayList<>(rows.size());
+        for (BackgroundTaskPO row : rows) {
+            RuntimeBackgroundTask task = toBackgroundTask(row);
+            if (task != null) {
+                tasks.add(task);
+            }
+        }
+        return tasks;
+    }
+
+    @Override
     public List<RuntimeBackgroundTask> findRunningBackgroundTasksByOwner(String rootSessionId,
                                                                          String ownerAgentId) {
         if (StringUtils.isBlank(rootSessionId) || StringUtils.isBlank(ownerAgentId)) {
@@ -211,6 +233,7 @@ public class MyBatisTasklistPersistence implements TasklistPersistencePort {
                 .errorMsg(row.getErrorMsg())
                 .totalToolUseCount(row.getTotalToolUseCount())
                 .totalDurationMs(row.getTotalDurationMs())
+                .totalTokens(row.getTotalTokens())
                 .startedAtMs(row.getStartedAtMs() == null ? 0L : row.getStartedAtMs())
                 .endedAtMs(row.getEndedAtMs())
                 .notified(Boolean.TRUE.equals(row.getNotified()))
@@ -244,6 +267,7 @@ public class MyBatisTasklistPersistence implements TasklistPersistencePort {
         po.setErrorMsg(task.getErrorMsg());
         po.setTotalToolUseCount(task.getTotalToolUseCount());
         po.setTotalDurationMs(task.getTotalDurationMs());
+        po.setTotalTokens(task.getTotalTokens());
         po.setStartedAtMs(task.getStartedAtMs());
         po.setEndedAtMs(task.getEndedAtMs());
         po.setNotified(Boolean.TRUE.equals(task.getNotified()));

@@ -143,6 +143,6 @@ public class SessionNotificationHubCleanupTest {
 
     private static TaskNotification notification(String taskId) {
         return new TaskNotification(taskId, "agent-1", null, "general-purpose", "调研",
-                "completed", "完成", null, 1, 10L, null, 0L);
+                "completed", "完成", null, 1, 10L, null, 0L, null);
     }
 }

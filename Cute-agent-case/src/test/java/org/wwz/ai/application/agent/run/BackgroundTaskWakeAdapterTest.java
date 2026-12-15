@@ -114,6 +114,6 @@ public class BackgroundTaskWakeAdapterTest {
 
     private static TaskNotification notification() {
         return new TaskNotification("t-1", "agent-1", "child-1", null, "desc",
-                RuntimeBackgroundTask.STATUS_COMPLETED, "ok", null, 1, 10L, null, 0L);
+                RuntimeBackgroundTask.STATUS_COMPLETED, "ok", null, 1, 10L, null, 0L, null);
     }
 }

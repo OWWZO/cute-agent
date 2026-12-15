@@ -68,7 +68,7 @@ final class ToolBatchRunner {
             while (true) {
                 if (context != null && context.isRunCancelled()) {
                     log.info("{} tool batch cancelled, cancelling unfinished tools", context.getRequestId());
-                    cancelAll(executionFutures);
+                    cancelAll(executionFutures, commands);
                     return;
                 }
 
@@ -77,7 +77,7 @@ final class ToolBatchRunner {
                     long remainingNanos = deadlineNanos - System.nanoTime();
                     if (remainingNanos <= 0L) {
                         log.error("{} tool batch timed out after {}s", requestId(), timeoutSeconds);
-                        cancelAll(executionFutures);
+                        cancelAll(executionFutures, commands);
                         return;
                     }
                     waitNanos = Math.min(waitNanos, remainingNanos);
@@ -93,7 +93,7 @@ final class ToolBatchRunner {
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             log.warn("{} tool batch interrupted, cancelling unfinished tools", requestId());
-            cancelAll(executionFutures);
+            cancelAll(executionFutures, commands);
         } catch (ExecutionException e) {
             Throwable root = unwrap(e.getCause());
             // 批次截止时间由上面的 polling 分支负责；这里的 TimeoutException 来自工具/HTTP 自身，
@@ -103,7 +103,7 @@ final class ToolBatchRunner {
             } else {
                 log.error("{} tool batch join failed; cancelling unfinished siblings", requestId(), root);
             }
-            cancelAll(executionFutures);
+            cancelAll(executionFutures, commands);
         }
     }
 
@@ -120,14 +120,23 @@ final class ToolBatchRunner {
         return unwrap(error) instanceof CancellationException;
     }
 
-    private void cancelAll(List<CompletableFuture<?>> executionFutures) {
+    private void cancelAll(List<CompletableFuture<?>> executionFutures,
+                           List<ToolCall> commands) {
         if (executionFutures == null) {
             return;
         }
-        for (CompletableFuture<?> executionFuture : executionFutures) {
-            if (executionFuture != null && !executionFuture.isDone()) {
-                executionFuture.cancel(true);
+        for (int index = 0; index < executionFutures.size(); index++) {
+            CompletableFuture<?> executionFuture = executionFutures.get(index);
+            if (executionFuture == null || executionFuture.isDone()) {
+                continue;
             }
+            boolean agentDispatch = commands != null
+                    && index < commands.size()
+                    && isAgentDispatchTool(commands.get(index));
+            // 停止是“喊话 + 关火 + 记账”，不是中断 Agent 逻辑线程：
+            // 子 Agent 由父取消令牌在检查点自行退出并完成 JDBC 收尾；
+            // 普通工具仍允许中断，以尽快释放阻塞中的网络/沙箱等待。
+            executionFuture.cancel(!agentDispatch);
         }
     }
 

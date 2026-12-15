@@ -4,27 +4,19 @@ import com.alibaba.fastjson.JSON;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.wwz.ai.domain.agent.runtime.agent.AgentContext;
-import org.wwz.ai.domain.agent.runtime.cancel.ActiveAgentRunRegistry;
 import org.wwz.ai.domain.agent.runtime.subagent.BackgroundSubAgentExecutor;
-import org.wwz.ai.domain.agent.runtime.subagent.SubAgentDefinition;
-import org.wwz.ai.domain.agent.runtime.subagent.SubAgentExecutionMode;
-import org.wwz.ai.domain.agent.runtime.subagent.SubAgentExecutionScope;
 import org.wwz.ai.domain.agent.runtime.subagent.SubAgentRegistry;
-import org.wwz.ai.domain.agent.runtime.subagent.SubAgentObservationBuilder;
-import org.wwz.ai.domain.agent.runtime.subagent.SubAgentResult;
 import org.wwz.ai.domain.agent.runtime.subagent.SubAgentRunner;
-import org.wwz.ai.domain.agent.runtime.subagent.SubAgentTreeLimits;
 import org.wwz.ai.domain.agent.runtime.tool.BaseTool;
 import org.wwz.ai.domain.agent.runtime.tool.ToolResultPayload;
 
-import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
 /**
  * 主 Agent 派发子 Agent 的工具入口。只创建新子 Agent。
- * 默认同步阻塞；run_in_background=true 时注册后台任务并立即返回 task_id。
+ * 默认同步阻塞；run_in_background=true 时等子会话就绪后返回 async_launched。
  */
 @Slf4j
 public class AgentDispatchTool implements BaseTool {
@@ -49,33 +41,7 @@ public class AgentDispatchTool implements BaseTool {
 
     private String buildDescription(AgentContext context) {
         SubAgentRegistry subAgentRegistry = resolveSubAgentRegistry(context);
-        StringBuilder sb = new StringBuilder();
-        sb.append("派发一个新的子 Agent 执行独立任务。")
-                .append("默认阻塞等待完成后返回精简报告；run_in_background=true 时立即返回 agentId。")
-                .append("同轮并行派发时，请直接在同一次回复中调用多个 Agent；每个 Agent 只负责一个边界清晰、可独立交付的子任务。")
-                .append("同树同时存活的子 Agent 上限为 ")
-                .append(SubAgentTreeLimits.MAX_ALIVE_AGENTS_PER_TREE)
-                .append("、树深上限为 ")
-                .append(SubAgentTreeLimits.MAX_DELEGATION_DEPTH)
-                .append("；超过上限的调用会被拒绝。")
-                .append("回执 status=rejected 表示没有创建子 Agent，不能续跑；请等待已有子 Agent 结束后重新派发。")
-                .append("后台运行中：完成结果自动回传；TaskStop 取消、SendMessage 中途指导。")
-                .append("已结束/失败/停止的子 Agent 用 SendMessage(to=agentId, message=…) 后台唤醒，不要用本工具续跑。")
-                .append("新任务：子 Agent 从零上下文开始，请在 prompt 中写全背景与交付要求。")
-                .append("可用 subagent_type：");
-        List<String> lines = new ArrayList<>();
-        if (subAgentRegistry != null) {
-            for (SubAgentDefinition def : subAgentRegistry.list()) {
-                lines.add(def.getAgentType() + " — " + def.getWhenToUse());
-            }
-        }
-        if (lines.isEmpty()) {
-            sb.append(SubAgentRegistry.TYPE_GENERAL_PURPOSE);
-        } else {
-            sb.append(String.join("; ", lines));
-        }
-        sb.append("。省略 subagent_type 时默认 general-purpose。不要用本工具做简单单次查询。");
-        return sb.toString();
+        return AgentToolDescriptionBuilder.describe(subAgentRegistry);
     }
 
     @Override
@@ -93,32 +59,20 @@ public class AgentDispatchTool implements BaseTool {
         SubAgentRegistry subAgentRegistry = resolveSubAgentRegistry(context);
         Map<String, Object> description = new LinkedHashMap<>();
         description.put("type", "string");
-        description.put("description", "任务短描述，3-5 个词，用于展示与日志");
+        description.put("description", "A short (3-5 word) description of the task");
 
         Map<String, Object> prompt = new LinkedHashMap<>();
         prompt.put("type", "string");
-        prompt.put("description",
-                "交给子 Agent 的任务说明。须写全背景与交付要求；本工具只创建新实例。\n"
-                        + "如果子 Agent 会写入工作区文件，prompt 开头必须写明：\n"
-                        + "1. 工作目录：本次子 Agent 负责的目录或文件\n"
-                        + "2. 只读目录：哪些目录只能读不能写\n"
-                        + "3. 交付文件：最终必须写到哪个路径\n"
-                        + "4. 禁止事项：不要删除、覆盖、同步或修改其它 Agent 负责的目录\n"
-                        + "并发派发多个子 Agent 时，必须给它们分配互不重叠的写入路径。\n"
-                        + "如果无法分配，就不要并发派发写文件的子 Agent。");
+        prompt.put("description", "The task for the agent to perform");
 
         Map<String, Object> subagentType = new LinkedHashMap<>();
         subagentType.put("type", "string");
-        String typeHint = "子 Agent 类型；省略则 general-purpose。可用: "
-                + (subAgentRegistry == null || subAgentRegistry.listTypeNames().isEmpty()
-                ? SubAgentRegistry.TYPE_GENERAL_PURPOSE
-                : String.join(", ", subAgentRegistry.listTypeNames()));
-        subagentType.put("description", typeHint);
+        subagentType.put("description", "The type of specialized agent to use for this task");
 
         Map<String, Object> runInBackground = new LinkedHashMap<>();
         runInBackground.put("type", "boolean");
         runInBackground.put("description",
-                "设为 true 时后台运行：立即返回 agentId。完成结果自动回传，SendMessage 中途指导，TaskStop 取消");
+                "Set to true to run this agent in the background. You will be notified when it completes.");
 
         Map<String, Object> properties = new LinkedHashMap<>();
         properties.put("description", description);
@@ -153,8 +107,8 @@ public class AgentDispatchTool implements BaseTool {
             if (StringUtils.isNotBlank(resumeAgentId)) {
                 return ToolResultPayload.failureFrom(
                         "Agent 执行失败：resume_agent_id 已移除。请用 SendMessage(to=\""
-                                + resumeAgentId + "\", message=…) 指导运行中的子 Agent 或唤醒已结束的子 Agent。",
-                        Map.of("hint", "SendMessage(to=\"" + resumeAgentId + "\", message=\"…\")",
+                                + resumeAgentId + "\", summary=…, message=…) 指导运行中的子 Agent 或唤醒已结束的子 Agent。",
+                        Map.of("hint", "SendMessage(to=\"" + resumeAgentId + "\", summary=\"…\", message=\"…\")",
                                 "agentId", resumeAgentId));
             }
             if (StringUtils.isBlank(prompt)) {
@@ -173,46 +127,18 @@ public class AgentDispatchTool implements BaseTool {
             if (subAgentRunner == null) {
                 return ToolResultPayload.failureFrom("Agent 执行失败：SubAgentRunner 未注入", null);
             }
-            ActiveAgentRunRegistry activeAgentRunRegistry = agentContext.activeAgentRunRegistry();
 
             // 必须在当前线程捕获：currentToolArtifactSource 是 ThreadLocal，
             // 后台线程不会继承，否则子事件丢失 parentToolUseId 并泄漏到主时间线。
             String parentToolUseId = captureParentToolUseId(agentContext);
-
-            if (background) {
-                return BackgroundSubAgentExecutor.submit(
-                        agentContext, subAgentRunner, activeAgentRunRegistry,
-                        description, prompt, subagentType, null, parentToolUseId, NAME);
-            }
-
-            SubAgentResult result = subAgentRunner.run(
-                    agentContext, description, prompt, subagentType,
-                    null, null, null, parentToolUseId);
-            Map<String, Object> data = SubAgentObservationBuilder.build(result, NAME, false);
-            data.put("executionMode",
-                    SubAgentExecutionScope.isInline()
-                            ? SubAgentExecutionMode.INLINE
-                            : SubAgentExecutionMode.POOL);
-            if (!result.isCompleted()) {
-                return ToolResultPayload.failureFrom(
-                        StringUtils.defaultIfBlank(result.getErrorMsg(), "Agent 执行失败"),
-                        data);
-            }
-            return ToolResultPayload.fromData(data);
+            return subAgentRunner.launch(
+                    agentContext, description, prompt, subagentType, background,
+                    parentToolUseId, NAME);
         } catch (Exception e) {
             log.error("Agent dispatch tool failed", e);
             String msg = "Agent 执行失败：" + (e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage());
             return ToolResultPayload.failureFrom(msg, null);
         }
-    }
-
-    /**
-     * 初始 Agent 回执落账后，若后台任务已经快速结束，补写一次最终 observation。
-     */
-    public static void settleLedgerIfTerminal(AgentContext parent,
-                                               String parentToolUseId,
-                                               String runningObservation) {
-        BackgroundSubAgentExecutor.settleLedgerIfTerminal(parent, parentToolUseId, runningObservation);
     }
 
     /**
