@@ -580,7 +580,7 @@ P3 要点：
 
 ### 12.11 修复 domain 模块的 logback 类遮蔽（原 12.4 的 7 项既有失败）
 
-**结论先说：不是版本冲突，是 fat jar 的类遮蔽。**
+**历史诊断结论：不是版本冲突，是 fat jar 的类遮蔽；当前已改为非 fat jar 根治。**
 
 `cn.bugstack.wrench:xfg-wrench-starter-design-framework:3.0.0` 是一个 fat jar，内部打包了
 **578 个 `ch.qos.logback.**` 类**和 **44 个 `org.slf4j.**` 类**（1.2.x / 1.7.x 时代的版本）。
@@ -610,13 +610,13 @@ javap -cp spring-boot-3.4.3.jar org.springframework.boot.logging.logback.RootLog
 #   -> ExecutionStatus configure(LoggerContext)                （新，与上面对得上）
 ```
 
-**修复方式**：在**声明 xfg-wrench 的那个模块**里，把 `logback-classic` / `logback-core`
+**当时临时修复**：在**声明 xfg-wrench 的那个模块**里，把 `logback-classic` / `logback-core`
 显式声明在它**之前**，靠 classpath 顺序压过 fat jar。
 
 ⚠️ 踩坑：把 logback 加到**父 pom 的 `<dependencies>`** 里**不管用** —— 实测反而让
 `logback-classic` 从 #76 掉到 #94（父依赖并未先于子依赖进入 classpath）。必须写在模块自己的 pom 中。
 
-| 模块 | 修复前 | 修复后 |
+| 模块 | 临时修复前 | 临时修复后 |
 |---|---|---|
 | `Reactor-agent-domain` | logback #76 **早于** xfg-wrench #69 ❌ | logback #69 晚于 xfg-wrench #71 ✅ |
 | `Reactor-agent-case` | logback #155 **早于** xfg-wrench #151 ❌ | logback #0 ✅ |
@@ -624,13 +624,18 @@ javap -cp spring-boot-3.4.3.jar org.springframework.boot.logging.logback.RootLog
 | `Reactor-agent-trigger` | 正常 | 正常 |
 | `Reactor-agent-app` | 正常 | 正常 |
 
-**验证结果**：
+**当前根治方式（2026-12-15）**：根 `pom.xml` 不再导入 `xfg-wrench-bom:3.0.0`，改用官方
+非 fat jar `cn.bugstack.wrench:xfg-wrench-starter-design-framework:3.3.0-springframework-4.0`；
+相关 `DynamicContext` 已按新版本类继承关系调整，`logback-classic` / `logback-core` 版本由
+Spring Boot BOM 统一管理。这样不再依赖 pom 声明顺序压过 fat jar 内嵌类，原 classpath 顺序
+风险已消除。
+
+**验证结果（历史 + 当前）**：
 
 | 命令 | 结果 |
 |---|---|
 | `mvn -o -pl Reactor-agent-domain test` | **316 运行 / 0 失败 / 0 错误**（原 7 项错误全部消失） |
 | `mvn -o -pl Reactor-agent-app -am test -DskipTests=false -Dtest='Skill*Test'` | 44 通过 / 0 失败 |
 
-**遗留风险**：`xfg-wrench-starter-design-framework` 升级版本、或有人调整 pom 里依赖的声明顺序，
-遮蔽就可能复发。复核方法：跑上面的第 1、2 步，确认 `logback-classic` 在 classpath 中的下标
-小于 `xfg-wrench`。根治方案是让上游产出一个**不含内嵌 logback / slf4j 的干净 jar**。
+**后续约束**：不要重新引入 `xfg-wrench-bom:3.0.0` 或 3.0.0 fat jar；升级 `xfg-wrench` 时继续
+使用官方非 fat 版本并确认其不再内嵌 `ch.qos.logback.**` / `org.slf4j.**`。

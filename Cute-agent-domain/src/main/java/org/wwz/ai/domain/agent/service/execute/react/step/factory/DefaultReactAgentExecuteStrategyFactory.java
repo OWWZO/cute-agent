@@ -4,6 +4,7 @@ import cn.bugstack.wrench.design.framework.tree.StrategyHandler;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
+import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
@@ -34,10 +35,12 @@ public class DefaultReactAgentExecuteStrategyFactory {
      * 节点间状态：仅保留入口 printer 与 Prepare/Run 产出。
      */
     @Data
+    @EqualsAndHashCode(callSuper = false)
     @Builder
     @AllArgsConstructor
     @NoArgsConstructor
-    public static class DynamicContext {
+    public static class DynamicContext
+            extends cn.bugstack.wrench.design.framework.tree.DynamicContext {
         private Printer printer;
         private AgentContext agentContext;
         private ReActAgent executor;
