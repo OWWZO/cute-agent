@@ -60,6 +60,13 @@ public class ToolResultPayload {
     private Boolean failed = Boolean.FALSE;
 
     /**
+     * llmData 是否由 {@link #okData} / {@link #softFailData} 注入过 {@code tool + ok} 信封。
+     * 只影响模型可见文本的剥离，不改写 llmData 与 toolResult 本身。
+     */
+    @Builder.Default
+    private Boolean enveloped = Boolean.FALSE;
+
+    /**
      * 工具错误信息。
      */
     private String errorMsg;
@@ -103,7 +110,7 @@ public class ToolResultPayload {
      * 成功：注入 tool + ok=true，再合并业务字段。
      */
     public static ToolResultPayload okData(String toolName, Map<String, Object> fields) {
-        return fromData(envelope(toolName, true, fields));
+        return enveloped(envelope(toolName, true, fields));
     }
 
     /**
@@ -112,14 +119,19 @@ public class ToolResultPayload {
     public static ToolResultPayload okData(String toolName,
                                            Map<String, Object> fields,
                                            ToolStructuredOutput structuredOutput) {
-        return fromData(envelope(toolName, true, fields), structuredOutput);
+        return ToolResultPayload.builder()
+                .llmData(envelope(toolName, true, fields))
+                .structuredOutput(structuredOutput)
+                .failed(Boolean.FALSE)
+                .enveloped(Boolean.TRUE)
+                .build();
     }
 
     /**
      * 业务否决/未找到等：仍走 serialize 路径（failed=false），但 ok=false。
      */
     public static ToolResultPayload softFailData(String toolName, Map<String, Object> fields) {
-        return fromData(envelope(toolName, false, fields));
+        return enveloped(envelope(toolName, false, fields));
     }
 
     /**
@@ -171,6 +183,15 @@ public class ToolResultPayload {
         detail.put("type", "tool_error");
         detail.put("message", error);
         return detail;
+    }
+
+    private static ToolResultPayload enveloped(Object data) {
+        return ToolResultPayload.builder()
+                .toolResult(data instanceof String text ? text : null)
+                .llmData(data)
+                .failed(Boolean.FALSE)
+                .enveloped(Boolean.TRUE)
+                .build();
     }
 
     private static Map<String, Object> envelope(String toolName, boolean ok, Map<String, Object> fields) {

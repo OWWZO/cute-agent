@@ -4,8 +4,8 @@ type: reference
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-11-29
-verified_commit: 86e17304
+last_reviewed: 2026-12-15
+verified_commit: working-tree
 scope: tool observation formatter budget serializer
 source_zread:
 supersedes:
@@ -30,6 +30,8 @@ superseded_by:
   - `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/ToolObservationFormatterTest.java`
   - `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/ToolObservationBudgetTest.java`
   - `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/ToolObservationSerializerTest.java`
+  - `Cute-agent-domain/src/test/java/org/wwz/ai/domain/agent/runtime/agent/ToolObservationEnvelopeStripTest.java`
+  - `Cute-agent-domain/src/test/java/org/wwz/ai/domain/agent/runtime/tool/factory/ToolObservationCoverageTest.java`
   - `Cute-agent-app/src/test/java/org/wwz/ai/test/domain/ToolLlmObservationRuntimeTest.java`
   - `Cute-agent-app/src/test/java/org/wwz/ai/test/domain/ReactTruncatedToolCallTest.java`
   - `ui/src/components/Dialogue/tools/toolOutputLimit.ts`
@@ -50,6 +52,26 @@ superseded_by:
 - 状态感知工具即使 `ok=false`，也走专用失败投影，不能被普通失败文本吞掉。
 - 截断必须可识别，模型与前端都要知道结果不完整。
 
+## 信封剥离（L0）
+
+`ToolResultPayload.okData(...)` / `softFailData(...)` 会注入 `tool + ok` 两个传输字段，它们只服务本系统的失败判定与排障，不是业务数据。
+
+- `ToolResultPayload.enveloped=true` 标记“这份 `llmData` 带系统信封”。
+- 模型通道使用 `ToolObservationSerializer.serializeModelPayload(...)`：仅当 `enveloped=true` 且 `llmData` 是 Map 时，复制一份并移除顶层 `tool`、`ok`。
+- 账本 / 前端通道继续使用 `serializePayload(...)`，`llmData` 与 `tool_result` 原样保留，禁止为了模型整洁删业务字段。
+- 只在 `enveloped=true` 时剥离：外部 MCP 工具可能自带同名业务字段，不能按 key 名盲删。
+- `toolFailureSignal` 在剥离之前执行，`ok=false` 的软失败语义不受影响。
+
+## 投影器全覆盖契约
+
+1. 每个本地工具必须登记模型可见投影器（`ToolObservationFormatter.PROJECTORS`）。
+2. 投影器只影响模型文本，不得修改 `llmData` 与 `tool_result`。
+3. 新增工具时，“注册工具”与“登记投影器”必须在同一次提交完成。
+4. 外部 MCP / Python / 动态注入工具不受第 1 条约束：它们的名字与结构在运行时才确定，由 L0 信封剥离兜底；其原始 JSON 保留是已知边界，不算遗漏。
+5. `AgentToolCollectionFactory` 装配结束只做非致命自检（`log.warn`）；强制约束由 `ToolObservationCoverageTest` 承担：它从真实装配结果枚举 `ToolCollection.toolNames()`，任何本地工具没有投影器即测试失败。
+
+字段裁剪标准：保留失败原因、正文、路径、计数、分页游标、行号与可执行下一步；丢弃 `tool`、`ok`、`duration_ms`、`requestId`、`sessionId`、`toolCallId`、毫秒时间戳、恒为 `false` 的标记、空数组与空对象。
+
 ## 前端展示
 
 `toolOutputLimit.ts` 默认按 200 行做 head + tail 截断，避免长输出把工具卡撑爆。前端截断只影响展示，不修改账本中的完整结果。
@@ -61,7 +83,10 @@ superseded_by:
 - 路径必须由工具名安全构造。
 - 状态感知失败要保留结构。
 - 前端展示截断与模型 observation 是不同层。
+- 模型文本不出现 `tool` / `ok` 信封；账本仍保留完整信封。
+- 新增本地工具必须同时登记投影器，否则覆盖契约测试失败。
 
 ## 变更记录
 
 - 2026-11-29：根据第 36 轮只读审计新增。
+- 2026-12-15：新增信封剥离（L0）、投影器全覆盖契约与覆盖测试说明。

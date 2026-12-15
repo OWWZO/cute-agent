@@ -119,6 +119,32 @@ public final class ToolObservationSerializer {
     }
 
     /**
+     * 模型通道专用：在 {@link #serializePayload} 基础上剥掉系统注入的 {@code tool + ok} 信封。
+     * <p>
+     * 只处理 {@code enveloped=true} 的载荷，避免误伤 MCP / 外部工具自带的同名业务字段。
+     * 账本 / 前端仍走 {@link #serializePayload}，因此 llmData 本身不被改写。
+     * </p>
+     */
+    public static String serializeModelPayload(ToolResultPayload payload) {
+        return serializeModelPayload(payload, DEFAULT_LLM_TOOL_STRING_CAP);
+    }
+
+    static String serializeModelPayload(ToolResultPayload payload, int cap) {
+        if (payload == null || Boolean.TRUE.equals(payload.getFailed())
+                || !Boolean.TRUE.equals(payload.getEnveloped())
+                || !(payload.getLlmData() instanceof java.util.Map<?, ?> data)) {
+            return serializePayload(payload, cap);
+        }
+        java.util.Map<String, Object> stripped = new java.util.LinkedHashMap<>();
+        data.forEach((key, value) -> {
+            if (key != null && !"tool".equals(String.valueOf(key)) && !"ok".equals(String.valueOf(key))) {
+                stripped.put(String.valueOf(key), value);
+            }
+        });
+        return serializeSuccess(stripped, cap);
+    }
+
+    /**
      * 边写边限长：输出上限仍是 {@code cap}，但不再先把整个对象序列化成完整字符串。
      * 未超限时输出与 {@link JSON#toJSONString(Object)} 完全一致；超限时返回等长的截断结果。
      */

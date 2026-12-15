@@ -8,6 +8,7 @@ import org.wwz.ai.domain.agent.runtime.agent.AgentContext;
 import org.wwz.ai.domain.agent.runtime.tool.mcp.model.McpToolInfo;
 import org.wwz.ai.domain.agent.runtime.tool.BaseTool;
 import org.wwz.ai.domain.agent.runtime.tool.ToolCollection;
+import org.wwz.ai.domain.agent.runtime.tool.ToolObservationFormatter;
 import org.wwz.ai.domain.agent.runtime.cancel.ActiveAgentRunRegistry;
 import org.wwz.ai.domain.agent.runtime.subagent.SubAgentDefinition;
 import org.wwz.ai.domain.agent.runtime.subagent.SubAgentRegistry;
@@ -174,7 +175,7 @@ public class AgentToolCollectionFactory {
         }
         main.setAgentContext(fullToolCollection.getAgentContext());
         main.restoreTaskScopedState(fullToolCollection.snapshotTaskScopedState());
-        return main;
+        return selfCheckObservationProjectors(main);
     }
 
     private ToolCollection build(AgentContext agentContext, AgentExecutionCommand request, SkillAttachScope attachScope) {
@@ -285,7 +286,25 @@ public class AgentToolCollectionFactory {
 
         // Task / Plan Mode 工具
         registerPlanModeTools(toolCollection);
-        return applySubAgentSessionScope(toolCollection, agentContext);
+        return selfCheckObservationProjectors(applySubAgentSessionScope(toolCollection, agentContext));
+    }
+
+    /**
+     * 非致命自检：本地工具登记了却没有 observation 投影器时只告警，不阻断装配。
+     * 强制约束由 ToolObservationCoverageTest 负责，避免运行期因一次漏登记而不可用。
+     */
+    private ToolCollection selfCheckObservationProjectors(ToolCollection toolCollection) {
+        if (toolCollection == null) {
+            return null;
+        }
+        List<String> missing = toolCollection.toolNames().stream()
+                .filter(name -> !ToolObservationFormatter.supports(name))
+                .sorted()
+                .toList();
+        if (!missing.isEmpty()) {
+            log.warn("local tools without model observation projector: {}", missing);
+        }
+        return toolCollection;
     }
 
     /**

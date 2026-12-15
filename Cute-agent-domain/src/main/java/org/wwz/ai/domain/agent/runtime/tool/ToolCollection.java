@@ -138,6 +138,15 @@ public class ToolCollection {
     }
 
     /**
+     * 当前装配的本地工具名快照。
+     * <p>只用于 observation 投影器覆盖自检与契约测试；MCP / 延迟工具不在此列，
+     * 它们的输出形状在运行时才确定，由 L0 信封剥离兜底。</p>
+     */
+    public Set<String> toolNames() {
+        return toolMap == null ? Set.of() : Set.copyOf(toolMap.keySet());
+    }
+
+    /**
      * 添加MCP远程工具到集合
      * @param toolInfo MCP 工具元信息
      * 说明：直接接收完整 McpToolInfo，重复添加时同名工具会被覆盖。

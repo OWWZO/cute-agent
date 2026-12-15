@@ -4,7 +4,7 @@ type: reference
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-12-14
+last_reviewed: 2026-12-15
 verified_commit: working-tree
 scope: runtime tools + mcp + skill + code mode
 source_zread:
@@ -176,5 +176,5 @@ Java 负责只读 SQL 校验、JDBC 执行、CSV 落盘与 artifact 登记。`ru
 - 是否需要进入 PlanSolve 默认白名单？
 - 是否需要进入子 Agent 可见白名单？
 - 是否需要 ToolSearch / ToolDescribe 发现？
-- 是否补 `ToolObservationFormatter` 格式化规则？
+- **必须**补 `ToolObservationFormatter` 投影器：本地工具漏登记时 `ToolObservationCoverageTest` 会失败，工厂启动时也会 `log.warn`。外部 MCP / 动态工具不需要静态投影器，由 L0 信封剥离兜底。
 - 是否补保护测试和本目录？

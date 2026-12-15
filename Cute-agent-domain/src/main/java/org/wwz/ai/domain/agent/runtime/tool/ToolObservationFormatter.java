@@ -11,6 +11,7 @@ import org.wwz.ai.domain.agent.runtime.tool.common.WebFetchTool;
 import org.wwz.ai.domain.agent.runtime.tool.common.WebSearchTool;
 import org.wwz.ai.domain.agent.runtime.tool.common.canvas.CanvasToolNames;
 import org.wwz.ai.domain.agent.runtime.tool.common.mcp.McpToolNames;
+import org.wwz.ai.domain.agent.runtime.tool.common.openui.OpenUiToolNames;
 import org.wwz.ai.domain.agent.runtime.tool.common.planmode.AskUserQuestionTool;
 import org.wwz.ai.domain.agent.runtime.tool.common.planmode.RequestDesktopControlTool;
 import org.wwz.ai.domain.agent.runtime.tool.common.planmode.TaskToolNames;
@@ -62,6 +63,7 @@ public final class ToolObservationFormatter {
             Map.entry(SkillsSearchTool.NAME, ToolObservationFormatter::projectSkillsSearch),
             // 子 Agent：agentId 必须保留（SendMessage 靠它续跑），其余元数据丢弃。
             Map.entry(AgentDispatchTool.NAME, ToolObservationFormatter::projectAgent),
+            Map.entry(TaskToolNames.AGENT_LIST, ToolObservationFormatter::projectAgentList),
             Map.entry(TaskToolNames.SEND_MESSAGE, ToolObservationFormatter::projectSendMessage),
             Map.entry(TaskToolNames.TASK_STOP, ToolObservationFormatter::projectTaskStop),
             Map.entry(TaskToolNames.TODO_WRITE, ToolObservationFormatter::projectTaskList),
@@ -72,6 +74,7 @@ public final class ToolObservationFormatter {
             Map.entry(CanvasToolNames.CANVAS_PUBLISH, ToolObservationFormatter::projectCanvasPublish),
             Map.entry(McpToolNames.TOOL_SEARCH, ToolObservationFormatter::projectToolSearch),
             Map.entry(McpToolNames.TOOL_DESCRIBE, ToolObservationFormatter::projectToolDescribe),
+            Map.entry(McpToolNames.TOOL_CALL, ToolObservationFormatter::projectToolCall),
             Map.entry(MemoryTool.TOOL_NAME, ToolObservationFormatter::projectMemory),
             Map.entry("code_execution", ToolObservationFormatter::projectCodeExecution),
             Map.entry("bash", ToolObservationFormatter::projectBash),
@@ -82,7 +85,13 @@ public final class ToolObservationFormatter {
             Map.entry("image_generation", ToolObservationFormatter::projectImageGeneration),
             Map.entry("image_generation_tool", ToolObservationFormatter::projectImageGeneration),
             Map.entry(McpToolNames.LIST_MCP_RESOURCES, ToolObservationFormatter::projectListMcpResources),
-            Map.entry(McpToolNames.READ_MCP_RESOURCE, ToolObservationFormatter::projectReadMcpResource)
+            Map.entry(McpToolNames.READ_MCP_RESOURCE, ToolObservationFormatter::projectReadMcpResource),
+            // 取数目录：模型只需要“有哪些表/字段”，不需要分页与内部编码等传输元数据。
+            Map.entry(DataQueryToolNames.LIST_DATA_SOURCES, ToolObservationFormatter::projectDataSources),
+            Map.entry(DataQueryToolNames.RECALL_SCHEMA, ToolObservationFormatter::projectRecallSchema),
+            Map.entry(DataQueryToolNames.GET_MODEL_SCHEMA, ToolObservationFormatter::projectModelSchema),
+            // 扩展组件目录：正常路径已是紧凑文本，这里兜住结构化的少量场景。
+            Map.entry(OpenUiToolNames.GET_UI_COMPONENTS, ToolObservationFormatter::projectUiComponents)
     );
 
     /**
@@ -98,6 +107,7 @@ public final class ToolObservationFormatter {
             "image_generation_tool",
             McpToolNames.LIST_MCP_RESOURCES, McpToolNames.READ_MCP_RESOURCE,
             AgentDispatchTool.NAME, TaskToolNames.SEND_MESSAGE, TaskToolNames.TASK_STOP,
+            McpToolNames.TOOL_CALL,
             MemoryTool.TOOL_NAME);
 
     private static final String[] BINARY_JSON_KEYS = {
@@ -105,6 +115,16 @@ public final class ToolObservationFormatter {
     };
 
     private ToolObservationFormatter() {
+    }
+
+    /** 是否已为该工具登记模型可见投影器。外部 MCP / 动态工具不在静态契约内。 */
+    public static boolean supports(String toolName) {
+        return toolName != null && PROJECTORS.containsKey(toolName);
+    }
+
+    /** 已登记投影器的本地工具名快照，用于覆盖契约自检。 */
+    public static Set<String> projectedToolNames() {
+        return Set.copyOf(PROJECTORS.keySet());
     }
 
     /**
@@ -401,6 +421,273 @@ public final class ToolObservationFormatter {
             out.append("\nmetric warning: ")
                     .append(StringUtils.abbreviate(String.valueOf(warning), 200));
         }
+    }
+
+    // ---- list_data_sources / recall_schema / get_model_schema ----
+
+    private static String projectDataSources(Map<?, ?> data) {
+        List<?> sources = list(data.get("dataSources"));
+        if (sources.isEmpty()) {
+            return StringUtils.defaultIfBlank(text(data.get("hint")), "(no matching models)");
+        }
+        StringBuilder out = new StringBuilder("models (total ")
+                .append(intOf(data.get("total"), sources.size()));
+        int page = intOf(data.get("page"), 0);
+        if (page > 0) {
+            out.append(", page ").append(page);
+        }
+        if (Boolean.TRUE.equals(data.get("hasMore"))) {
+            out.append(", more available");
+        }
+        out.append("):");
+        for (Object item : sources) {
+            if (!(item instanceof Map<?, ?> row)) {
+                continue;
+            }
+            String modelCode = text(row.get("modelCode"));
+            if (StringUtils.isBlank(modelCode)) {
+                continue;
+            }
+            out.append("\n- ").append(modelCode.strip());
+            String modelName = text(row.get("modelName"));
+            if (StringUtils.isNotBlank(modelName)) {
+                out.append(" — ").append(modelName.strip());
+            }
+            List<String> meta = new ArrayList<>();
+            String type = text(row.get("type"));
+            if (StringUtils.isNotBlank(type)) {
+                meta.add(type.strip());
+            }
+            int columnCount = intOf(row.get("columnCount"), 0);
+            if (columnCount > 0) {
+                meta.add(columnCount + " columns");
+            }
+            if (!meta.isEmpty()) {
+                out.append(" (").append(String.join(", ", meta)).append(')');
+            }
+            String description = text(row.get("description"));
+            if (StringUtils.isNotBlank(description)) {
+                out.append("\n  ").append(truncate(description.strip(), 300));
+            }
+            String columns = renderColumnList(list(row.get("columns")));
+            if (StringUtils.isNotBlank(columns)) {
+                out.append("\n  columns: ").append(truncate(columns, 800));
+            }
+        }
+        return out.toString();
+    }
+
+    private static String projectRecallSchema(Map<?, ?> data) {
+        List<?> models = list(data.get("models"));
+        if (models.isEmpty()) {
+            return StringUtils.defaultIfBlank(text(data.get("hint")), "(no recalled models)");
+        }
+        StringBuilder out = new StringBuilder("recalled models (").append(models.size()).append("):");
+        for (Object item : models) {
+            if (!(item instanceof Map<?, ?> row)) {
+                continue;
+            }
+            String modelCode = text(row.get("modelCode"));
+            if (StringUtils.isBlank(modelCode)) {
+                continue;
+            }
+            out.append("\n- ").append(modelCode.strip());
+            String modelName = text(row.get("modelName"));
+            if (StringUtils.isNotBlank(modelName)) {
+                out.append(" — ").append(modelName.strip());
+            }
+            String columns = renderColumnList(list(row.get("columns")));
+            if (StringUtils.isNotBlank(columns)) {
+                out.append("\n  columns: ").append(truncate(columns, 800));
+            }
+        }
+        if (Boolean.TRUE.equals(data.get("truncated"))) {
+            out.append("\n[truncated: showing ").append(models.size()).append(']');
+        }
+        return out.toString();
+    }
+
+    private static String projectModelSchema(Map<?, ?> data) {
+        List<?> models = list(data.get("models"));
+        if (models.isEmpty()) {
+            StringBuilder empty = new StringBuilder();
+            appendMissingModels(empty, data);
+            return empty.length() == 0 ? "(no model schema)" : empty.toString().strip();
+        }
+        StringBuilder out = new StringBuilder();
+        for (Object item : models) {
+            if (!(item instanceof Map<?, ?> model)) {
+                continue;
+            }
+            String modelCode = text(model.get("modelCode"));
+            if (StringUtils.isBlank(modelCode)) {
+                continue;
+            }
+            if (out.length() > 0) {
+                out.append('\n');
+            }
+            out.append("## ").append(modelCode.strip());
+            String modelName = text(model.get("modelName"));
+            if (StringUtils.isNotBlank(modelName)) {
+                out.append(" — ").append(modelName.strip());
+            }
+
+            for (Object columnItem : list(model.get("columns"))) {
+                if (!(columnItem instanceof Map<?, ?> column)) {
+                    continue;
+                }
+                String id = text(column.get("id"));
+                if (StringUtils.isBlank(id)) {
+                    continue;
+                }
+                out.append("\n- ").append(id.strip());
+                String type = text(column.get("type"));
+                if (StringUtils.isNotBlank(type)) {
+                    out.append(" (").append(type.strip()).append(')');
+                }
+                if (Boolean.TRUE.equals(column.get("timeField"))) {
+                    out.append(" timeField");
+                }
+                if (Boolean.TRUE.equals(column.get("metric"))) {
+                    out.append(" metric");
+                }
+                String formula = text(column.get("formula"));
+                if (StringUtils.isNotBlank(formula)) {
+                    out.append(" formula=").append(truncate(formula.strip(), 200));
+                }
+                String aggregation = text(column.get("aggregation"));
+                if (StringUtils.isNotBlank(aggregation)) {
+                    out.append(" aggregation=").append(aggregation.strip());
+                }
+                String comment = text(column.get("comment"));
+                if (StringUtils.isNotBlank(comment)) {
+                    out.append(" — ").append(truncate(comment.strip(), 200));
+                }
+            }
+
+            List<?> metrics = list(model.get("metrics"));
+            if (!metrics.isEmpty()) {
+                out.append("\nmetrics:");
+                for (Object metricItem : metrics) {
+                    if (!(metricItem instanceof Map<?, ?> metric)) {
+                        continue;
+                    }
+                    String code = text(metric.get("code"));
+                    if (StringUtils.isBlank(code)) {
+                        continue;
+                    }
+                    out.append("\n- ").append(code.strip());
+                    String name = text(metric.get("name"));
+                    if (StringUtils.isNotBlank(name)) {
+                        out.append(" — ").append(name.strip());
+                    }
+                    String metricFormula = text(metric.get("formula"));
+                    if (StringUtils.isNotBlank(metricFormula)) {
+                        out.append(" = ").append(truncate(metricFormula.strip(), 300));
+                    }
+                    String metricAggregation = text(metric.get("aggregation"));
+                    if (StringUtils.isNotBlank(metricAggregation)) {
+                        out.append(" [").append(metricAggregation.strip()).append(']');
+                    }
+                }
+            }
+
+            List<?> joinHints = list(model.get("joinHints"));
+            if (!joinHints.isEmpty()) {
+                out.append("\njoins:");
+                for (Object hint : joinHints) {
+                    String line = text(hint);
+                    if (StringUtils.isNotBlank(line)) {
+                        out.append("\n- ").append(truncate(line.strip(), 400));
+                    }
+                }
+            } else {
+                List<?> relations = list(model.get("relations"));
+                if (!relations.isEmpty()) {
+                    out.append("\njoins:");
+                    for (Object relationItem : relations) {
+                        if (!(relationItem instanceof Map<?, ?> relation)) {
+                            continue;
+                        }
+                        String on = text(relation.get("on"));
+                        if (StringUtils.isBlank(on)) {
+                            continue;
+                        }
+                        out.append("\n- ").append(on.strip());
+                        String to = text(relation.get("to"));
+                        if (StringUtils.isNotBlank(to)) {
+                            out.append(" -> ").append(to.strip());
+                        }
+                    }
+                }
+            }
+
+            for (Object valueItem : list(model.get("columnValues"))) {
+                if (!(valueItem instanceof Map<?, ?> value)) {
+                    continue;
+                }
+                String column = text(value.get("column"));
+                if (StringUtils.isBlank(column)) {
+                    continue;
+                }
+                String valuesError = text(value.get("valuesError"));
+                if (StringUtils.isNotBlank(valuesError)) {
+                    out.append("\nvalues ").append(column.strip())
+                            .append(": unavailable — ").append(truncate(valuesError.strip(), 200));
+                    continue;
+                }
+                List<String> rendered = new ArrayList<>();
+                for (Object raw : list(value.get("values"))) {
+                    rendered.add(raw instanceof Map<?, ?> || raw instanceof List<?>
+                            ? truncate(JSON.toJSONString(raw), 120)
+                            : text(raw));
+                }
+                if (!rendered.isEmpty()) {
+                    out.append("\nvalues ").append(column.strip())
+                            .append(": ").append(String.join(", ", rendered));
+                    if (Boolean.TRUE.equals(value.get("truncated"))) {
+                        out.append(" …");
+                    }
+                }
+            }
+        }
+        appendMissingModels(out, data);
+        String hint = text(data.get("hint"));
+        if (StringUtils.isNotBlank(hint)) {
+            out.append("\nhint: ").append(hint.strip());
+        }
+        return out.toString();
+    }
+
+    private static void appendMissingModels(StringBuilder out, Map<?, ?> data) {
+        List<String> missing = new ArrayList<>();
+        for (Object item : list(data.get("missing"))) {
+            String code = text(item);
+            if (StringUtils.isNotBlank(code)) {
+                missing.add(code.strip());
+            }
+        }
+        if (!missing.isEmpty()) {
+            out.append("\nmissing: ").append(String.join(", ", missing));
+        }
+    }
+
+    private static String renderColumnList(List<?> columns) {
+        List<String> rendered = new ArrayList<>();
+        for (Object item : columns) {
+            if (!(item instanceof Map<?, ?> column)) {
+                continue;
+            }
+            String id = text(column.get("id"));
+            if (StringUtils.isBlank(id)) {
+                continue;
+            }
+            String type = text(column.get("type"));
+            rendered.add(StringUtils.isBlank(type)
+                    ? id.strip()
+                    : id.strip() + "(" + type.strip() + ")");
+        }
+        return String.join(", ", rendered);
     }
 
     // ---- session_search ----
@@ -809,6 +1096,54 @@ public final class ToolObservationFormatter {
         return out.toString();
     }
 
+    /**
+     * AgentList：每行只保留 agentId、状态、一句话说明和失败原因。
+     * 时间戳、callerAgentId、childSessionId 都是给账本/前端用的，模型不需要。
+     */
+    private static String projectAgentList(Map<?, ?> data) {
+        List<?> agents = list(data.get("agents"));
+        if (agents.isEmpty()) {
+            String error = StringUtils.firstNonBlank(
+                    text(data.get("errorMsg")), text(data.get("error")));
+            return StringUtils.isBlank(error) ? "(no child agents)" : "Error: " + error.strip();
+        }
+        StringBuilder out = new StringBuilder("agents (")
+                .append(intOf(data.get("count"), agents.size())).append("):");
+        for (Object item : agents) {
+            if (!(item instanceof Map<?, ?> row)) {
+                continue;
+            }
+            String agentId = text(row.get("agentId"));
+            if (StringUtils.isBlank(agentId)) {
+                continue;
+            }
+            out.append("\n- ").append(agentId.strip());
+            String status = text(row.get("status"));
+            if (StringUtils.isNotBlank(status)) {
+                out.append(" [").append(status.strip()).append(']');
+            }
+            String description = text(row.get("description"));
+            if (StringUtils.isNotBlank(description)) {
+                out.append(' ').append(truncate(description.strip(), 200));
+            }
+            String agentType = text(row.get("agentType"));
+            if (StringUtils.isNotBlank(agentType)) {
+                out.append(" (").append(agentType.strip()).append(')');
+            }
+            if (Boolean.TRUE.equals(row.get("canResume"))) {
+                out.append(" — resumable via SendMessage");
+            }
+            String error = text(row.get("errorMsg"));
+            if (StringUtils.isNotBlank(error)) {
+                out.append("\n  error: ").append(truncate(error.strip(), 300));
+            }
+        }
+        if (Boolean.TRUE.equals(data.get("truncated"))) {
+            out.append("\n[truncated: showing ").append(intOf(data.get("count"), agents.size())).append(']');
+        }
+        return out.toString();
+    }
+
     private static String projectSendMessage(Map<?, ?> data) {
         String message = text(data.get("message"));
         if (StringUtils.isNotBlank(message)) {
@@ -847,7 +1182,7 @@ public final class ToolObservationFormatter {
         if (StringUtils.isBlank(message)) {
             return null;
         }
-        return JSON.toJSONString(data);
+        return message.strip();
     }
 
     // ---- TodoWrite ----
@@ -1019,6 +1354,37 @@ public final class ToolObservationFormatter {
             out.append("\n\nparameters: ").append(JSON.toJSONString(parameters));
         }
         return out.toString();
+    }
+
+    /**
+     * ToolCall 只在包装层校验失败时成为 toolName（正常调用会被 pipeline 解包成真实工具）。
+     * 模型只需知道失败原因和重试方式，不需要重复整份被调工具的参数 schema。
+     */
+    private static String projectToolCall(Map<?, ?> data) {
+        String error = StringUtils.firstNonBlank(
+                text(data.get("error")), text(data.get("errorMsg")), text(data.get("message")));
+        if (StringUtils.isBlank(error)) {
+            return null;
+        }
+        StringBuilder out = new StringBuilder("Error: ").append(error.strip());
+        String hint = StringUtils.firstNonBlank(text(data.get("hint")), text(data.get("suggestion")));
+        if (StringUtils.isNotBlank(hint)) {
+            out.append("\nsuggestion: ").append(hint.strip());
+        }
+        return out.toString();
+    }
+
+    /**
+     * get_ui_components 正常返回已是紧凑目录文本，不经过 Map 投影；
+     * 这里只兜住结构化返回的少量场景，避免整包目录/源码进入上下文。
+     */
+    private static String projectUiComponents(Map<?, ?> data) {
+        String text = StringUtils.firstNonBlank(
+                text(data.get("index")), text(data.get("components")), text(data.get("catalog")));
+        if (StringUtils.isBlank(text)) {
+            return null;
+        }
+        return text.stripTrailing();
     }
 
     private static String projectMemory(Map<?, ?> data) {

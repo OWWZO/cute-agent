@@ -580,7 +580,8 @@ final class ToolExecutionPipeline {
                 } else if (payload.getLlmData() != null || failed) {
                     // 未登记投影器的工具（MCP / Python / legacy）同样要过预算：
                     // 否则它们只能靠全局 maxObserve 兜底，单次几十 KB 的结果照样反复重放进上下文。
-                    llmObservation = ToolObservationSerializer.serializePayload(payload);
+                    // 模型通道额外剥掉 okData/softFailData 注入的 tool + ok 信封；账本仍保留。
+                    llmObservation = ToolObservationSerializer.serializeModelPayload(payload);
                 } else {
                     // 只有 toolResult、没有 llmData 的 payload 同样可能很大，不能绕过预算。
                     llmObservation = toolResult;
@@ -604,6 +605,7 @@ final class ToolExecutionPipeline {
                     .childSessionId(payload.getChildSessionId())
                     .childRequestId(payload.getChildRequestId())
                     .failed(failed)
+                    .enveloped(payload.getEnveloped())
                     .errorMsg(StringUtils.defaultIfBlank(payload.getErrorMsg(), failure))
                     .build();
         }
