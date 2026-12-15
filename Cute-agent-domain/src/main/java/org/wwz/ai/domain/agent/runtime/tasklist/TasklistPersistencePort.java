@@ -36,6 +36,32 @@ public interface TasklistPersistencePort {
         return List.of();
     }
 
+    /** 只查询该父会话直接拥有、仍在运行的后台任务。 */
+    default List<RuntimeBackgroundTask> findActiveBackgroundTasksByParentSessionId(String parentSessionId,
+                                                                                    int limit) {
+        return List.of();
+    }
+
+    /** 按子会话 ID 批量读取该父会话直接拥有的后台任务。 */
+    default List<RuntimeBackgroundTask> findBackgroundTasksByParentSessionIdAndChildSessionIds(
+            String parentSessionId,
+            List<String> childSessionIds,
+            int limit) {
+        return List.of();
+    }
+
+    /** 查询没有子会话、已终态的后台任务，供目录第一页和总数补齐。 */
+    default List<RuntimeBackgroundTask> findTerminalUnboundBackgroundTasksByParentSessionId(
+            String parentSessionId,
+            int limit) {
+        return List.of();
+    }
+
+    /** 统计没有子会话、已终态的后台任务数量。 */
+    default int countTerminalUnboundBackgroundTasksByParentSessionId(String parentSessionId) {
+        return 0;
+    }
+
     /** 单实例树控用的 owner 过滤；旧实现未支持时返回空列表。 */
     default List<RuntimeBackgroundTask> findRunningBackgroundTasksByOwner(String rootSessionId,
                                                                           String ownerAgentId) {

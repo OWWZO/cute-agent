@@ -118,6 +118,12 @@ public interface ExecutionLedgerQueryService {
 
     List<DialogueRunView> queryRecentSessionRuns(String sessionId, int limit);
 
+    /**
+     * 已授权调用方使用：按 session + turn 直接定位该轮全部 run（含 resume 续跑段），
+     * 按创建顺序返回。
+     */
+    List<DialogueRunView> queryRunsByTurnId(String sessionId, String turnId);
+
     /** 归属校验通过后返回最近 run；非 owner 返回空列表。 */
     List<DialogueRunView> queryRecentSessionRuns(String userId, String sessionId, int limit);
 
@@ -197,6 +203,12 @@ public interface ExecutionLedgerQueryService {
     /** 当前会话直接子会话（不包含孙会话）。调用方必须先完成会话归属校验。 */
     List<DialogueSessionView> queryDirectSubagents(String sessionId, int limit);
 
+    /** 当前会话直接子会话 ID（轻量）。调用方必须先完成会话归属校验。 */
+    List<String> queryDirectSubagentIds(String sessionId, int limit);
+
+    /** 按会话 ID 批量读取会话视图；调用方必须先完成归属校验。 */
+    List<DialogueSessionView> querySessionsByIds(List<String> sessionIds);
+
     /** 直接子会话目录分页；endedOnly=false 返回运行中，true 返回已结束。 */
     List<DialogueSessionView> queryDirectSubagentPage(String sessionId,
                                                       boolean endedOnly,
@@ -207,6 +219,11 @@ public interface ExecutionLedgerQueryService {
 
     /** 父会话工具账本里带 childSessionId 的直接派发记录。 */
     List<SubagentDispatchView> queryDirectSubagentDispatches(String sessionId, int limit);
+
+    /** 只读取指定子会话对应的直接派发记录。 */
+    List<SubagentDispatchView> queryDirectSubagentDispatchesByChildSessionIds(
+            String sessionId,
+            List<String> childSessionIds);
 
     /**
      * 给会话树节点补一层“显示状态”：优先取该会话最新一轮 run 的真实状态，

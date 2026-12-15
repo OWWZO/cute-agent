@@ -25,14 +25,18 @@ public class SubagentDirectoryApplicationServiceTest {
         TasklistPersistencePort tasks = Mockito.mock(TasklistPersistencePort.class);
         LocalDateTime started = LocalDateTime.of(2026, 12, 14, 10, 0);
 
-        Mockito.when(ledger.queryDirectSubagents("session-1", 500))
+        Mockito.when(ledger.queryDirectSubagentIds("session-1", 500))
+                .thenReturn(List.of("sub_1"));
+        Mockito.when(ledger.queryDirectSubagentPage(
+                        "session-1", false, null, 100))
                 .thenReturn(List.of(child("sub_1", "扫描项目", ExecutionLedgerConstants.STATUS_RUNNING,
                         started)));
-        Mockito.when(tasks.findBackgroundTasksByParentSessionId("session-1", 500))
+        Mockito.when(tasks.findActiveBackgroundTasksByParentSessionId("session-1", 100))
                 .thenReturn(List.of(task("task-1", RuntimeBackgroundTask.STATUS_RUNNING,
                         RuntimeBackgroundTask.TYPE_LOCAL_AGENT, "扫描项目",
                         "sub_1", "agent-1", started)));
-        Mockito.when(ledger.queryDirectSubagentDispatches("session-1", 500))
+        Mockito.when(ledger.queryDirectSubagentDispatchesByChildSessionIds(
+                        "session-1", List.of("sub_1")))
                 .thenReturn(List.of(SubagentDispatchView.builder()
                         .id(1L)
                         .toolCallId("call-1")
@@ -44,6 +48,9 @@ public class SubagentDirectoryApplicationServiceTest {
                         .startedAt(started)
                         .createTime(started)
                         .build()));
+        Mockito.when(ledger.countDirectSubagents("session-1", true)).thenReturn(0);
+        Mockito.when(tasks.countTerminalUnboundBackgroundTasksByParentSessionId("session-1"))
+                .thenReturn(0);
 
         SubagentDirectoryApplicationService service = service(ledger, tasks);
         SubagentDirectoryApplicationService.Snapshot snapshot =
@@ -67,25 +74,21 @@ public class SubagentDirectoryApplicationServiceTest {
         TasklistPersistencePort tasks = Mockito.mock(TasklistPersistencePort.class);
         LocalDateTime started = LocalDateTime.of(2026, 12, 14, 10, 0);
 
-        Mockito.when(ledger.queryDirectSubagents("session-1", 500)).thenReturn(List.of());
-        Mockito.when(tasks.findBackgroundTasksByParentSessionId("session-1", 500))
-                .thenReturn(List.of(
-                        task("task-failed", RuntimeBackgroundTask.STATUS_FAILED,
-                                RuntimeBackgroundTask.TYPE_LOCAL_SHELL, "跑脚本",
-                                null, null, started),
-                        RuntimeBackgroundTask.builder()
-                                .id("")
-                                .type(RuntimeBackgroundTask.TYPE_GENERIC)
-                                .status(RuntimeBackgroundTask.STATUS_RUNNING)
-                                .description("没有稳定身份")
-                                .startedAtMs(1_800_000_000_000L)
-                                .build()));
-        Mockito.when(ledger.queryDirectSubagentDispatches("session-1", 500))
+        RuntimeBackgroundTask failed = task("task-failed", RuntimeBackgroundTask.STATUS_FAILED,
+                RuntimeBackgroundTask.TYPE_LOCAL_SHELL, "跑脚本", null, null, started);
+        Mockito.when(ledger.queryDirectSubagentIds("session-1", 500)).thenReturn(List.of());
+        Mockito.when(ledger.queryDirectSubagentPage(
+                "session-1", false, null, 100)).thenReturn(List.of());
+        Mockito.when(tasks.findActiveBackgroundTasksByParentSessionId("session-1", 100))
                 .thenReturn(List.of());
         Mockito.when(ledger.queryDirectSubagentPage(
                 Mockito.eq("session-1"), Mockito.eq(true), Mockito.isNull(), Mockito.anyInt()))
                 .thenReturn(List.of());
+        Mockito.when(tasks.findTerminalUnboundBackgroundTasksByParentSessionId(
+                "session-1", 200)).thenReturn(List.of(failed));
         Mockito.when(ledger.countDirectSubagents("session-1", true)).thenReturn(0);
+        Mockito.when(tasks.countTerminalUnboundBackgroundTasksByParentSessionId("session-1"))
+                .thenReturn(1);
 
         SubagentDirectoryApplicationService service = service(ledger, tasks);
         SubagentDirectoryApplicationService.Snapshot snapshot =
@@ -119,15 +122,23 @@ public class SubagentDirectoryApplicationServiceTest {
         TasklistPersistencePort tasks = Mockito.mock(TasklistPersistencePort.class);
         LocalDateTime started = LocalDateTime.of(2026, 12, 14, 10, 0);
 
-        Mockito.when(ledger.queryDirectSubagents("session-1", 500))
-                .thenReturn(List.of(child("sub_1", "已完成", ExecutionLedgerConstants.STATUS_SUCCESS,
-                        started)));
-        Mockito.when(tasks.findBackgroundTasksByParentSessionId("session-1", 500))
+        Mockito.when(ledger.queryDirectSubagentIds("session-1", 500))
+                .thenReturn(List.of("sub_1"));
+        Mockito.when(ledger.queryDirectSubagentPage(
+                "session-1", false, null, 100)).thenReturn(List.of());
+        Mockito.when(tasks.findActiveBackgroundTasksByParentSessionId("session-1", 100))
                 .thenReturn(List.of(task("task-1", RuntimeBackgroundTask.STATUS_RUNNING,
                         RuntimeBackgroundTask.TYPE_LOCAL_AGENT, "迟到进度",
                         "sub_1", "agent-1", started.plusMinutes(1))));
-        Mockito.when(ledger.queryDirectSubagentDispatches("session-1", 500))
+        Mockito.when(ledger.querySessionsByIds(List.of("sub_1")))
+                .thenReturn(List.of(child("sub_1", "已完成",
+                        ExecutionLedgerConstants.STATUS_SUCCESS, started)));
+        Mockito.when(ledger.queryDirectSubagentDispatchesByChildSessionIds(
+                "session-1", List.of("sub_1")))
                 .thenReturn(List.of());
+        Mockito.when(ledger.countDirectSubagents("session-1", true)).thenReturn(1);
+        Mockito.when(tasks.countTerminalUnboundBackgroundTasksByParentSessionId("session-1"))
+                .thenReturn(0);
 
         SubagentDirectoryApplicationService service = service(ledger, tasks);
         SubagentDirectoryApplicationService.Snapshot snapshot =
@@ -143,19 +154,26 @@ public class SubagentDirectoryApplicationServiceTest {
         TasklistPersistencePort tasks = Mockito.mock(TasklistPersistencePort.class);
         LocalDateTime started = LocalDateTime.of(2026, 12, 14, 10, 0);
 
-        Mockito.when(ledger.queryDirectSubagents("session-1", 500))
+        Mockito.when(ledger.queryDirectSubagentIds("session-1", 500))
+                .thenReturn(List.of("sub_1"));
+        Mockito.when(ledger.queryDirectSubagentPage(
+                        "session-1", false, null, 100))
                 .thenReturn(List.of(child("sub_1", "扫描项目", ExecutionLedgerConstants.STATUS_RUNNING,
                         started)));
-        Mockito.when(tasks.findBackgroundTasksByParentSessionId("session-1", 500))
+        Mockito.when(tasks.findActiveBackgroundTasksByParentSessionId("session-1", 100))
                 .thenReturn(List.of());
-        Mockito.when(ledger.queryDirectSubagentDispatches("session-1", 500))
+        Mockito.when(ledger.queryDirectSubagentDispatchesByChildSessionIds(
+                "session-1", List.of("sub_1")))
                 .thenReturn(List.of());
+        Mockito.when(ledger.countDirectSubagents("session-1", true)).thenReturn(0);
+        Mockito.when(tasks.countTerminalUnboundBackgroundTasksByParentSessionId("session-1"))
+                .thenReturn(0);
 
         SubagentDirectoryApplicationService service = service(ledger, tasks);
         SubagentDirectoryApplicationService.Snapshot first = service.loadSnapshot("session-1");
         int revision = first.subagents().getRevision();
 
-        Mockito.when(ledger.queryDirectSubagents("session-1", 500))
+        Mockito.when(ledger.queryDirectSubagentIds("session-1", 500))
                 .thenThrow(new RuntimeException("db timeout"));
         SubagentDirectoryApplicationService.Snapshot degraded = service.loadSnapshot("session-1");
 
@@ -178,19 +196,27 @@ public class SubagentDirectoryApplicationServiceTest {
         DialogueSessionView row2 = child("sub_2", "已完成", ExecutionLedgerConstants.STATUS_SUCCESS,
                 sqlTime.minusMinutes(5));
 
-        Mockito.when(ledger.queryDirectSubagents("session-1", 500))
-                .thenReturn(List.of(row1, row2));
-        Mockito.when(tasks.findBackgroundTasksByParentSessionId("session-1", 500))
+        Mockito.when(ledger.queryDirectSubagentIds("session-1", 500))
+                .thenReturn(List.of("sub_1", "sub_2"));
+        Mockito.when(ledger.queryDirectSubagentPage(
+                "session-1", false, null, 100)).thenReturn(List.of());
+        Mockito.when(tasks.findActiveBackgroundTasksByParentSessionId("session-1", 100))
+                .thenReturn(List.of());
+        Mockito.when(tasks.findBackgroundTasksByParentSessionIdAndChildSessionIds(
+                "session-1", List.of("sub_1", "sub_2"), 500))
                 .thenReturn(List.of(task("task-1", RuntimeBackgroundTask.STATUS_COMPLETED,
                         RuntimeBackgroundTask.TYPE_LOCAL_AGENT, "已完成",
                         "sub_1", "agent-1", sqlTime,
                         sqlTime.plusMinutes(30))));
-        Mockito.when(ledger.queryDirectSubagentDispatches("session-1", 500))
+        Mockito.when(ledger.queryDirectSubagentDispatchesByChildSessionIds(
+                "session-1", List.of("sub_1", "sub_2")))
                 .thenReturn(List.of());
         Mockito.when(ledger.queryDirectSubagentPage(
                         Mockito.eq("session-1"), Mockito.eq(true), Mockito.isNull(), Mockito.eq(2)))
                 .thenReturn(List.of(row1, row2));
         Mockito.when(ledger.countDirectSubagents("session-1", true)).thenReturn(2);
+        Mockito.when(tasks.countTerminalUnboundBackgroundTasksByParentSessionId("session-1"))
+                .thenReturn(0);
 
         SubagentDirectoryApplicationService service = service(ledger, tasks);
         SubagentDirectoryPage page = service.queryDirectory("session-1", null, 1);
@@ -208,13 +234,20 @@ public class SubagentDirectoryApplicationServiceTest {
         TasklistPersistencePort tasks = Mockito.mock(TasklistPersistencePort.class);
         LocalDateTime started = LocalDateTime.of(2026, 12, 14, 10, 0);
 
-        Mockito.when(ledger.queryDirectSubagents("session-1", 500))
+        Mockito.when(ledger.queryDirectSubagentIds("session-1", 500))
+                .thenReturn(List.of("sub_1"));
+        Mockito.when(ledger.queryDirectSubagentPage(
+                        "session-1", false, null, 100))
                 .thenReturn(List.of(child("sub_1", "扫描项目", ExecutionLedgerConstants.STATUS_RUNNING,
                         started)));
-        Mockito.when(tasks.findBackgroundTasksByParentSessionId("session-1", 500))
+        Mockito.when(tasks.findActiveBackgroundTasksByParentSessionId("session-1", 100))
                 .thenReturn(List.of());
-        Mockito.when(ledger.queryDirectSubagentDispatches("session-1", 500))
+        Mockito.when(ledger.queryDirectSubagentDispatchesByChildSessionIds(
+                "session-1", List.of("sub_1")))
                 .thenReturn(List.of());
+        Mockito.when(ledger.countDirectSubagents("session-1", true)).thenReturn(0);
+        Mockito.when(tasks.countTerminalUnboundBackgroundTasksByParentSessionId("session-1"))
+                .thenReturn(0);
 
         SubagentDirectoryApplicationService service = service(ledger, tasks);
         int first = service.loadSnapshot("session-1").subagents().getRevision();
@@ -222,6 +255,52 @@ public class SubagentDirectoryApplicationServiceTest {
 
         Assert.assertEquals(1, first);
         Assert.assertEquals(first, second);
+    }
+
+    @Test
+    public void queryDirectoryDoesNotLoadFullRosterOnEveryPage() throws Exception {
+        ExecutionLedgerQueryService ledger = Mockito.mock(ExecutionLedgerQueryService.class);
+        TasklistPersistencePort tasks = Mockito.mock(TasklistPersistencePort.class);
+        LocalDateTime time = LocalDateTime.of(2026, 12, 14, 10, 0);
+        DialogueSessionView row = child(
+                "sub_page", "已完成", ExecutionLedgerConstants.STATUS_SUCCESS, time);
+
+        Mockito.when(ledger.queryDirectSubagentIds("session-1", 500))
+                .thenReturn(List.of("sub_page"));
+        Mockito.when(ledger.queryDirectSubagentPage(
+                "session-1", false, null, 100)).thenReturn(List.of());
+        Mockito.when(tasks.findActiveBackgroundTasksByParentSessionId("session-1", 100))
+                .thenReturn(List.of());
+        Mockito.when(ledger.queryDirectSubagentPage(
+                Mockito.eq("session-1"), Mockito.eq(true), Mockito.any(), Mockito.eq(21)))
+                .thenReturn(List.of(row));
+        Mockito.when(tasks.findBackgroundTasksByParentSessionIdAndChildSessionIds(
+                "session-1", List.of("sub_page"), 500)).thenReturn(List.of());
+        Mockito.when(ledger.queryDirectSubagentDispatchesByChildSessionIds(
+                "session-1", List.of("sub_page"))).thenReturn(List.of());
+        Mockito.when(ledger.countDirectSubagents("session-1", true)).thenReturn(1);
+        Mockito.when(tasks.countTerminalUnboundBackgroundTasksByParentSessionId("session-1"))
+                .thenReturn(0);
+        Mockito.when(tasks.findTerminalUnboundBackgroundTasksByParentSessionId("session-1", 200))
+                .thenReturn(List.of());
+
+        SubagentDirectoryApplicationService service = service(ledger, tasks);
+        SubagentDirectoryCursor cursor = SubagentDirectoryCursor.of(
+                time.plusMinutes(1), "sub_cursor");
+        SubagentDirectoryPage page = service.queryDirectory(
+                "session-1", cursor.encode(), 20);
+
+        Assert.assertEquals(1, page.getEnded().size());
+        Assert.assertEquals("sub_page", page.getEnded().get(0).getChildSessionId());
+        Mockito.verify(ledger, Mockito.never()).queryDirectSubagents(
+                Mockito.anyString(), Mockito.anyInt());
+        Mockito.verify(ledger, Mockito.never()).queryDirectSubagentDispatches(
+                Mockito.anyString(), Mockito.anyInt());
+        Mockito.verify(tasks, Mockito.never()).findBackgroundTasksByParentSessionId(
+                Mockito.anyString(), Mockito.anyInt());
+        Mockito.verify(tasks, Mockito.never())
+                .findTerminalUnboundBackgroundTasksByParentSessionId(
+                        Mockito.anyString(), Mockito.anyInt());
     }
 
     private SubagentDirectoryApplicationService service(ExecutionLedgerQueryService ledger,

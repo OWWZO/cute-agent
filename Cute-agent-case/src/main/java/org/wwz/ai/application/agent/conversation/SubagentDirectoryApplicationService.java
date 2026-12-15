@@ -19,6 +19,7 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -39,6 +40,9 @@ import java.util.concurrent.ConcurrentHashMap;
 public class SubagentDirectoryApplicationService {
 
     private static final int SOURCE_LOAD_LIMIT = 500;
+    private static final int RUNNING_LOAD_LIMIT = 100;
+    private static final int BATCH_METADATA_LIMIT = 500;
+    private static final int UNBOUND_ENDED_LIMIT = 200;
     private static final int DEFAULT_ENDED_LIMIT = 20;
     private static final int MAX_ENDED_LIMIT = 100;
 
@@ -51,13 +55,65 @@ public class SubagentDirectoryApplicationService {
     private final Map<String, Loaded> lastKnown = new ConcurrentHashMap<>();
 
     public Snapshot loadSnapshot(String sessionId) {
-        Loaded loaded = load(sessionId);
-        return new Snapshot(
-                loaded.subagents,
-                loaded.backgroundWorks,
-                loaded.degraded,
-                loaded.entries
-        );
+        return loadProjectionSnapshot(sessionId, List.of());
+    }
+
+    /**
+     * 主会话投影只需要运行中名册和当前可见行涉及的子会话条目。
+     *
+     * <p>不再为每次快照加载全部已结束子会话、后台任务和派发记录。</p>
+     */
+    public Snapshot loadProjectionSnapshot(String sessionId,
+                                           Collection<String> relevantChildSessionIds) {
+        if (StringUtils.isBlank(sessionId)) {
+            return emptyLoaded(false).toSnapshot();
+        }
+        try {
+            List<String> childIds = safeStrings(
+                    executionLedgerQueryService.queryDirectSubagentIds(
+                            sessionId, SOURCE_LOAD_LIMIT));
+            RunningRaw running = loadRunningRaw(sessionId);
+            Set<String> relevantIds = normalizeIds(relevantChildSessionIds);
+            Set<String> extraIds = new LinkedHashSet<>(relevantIds);
+            extraIds.removeAll(running.childIds());
+
+            List<DialogueSessionView> relevantChildren = extraIds.isEmpty()
+                    ? List.of()
+                    : safeList(executionLedgerQueryService.querySessionsByIds(
+                            new ArrayList<>(extraIds))).stream()
+                    .filter(child -> child != null
+                            && StringUtils.equals(sessionId, child.getParentSessionId()))
+                    .toList();
+            List<RuntimeBackgroundTask> relevantTasks = extraIds.isEmpty()
+                    || tasklistPersistencePort == null
+                    ? List.of()
+                    : safeList(tasklistPersistencePort
+                            .findBackgroundTasksByParentSessionIdAndChildSessionIds(
+                                    sessionId, new ArrayList<>(extraIds), BATCH_METADATA_LIMIT));
+            List<SubagentDispatchView> relevantDispatches = extraIds.isEmpty()
+                    ? List.of()
+                    : safeList(executionLedgerQueryService
+                            .queryDirectSubagentDispatchesByChildSessionIds(
+                                    sessionId, new ArrayList<>(extraIds)));
+
+            Loaded loaded = buildLoaded(
+                    sessionId,
+                    childIds,
+                    concat(running.children, relevantChildren),
+                    concat(running.tasks, relevantTasks),
+                    concat(running.dispatches, relevantDispatches),
+                    countEndedTotal(sessionId),
+                    false);
+            lastKnown.put(sessionId, loaded);
+            return loaded.toSnapshot();
+        } catch (RuntimeException e) {
+            log.warn("子 Agent 名册查询失败，保留上次已知状态: sessionId={}", sessionId, e);
+            Loaded previous = lastKnown.get(sessionId);
+            if (previous != null) {
+                return previous.withDegraded(true).toSnapshot();
+            }
+            return emptyLoaded(true).toSnapshot();
+        }
     }
 
     public SubagentDirectoryPage queryDirectory(String sessionId,
@@ -65,24 +121,74 @@ public class SubagentDirectoryApplicationService {
                                                 Integer endedLimit) {
         SubagentDirectoryCursor cursor = SubagentDirectoryCursor.decode(endedCursor);
         int limit = normalizeEndedLimit(endedLimit);
-        Loaded loaded = load(sessionId);
+        if (StringUtils.isBlank(sessionId)) {
+            return SubagentDirectoryPage.builder()
+                    .revision(0)
+                    .childSessionIds(List.of())
+                    .running(List.of())
+                    .endedTotal(0)
+                    .ended(List.of())
+                    .hasMore(false)
+                    .degraded(false)
+                    .build();
+        }
+
+        boolean degraded = false;
+        List<SubagentDirectoryEntry> running;
+        try {
+            RunningRaw runningRaw = loadRunningRaw(sessionId);
+            running = buildEntries(
+                    runningRaw.children, runningRaw.tasks, runningRaw.dispatches).stream()
+                    .filter(SubagentDirectoryApplicationService::hasStableIdentity)
+                    .filter(entry -> !isTerminal(entry.getStatus()))
+                    .sorted(RUNNING_ORDER)
+                    .toList();
+        } catch (RuntimeException e) {
+            degraded = true;
+            log.warn("子 Agent 运行中名册查询失败，保留上次已知状态: sessionId={}", sessionId, e);
+            Loaded previous = lastKnown.get(sessionId);
+            running = previous == null
+                    ? List.of()
+                    : previous.entries.stream()
+                    .filter(SubagentDirectoryApplicationService::hasStableIdentity)
+                    .filter(entry -> !isTerminal(entry.getStatus()))
+                    .sorted(RUNNING_ORDER)
+                    .toList();
+        }
 
         List<DialogueSessionView> pageRows =
-                executionLedgerQueryService.queryDirectSubagentPage(
-                        sessionId, true, cursor, limit + 1);
-        if (pageRows == null) {
-            pageRows = List.of();
-        }
+                safeList(executionLedgerQueryService.queryDirectSubagentPage(
+                        sessionId, true, cursor, limit + 1));
         boolean hasMore = pageRows.size() > limit;
         List<DialogueSessionView> visibleRows = hasMore
                 ? pageRows.subList(0, limit)
                 : pageRows;
+        List<String> visibleChildIds = visibleRows.stream()
+                .filter(session -> session != null)
+                .map(DialogueSessionView::getSessionId)
+                .filter(StringUtils::isNotBlank)
+                .distinct()
+                .toList();
+
+        List<RuntimeBackgroundTask> pageTasks = visibleChildIds.isEmpty()
+                || tasklistPersistencePort == null
+                ? List.of()
+                : safeList(tasklistPersistencePort
+                        .findBackgroundTasksByParentSessionIdAndChildSessionIds(
+                                sessionId, visibleChildIds, BATCH_METADATA_LIMIT));
+        List<SubagentDispatchView> pageDispatches = visibleChildIds.isEmpty()
+                ? List.of()
+                : safeList(executionLedgerQueryService
+                        .queryDirectSubagentDispatchesByChildSessionIds(
+                                sessionId, visibleChildIds));
         Map<String, SubagentDirectoryEntry> mergedByChild = new LinkedHashMap<>();
-        for (SubagentDirectoryEntry entry : loaded.entries) {
+        for (SubagentDirectoryEntry entry : buildEntries(
+                visibleRows, pageTasks, pageDispatches)) {
             if (StringUtils.isNotBlank(entry.getChildSessionId())) {
                 mergedByChild.put(entry.getChildSessionId(), entry);
             }
         }
+
         List<SubagentDirectoryEntry> ended = new ArrayList<>(visibleRows.size());
         for (DialogueSessionView session : visibleRows) {
             if (session == null || StringUtils.isBlank(session.getSessionId())) {
@@ -104,52 +210,49 @@ public class SubagentDirectoryApplicationService {
                     endedAt, lastRow.getSessionId());
             nextCursor = next == null ? null : next.encode();
         }
-        int sqlEndedTotal = executionLedgerQueryService.countDirectSubagents(sessionId, true);
-        long mergedEndedTotal = loaded.entries.stream()
-                .filter(SubagentDirectoryApplicationService::hasStableIdentity)
-                .filter(entry -> isTerminal(entry.getStatus()))
-                .count();
-        long childlessEndedTotal = loaded.entries.stream()
-                .filter(entry -> StringUtils.isBlank(entry.getChildSessionId()))
-                .filter(SubagentDirectoryApplicationService::hasStableIdentity)
-                .filter(entry -> isTerminal(entry.getStatus()))
-                .count();
-        int endedTotal = Math.max(
-                sqlEndedTotal + (int) childlessEndedTotal,
-                (int) mergedEndedTotal);
 
-        List<SubagentDirectoryEntry> running = loaded.entries.stream()
-                .filter(SubagentDirectoryApplicationService::hasStableIdentity)
-                .filter(entry -> !isTerminal(entry.getStatus()))
-                .sorted(RUNNING_ORDER)
-                .toList();
-        if (cursor == null) {
-            Set<String> present = new LinkedHashSet<>();
-            for (SubagentDirectoryEntry entry : ended) {
-                present.add(stableKey(entry));
-            }
-            List<SubagentDirectoryEntry> childlessEnded = loaded.entries.stream()
+        if (cursor == null && tasklistPersistencePort != null) {
+            List<SubagentDirectoryEntry> childlessEnded = buildEntries(
+                    List.of(),
+                    safeList(tasklistPersistencePort
+                            .findTerminalUnboundBackgroundTasksByParentSessionId(
+                                    sessionId, UNBOUND_ENDED_LIMIT)),
+                    List.of()).stream()
                     .filter(entry -> StringUtils.isBlank(entry.getChildSessionId()))
                     .filter(SubagentDirectoryApplicationService::hasStableIdentity)
                     .filter(entry -> isTerminal(entry.getStatus()))
-                    .filter(entry -> present.add(stableKey(entry)))
                     .sorted(ENDED_ORDER)
                     .toList();
             if (!childlessEnded.isEmpty()) {
+                Set<String> present = new LinkedHashSet<>();
+                for (SubagentDirectoryEntry entry : ended) {
+                    present.add(stableKey(entry));
+                }
                 List<SubagentDirectoryEntry> mergedEnded = new ArrayList<>(ended);
-                mergedEnded.addAll(childlessEnded);
+                for (SubagentDirectoryEntry entry : childlessEnded) {
+                    if (present.add(stableKey(entry))) {
+                        mergedEnded.add(entry);
+                    }
+                }
                 ended = mergedEnded;
             }
         }
+
+        List<String> childIds = safeStrings(
+                executionLedgerQueryService.queryDirectSubagentIds(
+                        sessionId, SOURCE_LOAD_LIMIT));
+        int endedTotal = countEndedTotal(sessionId);
+        ConversationSessionState.Subagents roster = rosterFor(
+                sessionId, childIds, running, endedTotal, degraded);
         return SubagentDirectoryPage.builder()
-                .revision(loaded.subagents.getRevision())
-                .childSessionIds(loaded.subagents.getChildSessionIds())
+                .revision(roster.getRevision())
+                .childSessionIds(roster.getChildSessionIds())
                 .running(running)
                 .endedTotal(endedTotal)
                 .ended(ended)
                 .nextCursor(nextCursor)
                 .hasMore(hasMore)
-                .degraded(loaded.degraded)
+                .degraded(degraded)
                 .build();
     }
 
@@ -174,112 +277,73 @@ public class SubagentDirectoryApplicationService {
                                 StringUtils.defaultString(entry.getAgentId()))));
     }
 
-    private Loaded load(String sessionId) {
-        if (StringUtils.isBlank(sessionId)) {
-            return emptyLoaded(false);
-        }
-        try {
-            List<DialogueSessionView> children =
-                    executionLedgerQueryService.queryDirectSubagents(
-                            sessionId, SOURCE_LOAD_LIMIT);
-            List<RuntimeBackgroundTask> tasks = tasklistPersistencePort == null
-                    ? List.of()
-                    : tasklistPersistencePort.findBackgroundTasksByParentSessionId(
-                            sessionId, SOURCE_LOAD_LIMIT);
-            List<SubagentDispatchView> dispatches =
-                    executionLedgerQueryService.queryDirectSubagentDispatches(
-                            sessionId, SOURCE_LOAD_LIMIT);
-            Loaded loaded = buildLoaded(sessionId, children, tasks, dispatches, false);
-            lastKnown.put(sessionId, loaded);
-            return loaded;
-        } catch (RuntimeException e) {
-            log.warn("子 Agent 名册查询失败，保留上次已知状态: sessionId={}", sessionId, e);
-            Loaded previous = lastKnown.get(sessionId);
-            if (previous != null) {
-                return previous.withDegraded(true);
+    private RunningRaw loadRunningRaw(String sessionId) {
+        List<DialogueSessionView> activeChildren = safeList(
+                executionLedgerQueryService.queryDirectSubagentPage(
+                        sessionId, false, null, RUNNING_LOAD_LIMIT));
+        List<RuntimeBackgroundTask> activeTasks = tasklistPersistencePort == null
+                ? List.of()
+                : safeList(tasklistPersistencePort
+                        .findActiveBackgroundTasksByParentSessionId(
+                                sessionId, RUNNING_LOAD_LIMIT));
+
+        Set<String> knownChildIds = new LinkedHashSet<>();
+        for (DialogueSessionView child : activeChildren) {
+            if (child != null && StringUtils.isNotBlank(child.getSessionId())) {
+                knownChildIds.add(child.getSessionId());
             }
-            return emptyLoaded(true);
         }
+        Set<String> missingTaskChildIds = new LinkedHashSet<>();
+        for (RuntimeBackgroundTask task : activeTasks) {
+            if (task != null
+                    && StringUtils.isNotBlank(task.getChildSessionId())
+                    && !knownChildIds.contains(task.getChildSessionId())) {
+                missingTaskChildIds.add(task.getChildSessionId());
+            }
+        }
+        List<DialogueSessionView> taskChildren = missingTaskChildIds.isEmpty()
+                ? List.of()
+                : safeList(executionLedgerQueryService.querySessionsByIds(
+                        new ArrayList<>(missingTaskChildIds)));
+        List<DialogueSessionView> children = concat(activeChildren, taskChildren);
+
+        Set<String> dispatchChildIds = new LinkedHashSet<>();
+        for (DialogueSessionView child : children) {
+            if (child != null && StringUtils.isNotBlank(child.getSessionId())) {
+                dispatchChildIds.add(child.getSessionId());
+            }
+        }
+        for (RuntimeBackgroundTask task : activeTasks) {
+            if (task != null && StringUtils.isNotBlank(task.getChildSessionId())) {
+                dispatchChildIds.add(task.getChildSessionId());
+            }
+        }
+        List<SubagentDispatchView> dispatches = dispatchChildIds.isEmpty()
+                ? List.of()
+                : safeList(executionLedgerQueryService
+                        .queryDirectSubagentDispatchesByChildSessionIds(
+                                sessionId, new ArrayList<>(dispatchChildIds)));
+        return new RunningRaw(children, activeTasks, dispatches);
     }
 
     private Loaded buildLoaded(String sessionId,
+                               List<String> childSessionIds,
                                List<DialogueSessionView> children,
                                List<RuntimeBackgroundTask> tasks,
                                List<SubagentDispatchView> dispatches,
+                               int endedTotal,
                                boolean degraded) {
-        MergeResult merge = new MergeResult();
-        if (children != null) {
-            for (DialogueSessionView child : children) {
-                if (child != null) {
-                    merge.applyChild(child);
-                }
-            }
-        }
-        if (tasks != null) {
-            for (RuntimeBackgroundTask task : tasks) {
-                if (task != null) {
-                    merge.applyTask(task);
-                }
-            }
-        }
-        if (dispatches != null) {
-            for (SubagentDispatchView dispatch : dispatches) {
-                if (dispatch != null) {
-                    merge.applyDispatch(dispatch);
-                }
-            }
-        }
-
-        List<SubagentDirectoryEntry> entries = merge.entries();
-        Set<String> childIds = new LinkedHashSet<>();
-        for (SubagentDirectoryEntry entry : entries) {
-            if (StringUtils.isNotBlank(entry.getChildSessionId())) {
-                childIds.add(entry.getChildSessionId());
-            }
-        }
-
-        List<ConversationSessionState.RunningSubagent> running = new ArrayList<>();
-        int endedTotal = 0;
-        for (SubagentDirectoryEntry entry : entries) {
-            if (isTerminal(entry.getStatus())
-                    && hasStableIdentity(entry)) {
-                endedTotal++;
-            }
-            if (StringUtils.isBlank(entry.getChildSessionId())) {
-                continue;
-            }
-            if (isTerminal(entry.getStatus())) {
-                continue;
-            }
-            running.add(ConversationSessionState.RunningSubagent.builder()
-                    .childSessionId(entry.getChildSessionId())
-                    .agentId(entry.getAgentId())
-                    .toolCallId(entry.getToolCallId())
-                    .subagentType(StringUtils.defaultIfBlank(
-                            entry.getSubagentType(), "general-purpose"))
-                    .title(displayTitle(entry))
-                    .summary(entry.getSummary())
-                    .status(nonTerminalStatus(entry.getStatus()))
-                    .startedAt(iso(entry.getStartedAt()))
-                    .build());
-        }
-        running.sort(Comparator
-                .comparing((ConversationSessionState.RunningSubagent item) ->
-                        StringUtils.defaultString(item.getStartedAt()))
-                .thenComparing(item -> StringUtils.defaultString(item.getChildSessionId()))
-                .reversed());
-
-        List<String> childSessionIds = List.copyOf(childIds);
-        ConversationSessionState.Subagents roster =
-                ConversationSessionState.Subagents.builder()
-                        .revision(0)
-                        .childSessionIds(childSessionIds)
-                        .running(List.copyOf(running))
-                        .endedTotal(endedTotal)
-                        .degraded(degraded)
-                        .build();
-        int revision = revisionFor(sessionId, childSessionIds, roster);
-        roster.setRevision(revision);
+        List<SubagentDirectoryEntry> entries = buildEntries(children, tasks, dispatches);
+        List<String> childIds = childSessionIds == null
+                ? deriveChildIds(entries)
+                : childSessionIds;
+        List<SubagentDirectoryEntry> runningEntries = entries.stream()
+                .filter(SubagentDirectoryApplicationService::hasStableIdentity)
+                .filter(entry -> !isTerminal(entry.getStatus()))
+                .sorted(RUNNING_ORDER)
+                .toList();
+        ConversationSessionState.Subagents roster = rosterFor(
+                sessionId, childIds, runningEntries, endedTotal, degraded);
 
         List<ConversationSessionState.BackgroundWork> works = new ArrayList<>();
         if (tasks != null) {
@@ -302,6 +366,142 @@ public class SubagentDirectoryApplicationService {
                 List.copyOf(entries),
                 degraded
         );
+    }
+
+    private ConversationSessionState.Subagents rosterFor(
+            String sessionId,
+            List<String> childIds,
+            List<SubagentDirectoryEntry> runningEntries,
+            int endedTotal,
+            boolean degraded) {
+        List<ConversationSessionState.RunningSubagent> running = new ArrayList<>();
+        for (SubagentDirectoryEntry entry : runningEntries) {
+            if (StringUtils.isBlank(entry.getChildSessionId())
+                    || isTerminal(entry.getStatus())) {
+                continue;
+            }
+            running.add(ConversationSessionState.RunningSubagent.builder()
+                    .childSessionId(entry.getChildSessionId())
+                    .agentId(entry.getAgentId())
+                    .toolCallId(entry.getToolCallId())
+                    .subagentType(StringUtils.defaultIfBlank(
+                            entry.getSubagentType(), "general-purpose"))
+                    .title(displayTitle(entry))
+                    .summary(entry.getSummary())
+                    .status(nonTerminalStatus(entry.getStatus()))
+                    .startedAt(iso(entry.getStartedAt()))
+                    .build());
+        }
+        running.sort(Comparator
+                .comparing((ConversationSessionState.RunningSubagent item) ->
+                        StringUtils.defaultString(item.getStartedAt()))
+                .thenComparing(item -> StringUtils.defaultString(item.getChildSessionId()))
+                .reversed());
+
+        List<String> resolvedChildIds = childIds == null ? List.of() : List.copyOf(childIds);
+        ConversationSessionState.Subagents roster =
+                ConversationSessionState.Subagents.builder()
+                        .revision(0)
+                        .childSessionIds(resolvedChildIds)
+                        .running(List.copyOf(running))
+                        .endedTotal(endedTotal)
+                        .degraded(degraded)
+                        .build();
+        int revision = revisionFor(sessionId, resolvedChildIds, roster);
+        roster.setRevision(revision);
+        return roster;
+    }
+
+    private List<SubagentDirectoryEntry> buildEntries(
+            List<DialogueSessionView> children,
+            List<RuntimeBackgroundTask> tasks,
+            List<SubagentDispatchView> dispatches) {
+        MergeResult merge = new MergeResult();
+        if (children != null) {
+            for (DialogueSessionView child : children) {
+                if (child != null) {
+                    merge.applyChild(child);
+                }
+            }
+        }
+        if (tasks != null) {
+            for (RuntimeBackgroundTask task : tasks) {
+                if (task != null) {
+                    merge.applyTask(task);
+                }
+            }
+        }
+        if (dispatches != null) {
+            for (SubagentDispatchView dispatch : dispatches) {
+                if (dispatch != null) {
+                    merge.applyDispatch(dispatch);
+                }
+            }
+        }
+        return merge.entries();
+    }
+
+    private int countEndedTotal(String sessionId) {
+        int total = executionLedgerQueryService.countDirectSubagents(sessionId, true);
+        if (tasklistPersistencePort != null) {
+            total += tasklistPersistencePort
+                    .countTerminalUnboundBackgroundTasksByParentSessionId(sessionId);
+        }
+        return Math.max(0, total);
+    }
+
+    private static <T> List<T> safeList(List<T> values) {
+        return values == null ? List.of() : values;
+    }
+
+    private static <T> List<T> concat(List<T> left, List<T> right) {
+        if (left == null || left.isEmpty()) {
+            return safeList(right);
+        }
+        if (right == null || right.isEmpty()) {
+            return left;
+        }
+        List<T> merged = new ArrayList<>(left.size() + right.size());
+        merged.addAll(left);
+        merged.addAll(right);
+        return merged;
+    }
+
+    private static List<String> safeStrings(List<String> values) {
+        if (values == null || values.isEmpty()) {
+            return List.of();
+        }
+        return values.stream()
+                .map(StringUtils::trimToNull)
+                .filter(StringUtils::isNotBlank)
+                .distinct()
+                .toList();
+    }
+
+    private static Set<String> normalizeIds(Collection<String> values) {
+        Set<String> result = new LinkedHashSet<>();
+        if (values == null) {
+            return result;
+        }
+        for (String value : values) {
+            String normalized = StringUtils.trimToNull(value);
+            if (normalized != null) {
+                result.add(normalized);
+            }
+        }
+        return result;
+    }
+
+    private static List<String> deriveChildIds(List<SubagentDirectoryEntry> entries) {
+        Set<String> childIds = new LinkedHashSet<>();
+        if (entries != null) {
+            for (SubagentDirectoryEntry entry : entries) {
+                if (entry != null && StringUtils.isNotBlank(entry.getChildSessionId())) {
+                    childIds.add(entry.getChildSessionId());
+                }
+            }
+        }
+        return List.copyOf(childIds);
     }
 
     private int revisionFor(String sessionId,
@@ -559,6 +759,10 @@ public class SubagentDirectoryApplicationService {
             List<SubagentDirectoryEntry> entries,
             boolean degraded
     ) {
+        private Snapshot toSnapshot() {
+            return new Snapshot(subagents, backgroundWorks, degraded, entries);
+        }
+
         private Loaded withDegraded(boolean nextDegraded) {
             ConversationSessionState.Subagents copy =
                     ConversationSessionState.Subagents.builder()
@@ -569,6 +773,27 @@ public class SubagentDirectoryApplicationService {
                             .degraded(nextDegraded)
                             .build();
             return new Loaded(copy, backgroundWorks, entries, nextDegraded);
+        }
+    }
+
+    private record RunningRaw(
+            List<DialogueSessionView> children,
+            List<RuntimeBackgroundTask> tasks,
+            List<SubagentDispatchView> dispatches
+    ) {
+        private Set<String> childIds() {
+            Set<String> ids = new LinkedHashSet<>();
+            for (DialogueSessionView child : children) {
+                if (child != null && StringUtils.isNotBlank(child.getSessionId())) {
+                    ids.add(child.getSessionId());
+                }
+            }
+            for (RuntimeBackgroundTask task : tasks) {
+                if (task != null && StringUtils.isNotBlank(task.getChildSessionId())) {
+                    ids.add(task.getChildSessionId());
+                }
+            }
+            return ids;
         }
     }
 

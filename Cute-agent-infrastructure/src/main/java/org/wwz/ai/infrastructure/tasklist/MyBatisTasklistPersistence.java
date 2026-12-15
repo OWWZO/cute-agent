@@ -114,17 +114,67 @@ public class MyBatisTasklistPersistence implements TasklistPersistencePort {
         int bounded = limit <= 0 ? 200 : Math.min(limit, 500);
         List<BackgroundTaskPO> rows =
                 backgroundTaskDao.selectByParentSessionId(parentSessionId.trim(), bounded);
-        if (rows == null || rows.isEmpty()) {
+        return toBackgroundTasks(rows);
+    }
+
+    @Override
+    public List<RuntimeBackgroundTask> findActiveBackgroundTasksByParentSessionId(
+            String parentSessionId,
+            int limit) {
+        if (StringUtils.isBlank(parentSessionId)) {
             return List.of();
         }
-        List<RuntimeBackgroundTask> tasks = new ArrayList<>(rows.size());
-        for (BackgroundTaskPO row : rows) {
-            RuntimeBackgroundTask task = toBackgroundTask(row);
-            if (task != null) {
-                tasks.add(task);
-            }
+        int bounded = limit <= 0 ? 200 : Math.min(limit, 500);
+        List<BackgroundTaskPO> rows =
+                backgroundTaskDao.selectActiveByParentSessionId(parentSessionId.trim(), bounded);
+        return toBackgroundTasks(rows);
+    }
+
+    @Override
+    public List<RuntimeBackgroundTask> findBackgroundTasksByParentSessionIdAndChildSessionIds(
+            String parentSessionId,
+            List<String> childSessionIds,
+            int limit) {
+        if (StringUtils.isBlank(parentSessionId)
+                || childSessionIds == null || childSessionIds.isEmpty()) {
+            return List.of();
         }
-        return tasks;
+        List<String> normalized = childSessionIds.stream()
+                .filter(StringUtils::isNotBlank)
+                .map(String::trim)
+                .distinct()
+                .limit(200)
+                .toList();
+        if (normalized.isEmpty()) {
+            return List.of();
+        }
+        int bounded = limit <= 0 ? 200 : Math.min(limit, 500);
+        List<BackgroundTaskPO> rows = backgroundTaskDao
+                .selectByParentSessionIdAndChildSessionIds(
+                        parentSessionId.trim(), normalized, bounded);
+        return toBackgroundTasks(rows);
+    }
+
+    @Override
+    public List<RuntimeBackgroundTask> findTerminalUnboundBackgroundTasksByParentSessionId(
+            String parentSessionId,
+            int limit) {
+        if (StringUtils.isBlank(parentSessionId)) {
+            return List.of();
+        }
+        int bounded = limit <= 0 ? 100 : Math.min(limit, 500);
+        List<BackgroundTaskPO> rows = backgroundTaskDao
+                .selectTerminalUnboundByParentSessionId(parentSessionId.trim(), bounded);
+        return toBackgroundTasks(rows);
+    }
+
+    @Override
+    public int countTerminalUnboundBackgroundTasksByParentSessionId(String parentSessionId) {
+        if (StringUtils.isBlank(parentSessionId)) {
+            return 0;
+        }
+        return Math.max(0, backgroundTaskDao
+                .countTerminalUnboundByParentSessionId(parentSessionId.trim()));
     }
 
     @Override
@@ -238,6 +288,20 @@ public class MyBatisTasklistPersistence implements TasklistPersistencePort {
                 .endedAtMs(row.getEndedAtMs())
                 .notified(Boolean.TRUE.equals(row.getNotified()))
                 .build();
+    }
+
+    private static List<RuntimeBackgroundTask> toBackgroundTasks(List<BackgroundTaskPO> rows) {
+        if (rows == null || rows.isEmpty()) {
+            return List.of();
+        }
+        List<RuntimeBackgroundTask> tasks = new ArrayList<>(rows.size());
+        for (BackgroundTaskPO row : rows) {
+            RuntimeBackgroundTask task = toBackgroundTask(row);
+            if (task != null) {
+                tasks.add(task);
+            }
+        }
+        return tasks;
     }
 
     private static BackgroundTaskPO toBackgroundPo(String sessionId, RuntimeBackgroundTask task) {

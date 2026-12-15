@@ -99,6 +99,11 @@ public interface IDialogueSessionLedgerDao {
     List<DialogueSessionView> queryDirectSubagents(@Param("parentSessionId") String parentSessionId,
                                                    @Param("limit") int limit);
 
+    List<String> queryDirectSubagentIds(@Param("parentSessionId") String parentSessionId,
+                                        @Param("limit") int limit);
+
+    List<DialogueSessionView> querySessionViewsByIds(@Param("sessionIds") List<String> sessionIds);
+
     List<DialogueSessionView> queryDirectSubagentPage(@Param("parentSessionId") String parentSessionId,
                                                       @Param("endedOnly") boolean endedOnly,
                                                       @Param("afterEndedAt") LocalDateTime afterEndedAt,

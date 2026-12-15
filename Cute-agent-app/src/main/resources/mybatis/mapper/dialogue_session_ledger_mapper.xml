@@ -454,6 +454,26 @@
         LIMIT #{limit}
     </select>
 
+    <select id="queryDirectSubagentIds" resultType="java.lang.String">
+        SELECT session_id
+        FROM ai_agent_dialogue_session
+        WHERE parent_session_id = #{parentSessionId}
+          AND session_kind = 'subagent'
+          AND deleted = 0
+        ORDER BY COALESCE(last_active_at, started_at, create_time) DESC, session_id DESC
+        LIMIT #{limit}
+    </select>
+
+    <select id="querySessionViewsByIds" resultMap="DialogueSessionViewMap">
+        SELECT <include refid="dialogueSessionViewColumns"/>
+        FROM ai_agent_dialogue_session
+        WHERE deleted = 0
+          AND session_id IN
+        <foreach collection="sessionIds" item="sessionId" open="(" separator="," close=")">
+            #{sessionId}
+        </foreach>
+    </select>
+
     <select id="queryDirectSubagentPage" resultMap="DialogueSessionViewMap">
         SELECT <include refid="dialogueSessionViewColumns"/>
         FROM ai_agent_dialogue_session

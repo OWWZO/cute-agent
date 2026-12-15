@@ -14,6 +14,20 @@ public interface IBackgroundTaskDao {
     List<BackgroundTaskPO> selectByParentSessionId(@Param("parentSessionId") String parentSessionId,
                                                    @Param("limit") int limit);
 
+    List<BackgroundTaskPO> selectActiveByParentSessionId(@Param("parentSessionId") String parentSessionId,
+                                                         @Param("limit") int limit);
+
+    List<BackgroundTaskPO> selectByParentSessionIdAndChildSessionIds(
+            @Param("parentSessionId") String parentSessionId,
+            @Param("childSessionIds") List<String> childSessionIds,
+            @Param("limit") int limit);
+
+    List<BackgroundTaskPO> selectTerminalUnboundByParentSessionId(
+            @Param("parentSessionId") String parentSessionId,
+            @Param("limit") int limit);
+
+    int countTerminalUnboundByParentSessionId(@Param("parentSessionId") String parentSessionId);
+
     BackgroundTaskPO selectBySessionAndTaskId(@Param("sessionId") String sessionId,
                                               @Param("taskId") String taskId);
 

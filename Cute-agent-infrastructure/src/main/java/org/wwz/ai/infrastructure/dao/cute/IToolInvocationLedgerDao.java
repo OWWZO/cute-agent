@@ -48,6 +48,10 @@ public interface IToolInvocationLedgerDao {
     List<SubagentDispatchView> queryDirectSubagentDispatches(@Param("sessionId") String sessionId,
                                                              @Param("limit") int limit);
 
+    List<SubagentDispatchView> queryDirectSubagentDispatchesByChildSessionIds(
+            @Param("sessionId") String sessionId,
+            @Param("childSessionIds") List<String> childSessionIds);
+
     /**
      * 按用户 + 工具名读取最近调用；{@code user_id} 条件下推到 SQL，禁止返回全量用户数据。
      */

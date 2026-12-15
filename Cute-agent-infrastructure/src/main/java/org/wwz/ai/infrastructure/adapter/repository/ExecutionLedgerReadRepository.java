@@ -271,6 +271,35 @@ public class ExecutionLedgerReadRepository implements IExecutionLedgerReadReposi
     }
 
     @Override
+    public List<String> queryDirectSubagentIds(String parentSessionId, int limit) {
+        if (parentSessionId == null || parentSessionId.isBlank()) {
+            return List.of();
+        }
+        int normalizedLimit = limit <= 0 ? 200 : Math.min(limit, 500);
+        List<String> rows =
+                dialogueSessionLedgerDao.queryDirectSubagentIds(parentSessionId, normalizedLimit);
+        return rows == null ? List.of() : rows;
+    }
+
+    @Override
+    public List<DialogueSessionView> querySessionsByIds(List<String> sessionIds) {
+        if (sessionIds == null || sessionIds.isEmpty()) {
+            return List.of();
+        }
+        List<String> normalized = sessionIds.stream()
+                .filter(id -> id != null && !id.isBlank())
+                .distinct()
+                .limit(200)
+                .toList();
+        if (normalized.isEmpty()) {
+            return List.of();
+        }
+        List<DialogueSessionView> rows =
+                dialogueSessionLedgerDao.querySessionViewsByIds(normalized);
+        return rows == null ? List.of() : rows;
+    }
+
+    @Override
     public List<DialogueSessionView> queryDirectSubagentPage(String parentSessionId,
                                                              boolean endedOnly,
                                                              LocalDateTime afterEndedAt,
@@ -307,6 +336,28 @@ public class ExecutionLedgerReadRepository implements IExecutionLedgerReadReposi
         int normalizedLimit = limit <= 0 ? 200 : Math.min(limit, 500);
         List<SubagentDispatchView> rows =
                 toolInvocationLedgerDao.queryDirectSubagentDispatches(sessionId, normalizedLimit);
+        return rows == null ? List.of() : rows;
+    }
+
+    @Override
+    public List<SubagentDispatchView> queryDirectSubagentDispatchesByChildSessionIds(
+            String sessionId,
+            List<String> childSessionIds) {
+        if (sessionId == null || sessionId.isBlank()
+                || childSessionIds == null || childSessionIds.isEmpty()) {
+            return List.of();
+        }
+        List<String> normalized = childSessionIds.stream()
+                .filter(id -> id != null && !id.isBlank())
+                .distinct()
+                .limit(200)
+                .toList();
+        if (normalized.isEmpty()) {
+            return List.of();
+        }
+        List<SubagentDispatchView> rows =
+                toolInvocationLedgerDao.queryDirectSubagentDispatchesByChildSessionIds(
+                        sessionId, normalized);
         return rows == null ? List.of() : rows;
     }
 

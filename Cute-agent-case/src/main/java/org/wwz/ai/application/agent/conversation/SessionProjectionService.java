@@ -40,6 +40,7 @@ import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -211,12 +212,27 @@ public class SessionProjectionService {
     }
 
     /**
-     * 扫描会话 run，解析指定 requestId 所属的用户轮次。
+     * 解析指定 requestId 所属的用户轮次。
+     *
+     * <p>正常数据直接按 requestId 读取 run 摘要并取 turnId；只有历史数据缺少
+     * turnId 时才回退到有界扫描，避免长会话定位早期轮次时重复翻页。</p>
      */
     public String resolveTurnIdForRequest(String sessionId, String requestId) {
         if (StringUtils.isAnyBlank(sessionId, requestId)) {
             return null;
         }
+        DialogueRunView run = executionLedgerQueryService.queryRunSummary(requestId);
+        if (run == null || !StringUtils.equals(sessionId, run.getSessionId())) {
+            return null;
+        }
+        String turnId = StringUtils.trimToNull(run.getTurnId());
+        if (turnId != null) {
+            return turnId;
+        }
+        return resolveLegacyTurnIdForRequest(sessionId, requestId);
+    }
+
+    private String resolveLegacyTurnIdForRequest(String sessionId, String requestId) {
         final int pageSize = 200;
         final int maxRuns = 5_000;
         String currentTurnId = null;
@@ -240,10 +256,26 @@ public class SessionProjectionService {
     }
 
     /**
-     * 按创建顺序扫描会话 run，定位某一轮的全部 run（含 resume 续跑段）。
-     * 有界扫描，避免异常数据导致无限翻页。
+     * 按 turnId 直接定位某一轮的全部 run（含 resume 续跑段）。
+     *
+     * <p>旧账本缺少 turn_id 时，仅对能确认属于当前会话的旧轮次做有界扫描回退。</p>
      */
     private List<DialogueRunView> findTurnRuns(String sessionId, String turnId) {
+        List<DialogueRunView> direct =
+                executionLedgerQueryService.queryRunsByTurnId(sessionId, turnId);
+        if (direct != null && !direct.isEmpty()) {
+            return direct;
+        }
+        DialogueRunView anchor = executionLedgerQueryService.queryRunSummary(turnId);
+        if (anchor == null
+                || !StringUtils.equals(sessionId, anchor.getSessionId())
+                || StringUtils.isNotBlank(anchor.getTurnId())) {
+            return List.of();
+        }
+        return findLegacyTurnRuns(sessionId, turnId);
+    }
+
+    private List<DialogueRunView> findLegacyTurnRuns(String sessionId, String turnId) {
         final int pageSize = 200;
         final int maxRuns = 5_000;
         List<DialogueRunView> matched = new ArrayList<>();
@@ -711,7 +743,7 @@ public class SessionProjectionService {
         }
         appendMissingSubAgentSessionRows(sessionId, runs, rows);
         SubagentDirectoryApplicationService.Snapshot directory =
-                loadDirectorySnapshot(sessionId);
+                loadDirectorySnapshot(sessionId, collectSubAgentChildSessionIds(rows));
         SessionProjection.reconcileSubagentRows(rows, directory.entries());
 
         Set<String> rowIds = new HashSet<>();
@@ -746,7 +778,9 @@ public class SessionProjectionService {
     private SessionProjection applyDirectoryState(SessionProjection projection,
                                                   String sessionId) {
         SubagentDirectoryApplicationService.Snapshot directory =
-                loadDirectorySnapshot(sessionId);
+                loadDirectorySnapshot(
+                        sessionId,
+                        collectSubAgentChildSessionIds(projection.rows()));
         List<ConversationDelta> deltas = new ArrayList<>();
         deltas.addAll(projection.setSubagents(directory.subagents()));
         deltas.addAll(projection.setBackgroundWorks(directory.backgroundWorks()));
@@ -756,7 +790,8 @@ public class SessionProjectionService {
     }
 
     private SubagentDirectoryApplicationService.Snapshot loadDirectorySnapshot(
-            String sessionId) {
+            String sessionId,
+            Set<String> relevantChildSessionIds) {
         if (subagentDirectoryApplicationService == null) {
             return new SubagentDirectoryApplicationService.Snapshot(
                     ConversationSessionState.Subagents.empty(),
@@ -764,7 +799,28 @@ public class SessionProjectionService {
                     false
             );
         }
-        return subagentDirectoryApplicationService.loadSnapshot(sessionId);
+        return subagentDirectoryApplicationService.loadProjectionSnapshot(
+                sessionId, relevantChildSessionIds);
+    }
+
+    private Set<String> collectSubAgentChildSessionIds(List<ConversationRow> rows) {
+        Set<String> childSessionIds = new LinkedHashSet<>();
+        if (rows == null) {
+            return childSessionIds;
+        }
+        for (ConversationRow row : rows) {
+            if (row == null
+                    || row.getKind() != ConversationRowKind.SUBAGENT
+                    || row.getPayload() == null) {
+                continue;
+            }
+            Object childSessionId = row.getPayload().get("childSessionId");
+            if (childSessionId != null
+                    && StringUtils.isNotBlank(String.valueOf(childSessionId))) {
+                childSessionIds.add(String.valueOf(childSessionId));
+            }
+        }
+        return childSessionIds;
     }
 
     /**
@@ -1921,7 +1977,9 @@ public class SessionProjectionService {
             }
             try {
                 SubagentDirectoryApplicationService.Snapshot snapshot =
-                        subagentDirectoryApplicationService.loadSnapshot(sessionId);
+                        subagentDirectoryApplicationService.loadProjectionSnapshot(
+                                sessionId,
+                                collectSubAgentChildSessionIds(projection.rows()));
                 List<ConversationDelta> deltas = new ArrayList<>();
                 deltas.addAll(projection.setSubagents(snapshot.subagents()));
                 deltas.addAll(projection.setBackgroundWorks(snapshot.backgroundWorks()));

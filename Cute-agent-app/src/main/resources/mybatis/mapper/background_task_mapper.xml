@@ -38,6 +38,17 @@
         <result column="deleted" property="deleted"/>
     </resultMap>
 
+    <sql id="parentTaskPredicate">
+        deleted = 0
+        AND (
+            parent_session_id = #{parentSessionId}
+            OR (
+                (parent_session_id IS NULL OR parent_session_id = '')
+                AND session_id = #{parentSessionId}
+            )
+        )
+    </sql>
+
     <select id="selectBySessionId" resultMap="BackgroundTaskMap">
         SELECT *
         FROM ai_agent_background_task
@@ -59,6 +70,45 @@
           )
         ORDER BY COALESCE(ended_at_ms, started_at_ms) DESC, id DESC
         LIMIT #{limit}
+    </select>
+
+    <select id="selectActiveByParentSessionId" resultMap="BackgroundTaskMap">
+        SELECT *
+        FROM ai_agent_background_task
+        WHERE <include refid="parentTaskPredicate"/>
+          AND status = 'running'
+        ORDER BY started_at_ms DESC, id DESC
+        LIMIT #{limit}
+    </select>
+
+    <select id="selectByParentSessionIdAndChildSessionIds" resultMap="BackgroundTaskMap">
+        SELECT *
+        FROM ai_agent_background_task
+        WHERE <include refid="parentTaskPredicate"/>
+          AND child_session_id IN
+        <foreach collection="childSessionIds" item="childSessionId" open="(" separator="," close=")">
+            #{childSessionId}
+        </foreach>
+        ORDER BY COALESCE(ended_at_ms, started_at_ms) DESC, id DESC
+        LIMIT #{limit}
+    </select>
+
+    <select id="selectTerminalUnboundByParentSessionId" resultMap="BackgroundTaskMap">
+        SELECT *
+        FROM ai_agent_background_task
+        WHERE <include refid="parentTaskPredicate"/>
+          AND (child_session_id IS NULL OR child_session_id = '')
+          AND status IN ('completed', 'stopped', 'failed', 'lost')
+        ORDER BY COALESCE(ended_at_ms, started_at_ms) DESC, id DESC
+        LIMIT #{limit}
+    </select>
+
+    <select id="countTerminalUnboundByParentSessionId" resultType="int">
+        SELECT COUNT(*)
+        FROM ai_agent_background_task
+        WHERE <include refid="parentTaskPredicate"/>
+          AND (child_session_id IS NULL OR child_session_id = '')
+          AND status IN ('completed', 'stopped', 'failed', 'lost')
     </select>
 
     <select id="selectBySessionAndTaskId" resultMap="BackgroundTaskMap">

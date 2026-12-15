@@ -227,6 +227,34 @@
         LIMIT #{limit}
     </select>
 
+    <select id="queryDirectSubagentDispatchesByChildSessionIds" resultMap="SubagentDispatchViewMap">
+        SELECT t.id,
+               t.run_id,
+               r.request_id,
+               r.session_id,
+               t.tool_call_id,
+               t.parent_tool_call_id,
+               t.sub_agent_id,
+               t.sub_agent_type,
+               t.sub_agent_description,
+               t.child_session_id,
+               t.child_request_id,
+               t.status,
+               t.started_at,
+               t.finished_at,
+               t.create_time
+        FROM ai_agent_tool_invocation t
+        INNER JOIN ai_agent_dialogue_run r ON r.id = t.run_id AND r.deleted = 0
+        WHERE r.session_id = #{sessionId}
+          AND r.deleted = 0
+          AND t.deleted = 0
+          AND t.child_session_id IN
+        <foreach collection="childSessionIds" item="childSessionId" open="(" separator="," close=")">
+            #{childSessionId}
+        </foreach>
+        ORDER BY t.started_at ASC, t.id ASC
+    </select>
+
     <select id="queryOrphanedRunningToolInvocations" resultMap="ToolInvocationMap">
         SELECT t.id, t.run_id, t.llm_invocation_id, t.tool_call_id, t.parent_tool_call_id,
                t.sub_agent_id, t.sub_agent_type, t.sub_agent_description, t.dispatch_index,

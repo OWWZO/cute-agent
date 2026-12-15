@@ -757,7 +757,8 @@ public class SessionProjectionServiceTest {
 
         SubagentDirectoryApplicationService directory =
                 Mockito.mock(SubagentDirectoryApplicationService.class);
-        Mockito.when(directory.loadSnapshot("session-1"))
+        Mockito.when(directory.loadProjectionSnapshot(
+                        Mockito.eq("session-1"), Mockito.anyCollection()))
                 .thenReturn(
                         new SubagentDirectoryApplicationService.Snapshot(
                                 ConversationSessionState.Subagents.empty(),
@@ -938,6 +939,102 @@ public class SessionProjectionServiceTest {
 
         ConversationSnapshot summary = service.querySnapshot("session-1", 1, "summary");
         Assert.assertEquals(1, count(summary.getRows(), ConversationRowKind.SUBAGENT));
+    }
+
+    @Test
+    public void resolveTurnIdForRequestUsesRunSummaryWithoutScanningRuns() {
+        ExecutionLedgerQueryService ledger = Mockito.mock(ExecutionLedgerQueryService.class);
+        ConversationHistoryReplayService replay = Mockito.mock(ConversationHistoryReplayService.class);
+        DialogueRunView run = runWithTurn(10L, "request-old", "老问题", "turn-old");
+        Mockito.when(ledger.queryRunSummary("request-old")).thenReturn(run);
+
+        String turnId = service(ledger, replay)
+                .resolveTurnIdForRequest("session-1", "request-old");
+
+        Assert.assertEquals("turn-old", turnId);
+        Mockito.verify(ledger, Mockito.never())
+                .querySessionRuns(Mockito.anyString(), Mockito.anyInt(), Mockito.anyInt());
+    }
+
+    @Test
+    public void resolveTurnIdForRequestRejectsRunFromAnotherSession() {
+        ExecutionLedgerQueryService ledger = Mockito.mock(ExecutionLedgerQueryService.class);
+        ConversationHistoryReplayService replay = Mockito.mock(ConversationHistoryReplayService.class);
+        DialogueRunView other = runWithTurn(10L, "request-other", "别处", "turn-other");
+        other.setSessionId("session-other");
+        Mockito.when(ledger.queryRunSummary("request-other")).thenReturn(other);
+
+        Assert.assertNull(service(ledger, replay)
+                .resolveTurnIdForRequest("session-1", "request-other"));
+        Mockito.verify(ledger, Mockito.never())
+                .querySessionRuns(Mockito.anyString(), Mockito.anyInt(), Mockito.anyInt());
+    }
+
+    @Test
+    public void queryTurnRowsColdUsesDirectTurnQuery() {
+        ExecutionLedgerQueryService ledger = Mockito.mock(ExecutionLedgerQueryService.class);
+        ConversationHistoryReplayService replay = Mockito.mock(ConversationHistoryReplayService.class);
+        DialogueRunView run = runWithTurn(10L, "request-1", "老问题", "turn-1");
+        Mockito.when(ledger.queryRunsByTurnId("session-1", "turn-1"))
+                .thenReturn(List.of(run));
+        Mockito.when(replay.queryRunReplay("request-1"))
+                .thenReturn(replayOf(run, finalAnswerItem("request-1", "老回答")));
+
+        ConversationSnapshot snapshot = service(ledger, replay)
+                .queryTurnRowsCold("session-1", "turn-1");
+
+        Assert.assertNotNull(snapshot);
+        Assert.assertEquals("老回答",
+                first(snapshot.getRows(), ConversationRowKind.ASSISTANT_TEXT)
+                        .getPayload().get("text"));
+        Mockito.verify(ledger, Mockito.never())
+                .querySessionRuns(Mockito.anyString(), Mockito.anyInt(), Mockito.anyInt());
+    }
+
+    @Test
+    public void queryTurnRowsColdKeepsResumeRunsInSameTurn() {
+        ExecutionLedgerQueryService ledger = Mockito.mock(ExecutionLedgerQueryService.class);
+        ConversationHistoryReplayService replay = Mockito.mock(ConversationHistoryReplayService.class);
+        DialogueRunView first = runWithTurn(10L, "request-1", "老问题", "turn-1");
+        DialogueRunView resumed = runWithTurn(11L, "resume_1", "", "turn-1");
+        Mockito.when(ledger.queryRunsByTurnId("session-1", "turn-1"))
+                .thenReturn(List.of(first, resumed));
+        Mockito.when(replay.queryRunReplay("request-1"))
+                .thenReturn(replayOf(first, finalAnswerItem("request-1", "第一段")));
+        Mockito.when(replay.queryRunReplay("resume_1"))
+                .thenReturn(replayOf(resumed, finalAnswerItem("resume_1", "第二段")));
+
+        ConversationSnapshot snapshot = service(ledger, replay)
+                .queryTurnRowsCold("session-1", "turn-1");
+
+        Assert.assertNotNull(snapshot);
+        Assert.assertEquals(2, count(snapshot.getRows(), ConversationRowKind.ASSISTANT_TEXT));
+        Mockito.verify(ledger).queryRunsByTurnId("session-1", "turn-1");
+        Mockito.verify(ledger, Mockito.never())
+                .querySessionRuns(Mockito.anyString(), Mockito.anyInt(), Mockito.anyInt());
+    }
+
+    @Test
+    public void queryTurnRowsColdFallsBackForLegacyRunWithoutTurnId() {
+        ExecutionLedgerQueryService ledger = Mockito.mock(ExecutionLedgerQueryService.class);
+        ConversationHistoryReplayService replay = Mockito.mock(ConversationHistoryReplayService.class);
+        DialogueRunView legacy = run(10L, "request-legacy", "老问题");
+        Mockito.when(ledger.queryRunsByTurnId("session-1", "request-legacy"))
+                .thenReturn(List.of());
+        Mockito.when(ledger.queryRunSummary("request-legacy")).thenReturn(legacy);
+        Mockito.when(ledger.querySessionRuns("session-1", 0, 200))
+                .thenReturn(List.of(legacy));
+        Mockito.when(replay.queryRunReplay("request-legacy"))
+                .thenReturn(replayOf(legacy, finalAnswerItem("request-legacy", "旧回答")));
+
+        ConversationSnapshot snapshot = service(ledger, replay)
+                .queryTurnRowsCold("session-1", "request-legacy");
+
+        Assert.assertNotNull(snapshot);
+        Assert.assertEquals("旧回答",
+                first(snapshot.getRows(), ConversationRowKind.ASSISTANT_TEXT)
+                        .getPayload().get("text"));
+        Mockito.verify(ledger).querySessionRuns("session-1", 0, 200);
     }
 
     private long count(List<ConversationRow> rows, ConversationRowKind kind) {

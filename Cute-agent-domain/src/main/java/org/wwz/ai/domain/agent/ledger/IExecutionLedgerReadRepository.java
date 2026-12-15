@@ -173,6 +173,12 @@ public interface IExecutionLedgerReadRepository {
     /** 按父会话查询直接子会话；不返回孙会话，也不受整树 100 节点上限影响。 */
     List<DialogueSessionView> queryDirectSubagents(String parentSessionId, int limit);
 
+    /** 只取直接子会话 ID，供主会话名册在不加载完整会话视图的情况下保持完整。 */
+    List<String> queryDirectSubagentIds(String parentSessionId, int limit);
+
+    /** 按会话 ID 批量读取会话视图，供当前可见行的子 Agent 卡片定向补齐元数据。 */
+    List<DialogueSessionView> querySessionsByIds(List<String> sessionIds);
+
     /**
      * 直接子会话目录分页：running/ended 分开，按结束时间与 sessionId 做 keyset。
      */
@@ -186,6 +192,11 @@ public interface IExecutionLedgerReadRepository {
 
     /** 父会话工具账本里带 childSessionId 的直接派发记录。 */
     List<SubagentDispatchView> queryDirectSubagentDispatches(String sessionId, int limit);
+
+    /** 只读取指定子会话对应的直接派发记录，避免为目录当前页加载全部 500 条。 */
+    List<SubagentDispatchView> queryDirectSubagentDispatchesByChildSessionIds(
+            String sessionId,
+            List<String> childSessionIds);
 
     List<DialogueSessionView> queryRecentSessions(String userId, ConversationSessionCursor after, int limit);
 

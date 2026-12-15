@@ -1433,6 +1433,25 @@ public final class ExecutionLedgerFixtureFactory {
         }
 
         @Override
+        public List<String> queryDirectSubagentIds(String parentSessionId, int limit) {
+            return queryDirectSubagents(parentSessionId, limit).stream()
+                    .map(DialogueSessionView::getSessionId)
+                    .toList();
+        }
+
+        @Override
+        public List<DialogueSessionView> querySessionViewsByIds(List<String> sessionIds) {
+            if (sessionIds == null || sessionIds.isEmpty()) {
+                return List.of();
+            }
+            java.util.Set<String> wanted = new java.util.HashSet<>(sessionIds);
+            return store.sessions.values().stream()
+                    .filter(item -> item.getDeleted() == 0 && wanted.contains(item.getSessionId()))
+                    .map(ExecutionLedgerFixtureFactory::toSessionView)
+                    .toList();
+        }
+
+        @Override
         public List<DialogueSessionView> queryDirectSubagentPage(String parentSessionId,
                                                                  boolean endedOnly,
                                                                  LocalDateTime afterEndedAt,
@@ -1889,27 +1908,53 @@ public final class ExecutionLedgerFixtureFactory {
                             .thenComparing(ToolInvocation::getId,
                                     Comparator.nullsLast(Comparator.naturalOrder())))
                     .limit(Math.max(0, limit))
-                    .map(item -> {
-                        DialogueRun run = store.runs.get(item.getRunId());
-                        return SubagentDispatchView.builder()
-                                .id(item.getId())
-                                .runId(item.getRunId())
-                                .requestId(run == null ? null : run.getRequestId())
-                                .sessionId(run == null ? null : run.getSessionId())
-                                .toolCallId(item.getToolCallId())
-                                .parentToolCallId(item.getParentToolCallId())
-                                .subAgentId(item.getSubAgentId())
-                                .subAgentType(item.getSubAgentType())
-                                .subAgentDescription(item.getSubAgentDescription())
-                                .childSessionId(item.getChildSessionId())
-                                .childRequestId(item.getChildRequestId())
-                                .status(item.getStatus())
-                                .startedAt(item.getStartedAt())
-                                .finishedAt(item.getFinishedAt())
-                                .createTime(item.getCreateTime())
-                                .build();
-                    })
+                    .map(this::toSubagentDispatchView)
                     .toList();
+        }
+
+        @Override
+        public List<SubagentDispatchView> queryDirectSubagentDispatchesByChildSessionIds(
+                String sessionId, List<String> childSessionIds) {
+            if (childSessionIds == null || childSessionIds.isEmpty()) {
+                return List.of();
+            }
+            java.util.Set<String> wanted = new java.util.HashSet<>(childSessionIds);
+            return store.toolInvocations.values().stream()
+                    .filter(item -> item.getDeleted() == 0)
+                    .filter(item -> item.getChildSessionId() != null
+                            && wanted.contains(item.getChildSessionId()))
+                    .filter(item -> {
+                        DialogueRun run = store.runs.get(item.getRunId());
+                        return run != null && run.getDeleted() == 0
+                                && equalsNullable(sessionId, run.getSessionId());
+                    })
+                    .sorted(Comparator.comparing(ToolInvocation::getStartedAt,
+                                    Comparator.nullsLast(Comparator.naturalOrder()))
+                            .thenComparing(ToolInvocation::getId,
+                                    Comparator.nullsLast(Comparator.naturalOrder())))
+                    .map(this::toSubagentDispatchView)
+                    .toList();
+        }
+
+        private SubagentDispatchView toSubagentDispatchView(ToolInvocation item) {
+            DialogueRun run = store.runs.get(item.getRunId());
+            return SubagentDispatchView.builder()
+                    .id(item.getId())
+                    .runId(item.getRunId())
+                    .requestId(run == null ? null : run.getRequestId())
+                    .sessionId(run == null ? null : run.getSessionId())
+                    .toolCallId(item.getToolCallId())
+                    .parentToolCallId(item.getParentToolCallId())
+                    .subAgentId(item.getSubAgentId())
+                    .subAgentType(item.getSubAgentType())
+                    .subAgentDescription(item.getSubAgentDescription())
+                    .childSessionId(item.getChildSessionId())
+                    .childRequestId(item.getChildRequestId())
+                    .status(item.getStatus())
+                    .startedAt(item.getStartedAt())
+                    .finishedAt(item.getFinishedAt())
+                    .createTime(item.getCreateTime())
+                    .build();
         }
     }
 

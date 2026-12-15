@@ -412,6 +412,16 @@ public class ExecutionLedgerQueryServiceImpl implements ExecutionLedgerQueryServ
     }
 
     @Override
+    public List<DialogueRunView> queryRunsByTurnId(String sessionId, String turnId) {
+        if (StringUtils.isAnyBlank(sessionId, turnId)) {
+            return List.of();
+        }
+        List<DialogueRunView> rows =
+                executionLedgerReadRepository.queryRunsByTurnId(sessionId, turnId);
+        return rows == null ? List.of() : rows;
+    }
+
+    @Override
     public List<DialogueRunView> queryRunsByTimeRange(LocalDateTime from,
                                                       LocalDateTime to,
                                                       int limit) {
@@ -561,6 +571,27 @@ public class ExecutionLedgerQueryServiceImpl implements ExecutionLedgerQueryServ
     }
 
     @Override
+    public List<String> queryDirectSubagentIds(String sessionId, int limit) {
+        if (StringUtils.isBlank(sessionId)) {
+            return List.of();
+        }
+        int bounded = limit <= 0 ? 200 : Math.min(limit, 500);
+        List<String> rows =
+                executionLedgerReadRepository.queryDirectSubagentIds(sessionId, bounded);
+        return rows == null ? List.of() : rows;
+    }
+
+    @Override
+    public List<DialogueSessionView> querySessionsByIds(List<String> sessionIds) {
+        if (CollectionUtils.isEmpty(sessionIds)) {
+            return List.of();
+        }
+        List<DialogueSessionView> rows =
+                executionLedgerReadRepository.querySessionsByIds(sessionIds);
+        return rows == null ? List.of() : rows;
+    }
+
+    @Override
     public List<DialogueSessionView> queryDirectSubagentPage(String sessionId,
                                                              boolean endedOnly,
                                                              SubagentDirectoryCursor after,
@@ -595,6 +626,19 @@ public class ExecutionLedgerQueryServiceImpl implements ExecutionLedgerQueryServ
         int bounded = limit <= 0 ? 200 : Math.min(limit, 500);
         List<SubagentDispatchView> rows =
                 executionLedgerReadRepository.queryDirectSubagentDispatches(sessionId, bounded);
+        return rows == null ? List.of() : rows;
+    }
+
+    @Override
+    public List<SubagentDispatchView> queryDirectSubagentDispatchesByChildSessionIds(
+            String sessionId,
+            List<String> childSessionIds) {
+        if (StringUtils.isBlank(sessionId) || CollectionUtils.isEmpty(childSessionIds)) {
+            return List.of();
+        }
+        List<SubagentDispatchView> rows =
+                executionLedgerReadRepository.queryDirectSubagentDispatchesByChildSessionIds(
+                        sessionId, childSessionIds);
         return rows == null ? List.of() : rows;
     }
 
