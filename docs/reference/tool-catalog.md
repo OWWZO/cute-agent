@@ -4,8 +4,8 @@ type: reference
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-11-29
-verified_commit: 86e17304
+last_reviewed: 2026-12-14
+verified_commit: working-tree
 scope: runtime tools + mcp + skill + code mode
 source_zread:
 supersedes:
@@ -56,14 +56,25 @@ WebSearch 的 provider 顺序、凭证回退与结果契约见 `docs/reference/w
 |---|---|---|
 | `Agent` | `common/AgentDispatchTool.java` | 派发子 Agent |
 | `TodoWrite` | `common/planmode/TodoWriteTool.java` | 整表替换会话任务清单；详见 `docs/reference/session-todo-contract.md` |
-| `TaskStop` | `common/planmode/TaskStopTool.java` | 停止任务 |
-| `AgentList` | `common/planmode/AgentListTool.java` | 列出 Agent |
-| `SendMessage` | `common/planmode/SendMessageTool.java` | 给运行中的 Agent 发消息 |
+| `TaskStop` | `common/planmode/TaskStopTool.java` | 按 `task_id` 停止自己的直接子 Agent；模型面不暴露 `recursive` |
+| `AgentList` | `common/planmode/AgentListTool.java` | 只读按需查询当前 Agent 的直接子 Agent；保留原参数/返回/逻辑 |
+| `SendMessage` | `common/planmode/SendMessageTool.java` | 给运行中的 Agent 排队/注入消息，或后台续跑已结束 Agent |
 | `EnterPlanMode` / `ExitPlanMode` | `common/planmode/` | 进入/退出计划模式 |
 | `AskUserQuestion` | `common/planmode/AskUserQuestionTool.java` | HITL 提问 |
 | `RequestDesktopControl` | `common/planmode/RequestDesktopControlTool.java` | 请求桌面控制 |
 
-`Agent` 的同轮并行派发、同树存活与树深上限、`status=rejected` 语义见 `docs/architecture/runtime/subagent-spawn.md`。
+### Agent 派发与控制工具契约（ZCode 对齐）
+
+- **Agent 输出（模型可见）**：前台成功返回 `status: "completed"`、`content: [{ type: "text", text }]`、`totalToolUseCount`、`totalDurationMs`，有真实数据时附带 `totalTokens`；后台启动返回 `status: "async_launched"`、`isAsync: true`、`agentId`、`backgroundTaskId`、`childSessionId`。不再返回 `ok` / `tool` / `agentCreated` / `resumable` / `retryable` 或 `status: "running"`。
+- **后台 ACK 时机**：`SubAgentRunner.launch` 按 `run_in_background` 分叉到 `run` 或 `start`；后台 `start` 必须等子会话落库、身份绑定并广播 `subagent_start` 后才返回 `async_launched`。
+- **不写临时产物**：不创建 `cute-agents/<sessionId>/<agentId>/`，不写 `metadata.json` / `output.txt` / `task.output`，模型可见 JSON 与文本都不含 `outputFile` / `canReadOutputFile` / `output_file`；后台状态复用任务表、Session Inbox、SSE 和前端投影。
+- **模型可见文本**：前台对齐 ZCode `completed` 文本（正文、`agentId` 提示和 `<usage>`，空输出用 `(Subagent completed but returned no output.)`）；后台对齐 ZCode 无文件分支，以 `Async agent launched successfully.` 开头并明确要求简报后结束本轮。
+- **SendMessage**：`to` / `summary` / `message` 均必填；输出 `status`、`messageId`、`agentId`、`delivery`（`queued` / `steered` / `resumed_background`）、`message`，续跑时附 `taskId`；失败返回 `status: "failed"` 与 `error`。
+- **TaskStop**：模型 schema 只有必填 `task_id`，不暴露 `recursive`；内部仍兼容旧 `agent_id` 入参。成功返回 `message`、`task_id`、`task_type`，非 Agent 任务可带 `command`。
+- **AgentList**：保留全部执行逻辑、参数与返回结构，仅在工具描述中说明“按需查询，不要为了等待后台结果反复轮询”；后台完成由通知独立承载。
+- **Agent 通知**：完成/失败/停止通知使用无 `output-file` 的 ZCode `task-notification` XML，`<task-id>` 写 agentId，`<usage>` 内嵌 `subagent_tokens` / `tool_uses` / `duration_ms`。
+
+`Agent` 的同轮并行派发、同树存活与树深上限、后台任务结算细节见 `docs/architecture/runtime/subagent-spawn.md`。
 
 ### 工具发现与 MCP
 
@@ -103,7 +114,7 @@ WebSearch 的 provider 顺序、凭证回退与结果契约见 `docs/reference/w
 | `WebSearchTool` | `common/WebSearchTool.java` | 多 provider 搜索 |
 | Web providers | `common/websearch/provider/` | AnySearch/Exa/LangSearch/Diffbot/Firecrawl/Brave/GPT/Grok/Tavily（Key / keyless）/DDGS/Exa MCP/Parallel MCP/Firecrawl Public |
 | Python search backend | `cute-tool/.../search_component/core/` | `/web_search` 与 DeepSearch 共用 Java 同序 provider；默认 auto 顺序回退 |
-| `WebFetchTool` | `common/WebFetchTool.java` | 网页抓取；JSON 按文本读取，HTML 422 走 Firecrawl/Jina Reader 回退，PDF/Office/CSV 按 provider 链回退 |
+| `WebFetchTool` | `common/WebFetchTool.java` | 网页抓取；JSON 按文本读取，HTML 下载失败或提取为空时按搜索优先级走 Exa/Tavily/Firecrawl/AnySearch/Diffbot/Tavily keyless/MCP/Jina 回退，PDF/Office/CSV 按对应格式子链回退 |
 | `OutboundUrlGuard` | `domain/agent/security/OutboundUrlGuard.java` | SSRF 防护 |
 
 ### 文档与多模态

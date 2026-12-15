@@ -4,7 +4,7 @@ type: reference
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-11-29
+last_reviewed: 2026-12-14
 verified_commit: 86e17304
 scope: conversation list and run history pagination cursors
 source_zread:
@@ -21,6 +21,7 @@ superseded_by:
 ## 适用范围
 
 - `/sessions?after=` 会话列表分页。
+- 会话列表接口的 `query` 参数用于侧栏会话全局搜索；该模式返回平铺结果，不返回 cursor。
 - `/sessions/{sessionId}?after=` 历史明细分页。
 - `ConversationSessionCursor` 与 `RunCursor`。
 - `KeysetCursorCodec` 编解码框架。
@@ -45,6 +46,8 @@ superseded_by:
 
 Controller 在列表接口解码 `after`，在详情接口把 `after` 交给 replay service。任何消费 RunCursor 的查询路径都必须先调用 `matchesSession(sessionId)`，否则会把别的会话 keyset 应用到当前会话。
 
+会话列表接口传入非空 `query` 时与 `after` 是互斥使用场景：Controller 调用 `searchRecentSessions`，按当前用户可见范围匹配 `title` 或 `latest_query_text`，返回平铺结果，`hasMore=false`。本次前端传 `limit=100`，服务端也按 `MAX_RECENT_SESSION_PAGE_SIZE=100` 截断；搜索不是无界查询。前端搜索态不得继续用 `nextCursor` 做滚动分页，清空搜索后恢复普通 keyset 列表。
+
 ## 默认值与不变量
 
 - cursor 对调用方不透明，调用方只能回传 `nextCursor`。
@@ -59,3 +62,4 @@ Controller 在列表接口解码 `after`，在详情接口把 `after` 交给 rep
 - 是否放宽字符集、长度或尾随数据校验？
 - 是否在所有 RunCursor 消费点做 `matchesSession`？
 - 是否同步前端分页合并逻辑？
+- 是否确认搜索模式不会与普通游标分页混用？

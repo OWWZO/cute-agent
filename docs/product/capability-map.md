@@ -29,7 +29,7 @@ superseded_by:
 | 会话历史与回放 | 刷新后恢复历史时间线和产物 | `ConversationHistoryReplayService`、`useConversationProjection` | `docs/architecture/timeline-render-contract.md` |
 | 工作记忆续跑 | 下一轮沿用有效上下文，避免从零开始 | `WorkingMemoryHydration`、`WorkingMemoryProjector` | `docs/architecture/data-model.md` |
 | 长期记忆 | 保存稳定偏好和项目事实，不作为对话日志 | `domain/agent/memory/ltm`、`infrastructure/memory` | `docs/architecture/ltm-curated-memory-and-forks.md` |
-| 多 Agent 协作 | 主 Agent 派生子会话，后台任务结算并唤醒父会话 | `AgentDispatchTool`、`BackgroundSubAgentExecutor`、`SessionInboxPort` | `docs/architecture/subagent-runtime-invariants.md` |
+| 多 Agent 协作 | 主 Agent 派生子会话；前台等待完成、后台就绪后返回 ACK，完成通知与后台任务结算独立唤醒父会话；模型可 `SendMessage` 指导/续跑、`TaskStop` 停止、`AgentList` 按需查询 | `AgentDispatchTool`、`SubAgentRunner`、`BackgroundSubAgentExecutor`、`SessionInboxPort` | `docs/architecture/runtime/subagent-spawn.md`、`docs/reference/tool-catalog.md` |
 | HITL 人机协作 | 询问用户、审批计划、申请桌面控制后续跑 | `AgentAskUserController`、HITL 让出异常、续跑 API | `docs/guides/runbooks/hitl-resume-failed.md` |
 | MCP 与外部工具 | 发现、延迟加载、调用外部工具 | `McpToolExecutor`、`ToolSearch`、`ToolDescribe`、`ToolCall` | `docs/reference/deferred-tool-discovery-contract.md` |
 | Skill Runtime | 检索技能说明并在沙箱中执行技能脚本 | `DefaultSkill*`、`skills_search`、`skill_view` | `docs/reference/e2b-skill-sync-contract.md` |
@@ -46,8 +46,8 @@ superseded_by:
 | 会话树状态批量显示 | 子 Agent 树节点显示最新 run 状态与中断原因 | `ExecutionLedgerQueryService` → `SubAgentsPanel` / `SubAgentDirectoryPanel` | `docs/reference/session-tree-status-contract.md` |
 | 运行中历史合并 | 运行中会话刷新后恢复并合并历史、实时和预览轨迹 | `sessionBootstrap.ts` → `useConversationProjection.ts` → `SessionTimelinePreview.tsx` | `docs/architecture/session-trace-merge-contract.md` |
 | WebFetch 结构化失败 | 抓取失败按 HTTP、下载、内容、重定向、体积分类 | `cute-tool/cute_tool/tool/web_fetcher.py` | `docs/reference/webfetch-error-taxonomy.md` |
-| HTML 动态页面 Reader 回退 | 正文提取为空时按 Firecrawl → Jina Reader 回退；200 空壳/登录页由工具描述引导浏览器复核 | `cute-tool/cute_tool/tool/web_fetcher.py`、`WebFetchTool.java` | `docs/reference/webfetch-cache-and-circuit-breaker.md` |
-| PDF/Office/CSV 文档路由 | URL 提示命中时按 provider 优先级链回退；PDF 为 Exa → Tavily → Diffbot → Firecrawl → Jina，Office/CSV 为 Firecrawl → Jina，全部失败提示 Bash 下载后阅读 | `cute-tool/cute_tool/tool/document_fetch/` | `docs/reference/webfetch-cache-and-circuit-breaker.md` |
+| HTML 动态页面 Reader 回退 | 普通 WebFetch 与 DeepSearch 共用：HTML 直连优先，下载失败（403/404/5xx/超时等）或正文提取为空时按搜索优先级回退 Exa → Tavily → Firecrawl → AnySearch → Diffbot → Tavily keyless → Exa MCP → Parallel MCP，再兜底 Jina Reader；200 空壳/登录页由工具描述引导浏览器复核 | `cute-tool/cute_tool/tool/web_fetcher.py`、`WebFetchTool.java` | `docs/reference/webfetch-cache-and-circuit-breaker.md` |
+| PDF/Office/CSV 文档路由 | 普通 WebFetch 与 DeepSearch 共用；URL 提示命中时按搜索优先级回退：PDF 为 Exa → Tavily → Firecrawl → AnySearch → Diffbot → Tavily keyless → Exa MCP → Parallel MCP → Jina；Office 为 Exa → Firecrawl → Exa MCP → Jina；CSV 为 Exa → Tavily → Firecrawl → AnySearch → Tavily keyless → Exa MCP → Parallel MCP → Jina；全部失败提示 Bash 下载后阅读 | `cute-tool/cute_tool/tool/document_fetch/` | `docs/reference/webfetch-cache-and-circuit-breaker.md` |
 
 ## 能力到文档的阅读路径
 

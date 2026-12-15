@@ -28,7 +28,8 @@ WebSearch 多 provider 路由见 `docs/reference/websearch-provider-routing-cont
 | 继续追问 / 注入指导 | 当前 run 中追加用户指导 | `AgentRunInjectApplicationService.java` | `request-flow.md` |
 | 跟随运行 | 切回正在运行的 session 继续观察 | `AgentRunFollowApplicationService.java` | `frontend-architecture.md` |
 | 停止运行 | 停止当前 run | `AgentRunStopApplicationService.java` | `runtime/sse-stream.md` |
-| 会话历史 | 查看历史会话、分页、回放 | `AgentConversationHistoryController.java` | `request-flow.md` |
+| 会话历史 | 查看历史会话、分页、按标题或首条提问全局搜索、回放 | `AgentConversationHistoryController.java` | `request-flow.md` |
+| 会话标题命名 | 首轮展示首条问题截断；首轮后台 AI 生成更准确的标题；子会话显示父 Agent 的任务短描述；支持手动重命名且不再被自动覆盖 | `SessionTitleApplicationService.java`、`SessionTitleGenerator.java` | `plans/active/2026-12-14-zcode-session-title-ai-naming-port-plan.md` |
 | 时间线 | 工具、任务、思考、结论的投影视图 | `Timeline.tsx`、`agentProcessModel.ts` | `timeline-render-contract.md` |
 | 右侧工作区 | HTML/PDF/PPTX/Word/Excel/代码预览；Markdown 内嵌图片/音视频、非图片文件卡、HTML 子资源相对路径回退 | `ActionPanel/`、`AgentFileController.java` | `frontend-file-preview-contract.md` |
 
@@ -38,14 +39,14 @@ WebSearch 多 provider 路由见 `docs/reference/websearch-provider-routing-cont
 |---|---|---|---|
 | ReAct Agent | 工具调用循环、多轮执行 | `ReactImplAgent.java`、`ReActAgent.java` | `runtime/re-act-loop.md` |
 | PlanSolve | 计划、任务列表、重规划 | `planmode/`、`SessionTaskListStore.java` | `capability-map.md` |
-| 子 Agent | 派发、树形层级、后台运行、独立回放 | `SubAgentRunner.java` | `runtime/subagent-spawn.md` |
+| 子 Agent | 派发、树形层级、独立回放；前台完成/后台就绪后返回对齐 ZCode 的结果；后台任务与通知独立承载终态；`SendMessage` 可排队/注入/后台续跑，`TaskStop` 按 `task_id` 停止，`AgentList` 按需查询；会话级名册与直接子 Agent 目录分页；空名册仍保留会话树入口；后台结果轮以类型化标题展示、不画用户气泡 | `SubAgentRunner.java`、`AgentOutputFormatter.java`、`SubagentDirectoryApplicationService.java`、`SubAgentsPanel.tsx`、`SubAgentDirectoryPanel.tsx` | `runtime/subagent-spawn.md`、`reference/tool-catalog.md`、`plans/active/2026-12-14-zcode-agent-dispatch-alignment-plan.md` |
 | 工具搜索 | ToolSearch / ToolDescribe / ToolCall | `common/mcp/` | `mcp-tool-runtime.md` |
 | MCP 工具 | 外部工具注册、调用、资源与 prompt | `McpRegistry.java` | `mcp-tool-runtime.md` |
 | Code Mode | 受限 JS 脚本调用工作区能力 | `GraalJsCodeModeExecutor.java` | `code-mode.md` |
 | Skill | 技能发现、加载、脚本执行 | `runtime/tool/skill/` | `mcp-tool-runtime.md` |
 | 浏览器工具 | 配对、网页操作、BSK relay | `AgentBrowserTool.java`、`bsk/` | `browser-relay.md` |
 | Web 搜索 | Grok、GPT、Exa、AnySearch、LangSearch、Diffbot、Firecrawl、Tavily（Key / keyless）、Brave、DDGS、Exa MCP、Parallel MCP、Firecrawl Public 多 provider 搜索；命中内容含 403 不会误判为搜索失败 | `WebSearchTool.java`、`websearch/provider/`；`cute-tool/.../search_component/core/` | `tool-catalog.md`、`websearch-provider-routing-contract.md` |
-| WebFetch | 抓取网页并读取 JSON；HTML 422 按 Firecrawl → Jina Reader 回退，PDF 按 Exa → Tavily → Diffbot → Firecrawl → Jina 回退，Office/CSV 按 Firecrawl → Jina 回退，并提供缓存与结构化结果 | `WebFetchTool.java`、`web_fetcher.py`、`document_fetch/` | `reference/webfetch-cache-and-circuit-breaker.md`、`reference/webfetch-error-taxonomy.md` |
+| WebFetch | 抓取网页并读取 JSON；HTML 下载失败或正文提取为空时按搜索优先级回退 Exa → Tavily → Firecrawl → AnySearch → Diffbot → Tavily keyless → Exa MCP → Parallel MCP → Jina Reader；PDF 走完整搜索/Reader 链，Office 为 Exa → Firecrawl → Exa MCP → Jina，CSV 为 Exa → Tavily → Firecrawl → AnySearch → Tavily keyless → Exa MCP → Parallel MCP → Jina；DeepSearch 共用并提供缓存与结构化结果 | `WebFetchTool.java`、`web_fetcher.py`、`document_fetch/` | `reference/webfetch-cache-and-circuit-breaker.md`、`reference/webfetch-error-taxonomy.md` |
 
 ## HITL 与人工介入
 
@@ -105,6 +106,11 @@ MCP InputRequired 续跑见 `docs/reference/mcp-input-required-resume-contract.m
 Code Mode 堆水位熔断见 `docs/code-mode.md`；官方 benchmark evaluator 与 task-server 有效性边界见 `docs/reference/benchmark-official-runners-and-task-servers.md`；Cute-BrowserStack 子模块能力边界见 `docs/reference/browserstack-capability-boundary.md`；虚拟线程容量差异见 `docs/dev-ops/java21-virtual-threads.md`。
 
 子 Agent 种子与前向迁移见 `docs/reference/subagent-definition-seed-migration-contract.md`；Agent 预览身份快照见 `docs/reference/agent-preview-identity-snapshot-contract.md`；cute-tool 沙箱错误分类见 `docs/reference/cute-tool-sandbox-error-taxonomy.md`；E2B 用户沙箱生命周期见 `docs/reference/e2b-user-sandbox-lifecycle-contract.md`，绑定丢失人工恢复见 `docs/guides/runbooks/e2b-sandbox-binding-recovery.md`；GenUI 3D 预览生命周期见 `docs/reference/genui-3d-preview-contract.md`。
+
+后台任务完成回传的用户可见行为：父会话空闲时开启独立的“后台结果轮”，标题来自服务端 `originMeta`
+（多任务合批最多展示前 3 个标题 + `+N`），不显示为用户气泡；父 run 仍在执行时通知并入当前轮，
+不新增轮次。子 Agent 头部胶囊只在有数据时显示，会话树按钮始终常驻；右侧目录区分运行中与已结束，
+已结束条目支持分页且不受完整会话树 100 节点上限影响。
 
 渠道二维码绑定轮询见 `docs/reference/channel-integration.md`；SubAgent 管理草稿同步见 `docs/reference/subagent-definition-admin-contract.md`；Task Review 回合分组见 `docs/architecture/evaluation-and-task-review.md`；Benchmark Docker / 子集 / 许可证阻断 / 契约评分模式见 `docs/reference/benchmark-adapter-mode-contract.md`。
 

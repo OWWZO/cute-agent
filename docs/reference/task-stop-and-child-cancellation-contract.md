@@ -4,7 +4,7 @@ type: reference
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-12-08
+last_reviewed: 2026-12-14
 verified_commit: working-tree
 scope: TaskStop tool + child agent cancellation + settlement
 source_zread:
@@ -16,12 +16,12 @@ superseded_by:
 
 ## 它解决什么问题
 
-`TaskStop` 不是停止 Todo，也不是用户 `/stop`。它按 `agentId` 操作 `RuntimeBackgroundTaskRegistry`，只能停止当前 Agent 的直接子 Agent；递归停止、取消令牌传播和父侧结算都有严格边界。两者最终共用 `RunCanceller.cancel(scope, reason)`，只是 scope 和原因码不同。
+`TaskStop` 不是停止 Todo，也不是用户 `/stop`。模型面按 `task_id` 操作 `RuntimeBackgroundTaskRegistry`，只能停止当前 Agent 的直接子 Agent；取消令牌传播和父侧结算都有严格边界。两者最终共用 `RunCanceller.cancel(scope, reason)`，只是 scope 和原因码不同。
 
 ## 适用范围
 
 - `TaskStop` 工具的参数、权限和返回字段。
-- 后台子 Agent 的递归停止。
+- 后台子 Agent 的单任务停止与旧参数兼容。
 - `task_stop` 与 `user_stop` 两种取消原因的传播差异。
 - 子 run 的 `TASK_STOP` 结算、`error_code` 和父工具卡收口。
 
@@ -36,6 +36,8 @@ superseded_by:
   - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/subagent/BackgroundSubAgentExecutor.java`
   - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/cancel/RunCancellation.java`
   - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/cancel/ActiveAgentRunRegistry.java`
+  - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/agent/ToolBatchRunner.java`
+  - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/subagent/SubAgentRunner.java`
 - 保护测试：
   - `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/planmode/TaskStopScopeTest.java`
   - `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/RunControlCancellationChainTest.java`
@@ -46,28 +48,29 @@ superseded_by:
   - `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/settlement/DefaultRunSettlementServiceTest.java`
   - `Cute-agent-case/src/test/java/org/wwz/ai/application/agent/run/AgentRunStopApplicationServiceTest.java`
   - `Cute-agent-app/src/test/java/org/wwz/ai/config/RunSettlementWatchdogTest.java`
+  - `Cute-agent-domain/src/test/java/org/wwz/ai/domain/agent/runtime/agent/ToolBatchRunnerTest.java`
+  - `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/subagent/SubAgentRunnerLifecycleTest.java`
 
 ## 工具契约
 
 参数：
 
-- `agent_id` 必填。
-- `recursive` 可选，默认 false；只有用户明确要求停止整棵子树时才传 true。
+- 模型 schema 只暴露必填 `task_id`。
+- 内部仍兼容旧 `agent_id` 入参，但不再暴露也不解析 `recursive`；历史 `recursive=true` 不会扩大模型面停止范围。
 
 执行前校验：
 
-1. 注册表里必须能找到该 `agentId` 的最新后台任务。
+1. 注册表里必须能找到该 `task_id`（或兼容的 `agentId`）对应的后台任务。
 2. 目标必须是当前 Agent 的直接子 Agent，或兼容 legacy child；孙 Agent 不能由祖先直接停止。
 3. 目标必须处于 `running` 状态。
 
-失败时返回带稳定原因的 ToolResultPayload：`missing_agent_id`、`not_found`、`not_owned`、`not_running`。不是直接子 Agent 时提示先联系其直接父 Agent。
+成功时返回 `message`、`task_id`（实际停止的 agentId）、`task_type`，非 Agent 任务可带 `command`。失败时返回失败 ToolResultPayload：`missing task_id`、`not_found`、`not_owned`、`not_running`。不是直接子 Agent 时提示先联系其直接父 Agent。
 
-## 递归范围
+## 停止范围
 
 - 默认只停止目标任务，不触碰后代。
-- `recursive=true` 用 `listRunningSubtree(agentId)` 找出目标及运行中的后代。
-- 返回 `stoppedAgentIds` 列出实际停止的 agentId；如果没有任何任务真正被停止，不能拿停止前快照谎报成功。
-- `task_stop` 只作用于被点名子 Agent（或显式授权的子树）的取消令牌，不向父链传播。
+- 不提供模型可见的递归停止参数；如果没有任何任务真正被停止，不能拿停止前快照谎报成功。
+- `task_stop` 只作用于被点名子 Agent 的取消令牌，不向父链传播。
 - 用户 `/stop` 的 `user_stop` 必须沿父链传播到嵌套子 Agent。
 - detached 后台子 Agent 不随父 stop 级联；父占用释放后子任务继续。
 
@@ -80,6 +83,8 @@ superseded_by:
 3. **记账**：`RunCanceller` 立即返回，由独立线程池里的 `RunSettlementService` 写终态，不等 worker 收尾。
 
 `RuntimeBackgroundTaskRegistry.stop()` 只把任务置 `stopped`、触发令牌、落库并通知，不再中断 worker。这样 worker 的收尾 JDBC 写入不会被一起打断。
+
+父级工具批次收口时，`ToolBatchRunner` 只对普通工具 future 使用 `cancel(true)` 释放阻塞资源；`Agent` 派发 future 一律使用 `cancel(false)`，只结束父批次等待，由父取消令牌驱动子 Agent 在检查点自行退出并完成 JDBC 收尾。任何路径都不得重新对 Agent 派发 future 调用 `cancel(true)`。
 
 ## 结算语义
 
@@ -97,13 +102,17 @@ superseded_by:
 - `STOPPED` 必须同时写规范用户可见摘要
   （`ExecutionLedgerConstants.STOPPED_USER_FACING_SUMMARY`）；目录行与
   `result` 事件必须能还原出同一条终答，不能只落下 `run:*:final` 半条事实。
+- 子 Agent 中途取消时，`SubAgentRunner` 的实时 `result` 与账本
+  `finalSummaryText` 必须统一为 `ExecutionLedgerConstants.STOPPED_USER_FACING_SUMMARY`，
+  并返回结构化 `STATUS_STOPPED` 结果（原因码 `PARENT_CANCELLED` / `TASK_STOP`）；
+  不得把 `Terminated: 用户已停止本轮执行` 或 `SendMessage` 续跑提示写进子会话预览。
 - 前端把 `cancelled` / `stopped` / `aborted` / `suspended` 工具行显示为
   “已停止”；`errorMsg` 只作为停止原因，不得把取消行显示成“执行失败”。
 
 ## 关键不变量
 
 - TaskStop 操作后台任务注册表，不操作 Todo 列表。
-- 只能停止自己的直接子 Agent；递归范围由工具显式授权。
+- 只能停止自己的直接子 Agent；模型面只按 `task_id` 点名单个任务。
 - `task_stop` 不杀父 run，`user_stop` 必须传下去。
 - 未真正停止任何任务时不能报告成功。
 - 子 run 和父工具卡必须收口到确定终态。
@@ -115,11 +124,13 @@ superseded_by:
 ## 修改检查清单
 
 - 是否改变直接子 Agent 归属判定？
-- 是否让递归默认变成 true？
+- 是否把 `recursive` 或旧 `agent_id` 重新暴露到模型 schema？
 - 是否让 `task_stop` 传播到父链？
 - 是否让 `user_stop` 无法杀到孙 Agent？
 - 是否跳过子 run `TASK_STOP` 纠正？
 - 是否重新引入 Agent 线程中断？
+- 是否对 `Agent` 派发 future 使用了 `cancel(true)`？
+- 是否让子会话停止预览出现 `Terminated: ...` 或 `SendMessage` 续跑提示？
 - 是否漏写 `error_code` / `finished_at`？
 - 是否同步 `TaskStopScopeTest`、`SubAgentControlIsolationTest` 和结算测试？
 

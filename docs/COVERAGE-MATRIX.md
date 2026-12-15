@@ -1,6 +1,6 @@
 # Cute-agent 文档覆盖矩阵
 
-> 这份表不是教程，而是“还有哪里没写”的总账。每次补文档后都要更新它，并由子 Agent 重新审计代码与文档覆盖关系。
+> 这份表不是教程，而是“还有哪里没写”的总账。每次补文档后都要更新它，并由修改代码的 Agent 自行复核代码与文档覆盖关系。
 
 ## 目标
 
@@ -467,7 +467,7 @@
 | 代码/功能区域 | 覆盖 | 主文档 |
 |---|---|---|
 | 整套文档已吸收到的代码基线 | 已覆盖 | `docs/DOCS-VERSION.md` |
-| 全局基线只能在完整审计后提升 | 已覆盖 | `docs/DOCS-VERSION.md`、`docs/AGENT-DOC-ENTRY.md` |
+| 全局基线只能在完整自查后提升 | 已覆盖 | `docs/DOCS-VERSION.md`、`docs/AGENT-DOC-ENTRY.md` |
 
 - `ui/dist-doc/`：构建产物。
 - `target/`、`node_modules/`：构建和依赖目录。
@@ -483,13 +483,13 @@
 | 代码/Skill 产物写入当前会话工作区与统一 workspace root 授权边界 | 已覆盖 | `docs/reference/skill-script-runtime-contract.md`、`docs/reference/configuration-catalog.md` |
 | `run_sql dryRun` 复用真实静态校验和模型编码物理改写链路 | 已覆盖 | `docs/architecture/dataquery-and-get-data-landing.md`、`docs/reference/tool-catalog.md` |
 
-## 审计节奏
+## 维护节奏
 
-1. 完成一轮文档改动。
+1. 完成一轮代码或文档改动。
 2. 运行 `scripts/check-docs.ps1` 和 `scripts/check-docs-extended.ps1`。
-3. 派发子 Agent 只读审计：找仍未被稳定文档覆盖的代码簇、功能、工具、接口、事件、配置、测试。
-4. 若子 Agent 给出新增建议，继续沉淀文档，并更新本矩阵。
-5. 直到子 Agent 明确报告没有新的高价值代码簇需要沉淀。
+3. 由修改代码的 Agent 自行对照当前 diff 复核：找仍未被稳定文档覆盖的代码簇、功能、工具、接口、事件、配置、测试。
+4. 若发现缺口，顺手补齐文档，并更新本矩阵。
+5. 直到确认没有新的高价值代码簇需要沉淀。
 
 ## 会话身份与能力就绪（2026-12-07）
 
@@ -506,3 +506,13 @@
 | 代码/功能区域 | 覆盖 | 主文档 |
 |---|---|---|
 | 主会话 canonical 行投影、连续发消息收口与 500 行首屏/分页 E2E | 已覆盖 | `docs/reference/chatview-refactor-e2e-2026-12-11.md` |
+| ChatView E2E 问题总账（刷新、队列、撤销重发、多标签页、Agent 树） | 已覆盖 | `docs/e2e/chatview-e2e-issue-ledger.md` |
+| ChatView 200 组真实浏览器操作矩阵 | 已覆盖 | `docs/e2e/chatview-200-case-matrix-2026-12-16.md` |
+
+## 执行账本 run 身份幂等（2026-12-15）
+
+| 代码/功能区域 | 覆盖 | 主文档 |
+|---|---|---|
+| 单一创建者 + `ledgerRunId` 显式交接、派发只绑定不重建 | 已覆盖 | `docs/architecture/runtime/ledger-write.md` |
+| 仓储按 `requestId` 确定性幂等、仅新建累加 `run_count` | 已覆盖 | `docs/architecture/runtime/ledger-write.md` |
+| 准入/派发失败收口与主轮轨迹保留的 MySQL + 投影回归 | 已覆盖 | `docs/reference/test-suite-map.md` |

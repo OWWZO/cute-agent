@@ -4,8 +4,8 @@ type: explanation
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-11-29
-verified_commit: 86e17304
+last_reviewed: 2026-12-15
+verified_commit: working-tree
 scope: domain + infrastructure + db
 source_zread: 2026-11-29-111909
 supersedes:
@@ -36,6 +36,10 @@ superseded_by:
   - `Cute-agent-app/src/test/java/org/wwz/ai/test/domain/ExecutionLedgerBoundaryTest.java`
   - `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/llm/LlmInvocationLedgerTest.java`
   - `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/ledger/ConversationHistoryReplayServiceRunCapTest.java`
+  - `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/ledger/AgentExecutionRecorderCreateRunTest.java`
+  - `Cute-agent-app/src/test/java/org/wwz/ai/test/domain/AgentExecutionRunIdentityMySqlIntegrationTest.java`
+  - `Cute-agent-app/src/test/java/org/wwz/ai/test/domain/AgentRunIdentitySessionProjectionRegressionTest.java`
+  - `Cute-agent-case/src/test/java/org/wwz/ai/application/agent/query/GptQueryApplicationServiceTest.java`
 - 已知漂移：工作记忆与 timeline item 是投影，不能改写 Ledger 执行事实。
 
 ## 结论
@@ -54,6 +58,22 @@ AgentExecutionRecorder
 ```
 
 写入对象包括 Session、Run、LLM Invocation、Tool Invocation、Artifact 和 Timeline Item。
+
+### Run 身份创建与交接
+
+- 普通用户轮次由准入阶段（`GptQueryApplicationService.persistAcceptedRun()`）作为唯一创建者创建 run，
+  拿到非空 `runId` 后写入 `AgentExecutionCommand.ledgerRunId` 交给派发阶段；
+- 派发阶段 `ExecutionLedgerRunSupport.initializeRun()` 只校验并绑定 `ledgerRunId`
+  （校验 `requestId` / `sessionId` 归属），不再重复创建，也不重复累加 `run_count`；
+  没有预建身份的入口（后台唤醒、子 Agent 等）才由当前入口创建一次；
+- 两个入口都要求拿到非空 `runId`：创建失败或身份不匹配时明确失败，
+  不再激活空 `runId` 继续执行；
+- 仓储层 `AgentExecutionRecorderImpl.createRun()` 保留确定性幂等兜底：
+  先按 `requestId` 回查，已存在且同会话直接复用、跨会话拒绝；
+  不存在才普通 `insertRun`，只有确认本次新建成功才调用一次 `upsertSessionOnRunStart()`；
+  插入后拿不到主键时回查，仍拿不到则明确失败并补偿；
+- 准入已建 run 但派发前失败（调度失败、executor busy、启动前异常、后台唤醒失败）时，
+  按已知 `runId` 收口为失败/停止，不留下永久 `RUNNING`。
 
 ## 代码证据表
 
@@ -115,6 +135,8 @@ MySQL Ledger
 | 领域绕过端口 | 测试边界失败 | 检查 `SpringRuntimeBoundaryTest` |
 | 回放缺工具输出 | 历史卡片不完整 | 检查 tool output 分表与 replay 投影 |
 | 隐藏状态泄漏 | requestState 出现在公开历史 | 检查 replay hidden state 测试 |
+| run 创建后拿不到 `runId` 仍继续执行 | 主 run 无 LLM/工具账本明细，终态不收口 | 创建者必须交出非空 `runId`；派发只绑定不重建；仓储回查失败明确失败 |
+| 同一 `requestId` 重复计数 | `session.run_count` 大于实际 run 行数 | 只有确认新建成功才调用 `upsertSessionOnRunStart()`；重复调用复用且不计数 |
 
 ## 保护测试
 
@@ -122,6 +144,9 @@ MySQL Ledger
 - `Cute-agent-app/src/test/java/org/wwz/ai/test/domain/ExecutionLedgerBoundaryTest.java`
 - `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/llm/LlmInvocationLedgerTest.java`
 - `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/ledger/ConversationHistoryReplayServiceRunCapTest.java`
+- `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/ledger/AgentExecutionRecorderCreateRunTest.java`
+- `Cute-agent-app/src/test/java/org/wwz/ai/test/domain/AgentExecutionRunIdentityMySqlIntegrationTest.java`
+- `Cute-agent-app/src/test/java/org/wwz/ai/test/domain/AgentRunIdentitySessionProjectionRegressionTest.java`
 
 ## 排障入口
 
@@ -135,6 +160,9 @@ MySQL Ledger
 2. 终态写入必须幂等；重复更新不能改变已完成事实。
 3. Timeline 终态以账本确认结果为准。
 4. 工作记忆写入是投影，不改写 Ledger 事实。
+5. 一个 run 只有一个创建者；后续环节只绑定交来的 `ledgerRunId`，不重建。
+6. 只有确认新建 run 成功才增加 `session.run_count`；重复 `requestId` 幂等复用不重复计数。
+7. 创建或派发失败必须收口为终态，禁止留下永久 `RUNNING` 的僵尸轮。
 
 ## 相关文档
 

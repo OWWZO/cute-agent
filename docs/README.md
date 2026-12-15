@@ -59,7 +59,7 @@
 
 ### Agent 自动维护文档时的必读顺序
 
-统一入口见 [`AGENT-DOC-ENTRY.md`](AGENT-DOC-ENTRY.md)：任务前读哪些文档、任务后如何判断文档影响面、何时更新四个索引、如何运行检查以及只读子 Agent 如何反复审计到“没有新的高价值代码簇需要沉淀”。本文件不再维护第二套 Agent 规则。
+统一入口见 [`AGENT-DOC-ENTRY.md`](AGENT-DOC-ENTRY.md)：任务前读哪些文档、任务后如何判断文档影响面、何时更新四个索引、如何运行检查，以及修改代码的 Agent 如何顺手同步文档并自查到“没有新的高价值代码簇需要沉淀”。本文件不再维护第二套 Agent 规则。
 
 ## 产品与设计
 
@@ -174,6 +174,9 @@
 - [`reference/configuration-catalog.md`](reference/configuration-catalog.md)：配置字典
 - [`reference/test-suite-map.md`](reference/test-suite-map.md)：测试地图
 - [`reference/chatview-refactor-e2e-2026-12-11.md`](reference/chatview-refactor-e2e-2026-12-11.md)：ChatView 重构真实浏览器验收结果
+- [`e2e/chatview-e2e-issue-ledger.md`](e2e/chatview-e2e-issue-ledger.md)：ChatView E2E 问题总账（未修复 / 待复验 / 已修复 / 脚本限制）
+- [`e2e/chatview-hundred-rounds-final-20261214.md`](e2e/chatview-hundred-rounds-final-20261214.md)：指导消息乐观行修复后的百轮真实浏览器复验
+- [`e2e/chatview-200-case-matrix-2026-12-16.md`](e2e/chatview-200-case-matrix-2026-12-16.md)：ChatView 200 组真实浏览器操作矩阵
 - [`reference/channel-integration.md`](reference/channel-integration.md)：渠道与 QQ Bot 集成
 - [`reference/file-and-image-tools.md`](reference/file-and-image-tools.md)：文件与图片工具链
 - [`reference/hitl-cards.md`](reference/hitl-cards.md)：HITL 卡片字段参考
@@ -305,6 +308,9 @@
 - [`plans/active/2026-12-13-workspace-preview-freshness-and-cache-plan.md`](plans/active/2026-12-13-workspace-preview-freshness-and-cache-plan.md)：Workspace 文件预览新鲜度与高性能缓存计划
 - [`plans/active/2026-12-13-code-mode-failure-visibility-and-bsk-doc-alignment-plan.md`](plans/active/2026-12-13-code-mode-failure-visibility-and-bsk-doc-alignment-plan.md)：Code Mode 失败可见性、bsk 文档对齐、ToolCall 直连转发与 OpenUI 组件索引计划
 - [`plans/active/2026-12-13-e2b-workspace-sync-resilience-plan.md`](plans/active/2026-12-13-e2b-workspace-sync-resilience-plan.md)：E2B 工作区回传的 Windows 替换重试、提交段细粒度锁与失败降级计划
+- [`plans/active/2026-12-14-uncommitted-changes-ocr-remediation-plan.md`](plans/active/2026-12-14-uncommitted-changes-ocr-remediation-plan.md)：2026-12-14 未提交改动 OCR 审查修复方案（不含性能项）
+- [`plans/active/2026-12-14-zcode-agent-roster-and-background-result-alignment-plan.md`](plans/active/2026-12-14-zcode-agent-roster-and-background-result-alignment-plan.md)：ZCode 式会话级 Agent 名册与后台结果轮次对齐移植计划
+- [`plans/active/2026-12-14-turn-replay-display-plan.md`](plans/active/2026-12-14-turn-replay-display-plan.md)：单轮执行轨迹回放（只读展示）开发计划：复用同一渲染链路与子 Agent 树
 - [`plans/archive/`](plans/archive/)
 - [`plans/archive/2026-12/2026-12-07-get-data-streaming-workspace-integration-plan.md`](plans/archive/2026-12/2026-12-07-get-data-streaming-workspace-integration-plan.md)：get_data 流式展示与主对话工作区集成计划（已完成）
 - [`plans/MIGRATION-MAP.md`](plans/MIGRATION-MAP.md)

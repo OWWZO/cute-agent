@@ -4,8 +4,8 @@ type: reference
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-12-09
-verified_commit:
+last_reviewed: 2026-12-14
+verified_commit: working-tree
 scope: db + domain + infrastructure
 source_zread:
 supersedes:
@@ -90,11 +90,23 @@ superseded_by:
 | `user_id` | 所属用户 |
 | `session_kind` | `conversation` / `subagent` |
 | `parent_session_id` / `root_session_id` | 子会话树关系 |
+| `title` / `title_source` | 会话标题与来源：`default` / `first_input` / `generated` / `delegated` / `custom` |
+| `title_request_id` / `title_generated_at` | AI 标题对应的首轮 `requestId` 与生成时间；`delegated` 为空 |
 | `main_agent_key` / `collaboration_mode` | 主 Agent 与运行模式 |
 | `model` / `thinking` / `thinkingEffort` | 用户显式选择的模型、思考开关与思考强度；null 表示本轮未传，不清空旧值 |
 | `event_seq` | 会话级 SSE 高水位 |
 | `timeline_seq` | committed timeline 排序高水位 |
 | `run_count` / `finished_run_count` / `failed_run_count` | 会话轮次统计 |
+
+标题来源优先级为 `custom > delegated > generated > first_input > default`：
+
+- 首轮 `upsertSessionOnRunStart` 只在 `run_count = 0` 且来源为 `default/first_input` 时写入 `first_input`；
+- 后台 AI 标题由 `updateSessionGeneratedTitle` 写回，只覆盖 `default/first_input`，且要求
+  `latest_request_id` 仍等于首轮 `requestId`；
+- 子会话建行时由父 Agent 派发的任务短描述写入 `delegated`，后续 run 与 AI 都不覆盖；
+- 用户手动重命名由 `updateSessionCustomTitle` 写入 `custom`，优先级最高。
+
+对应迁移：`Cute-agent-app/src/main/resources/db/migrations/20261214_session_title_source.sql`。
 
 ### `ai_agent_dialogue_run`
 
@@ -105,7 +117,9 @@ superseded_by:
 | `client_command_id` | 客户端幂等命令 ID；同一会话内唯一，重复提交命中同一 run |
 | `session_id` | 所属会话 |
 | `entry_agent` | `react` / `plan_solve` |
-| `trigger_source` | run 触发来源；`background_task` 派生 `runKind=background_wake`，`NULL`/其他为用户轮 |
+| `trigger_source` | run 触发来源（统计/诊断字段）；`background_task` 表示后台任务触发，不代表最终展示语义 |
+| `turn_origin` | 轮次产品语义来源：`userInput` / `backgroundResult`；可空，旧历史读取时做最小归一化 |
+| `turn_origin_meta_json` | 后台结果轮的有界展示元数据 JSON：`{ backgroundSource, workId, title }`，不保存任务正文/prompt |
 | `status` | `0=RUNNING,1=SUCCESS,2=FAILED,3=TIMEOUT,4=STOPPED,5=WAITING_INPUT` |
 | `final_summary_text` | 最终结论 |
 | `error_code` / `error_msg` | 失败原因 |
@@ -120,6 +134,29 @@ superseded_by:
 - 无法追溯源 run 的旧续跑才退化为自身 `request_id`。
 
 轮次边界从此读结构化 `turn_id`，不再依赖 `resume_` 前缀猜测。
+
+轮次来源类型化由
+`Cute-agent-app/src/main/resources/db/migrations/20261214_dialogue_run_turn_origin.sql`
+增加两列（均为 nullable，不回填历史），并补索引
+`idx_dialogue_run_turn_origin (session_id, deleted, turn_origin)`。
+空闲后台完成仍创建独立 turn（`turn_id = request_id`），但落
+`turn_origin=backgroundResult` 与 `turn_origin_meta_json`；活跃父 run 的后台通知
+不新开 turn；HITL resume 继承原 `turnId` 且保持原来源语义。
+
+直接子 Agent 名册/目录查询索引由
+`Cute-agent-app/src/main/resources/db/migrations/20261214_subagent_roster_indexes.sql`
+补充（不删除旧索引）：
+
+- `ai_agent_dialogue_session.idx_dialogue_session_parent_kind
+  (parent_session_id, session_kind, deleted, status, last_active_at)`
+- `ai_agent_tool_invocation.idx_tool_child_session (child_session_id, deleted)`
+- `ai_agent_background_task.idx_bg_parent_session_status
+  (parent_session_id, deleted, status, ended_at_ms)`
+
+`ai_agent_background_task.total_tokens` 由
+`Cute-agent-app/src/main/resources/db/migrations/20261214_background_task_total_tokens.sql`
+增加（`INT NULL`），记录子 Agent 真实 token 用量（来自子 run 的 LLM 账本累计）。
+没有真实数据时保持 `NULL`，不填 0；迁移不回填历史行。
 
 `client_command_id` 由
 `Cute-agent-app/src/main/resources/db/migrations/20261209_dialogue_run_client_command_id.sql`

@@ -59,6 +59,19 @@ superseded_by:
 
 `ExecutionLedgerQueryService.MAX_SESSION_TREE_SIZE = 100` 是查询整棵会话树时的硬上限；超过上限只返回部分树（根优先），调用方无法从返回值判断是否被截断。
 
+### 完整会话树 vs 直接子 Agent 目录（2026-12-14）
+
+两者数据范围不同，不能互相替代：
+
+- **`/sessions/{sessionId}/tree`**：根 + 全部后代的有界树，保留 100 节点上限，
+  只服务树形可视化/跨层导航。
+- **`/sessions/{sessionId}/subagents`**：当前会话直接子 Agent 名册与已结束分页目录，
+  走 `parent_session_id + session_kind='subagent'`、直接后台任务和派发工具三路权威查询；
+  `endedCursor` 分页不受 100 节点上限截断。
+- 头部胶囊/会话树按钮读取会话级 `state.subagents` 与 `state.backgroundWorks`，
+  事件生命周期帧同步归约；不依赖 `/tree` 返回值，也不从当前时间线行推导。
+- 目录查询失败时保留上次已知名册并标记 `degraded`，树入口始终保留。
+
 ## 字段 / 契约来源
 
 批量状态从 ledger 查询最新 run，投影为 session 列表字段。核心字段包括 status、errorCode、failureStage。树节点状态优先取最新 run，不取旧 session status，避免历史 `STOPPED` 污染当前显示。
@@ -75,6 +88,8 @@ superseded_by:
 - 输入 sessionIds 必须先去重，空白 id 不进入 SQL。
 - status 与 errorCode 读取同一批 latest runs；failureStage 用批量 invocation 查询补齐。
 - 树查询的总节点数不能超过 `MAX_SESSION_TREE_SIZE`。
+- 直接子 Agent 目录不得复用整树查询，也不得被 100 节点上限截断。
+- 头部名册不得从 `/tree` 或当前已加载时间线行推导。
 
 ## 修改检查清单
 

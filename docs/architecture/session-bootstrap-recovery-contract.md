@@ -53,11 +53,19 @@ Todo 的写入与持久化不变量见 `docs/reference/session-todo-contract.md`
 - 尾部 replay 不能覆盖 live stream 已有内容。
 - 普通会话打开/翻页不同步等待逐 run replay，轨迹只认 canonical 行；
   集群会话仍按 `replaysIncluded` 补拉缺失部分。
-- 本地发生过变化（刚发送、流式更新、撤销）但还没被服务端 bootstrap 确认的会话，
+- 本地发生过变化（刚发送、流式更新）但还没被服务端 bootstrap 确认的会话，
   切回时必须重新拉 bootstrap 再合并，不能直接复用本地快照。否则服务端 ACK 与
   run 落库之间的窗口会让“刚发起的那一轮”在切回时缺失，只能靠整页刷新恢复。
   `canReuseCompletedSessionSnapshot` 的 `locallyMutated` 参数就是这道门禁；
   bootstrap 成功合并后清除标记。
+- 刷新首帧还要同步读取 `cute.viewedSession.v1:*` 绑定当前 `sessionId`，不能等 bootstrap
+  effect 回来后再切会话；否则慢请求期间会先显示欢迎页。真正的详情仍由 bootstrap 合并。
+- 会话草稿按 `账号标识:productType` scope 存进 `sessionStorage`（账号标识优先稳定用户 id，
+  未登录时为 `anonymous`）；队列“编辑”载入草稿时同步走这条链路，刷新后输入框能恢复；
+  切换账号时重读新 scope 并清空旧输入/附件，提交成功、删除或确认会话不存在后清空对应草稿。
+
+撤销不再是本地变化：服务端 rewind 成功后该轮已经从账本消失，切回时按普通
+bootstrap 读取即可，不需要 `undoneTurnId` 之类的本地补丁。
 
 ## 刷新恢复语义（2026-12-10）
 
@@ -120,11 +128,13 @@ Todo 的写入与持久化不变量见 `docs/reference/session-todo-contract.md`
   - `ui/src/pages/Home/sessionBootstrap.ts`
   - `ui/src/pages/Home/index.tsx`（`committedSessionId` / `markSessionCommitted`）
   - `ui/src/pages/Home/viewedSessionStorage.ts`
+  - `ui/src/pages/Home/conversationDraftStorage.ts`
   - `ui/src/utils/rendererNavigation.ts`
   - `ui/src/utils/hitlRestore.ts`
 - 保护测试：
   - `ui/src/pages/Home/sessionBootstrap.test.ts`
   - `ui/src/pages/Home/viewedSessionStorage.test.ts`
+  - `ui/src/pages/Home/conversationDraftStorage.test.ts`
   - `ui/src/utils/rendererNavigation.test.ts`
   - `Cute-agent-app/src/test/java/org/wwz/ai/test/domain/ConversationHistoryControllerTest.java`
 - 修改检查清单：

@@ -20,6 +20,13 @@ superseded_by:
 
 > 第 36 轮补充：`docs/architecture/02-runtime-request-path.json` 与对应 HTML 图仍写着旧策略 bean `reactAgentExecuteStrategy`；当前代码只有 `agentExecuteStrategy`，链路差异由 `AgentExecuteStrategy` 内部按 `agentType` 选择。冻结图不作为当前调用链事实源。
 
+> 2026-12-14 补充：旧文档里“一个 Session 独占一个 Agent Window”的描述已过期。当前 BSk 是 **Window 1:N Session**：默认窗口复用，Session 用标签组区分；`session start` / `tool.session_start` 已删除，会话只由 `tool.session_ensure` 隐式创建。以 `docs/architecture/browser-relay.md` 和 `Cute-BrowserStack/BrowserSkill/apps/extension/src/session-manager/window-manager.ts` 为准。
+
+> 2026-12-14 补充：`SubAgentsPanel` 曾注释“会话树按钮不依赖已结束子 Agent”但实现里在名册为空时整块 `return null`，
+> 现已拆分为独立树按钮与可隐藏胶囊；名册改为会话级 `state.subagents` 权威投影。
+> 同时新展示链路已退役 `runKind=background_wake` / `resume_` 前缀推断，改读持久化 `turn_origin` 与结构化 `turnId`；
+> 旧历史缺列只允许读取侧做最小归一化兜底。
+
 ## 它解决什么问题
 
 这个项目里有些文档、图表、快照曾经有用，但不能直接当当前事实。本文集中列出它们，避免新人或 Agent 误用。
@@ -63,6 +70,11 @@ superseded_by:
 | 旧文档把 `get_data` 当当前取数工具 | 已过期 | 按旧工作流会找不到工具卡，也不知道召回与表结构要先查 | `get_data` 已下线；SQL 由 Agent 手写，`run_sql` 只负责校验、执行与落盘 |
 | 旧文档把 `run_sql` 的 CSV 当自动打开的文件 tab | 已过期 | 会绕过问数阶段条与图表 | `run_sql` 固定打开 `data-query` 任务 tab；CSV 只作为面板内下载入口 |
 | 工具/思考事件的旧多层 `resultMap` 信封 | 已彻底移除（2026-12-10）：生产端 0 写入，读取端也不再遍历 `resultMap` 链 | 旧持久化帧不再兼容；专用卡新帧改用显式 `stage` | 读取统一走 `StreamPayloadResolver` 的扁平 `eventData` / `stage` / `toolResult`；新代码不得再新增 `resultMap` 深度猜测；退役记录见 `2026-12-09-resultmap-retirement-typed-stream-event-plan.md` |
+| `SubAgentsPanel` 旧注释与实现不一致（空名册整块返回 null） | 已修复（2026-12-14） | 仅凭旧注释会以为树按钮已常驻，实际展开轨迹前可能消失 | 以当前 `SubAgentsPanel.tsx` 为准：树按钮独立于 `items.length`；名册权威源为 `state.subagents` |
+| 旧文档里的 Agent 模型面字段 `ok` / `tool` / `agentCreated` / `resumable` / `retryable`、`status=running` / `status=rejected` 及旧中文 ACK 文案 | 已过期（2026-12-14） | 按旧字段实现会重新制造模型误判“后台已结束”或前端无法识别新回执 | 当前契约见 `docs/architecture/runtime/subagent-spawn.md` 与 `docs/reference/tool-catalog.md`：前台 `completed`、后台 `async_launched + isAsync + backgroundTaskId`；旧数据只读兼容 |
+| 旧 `TaskStop` 文档里的 `agent_id` + `recursive` 模型参数、旧 `SendMessage` 的 `ok/queued/resumed` 返回 | 已过期（2026-12-14） | 模型面 schema 与运行时不一致，旧 `recursive` 不再扩大停止范围 | 当前 `TaskStop` 模型 schema 只有 `task_id`；`SendMessage` 输出 `status/messageId/agentId/delivery/message/taskId`，`AgentList` 保留但禁止轮询等待 |
+| 移植 ZCode 时可能引入的 `outputFile` / `canReadOutputFile` / `cute-agents/<session>/<agent>/` 临时产物 | 本仓库明确不移植 | 会与现有任务表/Inbox/SSE 形成第二套状态事实源并污染用户目录 | 不写 `metadata.json` / `output.txt` / `task.output`；后台状态只走 `ai_agent_background_task`、Session Inbox、SSE 与前端投影 |
+| `runKind=background_wake` / `resume_` 前缀推断轮次来源 | 新链路已退役（2026-12-14），仅保留旧数据只读兜底 | 按旧文档实现会重新引入前后端语义漂移 | 新链路只消费 `turn_origin` / `turnHeader.origin+originMeta` 与结构化 `turnId`；记录见 `2026-12-14-zcode-agent-roster-and-background-result-alignment-plan.md` |
 | `runtime/skills/bsk-browser/SKILL.md` 的 `tab select --tab-id` 写法 | 已修正（2026-12-13） | skill 与 CLI 参数模型相反，模型照写必然 `unknown option '--tab-id'` | 以 `Cute-BrowserStack/adapter-host/src/bsk-cli.ts:1574/2938` 为准：`--session` / `--tab-id` 是全局参数，必须放在子命令前；`tab select <id>` 收位置参数，`tab create` 用 `--url` |
 
 ## 处理规则

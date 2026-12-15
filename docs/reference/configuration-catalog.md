@@ -4,7 +4,7 @@ type: reference
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-12-12
+last_reviewed: 2026-12-14
 verified_commit: 86e17304
 scope: application yml + configuration properties
 source_zread:
@@ -56,6 +56,7 @@ superseded_by:
 | `autobots.http` | HTTP 客户端配置 | 连接池与限制 |
 | `autobots.execution` | `AgentExecutorProperties` | 虚拟线程、并发、超时 |
 | `autobots.agent` | 主 Agent 配置 | 子 Agent session 模式 |
+| `autobots.agent.session-title` | `SessionTitleProperties` | 会话标题 AI 命名开关、专用模型、超时、最短输入与标题长度上限 |
 | `autobots.autoagent` | Agent 运行配置 | workspace、skill、compaction、web fetch |
 | `autobots.autoagent.web-search` | `WebSearchProperties` | WebSearch provider 模式与凭证；见 `docs/reference/websearch-provider-routing-contract.md` |
 | `autobots.autoagent.image-generation` | `ImageGenerationProperties` | 图片生成 OpenAI/Grok 上游；见 `docs/reference/file-and-image-tools.md` |
@@ -70,6 +71,17 @@ cute-tool 侧补充：`MRAG_IMAGE_INDEX_MODE` 控制 `multimodal` / `text_proxy`
 补充：`memory.ltm.enabled` 默认 `true`，`memory.ltm.provider` 默认 `none`。`provider=none` 只关闭远程 provider，不关闭内置策展 LTM；flush 与 background review 都默认启用。完整字段见 `docs/architecture/ltm-curated-memory-and-forks.md`。
 | `thread.pool.executor.config` | `ThreadPoolConfigProperties` | 线程池 |
 | `auth.jwt` / `auth.refresh-cookie` | JwtSecretProvider/AuthController | 认证 |
+
+### BSk 扩展窗口设置
+
+Agent Window 的窗口/会话行为由浏览器扩展读取 `chrome.storage.local` 的 `agentWindowPreferences`，不是 Java `application.yml` 配置：
+
+| 字段 | 默认值 | 作用 |
+|---|---|---|
+| `mode` | `pool` | `pool`：默认窗口 + Window 1:N Session；`per-session`：每个 Session 一个独立窗口，用于回滚旧行为 |
+| `maxWindows` | `5` | 每个用户最多允许的 Agent Window 数量；超过返回 `window_limit_reached` |
+
+扩展代码入口：`Cute-BrowserStack/BrowserSkill/apps/extension/src/lib/agent-window-preferences.ts`、`session-manager/window-manager.ts`。当前没有独立设置 UI，写入 storage 后由 `entrypoints/background.ts` 的 storage 监听即时生效。
 
 ## 关键默认与不变量
 

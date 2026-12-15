@@ -4,8 +4,8 @@ type: explanation
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-12-10
-verified_commit: 86e17304
+last_reviewed: 2026-12-14
+verified_commit: working-tree
 scope: domain cancel registry + background task registry
 source_zread:
 supersedes:
@@ -66,6 +66,8 @@ superseded_by:
 - 落库前在 `MyBatisTasklistPersistence.toBackgroundPo()` 对 `closingTurnCount` 统一兜底 0：
   `closing_turn_count` 是 `NOT NULL DEFAULT 0`，INSERT 与 `ON DUPLICATE KEY UPDATE` 显式写 NULL 都会让数据库默认值失效并导致后台任务落库失败。
 - 创建流程在 `reserveTreeAgent`、执行权 claim、后台任务登记和执行器提交之间维护回滚不变量：创建前失败不保留候选身份，不注册可续跑任务，不占用树活跃名额。
+- 后台 `start` 在子会话落库、身份绑定并广播 `subagent_start` 后放行 `SubAgentReadyGate`，之后才向父 Agent 返回 `async_launched`；setup 失败、ready 前取消或执行器拒绝都会回收 registry/配额并返回失败，不留下 running 任务。
+- 后台任务记录真实 `total_tokens`（可空，来自子 run LLM 账本累计），通过迁移 `20261214_background_task_total_tokens.sql` 落列。
 
 ## 关键不变量
 
@@ -76,7 +78,9 @@ superseded_by:
 - 通知 claim 后只有在成功结算时才 markNotified。
 - `closing_turn_count` 写入前必须非空（null→0），不能依赖数据库默认值兜底显式 NULL。
 - 跨 run 恢复必须以本地终态优先，避免 DB 陈旧行倒退状态。
-- `agentCreated` 是身份事实，不能由裸 `agentId` 字符串推断；`resumable` 还要求运行中邮箱或可读取工作记忆。
+- 内部 `SubAgentResult.agentCreated` / `resumable` 仍服务运行时与结算，但不得直接暴露给模型；模型面只输出 `completed` / `async_launched` 或失败 `status + error`。
+- 身份事实以子会话落库、父子身份绑定与真实 `childSessionId` / `childRequestId` 为准，不能由裸 `agentId` 字符串推断；可续跑还要求运行中邮箱或可读取工作记忆。
+- 后台 ACK 即父工具调用完成，后台任务终态独立收口，不回写父工具调用账本行；历史旧协议只读兼容。
 
 ## 变更记录
 

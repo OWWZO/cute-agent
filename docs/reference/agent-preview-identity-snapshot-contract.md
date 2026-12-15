@@ -82,6 +82,22 @@ source 身份来自当前 chat 的 `sessionId` / `requestId`，必要时用 `fal
 - 与 ZCode v4 的“裸行不生成下钻入口”一致；本仓库更严格：
   无身份 `SUBAGENT` 行整行不渲染，而不是显示一条不可点击的摘要。
 
+## 会话级名册的最小身份占位（2026-12-14）
+
+`state.subagents` 是会话级权威名册，可能包含当前时间线尚未加载到派发行、
+或当前行窗口之外的子 Agent。前端 `mergeSubAgentProjection` 在名册里存在、
+已加载行里暂时找不到时，用最小身份占位展示：
+
+- 必带真实 `childSessionId` 作为下钻身份，可用 `toolCallId` / `agentId` 补展示身份；
+- 展示名取 `running.title`，缺失时回退“子 Agent + childSessionId 后缀”；
+- `hostChat` 只用于查找父卡，找不到时仍以名册条目合成只读详情卡，不因父卡不在
+  当前 `chatList` 就判定身份缺失或清空条目；
+- 展开/收起轨迹、加载更早轮次只补行，不得改变名册数量、顺序或入口可见性。
+
+预览身份解析仍以 `(childSessionId, childRequestId)` 为一对；名册占位只能提供
+`childSessionId` 与来源会话，不能伪造 `childRequestId` 或把不同来源拼成一对。
+目录中无 `childSessionId` 的后台任务条目只展示状态/错误，不生成可点击的子会话预览。
+
 ## 宿主层门禁
 
 身份解析统一在 `resolveAgentPreviewIdentity`，`AgentPreviewTab` 负责按
@@ -102,7 +118,8 @@ source 身份来自当前 chat 的 `sessionId` / `requestId`，必要时用 `fal
 
 `NO_CHILD_SESSION` 只认显式启动前失败原因（同树存活上限、并发上限、父 run 停止、工具池为空等），
 不能把子 Agent 自己的业务失败算成「未创建子会话」。
-判定优先读结构化 `agentCreated=false` / `errorCode`，历史行没有结构化字段时才回退到错误文案匹配。
+新契约的创建前拒绝返回 `status="failed"` 且不携带 `agentId` / `childSessionId` / `childRequestId`；
+判定优先读结构化 `errorCode`（以及历史行可能存在的 `agentCreated=false`），两者都没有时才回退到错误文案匹配。
 
 ## 默认值与不变量
 
@@ -147,3 +164,5 @@ source 身份来自当前 chat 的 `sessionId` / `requestId`，必要时用 `fal
 - 2026-12-10：派发卡增加稳定 DOM 身份属性；E2E 不再依赖可见文案定位嵌套 Agent。
 - 2026-12-10：派发身份增加最低门槛；progress 心跳不再生成伪派发卡。
 - 2026-12-10：启动前拒绝补充「单个 Agent 的直接子节点已达上限」，避免被误判为历史身份缺失。
+- 2026-12-14：名册改为会话级权威投影；名册最小身份占位与预览身份解析边界分离，
+  无 `childSessionId` 的后台任务不伪造可预览子会话。

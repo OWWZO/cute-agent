@@ -41,9 +41,10 @@ superseded_by:
 | `Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/agent/AgentSessionQueryController.java` | 已有会话内发起新一轮 run（含子会话） |
 | `Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/agent/AgentSessionStreamController.java` | 会话观察流 |
 | `Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/agent/AgentSessionCapabilityController.java` | 会话能力快照 |
-| `Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/agent/AgentConversationHistoryController.java` | 会话历史、回放 |
+| `Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/agent/AgentConversationHistoryController.java` | 会话历史、回放、会话树、手动重命名 `PATCH /api/agent/conversation/sessions/{sessionId}/title` |
 | `Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/agent/AgentCommandController.java` | 命令 ACK 对账（运行中与落库后） |
-| `Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/agent/AgentConversationProjectionController.java` | canonical 展示行：会话快照、更早分页与观察流；支持 detail=summary 与按轮补齐完整轨迹；帧序为 hello → snapshot → delta/notice → heartbeat |
+| `Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/agent/AgentSessionInboxController.java` | Inbox 队列写入口（cancel/resume/edit/retry）与账本级撤销 `POST /api/agent/sessions/{sessionId}/rewind` |
+| `Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/agent/AgentConversationProjectionController.java` | canonical 展示行：会话快照、更早分页与观察流；直接子 Agent 目录 `GET /api/agent/conversation/sessions/{sessionId}/subagents`；支持 detail=summary 与按轮补齐完整轨迹；帧序为 hello → snapshot → delta/notice → heartbeat |
 | `Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/agent/AgentDiagnosticsOverviewController.java` | 连接预算诊断 overview：返回控制流连接数与活跃投影会话数 |
 | `Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/agent/AgentConversationDiagnosticsController.java` | 会话级诊断：`sinks`、`liveSessions`、队列计数、live/cold 差异 |
 
@@ -74,6 +75,32 @@ GET /api/agent/workspace/files/tree 与 GET /api/agent/workspace/files/stat
 - `If-None-Match` 命中当前 ETag：304。
 
 详细契约见 `docs/reference/workspace-archive-api.md`。
+
+### 会话行投影与直接子 Agent 目录
+
+```http
+GET /api/agent/conversation/sessions/{sessionId}/rows
+GET /api/agent/conversation/sessions/{sessionId}/rows/older
+GET /api/agent/conversation/sessions/{sessionId}/rows/stream
+GET /api/agent/conversation/sessions/{sessionId}/subagents
+    ?endedCursor=<opaque>
+    &endedLimit=20
+    &protocolVersion=3.0
+```
+
+- 会话行协议当前为 `3.0`；主版本不匹配（例如旧 `2.0` 标签页）返回协议不兼容错误，
+  客户端应提示刷新。
+- `state.subagents` 形状为
+  `{ revision, childSessionIds, running: RunningSubagent[], endedTotal, degraded? }`；
+  `running` 元素含 `childSessionId / agentId? / toolCallId? / subagentType / title /
+  summary? / status / startedAt?`，不再使用 `string[]`。
+- 目录端点先校验会话访问权限，只返回当前会话**直接**子 Agent，不分页整棵树、
+  不回放 messages/run；`endedLimit` 默认 20、上限 100；`endedCursor` 是 opaque
+  base64url `(endedAt, childSessionId)`，非法游标返回结构化错误而不是回第一页。
+- 响应包含 `revision / childSessionIds / running[] / ended { total, items[],
+  nextCursor, hasMore } / degraded?`。
+- `/sessions/{sessionId}/tree` 保留原语义与有界树可视化，不承担名册分页职责；
+  其 100 节点上限不影响头部名册与目录分页。
 
 ### Agent 能力
 

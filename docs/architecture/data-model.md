@@ -39,7 +39,7 @@ superseded_by:
 
 | 分类 | 表 / 存储 | 是不是事实源 | 说明 |
 |---|---|---|---|
-| 会话骨架 | `ai_agent_dialogue_session` | 是 | 会话、用户、树关系、事件高水位、timeline 高水位 |
+| 会话骨架 | `ai_agent_dialogue_session` | 是 | 会话、用户、树关系、标题来源、事件高水位、timeline 高水位 |
 | 运行骨架 | `ai_agent_dialogue_run` | 是 | 单次 run 的状态、输入、结论、计数、耗时 |
 | LLM 调用 | `ai_agent_llm_invocation` | 是 | 每次模型调用、重试、token、失败阶段、响应续接状态 |
 | 工具调用 | `ai_agent_tool_invocation` | 是 | 工具调用与终态 |

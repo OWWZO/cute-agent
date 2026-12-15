@@ -4,8 +4,8 @@ type: explanation
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-12-12
-verified_commit: ec64d0195
+last_reviewed: 2026-12-14
+verified_commit: working-tree
 scope: ui/src + services + hooks + timeline
 source_zread:
 supersedes:
@@ -124,7 +124,7 @@ Turn 分组、续跑 / 后台唤醒合并、导航轨和工作时长口径见 `d
 - 渲染结构：仍复用 `VirtualizedTurnList` 与流式尾行（运行中的最后一轮常驻挂载）；
   单轮由
   `ConversationTurnView` 渲染，用户消息、附件、思考、工具、子 Agent、终答和
-  撤销/复制/复盘动作都来自行 payload；`ConversationRow.payload` 在协议 2.0
+  撤销/复制/复盘动作都来自行 payload；`ConversationRow.payload` 在协议 3.0
   起是按 `kind` 收窄的判别联合，组件必须先判断 `row.kind` 再读字段。
   行内叶子与旧 `Dialogue` 同源：思考用 `ThinkingBlock`、过程回复用
   `MarkdownRenderer`、连续工具行用 `ToolGroup` 折叠、终答用 `ConclusionSection`
@@ -132,18 +132,55 @@ Turn 分组、续跑 / 后台唤醒合并、导航轨和工作时长口径见 `d
   单轮外壳同样保持旧结构：附件独立在用户消息上方，完成后用“已工作 X”折叠过程，
   不再额外插入时间分割线或轮次边框；计划行走 `PlanSection`，HITL 行走
   `Timeline.ToolItem`。
-- 轮次动作：撤销只对最后一轮显示；撤销不会删除账本，因此行模式在本地记住
-  `undoneTurnId` 隐藏该轮，切换会话时清空。
+- 轮次动作：撤销只对最后一轮显示；撤销走服务端 `POST /api/agent/sessions/{id}/rewind`，
+  软删除该轮时间线与 run 行并重算会话汇总，前端只重新拉投影快照，不再维护
+  `undoneTurnId` 本地过滤。刷新、另一个标签页和任务复盘看到的是同一份事实。
 - 时间戳：冷投影按服务端本地时区把 `LocalDateTime` 转成绝对时间，避免与实时帧
   相差 8 小时。
-- 乐观消息：投影还没落 `userInput` 时，当前运行轮按 `requestId` 读取本次提交快照，
+- 乐观消息：提交命令时同时写入 `pendingCommandRegistry` 与投影 store 的
+  `optimisticCommands`；投影还没落 `userInput` 时生成一个临时轮次（同一
+  `requestId` 作为 turnId），新 run 的快照出现同一 turnId / runId / `sourceCommandId`
+  或队列项 `clientMessageId` 后立即回收。当前运行轮仍按 `requestId` 读取本次提交快照，
   不能用 canonical 上一轮的 `query` 兜底；行一旦带上同一 `requestId` 的提示词就以行为准。
   该判断集中在 `ui/src/components/ChatView/pendingTurn.ts`，由 `pendingTurn.test.ts`
   覆盖“提交快照优先 / 同 requestId 退场 / 运行中同文本去重 / 续跑不新开占位轮”。
+- guidance/held/inject 终态分支：服务端 `injected/queued/held` 只表示消息已受理，不产生新轮次。
+  `useConversationStream` 统一通过 `settleOptimisticCommand` 收口：无论 accepted 还是 rejected /
+  异常都同时结束 pending 命令并清理 optimistic 占位，被拒/异常另给出 toast；guidance/held 不触发
+  旧快照全量重连，队列状态由 inbox 增量推送。canonical `sourceCommandId` 是可选扩展身份，不能
+  当作现网唯一对账依据；新 run 仍以 `requestId` / runId / turnId 和队列项 `clientMessageId`
+  回收乐观行。
 - HITL dock：`hitlDockFromRows` 只认 `kind=hitl` 的行，按 desktop > ask >
   approval 选最新 pending；旧任务树只在投影首帧未到（新会话）或集群模式兜底。
   用户提交后由服务端把同一行原地刷新成终态并推送，前端只读行状态，不再保留
   本地“已决”桥。
+
+### 子 Agent 名册与目录数据流（2026-12-14）
+
+名册和头部入口是**会话级事实**，不再从当前已加载的时间线行推导：
+
+- `state.subagents`（typed `RunningSubagent[]` + `endedTotal` + `revision` +
+  `degraded`）与 `state.backgroundWorks` 来自 `ConversationSnapshot.state`；
+  `ChatView` 以它作为“有没有子 Agent、运行中几个”的权威，已加载 chats 只补展示字段。
+- `SubAgentsPanel` 将“智能体胶囊”和“会话树按钮”解耦：名册为空时只隐藏胶囊，
+  `sub-agents-tree-button` 仍然常驻；入口不依赖是否展开过某轮轨迹。
+- 右侧 `SubAgentDirectoryPanel` 保留完整会话树可视化（`/tree`），同时提供
+  “目录”视图读取 `useSessionSubagents` → `GET /sessions/{sessionId}/subagents`；
+  已结束条目通过 opaque cursor 分页，不依赖 `/tree` 的 100 节点上限。
+- `mergeRows()/prependOlderRows()` 只合并轨迹行；任何投影行合并都不得覆盖或清空
+  会话级 `state.subagents` / `state.backgroundWorks`。
+- `ConversationTurnView` 只读 `turnHeader.payload` 的 `origin` / `originMeta`：
+  `backgroundResult` 不画用户气泡，有有效 `originMeta` 时显示服务端标题；
+  不再通过 `runKind`、特殊文案或 `resume_` 前缀猜测轮次类型。
+
+### Agent 派发解析与终态锁（2026-12-14）
+
+- `ui/src/utils/chat/subagent.ts` 解析 ZCode 对齐的 `completed` / `async_launched`、`isAsync`、`content` 块、`backgroundTaskId`、`totalTokens`、`errorMsg`，并兼容旧历史 `status=running`、`run_in_background=true` 与 `key=value` 观察文本。
+- 后台启动回执投影为运行中 Agent（`runInBackground=true`，`backgroundTaskId` 缺失时取 `agentId`）；只有真实数据才显示 `totalTokens`。
+- `agentRuntimeProjector.ts` 把上述字段透传到 `AgentMember` 与 Dock 子 Agent 项；`conversationToolTask.ts` 把 `subagent` 行映射为旧卡片模型时保留 `agentId` / `backgroundTaskId` / `totalTokens` / `errorMsg` / `subAgentPhase` / 子会话身份。
+- `subAgentPhase` 与 `subagent_end` 是终态单向锁：迟到的 `async_launched` / `running` 回执不能把已完成卡片改回运行态。
+- `SendMessage` 仅 `delivery=resumed_background`（或历史续跑标记）进入后台续跑卡；`queued` / `steered` 保持普通回执，失败按错误展示。
+- `SubAgentToolCall` 异步启动卡显示运行态与“后台”chip；不渲染文件路径、`outputFile` 或 `canReadOutputFile`。
 
 ## 关键不变量
 

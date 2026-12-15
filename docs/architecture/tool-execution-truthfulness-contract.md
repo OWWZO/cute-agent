@@ -4,7 +4,7 @@ type: explanation
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-12-02
+last_reviewed: 2026-12-15
 verified_commit: 86e17304
 scope: tool failure signals and execution ledger truthfulness
 source_zread:
@@ -27,6 +27,8 @@ superseded_by:
 判定区分顶层与嵌套：Map 递归时只有最外层 `status=403` 代表本次调用；抓网页/搜索结果内部的 `status=403` 是数据，不判定本次工具失败。但如果嵌套体明确 `ok=false`，仍按硬失败处理。
 
 `WebSearch` / `web_search` 使用工具名感知的窄判定：只检查顶层 `ok`、`status` 和 `error` / `errorMsg` / `error_message`，不递归扫描 `hits[].title/snippet/url` 或 `summary`。因此搜索结果正文包含 `HTTP 403`、`403 Forbidden` 时，成功搜索仍保持成功；真实 provider 失败由 `WebSearchTool` 返回的失败 payload 表达。
+
+`WebFetch` / `web_fetch` 同样使用工具名感知的顶层窄判定：只检查顶层 `ok`、`status` 和 `error` / `errorMsg` / `error_message`，不递归扫描正文 `content` 和 `metadata`。cute-tool 直连下载返回 403 或连接失败后，由 Exa / Firecrawl 等 Reader 回退成功时，顶层仍是 `ok=true`、`status=200` 且正文非空，`metadata.originalError` 只保留直连失败的诊断信息，不把本次调用判为失败；真实抓取失败由 `WebFetchTool` 返回的失败 payload 表达。
 
 HTTP 403 使用窄规则：`HTTP/1.1 403`、`HTTP 403`、`status:403`、`403 Forbidden`、`403 + Access Denied`。小数、行号、计数器、hash、`meta:403`、页面标题 `# 403` 都不是 HTTP 403。
 
@@ -56,6 +58,7 @@ HTTP 403 使用窄规则：`HTTP/1.1 403`、`HTTP 403`、`status:403`、`403 For
 - 不能把裸数字 `403` 当作 HTTP 403。
 - 不能把嵌套 payload 的 `status=403` 当作当前工具失败。
 - WebSearch 的命中标题、摘要、URL 和 summary 属于搜索结果内容，不能作为本次调用失败信号。
+- WebFetch 的正文和 `metadata.originalError`（直连失败后 Reader 回退成功的诊断）属于工具数据，不能作为本次调用失败信号。
 - 顶层 `ok=false` 和显式失败文本即使 `status=SUCCESS` 也必须判失败。
 - `status=SUCCESS` 不能洗白正文中的明确失败信号。
 - 失败 `errorMsg` 应保留可执行诊断摘要，不能退化成不可定位的固定文案。
@@ -69,7 +72,7 @@ HTTP 403 使用窄规则：`HTTP/1.1 403`、`HTTP 403`、`status:403`、`403 For
 
 - 失败事实在工具归一化层决定，避免 ledger、replay、UI 各自解释正文。
 - 403 判定采用窄正则与顶层字段边界，宁可少判，不误伤成功结果。
-- WebSearch 失败判定按工具名隔离，普通工具仍保留深递归扫描以捕获正文中的明确失败。
+- WebSearch 与 WebFetch 失败判定按工具名隔离、只做顶层检查；普通工具仍保留深递归扫描以捕获正文中的明确失败。
 
 ## 证据基线
 
@@ -83,6 +86,7 @@ HTTP 403 使用窄规则：`HTTP/1.1 403`、`HTTP 403`、`status:403`、`403 For
   - 是否扩大 403 判定到裸数字？
   - 是否改变顶层/嵌套边界？
   - 是否把 WebSearch 命中内容当成调用状态？
+  - 是否把 WebFetch 正文或 `metadata.originalError` 当成调用状态？
   - 是否给失败结果保留了诊断摘要和 `/tmp` 持久化提示？
   - 是否改变 leder 写入的 failed 事实？
   - 是否补充失败信号测试矩阵？

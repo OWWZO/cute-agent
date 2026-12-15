@@ -4,8 +4,8 @@ type: explanation
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-11-29
-verified_commit: 86e17304
+last_reviewed: 2026-12-14
+verified_commit: working-tree
 scope: ledger settlement + ui settlement + parent stream close
 source_zread:
 supersedes:
@@ -38,7 +38,7 @@ superseded_by:
 ## 主调用链
 
 1. 后台任务完成。
-2. 账本侧写最终事实。
+2. 后台任务表和账本侧写最终事实（独立于父 `Agent` 工具调用的 `async_launched` ACK 行）。
 3. UI 结算端口发布结算事件。
 4. 父 SSE 独立收口。
 5. 前端按 parentToolUseId 找到父卡并升级状态。
@@ -47,6 +47,7 @@ superseded_by:
 ## 关键不变量
 
 - 账本结算不能被 UI 结算替代。
+- 父 `Agent` 工具调用在返回 `completed` / `async_launched` 时已完成，后台终态不得覆盖该工具调用账本行；历史旧协议只读兼容。
 - 结算帧 `finished=false`，不是 run 终态。
 - 前端只改匹配的父工具卡。
 - 已有终态不能被覆盖。

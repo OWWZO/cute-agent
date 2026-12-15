@@ -4,8 +4,8 @@ type: reference
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-11-30
-verified_commit: 86e17304
+last_reviewed: 2026-12-14
+verified_commit: working-tree
 scope: stream frames + timeline + hitl + data query + background tasks
 source_zread:
 supersedes:
@@ -69,12 +69,30 @@ superseded_by:
 | kind | 来源控制帧 | 前端动作 |
 |---|---|---|
 | `workspace.changed` | `workspace_file` | 携带 `paths` 时逐文件 `stat`；无 `paths` 时重读 workspace tree |
-| `background.wake` | `run_wake` | 建占位轮 / 订阅新 requestId |
-| `background.settled` | `background_task_settled` | 收敛父卡片、刷新会话 |
+| `background.wake` | `run_wake` | 建占位轮 / 订阅新 requestId；typed `origin` / `originMeta` 由快照/增量投影落到 turnHeader |
+| `background.settled` | `background_task_settled` | 收敛父卡片、刷新会话级名册与 `backgroundWorks` |
 | `background.wake_failed` | `run_wake_failed` | 移除占位轮并提示 |
+| `session.title` | `session_title` | 更新当前会话标题与 `titleSource`（AI 生成或用户重命名） |
 
 `notice.seq` 使用投影当前水位，**不推进**增量序号；增量契约仍是
 `delta.seq == 本地 seq + 1`。未知 kind 必须忽略，不能报错或断流。
+
+`session.title` 的载荷：
+
+```json
+{
+  "kind": "session.title",
+  "title": "订单接口超时排查",
+  "titleSource": "generated"
+}
+```
+
+来源为 `generated` 或 `custom`；前端按来源优先级合并，`custom` 不会被 `generated` 覆盖。
+
+`session.title` 可能晚于 run 终态到达（首轮 AI 标题异步生成、用户手动改名）。
+因此标题服务除了发布 `session_title` 控制帧，还会直接调用
+`SessionProjectionService.publishSessionTitleNotice`，让已经打开的会话行观察流在
+事件总线订阅结束后仍能收到通知；前端随后更新当前会话标题并刷新近期会话列表。
 
 `workspace.changed` 的载荷：
 
@@ -92,6 +110,38 @@ superseded_by:
 
 `run.completed`、`run.failed`、`run.stopped` 等状态进入会话控制帧与轮次头，
 终态仍以 Ledger 为准。
+
+`run_wake` 携带后台结果轮的 typed 来源：
+
+```json
+{
+  "origin": "backgroundResult",
+  "originMeta": {
+    "backgroundSource": "subagent",
+    "workId": "task-1",
+    "title": "调研模块 A 完成"
+  }
+}
+```
+
+- `ConversationLiveProjector` 收到 `run_wake` 时保留该 typed `origin` / `originMeta`；
+  后续内容帧创建 turnHeader 时直接写入，不再只记录 `runKinds` 字符串。
+- 空闲会话的后台完成是独立 turn，`origin=backgroundResult`，不生成可见 `userInput`；
+  活跃父 run 的后台通知继续走同轮 steer/drain，不新建 turn；HITL resume 继承原 `turnId`，
+  `origin` 不被后台结果污染。
+- `background_task_settled`、`run_wake`、`run_wake_failed` 与 run 收口帧在同一会话锁内
+  刷新 `state.subagents` / `state.backgroundWorks`，不采用异步查库合并，避免并发子 Agent
+  查询覆盖。
+- `subagent_progress` 只是已有派发行的进度补丁：不创建 turn/row、不单独创造名册身份，
+  迟到 progress 不能把已终态条目改回 `running`。
+- `subagent_start` / `subagent_end` 是父流中的自包含摘要帧：携带 `delegationId` / `subAgentId`、`childSessionId`、`childRequestId`、`parentToolCallId`、`subagentType`、`description`、`status`，结束帧可带 `summary`；后台 ACK 必须晚于 `subagent_start`。
+- `Agent` 工具结果的新模型/账本载荷：前台 `status=completed` + `content` 数组 + usage（`totalTokens` 可选）；后台 `status=async_launched` + `isAsync=true` + `backgroundTaskId` + `childSessionId`。父工具调用在返回 ACK 时即完成，后台终态由任务表、通知与结算帧独立承载。
+- 后台任务终态 `background_task_settled` 帧的 `resultMap` 包含 `parentRequestId`、`parentToolUseId`、`taskId`、`status`、`errorMsg`、`childSessionId`、`childRequestId`、`finishedAt`（有值时）；`ai_agent_background_task.total_tokens` 保存子 Agent 真实 token 用量，无真实值时为空。
+- 会话级 `backgroundWorks` 元素形状为
+  `{ workId, kind: "subagent" | "bash" | "generic", title, status: "running" |
+  "resultPending" | "failed" | "cancelled", startedAt?, endedAt?, cancellable?,
+  blocked?, anchorRowId?, childSessionId? }`。
+- 后台完成通知使用无 `output-file` 的 `task-notification` XML：`<task-id>` 为 agentId，`<tool-use-id>` 关联父调用，`<status>` 为 `completed | failed | stopped`，`<summary>` / `<result>` / `<error>` / `<usage>`（`subagent_tokens`、`tool_uses`、`duration_ms`）。
 
 ### 4. HITL yield 事件
 
@@ -112,6 +162,9 @@ superseded_by:
 来源：`Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/adapter/port/BackgroundTaskCompletionEvent.java`、`Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/adapter/port/BackgroundTaskUiSettlementEvent.java`、`Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/inbox/SessionInboxItem.java`。
 
 用于后台任务完成、UI 收口、inbox wake。它们通常先落账本/inbox，再被投影为前端可见事件。
+后台结果轮的持久化来源列 `turn_origin / turn_origin_meta_json` 位于
+`ai_agent_dialogue_run`；旧数据缺列时读取侧只做最小归一化
+（`trigger_source=background_task` 且无用户输入 → `backgroundResult`），不回填历史。
 
 ### 7. 会话树文件同步事件
 
@@ -143,6 +196,14 @@ superseded_by:
 
 包括 code comment、conversation selection、web element 三类 add/remove 事件。它们只把内容送进输入框，不进入 Agent 协议；最终是否进入 prompt 取决于 `serializeComposerPromptContexts` 生成的尾块。字段级协议见 `docs/reference/composer-prompt-context-contract.md`。
 
+### 10. 会话目录索引失效事件
+
+来源：`ui/src/conversation/data/conversationProjectionSync.ts`。
+
+- `sessions-index`：前端跨标签页的会话目录失效通知；不进入 Execution Ledger，不是 SSE 帧，`detail` 可以为空。
+- 消费方 `useRecentSessions` 只在收到该通知后防抖重取一次权威会话列表；当前搜索态不清空服务端搜索结果。
+- 它与 `session-run-submitted` / `session-run-wake` 的区别是：后两者关联具体运行身份，`sessions-index` 只表示“目录可能变了，需要重取列表”。
+
 ## 关键不变量
 
 - `messageType` 与 `eventType` 不是同一层概念。
@@ -154,6 +215,7 @@ superseded_by:
 - `RUN_PENDING` 表示 run 行尚未创建，是可重试的 pending，不是用户可见失败。
 - 数据 Agent SSE 事件独立解析。
 - 前端 window 事件必须按 `sessionId` 过滤，否则一个会话的刷新会污染另一个会话。
+- `sessions-index` 不携带 `sessionId`，消费方必须把它当全局目录失效信号，且只做一次防抖重取。
 - `session-run-submitted` 的 `requestId` 是本轮新请求，`session-run-wake` 的 `sourceRunId` 才是触发它的后台 run。
 
 ## 修改检查清单

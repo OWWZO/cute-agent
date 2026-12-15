@@ -72,7 +72,8 @@ superseded_by:
 | `POST` | `/api/agent/run/inject` | 向运行中的会话注入消息 | `sessionId`、`requestId`、`text` | 注入结果 |
 | `POST` | `/api/agent/file/upload` | 上传对话附件 | `sessionId`、multipart `file` | 文件元数据 |
 | `GET` | `/api/agent/conversation/sessions/{sessionId}/bootstrap` | 会话首屏引导 | `sessionId` | bootstrap 数据 |
-| `GET` | `/api/agent/conversation/sessions` | 会话分页列表 | 分页参数 | session 列表 |
+| `GET` | `/api/agent/conversation/sessions` | 会话分页列表；传 `query` 时做侧栏全局搜索 | `limit`、`after` 或 `query` | session 列表；搜索结果 `hasMore=false` |
+| `PATCH` | `/api/agent/conversation/sessions/{sessionId}/title` | 手动重命名会话；写入 `titleSource=custom`，后续自动标题不再覆盖 | `title` | `sessionId`、`title`、`titleSource` |
 | `GET` | `/api/agent/conversation/runs/{requestId}/replay` | run 回放 | `requestId` | replay 数据 |
 | `GET` | `/api/agent/conversation/sessions/{sessionId}/rows` | 会话展示行快照 | `tailRuns` | `ConversationSnapshot` |
 | `GET` | `/api/agent/conversation/sessions/{sessionId}/rows/older` | 更早一页展示行 | `beforeCursor`、`tailRuns` | `ConversationSnapshot`（只合并，不整体替换） |

@@ -4,8 +4,8 @@ type: explanation
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-11-29
-verified_commit: 86e17304
+last_reviewed: 2026-12-15
+verified_commit: working-tree
 scope: normal/cluster mode + agent profile selection
 source_zread:
 supersedes:
@@ -23,10 +23,20 @@ superseded_by:
 `CollaborationMode` 定义协作模式。`GptQueryApplicationService` 和 `AgentExecutionCommandMapper` 在后端校验并持久化模式。前端 `AgentProfilePicker` 和 `agentMode.ts` 负责选择与归一化。
 
 cluster 模式固定协调者，普通模式允许选择 agent profile。已有 run 会锁定模式，避免运行中改变语义。
+首轮请求未显式携带 `collaborationMode` 时，后端沿用会话已持久化的模式（只有新建会话才回落 `normal`），
+不能用 `NORMAL` 静默覆盖已有的 `cluster`；只有显式传入时才校验并更新会话模式。
+
+子 Agent 的 profile 同时决定 `Agent` 工具描述里的候选清单：`AgentToolDescriptionBuilder.describe(registry)`
+按注册表输出 `- <agentType>: <whenToUse> (Tools: <effective tools>)`，`subagent_type` 省略时使用
+`general-purpose`。effective tools 会过滤显式 disallowed 工具，并强制剔除 `EnterPlanMode` / `ExitPlanMode`；
+子 Agent 工具池装配（`SubAgentToolFilter`）执行同一条 disallow 规则，避免工具描述与实际能力不一致。
+派发入口与前后台输出契约见 `docs/architecture/runtime/subagent-spawn.md`，工具契约见 `docs/reference/tool-catalog.md`。
 
 ## 模块边界
 
 - `domain/.../runtime/enums/CollaborationMode.java`
+- `domain/.../runtime/tool/common/AgentToolDescriptionBuilder.java`
+- `domain/.../runtime/subagent/SubAgentToolFilter.java`
 - `case/.../agent/query/GptQueryApplicationService.java`
 - `case/.../agent/query/mapper/AgentExecutionCommandMapper.java`
 - `ui/src/components/AgentProfilePicker.tsx`
@@ -46,8 +56,10 @@ cluster 模式固定协调者，普通模式允许选择 agent profile。已有 
 - cluster 模式固定协调者，不接受普通 profile 覆盖。
 - 普通模式只能选已启用子 Agent。
 - 已有 run 的模式不能被前端改掉。
+- 首轮未显式传 `collaborationMode` 时不得覆盖会话已存模式。
 - 默认值必须与前后端一致。
 - 不合法 profile 要 fail-closed，不能静默回退到高权限 Agent。
+- `Agent` 工具描述中的 profile 清单必须来自当前注册表，子 Agent 强制不能使用 `EnterPlanMode` / `ExitPlanMode`。
 
 ## 已知偏差
 

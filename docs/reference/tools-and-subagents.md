@@ -4,8 +4,8 @@ type: reference
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-12-10
-verified_commit: 86e17304
+last_reviewed: 2026-12-14
+verified_commit: working-tree
 scope: domain + case + infrastructure + cute-tool
 source_zread: 2026-11-29-111909
 supersedes:
@@ -87,8 +87,11 @@ superseded_by:
 
 | 对象 | 职责 |
 |---|---|
-| `AgentDispatchTool` | 派生子 Agent |
-| `BackgroundSubAgentExecutor` | 后台执行子任务 |
+| `AgentDispatchTool` | 解析 Agent 参数并调用 `SubAgentRunner.launch` |
+| `SubAgentRunner` | 统一 `launch -> run | start`；前台返回 `completed`，后台 ready 后返回 `async_launched` |
+| `SubAgentReadyGate` | 子会话落库、身份绑定与 `subagent_start` 广播完成后放行后台 ACK |
+| `AgentOutputFormatter` | 模型可见 `completed / async_launched` JSON 与 ZCode 文本格式化；不含 `outputFile` |
+| `BackgroundSubAgentExecutor` | 后台执行子任务、任务表/Inbox/通知/UI 结算 |
 | `SessionInboxPort` | 跨 run、跨重启结果回传 |
 | `BackgroundTaskAutoContinuationApplicationService` | 空闲后唤醒父会话 |
 | `SubAgentResult` | 子任务结果与结算 |
@@ -99,11 +102,14 @@ superseded_by:
 2. 子会话不继承父工作记忆；审计和授权可通过 root / parent 穿透。
 3. 后台任务结果以 Session Inbox 为事实源，内存队列只做即时唤醒。
 4. UI 结算与账本结算是两条路径，不能互相冒充。
-5. `SubAgentResult.agentCreated=false` 时不得暴露任何候选身份；`resumable=true` 必须同时满足真实身份存在。
-6. 配额拒绝只返回稳定 `errorCode` 和重试建议，不得拼接 `SendMessage` 续跑提示；真实 Agent 失败但有工作记忆时才允许续跑。
-7. `SendMessage` 对不存在的子会话返回“从未成功创建”，对子会话存在但无记忆返回“无可恢复工作记忆”，记忆查询异常不得伪装成无记忆。
-8. `Agent` 同轮并行派发时直接调用多个 `Agent`；直系子节点数量不设配额，同树同时存活限 10、树深限 2，`status=rejected` 表示未创建且不能续跑。
-9. 未知工具必须返回 `UNKNOWN_TOOL` 结构化失败，不返回 `null`，也不静默当成功；执行前仅对工具名做 trim、去末尾问号、大小写不敏感唯一匹配、CamelCase 转 snake_case 唯一匹配的保守归一化，精确名优先，歧义不猜。
+5. 创建前拒绝统一返回 `status: "failed"` + 错误，不暴露 `agentId` / `childSessionId` / `childRequestId`；模型面不再输出 `ok` / `tool` / `agentCreated` / `resumable` / `retryable`。
+6. 后台 `Agent` 只有等子会话落库、身份绑定并广播 `subagent_start` 后才返回 `status: "async_launched"` + `isAsync: true`；setup 失败不得留下 running 任务。
+7. 后台 ACK 即父工具调用完成，终态由后台任务表、Session Inbox、`subagent_end` 与完成通知独立承载，不回写原工具调用账本行；历史旧协议只读兼容。
+8. 不创建临时 Agent 产物目录或 `metadata.json` / `output.txt` / `task.output`；模型可见 JSON/文本不含 `outputFile` / `canReadOutputFile` / `output_file`。
+9. `SendMessage` 的 `to` / `summary` / `message` 均必填，输出 `status` / `messageId` / `agentId` / `delivery`（`queued` / `steered` / `resumed_background`）/ `message`，续跑附 `taskId`；对不存在的子会话返回“从未成功创建”，无工作记忆返回“无可恢复工作记忆”，记忆查询异常不得伪装成无记忆。
+10. `TaskStop` 模型面只暴露 `task_id`，不暴露 `recursive`；`AgentList` 保留原参数、执行逻辑与返回结构，仅用于按需查询，不承担轮询等待；后台完成由通知自动回传。
+11. `Agent` 同轮并行派发时直接调用多个 `Agent`；直系子节点数量不设配额，同树同时存活限 10、树深限 2。
+12. 未知工具必须返回 `UNKNOWN_TOOL` 结构化失败，不返回 `null`，也不静默当成功；执行前仅对工具名做 trim、去末尾问号、大小写不敏感唯一匹配、CamelCase 转 snake_case 唯一匹配的保守归一化，精确名优先，歧义不猜。
 
 ## 初始语料线索
 

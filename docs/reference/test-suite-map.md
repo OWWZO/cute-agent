@@ -4,8 +4,8 @@ type: reference
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-12-11
-verified_commit:
+last_reviewed: 2026-12-15
+verified_commit: working-tree
 scope: java + ui + python eval tests
 source_zread:
 supersedes:
@@ -14,7 +14,11 @@ superseded_by:
 
 # 测试地图
 
+Agent Window 池与 Window 1:N Session 补充（2026-12-14）：`Cute-BrowserStack/BrowserSkill/apps/extension/src/session-manager/__tests__/manager.test.ts` 的 `SessionManager pooled windows` 保护默认窗口复用、同窗口多标签组、`stop` 保留共享窗口、命名窗口幂等、`session_window_mismatch`、窗口上限和用户关窗释放全部 Session；`Cute-BrowserStack/BrowserSkill/apps/extension/src/session-manager/__tests__/agent-window-pool.browser.test.ts` 在真实 Chrome（`BSK_WINDOW_POOL_CHROME`）保护默认窗口三 Session/三标签组、命名窗口、stop 保留与复用、用户关窗释放和 `per-session` 回滚；`Cute-BrowserStack/BrowserSkill/apps/extension/src/tools/__tests__/session.test.ts` 保护默认窗口最后一个 Session 保留空白首页并复用、命名窗口最后一个 Session 关闭；`Cute-BrowserStack/BrowserSkill/apps/extension/src/session-manager/__tests__/event-handler.test.ts` 保护空的可复用窗口被用户关闭后注销；`Cute-BrowserStack/BrowserSkill/apps/extension/src/tools/__tests__/window.test.ts` 保护 `window create/list/close`；`Cute-BrowserStack/adapter-host/src/bsk-cli.test.ts` 保护 `session start` 已删除以及 `window create/list/close` 的 wire 形状；`Cute-BrowserStack/adapter-host/src/bsk/local/cli-local.integration.test.ts` 保护 local 传输首条 session 命令自动补建；`Cute-agent-trigger/src/test/java/org/wwz/ai/trigger/http/browser/bsk/BskCliRelayTest.java` 保护 `tool.session_ensure` 记账和 `window_name` / `tab_group_id` 透出。
+
 交付文件重复卡补充：`Cute-agent-case/src/test/java/org/wwz/ai/application/agent/conversation/ConversationRowMapperTest.java` 保护 `run_sql` 等文件类工具的子 artifact 目录行不再落成独立时间线卡。
+
+会话级名册与后台结果轮补充（2026-12-14）：`Cute-agent-case/src/test/java/org/wwz/ai/application/agent/conversation/SubagentDirectoryApplicationServiceTest.java` 保护直接子会话/后台任务/派发工具三源身份合并、无 child session 的稳定后台任务、迟到 progress 不回退终态、查询失败保留上次名册并标记 degraded、cursor 严格使用 SQL 排序键与 revision 幂等；`ConversationProtocolVersionTest.java` 保护协议 3.0 兼容与 2.0 拒绝；`SessionProjectionTest.java` / `SessionProjectionServiceTest.java` / `ConversationLiveProjectorTest.java` 保护会话级 `subagents/backgroundWorks` 不随 `syncState/mergeRows/tailRuns` 丢失、生命周期帧同流刷新名册、`backgroundResult` typed origin/originMeta 且零 userInput、显式 turnId 优先于 `resume_` 前缀；`ConversationRowPayloadWireTest.java` / `ConversationRowContractTest.java` 保护 wire 封闭字段、协议 3.0 与 `closed/conclusionRowId/origin/originMeta` 保留；`ui/src/components/ChatView/SubAgentsPanel.test.tsx` 保护空名册仍渲染树按钮、服务端 running roster 优先与 degraded 提示重试；`ui/src/utils/chat/subAgentRoster.test.ts` 保护名册最小身份占位与投影校正；`ui/src/conversation/protocol/rows.test.ts` / `conversationProjectionStore.test.ts` / `ConversationTurnView.test.tsx` 保护 typed roster/backgroundWorks 归一化、行合并保留会话状态、`backgroundResult` 不画用户气泡；`ui/src/conversation/data/sessionConnection.test.ts` 保护 2.0 旧协议被门禁拒绝；`ui/src/conversation/data/optimisticCommands.test.ts` 与 `ui/src/utils/conversationHistory.controlShell.test.ts` 保护临时行使用当前协议版本、typed origin 优先于旧 runKind 兜底。
 
 Inbox 重试状态机补充：`Cute-agent-infrastructure/src/test/java/org/wwz/ai/infrastructure/inbox/SessionInboxMapperWakeTest.java` 保护 claim 递增尝试次数、失败退避、超上限进入 `FAILED`、用户重试，以及 Stop 后继续会重置尝试预算与旧退避；`Cute-agent-app/src/test/java/org/wwz/ai/test/domain/SessionInboxMapperIntegrationTest.java` 保护已接管 `CLAIMED` 消息退出待处理队列、释放后重新出现；`Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/inbox/SessionInboxItemQueueVisibilityTest.java` 保护 `isQueueVisible` 与 `isOutstanding` 的语义差异；`Cute-agent-app/src/test/java/org/wwz/ai/test/application/agent/run/SessionInboxWakeAdapterTest.java` 保护唤醒收口不再无条件把 claim 放回 `PENDING`；`Cute-agent-app/src/test/java/org/wwz/ai/test/application/agent/run/SessionInboxQueueEditTest.java` 保护 `FAILED` 重试入口；`Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/execute/ReactTurnCloseSupportTest.java` 保护失败/停止收口分别走重试与 `HELD`；`ui/src/components/ChatView/pendingTurn.test.ts` 保护提交快照优先、同 requestId 退场、运行中同文本去重与续跑不新开占位轮。
 
@@ -56,9 +60,13 @@ FR-033 指标补充：`Cute-agent-app/src/test/java/org/wwz/ai/test/application/
 
 队列编辑补充：`Cute-agent-app/src/test/java/org/wwz/ai/test/application/agent/run/SessionInboxQueueEditTest.java` 保护“编辑返回完整 payload 文本并取消原项”和“CLAIMED 项不可编辑且不取消”；真实浏览器验收确认输入框收到完整文本、队列条消失。
 
+运行中指导占位补充：`ui/src/conversation/data/optimisticCommands.test.ts` 保护临时行生成、按 runId/turnId 回收、队列项 `clientMessageId`/`itemId` 回收和停止收敛；`ui/src/conversation/data/conversationProjectionStore.test.ts` 保护乐观命令保留原始 `createdAt`、会话状态 delta 广播与淘汰清理；`ui/src/conversation/protocol/rows.test.ts` 保护 `sourceCommandId` / `provisional` 归一化与 `inputRouting` 安全兜底。`useConversationStream` 的 guidance/held/inject 终态统一走 `settleOptimisticCommand` 收口，避免残留假运行轮。
+
+刷新与草稿补充：`ui/src/pages/Home/conversationDraftStorage.test.ts` 保护会话草稿按账号+产品 scope 写入/读取与清空；`ui/src/components/ChatView/SessionQueueBar.test.tsx` 保护队列折叠摘要展示全部 HELD 项；`ui/src/utils/chat/subAgentRoster.test.ts` 保护子 Agent 计数以服务端 `subagents` 投影为准并校正运行态。
+
 第二十三轮补充：`Cute-agent-app/src/test/java/org/wwz/ai/test/domain/channel/ChannelTerminalPushReplyTest.java`、`Cute-agent-domain/src/test/java/org/wwz/ai/domain/agent/channel/policy/ChannelUrlPolicyTest.java` 与 `ChannelAttachmentFormatterTest.java` 保护渠道终答直推、链接策略和附件段落；`ui/src/components/ActionPanel/fileContentRender.test.ts` 与 `tableFileSize.test.ts` 保护统一文件预览分派和有界渲染；`cute-tool/tests/test_auto_analysis_report.py`、`test_analysis_fc_stream.py`、`test_analysis_fc_extract_code.py` 与 `test_analysis_ops.py` 保护 auto_analysis 协议；`ui/src/components/agentTree/agentTreeLayout.test.ts` 与 `agentTreeOutline.test.ts` 保护 Agent 树布局和摘要。
 
-第二十四轮补充：`Cute-agent-app/src/test/java/org/wwz/ai/test/application/auth/AuthApplicationServiceTest.java` 保护 refresh token 轮换与会话撤销；`evals/agent/tests/test_experiment.py` 与 `test_ab_runner.py` 保护实验指纹和 Cell 重试；`Cute-agent-infrastructure/src/test/java/org/wwz/ai/infrastructure/mcp/registry/McpCooldownProbeSchedulerTest.java` 与 `McpRegistryCooldownProbeTest.java` 保护 MCP 冷却探测；`Cute-agent-app/src/test/java/org/wwz/ai/test/domain/DigitalEmployeePromptFormattingTest.java` 与 `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/AgentPromptContractStripTest.java` 保护提示词装配；`cute-tool/tests/test_e2b_session_sync_security.py` 与两个 `cute-tool/scripts/verify_e2b_session_context*.py` 保护 E2B 会话隔离。
+第二十四轮补充：`Cute-agent-app/src/test/java/org/wwz/ai/test/application/auth/AuthApplicationServiceTest.java` 保护 refresh token 轮换与会话撤销；`evals/agent/tests/test_experiment.py` 与 `test_ab_runner.py` 保护实验指纹和 Cell 重试；`Cute-agent-infrastructure/src/test/java/org/wwz/ai/infrastructure/mcp/registry/McpCooldownProbeSchedulerTest.java` 与 `McpRegistryCooldownProbeTest.java` 保护 MCP 冷却探测与被动预热跳过冷却服务；`Cute-agent-app/src/test/java/org/wwz/ai/test/domain/DigitalEmployeePromptFormattingTest.java` 与 `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/AgentPromptContractStripTest.java` 保护提示词装配；`cute-tool/tests/test_e2b_session_sync_security.py` 与两个 `cute-tool/scripts/verify_e2b_session_context*.py` 保护 E2B 会话隔离。
 
 第二十五轮补充：`Cute-agent-case/src/test/java/org/wwz/ai/application/agent/askuser/AskUserResumeApplicationServiceTest.java` 保护 MCP InputRequired 的隐藏快照、observation 替换和 fail-closed；`Cute-agent-case/src/test/java/org/wwz/ai/application/catalog/model/ModelConfigApplicationServiceTest.java` 保护连接测试与 Responses probe 持久化边界；评测 CI 没有独立单测，验收入口是三个 workflow 运行日志与上传的 `.eval-runs/` 证据。
 
@@ -127,7 +135,7 @@ FR-033 指标补充：`Cute-agent-app/src/test/java/org/wwz/ai/test/application/
 保护 `canReuseCompletedSessionSnapshot` 在 `locallyMutated=true` 时必须返回 false，
 确保刚发送过请求的会话切回时强制重新 bootstrap 并合并，而不是直接渲染旧快照。
 
-行投影批量事实与前端 LRU 补充（2026-12-09）：`Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/ledger/ConversationHistoryReplayServiceBatchTest.java` 保护行投影批量回放只读一次事实、跳过 context usage 以及批量失败逐 run 兜底；`Cute-agent-case/src/test/java/org/wwz/ai/application/agent/conversation/SessionProjectionServiceTest.java` 保护多 run 首屏只走一次批量回放；`Cute-agent-app/src/test/java/org/wwz/ai/test/domain/ExecutionLedgerQueryServiceTest.java` 保护 `queryRunFactsForRows` 不读取 conversation / compaction / memory；`ui/src/conversation/data/conversationProjectionStore.test.ts` 保护非活跃 projection 的 LRU 上限与活跃订阅不被淘汰。
+行投影批量事实与前端 LRU 补充（2026-12-09，2026-12-15 校准）：`Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/ledger/ConversationHistoryReplayServiceBatchTest.java` 保护行投影批量回放只读一次事实、单次批量查询 context usage 并回填每条 run 的上下文用量，以及批量失败逐 run 兜底；`Cute-agent-case/src/test/java/org/wwz/ai/application/agent/conversation/SessionProjectionServiceTest.java` 保护多 run 首屏只走一次批量回放；`Cute-agent-app/src/test/java/org/wwz/ai/test/domain/ExecutionLedgerQueryServiceTest.java` 保护 `queryRunFactsForRows` 不读取 conversation / compaction / memory；`ui/src/conversation/data/conversationProjectionStore.test.ts` 保护非活跃 projection 的 LRU 上限与活跃订阅不被淘汰。
 
 | 测试 | 保护对象 | 主文档 |
 |---|---|---|
@@ -142,10 +150,10 @@ FR-033 指标补充：`Cute-agent-app/src/test/java/org/wwz/ai/test/application/
 | `Cute-agent-app/src/test/java/org/wwz/ai/test/infrastructure/LocalFsWorkspaceStoreTest.java` | 本地实现：内部目录排除、空根返回空树、路径穿越拒绝、内容读取 | `docs/architecture/session-preview-contract.md` |
 | `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/ledger/ExecutionLedgerQueryServiceBatchStatusTest.java` | 会话树批量状态查询 | `docs/reference/session-tree-status-contract.md` |
 | `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/subagent/WorkspaceFileEventPrinterTest.java` | 子 Agent 文件事件发布到根会话、透传回退标记、非文件事件隔离 | `docs/architecture/workspace-and-artifacts.md` |
-| `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/subagent/SubAgentObservationBuilderTest.java` | 创建前拒绝不暴露候选身份，真实结果携带 agentCreated/resumable | `docs/architecture/runtime/subagent-spawn.md` |
+| `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/subagent/SubAgentObservationBuilderTest.java` | 内部观察载荷只保留真实身份、usage 与错误，不把模型面字段混入内部结果 | `docs/architecture/runtime/subagent-spawn.md` |
 | `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/tool/ToolCollectionWhitelistTest.java` | 未知工具结构化失败与受限上下文白名单 | `docs/reference/tools-and-subagents.md` |
 | `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/tool/ToolCollectionUnknownToolHintTest.java` | 未知工具保留失败语义；最小归一化直接执行（Bash→bash、Agent?→Agent、SkillView→skill_view），歧义名仍只给候选 | `docs/reference/tools-and-subagents.md` |
-| `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/ToolObservationFormatterTest.java` | 仅对真实可续跑 Agent 生成 SendMessage 提示 | `docs/reference/tools-and-subagents.md` |
+| `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/ToolObservationFormatterTest.java` | Agent 前后台模型文本与 SendMessage/TaskStop 投影 | `docs/reference/tools-and-subagents.md` |
 | `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/subagent/SubAgentChildSessionPersistenceTest.java` | 子会话落库失败不升级为已创建身份 | `docs/architecture/runtime/subagent-spawn.md` |
 | `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/tasklist/SubAgentTreeQuotaTest.java` | 树配额拒绝与终态释放 | `docs/architecture/run-registry-and-background-task-lifecycle-contract.md` |
 | `Cute-agent-infrastructure/src/test/java/org/wwz/ai/infrastructure/tasklist/MyBatisTasklistPersistenceBackgroundTaskTest.java` | 后台任务树字段 round-trip 与 `closing_turn_count` 空值兜底 0 | `docs/architecture/run-registry-and-background-task-lifecycle-contract.md` |
@@ -158,7 +166,7 @@ FR-033 指标补充：`Cute-agent-app/src/test/java/org/wwz/ai/test/application/
 | `cute-tool/tests/test_web_fetcher.py` | WebFetch 下载、chunked 读取、JSON、HTML Reader 回退、内容、重定向与体积错误码 | `docs/reference/webfetch-error-taxonomy.md` |
 | `cute-tool/tests/test_web_fetch_api.py` | WebFetch API 结构化错误响应 | `docs/reference/webfetch-error-taxonomy.md` |
 | `cute-tool/tests/test_document_url_router.py` | WebFetch PDF/Office/CSV URL 后缀、路径段、查询参数路由与 provider 类型提示 | `docs/reference/webfetch-cache-and-circuit-breaker.md` |
-| `cute-tool/tests/test_document_providers.py` | Exa/Tavily/Diffbot/Firecrawl/Jina 文档 provider 响应解析与未配置错误 | `docs/reference/webfetch-error-taxonomy.md` |
+| `cute-tool/tests/test_document_providers.py` | Exa/Tavily（含 keyless）/Firecrawl/AnySearch/Diffbot/Exa MCP/Parallel MCP/Jina 文档 provider 请求参数、响应解析与错误映射 | `docs/reference/webfetch-error-taxonomy.md` |
 | `Cute-agent-app/src/test/java/org/wwz/ai/test/domain/FeaturedConversationPublicQueryApplicationServiceTest.java` | 精选会话 replay 越权边界 | `docs/reference/featured-conversation-publication-contract.md` |
 | `Cute-agent-app/src/test/java/org/wwz/ai/test/domain/AgentBrowserSessionServiceTest.java` | Kernel 浏览器会话隔离与凭证脱敏 | `docs/reference/agent-browser-session-contract.md` |
 | `ui/src/lib/turnGroups.test.ts` | 续跑身份判断与 pending replay 收集 | `docs/architecture/turn-grouping-and-navigation-contract.md` |
@@ -169,7 +177,7 @@ FR-033 指标补充：`Cute-agent-app/src/test/java/org/wwz/ai/test/application/
 | `ui/src/conversation/render/ConversationTurnView.test.tsx` | 主会话/子会话统一行渲染、终答与工具顺序、HITL 行 | `docs/architecture/timeline-render-contract.md` |
 | `ui/src/components/ChatView/streamState.test.ts` | canonical 轮次从 `chat.tasks` 选择最新工作区产物 | `docs/architecture/timeline-render-contract.md` |
 | `Cute-agent-domain/src/test/java/org/wwz/ai/domain/agent/runtime/agent/ToolExecutionPipelineSubAgentIdentityTest.java` | Agent observation → 终态 outcome 身份提升 | `docs/reference/database-schema.md` |
-| `Cute-agent-domain/src/test/java/org/wwz/ai/domain/agent/runtime/agent/ToolExecutionTruthfulnessTest.java` | WebSearch 顶层失败边界、失败摘要与 `/tmp` 提示 | `docs/architecture/tool-execution-truthfulness-contract.md` |
+| `Cute-agent-domain/src/test/java/org/wwz/ai/domain/agent/runtime/agent/ToolExecutionTruthfulnessTest.java` | WebSearch / WebFetch 顶层失败边界、Reader 回退 `metadata.originalError` 不误判、失败摘要与 `/tmp` 提示 | `docs/architecture/tool-execution-truthfulness-contract.md` |
 | `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/workspace/SessionFileContextFormatterTest.java`、`Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/agent/BaseAgentTurnFileContextTest.java`、`LlmRequestAssemblerFileContextTest.java`、`FileContextProjectionTest.java`、`Cute-agent-app/src/test/java/org/wwz/ai/test/spring/ai/WorkspaceSessionFileMaterializerTest.java` | 上传附件逐文件物化状态、模型可见清单格式与注入顺序、`file_context` working memory 分类 | `docs/architecture/workspace-and-artifacts.md`、`docs/architecture/runtime/README.md` |
 | `Cute-agent-domain/src/test/java/org/wwz/ai/domain/agent/runtime/tool/common/DeepSearchToolSchemaTest.java` | `deep_search.reportFileName` 可选默认契约 | `docs/architecture/deep-research.md` |
 | `Cute-agent-app/src/test/java/org/wwz/ai/test/domain/canvas/CanvasPublishToolTest.java` | Canvas 发布 URL、结构化输出与路径边界 | `docs/reference/canvas-publish-contract.md` |
@@ -238,7 +246,8 @@ FR-033 指标补充：`Cute-agent-app/src/test/java/org/wwz/ai/test/application/
 | 历史回放 | `utils/conversationHistory.controlShell.test.ts` | summary/replay 只生成控制壳、RUNNING 保护、`runKind` 保留 |
 | 会话时间线 | `conversation/data/conversationProjectionStore.test.ts`、`conversation/protocol/rows.test.ts` | 分页、缓存、replay pending、RUNNING 不抢跑、终态补回放 |
 | 子会话投影 | `conversation/render/buildTurnRenderUnits.test.ts`、`utils/chat/agentPreviewIdentity.test.ts` | 父链剥离、子项递归计数、Agent 身份卡 |
-| 服务层 | `services/agentRun.test.ts`、`agentConversation.test.ts` | 提交、stream URL、鉴权刷新 |
+| 服务层 | `services/agentRun.test.ts`、`agentConversation.test.ts` | 提交、stream URL、鉴权刷新、会话列表 `query` 透传 |
+| 侧栏搜索 | `pages/Home/ConversationSidebar.test.tsx`、`conversation/data/conversationProjectionSync.test.ts` | 服务端搜索结果渲染、清空恢复、`sessions-index` 广播与防抖重取 |
 | Task Review | `components/TaskReview/*.test.tsx` | 报告渲染 |
 | 工作区页面 | `WorkspaceMRag`、`WorkspaceImageGeneration` 测试 | 页面状态与工具调用 |
 | 工作区产物解析 | `components/ActionView/workspaceFiles.test.ts` | 路径映射、目录命中不刷新、未命中先等权威刷新、索引晚一拍有界重试 |
@@ -907,8 +916,11 @@ FR-033 指标补充：`Cute-agent-app/src/test/java/org/wwz/ai/test/application/
   `components/ActionPanel/fileContentRender.test.ts` 保护文件任务扁平字段与
   `fileListOnly` 判定。
 - `ui/src/conversation/render/ConversationTurnView.test.tsx` 继续保护
-  `hasHiddenTrajectory`；真实浏览器额外验证：停止轮刷新后过程区自动补拉，
+  `hasHiddenTrajectory`；新增覆盖停止轮首屏没有过程行时仍保留展开箭头。
+  真实浏览器额外验证：停止轮刷新后过程区自动补拉，
   思考、ToolDescribe、deep_search 卡和来源列表都能恢复。
+- `Cute-agent-case/.../SessionProjectionServiceTest` 保护停止轮从会话账本
+  `parent_session_id` 补回子 Agent 派发卡，且派发卡排在终答之前。
 
 - 单测：`docs/guides/how-to/run-a-single-test.md`
 - 文档检查：`scripts/check-docs.ps1`、`scripts/check-docs-extended.ps1`
@@ -921,7 +933,10 @@ FR-033 指标补充：`Cute-agent-app/src/test/java/org/wwz/ai/test/application/
 - 是否把禁用测试误当保护网？
 - 是否同步更新 `testing-contract.md` 中列出的不变量？
 
-## 第九十七轮补充（协议 2.0：行 payload 判别联合）
+## 第九十七轮补充（协议 2.0：行 payload 判别联合；历史记录，已由 3.0 取代）
+
+> 本节记录 2.0 阶段的历史保护网：当前协议已是 3.0（2.0 连接会被门禁拒绝），
+> 最新口径见本文顶部「会话级名册与后台结果轮补充（2026-12-14）」。
 
 - `Cute-agent-domain/.../ConversationRowPayloadWireTest`：10 种 row kind 的
   wire payload 只包含 schema 字段，未知键在序列化边界丢弃，HITL/工具身份字段
@@ -1055,3 +1070,95 @@ FR-033 指标补充：`Cute-agent-app/src/test/java/org/wwz/ai/test/application/
 - `SessionProjectionTest#snapshotAndStateSyncKeepContextUsage` 保护快照和状态增量
   都不能丢掉上下文用量；`SessionInboxMapperIntegrationTest#exhaustedFailureCanStillBeClosedAsDeliveredIdempotently`
   保护 `FAILED` 行仍可被 ACK 收口、重复 ACK 幂等。
+
+### 会话权威模型（2026-12-16）
+
+- `AgentExecutionRecorderCreateRunTest#acceptedRunIsReusedInsteadOfInsertingAgain`
+  与 `#sameRequestIdInAnotherSessionIsRejected` 保护“准入即事实”与仓储幂等兜底：
+  submit 先落 run，同一 requestId 重复创建只复用不重复插入、不重复累加 `run_count`，
+  跨会话复用被拒绝。
+- `ConversationSessionStateInputRoutingTest` 保护 `inputRouting` 投影：运行中 guide、
+  HELD 队列 choice、空闲 startNow。
+- `ConversationRewindApplicationServiceTest` 保护账本级撤销只允许“最后一轮且已结束”，
+  运行中与其他会话的请求必须拒绝。
+- `ui/src/conversation/data/optimisticCommands.test.ts` 保护临时轮次的生成、按
+  turnId / 队列项回收，以及停止后同身份收敛为 stopped。
+- `ui/src/utils/chat/subAgentRoster.test.ts` 保护子 Agent 入口与计数以服务端
+  `subagents` 投影为准，历史行未加载完整时仍显示 5 个而不是 2 个。
+
+### 执行账本 run 身份幂等（2026-12-15）
+
+- `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/ledger/AgentExecutionRecorderCreateRunTest.java`
+  `#initializeRunBindsPrebuiltRunWithoutCreatingAgain`、`#initializeRunRejectsMismatchedPrebuiltIdentity`、
+  `#initializeRunCreatesOnceWhenNoPrebuiltId`、`#initializeRunFailsWhenCreatorReturnsNull`
+  保护“一个 run 只有一个创建者”：准入预建的 `ledgerRunId` 在派发阶段只校验绑定、不再创建，
+  归属不匹配或创建失败时明确失败；无预建身份的入口才创建一次。
+- 同测试类 `#insertWithoutGeneratedIdLooksUpPersistedRunAndCountsOnce`、
+  `#concurrentDuplicateInsertReusesSameSessionRunWithoutCountingAgain`、
+  `#insertWithoutGeneratedIdAndLookupReturnsNullFailsWithoutCompensation`
+  保护仓储层确定性幂等：按 `requestId` 回查复用、拿不到主键明确失败并补偿，
+  不再依赖 MySQL 驱动 `ON DUPLICATE KEY UPDATE` 的受影响行数语义。
+- `Cute-agent-app/src/test/java/org/wwz/ai/test/domain/AgentExecutionRunIdentityMySqlIntegrationTest.java`
+  在真实 MySQL 下保护准入预建、派发绑定、重复创建不重复计数、LLM/工具挂载到主 run、
+  终态收口与派发前失败收口。
+- `Cute-agent-app/src/test/java/org/wwz/ai/test/domain/AgentRunIdentitySessionProjectionRegressionTest.java`
+  保护主 run 带最终答复与工具卡、随后后台结果 run 插入时，冷/热投影都保留主轮且不残留 `RUNNING`。
+- `Cute-agent-case/src/test/java/org/wwz/ai/application/agent/query/GptQueryApplicationServiceTest.java`
+  保护准入成功后发布非空 `ledgerRunId`，以及派发失败时按已知 `runId` 收口。
+
+### 会话标题 AI 命名（2026-12-14）
+
+- `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/conversation/GeneratedTitleParserTest.java`
+  保护 `<think>` 清洗、fenced / 裸 JSON、纯文本首行、泛化标题拒绝与超长截断。
+- `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/conversation/SessionTitleGeneratorTest.java`
+  保护配置模型 → 会话模型 → 默认模型的回退顺序，以及失败返回 empty。
+- `Cute-agent-case/src/test/java/org/wwz/ai/application/agent/conversation/SessionTitleApplicationServiceTest.java`
+  保护首轮调度、`delegated/custom/generated` 跳过、后台唤醒/短输入跳过、
+  `latest_request_id` 写回守卫和 `session_title` 通知。
+- `Cute-agent-case/src/test/java/org/wwz/ai/application/agent/conversation/SessionProjectionServiceTest.java#sessionTitleNoticePublishesAfterRunSubscriptionCompleted`
+  保护 run 终态关闭事件总线订阅后，晚到的 AI 标题仍推送到已打开的会话行观察流。
+- `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/ledger/AgentExecutionRecorderCreateRunTest.java`
+  保护首轮 `first_input`，以及后续 run 不覆盖 `custom` / `delegated` 标题。
+- `Cute-agent-app/src/test/java/org/wwz/ai/test/domain/SubAgentSessionPortAdapterTest.java`
+  保护父 Agent 的 `description` 落成 `delegated`，空描述回落 `default`。
+- `ui/src/pages/Home/homeState.test.ts` 保护 `custom > delegated > generated >
+  first_input > default` 的前端合并优先级；侧栏行内重命名入口由
+  `ui/src/pages/Home/ConversationSidebar.test.tsx` 与动作菜单测试保护。
+
+### 子 Agent 停止不中断与规范文案（2026-12-14）
+
+- `Cute-agent-domain/src/test/java/org/wwz/ai/domain/agent/runtime/agent/ToolBatchRunnerTest.java#agentDispatchCancellationMustNotInterruptAgentLogicThread`
+  保护 `Agent` 派发 future 只取消等待、不中断子 Agent 逻辑线程；普通工具仍允许
+  `cancel(true)` 释放阻塞资源。
+- `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/subagent/SubAgentRunnerLifecycleTest.java#cancelledRunUsesCanonicalStopSummaryAndReturnsStopped`
+  保护子 Agent 中途取消时，子会话 `result` 与账本摘要都使用
+  `ExecutionLedgerConstants.STOPPED_USER_FACING_SUMMARY`，并返回结构化
+  `STATUS_STOPPED` 与 `PARENT_CANCELLED` 原因码，不再把续跑提示推到子会话预览。
+
+### WebFetch / DeepSearch 共用回退链（2026-12-14）
+
+- `cute-tool/tests/test_web_fetcher.py` 保护搜索侧抓取链保持为 `AUTO_PROVIDER_ORDER` 的子序列、HTML/PDF 按 Exa → Tavily → Firecrawl → AnySearch → Diffbot → Tavily keyless → Exa MCP → Parallel MCP → Jina 回退、Office/CSV 只走支持该格式的子链；同时保护 HTML 直连 403/连接失败后进入兜底、全部失败时保留原始 404/403/传输错误与 `upstreamStatus`，以及带 `url_validator` 的 DeepSearch 不发送不安全 URL。
+- `cute-tool/tests/test_document_providers.py` 保护 AnySearch Extract、Exa MCP `web_fetch_exa`、Parallel MCP `web_fetch` 的请求参数、响应解析与 provider 错误映射。
+- `cute-tool/tests/test_url_fetch_cache.py` 保护 DeepSearch 并发章节对同一规范化 URL 的兜底抓取只触发一次，并复用成功/失败缓存。
+
+### ZCode Agent 派发对齐（2026-12-14）
+
+- `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/subagent/AgentDispatchContractTest.java`
+  保护 `Agent` 输入 schema、`completed / async_launched` 模型输出、无 `outputFile` / `canReadOutputFile` 与工具描述结构。
+- `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/subagent/SubAgentReadyGateTest.java`
+  保护后台 ACK 必须等子会话就绪；setup 失败、ready 前取消不会返回 `async_launched`，且不残留 running 任务。
+- `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/subagent/SubAgentDispatchTest.java`
+  保护 `launch -> run | start` 分叉及 `parentToolUseId` 透传。
+- `Cute-agent-domain/src/test/java/org/wwz/ai/domain/agent/runtime/agent/BackgroundAgentLedgerStatusTest.java`、
+  `BackgroundSubAgentCancelledSettlementTest.java`
+  保护后台 ACK 即工具调用完成、后台终态不覆盖父工具账本行，以及取消结算。
+- `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/planmode/SendMessageToolTest.java`、
+  `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/planmode/TaskStopScopeTest.java`、
+  `Cute-agent-app/src/test/java/org/wwz/ai/test/domain/SendMessageResumeTest.java`
+  保护 `SendMessage` 必填字段与 `delivery` 输出、`TaskStop` 只暴露 `task_id` 且旧 `recursive` 不扩大范围、后台续跑等 ready gate。
+- `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/tasklist/BackgroundTaskNotificationTest.java`
+  保护无 `output-file` 的 `task-notification` XML、`<task-id>` 为 agentId、`<usage>` 内嵌 token/tool/duration。
+- `ui/src/utils/chat/subagent.test.ts`、`ui/src/utils/chat/agentRuntimeProjector.test.ts`、
+  `ui/src/conversation/render/conversationToolTask.test.ts`、`ui/src/conversation/protocol/rows.test.ts`、
+  `ui/src/components/Dialogue/tools/SubAgentToolCall.test.tsx`
+  保护 `async_launched / isAsync / backgroundTaskId / totalTokens`、ZCode 文本与旧协议兼容、终态单向锁、`SendMessage` delivery、`errorMsg` 回退与异步卡展示。

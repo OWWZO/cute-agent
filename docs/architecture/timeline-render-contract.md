@@ -4,8 +4,8 @@ type: reference
 status: active
 owner: wwz
 created: 2026-11-19
-last_reviewed: 2026-12-09
-verified_commit:
+last_reviewed: 2026-12-14
+verified_commit: working-tree
 scope: trigger + case + domain + ui
 source_zread:
 supersedes:
@@ -309,6 +309,18 @@ progress 属于运行态，不是一条新的派发事实。
 - 运行中的 MCP 进度卡必须保持 `messageType=tool_call + status=running +
   isFinal=false`；不能用 `isFinal=true` 的运行卡表示进度，否则会被终态锁误收口。
 
+### 5.4 ZCode 派发契约与历史兼容投影（2026-12-14）
+
+- 前端 `ui/src/utils/chat/subagent.ts` 同时识别新结构化输出与历史文本：
+  - 结构化 JSON：`status: "completed" | "async_launched"`、`isAsync: true`、`content` 文本块数组、`backgroundTaskId`、`totalTokens`、`errorMsg`、`childSessionId` / `childRequestId`。
+  - ZCode 文本：`Async agent launched successfully.` + `agentId: ...` → 运行态；`正文 + agentId + <usage>` → 完成态并解析 `subagent_tokens` / `tool_uses` / `duration_ms`；`(Subagent completed but returned no output.)` 归一为空正文。
+  - 旧历史：`status=running`、`run_in_background=true`、`key=value` 元数据头与旧回执 JSON 只读兼容，不再由后端生成。
+- `async_launched` / `isAsync` 投影为运行中后台 Agent：`runInBackground=true`，`backgroundTaskId` 缺失时回退为 `agentId`；`totalTokens` 只透传真实数值。
+- 终态单向锁：`subAgentPhase`（`subagent_end` 落成的相位）与顶层取消/失败状态优先于迟到的 `async_launched`、`running` 回执，已完成的子 Agent 卡片不能回到运行态。
+- `conversationToolTask.ts` 把 `subagent` 行映射到旧卡片模型时保留 `agentId`、`backgroundTaskId`、`totalTokens`、`errorMsg`、`subAgentPhase`、`childSessionId` / `childRequestId`；`errorMsg` 优先取工具错误，再回退子 Agent `errorMsg`。
+- `SendMessage` 只有 `delivery: "resumed_background"`（或旧 `resumed` / 后台标记）才生成后台续跑卡；`queued` / `steered` 是普通发送回执，`status: "failed"` 按失败展示。
+- 前端不展示也不依赖 `outputFile` / `canReadOutputFile` / `output_file`；后台任务身份与终态来自 canonical 行、会话级 `subagents` / `backgroundWorks` 和结算事件。
+
 ## 6. 观测
 
 开发环境设置 `VITE_TIMELINE_DEBUG=1` 或 URL 加 `?timelineDebug=1` 后显示
@@ -352,8 +364,10 @@ GET /api/agent/conversation/sessions/{sessionId}/rows/older?beforeCursor=...&tai
 - `/rows/older` 只返回更早的 rows，调用方必须按 `rowId` 合并，不能当成快照替换。
   分页边界会向前扩展到 turn 起点，续跑 run 不会跨页后丢掉用户输入或轮次头。
 - `state` 与 `rows` 来自同一份投影，包含 `control`、`pendingInteractions`、
-  `subagents`、`plan` 和 `queue` 壳；客户端优先读 state，不能把“没有 state”
-  当成“没有待确认”。
+  `subagents`（typed 会话级名册）、`backgroundWorks`、`plan` 和 `queue` 壳；
+  客户端优先读 state，不能把“没有 state”当成“没有待确认”。
+- `detail=summary` 与 `tailRuns` 只裁剪 `rows`，不得裁剪 `state.subagents` /
+  `state.backgroundWorks`；名册由会话级查询独立组装，不随当前加载窗口变化。
 
 ### 7.3 行身份与收敛规则
 
@@ -367,6 +381,9 @@ GET /api/agent/conversation/sessions/{sessionId}/rows/older?beforeCursor=...&tai
 | 同一 run 内 `llm:*` 助手行与 `run:*:final` 同文时，保留 `llm:*` 助手行；`run:*:final` 只作旧数据别名 | `ConversationRowNormalizer`、`SessionProjection` | 实时/冷回放终答身份不一致、重复出现 |
 | 终答身份是轮次级事实：`turnHeader.payload` 下发 `closed` 与 `conclusionRowId`，只有该行保留 `phase=final`，其余终答降级为 `intermediate` | `ConversationRowMapper#resolveTurnConclusionRowId`、`SessionProjectionService#turnHeaderRows`、`ConversationLiveProjector#updateTurnHeader` | 前一段 run 被画成“最终回复”，后一段 run 的工具卡又接在它下面 |
 | 前端只认 `closed` + `conclusionRowId`：`closed=false` 时任何正文都不进结论区；终答不是本轮最后一行时原位渲染 | `ConversationTurnView#finalAssistantRow`、`ConversationTurnView` | 前端把中间回复临时提升到底部、结论与后续 run 互相替换 |
+| 轮次来源是持久化的类型化事实：`turnHeader.payload` 下发 `origin`（`userInput` / `backgroundResult`）与 `originMeta`（`backgroundSource / workId / title`）；`backgroundResult` 轮不生成可见 `userInput` 行 | `TurnOrigin`、`TurnOriginMeta`、`SessionProjectionService`、`ConversationRowMapper`、`ConversationLiveProjector` | 空闲后台完成轮被画成用户新消息，或只能靠 `runKind`/文案猜测 |
+| 前端只按 `origin` / `originMeta` 渲染后台结果轮；`runKind` 只保留为历史诊断字段，不再决定轮次类型 | `ConversationTurnView`、`conversationHistory.ts`、`buildRunControlShell` | 后台结果轮出现伪用户气泡或泛化“工作中”文案 |
+| 子 Agent 名册是会话级状态：`state.subagents = { revision, childSessionIds, running[], endedTotal, degraded }`；`running` 为 typed 对象而不是字符串数组 | `SubagentDirectoryApplicationService`、`SessionProjectionService`、`ConversationSessionState` | 展开轨迹、500 行窗口或尾部 8 轮裁剪导致名册和头部入口漂移 |
 | 同一 run 内存在 `subagent` 行时，删除同 `childSessionId` 的派发 `toolCall` 行 | `ConversationRowNormalizer` | 父会话同时显示工具卡和子 Agent 卡 |
 | 派发工具行一旦带 `childSessionId`，直接产出 `subagent` 行（规范身份为 `subagent:*`） | `ConversationRowMapper#promoteDispatchToSubagent` | 历史回放没有 `subagent_start` 帧时也能还原子 Agent 身份 |
 | 行进入终态后，迟到的正文/状态不得改回 `RUNNING` | `ConversationRowNormalizer#mergeStatus`、`ConversationRowMapper#resolveStatus` | 已完成工具卡又扫光 |
@@ -411,7 +428,7 @@ Accept: text/event-stream
 
 | 字段 | 说明 |
 |---|---|
-| `protocolVersion` | 当前 `2.0`；主版本不匹配时客户端必须拒绝 |
+| `protocolVersion` | 当前 `3.0`；主版本不匹配时客户端必须拒绝（2.0 旧连接需刷新） |
 | `frameType` | `hello` / `snapshot` / `delta` / `notice` / `heartbeat` / `error` |
 | `topic` | 当前固定 `conversation` |
 | `sessionId` | 会话 |
@@ -483,7 +500,7 @@ Accept: text/event-stream
 - 协议版本按 `major.minor` 判断：主版本相同兼容，未知字段忽略；主版本不同时
   客户端不落 store、进入明确错误态并停止自动重连，服务端在握手阶段直接拒绝建流。
 
-### 7.5.1 行 payload 判别联合（协议 2.0）
+### 7.5.1 行 payload 判别联合（协议 3.0）
 
 `ConversationRow.payload` 不是自由 map，而是按 `kind` 判别的封闭 schema：
 
@@ -495,7 +512,10 @@ Accept: text/event-stream
   `payload` 不再出现 `Record<string, unknown>`。
 - 工具自有 JSON（`stage` / `input` / `output` / `artifacts` / `steps` /
   `questions` / `answers` / `options`）按不透明值透传，由工具卡适配器解释。
-- 协议主版本为 `2.0`；`1.x` 客户端/服务端在握手阶段直接拒绝，不做降级解析。
+- 协议主版本为 `3.0`：在 2.0 的行 payload 判别联合基础上，
+  `state.subagents.running` 改为 typed `RunningSubagent[]` 并新增
+  `state.backgroundWorks`、`turnHeader.origin/originMeta`；旧 `2.0` / `1.x`
+  客户端/服务端在握手阶段直接拒绝，不做双形状降级解析。
 
 ### 7.6 前端消费（Phase 3）
 
@@ -552,6 +572,10 @@ rows/stream ──hello/snapshot/delta──▶ sessionConnection（per-session 
   `MarkdownRenderer`，连续工具行按 `buildGroupTitle` 落成 `ToolGroup` 折叠组，
   终答走 `ConclusionSection`（统一处理 `$$$` 文件卡、终答工具栏和全部文件入口）。
   行模式只替换数据来源，不再维护一套简化版视觉。
+- 主聊天区工具组折叠态按 `tool-group:<sessionId>:<rowId>` 持久化；会话轨迹和子 Agent
+  详情预览使用独立命名空间 `tool-group-inspect:<sessionId>:<rowId>`，并默认展开已完成工具组，
+  与主会话的折叠选择互不串用。主会话仍由 `ReplayDisclosure` 决定过程区开合，这样同一份轨迹
+  不会因为“运行中挂载”还是“完成后重新挂载”出现两种默认展开态。
 - 单轮外壳也与旧 `Dialogue` 对齐：不再额外画时间分割线/轮次边框；附件独立显示在
   用户消息上方；运行中显示 `TurnWorkStatus`，完成后由 `ReplayDisclosure` 控制过程区
   展开（已完成默认收起）；根节点保留 `chat-dialogue` 皮肤，HITL 行复用
@@ -618,9 +642,9 @@ rows/stream ──hello/snapshot/delta──▶ sessionConnection（per-session 
   单轮改由
   `ConversationTurnView` 渲染。用户消息、附件、思考、工具、子 Agent、终答、
   撤销/复制/复盘都从行的自包含 payload 读取。
-- **动作语义**：撤销只对最后一轮显示；撤销只改前端会话不删账本，所以行模式
-  本地记录 `undoneTurnId` 隐藏该轮，切换会话时清空。复盘按钮使用 turn header 的
-  `runIds`。
+- **动作语义**：撤销只对最后一轮显示；撤销调用服务端账本级 rewind，软删除
+  该轮时间线与 run 行并重算会话汇总，成功后前端重新拉投影快照；不再有
+  `undoneTurnId` 本地隐藏。复盘按钮使用 turn header 的 `runIds`。
 - **附件**：`userInput.attachments` 只投影 `artifactRole=input` 且 `visibility=visible`
   的产物；输出产物仍由工具/产物行表达，避免同一文件两张卡。
 - **时间戳**：冷投影把 `LocalDateTime` 按服务端时区转成绝对时间，
@@ -735,9 +759,9 @@ rows/stream ──hello/snapshot/delta──▶ sessionConnection（per-session 
 - `browser` 行复用旧 `ToolItem` 的步骤卡；`session_tasks` 行复用
   `SessionTaskList`，并通过同一轮行派生的 `chat.tasks` 取得上一份 Todo
   快照做差异。
-- 轮次头的 `payload.runKind` 由账本 `trigger_source` + 展示文案推导；
-  `background_wake` 轮在行模式下显示“后台任务已完成”提示条，不渲染
-  展示文案对应用户气泡。
+- 轮次头以持久化 `origin=backgroundResult` + `originMeta` 识别后台结果轮；
+  前端不画用户气泡，有有效 `originMeta` 时显示服务端标题，否则安全降级为无标题。
+  `payload.runKind` 只保留为历史诊断/旧数据兜底，不再作为渲染依据。
 - summary 首屏只带轮头 + 终答时，终态轮（停止/失败）默认展开过程区；
   `ConversationTurnView` 必须在过程区打开且 `hasTrajectory=true` 时
   自动补拉一次完整轨迹，不能等用户先“折叠再展开”。否则过程区会
@@ -810,4 +834,27 @@ rows/stream ──hello/snapshot/delta──▶ sessionConnection（per-session 
 - 补回的行只做 rowId upsert（`mergeRows`），**不改变** `seq / logEpoch / state`；
   它只补行，不是快照，禁止整体替换。
 - 展开入口复用现有 `ReplayDisclosure`（“已工作 X” + 箭头），不新增一套视觉语言。
+- 停止/失败轮次首屏可能只有轮头 + 终答；即使 `hasTrajectory=false`，前端也保留
+  展开入口并补拉一次。父 run 的派发工具行若未落账，`SessionProjectionService`
+  用会话账本 `parent_session_id` 的直接子会话补 `subagent` 行（身份来自账本），
+  插在该轮终答之前，避免“已停止 X”不可点击或刷新后轨迹消失。
 - `VITE_TURN_SUMMARY_FIRST=0` 可退回整轮全量；默认开启。
+
+### 7.17 会话级名册、目录与后台结果轮（2026-12-14）
+
+- `state.subagents` 由 `SubagentDirectoryApplicationService` 从直接子会话、
+  后台任务与派发工具三路事实按稳定身份合并，**不由 `fromRows()` 重算**；
+  `mergeRows()` / `prependOlderRows()` 只合并时间线行，不得覆盖或清空
+  `state.subagents` 与 `state.backgroundWorks`。
+- 直接子 Agent 目录走 `GET /api/agent/conversation/sessions/{sessionId}/subagents`：
+  `endedCursor` 为 opaque base64url `(endedAt, childSessionId)`，默认页大小 20、
+  最大 100；坏游标返回结构化错误；`/tree` 的 100 节点上限不再影响头部名册。
+- 实时帧 `run_wake` 在进入投影时保留 typed `origin` / `originMeta`；生命周期帧
+  (`run_wake` / `run_wake_failed` / `background_task_settled` / run 收口 /
+  `subagent_start` / `subagent_end`) 在同一会话锁内刷新 roster 与
+  `backgroundWorks`，不采用 fire-and-forget 异步合并。
+- 名册/目录查询失败时保留上次已知结果并标记 `degraded=true`，前端显示错误与重试，
+  不清空头部会话树按钮。
+- 空闲后台完成仍开独立 turn，但 `turn_origin=backgroundResult`、
+  `turn_origin_meta_json` 保存有界来源元数据；活跃父 run 的后台通知继续走同轮
+  steer/drain，HITL resume 继承原 `turnId` 且不被后台结果污染。
