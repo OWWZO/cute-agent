@@ -67,10 +67,12 @@ public class DeepSearchBuilderCompatibilityTest {
         Object payload = buildPayload.invoke(builder, "fallback");
 
         Method getStructuredOutput = payload.getClass().getMethod("getStructuredOutput");
-        Method getLlmObservation = payload.getClass().getMethod("getLlmObservation");
+        Method getLlmData = payload.getClass().getMethod("getLlmData");
 
         Assert.assertNotNull(getStructuredOutput.invoke(payload));
-        Assert.assertTrue(String.valueOf(getLlmObservation.invoke(payload)).contains("中国新能源车出口数据"));
+        Object llmData = getLlmData.invoke(payload);
+        Assert.assertNotNull(llmData);
+        Assert.assertTrue(com.alibaba.fastjson.JSON.toJSONString(llmData).contains("中国新能源车出口数据"));
     }
 
     private static void invokeSetter(Class<?> type, Object target, String methodName, Class<?> argType, Object value)

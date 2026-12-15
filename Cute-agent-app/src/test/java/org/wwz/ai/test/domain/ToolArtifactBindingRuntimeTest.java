@@ -106,7 +106,7 @@ public class ToolArtifactBindingRuntimeTest {
         AgentContext context = newAgentContext();
         context.registerGeneratedArtifact(newSource("call-attach-001", "deep_search"),
                 createFile("summary.md", "https://file.example.com/deep/summary.md", "搜索摘要", false));
-        context.registerGeneratedArtifact(newSource("call-attach-002", "code_execution"),
+        context.registerGeneratedArtifact(newSource("call-attach-002", "chart_generator"),
                 createFile("summary.md", "https://file.example.com/report/summary.md", "报告成品", false));
 
         TestAgent agent = new TestAgent();

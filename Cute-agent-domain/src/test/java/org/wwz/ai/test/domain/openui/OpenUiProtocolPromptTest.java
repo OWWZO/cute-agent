@@ -46,7 +46,7 @@ public class OpenUiProtocolPromptTest {
         Assert.assertTrue(react.contains(AgentPrompt.OPENUI_PROTOCOL_MARKER));
         Assert.assertTrue(react.contains("]]>openui:content"));
         Assert.assertTrue(react.contains("## Syntax Rules"));
-        Assert.assertTrue(react.contains("After input rows are known"));
+        Assert.assertTrue(react.contains("after the input rows are known"));
         Assert.assertTrue(react.contains("Identifiers and $state names must be ASCII"));
         // REACT 底座本身不能被吃掉
         Assert.assertTrue(react.contains(AgentPrompt.REACT_SYSTEM_PROMPT.trim()));
@@ -61,9 +61,9 @@ public class OpenUiProtocolPromptTest {
         String resident = AgentPrompt.ensureOpenUiProtocol("base");
 
         // 核心组件必须在（模型不查工具也要能写出基本界面）
-        Assert.assertTrue(resident.contains("Col(children: Node[]"));
+        Assert.assertTrue(resident.contains("Col(label: string, data: any"));
         Assert.assertTrue(resident.contains("Button(label: string"));
-        Assert.assertTrue(resident.contains("Card(children: Node[]"));
+        Assert.assertTrue(resident.contains("Card(children: (TextContent"));
         // 扩展组件必须不在（只能由 get_ui_components 返回）
         Assert.assertFalse(resident.contains("SegmentedControl("));
         Assert.assertFalse(resident.contains("Timer(seconds:"));
@@ -75,7 +75,7 @@ public class OpenUiProtocolPromptTest {
                 .componentsCatalog();
         Assert.assertTrue(catalog.contains("SegmentedControl("));
         Assert.assertTrue(catalog.contains("Timer(seconds:"));
-        Assert.assertTrue(catalog.contains("TextArea(value:"));
+        Assert.assertTrue(catalog.contains("TextArea(name: string"));
     }
 
     @Test

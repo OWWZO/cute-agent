@@ -225,6 +225,7 @@ public class ShellAndWebSearchToolTest {
     public void webSearchShouldFailWhenNoApiKey() {
         CuteConfig config = new CuteConfig();
         WebSearchProperties webSearch = webSearchProperties(b -> b
+                .keylessFallbackEnabled(false)
                 .grokApiKey("")
                 .grokBaseUrl("")
                 .grokModel("")
@@ -250,6 +251,7 @@ public class ShellAndWebSearchToolTest {
     public void webSearchShouldPreferGrokThenParseCitations() {
         CuteConfig config = new CuteConfig();
         WebSearchProperties webSearch = webSearchProperties(b -> b
+                .mode("grok")
                 .grokApiKey("grok-key")
                 .grokBaseUrl("https://api.x.ai")
                 .grokModel("grok-4")
@@ -295,20 +297,23 @@ public class ShellAndWebSearchToolTest {
     }
 
     @Test
-    public void webSearchShouldFallbackToTavilyWhenGrokFails() {
+    public void webSearchShouldFallbackToTavilyWhenEarlierProviderFails() {
         CuteConfig config = new CuteConfig();
         WebSearchProperties webSearch = webSearchProperties(b -> b
+                .mode("auto")
+                .exaApiKey("exa-key")
                 .grokApiKey("grok-key")
                 .grokBaseUrl("https://api.x.ai")
                 .grokModel("grok-4")
                 .tavilyApiKey("tavily-key")
+                .keylessFallbackEnabled(false)
                 .braveApiKey(""));
 
         java.util.concurrent.atomic.AtomicInteger calls = new java.util.concurrent.atomic.AtomicInteger();
         RemoteHttpPort httpPort = request -> {
             int n = calls.incrementAndGet();
-            if (request.getUrl().contains("x.ai")) {
-                throw new RuntimeException("grok down");
+            if (request.getUrl().contains("api.exa.ai")) {
+                throw new RuntimeException("exa down");
             }
             Assert.assertTrue(request.getUrl().contains("tavily.com"));
             return """

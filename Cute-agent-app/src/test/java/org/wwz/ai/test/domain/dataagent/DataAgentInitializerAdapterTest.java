@@ -35,7 +35,8 @@ public class DataAgentInitializerAdapterTest {
     @Test
     public void shouldRejectVectorInitializationWhenEmbeddingIsUnavailable() throws Exception {
         TextEmbeddingPort embeddingPort = Mockito.mock(TextEmbeddingPort.class);
-        Mockito.when(embeddingPort.embed(Mockito.any())).thenReturn(TextEmbeddingResult.unavailable());
+        Mockito.doThrow(new IllegalStateException("共享文本向量代理不可用"))
+                .when(embeddingPort).probe();
         VectorIndexAdminPort vectorIndexPort = Mockito.mock(VectorIndexAdminPort.class);
         ColumnValueIndexAdminPort columnValueIndexPort = Mockito.mock(ColumnValueIndexAdminPort.class);
         DataAgentInitializerAdapter adapter = new DataAgentInitializerAdapter(

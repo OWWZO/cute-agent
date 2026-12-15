@@ -32,7 +32,14 @@ public class ToolCallUnwrapPipelineTest {
     @Test
     public void ledgerAndSseUseUnwrappedMcpName() {
         Probe probe = Probe.create();
-        Mockito.when(probe.executor.executeTool(Mockito.any(), Mockito.any())).thenReturn("remote-ok");
+        Mockito.when(probe.executor.callTool(
+                        Mockito.any(McpToolInfo.class),
+                        Mockito.any(),
+                        Mockito.nullable(String.class),
+                        Mockito.nullable(String.class),
+                        Mockito.any(),
+                        Mockito.any()))
+                .thenReturn("remote-ok");
         Mockito.when(probe.recorder.createToolInvocations(Mockito.any()))
                 .thenReturn(Map.of("call-1", 99L));
 
@@ -45,8 +52,14 @@ public class ToolCallUnwrapPipelineTest {
         Mockito.verify(probe.recorder).createToolInvocations(captor.capture());
         Assert.assertEquals("mcp__demo__remote_tool", captor.getValue().getItems().get(0).getToolName());
         Assert.assertEquals("mcp__demo__remote_tool", probe.sseToolName.get());
-        Mockito.verify(probe.executor).executeTool(Mockito.argThat(info ->
-                "remote_tool".equals(info.getOriginalName())), Mockito.any());
+        Mockito.verify(probe.executor).callTool(
+                Mockito.<McpToolInfo>argThat(info -> info != null
+                        && "remote_tool".equals(info.getOriginalName())),
+                Mockito.any(),
+                Mockito.nullable(String.class),
+                Mockito.nullable(String.class),
+                Mockito.any(),
+                Mockito.any());
         Assert.assertEquals(McpToolNames.TOOL_CALL, command.getFunction().getName());
     }
 

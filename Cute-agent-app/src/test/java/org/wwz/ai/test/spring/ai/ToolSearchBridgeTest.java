@@ -61,7 +61,14 @@ public class ToolSearchBridgeTest {
     @Test
     public void toolCallResolveDispatchesToExecutor() {
         Fixture fx = fixture();
-        Mockito.when(fx.executor.executeTool(Mockito.any(), Mockito.any())).thenReturn("ok-remote");
+        Mockito.when(fx.executor.callTool(
+                        Mockito.any(McpToolInfo.class),
+                        Mockito.any(),
+                        Mockito.nullable(String.class),
+                        Mockito.nullable(String.class),
+                        Mockito.any(),
+                        Mockito.any()))
+                .thenReturn("ok-remote");
         Map<String, Object> args = new LinkedHashMap<>();
         args.put("name", "mcp__demo__remote_tool");
         args.put("arguments", Map.of("q", "hello"));
@@ -69,8 +76,14 @@ public class ToolSearchBridgeTest {
         Assert.assertTrue(resolved.ok());
         Object output = fx.collection.executeResolved(resolved.name(), resolved.arguments(), null);
         Assert.assertEquals("ok-remote", output);
-        Mockito.verify(fx.executor).executeTool(Mockito.argThat(info ->
-                "remote_tool".equals(info.getOriginalName())), Mockito.eq(Map.of("q", "hello")));
+        Mockito.verify(fx.executor).callTool(
+                Mockito.<McpToolInfo>argThat(info -> info != null
+                        && "remote_tool".equals(info.getOriginalName())),
+                Mockito.eq(Map.of("q", "hello")),
+                Mockito.nullable(String.class),
+                Mockito.nullable(String.class),
+                Mockito.any(),
+                Mockito.eq(fx.context));
     }
 
     @Test
