@@ -4,7 +4,7 @@ type: explanation
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-11-29
+last_reviewed: 2026-12-14
 verified_commit: 86e17304
 scope: browser relay + bsk websocket + cli relay
 source_zread:
@@ -57,6 +57,29 @@ Cute-BrowserStack 子模块自身的 MCP、profile、审计、抽取和录制能
 6. `BskSessionQueue` 保证同一 session 的命令串行，避免并发帧互相踩踏。
 7. `BskCliRelay` 把 CLI 侧命令转发给扩展，并把响应回传 CLI。
 
+### Agent Window 与 Session
+
+BSk 的可见执行单位分两层：
+
+- **Window** 是 Chrome 浏览器窗口，是容器。
+- **Session** 是窗口里的一个 Chrome 标签组（`tabGroupId`），是 Agent 的逻辑命名空间。
+
+当前模型是 **Window 1:N Session**：默认窗口固定叫 `default`，不同 `--session` 名会在同一个默认窗口里创建不同标签组；只有显式 `window create --name <name>` 才会创建新的命名窗口。命名窗口里同样可以放多个 Session。
+
+会话创建的入口只有 `tool.session_ensure`：
+
+- CLI 在收到 `not_found` 后自动补建一次，再重试原命令。
+- `tool.session_ensure` 对已存在的 Session 幂等，返回 `agent_window_id`、`window_name`、`tab_group_id` 和 `reused`。
+- `session start` 子命令和 `tool.session_start` wire 方法都已删除，不保留兼容入口。
+
+生命周期：
+
+- `session stop` 只关闭该 Session 的标签组；窗口里还有其他 Session 时窗口保留，默认窗口的最后一个 Session 停止后窗口仍保留，命名窗口的最后一个 Session 停止后窗口关闭（`--keep` 可保留）。
+- 默认窗口保留时会留下一个 `about:blank` 首页标签；下一个 Session 复用它，不再新建空白标签。
+- `window close` 停止窗口内所有 Session 并关闭窗口。
+- 用户手动关闭窗口时，`event-handler` 释放该窗口内所有 Session；即使窗口已经空了，也会注销窗口注册，下一条命令按需重建一个窗口，避免复用已关闭的 Chrome window id。
+- 新标签默认后台创建，并加入所属 Session 的标签组；`tab_select` 才显式激活。
+
 ## 数据流 / 状态流
 
 关键状态包括：
@@ -76,6 +99,10 @@ Cute-BrowserStack 子模块自身的 MCP、profile、审计、抽取和录制能
 - `dialog.changed` 缺 `session_id` / `operation_id` 时只能静默忽略：不能抛空指针，也不能因此关闭扩展 WebSocket。
 - CLI 断开不会让已排队任务永久悬挂。
 - session 只能被所属用户控制。
+- 一个 Session 只属于一个 Window，但一个 Window 可以承载多个 Session。
+- Session 名全局唯一；已有 Session 带冲突的 `--window` 必须返回 `session_window_mismatch`，不能静默换窗。
+- 窗口数量受 `maxAgentWindows` 限制，超过返回 `window_limit_reached`。
+- 共享窗口里，`tab_list` / `tab_close` / `tab_select` 只能看到和操作本 Session 的标签，不能串到同窗口的其他 Session。
 - 浏览器断线、CLI 断线、扩展断线要有不同 reason，便于排障。
 
 ## 已知偏差

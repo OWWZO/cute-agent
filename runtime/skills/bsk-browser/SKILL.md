@@ -9,30 +9,38 @@ description: Use when driving the user's already-connected browser through the b
 
 ## Rule 0 — reuse, never re-spawn
 
-- **Never** call `session start` repeatedly to "get a session". Every call creates a **new agent window + new tab**, and the user will notice and object.
-- Call `session start` **once** at the beginning of a task if and only if no agent tab exists yet. Afterwards every command inherits the same session.
+- **There is no `session start` command.** The first command that carries `--session <name>` creates that session's tab group automatically.
+- By default every session shares one **default Agent Window**. Different `--session` names become different tab groups in that same window; they do not create new windows.
+- Only create a separate window when the task genuinely needs one: `window create --name <name>`, then put sessions in it with `--window <name> --session <name>`.
 - Prefer acting on the tab you already have: `navigate` on the current tab instead of opening new tabs; `tab list` to see what exists before creating anything.
 - If you must branch, use `tab create --url <url>`, then close it when done.
 - Do not use `host_cli` (bsk/twitter/rdt) or `agent_browser` when the user asked for the `browser` tool.
 
 ## Global parameters (read this before writing argv)
 
-`--session` and `--tab-id` are **root options**, not subcommand options. They must appear before the subcommand:
+`--session`, `--window`, and `--tab-id` are **root options**, not subcommand options. They must appear before the subcommand:
 
 ```text
 bsk --session my-task tab list              # correct
 bsk tab list --session my-task              # wrong: unknown option '--session'
+bsk --window research --session paper-a navigate https://arxiv.org
 bsk --session my-task tab select 580758928  # correct: positional tab id
 bsk --session my-task tab select --tab-id 580758928  # wrong: --tab-id belongs to the root
 ```
 
 `--tab-id` is only needed when you want the tab-scoped command to inherit a tab without passing one positionally; either way it goes before the subcommand.
 
+`--window` selects the window for a **new** session. Once a session exists, its `--session` name alone resolves the window; adding a conflicting `--window` is an error.
+
 ## Command surface (verified working)
 
 | Command | Notes |
 | --- | --- |
-| `session start` | once per task; returns `session_id`, `agent_window_id` |
+| `window create --name <name>` | create or reuse a named Agent Window; returns `window_id`, `window_name`, `reused` |
+| `window list` | list Agent Windows, their sessions, and tab groups |
+| `window close <name\|id>` | stop every session in that window and close it |
+| `session list` | list live sessions with `agent_window_id`, `window_name`, `tab_group_id` |
+| `session stop [id]` | stop one session; its window stays open if other sessions still use it |
 | `navigate <url>` | returns `final_url`, `reached: "load"`, `tab_id` |
 | `navigate-back` / `navigate-forward` | return `final_url` + `previous_url` |
 | `reload` | same envelope as navigate |
@@ -144,7 +152,7 @@ to be revised or reused.
 
 ## Command-surface test recipe
 
-1. `session start` once, then `--session <name> tab list` to record baseline.
+1. `--session <name> tab list` once to record baseline (the session is created automatically).
 2. Read-only: `navigate`, `observe`, `snapshot`, `get-html`, `screenshot`, `evaluate`, `tab list`.
 3. Navigation: `navigate-back`, `navigate-forward`, `reload`, `wait-for-navigation`.
 4. Interaction on a form fixture (`https://www.selenium.dev/selenium/web/web-form.html` or `https://httpbin.org/forms/post`): `fill`, `click` (radio/checkbox), `select --value`, `focus`, `blur`, `hover`, `press`, `scroll-to`.

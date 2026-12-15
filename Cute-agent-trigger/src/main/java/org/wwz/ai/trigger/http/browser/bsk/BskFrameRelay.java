@@ -130,7 +130,7 @@ public class BskFrameRelay {
      * 同样的理由维护了 {@code SessionRegistry}，{@code browser.list} 的
      * {@code session_count} 也来自它。</p>
      *
-     * <p><b>只记扩展确认过的</b>：登记发生在 {@code tool.session_start} 的<b>成功应答</b>
+     * <p><b>只记扩展确认过的</b>：登记发生在 {@code tool.session_ensure} 的<b>成功应答</b>
      * 之后，删除发生在 {@code tool.session_stop} 成功、扩展回 {@code not_found}、
      * 或该扩展连接断开时。不按「发过请求」记账，否则失败的 start 也会留下幽灵条目。</p>
      */
@@ -798,11 +798,18 @@ public class BskFrameRelay {
      */
     public void registerSession(String sessionId, String connectionId,
                                 Long agentWindowId, JSONObject interaction) {
+        registerSession(sessionId, connectionId, agentWindowId, interaction, null, null);
+    }
+
+    public void registerSession(String sessionId, String connectionId,
+                                Long agentWindowId, JSONObject interaction,
+                                String windowName, Long tabGroupId) {
         if (StringUtils.isBlank(sessionId) || StringUtils.isBlank(connectionId)) {
             return;
         }
         sessions.put(sessionId, new TrackedSession(
-                sessionId, connectionId, agentWindowId, interaction, System.currentTimeMillis()));
+                sessionId, connectionId, agentWindowId, interaction,
+                windowName, tabGroupId, System.currentTimeMillis()));
     }
 
     /** 删除一条会话（扩展确认 stop 成功，或回 not_found）。 */
@@ -810,6 +817,60 @@ public class BskFrameRelay {
         if (StringUtils.isNotBlank(sessionId)) {
             sessions.remove(sessionId);
         }
+    }
+
+    /**
+     * 关闭窗口后移除该连接下被停止的会话，并通知监听器清理 CLI 侧调用。
+     *
+     * @return 实际移除的会话数
+     */
+    public int unregisterSessions(String connectionId, List<String> sessionIds) {
+        if (StringUtils.isBlank(connectionId) || sessionIds == null || sessionIds.isEmpty()) {
+            return 0;
+        }
+        RegisteredConnection connection = connections.get(connectionId);
+        int removed = 0;
+        for (String sessionId : sessionIds) {
+            if (StringUtils.isBlank(sessionId)) {
+                continue;
+            }
+            TrackedSession session = sessions.get(sessionId);
+            if (session == null || !connectionId.equals(session.connectionId)
+                    || !sessions.remove(sessionId, session)) {
+                continue;
+            }
+            removed++;
+            SessionEventListener listener = sessionEventListener;
+            if (listener != null) {
+                listener.onSessionEnded(connectionId,
+                        connection == null ? null : connection.userId,
+                        sessionId, "user_closed_window");
+            }
+        }
+        return removed;
+    }
+
+    /**
+     * 旧扩展的 window_close 响应不带 stopped_session_ids 时，按窗口标识匹配同连接下的会话。
+     */
+    public int unregisterSessionsForWindow(String connectionId, Long windowId, String windowName) {
+        if (StringUtils.isBlank(connectionId) || (windowId == null && StringUtils.isBlank(windowName))) {
+            return 0;
+        }
+        List<String> matched = new ArrayList<>();
+        for (Map.Entry<String, TrackedSession> entry : sessions.entrySet()) {
+            TrackedSession session = entry.getValue();
+            if (!connectionId.equals(session.connectionId)) {
+                continue;
+            }
+            boolean matchedWindow = windowId != null
+                    ? windowId.equals(session.agentWindowId)
+                    : StringUtils.equals(windowName, session.windowName);
+            if (matchedWindow) {
+                matched.add(entry.getKey());
+            }
+        }
+        return unregisterSessions(connectionId, matched);
     }
 
     /** 断开某条连接上的全部会话（扩展断连时它内存里的会话一并消失）。 */
@@ -876,6 +937,12 @@ public class BskFrameRelay {
                     connection == null || connection.instanceId == null ? "" : connection.instanceId);
             if (session.agentWindowId != null) {
                 entry.put("agent_window_id", session.agentWindowId);
+            }
+            if (StringUtils.isNotBlank(session.windowName)) {
+                entry.put("window_name", session.windowName);
+            }
+            if (session.tabGroupId != null) {
+                entry.put("tab_group_id", session.tabGroupId);
             }
             if (session.interaction != null) {
                 entry.put("interaction", session.interaction);
@@ -1028,15 +1095,22 @@ public class BskFrameRelay {
         final Long agentWindowId;
         /** 扩展返回的交互策略；没返回时为 null。 */
         volatile JSONObject interaction;
+        /** 扩展返回的窗口名；没返回时为 null。 */
+        final String windowName;
+        /** 扩展返回的标签组 id；没返回时为 null。 */
+        final Long tabGroupId;
         volatile boolean idleProtected;
         final long createdAtMs;
 
         TrackedSession(String sessionId, String connectionId,
-                       Long agentWindowId, JSONObject interaction, long createdAtMs) {
+                       Long agentWindowId, JSONObject interaction,
+                       String windowName, Long tabGroupId, long createdAtMs) {
             this.sessionId = sessionId;
             this.connectionId = connectionId;
             this.agentWindowId = agentWindowId;
             this.interaction = interaction;
+            this.windowName = windowName;
+            this.tabGroupId = tabGroupId;
             this.createdAtMs = createdAtMs;
         }
     }

@@ -4,7 +4,9 @@ import org.junit.Assert;
 import org.junit.Test;
 
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.net.URI;
 import java.security.Principal;
@@ -69,7 +71,7 @@ public class BskAuthSubProtocolInterceptorTest {
                 token -> "tok-1".equals(token) ? "user-7" : null);
         Map<String, Object> attributes = new HashMap<>();
         boolean accepted = interceptor.beforeHandshake(
-                request("bsk-auth.tok-1"), null, null, attributes);
+                request("bsk-auth.tok-1"), new StubServerHttpResponse(), null, attributes);
         Assert.assertTrue(accepted);
         Assert.assertEquals("user-7", attributes.get(BskAuthSubProtocolInterceptor.ATTR_USER_ID));
         Assert.assertEquals("tok-1", attributes.get(BskAuthSubProtocolInterceptor.ATTR_BSK_TOKEN));
@@ -80,7 +82,7 @@ public class BskAuthSubProtocolInterceptorTest {
         BskAuthSubProtocolInterceptor interceptor = new BskAuthSubProtocolInterceptor(
                 token -> "user-1");
         Assert.assertFalse(interceptor.beforeHandshake(
-                request(null), null, null, new HashMap<>()));
+                request(null), new StubServerHttpResponse(), null, new HashMap<>()));
     }
 
     /**
@@ -93,7 +95,7 @@ public class BskAuthSubProtocolInterceptorTest {
         Map<String, Object> attributes = new HashMap<>();
         boolean accepted = interceptor.beforeHandshake(
                 request(null, "ws://localhost/api/agent/browser/bsk-relay?token=tok-1"),
-                null, null, attributes);
+                new StubServerHttpResponse(), null, attributes);
         Assert.assertTrue(accepted);
         Assert.assertEquals("user-7", attributes.get(BskAuthSubProtocolInterceptor.ATTR_USER_ID));
         Assert.assertEquals("tok-1", attributes.get(BskAuthSubProtocolInterceptor.ATTR_BSK_TOKEN));
@@ -105,7 +107,7 @@ public class BskAuthSubProtocolInterceptorTest {
                 token -> null);
         Assert.assertFalse(interceptor.beforeHandshake(
                 request(null, "ws://localhost/api/agent/browser/bsk-relay?token=bad"),
-                null, null, new HashMap<>()));
+                new StubServerHttpResponse(), null, new HashMap<>()));
     }
 
     /**
@@ -119,7 +121,7 @@ public class BskAuthSubProtocolInterceptorTest {
         boolean accepted = interceptor.beforeHandshake(
                 request("bsk-auth.header-token",
                         "ws://localhost/api/agent/browser/bsk-relay?token=query-token"),
-                null, null, attributes);
+                new StubServerHttpResponse(), null, attributes);
         Assert.assertTrue(accepted);
         Assert.assertEquals("header-token", attributes.get(BskAuthSubProtocolInterceptor.ATTR_BSK_TOKEN));
     }
@@ -129,7 +131,7 @@ public class BskAuthSubProtocolInterceptorTest {
         BskAuthSubProtocolInterceptor interceptor = new BskAuthSubProtocolInterceptor(
                 token -> null);
         Assert.assertFalse(interceptor.beforeHandshake(
-                request("bsk-auth.bad-token"), null, null, new HashMap<>()));
+                request("bsk-auth.bad-token"), new StubServerHttpResponse(), null, new HashMap<>()));
     }
 
     @Test
@@ -139,7 +141,8 @@ public class BskAuthSubProtocolInterceptorTest {
                     throw new IllegalStateException("store down");
                 });
         try {
-            interceptor.beforeHandshake(request("bsk-auth.tok"), null, null, new HashMap<>());
+            interceptor.beforeHandshake(
+                    request("bsk-auth.tok"), new StubServerHttpResponse(), null, new HashMap<>());
             Assert.fail("resolver 异常应向上抛（握手失败）");
         } catch (IllegalStateException expected) {
             // 预期路径：基础设施故障不能被静默当成"拒绝"，让它炸出来。
@@ -207,6 +210,36 @@ public class BskAuthSubProtocolInterceptorTest {
         @Override
         public Map<String, Object> getAttributes() {
             return Map.of();
+        }
+    }
+
+    private static final class StubServerHttpResponse
+            implements org.springframework.http.server.ServerHttpResponse {
+
+        private final org.springframework.http.HttpHeaders headers =
+                new org.springframework.http.HttpHeaders();
+        private final ByteArrayOutputStream body = new ByteArrayOutputStream();
+
+        @Override
+        public void setStatusCode(org.springframework.http.HttpStatusCode status) {
+        }
+
+        @Override
+        public org.springframework.http.HttpHeaders getHeaders() {
+            return headers;
+        }
+
+        @Override
+        public OutputStream getBody() {
+            return body;
+        }
+
+        @Override
+        public void flush() {
+        }
+
+        @Override
+        public void close() {
         }
     }
 }

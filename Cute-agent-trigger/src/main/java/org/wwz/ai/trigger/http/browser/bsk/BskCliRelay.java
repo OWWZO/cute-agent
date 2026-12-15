@@ -1,6 +1,7 @@
 package org.wwz.ai.trigger.http.browser.bsk;
 
 import com.alibaba.fastjson.JSONObject;
+import com.alibaba.fastjson.JSONArray;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 
@@ -50,8 +51,11 @@ public class BskCliRelay {
     private static final String METHOD_TOOL_WAIT_MS = "tool.wait_ms";
 
     /** 会话生命周期方法：网关据它们的成功应答维护自己的会话表。 */
-    private static final String METHOD_TOOL_SESSION_START = "tool.session_start";
+    private static final String METHOD_TOOL_SESSION_ENSURE = "tool.session_ensure";
     private static final String METHOD_TOOL_SESSION_STOP = "tool.session_stop";
+    private static final String METHOD_TOOL_WINDOW_CREATE = "tool.window_create";
+    private static final String METHOD_TOOL_WINDOW_LIST = "tool.window_list";
+    private static final String METHOD_TOOL_WINDOW_CLOSE = "tool.window_close";
 
     /** 取消方法：网关先查本地令牌，再转发给扩展（对齐 Rust {@code handle_cancel}）。 */
     private static final String METHOD_CANCEL = "cancel";
@@ -72,8 +76,11 @@ public class BskCliRelay {
 
     /** 这些 tool 方法不注册 dialog operation，直接按普通控制请求转发。 */
     private static final Set<String> NON_DIALOG_AWARE_TOOL_METHODS = Set.of(
-            METHOD_TOOL_SESSION_START,
+            METHOD_TOOL_SESSION_ENSURE,
             METHOD_TOOL_SESSION_STOP,
+            METHOD_TOOL_WINDOW_CREATE,
+            METHOD_TOOL_WINDOW_LIST,
+            METHOD_TOOL_WINDOW_CLOSE,
             METHOD_TOOL_DIALOG_STATUS,
             METHOD_TOOL_DIALOG_ACCEPT,
             METHOD_TOOL_DIALOG_DISMISS,
@@ -92,8 +99,11 @@ public class BskCliRelay {
             METHOD_TOOL_WAIT_MS,
             METHOD_OPERATION_AWAIT,
             METHOD_OPERATION_CANCEL,
-            METHOD_TOOL_SESSION_START,
+            METHOD_TOOL_SESSION_ENSURE,
             METHOD_TOOL_SESSION_STOP,
+            METHOD_TOOL_WINDOW_CREATE,
+            METHOD_TOOL_WINDOW_LIST,
+            METHOD_TOOL_WINDOW_CLOSE,
             METHOD_TOOL_DIALOG_STATUS,
             METHOD_TOOL_DIALOG_ACCEPT,
             METHOD_TOOL_DIALOG_DISMISS,
@@ -574,7 +584,13 @@ public class BskCliRelay {
      */
     private void trackSessionOutcome(String method, String rawFrame,
                                      String connectionId, JSONObject result) {
-        if (!METHOD_TOOL_SESSION_START.equals(method) && !METHOD_TOOL_SESSION_STOP.equals(method)) {
+        if (!METHOD_TOOL_SESSION_ENSURE.equals(method)
+                && !METHOD_TOOL_SESSION_STOP.equals(method)
+                && !METHOD_TOOL_WINDOW_CLOSE.equals(method)) {
+            return;
+        }
+        if (METHOD_TOOL_WINDOW_CLOSE.equals(method)) {
+            trackWindowCloseOutcome(rawFrame, connectionId, result);
             return;
         }
         String sessionId = sessionIdOf(rawFrame);
@@ -591,14 +607,58 @@ public class BskCliRelay {
         }
         JSONObject body = result.get("result") instanceof JSONObject object ? object : null;
         Long agentWindowId = null;
+        Long tabGroupId = null;
+        String windowName = null;
         JSONObject interaction = null;
         if (body != null) {
             if (body.get("agent_window_id") instanceof Number number) {
                 agentWindowId = number.longValue();
             }
+            if (body.get("tab_group_id") instanceof Number number) {
+                tabGroupId = number.longValue();
+            }
+            windowName = StringUtils.trimToNull(body.getString("window_name"));
             interaction = body.get("interaction") instanceof JSONObject object ? object : null;
         }
-        frameRelay.registerSession(sessionId, connectionId, agentWindowId, interaction);
+        frameRelay.registerSession(
+                sessionId, connectionId, agentWindowId, interaction, windowName, tabGroupId);
+    }
+
+    private void trackWindowCloseOutcome(String rawFrame, String connectionId, JSONObject result) {
+        JSONObject body = result != null && result.get("result") instanceof JSONObject object
+                ? object
+                : null;
+        List<String> stoppedSessionIds = new ArrayList<>();
+        if (body != null && body.get("stopped_session_ids") instanceof JSONArray array) {
+            for (int index = 0; index < array.size(); index++) {
+                String sessionId = StringUtils.trimToNull(array.getString(index));
+                if (sessionId != null) {
+                    stoppedSessionIds.add(sessionId);
+                }
+            }
+        }
+        if (!stoppedSessionIds.isEmpty()) {
+            frameRelay.unregisterSessions(connectionId, stoppedSessionIds);
+            return;
+        }
+        // 旧扩展不回 stopped_session_ids，退化为按请求里的 window_id / window_name 匹配。
+        JSONObject frame = BskFrameRouter.parse(rawFrame);
+        JSONObject params = paramsOf(frame);
+        Long windowId = null;
+        if (params != null) {
+            Object rawWindowId = params.get("window_id");
+            if (rawWindowId instanceof Number number) {
+                windowId = number.longValue();
+            } else if (rawWindowId != null && StringUtils.isNotBlank(String.valueOf(rawWindowId))) {
+                try {
+                    windowId = Long.parseLong(String.valueOf(rawWindowId).trim());
+                } catch (NumberFormatException ignored) {
+                    windowId = null;
+                }
+            }
+        }
+        String windowName = params == null ? null : StringUtils.trimToNull(params.getString("window_name"));
+        frameRelay.unregisterSessionsForWindow(connectionId, windowId, windowName);
     }
 
     /**
@@ -729,7 +789,7 @@ public class BskCliRelay {
      * <p>形状对齐 Rust daemon 的 {@code SessionListResult}（{@code daemon/ipc.rs}）：
      * 结果对象里是 {@code sessions} 数组，每项是 {@code SessionStatusEntry}。</p>
      *
-     * <p>数据来自网关观测到的 {@code tool.session_start/stop} <b>成功应答</b>
+     * <p>数据来自网关观测到的 {@code tool.session_ensure/stop} <b>成功应答</b>
      * （见 {@link #trackSessionOutcome}）。扩展没有实现 {@code session.list}，
      * 网关是唯一能回答它的位置——与 Rust daemon 的 {@code SessionRegistry} 同构。</p>
      */

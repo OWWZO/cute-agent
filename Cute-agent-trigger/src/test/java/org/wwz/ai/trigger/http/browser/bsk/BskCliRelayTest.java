@@ -191,7 +191,7 @@ public class BskCliRelayTest {
 
         JSONObject noSession = new JSONObject();
         noSession.put("id", "rpc-2");
-        noSession.put("method", "tool.session_start");
+        noSession.put("method", "tool.session_ensure");
         Assert.assertEquals("cli:cli-1", cliRelay.sessionKeyOf(cli, noSession.toJSONString()));
     }
 
@@ -320,11 +320,12 @@ public class BskCliRelayTest {
         frameRelay.registerSession("ext-1", null, "user-1", extensionSink);
         frameRelay.handleHandshake("ext-1", handshakeFrame("hs-1", "inst-1"));
         BskCliConnection cli = registerCli("cli-1", "user-1", null);
-        answerExtensionWith(extensionSink, "tool.session_start", "{\"agent_window_id\":42}");
+        answerExtensionWith(extensionSink, "tool.session_ensure",
+                "{\"agent_window_id\":42,\"window_name\":\"default\",\"tab_group_id\":7}");
 
         JSONObject start = new JSONObject();
         start.put("id", "rpc-start-1");
-        start.put("method", "tool.session_start");
+        start.put("method", "tool.session_ensure");
         start.put("params", new JSONObject(java.util.Map.of("session_id", "s1")));
         cliRelay.forward(cli, start.toJSONString());
 
@@ -337,6 +338,8 @@ public class BskCliRelayTest {
         Assert.assertEquals("s1", entry.getString("session_id"));
         Assert.assertEquals("inst-1", entry.getString("browser_instance_id"));
         Assert.assertEquals(42, entry.getLongValue("agent_window_id"));
+        Assert.assertEquals("default", entry.getString("window_name"));
+        Assert.assertEquals(7, entry.getLongValue("tab_group_id"));
         // session_count 是真实值，不是硬编码 0。
         JSONObject browser = cliRelay.forward(cli, browserListRequest("rpc-browsers-1"))
                 .getJSONObject("result").getJSONArray("browsers").getJSONObject(0);
@@ -348,11 +351,11 @@ public class BskCliRelayTest {
         frameRelay.registerSession("ext-1", null, "user-1", extensionSink);
         frameRelay.handleHandshake("ext-1", handshakeFrame("hs-1", "inst-1"));
         BskCliConnection cli = registerCli("cli-1", "user-1", null);
-        answerExtensionWith(extensionSink, "tool.session_start", "{\"agent_window_id\":42}");
+        answerExtensionWith(extensionSink, "tool.session_ensure", "{\"agent_window_id\":42}");
 
         JSONObject start = new JSONObject();
         start.put("id", "rpc-start-2");
-        start.put("method", "tool.session_start");
+        start.put("method", "tool.session_ensure");
         start.put("params", new JSONObject(java.util.Map.of("session_id", "s1")));
         cliRelay.forward(cli, start.toJSONString());
 
@@ -372,6 +375,75 @@ public class BskCliRelayTest {
     }
 
     @Test
+    public void windowCloseUnregistersSessionsReportedByExtension() throws Exception {
+        frameRelay.registerSession("ext-1", null, "user-1", extensionSink);
+        frameRelay.handleHandshake("ext-1", handshakeFrame("hs-1", "inst-1"));
+        BskCliConnection cli = registerCli("cli-1", "user-1", null);
+        answerExtensionWith(extensionSink, "tool.session_ensure",
+                "{\"agent_window_id\":42,\"window_name\":\"work\"}");
+        JSONObject startFirst = new JSONObject();
+        startFirst.put("id", "rpc-start-w1");
+        startFirst.put("method", "tool.session_ensure");
+        startFirst.put("params", new JSONObject(java.util.Map.of("session_id", "s1")));
+        cliRelay.forward(cli, startFirst.toJSONString());
+
+        answerExtensionWith(extensionSink, "tool.session_ensure",
+                "{\"agent_window_id\":43,\"window_name\":\"other\"}");
+        JSONObject startSecond = new JSONObject();
+        startSecond.put("id", "rpc-start-w2");
+        startSecond.put("method", "tool.session_ensure");
+        startSecond.put("params", new JSONObject(java.util.Map.of("session_id", "s2")));
+        cliRelay.forward(cli, startSecond.toJSONString());
+
+        answerExtensionWith(extensionSink, "tool.window_close",
+                "{\"stopped_session_ids\":[\"s1\"]}");
+        JSONObject close = new JSONObject();
+        close.put("id", "rpc-window-close-1");
+        close.put("method", "tool.window_close");
+        close.put("params", new JSONObject(java.util.Map.of("window_id", 42)));
+        cliRelay.forward(cli, close.toJSONString());
+
+        JSONArray remaining = cliRelay.forward(cli, sessionListRequest("list-after-window-close"))
+                .getJSONObject("result").getJSONArray("sessions");
+        Assert.assertEquals(1, remaining.size());
+        Assert.assertEquals("s2", remaining.getJSONObject(0).getString("session_id"));
+    }
+
+    @Test
+    public void windowCloseFallsBackToWindowNameForLegacyExtension() throws Exception {
+        frameRelay.registerSession("ext-1", null, "user-1", extensionSink);
+        frameRelay.handleHandshake("ext-1", handshakeFrame("hs-1", "inst-1"));
+        BskCliConnection cli = registerCli("cli-1", "user-1", null);
+        answerExtensionWith(extensionSink, "tool.session_ensure",
+                "{\"agent_window_id\":42,\"window_name\":\"work\"}");
+        JSONObject startFirst = new JSONObject();
+        startFirst.put("id", "rpc-start-legacy-1");
+        startFirst.put("method", "tool.session_ensure");
+        startFirst.put("params", new JSONObject(java.util.Map.of("session_id", "s1")));
+        cliRelay.forward(cli, startFirst.toJSONString());
+
+        answerExtensionWith(extensionSink, "tool.session_ensure",
+                "{\"agent_window_id\":43,\"window_name\":\"other\"}");
+        JSONObject startSecond = new JSONObject();
+        startSecond.put("id", "rpc-start-legacy-2");
+        startSecond.put("method", "tool.session_ensure");
+        startSecond.put("params", new JSONObject(java.util.Map.of("session_id", "s2")));
+        cliRelay.forward(cli, startSecond.toJSONString());
+
+        answerExtensionWith(extensionSink, "tool.window_close", "{}");
+        JSONObject close = new JSONObject();
+        close.put("id", "rpc-window-close-legacy");
+        close.put("method", "tool.window_close");
+        close.put("params", new JSONObject(java.util.Map.of("window_name", "work")));
+        cliRelay.forward(cli, close.toJSONString());
+
+        JSONArray remaining = cliRelay.forward(cli, sessionListRequest("list-after-legacy-close"))
+                .getJSONObject("result").getJSONArray("sessions");
+        Assert.assertEquals(1, remaining.size());
+        Assert.assertEquals("s2", remaining.getJSONObject(0).getString("session_id"));
+    }
+
+    @Test
     public void failedSessionStartDoesNotLeaveAGhostSession() throws Exception {
         frameRelay.registerSession("ext-1", null, "user-1", extensionSink);
         frameRelay.handleHandshake("ext-1", handshakeFrame("hs-1", "inst-1"));
@@ -379,7 +451,7 @@ public class BskCliRelayTest {
         int startIndex = extensionSink.frameCount();
         Thread responder = new Thread(() -> {
             String request = awaitMethodFrameFrom(
-                    extensionSink, startIndex, "tool.session_start", 5000);
+                    extensionSink, startIndex, "tool.session_ensure", 5000);
             if (request == null) {
                 return;
             }
@@ -396,7 +468,7 @@ public class BskCliRelayTest {
 
         JSONObject start = new JSONObject();
         start.put("id", "rpc-start-failed");
-        start.put("method", "tool.session_start");
+        start.put("method", "tool.session_ensure");
         start.put("params", new JSONObject(java.util.Map.of("session_id", "s-failed")));
         JSONObject answer = cliRelay.forward(cli, start.toJSONString());
         Assert.assertEquals("invalid_params", answer.getJSONObject("error").getString("code"));
@@ -414,11 +486,11 @@ public class BskCliRelayTest {
         frameRelay.registerSession("ext-1", null, "user-1", extensionSink);
         frameRelay.handleHandshake("ext-1", handshakeFrame("hs-1", "inst-1"));
         BskCliConnection cli = registerCli("cli-1", "user-1", null);
-        answerExtensionWith(extensionSink, "tool.session_start", "{\"agent_window_id\":42}");
+        answerExtensionWith(extensionSink, "tool.session_ensure", "{\"agent_window_id\":42}");
 
         JSONObject start = new JSONObject();
         start.put("id", "rpc-start-3");
-        start.put("method", "tool.session_start");
+        start.put("method", "tool.session_ensure");
         start.put("params", new JSONObject(java.util.Map.of("session_id", "s1")));
         cliRelay.forward(cli, start.toJSONString());
 
@@ -694,10 +766,10 @@ public class BskCliRelayTest {
 
         // 先建两个会话。
         for (String sessionId : List.of("s1", "s2")) {
-            answerExtensionWith(extensionSink, "tool.session_start", "{\"agent_window_id\":1}");
+            answerExtensionWith(extensionSink, "tool.session_ensure", "{\"agent_window_id\":1}");
             JSONObject start = new JSONObject();
             start.put("id", "start-" + sessionId);
-            start.put("method", "tool.session_start");
+            start.put("method", "tool.session_ensure");
             start.put("params", new JSONObject(java.util.Map.of("session_id", sessionId)));
             cliRelay.forward(cli, start.toJSONString());
         }
@@ -1146,11 +1218,11 @@ public class BskCliRelayTest {
                                 RecordingSink sink, String sessionId) throws Exception {
         frameRelay.registerSession(connectionId, null, userId, sink);
         frameRelay.handleHandshake(connectionId, handshakeFrame("hs-" + connectionId, instanceId));
-        answerExtensionWith(sink, "tool.session_start", "{\"agent_window_id\":1}");
+        answerExtensionWith(sink, "tool.session_ensure", "{\"agent_window_id\":1}");
         BskCliConnection cli = registerCli("cli-for-" + sessionId, userId, null);
         JSONObject start = new JSONObject();
         start.put("id", "start-" + sessionId);
-        start.put("method", "tool.session_start");
+        start.put("method", "tool.session_ensure");
         start.put("params", new JSONObject(java.util.Map.of("session_id", sessionId)));
         cliRelay.forward(cli, start.toJSONString());
     }
