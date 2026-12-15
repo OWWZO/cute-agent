@@ -27,6 +27,9 @@ function renderSidebarWithSession(
         recentSessionsLoading={false}
         recentSessionsLoadingMore={false}
         recentSessionsHasMore={false}
+        searchResults={null}
+        searchLoading={false}
+        onSearchSessions={() => {}}
         canOpenTaskFiles
         user={null}
         onNewChat={() => {}}
@@ -61,6 +64,9 @@ describe("ConversationSidebar", () => {
           recentSessionsLoading={false}
           recentSessionsLoadingMore={false}
           recentSessionsHasMore={false}
+          searchResults={null}
+          searchLoading={false}
+          onSearchSessions={() => {}}
           canOpenTaskFiles
           user={null}
           onNewChat={() => {}}
@@ -88,6 +94,9 @@ describe("ConversationSidebar", () => {
           recentSessionsLoading={false}
           recentSessionsLoadingMore={false}
           recentSessionsHasMore={false}
+          searchResults={null}
+          searchLoading={false}
+          onSearchSessions={() => {}}
           canOpenTaskFiles
           user={null}
           sidebarPanel="task-files"
@@ -123,6 +132,9 @@ describe("ConversationSidebar", () => {
           recentSessionsLoading={false}
           recentSessionsLoadingMore={false}
           recentSessionsHasMore={false}
+          searchResults={null}
+          searchLoading={false}
+          onSearchSessions={() => {}}
           canOpenTaskFiles={false}
           user={null}
           onNewChat={() => {}}

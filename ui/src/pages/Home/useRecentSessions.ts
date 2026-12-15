@@ -1,11 +1,15 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import {
   conversationHistoryApi,
   type ConversationSessionItem,
 } from "@/services/agentConversation";
+import { subscribeSessionsIndexChanged } from "@/conversation/data/conversationProjectionSync";
 
 const RECENT_SESSION_PAGE_SIZE = 10;
+const SEARCH_RESULT_LIMIT = 100;
+const SEARCH_DEBOUNCE_MS = 220;
+const INDEX_REFRESH_DEBOUNCE_MS = 300;
 
 export function useRecentSessions() {
   const [recentSessions, setRecentSessions] = useState<ConversationSessionItem[]>(
@@ -15,11 +19,19 @@ export function useRecentSessions() {
   const [recentSessionsLoadingMore, setRecentSessionsLoadingMore] =
     useState(false);
   const [recentSessionsHasMore, setRecentSessionsHasMore] = useState(false);
+  const [searchResults, setSearchResults] = useState<ConversationSessionItem[] | null>(null);
+  const [searchLoading, setSearchLoading] = useState(false);
   const sessionsRef = useRef<ConversationSessionItem[]>([]);
   const nextCursorRef = useRef<string | null>(null);
   const hasMoreRef = useRef(false);
   const requestInFlightRef = useRef(false);
   const requestVersionRef = useRef(0);
+  const indexRefreshTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
+    null
+  );
+  const searchVersionRef = useRef(0);
+  const searchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const activeSearchQueryRef = useRef("");
 
   const applySessionPage = useCallback(
     (
@@ -112,12 +124,97 @@ export function useRecentSessions() {
       });
   }, [applySessionPage]);
 
+  const scheduleSearch = useCallback((trimmed: string) => {
+    const version = searchVersionRef.current;
+    setSearchLoading(true);
+    searchTimerRef.current = setTimeout(() => {
+      searchTimerRef.current = null;
+      conversationHistoryApi
+        .listSessions({ query: trimmed, limit: SEARCH_RESULT_LIMIT })
+        .then((page) => {
+          if (version !== searchVersionRef.current) {
+            return;
+          }
+          setSearchResults(page?.sessions || []);
+        })
+        .catch((error) => {
+          if (version !== searchVersionRef.current) {
+            return;
+          }
+          console.error("搜索会话失败", error);
+          setSearchResults([]);
+        })
+        .finally(() => {
+          if (version === searchVersionRef.current) {
+            setSearchLoading(false);
+          }
+        });
+    }, SEARCH_DEBOUNCE_MS);
+  }, []);
+
+  const searchSessions = useCallback((query: string) => {
+    const trimmed = query.trim();
+    activeSearchQueryRef.current = trimmed;
+    searchVersionRef.current += 1;
+    if (searchTimerRef.current) {
+      clearTimeout(searchTimerRef.current);
+      searchTimerRef.current = null;
+    }
+    if (!trimmed) {
+      setSearchResults(null);
+      setSearchLoading(false);
+      return;
+    }
+    scheduleSearch(trimmed);
+  }, [scheduleSearch]);
+
+  /**
+   * 其它标签页新建会话或推进运行态时，只重取一次权威列表。
+   * 不接收目录内容，因此不会出现两个标签页各自拼一份摘要的漂移。
+   */
+  useEffect(() => {
+    return subscribeSessionsIndexChanged(() => {
+      if (indexRefreshTimerRef.current) {
+        return;
+      }
+      indexRefreshTimerRef.current = setTimeout(() => {
+        indexRefreshTimerRef.current = null;
+        void refreshRecentSessions();
+        const activeQuery = activeSearchQueryRef.current;
+        if (activeQuery) {
+          searchVersionRef.current += 1;
+          if (searchTimerRef.current) {
+            clearTimeout(searchTimerRef.current);
+            searchTimerRef.current = null;
+          }
+          scheduleSearch(activeQuery);
+        }
+      }, INDEX_REFRESH_DEBOUNCE_MS);
+    });
+  }, [refreshRecentSessions, scheduleSearch]);
+
+  useEffect(() => {
+    return () => {
+      if (searchTimerRef.current) {
+        clearTimeout(searchTimerRef.current);
+        searchTimerRef.current = null;
+      }
+      if (indexRefreshTimerRef.current) {
+        clearTimeout(indexRefreshTimerRef.current);
+        indexRefreshTimerRef.current = null;
+      }
+    };
+  }, []);
+
   return {
     recentSessions,
     recentSessionsLoading,
     recentSessionsLoadingMore,
     recentSessionsHasMore,
+    searchResults,
+    searchLoading,
     refreshRecentSessions,
     loadMoreRecentSessions,
+    searchSessions,
   };
 }

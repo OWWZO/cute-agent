@@ -25,6 +25,7 @@ describe("ConversationSessionActionMenu", () => {
         canManageFeatured={true}
         onDelete={() => {}}
         onManageFeatured={() => {}}
+        onRename={() => {}}
         onPin={() => {}}
       />
     );

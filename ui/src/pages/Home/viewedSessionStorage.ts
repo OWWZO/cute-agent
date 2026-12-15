@@ -22,6 +22,20 @@ export function readViewedSessionId(scope: string): string | null {
   }
 }
 
+/**
+ * 刷新恢复必须与首帧同步。
+ *
+ * <p>ZCode 在模块加载阶段同步读取 pane 绑定会话，因此不会先渲染欢迎页再
+ * 异步找回会话。这里只负责同一 renderer reload 的首次绑定；冷启动和
+ * workspace-only 入口仍然进入新任务。</p>
+ */
+export function readInitialViewedSessionId(
+  scope: string,
+  restoreReason: "reload" | "cold_start"
+): string | null {
+  return restoreReason === "reload" ? readViewedSessionId(scope) : null;
+}
+
 export function writeViewedSessionId(scope: string, sessionId: string) {
   if (!sessionId || typeof window === "undefined") {
     return;

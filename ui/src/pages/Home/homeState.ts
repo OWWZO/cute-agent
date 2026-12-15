@@ -2,6 +2,18 @@
  * 流式/后台更新是否应写入当前主视图。
  * 会话切换后，非当前会话的更新只进本地缓存，不抢占界面。
  */
+import {
+  normalizeSessionTitleSource,
+  resolveConversationDisplayTitle,
+  shouldAdoptRemoteTitle,
+} from "@/utils/conversationTitle";
+
+export {
+  isPlaceholderSessionTitle,
+  resolveTitleAdoption,
+  shouldAdoptRemoteTitle,
+} from "@/utils/conversationTitle";
+
 export function shouldApplyConversationToView(
   currentConversationId: string | undefined,
   nextConversationId: string | undefined
@@ -191,10 +203,10 @@ export function toRecentSessionItem(
   const finishedRunCount = conversation.chatList.filter(
     (item) => item.metrics?.status === "SUCCESS" || !item.loading
   ).length;
-
   return {
     sessionId: conversation.sessionId,
-    title: conversation.chatTitle || conversation.title || "新对话",
+    title: resolveConversationDisplayTitle(conversation) || "新对话",
+    titleSource: normalizeSessionTitleSource(conversation.titleSource),
     status: resolveConversationStatus(conversation),
     // 本地尚未落库的会话还没有任何子会话；不能把“未知”当成“有子会话”。
     subSessionCount: 0,
@@ -230,7 +242,8 @@ export function mergeRecentSessions(
       merged.set(session.sessionId, session);
       return;
     }
-    // 本地会话对象不携带服务端的树/渠道身份；只补结构字段，标题和运行态仍以本地为准。
+    // 本地会话对象不携带服务端的树/渠道身份；只补结构字段与服务端标题，
+    // 运行态仍以本地为准。标题按来源优先级决定是否采用远端值。
     const remoteStructure = {
       ...(typeof session.subSessionCount === "number"
         ? { subSessionCount: session.subSessionCount }
@@ -248,18 +261,28 @@ export function mergeRecentSessions(
         ? { subAgentType: session.subAgentType }
         : {}),
     };
+    const titleFields = shouldAdoptRemoteTitle(
+      local.title,
+      local.titleSource,
+      session.title,
+      session.titleSource
+    )
+      ? { title: session.title, titleSource: session.titleSource }
+      : {};
     if (session.bindingId != null) {
       merged.set(session.sessionId, {
         ...local,
         ...remoteStructure,
+        ...titleFields,
         bindingId: session.bindingId,
         channelChatType: session.channelChatType,
         visitorLabel: session.visitorLabel,
       });
-    } else if (Object.keys(remoteStructure).length > 0) {
+    } else if (Object.keys(remoteStructure).length > 0 || Object.keys(titleFields).length > 0) {
       merged.set(session.sessionId, {
         ...local,
         ...remoteStructure,
+        ...titleFields,
       });
     }
   });

@@ -106,6 +106,21 @@ describe("homeState", () => {
     });
   });
 
+  it("AI 标题生成后侧栏优先展示服务端标题而不是首条问题", () => {
+    const session = toRecentSessionItem({
+      sessionId: "session-generated",
+      title: "订单接口超时排查",
+      chatTitle: "帮我分析一下订单接口为什么超时",
+      titleSource: "generated",
+      chatList: [],
+      createdAt: 1000,
+      updatedAt: 2000,
+    } as unknown as CHAT.ConversationHistory);
+
+    expect(session?.title).toBe("订单接口超时排查");
+    expect(session?.titleSource).toBe("generated");
+  });
+
   it("未更新的已完成会话可复用本地快照，运行中或已变化时仍需刷新", () => {
     const session = {
       sessionId: "session-1",
@@ -458,4 +473,84 @@ describe("homeState", () => {
       "session-b",
     ]);
   });
+
+  it("远端 generated 标题覆盖本地 first_input 占位标题", () => {
+    const merged = mergeRecentSessions(
+      [
+        sessionItem("session-title", "订单接口超时排查", "generated"),
+      ],
+      [sessionItem("session-title", "帮我分析一下订单接口为什么超时", "first_input")]
+    );
+
+    expect(merged[0].title).toBe("订单接口超时排查");
+    expect(merged[0].titleSource).toBe("generated");
+  });
+
+  it("本地 custom 标题不被远端 generated 覆盖", () => {
+    const merged = mergeRecentSessions(
+      [sessionItem("session-title", "AI 标题", "generated")],
+      [sessionItem("session-title", "我的自定义标题", "custom")]
+    );
+
+    expect(merged[0].title).toBe("我的自定义标题");
+    expect(merged[0].titleSource).toBe("custom");
+  });
+
+  it("远端 delegated 标题覆盖本地 first_input，且不被 generated 覆盖", () => {
+    const fromDelegated = mergeRecentSessions(
+      [sessionItem("sub-session", "探索前端", "delegated")],
+      [sessionItem("sub-session", "你是前端专家请调研", "first_input")]
+    );
+    expect(fromDelegated[0].title).toBe("探索前端");
+    expect(fromDelegated[0].titleSource).toBe("delegated");
+
+    const keepDelegated = mergeRecentSessions(
+      [sessionItem("sub-session", "AI 重新命名", "generated")],
+      [sessionItem("sub-session", "探索前端", "delegated")]
+    );
+    expect(keepDelegated[0].title).toBe("探索前端");
+  });
+
+  it("来源相同时保留本地标题，但占位标题可被远端有效标题替换", () => {
+    const sameSource = mergeRecentSessions(
+      [sessionItem("session-title", "远端标题", "first_input")],
+      [sessionItem("session-title", "本地标题", "first_input")]
+    );
+    expect(sameSource[0].title).toBe("本地标题");
+
+    const placeholder = mergeRecentSessions(
+      [sessionItem("session-title", "远端标题", "first_input")],
+      [sessionItem("session-title", "新对话", "default")]
+    );
+    expect(placeholder[0].title).toBe("远端标题");
+  });
+
+  it("远端仍是占位标题时，即使来源更高也不覆盖本地有效标题", () => {
+    const merged = mergeRecentSessions(
+      [sessionItem("session-title", "新对话", "generated")],
+      [sessionItem("session-title", "本地标题", "first_input")]
+    );
+
+    expect(merged[0].title).toBe("本地标题");
+    expect(merged[0].titleSource).toBe("first_input");
+  });
 });
+
+function sessionItem(
+  sessionId: string,
+  title: string,
+  titleSource: "default" | "first_input" | "generated" | "delegated" | "custom"
+) {
+  return {
+    sessionId,
+    title,
+    titleSource,
+    status: "SUCCESS",
+    latestQueryText: "",
+    runCount: 1,
+    finishedRunCount: 1,
+    failedRunCount: 0,
+    startedAt: "2026-05-08T09:00:00.000Z",
+    lastActiveAt: "2026-05-08T09:10:00.000Z",
+  };
+}

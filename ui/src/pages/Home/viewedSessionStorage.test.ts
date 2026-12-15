@@ -2,6 +2,7 @@ import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   clearViewedSessionId,
+  readInitialViewedSessionId,
   readViewedSessionId,
   writeViewedSessionId,
 } from "./viewedSessionStorage";
@@ -47,5 +48,12 @@ describe("viewedSessionStorage", () => {
     writeViewedSessionId("task", "");
 
     expect(readViewedSessionId("task")).toBeNull();
+  });
+
+  it("只有 reload 才消费恢复指针", () => {
+    writeViewedSessionId("task", "session-1");
+
+    expect(readInitialViewedSessionId("task", "reload")).toBe("session-1");
+    expect(readInitialViewedSessionId("task", "cold_start")).toBeNull();
   });
 });

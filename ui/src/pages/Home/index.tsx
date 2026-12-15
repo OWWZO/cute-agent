@@ -34,10 +34,11 @@ import {
   conversationHistoryApi,
   type ConversationRunReplay,
   type ConversationSessionItem,
+  type SessionTitleSource,
 } from "@/services/agentConversation";
 import { authApi } from "@/services/auth";
 import { catalogApi } from "@/services/catalog";
-import { useAuth } from "@/stores/auth";
+import { useAuth, type AuthUser } from "@/stores/auth";
 import {
   normalizeCollaborationMode,
   type CollaborationMode,
@@ -67,6 +68,7 @@ import {
   mergeLocalRecentConversations,
   mergeRecentSessions,
   resolveLocalSessionSelection,
+  resolveTitleAdoption,
   shouldApplyConversationToView,
   setConversationDraft,
   setConversationPendingFiles,
@@ -86,9 +88,14 @@ import {
 } from "./sessionBootstrap";
 import {
   clearViewedSessionId,
+  readInitialViewedSessionId,
   readViewedSessionId,
   writeViewedSessionId,
 } from "./viewedSessionStorage";
+import {
+  readConversationDrafts,
+  writeConversationDrafts,
+} from "./conversationDraftStorage";
 import { useRecentSessions } from "./useRecentSessions";
 import { useChannelSessionWatcher } from "./useChannelSessionWatcher";
 import {
@@ -190,6 +197,7 @@ const createConversation = (
     id: partial.id || `conversation-${getUniqId()}`,
     sessionId: partial.sessionId || createSessionId(),
     title: partial.title || "新对话",
+    titleSource: partial.titleSource || "default",
     productType: partial.productType || GENERIC_TASK_PRODUCT.type,
     collaborationMode,
     mainAgentKey,
@@ -205,6 +213,26 @@ const createConversation = (
     chatTitle: partial.chatTitle || "",
     chatList: partial.chatList || [],
   };
+};
+
+const createDraftForConversation = (
+  conversation: CHAT.ConversationHistory
+): ConversationDraft => ({
+  draftId: conversation.id,
+  sessionId: conversation.sessionId,
+  productType: conversation.productType,
+  collaborationMode: normalizeCollaborationMode(
+    conversation.collaborationMode
+  ),
+  mainAgentKey: conversation.mainAgentKey ?? null,
+  mainAgentDisplayName: conversation.mainAgentDisplayName || "通用助手",
+  createdAt: conversation.createdAt,
+});
+
+const resolveAccountScopeKey = (user: AuthUser | null | undefined) => {
+  const identity = user?.id ?? user?.userId ?? user?.account;
+  const normalized = identity == null ? "" : String(identity).trim();
+  return normalized || "anonymous";
 };
 
 const createInitialState = (): InitialState => {
@@ -240,7 +268,19 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
   const restoreReasonRef = useRef<SessionRestoreReason>(
     isRendererReloadNavigation() ? "reload" : "cold_start"
   );
-  const viewedSessionScope = initialRef.current.productType || "default";
+  const viewedSessionScope = `${resolveAccountScopeKey(auth.user)}:${
+    initialRef.current.productType || "default"
+  }`;
+  /**
+   * 刷新恢复的首帧绑定。
+   *
+   * <p>不能等 bootstrap effect 回来再切会话：那会把默认空会话先画成欢迎页，
+   * 用户在慢请求期间会以为会话丢了。ZCode 的 pane 绑定在模块加载阶段同步
+   * 读取，这里保持同一语义；真正的会话详情仍由 bootstrap 合并。</p>
+   */
+  const initialViewedSessionRef = useRef<string | null>(
+    readInitialViewedSessionId(viewedSessionScope, restoreReasonRef.current)
+  );
   const conversationBootstrapResolvedRef = useRef(false);
   const {
     recentSessions,
@@ -249,6 +289,9 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
     recentSessionsHasMore,
     refreshRecentSessions,
     loadMoreRecentSessions,
+    searchResults,
+    searchLoading,
+    searchSessions,
   } = useRecentSessions();
   const [localRecentConversations, setLocalRecentConversations] = useState<
     CHAT.ConversationHistory[]
@@ -284,7 +327,8 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
   const [selectedTaskFileKey, setSelectedTaskFileKey] = useState("");
   const [conversationDrafts, setConversationDrafts] = useState<
     Record<string, string>
-  >({});
+  >(() => readConversationDrafts(viewedSessionScope));
+  const draftStorageScopeRef = useRef(viewedSessionScope);
   const [toolTaskFilesBySession, setToolTaskFilesBySession] = useState<
     Record<string, File[]>
   >({});
@@ -367,7 +411,10 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
 
   const [currentConversation, setCurrentConversation] =
     useState<CHAT.ConversationHistory>(() =>
-      createConversation({productType: initialRef.current.productType,})
+      createConversation({
+        productType: initialRef.current.productType,
+        sessionId: initialViewedSessionRef.current || undefined,
+      })
     );
   const currentConversationRef = useRef(currentConversation);
   currentConversationRef.current = currentConversation;
@@ -379,7 +426,7 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
    * 首条消息的 run 也可能先建 session 行、后建 run 行。
    */
   const [committedSessionId, setCommittedSessionId] = useState<string | null>(
-    null
+    initialViewedSessionRef.current
   );
   const markSessionCommitted = useCallback((sessionId: string | null) => {
     setCommittedSessionId(sessionId);
@@ -393,7 +440,22 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
    * createNewChat 必须同步写这个 ref，不能只依赖 setState：用户点完“新建任务”
    * 立刻输入或发送时，下一次事件回调可能早于 React 重新渲染。
    */
-  const draftRef = useRef<ConversationDraft | null>(null);
+  const clearSessionDraft = useCallback((sessionId: string) => {
+    if (!sessionId) {
+      return;
+    }
+    setConversationDrafts((previous) =>
+      setConversationDraft(previous, sessionId, "")
+    );
+    setToolTaskFilesBySession((previous) =>
+      setConversationPendingFiles(previous, sessionId, [])
+    );
+  }, []);
+  const draftRef = useRef<ConversationDraft | null>(
+    initialViewedSessionRef.current
+      ? null
+      : createDraftForConversation(currentConversation)
+  );
   useEffect(() => {
     const draft = draftRef.current;
     if (!draft || draft.sessionId === currentConversation.sessionId) {
@@ -401,13 +463,8 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
     }
     // 切到已提交会话时，未发送草稿直接丢弃；草稿文本和附件不能跟着串到新会话。
     draftRef.current = null;
-    setConversationDrafts((previous) =>
-      setConversationDraft(previous, draft.sessionId, "")
-    );
-    setToolTaskFilesBySession((previous) =>
-      setConversationPendingFiles(previous, draft.sessionId, [])
-    );
-  }, [currentConversation.sessionId]);
+    clearSessionDraft(draft.sessionId);
+  }, [clearSessionDraft, currentConversation.sessionId]);
   const currentCollaborationMode = normalizeCollaborationMode(
     currentConversation.collaborationMode
   );
@@ -625,6 +682,7 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
               const detail = bootstrap?.detail;
               if (disposed || !isRestorableSessionDetail(detail)) {
                 if (!disposed) {
+                  clearSessionDraft(initialSessionId);
                   clearViewedSessionId(viewedSessionScope);
                   markSessionCommitted(null);
                   setCurrentConversation(
@@ -670,6 +728,7 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
               if (disposed) {
                 return;
               }
+              clearSessionDraft(initialSessionId);
               clearViewedSessionId(viewedSessionScope);
               markSessionCommitted(null);
               setCurrentConversation(
@@ -699,6 +758,7 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
       disposed = true;
     };
   }, [
+    clearSessionDraft,
     refreshRecentSessions,
     loadRunReplay,
     loadSessionWorkspaceFiles,
@@ -715,6 +775,30 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
     setInputInfo({ ...EMPTY_INPUT });
     setSuggestedPromptSelection(null);
   }, []);
+
+  useEffect(() => {
+    resetInput();
+  }, [resetInput]);
+
+  useEffect(() => {
+    if (auth.status === "initializing") {
+      return;
+    }
+    if (draftStorageScopeRef.current !== viewedSessionScope) {
+      draftStorageScopeRef.current = viewedSessionScope;
+      setConversationDrafts(readConversationDrafts(viewedSessionScope));
+      setToolTaskFilesBySession({});
+      draftRef.current = null;
+      resetInput();
+      return;
+    }
+    writeConversationDrafts(viewedSessionScope, conversationDrafts);
+  }, [
+    auth.status,
+    conversationDrafts,
+    resetInput,
+    viewedSessionScope,
+  ]);
 
   const upsertLocalRecentSession = useCallback(
     (conversation: CHAT.ConversationHistory) => {
@@ -792,25 +876,9 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
       const previousDraft = draftRef.current;
       if (previousDraft && previousDraft.sessionId !== nextSessionId) {
         // 再次新建时旧草稿直接丢弃，连同未发送文本和附件一起清理。
-        setConversationDrafts((previous) =>
-          setConversationDraft(previous, previousDraft.sessionId, "")
-        );
-        setToolTaskFilesBySession((previous) =>
-          setConversationPendingFiles(previous, previousDraft.sessionId, [])
-        );
+        clearSessionDraft(previousDraft.sessionId);
       }
-      draftRef.current = {
-        draftId: nextConversation.id,
-        sessionId: nextConversation.sessionId,
-        productType: nextConversation.productType,
-        collaborationMode: normalizeCollaborationMode(
-          nextConversation.collaborationMode
-        ),
-        mainAgentKey: nextConversation.mainAgentKey ?? null,
-        mainAgentDisplayName:
-          nextConversation.mainAgentDisplayName || "通用助手",
-        createdAt: nextConversation.createdAt,
-      };
+      draftRef.current = createDraftForConversation(nextConversation);
       setCurrentConversation(nextConversation);
       setWorkspaceTaskList([]);
       setSelectedTaskFileKey("");
@@ -820,6 +888,7 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
       resetInput();
     },
     [
+      clearSessionDraft,
       clearSessionWorkspaceFiles,
       markSessionCommitted,
       product.type,
@@ -940,6 +1009,7 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
             } else {
               // 服务端已没有这个会话，本地也没有快照：回滚“已提交”标记，
               // 否则会停在一个已提交但空的 ChatView 壳里。
+              clearSessionDraft(session.sessionId);
               clearViewedSessionId(viewedSessionScope);
               markSessionCommitted(null);
               nextConversation = createConversation({
@@ -1022,6 +1092,7 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
               setCurrentConversation(localSelection.localConversation);
               return;
             }
+            clearSessionDraft(session.sessionId);
             clearViewedSessionId(viewedSessionScope);
             markSessionCommitted(null);
             setCurrentConversation(
@@ -1041,6 +1112,7 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
         });
     },
     [
+      clearSessionDraft,
       loadSessionWorkspaceFiles,
       loadRunReplay,
       markSessionCommitted,
@@ -1050,12 +1122,81 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
     ]
   );
 
+  const applyRemoteSessionTitle = useCallback(
+    (sessionId: string, title: string, titleSource: SessionTitleSource) => {
+      setCurrentConversation((previous) => {
+        if (previous.sessionId !== sessionId) {
+          return previous;
+        }
+        const adoption = resolveTitleAdoption(
+          previous.title,
+          previous.titleSource,
+          title,
+          titleSource
+        );
+        if (!adoption.adopt) {
+          return previous;
+        }
+        return {
+          ...previous,
+          title: adoption.title,
+          titleSource: adoption.titleSource,
+          chatTitle: adoption.title,
+        };
+      });
+    },
+    []
+  );
+
+  const handleSessionTitleChanged = useCallback(
+    (sessionId: string, title: string, titleSource: SessionTitleSource) => {
+      applyRemoteSessionTitle(sessionId, title, titleSource);
+      setSessionTreeRevision((revision) => revision + 1);
+      // 侧栏列表由服务端权威数据重建；标题在首轮结束后才到达时必须主动同步一次。
+      void refreshRecentSessions(true);
+    },
+    [applyRemoteSessionTitle, refreshRecentSessions]
+  );
+
+  const handleRenameSession = useCallback(
+    async (sessionId: string, title: string) => {
+      const result = await conversationHistoryApi.renameSession(sessionId, title);
+      setCurrentConversation((previous) =>
+        previous.sessionId === sessionId
+          ? {
+              ...previous,
+              title: result.title,
+              titleSource: result.titleSource,
+              chatTitle: result.title,
+            }
+          : previous
+      );
+      setSessionTreeRevision((revision) => revision + 1);
+      void refreshRecentSessions(true);
+    },
+    [refreshRecentSessions]
+  );
+
   const handleTurnSettled = useCallback(() => {
     // 子 Agent 会先落库、再结束父轮；父轮收口后刷新一次列表与已展开的树，
     // 侧栏才能立即拿到新的 subSessionCount 和子会话行。
-    void refreshRecentSessions(true);
+    void refreshRecentSessions(true).then((sessions) => {
+      if (!Array.isArray(sessions) || sessions.length === 0) {
+        return;
+      }
+      const sessionId = currentConversationRef.current.sessionId;
+      const matched = sessions.find((item) => item.sessionId === sessionId);
+      if (!matched) {
+        return;
+      }
+      applyRemoteSessionTitle(
+        sessionId,
+        matched.title,
+        matched.titleSource ?? "default"
+      );
+    });
     setSessionTreeRevision((revision) => revision + 1);
-  }, [refreshRecentSessions]);
+  }, [applyRemoteSessionTitle, refreshRecentSessions]);
 
   /**
    * QQ 侧新起一轮时，把当前会话从后端重新拉一遍并合并：
@@ -1420,6 +1561,9 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
       recentSessionsLoading,
       recentSessionsLoadingMore,
       recentSessionsHasMore,
+      searchResults,
+      searchLoading,
+      onSearchSessions: searchSessions,
       sessionTreeRevision,
       selectedSessionId: currentConversation.sessionId,
       canOpenTaskFiles: currentConversationHasContent,
@@ -1437,6 +1581,7 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
       onSelectTaskFile: handleSidebarSelectTaskFile,
       onRefreshTaskFiles: handleSidebarRefreshTaskFiles,
       onOpenAgentTree: setAgentTreeSession,
+      onRenameSession: handleRenameSession,
       onLogout: handleLogout,
     }),
     [
@@ -1446,6 +1591,7 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
       currentConversation.sessionId,
       displayedRecentSessions,
       handleOpenFeaturedAdmin,
+      handleRenameSession,
       loadMoreRecentSessions,
       handleSidebarChangeView,
       handleSidebarCloseTaskFiles,
@@ -1459,6 +1605,9 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
       recentSessionsLoading,
       recentSessionsLoadingMore,
       recentSessionsHasMore,
+      searchResults,
+      searchLoading,
+      searchSessions,
       sessionTreeRevision,
       selectedTaskFileKey,
       sidebarPanel,
@@ -1616,6 +1765,7 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
                       }
                       onTurnSettled={handleTurnSettled}
                       onWorkspaceFilesChanged={applyLiveWorkspaceFiles}
+                      onSessionTitleChanged={handleSessionTitleChanged}
                       onWorkspaceFilesSync={syncSessionWorkspaceFiles}
                       onRegisterApi={(api) => {
                         chatViewApiRef.current = api;

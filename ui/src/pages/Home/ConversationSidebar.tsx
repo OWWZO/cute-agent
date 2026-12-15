@@ -27,6 +27,7 @@ import type { ConversationSessionItem } from "@/services/agentConversation";
 import type { SessionTreeNode } from "@/utils/sessionTree";
 import type { AuthUser } from "@/stores/auth";
 import { ROUTES } from "@/router/routes";
+import { toast } from "sonner";
 import type { PanelItemType } from "@/components/ActionPanel";
 import TaskFileSidebar, { type WorkspaceFileItem } from "@/components/ActionView/TaskFileSidebar";
 
@@ -267,6 +268,9 @@ type ConversationSidebarProps = {
   recentSessionsLoading: boolean;
   recentSessionsLoadingMore: boolean;
   recentSessionsHasMore: boolean;
+  searchResults: ConversationSessionItem[] | null;
+  searchLoading: boolean;
+  onSearchSessions: (query: string) => void;
   sessionTreeRevision?: number;
   selectedSessionId?: string;
   canOpenTaskFiles: boolean;
@@ -286,6 +290,7 @@ type ConversationSidebarProps = {
   onRequestClose?: () => void;
   onLogout: () => void;
   onOpenAgentTree?: (session: ConversationSessionItem) => void;
+  onRenameSession?: (sessionId: string, title: string) => Promise<void> | void;
 };
 
 const ConversationSidebar = memo(function ConversationSidebar(
@@ -297,6 +302,9 @@ const ConversationSidebar = memo(function ConversationSidebar(
     recentSessionsLoading,
     recentSessionsLoadingMore,
     recentSessionsHasMore,
+    searchResults,
+    searchLoading,
+    onSearchSessions,
     sessionTreeRevision = 0,
     selectedSessionId,
     canOpenTaskFiles,
@@ -315,6 +323,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
     onRefreshTaskFiles,
     onRequestClose,
     onOpenAgentTree,
+    onRenameSession,
     onLogout,
   } = props;
 
@@ -324,24 +333,42 @@ const ConversationSidebar = memo(function ConversationSidebar(
   const [expandedSessionId, setExpandedSessionId] = useState<string | null>(
     null
   );
+  const [renaming, setRenaming] = useState<{
+    sessionId: string;
+    originalTitle: string;
+    draft: string;
+  } | null>(null);
+  const [renameSubmitting, setRenameSubmitting] = useState(false);
+  const renameSubmittingRef = useRef(false);
   const sessionTree = useSessionTree(sessionTreeRevision);
   const recentSessionsListRef = useRef<HTMLDivElement>(null);
   const lastWheelLoadAtRef = useRef(0);
   const { reduce } = useMotionConfig();
 
-  const filteredSessions = searchQuery.trim()
-    ? recentSessions.filter((s) =>
-      (s.title || "未命名会话")
-        .toLowerCase()
-        .includes(searchQuery.toLowerCase()))
-    : recentSessions;
+  const searching = Boolean(searchQuery.trim());
+  const filteredSessions = searching ? (searchResults ?? []) : recentSessions;
 
   const handleSearchToggle = useCallback(() => {
     setSearchOpen((prev) => !prev);
     if (searchOpen) {
       setSearchQuery("");
+      onSearchSessions("");
     }
-  }, [searchOpen]);
+  }, [onSearchSessions, searchOpen]);
+
+  const clearSearch = useCallback(() => {
+    setSearchQuery("");
+    onSearchSessions("");
+  }, [onSearchSessions]);
+
+  const handleSearchChange = useCallback(
+    (event: React.ChangeEvent<HTMLInputElement>) => {
+      const nextQuery = event.target.value;
+      setSearchQuery(nextQuery);
+      onSearchSessions(nextQuery);
+    },
+    [onSearchSessions]
+  );
 
   const handleMoreClick = useCallback(
     (e: React.MouseEvent, sessionId: string) => {
@@ -355,10 +382,12 @@ const ConversationSidebar = memo(function ConversationSidebar(
 
   const handleRecentSessionsScroll = useCallback(() => {
     const element = recentSessionsListRef.current;
-    if (!element || !recentSessionsHasMore || recentSessionsLoadingMore) {
-      return;
-    }
-    if (searchQuery.trim() && filteredSessions.length === 0) {
+    if (
+      !element ||
+      searching ||
+      !recentSessionsHasMore ||
+      recentSessionsLoadingMore
+    ) {
       return;
     }
     if (element.scrollHeight - element.scrollTop - element.clientHeight <= 80) {
@@ -369,7 +398,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
     onLoadMoreRecentSessions,
     recentSessionsHasMore,
     recentSessionsLoadingMore,
-    searchQuery,
+    searching,
   ]);
 
   const handleRecentSessionsWheel = useCallback(
@@ -377,6 +406,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
       const element = event.currentTarget;
       if (
         event.deltaY <= 0 ||
+        searching ||
         !recentSessionsHasMore ||
         recentSessionsLoadingMore ||
         element.scrollHeight - element.scrollTop - element.clientHeight > 80
@@ -390,7 +420,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
       lastWheelLoadAtRef.current = now;
       onLoadMoreRecentSessions();
     },
-    [onLoadMoreRecentSessions, recentSessionsHasMore, recentSessionsLoadingMore]
+    [onLoadMoreRecentSessions, recentSessionsHasMore, recentSessionsLoadingMore, searching]
   );
 
   const handleConsoleAction = useCallback(
@@ -408,6 +438,61 @@ const ConversationSidebar = memo(function ConversationSidebar(
     },
     [onManageFeaturedConversation]
   );
+
+  const startRename = useCallback((session: ConversationSessionItem) => {
+    setExpandedSessionId(null);
+    if (renameSubmittingRef.current) {
+      return;
+    }
+    if (!onRenameSession) {
+      toast.warning("当前会话不支持重命名");
+      return;
+    }
+    setRenaming({
+      sessionId: session.sessionId,
+      originalTitle: session.title || "",
+      draft: session.title || "",
+    });
+  }, [onRenameSession]);
+
+  const cancelRename = useCallback(() => {
+    if (renameSubmittingRef.current) {
+      return;
+    }
+    setRenaming(null);
+  }, []);
+
+  const commitRename = useCallback(async () => {
+    if (!renaming || renameSubmittingRef.current) {
+      return;
+    }
+    const { sessionId, originalTitle, draft } = renaming;
+    const nextTitle = draft.trim();
+    if (!nextTitle || nextTitle === originalTitle) {
+      setRenaming(null);
+      return;
+    }
+    if (!onRenameSession) {
+      setRenaming(null);
+      return;
+    }
+    renameSubmittingRef.current = true;
+    setRenameSubmitting(true);
+    try {
+      await onRenameSession(sessionId, nextTitle);
+      setRenaming((current) =>
+        current?.sessionId === sessionId ? null : current
+      );
+    } catch (error) {
+      console.error("重命名会话失败", error);
+      toast.error(
+        error instanceof Error ? error.message : "重命名失败，请稍后重试"
+      );
+    } finally {
+      renameSubmittingRef.current = false;
+      setRenameSubmitting(false);
+    }
+  }, [onRenameSession, renaming]);
 
   const isTaskFilesPanel =
     canOpenTaskFiles && sidebarPanel === "task-files";
@@ -483,7 +568,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
                 <input
                   type="text"
                   value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
+                  onChange={handleSearchChange}
                   placeholder="搜索会话..."
                   autoFocus={searchOpen}
                   tabIndex={searchOpen ? 0 : -1}
@@ -492,7 +577,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
                 {searchQuery ? (
                   <button
                     type="button"
-                    onClick={() => setSearchQuery("")}
+                    onClick={clearSearch}
                     className="absolute right-2 top-1/2 -translate-y-1/2 text-[var(--chat-text-muted)] hover:text-[var(--chat-text)]"
                   >
                     <X className="h-3.5 w-3.5" />
@@ -557,7 +642,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
               <span className="text-ui-sm font-medium text-[var(--chat-text-muted)]">
                 任务
               </span>
-              {recentSessionsLoading && (
+              {(recentSessionsLoading || (searching && searchLoading)) && (
                 <span className="text-ui-sm text-[var(--chat-text-muted)]">
                   加载中...
                 </span>
@@ -572,7 +657,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
             >
               {filteredSessions.length === 0 ? (
                 <div className="px-2.5 py-4 text-center text-ui-sm text-[var(--chat-text-muted)]">
-                  {searchQuery.trim() ? "未找到匹配的会话" : "暂无会话"}
+                  {searching && !searchLoading ? "未找到匹配的会话" : "暂无会话"}
                 </div>
               ) : (
                 <div className="flex flex-col gap-0.5">
@@ -671,9 +756,44 @@ const ConversationSidebar = memo(function ConversationSidebar(
                               {channelBadgeLabel(session)}
                             </span>
                           ) : null}
-                          <span className="min-w-0 flex-1 truncate text-ui-base font-medium">
-                            {session.title || "未命名会话"}
-                          </span>
+                          {renaming?.sessionId === session.sessionId ? (
+                            <input
+                              autoFocus
+                              value={renaming.draft}
+                              disabled={renameSubmitting}
+                              maxLength={80}
+                              aria-label="重命名会话"
+                              onClick={(e) => e.stopPropagation()}
+                              onMouseDown={(e) => e.stopPropagation()}
+                              onChange={(e) => {
+                                const draft = e.target.value;
+                                setRenaming((current) =>
+                                  current?.sessionId === session.sessionId
+                                    ? { ...current, draft }
+                                    : current
+                                );
+                              }}
+                              onBlur={() => {
+                                void commitRename();
+                              }}
+                              onKeyDown={(e) => {
+                                e.stopPropagation();
+                                if (e.key === "Enter") {
+                                  e.preventDefault();
+                                  void commitRename();
+                                }
+                                if (e.key === "Escape") {
+                                  e.preventDefault();
+                                  cancelRename();
+                                }
+                              }}
+                              className="min-w-0 flex-1 rounded border border-[var(--chat-border)] bg-[var(--chat-surface)] px-1.5 py-0.5 text-ui-base font-medium text-[var(--chat-text)] outline-none focus:border-[var(--chat-accent)]"
+                            />
+                          ) : (
+                            <span className="min-w-0 flex-1 truncate text-ui-base font-medium">
+                              {session.title || "未命名会话"}
+                            </span>
+                          )}
                           {canExpand ? (
                             <span
                               role="button"
@@ -755,6 +875,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
                               session
                             )}
                             onManageFeatured={handleManageFeatured}
+                            onRename={startRename}
                             onPin={(targetSession) =>
                               handleConsoleAction("pin", targetSession)
                             }
@@ -768,7 +889,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
                   })}
                 </div>
               )}
-              {recentSessionsLoadingMore ? (
+              {!searching && recentSessionsLoadingMore ? (
                 <div
                   role="status"
                   className="px-2.5 py-2 text-center text-ui-sm text-[var(--chat-text-muted)]"

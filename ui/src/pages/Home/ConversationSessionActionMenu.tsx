@@ -1,5 +1,5 @@
 import { cn } from "@/lib/utils";
-import { Pin, Star, Trash2 } from "lucide-react";
+import { Pencil, Pin, Star, Trash2 } from "lucide-react";
 
 import type { ConversationSessionItem } from "@/services/agentConversation";
 
@@ -7,6 +7,7 @@ type ConversationSessionActionMenuProps = {
   session: ConversationSessionItem;
   canManageFeatured: boolean;
   onManageFeatured: (session: ConversationSessionItem) => void;
+  onRename: (session: ConversationSessionItem) => void;
   onPin: (session: ConversationSessionItem) => void;
   onDelete: (session: ConversationSessionItem) => void;
 };
@@ -14,14 +15,21 @@ type ConversationSessionActionMenuProps = {
 const menuItemClassName =
   "flex w-full items-center gap-2 px-3 py-2 text-ui-sm transition-colors";
 const FEATURE_ACTION_LABEL = "设为精品";
+const RENAME_ACTION_LABEL = "重命名";
 const PIN_ACTION_LABEL = "置顶";
 const DELETE_ACTION_LABEL = "删除";
 
 export default function ConversationSessionActionMenu(
   props: ConversationSessionActionMenuProps
 ) {
-  const { session, canManageFeatured, onManageFeatured, onPin, onDelete } =
-    props;
+  const {
+    session,
+    canManageFeatured,
+    onManageFeatured,
+    onRename,
+    onPin,
+    onDelete,
+  } = props;
   const featuredDisabledReason = session.bindingId
     ? "QQ 会话不能设为精品"
     : "请先让该会话至少产生一轮内容，再设为精品";
@@ -42,6 +50,14 @@ export default function ConversationSessionActionMenu(
       >
         <Star className="h-3.5 w-3.5" />
         <span>{FEATURE_ACTION_LABEL}</span>
+      </button>
+      <button
+        type="button"
+        onClick={() => onRename(session)}
+        className={`${menuItemClassName} text-[var(--chat-text-soft)] hover:bg-[var(--chat-surface-soft)] hover:text-[var(--chat-text)]`}
+      >
+        <Pencil className="h-3.5 w-3.5" />
+        <span>{RENAME_ACTION_LABEL}</span>
       </button>
       <button
         type="button"
