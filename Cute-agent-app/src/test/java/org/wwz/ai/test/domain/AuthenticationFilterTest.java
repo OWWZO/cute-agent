@@ -13,7 +13,6 @@ import org.wwz.ai.trigger.http.auth.AuthenticationFilter;
 import org.wwz.ai.types.agent.user.UserRequestContext;
 
 import java.time.Instant;
-import java.lang.reflect.Method;
 
 public class AuthenticationFilterTest {
 
@@ -130,12 +129,6 @@ public class AuthenticationFilterTest {
                               MockHttpServletRequest request,
                               MockHttpServletResponse response,
                               FilterChain chain) throws Exception {
-        Method method = AuthenticationFilter.class.getDeclaredMethod(
-                "doFilterInternal",
-                jakarta.servlet.http.HttpServletRequest.class,
-                jakarta.servlet.http.HttpServletResponse.class,
-                FilterChain.class);
-        method.setAccessible(true);
-        method.invoke(filter, request, response, chain);
+        filter.doFilter(request, response, chain);
     }
 }

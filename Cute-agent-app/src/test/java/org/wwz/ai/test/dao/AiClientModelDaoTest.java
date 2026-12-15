@@ -41,6 +41,8 @@ public class AiClientModelDaoTest {
                 .modelName("gpt-4o-mini")
                 .modelType("openai")
                 .modelUsage("chat")
+                .supportsThinking(0)
+                .responsesProbeStatus("NOT_CHECKED")
                 .status(1)
                 .createTime(LocalDateTime.now())
                 .updateTime(LocalDateTime.now())
@@ -59,6 +61,8 @@ public class AiClientModelDaoTest {
                 .modelName("gpt-4o-mini-updated")
                 .modelType("openai")
                 .modelUsage("chat")
+                .supportsThinking(0)
+                .responsesProbeStatus("NOT_CHECKED")
                 .status(1)
                 .updateTime(LocalDateTime.now())
                 .build();
@@ -75,6 +79,8 @@ public class AiClientModelDaoTest {
                 .modelName("根据模型ID更新的模型")
                 .modelType("openai")
                 .modelUsage("chat")
+                .supportsThinking(0)
+                .responsesProbeStatus("NOT_CHECKED")
                 .status(1)
                 .updateTime(LocalDateTime.now())
                 .build();

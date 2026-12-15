@@ -6,7 +6,7 @@ import org.apache.ibatis.session.SqlSession;
 import org.apache.ibatis.session.SqlSessionFactory;
 import org.junit.Assert;
 import org.junit.Test;
-import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
+import org.springframework.core.io.FileSystemResource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.wwz.ai.domain.agent.runtime.inbox.SessionInboxItem;
@@ -14,6 +14,8 @@ import org.wwz.ai.domain.agent.runtime.inbox.SessionInboxPayloads;
 import org.wwz.ai.infrastructure.dao.cute.ISessionInboxDao;
 
 import javax.sql.DataSource;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 
 public class SessionInboxMapperWakeTest {
@@ -166,12 +168,24 @@ public class SessionInboxMapperWakeTest {
     private static SqlSessionFactory mapperFactory(DataSource dataSource) throws Exception {
         MybatisSqlSessionFactoryBean factoryBean = new MybatisSqlSessionFactoryBean();
         factoryBean.setDataSource(dataSource);
-        factoryBean.setMapperLocations(new PathMatchingResourcePatternResolver()
-                .getResources("classpath:/mybatis/mapper/session_inbox_mapper.xml"));
+        factoryBean.setMapperLocations(new FileSystemResource(mapperXml()));
         MybatisConfiguration configuration = new MybatisConfiguration();
         configuration.setMapUnderscoreToCamelCase(true);
         factoryBean.setConfiguration(configuration);
         return factoryBean.getObject();
+    }
+
+    private static Path mapperXml() {
+        Path current = Path.of("").toAbsolutePath().normalize();
+        while (current != null) {
+            if (Files.isRegularFile(current.resolve("pom.xml"))
+                    && Files.isRegularFile(current.resolve("Cute-agent-case/pom.xml"))) {
+                return current.resolve(
+                        "Cute-agent-app/src/main/resources/mybatis/mapper/session_inbox_mapper.xml");
+            }
+            current = current.getParent();
+        }
+        throw new IllegalStateException("无法定位 Cute-agent 仓库根目录");
     }
 
     private static String stateById(JdbcTemplate jdbc, Long id) {

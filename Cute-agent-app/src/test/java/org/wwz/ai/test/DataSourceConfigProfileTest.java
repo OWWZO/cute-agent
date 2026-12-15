@@ -1,11 +1,11 @@
 package org.wwz.ai.test;
 
 import org.junit.Test;
-import org.springframework.boot.SpringBootConfiguration;
 import org.springframework.boot.WebApplicationType;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
 import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.context.ConfigurableApplicationContext;
+import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
 import org.springframework.util.Assert;
 import org.wwz.ai.config.DataSourceConfig;
@@ -41,7 +41,7 @@ public class DataSourceConfigProfileTest {
         }
     }
 
-    @SpringBootConfiguration
+    @Configuration
     @EnableAutoConfiguration
     @Import(DataSourceConfig.class)
     static class DataSourceProfileProbeApplication {

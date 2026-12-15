@@ -33,7 +33,7 @@ public class CatalogCaseBoundaryTest {
         Path current = Path.of("").toAbsolutePath().normalize();
         while (current != null) {
             if (Files.isRegularFile(current.resolve("pom.xml"))
-                    && Files.isDirectory(current.resolve("Cute-agent-case"))) {
+                    && Files.isRegularFile(current.resolve("Cute-agent-case/pom.xml"))) {
                 return current;
             }
             current = current.getParent();

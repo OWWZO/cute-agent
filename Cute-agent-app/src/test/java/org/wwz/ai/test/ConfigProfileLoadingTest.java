@@ -21,7 +21,8 @@ public class ConfigProfileLoadingTest {
         try (ConfigurableApplicationContext context = new SpringApplicationBuilder(ConfigProbeApplication.class)
                 .web(WebApplicationType.NONE)
                 .run("--spring.main.banner-mode=off")) {
-            Assert.assertEquals("dev", context.getEnvironment().getProperty("spring.profiles.active"));
+            Assert.assertArrayEquals(new String[]{"dev"},
+                    context.getEnvironment().getDefaultProfiles());
             Assert.assertEquals("com.mysql.cj.jdbc.Driver",
                     context.getEnvironment().getProperty("spring.datasource.mysql.driver-class-name"));
             Assert.assertNotNull(context.getEnvironment().getProperty("spring.datasource.mysql.url"));

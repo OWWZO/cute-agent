@@ -5,6 +5,7 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.junit4.SpringRunner;
+import org.springframework.transaction.annotation.Transactional;
 import org.wwz.ai.infrastructure.dao.catalog.IAiClientToolMcpConfigDao;
 import org.wwz.ai.infrastructure.dao.po.catalog.AiClientToolMcpPO;
 
@@ -20,6 +21,7 @@ import java.util.List;
 @Slf4j
 @RunWith(SpringRunner.class)
 @SpringBootTest
+@Transactional
 public class AiClientToolMcpConfigDaoTest {
 
     @Resource
@@ -39,6 +41,8 @@ public class AiClientToolMcpConfigDaoTest {
                 .mcpName("测试MCP工具")
                 .transportType(transportType)
                 .transportConfig(transportConfig)
+                .clientScope("SHARED")
+                .cooldownSeconds(60)
                 .requestTimeout(180)
                 .status(1)
                 .createTime(now)
@@ -74,6 +78,8 @@ public class AiClientToolMcpConfigDaoTest {
                 .mcpName("更新后的测试MCP工具")
                 .transportType("stdio")
                 .transportConfig("{\"command\":\"npx\",\"args\":[\"-y\",\"test-mcp\"]}")
+                .clientScope("SHARED")
+                .cooldownSeconds(60)
                 .requestTimeout(300)
                 .status(1)
                 .updateTime(LocalDateTime.now())
@@ -90,6 +96,8 @@ public class AiClientToolMcpConfigDaoTest {
                 .mcpName("根据MCP ID更新的工具")
                 .transportType("sse")
                 .transportConfig("{\"baseUri\":\"http://updated.example.com\",\"sseEndpoint\":\"/sse\"}")
+                .clientScope("SHARED")
+                .cooldownSeconds(60)
                 .requestTimeout(240)
                 .status(1)
                 .updateTime(LocalDateTime.now())
@@ -108,6 +116,8 @@ public class AiClientToolMcpConfigDaoTest {
                 .transportConfig("{\"baseUri\":\"http://updated.example.com\",\"endpoint\":\"/mcp\","
                         + "\"headers\":{\"Authorization\":\"Bearer updated-token\"},"
                         + "\"resumableStreams\":true,\"openConnectionOnStartup\":true}")
+                .clientScope("SHARED")
+                .cooldownSeconds(60)
                 .requestTimeout(240)
                 .status(1)
                 .updateTime(LocalDateTime.now())

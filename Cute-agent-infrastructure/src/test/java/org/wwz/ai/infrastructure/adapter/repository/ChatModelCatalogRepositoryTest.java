@@ -16,6 +16,7 @@ import org.wwz.ai.infrastructure.dao.po.cute.chatmodel.ChatModelInfoPO;
 import org.wwz.ai.infrastructure.dao.po.cute.chatmodel.ChatModelRelationPO;
 
 import java.util.List;
+import java.util.Set;
 
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.any;
@@ -85,7 +86,7 @@ public class ChatModelCatalogRepositoryTest {
         po.setToColumn("id");
         po.setJoinType("many_to_one");
         po.setDescription("下单客户");
-        when(relationMapper.selectEnabledByModels(List.of("orders"))).thenReturn(List.of(po));
+        when(relationMapper.selectEnabledByModels(Set.of("orders"))).thenReturn(List.of(po));
 
         List<ChatModelRelation> relations = relationRepository.listEnabledByModels(List.of("orders"));
 

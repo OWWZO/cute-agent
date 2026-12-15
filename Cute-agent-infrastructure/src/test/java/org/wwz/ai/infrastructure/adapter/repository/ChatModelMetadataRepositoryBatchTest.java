@@ -54,6 +54,10 @@ public class ChatModelMetadataRepositoryBatchTest {
                         vector_uuid VARCHAR(400),
                         default_recall TINYINT NOT NULL DEFAULT 0,
                         analyze_suggest TINYINT NOT NULL DEFAULT 0,
+                        metric_formula VARCHAR(500),
+                        aggregation VARCHAR(20),
+                        default_filter VARCHAR(500),
+                        is_time_field TINYINT NOT NULL DEFAULT 0,
                         yn TINYINT NOT NULL DEFAULT 1
                     )
                     """);
