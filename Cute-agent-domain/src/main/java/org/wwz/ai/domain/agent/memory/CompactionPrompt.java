@@ -223,7 +223,7 @@ public final class CompactionPrompt {
         if (StringUtils.isBlank(raw)) {
             return "";
         }
-        String formatted = raw.trim();
+        String formatted = ANSI_ESCAPE.matcher(raw).replaceAll("").trim();
         int header = formatted.indexOf(CONTEXT_COMPACTION_PREFIX);
         if (header >= 0) {
             formatted = formatted.substring(header + CONTEXT_COMPACTION_PREFIX.length());
@@ -265,7 +265,7 @@ public final class CompactionPrompt {
      * headings; ordinary conversation text is left untouched.
      */
     public static String normalizeCheckpointHeadings(String text) {
-        String cleaned = StringUtils.defaultString(text);
+        String cleaned = ANSI_ESCAPE.matcher(StringUtils.defaultString(text)).replaceAll("");
         if (StringUtils.isBlank(cleaned)) {
             return "";
         }
@@ -418,6 +418,7 @@ public final class CompactionPrompt {
         if (StringUtils.isBlank(line)) {
             return null;
         }
+        boolean explicitHeading = line.startsWith("#") || line.startsWith("**");
         String candidate = line.replaceFirst("^#{1,6}\\s*", "").trim();
         String title = candidate;
         String content = "";
@@ -438,7 +439,7 @@ public final class CompactionPrompt {
         title = title.replaceAll("^\\*\\*|\\*\\*$", "")
                 .replaceAll("[:：]\\s*$", "")
                 .trim();
-        HeadingAlias alias = matchHeadingAlias(title);
+        HeadingAlias alias = matchHeadingAlias(title, explicitHeading);
         if (alias == null) {
             return null;
         }
@@ -460,7 +461,7 @@ public final class CompactionPrompt {
         return Math.min(ascii, fullWidth);
     }
 
-    private static HeadingAlias matchHeadingAlias(String title) {
+    private static HeadingAlias matchHeadingAlias(String title, boolean allowConcatenatedBody) {
         String candidate = StringUtils.defaultString(title).trim();
         for (HeadingAlias alias : HEADING_ALIASES) {
             if (candidate.length() < alias.alias().length()
@@ -468,6 +469,7 @@ public final class CompactionPrompt {
                 continue;
             }
             if (candidate.length() == alias.alias().length()
+                    || allowConcatenatedBody
                     || isHeadingBoundary(candidate.charAt(alias.alias().length()))) {
                 return alias;
             }
