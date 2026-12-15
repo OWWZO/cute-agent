@@ -95,12 +95,13 @@ public class ChannelBindingQrService {
         try {
             PollOutcome outcome = gateway.poll(task.ownerUserId, taskId);
             if (outcome.status() == Status.COMPLETED) {
-                finish(task, Status.COMPLETED, outcome.bindingId(), null);
-                log.info("channel qr completed taskId={} bindingId={}", taskId, outcome.bindingId());
                 // 起连接是扫码完成的最后一步：没有它 binding 会永远停在 PENDING，bot 不上线。
+                // 先触发激活再发布 COMPLETED，避免调用方看到完成态时连接尚未开始。
                 if (outcome.bindingId() != null && activationListener != null) {
                     activationListener.onActivated(outcome.bindingId(), task.ownerUserId);
                 }
+                finish(task, Status.COMPLETED, outcome.bindingId(), null);
+                log.info("channel qr completed taskId={} bindingId={}", taskId, outcome.bindingId());
                 cancelSiblings(task.ownerUserId, taskId);
             } else if (outcome.status() == Status.EXPIRED) {
                 finish(task, Status.EXPIRED, null,
@@ -113,9 +114,9 @@ public class ChannelBindingQrService {
     }
 
     private void finish(QrTask task, Status status, Long bindingId, String error) {
-        task.status = status;
         task.bindingId = bindingId;
         task.error = error;
+        task.status = status;
         cancel(task);
     }
 
