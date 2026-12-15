@@ -98,6 +98,12 @@ export function useSessionWorkspaceFiles(params: {
       if (!normalizedSessionId) {
         return;
       }
+      if (
+        !sessionWorkspaceFilesCacheRef.current.has(normalizedSessionId) &&
+        !sessionWorkspaceFileRequestsRef.current.has(normalizedSessionId)
+      ) {
+        return;
+      }
       const pending =
         sessionWorkspaceFilesSyncTimersRef.current.get(normalizedSessionId);
       if (pending !== undefined) {
@@ -143,7 +149,6 @@ export function useSessionWorkspaceFiles(params: {
   const refreshLiveFilePaths = useCallback(
     async (sessionId: string, paths: string[]) => {
       if (!sessionWorkspaceFilesCacheRef.current.has(sessionId)) {
-        scheduleSessionWorkspaceFilesRefresh(sessionId);
         return;
       }
       if (!paths.length || paths.length > MAX_STAT_PATHS_PER_EVENT) {
@@ -210,6 +215,12 @@ export function useSessionWorkspaceFiles(params: {
     (sessionId: string, files: CHAT.TFile[] = [], eventPaths: string[] = []) => {
       const normalizedSessionId = sessionId?.trim();
       if (!normalizedSessionId) {
+        return;
+      }
+      if (
+        !sessionWorkspaceFilesCacheRef.current.has(normalizedSessionId) &&
+        !sessionWorkspaceFileRequestsRef.current.has(normalizedSessionId)
+      ) {
         return;
       }
       const paths = [
@@ -292,6 +303,9 @@ export function useSessionWorkspaceFiles(params: {
 
   const syncSessionWorkspaceFiles = useCallback(
     (sessionId: string) => {
+      if (!sessionWorkspaceFilesCacheRef.current.has(sessionId)) {
+        return;
+      }
       void loadSessionWorkspaceFiles(sessionId, true);
     },
     [loadSessionWorkspaceFiles]

@@ -18,7 +18,7 @@ import {
   isSourceTab,
   isTaskTab,
   isWorkspaceHomeTab,
-  resolveWorkspaceFileByPathWithRefresh,
+  resolveWorkspaceFileByPathWithStat,
   resolveWorkspacePaneMode,
   tabPreviewFileKey,
   taskTabKey,
@@ -484,76 +484,94 @@ describe("workspaceFiles session aggregation", () => {
   });
 });
 
-describe("resolveWorkspaceFileByPathWithRefresh", () => {
+describe("resolveWorkspaceFileByPathWithStat", () => {
   const file = (relativePath: string, name = relativePath.split("/").pop() || "") =>
     ({ name, relativePath } as CHAT.TFile);
+  const entry = (
+    relativePath: string,
+    name = relativePath.split("/").pop() || ""
+  ) => ({
+    relativePath,
+    name,
+    directory: false,
+    size: 12,
+    modifiedAt: 1,
+    previewUrl: `https://files.test/${relativePath}`,
+    downloadUrl: `https://files.test/${relativePath}?download=1`,
+  });
 
-  it("内存目录命中时直接返回，不再刷新", async () => {
-    const refresh = vi.fn(async () => [file("other.html")]);
+  it("内存目录命中时直接返回，不再 stat", async () => {
+    const stat = vi.fn(async () => entry("other.html"));
 
-    const hit = await resolveWorkspaceFileByPathWithRefresh(
+    const hit = await resolveWorkspaceFileByPathWithStat(
       [file("out/random-page.html")],
       "/workspace/out/random-page.html",
-      refresh
+      stat
     );
 
     expect(hit?.relativePath).toBe("out/random-page.html");
-    expect(refresh).not.toHaveBeenCalled();
+    expect(stat).not.toHaveBeenCalled();
   });
 
-  it("未命中时先等权威刷新，刷新后有结果就返回它", async () => {
-    const refresh = vi.fn(async () => [file("out/random-page.html")]);
-
-    const hit = await resolveWorkspaceFileByPathWithRefresh(
-      [],
-      "/workspace/out/random-page.html",
-      refresh
+  it("未命中时按精确路径 stat，命中后返回产物", async () => {
+    const stat = vi.fn(async (relativePath: string) =>
+      relativePath === "out/random-page.html"
+        ? entry("out/random-page.html")
+        : null
     );
 
-    expect(refresh).toHaveBeenCalledTimes(1);
+    const hit = await resolveWorkspaceFileByPathWithStat(
+      [],
+      "/workspace/out/random-page.html",
+      stat
+    );
+
+    expect(stat).toHaveBeenCalledWith("out/random-page.html");
     expect(hit?.relativePath).toBe("out/random-page.html");
   });
 
-  it("刷新后仍然没有才是真的不存在", async () => {
-    const refresh = vi.fn(async () => [file("out/other.html")]);
+  it("stat 没有命中才是真的不存在", async () => {
+    const stat = vi.fn(async () => null);
 
-    const hit = await resolveWorkspaceFileByPathWithRefresh(
+    const hit = await resolveWorkspaceFileByPathWithStat(
       [],
       "/workspace/out/random-page.html",
-      refresh
+      stat
     );
 
-    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(stat).toHaveBeenCalled();
     expect(hit).toBeUndefined();
   });
 
   it("刚写完的文件索引晚一拍时，有界重试可以等到它", async () => {
     let calls = 0;
-    const refresh = vi.fn(async () => {
+    const stat = vi.fn(async (relativePath: string) => {
       calls += 1;
-      return calls === 1 ? [file("out/other.html")] : [file("out/random-page.html")];
+      return calls === 1 || relativePath !== "out/random-page.html"
+        ? null
+        : entry("out/random-page.html");
     });
 
-    const hit = await resolveWorkspaceFileByPathWithRefresh(
+    const hit = await resolveWorkspaceFileByPathWithStat(
       [],
       "/workspace/out/random-page.html",
-      refresh,
+      stat,
       { attempts: 2, retryDelayMs: 0 }
     );
 
-    expect(refresh).toHaveBeenCalledTimes(2);
+    expect(stat).toHaveBeenCalled();
     expect(hit?.relativePath).toBe("out/random-page.html");
   });
 
-  it("刷新失败不抛错，交给调用方走降级提示", async () => {
-    const refresh = vi.fn(async () => {
+  it("stat 失败不抛错，交给调用方走降级提示", async () => {
+    const stat = vi.fn(async () => {
       throw new Error("network");
     });
 
-    await expect(resolveWorkspaceFileByPathWithRefresh(
+    await expect(resolveWorkspaceFileByPathWithStat(
       [],
       "/workspace/out/random-page.html",
-      refresh
+      stat
     )).resolves.toBeUndefined();
   });
 });

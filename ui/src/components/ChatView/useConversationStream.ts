@@ -35,6 +35,7 @@ import {
   shouldOpenFollowStream,
 } from "@/conversation/data/canonicalStreamMode";
 import {
+  emitSessionNotice,
   subscribeSessionNotice,
   type SessionNotice,
 } from "@/conversation/data/sessionNoticeBus";
@@ -200,6 +201,27 @@ const CONNECTION_LOST_HINT = "连接暂时断开，任务仍在后台执行";
 const CONCURRENT_RUN_HINT =
   "已有任务在进行中，请等待完成或先停止后再试";
 const HELD_MESSAGE_HINT = "消息已保留，发送新消息后继续";
+
+function emitWorkspaceChangedNotice(
+  rootSessionId: string,
+  files: CHAT.TFile[]
+): void {
+  if (!rootSessionId) {
+    return;
+  }
+  const paths = files
+    .map((file) => file.relativePath || file.originFileName || "")
+    .map((path) => path.trim())
+    .filter(Boolean);
+  emitSessionNotice(rootSessionId, {
+    kind: "workspace.changed",
+    payload: {
+      kind: "workspace.changed",
+      rootSessionId,
+      ...(paths.length ? { paths } : {}),
+    },
+  });
+}
 
 type IngressRetry = {
   requestId: string;
@@ -397,10 +419,13 @@ export function useConversationStream(
     (eventData: MESSAGE.EventData, currentChat: CHAT.ChatItem) => {
       const workspaceEvent = readWorkspaceFileEvent(eventData);
       if (workspaceEvent) {
+        const rootSessionId =
+          workspaceEvent.rootSessionId || conversation.sessionId;
         onWorkspaceFilesChanged?.(
-          workspaceEvent.rootSessionId || conversation.sessionId,
+          rootSessionId,
           workspaceEvent.files
         );
+        emitWorkspaceChangedNotice(rootSessionId, workspaceEvent.files);
       }
       const contextUsage = settleContextUsage(
         currentChat.contextUsage,
@@ -486,10 +511,13 @@ export function useConversationStream(
         normalizeEventData(data.resultMap?.eventData ?? data.resultMap)
       );
       if (workspaceEvent) {
+        const rootSessionId =
+          workspaceEvent.rootSessionId || fallbackSessionId;
         onWorkspaceFilesChanged?.(
-          workspaceEvent.rootSessionId || fallbackSessionId,
+          rootSessionId,
           workspaceEvent.files
         );
+        emitWorkspaceChangedNotice(rootSessionId, workspaceEvent.files);
       }
       return true;
     }

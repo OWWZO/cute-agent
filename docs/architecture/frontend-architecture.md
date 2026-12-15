@@ -169,7 +169,11 @@ Turn 分组、续跑 / 后台唤醒合并、导航轨和工作时长口径见 `d
   `sub-agents-tree-button` 仍然常驻；入口不依赖是否展开过某轮轨迹。
 - 右侧 `SubAgentDirectoryPanel` 保留完整会话树可视化（`/tree`），同时提供
   “目录”视图读取 `useSessionSubagents` → `GET /sessions/{sessionId}/subagents`；
-  已结束条目通过 opaque cursor 分页，不依赖 `/tree` 的 100 节点上限。
+  服务端把运行中名册与已结束分页拆开：首屏和刷新查运行中名册，已结束页只按
+  cursor 查当前页并补齐页内子会话的派发/后台任务元数据；只有第一页合并无子会话
+  终态后台任务，不依赖 `/tree` 的 100 节点上限。
+- 主会话快照的 `state.subagents` 只读取运行中名册和当前可见行涉及的子会话元数据，
+  不再因一次快照加载全部已结束目录；目录翻页也不再调用三路各 500 条全量合并。
 - `mergeRows()/prependOlderRows()` 只合并轨迹行；任何投影行合并都不得覆盖或清空
   会话级 `state.subagents` / `state.backgroundWorks`。
 - `ConversationTurnView` 只读 `turnHeader.payload` 的 `origin` / `originMeta`：
@@ -208,6 +212,33 @@ Turn 分组、续跑 / 后台唤醒合并、导航轨和工作时长口径见 `d
   `replayProjection.test.ts`、`ConversationTurnView.test.tsx`、
   `AgentDetailPanel.test.tsx`、`MessageToolbar.test.tsx`、`ConclusionSection.test.tsx`。
 
+### 普通子 Agent 轨迹按需加载（2026-12-15）
+
+普通会话与单轮回放是两条独立入口，但渲染链路保持同一套：
+
+- 主会话时间线只订阅主会话自己的 `useConversationProjection`；子 Agent 卡片身份来自
+  主会话行或轻量名册上的 `childSessionId / childRequestId / toolCallId / 摘要`，
+  不预取任何子会话 `rows`，也不为未打开的子会话建立 SSE。
+- `AgentPreviewTab` 通过 `useExistingConversationProjection` 只读取已存在的 store，
+  为来源会话查找卡片身份时不再顺带 acquire 新连接；来源会话没有打开时回退到 tab 的
+  `previewRef / fallbackModel / fallbackChat`。单轮回放的 `replaySourceProjection`
+  分支保持优先。
+- `AgentDetailPanel` 只在 `panelOpen=true` 且非回放宿主时启用普通子会话订阅；判断
+  入口不依赖“投影是否已存在”。ActionView 只挂载当前选中的 Agent tab，所以打开
+  某个子 Agent 才加载它的轨迹，孙 Agent 同样逐层打开、逐层加载。
+- 运行中的子会话继续走现有的快照 + 增量 SSE；已结束子会话展示账本快照。关闭 tab、
+  切换会话或保活宿主失活时由 `useConversationProjection` / `sessionConnection`
+  释放连接租约和缓存。
+- 主会话、子 Agent、孙 Agent 和单轮回放最终仍进入同一个 `SessionPane` /
+  `ConversationTimeline` / `ConversationTurnView` 渲染链，不新增平行组件或第二套
+  流式逻辑。
+
+工作区浏览器也改为按需分层：切换会话不再预扫工作区；只有当前前台且已展开的
+`WorkspaceHomePanel`（或打开任务文件面板的 `TaskFileSidebar`）才调用
+`GET /api/agent/workspace/files/tree?maxDepth=1&includeDirectories=true` 加载根层，
+用户展开文件夹时再请求该目录的下一层。`workspace.changed` 带路径时只 `stat` 受影响
+文件并更新已加载目录，未打开时只记脏标记，不发起全树请求。
+
 ## 关键不变量
 
 - 非可信 origin 不能提交 Agent 请求。
@@ -220,6 +251,9 @@ Turn 分组、续跑 / 后台唤醒合并、导航轨和工作时长口径见 `d
 - 历史会话从 summary / replay 重建时，要保留文件卡片、结论文本与 run duration。
 - 单轮展示回放只能复用真实聊天的行归约与组件；回放状态必须与全局 store、真实 SSE 和
   执行链完全隔离。
+- 普通子 Agent 轨迹只在当前面板打开时订阅；不能用“子 projection 已存在”反推是否
+  属于回放，也不能为未打开的兄弟或孙会话预取 `rows`。
+- 工作区目录按层加载；隐藏/后台工作区实例与未打开的会话切换不得触发全树扫描。
 
 ## 已知偏差
 
@@ -253,6 +287,9 @@ Turn 分组、续跑 / 后台唤醒合并、导航轨和工作时长口径见 `d
   - `ui/src/components/ChatView/useConversationStream.ts`
   - `ui/src/components/ChatView/streamState.ts`
   - `ui/src/components/ChatView/index.tsx`
+  - `ui/src/conversation/data/useConversationProjection.ts`
+  - `ui/src/components/Dialogue/AgentDetailPanel.tsx`
+  - `ui/src/components/ActionView/useWorkspaceDirectoryBrowser.ts`
   - `ui/src/components/Dialogue/Timeline.tsx`
   - `ui/src/services/agentRun.ts`
   - `ui/src/utils/chat.ts`
@@ -261,6 +298,10 @@ Turn 分组、续跑 / 后台唤醒合并、导航轨和工作时长口径见 `d
   - `ui/src/components/ChatView/streamState.test.ts`
   - `ui/src/utils/chat.test.ts`
   - `ui/src/conversation/render/ConversationTurnView.test.tsx`
+  - `ui/src/components/Dialogue/AgentDetailPanel.test.tsx`
+  - `ui/src/components/ChatView/AgentPreviewTab.test.tsx`
+  - `ui/src/components/ActionView/useWorkspaceDirectoryBrowser.test.tsx`
+  - `ui/src/components/ActionView/WorkspaceFileTree.test.tsx`
   - `ui/src/router/routes.test.ts`
 - 修改检查清单：
   - 是否同时影响实时流与历史回放？

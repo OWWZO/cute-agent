@@ -61,7 +61,12 @@ export function toChatWorkspaceFile(entry: WorkspaceFileEntry): CHAT.TFile {
 export const agentWorkspaceApi = {
   listFiles: (
     sessionId: string,
-    params: { path?: string; limit?: number; maxDepth?: number } = {}
+    params: {
+      path?: string;
+      limit?: number;
+      maxDepth?: number;
+      includeDirectories?: boolean;
+    } = {}
   ) =>
     request.get<WorkspaceFileTree>("/api/agent/workspace/files/tree", {
       params: { sessionId, ...params },

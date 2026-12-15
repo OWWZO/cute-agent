@@ -19,6 +19,7 @@ import java.nio.file.SimpleFileVisitor;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -46,6 +47,15 @@ public class LocalFsWorkspaceStore implements WorkspaceStore {
 
     @Override
     public WorkspaceTree list(String sessionId, String path, Integer limit, Integer maxDepth) {
+        return list(sessionId, path, limit, maxDepth, false);
+    }
+
+    @Override
+    public WorkspaceTree list(String sessionId,
+                              String path,
+                              Integer limit,
+                              Integer maxDepth,
+                              boolean includeDirectories) {
         Path root = requireRoot(sessionId);
         if (!Files.isDirectory(root, LinkOption.NOFOLLOW_LINKS)) {
             return new WorkspaceTree(List.of(), false, 0);
@@ -63,6 +73,7 @@ public class LocalFsWorkspaceStore implements WorkspaceStore {
         }
 
         boolean[] truncated = {false};
+        Set<String> seenPaths = new HashSet<>();
         try {
             Files.walkFileTree(base, Set.of(), effectiveDepth, new SimpleFileVisitor<>() {
                 @Override
@@ -73,19 +84,38 @@ public class LocalFsWorkspaceStore implements WorkspaceStore {
                     if (!dir.equals(base) && IGNORED_DIRS.contains(dir.getFileName().toString())) {
                         return FileVisitResult.SKIP_SUBTREE;
                     }
+                    if (includeDirectories && !dir.equals(base)) {
+                        if (!addEntry(
+                                root, dir, attrs, entries, seenPaths, effectiveLimit, truncated)) {
+                            return FileVisitResult.TERMINATE;
+                        }
+                    }
                     return FileVisitResult.CONTINUE;
                 }
 
                 @Override
                 public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) {
-                    if (entries.size() >= effectiveLimit) {
-                        truncated[0] = true;
-                        return FileVisitResult.TERMINATE;
-                    }
-                    if (!attrs.isRegularFile() || Files.isSymbolicLink(file)) {
+                    if (Files.isSymbolicLink(file)) {
                         return FileVisitResult.CONTINUE;
                     }
-                    entries.add(toEntry(root, file, attrs));
+                    if (attrs.isDirectory()) {
+                        if (includeDirectories
+                                && !IGNORED_DIRS.contains(file.getFileName().toString())) {
+                            if (!addEntry(
+                                    root, file, attrs, entries, seenPaths,
+                                    effectiveLimit, truncated)) {
+                                return FileVisitResult.TERMINATE;
+                            }
+                        }
+                        return FileVisitResult.CONTINUE;
+                    }
+                    if (!attrs.isRegularFile()) {
+                        return FileVisitResult.CONTINUE;
+                    }
+                    if (!addEntry(
+                            root, file, attrs, entries, seenPaths, effectiveLimit, truncated)) {
+                        return FileVisitResult.TERMINATE;
+                    }
                     return FileVisitResult.CONTINUE;
                 }
 
@@ -143,15 +173,38 @@ public class LocalFsWorkspaceStore implements WorkspaceStore {
     }
 
     private WorkspaceEntry toEntry(Path root, Path file, BasicFileAttributes attrs) {
+        boolean directory = attrs.isDirectory();
         return new WorkspaceEntry(
                 relativePath(root, file),
                 fileName(file),
-                false,
-                attrs.size(),
+                directory,
+                directory ? 0L : attrs.size(),
                 attrs.lastModifiedTime().toMillis(),
                 versionOf(attrs),
-                contentType(file)
+                directory ? null : contentType(file)
         );
+    }
+
+    private boolean addEntry(Path root,
+                             Path path,
+                             BasicFileAttributes attrs,
+                             List<WorkspaceEntry> entries,
+                             Set<String> seenPaths,
+                             int limit,
+                             boolean[] truncated) {
+        String relativePath = relativePath(root, path);
+        if (relativePath == null) {
+            return true;
+        }
+        if (!seenPaths.add(relativePath)) {
+            return true;
+        }
+        if (entries.size() >= limit) {
+            truncated[0] = true;
+            return false;
+        }
+        entries.add(toEntry(root, path, attrs));
+        return true;
     }
 
     private Path requireRoot(String sessionId) {

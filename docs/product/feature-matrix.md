@@ -32,7 +32,7 @@ WebSearch 多 provider 路由见 `docs/reference/websearch-provider-routing-cont
 | 单轮执行轨迹回放 | 在某一轮最终回复下点击回放，一次请求取回该轮与子 Agent 树；前端复用真实聊天的组件与归约链路快速重放思考、正文、工具卡、HITL 与子会话，不重新执行模型/工具；支持暂停、继续、重播、跳过与退出 | `ConversationTurnReplayApplicationService.java`、`useTurnReplay.ts`、`replayScript.ts`、`AgentDetailPanel.tsx` | `architecture/timeline-render-contract.md`、`architecture/frontend-architecture.md` |
 | 会话标题命名 | 首轮展示首条问题截断；首轮后台 AI 生成更准确的标题；子会话显示父 Agent 的任务短描述；支持手动重命名且不再被自动覆盖 | `SessionTitleApplicationService.java`、`SessionTitleGenerator.java` | `plans/active/2026-12-14-zcode-session-title-ai-naming-port-plan.md` |
 | 时间线 | 工具、任务、思考、结论的投影视图 | `Timeline.tsx`、`agentProcessModel.ts` | `timeline-render-contract.md` |
-| 右侧工作区 | HTML/PDF/PPTX/Word/Excel/代码预览；Markdown 内嵌图片/音视频、非图片文件卡、HTML 子资源相对路径回退 | `ActionPanel/`、`AgentFileController.java` | `frontend-file-preview-contract.md` |
+| 右侧工作区 | HTML/PDF/PPTX/Word/Excel/代码预览；Markdown 内嵌图片/音视频、非图片文件卡、HTML 子资源相对路径回退；工作区文件树只在真正打开面板时加载根层，展开文件夹才加载下一层，切换会话不再预扫整棵工作区 | `ActionPanel/`、`AgentFileController.java`、`useWorkspaceDirectoryBrowser.ts`、`WorkspaceHomePanel.tsx` | `frontend-file-preview-contract.md`、`architecture/workspace-and-artifacts.md` |
 
 ## Agent 与工具能力
 
@@ -40,7 +40,7 @@ WebSearch 多 provider 路由见 `docs/reference/websearch-provider-routing-cont
 |---|---|---|---|
 | ReAct Agent | 工具调用循环、多轮执行 | `ReactImplAgent.java`、`ReActAgent.java` | `runtime/re-act-loop.md` |
 | PlanSolve | 计划、任务列表、重规划 | `planmode/`、`SessionTaskListStore.java` | `capability-map.md` |
-| 子 Agent | 派发、树形层级、独立回放；前台完成/后台就绪后返回对齐 ZCode 的结果；后台任务与通知独立承载终态；`SendMessage` 可排队/注入/后台续跑，`TaskStop` 按 `task_id` 停止，`AgentList` 按需查询；会话级名册与直接子 Agent 目录分页；空名册仍保留会话树入口；后台结果轮以类型化标题展示、不画用户气泡 | `SubAgentRunner.java`、`AgentOutputFormatter.java`、`SubagentDirectoryApplicationService.java`、`SubAgentsPanel.tsx`、`SubAgentDirectoryPanel.tsx` | `runtime/subagent-spawn.md`、`reference/tool-catalog.md`、`plans/active/2026-12-14-zcode-agent-dispatch-alignment-plan.md` |
+| 子 Agent | 派发、树形层级、独立回放；前台完成/后台就绪后返回对齐 ZCode 的结果；后台任务与通知独立承载终态；`SendMessage` 可排队/注入/后台续跑，`TaskStop` 按 `task_id` 停止，`AgentList` 按需查询；普通执行轨迹只在打开子 Agent/孙 Agent 面板时加载，运行中继续流式，已结束展示落库轨迹；会话级名册与直接子 Agent 目录拆分运行中与已结束分页；空名册仍保留会话树入口；后台结果轮以类型化标题展示、不画用户气泡 | `SubAgentRunner.java`、`AgentOutputFormatter.java`、`SubagentDirectoryApplicationService.java`、`AgentDetailPanel.tsx`、`SubAgentsPanel.tsx`、`SubAgentDirectoryPanel.tsx` | `runtime/subagent-spawn.md`、`reference/tool-catalog.md`、`architecture/timeline-render-contract.md`、`plans/active/2026-12-14-zcode-agent-dispatch-alignment-plan.md` |
 | 工具搜索 | ToolSearch / ToolDescribe / ToolCall | `common/mcp/` | `mcp-tool-runtime.md` |
 | MCP 工具 | 外部工具注册、调用、资源与 prompt | `McpRegistry.java` | `mcp-tool-runtime.md` |
 | Code Mode | 受限 JS 脚本调用工作区能力 | `GraalJsCodeModeExecutor.java` | `code-mode.md` |

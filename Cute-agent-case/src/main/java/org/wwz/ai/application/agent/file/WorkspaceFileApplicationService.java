@@ -29,8 +29,18 @@ public class WorkspaceFileApplicationService {
                                       String path,
                                       Integer limit,
                                       Integer maxDepth) {
+        return listTree(userId, sessionId, path, limit, maxDepth, false);
+    }
+
+    public WorkspaceFileTree listTree(String userId,
+                                      String sessionId,
+                                      String path,
+                                      Integer limit,
+                                      Integer maxDepth,
+                                      boolean includeDirectories) {
         conversationSessionAuthorizationService.ensureExistingSessionAccessible(userId, sessionId);
-        WorkspaceStore.WorkspaceTree tree = workspaceStore.list(sessionId, path, limit, maxDepth);
+        WorkspaceStore.WorkspaceTree tree = workspaceStore.list(
+                sessionId, path, limit, maxDepth, includeDirectories);
         List<WorkspaceFileEntry> entries = tree.files().stream()
                 .map(entry -> toEntry(sessionId, entry))
                 .toList();

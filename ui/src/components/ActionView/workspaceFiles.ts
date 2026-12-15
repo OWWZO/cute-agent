@@ -1,5 +1,9 @@
 import { formatTimestamp } from "@/utils";
 import {
+  toChatWorkspaceFile,
+  type WorkspaceFileEntry,
+} from "@/services/agentWorkspace";
+import {
   basenameOfPath,
   getPrimaryTaskFile,
   getTaskFiles,
@@ -674,18 +678,40 @@ export function findWorkspaceFileByPath(
   return suffixHit;
 }
 
+function workspaceStatPathCandidates(path: string | null | undefined): string[] {
+  const normalized = normalizeRelativePath(path);
+  if (!normalized) {
+    return [];
+  }
+  const candidates = new Set<string>([normalized]);
+  const lower = normalized.toLowerCase();
+  const workspaceMarker = "/workspace/";
+  const markerIndex = lower.lastIndexOf(workspaceMarker);
+  if (markerIndex >= 0) {
+    const relative = normalized.slice(markerIndex + workspaceMarker.length);
+    if (relative) {
+      candidates.add(relative);
+    }
+  }
+  if (lower.startsWith("workspace/")) {
+    const relative = normalized.slice("workspace/".length);
+    if (relative) {
+      candidates.add(relative);
+    }
+  }
+  return [...candidates];
+}
+
 /**
- * 把工具路径解析成会话产物；内存目录没命中时，先等一次权威刷新再下结论。
- *
- * 子 Agent 写出的文件，其 `file` 事件中继到的是父 run 的流；后台子 Agent 完成时
- * 父 run 往往已经收尾，浏览器不再读那条流，父会话内存目录因此收不到这个文件。
- * 它的权威来源是服务端按会话聚合的产物清单。点击时若直接以内存目录下结论，
- * 会把「清单还没刷新」误判成「文件不存在」，而且这个否定结论会被固化进预览 tab。
+ * 把工具路径解析成会话产物；内存目录没命中时，按精确路径 stat 一次，
+ * 不再刷新整棵工作区文件树。
  */
-export async function resolveWorkspaceFileByPathWithRefresh(
+export async function resolveWorkspaceFileByPathWithStat(
   files: CHAT.TFile[] | null | undefined,
   path: string | null | undefined,
-  refresh: () => Promise<CHAT.TFile[] | undefined>,
+  stat: (
+    relativePath: string
+  ) => Promise<WorkspaceFileEntry | null | undefined>,
   options: {
     /**
      * 刚写完的文件，服务端产物索引可能比文件事件晚一拍。
@@ -700,22 +726,31 @@ export async function resolveWorkspaceFileByPathWithRefresh(
   if (cached) {
     return cached;
   }
+  const candidates = workspaceStatPathCandidates(path);
+  if (!candidates.length) {
+    return undefined;
+  }
   const attempts = Math.max(1, Math.floor(options.attempts ?? 1));
   const retryDelayMs = Math.max(0, options.retryDelayMs ?? 120);
   for (let attempt = 0; attempt < attempts; attempt += 1) {
     if (attempt > 0 && retryDelayMs > 0) {
       await new Promise((resolve) => window.setTimeout(resolve, retryDelayMs));
     }
-    let refreshed: CHAT.TFile[] | undefined;
-    try {
-      refreshed = await refresh();
-    } catch {
-      // 刷新失败不能伪装成「文件不存在」的确定结论，交由调用方走降级提示。
-      continue;
-    }
-    const hit = findWorkspaceFileByPath(refreshed, path);
-    if (hit) {
-      return hit;
+    for (const candidate of candidates) {
+      try {
+        const entry = await stat(candidate);
+        if (!entry || entry.directory) {
+          continue;
+        }
+        const file = toChatWorkspaceFile(entry);
+        return {
+          ...file,
+          task: { messageType: "file" } as PanelItemType,
+        } as WorkspaceFileItem;
+      } catch {
+        // 精确路径 stat 失败不能伪装成「文件不存在」；尝试下一个候选，
+        // 最终由调用方走降级提示。
+      }
     }
   }
   return undefined;
@@ -787,4 +822,21 @@ export function buildWorkspaceTree(files: WorkspaceFileItem[]): WorkspaceTreeNod
   }
 
   return sortTree(root);
+}
+
+export function collectWorkspaceTreeFiles(
+  nodes: WorkspaceTreeNode[]
+): WorkspaceFileItem[] {
+  const files: WorkspaceFileItem[] = [];
+  const walk = (items: WorkspaceTreeNode[]) => {
+    for (const node of items) {
+      if (node.kind === "dir") {
+        walk(node.children);
+      } else {
+        files.push(node.file);
+      }
+    }
+  };
+  walk(nodes);
+  return files;
 }

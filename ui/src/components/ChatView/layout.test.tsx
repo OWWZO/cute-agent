@@ -181,6 +181,23 @@ vi.mock("@/conversation/data/useConversationProjection", () => ({
     reload: vi.fn(),
     loadOlder: vi.fn(),
   }),
+  useExistingConversationProjection: () => ({
+    sessionId: "",
+    rows: [],
+    turns: [],
+    ready: false,
+    hasRows: false,
+    streaming: false,
+    connection: "idle",
+    error: null,
+    sessionState: controlState.hasControl
+      ? { control: { canStop: controlState.canStop } }
+      : null,
+    hasOlder: false,
+    loadingOlder: false,
+    reload: vi.fn(),
+    loadOlder: vi.fn(),
+  }),
 }));
 
 vi.mock("./useWorkspacePanels", () => ({

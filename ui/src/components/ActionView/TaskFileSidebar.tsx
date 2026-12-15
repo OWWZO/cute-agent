@@ -4,17 +4,20 @@ import {
   Copy,
   Download,
   Link2,
+  LoaderCircle,
   RefreshCw,
 } from "lucide-react";
 import type { PanelItemType } from "../ActionPanel";
 import {
   buildWorkspaceTree,
   collectWorkspaceFiles,
+  collectWorkspaceTreeFiles,
   workspaceFileKey,
   workspaceRelativePath,
   type WorkspaceFileItem,
 } from "./workspaceFiles";
 import WorkspaceFileTree from "./WorkspaceFileTree";
+import { useWorkspaceDirectoryBrowser } from "./useWorkspaceDirectoryBrowser";
 import { agentFileApi } from "@/services/agentFile";
 import { copyToClipboard } from "@/utils";
 import { toast } from "sonner";
@@ -53,8 +56,33 @@ type TaskFileSidebarProps = {
 
 const TaskFileSidebar = memo(function TaskFileSidebar(props: TaskFileSidebarProps) {
   const { taskList, selectedFileKey, sessionId, onSelectFile, onBack, onRefresh } = props;
-  const files = useMemo(() => collectWorkspaceFiles(taskList), [taskList]);
-  const tree = useMemo(() => buildWorkspaceTree(files), [files]);
+  const fallbackFiles = useMemo(() => collectWorkspaceFiles(taskList), [taskList]);
+  const browser = useWorkspaceDirectoryBrowser({
+    sessionId,
+    enabled: Boolean(sessionId),
+  });
+  const useBrowser = Boolean(sessionId);
+  const fallbackTree = useMemo(
+    () => buildWorkspaceTree(fallbackFiles),
+    [fallbackFiles]
+  );
+  const tree = useBrowser ? browser.nodes : fallbackTree;
+  const files = useMemo(() => {
+    if (!useBrowser) {
+      return fallbackFiles;
+    }
+    const merged = new Map<string, WorkspaceFileItem>();
+    for (const file of [
+      ...collectWorkspaceTreeFiles(browser.nodes),
+      ...fallbackFiles,
+    ]) {
+      const key = workspaceFileKey(file);
+      if (key && !merged.has(key)) {
+        merged.set(key, file);
+      }
+    }
+    return [...merged.values()];
+  }, [browser.nodes, fallbackFiles, useBrowser]);
   const [archiving, setArchiving] = useState(false);
 
   const resolveSelected = () =>
@@ -110,6 +138,21 @@ const TaskFileSidebar = memo(function TaskFileSidebar(props: TaskFileSidebarProp
     }
   };
 
+  const handleRefresh = async () => {
+    if (useBrowser) {
+      await browser.refreshLoadedDirectories();
+    }
+    onRefresh?.();
+  };
+
+  const showRootLoading =
+    useBrowser && !browser.rootLoaded && browser.rootLoading && !tree.length;
+  const showRootError =
+    useBrowser &&
+    !browser.rootLoaded &&
+    Boolean(browser.rootError) &&
+    !tree.length;
+
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex shrink-0 items-center justify-between gap-2 px-3 pb-2 pt-1">
@@ -136,8 +179,8 @@ const TaskFileSidebar = memo(function TaskFileSidebar(props: TaskFileSidebarProp
           </ToolbarButton>
           <ToolbarButton
             label="刷新"
-            disabled={!onRefresh}
-            onClick={() => onRefresh?.()}
+            disabled={!useBrowser && !onRefresh}
+            onClick={() => void handleRefresh()}
           >
             <RefreshCw className="h-3.5 w-3.5" />
           </ToolbarButton>
@@ -145,11 +188,60 @@ const TaskFileSidebar = memo(function TaskFileSidebar(props: TaskFileSidebarProp
       </div>
 
       <div className="scrollbar-thin min-h-0 flex-1 overflow-y-auto px-2 pb-2">
-        <WorkspaceFileTree
-          nodes={tree}
-          selectedFileKey={selectedFileKey}
-          onSelectFile={onSelectFile}
-        />
+        {showRootLoading ? (
+          <div className="flex h-full min-h-32 flex-col items-center justify-center gap-2 px-4 text-center text-ui-sm text-foreground-subtle">
+            <LoaderCircle className="size-4 animate-spin" />
+            <span>正在加载工作区文件…</span>
+          </div>
+        ) : showRootError ? (
+          <div className="flex h-full min-h-32 flex-col items-center justify-center gap-2 px-4 text-center text-ui-sm text-foreground-subtle">
+            <span className="break-words text-destructive">
+              工作区文件加载失败：{browser.rootError}
+            </span>
+            <button
+              type="button"
+              className="rounded-lg border border-[var(--color-line)] px-3 py-1.5 text-ui-sm text-foreground transition-colors hover:bg-surface-hover"
+              onClick={() => void browser.refreshDirectory("")}
+            >
+              重试
+            </button>
+          </div>
+        ) : (
+          <>
+            {useBrowser && browser.rootError ? (
+              <div className="mb-2 rounded-lg border border-[var(--color-warning-bd)] bg-[var(--color-warning-soft)] px-2.5 py-1.5 text-ui-xs text-[var(--color-warning)]">
+                目录刷新失败：{browser.rootError}
+              </div>
+            ) : null}
+            <WorkspaceFileTree
+              nodes={tree}
+              selectedFileKey={selectedFileKey}
+              onSelectFile={onSelectFile}
+              autoExpandRootDirectories={!useBrowser}
+              directoryStates={
+                useBrowser ? browser.directoryStates : undefined
+              }
+              onToggleDirectory={
+                useBrowser
+                  ? (path, expanded) => {
+                      if (expanded) {
+                        void browser.ensureDirectory(path);
+                      }
+                    }
+                  : undefined
+              }
+              onRetryDirectory={
+                useBrowser
+                  ? (path) => {
+                      void browser.refreshDirectory(path);
+                    }
+                  : undefined
+              }
+              truncated={useBrowser ? browser.rootTruncated : false}
+              total={useBrowser ? browser.rootTotal : undefined}
+            />
+          </>
+        )}
       </div>
 
       <div className="shrink-0 border-t border-[var(--chat-border)]/50 px-2 py-2">

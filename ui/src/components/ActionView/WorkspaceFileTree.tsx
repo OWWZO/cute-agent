@@ -16,12 +16,20 @@ import {
   type WorkspaceFileItem,
   type WorkspaceTreeNode,
 } from "./workspaceFiles";
+import type { WorkspaceDirectoryViewState } from "./useWorkspaceDirectoryBrowser";
 
 type WorkspaceFileTreeProps = {
   nodes: WorkspaceTreeNode[];
   selectedFileKey?: string;
   onSelectFile?: (file: WorkspaceFileItem) => void;
   depth?: number;
+  /** 完整树模式默认展开根层目录；懒加载模式必须关闭，避免一次请求所有子目录。 */
+  autoExpandRootDirectories?: boolean;
+  directoryStates?: ReadonlyMap<string, WorkspaceDirectoryViewState>;
+  onToggleDirectory?: (path: string, expanded: boolean) => void;
+  onRetryDirectory?: (path: string) => void;
+  truncated?: boolean;
+  total?: number;
 };
 
 /** 单个目录一次最多渲染的行数；超出部分按「显示更多」分页，避免大目录一次铺满 DOM。 */
@@ -144,30 +152,49 @@ const TreeNode = memo(function TreeNode({
   selectedFileKey,
   onSelectFile,
   depth,
+  autoExpandRootDirectories,
+  directoryStates,
+  onToggleDirectory,
+  onRetryDirectory,
 }: {
   node: WorkspaceTreeNode;
   selectedFileKey?: string;
   onSelectFile?: (file: WorkspaceFileItem) => void;
   depth: number;
+  autoExpandRootDirectories: boolean;
+  directoryStates?: ReadonlyMap<string, WorkspaceDirectoryViewState>;
+  onToggleDirectory?: (path: string, expanded: boolean) => void;
+  onRetryDirectory?: (path: string) => void;
 }) {
-  const [expanded, setExpanded] = useState(depth === 0);
+  const [expanded, setExpanded] = useState(
+    autoExpandRootDirectories && depth === 0
+  );
   const [visibleCount, setVisibleCount] = useState(TREE_PAGE_SIZE);
 
   if (node.kind === "dir") {
     const visibleChildren = node.children.slice(0, visibleCount);
+    const directoryState = directoryStates?.get(node.path);
+    const sizeLabel =
+      node.size > 0 ? formatWorkspaceBytes(node.size) : "";
     return (
       <div>
         <TreeNodeRow
           depth={depth}
-          title={`${node.name} · ${formatWorkspaceBytes(node.size)}`}
-          onClick={() => setExpanded((prev) => !prev)}
+          title={sizeLabel ? `${node.name} · ${sizeLabel}` : node.name}
+          onClick={() => {
+            const nextExpanded = !expanded;
+            setExpanded(nextExpanded);
+            onToggleDirectory?.(node.path, nextExpanded);
+          }}
           leading={<Folder className="size-4" />}
           name={node.name}
           trailing={
             <>
-              <span className="shrink-0 text-ui-xs tabular-nums text-foreground-subtlest">
-                {formatWorkspaceBytes(node.size)}
-              </span>
+              {sizeLabel ? (
+                <span className="shrink-0 text-ui-xs tabular-nums text-foreground-subtlest">
+                  {sizeLabel}
+                </span>
+              ) : null}
               {expanded ? (
                 <ChevronDown className="size-3 shrink-0 text-foreground-subtlest" />
               ) : (
@@ -185,8 +212,37 @@ const TreeNode = memo(function TreeNode({
                 selectedFileKey={selectedFileKey}
                 onSelectFile={onSelectFile}
                 depth={depth + 1}
+                autoExpandRootDirectories={autoExpandRootDirectories}
+                directoryStates={directoryStates}
+                onToggleDirectory={onToggleDirectory}
+                onRetryDirectory={onRetryDirectory}
               />
             ))}
+            {directoryState?.status === "loading" ? (
+              <div className="ml-4 px-2 py-1 text-ui-xs text-foreground-subtle">
+                正在加载…
+              </div>
+            ) : null}
+            {directoryState?.status === "error" ? (
+              <button
+                type="button"
+                className="ml-4 flex h-7 items-center rounded-lg border border-transparent px-2 text-left text-ui-xs text-destructive transition-colors hover:bg-surface-hover"
+                onClick={() => onRetryDirectory?.(node.path)}
+              >
+                {directoryState.error || "加载失败"}，点击重试
+              </button>
+            ) : null}
+            {directoryState?.status === "loaded" &&
+            node.children.length === 0 ? (
+              <div className="ml-4 px-2 py-1 text-ui-xs text-foreground-subtlest">
+                空文件夹
+              </div>
+            ) : null}
+            {directoryState?.truncated ? (
+              <div className="ml-4 px-2 py-1 text-ui-xs text-foreground-subtlest">
+                当前目录内容较多，仅显示前 {directoryState.total} 项
+              </div>
+            ) : null}
             <TreeMoreButton
               remaining={node.children.length - visibleChildren.length}
               onMore={() => setVisibleCount((prev) => prev + TREE_PAGE_SIZE)}
@@ -229,7 +285,18 @@ const TreeNode = memo(function TreeNode({
 const WorkspaceFileTree = memo(function WorkspaceFileTree(
   props: WorkspaceFileTreeProps
 ) {
-  const { nodes, selectedFileKey, onSelectFile, depth = 0 } = props;
+  const {
+    nodes,
+    selectedFileKey,
+    onSelectFile,
+    depth = 0,
+    autoExpandRootDirectories = true,
+    directoryStates,
+    onToggleDirectory,
+    onRetryDirectory,
+    truncated = false,
+    total,
+  } = props;
   const [visibleCount, setVisibleCount] = useState(TREE_PAGE_SIZE);
   if (!nodes.length) {
     return (
@@ -248,12 +315,21 @@ const WorkspaceFileTree = memo(function WorkspaceFileTree(
           selectedFileKey={selectedFileKey}
           onSelectFile={onSelectFile}
           depth={depth}
+          autoExpandRootDirectories={autoExpandRootDirectories}
+          directoryStates={directoryStates}
+          onToggleDirectory={onToggleDirectory}
+          onRetryDirectory={onRetryDirectory}
         />
       ))}
       <TreeMoreButton
         remaining={nodes.length - visibleNodes.length}
         onMore={() => setVisibleCount((prev) => prev + TREE_PAGE_SIZE)}
       />
+      {truncated ? (
+        <div className="px-2 py-1 text-ui-xs text-foreground-subtlest">
+          当前目录内容较多，仅显示前 {total ?? nodes.length} 项
+        </div>
+      ) : null}
     </div>
   );
 });

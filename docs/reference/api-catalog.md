@@ -70,6 +70,13 @@ superseded_by:
 GET /api/agent/workspace/files/tree 与 GET /api/agent/workspace/files/stat
 返回文件和 `version`；内容端点接收 `v`，并按版本返回：
 
+- `files/tree` 支持 `sessionId`、可选 `path`、`limit`、`maxDepth`，以及
+  `includeDirectories=false|true`。默认 `false` 只返回文件，保持旧文件清单兼容；
+  右侧工作区目录浏览器显式传 `path=<当前层>&maxDepth=1&includeDirectories=true`，
+  只遍历当前目录这一层。目录条目格式为 `directory=true`、`size=0`、
+  `contentType=null`、`relativePath` 相对工作区根；忽略目录、symlink 和越界路径
+  继续按 `LocalFsWorkspaceStore` / `WorkspacePathGuard` 规则处理，`truncated` 与
+  `total` 继续随响应返回。
 - `v` 与当前版本一致：`Cache-Control: private, max-age=31536000, immutable`、`ETag`；
 - `v` 缺失或与当前版本不一致：`Cache-Control: private, no-cache`、最新内容、`X-Workspace-Version`；
 - `If-None-Match` 命中当前 ETag：304。
@@ -99,8 +106,17 @@ GET /api/agent/conversation/sessions/{sessionId}/subagents
 - 目录端点先校验会话访问权限，只返回当前会话**直接**子 Agent，不分页整棵树、
   不回放 messages/run；`endedLimit` 默认 20、上限 100；`endedCursor` 是 opaque
   base64url `(endedAt, childSessionId)`，非法游标返回结构化错误而不是回第一页。
+- 目录查询按“运行中名册 + 已结束分页”拆开：运行中名册单独读取；已结束页只按
+  cursor 查当前页，并按页内 `childSessionId` 批量补直接派发/后台任务元数据；无子会话
+  的终态后台任务只在第一页合并并计入 `endedTotal`。每页不再重查三路各 500 条全量
+  名册。
 - 响应包含 `revision / childSessionIds / running[] / ended { total, items[],
   nextCursor, hasMore } / degraded?`。
+- 普通主会话 `/rows` 只返回主会话自己的行；子 Agent/孙 Agent 面板打开后继续使用同一
+  个 `/rows` 与 `/rows/stream` 按需加载，不新增第二套轨迹协议。按 `requestId` 定位
+  轮次先查 run 摘要取 `turnId`，按 `turnId` 取整轮优先走
+  `ExecutionLedgerQueryService.queryRunsByTurnId`，只有历史数据缺少 `turn_id` 时
+  才做有界兼容回退。
 - `/sessions/{sessionId}/tree` 保留原语义与有界树可视化，不承担名册分页职责；
   其 100 节点上限不影响头部名册与目录分页。
 - `/turns/{turnId}/replay` 是只读展示回放：复用冷读单轮投影，一次返回根轮次与

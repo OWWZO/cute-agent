@@ -4,7 +4,7 @@ type: explanation
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-12-08
+last_reviewed: 2026-12-15
 verified_commit: 86e17304
 scope: workspace + artifacts + file preview + action view
 source_zread:
@@ -57,18 +57,20 @@ superseded_by:
 1. `WorkspaceFileRegistration` / CLI 产物物化 / 代码执行工具照常发送 `file` 事件；
 2. `WorkspaceFileEventPrinter` 把 `file` 事件留给子会话投影流（或透传回退的父流），保持原有时间线行为；
 3. 同一事件同时发布到**根会话**事件总线，`packageType=workspace_file`；
-4. 前端常驻控制流消费该帧，只把它当作“workspace 变了”的失效信号；
-5. 事件带 `relativePath` 时，`useSessionWorkspaceFiles` 只对受影响路径调用
-   `GET /api/agent/workspace/files/stat`，用返回的版本化 URL 更新文件列表；
-   事件没有路径、路径过多或 stat 失败时才回退重读
-   `GET /api/agent/workspace/files/tree?sessionId=...`。
+4. 前端常驻控制流消费该帧，只把它当作“workspace 变了”的失效信号，并通过
+   `sessionNoticeBus` 发布 `workspace.changed` 会话通知；
+5. 已打开的工作区目录浏览器只更新受影响的已加载目录：事件带 `relativePath` 时
+   对路径调用 `GET /api/agent/workspace/files/stat`，命中已有条目就原地更新，
+   目录或 stat 失败时只重读该父目录这一层；未打开工作区时只记脏标记，不发请求。
+   完整清单 `useSessionWorkspaceFiles` 只在调用方显式加载过时才按原规则刷新缓存；
+   结论卡有 `$$$` 文件段但清单尚未加载且匹配不全时，`useSessionFileTasks` 会显式
+   补拉一次清单，保证首屏摘要不展开轨迹也能匹配出文件卡。
 
 文件事实不再来自会话产物索引。读取面通过 `WorkspaceStore` 端口取数：本地实现
 `LocalFsWorkspaceStore` 直接遍历 `WorkspaceService.resolveSessionWorkspaceRoot`
 返回的根目录；接远端沙箱或对象存储时替换实现即可，URL 契约不变。子会话沿
 `parent_session_id` 上溯，因此主 Agent、子 Agent、后台 Agent 写出的文件进入同一棵树。
-`workspace_file` 事件只负责低延迟提示，漏帧不会造成永久缺项：切会话、刷新、
-打开文件面板都会重新读取 tree。
+`workspace_file` 事件只负责低延迟提示，漏帧由用户打开目录层时重新读取该层补偿。
 
 内容预览走 `GET /api/agent/workspace/{sessionId}/content?path=...&v=...`，不带 token：
 拿到 `sessionId + 精确相对路径` 即可读取，刚写完的文件第一次点击就能打开，
@@ -81,12 +83,26 @@ superseded_by:
 版本不一致时返回 `private, no-cache` 和最新内容；`If-None-Match` 命中时返回 304。
 这样文件未变时走浏览器缓存，文件变更时 URL 变化、立即读取最新版本。
 
-左侧「会话文件」列表同样以 workspace 清单为唯一事实源：清单加载完成后，
-不再把每轮 run 的 artifact 合并进列表，只保留 workspace 树和当前流式任务。
-artifact 只在清单尚未到达（草稿会话、首屏请求中）时兜底。原因是 artifact 按
-根会话的 run 登记、身份键是文件服务 URL，而 workspace 条目的身份键是相对路径；
-两者混用会让父会话多出重复或已删除的历史条目，子会话没有这些 run，看起来就像
-“进入子会话后文件变少”。父、子会话应始终看到同一棵 workspace 树。
+### 工作区目录按层懒加载（2026-12-15）
+
+切换会话、恢复会话时不再自动扫描整棵工作区；`sessionWorkspaceFiles` 只保留为显式的
+完整清单能力，聊天任务与 artifact 仍通过 `collectWorkspaceFiles(taskList)` /
+`sessionArtifactFiles` 解析，不再反向触发全树扫描。
+
+- 右侧工作区真正展开并显示“工作区首页”时，`useWorkspaceDirectoryBrowser` 才请求根层：
+  `GET /api/agent/workspace/files/tree?sessionId=...&maxDepth=1&includeDirectories=true&limit=500`。
+  背景保活实例和已收起的工作区不请求文件目录。
+- 用户展开某个文件夹时才请求该文件夹这一层（带 `path=<relativePath>`），命中缓存后
+  折叠再展也不重复请求；切换会话清空该会话的目录缓存。
+- 后端 `WorkspaceStore.list(..., includeDirectories)` / `LocalFsWorkspaceStore` 在
+  `includeDirectories=true` 时返回当前遍历层的目录和文件：目录条目 `directory=true`、
+  `size=0`、`contentType=null`，`relativePath` 相对工作区根；继续跳过 `IGNORED_DIRS`
+  与 symlink。默认 `includeDirectories=false` 保持只返回文件的旧语义。
+- `WorkspaceFileTree` 复用原有行样式、图标和本地“显示更多”分页，增加目录加载态、
+  错误重试、空文件夹和 `truncated` 提示；`WorkspaceHomePanel` 与 `TaskFileSidebar`
+  接入同一个目录浏览器，任务产物清单仍作为独立兜底来源，不互相覆盖。
+- 工具卡/文件卡路径解析改为 `resolveWorkspaceFileByPathWithStat`：先查内存命中，未命中
+  按精确路径调用 `files/stat`，有界重试后仍失败由调用方走缺失提示，不再刷新整树。
 
 ## 模块边界
 
@@ -106,7 +122,8 @@ artifact 只在清单尚未到达（草稿会话、首屏请求中）时兜底�
 1. Agent 工具写入 workspace 文件。
 2. 文件变更进入 workspace read state / registration。
 3. 产物工具或上传器登记 artifact。
-4. `workspace_file` 事件携带路径时，前端逐文件 `stat`；没有路径或漏帧时重读 workspace tree。
+4. `workspace_file` 事件携带路径时，前端只 `stat` 已加载目录里的文件；目录或
+   stat 失败时重读该父目录层，未打开工作区时只记脏标记，不触发整树扫描。
 5. 文件标签以 `relativePath` 为身份；workspace catalog 的版本化 URL 优先，工具卡快照 URL 只做兜底。
 6. 刷新后从 session / replay 数据恢复 artifact 引用；打开文件时先对账版本，再决定命中缓存还是重载。
 
@@ -115,7 +132,7 @@ artifact 只在清单尚未到达（草稿会话、首屏请求中）时兜底�
 - 所有路径必须落在授权 workspace root。
 - 子 Agent 文件产物要保留根 session 归属，不能丢失 lineage。
 - 子 Agent 文件事件不能只写父 run 流；必须同时按根会话作用域发布。
-- `workspace_file` 控制帧不带 eventSeq，不能进入时间线回放；漏帧靠重新读取 workspace tree 补偿。
+- `workspace_file` 控制帧不带 eventSeq，不能进入时间线回放；漏帧靠打开/刷新对应目录层补偿。
 - 文件身份是 `relativePath`，不是某一次 artifact 的 URL；同路径的工具卡和文件树必须收敛到同一个 tab。
 - 有 `v` 且版本匹配的内容 URL 才允许 immutable；无版本或旧版本 URL 必须 no-cache。
 - `/files` 是后台对齐读取，失败不弹全局 toast；草稿会话（只有前端 sessionId）不建控制流。
@@ -144,6 +161,12 @@ artifact 只在清单尚未到达（草稿会话、首屏请求中）时兜底�
   - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/tool/workspace/WorkspaceSessionFileMaterializer.java`
   - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/tool/workspace/SessionFileContextFormatter.java`
   - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/tool/workspace/WorkspacePaths.java`
+  - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/tool/workspace/WorkspaceStore.java`
+  - `Cute-agent-infrastructure/src/main/java/org/wwz/ai/infrastructure/workspace/LocalFsWorkspaceStore.java`
+  - `Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/agent/AgentWorkspaceController.java`
+  - `ui/src/components/ActionView/useWorkspaceDirectoryBrowser.ts`
+  - `ui/src/components/ActionView/WorkspaceFileTree.tsx`
+  - `ui/src/components/ActionView/workspaceFiles.ts`
   - `ui/src/components/ActionView/workspaceTabsModel.ts`
 - 保护测试：
   - `Cute-agent-app/src/test/java/org/wwz/ai/test/domain/WorkspacePathsTest.java`
@@ -151,6 +174,12 @@ artifact 只在清单尚未到达（草稿会话、首屏请求中）时兜底�
   - `Cute-agent-app/src/test/java/org/wwz/ai/test/spring/ai/WorkspaceSessionFileMaterializerTest.java`
   - `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/workspace/SessionFileContextFormatterTest.java`
   - `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/agent/BaseAgentTurnFileContextTest.java`
+  - `Cute-agent-app/src/test/java/org/wwz/ai/test/infrastructure/LocalFsWorkspaceStoreTest.java`
+  - `Cute-agent-case/src/test/java/org/wwz/ai/application/agent/file/WorkspaceFileApplicationServiceTest.java`
+  - `ui/src/components/ActionView/useWorkspaceDirectoryBrowser.test.tsx`
+  - `ui/src/components/ActionView/WorkspaceFileTree.test.tsx`
+  - `ui/src/components/ActionView/workspaceFiles.test.ts`
+  - `ui/src/pages/Home/useSessionWorkspaceFiles.test.tsx`
   - `ui/src/utils/chat.test.ts`
   - `ui/src/conversation/render/conversationToolTask.test.ts`
 - 修改检查清单：

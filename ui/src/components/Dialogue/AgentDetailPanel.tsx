@@ -57,6 +57,8 @@ type AgentDetailPanelProps = {
   chat: CHAT.ChatItem;
   previewChildSessionId?: string;
   previewChildRequestId?: string;
+  /** 当前面板是否真正打开；关闭/后台实例不得订阅子会话轨迹。 */
+  panelOpen?: boolean;
   onClose?: () => void;
   /**
    * 作为右侧工作区 tab 内容渲染（而非独占面板）。
@@ -86,6 +88,7 @@ export const AgentDetailPanel = memo(function AgentDetailPanel({
   previewRef,
   chat,
   previewChildSessionId,
+  panelOpen = true,
   onClose,
   embedded = false,
   changeActiveChat,
@@ -141,9 +144,11 @@ export const AgentDetailPanel = memo(function AgentDetailPanel({
       : undefined;
   const replayChildMissing =
     replayHostActive && Boolean(childSessionId) && !replayChildProjection;
+  const liveTraceEnabled =
+    panelOpen && Boolean(childSessionId) && !replayHostActive;
   const liveProjection = useConversationProjection(
     childSessionId,
-    Boolean(childSessionId) && !replayHostActive
+    liveTraceEnabled
   );
   const projection = replayChildProjection ?? liveProjection;
   // 身份只有两种真实状态：还在建立（运行中）或账本里确实没有独立会话。

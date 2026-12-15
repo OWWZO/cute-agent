@@ -38,3 +38,66 @@ describe("WorkspaceFileTree 分页", () => {
     expect(html).not.toContain("显示更多");
   });
 });
+
+describe("WorkspaceFileTree 懒加载目录", () => {
+  const directoryNodes: WorkspaceTreeNode[] = [
+    {
+      kind: "dir",
+      name: "notes",
+      path: "notes",
+      size: 0,
+      children: [
+        {
+          kind: "file",
+          name: "report.md",
+          path: "notes/report.md",
+          size: 12,
+          file: {
+            name: "report.md",
+            type: "md",
+            url: "https://example.com/report.md",
+          },
+        } as unknown as WorkspaceTreeNode,
+      ],
+    },
+  ];
+
+  it("懒加载模式不自动展开根层目录，避免打开面板就请求所有子目录", () => {
+    const collapsed = renderToStaticMarkup(
+      <WorkspaceFileTree
+        nodes={directoryNodes}
+        autoExpandRootDirectories={false}
+      />
+    );
+    expect(collapsed).toContain("notes");
+    expect(collapsed).not.toContain("report.md");
+
+    const expanded = renderToStaticMarkup(
+      <WorkspaceFileTree nodes={directoryNodes} />
+    );
+    expect(expanded).toContain("report.md");
+  });
+
+  it("展示目录加载中、失败重试与截断提示", () => {
+    const html = renderToStaticMarkup(
+      <WorkspaceFileTree
+        nodes={directoryNodes}
+        directoryStates={
+          new Map([
+            [
+              "notes",
+              {
+                status: "error" as const,
+                truncated: true,
+                total: 500,
+                error: "network",
+              },
+            ],
+          ])
+        }
+      />
+    );
+    expect(html).toContain("network，点击重试");
+    expect(html).toContain("仅显示前 500 项");
+  });
+});

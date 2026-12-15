@@ -64,6 +64,10 @@ Service 先调用 `ConversationSessionAuthorizationService.ensureExistingSession
 - `files/tree` 和 `files/stat` 先做会话归属校验，再通过
   `LocalFsWorkspaceStore` 解析根 workspace；子会话沿
   `parent_session_id` 上溯到根，因此主 Agent、子 Agent、后台 Agent 共享文件树。
+- `files/tree` 支持可选 `path`、`limit`、`maxDepth` 与 `includeDirectories`（默认
+  `false` 只返回文件，保持旧调用兼容）；传 `includeDirectories=true` 时当前遍历层
+  的目录也作为条目返回（`directory=true`、`size=0`、`contentType=null`）。右侧工作区
+  显式传 `maxDepth=1&includeDirectories=true`，展开文件夹时再带 `path` 请求下一层。
 - 遍历默认最多 2000 个文件、12 层目录；每次请求上限 5000 个文件、24 层。
 - 跳过 `.git`、`.svn`、`.hg`、`.cute`、`node_modules`、`.venv`、`__pycache__`、
   `.cache` 和符号链接。

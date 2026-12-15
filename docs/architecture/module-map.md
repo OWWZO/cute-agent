@@ -4,7 +4,7 @@ type: explanation
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-11-29
+last_reviewed: 2026-12-15
 verified_commit: 86e17304
 scope: Java 多模块 + ui + cute-tool + db
 source_zread: 2026-11-29-111909
@@ -61,6 +61,25 @@ superseded_by:
 依赖方向：`app → trigger → case → domain → types`；`infrastructure` 反向实现领域端口。
 
 注意：Maven `groupId = cn.bugstack.ai`，Java 包根是 `org.wwz.ai.*`；`case` 模块包名是 `org.wwz.ai.application.*`，不是 `org.wwz.ai.case.*`。
+
+### 会话读路径职责（2026-12-15）
+
+- `Cute-agent-domain/.../ledger/ExecutionLedgerQueryService.java` 暴露按 `turnId`
+  直查整轮 run（`queryRunsByTurnId`）、按 `requestId` 查 run 摘要，以及按
+  `childSessionId` 批量读取会话视图、直接派发和按状态拆分后台任务的端口。
+- `Cute-agent-infrastructure/.../ExecutionLedgerReadRepository.java` 与
+  `MyBatisTasklistPersistence.java` 把上述查询落到现有的 session/run/tool/background
+  mapper；`queryDirectSubagentIds`、`querySessionViewsByIds`、
+  `queryDirectSubagentDispatchesByChildSessionIds`、`findActiveBackgroundTasks...`、
+  `findBackgroundTasks...ByChildSessionIds`、`findTerminalUnboundBackgroundTasks...`
+  都是按边界收敛后的定向查询，不再要求调用方先拉 500 条全量再内存筛选。
+- `Cute-agent-case/.../conversation/SubagentDirectoryApplicationService.java` 负责把
+  运行中名册与已结束分页拆开：主会话快照只需运行中名册 + 当前行涉及的子会话条目，
+  已结束页只补当前页元数据；`SessionProjectionService` 按 `requestId` / `turnId`
+  直接定位轮次，不再翻页扫描最多 5000 个 run。
+- `Cute-agent-domain/.../tool/workspace/WorkspaceStore.java` 与
+  `LocalFsWorkspaceStore.java` 提供按层目录语义；`AgentWorkspaceController` /
+  `WorkspaceFileApplicationService` 只透传查询参数，不把目录扫描逻辑上移到应用层。
 
 ## 关键不变量
 

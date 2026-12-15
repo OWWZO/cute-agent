@@ -46,11 +46,18 @@ public class AgentWorkspaceController {
             @RequestParam("sessionId") String sessionId,
             @RequestParam(name = "path", required = false) String path,
             @RequestParam(name = "limit", required = false) Integer limit,
-            @RequestParam(name = "maxDepth", required = false) Integer maxDepth) {
+            @RequestParam(name = "maxDepth", required = false) Integer maxDepth,
+            @RequestParam(name = "includeDirectories", required = false,
+                    defaultValue = "false") boolean includeDirectories) {
         try {
             WorkspaceFileApplicationService.WorkspaceFileTree tree =
                     workspaceFileApplicationService.listTree(
-                            UserRequestContext.requireUserId(), sessionId, path, limit, maxDepth);
+                            UserRequestContext.requireUserId(),
+                            sessionId,
+                            path,
+                            limit,
+                            maxDepth,
+                            includeDirectories);
             return Response.<WorkspaceFileTreeRespVO>builder()
                     .code(ResponseCode.SUCCESS.getCode())
                     .info(ResponseCode.SUCCESS.getInfo())

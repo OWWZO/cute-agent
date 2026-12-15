@@ -4,7 +4,7 @@ type: explanation
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-11-29
+last_reviewed: 2026-12-15
 verified_commit: 86e17304
 scope: ui + trigger + case + domain + infrastructure
 source_zread: 2026-11-29-111909
@@ -86,6 +86,19 @@ GET /api/agent/session/{id}/stream
 | 游标 | `lastEventSeq` / `Last-Event-ID` | `logEpoch + seq`；重连直接重取完整快照 |
 | 数据源 | 投影缓冲 + 事件总线 | `SessionProjectionService` + Execution Ledger |
 | 终态 | `follow_idle` / `follow_pending` 表达 attach 状态 | 轮次头 run 状态；终态以 Ledger 为准 |
+
+### 读路径按需加载（2026-12-15）
+
+- 主会话 `/rows` 只返回主会话自己的轮次与行；子 Agent/孙 Agent 面板打开时才通过同一个
+  `/rows` + `/rows/stream` 订阅对应会话，不预取子会话轨迹。
+- 按轮补齐不再扫描整段 run：`requestId → queryRunSummary → turnId`，再按
+  `queryRunsByTurnId(sessionId, turnId)` 一次取整轮（含 resume 续跑段）；只有历史数据
+  缺少 `turn_id` 时才走有界兼容回退。
+- 直接子 Agent 目录把“运行中名册”和“已结束分页”拆开：已结束页只按 cursor 查当前页，
+  按页内 `childSessionId` 批量补派发/后台任务元数据；主快照不再合并全部已结束目录。
+- 工作区 `GET /api/agent/workspace/files/tree` 支持 `includeDirectories` 与
+  `maxDepth=1`，右侧目录浏览器只在下真正展示时按目录层请求；事件刷新只 `stat`
+  已加载目录里的受影响路径。
 
 ## 关键不变量
 

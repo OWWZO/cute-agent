@@ -602,7 +602,8 @@ rows/stream ──hello/snapshot/delta──▶ sessionConnection（per-session 
 
 ### 7.7 尚未完成
 
-- 文件树仍是“会话产物”口径，不是 workspace 投影。
+- ~~文件树仍是“会话产物”口径，不是 workspace 投影。~~ 2026-12-15 已落地按层读取的
+  workspace 目录浏览器，见 7.19；聊天任务产物清单仍保留为独立兜底来源。
 - 活投影的冷启动是全量重建；长历史会话在每次新 run 启动时会有一次可感知的重建开销，
   后续需要按 run 增量续接。
 
@@ -834,7 +835,9 @@ rows/stream ──hello/snapshot/delta──▶ sessionConnection（per-session 
 - 轮头 payload 固定带 `toolCount / stepCount / hasTrajectory`；
   `hasTrajectory=true` 且行里没有 `toolCall/reasoning` 时，前端才认为轨迹未加载。
 - 按轮补齐走 `sessions/{sessionId}/turns/{turnId}/rows`；
-  最近窗口找不到时服务端按 run 顺序有界扫描，包含 resume 续跑段。
+  最近窗口找不到时服务端优先按 `turnId` 调用 `queryRunsByTurnId` 直接定位该轮
+  （包含 resume 续跑段），只有历史脏数据缺少 `turn_id` 时才走有界兼容扫描；
+  按 requestId 定位轮次也优先走 `queryRunSummary(requestId)`，不再无条件扫描 5000 run。
 - 补回的行只做 rowId upsert（`mergeRows`），**不改变** `seq / logEpoch / state`；
   它只补行，不是快照，禁止整体替换。
 - 展开入口复用现有 `ReplayDisclosure`（“已工作 X” + 箭头），不新增一套视觉语言。
@@ -903,3 +906,47 @@ GET /api/agent/conversation/sessions/{sessionId}/turns/{turnId}/replay?protocolV
   `AgentConversationProjectionControllerReplayTest`、`replayScript.test.ts`、
   `replayProjection.test.ts`、`ConversationTurnView.test.tsx`、
   `AgentDetailPanel.test.tsx`、`MessageToolbar.test.tsx`、`ConclusionSection.test.tsx`。
+
+### 7.19 普通 Agent 执行轨迹懒加载与读路径性能（2026-12-15）
+
+本节只描述普通聊天/子 Agent 面板的按需读取；7.18 的单轮只读展示回放及其
+`ConversationTurnReplayApplicationService` / `ui/src/conversation/replay/` 不在本次
+改造范围。两者共享 `ConversationSnapshot`、`ConversationRow` 与 `SessionPane` /
+`ConversationTurnView` 渲染，但加载边界不同。
+
+- **普通轨迹只在面板打开时订阅**：主会话只读自己的 `rows` / `rows/stream`；子 Agent
+  卡片所需的 `childSessionId`、`childRequestId`、`toolCallId` 等来自父行与轻量名册，
+  不预取子会话 `rows`。`AgentPreviewTab` 用 `useExistingConversationProjection` 只读
+  已存在的来源会话 store，不再为找卡片身份新建 SSE；`AgentDetailPanel` 以
+  `panelOpen && !replayHostActive` 作为普通订阅 gate，孙 Agent 继续逐层打开、逐层加载。
+- **运行中与已结束体验不变**：运行中子会话继续使用快照 + 增量 SSE；已结束子会话展示
+  落库轨迹；关闭面板/切换会话时沿用 `sessionConnection` 租约释放与缓存清理。未新增
+  轨迹 API、`ConversationRow` 类型或专用渲染组件。
+- **子 Agent 目录拆分读取**：`SubagentDirectoryApplicationService` 把运行中名册与已结束
+  分页拆开。`queryDirectory` 不再每页调用三路各 500 条全量 `load`；第一页合并无子会话
+  终态后台任务，已结束页只查当前 cursor 页，并按页内 `childSessionId` 批量补派发/后台
+  任务元数据；`endedTotal` 用 SQL 计数，`revision` / `degraded` / cursor 语义保持。
+  `SessionProjectionService` 的主快照只读取运行中名册与当前行涉及的子会话条目。
+- **老轮次直接定位**：`SessionProjectionService#resolveTurnIdForRequest` 先
+  `queryRunSummary(requestId)` 校验会话并取 `turnId`；`findTurnRuns` 先
+  `queryRunsByTurnId(sessionId, turnId)`，继续按 `create_time ASC, id ASC` 保留 resume
+  续跑段。只有历史数据 `turn_id` 为空时才走有界兼容回退。
+- **工作区按层读取**：切换会话不再预扫工作区。`GET /api/agent/workspace/files/tree`
+  新增可选 `includeDirectories=false`；右侧目录浏览器显式传
+  `maxDepth=1&includeDirectories=true&path=<当前层>`，只加载当前目录层，展开子目录
+  才请求下一层。目录条目为 `directory=true / size=0 / contentType=null`，路径仍受
+  `WorkspacePathGuard` 约束；默认 `false` 保持旧文件清单兼容。
+- **事件与文件解析**：`workspace_file` 事件在前端广播为 `workspace.changed` 会话通知；
+  已加载目录按受影响父目录做精确 `stat` 或重读该层，未打开时只记脏标记。工具卡/文件卡
+  点击改走 `resolveWorkspaceFileByPathWithStat` + `files/stat`，不再为了解析一个路径
+  刷新整棵树。`useSessionWorkspaceFiles` 仅保留为显式完整清单能力。
+- **代码入口**：`SessionProjectionService`、`SubagentDirectoryApplicationService`、
+  `ExecutionLedgerQueryService`、`LocalFsWorkspaceStore`、`WorkspaceFileApplicationService`、
+  `AgentWorkspaceController`、`AgentDetailPanel`、`AgentPreviewTab`（`ChatView/index.tsx`）、
+  `useConversationProjection`、`useWorkspaceDirectoryBrowser`、`WorkspaceFileTree`、
+  `WorkspaceHomePanel`、`TaskFileSidebar`。
+- **保护测试**：`SessionProjectionServiceTest`、`SubagentDirectoryApplicationServiceTest`、
+  `LocalFsWorkspaceStoreTest`、`WorkspaceFileApplicationServiceTest`、
+  `AgentDetailPanel.test.tsx`、`AgentPreviewTab.test.tsx`、
+  `useWorkspaceDirectoryBrowser.test.tsx`、`WorkspaceFileTree.test.tsx`、
+  `workspaceFiles.test.ts`、`useSessionWorkspaceFiles.test.tsx`。

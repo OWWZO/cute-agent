@@ -68,7 +68,7 @@ superseded_by:
 
 | kind | 来源控制帧 | 前端动作 |
 |---|---|---|
-| `workspace.changed` | `workspace_file` | 携带 `paths` 时逐文件 `stat`；无 `paths` 时重读 workspace tree |
+| `workspace.changed` | `workspace_file` | 只刷新已加载目录：携带 `paths` 时按受影响父目录 `stat`；无 `paths` 时重读已加载目录层，不触发整树扫描 |
 | `background.wake` | `run_wake` | 建占位轮 / 订阅新 requestId；typed `origin` / `originMeta` 由快照/增量投影落到 turnHeader |
 | `background.settled` | `background_task_settled` | 收敛父卡片、刷新会话级名册与 `backgroundWorks` |
 | `background.wake_failed` | `run_wake_failed` | 移除占位轮并提示 |
@@ -177,9 +177,10 @@ superseded_by:
 
 它是“workspace 变了”的失效信号，不进入时间线、不带 `eventSeq`、不进入回放缓冲。
 投影会把帧里的 `relativePath` / `fileInfo` / `artifactRefs` 收敛成
-`workspace.changed.paths`：前端收到后只对受影响路径调用 `stat`，没有路径时才重读
-`GET /api/agent/workspace/files/tree`。后台子 Agent、前台子 Agent 和任意深度嵌套
-子 Agent 都发布到同一根会话；漏帧由重新读取 workspace tree 兜底。
+`workspace.changed.paths`：前端通过会话通知总线下发，目录浏览器只对已加载目录里的
+受影响路径调用 `stat`，目录变化或 stat 失败时只重读该父目录这一层；未打开工作区时
+只记脏标记。后台子 Agent、前台子 Agent 和任意深度嵌套子 Agent 都发布到同一根会话；
+漏帧由打开/刷新对应目录层补偿，不触发整树扫描。
 
 ### 8. 前端 window 会话事件
 
@@ -210,7 +211,7 @@ superseded_by:
 - HITL yield 事件不能被终态流吞掉。
 - `run.*` 终态必须可被 replay 和 live stream 一致识别。
 - 子 Agent 的 `result` 事件带 `parentToolUseId` / `subAgentId`，不能误判为主结论。
-- `workspace_file` 是 workspace 失效信号，不是文件真相，也不是聊天消息；消费方不得把它写入时间线或结论，必须以 workspace tree 为准。
+- `workspace_file` 是 workspace 失效信号，不是文件真相，也不是聊天消息；消费方不得把它写入时间线或结论，必须以当前打开的目录层或精确 `stat` 结果为准。
 - run summary / replay 的 `runKind` 是后台唤醒轮的唯一分类依据；不能再用 `query` 是否为空推断。
 - `RUN_PENDING` 表示 run 行尚未创建，是可重试的 pending，不是用户可见失败。
 - 数据 Agent SSE 事件独立解析。

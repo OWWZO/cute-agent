@@ -1,4 +1,4 @@
-import { useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 
 import {
   buildSessionFileManifestTask,
@@ -8,6 +8,10 @@ import {
   flattenTasksWithFiles,
 } from "@/components/ActionView/workspaceFiles";
 import type { PanelItemType } from "@/components/ActionPanel";
+import {
+  pickFeaturedDeliveryFiles,
+  resolveTaskSummaryArtifactKeys,
+} from "@/components/Dialogue/contentHelpers";
 import { collectSessionArtifactFiles } from "@/utils/markdownArtifacts";
 import {
   getFileSnapshot,
@@ -23,7 +27,37 @@ type UseSessionFileTasksParams = {
   deferredChatList: CHAT.SessionTurnSummary[];
   sessionWorkspaceFiles: CHAT.TFile[];
   sessionWorkspaceFilesLoaded: boolean;
+  /** 首屏摘要不包含工具行，结论卡匹配文件时按需补拉一次会话文件清单。 */
+  ensureSessionWorkspaceFiles?: () => Promise<unknown> | void;
 };
+
+/**
+ * 结论卡里声明了、但当前会话文件还匹配不全的 `$$$` 路径。
+ *
+ * <p>首屏摘要只返回轮头、提问和终答，工具行要展开才补拉；结论卡不能把
+ * 文件匹配押在“用户展开轨迹”上。这里返回待匹配路径，调用方据此按需补拉
+ * 一次会话文件清单。</p>
+ */
+export function collectPendingArtifactKeys(
+  chatList: CHAT.SessionTurnSummary[],
+  sessionFiles: CHAT.TFile[]
+): string[] {
+  const pending = new Set<string>();
+  for (const chat of chatList) {
+    if (!chat.conclusion) {
+      continue;
+    }
+    const keys = resolveTaskSummaryArtifactKeys(chat.conclusion);
+    if (!keys.length) {
+      continue;
+    }
+    const matched = pickFeaturedDeliveryFiles(chat.conclusion, sessionFiles);
+    if (matched.length < keys.length) {
+      keys.forEach((key) => pending.add(key));
+    }
+  }
+  return [...pending];
+}
 
 /**
  * 会话级文件与产物的唯一缓存边界。
@@ -38,6 +72,7 @@ export function useSessionFileTasks({
   deferredChatList,
   sessionWorkspaceFiles,
   sessionWorkspaceFilesLoaded,
+  ensureSessionWorkspaceFiles,
 }: UseSessionFileTasksParams) {
   const sessionFileManifestTask = useMemo(
     () => buildSessionFileManifestTask(sessionWorkspaceFiles),
@@ -181,6 +216,49 @@ export function useSessionFileTasks({
     };
     return next;
   }, [workspaceSessionKey, deferredChatList, sessionFileTasks]);
+
+  /**
+   * 结论卡里的 `$$$` 文件段需要会话文件清单才能匹配成卡片；首屏摘要只返回
+   * 轮头、提问和终答，工具行要展开才补拉，不能把卡片押在“用户展开轨迹”上。
+   * 清单尚未加载且路径匹配不全时，按需补拉一次；同一组待匹配路径只尝试一次。
+   */
+  const pendingArtifactSignature = useMemo(() => {
+    if (sessionWorkspaceFilesLoaded) {
+      return "";
+    }
+    const pending = collectPendingArtifactKeys(
+      visibleChatList,
+      sessionArtifactFiles
+    );
+    return pending.length ? `${workspaceSessionKey}::${pending.join("|")}` : "";
+  }, [
+    sessionArtifactFiles,
+    sessionWorkspaceFilesLoaded,
+    visibleChatList,
+    workspaceSessionKey,
+  ]);
+
+  const ensuredArtifactRef = useRef({ sessionKey: "", signature: "" });
+  useEffect(() => {
+    if (!pendingArtifactSignature || !ensureSessionWorkspaceFiles) {
+      return;
+    }
+    if (
+      ensuredArtifactRef.current.sessionKey === workspaceSessionKey &&
+      ensuredArtifactRef.current.signature === pendingArtifactSignature
+    ) {
+      return;
+    }
+    ensuredArtifactRef.current = {
+      sessionKey: workspaceSessionKey,
+      signature: pendingArtifactSignature,
+    };
+    void ensureSessionWorkspaceFiles();
+  }, [
+    ensureSessionWorkspaceFiles,
+    pendingArtifactSignature,
+    workspaceSessionKey,
+  ]);
 
   return { sessionFileTasks, sessionArtifactFiles };
 }

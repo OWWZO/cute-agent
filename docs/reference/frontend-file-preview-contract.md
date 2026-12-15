@@ -4,7 +4,7 @@ type: reference
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-12-07
+last_reviewed: 2026-12-15
 verified_commit: 86e17304
 scope: frontend file preview kind + action panel dispatch
 source_zread:
@@ -40,17 +40,22 @@ superseded_by:
   - `ui/src/components/ActionPanel/dataQueryModel.ts`
   - `ui/src/components/ActionView/workspaceFiles.ts`
   - `ui/src/components/ActionView/fileTabFreshness.ts`
+  - `ui/src/components/ActionView/useWorkspaceDirectoryBrowser.ts`
+  - `ui/src/components/ActionView/WorkspaceFileTree.tsx`
   - `ui/src/services/agentWorkspace.ts`
   - `ui/src/pages/Home/useSessionWorkspaceFiles.ts`
   - `ui/src/components/Dialogue/tools/toolPreviewSource.ts`
   - `ui/src/components/ChatView/index.tsx`（文件 chip 打开入口）
-  - `ui/src/pages/Home/index.tsx`（文件事件失效与 workspace 树刷新）
+  - `ui/src/pages/Home/index.tsx`（文件事件广播与目录浏览器接线）
 - 保护测试：
   - `ui/src/components/ActionPanel/fileContentRender.test.ts`
   - `ui/src/components/ActionPanel/tableFileSize.test.ts`
   - `ui/src/components/ActionPanel/dataQueryModel.test.ts`
   - `ui/src/components/ChatView/workspaceTabSentinel.test.ts`
   - `ui/src/components/ActionView/workspaceFiles.test.ts`
+  - `ui/src/components/ActionView/useWorkspaceDirectoryBrowser.test.tsx`
+  - `ui/src/components/ActionView/WorkspaceFileTree.test.tsx`
+  - `ui/src/components/ChatView/AgentPreviewTab.test.tsx`
   - `ui/src/components/ActionView/fileTabFreshness.test.ts`
   - `ui/src/services/agentWorkspace.test.ts`
   - `ui/src/pages/Home/useSessionWorkspaceFiles.test.tsx`
@@ -65,16 +70,22 @@ superseded_by:
 - 后端 `WorkspaceFileEventPrinter` 把主 Agent、后台 Agent、任意层级子 Agent 的
   文件事件都发布到根会话总线；前端 `readWorkspaceFileEvent` 只认 `rootSessionId`
   对应的 workspace 事件。
-- `Home` 收到文件事件后不再把事件载荷直接拼进列表。事件带 `relativePath` 时，
-  `applyLiveWorkspaceFiles` 做 120ms 防抖后只对这些路径调用 `files/stat`；
-  事件没有路径、路径过多或 stat 失败时才回退重读
-  `GET /api/agent/workspace/files/tree`。事件仍只是“workspace 变了”的失效信号，
-  漏帧不影响最终一致性。
-- 常驻控制流每次（重）连都调用 `onWorkspaceFilesSync`，同样重读一次 workspace
-  树，补偿没有 `eventSeq` 的漏帧。
-- 文件 chip 打开时，`resolveWorkspaceFileByPathWithRefresh` 先查当前 workspace
-  清单；未命中再重读。默认只等一次；文件 chip 入口使用 3 次、每次 180ms 的
-  有界等待，避免“刚写完、列表还没刷新”被误报成“文件不存在”。
+- `Home` 收到文件事件后不再把事件载荷直接拼进列表，也不在切换会话时扫描整棵工作区。
+  前端把事件发布为 `workspace.changed` 会话通知：目录浏览器只对已加载目录里的受影响
+  路径做防抖 `files/stat`，目录变化或 stat 失败时只重读该父目录这一层；未打开工作区
+  时只记脏标记。`useSessionWorkspaceFiles` 只在调用方显式加载过完整清单缓存时才刷新，
+  常驻控制流重连也不会擅自触发整树扫描。
+- 结论卡里的 `$$$` 文件段需要会话文件清单才能匹配成卡；首屏摘要不含工具行，
+  `useSessionFileTasks` 在清单尚未加载且路径匹配不全时，会显式调用一次
+  `ensureCurrentSessionWorkspaceFiles` 按需补拉，不依赖用户展开执行轨迹。
+- 右侧工作区目录按层加载：根层与每个展开的文件夹分别调用
+  `GET /api/agent/workspace/files/tree?path=...&maxDepth=1&includeDirectories=true`；
+  默认 `includeDirectories=false` 保持旧文件清单兼容。具体契约见
+  `docs/architecture/workspace-and-artifacts.md`。
+- 文件 chip 打开时，`resolveWorkspaceFileByPathWithStat` 先查当前内存清单；未命中按
+  精确路径调用 `files/stat`，不再为了一个路径刷新整棵树。默认只等一次；文件 chip
+  入口使用 3 次、每次 180ms 的有界等待，避免“刚写完、列表还没刷新”被误报成
+  “文件不存在”。
 - `write` 工具的正文就在入参里。点文件名 chip 时即使产物 URL 还没登记，
   `buildToolPreviewSource` 也会把写入正文作为 `fallbackContent` 交给文件 source，
   所以刚写完的文件可以立即打开；索引追上后再走完整文件 URL。

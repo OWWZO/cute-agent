@@ -230,6 +230,25 @@ describe("AgentDetailPanel conversation projection", () => {
     expect(spy.mock.calls[0]?.[1]).toBe(true);
   });
 
+  it("面板未打开时不订阅子会话轨迹", async () => {
+    vi.stubEnv("VITE_SUBAGENT_CHILD_SESSION", "1");
+    vi.resetModules();
+    const spy = await mockProjection(projection());
+    const { AgentDetailPanel: Panel } = await import("./AgentDetailPanel");
+
+    renderToStaticMarkup(
+      <Panel
+        {...agentProps(childSessionTool)}
+        panelOpen={false}
+        chat={childSessionChat}
+        onClose={vi.fn()}
+      />
+    );
+
+    expect(spy.mock.calls[0]?.[0]).toBe("sub_agent-1");
+    expect(spy.mock.calls[0]?.[1]).toBe(false);
+  });
+
   it("终态子会话没有行时显示无轨迹空态", async () => {
     vi.stubEnv("VITE_SUBAGENT_CHILD_SESSION", "1");
     vi.resetModules();

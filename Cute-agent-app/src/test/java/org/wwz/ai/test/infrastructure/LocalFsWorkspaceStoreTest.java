@@ -34,6 +34,67 @@ public class LocalFsWorkspaceStoreTest {
     }
 
     @Test
+    public void listsOnlyCurrentDirectoryLayerWhenDirectoriesRequested() throws Exception {
+        Path root = Files.createTempDirectory("workspace-directory-layer");
+        Files.createDirectories(root.resolve("notes/sub"));
+        Files.writeString(root.resolve("notes/report.md"), "hello", StandardCharsets.UTF_8);
+        Files.writeString(root.resolve("notes/sub/child.md"), "child", StandardCharsets.UTF_8);
+        Files.writeString(root.resolve("root.txt"), "root", StandardCharsets.UTF_8);
+        Files.createDirectories(root.resolve("node_modules/pkg"));
+        Files.writeString(root.resolve("node_modules/pkg/index.js"), "hidden", StandardCharsets.UTF_8);
+
+        WorkspaceStore.WorkspaceTree tree =
+                store(root).list("session-1", null, 100, 1, true);
+
+        List<String> paths = tree.files().stream()
+                .map(WorkspaceStore.WorkspaceEntry::relativePath)
+                .toList();
+        Assert.assertEquals(2, paths.size());
+        Assert.assertTrue(paths.contains("notes"));
+        Assert.assertTrue(paths.contains("root.txt"));
+        WorkspaceStore.WorkspaceEntry notes = tree.files().stream()
+                .filter(entry -> "notes".equals(entry.relativePath()))
+                .findFirst()
+                .orElseThrow();
+        Assert.assertTrue(notes.directory());
+        Assert.assertNull(notes.contentType());
+        Assert.assertFalse(tree.truncated());
+    }
+
+    @Test
+    public void listsChildDirectoryLayerByPath() throws Exception {
+        Path root = Files.createTempDirectory("workspace-directory-child");
+        Files.createDirectories(root.resolve("notes/sub"));
+        Files.writeString(root.resolve("notes/report.md"), "hello", StandardCharsets.UTF_8);
+        Files.writeString(root.resolve("notes/sub/child.md"), "child", StandardCharsets.UTF_8);
+
+        WorkspaceStore.WorkspaceTree tree =
+                store(root).list("session-1", "notes", 100, 1, true);
+
+        List<String> paths = tree.files().stream()
+                .map(WorkspaceStore.WorkspaceEntry::relativePath)
+                .toList();
+        Assert.assertEquals(2, paths.size());
+        Assert.assertTrue(paths.contains("notes/report.md"));
+        Assert.assertTrue(paths.contains("notes/sub"));
+        Assert.assertTrue(tree.files().stream()
+                .anyMatch(entry -> "notes/sub".equals(entry.relativePath()) && entry.directory()));
+    }
+
+    @Test
+    public void doesNotMarkDirectoryLayerTruncatedWhenLimitMatchesExactly() throws Exception {
+        Path root = Files.createTempDirectory("workspace-directory-limit");
+        Files.createDirectories(root.resolve("alpha"));
+        Files.writeString(root.resolve("root.txt"), "root", StandardCharsets.UTF_8);
+
+        WorkspaceStore.WorkspaceTree tree =
+                store(root).list("session-1", null, 2, 1, true);
+
+        Assert.assertEquals(2, tree.files().size());
+        Assert.assertFalse(tree.truncated());
+    }
+
+    @Test
     public void returnsEmptyTreeWhenWorkspaceRootDoesNotExist() throws Exception {
         Path root = Files.createTempDirectory("workspace-file-absent").resolve("absent");
 

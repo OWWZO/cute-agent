@@ -27,6 +27,11 @@ superseded_by:
 > 同时新展示链路已退役 `runKind=background_wake` / `resume_` 前缀推断，改读持久化 `turn_origin` 与结构化 `turnId`；
 > 旧历史缺列只允许读取侧做最小归一化兜底。
 
+> 2026-12-15 补充：普通执行轨迹按需加载与三条读路径优化已落地，
+> “切换会话全扫 2000 文件”“翻已结束目录每页合并三路各 500 条”“老轮次最多扫描 5000 个 run”
+> 都是已替换的旧实现。单轮“回放本轮执行轨迹”仍按其独立契约返回 `subSessions` 树，
+> 不能用它推断普通子 Agent 面板也做递归预取。
+
 ## 它解决什么问题
 
 这个项目里有些文档、图表、快照曾经有用，但不能直接当当前事实。本文集中列出它们，避免新人或 Agent 误用。
@@ -77,6 +82,10 @@ superseded_by:
 | `runKind=background_wake` / `resume_` 前缀推断轮次来源 | 新链路已退役（2026-12-14），仅保留旧数据只读兜底 | 按旧文档实现会重新引入前后端语义漂移 | 新链路只消费 `turn_origin` / `turnHeader.origin+originMeta` 与结构化 `turnId`；记录见 `2026-12-14-zcode-agent-roster-and-background-result-alignment-plan.md` |
 | `runtime/skills/bsk-browser/SKILL.md` 的 `tab select --tab-id` 写法 | 已修正（2026-12-13） | skill 与 CLI 参数模型相反，模型照写必然 `unknown option '--tab-id'` | 以 `Cute-BrowserStack/adapter-host/src/bsk-cli.ts:1574/2938` 为准：`--session` / `--tab-id` 是全局参数，必须放在子命令前；`tab select <id>` 收位置参数，`tab create` 用 `--url` |
 | 把“回放”混成同一概念（`ReplayDisclosure`、`/runs/{requestId}/replay`、`/turns/{turnId}/replay`） | 已澄清（2026-12-15） | 容易误以为展示回放会重新执行模型/工具，或另建一套渲染组件 | `ReplayDisclosure` 只是历史展开/补拉；`/runs/{requestId}/replay` 是旧 run 级历史接口；`/turns/{turnId}/replay` 是只读单轮展示回放树，前端必须复用 `conversationProjectionStore` 归约与 `ConversationTurnView` / `AgentDetailPanel` 组件，契约见 `architecture/timeline-render-contract.md` 7.18 |
+| 旧文档中的“切换会话/文件事件自动全量扫描 workspace tree（默认 2000 文件、12 层）” | 已替换（2026-12-15） | 照旧实现会在每次切换或漏帧时重扫整棵工作区，拖慢大文件会话 | 当前只在右侧目录浏览器真正打开时按层请求 `files/tree?maxDepth=1&includeDirectories=true`；展开目录才请求下一层，`workspace.changed` 只 stat/刷新已加载目录；解析单个文件用 `files/stat`，完整 `sessionWorkspaceFiles` 只保留为显式能力 |
+| 旧文档中的“子 Agent 目录每翻一页都先合并直接子会话、后台任务、派发三路各 500 条” | 已替换（2026-12-15） | 子 Agent 多时翻页会重复读大量与当前页无关的数据 | 当前 `SubagentDirectoryApplicationService` 独立读取运行中名册，已结束页只查 cursor 当前页并按页内 `childSessionId` 补元数据；无子会话终态后台任务只合并第一页；主快照只查运行中名册和当前行涉及条目 |
+| 旧文档中的“定位老轮次要按 200 条一页最多扫描 5000 个 run” | 已替换（2026-12-15） | 长会话打开早期轮次会产生大量分页查询 | 当前按 `requestId` 查 run 摘要取 `turnId`，按 `turnId` 调 `queryRunsByTurnId` 直查整轮（含 resume）；只有历史数据缺少 `turn_id` 时才走有界兼容扫描 |
+| 把普通子 Agent 懒加载与单轮回放混为一谈 | 已澄清（2026-12-15） | 容易给普通主会话预取全部子 Agent 轨迹，或把单轮回放误改成只拉根轮 | 普通主会话只读自己的 `/rows`，`AgentDetailPanel` 仅在面板打开且非回放时订阅子会话；单轮 `/turns/{turnId}/replay` 仍由独立应用服务按需返回回放树，两者共享渲染但加载边界不同 |
 
 ## 处理规则
 

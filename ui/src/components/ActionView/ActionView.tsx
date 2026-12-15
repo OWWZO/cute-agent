@@ -248,6 +248,10 @@ type ActionViewProps = {
   onPendingDesktopTabConsumed?: () => void;
   /** 会话级 key：工作区收起后重新展开时恢复已打开的 tab。 */
   workspaceStateKey?: string;
+  /** 当前工作区所属会话：工作区首页按这个会话按目录懒加载。 */
+  workspaceSessionId?: string;
+  /** 保活工作区是否处于当前前台会话且实际展开；隐藏实例不主动加载文件目录。 */
+  active?: boolean;
   /** 当前工作区所属会话：目录 tab 以它为焦点展示完整会话树 */
   agentTreeSessionId?: string;
   /** 目录节点点击：打开对应会话的时间线预览 */
@@ -302,6 +306,8 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
     pendingDesktopTab,
     onPendingDesktopTabConsumed,
     workspaceStateKey,
+    workspaceSessionId,
+    active = true,
     agentTreeSessionId,
     onOpenAgentSession,
     renderAgentTab,
@@ -1280,7 +1286,12 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
           ZCode PreviewPane.tsx:1729 —— 内容区不套内缩卡片，直接 min-h-0 flex-1 铺满面板。 */}
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-background">
         {paneMode === "workspace-home" ? (
-          <WorkspaceHomePanel files={catalog} onOpenFile={openFileInTab} />
+          <WorkspaceHomePanel
+            files={catalog}
+            sessionId={workspaceSessionId || workspaceStateKey}
+            active={active}
+            onOpenFile={openFileInTab}
+          />
         ) : paneMode === "session-tree" ? (
           // 会话树：与左侧 Agent 树同一份会话树，当前子树高亮、其余分支变淡。
           <div className="min-h-0 flex-1 overflow-hidden">

@@ -86,6 +86,7 @@ import { cn } from "@/lib/utils";
 import { confirm } from "@/components/ui/confirm-dialog";
 import { toast } from "sonner";
 import { sessionInboxApi } from "@/services/sessionInbox";
+import { agentWorkspaceApi } from "@/services/agentWorkspace";
 import ChatWorkspaceLayout from "./ChatWorkspaceLayout";
 import {
   Conversation,
@@ -125,7 +126,7 @@ import {
 } from "./workspaceTabSentinel";
 import { identityKeys, readTaskIdentity } from "@/utils/chat/taskIdentity";
 import {
-  resolveWorkspaceFileByPathWithRefresh,
+  resolveWorkspaceFileByPathWithStat,
 } from "@/components/ActionView/workspaceFiles";
 import { getPrimaryTaskFile, getTaskFiles } from "@/utils/taskArtifacts";
 import type { PanelItemType } from "@/components/ActionPanel";
@@ -141,7 +142,10 @@ import {
   shouldShowPendingTurn,
 } from "./pendingTurn";
 import { selectLatestTurnPreviewFile } from "@/utils/workspacePreview";
-import { useConversationProjection } from "@/conversation/data/useConversationProjection";
+import {
+  useConversationProjection,
+  useExistingConversationProjection,
+} from "@/conversation/data/useConversationProjection";
 import { isTurnSummaryFirst } from "@/conversation/data/turnSummaryMode";
 import { ConversationTurnView } from "@/conversation/render/ConversationTurnView";
 import { conversationPlanFromState } from "@/conversation/render/ConversationRowView";
@@ -241,15 +245,8 @@ type Props = {
   sessionWorkspaceFiles?: CHAT.TFile[];
   /** workspace 清单是否已加载；加载后它是侧栏文件列表的唯一事实源。 */
   sessionWorkspaceFilesLoaded?: boolean;
-  /**
-   * 强制刷新会话产物清单，并返回刷新后的文件列表。
-   *
-   * 后台子 Agent 的 `file` 事件中继到的是父 run 的流，父 run 收尾后浏览器已不再
-   * 读那条流，父会话内存目录里就没有它写出的文件；点开这类文件时必须等这次刷新
-   * 返回后再判定，否则会把「还没刷新」写成「文件不存在」。
-   */
-  onEnsureSessionFiles?: () => Promise<CHAT.TFile[] | undefined>;
-  onRefreshSessionFiles?: () => void;
+  /** 按需补拉一次会话文件清单：结论卡需要匹配文件路径时触发。 */
+  onEnsureSessionFiles?: () => Promise<unknown> | void;
   onTurnSettled?: () => void;
   onWorkspaceFilesChanged?: (
     sessionId: string,
@@ -353,7 +350,7 @@ type AgentPreviewSource = {
  * 当前主会话的 chatList 里，必须按 `previewIdentity.sourceSessionId` 去读
  * 对应会话的时间线；否则只能退回打开瞬间的快照，表现就是「历史身份缺失」。
  */
-const AgentPreviewTab = memo(function AgentPreviewTab({
+export const AgentPreviewTab = memo(function AgentPreviewTab({
   tab,
   currentSource,
   currentSessionId,
@@ -406,9 +403,8 @@ const AgentPreviewTab = memo(function AgentPreviewTab({
     replaySourceMatches && sourceSessionId
       ? replayContext?.projections[sourceSessionId]
       : undefined;
-  const sourceProjection = useConversationProjection(
-    sourceSessionId,
-    externalSource && !replaySourceProjection
+  const sourceProjection = useExistingConversationProjection(
+    externalSource && !replaySourceProjection ? sourceSessionId : ""
   );
   const effectiveSourceProjection =
     replaySourceProjection ?? sourceProjection;
@@ -524,7 +520,6 @@ const ChatView: CuteType.FC<Props> = (props) => {
     sessionWorkspaceFiles = [],
     sessionWorkspaceFilesLoaded = false,
     onEnsureSessionFiles,
-    onRefreshSessionFiles,
     onTurnSettled,
     onWorkspaceFilesChanged,
     onWorkspaceFilesSync,
@@ -828,7 +823,6 @@ const ChatView: CuteType.FC<Props> = (props) => {
       });
     },
     onTurnSettled: () => {
-      onRefreshSessionFiles?.();
       onTurnSettled?.();
     },
     onWorkspaceFilesChanged,
@@ -919,12 +913,10 @@ const ChatView: CuteType.FC<Props> = (props) => {
   // refreshTask 把 activeTask 快照 patch 回来，随「动态」伪模式一起删掉了）。
 
   const openRightWorkspace = useMemoizedFn(() => {
-    const sessionFiles = onEnsureSessionFiles?.() ?? Promise.resolve(undefined);
     // 用户显式打开 → 解除「本轮已手动关闭」的记忆，自动跟随可以重新生效。
     userClosedWorkspaceRef.current = false;
     setWorkspaceOpenRequested(true);
     setIsRightCollapsed(false);
-    return sessionFiles;
   });
 
   /**
@@ -972,13 +964,15 @@ const ChatView: CuteType.FC<Props> = (props) => {
       const wantsFile =
         intent === "file" &&
         (request.source.type === "text" || request.source.type === "file");
-      // 内存目录没命中不代表文件不存在：后台子 Agent 的产物只存在于服务端聚合清单。
-      // 先打开工作区并等这次强制刷新返回，再决定是开文件还是给降级提示。
+      openRightWorkspace();
+      // 内存目录没命中不代表文件不存在：按精确路径向服务端 stat，
+      // 不再为了点一个文件去刷新整棵工作区文件树。
       const artifact = wantsFile
-        ? await resolveWorkspaceFileByPathWithRefresh(
+        ? await resolveWorkspaceFileByPathWithStat(
           sessionArtifactFiles,
           request.path,
-          openRightWorkspace,
+          (relativePath) =>
+            agentWorkspaceApi.statFile(workspaceSessionKey, relativePath),
           { attempts: 3, retryDelayMs: 180 }
         )
         : undefined;
@@ -989,10 +983,6 @@ const ChatView: CuteType.FC<Props> = (props) => {
 
       // `source` 是 file 且能映射到会话产物时，ActionView 会把它并进同 key 的文件
       // tab；否则作为独立 source tab 打开。
-      // 命中判定里没走过刷新（非文件意图）时才需要显式打开工作区。
-      if (!wantsFile) {
-        openRightWorkspace();
-      }
       openWorkspaceIntent({ kind: "source", source: request });
     }
   );
@@ -1314,6 +1304,7 @@ const ChatView: CuteType.FC<Props> = (props) => {
     deferredChatList,
     sessionWorkspaceFiles,
     sessionWorkspaceFilesLoaded,
+    ensureSessionWorkspaceFiles: onEnsureSessionFiles,
   });
 
   useEffect(() => {
@@ -2409,6 +2400,8 @@ const ChatView: CuteType.FC<Props> = (props) => {
                 active ? resetWorkspaceIntents : undefined
               }
               workspaceStateKey={key}
+              workspaceSessionId={key}
+              active={active && workspaceVisible}
               agentTreeSessionId={active ? key : undefined}
               onOpenAgentSession={active ? openSessionPreview : undefined}
               renderAgentTab={active ? renderAgentTab : undefined}

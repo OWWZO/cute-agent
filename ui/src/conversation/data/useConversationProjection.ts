@@ -265,3 +265,15 @@ export function useConversationProjection(
     loadTurnRows,
   };
 }
+
+/**
+ * 只读已经存在于 store 的会话投影，不建立 rows SSE 连接。
+ *
+ * <p>用于从父会话/子会话的已加载时间线里回找卡片身份；来源会话没有打开时
+ * 返回空视图，调用方应使用 tab 自带的 previewRef / fallback 快照兜底。</p>
+ */
+export function useExistingConversationProjection(
+  sessionId: string
+): ConversationProjectionView {
+  return useConversationProjection(sessionId, false);
+}

@@ -236,8 +236,8 @@ FR-033 指标补充：`Cute-agent-app/src/test/java/org/wwz/ai/test/application/
 
 | 功能域 | 测试目录/代表测试 | 保护重点 |
 |---|---|---|
-| 主 Agent / ReAct | `test/domain/`、`ReactTruncatedToolCallTest.java` | 循环、截断、工具调用 |
-| Ledger / Replay | `ExecutionLedgerQueryServiceTest.java`、`ReplayProjectorTest.java`、`AbstractToolInvocationProjectorMissingLinkTest.java`、`AgentExecutionRecorderSubAgentIdentityTest.java` | 事件完整性、账本一致性、子 Agent 身份回放与派发身份绑定 |
+| 主 Agent / ReAct | `test/domain/`、`ReactTruncatedToolCallTest.java`、`LlmControlTagSanitizerTest.java` | 循环、截断、工具调用、供应商模板标记清洗 |
+| Ledger / Replay | `ExecutionLedgerQueryServiceTest.java`、`ReplayProjectorTest.java`、`SummaryReplayResultResolverTest.java`、`ConversationRowMapperTest.java`、`AbstractToolInvocationProjectorMissingLinkTest.java`、`AgentExecutionRecorderSubAgentIdentityTest.java` | 事件完整性、账本一致性、旧摘要清洗后恢复 artifactKeys、旧终答经行映射清洗、子 Agent 身份回放与派发身份绑定 |
 | 时间线 | `TimelineItemMapperIntegrationTest.java`、`ConversationTraceTest.java` | 投影稳定、字段一致 |
 | 工作记忆 | `WorkingMemoryCompactorTest.java`、`SessionContextCompactionOutcomeTest.java` | 压缩、工具对保护 |
 | 子 Agent | `test/domain/subagent/`、`test/application/agent/run/` | session、inbox、树配额、后台唤醒 |
@@ -1176,3 +1176,28 @@ FR-033 指标补充：`Cute-agent-app/src/test/java/org/wwz/ai/test/application/
   `ui/src/conversation/render/conversationToolTask.test.ts`、`ui/src/conversation/protocol/rows.test.ts`、
   `ui/src/components/Dialogue/tools/SubAgentToolCall.test.tsx`
   保护 `async_launched / isAsync / backgroundTaskId / totalTokens`、ZCode 文本与旧协议兼容、终态单向锁、`SendMessage` delivery、`errorMsg` 回退与异步卡展示。
+
+### 执行轨迹懒加载与读路径性能（2026-12-15）
+
+- `Cute-agent-case/src/test/java/org/wwz/ai/application/agent/conversation/SessionProjectionServiceTest.java`
+  - `resolveTurnIdForRequestUsesRunSummaryWithoutScanningRuns` / `resolveTurnIdForRequestRejectsRunFromAnotherSession`
+    保护按 `requestId` 查 run 摘要取轮次，不再扫描 run 列表，且跨会话 requestId 返回空；
+  - `queryTurnRowsColdUsesDirectTurnQuery` / `queryTurnRowsColdKeepsResumeRunsInSameTurn`
+    保护按 `turnId` 直查整轮并保留同一 turn 的 resume 续跑段、不调用全会话 run 扫描；
+  - `queryTurnRowsColdFallsBackForLegacyRunWithoutTurnId` 保护缺少 `turn_id` 的历史数据仍有界兼容回退。
+- `Cute-agent-case/src/test/java/org/wwz/ai/application/agent/conversation/SubagentDirectoryApplicationServiceTest.java`
+  保护目录翻页不再调用三路各 500 条全量名册（`queryDirectSubagents` /
+  `findBackgroundTasksByParentSessionId` / `queryDirectSubagentDispatches`），当前页只补
+  页内子会话元数据；同时覆盖无子会话后台任务、degraded 保留 lastKnown 与 revision 幂等。
+- `Cute-agent-app/src/test/java/org/wwz/ai/test/infrastructure/LocalFsWorkspaceStoreTest.java`
+  保护 `includeDirectories=true` 只返回当前层目录/文件、子目录按 `path` 展开、忽略目录不进入，
+  以及条目数刚好等于 `limit` 时不误报截断；`WorkspaceFileApplicationServiceTest` 保护
+  `includeDirectories` 默认兼容与透传。
+- `ui/src/components/Dialogue/AgentDetailPanel.test.tsx` 保护面板未打开时普通子会话订阅
+  `enabled=false`；`ui/src/components/ChatView/AgentPreviewTab.test.tsx` 保护来源会话只读
+  已有 projection、不新建 live 连接。
+- `ui/src/components/ActionView/useWorkspaceDirectoryBrowser.test.tsx` 保护打开才加载根层、
+  展开只请求该目录、缓存复用、`workspace.changed` 精确 stat、未启用不请求与切换会话清空；
+  `WorkspaceFileTree.test.tsx` 保护折叠/加载/错误/空目录/截断提示；
+  `workspaceFiles.test.ts` 保护精确 `statFile` 路径解析；`useSessionWorkspaceFiles.test.tsx`
+  保护未显式加载完整清单时事件不触发整树扫描。

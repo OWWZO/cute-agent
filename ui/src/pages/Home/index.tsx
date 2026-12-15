@@ -520,7 +520,6 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
     );
   }, []);
   const {
-    loadSessionWorkspaceFiles,
     applyLiveWorkspaceFiles,
     ensureCurrentSessionWorkspaceFiles,
     syncSessionWorkspaceFiles,
@@ -670,8 +669,6 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
               : null
           );
 
-          void loadSessionWorkspaceFiles(initialSessionId);
-
           return conversationHistoryApi
             .getSessionBootstrap(initialSessionId, {
               limit: SESSION_HISTORY_PAGE_SIZE,
@@ -761,7 +758,6 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
     clearSessionDraft,
     refreshRecentSessions,
     loadRunReplay,
-    loadSessionWorkspaceFiles,
     markSessionCommitted,
     viewedSessionScope,
   ]);
@@ -968,11 +964,6 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
             locallyMutatedSessionIdsRef.current.has(session.sessionId),
         }
       );
-      // 右侧工作区自我加载，不再等聊天 bootstrap。即使本次点的是已完成且可直接
-      // 复用的会话，也在这里独立补齐文件缓存。
-      if (reusableCompletedSnapshot || localSelection.shouldLoadRemote) {
-        void loadSessionWorkspaceFiles(session.sessionId);
-      }
       if (localSelection.localConversation) {
         // 本地已有完整快照就先同步换过去；远端刷新只做增量校正。
         setCurrentConversation(localSelection.localConversation);
@@ -1113,7 +1104,6 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
     },
     [
       clearSessionDraft,
-      loadSessionWorkspaceFiles,
       loadRunReplay,
       markSessionCommitted,
       resetInput,
@@ -1526,13 +1516,11 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
       return;
     }
     sessionSelectionVersionRef.current += 1;
-    ensureCurrentSessionWorkspaceFiles(true);
     setActiveView("chat");
     setWorkspaceImmersive(false);
     setSidebarPanel("task-files");
   }, [
     currentConversationHasContent,
-    ensureCurrentSessionWorkspaceFiles,
     setActiveView,
   ]);
 
@@ -1550,9 +1538,8 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
   );
 
   const handleSidebarRefreshTaskFiles = useCallback(() => {
-    ensureCurrentSessionWorkspaceFiles(true);
     setWorkspaceTaskList((prev) => [...prev]);
-  }, [ensureCurrentSessionWorkspaceFiles]);
+  }, []);
 
   const sidebarSharedProps = useMemo(
     () => ({
@@ -1758,10 +1745,7 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
                         visibleSessionWorkspaceFilesLoaded
                       }
                       onEnsureSessionFiles={() =>
-                        ensureCurrentSessionWorkspaceFiles(true)
-                      }
-                      onRefreshSessionFiles={() =>
-                        ensureCurrentSessionWorkspaceFiles(true)
+                        ensureCurrentSessionWorkspaceFiles()
                       }
                       onTurnSettled={handleTurnSettled}
                       onWorkspaceFilesChanged={applyLiveWorkspaceFiles}
@@ -1771,7 +1755,6 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
                         chatViewApiRef.current = api;
                       }}
                       onOpenTaskFiles={() => {
-                        ensureCurrentSessionWorkspaceFiles(true);
                         setWorkspaceImmersive(false);
                         setSidebarPanel("task-files");
                         setMobileSidebarOpen(true);

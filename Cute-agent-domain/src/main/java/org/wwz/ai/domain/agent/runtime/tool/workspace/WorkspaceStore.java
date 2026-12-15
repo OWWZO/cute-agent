@@ -15,6 +15,18 @@ public interface WorkspaceStore {
 
     WorkspaceTree list(String sessionId, String path, Integer limit, Integer maxDepth);
 
+    /**
+     * 列表查询；{@code includeDirectories=true} 时把当前遍历范围内的目录也作为条目返回。
+     * 默认保持旧行为，只返回文件。
+     */
+    default WorkspaceTree list(String sessionId,
+                               String path,
+                               Integer limit,
+                               Integer maxDepth,
+                               boolean includeDirectories) {
+        return list(sessionId, path, limit, maxDepth);
+    }
+
     WorkspaceEntry stat(String sessionId, String path);
 
     WorkspaceContent open(String sessionId, String path);
