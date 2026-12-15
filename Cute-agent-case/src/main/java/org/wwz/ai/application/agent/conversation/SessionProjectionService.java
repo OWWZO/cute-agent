@@ -173,6 +173,73 @@ public class SessionProjectionService {
     }
 
     /**
+     * 只读回放专用：绕过活投影与冷缓存，从账本重建指定轮次。
+     *
+     * <p>回放必须看到稳定落库事实，不能读到运行中的临时内存投影；同时只保留
+     * 当前轮次的行，避免把其他轮次或整会话状态带入回放。</p>
+     */
+    public ConversationSnapshot queryTurnRowsCold(String sessionId, String turnId) {
+        if (StringUtils.isBlank(sessionId) || StringUtils.isBlank(turnId)) {
+            return null;
+        }
+        List<DialogueRunView> turnRuns = findTurnRuns(sessionId, turnId);
+        if (turnRuns.isEmpty()) {
+            return null;
+        }
+        DialogueRunView latest = turnRuns.get(turnRuns.size() - 1);
+        ConversationSnapshot snapshot = build(sessionId, turnRuns, false, latest).snapshot();
+        List<ConversationRow> rows = snapshot.getRows().stream()
+                .filter(row -> StringUtils.equals(turnId, row.getTurnId()))
+                .toList();
+        if (rows.isEmpty()) {
+            return null;
+        }
+        snapshot.setRows(rows);
+        snapshot.setHasOlder(false);
+        snapshot.setOldestCursor(null);
+        snapshot.setState(ConversationSessionState.fromRows(rows, snapshot.getStatus()));
+        return snapshot;
+    }
+
+    /**
+     * 只读回放专用：按 run 的 requestId 定位所属用户轮次，再冷读整轮。
+     */
+    public ConversationSnapshot queryTurnRowsByRequestCold(String sessionId,
+                                                           String requestId) {
+        String turnId = resolveTurnIdForRequest(sessionId, requestId);
+        return turnId == null ? null : queryTurnRowsCold(sessionId, turnId);
+    }
+
+    /**
+     * 扫描会话 run，解析指定 requestId 所属的用户轮次。
+     */
+    public String resolveTurnIdForRequest(String sessionId, String requestId) {
+        if (StringUtils.isAnyBlank(sessionId, requestId)) {
+            return null;
+        }
+        final int pageSize = 200;
+        final int maxRuns = 5_000;
+        String currentTurnId = null;
+        for (int offset = 0; offset < maxRuns; offset += pageSize) {
+            List<DialogueRunView> page =
+                    executionLedgerQueryService.querySessionRuns(sessionId, offset, pageSize);
+            if (page == null || page.isEmpty()) {
+                break;
+            }
+            for (DialogueRunView run : page) {
+                currentTurnId = resolveTurnId(run, currentTurnId);
+                if (run != null && StringUtils.equals(requestId, run.getRequestId())) {
+                    return currentTurnId;
+                }
+            }
+            if (page.size() < pageSize) {
+                break;
+            }
+        }
+        return null;
+    }
+
+    /**
      * 按创建顺序扫描会话 run，定位某一轮的全部 run（含 resume 续跑段）。
      * 有界扫描，避免异常数据导致无限翻页。
      */

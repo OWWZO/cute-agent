@@ -19,6 +19,8 @@ import org.wwz.ai.application.agent.conversation.ConversationFrame;
 import org.wwz.ai.application.agent.conversation.ConversationProtocol;
 import org.wwz.ai.application.agent.conversation.ConversationProjectionTelemetryEvent;
 import org.wwz.ai.application.agent.conversation.ConversationSnapshot;
+import org.wwz.ai.application.agent.conversation.ConversationTurnReplay;
+import org.wwz.ai.application.agent.conversation.ConversationTurnReplayApplicationService;
 import org.wwz.ai.application.agent.conversation.SessionProjectionService;
 import org.wwz.ai.application.agent.conversation.SubagentDirectoryApplicationService;
 import org.wwz.ai.domain.agent.ledger.model.SubagentDirectoryEntry;
@@ -56,6 +58,9 @@ public class AgentConversationProjectionController {
 
     @Resource
     private SessionProjectionService sessionProjectionService;
+
+    @Resource
+    private ConversationTurnReplayApplicationService conversationTurnReplayApplicationService;
 
     @Resource
     private SubagentDirectoryApplicationService subagentDirectoryApplicationService;
@@ -133,6 +138,42 @@ public class AgentConversationProjectionController {
                     .build();
         } catch (Exception e) {
             return Response.<ConversationSnapshot>builder()
+                    .code(ResponseCode.UN_ERROR.getCode())
+                    .info(e.getMessage())
+                    .build();
+        }
+    }
+
+    /**
+     * 单轮只读展示回放：一次请求返回该轮及子 Agent 树的 canonical 行。
+     *
+     * <p>接口只读账本，不触发模型、工具或任何写操作；前端必须复用真实聊天
+     * 的渲染组件与归约链路进行本地播放。</p>
+     */
+    @GetMapping("/sessions/{sessionId}/turns/{turnId}/replay")
+    public Response<ConversationTurnReplay> turnReplay(
+            @PathVariable("sessionId") String sessionId,
+            @PathVariable("turnId") String turnId,
+            @RequestParam(name = "protocolVersion", required = false) String protocolVersion) {
+        try {
+            if (!ConversationProtocol.isCompatible(protocolVersion)) {
+                publishProtocolMismatch("turnReplay");
+                throw new IllegalArgumentException("页面协议版本不兼容，请刷新或升级客户端");
+            }
+            conversationSessionAuthorizationService.ensureExistingSessionAccessible(
+                    UserRequestContext.requireUserId(), sessionId);
+            ConversationTurnReplay replay =
+                    conversationTurnReplayApplicationService.query(sessionId, turnId);
+            if (replay == null) {
+                throw new IllegalArgumentException("该轮执行轨迹不存在");
+            }
+            return Response.<ConversationTurnReplay>builder()
+                    .code(ResponseCode.SUCCESS.getCode())
+                    .info(ResponseCode.SUCCESS.getInfo())
+                    .data(replay)
+                    .build();
+        } catch (Exception e) {
+            return Response.<ConversationTurnReplay>builder()
                     .code(ResponseCode.UN_ERROR.getCode())
                     .info(e.getMessage())
                     .build();
