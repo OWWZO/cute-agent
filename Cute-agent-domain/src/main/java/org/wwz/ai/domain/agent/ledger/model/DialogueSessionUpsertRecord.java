@@ -65,6 +65,19 @@ public class DialogueSessionUpsertRecord {
 
     private String title;
 
+    /**
+     * 标题来源 code，见 {@link SessionTitleSource}。
+     * <p>{@code null} 表示「不指定」：建行时按 {@code first_input} 兜底，
+     * 全量 upsert 时保留库里已有来源。</p>
+     */
+    private String titleSource;
+
+    /** 产生 AI 标题的首轮 requestId；非 AI 标题留空。 */
+    private String titleRequestId;
+
+    /** AI 标题生成时间；非 AI 标题留空。 */
+    private LocalDateTime titleGeneratedAt;
+
     private Integer status;
 
     private String latestRequestId;

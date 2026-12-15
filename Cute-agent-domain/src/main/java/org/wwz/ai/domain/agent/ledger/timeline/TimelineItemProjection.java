@@ -127,9 +127,8 @@ public final class TimelineItemProjection {
     /**
      * 实时帧与回放帧共用的 UI 事件契约。
      *
-     * <p>身份字段可以从任意一层旧 {@code resultMap} 解析，但规范化结果只写到事件
-     * 顶层；{@code resultMap} 只作为旧数据的只读输入，不再创建、不再回写。
-     * 字段缺失时保持缺失语义。</p>
+     * <p>只接受扁平事件：业务身份字段直接位于事件顶层，旧 {@code resultMap}
+     * 不再解析、不再创建、也不再回写；字段缺失时保持缺失语义。</p>
      */
     public static Map<String, Object> normalizeUiEvent(String runId,
                                                        String sessionId,

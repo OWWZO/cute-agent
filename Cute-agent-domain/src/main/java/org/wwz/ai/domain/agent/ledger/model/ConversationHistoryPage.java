@@ -23,6 +23,9 @@ public class ConversationHistoryPage {
 
     private String title;
 
+    /** 标题来源 code；前端据此决定标题合并优先级。 */
+    private String titleSource;
+
     private Integer status;
 
     /** 会话绑定的主模式：normal / cluster。 */

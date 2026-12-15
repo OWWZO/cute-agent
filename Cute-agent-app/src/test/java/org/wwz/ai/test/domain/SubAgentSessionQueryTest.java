@@ -7,6 +7,7 @@ import org.mockito.Mockito;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.wwz.ai.application.agent.authorization.ConversationSessionAuthorizationService;
 import org.wwz.ai.application.agent.authorization.SessionOwnershipDeniedException;
+import org.wwz.ai.application.agent.conversation.SessionTitleApplicationService;
 import org.wwz.ai.application.agent.dispatch.IAgentDispatchService;
 import org.wwz.ai.application.agent.query.AgentQuerySubmitResult;
 import org.wwz.ai.application.agent.query.ConversationSessionPreferencesApplicationService;
@@ -15,6 +16,7 @@ import org.wwz.ai.application.agent.query.SessionPreferences;
 import org.wwz.ai.application.agent.run.AgentRunLaunchGate;
 import org.wwz.ai.application.agent.stream.AgentSessionEventBus;
 import org.wwz.ai.application.agent.stream.SessionEventClock;
+import org.wwz.ai.domain.agent.ledger.AgentExecutionRecorder;
 import org.wwz.ai.domain.agent.ledger.IExecutionLedgerReadRepository;
 import org.wwz.ai.domain.agent.ledger.entity.DialogueSession;
 import org.wwz.ai.domain.agent.ledger.model.SessionKind;
@@ -24,6 +26,7 @@ import org.wwz.ai.domain.agent.runtime.command.AgentExecutionCommand;
 import org.wwz.ai.domain.agent.runtime.enums.AgentType;
 import org.wwz.ai.domain.agent.runtime.handler.AgentStreamEventHandler;
 import org.wwz.ai.domain.agent.runtime.llm.LlmModelCatalog;
+import org.wwz.ai.domain.agent.runtime.subagent.SubAgentRegistry;
 import org.wwz.ai.types.agent.user.UserRequestContext;
 
 import java.util.Collections;
@@ -75,6 +78,8 @@ public class SubAgentSessionQueryTest {
         Captured captured = runQuery(conversationSession("normal"));
         Assert.assertEquals("sub_agent-1", captured.command.getSessionId());
         Assert.assertEquals("继续这个子会话", captured.command.getQuery());
+        Assert.assertEquals("准入创建的 runId 必须显式交给派发阶段",
+                Long.valueOf(1L), captured.command.getLedgerRunId());
     }
 
     @Test
@@ -208,9 +213,15 @@ public class SubAgentSessionQueryTest {
         ReflectionTestUtils.setField(service, "agentRunLaunchGate", new AgentRunLaunchGate(0));
         ReflectionTestUtils.setField(service, "agentSessionEventBus", Mockito.mock(AgentSessionEventBus.class));
         ReflectionTestUtils.setField(service, "sessionEventClock", Mockito.mock(SessionEventClock.class));
+        ReflectionTestUtils.setField(service, "subAgentRegistry", new SubAgentRegistry());
+        AgentExecutionRecorder recorder = Mockito.mock(AgentExecutionRecorder.class);
+        Mockito.when(recorder.createRun(Mockito.any())).thenReturn(1L);
+        ReflectionTestUtils.setField(service, "agentExecutionRecorder", recorder);
+        ReflectionTestUtils.setField(service, "sessionTitleApplicationService",
+                Mockito.mock(SessionTitleApplicationService.class));
 
         ActiveAgentRunRegistry registry = Mockito.mock(ActiveAgentRunRegistry.class);
-        Mockito.when(registry.begin(Mockito.any(), Mockito.any(), Mockito.any()))
+        Mockito.when(registry.begin(Mockito.any(), Mockito.any(), Mockito.any(), Mockito.any()))
                 .thenAnswer(invocation -> new ActiveAgentRunRegistry.ActiveRun(
                         invocation.getArgument(0),
                         invocation.getArgument(1),

@@ -249,6 +249,8 @@ CREATE TABLE IF NOT EXISTS ai_agent_dialogue_run (
     entry_agent             VARCHAR(32)    NOT NULL COMMENT '入口执行链 react /\r\n  plan_solve',
     boot_id                 VARCHAR(64)    NULL COMMENT '创建该 run 的进程启动标识；看门狗区分同进程漏结算与跨进程死亡',
     trigger_source          VARCHAR(64)    NULL COMMENT 'run 触发来源：background_task / user_inbox / NULL',
+    turn_origin             VARCHAR(32)    NULL COMMENT '轮次产品语义来源：userInput / backgroundResult',
+    turn_origin_meta_json   JSON           NULL COMMENT '后台结果轮的有界来源元数据',
     status                  TINYINT        NOT NULL DEFAULT 0 COMMENT '0=RUNNING,1=SUCCESS,2=FAILED,3=TIMEOUT,4=STOPPED,5=WAITING_INPUT',
     query_text              MEDIUMTEXT     NULL COMMENT '用户原始问题',
     final_summary_text      MEDIUMTEXT     NULL COMMENT '最终总结文本',
@@ -273,6 +275,7 @@ CREATE TABLE IF NOT EXISTS ai_agent_dialogue_run (
     KEY idx_dialogue_session_create (session_id, deleted, create_time DESC),
     KEY idx_dialogue_session_cursor (session_id, deleted, create_time, id),
     KEY idx_dialogue_session_turn (session_id, deleted, turn_id),
+    KEY idx_dialogue_run_turn_origin (session_id, deleted, turn_origin),
     KEY idx_dialogue_run_user_create (user_id, deleted, create_time DESC),
     KEY idx_dialogue_entry_status (entry_agent, status, deleted, create_time DESC),
     KEY idx_dialogue_run_create_cursor (deleted, create_time, id)
@@ -293,6 +296,9 @@ CREATE TABLE IF NOT EXISTS ai_agent_dialogue_session (
     sub_agent_type     VARCHAR(64)    NULL COMMENT '子智能体类型（对应 ai_agent_sub_agent_definition.agent_key）；决定该会话的工具池。NULL=未记录，回退全量工具',
     main_agent_key     VARCHAR(64)    NULL COMMENT '普通模式主 Agent key；cluster 模式为空',
     title              VARCHAR(256)   NOT NULL COMMENT '会话标题',
+    title_source       VARCHAR(16)    NOT NULL DEFAULT 'first_input' COMMENT '标题来源：default/first_input/generated/delegated/custom',
+    title_request_id   VARCHAR(64)    NULL COMMENT 'AI 标题对应的首轮 requestId；delegated 为空',
+    title_generated_at DATETIME(3)    NULL COMMENT 'AI 标题生成时间',
     status             TINYINT        NOT NULL DEFAULT 0 COMMENT '会话终态，复用 run\r\n  状态枚举',
     latest_request_id  VARCHAR(64)    NULL COMMENT '最近一次请求ID',
     latest_query_text  MEDIUMTEXT     NULL COMMENT '最近一次问题预览',
@@ -320,6 +326,7 @@ CREATE TABLE IF NOT EXISTS ai_agent_dialogue_session (
     KEY idx_dialogue_session_kind (session_kind, deleted),
     KEY idx_dialogue_session_binding (binding_id, deleted, last_active_at DESC),
     KEY idx_dialogue_session_root (root_session_id, deleted),
+    KEY idx_dialogue_session_parent_kind (parent_session_id, session_kind, deleted, status, last_active_at),
     KEY idx_dialogue_session_active (deleted, last_active_at DESC, id DESC)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='对话会话\r\n  主表';
 
@@ -417,7 +424,8 @@ CREATE TABLE IF NOT EXISTS ai_agent_tool_invocation (
     KEY idx_tool_run_create (run_id, deleted, create_time DESC),
     KEY idx_tool_name_create (tool_name, deleted, create_time DESC),
     KEY idx_tool_parent_call (run_id, parent_tool_call_id, deleted),
-    KEY idx_tool_parent_call_id (parent_tool_call_id, deleted)
+    KEY idx_tool_parent_call_id (parent_tool_call_id, deleted),
+    KEY idx_tool_child_session (child_session_id, deleted)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='工具调用\r\n  账本表';
 
 CREATE TABLE IF NOT EXISTS ai_agent_user_question (
@@ -904,6 +912,7 @@ CREATE TABLE IF NOT EXISTS ai_agent_background_task (
     error_msg              VARCHAR(1024)  NULL COMMENT '错误信息',
     total_tool_use_count   INT            NULL COMMENT '工具调用次数',
     total_duration_ms      BIGINT         NULL COMMENT '耗时毫秒',
+    total_tokens           INT            NULL COMMENT '子 Agent 真实 token 用量',
     started_at_ms          BIGINT         NULL COMMENT '开始时间 epoch ms',
     ended_at_ms            BIGINT         NULL COMMENT '结束时间 epoch ms',
     notified               TINYINT(1)     NOT NULL DEFAULT 0 COMMENT '完成通知是否已随工作记忆持久化；0=待补投',
@@ -917,7 +926,8 @@ CREATE TABLE IF NOT EXISTS ai_agent_background_task (
     KEY idx_bg_tree_root_status_agent (root_session_id, status, agent_id),
     KEY idx_bg_tree_parent_agent (parent_session_id, agent_id),
     KEY idx_bg_tree_owner_status (owner_agent_id, status),
-    KEY idx_bg_tree_child_status (child_session_id, status)
+    KEY idx_bg_tree_child_status (child_session_id, status),
+    KEY idx_bg_parent_session_status (parent_session_id, deleted, status, ended_at_ms)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='后台运行任务（Agent run_in_background / TaskOutput）';
 
 -- 用户中途输入与后台任务通知共用同一套会话级投递队列。

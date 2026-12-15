@@ -11,6 +11,7 @@ import org.wwz.ai.domain.agent.conversation.ConversationRowStatus;
 import org.wwz.ai.domain.agent.ledger.ExecutionLedgerQueryService;
 import org.wwz.ai.domain.agent.ledger.model.ArtifactView;
 import org.wwz.ai.domain.agent.ledger.model.ConversationRunReplay;
+import org.wwz.ai.domain.agent.ledger.model.DialogueSessionView;
 import org.wwz.ai.domain.agent.ledger.model.DialogueRunView;
 import org.wwz.ai.domain.agent.ledger.model.ExecutionLedgerConstants;
 import org.wwz.ai.domain.agent.ledger.model.RunCursor;
@@ -213,13 +214,16 @@ public class SessionProjectionServiceTest {
     }
 
     @Test
-    public void backgroundWakeRunCarriesRunKindOnTurnHeader() {
+    public void backgroundWakeRunCarriesTypedOriginWithoutUserInput() {
         ExecutionLedgerQueryService ledger = Mockito.mock(ExecutionLedgerQueryService.class);
         ConversationHistoryReplayService replay = Mockito.mock(ConversationHistoryReplayService.class);
 
         DialogueRunView wake = run(10L, "wake-1",
                 ExecutionLedgerConstants.BACKGROUND_WAKE_DISPLAY_QUERY);
         wake.setTriggerSource(ExecutionLedgerConstants.TRIGGER_SOURCE_BACKGROUND_TASK);
+        wake.setTurnOrigin("backgroundResult");
+        wake.setTurnOriginMetaJson(
+                "{\"backgroundSource\":\"subagent\",\"workId\":\"task-1\",\"title\":\"子 Agent 完成\"}");
         Mockito.when(ledger.queryRecentSessionRuns("session-1", 1))
                 .thenReturn(List.of(wake));
         Mockito.when(replay.queryRunReplay("wake-1"))
@@ -232,6 +236,13 @@ public class SessionProjectionServiceTest {
                 ExecutionLedgerConstants.RUN_KIND_BACKGROUND_WAKE,
                 header.getPayload().get("runKind")
         );
+        Assert.assertEquals("backgroundResult", header.getPayload().get("origin"));
+        Map<?, ?> originMeta = (Map<?, ?>) header.getPayload().get("originMeta");
+        Assert.assertEquals("subagent", originMeta.get("backgroundSource"));
+        Assert.assertEquals("task-1", originMeta.get("workId"));
+        Assert.assertEquals("子 Agent 完成", originMeta.get("title"));
+        Assert.assertEquals("子 Agent 完成", header.getPayload().get("title"));
+        Assert.assertEquals(0, count(snapshot.getRows(), ConversationRowKind.USER_INPUT));
     }
 
     @Test
@@ -603,6 +614,45 @@ public class SessionProjectionServiceTest {
     }
 
     @Test
+    public void sessionTitleNoticePublishesAfterRunSubscriptionCompleted() {
+        ExecutionLedgerQueryService ledger = Mockito.mock(ExecutionLedgerQueryService.class);
+        ConversationHistoryReplayService replay = Mockito.mock(ConversationHistoryReplayService.class);
+        RecordingBus bus = new RecordingBus();
+
+        DialogueRunView run = run(10L, "request-1", "写个文件");
+        Mockito.when(ledger.queryRecentSessionRuns("session-1", 1))
+                .thenReturn(List.of(run));
+        Mockito.when(replay.queryRunReplay("request-1"))
+                .thenReturn(replayOf(run, item("llm:1", "完成")));
+
+        List<ConversationFrame> frames = new ArrayList<>();
+        SessionProjectionService service = new SessionProjectionService(ledger, replay, bus);
+        AutoCloseable stream = service.openStream("session-1", 1, frames::add);
+        // run 终态后事件总线订阅会完成，但客户端行观察流仍挂着；标题晚到必须仍能送达。
+        bus.completeAll();
+        frames.clear();
+
+        service.publishSessionTitleNotice("session-1", "订单接口排查", "generated");
+
+        ConversationFrame notice = frames.stream()
+                .filter(frame -> ConversationFrame.FRAME_NOTICE.equals(frame.getFrameType()))
+                .findFirst()
+                .orElseThrow();
+        Assert.assertTrue("标题通知不能产生展示行", frames.stream()
+                .noneMatch(frame -> ConversationFrame.FRAME_DELTA.equals(frame.getFrameType())));
+        Map<String, Object> payload = ((ConversationFramePayload.Notice) notice.getPayload()).notice();
+        Assert.assertEquals("session.title", payload.get("kind"));
+        Assert.assertEquals("订单接口排查", payload.get("title"));
+        Assert.assertEquals("generated", payload.get("titleSource"));
+
+        try {
+            stream.close();
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    @Test
     public void flatWorkspaceFileFramePublishesChangedPaths() {
         ExecutionLedgerQueryService ledger = Mockito.mock(ExecutionLedgerQueryService.class);
         ConversationHistoryReplayService replay = Mockito.mock(ConversationHistoryReplayService.class);
@@ -694,6 +744,77 @@ public class SessionProjectionServiceTest {
     }
 
     @Test
+    public void lifecycleFrameRefreshesRosterInSameStream() throws Exception {
+        ExecutionLedgerQueryService ledger = Mockito.mock(ExecutionLedgerQueryService.class);
+        ConversationHistoryReplayService replay = Mockito.mock(ConversationHistoryReplayService.class);
+        RecordingBus bus = new RecordingBus();
+
+        DialogueRunView run = run(10L, "request-1", "第一轮");
+        Mockito.when(ledger.queryRecentSessionRuns("session-1", 1))
+                .thenReturn(List.of(run));
+        Mockito.when(replay.queryRunReplay("request-1"))
+                .thenReturn(replayOf(run, item("llm:1", "完成")));
+
+        SubagentDirectoryApplicationService directory =
+                Mockito.mock(SubagentDirectoryApplicationService.class);
+        Mockito.when(directory.loadSnapshot("session-1"))
+                .thenReturn(
+                        new SubagentDirectoryApplicationService.Snapshot(
+                                ConversationSessionState.Subagents.empty(),
+                                List.of(),
+                                false),
+                        new SubagentDirectoryApplicationService.Snapshot(
+                                ConversationSessionState.Subagents.builder()
+                                        .revision(1)
+                                        .childSessionIds(List.of("sub_1"))
+                                        .running(List.of(
+                                                ConversationSessionState.RunningSubagent.builder()
+                                                        .childSessionId("sub_1")
+                                                        .title("扫描项目")
+                                                        .status("running")
+                                                        .build()))
+                                        .endedTotal(0)
+                                        .build(),
+                                List.of(),
+                                false));
+
+        List<ConversationFrame> frames = new ArrayList<>();
+        SessionProjectionService service = new SessionProjectionService(ledger, replay, bus);
+        java.lang.reflect.Field field = SessionProjectionService.class
+                .getDeclaredField("subagentDirectoryApplicationService");
+        field.setAccessible(true);
+        field.set(service, directory);
+        AutoCloseable stream = service.openStream("session-1", 1, frames::add);
+        frames.clear();
+
+        bus.publish("session-1", AgentSessionStreamFrame.builder()
+                .packageType("background_task_settled")
+                .runId("request-1")
+                .resultMap(Map.of(
+                        "taskId", "task-1",
+                        "status", "success",
+                        "childSessionId", "sub_1"
+                ))
+                .build());
+
+        boolean rosterUpdated = frames.stream()
+                .filter(frame -> ConversationFrame.FRAME_DELTA.equals(frame.getFrameType()))
+                .map(frame -> ((ConversationFramePayload.Delta) frame.getPayload()).delta())
+                .filter(delta -> ConversationDelta.OP_UPDATE_STATE.equals(delta.getOp()))
+                .anyMatch(delta -> delta.getState() != null
+                        && delta.getState().getSubagents() != null
+                        && delta.getState().getSubagents().getChildSessionIds()
+                                .contains("sub_1"));
+        Assert.assertTrue("lifecycle frame must refresh session roster", rosterUpdated);
+
+        try {
+            stream.close();
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    @Test
     public void coldReplayKeepsSingleTurnConclusionAcrossContinuationRuns() {
         ExecutionLedgerQueryService ledger = Mockito.mock(ExecutionLedgerQueryService.class);
         ConversationHistoryReplayService replay = Mockito.mock(ConversationHistoryReplayService.class);
@@ -770,6 +891,53 @@ public class SessionProjectionServiceTest {
         // 按轮补齐只按 rowId 合并，不把该响应当成整会话快照应用。
         Assert.assertTrue(full.getRows().stream()
                 .allMatch(row -> "request-1".equals(row.getTurnId())));
+    }
+
+    @Test
+    public void stoppedTurnRestoresSubAgentCardsFromSessionLedgerWhenDispatchRowsAreMissing() {
+        ExecutionLedgerQueryService ledger = Mockito.mock(ExecutionLedgerQueryService.class);
+        ConversationHistoryReplayService replay = Mockito.mock(ConversationHistoryReplayService.class);
+
+        DialogueRunView stopped = run(10L, "request-1", "派发多个 Agent 调研");
+        stopped.setStatus(ExecutionLedgerConstants.STATUS_STOPPED);
+        Mockito.when(ledger.queryRecentSessionRuns("session-1", 1))
+                .thenReturn(List.of(stopped));
+        Mockito.when(ledger.queryRecentSessionRuns("session-1", 8))
+                .thenReturn(List.of(stopped));
+        Mockito.when(replay.queryRunReplay("request-1"))
+                .thenReturn(replayOf(stopped, List.of(finalItem("request-1"))));
+
+        DialogueSessionView parent = DialogueSessionView.builder()
+                .sessionId("session-1")
+                .build();
+        DialogueSessionView child = DialogueSessionView.builder()
+                .sessionId("sub_1")
+                .parentSessionId("session-1")
+                .subAgentType("general-purpose")
+                .title("国内免费 LLM API 调研")
+                .status(ExecutionLedgerConstants.STATUS_STOPPED)
+                .latestRequestId("sub:1:1")
+                .startedAt(stopped.getStartedAt().plusSeconds(42))
+                .build();
+        Mockito.when(ledger.querySessionTree("session-1", 200))
+                .thenReturn(List.of(parent, child));
+
+        SessionProjectionService service = service(ledger, replay);
+        ConversationSnapshot snapshot = service.querySnapshot("session-1", 1);
+
+        ConversationRow card = first(snapshot.getRows(), ConversationRowKind.SUBAGENT);
+        Assert.assertEquals("sub_1", card.getPayload().get("childSessionId"));
+        Assert.assertEquals("sub:1:1", card.getPayload().get("childRequestId"));
+        Assert.assertEquals("general-purpose", card.getPayload().get("agentName"));
+        Assert.assertEquals("国内免费 LLM API 调研", card.getPayload().get("description"));
+        Assert.assertEquals(ConversationRowStatus.CANCELLED, card.getStatus());
+        Assert.assertEquals("request-1", card.getTurnId());
+
+        ConversationRow conclusion = first(snapshot.getRows(), ConversationRowKind.ASSISTANT_TEXT);
+        Assert.assertTrue(card.getOrderKey() < conclusion.getOrderKey());
+
+        ConversationSnapshot summary = service.querySnapshot("session-1", 1, "summary");
+        Assert.assertEquals(1, count(summary.getRows(), ConversationRowKind.SUBAGENT));
     }
 
     private long count(List<ConversationRow> rows, ConversationRowKind kind) {

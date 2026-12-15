@@ -9,6 +9,7 @@ import org.wwz.ai.domain.agent.ledger.model.ExecutionLedgerConstants;
 import org.wwz.ai.domain.agent.ledger.model.ExecutionRunDetail;
 import org.wwz.ai.domain.agent.ledger.replay.ConversationHistoryReplayService;
 import org.wwz.ai.domain.agent.ledger.replay.ReplayProjector;
+import org.wwz.ai.domain.agent.runtime.llm.ContextUsagePayload;
 
 import java.util.List;
 import java.util.Map;
@@ -28,7 +29,7 @@ import static org.mockito.Mockito.when;
 public class ConversationHistoryReplayServiceBatchTest {
 
     @Test
-    public void batchRowsReplayReadsFactsOnceAndSkipsContextUsage() {
+    public void batchRowsReplayReadsFactsOnceAndIncludesContextUsage() {
         ExecutionLedgerQueryService ledger = mock(ExecutionLedgerQueryService.class);
         ReplayProjector projector = mock(ReplayProjector.class);
         DialogueRunView first = run(1L, "req-1");
@@ -37,6 +38,10 @@ public class ConversationHistoryReplayServiceBatchTest {
         when(ledger.queryRunFactsForRows(runs)).thenReturn(List.of(
                 detail(first),
                 detail(second)
+        ));
+        when(ledger.queryRunContextUsage(List.of(1L, 2L))).thenReturn(Map.of(
+                1L, ContextUsagePayload.builder().used(1200).build(),
+                2L, ContextUsagePayload.builder().used(2400).build()
         ));
         when(projector.projectHistoryFrames(any())).thenReturn(List.of());
 
@@ -47,9 +52,11 @@ public class ConversationHistoryReplayServiceBatchTest {
         Assert.assertEquals(2, replays.size());
         Assert.assertNotNull(replays.get("req-1"));
         Assert.assertNotNull(replays.get("req-2"));
+        Assert.assertEquals(1200, replays.get("req-1").getContextUsage().getUsed());
+        Assert.assertEquals(2400, replays.get("req-2").getContextUsage().getUsed());
         verify(ledger, times(1)).queryRunFactsForRows(runs);
         verify(ledger, never()).queryRunDetail(anyString());
-        verify(ledger, never()).queryRunContextUsage(anyList());
+        verify(ledger, times(1)).queryRunContextUsage(List.of(1L, 2L));
     }
 
     @Test

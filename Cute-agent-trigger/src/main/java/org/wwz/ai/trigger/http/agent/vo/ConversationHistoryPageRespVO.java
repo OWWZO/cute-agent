@@ -22,6 +22,9 @@ public class ConversationHistoryPageRespVO {
 
     private String title;
 
+    /** 标题来源：default / first_input / generated / delegated / custom。 */
+    private String titleSource;
+
     private String status;
 
     private String collaborationMode;

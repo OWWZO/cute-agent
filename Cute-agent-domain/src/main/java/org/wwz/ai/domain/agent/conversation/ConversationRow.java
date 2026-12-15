@@ -23,7 +23,7 @@ import java.util.Map;
 @AllArgsConstructor
 public class ConversationRow {
 
-    public static final String PROTOCOL_VERSION = "2.0";
+    public static final String PROTOCOL_VERSION = "3.0";
 
     private String protocolVersion;
 

@@ -5,6 +5,8 @@ import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.ObjectProvider;
+import org.wwz.ai.domain.agent.conversation.TurnOrigin;
+import org.wwz.ai.domain.agent.conversation.TurnOriginMeta;
 import org.wwz.ai.domain.agent.ledger.model.ConversationHistoryDetail;
 import org.wwz.ai.domain.agent.ledger.model.ConversationHistoryPage;
 import org.wwz.ai.domain.agent.ledger.model.ConversationRunReplay;
@@ -15,6 +17,8 @@ import org.wwz.ai.domain.agent.ledger.model.DialogueSessionView;
 import org.wwz.ai.domain.agent.ledger.model.ExecutionLedgerConstants;
 import org.wwz.ai.domain.agent.ledger.model.ExecutionRunDetail;
 import org.wwz.ai.domain.agent.ledger.model.RunCursor;
+import org.wwz.ai.domain.agent.ledger.model.SessionTitlePolicy;
+import org.wwz.ai.domain.agent.ledger.model.SessionTitleSource;
 import org.wwz.ai.domain.agent.runtime.stream.AgentStreamResult;
 import org.wwz.ai.domain.agent.ledger.model.replay.ReplayFactBundle;
 import org.wwz.ai.domain.agent.ledger.timeline.ITimelineItemRepository;
@@ -142,6 +146,7 @@ public class ConversationHistoryReplayService {
         return ConversationHistoryPage.builder()
                 .sessionId(session.getSessionId())
                 .title(session.getTitle())
+                .titleSource(normalizeTitleSource(session))
                 .status(resolveSessionStatus(session, pageRuns))
                 .collaborationMode(resolveCollaborationMode(session, latestRun))
                 .mainAgentKey(session.getMainAgentKey())
@@ -196,7 +201,7 @@ public class ConversationHistoryReplayService {
     }
 
     /**
-     * 会话行投影专用批量回放：不加载 context usage，进一步减少首屏查询。
+     * 会话行投影专用批量回放：账本事实、时间线目录与 context usage 各批量读取一次。
      */
     public Map<String, ConversationRunReplay> queryRunReplaysForRows(List<DialogueRunView> runs) {
         // 会话投影要把上下文占用作为会话级状态展示；usage 必须随行回放一起返回，
@@ -631,6 +636,8 @@ public class ConversationHistoryReplayService {
                 .status(run.getStatus())
                 .queryPreview(preview(run.getQueryText()))
                 .runKind(resolveRunKind(run))
+                .turnOrigin(resolveTurnOrigin(run))
+                .originMeta(resolveOriginMeta(run))
                 .finalSummaryPreview(preview(run.getFinalSummaryText()))
                 .finalSummaryText(run.getFinalSummaryText())
                 .contextUsage(contextUsage)
@@ -645,10 +652,38 @@ public class ConversationHistoryReplayService {
     }
 
     private String resolveRunKind(DialogueRunView run) {
+        if (StringUtils.equalsIgnoreCase(
+                TurnOrigin.BACKGROUND_RESULT,
+                StringUtils.trim(run.getTurnOrigin()))) {
+            return ExecutionLedgerConstants.RUN_KIND_BACKGROUND_WAKE;
+        }
         return ExecutionLedgerConstants.resolveRunKind(
                 run.getTriggerSource(),
                 run.getQueryText()
         );
+    }
+
+    private String resolveTurnOrigin(DialogueRunView run) {
+        if (run == null) {
+            return TurnOrigin.USER_INPUT;
+        }
+        if (StringUtils.isNotBlank(run.getTurnOrigin())) {
+            return TurnOrigin.normalize(run.getTurnOrigin());
+        }
+        String query = StringUtils.trimToEmpty(run.getQueryText());
+        boolean background = ExecutionLedgerConstants.TRIGGER_SOURCE_BACKGROUND_TASK
+                .equalsIgnoreCase(StringUtils.trimToEmpty(run.getTriggerSource()))
+                && (query.isEmpty()
+                || ExecutionLedgerConstants.BACKGROUND_WAKE_DISPLAY_QUERY.equals(query));
+        return background ? TurnOrigin.BACKGROUND_RESULT : TurnOrigin.USER_INPUT;
+    }
+
+    private TurnOriginMeta resolveOriginMeta(DialogueRunView run) {
+        if (run == null
+                || !TurnOrigin.BACKGROUND_RESULT.equals(resolveTurnOrigin(run))) {
+            return null;
+        }
+        return TurnOriginMeta.parseJson(run.getTurnOriginMetaJson());
     }
 
     private List<AgentStreamResult> capReplayFrames(List<AgentStreamResult> frames) {
@@ -667,6 +702,13 @@ public class ConversationHistoryReplayService {
             return null;
         }
         return StringUtils.abbreviate(StringUtils.trim(value), SUMMARY_PREVIEW_LENGTH);
+    }
+
+    private String normalizeTitleSource(DialogueSessionView session) {
+        if (session == null || !SessionTitlePolicy.isMeaningful(session.getTitle())) {
+            return SessionTitleSource.DEFAULT.code();
+        }
+        return SessionTitleSource.fromCode(session.getTitleSource()).code();
     }
 
     private String resolveCollaborationMode(DialogueSessionView session, DialogueRunView run) {

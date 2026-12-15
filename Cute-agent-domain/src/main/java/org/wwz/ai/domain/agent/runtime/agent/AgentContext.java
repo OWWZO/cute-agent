@@ -934,6 +934,9 @@ public class AgentContext {
      * 绑定本次请求的 run 主键与外部身份。
      */
     public void activateLedgerRun(Long runId, String runUid) {
+        if (runId == null) {
+            throw new IllegalArgumentException("ledger runId 不能为空");
+        }
         // run 激活只绑定账本身份，不重置上下文中的会话、工具或文件状态；后续
         // LLM/tool 记录点通过同一个 AgentRunState 取得顺序号和当前执行位置。
         ensureAgentRunState().setRunId(runId);

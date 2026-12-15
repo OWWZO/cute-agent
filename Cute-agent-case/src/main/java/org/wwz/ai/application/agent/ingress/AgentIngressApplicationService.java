@@ -86,6 +86,10 @@ public class AgentIngressApplicationService implements IAgentIngressApplicationS
                     .sessionId(submitted.getSessionId())
                     .requestId(submitted.getRequestId())
                     .commandId(command.getCommandId())
+                    .clientMessageId(StringUtils.defaultIfBlank(
+                            command.getIdempotencyKey(),
+                            StringUtils.defaultIfBlank(
+                                    command.getClientMessageId(), submitted.getRequestId())))
                     .accepted(submitted.isAccepted())
                     .build();
             logRouted(command, result);

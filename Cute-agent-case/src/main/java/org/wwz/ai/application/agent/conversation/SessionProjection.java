@@ -4,6 +4,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.wwz.ai.domain.agent.conversation.ConversationRow;
 import org.wwz.ai.domain.agent.conversation.ConversationRowKind;
 import org.wwz.ai.domain.agent.conversation.ConversationRowStatus;
+import org.wwz.ai.domain.agent.ledger.model.SubagentDirectoryEntry;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -33,6 +34,8 @@ public final class SessionProjection {
     private ConversationSessionState lastState;
     private List<ConversationSessionState.QueueItem> queue;
     private ConversationSessionState.ContextUsage contextUsage;
+    private ConversationSessionState.Subagents subagents;
+    private List<ConversationSessionState.BackgroundWork> backgroundWorks;
 
     private SessionProjection(String sessionId,
                               List<ConversationRow> rows,
@@ -41,7 +44,9 @@ public final class SessionProjection {
                               String latestRequestId,
                               String oldestCursor,
                               List<ConversationSessionState.QueueItem> queue,
-                              ConversationSessionState.ContextUsage contextUsage) {
+                              ConversationSessionState.ContextUsage contextUsage,
+                              ConversationSessionState.Subagents subagents,
+                              List<ConversationSessionState.BackgroundWork> backgroundWorks) {
         this.sessionId = sessionId;
         this.logEpoch = UUID.randomUUID().toString();
         this.rowsById = new LinkedHashMap<>();
@@ -58,8 +63,15 @@ public final class SessionProjection {
         this.oldestCursor = oldestCursor;
         this.queue = queue == null ? List.of() : List.copyOf(queue);
         this.contextUsage = contextUsage;
+        this.subagents = subagents == null
+                ? ConversationSessionState.Subagents.empty()
+                : subagents;
+        this.backgroundWorks = backgroundWorks == null
+                ? List.of()
+                : List.copyOf(backgroundWorks);
         this.lastState = ConversationSessionState.fromRows(
-                sortedRows(), status, this.queue, this.contextUsage);
+                sortedRows(), status, this.queue, this.contextUsage,
+                this.subagents, this.backgroundWorks);
     }
 
     public static SessionProjection rebuild(String sessionId,
@@ -78,7 +90,7 @@ public final class SessionProjection {
                                             String oldestCursor) {
         return new SessionProjection(
                 sessionId, rows, hasOlder, status, latestRequestId, oldestCursor,
-                List.of(), null);
+                List.of(), null, null, null);
     }
 
     public static SessionProjection rebuild(String sessionId,
@@ -90,7 +102,7 @@ public final class SessionProjection {
                                             List<ConversationSessionState.QueueItem> queue) {
         return new SessionProjection(
                 sessionId, rows, hasOlder, status, latestRequestId, oldestCursor,
-                queue, null);
+                queue, null, null, null);
     }
 
     public static SessionProjection rebuild(String sessionId,
@@ -101,9 +113,23 @@ public final class SessionProjection {
                                             String oldestCursor,
                                             List<ConversationSessionState.QueueItem> queue,
                                             ConversationSessionState.ContextUsage contextUsage) {
+        return rebuild(sessionId, rows, hasOlder, status, latestRequestId, oldestCursor,
+                queue, contextUsage, null, null);
+    }
+
+    public static SessionProjection rebuild(String sessionId,
+                                            List<ConversationRow> rows,
+                                            boolean hasOlder,
+                                            ConversationRowStatus status,
+                                            String latestRequestId,
+                                            String oldestCursor,
+                                            List<ConversationSessionState.QueueItem> queue,
+                                            ConversationSessionState.ContextUsage contextUsage,
+                                            ConversationSessionState.Subagents subagents,
+                                            List<ConversationSessionState.BackgroundWork> backgroundWorks) {
         return new SessionProjection(
                 sessionId, rows, hasOlder, status, latestRequestId, oldestCursor,
-                queue, contextUsage);
+                queue, contextUsage, subagents, backgroundWorks);
     }
 
     public String sessionId() {
@@ -150,7 +176,8 @@ public final class SessionProjection {
         }
         ConversationSessionState next =
                 ConversationSessionState.fromRows(
-                        sortedRows(), status, queue, contextUsage);
+                        sortedRows(), status, queue, contextUsage,
+                        subagents, backgroundWorks);
         if (next.equals(lastState)) {
             return List.of();
         }
@@ -225,7 +252,8 @@ public final class SessionProjection {
                 .watermark(seq)
                 .status(status)
                 .state(ConversationSessionState.fromRows(
-                        sortedRows(), status, queue, contextUsage))
+                        sortedRows(), status, queue, contextUsage,
+                        subagents, backgroundWorks))
                 .rows(sortedRows())
                 .hasOlder(hasOlder)
                 .oldestCursor(oldestCursor)
@@ -246,7 +274,8 @@ public final class SessionProjection {
         }
         ConversationSessionState next =
                 ConversationSessionState.fromRows(
-                        sortedRows(), status, queue, contextUsage);
+                        sortedRows(), status, queue, contextUsage,
+                        subagents, backgroundWorks);
         if (next.equals(lastState)) {
             return List.of();
         }
@@ -270,7 +299,8 @@ public final class SessionProjection {
         queue = nextQueue;
         ConversationSessionState next =
                 ConversationSessionState.fromRows(
-                        sortedRows(), status, queue, contextUsage);
+                        sortedRows(), status, queue, contextUsage,
+                        subagents, backgroundWorks);
         lastState = next;
         return List.of(ConversationDelta.builder()
                 .op(ConversationDelta.OP_UPDATE_STATE)
@@ -289,7 +319,8 @@ public final class SessionProjection {
         contextUsage = usage;
         ConversationSessionState next =
                 ConversationSessionState.fromRows(
-                        sortedRows(), status, queue, contextUsage);
+                        sortedRows(), status, queue, contextUsage,
+                        subagents, backgroundWorks);
         lastState = next;
         return List.of(ConversationDelta.builder()
                 .op(ConversationDelta.OP_UPDATE_STATE)
@@ -302,7 +333,261 @@ public final class SessionProjection {
             ConversationSessionState.ContextUsage usage) {
         contextUsage = usage;
         lastState = ConversationSessionState.fromRows(
-                sortedRows(), status, queue, contextUsage);
+                sortedRows(), status, queue, contextUsage,
+                subagents, backgroundWorks);
+    }
+
+    /**
+     * 更新会话级权威名册。与行无关；只有语义变化时才发 updateState。
+     */
+    public synchronized List<ConversationDelta> setSubagents(
+            ConversationSessionState.Subagents nextSubagents) {
+        ConversationSessionState.Subagents next = nextSubagents == null
+                ? ConversationSessionState.Subagents.empty()
+                : nextSubagents;
+        if (next.equals(subagents)) {
+            return List.of();
+        }
+        subagents = next;
+        ConversationSessionState state = ConversationSessionState.fromRows(
+                sortedRows(), status, queue, contextUsage,
+                subagents, backgroundWorks);
+        if (state.equals(lastState)) {
+            return List.of();
+        }
+        lastState = state;
+        return List.of(ConversationDelta.builder()
+                .op(ConversationDelta.OP_UPDATE_STATE)
+                .state(state)
+                .build());
+    }
+
+    /**
+     * 用会话级子 Agent 名册校准时间线卡状态。
+     *
+     * <p>后台 Agent 的父工具调用以 {@code async_launched} ACK 完成，终态事实在
+     * 子会话/后台任务名册里，不在父工具行里。冷回放和缓存命中都必须用名册把
+     * 仍运行或已终态的子 Agent 卡纠正回来。</p>
+     */
+    public synchronized List<ConversationDelta> reconcileSubagentDirectory(
+            List<SubagentDirectoryEntry> entries) {
+        if (entries == null || entries.isEmpty()) {
+            return List.of();
+        }
+        SubagentDirectoryIndex index = SubagentDirectoryIndex.of(entries);
+        List<ConversationDelta> deltas = new ArrayList<>();
+        for (ConversationRow row : rowsById.values()) {
+            SubagentDirectoryEntry entry = index.find(row);
+            if (entry != null && applyDirectoryEntry(row, entry)) {
+                deltas.add(delta(ConversationDelta.OP_UPSERT_ROW, row, null, null));
+            }
+        }
+        return deltas;
+    }
+
+    /** 冷回放重建前，用同一套规则校准尚未进入投影的行。 */
+    public static void reconcileSubagentRows(List<ConversationRow> rows,
+                                             List<SubagentDirectoryEntry> entries) {
+        if (rows == null || rows.isEmpty() || entries == null || entries.isEmpty()) {
+            return;
+        }
+        SubagentDirectoryIndex index = SubagentDirectoryIndex.of(entries);
+        for (ConversationRow row : rows) {
+            if (row == null) {
+                continue;
+            }
+            SubagentDirectoryEntry entry = index.find(row);
+            if (entry != null) {
+                applyDirectoryEntry(row, entry);
+            }
+        }
+    }
+
+    private static boolean applyDirectoryEntry(ConversationRow row,
+                                               SubagentDirectoryEntry entry) {
+        if (row == null
+                || row.getKind() != ConversationRowKind.SUBAGENT
+                || row.getPayload() == null
+                || entry == null) {
+            return false;
+        }
+        Map<String, Object> payload = new LinkedHashMap<>(row.getPayload());
+        boolean changed = copyIfBlank(payload, "childSessionId", entry.getChildSessionId());
+        changed |= copyIfBlank(payload, "childRequestId", entry.getChildRequestId());
+        changed |= copyIfBlank(payload, "agentId", entry.getAgentId());
+        changed |= copyIfBlank(payload, "backgroundTaskId", entry.getBackgroundTaskId());
+        changed |= copyIfBlank(payload, "toolCallId", entry.getToolCallId());
+        changed |= copyIfBlank(payload, "agentName", entry.getSubagentType());
+        changed |= copyIfBlank(payload, "description", entry.getTitle());
+        changed |= copyIfBlank(payload, "summary", entry.getSummary());
+
+        String directoryStatus = StringUtils.lowerCase(
+                StringUtils.trimToEmpty(entry.getStatus()));
+        String currentPhase = StringUtils.lowerCase(StringUtils.trimToEmpty(
+                payload.get("subAgentPhase") == null
+                        ? null
+                        : String.valueOf(payload.get("subAgentPhase"))));
+        if (isTerminalDirectoryStatus(directoryStatus)) {
+            ConversationRowStatus targetStatus = directoryRowStatus(directoryStatus);
+            String targetPhase = directoryPhase(directoryStatus);
+            if (row.getStatus() != targetStatus) {
+                row.setStatus(targetStatus);
+                changed = true;
+            }
+            if (!targetPhase.equals(currentPhase)) {
+                payload.put("subAgentPhase", targetPhase);
+                payload.put("state", targetPhase);
+                changed = true;
+            }
+        } else if (!isTerminalPhase(currentPhase)) {
+            if (row.getStatus() != ConversationRowStatus.RUNNING) {
+                row.setStatus(ConversationRowStatus.RUNNING);
+                changed = true;
+            }
+            if (StringUtils.isBlank(currentPhase)) {
+                payload.put("subAgentPhase", "running");
+                payload.put("state", "running");
+                changed = true;
+            }
+        }
+        if (changed) {
+            row.setPayload(payload);
+            row.setUpdatedAt(java.time.Instant.now().toString());
+        }
+        return changed;
+    }
+
+    private static boolean copyIfBlank(Map<String, Object> target,
+                                       String key,
+                                       String value) {
+        if (StringUtils.isNotBlank(value)
+                && StringUtils.isBlank(target.get(key) == null
+                ? null : String.valueOf(target.get(key)))) {
+            target.put(key, value);
+            return true;
+        }
+        return false;
+    }
+
+    private static ConversationRowStatus directoryRowStatus(String status) {
+        return switch (StringUtils.defaultString(status)) {
+            case "success" -> ConversationRowStatus.COMPLETED;
+            case "failed", "lost" -> ConversationRowStatus.FAILED;
+            case "cancelled" -> ConversationRowStatus.CANCELLED;
+            default -> ConversationRowStatus.RUNNING;
+        };
+    }
+
+    private static String directoryPhase(String status) {
+        return switch (StringUtils.defaultString(status)) {
+            case "success" -> "completed";
+            case "failed", "lost" -> "failed";
+            case "cancelled" -> "cancelled";
+            default -> "running";
+        };
+    }
+
+    private static boolean isTerminalDirectoryStatus(String status) {
+        return "success".equals(status)
+                || "failed".equals(status)
+                || "cancelled".equals(status)
+                || "lost".equals(status);
+    }
+
+    private static boolean isTerminalPhase(String phase) {
+        return "completed".equals(phase)
+                || "complete".equals(phase)
+                || "success".equals(phase)
+                || "succeeded".equals(phase)
+                || "done".equals(phase)
+                || "answered".equals(phase)
+                || "failed".equals(phase)
+                || "failure".equals(phase)
+                || "error".equals(phase)
+                || "rejected".equals(phase)
+                || "cancelled".equals(phase)
+                || "canceled".equals(phase)
+                || "stopped".equals(phase)
+                || "terminated".equals(phase)
+                || "suspended".equals(phase);
+    }
+
+    private static final class SubagentDirectoryIndex {
+        private final Map<String, SubagentDirectoryEntry> byChild = new LinkedHashMap<>();
+        private final Map<String, SubagentDirectoryEntry> byTool = new LinkedHashMap<>();
+        private final Map<String, SubagentDirectoryEntry> byAgent = new LinkedHashMap<>();
+        private final Map<String, SubagentDirectoryEntry> byTask = new LinkedHashMap<>();
+
+        private static SubagentDirectoryIndex of(List<SubagentDirectoryEntry> entries) {
+            SubagentDirectoryIndex index = new SubagentDirectoryIndex();
+            for (SubagentDirectoryEntry entry : entries) {
+                if (entry == null) {
+                    continue;
+                }
+                index.put(index.byChild, entry.getChildSessionId(), entry);
+                index.put(index.byTool, entry.getToolCallId(), entry);
+                index.put(index.byAgent, entry.getAgentId(), entry);
+                index.put(index.byTask, entry.getBackgroundTaskId(), entry);
+            }
+            return index;
+        }
+
+        private void put(Map<String, SubagentDirectoryEntry> target,
+                         String key,
+                         SubagentDirectoryEntry entry) {
+            if (StringUtils.isNotBlank(key)) {
+                target.putIfAbsent(key, entry);
+            }
+        }
+
+        private SubagentDirectoryEntry find(ConversationRow row) {
+            if (row == null || row.getKind() != ConversationRowKind.SUBAGENT
+                    || row.getPayload() == null) {
+                return null;
+            }
+            Map<String, Object> payload = row.getPayload();
+            SubagentDirectoryEntry found = lookup(byChild, payload.get("childSessionId"));
+            if (found != null) {
+                return found;
+            }
+            found = lookup(byTool, payload.get("toolCallId"));
+            if (found != null) {
+                return found;
+            }
+            found = lookup(byAgent, payload.get("agentId"));
+            if (found != null) {
+                return found;
+            }
+            return lookup(byTask, payload.get("backgroundTaskId"));
+        }
+
+        private static SubagentDirectoryEntry lookup(Map<String, SubagentDirectoryEntry> map,
+                                                       Object rawKey) {
+            String key = rawKey == null ? null : String.valueOf(rawKey);
+            return StringUtils.isBlank(key) ? null : map.get(key);
+        }
+    }
+
+    public synchronized List<ConversationDelta> setBackgroundWorks(
+            List<ConversationSessionState.BackgroundWork> nextWorks) {
+        List<ConversationSessionState.BackgroundWork> next = nextWorks == null
+                ? List.of()
+                : List.copyOf(nextWorks);
+        if (next.equals(backgroundWorks)) {
+            return List.of();
+        }
+        backgroundWorks = next;
+        ConversationSessionState state = ConversationSessionState.fromRows(
+                sortedRows(), status, queue, contextUsage,
+                subagents, backgroundWorks);
+        if (state.equals(lastState)) {
+            return List.of();
+        }
+        lastState = state;
+        return List.of(ConversationDelta.builder()
+                .op(ConversationDelta.OP_UPDATE_STATE)
+                .state(state)
+                .build());
     }
 
     private boolean affectsState(List<ConversationDelta> deltas) {

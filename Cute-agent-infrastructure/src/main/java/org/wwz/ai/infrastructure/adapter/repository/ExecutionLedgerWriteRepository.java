@@ -18,6 +18,7 @@ import org.wwz.ai.infrastructure.dao.cute.IDialogueSessionLedgerDao;
 import org.wwz.ai.infrastructure.dao.cute.ILlmInvocationLedgerDao;
 import org.wwz.ai.infrastructure.dao.cute.IToolInvocationLedgerDao;
 
+import java.time.LocalDateTime;
 import java.util.List;
 
 /**
@@ -35,9 +36,9 @@ public class ExecutionLedgerWriteRepository implements IExecutionLedgerWriteRepo
     private final IArtifactLedgerDao artifactLedgerDao;
 
     @Override
-    public void insertRun(DialogueRun run) {
+    public int insertRun(DialogueRun run) {
         // repository 只做领域实体到 DAO 的适配，不在基础设施层重新定义账本业务语义。
-        dialogueRunLedgerDao.insertRun(run);
+        return dialogueRunLedgerDao.insertRun(run);
     }
 
     @Override
@@ -53,6 +54,24 @@ public class ExecutionLedgerWriteRepository implements IExecutionLedgerWriteRepo
     @Override
     public DialogueRun queryRunByRequestId(String requestId) {
         return dialogueRunLedgerDao.queryByRequestId(requestId);
+    }
+
+    @Override
+    public int rewindTurn(String sessionId, String turnId) {
+        // 先删时间线：run 行软删后仍能被同库子查询命中，但顺序固定更易审计。
+        dialogueRunLedgerDao.softDeleteTimelineByTurn(sessionId, turnId);
+        int affected = dialogueRunLedgerDao.softDeleteRunsByTurn(sessionId, turnId);
+        if (affected <= 0) {
+            return 0;
+        }
+        dialogueRunLedgerDao.recomputeSessionAfterRewind(sessionId);
+        return affected;
+    }
+
+    @Override
+    public boolean lockSessionForRewind(String sessionId) {
+        return sessionId != null && !sessionId.isBlank()
+                && dialogueSessionLedgerDao.lockSessionForRewind(sessionId) != null;
     }
 
     @Override
@@ -95,6 +114,20 @@ public class ExecutionLedgerWriteRepository implements IExecutionLedgerWriteRepo
     @Override
     public void upsertSessionOnRunStart(DialogueSessionUpsertRecord record) {
         dialogueSessionLedgerDao.upsertSessionOnRunStart(record);
+    }
+
+    @Override
+    public int updateSessionGeneratedTitle(String sessionId,
+                                          String requestId,
+                                          String title,
+                                          LocalDateTime generatedAt) {
+        return dialogueSessionLedgerDao.updateSessionGeneratedTitle(
+                sessionId, requestId, title, generatedAt);
+    }
+
+    @Override
+    public int updateSessionCustomTitle(String sessionId, String title) {
+        return dialogueSessionLedgerDao.updateSessionCustomTitle(sessionId, title);
     }
 
     @Override

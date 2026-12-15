@@ -154,7 +154,10 @@ public class AgentRunStopApplicationServiceTest {
             IExecutionLedgerReadRepository ledger =
                     Mockito.mock(IExecutionLedgerReadRepository.class);
             Mockito.when(ledger.queryRunByRequestId("req-stop-early"))
-                    .thenReturn(DialogueRun.builder().id(21L).build());
+                    .thenReturn(DialogueRun.builder()
+                            .id(21L)
+                            .status(ExecutionLedgerConstants.STATUS_RUNNING)
+                            .build());
             SessionProjectionService projection =
                     Mockito.mock(SessionProjectionService.class);
 
@@ -324,6 +327,11 @@ public class AgentRunStopApplicationServiceTest {
     private static class ThrowingRecorder implements AgentExecutionRecorder {
         @Override
         public Long createRun(DialogueRunStartRecord record) {
+            return null;
+        }
+
+        @Override
+        public DialogueRun queryRunById(Long runId) {
             return null;
         }
 

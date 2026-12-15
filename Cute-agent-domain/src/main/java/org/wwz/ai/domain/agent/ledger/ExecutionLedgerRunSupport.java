@@ -7,11 +7,13 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.wwz.ai.domain.agent.runtime.agent.AgentContext;
 import org.wwz.ai.domain.agent.runtime.command.AgentExecutionFile;
+import org.wwz.ai.domain.agent.conversation.TurnOrigin;
 import org.wwz.ai.domain.agent.ledger.model.ArtifactRecordCommand;
 import org.wwz.ai.domain.agent.ledger.model.DialogueRunFinishRecord;
 import org.wwz.ai.domain.agent.ledger.model.DialogueRunStartRecord;
 import org.wwz.ai.domain.agent.ledger.model.ExecutionLedgerConstants;
 import org.wwz.ai.domain.agent.runtime.command.AgentExecutionCommand;
+import org.wwz.ai.domain.agent.ledger.entity.DialogueRun;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -47,20 +49,40 @@ public final class ExecutionLedgerRunSupport {
                                      AgentExecutionCommand request,
                                      String entryAgent) {
         if (recorder == null || agentContext == null || request == null) {
-            return;
+            throw new IllegalArgumentException("执行账本初始化参数不能为空");
         }
-        Long runId = recorder.createRun(DialogueRunStartRecord.builder()
-                .runUid(request.getRequestId())
-                .requestId(request.getRequestId())
-                .turnId(StringUtils.defaultIfBlank(request.getTurnId(), request.getRequestId()))
-                .clientCommandId(request.getClientCommandId())
-                .sessionId(request.getSessionId())
-                .userId(request.getUserId())
-                .entryAgent(entryAgent)
-                .triggerSource(StringUtils.defaultIfBlank(
-                        request.getTriggerSource(), ExecutionLedgerConstants.TRIGGER_SOURCE_USER))
-                .queryText(StringUtils.defaultIfBlank(request.getLedgerQueryText(), request.getQuery()))
-                .build());
+        Long runId = request.getLedgerRunId();
+        if (runId != null) {
+            DialogueRun existing = recorder.queryRunById(runId);
+            if (existing == null
+                    || !StringUtils.equals(existing.getRequestId(), request.getRequestId())
+                    || !StringUtils.equals(existing.getSessionId(), request.getSessionId())) {
+                log.error("prebuilt ledger run identity mismatch: runId={} requestId={} sessionId={}",
+                        runId, request.getRequestId(), request.getSessionId());
+                throw new IllegalStateException("执行账本 run 身份与当前请求不匹配");
+            }
+        } else {
+            runId = recorder.createRun(DialogueRunStartRecord.builder()
+                    .runUid(request.getRequestId())
+                    .requestId(request.getRequestId())
+                    .turnId(StringUtils.defaultIfBlank(request.getTurnId(), request.getRequestId()))
+                    .clientCommandId(request.getClientCommandId())
+                    .sessionId(request.getSessionId())
+                    .userId(request.getUserId())
+                    .entryAgent(entryAgent)
+                    .triggerSource(StringUtils.defaultIfBlank(
+                            request.getTriggerSource(), ExecutionLedgerConstants.TRIGGER_SOURCE_USER))
+                    .turnOrigin(TurnOrigin.normalize(request.getTurnOrigin()))
+                    .originMeta(request.getTurnOriginMeta())
+                    .queryText(StringUtils.defaultIfBlank(request.getLedgerQueryText(), request.getQuery()))
+                    .build());
+            if (runId == null) {
+                log.error("ledger run creation failed, requestId={} sessionId={}",
+                        request.getRequestId(), request.getSessionId());
+                throw new IllegalStateException("执行账本 run 创建失败");
+            }
+        }
+        request.setLedgerRunId(runId);
         agentContext.activateLedgerRun(runId, request.getRequestId());
         recordInputArtifacts(recorder, request.getSessionFiles(), runId, request.getRequestId());
     }
@@ -74,30 +96,63 @@ public final class ExecutionLedgerRunSupport {
                                  String finalSummaryText,
                                  String errorCode,
                                  String errorMsg) {
-        if (agentContext != null) {
-            // 先打内存终态，避免后台子 Agent 在 ledger 写回前误关父 SSE。
-            agentContext.markTurnClosed();
+        if (agentContext == null) {
+            return;
         }
+        // 先打内存终态，避免后台子 Agent 在 ledger 写回前误关父 SSE。
+        agentContext.markTurnClosed();
         if (!hasActiveRun(agentContext)) {
+            if (agentContext.getExecutionRecorder() != null) {
+                log.error("finishRun skipped: ledger runId absent, requestId={}", agentContext.getRequestId());
+            }
             return;
         }
         // 用激活 run 时捕获的 runUid 定位，而不是当前 context.requestId：
         // 子 Agent 旧续跑路径会改写 requestId，改后查不到 run 会静默丢终态、把 run 永久留在 RUNNING。
         String runUid = agentContext.getAgentRunState().getRunUid();
+        finishRun(
+                agentContext.getExecutionRecorder(),
+                agentContext.getAgentRunState().getRunId(),
+                StringUtils.defaultIfBlank(runUid, agentContext.getRequestId()),
+                status,
+                finalSummaryText,
+                errorCode,
+                errorMsg);
+    }
+
+    /**
+     * 按已知 run 身份结束 run。用于派发在 AgentContext 尚未产出前失败时收口，
+     * 避免准入已建 run 永久停在 RUNNING。
+     */
+    public static void finishRun(AgentExecutionRecorder recorder,
+                                 Long runId,
+                                 String requestId,
+                                 int status,
+                                 String finalSummaryText,
+                                 String errorCode,
+                                 String errorMsg) {
+        if (recorder == null || runId == null || StringUtils.isBlank(requestId)) {
+            log.error("finishRun skipped: invalid ledger identity runId={}, requestId={}", runId, requestId);
+            return;
+        }
         DialogueRunFinishRecord record = DialogueRunFinishRecord.builder()
-                .runId(agentContext.getAgentRunState().getRunId())
-                .requestId(StringUtils.defaultIfBlank(runUid, agentContext.getRequestId()))
+                .runId(runId)
+                .requestId(requestId)
                 .status(status)
                 .finalSummaryText(finalSummaryText)
                 .errorCode(errorCode)
                 .errorMsg(errorMsg)
                 .build();
+        finishRecord(recorder, record);
+    }
+
+    private static void finishRecord(AgentExecutionRecorder recorder, DialogueRunFinishRecord record) {
         try {
-            agentContext.getExecutionRecorder().finishRun(record);
+            recorder.finishRun(record);
         } catch (RuntimeException e) {
             log.warn("finish run ledger failed, retrying without timeline, requestId={}",
-                    StringUtils.defaultIfBlank(runUid, agentContext.getRequestId()), e);
-            compensateAfterRollback(agentContext.getExecutionRecorder(), record);
+                    record.getRequestId(), e);
+            compensateAfterRollback(recorder, record);
         }
     }
 
@@ -156,10 +211,12 @@ public final class ExecutionLedgerRunSupport {
                 .userId(agentContext.getUserId())
                 .entryAgent(entryAgent)
                 .triggerSource(ExecutionLedgerConstants.TRIGGER_SOURCE_SUBAGENT)
+                .turnOrigin(TurnOrigin.USER_INPUT)
                 .queryText(queryText)
                 .build());
-        // runId 为空表示落库失败；此时不激活 run，子 Agent 的 LLM/tool 记账自然跳过
-        // （LLM / ToolExecutionPipeline 均以 hasActiveLedgerRun 为闸门），不会误记到父 run。
+        if (runId == null) {
+            throw new IllegalStateException("子 Agent 执行账本 run 创建失败");
+        }
         agentContext.activateLedgerRun(runId, agentContext.getRequestId());
     }
 

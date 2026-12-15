@@ -26,7 +26,11 @@ import org.wwz.ai.trigger.http.agent.vo.ConversationSessionRespVO;
 import org.wwz.ai.trigger.http.agent.vo.ConversationSessionPageRespVO;
 import org.wwz.ai.trigger.http.agent.vo.ConversationSessionStatusRespVO;
 import org.wwz.ai.application.agent.authorization.ConversationSessionAuthorizationService;
+import org.wwz.ai.application.agent.authorization.SessionOwnershipDeniedException;
+import org.wwz.ai.application.agent.conversation.SessionTitleApplicationService;
 import org.wwz.ai.domain.agent.ledger.ExecutionLedgerQueryService;
+import org.wwz.ai.trigger.http.agent.vo.RenameSessionReqVO;
+import org.wwz.ai.trigger.http.agent.vo.RenameSessionRespVO;
 import org.wwz.ai.types.agent.user.UserRequestContext;
 import org.wwz.ai.types.enums.ResponseCode;
 
@@ -225,10 +229,8 @@ public class ConversationHistoryControllerTest {
         Assert.assertFalse(timelineItems.isEmpty());
         Assert.assertTrue(response.getData().getReplayFrames().isEmpty());
         Map<String, Object> finalEventData = eventData(timelineItems.get(timelineItems.size() - 1));
-        @SuppressWarnings("unchecked")
-        Map<String, Object> finalResultMap = (Map<String, Object>) finalEventData.get("resultMap");
-        Assert.assertEquals("result", finalResultMap.get("messageType"));
-        Assert.assertEquals("summary:req-replay-001", finalResultMap.get("result"));
+        Assert.assertEquals("result", finalEventData.get("messageType"));
+        Assert.assertEquals("summary:req-replay-001", finalEventData.get("result"));
     }
 
     @Test
@@ -250,7 +252,7 @@ public class ConversationHistoryControllerTest {
         int artifactQueriesBefore = ctx.store.queryArtifactsByRunIdCount;
         Response<ConversationRunReplayRespVO> response = controller.replay("req-owned-001");
 
-        Assert.assertEquals(ResponseCode.UN_ERROR.getCode(), response.getCode());
+        Assert.assertEquals(ResponseCode.RUN_PENDING.getCode(), response.getCode());
         Assert.assertEquals(llmQueriesBefore, ctx.store.queryLlmByRunIdCount);
         Assert.assertEquals(toolQueriesBefore, ctx.store.queryToolByRunIdCount);
         Assert.assertEquals(artifactQueriesBefore, ctx.store.queryArtifactsByRunIdCount);
@@ -332,7 +334,7 @@ public class ConversationHistoryControllerTest {
         ReflectionTestUtils.setField(controller, "conversationSessionAuthorizationService",
                 Mockito.mock(ConversationSessionAuthorizationService.class));
 
-        Response<ConversationSessionPageRespVO> response = controller.list(1, null);
+        Response<ConversationSessionPageRespVO> response = controller.list(1, null, null);
 
         Assert.assertEquals(ResponseCode.SUCCESS.getCode(), response.getCode());
         Assert.assertNotNull(response.getData());
@@ -345,7 +347,8 @@ public class ConversationHistoryControllerTest {
 
         Response<ConversationSessionPageRespVO> secondPage = controller.list(
                 1,
-                response.getData().getNextCursor()
+                response.getData().getNextCursor(),
+                null
         );
         Assert.assertEquals(ResponseCode.SUCCESS.getCode(), secondPage.getCode());
         Assert.assertFalse(secondPage.getData().isHasMore());
@@ -366,7 +369,7 @@ public class ConversationHistoryControllerTest {
         ReflectionTestUtils.setField(controller, "conversationSessionAuthorizationService",
                 Mockito.mock(ConversationSessionAuthorizationService.class));
 
-        Response<ConversationSessionPageRespVO> response = controller.list(null, null);
+        Response<ConversationSessionPageRespVO> response = controller.list(null, null, null);
 
         Assert.assertEquals(ResponseCode.SUCCESS.getCode(), response.getCode());
         Assert.assertEquals(1, response.getData().getSessions().size());
@@ -427,7 +430,7 @@ public class ConversationHistoryControllerTest {
 
         Assert.assertEquals(ResponseCode.SUCCESS.getCode(), response.getCode());
         Assert.assertNotNull(response.getData());
-        Assert.assertEquals(Boolean.FALSE, response.getData().getCollaborationMode());
+        Assert.assertEquals("normal", response.getData().getCollaborationMode());
     }
 
     @Test
@@ -458,7 +461,7 @@ public class ConversationHistoryControllerTest {
 
         Assert.assertEquals(ResponseCode.SUCCESS.getCode(), response.getCode());
         Assert.assertNotNull(response.getData());
-        Assert.assertEquals(Boolean.TRUE, response.getData().getCollaborationMode());
+        Assert.assertEquals("cluster", response.getData().getCollaborationMode());
     }
 
     @Test
@@ -484,7 +487,7 @@ public class ConversationHistoryControllerTest {
         ReflectionTestUtils.setField(controller, "conversationSessionAuthorizationService",
                 Mockito.mock(ConversationSessionAuthorizationService.class));
 
-        Response<ConversationSessionPageRespVO> response = controller.list(null, null);
+        Response<ConversationSessionPageRespVO> response = controller.list(null, null, null);
 
         Assert.assertEquals(ResponseCode.SUCCESS.getCode(), response.getCode());
         Assert.assertNotNull(response.getData());
@@ -494,6 +497,61 @@ public class ConversationHistoryControllerTest {
         Assert.assertEquals("session-limit-025", response.getData().getSessions().get(0).getSessionId());
         Assert.assertEquals("最近会话 025", response.getData().getSessions().get(0).getLatestQueryText());
         Assert.assertEquals("session-limit-016", response.getData().getSessions().get(9).getSessionId());
+    }
+
+    @Test
+    public void shouldSearchRecentSessionsWithQueryParameter() {
+        ExecutionLedgerFixtureFactory.LedgerTestContext ctx = ExecutionLedgerFixtureFactory.newLedgerTestContext();
+        seedRun(ctx, "req-query-001", "session-query-001", "read_tool",
+                "关键词会话", LocalDateTime.of(2026, 5, 2, 8, 0, 0),
+                ExecutionLedgerConstants.STATUS_SUCCESS, "summary-1", null);
+        seedRun(ctx, "req-query-002", "session-query-002", "read_tool",
+                "其他会话", LocalDateTime.of(2026, 5, 2, 9, 0, 0),
+                ExecutionLedgerConstants.STATUS_SUCCESS, "summary-2", null);
+
+        AgentConversationHistoryController controller = new AgentConversationHistoryController();
+        ReflectionTestUtils.setField(controller, "executionLedgerQueryService", ctx.queryService);
+        ReflectionTestUtils.setField(controller, "conversationHistoryReplayService", ctx.replayService);
+        ReflectionTestUtils.setField(controller, "conversationSessionAuthorizationService",
+                Mockito.mock(ConversationSessionAuthorizationService.class));
+
+        Response<ConversationSessionPageRespVO> response = controller.list(10, null, "关键词");
+
+        Assert.assertEquals(ResponseCode.SUCCESS.getCode(), response.getCode());
+        Assert.assertEquals(1, response.getData().getSessions().size());
+        Assert.assertEquals("session-query-001", response.getData().getSessions().get(0).getSessionId());
+        Assert.assertFalse(response.getData().isHasMore());
+        Assert.assertNull(response.getData().getNextCursor());
+    }
+
+    @Test
+    public void shouldReturnForbiddenWhenRenameDeniedByOwnership() {
+        AgentConversationHistoryController controller = new AgentConversationHistoryController();
+        SessionTitleApplicationService titleService = Mockito.mock(SessionTitleApplicationService.class);
+        Mockito.when(titleService.rename("user-test", "session-rename", "新标题"))
+                .thenThrow(new SessionOwnershipDeniedException("无权访问该会话"));
+        ReflectionTestUtils.setField(controller, "sessionTitleApplicationService", titleService);
+
+        Response<RenameSessionRespVO> response = controller.rename(
+                "session-rename", RenameSessionReqVO.builder().title("新标题").build());
+
+        Assert.assertEquals(ResponseCode.FORBIDDEN.getCode(), response.getCode());
+        Assert.assertEquals("无权访问该会话", response.getInfo());
+    }
+
+    @Test
+    public void shouldHideInternalRenameFailureDetails() {
+        AgentConversationHistoryController controller = new AgentConversationHistoryController();
+        SessionTitleApplicationService titleService = Mockito.mock(SessionTitleApplicationService.class);
+        Mockito.when(titleService.rename("user-test", "session-rename", "新标题"))
+                .thenThrow(new IllegalStateException("database password leaked"));
+        ReflectionTestUtils.setField(controller, "sessionTitleApplicationService", titleService);
+
+        Response<RenameSessionRespVO> response = controller.rename(
+                "session-rename", RenameSessionReqVO.builder().title("新标题").build());
+
+        Assert.assertEquals(ResponseCode.UN_ERROR.getCode(), response.getCode());
+        Assert.assertEquals("操作失败，请稍后重试", response.getInfo());
     }
 
     @Test

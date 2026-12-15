@@ -4,6 +4,7 @@ import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+import org.wwz.ai.domain.agent.conversation.TurnOriginMeta;
 
 import java.util.List;
 
@@ -18,6 +19,12 @@ import java.util.List;
 public class AgentExecutionCommand {
 
     private String requestId;
+    /**
+     * 准入阶段已创建的 ledger run 主键。
+     * <p>普通用户轮次由准入唯一创建并显式交给派发阶段；派发阶段只校验和绑定，
+     * 不再创建第二条 run。为空时表示当前入口本身就是创建者（如后台唤醒）。</p>
+     */
+    private Long ledgerRunId;
     private String sessionId;
     private String userId;
     /** 客户端幂等命令ID；与 requestId 分离，重试时保持不变。 */
@@ -66,6 +73,12 @@ public class AgentExecutionCommand {
 
     /** 触发来源（user / background_task / ...），仅观测用，不参与执行语义。 */
     private String triggerSource;
+
+    /** 轮次产品语义来源：userInput / backgroundResult；为空时按 userInput。 */
+    private String turnOrigin;
+
+    /** 后台结果轮的展示元数据；仅 backgroundResult 携带。 */
+    private TurnOriginMeta turnOriginMeta;
 
     /** 唤醒前已由调度器认领的后台通知；为空时仍由 Agent 首步自行认领。 */
     private List<org.wwz.ai.domain.agent.runtime.inbox.SessionInboxItem> claimedInboxItems;

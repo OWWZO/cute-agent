@@ -84,6 +84,7 @@ public class AgentRunInjectApplicationService {
         }
         String idempotencyKey = StringUtils.defaultIfBlank(
                 normalizedClientMessageId, newClientMessageId());
+        result.put("clientMessageId", idempotencyKey);
         if (sessionInboxPort != null) {
             return injectThroughInbox(result, found, sessionId, body, idempotencyKey);
         }

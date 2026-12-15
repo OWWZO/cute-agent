@@ -10,6 +10,7 @@ import org.wwz.ai.domain.agent.ledger.entity.DialogueSession;
 import org.wwz.ai.domain.agent.ledger.model.DialogueSessionUpsertRecord;
 import org.wwz.ai.domain.agent.ledger.model.ExecutionLedgerConstants;
 import org.wwz.ai.domain.agent.ledger.model.SessionKind;
+import org.wwz.ai.domain.agent.ledger.model.SessionTitleSource;
 
 import java.time.LocalDateTime;
 
@@ -32,6 +33,9 @@ public class SubAgentSessionPortAdapter implements SubAgentSessionPort {
         String childSessionId = identity.getChildSessionId();
         String parentSessionId = identity.getParentSessionId();
         LocalDateTime now = LocalDateTime.now();
+        // 父 Agent 派发时写的任务短描述就是子会话标题；只有它缺失时才回落到
+        // default，交给标题生成服务用 prompt 兜底。
+        boolean hasDelegatedTitle = StringUtils.isNotBlank(identity.getTitle());
         // 单条 INSERT ... ON DUPLICATE KEY UPDATE 完成「不存在才建行」；不能先查再插，
         // 否则并发派发都可能在查询时看到空行，后一次全量 upsert 会重置 run_count。
         executionLedgerWriteRepository.insertSessionIfAbsent(DialogueSessionUpsertRecord.builder()
@@ -42,6 +46,9 @@ public class SubAgentSessionPortAdapter implements SubAgentSessionPort {
                 .rootSessionId(resolveRootSessionId(parentSessionId))
                 .subAgentType(StringUtils.trimToNull(identity.getSubAgentType()))
                 .title(StringUtils.defaultIfBlank(identity.getTitle(), DEFAULT_TITLE))
+                .titleSource(hasDelegatedTitle
+                        ? SessionTitleSource.DELEGATED.code()
+                        : SessionTitleSource.DEFAULT.code())
                 .status(ExecutionLedgerConstants.STATUS_RUNNING)
                 .runCount(0)
                 .finishedRunCount(0)

@@ -2,6 +2,8 @@ package org.wwz.ai.application.agent.conversation;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import com.alibaba.fastjson.JSON;
+import com.alibaba.fastjson.JSONObject;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
@@ -12,6 +14,8 @@ import org.wwz.ai.application.agent.stream.AgentSessionStreamFrame;
 import org.wwz.ai.domain.agent.conversation.ConversationRow;
 import org.wwz.ai.domain.agent.conversation.ConversationRowKind;
 import org.wwz.ai.domain.agent.conversation.ConversationRowStatus;
+import org.wwz.ai.domain.agent.conversation.TurnOrigin;
+import org.wwz.ai.domain.agent.conversation.TurnOriginMeta;
 import org.wwz.ai.domain.agent.ledger.ExecutionLedgerQueryService;
 import org.wwz.ai.domain.agent.ledger.model.ArtifactView;
 import org.wwz.ai.domain.agent.ledger.model.ConversationRunReplay;
@@ -20,6 +24,7 @@ import org.wwz.ai.domain.agent.ledger.model.DialogueSessionView;
 import org.wwz.ai.domain.agent.ledger.model.ExecutionLedgerConstants;
 import org.wwz.ai.domain.agent.ledger.model.RunCursor;
 import org.wwz.ai.domain.agent.ledger.replay.ConversationHistoryReplayService;
+import org.wwz.ai.domain.agent.ledger.timeline.StreamPayloadResolver;
 import org.wwz.ai.domain.agent.ledger.timeline.TimelineItemView;
 import org.wwz.ai.domain.agent.runtime.dto.CodeInterpreterResponse;
 import org.wwz.ai.domain.agent.runtime.dto.File;
@@ -29,7 +34,9 @@ import org.wwz.ai.domain.agent.runtime.inbox.SessionInboxPayloads;
 import org.wwz.ai.domain.agent.runtime.inbox.SessionInboxPort;
 
 import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -68,6 +75,8 @@ public class SessionProjectionService {
     private static final String RESUME_REQUEST_ID_PREFIX = "resume_";
     private static final int QUEUE_LIMIT = 50;
     private static final int QUEUE_PREVIEW_CHARS = 80;
+    /** 补子 Agent 派发卡时最多扫描的会话树节点数，避免异常数据拖慢首屏。 */
+    private static final int MAX_SUBAGENT_SESSION_SCAN = 200;
 
     private final ExecutionLedgerQueryService executionLedgerQueryService;
     private final ConversationHistoryReplayService conversationHistoryReplayService;
@@ -78,6 +87,9 @@ public class SessionProjectionService {
 
     @Autowired(required = false)
     private ApplicationEventPublisher eventPublisher;
+
+    @Autowired(required = false)
+    private SubagentDirectoryApplicationService subagentDirectoryApplicationService;
 
     private final Map<String, SessionProjection> coldCache =
             new LinkedHashMap<>(CACHE_LIMIT, 0.75f, true) {
@@ -356,6 +368,26 @@ public class SessionProjectionService {
     }
 
     /**
+     * 会话标题是 run 结束后仍可能到达的事件（AI 标题异步生成、用户改名）。
+     * run 终态会关闭事件总线订阅；如果客户端行观察流还挂着，直接补发一条
+     * canonical notice，避免标题只停留在账本里直到下一次手动刷新。
+     */
+    public void publishSessionTitleNotice(String sessionId, String title, String titleSource) {
+        if (StringUtils.isAnyBlank(sessionId, title)) {
+            return;
+        }
+        LiveSession live = liveSessions.get(sessionId);
+        if (live == null) {
+            return;
+        }
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("kind", "session.title");
+        payload.put("title", title);
+        payload.put("titleSource", StringUtils.defaultIfBlank(titleSource, "generated"));
+        live.broadcastNotice(payload);
+    }
+
+    /**
      * Inbox 写入后刷新会话队列投影。
      *
      * <p>队列是会话 state 的一部分，不是 conversation row：这里只重读
@@ -445,7 +477,8 @@ public class SessionProjectionService {
         ConversationLiveProjector projector = new ConversationLiveProjector(
                 sessionId,
                 projection,
-                executionLedgerQueryService::queryRunPrompt
+                executionLedgerQueryService::queryRunPrompt,
+                this::resolveRunTurnId
         );
         LiveSession session = new LiveSession(sessionId, projection, projector);
         try {
@@ -529,7 +562,7 @@ public class SessionProjectionService {
         List<DialogueRunView> runs = executionLedgerQueryService
                 .queryRecentSessionRuns(sessionId, limit);
         if (runs.isEmpty()) {
-            return emptyProjection(sessionId);
+            return applyDirectoryState(emptyProjection(sessionId), sessionId);
         }
 
         List<DialogueRunView> tail = new ArrayList<>(runs);
@@ -543,6 +576,7 @@ public class SessionProjectionService {
         SessionProjection cached = lookup(cacheKey);
         if (cached != null) {
             cached.setQueue(queueItems(sessionId));
+            applyDirectoryState(cached, sessionId);
             return cached;
         }
         SessionProjection projection = build(sessionId, tail, hasOlder, latest);
@@ -562,7 +596,7 @@ public class SessionProjectionService {
         List<DialogueRunView> runs = executionLedgerQueryService
                 .queryRecentSessionRuns(sessionId, limit);
         if (runs.isEmpty()) {
-            return emptyProjection(sessionId);
+            return applyDirectoryState(emptyProjection(sessionId), sessionId);
         }
         List<DialogueRunView> tail = new ArrayList<>(runs);
         java.util.Collections.reverse(tail);
@@ -608,6 +642,10 @@ public class SessionProjectionService {
             rows.addAll(turnHeaderRows(
                     currentTurnRuns, currentTurnId, currentTurnRows));
         }
+        appendMissingSubAgentSessionRows(sessionId, runs, rows);
+        SubagentDirectoryApplicationService.Snapshot directory =
+                loadDirectorySnapshot(sessionId);
+        SessionProjection.reconcileSubagentRows(rows, directory.entries());
 
         Set<String> rowIds = new HashSet<>();
         long duplicates = rows.stream()
@@ -632,8 +670,217 @@ public class SessionProjectionService {
                 latest.getRequestId(),
                 hasOlder && !runs.isEmpty() ? RunCursor.from(runs.get(0)).encode() : null,
                 List.of(),
-                contextUsageFromReplay(replayByRequestId, runs)
+                contextUsageFromReplay(replayByRequestId, runs),
+                directory.subagents(),
+                directory.backgroundWorks()
         );
+    }
+
+    private SessionProjection applyDirectoryState(SessionProjection projection,
+                                                  String sessionId) {
+        SubagentDirectoryApplicationService.Snapshot directory =
+                loadDirectorySnapshot(sessionId);
+        List<ConversationDelta> deltas = new ArrayList<>();
+        deltas.addAll(projection.setSubagents(directory.subagents()));
+        deltas.addAll(projection.setBackgroundWorks(directory.backgroundWorks()));
+        deltas.addAll(projection.reconcileSubagentDirectory(directory.entries()));
+        projection.syncState(deltas);
+        return projection;
+    }
+
+    private SubagentDirectoryApplicationService.Snapshot loadDirectorySnapshot(
+            String sessionId) {
+        if (subagentDirectoryApplicationService == null) {
+            return new SubagentDirectoryApplicationService.Snapshot(
+                    ConversationSessionState.Subagents.empty(),
+                    List.of(),
+                    false
+            );
+        }
+        return subagentDirectoryApplicationService.loadSnapshot(sessionId);
+    }
+
+    /**
+     * 子 Agent 的规范身份在会话账本里（{@code parent_session_id}），派发工具行只是
+     * 父 run 的展示事实。父 run 因停止或账本写入失败丢掉派发行时，刷新后主轮次会
+     * 只剩终答，看起来像整段执行轨迹消失。
+     *
+     * <p>这里用直接子会话补一张最小派发卡：{@code childSessionId / childRequestId /
+     * agentName / description} 都来自会话账本，不伪造工具调用，也不改变 run 的终态。</p>
+     */
+    private void appendMissingSubAgentSessionRows(String sessionId,
+                                                  List<DialogueRunView> runs,
+                                                  List<ConversationRow> rows) {
+        if (StringUtils.isBlank(sessionId) || rows == null || rows.isEmpty()) {
+            return;
+        }
+        if (!needsSubAgentSessionBackfill(rows)) {
+            return;
+        }
+        List<DialogueSessionView> tree;
+        try {
+            tree = executionLedgerQueryService.querySessionTree(
+                    sessionId, MAX_SUBAGENT_SESSION_SCAN);
+        } catch (RuntimeException e) {
+            log.warn("会话子 Agent 名册读取失败，保留现有轨迹: sessionId={}", sessionId, e);
+            return;
+        }
+        if (tree == null || tree.size() <= 1) {
+            return;
+        }
+
+        Set<String> knownChildSessions = new HashSet<>();
+        Set<String> knownSubAgentIdentities = new HashSet<>();
+        for (ConversationRow row : rows) {
+            if (row.getKind() != ConversationRowKind.SUBAGENT || row.getPayload() == null) {
+                continue;
+            }
+            Object childSessionId = row.getPayload().get("childSessionId");
+            if (childSessionId != null && StringUtils.isNotBlank(String.valueOf(childSessionId))) {
+                knownChildSessions.add(String.valueOf(childSessionId));
+            }
+            String rowId = StringUtils.defaultString(row.getRowId());
+            if (StringUtils.startsWith(rowId, "subagent:")) {
+                knownSubAgentIdentities.add(StringUtils.removeEnd(
+                        StringUtils.removeStart(rowId, "subagent:"), ":final"));
+            }
+        }
+
+        Map<String, DialogueRunView> runsByRequestId = new LinkedHashMap<>();
+        for (DialogueRunView run : runs) {
+            if (run != null && StringUtils.isNotBlank(run.getRequestId())) {
+                runsByRequestId.put(run.getRequestId(), run);
+            }
+        }
+
+        for (DialogueSessionView child : tree) {
+            if (child == null
+                    || !StringUtils.equals(sessionId, child.getParentSessionId())
+                    || StringUtils.isBlank(child.getSessionId())
+                    || knownChildSessions.contains(child.getSessionId())
+                    || knownSubAgentIdentities.contains(
+                            StringUtils.removeStart(child.getSessionId(), "sub_"))) {
+                continue;
+            }
+            ConversationRow header = turnHeaderFor(child.getStartedAt(), rows);
+            if (header == null) {
+                continue;
+            }
+            DialogueRunView parentRun = runsByRequestId.get(header.getRunId());
+            if (parentRun == null) {
+                continue;
+            }
+
+            ConversationRowStatus status =
+                    ConversationRowStatus.fromRunStatus(child.getStatus());
+            Map<String, Object> payload = new LinkedHashMap<>();
+            payload.put("childSessionId", child.getSessionId());
+            if (StringUtils.isNotBlank(child.getLatestRequestId())) {
+                payload.put("childRequestId", child.getLatestRequestId());
+            }
+            payload.put("agentName", StringUtils.defaultIfBlank(
+                    child.getSubAgentType(), "general-purpose"));
+            payload.put("description", StringUtils.defaultString(child.getTitle()));
+            payload.put("state", status.wireValue());
+
+            rows.add(row("subagent:" + child.getSessionId(),
+                    parentRun,
+                    header.getTurnId(),
+                    ConversationRowKind.SUBAGENT,
+                    subAgentOrderKey(rows, header),
+                    payload,
+                    ConversationRowWireTime.iso(child.getStartedAt()),
+                    status));
+            knownChildSessions.add(child.getSessionId());
+            knownSubAgentIdentities.add(
+                    StringUtils.removeStart(child.getSessionId(), "sub_"));
+        }
+    }
+
+    /**
+     * 只为“停止/失败且没有派发卡”的轮次补查子会话名册。
+     * 正常轮次已有派发行，不需要为每次快照多查一棵会话树。
+     */
+    private boolean needsSubAgentSessionBackfill(List<ConversationRow> rows) {
+        Set<String> turnsWithSubAgent = new HashSet<>();
+        for (ConversationRow row : rows) {
+            if (row.getKind() == ConversationRowKind.SUBAGENT) {
+                turnsWithSubAgent.add(row.getTurnId());
+            }
+        }
+        for (ConversationRow row : rows) {
+            if (row.getKind() != ConversationRowKind.TURN_HEADER || row.getPayload() == null) {
+                continue;
+            }
+            Object outcome = row.getPayload().get("runOutcome");
+            boolean terminalBad = "stopped".equals(outcome) || "failed".equals(outcome);
+            if (!terminalBad
+                    || turnsWithSubAgent.contains(row.getTurnId())) {
+                continue;
+            }
+            return true;
+        }
+        return false;
+    }
+
+    /**
+     * 子会话开始时间落在哪一轮：取开始时间不晚于它的最后一个轮次头。
+     * 背景子 Agent 可能在后续轮次才回传，但它仍属于最初派发的那一轮。
+     */
+    private ConversationRow turnHeaderFor(LocalDateTime childStartedAt,
+                                          List<ConversationRow> rows) {
+        if (childStartedAt == null) {
+            return null;
+        }
+        Instant target = childStartedAt.atZone(ZoneId.systemDefault()).toInstant();
+        ConversationRow best = null;
+        Instant bestStartedAt = null;
+        for (ConversationRow row : rows) {
+            if (row.getKind() != ConversationRowKind.TURN_HEADER) {
+                continue;
+            }
+            Instant startedAt = parseInstant(row.getCreatedAt());
+            if (startedAt == null || startedAt.isAfter(target)) {
+                continue;
+            }
+            if (best == null || startedAt.isAfter(bestStartedAt)) {
+                best = row;
+                bestStartedAt = startedAt;
+            }
+        }
+        return best;
+    }
+
+    /**
+     * 派发卡插在该轮终答之前，保证终答仍然留在结论位；没有终答时放在用户输入之后。
+     */
+    private long subAgentOrderKey(List<ConversationRow> rows, ConversationRow header) {
+        long conclusionOrderKey = Long.MIN_VALUE;
+        for (ConversationRow row : rows) {
+            if (!StringUtils.equals(header.getTurnId(), row.getTurnId())
+                    || row.getKind() != ConversationRowKind.ASSISTANT_TEXT
+                    || row.getPayload() == null
+                    || !"final".equalsIgnoreCase(
+                            String.valueOf(row.getPayload().get("phase")))) {
+                continue;
+            }
+            conclusionOrderKey = Math.max(conclusionOrderKey, row.getOrderKey());
+        }
+        if (conclusionOrderKey != Long.MIN_VALUE) {
+            return conclusionOrderKey - 1;
+        }
+        return header.getOrderKey() + 2;
+    }
+
+    private Instant parseInstant(String value) {
+        if (StringUtils.isBlank(value)) {
+            return null;
+        }
+        try {
+            return Instant.parse(value);
+        } catch (RuntimeException e) {
+            return null;
+        }
     }
 
     /**
@@ -779,7 +1026,7 @@ public class SessionProjectionService {
         if (status == null || Objects.equals(status, ExecutionLedgerConstants.STATUS_RUNNING)) {
             return false;
         }
-        return StringUtils.isNotBlank(run.getQueryText()) || isContinuation(run);
+        return StringUtils.isNotBlank(run.getQueryText()) || hasContinuationMarker(run);
     }
 
     private ConversationRow replayUnavailableRow(DialogueRunView run,
@@ -811,6 +1058,22 @@ public class SessionProjectionService {
     }
 
     /**
+     * 实时帧不携带 turnId 时回读账本，续跑归属以持久化的 turn_id 为准。
+     */
+    private String resolveRunTurnId(String requestId) {
+        if (StringUtils.isBlank(requestId)) {
+            return null;
+        }
+        try {
+            DialogueRunView run = executionLedgerQueryService.queryRunSummary(requestId);
+            return run == null ? null : StringUtils.trimToNull(run.getTurnId());
+        } catch (RuntimeException e) {
+            log.warn("会话投影回读 run turnId 失败: requestId={}", requestId, e);
+            return null;
+        }
+    }
+
+    /**
      * 每个用户可见轮次一行 turnHeader + 一行 userInput。
      * 续跑 run 共享同一 turnId，因此不会重复生成用户输入。
      */
@@ -830,6 +1093,8 @@ public class SessionProjectionService {
                 : turnRun.getCreateTime();
         String timestamp = iso(turnTime);
         String query = StringUtils.defaultString(turnRun.getQueryText());
+        String origin = turnOrigin(turnRun);
+        TurnOriginMeta originMeta = turnOriginMeta(turnRun, origin);
         // 运行中的轮次不下发 activeMs；前端运行态用 startedAt + now 显示，
         // 避免续跑轮把上一段的结束时间当成整轮时长。
         Long activeMs = turnStatus.terminal()
@@ -837,7 +1102,12 @@ public class SessionProjectionService {
                 : null;
 
         Map<String, Object> headerPayload = new LinkedHashMap<>();
-        headerPayload.put("title", title(query));
+        String headerTitle = originMeta != null && StringUtils.isNotBlank(originMeta.getTitle())
+                ? originMeta.getTitle()
+                : TurnOrigin.BACKGROUND_RESULT.equals(origin)
+                ? "后台任务结果"
+                : title(query);
+        headerPayload.put("title", headerTitle);
         headerPayload.put("startedAt", timestamp);
         headerPayload.put("state", turnStatus.wireValue());
         headerPayload.put("status", turnStatus.wireValue());
@@ -860,6 +1130,10 @@ public class SessionProjectionService {
                 ConversationRunOutcomes.resolve(turnStatus, hasAnswer));
         headerPayload.put("runKind", ExecutionLedgerConstants.resolveRunKind(
                 turnRun.getTriggerSource(), query));
+        headerPayload.put("origin", origin);
+        if (originMeta != null) {
+            headerPayload.put("originMeta", originMetaMap(originMeta));
+        }
         headerPayload.put("runIds", turnRuns.stream()
                 .map(DialogueRunView::getRequestId)
                 .filter(StringUtils::isNotBlank)
@@ -893,11 +1167,65 @@ public class SessionProjectionService {
         List<ConversationRow> rows = new ArrayList<>(2);
         rows.add(row("turn:" + turnId + ":header", turnRun, turnId,
                 ConversationRowKind.TURN_HEADER, base - 2, headerPayload, timestamp, turnStatus));
-        if (StringUtils.isNotBlank(query)) {
+        if (TurnOrigin.USER_INPUT.equals(origin) && StringUtils.isNotBlank(query)) {
             rows.add(row("turn:" + turnId, turnRun, turnId, ConversationRowKind.USER_INPUT,
                     base - 1, inputPayload, timestamp, ConversationRowStatus.COMPLETED));
         }
         return rows;
+    }
+
+    private static String turnOrigin(DialogueRunView run) {
+        if (run == null) {
+            return TurnOrigin.USER_INPUT;
+        }
+        if (StringUtils.isNotBlank(run.getTurnOrigin())) {
+            return TurnOrigin.normalize(run.getTurnOrigin());
+        }
+        String query = StringUtils.trimToEmpty(run.getQueryText());
+        boolean background = ExecutionLedgerConstants.TRIGGER_SOURCE_BACKGROUND_TASK
+                .equalsIgnoreCase(StringUtils.trimToEmpty(run.getTriggerSource()))
+                && (query.isEmpty()
+                || ExecutionLedgerConstants.BACKGROUND_WAKE_DISPLAY_QUERY.equals(query));
+        return background ? TurnOrigin.BACKGROUND_RESULT : TurnOrigin.USER_INPUT;
+    }
+
+    private static TurnOriginMeta turnOriginMeta(DialogueRunView run, String origin) {
+        if (!TurnOrigin.BACKGROUND_RESULT.equals(origin) || run == null) {
+            return null;
+        }
+        String raw = StringUtils.trimToNull(run.getTurnOriginMetaJson());
+        if (raw == null) {
+            return null;
+        }
+        try {
+            JSONObject json = JSON.parseObject(raw);
+            if (json == null) {
+                return null;
+            }
+            return TurnOriginMeta.builder()
+                    .backgroundSource(StringUtils.trimToNull(
+                            json.getString("backgroundSource")))
+                    .workId(StringUtils.trimToNull(json.getString("workId")))
+                    .title(StringUtils.trimToNull(json.getString("title")))
+                    .build();
+        } catch (RuntimeException e) {
+            log.warn("后台结果轮元数据解析失败: requestId={}", run.getRequestId());
+            return null;
+        }
+    }
+
+    private static Map<String, Object> originMetaMap(TurnOriginMeta meta) {
+        Map<String, Object> map = new LinkedHashMap<>();
+        if (StringUtils.isNotBlank(meta.getBackgroundSource())) {
+            map.put("backgroundSource", meta.getBackgroundSource());
+        }
+        if (StringUtils.isNotBlank(meta.getWorkId())) {
+            map.put("workId", meta.getWorkId());
+        }
+        if (StringUtils.isNotBlank(meta.getTitle())) {
+            map.put("title", meta.getTitle());
+        }
+        return map;
     }
 
     /**
@@ -1241,6 +1569,20 @@ public class SessionProjectionService {
     }
 
     /**
+     * 新数据用显式 turnId 表达续跑；resume_ 前缀只服务旧账本只读回放。
+     */
+    private boolean hasContinuationMarker(DialogueRunView run) {
+        if (run == null) {
+            return false;
+        }
+        String explicit = StringUtils.trimToNull(run.getTurnId());
+        if (explicit != null) {
+            return !StringUtils.equals(explicit, run.getRequestId());
+        }
+        return isContinuation(run);
+    }
+
+    /**
      * 结构化 turnId 优先；旧数据没有 turnId 时才退回 resume_ 前缀。
      */
     private String resolveTurnId(DialogueRunView run, String currentTurnId) {
@@ -1423,7 +1765,8 @@ public class SessionProjectionService {
                 projector = new ConversationLiveProjector(
                         sessionId,
                         rebuilt,
-                        executionLedgerQueryService::queryRunPrompt
+                        executionLedgerQueryService::queryRunPrompt,
+                        SessionProjectionService.this::resolveRunTurnId
                 );
                 targets = new ArrayList<>(sinks);
             }
@@ -1495,8 +1838,65 @@ public class SessionProjectionService {
                 log.warn("会话投影应用实时帧失败: sessionId={}", sessionId, e);
                 return;
             }
+            deltas.addAll(refreshDirectoryDeltas(frame));
             deltas.addAll(projection.syncState(deltas));
             broadcast(deltas);
+        }
+
+        /**
+         * 名册与后台任务状态是会话级事实，生命周期帧到达时必须在同一把会话锁里
+         * 同步刷新，不能异步 fire-and-forget，否则并发子 Agent 的查询时序会覆盖新状态。
+         */
+        private List<ConversationDelta> refreshDirectoryDeltas(AgentSessionStreamFrame frame) {
+            if (subagentDirectoryApplicationService == null
+                    || !isDirectoryLifecycleFrame(frame)) {
+                return List.of();
+            }
+            try {
+                SubagentDirectoryApplicationService.Snapshot snapshot =
+                        subagentDirectoryApplicationService.loadSnapshot(sessionId);
+                List<ConversationDelta> deltas = new ArrayList<>();
+                deltas.addAll(projection.setSubagents(snapshot.subagents()));
+                deltas.addAll(projection.setBackgroundWorks(snapshot.backgroundWorks()));
+                deltas.addAll(projection.reconcileSubagentDirectory(snapshot.entries()));
+                return deltas;
+            } catch (RuntimeException e) {
+                log.warn("会话实时名册刷新失败，保留现有状态: sessionId={}", sessionId, e);
+                return List.of();
+            }
+        }
+
+        private boolean isDirectoryLifecycleFrame(AgentSessionStreamFrame frame) {
+            if (frame == null) {
+                return false;
+            }
+            String packageType = StringUtils.defaultString(frame.getPackageType());
+            if ("run_wake".equals(packageType)
+                    || "run_wake_failed".equals(packageType)
+                    || "background_task_settled".equals(packageType)
+                    || frame.isFinished()) {
+                return true;
+            }
+            Map<String, Object> resultMap = frame.getResultMap();
+            if (resultMap == null || resultMap.isEmpty()) {
+                return false;
+            }
+            Object eventData = resultMap.get("eventData");
+            Map<String, Object> source;
+            if (eventData instanceof Map<?, ?> map) {
+                Map<String, Object> copy = new LinkedHashMap<>();
+                map.forEach((key, value) -> {
+                    if (key != null) {
+                        copy.put(String.valueOf(key), value);
+                    }
+                });
+                source = copy;
+            } else {
+                source = resultMap;
+            }
+            String logicalType = StreamPayloadResolver.resolve(source).logicalType();
+            return "subagent_start".equals(logicalType)
+                    || "subagent_end".equals(logicalType);
         }
 
         /**

@@ -43,6 +43,9 @@ public class DialogueSessionView {
 
     private String title;
 
+    /** 标题来源 code；{@code null} 视为历史数据。 */
+    private String titleSource;
+
     private Integer status;
 
     private String latestRequestId;

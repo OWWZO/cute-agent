@@ -43,6 +43,10 @@ public final class ConversationRowPayloads {
                 text(source, "status"),
                 text(source, "runOutcome"),
                 text(source, "runKind"),
+                text(source, "origin"),
+                originMeta(source.get("originMeta")),
+                bool(source, "closed"),
+                text(source, "conclusionRowId"),
                 strings(source.get("runIds")),
                 number(source, "toolCount"),
                 number(source, "stepCount"),
@@ -52,6 +56,19 @@ public final class ConversationRowPayloads {
                 number(source, "activeMs"),
                 number(source, "durationMs")
         );
+    }
+
+    private static ConversationRowPayload.OriginMeta originMeta(Object raw) {
+        if (!(raw instanceof Map<?, ?> map)) {
+            return null;
+        }
+        String backgroundSource = mapText(map, "backgroundSource");
+        String workId = mapText(map, "workId");
+        String title = mapText(map, "title");
+        if (backgroundSource == null && workId == null && title == null) {
+            return null;
+        }
+        return new ConversationRowPayload.OriginMeta(backgroundSource, workId, title);
     }
 
     private static List<ConversationRowPayload.WorkSegment> segments(Object raw) {
@@ -138,6 +155,7 @@ public final class ConversationRowPayloads {
                 text(source, "childSessionId"),
                 text(source, "childRequestId"),
                 source.get("input"),
+                text(source, "agentId"),
                 text(source, "agentName"),
                 text(source, "description"),
                 text(source, "summary"),
@@ -146,7 +164,10 @@ public final class ConversationRowPayloads {
                 number(source, "subAgentElapsedMs"),
                 text(source, "subAgentLiveText"),
                 strings(source.get("subAgentProgressLines")),
-                text(source, "toolCallId")
+                text(source, "toolCallId"),
+                text(source, "backgroundTaskId"),
+                integer(source, "totalTokens"),
+                text(source, "errorMsg")
         );
     }
 
@@ -225,6 +246,14 @@ public final class ConversationRowPayloads {
             }
         }
         return null;
+    }
+
+    private static Integer integer(Map<String, Object> source, String key) {
+        Long value = number(source, key);
+        if (value == null) {
+            return null;
+        }
+        return (int) Math.max(0L, Math.min(Integer.MAX_VALUE, value));
     }
 
     private static Boolean bool(Map<String, Object> source, String key) {

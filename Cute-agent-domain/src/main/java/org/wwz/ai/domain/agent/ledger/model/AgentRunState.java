@@ -12,7 +12,9 @@ import lombok.ToString;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * run 级运行态上下文。
@@ -61,6 +63,37 @@ public class AgentRunState {
      */
     @Builder.Default
     private boolean strictLedgerWrites = false;
+
+    /**
+     * 当前 run 内供应商真实返回的 token 累计值；按 AgentRunState 隔离，
+     * 避免并行子 Agent 共用 RunBudget 时互相污染。
+     */
+    @Builder.Default
+    @ToString.Exclude
+    @Setter(AccessLevel.NONE)
+    private AtomicLong tokenUsageTotal = new AtomicLong();
+
+    @Builder.Default
+    @ToString.Exclude
+    @Setter(AccessLevel.NONE)
+    private AtomicBoolean tokenUsageRecorded = new AtomicBoolean(false);
+
+    public void recordTokenUsage(Integer tokens) {
+        if (tokens == null || tokens < 0) {
+            return;
+        }
+        tokenUsageTotal.addAndGet(tokens);
+        tokenUsageRecorded.set(true);
+    }
+
+    /** 无真实用量时返回 null，不把“未知”伪装成 0。 */
+    public Integer getTotalTokens() {
+        if (!tokenUsageRecorded.get()) {
+            return null;
+        }
+        long total = tokenUsageTotal.get();
+        return total > Integer.MAX_VALUE ? Integer.MAX_VALUE : (int) total;
+    }
 
     /**
      * 申请下一个全局递增的 LLM 顺序号。

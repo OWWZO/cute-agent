@@ -8,6 +8,7 @@ import org.wwz.ai.domain.agent.ledger.model.LlmInvocationStartRecord;
 import org.wwz.ai.domain.agent.ledger.model.ToolInvocationBatchStartRecord;
 import org.wwz.ai.domain.agent.ledger.model.ToolInvocationFinishRecord;
 import org.wwz.ai.domain.agent.ledger.model.ToolInvocationSnapshotRecord;
+import org.wwz.ai.domain.agent.ledger.entity.DialogueRun;
 
 import java.util.List;
 import java.util.Map;
@@ -24,6 +25,12 @@ public interface AgentExecutionRecorder {
      * 调用方不得直接拆箱，也不要把 {@code null} 当作有效 runId 继续写入子事实。</p>
      */
     Long createRun(DialogueRunStartRecord record);
+
+    /**
+     * 按主键读取 run。用于派发阶段校验准入阶段交来的 ledger run 身份，
+     * 防止把不匹配的 runId 绑定到当前会话/请求。
+     */
+    DialogueRun queryRunById(Long runId);
 
     /**
      * 结束 run。账本写入异常 fail-open；时间线目录写入失败会抛出

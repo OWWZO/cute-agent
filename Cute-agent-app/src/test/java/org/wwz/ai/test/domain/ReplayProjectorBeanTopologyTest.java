@@ -19,13 +19,18 @@ import org.wwz.ai.domain.agent.ledger.tooloutput.ToolOutputReader;
 import org.wwz.ai.domain.agent.runtime.askuser.IUserQuestionRepository;
 import org.wwz.ai.domain.agent.runtime.desktopcontrol.IDesktopControlRepository;
 import org.wwz.ai.domain.agent.runtime.llm.LlmModelCatalog;
+import org.wwz.ai.domain.agent.runtime.planmode.IPlanApprovalRepository;
 import org.wwz.ai.infrastructure.adapter.repository.ExecutionLedgerReadRepository;
 import org.wwz.ai.infrastructure.dao.cute.IArtifactLedgerDao;
 import org.wwz.ai.infrastructure.dao.cute.IDialogueRunLedgerDao;
 import org.wwz.ai.infrastructure.dao.cute.IDialogueSessionLedgerDao;
 import org.wwz.ai.infrastructure.dao.cute.ILlmInvocationLedgerDao;
+import org.wwz.ai.infrastructure.dao.cute.ILtmForkExecutionReadDao;
 import org.wwz.ai.infrastructure.dao.cute.IToolInvocationLedgerDao;
+import org.wwz.ai.infrastructure.dao.cute.IWorkingMemoryCompactionReadDao;
+import org.wwz.ai.infrastructure.dao.cute.IWorkingMemoryConversationReadDao;
 import org.wwz.ai.application.agent.authorization.ConversationSessionAuthorizationService;
+import org.wwz.ai.application.agent.conversation.SessionTitleApplicationService;
 import org.wwz.ai.application.agent.dataquery.initialization.DataAgentInitializationApplicationService;
 import org.wwz.ai.trigger.http.agent.AgentConversationHistoryController;
 
@@ -118,6 +123,21 @@ public class ReplayProjectorBeanTopologyTest {
         }
 
         @Bean
+        public IWorkingMemoryCompactionReadDao workingMemoryCompactionReadDao() {
+            return Mockito.mock(IWorkingMemoryCompactionReadDao.class);
+        }
+
+        @Bean
+        public ILtmForkExecutionReadDao ltmForkExecutionReadDao() {
+            return Mockito.mock(ILtmForkExecutionReadDao.class);
+        }
+
+        @Bean
+        public IWorkingMemoryConversationReadDao workingMemoryConversationReadDao() {
+            return Mockito.mock(IWorkingMemoryConversationReadDao.class);
+        }
+
+        @Bean
         public ToolOutputReader toolOutputReader() {
             return Mockito.mock(ToolOutputReader.class);
         }
@@ -133,6 +153,11 @@ public class ReplayProjectorBeanTopologyTest {
         }
 
         @Bean
+        public IPlanApprovalRepository planApprovalRepository() {
+            return Mockito.mock(IPlanApprovalRepository.class);
+        }
+
+        @Bean
         public LlmModelCatalog llmModelCatalog() {
             return Mockito.mock(LlmModelCatalog.class);
         }
@@ -140,6 +165,11 @@ public class ReplayProjectorBeanTopologyTest {
         @Bean
         public ConversationSessionAuthorizationService conversationSessionAuthorizationService() {
             return Mockito.mock(ConversationSessionAuthorizationService.class);
+        }
+
+        @Bean
+        public SessionTitleApplicationService sessionTitleApplicationService() {
+            return Mockito.mock(SessionTitleApplicationService.class);
         }
 
         /**

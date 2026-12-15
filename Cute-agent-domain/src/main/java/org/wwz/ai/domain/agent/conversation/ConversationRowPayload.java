@@ -5,7 +5,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import java.util.List;
 
 /**
- * 会话行 wire payload（协议 v2）。
+ * 会话行 wire payload（协议 v3）。
  *
  * <p>每种 {@link ConversationRowKind} 只允许一种 payload 形状。字段在这里是
  * 封闭集合：投影内部的 map 只作为归约载体，序列化时统一经
@@ -24,6 +24,10 @@ public sealed interface ConversationRowPayload {
                       String status,
                       String runOutcome,
                       String runKind,
+                      String origin,
+                      OriginMeta originMeta,
+                      Boolean closed,
+                      String conclusionRowId,
                       List<String> runIds,
                       Long toolCount,
                       Long stepCount,
@@ -39,6 +43,12 @@ public sealed interface ConversationRowPayload {
                        String state,
                        String startedAt,
                        String endedAt) {
+    }
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    record OriginMeta(String backgroundSource,
+                      String workId,
+                      String title) {
     }
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
@@ -91,6 +101,7 @@ public sealed interface ConversationRowPayload {
     record Subagent(String childSessionId,
                     String childRequestId,
                     Object input,
+                    String agentId,
                     String agentName,
                     String description,
                     String summary,
@@ -99,7 +110,10 @@ public sealed interface ConversationRowPayload {
                     Long subAgentElapsedMs,
                     String subAgentLiveText,
                     List<String> subAgentProgressLines,
-                    String toolCallId) implements ConversationRowPayload {
+                    String toolCallId,
+                    String backgroundTaskId,
+                    Integer totalTokens,
+                    String errorMsg) implements ConversationRowPayload {
     }
 
     @JsonInclude(JsonInclude.Include.NON_NULL)

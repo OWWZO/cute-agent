@@ -17,6 +17,9 @@
         <result column="sub_agent_type" property="subAgentType"/>
         <result column="main_agent_key" property="mainAgentKey"/>
         <result column="title" property="title"/>
+        <result column="title_source" property="titleSource"/>
+        <result column="title_request_id" property="titleRequestId"/>
+        <result column="title_generated_at" property="titleGeneratedAt"/>
         <result column="status" property="status"/>
         <result column="latest_request_id" property="latestRequestId"/>
         <result column="latest_query_text" property="latestQueryText"/>
@@ -51,6 +54,7 @@
         <result column="main_agent_key" property="mainAgentKey"/>
         <result column="sub_session_count" property="subSessionCount"/>
         <result column="title" property="title"/>
+        <result column="title_source" property="titleSource"/>
         <result column="status" property="status"/>
         <result column="latest_request_id" property="latestRequestId"/>
         <result column="latest_query_text" property="latestQueryText"/>
@@ -70,7 +74,7 @@
     </resultMap>
 
     <sql id="dialogueSessionColumns">
-        id, session_id, user_id, binding_id, channel_chat_type, channel_target_id, channel_last_msg_id, channel_last_received_at, session_kind, parent_session_id, root_session_id, sub_agent_type, main_agent_key, title, status, latest_request_id,
+        id, session_id, user_id, binding_id, channel_chat_type, channel_target_id, channel_last_msg_id, channel_last_received_at, session_kind, parent_session_id, root_session_id, sub_agent_type, main_agent_key, title, title_source, title_request_id, title_generated_at, status, latest_request_id,
         latest_query_text, latest_summary_text, run_count, finished_run_count, failed_run_count,
         started_at, last_active_at, model, thinking, thinking_effort, collaboration_mode,
         prompt_version, prompt_hash, prompt_snapshot,
@@ -78,14 +82,14 @@
     </sql>
 
     <sql id="dialogueSessionViewColumns">
-        id, session_id, user_id, binding_id, session_kind, parent_session_id, root_session_id, sub_agent_type, main_agent_key, title, status, latest_request_id,
+        id, session_id, user_id, binding_id, session_kind, parent_session_id, root_session_id, sub_agent_type, main_agent_key, title, title_source, status, latest_request_id,
         latest_query_text, latest_summary_text, run_count, finished_run_count, failed_run_count,
         started_at, last_active_at, model, thinking, thinking_effort, collaboration_mode,
         prompt_version, prompt_hash, create_time
     </sql>
 
     <sql id="dialogueSessionHistoryViewColumns">
-        id, session_id, user_id, session_kind, parent_session_id, root_session_id, sub_agent_type, main_agent_key, title, status, latest_request_id,
+        id, session_id, user_id, session_kind, parent_session_id, root_session_id, sub_agent_type, main_agent_key, title, title_source, status, latest_request_id,
         LEFT(latest_query_text, 241) AS latest_query_text,
         LEFT(latest_summary_text, 241) AS latest_summary_text,
         run_count, finished_run_count, failed_run_count,
@@ -115,14 +119,14 @@
          模式切换由应用层校验，SQL 不做静默覆盖。 -->
     <insert id="upsertSession" parameterType="org.wwz.ai.domain.agent.ledger.model.DialogueSessionUpsertRecord">
         INSERT INTO ai_agent_dialogue_session (
-            session_id, user_id, binding_id, channel_chat_type, channel_target_id, channel_last_msg_id, channel_last_received_at, session_kind, parent_session_id, root_session_id, sub_agent_type, main_agent_key, title, status, latest_request_id,
+            session_id, user_id, binding_id, channel_chat_type, channel_target_id, channel_last_msg_id, channel_last_received_at, session_kind, parent_session_id, root_session_id, sub_agent_type, main_agent_key, title, title_source, title_request_id, title_generated_at, status, latest_request_id,
             latest_query_text, latest_summary_text,
             run_count, finished_run_count, failed_run_count, started_at, last_active_at,
             model, thinking, thinking_effort, collaboration_mode, prompt_version, prompt_hash, prompt_snapshot,
             create_time, update_time, deleted
         ) VALUES (
             #{sessionId}, #{userId}, #{bindingId}, #{channelChatType}, #{channelTargetId}, #{channelLastMsgId}, #{channelLastReceivedAt}, IFNULL(#{sessionKind}, 'conversation'), #{parentSessionId}, #{rootSessionId}, #{subAgentType}, #{mainAgentKey},
-            #{title}, #{status}, #{latestRequestId}, #{latestQueryText}, #{latestSummaryText},
+            #{title}, IFNULL(#{titleSource}, 'first_input'), #{titleRequestId}, #{titleGeneratedAt}, #{status}, #{latestRequestId}, #{latestQueryText}, #{latestSummaryText},
             #{runCount}, #{finishedRunCount}, #{failedRunCount}, #{startedAt}, #{lastActiveAt},
             #{model}, #{thinking}, #{thinkingEffort}, IFNULL(#{collaborationMode}, 'normal'),
             #{promptVersion}, #{promptHash}, #{promptSnapshot},
@@ -141,7 +145,20 @@
             channel_target_id = COALESCE(VALUES(channel_target_id), channel_target_id),
             channel_last_msg_id = VALUES(channel_last_msg_id),
             channel_last_received_at = VALUES(channel_last_received_at),
-            title = VALUES(title),
+            title = IF(
+                VALUES(title_source) IS NOT NULL
+                    AND FIELD(VALUES(title_source), 'default', 'first_input', 'generated', 'delegated', 'custom')
+                        >= FIELD(title_source, 'default', 'first_input', 'generated', 'delegated', 'custom'),
+                VALUES(title),
+                title
+            ),
+            title_source = IF(
+                VALUES(title_source) IS NOT NULL
+                    AND FIELD(VALUES(title_source), 'default', 'first_input', 'generated', 'delegated', 'custom')
+                        >= FIELD(title_source, 'default', 'first_input', 'generated', 'delegated', 'custom'),
+                VALUES(title_source),
+                title_source
+            ),
             status = VALUES(status),
             latest_request_id = VALUES(latest_request_id),
             latest_query_text = VALUES(latest_query_text),
@@ -165,14 +182,14 @@
          冲突时只写回相同 session_id，保证 run_count / 身份列保持首次落库值。 -->
     <insert id="insertSessionIfAbsent" parameterType="org.wwz.ai.domain.agent.ledger.model.DialogueSessionUpsertRecord">
         INSERT INTO ai_agent_dialogue_session (
-            session_id, user_id, binding_id, channel_chat_type, channel_target_id, channel_last_msg_id, channel_last_received_at, session_kind, parent_session_id, root_session_id, sub_agent_type, main_agent_key, title, status, latest_request_id,
+            session_id, user_id, binding_id, channel_chat_type, channel_target_id, channel_last_msg_id, channel_last_received_at, session_kind, parent_session_id, root_session_id, sub_agent_type, main_agent_key, title, title_source, title_request_id, title_generated_at, status, latest_request_id,
             latest_query_text, latest_summary_text,
             run_count, finished_run_count, failed_run_count, started_at, last_active_at,
             model, thinking, thinking_effort, collaboration_mode, prompt_version, prompt_hash, prompt_snapshot,
             create_time, update_time, deleted
         ) VALUES (
             #{sessionId}, #{userId}, #{bindingId}, #{channelChatType}, #{channelTargetId}, #{channelLastMsgId}, #{channelLastReceivedAt}, IFNULL(#{sessionKind}, 'conversation'), #{parentSessionId}, #{rootSessionId}, #{subAgentType}, #{mainAgentKey},
-            #{title}, #{status}, #{latestRequestId}, #{latestQueryText}, #{latestSummaryText},
+            #{title}, IFNULL(#{titleSource}, 'first_input'), #{titleRequestId}, #{titleGeneratedAt}, #{status}, #{latestRequestId}, #{latestQueryText}, #{latestSummaryText},
             #{runCount}, #{finishedRunCount}, #{failedRunCount}, #{startedAt}, #{lastActiveAt},
             #{model}, #{thinking}, #{thinkingEffort}, IFNULL(#{collaborationMode}, 'normal'),
             #{promptVersion}, #{promptHash}, #{promptSnapshot},
@@ -185,14 +202,14 @@
          会话偏好四列同样走「未传不清空」：主链路每轮都会带上用户当前选择，未带时保留库里原值。 -->
     <insert id="upsertSessionOnRunStart" parameterType="org.wwz.ai.domain.agent.ledger.model.DialogueSessionUpsertRecord">
         INSERT INTO ai_agent_dialogue_session (
-            session_id, user_id, binding_id, channel_chat_type, channel_target_id, channel_last_msg_id, channel_last_received_at, session_kind, parent_session_id, root_session_id, sub_agent_type, main_agent_key, title, status, latest_request_id,
+            session_id, user_id, binding_id, channel_chat_type, channel_target_id, channel_last_msg_id, channel_last_received_at, session_kind, parent_session_id, root_session_id, sub_agent_type, main_agent_key, title, title_source, title_request_id, title_generated_at, status, latest_request_id,
             latest_query_text, latest_summary_text,
             run_count, finished_run_count, failed_run_count, started_at, last_active_at,
             model, thinking, thinking_effort, collaboration_mode, prompt_version, prompt_hash, prompt_snapshot,
             create_time, update_time, deleted
         ) VALUES (
             #{sessionId}, #{userId}, #{bindingId}, #{channelChatType}, #{channelTargetId}, #{channelLastMsgId}, #{channelLastReceivedAt}, IFNULL(#{sessionKind}, 'conversation'), #{parentSessionId}, #{rootSessionId}, #{subAgentType}, #{mainAgentKey},
-            #{title}, #{status}, #{latestRequestId}, #{latestQueryText}, #{latestSummaryText},
+            #{title}, IFNULL(#{titleSource}, 'first_input'), #{titleRequestId}, #{titleGeneratedAt}, #{status}, #{latestRequestId}, #{latestQueryText}, #{latestSummaryText},
             1, 0, 0, #{startedAt}, #{lastActiveAt},
             #{model}, #{thinking}, #{thinkingEffort}, IFNULL(#{collaborationMode}, 'normal'),
             #{promptVersion}, #{promptHash}, #{promptSnapshot},
@@ -211,7 +228,18 @@
             channel_target_id = COALESCE(VALUES(channel_target_id), channel_target_id),
             channel_last_msg_id = COALESCE(VALUES(channel_last_msg_id), channel_last_msg_id),
             channel_last_received_at = COALESCE(VALUES(channel_last_received_at), channel_last_received_at),
-            title = VALUES(title),
+            title = IF(
+                title_source = 'default'
+                    OR (run_count = 0 AND title_source = 'first_input'),
+                VALUES(title),
+                title
+            ),
+            title_source = IF(
+                title_source = 'default'
+                    OR (run_count = 0 AND title_source = 'first_input'),
+                'first_input',
+                title_source
+            ),
             status = VALUES(status),
             latest_request_id = VALUES(latest_request_id),
             latest_query_text = VALUES(latest_query_text),
@@ -259,6 +287,14 @@
         WHERE session_id = #{sessionId}
           AND deleted = 0
         LIMIT 1
+    </select>
+
+    <select id="lockSessionForRewind" resultType="java.lang.String">
+        SELECT session_id
+        FROM ai_agent_dialogue_session
+        WHERE session_id = #{sessionId}
+          AND deleted = 0
+        FOR UPDATE
     </select>
 
     <select id="querySessionOwnership" resultMap="DialogueSessionMap">
@@ -322,6 +358,27 @@
         LIMIT #{limit}
     </select>
 
+    <select id="searchRecentSessionsByUserId" resultMap="DialogueSessionViewMap">
+        SELECT <include refid="dialogueSessionViewColumnsWithSubCount"/>
+        FROM ai_agent_dialogue_session
+        WHERE deleted = 0
+          AND (
+              user_id = #{userId}
+              OR binding_id IN (
+                  SELECT id FROM ai_agent_channel_binding
+                  WHERE owner_user_id = #{userId}
+                    AND deleted = 0
+              )
+          )
+        <include refid="listableSessionKindPredicate"/>
+        AND (
+            title LIKE CONCAT('%', #{query}, '%') ESCAPE '!'
+            OR latest_query_text LIKE CONCAT('%', #{query}, '%') ESCAPE '!'
+        )
+        ORDER BY last_active_at DESC, id DESC
+        LIMIT #{limit}
+    </select>
+
     <select id="queryRecentSessionsByUserIdAfter" resultMap="DialogueSessionViewMap">
         SELECT <include refid="dialogueSessionViewColumnsWithSubCount"/>
         FROM ai_agent_dialogue_session
@@ -374,6 +431,76 @@
         ORDER BY create_time ASC, id ASC
         LIMIT #{limit}
     </select>
+
+    <sql id="directSubagentPredicate">
+        WHERE parent_session_id = #{parentSessionId}
+          AND session_kind = 'subagent'
+          AND deleted = 0
+        <if test="endedOnly">
+            AND status NOT IN (0, 5)
+        </if>
+        <if test="!endedOnly">
+            AND status IN (0, 5)
+        </if>
+    </sql>
+
+    <select id="queryDirectSubagents" resultMap="DialogueSessionViewMap">
+        SELECT <include refid="dialogueSessionViewColumns"/>
+        FROM ai_agent_dialogue_session
+        WHERE parent_session_id = #{parentSessionId}
+          AND session_kind = 'subagent'
+          AND deleted = 0
+        ORDER BY COALESCE(last_active_at, started_at, create_time) DESC, session_id DESC
+        LIMIT #{limit}
+    </select>
+
+    <select id="queryDirectSubagentPage" resultMap="DialogueSessionViewMap">
+        SELECT <include refid="dialogueSessionViewColumns"/>
+        FROM ai_agent_dialogue_session
+        <include refid="directSubagentPredicate"/>
+        <if test="afterEndedAt != null and afterSessionId != null">
+            AND (
+                COALESCE(last_active_at, started_at, create_time) &lt; #{afterEndedAt}
+                OR (
+                    COALESCE(last_active_at, started_at, create_time) = #{afterEndedAt}
+                    AND session_id &lt; #{afterSessionId}
+                )
+            )
+        </if>
+        ORDER BY COALESCE(last_active_at, started_at, create_time) DESC, session_id DESC
+        LIMIT #{limit}
+    </select>
+
+    <select id="countDirectSubagents" resultType="int">
+        SELECT COUNT(*)
+        FROM ai_agent_dialogue_session
+        <include refid="directSubagentPredicate"/>
+    </select>
+
+    <!-- AI 标题写回：只允许覆盖 default/first_input，且首轮 requestId 仍是当前最新 run。
+         0 行表示用户已改名、已生成过、首轮被撤销/编辑或会话已删除，调用方静默放弃。 -->
+    <update id="updateSessionGeneratedTitle">
+        UPDATE ai_agent_dialogue_session
+        SET title = #{title},
+            title_source = 'generated',
+            title_request_id = #{requestId},
+            title_generated_at = #{generatedAt},
+            update_time = NOW()
+        WHERE session_id = #{sessionId}
+          AND deleted = 0
+          AND title_source IN ('default', 'first_input')
+          AND latest_request_id = #{requestId}
+    </update>
+
+    <!-- 用户重命名：任何来源都可被 custom 覆盖，之后自动标题永久短路。 -->
+    <update id="updateSessionCustomTitle">
+        UPDATE ai_agent_dialogue_session
+        SET title = #{title},
+            title_source = 'custom',
+            update_time = NOW()
+        WHERE session_id = #{sessionId}
+          AND deleted = 0
+    </update>
 
     <update id="bumpEventSeq">        UPDATE ai_agent_dialogue_session
         SET event_seq = GREATEST(IFNULL(event_seq, 0), #{eventSeq}),

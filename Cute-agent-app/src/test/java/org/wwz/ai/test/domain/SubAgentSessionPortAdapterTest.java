@@ -34,7 +34,23 @@ public class SubAgentSessionPortAdapterTest {
         Assert.assertEquals("parent-1", row.getParentSessionId());
         Assert.assertEquals("user-1", row.getUserId());
         Assert.assertEquals("探索前端", row.getTitle());
+        Assert.assertEquals("delegated", row.getTitleSource());
         Assert.assertEquals("code-executor", row.getSubAgentType());
+    }
+
+    @Test
+    public void shouldFallBackToDefaultSourceWhenTaskDescriptionMissing() {
+        ExecutionLedgerFixtureFactory.LedgerTestContext ctx =
+                ExecutionLedgerFixtureFactory.newLedgerTestContext();
+        SubAgentSessionPortAdapter adapter = new SubAgentSessionPortAdapter(ctx.writeRepository);
+
+        adapter.ensureChildSession(SubAgentSessionIdentity.builder()
+                .childSessionId("sub_agent-blank").parentSessionId("parent-1")
+                .userId("user-1").title(null).subAgentType("general-purpose").build());
+
+        DialogueSession row = ctx.readRepository.querySessionEntity("sub_agent-blank");
+        Assert.assertEquals("子智能体任务", row.getTitle());
+        Assert.assertEquals("default", row.getTitleSource());
     }
 
     @Test

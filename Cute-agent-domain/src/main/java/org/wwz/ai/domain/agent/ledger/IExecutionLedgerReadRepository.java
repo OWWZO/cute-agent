@@ -13,6 +13,7 @@ import org.wwz.ai.domain.agent.ledger.model.DialogueRunView;
 import org.wwz.ai.domain.agent.ledger.model.DialogueSessionView;
 import org.wwz.ai.domain.agent.ledger.model.RunCursor;
 import org.wwz.ai.domain.agent.ledger.model.ToolInvocationView;
+import org.wwz.ai.domain.agent.ledger.model.SubagentDispatchView;
 import org.wwz.ai.domain.agent.ledger.model.WorkingMemoryConversationRow;
 
 import java.time.LocalDateTime;
@@ -88,6 +89,9 @@ public interface IExecutionLedgerReadRepository {
 
     List<DialogueRunView> queryRecentRunsBySessionId(String sessionId, int limit);
 
+    /** 读取同一 session 同一 turn 下所有未删除的 run，供撤销前校验活动续跑。 */
+    List<DialogueRunView> queryRunsByTurnId(String sessionId, String turnId);
+
     /**
      * 批量读取每个 session 最新的一条 run，避免会话树状态查询按 session 逐个查库。
      * {@code null}/空入参返回空列表。
@@ -152,6 +156,8 @@ public interface IExecutionLedgerReadRepository {
 
     List<DialogueSessionView> queryRecentSessions(String userId, int limit);
 
+    List<DialogueSessionView> searchRecentSessions(String userId, String query, int limit);
+
     /**
      * 按 IM 渠道绑定查会话，供 owner 查看自己 bot 下的对话。
      * <p>只返回 {@code session_kind=conversation} 的会话，与侧栏白名单一致。</p>
@@ -163,6 +169,23 @@ public interface IExecutionLedgerReadRepository {
      * <p>根会话的 {@code root_session_id} 指向自己，一条等值查询即可覆盖全树。</p>
      */
     List<DialogueSessionView> querySessionsByRootId(String rootSessionId, int limit);
+
+    /** 按父会话查询直接子会话；不返回孙会话，也不受整树 100 节点上限影响。 */
+    List<DialogueSessionView> queryDirectSubagents(String parentSessionId, int limit);
+
+    /**
+     * 直接子会话目录分页：running/ended 分开，按结束时间与 sessionId 做 keyset。
+     */
+    List<DialogueSessionView> queryDirectSubagentPage(String parentSessionId,
+                                                      boolean endedOnly,
+                                                      LocalDateTime afterEndedAt,
+                                                      String afterSessionId,
+                                                      int limit);
+
+    int countDirectSubagents(String parentSessionId, boolean endedOnly);
+
+    /** 父会话工具账本里带 childSessionId 的直接派发记录。 */
+    List<SubagentDispatchView> queryDirectSubagentDispatches(String sessionId, int limit);
 
     List<DialogueSessionView> queryRecentSessions(String userId, ConversationSessionCursor after, int limit);
 

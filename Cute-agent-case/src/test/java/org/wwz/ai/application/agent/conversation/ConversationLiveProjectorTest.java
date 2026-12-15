@@ -385,7 +385,14 @@ public class ConversationLiveProjectorTest {
         AgentSessionStreamFrame wake = AgentSessionStreamFrame.builder()
                 .runId("wake-1")
                 .packageType("run_wake")
-                .resultMap(Map.of("triggerSource", "background_task"))
+                .resultMap(Map.of(
+                        "triggerSource", "background_task",
+                        "origin", "backgroundResult",
+                        "originMeta", Map.of(
+                                "backgroundSource", "subagent",
+                                "workId", "task-1",
+                                "title", "后台子 Agent 完成"
+                        )))
                 .build();
 
         Assert.assertTrue(fixture.projector.onFrame(wake).isEmpty());
@@ -398,6 +405,53 @@ public class ConversationLiveProjectorTest {
                 ExecutionLedgerConstants.RUN_KIND_BACKGROUND_WAKE,
                 fixture.projection.row("turn:wake-1:header").getPayload().get("runKind")
         );
+        ConversationRow header = fixture.projection.row("turn:wake-1:header");
+        Assert.assertEquals("backgroundResult", header.getPayload().get("origin"));
+        Assert.assertEquals("后台子 Agent 完成", header.getPayload().get("title"));
+        Assert.assertTrue(fixture.projection.rows().stream()
+                .noneMatch(row -> row.getKind() == ConversationRowKind.USER_INPUT));
+    }
+
+    @Test
+    public void continuationPrefersExplicitTurnIdOverResumePrefix() {
+        SessionProjection projection = SessionProjection.rebuild(
+                "session-1", List.of(), false, ConversationRowStatus.RUNNING, null);
+        ConversationLiveProjector projector = new ConversationLiveProjector(
+                "session-1",
+                projection,
+                null,
+                runId -> "run-next".equals(runId) ? "turn-origin" : null
+        );
+
+        projector.onFrame(frame("turn-origin", 1, "agent_stream", "a", false, "running", "第一轮"));
+        projector.onFrame(frame("run-next", 2, "agent_stream", "b", false, "running", ""));
+
+        Assert.assertEquals(1, projection.rows().stream()
+                .filter(row -> row.getKind() == ConversationRowKind.TURN_HEADER)
+                .count());
+        Assert.assertTrue(projection.rows().stream()
+                .allMatch(row -> "turn-origin".equals(row.getTurnId())));
+    }
+
+    @Test
+    public void resumePrefixIsOnlyLegacyFallbackWhenLedgerHasNoTurnId() {
+        SessionProjection projection = SessionProjection.rebuild(
+                "session-1", List.of(), false, ConversationRowStatus.RUNNING, null);
+        ConversationLiveProjector projector = new ConversationLiveProjector(
+                "session-1",
+                projection,
+                null,
+                runId -> null
+        );
+
+        projector.onFrame(frame("req-1", 1, "agent_stream", "a", false, "running", "第一轮"));
+        projector.onFrame(frame("resume_1", 2, "agent_stream", "b", false, "running", ""));
+
+        Assert.assertEquals(1, projection.rows().stream()
+                .filter(row -> row.getKind() == ConversationRowKind.TURN_HEADER)
+                .count());
+        Assert.assertTrue(projection.rows().stream()
+                .allMatch(row -> "req-1".equals(row.getTurnId())));
     }
 
     @Test

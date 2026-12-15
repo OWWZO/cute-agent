@@ -34,6 +34,12 @@ public class DialogueRunView {
 
     private String triggerSource;
 
+    /** 轮次产品语义来源：userInput / backgroundResult。 */
+    private String turnOrigin;
+
+    /** 后台结果轮的有界来源元数据 JSON。 */
+    private String turnOriginMetaJson;
+
     private Integer status;
 
     private String queryText;

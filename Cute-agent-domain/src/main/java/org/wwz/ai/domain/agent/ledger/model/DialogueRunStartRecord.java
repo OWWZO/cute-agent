@@ -5,6 +5,7 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 import lombok.ToString;
+import org.wwz.ai.domain.agent.conversation.TurnOriginMeta;
 
 import java.time.LocalDateTime;
 
@@ -37,6 +38,12 @@ public class DialogueRunStartRecord {
 
     /** 本次 run 的触发来源；后台唤醒轮用于稳定派生 runKind。 */
     private String triggerSource;
+
+    /** 轮次产品语义来源：userInput / backgroundResult；为空时按 userInput。 */
+    private String turnOrigin;
+
+    /** 后台结果轮的展示元数据；仅 backgroundResult 写入。 */
+    private TurnOriginMeta originMeta;
 
     /** 原始用户输入，可能含 PII / 密钥，禁止进入 toString。 */
     @ToString.Exclude

@@ -51,8 +51,10 @@ public class DialogueSessionBehaviorTest {
         DialogueSession session = DialogueSession.builder().sessionId("s1").title("旧标题").build();
         session.rename("新标题");
         Assert.assertEquals("新标题", session.getTitle());
+        Assert.assertEquals("custom", session.getTitleSource());
         session.rename("   ");
         Assert.assertEquals("新标题", session.getTitle());
+        Assert.assertEquals("custom", session.getTitleSource());
     }
 
     @Test

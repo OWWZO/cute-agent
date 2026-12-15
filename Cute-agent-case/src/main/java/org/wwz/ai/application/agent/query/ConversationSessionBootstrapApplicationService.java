@@ -192,12 +192,15 @@ public class ConversationSessionBootstrapApplicationService {
         return turns.isEmpty() ? List.of() : turns.get(turns.size() - 1);
     }
 
-    /**
-     * 续跑判据与前端 {@code isContinuationRun} 对齐：requestId 前缀为主。
-     * 前端的「query 为空」兜底在摘要层不成立（queryPreview 是截断预览），故不复制。
-     */
     private boolean isContinuation(ConversationRunSummary run) {
-        return run != null && StringUtils.startsWith(run.getRequestId(), RESUME_REQUEST_ID_PREFIX);
+        if (run == null) {
+            return false;
+        }
+        String explicit = StringUtils.trimToNull(run.getTurnId());
+        if (explicit != null) {
+            return !StringUtils.equals(explicit, run.getRequestId());
+        }
+        return StringUtils.startsWith(run.getRequestId(), RESUME_REQUEST_ID_PREFIX);
     }
 
     private String resolveTurnId(ConversationRunSummary run, String currentTurnId) {

@@ -15,6 +15,7 @@ import org.wwz.ai.domain.agent.ledger.model.DialogueRunView;
 import org.wwz.ai.domain.agent.ledger.model.DialogueSessionView;
 import org.wwz.ai.domain.agent.ledger.model.RunCursor;
 import org.wwz.ai.domain.agent.ledger.model.ToolInvocationView;
+import org.wwz.ai.domain.agent.ledger.model.SubagentDispatchView;
 import org.wwz.ai.domain.agent.ledger.model.WorkingMemoryConversationRow;
 import org.wwz.ai.domain.agent.memory.WorkingMemoryCompactionEvent;
 import org.wwz.ai.domain.agent.memory.ltm.LtmForkExecutionEvent;
@@ -116,6 +117,15 @@ public class ExecutionLedgerReadRepository implements IExecutionLedgerReadReposi
     @Override
     public List<DialogueRunView> queryRecentRunsBySessionId(String sessionId, int limit) {
         return dialogueRunLedgerDao.queryRecentBySessionId(sessionId, limit);
+    }
+
+    @Override
+    public List<DialogueRunView> queryRunsByTurnId(String sessionId, String turnId) {
+        if (sessionId == null || sessionId.isBlank() || turnId == null || turnId.isBlank()) {
+            return List.of();
+        }
+        List<DialogueRunView> runs = dialogueRunLedgerDao.queryBySessionIdAndTurnId(sessionId, turnId);
+        return runs == null ? List.of() : runs;
     }
 
     @Override
@@ -223,6 +233,11 @@ public class ExecutionLedgerReadRepository implements IExecutionLedgerReadReposi
     }
 
     @Override
+    public List<DialogueSessionView> searchRecentSessions(String userId, String query, int limit) {
+        return dialogueSessionLedgerDao.searchRecentSessionsByUserId(userId, query, limit);
+    }
+
+    @Override
     public List<DialogueSessionView> queryRecentSessions(String userId,
                                                          ConversationSessionCursor after,
                                                          int limit) {
@@ -242,6 +257,57 @@ public class ExecutionLedgerReadRepository implements IExecutionLedgerReadReposi
     @Override
     public List<DialogueSessionView> querySessionsByRootId(String rootSessionId, int limit) {
         return dialogueSessionLedgerDao.querySessionsByRootId(rootSessionId, limit);
+    }
+
+    @Override
+    public List<DialogueSessionView> queryDirectSubagents(String parentSessionId, int limit) {
+        if (parentSessionId == null || parentSessionId.isBlank()) {
+            return List.of();
+        }
+        int normalizedLimit = limit <= 0 ? 200 : Math.min(limit, 500);
+        List<DialogueSessionView> rows =
+                dialogueSessionLedgerDao.queryDirectSubagents(parentSessionId, normalizedLimit);
+        return rows == null ? List.of() : rows;
+    }
+
+    @Override
+    public List<DialogueSessionView> queryDirectSubagentPage(String parentSessionId,
+                                                             boolean endedOnly,
+                                                             LocalDateTime afterEndedAt,
+                                                             String afterSessionId,
+                                                             int limit) {
+        if (parentSessionId == null || parentSessionId.isBlank()) {
+            return List.of();
+        }
+        int normalizedLimit = limit <= 0 ? 20 : Math.min(limit, 100);
+        List<DialogueSessionView> rows = dialogueSessionLedgerDao.queryDirectSubagentPage(
+                parentSessionId,
+                endedOnly,
+                afterEndedAt,
+                afterSessionId,
+                normalizedLimit
+        );
+        return rows == null ? List.of() : rows;
+    }
+
+    @Override
+    public int countDirectSubagents(String parentSessionId, boolean endedOnly) {
+        if (parentSessionId == null || parentSessionId.isBlank()) {
+            return 0;
+        }
+        return Math.max(0, dialogueSessionLedgerDao.countDirectSubagents(
+                parentSessionId, endedOnly));
+    }
+
+    @Override
+    public List<SubagentDispatchView> queryDirectSubagentDispatches(String sessionId, int limit) {
+        if (sessionId == null || sessionId.isBlank()) {
+            return List.of();
+        }
+        int normalizedLimit = limit <= 0 ? 200 : Math.min(limit, 500);
+        List<SubagentDispatchView> rows =
+                toolInvocationLedgerDao.queryDirectSubagentDispatches(sessionId, normalizedLimit);
+        return rows == null ? List.of() : rows;
     }
 
     @Override

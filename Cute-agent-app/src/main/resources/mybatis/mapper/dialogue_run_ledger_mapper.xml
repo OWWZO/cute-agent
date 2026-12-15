@@ -13,6 +13,8 @@
         <result column="entry_agent" property="entryAgent"/>
         <result column="boot_id" property="bootId"/>
         <result column="trigger_source" property="triggerSource"/>
+        <result column="turn_origin" property="turnOrigin"/>
+        <result column="turn_origin_meta_json" property="turnOriginMetaJson"/>
         <result column="status" property="status"/>
         <result column="query_text" property="queryText"/>
         <result column="final_summary_text" property="finalSummaryText"/>
@@ -41,6 +43,8 @@
         <result column="user_id" property="userId"/>
         <result column="entry_agent" property="entryAgent"/>
         <result column="trigger_source" property="triggerSource"/>
+        <result column="turn_origin" property="turnOrigin"/>
+        <result column="turn_origin_meta_json" property="turnOriginMetaJson"/>
         <result column="status" property="status"/>
         <result column="query_text" property="queryText"/>
         <result column="final_summary_text" property="finalSummaryText"/>
@@ -60,7 +64,7 @@
     </resultMap>
 
     <sql id="dialogueRunColumns">
-        id, run_uid, request_id, turn_id, client_command_id, session_id, user_id, entry_agent, boot_id, trigger_source, status, query_text, final_summary_text,
+        id, run_uid, request_id, turn_id, client_command_id, session_id, user_id, entry_agent, boot_id, trigger_source, turn_origin, turn_origin_meta_json, status, query_text, final_summary_text,
         llm_call_count, tool_call_count, artifact_count,
         prompt_tokens_total, completion_tokens_total, total_tokens_total,
         error_code, error_msg, started_at, finished_at, duration_ms,
@@ -68,14 +72,14 @@
     </sql>
 
     <sql id="dialogueRunViewColumns">
-        id, run_uid, request_id, turn_id, session_id, user_id, entry_agent, trigger_source, status, query_text, final_summary_text,
+        id, run_uid, request_id, turn_id, session_id, user_id, entry_agent, trigger_source, turn_origin, turn_origin_meta_json, status, query_text, final_summary_text,
         llm_call_count, tool_call_count, artifact_count,
         prompt_tokens_total, completion_tokens_total, total_tokens_total,
         error_code, error_msg, started_at, finished_at, duration_ms, create_time
     </sql>
 
     <sql id="dialogueRunSummaryViewColumns">
-        id, run_uid, request_id, turn_id, session_id, user_id, entry_agent, trigger_source, status,
+        id, run_uid, request_id, turn_id, session_id, user_id, entry_agent, trigger_source, turn_origin, turn_origin_meta_json, status,
         LEFT(query_text, 241) AS query_text,
         final_summary_text,
         llm_call_count, tool_call_count, artifact_count,
@@ -84,13 +88,13 @@
 
     <insert id="insertRun" parameterType="org.wwz.ai.domain.agent.ledger.entity.DialogueRun" useGeneratedKeys="true" keyProperty="id">
         INSERT INTO ai_agent_dialogue_run (
-            run_uid, request_id, turn_id, client_command_id, session_id, user_id, entry_agent, boot_id, trigger_source, status, query_text, final_summary_text,
+            run_uid, request_id, turn_id, client_command_id, session_id, user_id, entry_agent, boot_id, trigger_source, turn_origin, turn_origin_meta_json, status, query_text, final_summary_text,
             llm_call_count, tool_call_count, artifact_count,
             prompt_tokens_total, completion_tokens_total, total_tokens_total,
             error_code, error_msg, started_at, finished_at, duration_ms,
             create_time, update_time, deleted
         ) VALUES (
-            #{runUid}, #{requestId}, #{turnId}, #{clientCommandId}, #{sessionId}, #{userId}, #{entryAgent}, #{bootId}, #{triggerSource}, #{status}, #{queryText}, #{finalSummaryText},
+            #{runUid}, #{requestId}, #{turnId}, #{clientCommandId}, #{sessionId}, #{userId}, #{entryAgent}, #{bootId}, #{triggerSource}, #{turnOrigin}, #{turnOriginMetaJson}, #{status}, #{queryText}, #{finalSummaryText},
             #{llmCallCount}, #{toolCallCount}, #{artifactCount},
             #{promptTokensTotal}, #{completionTokensTotal}, #{totalTokensTotal},
             #{errorCode}, #{errorMsg}, #{startedAt}, #{finishedAt}, #{durationMs},
@@ -165,6 +169,15 @@
           AND deleted = 0
         ORDER BY create_time DESC, id DESC
         LIMIT #{limit}
+    </select>
+
+    <select id="queryBySessionIdAndTurnId" resultMap="DialogueRunViewMap">
+        SELECT <include refid="dialogueRunViewColumns"/>
+        FROM ai_agent_dialogue_run
+        WHERE session_id = #{sessionId}
+          AND turn_id = #{turnId}
+          AND deleted = 0
+        ORDER BY create_time ASC, id ASC
     </select>
 
     <select id="queryLatestBySessionIds" resultMap="DialogueRunViewMap">
@@ -307,5 +320,127 @@
         ORDER BY create_time DESC, id DESC
         LIMIT #{limit}
     </select>
+
+    <!--
+      撤销一轮：只软删除时间线与 run 行，文件产物保留。
+      两个语句都必须带 deleted = 0，重复撤销是幂等的。
+    -->
+    <update id="softDeleteTimelineByTurn">
+        UPDATE ai_agent_timeline_item
+        SET deleted = 1,
+            update_time = NOW()
+        WHERE session_id = #{sessionId}
+          AND deleted = 0
+          AND run_id IN (
+              SELECT request_id
+              FROM ai_agent_dialogue_run
+              WHERE session_id = #{sessionId}
+                AND deleted = 0
+                AND turn_id = #{turnId}
+          )
+    </update>
+
+    <update id="softDeleteRunsByTurn">
+        UPDATE ai_agent_dialogue_run
+        SET deleted = 1,
+            update_time = NOW()
+        WHERE session_id = #{sessionId}
+          AND deleted = 0
+          AND turn_id = #{turnId}
+    </update>
+
+    <!--
+      会话汇总必须从剩余 run 重算，不能只把 run 置删：
+      否则侧栏仍会显示被撤销轮的计数与最近问题。
+    -->
+    <update id="recomputeSessionAfterRewind">
+        UPDATE ai_agent_dialogue_session
+        SET run_count = (
+                SELECT COUNT(*) FROM ai_agent_dialogue_run r
+                WHERE r.session_id = #{sessionId} AND r.deleted = 0
+            ),
+            finished_run_count = (
+                SELECT COUNT(*) FROM ai_agent_dialogue_run r
+                WHERE r.session_id = #{sessionId} AND r.deleted = 0 AND r.status = 1
+            ),
+            failed_run_count = (
+                SELECT COUNT(*) FROM ai_agent_dialogue_run r
+                WHERE r.session_id = #{sessionId} AND r.deleted = 0
+                  AND r.status IN (2, 3, 4)
+            ),
+            latest_request_id = (
+                SELECT r.request_id FROM ai_agent_dialogue_run r
+                WHERE r.session_id = #{sessionId} AND r.deleted = 0
+                ORDER BY r.create_time DESC, r.id DESC LIMIT 1
+            ),
+            latest_query_text = (
+                SELECT r.query_text FROM ai_agent_dialogue_run r
+                WHERE r.session_id = #{sessionId} AND r.deleted = 0
+                ORDER BY r.create_time DESC, r.id DESC LIMIT 1
+            ),
+            latest_summary_text = (
+                SELECT r.final_summary_text FROM ai_agent_dialogue_run r
+                WHERE r.session_id = #{sessionId} AND r.deleted = 0
+                ORDER BY r.create_time DESC, r.id DESC LIMIT 1
+            ),
+            title = CASE
+                WHEN title_source IN ('default', 'first_input', 'generated') THEN
+                    CASE
+                        WHEN (
+                            SELECT r.query_text FROM ai_agent_dialogue_run r
+                            WHERE r.session_id = #{sessionId} AND r.deleted = 0
+                              AND r.query_text IS NOT NULL AND TRIM(r.query_text) &lt;&gt; ''
+                            ORDER BY r.create_time ASC, r.id ASC LIMIT 1
+                        ) IS NOT NULL THEN LEFT(TRIM((
+                            SELECT r.query_text FROM ai_agent_dialogue_run r
+                            WHERE r.session_id = #{sessionId} AND r.deleted = 0
+                              AND r.query_text IS NOT NULL AND TRIM(r.query_text) &lt;&gt; ''
+                            ORDER BY r.create_time ASC, r.id ASC LIMIT 1
+                        )), 30)
+                        ELSE '新对话'
+                    END
+                ELSE title
+            END,
+            title_request_id = CASE
+                WHEN title_source IN ('default', 'first_input', 'generated') THEN NULL
+                ELSE title_request_id
+            END,
+            title_generated_at = CASE
+                WHEN title_source IN ('default', 'first_input', 'generated') THEN NULL
+                ELSE title_generated_at
+            END,
+            title_source = CASE
+                WHEN title_source IN ('default', 'first_input', 'generated') THEN
+                    CASE
+                        WHEN (
+                            SELECT r.query_text FROM ai_agent_dialogue_run r
+                            WHERE r.session_id = #{sessionId} AND r.deleted = 0
+                              AND r.query_text IS NOT NULL AND TRIM(r.query_text) &lt;&gt; ''
+                            ORDER BY r.create_time ASC, r.id ASC LIMIT 1
+                        ) IS NOT NULL THEN 'first_input'
+                        ELSE 'default'
+                    END
+                ELSE title_source
+            END,
+            status = COALESCE((
+                SELECT r.status FROM ai_agent_dialogue_run r
+                WHERE r.session_id = #{sessionId} AND r.deleted = 0
+                ORDER BY r.create_time DESC, r.id DESC LIMIT 1
+            ), 1),
+            last_active_at = COALESCE((
+                SELECT COALESCE(r.finished_at, r.started_at, r.create_time)
+                FROM ai_agent_dialogue_run r
+                WHERE r.session_id = #{sessionId} AND r.deleted = 0
+                ORDER BY r.create_time DESC, r.id DESC LIMIT 1
+            ), NOW()),
+            update_time = COALESCE((
+                SELECT COALESCE(r.finished_at, r.started_at, r.create_time)
+                FROM ai_agent_dialogue_run r
+                WHERE r.session_id = #{sessionId} AND r.deleted = 0
+                ORDER BY r.create_time DESC, r.id DESC LIMIT 1
+            ), NOW())
+        WHERE session_id = #{sessionId}
+          AND deleted = 0
+    </update>
 
 </mapper>

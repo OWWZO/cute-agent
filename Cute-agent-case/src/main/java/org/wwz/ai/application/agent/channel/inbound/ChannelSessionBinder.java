@@ -75,6 +75,7 @@ public class ChannelSessionBinder {
                     .parentSessionId(existing.getParentSessionId())
                     .rootSessionId(existing.getRootSessionId())
                     .title(existing.getTitle())
+                    .titleSource(existing.getTitleSource())
                     .status(existing.getStatus())
                     .latestRequestId(existing.getLatestRequestId())
                     .latestQueryText(existing.getLatestQueryText())

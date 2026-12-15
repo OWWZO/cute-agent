@@ -28,7 +28,11 @@ import org.wwz.ai.domain.agent.ledger.model.LlmInvocationView;
 import org.wwz.ai.domain.agent.ledger.model.LatestRunSnapshot;
 import org.wwz.ai.domain.agent.ledger.model.MemoryEventView;
 import org.wwz.ai.domain.agent.ledger.model.RunCursor;
+import org.wwz.ai.domain.agent.ledger.model.SessionTitlePolicy;
+import org.wwz.ai.domain.agent.ledger.model.SessionTitleSource;
 import org.wwz.ai.domain.agent.ledger.model.ToolInvocationView;
+import org.wwz.ai.domain.agent.ledger.model.SubagentDirectoryCursor;
+import org.wwz.ai.domain.agent.ledger.model.SubagentDispatchView;
 import org.wwz.ai.domain.agent.ledger.model.WorkingMemoryConversationRow;
 import org.wwz.ai.domain.agent.ledger.model.tooloutput.ToolOutputNames;
 import org.wwz.ai.domain.agent.ledger.model.tooloutput.ToolStructuredOutput;
@@ -546,6 +550,55 @@ public class ExecutionLedgerQueryServiceImpl implements ExecutionLedgerQueryServ
     }
 
     @Override
+    public List<DialogueSessionView> queryDirectSubagents(String sessionId, int limit) {
+        if (StringUtils.isBlank(sessionId)) {
+            return List.of();
+        }
+        int bounded = limit <= 0 ? 200 : Math.min(limit, 500);
+        List<DialogueSessionView> rows =
+                executionLedgerReadRepository.queryDirectSubagents(sessionId, bounded);
+        return rows == null ? List.of() : rows;
+    }
+
+    @Override
+    public List<DialogueSessionView> queryDirectSubagentPage(String sessionId,
+                                                             boolean endedOnly,
+                                                             SubagentDirectoryCursor after,
+                                                             int limit) {
+        if (StringUtils.isBlank(sessionId)) {
+            return List.of();
+        }
+        int bounded = limit <= 0 ? 20 : Math.min(limit, 100);
+        List<DialogueSessionView> rows = executionLedgerReadRepository.queryDirectSubagentPage(
+                sessionId,
+                endedOnly,
+                after == null ? null : after.getEndedAt(),
+                after == null ? null : after.getChildSessionId(),
+                bounded + 1
+        );
+        return rows == null ? List.of() : rows;
+    }
+
+    @Override
+    public int countDirectSubagents(String sessionId, boolean endedOnly) {
+        if (StringUtils.isBlank(sessionId)) {
+            return 0;
+        }
+        return Math.max(0, executionLedgerReadRepository.countDirectSubagents(sessionId, endedOnly));
+    }
+
+    @Override
+    public List<SubagentDispatchView> queryDirectSubagentDispatches(String sessionId, int limit) {
+        if (StringUtils.isBlank(sessionId)) {
+            return List.of();
+        }
+        int bounded = limit <= 0 ? 200 : Math.min(limit, 500);
+        List<SubagentDispatchView> rows =
+                executionLedgerReadRepository.queryDirectSubagentDispatches(sessionId, bounded);
+        return rows == null ? List.of() : rows;
+    }
+
+    @Override
     public Map<String, Integer> queryLatestRunStatusBySessionIds(List<String> sessionIds) {
         Map<String, Integer> statuses = new LinkedHashMap<>();
         for (DialogueRunView run : latestRuns(sessionIds)) {
@@ -678,6 +731,27 @@ public class ExecutionLedgerQueryServiceImpl implements ExecutionLedgerQueryServ
                 .build();
     }
 
+    @Override
+    public List<DialogueSessionView> searchRecentSessions(String userId, String query, int limit) {
+        if (StringUtils.isAnyBlank(userId, query)) {
+            return List.of();
+        }
+        return restoreSessionTitles(executionLedgerReadRepository.searchRecentSessions(
+                userId,
+                escapeLikeQuery(query.trim()),
+                normalizeRecentSessionPageSize(limit)
+        ));
+    }
+
+    /**
+     * LIKE 使用固定转义符 {@code !}：先转义自身，再转义通配符，避免用户输入被当成模式。
+     */
+    private static String escapeLikeQuery(String query) {
+        return query.replace("!", "!!")
+                .replace("%", "!%")
+                .replace("_", "!_");
+    }
+
     /**
      * 会话归属校验：会话本人，或该会话绑定的 IM 渠道 owner（与 case 层授权口径一致）。
      * <p>归属未建立（userId 为空）的会话在这里一律拒绝，不做「首个访问者自动绑定」，
@@ -721,7 +795,7 @@ public class ExecutionLedgerQueryServiceImpl implements ExecutionLedgerQueryServ
      * 查询时从同一 execution ledger 的首个非空 run query 恢复展示标题，不写回第二套事实。
      */
     private DialogueSessionView restoreSessionTitle(DialogueSessionView session) {
-        if (session == null || isMeaningfulSessionTitle(session.getTitle())) {
+        if (session == null || SessionTitlePolicy.isMeaningful(session.getTitle())) {
             return session;
         }
         return applyRestoredTitle(session, resolveFirstNonBlankQuery(session.getSessionId()));
@@ -735,7 +809,7 @@ public class ExecutionLedgerQueryServiceImpl implements ExecutionLedgerQueryServ
         List<String> sessionIdsToRestore = new ArrayList<>();
         for (DialogueSessionView session : sessions) {
             if (session != null
-                    && !isMeaningfulSessionTitle(session.getTitle())
+                    && !SessionTitlePolicy.isMeaningful(session.getTitle())
                     && StringUtils.isNotBlank(session.getSessionId())) {
                 sessionIdsToRestore.add(session.getSessionId());
             }
@@ -744,7 +818,7 @@ public class ExecutionLedgerQueryServiceImpl implements ExecutionLedgerQueryServ
                 ? Map.of()
                 : executionLedgerReadRepository.queryFirstNonBlankQueriesBySessionIds(sessionIdsToRestore);
         for (DialogueSessionView session : sessions) {
-            if (session == null || isMeaningfulSessionTitle(session.getTitle())) {
+            if (session == null || SessionTitlePolicy.isMeaningful(session.getTitle())) {
                 continue;
             }
             applyRestoredTitle(session, firstQueries.get(session.getSessionId()));
@@ -754,7 +828,11 @@ public class ExecutionLedgerQueryServiceImpl implements ExecutionLedgerQueryServ
 
     private DialogueSessionView applyRestoredTitle(DialogueSessionView session, String firstQuery) {
         if (StringUtils.isNotBlank(firstQuery)) {
-            session.setTitle(abbreviateSessionTitle(firstQuery));
+            session.setTitle(SessionTitlePolicy.firstInputTitle(firstQuery));
+            SessionTitleSource source = SessionTitleSource.fromCode(session.getTitleSource());
+            session.setTitleSource(source == SessionTitleSource.DEFAULT
+                    ? SessionTitleSource.FIRST_INPUT.code()
+                    : source.code());
             if (StringUtils.isBlank(session.getLatestQueryText())) {
                 session.setLatestQueryText(firstQuery);
             }
@@ -784,22 +862,6 @@ public class ExecutionLedgerQueryServiceImpl implements ExecutionLedgerQueryServ
             }
             offset += pageSize;
         }
-    }
-
-    private boolean isMeaningfulSessionTitle(String title) {
-        if (StringUtils.isBlank(title)) {
-            return false;
-        }
-        String normalized = title.trim();
-        // 旧版后台唤醒会把内部续跑提示写成会话标题；读到这种标题时按
-        // “无有效标题”处理，从首个非空 run query 恢复用户可见标题。
-        return !ExecutionLedgerConstants.DEFAULT_SESSION_TITLE.equals(normalized)
-                && !ExecutionLedgerConstants.BACKGROUND_WAKE_DISPLAY_QUERY.equals(normalized);
-    }
-
-    private String abbreviateSessionTitle(String queryText) {
-        String normalized = StringUtils.trimToEmpty(queryText);
-        return normalized.length() <= 30 ? normalized : normalized.substring(0, 30);
     }
 
     private List<DialogueRunView> attachArtifactSummaries(List<DialogueRunView> runViews) {
@@ -869,6 +931,8 @@ public class ExecutionLedgerQueryServiceImpl implements ExecutionLedgerQueryServ
                 .userId(run.getUserId())
                 .entryAgent(run.getEntryAgent())
                 .triggerSource(run.getTriggerSource())
+                .turnOrigin(run.getTurnOrigin())
+                .turnOriginMetaJson(run.getTurnOriginMetaJson())
                 .status(run.getStatus())
                 .queryText(run.getQueryText())
                 .finalSummaryText(run.getFinalSummaryText())

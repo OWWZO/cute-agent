@@ -52,6 +52,11 @@ public interface IDialogueSessionLedgerDao {
 
     DialogueSession queryBySessionId(@Param("sessionId") String sessionId);
 
+    /**
+     * 锁定会话行，供撤销与 run 创建在事务内串行化；未命中返回 null。
+     */
+    String lockSessionForRewind(@Param("sessionId") String sessionId);
+
     DialogueSession querySessionOwnership(@Param("sessionId") String sessionId);
 
     DialogueSessionView querySessionView(@Param("sessionId") String sessionId);
@@ -64,6 +69,10 @@ public interface IDialogueSessionLedgerDao {
                                                   @Param("sessionId") String sessionId);
 
     List<DialogueSessionView> queryRecentSessionsByUserId(@Param("userId") String userId,
+                                                           @Param("limit") int limit);
+
+    List<DialogueSessionView> searchRecentSessionsByUserId(@Param("userId") String userId,
+                                                           @Param("query") String query,
                                                            @Param("limit") int limit);
 
     /**
@@ -86,6 +95,32 @@ public interface IDialogueSessionLedgerDao {
      */
     List<DialogueSessionView> querySessionsByRootId(@Param("rootSessionId") String rootSessionId,
                                                     @Param("limit") int limit);
+
+    List<DialogueSessionView> queryDirectSubagents(@Param("parentSessionId") String parentSessionId,
+                                                   @Param("limit") int limit);
+
+    List<DialogueSessionView> queryDirectSubagentPage(@Param("parentSessionId") String parentSessionId,
+                                                      @Param("endedOnly") boolean endedOnly,
+                                                      @Param("afterEndedAt") LocalDateTime afterEndedAt,
+                                                      @Param("afterSessionId") String afterSessionId,
+                                                      @Param("limit") int limit);
+
+    int countDirectSubagents(@Param("parentSessionId") String parentSessionId,
+                             @Param("endedOnly") boolean endedOnly);
+
+    /**
+     * AI 标题写回。只覆盖 {@code default/first_input}，且要求首轮 requestId 仍是当前最新 run。
+     *
+     * @return 受影响行数；0 表示被来源守卫或 requestId 守卫拒绝
+     */
+    int updateSessionGeneratedTitle(@Param("sessionId") String sessionId,
+                                    @Param("requestId") String requestId,
+                                    @Param("title") String title,
+                                    @Param("generatedAt") LocalDateTime generatedAt);
+
+    /** 用户重命名：写入 {@code custom}，覆盖任何来源。 */
+    int updateSessionCustomTitle(@Param("sessionId") String sessionId,
+                                 @Param("title") String title);
 
     int bumpEventSeq(@Param("sessionId") String sessionId, @Param("eventSeq") long eventSeq);
 

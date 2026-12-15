@@ -20,6 +20,9 @@ public class ConversationSessionRespVO {
 
     private String title;
 
+    /** 标题来源：default / first_input / generated / delegated / custom。 */
+    private String titleSource;
+
     private String status;
 
     /** 最近一轮 run 的错误码；会话树用它区分 SERVER_RESTART / USER_STOP 等终态原因。 */

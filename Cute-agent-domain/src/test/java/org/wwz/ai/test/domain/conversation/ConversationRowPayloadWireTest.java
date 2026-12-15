@@ -23,6 +23,15 @@ public class ConversationRowPayloadWireTest {
     public void turnHeaderDropsUnknownKeys() throws Exception {
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("title", "hi");
+        payload.put("origin", "backgroundResult");
+        payload.put("originMeta", Map.of(
+                "backgroundSource", "subagent",
+                "workId", "task-1",
+                "title", "子 Agent 完成",
+                "legacyNested", "drop-me"
+        ));
+        payload.put("closed", true);
+        payload.put("conclusionRowId", "assistant:llm:7");
         payload.put("runIds", List.of("run-1", "run-2"));
         payload.put("toolCount", 3);
         payload.put("hasTrajectory", true);
@@ -37,6 +46,14 @@ public class ConversationRowPayloadWireTest {
         Map<?, ?> wire = wirePayload(ConversationRowKind.TURN_HEADER, payload);
 
         Assert.assertEquals("hi", wire.get("title"));
+        Assert.assertEquals("backgroundResult", wire.get("origin"));
+        Assert.assertEquals(Boolean.TRUE, wire.get("closed"));
+        Assert.assertEquals("assistant:llm:7", wire.get("conclusionRowId"));
+        Map<?, ?> originMeta = (Map<?, ?>) wire.get("originMeta");
+        Assert.assertEquals("subagent", originMeta.get("backgroundSource"));
+        Assert.assertEquals("task-1", originMeta.get("workId"));
+        Assert.assertEquals("子 Agent 完成", originMeta.get("title"));
+        Assert.assertFalse(originMeta.containsKey("legacyNested"));
         Assert.assertEquals(List.of("run-1", "run-2"), wire.get("runIds"));
         Assert.assertEquals(3, ((Number) wire.get("toolCount")).intValue());
         Assert.assertEquals(Boolean.TRUE, wire.get("hasTrajectory"));
@@ -94,12 +111,14 @@ public class ConversationRowPayloadWireTest {
     public void everyKindSerialisesAnObjectPayload() throws Exception {
         Set<String> allowed = Set.of(
                 "title", "startedAt", "state", "status", "runOutcome", "runKind",
+                "origin", "originMeta", "closed", "conclusionRowId",
                 "runIds", "toolCount", "stepCount", "hasTrajectory", "workSegments",
                 "endedAt", "activeMs", "durationMs", "text", "attachments", "accepted",
                 "phase", "format", "messageType", "stage", "toolCallId", "streamToolKey",
                 "toolName", "displayName", "input", "output", "error", "artifacts",
                 "argumentsText", "argumentsRaw", "argsStreaming", "truncated",
-                "childSessionId", "childRequestId", "agentName", "description", "summary",
+                "childSessionId", "childRequestId", "agentId", "backgroundTaskId",
+                "totalTokens", "errorMsg", "agentName", "description", "summary",
                 "subAgentPhase", "subAgentElapsedMs", "subAgentLiveText",
                 "subAgentProgressLines", "path", "mime", "previewUrl", "downloadUrl",
                 "size", "resourceKey", "fileListOnly", "interactionType", "prompt",

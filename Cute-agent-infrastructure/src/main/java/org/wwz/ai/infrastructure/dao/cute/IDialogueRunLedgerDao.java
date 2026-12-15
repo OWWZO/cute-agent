@@ -35,6 +35,9 @@ public interface IDialogueRunLedgerDao {
     List<DialogueRunView> queryRecentBySessionId(@Param("sessionId") String sessionId,
                                                  @Param("limit") int limit);
 
+    List<DialogueRunView> queryBySessionIdAndTurnId(@Param("sessionId") String sessionId,
+                                                    @Param("turnId") String turnId);
+
     List<DialogueRunView> queryLatestBySessionIds(@Param("sessionIds") List<String> sessionIds);
 
     List<DialogueRunView> queryBySessionId(@Param("sessionId") String sessionId,
@@ -94,5 +97,17 @@ public interface IDialogueRunLedgerDao {
      * 窄看门狗：只扫「后台任务已终态、对应 run 仍 RUNNING」的行。
      */
     List<RunTaskMismatch> queryRunsWithTerminalTask(@Param("limit") int limit);
+
+    /**
+     * 撤销一轮：软删除该 turn 的时间线、run 行，并重算会话汇总。
+     * 只允许应用层在确认是“最后一轮且已结束”后调用。
+     */
+    int softDeleteTimelineByTurn(@Param("sessionId") String sessionId,
+                                 @Param("turnId") String turnId);
+
+    int softDeleteRunsByTurn(@Param("sessionId") String sessionId,
+                             @Param("turnId") String turnId);
+
+    int recomputeSessionAfterRewind(@Param("sessionId") String sessionId);
 
 }

@@ -133,6 +133,48 @@ public class ConversationRowMapperTest {
     }
 
     @Test
+    public void backgroundAsyncAckReplaysAsRunningSubagentCard() {
+        Map<String, Object> toolResult = new LinkedHashMap<>();
+        toolResult.put("toolName", "Agent");
+        toolResult.put("toolParam", Map.of(
+                "description", "后台扫描",
+                "prompt", "scan ui",
+                "subagent_type", "general-purpose",
+                "run_in_background", true));
+        toolResult.put("toolResult",
+                "{\"status\":\"async_launched\",\"isAsync\":true,\"agentId\":\"agent-bg\","
+                        + "\"backgroundTaskId\":\"agent-bg\",\"childSessionId\":\"sub_agent-bg\"}");
+        toolResult.put("childSessionId", "sub_agent-bg");
+        toolResult.put("childRequestId", "sub:agent-bg");
+        toolResult.put("subAgentType", "general-purpose");
+        toolResult.put("subAgentDescription", "后台扫描");
+
+        Map<String, Object> eventData = new LinkedHashMap<>();
+        eventData.put("messageType", "tool_result");
+        eventData.put("status", "success");
+        eventData.put("isFinal", true);
+        eventData.put("toolCallId", "call-bg");
+        eventData.put("toolName", "Agent");
+        eventData.put("childSessionId", "sub_agent-bg");
+        eventData.put("toolResult", toolResult);
+
+        TimelineItemView item = item("tool:call-bg", "TOOL_CALL", "COMPLETED",
+                eventData, null);
+        ConversationRow row = ConversationRowMapper.mapRun(
+                "turn-1",
+                run(ExecutionLedgerConstants.STATUS_SUCCESS),
+                List.of(item)).get(0);
+
+        Assert.assertEquals(ConversationRowKind.SUBAGENT, row.getKind());
+        Assert.assertEquals("async_launched ACK 不是子 Agent 终态",
+                ConversationRowStatus.RUNNING, row.getStatus());
+        Assert.assertEquals("async_launched", row.getPayload().get("subAgentPhase"));
+        Assert.assertEquals("agent-bg", row.getPayload().get("agentId"));
+        Assert.assertEquals("agent-bg", row.getPayload().get("backgroundTaskId"));
+        Assert.assertFalse(row.getPayload().containsKey("outputFile"));
+    }
+
+    @Test
     public void subagentProgressIsNotRenderedAsRow() {
         Map<String, Object> payload = resultMap("subagent_progress", null);
         payload.put("kind", "heartbeat");

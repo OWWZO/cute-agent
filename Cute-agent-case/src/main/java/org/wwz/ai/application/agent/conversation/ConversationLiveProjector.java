@@ -6,6 +6,8 @@ import org.wwz.ai.application.agent.stream.AgentSessionStreamFrame;
 import org.wwz.ai.domain.agent.conversation.ConversationRow;
 import org.wwz.ai.domain.agent.conversation.ConversationRowKind;
 import org.wwz.ai.domain.agent.conversation.ConversationRowStatus;
+import org.wwz.ai.domain.agent.conversation.TurnOrigin;
+import org.wwz.ai.domain.agent.conversation.TurnOriginMeta;
 import org.wwz.ai.domain.agent.ledger.model.ExecutionLedgerConstants;
 import org.wwz.ai.domain.agent.ledger.timeline.StreamPayloadResolver;
 import org.wwz.ai.domain.agent.ledger.timeline.TimelineItemProjection;
@@ -48,9 +50,16 @@ public final class ConversationLiveProjector {
      * 用户输入是账本事实，不是瞬时帧的可选字段。
      */
     private final Function<String, String> runPromptResolver;
+    /**
+     * 续跑语义以账本持久化的 turnId 为准；只有旧 run 缺 turnId 时才回退
+     * {@code resume_} 前缀，不能再把请求 ID 形状当成轮次事实。
+     */
+    private final Function<String, String> turnIdResolver;
     private final Set<String> initializedTurns = new HashSet<>();
     /** run_wake 是控制帧，但它的来源语义要留给后续内容帧建轮次头。 */
     private final Map<String, String> runKinds = new HashMap<>();
+    private final Map<String, String> runOrigins = new HashMap<>();
+    private final Map<String, TurnOriginMeta> runOriginMeta = new HashMap<>();
     private String currentRunId;
     private String currentTurnId;
 
@@ -61,9 +70,17 @@ public final class ConversationLiveProjector {
     public ConversationLiveProjector(String sessionId,
                                      SessionProjection projection,
                                      Function<String, String> runPromptResolver) {
+        this(sessionId, projection, runPromptResolver, null);
+    }
+
+    public ConversationLiveProjector(String sessionId,
+                                     SessionProjection projection,
+                                     Function<String, String> runPromptResolver,
+                                     Function<String, String> turnIdResolver) {
         this.sessionId = sessionId;
         this.projection = projection;
         this.runPromptResolver = runPromptResolver;
+        this.turnIdResolver = turnIdResolver;
         // 从已有行恢复游标：mid-run 连接时第一帧不能把已经落好的轮次
         // 当成“新的一轮”再生成一份 turnHeader/userInput。
         List<ConversationRow> rows = projection.rows();
@@ -142,6 +159,18 @@ public final class ConversationLiveProjector {
             String wakeRunId = firstText(frame.getRunId(), frame.getReqId());
             if (StringUtils.isNotBlank(wakeRunId)) {
                 runKinds.put(wakeRunId, ExecutionLedgerConstants.RUN_KIND_BACKGROUND_WAKE);
+                Map<String, Object> resultMap = frame.getResultMap();
+                String origin = resultMap == null
+                        ? TurnOrigin.BACKGROUND_RESULT
+                        : StringUtils.defaultIfBlank(
+                                firstText(resultMap.get("origin")),
+                                TurnOrigin.BACKGROUND_RESULT);
+                runOrigins.put(wakeRunId, TurnOrigin.normalize(origin));
+                TurnOriginMeta meta = parseOriginMeta(
+                        resultMap == null ? null : resultMap.get("originMeta"));
+                if (meta != null) {
+                    runOriginMeta.put(wakeRunId, meta);
+                }
             }
             return List.of();
         }
@@ -246,14 +275,18 @@ public final class ConversationLiveProjector {
             return ensureUserInputIfMissing(runId, frame);
         }
         currentRunId = runId;
-        boolean continuation = isContinuation(runId) && StringUtils.isNotBlank(currentTurnId);
+        String resolvedTurnId = resolveTurnId(runId, frame);
+        boolean legacyContinuation = resolvedTurnId == null && isLegacyContinuation(runId);
+        boolean continuation = StringUtils.isNotBlank(currentTurnId)
+                && (StringUtils.equals(resolvedTurnId, currentTurnId)
+                || legacyContinuation);
         List<ConversationDelta> turnDeltas = new ArrayList<>();
         if (!continuation) {
-            if (isContinuation(runId)) {
+            if (legacyContinuation) {
                 log.debug("续跑帧缺少所属轮次，退化为独立轮次: sessionId={} runId={} rows={}",
                         sessionId, runId, projection.rows().size());
             }
-            currentTurnId = runId;
+            currentTurnId = StringUtils.defaultIfBlank(resolvedTurnId, runId);
         } else {
             // 续跑 run 开始时，轮次头要从上一段终态重新打开；否则服务端状态
             // 会一直停在 COMPLETED，前端只能靠行状态猜“还在跑”。
@@ -265,13 +298,17 @@ public final class ConversationLiveProjector {
 
         String timestamp = java.time.Instant.now().toString();
         String query = resolveQuery(runId, frame);
+        String origin = resolveOrigin(runId, frame);
+        TurnOriginMeta originMeta = resolveOriginMeta(runId, frame, origin);
+        boolean backgroundResult = TurnOrigin.BACKGROUND_RESULT.equals(origin);
         List<ConversationDelta> deltas = new ArrayList<>(turnDeltas);
 
         // 冷快照已经生成过这一轮的头部时，实时帧只允许补缺失的用户输入，
         // 不允许用“新一轮/空 query”覆盖账本里已经确定的事实。
         String headerRowId = "turn:" + currentTurnId + ":header";
         if (projection.row(headerRowId) != null) {
-            if (StringUtils.isNotBlank(query)
+            if (!backgroundResult
+                    && StringUtils.isNotBlank(query)
                     && projection.row("turn:" + currentTurnId) == null) {
                 deltas.addAll(projection.upsert(userInputRow(runId, currentTurnId, query, timestamp)));
             }
@@ -279,7 +316,10 @@ public final class ConversationLiveProjector {
         }
 
         Map<String, Object> headerPayload = new LinkedHashMap<>();
-        headerPayload.put("title", title(query));
+        headerPayload.put("title", backgroundResult
+                ? StringUtils.defaultIfBlank(
+                originMeta == null ? null : originMeta.getTitle(), "后台任务结果")
+                : title(query));
         headerPayload.put("startedAt", timestamp);
         headerPayload.put("state", ConversationRowStatus.RUNNING.wireValue());
         headerPayload.put("status", ConversationRowStatus.RUNNING.wireValue());
@@ -287,6 +327,10 @@ public final class ConversationLiveProjector {
         headerPayload.put("closed", false);
         headerPayload.put("conclusionRowId", null);
         headerPayload.put("runKind", resolveRunKind(runId, frame, query));
+        headerPayload.put("origin", origin);
+        if (originMeta != null) {
+            headerPayload.put("originMeta", originMetaMap(originMeta));
+        }
         headerPayload.put("runIds", List.of(runId));
         Map<String, Object> segment = new LinkedHashMap<>();
         segment.put("runId", runId);
@@ -308,7 +352,7 @@ public final class ConversationLiveProjector {
                 .payload(headerPayload)
                 .build()));
 
-        if (StringUtils.isNotBlank(query)) {
+        if (!backgroundResult && StringUtils.isNotBlank(query)) {
             deltas.addAll(projection.upsert(userInputRow(runId, currentTurnId, query, timestamp)));
         }
         return deltas;
@@ -486,6 +530,9 @@ public final class ConversationLiveProjector {
 
     private List<ConversationDelta> ensureUserInputIfMissing(String runId,
                                                              AgentSessionStreamFrame frame) {
+        if (TurnOrigin.BACKGROUND_RESULT.equals(resolveOrigin(runId, frame))) {
+            return List.of();
+        }
         String query = resolveQuery(runId, frame);
         if (StringUtils.isBlank(currentTurnId) || StringUtils.isBlank(query)) {
             return List.of();
@@ -528,6 +575,77 @@ public final class ConversationLiveProjector {
                 ? null
                 : firstText(frame.getResultMap().get("triggerSource"));
         return ExecutionLedgerConstants.resolveRunKind(triggerSource, query);
+    }
+
+    private String resolveOrigin(String runId, AgentSessionStreamFrame frame) {
+        String explicit = runOrigins.get(runId);
+        if (StringUtils.isNotBlank(explicit)) {
+            return TurnOrigin.normalize(explicit);
+        }
+        Map<String, Object> resultMap = frame == null ? null : frame.getResultMap();
+        if (resultMap != null && resultMap.get("origin") != null) {
+            return TurnOrigin.normalize(firstText(resultMap.get("origin")));
+        }
+        String triggerSource = resultMap == null
+                ? null
+                : firstText(resultMap.get("triggerSource"));
+        if (ExecutionLedgerConstants.TRIGGER_SOURCE_BACKGROUND_TASK.equalsIgnoreCase(
+                StringUtils.defaultString(triggerSource))) {
+            return TurnOrigin.BACKGROUND_RESULT;
+        }
+        return TurnOrigin.USER_INPUT;
+    }
+
+    private TurnOriginMeta resolveOriginMeta(String runId,
+                                             AgentSessionStreamFrame frame,
+                                             String origin) {
+        if (!TurnOrigin.BACKGROUND_RESULT.equals(origin)) {
+            return null;
+        }
+        TurnOriginMeta stored = runOriginMeta.get(runId);
+        if (stored != null) {
+            return stored;
+        }
+        Map<String, Object> resultMap = frame == null ? null : frame.getResultMap();
+        return parseOriginMeta(resultMap == null ? null : resultMap.get("originMeta"));
+    }
+
+    private TurnOriginMeta parseOriginMeta(Object raw) {
+        if (!(raw instanceof Map<?, ?> map)) {
+            return null;
+        }
+        String backgroundSource = mapText(map, "backgroundSource");
+        String workId = mapText(map, "workId");
+        String title = mapText(map, "title");
+        if (backgroundSource == null && workId == null && title == null) {
+            return null;
+        }
+        return TurnOriginMeta.builder()
+                .backgroundSource(backgroundSource)
+                .workId(workId)
+                .title(title)
+                .build();
+    }
+
+    private Map<String, Object> originMetaMap(TurnOriginMeta meta) {
+        Map<String, Object> map = new LinkedHashMap<>();
+        if (StringUtils.isNotBlank(meta.getBackgroundSource())) {
+            map.put("backgroundSource", meta.getBackgroundSource());
+        }
+        if (StringUtils.isNotBlank(meta.getWorkId())) {
+            map.put("workId", meta.getWorkId());
+        }
+        if (StringUtils.isNotBlank(meta.getTitle())) {
+            map.put("title", meta.getTitle());
+        }
+        return map;
+    }
+
+    private static String mapText(Map<?, ?> map, String key) {
+        Object value = map.get(key);
+        return value == null || StringUtils.isBlank(String.valueOf(value))
+                ? null
+                : String.valueOf(value);
     }
 
     private ConversationRow userInputRow(String runId,
@@ -609,6 +727,30 @@ public final class ConversationLiveProjector {
 
     private boolean isContinuation(String runId) {
         return StringUtils.startsWith(runId, RESUME_REQUEST_ID_PREFIX);
+    }
+
+    private boolean isLegacyContinuation(String runId) {
+        return isContinuation(runId);
+    }
+
+    private String resolveTurnId(String runId, AgentSessionStreamFrame frame) {
+        Map<String, Object> resultMap = frame == null ? null : frame.getResultMap();
+        String explicit = resultMap == null
+                ? null
+                : firstText(resultMap.get("turnId"), resultMap.get("turn_id"));
+        if (StringUtils.isNotBlank(explicit)) {
+            return explicit.trim();
+        }
+        if (turnIdResolver == null || StringUtils.isBlank(runId)) {
+            return null;
+        }
+        try {
+            return StringUtils.trimToNull(turnIdResolver.apply(runId));
+        } catch (RuntimeException e) {
+            log.warn("实时投影回读 run 的 turnId 失败: sessionId={} runId={}",
+                    sessionId, runId, e);
+            return null;
+        }
     }
 
     @SuppressWarnings("unchecked")

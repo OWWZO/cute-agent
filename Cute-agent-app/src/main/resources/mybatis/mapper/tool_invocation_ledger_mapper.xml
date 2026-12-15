@@ -69,6 +69,24 @@
         <result column="create_time" property="createTime"/>
     </resultMap>
 
+    <resultMap id="SubagentDispatchViewMap" type="org.wwz.ai.domain.agent.ledger.model.SubagentDispatchView">
+        <id column="id" property="id"/>
+        <result column="run_id" property="runId"/>
+        <result column="request_id" property="requestId"/>
+        <result column="session_id" property="sessionId"/>
+        <result column="tool_call_id" property="toolCallId"/>
+        <result column="parent_tool_call_id" property="parentToolCallId"/>
+        <result column="sub_agent_id" property="subAgentId"/>
+        <result column="sub_agent_type" property="subAgentType"/>
+        <result column="sub_agent_description" property="subAgentDescription"/>
+        <result column="child_session_id" property="childSessionId"/>
+        <result column="child_request_id" property="childRequestId"/>
+        <result column="status" property="status"/>
+        <result column="started_at" property="startedAt"/>
+        <result column="finished_at" property="finishedAt"/>
+        <result column="create_time" property="createTime"/>
+    </resultMap>
+
     <insert id="insertToolInvocation" parameterType="org.wwz.ai.domain.agent.ledger.entity.ToolInvocation" useGeneratedKeys="true" keyProperty="id">
         INSERT INTO ai_agent_tool_invocation (
             run_id, llm_invocation_id, tool_call_id, parent_tool_call_id, sub_agent_id, sub_agent_type,
@@ -180,6 +198,33 @@
             #{llmInvocationId}
         </foreach>
         ORDER BY llm_invocation_id ASC, dispatch_index ASC, id ASC
+    </select>
+
+    <select id="queryDirectSubagentDispatches" resultMap="SubagentDispatchViewMap">
+        SELECT t.id,
+               t.run_id,
+               r.request_id,
+               r.session_id,
+               t.tool_call_id,
+               t.parent_tool_call_id,
+               t.sub_agent_id,
+               t.sub_agent_type,
+               t.sub_agent_description,
+               t.child_session_id,
+               t.child_request_id,
+               t.status,
+               t.started_at,
+               t.finished_at,
+               t.create_time
+        FROM ai_agent_tool_invocation t
+        INNER JOIN ai_agent_dialogue_run r ON r.id = t.run_id AND r.deleted = 0
+        WHERE r.session_id = #{sessionId}
+          AND r.deleted = 0
+          AND t.deleted = 0
+          AND t.child_session_id IS NOT NULL
+          AND t.child_session_id &lt;&gt; ''
+        ORDER BY t.started_at ASC, t.id ASC
+        LIMIT #{limit}
     </select>
 
     <select id="queryOrphanedRunningToolInvocations" resultMap="ToolInvocationMap">

@@ -65,7 +65,7 @@ public class ConversationRowContractTest {
 
         Map<?, ?> json = mapper.readValue(mapper.writeValueAsString(row), Map.class);
 
-        Assert.assertEquals("2.0", json.get("protocolVersion"));
+        Assert.assertEquals("3.0", json.get("protocolVersion"));
         Assert.assertEquals("assistant:llm:42", json.get("rowId"));
         Assert.assertEquals("assistantText", json.get("kind"));
         Assert.assertEquals("COMPLETED", json.get("status"));

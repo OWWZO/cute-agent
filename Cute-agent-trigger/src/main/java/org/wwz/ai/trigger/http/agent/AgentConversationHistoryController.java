@@ -1,12 +1,17 @@
 package org.wwz.ai.trigger.http.agent;
 
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.wwz.ai.api.response.Response;
 import org.wwz.ai.application.agent.authorization.ConversationSessionAuthorizationService;
+import org.wwz.ai.application.agent.authorization.SessionOwnershipDeniedException;
+import org.wwz.ai.application.agent.conversation.SessionTitleApplicationService;
 import org.wwz.ai.application.agent.query.ConversationSessionBootstrapApplicationService;
 import org.wwz.ai.application.agent.query.ConversationSessionBootstrapApplicationService.ConversationSessionBootstrap;
 import org.apache.commons.lang3.StringUtils;
@@ -34,6 +39,8 @@ import org.wwz.ai.trigger.http.agent.vo.ConversationRunSummaryRespVO;
 import org.wwz.ai.trigger.http.agent.vo.ConversationSessionPageRespVO;
 import org.wwz.ai.trigger.http.agent.vo.ConversationSessionRespVO;
 import org.wwz.ai.trigger.http.agent.vo.ConversationSessionStatusRespVO;
+import org.wwz.ai.trigger.http.agent.vo.RenameSessionReqVO;
+import org.wwz.ai.trigger.http.agent.vo.RenameSessionRespVO;
 import org.wwz.ai.types.agent.user.UserRequestContext;
 import org.wwz.ai.types.enums.ResponseCode;
 
@@ -48,6 +55,7 @@ import java.util.stream.Collectors;
  */
 @RestController
 @RequestMapping("/api/agent/conversation")
+@Slf4j
 public class AgentConversationHistoryController {
 
     @Resource
@@ -61,6 +69,44 @@ public class AgentConversationHistoryController {
 
     @Resource
     private ConversationSessionBootstrapApplicationService conversationSessionBootstrapApplicationService;
+
+    @Resource
+    private SessionTitleApplicationService sessionTitleApplicationService;
+
+    /**
+     * 用户手动重命名会话。成功后来源固定为 {@code custom}，自动标题不再覆盖。
+     */
+    @PatchMapping("/sessions/{sessionId}/title")
+    public Response<RenameSessionRespVO> rename(
+            @PathVariable("sessionId") String sessionId,
+            @RequestBody(required = false) RenameSessionReqVO request) {
+        try {
+            SessionTitleApplicationService.RenameResult result = sessionTitleApplicationService.rename(
+                    UserRequestContext.requireUserId(),
+                    sessionId,
+                    request == null ? null : request.getTitle());
+            return Response.<RenameSessionRespVO>builder()
+                    .code(ResponseCode.SUCCESS.getCode())
+                    .info(ResponseCode.SUCCESS.getInfo())
+                    .data(RenameSessionRespVO.builder()
+                            .sessionId(result.sessionId())
+                            .title(result.title())
+                            .titleSource(result.titleSource())
+                            .build())
+                    .build();
+        } catch (SessionOwnershipDeniedException e) {
+            return Response.<RenameSessionRespVO>builder()
+                    .code(ResponseCode.FORBIDDEN.getCode())
+                    .info(e.getMessage())
+                    .build();
+        } catch (Exception e) {
+            log.warn("rename session failed: sessionId={}", sessionId, e);
+            return Response.<RenameSessionRespVO>builder()
+                    .code(ResponseCode.UN_ERROR.getCode())
+                    .info("操作失败，请稍后重试")
+                    .build();
+        }
+    }
 
     /**
      * 会话切换 bootstrap：一次返回恢复会话所需的全部数据，替代 detail + files + 三类 HITL pending 五个串行请求。
@@ -103,8 +149,28 @@ public class AgentConversationHistoryController {
     @GetMapping("/sessions")
     public Response<ConversationSessionPageRespVO> list(
             @RequestParam(name = "limit", required = false) Integer limit,
-            @RequestParam(name = "after", required = false) String after) {
+            @RequestParam(name = "after", required = false) String after,
+            @RequestParam(name = "query", required = false) String query) {
         try {
+            if (StringUtils.isNotBlank(query)) {
+                List<ConversationSessionRespVO> sessions = executionLedgerQueryService
+                        .searchRecentSessions(
+                                UserRequestContext.requireUserId(),
+                                query,
+                                limit == null ? ExecutionLedgerQueryService.DEFAULT_RECENT_SESSION_PAGE_SIZE : limit
+                        )
+                        .stream()
+                        .map(this::toSessionRespVO)
+                        .collect(Collectors.toList());
+                return Response.<ConversationSessionPageRespVO>builder()
+                        .code(ResponseCode.SUCCESS.getCode())
+                        .info(ResponseCode.SUCCESS.getInfo())
+                        .data(ConversationSessionPageRespVO.builder()
+                                .sessions(sessions)
+                                .hasMore(false)
+                                .build())
+                        .build();
+            }
             ConversationSessionCursor cursor = StringUtils.isBlank(after)
                     ? null
                     : ConversationSessionCursor.decode(after);
@@ -310,6 +376,7 @@ public class AgentConversationHistoryController {
         return ConversationSessionRespVO.builder()
                 .sessionId(session.getSessionId())
                 .title(session.getTitle())
+                .titleSource(session.getTitleSource())
                 .status(ConversationRunReplayVoMapper.toStatusLabel(displayStatus(session, latestRun)))
                 .latestErrorCode(latestRun == null ? null : latestRun.errorCode())
                 .latestFailureStage(latestRun == null ? null : latestRun.failureStage())
@@ -342,6 +409,7 @@ public class AgentConversationHistoryController {
         return ConversationHistoryPageRespVO.builder()
                 .sessionId(page.getSessionId())
                 .title(page.getTitle())
+                .titleSource(page.getTitleSource())
                 .status(ConversationRunReplayVoMapper.toStatusLabel(page.getStatus()))
                 .collaborationMode(page.getCollaborationMode())
                 .mainAgentKey(page.getMainAgentKey())
@@ -374,6 +442,8 @@ public class AgentConversationHistoryController {
                 .entryAgent(run.getEntryAgent())
                 .status(ConversationRunReplayVoMapper.toStatusLabel(run.getStatus()))
                 .runKind(run.getRunKind())
+                .turnOrigin(run.getTurnOrigin())
+                .originMeta(run.getOriginMeta())
                 .queryPreview(run.getQueryPreview())
                 .finalSummaryPreview(run.getFinalSummaryPreview())
                 .finalSummaryText(run.getFinalSummaryText())

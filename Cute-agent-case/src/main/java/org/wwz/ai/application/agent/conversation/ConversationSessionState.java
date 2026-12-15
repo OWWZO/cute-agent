@@ -39,9 +39,17 @@ public class ConversationSessionState {
 
     private Queue queue;
 
+    /**
+     * 本次输入的准入路由。客户端只表达“想怎么发”，最终由服务端裁决；
+     * 前端不得再用运行态自己猜 inject / new run。
+     */
+    private InputRouting inputRouting;
+
     private List<PendingInteraction> pendingInteractions;
 
     private Subagents subagents;
+
+    private List<BackgroundWork> backgroundWorks;
 
     private Plan plan;
 
@@ -79,13 +87,27 @@ public class ConversationSessionState {
             ConversationRowStatus fallbackStatus,
             List<QueueItem> queueItems,
             ContextUsage contextUsage) {
+        return fromRows(rows, fallbackStatus, queueItems, contextUsage, null, null);
+    }
+
+    /**
+     * 从行集合归约，并保留会话级权威名册与后台任务状态。
+     *
+     * <p>名册与后台任务不参与行归约；时间线只负责当前窗口画什么，
+     * 不允许懒加载或 summary 裁剪反向影响“有哪些子 Agent”。</p>
+     */
+    public static ConversationSessionState fromRows(
+            List<ConversationRow> rows,
+            ConversationRowStatus fallbackStatus,
+            List<QueueItem> queueItems,
+            ContextUsage contextUsage,
+            Subagents authoritativeSubagents,
+            List<BackgroundWork> backgroundWorks) {
         List<ConversationRow> safeRows = rows == null ? List.of() : rows;
         ConversationRow latestHeader = null;
         ConversationRow latestFailed = null;
         ConversationRow latestPlan = null;
         Map<String, PendingInteraction> pendingByIdentity = new LinkedHashMap<>();
-        Map<String, Boolean> subagentTerminal = new LinkedHashMap<>();
-        Map<String, String> subagentChildId = new LinkedHashMap<>();
 
         for (ConversationRow row : safeRows) {
             if (row == null) {
@@ -115,15 +137,7 @@ public class ConversationSessionState {
                     }
                 }
                 case SUBAGENT -> {
-                    String childSessionId = payloadText(row, "childSessionId");
-                    String identity = StringUtils.defaultIfBlank(
-                            childSessionId, row.getRowId());
-                    boolean terminal = row.getStatus() != null
-                            && row.getStatus().terminal();
-                    subagentTerminal.merge(identity, terminal, (left, right) -> left || right);
-                    if (StringUtils.isNotBlank(childSessionId)) {
-                        subagentChildId.put(identity, childSessionId);
-                    }
+                    // 子 Agent 名册是会话级权威投影，不再从当前可见行推导。
                 }
                 case PLAN -> {
                     if (latestPlan == null
@@ -144,22 +158,13 @@ public class ConversationSessionState {
             controlStatus = ConversationRowStatus.RUNNING;
         }
 
-        List<String> childSessionIds = new ArrayList<>();
-        List<String> running = new ArrayList<>();
-        int endedTotal = 0;
-        for (Map.Entry<String, Boolean> entry : subagentTerminal.entrySet()) {
-            String childSessionId = subagentChildId.get(entry.getKey());
-            if (StringUtils.isNotBlank(childSessionId)) {
-                childSessionIds.add(childSessionId);
-            }
-            if (Boolean.TRUE.equals(entry.getValue())) {
-                endedTotal++;
-            } else {
-                running.add(StringUtils.defaultIfBlank(
-                        childSessionId, entry.getKey()));
-            }
-        }
-
+        boolean autoDrain = queueItems == null
+                || queueItems.stream().noneMatch(item -> item != null
+                && "HELD".equalsIgnoreCase(item.getState()));
+        List<QueueItem> safeQueue = queueItems == null ? List.of() : List.copyOf(queueItems);
+        Subagents nextSubagents = authoritativeSubagents == null
+                ? Subagents.empty()
+                : authoritativeSubagents;
         return ConversationSessionState.builder()
                 .control(Control.builder()
                         .phase(phase(controlStatus))
@@ -171,19 +176,65 @@ public class ConversationSessionState {
                                 : null)
                         .build())
                 .queue(Queue.builder()
-                        .items(queueItems == null ? List.of() : List.copyOf(queueItems))
-                        .autoDrain(true)
+                        .items(safeQueue)
+                        .autoDrain(autoDrain)
                         .pauseReason(null)
                         .build())
+                .inputRouting(inputRouting(controlStatus, safeQueue, autoDrain))
                 .pendingInteractions(List.copyOf(pendingByIdentity.values()))
-                .subagents(Subagents.builder()
-                        .childSessionIds(List.copyOf(childSessionIds))
-                        .running(List.copyOf(running))
-                        .endedTotal(endedTotal)
-                        .build())
+                .subagents(nextSubagents)
+                .backgroundWorks(backgroundWorks == null
+                        ? List.of()
+                        : List.copyOf(backgroundWorks))
                 .plan(plan(latestPlan))
                 .contextUsage(contextUsage)
                 .build();
+    }
+
+    /**
+     * 输入路由是服务端投影，不是前端预判：
+     * 运行中一律 guide；停止后仍有 HELD 时交给用户显式选择；
+     * 其余情况按队列是否自动排水区分 enqueue / startNow。
+     */
+    private static InputRouting inputRouting(ConversationRowStatus status,
+                                             List<QueueItem> queueItems,
+                                             boolean autoDrain) {
+        int queueSize = queueItems == null ? 0 : queueItems.size();
+        if (status == ConversationRowStatus.RUNNING
+                || status == ConversationRowStatus.WAITING_INPUT) {
+            return InputRouting.builder()
+                    .mode("guide")
+                    .queueSize(queueSize)
+                    .build();
+        }
+        if (queueSize > 0 && !autoDrain) {
+            return InputRouting.builder()
+                    .mode("choice")
+                    .reasonCode("held_queue")
+                    .queueSize(queueSize)
+                    .build();
+        }
+        if (queueSize > 0) {
+            return InputRouting.builder()
+                    .mode("enqueue")
+                    .queueSize(queueSize)
+                    .build();
+        }
+        return InputRouting.builder()
+                .mode("startNow")
+                .queueSize(0)
+                .build();
+    }
+
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class InputRouting {
+        /** startNow / enqueue / guide / reject / choice */
+        private String mode;
+        private String reasonCode;
+        private Integer queueSize;
     }
 
     @Data
@@ -457,9 +508,56 @@ public class ConversationSessionState {
     @NoArgsConstructor
     @AllArgsConstructor
     public static class Subagents {
+        private int revision;
         private List<String> childSessionIds;
-        private List<String> running;
+        private List<RunningSubagent> running;
         private int endedTotal;
+        private boolean degraded;
+
+        public static Subagents empty() {
+            return Subagents.builder()
+                    .revision(0)
+                    .childSessionIds(List.of())
+                    .running(List.of())
+                    .endedTotal(0)
+                    .degraded(false)
+                    .build();
+        }
+    }
+
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class RunningSubagent {
+        private String childSessionId;
+        private String agentId;
+        private String toolCallId;
+        private String subagentType;
+        private String title;
+        private String summary;
+        /** running / waiting / blocked */
+        private String status;
+        private String startedAt;
+    }
+
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class BackgroundWork {
+        private String workId;
+        /** subagent / bash / generic */
+        private String kind;
+        private String title;
+        /** running / resultPending / failed / cancelled */
+        private String status;
+        private String startedAt;
+        private String endedAt;
+        private Boolean cancellable;
+        private Boolean blocked;
+        private String anchorRowId;
+        private String childSessionId;
     }
 
     @Data

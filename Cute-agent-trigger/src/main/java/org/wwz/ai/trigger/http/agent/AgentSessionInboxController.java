@@ -4,12 +4,14 @@ import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.wwz.ai.api.response.Response;
 import org.wwz.ai.application.agent.authorization.ConversationSessionAuthorizationService;
 import org.wwz.ai.application.agent.authorization.SessionOwnershipDeniedException;
 import org.wwz.ai.application.agent.run.SessionInboxQueueApplicationService;
+import org.wwz.ai.application.agent.conversation.ConversationRewindApplicationService;
 import org.wwz.ai.types.agent.user.UserRequestContext;
 import org.wwz.ai.types.enums.ResponseCode;
 
@@ -28,6 +30,31 @@ public class AgentSessionInboxController {
 
     @Resource
     private SessionInboxQueueApplicationService sessionInboxQueueApplicationService;
+
+    @Resource
+    private ConversationRewindApplicationService conversationRewindApplicationService;
+
+    /**
+     * 撤销最后一轮：服务端软删除时间线与 run，并重算会话汇总。
+     * 成功后由客户端重新拉取快照，不做本地删列表。
+     */
+    @PostMapping("/{sessionId}/rewind")
+    public Response<Map<String, Object>> rewind(
+            @PathVariable("sessionId") String sessionId,
+            @RequestBody(required = false) Map<String, Object> body) {
+        try {
+            conversationSessionAuthorizationService.ensureExistingSessionAccessible(
+                    UserRequestContext.requireUserId(), sessionId);
+            Object rawRequestId = body == null ? null : body.get("requestId");
+            String requestId = rawRequestId == null ? null : String.valueOf(rawRequestId);
+            return success(conversationRewindApplicationService.rewindLastTurn(
+                    sessionId, requestId));
+        } catch (SessionOwnershipDeniedException e) {
+            return forbidden(e.getMessage());
+        } catch (Exception e) {
+            return error(e.getMessage());
+        }
+    }
 
     @PostMapping("/{sessionId}/inbox/{itemId}/cancel")
     public Response<Map<String, Object>> cancel(

@@ -163,7 +163,7 @@ public class ConversationSessionAuthorizationServiceTest {
         Assert.assertEquals("gpt-test", record.getModel());
         Assert.assertEquals(Boolean.TRUE, record.getThinking());
         Assert.assertEquals("high", record.getThinkingEffort());
-        Assert.assertEquals(Integer.valueOf(1), record.getCollaborationMode());
+        Assert.assertEquals("cluster", record.getCollaborationMode());
     }
 
     @Test(expected = SessionOwnershipDeniedException.class)

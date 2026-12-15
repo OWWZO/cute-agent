@@ -22,6 +22,7 @@ import org.wwz.ai.domain.agent.ledger.model.ToolInvocationView;
 import org.wwz.ai.domain.agent.ledger.model.tooloutput.FileToolOutput;
 import org.wwz.ai.domain.agent.ledger.model.tooloutput.ToolFileRef;
 import org.wwz.ai.application.agent.conversation.ConversationRowMapper;
+import org.wwz.ai.domain.agent.ledger.entity.DialogueSession;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -534,6 +535,55 @@ public class ExecutionLedgerQueryServiceTest {
     }
 
     @Test
+    public void shouldSearchRecentSessionsByTitleAndQueryAcrossAllPages() {
+        ExecutionLedgerFixtureFactory.LedgerTestContext ctx = ExecutionLedgerFixtureFactory.newLedgerTestContext();
+        seedRun(ctx, "req-search-001", "session-search-001", "user-search", "file_tool", 1, "old-1.md");
+        seedRun(ctx, "req-search-002", "session-search-002", "user-search", "file_tool", 2, "old-2.md");
+        seedRun(ctx, "req-search-other", "session-search-other", "user-other", "file_tool", 3, "other.md");
+
+        var oldSession = sessionInStore(ctx, "session-search-001");
+        oldSession.setTitle("这是 121 验收测试 v3");
+        var querySession = sessionInStore(ctx, "session-search-002");
+        querySession.setTitle("普通会话");
+        querySession.setLatestQueryText("AGENT 树测试");
+
+        List<String> titleMatches = ctx.queryService.searchRecentSessions("user-search", "121", 10)
+                .stream()
+                .map(session -> session.getSessionId())
+                .toList();
+        List<String> queryMatches = ctx.queryService.searchRecentSessions("user-search", "agent", 10)
+                .stream()
+                .map(session -> session.getSessionId())
+                .toList();
+
+        Assert.assertEquals(List.of("session-search-001"), titleMatches);
+        Assert.assertEquals(List.of("session-search-002"), queryMatches);
+        Assert.assertTrue(ctx.queryService.searchRecentSessions("user-other", "121", 10).isEmpty());
+    }
+
+    @Test
+    public void shouldTreatLikeWildcardsAsLiteralsWhenSearchingSessions() {
+        ExecutionLedgerFixtureFactory.LedgerTestContext ctx = ExecutionLedgerFixtureFactory.newLedgerTestContext();
+        seedRun(ctx, "req-search-like-001", "session-search-like-001", "user-search", "file_tool", 1, "like-1.md");
+        seedRun(ctx, "req-search-like-002", "session-search-like-002", "user-search", "file_tool", 2, "like-2.md");
+        seedRun(ctx, "req-search-like-003", "session-search-like-003", "user-search", "file_tool", 3, "like-3.md");
+
+        sessionInStore(ctx, "session-search-like-001").setTitle("折扣 100% 完成");
+        sessionInStore(ctx, "session-search-like-002").setTitle("a_b 测试");
+        sessionInStore(ctx, "session-search-like-003").setTitle("感叹!用户");
+
+        Assert.assertEquals(List.of("session-search-like-001"),
+                ctx.queryService.searchRecentSessions("user-search", "%", 10).stream()
+                        .map(session -> session.getSessionId()).toList());
+        Assert.assertEquals(List.of("session-search-like-002"),
+                ctx.queryService.searchRecentSessions("user-search", "_", 10).stream()
+                        .map(session -> session.getSessionId()).toList());
+        Assert.assertEquals(List.of("session-search-like-003"),
+                ctx.queryService.searchRecentSessions("user-search", "!", 10).stream()
+                        .map(session -> session.getSessionId()).toList());
+    }
+
+    @Test
     public void shouldQueryVisibleInputAndOutputArtifactsBySessionWithoutLoadingReplayFacts() {
         ExecutionLedgerFixtureFactory.LedgerTestContext ctx = ExecutionLedgerFixtureFactory.newLedgerTestContext();
         seedRun(ctx, "req-files-001", "session-files-001", "user-files-001", "file_tool", 1, "report-1.md");
@@ -918,5 +968,13 @@ public class ExecutionLedgerQueryServiceTest {
                 .finalSummaryText("summary:" + requestId)
                 .finishedAt(now.plusSeconds(3))
                 .build());
+    }
+
+    private DialogueSession sessionInStore(ExecutionLedgerFixtureFactory.LedgerTestContext ctx,
+                                           String sessionId) {
+        return ctx.store.sessions.values().stream()
+                .filter(session -> sessionId.equals(session.getSessionId()))
+                .findFirst()
+                .orElseThrow();
     }
 }

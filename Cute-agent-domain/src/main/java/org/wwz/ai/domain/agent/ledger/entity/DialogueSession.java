@@ -6,6 +6,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 import org.apache.commons.lang3.StringUtils;
 import org.wwz.ai.domain.agent.ledger.model.ExecutionLedgerConstants;
+import org.wwz.ai.domain.agent.ledger.model.SessionTitleSource;
 
 import java.time.LocalDateTime;
 
@@ -79,6 +80,18 @@ public class DialogueSession {
 
     private String title;
 
+    /**
+     * 标题来源 code，见 {@link org.wwz.ai.domain.agent.ledger.model.SessionTitleSource}。
+     * <p>{@code null} 视为历史数据，读取侧按 {@code default/first_input} 兼容。</p>
+     */
+    private String titleSource;
+
+    /** 产生 AI 标题的首轮 requestId；{@code null} 表示标题不是 AI 生成的。 */
+    private String titleRequestId;
+
+    /** AI 标题生成时间；{@code null} 表示未生成过。 */
+    private LocalDateTime titleGeneratedAt;
+
     private Integer status;
 
     private String latestRequestId;
@@ -146,10 +159,12 @@ public class DialogueSession {
 
     /**
      * 重命名会话。空白标题视为无效输入，保持原值。
+     * <p>用户改名后来源固定为 {@code custom}，之后自动标题不能再覆盖。</p>
      */
     public void rename(String title) {
         if (StringUtils.isNotBlank(title)) {
             this.title = title;
+            this.titleSource = SessionTitleSource.CUSTOM.code();
         }
     }
 

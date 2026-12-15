@@ -5,6 +5,7 @@ import org.junit.Before;
 import org.junit.Test;
 import org.mockito.Mockito;
 import org.wwz.ai.domain.agent.ledger.AgentExecutionRecorder;
+import org.wwz.ai.domain.agent.ledger.entity.DialogueRun;
 import org.wwz.ai.domain.agent.ledger.model.ArtifactRecordCommand;
 import org.wwz.ai.domain.agent.ledger.model.DialogueRunFinishRecord;
 import org.wwz.ai.domain.agent.ledger.model.DialogueRunStartRecord;
@@ -550,6 +551,11 @@ public class PrepareAgentContextAssemblyTest {
         public Long createRun(DialogueRunStartRecord record) {
             this.entryAgent = record.getEntryAgent();
             return 9001L;
+        }
+
+        @Override
+        public DialogueRun queryRunById(Long runId) {
+            return null;
         }
 
         @Override

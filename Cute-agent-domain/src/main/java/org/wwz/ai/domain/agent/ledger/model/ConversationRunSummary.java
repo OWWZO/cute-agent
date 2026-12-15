@@ -8,6 +8,7 @@ import lombok.NoArgsConstructor;
 import java.time.LocalDateTime;
 
 import org.wwz.ai.domain.agent.runtime.llm.ContextUsagePayload;
+import org.wwz.ai.domain.agent.conversation.TurnOriginMeta;
 
 /**
  * Run summary used by history pages.
@@ -34,6 +35,12 @@ public class ConversationRunSummary {
 
     /** 运行来源语义：user / background_wake。 */
     private String runKind;
+
+    /** 类型化轮次来源：userInput / backgroundResult。 */
+    private String turnOrigin;
+
+    /** 后台结果轮展示元数据；仅 backgroundResult 有值。 */
+    private TurnOriginMeta originMeta;
 
     private String finalSummaryPreview;
 

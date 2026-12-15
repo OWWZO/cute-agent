@@ -8,6 +8,8 @@ import org.wwz.ai.domain.agent.ledger.model.LatestRunSnapshot;
 import org.wwz.ai.domain.agent.ledger.model.ExecutionRunDetail;
 import org.wwz.ai.domain.agent.ledger.model.RunCursor;
 import org.wwz.ai.domain.agent.ledger.model.ToolInvocationView;
+import org.wwz.ai.domain.agent.ledger.model.SubagentDirectoryCursor;
+import org.wwz.ai.domain.agent.ledger.model.SubagentDispatchView;
 import org.wwz.ai.domain.agent.ledger.model.ArtifactView;
 import org.wwz.ai.domain.agent.runtime.llm.ContextUsagePayload;
 
@@ -176,6 +178,8 @@ public interface ExecutionLedgerQueryService {
 
     ConversationSessionPage queryRecentSessions(String userId, ConversationSessionCursor after, int limit);
 
+    List<DialogueSessionView> searchRecentSessions(String userId, String query, int limit);
+
     /**
      * 查整棵会话树：给定树中任一节点，返回「根 + 全部后代」的扁平列表。
      * <p>层级由 {@code rootSessionId} 表达，调用方自行组树；列表内根会话在前。</p>
@@ -189,6 +193,20 @@ public interface ExecutionLedgerQueryService {
 
     /** 归属校验通过后返回会话树；非 owner 返回空列表。 */
     List<DialogueSessionView> querySessionTree(String userId, String sessionId, int limit);
+
+    /** 当前会话直接子会话（不包含孙会话）。调用方必须先完成会话归属校验。 */
+    List<DialogueSessionView> queryDirectSubagents(String sessionId, int limit);
+
+    /** 直接子会话目录分页；endedOnly=false 返回运行中，true 返回已结束。 */
+    List<DialogueSessionView> queryDirectSubagentPage(String sessionId,
+                                                      boolean endedOnly,
+                                                      SubagentDirectoryCursor after,
+                                                      int limit);
+
+    int countDirectSubagents(String sessionId, boolean endedOnly);
+
+    /** 父会话工具账本里带 childSessionId 的直接派发记录。 */
+    List<SubagentDispatchView> queryDirectSubagentDispatches(String sessionId, int limit);
 
     /**
      * 给会话树节点补一层“显示状态”：优先取该会话最新一轮 run 的真实状态，

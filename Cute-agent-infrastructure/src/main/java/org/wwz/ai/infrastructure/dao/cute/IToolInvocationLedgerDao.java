@@ -4,6 +4,7 @@ import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 import org.wwz.ai.domain.agent.ledger.entity.ToolInvocation;
 import org.wwz.ai.domain.agent.ledger.model.ToolInvocationView;
+import org.wwz.ai.domain.agent.ledger.model.SubagentDispatchView;
 
 import java.util.List;
 
@@ -43,6 +44,9 @@ public interface IToolInvocationLedgerDao {
     List<ToolInvocation> queryByRunIds(@Param("runIds") List<Long> runIds);
 
     List<ToolInvocation> queryByLlmInvocationIds(@Param("llmInvocationIds") List<Long> llmInvocationIds);
+
+    List<SubagentDispatchView> queryDirectSubagentDispatches(@Param("sessionId") String sessionId,
+                                                             @Param("limit") int limit);
 
     /**
      * 按用户 + 工具名读取最近调用；{@code user_id} 条件下推到 SQL，禁止返回全量用户数据。

@@ -5,6 +5,7 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 import org.wwz.ai.domain.agent.runtime.llm.ContextUsagePayload;
+import org.wwz.ai.domain.agent.conversation.TurnOriginMeta;
 import org.wwz.ai.domain.agent.ledger.timeline.TimelineItemView;
 
 import java.time.LocalDateTime;
@@ -33,6 +34,10 @@ public class ConversationRunReplayRespVO {
     private String status;
 
     private String runKind;
+
+    private String turnOrigin;
+
+    private TurnOriginMeta originMeta;
 
     private String queryText;
 

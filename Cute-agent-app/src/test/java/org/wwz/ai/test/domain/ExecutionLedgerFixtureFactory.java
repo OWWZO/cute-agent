@@ -20,6 +20,8 @@ import org.wwz.ai.domain.agent.ledger.model.DialogueSessionView;
 import org.wwz.ai.domain.agent.ledger.model.ExecutionLedgerConstants;
 import org.wwz.ai.domain.agent.ledger.model.LlmInvocationStartRecord;
 import org.wwz.ai.domain.agent.ledger.model.SessionKind;
+import org.wwz.ai.domain.agent.ledger.model.SessionTitlePolicy;
+import org.wwz.ai.domain.agent.ledger.model.SubagentDispatchView;
 import org.wwz.ai.domain.agent.ledger.model.ToolInvocationView;
 import org.wwz.ai.domain.agent.ledger.model.WorkingMemoryConversationRow;
 import org.wwz.ai.domain.agent.ledger.model.tooloutput.ToolOutputPersistCommand;
@@ -662,6 +664,18 @@ public final class ExecutionLedgerFixtureFactory {
         }
 
         @Override
+        public List<DialogueRunView> queryBySessionIdAndTurnId(String sessionId, String turnId) {
+            return store.runs.values().stream()
+                    .filter(item -> item.getDeleted() == 0
+                            && java.util.Objects.equals(sessionId, item.getSessionId())
+                            && java.util.Objects.equals(turnId, item.getTurnId()))
+                    .sorted(Comparator.comparing(DialogueRun::getCreateTime)
+                            .thenComparing(DialogueRun::getId))
+                    .map(ExecutionLedgerFixtureFactory::toRunView)
+                    .toList();
+        }
+
+        @Override
         public List<DialogueRunView> queryBySessionId(String sessionId, int offset, int limit) {
             return store.runs.values().stream()
                     .filter(item -> item.getDeleted() == 0 && item.getSessionId().equals(sessionId))
@@ -753,6 +767,103 @@ public final class ExecutionLedgerFixtureFactory {
                     .toList();
         }
 
+        @Override
+        public int softDeleteTimelineByTurn(String sessionId, String turnId) {
+            List<String> runIds = store.runs.values().stream()
+                    .filter(item -> item.getDeleted() == 0
+                            && java.util.Objects.equals(sessionId, item.getSessionId())
+                            && java.util.Objects.equals(turnId, item.getTurnId()))
+                    .map(DialogueRun::getRequestId)
+                    .toList();
+            if (runIds.isEmpty()) {
+                return 0;
+            }
+            int affected = 0;
+            for (TimelineItem item : store.timelineItems.values()) {
+                if ((item.getDeleted() == null || item.getDeleted() == 0)
+                        && java.util.Objects.equals(sessionId, item.getSessionId())
+                        && runIds.contains(item.getRunId())) {
+                    item.setDeleted(1);
+                    item.setUpdateTime(LocalDateTime.now());
+                    affected++;
+                }
+            }
+            return affected;
+        }
+
+        @Override
+        public int softDeleteRunsByTurn(String sessionId, String turnId) {
+            int affected = 0;
+            for (DialogueRun run : store.runs.values()) {
+                if (run.getDeleted() == 0
+                        && java.util.Objects.equals(sessionId, run.getSessionId())
+                        && java.util.Objects.equals(turnId, run.getTurnId())) {
+                    run.setDeleted(1);
+                    run.setUpdateTime(LocalDateTime.now());
+                    affected++;
+                }
+            }
+            return affected;
+        }
+
+        @Override
+        public int recomputeSessionAfterRewind(String sessionId) {
+            DialogueSession session = store.sessions.values().stream()
+                    .filter(item -> item.getDeleted() == 0 && sessionId.equals(item.getSessionId()))
+                    .findFirst()
+                    .orElse(null);
+            if (session == null) {
+                return 0;
+            }
+            List<DialogueRun> remaining = store.runs.values().stream()
+                    .filter(item -> item.getDeleted() == 0 && sessionId.equals(item.getSessionId()))
+                    .sorted(Comparator.comparing(DialogueRun::getCreateTime,
+                                    Comparator.nullsLast(Comparator.naturalOrder()))
+                            .thenComparing(DialogueRun::getId,
+                                    Comparator.nullsLast(Comparator.naturalOrder())))
+                    .toList();
+            session.setRunCount(remaining.size());
+            session.setFinishedRunCount((int) remaining.stream()
+                    .filter(run -> run.getStatus() != null && run.getStatus() == 1)
+                    .count());
+            session.setFailedRunCount((int) remaining.stream()
+                    .filter(run -> run.getStatus() != null
+                            && (run.getStatus() == 2 || run.getStatus() == 3 || run.getStatus() == 4))
+                    .count());
+            DialogueRun latest = remaining.isEmpty() ? null : remaining.get(remaining.size() - 1);
+            session.setLatestRequestId(latest == null ? null : latest.getRequestId());
+            session.setLatestQueryText(latest == null ? null : latest.getQueryText());
+            session.setLatestSummaryText(latest == null ? null : latest.getFinalSummaryText());
+            session.setStatus(latest == null || latest.getStatus() == null ? 1 : latest.getStatus());
+            LocalDateTime lastActive = latest == null
+                    ? LocalDateTime.now()
+                    : firstNonNull(latest.getFinishedAt(), latest.getStartedAt(), latest.getCreateTime());
+            if (lastActive == null) {
+                lastActive = LocalDateTime.now();
+            }
+            session.setLastActiveAt(lastActive);
+            session.setUpdateTime(lastActive);
+            String source = session.getTitleSource();
+            if (source == null || "default".equals(source)
+                    || "first_input".equals(source) || "generated".equals(source)) {
+                String firstQuery = remaining.stream()
+                        .map(DialogueRun::getQueryText)
+                        .filter(query -> query != null && !query.trim().isEmpty())
+                        .findFirst()
+                        .orElse(null);
+                if (firstQuery != null) {
+                    session.setTitle(SessionTitlePolicy.firstInputTitle(firstQuery));
+                    session.setTitleSource("first_input");
+                } else {
+                    session.setTitle(ExecutionLedgerConstants.DEFAULT_SESSION_TITLE);
+                    session.setTitleSource("default");
+                }
+                session.setTitleRequestId(null);
+                session.setTitleGeneratedAt(null);
+            }
+            return 1;
+        }
+
     }
 
     static final class InMemoryDialogueSessionLedgerDao implements IDialogueSessionLedgerDao {
@@ -785,6 +896,11 @@ public final class ExecutionLedgerFixtureFactory {
                 session = DialogueSession.builder()
                         .id(store.nextSessionId++)
                         .sessionId(record.getSessionId())
+                        .title(record.getTitle())
+                        .titleSource(record.getTitleSource() == null
+                                ? "first_input" : record.getTitleSource())
+                        .titleRequestId(record.getTitleRequestId())
+                        .titleGeneratedAt(record.getTitleGeneratedAt())
                         // 身份列仅在建行时写入，与生产 SQL 的 ON DUPLICATE 语义一致
                         .bindingId(record.getBindingId())
                         .channelChatType(record.getChannelChatType())
@@ -799,9 +915,22 @@ public final class ExecutionLedgerFixtureFactory {
                         .promptVersion(record.getPromptVersion())
                         .promptHash(record.getPromptHash())
                         .promptSnapshot(record.getPromptSnapshot())
+                        .status(record.getStatus())
+                        .latestRequestId(record.getLatestRequestId())
+                        .latestQueryText(record.getLatestQueryText())
+                        .latestSummaryText(record.getLatestSummaryText())
+                        .runCount(record.getRunCount())
+                        .finishedRunCount(record.getFinishedRunCount())
+                        .failedRunCount(record.getFailedRunCount())
+                        .startedAt(record.getStartedAt())
+                        .lastActiveAt(record.getLastActiveAt())
+                        .model(record.getModel())
+                        .thinking(record.getThinking())
+                        .thinkingEffort(record.getThinkingEffort())
                         // 与生产 SQL 的 IFNULL(#{collaborationMode}, 'normal') 一致
                         .collaborationMode(record.getCollaborationMode() == null ? "normal" : record.getCollaborationMode())
                         .createTime(LocalDateTime.now())
+                        .updateTime(LocalDateTime.now())
                         .deleted(0)
                         .build();
                 store.sessions.put(session.getId(), session);
@@ -816,7 +945,14 @@ public final class ExecutionLedgerFixtureFactory {
             // 整行写入按 VALUES 覆盖；run 启动的 COALESCE 语义在下面的单独方法里保留。
             session.setChannelLastMsgId(record.getChannelLastMsgId());
             session.setChannelLastReceivedAt(record.getChannelLastReceivedAt());
-            session.setTitle(record.getTitle());
+            // 与生产 SQL 一致：只有来源优先级不低于现有值时才覆盖标题。
+            String incomingSource = record.getTitleSource() == null
+                    ? "first_input" : record.getTitleSource();
+            if (incomingSource != null
+                    && titleSourceRank(incomingSource) >= titleSourceRank(session.getTitleSource())) {
+                session.setTitle(record.getTitle());
+                session.setTitleSource(incomingSource);
+            }
             session.setStatus(record.getStatus());
             session.setLatestRequestId(record.getLatestRequestId());
             session.setLatestQueryText(record.getLatestQueryText());
@@ -873,6 +1009,7 @@ public final class ExecutionLedgerFixtureFactory {
                         .promptHash(record.getPromptHash())
                         .promptSnapshot(record.getPromptSnapshot())
                     .title(record.getTitle())
+                    .titleSource(record.getTitleSource() == null ? "first_input" : record.getTitleSource())
                     .status(record.getStatus())
                     .latestRequestId(record.getLatestRequestId())
                     .latestQueryText(record.getLatestQueryText())
@@ -920,6 +1057,8 @@ public final class ExecutionLedgerFixtureFactory {
                         .promptVersion(record.getPromptVersion())
                         .promptHash(record.getPromptHash())
                         .promptSnapshot(record.getPromptSnapshot())
+                        .title(record.getTitle())
+                        .titleSource(record.getTitleSource() == null ? "first_input" : record.getTitleSource())
                         .runCount(1)
                         .finishedRunCount(0)
                         .failedRunCount(0)
@@ -929,8 +1068,19 @@ public final class ExecutionLedgerFixtureFactory {
                 session.setStartedAt(record.getStartedAt());
                 store.sessions.put(session.getId(), session);
             } else {
-                // 与生产 SQL 一致：已存在则 run_count 原子 +1，不覆盖 started_at。
-                session.setRunCount(defaultCount(session.getRunCount()) + 1);
+                // 与生产 SQL 一致：先按「本轮开始前」的来源和计数判断标题是否可写，
+                // 再把 run_count 原子 +1，避免条件看到自增后的值。
+                int runsBefore = defaultCount(session.getRunCount());
+                String sourceBefore = session.getTitleSource();
+                boolean titleWritable = sourceBefore == null
+                        || "default".equals(sourceBefore)
+                        || (runsBefore == 0 && "first_input".equals(sourceBefore));
+                if (titleWritable) {
+                    session.setTitle(record.getTitle());
+                    session.setTitleSource(record.getTitleSource() == null
+                            ? "first_input" : record.getTitleSource());
+                }
+                session.setRunCount(runsBefore + 1);
             }
             if (isBlank(session.getUserId())) {
                 session.setUserId(record.getUserId());
@@ -945,12 +1095,67 @@ public final class ExecutionLedgerFixtureFactory {
             if (record.getChannelLastReceivedAt() != null) {
                 session.setChannelLastReceivedAt(record.getChannelLastReceivedAt());
             }
-            session.setTitle(record.getTitle());
             session.setStatus(record.getStatus());
             session.setLatestRequestId(record.getLatestRequestId());
             session.setLatestQueryText(record.getLatestQueryText());
             session.setLatestSummaryText(record.getLatestSummaryText());
             session.setLastActiveAt(record.getLastActiveAt());
+            session.setUpdateTime(LocalDateTime.now());
+            return 1;
+        }
+
+        private static int titleSourceRank(String source) {
+            if (source == null) {
+                return 0;
+            }
+            return switch (source) {
+                case "default" -> 1;
+                case "first_input" -> 2;
+                case "generated" -> 3;
+                case "delegated" -> 4;
+                case "custom" -> 5;
+                default -> 0;
+            };
+        }
+
+        @Override
+        public int updateSessionGeneratedTitle(String sessionId,
+                                               String requestId,
+                                               String title,
+                                               LocalDateTime generatedAt) {
+            DialogueSession session = store.sessions.values().stream()
+                    .filter(item -> item.getDeleted() == 0
+                            && sessionId != null
+                            && sessionId.equals(item.getSessionId()))
+                    .findFirst()
+                    .orElse(null);
+            if (session == null
+                    || !("default".equals(session.getTitleSource())
+                    || "first_input".equals(session.getTitleSource()))
+                    || !equalsNullable(session.getLatestRequestId(), requestId)) {
+                return 0;
+            }
+            session.setTitle(title);
+            session.setTitleSource("generated");
+            session.setTitleRequestId(requestId);
+            session.setTitleGeneratedAt(generatedAt);
+            session.setUpdateTime(LocalDateTime.now());
+            return 1;
+        }
+
+        @Override
+        public int updateSessionCustomTitle(String sessionId, String title) {
+            DialogueSession session = store.sessions.values().stream()
+                    .filter(item -> item.getDeleted() == 0
+                            && sessionId != null
+                            && sessionId.equals(item.getSessionId()))
+                    .findFirst()
+                    .orElse(null);
+            if (session == null) {
+                return 0;
+            }
+            session.setTitle(title);
+            session.setTitleSource("custom");
             session.setUpdateTime(LocalDateTime.now());
             return 1;
         }
@@ -1100,6 +1305,15 @@ public final class ExecutionLedgerFixtureFactory {
         }
 
         @Override
+        public String lockSessionForRewind(String sessionId) {
+            DialogueSession session = store.sessions.values().stream()
+                    .filter(item -> item.getDeleted() == 0 && sessionId.equals(item.getSessionId()))
+                    .findFirst()
+                    .orElse(null);
+            return session == null ? null : session.getSessionId();
+        }
+
+        @Override
         public DialogueSessionView querySessionView(String sessionId) {
             DialogueSession session = queryBySessionId(sessionId);
             return session == null ? null : toSessionView(session);
@@ -1136,6 +1350,23 @@ public final class ExecutionLedgerFixtureFactory {
             return store.sessions.values().stream()
                     .filter(item -> item.getDeleted() == 0 && visibleToUser(userId, item))
                     .filter(ExecutionLedgerFixtureFactory::isListableSession)
+                    .sorted(Comparator.comparing(DialogueSession::getLastActiveAt, Comparator.nullsLast(Comparator.reverseOrder()))
+                            .thenComparing(DialogueSession::getId, Comparator.reverseOrder()))
+                    .limit(limit)
+                    .map(session -> toSessionViewWithSubCount(session, store))
+                    .toList();
+        }
+
+        @Override
+        public List<DialogueSessionView> searchRecentSessionsByUserId(String userId,
+                                                                      String query,
+                                                                      int limit) {
+            String needle = unescapeLike(query == null ? "" : query).toLowerCase();
+            return store.sessions.values().stream()
+                    .filter(item -> item.getDeleted() == 0 && visibleToUser(userId, item))
+                    .filter(ExecutionLedgerFixtureFactory::isListableSession)
+                    .filter(item -> containsIgnoreCase(item.getTitle(), needle)
+                            || containsIgnoreCase(item.getLatestQueryText(), needle))
                     .sorted(Comparator.comparing(DialogueSession::getLastActiveAt, Comparator.nullsLast(Comparator.reverseOrder()))
                             .thenComparing(DialogueSession::getId, Comparator.reverseOrder()))
                     .limit(limit)
@@ -1184,6 +1415,68 @@ public final class ExecutionLedgerFixtureFactory {
                     .limit(limit)
                     .map(ExecutionLedgerFixtureFactory::toSessionView)
                     .toList();
+        }
+
+        @Override
+        public List<DialogueSessionView> queryDirectSubagents(String parentSessionId, int limit) {
+            return store.sessions.values().stream()
+                    .filter(item -> item.getDeleted() == 0)
+                    .filter(item -> "subagent".equals(item.getSessionKind()))
+                    .filter(item -> equalsNullable(parentSessionId, item.getParentSessionId()))
+                    .sorted(Comparator.comparing(
+                                    (DialogueSession item) -> sessionSortTime(item),
+                                    Comparator.reverseOrder())
+                            .thenComparing(DialogueSession::getSessionId, Comparator.reverseOrder()))
+                    .limit(Math.max(0, limit))
+                    .map(ExecutionLedgerFixtureFactory::toSessionView)
+                    .toList();
+        }
+
+        @Override
+        public List<DialogueSessionView> queryDirectSubagentPage(String parentSessionId,
+                                                                 boolean endedOnly,
+                                                                 LocalDateTime afterEndedAt,
+                                                                 String afterSessionId,
+                                                                 int limit) {
+            return store.sessions.values().stream()
+                    .filter(item -> item.getDeleted() == 0
+                            && "subagent".equals(item.getSessionKind())
+                            && equalsNullable(parentSessionId, item.getParentSessionId())
+                            && matchesEndedFilter(item, endedOnly))
+                    .filter(item -> {
+                        if (afterEndedAt == null || afterSessionId == null) {
+                            return true;
+                        }
+                        LocalDateTime time = sessionSortTime(item);
+                        int compared = time.compareTo(afterEndedAt);
+                        return compared < 0
+                                || (compared == 0 && item.getSessionId().compareTo(afterSessionId) < 0);
+                    })
+                    .sorted(Comparator.comparing(
+                                    (DialogueSession item) -> sessionSortTime(item),
+                                    Comparator.reverseOrder())
+                            .thenComparing(DialogueSession::getSessionId, Comparator.reverseOrder()))
+                    .limit(Math.max(0, limit))
+                    .map(ExecutionLedgerFixtureFactory::toSessionView)
+                    .toList();
+        }
+
+        @Override
+        public int countDirectSubagents(String parentSessionId, boolean endedOnly) {
+            return (int) store.sessions.values().stream()
+                    .filter(item -> item.getDeleted() == 0
+                            && "subagent".equals(item.getSessionKind())
+                            && equalsNullable(parentSessionId, item.getParentSessionId())
+                            && matchesEndedFilter(item, endedOnly))
+                    .count();
+        }
+
+        private static boolean matchesEndedFilter(DialogueSession session, boolean endedOnly) {
+            Integer status = session.getStatus();
+            boolean waiting = status == null
+                    || status == ExecutionLedgerConstants.STATUS_RUNNING
+                    || status == ExecutionLedgerConstants.STATUS_WAITING_INPUT;
+            return endedOnly == !waiting;
         }
 
         private boolean isAfterSessionCursor(DialogueSession session,                                             LocalDateTime afterLastActiveAt,
@@ -1579,6 +1872,45 @@ public final class ExecutionLedgerFixtureFactory {
                     })
                     .toList();
         }
+
+        @Override
+        public List<SubagentDispatchView> queryDirectSubagentDispatches(String sessionId, int limit) {
+            return store.toolInvocations.values().stream()
+                    .filter(item -> item.getDeleted() == 0)
+                    .filter(item -> item.getChildSessionId() != null
+                            && !item.getChildSessionId().isBlank())
+                    .filter(item -> {
+                        DialogueRun run = store.runs.get(item.getRunId());
+                        return run != null && run.getDeleted() == 0
+                                && equalsNullable(sessionId, run.getSessionId());
+                    })
+                    .sorted(Comparator.comparing(ToolInvocation::getStartedAt,
+                                    Comparator.nullsLast(Comparator.naturalOrder()))
+                            .thenComparing(ToolInvocation::getId,
+                                    Comparator.nullsLast(Comparator.naturalOrder())))
+                    .limit(Math.max(0, limit))
+                    .map(item -> {
+                        DialogueRun run = store.runs.get(item.getRunId());
+                        return SubagentDispatchView.builder()
+                                .id(item.getId())
+                                .runId(item.getRunId())
+                                .requestId(run == null ? null : run.getRequestId())
+                                .sessionId(run == null ? null : run.getSessionId())
+                                .toolCallId(item.getToolCallId())
+                                .parentToolCallId(item.getParentToolCallId())
+                                .subAgentId(item.getSubAgentId())
+                                .subAgentType(item.getSubAgentType())
+                                .subAgentDescription(item.getSubAgentDescription())
+                                .childSessionId(item.getChildSessionId())
+                                .childRequestId(item.getChildRequestId())
+                                .status(item.getStatus())
+                                .startedAt(item.getStartedAt())
+                                .finishedAt(item.getFinishedAt())
+                                .createTime(item.getCreateTime())
+                                .build();
+                    })
+                    .toList();
+        }
     }
 
     static final class InMemoryArtifactLedgerDao implements IArtifactLedgerDao {
@@ -1916,6 +2248,32 @@ public final class ExecutionLedgerFixtureFactory {
         return left.equals(right);
     }
 
+    private static boolean containsIgnoreCase(String value, String needle) {
+        return value != null && value.toLowerCase().contains(needle);
+    }
+
+    private static String unescapeLike(String value) {
+        StringBuilder builder = new StringBuilder(value.length());
+        for (int i = 0; i < value.length(); i++) {
+            char current = value.charAt(i);
+            if (current == '!' && i + 1 < value.length()) {
+                builder.append(value.charAt(++i));
+            } else {
+                builder.append(current);
+            }
+        }
+        return builder.toString();
+    }
+
+    private static LocalDateTime firstNonNull(LocalDateTime... values) {
+        for (LocalDateTime value : values) {
+            if (value != null) {
+                return value;
+            }
+        }
+        return null;
+    }
+
     private static long duration(LocalDateTime startedAt, LocalDateTime finishedAt) {
         if (startedAt == null || finishedAt == null) {
             return 0L;
@@ -1928,9 +2286,13 @@ public final class ExecutionLedgerFixtureFactory {
                 .id(run.getId())
                 .runUid(run.getRunUid())
                 .requestId(run.getRequestId())
+                .turnId(run.getTurnId())
+                .clientCommandId(run.getClientCommandId())
                 .sessionId(run.getSessionId())
                 .userId(run.getUserId())
                 .entryAgent(run.getEntryAgent())
+                .bootId(run.getBootId())
+                .triggerSource(run.getTriggerSource())
                 .status(run.getStatus())
                 .queryText(run.getQueryText())
                 .finalSummaryText(run.getFinalSummaryText())
@@ -1968,7 +2330,11 @@ public final class ExecutionLedgerFixtureFactory {
                 .mainAgentKey(session.getMainAgentKey())
                 .promptVersion(session.getPromptVersion())
                 .promptHash(session.getPromptHash())
+                .promptSnapshot(session.getPromptSnapshot())
                 .title(session.getTitle())
+                .titleSource(session.getTitleSource())
+                .titleRequestId(session.getTitleRequestId())
+                .titleGeneratedAt(session.getTitleGeneratedAt())
                 .status(session.getStatus())
                 .latestRequestId(session.getLatestRequestId())
                 .latestQueryText(session.getLatestQueryText())
@@ -1983,6 +2349,7 @@ public final class ExecutionLedgerFixtureFactory {
                 .thinkingEffort(session.getThinkingEffort())
                 .collaborationMode(session.getCollaborationMode())
                 .eventSeq(session.getEventSeq())
+                .timelineSeq(session.getTimelineSeq())
                 .createTime(session.getCreateTime())
                 .updateTime(session.getUpdateTime())
                 .deleted(session.getDeleted())
@@ -2201,9 +2568,11 @@ public final class ExecutionLedgerFixtureFactory {
                 .id(run.getId())
                 .runUid(run.getRunUid())
                 .requestId(run.getRequestId())
+                .turnId(run.getTurnId())
                 .sessionId(run.getSessionId())
                 .userId(run.getUserId())
                 .entryAgent(run.getEntryAgent())
+                .triggerSource(run.getTriggerSource())
                 .status(run.getStatus())
                 .queryText(run.getQueryText())
                 .finalSummaryText(run.getFinalSummaryText())
@@ -2235,6 +2604,19 @@ public final class ExecutionLedgerFixtureFactory {
         return view;
     }
 
+    private static LocalDateTime sessionSortTime(DialogueSession session) {
+        if (session == null) {
+            return null;
+        }
+        if (session.getLastActiveAt() != null) {
+            return session.getLastActiveAt();
+        }
+        if (session.getStartedAt() != null) {
+            return session.getStartedAt();
+        }
+        return session.getCreateTime();
+    }
+
     private static DialogueSessionView toSessionView(DialogueSession session) {
         return DialogueSessionView.builder()
                 .id(session.getId())
@@ -2249,6 +2631,7 @@ public final class ExecutionLedgerFixtureFactory {
                 .promptVersion(session.getPromptVersion())
                 .promptHash(session.getPromptHash())
                 .title(session.getTitle())
+                .titleSource(session.getTitleSource())
                 .status(session.getStatus())
                 .latestRequestId(session.getLatestRequestId())
                 .latestQueryText(session.getLatestQueryText())

@@ -60,7 +60,7 @@ public class SubAgentSessionPortRaceTest {
         private final AtomicInteger insertCount = new AtomicInteger();
 
         @Override
-        public void insertRun(org.wwz.ai.domain.agent.ledger.entity.DialogueRun run) {
+        public int insertRun(org.wwz.ai.domain.agent.ledger.entity.DialogueRun run) {
             throw new UnsupportedOperationException();
         }
 
@@ -110,6 +110,7 @@ public class SubAgentSessionPortRaceTest {
                     .rootSessionId(record.getRootSessionId())
                     .subAgentType(record.getSubAgentType())
                     .title(record.getTitle())
+                    .titleSource(record.getTitleSource())
                     .runCount(record.getRunCount())
                     .build());
         }
@@ -124,6 +125,7 @@ public class SubAgentSessionPortRaceTest {
                     .rootSessionId(record.getRootSessionId())
                     .subAgentType(record.getSubAgentType())
                     .title(record.getTitle())
+                    .titleSource(record.getTitleSource())
                     .runCount(record.getRunCount())
                     .build();
             if (rows.putIfAbsent(record.getSessionId(), created) == null) {
@@ -150,10 +152,31 @@ public class SubAgentSessionPortRaceTest {
         }
 
         @Override
+        public int updateSessionGeneratedTitle(String sessionId, String requestId,
+                                               String title, java.time.LocalDateTime generatedAt) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public int updateSessionCustomTitle(String sessionId, String title) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
         public int updateSessionRunFinish(String sessionId, int status, String latestSummaryText,
                                           int finishedDelta, int failedDelta,
                                           java.time.LocalDateTime lastActiveAt) {
             throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public int rewindTurn(String sessionId, String turnId) {
+            return 0;
+        }
+
+        @Override
+        public boolean lockSessionForRewind(String sessionId) {
+            return true;
         }
 
         @Override

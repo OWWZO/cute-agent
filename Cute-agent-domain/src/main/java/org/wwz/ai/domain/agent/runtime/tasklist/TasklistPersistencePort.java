@@ -30,6 +30,12 @@ public interface TasklistPersistencePort {
         return Optional.empty();
     }
 
+    /** 查询该父会话直接拥有的后台任务；用于会话级 backgroundWorks/名册投影。 */
+    default List<RuntimeBackgroundTask> findBackgroundTasksByParentSessionId(String parentSessionId,
+                                                                              int limit) {
+        return List.of();
+    }
+
     /** 单实例树控用的 owner 过滤；旧实现未支持时返回空列表。 */
     default List<RuntimeBackgroundTask> findRunningBackgroundTasksByOwner(String rootSessionId,
                                                                           String ownerAgentId) {

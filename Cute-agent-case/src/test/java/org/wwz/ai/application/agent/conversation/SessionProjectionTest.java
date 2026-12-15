@@ -5,6 +5,7 @@ import org.junit.Test;
 import org.wwz.ai.domain.agent.conversation.ConversationRow;
 import org.wwz.ai.domain.agent.conversation.ConversationRowKind;
 import org.wwz.ai.domain.agent.conversation.ConversationRowStatus;
+import org.wwz.ai.domain.agent.ledger.model.SubagentDirectoryEntry;
 
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -328,6 +329,41 @@ public class SessionProjectionTest {
     }
 
     @Test
+    public void directoryReconciliationMovesAsyncAckCardFromRunningToTerminal() {
+        SessionProjection projection = empty();
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("childSessionId", "sub_1");
+        payload.put("agentId", "agent-1");
+        payload.put("backgroundTaskId", "task-1");
+        payload.put("subAgentPhase", "async_launched");
+        projection.upsert(rowWithPayload("subagent:sub_1", ConversationRowKind.SUBAGENT,
+                10, ConversationRowStatus.RUNNING, payload));
+
+        List<ConversationDelta> stillRunning = projection.reconcileSubagentDirectory(List.of(
+                SubagentDirectoryEntry.builder()
+                        .childSessionId("sub_1")
+                        .agentId("agent-1")
+                        .backgroundTaskId("task-1")
+                        .status("running")
+                        .build()));
+        Assert.assertTrue(stillRunning.isEmpty());
+        Assert.assertEquals(ConversationRowStatus.RUNNING,
+                projection.row("subagent:sub_1").getStatus());
+
+        List<ConversationDelta> settled = projection.reconcileSubagentDirectory(List.of(
+                SubagentDirectoryEntry.builder()
+                        .childSessionId("sub_1")
+                        .agentId("agent-1")
+                        .backgroundTaskId("task-1")
+                        .status("success")
+                        .build()));
+        Assert.assertEquals(1, settled.size());
+        ConversationRow row = projection.row("subagent:sub_1");
+        Assert.assertEquals(ConversationRowStatus.COMPLETED, row.getStatus());
+        Assert.assertEquals("completed", row.getPayload().get("subAgentPhase"));
+    }
+
+    @Test
     public void subagentProgressWithoutDispatchTargetIsDropped() {
         SessionProjection projection = empty();
 
@@ -391,11 +427,37 @@ public class SessionProjectionTest {
         Assert.assertEquals(1, snapshot.getState().getPendingInteractions().size());
         Assert.assertEquals("hitl:call-1",
                 snapshot.getState().getPendingInteractions().get(0).getRowId());
+        // 名册是会话级权威投影，不能再由当前可见的 SUBAGENT 行推导。
+        Assert.assertEquals(List.of(),
+                snapshot.getState().getSubagents().getChildSessionIds());
+        Assert.assertEquals("计划", snapshot.getState().getPlan().getTitle());
+
+        ConversationSessionState.Subagents roster =
+                ConversationSessionState.Subagents.builder()
+                        .revision(1)
+                        .childSessionIds(List.of("sub_1"))
+                        .running(List.of(ConversationSessionState.RunningSubagent.builder()
+                                .childSessionId("sub_1")
+                                .title("扫描项目")
+                                .status("running")
+                                .build()))
+                        .endedTotal(0)
+                        .build();
+        ConversationSessionState.BackgroundWork work =
+                ConversationSessionState.BackgroundWork.builder()
+                        .workId("task-1")
+                        .kind("subagent")
+                        .title("后台子 Agent")
+                        .status("running")
+                        .build();
+        projection.setSubagents(roster);
+        projection.setBackgroundWorks(List.of(work));
+        snapshot = projection.snapshot();
         Assert.assertEquals(List.of("sub_1"),
                 snapshot.getState().getSubagents().getChildSessionIds());
-        Assert.assertEquals(List.of("sub_1"),
-                snapshot.getState().getSubagents().getRunning());
-        Assert.assertEquals("计划", snapshot.getState().getPlan().getTitle());
+        Assert.assertEquals("扫描项目",
+                snapshot.getState().getSubagents().getRunning().get(0).getTitle());
+        Assert.assertEquals(1, snapshot.getState().getBackgroundWorks().size());
 
         List<ConversationDelta> statusDeltas =
                 projection.updateStatus(
@@ -408,6 +470,10 @@ public class SessionProjectionTest {
         Assert.assertFalse(stateDeltas.get(0).getState().getControl().isCanStop());
         Assert.assertEquals("completed",
                 stateDeltas.get(0).getState().getControl().getPhase());
+        Assert.assertEquals(List.of("sub_1"),
+                stateDeltas.get(0).getState().getSubagents().getChildSessionIds());
+        Assert.assertEquals(1,
+                stateDeltas.get(0).getState().getBackgroundWorks().size());
     }
 
     @Test

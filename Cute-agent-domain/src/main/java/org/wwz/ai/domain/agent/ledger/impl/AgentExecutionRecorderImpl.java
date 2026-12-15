@@ -1,5 +1,6 @@
 package org.wwz.ai.domain.agent.ledger.impl;
 
+import com.alibaba.fastjson.JSON;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -9,6 +10,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.wwz.ai.domain.agent.ledger.IExecutionLedgerWriteRepository;
+import org.wwz.ai.domain.agent.conversation.TurnOrigin;
 import org.wwz.ai.domain.agent.ledger.BootIdProvider;
 import org.wwz.ai.domain.agent.ledger.entity.ArtifactRecord;
 import org.wwz.ai.domain.agent.ledger.entity.DialogueRun;
@@ -21,6 +23,8 @@ import org.wwz.ai.domain.agent.ledger.model.DialogueRunFinishRecord;
 import org.wwz.ai.domain.agent.ledger.model.DialogueRunStartRecord;
 import org.wwz.ai.domain.agent.ledger.model.DialogueRunView;
 import org.wwz.ai.domain.agent.ledger.model.ExecutionLedgerConstants;
+import org.wwz.ai.domain.agent.ledger.model.SessionTitlePolicy;
+import org.wwz.ai.domain.agent.ledger.model.SessionTitleSource;
 import org.wwz.ai.domain.agent.ledger.model.LlmInvocationFinishRecord;
 import org.wwz.ai.domain.agent.ledger.model.LlmInvocationStartRecord;
 import org.wwz.ai.domain.agent.ledger.model.ToolInvocationBatchStartRecord;
@@ -128,6 +132,21 @@ public class AgentExecutionRecorderImpl implements AgentExecutionRecorder {
                 || StringUtils.isBlank(record.getSessionId())) {
             return null;
         }
+        // 与撤销共用会话行锁：撤销事务先锁住会话，再校验最后一轮并软删；
+        // run 创建也先拿同一把锁，避免新 run 插在撤销校验与删除之间。
+        executionLedgerWriteRepository.lockSessionForRewind(record.getSessionId());
+        // 幂等兜底：先按 requestId 回查既有 run。已存在且同会话时直接复用，
+        // 不插入第二条、不再累加 run_count；跨会话复用明确失败。
+        DialogueRun accepted;
+        try {
+            accepted = executionLedgerWriteRepository.queryRunByRequestId(record.getRequestId());
+        } catch (Exception e) {
+            markFailure("createRun", record.getRequestId(), null, null, e);
+            return null;
+        }
+        if (accepted != null) {
+            return reuseExistingRun(accepted, record);
+        }
         LocalDateTime startedAt = defaultNow(record.getStartedAt());
         SessionHeadValues sessionHead;
         try {
@@ -150,6 +169,10 @@ public class AgentExecutionRecorderImpl implements AgentExecutionRecorder {
                 .entryAgent(record.getEntryAgent())
                 .bootId(bootIdProvider == null ? null : bootIdProvider.currentBootId())
                 .triggerSource(record.getTriggerSource())
+                .turnOrigin(TurnOrigin.normalize(record.getTurnOrigin()))
+                .turnOriginMetaJson(record.getOriginMeta() == null
+                        ? null
+                        : JSON.toJSONString(record.getOriginMeta()))
                 .status(ExecutionLedgerConstants.STATUS_RUNNING)
                 .queryText(record.getQueryText())
                 .llmCallCount(0)
@@ -160,9 +183,48 @@ public class AgentExecutionRecorderImpl implements AgentExecutionRecorder {
                 .totalTokensTotal(0)
                 .startedAt(startedAt)
                 .build();
+        int inserted;
         try {
             // run 是整条执行账本的根事实，必须先落库，后续 LLM、tool 和 artifact 才能挂载到 runId。
-            executionLedgerWriteRepository.insertRun(entity);
+            inserted = executionLedgerWriteRepository.insertRun(entity);
+        } catch (Exception e) {
+            // 并发请求可能越过先查窗口：唯一索引拒绝重复插入后，再按 requestId 回查；
+            // 同会话则确定性复用，跨会话或查不到则失败，不再依赖驱动受影响行数猜结果。
+            DialogueRun raced = queryRunByRequestIdQuietly(record.getRequestId());
+            Long reusedRunId = reuseExistingRun(raced, record);
+            if (reusedRunId != null) {
+                log.info("createRun reused concurrently created run, requestId={}, runId={}",
+                        record.getRequestId(), reusedRunId);
+                markSuccess("createRun");
+                return reusedRunId;
+            }
+            markFailure("createRun", record.getRequestId(), null, null, e);
+            return null;
+        }
+        Long runId = entity.getId();
+        if (inserted <= 0 || runId == null) {
+            // 普通 INSERT 没有生成主键时回查一次；确认仍不存在就明确失败，
+            // 绝不返回“调用成功但 runId=null”的静默半成品。
+            DialogueRun persisted = queryRunByRequestIdQuietly(record.getRequestId());
+            Long persistedId = reuseExistingRun(persisted, record);
+            if (inserted <= 0) {
+                if (persistedId != null) {
+                    markSuccess("createRun");
+                    return persistedId;
+                }
+                log.error("createRun insert did not persist, requestId={}, sessionId={}",
+                        record.getRequestId(), record.getSessionId());
+                return null;
+            }
+            runId = persistedId;
+        }
+        if (runId == null) {
+            markFailure("createRun", record.getRequestId(), null, null,
+                    new IllegalStateException("run 已插入但无法获得主键"));
+            return null;
+        }
+        entity.setId(runId);
+        try {
             // 会话主表由数据库原子累加 run_count：并发 run 不会互相覆盖，started_at 保留首次值。
             executionLedgerWriteRepository.upsertSessionOnRunStart(DialogueSessionUpsertRecord.builder()
                     .sessionId(record.getSessionId())
@@ -171,6 +233,7 @@ public class AgentExecutionRecorderImpl implements AgentExecutionRecorder {
                     // 由 SubAgentSessionPortAdapter 建行时写入的树根值保持不变。
                     .rootSessionId(record.getSessionId())
                     .title(sessionHead.title())
+                    .titleSource(sessionHead.titleSource())
                     .status(ExecutionLedgerConstants.STATUS_RUNNING)
                     .latestRequestId(record.getRequestId())
                     .latestQueryText(sessionHead.latestQueryText())
@@ -178,13 +241,43 @@ public class AgentExecutionRecorderImpl implements AgentExecutionRecorder {
                     .startedAt(startedAt)
                     .lastActiveAt(startedAt)
                     .build());
-            markSuccess("createRun");
-            return entity.getId();
         } catch (Exception e) {
-            markFailure("createRun", record.getRequestId(), entity.getId(), null, e);
+            markFailure("createRun", record.getRequestId(), runId, null, e);
             // run 行可能已落库：调用方拿到 null 会当作「账本未启用」而永不结算，
             // 因此这里必须补偿成失败终态，避免留下永久 RUNNING 的孤儿 run。
             compensateFailedRunCreate(entity, e);
+            return null;
+        }
+        markSuccess("createRun");
+        return runId;
+    }
+
+    @Override
+    public DialogueRun queryRunById(Long runId) {
+        return executionLedgerWriteRepository.queryRunById(runId);
+    }
+
+    private Long reuseExistingRun(DialogueRun existing, DialogueRunStartRecord record) {
+        if (existing == null) {
+            return null;
+        }
+        if (!StringUtils.equals(record.getSessionId(), existing.getSessionId())) {
+            log.warn("createRun requestId 已属于其他会话: requestId={} sessionId={} existingSessionId={}",
+                    record.getRequestId(), record.getSessionId(), existing.getSessionId());
+            return null;
+        }
+        if (existing.getId() == null) {
+            log.error("createRun existing run has no id, requestId={}", record.getRequestId());
+            return null;
+        }
+        return existing.getId();
+    }
+
+    private DialogueRun queryRunByRequestIdQuietly(String requestId) {
+        try {
+            return executionLedgerWriteRepository.queryRunByRequestId(requestId);
+        } catch (Exception queryError) {
+            log.warn("createRun lookup after insert failure failed, requestId={}", requestId, queryError);
             return null;
         }
     }
@@ -1095,14 +1188,6 @@ public class AgentExecutionRecorderImpl implements AgentExecutionRecorder {
                 scene, requestId, runId, toolCallId, String.format("%.4f", successRate), e);
     }
 
-    private String resolveSessionTitle(String queryText) {
-        String normalized = StringUtils.trimToEmpty(queryText);
-        if (normalized.isEmpty()) {
-            return ExecutionLedgerConstants.DEFAULT_SESSION_TITLE;
-        }
-        return normalized.length() <= 30 ? normalized : normalized.substring(0, 30);
-    }
-
     /**
      * continuation run 的 query 按协议为空，不能覆盖首轮会话标题和问题预览。
      * 同时兼容已经被旧逻辑覆盖成“新对话”的历史 session：从首个非空 run query 恢复展示值。
@@ -1110,32 +1195,59 @@ public class AgentExecutionRecorderImpl implements AgentExecutionRecorder {
     private SessionHeadValues resolveSessionHead(String sessionId,
                                                  String queryText,
                                                  String triggerSource) {
+        DialogueSession existing = StringUtils.isBlank(sessionId)
+                ? null
+                : executionLedgerWriteRepository.querySessionBySessionId(sessionId);
+        String existingTitle = existing == null ? null : existing.getTitle();
+        boolean existingMeaningful = SessionTitlePolicy.isMeaningful(existingTitle);
+        SessionTitleSource existingSource = resolveTitleSource(existing, existingMeaningful);
         // 后台唤醒轮的 query 是内部续跑提示，不是用户输入；它只能建这一轮的
         // turn 标题，不能覆盖会话的展示标题和“最近问题”。
         boolean backgroundWake = StringUtils.equals(
                 StringUtils.trimToEmpty(triggerSource),
                 ExecutionLedgerConstants.TRIGGER_SOURCE_BACKGROUND_TASK);
+
+        // 已有可展示标题就不再改：首轮截断、AI 标题、父 Agent 派发标题和用户标题
+        // 都只由各自的写入路径维护，后续 run 只更新“最近问题”。
+        if (existingMeaningful) {
+            return new SessionHeadValues(
+                    existingTitle,
+                    existingSource.code(),
+                    backgroundWake
+                            ? existing.getLatestQueryText()
+                            : StringUtils.defaultIfBlank(queryText, existing.getLatestQueryText()));
+        }
+
         if (StringUtils.isNotBlank(queryText) && !backgroundWake) {
             return new SessionHeadValues(
-                    resolveSessionTitle(queryText),
+                    SessionTitlePolicy.firstInputTitle(queryText),
+                    SessionTitleSource.FIRST_INPUT.code(),
                     queryText
             );
         }
 
-        DialogueSession existing = StringUtils.isBlank(sessionId)
-                ? null
-                : executionLedgerWriteRepository.querySessionBySessionId(sessionId);
         String previousQuery = existing == null ? null : existing.getLatestQueryText();
         if (StringUtils.isBlank(previousQuery) && StringUtils.isNotBlank(sessionId)) {
             previousQuery = resolveFirstNonBlankQuery(sessionId);
         }
 
-        String existingTitle = existing == null ? null : existing.getTitle();
-        String title = isMeaningfulSessionTitle(existingTitle)
-                ? existingTitle
-                : resolveSessionTitle(previousQuery);
+        String title = SessionTitlePolicy.firstInputTitle(previousQuery);
+        SessionTitleSource source = SessionTitlePolicy.isMeaningful(title)
+                ? SessionTitleSource.FIRST_INPUT
+                : SessionTitleSource.DEFAULT;
         String latestQueryText = StringUtils.defaultIfBlank(previousQuery, "");
-        return new SessionHeadValues(title, latestQueryText);
+        return new SessionHeadValues(title, source.code(), latestQueryText);
+    }
+
+    /**
+     * 历史行没有 {@code title_source} 时按标题是否有效兼容：
+     * 有有效标题视为 {@code first_input}，空标题视为 {@code default}。
+     */
+    private SessionTitleSource resolveTitleSource(DialogueSession session, boolean meaningfulTitle) {
+        if (session == null || StringUtils.isBlank(session.getTitleSource())) {
+            return meaningfulTitle ? SessionTitleSource.FIRST_INPUT : SessionTitleSource.DEFAULT;
+        }
+        return SessionTitleSource.fromCode(session.getTitleSource());
     }
 
     private String resolveFirstNonBlankQuery(String sessionId) {
@@ -1151,16 +1263,7 @@ public class AgentExecutionRecorderImpl implements AgentExecutionRecorder {
         return null;
     }
 
-    private boolean isMeaningfulSessionTitle(String title) {
-        if (StringUtils.isBlank(title)) {
-            return false;
-        }
-        String normalized = title.trim();
-        return !ExecutionLedgerConstants.DEFAULT_SESSION_TITLE.equals(normalized)
-                && !ExecutionLedgerConstants.BACKGROUND_WAKE_DISPLAY_QUERY.equals(normalized);
-    }
-
-    private record SessionHeadValues(String title, String latestQueryText) {
+    private record SessionHeadValues(String title, String titleSource, String latestQueryText) {
     }
 
     private boolean isSuccessStatus(Integer status) {

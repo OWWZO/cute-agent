@@ -16,12 +16,17 @@ import org.wwz.ai.application.agent.stream.SessionEventClock;
 import org.wwz.ai.application.agent.stream.SessionProjectionRegistry;
 import org.wwz.ai.application.agent.authorization.ConversationSessionAuthorizationService;
 import org.wwz.ai.application.agent.authorization.SessionOwnershipDeniedException;
+import org.wwz.ai.application.agent.conversation.SessionTitleApplicationService;
 import org.wwz.ai.application.agent.query.mapper.AgentExecutionCommandMapper;
 import org.wwz.ai.domain.agent.adapter.port.BackgroundTaskWakePort;
+import org.wwz.ai.domain.agent.ledger.AgentExecutionRecorder;
+import org.wwz.ai.domain.agent.ledger.ExecutionLedgerRunSupport;
 import org.wwz.ai.domain.agent.ledger.IExecutionLedgerReadRepository;
 import org.wwz.ai.domain.agent.ledger.IExecutionLedgerWriteRepository;
 import org.wwz.ai.domain.agent.ledger.entity.DialogueRun;
 import org.wwz.ai.domain.agent.ledger.entity.DialogueSession;
+import org.wwz.ai.domain.agent.ledger.model.DialogueRunStartRecord;
+import org.wwz.ai.domain.agent.ledger.model.ExecutionLedgerConstants;
 import org.wwz.ai.domain.agent.ledger.model.SessionKind;
 import org.wwz.ai.domain.agent.runtime.command.AgentExecutionCommand;
 import org.wwz.ai.domain.agent.runtime.cancel.ActiveAgentRunRegistry;
@@ -121,6 +126,12 @@ public class GptQueryApplicationService implements IGptQueryApplicationService {
     @Resource
     private SessionInboxPort sessionInboxPort;
 
+    @Resource
+    private AgentExecutionRecorder agentExecutionRecorder;
+
+    @Resource
+    private SessionTitleApplicationService sessionTitleApplicationService;
+
     @Override
     public AgentQuerySubmitResult submitAgentQuery(GptQueryCommand params) {
         AgentExecutionCommand agentRequest = agentExecutionCommandMapper.toExecutionCommand(
@@ -185,10 +196,25 @@ public class GptQueryApplicationService implements IGptQueryApplicationService {
         if (!activeRun.tryClaimDispatch()) {
             return acceptedResult(agentRequest);
         }
-        SessionInboxSupport.releaseHeldUserMessages(sessionInboxPort, agentRequest.getSessionId());
-
-        scheduleDispatch(agentRequest, runUserId);
-        return acceptedResult(agentRequest);
+        try {
+            Long ledgerRunId = persistAcceptedRun(agentRequest, runUserId);
+            if (ledgerRunId == null) {
+                activeAgentRunRegistry.end(agentRequest.getRequestId());
+                throw new IllegalStateException("运行记录写入失败，请稍后重试");
+            }
+            SessionInboxSupport.releaseHeldUserMessages(sessionInboxPort, agentRequest.getSessionId());
+            sessionTitleApplicationService.maybeSchedule(
+                    agentRequest.getSessionId(),
+                    agentRequest.getRequestId(),
+                    agentRequest.getQuery(),
+                    effectiveTriggerSource(agentRequest));
+            scheduleDispatch(agentRequest, runUserId);
+            return acceptedResult(agentRequest);
+        } catch (RuntimeException e) {
+            settleAcceptedRunIfNeeded(agentRequest, e);
+            activeAgentRunRegistry.end(agentRequest.getRequestId());
+            throw e;
+        }
     }
 
     @Override
@@ -287,9 +313,74 @@ public class GptQueryApplicationService implements IGptQueryApplicationService {
                     .requestId(agentRequest.getRequestId())
                     .build();
         }
-        SessionInboxSupport.releaseHeldUserMessages(sessionInboxPort, sessionId);
-        scheduleDispatch(agentRequest, runUserId);
-        return acceptedResult(agentRequest);
+        try {
+            Long ledgerRunId = persistAcceptedRun(agentRequest, runUserId);
+            if (ledgerRunId == null) {
+                activeAgentRunRegistry.end(agentRequest.getRequestId());
+                throw new IllegalStateException("运行记录写入失败，请稍后重试");
+            }
+            SessionInboxSupport.releaseHeldUserMessages(sessionInboxPort, sessionId);
+            sessionTitleApplicationService.maybeSchedule(
+                    agentRequest.getSessionId(),
+                    agentRequest.getRequestId(),
+                    agentRequest.getQuery(),
+                    effectiveTriggerSource(agentRequest));
+            scheduleDispatch(agentRequest, runUserId);
+            return acceptedResult(agentRequest);
+        } catch (RuntimeException e) {
+            settleAcceptedRunIfNeeded(agentRequest, e);
+            activeAgentRunRegistry.end(agentRequest.getRequestId());
+            throw e;
+        }
+    }
+
+    /**
+     * 准入即事实：run 在返回 accepted 之前落库，SSE 首帧和刷新都能读到
+     * turnHeader + userInput，不再等模型产出第一帧。
+     *
+     * <p>派发阶段通过命令上的 {@code ledgerRunId} 校验并绑定这一行，不再重复创建。</p>
+     */
+    private Long persistAcceptedRun(AgentExecutionCommand agentRequest, String runUserId) {
+        try {
+            Long runId = agentExecutionRecorder.createRun(DialogueRunStartRecord.builder()
+                    .runUid(agentRequest.getRequestId())
+                    .requestId(agentRequest.getRequestId())
+                    .turnId(StringUtils.defaultIfBlank(
+                            agentRequest.getTurnId(), agentRequest.getRequestId()))
+                    .clientCommandId(agentRequest.getClientCommandId())
+                    .sessionId(agentRequest.getSessionId())
+                    .userId(runUserId)
+                    .entryAgent(entryAgentOf(agentRequest))
+                    .triggerSource(effectiveTriggerSource(agentRequest))
+                    .queryText(StringUtils.defaultIfBlank(
+                            agentRequest.getLedgerQueryText(), agentRequest.getQuery()))
+                    .build());
+            if (runId == null) {
+                log.warn("{} accepted run persist returned null runId", agentRequest.getRequestId());
+                return null;
+            }
+            agentRequest.setLedgerRunId(runId);
+            return runId;
+        } catch (RuntimeException e) {
+            // 账本写失败不能把已获准入的命令再打回去；前端乐观层会覆盖这段窗口。
+            log.warn("{} accepted run persist failed", agentRequest.getRequestId(), e);
+            return null;
+        }
+    }
+
+    private String effectiveTriggerSource(AgentExecutionCommand agentRequest) {
+        return StringUtils.defaultIfBlank(
+                agentRequest.getTriggerSource(),
+                ExecutionLedgerConstants.TRIGGER_SOURCE_USER);
+    }
+
+    private static String entryAgentOf(AgentExecutionCommand agentRequest) {
+        AgentType type = agentRequest.getAgentType() == null
+                ? AgentType.REACT
+                : AgentType.fromCode(agentRequest.getAgentType());
+        return type == AgentType.PLAN_SOLVE
+                ? ExecutionLedgerConstants.ENTRY_AGENT_PLAN_SOLVE
+                : ExecutionLedgerConstants.ENTRY_AGENT_REACT;
     }
 
     private static AgentQuerySubmitResult acceptedResult(AgentExecutionCommand agentRequest) {
@@ -329,17 +420,18 @@ public class GptQueryApplicationService implements IGptQueryApplicationService {
             throw new IllegalArgumentException("会话不能为空");
         }
         boolean subAgent = SessionKind.fromCode(session.getSessionKind()).isSubAgent();
-        CollaborationMode requestedMode = CollaborationMode.from(request.getCollaborationMode());
+        CollaborationMode requestedMode = StringUtils.isBlank(request.getCollaborationMode())
+                ? null
+                : CollaborationMode.from(request.getCollaborationMode());
         CollaborationMode storedMode = CollaborationMode.from(session.getCollaborationMode());
         int runCount = session.getRunCount() == null ? 0 : session.getRunCount();
-        if (runCount > 0 && StringUtils.isNotBlank(request.getCollaborationMode())
-                && requestedMode != storedMode) {
+        if (runCount > 0 && requestedMode != null && requestedMode != storedMode) {
             throw new IllegalStateException("当前会话已绑定协作模式，请新建会话后再切换");
         }
 
         CollaborationMode effectiveMode = subAgent
                 ? CollaborationMode.NORMAL
-                : (runCount > 0 ? storedMode : requestedMode);
+                : (runCount > 0 || requestedMode == null ? storedMode : requestedMode);
         String storedAgentKey = StringUtils.trimToNull(session.getMainAgentKey());
         String requestedAgentKey = StringUtils.trimToNull(request.getMainAgentKey());
         if (effectiveMode.isCluster()) {
@@ -425,6 +517,7 @@ public class GptQueryApplicationService implements IGptQueryApplicationService {
                     } else {
                         log.error("{} deferred dispatch failed", agentRequest.getRequestId(), e);
                     }
+                    settleAcceptedRunIfNeeded(agentRequest, e);
                     activeAgentRunRegistry.end(agentRequest.getRequestId());
                     try {
                         deferredStream.completeWithError(e);
@@ -434,6 +527,7 @@ public class GptQueryApplicationService implements IGptQueryApplicationService {
                 }
             });
         } catch (RuntimeException e) {
+            settleAcceptedRunIfNeeded(agentRequest, e);
             activeAgentRunRegistry.end(agentRequest.getRequestId());
             try {
                 if (projectingStream != null) {
@@ -473,6 +567,7 @@ public class GptQueryApplicationService implements IGptQueryApplicationService {
         } catch (Exception e) {
             if (projectingStream.isAborted()) {
                 log.info("{} dispatch error occurred after projection closed", agentRequest.getRequestId());
+                settleAcceptedRunIfNeeded(agentRequest, e);
                 if (!shouldDeferProjectionComplete(agentRequest, sessionInboxPort)) {
                     projectingStream.complete();
                 }
@@ -480,6 +575,7 @@ public class GptQueryApplicationService implements IGptQueryApplicationService {
                 return;
             }
             log.error("{} direct dispatch error", agentRequest.getRequestId(), e);
+            settleAcceptedRunIfNeeded(agentRequest, e);
             projectingStream.completeWithError(e);
             endRunUnlessBackground(agentRequest, activeAgentRunRegistry);
         } finally {
@@ -491,6 +587,43 @@ public class GptQueryApplicationService implements IGptQueryApplicationService {
                     agentRequest.getAgentType(),
                     agentRequest.getModel());
         }
+    }
+
+    /**
+     * 准入已建 run 后，如果派发在 AgentContext 产出前失败，必须按已知 runId 收口，
+     * 不能留下永远 RUNNING 的孤儿轮。若执行树已经写过终态，仓储终态守卫会幂等忽略。
+     */
+    private void settleAcceptedRunIfNeeded(AgentExecutionCommand agentRequest, Throwable failure) {
+        if (agentRequest == null
+                || agentRequest.getLedgerRunId() == null
+                || agentExecutionRecorder == null) {
+            return;
+        }
+        boolean cancelled = activeAgentRunRegistry != null
+                && activeAgentRunRegistry.find(agentRequest.getRequestId())
+                .map(run -> run.getCancellation().isCancelled())
+                .orElse(false);
+        int status = cancelled
+                ? ExecutionLedgerConstants.STATUS_STOPPED
+                : ExecutionLedgerConstants.resolveFailureStatus(failure);
+        String errorCode = cancelled
+                ? ExecutionLedgerConstants.ERROR_CODE_USER_STOP
+                : "RUN_DISPATCH_FAILED";
+        String errorMsg = cancelled
+                ? "用户停止本轮对话"
+                : StringUtils.defaultIfBlank(
+                        failure == null ? null : failure.getMessage(), "任务启动失败");
+        String summary = cancelled
+                ? ExecutionLedgerConstants.STOPPED_USER_FACING_SUMMARY
+                : null;
+        ExecutionLedgerRunSupport.finishRun(
+                agentExecutionRecorder,
+                agentRequest.getLedgerRunId(),
+                agentRequest.getRequestId(),
+                status,
+                summary,
+                errorCode,
+                errorMsg);
     }
 
     private void notifyRunSettled(AgentExecutionCommand agentRequest) {

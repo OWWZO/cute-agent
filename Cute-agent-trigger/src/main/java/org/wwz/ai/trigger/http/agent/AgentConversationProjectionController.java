@@ -20,6 +20,11 @@ import org.wwz.ai.application.agent.conversation.ConversationProtocol;
 import org.wwz.ai.application.agent.conversation.ConversationProjectionTelemetryEvent;
 import org.wwz.ai.application.agent.conversation.ConversationSnapshot;
 import org.wwz.ai.application.agent.conversation.SessionProjectionService;
+import org.wwz.ai.application.agent.conversation.SubagentDirectoryApplicationService;
+import org.wwz.ai.domain.agent.ledger.model.SubagentDirectoryEntry;
+import org.wwz.ai.domain.agent.ledger.model.SubagentDirectoryPage;
+import org.wwz.ai.trigger.http.agent.vo.SubagentDirectoryEntryRespVO;
+import org.wwz.ai.trigger.http.agent.vo.SubagentDirectoryRespVO;
 import org.wwz.ai.trigger.http.cute.support.SseLifecycleSupport;
 import org.wwz.ai.types.agent.config.AgentExecutorNames;
 import org.wwz.ai.types.agent.config.AgentExecutorProperties;
@@ -28,6 +33,9 @@ import org.wwz.ai.types.enums.ResponseCode;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.util.List;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -48,6 +56,9 @@ public class AgentConversationProjectionController {
 
     @Resource
     private SessionProjectionService sessionProjectionService;
+
+    @Resource
+    private SubagentDirectoryApplicationService subagentDirectoryApplicationService;
 
     @Resource
     private ApplicationEventPublisher eventPublisher;
@@ -160,6 +171,101 @@ public class AgentConversationProjectionController {
                     .info(e.getMessage())
                     .build();
         }
+    }
+
+    /**
+     * 当前会话的直接子 Agent 目录。
+     *
+     * <p>只返回直接子会话与直接后台派发，不展开整棵树，也不回放会话 run；
+     * 已结束项使用 opaque cursor 分页，避免 /tree 的 100 节点上限截断名册。</p>
+     */
+    @GetMapping("/sessions/{sessionId}/subagents")
+    public Response<SubagentDirectoryRespVO> subagents(
+            @PathVariable("sessionId") String sessionId,
+            @RequestParam(name = "endedCursor", required = false) String endedCursor,
+            @RequestParam(name = "endedLimit", required = false) Integer endedLimit,
+            @RequestParam(name = "protocolVersion", required = false) String protocolVersion) {
+        try {
+            if (!ConversationProtocol.isCompatible(protocolVersion)) {
+                publishProtocolMismatch("subagents");
+                throw new IllegalArgumentException("页面协议版本不兼容，请刷新或升级客户端");
+            }
+            conversationSessionAuthorizationService.ensureExistingSessionAccessible(
+                    UserRequestContext.requireUserId(), sessionId);
+            SubagentDirectoryPage page = subagentDirectoryApplicationService.queryDirectory(
+                    sessionId, endedCursor, endedLimit);
+            return Response.<SubagentDirectoryRespVO>builder()
+                    .code(ResponseCode.SUCCESS.getCode())
+                    .info(ResponseCode.SUCCESS.getInfo())
+                    .data(toSubagentDirectoryRespVO(page))
+                    .build();
+        } catch (Exception e) {
+            return Response.<SubagentDirectoryRespVO>builder()
+                    .code(ResponseCode.UN_ERROR.getCode())
+                    .info(e.getMessage())
+                    .build();
+        }
+    }
+
+    private SubagentDirectoryRespVO toSubagentDirectoryRespVO(SubagentDirectoryPage page) {
+        if (page == null) {
+            return SubagentDirectoryRespVO.builder()
+                    .childSessionIds(List.of())
+                    .running(List.of())
+                    .ended(SubagentDirectoryRespVO.Ended.builder()
+                            .total(0)
+                            .items(List.of())
+                            .hasMore(false)
+                            .build())
+                    .build();
+        }
+        return SubagentDirectoryRespVO.builder()
+                .revision(page.getRevision())
+                .childSessionIds(page.getChildSessionIds() == null
+                        ? List.of() : page.getChildSessionIds())
+                .running(page.getRunning() == null
+                        ? List.of()
+                        : page.getRunning().stream()
+                                .map(this::toSubagentDirectoryEntryRespVO)
+                                .toList())
+                .ended(SubagentDirectoryRespVO.Ended.builder()
+                        .total(page.getEndedTotal())
+                        .items(page.getEnded() == null
+                                ? List.of()
+                                : page.getEnded().stream()
+                                        .map(this::toSubagentDirectoryEntryRespVO)
+                                        .toList())
+                        .nextCursor(page.getNextCursor())
+                        .hasMore(page.isHasMore())
+                        .build())
+                .degraded(page.isDegraded())
+                .build();
+    }
+
+    private SubagentDirectoryEntryRespVO toSubagentDirectoryEntryRespVO(
+            SubagentDirectoryEntry entry) {
+        if (entry == null) {
+            return null;
+        }
+        return SubagentDirectoryEntryRespVO.builder()
+                .childSessionId(entry.getChildSessionId())
+                .childRequestId(entry.getChildRequestId())
+                .agentId(entry.getAgentId())
+                .toolCallId(entry.getToolCallId())
+                .backgroundTaskId(entry.getBackgroundTaskId())
+                .subagentType(entry.getSubagentType())
+                .title(entry.getTitle())
+                .summary(entry.getSummary())
+                .status(entry.getStatus())
+                .startedAt(iso(entry.getStartedAt()))
+                .endedAt(iso(entry.getEndedAt()))
+                .build();
+    }
+
+    private static String iso(LocalDateTime time) {
+        return time == null
+                ? null
+                : time.atZone(ZoneId.systemDefault()).toInstant().toString();
     }
 
     /**

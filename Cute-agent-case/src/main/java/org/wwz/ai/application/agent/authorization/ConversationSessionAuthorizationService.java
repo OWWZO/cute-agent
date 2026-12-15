@@ -12,6 +12,8 @@ import org.wwz.ai.domain.agent.ledger.entity.DialogueSession;
 import org.wwz.ai.domain.agent.ledger.model.DialogueSessionUpsertRecord;
 import org.wwz.ai.domain.agent.ledger.model.ExecutionLedgerConstants;
 import org.wwz.ai.domain.agent.ledger.model.SessionKind;
+import org.wwz.ai.domain.agent.ledger.model.SessionTitlePolicy;
+import org.wwz.ai.domain.agent.ledger.model.SessionTitleSource;
 import org.wwz.ai.domain.agent.memory.ltm.LtmManager;
 
 import java.time.LocalDateTime;
@@ -127,7 +129,8 @@ public class ConversationSessionAuthorizationService {
                     .sessionId(sessionId)
                     .userId(userId)
                     .rootSessionId(sessionId)
-                    .title(resolveSessionTitle(queryText))
+                    .title(SessionTitlePolicy.firstInputTitle(queryText))
+                    .titleSource(SessionTitleSource.FIRST_INPUT.code())
                     .status(ExecutionLedgerConstants.STATUS_RUNNING)
                     .runCount(0)
                     .finishedRunCount(0)
@@ -201,11 +204,7 @@ public class ConversationSessionAuthorizationService {
      * 对话标题与账本 recorder 保持同一套收口逻辑，避免首次绑定与首次 run 的标题规则漂移。
      */
     private String resolveSessionTitle(String queryText) {
-        String normalized = StringUtils.trimToEmpty(queryText);
-        if (normalized.isEmpty()) {
-            return "新对话";
-        }
-        return normalized.length() <= 30 ? normalized : normalized.substring(0, 30);
+        return SessionTitlePolicy.firstInputTitle(queryText);
     }
 
     /**
@@ -230,6 +229,9 @@ public class ConversationSessionAuthorizationService {
                 .subAgentType(session.getSubAgentType())
                 .mainAgentKey(session.getMainAgentKey())
                 .title(title)
+                .titleSource(StringUtils.defaultIfBlank(
+                        session.getTitleSource(),
+                        SessionTitleSource.FIRST_INPUT.code()))
                 .status(session.getStatus())
                 .latestRequestId(session.getLatestRequestId())
                 .latestQueryText(session.getLatestQueryText())

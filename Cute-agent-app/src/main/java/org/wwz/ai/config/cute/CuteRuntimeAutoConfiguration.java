@@ -63,6 +63,7 @@ import org.wwz.ai.types.agent.config.CodeModeProperties;
 import org.wwz.ai.types.agent.config.HostCliProperties;
 import org.wwz.ai.types.agent.config.ImageGenerationProperties;
 import org.wwz.ai.types.agent.config.OpenCliProperties;
+import org.wwz.ai.types.agent.config.SessionTitleProperties;
 import org.wwz.ai.types.agent.config.WebSearchProperties;
 
 import java.util.concurrent.Executor;
@@ -77,7 +78,8 @@ import java.util.concurrent.Executor;
         CodeModeProperties.class,
         CompactionProperties.class,
         WebSearchProperties.class,
-        ImageGenerationProperties.class})
+        ImageGenerationProperties.class,
+        SessionTitleProperties.class})
 public class CuteRuntimeAutoConfiguration {
 
     /**

@@ -12,14 +12,18 @@ import org.wwz.ai.application.agent.query.GptQueryCommand;
 import org.wwz.ai.application.agent.query.GptQueryApplicationService;
 import org.wwz.ai.application.agent.query.mapper.AgentExecutionCommandMapper;
 import org.wwz.ai.application.agent.run.AgentRunLaunchGate;
+import org.wwz.ai.application.agent.conversation.SessionTitleApplicationService;
 import org.wwz.ai.application.agent.stream.AgentSessionEventBus;
 import org.wwz.ai.application.agent.authorization.ConversationSessionAuthorizationService;
+import org.wwz.ai.domain.agent.ledger.AgentExecutionRecorder;
+import org.wwz.ai.domain.agent.ledger.IExecutionLedgerReadRepository;
 import org.wwz.ai.domain.agent.ledger.entity.DialogueSession;
 import org.wwz.ai.domain.agent.runtime.command.AgentExecutionCommand;
 import org.wwz.ai.domain.agent.runtime.cancel.ActiveAgentRunRegistry;
 import org.wwz.ai.domain.agent.runtime.cancel.RunCancellation;
 import org.wwz.ai.domain.agent.runtime.enums.AgentType;
 import org.wwz.ai.domain.agent.runtime.handler.AgentStreamEventHandler;
+import org.wwz.ai.domain.agent.runtime.subagent.SubAgentRegistry;
 import org.wwz.ai.types.agent.user.UserRequestContext;
 
 import java.util.Collections;
@@ -218,7 +222,7 @@ public class GptQueryApplicationServiceUserIdBindingTest {
         ReflectionTestUtils.setField(service, "conversationSessionPreferencesApplicationService",
                 Mockito.mock(ConversationSessionPreferencesApplicationService.class));
         ActiveAgentRunRegistry registry = Mockito.mock(ActiveAgentRunRegistry.class);
-        Mockito.when(registry.begin(Mockito.any(), Mockito.any(), Mockito.any()))
+        Mockito.when(registry.begin(Mockito.any(), Mockito.any(), Mockito.any(), Mockito.any()))
                 .thenAnswer(invocation -> new ActiveAgentRunRegistry.ActiveRun(
                         invocation.getArgument(0),
                         invocation.getArgument(1),
@@ -231,6 +235,15 @@ public class GptQueryApplicationServiceUserIdBindingTest {
                 (AgentSessionEventBus) (sessionId, frame) -> {
                 });
         ReflectionTestUtils.setField(service, "agentRunLaunchGate", new AgentRunLaunchGate(0));
+        ReflectionTestUtils.setField(service, "subAgentRegistry", new SubAgentRegistry());
+        IExecutionLedgerReadRepository readRepository = Mockito.mock(IExecutionLedgerReadRepository.class);
+        Mockito.when(readRepository.queryRunSummaryByRequestId(Mockito.anyString())).thenReturn(null);
+        ReflectionTestUtils.setField(service, "executionLedgerReadRepository", readRepository);
+        AgentExecutionRecorder recorder = Mockito.mock(AgentExecutionRecorder.class);
+        Mockito.when(recorder.createRun(Mockito.any())).thenReturn(1L);
+        ReflectionTestUtils.setField(service, "agentExecutionRecorder", recorder);
+        ReflectionTestUtils.setField(service, "sessionTitleApplicationService",
+                Mockito.mock(SessionTitleApplicationService.class));
         return service;
     }
 }

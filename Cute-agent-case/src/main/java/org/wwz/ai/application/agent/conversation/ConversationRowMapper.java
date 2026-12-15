@@ -1,5 +1,6 @@
 package org.wwz.ai.application.agent.conversation;
 
+import com.alibaba.fastjson.JSON;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.wwz.ai.domain.agent.conversation.ConversationRow;
@@ -352,7 +353,7 @@ public final class ConversationRowMapper {
                                             TimelineItemView item,
                                             ConversationRowKind kind,
                                             Map<String, Object> payload) {
-        return ConversationRow.builder()
+        ConversationRow row = ConversationRow.builder()
                 .protocolVersion(ConversationRow.PROTOCOL_VERSION)
                 .rowId(item.getItemId())
                 .entityId(item.getItemId())
@@ -368,6 +369,14 @@ public final class ConversationRowMapper {
                 .updatedAt(timestamp)
                 .payload(payload)
                 .build();
+        if (kind == ConversationRowKind.SUBAGENT
+                && isNonTerminalSubAgentPhase(payload.get("subAgentPhase"))
+                && row.getStatus() == ConversationRowStatus.COMPLETED) {
+            // 后台 Agent 的 tool_result 是 async_launched ACK，不代表子 Agent 已终态。
+            // 冷回放里 tool_result 行默认被收成 COMPLETED，这里按观察载荷恢复运行态。
+            row.setStatus(ConversationRowStatus.RUNNING);
+        }
+        return row;
     }
 
     private static boolean isRunFinalItem(TimelineItemView item) {
@@ -562,28 +571,44 @@ public final class ConversationRowMapper {
                 copySubAgentIdentity(payload, toolViews, eventData);
             }
             case SUBAGENT -> {
-                copySubAgentIdentity(payload, toolViews, eventData);
+                Map<String, Object> observation = parsedToolObservation(toolViews);
+                List<Map<String, Object>> views = observation == null
+                        ? toolViews
+                        : prependView(observation, toolViews);
+                copySubAgentIdentity(payload, views, eventData);
                 putIfPresent(payload, "input",
-                        firstValueFrom(toolViews, "toolParam", "input", "arguments"));
+                        firstValueFrom(views, "toolParam", "input", "arguments"));
+                putIfPresent(payload, "agentId", firstText(
+                        firstValueFrom(views, "agentId", "subAgentId", "delegationId"),
+                        eventData.get("agentId")));
                 putIfPresent(payload, "agentName", firstText(
-                        firstValueFrom(toolViews, "subAgentType", "subAgentId", "toolName")));
+                        firstValueFrom(views, "subAgentType", "agentType", "subAgentId", "toolName")));
                 putIfPresent(payload, "description",
-                        firstValueFrom(toolViews, "subAgentDescription"));
-                putIfPresent(payload, "summary",
-                        firstValueFrom(toolViews, "summary", "result"));
+                        firstValueFrom(views, "subAgentDescription", "description"));
+                putIfPresent(payload, "summary", firstText(
+                        firstValueFrom(views, "subAgentSummary", "summary", "result"),
+                        contentText(firstValueFrom(views, "content"))));
                 putIfPresent(payload, "state",
-                        firstValueFrom(toolViews, "subagentState", "status"));
-                putIfPresent(payload, "subAgentPhase",
-                        firstValueFrom(toolViews, "subAgentPhase", "subagentState", "phase", "status"));
+                        firstValueFrom(views, "subagentState", "status"));
+                putIfPresent(payload, "subAgentPhase", resolveSubAgentPhase(views));
                 putIfPresent(payload, "subAgentElapsedMs",
-                        firstValueFrom(toolViews, "subAgentElapsedMs", "elapsedMs", "durationMs"));
+                        firstValueFrom(views, "subAgentElapsedMs", "elapsedMs", "durationMs",
+                                "totalDurationMs"));
                 putIfPresent(payload, "subAgentLiveText",
-                        firstValueFrom(toolViews, "subAgentLiveText", "text"));
+                        firstValueFrom(views, "subAgentLiveText", "text"));
                 putIfPresent(payload, "subAgentProgressLines",
-                        firstValueFrom(toolViews, "subAgentProgressLines"));
+                        firstValueFrom(views, "subAgentProgressLines"));
                 putIfPresent(payload, "toolCallId", firstText(
-                        firstValueFrom(toolViews, "toolCallId"),
-                        firstValueFrom(toolViews, "parentToolUseId")));
+                        firstValueFrom(views, "toolCallId"),
+                        firstValueFrom(views, "parentToolUseId")));
+                putIfPresent(payload, "backgroundTaskId", firstText(
+                        firstValueFrom(views, "backgroundTaskId"),
+                        eventData.get("backgroundTaskId")));
+                putIfPresent(payload, "totalTokens",
+                        firstValueFrom(views, "totalTokens"));
+                putIfPresent(payload, "errorMsg", firstText(
+                        firstValueFrom(views, "errorMsg", "error"),
+                        item.getErrorMsg()));
             }
             case ARTIFACT -> {
                 Map<String, Object> fileInfo = firstFileInfoEntry(resolved);
@@ -722,6 +747,126 @@ public final class ConversationRowMapper {
         putIfPresent(payload, "childRequestId", firstText(
                 firstValueFrom(toolViews, "childRequestId"),
                 eventData.get("childRequestId")));
+    }
+
+    private static String resolveSubAgentPhase(List<Map<String, Object>> toolViews) {
+        String explicit = firstText(
+                firstValueFrom(toolViews, "subAgentPhase", "subagentState", "phase"));
+        if (StringUtils.isNotBlank(explicit)) {
+            return explicit;
+        }
+        String observed = observedSubAgentStatus(toolViews);
+        if (StringUtils.isNotBlank(observed)) {
+            return observed;
+        }
+        return firstText(firstValueFrom(toolViews, "status"));
+    }
+
+    private static Map<String, Object> parsedToolObservation(
+            List<Map<String, Object>> toolViews) {
+        for (Map<String, Object> view : toolViews) {
+            Object raw = view == null ? null : view.get("toolResult");
+            if (!(raw instanceof String text)) {
+                continue;
+            }
+            String trimmed = text.trim();
+            if (!trimmed.startsWith("{")) {
+                continue;
+            }
+            try {
+                Map<?, ?> parsed = JSON.parseObject(trimmed, Map.class);
+                if (parsed == null || parsed.isEmpty()) {
+                    continue;
+                }
+                Map<String, Object> copy = new LinkedHashMap<>();
+                parsed.forEach((key, value) -> {
+                    if (key != null) {
+                        copy.put(String.valueOf(key), value);
+                    }
+                });
+                return copy;
+            } catch (RuntimeException ignored) {
+                // 截断或非结构化观察文本由状态文本兜底处理。
+            }
+        }
+        return null;
+    }
+
+    private static List<Map<String, Object>> prependView(
+            Map<String, Object> first,
+            List<Map<String, Object>> rest) {
+        List<Map<String, Object>> views = new ArrayList<>((rest == null ? 0 : rest.size()) + 1);
+        views.add(first);
+        if (rest != null) {
+            views.addAll(rest);
+        }
+        return views;
+    }
+
+    private static String contentText(Object content) {
+        if (content instanceof String text) {
+            return text;
+        }
+        if (!(content instanceof List<?> blocks)) {
+            return null;
+        }
+        List<String> parts = new ArrayList<>();
+        for (Object block : blocks) {
+            if (block instanceof String text) {
+                parts.add(text);
+            } else if (block instanceof Map<?, ?> map) {
+                Object text = map.get("text");
+                if (text != null && StringUtils.isNotBlank(String.valueOf(text))) {
+                    parts.add(String.valueOf(text));
+                }
+            }
+        }
+        return parts.isEmpty() ? null : String.join("\n", parts);
+    }
+
+    /**
+     * tool_result 信封上的 status=success 是工具传输状态；子 Agent 自身的运行/终态
+     * 事实在观察载荷 JSON 或 ZCode 文本里。冷回放必须优先读后者。
+     */
+    private static String observedSubAgentStatus(List<Map<String, Object>> toolViews) {
+        for (Map<String, Object> view : toolViews) {
+            Object raw = view == null ? null : view.get("toolResult");
+            if (!(raw instanceof String text) || StringUtils.isBlank(text)) {
+                continue;
+            }
+            String trimmed = text.trim();
+            if (trimmed.startsWith("{")) {
+                try {
+                    Map<?, ?> parsed = JSON.parseObject(trimmed, Map.class);
+                    if (parsed != null) {
+                        Object status = parsed.get("status");
+                        if (status != null && StringUtils.isNotBlank(String.valueOf(status))) {
+                            return String.valueOf(status);
+                        }
+                        if (Boolean.TRUE.equals(parsed.get("isAsync"))) {
+                            return "async_launched";
+                        }
+                    }
+                } catch (RuntimeException ignored) {
+                    // 非 JSON 观察文本继续走下面的文本兜底。
+                }
+            }
+            if (trimmed.startsWith("Async agent launched successfully.")) {
+                return "async_launched";
+            }
+        }
+        return null;
+    }
+
+    private static boolean isNonTerminalSubAgentPhase(Object rawPhase) {
+        String phase = StringUtils.lowerCase(StringUtils.trimToEmpty(
+                rawPhase == null ? null : String.valueOf(rawPhase)));
+        return "async_launched".equals(phase)
+                || "running".equals(phase)
+                || "in_progress".equals(phase)
+                || "working".equals(phase)
+                || "streaming".equals(phase)
+                || "preparing".equals(phase);
     }
 
     /**

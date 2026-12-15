@@ -5,6 +5,8 @@ import org.wwz.ai.domain.agent.ledger.model.ConversationRunReplay;
 import org.wwz.ai.domain.agent.ledger.model.DialogueRunView;
 import org.wwz.ai.domain.agent.ledger.model.ExecutionLedgerConstants;
 import org.wwz.ai.domain.agent.ledger.timeline.TimelineItemProjection;
+import org.wwz.ai.domain.agent.conversation.TurnOrigin;
+import org.wwz.ai.domain.agent.conversation.TurnOriginMeta;
 import org.wwz.ai.domain.agent.runtime.stream.AgentStreamResult;
 import org.wwz.ai.trigger.http.agent.vo.AgentStreamResponseVO;
 import org.wwz.ai.trigger.http.agent.vo.ConversationRunReplayRespVO;
@@ -35,6 +37,8 @@ public final class ConversationRunReplayVoMapper {
                 .entryAgent(run.getEntryAgent())
                 .status(toStatusLabel(run.getStatus()))
                 .runKind(toRunKind(run.getTriggerSource()))
+                .turnOrigin(resolveTurnOrigin(run))
+                .originMeta(resolveOriginMeta(run))
                 .queryText(run.getQueryText())
                 .finalSummaryText(run.getFinalSummaryText())
                 .llmCallCount(run.getLlmCallCount())
@@ -58,6 +62,29 @@ public final class ConversationRunReplayVoMapper {
                 triggerSource == null ? null : triggerSource.trim())
                 ? ExecutionLedgerConstants.RUN_KIND_BACKGROUND_WAKE
                 : ExecutionLedgerConstants.RUN_KIND_USER;
+    }
+
+    private static String resolveTurnOrigin(DialogueRunView run) {
+        if (run == null) {
+            return TurnOrigin.USER_INPUT;
+        }
+        if (run.getTurnOrigin() != null && !run.getTurnOrigin().isBlank()) {
+            return TurnOrigin.normalize(run.getTurnOrigin());
+        }
+        String query = run.getQueryText() == null ? "" : run.getQueryText().trim();
+        boolean background = ExecutionLedgerConstants.TRIGGER_SOURCE_BACKGROUND_TASK
+                .equalsIgnoreCase(run.getTriggerSource() == null
+                        ? null : run.getTriggerSource().trim())
+                && (query.isEmpty()
+                || ExecutionLedgerConstants.BACKGROUND_WAKE_DISPLAY_QUERY.equals(query));
+        return background ? TurnOrigin.BACKGROUND_RESULT : TurnOrigin.USER_INPUT;
+    }
+
+    private static TurnOriginMeta resolveOriginMeta(DialogueRunView run) {
+        if (!TurnOrigin.BACKGROUND_RESULT.equals(resolveTurnOrigin(run))) {
+            return null;
+        }
+        return TurnOriginMeta.parseJson(run.getTurnOriginMetaJson());
     }
 
     public static String toStatusLabel(Integer status) {

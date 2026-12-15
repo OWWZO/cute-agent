@@ -20,7 +20,11 @@ public interface IExecutionLedgerWriteRepository {
     /** 写端口上 run 扫描的硬上限：该查询只服务会话标题恢复等小规模用途。 */
     int DEFAULT_RUN_SCAN_LIMIT = 100;
 
-    void insertRun(DialogueRun run);
+    /**
+     * 普通插入 run，返回受影响行数。request_id/run_uid 唯一索引负责最后一道并发保护；
+     * 调用方必须先按 requestId 查询并校验既有身份，只有确认不存在时才调用本方法。
+     */
+    int insertRun(DialogueRun run);
 
     /** 未命中返回 {@code null}。 */
     DialogueSession querySessionBySessionId(String sessionId);
@@ -77,6 +81,31 @@ public interface IExecutionLedgerWriteRepository {
      * run 启动：会话 run_count 原子 +1（行不存在则新建），不做读-改-写。
      */
     void upsertSessionOnRunStart(DialogueSessionUpsertRecord record);
+
+    /**
+     * AI 标题写回。只覆盖 {@code default/first_input}，且要求首轮 requestId 仍是当前最新 run。
+     *
+     * @return 受影响行数；0 表示被来源守卫或 requestId 守卫拒绝
+     */
+    int updateSessionGeneratedTitle(String sessionId,
+                                    String requestId,
+                                    String title,
+                                    LocalDateTime generatedAt);
+
+    /** 用户重命名：写入 {@code custom}，覆盖任何来源。 */
+    int updateSessionCustomTitle(String sessionId, String title);
+
+    /**
+     * 撤销一轮：软删除该 turn 的时间线、run 行，并从剩余 run 重算会话汇总。
+     * 调用方必须先确认这是最后一轮且 run 已结束。
+     */
+    int rewindTurn(String sessionId, String turnId);
+
+    /**
+     * 对会话行加行锁，串行化撤销与新 run 创建；返回 false 表示会话不存在或已删除。
+     * 必须与后续读写处于同一事务。
+     */
+    boolean lockSessionForRewind(String sessionId);
 
     /**
      * run 结束：按终态原子累加 finished/failed 计数。
