@@ -4,7 +4,7 @@ type: reference
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-11-29
+last_reviewed: 2026-12-15
 verified_commit: 86e17304
 scope: trigger + case + ui
 source_zread:
@@ -78,6 +78,8 @@ superseded_by:
 | `GET` | `/api/agent/conversation/sessions/{sessionId}/rows` | 会话展示行快照 | `tailRuns` | `ConversationSnapshot` |
 | `GET` | `/api/agent/conversation/sessions/{sessionId}/rows/older` | 更早一页展示行 | `beforeCursor`、`tailRuns` | `ConversationSnapshot`（只合并，不整体替换） |
 | `GET` | `/api/agent/conversation/sessions/{sessionId}/rows/stream` | 会话展示行 SSE（`hello → snapshot → delta*`） | `tailRuns`、`protocolVersion` | `text/event-stream` |
+| `GET` | `/api/agent/conversation/sessions/{sessionId}/turns/{turnId}/rows` | 按轮补齐完整展示行 | `protocolVersion` | `ConversationSnapshot` |
+| `GET` | `/api/agent/conversation/sessions/{sessionId}/turns/{turnId}/replay` | 单轮只读展示回放树（含子 Agent 树） | `protocolVersion` | `ConversationTurnReplay`（`root` + `subSessions` + `meta`） |
 | `POST` | `/api/agent/sessions/{sessionId}/inbox/{itemId}/cancel` | 取消尚未投递的排队消息 | `sessionId`、`itemId` | `accepted`、`state`、`message` |
 | `POST` | `/api/agent/sessions/{sessionId}/inbox/resume` | 继续被 Stop 暂停的消息 | `sessionId` | `released`、`wakeScheduled` |
 | `POST` | `/api/agent/sessions/{sessionId}/inbox/{itemId}/edit` | 取消排队消息并返回完整原文，供前端回填输入框 | `sessionId`、`itemId` | `accepted`、`text`、`state`、`message` |
@@ -91,6 +93,17 @@ superseded_by:
 
 replay 在 run 行尚未创建时返回业务码 `0005`（`RUN_PENDING`），前端按可重试的
 pending 处理，不弹全局错误。
+
+单轮展示回放与执行回放边界：
+
+- `/runs/{requestId}/replay` 是旧 run 级历史回放接口；`/turns/{turnId}/replay` 是
+  按用户可见轮次（含 HITL 续跑）冷读的只读展示回放树，只查询账本与已有投影，
+  不调用模型、工具或任何写接口。
+- 根节点与每个子会话节点都返回既有 `ConversationSnapshot` / `ConversationRow`，
+  协议版本与 `/rows` 一致；`meta.truncated`、`meta.omittedSubSessionIds`、
+  `meta.missingSubSessionIds` 显式说明树被截断或缺失的子会话。
+- 该轮不存在时返回业务错误 `0001`（`该轮执行轨迹不存在`）；协议不兼容同样返回
+  `0001`，客户端需刷新或升级。
 
 ## HITL 接口
 

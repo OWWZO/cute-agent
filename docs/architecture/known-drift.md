@@ -4,7 +4,7 @@ type: explanation
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-12-09
+last_reviewed: 2026-12-15
 verified_commit:
 scope: docs + architecture diagrams
 source_zread: 2026-11-29-111909
@@ -76,6 +76,7 @@ superseded_by:
 | 移植 ZCode 时可能引入的 `outputFile` / `canReadOutputFile` / `cute-agents/<session>/<agent>/` 临时产物 | 本仓库明确不移植 | 会与现有任务表/Inbox/SSE 形成第二套状态事实源并污染用户目录 | 不写 `metadata.json` / `output.txt` / `task.output`；后台状态只走 `ai_agent_background_task`、Session Inbox、SSE 与前端投影 |
 | `runKind=background_wake` / `resume_` 前缀推断轮次来源 | 新链路已退役（2026-12-14），仅保留旧数据只读兜底 | 按旧文档实现会重新引入前后端语义漂移 | 新链路只消费 `turn_origin` / `turnHeader.origin+originMeta` 与结构化 `turnId`；记录见 `2026-12-14-zcode-agent-roster-and-background-result-alignment-plan.md` |
 | `runtime/skills/bsk-browser/SKILL.md` 的 `tab select --tab-id` 写法 | 已修正（2026-12-13） | skill 与 CLI 参数模型相反，模型照写必然 `unknown option '--tab-id'` | 以 `Cute-BrowserStack/adapter-host/src/bsk-cli.ts:1574/2938` 为准：`--session` / `--tab-id` 是全局参数，必须放在子命令前；`tab select <id>` 收位置参数，`tab create` 用 `--url` |
+| 把“回放”混成同一概念（`ReplayDisclosure`、`/runs/{requestId}/replay`、`/turns/{turnId}/replay`） | 已澄清（2026-12-15） | 容易误以为展示回放会重新执行模型/工具，或另建一套渲染组件 | `ReplayDisclosure` 只是历史展开/补拉；`/runs/{requestId}/replay` 是旧 run 级历史接口；`/turns/{turnId}/replay` 是只读单轮展示回放树，前端必须复用 `conversationProjectionStore` 归约与 `ConversationTurnView` / `AgentDetailPanel` 组件，契约见 `architecture/timeline-render-contract.md` 7.18 |
 
 ## 处理规则
 

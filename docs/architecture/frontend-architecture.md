@@ -4,7 +4,7 @@ type: explanation
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-12-14
+last_reviewed: 2026-12-15
 verified_commit: working-tree
 scope: ui/src + services + hooks + timeline
 source_zread:
@@ -51,6 +51,9 @@ Turn 分组、续跑 / 后台唤醒合并、导航轨和工作时长口径见 `d
     Agent 预览统一用 `ToolPreviewRef` 传身份（toolCallId / childSessionId），
     右侧 tab 不再以 `CHAT.Task` 作为身份载体。
   - `SessionPane.tsx`：所有会话入口共用的加载态、空态、错误态与时间线壳。
+  - `replay/`：单轮只读展示回放本地引擎（`replayScript.ts` 时间轴、
+    `replayProjection.ts` 本地投影、`useTurnReplay.ts` 播放状态机与
+    `TurnReplayContext.tsx` 子会话注入）；不复制渲染组件。
   子 Agent 面板、左侧/右侧会话轨迹已接入；主会话在“行投影已覆盖当前已加载轮次”时
   走行渲染（Phase 4 灰度，含运行中），覆盖不足时回退旧链。
 - `ui/src/services/`：HTTP 与 SSE 入口，包含鉴权刷新、设备 ID、可信 origin 校验。
@@ -182,6 +185,29 @@ Turn 分组、续跑 / 后台唤醒合并、导航轨和工作时长口径见 `d
 - `SendMessage` 仅 `delivery=resumed_background`（或历史续跑标记）进入后台续跑卡；`queued` / `steered` 保持普通回执，失败按错误展示。
 - `SubAgentToolCall` 异步启动卡显示运行态与“后台”chip；不渲染文件路径、`outputFile` 或 `canReadOutputFile`。
 
+### 单轮只读展示回放（2026-12-15）
+
+- 入口在终答工具栏：`ConclusionSection` → `MessageToolbar` 的“回放本轮执行轨迹”。
+  `ChatView` 持有 `useTurnReplay(mainProjectionSessionId)`，点击后只调用一次
+  `conversationReplayApi.getTurnReplay`，把返回的根轮次与 `subSessions` 树规范化后
+  交给 `buildReplayTimeline`。
+- 回放不重新执行模型或工具，也不重连 SSE：`replayScript` 用后端最终 rows 构造确定性
+  增量脚本，文本分块、工具卡运行态到终态、HITL 等待态到答案、子 Agent 派发触发子会话；
+  最后一步 `final` 直接收敛到原始最终 rows。
+- 回放节拍以肉眼可跟随为准：文本按小块逐步追加，工具 / 子 Agent / HITL 状态停留足够时间，
+  仍可通过暂停、继续、重播、跳过控制；这不还原原始执行耗时，也不是请求节流。
+- 本地 `replayProjection` 与真实 store 共用导出的 `applyConversationDeltaWork`，再调用
+  同一个 `buildTurnRenderUnits`；根轮次通过同一个 `ConversationTurnView` 渲染，子会话
+  通过 `TurnReplayContext` 注入 `AgentDetailPanel` → `SessionPane`，不存在回放专用卡片。
+- 回放期间 `AgentDetailPanel` 关闭真实 `useConversationProjection` 订阅并隐藏
+  `SessionComposer`；上下文用 `rootSessionId`、`turnIds`、`turnRunIds` 匹配当前回放
+  会话/轮次，避免同会话其他轮次或切会话后的旧状态串用。缺失子会话显示明确占位。
+- 控制条支持暂停、继续、重播、跳过到结束和退出；重播复用本地缓存，不再请求后端。
+  切换会话、退出或组件卸载时清理计时器与本地投影。
+- 保护测试：`ui/src/conversation/replay/replayScript.test.ts`、
+  `replayProjection.test.ts`、`ConversationTurnView.test.tsx`、
+  `AgentDetailPanel.test.tsx`、`MessageToolbar.test.tsx`、`ConclusionSection.test.tsx`。
+
 ## 关键不变量
 
 - 非可信 origin 不能提交 Agent 请求。
@@ -192,6 +218,8 @@ Turn 分组、续跑 / 后台唤醒合并、导航轨和工作时长口径见 `d
 - 子事件必须按 `parentToolUseId` / `toolCallId` 挂到父卡，不能在并行子 Agent 时串卡。
 - `tool_call` 只作为结构化事件，不应无产物时打开右侧工作区。
 - 历史会话从 summary / replay 重建时，要保留文件卡片、结论文本与 run duration。
+- 单轮展示回放只能复用真实聊天的行归约与组件；回放状态必须与全局 store、真实 SSE 和
+  执行链完全隔离。
 
 ## 已知偏差
 

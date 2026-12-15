@@ -14,6 +14,20 @@ superseded_by:
 
 # 测试地图
 
+单轮只读展示回放补充（2026-12-15）：
+`Cute-agent-case/src/test/java/org/wwz/ai/application/agent/conversation/ConversationTurnReplayApplicationServiceTest.java`
+保护根轮次 + 两层子 Agent 树装配、缺失子会话显式标记、冷读只保留目标 `turnId`
+并保留 HITL 续跑 run；`Cute-agent-trigger/src/test/java/org/wwz/ai/trigger/http/agent/AgentConversationProjectionControllerReplayTest.java`
+保护回放接口成功返回、轮次不存在与协议不兼容时不查账本；
+`ui/src/conversation/replay/replayScript.test.ts` 保护回放树归一化、有限文本分块、
+工具运行态到终态、HITL 等待态到答案、子 Agent 触发偏移与最终快照收敛；
+`ui/src/conversation/replay/replayProjection.test.ts` 保护本地回放投影复用真实归约、
+最终行严格一致、不污染全局 store 且同会话实例互相隔离；
+`ui/src/conversation/render/ConversationTurnView.test.tsx`、
+`ui/src/components/Dialogue/AgentDetailPanel.test.tsx`、
+`MessageToolbar.test.tsx`、`ConclusionSection.test.tsx` 保护回放入口、同一组件树渲染、
+回放子会话投影注入、缺失子会话占位与同会话其他轮次不串用回放数据。
+
 Agent Window 池与 Window 1:N Session 补充（2026-12-14）：`Cute-BrowserStack/BrowserSkill/apps/extension/src/session-manager/__tests__/manager.test.ts` 的 `SessionManager pooled windows` 保护默认窗口复用、同窗口多标签组、`stop` 保留共享窗口、命名窗口幂等、`session_window_mismatch`、窗口上限和用户关窗释放全部 Session；`Cute-BrowserStack/BrowserSkill/apps/extension/src/session-manager/__tests__/agent-window-pool.browser.test.ts` 在真实 Chrome（`BSK_WINDOW_POOL_CHROME`）保护默认窗口三 Session/三标签组、命名窗口、stop 保留与复用、用户关窗释放和 `per-session` 回滚；`Cute-BrowserStack/BrowserSkill/apps/extension/src/tools/__tests__/session.test.ts` 保护默认窗口最后一个 Session 保留空白首页并复用、命名窗口最后一个 Session 关闭；`Cute-BrowserStack/BrowserSkill/apps/extension/src/session-manager/__tests__/event-handler.test.ts` 保护空的可复用窗口被用户关闭后注销；`Cute-BrowserStack/BrowserSkill/apps/extension/src/tools/__tests__/window.test.ts` 保护 `window create/list/close`；`Cute-BrowserStack/adapter-host/src/bsk-cli.test.ts` 保护 `session start` 已删除以及 `window create/list/close` 的 wire 形状；`Cute-BrowserStack/adapter-host/src/bsk/local/cli-local.integration.test.ts` 保护 local 传输首条 session 命令自动补建；`Cute-agent-trigger/src/test/java/org/wwz/ai/trigger/http/browser/bsk/BskCliRelayTest.java` 保护 `tool.session_ensure` 记账和 `window_name` / `tab_group_id` 透出。
 
 交付文件重复卡补充：`Cute-agent-case/src/test/java/org/wwz/ai/application/agent/conversation/ConversationRowMapperTest.java` 保护 `run_sql` 等文件类工具的子 artifact 目录行不再落成独立时间线卡。

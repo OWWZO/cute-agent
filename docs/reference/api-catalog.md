@@ -4,7 +4,7 @@ type: reference
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-11-29
+last_reviewed: 2026-12-15
 verified_commit: 86e17304
 scope: Cute-agent-trigger controllers
 source_zread:
@@ -44,7 +44,7 @@ superseded_by:
 | `Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/agent/AgentConversationHistoryController.java` | 会话历史、回放、会话树、手动重命名 `PATCH /api/agent/conversation/sessions/{sessionId}/title` |
 | `Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/agent/AgentCommandController.java` | 命令 ACK 对账（运行中与落库后） |
 | `Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/agent/AgentSessionInboxController.java` | Inbox 队列写入口（cancel/resume/edit/retry）与账本级撤销 `POST /api/agent/sessions/{sessionId}/rewind` |
-| `Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/agent/AgentConversationProjectionController.java` | canonical 展示行：会话快照、更早分页与观察流；直接子 Agent 目录 `GET /api/agent/conversation/sessions/{sessionId}/subagents`；支持 detail=summary 与按轮补齐完整轨迹；帧序为 hello → snapshot → delta/notice → heartbeat |
+| `Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/agent/AgentConversationProjectionController.java` | canonical 展示行：会话快照、更早分页与观察流；直接子 Agent 目录 `GET /api/agent/conversation/sessions/{sessionId}/subagents`；按轮补齐 `/turns/{turnId}/rows` 与只读展示回放 `/turns/{turnId}/replay`；支持 detail=summary；帧序为 hello → snapshot → delta/notice → heartbeat |
 | `Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/agent/AgentDiagnosticsOverviewController.java` | 连接预算诊断 overview：返回控制流连接数与活跃投影会话数 |
 | `Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/agent/AgentConversationDiagnosticsController.java` | 会话级诊断：`sinks`、`liveSessions`、队列计数、live/cold 差异 |
 
@@ -82,6 +82,8 @@ GET /api/agent/workspace/files/tree 与 GET /api/agent/workspace/files/stat
 GET /api/agent/conversation/sessions/{sessionId}/rows
 GET /api/agent/conversation/sessions/{sessionId}/rows/older
 GET /api/agent/conversation/sessions/{sessionId}/rows/stream
+GET /api/agent/conversation/sessions/{sessionId}/turns/{turnId}/rows
+GET /api/agent/conversation/sessions/{sessionId}/turns/{turnId}/replay
 GET /api/agent/conversation/sessions/{sessionId}/subagents
     ?endedCursor=<opaque>
     &endedLimit=20
@@ -101,6 +103,11 @@ GET /api/agent/conversation/sessions/{sessionId}/subagents
   nextCursor, hasMore } / degraded?`。
 - `/sessions/{sessionId}/tree` 保留原语义与有界树可视化，不承担名册分页职责；
   其 100 节点上限不影响头部名册与目录分页。
+- `/turns/{turnId}/replay` 是只读展示回放：复用冷读单轮投影，一次返回根轮次与
+  `subSessions` 子 Agent 树，响应节点为既有 `ConversationSnapshot`，另带
+  `meta.truncated / omittedSubSessionIds / missingSubSessionIds`。它不重新执行
+  Agent、不写库、不建立 SSE；实现见 `ConversationTurnReplayApplicationService`
+  与 `ui/src/conversation/replay/`。
 
 ### Agent 能力
 

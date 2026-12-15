@@ -4,7 +4,7 @@ type: reference
 status: active
 owner: wwz
 created: 2026-11-19
-last_reviewed: 2026-12-14
+last_reviewed: 2026-12-15
 verified_commit: working-tree
 scope: trigger + case + domain + ui
 source_zread:
@@ -355,6 +355,8 @@ Timeline 调试面板，记录：
 ```http
 GET /api/agent/conversation/sessions/{sessionId}/rows?tailRuns=8
 GET /api/agent/conversation/sessions/{sessionId}/rows/older?beforeCursor=...&tailRuns=20
+GET /api/agent/conversation/sessions/{sessionId}/turns/{turnId}/rows
+GET /api/agent/conversation/sessions/{sessionId}/turns/{turnId}/replay
 ```
 
 - `tailRuns` 为需要回溯的用户可见 run 数，缺省 8，上限 100。
@@ -368,6 +370,8 @@ GET /api/agent/conversation/sessions/{sessionId}/rows/older?beforeCursor=...&tai
   客户端优先读 state，不能把“没有 state”当成“没有待确认”。
 - `detail=summary` 与 `tailRuns` 只裁剪 `rows`，不得裁剪 `state.subagents` /
   `state.backgroundWorks`；名册由会话级查询独立组装，不随当前加载窗口变化。
+- `/turns/{turnId}/rows` 用于展开某一轮时补齐完整轨迹；`/turns/{turnId}/replay`
+  用于只读展示回放，一次返回该轮与子 Agent 树的 canonical 行，不触发执行。
 
 ### 7.3 行身份与收敛规则
 
@@ -858,3 +862,44 @@ rows/stream ──hello/snapshot/delta──▶ sessionConnection（per-session 
 - 空闲后台完成仍开独立 turn，但 `turn_origin=backgroundResult`、
   `turn_origin_meta_json` 保存有界来源元数据；活跃父 run 的后台通知继续走同轮
   steer/drain，HITL resume 继承原 `turnId` 且不被后台结果污染。
+
+### 7.18 单轮只读展示回放（2026-12-15）
+
+只在终答工具栏增加“回放本轮执行轨迹”入口，回放的是已经落库的展示事实，
+不是执行回放：
+
+```http
+GET /api/agent/conversation/sessions/{sessionId}/turns/{turnId}/replay?protocolVersion=3.0
+```
+
+- 后端一次返回 `{ protocolVersion, sessionId, turnId, requestId, root, subSessions, meta }`；
+  `root` 与每个 `subSessions[].snapshot` 都是既有 `ConversationSnapshot`，行结构、
+  `rowId`、`orderKey`、`payload` 与真实聊天完全一致，不新增 wire 字段或数据库表。
+- `SessionProjectionService#queryTurnRowsCold` 绕过 live projection 与冷缓存，按 `turnId`
+  冷读整轮（含 HITL `resume_` 续跑 run）；`ConversationTurnReplayApplicationService`
+  依据 `subagent` 行、直接派发与直接子会话关系递归装配子 Agent 树，带 `visited`、
+  `MAX_DELEGATION_DEPTH` 与 `MAX_SESSION_TREE_SIZE` 上限，缺失/省略的子会话记入
+  `meta.missingSubSessionIds` / `meta.omittedSubSessionIds`，不伪造轨迹。
+- 前端 `ui/src/conversation/replay/` 只把最终 rows 转成确定性本地增量脚本：
+  正文按有限块 `appendText`；工具卡先 `RUNNING` 再恢复记录终态；HITL 先等待态再恢复
+  记录答案；父会话播到 `subagent` 派发卡时启动对应子会话；最后一步 `final` 快照严格
+  收敛到后端原始 rows。
+- 播放节奏按“能慢慢看清”的本地模拟速度执行：正文每块约 `110ms`、文本行收口约 `220ms`、
+  工具运行态约 `900ms`、子 Agent 与 HITL 等待态约 `1000ms`、最终收敛约 `240ms`；
+  长文本最多切 72 块、目标每块约 12 个字符。它们只是前端播放节拍，不代表原始墙钟耗时。
+- 回放归约复用 `conversationProjectionStore#applyConversationDeltaWork` 与
+  `buildTurnRenderUnits`；渲染复用 `ConversationTurnView` / `ConversationRowView` /
+  `ToolGroup` / `ConclusionSection`，子会话复用 `AgentDetailPanel` / `SessionPane`，
+  不存在独立回放卡片或第二套折叠逻辑。
+- 回放状态写入独立本地 projection，不写全局 store、不建立 SSE、不调用发送/停止/
+  HITL/刷新接口；回放期间子会话隐藏 `SessionComposer`。`TurnReplayContext` 用
+  `rootSessionId`、`turnIds` 与 `turnRunIds` 隔离会话与轮次，切换会话或卸载时清理
+  定时器与本地状态；重播、跳过、暂停、继续都在本地完成，不重复请求后端。
+- 代码入口：`ConversationTurnReplay.java`、`ConversationTurnReplayApplicationService.java`、
+  `AgentConversationProjectionController#turnReplay`、
+  `ui/src/services/conversationReplay.ts`、`ui/src/conversation/replay/`、
+  `ui/src/components/Dialogue/AgentDetailPanel.tsx`、`ui/src/components/ChatView/index.tsx`。
+- 保护测试：`ConversationTurnReplayApplicationServiceTest`、
+  `AgentConversationProjectionControllerReplayTest`、`replayScript.test.ts`、
+  `replayProjection.test.ts`、`ConversationTurnView.test.tsx`、
+  `AgentDetailPanel.test.tsx`、`MessageToolbar.test.tsx`、`ConclusionSection.test.tsx`。
