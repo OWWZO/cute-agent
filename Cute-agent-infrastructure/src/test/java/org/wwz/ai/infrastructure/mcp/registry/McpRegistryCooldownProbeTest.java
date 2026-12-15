@@ -64,6 +64,29 @@ public class McpRegistryCooldownProbeTest {
                 Mockito.any(Runnable.class), Mockito.anyLong(), Mockito.eq(TimeUnit.MILLISECONDS));
     }
 
+    @Test
+    public void reloadAndToolListingSkipCoolingService() throws Exception {
+        ProbeHarness harness = new ProbeHarness();
+        AtomicInteger creates = new AtomicInteger();
+        Mockito.when(harness.factory.createRuntime(Mockito.any()))
+                .thenAnswer(invocation -> {
+                    creates.incrementAndGet();
+                    throw new IllegalStateException("connection refused");
+                });
+
+        harness.registry.reload();
+        Assert.assertEquals(1, creates.get());
+        Assert.assertNotNull(harness.cooldown.state("target"));
+
+        harness.registry.reload();
+        harness.registry.listGlobalEnabledTools();
+        harness.registry.runtimeStatus("target");
+
+        Assert.assertEquals(1, creates.get());
+        Assert.assertEquals(1, harness.probes.size());
+        Assert.assertNotNull(harness.cooldown.state("target"));
+    }
+
     private static final class ProbeHarness {
         private final McpRegistry registry = new McpRegistry();
         private final AgentRepository repository = Mockito.mock(AgentRepository.class);

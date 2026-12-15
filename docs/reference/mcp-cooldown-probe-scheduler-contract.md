@@ -4,7 +4,7 @@ type: reference
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-11-29
+last_reviewed: 2026-12-15
 verified_commit: 86e17304
 scope: mcp cooldown state + scheduled recovery probe lifecycle
 source_zread:
@@ -58,6 +58,7 @@ MCP 总览写到失败服务会进入冷却或探测，但没有说明调度器�
 
 ## 注册中心恢复语义
 
+- 被动预热（`reload()`、缓存缺失触发的 `ensureMcpsLoaded()`）遇到仍在冷却期的服务直接跳过，不重连、不重新调度，避免每次 Agent 派发或工具列表刷新都重连故障服务。
 - 成功探测：只刷新当前故障服务，清除该服务冷却状态，runtime 状态回到 `ACTIVE`，不重建其它 MCP。
 - 失败探测：重新标记冷却并安排下一个单服务探测；测试确认同一时刻仍只有一个待执行任务。
 
@@ -68,6 +69,7 @@ MCP 总览写到失败服务会进入冷却或探测，但没有说明调度器�
 - 探测异常不能泄漏并终止调度线程。
 - 关闭时必须清理所有 pending 任务。
 - 探测成功只影响目标服务。
+- 冷却中的服务只能由到期探测主动重试，不能被被动预热反复重连。
 
 ## 修改检查清单
 

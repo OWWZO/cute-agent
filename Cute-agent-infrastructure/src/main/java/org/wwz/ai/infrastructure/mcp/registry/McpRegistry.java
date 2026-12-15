@@ -143,7 +143,7 @@ public class McpRegistry implements McpToolExecutor, McpPromptCatalog {
                 ));
 
         syncDisabledMcps(mcpMap.keySet());
-        preloadMcps(new ArrayList<>(mcpMap.values()));
+        preloadMcps(new ArrayList<>(mcpMap.values()), false);
         globalEnabledMcpIds = List.copyOf(mcpMap.keySet());
         globalMcpsLoaded = true;
 
@@ -172,7 +172,7 @@ public class McpRegistry implements McpToolExecutor, McpPromptCatalog {
             removeService(mcpId);
             return;
         }
-        preloadMcps(List.of(target));
+        preloadMcps(List.of(target), true);
     }
 
     /**
@@ -895,7 +895,7 @@ public class McpRegistry implements McpToolExecutor, McpPromptCatalog {
     /**
      * 预热并缓存一批 MCP。
      */
-    private void preloadMcps(List<AiClientToolMcpVO> mcpList) {
+    private void preloadMcps(List<AiClientToolMcpVO> mcpList, boolean ignoreCooldown) {
         if (mcpList == null || mcpList.isEmpty()) {
             return;
         }
@@ -903,6 +903,14 @@ public class McpRegistry implements McpToolExecutor, McpPromptCatalog {
         for (AiClientToolMcpVO mcpVO : mcpList) {
             if (mcpVO == null || StringUtils.isBlank(mcpVO.getMcpId())) {
                 continue;
+            }
+            if (!ignoreCooldown) {
+                McpCooldownManager.CooldownState cooldown = cooldownManager.state(mcpVO.getMcpId());
+                if (cooldown != null) {
+                    log.debug("MCP 处于冷却期，跳过预热: mcpId={}, retryAt={}",
+                            mcpVO.getMcpId(), cooldown.retryAt());
+                    continue;
+                }
             }
 
             try {
@@ -1151,7 +1159,10 @@ public class McpRegistry implements McpToolExecutor, McpPromptCatalog {
                 .distinct()
                 .toList();
 
-        if (!missingIds.isEmpty()) {
+        List<String> retryableMissingIds = missingIds.stream()
+                .filter(mcpId -> cooldownManager.state(mcpId) == null)
+                .toList();
+        if (!retryableMissingIds.isEmpty()) {
             // 当前注册中心以全量配置预热作为刷新边界，避免只加载部分 MCP 导致全局快照不一致。
             preloadAllEnabledMcps();
         }
