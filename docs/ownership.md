@@ -4,7 +4,7 @@ type: reference
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-11-30
+last_reviewed: 2026-12-14
 scope: docs
 source_zread:
 supersedes:
@@ -30,6 +30,6 @@ superseded_by:
 
 1. 修改文档时同步更新 `last_reviewed`。
 2. 架构、参考、决策、runbook 类文档同步更新或复核 `verified_commit`。
-2a. 只有集中同步任务通过完整检查和只读子 Agent 审计后，才能提升 `docs/DOCS-VERSION.md` 的 `docs_code_baseline`。
+2a. 只有集中同步任务由执行同步的 Agent 完成完整检查和自查后，才能提升 `docs/DOCS-VERSION.md` 的 `docs_code_baseline`。
 3. 文档被替代时写 `superseded_by`，不要直接删除。
 4. 发现过期图表或旧快照，登记到 `docs/architecture/known-drift.md`。

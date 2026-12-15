@@ -3,7 +3,7 @@
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
 > Agent 文档入口：开始任务前先阅读 [`docs/AGENT-DOC-ENTRY.md`](./docs/AGENT-DOC-ENTRY.md)。
-> 它定义了“先读哪些项目文档、改完代码后如何同步文档、如何派只读子 Agent 审计直到无新增代码需要沉淀”。
+> 它定义了“先读哪些项目文档、改完代码后由本次修改代码的 Agent 顺手同步文档并自查，不额外派发只读审计子 Agent”。
 > 本文件继续作为代码与工程规则真相源；`docs/README.md` 是正式文档总入口。
 
 ---

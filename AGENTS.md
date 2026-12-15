@@ -6,6 +6,7 @@
 
 ## 说明
 
+- 文档同步由修改代码的 Agent 顺手完成：谁改代码，谁就在同一次改动中同步受影响的 `docs/` 并自查，不额外派发只读审计子 Agent。
 - 此前由 Spec Kit 自动生成的 AGENTS.md（`Active Technologies` 逐特性清单，最后更新 2026-08-31）
   **已不再维护**：其中 004–012 提到的 `ai_agent_message*` / transcript 四表属于历史演进记录，
   当前运行契约是 Execution Ledger，详见 `CLAUDE.md`。

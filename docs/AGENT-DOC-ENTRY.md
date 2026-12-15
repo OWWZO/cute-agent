@@ -9,7 +9,7 @@
 
 1. `docs/README.md`：正式文档总入口、按角色阅读路径、目录导航。
 2. `docs/DOCUMENTATION.md`：文档分层、命名、frontmatter、证据卡规则。
-3. `docs/COVERAGE-MATRIX.md`：哪些代码/功能区域已有文档，最近几轮审计补了什么。
+3. `docs/COVERAGE-MATRIX.md`：哪些代码/功能区域已有文档，最近几轮补充了什么。
 4. `docs/architecture/known-drift.md`：哪些图表、zread 初稿、历史计划不能当真相源。
 5. `docs/DOCS-VERSION.md`：整套文档已经完整吸收到的代码基线。
 
@@ -49,7 +49,7 @@
 
 责任边界见 `docs/ownership.md`，不要为了“一起改”制造空改动。
 
-单篇文档可以更新自己的 `verified_commit`；普通任务不得直接提升 `docs/DOCS-VERSION.md` 中的 `docs_code_baseline`。只有集中同步任务完成完整检查和只读子 Agent 审计后，才能提升全局基线，避免“改了一半文档却把总版本提上去”。
+单篇文档可以更新自己的 `verified_commit`；普通任务不得直接提升 `docs/DOCS-VERSION.md` 中的 `docs_code_baseline`。只有集中同步任务完成完整检查和自查后，才能提升全局基线，避免“改了一半文档却把总版本提上去”。
 
 ## 3. 收尾检查
 
@@ -61,20 +61,19 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\check-docs.ps1
 
 通过标准：`failures: 0`、`broken links: 0`、`broken code anchors: 0`。已知 diagram revision / active plan frontmatter warning 不阻塞，但要在最终回复中说明。
 
-然后派一个**只读子 Agent**审计当前 diff：
+然后由**本次修改代码的 Agent 自己**检查当前 diff，不需要额外派发只读审计子 Agent：
 
-1. 严格只读，不改文件、不 `git add` / `commit` / `push`。
-2. 先读 `docs/README.md`、`docs/COVERAGE-MATRIX.md`、`docs/DOCUMENTATION.md`、`docs/architecture/known-drift.md`。
-3. 检查当前 diff 涉及的代码是否有未沉淀的功能、工具、接口、配置、事件、测试、Agent 智能能力。
-4. 检查文档与代码是否冲突，路径是否真实存在。
-5. 如果有建议，按建议继续补文档；重复此流程。
-6. 直到子 Agent 明确输出：“没有新的高价值代码簇需要沉淀”。
+1. 查看 `docs/README.md`、`docs/COVERAGE-MATRIX.md`、`docs/DOCUMENTATION.md`、`docs/architecture/known-drift.md` 中与本次改动相关的部分。
+2. 检查当前 diff 涉及的代码是否有未沉淀的功能、工具、接口、配置、事件、测试、Agent 智能能力。
+3. 检查文档与代码是否冲突，文档中引用的路径是否真实存在。
+4. 发现缺口或冲突时，直接在同一轮改动中补齐文档、更新索引，并重新运行 `scripts/check-docs.ps1`。
+5. 直到确认：“没有新的高价值代码簇需要沉淀”后再结束任务。
 
 ## 4. 多会话协作规则
 
 - 每个 Codex / Claude 会话使用独立 branch 或 worktree，避免同时改同一份热点文档。
 - 代码与文档在同一个分支、同一次提交/PR 中交付。
-- PR 描述固定包含“文档影响面”：本次代码变更、受影响文档、已更新文档、不需更新的原因、检查结果、子 Agent 审计结论。
+- PR 描述固定包含“文档影响面”：本次代码变更、受影响文档、已更新文档、不需更新的原因、检查结果、自查结论。
 - 合并多个 PR 后，在主分支再跑一次 `scripts/check-docs.ps1`。
 - `docs/README.md`、`COVERAGE-MATRIX.md`、`feature-matrix.md`、`test-suite-map.md` 冲突时，默认保留双方新增条目，再人工去重。
 
@@ -85,4 +84,5 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\check-docs.ps1
 - 不要只改代码不改文档，却在最终回复里声称任务完成。
 - 不要新增一份与 `docs/README.md` 平行的完整文档索引。
 - 不要在 Agent 入口文档里堆长篇架构说明；入口只做导航和完成定义。
-- 不要因为改了几篇文档就提升全局文档基线；全局基线必须来自完整审计。
+- 不要因为改了几篇文档就提升全局文档基线；全局基线必须来自完整自查。
+- 不要为了完成文档同步额外派发只读审计子 Agent；文档由本次修改代码的 Agent 自己同步和自查。
