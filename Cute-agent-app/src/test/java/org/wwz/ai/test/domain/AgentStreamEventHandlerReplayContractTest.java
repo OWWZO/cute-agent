@@ -72,7 +72,7 @@ public class AgentStreamEventHandlerReplayContractTest {
                         .build()
         );
 
-        Assert.assertEquals("task", eventData(result).get("messageType"));
+        Assert.assertEquals("tool_thought", eventData(result).get("messageType"));
         Assert.assertEquals("tool_thought", frameResultMap(result).get("messageType"));
         Assert.assertEquals("先读取本地文件", frameResultMap(result).get("toolThought"));
     }
@@ -95,7 +95,7 @@ public class AgentStreamEventHandlerReplayContractTest {
         );
 
         Assert.assertEquals("5", String.valueOf(result.getEventData().get("agentType")));
-        Assert.assertEquals("task", eventData(result).get("messageType"));
+        Assert.assertEquals("result", eventData(result).get("messageType"));
         Assert.assertEquals("result", frameResultMap(result).get("messageType"));
     }
 
@@ -209,7 +209,7 @@ public class AgentStreamEventHandlerReplayContractTest {
                         .build()
         );
 
-        Assert.assertEquals("task", eventData(result).get("messageType"));
+        Assert.assertEquals("tool_call", eventData(result).get("messageType"));
         Assert.assertEquals("tool_call", frameResultMap(result).get("messageType"));
         Assert.assertEquals("running", nestedResultMap(result).get("status"));
         Assert.assertEquals("file_tool", nestedResultMap(result).get("toolName"));
@@ -253,12 +253,12 @@ public class AgentStreamEventHandlerReplayContractTest {
 
     @SuppressWarnings("unchecked")
     private Map<String, Object> frameResultMap(AgentStreamResult frame) {
-        return (Map<String, Object>) eventData(frame).get("resultMap");
+        return eventData(frame);
     }
 
     @SuppressWarnings("unchecked")
     private Map<String, Object> nestedResultMap(AgentStreamResult frame) {
-        return (Map<String, Object>) frameResultMap(frame).get("resultMap");
+        return eventData(frame);
     }
 
     private static final class TestableBaseAgentStreamEventHandler extends BaseAgentStreamEventHandler {

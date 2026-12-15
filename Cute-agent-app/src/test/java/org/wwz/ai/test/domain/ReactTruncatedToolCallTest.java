@@ -4,6 +4,7 @@ import org.junit.Assert;
 import org.junit.Test;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.wwz.ai.domain.agent.cute.config.CuteConfig;
+import org.wwz.ai.domain.agent.ledger.model.ExecutionLedgerConstants;
 import org.wwz.ai.domain.agent.runtime.agent.AgentContext;
 import org.wwz.ai.domain.agent.runtime.agent.ReactImplAgent;
 import org.wwz.ai.domain.agent.runtime.agent.ToolExecutionOutcome;
@@ -27,6 +28,8 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -94,9 +97,9 @@ public class ReactTruncatedToolCallTest {
         RecordingAgent agent = new RecordingAgent(newContext("trunc-recovery-success"));
         LLM llm = mock(LLM.class);
         agent.setLlm(llm);
-        when(llm.askTool(any(), anyList(), any(), any(), any(), any(), anyBoolean(), anyInt()))
-                .thenReturn(CompletableFuture.completedFuture(textLengthResponse("半截一")));
-        when(llm.askTool(any(), anyList(), any(), any(), any(), any(), anyBoolean(), anyBoolean(), anyInt()))
+        when(llm.askTool(any(), anyList(), any(), any(), any(), any(),
+                anyBoolean(), anyBoolean(), anyInt(), anyString()))
+                .thenReturn(CompletableFuture.completedFuture(textLengthResponse("半截一")))
                 .thenReturn(CompletableFuture.completedFuture(textLengthResponse("半截二")))
                 .thenReturn(CompletableFuture.completedFuture(LLM.ToolCallResponse.builder()
                         .content("完整答案")
@@ -105,8 +108,12 @@ public class ReactTruncatedToolCallTest {
 
         Assert.assertTrue(agent.think());
         Assert.assertEquals("完整答案", agent.act());
-        verify(llm).askTool(any(), anyList(), any(), any(), any(), any(), anyBoolean(), anyInt());
-        verify(llm, times(2)).askTool(any(), anyList(), any(), any(), any(), any(), anyBoolean(), anyBoolean(), anyInt());
+        verify(llm, times(1)).askTool(any(), anyList(), any(), any(), any(), any(),
+                anyBoolean(), anyBoolean(), anyInt(),
+                eq(ExecutionLedgerConstants.CALL_KIND_ASK_TOOL));
+        verify(llm, times(2)).askTool(any(), anyList(), any(), any(), any(), any(),
+                anyBoolean(), anyBoolean(), anyInt(),
+                eq(ExecutionLedgerConstants.CALL_KIND_INTERNAL_ASK_TOOL_RECOVERY));
     }
 
     @Test
@@ -114,15 +121,20 @@ public class ReactTruncatedToolCallTest {
         RecordingAgent agent = new RecordingAgent(newContext("trunc-recovery-limit"));
         LLM llm = mock(LLM.class);
         agent.setLlm(llm);
-        when(llm.askTool(any(), anyList(), any(), any(), any(), any(), anyBoolean(), anyInt()))
-                .thenReturn(CompletableFuture.completedFuture(textLengthResponse("仍然截断")));
-        when(llm.askTool(any(), anyList(), any(), any(), any(), any(), anyBoolean(), anyBoolean(), anyInt()))
+        when(llm.askTool(any(), anyList(), any(), any(), any(), any(),
+                anyBoolean(), anyBoolean(), anyInt(), anyString()))
                 .thenReturn(CompletableFuture.completedFuture(textLengthResponse("仍然截断")));
 
         Assert.assertTrue(agent.think());
+        String actResult = agent.act();
+        Assert.assertTrue(actResult.startsWith("Terminated:"));
         Assert.assertEquals(AgentState.ERROR, agent.getState());
-        verify(llm).askTool(any(), anyList(), any(), any(), any(), any(), anyBoolean(), anyInt());
-        verify(llm, times(4)).askTool(any(), anyList(), any(), any(), any(), any(), anyBoolean(), anyBoolean(), anyInt());
+        verify(llm, times(1)).askTool(any(), anyList(), any(), any(), any(), any(),
+                anyBoolean(), anyBoolean(), anyInt(),
+                eq(ExecutionLedgerConstants.CALL_KIND_ASK_TOOL));
+        verify(llm, times(4)).askTool(any(), anyList(), any(), any(), any(), any(),
+                anyBoolean(), anyBoolean(), anyInt(),
+                eq(ExecutionLedgerConstants.CALL_KIND_INTERNAL_ASK_TOOL_RECOVERY));
     }
 
     private static LLM.ToolCallResponse textLengthResponse(String content) {
@@ -165,6 +177,7 @@ public class ReactTruncatedToolCallTest {
                 .requestId("req-trunc")
                 .sessionId(sessionId)
                 .query("q")
+                .isStream(Boolean.FALSE)
                 .toolCollection(new ToolCollection())
                 .runtimeDependencies(CuteRuntimeTestSupport.runtimeDependencies(config))
                 .printer(new NoopPrinter())

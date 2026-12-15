@@ -123,7 +123,7 @@ public class PlanSolveExecutionLedgerIntegrationTest {
 
         Assert.assertEquals(2, historyFrames.size());
         Assert.assertEquals("plan_thought", eventMessageType(historyFrames.get(0)));
-        Assert.assertEquals("task", eventMessageType(historyFrames.get(1)));
+        Assert.assertEquals("result", eventMessageType(historyFrames.get(1)));
         Assert.assertEquals("result", nestedMessageType(historyFrames.get(1)));
         Assert.assertEquals("已停止，但保留当前结果", nestedResult(historyFrames.get(1)));
         Assert.assertEquals(Integer.valueOf(ExecutionLedgerConstants.STATUS_STOPPED),
@@ -137,12 +137,12 @@ public class PlanSolveExecutionLedgerIntegrationTest {
 
     @SuppressWarnings("unchecked")
     private String nestedMessageType(AgentStreamResult frame) {
-        return String.valueOf(((Map<String, Object>) ((Map<String, Object>) frame.getEventData().get("eventData")).get("resultMap")).get("messageType"));
+        return String.valueOf(((Map<String, Object>) frame.getEventData().get("eventData")).get("messageType"));
     }
 
     @SuppressWarnings("unchecked")
     private String nestedResult(AgentStreamResult frame) {
-        return String.valueOf(((Map<String, Object>) ((Map<String, Object>) frame.getEventData().get("eventData")).get("resultMap")).get("result"));
+        return String.valueOf(((Map<String, Object>) frame.getEventData().get("eventData")).get("result"));
     }
 
     @SuppressWarnings("unchecked")

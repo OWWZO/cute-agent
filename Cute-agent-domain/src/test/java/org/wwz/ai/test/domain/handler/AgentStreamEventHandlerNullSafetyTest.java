@@ -78,9 +78,13 @@ public class AgentStreamEventHandlerNullSafetyTest {
 
         Assert.assertNotNull(result);
         Map<?, ?> eventData = (Map<?, ?>) result.getEventData().get("eventData");
-        Map<?, ?> projected = (Map<?, ?>) eventData.get("resultMap");
-        Assert.assertEquals("subagent_start", projected.get("messageType"));
-        Assert.assertEquals("call-agent-1", projected.get("parentToolUseId"));
+        Assert.assertFalse(eventData.containsKey("resultMap"));
+        Assert.assertEquals("subagent_start", eventData.get("messageType"));
+        Assert.assertEquals("call-agent-1", eventData.get("parentToolUseId"));
+        Assert.assertEquals("sub_agent_1", eventData.get("childSessionId"));
+        Assert.assertEquals("sub:agent-1", eventData.get("childRequestId"));
+        Assert.assertEquals("agent-1", eventData.get("subAgentId"));
+        Assert.assertEquals("Explore", eventData.get("subAgentType"));
     }
 
     @Test

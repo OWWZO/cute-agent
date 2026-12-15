@@ -43,7 +43,8 @@ public class ReactEmptyCompletionTest {
         ReactImplAgent agent = new ReactImplAgent(newContext("empty-retry"));
         LLM llm = mock(LLM.class);
         agent.setLlm(llm);
-        when(llm.askTool(any(), anyList(), any(), any(), any(), any(), anyBoolean(), anyInt()))
+        when(llm.askTool(any(), anyList(), any(), any(), any(), any(),
+                anyBoolean(), anyBoolean(), anyInt(), anyString()))
                 .thenReturn(CompletableFuture.completedFuture(emptyResponse()))
                 .thenReturn(CompletableFuture.completedFuture(answer("最终答案")));
 
@@ -51,7 +52,8 @@ public class ReactEmptyCompletionTest {
         Assert.assertEquals("最终答案", agent.act());
         Assert.assertEquals(AgentState.FINISHED, agent.getState());
         verify(llm, times(2)).askTool(
-                any(), anyList(), any(), any(), any(), any(), anyBoolean(), anyInt());
+                any(), anyList(), any(), any(), any(), any(),
+                anyBoolean(), anyBoolean(), anyInt(), anyString());
     }
 
     @Test
@@ -59,7 +61,8 @@ public class ReactEmptyCompletionTest {
         ReactImplAgent agent = new ReactImplAgent(newContext("empty-exhausted"));
         LLM llm = mock(LLM.class);
         agent.setLlm(llm);
-        when(llm.askTool(any(), anyList(), any(), any(), any(), any(), anyBoolean(), anyInt()))
+        when(llm.askTool(any(), anyList(), any(), any(), any(), any(),
+                anyBoolean(), anyBoolean(), anyInt(), anyString()))
                 .thenReturn(CompletableFuture.completedFuture(emptyResponse()));
 
         Assert.assertFalse(agent.think());
@@ -72,7 +75,8 @@ public class ReactEmptyCompletionTest {
         Assert.assertFalse(
                 org.apache.commons.lang3.StringUtils.isBlank(last.getContent()));
         verify(llm, times(3)).askTool(
-                any(), anyList(), any(), any(), any(), any(), anyBoolean(), anyInt());
+                any(), anyList(), any(), any(), any(), any(),
+                anyBoolean(), anyBoolean(), anyInt(), anyString());
     }
 
     @Test
@@ -101,7 +105,8 @@ public class ReactEmptyCompletionTest {
         ReactImplAgent agent = new ReactImplAgent(context);
         LLM llm = mock(LLM.class);
         agent.setLlm(llm);
-        when(llm.askTool(any(), anyList(), any(), any(), any(), any(), anyBoolean(), anyInt()))
+        when(llm.askTool(any(), anyList(), any(), any(), any(), any(),
+                anyBoolean(), anyBoolean(), anyInt(), anyString()))
                 .thenAnswer(invocation -> {
                     cancellation.cancel(RunCancellation.REASON_USER_STOP);
                     return CompletableFuture.completedFuture(emptyResponse());
@@ -110,7 +115,8 @@ public class ReactEmptyCompletionTest {
         Assert.assertFalse(agent.think());
         Assert.assertNotEquals(AgentState.ERROR, agent.getState());
         verify(llm, times(1)).askTool(
-                any(), anyList(), any(), any(), any(), any(), anyBoolean(), anyInt());
+                any(), anyList(), any(), any(), any(), any(),
+                anyBoolean(), anyBoolean(), anyInt(), anyString());
     }
 
     @Test

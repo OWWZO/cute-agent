@@ -230,7 +230,7 @@ public class AgentStreamProjectionBufferTest {
         eventData.put("messageType", messageType);
         eventData.put("isFinal", isFinal);
         eventData.put("result", text);
-        eventData.put("resultMap", new HashMap<>(Map.of("toolCallId", toolCallId)));
+        eventData.put("toolCallId", toolCallId);
         return wrap(eventData);
     }
 
@@ -242,7 +242,7 @@ public class AgentStreamProjectionBufferTest {
         eventData.put("messageId", "skeleton-" + toolCallId);
         eventData.put("messageType", messageType);
         eventData.put("isFinal", isFinal);
-        eventData.put("resultMap", new HashMap<>(Map.of("toolCallId", toolCallId)));
+        eventData.put("toolCallId", toolCallId);
         return wrap(eventData);
     }
 

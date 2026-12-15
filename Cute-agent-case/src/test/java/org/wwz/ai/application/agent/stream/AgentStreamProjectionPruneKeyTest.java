@@ -9,17 +9,10 @@ import java.util.Map;
 public class AgentStreamProjectionPruneKeyTest {
 
     @Test
-    public void resolvesDeepSearchToolCallIdFromNestedResultMap() {
-        Map<String, Object> stage = new HashMap<>();
-        stage.put("messageType", "deep_search");
-        stage.put("toolCallId", "call-deep");
-
-        Map<String, Object> resultMap = new HashMap<>();
-        resultMap.put("resultMap", stage);
-
+    public void resolvesDeepSearchToolCallIdFromEventData() {
         Map<String, Object> eventData = new HashMap<>();
-        eventData.put("messageType", "task");
-        eventData.put("resultMap", resultMap);
+        eventData.put("messageType", "deep_search");
+        eventData.put("toolCallId", "call-deep");
 
         Assert.assertEquals(
                 "tool:call-deep",

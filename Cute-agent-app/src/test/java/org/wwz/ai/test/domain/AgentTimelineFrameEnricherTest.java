@@ -48,12 +48,8 @@ public class AgentTimelineFrameEnricherTest {
         task.put("parentToolUseId", "call-parent");
         task.put("subAgentId", "agent-child");
         task.put("status", "success");
-        Map<String, Object> eventData = new LinkedHashMap<>();
-        eventData.put("messageType", "task");
-        eventData.put("messageId", "msg-child");
-        eventData.put("resultMap", task);
         Map<String, Object> resultMap = new LinkedHashMap<>();
-        resultMap.put("eventData", eventData);
+        resultMap.put("eventData", task);
         AgentSessionStreamFrame frame = AgentSessionStreamFrame.builder()
                 .status("success")
                 .finished(false)
@@ -80,12 +76,8 @@ public class AgentTimelineFrameEnricherTest {
         task.put("parentToolUseId", "call-parent");
         task.put("subAgentId", "agent-child");
         task.put("status", "success");
-        Map<String, Object> eventData = new LinkedHashMap<>();
-        eventData.put("messageType", "task");
-        eventData.put("messageId", "msg-child");
-        eventData.put("resultMap", task);
         Map<String, Object> resultMap = new LinkedHashMap<>();
-        resultMap.put("eventData", eventData);
+        resultMap.put("eventData", task);
         AgentSessionStreamFrame frame = AgentSessionStreamFrame.builder()
                 .status("success")
                 .finished(true)
@@ -110,14 +102,8 @@ public class AgentTimelineFrameEnricherTest {
         task.put("status", status);
         task.put("isFinal", finished);
         task.put("finish", finished);
-
-        Map<String, Object> eventData = new LinkedHashMap<>();
-        eventData.put("messageType", "task");
-        eventData.put("messageId", "msg-1");
-        eventData.put("resultMap", task);
-
         Map<String, Object> resultMap = new LinkedHashMap<>();
-        resultMap.put("eventData", eventData);
+        resultMap.put("eventData", task);
         return AgentSessionStreamFrame.builder()
                 .status(status)
                 .finished(finished)

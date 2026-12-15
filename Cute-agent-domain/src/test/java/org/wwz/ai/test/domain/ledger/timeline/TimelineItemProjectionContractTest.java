@@ -29,7 +29,7 @@ public class TimelineItemProjectionContractTest {
         livePayload.put("subAgentType", "general-purpose");
         livePayload.put("status", "success");
         livePayload.put("result", "done");
-        Map<String, Object> replayPayload = nestedReplayPayload(livePayload);
+        Map<String, Object> replayPayload = flatReplayPayload(livePayload);
 
         TimelineItemView live = TimelineItemProjection.projectEvent(
                 "req-1", "parent-session", 1, livePayload, "success", false);
@@ -55,18 +55,18 @@ public class TimelineItemProjectionContractTest {
                 "running", false);
 
         Map<String, Object> eventData = eventData(replay);
-        Map<String, Object> resultMap = map(eventData.get("resultMap"));
-        Assert.assertTrue(resultMap.get("childSessionId") == null
-                || String.valueOf(resultMap.get("childSessionId")).isBlank());
-        Assert.assertTrue(resultMap.get("childRequestId") == null
-                || String.valueOf(resultMap.get("childRequestId")).isBlank());
-        Assert.assertTrue(resultMap.get("parentToolUseId") == null
-                || String.valueOf(resultMap.get("parentToolUseId")).isBlank());
+        Assert.assertFalse(eventData.containsKey("resultMap"));
+        Assert.assertTrue(eventData.get("childSessionId") == null
+                || String.valueOf(eventData.get("childSessionId")).isBlank());
+        Assert.assertTrue(eventData.get("childRequestId") == null
+                || String.valueOf(eventData.get("childRequestId")).isBlank());
+        Assert.assertTrue(eventData.get("parentToolUseId") == null
+                || String.valueOf(eventData.get("parentToolUseId")).isBlank());
     }
 
     @Test
-    public void nestedSubAgentDispatchKeepsAllIdentityFields() {
-        Map<String, Object> nested = Map.of(
+    public void flatSubAgentDispatchKeepsAllIdentityFields() {
+        Map<String, Object> event = Map.of(
                 "messageType", "tool_call",
                 "toolCallId", "nested-tool",
                 "childSessionId", "child-session-2",
@@ -76,17 +76,17 @@ public class TimelineItemProjectionContractTest {
                 "subAgentType", "general-purpose",
                 "status", "running"
         );
-        Map<String, Object> event = Map.of("messageType", "task", "resultMap", nested);
 
         TimelineItemView view = TimelineItemProjection.projectEvent(
                 "req-1", "parent-session", 1, event, "running", false);
-        Map<String, Object> resultMap = map(eventData(view).get("resultMap"));
+        Map<String, Object> eventData = eventData(view);
 
-        Assert.assertEquals("child-session-2", resultMap.get("childSessionId"));
-        Assert.assertEquals("child-req-2", resultMap.get("childRequestId"));
-        Assert.assertEquals("parent-tool-1", resultMap.get("parentToolUseId"));
-        Assert.assertEquals("sub-agent-2", resultMap.get("subAgentId"));
-        Assert.assertEquals("general-purpose", resultMap.get("subAgentType"));
+        Assert.assertFalse(eventData.containsKey("resultMap"));
+        Assert.assertEquals("child-session-2", eventData.get("childSessionId"));
+        Assert.assertEquals("child-req-2", eventData.get("childRequestId"));
+        Assert.assertEquals("parent-tool-1", eventData.get("parentToolUseId"));
+        Assert.assertEquals("sub-agent-2", eventData.get("subAgentId"));
+        Assert.assertEquals("general-purpose", eventData.get("subAgentType"));
     }
 
     @Test
@@ -101,7 +101,7 @@ public class TimelineItemProjectionContractTest {
             TimelineItemView live = TimelineItemProjection.projectEvent(
                     "req-1", "session-1", 1, payload, "running", false);
             TimelineItemView replay = TimelineItemProjection.projectEvent(
-                    "req-1", "session-1", 2, nestedReplayPayload(payload), "success", true);
+                    "req-1", "session-1", 2, flatReplayPayload(payload), "success", true);
             Assert.assertEquals(live.getStatus(), replay.getStatus());
         }
     }
@@ -129,10 +129,12 @@ public class TimelineItemProjectionContractTest {
         }
     }
 
-    private static Map<String, Object> nestedReplayPayload(Map<String, Object> source) {
+    private static Map<String, Object> flatReplayPayload(Map<String, Object> source) {
         Map<String, Object> payload = new LinkedHashMap<>(source);
-        payload.put("resultMap", source);
-        return Map.of("messageType", "task", "resultMap", payload);
+        payload.putIfAbsent("taskId", "task-1");
+        payload.putIfAbsent("taskOrder", 1);
+        payload.putIfAbsent("messageOrder", 1);
+        return payload;
     }
 
     @SuppressWarnings("unchecked")
@@ -142,9 +144,4 @@ public class TimelineItemProjectionContractTest {
         return new LinkedHashMap<>((Map<String, Object>) value);
     }
 
-    @SuppressWarnings("unchecked")
-    private static Map<String, Object> map(Object value) {
-        Assert.assertTrue(value instanceof Map<?, ?>);
-        return new LinkedHashMap<>((Map<String, Object>) value);
-    }
 }

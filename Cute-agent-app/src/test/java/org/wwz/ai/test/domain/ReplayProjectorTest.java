@@ -245,9 +245,9 @@ public class ReplayProjectorTest {
 
         Assert.assertEquals(3, frames.size());
         Assert.assertEquals("plan_thought", eventMessageType(frames.get(0)));
-        Assert.assertEquals("task", eventMessageType(frames.get(1)));
+        Assert.assertEquals("tool_thought", eventMessageType(frames.get(1)));
         Assert.assertEquals("tool_thought", frameResultMap(frames.get(1)).get("messageType"));
-        Assert.assertEquals("task", eventMessageType(frames.get(2)));
+        Assert.assertEquals("result", eventMessageType(frames.get(2)));
         Assert.assertEquals("result", frameResultMap(frames.get(2)).get("messageType"));
         Assert.assertEquals("先拆分执行计划", frameResultMap(frames.get(0)).get("planThought"));
         Assert.assertEquals("准备执行搜索工具", frameResultMap(frames.get(1)).get("toolThought"));
@@ -277,7 +277,7 @@ public class ReplayProjectorTest {
                 .build());
 
         Assert.assertEquals(1, frames.size());
-        Assert.assertEquals("task", eventMessageType(frames.get(0)));
+        Assert.assertEquals("tool_thought", eventMessageType(frames.get(0)));
         Assert.assertEquals("tool_thought", frameResultMap(frames.get(0)).get("messageType"));
         Assert.assertEquals("准备执行搜索工具", frameResultMap(frames.get(0)).get("toolThought"));
     }
@@ -424,7 +424,7 @@ public class ReplayProjectorTest {
                 .build());
 
         Assert.assertEquals(1, frames.size());
-        Assert.assertEquals("task", eventMessageType(frames.get(0)));
+        Assert.assertEquals("task_summary", eventMessageType(frames.get(0)));
         Assert.assertEquals("task_summary", frameResultMap(frames.get(0)).get("messageType"));
         Assert.assertEquals("本轮任务已完成", frameResultMap(frames.get(0)).get("taskSummary"));
     }
@@ -841,7 +841,7 @@ public class ReplayProjectorTest {
 
     @SuppressWarnings("unchecked")
     private Map<String, Object> nestedResultMap(ProjectedReplayEvent event) {
-        return (Map<String, Object>) ((Map<String, Object>) event.getResultMap()).get("resultMap");
+        return (Map<String, Object>) event.getResultMap();
     }
 
     @SuppressWarnings("unchecked")
@@ -890,7 +890,7 @@ public class ReplayProjectorTest {
 
     @SuppressWarnings("unchecked")
     private Map<String, Object> frameResultMap(AgentStreamResult frame) {
-        return (Map<String, Object>) ((Map<String, Object>) frame.getEventData().get("eventData")).get("resultMap");
+        return (Map<String, Object>) frame.getEventData().get("eventData");
     }
 
     @SuppressWarnings("unchecked")

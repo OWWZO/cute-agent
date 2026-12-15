@@ -71,10 +71,9 @@ public class HistoryReplayPrinterTest {
                 .build();
     }
 
-    private static AgentStreamResult frame(Map<String, Object> nestedResultMap) {
-        Map<String, Object> eventData = new LinkedHashMap<>();
-        eventData.put("taskId", "task-1");
-        eventData.put("resultMap", nestedResultMap);
+    private static AgentStreamResult frame(Map<String, Object> flatEventData) {
+        Map<String, Object> eventData = new LinkedHashMap<>(flatEventData);
+        eventData.putIfAbsent("taskId", "task-1");
         Map<String, Object> outer = new LinkedHashMap<>();
         outer.put("eventData", eventData);
         return AgentStreamResult.builder()

@@ -149,12 +149,12 @@ public class ReactExecutionLedgerIntegrationTest {
 
     @SuppressWarnings("unchecked")
     private String nestedMessageType(AgentStreamResult frame) {
-        return String.valueOf(((Map<String, Object>) ((Map<String, Object>) frame.getEventData().get("eventData")).get("resultMap")).get("messageType"));
+        return String.valueOf(((Map<String, Object>) frame.getEventData().get("eventData")).get("messageType"));
     }
 
     @SuppressWarnings("unchecked")
     private String nestedPlannerRoundId(AgentStreamResult frame) {
-        Object plannerRoundId = ((Map<String, Object>) ((Map<String, Object>) frame.getEventData().get("eventData")).get("resultMap")).get("plannerRoundId");
+        Object plannerRoundId = ((Map<String, Object>) frame.getEventData().get("eventData")).get("plannerRoundId");
         return plannerRoundId == null ? null : String.valueOf(plannerRoundId);
     }
 

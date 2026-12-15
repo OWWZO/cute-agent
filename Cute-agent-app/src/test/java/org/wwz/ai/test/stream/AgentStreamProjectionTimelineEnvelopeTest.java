@@ -52,7 +52,7 @@ public class AgentStreamProjectionTimelineEnvelopeTest {
         // 实时 file 帧允许携带临时展示身份；该帧不会写入 ai_agent_timeline_item。
         Assert.assertEquals("artifact:call-file", frame.getItemId());
         Assert.assertEquals("file", frame.getResultMap().get("eventData") instanceof Map<?, ?> eventData
-                ? ((Map<?, ?>) ((Map<?, ?>) eventData).get("resultMap")).get("messageType")
+                ? eventData.get("messageType")
                 : null);
     }
 
@@ -100,13 +100,8 @@ public class AgentStreamProjectionTimelineEnvelopeTest {
             task.put("fileName", text);
         }
 
-        Map<String, Object> eventData = new LinkedHashMap<>();
-        eventData.put("messageType", "task");
-        eventData.put("messageId", messageId);
-        eventData.put("resultMap", task);
-
         Map<String, Object> resultMap = new LinkedHashMap<>();
-        resultMap.put("eventData", eventData);
+        resultMap.put("eventData", task);
         return AgentStreamEvent.builder()
                 .requestId("req-1")
                 .messageId(messageId)

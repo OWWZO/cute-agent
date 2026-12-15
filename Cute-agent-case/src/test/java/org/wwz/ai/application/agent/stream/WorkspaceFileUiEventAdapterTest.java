@@ -38,7 +38,7 @@ public class WorkspaceFileUiEventAdapterTest {
         Assert.assertEquals(0L, frame.getEventSeq());
         @SuppressWarnings("unchecked")
         Map<String, Object> eventData =
-                (Map<String, Object>) frame.getResultMap().get("eventData");
+                (Map<String, Object>) frame.getResultMap();
         Assert.assertEquals("file", eventData.get("messageType"));
         Assert.assertEquals("root-session", frame.getReqId());
     }
