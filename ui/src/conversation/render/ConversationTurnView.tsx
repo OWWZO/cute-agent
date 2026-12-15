@@ -1,4 +1,12 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  type ReactNode,
+  memo,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { Sparkles } from "lucide-react";
 
 import AttachmentList from "@/components/AttachmentList";
@@ -41,6 +49,9 @@ type ConversationTurnViewProps = {
   onChangePlan?: () => void;
   onUndo?: () => void;
   onReview?: (sessionId: string, requestIds: string[]) => void;
+  onReplayTurn?: (turnId: string) => void;
+  replayInstanceId?: string;
+  replayControls?: ReactNode;
   onRequestReplay?: (requestId: string) => Promise<unknown> | void;
   replayLoading?: boolean;
   /** summary 首屏之后，用户展开某一轮时补完整执行轨迹。 */
@@ -239,6 +250,9 @@ export const ConversationTurnView = memo(function ConversationTurnView({
   onChangePlan,
   onUndo,
   onReview,
+  onReplayTurn,
+  replayInstanceId,
+  replayControls,
   onRequestReplay,
   replayLoading = false,
   onLoadTrajectory,
@@ -247,6 +261,8 @@ export const ConversationTurnView = memo(function ConversationTurnView({
   fallbackUserText,
 }: ConversationTurnViewProps) {
   const files = useMemo(() => attachmentFiles(unit), [unit]);
+  const replayMode = Boolean(replayInstanceId);
+  const streamingActive = streaming || replayMode;
   const conclusionRow = useMemo(() => finalAssistantRow(unit), [unit]);
   // 终答只允许在本轮最后一行时进入底部结论位；否则原位渲染，保证行不搬家。
   const finalRow = useMemo(
@@ -315,6 +331,11 @@ export const ConversationTurnView = memo(function ConversationTurnView({
     (needsTrajectoryProbe && Boolean(onLoadTrajectory));
   const [trajectoryLoading, setTrajectoryLoading] = useState(false);
   const trajectoryRequestedRef = useRef(false);
+  useEffect(() => {
+    if (replayInstanceId) {
+      setProcessOpen(true);
+    }
+  }, [replayInstanceId]);
   const loadTrajectory = useCallback(() => {
     if ((!hiddenTrajectory && !needsTrajectoryProbe) || !onLoadTrajectory) {
       return;
@@ -372,11 +393,11 @@ export const ConversationTurnView = memo(function ConversationTurnView({
             ...chat,
             loading:
               replayLoading ||
-              (streaming && turnRunning && finalRow.status === "RUNNING"),
+              (streamingActive && turnRunning && finalRow.status === "RUNNING"),
             conclusion: conclusionTask(finalRow),
           })
         : chat,
-    [chat, finalRow, replayLoading, streaming, turnRunning]
+    [chat, finalRow, replayLoading, streamingActive, turnRunning]
   );
   const replayChat = useMemo(
     () =>
@@ -409,6 +430,12 @@ export const ConversationTurnView = memo(function ConversationTurnView({
     }
     onReview(sessionId, requestIds);
   }, [onReview, requestIds, sessionId]);
+  const handleReplayTurn = useCallback(() => {
+    if (!onReplayTurn || !unit.turnId) {
+      return;
+    }
+    onReplayTurn(unit.turnId);
+  }, [onReplayTurn, unit.turnId]);
 
   return (
     <section
@@ -442,6 +469,11 @@ export const ConversationTurnView = memo(function ConversationTurnView({
           fallbackUserText={fallbackUserText}
         />
       )}
+      {replayControls ? (
+        <div className="mt-3 w-full max-w-[min(960px,100%)]">
+          {replayControls}
+        </div>
+      ) : null}
       {unit.status === "RUNNING" && unit.startedAt ? (
         <div className="mt-2 w-full">
           <TurnWorkStatus startedAt={unit.startedAt} />
@@ -470,7 +502,7 @@ export const ConversationTurnView = memo(function ConversationTurnView({
                   chat={chat}
                   sessionId={sessionId}
                   sessionArtifactFiles={sessionArtifactFiles}
-                  streaming={streaming && turnRunning}
+                  streaming={streamingActive && turnRunning}
                   onChangeFile={onChangeFile}
                   onOpenTask={onOpenTask}
                   onOpenAgent={onOpenAgent}
@@ -492,7 +524,7 @@ export const ConversationTurnView = memo(function ConversationTurnView({
                   chat={chat}
                   sessionId={sessionId}
                   sessionArtifactFiles={sessionArtifactFiles}
-                  streaming={streaming && turnRunning}
+                  streaming={streamingActive && turnRunning}
                   onChangeFile={onChangeFile}
                   onOpenTask={onOpenTask}
                   onOpenAgent={onOpenAgent}
@@ -521,7 +553,7 @@ export const ConversationTurnView = memo(function ConversationTurnView({
                     chat={chat}
                     sessionId={sessionId}
                     sessionArtifactFiles={sessionArtifactFiles}
-                    streaming={streaming && turnRunning}
+                    streaming={streamingActive && turnRunning}
                     stackPosition={
                       block.rows.length === 1
                         ? "single"
@@ -553,6 +585,14 @@ export const ConversationTurnView = memo(function ConversationTurnView({
             sessionArtifactFiles={sessionArtifactFiles}
             onOpenWorkspaceFiles={onOpenWorkspaceFiles}
             onReview={onReview ? handleReview : undefined}
+            onReplay={
+              onReplayTurn &&
+              unit.status !== "RUNNING" &&
+              unit.status !== "WAITING_INPUT"
+                ? handleReplayTurn
+                : undefined
+            }
+            replayActive={replayMode}
           />
         </div>
       ) : null}

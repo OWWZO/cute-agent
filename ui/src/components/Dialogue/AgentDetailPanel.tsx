@@ -33,6 +33,7 @@ import {
 import { useConversationProjection } from "@/conversation/data/useConversationProjection";
 import { resyncSessionConnection } from "@/conversation/data/sessionConnection";
 import { SessionPane } from "@/conversation/SessionPane";
+import { useTurnReplayContext } from "@/conversation/replay/TurnReplayContext";
 
 /**
  * 子会话真实详情面板开关（前端侧，与后端 autobots.agent.subagent-isolated-session 成对）。
@@ -119,10 +120,32 @@ export const AgentDetailPanel = memo(function AgentDetailPanel({
   const childSessionId = SUBAGENT_CHILD_SESSION_ENABLED
     ? previewChildSessionId || previewRef.childSessionId || sub.childSessionId
     : "";
-  const projection = useConversationProjection(
-    childSessionId,
-    Boolean(childSessionId)
+  const replayContext = useTurnReplayContext();
+  const replayHostSessionId = chat?.sessionId || "";
+  const replayHostTurnId =
+    replayContext?.turnIds[replayHostSessionId] ?? "";
+  const replayHostRunIds =
+    replayContext?.turnRunIds[replayHostSessionId] ?? [];
+  const replayHostActive = Boolean(
+    replayContext?.active &&
+      replayHostTurnId &&
+      (replayHostTurnId === chat?.requestId ||
+        replayHostRunIds.includes(chat?.requestId || "")) &&
+      (replayContext.projections[replayHostSessionId] ||
+        replayContext.projections[childSessionId] ||
+        replayContext.missingSessionIds.has(childSessionId))
   );
+  const replayChildProjection =
+    replayHostActive && childSessionId
+      ? replayContext?.projections[childSessionId]
+      : undefined;
+  const replayChildMissing =
+    replayHostActive && Boolean(childSessionId) && !replayChildProjection;
+  const liveProjection = useConversationProjection(
+    childSessionId,
+    Boolean(childSessionId) && !replayHostActive
+  );
+  const projection = replayChildProjection ?? liveProjection;
   // 身份只有两种真实状态：还在建立（运行中）或账本里确实没有独立会话。
   // “主会话 chatList 里找不到卡”不再参与判定，嵌套 tab 因此不会误报。
   const childSessionIdentityPending =
@@ -385,12 +408,14 @@ export const AgentDetailPanel = memo(function AgentDetailPanel({
           </div>
         ) : null}
 
-        {childSessionId ? (
+        {childSessionId && !replayChildMissing ? (
           <SessionPane
             sessionId={childSessionId}
             projection={projection}
             emptyHint={
-              sub.status === "running"
+              replayHostActive
+                ? "正在回放子 Agent 轨迹…"
+                : sub.status === "running"
                 ? "正在读取子会话轨迹…"
                 : "该子 Agent 没有可用的独立会话轨迹"
             }
@@ -403,6 +428,12 @@ export const AgentDetailPanel = memo(function AgentDetailPanel({
             onOpenWorkspaceFiles={onOpenWorkspaceFiles}
             defaultToolGroupsOpen
           />
+        ) : null}
+
+        {replayChildMissing ? (
+          <div className="kimi-detail-panel-empty">
+            子会话回放数据不可用
+          </div>
         ) : null}
 
         {SUBAGENT_CHILD_SESSION_ENABLED && childSessionIdentityPending ? (
@@ -424,7 +455,7 @@ export const AgentDetailPanel = memo(function AgentDetailPanel({
 
       {/* 输入框必须在滚动区之外：放进 .kimi-detail-panel-body 会随内容一起滚走，
           且自动滚到底时会被推到消息上方，看起来像叠在一起。 */}
-      {childSessionId ? (
+      {childSessionId && !replayHostActive ? (
         <div className="kimi-detail-panel-composer">
           <SessionComposer
             sessionId={childSessionId}

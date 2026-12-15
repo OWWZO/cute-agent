@@ -176,6 +176,23 @@ describe("ConversationTurnView", () => {
     expect(html).toContain('data-conversation-turn="req-1"');
   });
 
+  it("回放模式下复用同一轮组件并展示回放控制条与触发生成入口", () => {
+    const html = renderToStaticMarkup(
+      <ConversationTurnView
+        unit={unit()}
+        sessionId="session-1"
+        onReplayTurn={vi.fn()}
+        replayInstanceId="replay-1"
+        replayControls={<div data-testid="replay-controls-stub" />}
+      />
+    );
+
+    expect(html).toContain('data-conversation-turn="req-1"');
+    expect(html).toContain("回放本轮执行轨迹");
+    expect(html).toContain('data-testid="replay-controls-stub"');
+    expect(html).toContain("读完了");
+  });
+
   it("does not render turn actions when callbacks are absent", () => {
     const html = renderToStaticMarkup(
       <ConversationTurnView unit={unit()} sessionId="session-1" />

@@ -16,7 +16,17 @@ export const ConclusionSection: FC<{
   sessionArtifactFiles?: CHAT.TFile[];
   onOpenWorkspaceFiles?: () => void;
   onReview?: () => void;
-}> = ({ chat, changeFile, sessionArtifactFiles, onOpenWorkspaceFiles, onReview }) => {
+  onReplay?: () => void;
+  replayActive?: boolean;
+}> = ({
+  chat,
+  changeFile,
+  sessionArtifactFiles,
+  onOpenWorkspaceFiles,
+  onReview,
+  onReplay,
+  replayActive = false,
+}) => {
   const summaryText = resolveTaskSummaryText(chat.conclusion);
   const summary = summaryText || "任务已完成";
   const summaryStreaming =
@@ -68,11 +78,13 @@ export const ConclusionSection: FC<{
             messageId={chat.requestId}
           />
         </MessageContent>
-        {!summaryStreaming && (summaryText || onReview) ? (
+        {!summaryStreaming && (summaryText || onReview || onReplay) ? (
           <MessageToolbar
             response={summaryText}
             alwaysVisible
             onReview={onReview}
+            onReplay={onReplay}
+            replayActive={replayActive}
           />
         ) : null}
       </Message>

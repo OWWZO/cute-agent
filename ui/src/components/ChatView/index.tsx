@@ -145,6 +145,9 @@ import { useConversationProjection } from "@/conversation/data/useConversationPr
 import { isTurnSummaryFirst } from "@/conversation/data/turnSummaryMode";
 import { ConversationTurnView } from "@/conversation/render/ConversationTurnView";
 import { conversationPlanFromState } from "@/conversation/render/ConversationRowView";
+import { TurnReplayContext, useTurnReplayContext } from "@/conversation/replay/TurnReplayContext";
+import { TurnReplayControls } from "@/conversation/replay/TurnReplayControls";
+import { useTurnReplay } from "@/conversation/replay/useTurnReplay";
 import {
   conversationUnitsToTurnSummaries,
   conversationUnitsToPlan,
@@ -382,16 +385,55 @@ const AgentPreviewTab = memo(function AgentPreviewTab({
 }) {
   const sourceSessionId = tab.previewIdentity?.sourceSessionId || "";
   const externalSource = Boolean(sourceSessionId) && sourceSessionId !== currentSessionId;
-  const sourceProjection = useConversationProjection(sourceSessionId, externalSource);
+  const replayContext = useTurnReplayContext();
+  const tabSourceRequestId =
+    tab.previewIdentity?.sourceRequestId || tab.fallbackChat?.requestId || "";
+  const replaySourceTurnId =
+    replayContext?.active && sourceSessionId
+      ? replayContext.turnIds[sourceSessionId]
+      : undefined;
+  const replaySourceRunIds =
+    replayContext?.active && sourceSessionId
+      ? replayContext.turnRunIds[sourceSessionId] ?? []
+      : [];
+  const replaySourceMatches = Boolean(
+    replaySourceTurnId &&
+      (!tabSourceRequestId ||
+        replaySourceTurnId === tabSourceRequestId ||
+        replaySourceRunIds.includes(tabSourceRequestId))
+  );
+  const replaySourceProjection =
+    replaySourceMatches && sourceSessionId
+      ? replayContext?.projections[sourceSessionId]
+      : undefined;
+  const sourceProjection = useConversationProjection(
+    sourceSessionId,
+    externalSource && !replaySourceProjection
+  );
+  const effectiveSourceProjection =
+    replaySourceProjection ?? sourceProjection;
   const sourceChatList = useMemo(
     () =>
       externalSource
-        ? conversationUnitsToTurnSummaries(sourceProjection.turns, sourceSessionId)
-        : [],
-    [externalSource, sourceProjection.turns, sourceSessionId]
+        ? conversationUnitsToTurnSummaries(
+            effectiveSourceProjection.turns,
+            sourceSessionId
+          )
+        : replaySourceProjection
+          ? conversationUnitsToTurnSummaries(
+              replaySourceProjection.turns,
+              sourceSessionId
+            )
+          : [],
+    [
+      effectiveSourceProjection.turns,
+      externalSource,
+      replaySourceProjection,
+      sourceSessionId,
+    ]
   );
   const resolvedSource = useMemo<AgentPreviewSource | null>(() => {
-    if (!externalSource) {
+    if (!externalSource && !replaySourceProjection) {
       return null;
     }
     for (let index = sourceChatList.length - 1; index >= 0; index -= 1) {
@@ -412,7 +454,7 @@ const AgentPreviewTab = memo(function AgentPreviewTab({
       }
     }
     return null;
-  }, [externalSource, sourceChatList, tab.toolCallId]);
+  }, [externalSource, replaySourceProjection, sourceChatList, tab.toolCallId]);
   const resolved = resolvedSource
     || currentSource
     || {
@@ -506,6 +548,21 @@ const ChatView: CuteType.FC<Props> = (props) => {
     mainRowTailRuns,
     isTurnSummaryFirst() ? "summary" : "full"
   );
+  const turnReplay = useTurnReplay(mainProjectionSessionId);
+  const replayRootTurn = useMemo(
+    () =>
+      turnReplay.active &&
+      turnReplay.rootProjection &&
+      turnReplay.turnId
+        ? turnReplay.rootProjection.turns.find(
+            (unit) => unit.turnId === turnReplay.turnId
+          )
+        : undefined,
+    [turnReplay.active, turnReplay.rootProjection, turnReplay.turnId]
+  );
+  const handleReplayTurn = useMemoizedFn((turnId: string) => {
+    void turnReplay.start(turnId);
+  });
   const projectedTurnRequestIds = useMemo(
     () =>
       mainProjection.turns.map((unit) => {
@@ -1487,17 +1544,23 @@ const ChatView: CuteType.FC<Props> = (props) => {
     () =>
       mainProjection.turns.map((unit, index) => {
         const isLastTurn = index === mainProjection.turns.length - 1;
+        const displayUnit =
+          turnReplay.active &&
+          turnReplay.turnId === unit.turnId &&
+          replayRootTurn
+            ? replayRootTurn
+            : unit;
         const rowText = String(
-          unit.userInput?.kind === "userInput"
-            ? unit.userInput.payload.text
+          displayUnit.userInput?.kind === "userInput"
+            ? displayUnit.userInput.payload.text
             : ""
         );
         return {
-          key: unit.turnId,
-          unit,
+          key: displayUnit.turnId,
+          unit: displayUnit,
           chat: {
             sessionId: mainProjectionSessionId,
-            requestId: unit.turnId,
+            requestId: displayUnit.turnId,
             query:
               rowText ||
               (isLastTurn && loading
@@ -1507,7 +1570,7 @@ const ChatView: CuteType.FC<Props> = (props) => {
             multiAgent: { tasks: [] },
             tasks: [],
             forceStop: false,
-            loading: unit.status === "RUNNING",
+            loading: displayUnit.status === "RUNNING",
           },
         };
       }),
@@ -1517,6 +1580,9 @@ const ChatView: CuteType.FC<Props> = (props) => {
       mainProjection.turns,
       mainProjectionSessionId,
       pendingSubmitQuery,
+      replayRootTurn,
+      turnReplay.active,
+      turnReplay.turnId,
     ]
   );
   const pendingRowTurn = useMemo<RowTranscriptTurn | undefined>(() => {
@@ -2099,6 +2165,23 @@ const ChatView: CuteType.FC<Props> = (props) => {
    * `ConversationTurnView` 的 memo 失效。
    */
   const renderTurn = (turn: ChatTurn, lastTurnKey: string | undefined) => {
+    const replayActiveForTurn =
+      turnReplay.active && turnReplay.turnId === turn.unit.turnId;
+    const replayControls =
+      turnReplay.status !== "idle" &&
+      turnReplay.turnId === turn.unit.turnId ? (
+        <TurnReplayControls
+          status={turnReplay.status}
+          elapsedMs={turnReplay.elapsedMs}
+          durationMs={turnReplay.durationMs}
+          error={turnReplay.error}
+          onPause={turnReplay.pause}
+          onResume={turnReplay.resume}
+          onRestart={turnReplay.restart}
+          onSkip={turnReplay.skip}
+          onClose={turnReplay.close}
+        />
+      ) : undefined;
     return (
       <ConversationTurnView
         unit={turn.unit}
@@ -2110,7 +2193,10 @@ const ChatView: CuteType.FC<Props> = (props) => {
         onOpenAgent={openAgentPanel}
         onChangePlan={changePlan}
         onUndo={
-          !readOnly && !loading && turn.key === lastTurnKey
+          !replayActiveForTurn &&
+          !readOnly &&
+          !loading &&
+          turn.key === lastTurnKey
             ? handleUndoLastTurn
             : undefined
         }
@@ -2124,6 +2210,11 @@ const ChatView: CuteType.FC<Props> = (props) => {
             ? undefined
             : openTaskReview
         }
+        onReplayTurn={handleReplayTurn}
+        replayInstanceId={
+          replayActiveForTurn ? turnReplay.instanceId ?? undefined : undefined
+        }
+        replayControls={replayControls}
         onRequestReplay={onRequestRunReplay ? requestReplay : undefined}
         replayLoading={replayLoadingIds.has(turn.unit.runId)}
         onLoadTrajectory={mainProjection.loadTurnRows}
@@ -2513,9 +2604,11 @@ const ChatView: CuteType.FC<Props> = (props) => {
   };
 
   return (
-    <div className="flex h-full w-full justify-center">
-      {renderMultAgent()}
-    </div>
+    <TurnReplayContext.Provider value={turnReplay.contextValue}>
+      <div className="flex h-full w-full justify-center">
+        {renderMultAgent()}
+      </div>
+    </TurnReplayContext.Provider>
   );
 };
 

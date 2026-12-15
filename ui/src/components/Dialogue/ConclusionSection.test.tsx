@@ -40,3 +40,15 @@ describe("ConclusionSection workspace files entry", () => {
     expect(render(false)).toContain("全部文件");
   });
 });
+
+describe("ConclusionSection turn replay entry", () => {
+  it("终答收口后在工具栏提供回放本轮入口", () => {
+    const html = renderToStaticMarkup(
+      <ConclusionSection
+        chat={chatWithLoading(false)}
+        onReplay={() => undefined}
+      />
+    );
+    expect(html).toContain("回放本轮执行轨迹");
+  });
+});

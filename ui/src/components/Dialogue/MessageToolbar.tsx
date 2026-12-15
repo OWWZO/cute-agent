@@ -15,6 +15,7 @@ import {
   ClipboardCheckIcon,
   Undo2Icon,
   MoreHorizontalIcon,
+  RotateCcwIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { copyToClipboard } from "@/utils";
@@ -26,6 +27,9 @@ export type MessageToolbarProps = {
   alwaysVisible?: boolean;
   /** 打开单次任务复盘 */
   onReview?: () => void;
+  /** 回放本轮执行轨迹（只读展示，不重新执行） */
+  onReplay?: () => void;
+  replayActive?: boolean;
 };
 
 export const MessageToolbar: FC<MessageToolbarProps> = ({
@@ -33,6 +37,8 @@ export const MessageToolbar: FC<MessageToolbarProps> = ({
   onUndo,
   alwaysVisible = false,
   onReview,
+  onReplay,
+  replayActive = false,
 }) => {
   const [copied, setCopied] = useState(false);
 
@@ -48,7 +54,7 @@ export const MessageToolbar: FC<MessageToolbarProps> = ({
     });
   }, [response]);
 
-  if (!response && !onUndo && !onReview) {
+  if (!response && !onUndo && !onReview && !onReplay) {
     return null;
   }
 
@@ -71,6 +77,14 @@ export const MessageToolbar: FC<MessageToolbarProps> = ({
           <ClipboardCheckIcon className="size-4" />
         </MessageAction>
       ) : null}
+      {onReplay ? (
+        <MessageAction
+          tooltip={replayActive ? "重新回放本轮执行轨迹" : "回放本轮执行轨迹"}
+          onClick={onReplay}
+        >
+          <RotateCcwIcon className="size-4" />
+        </MessageAction>
+      ) : null}
       {response ? (
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
@@ -85,6 +99,11 @@ export const MessageToolbar: FC<MessageToolbarProps> = ({
             ) : null}
             {onReview ? (
               <DropdownMenuItem onClick={onReview}>复盘这次任务</DropdownMenuItem>
+            ) : null}
+            {onReplay ? (
+              <DropdownMenuItem onClick={onReplay}>
+                {replayActive ? "重新回放本轮执行轨迹" : "回放本轮执行轨迹"}
+              </DropdownMenuItem>
             ) : null}
           </DropdownMenuContent>
         </DropdownMenu>

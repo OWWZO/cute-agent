@@ -186,7 +186,7 @@ function reuseUnchangedRow(
   return incoming;
 }
 
-type DeltaWorkingState = {
+export type ConversationDeltaWorkingState = {
   seq: number;
   rowsById: Record<string, ConversationRow>;
   status: ConversationRowStatus;
@@ -200,8 +200,8 @@ type DeltaWorkingState = {
  * 只有真正改动了行才推进该轮 revision；`updateState` 与终态拒绝追加
  * 只推进 seq，不触发轮次重渲染。
  */
-function applyOneDelta(
-  working: DeltaWorkingState,
+export function applyConversationDeltaWork(
+  working: ConversationDeltaWorkingState,
   frame: ConversationFrame,
   delta: ConversationDelta
 ): boolean {
@@ -509,14 +509,14 @@ export const useConversationProjectionStore =
       ) {
         return false;
       }
-      const working: DeltaWorkingState = {
+      const working: ConversationDeltaWorkingState = {
         seq: current.seq,
         rowsById: { ...current.rowsById },
         status: current.status,
         state: current.state,
         turnRevisions: { ...current.turnRevisions },
       };
-      if (!applyOneDelta(working, frame, delta)) {
+      if (!applyConversationDeltaWork(working, frame, delta)) {
         return false;
       }
 
@@ -563,7 +563,7 @@ export const useConversationProjectionStore =
       if (!current || items.length === 0) {
         return false;
       }
-      const working: DeltaWorkingState = {
+      const working: ConversationDeltaWorkingState = {
         seq: current.seq,
         rowsById: { ...current.rowsById },
         status: current.status,
@@ -579,7 +579,7 @@ export const useConversationProjectionStore =
         ) {
           break;
         }
-        if (!applyOneDelta(working, item.frame, item.delta)) {
+        if (!applyConversationDeltaWork(working, item.frame, item.delta)) {
           break;
         }
         applied += 1;
