@@ -3,6 +3,7 @@ package org.wwz.ai.domain.agent.runtime.artifact;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.wwz.ai.domain.agent.runtime.dto.TaskSummaryResult;
+import org.wwz.ai.domain.agent.runtime.llm.LlmControlTagSanitizer;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -45,7 +46,10 @@ public final class TaskSummaryArtifactProtocol {
     }
 
     public static TaskSummaryResult parse(String llmResponse) {
-        String raw = StringUtils.trimToEmpty(llmResponse);
+        // 终答是唯一交付出口：供应商模板标记必须在落账前洗掉，
+        // 否则 $$$ 文件段会被污染，前端整段判非法、附件卡不渲染。
+        String raw = LlmControlTagSanitizer.sanitize(
+                StringUtils.trimToEmpty(llmResponse));
         if (raw.isEmpty()) {
             return TaskSummaryResult.builder().taskSummary("").build();
         }

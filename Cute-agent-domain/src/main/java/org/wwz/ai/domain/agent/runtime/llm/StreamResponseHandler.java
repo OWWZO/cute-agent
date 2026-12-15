@@ -120,6 +120,9 @@ public class StreamResponseHandler {
         CompletableFuture<StringStreamResult> future = new CompletableFuture<>();
         StringBuilder allContent = new StringBuilder();
         StringBuilder streamBuffer = new StringBuilder();
+        // 供应商模板标记必须在进入累积正文前就过滤：ledger、直播帧和终帧快照
+        // 都读这份 allContent，事后再清洗会留下已被前端渲染过的脏增量。
+        LlmControlTagSanitizer.StreamingFilter contentFilter = new LlmControlTagSanitizer.StreamingFilter();
         String messageId = canAllocateStreamMessageId(context) ? StringUtil.getUUID() : null;
         int[] intervals = resolveIntervals();
         int[] tokenIndex = new int[]{1};
@@ -143,6 +146,10 @@ public class StreamResponseHandler {
                     }
                     String chunkContent = ReasoningContentExtractor.extractDeltaContent(event);
                     if (StringUtils.isBlank(chunkContent)) {
+                        return;
+                    }
+                    chunkContent = contentFilter.append(chunkContent);
+                    if (StringUtils.isEmpty(chunkContent)) {
                         return;
                     }
                     if (diagnostics != null) {
@@ -179,6 +186,17 @@ public class StreamResponseHandler {
                     if (pushToClient && messageId != null && streamBuffer.length() > 0) {
                         sendStreamEvent(context, messageId, context.getStreamMessageType(),
                                 streamBuffer.toString(), runtimeTiming, false, llmInvocationId);
+                    }
+                    String tail = contentFilter.finish();
+                    if (StringUtils.isNotEmpty(tail)) {
+                        appendVisibleContent(allContent, tail, hiddenStartMarker,
+                                hiddenMarkerIndex, streamBuffer, emittedLength, pushToClient && messageId != null);
+                    }
+                    if (pushToClient && messageId != null && streamBuffer.length() > 0) {
+                        // 收尾放出的尾巴也要及时推送，否则只等终帧快照会让正文“跳变”。
+                        sendStreamEvent(context, messageId, context.getStreamMessageType(),
+                                streamBuffer.toString(), runtimeTiming, false, llmInvocationId);
+                        streamBuffer.setLength(0);
                     }
                     if (pushToClient && messageId != null && emitFinalSnapshot) {
                         String visibleFinalContent = extractVisibleContent(allContent.toString(), hiddenStartMarker).trim();
@@ -261,6 +279,19 @@ public class StreamResponseHandler {
             ReplayTiming runtimeTiming,
             Long llmInvocationId,
             ReplayTiming.CurrentLlmDiagnostics diagnostics) {
+        return handleToolCallStreamInternal(context, streamCall, startTimeMs, pushToClient, timeoutSeconds,
+                runtimeTiming, llmInvocationId, diagnostics);
+    }
+
+    private CompletableFuture<LLM.ToolCallResponse> handleToolCallStreamInternal(
+            AgentContext context,
+            LlmCompletionPort.StreamCall streamCall,
+            long startTimeMs,
+            boolean pushToClient,
+            int timeoutSeconds,
+            ReplayTiming runtimeTiming,
+            Long llmInvocationId,
+            ReplayTiming.CurrentLlmDiagnostics diagnostics) {
         if (context != null && context.isRunCancelled()) {
             return failedFuture(new LlmCancelledException(context.getRunCancelReason(), null));
         }
@@ -273,6 +304,9 @@ public class StreamResponseHandler {
         StringBuilder allReasoning = new StringBuilder();
         StringBuilder streamBuffer = new StringBuilder();
         StringBuilder reasoningBuffer = new StringBuilder();
+        // 与纯文本流同一套规则：模板标记不能进入 ledger 与直播帧。
+        LlmControlTagSanitizer.StreamingFilter contentFilter = new LlmControlTagSanitizer.StreamingFilter();
+        LlmControlTagSanitizer.StreamingFilter reasoningFilter = new LlmControlTagSanitizer.StreamingFilter();
         String messageId = canAllocateStreamMessageId(context) ? StringUtil.getUUID() : null;
         String reasoningMessageId = canAllocateStreamMessageId(context) ? StringUtil.getUUID() : null;
         int[] intervals = resolveIntervals();
@@ -330,7 +364,7 @@ public class StreamResponseHandler {
                         runtimeTiming.markFirstToken();
                     }
                     if (StringUtils.isNotEmpty(chunkContent)
-                            && StringUtils.containsIgnoreCase(chunkContent, "<think>")) {
+                            && StringUtils.containsIgnoreCase(chunkContent, "<think")) {
                         ReasoningContentExtractor.SplitResult tagged =
                                 ReasoningContentExtractor.split(chunkContent, chunkReasoning);
                         chunkContent = tagged.content();
@@ -338,6 +372,8 @@ public class StreamResponseHandler {
                             chunkReasoning = tagged.reasoningContent();
                         }
                     }
+                    chunkContent = contentFilter.append(chunkContent);
+                    chunkReasoning = reasoningFilter.append(chunkReasoning);
 
                     if (StringUtils.isNotEmpty(chunkReasoning)) {
                         String reasoningDelta = appendReasoningChunk(allReasoning, chunkReasoning);
@@ -397,6 +433,20 @@ public class StreamResponseHandler {
                     }
                     emitToolCallDeltas(context, toolCallAccumulators, lastToolDeltaAt,
                             lastToolDeltaFingerprint, pushToClient, llmInvocationId, true);
+                    String contentTail = contentFilter.finish();
+                    if (StringUtils.isNotEmpty(contentTail)) {
+                        allContent.append(contentTail);
+                        if (pushToClient && messageId != null && context.getPrinter() != null) {
+                            streamBuffer.append(contentTail);
+                        }
+                    }
+                    String reasoningTail = reasoningFilter.finish();
+                    if (StringUtils.isNotEmpty(reasoningTail)) {
+                        allReasoning.append(reasoningTail);
+                        if (pushToClient && reasoningMessageId != null && context.getPrinter() != null) {
+                            reasoningBuffer.append(reasoningTail);
+                        }
+                    }
                     ToolCallsBuild toolCallsBuild = buildToolCalls(toolCallAccumulators, context);
                     List<ToolCall> toolCalls = toolCallsBuild.toolCalls();
                     boolean truncatedToolCall = !toolCallsBuild.droppedToolNames().isEmpty();

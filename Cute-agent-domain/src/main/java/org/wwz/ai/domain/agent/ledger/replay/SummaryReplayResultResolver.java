@@ -2,6 +2,7 @@ package org.wwz.ai.domain.agent.ledger.replay;
 
 import org.apache.commons.lang3.StringUtils;
 import org.wwz.ai.domain.agent.runtime.artifact.TaskSummaryArtifactProtocol;
+import org.wwz.ai.domain.agent.runtime.llm.LlmControlTagSanitizer;
 
 import java.util.List;
 
@@ -16,7 +17,10 @@ public final class SummaryReplayResultResolver {
     }
 
     public static ResolvedSummary resolve(String rawSummaryText) {
-        String raw = StringUtils.defaultString(rawSummaryText);
+        // 历史行可能是清洗逻辑上线前写入的，回放读取时必须再洗一遍，
+        // 否则旧会话的 $$$ 文件段会一直被控制标记污染。
+        String raw = LlmControlTagSanitizer.sanitize(
+                StringUtils.defaultString(rawSummaryText), true);
         List<String> requestedKeys = TaskSummaryArtifactProtocol.extractArtifactKeys(raw);
         return new ResolvedSummary(raw, requestedKeys);
     }

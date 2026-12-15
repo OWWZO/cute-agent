@@ -11,6 +11,7 @@ import org.wwz.ai.domain.agent.ledger.model.DialogueRunView;
 import org.wwz.ai.domain.agent.runtime.dto.Message;
 import org.wwz.ai.domain.agent.runtime.dto.tool.ToolCall;
 import org.wwz.ai.domain.agent.runtime.enums.RoleType;
+import org.wwz.ai.domain.agent.runtime.llm.LlmControlTagSanitizer;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -110,7 +111,10 @@ public class WorkingMemoryReplayService {
             }
             messages.add(Message.builder()
                     .role(RoleType.ASSISTANT)
-                    .content(StringUtils.defaultString(invocation.getResponseText()))
+                    // 续跑会把历史 invocation 重新喂给模型；控制标记留在上下文里
+                    // 会让模型继续模仿脏格式，这里与回放展示共用同一份清洗。
+                    .content(LlmControlTagSanitizer.sanitize(
+                            StringUtils.defaultString(invocation.getResponseText())))
                     .reasoningContent(invocation.getReasoningContent())
                     .toolCalls(toolCalls.isEmpty() ? null : toolCalls)
                     .build());

@@ -167,4 +167,26 @@ public class TaskSummaryArtifactProtocolTest {
         Assert.assertTrue(result.getArtifactKeys() == null || result.getArtifactKeys().isEmpty());
     }
 
+    @Test
+    public void shouldStripLeakedTemplateTagsBeforeExtractingArtifactKeys() {
+        // 真实会话 session-1797324062591-7132：Hy 模板闭合标记粘在文件列表末尾，
+        // 未清洗时最后一个路径非法，整段 $$$ 判失败，附件卡不渲染。
+        String response = """
+                5 份分报告已完成交叉核对。
+
+                $$$
+                research/harness-00-final-synthesis.md、research/harness-05-frameworks-sdk.md</arg_value:6124c78e></tool_call:6124c78e></tool_calls:6124c78e>""";
+
+        TaskSummaryResult result = TaskSummaryArtifactProtocol.parse(response);
+
+        Assert.assertEquals(
+                List.of(
+                        "research/harness-00-final-synthesis.md",
+                        "research/harness-05-frameworks-sdk.md"
+                ),
+                result.getArtifactKeys()
+        );
+        Assert.assertFalse(result.getTaskSummary().contains("<"));
+    }
+
 }

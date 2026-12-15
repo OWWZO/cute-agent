@@ -63,4 +63,33 @@ public class ReasoningContentExtractorTest {
         Assert.assertEquals("answer", split.content());
         Assert.assertEquals("thinking", split.reasoningContent());
     }
+
+    @Test
+    public void hashedThinkBlockIsSplitOutOfVisibleContent() {
+        ReasoningContentExtractor.SplitResult split = ReasoningContentExtractor.split(
+                "<think:6124c78e>内部推理</think:6124c78e>面向用户的结论", null);
+
+        Assert.assertEquals("面向用户的结论", split.content());
+        Assert.assertEquals("内部推理", split.reasoningContent());
+    }
+
+    @Test
+    public void unclosedHashedThinkTailBecomesReasoning() {
+        ReasoningContentExtractor.SplitResult split = ReasoningContentExtractor.split(
+                "结论。\n<think:6124c78e>还在想", null);
+
+        Assert.assertEquals("结论。", split.content());
+        Assert.assertEquals("还在想", split.reasoningContent());
+    }
+
+    @Test
+    public void orphanThinkCloserMovesPrecedingTextIntoReasoning() {
+        // 真实会话 3051：开标签被上游吞掉，只剩闭合标记，
+        // 结果整段思考被当成终答正文展示给用户。
+        ReasoningContentExtractor.SplitResult split = ReasoningContentExtractor.split(
+                "我先确认页面内容。\n</think:6124c78e>这是最终结论。", null);
+
+        Assert.assertEquals("这是最终结论。", split.content());
+        Assert.assertEquals("我先确认页面内容。", split.reasoningContent());
+    }
 }

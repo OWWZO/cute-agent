@@ -4,7 +4,7 @@ type: reference
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-11-30
+last_reviewed: 2026-12-15
 verified_commit: 86e17304
 scope: final answer file section + artifact keys + markdown resolver
 source_zread:
@@ -35,8 +35,10 @@ superseded_by:
   - `ui/src/utils/markdownArtifacts.ts`
 - 保护测试：
   - `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/TaskSummaryArtifactProtocolTest.java`
+  - `Cute-agent-domain/src/test/java/org/wwz/ai/domain/agent/ledger/replay/SummaryReplayResultResolverTest.java`
   - `ui/src/utils/markdownArtifacts.test.ts`
   - `ui/src/conversation/render/conversationToolTask.test.ts`
+  - `ui/src/components/ChatView/useSessionFileTasks.test.ts`
 
 ## 字段 / 契约来源
 
@@ -61,6 +63,15 @@ superseded_by:
   SVG / 未知类型才进入 `<img>`，避免裂图。
 - 同名文件要结合 session / artifact lineage 判断，不能全局覆盖。
 - 文件段解析失败时保留正文，不能吞掉最终答案。
+- 供应商模板标记（`<tool_calls:hash>` / `<arg_value:hash>` / `<eos:hash>` 等）必须在
+  LLM 文本归一化层剥离，不能进入终答。
+- 终答落账统一走 `TaskSummaryArtifactProtocol.parse`，它在抽取 `artifactKeys` 前清洗；
+  历史账本里已写入的标记由 `SummaryReplayResultResolver` 与 `ConversationRowMapper`
+  在读取/行映射时清洗，因此旧会话刷新后也能恢复文件卡。
+- 结论卡的 `$$$` 路径要匹配会话文件清单才能成卡。首屏摘要只返回轮头、提问和终答，
+  不含工具行，因此 `useSessionFileTasks` 在清单尚未加载且路径匹配不全时，按需调用
+  一次 `ensureCurrentSessionWorkspaceFiles` 补拉会话文件清单，不能把卡片押在
+  “用户展开执行轨迹”上。
 - 时间线 `artifact` 文件卡只消费自包含产物（`previewUrl / downloadUrl / path /
   title / size`）；空 URL 不渲染可点击卡，直接显示缺失态或不渲染。
 - CLI / browser / code_mode / workspace write/edit 的 `fileListOnly` 事件只同步
@@ -73,3 +84,4 @@ superseded_by:
 - 是否误把公式当成文件段？
 - 是否改变路径合法性规则？
 - 是否同步历史回放测试？
+- 是否确认终答没有夹带供应商模板标记？

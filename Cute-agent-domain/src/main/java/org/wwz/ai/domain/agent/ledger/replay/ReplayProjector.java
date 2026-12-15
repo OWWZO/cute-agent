@@ -10,6 +10,7 @@ import org.wwz.ai.domain.agent.ledger.model.ToolInvocationView;
 import org.wwz.ai.domain.agent.cute.model.constant.Constants;
 import org.wwz.ai.domain.agent.runtime.stream.AgentStreamAccumulator;
 import org.wwz.ai.domain.agent.runtime.stream.AgentStreamResult;
+import org.wwz.ai.domain.agent.runtime.llm.LlmControlTagSanitizer;
 import org.wwz.ai.domain.agent.ledger.model.replay.ProjectedReplayEvent;
 import org.wwz.ai.domain.agent.ledger.model.replay.ReplayFactBundle;
 import org.wwz.ai.domain.agent.ledger.model.replay.ReplayTiming;
@@ -517,8 +518,12 @@ public class ReplayProjector {
         } else if ("agent_stream".equals(messageType)) {
             // 与实时 agent_stream 帧同构：result 供前端增量拼接，
             // moreRounds 标记本轮之后是否还有模型轮，用于中间轮封口 / 终轮收口。
-            response.put("result", invocation.getResponseText());
-            response.put("taskSummary", invocation.getResponseText());
+            // 旧账本可能存了供应商模板标记，回放读取时统一洗掉，避免旧会话
+            // 的 $$$ 文件段在刷新后继续解析失败。
+            String streamed = LlmControlTagSanitizer.sanitize(
+                    StringUtils.defaultString(invocation.getResponseText()));
+            response.put("result", streamed);
+            response.put("taskSummary", streamed);
             response.put("moreRounds", hasFollowUpToolCalls(invocation));
         } else if ("tool_thought".equals(messageType)) {
             response.put("toolThought", invocation.getResponseText());

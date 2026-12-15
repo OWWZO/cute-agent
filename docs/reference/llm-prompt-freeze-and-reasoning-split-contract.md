@@ -4,7 +4,7 @@ type: reference
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-11-29
+last_reviewed: 2026-12-15
 verified_commit: 86e17304
 scope: domain llm runtime prompt and reasoning
 source_zread:
@@ -26,11 +26,13 @@ superseded_by:
   - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/llm/SessionPromptFreeze.java`
   - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/llm/LlmPromptRequestSnapshotSupport.java`
   - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/llm/ReasoningContentExtractor.java`
+  - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/llm/LlmControlTagSanitizer.java`
   - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/llm/ContextTokenTracker.java`
 - 保护测试：
   - `Cute-agent-app/src/test/java/org/wwz/ai/test/domain/ContextTokenTrackerTest.java`
   - `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/executor/ContextTokenTrackerAnchorTest.java`
   - `Cute-agent-domain/src/test/java/org/wwz/ai/domain/agent/runtime/llm/ReasoningContentExtractorTest.java`
+  - `Cute-agent-domain/src/test/java/org/wwz/ai/domain/agent/runtime/llm/LlmControlTagSanitizerTest.java`
   - `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/LlmPromptRequestSnapshotSupportTest.java`
 - 已知漂移：
   - provider usage 是估算锚点，不是精确计费结果。
@@ -57,9 +59,26 @@ superseded_by:
 
 - metadata 中的 `reasoningContent`、`reasoning`、`thinking`。
 - 正文中的 `<think>...</think>` 块。
+- 正文中的 `<think:hash>...</think:hash>` 块（Hy 系模板带 hash 后缀）。
 - 未闭合的 `<think>` 尾段。
+- 只剩闭合标记 `</think:hash>` 的孤儿块：开标签被上游吞掉时，闭合标记之前
+  的内容归入 reasoning，之后才是可见正文。
 
 事件类型是 `llm_reasoning`。流式单 chunk 的 reasoning 增量只做 null 归一，不 trim，保留 token 前后空格，避免流式拼接边界丢失。
+
+## 控制标记清洗
+
+`LlmControlTagSanitizer` 处理供应商 chat template 泄漏到正文的控制标记：
+
+- 只认带 hash 后缀的标记（如 `<tool_calls:6124c78e>`）：这是模板专有写法，
+  正文里不会自然出现。
+- 完整 `<tool_calls:hash>…</tool_calls:hash>` 控制块整段丢弃；流结束时仍未闭合的块同样丢弃。
+- 残留的 `arg_key` / `arg_value` / `tool_sep` / `eos` 等带 hash 标签按 token 删除；
+  无 hash 的 `</tool_call>` 闭合标签也删除，因为正文不会这样写。
+- 无 hash 的开标签（`<tool_call>`、`<arg_value>`）保留：正文可能在讨论协议本身，
+  误删会吃掉正常内容。普通 `<`、`>` 和 `<div>` 代码片段同样不受影响。
+- 流式路径用 `StreamingFilter` 缓冲可能跨 chunk 的标签，未闭合的片段不推给前端；
+  因此直播帧、终帧快照、ledger 和终答正文使用同一份已清洗文本。
 
 ## ContextTokenTracker
 

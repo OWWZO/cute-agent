@@ -67,6 +67,36 @@ public class StreamResponseHandlerIncrementalTest {
         Assert.assertEquals("先想清楚", response.getReasoningContent());
     }
 
+    @Test
+    public void leakedTemplateTagsNeverReachClientOrLedgerContent() throws Exception {
+        StreamResponseHandler handler = new StreamResponseHandler();
+        RecordingPrinter printer = new RecordingPrinter();
+        AgentContext context = AgentContext.builder()
+                .requestId("req-hy-leak")
+                .isStream(true)
+                .streamMessageType("agent_stream")
+                .printer(printer)
+                .build();
+
+        String result = handler.handleStringStream(
+                context,
+                new ScriptedStreamCall(List.of(
+                        content("报告已生成。\n$$$\nresearch/harness-05-frameworks-sdk.md"),
+                        content("</arg_val"),
+                        content("ue:6124c78e></tool_call:6124c78e>"),
+                        content("</tool_calls:6124c78e>"))),
+                null,
+                true,
+                true
+        ).get(5, TimeUnit.SECONDS);
+
+        Assert.assertEquals("报告已生成。\n$$$\nresearch/harness-05-frameworks-sdk.md", result);
+        Assert.assertFalse("直播帧不能出现模板标记",
+                printer.messages.stream().anyMatch(m -> String.valueOf(m.message).contains("<arg_value")));
+        Assert.assertFalse("直播帧不能出现模板标记",
+                printer.messages.stream().anyMatch(m -> String.valueOf(m.message).contains("</tool_call")));
+    }
+
     private static LlmStreamEvent content(String text) {
         return LlmStreamEvent.builder().content(text).build();
     }

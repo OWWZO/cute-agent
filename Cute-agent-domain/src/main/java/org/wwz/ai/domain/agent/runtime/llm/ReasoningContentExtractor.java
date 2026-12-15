@@ -19,8 +19,20 @@ public final class ReasoningContentExtractor {
 
     public static final String EVENT_TYPE = "llm_reasoning";
 
-    private static final Pattern THINK_BLOCK = Pattern.compile("(?is)<think>(.*?)</think>");
-    private static final String THINK_OPEN = "<think>";
+    /**
+     * Hy 系模板会把 hash 后缀写进 think 标记（{@code <think:6124c78e>}）。
+     * 只认裸 {@code <think>} 会让这类思考块整段漏进可见正文。
+     */
+    private static final Pattern THINK_BLOCK = Pattern.compile(
+            "(?is)<think(?::[0-9a-fA-F]{1,32})?>(.*?)</think(?::[0-9a-fA-F]{1,32})?>");
+    private static final Pattern THINK_OPEN = Pattern.compile(
+            "(?i)<think(?::[0-9a-fA-F]{1,32})?>");
+    /**
+     * 上游偶尔只保留闭合标记（开标签被适配层吞掉）。此时闭合标记之前
+     * 都是思考正文，之后才是可见内容；按最后一个闭合标记切开即可。
+     */
+    private static final Pattern THINK_CLOSE = Pattern.compile(
+            "(?i)</think(?::[0-9a-fA-F]{1,32})?>");
 
     private ReasoningContentExtractor() {
     }
@@ -91,7 +103,7 @@ public final class ReasoningContentExtractor {
     }
 
     private static ThinkSplit splitThinkTags(String text) {
-        if (StringUtils.isBlank(text) || !StringUtils.containsIgnoreCase(text, THINK_OPEN)) {
+        if (StringUtils.isBlank(text)) {
             return new ThinkSplit(text, null);
         }
         Matcher matcher = THINK_BLOCK.matcher(text);
@@ -108,16 +120,35 @@ public final class ReasoningContentExtractor {
 
         String remainder = visible.toString();
         String reasoningTail = null;
-        int openIdx = StringUtils.indexOfIgnoreCase(remainder, THINK_OPEN);
+        Matcher openMatcher = THINK_OPEN.matcher(remainder);
+        int openIdx = -1;
+        int openEnd = -1;
+        while (openMatcher.find()) {
+            openIdx = openMatcher.start();
+            openEnd = openMatcher.end();
+        }
         if (openIdx >= 0) {
-            reasoningTail = remainder.substring(openIdx + THINK_OPEN.length()).trim();
+            reasoningTail = remainder.substring(openEnd).trim();
             remainder = remainder.substring(0, openIdx);
+        }
+        Matcher closeMatcher = THINK_CLOSE.matcher(remainder);
+        int closeEnd = -1;
+        while (closeMatcher.find()) {
+            closeEnd = closeMatcher.end();
+        }
+        if (closeEnd >= 0) {
+            // 闭合标记本身不进 reasoning，避免前端思考区显示 `</think:hash>`。
+            reasoningTail = joinReasoning(
+                    remainder.substring(0, closeEnd).replaceFirst("(?i)</think(?::[0-9a-fA-F]{1,32})?>$", "").trim(),
+                    reasoningTail);
+            remainder = remainder.substring(closeEnd);
         }
 
         String reasoning = joinReasoning(
                 reasoningParts.isEmpty() ? null : String.join("\n", reasoningParts),
                 reasoningTail);
-        return new ThinkSplit(remainder, reasoning);
+        // 分块路径可能停在未闭合标签中间，这里只删已确定的标记，不丢弃后文。
+        return new ThinkSplit(LlmControlTagSanitizer.sanitize(remainder, false), reasoning);
     }
 
     private static String joinReasoning(String left, String right) {

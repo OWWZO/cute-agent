@@ -10,6 +10,7 @@ import org.wwz.ai.domain.agent.ledger.model.DialogueRunView;
 import org.wwz.ai.domain.agent.ledger.model.ExecutionLedgerConstants;
 import org.wwz.ai.domain.agent.ledger.timeline.StreamPayloadResolver;
 import org.wwz.ai.domain.agent.ledger.timeline.TimelineItemView;
+import org.wwz.ai.domain.agent.runtime.llm.LlmControlTagSanitizer;
 import org.wwz.ai.domain.agent.runtime.dto.CodeInterpreterResponse;
 import org.wwz.ai.domain.agent.runtime.dto.File;
 
@@ -337,7 +338,9 @@ public final class ConversationRowMapper {
             return null;
         }
         Map<String, Object> payload = new LinkedHashMap<>();
-        payload.put("text", text);
+        // 旧账本的终答可能带供应商模板标记，行映射是最后一道展示入口，
+        // 这里再洗一次，保证刷新后结论卡与 $$$ 文件段能正常解析。
+        payload.put("text", LlmControlTagSanitizer.sanitize(text));
         payload.put("phase", "final");
         payload.put("format", "markdown");
         return buildRow(turnId, runId, sessionId, runStatus, orderKey, timestamp,

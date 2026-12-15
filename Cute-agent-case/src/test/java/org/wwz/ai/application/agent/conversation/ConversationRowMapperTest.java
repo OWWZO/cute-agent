@@ -37,6 +37,28 @@ public class ConversationRowMapperTest {
     }
 
     @Test
+    public void runFinalRowDropsLeakedTemplateTags() {
+        // 旧账本的 final_summary_text 可能带 Hy 模板闭合标记；行映射是展示前
+        // 最后一道入口，必须清洗，否则结论区的 $$$ 文件卡整段解析失败。
+        DialogueRunView run = run(ExecutionLedgerConstants.STATUS_SUCCESS,
+                "报告已完成。\n$$$\nresearch/a.md</arg_value:6124c78e></tool_call:6124c78e>",
+                "request-1");
+
+        List<ConversationRow> rows = ConversationRowMapper.mapRun(
+                "turn-1",
+                run,
+                List.of(item("run:request-1:final", "ASSISTANT_MESSAGE", "COMPLETED",
+                        new LinkedHashMap<>(), null))
+        );
+
+        Assert.assertEquals(1, rows.size());
+        Assert.assertEquals(
+                "报告已完成。\n$$$\nresearch/a.md",
+                rows.get(0).getPayload().get("text")
+        );
+    }
+
+    @Test
     public void terminalRunForcesLeftoverRunningRowToTerminal() {
         Map<String, Object> task = resultMap("tool_result", "boom");
         task.put("toolName", "Bash");
