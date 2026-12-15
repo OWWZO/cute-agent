@@ -6,8 +6,12 @@ import { layoutAgentTree } from "@/components/agentTree/agentTreeLayout";
 import { cn } from "@/lib/utils";
 import { subscribeSessionRunSubmitted } from "@/events/sessionEvents";
 import { conversationHistoryApi } from "@/services/agentConversation";
-import type { ConversationSessionItem } from "@/services/agentConversation";
+import type {
+  ConversationSessionItem,
+  SubagentDirectoryEntry,
+} from "@/services/agentConversation";
 import { buildSessionTree, type SessionTreeNode } from "@/utils/sessionTree";
+import { useSessionSubagents } from "@/conversation/data/useSessionSubagents";
 
 /**
  * 右侧工作区「会话树」tab。
@@ -56,6 +60,87 @@ function collectSubtreeIds(node: SessionTreeNode, target: Set<string>) {
 
 function countNodes(node: SessionTreeNode): number {
   return 1 + node.children.reduce((sum, child) => sum + countNodes(child), 0);
+}
+
+function entrySession(entry: SubagentDirectoryEntry): ConversationSessionItem {
+  const status =
+    entry.status === "success"
+      ? "SUCCESS"
+      : entry.status === "failed" || entry.status === "lost"
+        ? "FAILED"
+        : entry.status === "cancelled"
+          ? "STOPPED"
+          : entry.status === "waiting" || entry.status === "blocked"
+            ? "WAITING_INPUT"
+            : "RUNNING";
+  return {
+    sessionId: entry.childSessionId || "",
+    title: entry.title || entry.agentId || "子 Agent",
+    status,
+    sessionKind: "subagent",
+    parentSessionId: null,
+    subAgentType: entry.subagentType,
+    latestQueryText: "",
+    runCount: 0,
+    finishedRunCount: 0,
+    failedRunCount: 0,
+    startedAt: entry.startedAt || "",
+    lastActiveAt: entry.endedAt || entry.startedAt || "",
+  };
+}
+
+function DirectoryEntryRow({
+  entry,
+  onOpenSession,
+}: {
+  entry: SubagentDirectoryEntry;
+  onOpenSession?: (session: ConversationSessionItem) => void;
+}) {
+  const openable = Boolean(entry.childSessionId && onOpenSession);
+  const statusColor =
+    entry.status === "success"
+      ? "bg-[var(--status-success-text)]"
+      : entry.status === "failed" || entry.status === "lost"
+        ? "bg-[var(--status-failed-text)]"
+        : entry.status === "cancelled"
+          ? "bg-[var(--status-neutral-text)]"
+          : entry.status === "waiting" || entry.status === "blocked"
+            ? "bg-[var(--status-pending-text)]"
+            : "bg-[var(--status-running-text)]";
+  return (
+    <button
+      type="button"
+      disabled={!openable}
+      onClick={() => {
+        if (openable) {
+          onOpenSession?.(entrySession(entry));
+        }
+      }}
+      className={cn(
+        "flex w-full items-start gap-2 rounded-lg px-3 py-2 text-left transition-colors",
+        openable ? "hover:bg-hover" : "cursor-default"
+      )}
+      data-testid="subagent-directory-row"
+    >
+      <span
+        className={cn(
+          "mt-1.5 size-1.5 shrink-0 rounded-full",
+          statusColor
+        )}
+        aria-hidden="true"
+      />
+      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <span className="truncate text-ui-sm text-foreground">
+          {entry.title || entry.agentId || entry.childSessionId || "子 Agent"}
+        </span>
+        <span className="truncate text-ui-xs text-foreground-subtle">
+          {[entry.subagentType, entry.childSessionId]
+            .filter(Boolean)
+            .join(" · ") || entry.status}
+        </span>
+      </span>
+    </button>
+  );
 }
 
 export const AgentSessionTree = memo(function AgentSessionTree({
@@ -117,12 +202,14 @@ export const SubAgentDirectoryPanel = memo(function SubAgentDirectoryPanel({
   sessionId,
   onOpenSession,
 }: Props) {
+  const [view, setView] = useState<"tree" | "directory">("tree");
   const [state, setState] = useState<DirectoryState>({
     loading: false,
     error: null,
     rows: [],
   });
   const [reloadToken, setReloadToken] = useState(0);
+  const directory = useSessionSubagents(sessionId, view === "directory");
 
   useEffect(() => subscribeSessionRunSubmitted(() => {
     setReloadToken((token) => token + 1);
@@ -159,45 +246,171 @@ export const SubAgentDirectoryPanel = memo(function SubAgentDirectoryPanel({
   return (
     <div className="flex h-full min-h-0 flex-col overflow-hidden">
       <div className="flex h-10 shrink-0 items-center justify-between gap-2 px-3">
-        <div className="text-ui-base font-medium text-foreground">
-          会话树
+        <div className="flex items-center gap-2">
+          <div className="text-ui-base font-medium text-foreground">
+            会话树
+          </div>
+          <div className="flex items-center gap-0.5 rounded-full bg-hover p-0.5">
+            <button
+              type="button"
+              onClick={() => setView("tree")}
+              className={cn(
+                "rounded-full px-2 py-0.5 text-ui-xs transition-colors",
+                view === "tree"
+                  ? "bg-background text-foreground"
+                  : "text-foreground-subtle hover:text-foreground"
+              )}
+              data-testid="subagent-view-tree"
+            >
+              树
+            </button>
+            <button
+              type="button"
+              onClick={() => setView("directory")}
+              className={cn(
+                "rounded-full px-2 py-0.5 text-ui-xs transition-colors",
+                view === "directory"
+                  ? "bg-background text-foreground"
+                  : "text-foreground-subtle hover:text-foreground"
+              )}
+              data-testid="subagent-view-directory"
+            >
+              目录
+            </button>
+          </div>
         </div>
         <button
           type="button"
           aria-label="刷新会话树"
           title="刷新会话树"
-          onClick={() => setReloadToken((token) => token + 1)}
+          onClick={() => {
+            setReloadToken((token) => token + 1);
+            directory.refresh();
+          }}
           className="flex size-6 items-center justify-center rounded-full text-foreground-subtle transition-colors hover:bg-hover hover:text-foreground"
         >
-          <RefreshCw className={cn("size-3.5", state.loading && "animate-spin")} />
+          <RefreshCw
+            className={cn(
+              "size-3.5",
+              (view === "tree" ? state.loading : directory.loading) &&
+                "animate-spin"
+            )}
+          />
         </button>
       </div>
 
       <div className="min-h-0 flex-1 overflow-hidden">
-        {state.error ? (
-          <div className="px-3 py-4 text-ui-sm text-foreground-subtle">
-            <div>{state.error}</div>
-            <button
-              type="button"
-              onClick={() => setReloadToken((token) => token + 1)}
-              className="mt-2 text-[var(--color-action)]"
-            >
-              重新加载
-            </button>
+        {view === "tree" ? (
+          <>
+            {state.error ? (
+              <div className="px-3 py-4 text-ui-sm text-foreground-subtle">
+                <div>{state.error}</div>
+                <button
+                  type="button"
+                  onClick={() => setReloadToken((token) => token + 1)}
+                  className="mt-2 text-[var(--color-action)]"
+                >
+                  重新加载
+                </button>
+              </div>
+            ) : null}
+
+            {!state.error && state.loading ? (
+              <div className="kimi-detail-panel-empty">正在加载会话树...</div>
+            ) : null}
+
+            {!state.error && !state.loading ? (
+              <AgentSessionTree
+                rows={state.rows}
+                currentSessionId={sessionId}
+                onOpenSession={onOpenSession}
+              />
+            ) : null}
+          </>
+        ) : (
+          <div
+            className="flex h-full min-h-0 flex-col overflow-y-auto"
+            data-testid="subagent-directory"
+          >
+            {directory.error ? (
+              <div className="mx-3 mt-2 flex items-center justify-between gap-2 rounded-lg bg-[var(--status-failed-bg)] px-2.5 py-2 text-ui-xs text-[var(--status-failed-text)]">
+                <span>{directory.error}</span>
+                <button
+                  type="button"
+                  className="shrink-0 underline"
+                  onClick={directory.refresh}
+                >
+                  重试
+                </button>
+              </div>
+            ) : null}
+            {directory.data?.degraded ? (
+              <div className="mx-3 mt-2 rounded-lg bg-[var(--status-pending-bg)] px-2.5 py-2 text-ui-xs text-[var(--status-pending-text)]">
+                名册刷新失败，当前显示上次结果
+              </div>
+            ) : null}
+            {directory.loading && !directory.data ? (
+              <div className="kimi-detail-panel-empty">
+                正在加载子 Agent 目录...
+              </div>
+            ) : null}
+            {!directory.loading && directory.data ? (
+              <>
+                <div className="px-3 pb-1 pt-2 text-ui-xs font-medium text-foreground-subtlest">
+                  运行中 · {directory.data.running.length}
+                </div>
+                {directory.data.running.length === 0 ? (
+                  <div className="px-3 py-2 text-ui-sm text-foreground-subtlest">
+                    暂无运行中的子 Agent
+                  </div>
+                ) : (
+                  directory.data.running.map((entry) => (
+                    <DirectoryEntryRow
+                      key={
+                        entry.childSessionId ||
+                        entry.toolCallId ||
+                        entry.agentId
+                      }
+                      entry={entry}
+                      onOpenSession={onOpenSession}
+                    />
+                  ))
+                )}
+                <div className="px-3 pb-1 pt-3 text-ui-xs font-medium text-foreground-subtlest">
+                  已结束 · {directory.data.ended.total}
+                </div>
+                {directory.data.ended.items.length === 0 ? (
+                  <div className="px-3 py-2 text-ui-sm text-foreground-subtlest">
+                    暂无已结束的子 Agent
+                  </div>
+                ) : (
+                  directory.data.ended.items.map((entry) => (
+                    <DirectoryEntryRow
+                      key={
+                        entry.childSessionId ||
+                        entry.toolCallId ||
+                        entry.agentId
+                      }
+                      entry={entry}
+                      onOpenSession={onOpenSession}
+                    />
+                  ))
+                )}
+                {directory.data.ended.hasMore ? (
+                  <button
+                    type="button"
+                    onClick={directory.loadMore}
+                    disabled={directory.loadingMore}
+                    className="mx-3 my-2 rounded-lg py-2 text-ui-sm text-[var(--color-action)] transition-colors hover:bg-hover disabled:opacity-50"
+                    data-testid="subagent-directory-load-more"
+                  >
+                    {directory.loadingMore ? "加载中..." : "加载更多"}
+                  </button>
+                ) : null}
+              </>
+            ) : null}
           </div>
-        ) : null}
-
-        {!state.error && state.loading ? (
-          <div className="kimi-detail-panel-empty">正在加载会话树...</div>
-        ) : null}
-
-        {!state.error && !state.loading ? (
-          <AgentSessionTree
-            rows={state.rows}
-            currentSessionId={sessionId}
-            onOpenSession={onOpenSession}
-          />
-        ) : null}
+        )}
       </div>
     </div>
   );

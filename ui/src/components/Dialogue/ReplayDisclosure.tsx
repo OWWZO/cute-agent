@@ -111,7 +111,10 @@ type ReplayDisclosureProps = {
   replayLoading?: boolean;
   /** 过程区当前是否展开（受控） */
   open?: boolean;
-  /** 过程区展开态变化。**只有存在可折叠过程时才传**，不传则退化为纯回放入口。 */
+  /**
+   * 过程区展开态变化。存在可折叠过程，或终态轮还需要补拉轨迹时传入；
+   * 不传则退化为纯回放入口。
+   */
   onToggle?: (open: boolean) => void;
 };
 

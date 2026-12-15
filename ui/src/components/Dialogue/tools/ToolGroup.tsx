@@ -2,11 +2,13 @@ import { useEffect, useState, type ReactNode } from "react";
 import { ChevronRightIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { usePinScrollOnToggle } from "@/hooks/usePinScrollOnToggle";
+import { useToolCardOpen } from "./useToolCardOpen";
 
 export function ToolGroup({
   title,
   count,
   defaultOpen = true,
+  storageKey,
   children,
 }: {
   /**
@@ -18,16 +20,18 @@ export function ToolGroup({
   /** 仅用于无障碍标签。 */
   count: number;
   defaultOpen?: boolean;
+  /** 稳定组身份；传入后折叠态跨重挂载保留。 */
+  storageKey?: string;
   children: ReactNode;
 }) {
-  const [open, setOpen] = useState(defaultOpen);
+  const [open, setOpen] = useToolCardOpen(storageKey ?? "", defaultOpen);
   /**
    * 关闭时先保留 children 走完 grid 收起动画，再真正卸载。
    *
    * 常驻挂载会让收起组继续参与 React 协调；立刻卸载又会吃掉
    * `.kimi-tool-group-body` 的 grid-template-rows 过渡。这里两者都保留。
    */
-  const [contentMounted, setContentMounted] = useState(defaultOpen);
+  const [contentMounted, setContentMounted] = useState(open);
   const [headRef, pinScroll] = usePinScrollOnToggle<HTMLButtonElement>();
 
   useEffect(() => {

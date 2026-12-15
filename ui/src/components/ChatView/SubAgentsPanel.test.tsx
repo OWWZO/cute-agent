@@ -236,6 +236,72 @@ describe("SubAgentsPanel", () => {
     expect(html).not.toContain("智能体面板显示模式");
   });
 
+  it("空名册仍保留会话树按钮，但不渲染智能体胶囊", () => {
+    const html = renderToStaticMarkup(
+      createElement(SubAgentsPanel, {
+        chat: emptyChat(),
+        variant: "panel",
+        onVariantChange: () => {},
+        onOpenDirectory: () => {},
+      })
+    );
+    expect(html).toContain("sub-agents-tree-button");
+    expect(html).not.toContain("sub-agents-pill");
+    expect(html).not.toContain("sub-agents-panel");
+  });
+
+  it("服务端名册有运行中条目时，即使时间线没有派发行也能显示", () => {
+    const html = renderToStaticMarkup(
+      createElement(SubAgentsPanel, {
+        chat: emptyChat(),
+        variant: "panel",
+        onVariantChange: () => {},
+        onOpenDirectory: () => {},
+        subagents: {
+          revision: 1,
+          childSessionIds: ["sub_1"],
+          running: [
+            {
+              childSessionId: "sub_1",
+              title: "后台扫描",
+              subagentType: "Explore",
+              status: "running",
+              startedAt: "2026-12-14T10:00:00Z",
+            },
+          ],
+          endedTotal: 0,
+          degraded: false,
+        },
+      })
+    );
+    expect(html).toContain("sub-agents-pill");
+    expect(html).toContain("1 运行");
+    expect(html).toContain("后台扫描");
+    expect(html).toContain("sub-agents-tree-button");
+  });
+
+  it("名册降级时显示提示与重试，不清空会话树按钮", () => {
+    const html = renderToStaticMarkup(
+      createElement(SubAgentsPanel, {
+        chat: chatWithBackgroundAgent(),
+        variant: "panel",
+        onVariantChange: () => {},
+        onOpenDirectory: () => {},
+        onRetryRoster: () => {},
+        subagents: {
+          revision: 1,
+          childSessionIds: ["sub_1"],
+          running: [],
+          endedTotal: 1,
+          degraded: true,
+        },
+      })
+    );
+    expect(html).toContain("sub-agents-roster-degraded");
+    expect(html).toContain("重试");
+    expect(html).toContain("sub-agents-tree-button");
+  });
+
   it("面板里的智能体并列展示，完成态变绿且没有已结束分组", () => {
     const html = renderToStaticMarkup(
       createElement(SubAgentsPanel, {

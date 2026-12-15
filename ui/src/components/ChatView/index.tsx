@@ -12,9 +12,6 @@ import {
 import { motion } from "motion/react";
 import { SPRING_GENTLE } from "@/lib/motion";
 import { getStableTaskIdentity } from "@/utils/chat";
-import {
-  isContinuationRequestId,
-} from "@/lib/turnGroups";
 import GeneralInput from "@/components/GeneralInput";
 import { registerOpenUiSendMessageHandler } from "@/components/openui/openUiActionBridge";
 import ActionView, {
@@ -45,7 +42,10 @@ import SessionQueueBar from "./SessionQueueBar";
 import { VirtualizedTurnList, type VirtualTurnPosition } from "./VirtualizedTurnList";
 import SubAgentsPanel from "./SubAgentsPanel";
 import type { AgentsPanelVariant } from "./subAgentsModel";
-import { collectSubAgentRoster } from "@/utils/chat/subAgentRoster";
+import {
+  collectSubAgentRoster,
+  mergeSubAgentProjection,
+} from "@/utils/chat/subAgentRoster";
 import type { ConversationSessionItem } from "@/services/agentConversation";
 import {
   buildAgentPreviewIdentity,
@@ -84,6 +84,8 @@ import { getProductByType } from "@/utils/constants";
 import { useMemoizedFn } from "ahooks";
 import { cn } from "@/lib/utils";
 import { confirm } from "@/components/ui/confirm-dialog";
+import { toast } from "sonner";
+import { sessionInboxApi } from "@/services/sessionInbox";
 import ChatWorkspaceLayout from "./ChatWorkspaceLayout";
 import {
   Conversation,
@@ -156,6 +158,8 @@ import {
   CONVERSATION_PROTOCOL_VERSION,
   type ConversationRow,
 } from "@/conversation/protocol/rows";
+import { toConversationTarget } from "@/types/conversation";
+import { resolveConversationDisplayTitle } from "@/utils/conversationTitle";
 
 type ChatViewApi = {
   openFile: (file: CHAT.TFile, chat?: CHAT.SessionTurnSummary) => void;
@@ -250,6 +254,11 @@ type Props = {
     paths?: string[]
   ) => void;
   onWorkspaceFilesSync?: (sessionId: string) => void;
+  onSessionTitleChanged?: (
+    sessionId: string,
+    title: string,
+    titleSource: import("@/services/agentConversation").SessionTitleSource
+  ) => void;
   onRequestRunReplay?: (requestId: string) => Promise<unknown> | void;
   onLoadMoreHistory?: () => Promise<void> | void;
   historyLoading?: boolean;
@@ -477,6 +486,7 @@ const ChatView: CuteType.FC<Props> = (props) => {
     onTurnSettled,
     onWorkspaceFilesChanged,
     onWorkspaceFilesSync,
+    onSessionTitleChanged,
     onRequestRunReplay,
     onLoadMoreHistory,
     historyLoading = false,
@@ -664,11 +674,6 @@ const ChatView: CuteType.FC<Props> = (props) => {
   const autoOpenedAgentRef = useRef("");
   const lastAutoOpenedDesktopControlRef = useRef("");
   const [composerDraft, setComposerDraft] = useState<string | null>(null);
-  /**
-   * 刚撤销的轮次只在本地隐藏：撤销不删账本，行投影会把它重新读回来。
-   * 切到另一个会话时清空，和旧链“只改当前会话 chatList”的语义一致。
-   */
-  const [undoneTurnId, setUndoneTurnId] = useState("");
   const lastTurnKeyRef = useRef("");
   const [autoSubmitMessage, setAutoSubmitMessage] = useState<{
     id: number;
@@ -724,10 +729,6 @@ const ChatView: CuteType.FC<Props> = (props) => {
   useEffect(() => {
     onFocusModeChange?.(isFocusMode);
   }, [isFocusMode, onFocusModeChange]);
-  const conversationKey = conversation.sessionId || conversation.id;
-  useEffect(() => {
-    setUndoneTurnId("");
-  }, [conversationKey]);
   const actionViewRef = ActionView.useActionView();
   const lastAutoOpenedCanvasPreviewKeyRef = useRef("");
   const lastAutoOpenedSessionPreviewRef = useRef("");
@@ -745,7 +746,6 @@ const ChatView: CuteType.FC<Props> = (props) => {
     stopActiveRun,
     injectActiveRun,
     sendMessage,
-    undoLastUserTurn,
   } = useConversationStream({
     conversation,
     readOnly,
@@ -776,6 +776,7 @@ const ChatView: CuteType.FC<Props> = (props) => {
     },
     onWorkspaceFilesChanged,
     onWorkspaceFilesSync,
+    onSessionTitleChanged,
     canonicalRunSettled,
     canonicalRunStatus,
     canonicalRequestIds: projectedTurnRequestIds.at(-1),
@@ -1195,21 +1196,45 @@ const ChatView: CuteType.FC<Props> = (props) => {
   }, [inputInfoProp, onInputConsumed, readOnly, sendMessage]);
 
   const handleUndoLastTurn = useMemoizedFn(() => {
-    if (loading) {
+    if (loading || !mainProjection.ready) {
+      return;
+    }
+    const lastTurn = mainProjection.turns[mainProjection.turns.length - 1];
+    const requestId =
+      lastTurn?.userInput?.runId ||
+      lastTurn?.header?.runId ||
+      lastTurn?.runId;
+    const query =
+      lastTurn?.userInput?.kind === "userInput"
+        ? lastTurn.userInput.payload.text ?? ""
+        : "";
+    if (!requestId) {
+      toast.warning("当前没有可撤销的轮次");
       return;
     }
     confirm({
       title: "撤销上一轮对话？",
-      content: "将删除最后一轮问答，并把你的问题填回输入框以便修改后重发。",
+      content:
+        "将从会话账本中撤销最后一轮，并把你的问题填回输入框；刷新后也不会再出现。",
       okText: "撤销",
       cancelText: "取消",
-      onOk: () => {
-        const query = undoLastUserTurn();
-        if (query) {
-          setComposerDraft(query);
-        }
-        if (lastTurnKeyRef.current) {
-          setUndoneTurnId(lastTurnKeyRef.current);
+      onOk: async () => {
+        try {
+          const result = await sessionInboxApi.rewind(
+            conversation.sessionId,
+            requestId
+          );
+          if (result?.rewound !== true) {
+            toast.warning(result?.message || "撤销失败，请稍后重试");
+            return;
+          }
+          if (query) {
+            setComposerDraft(query);
+            onInputDraftChange?.(query);
+          }
+          mainProjection.reload();
+        } catch (error) {
+          toast.error(error instanceof Error ? error.message : "撤销失败");
         }
       },
     });
@@ -1285,8 +1310,13 @@ const ChatView: CuteType.FC<Props> = (props) => {
    * 保证「面板里有、目录里没有」这类割裂不会出现。
    */
   const subAgentRoster = useMemo(
-    () => collectSubAgentRoster(visibleChatList, activeChat),
-    [activeChat, visibleChatList]
+    () =>
+      mergeSubAgentProjection(
+        collectSubAgentRoster(visibleChatList, activeChat),
+        mainProjection.sessionState?.subagents,
+        activeChat ?? visibleChatList[visibleChatList.length - 1]
+      ),
+    [activeChat, mainProjection.sessionState?.subagents, visibleChatList]
   );
   const subAgentCount = subAgentRoster.length;
   const subAgentRunningCount = subAgentRoster.filter(
@@ -1512,7 +1542,7 @@ const ChatView: CuteType.FC<Props> = (props) => {
         turnIds: mainProjection.turns.map((unit) => unit.turnId),
         lastTurnStatus: lastTurn?.status,
         lastTurnText: lastText,
-        isContinuation: isContinuationRequestId(requestId),
+        isContinuation: false,
       })
     ) {
       return undefined;
@@ -1567,12 +1597,11 @@ const ChatView: CuteType.FC<Props> = (props) => {
   ]);
   const visibleRowTurns = useMemo(
     () => {
-      const base = undoneTurnId
-        ? rowTranscriptTurns.filter((turn) => turn.key !== undoneTurnId)
+      return pendingRowTurn
+        ? [...rowTranscriptTurns, pendingRowTurn]
         : rowTranscriptTurns;
-      return pendingRowTurn ? [...base, pendingRowTurn] : base;
     },
-    [pendingRowTurn, rowTranscriptTurns, undoneTurnId]
+    [pendingRowTurn, rowTranscriptTurns]
   );
   const transcriptTurns: RowTranscriptTurn[] = visibleRowTurns;
   const navigatorChatList = visibleRowTurns.map((turn) => turn.chat);
@@ -1838,17 +1867,38 @@ const ChatView: CuteType.FC<Props> = (props) => {
   }, [activeChat?.loading, activeChat?.tip, loading, waitingUserInput]);
 
   const headerTitle = useMemo(() => {
-    const title = conversation.chatTitle?.trim() || conversation.title?.trim();
+    const title = resolveConversationDisplayTitle(conversation).trim();
     if (title && title !== "新对话") {
       return title;
     }
     return currentProduct?.name || "新任务";
-  }, [conversation.chatTitle, conversation.title, currentProduct?.name]);
+  }, [
+    conversation.chatTitle,
+    conversation.title,
+    conversation.titleSource,
+    currentProduct?.name,
+  ]);
 
   const hasReviewEntry = useMemo(
     () => projectedTurnRequestIds.some((ids) => ids.length > 0),
     [projectedTurnRequestIds]
   );
+
+  const buildMessageInput = useMemoizedFn((text: string): CHAT.TInputInfo => {
+    const collaborationMode = conversation.collaborationMode || "normal";
+    return {
+      message: text,
+      collaborationMode,
+      agentKey: conversation.mainAgentKey,
+      target: toConversationTarget({
+        id: conversation.id,
+        sessionId: conversation.sessionId,
+        productType: conversation.productType,
+        collaborationMode,
+        mainAgentKey: conversation.mainAgentKey,
+      }),
+    };
+  });
 
   /** Composer 堆栈：任务条常驻；pending HITL 替换 Composer（后台子 Agent 入口在右上角面板 + 输入框徽标） */
   const renderComposerStack = (inputKey: string) => (
@@ -1856,7 +1906,10 @@ const ChatView: CuteType.FC<Props> = (props) => {
       <SessionQueueBar
         sessionId={conversation.sessionId}
         queue={mainProjection.sessionState?.queue}
-        onEdit={(text) => setComposerDraft(text)}
+        onEdit={(text) => {
+          setComposerDraft(text);
+          onInputDraftChange?.(text);
+        }}
       />
       <SessionTaskComposerBar
         chat={activeChat}
@@ -1909,7 +1962,13 @@ const ChatView: CuteType.FC<Props> = (props) => {
             onStop={authoritativeCanStop ? stopAuthoritativeRun : undefined}
             onInject={
               authoritativeCanStop
-                ? (text) => void injectActiveRun(text)
+                ? (text) => {
+                    void injectActiveRun(text).then((outcome) => {
+                      if (outcome === "new_run") {
+                        sendMessage(buildMessageInput(text));
+                      }
+                    });
+                  }
                 : undefined
             }
             draftMessage={composerDraft}
@@ -2338,10 +2397,12 @@ const ChatView: CuteType.FC<Props> = (props) => {
                   <SubAgentsPanel
                     chat={activeChat}
                     chats={visibleChatList}
+                    subagents={mainProjection.sessionState?.subagents}
                     variant={agentsPanelVariant}
                     onVariantChange={setAgentsPanelVariant}
                     onOpenAgent={openAgentPanel}
                     onOpenDirectory={openSubAgentDirectory}
+                    onRetryRoster={mainProjection.reload}
                   />
                   {canOpenConversationFiles ? (
                     <button

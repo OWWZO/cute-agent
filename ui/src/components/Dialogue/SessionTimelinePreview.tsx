@@ -154,6 +154,7 @@ export const SessionTimelinePreview = memo(function SessionTimelinePreview({
           onOpenAgent={onOpenAgent}
           onOpenToolDiff={onOpenToolDiff}
           onOpenWorkspaceFiles={onOpenWorkspaceFiles}
+          defaultToolGroupsOpen
         />
       </div>
 

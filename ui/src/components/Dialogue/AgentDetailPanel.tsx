@@ -401,6 +401,7 @@ export const AgentDetailPanel = memo(function AgentDetailPanel({
             onOpenToolDiff={handleOpenToolDiff}
             onChangePlan={changePlan}
             onOpenWorkspaceFiles={onOpenWorkspaceFiles}
+            defaultToolGroupsOpen
           />
         ) : null}
 

@@ -117,6 +117,10 @@ vi.mock("lucide-react", () => ({
   PanelRightOpen: () => <span>right-open</span>,
   ClipboardCheck: () => <span>review</span>,
   Bot: () => <span>bot</span>,
+  BotIcon: () => <span>bot-icon</span>,
+  GitBranchIcon: () => <span>git-branch-icon</span>,
+  Minimize2Icon: () => <span>minimize-icon</span>,
+  PanelRightIcon: () => <span>panel-right-icon</span>,
   ChartColumn: () => <span>chart-column</span>,
   ChartLine: () => <span>chart-line</span>,
   BarChart3: () => <span>bar-chart</span>,
@@ -156,7 +160,6 @@ vi.mock("./useConversationStream", () => ({
     stopActiveRun: controlState.stop,
     injectActiveRun: vi.fn(),
     regenerateLastMessage: vi.fn(),
-    undoLastUserTurn: vi.fn(() => null),
   }),
 }));
 

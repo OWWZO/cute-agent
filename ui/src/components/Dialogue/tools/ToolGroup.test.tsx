@@ -1,10 +1,18 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 
 import { ToolGroup } from "./ToolGroup";
+import {
+  resetToolCardOpenState,
+  setToolCardOpen,
+} from "./toolCardOpenState";
 
 describe("ToolGroup", () => {
+  beforeEach(() => {
+    resetToolCardOpenState();
+  });
+
   it("标题由调用方传入，不再自己拼「N 个工具 · 已完成」", () => {
     const html = renderToStaticMarkup(
       createElement(ToolGroup, {
@@ -47,5 +55,21 @@ describe("ToolGroup", () => {
 
     expect(html).not.toContain("child");
     expect(html).toContain("执行了 1 个步骤");
+  });
+
+  it("有稳定 storageKey 时沿用持久化的展开态", () => {
+    setToolCardOpen("group:session-1:tool-1", true);
+
+    const html = renderToStaticMarkup(
+      createElement(ToolGroup, {
+        title: "执行了 2 个步骤",
+        count: 2,
+        defaultOpen: false,
+        storageKey: "group:session-1:tool-1",
+        children: createElement("span", null, "child"),
+      })
+    );
+
+    expect(html).toContain("child");
   });
 });

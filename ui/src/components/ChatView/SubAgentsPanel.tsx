@@ -8,7 +8,9 @@ import {
 import { cn } from "@/lib/utils";
 import {
   collectSubAgentRoster,
+  mergeSubAgentProjection,
   resolveRosterAgentTool,
+  type SubAgentProjection,
   type SubAgentRosterItem,
 } from "@/utils/chat/subAgentRoster";
 import {
@@ -117,13 +119,16 @@ function AgentRow({
 const SubAgentsPanel = memo(function SubAgentsPanel({
   chat,
   chats,
+  subagents,
   variant,
   onVariantChange,
   onOpenAgent,
   onOpenDirectory,
+  onRetryRoster,
 }: {
   chat?: CHAT.SessionTurnSummary;
   chats?: CHAT.SessionTurnSummary[];
+  subagents?: SubAgentProjection | null;
   variant: AgentsPanelVariant;
   onVariantChange: (variant: AgentsPanelVariant) => void;
   onOpenAgent?: (
@@ -132,6 +137,7 @@ const SubAgentsPanel = memo(function SubAgentsPanel({
     model: ToolCardModel
   ) => void;
   onOpenDirectory?: () => void;
+  onRetryRoster?: () => void;
 }) {
   const isWide = useIsWideViewport();
   const items = useMemo(() => {
@@ -141,8 +147,12 @@ const SubAgentsPanel = memo(function SubAgentsPanel({
     } else if (chat) {
       rosterChats = [chat];
     }
-    return collectSubAgentRoster(rosterChats, chat);
-  }, [chats, chat]);
+    return mergeSubAgentProjection(
+      collectSubAgentRoster(rosterChats, chat),
+      subagents,
+      chat ?? rosterChats[rosterChats.length - 1]
+    );
+  }, [chats, chat, subagents]);
   const runningCount = items.filter((item) => item.state === "run").length;
   const now = useNowTicker(runningCount > 0);
   const fallbackStartedAtRef = useRef(new Map<string, number>());
@@ -181,39 +191,44 @@ const SubAgentsPanel = memo(function SubAgentsPanel({
     [onOpenAgent]
   );
 
-  if (items.length === 0) {
+  const hasRoster = items.length > 0;
+  if (!hasRoster && !onOpenDirectory) {
     return null;
   }
 
   return (
     <div className="relative flex items-center gap-1">
-      <button
-        type="button"
-        className={cn(
-          "flex h-8 items-center gap-1.5 rounded-full px-2.5 text-ui-base font-medium transition-colors hover:bg-hover",
-          runningCount > 0 ? "text-foreground" : "text-foreground-subtle"
-        )}
-        onClick={() => onVariantChange(expanded ? "mini" : "panel")}
-        aria-label={`智能体 · ${countLabel}`}
-        aria-expanded={expanded}
-        data-testid="sub-agents-pill"
-      >
-        <BotIcon className="size-4 shrink-0" />
-        <span className="tabular-nums">{countLabel}</span>
-      </button>
+      {hasRoster ? (
+        <button
+          type="button"
+          className={cn(
+            "flex h-8 items-center gap-1.5 rounded-full px-2.5 text-ui-base font-medium transition-colors hover:bg-hover",
+            runningCount > 0 ? "text-foreground" : "text-foreground-subtle"
+          )}
+          onClick={() => onVariantChange(expanded ? "mini" : "panel")}
+          aria-label={`智能体 · ${countLabel}`}
+          aria-expanded={expanded}
+          data-testid="sub-agents-pill"
+        >
+          <BotIcon className="size-4 shrink-0" />
+          <span className="tabular-nums">{countLabel}</span>
+        </button>
+      ) : null}
 
-      <button
-        type="button"
-        className="flex h-8 w-8 items-center justify-center rounded-full text-foreground-subtle transition-colors hover:bg-hover hover:text-foreground"
-        title="展开会话树"
-        aria-label="展开会话树"
-        data-testid="sub-agents-tree-button"
-        onClick={onOpenDirectory}
-      >
-        <GitBranchIcon className="size-4" />
-      </button>
+      {onOpenDirectory ? (
+        <button
+          type="button"
+          className="flex h-8 w-8 items-center justify-center rounded-full text-foreground-subtle transition-colors hover:bg-hover hover:text-foreground"
+          title="展开会话树"
+          aria-label="展开会话树"
+          data-testid="sub-agents-tree-button"
+          onClick={onOpenDirectory}
+        >
+          <GitBranchIcon className="size-4" />
+        </button>
+      ) : null}
 
-      {expanded ? (
+      {hasRoster && expanded ? (
         <div
           className="absolute right-0 top-full z-30 mt-2 w-80 max-w-[80vw] overflow-hidden rounded-2xl border border-border bg-popover shadow-md"
           data-testid="sub-agents-panel"
@@ -245,6 +260,23 @@ const SubAgentsPanel = memo(function SubAgentsPanel({
           </div>
 
           <div className="flex max-h-[min(50vh,360px)] flex-col gap-0.5 overflow-y-auto px-1.5 pb-2">
+            {subagents?.degraded ? (
+              <div
+                className="mx-1.5 flex items-center justify-between gap-2 rounded-lg bg-[var(--status-failed-bg)] px-2 py-1.5 text-ui-xs text-[var(--status-failed-text)]"
+                data-testid="sub-agents-roster-degraded"
+              >
+                <span>名册刷新失败，当前显示上次结果</span>
+                {onRetryRoster ? (
+                  <button
+                    type="button"
+                    className="shrink-0 underline"
+                    onClick={onRetryRoster}
+                  >
+                    重试
+                  </button>
+                ) : null}
+              </div>
+            ) : null}
             {resolvedItems.map((item) => (
               <AgentRow key={item.id} item={item} now={now} onOpen={handleOpen} />
             ))}
