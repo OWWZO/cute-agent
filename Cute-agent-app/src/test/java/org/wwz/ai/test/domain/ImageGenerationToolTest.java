@@ -8,6 +8,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
 import org.wwz.ai.domain.agent.runtime.agent.AgentContext;
 import org.wwz.ai.domain.agent.runtime.artifact.ToolArtifactSource;
+import org.wwz.ai.domain.agent.runtime.llm.content.ResourceLinkBlock;
 import org.wwz.ai.domain.agent.runtime.printer.Printer;
 import org.wwz.ai.domain.agent.runtime.tool.ToolCollection;
 import org.wwz.ai.domain.agent.runtime.tool.ToolResultPayload;
@@ -95,7 +96,13 @@ public class ImageGenerationToolTest {
 
         ImageGenerationToolOutput structuredOutput = (ImageGenerationToolOutput) payload.getStructuredOutput();
         Assert.assertTrue(String.valueOf(payload.getLlmData()).contains("poster.png"));
-        Assert.assertNull(payload.getLlmObservation());
+        Assert.assertNotNull(payload.getModelContent());
+        Assert.assertTrue(payload.getModelContent().text().contains("已生成图片文件"));
+        Assert.assertTrue(payload.getModelContent().blocks().stream()
+                .filter(ResourceLinkBlock.class::isInstance)
+                .map(ResourceLinkBlock.class::cast)
+                .anyMatch(link -> "https://file.example.com/preview/poster.png".equals(link.getUri())
+                        && "poster.png".equals(link.getName())));
         Assert.assertNotNull(structuredOutput);
         Assert.assertFalse(payload.getFailed());
         Assert.assertEquals("生成活动海报", structuredOutput.getPrompt());

@@ -3,6 +3,7 @@ package org.wwz.ai.domain.agent.runtime.agent;
 import org.junit.Assert;
 import org.junit.Test;
 import org.wwz.ai.domain.agent.runtime.dto.tool.ToolCall;
+import org.wwz.ai.domain.agent.runtime.llm.content.ModelContent;
 import org.wwz.ai.domain.agent.runtime.printer.Printer;
 
 import java.util.Map;
@@ -39,7 +40,7 @@ public class ToolExecutionPipelineCompletionTest {
                 .build();
         BarrierMap<String, ToolExecutionOutcome> result =
                 new BarrierMap<>(new CyclicBarrier(2));
-        ToolExecutionOutcome outcome = ToolExecutionOutcome.success("ok", "ok", null, null, null);
+        ToolExecutionOutcome outcome = ToolExecutionOutcome.success("ok", ModelContent.text("ok"), null);
 
         Thread first = new Thread(() -> pipeline.completeToolOutcome(
                 result, call, Map.of(), outcome, Map.of(), true));

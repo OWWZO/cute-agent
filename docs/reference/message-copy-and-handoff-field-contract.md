@@ -40,19 +40,22 @@ superseded_by:
 - `modelOnly`
 - `content`
 - `reasoningContent`
-- `base64Image`
+- `modelContent`（有序内容块：text / image / file / video / resource_link）
 - `toolCallId`
 - `toolCalls`
 
-`modelOnly` 表示消息只对模型可见，不能因为合并到可见 tail 而泄漏或丢失；reasoning、图片和 toolCalls 也不能在压缩时丢掉。
+`modelOnly` 表示消息只对模型可见，不能因为合并到可见 tail 而泄漏或丢失；
+reasoning、内容块和 toolCalls 也不能在压缩时丢掉。图片、视频、文件和资源链接
+不再拆成独立旁挂字段，统一由 `ModelContent` 保真复制。
 
 ## 关键不变量
 
 - 复制是字段级复制，不是只复制 content。
 - provider state 依赖 `originMessageKey`。
 - 隐藏消息标记必须随消息走。
-- 多模态和多工具调用字段不能被 handoff 合并吞掉。
+- 多模态内容块和多工具调用字段不能被 handoff 合并吞掉。
 
 ## 变更记录
 
 - 2026-11-29：根据第 36 轮只读审计新增。
+- 2026-12-16：`base64Image` 旁挂字段改为 `modelContent` 有序内容块。

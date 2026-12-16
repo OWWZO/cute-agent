@@ -9,6 +9,9 @@ import org.wwz.ai.domain.agent.adapter.port.cli.CliInvocation;
 import org.wwz.ai.domain.agent.adapter.port.cli.CliResult;
 import org.wwz.ai.domain.agent.runtime.CuteRuntimeDependencies;
 import org.wwz.ai.domain.agent.runtime.agent.AgentContext;
+import org.wwz.ai.domain.agent.runtime.llm.content.ModelContent;
+import org.wwz.ai.domain.agent.runtime.llm.content.ImageBlock;
+import org.wwz.ai.domain.agent.runtime.llm.content.TextBlock;
 import org.wwz.ai.domain.agent.runtime.artifact.ToolArtifactSource;
 import org.wwz.ai.domain.agent.runtime.tool.BaseTool;
 import org.wwz.ai.domain.agent.runtime.tool.ToolCallIntentSchema;
@@ -103,7 +106,8 @@ public class AgentBrowserTool implements BaseTool {
         CliResult result = execution.result;
         List<String> rewritten = execution.rewritten;
         Map<String, Object> fields = BrowserCliSupport.toFields(result, session.getCdpWsUrl());
-        BrowserCliSupport.publishViewport(context, String.valueOf(fields.get("stdout")), fields);
+        ImageBlock viewportImage = BrowserCliSupport.publishViewport(
+                context, String.valueOf(fields.get("stdout")), fields);
         if (session.isReconstructed()) {
             fields.put("notice", REBUILT_NOTICE);
         }
@@ -112,7 +116,11 @@ public class AgentBrowserTool implements BaseTool {
         BrowserCliSupport.appendArtifacts(fields, execution.materialization);
 
         boolean sensitive = OpenCliArgv.isSensitive(rewritten);
-        String observation = ToolObservationFormatter.format(TOOL_NAME, fields, !result.isOk());
+        ModelContent observation = ToolObservationFormatter.formatContent(TOOL_NAME, fields, !result.isOk());
+        if (viewportImage != null) {
+            String text = observation == null ? "" : observation.text();
+            observation = ModelContent.of(new TextBlock(text), viewportImage);
+        }
         if (sensitive) {
             Map<String, Object> redacted = new LinkedHashMap<>();
             redacted.put("redacted", OpenCliArgv.sensitiveKind(rewritten));
@@ -129,18 +137,18 @@ public class AgentBrowserTool implements BaseTool {
             }
             return ToolResultPayload.builder()
                     .toolResult(JSON.toJSONString(redacted))
-                    .llmObservation(observation)
+                    .modelContent(observation)
                     .llmData(fields)
                     .failed(Boolean.FALSE)
                     .build();
         }
         if (!result.isOk()) {
             ToolResultPayload payload = ToolResultPayload.fromData(fields);
-            payload.setLlmObservation(observation);
+            payload.setModelContent(observation);
             return payload;
         }
         ToolResultPayload payload = ToolResultPayload.okData(TOOL_NAME, fields);
-        payload.setLlmObservation(observation);
+        payload.setModelContent(observation);
         return payload;
     }
 

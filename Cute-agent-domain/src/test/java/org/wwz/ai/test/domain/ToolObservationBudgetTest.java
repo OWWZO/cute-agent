@@ -5,6 +5,7 @@ import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 import org.wwz.ai.domain.agent.runtime.agent.AgentContext;
+import org.wwz.ai.domain.agent.runtime.llm.content.ModelContent;
 import org.wwz.ai.domain.agent.runtime.tool.ToolObservationBudget;
 import org.wwz.ai.domain.agent.runtime.tool.ToolObservationSerializer;
 
@@ -27,7 +28,7 @@ public class ToolObservationBudgetTest {
         AgentContext context = AgentContext.builder().workspaceRoot(root.toString()).build();
         String body = "x".repeat(40_000);
 
-        String result = ToolObservationBudget.apply(context, "workspace_grep", body);
+        String result = apply(context, "workspace_grep", body);
 
         Assert.assertTrue(result.contains("<persisted-output>"));
         Assert.assertTrue(result.contains("</persisted-output>"));
@@ -49,7 +50,7 @@ public class ToolObservationBudgetTest {
         AgentContext context = AgentContext.builder().workspaceRoot(root.toString()).build();
         String body = "y".repeat(100);
 
-        Assert.assertEquals(body, ToolObservationBudget.apply(context, "workspace_grep", body));
+        Assert.assertEquals(body, apply(context, "workspace_grep", body));
     }
 
     @Test
@@ -58,7 +59,7 @@ public class ToolObservationBudgetTest {
         AgentContext context = AgentContext.builder().workspaceRoot(root.toString()).build();
         String body = "z".repeat(ToolObservationBudget.DEFAULT_CAP + 5_000);
 
-        String result = ToolObservationBudget.apply(context, "some_other_tool", body);
+        String result = apply(context, "some_other_tool", body);
 
         // 未登记投影器的工具也必须落盘：它们只有全局 maxObserve 兜底，单次几十 KB 会反复重放进上下文。
         Assert.assertTrue(result.contains("<persisted-output>"));
@@ -70,7 +71,7 @@ public class ToolObservationBudgetTest {
         AgentContext context = AgentContext.builder().build();
         String body = "q".repeat(40_000);
 
-        String result = ToolObservationBudget.apply(context, "workspace_grep", body);
+        String result = apply(context, "workspace_grep", body);
 
         Assert.assertTrue(result.endsWith(ToolObservationSerializer.TRUNCATION_NOTICE));
         Assert.assertEquals(ToolObservationBudget.GREP_GLOB_LIST_CAP, result.length());
@@ -83,8 +84,8 @@ public class ToolObservationBudgetTest {
         String first = "a".repeat(40_000);
         String second = "b".repeat(40_000);
 
-        String firstResult = ToolObservationBudget.apply(context, "workspace_grep", first);
-        String secondResult = ToolObservationBudget.apply(context, "workspace_grep", second);
+        String firstResult = apply(context, "workspace_grep", first);
+        String secondResult = apply(context, "workspace_grep", second);
 
         Assert.assertNotEquals(firstResult, secondResult);
         Path dir = root.resolve(".cute/observations");
@@ -109,7 +110,7 @@ public class ToolObservationBudgetTest {
         AgentContext context = AgentContext.builder().workspaceRoot(root.toString()).build();
         String body = "r".repeat(25_000);
 
-        Assert.assertEquals(body, ToolObservationBudget.apply(context, "workspace_read", body));
+        Assert.assertEquals(body, apply(context, "workspace_read", body));
     }
 
     @Test
@@ -123,7 +124,7 @@ public class ToolObservationBudgetTest {
         AgentContext context = AgentContext.builder().workspaceRoot(root.toString()).build();
         String body = "e".repeat(40_000);
 
-        String result = ToolObservationBudget.apply(context, "../../escape", body);
+        String result = apply(context, "../../escape", body);
 
         Assert.assertTrue(result.contains("<persisted-output>"));
         Assert.assertFalse("信封不得包含穿越路径", result.contains("../../"));
@@ -136,5 +137,9 @@ public class ToolObservationBudgetTest {
         // 工作区之外不应出现以工具名命名的文件。
         Assert.assertFalse(Files.exists(root.getParent().resolve("escape.txt")));
         Assert.assertFalse(Files.exists(root.getParent().getParent().resolve("escape.txt")));
+    }
+
+    private static String apply(AgentContext context, String toolName, String text) {
+        return ToolObservationBudget.apply(context, toolName, ModelContent.text(text)).text();
     }
 }

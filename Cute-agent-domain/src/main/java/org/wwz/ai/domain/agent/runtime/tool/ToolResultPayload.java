@@ -5,6 +5,7 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 import org.wwz.ai.domain.agent.ledger.model.tooloutput.ToolStructuredOutput;
+import org.wwz.ai.domain.agent.runtime.llm.content.ModelContent;
 
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -27,10 +28,9 @@ public class ToolResultPayload {
     private String toolResult;
 
     /**
-     * 回传给主智能体继续推理的 observation。
-     * 若为空且提供了 {@link #llmData}，由 {@link ToolObservationSerializer} 在 BaseAgent 中生成。
+     * 模型可见内容。为空时由中央投影器或序列化回退生成。
      */
-    private String llmObservation;
+    private ModelContent modelContent;
 
     /**
      * 工具结果的结构化载荷。
@@ -42,11 +42,6 @@ public class ToolResultPayload {
      * rich tool 强类型输出。
      */
     private ToolStructuredOutput structuredOutput;
-
-    /** 图片工具结果的多模态内容，使用 data URL 以保留 MIME 类型。 */
-    private String base64Image;
-
-    private String imageMimeType;
 
     /** 父子会话身份的内部投影元数据，不进入 llmData / 模型可见 JSON。 */
     private String childSessionId;
@@ -83,7 +78,7 @@ public class ToolResultPayload {
     public static ToolResultPayload text(String resultText) {
         return ToolResultPayload.builder()
                 .toolResult(resultText)
-                .llmObservation(resultText)
+                .modelContent(ModelContent.text(resultText))
                 .llmData(resultText)
                 .failed(Boolean.FALSE)
                 .build();
@@ -144,12 +139,12 @@ public class ToolResultPayload {
      * 失败结果快捷工厂。
      */
     public static ToolResultPayload failure(String toolResult,
-                                            String llmObservation,
+                                            String modelContentText,
                                             ToolStructuredOutput structuredOutput,
                                             String errorMsg) {
         return ToolResultPayload.builder()
                 .toolResult(toolResult)
-                .llmObservation(llmObservation)
+                .modelContent(modelContentText == null ? null : ModelContent.text(modelContentText))
                 .structuredOutput(structuredOutput)
                 .failed(Boolean.TRUE)
                 .errorMsg(errorMsg)

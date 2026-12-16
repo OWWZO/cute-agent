@@ -22,6 +22,13 @@ import org.wwz.ai.domain.agent.runtime.llm.LLMSettings;
 import org.wwz.ai.domain.agent.runtime.llm.LlmMessage;
 import org.wwz.ai.domain.agent.runtime.llm.LlmToolCall;
 import org.wwz.ai.domain.agent.runtime.llm.ReasoningContentExtractor;
+import org.wwz.ai.domain.agent.runtime.llm.content.FileBlock;
+import org.wwz.ai.domain.agent.runtime.llm.content.ImageBlock;
+import org.wwz.ai.domain.agent.runtime.llm.content.ModelContent;
+import org.wwz.ai.domain.agent.runtime.llm.content.ModelContentBlock;
+import org.wwz.ai.domain.agent.runtime.llm.content.ResourceLinkBlock;
+import org.wwz.ai.domain.agent.runtime.llm.content.TextBlock;
+import org.wwz.ai.domain.agent.runtime.llm.content.VideoBlock;
 import org.wwz.ai.domain.agent.runtime.util.StringUtil;
 
 import jakarta.annotation.Resource;
@@ -66,9 +73,10 @@ public class SpringAiMessageMapper {
                 if (StringUtils.isBlank(toolCallNameIndex.get(toolCallId))) {
                     continue;
                 }
-                convertedMessages.add(toToolResponseMessage(message, toolCallNameIndex));
-                if (StringUtils.isNotBlank(message.getBase64Image())) {
-                    convertedMessages.add(toToolImageUserMessage(message, toolCallNameIndex));
+                ProjectedModelContent projected = project(message.getModelContent(), message.getContent());
+                convertedMessages.add(toToolResponseMessage(message, toolCallNameIndex, projected.text()));
+                if (!projected.media().isEmpty()) {
+                    convertedMessages.add(toToolMediaUserMessage(message, toolCallNameIndex, projected.media()));
                 }
             } else {
                 org.springframework.ai.chat.messages.Message converted = convertMessage(message, settings);
@@ -92,16 +100,18 @@ public class SpringAiMessageMapper {
     }
 
     private UserMessage toUserMessage(LlmMessage message) {
-        if (StringUtils.isBlank(message.getBase64Image())) {
-            return new UserMessage(StringUtils.defaultString(message.getContent()));
+        ProjectedModelContent projected = project(message.getModelContent(), message.getContent());
+        if (projected.media().isEmpty()) {
+            return new UserMessage(projected.text());
         }
         return UserMessage.builder()
-                .text(StringUtils.defaultString(message.getContent()))
-                .media(buildMedia(message.getBase64Image()))
+                .text(projected.text())
+                .media(projected.media())
                 .build();
     }
 
     private AssistantMessage toAssistantMessage(LlmMessage message, LLMSettings settings) {
+        ProjectedModelContent projected = project(message.getModelContent(), message.getContent());
         Map<String, Object> properties = new LinkedHashMap<>();
         if (StringUtils.isNotBlank(message.getReasoningContent())) {
             properties.put(ReasoningContentExtractor.METADATA_REASONING_CONTENT, message.getReasoningContent());
@@ -111,15 +121,15 @@ public class SpringAiMessageMapper {
         }
         AssistantMessage.Builder builder = AssistantMessage.builder()
                 .properties(properties);
-        if (StringUtils.isNotBlank(message.getContent())) {
-            builder.content(message.getContent());
+        if (StringUtils.isNotBlank(projected.text())) {
+            builder.content(projected.text());
         }
-        List<MessagePart> parts = mergeParts(message, settings);
+        List<MessagePart> parts = mergeParts(message, settings, projected.text());
         if (!parts.isEmpty()) {
             builder.parts(parts);
         }
-        if (StringUtils.isNotBlank(message.getBase64Image())) {
-            builder.media(List.of(buildMedia(message.getBase64Image())));
+        if (!projected.media().isEmpty()) {
+            builder.media(projected.media());
         }
         return builder.build();
     }
@@ -128,7 +138,7 @@ public class SpringAiMessageMapper {
      * Responses 的 provider state 只是隐藏附件的骨架；正文和工具调用以领域消息为准。
      * provider part 缺失、为空或只带半截参数时，必须由领域消息补齐，不能反过来覆盖它。
      */
-    private List<MessagePart> mergeParts(LlmMessage message, LLMSettings settings) {
+    private List<MessagePart> mergeParts(LlmMessage message, LLMSettings settings, String projectedText) {
         List<MessagePart> providerParts = StringUtils.isBlank(message.getProviderStateJson())
                 ? List.of()
                 : responsesContinuationCodec.restore(message.getProviderStateJson(), settings);
@@ -151,7 +161,7 @@ public class SpringAiMessageMapper {
                     continue;
                 }
                 // content 由 builder.content 统一写入，避免 provider 文本与领域正文重复。
-                if (StringUtils.isNotBlank(message.getContent())) {
+                if (StringUtils.isNotBlank(projectedText)) {
                     continue;
                 }
                 merged.add(part);
@@ -233,24 +243,28 @@ public class SpringAiMessageMapper {
                 toolCall.getArguments());
     }
 
-    private ToolResponseMessage toToolResponseMessage(LlmMessage message, Map<String, String> toolCallNameIndex) {
+    private ToolResponseMessage toToolResponseMessage(LlmMessage message,
+                                                      Map<String, String> toolCallNameIndex,
+                                                      String content) {
         String toolCallId = StringUtils.trimToEmpty(message.getToolCallId());
         String toolName = StringUtils.defaultIfBlank(toolCallNameIndex.get(toolCallId), "tool");
-        String content = StringUtil.textDesensitization(
-                StringUtils.defaultString(message.getContent()), cuteConfig.getSensitivePatterns());
-        ToolResponseMessage.ToolResponse response = new ToolResponseMessage.ToolResponse(toolCallId, toolName, content);
+        String responseData = StringUtil.textDesensitization(
+                StringUtils.defaultString(content), cuteConfig.getSensitivePatterns());
+        ToolResponseMessage.ToolResponse response =
+                new ToolResponseMessage.ToolResponse(toolCallId, toolName, responseData);
         return ToolResponseMessage.builder()
                 .responses(List.of(response))
                 .metadata(Map.of(AbstractMessage.MESSAGE_TYPE, MessageType.TOOL.getValue()))
                 .build();
     }
 
-    private UserMessage toToolImageUserMessage(LlmMessage message, Map<String, String> toolCallNameIndex) {
+    private UserMessage toToolMediaUserMessage(LlmMessage message,
+                                               Map<String, String> toolCallNameIndex,
+                                               List<Media> media) {
         String toolCallId = StringUtils.trimToEmpty(message.getToolCallId());
         String toolName = toolCallNameIndex.getOrDefault(toolCallId, "tool");
-        Media media = buildMedia(message.getBase64Image());
         return UserMessage.builder()
-                .text("[tool image] tool=" + toolName + " tool_call_id=" + toolCallId + " mime=" + media.getMimeType())
+                .text("[tool media] tool=" + toolName + " tool_call_id=" + toolCallId)
                 .media(media)
                 .build();
     }
@@ -267,18 +281,92 @@ public class SpringAiMessageMapper {
         }
     }
 
-    private Media buildMedia(String rawBase64Image) {
-        String normalized = rawBase64Image.trim();
-        MimeType mimeType = MimeTypeUtils.IMAGE_JPEG;
+    private record ProjectedModelContent(String text, List<Media> media) {
+    }
+
+    private ProjectedModelContent project(ModelContent content, String fallbackText) {
+        if (content == null) {
+            return new ProjectedModelContent(StringUtils.defaultString(fallbackText), List.of());
+        }
+        StringBuilder text = new StringBuilder(content.text());
+        List<Media> media = new ArrayList<>();
+        for (ModelContentBlock block : content.blocks()) {
+            if (block instanceof TextBlock) {
+                continue;
+            } else if (block instanceof ImageBlock image) {
+                if (!addMedia(media, image.getMediaType(), image.getDataUrl())) {
+                    appendLine(text, "[image omitted: missing or invalid image data]");
+                }
+            } else if (block instanceof VideoBlock video) {
+                appendLine(text, "[video omitted: " + StringUtils.defaultIfBlank(video.getMediaType(), "video")
+                        + "; current model does not accept video media]");
+            } else if (block instanceof FileBlock file) {
+                if (StringUtils.isNotBlank(file.getText())) {
+                    appendLine(text, file.getText());
+                } else {
+                    appendLine(text, filePlaceholder(file));
+                }
+            } else if (block instanceof ResourceLinkBlock link) {
+                appendLine(text, "[resource_link] name=" + StringUtils.defaultString(link.getName())
+                        + ", title=" + StringUtils.defaultString(link.getTitle())
+                        + ", uri=" + StringUtils.defaultString(link.getUri()));
+            }
+        }
+        return new ProjectedModelContent(text.toString(), List.copyOf(media));
+    }
+
+    private String filePlaceholder(FileBlock file) {
+        return "[file omitted: name=" + StringUtils.defaultString(file.getName())
+                + ", mediaType=" + StringUtils.defaultString(file.getMediaType())
+                + ", uri=" + StringUtils.defaultString(file.getUri())
+                + "; current model does not accept file media]";
+    }
+
+    private void appendLine(StringBuilder text, String line) {
+        if (StringUtils.isBlank(line)) {
+            return;
+        }
+        if (text.length() > 0) {
+            text.append('\n');
+        }
+        text.append(line);
+    }
+
+    private boolean addMedia(List<Media> target, String mediaType, String dataUrl) {
+        if (StringUtils.isBlank(dataUrl)) {
+            return false;
+        }
+        try {
+            target.add(buildMedia(mediaType, dataUrl));
+            return true;
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
+    private Media buildMedia(String mediaType, String dataUrl) {
+        String normalized = dataUrl.trim();
+        MimeType mimeType = parseMimeType(mediaType);
         if (normalized.startsWith("data:")) {
             int commaIndex = normalized.indexOf(',');
             String metadata = commaIndex > 0 ? normalized.substring(5, commaIndex) : "";
             String mimeTypeValue = metadata.split(";")[0];
             if (StringUtils.isNotBlank(mimeTypeValue)) {
-                mimeType = MimeType.valueOf(mimeTypeValue);
+                mimeType = parseMimeType(mimeTypeValue);
             }
             normalized = commaIndex > 0 ? normalized.substring(commaIndex + 1) : normalized;
         }
         return new Media(mimeType, new ByteArrayResource(Base64.getDecoder().decode(normalized)));
+    }
+
+    private MimeType parseMimeType(String mediaType) {
+        if (StringUtils.isBlank(mediaType)) {
+            return MimeTypeUtils.IMAGE_JPEG;
+        }
+        try {
+            return MimeType.valueOf(mediaType);
+        } catch (Exception ignored) {
+            return MimeTypeUtils.APPLICATION_OCTET_STREAM;
+        }
     }
 }

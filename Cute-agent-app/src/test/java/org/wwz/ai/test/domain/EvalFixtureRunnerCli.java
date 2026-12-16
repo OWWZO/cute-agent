@@ -301,7 +301,9 @@ public final class EvalFixtureRunnerCli {
             tool.put("toolName", item.getToolName());
             tool.put("toolProvider", item.getToolProvider());
             tool.put("inputJson", item.getInputJson());
-            tool.put("llmObservation", item.getLlmObservation());
+            tool.put("modelContent", item.resolveModelContent() == null
+                    ? null
+                    : item.resolveModelContent().toJsonList());
             tool.put("toolResult", item.resolveResultText());
             tool.put("status", statusName(item.getStatus()));
             tool.put("errorMsg", item.getErrorMsg());

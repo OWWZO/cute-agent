@@ -3,6 +3,7 @@ package org.wwz.ai.test.domain.askuser;
 import org.junit.Assert;
 import org.junit.Test;
 import org.wwz.ai.domain.agent.ledger.model.ToolInvocationView;
+import org.wwz.ai.domain.agent.runtime.llm.content.ModelContent;
 import org.wwz.ai.domain.agent.ledger.model.replay.ProjectedReplayEvent;
 import org.wwz.ai.domain.agent.ledger.replay.projector.impl.AskUserQuestionToolInvocationProjector;
 import org.wwz.ai.domain.agent.runtime.stream.AgentStreamAccumulator;
@@ -22,7 +23,7 @@ public class AskUserQuestionToolInvocationProjectorTest {
                 .toolCallId("tool-call-ask-001")
                 .toolName("AskUserQuestion")
                 .inputJson("{\"questions\":[{\"question\":\"选框架？\",\"options\":[{\"label\":\"React\"}]}]}")
-                .llmObservation("{\"questions\":[{\"question\":\"选框架？\",\"options\":[{\"label\":\"React\"}]}],\"answers\":{\"选框架？\":\"React\"},\"questionId\":\"uq_1\"}")
+                .modelContentJson(ModelContent.text("{\"questions\":[{\"question\":\"选框架？\",\"options\":[{\"label\":\"React\"}]}],\"answers\":{\"选框架？\":\"React\"},\"questionId\":\"uq_1\"}").toJson())
                 .build();
 
         List<ProjectedReplayEvent> events = new AskUserQuestionToolInvocationProjector()
@@ -44,7 +45,7 @@ public class AskUserQuestionToolInvocationProjectorTest {
                 .toolCallId("tool-call-ask-002")
                 .toolName("AskUserQuestion")
                 .inputJson("{\"questions\":[{\"question\":\"选框架？\"}]}")
-                .llmObservation("{\"questions\":[{\"question\":\"选框架？\"}],\"status\":\"waiting_user_input\",\"questionId\":\"uq_2\"}")
+                .modelContentJson(ModelContent.text("{\"questions\":[{\"question\":\"选框架？\"}],\"status\":\"waiting_user_input\",\"questionId\":\"uq_2\"}").toJson())
                 .build();
         IUserQuestionRepository repository = new IUserQuestionRepository() {
             @Override
@@ -84,7 +85,7 @@ public class AskUserQuestionToolInvocationProjectorTest {
                 .toolCallId("tool-call-ask-003")
                 .toolName("AskUserQuestion")
                 .inputJson("{\"questions\":[{\"question\":\"选框架？\"}]}")
-                .llmObservation("{\"status\":\"waiting_user_input\"}")
+                .modelContentJson(ModelContent.text("{\"status\":\"waiting_user_input\"}").toJson())
                 .build();
         UserQuestionRecord persisted = UserQuestionRecord.builder()
                 .questionId("uq_3")
@@ -124,7 +125,7 @@ public class AskUserQuestionToolInvocationProjectorTest {
                 .toolCallId("tool-call-ask-009")
                 .toolName("AskUserQuestion")
                 .inputJson("{\"questions\":[{\"question\":\"选框架？\"}]}")
-                .llmObservation("{\"questionId\":\"uq_9\",\"status\":\"waiting_user_input\"}")
+                .modelContentJson(ModelContent.text("{\"questionId\":\"uq_9\",\"status\":\"waiting_user_input\"}").toJson())
                 .build();
         IUserQuestionRepository repository = new IUserQuestionRepository() {
             @Override public Optional<UserQuestionRecord> findByQuestionId(String questionId) {

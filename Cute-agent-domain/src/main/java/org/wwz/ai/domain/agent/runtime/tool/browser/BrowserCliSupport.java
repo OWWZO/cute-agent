@@ -6,6 +6,7 @@ import com.alibaba.fastjson.JSONObject;
 import org.wwz.ai.domain.agent.adapter.port.cli.CliResult;
 import org.apache.commons.lang3.StringUtils;
 import org.wwz.ai.domain.agent.runtime.agent.AgentContext;
+import org.wwz.ai.domain.agent.runtime.llm.content.ImageBlock;
 import org.wwz.ai.domain.agent.runtime.tool.ToolCallIntentSchema;
 import org.wwz.ai.domain.agent.runtime.tool.cli.CliArtifactCaptureCoordinator;
 import org.wwz.ai.domain.agent.runtime.tool.cli.CliArtifactCapturePlan;
@@ -151,11 +152,11 @@ public final class BrowserCliSupport {
         }
     }
 
-    /** 发布 viewport：树/URL 走 SSE，截图转 artifact 引用；stdout 原文仍保留截图数据。 */
-    public static void publishViewport(AgentContext agentContext, String stdout, Map<String, Object> fields) {
+    /** 发布 viewport：树/URL 走 SSE，截图转 artifact 引用，同时返回模型可见图片块。 */
+    public static ImageBlock publishViewport(AgentContext agentContext, String stdout, Map<String, Object> fields) {
         Map<String, Object> payload = extractViewport(stdout);
         if (payload.isEmpty()) {
-            return;
+            return null;
         }
         if (payload.get("tree") != null || payload.get("url") != null) {
             BrowserViewportPublisher.emitTree(agentContext, payload);
@@ -165,19 +166,22 @@ public final class BrowserCliSupport {
         }
         Object image = payload.get("imageBase64");
         if (image != null) {
-            String artifactRef = BrowserViewportPublisher.uploadPng(agentContext, String.valueOf(image));
+            String rawImage = String.valueOf(image);
+            ImageBlock imageBlock = new ImageBlock("image/png", "data:image/png;base64," + rawImage, null);
+            String artifactRef = BrowserViewportPublisher.uploadPng(agentContext, rawImage);
             // 兼容调用方可能显式放入的顶层键；payload 中的截图数据不在 fields 顶层。
             fields.remove("imageBase64");
             if (artifactRef != null) {
                 fields.put("artifactRef", artifactRef);
                 fields.put("message", "Viewport attached as image media; inspect the screenshot, do not fetch artifactRef.");
             } else {
-                // 上传失败时不能宣称已附加图片：模型需要知道截图缺失，改看 tree/url 或重试。
                 fields.put("image_upload_failed", Boolean.TRUE);
-                fields.put("message", "Viewport screenshot upload failed; no image attachment was created. "
-                        + "Rely on tree/url in this result or retry the browser command.");
+                fields.put("message", "Viewport screenshot attached as image media; artifact upload failed. "
+                        + "Inspect the image media, and rely on tree/url for navigation.");
             }
+            return imageBlock;
         }
+        return null;
     }
 
     /**

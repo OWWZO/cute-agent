@@ -80,7 +80,7 @@ final class LlmRequestAssembler {
                     .role(message.getRole())
                     .content(message.getContent())
                     .reasoningContent(message.getReasoningContent())
-                    .base64Image(message.getBase64Image())
+                    .modelContent(message.getModelContent())
                     .toolCallId(message.getToolCallId())
                     .toolCalls(toolCalls)
                     .providerStateJson(message.getProviderStateJson())

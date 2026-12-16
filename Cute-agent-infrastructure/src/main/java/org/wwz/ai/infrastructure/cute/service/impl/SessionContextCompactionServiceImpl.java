@@ -1025,14 +1025,16 @@ public class SessionContextCompactionServiceImpl implements SessionContextCompac
             return null;
         }
         try {
-            // 审计快照去掉 base64 图片，避免撑爆表
+            // 审计快照去掉媒体二进制，避免撑爆表
             List<Message> slim = new ArrayList<>(messages.size());
             for (Message m : messages) {
                 if (m == null) {
                     continue;
                 }
                 slim.add(Message.copyOf(m)
-                        .base64Image(StringUtils.isNotBlank(m.getBase64Image()) ? "[image-omitted]" : null)
+                        .modelContent(m.getModelContent() == null
+                                ? null
+                                : m.getModelContent().withoutBinary())
                         .build());
             }
             String json = JSON.toJSONString(slim);

@@ -6,6 +6,7 @@ import org.wwz.ai.domain.agent.runtime.tool.BaseTool;
 import org.wwz.ai.domain.agent.runtime.tool.ToolCollection;
 import org.wwz.ai.domain.agent.runtime.tool.ToolResultPayload;
 import org.wwz.ai.domain.agent.runtime.tool.contract.ToolContract;
+import org.wwz.ai.domain.agent.runtime.llm.content.ModelContent;
 
 import java.util.List;
 import java.util.Map;
@@ -33,14 +34,14 @@ public class ToolOutputSchemaPipelineTest {
 
         ToolResultPayload bad = ToolResultPayload.fromData(Map.of("value", "not-an-integer"))
                 .toBuilder()
-                .llmObservation("preset observation")
+                .modelContent(ModelContent.text("preset observation"))
                 .build();
         ToolResultPayload normalized = ToolExecutionPipeline.normalizeToolResultPayload(
                 context, "schema_probe", bad);
 
         Assert.assertEquals(Boolean.FALSE, normalized.getOutputSchemaValidated());
         Assert.assertEquals(bad.getLlmData(), normalized.getLlmData());
-        Assert.assertEquals("preset observation", normalized.getLlmObservation());
+        Assert.assertEquals("preset observation", normalized.getModelContent().text());
     }
 
     @Test

@@ -3,6 +3,7 @@ package org.wwz.ai.test.domain;
 import org.junit.Assert;
 import org.junit.Test;
 import org.wwz.ai.domain.agent.ledger.model.ToolInvocationView;
+import org.wwz.ai.domain.agent.runtime.llm.content.ModelContent;
 import org.wwz.ai.domain.agent.ledger.model.replay.ProjectedReplayEvent;
 import org.wwz.ai.domain.agent.ledger.model.tooloutput.CanvasPublishToolOutput;
 import org.wwz.ai.domain.agent.ledger.model.tooloutput.DataAnalysisToolOutput;
@@ -110,7 +111,7 @@ public class ToolInvocationProjectorStatusTest {
                 .toolCallId("call-file-legacy")
                 .toolName("file_tool")
                 .status(org.wwz.ai.domain.agent.ledger.model.ExecutionLedgerConstants.STATUS_SUCCESS)
-                .llmObservation("已写入 report.md")
+                .modelContentJson(ModelContent.text("已写入 report.md").toJson())
                 .build();
 
         List<ProjectedReplayEvent> events = new FileToolInvocationProjector()

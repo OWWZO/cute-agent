@@ -40,7 +40,9 @@ WebSearch 的 provider 顺序、凭证回退与结果契约见 `docs/reference/w
 - 工具由 `AgentToolCollectionFactory` 按 ReAct / PlanSolve / 子 Agent 场景装配。
 - 配置中的 `plan-solve-main-tool-list` 给出主 PlanSolve Agent 默认工具白名单。
 - 子 Agent 使用 `SubAgentToolFilter` 和 `SubAgentSessionToolScope` 再过滤，不能继承父 Agent 全部工具。
-- 工具结果统一经 `ToolObservationFormatter` / `ToolObservationBudget` 处理后进入模型和前端。
+- 工具结果统一经 `ToolObservationFormatter` / `ToolObservationBudget` 处理成 `ModelContent` 有序内容块后进入模型；账本与前端继续拿完整 `tool_result`。
+- 模型可见内容块支持 `text` / `image` / `file` / `video` / `resource_link`；`workspace_read` 读图、浏览器截图和图片生成会显式构造媒体块，其余工具默认是单个文本块。
+- 每个本地工具仍必须登记文本投影器，新增工具必须同时登记投影器；媒体块由工具显式设置，不替代投影器覆盖契约。
 - 每个工具通过 `BaseTool#contract(AgentContext)` 声明契约（只读/破坏性/并发安全/副作用范围/风险/预算/超时/取消/trace），由 `ToolContractRegistry` 补齐默认值；完整模型见 `docs/reference/tool-contract.md`。
 
 ## 默认 PlanSolve 白名单
@@ -92,7 +94,7 @@ WebSearch 的 provider 顺序、凭证回退与结果契约见 `docs/reference/w
 
 | 工具/族 | 代码入口 | 作用 |
 |---|---|---|
-| `workspace_read` | `workspace/WorkspaceReadTool.java` | 读取文件 |
+| `workspace_read` | `workspace/WorkspaceReadTool.java` | 读取文件；图片返回文本元数据 + `ImageBlock` |
 | `workspace_write` | `workspace/WorkspaceWriteTool.java` | 写文件 |
 | `workspace_edit` | `workspace/WorkspaceEditTool.java` | 编辑文件 |
 | `workspace_list` | `workspace/WorkspaceListTool.java` | 列目录 |

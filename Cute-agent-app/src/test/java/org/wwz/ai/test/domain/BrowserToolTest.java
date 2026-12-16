@@ -93,9 +93,9 @@ public class BrowserToolTest {
 
         Assert.assertFalse(Boolean.TRUE.equals(payload.getFailed()));
         // 敏感命令：模型需要完整输出才能继续推理，落库/回放/前端只保留脱敏版。
-        Assert.assertTrue(payload.getLlmObservation().contains("secret-cookie"));
-        Assert.assertFalse(payload.getLlmObservation().contains("\"duration_ms\""));
-        Assert.assertFalse(payload.getLlmObservation().contains("\"tool\":"));
+        Assert.assertTrue(payload.getModelContent().text().contains("secret-cookie"));
+        Assert.assertFalse(payload.getModelContent().text().contains("\"duration_ms\""));
+        Assert.assertFalse(payload.getModelContent().text().contains("\"tool\":"));
         Assert.assertFalse(payload.getToolResult().contains("secret-cookie"));
         Assert.assertTrue(payload.getToolResult().contains("redacted"));
         ArgumentCaptor<CliInvocation> captor = ArgumentCaptor.forClass(CliInvocation.class);
@@ -128,9 +128,9 @@ public class BrowserToolTest {
         ToolResultPayload payload = (ToolResultPayload) tool.execute(
                 Map.of("args", List.of("browser", "snapshot")), context);
 
-        Assert.assertFalse(payload.getLlmObservation().contains(base64));
-        Assert.assertTrue(payload.getLlmObservation().contains("https://example.com"));
-        Assert.assertTrue(payload.getLlmObservation().contains("page tree"));
+        Assert.assertFalse(payload.getModelContent().text().contains(base64));
+        Assert.assertTrue(payload.getModelContent().text().contains("https://example.com"));
+        Assert.assertTrue(payload.getModelContent().text().contains("page tree"));
         Assert.assertTrue(String.valueOf(payload.getLlmData()).contains(base64));
     }
 

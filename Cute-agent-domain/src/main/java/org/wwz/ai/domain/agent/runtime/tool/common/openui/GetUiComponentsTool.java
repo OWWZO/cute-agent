@@ -3,6 +3,7 @@ package org.wwz.ai.domain.agent.runtime.tool.common.openui;
 import lombok.extern.slf4j.Slf4j;
 import org.wwz.ai.domain.agent.runtime.agent.AgentContext;
 import org.wwz.ai.domain.agent.runtime.tool.BaseTool;
+import org.wwz.ai.domain.agent.runtime.llm.content.ModelContent;
 import org.wwz.ai.domain.agent.runtime.tool.ToolResultPayload;
 import org.wwz.ai.domain.agent.runtime.tool.contract.ToolContract;
 import org.wwz.ai.domain.agent.runtime.tool.contract.ToolContracts;
@@ -264,7 +265,7 @@ public class GetUiComponentsTool implements BaseTool {
         return ToolResultPayload.builder()
                 .toolResult(catalog)
                 .llmData(catalog)
-                .llmObservation(catalog)
+                .modelContent(ModelContent.text(catalog))
                 .failed(Boolean.FALSE)
                 .build();
     }
@@ -274,7 +275,7 @@ public class GetUiComponentsTool implements BaseTool {
                 // 去重时返回值本身就是提示：落库、下发前端、喂给模型消费同一份数据。
                 .toolResult(ALREADY_LOADED_OBSERVATION)
                 .llmData(catalog)
-                .llmObservation(ALREADY_LOADED_OBSERVATION)
+                .modelContent(ModelContent.text(ALREADY_LOADED_OBSERVATION))
                 .failed(Boolean.FALSE)
                 .build();
     }

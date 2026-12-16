@@ -1780,7 +1780,7 @@ public final class ExecutionLedgerFixtureFactory {
                 return 0;
             }
             existing.setStatus(invocation.getStatus());
-            existing.setLlmObservation(invocation.getLlmObservation());
+            existing.setModelContentJson(invocation.getModelContentJson());
             existing.setToolResult(invocation.getToolResult());
             existing.setErrorMsg(invocation.getErrorMsg());
             existing.setFinishedAt(invocation.getFinishedAt());
@@ -1878,7 +1878,7 @@ public final class ExecutionLedgerFixtureFactory {
                                 .toolName(item.getToolName())
                                 .toolProvider(item.getToolProvider())
                                 .inputJson(item.getInputJson())
-                                .llmObservation(item.getLlmObservation())
+                                .modelContentJson(item.getModelContentJson())
                                 .toolResult(item.getToolResult())
                                 .status(item.getStatus())
                                 .errorMsg(item.getErrorMsg())
@@ -2462,7 +2462,7 @@ public final class ExecutionLedgerFixtureFactory {
                 .toolName(invocation.getToolName())
                 .toolProvider(invocation.getToolProvider())
                 .inputJson(invocation.getInputJson())
-                .llmObservation(invocation.getLlmObservation())
+                .modelContentJson(invocation.getModelContentJson())
                 .toolResult(invocation.getToolResult())
                 .status(invocation.getStatus())
                 .errorMsg(invocation.getErrorMsg())

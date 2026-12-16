@@ -1,6 +1,10 @@
 package org.wwz.ai.domain.agent.runtime.tool.workspace;
 
 import org.wwz.ai.domain.agent.runtime.agent.AgentContext;
+import org.wwz.ai.domain.agent.runtime.llm.content.ImageBlock;
+import org.wwz.ai.domain.agent.runtime.llm.content.ModelContent;
+import org.wwz.ai.domain.agent.runtime.llm.content.ModelContentBlock;
+import org.wwz.ai.domain.agent.runtime.llm.content.TextBlock;
 import org.wwz.ai.domain.agent.runtime.tool.ToolResultPayload;
 import org.wwz.ai.domain.agent.runtime.tool.contract.ToolContract;
 import org.wwz.ai.domain.agent.runtime.tool.contract.ToolContracts;
@@ -168,7 +172,7 @@ public class WorkspaceReadTool extends AbstractWorkspacePathTool {
         long size = Files.size(filePath);
         String agentPath = toAgentPath(filePath, context);
         // 图片走多模态而不是文本截断，所以体积必须自己把关：整图 base64 会放大 4/3，
-        // 供应商请求体上限和 working_memory_message.base64_image（MEDIUMTEXT）都扛不住超大图。
+        // 供应商请求体上限和 working_memory_message.content_blocks_json（LONGTEXT）都扛不住超大图。
         if (size > maxImageBytes()) {
             return imageTooLarge(agentPath, size);
         }
@@ -182,7 +186,7 @@ public class WorkspaceReadTool extends AbstractWorkspacePathTool {
                 default -> "image/png";
             };
         }
-        // observation 只保留元数据；整图走 base64Image，由 DomainMessageConverter 转成 Spring AI Media。
+        // 文本块只保留元数据；整图走 ImageBlock，由 SpringAiMessageMapper 转成 Spring AI Media。
         String dataUrl = "data:" + mimeType + ";base64," + Base64.getEncoder().encodeToString(bytes);
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("type", "image");
@@ -190,10 +194,14 @@ public class WorkspaceReadTool extends AbstractWorkspacePathTool {
         data.put("mimeType", mimeType);
         data.put("size", bytes.length);
         data.put("message", "Image loaded as multimodal content; inspect the attached image media.");
+        String observation = "type=image, path=" + agentPath + ", mimeType=" + mimeType
+                + ", size=" + bytes.length + ", message=" + data.get("message");
+        List<ModelContentBlock> blocks = List.of(
+                new TextBlock(observation),
+                new ImageBlock(mimeType, dataUrl, null));
         return ToolResultPayload.builder()
                 .llmData(data)
-                .base64Image(dataUrl)
-                .imageMimeType(mimeType)
+                .modelContent(ModelContent.of(blocks))
                 .failed(Boolean.FALSE)
                 .build();
     }

@@ -137,12 +137,12 @@ public class SkillToolTest {
         ToolResultPayload second = (ToolResultPayload) skillViewTool.execute(
                 Map.of("name", "sql-analysis"), context);
 
-        Assert.assertNotEquals(SkillViewTool.ALREADY_LOADED_OBSERVATION, first.getLlmObservation());
-        Assert.assertEquals(SkillViewTool.ALREADY_LOADED_OBSERVATION, second.getLlmObservation());
+        Assert.assertNotEquals(SkillViewTool.ALREADY_LOADED_OBSERVATION, first.getModelContent().text());
+        Assert.assertEquals(SkillViewTool.ALREADY_LOADED_OBSERVATION, second.getModelContent().text());
         Assert.assertEquals(first.getLlmData(), second.getLlmData());
         // 去重时返回值本身就是提示：模型、落库、前端三处消费同一份数据。
         Assert.assertEquals(SkillViewTool.ALREADY_LOADED_OBSERVATION, second.getToolResult());
-        Assert.assertEquals(second.getLlmObservation(), second.getToolResult());
+        Assert.assertEquals(second.getModelContent().text(), second.getToolResult());
     }
 
     @Test
@@ -155,8 +155,8 @@ public class SkillToolTest {
         ToolResultPayload linked = (ToolResultPayload) skillViewTool.execute(
                 Map.of("name", "sql-analysis", "file_path", "references/metrics.md"), context);
 
-        Assert.assertNotEquals(SkillViewTool.ALREADY_LOADED_OBSERVATION, document.getLlmObservation());
-        Assert.assertNotEquals(SkillViewTool.ALREADY_LOADED_OBSERVATION, linked.getLlmObservation());
+        Assert.assertNotEquals(SkillViewTool.ALREADY_LOADED_OBSERVATION, document.getModelContent().text());
+        Assert.assertNotEquals(SkillViewTool.ALREADY_LOADED_OBSERVATION, linked.getModelContent().text());
         Assert.assertTrue(String.valueOf(linked.getLlmData()).contains("sales_amount"));
     }
 
@@ -169,7 +169,7 @@ public class SkillToolTest {
         ToolResultPayload payload = (ToolResultPayload) skillViewTool.execute(
                 Map.of("name", "sql-analysis"), context);
 
-        Assert.assertNotEquals(SkillViewTool.ALREADY_LOADED_OBSERVATION, payload.getLlmObservation());
+        Assert.assertNotEquals(SkillViewTool.ALREADY_LOADED_OBSERVATION, payload.getModelContent().text());
     }
 
     @Test
@@ -184,7 +184,7 @@ public class SkillToolTest {
         ToolResultPayload childPayload = (ToolResultPayload) skillViewTool.execute(
                 Map.of("name", "sql-analysis"), child);
 
-        Assert.assertNotEquals(SkillViewTool.ALREADY_LOADED_OBSERVATION, childPayload.getLlmObservation());
+        Assert.assertNotEquals(SkillViewTool.ALREADY_LOADED_OBSERVATION, childPayload.getModelContent().text());
     }
 
     @Test
@@ -210,7 +210,7 @@ public class SkillToolTest {
             pending.complete(inFlightResult);
             ToolResultPayload reused = waiting.get(10, TimeUnit.SECONDS);
 
-            Assert.assertEquals(SkillViewTool.ALREADY_LOADED_OBSERVATION, reused.getLlmObservation());
+            Assert.assertEquals(SkillViewTool.ALREADY_LOADED_OBSERVATION, reused.getModelContent().text());
             Assert.assertEquals(inFlightResult.getLlmData(), reused.getLlmData());
             Assert.assertEquals(0, counting.loads.get());
         } finally {

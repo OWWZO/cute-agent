@@ -4,6 +4,7 @@ import org.junit.Assert;
 import org.junit.Before;
 import org.junit.Test;
 import org.wwz.ai.domain.agent.runtime.agent.AgentContext;
+import org.wwz.ai.domain.agent.runtime.llm.content.ImageBlock;
 import org.wwz.ai.domain.agent.runtime.tool.ToolResultPayload;
 import org.wwz.ai.domain.agent.runtime.tool.skill.SkillRuntimeOptions;
 import org.wwz.ai.domain.agent.runtime.tool.skill.SkillVirtualPaths;
@@ -42,9 +43,10 @@ public class WorkspaceReadImageLimitTest {
 
         ToolResultPayload payload = (ToolResultPayload) readTool.execute(Map.of("path", "small.png"), agentContext);
 
-        Assert.assertNotNull(payload.getBase64Image());
-        Assert.assertTrue(payload.getBase64Image().startsWith("data:image/png;base64,"));
-        Assert.assertEquals("image/png", payload.getImageMimeType());
+        ImageBlock imageBlock = firstImageBlock(payload);
+        Assert.assertNotNull(imageBlock);
+        Assert.assertTrue(imageBlock.getDataUrl().startsWith("data:image/png;base64,"));
+        Assert.assertEquals("image/png", imageBlock.getMediaType());
         Assert.assertNotEquals(Boolean.TRUE, payload.getFailed());
     }
 
@@ -56,7 +58,7 @@ public class WorkspaceReadImageLimitTest {
 
         ToolResultPayload payload = (ToolResultPayload) readTool.execute(Map.of("path", "big.png"), agentContext);
 
-        Assert.assertNull("超大图不得加载成多模态", payload.getBase64Image());
+        Assert.assertNull("超大图不得加载成多模态", firstImageBlock(payload));
         Map<?, ?> data = (Map<?, ?>) payload.getLlmData();
         Assert.assertEquals("image_too_large", data.get("type"));
         Assert.assertEquals(16L, data.get("size"));
@@ -74,7 +76,18 @@ public class WorkspaceReadImageLimitTest {
 
         ToolResultPayload payload = (ToolResultPayload) readTool.execute(Map.of("path", "edge.png"), agentContext);
 
-        Assert.assertNotNull("边界值应当放行", payload.getBase64Image());
+        Assert.assertNotNull("边界值应当放行", firstImageBlock(payload));
+    }
+
+    private static ImageBlock firstImageBlock(ToolResultPayload payload) {
+        if (payload.getModelContent() == null) {
+            return null;
+        }
+        return payload.getModelContent().blocks().stream()
+                .filter(ImageBlock.class::isInstance)
+                .map(ImageBlock.class::cast)
+                .findFirst()
+                .orElse(null);
     }
 
     private WorkspaceReadTool newReadTool(long maxImageBytes) {

@@ -86,9 +86,7 @@ public final class ToolObservationSerializer {
         return truncateForLlm("Error: " + errorText, cap);
     }
 
-    /**
-     * 从 {@link ToolResultPayload} 生成 observation（仅在 llmObservation 未预填时使用）。
-     */
+    /** 从 {@link ToolResultPayload} 生成文本回退内容。 */
     public static String serializePayload(ToolResultPayload payload) {
         return serializePayload(payload, DEFAULT_LLM_TOOL_STRING_CAP);
     }

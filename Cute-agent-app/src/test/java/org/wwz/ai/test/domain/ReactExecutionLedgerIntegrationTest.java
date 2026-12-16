@@ -64,7 +64,7 @@ public class ReactExecutionLedgerIntegrationTest {
         Assert.assertNotNull(detail);
         Assert.assertEquals(1, detail.getToolInvocations().size());
         Assert.assertEquals(Integer.valueOf(ExecutionLedgerConstants.STATUS_SUCCESS), detail.getToolInvocations().get(0).getStatus());
-        Assert.assertEquals(result.get("react-tool-call-001"), detail.getToolInvocations().get(0).getLlmObservation());
+        Assert.assertEquals(result.get("react-tool-call-001"), detail.getToolInvocations().get(0).resolveModelContentText());
         Assert.assertNull(detail.getToolInvocations().get(0).getStructuredOutput());
         Assert.assertEquals(1, detail.getArtifacts().size());
         Assert.assertEquals("react-report.md", detail.getArtifacts().get(0).getFileName());

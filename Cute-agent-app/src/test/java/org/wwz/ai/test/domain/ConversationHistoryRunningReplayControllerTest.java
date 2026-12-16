@@ -20,6 +20,7 @@ import org.wwz.ai.domain.agent.ledger.replay.ReplayProjector;
 import org.wwz.ai.domain.agent.ledger.replay.projector.ToolInvocationProjectorRegistry;
 import org.wwz.ai.domain.agent.ledger.replay.projector.impl.DeepSearchToolInvocationProjector;
 import org.wwz.ai.domain.agent.ledger.replay.projector.impl.DefaultToolInvocationProjector;
+import org.wwz.ai.domain.agent.runtime.llm.content.ModelContent;
 import org.wwz.ai.trigger.http.agent.AgentConversationHistoryController;
 import org.wwz.ai.trigger.http.agent.vo.ConversationRunReplayRespVO;
 import org.wwz.ai.types.agent.user.UserRequestContext;
@@ -75,7 +76,7 @@ public class ConversationHistoryRunningReplayControllerTest {
                 .toolCallId("call-running-001")
                 .toolName("read_tool")
                 .inputJson("{}")
-                .llmObservation("资料读取完成")
+                .modelContentJson(ModelContent.text("资料读取完成").toJson())
                 .status(ExecutionLedgerConstants.STATUS_SUCCESS)
                 .startedAt(startedAt.plusSeconds(2))
                 .finishedAt(startedAt.plusSeconds(3))

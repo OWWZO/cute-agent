@@ -164,9 +164,9 @@ final class ToolLedgerRecorder {
         LocalDateTime finishedAt = timing == null || timing.getFinishedAt() == null
                 ? LocalDateTime.now()
                 : timing.getFinishedAt();
-        // 两列语义独立：llm_oberserve 存模型实际看到的文本（与 working_memory 一致），
-        // tool_result 存完整结果 JSON 供历史回放/前端使用。
-        String observation = outcome == null ? null : outcome.getLlmObservation();
+        String modelContentJson = outcome == null || outcome.getModelContent() == null
+                ? null
+                : outcome.getModelContent().withoutBinary().toJson();
         int ledgerStatus = ToolExecutionPipeline.ledgerStatus(outcome);
         ToolInvocationFinishRecord record = ToolInvocationFinishRecord.builder()
                 .toolInvocationId(toolInvocationId)
@@ -176,7 +176,7 @@ final class ToolLedgerRecorder {
                 .toolCallId(command.getId())
                 .toolName(toolName)
                 .status(ledgerStatus)
-                .llmObservation(observation)
+                .modelContentJson(modelContentJson)
                 .toolResult(outcome == null ? null : outcome.getToolResult())
                 .structuredOutput(outcome == null ? null : outcome.getStructuredOutput())
                 .errorMsg(outcome == null ? null : outcome.getErrorMsg())

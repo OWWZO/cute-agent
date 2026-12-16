@@ -3,6 +3,7 @@ package org.wwz.ai.test.domain.planmode;
 import org.junit.Assert;
 import org.junit.Test;
 import org.wwz.ai.domain.agent.ledger.model.ToolInvocationView;
+import org.wwz.ai.domain.agent.runtime.llm.content.ModelContent;
 import org.wwz.ai.domain.agent.ledger.model.replay.ProjectedReplayEvent;
 import org.wwz.ai.domain.agent.ledger.replay.projector.impl.PlanApprovalToolInvocationProjector;
 import org.wwz.ai.domain.agent.runtime.planmode.IPlanApprovalRepository;
@@ -22,7 +23,7 @@ public class PlanApprovalToolInvocationProjectorTest {
                 .toolCallId("tool-call-plan-001")
                 .toolName("ExitPlanMode")
                 .inputJson("{\"plan\":\"## Plan A\"}")
-                .llmObservation("{\"approvalId\":\"pa_1\",\"status\":\"waiting_user_input\",\"plan\":\"## Plan A\"}")
+                .modelContentJson(ModelContent.text("{\"approvalId\":\"pa_1\",\"status\":\"waiting_user_input\",\"plan\":\"## Plan A\"}").toJson())
                 .build();
         PlanApprovalRecord persisted = PlanApprovalRecord.builder()
                 .approvalId("pa_1")
@@ -48,7 +49,7 @@ public class PlanApprovalToolInvocationProjectorTest {
                 .toolCallId("tool-call-plan-002")
                 .toolName("ExitPlanMode")
                 .inputJson("{}")
-                .llmObservation("{\"approvalId\":\"pa_2\",\"status\":\"waiting_user_input\"}")
+                .modelContentJson(ModelContent.text("{\"approvalId\":\"pa_2\",\"status\":\"waiting_user_input\"}").toJson())
                 .build();
         PlanApprovalRecord persisted = PlanApprovalRecord.builder()
                 .approvalId("pa_2")
@@ -75,7 +76,7 @@ public class PlanApprovalToolInvocationProjectorTest {
                 .toolCallId("tool-call-plan-003")
                 .toolName("ExitPlanMode")
                 .inputJson("{\"plan\":\"## Plan C\"}")
-                .llmObservation("{\"status\":\"waiting_user_input\"}")
+                .modelContentJson(ModelContent.text("{\"status\":\"waiting_user_input\"}").toJson())
                 .build();
 
         List<ProjectedReplayEvent> events = new PlanApprovalToolInvocationProjector()

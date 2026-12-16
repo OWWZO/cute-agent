@@ -35,6 +35,7 @@ superseded_by:
 | 字段组 | 来源 | 消费点 |
 |---|---|---|
 | session / run / llm / tool 表字段 | `Cute-agent-app/src/main/resources/db/schema.sql` 与 `db/migrations/` | Ledger repository、回放服务、评测导出 |
+| 工具模型可见内容 | `ToolResultPayload.modelContent`、`ModelContent`、`ai_agent_tool_invocation.model_content_json`、`ai_agent_working_memory_message.content_blocks_json` | Provider 请求、工作记忆 hydrate、账本审计投影 |
 | SSE 帧字段 | `AgentSessionStreamFrame.java`、`AgentStreamFrameMapper.java` | `AgentSessionStreamHub`、前端 stream hook |
 | Timeline 字段 | `TimelineItemProjection.java`、`rowsToChatItems.ts` | React timeline selector |
 | 配置字段 | `application.yml`、`cute-tool/.env_template` | 配置参考文档 |

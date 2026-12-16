@@ -104,7 +104,7 @@ public class ToolObservationSerializerTest {
     public void payloadFromDataSerializesViaCentralPath() {
         Map<String, Object> data = Map.of("tool", "code_execution", "ok", true);
         ToolResultPayload payload = ToolResultPayload.fromData(data);
-        Assert.assertNull(payload.getLlmObservation());
+        Assert.assertNull(payload.getModelContent());
         String observation = ToolObservationSerializer.serializePayload(payload);
         Assert.assertTrue(observation.contains("code_execution"));
         Assert.assertTrue(observation.contains("\"ok\":true") || observation.contains("\"ok\": true"));
@@ -113,7 +113,7 @@ public class ToolObservationSerializerTest {
     @Test
     public void payloadWithPresetObservationIsNotForCentralOnlyPath() {
         ToolResultPayload payload = ToolResultPayload.text("already crafted");
-        // text() 预填 llmObservation；BaseAgent 应保留。serializePayload 在未预填时才被调用。
-        Assert.assertEquals("already crafted", payload.getLlmObservation());
+        // text() 预填 modelContent；BaseAgent 应保留。serializePayload 在未预填时才被调用。
+        Assert.assertEquals("already crafted", payload.getModelContent().text());
     }
 }

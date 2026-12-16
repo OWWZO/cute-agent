@@ -5,7 +5,9 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 import lombok.ToString;
+import org.apache.commons.lang3.StringUtils;
 import org.wwz.ai.domain.agent.ledger.model.tooloutput.ToolStructuredOutput;
+import org.wwz.ai.domain.agent.runtime.llm.content.ModelContent;
 
 import java.time.LocalDateTime;
 
@@ -36,9 +38,13 @@ public class ToolInvocationFinishRecord {
      */
     private Integer status;
 
-    private String llmObservation;
+    private String modelContentJson;
 
-    /** 工具完整结果 JSON（历史回放/前端用）；与 llmObservation 独立写入 */
+    public String resolveModelContentText() {
+        return StringUtils.isBlank(modelContentJson) ? null : ModelContent.fromJson(modelContentJson).text();
+    }
+
+    /** 工具完整结果 JSON（历史回放/前端用）；与 modelContentJson 独立写入 */
     @ToString.Exclude
     private String toolResult;
 

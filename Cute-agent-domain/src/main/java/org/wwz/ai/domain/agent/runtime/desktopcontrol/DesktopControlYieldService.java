@@ -8,6 +8,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.wwz.ai.domain.agent.ledger.ExecutionLedgerRunSupport;
 import org.wwz.ai.domain.agent.ledger.model.ExecutionLedgerConstants;
 import org.wwz.ai.domain.agent.ledger.model.ToolInvocationFinishRecord;
+import org.wwz.ai.domain.agent.runtime.llm.content.ModelContent;
 import org.wwz.ai.domain.agent.memory.SessionWorkingMemoryService;
 import org.wwz.ai.domain.agent.memory.ltm.LtmOwner;
 import org.wwz.ai.domain.agent.memory.ltm.LtmOwnerResolver;
@@ -99,8 +100,8 @@ public class DesktopControlYieldService {
                     .toolCallId(toolCallId)
                     .toolName(RequestDesktopControlTool.NAME)
                     .status(ExecutionLedgerConstants.STATUS_WAITING_INPUT)
-                    .llmObservation(DesktopControlObservationSupport.buildWaitingObservation(
-                            signal.getReason(), controlId))
+                    .modelContentJson(ModelContent.text(DesktopControlObservationSupport.buildWaitingObservation(
+                            signal.getReason(), controlId)).toJson())
                     .finishedAt(LocalDateTime.now())
                     .build());
         }

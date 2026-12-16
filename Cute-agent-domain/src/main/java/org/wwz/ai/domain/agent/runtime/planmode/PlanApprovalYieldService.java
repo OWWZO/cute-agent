@@ -8,6 +8,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.wwz.ai.domain.agent.ledger.ExecutionLedgerRunSupport;
 import org.wwz.ai.domain.agent.ledger.model.ExecutionLedgerConstants;
 import org.wwz.ai.domain.agent.ledger.model.ToolInvocationFinishRecord;
+import org.wwz.ai.domain.agent.runtime.llm.content.ModelContent;
 import org.wwz.ai.domain.agent.memory.SessionWorkingMemoryService;
 import org.wwz.ai.domain.agent.runtime.yield.PendingYieldToolCalls;
 import org.wwz.ai.domain.agent.runtime.command.AgentExecutionCommand;
@@ -95,7 +96,7 @@ public class PlanApprovalYieldService {
                     .toolCallId(toolCallId)
                     .toolName(TaskToolNames.EXIT_PLAN_MODE)
                     .status(ExecutionLedgerConstants.STATUS_WAITING_INPUT)
-                    .llmObservation(waitingObservation)
+                    .modelContentJson(ModelContent.text(waitingObservation).toJson())
                     .finishedAt(LocalDateTime.now())
                     .build());
         }

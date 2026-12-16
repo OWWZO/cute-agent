@@ -4,6 +4,7 @@ import org.junit.Assert;
 import org.junit.Test;
 import org.wwz.ai.domain.agent.ledger.model.ArtifactView;
 import org.wwz.ai.domain.agent.ledger.model.ToolInvocationView;
+import org.wwz.ai.domain.agent.runtime.llm.content.ModelContent;
 import org.wwz.ai.domain.agent.ledger.model.replay.ProjectedReplayEvent;
 import org.wwz.ai.domain.agent.ledger.model.tooloutput.CanvasPublishToolOutput;
 import org.wwz.ai.domain.agent.ledger.model.tooloutput.ToolFileRef;
@@ -30,7 +31,7 @@ public class ToolInvocationProjectorRelativePathTest {
         ToolInvocationView invocation = ToolInvocationView.builder()
                 .toolCallId("call-write-001")
                 .toolName("workspace_write")
-                .llmObservation("写入 site/css/style.css")
+                .modelContentJson(ModelContent.text("写入 site/css/style.css").toJson())
                 .build();
 
         List<ProjectedReplayEvent> events = new DefaultToolInvocationProjector()

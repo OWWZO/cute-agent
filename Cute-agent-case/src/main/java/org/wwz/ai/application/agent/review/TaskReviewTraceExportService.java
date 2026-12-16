@@ -175,7 +175,9 @@ public class TaskReviewTraceExportService {
             tool.put("toolName", item.getToolName());
             tool.put("toolProvider", item.getToolProvider());
             tool.put("inputJson", item.getInputJson());
-            tool.put("llmObservation", item.getLlmObservation());
+            tool.put("modelContent", item.resolveModelContent() == null
+                    ? null
+                    : item.resolveModelContent().toJsonList());
             tool.put("toolResult", resultText);
             tool.put("status", statusName(item.getStatus()));
             tool.put("statusSource", "execution-ledger");

@@ -6,6 +6,7 @@ import lombok.ToString;
 import lombok.experimental.Accessors;
 import org.wwz.ai.domain.agent.ledger.model.replay.ReplayTiming;
 import org.wwz.ai.domain.agent.ledger.model.tooloutput.ToolStructuredOutput;
+import org.wwz.ai.domain.agent.runtime.llm.content.ModelContent;
 
 /**
  * 单次工具执行结果（展示、记忆写回、账本共用）。
@@ -21,14 +22,9 @@ import org.wwz.ai.domain.agent.ledger.model.tooloutput.ToolStructuredOutput;
 public class ToolExecutionOutcome {
     private boolean success;
     private String toolResult;
-    private String llmObservation;
+    private ModelContent modelContent;
     private ToolStructuredOutput structuredOutput;
     private String errorMsg;
-    /** 图片二进制载荷，体积大且含用户数据，禁止进入 toString / equals / hashCode。 */
-    @ToString.Exclude
-    @EqualsAndHashCode.Exclude
-    private String base64Image;
-    private String imageMimeType;
     private ReplayTiming timing;
     /** Agent/SendMessage 派发成功后绑定的子会话，终态 tool_call 用它补齐身份。 */
     private String childSessionId;
@@ -36,28 +32,31 @@ public class ToolExecutionOutcome {
     private String childRequestId;
 
     static ToolExecutionOutcome success(String toolResult,
-                                        String llmObservation,
-                                        ToolStructuredOutput structuredOutput,
-                                        String base64Image,
-                                        String imageMimeType) {
+                                        ModelContent modelContent,
+                                        ToolStructuredOutput structuredOutput) {
         return new ToolExecutionOutcome()
                 .setSuccess(true)
                 .setToolResult(toolResult)
-                .setLlmObservation(llmObservation)
-                .setStructuredOutput(structuredOutput)
-                .setBase64Image(base64Image)
-                .setImageMimeType(imageMimeType);
+                .setModelContent(modelContent)
+                .setStructuredOutput(structuredOutput);
     }
 
     static ToolExecutionOutcome failure(String toolResult,
-                                        String llmObservation,
+                                        ModelContent modelContent,
                                         ToolStructuredOutput structuredOutput,
                                         String errorMsg) {
         return new ToolExecutionOutcome()
                 .setSuccess(false)
                 .setToolResult(toolResult)
-                .setLlmObservation(llmObservation)
+                .setModelContent(modelContent)
                 .setStructuredOutput(structuredOutput)
                 .setErrorMsg(errorMsg);
+    }
+
+    static ToolExecutionOutcome failure(String toolResult,
+                                        String text,
+                                        ToolStructuredOutput structuredOutput,
+                                        String errorMsg) {
+        return failure(toolResult, text == null ? null : ModelContent.text(text), structuredOutput, errorMsg);
     }
 }

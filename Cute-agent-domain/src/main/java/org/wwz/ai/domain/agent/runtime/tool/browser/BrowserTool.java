@@ -10,6 +10,9 @@ import org.wwz.ai.domain.agent.adapter.port.cli.CliInvocation;
 import org.wwz.ai.domain.agent.adapter.port.cli.CliResult;
 import org.wwz.ai.domain.agent.runtime.CuteRuntimeDependencies;
 import org.wwz.ai.domain.agent.runtime.agent.AgentContext;
+import org.wwz.ai.domain.agent.runtime.llm.content.ModelContent;
+import org.wwz.ai.domain.agent.runtime.llm.content.ImageBlock;
+import org.wwz.ai.domain.agent.runtime.llm.content.TextBlock;
 import org.wwz.ai.domain.agent.runtime.tool.BaseTool;
 import org.wwz.ai.domain.agent.runtime.tool.ToolCallIntentSchema;
 import org.wwz.ai.domain.agent.runtime.tool.ToolObservationFormatter;
@@ -173,9 +176,13 @@ public class BrowserTool implements BaseTool {
         List<String> rewritten = execution.rewritten;
         Map<String, Object> fields = BrowserCliSupport.toFields(result, null);
         BrowserCliSupport.appendArtifacts(fields, execution.materialization);
-        BrowserCliSupport.publishViewport(context, result.getStdout(), fields);
+        ImageBlock viewportImage = BrowserCliSupport.publishViewport(context, result.getStdout(), fields);
         boolean sensitive = OpenCliArgv.isSensitive(rewritten);
-        String observation = ToolObservationFormatter.format(TOOL_NAME, fields, !result.isOk());
+        ModelContent observation = ToolObservationFormatter.formatContent(TOOL_NAME, fields, !result.isOk());
+        if (viewportImage != null) {
+            String text = observation == null ? "" : observation.text();
+            observation = ModelContent.of(new TextBlock(text), viewportImage);
+        }
         if (sensitive) {
             Map<String, Object> redacted = new LinkedHashMap<>();
             redacted.put("redacted", OpenCliArgv.sensitiveKind(rewritten));
@@ -193,7 +200,7 @@ public class BrowserTool implements BaseTool {
             }
             return ToolResultPayload.builder()
                     .toolResult(JSON.toJSONString(redacted))
-                    .llmObservation(observation)
+                    .modelContent(observation)
                     .llmData(fields)
                     .failed(Boolean.FALSE)
                     .build();
@@ -203,13 +210,13 @@ public class BrowserTool implements BaseTool {
             // 这里显式标记，agent 才能从 failed 标志上判断这次调用没成功。
             return ToolResultPayload.builder()
                     .llmData(fields)
-                    .llmObservation(observation)
+                    .modelContent(observation)
                     .failed(Boolean.TRUE)
                     .errorMsg(executionErrorCode(fields))
                     .build();
         }
         ToolResultPayload payload = ToolResultPayload.okData(TOOL_NAME, fields);
-        payload.setLlmObservation(observation);
+        payload.setModelContent(observation);
         return payload;
     }
 

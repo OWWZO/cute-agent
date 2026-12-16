@@ -1131,7 +1131,7 @@ public class ExecutionLedgerQueryServiceImpl implements ExecutionLedgerQueryServ
                 .toolName(invocation.getToolName())
                 .toolProvider(invocation.getToolProvider())
                 .inputJson(invocation.getInputJson())
-                .llmObservation(invocation.getLlmObservation())
+                .modelContentJson(invocation.getModelContentJson())
                 .toolResult(invocation.getToolResult())
                 .status(invocation.getStatus())
                 .errorMsg(invocation.getErrorMsg())

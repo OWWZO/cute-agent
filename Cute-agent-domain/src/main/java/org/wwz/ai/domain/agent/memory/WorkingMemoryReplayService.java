@@ -10,6 +10,7 @@ import org.wwz.ai.domain.agent.ledger.entity.ToolInvocation;
 import org.wwz.ai.domain.agent.ledger.model.DialogueRunView;
 import org.wwz.ai.domain.agent.runtime.dto.Message;
 import org.wwz.ai.domain.agent.runtime.dto.tool.ToolCall;
+import org.wwz.ai.domain.agent.runtime.llm.content.ModelContent;
 import org.wwz.ai.domain.agent.runtime.enums.RoleType;
 import org.wwz.ai.domain.agent.runtime.llm.LlmControlTagSanitizer;
 
@@ -169,7 +170,9 @@ public class WorkingMemoryReplayService {
     private static String toolObservation(ToolInvocation tool) {
         return StringUtils.firstNonBlank(
                 tool.getToolResult(),
-                tool.getLlmObservation(),
+                tool.getModelContentJson() == null
+                        ? null
+                        : ModelContent.fromJson(tool.getModelContentJson()).text(),
                 UNFINISHED_TOOL_RESULT);
     }
 }

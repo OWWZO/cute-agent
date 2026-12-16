@@ -18,6 +18,7 @@ import org.wwz.ai.domain.agent.runtime.enums.AgentState;
 import org.wwz.ai.domain.agent.runtime.enums.RoleType;
 import org.wwz.ai.domain.agent.runtime.llm.ContextTokenTracker;
 import org.wwz.ai.domain.agent.runtime.llm.LLM;
+import org.wwz.ai.domain.agent.runtime.llm.content.ModelContent;
 import org.wwz.ai.domain.agent.runtime.llm.LlmAskToolProtocol;
 import org.wwz.ai.domain.agent.runtime.llm.LlmPromptShapeFactory;
 import org.wwz.ai.domain.agent.runtime.llm.LlmToolCallbackProvider;
@@ -593,20 +594,20 @@ public abstract class BaseAgent {
     /**
      * 追加记忆消息。
      */
-    public void updateMemory(RoleType role, String content, String base64Image, Object... args) {
+    public void updateMemory(RoleType role, String content, String imageDataUrl, Object... args) {
         Message message;
         switch (role) {
             case USER:
-                message = Message.userMessage(content, base64Image);
+                message = Message.userMessage(content, imageDataUrl);
                 break;
             case SYSTEM:
-                message = Message.systemMessage(content, base64Image);
+                message = Message.systemMessage(content, imageDataUrl);
                 break;
             case ASSISTANT:
-                message = Message.assistantMessage(content, base64Image);
+                message = Message.assistantMessage(content, imageDataUrl);
                 break;
             case TOOL:
-                message = Message.toolMessage(content, (String) args[0], base64Image);
+                message = Message.toolMessage(content, (String) args[0], imageDataUrl);
                 break;
             default:
                 throw new IllegalArgumentException("Unsupported role type: " + role);
@@ -943,7 +944,8 @@ public abstract class BaseAgent {
      * 无论单工具还是批量工具，都统一走这一条链路，避免不同 Agent 各自拼装结果。
      */
     protected String writeToolObservationToMemory(ToolCall command, ToolExecutionOutcome outcome) {
-        String observation = outcome == null ? "" : StringUtils.defaultString(outcome.getLlmObservation());
+        ModelContent modelContent = outcome == null ? null : outcome.getModelContent();
+        String observation = modelContent == null ? "" : modelContent.text();
         if (command == null) {
             return observation;
         }
@@ -956,12 +958,15 @@ public abstract class BaseAgent {
                     content + "\n 工具执行结果为:\n[" + toolName + "] " + observation);
             return observation;
         }
-        getMemory().addMessage(Message.toolMessage(observation, command.getId(), outcome.getBase64Image()));
+        getMemory().addMessage(Message.toolMessage(
+                modelContent == null ? ModelContent.text(observation) : modelContent,
+                command.getId()));
         return observation;
     }
 
     public String executeTool(ToolCall command) {
-        return executeToolOutcome(command).getLlmObservation();
+        ToolExecutionOutcome outcome = executeToolOutcome(command);
+        return outcome == null || outcome.getModelContent() == null ? "" : outcome.getModelContent().text();
     }
 
     protected ToolExecutionOutcome executeToolOutcome(ToolCall command) {
@@ -972,7 +977,10 @@ public abstract class BaseAgent {
         Map<String, ToolExecutionOutcome> outcomes = executeToolOutcomes(commands);
         Map<String, String> result = new LinkedHashMap<>(outcomes.size());
         for (Map.Entry<String, ToolExecutionOutcome> entry : outcomes.entrySet()) {
-            result.put(entry.getKey(), entry.getValue() == null ? "" : entry.getValue().getLlmObservation());
+            ToolExecutionOutcome outcome = entry.getValue();
+            result.put(entry.getKey(), outcome == null || outcome.getModelContent() == null
+                    ? ""
+                    : outcome.getModelContent().text());
         }
         return result;
     }

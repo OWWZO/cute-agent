@@ -154,18 +154,22 @@ public class BrowserCliSupportTest {
     }
 
     @Test
-    public void viewportUploadFailureIsReportedInsteadOfFakeAttachment() {
+    public void viewportUploadFailureStillReturnsModelImageAndReportsArtifactFailure() {
         // runtimeDependencies 缺失时 uploadPng 必然返回 null：模拟截图上传失败。
         AgentContext context = AgentContext.builder().requestId("req-viewport").build();
         Map<String, Object> fields = new LinkedHashMap<>();
 
-        BrowserCliSupport.publishViewport(context, "{\"imageBase64\":\"aGVsbG8=\"}", fields);
+        org.wwz.ai.domain.agent.runtime.llm.content.ImageBlock image =
+                BrowserCliSupport.publishViewport(context, "{\"imageBase64\":\"aGVsbG8=\"}", fields);
 
+        Assert.assertNotNull("模型仍应收到截图内容块", image);
+        Assert.assertEquals("image/png", image.getMediaType());
+        Assert.assertEquals("data:image/png;base64,aGVsbG8=", image.getDataUrl());
         Assert.assertFalse("base64 仍从观察里移除", fields.containsKey("imageBase64"));
         Assert.assertFalse("没有成果物就不能写 artifactRef", fields.containsKey("artifactRef"));
         Assert.assertEquals(Boolean.TRUE, fields.get("image_upload_failed"));
-        Assert.assertFalse("不能宣称已附加图片",
-                String.valueOf(fields.get("message")).contains("attached as image media"));
+        Assert.assertTrue(String.valueOf(fields.get("message")).contains("attached as image media"));
+        Assert.assertTrue(String.valueOf(fields.get("message")).contains("artifact upload failed"));
     }
 
     @Test

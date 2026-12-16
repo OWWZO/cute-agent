@@ -5,6 +5,7 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 import lombok.ToString;
+import org.wwz.ai.domain.agent.runtime.llm.content.ModelContent;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -39,9 +40,9 @@ public class ToolCallMemory {
     @ToString.Exclude
     private String inputJson;
 
-    /** 原始模型观察结果，禁止进入 toString。 */
+    /** 模型可见内容，禁止进入 toString。 */
     @ToString.Exclude
-    private String llmObservation;
+    private ModelContent modelContent;
 
     @Builder.Default
     private List<FileArtifactMemory> files = new ArrayList<>();

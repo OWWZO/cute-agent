@@ -15,6 +15,7 @@ import org.wwz.ai.domain.agent.runtime.tool.common.shell.BashTool;
 import org.wwz.ai.domain.agent.runtime.tool.contract.ToolContract;
 import org.wwz.ai.domain.agent.runtime.tool.contract.ToolContractRegistry;
 import org.wwz.ai.domain.agent.runtime.tool.contract.ToolResultBudgetPolicy;
+import org.wwz.ai.domain.agent.runtime.llm.content.ModelContent;
 import org.wwz.ai.domain.agent.runtime.tool.contract.ToolRiskLevel;
 import org.wwz.ai.domain.agent.runtime.tool.contract.ToolSideEffectScope;
 import org.wwz.ai.domain.agent.runtime.tool.mcp.model.McpToolInfo;
@@ -202,7 +203,8 @@ public class ToolContractCoverageTest {
         AgentContext context = AgentContext.builder().build();
         context.setToolCollection(tools);
 
-        String result = ToolObservationBudget.apply(context, "custom_tiny_budget_tool", "x".repeat(1_000));
+        String result = ToolObservationBudget.apply(
+                context, "custom_tiny_budget_tool", ModelContent.text("x".repeat(1_000))).text();
 
         Assert.assertEquals(300, result.length());
         Assert.assertTrue(result.endsWith(ToolObservationSerializer.TRUNCATION_NOTICE));

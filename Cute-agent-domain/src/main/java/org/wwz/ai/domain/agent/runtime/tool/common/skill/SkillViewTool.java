@@ -4,6 +4,8 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.wwz.ai.domain.agent.runtime.agent.AgentContext;
 import org.wwz.ai.domain.agent.runtime.tool.BaseTool;
+import org.wwz.ai.domain.agent.runtime.llm.content.ModelContent;
+import org.wwz.ai.domain.agent.runtime.tool.ToolObservationFormatter;
 import org.wwz.ai.domain.agent.runtime.tool.ToolResultPayload;
 import org.wwz.ai.domain.agent.runtime.tool.contract.ToolContract;
 import org.wwz.ai.domain.agent.runtime.tool.contract.ToolContracts;
@@ -173,7 +175,9 @@ public class SkillViewTool implements BaseTool {
         data.put("linkedFiles", toLinkedFileRows(document.getLinkedFiles()));
         data.put("availableScripts", buildScriptSummaries(descriptor, skillDir));
         data.put("content", content);
-        return ToolResultPayload.fromData(data);
+        ToolResultPayload payload = ToolResultPayload.fromData(data);
+        payload.setModelContent(ToolObservationFormatter.formatContent(NAME, data, false));
+        return payload;
     }
 
     private Object loadLinkedFile(SkillRef ref, String filePath) {
@@ -192,7 +196,9 @@ public class SkillViewTool implements BaseTool {
             data.put("content_hint", "文件过大，仅返回开头部分；请用 workspace_read 分页读取 "
                     + file.getPath());
         }
-        return ToolResultPayload.fromData(data);
+        ToolResultPayload payload = ToolResultPayload.fromData(data);
+        payload.setModelContent(ToolObservationFormatter.formatContent(NAME, data, false));
+        return payload;
     }
 
     /**
@@ -257,7 +263,7 @@ public class SkillViewTool implements BaseTool {
                 // 去重时返回值本身就是提示：落库、下发前端、喂给模型消费同一份数据。
                 .toolResult(ALREADY_LOADED_OBSERVATION)
                 .llmData(payload.getLlmData())
-                .llmObservation(ALREADY_LOADED_OBSERVATION)
+                .modelContent(ModelContent.text(ALREADY_LOADED_OBSERVATION))
                 .failed(payload.getFailed())
                 .errorMsg(payload.getErrorMsg())
                 .build();

@@ -10,6 +10,7 @@ import org.wwz.ai.domain.agent.ledger.model.LlmInvocationFinishRecord;
 import org.wwz.ai.domain.agent.ledger.model.LlmInvocationStartRecord;
 import org.wwz.ai.domain.agent.ledger.model.ToolInvocationBatchStartRecord;
 import org.wwz.ai.domain.agent.ledger.model.ToolInvocationFinishRecord;
+import org.wwz.ai.domain.agent.runtime.llm.content.ModelContent;
 import org.wwz.ai.domain.agent.runtime.llm.TokenCounter;
 import org.wwz.ai.infrastructure.cute.service.impl.SessionContextMemoryServiceImpl;
 
@@ -126,7 +127,7 @@ public class SessionContextMemoryServiceTest {
         Assert.assertTrue(historyDialogue.contains("1. toolName=file_tool"));
         Assert.assertTrue(historyDialogue.contains("toolProvider=local"));
         Assert.assertTrue(historyDialogue.contains("inputJson={\"query\":\"日报\"}"));
-        Assert.assertTrue(historyDialogue.contains("llmObservation=已生成日报"));
+        Assert.assertTrue(historyDialogue.contains("modelContent=已生成日报"));
         Assert.assertTrue(historyDialogue.contains("artifactRole=output, fileName=report.md, mimeType=text/markdown, fileSize=128, storageKey=oss://report.md, downloadUrl=https://download/report.md, previewUrl=https://preview/report.md"));
         Assert.assertTrue(historyDialogue.contains("### Run req-memory-002"));
         Assert.assertTrue(historyDialogue.contains("Thought:\n第二轮先思考无需工具"));
@@ -355,7 +356,7 @@ public class SessionContextMemoryServiceTest {
                     .toolCallId(toolSeed.toolCallId)
                     .toolName(toolSeed.toolName)
                     .status(ExecutionLedgerConstants.STATUS_SUCCESS)
-                    .llmObservation(toolSeed.llmObservation)
+                    .modelContentJson(ModelContent.text(toolSeed.modelContentText).toJson())
                     .finishedAt(startedAt.plusSeconds(20L + toolSeed.dispatchIndex))
                     .build());
             if (toolSeed.files.isEmpty()) {
@@ -392,9 +393,9 @@ public class SessionContextMemoryServiceTest {
                               int dispatchIndex,
                               String toolName,
                               String inputJson,
-                              String llmObservation,
+                              String modelContentText,
                               List<FileSeed> files) {
-        return new ToolSeed(toolCallId, dispatchIndex, toolName, inputJson, llmObservation, files);
+        return new ToolSeed(toolCallId, dispatchIndex, toolName, inputJson, modelContentText, files);
     }
 
     private FileSeed fileSeed(String fileName,
@@ -413,7 +414,7 @@ public class SessionContextMemoryServiceTest {
                             int dispatchIndex,
                             String toolName,
                             String inputJson,
-                            String llmObservation,
+                            String modelContentText,
                             List<FileSeed> files) {
     }
 

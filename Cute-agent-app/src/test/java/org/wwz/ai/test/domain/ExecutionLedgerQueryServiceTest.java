@@ -23,6 +23,7 @@ import org.wwz.ai.domain.agent.ledger.model.tooloutput.FileToolOutput;
 import org.wwz.ai.domain.agent.ledger.model.tooloutput.ToolFileRef;
 import org.wwz.ai.application.agent.conversation.ConversationRowMapper;
 import org.wwz.ai.domain.agent.ledger.entity.DialogueSession;
+import org.wwz.ai.domain.agent.runtime.llm.content.ModelContent;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -130,7 +131,7 @@ public class ExecutionLedgerQueryServiceTest {
                 .toolCallId("tool-call-failed-001")
                 .toolName("file_tool")
                 .status(ExecutionLedgerConstants.STATUS_FAILED)
-                .llmObservation("上游报告文件生成超时")
+                .modelContentJson(ModelContent.text("上游报告文件生成超时").toJson())
                 .errorMsg("timeout")
                 .structuredOutput(FileToolOutput.builder()
                         .command("upload")
@@ -143,7 +144,7 @@ public class ExecutionLedgerQueryServiceTest {
         ToolInvocationView toolInvocation = detail.getToolInvocations().get(0);
         Assert.assertEquals(Integer.valueOf(ExecutionLedgerConstants.STATUS_FAILED), toolInvocation.getStatus());
         Assert.assertEquals("timeout", toolInvocation.getErrorMsg());
-        Assert.assertEquals("上游报告文件生成超时", toolInvocation.getLlmObservation());
+        Assert.assertEquals("上游报告文件生成超时", toolInvocation.resolveModelContentText());
         Assert.assertNull(toolInvocation.getStructuredOutput());
     }
 
@@ -934,7 +935,7 @@ public class ExecutionLedgerQueryServiceTest {
                 .toolCallId("tool-call-" + dispatchIndex)
                 .toolName(toolName)
                 .status(ExecutionLedgerConstants.STATUS_SUCCESS)
-                .llmObservation("done")
+                .modelContentJson(ModelContent.text("done").toJson())
                 .structuredOutput(FileToolOutput.builder()
                         .command("upload")
                         .primaryFileName(fileName)

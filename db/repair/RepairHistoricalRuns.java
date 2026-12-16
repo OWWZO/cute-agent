@@ -138,7 +138,7 @@ public final class RepairHistoricalRuns {
     private static Map<Long, List<ToolRow>> loadTools(Connection connection, long runId) throws SQLException {
         Map<Long, List<ToolRow>> grouped = new LinkedHashMap<>();
         try (PreparedStatement statement = connection.prepareStatement(
-                "SELECT llm_invocation_id, tool_call_id, tool_name, input_json, tool_result, llm_oberserve "
+                "SELECT llm_invocation_id, tool_call_id, tool_name, input_json, tool_result, model_content_json "
                         + "FROM ai_agent_tool_invocation WHERE run_id = ? AND deleted = 0 "
                         + "ORDER BY llm_invocation_id ASC, dispatch_index ASC, id ASC")) {
             statement.setLong(1, runId);
@@ -147,7 +147,7 @@ public final class RepairHistoricalRuns {
                     long invocationId = rs.getLong("llm_invocation_id");
                     String observation = firstNonBlank(
                             rs.getString("tool_result"),
-                            rs.getString("llm_oberserve"),
+                            rs.getString("model_content_json"),
                             "（该工具调用在停止前未完成）");
                     grouped.computeIfAbsent(invocationId, ignored -> new ArrayList<>())
                             .add(new ToolRow(rs.getString("tool_call_id"), rs.getString("tool_name"),

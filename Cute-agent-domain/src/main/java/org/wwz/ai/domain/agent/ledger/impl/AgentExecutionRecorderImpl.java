@@ -45,6 +45,7 @@ import org.wwz.ai.domain.agent.ledger.timeline.TimelineItemWriteException;
 import org.wwz.ai.domain.agent.ledger.timeline.TimelineProjectionWriter;
 import org.wwz.ai.domain.agent.ledger.timeline.ToolTimelineFact;
 import org.wwz.ai.domain.agent.memory.ProviderContinuationStateCleaner;
+import org.wwz.ai.domain.agent.runtime.llm.content.ModelContent;
 
 import java.time.Duration;
 import java.time.LocalDateTime;
@@ -717,7 +718,7 @@ public class AgentExecutionRecorderImpl implements AgentExecutionRecorder {
             executionLedgerWriteRepository.updateToolInvocationFinish(ToolInvocation.builder()
                     .id(record.getToolInvocationId())
                     .status(record.getStatus())
-                    .llmObservation(record.getLlmObservation())
+                    .modelContentJson(auditModelContentJson(record.getModelContentJson()))
                     .toolResult(record.getToolResult())
                     .errorMsg(trimText(record.getErrorMsg(), 2000))
                     .finishedAt(record.getFinishedAt())
@@ -765,6 +766,17 @@ public class AgentExecutionRecorderImpl implements AgentExecutionRecorder {
             throw e;
         } catch (Exception e) {
             markFailure("finishToolInvocation", record.getRequestId(), null, record.getToolCallId(), e);
+        }
+    }
+
+    private static String auditModelContentJson(String json) {
+        if (StringUtils.isBlank(json)) {
+            return json;
+        }
+        try {
+            return ModelContent.fromJson(json).withoutBinary().toJson();
+        } catch (RuntimeException e) {
+            return json;
         }
     }
 

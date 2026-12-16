@@ -4,6 +4,7 @@ import org.junit.Assert;
 import org.junit.Before;
 import org.junit.Test;
 import org.wwz.ai.domain.agent.runtime.agent.AgentContext;
+import org.wwz.ai.domain.agent.runtime.llm.content.ImageBlock;
 import org.wwz.ai.domain.agent.runtime.subagent.SubAgentContextFactory;
 import org.wwz.ai.domain.agent.runtime.subagent.SubAgentRegistry;
 import org.wwz.ai.domain.agent.runtime.tool.ToolObservationSerializer;
@@ -133,15 +134,27 @@ public class WorkspaceReadDedupTest {
         Assert.assertTrue(raw instanceof org.wwz.ai.domain.agent.runtime.tool.ToolResultPayload);
         org.wwz.ai.domain.agent.runtime.tool.ToolResultPayload payload =
                 (org.wwz.ai.domain.agent.runtime.tool.ToolResultPayload) raw;
-        Assert.assertNotNull(payload.getBase64Image());
-        Assert.assertTrue(payload.getBase64Image().startsWith("data:image/png;base64,"));
-        Assert.assertEquals("image/png", payload.getImageMimeType());
+        ImageBlock imageBlock = firstImageBlock(payload);
+        Assert.assertNotNull(imageBlock);
+        Assert.assertTrue(imageBlock.getDataUrl().startsWith("data:image/png;base64,"));
+        Assert.assertEquals("image/png", imageBlock.getMediaType());
         String llmData = String.valueOf(payload.getLlmData());
         Assert.assertTrue(llmData.contains("type=image") || llmData.contains("\"type\":\"image\""));
         Assert.assertTrue(payload.getLlmData() instanceof Map<?, ?>);
         Assert.assertFalse(((Map<?, ?>) payload.getLlmData()).containsKey("file"));
         Assert.assertFalse("observation must not embed full image base64",
                 llmData.contains("base64=") || llmData.contains("\"base64\""));
+    }
+
+    private static ImageBlock firstImageBlock(ToolResultPayload payload) {
+        if (payload.getModelContent() == null) {
+            return null;
+        }
+        return payload.getModelContent().blocks().stream()
+                .filter(ImageBlock.class::isInstance)
+                .map(ImageBlock.class::cast)
+                .findFirst()
+                .orElse(null);
     }
 
     @Test

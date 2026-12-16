@@ -7,6 +7,7 @@ import org.wwz.ai.domain.agent.runtime.artifact.ToolArtifactSource;
 import org.wwz.ai.domain.agent.runtime.budget.RunBudget;
 import org.wwz.ai.domain.agent.runtime.dto.tool.ToolCall;
 import org.wwz.ai.domain.agent.runtime.executor.AgentExecutorSupport;
+import org.wwz.ai.domain.agent.runtime.llm.content.ModelContent;
 import org.wwz.ai.domain.agent.runtime.planmode.PlanModeToolPolicy;
 import org.wwz.ai.domain.agent.runtime.tool.ToolArgs;
 import org.wwz.ai.domain.agent.runtime.tool.ToolObservationBudget;
@@ -329,18 +330,19 @@ final class ToolExecutionPipeline {
 
             ToolResultPayload payload = normalizeToolResultPayload(context, toolName, resultObject);
             String toolResult = StringUtils.defaultString(payload.getToolResult());
-            String llmObservation = StringUtils.defaultIfBlank(payload.getLlmObservation(), toolResult);
+            ModelContent modelContent = payload.getModelContent() == null
+                    ? ModelContent.text(toolResult)
+                    : payload.getModelContent();
             if (Boolean.TRUE.equals(payload.getFailed())) {
                 return attachSubAgentIdentity(ToolExecutionOutcome.failure(
                         toolResult,
-                        llmObservation,
+                        modelContent,
                         payload.getStructuredOutput(),
                         StringUtils.defaultIfBlank(payload.getErrorMsg(), toolResult)
                 ), payload);
             }
             return attachSubAgentIdentity(
-                    ToolExecutionOutcome.success(toolResult, llmObservation, payload.getStructuredOutput(),
-                            payload.getBase64Image(), payload.getImageMimeType()),
+                    ToolExecutionOutcome.success(toolResult, modelContent, payload.getStructuredOutput()),
                     payload);
         } catch (UserInputRequiredException yield) {
             throw yield;
@@ -596,37 +598,39 @@ final class ToolExecutionPipeline {
                 failed = true;
             }
             String toolResult = StringUtils.defaultString(payload.getToolResult());
-            String llmObservation = payload.getLlmObservation();
-            if (StringUtils.isBlank(llmObservation)) {
+            ModelContent modelContent = payload.getModelContent();
+            if (modelContent == null) {
                 // 失败也先尝试状态感知投影；只有未登记 failure projector 的工具才回退完整 JSON。
-                String compact = ToolObservationFormatter.format(toolName, payload.getLlmData(), failed);
+                ModelContent compact = ToolObservationFormatter.formatContent(toolName, payload.getLlmData(), failed);
                 if (compact != null) {
-                    llmObservation = compact;
+                    modelContent = compact;
                 } else if (payload.getLlmData() != null || failed) {
                     // 未登记投影器的工具（MCP / Python / legacy）同样要过预算：
                     // 否则它们只能靠全局 maxObserve 兜底，单次几十 KB 的结果照样反复重放进上下文。
                     // 模型通道额外剥掉 okData/softFailData 注入的 tool + ok 信封；账本仍保留。
-                    llmObservation = ToolObservationSerializer.serializeModelPayload(payload);
+                    modelContent = ModelContent.text(ToolObservationSerializer.serializeModelPayload(payload));
                 } else {
                     // 只有 toolResult、没有 llmData 的 payload 同样可能很大，不能绕过预算。
-                    llmObservation = toolResult;
+                    modelContent = ModelContent.text(toolResult);
                 }
             }
             // 预填的紧凑文本也必须走同一个预算；这里集中执行一次，避免工具和 pipeline 双重落盘。
-            llmObservation = ToolObservationBudget.apply(context, toolName, llmObservation);
+            modelContent = ToolObservationBudget.apply(context, toolName, modelContent);
+            if (failed) {
+                // 失败结果只保留可读占位与资源链接，禁止把图片/视频二进制回传给模型。
+                modelContent = modelContent.withoutBinary();
+            }
             if (StringUtils.isBlank(toolResult)) {
                 // 完整结果落 tool_result 列：优先结构化 JSON，绝不落到紧凑投影文本。
                 toolResult = payload.getLlmData() != null || failed
                         ? ToolObservationSerializer.serializePayload(payload)
-                        : llmObservation;
+                        : modelContent.text();
             }
             return applyOutputSchemaValidation(context, toolName, ToolResultPayload.builder()
                     .toolResult(toolResult)
-                    .llmObservation(llmObservation)
+                    .modelContent(modelContent)
                     .llmData(payload.getLlmData())
                     .structuredOutput(payload.getStructuredOutput())
-                    .base64Image(payload.getBase64Image())
-                    .imageMimeType(payload.getImageMimeType())
                     .childSessionId(payload.getChildSessionId())
                     .childRequestId(payload.getChildRequestId())
                     .failed(failed)
@@ -636,10 +640,11 @@ final class ToolExecutionPipeline {
         }
         if (rawResult instanceof String textResult) {
             String failure = toolFailureSignal(toolName, textResult, textResult);
+            ModelContent modelContent = ToolObservationBudget.apply(
+                    context, toolName, ModelContent.text(ToolObservationSerializer.serializeSuccess(textResult)));
             return applyOutputSchemaValidation(context, toolName, ToolResultPayload.builder()
                     .toolResult(textResult)
-                    .llmObservation(ToolObservationBudget.apply(
-                            context, toolName, ToolObservationSerializer.serializeSuccess(textResult)))
+                    .modelContent(modelContent)
                     .llmData(textResult)
                     .failed(failure != null)
                     .errorMsg(failure)
@@ -647,9 +652,11 @@ final class ToolExecutionPipeline {
         }
         String serialized = ToolObservationSerializer.serializeSuccess(rawResult);
         String failure = toolFailureSignal(toolName, rawResult, serialized);
+        ModelContent modelContent = ToolObservationBudget.apply(
+                context, toolName, ModelContent.text(serialized));
         return applyOutputSchemaValidation(context, toolName, ToolResultPayload.builder()
                 .toolResult(serialized)
-                .llmObservation(ToolObservationBudget.apply(context, toolName, serialized))
+                .modelContent(modelContent)
                 .llmData(rawResult)
                 .failed(failure != null)
                 .errorMsg(failure)
@@ -738,9 +745,12 @@ final class ToolExecutionPipeline {
                 "Fix the arguments to match the tool schema and call " + toolName + " again.");
         ToolResultPayload payload = normalizeToolResultPayload(
                 context, toolName, ToolResultPayload.failureFrom(message, detail));
+        ModelContent modelContent = payload.getModelContent() == null
+                ? ModelContent.text(message)
+                : payload.getModelContent();
         return ToolExecutionOutcome.failure(
                 StringUtils.defaultString(payload.getToolResult()),
-                StringUtils.defaultIfBlank(payload.getLlmObservation(), message),
+                modelContent,
                 null,
                 "invalid_arguments");
     }
@@ -898,7 +908,12 @@ final class ToolExecutionPipeline {
             return null;
         }
         String toolCallId = command == null ? null : command.getId();
-        return outcome.setLlmObservation(agent.buildFinalLlmObservation(outcome.getLlmObservation(), toolCallId));
+        ModelContent modelContent = outcome.getModelContent();
+        String text = modelContent == null ? "" : modelContent.text();
+        String finalText = agent.buildFinalLlmObservation(text, toolCallId);
+        return outcome.setModelContent(modelContent == null || !modelContent.hasMedia()
+                ? ModelContent.text(finalText)
+                : modelContent.withText(finalText));
     }
 
     private Map<String, ToolDispatch> resolveAll(List<ToolCall> commands) {
@@ -950,14 +965,15 @@ final class ToolExecutionPipeline {
             ToolResultPayload payload = normalizeToolResultPayload(
                     agent.getContext(), originalName, result.errorPayload());
             String toolResult = StringUtils.defaultString(payload.getToolResult());
-            String observation = StringUtils.defaultIfBlank(payload.getLlmObservation(), toolResult);
+            ModelContent modelContent = payload.getModelContent() == null
+                    ? ModelContent.text(toolResult)
+                    : payload.getModelContent();
             ToolExecutionOutcome early = Boolean.TRUE.equals(payload.getFailed())
                     ? attachSubAgentIdentity(ToolExecutionOutcome.failure(
-                            toolResult, observation, payload.getStructuredOutput(),
+                            toolResult, modelContent, payload.getStructuredOutput(),
                             StringUtils.defaultIfBlank(payload.getErrorMsg(), toolResult)), payload)
                     : attachSubAgentIdentity(ToolExecutionOutcome.success(
-                            toolResult, observation, payload.getStructuredOutput(),
-                            payload.getBase64Image(), payload.getImageMimeType()), payload);
+                            toolResult, modelContent, payload.getStructuredOutput()), payload);
             return new ToolDispatch(originalName, parsed, true, ToolCallJson.normalize(originalArgs), early);
         }
         return new ToolDispatch(result.name(), result.arguments(), true, ToolCallJson.write(result.arguments()), null);

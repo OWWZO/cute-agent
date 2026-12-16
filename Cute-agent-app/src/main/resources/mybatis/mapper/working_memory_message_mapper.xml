@@ -16,7 +16,7 @@
         <result column="reasoning_content" property="reasoningContent"/>
         <result column="tool_call_id" property="toolCallId"/>
         <result column="tool_calls_json" property="toolCallsJson"/>
-        <result column="base64_image" property="base64Image"/>
+        <result column="content_blocks_json" property="contentBlocksJson"/>
         <result column="message_kind" property="messageKind"/>
         <result column="visibility" property="visibility"/>
         <result column="token_estimate" property="tokenEstimate"/>
@@ -70,14 +70,14 @@
         <!-- 每步增量追加会重试同一段消息：命中 (turn_id, seq_no, deleted) 时静默跳过。 -->
         INSERT IGNORE INTO ai_agent_working_memory_message (
             session_id, memory_scope, turn_id, request_id, origin_message_key, run_id, seq_no, role, content, reasoning_content,
-            tool_call_id, tool_calls_json, base64_image, message_kind, visibility,
+            tool_call_id, tool_calls_json, content_blocks_json, message_kind, visibility,
             token_estimate, create_time, update_time, deleted
         ) VALUES
         <foreach collection="records" item="record" separator=",">
             (
                 #{record.sessionId}, #{record.memoryScope}, #{record.turnId}, #{record.requestId}, #{record.originMessageKey}, #{record.runId}, #{record.seqNo},
                 #{record.role}, #{record.content}, #{record.reasoningContent}, #{record.toolCallId}, #{record.toolCallsJson},
-                #{record.base64Image}, #{record.messageKind}, #{record.visibility},
+                #{record.contentBlocksJson}, #{record.messageKind}, #{record.visibility},
                 #{record.tokenEstimate}, NOW(), NOW(), 0
             )
         </foreach>

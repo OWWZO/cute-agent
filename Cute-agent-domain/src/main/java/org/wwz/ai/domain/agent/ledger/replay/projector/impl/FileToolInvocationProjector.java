@@ -34,7 +34,7 @@ public class FileToolInvocationProjector extends AbstractToolInvocationProjector
                 : null;
         if (output == null) {
             // file_tool 不在 PERSISTED_TOOL_NAMES，旧账本行通常没有结构化输出；
-            // 此时空文件气泡会丢掉 toolResult/llmObservation，回退通用 tool_result 保住文本。
+            // 此时空文件气泡会丢掉 toolResult/modelContent，回退通用 tool_result 保住文本。
             return projectAsToolResult(invocation, artifacts, state);
         }
         Map<String, Object> resultMap = new LinkedHashMap<>();

@@ -59,11 +59,11 @@ public class DeepSearchLlmObservationTest {
 
         ToolResultPayload payload = builder.buildPayload("fallback");
         DeepSearchToolOutput structuredOutput = (DeepSearchToolOutput) payload.getStructuredOutput();
-        // buildPayload 只产出强类型 llmData；llmObservation 由 ToolExecutionPipeline
+        // buildPayload 只产出强类型 llmData；模型可见内容由 ToolExecutionPipeline
         // 交给 ToolObservationFormatter 的 deep_search 投影器生成（输出 Markdown 散文，
         // 不是 JSON）。这里断言的是 buildPayload 自己的产出契约，即 llmData 对象。
-        Assert.assertNull("llmObservation 应交由中央投影生成", payload.getLlmObservation());
-        JSONObject llmObservation = (JSONObject) JSON.toJSON(payload.getLlmData());
+        Assert.assertNull("modelContent 应交由中央投影生成", payload.getModelContent());
+        JSONObject observationData = (JSONObject) JSON.toJSON(payload.getLlmData());
 
         Assert.assertNotNull(structuredOutput);
         Assert.assertEquals("deep_search", structuredOutput.getToolName());
@@ -72,15 +72,15 @@ public class DeepSearchLlmObservationTest {
         Assert.assertEquals(1, structuredOutput.getChapters().size());
         Assert.assertTrue(structuredOutput.getStages().stream().anyMatch(stage -> "search".equals(stage.getStage())));
         Assert.assertTrue(structuredOutput.getStages().stream().anyMatch(stage -> "chapter_summary".equals(stage.getStage())));
-        Assert.assertFalse(llmObservation.containsKey("stages"));
-        Assert.assertEquals("deep_search", llmObservation.getString("tool"));
-        Assert.assertEquals("新能源车出口趋势", llmObservation.getString("query"));
-        Assert.assertEquals(2, llmObservation.getJSONArray("subQueries").size());
-        Assert.assertEquals(2, llmObservation.getJSONArray("results").size());
-        Assert.assertEquals(1, llmObservation.getJSONArray("chapters").size());
+        Assert.assertFalse(observationData.containsKey("stages"));
+        Assert.assertEquals("deep_search", observationData.getString("tool"));
+        Assert.assertEquals("新能源车出口趋势", observationData.getString("query"));
+        Assert.assertEquals(2, observationData.getJSONArray("subQueries").size());
+        Assert.assertEquals(2, observationData.getJSONArray("results").size());
+        Assert.assertEquals(1, observationData.getJSONArray("chapters").size());
         Assert.assertFalse(payload.getFailed());
-        Assert.assertTrue(llmObservation.toJSONString().contains("海关总署：出口量创新高"));
-        Assert.assertTrue(llmObservation.toJSONString().contains("https://example.com/customs"));
+        Assert.assertTrue(observationData.toJSONString().contains("海关总署：出口量创新高"));
+        Assert.assertTrue(observationData.toJSONString().contains("https://example.com/customs"));
     }
 
     @Test
@@ -109,14 +109,14 @@ public class DeepSearchLlmObservationTest {
 
         ToolResultPayload payload = builder.buildPayload("fallback");
         // 同 shouldSeparateStructuredOutputAndCompactObservation：断言 buildPayload 的 llmData 契约。
-        JSONObject llmObservation = (JSONObject) JSON.toJSON(payload.getLlmData());
-        JSONArray results = llmObservation.getJSONArray("results");
+        JSONObject observationData = (JSONObject) JSON.toJSON(payload.getLlmData());
+        JSONArray results = observationData.getJSONArray("results");
         JSONArray docs = results.getJSONObject(0).getJSONArray("docs");
 
         Assert.assertEquals(3, docs.size());
         Assert.assertTrue(docs.getJSONObject(0).getString("summary").length() <= 183);
         // 总结文章全量返回，不再截断
-        Assert.assertEquals(fullAnswer, llmObservation.getString("answerSummary"));
+        Assert.assertEquals(fullAnswer, observationData.getString("answerSummary"));
     }
 
     @Test
@@ -152,13 +152,7 @@ public class DeepSearchLlmObservationTest {
     }
 
     private String readObservation(ToolInvocationView view) {
-        try {
-            Method method = view.getClass().getMethod("getLlmObservation");
-            Object value = method.invoke(view);
-            return value == null ? null : String.valueOf(value);
-        } catch (Exception e) {
-            throw new IllegalStateException("读取 deep_search observation 失败", e);
-        }
+        return view.resolveModelContentText();
     }
 
     private DeepSearchResponse.SearchDoc doc(String title, String link, String content) {

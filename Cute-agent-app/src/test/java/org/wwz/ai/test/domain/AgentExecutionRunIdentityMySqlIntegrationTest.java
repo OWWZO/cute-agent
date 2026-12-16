@@ -33,6 +33,7 @@ import org.wwz.ai.infrastructure.dao.cute.IToolInvocationLedgerDao;
 import javax.sql.DataSource;
 import java.sql.Connection;
 import java.sql.DriverManager;
+import java.sql.ResultSet;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
@@ -65,6 +66,9 @@ public class AgentExecutionRunIdentityMySqlIntegrationTest {
                 "cute.mysql.test.password",
                 System.getenv().getOrDefault("CUTE_MYSQL_TEST_PASSWORD", "123456"));
         Assume.assumeTrue("MySQL 不可用，跳过真实数据库集成测试", mysqlAvailable(url, user, password));
+        Assume.assumeTrue(
+                "MySQL 账本 schema 未升级，请先执行 db/migrations/20261216_tool_model_content_reset.sql",
+                ledgerSchemaReady(url, user, password));
 
         DriverManagerDataSource dataSource = new DriverManagerDataSource(url, user, password);
         JdbcTemplate jdbc = new JdbcTemplate(dataSource);
@@ -228,6 +232,16 @@ public class AgentExecutionRunIdentityMySqlIntegrationTest {
         DriverManager.setLoginTimeout(2);
         try (Connection ignored = DriverManager.getConnection(url, user, password)) {
             return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private static boolean ledgerSchemaReady(String url, String user, String password) {
+        try (Connection connection = DriverManager.getConnection(url, user, password);
+             ResultSet columns = connection.getMetaData()
+                     .getColumns(connection.getCatalog(), null, "ai_agent_tool_invocation", "model_content_json")) {
+            return columns.next();
         } catch (Exception e) {
             return false;
         }

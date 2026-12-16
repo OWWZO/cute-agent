@@ -65,7 +65,7 @@ public class GetUiComponentsToolTest {
 
         String index = (String) result.getLlmData();
         Assert.assertEquals(index, result.getToolResult());
-        Assert.assertEquals(index, result.getLlmObservation());
+        Assert.assertEquals(index, result.getModelContent().text());
     }
 
     @Test
@@ -110,12 +110,12 @@ public class GetUiComponentsToolTest {
         ToolResultPayload second = (ToolResultPayload) tool.execute(Map.of(), context);
 
         String catalog = (String) first.getLlmData();
-        Assert.assertEquals(catalog, first.getLlmObservation());
+        Assert.assertEquals(catalog, first.getModelContent().text());
         Assert.assertEquals(catalog, second.getLlmData());
         // 去重时返回值本身就是提示：模型、落库、前端三处消费同一份数据。
         Assert.assertEquals(GetUiComponentsTool.ALREADY_LOADED_OBSERVATION, second.getToolResult());
-        Assert.assertEquals(GetUiComponentsTool.ALREADY_LOADED_OBSERVATION, second.getLlmObservation());
-        Assert.assertEquals(second.getLlmObservation(), second.getToolResult());
+        Assert.assertEquals(GetUiComponentsTool.ALREADY_LOADED_OBSERVATION, second.getModelContent().text());
+        Assert.assertEquals(second.getModelContent().text(), second.getToolResult());
         Assert.assertTrue(context.getLoadedOpenUiCatalogVersion() != null);
         Assert.assertTrue(Files.isRegularFile(storeFile("session-openui")));
     }
@@ -130,7 +130,7 @@ public class GetUiComponentsToolTest {
         ToolResultPayload result = (ToolResultPayload) new GetUiComponentsTool(
                 new OpenUiCatalogLoadStateStore()).execute(Map.of(), nextTurn);
 
-        Assert.assertEquals(GetUiComponentsTool.ALREADY_LOADED_OBSERVATION, result.getLlmObservation());
+        Assert.assertEquals(GetUiComponentsTool.ALREADY_LOADED_OBSERVATION, result.getModelContent().text());
         Assert.assertTrue(((String) result.getLlmData()).contains("Map("));
     }
 
@@ -147,7 +147,7 @@ public class GetUiComponentsToolTest {
 
         ToolResultPayload result = (ToolResultPayload) tool.execute(Map.of(), context);
 
-        Assert.assertEquals(result.getLlmData(), result.getLlmObservation());
+        Assert.assertEquals(result.getLlmData(), result.getModelContent().text());
         Assert.assertTrue(context.getLoadedOpenUiCatalogVersion() != null);
     }
 
@@ -165,7 +165,7 @@ public class GetUiComponentsToolTest {
 
         ToolResultPayload childResult = (ToolResultPayload) new GetUiComponentsTool(store)
                 .execute(Map.of(), child);
-        Assert.assertEquals(childResult.getLlmData(), childResult.getLlmObservation());
+        Assert.assertEquals(childResult.getLlmData(), childResult.getModelContent().text());
         store.persist(child, child.getLoadedOpenUiCatalogVersion());
         Assert.assertTrue(Files.isRegularFile(storeFile(child.getSessionId())));
         Assert.assertTrue(Files.isRegularFile(storeFile("session-openui")));

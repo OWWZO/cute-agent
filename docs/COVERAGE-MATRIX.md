@@ -388,7 +388,7 @@
 | 代码/功能区域 | 覆盖 | 主文档 |
 |---|---|---|
 | 会话跟随附加与活投影生命周期 | 已覆盖 | `docs/architecture/session-follow-and-live-projection-contract.md` |
-| 工具 observation 三通道与输出预算 | 已覆盖 | `docs/reference/tool-observation-and-output-budget-contract.md` |
+| 工具模型可见内容块与输出预算 | 已覆盖 | `docs/reference/tool-observation-and-output-budget-contract.md` |
 | 工具契约模型与运行时消费 | 已覆盖 | `docs/reference/tool-contract.md` |
 | HITL 决策与续跑 API | 已覆盖 | `docs/reference/hitl-decision-and-resume-api-contract.md` |
 | 延迟启动闸门 | 已覆盖 | `docs/architecture/deferred-run-launch-gate-contract.md` |

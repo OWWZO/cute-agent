@@ -18,6 +18,7 @@ import org.wwz.ai.domain.agent.ledger.model.tooloutput.FileToolOutput;
 import org.wwz.ai.domain.agent.ledger.model.tooloutput.ToolFileRef;
 import org.wwz.ai.domain.agent.ledger.model.tooloutput.ToolOutputPersistCommand;
 import org.wwz.ai.domain.agent.ledger.timeline.TimelineItem;
+import org.wwz.ai.domain.agent.runtime.llm.content.ModelContent;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -95,7 +96,7 @@ public class AgentExecutionLedgerRepositoryTest {
                 .toolCallId("tool-call-001")
                 .toolName("file_tool")
                 .status(ExecutionLedgerConstants.STATUS_SUCCESS)
-                .llmObservation("生成 report.md")
+                .modelContentJson(ModelContent.text("生成 report.md").toJson())
                 .structuredOutput(FileToolOutput.builder()
                         .command("upload")
                         .primaryFileName("report.md")
@@ -201,7 +202,7 @@ public class AgentExecutionLedgerRepositoryTest {
                 .toolCallId("tool-call-timeline-001")
                 .toolName("file_tool")
                 .status(ExecutionLedgerConstants.STATUS_SUCCESS)
-                .llmObservation("生成 timeline.md")
+                .modelContentJson(ModelContent.text("生成 timeline.md").toJson())
                 .finishedAt(now.plusSeconds(1))
                 .build());
         ctx.recorder.recordArtifacts(List.of(ArtifactRecordCommand.builder()

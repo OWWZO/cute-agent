@@ -10,6 +10,9 @@ import org.springframework.test.util.ReflectionTestUtils;
 import org.wwz.ai.domain.agent.runtime.enums.RoleType;
 import org.wwz.ai.domain.agent.runtime.llm.LlmMessage;
 import org.wwz.ai.domain.agent.runtime.llm.LlmToolCall;
+import org.wwz.ai.domain.agent.runtime.llm.content.ImageBlock;
+import org.wwz.ai.domain.agent.runtime.llm.content.ModelContent;
+import org.wwz.ai.domain.agent.runtime.llm.content.TextBlock;
 import org.wwz.ai.domain.agent.cute.config.CuteConfig;
 import org.wwz.ai.infrastructure.llm.springai.SpringAiMessageMapper;
 
@@ -36,7 +39,12 @@ public class DomainMessageConverterTest {
         List<org.springframework.ai.chat.messages.Message> converted = converter.convert(List.of(
                 LlmMessage.builder().role(RoleType.SYSTEM).content("你是一个助手").build(),
                 LlmMessage.builder().role(RoleType.USER).content("请看图")
-                        .base64Image(Base64.getEncoder().encodeToString("img".getBytes(StandardCharsets.UTF_8))).build(),
+                        .modelContent(ModelContent.of(
+                                new TextBlock("请看图"),
+                                new ImageBlock("image/png", "data:image/png;base64,"
+                                        + Base64.getEncoder().encodeToString("img".getBytes(StandardCharsets.UTF_8)),
+                                        null)))
+                        .build(),
                 LlmMessage.builder().role(RoleType.ASSISTANT).content("我先搜索资料").toolCalls(List.of(toolCall)).build(),
                 LlmMessage.builder().role(RoleType.TOOL).content("搜索完成").toolCallId("call-1").build()
         ));
@@ -74,7 +82,11 @@ public class DomainMessageConverterTest {
 
         List<org.springframework.ai.chat.messages.Message> converted = converter.convert(List.of(
                 LlmMessage.builder().role(RoleType.ASSISTANT).content("read image").toolCalls(List.of(toolCall)).build(),
-                LlmMessage.builder().role(RoleType.TOOL).content(observation).toolCallId("call-img").base64Image(dataUrl).build()
+                LlmMessage.builder().role(RoleType.TOOL).content(observation).toolCallId("call-img")
+                        .modelContent(ModelContent.of(
+                                new TextBlock(observation),
+                                new ImageBlock("image/png", dataUrl, null)))
+                        .build()
         ));
 
         Assert.assertEquals(3, converted.size());

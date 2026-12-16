@@ -12,7 +12,13 @@ import lombok.NoArgsConstructor;
 import lombok.ToString;
 import org.wwz.ai.domain.agent.runtime.dto.tool.ToolCall;
 import org.wwz.ai.domain.agent.runtime.enums.RoleType;
+import org.wwz.ai.domain.agent.runtime.llm.content.ImageBlock;
+import org.wwz.ai.domain.agent.runtime.llm.content.ModelContent;
+import org.wwz.ai.domain.agent.runtime.llm.content.ModelContentBlock;
+import org.wwz.ai.domain.agent.runtime.llm.content.TextBlock;
+import org.apache.commons.lang3.StringUtils;
 
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -23,7 +29,7 @@ import java.util.List;
  * 设计特点：
  * 1. 采用Builder模式（@Builder）：支持灵活构建不同类型的消息（如带图片的用户消息、带工具调用的助手消息）；
  * 2. 静态工厂方法：封装不同角色消息的创建逻辑，简化调用（无需手动设置role）；
- * 3. 多模态支持：内置base64Image字段，适配图文混合的消息交互；
+ * 3. 多模态支持：内置 modelContent 内容块，适配图文混合的消息交互；
  * 4. 工具调用适配：内置toolCallId/toolCalls字段，支撑ReAct范式的工具调用流程。
  *
  * @author wwz
@@ -83,15 +89,9 @@ public class Message {
     @ToString.Exclude
     private String reasoningContent;
 
-    /**
-     * 图片数据（Base64编码）
-     * 用途：支撑多模态交互，存储图片的Base64编码字符串（无需额外文件传输）；
-     * 场景：用户上传商品图片提问、大模型返回图文回答等；
-     * 格式示例："data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAA..."。
-     */
     @ToString.Exclude
     @EqualsAndHashCode.Exclude
-    private String base64Image;
+    private ModelContent modelContent;
 
     /**
      * 工具调用ID（唯一标识）
@@ -129,7 +129,7 @@ public class Message {
                 .modelOnlyKind(src.getModelOnlyKind())
                 .content(src.getContent())
                 .reasoningContent(src.getReasoningContent())
-                .base64Image(src.getBase64Image())
+                .modelContent(src.getModelContent())
                 .toolCallId(src.getToolCallId())
                 .toolCalls(src.getToolCalls())
                 .providerStateJson(src.getProviderStateJson());
@@ -138,28 +138,36 @@ public class Message {
     /**
      * 静态工厂方法：创建用户消息（最常用）
      * @param content  用户输入的文本内容（必填）
-     * @param base64Image  图片Base64编码（可选，无图片传null）
+     * @param imageDataUrl  图片 data URL（可选，无图片传 null）
      * @return Message  用户角色消息对象（role=USER）
      * 示例：Message.userMessage("帮我分析这张商品图片", base64Str);
      */
-    public static Message userMessage(String content, String base64Image) {
-        return userMessage(content, base64Image, null);
+    public static Message userMessage(String content, String imageDataUrl) {
+        return userMessage(content, imageDataUrl, null);
     }
 
     /** 重建已持久化消息时保留跨投影的来源锚点。 */
-    public static Message userMessage(String content, String base64Image, String originMessageKey) {
+    public static Message userMessage(String content, String imageDataUrl, String originMessageKey) {
         return Message.builder()
                 .role(RoleType.USER)
                 .content(content)
-                .base64Image(base64Image)
+                .modelContent(withOptionalImage(content, imageDataUrl))
                 .originMessageKey(originMessageKey)
+                .build();
+    }
+
+    public static Message userMessage(ModelContent modelContent) {
+        return Message.builder()
+                .role(RoleType.USER)
+                .content(modelContent == null ? "" : modelContent.text())
+                .modelContent(modelContent)
                 .build();
     }
 
     /**
      * 静态工厂方法：创建系统消息（核心指令）
      * @param content  系统指令文本（必填，如角色定义、执行规则）
-     * @param base64Image  图片Base64编码（可选，极少使用）
+     * @param imageDataUrl  图片 data URL（可选，极少使用）
      * @return Message  系统角色消息对象（role=SYSTEM）
      * 示例：Message.systemMessage("你是一名电商市场分析师，严格按照SOP生成报告", null);
      */
@@ -178,15 +186,15 @@ public class Message {
                 .build();
     }
 
-    public static Message systemMessage(String content, String base64Image) {
-        return systemMessage(content, base64Image, null);
+    public static Message systemMessage(String content, String imageDataUrl) {
+        return systemMessage(content, imageDataUrl, null);
     }
 
-    public static Message systemMessage(String content, String base64Image, String originMessageKey) {
+    public static Message systemMessage(String content, String imageDataUrl, String originMessageKey) {
         return Message.builder()
                 .role(RoleType.SYSTEM)
                 .content(content)
-                .base64Image(base64Image)
+                .modelContent(withOptionalImage(content, imageDataUrl))
                 .originMessageKey(originMessageKey)
                 .build();
     }
@@ -194,28 +202,36 @@ public class Message {
     /**
      * 静态工厂方法：创建助手消息（大模型输出）
      * @param content  大模型返回的文本内容（必填，如回答、思考过程）
-     * @param base64Image  图片Base64编码（可选，大模型返回图文回答时使用）
+     * @param imageDataUrl  图片 data URL（可选，大模型返回图文回答时使用）
      * @return Message  助手角色消息对象（role=ASSISTANT）
      * 示例：Message.assistantMessage("以下是产品市场竞争力分析...", null);
      */
-    public static Message assistantMessage(String content, String base64Image) {
-        return assistantMessage(content, null, base64Image, null);
+    public static Message assistantMessage(String content, String imageDataUrl) {
+        return assistantMessage(content, null, imageDataUrl, null);
     }
 
-    public static Message assistantMessage(String content, String reasoningContent, String base64Image) {
-        return assistantMessage(content, reasoningContent, base64Image, null);
+    public static Message assistantMessage(String content, String reasoningContent, String imageDataUrl) {
+        return assistantMessage(content, reasoningContent, imageDataUrl, null);
     }
 
     public static Message assistantMessage(String content,
                                            String reasoningContent,
-                                           String base64Image,
+                                           String imageDataUrl,
                                            String originMessageKey) {
         return Message.builder()
                 .role(RoleType.ASSISTANT)
                 .content(content)
                 .reasoningContent(reasoningContent)
-                .base64Image(base64Image)
+                .modelContent(withOptionalImage(content, imageDataUrl))
                 .originMessageKey(originMessageKey)
+                .build();
+    }
+
+    public static Message assistantMessage(ModelContent modelContent) {
+        return Message.builder()
+                .role(RoleType.ASSISTANT)
+                .content(modelContent == null ? "" : modelContent.text())
+                .modelContent(modelContent)
                 .build();
     }
 
@@ -223,23 +239,40 @@ public class Message {
      * 静态工厂方法：创建工具消息（工具执行结果反馈）
      * @param content  工具执行结果文本（必填，如检索到的竞品数据）
      * @param toolCallId  工具调用ID（必填，关联对应的助手消息工具调用）
-     * @param base64Image  图片Base64编码（可选，工具返回图片结果时使用）
+     * @param imageDataUrl  图片 data URL（可选，工具返回图片结果时使用）
      * @return Message  工具角色消息对象（role=TOOL）
      * 示例：Message.toolMessage("竞品A的市场份额为20%", "call_123", null);
      */
-    public static Message toolMessage(String content, String toolCallId, String base64Image) {
-        return toolMessage(content, toolCallId, base64Image, null);
+    public static Message toolMessage(String content, String toolCallId, String imageDataUrl) {
+        return toolMessage(content, toolCallId, imageDataUrl, null);
     }
 
     public static Message toolMessage(String content,
                                       String toolCallId,
-                                      String base64Image,
+                                      String imageDataUrl,
                                       String originMessageKey) {
         return Message.builder()
                 .role(RoleType.TOOL)
                 .content(content)
                 .toolCallId(toolCallId)
-                .base64Image(base64Image)
+                .modelContent(withOptionalImage(content, imageDataUrl))
+                .originMessageKey(originMessageKey)
+                .build();
+    }
+
+    public static Message toolMessage(ModelContent modelContent,
+                                      String toolCallId) {
+        return toolMessage(modelContent, toolCallId, null);
+    }
+
+    public static Message toolMessage(ModelContent modelContent,
+                                      String toolCallId,
+                                      String originMessageKey) {
+        return Message.builder()
+                .role(RoleType.TOOL)
+                .content(modelContent == null ? "" : modelContent.text())
+                .toolCallId(toolCallId)
+                .modelContent(modelContent)
                 .originMessageKey(originMessageKey)
                 .build();
     }
@@ -270,5 +303,25 @@ public class Message {
                 .toolCalls(toolCalls)
                 .originMessageKey(originMessageKey)
                 .build();
+    }
+
+    private static ModelContent withOptionalImage(String content, String imageDataUrl) {
+        if (StringUtils.isBlank(imageDataUrl)) {
+            return null;
+        }
+        List<ModelContentBlock> blocks = new ArrayList<>();
+        blocks.add(new TextBlock(StringUtils.defaultString(content)));
+        blocks.add(new ImageBlock(mediaTypeFromDataUrl(imageDataUrl), imageDataUrl, null));
+        return ModelContent.of(blocks);
+    }
+
+    private static String mediaTypeFromDataUrl(String dataUrl) {
+        if (StringUtils.startsWithIgnoreCase(dataUrl, "data:")) {
+            int semicolon = dataUrl.indexOf(';');
+            if (semicolon > 5) {
+                return dataUrl.substring(5, semicolon);
+            }
+        }
+        return "image/png";
     }
 }

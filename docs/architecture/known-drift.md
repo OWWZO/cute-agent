@@ -88,6 +88,7 @@ superseded_by:
 | 旧文档中的“子 Agent 目录每翻一页都先合并直接子会话、后台任务、派发三路各 500 条” | 已替换（2026-12-15） | 子 Agent 多时翻页会重复读大量与当前页无关的数据 | 当前 `SubagentDirectoryApplicationService` 独立读取运行中名册，已结束页只查 cursor 当前页并按页内 `childSessionId` 补元数据；无子会话终态后台任务只合并第一页；主快照只查运行中名册和当前行涉及条目 |
 | 旧文档中的“定位老轮次要按 200 条一页最多扫描 5000 个 run” | 已替换（2026-12-15） | 长会话打开早期轮次会产生大量分页查询 | 当前按 `requestId` 查 run 摘要取 `turnId`，按 `turnId` 调 `queryRunsByTurnId` 直查整轮（含 resume）；只有历史数据缺少 `turn_id` 时才走有界兼容扫描 |
 | 把普通子 Agent 懒加载与单轮回放混为一谈 | 已澄清（2026-12-15） | 容易给普通主会话预取全部子 Agent 轨迹，或把单轮回放误改成只拉根轮 | 普通主会话只读自己的 `/rows`，`AgentDetailPanel` 仅在面板打开且非回放时订阅子会话；单轮 `/turns/{turnId}/replay` 仍由独立应用服务按需返回回放树，两者共享渲染但加载边界不同 |
+| 旧工具结果字段 `llmObservation` / `base64Image` / `imageMimeType`，以及账本列 `llm_oberserve` | 已替换（2026-12-16） | 按旧字段实现会继续把图片旁挂、丢正文或把二进制写进账本 | 当前模型可见结果是 `ModelContent` 有序内容块；工作记忆存 `content_blocks_json` 完整媒体，账本存 `model_content_json` 审计投影；历史会话数据不保留，迁移见 `db/migrations/20261216_tool_model_content_reset.sql` |
 
 ## 处理规则
 

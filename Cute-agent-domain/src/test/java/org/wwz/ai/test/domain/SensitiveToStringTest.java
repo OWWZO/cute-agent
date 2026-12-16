@@ -12,6 +12,8 @@ import org.wwz.ai.domain.agent.ledger.model.DialogueRunStartRecord;
 import org.wwz.ai.domain.agent.ledger.model.tooloutput.ToolFileRef;
 import org.wwz.ai.domain.agent.memory.ToolCallMemory;
 import org.wwz.ai.domain.agent.runtime.agent.ToolExecutionOutcome;
+import org.wwz.ai.domain.agent.runtime.llm.content.ImageBlock;
+import org.wwz.ai.domain.agent.runtime.llm.content.ModelContent;
 import org.wwz.ai.domain.agent.runtime.command.AgentExecutionFile;
 import org.wwz.ai.domain.agent.runtime.dto.FileRequest;
 import org.wwz.ai.domain.agent.runtime.dto.Message;
@@ -126,7 +128,7 @@ public class SensitiveToStringTest {
         ToolCallMemory memory = ToolCallMemory.builder()
                 .toolName("bash")
                 .inputJson("{\"command\":\"export TOKEN=" + SECRET + "\"}")
-                .llmObservation(USER_TEXT)
+                .modelContent(ModelContent.text(USER_TEXT))
                 .build();
         Assert.assertFalse(memory.toString().contains(SECRET));
         Assert.assertFalse(memory.toString().contains(USER_TEXT));
@@ -137,7 +139,7 @@ public class SensitiveToStringTest {
         ToolExecutionOutcome outcome = new ToolExecutionOutcome()
                 .setSuccess(true)
                 .setToolResult("ok")
-                .setBase64Image(SECRET);
+                .setModelContent(ModelContent.of(new ImageBlock("image/png", SECRET, null)));
         Assert.assertFalse(outcome.toString().contains(SECRET));
     }
 
@@ -172,7 +174,7 @@ public class SensitiveToStringTest {
         Message message = Message.builder()
                 .content(USER_TEXT)
                 .reasoningContent(USER_TEXT)
-                .base64Image(SECRET)
+                .modelContent(ModelContent.of(new ImageBlock("image/png", SECRET, null)))
                 .build();
         Assert.assertFalse(message.toString().contains(USER_TEXT));
         Assert.assertFalse(message.toString().contains(SECRET));

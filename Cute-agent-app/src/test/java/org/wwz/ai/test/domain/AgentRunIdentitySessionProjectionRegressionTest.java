@@ -16,6 +16,7 @@ import org.wwz.ai.domain.agent.ledger.model.LlmInvocationFinishRecord;
 import org.wwz.ai.domain.agent.ledger.model.LlmInvocationStartRecord;
 import org.wwz.ai.domain.agent.ledger.model.ToolInvocationBatchStartRecord;
 import org.wwz.ai.domain.agent.ledger.model.ToolInvocationFinishRecord;
+import org.wwz.ai.domain.agent.runtime.llm.content.ModelContent;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -87,7 +88,7 @@ public class AgentRunIdentitySessionProjectionRegressionTest {
                 .toolCallId("main-tool-call")
                 .toolName("bash")
                 .status(ExecutionLedgerConstants.STATUS_SUCCESS)
-                .llmObservation("main tool done")
+                .modelContentJson(ModelContent.text("main tool done").toJson())
                 .finishedAt(now.plusSeconds(3))
                 .build());
         ctx.recorder.finishLlmInvocation(LlmInvocationFinishRecord.builder()

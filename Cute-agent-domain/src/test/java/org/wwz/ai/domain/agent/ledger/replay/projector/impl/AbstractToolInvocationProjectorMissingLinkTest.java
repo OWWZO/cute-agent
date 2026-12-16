@@ -4,6 +4,7 @@ import org.junit.Assert;
 import org.junit.Test;
 import org.wwz.ai.domain.agent.ledger.model.ArtifactView;
 import org.wwz.ai.domain.agent.ledger.model.ToolInvocationView;
+import org.wwz.ai.domain.agent.runtime.llm.content.ModelContent;
 import org.wwz.ai.domain.agent.ledger.model.replay.ProjectedReplayEvent;
 import org.wwz.ai.domain.agent.ledger.model.tooloutput.ToolFileRef;
 import org.wwz.ai.domain.agent.runtime.stream.AgentStreamAccumulator;
@@ -48,7 +49,7 @@ public class AbstractToolInvocationProjectorMissingLinkTest {
     public void subAgentIdentityShouldBeProjectedFromObservationJson() {
         ToolInvocationView invocation = ToolInvocationView.builder()
                 .toolName("Agent")
-                .llmObservation("{\"childSessionId\":\"sub_1\",\"childRequestId\":\"sub:1\"}")
+                .modelContentJson(ModelContent.text("{\"childSessionId\":\"sub_1\",\"childRequestId\":\"sub:1\"}").toJson())
                 .build();
 
         Map<String, Object> tags = projector.nesting(invocation);
@@ -79,7 +80,7 @@ public class AbstractToolInvocationProjectorMissingLinkTest {
                 .toolName("Agent")
                 .childSessionId("sub_ledger")
                 .childRequestId("sub:ledger")
-                .llmObservation("{\"childSessionId\":\"sub_stale\",\"childRequestId\":\"sub:stale\"}")
+                .modelContentJson(ModelContent.text("{\"childSessionId\":\"sub_stale\",\"childRequestId\":\"sub:stale\"}").toJson())
                 .build();
 
         Map<String, Object> tags = projector.nesting(invocation);

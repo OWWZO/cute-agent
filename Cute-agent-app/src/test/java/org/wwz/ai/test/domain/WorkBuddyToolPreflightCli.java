@@ -17,6 +17,7 @@ import org.wwz.ai.domain.agent.runtime.agent.AgentContext;
 import org.wwz.ai.domain.agent.runtime.artifact.ToolArtifactSource;
 import org.wwz.ai.domain.agent.runtime.command.AgentExecutionCommand;
 import org.wwz.ai.domain.agent.runtime.enums.AgentType;
+import org.wwz.ai.domain.agent.runtime.llm.content.ModelContent;
 import org.wwz.ai.domain.agent.runtime.printer.Printer;
 import org.wwz.ai.domain.agent.runtime.tool.ToolCollection;
 import org.wwz.ai.domain.agent.runtime.tool.ToolResultPayload;
@@ -418,7 +419,7 @@ public final class WorkBuddyToolPreflightCli {
                             .toolCallId(toolCallId)
                             .toolName("preflight_probe")
                             .status(ExecutionLedgerConstants.STATUS_SUCCESS)
-                            .llmObservation("preflight ok")
+                            .modelContentJson(ModelContent.text("preflight ok").toJson())
                             .toolResult("{\"ok\":true}")
                             .finishedAt(LocalDateTime.now())
                             .build());

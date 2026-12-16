@@ -17,6 +17,7 @@ import org.wwz.ai.domain.agent.runtime.CuteRuntimeDependencies;
 import org.wwz.ai.domain.agent.runtime.dto.Message;
 import org.wwz.ai.domain.agent.runtime.dto.tool.ToolCall;
 import org.wwz.ai.domain.agent.runtime.enums.RoleType;
+import org.wwz.ai.domain.agent.runtime.llm.content.ModelContent;
 import org.wwz.ai.infrastructure.cute.service.impl.SessionContextCompactionServiceImpl;
 import org.wwz.ai.infrastructure.dao.cute.IWorkingMemoryCompactionDao;
 
@@ -160,7 +161,7 @@ public final class EvalCompactionCli {
                     .role(RoleType.valueOf(role))
                     .content(row.getString("content"))
                     .reasoningContent(row.getString("reasoningContent"))
-                    .base64Image(row.getString("base64Image"))
+                    .modelContent(modelContentFromJson(row.get("modelContent")))
                     .toolCallId(row.getString("toolCallId"))
                     .toolCalls(toToolCalls(row.getJSONArray("toolCalls")))
                     .modelOnly(row.getBoolean("modelOnly"))
@@ -185,7 +186,9 @@ public final class EvalCompactionCli {
                     : message.getRole().name().toLowerCase(Locale.ROOT));
             row.put("content", message.getContent());
             row.put("reasoningContent", message.getReasoningContent());
-            row.put("base64Image", message.getBase64Image());
+            row.put("modelContent", message.getModelContent() == null
+                    ? null
+                    : message.getModelContent().toJsonList());
             row.put("toolCallId", message.getToolCallId());
             row.put("toolCalls", toolCallsToJson(message.getToolCalls()));
             row.put("modelOnly", message.getModelOnly());
@@ -193,6 +196,15 @@ public final class EvalCompactionCli {
             rows.add(row);
         }
         return rows;
+    }
+
+    private static ModelContent modelContentFromJson(Object raw) {
+        if (raw == null) {
+            return null;
+        }
+        return raw instanceof String text
+                ? ModelContent.fromJson(text)
+                : ModelContent.fromJson(JSON.toJSONString(raw));
     }
 
     static CompactionBudget toBudget(JSONObject raw) {

@@ -3,6 +3,7 @@ package org.wwz.ai.test.domain.desktopcontrol;
 import org.junit.Assert;
 import org.junit.Test;
 import org.wwz.ai.domain.agent.ledger.model.ToolInvocationView;
+import org.wwz.ai.domain.agent.runtime.llm.content.ModelContent;
 import org.wwz.ai.domain.agent.ledger.model.replay.ProjectedReplayEvent;
 import org.wwz.ai.domain.agent.ledger.replay.projector.impl.RequestDesktopControlToolInvocationProjector;
 import org.wwz.ai.domain.agent.runtime.stream.AgentStreamAccumulator;
@@ -23,7 +24,7 @@ public class RequestDesktopControlToolInvocationProjectorTest {
                 .toolCallId("tool-call-desk-001")
                 .toolName("RequestDesktopControl")
                 .inputJson("{\"reason\":\"请登录\"}")
-                .llmObservation("{\"message\":\"桌面控制已交给用户。reason=请登录 controlId=dc_1\",\"status\":\"waiting_user_input\",\"reason\":\"请登录\",\"controlId\":\"dc_1\"}")
+                .modelContentJson(ModelContent.text("{\"message\":\"桌面控制已交给用户。reason=请登录 controlId=dc_1\",\"status\":\"waiting_user_input\",\"reason\":\"请登录\",\"controlId\":\"dc_1\"}").toJson())
                 .build();
 
         List<ProjectedReplayEvent> events = new RequestDesktopControlToolInvocationProjector()
@@ -45,7 +46,7 @@ public class RequestDesktopControlToolInvocationProjectorTest {
                 .sessionId("s1")
                 .toolName("RequestDesktopControl")
                 .inputJson("{\"reason\":\"请登录\"}")
-                .llmObservation("{\"status\":\"waiting_user_input\",\"reason\":\"请登录\",\"controlId\":\"dc_2\"}")
+                .modelContentJson(ModelContent.text("{\"status\":\"waiting_user_input\",\"reason\":\"请登录\",\"controlId\":\"dc_2\"}").toJson())
                 .build();
         IDesktopControlRepository repository = new IDesktopControlRepository() {
             @Override
@@ -120,7 +121,7 @@ public class RequestDesktopControlToolInvocationProjectorTest {
                 .toolCallId("tool-call-desk-009")
                 .toolName("RequestDesktopControl")
                 .inputJson("{\"reason\":\"请登录\"}")
-                .llmObservation("{\"controlId\":\"dc_9\",\"reason\":\"请登录\",\"status\":\"waiting_user_input\"}")
+                .modelContentJson(ModelContent.text("{\"controlId\":\"dc_9\",\"reason\":\"请登录\",\"status\":\"waiting_user_input\"}").toJson())
                 .build();
         IDesktopControlRepository repository = new IDesktopControlRepository() {
             @Override
@@ -207,7 +208,7 @@ public class RequestDesktopControlToolInvocationProjectorTest {
                 .toolCallId("tool-call-desk-fail-2")
                 .toolName("RequestDesktopControl")
                 .inputJson("{\"reason\":\"请登录\"}")
-                .llmObservation("{\"status\":\"failed\",\"reason\":\"请登录\",\"controlId\":\"dc_x\"}")
+                .modelContentJson(ModelContent.text("{\"status\":\"failed\",\"reason\":\"请登录\",\"controlId\":\"dc_x\"}").toJson())
                 .status(org.wwz.ai.domain.agent.ledger.model.ExecutionLedgerConstants.STATUS_SUCCESS)
                 .build();
 
@@ -224,7 +225,7 @@ public class RequestDesktopControlToolInvocationProjectorTest {
                 .toolCallId("tool-call-desk-wait")
                 .toolName("RequestDesktopControl")
                 .inputJson("{\"reason\":\"请登录\"}")
-                .llmObservation("{\"status\":\"waiting_user_input\",\"reason\":\"请登录\",\"controlId\":\"dc_w\"}")
+                .modelContentJson(ModelContent.text("{\"status\":\"waiting_user_input\",\"reason\":\"请登录\",\"controlId\":\"dc_w\"}").toJson())
                 .status(org.wwz.ai.domain.agent.ledger.model.ExecutionLedgerConstants.STATUS_WAITING_INPUT)
                 .build();
 

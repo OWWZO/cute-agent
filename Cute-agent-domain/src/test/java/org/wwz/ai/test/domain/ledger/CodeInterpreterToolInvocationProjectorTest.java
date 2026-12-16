@@ -4,6 +4,7 @@ import org.junit.Assert;
 import org.junit.Test;
 import org.wwz.ai.domain.agent.ledger.model.ExecutionLedgerConstants;
 import org.wwz.ai.domain.agent.ledger.model.ToolInvocationView;
+import org.wwz.ai.domain.agent.runtime.llm.content.ModelContent;
 import org.wwz.ai.domain.agent.ledger.model.replay.ProjectedReplayEvent;
 import org.wwz.ai.domain.agent.ledger.replay.projector.impl.CodeInterpreterToolInvocationProjector;
 import org.wwz.ai.domain.agent.runtime.stream.AgentStreamAccumulator;
@@ -24,8 +25,8 @@ public class CodeInterpreterToolInvocationProjectorTest {
                 .toolCallId("call-1")
                 .toolName("code_interpreter")
                 .status(ExecutionLedgerConstants.STATUS_SUCCESS)
-                .llmObservation("{\"tool\":\"code_interpreter\",\"ok\":true,"
-                        + "\"codeOutput\":\"print(1)\",\"content\":\"hello\"}")
+                .modelContentJson(ModelContent.text("{\"tool\":\"code_interpreter\",\"ok\":true,"
+                        + "\"codeOutput\":\"print(1)\",\"content\":\"hello\"}").toJson())
                 .build();
 
         Map<String, Object> resultMap = projectResultMap(invocation);
@@ -42,7 +43,7 @@ public class CodeInterpreterToolInvocationProjectorTest {
                 .toolName("code_interpreter")
                 .status(ExecutionLedgerConstants.STATUS_FAILED)
                 .errorMsg("sandbox crashed")
-                .llmObservation("{\"type\":\"tool_error\",\"message\":\"sandbox crashed\"}")
+                .modelContentJson(ModelContent.text("{\"type\":\"tool_error\",\"message\":\"sandbox crashed\"}").toJson())
                 .build();
 
         Map<String, Object> resultMap = projectResultMap(invocation);

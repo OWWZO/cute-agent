@@ -1,5 +1,5 @@
 ---
-title: 工具 Observation 三通道与输出预算契约
+title: 工具模型可见内容块与输出预算契约
 type: reference
 status: active
 owner: wwz
@@ -12,11 +12,11 @@ supersedes:
 superseded_by:
 ---
 
-# 工具 Observation 三通道与输出预算契约
+# 工具模型可见内容块与输出预算契约
 
 ## 适用范围
 
-本文说明工具结果如何分成模型 observation、账本/前端完整结果与落盘续读信封三路，以及大输出如何有界展示。
+本文说明工具结果如何分成模型可见内容块、账本/前端完整结果与落盘续读信封三路，以及大输出如何有界展示。
 
 ## 证据基线
 
@@ -26,6 +26,8 @@ superseded_by:
   - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/tool/ToolObservationFormatter.java`
   - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/tool/ToolObservationBudget.java`
   - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/tool/ToolObservationSerializer.java`
+  - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/llm/content/ModelContent.java`
+  - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/tool/ToolResultPayload.java`
   - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/tool/contract/ToolResultBudgetPolicy.java`
   - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/tool/contract/ToolContractRegistry.java`
 - 保护测试：
@@ -38,15 +40,44 @@ superseded_by:
   - `Cute-agent-domain/src/test/java/org/wwz/ai/domain/agent/runtime/agent/ToolOutputSchemaPipelineTest.java`
   - `Cute-agent-app/src/test/java/org/wwz/ai/test/domain/ToolLlmObservationRuntimeTest.java`
   - `Cute-agent-app/src/test/java/org/wwz/ai/test/domain/ReactTruncatedToolCallTest.java`
+  - `Cute-agent-app/src/test/java/org/wwz/ai/test/spring/ai/SpringAiMessageMapperMediaTest.java`
+  - `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/memory/WorkingMemoryContentBlocksTest.java`
   - `ui/src/components/Dialogue/tools/toolOutputLimit.ts`
 - 已知漂移：
   - `docs/architecture/mcp-tool-runtime.md` 只写统一格式化的总原则。
 
 ## 三通道
 
-- `llm_observe`：给模型的紧凑 observation，优先控制 token。
+- `model_content_json`：给模型的有序内容块，优先控制 token；纯文本工具就是单个 `TextBlock`。
 - `tool_result`：账本与前端保留的完整结果，不因模型预算而丢事实。
 - `<persisted-output>`：超限正文写入 `.cute/observations` 后返回的可续读信封。
+
+### 内容块模型
+
+模型可见结果统一为 `ModelContent`，由有序 `ModelContentBlock` 组成：
+
+| 块类型 | 用途 |
+|---|---|
+| `text` | 正文、文件元数据、失败原因、占位说明 |
+| `image` | 截图、读取到的图片；带 `mediaType` 与 data URL |
+| `file` | 文件引用或内联文件；可带 `name` / `uri` / `dataUrl` / `text` |
+| `video` | 视频二进制；当前 Provider 尚未声明视频能力时降级为文本占位 |
+| `resource_link` | 图片生成等远程资源引用，不占二进制媒体配额 |
+
+工具可以只登记文本投影器（`ToolObservationFormatter.PROJECTORS`），
+也可以在 `ToolResultPayload.modelContent` 中显式构造多块结果。
+`workspace_read`、`browser` / `agent_browser`、`image_generation_tool`、
+`get_ui_components`、`skill_view` 属于显式构造内容块的路径。
+
+### 媒体预算
+
+- 最多 8 个二进制媒体块。
+- 单个二进制媒体最大 10MB。
+- 只接受常见图片 / 视频 / 文件 MIME；不支持或超限时转明确文本占位。
+- 资源链接不占二进制媒体配额。
+- 失败结果禁止携带二进制媒体，统一转文本失败投影。
+- 工作记忆保存完整媒体；账本保存 `ModelContent.withoutBinary()` 审计投影，
+  图片/视频以 `[image omitted: ...]` / `[video omitted: ...]` 文本代替。
 
 预算不再写在 `ToolObservationBudget` 的硬编码表里，而是由 `ToolContract.resultBudget` 声明：
 默认 30,000 字符；`workspace_grep`、`workspace_glob`、`workspace_list`、`WebSearch` 声明 20,000。
@@ -63,7 +94,7 @@ superseded_by:
 ## 信封剥离（L0）
 
 成功载荷还会按契约 `outputSchema` 做形状校验，结果记在 `ToolResultPayload.outputSchemaValidated`。
-校验失败只记告警并打标记，不修改 `llmData`、`tool_result` 与 `llm_observe`；失败载荷不参与校验。
+校验失败只记告警并打标记，不修改 `llmData`、`tool_result` 与 `modelContent`；失败载荷不参与校验。
 完整模型见 `docs/reference/tool-contract.md`。
 
 `ToolResultPayload.okData(...)` / `softFailData(...)` 会注入 `tool + ok` 两个传输字段，它们只服务本系统的失败判定与排障，不是业务数据。
@@ -96,12 +127,15 @@ superseded_by:
 - 大输出落盘失败要有截断兜底。
 - 路径必须由工具名安全构造。
 - 状态感知失败要保留结构。
-- 前端展示截断与模型 observation 是不同层。
+- 前端展示截断与模型可见内容块是不同层。
 - 模型文本不出现 `tool` / `ok` 信封；账本仍保留完整信封。
 - 新增本地工具必须同时登记投影器，否则覆盖契约测试失败。
+- 模型结果必须是有序内容块，不再使用旁挂的 `base64Image` / `imageMimeType` 字段。
+- 失败结果不能把二进制媒体带回模型；账本也不能保存完整二进制。
 
 ## 变更记录
 
 - 2026-11-29：根据第 36 轮只读审计新增。
 - 2026-12-15：新增信封剥离（L0）、投影器全覆盖契约与覆盖测试说明。
 - 2026-12-16：产物类工具模型观察文本不再输出 `produced_files[].url`。
+- 2026-12-16：模型可见结果切换为 `ModelContent` 有序内容块，删除 `llmObservation` / `base64Image` / `imageMimeType`。

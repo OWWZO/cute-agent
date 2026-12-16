@@ -2,6 +2,7 @@ package org.wwz.ai.domain.agent.runtime.agent;
 
 import org.junit.Assert;
 import org.junit.Test;
+import org.wwz.ai.domain.agent.runtime.llm.content.ModelContent;
 import org.wwz.ai.domain.agent.runtime.tool.ToolResultPayload;
 
 import java.util.LinkedHashMap;
@@ -16,7 +17,7 @@ public class ToolExecutionPipelineSubAgentIdentityTest {
         data.put("childRequestId", "child-req-1");
 
         ToolExecutionOutcome outcome = ToolExecutionPipeline.attachSubAgentIdentity(
-                ToolExecutionOutcome.success("", "", null, null, null),
+                ToolExecutionOutcome.success("", ModelContent.text(""), null),
                 ToolResultPayload.fromData(data));
 
         Assert.assertEquals("sub_agent-1", outcome.getChildSessionId());
@@ -26,7 +27,7 @@ public class ToolExecutionPipelineSubAgentIdentityTest {
     @Test
     public void ordinaryToolResultKeepsIdentityEmpty() {
         ToolExecutionOutcome outcome = ToolExecutionPipeline.attachSubAgentIdentity(
-                ToolExecutionOutcome.success("ok", "ok", null, null, null),
+                ToolExecutionOutcome.success("ok", ModelContent.text("ok"), null),
                 ToolResultPayload.fromData(Map.of("tool", "workspace_read")));
 
         Assert.assertNull(outcome.getChildSessionId());

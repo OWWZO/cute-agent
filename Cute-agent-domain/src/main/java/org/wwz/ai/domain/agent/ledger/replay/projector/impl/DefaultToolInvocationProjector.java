@@ -21,7 +21,7 @@ public class DefaultToolInvocationProjector extends AbstractToolInvocationProjec
     public List<ProjectedReplayEvent> project(ToolInvocationView invocation,
                                               List<ArtifactView> artifacts,
                                               AgentStreamAccumulator state) {
-        // 历史行 tool_result 为 NULL，回落到 llm_oberserve（旧数据那里存的就是完整 JSON）。
+        // 历史行 tool_result 为 NULL，回落到 model_content_json。
         // 失败时两列都被 serializeFailure 填成「Error: xxx」，errorMsg 因 defaultIfBlank 永远轮不上；
         // 基类按状态分流，保证错误码（ERR-xxx）不被 Error 前缀文本顶掉。
         return projectAsToolResult(invocation, artifacts, state);

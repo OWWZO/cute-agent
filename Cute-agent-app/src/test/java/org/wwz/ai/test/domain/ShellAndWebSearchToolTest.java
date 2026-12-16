@@ -244,7 +244,7 @@ public class ShellAndWebSearchToolTest {
         ToolResultPayload payload = (ToolResultPayload) tool.execute(Map.of("query", "Spring AI"), context);
         Assert.assertTrue(Boolean.TRUE.equals(payload.getFailed()));
         Assert.assertTrue(payload.getErrorMsg().contains("未配置")
-                || payload.getLlmObservation().contains("未配置"));
+                || payload.getModelContent().text().contains("未配置"));
     }
 
     @Test

@@ -186,9 +186,15 @@ superseded_by:
 | `child_request_id` | 子 Agent 本轮 run requestId（派发开始时写入） |
 | `tool_name` / `tool_provider` | 工具名与来源 |
 | `input_json` | 工具入参；MySQL JSON 列，写入前必须经 `LedgerJson.ensureJsonObject` 归一化 |
-| `llm_oberserve` | 回传模型的 observation |
-| `tool_result` | 完整工具结果 |
+| `model_content_json` | 回传模型的有序内容块 JSON；账本只存审计投影，图片/视频等二进制以文本占位代替 |
+| `tool_result` | 完整工具结果（业务事实源，保留业务字段与媒体描述） |
 | `status` | 工具 Invocation 状态 |
+
+`model_content_json` 通过 `db/migrations/20261216_tool_model_content_reset.sql` 替代旧列
+`llm_oberserve`。该迁移采用破坏性重建：历史会话数据不保留，旧列直接删除，
+不做大表回填。工作记忆侧的对应列为
+`ai_agent_working_memory_message.content_blocks_json`，保存完整媒体；账本侧只保存
+`ModelContent.withoutBinary()` 投影，二者不能混用。
 
 `child_session_id` / `child_request_id` 由
 `db/migrations/20261130_tool_invocation_child_identity.sql` 增加，均为 nullable：

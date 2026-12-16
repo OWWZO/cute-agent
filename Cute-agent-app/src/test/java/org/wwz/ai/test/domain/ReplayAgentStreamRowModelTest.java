@@ -10,6 +10,7 @@ import org.wwz.ai.domain.agent.runtime.stream.AgentStreamResult;
 import org.wwz.ai.domain.agent.ledger.replay.ReplayProjector;
 import org.wwz.ai.domain.agent.ledger.replay.projector.ToolInvocationProjectorRegistry;
 import org.wwz.ai.domain.agent.ledger.replay.projector.impl.DefaultToolInvocationProjector;
+import org.wwz.ai.domain.agent.runtime.llm.content.ModelContent;
 
 /**
  * agent_stream 回放行模型回归：中间轮与终轮都必须投影正文。
@@ -37,7 +38,7 @@ public class ReplayAgentStreamRowModelTest {
                 .finishedAt(now.minusSeconds(30)).build();
         ToolInvocationView tool = ToolInvocationView.builder()
                 .id(11L).llmInvocationId(1L).toolCallId("tool-call-1")
-                .toolName("read_tool").llmObservation("目录内容")
+                .toolName("read_tool").modelContentJson(ModelContent.text("目录内容").toJson())
                 .finishedAt(now.minusSeconds(20)).build();
         // 第 2 轮无工具：终轮正文，不能再整段丢弃
         LlmInvocationView finalRound = LlmInvocationView.builder()

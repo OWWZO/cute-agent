@@ -194,7 +194,7 @@ abstract class AbstractToolInvocationProjector implements ToolInvocationProjecto
 
     /**
      * 失败优先展示 errorMsg（结构化错误码比 Error 前缀文本更有诊断价值），
-     * 成功才取完整结果 JSON；历史行 toolResult 为 NULL 时回落到 llmObservation。
+     * 成功才取完整结果 JSON；历史行 toolResult 为 NULL 时回落到 modelContent。
      */
     protected static String resolveProjectedResultText(ToolInvocationView invocation) {
         if (invocation == null) {

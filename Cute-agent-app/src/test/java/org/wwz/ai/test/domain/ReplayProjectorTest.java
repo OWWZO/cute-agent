@@ -21,6 +21,7 @@ import org.wwz.ai.domain.agent.ledger.replay.projector.impl.DefaultToolInvocatio
 import org.wwz.ai.domain.agent.ledger.replay.projector.impl.DeepSearchToolInvocationProjector;
 import org.wwz.ai.domain.agent.ledger.replay.projector.impl.FileToolInvocationProjector;
 import org.wwz.ai.domain.agent.ledger.replay.projector.impl.PlanningToolInvocationProjector;
+import org.wwz.ai.domain.agent.runtime.llm.content.ModelContent;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -60,7 +61,7 @@ public class ReplayProjectorTest {
                 .id(2L)
                 .toolCallId("tool-call-plain-001")
                 .toolName("read_tool")
-                .llmObservation("hello")
+                .modelContentJson(ModelContent.text("hello").toJson())
                 .build();
         ArtifactView artifact = ArtifactView.builder()
                 .toolInvocationId(1L)
@@ -92,7 +93,7 @@ public class ReplayProjectorTest {
                 .id(3L)
                 .toolCallId("tool-call-timing-001")
                 .toolName("read_tool")
-                .llmObservation("ok")
+                .modelContentJson(ModelContent.text("ok").toJson())
                 .startedAt(startedAt)
                 .finishedAt(finishedAt)
                 .durationMs(275L)
@@ -119,7 +120,7 @@ public class ReplayProjectorTest {
                 .id(4L)
                 .toolCallId("tool-call-timing-002")
                 .toolName("read_tool")
-                .llmObservation("ok")
+                .modelContentJson(ModelContent.text("ok").toJson())
                 .startedAt(startedAt)
                 .finishedAt(finishedAt)
                 .build();
@@ -456,7 +457,7 @@ public class ReplayProjectorTest {
                 .toolCallId("tool-call-1")
                 .toolName("read_tool")
                 .inputJson("{\"query\":\"第一批\"}")
-                .llmObservation("第一批结果")
+                .modelContentJson(ModelContent.text("第一批结果").toJson())
                 .startedAt(now.minusSeconds(34))
                 .finishedAt(now.minusSeconds(30))
                 .build();
@@ -466,7 +467,7 @@ public class ReplayProjectorTest {
                 .toolCallId("tool-call-2")
                 .toolName("read_tool")
                 .inputJson("{\"query\":\"第二批\"}")
-                .llmObservation("第二批结果")
+                .modelContentJson(ModelContent.text("第二批结果").toJson())
                 .startedAt(now.minusSeconds(19))
                 .finishedAt(now.minusSeconds(15))
                 .build();
@@ -492,7 +493,7 @@ public class ReplayProjectorTest {
                 .id(701L)
                 .toolCallId("call-parent-agent")
                 .toolName("Agent")
-                .llmObservation("子 Agent 已完成")
+                .modelContentJson(ModelContent.text("子 Agent 已完成").toJson())
                 .build();
         ArtifactView foldedArtifact = ArtifactView.builder()
                 .toolInvocationId(701L)
@@ -536,7 +537,7 @@ public class ReplayProjectorTest {
                 .toolCallId("tool-call-a")
                 .toolName("read_tool")
                 .inputJson("{\"query\":\"A\"}")
-                .llmObservation("A")
+                .modelContentJson(ModelContent.text("A").toJson())
                 .startedAt(now.minusSeconds(14))
                 .finishedAt(now.minusSeconds(12))
                 .build();
@@ -546,7 +547,7 @@ public class ReplayProjectorTest {
                 .toolCallId("tool-call-b")
                 .toolName("read_tool")
                 .inputJson("{\"query\":\"B\"}")
-                .llmObservation("B")
+                .modelContentJson(ModelContent.text("B").toJson())
                 .startedAt(now.minusSeconds(11))
                 .finishedAt(now.minusSeconds(9))
                 .build();
@@ -581,7 +582,7 @@ public class ReplayProjectorTest {
                 .toolCallId("tool-call-read")
                 .toolName("read_tool")
                 .inputJson("{\"path\":\"a.md\"}")
-                .llmObservation("ok")
+                .modelContentJson(ModelContent.text("ok").toJson())
                 .startedAt(now.minusSeconds(7))
                 .finishedAt(now.minusSeconds(5))
                 .build();
@@ -624,7 +625,7 @@ public class ReplayProjectorTest {
                 .toolCallId("parent-agent-call")
                 .toolName("Agent")
                 .inputJson("{\"subagent_type\":\"Explore\",\"description\":\"scan controllers\"}")
-                .llmObservation("status=completed\nagentType=Explore\n\n扫描完成")
+                .modelContentJson(ModelContent.text("status=completed\nagentType=Explore\n\n扫描完成").toJson())
                 .startedAt(now.minusSeconds(54))
                 .finishedAt(now.minusSeconds(20))
                 .build();
@@ -639,7 +640,7 @@ public class ReplayProjectorTest {
                 .subAgentType("Explore")
                 .subAgentDescription("scan controllers")
                 .inputJson("{\"pattern\":\"Controller\"}")
-                .llmObservation("found 3 files")
+                .modelContentJson(ModelContent.text("found 3 files").toJson())
                 .startedAt(now.minusSeconds(45))
                 .finishedAt(now.minusSeconds(35))
                 .build();
@@ -775,7 +776,7 @@ public class ReplayProjectorTest {
                 .parentToolCallId("parent-agent-call")
                 .subAgentType("Explore")
                 .subAgentId("abc123subagent")
-                .llmObservation("matched")
+                .modelContentJson(ModelContent.text("matched").toJson())
                 .startedAt(now.minusMinutes(2))
                 .finishedAt(now.minusMinutes(1))
                 .build();
@@ -876,7 +877,7 @@ public class ReplayProjectorTest {
                 .dispatchIndex(dispatchIndex)
                 .toolCallId(toolCallId)
                 .toolName("read_tool")
-                .llmObservation(toolCallId)
+                .modelContentJson(ModelContent.text(toolCallId).toJson())
                 .startedAt(startedAt)
                 .finishedAt(startedAt.plusNanos(durationMs * 1_000_000L))
                 .durationMs(durationMs)

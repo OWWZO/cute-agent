@@ -8,7 +8,11 @@ import org.springframework.util.CollectionUtils;
 import org.wwz.ai.domain.agent.runtime.agent.AgentContext;
 import org.wwz.ai.domain.agent.runtime.artifact.ToolArtifactSource;
 import org.wwz.ai.domain.agent.runtime.dto.File;
+import org.wwz.ai.domain.agent.runtime.llm.content.ModelContent;
+import org.wwz.ai.domain.agent.runtime.llm.content.ModelContentBlock;
+import org.wwz.ai.domain.agent.runtime.llm.content.ResourceLinkBlock;
 import org.wwz.ai.domain.agent.runtime.tool.BaseTool;
+import org.wwz.ai.domain.agent.runtime.tool.ToolObservationFormatter;
 import org.wwz.ai.domain.agent.runtime.tool.ToolResultPayload;
 import org.wwz.ai.domain.agent.runtime.tool.contract.ToolCancellationPolicy;
 import org.wwz.ai.domain.agent.runtime.tool.contract.ToolContract;
@@ -327,7 +331,28 @@ public class ImageGenerationTool implements BaseTool {
             data.put("produced_files", produced);
             data.put("hint", "Use produced_files.url when the generated image is needed downstream.");
         }
-        return ToolResultPayload.fromData(data, structuredOutput);
+        ToolResultPayload payload = ToolResultPayload.fromData(data, structuredOutput);
+        ModelContent base = ToolObservationFormatter.formatContent(getName(), data, false);
+        List<ModelContentBlock> blocks = new ArrayList<>();
+        if (base != null) {
+            blocks.addAll(base.blocks());
+        }
+        if (!CollectionUtils.isEmpty(result.getFiles())) {
+            for (WorkspaceImageFile file : result.getFiles()) {
+                if (file == null) {
+                    continue;
+                }
+                String url = StringUtil.firstNonBlank(
+                        file.getPreviewUrl(), file.getDomainUrl(), file.getDownloadUrl(), file.getOssUrl());
+                if (StringUtils.isNotBlank(url)) {
+                    blocks.add(new ResourceLinkBlock(url, file.getFileName(), "Generated image"));
+                }
+            }
+        }
+        if (!blocks.isEmpty()) {
+            payload.setModelContent(ModelContent.of(blocks));
+        }
+        return payload;
     }
 
     /**

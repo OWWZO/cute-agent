@@ -3,6 +3,7 @@ package org.wwz.ai.domain.agent.runtime.tool;
 import com.alibaba.fastjson.JSON;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
+import org.wwz.ai.domain.agent.runtime.llm.content.ModelContent;
 import org.wwz.ai.domain.agent.runtime.tool.common.AgentDispatchTool;
 import org.wwz.ai.domain.agent.runtime.tool.common.AgentOutputFormatter;
 import org.wwz.ai.domain.agent.runtime.tool.common.MemoryTool;
@@ -34,7 +35,7 @@ import java.util.function.Function;
  * 对齐 zCode 的 {@code ToolEntry.formatModelContent}：模型只拿它需要的，UI / 账本仍拿完整 JSON。
  * 改造后三通道收敛为两列：
  * <ul>
- *   <li>{@code llm_oberserve} ← 本类产出（模型实际看到的文本，与 working_memory 一致）</li>
+ *   <li>{@code modelContentJson} ← 本类产出的文本块（与 working_memory 一致）</li>
  *   <li>{@code tool_result} ← {@code llmData} 的完整 JSON（历史回放 / 前端卡片）</li>
  * </ul>
  * 未注册的工具、未接入失败投影的 ok=false、缺键或异常返回 {@code null}，由调用方回落 JSON 序列化；
@@ -111,7 +112,7 @@ public final class ToolObservationFormatter {
             MemoryTool.TOOL_NAME);
 
     private static final String[] BINARY_JSON_KEYS = {
-            "\"imageBase64\"", "\"image_base64\"", "\"base64Image\"", "\"base64_image\""
+            "\"imageBase64\"", "\"image_base64\""
     };
 
     private ToolObservationFormatter() {
@@ -133,14 +134,24 @@ public final class ToolObservationFormatter {
      * {@code llmData} 不一定是 Map：deep_search 等工具传的是 POJO，这里统一归一化后再投影。
      */
     public static String format(String toolName, Object llmData) {
-        return format(toolName, llmData, false);
+        ModelContent content = formatContent(toolName, llmData, false);
+        return content == null ? null : content.text();
+    }
+
+    public static String format(String toolName, Object llmData, boolean failed) {
+        ModelContent content = formatContent(toolName, llmData, failed);
+        return content == null ? null : content.text();
+    }
+
+    public static ModelContent formatContent(String toolName, Object llmData) {
+        return formatContent(toolName, llmData, false);
     }
 
     /**
      * 状态感知投影。已登记专用失败投影的工具继续输出紧凑文本，
      * 避免把 ok=false 的完整 JSON 重新塞回模型；其他工具行为保持不变。
      */
-    public static String format(String toolName, Object llmData, boolean failed) {
+    public static ModelContent formatContent(String toolName, Object llmData, boolean failed) {
         if (toolName == null || llmData == null) {
             return null;
         }
@@ -176,14 +187,15 @@ public final class ToolObservationFormatter {
             if (StringUtils.isNotBlank(suggestion)) {
                 out.append('\n').append("suggestion: ").append(suggestion.strip());
             }
-            return out.toString();
+            return ModelContent.text(out.toString());
         }
         // 非白名单工具保留 softFail JSON 语义；白名单工具直接进入 failure projector。
         if (Boolean.FALSE.equals(data.get("ok")) && !stateAware) {
             return null;
         }
         try {
-            return projector.apply(data);
+            String projected = projector.apply(data);
+            return projected == null ? null : ModelContent.text(projected);
         } catch (Exception e) {
             log.debug("tool observation projection skipped, tool={}", toolName, e);
             return null;

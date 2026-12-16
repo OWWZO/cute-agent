@@ -6,6 +6,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.wwz.ai.domain.agent.runtime.dto.Message;
 import org.wwz.ai.domain.agent.runtime.dto.tool.ToolCall;
 import org.wwz.ai.domain.agent.runtime.enums.RoleType;
+import org.wwz.ai.domain.agent.runtime.llm.content.ModelContent;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -65,7 +66,9 @@ public class WorkingMemoryProjector {
                     .toolCallsJson(message.getToolCalls() == null || message.getToolCalls().isEmpty()
                             ? null
                             : JSON.toJSONString(message.getToolCalls()))
-                    .base64Image(message.getBase64Image())
+                    .contentBlocksJson(message.getModelContent() == null
+                            ? null
+                            : message.getModelContent().toJson())
                     .messageKind(resolveMessageKind(message))
                     .visibility(Boolean.TRUE.equals(message.getModelOnly()) ? "MODEL_ONLY" : "ALL")
                     .tokenEstimate(0)
@@ -93,22 +96,42 @@ public class WorkingMemoryProjector {
                 continue;
             }
             List<ToolCall> toolCalls = parseToolCalls(row.getToolCallsJson());
+            ModelContent modelContent = parseModelContent(row.getContentBlocksJson());
             // originMessageKey 是跨投影身份；hydrate 必须带回它，
             // 否则 Responses 的 llm:<invocationId> 锚点会在重新投影时丢失。
             String originMessageKey = row.getOriginMessageKey();
             if (role == RoleType.TOOL) {
-                messages.add(Message.toolMessage(row.getContent(), row.getToolCallId(),
-                        row.getBase64Image(), originMessageKey));
+                Message message = modelContent != null
+                        ? Message.toolMessage(modelContent, row.getToolCallId(), originMessageKey)
+                        : Message.toolMessage(row.getContent(), row.getToolCallId(), (String) null, originMessageKey);
+                messages.add(message);
             } else if (role == RoleType.ASSISTANT && toolCalls != null && !toolCalls.isEmpty()) {
-                messages.add(Message.fromToolCalls(row.getContent(), row.getReasoningContent(),
-                        toolCalls, originMessageKey));
+                Message message = Message.fromToolCalls(row.getContent(), row.getReasoningContent(),
+                        toolCalls, originMessageKey);
+                message.setModelContent(modelContent);
+                messages.add(message);
             } else if (role == RoleType.ASSISTANT) {
-                messages.add(Message.assistantMessage(row.getContent(), row.getReasoningContent(),
-                        row.getBase64Image(), originMessageKey));
+                messages.add(Message.builder()
+                        .role(RoleType.ASSISTANT)
+                        .content(row.getContent())
+                        .reasoningContent(row.getReasoningContent())
+                        .modelContent(modelContent)
+                        .originMessageKey(originMessageKey)
+                        .build());
             } else if (role == RoleType.SYSTEM) {
-                messages.add(Message.systemMessage(row.getContent(), row.getBase64Image(), originMessageKey));
+                messages.add(Message.builder()
+                        .role(RoleType.SYSTEM)
+                        .content(row.getContent())
+                        .modelContent(modelContent)
+                        .originMessageKey(originMessageKey)
+                        .build());
             } else {
-                messages.add(Message.userMessage(row.getContent(), row.getBase64Image(), originMessageKey));
+                messages.add(Message.builder()
+                        .role(RoleType.USER)
+                        .content(row.getContent())
+                        .modelContent(modelContent)
+                        .originMessageKey(originMessageKey)
+                        .build());
             }
             // 投影时写进 visibility 的「只给模型看」必须还原回来：
             // 否则重新投影会按普通消息处理，把后台任务通知渲染给用户。
@@ -118,6 +141,10 @@ public class WorkingMemoryProjector {
             }
         }
         return messages;
+    }
+
+    private ModelContent parseModelContent(String json) {
+        return StringUtils.isBlank(json) ? null : ModelContent.fromJson(json);
     }
 
     private String resolveMessageKind(Message message) {

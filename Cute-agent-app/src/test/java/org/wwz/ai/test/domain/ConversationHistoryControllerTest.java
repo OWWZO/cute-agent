@@ -18,6 +18,7 @@ import org.wwz.ai.domain.agent.ledger.model.tooloutput.FileToolOutput;
 import org.wwz.ai.domain.agent.ledger.model.tooloutput.ToolFileRef;
 import org.wwz.ai.domain.agent.ledger.model.tooloutput.ToolStructuredOutput;
 import org.wwz.ai.domain.agent.ledger.timeline.TimelineItemView;
+import org.wwz.ai.domain.agent.runtime.llm.content.ModelContent;
 import org.wwz.ai.trigger.http.agent.AgentConversationHistoryController;
 import org.wwz.ai.trigger.http.agent.vo.ArtifactReferenceRespVO;
 import org.wwz.ai.trigger.http.agent.vo.ConversationHistoryPageRespVO;
@@ -704,7 +705,9 @@ public class ConversationHistoryControllerTest {
                 .toolCallId(requestId + "-tool-1")
                 .toolName(toolName)
                 .status(runStatus)
-                .llmObservation(runStatus != null && runStatus == ExecutionLedgerConstants.STATUS_SUCCESS ? "done" : "failed")
+                .modelContentJson(ModelContent.text(
+                        runStatus != null && runStatus == ExecutionLedgerConstants.STATUS_SUCCESS ? "done" : "failed"
+                ).toJson())
                 .errorMsg(runStatus != null && runStatus == ExecutionLedgerConstants.STATUS_SUCCESS ? null : "tool_failed")
                 .structuredOutput(structuredOutput)
                 .finishedAt(startedAt.plusSeconds(2))

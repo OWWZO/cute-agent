@@ -68,7 +68,7 @@ public class BackgroundAgentLedgerStatusTest {
         Assert.assertFalse(record.getToolResult().contains("\"canReadOutputFile\""));
         Assert.assertFalse(record.getToolResult().contains("\"ok\""));
 
-        String observation = record.getLlmObservation();
+        String observation = record.resolveModelContentText();
         Assert.assertTrue(observation.startsWith("Async agent launched successfully."));
         Assert.assertTrue(observation.contains("agentId: agent-x"));
         Assert.assertTrue(observation.contains("The agent is working in the background."));
@@ -107,9 +107,9 @@ public class BackgroundAgentLedgerStatusTest {
         ToolInvocationFinishRecord ackRow = captor.getValue();
         Assert.assertEquals(Integer.valueOf(ExecutionLedgerConstants.STATUS_SUCCESS), ackRow.getStatus());
         Assert.assertTrue(ackRow.getToolResult().contains("\"status\":\"async_launched\""));
-        Assert.assertTrue(ackRow.getLlmObservation().startsWith("Async agent launched successfully."));
+        Assert.assertTrue(ackRow.resolveModelContentText().startsWith("Async agent launched successfully."));
         Assert.assertFalse("终态结果只进入任务表和通知，不回写父工具行",
-                ackRow.getLlmObservation().contains("子 Agent 已完成扫描"));
+                ackRow.resolveModelContentText().contains("子 Agent 已完成扫描"));
 
         RuntimeBackgroundTask settled = registry.get(task.getId()).orElseThrow();
         Assert.assertEquals(RuntimeBackgroundTask.STATUS_COMPLETED, settled.getStatus());
@@ -142,10 +142,10 @@ public class BackgroundAgentLedgerStatusTest {
         ToolInvocationFinishRecord record = captureSingleFinish();
         Assert.assertEquals(Integer.valueOf(ExecutionLedgerConstants.STATUS_SUCCESS), record.getStatus());
         Assert.assertNotNull(record.getFinishedAt());
-        Assert.assertTrue(record.getLlmObservation().contains("同步完成"));
-        Assert.assertTrue(record.getLlmObservation().contains("subagent_tokens: 88"));
-        Assert.assertTrue(record.getLlmObservation().contains("tool_uses: 2"));
-        Assert.assertTrue(record.getLlmObservation().contains("duration_ms: 120"));
+        Assert.assertTrue(record.resolveModelContentText().contains("同步完成"));
+        Assert.assertTrue(record.resolveModelContentText().contains("subagent_tokens: 88"));
+        Assert.assertTrue(record.resolveModelContentText().contains("tool_uses: 2"));
+        Assert.assertTrue(record.resolveModelContentText().contains("duration_ms: 120"));
         Assert.assertFalse(record.getToolResult().contains("\"ok\""));
     }
 
@@ -172,8 +172,8 @@ public class BackgroundAgentLedgerStatusTest {
         Assert.assertEquals(TaskToolNames.SEND_MESSAGE, record.getToolName());
         Assert.assertEquals("Agent \"agent-x\" was stopped (completed); resumed it in the background "
                         + "with your message. You'll be notified when it finishes.",
-                record.getLlmObservation());
-        Assert.assertFalse(record.getLlmObservation().contains("\"status\""));
+                record.resolveModelContentText());
+        Assert.assertFalse(record.resolveModelContentText().contains("\"status\""));
     }
 
     private ToolInvocationFinishRecord captureSingleFinish() {

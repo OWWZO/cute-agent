@@ -17,6 +17,7 @@ import org.wwz.ai.domain.agent.memory.SessionContextMemoryService;
 import org.wwz.ai.domain.agent.memory.SessionHistoryMemory;
 import org.wwz.ai.domain.agent.memory.ToolCallMemory;
 import org.wwz.ai.domain.agent.runtime.dto.Message;
+import org.wwz.ai.domain.agent.runtime.llm.content.ModelContent;
 import org.wwz.ai.domain.agent.runtime.dto.tool.ToolCall;
 import org.wwz.ai.domain.agent.runtime.enums.RoleType;
 import org.wwz.ai.domain.agent.runtime.llm.TokenCounter;
@@ -166,7 +167,9 @@ public class SessionContextMemoryServiceImpl implements SessionContextMemoryServ
                         String callId = StringUtils.isNotBlank(tool.getToolCallId())
                                 ? tool.getToolCallId()
                                 : "hist-" + valueOrEmpty(run.getRunId()) + "-" + cycleIndex + "-" + dispatch;
-                        String observation = StringUtils.defaultString(tool.getLlmObservation());
+                        String observation = tool.getModelContent() == null
+                                ? ""
+                                : StringUtils.defaultString(tool.getModelContent().text());
                         if (tool.getFiles() != null && !tool.getFiles().isEmpty()) {
                             StringBuilder fileHint = new StringBuilder();
                             for (FileArtifactMemory file : tool.getFiles()) {
@@ -304,7 +307,9 @@ public class SessionContextMemoryServiceImpl implements SessionContextMemoryServ
                             .toolName(toolInvocation.getToolName())
                             .toolProvider(toolInvocation.getToolProvider())
                             .inputJson(StringUtils.defaultString(toolInvocation.getInputJson()))
-                            .llmObservation(StringUtils.defaultString(toolInvocation.getLlmObservation()))
+                            .modelContent(StringUtils.isBlank(toolInvocation.getModelContentJson())
+                                    ? null
+                                    : ModelContent.fromJson(toolInvocation.getModelContentJson()))
                             .files(new ArrayList<>(outputFilesByToolInvocationId.getOrDefault(toolInvocation.getId(), List.of())))
                             .build());
                 }
@@ -380,7 +385,8 @@ public class SessionContextMemoryServiceImpl implements SessionContextMemoryServ
                 builder.append(index++).append(". toolName=").append(valueOrEmpty(toolCall.getToolName())).append('\n');
                 builder.append("   toolProvider=").append(valueOrEmpty(toolCall.getToolProvider())).append('\n');
                 builder.append("   inputJson=").append(valueOrEmpty(toolCall.getInputJson())).append('\n');
-                builder.append("   llmObservation=").append(valueOrEmpty(toolCall.getLlmObservation())).append('\n');
+                builder.append("   modelContent=").append(valueOrEmpty(
+                        toolCall.getModelContent() == null ? null : toolCall.getModelContent().text())).append('\n');
                 builder.append("Files:\n");
                 if (toolCall.getFiles() == null || toolCall.getFiles().isEmpty()) {
                     builder.append("- none\n");

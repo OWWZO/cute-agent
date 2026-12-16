@@ -34,7 +34,7 @@ public class ToolInputValidationPipelineTest {
 
         Assert.assertFalse(outcome.isSuccess());
         Assert.assertEquals("invalid_arguments", outcome.getErrorMsg());
-        Assert.assertTrue(outcome.getLlmObservation().contains("missing required field 'path'"));
+        Assert.assertTrue(outcome.getModelContent().text().contains("missing required field 'path'"));
         Assert.assertNull("非法入参不能进入 execute", received.get());
     }
 
@@ -46,7 +46,7 @@ public class ToolInputValidationPipelineTest {
 
         Assert.assertFalse(outcome.isSuccess());
         Assert.assertEquals("invalid_arguments", outcome.getErrorMsg());
-        Assert.assertTrue(outcome.getLlmObservation().contains("expected string"));
+        Assert.assertTrue(outcome.getModelContent().text().contains("expected string"));
         Assert.assertNull(received.get());
     }
 
@@ -57,7 +57,7 @@ public class ToolInputValidationPipelineTest {
 
         ToolExecutionOutcome outcome = run(tool, "{\"file_path\":\"a.txt\",\"optional\":\"x\"}");
 
-        Assert.assertTrue(outcome.getLlmObservation(), outcome.isSuccess());
+        Assert.assertTrue(outcome.getModelContent().text(), outcome.isSuccess());
         Map<?, ?> args = (Map<?, ?>) received.get();
         Assert.assertEquals("a.txt", args.get("path"));
         Assert.assertEquals("a.txt", args.get("file_path"));
@@ -82,7 +82,7 @@ public class ToolInputValidationPipelineTest {
 
         Assert.assertFalse(outcome.isSuccess());
         Assert.assertEquals("invalid_arguments", outcome.getErrorMsg());
-        Assert.assertTrue(outcome.getLlmObservation().contains("count must be <= 10"));
+        Assert.assertTrue(outcome.getModelContent().text().contains("count must be <= 10"));
         Assert.assertNull(received.get());
     }
 
@@ -96,8 +96,8 @@ public class ToolInputValidationPipelineTest {
         Assert.assertFalse(outcome.isSuccess());
         Assert.assertEquals("invalid_arguments", outcome.getErrorMsg());
         // 坏 JSON 可能被上游降级成空对象，两种路径都必须落到结构化的 invalid_arguments。
-        Assert.assertTrue(outcome.getLlmObservation(),
-                outcome.getLlmObservation().contains("Invalid arguments for probe_bad_json"));
+        Assert.assertTrue(outcome.getModelContent().text(),
+                outcome.getModelContent().text().contains("Invalid arguments for probe_bad_json"));
         Assert.assertNull(received.get());
     }
 

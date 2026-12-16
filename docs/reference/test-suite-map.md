@@ -1217,3 +1217,12 @@ FR-033 指标补充：`Cute-agent-app/src/test/java/org/wwz/ai/test/application/
   `WorkspaceFileTree.test.tsx` 保护折叠/加载/错误/空目录/截断提示；
   `workspaceFiles.test.ts` 保护精确 `statFile` 路径解析；`useSessionWorkspaceFiles.test.tsx`
   保护未显式加载完整清单时事件不触发整树扫描。
+- 工具模型可见内容块补充（2026-12-16）：
+  `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/llm/content/ModelContentCodecTest.java`
+  保护内容块 JSON 编解码与未知块跳过；`ModelContentBudgetTest.java` 保护 8 个媒体块、
+  10MB 单媒体上限与超限文本占位；`WorkingMemoryContentBlocksTest.java` 保护工作记忆
+  完整媒体写入与 hydrate；`Cute-agent-app/src/test/java/org/wwz/ai/test/spring/ai/SpringAiMessageMapperMediaTest.java`
+  保护 Provider 图片映射与视频/文件/资源链接降级；
+  `ToolInvocationLedgerToolResultTest.java` 保护账本 `withoutBinary()` 审计投影；
+  `evals/agent/src/cute_evals/tool_content.py` 及 task review / process view 测试保护
+  Python 侧 `modelContent` 回退。

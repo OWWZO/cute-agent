@@ -9,6 +9,8 @@ import org.wwz.ai.domain.agent.runtime.dto.Message;
 import org.wwz.ai.domain.agent.runtime.tool.mcp.model.McpToolInfo;
 import org.wwz.ai.domain.agent.runtime.dto.tool.ToolCall;
 import org.wwz.ai.domain.agent.runtime.enums.RoleType;
+import org.wwz.ai.domain.agent.runtime.llm.content.ImageBlock;
+import org.wwz.ai.domain.agent.runtime.llm.content.ModelContentBlock;
 import org.wwz.ai.domain.agent.runtime.tool.BaseTool;
 import org.wwz.ai.domain.agent.runtime.tool.ToolCollection;
 import org.wwz.ai.domain.agent.runtime.util.ToolSchemaNormalizer;
@@ -226,8 +228,12 @@ public class TokenCounter {
         tokens += countContent(message.getContent());
         tokens += estimateTokens(message.getReasoningContent());
         tokens += estimateTokens(message.getToolCallId());
-        if (StringUtils.isNotBlank(message.getBase64Image())) {
-            tokens += IMAGE_DEFAULT_TOKENS;
+        if (message.getModelContent() != null) {
+            for (ModelContentBlock block : message.getModelContent().blocks()) {
+                if (block instanceof ImageBlock) {
+                    tokens += IMAGE_DEFAULT_TOKENS;
+                }
+            }
         }
         if (message.getToolCalls() != null) {
             for (ToolCall toolCall : message.getToolCalls()) {

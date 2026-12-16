@@ -8,6 +8,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.wwz.ai.domain.agent.ledger.ExecutionLedgerRunSupport;
 import org.wwz.ai.domain.agent.ledger.model.ExecutionLedgerConstants;
 import org.wwz.ai.domain.agent.ledger.model.ToolInvocationFinishRecord;
+import org.wwz.ai.domain.agent.runtime.llm.content.ModelContent;
 import org.wwz.ai.domain.agent.memory.SessionWorkingMemoryService;
 import org.wwz.ai.domain.agent.runtime.yield.PendingYieldToolCalls;
 import org.wwz.ai.domain.agent.runtime.command.AgentExecutionCommand;
@@ -106,8 +107,8 @@ public class UserQuestionYieldService {
                     .toolCallId(toolCallId)
                     .toolName(StringUtils.defaultIfBlank(signal.getToolName(), AskUserQuestionTool.NAME))
                     .status(ExecutionLedgerConstants.STATUS_WAITING_INPUT)
-                    .llmObservation(AskUserQuestionObservationSupport.buildWaitingObservation(
-                            signal.getQuestions(), questionId))
+                    .modelContentJson(ModelContent.text(AskUserQuestionObservationSupport.buildWaitingObservation(
+                            signal.getQuestions(), questionId)).toJson())
                     .finishedAt(LocalDateTime.now())
                     .build());
         }

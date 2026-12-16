@@ -113,7 +113,7 @@ public final class WorkingMemoryCompactor {
                     changed = true;
                     result.add(Message.copyOf(m)
                             .content(CompactionBudget.CLEARED_TOOL_RESULT)
-                            .base64Image(null)
+                            .modelContent(null)
                             .build());
                     continue;
                 }
@@ -124,7 +124,7 @@ public final class WorkingMemoryCompactor {
                 changed = true;
                 result.add(Message.copyOf(m)
                         .content(content.substring(0, maxChars) + "\n...[truncated tool result]")
-                        .base64Image(null)
+                        .modelContent(null)
                         .build());
             } else {
                 result.add(m);
@@ -614,7 +614,7 @@ public final class WorkingMemoryCompactor {
             if (m == null || m.getRole() == RoleType.SYSTEM) continue;
             String label = m.getRole() == RoleType.TOOL ? "[TOOL RESULT " + StringUtils.defaultString(m.getToolCallId()) + "]: " : "[" + m.getRole().name() + "]: ";
             String text = StringUtils.defaultString(m.getContent());
-            if (StringUtils.isNotBlank(m.getBase64Image())) text += " [image]";
+            if (m.getModelContent() != null && m.getModelContent().hasMedia()) text += " [image]";
             if (m.getRole() == RoleType.ASSISTANT && m.getToolCalls() != null) {
                 for (ToolCall call : m.getToolCalls()) {
                     if (call == null) continue;
@@ -689,9 +689,12 @@ public final class WorkingMemoryCompactor {
                         + original + "\n\n"
                         + CompactionPrompt.MERGE_DELIMITER + "\n"
                         + summaryBlock;
-                result.set(i, Message.copyOf(m)
-                        .content(merged)
-                        .build());
+                Message.MessageBuilder builder = Message.copyOf(m)
+                        .content(merged);
+                if (m.getModelContent() != null) {
+                    builder.modelContent(m.getModelContent().withText(merged));
+                }
+                result.set(i, builder.build());
                 return List.copyOf(result);
             }
         }
@@ -824,11 +827,14 @@ public final class WorkingMemoryCompactor {
             if (content != null && content.length() > limit) {
                 content = content.substring(0, limit) + "\n...[truncated for compaction]";
             }
-            if (StringUtils.isNotBlank(message.getBase64Image())) {
+            if (message.getModelContent() != null && message.getModelContent().hasMedia()) {
                 content = (content == null ? "" : content) + "\n[image]";
             }
             prepared.add(Message.copyOf(message)
                     .content(content)
+                    .modelContent(message.getModelContent() == null
+                            ? null
+                            : message.getModelContent().withoutBinary())
                     .build());
         }
         return prepared;

@@ -12,7 +12,6 @@ import org.wwz.ai.domain.agent.ledger.model.ExecutionLedgerConstants;
 import org.wwz.ai.domain.agent.ledger.model.ExecutionRunDetail;
 import org.wwz.ai.domain.agent.ledger.model.ToolInvocationView;
 
-import java.lang.reflect.Method;
 import java.util.List;
 import java.util.Map;
 
@@ -40,7 +39,7 @@ public class ToolLlmObservationRuntimeTest {
         TestAgent agent = new TestAgent(context, 6);
         agent.availableTools = context.getToolCollection();
 
-        String llmObservation = agent.executeTool(ExecutionLedgerFixtureFactory.newToolCall(
+        String modelContentText = agent.executeTool(ExecutionLedgerFixtureFactory.newToolCall(
                 "tool-call-single-001",
                 "artifact_tool",
                 "{\"fileName\":\"single-report.md\",\"url\":\"https://file.example.com/single-report.md\"}"
@@ -49,7 +48,7 @@ public class ToolLlmObservationRuntimeTest {
         ExecutionRunDetail detail = ledger.queryService.queryRunDetail(context.getRequestId());
         Assert.assertNotNull(detail);
         Assert.assertEquals(1, detail.getToolInvocations().size());
-        Assert.assertEquals(llmObservation, readObservation(detail.getToolInvocations().get(0)));
+        Assert.assertEquals(modelContentText, detail.getToolInvocations().get(0).resolveModelContentText());
         Assert.assertNull(detail.getToolInvocations().get(0).getStructuredOutput());
     }
 
@@ -82,18 +81,9 @@ public class ToolLlmObservationRuntimeTest {
         ExecutionRunDetail detail = ledger.queryService.queryRunDetail(context.getRequestId());
         Assert.assertNotNull(detail);
         Assert.assertEquals(1, detail.getToolInvocations().size());
-        Assert.assertEquals(results.get("tool-call-batch-001"), readObservation(detail.getToolInvocations().get(0)));
+        Assert.assertEquals(results.get("tool-call-batch-001"),
+                detail.getToolInvocations().get(0).resolveModelContentText());
         Assert.assertNull(detail.getToolInvocations().get(0).getStructuredOutput());
-    }
-
-    private String readObservation(ToolInvocationView view) {
-        try {
-            Method method = view.getClass().getMethod("getLlmObservation");
-            Object value = method.invoke(view);
-            return value == null ? null : String.valueOf(value);
-        } catch (Exception e) {
-            throw new IllegalStateException("读取 observation 失败", e);
-        }
     }
 
     private static final class TestAgent extends BaseAgent {

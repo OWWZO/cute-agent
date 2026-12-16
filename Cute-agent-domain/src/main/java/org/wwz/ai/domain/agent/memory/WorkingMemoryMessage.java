@@ -32,7 +32,7 @@ public class WorkingMemoryMessage {
     private String reasoningContent;
     private String toolCallId;
     private String toolCallsJson;
-    private String base64Image;
+    private String contentBlocksJson;
     private String messageKind;
     private String visibility;
     private Integer tokenEstimate;

@@ -28,9 +28,9 @@ public class ToolExecutionPipelineObservationBudgetTest {
         ToolResultPayload normalized = ToolExecutionPipeline.normalizeToolResultPayload(
                 context, "legacy_tool", payload);
 
-        Assert.assertTrue(normalized.getLlmObservation().contains("<persisted-output>"));
+        Assert.assertTrue(normalized.getModelContent().text().contains("<persisted-output>"));
         Assert.assertTrue("信封只保留预览，不再带完整 40KB 内容",
-                normalized.getLlmObservation().length() < 5_000);
+                normalized.getModelContent().text().length() < 5_000);
     }
 
     @Test
@@ -40,7 +40,7 @@ public class ToolExecutionPipelineObservationBudgetTest {
         ToolResultPayload normalized = ToolExecutionPipeline.normalizeToolResultPayload(
                 context, "legacy_tool", "y".repeat(40_000));
 
-        Assert.assertTrue(normalized.getLlmObservation().contains("<persisted-output>"));
+        Assert.assertTrue(normalized.getModelContent().text().contains("<persisted-output>"));
     }
 
     @Test
@@ -51,7 +51,7 @@ public class ToolExecutionPipelineObservationBudgetTest {
         ToolResultPayload normalized = ToolExecutionPipeline.normalizeToolResultPayload(
                 context, "legacy_tool", result);
 
-        Assert.assertTrue(normalized.getLlmObservation().contains("<persisted-output>"));
+        Assert.assertTrue(normalized.getModelContent().text().contains("<persisted-output>"));
     }
 
     private AgentContext contextWithWorkspace() throws Exception {

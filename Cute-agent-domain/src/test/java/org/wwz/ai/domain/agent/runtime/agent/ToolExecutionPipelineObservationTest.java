@@ -5,6 +5,9 @@ import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 import org.wwz.ai.domain.agent.runtime.tool.ToolResultPayload;
+import org.wwz.ai.domain.agent.runtime.llm.content.ImageBlock;
+import org.wwz.ai.domain.agent.runtime.llm.content.ModelContent;
+import org.wwz.ai.domain.agent.runtime.llm.content.TextBlock;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -30,11 +33,11 @@ public class ToolExecutionPipelineObservationTest {
                 context,
                 "bash",
                 ToolResultPayload.builder()
-                        .llmObservation(prefilled)
+                        .modelContent(ModelContent.text(prefilled))
                         .llmData(Map.of("ok", Boolean.TRUE, "stdout", "small"))
                         .build());
 
-        Assert.assertTrue(normalized.getLlmObservation().contains("<persisted-output>"));
+        Assert.assertTrue(normalized.getModelContent().text().contains("<persisted-output>"));
         Assert.assertTrue(normalized.getToolResult().contains("\"stdout\":\"small\""));
         try (Stream<Path> files = Files.list(workspace.resolve(".cute/observations"))) {
             Assert.assertEquals(1, files.count());
@@ -57,9 +60,9 @@ public class ToolExecutionPipelineObservationTest {
                 "bash",
                 ToolResultPayload.builder().failed(Boolean.TRUE).llmData(data).build());
 
-        Assert.assertTrue(normalized.getLlmObservation().contains("bad command"));
-        Assert.assertTrue(normalized.getLlmObservation().contains("exit_code: 2"));
-        Assert.assertFalse(normalized.getLlmObservation().contains("duration_ms"));
+        Assert.assertTrue(normalized.getModelContent().text().contains("bad command"));
+        Assert.assertTrue(normalized.getModelContent().text().contains("exit_code: 2"));
+        Assert.assertFalse(normalized.getModelContent().text().contains("duration_ms"));
         Assert.assertTrue(normalized.getToolResult().contains("\"duration_ms\":900"));
     }
 
@@ -73,8 +76,8 @@ public class ToolExecutionPipelineObservationTest {
                 "some_mcp_tool",
                 ToolResultPayload.builder().failed(Boolean.TRUE).llmData(detail).build());
 
-        Assert.assertTrue(normalized.getLlmObservation().contains("\"tool_ok\":false"));
-        Assert.assertTrue(normalized.getLlmObservation().contains("boom"));
+        Assert.assertTrue(normalized.getModelContent().text().contains("\"tool_ok\":false"));
+        Assert.assertTrue(normalized.getModelContent().text().contains("boom"));
     }
 
     @Test
@@ -91,9 +94,47 @@ public class ToolExecutionPipelineObservationTest {
                 "image_ocr",
                 ToolResultPayload.builder().failed(Boolean.TRUE).llmData(data).build());
 
-        Assert.assertTrue(normalized.getLlmObservation().contains("parse failed"));
-        Assert.assertTrue(normalized.getLlmObservation().contains("partial body"));
-        Assert.assertFalse(normalized.getLlmObservation().contains("file_size"));
+        Assert.assertTrue(normalized.getModelContent().text().contains("parse failed"));
+        Assert.assertTrue(normalized.getModelContent().text().contains("partial body"));
+        Assert.assertFalse(normalized.getModelContent().text().contains("file_size"));
         Assert.assertTrue(normalized.getToolResult().contains("\"file_size\":4096"));
+    }
+
+    @Test
+    public void failedResultDropsBinaryMediaButKeepsReadablePlaceholder() {
+        AgentContext context = AgentContext.builder().build();
+        ToolResultPayload normalized = ToolExecutionPipeline.normalizeToolResultPayload(
+                context,
+                "workspace_read",
+                ToolResultPayload.builder()
+                        .modelContent(ModelContent.of(
+                                new TextBlock("read failed"),
+                                new ImageBlock("image/png", "data:image/png;base64,AAAA", null)))
+                        .llmData(Map.of("type", "image", "path", "broken.png"))
+                        .failed(Boolean.TRUE)
+                        .errorMsg("broken image")
+                        .build());
+
+        Assert.assertFalse(normalized.getModelContent().hasMedia());
+        Assert.assertTrue(normalized.getModelContent().text().contains("[image omitted"));
+    }
+
+    @Test
+    public void successfulResultKeepsImageBlock() {
+        AgentContext context = AgentContext.builder().build();
+        ToolResultPayload normalized = ToolExecutionPipeline.normalizeToolResultPayload(
+                context,
+                "workspace_read",
+                ToolResultPayload.builder()
+                        .modelContent(ModelContent.of(
+                                new TextBlock("read image"),
+                                new ImageBlock("image/png", "data:image/png;base64,AAAA", null)))
+                        .llmData(Map.of("type", "image", "path", "ok.png"))
+                        .failed(Boolean.FALSE)
+                        .build());
+
+        Assert.assertTrue(normalized.getModelContent().hasMedia());
+        Assert.assertTrue(normalized.getModelContent().blocks().stream()
+                .anyMatch(ImageBlock.class::isInstance));
     }
 }

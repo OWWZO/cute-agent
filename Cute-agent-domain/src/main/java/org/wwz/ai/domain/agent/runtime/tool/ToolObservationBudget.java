@@ -3,12 +3,21 @@ package org.wwz.ai.domain.agent.runtime.tool;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.wwz.ai.domain.agent.runtime.agent.AgentContext;
+import org.wwz.ai.domain.agent.runtime.llm.content.FileBlock;
+import org.wwz.ai.domain.agent.runtime.llm.content.ImageBlock;
+import org.wwz.ai.domain.agent.runtime.llm.content.ModelContent;
+import org.wwz.ai.domain.agent.runtime.llm.content.ModelContentBlock;
+import org.wwz.ai.domain.agent.runtime.llm.content.TextBlock;
+import org.wwz.ai.domain.agent.runtime.llm.content.VideoBlock;
 import org.wwz.ai.domain.agent.runtime.tool.contract.ToolResultBudgetPolicy;
 import org.wwz.ai.domain.agent.runtime.tool.contract.ToolContractRegistry;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
 
 /**
  * 单工具 observation 预算：超限把完整内容落到工作区，只回一个可续读的信封。
@@ -38,6 +47,23 @@ public final class ToolObservationBudget {
     /** 信封里的预览字符数，对齐 zCode 的 PERSISTED_OUTPUT_PREVIEW_CHARS。 */
     static final int PREVIEW_CHARS = 2_000;
 
+    private static final int MAX_MEDIA_BLOCKS = 8;
+    private static final int MAX_MEDIA_BYTES = 10 * 1024 * 1024;
+    private static final Set<String> ALLOWED_IMAGE_TYPES = Set.of(
+            "image/png", "image/jpeg", "image/jpg", "image/gif", "image/webp");
+    private static final Set<String> ALLOWED_VIDEO_TYPES = Set.of(
+            "video/mp4", "video/webm", "video/quicktime");
+    private static final Set<String> ALLOWED_FILE_TYPES = Set.of(
+            "application/pdf",
+            "text/plain",
+            "text/markdown",
+            "text/csv",
+            "application/json",
+            "application/msword",
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            "application/vnd.ms-excel",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+
     private static final String OBSERVATION_DIR = ".cute/observations";
 
     /** 每次落盘最多保留的观测文件数：超出按修改时间删最旧的，避免长会话无界占用工作区。 */
@@ -53,25 +79,165 @@ public final class ToolObservationBudget {
     /**
      * 空工具名或工作区不可用时返回原文本（截断由 {@code maxObserve} 兜底）。
      */
-    public static String apply(AgentContext context, String toolName, String observation) {
-        if (context == null || StringUtils.isBlank(observation) || toolName == null) {
-            return observation;
+    public static ModelContent apply(AgentContext context, String toolName, ModelContent content) {
+        if (content == null) {
+            return null;
         }
+        ModelContent boundedMedia = boundMedia(content);
+        if (context == null || toolName == null) {
+            return boundedMedia;
+        }
+        String observation = boundedMedia.text();
         ToolResultBudgetPolicy budget = ToolContractRegistry.resolveResultBudget(toolName, context);
         int cap = budget.getMaxModelBytes();
         if (observation.length() <= cap) {
-            return observation;
+            return boundedMedia;
         }
         boolean artifactEnabled = budget.isArtifactEnabled()
                 && budget.getStrategy() == ToolResultBudgetPolicy.Strategy.ARTIFACT;
         Path file = artifactEnabled ? persist(context, toolName, observation) : null;
         if (file == null) {
-            return ToolObservationSerializer.truncateForLlm(observation, cap);
+            return truncateTextBlocks(boundedMedia, cap);
         }
         // persist() 仅在 workspaceRoot 非空白时返回文件，这里直接相对化。
         String relative = relativize(Path.of(context.getWorkspaceRoot()), file);
         int previewChars = Math.min(budget.getPreviewChars(), observation.length());
-        return envelope(observation.length(), relative, observation.substring(0, previewChars));
+        return replaceTextWithEnvelope(
+                boundedMedia,
+                envelope(observation.length(), relative, observation.substring(0, previewChars)));
+    }
+
+    private static ModelContent boundMedia(ModelContent content) {
+        List<ModelContentBlock> blocks = new ArrayList<>(content.blocks().size());
+        int binaryMediaCount = 0;
+        for (ModelContentBlock block : content.blocks()) {
+            if (!isBinaryMedia(block)) {
+                blocks.add(block);
+                continue;
+            }
+            binaryMediaCount++;
+            long bytes = mediaBytes(block);
+            if (binaryMediaCount > MAX_MEDIA_BLOCKS) {
+                blocks.add(new TextBlock(mediaOmitted(block, bytes,
+                        "max " + MAX_MEDIA_BLOCKS + " media blocks")));
+            } else if (bytes > MAX_MEDIA_BYTES) {
+                blocks.add(new TextBlock(mediaOmitted(block, bytes,
+                        "max " + MAX_MEDIA_BYTES + " bytes")));
+            } else if (!isAllowedMediaType(block)) {
+                blocks.add(new TextBlock(mediaOmitted(block, bytes,
+                        "unsupported media type " + mediaTypeOf(block))));
+            } else {
+                blocks.add(block);
+            }
+        }
+        return ModelContent.of(blocks);
+    }
+
+    private static boolean isBinaryMedia(ModelContentBlock block) {
+        if (block instanceof ImageBlock || block instanceof VideoBlock) {
+            return true;
+        }
+        return block instanceof FileBlock file && StringUtils.isNotBlank(file.getDataUrl());
+    }
+
+    private static boolean isAllowedMediaType(ModelContentBlock block) {
+        String mediaType = normalizeMediaType(mediaTypeOf(block));
+        if (block instanceof ImageBlock) {
+            return ALLOWED_IMAGE_TYPES.contains(mediaType);
+        }
+        if (block instanceof VideoBlock) {
+            return ALLOWED_VIDEO_TYPES.contains(mediaType);
+        }
+        if (block instanceof FileBlock) {
+            return ALLOWED_FILE_TYPES.contains(mediaType);
+        }
+        return true;
+    }
+
+    private static String normalizeMediaType(String mediaType) {
+        return StringUtils.defaultString(mediaType).trim().toLowerCase(java.util.Locale.ROOT);
+    }
+
+    private static String mediaTypeOf(ModelContentBlock block) {
+        if (block instanceof ImageBlock image) {
+            return image.getMediaType();
+        }
+        if (block instanceof VideoBlock video) {
+            return video.getMediaType();
+        }
+        if (block instanceof FileBlock file) {
+            return file.getMediaType();
+        }
+        return null;
+    }
+
+    private static ModelContent truncateTextBlocks(ModelContent content, int cap) {
+        List<ModelContentBlock> blocks = new ArrayList<>(content.blocks().size());
+        int remaining = cap;
+        for (ModelContentBlock block : content.blocks()) {
+            if (!(block instanceof TextBlock textBlock)) {
+                blocks.add(block);
+                continue;
+            }
+            String text = StringUtils.defaultString(textBlock.getText());
+            if (remaining <= 0) {
+                continue;
+            }
+            if (text.length() <= remaining) {
+                blocks.add(new TextBlock(text));
+                remaining -= text.length();
+            } else {
+                blocks.add(new TextBlock(ToolObservationSerializer.truncateForLlm(text, remaining)));
+                remaining = 0;
+            }
+        }
+        return ModelContent.of(blocks);
+    }
+
+    private static ModelContent replaceTextWithEnvelope(ModelContent content, String envelope) {
+        List<ModelContentBlock> blocks = new ArrayList<>(content.blocks().size());
+        boolean placed = false;
+        for (ModelContentBlock block : content.blocks()) {
+            if (block instanceof TextBlock) {
+                if (!placed) {
+                    blocks.add(new TextBlock(envelope));
+                    placed = true;
+                }
+                continue;
+            }
+            blocks.add(block);
+        }
+        if (!placed) {
+            blocks.add(0, new TextBlock(envelope));
+        }
+        return ModelContent.of(blocks);
+    }
+
+    private static long mediaBytes(ModelContentBlock block) {
+        String dataUrl = null;
+        if (block instanceof ImageBlock image) {
+            dataUrl = image.getDataUrl();
+        } else if (block instanceof VideoBlock video) {
+            dataUrl = video.getDataUrl();
+        } else if (block instanceof FileBlock file) {
+            dataUrl = file.getDataUrl();
+        }
+        if (StringUtils.isBlank(dataUrl)) {
+            return 0;
+        }
+        int comma = dataUrl.indexOf(',');
+        int base64Length = comma >= 0 ? dataUrl.length() - comma - 1 : dataUrl.length();
+        return Math.max(0, (base64Length * 3L) / 4L);
+    }
+
+    private static String mediaOmitted(ModelContentBlock block, long bytes, String reason) {
+        String type = block instanceof ImageBlock ? "image"
+                : block instanceof VideoBlock ? "video"
+                : block instanceof FileBlock ? "file" : "media";
+        String mediaType = mediaTypeOf(block);
+        return "[" + type + " omitted: " + StringUtils.defaultIfBlank(mediaType, type)
+                + (bytes > 0 ? ", " + bytes + " bytes" : "")
+                + ", " + reason + "]";
     }
 
     private static Path persist(AgentContext context, String toolName, String observation) {
