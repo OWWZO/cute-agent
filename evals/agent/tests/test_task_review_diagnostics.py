@@ -292,7 +292,12 @@ def test_successful_read_with_numeric_401_403_is_not_a_failure() -> None:
                     "content": "1 | 1.189401 1.304236 403 401\n2 | end",
                 }
             ),
-            "llmObservation": "1 | 1.189401 1.304236 403 401",
+            "modelContent": [
+                {
+                    "type": "text",
+                    "text": "1 | 1.189401 1.304236 403 401",
+                }
+            ],
         }
     ]
 

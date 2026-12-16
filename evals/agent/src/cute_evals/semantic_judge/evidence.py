@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any
 
 from ..models import RunTrace
+from ..tool_content import tool_output_text
 from .contract import EvidenceReference, JudgePacket
 from .rubrics import Rubric
 
@@ -185,7 +186,7 @@ def build_packet(
         result = _stringify(
             item.get("toolResult")
             if item.get("toolResult") is not None
-            else item.get("llmObservation")
+            else tool_output_text(item)
         )
         result, truncated = _truncate(
             _redact(result),

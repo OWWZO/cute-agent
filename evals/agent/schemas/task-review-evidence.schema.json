@@ -70,7 +70,7 @@
       "properties": {
         "present": {"type": "boolean"},
         "source": {
-          "enum": ["toolResult", "llmObservation", "missing"]
+          "enum": ["toolResult", "modelContent", "missing"]
         },
         "raw": {"type": "string"},
         "parsed": {},

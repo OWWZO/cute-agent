@@ -6,6 +6,7 @@ from collections import Counter
 from typing import Any
 
 from ..models import RunTrace
+from ..tool_content import tool_output_text
 from ..trajectory_quality import _tool_failure_signal
 from .argument_checks import check_arguments
 from .failure_rules import FAILURE_LAYERS, classify_failure
@@ -84,9 +85,7 @@ def build_event_sequence(trace: RunTrace, *, request_id: str) -> list[dict[str, 
                 "toolCallId": scoped_id,
                 "status": str(tool.get("status") or "UNKNOWN").upper(),
                 "content": (
-                    tool.get("toolResult")
-                    if tool.get("toolResult") is not None
-                    else tool.get("llmObservation")
+                    tool_output_text(tool)
                 ),
                 "errorMsg": tool.get("errorMsg"),
             }

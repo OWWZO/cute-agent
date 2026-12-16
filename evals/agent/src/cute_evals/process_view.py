@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from .models import RunTrace
+from .tool_content import tool_output_text
 
 PROCESS_VIEW_SCHEMA_VERSION = "1.0"
 
@@ -578,11 +579,7 @@ def project_ledger_process_view(trace: RunTrace | dict[str, Any]) -> ProcessView
                 ProcessMessage(
                     message_index=len(messages),
                     role="tool",
-                    content=str(
-                        tool.get("toolResult")
-                        or tool.get("llmObservation")
-                        or ""
-                    ),
+                    content=tool_output_text(tool),
                     source_id=tool_call_id,
                     actor=(
                         str(tool["agentName"])
@@ -692,9 +689,7 @@ def project_ledger_process_view(trace: RunTrace | dict[str, Any]) -> ProcessView
                     ),
                     payload={
                         "content": _json_value(
-                            tool.get("toolResult")
-                            or tool.get("llmObservation")
-                            or ""
+                            tool_output_text(tool)
                         ),
                         "toolName": tool.get("toolName"),
                         "errorMsg": tool.get("errorMsg"),
@@ -739,9 +734,7 @@ def project_ledger_process_view(trace: RunTrace | dict[str, Any]) -> ProcessView
                 payload={
                     "toolName": tool.get("toolName"),
                     "toolResult": _json_value(
-                        tool.get("toolResult")
-                        or tool.get("llmObservation")
-                        or ""
+                        tool_output_text(tool)
                     ),
                     "errorMsg": tool.get("errorMsg"),
                     "llmInvocationId": tool.get("llmInvocationId"),

@@ -27,7 +27,12 @@
             "llmInvocationId": 42,
             "inputJson": "{\"args\":[\"click\",\"#publish-button\"]}",
             "toolResult": "selector not found: #publish-button",
-            "llmObservation": "selector not found: #publish-button",
+            "modelContent": [
+              {
+                "type": "text",
+                "text": "selector not found: #publish-button"
+              }
+            ],
             "status": "FAILED",
             "errorMsg": "selector not found: #publish-button",
             "errorCode": null,
@@ -49,7 +54,12 @@
             "llmInvocationId": 43,
             "inputJson": "{\"args\":[\"click\",\"button[aria-label='发布']\"]}",
             "toolResult": "clicked",
-            "llmObservation": "clicked",
+            "modelContent": [
+              {
+                "type": "text",
+                "text": "clicked"
+              }
+            ],
             "status": "SUCCESS",
             "errorMsg": null,
             "errorCode": null,
@@ -71,7 +81,12 @@
             "llmInvocationId": 44,
             "inputJson": "{\"code\":\"print(1)\",\"url\":\"localhost\"}",
             "toolResult": "Expected URL scheme 'http' or 'https' but no colon was found",
-            "llmObservation": "Expected URL scheme 'http' or 'https' but no colon was found",
+            "modelContent": [
+              {
+                "type": "text",
+                "text": "Expected URL scheme 'http' or 'https' but no colon was found"
+              }
+            ],
             "status": "FAILED",
             "errorMsg": "Expected URL scheme 'http' or 'https' but no colon was found",
             "errorCode": null,
@@ -93,7 +108,12 @@
             "llmInvocationId": 45,
             "inputJson": "{\"command\":\"Get-Location\"}",
             "toolResult": "D:\\\\work\\\\session",
-            "llmObservation": "D:\\\\work\\\\session",
+            "modelContent": [
+              {
+                "type": "text",
+                "text": "D:\\\\work\\\\session"
+              }
+            ],
             "status": "SUCCESS",
             "errorMsg": null,
             "errorCode": null,

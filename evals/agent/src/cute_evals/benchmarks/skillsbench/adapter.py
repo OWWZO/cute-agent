@@ -24,6 +24,7 @@ from ...models import (
 )
 from ..base import BenchmarkRun, BenchmarkTask, PreparedTask
 from ..source import download_official_archive
+from ...tool_content import tool_output_text
 
 PACKAGE_ROOT = Path(__file__).resolve().parent
 DEFAULT_MANIFEST = PACKAGE_ROOT / "manifest.yaml"
@@ -488,8 +489,11 @@ class SkillsBenchAdapter:
         loads: dict[str, int] = {}
         for invocation in run.trace.tool_invocations:
             haystack = " ".join(
-                str(invocation.get(key) or "")
-                for key in ("toolName", "inputJson", "toolResult", "llmObservation")
+                [
+                    str(invocation.get("toolName") or ""),
+                    str(invocation.get("inputJson") or ""),
+                    tool_output_text(invocation),
+                ]
             ).lower()
             matches = {
                 canonical.get(name, name)

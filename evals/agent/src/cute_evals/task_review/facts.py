@@ -6,6 +6,7 @@ from collections import Counter
 from typing import Any
 
 from ..models import RunTrace
+from ..tool_content import tool_output_text
 from ..trajectory_quality import (
     _tool_failure_signal,
     deterministic_metrics,
@@ -103,9 +104,7 @@ def _tools(trace: RunTrace) -> list[dict[str, Any]]:
                 "argumentsPreview": json_preview(tool.get("inputJson")),
                 "inputPreview": json_preview(tool.get("inputJson")),
                 "resultPreview": json_preview(
-                    tool.get("toolResult")
-                    if tool.get("toolResult") is not None
-                    else tool.get("llmObservation")
+                    tool_output_text(tool)
                 ),
                 "artifactCount": tool.get("artifactCount"),
                 "evidenceRef": f"tool:{request_id}:{tool_id}",

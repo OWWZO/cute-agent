@@ -23,6 +23,7 @@ from .process_view import (
     project_ledger_process_view,
     project_process_view,
 )
+from .tool_content import tool_output_text
 
 TRAJECTORY_QUALITY_SCHEMA_VERSION = "1.0"
 TRAJECTORY_QUALITY_NAMESPACE = "product-derived"
@@ -251,7 +252,7 @@ def _tool_failure_signal(tool: dict[str, Any]) -> str | None:
         return f"status:{status}"
     if tool.get("errorMsg"):
         return "errorMsg"
-    observation = tool.get("llmObservation")
+    observation = tool_output_text(tool)
     if _looks_like_failure_result(observation, scan_text=not read_only):
         return "observation:failure_text"
     parsed = _parse_tool_result(tool.get("toolResult"))

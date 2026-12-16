@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from .models import EvalCase, JudgeConfig, RunTrace, ScoreRecord
+from .tool_content import tool_output_text
 
 TRAJECTORY_JSON_INSTRUCTION = (
     "\n\nReturn only one JSON object, no markdown, with a boolean field named "
@@ -480,7 +481,7 @@ def score_ragas(
                 if str(context).strip()
             )
             continue
-        context = str(item.get("toolResult") or item.get("llmObservation") or "")
+        context = tool_output_text(item)
         if context:
             contexts.append(context)
     contexts = [context for context in contexts if context]

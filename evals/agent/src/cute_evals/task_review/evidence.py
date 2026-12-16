@@ -11,6 +11,7 @@ from .evidence_index import (
 )
 from .failure_rules import classify_failure
 from .recovery import Recovery, detect_recovery
+from ..tool_content import model_content_text, tool_output_text
 from ..trajectory_quality import _tool_failure_signal
 
 MAX_INPUT_CHARS = 24_000
@@ -167,11 +168,11 @@ def _output_payload(
     tool: dict[str, Any],
 ) -> tuple[dict[str, Any], bool]:
     tool_result = _as_text(tool.get("toolResult"))
-    observation = _as_text(tool.get("llmObservation"))
+    observation = _as_text(model_content_text(tool.get("modelContent")))
     source = (
         "toolResult"
         if tool_result.strip()
-        else "llmObservation"
+        else "modelContent"
         if observation.strip()
         else "missing"
     )

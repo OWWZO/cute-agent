@@ -4,6 +4,8 @@ import re
 from dataclasses import dataclass
 from typing import Any
 
+from ..tool_content import tool_output_text
+
 FAILURE_LAYERS = (
     "MODEL_DECISION",
     "MODEL_ARGUMENT",
@@ -76,7 +78,7 @@ def _text(tool: dict[str, Any]) -> str:
             tool.get("errorMsg"),
             tool.get("errorCode"),
             tool.get("toolResult"),
-            tool.get("llmObservation"),
+            tool_output_text(tool),
             tool.get("statusReason"),
         )
         if value is not None and str(value).strip()
@@ -163,7 +165,7 @@ def classify_failure(
     error_text = _text(tool)
     result_present = any(
         tool.get(key) is not None and str(tool.get(key)).strip()
-        for key in ("toolResult", "llmObservation")
+        for key in ("toolResult", "modelContent")
     )
 
     if status in {"STOPPED", "CANCELLED"} or _USER_STOP.search(error_text):

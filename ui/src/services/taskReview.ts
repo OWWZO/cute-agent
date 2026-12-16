@@ -77,7 +77,7 @@ export type TaskReviewEvidenceDetail = {
   };
   output: {
     present: boolean;
-    source: "toolResult" | "llmObservation" | "missing";
+    source: "toolResult" | "modelContent" | "missing";
     raw: string;
     parsed: unknown;
     parseError?: string | null;
