@@ -9,6 +9,11 @@ import org.wwz.ai.domain.agent.runtime.agent.AgentContext;
 import org.wwz.ai.domain.agent.runtime.tool.BaseTool;
 import org.wwz.ai.domain.agent.runtime.tool.ToolCallIntentSchema;
 import org.wwz.ai.domain.agent.runtime.tool.ToolResultPayload;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolCancellationPolicy;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolContract;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolContracts;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolSideEffectScope;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolTimeoutPolicy;
 import org.wwz.ai.types.agent.config.HostCliProperties;
 
 import java.util.LinkedHashMap;
@@ -35,6 +40,15 @@ public class HostCliTool implements BaseTool {
     @Override
     public String getName() {
         return TOOL_NAME;
+    }
+
+    @Override
+    public ToolContract contract(AgentContext context) {
+        return ToolContracts.mutating(ToolSideEffectScope.SYSTEM, true, false, false).toBuilder()
+                .timeout(ToolTimeoutPolicy.timed(120_000L, 300_000L, true))
+                .cancellation(ToolCancellationPolicy.supported(
+                        ToolCancellationPolicy.Cleanup.BEST_EFFORT, "宿主机命令已取消"))
+                .build();
     }
 
     @Override

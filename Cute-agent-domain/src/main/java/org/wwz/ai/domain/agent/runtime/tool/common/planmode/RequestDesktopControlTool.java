@@ -12,6 +12,9 @@ import org.wwz.ai.domain.agent.runtime.desktopcontrol.DesktopSessionRemote;
 import org.wwz.ai.domain.agent.runtime.tool.BaseTool;
 import org.wwz.ai.domain.agent.runtime.tool.ToolArgs;
 import org.wwz.ai.domain.agent.runtime.tool.ToolResultPayload;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolContract;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolContracts;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolSideEffectScope;
 
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -24,6 +27,11 @@ public class RequestDesktopControlTool implements BaseTool {
     @Override
     public String getName() {
         return NAME;
+    }
+
+    @Override
+    public ToolContract contract(AgentContext context) {
+        return ToolContracts.readOnly(ToolSideEffectScope.USER_INTERACTION, false, true);
     }
 
     @Override

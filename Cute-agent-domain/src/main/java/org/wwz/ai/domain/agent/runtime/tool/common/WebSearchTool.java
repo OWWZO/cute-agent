@@ -8,6 +8,11 @@ import org.wwz.ai.domain.agent.runtime.llm.LLMSettings;
 import org.wwz.ai.domain.agent.runtime.tool.BaseTool;
 import org.wwz.ai.domain.agent.runtime.tool.ToolArgs;
 import org.wwz.ai.domain.agent.runtime.tool.ToolResultPayload;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolContract;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolContracts;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolOutputSchemas;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolResultBudgetPolicy;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolSideEffectScope;
 import org.wwz.ai.types.agent.config.WebSearchProperties;
 import org.wwz.ai.domain.agent.runtime.tool.common.websearch.SearchBundle;
 import org.wwz.ai.domain.agent.runtime.tool.common.websearch.SearchHit;
@@ -48,6 +53,14 @@ public class WebSearchTool implements BaseTool {
     @Override
     public String getName() {
         return TOOL_NAME;
+    }
+
+    @Override
+    public ToolContract contract(AgentContext context) {
+        return ToolContracts.readOnly(ToolSideEffectScope.NETWORK, true, true).toBuilder()
+                .resultBudget(ToolResultBudgetPolicy.ofModelCap(20_000))
+                .outputSchema(ToolOutputSchemas.webSearch())
+                .build();
     }
 
     @Override

@@ -5,6 +5,9 @@ import org.wwz.ai.domain.agent.runtime.agent.AgentContext;
 import org.wwz.ai.domain.agent.runtime.tool.BaseTool;
 import org.wwz.ai.domain.agent.runtime.tool.ToolCollection;
 import org.wwz.ai.domain.agent.runtime.tool.ToolResultPayload;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolContract;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolContracts;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolSideEffectScope;
 import org.wwz.ai.domain.agent.runtime.tool.deferred.DeferredToolCall;
 
 import java.util.LinkedHashMap;
@@ -20,6 +23,11 @@ public class ToolCallTool implements BaseTool {
     @Override
     public String getName() {
         return McpToolNames.TOOL_CALL;
+    }
+
+    @Override
+    public ToolContract contract(AgentContext context) {
+        return ToolContracts.mutating(ToolSideEffectScope.SESSION, false, false, null);
     }
 
     @Override

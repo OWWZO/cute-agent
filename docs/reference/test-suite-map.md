@@ -14,6 +14,15 @@ superseded_by:
 
 # 测试地图
 
+工具入参契约补充（2026-12-15）：
+`Cute-agent-domain/src/test/java/org/wwz/ai/domain/agent/runtime/tool/contract/ToolInputSchemaValidatorTest.java`
+保护入参 schema 的必填/类型/枚举/嵌套对象校验、数字与布尔字符串兼容、可选 `null` 视为未提供、
+取值边界只在完整校验时生效，以及别名补写“当前参数优先、不修改原表”；
+`Cute-agent-domain/src/test/java/org/wwz/ai/domain/agent/runtime/agent/ToolInputValidationPipelineTest.java`
+保护执行管线：缺必填/错类型/坏 JSON 返回结构化 `invalid_arguments` 且不进入 `execute`、
+旧别名进入工具前完成归一、工具声明的语义校验器生效；
+`ToolContractCoverageTest.java` 继续锁定契约完整性，`ToolOutputSchemaTest.java` 锁定输出 schema。
+
 单轮只读展示回放补充（2026-12-15）：
 `Cute-agent-case/src/test/java/org/wwz/ai/application/agent/conversation/ConversationTurnReplayApplicationServiceTest.java`
 保护根轮次 + 两层子 Agent 树装配、缺失子会话显式标记、冷读只保留目标 `turnId`
@@ -242,6 +251,8 @@ FR-033 指标补充：`Cute-agent-app/src/test/java/org/wwz/ai/test/application/
 | 工作记忆 | `WorkingMemoryCompactorTest.java`、`SessionContextCompactionOutcomeTest.java` | 压缩、工具对保护 |
 | 子 Agent | `test/domain/subagent/`、`test/application/agent/run/` | session、inbox、树配额、后台唤醒 |
 | 工具系统 | `AgentToolCollectionFactoryTest.java`、`ToolObservation*Test.java`、`DeferredLocalToolCallTest.java` | 工具可见性、输出预算、ToolCall 直连转发 |
+| 工具契约 | `ToolContractCoverageTest.java`、`ToolContractRegistry` 相关测试 | 契约完整性、schema 基线、预算由契约驱动、Plan Mode 声明一致性 |
+| 工具输出 schema | `ToolOutputSchemaTest.java`、`ToolOutputSchemaPipelineTest.java` | 核心工具 outputSchema 非空、代表性/真实返回通过校验、管线打标且不改写载荷 |
 | MCP | `infrastructure/mcp/`、`test/domain/mcp/` | 注册、冷却、progress、能力快照 |
 | Code Mode | `GraalJsCodeModeExecutorTest.java`、`CodeModeWorkspaceCapabilityTest.java`、`CodeModeFailureCollectorTest.java`、`CodeModeToolIntentTest.java`、`LedgerJsonTest.java` | workspace 边界、请求校验、内部失败只记录不翻红、账本 `input_json` 必须是合法 JSON |
 | OpenUI 组件目录 | `GetUiComponentsToolTest.java` | 无参索引、`names`/`category` 子集、未知查询返回可用分组 |

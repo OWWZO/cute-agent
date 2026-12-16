@@ -11,6 +11,9 @@ import org.wwz.ai.domain.agent.runtime.artifact.ToolArtifactSource;
 import org.wwz.ai.domain.agent.runtime.dto.CodeInterpreterResponse;
 import org.wwz.ai.domain.agent.runtime.tool.BaseTool;
 import org.wwz.ai.domain.agent.runtime.tool.ToolResultPayload;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolContract;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolContracts;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolSideEffectScope;
 import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspacePaths;
 
 import java.net.URLEncoder;
@@ -38,6 +41,11 @@ public class CanvasPublishTool implements BaseTool {
     @Override
     public String getName() {
         return CanvasToolNames.CANVAS_PUBLISH;
+    }
+
+    @Override
+    public ToolContract contract(AgentContext context) {
+        return ToolContracts.mutating(ToolSideEffectScope.WORKSPACE, false, false, false);
     }
 
     @Override

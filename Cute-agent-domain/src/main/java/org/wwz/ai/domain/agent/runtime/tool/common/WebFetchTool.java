@@ -13,6 +13,12 @@ import org.wwz.ai.domain.agent.runtime.llm.LLM;
 import org.wwz.ai.domain.agent.runtime.tool.BaseTool;
 import org.wwz.ai.domain.agent.runtime.tool.ToolArgs;
 import org.wwz.ai.domain.agent.runtime.tool.ToolResultPayload;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolCancellationPolicy;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolContract;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolContracts;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolOutputSchemas;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolSideEffectScope;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolTimeoutPolicy;
 import org.wwz.ai.domain.agent.runtime.tool.access.ToolAccessPolicy;
 import org.wwz.ai.domain.agent.cute.config.CuteConfig;
 
@@ -49,6 +55,16 @@ public class WebFetchTool implements BaseTool {
     @Override
     public String getName() {
         return TOOL_NAME;
+    }
+
+    @Override
+    public ToolContract contract(AgentContext context) {
+        return ToolContracts.readOnly(ToolSideEffectScope.NETWORK, true, true).toBuilder()
+                .timeout(ToolTimeoutPolicy.timed(120_000L, 120_000L, false))
+                .cancellation(ToolCancellationPolicy.supported(
+                        ToolCancellationPolicy.Cleanup.BEST_EFFORT, "网页抓取已取消"))
+                .outputSchema(ToolOutputSchemas.webFetch())
+                .build();
     }
 
     @Override

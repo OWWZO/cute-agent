@@ -5,6 +5,10 @@ import lombok.extern.slf4j.Slf4j;
 import org.wwz.ai.domain.agent.runtime.agent.AgentContext;
 import org.wwz.ai.domain.agent.runtime.tool.BaseTool;
 import org.wwz.ai.domain.agent.runtime.tool.ToolResultPayload;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolContract;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolContracts;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolOutputSchemas;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolSideEffectScope;
 import org.wwz.ai.domain.agent.runtime.tool.skill.SkillCatalog;
 import org.wwz.ai.domain.agent.runtime.tool.skill.SkillDescriptor;
 import org.wwz.ai.domain.agent.runtime.tool.skill.SkillDocument;
@@ -62,6 +66,13 @@ public class SkillViewTool implements BaseTool {
     @Override
     public String getName() {
         return NAME;
+    }
+
+    @Override
+    public ToolContract contract(AgentContext context) {
+        return ToolContracts.readOnly(ToolSideEffectScope.NONE, true, true).toBuilder()
+                .outputSchema(ToolOutputSchemas.skillView())
+                .build();
     }
 
     @Override

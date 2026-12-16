@@ -12,6 +12,10 @@ import org.wwz.ai.domain.agent.runtime.tasklist.RuntimeBackgroundTask;
 import org.wwz.ai.domain.agent.runtime.tool.BaseTool;
 import org.wwz.ai.domain.agent.runtime.tool.ToolArgs;
 import org.wwz.ai.domain.agent.runtime.tool.ToolResultPayload;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolContract;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolContracts;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolOutputSchemas;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolSideEffectScope;
 
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -28,6 +32,15 @@ public class TaskStopTool implements BaseTool {
     @Override
     public String getName() {
         return TaskToolNames.TASK_STOP;
+    }
+
+    @Override
+    public ToolContract contract(AgentContext context) {
+        return ToolContracts.mutating(ToolSideEffectScope.SESSION, true, true, true).toBuilder()
+                // 旧调用方仍传 agent_id；模型面只暴露 task_id。
+                .aliases(Map.of("agent_id", "task_id"))
+                .outputSchema(ToolOutputSchemas.taskStop())
+                .build();
     }
 
     @Override

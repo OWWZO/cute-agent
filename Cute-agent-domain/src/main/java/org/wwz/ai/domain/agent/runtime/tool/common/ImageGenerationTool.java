@@ -10,6 +10,11 @@ import org.wwz.ai.domain.agent.runtime.artifact.ToolArtifactSource;
 import org.wwz.ai.domain.agent.runtime.dto.File;
 import org.wwz.ai.domain.agent.runtime.tool.BaseTool;
 import org.wwz.ai.domain.agent.runtime.tool.ToolResultPayload;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolCancellationPolicy;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolContract;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolContracts;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolSideEffectScope;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolTimeoutPolicy;
 import org.wwz.ai.domain.agent.runtime.util.StringUtil;
 import org.wwz.ai.domain.agent.image.model.ImageGenerationExecuteCommand;
 import org.wwz.ai.domain.agent.image.model.ImageGenerationExecutionResult;
@@ -41,6 +46,15 @@ public class ImageGenerationTool implements BaseTool {
     @Override
     public String getName() {
         return "image_generation_tool";
+    }
+
+    @Override
+    public ToolContract contract(AgentContext context) {
+        return ToolContracts.mutating(ToolSideEffectScope.WORKSPACE, false, false, false).toBuilder()
+                .timeout(ToolTimeoutPolicy.timed(900_000L, 900_000L, false))
+                .cancellation(ToolCancellationPolicy.supported(
+                        ToolCancellationPolicy.Cleanup.BEST_EFFORT, "图片生成已取消"))
+                .build();
     }
 
     @Override

@@ -26,12 +26,16 @@ superseded_by:
   - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/tool/ToolObservationFormatter.java`
   - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/tool/ToolObservationBudget.java`
   - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/tool/ToolObservationSerializer.java`
+  - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/tool/contract/ToolResultBudgetPolicy.java`
+  - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/tool/contract/ToolContractRegistry.java`
 - 保护测试：
   - `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/ToolObservationFormatterTest.java`
   - `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/ToolObservationBudgetTest.java`
   - `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/ToolObservationSerializerTest.java`
   - `Cute-agent-domain/src/test/java/org/wwz/ai/domain/agent/runtime/agent/ToolObservationEnvelopeStripTest.java`
   - `Cute-agent-domain/src/test/java/org/wwz/ai/domain/agent/runtime/tool/factory/ToolObservationCoverageTest.java`
+  - `Cute-agent-domain/src/test/java/org/wwz/ai/domain/agent/runtime/tool/factory/ToolOutputSchemaTest.java`
+  - `Cute-agent-domain/src/test/java/org/wwz/ai/domain/agent/runtime/agent/ToolOutputSchemaPipelineTest.java`
   - `Cute-agent-app/src/test/java/org/wwz/ai/test/domain/ToolLlmObservationRuntimeTest.java`
   - `Cute-agent-app/src/test/java/org/wwz/ai/test/domain/ReactTruncatedToolCallTest.java`
   - `ui/src/components/Dialogue/tools/toolOutputLimit.ts`
@@ -44,7 +48,11 @@ superseded_by:
 - `tool_result`：账本与前端保留的完整结果，不因模型预算而丢事实。
 - `<persisted-output>`：超限正文写入 `.cute/observations` 后返回的可续读信封。
 
-不同工具有 30KB / 20KB cap。超过 cap 时，序列化器先把文本落盘，再返回续读信封；落盘失败必须退回普通截断，不能让工具执行整体失败。
+预算不再写在 `ToolObservationBudget` 的硬编码表里，而是由 `ToolContract.resultBudget` 声明：
+默认 30,000 字符；`workspace_grep`、`workspace_glob`、`workspace_list`、`WebSearch` 声明 20,000。
+超过 `maxModelBytes` 且 `strategy=ARTIFACT`、`artifactEnabled=true` 时，序列化器先把文本落盘，
+再返回续读信封；落盘失败或工具声明截断策略时退回普通截断，不能让工具执行整体失败。
+预览长度取 `previewChars`（默认 2,000）。
 
 ## 安全与失败投影
 
@@ -53,6 +61,10 @@ superseded_by:
 - 截断必须可识别，模型与前端都要知道结果不完整。
 
 ## 信封剥离（L0）
+
+成功载荷还会按契约 `outputSchema` 做形状校验，结果记在 `ToolResultPayload.outputSchemaValidated`。
+校验失败只记告警并打标记，不修改 `llmData`、`tool_result` 与 `llm_observe`；失败载荷不参与校验。
+完整模型见 `docs/reference/tool-contract.md`。
 
 `ToolResultPayload.okData(...)` / `softFailData(...)` 会注入 `tool + ok` 两个传输字段，它们只服务本系统的失败判定与排障，不是业务数据。
 

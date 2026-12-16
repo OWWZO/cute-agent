@@ -17,6 +17,12 @@ import org.wwz.ai.domain.agent.runtime.tasklist.SessionAgentMailboxHub;
 import org.wwz.ai.domain.agent.runtime.tool.BaseTool;
 import org.wwz.ai.domain.agent.runtime.tool.ToolArgs;
 import org.wwz.ai.domain.agent.runtime.tool.ToolResultPayload;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolContract;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolContracts;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolInputSchemaValidator;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolInputValidator;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolOutputSchemas;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolSideEffectScope;
 import org.wwz.ai.domain.agent.runtime.tool.common.AgentOutputFormatter;
 
 import java.util.LinkedHashMap;
@@ -35,9 +41,44 @@ public class SendMessageTool implements BaseTool {
     private static final int MAX_SUMMARY_CHARS = 200;
     private static final int MAX_MESSAGE_CHARS = 20_000;
 
+    /**
+     * 长度上限在这里已经是硬约束（{@link #validate} 会拒绝），执行管线提前按同一组常量拒绝，
+     * 模型因此拿到结构化的 invalid_arguments，而不是执行到一半才失败。
+     */
+    private static final ToolInputValidator INPUT_VALIDATOR = args -> {
+        String to = ToolArgs.str(args.get("to"));
+        String summary = ToolArgs.str(args.get("summary"));
+        String message = ToolArgs.str(args.get("message"));
+        if (StringUtils.isBlank(to) || StringUtils.isBlank(summary) || StringUtils.isBlank(message)) {
+            return ToolInputSchemaValidator.Result.fail("$",
+                    "to、summary、message 均必填");
+        }
+        if (to.length() > MAX_TO_CHARS) {
+            return ToolInputSchemaValidator.Result.fail("$.to",
+                    "to 长度不能超过 " + MAX_TO_CHARS);
+        }
+        if (summary.length() > MAX_SUMMARY_CHARS) {
+            return ToolInputSchemaValidator.Result.fail("$.summary",
+                    "summary 长度不能超过 " + MAX_SUMMARY_CHARS);
+        }
+        if (message.length() > MAX_MESSAGE_CHARS) {
+            return ToolInputSchemaValidator.Result.fail("$.message",
+                    "message 长度不能超过 " + MAX_MESSAGE_CHARS);
+        }
+        return ToolInputSchemaValidator.Result.ok();
+    };
+
     @Override
     public String getName() {
         return TaskToolNames.SEND_MESSAGE;
+    }
+
+    @Override
+    public ToolContract contract(AgentContext context) {
+        return ToolContracts.mutating(ToolSideEffectScope.SESSION, false, true, true).toBuilder()
+                .inputValidator(INPUT_VALIDATOR)
+                .outputSchema(ToolOutputSchemas.sendMessage())
+                .build();
     }
 
     @Override

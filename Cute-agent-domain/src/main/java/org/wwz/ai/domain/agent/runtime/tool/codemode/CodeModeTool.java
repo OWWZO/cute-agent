@@ -5,6 +5,10 @@ import org.wwz.ai.domain.agent.runtime.agent.AgentContext;
 import org.wwz.ai.domain.agent.runtime.tool.BaseTool;
 import org.wwz.ai.domain.agent.runtime.tool.ToolCallIntentSchema;
 import org.wwz.ai.domain.agent.runtime.tool.ToolResultPayload;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolCancellationPolicy;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolContract;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolContracts;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolSideEffectScope;
 import org.wwz.ai.types.agent.config.CodeModeProperties;
 
 import java.util.LinkedHashMap;
@@ -35,6 +39,14 @@ public class CodeModeTool implements BaseTool {
     @Override
     public String getName() {
         return TOOL_NAME;
+    }
+
+    @Override
+    public ToolContract contract(AgentContext context) {
+        return ToolContracts.mutating(ToolSideEffectScope.SYSTEM, true, false, false).toBuilder()
+                .cancellation(ToolCancellationPolicy.supported(
+                        ToolCancellationPolicy.Cleanup.BEST_EFFORT, "代码模式执行已取消"))
+                .build();
     }
 
     @Override

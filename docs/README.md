@@ -218,6 +218,7 @@
 - [`reference/tool-artifact-registry-contract.md`](reference/tool-artifact-registry-contract.md)：工具产物注册表与去重身份
 - [`reference/desktop-preview-url-contract.md`](reference/desktop-preview-url-contract.md)：桌面预览 URL 安全
 - [`reference/tool-observation-and-output-budget-contract.md`](reference/tool-observation-and-output-budget-contract.md)：工具 observation 与输出预算
+- [`reference/tool-contract.md`](reference/tool-contract.md)：工具契约模型、默认值与运行时消费
 - [`reference/hitl-decision-and-resume-api-contract.md`](reference/hitl-decision-and-resume-api-contract.md)：HITL 决策与续跑 API
 - [`reference/password-hashing-policy-contract.md`](reference/password-hashing-policy-contract.md)：注册密码哈希策略
 - [`reference/session-inbox-payload-contract.md`](reference/session-inbox-payload-contract.md)：Session Inbox payload 编解码

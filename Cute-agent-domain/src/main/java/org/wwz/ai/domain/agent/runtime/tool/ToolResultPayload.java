@@ -15,7 +15,7 @@ import java.util.Map;
  * 显式区分原始结果、主智能体 observation 和结构化输出，避免多种语义混用一个字段。
  */
 @Data
-@Builder
+@Builder(toBuilder = true)
 @NoArgsConstructor
 @AllArgsConstructor
 public class ToolResultPayload {
@@ -70,6 +70,12 @@ public class ToolResultPayload {
      * 工具错误信息。
      */
     private String errorMsg;
+
+    /**
+     * 成功结果是否通过契约 {@code outputSchema} 校验。
+     * {@code null} 表示未声明 schema 或失败载荷未参与校验。
+     */
+    private Boolean outputSchemaValidated;
 
     /**
      * 纯文本工具的快捷工厂。

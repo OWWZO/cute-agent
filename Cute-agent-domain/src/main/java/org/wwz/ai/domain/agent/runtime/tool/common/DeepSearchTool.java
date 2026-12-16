@@ -17,6 +17,11 @@ import org.wwz.ai.domain.agent.runtime.dto.DeepSearchResponse;
 import org.wwz.ai.domain.agent.runtime.dto.FileRequest;
 import org.wwz.ai.domain.agent.runtime.tool.BaseTool;
 import org.wwz.ai.domain.agent.runtime.tool.ToolResultPayload;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolCancellationPolicy;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolContract;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolContracts;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolSideEffectScope;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolTimeoutPolicy;
 import org.wwz.ai.domain.agent.runtime.util.StringUtil;
 import org.wwz.ai.domain.agent.cute.config.CuteConfig;
 import org.wwz.ai.domain.agent.ledger.model.ExecutionLedgerConstants;
@@ -68,6 +73,15 @@ public class DeepSearchTool implements BaseTool {
     @Override
     public String getName() {
         return TOOL_NAME;
+    }
+
+    @Override
+    public ToolContract contract(AgentContext context) {
+        return ToolContracts.readOnly(ToolSideEffectScope.NETWORK, true, true).toBuilder()
+                .timeout(ToolTimeoutPolicy.timed(1_200_000L, 1_200_000L, false))
+                .cancellation(ToolCancellationPolicy.supported(
+                        ToolCancellationPolicy.Cleanup.BEST_EFFORT, "深度搜索已取消"))
+                .build();
     }
 
     @Override

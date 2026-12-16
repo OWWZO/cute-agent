@@ -41,6 +41,7 @@ WebSearch 的 provider 顺序、凭证回退与结果契约见 `docs/reference/w
 - 配置中的 `plan-solve-main-tool-list` 给出主 PlanSolve Agent 默认工具白名单。
 - 子 Agent 使用 `SubAgentToolFilter` 和 `SubAgentSessionToolScope` 再过滤，不能继承父 Agent 全部工具。
 - 工具结果统一经 `ToolObservationFormatter` / `ToolObservationBudget` 处理后进入模型和前端。
+- 每个工具通过 `BaseTool#contract(AgentContext)` 声明契约（只读/破坏性/并发安全/副作用范围/风险/预算/超时/取消/trace），由 `ToolContractRegistry` 补齐默认值；完整模型见 `docs/reference/tool-contract.md`。
 
 ## 默认 PlanSolve 白名单
 
@@ -70,7 +71,8 @@ WebSearch 的 provider 顺序、凭证回退与结果契约见 `docs/reference/w
 - **不写临时产物**：不创建 `cute-agents/<sessionId>/<agentId>/`，不写 `metadata.json` / `output.txt` / `task.output`，模型可见 JSON 与文本都不含 `outputFile` / `canReadOutputFile` / `output_file`；后台状态复用任务表、Session Inbox、SSE 和前端投影。
 - **模型可见文本**：前台对齐 ZCode `completed` 文本（正文、`agentId` 提示和 `<usage>`，空输出用 `(Subagent completed but returned no output.)`）；后台对齐 ZCode 无文件分支，以 `Async agent launched successfully.` 开头并明确要求简报后结束本轮。
 - **SendMessage**：`to` / `summary` / `message` 均必填；输出 `status`、`messageId`、`agentId`、`delivery`（`queued` / `steered` / `resumed_background`）、`message`，续跑时附 `taskId`；失败返回 `status: "failed"` 与 `error`。
-- **TaskStop**：模型 schema 只有必填 `task_id`，不暴露 `recursive`；内部仍兼容旧 `agent_id` 入参。成功返回 `message`、`task_id`、`task_type`，非 Agent 任务可带 `command`。
+- **TaskStop**：模型 schema 只有必填 `task_id`，不暴露 `recursive`；内部仍兼容旧 `agent_id` 入参
+  （契约 `aliases` 在执行前补写成 `task_id`）。成功返回 `message`、`task_id`、`task_type`，非 Agent 任务可带 `command`。
 - **AgentList**：保留全部执行逻辑、参数与返回结构，仅在工具描述中说明“按需查询，不要为了等待后台结果反复轮询”；后台完成由通知独立承载。
 - **Agent 通知**：完成/失败/停止通知使用无 `output-file` 的 ZCode `task-notification` XML，`<task-id>` 写 agentId，`<usage>` 内嵌 `subagent_tokens` / `tool_uses` / `duration_ms`。
 
@@ -177,4 +179,6 @@ Java 负责只读 SQL 校验、JDBC 执行、CSV 落盘与 artifact 登记。`ru
 - 是否需要进入子 Agent 可见白名单？
 - 是否需要 ToolSearch / ToolDescribe 发现？
 - **必须**补 `ToolObservationFormatter` 投影器：本地工具漏登记时 `ToolObservationCoverageTest` 会失败，工厂启动时也会 `log.warn`。外部 MCP / 动态工具不需要静态投影器，由 L0 信封剥离兜底。
+- **必须**补 `contract(AgentContext)` 声明；`ToolContractCoverageTest` 会校验契约完整性、预算值与 Plan Mode 一致性。
+- 核心工具需在 `ToolOutputSchemas` 补 `outputSchema`，并在 `ToolOutputSchemaTest` 增加代表性返回样例。
 - 是否补保护测试和本目录？

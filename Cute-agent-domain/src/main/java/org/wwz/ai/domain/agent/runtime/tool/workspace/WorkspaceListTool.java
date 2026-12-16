@@ -14,6 +14,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.wwz.ai.domain.agent.runtime.agent.AgentContext;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolContract;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolContracts;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolOutputSchemas;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolResultBudgetPolicy;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolSideEffectScope;
 
 /**
  * 列出工作区目录。
@@ -27,6 +32,15 @@ public class WorkspaceListTool extends AbstractWorkspacePathTool {
     @Override
     public String getName() {
         return "workspace_list";
+    }
+
+    @Override
+    public ToolContract contract(AgentContext context) {
+        return ToolContracts.readOnly(ToolSideEffectScope.NONE, true, true).toBuilder()
+                .aliases(ToolContracts.PATH_ALIASES)
+                .resultBudget(ToolResultBudgetPolicy.ofModelCap(20_000))
+                .outputSchema(ToolOutputSchemas.workspaceList())
+                .build();
     }
 
     @Override

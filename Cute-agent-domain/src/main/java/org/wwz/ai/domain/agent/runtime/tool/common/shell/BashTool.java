@@ -13,6 +13,12 @@ import org.wwz.ai.domain.agent.runtime.dto.File;
 import org.wwz.ai.domain.agent.runtime.tool.BaseTool;
 import org.wwz.ai.domain.agent.runtime.tool.ToolCallIntentSchema;
 import org.wwz.ai.domain.agent.runtime.tool.ToolResultPayload;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolCancellationPolicy;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolContract;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolContracts;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolOutputSchemas;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolSideEffectScope;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolTimeoutPolicy;
 import org.wwz.ai.domain.agent.runtime.tool.common.SandboxOwnerResolver;
 import org.wwz.ai.domain.agent.runtime.tool.common.SandboxRemoteEndpoint;
 import org.wwz.ai.domain.agent.runtime.tool.skill.SkillRuntimeOptions;
@@ -41,6 +47,19 @@ public class BashTool implements BaseTool {
     @Override
     public String getName() {
         return TOOL_NAME;
+    }
+
+    @Override
+    public ToolContract contract(AgentContext context) {
+        int defaultSec = skillRuntimeOptions == null ? 120 : skillRuntimeOptions.getBashTimeoutSec();
+        int maxSec = skillRuntimeOptions == null ? 600 : skillRuntimeOptions.getBashMaxTimeoutSec();
+        return ToolContracts.mutating(ToolSideEffectScope.SYSTEM, true, false, false).toBuilder()
+                .aliases(java.util.Map.of("timeout", "timeout_sec"))
+                .timeout(ToolTimeoutPolicy.timed(defaultSec * 1000L, maxSec * 1000L, true))
+                .cancellation(ToolCancellationPolicy.supported(
+                        ToolCancellationPolicy.Cleanup.BEST_EFFORT, "命令已取消"))
+                .outputSchema(ToolOutputSchemas.bash())
+                .build();
     }
 
     @Override

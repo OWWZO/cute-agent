@@ -9,6 +9,10 @@ import org.wwz.ai.domain.agent.runtime.tasklist.SessionTaskListStore;
 import org.wwz.ai.domain.agent.runtime.tool.BaseTool;
 import org.wwz.ai.domain.agent.runtime.tool.ToolArgs;
 import org.wwz.ai.domain.agent.runtime.tool.ToolResultPayload;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolContract;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolContracts;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolOutputSchemas;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolSideEffectScope;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -25,6 +29,13 @@ public class TodoWriteTool implements BaseTool {
     @Override
     public String getName() {
         return TaskToolNames.TODO_WRITE;
+    }
+
+    @Override
+    public ToolContract contract(AgentContext context) {
+        return ToolContracts.mutating(ToolSideEffectScope.SESSION, false, false, true).toBuilder()
+                .outputSchema(ToolOutputSchemas.todoWrite())
+                .build();
     }
 
     @Override

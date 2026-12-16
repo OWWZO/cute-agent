@@ -7,6 +7,12 @@ import org.wwz.ai.domain.agent.runtime.askuser.UserInputRequiredException;
 import org.wwz.ai.domain.agent.runtime.tool.BaseTool;
 import org.wwz.ai.domain.agent.runtime.tool.ToolArgs;
 import org.wwz.ai.domain.agent.runtime.tool.ToolResultPayload;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolContract;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolContracts;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolInputSchemaValidator;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolInputValidator;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolOutputSchemas;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolSideEffectScope;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -23,6 +29,57 @@ import java.util.Map;
 public class AskUserQuestionTool implements BaseTool {
 
     public static final String NAME = "AskUserQuestion";
+    static final int MIN_QUESTIONS = 1;
+    static final int MAX_QUESTIONS = 4;
+    static final int MIN_OPTIONS = 2;
+    static final int MAX_OPTIONS = 4;
+
+    /**
+     * 题数与选项数是硬约束（{@link #execute} 会拒绝），执行管线提前拒绝同一批输入，
+     * 让模型在进入让出流程前就拿到 invalid_arguments，而不是先中断 run 再失败。
+     */
+    private static final ToolInputValidator INPUT_VALIDATOR = args -> {
+        Object rawQuestions = args.get("questions");
+        if (!(rawQuestions instanceof List<?> questions) || questions.isEmpty()) {
+            return ToolInputSchemaValidator.Result.fail("$.questions",
+                    "questions 不能为空（1–4 题）");
+        }
+        if (questions.size() > MAX_QUESTIONS) {
+            return ToolInputSchemaValidator.Result.fail("$.questions",
+                    "questions 最多 4 题");
+        }
+        for (int i = 0; i < questions.size(); i++) {
+            if (!(questions.get(i) instanceof Map<?, ?> question)) {
+                return ToolInputSchemaValidator.Result.fail("$.questions[" + i + "]",
+                        "questions[" + i + "] 必须是对象");
+            }
+            if (StringUtils.isBlank(ToolArgs.str(question.get("question")))
+                    || StringUtils.isBlank(ToolArgs.str(question.get("header")))) {
+                return ToolInputSchemaValidator.Result.fail("$.questions[" + i + "]",
+                        "questions[" + i + "] 缺少 question 或 header");
+            }
+            Object rawOptions = question.get("options");
+            if (!(rawOptions instanceof List<?> options)
+                    || options.size() < MIN_OPTIONS || options.size() > MAX_OPTIONS) {
+                return ToolInputSchemaValidator.Result.fail("$.questions[" + i + "].options",
+                        "questions[" + i + "] 需要 2–4 个选项");
+            }
+            for (int j = 0; j < options.size(); j++) {
+                if (!(options.get(j) instanceof Map<?, ?> option)) {
+                    return ToolInputSchemaValidator.Result.fail(
+                            "$.questions[" + i + "].options[" + j + "]",
+                            "questions[" + i + "].options[" + j + "] 必须是对象");
+                }
+                if (StringUtils.isBlank(ToolArgs.str(option.get("label")))
+                        || StringUtils.isBlank(ToolArgs.str(option.get("description")))) {
+                    return ToolInputSchemaValidator.Result.fail(
+                            "$.questions[" + i + "].options[" + j + "]",
+                            "questions[" + i + "].options[" + j + "] 缺少 label 或 description");
+                }
+            }
+        }
+        return ToolInputSchemaValidator.Result.ok();
+    };
 
     public AskUserQuestionTool() {
     }
@@ -30,6 +87,14 @@ public class AskUserQuestionTool implements BaseTool {
     @Override
     public String getName() {
         return NAME;
+    }
+
+    @Override
+    public ToolContract contract(AgentContext context) {
+        return ToolContracts.readOnly(ToolSideEffectScope.USER_INTERACTION, false, true).toBuilder()
+                .inputValidator(INPUT_VALIDATOR)
+                .outputSchema(ToolOutputSchemas.askUserQuestion())
+                .build();
     }
 
     @Override

@@ -1,6 +1,7 @@
 package org.wwz.ai.domain.agent.runtime.tool;
 
 import org.wwz.ai.domain.agent.runtime.agent.AgentContext;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolContract;
 
 import java.util.Map;
 
@@ -55,6 +56,19 @@ public interface BaseTool {
      * 同一工具出现不一致的参数定义。</p>
      */
     Map<String, Object> toParams();
+
+    /**
+     * 声明本工具的契约（权限、预算、超时、取消、trace、输出 schema）。
+     *
+     * <p>只需声明关心的字段，其余由
+     * {@link org.wwz.ai.domain.agent.runtime.tool.contract.ToolContractRegistry}
+     * 按兼容默认值补齐；不覆写表示完全使用默认契约。</p>
+     *
+     * @param context 本次请求的 Agent 上下文，可能为 null
+     */
+    default ToolContract contract(AgentContext context) {
+        return null;
+    }
 
     /**
      * 显式接收上下文的执行入口。

@@ -10,6 +10,9 @@ import org.wwz.ai.domain.agent.runtime.planmode.PlanModeState;
 import org.wwz.ai.domain.agent.runtime.tool.BaseTool;
 import org.wwz.ai.domain.agent.runtime.tool.ToolArgs;
 import org.wwz.ai.domain.agent.runtime.tool.ToolResultPayload;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolContract;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolContracts;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolSideEffectScope;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -27,6 +30,11 @@ public class ExitPlanModeTool implements BaseTool {
     @Override
     public String getName() {
         return TaskToolNames.EXIT_PLAN_MODE;
+    }
+
+    @Override
+    public ToolContract contract(AgentContext context) {
+        return ToolContracts.mutating(ToolSideEffectScope.SESSION, false, false, true);
     }
 
     @Override

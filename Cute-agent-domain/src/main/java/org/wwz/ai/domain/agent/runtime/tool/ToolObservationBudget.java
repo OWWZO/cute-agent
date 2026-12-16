@@ -3,11 +3,12 @@ package org.wwz.ai.domain.agent.runtime.tool;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.wwz.ai.domain.agent.runtime.agent.AgentContext;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolResultBudgetPolicy;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolContractRegistry;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Map;
 
 /**
  * 单工具 observation 预算：超限把完整内容落到工作区，只回一个可续读的信封。
@@ -37,15 +38,6 @@ public final class ToolObservationBudget {
     /** 信封里的预览字符数，对齐 zCode 的 PERSISTED_OUTPUT_PREVIEW_CHARS。 */
     static final int PREVIEW_CHARS = 2_000;
 
-    /** 只登记与默认值不同的工具，其余一律 {@link #DEFAULT_CAP}。 */
-    private static final Map<String, Integer> CAPS_BY_TOOL = Map.of(
-            "workspace_read", READ_CAP,
-            "workspace_grep", GREP_GLOB_LIST_CAP,
-            "workspace_glob", GREP_GLOB_LIST_CAP,
-            "workspace_list", GREP_GLOB_LIST_CAP,
-            "WebSearch", SEARCH_CAP
-    );
-
     private static final String OBSERVATION_DIR = ".cute/observations";
 
     /** 每次落盘最多保留的观测文件数：超出按修改时间删最旧的，避免长会话无界占用工作区。 */
@@ -65,17 +57,21 @@ public final class ToolObservationBudget {
         if (context == null || StringUtils.isBlank(observation) || toolName == null) {
             return observation;
         }
-        int cap = CAPS_BY_TOOL.getOrDefault(toolName, DEFAULT_CAP);
+        ToolResultBudgetPolicy budget = ToolContractRegistry.resolveResultBudget(toolName, context);
+        int cap = budget.getMaxModelBytes();
         if (observation.length() <= cap) {
             return observation;
         }
-        Path file = persist(context, toolName, observation);
+        boolean artifactEnabled = budget.isArtifactEnabled()
+                && budget.getStrategy() == ToolResultBudgetPolicy.Strategy.ARTIFACT;
+        Path file = artifactEnabled ? persist(context, toolName, observation) : null;
         if (file == null) {
             return ToolObservationSerializer.truncateForLlm(observation, cap);
         }
         // persist() 仅在 workspaceRoot 非空白时返回文件，这里直接相对化。
         String relative = relativize(Path.of(context.getWorkspaceRoot()), file);
-        return envelope(observation.length(), relative, observation.substring(0, PREVIEW_CHARS));
+        int previewChars = Math.min(budget.getPreviewChars(), observation.length());
+        return envelope(observation.length(), relative, observation.substring(0, previewChars));
     }
 
     private static Path persist(AgentContext context, String toolName, String observation) {

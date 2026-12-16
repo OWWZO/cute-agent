@@ -3,6 +3,9 @@ package org.wwz.ai.domain.agent.runtime.planmode;
 import org.apache.commons.lang3.StringUtils;
 import org.wwz.ai.domain.agent.runtime.agent.AgentContext;
 import org.wwz.ai.domain.agent.runtime.tool.ToolArgs;
+import org.wwz.ai.domain.agent.runtime.tool.ToolCollection;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolContract;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolContractRegistry;
 import org.wwz.ai.domain.agent.runtime.tool.common.AgentDispatchTool;
 import org.wwz.ai.domain.agent.runtime.tool.common.mcp.McpToolNames;
 import org.wwz.ai.domain.agent.runtime.tool.common.planmode.TaskToolNames;
@@ -78,7 +81,33 @@ public final class PlanModeToolPolicy {
         if (context == null || context.isSubAgent()) {
             return null;
         }
-        return denyReason(context.getPlanModeState(), toolName, args);
+        PlanModeState state = context.getPlanModeState();
+        if (state == null || !state.isPlanMode() || toolName == null) {
+            return denyReason(state, toolName, args);
+        }
+        String name = toolName.trim();
+        if (!McpToolNames.TOOL_CALL.equals(name)) {
+            Boolean declared = declaredPlanModeDecision(context, name);
+            if (Boolean.TRUE.equals(declared)) {
+                return null;
+            }
+            if (Boolean.FALSE.equals(declared)) {
+                String legacy = denyReason(state, name, args);
+                return legacy != null ? legacy
+                        : "Plan mode: 禁止调用工具「" + name + "」。请退出 plan mode 并获用户批准后再用。";
+            }
+        }
+        return denyReason(state, toolName, args);
+    }
+
+    /** 契约显式声明的 Plan Mode 决策；null 表示条件放行或未声明，交给既有策略兜底。 */
+    private static Boolean declaredPlanModeDecision(AgentContext context, String toolName) {
+        ToolCollection collection = context.getToolCollection();
+        if (collection == null) {
+            return null;
+        }
+        ToolContract contract = ToolContractRegistry.resolve(toolName, context);
+        return contract == null || contract.getMetadata() == null ? null : contract.allowedInPlanMode();
     }
 
     /**

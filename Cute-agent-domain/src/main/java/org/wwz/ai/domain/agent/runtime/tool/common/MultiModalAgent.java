@@ -16,6 +16,9 @@ import org.wwz.ai.domain.agent.runtime.dto.MultiModalAgentRequest;
 import org.wwz.ai.domain.agent.runtime.dto.MultiModalAgentResponse;
 import org.wwz.ai.domain.agent.runtime.tool.BaseTool;
 import org.wwz.ai.domain.agent.runtime.tool.ToolResultPayload;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolContract;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolContracts;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolSideEffectScope;
 import org.wwz.ai.domain.agent.runtime.util.StringUtil;
 import org.wwz.ai.domain.agent.cute.config.CuteConfig;
 import org.wwz.ai.domain.agent.ledger.model.tooloutput.MultimodalAgentToolOutput;
@@ -66,6 +69,11 @@ public class MultiModalAgent implements BaseTool {
     @Override
     public String getName() {
         return "multimodalagent_tool";
+    }
+
+    @Override
+    public ToolContract contract(AgentContext context) {
+        return ToolContracts.mutating(ToolSideEffectScope.WORKSPACE, false, false, false);
     }
 
     @Override

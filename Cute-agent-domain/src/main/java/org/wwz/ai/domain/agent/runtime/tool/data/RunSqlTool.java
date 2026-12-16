@@ -13,6 +13,9 @@ import org.wwz.ai.domain.agent.rag.port.IChatMetricRepository;
 import org.wwz.ai.domain.agent.runtime.agent.AgentContext;
 import org.wwz.ai.domain.agent.runtime.tool.ToolArgs;
 import org.wwz.ai.domain.agent.runtime.tool.ToolResultPayload;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolContract;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolContracts;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolSideEffectScope;
 import org.wwz.ai.domain.agent.runtime.tool.workspace.AbstractWorkspacePathTool;
 import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceFileRegistration;
 import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceRuntimeOptions;
@@ -67,6 +70,11 @@ public class RunSqlTool extends AbstractWorkspacePathTool {
     @Override
     public String getName() {
         return DataQueryToolNames.RUN_SQL;
+    }
+
+    @Override
+    public ToolContract contract(AgentContext context) {
+        return ToolContracts.mutating(ToolSideEffectScope.WORKSPACE, false, false, false);
     }
 
     @Override

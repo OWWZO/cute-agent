@@ -8,6 +8,10 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.wwz.ai.domain.agent.runtime.agent.AgentContext;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolContract;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolContracts;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolOutputSchemas;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolSideEffectScope;
 
 /**
  * 写入工作区文本文件。
@@ -22,6 +26,14 @@ public class WorkspaceWriteTool extends AbstractWorkspacePathTool {
     @Override
     public String getName() {
         return "workspace_write";
+    }
+
+    @Override
+    public ToolContract contract(AgentContext context) {
+        return ToolContracts.mutating(ToolSideEffectScope.WORKSPACE, true, false, null).toBuilder()
+                .aliases(ToolContracts.PATH_ALIASES)
+                .outputSchema(ToolOutputSchemas.workspaceWrite())
+                .build();
     }
 
     @Override

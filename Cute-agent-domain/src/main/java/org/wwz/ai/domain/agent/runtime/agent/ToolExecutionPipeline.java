@@ -8,10 +8,16 @@ import org.wwz.ai.domain.agent.runtime.budget.RunBudget;
 import org.wwz.ai.domain.agent.runtime.dto.tool.ToolCall;
 import org.wwz.ai.domain.agent.runtime.executor.AgentExecutorSupport;
 import org.wwz.ai.domain.agent.runtime.planmode.PlanModeToolPolicy;
+import org.wwz.ai.domain.agent.runtime.tool.ToolArgs;
 import org.wwz.ai.domain.agent.runtime.tool.ToolObservationBudget;
 import org.wwz.ai.domain.agent.runtime.tool.ToolObservationFormatter;
 import org.wwz.ai.domain.agent.runtime.tool.ToolObservationSerializer;
 import org.wwz.ai.domain.agent.runtime.tool.ToolResultPayload;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolArgumentNormalizer;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolContractRegistry;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolInputRules;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolInputSchemaValidator;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolOutputSchemaValidator;
 import org.wwz.ai.domain.agent.runtime.tool.canvas.CanvasPublishArgSalvage;
 import org.wwz.ai.domain.agent.runtime.tool.common.WebFetchTool;
 import org.wwz.ai.domain.agent.runtime.tool.common.WebSearchTool;
@@ -256,9 +262,28 @@ final class ToolExecutionPipeline {
             }
         }
         try {
-            Object args = dispatch != null && dispatch.argsReady
-                    ? dispatch.args
-                    : parseToolArguments(toolName, command.getFunction().getArguments());
+            Object args;
+            try {
+                args = dispatch != null && dispatch.argsReady
+                        ? dispatch.args
+                        : parseToolArguments(toolName, command.getFunction().getArguments());
+            } catch (Exception parseError) {
+                // 模型输出的 arguments 不是合法 JSON：这是入参问题，不是工具执行失败，
+                // 必须给模型一个可自我修正的结构化结果，而不是笼统的 "Tool X Error."。
+                log.warn("{} invalid tool arguments JSON: tool={} reason={}",
+                        context == null ? "-" : context.getRequestId(), toolName, parseError.getMessage());
+                return invalidArgumentsOutcome(context, toolName, "$",
+                        "arguments is not a valid JSON object");
+            }
+            ToolInputRules inputRules = ToolContractRegistry.resolveInputRules(toolName, context);
+            // 只有对象入参才做别名归一；字符串/数组形态必须原样透传，否则会改写工具收到的载荷。
+            if (args instanceof Map<?, ?>) {
+                args = ToolArgumentNormalizer.normalize(args, inputRules.aliases());
+            }
+            ToolExecutionOutcome invalidArgs = validateToolArguments(context, toolName, args, inputRules);
+            if (invalidArgs != null) {
+                return invalidArgs;
+            }
             String planDeny = PlanModeToolPolicy.denyReason(context, toolName, args);
             if (planDeny != null) {
                 return ToolExecutionOutcome.failure(planDeny, planDeny, null, "PLAN_MODE_DENY");
@@ -595,7 +620,7 @@ final class ToolExecutionPipeline {
                         ? ToolObservationSerializer.serializePayload(payload)
                         : llmObservation;
             }
-            return ToolResultPayload.builder()
+            return applyOutputSchemaValidation(context, toolName, ToolResultPayload.builder()
                     .toolResult(toolResult)
                     .llmObservation(llmObservation)
                     .llmData(payload.getLlmData())
@@ -607,28 +632,117 @@ final class ToolExecutionPipeline {
                     .failed(failed)
                     .enveloped(payload.getEnveloped())
                     .errorMsg(StringUtils.defaultIfBlank(payload.getErrorMsg(), failure))
-                    .build();
+                    .build());
         }
         if (rawResult instanceof String textResult) {
             String failure = toolFailureSignal(toolName, textResult, textResult);
-            return ToolResultPayload.builder()
+            return applyOutputSchemaValidation(context, toolName, ToolResultPayload.builder()
                     .toolResult(textResult)
                     .llmObservation(ToolObservationBudget.apply(
                             context, toolName, ToolObservationSerializer.serializeSuccess(textResult)))
                     .llmData(textResult)
                     .failed(failure != null)
                     .errorMsg(failure)
-                    .build();
+                    .build());
         }
         String serialized = ToolObservationSerializer.serializeSuccess(rawResult);
         String failure = toolFailureSignal(toolName, rawResult, serialized);
-        return ToolResultPayload.builder()
+        return applyOutputSchemaValidation(context, toolName, ToolResultPayload.builder()
                 .toolResult(serialized)
                 .llmObservation(ToolObservationBudget.apply(context, toolName, serialized))
                 .llmData(rawResult)
                 .failed(failure != null)
                 .errorMsg(failure)
-                .build();
+                .build());
+    }
+
+    /**
+     * 按契约 outputSchema 校验成功结果；失败只记告警并打标记，不改写载荷与模型可见文本。
+     */
+    static ToolResultPayload applyOutputSchemaValidation(AgentContext context,
+                                                         String toolName,
+                                                         ToolResultPayload payload) {
+        if (payload == null || Boolean.TRUE.equals(payload.getFailed())) {
+            return payload;
+        }
+        Map<String, Object> schema = ToolContractRegistry.resolveOutputSchema(toolName, context);
+        if (schema == null || schema.isEmpty()) {
+            return payload;
+        }
+        Object data = payload.getLlmData() != null ? payload.getLlmData() : payload.getToolResult();
+        ToolOutputSchemaValidator.Result result = ToolOutputSchemaValidator.validate(schema, data);
+        if (!result.valid()) {
+            log.warn("{} tool output schema mismatch: tool={} error={}",
+                    context == null ? "-" : context.getRequestId(), toolName, result.error());
+        }
+        return payload.toBuilder().outputSchemaValidated(result.valid()).build();
+    }
+
+    /**
+     * 执行前的入参校验：先按契约 inputSchema 做结构校验，再跑工具声明的语义校验。
+     *
+     * <p>只拦“结构不成立”的调用（缺必填、类型不对、枚举越界），
+     * 取值边界（超长、超范围）仍由工具自己 clamp 或截断，避免把原本能跑的调用提前拒掉。
+     * 校验器自身抛异常视为契约实现缺陷：记告警后放行，不能因为校验器坏了让工具不可用。</p>
+     *
+     * @return null 表示通过；非 null 为可直接返回的结构化失败结果
+     */
+    static ToolExecutionOutcome validateToolArguments(AgentContext context,
+                                                      String toolName,
+                                                      Object args,
+                                                      ToolInputRules rules) {
+        if (rules == null) {
+            return null;
+        }
+        if (rules.hasSchema()) {
+            if (!(args instanceof Map<?, ?>)) {
+                return invalidArgumentsOutcome(context, toolName, "$", "arguments must be a JSON object");
+            }
+            ToolInputSchemaValidator.Result result =
+                    ToolInputSchemaValidator.validateStructure(rules.schema(), args);
+            if (!result.valid()) {
+                return invalidArgumentsOutcome(context, toolName, result.field(), result.error());
+            }
+        }
+        if (rules.inputValidator() == null) {
+            return null;
+        }
+        try {
+            ToolInputSchemaValidator.Result result =
+                    rules.inputValidator().validate(ToolArgs.map(args));
+            if (result != null && !result.valid()) {
+                return invalidArgumentsOutcome(context, toolName, result.field(), result.error());
+            }
+        } catch (Exception e) {
+            log.warn("{} tool input validator failed, skip validation: tool={} reason={}",
+                    context == null ? "-" : context.getRequestId(), toolName, e.getMessage());
+        }
+        return null;
+    }
+
+    /** 非法入参的统一失败形态：错误码固定为 invalid_arguments，并带出字段与修正建议。 */
+    private static ToolExecutionOutcome invalidArgumentsOutcome(AgentContext context,
+                                                               String toolName,
+                                                               String field,
+                                                               String detailMessage) {
+        String message = "Invalid arguments for " + toolName + ": " + detailMessage;
+        Map<String, Object> detail = new LinkedHashMap<>();
+        detail.put("type", "tool_error");
+        detail.put("tool", toolName);
+        detail.put("errorCode", "invalid_arguments");
+        detail.put("message", message);
+        if (StringUtils.isNotBlank(field)) {
+            detail.put("field", field);
+        }
+        detail.put("suggestion",
+                "Fix the arguments to match the tool schema and call " + toolName + " again.");
+        ToolResultPayload payload = normalizeToolResultPayload(
+                context, toolName, ToolResultPayload.failureFrom(message, detail));
+        return ToolExecutionOutcome.failure(
+                StringUtils.defaultString(payload.getToolResult()),
+                StringUtils.defaultIfBlank(payload.getLlmObservation(), message),
+                null,
+                "invalid_arguments");
     }
 
     /** 正文已经承认失败时，status=SUCCESS 不能继续把工具洗白。 */

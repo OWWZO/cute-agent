@@ -14,6 +14,7 @@ import org.wwz.ai.domain.agent.runtime.tool.cli.CliArtifactMaterialization;
 import org.wwz.ai.domain.agent.runtime.tool.cli.CliArtifactMaterializeCommand;
 import org.wwz.ai.domain.agent.runtime.tool.cli.CliArtifactMaterializer;
 import org.wwz.ai.domain.agent.runtime.tool.ToolResultPayload;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolTimeoutPolicy;
 
 import org.wwz.ai.types.agent.config.OpenCliProperties;
 
@@ -236,6 +237,24 @@ public final class BrowserCliSupport {
             }
         }
         return Math.min(fallback, max);
+    }
+
+    /** 契约声明的超时策略，与 {@link #resolveTimeout} 使用同一组配置。 */
+    public static ToolTimeoutPolicy timeoutPolicy(AgentContext context) {
+        long fallback = DEFAULT_TIMEOUT_FALLBACK_MS;
+        long max = MAX_TIMEOUT_FALLBACK_MS;
+        OpenCliProperties properties = context == null || context.getRuntimeDependencies() == null
+                ? null
+                : context.getRuntimeDependencies().getOpenCliProperties();
+        if (properties != null) {
+            if (properties.getDefaultTimeoutMs() > 0) {
+                fallback = properties.getDefaultTimeoutMs();
+            }
+            if (properties.getMaxTimeoutMs() > 0) {
+                max = properties.getMaxTimeoutMs();
+            }
+        }
+        return ToolTimeoutPolicy.timed(Math.min(fallback, max), max, true);
     }
 
     public static String resolveCacheDir(OpenCliProperties properties, String userId) {

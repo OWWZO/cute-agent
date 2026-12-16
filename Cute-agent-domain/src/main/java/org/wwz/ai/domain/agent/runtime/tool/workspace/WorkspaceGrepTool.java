@@ -12,6 +12,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
 import org.wwz.ai.domain.agent.runtime.agent.AgentContext;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolContract;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolContracts;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolOutputSchemas;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolResultBudgetPolicy;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolSideEffectScope;
 
 /**
  * 工作区文本搜索。
@@ -25,6 +30,15 @@ public class WorkspaceGrepTool extends AbstractWorkspacePathTool {
     @Override
     public String getName() {
         return "workspace_grep";
+    }
+
+    @Override
+    public ToolContract contract(AgentContext context) {
+        return ToolContracts.readOnly(ToolSideEffectScope.NONE, true, true).toBuilder()
+                .aliases(ToolContracts.PATH_ALIASES)
+                .resultBudget(ToolResultBudgetPolicy.ofModelCap(20_000))
+                .outputSchema(ToolOutputSchemas.workspaceGrep())
+                .build();
     }
 
     @Override

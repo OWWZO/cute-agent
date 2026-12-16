@@ -1,5 +1,12 @@
 package org.wwz.ai.domain.agent.runtime.tool.common.docread;
 
+import org.wwz.ai.domain.agent.runtime.agent.AgentContext;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolCancellationPolicy;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolContract;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolContracts;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolSideEffectScope;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolTimeoutPolicy;
+
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -15,6 +22,16 @@ public class ImageOcrTool extends AbstractDocReadTool {
     @Override
     public String getName() {
         return TOOL_NAME;
+    }
+
+    @Override
+    public ToolContract contract(AgentContext context) {
+        long timeoutMs = timeoutSeconds() * 1000L;
+        return ToolContracts.readOnly(ToolSideEffectScope.NETWORK, true, true).toBuilder()
+                .timeout(ToolTimeoutPolicy.timed(timeoutMs, timeoutMs, false))
+                .cancellation(ToolCancellationPolicy.supported(
+                        ToolCancellationPolicy.Cleanup.BEST_EFFORT, "图片识别已取消"))
+                .build();
     }
 
     @Override

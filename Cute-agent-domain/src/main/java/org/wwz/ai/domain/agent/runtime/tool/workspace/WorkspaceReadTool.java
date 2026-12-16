@@ -2,6 +2,10 @@ package org.wwz.ai.domain.agent.runtime.tool.workspace;
 
 import org.wwz.ai.domain.agent.runtime.agent.AgentContext;
 import org.wwz.ai.domain.agent.runtime.tool.ToolResultPayload;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolContract;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolContracts;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolOutputSchemas;
+import org.wwz.ai.domain.agent.runtime.tool.contract.ToolSideEffectScope;
 
 import java.io.BufferedReader;
 import java.io.IOException;
@@ -36,6 +40,18 @@ public class WorkspaceReadTool extends AbstractWorkspacePathTool {
     @Override
     public String getName() {
         return "workspace_read";
+    }
+
+    @Override
+    public ToolContract contract(AgentContext context) {
+        return ToolContracts.readOnly(ToolSideEffectScope.NONE, true, true).toBuilder()
+                .aliases(Map.of(
+                        "file_path", "path",
+                        "filePath", "path",
+                        "offset", "start_line",
+                        "limit", "line_count"))
+                .outputSchema(ToolOutputSchemas.workspaceRead())
+                .build();
     }
 
     @Override
