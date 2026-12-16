@@ -221,15 +221,8 @@ const TaskFileSidebar = memo(function TaskFileSidebar(props: TaskFileSidebarProp
               directoryStates={
                 useBrowser ? browser.directoryStates : undefined
               }
-              onToggleDirectory={
-                useBrowser
-                  ? (path, expanded) => {
-                      if (expanded) {
-                        void browser.ensureDirectory(path);
-                      }
-                    }
-                  : undefined
-              }
+              expandedPaths={useBrowser ? browser.expandedPaths : undefined}
+              onToggleDirectory={useBrowser ? browser.toggleDirectory : undefined}
               onRetryDirectory={
                 useBrowser
                   ? (path) => {

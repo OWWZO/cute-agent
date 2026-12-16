@@ -26,8 +26,6 @@ import org.wwz.ai.domain.agent.ledger.model.RunCursor;
 import org.wwz.ai.domain.agent.ledger.replay.ConversationHistoryReplayService;
 import org.wwz.ai.domain.agent.ledger.timeline.StreamPayloadResolver;
 import org.wwz.ai.domain.agent.ledger.timeline.TimelineItemView;
-import org.wwz.ai.domain.agent.runtime.dto.CodeInterpreterResponse;
-import org.wwz.ai.domain.agent.runtime.dto.File;
 import org.wwz.ai.domain.agent.runtime.inbox.SessionInboxChangedEvent;
 import org.wwz.ai.domain.agent.runtime.inbox.SessionInboxItem;
 import org.wwz.ai.domain.agent.runtime.inbox.SessionInboxPayloads;
@@ -487,6 +485,23 @@ public class SessionProjectionService {
     }
 
     /**
+     * 工作区 watcher 通知直接写入当前会话的 live sinks，不经过 run 事件订阅。
+     *
+     * <p>run 是否结束、是否处于空闲期都不影响送达；没有观察流时安全忽略，
+     * 不落库、不补发，前端重连后通过重新注册 watcher 与刷新目录自行收敛。</p>
+     */
+    public void publishWorkspaceWatchNotice(String sessionId, Map<String, Object> payload) {
+        if (StringUtils.isBlank(sessionId) || payload == null || payload.isEmpty()) {
+            return;
+        }
+        LiveSession live = liveSessions.get(sessionId);
+        if (live == null) {
+            return;
+        }
+        live.broadcastNotice(new LinkedHashMap<>(payload));
+    }
+
+    /**
      * Inbox 写入后刷新会话队列投影。
      *
      * <p>队列是会话 state 的一部分，不是 conversation row：这里只重读
@@ -581,7 +596,7 @@ public class SessionProjectionService {
         );
         LiveSession session = new LiveSession(sessionId, projection, projector);
         try {
-            session.subscription = agentSessionEventBus.subscribe(
+            session.subscription = agentSessionEventBus.subscribePersistent(
                     sessionId,
                     session::onFrame,
                     () -> {
@@ -589,6 +604,7 @@ public class SessionProjectionService {
                         teardownIfIdle(sessionId, session);
                     }
             );
+            session.subscriptionOpen = true;
         } catch (RuntimeException e) {
             log.warn("会话投影订阅失败，退化为只读快照: sessionId={}", sessionId, e);
         }
@@ -604,6 +620,13 @@ public class SessionProjectionService {
             return;
         }
         closeQuietly(session);
+        if (eventPublisher != null) {
+            try {
+                eventPublisher.publishEvent(new SessionProjectionIdleEvent(sessionId));
+            } catch (RuntimeException e) {
+                log.debug("会话观察流空闲事件发布失败: sessionId={}", sessionId, e);
+            }
+        }
     }
 
     private void closeQuietly(LiveSession session) {
@@ -613,6 +636,9 @@ public class SessionProjectionService {
             }
         } catch (Exception e) {
             log.debug("关闭会话投影订阅失败: sessionId={}", session.sessionId, e);
+        } finally {
+            session.subscription = null;
+            session.subscriptionOpen = false;
         }
     }
 
@@ -1838,6 +1864,7 @@ public class SessionProjectionService {
         private boolean startupDone;
         private volatile boolean completed;
         private AutoCloseable subscription;
+        private boolean subscriptionOpen;
 
         private LiveSession(String sessionId,
                             SessionProjection projection,
@@ -1932,9 +1959,13 @@ public class SessionProjectionService {
                 startupDone = false;
                 startupBuffer.clear();
             }
+            if (subscriptionOpen) {
+                finishStartup();
+                return;
+            }
             closeQuietly(this);
             try {
-                subscription = agentSessionEventBus.subscribe(
+                subscription = agentSessionEventBus.subscribePersistent(
                         sessionId,
                         this::onFrame,
                         () -> {
@@ -1942,6 +1973,7 @@ public class SessionProjectionService {
                             teardownIfIdle(sessionId, this);
                         }
                 );
+                subscriptionOpen = true;
             } catch (RuntimeException e) {
                 log.warn("会话投影恢复订阅失败，保留只读快照: sessionId={}", sessionId, e);
             }
@@ -2037,25 +2069,6 @@ public class SessionProjectionService {
                     : frame.getResultMap();
             Map<String, Object> payload = new LinkedHashMap<>();
             switch (packageType) {
-                case "workspace_file" -> {
-                    payload.put("kind", "workspace.changed");
-                    Object eventData = source.get("eventData");
-                    copyText(payload, "rootSessionId", eventData);
-                    copyText(payload, "sessionId", eventData);
-                    if (!payload.containsKey("rootSessionId")) {
-                        copyText(payload, "rootSessionId", source);
-                    }
-                    if (!payload.containsKey("sessionId")) {
-                        copyText(payload, "sessionId", source);
-                    }
-                    if (!payload.containsKey("rootSessionId")) {
-                        payload.put("rootSessionId", sessionId);
-                    }
-                    List<String> paths = workspaceChangedPaths(source, eventData);
-                    if (!paths.isEmpty()) {
-                        payload.put("paths", paths);
-                    }
-                }
                 case "run_wake" -> {
                     payload.put("kind", "background.wake");
                     for (String key : List.of("requestId", "taskId", "triggerSource", "query",
@@ -2097,67 +2110,6 @@ public class SessionProjectionService {
             if (value != null && StringUtils.isNotBlank(String.valueOf(value))) {
                 target.put(key, value);
             }
-        }
-
-        /**
-         * 工作区通知携带受影响路径，前端才能只 stat 变更文件，而不是每次重读整棵树。
-         * fileInfo 在实时链路里可能是 Map，也可能是 File / FileInfo 值对象。
-         */
-        private List<String> workspaceChangedPaths(Object source, Object eventData) {
-            List<String> paths = new ArrayList<>();
-            Set<String> seen = new HashSet<>();
-            for (Object candidate : new Object[]{source, eventData}) {
-                if (!(candidate instanceof Map<?, ?> map)) {
-                    continue;
-                }
-                collectPath(map.get("relativePath"), paths, seen);
-                collectPaths(map.get("fileInfo"), paths, seen);
-                collectPaths(map.get("artifactRefs"), paths, seen);
-            }
-            return paths;
-        }
-
-        private void collectPaths(Object raw, List<String> paths, Set<String> seen) {
-            if (!(raw instanceof List<?> list)) {
-                return;
-            }
-            for (Object item : list) {
-                collectPath(item, paths, seen);
-            }
-        }
-
-        private void collectPath(Object raw, List<String> paths, Set<String> seen) {
-            String path = null;
-            if (raw instanceof Map<?, ?> map) {
-                path = firstText(map, "relativePath");
-            } else if (raw instanceof File file) {
-                path = file.getRelativePath();
-            } else if (raw instanceof CodeInterpreterResponse.FileInfo fileInfo) {
-                path = fileInfo.getRelativePath();
-            }
-            if (StringUtils.isBlank(path)) {
-                return;
-            }
-            String normalized = path.replace('\\', '/').trim();
-            while (normalized.startsWith("./")) {
-                normalized = normalized.substring(2);
-            }
-            while (normalized.startsWith("/")) {
-                normalized = normalized.substring(1);
-            }
-            if (StringUtils.isNotBlank(normalized) && seen.add(normalized)) {
-                paths.add(normalized);
-            }
-        }
-
-        private String firstText(Map<?, ?> source, String... keys) {
-            for (String key : keys) {
-                Object value = source.get(key);
-                if (value != null && StringUtils.isNotBlank(String.valueOf(value))) {
-                    return String.valueOf(value).trim();
-                }
-            }
-            return null;
         }
 
         private void broadcastNotice(Map<String, Object> payload) {

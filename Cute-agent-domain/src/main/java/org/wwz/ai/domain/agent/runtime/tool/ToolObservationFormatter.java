@@ -1471,9 +1471,8 @@ public final class ToolObservationFormatter {
         appendDistinctResult(out, data, stdout);
         appendDeletedPaths(out, data.get("deleted_files"));
         appendWorkspaceSyncIssues(out, data.get("workspace_sync"));
-        // produced_files 的 url 是 image block 的既有兼容契约：
-        // 只保留 produced_files 上的一个规范 url，其他文件元数据仍只留在 toolResult。
-        appendPaths(out, data.get("produced_files"), "files", true);
+        // 模型只需要相对路径；URL 属于账本/前端交付元数据，不再进入 code_execution observation。
+        appendPaths(out, data.get("produced_files"), "files");
         return out.length() == 0 ? "(no output)" : out.toString();
     }
 
@@ -1678,7 +1677,7 @@ public final class ToolObservationFormatter {
         if (StringUtils.isNotBlank(content) && !out.toString().contains(content.strip())) {
             out.append(out.length() == 0 ? "" : "\n\n").append(content.stripTrailing());
         }
-        appendPaths(out, data.get("produced_files"), "files", true);
+        appendPaths(out, data.get("produced_files"), "files");
         if (out.length() == 0) {
             String message = text(data.get("message"));
             return StringUtils.isBlank(message) ? "(no output)" : message;
@@ -1695,7 +1694,7 @@ public final class ToolObservationFormatter {
         if (StringUtils.isNotBlank(summary) && !out.toString().contains(summary.strip())) {
             out.append(out.length() == 0 ? "" : "\n\n").append(summary.strip());
         }
-        appendPaths(out, data.get("produced_files"), "files", true);
+        appendPaths(out, data.get("produced_files"), "files");
         if (out.length() == 0) {
             String message = text(data.get("message"));
             return StringUtils.isBlank(message) ? "(no output)" : message;

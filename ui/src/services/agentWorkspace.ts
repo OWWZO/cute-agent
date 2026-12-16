@@ -19,6 +19,13 @@ export type WorkspaceFileTree = {
   total: number;
 };
 
+export type WorkspaceWatchRegistration = {
+  watchId: string;
+  rootSessionId: string;
+  dirPath: string;
+  recursive: boolean;
+};
+
 function absoluteUrl(url?: string | null): string {
   if (!url) {
     return "";
@@ -78,4 +85,19 @@ export const agentWorkspaceApi = {
       params: { sessionId, path },
       silent: true,
     }) as unknown as Promise<WorkspaceFileEntry>,
+
+  watchDirectory: (
+    sessionId: string,
+    params: { path?: string; recursive?: boolean } = {}
+  ) =>
+    request.post<WorkspaceWatchRegistration>(
+      "/api/agent/workspace/watch",
+      { sessionId, ...params },
+      { silent: true }
+    ) as unknown as Promise<WorkspaceWatchRegistration>,
+
+  unwatchDirectory: (watchId: string) =>
+    request.delete(`/api/agent/workspace/watch/${encodeURIComponent(watchId)}`, {
+      silent: true,
+    }) as unknown as Promise<void>,
 };

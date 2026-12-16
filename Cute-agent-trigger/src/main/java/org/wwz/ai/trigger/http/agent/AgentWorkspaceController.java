@@ -2,8 +2,10 @@ package org.wwz.ai.trigger.http.agent;
 
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.core.io.InputStreamResource;
 import org.springframework.util.StringUtils;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -17,6 +19,7 @@ import org.wwz.ai.application.agent.authorization.SessionOwnershipDeniedExceptio
 import org.wwz.ai.api.response.Response;
 import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceFileAccessDeniedException;
 import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceFileMissingException;
+import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceContent;
 import org.wwz.ai.types.agent.user.UserRequestContext;
 import org.wwz.ai.types.enums.ResponseCode;
 
@@ -117,24 +120,53 @@ public class AgentWorkspaceController {
             @RequestParam("path") String path,
             @RequestParam(name = "download", required = false) Boolean download,
             @RequestParam(name = "v", required = false) String version,
+            @RequestParam(name = "rev", required = false) String revision,
             @RequestHeader(name = HttpHeaders.IF_NONE_MATCH, required = false) String ifNoneMatch) {
+        return contentInternal(sessionId, path, download, version, revision, ifNoneMatch);
+    }
+
+    public ResponseEntity<org.springframework.core.io.Resource> content(
+            String sessionId,
+            String path,
+            Boolean download,
+            String version,
+            String ifNoneMatch) {
+        return contentInternal(sessionId, path, download, version, null, ifNoneMatch);
+    }
+
+    private ResponseEntity<org.springframework.core.io.Resource> contentInternal(
+            String sessionId,
+            String path,
+            Boolean download,
+            String version,
+            String revision,
+            String ifNoneMatch) {
         try {
             WorkspaceFileApplicationService.WorkspaceFileContent content =
                     workspaceFileApplicationService.openContent(sessionId, path);
-            String currentVersion = content.version();
+            WorkspaceContent payload = content.content();
+            if (payload instanceof WorkspaceContent.RedirectContent redirect) {
+                return redirectTo(redirect.location());
+            }
+            if (payload instanceof WorkspaceContent.SignedUrlContent signedUrl) {
+                return redirectTo(signedUrl.url());
+            }
+            WorkspaceContent.StreamContent stream = (WorkspaceContent.StreamContent) payload;
+            String currentVersion = stream.version();
             String etag = "\"" + currentVersion + "\"";
-            String encoded = URLEncoder.encode(content.fileName(), StandardCharsets.UTF_8)
+            String encoded = URLEncoder.encode(stream.fileName(), StandardCharsets.UTF_8)
                     .replace("+", "%20");
             String disposition = (Boolean.TRUE.equals(download) ? "attachment" : "inline")
                     + "; filename*=UTF-8''" + encoded;
 
             boolean versionMatches = StringUtils.hasText(version)
                     && version.equals(currentVersion);
-            String cacheControl = versionMatches
+            boolean forcedRevision = StringUtils.hasText(revision);
+            String cacheControl = versionMatches && !forcedRevision
                     ? "private, max-age=31536000, immutable"
                     : "private, no-cache";
 
-            if (matchesEtag(ifNoneMatch, etag)) {
+            if (!forcedRevision && matchesEtag(ifNoneMatch, etag)) {
                 return ResponseEntity.status(304)
                         .header(HttpHeaders.CACHE_CONTROL, cacheControl)
                         .header(HttpHeaders.ETAG, etag)
@@ -147,9 +179,9 @@ public class AgentWorkspaceController {
                     .header(HttpHeaders.CACHE_CONTROL, cacheControl)
                     .header(HttpHeaders.ETAG, etag)
                     .header("X-Workspace-Version", currentVersion)
-                    .contentLength(content.size())
-                    .contentType(parseMediaType(content.contentType()))
-                    .body(content.resource());
+                    .contentLength(stream.size())
+                    .contentType(parseMediaType(stream.contentType()))
+                    .body(new InputStreamResource(stream.opener().open()));
         } catch (WorkspaceFileAccessDeniedException e) {
             return ResponseEntity.status(403).build();
         } catch (WorkspaceFileMissingException e) {
@@ -158,6 +190,13 @@ public class AgentWorkspaceController {
             log.warn("workspace content failed sessionId={} path={}: {}", sessionId, path, e.getMessage());
             return ResponseEntity.internalServerError().build();
         }
+    }
+
+    private static ResponseEntity<org.springframework.core.io.Resource> redirectTo(String location) {
+        return ResponseEntity.status(HttpStatus.FOUND)
+                .header(HttpHeaders.CACHE_CONTROL, "private, no-cache")
+                .header(HttpHeaders.LOCATION, location)
+                .build();
     }
 
     @GetMapping("/{sessionId}/archive")

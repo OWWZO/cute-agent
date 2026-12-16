@@ -36,6 +36,7 @@ import {
   subscribeConversationProjectionProgress,
 } from "./conversationProjectionSync";
 import { emitSessionNotice } from "./sessionNoticeBus";
+import { emitSessionSnapshot } from "./sessionSnapshotBus";
 import {
   acquireSessionStreamLeadership,
   type SessionStreamLeadership,
@@ -380,12 +381,9 @@ function applyFrame(
       logEpoch: frame.payload.logEpoch || frame.logEpoch,
       seq: frame.payload.seq || frame.seq,
     });
-    // 快照是重连后的唯一收敛点：通知不会补发，这里主动让工作区
-    // 文件树重新对齐一次，避免断线期间漏掉的文件写入一直缺失。
-    emitSessionNotice(entry.sessionId, {
-      kind: "workspace.changed",
-      payload: { kind: "workspace.changed", source: "snapshot" },
-    });
+    // 快照是重连后的唯一收敛点：watcher 通知不会补发，通知监听方
+    // 重新对齐目录监听并刷新当前可见目录。
+    emitSessionSnapshot(entry.sessionId);
     return;
   }
   if (frame.frameType === "notice") {

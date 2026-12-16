@@ -26,7 +26,7 @@ describe("conversation frame contract fixture", () => {
     const notice = normalizeConversationFrame(fixtures.notice);
     expect(notice?.frameType).toBe("notice");
     expect(notice?.frameType === "notice" && notice.payload.kind).toBe(
-      "workspace.changed"
+      "workspace.watch"
     );
 
     expect(normalizeConversationFrame(fixtures.heartbeat)).toMatchObject({

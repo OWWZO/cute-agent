@@ -3,14 +3,21 @@ package org.wwz.ai.application.agent.file;
 import org.junit.Assert;
 import org.junit.Test;
 import org.mockito.Mockito;
-import org.springframework.core.io.ByteArrayResource;
-import org.springframework.core.io.Resource;
 import org.wwz.ai.application.agent.authorization.ConversationSessionAuthorizationService;
 import org.wwz.ai.domain.agent.ledger.entity.DialogueSession;
-import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceStore;
+import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceCapabilities;
+import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceChangeEvent;
+import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceContent;
+import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceContext;
+import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceEntry;
+import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceProvider;
+import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceRef;
+import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceTree;
 
+import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.function.Consumer;
 
 public class WorkspaceFileApplicationServiceTest {
 
@@ -46,13 +53,15 @@ public class WorkspaceFileApplicationServiceTest {
         WorkspaceFileApplicationService.WorkspaceFileContent content =
                 service().openContent("session-1", "notes/report.md");
 
-        Assert.assertEquals("report.md", content.fileName());
-        Assert.assertEquals(5L, content.size());
-        Assert.assertEquals("text/markdown; charset=utf-8", content.contentType());
-        Assert.assertEquals("18bcfe56800-5-0", content.version());
+        WorkspaceContent.StreamContent stream =
+                (WorkspaceContent.StreamContent) content.content();
+        Assert.assertEquals("report.md", stream.fileName());
+        Assert.assertEquals(5L, stream.size());
+        Assert.assertEquals("text/markdown; charset=utf-8", stream.contentType());
+        Assert.assertEquals("18bcfe56800-5-0", stream.version());
         Assert.assertEquals(
                 "hello",
-                new String(content.resource().getInputStream().readAllBytes(), StandardCharsets.UTF_8)
+                new String(stream.opener().open().readAllBytes(), StandardCharsets.UTF_8)
         );
     }
 
@@ -65,13 +74,39 @@ public class WorkspaceFileApplicationServiceTest {
                         .sessionId(invocation.getArgument(1))
                         .userId(invocation.getArgument(0))
                         .build());
-        return new WorkspaceFileApplicationService(authorization, store());
+        return new WorkspaceFileApplicationService(
+                authorization, new WorkspaceProviderRegistry(List.of(provider())),
+                new WorkspaceContext() {
+                    @Override
+                    public String providerId() {
+                        return "local";
+                    }
+
+                    @Override
+                    public String resolveRootSessionId(String sessionId) {
+                        return "root-1";
+                    }
+                });
     }
 
-    private static WorkspaceStore store() {
-        return new WorkspaceStore() {
+    private static WorkspaceProvider provider() {
+        return new WorkspaceProvider() {
             @Override
-            public WorkspaceTree list(String sessionId, String path, Integer limit, Integer maxDepth) {
+            public WorkspaceCapabilities capabilities() {
+                return new WorkspaceCapabilities(true, true, false, false);
+            }
+
+            @Override
+            public String providerId() {
+                return "local";
+            }
+
+            @Override
+            public WorkspaceTree list(WorkspaceRef ref,
+                                      String path,
+                                      Integer limit,
+                                      Integer maxDepth,
+                                      boolean includeDirectories) {
                 return new WorkspaceTree(
                         List.of(fileEntry()),
                         false,
@@ -80,7 +115,7 @@ public class WorkspaceFileApplicationServiceTest {
             }
 
             @Override
-            public WorkspaceEntry stat(String sessionId, String path) {
+            public WorkspaceEntry stat(WorkspaceRef ref, String path) {
                 if ("notes".equals(path)) {
                     return new WorkspaceEntry("notes", "notes", true, 0L, 1L, "1-0-0", null);
                 }
@@ -88,17 +123,37 @@ public class WorkspaceFileApplicationServiceTest {
             }
 
             @Override
-            public WorkspaceContent open(String sessionId, String path) {
-                Resource resource = new ByteArrayResource(
-                        "hello".getBytes(StandardCharsets.UTF_8)
-                );
-                return new WorkspaceContent(
+            public WorkspaceContent open(WorkspaceRef ref, String path) {
+                return new WorkspaceContent.StreamContent(
                         "report.md",
                         5L,
                         "text/markdown; charset=utf-8",
                         "18bcfe56800-5-0",
-                        resource
+                        () -> new ByteArrayInputStream(
+                                "hello".getBytes(StandardCharsets.UTF_8))
                 );
+            }
+
+            @Override
+            public void writeArchive(WorkspaceRef ref, java.io.OutputStream outputStream) {
+                throw new UnsupportedOperationException();
+            }
+
+            @Override
+            public WorkspaceWatch watch(WorkspaceRef ref, String relativeDir, boolean recursive) {
+                throw new UnsupportedOperationException();
+            }
+
+            @Override
+            public AutoCloseable subscribe(WorkspaceRef ref,
+                                           String watchId,
+                                           Consumer<WorkspaceChangeEvent> listener) {
+                throw new UnsupportedOperationException();
+            }
+
+            @Override
+            public void unwatch(WorkspaceRef ref, String watchId) {
+                throw new UnsupportedOperationException();
             }
 
             private WorkspaceEntry fileEntry() {

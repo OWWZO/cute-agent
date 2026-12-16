@@ -7,7 +7,6 @@ import org.springframework.stereotype.Component;
 import org.wwz.ai.domain.agent.adapter.port.SubAgentSessionIdentity;
 import org.wwz.ai.domain.agent.adapter.port.SubAgentSessionPort;
 import org.wwz.ai.domain.agent.adapter.port.SubAgentSessionStreamPort;
-import org.wwz.ai.domain.agent.adapter.port.WorkspaceFileUiEventPort;
 import org.wwz.ai.domain.agent.ledger.model.ExecutionLedgerConstants;
 import org.wwz.ai.domain.agent.ledger.ExecutionLedgerRunSupport;
 import org.wwz.ai.domain.agent.memory.SessionWorkingMemoryService;
@@ -530,8 +529,6 @@ public class SubAgentRunner {
         bindParentChildIdentity(parentContext, parentToolUseId, childSessionId, childRequestId);
         Printer isolatedChildPrinter = openIsolatedChildStream(
                 parentContext, childSessionId, childRequestId, prompt);
-        // 隔离流不可用时仍沿用父流透传，但文件事件必须同时进根会话总线：
-        // 后台子 Agent 的父 run 已收尾，父流不是可靠的会话级观察通道。
         Printer delegateChildPrinter = isolatedChildPrinter != null
                 ? isolatedChildPrinter
                 : SubAgentContextFactory.wrapParentPrinter(
@@ -540,16 +537,16 @@ public class SubAgentRunner {
                         agentId,
                         definition.getAgentType(),
                         description);
-        Printer childEventPrinter = WorkspaceFileEventPrinter.wrap(
-                delegateChildPrinter,
-                resolveWorkspaceFileUiEventPort(parentContext),
-                resolveRootSessionId(parentContext),
-                childSessionId,
-                childRequestId,
-                parentToolUseId,
-                agentId,
-                definition.getAgentType(),
-                isolatedChildPrinter == null);
+        Printer childEventPrinter = isolatedChildPrinter == null
+                ? WorkspaceOnlyPrinter.wrap(
+                        delegateChildPrinter,
+                        resolveRootSessionId(parentContext),
+                        childSessionId,
+                        childRequestId,
+                        parentToolUseId,
+                        agentId,
+                        definition.getAgentType())
+                : delegateChildPrinter;
 
         final AgentContext childContext;
         try {
@@ -1003,15 +1000,6 @@ public class SubAgentRunner {
         return StringUtils.defaultIfBlank(
                 SubAgentContextFactory.rootSessionId(parentContext),
                 parentContext.fileScopeId());
-    }
-
-    private static WorkspaceFileUiEventPort resolveWorkspaceFileUiEventPort(AgentContext parentContext) {
-        CuteRuntimeDependencies dependencies = parentContext == null
-                ? null
-                : parentContext.getRuntimeDependencies();
-        return dependencies == null
-                ? null
-                : dependencies.getOptionalWorkspaceFileUiEventPort();
     }
 
     /**

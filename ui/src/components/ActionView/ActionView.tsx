@@ -101,11 +101,31 @@ import {
   type WorkspaceTabViewMode,
 } from "./workspaceTabStateCache";
 import { mergeFileTabWithCatalog } from "./fileTabFreshness";
+import { useWorkspaceFilePreviewWatch } from "./useWorkspaceFilePreviewWatch";
 
 // ZCode PreviewPane.tsx:1596-1605 —— 头部操作一律 ghost 图标按钮：rounded-lg、
 // 三级前景、hover 才升到主前景；不用实心底色，保持头部安静。
 const iconBtnClass =
   "cute-action-icon flex h-7 w-7 items-center justify-center rounded-lg text-foreground-subtle transition-colors hover:bg-surface-hover hover:text-foreground";
+
+function appendPreviewRevision(url: string, generation: number): string {
+  if (!url || generation <= 0) {
+    return url;
+  }
+  try {
+    const base =
+      typeof window !== "undefined" && window.location?.origin
+        ? window.location.origin
+        : "http://localhost";
+    const parsed = new URL(url, base);
+    parsed.searchParams.set("rev", String(generation));
+    return /^https?:/i.test(url)
+      ? parsed.toString()
+      : `${parsed.pathname}${parsed.search}${parsed.hash}`;
+  } catch {
+    return `${url}${url.includes("?") ? "&" : "?"}rev=${generation}`;
+  }
+}
 
 /**
  * 新 tab 的打开时刻。
@@ -324,7 +344,7 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
   const [selectedKey, setSelectedKey] = useState<string>(
     () => readWorkspaceTabState(workspaceStateKey).selectedKey
   );
-  const [refreshToken, setRefreshToken] = useState(0);
+  const [reloadGeneration, setReloadGeneration] = useState(0);
   /**
    * 手动 stat 得到的版本覆盖。
    *
@@ -975,11 +995,25 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
    * 空态卡随之消失；`empty` 的含义是「宿主该把整个工作区收起」。
    */
   const paneMode = resolveWorkspacePaneMode(selectedTab);
-  const previewUrl = toFilePreviewUrl(
+  const rawPreviewUrl = toFilePreviewUrl(
     selectedFile?.previewUrl || selectedFile?.url || ""
   );
+  const previewUrl = appendPreviewRevision(rawPreviewUrl, reloadGeneration);
   const downloadUrl =
     selectedFile?.downloadUrl || selectedFile?.url || "";
+  const previewFile = useMemo(() => {
+    if (!selectedFile) {
+      return undefined;
+    }
+    return {
+      ...selectedFile,
+      url: appendPreviewRevision(
+        toFilePreviewUrl(selectedFile.url || selectedFile.previewUrl || ""),
+        reloadGeneration
+      ),
+      previewUrl,
+    };
+  }, [previewUrl, reloadGeneration, selectedFile]);
   const selectedExt = (
     selectedFile?.type ||
     selectedFile?.name?.split(".").pop() ||
@@ -1003,10 +1037,11 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
    * 版本没变时保留当前 URL，让浏览器命中缓存；版本变化时更新 URL，renderer 自然
    * 重新读取。这样既不会出现 60 秒陈旧，也不会每次刷新都重下整份大文件。
    */
-  const refreshActiveFile = useMemoizedFn(async () => {
+  const refreshActiveFile = useMemoizedFn(
+    async (source: "manual" | "watcher" = "manual", invalidated = false) => {
     const relativePath = selectedFile?.relativePath || selectedFile?.originFileName;
     if (!relativePath || !workspaceStateKey) {
-      setRefreshToken((n) => n + 1);
+      setReloadGeneration((n) => n + 1);
       return;
     }
     try {
@@ -1014,9 +1049,13 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
         workspaceStateKey,
         relativePath
       );
-      const latest = toChatWorkspaceFile(entry);
+      const latest = {
+        ...(toChatWorkspaceFile(entry) as WorkspaceFileItem),
+        missing: false,
+        missingReason: "",
+      };
       const selectedKey = workspaceFileKey(selectedFile);
-      const latestFile = latest as WorkspaceFileItem;
+      const latestFile = latest;
       setFileOverrides((prev) => {
         const next = new Map(prev);
         next.set(workspaceFileKey(latestFile), latestFile);
@@ -1033,7 +1072,9 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
           );
         })
       );
-      if (selectedFile?.version && latest.version === selectedFile.version) {
+      if (source === "watcher") {
+        setReloadGeneration((n) => n + 1);
+      } else if (selectedFile?.version && latest.version === selectedFile.version) {
         toast.success("文件未变化");
       }
     } catch (error) {
@@ -1041,8 +1082,43 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
         error instanceof Error && error.message
           ? error.message
           : "刷新文件失败";
+      if (source === "watcher") {
+        if (invalidated || /不存在|not found|404/i.test(message)) {
+          const selectedKey = workspaceFileKey(selectedFile);
+          const missingFile: WorkspaceFileItem = {
+            ...(selectedFile as WorkspaceFileItem),
+            missing: true,
+            missingReason: message || "文件不存在",
+          };
+          setFileOverrides((prev) => {
+            const next = new Map(prev);
+            next.set(selectedKey, missingFile);
+            return next;
+          });
+          setOpenTabs((prev) =>
+            prev.map((tab) =>
+              workspaceTabKey(tab) === selectedKey && !isTaskTab(tab)
+                ? missingFile
+                : tab
+            )
+          );
+          setReloadGeneration((n) => n + 1);
+        }
+        return;
+      }
       toast.error(message);
     }
+  });
+
+  useWorkspaceFilePreviewWatch({
+    sessionId: workspaceSessionId || workspaceStateKey,
+    relativePath: selectedFile
+      ? selectedFile.relativePath || selectedFile.originFileName
+      : undefined,
+    enabled: active && paneMode === "file" && Boolean(selectedFile),
+    onFileChanged: ({ invalidated }) => {
+      void refreshActiveFile("watcher", invalidated);
+    },
   });
 
   const handleOpenExternal = useMemoizedFn(() => {
@@ -1264,6 +1340,7 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
                 type="button"
                 className={iconBtnClass}
                 title="在新窗口打开"
+                aria-label="在新窗口打开"
                 onClick={handleOpenExternal}
               >
                 <ExternalLink className="h-3.5 w-3.5" />
@@ -1432,6 +1509,7 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
                       type="button"
                       className={iconBtnClass}
                       title="复制链接"
+                      aria-label="复制链接"
                       onClick={handleCopyLink}
                     >
                       <Link2 className="h-3.5 w-3.5" />
@@ -1441,6 +1519,7 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
                     type="button"
                     className={iconBtnClass}
                     title="刷新"
+                    aria-label="刷新"
                     onClick={() => void refreshActiveFile()}
                   >
                     <RefreshCw className="h-3.5 w-3.5" />
@@ -1449,6 +1528,7 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
                     type="button"
                     className={iconBtnClass}
                     title="下载"
+                    aria-label="下载"
                     disabled={!downloadUrl}
                     onClick={handleDownload}
                   >
@@ -1459,6 +1539,7 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
                       type="button"
                       className={iconBtnClass}
                       title="收藏"
+                      aria-label="收藏"
                     >
                       <Star className="h-3.5 w-3.5" />
                     </button>
@@ -1469,7 +1550,7 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
 
             <div
               className="tab-content-enter flex min-h-0 flex-1 flex-col overflow-hidden bg-background"
-              key={`${workspaceFileKey(selectedFile)}-${selectedFile.version || ""}-${refreshToken}-${viewMode}`}
+              key={`${workspaceFileKey(selectedFile)}-${selectedFile.version || ""}-${reloadGeneration}-${viewMode}`}
             >
               <div
                 className={
@@ -1481,7 +1562,7 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
                 <FileList
                   taskList={taskList}
                   filesOverride={catalog}
-                  activeFile={selectedFile}
+                  activeFile={previewFile}
                   embedded
                   forceSource={forceSource}
                 />

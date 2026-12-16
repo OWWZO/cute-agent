@@ -3,15 +3,20 @@ import { createRoot } from "react-dom/client";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { emitSessionNotice } from "@/conversation/data/sessionNoticeBus";
+import { emitSessionSnapshot } from "@/conversation/data/sessionSnapshotBus";
 import { useWorkspaceDirectoryBrowser } from "./useWorkspaceDirectoryBrowser";
 
 const listWorkspaceFiles = vi.hoisted(() => vi.fn());
 const statWorkspaceFile = vi.hoisted(() => vi.fn());
+const watchWorkspaceDirectory = vi.hoisted(() => vi.fn());
+const unwatchWorkspaceDirectory = vi.hoisted(() => vi.fn());
 
 vi.mock("@/services/agentWorkspace", () => ({
   agentWorkspaceApi: {
     listFiles: listWorkspaceFiles,
     statFile: statWorkspaceFile,
+    watchDirectory: watchWorkspaceDirectory,
+    unwatchDirectory: unwatchWorkspaceDirectory,
   },
   toChatWorkspaceFile: (entry: {
     relativePath: string;
@@ -268,6 +273,15 @@ describe("useWorkspaceDirectoryBrowser", () => {
       ...fileEntry("notes/report.md", "report.md"),
       size: 24,
     });
+    watchWorkspaceDirectory.mockImplementation(
+      async (sessionId: string, params: { path?: string }) => ({
+        watchId: `watch-${params?.path || "root"}`,
+        rootSessionId: sessionId,
+        dirPath: params?.path || "",
+        recursive: false,
+      })
+    );
+    unwatchWorkspaceDirectory.mockResolvedValue(undefined);
   });
 
   it("打开时才加载根层，展开目录只请求该目录一层并复用缓存", async () => {
@@ -319,7 +333,7 @@ describe("useWorkspaceDirectoryBrowser", () => {
     await root.unmount();
   });
 
-  it("workspace.changed 带路径时只 stat 已加载目录里的文件，不重扫整棵树", async () => {
+  it("workspace.watch 只刷新变化目录这一层，不扫描整棵树", async () => {
     const root = renderHook(() =>
       useWorkspaceDirectoryBrowser({
         sessionId: "session-a",
@@ -329,29 +343,39 @@ describe("useWorkspaceDirectoryBrowser", () => {
     await root.render();
     await root.flush();
     await act(async () => {
-      await root.result.current.ensureDirectory("notes");
+      root.result.current.toggleDirectory("notes", true);
     });
     await root.flush();
+    await root.flush();
     listWorkspaceFiles.mockClear();
+    listWorkspaceFiles.mockResolvedValueOnce({
+      files: [{ ...fileEntry("notes/report.md", "report.md"), size: 24 }],
+      truncated: false,
+      total: 1,
+    });
 
     await act(async () => {
       emitSessionNotice("session-a", {
-        kind: "workspace.changed",
+        kind: "workspace.watch",
         payload: {
-          kind: "workspace.changed",
-          rootSessionId: "session-a",
-          paths: ["notes/report.md"],
+          kind: "workspace.watch",
+          source: "watcher",
+          sessionId: "session-a",
+          watchId: "watch-notes",
+          dirPath: "notes",
+          changedPath: "notes/report.md",
+          eventType: "changed",
         },
       });
-      await new Promise((resolve) => setTimeout(resolve, 160));
+      await new Promise((resolve) => setTimeout(resolve, 360));
     });
     await root.flush();
 
-    expect(statWorkspaceFile).toHaveBeenCalledWith(
+    expect(listWorkspaceFiles).toHaveBeenCalledWith(
       "session-a",
-      "notes/report.md"
+      expect.objectContaining({ path: "notes" })
     );
-    expect(listWorkspaceFiles).not.toHaveBeenCalled();
+    expect(statWorkspaceFile).not.toHaveBeenCalled();
     const notes = root.result.current.nodes[0];
     if (notes?.kind === "dir") {
       const report = notes.children.find(
@@ -382,6 +406,68 @@ describe("useWorkspaceDirectoryBrowser", () => {
     expect(listWorkspaceFiles).toHaveBeenLastCalledWith(
       "session-b",
       expect.objectContaining({ maxDepth: 1, includeDirectories: true })
+    );
+    await root.unmount();
+  });
+
+  it("展开目录时注册 watcher，折叠和卸载时释放", async () => {
+    const root = renderHook(() =>
+      useWorkspaceDirectoryBrowser({
+        sessionId: "session-a",
+        enabled: true,
+      })
+    );
+    await root.render();
+    await root.flush();
+    expect(watchWorkspaceDirectory).toHaveBeenCalledWith(
+      "session-a",
+      expect.objectContaining({ path: undefined, recursive: false })
+    );
+
+    await act(async () => {
+      root.result.current.toggleDirectory("notes", true);
+    });
+    await root.flush();
+    expect(watchWorkspaceDirectory).toHaveBeenCalledWith(
+      "session-a",
+      expect.objectContaining({ path: "notes", recursive: false })
+    );
+
+    await act(async () => {
+      root.result.current.toggleDirectory("notes", false);
+    });
+    await root.flush();
+    expect(unwatchWorkspaceDirectory).toHaveBeenCalledWith("watch-notes");
+
+    await root.unmount();
+    expect(unwatchWorkspaceDirectory).toHaveBeenCalledWith("watch-root");
+  });
+
+  it("会话快照到达时重新对齐 watcher 并刷新根目录", async () => {
+    const root = renderHook(() =>
+      useWorkspaceDirectoryBrowser({
+        sessionId: "session-a",
+        enabled: true,
+      })
+    );
+    await root.render();
+    await root.flush();
+    listWorkspaceFiles.mockClear();
+    watchWorkspaceDirectory.mockClear();
+
+    await act(async () => {
+      emitSessionSnapshot("session-a");
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    await root.flush();
+
+    expect(listWorkspaceFiles).toHaveBeenCalledWith(
+      "session-a",
+      expect.objectContaining({ maxDepth: 1, includeDirectories: true })
+    );
+    expect(watchWorkspaceDirectory).toHaveBeenCalledWith(
+      "session-a",
+      expect.objectContaining({ path: undefined, recursive: false })
     );
     await root.unmount();
   });

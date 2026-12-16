@@ -351,17 +351,6 @@ public class ConversationLiveProjectorTest {
     }
 
     @Test
-    public void workspaceFileControlFrameIsNotARow() {
-        Fixture fixture = new Fixture();
-        AgentSessionStreamFrame control = AgentSessionStreamFrame.builder()
-                .runId("req-1")
-                .packageType("workspace_file")
-                .build();
-
-        Assert.assertTrue(fixture.projector.onFrame(control).isEmpty());
-    }
-
-    @Test
     public void sessionScopedRunIdMustNotCreateTurn() {
         Fixture fixture = new Fixture();
         AgentSessionStreamFrame frame = AgentSessionStreamFrame.builder()

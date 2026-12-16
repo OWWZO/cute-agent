@@ -3,19 +3,33 @@ package org.wwz.ai.test.infrastructure;
 import org.junit.Assert;
 import org.junit.Test;
 import org.mockito.Mockito;
+import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceContent;
+import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceEntry;
 import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceFileAccessDeniedException;
 import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceFileMissingException;
 import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspacePathGuard;
+import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceProvider;
+import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceRef;
 import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceService;
-import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceStore;
-import org.wwz.ai.infrastructure.workspace.LocalFsWorkspaceStore;
+import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceTree;
+import org.wwz.ai.infrastructure.workspace.LocalFsWorkspaceProvider;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.util.List;
+import java.util.HashSet;
+import java.util.Set;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
 
-public class LocalFsWorkspaceStoreTest {
+public class LocalFsWorkspaceProviderTest {
+
+    private static final WorkspaceRef REF =
+            new WorkspaceRef("local", "session-1", "session-1");
 
     @Test
     public void listsFilesAndExcludesInternalDirectories() throws Exception {
@@ -24,10 +38,10 @@ public class LocalFsWorkspaceStoreTest {
         Files.createDirectories(root.resolve("node_modules/pkg"));
         Files.writeString(root.resolve("node_modules/pkg/index.js"), "hidden", StandardCharsets.UTF_8);
 
-        WorkspaceStore.WorkspaceTree tree = store(root).list("session-1", null, 100, 8);
+        WorkspaceTree tree = provider(root).list(REF, null, 100, 8, false);
 
         List<String> paths = tree.files().stream()
-                .map(WorkspaceStore.WorkspaceEntry::relativePath)
+                .map(WorkspaceEntry::relativePath)
                 .toList();
         Assert.assertEquals(List.of("report.md"), paths);
         Assert.assertFalse(tree.truncated());
@@ -43,16 +57,15 @@ public class LocalFsWorkspaceStoreTest {
         Files.createDirectories(root.resolve("node_modules/pkg"));
         Files.writeString(root.resolve("node_modules/pkg/index.js"), "hidden", StandardCharsets.UTF_8);
 
-        WorkspaceStore.WorkspaceTree tree =
-                store(root).list("session-1", null, 100, 1, true);
+        WorkspaceTree tree = provider(root).list(REF, null, 100, 1, true);
 
         List<String> paths = tree.files().stream()
-                .map(WorkspaceStore.WorkspaceEntry::relativePath)
+                .map(WorkspaceEntry::relativePath)
                 .toList();
         Assert.assertEquals(2, paths.size());
         Assert.assertTrue(paths.contains("notes"));
         Assert.assertTrue(paths.contains("root.txt"));
-        WorkspaceStore.WorkspaceEntry notes = tree.files().stream()
+        WorkspaceEntry notes = tree.files().stream()
                 .filter(entry -> "notes".equals(entry.relativePath()))
                 .findFirst()
                 .orElseThrow();
@@ -68,11 +81,10 @@ public class LocalFsWorkspaceStoreTest {
         Files.writeString(root.resolve("notes/report.md"), "hello", StandardCharsets.UTF_8);
         Files.writeString(root.resolve("notes/sub/child.md"), "child", StandardCharsets.UTF_8);
 
-        WorkspaceStore.WorkspaceTree tree =
-                store(root).list("session-1", "notes", 100, 1, true);
+        WorkspaceTree tree = provider(root).list(REF, "notes", 100, 1, true);
 
         List<String> paths = tree.files().stream()
-                .map(WorkspaceStore.WorkspaceEntry::relativePath)
+                .map(WorkspaceEntry::relativePath)
                 .toList();
         Assert.assertEquals(2, paths.size());
         Assert.assertTrue(paths.contains("notes/report.md"));
@@ -87,8 +99,7 @@ public class LocalFsWorkspaceStoreTest {
         Files.createDirectories(root.resolve("alpha"));
         Files.writeString(root.resolve("root.txt"), "root", StandardCharsets.UTF_8);
 
-        WorkspaceStore.WorkspaceTree tree =
-                store(root).list("session-1", null, 2, 1, true);
+        WorkspaceTree tree = provider(root).list(REF, null, 2, 1, true);
 
         Assert.assertEquals(2, tree.files().size());
         Assert.assertFalse(tree.truncated());
@@ -98,7 +109,7 @@ public class LocalFsWorkspaceStoreTest {
     public void returnsEmptyTreeWhenWorkspaceRootDoesNotExist() throws Exception {
         Path root = Files.createTempDirectory("workspace-file-absent").resolve("absent");
 
-        WorkspaceStore.WorkspaceTree tree = store(root).list("session-1", null, 100, 8);
+        WorkspaceTree tree = provider(root).list(REF, null, 100, 8, false);
 
         Assert.assertTrue(tree.files().isEmpty());
         Assert.assertFalse(tree.truncated());
@@ -107,7 +118,7 @@ public class LocalFsWorkspaceStoreTest {
     @Test(expected = WorkspaceFileAccessDeniedException.class)
     public void rejectsPathTraversal() throws Exception {
         Path root = Files.createTempDirectory("workspace-file-guard");
-        store(root).stat("session-1", "../outside.txt");
+        provider(root).stat(REF, "../outside.txt");
     }
 
     @Test
@@ -115,15 +126,15 @@ public class LocalFsWorkspaceStoreTest {
         Path root = Files.createTempDirectory("workspace-file-content");
         Files.writeString(root.resolve("report.md"), "hello", StandardCharsets.UTF_8);
 
-        WorkspaceStore.WorkspaceContent content =
-                store(root).open("session-1", "report.md");
+        WorkspaceContent content = provider(root).open(REF, "report.md");
+        WorkspaceContent.StreamContent stream = (WorkspaceContent.StreamContent) content;
 
-        Assert.assertEquals("report.md", content.fileName());
-        Assert.assertEquals(5L, content.size());
-        Assert.assertTrue(content.contentType().startsWith("text/markdown"));
+        Assert.assertEquals("report.md", stream.fileName());
+        Assert.assertEquals(5L, stream.size());
+        Assert.assertTrue(stream.contentType().startsWith("text/markdown"));
         Assert.assertEquals(
                 "hello",
-                new String(content.resource().getInputStream().readAllBytes(), StandardCharsets.UTF_8)
+                new String(stream.opener().open().readAllBytes(), StandardCharsets.UTF_8)
         );
     }
 
@@ -131,17 +142,17 @@ public class LocalFsWorkspaceStoreTest {
     public void reportsSameVersionForListStatAndOpen() throws Exception {
         Path root = Files.createTempDirectory("workspace-file-version");
         Files.writeString(root.resolve("report.md"), "hello", StandardCharsets.UTF_8);
-        LocalFsWorkspaceStore store = store(root);
+        LocalFsWorkspaceProvider provider = provider(root);
 
-        WorkspaceStore.WorkspaceEntry listed = store
-                .list("session-1", null, 100, 8)
+        WorkspaceEntry listed = provider
+                .list(REF, null, 100, 8, false)
                 .files()
                 .stream()
                 .filter(entry -> "report.md".equals(entry.relativePath()))
                 .findFirst()
                 .orElseThrow();
-        WorkspaceStore.WorkspaceEntry stat = store.stat("session-1", "report.md");
-        WorkspaceStore.WorkspaceContent content = store.open("session-1", "report.md");
+        WorkspaceEntry stat = provider.stat(REF, "report.md");
+        WorkspaceContent content = provider.open(REF, "report.md");
 
         Assert.assertNotNull(listed.version());
         Assert.assertEquals(listed.version(), stat.version());
@@ -153,11 +164,11 @@ public class LocalFsWorkspaceStoreTest {
         Path root = Files.createTempDirectory("workspace-file-version-change");
         Path file = root.resolve("report.md");
         Files.writeString(file, "hello", StandardCharsets.UTF_8);
-        LocalFsWorkspaceStore store = store(root);
-        String before = store.stat("session-1", "report.md").version();
+        LocalFsWorkspaceProvider provider = provider(root);
+        String before = provider.stat(REF, "report.md").version();
 
         Files.writeString(file, "hello, workspace", StandardCharsets.UTF_8);
-        String after = store.stat("session-1", "report.md").version();
+        String after = provider.stat(REF, "report.md").version();
 
         Assert.assertNotEquals(before, after);
     }
@@ -165,13 +176,70 @@ public class LocalFsWorkspaceStoreTest {
     @Test(expected = WorkspaceFileMissingException.class)
     public void openingMissingFileFails() throws Exception {
         Path root = Files.createTempDirectory("workspace-file-missing");
-        store(root).open("session-1", "absent.md");
+        provider(root).open(REF, "absent.md");
     }
 
-    private static LocalFsWorkspaceStore store(Path root) {
+    @Test
+    public void archiveKeepsLegitimateDoubleDotFileName() throws Exception {
+        Path root = Files.createTempDirectory("workspace-archive");
+        Files.writeString(root.resolve("a..b.txt"), "visible", StandardCharsets.UTF_8);
+
+        Set<String> entries = archiveEntries(provider(root), root);
+
+        Assert.assertTrue(entries.contains("a..b.txt"));
+    }
+
+    @Test
+    public void archiveSkipsSymbolicLinkThatEscapesWorkspace() throws Exception {
+        Path temp = Files.createTempDirectory("workspace-archive-link");
+        Path root = Files.createDirectory(temp.resolve("root"));
+        Path outside = Files.writeString(
+                temp.resolve("outside.txt"), "secret", StandardCharsets.UTF_8);
+        try {
+            Files.createSymbolicLink(root.resolve("leak.txt"), outside);
+        } catch (UnsupportedOperationException | IOException e) {
+            org.junit.Assume.assumeNoException("当前文件系统不支持符号链接", e);
+        }
+
+        Set<String> entries = archiveEntries(provider(root), root);
+
+        Assert.assertFalse(entries.contains("leak.txt"));
+    }
+
+    @Test
+    public void archiveZipsNestedFilesWithRelativePaths() throws Exception {
+        Path root = Files.createTempDirectory("workspace-archive-nested");
+        Files.createDirectories(root.resolve("site/css"));
+        Files.writeString(root.resolve("site/index.html"), "<html></html>", StandardCharsets.UTF_8);
+        Files.writeString(root.resolve("site/css/style.css"), "body{}", StandardCharsets.UTF_8);
+
+        Set<String> entries = archiveEntries(provider(root), root);
+
+        Assert.assertTrue(entries.contains("site/index.html"));
+        Assert.assertTrue(entries.contains("site/css/style.css"));
+    }
+
+    private static Set<String> archiveEntries(
+            LocalFsWorkspaceProvider provider, Path root) throws IOException {
+        Assert.assertTrue(Files.isDirectory(root));
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        provider.writeArchive(REF, output);
+
+        Set<String> entries = new HashSet<>();
+        try (ZipInputStream zip = new ZipInputStream(
+                new ByteArrayInputStream(output.toByteArray()), StandardCharsets.UTF_8)) {
+            ZipEntry entry;
+            while ((entry = zip.getNextEntry()) != null) {
+                entries.add(entry.getName().replace('\\', '/'));
+            }
+        }
+        return entries;
+    }
+
+    private static LocalFsWorkspaceProvider provider(Path root) {
         WorkspaceService workspace = Mockito.mock(WorkspaceService.class);
         Mockito.when(workspace.isEnabled()).thenReturn(true);
         Mockito.when(workspace.resolveSessionWorkspaceRootReadOnly("session-1")).thenReturn(root);
-        return new LocalFsWorkspaceStore(workspace, new WorkspacePathGuard());
+        return new LocalFsWorkspaceProvider(workspace, new WorkspacePathGuard());
     }
 }

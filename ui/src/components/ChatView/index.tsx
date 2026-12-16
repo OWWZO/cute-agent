@@ -248,11 +248,6 @@ type Props = {
   /** 按需补拉一次会话文件清单：结论卡需要匹配文件路径时触发。 */
   onEnsureSessionFiles?: () => Promise<unknown> | void;
   onTurnSettled?: () => void;
-  onWorkspaceFilesChanged?: (
-    sessionId: string,
-    files: CHAT.TFile[],
-    paths?: string[]
-  ) => void;
   onWorkspaceFilesSync?: (sessionId: string) => void;
   onSessionTitleChanged?: (
     sessionId: string,
@@ -521,7 +516,6 @@ const ChatView: CuteType.FC<Props> = (props) => {
     sessionWorkspaceFilesLoaded = false,
     onEnsureSessionFiles,
     onTurnSettled,
-    onWorkspaceFilesChanged,
     onWorkspaceFilesSync,
     onSessionTitleChanged,
     onRequestRunReplay,
@@ -825,7 +819,6 @@ const ChatView: CuteType.FC<Props> = (props) => {
     onTurnSettled: () => {
       onTurnSettled?.();
     },
-    onWorkspaceFilesChanged,
     onWorkspaceFilesSync,
     onSessionTitleChanged,
     canonicalRunSettled,

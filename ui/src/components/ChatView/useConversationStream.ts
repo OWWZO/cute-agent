@@ -13,7 +13,6 @@ import {
   updateActiveRunEvent,
 } from "@/utils/activeRunStorage";
 import { normalizeEventData } from "@/utils/chat";
-import { readWorkspaceFileEvent } from "@/utils/chat/workspaceFileEvents";
 import querySSE from "@/utils/querySSE";
 import {
   AGENT_TYPE_PLAN_SOLVE,
@@ -35,7 +34,6 @@ import {
   shouldOpenFollowStream,
 } from "@/conversation/data/canonicalStreamMode";
 import {
-  emitSessionNotice,
   subscribeSessionNotice,
   type SessionNotice,
 } from "@/conversation/data/sessionNoticeBus";
@@ -131,7 +129,6 @@ const SESSION_CONTROL_PACKAGES = new Set([
   "background_task_settled",
   "run_wake",
   "run_wake_failed",
-  "workspace_file",
   "session_title",
 ]);
 
@@ -160,11 +157,6 @@ type UseConversationStreamOptions = {
   onPrepareStreamingWorkspace?: () => void;
   onTokenUseUp?: () => void;
   onTurnSettled?: () => void;
-  onWorkspaceFilesChanged?: (
-    sessionId: string,
-    files: CHAT.TFile[],
-    paths?: string[]
-  ) => void;
   /** 控制流重连/首次建立时强制与服务端 /files 对齐，补偿漏帧。 */
   onWorkspaceFilesSync?: (sessionId: string) => void;
   /** AI 生成或用户手动重命名后，服务端通过 notice 推送最新标题与来源。 */
@@ -201,27 +193,6 @@ const CONNECTION_LOST_HINT = "连接暂时断开，任务仍在后台执行";
 const CONCURRENT_RUN_HINT =
   "已有任务在进行中，请等待完成或先停止后再试";
 const HELD_MESSAGE_HINT = "消息已保留，发送新消息后继续";
-
-function emitWorkspaceChangedNotice(
-  rootSessionId: string,
-  files: CHAT.TFile[]
-): void {
-  if (!rootSessionId) {
-    return;
-  }
-  const paths = files
-    .map((file) => file.relativePath || file.originFileName || "")
-    .map((path) => path.trim())
-    .filter(Boolean);
-  emitSessionNotice(rootSessionId, {
-    kind: "workspace.changed",
-    payload: {
-      kind: "workspace.changed",
-      rootSessionId,
-      ...(paths.length ? { paths } : {}),
-    },
-  });
-}
 
 type IngressRetry = {
   requestId: string;
@@ -330,7 +301,6 @@ export function useConversationStream(
     onPrepareStreamingWorkspace,
     onTokenUseUp,
     onTurnSettled,
-    onWorkspaceFilesChanged,
     onWorkspaceFilesSync,
     onSessionTitleChanged,
     canonicalRunSettled = false,
@@ -410,23 +380,8 @@ export function useConversationStream(
     }
   });
 
-  /**
-   * Workspace file events are published to a session-level file list instead
-   * of becoming timeline tasks. Child relays carry workspaceOnly so they can
-   * update the file tree without crossing the sub-agent content boundary.
-   */
   const applyStreamEventData = useMemoizedFn(
     (eventData: MESSAGE.EventData, currentChat: CHAT.ChatItem) => {
-      const workspaceEvent = readWorkspaceFileEvent(eventData);
-      if (workspaceEvent) {
-        const rootSessionId =
-          workspaceEvent.rootSessionId || conversation.sessionId;
-        onWorkspaceFilesChanged?.(
-          rootSessionId,
-          workspaceEvent.files
-        );
-        emitWorkspaceChangedNotice(rootSessionId, workspaceEvent.files);
-      }
       const contextUsage = settleContextUsage(
         currentChat.contextUsage,
         readContextUsage(eventData)
@@ -495,31 +450,6 @@ export function useConversationStream(
         entry.requestId === requestId &&
         !entry.controller.signal.aborted
       );
-    }
-  );
-
-  /**
-   * 根会话文件事件总线帧：只更新左侧文件列表，不进入任何聊天时间线。
-   * 主对话流、续跑流和常驻控制流都会收到同一条帧，必须幂等消费。
-   */
-  const applyWorkspaceFileControlFrame = useMemoizedFn(
-    (data: AgentAnswerEnvelope, fallbackSessionId: string): boolean => {
-      if (data.packageType !== "workspace_file") {
-        return false;
-      }
-      const workspaceEvent = readWorkspaceFileEvent(
-        normalizeEventData(data.resultMap?.eventData ?? data.resultMap)
-      );
-      if (workspaceEvent) {
-        const rootSessionId =
-          workspaceEvent.rootSessionId || fallbackSessionId;
-        onWorkspaceFilesChanged?.(
-          rootSessionId,
-          workspaceEvent.files
-        );
-        emitWorkspaceChangedNotice(rootSessionId, workspaceEvent.files);
-      }
-      return true;
     }
   );
 
@@ -653,9 +583,6 @@ export function useConversationStream(
         parser: parseAgentAnswer,
         handleMessage: (data) => {
           sawAnyFrame = true;
-          if (applyWorkspaceFileControlFrame(data, sessionId)) {
-            return true;
-          }
           if (!isSessionCardPatchFrame(data)) {
             // 不关心的帧正常消费游标，避免每次重连都从旧位置重放。
             return true;
@@ -1402,9 +1329,6 @@ export function useConversationStream(
       const { finished, resultMap, packageType } = data;
       // 到达这里的都是本条流真正投递出来的帧（含控制帧），据此判断「空流」。
       sawAnyFrame = true;
-      if (applyWorkspaceFileControlFrame(data, sessionId)) {
-        return;
-      }
       if (packageType === "background_task_settled") {
         const parentRequestId = String(
           (data.resultMap as Record<string, unknown> | undefined)?.parentRequestId
@@ -1804,18 +1728,6 @@ export function useConversationStream(
       return;
     }
     return subscribeSessionNotice(sessionId, (notice) => {
-      if (notice.kind === "workspace.changed") {
-        const rootSessionId = String(
-          notice.payload.rootSessionId || sessionId
-        );
-        const paths = Array.isArray(notice.payload.paths)
-          ? notice.payload.paths
-              .map((path) => String(path || "").trim())
-              .filter(Boolean)
-          : [];
-        onWorkspaceFilesChanged?.(rootSessionId, [], paths);
-        return;
-      }
       if (notice.kind === "session.title") {
         const title = String(notice.payload.title || "").trim();
         const titleSource = String(
@@ -1847,7 +1759,6 @@ export function useConversationStream(
     handleBackgroundRunWake,
     handleBackgroundRunWakeFailed,
     notifyTurnSettled,
-    onWorkspaceFilesChanged,
     onSessionTitleChanged,
   ]);
 
@@ -2208,9 +2119,6 @@ export function useConversationStream(
         updateActiveRunSeq(sessionId, eventSeq);
       }
       const { finished, resultMap, packageType } = data;
-      if (applyWorkspaceFileControlFrame(data, sessionId)) {
-        return;
-      }
       const frameRequestId = String(data.reqId || "");
       if (
         !isSessionControlPackage(packageType) &&
@@ -2917,9 +2825,6 @@ export function useConversationStream(
         updateActiveRunSeq(baseConversation.sessionId, eventSeq);
       }
       const { finished, resultMap, packageType, status } = data;
-      if (applyWorkspaceFileControlFrame(data, baseConversation.sessionId)) {
-        return;
-      }
       const frameRequestId = String(data.reqId || "");
       if (
         !isSessionControlPackage(packageType) &&

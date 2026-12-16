@@ -1,83 +1,118 @@
 package org.wwz.ai.application.agent.file;
 
 import org.junit.Assert;
-import org.junit.Assume;
 import org.junit.Test;
 import org.wwz.ai.application.agent.authorization.ConversationSessionAuthorizationService;
 import org.wwz.ai.domain.agent.ledger.entity.DialogueSession;
-import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceService;
+import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceCapabilities;
+import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceChangeEvent;
+import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceContent;
+import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceContext;
+import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceEntry;
+import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceProvider;
+import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceRef;
+import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceTree;
 
-import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.util.HashSet;
-import java.util.Set;
-import java.util.zip.ZipEntry;
-import java.util.zip.ZipInputStream;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 
 public class WorkspaceArchiveApplicationServiceTest {
 
     @Test
-    public void archivesLegitimateDoubleDotFileName() throws IOException {
-        Path root = Files.createTempDirectory("workspace-archive");
-        Files.writeString(root.resolve("a..b.txt"), "visible", StandardCharsets.UTF_8);
-
-        Set<String> entries = archiveEntries(root);
-
-        Assert.assertTrue(entries.contains("a..b.txt"));
-    }
-
-    @Test
-    public void skipsSymbolicLinkThatEscapesWorkspace() throws IOException {
-        Path temp = Files.createTempDirectory("workspace-archive-link");
-        Path root = Files.createDirectory(temp.resolve("root"));
-        Path outside = Files.writeString(temp.resolve("outside.txt"), "secret", StandardCharsets.UTF_8);
-        try {
-            Files.createSymbolicLink(root.resolve("leak.txt"), outside);
-        } catch (UnsupportedOperationException | IOException e) {
-            Assume.assumeNoException("当前文件系统不支持符号链接", e);
-        }
-
-        Set<String> entries = archiveEntries(root);
-
-        Assert.assertFalse(entries.contains("leak.txt"));
-    }
-
-    private static Set<String> archiveEntries(Path root) throws IOException {
-        WorkspaceService workspace = new WorkspaceService(null, null, null, null) {
+    public void delegatesArchiveToResolvedProvider() throws IOException {
+        AtomicReference<WorkspaceRef> archivedRef = new AtomicReference<>();
+        WorkspaceProvider provider = new StubProvider() {
             @Override
-            public boolean isEnabled() {
-                return true;
-            }
-
-            @Override
-            public Path resolveRoot(String sessionId) {
-                return root;
+            public void writeArchive(WorkspaceRef ref, OutputStream outputStream)
+                    throws IOException {
+                archivedRef.set(ref);
+                outputStream.write("zip".getBytes(StandardCharsets.UTF_8));
             }
         };
         ConversationSessionAuthorizationService authorization =
                 new ConversationSessionAuthorizationService(null, null, null) {
                     @Override
-                    public DialogueSession ensureExistingSessionAccessible(String userId, String sessionId) {
-                        return DialogueSession.builder().sessionId(sessionId).userId(userId).build();
+                    public DialogueSession ensureExistingSessionAccessible(
+                            String userId, String sessionId) {
+                        return DialogueSession.builder()
+                                .sessionId(sessionId).userId(userId).build();
                     }
                 };
-        WorkspaceArchiveApplicationService service =
-                new WorkspaceArchiveApplicationService(authorization, workspace);
+        WorkspaceContext context = new WorkspaceContext() {
+            @Override
+            public String providerId() {
+                return "local";
+            }
+
+            @Override
+            public String resolveRootSessionId(String sessionId) {
+                return "root-1";
+            }
+        };
+        WorkspaceArchiveApplicationService service = new WorkspaceArchiveApplicationService(
+                authorization,
+                new WorkspaceProviderRegistry(List.of(provider)),
+                context);
         ByteArrayOutputStream output = new ByteArrayOutputStream();
+
         service.writeArchive("user-1", "session-1", output);
 
-        Set<String> entries = new HashSet<>();
-        try (ZipInputStream zip = new ZipInputStream(
-                new ByteArrayInputStream(output.toByteArray()), StandardCharsets.UTF_8)) {
-            ZipEntry entry;
-            while ((entry = zip.getNextEntry()) != null) {
-                entries.add(entry.getName());
-            }
+        Assert.assertEquals("local", archivedRef.get().providerId());
+        Assert.assertEquals("root-1", archivedRef.get().rootSessionId());
+        Assert.assertEquals("zip", output.toString(StandardCharsets.UTF_8));
+    }
+
+    private static class StubProvider implements WorkspaceProvider {
+        @Override
+        public String providerId() {
+            return "local";
         }
-        return entries;
+
+        @Override
+        public WorkspaceCapabilities capabilities() {
+            return new WorkspaceCapabilities(true, true, false, false);
+        }
+
+        @Override
+        public WorkspaceTree list(WorkspaceRef ref, String path, Integer limit,
+                                  Integer maxDepth, boolean includeDirectories) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public WorkspaceEntry stat(WorkspaceRef ref, String path) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public WorkspaceContent open(WorkspaceRef ref, String path) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public void writeArchive(WorkspaceRef ref, OutputStream outputStream) throws IOException {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public WorkspaceWatch watch(WorkspaceRef ref, String relativeDir, boolean recursive) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public AutoCloseable subscribe(WorkspaceRef ref, String watchId,
+                                       Consumer<WorkspaceChangeEvent> listener) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public void unwatch(WorkspaceRef ref, String watchId) {
+            throw new UnsupportedOperationException();
+        }
     }
 }

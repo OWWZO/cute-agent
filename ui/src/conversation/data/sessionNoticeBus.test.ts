@@ -11,18 +11,18 @@ describe("session notice bus", () => {
     const handler = vi.fn();
     const unsubscribe = subscribeSessionNotice("session-1", handler);
 
-    emitSessionNotice("session-2", { kind: "workspace.changed", payload: {} });
+    emitSessionNotice("session-2", { kind: "workspace.watch", payload: {} });
     emitSessionNotice("session-1", {
-      kind: "workspace.changed",
-      payload: { kind: "workspace.changed", rootSessionId: "session-1" },
+      kind: "workspace.watch",
+      payload: { kind: "workspace.watch", rootSessionId: "session-1" },
     });
 
     expect(handler).toHaveBeenCalledTimes(1);
     expect(handler.mock.calls[0]?.[0]).toMatchObject({
-      kind: "workspace.changed",
+      kind: "workspace.watch",
     });
     unsubscribe();
-    emitSessionNotice("session-1", { kind: "workspace.changed", payload: {} });
+    emitSessionNotice("session-1", { kind: "workspace.watch", payload: {} });
     expect(handler).toHaveBeenCalledTimes(1);
   });
 

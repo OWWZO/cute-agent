@@ -1,11 +1,15 @@
 package org.wwz.ai.application.agent.file;
 
 import lombok.RequiredArgsConstructor;
-import org.springframework.core.io.Resource;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 import org.wwz.ai.application.agent.authorization.ConversationSessionAuthorizationService;
-import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceStore;
+import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceContent;
+import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceContext;
+import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceEntry;
+import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceProvider;
+import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceRef;
+import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceTree;
 
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
@@ -14,7 +18,7 @@ import java.util.List;
 /**
  * 工作区文件读取面：左侧文件树、单文件 stat、文件内容预览。
  *
- * <p>存储实现由 {@link WorkspaceStore} 决定：本地磁盘、远端沙箱或对象存储都可以替换，
+ * <p>存储实现由 {@link WorkspaceProvider} 决定：本地磁盘、远端沙箱或对象存储都可以替换，
  * 这一层只负责会话授权，并把存储事实映射成带内容 URL 的响应。</p>
  */
 @Service
@@ -22,7 +26,8 @@ import java.util.List;
 public class WorkspaceFileApplicationService {
 
     private final ConversationSessionAuthorizationService conversationSessionAuthorizationService;
-    private final WorkspaceStore workspaceStore;
+    private final WorkspaceProviderRegistry workspaceProviderRegistry;
+    private final WorkspaceContext workspaceContext;
 
     public WorkspaceFileTree listTree(String userId,
                                       String sessionId,
@@ -39,8 +44,9 @@ public class WorkspaceFileApplicationService {
                                       Integer maxDepth,
                                       boolean includeDirectories) {
         conversationSessionAuthorizationService.ensureExistingSessionAccessible(userId, sessionId);
-        WorkspaceStore.WorkspaceTree tree = workspaceStore.list(
-                sessionId, path, limit, maxDepth, includeDirectories);
+        WorkspaceRef ref = workspaceContext.ref(sessionId);
+        WorkspaceTree tree = provider(sessionId).list(
+                ref, path, limit, maxDepth, includeDirectories);
         List<WorkspaceFileEntry> entries = tree.files().stream()
                 .map(entry -> toEntry(sessionId, entry))
                 .toList();
@@ -49,28 +55,27 @@ public class WorkspaceFileApplicationService {
 
     public WorkspaceFileEntry stat(String userId, String sessionId, String path) {
         conversationSessionAuthorizationService.ensureExistingSessionAccessible(userId, sessionId);
-        return toEntry(sessionId, workspaceStore.stat(sessionId, path));
+        return toEntry(sessionId, provider(sessionId).stat(workspaceContext.ref(sessionId), path));
     }
 
     /**
      * 返回工作区里的真实文件内容。
      *
      * <p>内容 URL 不带 token：拿到 sessionId + 精确相对路径即可读取，方便 iframe /
-     * img / 外部分享直接打开。具体是本地流式返回还是远端代理，由 {@link WorkspaceStore}
+     * img / 外部分享直接打开。具体是本地流式返回还是远端代理，由 {@link WorkspaceProvider}
      * 的实现决定。</p>
      */
     public WorkspaceFileContent openContent(String sessionId, String path) {
-        WorkspaceStore.WorkspaceContent content = workspaceStore.open(sessionId, path);
-        return new WorkspaceFileContent(
-                content.fileName(),
-                content.size(),
-                content.contentType(),
-                content.version(),
-                content.resource()
-        );
+        WorkspaceContent content = provider(sessionId).open(workspaceContext.ref(sessionId), path);
+        return new WorkspaceFileContent(content);
     }
 
-    private WorkspaceFileEntry toEntry(String sessionId, WorkspaceStore.WorkspaceEntry entry) {
+    private WorkspaceProvider provider(String sessionId) {
+        WorkspaceRef ref = workspaceContext.ref(sessionId);
+        return workspaceProviderRegistry.resolve(ref.providerId());
+    }
+
+    private WorkspaceFileEntry toEntry(String sessionId, WorkspaceEntry entry) {
         String contentUrl = entry.directory()
                 ? null
                 : buildContentUrl(sessionId, entry.relativePath(), entry.version());
@@ -125,12 +130,6 @@ public class WorkspaceFileApplicationService {
         private int total;
     }
 
-    public record WorkspaceFileContent(
-            String fileName,
-            long size,
-            String contentType,
-            String version,
-            Resource resource
-    ) {
+    public record WorkspaceFileContent(WorkspaceContent content) {
     }
 }

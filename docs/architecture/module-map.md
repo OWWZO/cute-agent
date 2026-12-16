@@ -77,9 +77,11 @@ superseded_by:
   运行中名册与已结束分页拆开：主会话快照只需运行中名册 + 当前行涉及的子会话条目，
   已结束页只补当前页元数据；`SessionProjectionService` 按 `requestId` / `turnId`
   直接定位轮次，不再翻页扫描最多 5000 个 run。
-- `Cute-agent-domain/.../tool/workspace/WorkspaceStore.java` 与
-  `LocalFsWorkspaceStore.java` 提供按层目录语义；`AgentWorkspaceController` /
-  `WorkspaceFileApplicationService` 只透传查询参数，不把目录扫描逻辑上移到应用层。
+- `Cute-agent-domain/.../tool/workspace/WorkspaceProvider.java` 提供按层目录、
+  内容下发和监听的统一端口，`LocalFsWorkspaceProvider.java` 是本地实现；
+  `WorkspaceProviderRegistry` 按 `providerId` 选实现，`AgentWorkspaceController` /
+  `WorkspaceFileApplicationService` 只透传查询参数，不把目录扫描逻辑上移到应用层，
+  也不感知宿主机 `Path`。
 
 ## 关键不变量
 

@@ -806,7 +806,7 @@ public class ToolObservationFormatterTest {
     }
 
     @Test
-    public void dataAnalysisDropsTaskEchoAndKeepsContentAndCanonicalFile() {
+    public void dataAnalysisDropsTaskEchoUrlAndKeepsContentAndFile() {
         Map<String, Object> file = new LinkedHashMap<>();
         file.put("file_name", "analysis.xlsx");
         file.put("url", "https://files.example/analysis.xlsx");
@@ -821,12 +821,12 @@ public class ToolObservationFormatterTest {
 
         Assert.assertTrue(projected.contains("收入持续增长。"));
         Assert.assertTrue(projected.contains("analysis.xlsx"));
-        Assert.assertTrue(projected.contains("https://files.example/analysis.xlsx"));
+        Assert.assertFalse(projected.contains("https://files.example/analysis.xlsx"));
         Assert.assertFalse(projected.contains("分析销售趋势"));
     }
 
     @Test
-    public void imageGenerationDropsPromptAndParametersButKeepsCanonicalUrl() {
+    public void imageGenerationDropsPromptParametersAndUrl() {
         Map<String, Object> file = new LinkedHashMap<>();
         file.put("file_name", "poster.png");
         file.put("mimeType", "image/png");
@@ -844,7 +844,8 @@ public class ToolObservationFormatterTest {
         String projected = ToolObservationFormatter.format("image_generation_tool", data);
 
         Assert.assertTrue(projected.contains("已生成海报"));
-        Assert.assertTrue(projected.contains("https://files.example/poster.png"));
+        Assert.assertTrue(projected.contains("poster.png"));
+        Assert.assertFalse(projected.contains("https://files.example/poster.png"));
         Assert.assertFalse(projected.contains("生成活动海报"));
         Assert.assertFalse(projected.contains("text-to-image"));
         Assert.assertFalse(projected.contains("1536x1024"));
@@ -970,6 +971,7 @@ public class ToolObservationFormatterTest {
         Assert.assertTrue(projected.contains("rows: 10"));
         Assert.assertTrue(projected.contains("out.csv"));
         Assert.assertFalse(projected.contains("produced_files.url as image.url"));
+        Assert.assertFalse(projected.contains("https://files.example/out.csv"));
     }
 
     @Test
@@ -1093,7 +1095,7 @@ public class ToolObservationFormatterTest {
         Assert.assertEquals(1, countOccurrences(projected, "same result"));
         Assert.assertFalse(projected.contains("result: same result"));
         Assert.assertTrue(projected.contains("output/chart.png"));
-        Assert.assertTrue(projected.contains("https://files.example/preview/chart.png"));
+        Assert.assertFalse(projected.contains("https://files.example/preview/chart.png"));
         Assert.assertFalse(projected.contains("file_size"));
         Assert.assertTrue(projected.contains("deleted:\n- tmp/stale.csv"));
         Assert.assertTrue(projected.contains("workspace_sync: conflict"));

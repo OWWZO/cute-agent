@@ -26,7 +26,7 @@ superseded_by:
 - `GET /api/agent/workspace/{sessionId}/content?path=...&v=...`
 - `WorkspaceArchiveApplicationService.writeArchive`
 - `WorkspaceFileApplicationService.listTree / stat / openContent`（存储由
-  `WorkspaceStore` 端口负责；本地实现 `LocalFsWorkspaceStore`）
+  `WorkspaceProvider` 端口负责；本地实现 `LocalFsWorkspaceProvider`）
 - 工作区禁用、无权限和路径异常处理。
 
 ## 证据基线
@@ -46,7 +46,7 @@ superseded_by:
 
 Controller 先检查 sessionId 非空，再设置 zip 响应类型和 Content-Disposition。文件名同时提供 ASCII fallback `workspace.zip` 和 UTF-8 编码的 `workspace-<sessionId>.zip`。
 
-Service 先调用 `ConversationSessionAuthorizationService.ensureExistingSessionAccessible`，再检查 `WorkspaceService.isEnabled`。遍历 root 时只取普通文件、跳过符号链接，并要求 `file.toRealPath()` 仍位于真实 root 内。zip entry 使用 `/` 分隔，过滤 absolute path 和 `..` 前缀。
+Service 先调用 `ConversationSessionAuthorizationService.ensureExistingSessionAccessible`，再解析 `WorkspaceRef` 并委托给对应 `WorkspaceProvider.writeArchive`。本地实现的遍历规则不变：只取普通文件、跳过符号链接，要求 `file.toRealPath()` 仍位于真实 root 内，zip entry 使用 `/` 分隔并过滤 absolute path 和 `..` 前缀。
 
 ## 默认值与不变量
 
@@ -59,11 +59,15 @@ Service 先调用 `ConversationSessionAuthorizationService.ensureExistingSession
 
 ## workspace 文件读取面
 
-- 读取面只依赖 `WorkspaceStore`（list / stat / open）；本地磁盘、远端沙箱和
-  对象存储通过替换实现扩展，`WorkspaceFileApplicationService` 不再直接依赖 `Path`。
+- 读取面只依赖 `WorkspaceProvider`（list / stat / open / writeArchive / watch）；
+  本地磁盘、远端沙箱和对象存储通过新增实现扩展，`WorkspaceFileApplicationService`
+  不再直接依赖 `Path`。`WorkspaceProviderRegistry` 按 `providerId` 选实现。
 - `files/tree` 和 `files/stat` 先做会话归属校验，再通过
-  `LocalFsWorkspaceStore` 解析根 workspace；子会话沿
+  `LocalFsWorkspaceProvider` 解析根 workspace；子会话沿
   `parent_session_id` 上溯到根，因此主 Agent、子 Agent、后台 Agent 共享文件树。
+- 内容下发支持三态：本地 `StreamContent` 走流式响应，远端
+  `RedirectContent` / `SignedUrlContent` 返回 302 + `Location`；重定向响应不参与
+  本地 ETag / 304 判断。
 - `files/tree` 支持可选 `path`、`limit`、`maxDepth` 与 `includeDirectories`（默认
   `false` 只返回文件，保持旧调用兼容）；传 `includeDirectories=true` 时当前遍历层
   的目录也作为条目返回（`directory=true`、`size=0`、`contentType=null`）。右侧工作区

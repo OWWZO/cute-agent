@@ -220,6 +220,35 @@ public class AgentSessionStreamHubTest {
         subscription.close();
     }
 
+    @Test
+    public void persistentSubscriberSurvivesRunCompletionAndKeepsReceivingFrames() throws Exception {
+        AgentSessionStreamHub hub = new AgentSessionStreamHub();
+        ReflectionTestUtils.setField(hub, "agentExecutorProperties", new AgentExecutorProperties());
+        AtomicInteger runCompletions = new AtomicInteger();
+        AtomicReference<String> received = new AtomicReference<>();
+        AutoCloseable subscription = hub.subscribePersistent(
+                "session-persistent",
+                frame -> received.set(frame.getItemId()),
+                runCompletions::incrementAndGet);
+
+        hub.completeSession("session-persistent");
+        hub.publish("session-persistent",
+                org.wwz.ai.application.agent.stream.AgentSessionStreamFrame.builder()
+                        .itemId("after-run")
+                        .build());
+
+        Assert.assertEquals(1, runCompletions.get());
+        Assert.assertEquals("run 终态后持久观察订阅仍须接收后续通知",
+                "after-run", received.get());
+
+        subscription.close();
+        hub.publish("session-persistent",
+                org.wwz.ai.application.agent.stream.AgentSessionStreamFrame.builder()
+                        .itemId("after-close")
+                        .build());
+        Assert.assertEquals("显式关闭后不再接收帧", "after-run", received.get());
+    }
+
     @SuppressWarnings("unchecked")
     private static void abortLatestStream(AgentSessionStreamHub hub) {
         Map<SseEmitter, Object> byEmitter =

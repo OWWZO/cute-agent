@@ -736,7 +736,8 @@ rows/stream ──hello/snapshot/delta──▶ sessionConnection（per-session 
   整轮只保留一张卡。
 - 2026-12-10 起，打印器、handler 和回放投影器都不再写 `resultMap`：
   `AgentSessionPrinter`、`BaseAgentStreamEventHandler`、`ReplayProjector.toFrame`、
-  `AbstractToolInvocationProjector` 与 `WorkspaceFileUiEventAdapter` 全部输出扁平字段。
+  `AbstractToolInvocationProjector` 与当时的 `WorkspaceFileUiEventAdapter`
+  （已于 2026-12-16 随文件事件链路删除）全部输出扁平字段。
   读取侧也已删除 `resultMap` 链遍历；旧持久化帧不再兼容，不进入新行 wire。
 - `tool_result` 行一律落 `COMPLETED`（失败/取消除外）；帧级 `status=running`
   只代表整轮 run 还在跑，不能让已完成的工具卡继续扫光。
@@ -936,17 +937,17 @@ GET /api/agent/conversation/sessions/{sessionId}/turns/{turnId}/replay?protocolV
   `maxDepth=1&includeDirectories=true&path=<当前层>`，只加载当前目录层，展开子目录
   才请求下一层。目录条目为 `directory=true / size=0 / contentType=null`，路径仍受
   `WorkspacePathGuard` 约束；默认 `false` 保持旧文件清单兼容。
-- **事件与文件解析**：`workspace_file` 事件在前端广播为 `workspace.changed` 会话通知；
-  已加载目录按受影响父目录做精确 `stat` 或重读该层，未打开时只记脏标记。工具卡/文件卡
+- **事件与文件解析**：文件系统 watcher 通过 `workspace.watch` 会话通知刷新工作区；
+  已加载目录只刷新受影响目录，未打开时不注册 watcher、不发请求。工具卡/文件卡
   点击改走 `resolveWorkspaceFileByPathWithStat` + `files/stat`，不再为了解析一个路径
   刷新整棵树。`useSessionWorkspaceFiles` 仅保留为显式完整清单能力。
 - **代码入口**：`SessionProjectionService`、`SubagentDirectoryApplicationService`、
-  `ExecutionLedgerQueryService`、`LocalFsWorkspaceStore`、`WorkspaceFileApplicationService`、
+  `ExecutionLedgerQueryService`、`LocalFsWorkspaceProvider`、`WorkspaceFileApplicationService`、
   `AgentWorkspaceController`、`AgentDetailPanel`、`AgentPreviewTab`（`ChatView/index.tsx`）、
   `useConversationProjection`、`useWorkspaceDirectoryBrowser`、`WorkspaceFileTree`、
   `WorkspaceHomePanel`、`TaskFileSidebar`。
 - **保护测试**：`SessionProjectionServiceTest`、`SubagentDirectoryApplicationServiceTest`、
-  `LocalFsWorkspaceStoreTest`、`WorkspaceFileApplicationServiceTest`、
+  `LocalFsWorkspaceProviderTest`、`WorkspaceFileApplicationServiceTest`、
   `AgentDetailPanel.test.tsx`、`AgentPreviewTab.test.tsx`、
   `useWorkspaceDirectoryBrowser.test.tsx`、`WorkspaceFileTree.test.tsx`、
   `workspaceFiles.test.ts`、`useSessionWorkspaceFiles.test.tsx`。

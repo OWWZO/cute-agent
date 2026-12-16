@@ -485,7 +485,7 @@ public class SessionProjectionServiceTest {
     }
 
     @Test
-    public void liveSinkResubscribesWhenANewRunStartsAfterAnIdleCompletion() {
+    public void liveSinkKeepsPersistentSubscriptionWhenANewRunStartsAfterCompletion() {
         ExecutionLedgerQueryService ledger = Mockito.mock(ExecutionLedgerQueryService.class);
         ConversationHistoryReplayService replay = Mockito.mock(ConversationHistoryReplayService.class);
         RecordingBus bus = new RecordingBus();
@@ -503,9 +503,9 @@ public class SessionProjectionServiceTest {
         // run 收口：总线会关闭订阅，但客户端连接仍然活着。
         bus.completeAll();
 
-        // 下一轮启动必须重新订阅，否则面板会停在上一轮。
+        // 持久订阅不因 run 终态关闭；下一轮启动复用同一订阅，不重复注册。
         service.ensureLive("session-1");
-        Assert.assertEquals(2, bus.subscribeCount);
+        Assert.assertEquals(1, bus.subscribeCount);
 
         try {
             stream.close();
@@ -561,59 +561,6 @@ public class SessionProjectionServiceTest {
     }
 
     @Test
-    public void workspaceFileFrameBecomesNoticeWithoutConsumingDeltaSeq() {
-        ExecutionLedgerQueryService ledger = Mockito.mock(ExecutionLedgerQueryService.class);
-        ConversationHistoryReplayService replay = Mockito.mock(ConversationHistoryReplayService.class);
-        RecordingBus bus = new RecordingBus();
-
-        DialogueRunView run = run(10L, "request-1", "写个文件");
-        Mockito.when(ledger.queryRecentSessionRuns("session-1", 1))
-                .thenReturn(List.of(run));
-        Mockito.when(replay.queryRunReplay("request-1"))
-                .thenReturn(replayOf(run, item("llm:1", "完成")));
-
-        List<ConversationFrame> frames = new ArrayList<>();
-        SessionProjectionService service = new SessionProjectionService(ledger, replay, bus);
-        AutoCloseable stream = service.openStream("session-1", 1, frames::add);
-        long seqBefore = service.querySnapshot("session-1", 1).getSeq();
-        int rowsBefore = service.querySnapshot("session-1", 1).getRows().size();
-
-        frames.clear();
-        Map<String, Object> eventData = new LinkedHashMap<>();
-        eventData.put("messageType", "file");
-        eventData.put("rootSessionId", "session-1");
-        eventData.put("fileInfo", List.of(CodeInterpreterResponse.FileInfo.builder()
-                .fileName("report.pdf")
-                .relativePath("reports/report.pdf")
-                .build()));
-        bus.publish("session-1", AgentSessionStreamFrame.builder()
-                .packageType("workspace_file")
-                .runId("session-1")
-                .resultMap(Map.of("eventData", eventData))
-                .build());
-
-        ConversationFrame notice = frames.stream()
-                .filter(frame -> ConversationFrame.FRAME_NOTICE.equals(frame.getFrameType()))
-                .findFirst()
-                .orElseThrow();
-        Assert.assertEquals(seqBefore, notice.getSeq());
-        Assert.assertEquals(seqBefore, service.querySnapshot("session-1", 1).getSeq());
-        Assert.assertEquals(rowsBefore, service.querySnapshot("session-1", 1).getRows().size());
-        Map<String, Object> payload = ((ConversationFramePayload.Notice) notice.getPayload()).notice();
-        Assert.assertEquals("workspace.changed", payload.get("kind"));
-        Assert.assertEquals("session-1", payload.get("rootSessionId"));
-        Assert.assertEquals(List.of("reports/report.pdf"), payload.get("paths"));
-        Assert.assertTrue("工作区事件不能产生展示行", frames.stream()
-                .noneMatch(frame -> ConversationFrame.FRAME_DELTA.equals(frame.getFrameType())));
-
-        try {
-            stream.close();
-        } catch (Exception e) {
-            throw new IllegalStateException(e);
-        }
-    }
-
-    @Test
     public void sessionTitleNoticePublishesAfterRunSubscriptionCompleted() {
         ExecutionLedgerQueryService ledger = Mockito.mock(ExecutionLedgerQueryService.class);
         ConversationHistoryReplayService replay = Mockito.mock(ConversationHistoryReplayService.class);
@@ -653,7 +600,7 @@ public class SessionProjectionServiceTest {
     }
 
     @Test
-    public void flatWorkspaceFileFramePublishesChangedPaths() {
+    public void workspaceWatchNoticePublishesDirectlyAfterRunSubscriptionCompleted() {
         ExecutionLedgerQueryService ledger = Mockito.mock(ExecutionLedgerQueryService.class);
         ConversationHistoryReplayService replay = Mockito.mock(ConversationHistoryReplayService.class);
         RecordingBus bus = new RecordingBus();
@@ -667,30 +614,25 @@ public class SessionProjectionServiceTest {
         List<ConversationFrame> frames = new ArrayList<>();
         SessionProjectionService service = new SessionProjectionService(ledger, replay, bus);
         AutoCloseable stream = service.openStream("session-1", 1, frames::add);
+        bus.completeAll();
         frames.clear();
 
-        Map<String, Object> event = new LinkedHashMap<>();
-        event.put("messageType", "file");
-        event.put("rootSessionId", "session-1");
-        event.put("relativePath", "assets/chart.png");
-        event.put("fileInfo", List.of(File.builder()
-                .fileName("chart.png")
-                .relativePath("assets/chart.png")
-                .build()));
-        bus.publish("session-1", AgentSessionStreamFrame.builder()
-                .packageType("workspace_file")
-                .runId("session-1")
-                .resultMap(event)
-                .build());
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("kind", "workspace.watch");
+        payload.put("source", "watcher");
+        payload.put("sessionId", "session-1");
+        payload.put("dirPath", "reports");
+        service.publishWorkspaceWatchNotice("session-1", payload);
 
         ConversationFrame notice = frames.stream()
                 .filter(frame -> ConversationFrame.FRAME_NOTICE.equals(frame.getFrameType()))
                 .findFirst()
                 .orElseThrow();
-        Map<String, Object> payload = ((ConversationFramePayload.Notice) notice.getPayload()).notice();
-        Assert.assertEquals("workspace.changed", payload.get("kind"));
-        Assert.assertEquals("session-1", payload.get("rootSessionId"));
-        Assert.assertEquals(List.of("assets/chart.png"), payload.get("paths"));
+        Map<String, Object> actual = ((ConversationFramePayload.Notice) notice.getPayload()).notice();
+        Assert.assertEquals("workspace.watch", actual.get("kind"));
+        Assert.assertEquals("reports", actual.get("dirPath"));
+        Assert.assertTrue("工作区 watcher 通知不能产生展示行", frames.stream()
+                .noneMatch(frame -> ConversationFrame.FRAME_DELTA.equals(frame.getFrameType())));
 
         try {
             stream.close();

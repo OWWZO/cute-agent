@@ -226,7 +226,6 @@ describe("useConversationStream helpers", () => {
     expect(isSessionControlPackage("follow_idle")).toBe(true);
     expect(isSessionControlPackage("run_wake")).toBe(true);
     expect(isSessionControlPackage("run_wake_failed")).toBe(true);
-    expect(isSessionControlPackage("workspace_file")).toBe(true);
     expect(isSessionControlPackage("result")).toBe(false);
   });
 

@@ -26,6 +26,7 @@ type WorkspaceFileTreeProps = {
   /** 完整树模式默认展开根层目录；懒加载模式必须关闭，避免一次请求所有子目录。 */
   autoExpandRootDirectories?: boolean;
   directoryStates?: ReadonlyMap<string, WorkspaceDirectoryViewState>;
+  expandedPaths?: ReadonlySet<string>;
   onToggleDirectory?: (path: string, expanded: boolean) => void;
   onRetryDirectory?: (path: string) => void;
   truncated?: boolean;
@@ -154,6 +155,7 @@ const TreeNode = memo(function TreeNode({
   depth,
   autoExpandRootDirectories,
   directoryStates,
+  expandedPaths,
   onToggleDirectory,
   onRetryDirectory,
 }: {
@@ -163,6 +165,7 @@ const TreeNode = memo(function TreeNode({
   depth: number;
   autoExpandRootDirectories: boolean;
   directoryStates?: ReadonlyMap<string, WorkspaceDirectoryViewState>;
+  expandedPaths?: ReadonlySet<string>;
   onToggleDirectory?: (path: string, expanded: boolean) => void;
   onRetryDirectory?: (path: string) => void;
 }) {
@@ -172,6 +175,9 @@ const TreeNode = memo(function TreeNode({
   const [visibleCount, setVisibleCount] = useState(TREE_PAGE_SIZE);
 
   if (node.kind === "dir") {
+    const isExpanded = expandedPaths
+      ? expandedPaths.has(node.path)
+      : expanded;
     const visibleChildren = node.children.slice(0, visibleCount);
     const directoryState = directoryStates?.get(node.path);
     const sizeLabel =
@@ -182,8 +188,10 @@ const TreeNode = memo(function TreeNode({
           depth={depth}
           title={sizeLabel ? `${node.name} · ${sizeLabel}` : node.name}
           onClick={() => {
-            const nextExpanded = !expanded;
-            setExpanded(nextExpanded);
+            const nextExpanded = !isExpanded;
+            if (!expandedPaths) {
+              setExpanded(nextExpanded);
+            }
             onToggleDirectory?.(node.path, nextExpanded);
           }}
           leading={<Folder className="size-4" />}
@@ -195,7 +203,7 @@ const TreeNode = memo(function TreeNode({
                   {sizeLabel}
                 </span>
               ) : null}
-              {expanded ? (
+              {isExpanded ? (
                 <ChevronDown className="size-3 shrink-0 text-foreground-subtlest" />
               ) : (
                 <ChevronRight className="size-3 shrink-0 text-foreground-subtlest" />
@@ -203,7 +211,7 @@ const TreeNode = memo(function TreeNode({
             </>
           }
         />
-        {expanded ? (
+        {isExpanded ? (
           <div className="mt-0.5 flex flex-col gap-0.5">
             {visibleChildren.map((child) => (
               <TreeNode
@@ -214,6 +222,7 @@ const TreeNode = memo(function TreeNode({
                 depth={depth + 1}
                 autoExpandRootDirectories={autoExpandRootDirectories}
                 directoryStates={directoryStates}
+                expandedPaths={expandedPaths}
                 onToggleDirectory={onToggleDirectory}
                 onRetryDirectory={onRetryDirectory}
               />
@@ -292,6 +301,7 @@ const WorkspaceFileTree = memo(function WorkspaceFileTree(
     depth = 0,
     autoExpandRootDirectories = true,
     directoryStates,
+    expandedPaths,
     onToggleDirectory,
     onRetryDirectory,
     truncated = false,
@@ -317,6 +327,7 @@ const WorkspaceFileTree = memo(function WorkspaceFileTree(
           depth={depth}
           autoExpandRootDirectories={autoExpandRootDirectories}
           directoryStates={directoryStates}
+          expandedPaths={expandedPaths}
           onToggleDirectory={onToggleDirectory}
           onRetryDirectory={onRetryDirectory}
         />

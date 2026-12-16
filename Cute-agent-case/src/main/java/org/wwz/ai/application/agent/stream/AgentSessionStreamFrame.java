@@ -113,7 +113,6 @@ public class AgentSessionStreamFrame {
     /**
      * 包类型，用于区分协议语义。当前已知值为 {@code result}、{@code tool}、
      * {@code stream_settle}、{@code heartbeat}、{@code follow_idle}、{@code follow_pending}。
-     * 会话树文件同步使用 {@code workspace_file}。
      */
     private String packageType;
 

@@ -79,14 +79,11 @@ const WorkspaceHomePanel = memo(function WorkspaceHomePanel({
             directoryStates={
               useDirectoryBrowser ? browser.directoryStates : undefined
             }
+            expandedPaths={
+              useDirectoryBrowser ? browser.expandedPaths : undefined
+            }
             onToggleDirectory={
-              useDirectoryBrowser
-                ? (path, expanded) => {
-                    if (expanded) {
-                      void browser.ensureDirectory(path);
-                    }
-                  }
-                : undefined
+              useDirectoryBrowser ? browser.toggleDirectory : undefined
             }
             onRetryDirectory={
               useDirectoryBrowser

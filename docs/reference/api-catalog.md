@@ -63,6 +63,7 @@ superseded_by:
 | 代码入口 | 职责 | 主文档 |
 |---|---|---|
 | `Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/agent/AgentWorkspaceController.java` | /api/agent/workspace/{sessionId}/archive、/api/agent/workspace/files/tree、/api/agent/workspace/files/stat、/api/agent/workspace/{sessionId}/content | `docs/reference/workspace-archive-api.md`、`docs/architecture/session-preview-contract.md` |
+| `Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/agent/AgentWorkspaceWatchController.java` | /api/agent/workspace/watch、/api/agent/workspace/watch/{watchId} | `docs/architecture/workspace-and-artifacts.md`、`docs/reference/event-catalog.md` |
 | `Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/agent/AgentConversationHistoryController.java` | 会话列表、详情、偏好与 bootstrap | `docs/reference/history-pagination-cursor-contract.md`、`docs/reference/session-preferences-contract.md`、`docs/architecture/session-bootstrap-recovery-contract.md` |
 
 ### Workspace 内容版本与缓存
@@ -75,13 +76,35 @@ GET /api/agent/workspace/files/tree 与 GET /api/agent/workspace/files/stat
   右侧工作区目录浏览器显式传 `path=<当前层>&maxDepth=1&includeDirectories=true`，
   只遍历当前目录这一层。目录条目格式为 `directory=true`、`size=0`、
   `contentType=null`、`relativePath` 相对工作区根；忽略目录、symlink 和越界路径
-  继续按 `LocalFsWorkspaceStore` / `WorkspacePathGuard` 规则处理，`truncated` 与
+  继续按 `LocalFsWorkspaceProvider` / `WorkspacePathGuard` 规则处理，`truncated` 与
   `total` 继续随响应返回。
 - `v` 与当前版本一致：`Cache-Control: private, max-age=31536000, immutable`、`ETag`；
 - `v` 缺失或与当前版本不一致：`Cache-Control: private, no-cache`、最新内容、`X-Workspace-Version`；
 - `If-None-Match` 命中当前 ETag：304。
 
+预览 watcher 重载时内容端点还可接收一次性 `rev`。带 `rev` 时强制
+`Cache-Control: private, no-cache`，并且即使 `If-None-Match` 命中也不返回 304；
+`rev` 不写回 catalog，只用于本次渲染绕过旧缓存。
+
 详细契约见 `docs/reference/workspace-archive-api.md`。
+
+### 工作区目录监听
+
+```http
+POST /api/agent/workspace/watch
+DELETE /api/agent/workspace/watch/{watchId}
+```
+
+- `POST` 请求体：`{ sessionId, path?, recursive? }`。`path` 是相对工作区根目录的目录路径，
+  缺省表示根目录；`recursive` 默认 `false`。响应返回
+  `{ watchId, providerId, rootSessionId, dirPath, recursive }`。
+- 注册前校验当前用户对 `sessionId` 的访问权，并沿 `parent_session_id` 解析根会话；
+  watcher 事件按**观察会话** `sessionId` 路由，根会话视图和子会话视图各自注册。
+- `DELETE` 按 `watchId` 释放；不存在返回 404，非所属用户返回 403。
+- 每个会话最多 256 个监听；最后一个 canonical `/rows/stream` 观察 sink 关闭时，
+  `SessionProjectionIdleEvent` 会释放该会话的全部 watcher。
+- 目录变化通过 `/rows/stream` 的 `workspace.watch` notice 下发，见
+  `docs/reference/event-catalog.md`。
 
 ### 会话行投影与直接子 Agent 目录
 

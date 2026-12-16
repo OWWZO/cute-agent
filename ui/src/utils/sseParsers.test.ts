@@ -63,28 +63,6 @@ describe("parseAgentAnswer timeline envelope", () => {
     expect(parsed.finished).toBe(true);
   });
 
-  it("keeps workspace_file control frames intact", () => {
-    const parsed = parseAgentAnswer({
-      status: "running",
-      packageType: "workspace_file",
-      eventType: "workspace.file",
-      finished: false,
-      resultMap: {
-        eventData: {
-          messageType: "file",
-          rootSessionId: "root-1",
-          fileInfo: [{ relativePath: "data/result.csv" }],
-        },
-      },
-    });
-
-    expect(parsed.packageType).toBe("workspace_file");
-    expect(parsed.resultMap.eventData).toMatchObject({
-      messageType: "file",
-      rootSessionId: "root-1",
-    });
-  });
-
   it("treats a null resultMap on control frames as an empty payload", () => {
     const parsed = parseAgentAnswer({
       eventType: "stream.follow_idle",

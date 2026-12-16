@@ -125,7 +125,9 @@ FR-033 指标补充：`Cute-agent-app/src/test/java/org/wwz/ai/test/application/
 
 第四十一轮补充：没有新增独立测试地图条目；Catalog 写链路、DataQuery 初始化编排、渠道装配和 LLM 异常清洗均由各自功能域现有测试与文档检查脚本共同保护。
 
-第四十二轮补充：子 Agent 会话树产物实时同步由 `WorkspaceFileEventPrinterTest.java`、`WorkspaceFileUiEventAdapterTest.java`、`AgentSessionStreamHubTest.java` 与 `ui/src/utils/chat/workspaceFileEvents.test.ts` 保护；常驻控制流 URL 由 `ui/src/services/agentRun.test.ts` 保护。
+第四十二轮补充（2026-12-16 校准）：工作区文件树/预览实时刷新已改为文件系统 watcher 驱动，由 `LocalFsWorkspaceProviderWatchTest.java`、`WorkspaceFileWatchApplicationServiceTest.java`、`AgentWorkspaceWatchControllerTest.java`、`AgentSessionStreamHubTest.java`、`ui/src/conversation/data/workspaceFileWatch.test.ts`、`ui/src/components/ActionView/useWorkspaceFilePreviewWatch.test.tsx` 与 `useWorkspaceDirectoryBrowser.test.tsx` 保护；常驻控制流 URL 由 `ui/src/services/agentRun.test.ts` 保护。旧 `workspace_file` / `workspace.changed` 测试已随协议删除。
+
+第四十五轮补充（2026-12-16 统一 Provider）：`WorkspaceProviderContractTest.java` 用内存远端 Provider 保护“目录级失效 + 签名 URL + RESYNC”契约；`LocalFsWorkspaceProviderTest.java` 保护本地 list/stat/open/archive；`WorkspaceWatchRegistry` 的物理监听去重由 `WorkspaceFileWatchApplicationServiceTest.java` 覆盖。旧 `WorkspaceStore` / `WorkspaceFileWatcher` 端口与测试已删除。
 
 第四十三轮补充：`ui/src/utils/markdownArtifacts.test.ts` 与 `ui/src/components/ActionPanel/MarkdownFileRenderer.test.tsx` 保护 Markdown 预览的文档相对优先、工作区路径兜底与正文裸路径不改写。
 
@@ -147,7 +149,7 @@ FR-033 指标补充：`Cute-agent-app/src/test/java/org/wwz/ai/test/application/
 
 第六十轮补充（问数语义层与 dry-plan）：`Cute-agent-domain/src/test/java/org/wwz/ai/domain/agent/rag/metric/MetricPlaceholderExpanderTest.java` 保护 `metric:<code>` 的引号感知替换、字符串字面量不替换、未知指标失败、指标归属模型校验、默认过滤告警与大小写不敏感；`RunSqlToolTest.java` 增加展开后执行与未知指标不执行用例，`dryRun` 改为断言走 `explainSql`；`GetModelSchemaToolTest.java` 增加 `metrics` 返回与 `includeValues` 只采样枚举倾向列（跳过指标列与时间列）；`DataAgentQueryServiceRunSqlTest.java` 增加 `explainSql` 先校验再连库、模型编码改写后再 `EXPLAIN`、数据库原始错误透出、`sampleColumnValues` 的 `group by`/`order by`/`limit` 形状与 20 值上限；`Cute-agent-infrastructure/src/test/java/org/wwz/ai/infrastructure/dataquery/jdbc/DataQueryExecutionAdapterTest.java` 保护 `explain` 固定前缀与 50 行上限；`Cute-agent-infrastructure/src/test/java/org/wwz/ai/infrastructure/adapter/repository/ChatMetricRepositoryTest.java` 保护指标仓储的空集合短路、PO→领域映射与空结果；`Cute-agent-case/src/test/java/org/wwz/ai/application/agent/dataquery/ChatMetricAdminApplicationServiceTest.java` 保护指标管理的编码格式、重复编码、模型归属、聚合方式、状态缺省与更新/删除前置校验。
 
-第五十七轮补充（子 Agent 终态、身份与文件实时同步）：`ui/src/utils/chat/subagent.test.ts` 保护子 Agent 终态相位单向锁、顶层结构化身份与迟到 `running` observation 不反写；`ui/src/components/Dialogue/tools/toolTaskAdapter.test.ts` 保护已完成子 Agent 不收口成运行态、后台派发回执仍 `running` 时不提前收口；`ui/src/utils/chat/agentPreviewIdentity.test.ts` 保护身份候选整组绑定来源会话、嵌套下钻使用当前来源子会话兜底；`ui/src/components/ActionView/workspaceFiles.test.ts` 保护产物索引晚一拍时的有界重试；`ui/src/components/Dialogue/tools/toolPreviewSource.test.ts` 与 `ui/src/components/Dialogue/ToolPreviewPanel.test.tsx` 保护 `write` 文件 chip 用写入正文兜底、无 URL 时不发请求不闪 spinner；`WorkspaceFileEventPrinterTest.java`、`WorkspaceFileUiEventAdapterTest.java` 与 `ui/src/utils/chat/workspaceFileEvents.test.ts` 继续保护根会话文件总线。
+第五十七轮补充（子 Agent 终态、身份与文件实时同步）：`ui/src/utils/chat/subagent.test.ts` 保护子 Agent 终态相位单向锁、顶层结构化身份与迟到 `running` observation 不反写；`ui/src/components/Dialogue/tools/toolTaskAdapter.test.ts` 保护已完成子 Agent 不收口成运行态、后台派发回执仍 `running` 时不提前收口；`ui/src/utils/chat/agentPreviewIdentity.test.ts` 保护身份候选整组绑定来源会话、嵌套下钻使用当前来源子会话兜底；`ui/src/components/ActionView/workspaceFiles.test.ts` 保护产物索引晚一拍时的有界重试；`ui/src/components/Dialogue/tools/toolPreviewSource.test.ts` 与 `ui/src/components/Dialogue/ToolPreviewPanel.test.tsx` 保护 `write` 文件 chip 用写入正文兜底、无 URL 时不发请求不闪 spinner。文件新鲜度现由 watcher 测试保护，见第四十二轮补充。
 
 第五十八轮补充（侧栏文件只认 workspace）：`ui/src/components/ActionView/workspaceFiles.test.ts`
 保护 workspace 清单加载后不再合并会话产物、仅保留 manifest + 流式任务；
@@ -170,9 +172,12 @@ FR-033 指标补充：`Cute-agent-app/src/test/java/org/wwz/ai/test/application/
 | `Cute-agent-app/src/test/java/org/wwz/ai/test/domain/ConversationSessionPreferencesTest.java` | 会话偏好 COALESCE 语义 | `docs/reference/session-preferences-contract.md` |
 | `Cute-agent-case/src/test/java/org/wwz/ai/application/agent/file/WorkspaceArchiveApplicationServiceTest.java` | 工作区 zip 安全边界 | `docs/reference/workspace-archive-api.md` |
 | `Cute-agent-case/src/test/java/org/wwz/ai/application/agent/file/WorkspaceFileApplicationServiceTest.java` | 会话授权、无 token 内容 URL、目录不暴露内容 URL、存储 Resource 透传 | `docs/architecture/session-preview-contract.md` |
-| `Cute-agent-app/src/test/java/org/wwz/ai/test/infrastructure/LocalFsWorkspaceStoreTest.java` | 本地实现：内部目录排除、空根返回空树、路径穿越拒绝、内容读取 | `docs/architecture/session-preview-contract.md` |
+| `Cute-agent-app/src/test/java/org/wwz/ai/test/infrastructure/LocalFsWorkspaceProviderTest.java` | 本地实现：内部目录排除、空根返回空树、路径穿越拒绝、内容读取、整包下载 | `docs/architecture/session-preview-contract.md` |
 | `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/ledger/ExecutionLedgerQueryServiceBatchStatusTest.java` | 会话树批量状态查询 | `docs/reference/session-tree-status-contract.md` |
-| `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/subagent/WorkspaceFileEventPrinterTest.java` | 子 Agent 文件事件发布到根会话、透传回退标记、非文件事件隔离 | `docs/architecture/workspace-and-artifacts.md` |
+| `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/subagent/WorkspaceOnlyPrinterTest.java` | 子 Agent 回退父流时只隔离文件卡，不发布根会话文件事件 | `docs/architecture/workspace-and-artifacts.md` |
+| `Cute-agent-infrastructure/src/test/java/org/wwz/ai/infrastructure/workspace/LocalFsWorkspaceProviderWatchTest.java` | 目录监听、文件变化、目录删除 `invalidated`、释放句柄 | `docs/architecture/workspace-and-artifacts.md` |
+| `Cute-agent-case/src/test/java/org/wwz/ai/application/agent/file/WorkspaceFileWatchApplicationServiceTest.java` | watcher 注册授权、根会话解析、观察会话路由、释放与上限 | `docs/reference/api-catalog.md` |
+| `Cute-agent-app/src/test/java/org/wwz/ai/test/domain/AgentWorkspaceWatchControllerTest.java` | watch 注册/释放 HTTP 语义与越权边界 | `docs/reference/api-catalog.md` |
 | `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/subagent/SubAgentObservationBuilderTest.java` | 内部观察载荷只保留真实身份、usage 与错误，不把模型面字段混入内部结果 | `docs/architecture/runtime/subagent-spawn.md` |
 | `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/tool/ToolCollectionWhitelistTest.java` | 未知工具结构化失败与受限上下文白名单 | `docs/reference/tools-and-subagents.md` |
 | `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/tool/ToolCollectionUnknownToolHintTest.java` | 未知工具保留失败语义；最小归一化直接执行（Bash→bash、Agent?→Agent、SkillView→skill_view），歧义名仍只给候选 | `docs/reference/tools-and-subagents.md` |
@@ -182,7 +187,7 @@ FR-033 指标补充：`Cute-agent-app/src/test/java/org/wwz/ai/test/application/
 | `Cute-agent-infrastructure/src/test/java/org/wwz/ai/infrastructure/tasklist/MyBatisTasklistPersistenceBackgroundTaskTest.java` | 后台任务树字段 round-trip 与 `closing_turn_count` 空值兜底 0 | `docs/architecture/run-registry-and-background-task-lifecycle-contract.md` |
 | `Cute-agent-domain/src/test/java/org/wwz/ai/domain/agent/runtime/llm/LlmPromptObservabilityWarningDedupTest.java` | Prompt 缓存 MISS/RISK 告警按会话时间窗降噪且账本状态不变 | `docs/architecture/llm-usage-and-stream-tool-identity.md` |
 | `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/WebFetchStructuredResultTest.java` | WebFetch 结构化失败分类、缓存/熔断与 XML/图片路由提示 | `docs/reference/webfetch-error-taxonomy.md` |
-| `Cute-agent-case/src/test/java/org/wwz/ai/application/agent/stream/WorkspaceFileUiEventAdapterTest.java` | `workspace_file` 根会话控制帧字段与空值忽略 | `docs/reference/event-catalog.md` |
+| `Cute-agent-case/src/test/java/org/wwz/ai/application/agent/conversation/SessionProjectionServiceTest.java` | `workspace.watch` notice 直达 live sink、不进入时间线且不推进增量水位 | `docs/reference/event-catalog.md` |
 | `Cute-agent-app/src/test/java/org/wwz/ai/test/domain/AgentSessionStreamHubTest.java` | 常驻控制流在空闲与 run 终态后保持连接 | `docs/architecture/runtime/sse-stream.md` |
 | `Cute-agent-app/src/test/java/org/wwz/ai/test/trigger/AgentStreamContractTest.java` | Case 帧到 HTTP 响应的 wire 字段保真，含 `contentMode` 不丢失 | `docs/architecture/timeline-render-contract.md` |
 | `ui/src/utils/timeline/timelineStore.test.ts` | `contentMode` 正文合并、committed 快照替换、重连快照不截短正文与终态防回退 | `docs/architecture/timeline-render-contract.md` |
@@ -276,7 +281,7 @@ FR-033 指标补充：`Cute-agent-app/src/test/java/org/wwz/ai/test/application/
 | Task Review | `components/TaskReview/*.test.tsx` | 报告渲染 |
 | 工作区页面 | `WorkspaceMRag`、`WorkspaceImageGeneration` 测试 | 页面状态与工具调用 |
 | 工作区产物解析 | `components/ActionView/workspaceFiles.test.ts` | 路径映射、目录命中不刷新、未命中先等权威刷新、索引晚一拍有界重试 |
-| 文件事件实时合并 | `utils/chat/workspaceFileEvents.test.ts` | 根会话总线帧解析、workspaceOnly、按路径幂等 upsert |
+| 工作区 watcher | `conversation/data/workspaceFileWatch.test.ts`、`components/ActionView/useWorkspaceFilePreviewWatch.test.tsx` | notice 解析与路径归一、watchId/dirPath 过滤、预览防抖重载与快照重注册 |
 | 问数工作区 | `components/ActionPanel/dataQueryModel.test.ts`、`components/ChatView/workspaceTabSentinel.test.ts` | 阶段条、图表预览、失败/截断、CSV 产物仍走任务 tab |
 | 面板视图模型 | `components/ActionPanel/panelTaskModel.test.ts` | 终态抗迟到 running、桌面控制/知识引用/deep_search 字段摊平 |
 
@@ -842,14 +847,14 @@ FR-033 指标补充：`Cute-agent-app/src/test/java/org/wwz/ai/test/application/
 
 第八十九轮补充（2026-12-10 canonical 单一传输）：
 
-- `SessionProjectionServiceTest.workspaceFileFrameBecomesNoticeWithoutConsumingDeltaSeq`
-  保护 `workspace_file` 只产出 `notice`、不产生行，且通知 `seq` 不推进增量水位。
+- `SessionProjectionServiceTest.workspaceWatchNoticePublishesDirectlyAfterRunSubscriptionCompleted`
+  保护 `workspace.watch` 在 run 订阅结束后仍能直接写入 live sink，且不产出时间线行。
 - `SessionProjectionServiceTest.runWakeBecomesNoticeWithoutGhostTurn`
   保护 `run_wake` 产出 `background.wake` 通知且不新增幽灵轮次。
 - `ui/src/conversation/data/sessionNoticeBus.test.ts` 保护按会话路由与未知/空 kind 丢弃。
 - `ui/src/conversation/data/sessionConnection.test.ts` 新增：
-  `notice` 帧转发到通知总线、不消费 delta 序号；snapshot 后主动补
-  `workspace.changed` 失效信号。
+  `notice` 帧转发到通知总线、不消费 delta 序号；snapshot 后只发会话快照通知，
+  不再伪造文件失效信号。
 - `ui/src/utils/streamStats.ts` 只做连接计数观测；开发环境入口
   `window.__cuteStreamStats()`，不参与连接决策。
 
@@ -1075,12 +1080,11 @@ FR-033 指标补充：`Cute-agent-app/src/test/java/org/wwz/ai/test/application/
 - 同文件新增“workspace 清单的版本化 URL 不被当前运行工具卡快照覆盖”用例。
 - `ui/src/components/ActionView/fileTabFreshness.test.ts` 保护 catalog 新版本 URL
   覆盖工具卡旧快照 URL；catalog 缺失时才保留 tab 兜底。
-- `ui/src/pages/Home/useSessionWorkspaceFiles.test.tsx` 新增“带相对路径的文件事件
-  只 stat 受影响文件，不重读整棵树”用例。
-- 同文件新增“stat 失败回退整树重读，不把临时失败当成文件删除”用例。
-- `SessionProjectionServiceTest` 新增 `workspaceFileFrameBecomesNoticeWithoutConsumingDeltaSeq`
-  的 `paths` 断言与 `flatWorkspaceFileFramePublishesChangedPaths`：兼容
-  `eventData` 信封、扁平帧，以及 Map / File / FileInfo 三种 `fileInfo` 形态。
+- `ui/src/pages/Home/useSessionWorkspaceFiles.test.tsx` 新增 `workspace.watch`
+  缺 `changedPath` 时重读整份清单、带 `changedPath` 时只 stat 受影响文件、
+  `invalidated` 通知重读整份清单，以及 stat 失败回退整树重读的用例。
+- `SessionProjectionServiceTest` 新增 `workspaceWatchNoticePublishesDirectlyAfterRunSubscriptionCompleted`：
+  run 终态关闭 Agent 事件订阅后，watcher notice 仍能送达当前观察流。
 - `LocalFsWorkspaceStoreTest` 新增 `reportsSameVersionForListStatAndOpen` 与
   `versionChangesAfterFileIsModified`：list / stat / open 版本一致，文件变化后版本变化。
 - `ui/src/utils/taskArtifacts.preview.test.ts` 保护“一份带 relativePath、一份只有
@@ -1200,7 +1204,7 @@ FR-033 指标补充：`Cute-agent-app/src/test/java/org/wwz/ai/test/application/
   保护目录翻页不再调用三路各 500 条全量名册（`queryDirectSubagents` /
   `findBackgroundTasksByParentSessionId` / `queryDirectSubagentDispatches`），当前页只补
   页内子会话元数据；同时覆盖无子会话后台任务、degraded 保留 lastKnown 与 revision 幂等。
-- `Cute-agent-app/src/test/java/org/wwz/ai/test/infrastructure/LocalFsWorkspaceStoreTest.java`
+- `Cute-agent-app/src/test/java/org/wwz/ai/test/infrastructure/LocalFsWorkspaceProviderTest.java`
   保护 `includeDirectories=true` 只返回当前层目录/文件、子目录按 `path` 展开、忽略目录不进入，
   以及条目数刚好等于 `limit` 时不误报截断；`WorkspaceFileApplicationServiceTest` 保护
   `includeDirectories` 默认兼容与透传。
@@ -1208,7 +1212,8 @@ FR-033 指标补充：`Cute-agent-app/src/test/java/org/wwz/ai/test/application/
   `enabled=false`；`ui/src/components/ChatView/AgentPreviewTab.test.tsx` 保护来源会话只读
   已有 projection、不新建 live 连接。
 - `ui/src/components/ActionView/useWorkspaceDirectoryBrowser.test.tsx` 保护打开才加载根层、
-  展开只请求该目录、缓存复用、`workspace.changed` 精确 stat、未启用不请求与切换会话清空；
+  展开只请求该目录、缓存复用、watcher 变化按目录防抖刷新、`invalidated` 裁剪子树、
+  未启用不请求与切换会话清空；
   `WorkspaceFileTree.test.tsx` 保护折叠/加载/错误/空目录/截断提示；
   `workspaceFiles.test.ts` 保护精确 `statFile` 路径解析；`useSessionWorkspaceFiles.test.tsx`
   保护未显式加载完整清单时事件不触发整树扫描。

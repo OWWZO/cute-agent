@@ -236,8 +236,12 @@ Turn 分组、续跑 / 后台唤醒合并、导航轨和工作时长口径见 `d
 工作区浏览器也改为按需分层：切换会话不再预扫工作区；只有当前前台且已展开的
 `WorkspaceHomePanel`（或打开任务文件面板的 `TaskFileSidebar`）才调用
 `GET /api/agent/workspace/files/tree?maxDepth=1&includeDirectories=true` 加载根层，
-用户展开文件夹时再请求该目录的下一层。`workspace.changed` 带路径时只 `stat` 受影响
-文件并更新已加载目录，未打开时只记脏标记，不发起全树请求。
+用户展开文件夹时再请求该目录的下一层。同时为根目录和每个展开目录注册
+`POST /api/agent/workspace/watch`；文件系统变化后消费 canonical `/rows/stream`
+的 `workspace.watch` notice，做 300ms 防抖、并发 2 的目录刷新，只有目录被删除时
+裁剪子树并重读父目录。右侧预览监听文件所在目录，120ms 防抖后 `stat` 并重载内容；
+未打开工作区时不注册 watcher，也不发起全树请求。notice 带 `changeKind / provider /
+sequence`，`RESYNC` 表示整目录重拉；后端按物理目录去重，同一目录多标签页只占一份监听。
 
 ## 关键不变量
 
@@ -254,6 +258,7 @@ Turn 分组、续跑 / 后台唤醒合并、导航轨和工作时长口径见 `d
 - 普通子 Agent 轨迹只在当前面板打开时订阅；不能用“子 projection 已存在”反推是否
   属于回放，也不能为未打开的兄弟或孙会话预取 `rows`。
 - 工作区目录按层加载；隐藏/后台工作区实例与未打开的会话切换不得触发全树扫描。
+- 文件树/预览的新鲜度只由文件系统 watcher 驱动，Agent 文件事件不能作为失效源。
 
 ## 已知偏差
 

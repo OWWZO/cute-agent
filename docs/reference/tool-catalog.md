@@ -4,7 +4,7 @@ type: reference
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-12-15
+last_reviewed: 2026-12-16
 verified_commit: working-tree
 scope: runtime tools + mcp + skill + code mode
 source_zread:

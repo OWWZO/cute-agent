@@ -4,7 +4,7 @@ type: reference
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-12-14
+last_reviewed: 2026-12-16
 verified_commit: working-tree
 scope: stream frames + timeline + hitl + data query + background tasks
 source_zread:
@@ -25,7 +25,8 @@ superseded_by:
 - 主要代码入口：
   - `Cute-agent-case/src/main/java/org/wwz/ai/application/agent/stream/AgentSessionPrinter.java`
   - `Cute-agent-case/src/main/java/org/wwz/ai/application/agent/stream/AgentSessionStreamFrame.java`
-  - `Cute-agent-case/src/main/java/org/wwz/ai/application/agent/stream/WorkspaceFileUiEventAdapter.java`
+  - `Cute-agent-case/src/main/java/org/wwz/ai/application/agent/file/WorkspaceFileWatchApplicationService.java`
+  - `Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/agent/AgentWorkspaceWatchController.java`
   - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/rag/model/query/DataQueryEventType.java`
 - 保护测试：
   - `ui/src/components/ChatView/streamState.test.ts`
@@ -68,7 +69,7 @@ superseded_by:
 
 | kind | 来源控制帧 | 前端动作 |
 |---|---|---|
-| `workspace.changed` | `workspace_file` | 只刷新已加载目录：携带 `paths` 时按受影响父目录 `stat`；无 `paths` 时重读已加载目录层，不触发整树扫描 |
+| `workspace.watch` | 文件系统 watcher | 按 `watchId`、`dirPath`、`changedPath` 刷新受影响目录或预览；`invalidated=true` 时裁剪失效子树 |
 | `background.wake` | `run_wake` | 建占位轮 / 订阅新 requestId；typed `origin` / `originMeta` 由快照/增量投影落到 turnHeader |
 | `background.settled` | `background_task_settled` | 收敛父卡片、刷新会话级名册与 `backgroundWorks` |
 | `background.wake_failed` | `run_wake_failed` | 移除占位轮并提示 |
@@ -93,20 +94,6 @@ superseded_by:
 因此标题服务除了发布 `session_title` 控制帧，还会直接调用
 `SessionProjectionService.publishSessionTitleNotice`，让已经打开的会话行观察流在
 事件总线订阅结束后仍能收到通知；前端随后更新当前会话标题并刷新近期会话列表。
-
-`workspace.changed` 的载荷：
-
-```json
-{
-  "kind": "workspace.changed",
-  "rootSessionId": "session-root",
-  "sessionId": "session-root",
-  "paths": ["reports/report.pdf", "assets/chart.png"]
-}
-```
-
-`paths` 从 `eventData.relativePath`、`eventData.fileInfo[].relativePath` 或
-`artifactRefs[].relativePath` 提取并去重；缺失时前端回退为整树重读。
 
 `run.completed`、`run.failed`、`run.stopped` 等状态进入会话控制帧与轮次头，
 终态仍以 Ledger 为准。
@@ -166,21 +153,51 @@ superseded_by:
 `ai_agent_dialogue_run`；旧数据缺列时读取侧只做最小归一化
 （`trigger_source=background_task` 且无用户输入 → `backgroundResult`），不回填历史。
 
-### 7. 会话树文件同步事件
+### 7. 工作区目录监听事件
 
-来源：`Cute-agent-case/src/main/java/org/wwz/ai/application/agent/stream/WorkspaceFileUiEventAdapter.java`。
+来源：`Cute-agent-case/src/main/java/org/wwz/ai/application/agent/file/WorkspaceFileWatchApplicationService.java`、
+`Cute-agent-case/src/main/java/org/wwz/ai/application/agent/file/WorkspaceWatchRegistry.java`、
+`Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/tool/workspace/WorkspaceChangeEvent.java`、
+`Cute-agent-infrastructure/src/main/java/org/wwz/ai/infrastructure/workspace/LocalFsWorkspaceProvider.java`。
 
-- `packageType = "workspace_file"`
-- `eventType = "workspace.file"`
-- 发布目标：根会话 `rootSessionId` 的会话级事件总线
-- 帧载荷顶层：`messageType=file`、`fileInfo`、`workspaceOnly=true`、`rootSessionId`、`producerSessionId`、`parentToolUseId`、`subAgentId` 等身份字段（不再包 `resultMap.eventData`）
+前端通过 `POST /api/agent/workspace/watch` 为根目录和每个展开目录注册监听，
+文件系统变化后由 `SessionProjectionService.publishWorkspaceWatchNotice` 直接写入
+该会话存活的 canonical `/rows/stream` live sink，帧类型为 `notice`：
 
-它是“workspace 变了”的失效信号，不进入时间线、不带 `eventSeq`、不进入回放缓冲。
-投影会把帧里的 `relativePath` / `fileInfo` / `artifactRefs` 收敛成
-`workspace.changed.paths`：前端通过会话通知总线下发，目录浏览器只对已加载目录里的
-受影响路径调用 `stat`，目录变化或 stat 失败时只重读该父目录这一层；未打开工作区时
-只记脏标记。后台子 Agent、前台子 Agent 和任意深度嵌套子 Agent 都发布到同一根会话；
-漏帧由打开/刷新对应目录层补偿，不触发整树扫描。
+```json
+{
+  "kind": "workspace.watch",
+  "source": "watcher",
+  "rootSessionId": "session-root",
+  "sessionId": "session-child",
+  "watchId": "watch-1",
+  "dirPath": "reports",
+  "changedPath": "reports/report.pdf",
+  "eventType": "changed",
+  "invalidated": false,
+  "provider": "local",
+  "changeKind": "MODIFIED",
+  "sequence": 12,
+  "occurredAt": 1760000000000
+}
+```
+
+- `sessionId` 是**观察会话**，根会话视图和子会话视图各自注册、各自接收。
+- `dirPath` 是注册监听的目录；`changedPath` 是发生变化的文件或目录相对路径，
+  目录自身失效时可能为空。
+- `changeKind` 取 `CREATED / MODIFIED / DELETED / RENAMED / INVALIDATED / RESYNC`。
+  `RESYNC` 表示调用方需要整目录重拉；`changedPath` 为空时只保证目录级失效，
+  前端不得忽略。
+- `provider` 是产生事件的存储后端；`sequence` 在单个物理监听内单调递增，
+  回退或断档时按 `RESYNC` 处理。
+- `eventType=invalidated` / `invalidated=true` 表示目录被删除或不可继续监听，
+  前端裁剪该子树并重读父目录。
+- 逻辑 `watchId` 由 `WorkspaceWatchRegistry` 发放；多个标签页或子会话看同一目录时
+  共享一份物理监听，但各自拿到独立 `watchId` 并各自释放。
+- 它不进入时间线、不带 `eventSeq`、不落库、不进入回放缓冲；观察流断开期间不补发，
+  前端重连后通过重新注册 watcher 并刷新目录收敛。
+- 旧 `workspace_file` / `workspace.changed` 文件失效链路已彻底移除：生产端不再发布，
+  读取端不再解析，消费方不得把 `workspace_file` 当当前协议。
 
 ### 8. 前端 window 会话事件
 
@@ -211,7 +228,8 @@ superseded_by:
 - HITL yield 事件不能被终态流吞掉。
 - `run.*` 终态必须可被 replay 和 live stream 一致识别。
 - 子 Agent 的 `result` 事件带 `parentToolUseId` / `subAgentId`，不能误判为主结论。
-- `workspace_file` 是 workspace 失效信号，不是文件真相，也不是聊天消息；消费方不得把它写入时间线或结论，必须以当前打开的目录层或精确 `stat` 结果为准。
+- `workspace.watch` 是 workspace 失效信号，不携带文件内容，也不是聊天消息；消费方不得把它写入时间线或结论，必须以重新读取的目录层或精确 `stat` 结果为准。
+- 文件树/预览的新鲜度只由 watcher 驱动；Agent 文件事件不得再作为文件失效源。
 - run summary / replay 的 `runKind` 是后台唤醒轮的唯一分类依据；不能再用 `query` 是否为空推断。
 - `RUN_PENDING` 表示 run 行尚未创建，是可重试的 pending，不是用户可见失败。
 - 数据 Agent SSE 事件独立解析。

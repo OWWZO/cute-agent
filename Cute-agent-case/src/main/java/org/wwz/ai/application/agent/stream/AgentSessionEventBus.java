@@ -40,6 +40,17 @@ public interface AgentSessionEventBus {
     }
 
     /**
+     * 订阅会话级持久观察者。run 终态会触发 {@code onRunComplete}，但不会关闭该订阅；
+     * 只有观察流全部关闭或显式关闭句柄时才释放。用于标题、后台任务、工作区 watcher
+     * 这类独立于单次 run 生命周期的通知。
+     */
+    default AutoCloseable subscribePersistent(String sessionId,
+                                              Consumer<AgentSessionStreamFrame> subscriber,
+                                              Runnable onRunComplete) {
+        return subscribe(sessionId, subscriber, onRunComplete);
+    }
+
+    /**
      * 请求结束指定会话的观察连接；空白 {@code sessionId} 不产生操作。
      */
     default void completeSession(String sessionId) {

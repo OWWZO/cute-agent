@@ -4,7 +4,7 @@ type: reference
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-12-15
+last_reviewed: 2026-12-16
 verified_commit: 86e17304
 scope: frontend file preview kind + action panel dispatch
 source_zread:
@@ -43,10 +43,13 @@ superseded_by:
   - `ui/src/components/ActionView/useWorkspaceDirectoryBrowser.ts`
   - `ui/src/components/ActionView/WorkspaceFileTree.tsx`
   - `ui/src/services/agentWorkspace.ts`
+  - `ui/src/conversation/data/workspaceFileWatch.ts`
   - `ui/src/pages/Home/useSessionWorkspaceFiles.ts`
   - `ui/src/components/Dialogue/tools/toolPreviewSource.ts`
   - `ui/src/components/ChatView/index.tsx`（文件 chip 打开入口）
-  - `ui/src/pages/Home/index.tsx`（文件事件广播与目录浏览器接线）
+  - `ui/src/pages/Home/index.tsx`（会话快照与目录浏览器接线）
+  - `ui/src/components/ActionView/useWorkspaceFileTreeWatchers.ts`
+  - `ui/src/components/ActionView/useWorkspaceFilePreviewWatch.ts`
 - 保护测试：
   - `ui/src/components/ActionPanel/fileContentRender.test.ts`
   - `ui/src/components/ActionPanel/tableFileSize.test.ts`
@@ -60,21 +63,38 @@ superseded_by:
   - `ui/src/services/agentWorkspace.test.ts`
   - `ui/src/pages/Home/useSessionWorkspaceFiles.test.tsx`
   - `ui/src/components/Dialogue/tools/toolPreviewSource.test.ts`
-  - `ui/src/utils/chat/workspaceFileEvents.test.ts`
+  - `ui/src/conversation/data/workspaceFileWatch.test.ts`
+  - `ui/src/components/ActionView/useWorkspaceFilePreviewWatch.test.tsx`
 
 ## 工作区文件实时同步与首开兜底
 
 左侧文件列表、工具卡文件 chip 和右侧文件 tab 必须指向同一份 workspace 文件事实，
-不能各自靠“本次会话的转发事件”猜。
+不能各自靠“本次会话的转发事件”猜。文件树和预览的实时性以文件系统 watcher 为唯一
+失效源，不再消费 `workspace_file` / `workspace.changed`。
 
-- 后端 `WorkspaceFileEventPrinter` 把主 Agent、后台 Agent、任意层级子 Agent 的
-  文件事件都发布到根会话总线；前端 `readWorkspaceFileEvent` 只认 `rootSessionId`
-  对应的 workspace 事件。
-- `Home` 收到文件事件后不再把事件载荷直接拼进列表，也不在切换会话时扫描整棵工作区。
-  前端把事件发布为 `workspace.changed` 会话通知：目录浏览器只对已加载目录里的受影响
-  路径做防抖 `files/stat`，目录变化或 stat 失败时只重读该父目录这一层；未打开工作区
-  时只记脏标记。`useSessionWorkspaceFiles` 只在调用方显式加载过完整清单缓存时才刷新，
-  常驻控制流重连也不会擅自触发整树扫描。
+- 目录浏览器打开后，为工作区根目录和每个已展开目录调用
+  `POST /api/agent/workspace/watch`；目录折叠或组件卸载时调用
+  `DELETE /api/agent/workspace/watch/{watchId}`。切换会话会先释放旧会话的全部监听。
+- 后端 watcher 变化通过 canonical `/rows/stream` 的 `workspace.watch` notice 送达，
+  不新增 SSE 连接，也不进入时间线。`workspaceFileWatch.readWorkspaceWatchNotice`
+  负责解析和路径归一化。
+- notice 里的 `changeKind` 取 `CREATED / MODIFIED / DELETED / RENAMED / INVALIDATED /
+  RESYNC`，并带 `provider`、`sequence`、`occurredAt`。`RESYNC` 表示需要整目录重拉；
+  目录级失效可以不带 `changedPath`，前端不能把缺失 `changedPath` 当成“无关变化”。
+- 后端注册表按 `providerId + rootSessionId + 目录 + recursive` 去重；多个标签页或
+  多个子会话看同一目录只占一份物理监听，前端行为不变。
+- 目录刷新按 300ms 防抖、并发 2 执行；一次涉及目录超过 50 个时回退为刷新根目录和
+  当前已展开目录，避免一次大批量写入产生请求风暴。`invalidated=true` 表示目录被删除，
+  前端裁剪该子树并重读父目录；watcher 刷新失败同样裁剪失效子树，手动刷新失败保留旧树。
+- 预览只监听文件所在目录（`recursive=false`），120ms 防抖后触发 `refreshActiveFile`。
+  重载先 `stat` 对账，版本变化或 watcher 判定失效时读取最新内容；文件不存在时进入
+  缺失态，并保留关闭/返回入口，不能继续展示旧内容。
+- 预览重载会给渲染 URL 追加一次性 `rev=<reloadGeneration>`。服务端对带 `rev` 的
+  请求强制 `private, no-cache` 且不返回 304；`rev` 只影响本次渲染，不写回 catalog，
+  tab 身份始终是 `relativePath`。
+- 会话快照只通过 `emitSessionSnapshot` 通知订阅方；前端不再伪造 `workspace.changed`。
+  `useSessionWorkspaceFiles` 只在调用方显式加载过完整清单缓存时才刷新，
+  常驻控制流重连不会擅自触发整树扫描。
 - 结论卡里的 `$$$` 文件段需要会话文件清单才能匹配成卡；首屏摘要不含工具行，
   `useSessionFileTasks` 在清单尚未加载且路径匹配不全时，会显式调用一次
   `ensureCurrentSessionWorkspaceFiles` 按需补拉，不依赖用户展开执行轨迹。
@@ -101,6 +121,8 @@ superseded_by:
   PDF / PPTX / Word / 图片 / iframe 都会重新读取。
 - 右侧文件 tab 不再长期保存“唯一正确 URL”：渲染时从最新 catalog 解析，
   刷新按钮先 `stat` 对账，版本没变不重下文件，版本变化才替换 URL。
+- 右侧预览头部图标按钮必须有可访问名称：刷新按钮使用 `aria-label="刷新"`，
+  不能只靠 `title`；相邻的复制链接、下载、外部打开按钮同样要有 `aria-label`。
 
 ## 类型全集
 
@@ -263,6 +285,9 @@ HTML 由 iframe 直接加载，浏览器按 HTML 自身地址解析 `<img>`、`<
 - Markdown 媒体扩展名与独立预览共用 `kinds.ts`，不得再写第二份集合。
 - Markdown 图片语法指向已知非图片类型时必须降级为文件卡，不能输出裂图。
 - HTML 子资源回退只在精确路径缺失时发生，且必须唯一命中。
+- 文件树/预览的新鲜度只由 watcher 驱动，Agent 文件事件不能成为文件失效源。
+- `workspace.watch` 只做失效提示，不携带文件内容，不进入时间线，也不补发。
+- 预览 `rev` 只能用于渲染 URL，不能改变 tab 身份或写回 catalog。
 
 ## 修改检查清单
 

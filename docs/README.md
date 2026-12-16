@@ -312,6 +312,7 @@
 - [`plans/active/2026-12-14-uncommitted-changes-ocr-remediation-plan.md`](plans/active/2026-12-14-uncommitted-changes-ocr-remediation-plan.md)：2026-12-14 未提交改动 OCR 审查修复方案（不含性能项）
 - [`plans/active/2026-12-14-zcode-agent-roster-and-background-result-alignment-plan.md`](plans/active/2026-12-14-zcode-agent-roster-and-background-result-alignment-plan.md)：ZCode 式会话级 Agent 名册与后台结果轮次对齐移植计划
 - [`plans/active/2026-12-14-turn-replay-display-plan.md`](plans/active/2026-12-14-turn-replay-display-plan.md)：单轮执行轨迹回放（只读展示）开发计划：复用同一渲染链路与子 Agent 树
+- [`plans/active/2026-12-16-tool-card-display-protocol-and-legacy-removal-plan.md`](plans/active/2026-12-16-tool-card-display-protocol-and-legacy-removal-plan.md)：工具卡 Display 协议与旧前端结构彻底移除计划
 - [`plans/archive/`](plans/archive/)
 - [`plans/archive/2026-12/2026-12-07-get-data-streaming-workspace-integration-plan.md`](plans/archive/2026-12/2026-12-07-get-data-streaming-workspace-integration-plan.md)：get_data 流式展示与主对话工作区集成计划（已完成）
 - [`plans/MIGRATION-MAP.md`](plans/MIGRATION-MAP.md)

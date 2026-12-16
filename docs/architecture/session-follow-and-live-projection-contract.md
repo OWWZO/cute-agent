@@ -83,10 +83,11 @@ superseded_by:
 
 传输收敛后：
 
-- `workspace_file`、`run_wake`、`run_wake_failed`、`background_task_settled`
-  在 `SessionProjectionService.LiveSession.apply()` 里转成 `notice` 帧；
-- 前端 `sessionNoticeBus` 按 `sessionId` 路由，工作区文件树只把通知当失效信号，
-  收到后只 `stat` 或重读已加载的目录层，未打开工作区时不发请求；
+- `run_wake`、`run_wake_failed`、`background_task_settled` 在
+  `SessionProjectionService.LiveSession.apply()` 里转成 `notice` 帧；
+- 工作区文件变化不再走 Agent 事件：文件系统 watcher 通过
+  `publishWorkspaceWatchNotice` 直接写 live sink，前端 `sessionNoticeBus` 按
+  `sessionId` 路由 `workspace.watch`，只刷新受影响目录或预览；
 - `notice` 不进入行投影、不落库、不补发；重连后的 `snapshot` 会主动触发
   已显式加载的完整清单缓存同步（未加载时不整树扫描）；
 - `notice.seq` 不推进增量序号，避免客户端把旁路通知误判成跳号并重连。

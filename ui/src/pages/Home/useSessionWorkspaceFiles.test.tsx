@@ -291,7 +291,7 @@ describe("useSessionWorkspaceFiles", () => {
     await root.unmount();
   });
 
-  it("实时事件只触发重新读取 workspace 树，不直接拼事件载荷", async () => {
+  it("workspace.watch 缺 changedPath 时重读整份清单", async () => {
     const root = renderHook(() =>
       useSessionWorkspaceFiles({
         currentSessionId: "session-a",
@@ -309,7 +309,16 @@ describe("useSessionWorkspaceFiles", () => {
       total: 2,
     });
     await act(async () => {
-      root.result.current.applyLiveWorkspaceFiles("session-a");
+      emitSessionNotice("session-a", {
+        kind: "workspace.watch",
+        payload: {
+          kind: "workspace.watch",
+          source: "watcher",
+          sessionId: "session-a",
+          dirPath: "",
+          eventType: "changed",
+        },
+      });
     });
 
     expect(
@@ -332,7 +341,7 @@ describe("useSessionWorkspaceFiles", () => {
     await root.unmount();
   });
 
-  it("带相对路径的文件事件只 stat 受影响文件，不重读整棵树", async () => {
+  it("workspace.watch 带 changedPath 时只 stat 受影响文件", async () => {
     const root = renderHook(() =>
       useSessionWorkspaceFiles({
         currentSessionId: "session-a",
@@ -351,9 +360,17 @@ describe("useSessionWorkspaceFiles", () => {
     });
 
     await act(async () => {
-      root.result.current.applyLiveWorkspaceFiles("session-a", [
-        { name: "live.md", relativePath: "live.md" } as CHAT.TFile,
-      ]);
+      emitSessionNotice("session-a", {
+        kind: "workspace.watch",
+        payload: {
+          kind: "workspace.watch",
+          source: "watcher",
+          sessionId: "session-a",
+          dirPath: "",
+          changedPath: "live.md",
+          eventType: "changed",
+        },
+      });
     });
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 180));
@@ -370,7 +387,7 @@ describe("useSessionWorkspaceFiles", () => {
     await root.unmount();
   });
 
-  it("workspace.changed 通知携带 paths 时只 stat 通知路径", async () => {
+  it("invalidated 通知重读整份清单，而不是只 stat 单文件", async () => {
     const root = renderHook(() =>
       useSessionWorkspaceFiles({
         currentSessionId: "session-a",
@@ -382,19 +399,22 @@ describe("useSessionWorkspaceFiles", () => {
     await act(async () => {
       await root.result.current.loadSessionWorkspaceFiles("session-a");
     });
-    statWorkspaceFile.mockResolvedValueOnce({
-      ...liveFile,
-      version: "v-live-3",
-      modifiedAt: 3,
+    listWorkspaceFiles.mockResolvedValueOnce({
+      files: [reportFile, liveFile],
+      truncated: false,
+      total: 2,
     });
 
     await act(async () => {
       emitSessionNotice("session-a", {
-        kind: "workspace.changed",
+        kind: "workspace.watch",
         payload: {
-          kind: "workspace.changed",
-          rootSessionId: "session-a",
-          paths: ["live.md"],
+          kind: "workspace.watch",
+          source: "watcher",
+          sessionId: "session-a",
+          dirPath: "reports",
+          eventType: "invalidated",
+          invalidated: true,
         },
       });
     });
@@ -402,8 +422,8 @@ describe("useSessionWorkspaceFiles", () => {
       await new Promise((resolve) => setTimeout(resolve, 180));
     });
 
-    expect(statWorkspaceFile).toHaveBeenCalledWith("session-a", "live.md");
-    expect(listWorkspaceFiles).toHaveBeenCalledTimes(1);
+    expect(statWorkspaceFile).not.toHaveBeenCalled();
+    expect(listWorkspaceFiles).toHaveBeenCalledTimes(2);
 
     await root.unmount();
   });
@@ -428,9 +448,17 @@ describe("useSessionWorkspaceFiles", () => {
     });
 
     await act(async () => {
-      root.result.current.applyLiveWorkspaceFiles("session-a", [
-        { name: "live.md", relativePath: "live.md" } as CHAT.TFile,
-      ]);
+      emitSessionNotice("session-a", {
+        kind: "workspace.watch",
+        payload: {
+          kind: "workspace.watch",
+          source: "watcher",
+          sessionId: "session-a",
+          dirPath: "",
+          changedPath: "live.md",
+          eventType: "changed",
+        },
+      });
     });
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 320));

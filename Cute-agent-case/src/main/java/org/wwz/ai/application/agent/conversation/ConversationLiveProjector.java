@@ -33,7 +33,6 @@ public final class ConversationLiveProjector {
 
     private static final String RESUME_REQUEST_ID_PREFIX = "resume_";
     private static final Set<String> NON_RENDERABLE_PACKAGE_TYPES = Set.of(
-            "workspace_file",
             "heartbeat",
             "follow_pending",
             "follow_idle",

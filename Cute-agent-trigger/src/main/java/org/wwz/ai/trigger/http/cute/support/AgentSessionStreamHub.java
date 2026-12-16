@@ -88,12 +88,26 @@ public class AgentSessionStreamHub implements AgentSessionEventBus {
     public AutoCloseable subscribe(String sessionId,
                                    Consumer<AgentSessionStreamFrame> subscriber,
                                    Runnable onComplete) {
+        return registerSubscriber(sessionId, subscriber, onComplete, false);
+    }
+
+    @Override
+    public AutoCloseable subscribePersistent(String sessionId,
+                                             Consumer<AgentSessionStreamFrame> subscriber,
+                                             Runnable onRunComplete) {
+        return registerSubscriber(sessionId, subscriber, onRunComplete, true);
+    }
+
+    private AutoCloseable registerSubscriber(String sessionId,
+                                             Consumer<AgentSessionStreamFrame> subscriber,
+                                             Runnable onComplete,
+                                             boolean persistent) {
         if (StringUtils.isBlank(sessionId) || subscriber == null) {
             return () -> {
             };
         }
         SessionSubscriber registration =
-                new SessionSubscriber(sessionId, subscriber, onComplete);
+                new SessionSubscriber(sessionId, subscriber, onComplete, persistent);
         subscribers.computeIfAbsent(sessionId, ignored -> new CopyOnWriteArrayList<>())
                 .add(registration);
         return registration;
@@ -360,15 +374,18 @@ public class AgentSessionStreamHub implements AgentSessionEventBus {
         private final String sessionId;
         private final Consumer<AgentSessionStreamFrame> delegate;
         private final Runnable onComplete;
+        private final boolean persistent;
         private final AtomicBoolean closed = new AtomicBoolean(false);
         private final AtomicBoolean completionNotified = new AtomicBoolean(false);
 
         private SessionSubscriber(String sessionId,
                                   Consumer<AgentSessionStreamFrame> delegate,
-                                  Runnable onComplete) {
+                                  Runnable onComplete,
+                                  boolean persistent) {
             this.sessionId = sessionId;
             this.delegate = delegate;
             this.onComplete = onComplete;
+            this.persistent = persistent;
         }
 
         private void accept(AgentSessionStreamFrame frame) {
@@ -384,18 +401,28 @@ public class AgentSessionStreamHub implements AgentSessionEventBus {
         }
 
         private void complete() {
-            if (closed.get() || !completionNotified.compareAndSet(false, true)) {
+            if (closed.get()) {
                 return;
             }
+            if (persistent) {
+                notifyCompletion();
+                return;
+            }
+            if (!completionNotified.compareAndSet(false, true)) {
+                return;
+            }
+            notifyCompletion();
+            // 会话完成后不保留空订阅；客户端重连会重新走一次完整快照。
+            close();
+        }
+
+        private void notifyCompletion() {
             try {
                 if (onComplete != null) {
                     onComplete.run();
                 }
             } catch (RuntimeException e) {
                 log.warn("session timeline completion failed sessionId={}", sessionId, e);
-            } finally {
-                // 会话完成后不保留空订阅；客户端重连会重新走一次完整快照。
-                close();
             }
         }
 

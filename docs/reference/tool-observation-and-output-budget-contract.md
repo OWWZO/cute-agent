@@ -4,7 +4,7 @@ type: reference
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-12-15
+last_reviewed: 2026-12-16
 verified_commit: working-tree
 scope: tool observation formatter budget serializer
 source_zread:
@@ -84,6 +84,8 @@ superseded_by:
 
 字段裁剪标准：保留失败原因、正文、路径、计数、分页游标、行号与可执行下一步；丢弃 `tool`、`ok`、`duration_ms`、`requestId`、`sessionId`、`toolCallId`、毫秒时间戳、恒为 `false` 的标记、空数组与空对象。
 
+产物类工具（`code_execution` / `data_analysis` / `image_generation` / `image_generation_tool`）的 `files:` 只保留相对路径；`produced_files[].url` 仍保留在 `tool_result` 给前端/账本使用，不再进入模型观察文本，避免把文件服务 URL 塞回上下文。
+
 ## 前端展示
 
 `toolOutputLimit.ts` 默认按 200 行做 head + tail 截断，避免长输出把工具卡撑爆。前端截断只影响展示，不修改账本中的完整结果。
@@ -102,3 +104,4 @@ superseded_by:
 
 - 2026-11-29：根据第 36 轮只读审计新增。
 - 2026-12-15：新增信封剥离（L0）、投影器全覆盖契约与覆盖测试说明。
+- 2026-12-16：产物类工具模型观察文本不再输出 `produced_files[].url`。

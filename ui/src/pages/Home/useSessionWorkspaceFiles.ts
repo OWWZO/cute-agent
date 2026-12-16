@@ -5,6 +5,7 @@ import {
   type WorkspaceFileEntry,
 } from "@/services/agentWorkspace";
 import { subscribeSessionNotice } from "@/conversation/data/sessionNoticeBus";
+import { readWorkspaceWatchNotice } from "@/conversation/data/workspaceFileWatch";
 import { workspaceFileKey } from "@/components/ActionView/workspaceFiles";
 import { loadCachedSessionFiles } from "./sessionWorkspaceFiles";
 
@@ -211,40 +212,6 @@ export function useSessionWorkspaceFiles(params: {
     [refreshLiveFilePaths, scheduleSessionWorkspaceFilesRefresh]
   );
 
-  const applyLiveWorkspaceFiles = useCallback(
-    (sessionId: string, files: CHAT.TFile[] = [], eventPaths: string[] = []) => {
-      const normalizedSessionId = sessionId?.trim();
-      if (!normalizedSessionId) {
-        return;
-      }
-      if (
-        !sessionWorkspaceFilesCacheRef.current.has(normalizedSessionId) &&
-        !sessionWorkspaceFileRequestsRef.current.has(normalizedSessionId)
-      ) {
-        return;
-      }
-      const paths = [
-        ...new Set(
-          [
-            ...eventPaths,
-            ...files.map(
-              (file) => file.relativePath || file.originFileName || ""
-            ),
-          ]
-            .map((path) => path.trim())
-            .filter(Boolean)
-        ),
-      ];
-      // 有相对路径时只 stat 受影响文件；没有路径时仍重读整棵树，作为漏帧兜底。
-      if (paths.length) {
-        scheduleLiveFileStats(normalizedSessionId, paths);
-      } else {
-        scheduleSessionWorkspaceFilesRefresh(normalizedSessionId);
-      }
-    },
-    [scheduleLiveFileStats, scheduleSessionWorkspaceFilesRefresh]
-  );
-
   useEffect(() => {
     const cached = sessionWorkspaceFilesCacheRef.current.get(currentSessionId);
     setSessionWorkspaceFilesState({
@@ -275,20 +242,27 @@ export function useSessionWorkspaceFiles(params: {
       return;
     }
     return subscribeSessionNotice(currentSessionId, (notice) => {
-      if (notice.kind !== "workspace.changed") {
+      const event = readWorkspaceWatchNotice(notice);
+      if (!event) {
         return;
       }
-      const rootSessionId = String(
-        notice.payload.rootSessionId || currentSessionId
-      ).trim();
-      const paths = Array.isArray(notice.payload.paths)
-        ? notice.payload.paths
-            .map((path) => String(path || "").trim())
-            .filter(Boolean)
-        : [];
-      applyLiveWorkspaceFiles(rootSessionId, [], paths);
+      if (
+        !sessionWorkspaceFilesCacheRef.current.has(currentSessionId) &&
+        !sessionWorkspaceFileRequestsRef.current.has(currentSessionId)
+      ) {
+        return;
+      }
+      if (event.invalidated || !event.changedPath) {
+        scheduleSessionWorkspaceFilesRefresh(currentSessionId);
+      } else {
+        scheduleLiveFileStats(currentSessionId, [event.changedPath]);
+      }
     });
-  }, [applyLiveWorkspaceFiles, currentSessionId]);
+  }, [
+    currentSessionId,
+    scheduleLiveFileStats,
+    scheduleSessionWorkspaceFilesRefresh,
+  ]);
 
   const ensureCurrentSessionWorkspaceFiles = useCallback((force = false) => {
     if (!hasContent) {
@@ -337,7 +311,6 @@ export function useSessionWorkspaceFiles(params: {
 
   return {
     loadSessionWorkspaceFiles,
-    applyLiveWorkspaceFiles,
     ensureCurrentSessionWorkspaceFiles,
     syncSessionWorkspaceFiles,
     clearSessionWorkspaceFiles,

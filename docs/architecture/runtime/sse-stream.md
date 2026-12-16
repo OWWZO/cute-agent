@@ -66,7 +66,9 @@ AgentStreamEvent
 | 会话行流 | session | `logEpoch + seq` | `SessionProjectionService` + Ledger |
 
 常驻控制流空闲时仍会收到 `follow_idle`，但服务端不结束连接；run 终态也不会关闭它。
-它只消费 `background_task_settled`、`run_wake*`、`workspace_file` 等会话级控制帧。
+它只消费 `background_task_settled`、`run_wake*` 等会话级控制帧。工作区文件变化
+不再走这条控制流，也不再需要独立的文件事件通道：目录 watcher 的通知复用
+canonical `/rows/stream` 的 `workspace.watch` notice，不新增 SSE 连接。
 前端只在 session 行已落库后建这条流：新建会话首条消息必须等 POST 返回，
 不能因为乐观消息已经进 `chatList` 就提前建连（否则对齐 `/files` 会先于落库）。
 会话行流同理：新会话在首条消息被 POST 接受前还没有 session 行，必须等 session

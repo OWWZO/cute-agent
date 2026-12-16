@@ -1,14 +1,13 @@
 package org.wwz.ai.infrastructure.workspace;
 
 import lombok.RequiredArgsConstructor;
-import org.springframework.core.io.FileSystemResource;
-import org.springframework.stereotype.Component;
 import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceAccessException;
+import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceContent;
+import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceEntry;
 import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceFileAccessDeniedException;
 import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceFileMissingException;
 import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspacePathGuard;
-import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceService;
-import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceStore;
+import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceTree;
 
 import java.io.IOException;
 import java.nio.file.FileVisitResult;
@@ -25,13 +24,12 @@ import java.util.Locale;
 import java.util.Set;
 
 /**
- * 本地磁盘实现：workspace 根由 {@link WorkspaceService} 按会话血缘解析。
+ * 本地磁盘读取实现，由 {@link LocalFsWorkspaceProvider} 组合使用。
  *
  * <p>读取侧只读，不创建目录；根目录尚未落盘时列表返回空树，单文件读取返回不存在。</p>
  */
-@Component
 @RequiredArgsConstructor
-public class LocalFsWorkspaceStore implements WorkspaceStore {
+class LocalFsWorkspaceStore {
 
     private static final int DEFAULT_LIMIT = 2000;
     private static final int MAX_LIMIT = 5000;
@@ -42,21 +40,13 @@ public class LocalFsWorkspaceStore implements WorkspaceStore {
             ".git", ".svn", ".hg", ".cute", "node_modules", ".venv", "__pycache__", ".cache"
     );
 
-    private final WorkspaceService workspaceService;
     private final WorkspacePathGuard workspacePathGuard;
 
-    @Override
-    public WorkspaceTree list(String sessionId, String path, Integer limit, Integer maxDepth) {
-        return list(sessionId, path, limit, maxDepth, false);
-    }
-
-    @Override
-    public WorkspaceTree list(String sessionId,
+    public WorkspaceTree list(Path root,
                               String path,
                               Integer limit,
                               Integer maxDepth,
                               boolean includeDirectories) {
-        Path root = requireRoot(sessionId);
         if (!Files.isDirectory(root, LinkOption.NOFOLLOW_LINKS)) {
             return new WorkspaceTree(List.of(), false, 0);
         }
@@ -133,9 +123,7 @@ public class LocalFsWorkspaceStore implements WorkspaceStore {
         return new WorkspaceTree(entries, truncated[0], entries.size());
     }
 
-    @Override
-    public WorkspaceEntry stat(String sessionId, String path) {
-        Path root = requireRoot(sessionId);
+    public WorkspaceEntry stat(Path root, String path) {
         Path target = resolveInsideRoot(root, path);
         BasicFileAttributes attrs = readAttributes(target);
         if (attrs.isDirectory()) {
@@ -155,20 +143,19 @@ public class LocalFsWorkspaceStore implements WorkspaceStore {
         return toEntry(root, target, attrs);
     }
 
-    @Override
-    public WorkspaceContent open(String sessionId, String path) {
-        Path root = requireRoot(sessionId);
+    public WorkspaceContent open(Path root, String path) {
         Path target = resolveInsideRoot(root, normalizeRelativePath(path));
         BasicFileAttributes attrs = readAttributes(target);
         if (!attrs.isRegularFile()) {
             throw new WorkspaceFileMissingException("文件不存在");
         }
-        return new WorkspaceContent(
+        Path finalTarget = target;
+        return new WorkspaceContent.StreamContent(
                 fileName(target),
                 attrs.size(),
                 contentType(target),
                 versionOf(attrs),
-                new FileSystemResource(target)
+                () -> Files.newInputStream(finalTarget)
         );
     }
 
@@ -205,13 +192,6 @@ public class LocalFsWorkspaceStore implements WorkspaceStore {
         }
         entries.add(toEntry(root, path, attrs));
         return true;
-    }
-
-    private Path requireRoot(String sessionId) {
-        if (!workspaceService.isEnabled()) {
-            throw new IllegalStateException("工作区未启用");
-        }
-        return workspaceService.resolveSessionWorkspaceRootReadOnly(sessionId);
     }
 
     private Path resolveInsideRoot(Path root, String rawPath) {

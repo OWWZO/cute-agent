@@ -520,7 +520,6 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
     );
   }, []);
   const {
-    applyLiveWorkspaceFiles,
     ensureCurrentSessionWorkspaceFiles,
     syncSessionWorkspaceFiles,
     clearSessionWorkspaceFiles,
@@ -1748,7 +1747,6 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
                         ensureCurrentSessionWorkspaceFiles()
                       }
                       onTurnSettled={handleTurnSettled}
-                      onWorkspaceFilesChanged={applyLiveWorkspaceFiles}
                       onSessionTitleChanged={handleSessionTitleChanged}
                       onWorkspaceFilesSync={syncSessionWorkspaceFiles}
                       onRegisterApi={(api) => {

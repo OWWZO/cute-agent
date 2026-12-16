@@ -178,12 +178,12 @@ describe("session connection leases", () => {
       sessionId: "session-1",
       logEpoch: "epoch-1",
       seq: 3,
-      payload: { kind: "workspace.changed", rootSessionId: "session-1" },
+      payload: { kind: "workspace.watch", rootSessionId: "session-1" },
     });
 
     expect(handler).toHaveBeenCalledWith({
-      kind: "workspace.changed",
-      payload: { kind: "workspace.changed", rootSessionId: "session-1" },
+      kind: "workspace.watch",
+      payload: { kind: "workspace.watch", rootSessionId: "session-1" },
     });
     expect(session("session-1")?.seq).toBe(3);
     unsubscribe();
