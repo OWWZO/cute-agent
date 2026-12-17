@@ -78,4 +78,16 @@ describe("layoutAgentTree", () => {
 
     expect(layout.depth).toBe(3);
   });
+
+  it("returns nodes in root-to-leaf reading order", () => {
+    const layout = layoutAgentTree(
+      node("root", [node("child-1", [], 1), node("child-2", [], 1)])
+    );
+
+    expect(layout.nodes.map((item) => item.id)).toEqual([
+      "root",
+      "child-1",
+      "child-2",
+    ]);
+  });
 });

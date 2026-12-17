@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { conversationProjectionApi } from "@/services/conversationProjection";
+import { featuredConversationApi } from "@/services/featuredConversation";
 import { reconcileAgentCommands } from "@/services/agentRun";
 import { pendingCommandRegistry } from "./pendingCommandRegistry";
 
@@ -276,4 +277,72 @@ export function useExistingConversationProjection(
   sessionId: string
 ): ConversationProjectionView {
   return useConversationProjection(sessionId, false);
+}
+
+/**
+ * 只读加载一个会话的 canonical 行，不建立实时连接。
+ *
+ * <p>精品详情这类只读入口会按子会话 ID 打开 Agent 面板；面板必须拿到同一
+ * 协议的 canonical 投影，不能用实时订阅，也不能伪造空投影造成永久加载态。</p>
+ */
+export function useReadOnlyConversationProjection(
+  sessionId: string,
+  enabled = true,
+  tailRuns = 8,
+  detail: "summary" | "full" = "full",
+  featuredId = ""
+): ConversationProjectionView {
+  const [failure, setFailure] = useState<string | null>(null);
+  const [loaded, setLoaded] = useState(false);
+
+  useEffect(() => {
+    setFailure(null);
+    setLoaded(false);
+    if (!enabled || !sessionId) {
+      return;
+    }
+    let disposed = false;
+    const request = featuredId
+      ? featuredConversationApi.getChildRows(featuredId, sessionId, tailRuns, detail)
+      : conversationProjectionApi.getSnapshot(sessionId, tailRuns, detail);
+    void request
+      .then((raw) => {
+        if (disposed) {
+          return;
+        }
+        const snapshot = normalizeConversationSnapshot(raw);
+        if (!snapshot) {
+          setFailure("会话轨迹格式无效");
+          return;
+        }
+        useConversationProjectionStore.getState().applySnapshot(sessionId, snapshot);
+        setLoaded(true);
+      })
+      .catch((error: unknown) => {
+        if (disposed) {
+          return;
+        }
+        setFailure(error instanceof Error ? error.message : "会话轨迹读取失败");
+      });
+    return () => {
+      disposed = true;
+    };
+  }, [detail, enabled, featuredId, sessionId, tailRuns]);
+
+  const projection = useConversationProjection(sessionId, false, tailRuns, detail);
+  const session = useConversationProjectionStore(
+    useCallback(
+      (store) => (sessionId ? store.sessions[sessionId] : undefined),
+      [sessionId]
+    )
+  );
+  if (!failure && loaded && session?.logEpoch) {
+    return projection;
+  }
+  return {
+    ...projection,
+    ready: true,
+    connection: "idle",
+    error: failure,
+  };
 }

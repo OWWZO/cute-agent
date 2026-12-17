@@ -7,7 +7,6 @@ import {
   formatDiffStats,
   patchDiffStats,
 } from "@/components/Dialogue/tools/toolDiff";
-import { resolveTaskFields } from "@/utils/chat/toolCalls";
 import { sourceTabMeta, type CodeViewerSource } from "@/lib/codeViewerSource";
 import {
   isAgentTab,
@@ -159,7 +158,7 @@ export function resolveWorkspaceTabDisplay(tab: WorkspaceTab): WorkspaceTabDispl
         kind: "glyph",
         glyph: "activity",
       },
-      hint: String(resolveTaskFields(tab.fallbackTask).toolName || "") || undefined,
+      hint: tab.fallbackItem.toolName || undefined,
       typeHint: "任务",
       diffBadge: "",
     };

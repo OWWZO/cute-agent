@@ -43,16 +43,25 @@ function directoryTab(): WorkspaceTab {
   } as unknown as WorkspaceTab;
 }
 
-function taskTab(): WorkspaceTab {
+function taskTab(title = "读取 package.json"): WorkspaceTab {
   return {
     kind: "task",
     key: "task:tc-9",
     taskKey: "tc-9",
-    title: "读取 package.json",
-    fallbackTask: {
-      id: "tc-9",
-      messageType: "tool_result",
+    title,
+    fallbackItem: {
+      key: "row-tc-9",
+      toolCallId: "tc-9",
       toolName: "Read",
+      status: "ok",
+      inputText: "",
+      outputText: "",
+      output: [],
+      display: { kind: "text" },
+      errorMessage: "",
+      truncated: false,
+      kind: "generic",
+      files: [],
     },
   } as unknown as WorkspaceTab;
 }
@@ -135,16 +144,7 @@ describe("resolveWorkspaceTabDisplay", () => {
   });
 
   it("任务 tab 缺标题时兜底为「任务预览」，不会渲染空标题", () => {
-    const display = resolveWorkspaceTabDisplay({
-      kind: "task",
-      key: "task:tc-1",
-      taskKey: "tc-1",
-      title: "",
-      fallbackTask: {
-        id: "tc-1",
-        messageType: "tool_result"
-      },
-    } as unknown as WorkspaceTab);
+    const display = resolveWorkspaceTabDisplay(taskTab(""));
     expect(display.title).toBe("任务预览");
     expect(display.typeHint).toBe("任务");
   });

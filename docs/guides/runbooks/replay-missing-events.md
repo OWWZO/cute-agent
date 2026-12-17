@@ -22,7 +22,7 @@ superseded_by:
 
 1. 该 run 是否已经在 Ledger 中落库。
 2. 前端读的是历史 replay 还是会话行流。
-3. `timelineItems` 是否存在，还是只有旧 `replayFrames`。
+3. `/rows` 快照里该轮是否有 `turnHeader` 和可见行。
 4. `itemId`、`orderKey`、`subOrder` 是否稳定。
 5. `logEpoch + seq` 是否被错误用于过滤 committed 快照。
 6. live terminal 是否被误当作账本终态。
@@ -31,7 +31,7 @@ superseded_by:
 
 - 把 SSE 缓冲当历史事实源。
 - committed snapshot 查询前没有先挂 live buffer。
-- 旧数据没有 canonical timeline，只能显示兼容帧。
+- 旧数据缺少 canonical 行，只能显示空态。
 - 前端把状态从 SUCCESS 回退成 RUNNING。
 - 子 Agent 卡片被折叠进父 run，导致身份错配。
 
@@ -45,13 +45,13 @@ superseded_by:
 
 ## 验证方式
 
-- 对同一 `requestId` 对比 Ledger replay、`/rows` 快照和前端行集合。
-- 检查 `itemId` 是否在 live 和 replay 中一致。
+- 对同一 `requestId` 对比 Ledger 账本、`/rows` 快照和前端行集合。
+- 检查 `rowId` 是否在 live 和快照中一致。
 - 检查终态是否由账本确认。
 
 ## 回滚或降级方式
 
-- 没有 canonical timeline 时，只显示兼容帧，不伪造新时间线。
+- 没有 canonical 行时只显示空态，不伪造时间线。
 - 不把 live 帧补写进历史事实。
 - 保留日志和游标，避免重复执行 run。
 

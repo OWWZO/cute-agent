@@ -10,27 +10,87 @@ import {
   TICK_ROW_HEIGHT_PX,
   buildNavigatorItems,
   buildPreviewText,
-  resolveActiveItemIndex,
-  resolveCurrentTurnIndex,
   resolvePointerRow,
-  resolveTickCenter,
   resolveTickScale,
-  toContainerY,
-  type VirtualRowPosition,
 } from "./conversationNavigator";
+import type { TurnRenderUnit } from "@/conversation/render/buildTurnRenderUnits";
+import type { ConversationRow } from "@/conversation/protocol/rows";
 
-function createChat(overrides: Partial<CHAT.ChatItem> = {}): CHAT.ChatItem {
+function row(overrides: Partial<ConversationRow>): ConversationRow {
   return {
+    protocolVersion: "1.0",
+    rowId: "row-1",
+    entityId: "row-1",
     sessionId: "session-1",
-    requestId: "run-1",
-    query: "问题",
-    files: [],
-    forceStop: false,
-    multiAgent: { tasks: [] },
-    loading: false,
-    tasks: [],
+    runId: "run-1",
+    turnId: "run-1",
+    kind: "userInput",
+    status: "COMPLETED",
+    orderKey: 1,
+    createdAt: "2026-12-17T09:00:00Z",
+    updatedAt: "2026-12-17T09:00:00Z",
+    payload: {},
     ...overrides,
-  } as CHAT.ChatItem;
+  } as ConversationRow;
+}
+
+function createTurn(
+  options: {
+    turnId?: string;
+    query?: string;
+    response?: string;
+    loading?: boolean;
+  } = {}
+): TurnRenderUnit {
+  const turnId = options.turnId ?? "run-1";
+  const status = options.loading ? "RUNNING" : "COMPLETED";
+  const finalRowId = `${turnId}:final`;
+  const header = row({
+    rowId: `${turnId}:header`,
+    entityId: `${turnId}:header`,
+    turnId,
+    kind: "turnHeader",
+    status,
+    orderKey: 0,
+    payload: {
+      state: status,
+      status,
+      closed: !options.loading,
+      conclusionRowId: options.response ? finalRowId : null,
+    },
+  });
+  const userInput = row({
+    rowId: `${turnId}:user`,
+    entityId: `${turnId}:user`,
+    turnId,
+    orderKey: 1,
+    payload: { text: options.query ?? "" },
+  });
+  const rows = [header, userInput];
+  if (options.response) {
+    rows.push(
+      row({
+        rowId: finalRowId,
+        entityId: finalRowId,
+        turnId,
+        kind: "assistantText",
+        status: "COMPLETED",
+        orderKey: 2,
+        payload: { text: options.response, phase: "final" },
+      })
+    );
+  }
+  return {
+    key: turnId,
+    turnId,
+    runId: turnId,
+    header,
+    userInput,
+    rows,
+    runStatus: status,
+    status,
+    outcome: options.loading ? "running" : "success",
+  };
 }
 
 describe("buildPreviewText", () => {
@@ -60,9 +120,9 @@ describe("buildPreviewText", () => {
 describe("buildNavigatorItems", () => {
   it("跳过没有用户 query 的轮次", () => {
     const items = buildNavigatorItems([
-      createChat({ requestId: "a", query: "你好" }),
-      createChat({ requestId: "b", query: "   " }),
-      createChat({ requestId: "c", query: "再见" }),
+      createTurn({ turnId: "a", query: "你好" }),
+      createTurn({ turnId: "b", query: "   " }),
+      createTurn({ turnId: "c", query: "再见" }),
     ]);
     expect(items.map((item) => item.requestId)).toEqual(["a", "c"]);
   });
@@ -84,29 +144,33 @@ describe("buildNavigatorItems", () => {
       "Comment:",
       "这里没处理空数组",
     ].join("\n");
-    const items = buildNavigatorItems([createChat({ query })]);
+    const items = buildNavigatorItems([createTurn({ query })]);
     expect(items[0].userPreview).toBe("帮我看看这段代码");
   });
 
   it("助手回复三态：有正文 / 运行中 / 无正文", () => {
     const items = buildNavigatorItems([
-      createChat({ requestId: "a", response: "已经改好了" }),
-      createChat({ requestId: "b", loading: true }),
-      createChat({ requestId: "c" }),
+      createTurn({ turnId: "a", query: "问题 A", response: "已经改好了" }),
+      createTurn({ turnId: "b", query: "问题 B", loading: true }),
+      createTurn({ turnId: "c", query: "问题 C" }),
     ]);
     expect(items[0].assistantPreview).toBe("已经改好了");
     expect(items[1].assistantPreview).toBe(ASSISTANT_RUNNING_PREVIEW);
     expect(items[2].assistantPreview).toBe("");
   });
 
-  it("无 requestId 时用下标兜底 key", () => {
-    const items = buildNavigatorItems([createChat({ requestId: "" })]);
+  it("无 turnId 时用下标兜底 key", () => {
+    const items = buildNavigatorItems([
+      { ...createTurn({ query: "问题" }), turnId: "", runId: "" },
+    ]);
     expect(items[0].key).toBe("turn-0");
   });
 
   it("超长回复只输出 220 字以内的预览", () => {
     const response = `${"很长的正文".repeat(2000)}\n\n第二段`;
-    const items = buildNavigatorItems([createChat({ response })]);
+    const items = buildNavigatorItems([
+      createTurn({ query: "问题", response }),
+    ]);
 
     expect(items[0].assistantPreview.length).toBeLessThanOrEqual(
       DEFAULT_MAX_PREVIEW_CHARS
@@ -122,11 +186,8 @@ describe("resolveTickScale", () => {
   });
 
   it("按余弦在小数行距上连续衰减", () => {
-    // d = 1   → (1 + cos(π/3)) / 2 = 0.75 → 1/3 + 2/3 * 0.75 = 0.8333
     expect(resolveTickScale(4, 3, undefined)).toBeCloseTo(0.8333, 4);
-    // d = 1.5 → (1 + cos(π/2)) / 2 = 0.5  → 1/3 + 2/3 * 0.5  = 0.6667
     expect(resolveTickScale(3, 1.5, undefined)).toBeCloseTo(0.6667, 4);
-    // d = 3   → (1 + cos(π)) / 2 = 0     → 静息 1/3
     expect(resolveTickScale(6, 3, undefined)).toBeCloseTo(TICK_REST_RATIO, 6);
   });
 
@@ -153,7 +214,6 @@ describe("resolvePointerRow", () => {
   it("行中心对应整数行号", () => {
     const rowHeight = TICK_ROW_HEIGHT_PX;
     const railTop = 100;
-    // 第 0 行中心 = pad + rowHeight / 2
     const clientY = railTop + TICK_RAIL_PAD_PX + rowHeight / 2;
     expect(resolvePointerRow(clientY, railTop, 0, rowHeight)).toBe(0);
     const second = railTop + TICK_RAIL_PAD_PX + rowHeight * 1.5;
@@ -170,78 +230,7 @@ describe("resolvePointerRow", () => {
     const rowHeight = TICK_ROW_HEIGHT_PX;
     const clientY = 100 + TICK_RAIL_PAD_PX + rowHeight * 1.5;
     const atTop = resolvePointerRow(clientY, 100, 0, rowHeight);
-    // 轨道向下滚一行，同一屏幕位置指向的刻度就后移一行。
     const scrolled = resolvePointerRow(clientY, 100, rowHeight, rowHeight);
     expect(scrolled - atTop).toBe(1);
   });
 });
-
-describe("resolveTickCenter", () => {
-  it("首行中心含内边距", () => {
-    expect(resolveTickCenter(0, TICK_ROW_HEIGHT_PX)).toBe(
-      TICK_RAIL_PAD_PX + TICK_ROW_HEIGHT_PX / 2
-    );
-  });
-
-  it("逐行等差", () => {
-    const first = resolveTickCenter(2, 24);
-    const second = resolveTickCenter(3, 24);
-    expect(second - first).toBe(24);
-  });
-});
-
-describe("toContainerY", () => {
-  it("扣掉 scrollTop，是唯一的内容→容器换算", () => {
-    expect(toContainerY(100, 30)).toBe(70);
-    expect(toContainerY(20, 0)).toBe(20);
-  });
-});
-
-describe("resolveActiveItemIndex", () => {
-  it("取离顶部最近的锚点", () => {
-    expect(resolveActiveItemIndex([120, 30, -10, 400])).toBe(2);
-  });
-
-  it("空数组返回 undefined", () => {
-    expect(resolveActiveItemIndex([])).toBeUndefined();
-  });
-
-  it("忽略非有限值", () => {
-    expect(resolveActiveItemIndex([Number.NaN, 50])).toBe(1);
-  });
-});
-
-describe("resolveCurrentTurnIndex", () => {
-  // 阅读线 = 视口顶 + 视口高 × 30%
-  const rows: VirtualRowPosition[] = [
-    { index: 3, start: 0, size: 100 },
-    { index: 4, start: 100, size: 100 },
-    { index: 5, start: 200, size: 100 },
-    { index: 6, start: 300, size: 100 },
-  ];
-
-  it("取最后一个顶部越过阅读线的轮次", () => {
-    // 视口 500，30% = 150 → 越过 150 的行是 start=100（index 4）
-    expect(resolveCurrentTurnIndex(rows, 0, 500, 1000, 10)).toBe(4);
-  });
-
-  it("滚动后按偏移同步前移", () => {
-    // 偏移 200，阅读线 = 200 + 150 = 350 → index 6
-    expect(resolveCurrentTurnIndex(rows, 200, 500, 1000, 10)).toBe(6);
-  });
-
-  it("滚到底直接取最后一轮", () => {
-    expect(resolveCurrentTurnIndex(rows, 500, 500, 1000, 10)).toBe(9);
-  });
-
-  it("阅读线在第一可见行之前时回退到前一行", () => {
-    const laterRows: VirtualRowPosition[] = [{ index: 7, start: 600, size: 100 }];
-    expect(resolveCurrentTurnIndex(laterRows, 0, 100, 1000, 10)).toBe(6);
-  });
-
-  it("边界：空会话 / 空行", () => {
-    expect(resolveCurrentTurnIndex(rows, 0, 500, 1000, 0)).toBeUndefined();
-    expect(resolveCurrentTurnIndex([], 0, 500, 1000, 4)).toBeUndefined();
-  });
-});
-

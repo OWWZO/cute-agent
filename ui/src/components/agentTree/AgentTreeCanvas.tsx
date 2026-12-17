@@ -221,9 +221,8 @@ export function AgentTreeCanvas({
     const element = viewportRef.current;
     if (!element) return;
     const frame = requestAnimationFrame(() => {
-      const anchor = currentSessionId
-        ? layout.nodes.find((item) => item.id === currentSessionId)
-        : layout.nodes.find((item) => item.parentId === undefined);
+      // 打开树时先让用户看到根和层级方向；当前节点只做高亮，不抢滚动锚点。
+      const anchor = layout.nodes.find((item) => item.parentId === undefined);
       const anchorCenterX =
         (anchor?.x ?? 0) + AGENT_TREE_NODE_WIDTH / 2;
       const anchorTop = anchor?.y ?? 0;

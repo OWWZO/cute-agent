@@ -9,7 +9,6 @@ import { cn } from "@/lib/utils";
 import {
   collectSubAgentRoster,
   mergeSubAgentProjection,
-  resolveRosterAgentTool,
   type SubAgentProjection,
   type SubAgentRosterItem,
 } from "@/utils/chat/subAgentRoster";
@@ -18,15 +17,13 @@ import {
   useNowTicker,
   type AgentsPanelVariant,
 } from "./subAgentsModel";
-import {
-  toAgentToolCardModel,
-  toToolCardModelFromTask,
-  type ToolCardModel,
-} from "@/conversation/render/toolCardModel";
+import type { ToolCardModel } from "@/conversation/render/toolCardModel";
+import type { TurnRenderUnit } from "@/conversation/render/buildTurnRenderUnits";
 import {
   toolPreviewRefFromModel,
   type ToolPreviewRef,
 } from "@/conversation/render/toolPreviewRef";
+import { rosterItemToAgentCardModel } from "./rosterAgentModel";
 
 /** 视口 ≥1280px 才允许 auto 展开（与 ZCode `@min-[1280px]/conversation` 同阈值） */
 function useIsWideViewport(): boolean {
@@ -117,8 +114,8 @@ function AgentRow({
  * 新增的会话树按钮直接打开右侧工作区目录，不依赖是否有已结束子 Agent。
  */
 const SubAgentsPanel = memo(function SubAgentsPanel({
-  chat,
-  chats,
+  turns,
+  hostSessionId,
   subagents,
   variant,
   onVariantChange,
@@ -126,33 +123,30 @@ const SubAgentsPanel = memo(function SubAgentsPanel({
   onOpenDirectory,
   onRetryRoster,
 }: {
-  chat?: CHAT.SessionTurnSummary;
-  chats?: CHAT.SessionTurnSummary[];
+  /** canonical 轮次：子 Agent 名册的唯一事实来源。 */
+  turns?: TurnRenderUnit[];
+  /** 名册条目所属宿主会话。 */
+  hostSessionId: string;
   subagents?: SubAgentProjection | null;
   variant: AgentsPanelVariant;
   onVariantChange: (variant: AgentsPanelVariant) => void;
   onOpenAgent?: (
     ref: ToolPreviewRef,
-    chat: CHAT.SessionTurnSummary,
     model: ToolCardModel
   ) => void;
   onOpenDirectory?: () => void;
   onRetryRoster?: () => void;
 }) {
   const isWide = useIsWideViewport();
-  const items = useMemo(() => {
-    let rosterChats: CHAT.SessionTurnSummary[] = [];
-    if (chats?.length) {
-      rosterChats = chats;
-    } else if (chat) {
-      rosterChats = [chat];
-    }
-    return mergeSubAgentProjection(
-      collectSubAgentRoster(rosterChats, chat),
-      subagents,
-      chat ?? rosterChats[rosterChats.length - 1]
-    );
-  }, [chats, chat, subagents]);
+  const items = useMemo(
+    () =>
+      mergeSubAgentProjection(
+        collectSubAgentRoster(turns, hostSessionId),
+        subagents,
+        hostSessionId
+      ),
+    [hostSessionId, subagents, turns]
+  );
   const runningCount = items.filter((item) => item.state === "run").length;
   const now = useNowTicker(runningCount > 0);
   const fallbackStartedAtRef = useRef(new Map<string, number>());
@@ -180,16 +174,38 @@ const SubAgentsPanel = memo(function SubAgentsPanel({
       if (!onOpenAgent) {
         return;
       }
-      const model = toAgentToolCardModel(
-        toToolCardModelFromTask(resolveRosterAgentTool(item))
-      );
-      if (!model) {
-        return;
-      }
-      onOpenAgent(toolPreviewRefFromModel(model), item.hostChat, model);
+      const model = rosterItemToAgentCardModel(item);
+      onOpenAgent(toolPreviewRefFromModel(model), model);
     },
     [onOpenAgent]
   );
+
+  const rootRef = useRef<HTMLDivElement>(null);
+  const closePanel = useCallback(() => {
+    onVariantChange("mini");
+  }, [onVariantChange]);
+
+  useEffect(() => {
+    if (!expanded) {
+      return;
+    }
+    const onPointerDown = (event: PointerEvent) => {
+      if (!rootRef.current?.contains(event.target as Node)) {
+        closePanel();
+      }
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        closePanel();
+      }
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [closePanel, expanded]);
 
   const hasRoster = items.length > 0;
   if (!hasRoster && !onOpenDirectory) {
@@ -197,7 +213,7 @@ const SubAgentsPanel = memo(function SubAgentsPanel({
   }
 
   return (
-    <div className="relative flex items-center gap-1">
+    <div ref={rootRef} className="relative flex items-center gap-1">
       {hasRoster ? (
         <button
           type="button"
@@ -253,7 +269,7 @@ const SubAgentsPanel = memo(function SubAgentsPanel({
               type="button"
               className="flex size-7 items-center justify-center rounded-md text-foreground-subtle transition-colors hover:bg-hover hover:text-foreground"
               aria-label="收起智能体面板"
-              onClick={() => onVariantChange("mini")}
+              onClick={closePanel}
             >
               <Minimize2Icon className="size-4" />
             </button>

@@ -17,10 +17,6 @@ vi.mock("motion/react", () => ({
 
 vi.mock("@/utils/querySSE", () => ({default: vi.fn(),}));
 
-vi.mock("@/components/Dialogue/Timeline", () => ({
-  ToolItem: () => null,
-}));
-
 const generalInputMock = vi.fn((props: any) => (
   <div
     data-general-input="true"
@@ -86,6 +82,13 @@ const workspaceLayoutState = vi.hoisted(() => ({
   showAction: false,
 }));
 
+/** canonical 行投影夹具：HITL dock / 轮次列表只认这一份事实。 */
+const projectionState = vi.hoisted(() => ({
+  ready: false,
+  turns: [] as unknown[],
+  sessionState: null as unknown,
+}));
+
 vi.mock("@/components/ai-elements/conversation", () => ({
   Conversation: ({ className, children }: any) => (
     <div className={className}>{children}</div>
@@ -126,6 +129,7 @@ vi.mock("lucide-react", () => ({
   BarChart3: () => <span>bar-chart</span>,
   ChartPie: () => <span>chart-pie</span>,
   ChevronDown: () => <span>chevron-down</span>,
+  ChevronRight: () => <span>chevron-right</span>,
   ChevronUp: () => <span>chevron-up</span>,
   Table2: () => <span>table</span>,
   CheckCircle2: () => <span>check-circle</span>,
@@ -167,15 +171,15 @@ vi.mock("@/conversation/data/useConversationProjection", () => ({
   useConversationProjection: () => ({
     sessionId: "",
     rows: [],
-    turns: [],
-    ready: false,
-    hasRows: false,
+    turns: projectionState.turns,
+    ready: projectionState.ready,
+    hasRows: projectionState.turns.length > 0,
     streaming: false,
     connection: "idle",
     error: null,
     sessionState: controlState.hasControl
       ? { control: { canStop: controlState.canStop } }
-      : null,
+      : projectionState.sessionState,
     hasOlder: false,
     loadingOlder: false,
     reload: vi.fn(),
@@ -184,15 +188,15 @@ vi.mock("@/conversation/data/useConversationProjection", () => ({
   useExistingConversationProjection: () => ({
     sessionId: "",
     rows: [],
-    turns: [],
-    ready: false,
-    hasRows: false,
+    turns: projectionState.turns,
+    ready: projectionState.ready,
+    hasRows: projectionState.turns.length > 0,
     streaming: false,
     connection: "idle",
     error: null,
     sessionState: controlState.hasControl
       ? { control: { canStop: controlState.canStop } }
-      : null,
+      : projectionState.sessionState,
     hasOlder: false,
     loadingOlder: false,
     reload: vi.fn(),
@@ -232,9 +236,7 @@ const PRODUCT: CHAT.Product = {
   color: "text-brand",
 };
 
-function createConversationWithResponse(
-  response: string
-): CHAT.ConversationHistory {
+function createConversation(): CHAT.ConversationHistory {
   return {
     id: "conversation-control",
     sessionId: "session-control",
@@ -244,20 +246,6 @@ function createConversationWithResponse(
     createdAt: Date.now(),
     updatedAt: Date.now(),
     chatTitle: "",
-    chatList: [
-      {
-        sessionId: "session-control",
-        requestId: "req-control",
-        query: "继续执行",
-        files: [],
-        forceStop: false,
-        multiAgent: {},
-        loading: false,
-        tasks: [],
-        response,
-      },
-    ],
-    dataChatList: [],
   } as unknown as CHAT.ConversationHistory;
 }
 
@@ -267,6 +255,9 @@ describe("ChatView layout", () => {
     controlState.canStop = false;
     controlState.loading = false;
     controlState.stop.mockClear();
+    projectionState.ready = false;
+    projectionState.turns = [];
+    projectionState.sessionState = null;
   });
 
   it("deep think conversation keeps structured input mode props in chat view", () => {
@@ -289,20 +280,6 @@ describe("ChatView layout", () => {
       createdAt: Date.now(),
       updatedAt: Date.now(),
       chatTitle: "",
-      chatList: [
-        {
-          sessionId: "session-2",
-          requestId: "req-2",
-          query: "帮我分析这个需求",
-          files: [],
-          forceStop: false,
-          multiAgent: {},
-          loading: false,
-          tasks: [],
-          response: "好的",
-        },
-      ],
-      dataChatList: [],
     } as unknown as CHAT.ConversationHistory;
 
     renderToStaticMarkup(
@@ -345,20 +322,6 @@ describe("ChatView layout", () => {
       createdAt: Date.now(),
       updatedAt: Date.now(),
       chatTitle: "",
-      chatList: [
-        {
-          sessionId: "session-3",
-          requestId: "req-3",
-          query: "帮我做行业调研",
-          files: [],
-          forceStop: false,
-          multiAgent: {},
-          loading: false,
-          tasks: [],
-          response: "好的",
-        },
-      ],
-      dataChatList: [],
     } as unknown as CHAT.ConversationHistory;
 
     renderToStaticMarkup(
@@ -401,20 +364,6 @@ describe("ChatView layout", () => {
       createdAt: Date.now(),
       updatedAt: Date.now(),
       chatTitle: "",
-      chatList: [
-        {
-          sessionId: "session-1",
-          requestId: "req-1",
-          query: "你好",
-          files: [],
-          forceStop: false,
-          multiAgent: {},
-          loading: false,
-          tasks: [],
-          response: "你好",
-        },
-      ],
-      dataChatList: [],
     } as unknown as CHAT.ConversationHistory;
 
     const html = renderToStaticMarkup(
@@ -457,8 +406,6 @@ describe("ChatView layout", () => {
       createdAt: Date.now(),
       updatedAt: Date.now(),
       chatTitle: "",
-      chatList: [],
-      dataChatList: [],
     } as unknown as CHAT.ConversationHistory;
 
     const html = renderToStaticMarkup(
@@ -499,8 +446,6 @@ describe("ChatView layout", () => {
         createdAt: Date.now(),
         updatedAt: Date.now(),
         chatTitle: "",
-        chatList: [],
-        dataChatList: [],
       } as unknown as CHAT.ConversationHistory;
 
       const html = renderToStaticMarkup(
@@ -529,6 +474,51 @@ describe("ChatView layout", () => {
 
   it("keeps desktop actions in chat and leaves the live preview to the workspace tab model", () => {
     const desktopUrl = "https://desktop.test/vnc.html?autoconnect=1";
+    projectionState.ready = true;
+    projectionState.turns = [
+      {
+        key: "turn-desktop-control",
+        turnId: "turn-desktop-control",
+        runId: "request-desktop-control",
+        rows: [
+          {
+            protocolVersion: "3.0",
+            rowId: "hitl:control-1",
+            entityId: "hitl:control-1",
+            sessionId: "session-desktop-control",
+            runId: "request-desktop-control",
+            turnId: "turn-desktop-control",
+            kind: "hitl",
+            status: "WAITING_INPUT",
+            orderKey: 1,
+            createdAt: "2026-12-17T09:00:00Z",
+            updatedAt: "2026-12-17T09:00:00Z",
+            payload: {
+              interactionType: "desktop_control",
+              controlId: "control-1",
+              reason: "请检查桌面页面",
+              streamUrl: desktopUrl,
+              hitlStatus: "pending",
+            },
+          },
+        ],
+        runStatus: "WAITING_INPUT",
+        status: "WAITING_INPUT",
+        outcome: "waiting_input",
+      },
+    ];
+    projectionState.sessionState = {
+      control: { canStop: false },
+      pendingInteractions: [
+        {
+          rowId: "hitl:control-1",
+          interactionType: "desktop_control",
+          runId: "request-desktop-control",
+          turnId: "turn-desktop-control",
+          createdAt: "2026-12-17T09:00:00Z",
+        },
+      ],
+    };
     const conversation = {
       id: "conversation-desktop-control",
       sessionId: "session-desktop-control",
@@ -538,30 +528,6 @@ describe("ChatView layout", () => {
       createdAt: Date.now(),
       updatedAt: Date.now(),
       chatTitle: "",
-      chatList: [
-        {
-          sessionId: "session-desktop-control",
-          requestId: "request-desktop-control",
-          query: "在桌面中打开页面",
-          files: [],
-          forceStop: false,
-          multiAgent: {},
-          loading: false,
-          tasks: [[
-            {
-              id: "desktop-task-1",
-              messageId: "control-1",
-              messageType: "desktop_control",
-              reason: "请检查桌面页面",
-              controlId: "control-1",
-              streamUrl: desktopUrl,
-              status: "pending",
-            },
-          ]],
-          response: "",
-        },
-      ],
-      dataChatList: [],
     } as unknown as CHAT.ConversationHistory;
 
     const html = renderToStaticMarkup(
@@ -607,20 +573,6 @@ describe("ChatView layout", () => {
       createdAt: Date.now(),
       updatedAt: Date.now(),
       chatTitle: "",
-      chatList: [
-        {
-          sessionId: "session-readonly-1",
-          requestId: "req-readonly-1",
-          query: "展示历史消息",
-          files: [],
-          forceStop: false,
-          multiAgent: {},
-          loading: false,
-          tasks: [],
-          response: "这是历史回复",
-        },
-      ],
-      dataChatList: [],
     } as unknown as CHAT.ConversationHistory;
 
     const html = renderToStaticMarkup(
@@ -652,7 +604,7 @@ describe("ChatView layout", () => {
       <ChatView
         inputInfo={{ message: "", collaborationMode: "normal" }}
         product={PRODUCT}
-        conversation={createConversationWithResponse("中间回复")}
+        conversation={createConversation()}
         onConversationChange={vi.fn()}
       />
     );
@@ -674,7 +626,7 @@ describe("ChatView layout", () => {
       <ChatView
         inputInfo={{ message: "", collaborationMode: "normal" }}
         product={PRODUCT}
-        conversation={createConversationWithResponse("最终回复")}
+        conversation={createConversation()}
         onConversationChange={vi.fn()}
       />
     );

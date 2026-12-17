@@ -5,7 +5,7 @@ import {
   type SubAgentRosterItem,
 } from "./subAgentRoster";
 
-const hostChat = {} as unknown as CHAT.SessionTurnSummary;
+const hostSessionId = "session-1";
 
 function item(id: string, childSessionId: string): SubAgentRosterItem {
   return {
@@ -15,7 +15,8 @@ function item(id: string, childSessionId: string): SubAgentRosterItem {
     state: "done",
     timing: "",
     childSessionId,
-    hostChat,
+    toolCallId: id,
+    hostSessionId,
   };
 }
 
@@ -35,7 +36,7 @@ describe("mergeSubAgentProjection", () => {
         ],
         endedTotal: 4,
       },
-      hostChat
+      hostSessionId
     );
 
     expect(merged).toHaveLength(5);
@@ -46,12 +47,12 @@ describe("mergeSubAgentProjection", () => {
   it("投影为空时保留名册兜底，旧服务端不会因此把入口藏掉", () => {
     const roster = [item("tool-1", "child-1")];
 
-    expect(mergeSubAgentProjection(roster, null, hostChat)).toBe(roster);
+    expect(mergeSubAgentProjection(roster, null, hostSessionId)).toBe(roster);
     expect(
       mergeSubAgentProjection(
         roster,
         { childSessionIds: [], running: [], endedTotal: 0 },
-        hostChat
+        hostSessionId
       )
     ).toBe(roster);
   });
@@ -64,12 +65,12 @@ describe("mergeSubAgentProjection", () => {
         running: [],
         endedTotal: 1,
       },
-      hostChat
+      hostSessionId
     );
 
     expect(merged).toHaveLength(1);
     expect(merged[0].childSessionId).toBe("child-9");
-    expect(merged[0].hostChat).toBe(hostChat);
+    expect(merged[0].hostSessionId).toBe(hostSessionId);
   });
 
   it("已有条目按投影运行态校正，已结束原因保留", () => {
@@ -88,7 +89,7 @@ describe("mergeSubAgentProjection", () => {
         ],
         endedTotal: 0,
       },
-      hostChat
+      hostSessionId
     );
 
     expect(merged.find((entry) => entry.childSessionId === "child-1")?.state).toBe("run");
@@ -97,8 +98,10 @@ describe("mergeSubAgentProjection", () => {
     const finished = mergeSubAgentProjection(
       [{ ...item("tool-2", "child-2"), state: "run" }],
       { childSessionIds: ["child-2"], running: [], endedTotal: 1 },
-      hostChat
+      hostSessionId
     );
     expect(finished[0].state).toBe("done");
   });
 });
+
+

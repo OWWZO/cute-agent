@@ -29,14 +29,14 @@ superseded_by:
 - 代码基线：2026-12-12 工作区改动（未提交，父提交 `ec64d0195`）
 - 核对日期：2026-12-12
 - 主要代码入口：
-  - `ui/src/lib/turnGroups.ts`
+  - `ui/src/conversation/render/buildTurnRenderUnits.ts`
   - `ui/src/lib/conversationNavigator.ts`
   - `ui/src/lib/workDuration.ts`
   - `ui/src/components/Dialogue/ConversationTurnNavigator.tsx`
   - `ui/src/components/Dialogue/TurnNavigatorMarks.tsx`
   - `ui/src/components/Dialogue/TurnWorkStatus.tsx`
 - 保护测试：
-  - `ui/src/lib/turnGroups.test.ts`
+  - `ui/src/conversation/render/buildTurnRenderUnits.test.ts`
   - `ui/src/lib/conversationNavigator.test.ts`
   - 真实 E2E：`docs/reference/chatview-refactor-e2e-2026-12-11.md`
 - 已知漂移：
@@ -46,7 +46,7 @@ superseded_by:
 
 轮次边界由服务端 canonical 行给出：同一 turn 的 `userInput`、`agentText`、`tool`、
 `hitl`、`assistantText(final)` 共享同一个 `turnId`；前端 `buildTurnRenderUnits`
-只按 `turnId` 聚合，不再把多个 `CHAT.ChatItem` 合并成一个 chat。
+只按 `turnId` 聚合；`CHAT.ChatItem` 已从展示链路删除。
 
 - HITL 续跑由账本归入原 turn，前端不需要猜 `resume_` 前缀来合并。
 - 后台唤醒 run 有自己的 `turnId`，独立成轮，不覆盖上一轮终答。
@@ -58,11 +58,12 @@ superseded_by:
   终答不是本轮最后一行时原位渲染，行位置只由服务端 `orderKey` 决定。
 - `isContinuationRequestId` 只用于一个地方：续跑刚开始、投影还没带出新 turn 时，
   不生成“待发送轮”占位，避免同一句提示词渲染两轮。
-- `collectPendingReplayIds` 仍按 run 收集待补回放，已加载或明确无回放的 run 跳过。
+- 终轮轨迹按需补齐：`TurnRenderUnit` 的 `hasTrajectory` 为真但行里还没有工具 /
+  思考行时，展开走 `loadTurnRows(turnId)`，不再按 run 收集 pending replay。
 
 ## 导航轨
 
-`buildNavigatorItems` 只给有可见用户 query 的 chat 建导航项。可见 query 会先剥掉 Composer prompt context 尾块，避免浮层显示原始 markdown。
+`buildNavigatorItems` 只给有可见用户 query 的 turn 建导航项。可见 query 会先剥掉 Composer prompt context 尾块，避免浮层显示原始 markdown。
 
 刻度参数：
 
@@ -94,7 +95,7 @@ DOM 只渲染视口附近的刻度；任意轮次都可以通过滚动、`Home/E
 - HITL 续跑由账本归入同一 turn；后台唤醒独立成 turn。
 - turn 的稳定 key 是 canonical 行的 `turnId`。
 - 终答只允许被“更新的终答”替换，不允许被空结论覆盖。
-- 回放补抓按 run 列表收集 pending，不只看代表 requestId。
+- 轨迹补齐按 `turnId` 走 `loadTurnRows`，不按 run 列表猜 pending。
 - 工作时长从 turn header 的 `startedAt/finishedAt` 计算，覆盖整轮。
 - 导航只展示用户可见 query，尾块不能泄漏到浮层。
 - 刻度渲染只保留视口附近的虚拟行，但轨道总高度覆盖全部轮次，不能把“DOM 中
@@ -108,9 +109,10 @@ DOM 只渲染视口附近的刻度；任意轮次都可以通过滚动、`Home/E
 - 是否改变续跑判断或 `resume_` 前缀语义？
 - 是否让后台唤醒被误并入上一轮？
 - 是否改变 `buildTurnRenderUnits` 的 `turnId` 聚合语义？
-- 是否漏掉某个 pending replay id？
+- 是否改变按 `turnId` 补齐轨迹的语义？
 - 是否改变工作时长舍入或最大段数？
-- 是否同步 `turnGroups.test.ts`、`conversation/render/buildTurnRenderUnits.test.ts`？
+- 是否同步 `conversation/render/buildTurnRenderUnits.test.ts` 与
+  `lib/conversationNavigator.test.ts`？
 
 ## 相关文档
 

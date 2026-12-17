@@ -2,7 +2,6 @@ import type {
   AgentTimelineItem,
   TimelinePatch,
 } from "@/types/timeline";
-import type { ConversationReplayFrame } from "@/services/agentConversation";
 import { recordTimelineDiagnostic } from "./timelineDiagnostics";
 
 /**
@@ -565,25 +564,6 @@ export function isRunFinalStatus(status?: string): boolean {
   return ["SUCCESS", "FAILED", "STOPPED", "TIMEOUT"].includes(
     String(status || "").toUpperCase()
   );
-}
-
-export function isRunFinalReplayFrame(frame: ConversationReplayFrame | undefined): boolean {
-  if (!frame) {
-    return false;
-  }
-  if (frame.eventType === "run.completed"
-      || frame.eventType === "run.failed"
-      || frame.eventType === "run.stopped") {
-    return true;
-  }
-  if (!frame.itemId) {
-    return false;
-  }
-  return isRunFinalTimelineItem({
-    itemId: frame.itemId,
-    kind: frame.kind,
-    phase: frame.phase,
-  });
 }
 
 /**

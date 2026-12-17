@@ -23,11 +23,6 @@ const NAME_ALIASES: Record<string, string> = {
   list: "ls",
   listdir: "ls",
   list_dir: "ls",
-  todowrite: "todo",
-  todo_write: "todo",
-  todoread: "todo",
-  todolist: "todo",
-  todo_list: "todo",
   agent: "task",
   subagent: "task",
   agent_dispatch: "task",
@@ -340,7 +335,6 @@ export function toolSummary(
         const url = str(d.url) ?? str(d.uri);
         return url ? c(urlHost(url)) : fallback();
       }
-      case "todo":
       case "task": {
         const label =
           str(d.description) ??
@@ -350,13 +344,6 @@ export function toolSummary(
           str(d.subagent_type) ??
           str(d.subAgentType);
         if (label) return c(label);
-        let items: unknown[] | undefined;
-        if (Array.isArray(d.todos)) {
-          items = d.todos;
-        } else if (Array.isArray(d.items)) {
-          items = d.items;
-        }
-        if (items) return c(`${items.length} todos`);
         return fallback();
       }
       default:

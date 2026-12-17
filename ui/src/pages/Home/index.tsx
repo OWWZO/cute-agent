@@ -32,7 +32,6 @@ import {
 import { toast } from "sonner";
 import {
   conversationHistoryApi,
-  type ConversationRunReplay,
   type ConversationSessionItem,
   type SessionTitleSource,
 } from "@/services/agentConversation";
@@ -51,8 +50,8 @@ import {
   ROUTES,
 } from "@/router/routes";
 import {
-  mergeConversationSummaryPreservingTrace,
-  mergeRunReplayIntoConversation,
+  mergeConversationHistoryMetadata,
+  toConversationHistory,
 } from "@/utils/conversationHistory";
 import { applySessionHitlPending } from "@/utils/hitlRestore";
 import { isRendererReloadNavigation } from "@/utils/rendererNavigation";
@@ -61,15 +60,12 @@ import { SESSION_HISTORY_PAGE_SIZE } from "@/utils/sessionPaging";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import {
   deriveConversationMetaFromInput,
-  canReuseCompletedSessionSnapshot,
   getConversationPendingFiles,
   getConversationDraft,
   isConversationDraftEmpty,
   mergeLocalRecentConversations,
   mergeRecentSessions,
-  resolveLocalSessionSelection,
   resolveTitleAdoption,
-  shouldApplyConversationToView,
   setConversationDraft,
   setConversationPendingFiles,
   toRecentSessionItem,
@@ -81,11 +77,11 @@ import {
 } from "@/types/conversation";
 import FeaturedConversationAdminPanel from "./FeaturedConversationAdminPanel";
 import {
-  hydrateSessionForOpen,
   isRestorableSessionDetail,
   resolveInitialSession,
   type SessionRestoreReason,
 } from "./sessionBootstrap";
+import { resyncSessionConnection } from "@/conversation/data/sessionConnection";
 import {
   clearViewedSessionId,
   readInitialViewedSessionId,
@@ -98,6 +94,7 @@ import {
 } from "./conversationDraftStorage";
 import { useRecentSessions } from "./useRecentSessions";
 import { useChannelSessionWatcher } from "./useChannelSessionWatcher";
+import { resolveChannelWatcherBindingId } from "./channelWatcherBinding";
 import {
   readViewFromSearch,
   type SidebarView,
@@ -105,7 +102,6 @@ import {
 import WelcomeView from "./WelcomeView";
 import ConversationSidebar from "./ConversationSidebar";
 import AgentTreeDialog from "./AgentTreeDialog";
-import type { PanelItemType } from "@/components/ActionPanel";
 import {
   workspaceFileKey,
   type WorkspaceFileItem,
@@ -181,7 +177,7 @@ const hasConversationContent = (
   if (!conversation) {
     return false;
   }
-  return conversation.chatList.length > 0;
+  return (conversation.runCount ?? 0) > 0;
 };
 
 const createConversation = (
@@ -211,7 +207,7 @@ const createConversation = (
     createdAt: partial.createdAt ?? now,
     updatedAt: partial.updatedAt ?? now,
     chatTitle: partial.chatTitle || "",
-    chatList: partial.chatList || [],
+    ...partial,
   };
 };
 
@@ -297,16 +293,29 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
     CHAT.ConversationHistory[]
   >([]);
   const localRecentConversationsRef = useRef<CHAT.ConversationHistory[]>([]);
-  /** 浏览过的会话快照只做切换缓存，不参与侧栏排序。 */
-  const localSessionSnapshotsRef = useRef<Map<string, CHAT.ConversationHistory>>(
-    new Map()
-  );
-  /**
-   * 本地发生过变化、但还没被服务端 bootstrap 确认的会话。
-   * 切回这些会话时不能直接复用本地副本，必须重新拉一次并合并。
-   */
-  const locallyMutatedSessionIdsRef = useRef<Set<string>>(new Set());
   const localRecentSummaryRef = useRef<Map<string, string>>(new Map());
+  const upsertLocalRecentSession = useCallback(
+    (conversation: CHAT.ConversationHistory) => {
+      if (!conversation.sessionId || isSubAgentSessionId(conversation.sessionId)) {
+        return;
+      }
+      const source = localRecentConversationsRef.current;
+      const next = mergeLocalRecentConversations(source, conversation);
+      localRecentConversationsRef.current = next;
+      const nextSummaryKey = getRecentSessionSummaryKey(
+        next.find((item) => item.sessionId === conversation.sessionId)
+      );
+      if (
+        localRecentSummaryRef.current.get(conversation.sessionId) ===
+        nextSummaryKey
+      ) {
+        return;
+      }
+      localRecentSummaryRef.current.set(conversation.sessionId, nextSummaryKey);
+      setLocalRecentConversations(next);
+    },
+    []
+  );
   // 视图以 URL 为唯一数据源：刷新、前进/后退、直接访问 `?view=` 都能落到同一处。
   const [searchParams, setSearchParams] = useSearchParams();
   const activeView = readViewFromSearch(searchParams);
@@ -321,9 +330,7 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
   );
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [workspaceImmersive, setWorkspaceImmersive] = useState(false);
-  const [workspaceTaskList, setWorkspaceTaskList] = useState<PanelItemType[]>(
-    []
-  );
+  const [workspaceTaskFiles, setWorkspaceTaskFiles] = useState<CHAT.TFile[]>([]);
   const [selectedTaskFileKey, setSelectedTaskFileKey] = useState("");
   const [conversationDrafts, setConversationDrafts] = useState<
     Record<string, string>
@@ -333,7 +340,7 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
     Record<string, File[]>
   >({});
   type ChatViewApi = {
-    openFile: (file: CHAT.TFile, chat?: CHAT.ChatItem) => void;
+    openFile: (file: CHAT.TFile) => void;
   };
   const chatViewApiRef = useRef<ChatViewApi | null>(null);
   const [featuredEntryId, setFeaturedEntryId] = useState("");
@@ -357,36 +364,13 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
   const [sessionSwitchPending, setSessionSwitchPending] = useState<string | null>(
     null
   );
-  const [historyPageLoading, setHistoryPageLoading] = useState(false);
   const [sessionTreeRevision, setSessionTreeRevision] = useState(0);
   /** 当前打开会话所属的渠道绑定；非空时启动 QQ 侧新轮次监听。 */
   const [activeChannelSession, setActiveChannelSession] = useState<{
     sessionId: string;
     bindingId: number;
   } | null>(null);
-  const historyPageRequestsRef = useRef<Map<string, Promise<void>>>(new Map());
-  const runReplayRequestsRef = useRef<
-    Map<string, Promise<ConversationRunReplay>>
-  >(new Map());
   const sessionSelectionVersionRef = useRef(0);
-  const loadRunReplay = useCallback(
-    (sessionId: string, requestId: string) => {
-      const key = `${sessionId}::${requestId}`;
-      const inFlight = runReplayRequestsRef.current.get(key);
-      if (inFlight) {
-        return inFlight;
-      }
-
-      const request = conversationHistoryApi
-        .getRunReplay(requestId)
-        .finally(() => {
-          runReplayRequestsRef.current.delete(key);
-        });
-      runReplayRequestsRef.current.set(key, request);
-      return request;
-    },
-    []
-  );
   const closeMobileSidebar = useCallback(() => {
     setMobileSidebarOpen(false);
   }, []);
@@ -422,7 +406,7 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
    * 已提交会话的唯一真相源。
    *
    * 新建任务是草稿；用户选择历史会话或提交首条消息后，会话才成为已提交事实。
-   * 不能用 chatList.length 推断：canonical 行投影和旧 chatList 的到达时机不同，
+   * 不能用旧轮次列表推断：canonical 行投影与本地壳的到达时机不同，
    * 首条消息的 run 也可能先建 session 行、后建 run 行。
    */
   const [committedSessionId, setCommittedSessionId] = useState<string | null>(
@@ -520,36 +504,28 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
     );
   }, []);
   const {
-    ensureCurrentSessionWorkspaceFiles,
     syncSessionWorkspaceFiles,
     clearSessionWorkspaceFiles,
     visibleSessionWorkspaceFiles,
-    visibleSessionWorkspaceFilesLoaded,
   } = useSessionWorkspaceFiles({
     currentSessionId: currentConversation.sessionId,
-    // 与 canRenderChatView 使用同一语义：提交成功即视为会话已成立，
-    // 不能因为 canonical 行还没回填、chatList 仍为空就拒绝加载文件树。
-    hasContent:
-      currentSessionCommitted || currentConversation.chatList.length > 0,
+    hasContent: currentSessionCommitted || hasConversationContent(currentConversation),
   });
   useEffect(() => {
     const sessionId = currentConversation.sessionId;
     if (!sessionId || isSubAgentSessionId(sessionId)) {
       return;
     }
-    const snapshots = localSessionSnapshotsRef.current;
-    snapshots.delete(sessionId);
-    snapshots.set(sessionId, currentConversation);
-    while (snapshots.size > 20) {
-      const oldest = snapshots.keys().next().value;
-      if (!oldest) break;
-      snapshots.delete(oldest);
+    // 切换会话是异步的：committed 先指向目标会话，currentConversation 后追上。
+    // 两者不一致时写指针会把刚选中的子会话覆盖回旧会话。
+    if (committedSessionId && committedSessionId !== sessionId) {
+      return;
     }
     // 已提交会话就是“当前查看会话”；空草稿不能写入可恢复指针。
     if (currentSessionCommitted || hasConversationContent(currentConversation)) {
       writeViewedSessionId(viewedSessionScope, sessionId);
     }
-  }, [currentConversation, currentSessionCommitted, viewedSessionScope]);
+  }, [committedSessionId, currentConversation, currentSessionCommitted, viewedSessionScope]);
 
   const currentConversationHasContent =
     currentSessionCommitted || hasConversationContent(currentConversation);
@@ -672,7 +648,6 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
             .getSessionBootstrap(initialSessionId, {
               limit: SESSION_HISTORY_PAGE_SIZE,
               includeFiles: false,
-              includeReplays: false,
             })
             .then(async (bootstrap) => {
               const detail = bootstrap?.detail;
@@ -689,35 +664,20 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
                 }
                 return;
               }
-              const hydrated = await hydrateSessionForOpen(
-                detail,
-                (requestId) => loadRunReplay(initialSessionId, requestId),
-                (requestId, error) => {
-                  console.error(
-                    `加载刷新前过程回放失败 (requestId=${requestId})`,
-                    error
-                  );
-                }
-              );
+              const withSessionTasks = {
+                ...toConversationHistory(detail),
+                sessionTasks: bootstrap.sessionTasks ?? null,
+              };
               if (disposed) {
                 return;
               }
-              const withSessionTasks = {
-                ...hydrated,
-                sessionTasks: bootstrap.sessionTasks ?? null,
-              };
               setCurrentConversation(withSessionTasks);
-              const restored = applySessionHitlPending(withSessionTasks, {
+              upsertLocalRecentSession(withSessionTasks);
+              applySessionHitlPending(initialSessionId, {
                 askUser: bootstrap.askUser || [],
                 desktopControl: bootstrap.desktopControl || [],
                 planApproval: bootstrap.planApproval || [],
               });
-              if (disposed) {
-                return;
-              }
-              setCurrentConversation((previous) =>
-                previous.sessionId === withSessionTasks.sessionId ? restored : previous
-              );
             })
             .catch((error) => {
               console.error("加载默认会话详情失败", error);
@@ -756,8 +716,8 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
   }, [
     clearSessionDraft,
     refreshRecentSessions,
-    loadRunReplay,
     markSessionCommitted,
+    upsertLocalRecentSession,
     viewedSessionScope,
   ]);
 
@@ -795,55 +755,6 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
     viewedSessionScope,
   ]);
 
-  const upsertLocalRecentSession = useCallback(
-    (conversation: CHAT.ConversationHistory) => {
-      if (!conversation.sessionId || isSubAgentSessionId(conversation.sessionId)) {
-        // 子会话已有树里的入口；写进本地近期会话会让它在侧栏顶层再出现一次。
-        return;
-      }
-
-      const source = localRecentConversationsRef.current;
-      const next = mergeLocalRecentConversations(source, conversation);
-      localRecentConversationsRef.current = next;
-
-      const nextSummaryKey = getRecentSessionSummaryKey(
-        next.find((item) => item.sessionId === conversation.sessionId)
-      );
-      if (localRecentSummaryRef.current.get(conversation.sessionId) === nextSummaryKey) {
-        // Keep the latest full snapshot in the ref for session switching, but
-        // do not enqueue a React update for every streaming timestamp/token.
-        return;
-      }
-      localRecentSummaryRef.current.set(conversation.sessionId, nextSummaryKey);
-      setLocalRecentConversations(next);
-    },
-    []
-  );
-
-  const updateConversation = useCallback(
-    (conversationId: string, nextConversation: CHAT.ConversationHistory) => {
-      const nextState = {
-        ...nextConversation,
-        updatedAt: Date.now(),
-      };
-      // ChatView 通过 ID 回写草稿；只有当前会话接收更新，历史会话则更新本地
-      // 最近列表，避免切换会话期间的流式事件覆盖当前输入。
-      // 后台流式更新只刷新本地缓存；仅当前展示的会话才写入主视图，避免其它会话活跃时界面被切走。
-      if (nextState.sessionId) {
-        locallyMutatedSessionIdsRef.current.add(nextState.sessionId);
-      }
-      upsertLocalRecentSession(nextState);
-      // inputInfo 会在同一轮立即清空；这里必须同步提交首个 chatList，避免 ChatView
-      // 在过渡更新落地前被 Home 判断为空而卸载并 abort SSE。
-      setCurrentConversation((prev) =>
-        shouldApplyConversationToView(prev.id, conversationId)
-          ? nextState
-          : prev
-      );
-    },
-    [upsertLocalRecentSession]
-  );
-
   const createNewChat = useCallback(
     (override?: Partial<CHAT.ConversationHistory>) => {
       sessionSelectionVersionRef.current += 1;
@@ -875,7 +786,7 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
       }
       draftRef.current = createDraftForConversation(nextConversation);
       setCurrentConversation(nextConversation);
-      setWorkspaceTaskList([]);
+      setWorkspaceTaskFiles([]);
       setSelectedTaskFileKey("");
       clearSessionWorkspaceFiles(nextSessionId);
       setSidebarPanel("sessions");
@@ -902,6 +813,25 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
       }));
     },
     []
+  );
+
+  /**
+   * ChatView 回写会话快照（流式状态、标题等）。
+   *
+   * 只刷新本地最近列表缓存与当前视图：后台会话的更新不能把界面切走。
+   */
+  const handleConversationChange = useCallback(
+    (conversationId: string, nextConversation: CHAT.ConversationHistory) => {
+      const nextState = {
+        ...nextConversation,
+        updatedAt: Date.now(),
+      };
+      upsertLocalRecentSession(nextState);
+      setCurrentConversation((prev) =>
+        prev.id === conversationId ? nextState : prev
+      );
+    },
+    [upsertLocalRecentSession]
   );
 
   useEffect(() => {
@@ -941,9 +871,8 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
       const selectionVersion = ++sessionSelectionVersionRef.current;
       writeViewedSessionId(viewedSessionScope, session.sessionId);
       markSessionCommitted(session.sessionId);
-      setWorkspaceTaskList([]);
+      setWorkspaceTaskFiles([]);
       setSelectedTaskFileKey("");
-      setHistoryPageLoading(false);
       setActiveView("chat");
       setActiveChannelSession(
         session.bindingId
@@ -951,54 +880,32 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
           : null
       );
 
-      const localSelection = resolveLocalSessionSelection(
-        Array.from(localSessionSnapshotsRef.current.values()),
-        session.sessionId
+      const localConversation = localRecentConversationsRef.current.find(
+        (item) => item.sessionId === session.sessionId
       );
-      const reusableCompletedSnapshot = canReuseCompletedSessionSnapshot(
-        localSelection.localConversation,
-        session,
-        {
-          locallyMutated:
-            locallyMutatedSessionIdsRef.current.has(session.sessionId),
-        }
-      );
-      if (localSelection.localConversation) {
-        // 本地已有完整快照就先同步换过去；远端刷新只做增量校正。
-        setCurrentConversation(localSelection.localConversation);
+      if (localConversation && isConversationDraftEmpty(localConversation)) {
+        setCurrentConversation(localConversation);
         setSessionSwitchPending(null);
         resetInput();
-      } else {
-        // 没有目标快照时，必须在这一帧用实色占位盖住旧会话。
-        setSessionSwitchPending(session.sessionId);
-      }
-      if (reusableCompletedSnapshot) {
         return;
       }
-      if (!localSelection.shouldLoadRemote && localSelection.localConversation) {
-        // 新建但尚未发送过消息的会话只存在前端，不能向后端请求不存在的详情。
-        return;
-      }
+      setSessionSwitchPending(session.sessionId);
 
-      // 切换已有会话始终从后端读取最新详情，避免用前端流式缓存覆盖已完成状态。
       conversationHistoryApi
         .getSessionBootstrap(session.sessionId, {
           limit: SESSION_HISTORY_PAGE_SIZE,
           includeFiles: false,
-          includeReplays: false,
         })
-        .then(async (bootstrap) => {
+        .then((bootstrap) => {
           if (selectionVersion !== sessionSelectionVersionRef.current) {
             return;
           }
           const detail = bootstrap?.detail;
           if (!isRestorableSessionDetail(detail)) {
             let nextConversation: CHAT.ConversationHistory;
-            if (localSelection.localConversation) {
-              nextConversation = localSelection.localConversation;
+            if (localConversation) {
+              nextConversation = localConversation;
             } else {
-              // 服务端已没有这个会话，本地也没有快照：回滚“已提交”标记，
-              // 否则会停在一个已提交但空的 ChatView 壳里。
               clearSessionDraft(session.sessionId);
               clearViewedSessionId(viewedSessionScope);
               markSessionCommitted(null);
@@ -1011,75 +918,25 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
             setCurrentConversation(nextConversation);
             return;
           }
-          const hitlPending = {
+          const nextConversation = {
+            ...toConversationHistory(detail),
+            sessionTasks: bootstrap.sessionTasks ?? null,
+          };
+          setCurrentConversation(nextConversation);
+          upsertLocalRecentSession(nextConversation);
+          applySessionHitlPending(session.sessionId, {
             askUser: bootstrap.askUser || [],
             desktopControl: bootstrap.desktopControl || [],
             planApproval: bootstrap.planApproval || [],
-          };
-
-          // 无论有没有本地快照，都先补齐服务端回放，再与本地轨迹合并。
-          // 不能假设“本地快照一定完整”：它在 follow/摘要刷新后可能只剩空壳，
-          // 一旦跳过回放，子会话切进来就会先显示轨迹、随后被摘要壳清空。
-          const hydrated = await hydrateSessionForOpen(
-            detail,
-            (requestId) => loadRunReplay(session.sessionId, requestId),
-            (requestId, error) => {
-              console.error(
-                `加载会话切换过程回放失败 (requestId=${requestId})`,
-                error
-              );
-            }
-          );
-          const merged = localSelection.localConversation
-            ? mergeConversationSummaryPreservingTrace(
-                localSelection.localConversation,
-                detail,
-                hydrated
-              )
-            : hydrated;
-          if (selectionVersion !== sessionSelectionVersionRef.current) {
-            return;
-          }
-          const withSessionTasks = {
-            ...merged,
-            sessionTasks: bootstrap.sessionTasks ?? null,
-          };
-          setCurrentConversation(withSessionTasks);
-          // 只有服务端摘要已经包含本地全部 requestId，才认为副本重新可信；
-          // 否则保留标记，下次切回继续重试，避免刚发起的那一轮被旧摘要吞掉。
-          const serverRequestIds = new Set(
-            (detail.runs || [])
-              .map((run) => run.requestId)
-              .filter(Boolean)
-          );
-          const localRequestIds = (
-            localSelection.localConversation?.chatList || []
-          )
-            .map((chat) => chat.requestId)
-            .filter(Boolean);
-          if (
-            localRequestIds.every((requestId) =>
-              serverRequestIds.has(requestId)
-            )
-          ) {
-            locallyMutatedSessionIdsRef.current.delete(session.sessionId);
-          }
+          });
           setSessionSwitchPending(null);
           resetInput();
-          const nextConversation = applySessionHitlPending(
-            withSessionTasks,
-            hitlPending
-          );
-          setCurrentConversation((previous) =>
-            previous.sessionId === session.sessionId
-              ? nextConversation
-              : previous
-          );
+          resyncSessionConnection(session.sessionId);
         })
         .catch((error) => {
           if (selectionVersion === sessionSelectionVersionRef.current) {
-            if (localSelection.localConversation) {
-              setCurrentConversation(localSelection.localConversation);
+            if (localConversation) {
+              setCurrentConversation(localConversation);
               return;
             }
             clearSessionDraft(session.sessionId);
@@ -1103,10 +960,10 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
     },
     [
       clearSessionDraft,
-      loadRunReplay,
       markSessionCommitted,
       resetInput,
       setActiveView,
+      upsertLocalRecentSession,
       viewedSessionScope,
     ]
   );
@@ -1187,142 +1044,53 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
     setSessionTreeRevision((revision) => revision + 1);
   }, [applyRemoteSessionTitle, refreshRecentSessions]);
 
-  /**
-   * QQ 侧新起一轮时，把当前会话从后端重新拉一遍并合并：
-   * 不显示切换骨架、不重置输入，已有 chat 原样保留，只追加 Web 还不知道的 run。
-   * 追加出的 RUNNING 壳会触发 useConversationStream 的 runningFollowKey 自动续绑 SSE。
-   */
-  const refreshActiveSessionForExternalRun = useCallback(async (requestId: string) => {
+  /** QQ 侧新起一轮时，刷新会话元数据并让 canonical 连接重新取快照。 */
+  const refreshActiveSessionForExternalRun = useCallback(async () => {
     const sessionId = currentConversationRef.current.sessionId;
     if (!sessionId) {
-      return;
-    }
-    if (
-      currentConversationRef.current.chatList.some(
-        (chat) => chat.requestId === requestId
-      )
-    ) {
       return;
     }
     try {
       const bootstrap = await conversationHistoryApi.getSessionBootstrap(sessionId, {
         limit: SESSION_HISTORY_PAGE_SIZE,
         includeFiles: false,
-        includeReplays: false,
       });
       const detail = bootstrap?.detail;
       if (!detail || (detail.runs?.length ?? 0) === 0) {
         return;
       }
-      setCurrentConversation((previous) => {
-        if (previous.sessionId !== sessionId) {
-          return previous;
-        }
-        const merged = mergeConversationSummaryPreservingTrace(previous, detail);
-        const withSessionTasks = {
-          ...merged,
-          sessionTasks: bootstrap.sessionTasks ?? merged.sessionTasks ?? null,
-        };
-        const withHitl = applySessionHitlPending(withSessionTasks, {
+      const previous = currentConversationRef.current;
+      if (previous.sessionId !== sessionId) {
+        return;
+      }
+      const nextConversation: CHAT.ConversationHistory = {
+        ...mergeConversationHistoryMetadata(previous, detail),
+        sessionTasks: bootstrap.sessionTasks ?? previous.sessionTasks ?? null,
+      };
+      setCurrentConversation(nextConversation);
+      upsertLocalRecentSession(nextConversation);
+      applySessionHitlPending(sessionId, {
           askUser: bootstrap.askUser || [],
           desktopControl: bootstrap.desktopControl || [],
           planApproval: bootstrap.planApproval || [],
-        });
-        // 保留已加载的历史分页游标，外部 run 刷新不应回退分页进度。
-        return {
-          ...withHitl,
-          historyNextCursor: previous.historyNextCursor,
-          historyHasMore: previous.historyHasMore,
-        };
       });
+      resyncSessionConnection(sessionId);
     } catch (error) {
       console.error("刷新渠道会话失败", error);
     }
-  }, []);
+  }, [upsertLocalRecentSession]);
 
   useChannelSessionWatcher({
     sessionId: currentConversation.sessionId,
-    bindingId:
-      activeView === "chat" &&
-      activeChannelSession?.sessionId === currentConversation.sessionId
-        ? activeChannelSession.bindingId
-        : null,
-    onRunDetected: (requestId) => {
-      void refreshActiveSessionForExternalRun(requestId);
+    bindingId: resolveChannelWatcherBindingId(
+      activeChannelSession,
+      activeView,
+      currentConversation.sessionId
+    ),
+    onRunDetected: () => {
+      void refreshActiveSessionForExternalRun();
     },
   });
-
-  const requestRunReplay = useCallback(
-    (requestId: string) => {
-      const sessionId = currentConversation.sessionId;
-      return loadRunReplay(sessionId, requestId)
-        .then((replay) => {
-          setCurrentConversation((previous) =>
-            previous.sessionId === sessionId
-              ? mergeRunReplayIntoConversation(previous, replay)
-              : previous
-          );
-        })
-        .catch((error) => {
-          console.error(
-            `加载会话 run 回放失败 (requestId=${requestId})`,
-            error
-          );
-        });
-    },
-    [currentConversation.sessionId, loadRunReplay]
-  );
-
-  const loadMoreHistory = useCallback(() => {
-    const { sessionId, historyNextCursor, historyHasMore } = currentConversation;
-    if (!sessionId || !historyHasMore || !historyNextCursor) {
-      return Promise.resolve();
-    }
-
-    const key = `${sessionId}::${historyNextCursor}`;
-    const inFlight = historyPageRequestsRef.current.get(key);
-    if (inFlight) {
-      return inFlight;
-    }
-
-    setHistoryPageLoading(true);
-    const request = conversationHistoryApi
-      .getSessionDetail(sessionId, {
-        limit: SESSION_HISTORY_PAGE_SIZE,
-        after: historyNextCursor,
-      })
-      .then(async (page) => {
-        const hydratedPage = await hydrateSessionForOpen(
-          page,
-          (requestId) => loadRunReplay(sessionId, requestId),
-          (requestId, error) => {
-            console.error(
-              `加载分页过程回放失败 (requestId=${requestId})`,
-              error
-            );
-          }
-        );
-        setCurrentConversation((previous) =>
-          previous.sessionId === sessionId
-            ? mergeConversationSummaryPreservingTrace(
-                previous,
-                page,
-                hydratedPage
-              )
-            : previous
-        );
-      })
-      .catch((error) => {
-        console.error("加载更早会话记录失败", error);
-      })
-      .finally(() => {
-        historyPageRequestsRef.current.delete(key);
-        setHistoryPageLoading(false);
-      });
-
-    historyPageRequestsRef.current.set(key, request);
-    return request;
-  }, [currentConversation, loadRunReplay]);
 
   useEffect(() => {
     if (
@@ -1356,9 +1124,20 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
         draftRef.current = null;
       }
       if (target.sessionId && !isSubAgentSessionId(target.sessionId)) {
-        // 提交即代表会话已成立；不能等 ACK 或 chatList，否则刷新会丢掉恢复指针。
+        // 提交即代表会话已成立；不能等 ACK 或 canonical 快照，否则刷新会丢掉恢复指针。
         markSessionCommitted(target.sessionId);
         writeViewedSessionId(viewedSessionScope, target.sessionId);
+        const nextConversation: CHAT.ConversationHistory = {
+          ...currentConversationRef.current,
+          ...nextMeta,
+          sessionId: target.sessionId,
+          latestQueryText: info.message,
+          status: "RUNNING",
+          runCount: Math.max(1, currentConversationRef.current.runCount ?? 0),
+          updatedAt: Date.now(),
+        };
+        setCurrentConversation(nextConversation);
+        upsertLocalRecentSession(nextConversation);
       }
 
       setInputInfo({
@@ -1372,6 +1151,7 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
       markSessionCommitted,
       product.type,
       updateCurrentConversationMeta,
+      upsertLocalRecentSession,
       viewedSessionScope,
     ]
   );
@@ -1537,7 +1317,7 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
   );
 
   const handleSidebarRefreshTaskFiles = useCallback(() => {
-    setWorkspaceTaskList((prev) => [...prev]);
+    setWorkspaceTaskFiles((prev) => [...prev]);
   }, []);
 
   const sidebarSharedProps = useMemo(
@@ -1555,7 +1335,7 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
       canOpenTaskFiles: currentConversationHasContent,
       user: auth.user,
       sidebarPanel,
-      taskList: workspaceTaskList,
+      taskFiles: workspaceTaskFiles,
       selectedTaskFileKey,
       onNewChat: handleSidebarNewChat,
       onSelectSession: handleSidebarSelectSession,
@@ -1597,7 +1377,7 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
       sessionTreeRevision,
       selectedTaskFileKey,
       sidebarPanel,
-      workspaceTaskList,
+      workspaceTaskFiles,
     ]
   );
 
@@ -1733,19 +1513,10 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
                       onInputDraftChange={updateCurrentInputDraft}
                       product={product}
                       conversation={currentConversation}
-                      onConversationChange={updateConversation}
-                      onRequestRunReplay={requestRunReplay}
-                      onLoadMoreHistory={loadMoreHistory}
-                      historyLoading={historyPageLoading}
+                      onConversationChange={handleConversationChange}
                       onInputConsumed={onInputConsumed}
-                      onTaskListChange={setWorkspaceTaskList}
+                      onTaskListChange={setWorkspaceTaskFiles}
                       sessionWorkspaceFiles={visibleSessionWorkspaceFiles}
-                      sessionWorkspaceFilesLoaded={
-                        visibleSessionWorkspaceFilesLoaded
-                      }
-                      onEnsureSessionFiles={() =>
-                        ensureCurrentSessionWorkspaceFiles()
-                      }
                       onTurnSettled={handleTurnSettled}
                       onSessionTitleChanged={handleSessionTitleChanged}
                       onWorkspaceFilesSync={syncSessionWorkspaceFiles}

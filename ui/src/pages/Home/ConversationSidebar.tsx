@@ -28,7 +28,6 @@ import type { SessionTreeNode } from "@/utils/sessionTree";
 import type { AuthUser } from "@/stores/auth";
 import { ROUTES } from "@/router/routes";
 import { toast } from "sonner";
-import type { PanelItemType } from "@/components/ActionPanel";
 import TaskFileSidebar, { type WorkspaceFileItem } from "@/components/ActionView/TaskFileSidebar";
 
 import ConversationSessionActionMenu from "./ConversationSessionActionMenu";
@@ -276,7 +275,8 @@ type ConversationSidebarProps = {
   canOpenTaskFiles: boolean;
   user: AuthUser | null;
   sidebarPanel?: SidebarPanel;
-  taskList?: PanelItemType[];
+  /** 会话文件清单：侧栏文件面板的唯一数据源。 */
+  taskFiles?: CHAT.TFile[];
   selectedTaskFileKey?: string;
   onNewChat: () => void;
   onSelectSession: (session: ConversationSessionItem) => void;
@@ -310,7 +310,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
     canOpenTaskFiles,
     user,
     sidebarPanel = "sessions",
-    taskList,
+    taskFiles,
     selectedTaskFileKey,
     onNewChat,
     onSelectSession,
@@ -592,7 +592,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
       {isTaskFilesPanel ? (
         <div className="flex min-h-0 flex-1 flex-col">
           <TaskFileSidebar
-            taskList={taskList}
+            files={taskFiles}
             selectedFileKey={selectedTaskFileKey}
             sessionId={selectedSessionId}
             onSelectFile={onSelectTaskFile}
@@ -655,11 +655,11 @@ const ConversationSidebar = memo(function ConversationSidebar(
               onWheel={handleRecentSessionsWheel}
               className="flex-1 overflow-y-auto scrollbar-thin"
             >
-              {filteredSessions.length === 0 ? (
+              {filteredSessions.length === 0 && !recentSessionsLoading ? (
                 <div className="px-2.5 py-4 text-center text-ui-sm text-[var(--chat-text-muted)]">
                   {searching && !searchLoading ? "未找到匹配的会话" : "暂无会话"}
                 </div>
-              ) : (
+              ) : filteredSessions.length ? (
                 <div className="flex flex-col gap-0.5">
                   {filteredSessions.map((session) => {
                     const isActive = session.sessionId === selectedSessionId;
@@ -888,7 +888,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
                     );
                   })}
                 </div>
-              )}
+              ) : null}
               {!searching && recentSessionsLoadingMore ? (
                 <div
                   role="status"

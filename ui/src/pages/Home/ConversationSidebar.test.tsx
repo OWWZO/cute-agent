@@ -100,7 +100,7 @@ describe("ConversationSidebar", () => {
           canOpenTaskFiles
           user={null}
           sidebarPanel="task-files"
-          taskList={[]}
+          taskFiles={[]}
           onNewChat={() => {}}
           onSelectSession={() => {}}
           onLoadMoreRecentSessions={() => {}}

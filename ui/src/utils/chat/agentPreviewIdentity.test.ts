@@ -31,23 +31,19 @@ function createTab(
     title: "Explore",
     previewRef: previewRef(),
     fallbackModel: {} as WorkspaceAgentTab["fallbackModel"],
-    fallbackChat: { sessionId: "fallback-session" } as CHAT.ChatItem,
     ...overrides,
   } as WorkspaceAgentTab;
 }
 
 describe("resolveAgentPreviewIdentity", () => {
   it("所有入口共用同一套身份快照生成", () => {
-    const chat = {
-      sessionId: "host-session",
-      requestId: "host-request",
-    } as unknown as CHAT.ChatItem;
     const snapshot = buildAgentPreviewIdentity({
       ref: previewRef({
         childSessionId: "shared-session",
         childRequestId: "shared-request",
       }),
-      chat,
+      sessionId: "host-session",
+      requestId: "host-request",
     });
 
     expect(snapshot).toEqual({
@@ -122,27 +118,24 @@ describe("resolveAgentPreviewIdentity", () => {
       childSessionId: "tab-session",
       childRequestId: "tab-request",
       toolCallId: "call-1",
-      sourceSessionId: "fallback-session",
+      sourceSessionId: undefined,
       sourceRequestId: undefined,
     });
   });
 
-  it("身份来自 tab 兜底时，来源会话跟着兜底 chat 走", () => {
+  it("身份来自 tab 兜底时，来源会话跟着快照走", () => {
     const identity = resolveAgentPreviewIdentity({
       tab: createTab({
         previewRef: previewRef({
           childSessionId: "child-session",
           childRequestId: "child-request",
         }),
-        fallbackChat: {
-          sessionId: "child-host-session",
-          requestId: "child-host-request",
-        } as CHAT.ChatItem,
+        previewIdentity: {
+          previewKind: "agent",
+          sourceSessionId: "child-host-session",
+          sourceRequestId: "child-host-request",
+        },
       }),
-      resolvedChat: {
-        sessionId: "main-session",
-        requestId: "main-request",
-      } as CHAT.ChatItem,
     });
 
     expect(identity).toEqual({

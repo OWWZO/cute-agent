@@ -96,7 +96,9 @@ export function layoutAgentTree(root: SessionTreeNode): AgentTreeLayout {
   });
 
   return {
-    nodes,
+    // 布局计算必须后序（父节点要等子节点定完横向中心），但对外按「根在上、
+    // 子在下」的阅读顺序返回，避免树视图 / 无障碍读屏先读到子会话。
+    nodes: [...nodes].sort((left, right) => left.y - right.y),
     edges,
     width: Math.max(AGENT_TREE_NODE_WIDTH, nextLeafX - SIBLING_GAP),
     height: (maxDepth + 1) * AGENT_TREE_NODE_HEIGHT + maxDepth * LEVEL_GAP,

@@ -20,7 +20,7 @@ import java.util.Map;
 public class ConversationSessionBootstrapApplicationServiceTest {
 
     @Test
-    public void chatBootstrapSkipsWorkspaceFilesAndReplay() {
+    public void chatBootstrapSkipsWorkspaceFiles() {
         ConversationHistoryReplayService replayService =
                 Mockito.mock(ConversationHistoryReplayService.class);
         ExecutionLedgerQueryService ledgerQueryService =
@@ -71,13 +71,10 @@ public class ConversationSessionBootstrapApplicationServiceTest {
                 "session-1",
                 20,
                 null,
-                false,
                 false
         );
 
         Assert.assertTrue(bootstrap.getFiles().isEmpty());
-        Assert.assertTrue(bootstrap.getReplays().isEmpty());
-        Assert.assertFalse(bootstrap.isReplaysIncluded());
         Assert.assertEquals(1, bootstrap.getSessionTasks().get("total"));
         Assert.assertEquals(1L, bootstrap.getSessionTasks().get("inProgress"));
         Assert.assertEquals(

@@ -31,6 +31,5 @@ export function mergeFileTabWithCatalog(
     missing: catalogHit.missing ?? tab.missing,
     missingReason: catalogHit.missingReason || tab.missingReason,
     messageTime: catalogHit.messageTime || tab.messageTime,
-    task: tab.task || catalogHit.task,
   };
 }

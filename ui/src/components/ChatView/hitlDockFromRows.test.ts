@@ -4,19 +4,17 @@ import { TASK_STATUS } from "@/components/Dialogue/taskStatus";
 import type { ConversationRow } from "@/conversation/protocol/rows";
 import type { TurnRenderUnit } from "@/conversation/render/buildTurnRenderUnits";
 
-import {
-  conversationRowToHitlTask,
-  resolveHitlDockFromRows,
-} from "./hitlDockFromRows";
+import { resolveHitlDockFromRows } from "./hitlDockFromRows";
+
+type HitlRow = Extract<ConversationRow, { kind: "hitl" }>;
 
 function row(
-  overrides: Record<string, unknown> & {
-    payload?: Record<string, unknown>;
-  }
-): ConversationRow {
+  payload: HitlRow["payload"],
+  overrides: Partial<HitlRow> = {}
+): HitlRow {
   const rowId = overrides.rowId || "hitl:call-1";
   return {
-    protocolVersion: "1.0",
+    protocolVersion: "3.0",
     rowId,
     entityId: rowId,
     sessionId: "session-1",
@@ -27,9 +25,9 @@ function row(
     orderKey: 1,
     createdAt: "2026-12-08T10:00:00Z",
     updatedAt: "2026-12-08T10:00:00Z",
-    payload: {},
+    payload,
     ...overrides,
-  } as unknown as ConversationRow;
+  };
 }
 
 function turn(rows: ConversationRow[], turnId = "turn-1"): TurnRenderUnit {
@@ -45,200 +43,167 @@ function turn(rows: ConversationRow[], turnId = "turn-1"): TurnRenderUnit {
 }
 
 describe("hitlDockFromRows", () => {
-  it("lets desktop control win over a newer ask even when ask comes later", () => {
+  it("desktop control 优先于更晚出现的 ask", () => {
     const dock = resolveHitlDockFromRows([
       turn([
-        row({
-          rowId: "hitl:call-desktop",
-          payload: {
+        row(
+          {
             interactionType: "desktop_control",
             controlId: "ctrl-1",
             streamUrl: "http://localhost/stream",
             hitlStatus: "pending",
           },
-        }),
-        row({
-          rowId: "hitl:call-ask",
-          payload: {
+          { rowId: "hitl:call-desktop" }
+        ),
+        row(
+          {
             interactionType: "ask_user_question",
             questionId: "q-1",
             hitlStatus: "pending",
           },
-        }),
+          { rowId: "hitl:call-ask" }
+        ),
       ]),
     ]);
 
     expect(dock.slot).toBe("desktop");
-    expect(dock.desktopTool?.messageId).toBe("call-desktop");
-    expect(dock.askTool?.messageId).toBe("call-ask");
     expect(dock.desktopModel?.controlId).toBe("ctrl-1");
     expect(dock.askModel?.questionId).toBe("q-1");
     expect(dock.models).toHaveLength(2);
   });
 
-  it("does not show a resolved interaction", () => {
+  it("已解决的交互不再顶掉输入框", () => {
     const dock = resolveHitlDockFromRows([
       turn([
-        row({
-          status: "COMPLETED",
-          payload: {
+        row(
+          {
             interactionType: "ask_user_question",
             questionId: "q-1",
             hitlStatus: "success",
             resolved: true,
           },
-        }),
+          { status: "COMPLETED" }
+        ),
       ]),
     ]);
 
     expect(dock.slot).toBe("composer");
     expect(dock.askModel).toBeUndefined();
+    // 行仍在 models 里，供计划条复用同一份事实。
     expect(dock.models).toHaveLength(1);
-    expect(dock.askTool).toBeUndefined();
   });
 
-  it("uses server pending row ids as the authority", () => {
+  it("服务端 pending 行集合是唯一权威", () => {
     const turns = [
       turn([
-        row({
-          rowId: "hitl:stale",
-          payload: {
+        row(
+          {
             interactionType: "ask_user_question",
             questionId: "q-stale",
             hitlStatus: "pending",
           },
-        }),
+          { rowId: "hitl:stale" }
+        ),
       ]),
     ];
 
-    expect(resolveHitlDockFromRows(turns, new Set()).slot).toBe("composer");
-    expect(resolveHitlDockFromRows(turns, new Set()).askTool).toBeUndefined();
+    const dock = resolveHitlDockFromRows(turns, new Set());
+    expect(dock.slot).toBe("composer");
+    expect(dock.askModel).toBeUndefined();
   });
 
-  it("keeps a card pending when state says it is still waiting", () => {
+  it("行自己说已结束、服务端仍说在等时，以服务端为准", () => {
     const turns = [
       turn([
-        row({
-          rowId: "hitl:q1",
-          payload: {
+        row(
+          {
             interactionType: "ask_user_question",
             questionId: "q-1",
             hitlStatus: "answered",
             resolved: true,
           },
-        }),
+          { rowId: "hitl:q1" }
+        ),
       ]),
     ];
 
     const dock = resolveHitlDockFromRows(turns, new Set(["hitl:q1"]));
 
     expect(dock.slot).toBe("ask");
-    expect(dock.askTool?.status).toBe(TASK_STATUS.pending);
+    expect(dock.askModel?.status).toBe(TASK_STATUS.pending);
   });
 
-  it("keeps the latest row when the same interaction is projected again", () => {
+  it("同一次交互被重复投影时保留最新那一行", () => {
     const dock = resolveHitlDockFromRows([
       turn([
         row({
-          payload: {
-            interactionType: "ask_user_question",
-            questionId: "q-1",
-            hitlStatus: "pending",
-          },
+          interactionType: "ask_user_question",
+          questionId: "q-1",
+          hitlStatus: "pending",
         }),
       ]),
       turn(
         [
-          row({
-            status: "WAITING_INPUT",
-            runId: "run-2",
-            payload: {
+          row(
+            {
               interactionType: "ask_user_question",
               questionId: "q-1",
               hitlStatus: "answered",
               resolved: true,
             },
-          }),
+            { status: "WAITING_INPUT", runId: "run-2" }
+          ),
         ],
         "turn-1"
       ),
     ]);
 
     expect(dock.slot).toBe("composer");
-    expect(dock.tasks).toHaveLength(1);
+    expect(dock.models).toHaveLength(1);
   });
 
-  it("passes every row payload field through to the card task", () => {
-    const task = conversationRowToHitlTask(
-      row({
-        rowId: "hitl:call-plan",
-        payload: {
-          interactionType: "plan_approval",
-          approvalId: "approval-1",
-          planContent: "## Plan",
-          planFilePath: ".cute/plan.md",
-          hitlStatus: "pending",
-        },
-      })
-    );
+  it("计划审批行产出 plan_approval 卡片模型", () => {
+    const dock = resolveHitlDockFromRows([
+      turn([
+        row(
+          {
+            interactionType: "plan_approval",
+            approvalId: "approval-1",
+            planContent: "## Plan",
+            planFilePath: ".cute/plan.md",
+            hitlStatus: "pending",
+          },
+          { rowId: "hitl:call-plan" }
+        ),
+      ]),
+    ]);
 
-    expect(task?.messageType).toBe("plan_approval");
-    expect(task).toMatchObject({
+    expect(dock.slot).toBe("approval");
+    expect(dock.approvalModel).toMatchObject({
+      kind: "plan_approval",
       approvalId: "approval-1",
       planContent: "## Plan",
-      planFilePath: ".cute/plan.md",
       status: "pending",
     });
   });
 
-  it("falls back to row status when the card carries no status", () => {
-    const pending = conversationRowToHitlTask(
-      row({
-        payload: { interactionType: "ask_user_question", questionId: "q-1" },
-      })
-    );
-    const settled = conversationRowToHitlTask(
-      row({
-        status: "COMPLETED",
-        payload: { interactionType: "ask_user_question", questionId: "q-1" },
-      })
-    );
-
-    expect(pending?.status).toBe("pending");
-    expect(settled?.status).toBe("answered");
-  });
-
-  it("translates a settled plan approval into a decided card status", () => {
-    const task = conversationRowToHitlTask(
-      row({
-        status: "COMPLETED",
-        payload: {
-          interactionType: "plan_approval",
-          approvalId: "approval-1",
-          hitlStatus: "success",
-        },
-      })
-    );
-
-    expect(task?.status).toBe("decided");
-    expect(task?.isFinal).toBe(true);
-  });
-
-  it("settles the dock from the row status alone", () => {
-    const dock = resolveHitlDockFromRows([
+  it("卡片没有显式状态时回落到行状态", () => {
+    const pending = resolveHitlDockFromRows([
       turn([
-        row({
-          status: "COMPLETED",
-          payload: {
-            interactionType: "ask_user_question",
-            questionId: "q-1",
-            hitlStatus: "answered",
-            resolved: true,
-          },
-        }),
+        row({ interactionType: "ask_user_question", questionId: "q-1" }),
+      ]),
+    ]);
+    const settled = resolveHitlDockFromRows([
+      turn([
+        row(
+          { interactionType: "ask_user_question", questionId: "q-1" },
+          { status: "COMPLETED" }
+        ),
       ]),
     ]);
 
-    expect(dock.slot).toBe("composer");
+    expect(pending.askModel?.pending).toBe(true);
+    expect(settled.askModel).toBeUndefined();
+    expect(settled.slot).toBe("composer");
   });
 });

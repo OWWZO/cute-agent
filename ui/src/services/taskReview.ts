@@ -319,6 +319,17 @@ export type TaskReviewCompletion = {
 export type TaskReviewFastReport = {
   schemaVersion: string;
   subject: {
+    scope?: "run" | "tree" | string;
+    rootSessionId?: string | null;
+    sessions?: Array<{
+      sessionId: string;
+      parentSessionId?: string | null;
+      rootSessionId?: string | null;
+      sessionKind?: string | null;
+      title?: string | null;
+      subAgentType?: string | null;
+      isSubAgent?: boolean;
+    }>;
     sessionId?: string | null;
     requestIds: string[];
     runCount: number;

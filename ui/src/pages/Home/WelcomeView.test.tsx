@@ -18,8 +18,6 @@ describe("WelcomeView featured cards", () => {
         createdAt: 0,
         updatedAt: 0,
         chatTitle: "",
-        chatList: [],
-        dataChatList: [],
       } as unknown as CHAT.ConversationHistory,
       product: {
         type: "task",

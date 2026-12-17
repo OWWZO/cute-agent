@@ -6,7 +6,7 @@ owner: wwz
 created: 2026-11-29
 last_reviewed: 2026-12-08
 verified_commit: 86e17304
-scope: ui session bootstrap + history replay + live timeline + preview
+scope: ui session bootstrap + canonical rows + preview
 source_zread:
 supersedes:
 superseded_by:
@@ -16,14 +16,13 @@ superseded_by:
 
 ## 它解决什么问题
 
-运行中会话的历史页、实时 SSE、Bootstrap 内联回放和会话预览可能同时提供同一轮 run 的轨迹。本文说明前端如何判断“哪份轨迹更完整”、如何合并历史与实时项，以及如何避免半截控制流快照覆盖已经落库的 canonical 轨迹。
+运行中会话的历史页、实时 SSE 和会话预览可能同时提供同一轮 run 的轨迹。本文说明前端如何判断“哪份轨迹更完整”、如何合并历史与实时项，以及如何避免半截控制流快照覆盖已经落库的 canonical 轨迹。
 
 ## 适用范围
 
 - 会话切换后从 Bootstrap 恢复正在运行的 run。
 - 历史分页加载与实时会话行流同时存在。
 - 会话预览、子 Agent 详情面板的主会话 / 子会话轨迹判断。
-- 旧 run 的 `replayFrames` 与新 run 的 `timelineItems` 兼容。
 
 ## 证据基线
 
@@ -71,10 +70,10 @@ superseded_by:
 
 ### Bootstrap 与分页边界
 
-会话打开与历史翻页先建“控制壳”（摘要页）：普通会话不再逐 run 补 replay，
+会话打开与历史翻页先建“控制壳”（摘要页）：bootstrap 不再内联 run 回放，
 可见轨迹完全由 `conversationProjectionStore` 的 canonical 行提供；摘要壳只承担
-停止、HITL、计时和文件刷新需要的事实。集群会话仍沿用旧任务树，
-`sessionBootstrap.ts` 会继续把回放合并进会话。
+停止、HITL、计时和文件刷新需要的事实。集群会话同样消费 canonical 行，
+`sessionBootstrap.ts` 不再合并回放。
 
 历史拉取使用 `SESSION_HISTORY_PAGE_SIZE = 20`。`useConversationProjection.ts` 对分页
 结果按 `rowId` 合并，并用服务端快照的 `seq/serverSeq` 处理同一 run 的多次来源更新。
@@ -87,7 +86,6 @@ superseded_by:
 
 ## 关键不变量
 
-- `replayFrames` 是旧 run 的兼容读路径，不是新 run 的并行真相源。
 - 历史响应晚到不能改变更终态的 run 状态。
 - 半截控制流快照不能覆盖更完整的 canonical 轨迹。
 - 同一 `itemId` 只能有一条时间线项。
@@ -95,8 +93,7 @@ superseded_by:
 - 同一 `llmInvocationId` 的中间轮正文跨实时流 / 账本回放只能保留一份；
   不能因为 provider `messageId` 与 canonical `react:<round>` 不同而重复封口。
 - 取消类工具行统一显示“已停止”；停止原因放在提示里，不能把取消行降级为失败。
-- 普通会话打开/翻页不得同步等待逐 run replay；轨迹只认 canonical 行。
-  集群会话保留回放补齐。
+- 会话打开/翻页不得同步等待逐 run replay；轨迹只认 canonical 行。
 - 主会话、会话预览、子 Agent 详情共用同一套可展示轨迹判断。
 
 ## 失败模式
@@ -110,8 +107,7 @@ superseded_by:
 | 实时视图重复合并 | 助手正文越来越长、最后才收敛 | live 视图按 `snapshot` 覆盖，不 append |
 | 实时流与回放 messageId 不同 | 同一轮助手正文在时间线出现两次 | 按 `llmInvocationId` + 正文去重，messageId 仅作兼容身份 |
 | 父停止后子详情仍显示运行中 | 子会话 live 快照停在旧 RUNNING | 以账本 STOPPED / cancelled 工具行为准，终态回放刷新后投影为“已停止” |
-| 会话打开逐 run 补回放 | 首屏被 N 次 replay 往返拖慢 | 普通会话只建摘要壳，轨迹由行投影提供 |
-| 新旧轨迹并存 | 同一轮同时读 items 与 replayFrames | 有 items 时丢弃 replayFrames |
+| 会话打开逐 run 补回放 | 首屏被 N 次 replay 往返拖慢 | 只建摘要壳，轨迹由行投影提供 |
 
 ## 修改检查清单
 

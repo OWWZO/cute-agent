@@ -10,7 +10,6 @@ function file(name: string, relativePath: string): WorkspaceFileItem {
     relativePath,
     type: name.split(".").pop() || "",
     url: `https://files.test/${relativePath}`,
-    task: {},
   } as WorkspaceFileItem;
 }
 

@@ -161,22 +161,130 @@ export type ReasoningPayload = {
   text?: string;
 };
 
+export type ToolCallStatus =
+  | "inputStreaming"
+  | "pendingApproval"
+  | "running"
+  | "success"
+  | "error"
+  | "cancelled";
+
+export type ToolDisplayFile = {
+  name?: string;
+  path?: string;
+  mime?: string;
+  size?: number;
+};
+
+export type BrowserStep = {
+  goal?: string;
+  status?: string;
+};
+
+export type DeepSearchChapter = {
+  chapterId?: string;
+  title?: string;
+  summary?: string;
+};
+
+export type DeepSearchSource = {
+  title?: string;
+  link?: string;
+  summary?: string;
+};
+
+/**
+ * 工具卡展示事实的唯一判别联合。
+ *
+ * <p>`display` 只服务前端卡片，不是模型返回值，也不是账本原文。
+ * 未知 `kind` 在边界归一化为 `text`，未知字段直接丢弃。</p>
+ */
+export type ToolDisplay =
+  | {
+      kind: "text";
+      summary?: string;
+      text?: string;
+    }
+  | {
+      kind: "command";
+      command?: string;
+      exitCode?: number;
+      summary?: string;
+      stdoutTail?: string;
+      stderrTail?: string;
+      truncated?: boolean;
+    }
+  | {
+      kind: "file_diff";
+      path?: string;
+      additions?: number;
+      deletions?: number;
+      patch?: string;
+      truncated?: boolean;
+    }
+  | {
+      kind: "read";
+      path?: string;
+      snippet?: string;
+      notice?: string;
+    }
+  | {
+      kind: "browser";
+      url?: string;
+      title?: string;
+      summary?: string;
+      steps?: BrowserStep[];
+    }
+  | {
+      kind: "deep_search";
+      query?: string;
+      stage?: "extend" | "search" | "chapter_summary" | "report";
+      queries?: string[];
+      chapters?: DeepSearchChapter[];
+      sources?: DeepSearchSource[];
+      answer?: string;
+    }
+  | {
+      kind: "agent";
+      agentId?: string;
+      childSessionId?: string;
+      status?: "running" | "waiting" | "completed" | "failed" | "cancelled";
+      summary?: string;
+      activity?: string[];
+      totalTokens?: number;
+    }
+  | {
+      kind: "artifacts";
+      summary?: string;
+      files?: ToolDisplayFile[];
+    }
+  | {
+      kind: "mcp";
+      serverName?: string;
+      toolName?: string;
+      summary?: string;
+      progressText?: string;
+      progressPercent?: number;
+    };
+
 export type ToolCallPayload = {
-  messageType?: string;
-  /** 工具自有 JSON，由工具卡适配器解释。 */
-  stage?: unknown;
   toolCallId?: string;
   streamToolKey?: string;
   toolName?: string;
-  displayName?: string;
+  status?: ToolCallStatus;
+  /** 流式参数原文；终态后再写完整 `input`。 */
+  inputText?: string;
   input?: unknown;
-  output?: unknown;
-  error?: string;
-  artifacts?: unknown;
-  argumentsText?: string;
-  argumentsRaw?: string;
-  argsStreaming?: boolean;
-  truncated?: boolean;
+  output?: {
+    text?: string;
+    display?: ToolDisplay;
+    truncated?: boolean;
+  };
+  error?: {
+    code?: string;
+    message?: string;
+  };
+  artifacts?: ToolDisplayFile[];
   childSessionId?: string;
   childRequestId?: string;
 };
@@ -648,6 +756,232 @@ function attachments(value: unknown): UserInputAttachment[] | undefined {
   return items;
 }
 
+const TOOL_DISPLAY_KINDS = new Set<string>([
+  "text",
+  "command",
+  "file_diff",
+  "read",
+  "browser",
+  "deep_search",
+  "agent",
+  "artifacts",
+  "mcp",
+]);
+
+function displayFile(value: unknown): ToolDisplayFile | null {
+  const source = asRecord(value);
+  if (!source) {
+    return null;
+  }
+  const name = optionalString(source.name);
+  const path = optionalString(source.path);
+  if (!name && !path) {
+    return null;
+  }
+  return {
+    name,
+    path,
+    mime: optionalString(source.mime),
+    size: optionalNumber(source.size),
+  };
+}
+
+function displayFiles(value: unknown): ToolDisplayFile[] | undefined {
+  if (!Array.isArray(value)) {
+    return undefined;
+  }
+  const files = value
+    .map(displayFile)
+    .filter((file): file is ToolDisplayFile => file !== null);
+  return files.length > 0 ? files : undefined;
+}
+
+function displayRecords<T>(
+  value: unknown,
+  map: (source: Record<string, unknown>) => T | null
+): T[] | undefined {
+  if (!Array.isArray(value)) {
+    return undefined;
+  }
+  const items: T[] = [];
+  for (const raw of value) {
+    const source = asRecord(raw);
+    if (!source) {
+      continue;
+    }
+    const item = map(source);
+    if (item) {
+      items.push(item);
+    }
+  }
+  return items.length > 0 ? items : undefined;
+}
+
+/**
+ * 展示协议边界：未知 kind 降级成 text，未知字段丢弃。
+ */
+export function normalizeToolDisplay(value: unknown): ToolDisplay | undefined {
+  const source = asRecord(value);
+  if (!source) {
+    return undefined;
+  }
+  const kind = optionalString(source.kind);
+  if (!kind || !TOOL_DISPLAY_KINDS.has(kind)) {
+    const text = optionalString(source.summary) ?? optionalString(source.text);
+    return text ? { kind: "text", summary: text, text } : undefined;
+  }
+  switch (kind) {
+    case "text":
+      return {
+        kind,
+        summary: optionalString(source.summary),
+        text: optionalString(source.text),
+      };
+    case "command":
+      return {
+        kind,
+        command: optionalString(source.command),
+        exitCode: optionalNumber(source.exitCode),
+        summary: optionalString(source.summary),
+        stdoutTail: optionalString(source.stdoutTail),
+        stderrTail: optionalString(source.stderrTail),
+        truncated: optionalBoolean(source.truncated),
+      };
+    case "file_diff":
+      return {
+        kind,
+        path: optionalString(source.path),
+        additions: optionalNumber(source.additions),
+        deletions: optionalNumber(source.deletions),
+        patch: optionalString(source.patch),
+        truncated: optionalBoolean(source.truncated),
+      };
+    case "read":
+      return {
+        kind,
+        path: optionalString(source.path),
+        snippet: optionalString(source.snippet),
+        notice: optionalString(source.notice),
+      };
+    case "browser":
+      return {
+        kind,
+        url: optionalString(source.url),
+        title: optionalString(source.title),
+        summary: optionalString(source.summary),
+        steps: displayRecords(source.steps, (step) => {
+          const goal = optionalString(step.goal);
+          if (!goal) {
+            return null;
+          }
+          return { goal, status: optionalString(step.status) };
+        }),
+      };
+    case "deep_search": {
+      const stage = optionalString(source.stage);
+      return {
+        kind,
+        query: optionalString(source.query),
+        stage:
+          stage === "extend" ||
+          stage === "search" ||
+          stage === "chapter_summary" ||
+          stage === "report"
+            ? stage
+            : undefined,
+        queries: Array.isArray(source.queries)
+          ? asStringList(source.queries)
+          : undefined,
+        chapters: displayRecords(source.chapters, (chapter) => {
+          const title = optionalString(chapter.title);
+          const summary = optionalString(chapter.summary);
+          if (!title && !summary) {
+            return null;
+          }
+          return {
+            chapterId: optionalString(chapter.chapterId),
+            title,
+            summary,
+          };
+        }),
+        sources: displayRecords(source.sources, (item) => {
+          const title = optionalString(item.title);
+          const link = optionalString(item.link);
+          if (!title && !link) {
+            return null;
+          }
+          return { title, link, summary: optionalString(item.summary) };
+        }),
+        answer: optionalString(source.answer),
+      };
+    }
+    case "agent": {
+      const status = optionalString(source.status);
+      return {
+        kind,
+        agentId: optionalString(source.agentId),
+        childSessionId: optionalString(source.childSessionId),
+        status:
+          status === "running" ||
+          status === "waiting" ||
+          status === "completed" ||
+          status === "failed" ||
+          status === "cancelled"
+            ? status
+            : undefined,
+        summary: optionalString(source.summary),
+        activity: Array.isArray(source.activity)
+          ? asStringList(source.activity)
+          : undefined,
+        totalTokens: optionalNumber(source.totalTokens),
+      };
+    }
+    case "artifacts":
+      return {
+        kind,
+        summary: optionalString(source.summary),
+        files: displayFiles(source.files),
+      };
+    default:
+      return {
+        kind: "mcp",
+        serverName: optionalString(source.serverName),
+        toolName: optionalString(source.toolName),
+        summary: optionalString(source.summary),
+        progressText: optionalString(source.progressText),
+        progressPercent: optionalNumber(source.progressPercent),
+      };
+  }
+}
+
+function normalizeToolCallOutput(
+  value: unknown
+): ToolCallPayload["output"] | undefined {
+  const source = asRecord(value);
+  if (!source) {
+    return undefined;
+  }
+  return {
+    text: optionalString(source.text),
+    display: normalizeToolDisplay(source.display),
+    truncated: optionalBoolean(source.truncated),
+  };
+}
+
+function normalizeToolCallError(
+  value: unknown
+): ToolCallPayload["error"] | undefined {
+  const source = asRecord(value);
+  if (!source) {
+    return undefined;
+  }
+  const message = optionalString(source.message);
+  if (!message) {
+    return undefined;
+  }
+  return { code: optionalString(source.code), message };
+}
+
 /**
  * 按 kind 解析 payload：只保留该 kind 声明的字段，未知字段丢弃。
  *
@@ -706,20 +1040,15 @@ function normalizeRowPayload<K extends ConversationRowKind>(
       return { text: optionalString(source.text) } as ConversationRowPayloadByKind[K];
     case "toolCall":
       return {
-        messageType: optionalString(source.messageType),
-        stage: source.stage,
         toolCallId: optionalString(source.toolCallId),
         streamToolKey: optionalString(source.streamToolKey),
         toolName: optionalString(source.toolName),
-        displayName: optionalString(source.displayName),
+        status: optionalString(source.status) as ToolCallStatus | undefined,
+        inputText: optionalString(source.inputText),
         input: source.input,
-        output: source.output,
-        error: optionalString(source.error),
-        artifacts: source.artifacts,
-        argumentsText: optionalString(source.argumentsText),
-        argumentsRaw: optionalString(source.argumentsRaw),
-        argsStreaming: optionalBoolean(source.argsStreaming),
-        truncated: optionalBoolean(source.truncated),
+        output: normalizeToolCallOutput(source.output),
+        error: normalizeToolCallError(source.error),
+        artifacts: displayFiles(source.artifacts),
         childSessionId: optionalString(source.childSessionId),
         childRequestId: optionalString(source.childRequestId),
       } as ConversationRowPayloadByKind[K];

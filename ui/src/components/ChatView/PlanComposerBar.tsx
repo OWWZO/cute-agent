@@ -15,15 +15,15 @@ import {
   buildComposerPlanModel,
   isPlanApprovalApproved,
   type ComposerPlanModel,
+  type StructuredPlan,
 } from "./planComposerModel";
+import type { PlanApprovalHitlCardModel } from "@/conversation/render/hitlCardModel";
 import { cn } from "@/lib/utils";
 
 type PlanComposerBarProps = {
-  chat?: CHAT.SessionTurnSummary;
-  taskList?: CHAT.Task[];
-  /** canonical 行算出的 HITL 任务；给出时不再扫描 chat/taskList。 */
-  tasks?: CHAT.Task[];
-  structuredPlan?: CHAT.Plan;
+  /** canonical 行算出的待审批计划。 */
+  approval?: PlanApprovalHitlCardModel;
+  structuredPlan?: StructuredPlan;
   loading?: boolean;
 };
 
@@ -36,16 +36,14 @@ export function hasApprovablePlan(editedPlan: string): boolean {
  * plan_approval 源对齐 ApprovalCard plan_review 视觉。
  */
 const PlanComposerBar: FC<PlanComposerBarProps> = memo(
-  ({ chat, taskList, tasks, structuredPlan, loading }) => {
+  ({ approval, structuredPlan, loading }) => {
     const model = useMemo(
       () =>
         buildComposerPlanModel({
-          chat,
-          taskList,
-          tasks,
+          approval,
           structuredPlan,
         }),
-      [chat, taskList, tasks, structuredPlan]
+      [approval, structuredPlan]
     );
 
     if (!model) {

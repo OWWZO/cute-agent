@@ -14,14 +14,12 @@ type SessionPaneProps = {
   emptyHint?: string;
   sessionArtifactFiles?: CHAT.TFile[];
   onChangeFile?: CHAT.OpenFileHandler;
-  onOpenTask?: (task: CHAT.Task, chat: CHAT.SessionTurnSummary) => void;
+  onOpenToolCard?: (model: ToolCardModel) => void;
   onOpenAgent?: (
     ref: ToolPreviewRef,
-    chat: CHAT.SessionTurnSummary,
     model: ToolCardModel
   ) => void;
   onOpenToolDiff?: OpenToolPreviewHandler;
-  onChangePlan?: () => void;
   onUndo?: () => void;
   onOpenWorkspaceFiles?: () => void;
   undoTurnId?: string;
@@ -41,10 +39,9 @@ export const SessionPane = memo(function SessionPane({
   emptyHint = "这个会话还没有可展示的工作轨迹",
   sessionArtifactFiles,
   onChangeFile,
-  onOpenTask,
+  onOpenToolCard,
   onOpenAgent,
   onOpenToolDiff,
-  onChangePlan,
   onUndo,
   onOpenWorkspaceFiles,
   undoTurnId,
@@ -100,10 +97,9 @@ export const SessionPane = memo(function SessionPane({
         streaming={projection.streaming}
         sessionArtifactFiles={sessionArtifactFiles}
         onChangeFile={onChangeFile}
-        onOpenTask={onOpenTask}
+        onOpenToolCard={onOpenToolCard}
         onOpenAgent={onOpenAgent}
         onOpenToolDiff={onOpenToolDiff}
-        onChangePlan={onChangePlan}
         onUndo={onUndo}
         onOpenWorkspaceFiles={onOpenWorkspaceFiles}
         onLoadTrajectory={projection.loadTurnRows}

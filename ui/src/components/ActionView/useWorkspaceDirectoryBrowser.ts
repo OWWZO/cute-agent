@@ -6,7 +6,6 @@ import {
   type WorkspaceFileEntry,
 } from "@/services/agentWorkspace";
 import { normalizeRelativePath } from "@/utils/taskArtifacts";
-import type { PanelItemType } from "@/components/ActionPanel";
 import {
   type WorkspaceFileItem,
   type WorkspaceTreeNode,
@@ -42,11 +41,7 @@ function parentDirectory(path: string): string {
 }
 
 function toWorkspaceFileItem(entry: WorkspaceFileEntry): WorkspaceFileItem {
-  const file = toChatWorkspaceFile(entry);
-  return {
-    ...file,
-    task: { messageType: "file" } as PanelItemType,
-  };
+  return toChatWorkspaceFile(entry);
 }
 
 function compareDirectoryNodes(

@@ -74,11 +74,11 @@ superseded_by:
 | `GET` | `/api/agent/conversation/sessions/{sessionId}/bootstrap` | 会话首屏引导 | `sessionId` | bootstrap 数据 |
 | `GET` | `/api/agent/conversation/sessions` | 会话分页列表；传 `query` 时做侧栏全局搜索 | `limit`、`after` 或 `query` | session 列表；搜索结果 `hasMore=false` |
 | `PATCH` | `/api/agent/conversation/sessions/{sessionId}/title` | 手动重命名会话；写入 `titleSource=custom`，后续自动标题不再覆盖 | `title` | `sessionId`、`title`、`titleSource` |
-| `GET` | `/api/agent/conversation/runs/{requestId}/replay` | run 回放 | `requestId` | replay 数据 |
 | `GET` | `/api/agent/conversation/sessions/{sessionId}/rows` | 会话展示行快照 | `tailRuns` | `ConversationSnapshot` |
 | `GET` | `/api/agent/conversation/sessions/{sessionId}/rows/older` | 更早一页展示行 | `beforeCursor`、`tailRuns` | `ConversationSnapshot`（只合并，不整体替换） |
 | `GET` | `/api/agent/conversation/sessions/{sessionId}/rows/stream` | 会话展示行 SSE（`hello → snapshot → delta*`） | `tailRuns`、`protocolVersion` | `text/event-stream` |
 | `GET` | `/api/agent/conversation/sessions/{sessionId}/turns/{turnId}/rows` | 按轮补齐完整展示行 | `protocolVersion` | `ConversationSnapshot` |
+| `GET` | `/api/agent/featured-conversations/{featuredId}/sub-sessions/{childSessionId}/rows` | 精品详情的只读子会话 canonical 行（先校验父级发布状态与子会话归属） | `tailRuns`、`detail`、`protocolVersion` | `ConversationSnapshot` |
 | `GET` | `/api/agent/conversation/sessions/{sessionId}/turns/{turnId}/replay` | 单轮只读展示回放树（含子 Agent 树） | `protocolVersion` | `ConversationTurnReplay`（`root` + `subSessions` + `meta`） |
 | `POST` | `/api/agent/sessions/{sessionId}/inbox/{itemId}/cancel` | 取消尚未投递的排队消息 | `sessionId`、`itemId` | `accepted`、`state`、`message` |
 | `POST` | `/api/agent/sessions/{sessionId}/inbox/resume` | 继续被 Stop 暂停的消息 | `sessionId` | `released`、`wakeScheduled` |
@@ -86,19 +86,15 @@ superseded_by:
 | `GET` | `/api/agent/diagnostics/sessions/{sessionId}` | 会话投影诊断（连接、队列、行一致性） | `sessionId` | 只读诊断数据，不含正文 |
 | `GET` | `/api/agent/diagnostics/sessions/{sessionId}/diff` | live / cold 逐行差异 | `tailRuns` | 差异摘要；仅管理员或开发环境 |
 
-`run` summary 与 replay 均返回 `runKind`：
+`run` summary 返回 `runKind`：
 
 - `user`：用户轮（含 HITL `resume_` 续跑）。
 - `background_wake`：后台任务完成后的自动唤醒轮，必须独立成 turn。
 
-replay 在 run 行尚未创建时返回业务码 `0005`（`RUN_PENDING`），前端按可重试的
-pending 处理，不弹全局错误。
-
 单轮展示回放与执行回放边界：
 
-- `/runs/{requestId}/replay` 是旧 run 级历史回放接口；`/turns/{turnId}/replay` 是
-  按用户可见轮次（含 HITL 续跑）冷读的只读展示回放树，只查询账本与已有投影，
-  不调用模型、工具或任何写接口。
+- 已不存在 run 级回放接口；`/turns/{turnId}/replay` 是按用户可见轮次（含 HITL
+  续跑）冷读的只读展示回放树，只查询账本与已有投影，不调用模型、工具或任何写接口。
 - 根节点与每个子会话节点都返回既有 `ConversationSnapshot` / `ConversationRow`，
   协议版本与 `/rows` 一致；`meta.truncated`、`meta.omittedSubSessionIds`、
   `meta.missingSubSessionIds` 显式说明树被截断或缺失的子会话。

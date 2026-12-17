@@ -1,15 +1,9 @@
-import {
-  dispatchAskUserResume,
-} from "@/services/askUser";
-import {
-  dispatchDesktopControlResume,
-} from "@/services/desktopControl";
-import {
-  dispatchPlanApprovalResume,
-} from "@/services/planApproval";
-import { mergePendingAskUserQuestions } from "@/utils/askUserRestore";
-import { mergePendingDesktopControls } from "@/utils/desktopControlRestore";
-import { mergePendingPlanApprovals } from "@/utils/planApprovalRestore";
+import { dispatchAskUserResume } from "@/services/askUser";
+import { dispatchDesktopControlResume } from "@/services/desktopControl";
+import { dispatchPlanApprovalResume } from "@/services/planApproval";
+import { collectPendingAskUserResumes } from "@/utils/askUserRestore";
+import { collectPendingDesktopControlResumes } from "@/utils/desktopControlRestore";
+import { collectPendingPlanApprovalResumes } from "@/utils/planApprovalRestore";
 import { scheduleHitlResumeDispatch } from "@/utils/hitlResumeIntent";
 
 /** bootstrap 一次取回的三类 HITL pending。 */
@@ -20,31 +14,29 @@ export interface SessionHitlPending {
 }
 
 /**
- * 把三类 HITL pending 合并进会话，并按原语义自动 resume 已决策未续跑项。
- * 数据统一由会话 bootstrap 一次取回，合并顺序保持 ask → desktop → plan。
+ * 只派发「已决策但续跑未发出」的恢复意图。
+ *
+ * pending 卡片与运行态均由 canonical 行 + sessionState 提供，这里不再修改
+ * conversation 壳，也不伪造 loading / status。
  */
 export function applySessionHitlPending(
-  conversation: CHAT.ConversationHistory,
+  sessionId: string,
   pending: SessionHitlPending
-): CHAT.ConversationHistory {
-  const withAsk = mergePendingAskUserQuestions(conversation, pending.askUser);
+): void {
   scheduleHitlResumeDispatch(
     "ask-user",
-    withAsk.autoResumes,
+    collectPendingAskUserResumes(sessionId, pending.askUser || []),
     dispatchAskUserResume
   );
-
-  const withDesktop = mergePendingDesktopControls(withAsk.conversation, pending.desktopControl);
-  for (const item of withDesktop.autoResumes) {
+  for (const item of collectPendingDesktopControlResumes(
+    sessionId,
+    pending.desktopControl || []
+  )) {
     dispatchDesktopControlResume(item);
   }
-
-  const withPlan = mergePendingPlanApprovals(withDesktop.conversation, pending.planApproval);
   scheduleHitlResumeDispatch(
     "plan-approval",
-    withPlan.autoResumes,
+    collectPendingPlanApprovalResumes(sessionId, pending.planApproval || []),
     dispatchPlanApprovalResume
   );
-
-  return withPlan.conversation;
 }

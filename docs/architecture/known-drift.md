@@ -4,7 +4,7 @@ type: explanation
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-12-15
+last_reviewed: 2026-12-16
 verified_commit:
 scope: docs + architecture diagrams
 source_zread: 2026-11-29-111909
@@ -31,6 +31,17 @@ superseded_by:
 > “切换会话全扫 2000 文件”“翻已结束目录每页合并三路各 500 条”“老轮次最多扫描 5000 个 run”
 > 都是已替换的旧实现。单轮“回放本轮执行轨迹”仍按其独立契约返回 `subSessions` 树，
 > 不能用它推断普通子 Agent 面板也做递归预取。
+
+> 2026-12-17 补充：`conversation.chatList`、`CHAT.Task`、`CHAT.ChatItem`、
+> `CHAT.SessionTurnSummary` 以及它们的适配器（`conversationRowTask` /
+> `rowsToChatItems` / `legacyToolCardModel` / `panelTaskModel` /
+> `hitlDockModel` / `turnGroups` / `agentPreviewState`）已全部删除。
+> 任何仍按这些名字描述“当前链路”的文档都过期，以
+> `docs/architecture/timeline-render-contract.md` 与
+> `docs/plans/active/2026-12-16-canonical-single-source-legacy-removal-plan.md`
+> 为准。精品详情不再从 `replayFrames` 拼展示，改读
+> `GET /api/agent/featured-conversations/{featuredId}/rows` 的 canonical 行快照；
+> 精品详情响应只有轻量摘要 `history`，不存在 run 级 replay 端点。
 
 ## 它解决什么问题
 
@@ -77,11 +88,11 @@ superseded_by:
 | 工具/思考事件的旧多层 `resultMap` 信封 | 已彻底移除（2026-12-10）：生产端 0 写入，读取端也不再遍历 `resultMap` 链 | 旧持久化帧不再兼容；专用卡新帧改用显式 `stage` | 读取统一走 `StreamPayloadResolver` 的扁平 `eventData` / `stage` / `toolResult`；新代码不得再新增 `resultMap` 深度猜测；退役记录见 `2026-12-09-resultmap-retirement-typed-stream-event-plan.md` |
 | `SubAgentsPanel` 旧注释与实现不一致（空名册整块返回 null） | 已修复（2026-12-14） | 仅凭旧注释会以为树按钮已常驻，实际展开轨迹前可能消失 | 以当前 `SubAgentsPanel.tsx` 为准：树按钮独立于 `items.length`；名册权威源为 `state.subagents` |
 | 旧文档里的 Agent 模型面字段 `ok` / `tool` / `agentCreated` / `resumable` / `retryable`、`status=running` / `status=rejected` 及旧中文 ACK 文案 | 已过期（2026-12-14） | 按旧字段实现会重新制造模型误判“后台已结束”或前端无法识别新回执 | 当前契约见 `docs/architecture/runtime/subagent-spawn.md` 与 `docs/reference/tool-catalog.md`：前台 `completed`、后台 `async_launched + isAsync + backgroundTaskId`；旧数据只读兼容 |
-| 旧 `TaskStop` 文档里的 `agent_id` + `recursive` 模型参数、旧 `SendMessage` 的 `ok/queued/resumed` 返回 | 已过期（2026-12-14） | 模型面 schema 与运行时不一致，旧 `recursive` 不再扩大停止范围 | 当前 `TaskStop` 模型 schema 只有 `task_id`；`SendMessage` 输出 `status/messageId/agentId/delivery/message/taskId`，`AgentList` 保留但禁止轮询等待 |
+| 旧 `TaskStop` 文档里的 `task_id` 主参数、`agent_id` + `recursive` 模型参数、旧 `SendMessage` 的 `ok/queued/resumed` 返回 | 已过期（2026-12-16） | 模型面按 `task_id` 会误导为内部任务行 ID，实际需要稳定寻址子 Agent；旧 `recursive` 不再扩大停止范围 | 当前 `TaskStop` 模型 schema 只有必填 `agent_id`（子 Agent 的 `agentId`），不保留 `task_id` 别名，不解析 `recursive`；`SendMessage` 输出 `status/messageId/agentId/delivery/message/taskId`，`AgentList` 保留但禁止轮询等待 |
 | 移植 ZCode 时可能引入的 `outputFile` / `canReadOutputFile` / `cute-agents/<session>/<agent>/` 临时产物 | 本仓库明确不移植 | 会与现有任务表/Inbox/SSE 形成第二套状态事实源并污染用户目录 | 不写 `metadata.json` / `output.txt` / `task.output`；后台状态只走 `ai_agent_background_task`、Session Inbox、SSE 与前端投影 |
 | `runKind=background_wake` / `resume_` 前缀推断轮次来源 | 新链路已退役（2026-12-14），仅保留旧数据只读兜底 | 按旧文档实现会重新引入前后端语义漂移 | 新链路只消费 `turn_origin` / `turnHeader.origin+originMeta` 与结构化 `turnId`；记录见 `2026-12-14-zcode-agent-roster-and-background-result-alignment-plan.md` |
 | `runtime/skills/bsk-browser/SKILL.md` 的 `tab select --tab-id` 写法 | 已修正（2026-12-13） | skill 与 CLI 参数模型相反，模型照写必然 `unknown option '--tab-id'` | 以 `Cute-BrowserStack/adapter-host/src/bsk-cli.ts:1574/2938` 为准：`--session` / `--tab-id` 是全局参数，必须放在子命令前；`tab select <id>` 收位置参数，`tab create` 用 `--url` |
-| 把“回放”混成同一概念（`ReplayDisclosure`、`/runs/{requestId}/replay`、`/turns/{turnId}/replay`） | 已澄清（2026-12-15） | 容易误以为展示回放会重新执行模型/工具，或另建一套渲染组件 | `ReplayDisclosure` 只是历史展开/补拉；`/runs/{requestId}/replay` 是旧 run 级历史接口；`/turns/{turnId}/replay` 是只读单轮展示回放树，前端必须复用 `conversationProjectionStore` 归约与 `ConversationTurnView` / `AgentDetailPanel` 组件，契约见 `architecture/timeline-render-contract.md` 7.18 |
+| 把“回放”混成同一概念（`ReplayDisclosure`、`/turns/{turnId}/replay`） | 已澄清（2026-12-15，2026-12-17 收口） | 容易误以为展示回放会重新执行模型/工具，或另建一套渲染组件 | `ReplayDisclosure` 只是历史展开/补拉；run 级 `/runs/{requestId}/replay` 已删除，前端不再按 run 补拉；`/turns/{turnId}/replay` 是只读单轮展示回放树，前端必须复用 `conversationProjectionStore` 归约与 `ConversationTurnView` / `AgentDetailPanel` 组件，契约见 `architecture/timeline-render-contract.md` 7.18 |
 | 旧文档中的“切换会话/文件事件自动全量扫描 workspace tree（默认 2000 文件、12 层）” | 已替换（2026-12-15，2026-12-16 校准） | 照旧实现会在每次切换或漏帧时重扫整棵工作区，拖慢大文件会话 | 当前只在右侧目录浏览器真正打开时按层请求 `files/tree?maxDepth=1&includeDirectories=true`；展开目录才请求下一层，watcher notice 只刷新受影响目录；解析单个文件用 `files/stat`，完整 `sessionWorkspaceFiles` 只保留为显式能力 |
 | 旧文档把 `workspace_file` / `workspace.changed` 写成文件树/预览的当前失效源 | 已替换（2026-12-16） | 旧链路依赖 Agent 事件订阅存活，根 run 结束后后台子 Agent 写文件不会刷新；按旧文档实现会复活已删除协议 | 当前文件树/预览只消费 `workspace.watch`：前端为根目录和展开目录注册 `POST /api/agent/workspace/watch`，文件系统 watcher 通过 canonical `/rows/stream` notice 下发；旧端口、适配器、打印器、前端解析和测试已全部删除 |
 | 旧文档把 `WorkspaceStore` / `WorkspaceFileWatcher` 写成两个独立端口 | 已替换（2026-12-16） | 监听入口接收宿主机 `Path`，云端工作区无法实现；内容固定返回 `Resource`，对象存储无法表达签名 URL | 统一为 `WorkspaceProvider`（list / stat / open / writeArchive / watch）+ `WorkspaceRef` 寻址 + `WorkspaceWatchRegistry` 物理监听去重；内容三态支持本地流、302 重定向、签名 URL |

@@ -14,11 +14,24 @@ import {
   shouldRenderDeepSearchTimelineCard,
   shouldRenderDeepSearchWorkspace,
 } from "./deepSearch";
-import { canOpenTaskWorkspacePanel } from "@/components/ChatView/streamState";
-
-type DeepSearchPreviewTask = Pick<CHAT.Task, "messageType" | "stage" | "searchResult">;
+type DeepSearchPreviewTask = {
+  messageType?: string;
+  stage?: { messageType?: string };
+  chapterTitle?: string;
+  chapterContent?: string;
+  chapterOrder?: number;
+  chapterSummary?: string;
+  chapterStreaming?: boolean;
+  answer?: string;
+  query?: string;
+  isFinal?: boolean;
+  searchResult?: {
+    query?: string[];
+    docs?: MESSAGE.Doc[];
+  };
+};
 type DeepSearchPreviewSearchResult = NonNullable<
-  CHAT.Task["searchResult"]
+  DeepSearchPreviewTask["searchResult"]
 >;
 
 function createDoc(link: string, title: string, content: string): MESSAGE.Doc {
@@ -33,7 +46,7 @@ function createDoc(link: string, title: string, content: string): MESSAGE.Doc {
 function createPreviewTask(
   stage: "extend" | "search" | "chapter_summary" | "report",
   searchResult: DeepSearchPreviewSearchResult,
-  extra?: Partial<CHAT.Task>
+  extra?: Partial<DeepSearchPreviewTask>
 ): DeepSearchPreviewTask {
   return {
     messageType: "deep_search",
@@ -85,14 +98,6 @@ describe("deepSearch utils", () => {
     expect(shouldRenderDeepSearchWorkspace("search")).toBe(true);
     expect(shouldRenderDeepSearchWorkspace("chapter_summary")).toBe(true);
     expect(shouldRenderDeepSearchWorkspace("report")).toBe(true);
-    expect(
-      canOpenTaskWorkspacePanel(
-        createPreviewTask("report", {
-          query: [],
-          docs: [],
-        })
-      )
-    ).toBe(true);
   });
 
   it("为 extend 阶段构建左侧紧凑查询预览模型", () => {

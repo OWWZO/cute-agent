@@ -26,7 +26,6 @@ import {
 import { useMemoizedFn } from "ahooks";
 import FileList from "./FileList";
 import { PlanView, PlanViewAction } from "../PlanView";
-import { PanelItemType } from "../ActionPanel";
 import { copyText, downloadFile } from "@/utils";
 import { toFilePreviewUrl } from "@/utils/fileUrl";
 import { toast } from "sonner";
@@ -166,7 +165,6 @@ export type OpenAgentTabPayload = {
   previewIdentity?: AgentPreviewIdentity;
   previewRef: ToolPreviewRef;
   fallbackModel: AgentToolCardModel;
-  fallbackChat: CHAT.ChatItem;
 };
 
 export type OpenSessionTabPayload = {
@@ -214,7 +212,10 @@ export type ActionViewRef = PlanViewAction & {
 export type OpenTaskTabPayload = {
   taskKey: string;
   title: string;
-  task: CHAT.Task;
+  /** canonical 展示模型；流式补全由宿主按 `taskKey` 回找。 */
+  item: import("@/conversation/render/workspaceItem").WorkspaceItem;
+  /** 该任务预览的主产物身份；用于与文件 tab 去重。 */
+  primaryFileKey?: string;
   /** 自动跟随的后续数据面板只新增 tab，不抢焦点。默认 true。 */
   activate?: boolean;
 };
@@ -233,7 +234,8 @@ const useActionView = () => {
 type ActionViewProps = {
   title?: React.ReactNode;
   className?: string;
-  taskList?: PanelItemType[];
+  /** 会话级文件清单：侧栏文件 catalog 的唯一来源。 */
+  files?: CHAT.TFile[];
   /** 父级待打开文件（ActionView 未挂载时 changeFile 会先写入这里） */
   pendingPreviewFile?: CHAT.TFile;
   onPendingPreviewFileConsumed?: () => void;
@@ -280,7 +282,7 @@ type ActionViewProps = {
    * 子智能体详情 tab 的内容。
    *
    * 用 render prop 而不是把 tool/chat 塞进 tab：详情面板要跟着流式父卡实时刷新，
-   * 而宿主（ChatView）才持有最新的 chatList 与回调集合。ActionView 只负责
+   * 而宿主（ChatView）才持有最新的 canonical 行与回调集合。ActionView 只负责
    * 「哪个 tab 在前台」，内容由宿主给。
    */
   renderAgentTab?: (tab: WorkspaceAgentTab) => React.ReactNode;
@@ -305,7 +307,7 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
   const {
     className,
     onClose,
-    taskList,
+    files: catalogFiles,
     plan,
     isFocusMode,
     onToggleFocusMode,
@@ -381,7 +383,10 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
 
   // 全量产物仅作数据源；tab 只展示用户点开过的文件。动态流持续增加文件时
   // 不强行改变用户当前预览，用户选择才是 openTabs 的生命周期入口。
-  const catalog = useMemo(() => collectWorkspaceFiles(taskList), [taskList]);
+  const catalog = useMemo(
+    () => collectWorkspaceFiles(catalogFiles),
+    [catalogFiles]
+  );
   const catalogMap = useMemo(() => {
     const map = new Map<string, WorkspaceFileItem>();
     catalog.forEach((file) => {
@@ -503,7 +508,6 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
         previewIdentity: payload.previewIdentity,
         previewRef: payload.previewRef,
         fallbackModel: payload.fallbackModel,
-        fallbackChat: payload.fallbackChat,
         openedAt: openedAtFor(prev, key),
       };
       if (existing >= 0) {
@@ -596,7 +600,8 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
         key,
         taskKey: payload.taskKey,
         title: payload.title || "任务",
-        fallbackTask: payload.task,
+        fallbackItem: payload.item,
+        primaryFileKey: payload.primaryFileKey,
         openedAt: openedAtFor(prev, key),
       };
       return upsertWorkspaceTab(prev, next);
@@ -724,11 +729,6 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
       messageTime:
         catalogFile?.messageTime ||
         (preferred as WorkspaceFileItem).messageTime,
-      task:
-        catalogFile?.task ||
-        (preferred as WorkspaceFileItem).task ||
-        (file as WorkspaceFileItem).task ||
-        ({ messageType: "file" } as PanelItemType),
     };
 
     setOpenTabs((prev) => {
@@ -1382,7 +1382,7 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
             {renderSessionTab?.(selectedSession)}
           </div>
         ) : paneMode === "agent" && selectedAgent ? (
-          // 子智能体详情：内容由宿主给（它持有最新 chatList 与回调），
+          // 子智能体详情：内容由宿主给（它持有最新 canonical 行与回调），
           // ActionView 只决定「哪个 tab 在前台」。
           <div className="min-h-0 flex-1 overflow-hidden">
             {renderAgentTab?.(selectedAgent)}
@@ -1560,7 +1560,6 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
                 }
               >
                 <FileList
-                  taskList={taskList}
                   filesOverride={catalog}
                   activeFile={previewFile}
                   embedded

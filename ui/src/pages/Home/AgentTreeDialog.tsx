@@ -183,12 +183,18 @@ export default function AgentTreeDialog({
           ) : null}
 
           {!treeState.error && !treeState.loading && layout ? (
-            <AgentTreeCanvas
-              layout={layout}
-              selectedId={sessionId}
-              onSelectSession={onSelectSession}
-              minFitZoom={0.8}
-            />
+            <>
+              <div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex items-center gap-2 px-4 py-2 text-ui-xs text-[var(--chat-text-muted)]">
+                <GitBranch className="size-3" />
+                根会话在上，子 Agent 向下展开
+              </div>
+              <AgentTreeCanvas
+                layout={layout}
+                selectedId={sessionId}
+                onSelectSession={onSelectSession}
+                minFitZoom={0.8}
+              />
+            </>
           ) : null}
         </div>
       </DialogContent>

@@ -6,7 +6,7 @@ owner: wwz
 created: 2026-11-29
 last_reviewed: 2026-12-12
 verified_commit: ec64d0195
-scope: session bootstrap + replay budget + hitl restore
+scope: session bootstrap + hitl restore
 source_zread:
 supersedes:
 superseded_by:
@@ -18,14 +18,14 @@ Todo 的写入与持久化不变量见 `docs/reference/session-todo-contract.md`
 
 ## 它解决什么问题
 
-本文说明首屏、切换会话、渠道外部 run 刷新时，前端如何通过 bootstrap 接口一次性恢复历史、文件、Todo、三类 HITL pending 和尾部回放。
-普通会话的可见轨迹由 canonical 行投影提供，bootstrap 只建控制壳，不再逐 run 补回放。
+本文说明首屏、切换会话、渠道外部 run 刷新时，前端如何通过 bootstrap 接口一次性恢复历史、文件、Todo 和三类 HITL pending。
+可见轨迹由 canonical 行投影提供，bootstrap 只建控制壳，不内联任何 run 回放。
 
 ## 当前系统怎么做
 
-`ConversationSessionBootstrapApplicationService` 聚合这些状态，并受 256KB 内联预算约束。`AgentConversationHistoryController` 暴露 `/sessions/{sessionId}/bootstrap`，支持 `includeFiles` / `includeReplays` 裁剪。
+`ConversationSessionBootstrapApplicationService` 聚合这些状态。`AgentConversationHistoryController` 暴露 `/sessions/{sessionId}/bootstrap`，只支持 `includeFiles` 裁剪。
 
-响应中的 `replaysIncluded` 告诉前端哪些尾部回放已经内联；超预算时前端走补拉。前端 `sessionBootstrap.ts` 合并内联回放，`hitlRestore.ts` 恢复 AskUser、PlanApproval、DesktopControl 三类 pending。
+响应只含历史摘要、文件、Todo 与 HITL pending；正文由 `/sessions/{sessionId}/rows` 的 canonical 行流提供。前端 `sessionBootstrap.ts` 合并摘要，`hitlRestore.ts` 恢复 AskUser、PlanApproval、DesktopControl 三类 pending。
 
 ## 模块边界
 
@@ -38,21 +38,17 @@ Todo 的写入与持久化不变量见 `docs/reference/session-todo-contract.md`
 ## 主调用链
 
 1. 首屏 / 切会话 / 渠道外部 run 刷新触发 bootstrap。
-2. 后端聚合历史、文件、Todo、HITL pending、尾部 replay。
-3. 按 256KB 预算裁剪内联内容。
-4. 前端建控制壳：普通会话直接用摘要页；集群会话再合并 replay。
-5. 恢复 persistent Todo 和三类 HITL pending。
-6. `replaysIncluded=false` 的部分由前端补拉。
+2. 后端聚合历史、文件、Todo、HITL pending。
+3. 前端建控制壳：会话元数据直接用摘要页。
+4. 恢复 persistent Todo 和三类 HITL pending。
+5. 正文由 canonical 行流按会话加载，与 bootstrap 互不等待。
 
 ## 关键不变量
 
-- 256KB 是内联预算，不是总历史上限。
-- `includeFiles` / `includeReplays` 是降级开关，不改变业务事实。
+- `includeFiles` 是降级开关，不改变业务事实。
 - Todo 必须恢复持久化状态，不能只恢复展示文本。
 - 三类 HITL pending 都要恢复。
-- 尾部 replay 不能覆盖 live stream 已有内容。
-- 普通会话打开/翻页不同步等待逐 run replay，轨迹只认 canonical 行；
-  集群会话仍按 `replaysIncluded` 补拉缺失部分。
+- 轨迹只认 canonical 行；bootstrap 不再携带 run 回放，也不存在尾部 replay 覆盖 live 内容的问题。
 - 本地发生过变化（刚发送、流式更新）但还没被服务端 bootstrap 确认的会话，
   切回时必须重新拉 bootstrap 再合并，不能直接复用本地快照。否则服务端 ACK 与
   run 落库之间的窗口会让“刚发起的那一轮”在切回时缺失，只能靠整页刷新恢复。
@@ -88,7 +84,7 @@ bootstrap 读取即可，不需要 `undoneTurnId` 之类的本地补丁。
    “空详情”只指响应没有 `detail` 或 `detail.sessionId` 为空；
    `runs=[]`（session 行已建、首轮 run 还没落库）不算空，必须继续 hydrate。
 5. 空草稿不写入 viewed session；用户显式选中会话、提交首条消息、
-   或会话已有内容后都写入。提交首条消息时不能等 ACK 或 `chatList` 回填，
+   或会话已有内容后都写入。提交首条消息时不能等 ACK 或行快照回填，
    否则刷新会丢掉恢复指针。
 
 `resolveInitialSession` 的 `restoreReason` 是唯一入口：`reload` 允许恢复和
@@ -97,16 +93,16 @@ bootstrap 读取即可，不需要 `undoneTurnId` 之类的本地补丁。
 ## 已提交会话状态（2026-12-11）
 
 前端用显式的 `committedSessionId` 表示“这个会话已经被用户提交过”，
-不再用 `chatList.length` 推断：
+不再用行数推断：
 
 - 提交首条消息时立即标记并同步写 viewed session，不等 POST/ACK 或入队；
 - 刷新 bootstrap 拿到 `sessionId` 后立即标记，再拉详情；
 - 新建任务、bootstrap 空详情/失败时清空标记和指针；
 - `canRenderChatView` / 文件树加载 / viewed session 写入以这个标记为主，
-  旧 `chatList` 内容和首条输入仅作兜底。
+  首条输入仅作兜底。
 
-不能用 `chatList` 判断的原因：canonical 行投影和 `chatList` 是两条回填链路，
-首条消息发出后主区已经能渲染轨迹，但旧 `chatList` 可能还是空的。
+不能用行数判断的原因：session 行可能先于首轮 run 落库，
+此时行投影还是空的，但会话已经被提交。
 
 ## 已知偏差
 
@@ -132,7 +128,7 @@ bootstrap 读取即可，不需要 `undoneTurnId` 之类的本地补丁。
   - `ui/src/utils/rendererNavigation.ts`
   - `ui/src/utils/hitlRestore.ts`
 - 保护测试：
-  - `ui/src/pages/Home/sessionBootstrap.test.ts`
+  - `ui/src/conversation/data/conversationProjectionStore.test.ts`
   - `ui/src/pages/Home/viewedSessionStorage.test.ts`
   - `ui/src/pages/Home/conversationDraftStorage.test.ts`
   - `ui/src/utils/rendererNavigation.test.ts`

@@ -4,7 +4,7 @@ type: explanation
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-12-15
+last_reviewed: 2026-12-16
 verified_commit: 86e17304
 scope: product capability inventory
 source_zread:
@@ -40,7 +40,7 @@ WebSearch 多 provider 路由见 `docs/reference/websearch-provider-routing-cont
 |---|---|---|---|
 | ReAct Agent | 工具调用循环、多轮执行 | `ReactImplAgent.java`、`ReActAgent.java` | `runtime/re-act-loop.md` |
 | PlanSolve | 计划、任务列表、重规划 | `planmode/`、`SessionTaskListStore.java` | `capability-map.md` |
-| 子 Agent | 派发、树形层级、独立回放；前台完成/后台就绪后返回对齐 ZCode 的结果；后台任务与通知独立承载终态；`SendMessage` 可排队/注入/后台续跑，`TaskStop` 按 `task_id` 停止，`AgentList` 按需查询；普通执行轨迹只在打开子 Agent/孙 Agent 面板时加载，运行中继续流式，已结束展示落库轨迹；会话级名册与直接子 Agent 目录拆分运行中与已结束分页；空名册仍保留会话树入口；后台结果轮以类型化标题展示、不画用户气泡 | `SubAgentRunner.java`、`AgentOutputFormatter.java`、`SubagentDirectoryApplicationService.java`、`AgentDetailPanel.tsx`、`SubAgentsPanel.tsx`、`SubAgentDirectoryPanel.tsx` | `runtime/subagent-spawn.md`、`reference/tool-catalog.md`、`architecture/timeline-render-contract.md`、`plans/active/2026-12-14-zcode-agent-dispatch-alignment-plan.md` |
+| 子 Agent | 派发、树形层级、独立回放；前台完成/后台就绪后返回对齐 ZCode 的结果；后台任务与通知独立承载终态；`SendMessage` 可排队/注入/后台续跑，`TaskStop` 按 `agent_id` 停止，`AgentList` 按需查询；普通执行轨迹只在打开子 Agent/孙 Agent 面板时加载，运行中继续流式，已结束展示落库轨迹；会话级名册与直接子 Agent 目录拆分运行中与已结束分页；空名册仍保留会话树入口；后台结果轮以类型化标题展示、不画用户气泡 | `SubAgentRunner.java`、`AgentOutputFormatter.java`、`SubagentDirectoryApplicationService.java`、`AgentDetailPanel.tsx`、`SubAgentsPanel.tsx`、`SubAgentDirectoryPanel.tsx` | `runtime/subagent-spawn.md`、`reference/tool-catalog.md`、`architecture/timeline-render-contract.md`、`plans/active/2026-12-14-zcode-agent-dispatch-alignment-plan.md` |
 | 工具搜索 | ToolSearch / ToolDescribe / ToolCall | `common/mcp/` | `mcp-tool-runtime.md` |
 | MCP 工具 | 外部工具注册、调用、资源与 prompt | `McpRegistry.java` | `mcp-tool-runtime.md` |
 | Code Mode | 受限 JS 脚本调用工作区能力 | `GraalJsCodeModeExecutor.java` | `code-mode.md` |

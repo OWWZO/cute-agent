@@ -41,21 +41,10 @@ export function deriveConversationMetaFromInput(
   };
 }
 
-export function shouldHydrateConversationHistory(params: {
-  conversation: CHAT.ConversationHistory;
-  hydratedSessionIds: Set<string>;
-}) {
-  return Boolean(
-    params.conversation.sessionId &&
-      params.conversation.chatList.length === 0 &&
-      !params.hydratedSessionIds.has(params.conversation.sessionId)
-  );
-}
-
 export function isConversationDraftEmpty(
   conversation: CHAT.ConversationHistory
 ) {
-  return conversation.chatList.length === 0;
+  return (conversation.runCount ?? 0) === 0 && !conversation.status;
 }
 
 export function resolveLocalSessionSelection(
@@ -163,25 +152,6 @@ export function setConversationPendingFiles(
   };
 }
 
-function resolveConversationStatus(conversation: CHAT.ConversationHistory) {
-  const latestChat = conversation.chatList[conversation.chatList.length - 1];
-  if (latestChat?.metrics?.status) {
-    return latestChat.metrics.status;
-  }
-  if (latestChat && !latestChat.loading) {
-    return "SUCCESS";
-  }
-  return "RUNNING";
-}
-
-function resolveLatestQueryText(conversation: CHAT.ConversationHistory) {
-  const latestChat = conversation.chatList[conversation.chatList.length - 1];
-  if (latestChat?.query) {
-    return latestChat.query;
-  }
-  return conversation.chatTitle || "";
-}
-
 /**
  * 将前端当前会话映射成侧边栏“最近”可渲染的数据结构。
  * 用户主动新建但尚未发送消息的会话也需要入口，避免切走后无法回到该界面。
@@ -197,23 +167,21 @@ export function toRecentSessionItem(
   const lastActiveAt = new Date(
     conversation.updatedAt || conversation.createdAt || Date.now()
   ).toISOString();
-  const failedRunCount = conversation.chatList.filter(
-    (item) => item.metrics?.status === "FAILED"
-  ).length;
-  const finishedRunCount = conversation.chatList.filter(
-    (item) => item.metrics?.status === "SUCCESS" || !item.loading
-  ).length;
+  const runCount = conversation.runCount ?? 0;
+  const status =
+    conversation.status || (runCount > 0 ? "SUCCESS" : "RUNNING");
   return {
     sessionId: conversation.sessionId,
     title: resolveConversationDisplayTitle(conversation) || "新对话",
     titleSource: normalizeSessionTitleSource(conversation.titleSource),
-    status: resolveConversationStatus(conversation),
+    status,
     // 本地尚未落库的会话还没有任何子会话；不能把“未知”当成“有子会话”。
-    subSessionCount: 0,
-    latestQueryText: resolveLatestQueryText(conversation),
-    runCount: conversation.chatList.length,
-    finishedRunCount,
-    failedRunCount,
+    subSessionCount: conversation.subSessionCount ?? 0,
+    latestQueryText:
+      conversation.latestQueryText || conversation.chatTitle || "",
+    runCount,
+    finishedRunCount: conversation.finishedRunCount ?? 0,
+    failedRunCount: conversation.failedRunCount ?? 0,
     startedAt,
     lastActiveAt,
   };
@@ -290,10 +258,6 @@ export function mergeRecentSessions(
   return Array.from(merged.values());
 }
 
-function conversationRunCount(conversation: CHAT.ConversationHistory) {
-  return conversation.chatList.length;
-}
-
 const LOCAL_RECENT_SESSION_LIMIT = 20;
 
 /**
@@ -301,7 +265,7 @@ const LOCAL_RECENT_SESSION_LIMIT = 20;
  *
  * 置顶策略：
  * - 新会话 / 空草稿替换 → 置顶
- * - 新一轮 run（chatList 条数增加）→ 置顶
+ * - 新一轮 run（runCount 增加）→ 置顶
  * - 同轮流式增量 → 原地更新，避免双任务并发时侧边栏来回跳
  */
 export function mergeLocalRecentConversations(
@@ -316,7 +280,7 @@ export function mergeLocalRecentConversations(
     existingIndex >= 0 ? currentLocalConversations[existingIndex] : null;
   const runCountIncreased =
     !!existing &&
-    conversationRunCount(nextConversation) > conversationRunCount(existing);
+    (nextConversation.runCount ?? 0) > (existing.runCount ?? 0);
   const shouldPromote =
     existingIndex < 0 || shouldReplaceEmptyDraft || runCountIncreased;
 

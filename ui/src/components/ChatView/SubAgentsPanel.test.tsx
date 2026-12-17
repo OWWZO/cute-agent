@@ -9,85 +9,74 @@ import {
   resolveSubAgentTimingLabel,
   type AgentsPanelVariant,
 } from "./subAgentsModel";
+import type { ConversationRow } from "@/conversation/protocol/rows";
+import type { TurnRenderUnit } from "@/conversation/render/buildTurnRenderUnits";
 
-function emptyChat(): CHAT.ChatItem {
-  return {
+type SubagentPayload = Extract<ConversationRow, { kind: "subagent" }>["payload"];
+
+/** 把一条 subagent 行包成最小的 canonical 轮次。 */
+function turnsWithAgent(payload: SubagentPayload): TurnRenderUnit[] {
+  const row: ConversationRow = {
+    protocolVersion: "3.0",
+    rowId: `row-${payload.toolCallId}`,
+    entityId: `row-${payload.toolCallId}`,
     sessionId: "s1",
-    requestId: "r1",
-    query: "q",
-    files: [],
-    forceStop: false,
-    loading: false,
-    multiAgent: { tasks: [] },
-    tasks: [],
-  } as CHAT.ChatItem;
-}
-
-function chatWithAgent(
-  messageType: string,
-  resultMap: Record<string, unknown>
-): CHAT.ChatItem {
-  const chat = emptyChat();
-  const task = {
-    id: String(resultMap.messageId || resultMap.toolCallId || "m1"),
-    taskId: "t1",
-    messageId: String(resultMap.messageId || resultMap.toolCallId || "m1"),
-    messageType,
-    finish: resultMap.isFinal === true,
-    isFinal: resultMap.isFinal === true,
-    messageTime: "2026-01-01T00:00:00Z",
-    requestId: "r1",
-    ...resultMap,
-  } as unknown as CHAT.Task;
-  chat.multiAgent = { tasks: [[task as unknown as MESSAGE.Task]] };
-  chat.tasks = [[task]];
-  return chat;
+    runId: "r1",
+    turnId: "r1",
+    kind: "subagent",
+    status: payload.subAgentPhase === "completed" ? "COMPLETED" : "RUNNING",
+    orderKey: 1,
+    createdAt: "2026-01-01T00:00:00Z",
+    updatedAt: "2026-01-01T00:05:00Z",
+    payload,
+  };
+  return [
+    {
+      key: "r1",
+      turnId: "r1",
+      runId: "r1",
+      rows: [row],
+      runStatus: row.status,
+      status: row.status,
+      outcome: row.status === "RUNNING" ? "running" : "success",
+    },
+  ];
 }
 
 /** 运行中的后台（run_in_background）子 Agent */
-function chatWithBackgroundAgent(): CHAT.ChatItem {
-  return chatWithAgent("tool_call", {
-    toolName: "Agent",
+function backgroundAgentTurns(): TurnRenderUnit[] {
+  return turnsWithAgent({
     toolCallId: "tc-bg",
-    messageId: "tc-bg",
-    status: "running",
-    input: {
-      description: "编写主HTML页面",
-      prompt: "scan",
-      subagent_type: "code-executor",
-      run_in_background: true,
-    },
+    agentId: "agent-bg",
+    childSessionId: "sub_bg",
+    description: "编写主HTML页面",
+    agentName: "code-executor",
+    subAgentPhase: "async_launched",
+    backgroundTaskId: "agent-bg",
   });
 }
 
-/** 运行中的**同步**（前台）子 Agent —— 旧实现会被过滤掉，不在面板里出现 */
-function chatWithForegroundAgent(): CHAT.ChatItem {
-  return chatWithAgent("tool_call", {
-    toolName: "Agent",
+/** 运行中的**同步**（前台）子 Agent */
+function foregroundAgentTurns(): TurnRenderUnit[] {
+  return turnsWithAgent({
     toolCallId: "tc-fg",
-    messageId: "tc-fg",
-    status: "running",
-    input: {
-      description: "继续完善 HTML 页面",
-      prompt: "scan",
-      subagent_type: "general-purpose",
-    },
+    agentId: "agent-fg",
+    childSessionId: "sub_fg",
+    description: "继续完善 HTML 页面",
+    agentName: "general-purpose",
+    subAgentPhase: "running",
   });
 }
 
 /** 已结束（completed）的同步子 Agent */
-function chatWithEndedAgent(): CHAT.ChatItem {
-  return chatWithAgent("tool_result", {
-    toolName: "Agent",
+function endedAgentTurns(): TurnRenderUnit[] {
+  return turnsWithAgent({
     toolCallId: "tc-done",
-    messageId: "tc-done",
-    status: "success",
-    isFinal: true,
-    input: {
-      description: "编写 HTML 草稿一",
-      prompt: "write",
-      subagent_type: "general-purpose",
-    },
+    agentId: "agent-done",
+    childSessionId: "sub_done",
+    description: "编写 HTML 草稿一",
+    agentName: "general-purpose",
+    subAgentPhase: "completed",
   });
 }
 
@@ -154,7 +143,7 @@ describe("SubAgentsPanel", () => {
   it("没有子 Agent 时不渲染（pill / panel 都不出现）", () => {
     const html = renderToStaticMarkup(
       createElement(SubAgentsPanel, {
-        chat: emptyChat(),
+        hostSessionId: "s1",
         variant: "panel" as AgentsPanelVariant,
         onVariantChange: () => {},
       })
@@ -165,7 +154,8 @@ describe("SubAgentsPanel", () => {
   it("mini 形态渲染胶囊：Bot 图标 + 「1 运行」", () => {
     const html = renderToStaticMarkup(
       createElement(SubAgentsPanel, {
-        chat: chatWithBackgroundAgent(),
+        hostSessionId: "s1",
+        turns: backgroundAgentTurns(),
         variant: "mini",
         onVariantChange: () => {},
       })
@@ -178,7 +168,8 @@ describe("SubAgentsPanel", () => {
   it("panel 形态渲染面板：标题 + 运行中条目 + 已运行计时", () => {
     const html = renderToStaticMarkup(
       createElement(SubAgentsPanel, {
-        chat: chatWithBackgroundAgent(),
+        hostSessionId: "s1",
+        turns: backgroundAgentTurns(),
         variant: "panel",
         onVariantChange: () => {},
       })
@@ -196,7 +187,8 @@ describe("SubAgentsPanel", () => {
   it("同步（前台）子 Agent 同样进面板 —— 不再只收 run_in_background", () => {
     const html = renderToStaticMarkup(
       createElement(SubAgentsPanel, {
-        chat: chatWithForegroundAgent(),
+        hostSessionId: "s1",
+        turns: foregroundAgentTurns(),
         variant: "panel",
         onVariantChange: () => {},
       })
@@ -210,7 +202,8 @@ describe("SubAgentsPanel", () => {
   it("已结束条目不再收进页脚，正文直接并列展示", () => {
     const html = renderToStaticMarkup(
       createElement(SubAgentsPanel, {
-        chat: chatWithEndedAgent(),
+        hostSessionId: "s1",
+        turns: endedAgentTurns(),
         variant: "panel",
         onVariantChange: () => {},
         onOpenDirectory: () => {},
@@ -225,7 +218,8 @@ describe("SubAgentsPanel", () => {
   it("头部会话树按钮始终可直接打开右侧目录", () => {
     const html = renderToStaticMarkup(
       createElement(SubAgentsPanel, {
-        chat: chatWithEndedAgent(),
+        hostSessionId: "s1",
+        turns: endedAgentTurns(),
         variant: "mini",
         onVariantChange: () => {},
         onOpenDirectory: () => {},
@@ -239,7 +233,7 @@ describe("SubAgentsPanel", () => {
   it("空名册仍保留会话树按钮，但不渲染智能体胶囊", () => {
     const html = renderToStaticMarkup(
       createElement(SubAgentsPanel, {
-        chat: emptyChat(),
+        hostSessionId: "s1",
         variant: "panel",
         onVariantChange: () => {},
         onOpenDirectory: () => {},
@@ -253,7 +247,7 @@ describe("SubAgentsPanel", () => {
   it("服务端名册有运行中条目时，即使时间线没有派发行也能显示", () => {
     const html = renderToStaticMarkup(
       createElement(SubAgentsPanel, {
-        chat: emptyChat(),
+        hostSessionId: "s1",
         variant: "panel",
         onVariantChange: () => {},
         onOpenDirectory: () => {},
@@ -283,7 +277,8 @@ describe("SubAgentsPanel", () => {
   it("名册降级时显示提示与重试，不清空会话树按钮", () => {
     const html = renderToStaticMarkup(
       createElement(SubAgentsPanel, {
-        chat: chatWithBackgroundAgent(),
+        hostSessionId: "s1",
+        turns: backgroundAgentTurns(),
         variant: "panel",
         onVariantChange: () => {},
         onOpenDirectory: () => {},
@@ -305,7 +300,8 @@ describe("SubAgentsPanel", () => {
   it("面板里的智能体并列展示，完成态变绿且没有已结束分组", () => {
     const html = renderToStaticMarkup(
       createElement(SubAgentsPanel, {
-        chat: chatWithEndedAgent(),
+        hostSessionId: "s1",
+        turns: endedAgentTurns(),
         variant: "panel",
         onVariantChange: () => {},
         onOpenDirectory: () => {},
@@ -319,7 +315,8 @@ describe("SubAgentsPanel", () => {
   it("不移植停止按钮（与 ZCode 的有意差异）", () => {
     const html = renderToStaticMarkup(
       createElement(SubAgentsPanel, {
-        chat: chatWithBackgroundAgent(),
+        hostSessionId: "s1",
+        turns: backgroundAgentTurns(),
         variant: "panel",
         onVariantChange: () => {},
       })

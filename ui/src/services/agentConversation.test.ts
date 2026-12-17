@@ -66,14 +66,6 @@ describe("conversationHistoryApi", () => {
     );
   });
 
-  it("requests one run replay by requestId", async () => {
-    await conversationHistoryApi.getRunReplay("request-001");
-
-    expect(getMock).toHaveBeenCalledWith(
-      "/api/agent/conversation/runs/request-001/replay"
-    );
-  });
-
   it("requests the encoded session file manifest", async () => {
     const files = [
       {

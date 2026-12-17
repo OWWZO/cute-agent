@@ -1,38 +1,13 @@
-import { formatTimestamp } from "@/utils";
-import {
-  toChatWorkspaceFile,
-  type WorkspaceFileEntry,
-} from "@/services/agentWorkspace";
+import { toChatWorkspaceFile, type WorkspaceFileEntry } from "@/services/agentWorkspace";
 import {
   basenameOfPath,
-  getPrimaryTaskFile,
-  getTaskFiles,
   normalizeRelativePath,
 } from "@/utils/taskArtifacts";
-import { resolveTaskFields } from "@/utils/chat/toolCalls";
 import type { AgentToolCardModel } from "@/conversation/render/toolCardModel";
 import type { ToolPreviewRef } from "@/conversation/render/toolPreviewRef";
-import type { PanelItemType } from "../ActionPanel";
-
-const MESSAGE_TYPES_WITH_FILES = [
-  "file",
-  "code",
-  "html",
-  "markdown",
-  "result",
-  "data_analysis",
-  "tool_result",
-  "image_generation",
-];
-
-function isCanvasPublishPreviewTask(task: PanelItemType | CHAT.Task): boolean {
-  const resultMap = resolveTaskFields(task);
-  return String(resultMap.toolName || "").toLowerCase() === "canvas_publish";
-}
 
 export type WorkspaceFileItem = CHAT.TFile & {
   messageTime?: string;
-  task: PanelItemType;
 };
 
 /**
@@ -86,7 +61,7 @@ export type WorkspaceTabMeta = {
  * 身份键只用 `toolCallId`（`agentTabKey`），**不存 tool 本体** —— 父卡在流式过程中
  * 每秒都在变，把快照存进 tab 会让详情面板停在打开那一刻。渲染时由宿主
  * （ChatView）按 `toolCallId` 取实时卡；`previewRef` 提供稳定身份，
- * `fallbackModel / fallbackChat` 只在父卡已被历史裁剪时兜底，保证 tab 不白屏。
+ * `fallbackModel` 只在父卡已被历史裁剪时兜底，保证 tab 不白屏。
  */
 export type WorkspaceAgentTab = WorkspaceTabMeta & {
   kind: "agent";
@@ -98,7 +73,6 @@ export type WorkspaceAgentTab = WorkspaceTabMeta & {
   previewIdentity?: AgentPreviewIdentity;
   previewRef: ToolPreviewRef;
   fallbackModel: AgentToolCardModel;
-  fallbackChat: CHAT.SessionTurnSummary;
 };
 
 /** 右侧预览身份：派发卡与会话树节点不再共用“猜子会话 ID”的逻辑。 */
@@ -133,15 +107,18 @@ export type WorkspaceSessionTab = WorkspaceTabMeta & {
  * 同名按钮，没有选中任何文件时内容区就是一张空态卡。它已被删掉 —— 点工具卡
  * 现在直接开一个真实的 tab，和文件 / 子智能体详情同机制。
  *
- * 身份键是任务的稳定身份（`getStableTaskIdentity`）；渲染时由宿主按它回找
- * 最新任务（流式过程中任务会不断补全字段），`fallbackTask` 只兜底。
+ * 身份键是 canonical 行的 `rowId`；渲染时由宿主按它回找最新 `WorkspaceItem`
+ * （流式过程中字段会不断补全），`fallbackItem` 只兜底。
  */
 export type WorkspaceTaskTab = WorkspaceTabMeta & {
   kind: "task";
   key: string;
   taskKey: string;
   title: string;
-  fallbackTask: CHAT.Task;
+  /** 打开时的 canonical 展示模型；流式补全由宿主按 `taskKey` 回找。 */
+  fallbackItem: import("@/conversation/render/workspaceItem").WorkspaceItem;
+  /** 该 tab 预览的主产物身份；用于与文件 tab 去重。 */
+  primaryFileKey?: string;
 };
 
 /** 桌面控制实时预览 tab。 */
@@ -237,30 +214,15 @@ export function isWorkspaceHomeTab(
 }
 
 /**
- * 任务 tab 正在预览的**产物文件身份**（拿不到就是空串）。
- *
- * 用 tab 自带的兜底快照算：任务 tab 是在打开那一刻用当时的任务建的
- * （用户点工具卡 / 工作区自动跟随），那个快照已经带上 `artifactRefs` / `fileInfo`。
- * 流式后续补全的字段由宿主在渲染时回找，不影响这里判断「它预览的是哪个文件」。
- */
-export function taskTabPrimaryFileKey(tab: WorkspaceTab): string {
-  if (!isTaskTab(tab)) {
-    return "";
-  }
-  const file = getPrimaryTaskFile(tab.fallbackTask);
-  return file ? workspaceFileKey(file) : "";
-}
-
-/**
  * 一个 tab「正在预览的产物文件身份」；不预览任何文件时是空串。
  *
  * - 文件 tab：它自己就是那个文件；
- * - 任务 tab：它的**主产物**（任务 tab 的内容就是 ActionPanel 渲染那个主产物）；
+ * - 任务 tab：打开时记录的主产物身份；
  * - source（补丁 / 内联文本）、子智能体、目录：没有文件身份。
  */
 export function tabPreviewFileKey(tab: WorkspaceTab): string {
   if (isTaskTab(tab)) {
-    return taskTabPrimaryFileKey(tab);
+    return tab.primaryFileKey || "";
   }
   if (
     isSourceTab(tab) ||
@@ -398,208 +360,25 @@ export type WorkspaceTreeFileNode = {
 export type WorkspaceTreeNode = WorkspaceTreeDirNode | WorkspaceTreeFileNode;
 
 /**
- * 深度遍历任务树（含 Agent children），收集带产物的任务。
- */
-export function flattenTasksWithFiles(
-  tasks?: Array<PanelItemType | CHAT.Task | null | undefined> | null
-): PanelItemType[] {
-  const out: PanelItemType[] = [];
-  const walk = (task?: PanelItemType | CHAT.Task | null) => {
-    if (!task) {
-      return;
-    }
-    if (
-      MESSAGE_TYPES_WITH_FILES.includes(task.messageType) &&
-      !isCanvasPublishPreviewTask(task as PanelItemType | CHAT.Task) &&
-      getTaskFiles(task).length > 0
-    ) {
-      out.push(task as PanelItemType);
-    }
-    const children = (task as CHAT.Task).children;
-    if (Array.isArray(children)) {
-      for (const child of children) {
-        walk(child);
-      }
-    }
-  };
-  for (const task of tasks || []) {
-    walk(task);
-  }
-  return out;
-}
-
-/** `CHAT.TFile` → 任务 `fileInfo` 的公共字段映射（上传附件与会话清单共用）。 */
-function mapTaskFileInfo(file: CHAT.TFile) {
-  return {
-    fileName: file.name,
-    domainUrl: file.previewUrl || file.url || file.downloadUrl || "",
-    ossUrl: file.downloadUrl || file.url || file.previewUrl || "",
-    fileSize: file.size,
-    resourceKey: file.resourceKey,
-    relativePath: file.relativePath,
-    originFileName: file.originFileName,
-    version: file.version,
-    modifiedAt: file.modifiedAt,
-    missing: file.missing,
-    missingReason: file.missingReason,
-    mimeType: file.mimeType,
-  };
-}
-
-function filterNamedFiles(files?: CHAT.TFile[] | null): CHAT.TFile[] {
-  return (Array.isArray(files) ? files : []).filter((file) => Boolean(file?.name));
-}
-
-/**
- * 将用户上传附件合成 file 任务，供侧栏/工作区与工具产物同一套 collectWorkspaceFiles 消费。
- */
-export function buildUserUploadFileTask(
-  files?: CHAT.TFile[] | null,
-  messageTime?: string
-): PanelItemType | null {
-  if (!Array.isArray(files) || !files.length) {
-    return null;
-  }
-  const fileInfo = filterNamedFiles(files).map(mapTaskFileInfo);
-  if (!fileInfo.length) {
-    return null;
-  }
-  return {
-    messageType: "file",
-    messageTime: messageTime || "",
-    command: "用户上传",
-    fileInfo,
-  } as unknown as PanelItemType;
-}
-
-/**
- * 将会话级 artifact 清单包装为普通 fileListOnly 任务，复用现有文件聚合链。
- */
-export function buildSessionFileManifestTask(
-  files?: CHAT.TFile[] | null,
-  messageTime?: string
-): PanelItemType | null {
-  const fileInfo = filterNamedFiles(files).map((file) => ({
-    ...mapTaskFileInfo(file),
-    displayName: file.name,
-    previewUrl: file.previewUrl || file.url || file.downloadUrl || "",
-    downloadUrl: file.downloadUrl || file.url || file.previewUrl || "",
-    artifactType: file.type,
-    version: file.version,
-    modifiedAt: file.modifiedAt,
-  }));
-  if (!fileInfo.length) {
-    return null;
-  }
-  return {
-    messageType: "file",
-    messageTime: messageTime || "",
-    fileListOnly: true,
-    fileInfo,
-  } as unknown as PanelItemType;
-}
-
-/**
- * 收集单轮会话的文件任务，供流式更新时按 chat 对象复用历史结果。
- */
-export function collectChatFileTasks(chat?: CHAT.SessionTurnSummary | null): PanelItemType[] {
-  if (!chat) {
-    return [];
-  }
-
-  const collected: PanelItemType[] = [];
-  const uploadTask = buildUserUploadFileTask(
-    chat.files,
-    chat.startedAt || chat.requestId
-  );
-  if (uploadTask) {
-    collected.push(uploadTask);
-  }
-  for (const group of chat.tasks || []) {
-    collected.push(...flattenTasksWithFiles(group));
-  }
-  if (chat.conclusion) {
-    collected.push(...flattenTasksWithFiles([chat.conclusion]));
-  }
-  if (chat.generatedFiles?.length) {
-    const generatedTask = buildSessionFileManifestTask(
-      chat.generatedFiles,
-      chat.startedAt || chat.requestId
-    );
-    if (generatedTask) {
-      collected.push(generatedTask);
-    }
-  }
-  return collected;
-}
-
-/**
- * 从会话全部轮次 + 当前流式 taskList 聚合可展示任务（会话级，不清空历史轮次）。
- * 含用户上传 chat.files，避免上传图不进侧栏、终答相对引用解析失败。
- */
-export function collectSessionFileTasks(
-  chatList?: CHAT.SessionTurnSummary[] | null,
-  liveTaskList?: PanelItemType[] | null
-): PanelItemType[] {
-  const collected: PanelItemType[] = [];
-  for (const chat of chatList || []) {
-    collected.push(...collectChatFileTasks(chat));
-  }
-  collected.push(...flattenTasksWithFiles(liveTaskList));
-  return collected;
-}
-
-/**
- * 左侧「会话文件」列表的来源选择。
+ * 合并 canonical 产物文件清单。
  *
- * <p>workspace 清单是唯一事实源：它按根会话血缘覆盖整棵 Agent 树，父子会话看到
- * 同一份文件。只有清单尚未加载时，才用会话产物兜底（草稿会话、首屏请求中）。
- * 两者混用会让父会话多出按 run 登记的产物条目（URL 与 workspace 相对路径是
- * 不同身份键，还会重复），而子会话没有这些 run，看起来就像“文件变少”。</p>
+ * <p>侧栏文件只来自两处：会话 workspace 清单，以及工具 `display.artifacts`
+ * 声明的文件身份（不含 URL）。同名同路径以带版本号的清单为准。</p>
  */
-export function buildSidebarFileTasks(params: {
-  manifestTask: PanelItemType | null;
-  chatTaskGroups?: PanelItemType[][];
-  liveTasks?: PanelItemType[];
-  workspaceLoaded: boolean;
-}): PanelItemType[] {
-  const tasks: PanelItemType[] = [];
-  if (params.manifestTask) {
-    tasks.push(params.manifestTask);
-  }
-  if (!params.workspaceLoaded) {
-    for (const group of params.chatTaskGroups || []) {
-      tasks.push(...group);
-    }
-  }
-  tasks.push(...(params.liveTasks || []));
-  return tasks;
-}
-
 export function collectWorkspaceFiles(
-  taskList?: PanelItemType[]
+  files?: CHAT.TFile[] | null
 ): WorkspaceFileItem[] {
   const seen = new Map<string, WorkspaceFileItem>();
-  // 会话级列表可能已扁平化，仍再 walk 一次 children 防止遗漏
-  for (const task of flattenTasksWithFiles(taskList)) {
-    for (const file of getTaskFiles(task)) {
-      const key = workspaceFileKey(file);
-      if (!key) {
-        continue;
-      }
-      const existing = seen.get(key);
-      // workspace 清单里的文件带 version，是当前事实；工具卡里同一路径的文件
-      // 只是本次产物快照，不能把版本化 URL 盖回去。清单尚未命中时才用工具卡兜底。
-      if (existing?.version && !file.version) {
-        continue;
-      }
-      // 后写覆盖：同 key 保留较新 task（会话后轮优先）
-      seen.set(key, {
-        ...file,
-        task,
-        messageTime: formatTimestamp(task.messageTime),
-      });
+  for (const file of files || []) {
+    const key = workspaceFileKey(file);
+    if (!key) {
+      continue;
     }
+    const existing = seen.get(key);
+    if (existing?.version && !file.version) {
+      continue;
+    }
+    seen.set(key, file);
   }
   return [...seen.values()];
 }
@@ -742,11 +521,7 @@ export async function resolveWorkspaceFileByPathWithStat(
         if (!entry || entry.directory) {
           continue;
         }
-        const file = toChatWorkspaceFile(entry);
-        return {
-          ...file,
-          task: { messageType: "file" } as PanelItemType,
-        } as WorkspaceFileItem;
+        return toChatWorkspaceFile(entry);
       } catch {
         // 精确路径 stat 失败不能伪装成「文件不存在」；尝试下一个候选，
         // 最终由调用方走降级提示。

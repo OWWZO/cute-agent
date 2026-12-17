@@ -10,6 +10,8 @@
  */
 
 import { parseComposerPromptContexts } from "@/lib/promptContexts";
+import type { TurnRenderUnit } from "@/conversation/render/buildTurnRenderUnits";
+import { finalAssistantRow } from "@/conversation/render/finalAssistantRow";
 
 export interface ConversationNavigatorItem {
   /** 稳定 key，用于 React 列表 */
@@ -106,25 +108,30 @@ function buildAssistantPreview(text: string): string {
 }
 
 export function buildNavigatorItems(
-  chats: readonly CHAT.ChatItem[]
+  turns: readonly TurnRenderUnit[]
 ): ConversationNavigatorItem[] {
-  return chats.flatMap((chat, index) => {
-    const visibleQuery = parseComposerPromptContexts(chat.query || "").visibleContent.trim();
+  return turns.flatMap((turn, index) => {
+    const rawQuery =
+      turn.userInput?.kind === "userInput" ? turn.userInput.payload.text : "";
+    const visibleQuery = parseComposerPromptContexts(rawQuery || "")
+      .visibleContent.trim();
     if (!visibleQuery) {
       return [];
     }
 
-    const assistantText = chat.response || "";
+    const finalRow = finalAssistantRow(turn);
+    const assistantText =
+      finalRow?.kind === "assistantText" ? finalRow.payload.text || "" : "";
     const assistantPreview = assistantText.trim()
       ? buildAssistantPreview(assistantText)
-      : chat.loading
+      : turn.status === "RUNNING"
         ? ASSISTANT_RUNNING_PREVIEW
         : ASSISTANT_EMPTY_PREVIEW;
 
     return [
       {
-        key: chat.requestId || `turn-${index}`,
-        requestId: chat.requestId,
+        key: turn.turnId || `turn-${index}`,
+        requestId: turn.runId || turn.turnId,
         userPreview: buildPreviewText([visibleQuery], {
           fallback: USER_FALLBACK_PREVIEW,
         }),

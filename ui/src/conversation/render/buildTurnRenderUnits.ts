@@ -138,6 +138,20 @@ export function isTurnRunSettled(
   return turn.status !== "RUNNING" && isRunSettledStatus(turn.runStatus);
 }
 
+/**
+ * 运行态唯一收口：canonical 快照就绪、服务端不再允许停止、最后一轮已终态。
+ *
+ * <p>不读取任何旧控制壳；后台唤醒 notice 丢失时，
+ * 只要快照收敛到这里，加载球也必须落下。</p>
+ */
+export function resolveCanonicalRunSettled(options: {
+  ready: boolean;
+  canStop: boolean;
+  lastTurn?: Pick<TurnRenderUnit, "status" | "runStatus">;
+}): boolean {
+  return options.ready && !options.canStop && isTurnRunSettled(options.lastTurn);
+}
+
 export type CachedTurnRenderUnit = {
   revision: string;
   unit: TurnRenderUnit;

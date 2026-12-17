@@ -9,7 +9,6 @@ function file(overrides: Partial<WorkspaceFileItem>): WorkspaceFileItem {
     type: "pdf",
     url: "",
     size: 0,
-    task: { messageType: "file" } as WorkspaceFileItem["task"],
     ...overrides,
   };
 }

@@ -5,6 +5,7 @@ import {
   buildTurnRenderUnits,
   type CachedTurnRenderUnit,
   isTurnRunSettled,
+  resolveCanonicalRunSettled,
 } from "./buildTurnRenderUnits";
 
 function row(overrides: Record<string, unknown> = {}): ConversationRow {
@@ -278,5 +279,27 @@ describe("buildTurnRenderUnits", () => {
 
     expect(second[0]).not.toBe(first[0]);
     expect(second[1]).toBe(first[1]);
+  });
+});
+
+describe("resolveCanonicalRunSettled", () => {
+  it("settles from the canonical last turn without any legacy chatList", () => {
+    expect(
+      resolveCanonicalRunSettled({
+        ready: true,
+        canStop: false,
+        lastTurn: { status: "COMPLETED", runStatus: "COMPLETED" },
+      })
+    ).toBe(true);
+  });
+
+  it("stays running while the server still allows stop", () => {
+    expect(
+      resolveCanonicalRunSettled({
+        ready: true,
+        canStop: true,
+        lastTurn: { status: "COMPLETED", runStatus: "COMPLETED" },
+      })
+    ).toBe(false);
   });
 });

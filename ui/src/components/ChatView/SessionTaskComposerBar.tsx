@@ -6,15 +6,16 @@ import {
   CircleIcon,
   ListTodoIcon,
 } from "lucide-react";
+import type { TurnRenderUnit } from "@/conversation/render/buildTurnRenderUnits";
 import {
-  findLatestSessionTasks,
-  resolveSessionTaskSnapshot,
+  asSessionTaskSnapshot,
   type SessionTask,
 } from "@/components/Dialogue/sessionTaskModel";
 
 type SessionTaskComposerBarProps = {
-  chat?: CHAT.SessionTurnSummary;
-  taskList?: CHAT.Task[];
+  /** canonical 轮次：Todo 快照的唯一事实来源。 */
+  turns?: TurnRenderUnit[];
+  /** 会话 bootstrap 带回来的最后一份快照，作为行尚未到达时的兜底。 */
   sessionTasks?: CHAT.ConversationSessionTaskSnapshot | null;
 };
 
@@ -29,16 +30,33 @@ function StatusIcon({ status }: { status?: string }) {
   return <CircleIcon className="size-3.5 shrink-0 text-[var(--chat-text-soft)]" />;
 }
 
+/** 从 canonical `session_tasks` 行里取最后一份快照。 */
+function latestSessionTaskSnapshot(turns?: TurnRenderUnit[]) {
+  for (let turnIndex = (turns?.length ?? 0) - 1; turnIndex >= 0; turnIndex -= 1) {
+    const turn = turns?.[turnIndex];
+    for (let rowIndex = (turn?.rows.length ?? 0) - 1; rowIndex >= 0; rowIndex -= 1) {
+      const row = turn?.rows[rowIndex];
+      if (
+        row?.kind !== "systemNotice" ||
+        row.payload.messageType !== "session_tasks"
+      ) {
+        continue;
+      }
+      const snapshot = asSessionTaskSnapshot(row.payload.stage);
+      if (snapshot) {
+        return snapshot;
+      }
+    }
+  }
+  return null;
+}
+
 const SessionTaskComposerBar: FC<SessionTaskComposerBarProps> = memo(
-  ({ chat, taskList, sessionTasks }) => {
-    // 先从聊天/任务事件中取最新快照，再由快照统一计算完成数和进行中任务。
-    const tool = useMemo(
-      () => findLatestSessionTasks(chat, taskList),
-      [chat, taskList]
-    );
+  ({ turns, sessionTasks }) => {
     const snapshot = useMemo(
-      () => resolveSessionTaskSnapshot(tool, sessionTasks),
-      [tool, sessionTasks]
+      () =>
+        latestSessionTaskSnapshot(turns) ?? asSessionTaskSnapshot(sessionTasks),
+      [sessionTasks, turns]
     );
     const [open, setOpen] = useState(false);
     const listId = useId();

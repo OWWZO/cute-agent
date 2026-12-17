@@ -22,9 +22,7 @@ import org.wwz.ai.domain.agent.ledger.model.ArtifactView;
 import org.wwz.ai.domain.agent.ledger.model.ConversationHistoryPage;
 import org.wwz.ai.domain.agent.ledger.model.ConversationSessionCursor;
 import org.wwz.ai.domain.agent.ledger.model.ConversationSessionPage;
-import org.wwz.ai.domain.agent.ledger.model.ConversationRunReplay;
 import org.wwz.ai.domain.agent.ledger.model.ConversationRunSummary;
-import org.wwz.ai.domain.agent.ledger.model.DialogueRunView;
 import org.wwz.ai.domain.agent.ledger.model.DialogueSessionView;
 import org.wwz.ai.domain.agent.ledger.model.LatestRunSnapshot;
 import org.wwz.ai.domain.agent.ledger.ExecutionLedgerQueryService;
@@ -34,7 +32,6 @@ import org.wwz.ai.trigger.http.agent.mapper.ConversationRunReplayVoMapper;
 import org.wwz.ai.trigger.http.agent.vo.ArtifactReferenceRespVO;
 import org.wwz.ai.trigger.http.agent.vo.ConversationHistoryPageRespVO;
 import org.wwz.ai.trigger.http.agent.vo.ConversationSessionBootstrapRespVO;
-import org.wwz.ai.trigger.http.agent.vo.ConversationRunReplayRespVO;
 import org.wwz.ai.trigger.http.agent.vo.ConversationRunSummaryRespVO;
 import org.wwz.ai.trigger.http.agent.vo.ConversationSessionPageRespVO;
 import org.wwz.ai.trigger.http.agent.vo.ConversationSessionRespVO;
@@ -45,7 +42,6 @@ import org.wwz.ai.types.agent.user.UserRequestContext;
 import org.wwz.ai.types.enums.ResponseCode;
 
 import jakarta.annotation.Resource;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -116,8 +112,7 @@ public class AgentConversationHistoryController {
             @PathVariable("sessionId") String sessionId,
             @RequestParam(name = "limit", defaultValue = "20") Integer limit,
             @RequestParam(name = "after", required = false) String after,
-            @RequestParam(name = "includeFiles", defaultValue = "true") boolean includeFiles,
-            @RequestParam(name = "includeReplays", defaultValue = "true") boolean includeReplays) {
+            @RequestParam(name = "includeFiles", defaultValue = "true") boolean includeFiles) {
         try {
             // 鉴权统一在聚合入口完成：detail / files 原有接口各自校验，三个 pending 原先没有校验。
             conversationSessionAuthorizationService.ensureExistingSessionAccessible(
@@ -130,8 +125,7 @@ public class AgentConversationHistoryController {
                             sessionId,
                             limit,
                             after,
-                            includeFiles,
-                            includeReplays
+                            includeFiles
                     );
             return Response.<ConversationSessionBootstrapRespVO>builder()
                     .code(ResponseCode.SUCCESS.getCode())
@@ -325,38 +319,6 @@ public class AgentConversationHistoryController {
         }
     }
 
-    @GetMapping("/runs/{requestId}/replay")
-    public Response<ConversationRunReplayRespVO> replay(
-            @PathVariable("requestId") String requestId) {
-        try {
-            String userId = UserRequestContext.requireUserId();
-            // 归属校验内聚到读契约：非 owner 直接视为 run 不存在，不泄漏 sessionId。
-            DialogueRunView run = executionLedgerQueryService.queryRunSummary(userId, requestId);
-            if (run == null || run.getSessionId() == null) {
-                // 前端可能先拿到乐观 requestId，服务端 run 行尚未创建；这是 pending，
-                // 不是用户可见失败，交给前端做有界重试。
-                return Response.<ConversationRunReplayRespVO>builder()
-                        .code(ResponseCode.RUN_PENDING.getCode())
-                        .info(ResponseCode.RUN_PENDING.getInfo())
-                        .build();
-            }
-            ConversationRunReplay replay = conversationHistoryReplayService.queryRunReplay(userId, requestId);
-            if (replay == null) {
-                throw new IllegalArgumentException("run replay 不可用");
-            }
-            return Response.<ConversationRunReplayRespVO>builder()
-                    .code(ResponseCode.SUCCESS.getCode())
-                    .info(ResponseCode.SUCCESS.getInfo())
-                    .data(ConversationRunReplayVoMapper.toRespVO(replay))
-                    .build();
-        } catch (Exception e) {
-            return Response.<ConversationRunReplayRespVO>builder()
-                    .code(ResponseCode.UN_ERROR.getCode())
-                    .info(e.getMessage())
-                    .build();
-        }
-    }
-
     private ConversationSessionRespVO toSessionRespVO(DialogueSessionView session) {
         return toSessionRespVO(session, (Map<String, LatestRunSnapshot>) null);
     }
@@ -471,20 +433,7 @@ public class AgentConversationHistoryController {
                 .desktopControl(emptyIfNull(bootstrap.getDesktopControl()))
                 .planApproval(emptyIfNull(bootstrap.getPlanApproval()))
                 .sessionTasks(bootstrap.getSessionTasks() == null ? Map.of() : bootstrap.getSessionTasks())
-                .replays(toReplayRespVOMap(bootstrap.getReplays()))
-                .replaysIncluded(bootstrap.isReplaysIncluded())
                 .build();
-    }
-
-    private Map<String, ConversationRunReplayRespVO> toReplayRespVOMap(
-            Map<String, ConversationRunReplay> replays) {
-        if (replays == null || replays.isEmpty()) {
-            return Map.of();
-        }
-        Map<String, ConversationRunReplayRespVO> result = new LinkedHashMap<>();
-        replays.forEach((requestId, replay) ->
-                result.put(requestId, ConversationRunReplayVoMapper.toRespVO(replay)));
-        return result;
     }
 
     private <T> List<T> emptyIfNull(List<T> list) {

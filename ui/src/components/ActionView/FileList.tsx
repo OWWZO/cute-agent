@@ -3,7 +3,7 @@ import { copyText, downloadFile } from "@/utils";
 import { toast } from "sonner";
 import React, { memo, useMemo, useState } from "react";
 import ActionViewFrame from "./ActionViewFrame";
-import { FilePreviewSwitch, PanelItemType } from "../ActionPanel";
+import { FilePreviewSwitch } from "../ActionPanel";
 import { useBoolean, useMemoizedFn } from "ahooks";
 import LoadingSpinner from "../LoadingSpinner";
 import { Card, CardContent } from "@/components/ui/card";
@@ -27,7 +27,6 @@ import {
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import {
   buildWorkspaceTree,
-  collectWorkspaceFiles,
   workspaceFileKey,
   type WorkspaceFileItem,
 } from "./workspaceFiles";
@@ -123,9 +122,8 @@ const getFileTypeGroup = (file: FileItem): FileTypeFilter => {
 };
 
 const FileList: React.FC<{
-  taskList?: PanelItemType[];
-  /** 已由上层收集好的文件列表；传入时跳过本次 collectWorkspaceFiles。 */
-  filesOverride?: FileItem[];
+  /** 会话文件清单（已由上层聚合）。 */
+  filesOverride: FileItem[];
   activeFile?: CHAT.TFile;
   clearActiveFile?: () => void;
   /** 嵌入工作区浏览器时隐藏二级标题栏 */
@@ -134,7 +132,6 @@ const FileList: React.FC<{
   forceSource?: boolean;
 }> = memo((props) => {
   const {
-    taskList,
     filesOverride,
     clearActiveFile,
     activeFile,
@@ -153,7 +150,7 @@ const FileList: React.FC<{
   });
 
   const { list: fileList, map: fileMap } = useMemo(() => {
-    const list = filesOverride ?? collectWorkspaceFiles(taskList);
+    const list = filesOverride;
     const map = Object.fromEntries(
       list.map((item) => [workspaceFileKey(item), item])
     ) as Record<string, FileItem>;
@@ -161,7 +158,7 @@ const FileList: React.FC<{
       list,
       map,
     };
-  }, [filesOverride, taskList]);
+  }, [filesOverride]);
 
   const visibleFiles = useMemo(() => {
     const keyword = searchText.trim().toLowerCase();

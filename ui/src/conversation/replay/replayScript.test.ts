@@ -92,9 +92,10 @@ function replayFixture() {
       payload: {
         toolName: "Read",
         toolCallId: "call-read",
-        messageType: "tool_result",
+        status: "success",
         input: { file_path: "README.md" },
-        output: "读取完成",
+        inputText: '{"file_path":"README.md"}',
+        output: { text: "读取完成", display: { kind: "text", summary: "读取完成" } },
       },
     }),
     row({
@@ -287,8 +288,11 @@ describe("turn replay script", () => {
     ).toBeUndefined();
     expect(toolRows[toolRows.length - 1]?.status).toBe("COMPLETED");
     expect(
-      (toolRows[toolRows.length - 1]?.payload as { output?: unknown } | undefined)
-        ?.output
+      (
+        toolRows[toolRows.length - 1]?.payload as
+          | { output?: { text?: string } }
+          | undefined
+      )?.output?.text
     ).toBe("读取完成");
 
     const hitlRows = rootEvents

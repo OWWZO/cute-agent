@@ -72,8 +72,8 @@ superseded_by:
 ## canonical 单一传输（2026-12-10）
 
 `/api/agent/conversation/sessions/{sessionId}/rows/stream` 是会话展示的唯一实时来源。
-旧的 per-session 常驻控制流 `/api/agent/session/{id}/stream?keepAlive=true` 由
-`VITE_CANONICAL_STREAM_ONLY` 控制：默认关闭旧控制流，设置 `0` 才回退。
+旧的 per-session 常驻控制流 `/api/agent/session/{id}/stream?keepAlive=true`
+已停止接入；不再提供环境变量回退，`isCanonicalStreamOnly()` 恒为 true。
 
 原因不是“少开一条连接更好看”，而是浏览器同源 HTTP/1.1 只有 6 条连接：
 
@@ -94,13 +94,12 @@ superseded_by:
 
 ## follow GET 退役与跨标签页单连接（2026-12-10）
 
-canonical 模式（默认）下不再建立 `/api/agent/session/{id}/stream` 的 follow GET：
+`/api/agent/session/{id}/stream` 的 follow GET 已彻底删除：
 
-- `sendMessage`、刷新后续绑、HITL resume 三个入口都由
-  `shouldOpenFollowStream()` 门禁；
-- run 收口由 canonical 轮次回写旧 `chatList` 的 `loading/status`，
-  保证下一轮不会被 `isParentLoopLive` 误判成“父循环还活着”而走注入；
-- 停止、busy、HITL 仍读 `sessionState.control` 与 canonical 行。
+- `sendMessage`、刷新后续绑、HITL resume 三个入口都不再建立 follow 连接；
+- run 收口只由 canonical 轮次表达：`sessionState.control.canStop` +
+  最后一轮 `turnHeader` 终态；没有 `activeMainRequestId` 对齐；
+- 停止、busy、HITL 只读 `sessionState.control` 与 canonical 行。
 
 同一会话的跨标签页连接由 `ui/src/conversation/data/streamLeader.ts` 收敛：
 

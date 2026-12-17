@@ -7,7 +7,6 @@ import {
   LoaderCircle,
   RefreshCw,
 } from "lucide-react";
-import type { PanelItemType } from "../ActionPanel";
 import {
   buildWorkspaceTree,
   collectWorkspaceFiles,
@@ -46,7 +45,8 @@ function ToolbarButton({ label, onClick, disabled, children }: ToolbarButtonProp
 }
 
 type TaskFileSidebarProps = {
-  taskList?: PanelItemType[];
+  /** 会话文件清单（已由上层聚合）。 */
+  files?: CHAT.TFile[];
   selectedFileKey?: string;
   sessionId?: string;
   onSelectFile?: (file: WorkspaceFileItem) => void;
@@ -55,8 +55,11 @@ type TaskFileSidebarProps = {
 };
 
 const TaskFileSidebar = memo(function TaskFileSidebar(props: TaskFileSidebarProps) {
-  const { taskList, selectedFileKey, sessionId, onSelectFile, onBack, onRefresh } = props;
-  const fallbackFiles = useMemo(() => collectWorkspaceFiles(taskList), [taskList]);
+  const { files: sessionFiles, selectedFileKey, sessionId, onSelectFile, onBack, onRefresh } = props;
+  const fallbackFiles = useMemo(
+    () => collectWorkspaceFiles(sessionFiles),
+    [sessionFiles]
+  );
   const browser = useWorkspaceDirectoryBrowser({
     sessionId,
     enabled: Boolean(sessionId),

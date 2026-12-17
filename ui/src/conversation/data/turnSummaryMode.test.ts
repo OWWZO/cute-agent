@@ -7,11 +7,11 @@ describe("turn summary mode", () => {
     vi.unstubAllEnvs();
   });
 
-  it("defaults off in tests and can be forced on", () => {
-    expect(isTurnSummaryFirst()).toBe(false);
-    vi.stubEnv("VITE_TURN_SUMMARY_FIRST", "1");
+  it("defaults on and can be turned off explicitly", () => {
     expect(isTurnSummaryFirst()).toBe(true);
     vi.stubEnv("VITE_TURN_SUMMARY_FIRST", "0");
     expect(isTurnSummaryFirst()).toBe(false);
+    vi.stubEnv("VITE_TURN_SUMMARY_FIRST", "1");
+    expect(isTurnSummaryFirst()).toBe(true);
   });
 });

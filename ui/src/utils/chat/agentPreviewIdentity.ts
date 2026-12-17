@@ -5,7 +5,6 @@ import type { ToolPreviewRef } from "@/conversation/render/toolPreviewRef";
 type AgentPreviewIdentitySource = {
   tab: WorkspaceAgentTab;
   resolvedRef?: ToolPreviewRef;
-  resolvedChat?: CHAT.SessionTurnSummary;
 };
 
 export type ResolvedAgentPreviewIdentity = {
@@ -29,22 +28,6 @@ function readRefIdentity(
   };
 }
 
-type IdentityCandidate = ResolvedAgentPreviewIdentity & {
-  sourceSessionId?: string;
-  sourceRequestId?: string;
-};
-
-function candidate(
-  identity: ResolvedAgentPreviewIdentity,
-  sourceChat?: CHAT.SessionTurnSummary
-): IdentityCandidate {
-  return {
-    ...identity,
-    sourceSessionId: sourceChat?.sessionId || undefined,
-    sourceRequestId: sourceChat?.requestId || undefined,
-  };
-}
-
 /**
  * 所有 Agent 预览入口共用的身份解析。
  *
@@ -57,12 +40,11 @@ function candidate(
 export function resolveAgentPreviewIdentity({
   tab,
   resolvedRef,
-  resolvedChat,
 }: AgentPreviewIdentitySource): ResolvedAgentPreviewIdentity {
   const preview = tab.previewIdentity as AgentPreviewIdentity | undefined;
   const candidates = [
-    candidate(readRefIdentity(resolvedRef), resolvedChat),
-    candidate(readRefIdentity(tab.previewRef), tab.fallbackChat),
+    readRefIdentity(resolvedRef),
+    readRefIdentity(tab.previewRef),
     {
       ...(preview || {}),
       sourceSessionId: preview?.sourceSessionId,
@@ -83,11 +65,9 @@ export function resolveAgentPreviewIdentity({
       undefined,
     sourceSessionId:
       withIdentity?.sourceSessionId
-      || resolvedChat?.sessionId
       || preview?.sourceSessionId,
     sourceRequestId:
       withIdentity?.sourceRequestId
-      || resolvedChat?.requestId
       || preview?.sourceRequestId,
   };
 }
@@ -95,11 +75,13 @@ export function resolveAgentPreviewIdentity({
 /** 所有入口打开 Agent 预览时共用的身份快照生成函数。 */
 export function buildAgentPreviewIdentity({
   ref,
-  chat,
+  sessionId,
+  requestId,
   fallbackSessionId,
 }: {
   ref: ToolPreviewRef;
-  chat: CHAT.SessionTurnSummary;
+  sessionId?: string;
+  requestId?: string;
   fallbackSessionId?: string;
 }): ResolvedAgentPreviewIdentity {
   const identity = readRefIdentity(ref);
@@ -107,8 +89,8 @@ export function buildAgentPreviewIdentity({
     childSessionId: identity.childSessionId,
     childRequestId: identity.childRequestId,
     toolCallId: identity.toolCallId || ref.rowId || undefined,
-    sourceSessionId: chat.sessionId || fallbackSessionId || undefined,
-    sourceRequestId: chat.requestId || undefined,
+    sourceSessionId: sessionId || fallbackSessionId || undefined,
+    sourceRequestId: requestId || undefined,
   };
 }
 

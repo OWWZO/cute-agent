@@ -1,10 +1,4 @@
 import api from "./index";
-import type {
-  AgentTimelineItem,
-  TimelineEventType,
-  TimelineItemKind,
-  TimelineItemStatus,
-} from "@/types/timeline";
 import {
   AGENT_INGRESS_VERSION,
   AGENT_INGRESS_VERSION_HEADER,
@@ -112,27 +106,6 @@ export interface SubagentDirectoryResponse {
   degraded?: boolean;
 }
 
-export interface ConversationReplayFrame {
-  reqId: string;
-  status: string;
-  finished: boolean;
-  /** canonical timeline identity；旧 replayFrames 没有该字段。 */
-  itemId?: string;
-  parentItemId?: string | null;
-  agentId?: string | null;
-  kind?: TimelineItemKind;
-  phase?: AgentTimelineItem["phase"];
-  itemStatus?: TimelineItemStatus;
-  orderKey?: number;
-  subOrder?: number;
-  eventType?: TimelineEventType;
-  resultMap: {
-    agentType?: string;
-    multiAgent?: Record<string, unknown>;
-    eventData?: MESSAGE.EventData;
-  };
-}
-
 export interface ConversationContextUsage {
   sys?: number;
   tools?: number;
@@ -182,36 +155,6 @@ export interface ConversationRunSummary {
   hasReplay: boolean;
 }
 
-export interface ConversationRunReplay {
-  runUid?: string;
-  requestId: string;
-  turnId?: string;
-  sessionId?: string;
-  entryAgent?: string;
-  status: string;
-  runKind?: "user" | "background_wake";
-  turnOrigin?: "userInput" | "backgroundResult";
-  originMeta?: {
-    backgroundSource?: "subagent" | "bash" | "generic" | string;
-    workId?: string;
-    title?: string;
-  };
-  queryText?: string;
-  finalSummaryText?: string;
-  llmCallCount?: number;
-  toolCallCount?: number;
-  artifactCount?: number;
-  errorCode?: string;
-  errorMsg?: string;
-  startedAt?: string;
-  finishedAt?: string;
-  durationMs?: number | null;
-  contextUsage?: ConversationContextUsage;
-  replayFrames: ConversationReplayFrame[];
-  /** 后端语义时间线目录；存在时优先于 replayFrames 消费。 */
-  timelineItems?: AgentTimelineItem[];
-}
-
 export type ConversationSessionFile = MESSAGE.ArtifactReference;
 
 export interface ConversationHistoryPage {
@@ -241,8 +184,6 @@ export interface ConversationHistoryPage {
   hasMore?: boolean;
 }
 
-export type ConversationHistoryRunDetail = ConversationRunReplay;
-
 /** 会话当前 Todo 快照；结构与实时 session_tasks 事件一致。 */
 export interface ConversationSessionTaskSnapshot {
   listId?: string;
@@ -261,16 +202,6 @@ export interface ConversationSessionBootstrap {
   desktopControl: Record<string, unknown>[];
   planApproval: Record<string, unknown>[];
   sessionTasks?: ConversationSessionTaskSnapshot | null;
-  /** 末尾 turn 的 run 回放，key = requestId。 */
-  replays: Record<string, ConversationRunReplay>;
-  /** false 表示未内联（超预算或无可用回放），需走并行补拉。 */
-  replaysIncluded: boolean;
-}
-
-/** 旧 rich detail 的类型别名，保留给已有 replay 测试和调用方。 */
-export interface ConversationHistoryDetail
-  extends Omit<ConversationHistoryPage, "runs"> {
-  runs: ConversationHistoryRunDetail[];
 }
 
 export interface ConversationHistoryQuery {
@@ -278,8 +209,6 @@ export interface ConversationHistoryQuery {
   after?: string | null;
   /** 会话切换首屏是否携带右侧工作区文件；false 时由文件接口独立加载。 */
   includeFiles?: boolean;
-  /** 是否内联末尾 turn 的 run replay；会话切换首屏应关闭，展开过程时再按需加载。 */
-  includeReplays?: boolean;
 }
 
 export type ConversationSessionQuery = ConversationHistoryQuery & {
@@ -453,8 +382,4 @@ export const conversationHistoryApi = {
       `${CONVERSATION_API_PREFIX}/sessions/${encodeURIComponent(sessionId)}/bootstrap`,
       params
     ) as unknown as Promise<ConversationSessionBootstrap>,
-  getRunReplay: (requestId: string) =>
-    api.get<ConversationRunReplay>(
-      `${CONVERSATION_API_PREFIX}/runs/${encodeURIComponent(requestId)}/replay`
-    ) as unknown as Promise<ConversationRunReplay>,
 };

@@ -17,12 +17,10 @@ import org.wwz.ai.domain.agent.ledger.model.ToolInvocationFinishRecord;
 import org.wwz.ai.domain.agent.ledger.model.tooloutput.FileToolOutput;
 import org.wwz.ai.domain.agent.ledger.model.tooloutput.ToolFileRef;
 import org.wwz.ai.domain.agent.ledger.model.tooloutput.ToolStructuredOutput;
-import org.wwz.ai.domain.agent.ledger.timeline.TimelineItemView;
 import org.wwz.ai.domain.agent.runtime.llm.content.ModelContent;
 import org.wwz.ai.trigger.http.agent.AgentConversationHistoryController;
 import org.wwz.ai.trigger.http.agent.vo.ArtifactReferenceRespVO;
 import org.wwz.ai.trigger.http.agent.vo.ConversationHistoryPageRespVO;
-import org.wwz.ai.trigger.http.agent.vo.ConversationRunReplayRespVO;
 import org.wwz.ai.trigger.http.agent.vo.ConversationSessionRespVO;
 import org.wwz.ai.trigger.http.agent.vo.ConversationSessionPageRespVO;
 import org.wwz.ai.trigger.http.agent.vo.ConversationSessionStatusRespVO;
@@ -207,56 +205,6 @@ public class ConversationHistoryControllerTest {
         Assert.assertEquals(0, ctx.store.queryLlmByRunIdsCount);
         Assert.assertEquals(0, ctx.store.queryToolByRunIdsCount);
         Assert.assertEquals(0, ctx.store.readToolOutputByInvocationIdsCount);
-    }
-
-    @Test
-    public void shouldReplayOneRunOnlyAfterSessionOwnershipLookup() {
-        ExecutionLedgerFixtureFactory.LedgerTestContext ctx = ExecutionLedgerFixtureFactory.newLedgerTestContext();
-        seedRun(ctx, "req-replay-001", "session-replay-001", "file_tool",
-                "单 run 回放", LocalDateTime.of(2026, 5, 2, 10, 0, 0),
-                ExecutionLedgerConstants.STATUS_SUCCESS, "summary:req-replay-001", "report-replay.md");
-
-        AgentConversationHistoryController controller = new AgentConversationHistoryController();
-        ReflectionTestUtils.setField(controller, "executionLedgerQueryService", ctx.queryService);
-        ReflectionTestUtils.setField(controller, "conversationHistoryReplayService", ctx.replayService);
-        ReflectionTestUtils.setField(controller, "conversationSessionAuthorizationService",
-                Mockito.mock(ConversationSessionAuthorizationService.class));
-
-        Response<ConversationRunReplayRespVO> response = controller.replay("req-replay-001");
-
-        Assert.assertEquals(ResponseCode.SUCCESS.getCode(), response.getCode());
-        Assert.assertNotNull(response.getData());
-        List<TimelineItemView> timelineItems = response.getData().getTimelineItems();
-        Assert.assertFalse(timelineItems.isEmpty());
-        Assert.assertTrue(response.getData().getReplayFrames().isEmpty());
-        Map<String, Object> finalEventData = eventData(timelineItems.get(timelineItems.size() - 1));
-        Assert.assertEquals("result", finalEventData.get("messageType"));
-        Assert.assertEquals("summary:req-replay-001", finalEventData.get("result"));
-    }
-
-    @Test
-    public void shouldRejectRunReplayBeforeLoadingLedgerFactsWhenOwnershipFails() {
-        ExecutionLedgerFixtureFactory.LedgerTestContext ctx = ExecutionLedgerFixtureFactory.newLedgerTestContext();
-        seedRun(ctx, "req-owned-001", "session-owned-001", "file_tool",
-                "private run", LocalDateTime.of(2026, 5, 2, 10, 0, 0),
-                ExecutionLedgerConstants.STATUS_SUCCESS, "summary:req-owned-001", "private.md");
-
-        // 归属失败现在内聚在读契约里：非 owner 查 run 摘要返回 null。
-        ExecutionLedgerQueryService deniedQueryService = Mockito.spy(ctx.queryService);
-        Mockito.doReturn(null).when(deniedQueryService).queryRunSummary("user-test", "req-owned-001");
-        AgentConversationHistoryController controller = new AgentConversationHistoryController();
-        ReflectionTestUtils.setField(controller, "executionLedgerQueryService", deniedQueryService);
-        ReflectionTestUtils.setField(controller, "conversationHistoryReplayService", ctx.replayService);
-
-        int llmQueriesBefore = ctx.store.queryLlmByRunIdCount;
-        int toolQueriesBefore = ctx.store.queryToolByRunIdCount;
-        int artifactQueriesBefore = ctx.store.queryArtifactsByRunIdCount;
-        Response<ConversationRunReplayRespVO> response = controller.replay("req-owned-001");
-
-        Assert.assertEquals(ResponseCode.RUN_PENDING.getCode(), response.getCode());
-        Assert.assertEquals(llmQueriesBefore, ctx.store.queryLlmByRunIdCount);
-        Assert.assertEquals(toolQueriesBefore, ctx.store.queryToolByRunIdCount);
-        Assert.assertEquals(artifactQueriesBefore, ctx.store.queryArtifactsByRunIdCount);
     }
 
     @Test
@@ -575,16 +523,6 @@ public class ConversationHistoryControllerTest {
         Assert.assertEquals("STOPPED", response.getData().getStatus());
         Assert.assertEquals("STOPPED", response.getData().getRuns().get(0).getStatus());
 
-        Response<ConversationRunReplayRespVO> replayResponse = controller.replay("req-history-stop-001");
-        Assert.assertEquals(ResponseCode.SUCCESS.getCode(), replayResponse.getCode());
-        List<TimelineItemView> timelineItems = replayResponse.getData().getTimelineItems();
-        Assert.assertFalse(timelineItems.isEmpty());
-        Map<String, Object> firstEventData = eventData(timelineItems.get(0));
-        Assert.assertTrue(firstEventData.containsKey("artifactRefs"));
-        @SuppressWarnings("unchecked")
-        List<Map<String, Object>> artifactRefs = (List<Map<String, Object>>) firstEventData.get("artifactRefs");
-        Assert.assertEquals(1, artifactRefs.size());
-        Assert.assertEquals(Boolean.FALSE, artifactRefs.get(0).get("missing"));
     }
 
     @Test
@@ -600,11 +538,6 @@ public class ConversationHistoryControllerTest {
 
         Assert.assertEquals(ResponseCode.SUCCESS.getCode(), response.getCode());
         Assert.assertNull(response.getData());
-    }
-
-    @SuppressWarnings("unchecked")
-    private Map<String, Object> eventData(TimelineItemView item) {
-        return (Map<String, Object>) item.getPayload().get("eventData");
     }
 
     private void seedChannelSession(ExecutionLedgerFixtureFactory.LedgerTestContext ctx,

@@ -318,4 +318,69 @@ describe("conversation row protocol", () => {
       });
     }
   });
+
+  it("normalizes tool display by kind and drops unknown fields", () => {
+    const normalized = normalizeConversationRow(
+      row({
+        kind: "toolCall",
+        payload: {
+          toolName: "workspace_edit",
+          status: "success",
+          inputText: "{}",
+          output: {
+            text: "done",
+            display: {
+              kind: "file_diff",
+              path: "src/app.ts",
+              additions: 2,
+              deletions: 1,
+              patch: "@@",
+              internalUrl: "https://files.example.com/app.ts",
+            },
+          },
+          messageType: "legacy",
+          stage: { messageType: "legacy" },
+        },
+      })
+    );
+
+    if (normalized?.kind !== "toolCall") {
+      throw new Error("expected toolCall");
+    }
+    expect(normalized.payload.output?.display).toEqual({
+      kind: "file_diff",
+      path: "src/app.ts",
+      additions: 2,
+      deletions: 1,
+      patch: "@@",
+      truncated: undefined,
+    });
+    expect(normalized.payload).not.toHaveProperty("messageType");
+    expect(normalized.payload).not.toHaveProperty("stage");
+  });
+
+  it("degrades unknown display kind to text", () => {
+    const normalized = normalizeConversationRow(
+      row({
+        kind: "toolCall",
+        payload: {
+          toolName: "future_tool",
+          status: "success",
+          output: {
+            text: "ok",
+            display: { kind: "future_kind", summary: "future" },
+          },
+        },
+      })
+    );
+
+    if (normalized?.kind !== "toolCall") {
+      throw new Error("expected toolCall");
+    }
+    expect(normalized.payload.output?.display).toEqual({
+      kind: "text",
+      summary: "future",
+      text: "future",
+    });
+  });
 });
