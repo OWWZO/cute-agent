@@ -4,7 +4,7 @@ type: explanation
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-12-15
+last_reviewed: 2026-12-16
 verified_commit: working-tree
 scope: ui/src + services + hooks + timeline
 source_zread:
@@ -54,10 +54,10 @@ Turn 分组、续跑 / 后台唤醒合并、导航轨和工作时长口径见 `d
   - `replay/`：单轮只读展示回放本地引擎（`replayScript.ts` 时间轴、
     `replayProjection.ts` 本地投影、`useTurnReplay.ts` 播放状态机与
     `TurnReplayContext.tsx` 子会话注入）；不复制渲染组件。
-  子 Agent 面板、左侧/右侧会话轨迹已接入；主会话在“行投影已覆盖当前已加载轮次”时
-  走行渲染（Phase 4 灰度，含运行中），覆盖不足时回退旧链。
+  子 Agent 面板、左侧/右侧会话轨迹与主会话全部走同一条行渲染链路，没有回退分支。
 - `ui/src/services/`：HTTP 与 SSE 入口，包含鉴权刷新、设备 ID、可信 origin 校验。
-- `ui/src/utils/chat.ts` 与 `ui/src/utils/conversationHistory.ts`：实时事件投影与历史回放投影。
+- `ui/src/conversation/render/buildTurnRenderUnits.ts` 与
+  `ui/src/utils/conversationHistory.ts`：轮次投影与历史元数据。
 - `ui/src/utils/timeline/`：canonical timeline 的状态、终态判断与合并辅助。
 
 ## 主调用链
@@ -67,20 +67,22 @@ Turn 分组、续跑 / 后台唤醒合并、导航轨和工作时长口径见 `d
 3. 成功后取得 `sessionId` / `requestId`，`useConversationStream` 建立或复用会话观察流。
 4. 会话行流由 `useConversationProjection` 在 session 落库后订阅 `/rows/stream`；没有单独的 run timeline SSE。
 5. 控制事件由 `useConversationStream` 消费；可见轨迹直接读 `/rows` 的
-   `ConversationRow`（含流式尾行）。`chat.tasks` 仅是把 canonical 行适配给
-   既有工具/正文叶子组件的只读视图，不再有第二条事件派生路径。
+   `ConversationRow`（含流式尾行），由 `buildTurnRenderUnits` 聚成轮次，
+   不再有第二条事件派生路径。
    轮次分组不再由前端按 run 或 `resume_` 前缀推断：服务端在 `ai_agent_dialogue_run.turn_id`
    落库，续跑 run 继承源 run，前端只消费同一个 `turnId`。
 6. `streamState.ts` 判断当前处于 queued、thinking、working、crafting、settling、idle 或 waiting input，并决定是否展示右侧工作区。
 7. `ConversationTurnView` / `ConversationRowView` 只渲染 canonical 行；子 Agent 名册、
-   Agent tab、文件任务和工作区也读同一份 `visibleChatList`，不各自回到 `multiAgent` 重建。
-   这些非展示消费者拿到的是 `CHAT.SessionTurnSummary`（轮次身份 + 任务树 + 运行状态），
-   不是伪造的完整 `CHAT.ChatItem`；canonical 行投影、历史入口和子会话面板共用同一形状。
-8. 刷新或切换会话时，`conversationHistory.ts` 用 ledger / replay 数据重建 chat，但不能覆盖本地已经流式到达的 RUNNING 内容。
-   “当前查看会话”由显式的已提交会话状态维护，不再用 `chatList.length` 推断；
+   Agent tab、文件任务和工作区也读同一份 `ConversationProjectionView`。
+   非展示消费者拿到的是 `TurnRenderUnit` / `ToolCardModel`，不构造任何旧任务壳。
+8. 刷新或切换会话时，行投影由服务端快照重建，但不能覆盖本地已经流式到达的 RUNNING 内容。
+   “当前查看会话”由显式的已提交会话状态维护，不再用行数推断；
    `sessionId` 已存在但首轮 run 还没落库时仍算已提交会话，必须继续渲染该会话
   的加载态，不能清掉恢复指针回欢迎页。反过来，点到一个服务端已不存在、
   本地也没有快照的会话时，必须回滚已提交状态并清指针，避免停在空壳 ChatView。
+  切换会话时 committed 会话先指向目标、`currentConversation` 异步追上，这段窗口内
+  不得把旧会话写回恢复指针，否则刷新子会话后会错误回到主会话；子会话详情加载完成前
+  只显示“正在加载会话轨迹…”，侧栏在首屏加载期间不先闪“暂无会话”。
 
 ### 行连接收口
 
@@ -167,6 +169,8 @@ Turn 分组、续跑 / 后台唤醒合并、导航轨和工作时长口径见 `d
   `ChatView` 以它作为“有没有子 Agent、运行中几个”的权威，已加载 chats 只补展示字段。
 - `SubAgentsPanel` 将“智能体胶囊”和“会话树按钮”解耦：名册为空时只隐藏胶囊，
   `sub-agents-tree-button` 仍然常驻；入口不依赖是否展开过某轮轨迹。
+- 智能体下拉面板会浮在消息区上方，因此必须可退出：点击面板外部或按 `Esc` 收起；
+  开始单轮回放时由 `ChatView` 强制切回 `mini`，避免浮层盖住回放控制条的命中区。
 - 右侧 `SubAgentDirectoryPanel` 保留完整会话树可视化（`/tree`），同时提供
   “目录”视图读取 `useSessionSubagents` → `GET /sessions/{sessionId}/subagents`；
   服务端把运行中名册与已结束分页拆开：首屏和刷新查运行中名册，已结束页只按
@@ -184,10 +188,27 @@ Turn 分组、续跑 / 后台唤醒合并、导航轨和工作时长口径见 `d
 
 - `ui/src/utils/chat/subagent.ts` 解析 ZCode 对齐的 `completed` / `async_launched`、`isAsync`、`content` 块、`backgroundTaskId`、`totalTokens`、`errorMsg`，并兼容旧历史 `status=running`、`run_in_background=true` 与 `key=value` 观察文本。
 - 后台启动回执投影为运行中 Agent（`runInBackground=true`，`backgroundTaskId` 缺失时取 `agentId`）；只有真实数据才显示 `totalTokens`。
-- `agentRuntimeProjector.ts` 把上述字段透传到 `AgentMember` 与 Dock 子 Agent 项；`conversationToolTask.ts` 把 `subagent` 行映射为旧卡片模型时保留 `agentId` / `backgroundTaskId` / `totalTokens` / `errorMsg` / `subAgentPhase` / 子会话身份。
+- `agentRuntimeProjector.ts` 把上述字段透传到 `AgentMember` 与 Dock 子 Agent 项；`conversation/render/toolCardModel.ts` 直接把 `subagent` 行映射成 `presentation.kind=agent`，保留 `agentId` / `backgroundTaskId` / `totalTokens` / `errorMsg` / `subAgentPhase` / 子会话身份。旧 `conversationToolTask.ts` 已删除。
 - `subAgentPhase` 与 `subagent_end` 是终态单向锁：迟到的 `async_launched` / `running` 回执不能把已完成卡片改回运行态。
 - `SendMessage` 仅 `delivery=resumed_background`（或历史续跑标记）进入后台续跑卡；`queued` / `steered` 保持普通回执，失败按错误展示。
+- `AgentList` / `TaskStop` 永远走普通工具卡；`Agent` / `Task` 没有真实派发身份（`agentId` / `childSessionId`）或派发失败/被拒绝时也不生成 Agent 卡。前端 `toolCardModel.ts` 对缺少身份的 `display.kind=agent` 再降级为 generic 兜底。
 - `SubAgentToolCall` 异步启动卡显示运行态与“后台”chip；不渲染文件路径、`outputFile` 或 `canReadOutputFile`。
+
+### 工具卡 Display 协议（2026-12-16）
+
+- canonical 工具卡只消费 `ToolCallPayload.output.display`。`display.kind` 是唯一卡片类型：
+  `text / command / file_diff / read / browser / deep_search / agent / artifacts / mcp`。
+- `ui/src/conversation/protocol/rows.ts` 的 `normalizeToolDisplay()` 在 wire 边界做白名单归一化；
+  未知 `kind` 降级为 `text`，未知字段丢弃，不再把任意 JSON 传进 renderer。
+- `ui/src/conversation/render/toolCardModel.ts` 的 `toToolCardModel(row)` 只读 row；
+  `presentation` 由 display 生成，不再读 `messageType / stage / resultMap / rawResult / argumentsRaw`。
+- `ToolCardModel` 不再保留 `messageType / rawResult / resultText / patch / files`；
+  文件差异只从 `display.kind=file_diff` 取，读取片段只从 `display.kind=read` 取，
+  进度只从 `display.kind=mcp` 取。
+- `toolRegistry` 继续按 `presentation.kind` 分流：`generic / edit / read / mcp / agent /
+  browser / deep_search`；`command / artifacts` 走 generic 渲染器，但语义仍来自 display。
+- 精品 Conversation 详情与主会话共用 `ConversationSnapshot`：只读入口把行快照
+  注入 `ChatView.readOnlyProjection`，不保留任何旧任务适配层。
 
 ### 单轮只读展示回放（2026-12-15）
 
@@ -266,16 +287,13 @@ sequence`，`RESYNC` 表示整目录重拉；后端按物理目录去重，同�
 - `ui/dist-doc/` 是构建产物，不应作为源码入口。
 - 前端源码文件数量大，但真正需要优先维护的是 `ChatView`、`Dialogue`、`services`、`hooks`、`utils/timeline` 这几组。
 - `ChatView` 的边界按职责拆：会话文件/产物缓存在 `ChatView/useSessionFileTasks.ts`，
-  稳定身份与快照辅助在 `ChatView/sessionFiles.ts`，待打开 tab 意图在
-  `ChatView/workspaceTabIntents.ts`，流式纯状态函数在
-  `ChatView/stream/streamStateHelpers.ts`；`index.tsx` 只保留布局与接线。
+  待打开 tab 意图在 `ChatView/workspaceTabIntents.ts`，流式纯状态函数在
+  `ChatView/streamState.ts`；`index.tsx` 只保留布局与接线。
 - 有相当多行为约束靠测试固化，而不是单独的说明文档；修改时应先看对应测试名。
 - 服务端会话行投影已接入子 Agent 面板和主会话（含运行中），并按 run 游标支持
   “加载更早记录”。普通主会话的旧展示分支已删除；`combineData` /
-  `handleTaskData` 已不存在。`chat.tasks` 只作为 canonical 行的只读适配，
-  供名册、工作区和视觉叶子复用；`multiAgent.tasks` 读取已退役。非展示消费者的
-  入参类型统一为 `CHAT.SessionTurnSummary`，不再用 `as unknown as CHAT.ChatItem`
-  伪造会话对象。
+  `handleTaskData`、`chat.tasks`、`multiAgent.tasks` 均已不存在。
+  非展示消费者统一使用 `TurnRenderUnit` / `ToolCardModel`。
 
 ## 相关决策
 
@@ -295,13 +313,13 @@ sequence`，`RESYNC` 表示整目录重拉；后端按物理目录去重，同�
   - `ui/src/conversation/data/useConversationProjection.ts`
   - `ui/src/components/Dialogue/AgentDetailPanel.tsx`
   - `ui/src/components/ActionView/useWorkspaceDirectoryBrowser.ts`
-  - `ui/src/components/Dialogue/Timeline.tsx`
+  - `ui/src/conversation/render/ConversationTimeline.tsx`
   - `ui/src/services/agentRun.ts`
-  - `ui/src/utils/chat.ts`
+  - `ui/src/conversation/render/buildTurnRenderUnits.ts`
   - `ui/src/utils/conversationHistory.ts`
 - 保护测试：
-  - `ui/src/components/ChatView/streamState.test.ts`
-  - `ui/src/utils/chat.test.ts`
+  - `ui/src/conversation/data/conversationProjectionStore.test.ts`
+  - `ui/src/conversation/render/buildTurnRenderUnits.test.ts`
   - `ui/src/conversation/render/ConversationTurnView.test.tsx`
   - `ui/src/components/Dialogue/AgentDetailPanel.test.tsx`
   - `ui/src/components/ChatView/AgentPreviewTab.test.tsx`

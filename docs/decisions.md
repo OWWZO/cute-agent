@@ -23,7 +23,7 @@ superseded_by:
 - 主要代码入口：
   - `Cute-agent-case/src/main/java/org/wwz/ai/application/agent/execute/AgentExecuteStrategy.java`
   - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/ledger/impl/AgentExecutionRecorderImpl.java`
-  - `ui/src/conversation/render/rowsToChatItems.ts`
+  - `ui/src/conversation/render/buildTurnRenderUnits.ts`
   - `Cute-agent-case/src/main/java/org/wwz/ai/application/agent/execute/WorkingMemoryHydration.java`
 - 关键数据表 / 事件字段：`eventSeq`、`itemId`、`working_memory_*`、`ai_agent_dialogue_run`
 - 保护测试：

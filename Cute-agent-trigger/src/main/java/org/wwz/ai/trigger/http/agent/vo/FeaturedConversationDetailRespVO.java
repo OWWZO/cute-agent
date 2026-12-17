@@ -39,5 +39,6 @@ public class FeaturedConversationDetailRespVO {
 
     private String contentUnavailableReason;
 
-    private ConversationHistoryPageRespVO historyDetail;
+    /** 会话轻量历史摘要；正文由 {@code /rows} 返回的 canonical 行提供。 */
+    private ConversationHistoryPageRespVO history;
 }

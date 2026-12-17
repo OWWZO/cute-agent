@@ -34,9 +34,9 @@ superseded_by:
   - `ui/src/components/Dialogue/AskUserQuestionCard.tsx`
   - `ui/src/components/Dialogue/PlanApprovalCard.tsx`
 - 保护测试：
-  - `ui/src/components/ChatView/hitlDockModel.test.ts`
+  - `ui/src/components/ChatView/hitlDockFromRows.test.ts`
   - `ui/src/utils/hitlResumeIntent.test.ts`
-  - `ui/src/components/ChatView/streamState.test.ts`
+  - `ui/src/conversation/render/hitlCardModel.test.ts`
 
 ## 字段 / 契约来源
 

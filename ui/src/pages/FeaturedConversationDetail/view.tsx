@@ -4,19 +4,22 @@ import { ArrowLeft } from "lucide-react";
 import { Link } from "react-router-dom";
 
 import ChatView from "@/components/ChatView";
+import type { ConversationProjectionView } from "@/conversation/data/useConversationProjection";
 import { ROUTES } from "@/router/routes";
 import type { FeaturedConversationDetail } from "@/services/featuredConversation";
-import {
-  hydrateConversationFromReplayFrames,
-  isHistoryDetailEmpty,
-} from "@/utils/conversationHistory";
+import { toConversationHistory } from "@/utils/conversationHistory";
 
 type FeaturedConversationDetailViewProps = {
   embedded?: boolean;
   loading: boolean;
   detail: FeaturedConversationDetail | null;
+  /** 当前精品 ID；只读子 Agent 面板按父级精品授权加载子会话行。 */
+  featuredId?: string;
+  /** 精品会话的 canonical 行投影；由页面层加载，view 只负责渲染。 */
+  projection?: ConversationProjectionView | null;
+  /** 行快照读取失败：展示只读不可用态，不回退旧 replayFrames。 */
+  projectionFailed?: boolean;
   onBack?: () => void;
-  onRequestRunReplay?: (requestId: string) => Promise<unknown> | void;
 };
 
 function resolveUnavailableReason(detail: FeaturedConversationDetail) {
@@ -29,13 +32,12 @@ function resolveUnavailableReason(detail: FeaturedConversationDetail) {
 export function FeaturedConversationDetailView(
   props: FeaturedConversationDetailViewProps
 ) {
-  const conversation =
-    props.detail?.historyDetail &&
-    !isHistoryDetailEmpty(props.detail.historyDetail)
-      ? hydrateConversationFromReplayFrames(props.detail.historyDetail)
-      : null;
+  const conversation = props.detail?.history
+    ? toConversationHistory(props.detail.history)
+    : null;
+  const { projection, projectionFailed: failed = false } = props;
   const hasRenderableContent = Boolean(
-    conversation && conversation.chatList.length > 0
+    conversation && (conversation.runCount ?? 0) > 0
   );
 
   if (props.loading) {
@@ -82,7 +84,7 @@ export function FeaturedConversationDetailView(
         <div className="pointer-events-auto">{backControl}</div>
       </div>
 
-      {!detail.contentAvailable || !hasRenderableContent ? (
+      {!detail.contentAvailable || !hasRenderableContent || failed ? (
         <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-8 pt-16 sm:px-6">
           <div className="mx-auto max-w-[720px] rounded-3xl border border-dashed border-[var(--chat-border)] bg-[var(--chat-surface)] px-6 py-10 sm:px-8">
             <div className="text-ui-xl font-semibold tracking-[-0.02em] text-[var(--chat-text)]">
@@ -110,9 +112,10 @@ export function FeaturedConversationDetailView(
             }}
             product={undefined}
             conversation={conversation!}
+            featuredId={props.featuredId ?? detail.featuredId}
+            readOnlyProjection={projection ?? undefined}
             readOnly
             onConversationChange={() => {}}
-            onRequestRunReplay={props.onRequestRunReplay}
           />
         </div>
       )}

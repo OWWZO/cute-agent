@@ -78,11 +78,11 @@ superseded_by:
 ## ACK 丢失时的恢复
 
 `resume` 返回前断网时，前端不能直接判定失败：此时卡片可能已经被 claim，
-续跑 run 也可能已经建好。正确做法是先按 `resumeRequestId` 查账本：
+续跑 run 也可能已经建好。正确做法是先按 `resumeRequestId` 查 canonical 快照：
 
-- 查得到 run（`GET /api/agent/conversation/runs/{requestId}/replay` 成功）→ 按成功处理，
+- 快照里已有这一轮的 `turnHeader`（`GET .../sessions/{sessionId}/rows`）→ 按成功处理，
   继续订阅这一轮的观察流；
-- 返回 `0005 RUN_PENDING` → run 行还没建，短窗口内重试（当前 4 次，间隔递增）；
+- 暂时查不到该轮 → run 行还没建，短窗口内重试（当前 4 次，间隔递增）；
 - 明确失败（4xx / run 始终不存在）→ 把源 run 的待决卡片恢复成 `WAITING_INPUT`，
   让用户可以重新决策，而不是留下「卡片已消费 + 界面工作中」的半状态。
 

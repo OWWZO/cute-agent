@@ -33,13 +33,13 @@ superseded_by:
   - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/tool/common/canvas/CanvasPublishTool.java`
   - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/tool/canvas/CanvasPublishArgSalvage.java`
   - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/agent/ToolExecutionPipeline.java`
-  - `ui/src/utils/chat/toolCalls.ts`
-  - `ui/src/utils/chat.ts`
+  - `ui/src/conversation/render/toolCardModel.ts`
+  - `ui/src/components/Dialogue/tools/GenericToolCall.tsx`
 - 保护测试：
   - `Cute-agent-app/src/test/java/org/wwz/ai/test/domain/canvas/CanvasPublishToolTest.java`
   - `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/canvas/CanvasPublishArgSalvageTest.java`
-  - `ui/src/utils/chat/toolCalls.test.ts`
-  - `ui/src/utils/chat.test.ts`
+  - `ui/src/conversation/render/toolCardModel.test.ts`
+  - `ui/src/components/Dialogue/tools/toolRegistry.test.ts`
 
 ## 参数与语义
 

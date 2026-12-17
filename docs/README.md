@@ -191,7 +191,7 @@
 - [`reference/llm-failure-classification-contract.md`](reference/llm-failure-classification-contract.md)：LLM 失败分类、取消与用户提示
 - [`reference/webfetch-error-taxonomy.md`](reference/webfetch-error-taxonomy.md)：cute-tool WebFetch 结构化错误码
 - [`reference/local-collector-script-contract.md`](reference/local-collector-script-contract.md)：独立本地采集脚本边界
-- [`reference/featured-conversation-publication-contract.md`](reference/featured-conversation-publication-contract.md)：精选会话公网发布与 replay 越权边界
+- [`reference/featured-conversation-publication-contract.md`](reference/featured-conversation-publication-contract.md)：精选会话公网发布与只读行边界
 - [`reference/agent-browser-session-contract.md`](reference/agent-browser-session-contract.md)：Agent Browser 云端会话与凭证脱敏
 - [`reference/session-todo-contract.md`](reference/session-todo-contract.md)：会话 Todo 整表替换与持久化一致性
 - [`reference/code-interpreter-permission-and-runtime-guard-contract.md`](reference/code-interpreter-permission-and-runtime-guard-contract.md)：代码解释器权限与运行时 I/O 守卫
@@ -313,6 +313,7 @@
 - [`plans/active/2026-12-14-zcode-agent-roster-and-background-result-alignment-plan.md`](plans/active/2026-12-14-zcode-agent-roster-and-background-result-alignment-plan.md)：ZCode 式会话级 Agent 名册与后台结果轮次对齐移植计划
 - [`plans/active/2026-12-14-turn-replay-display-plan.md`](plans/active/2026-12-14-turn-replay-display-plan.md)：单轮执行轨迹回放（只读展示）开发计划：复用同一渲染链路与子 Agent 树
 - [`plans/active/2026-12-16-tool-card-display-protocol-and-legacy-removal-plan.md`](plans/active/2026-12-16-tool-card-display-protocol-and-legacy-removal-plan.md)：工具卡 Display 协议与旧前端结构彻底移除计划
+- [`plans/active/2026-12-16-canonical-single-source-legacy-removal-plan.md`](plans/active/2026-12-16-canonical-single-source-legacy-removal-plan.md)：会话展示单一事实源与旧 chatList/CHAT.Task 链路彻底移除计划
 - [`plans/archive/`](plans/archive/)
 - [`plans/archive/2026-12/2026-12-07-get-data-streaming-workspace-integration-plan.md`](plans/archive/2026-12/2026-12-07-get-data-streaming-workspace-integration-plan.md)：get_data 流式展示与主对话工作区集成计划（已完成）
 - [`plans/MIGRATION-MAP.md`](plans/MIGRATION-MAP.md)

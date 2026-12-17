@@ -4,7 +4,7 @@ type: reference
 status: active
 owner: wwz
 created: 2026-12-15
-last_reviewed: 2026-12-15
+last_reviewed: 2026-12-16
 verified_commit: working-tree
 scope: domain tool contract + registry + budget + plan-mode gate
 source_zread:
@@ -150,7 +150,6 @@ superseded_by:
 | `workspace_read` | `file_path`/`filePath` → `path`；`offset` → `start_line`；`limit` → `line_count` |
 | `workspace_write/edit/list/glob/grep` | `file_path`/`filePath` → `path` |
 | `bash` | `timeout` → `timeout_sec` |
-| `TaskStop` | `agent_id` → `task_id` |
 
 ## 兼容边界与未完成阶段
 

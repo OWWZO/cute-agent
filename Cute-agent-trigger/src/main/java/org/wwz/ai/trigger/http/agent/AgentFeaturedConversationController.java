@@ -7,10 +7,10 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.wwz.ai.api.response.Response;
+import org.wwz.ai.application.agent.conversation.ConversationProtocol;
+import org.wwz.ai.application.agent.conversation.ConversationSnapshot;
 import org.wwz.ai.application.agent.featured.FeaturedConversationPublicQueryApplicationService;
-import org.wwz.ai.domain.agent.ledger.model.ConversationHistoryDetail;
 import org.wwz.ai.domain.agent.ledger.model.ConversationHistoryPage;
-import org.wwz.ai.domain.agent.ledger.model.ConversationRunReplay;
 import org.wwz.ai.domain.agent.ledger.model.ConversationRunSummary;
 import org.wwz.ai.domain.agent.ledger.model.FeaturedConversationCardView;
 import org.wwz.ai.domain.agent.ledger.model.FeaturedConversationPageResult;
@@ -19,7 +19,6 @@ import org.wwz.ai.trigger.http.agent.mapper.ConversationRunReplayVoMapper;
 import org.wwz.ai.trigger.http.agent.vo.ConversationHistoryPageRespVO;
 import org.wwz.ai.trigger.http.agent.vo.FeaturedConversationCardRespVO;
 import org.wwz.ai.trigger.http.agent.vo.FeaturedConversationDetailRespVO;
-import org.wwz.ai.trigger.http.agent.vo.ConversationRunReplayRespVO;
 import org.wwz.ai.trigger.http.agent.vo.ConversationRunSummaryRespVO;
 import org.wwz.ai.trigger.http.agent.vo.PageRespVO;
 import org.wwz.ai.types.enums.ResponseCode;
@@ -93,21 +92,80 @@ public class AgentFeaturedConversationController {
                 .build();
     }
 
-    @GetMapping("/{featuredId}/runs/{requestId}/replay")
-    public Response<ConversationRunReplayRespVO> replay(
+    /**
+     * 精品会话的 canonical 展示行。
+     *
+     * <p>与真实会话共用 {@code ConversationSnapshot} 协议，前端只做只读投影；
+     * 不暴露实时流，也不提供 run 级回放。</p>
+     */
+    @GetMapping("/{featuredId}/rows")
+    public Response<ConversationSnapshot> rows(
             @PathVariable("featuredId") String featuredId,
-            @PathVariable("requestId") String requestId
+            @RequestParam(name = "tailRuns", required = false) Integer tailRuns,
+            @RequestParam(name = "detail", required = false) String detail,
+            @RequestParam(name = "protocolVersion", required = false) String protocolVersion
     ) {
         try {
-            ConversationRunReplay replay =
-                    featuredConversationPublicQueryApplicationService.queryRunReplay(featuredId, requestId);
-            return Response.<ConversationRunReplayRespVO>builder()
+            if (!ConversationProtocol.isCompatible(protocolVersion)) {
+                throw new IllegalArgumentException("页面协议版本不兼容，请刷新或升级客户端");
+            }
+            ConversationSnapshot snapshot =
+                    featuredConversationPublicQueryApplicationService.querySessionRows(
+                            featuredId,
+                            tailRuns,
+                            detail
+                    );
+            if (snapshot == null) {
+                throw new IllegalArgumentException("精品会话内容不存在");
+            }
+            return Response.<ConversationSnapshot>builder()
                     .code(ResponseCode.SUCCESS.getCode())
                     .info(ResponseCode.SUCCESS.getInfo())
-                    .data(ConversationRunReplayVoMapper.toRespVO(replay))
+                    .data(snapshot)
                     .build();
         } catch (Exception exception) {
-            return Response.<ConversationRunReplayRespVO>builder()
+            return Response.<ConversationSnapshot>builder()
+                    .code(ResponseCode.UN_ERROR.getCode())
+                    .info(exception.getMessage())
+                    .build();
+        }
+    }
+
+    /**
+     * 只读子会话 canonical 展示行。
+     *
+     * <p>仅当子会话属于已上线精品会话时返回；公共页面打开子 Agent 面板时
+     * 用它加载同一协议的只读投影，不需要登录态，也不建立实时流。</p>
+     */
+    @GetMapping("/{featuredId}/sub-sessions/{childSessionId}/rows")
+    public Response<ConversationSnapshot> childRows(
+            @PathVariable("featuredId") String featuredId,
+            @PathVariable("childSessionId") String childSessionId,
+            @RequestParam(name = "tailRuns", required = false) Integer tailRuns,
+            @RequestParam(name = "detail", required = false) String detail,
+            @RequestParam(name = "protocolVersion", required = false) String protocolVersion
+    ) {
+        try {
+            if (!ConversationProtocol.isCompatible(protocolVersion)) {
+                throw new IllegalArgumentException("页面协议版本不兼容，请刷新或升级客户端");
+            }
+            ConversationSnapshot snapshot =
+                    featuredConversationPublicQueryApplicationService.queryChildSessionRows(
+                            featuredId,
+                            childSessionId,
+                            tailRuns,
+                            detail
+                    );
+            if (snapshot == null) {
+                throw new IllegalArgumentException("精品子会话内容不存在");
+            }
+            return Response.<ConversationSnapshot>builder()
+                    .code(ResponseCode.SUCCESS.getCode())
+                    .info(ResponseCode.SUCCESS.getInfo())
+                    .data(snapshot)
+                    .build();
+        } catch (Exception exception) {
+            return Response.<ConversationSnapshot>builder()
                     .code(ResponseCode.UN_ERROR.getCode())
                     .info(exception.getMessage())
                     .build();
@@ -146,31 +204,13 @@ public class AgentFeaturedConversationController {
                 .contentLastActiveAt(detail.getContentLastActiveAt())
                 .contentAvailable(detail.getContentAvailable())
                 .contentUnavailableReason(detail.getContentUnavailableReason())
-                .historyDetail(toHistoryPageRespVO(detail.getHistoryPage(), detail.getHistoryDetail()))
+                .history(toHistoryPageRespVO(detail.getHistoryPage()))
                 .build();
     }
 
-    private ConversationHistoryPageRespVO toHistoryPageRespVO(ConversationHistoryPage page,
-                                                              ConversationHistoryDetail legacyDetail) {
-        if (page == null && legacyDetail == null) {
-            return null;
-        }
+    private ConversationHistoryPageRespVO toHistoryPageRespVO(ConversationHistoryPage page) {
         if (page == null) {
-            return ConversationHistoryPageRespVO.builder()
-                    .sessionId(legacyDetail.getSessionId())
-                    .title(legacyDetail.getTitle())
-                    .status(ConversationRunReplayVoMapper.toStatusLabel(legacyDetail.getStatus()))
-                    .collaborationMode(legacyDetail.getCollaborationMode())
-                    .mainAgentKey(legacyDetail.getMainAgentKey())
-                    .runCount(legacyDetail.getRunCount())
-                    .finishedRunCount(legacyDetail.getFinishedRunCount())
-                    .failedRunCount(legacyDetail.getFailedRunCount())
-                    .startedAt(legacyDetail.getStartedAt())
-                    .lastActiveAt(legacyDetail.getLastActiveAt())
-                    .runs(legacyDetail.getRuns() == null ? List.of() : legacyDetail.getRuns().stream()
-                            .map(this::toLegacyRunSummary)
-                            .collect(Collectors.toList()))
-                    .build();
+            return null;
         }
         return ConversationHistoryPageRespVO.builder()
                 .sessionId(page.getSessionId())
@@ -194,18 +234,6 @@ public class AgentFeaturedConversationController {
                         .collect(Collectors.toList()))
                 .nextCursor(page.getNextCursor())
                 .hasMore(page.isHasMore())
-                .build();
-    }
-
-    private ConversationRunSummaryRespVO toLegacyRunSummary(ConversationHistoryDetail.ConversationRunDetail run) {
-        return ConversationRunSummaryRespVO.builder()
-                .requestId(run.getRequestId())
-                .status(ConversationRunReplayVoMapper.toStatusLabel(run.getStatus()))
-                .queryPreview(run.getQueryText())
-                .finalSummaryPreview(run.getFinalSummaryText())
-                .finalSummaryText(run.getFinalSummaryText())
-                .startedAt(run.getStartedAt())
-                .finishedAt(run.getFinishedAt())
                 .build();
     }
 

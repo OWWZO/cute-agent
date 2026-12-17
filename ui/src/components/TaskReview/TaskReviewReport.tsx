@@ -834,6 +834,17 @@ export function TaskReviewReport({ job }: { job: TaskReviewJob }) {
         description="只展示有正文的助手回复；没有正文的模型步骤不显示，但工具调用会完整保留。"
         icon={<Clock3 className="size-[18px]" />}
       >
+        {job.scope === "tree" ? (
+          <div className="mb-4 flex flex-wrap items-center gap-2 text-ui-sm text-[var(--chat-text-muted)]">
+            <span className="rounded-full bg-[var(--chat-surface-soft)] px-2.5 py-1">
+              共 {fast.subject.sessions?.length || 0} 个会话 ·{" "}
+              {fast.subject.runCount} 个 Run
+            </span>
+            <span className="rounded-full bg-[var(--chat-surface-soft)] px-2.5 py-1">
+              根会话 {fast.subject.rootSessionId || fast.subject.sessionId || "—"}
+            </span>
+          </div>
+        ) : null}
         <div className="space-y-5">
           {fast.runs.map((run) => {
             const assistantSteps = (run.timeline?.steps || []).filter(

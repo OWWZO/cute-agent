@@ -46,7 +46,7 @@ public final class AuthenticationFilter extends OncePerRequestFilter {
                 || path.startsWith("/actuator/health")
                 || "/api/agent/featured-conversations".equals(path)
                 || "/api/agent/featured-conversations/".equals(path)
-                || "/api/agent/featured-conversations/home".equals(path)
+                || path.startsWith("/api/agent/featured-conversations/")
                 // Relay handshakes authenticate with the pairing token in the WebSocket interceptor.
                 || "/api/agent/browser/relay".equals(path)
                 || "/api/agent/browser/relay/".equals(path)

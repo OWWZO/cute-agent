@@ -36,17 +36,16 @@ describe("featuredConversation service", () => {
     });
   });
 
-  it("requests featured replay by featuredId and requestId", async () => {
-    getMock.mockResolvedValueOnce({});
+  it("requests child rows from the published parent featured session", async () => {
+    getMock.mockResolvedValueOnce({ rows: [] });
     const { featuredConversationApi } = await import("./featuredConversation");
 
-    await featuredConversationApi.getFeaturedRunReplay(
-      "featured-001",
-      "request-001"
-    );
+    await featuredConversationApi.getChildRows("featured-1", "sub-1", 20, "full");
 
     expect(getMock).toHaveBeenCalledWith(
-      "/api/agent/featured-conversations/featured-001/runs/request-001/replay"
+      "/api/agent/featured-conversations/featured-1/sub-sessions/sub-1/rows",
+      expect.objectContaining({ tailRuns: 20, detail: "full" }),
+      { silent: true }
     );
   });
 });

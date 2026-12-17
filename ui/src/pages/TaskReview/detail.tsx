@@ -6,6 +6,9 @@ import { getTaskReviewJob, type TaskReviewJob } from "@/services/taskReview";
 import { ROUTES } from "@/router/routes";
 
 const TERMINAL = new Set(["completed", "partial", "failed", "cancelled"]);
+const POLL_INTERVAL_MS = 1000;
+const POLL_RETRY_MS = 2000;
+const POLL_MAX_WAIT_MS = 10 * 60 * 1000;
 
 const STAGE_LABELS: Record<string, string> = {
   exporting: "导出轨迹",
@@ -48,10 +51,15 @@ export default function TaskReviewDetailPage() {
   useEffect(() => {
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    const deadline = Date.now() + POLL_MAX_WAIT_MS;
     const poll = async () => {
       const next = await load();
-      if (cancelled || !next || TERMINAL.has(next.status)) return;
-      timer = setTimeout(poll, 1000);
+      if (cancelled || (next && TERMINAL.has(next.status))) return;
+      if (Date.now() >= deadline) {
+        setError("复盘仍在进行，请稍后手动刷新查看结果");
+        return;
+      }
+      timer = setTimeout(poll, next ? POLL_INTERVAL_MS : POLL_RETRY_MS);
     };
     void poll();
     return () => {
@@ -65,6 +73,21 @@ export default function TaskReviewDetailPage() {
     await load();
     setRefreshing(false);
   };
+
+  const scopeLabel =
+    job?.scope === "tree"
+      ? [
+          "整棵 Agent 树",
+          job.fast.subject.sessions?.length
+            ? `${job.fast.subject.sessions.length} 个会话`
+            : "",
+          job.fast.subject.runCount ? `${job.fast.subject.runCount} 个 Run` : "",
+        ]
+          .filter(Boolean)
+          .join(" · ")
+      : job?.requestIds?.length
+        ? `${job.requestIds.length} 个 Run`
+        : "";
 
   return (
     <main className="relative min-h-screen overflow-hidden bg-[var(--chat-nav)] text-[var(--chat-text)]">
@@ -84,8 +107,10 @@ export default function TaskReviewDetailPage() {
               {job?.title || "任务复盘"}
             </h1>
             <p className="mt-2 truncate text-ui-sm text-[var(--chat-text-muted)]">
-              {job?.requestIds?.length
-                ? `${job.requestIds.length} 个 Run · ${job.requestIds.join(" / ")}`
+              {job
+                ? [scopeLabel, job.requestIds?.join(" / ")]
+                    .filter(Boolean)
+                    .join(" · ") || "正在读取任务"
                 : "正在读取任务"}
             </p>
           </div>

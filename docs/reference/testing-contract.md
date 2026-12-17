@@ -40,7 +40,7 @@ superseded_by:
 | LLM 记账 | `Cute-agent-app/src/test/java/org/wwz/ai/test/domain/AgentExecutionRecorderLlmInvocationGuardTest.java` |
 | 工作记忆 hydrate | `Cute-agent-case/src/test/java/org/wwz/ai/test/application/agent/execute/WorkingMemoryHydrationTest.java` |
 | Timeline 投影 | `ui/src/conversation/render/ConversationTurnView.test.tsx`、`ui/src/conversation/protocol/rows.test.ts` |
-| HITL 恢复 | `ui/src/utils/askUserRestore.test.ts`、`ui/src/utils/planApprovalRestore.test.ts` |
+| HITL 恢复 | `ui/src/utils/hitlResumeIntent.test.ts`、`ui/src/components/ChatView/hitlDockFromRows.test.ts` |
 | 后台结算 | `Cute-agent-app/src/test/java/org/wwz/ai/test/application/agent/run/SessionInboxWakeAdapterTest.java` |
 
 ## 默认值来源

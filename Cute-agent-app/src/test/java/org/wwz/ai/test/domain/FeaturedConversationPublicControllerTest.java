@@ -4,17 +4,16 @@ import org.junit.Assert;
 import org.junit.Test;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.wwz.ai.api.response.Response;
+import org.wwz.ai.application.agent.conversation.ConversationSnapshot;
 import org.wwz.ai.application.agent.featured.FeaturedConversationPublicQueryApplicationService;
-import org.wwz.ai.domain.agent.ledger.model.ConversationHistoryDetail;
-import org.wwz.ai.domain.agent.ledger.model.ConversationRunReplay;
-import org.wwz.ai.domain.agent.ledger.model.DialogueRunView;
+import org.wwz.ai.domain.agent.conversation.ConversationRowStatus;
+import org.wwz.ai.domain.agent.ledger.model.ConversationHistoryPage;
 import org.wwz.ai.domain.agent.ledger.model.FeaturedConversationCardView;
 import org.wwz.ai.domain.agent.ledger.model.FeaturedConversationPageResult;
 import org.wwz.ai.domain.agent.ledger.model.FeaturedConversationPublicDetail;
 import org.wwz.ai.trigger.http.agent.AgentFeaturedConversationController;
 import org.wwz.ai.trigger.http.agent.vo.FeaturedConversationCardRespVO;
 import org.wwz.ai.trigger.http.agent.vo.FeaturedConversationDetailRespVO;
-import org.wwz.ai.trigger.http.agent.vo.ConversationRunReplayRespVO;
 import org.wwz.ai.trigger.http.agent.vo.PageRespVO;
 import org.wwz.ai.types.enums.ResponseCode;
 
@@ -83,7 +82,7 @@ public class FeaturedConversationPublicControllerTest {
                 .contentLastActiveAt(null)
                 .contentAvailable(false)
                 .contentUnavailableReason("session_history_missing")
-                .historyDetail(null)
+                .historyPage(null)
                 .build();
         AgentFeaturedConversationController controller = new AgentFeaturedConversationController();
         ReflectionTestUtils.setField(
@@ -100,23 +99,17 @@ public class FeaturedConversationPublicControllerTest {
                 "session_history_missing",
                 response.getData().getContentUnavailableReason()
         );
-        Assert.assertNull(response.getData().getHistoryDetail());
+        Assert.assertNull(response.getData().getHistory());
     }
 
     @Test
-    public void shouldExposeFeaturedSingleRunReplay() {
+    public void shouldExposeFeaturedCanonicalRows() {
         StubFeaturedConversationPublicQueryApplicationService service =
                 new StubFeaturedConversationPublicQueryApplicationService();
-        service.replay = ConversationRunReplay.builder()
-                .run(DialogueRunView.builder()
-                        .runUid("req-featured-001")
-                        .requestId("req-featured-001")
-                        .sessionId("session-demo-001")
-                        .status(1)
-                        .queryText("精品 replay")
-                        .finalSummaryText("featured summary")
-                        .build())
-                .replayFrames(List.of())
+        service.snapshot = ConversationSnapshot.builder()
+                .sessionId("session-demo-001")
+                .status(ConversationRowStatus.COMPLETED)
+                .rows(List.of())
                 .build();
         AgentFeaturedConversationController controller = new AgentFeaturedConversationController();
         ReflectionTestUtils.setField(
@@ -125,12 +118,34 @@ public class FeaturedConversationPublicControllerTest {
                 service
         );
 
-        Response<ConversationRunReplayRespVO> response = controller.replay(
-                "featured-demo-001", "req-featured-001");
+        Response<ConversationSnapshot> response = controller.rows(
+                "featured-demo-001", 20, null, "3.0");
 
         Assert.assertEquals(ResponseCode.SUCCESS.getCode(), response.getCode());
-        Assert.assertEquals("SUCCESS", response.getData().getStatus());
-        Assert.assertEquals("featured summary", response.getData().getFinalSummaryText());
+        Assert.assertEquals("session-demo-001", response.getData().getSessionId());
+    }
+
+    @Test
+    public void shouldExposeFeaturedChildSessionRows() {
+        StubFeaturedConversationPublicQueryApplicationService service =
+                new StubFeaturedConversationPublicQueryApplicationService();
+        service.childSnapshot = ConversationSnapshot.builder()
+                .sessionId("sub-demo-001")
+                .status(ConversationRowStatus.COMPLETED)
+                .rows(List.of())
+                .build();
+        AgentFeaturedConversationController controller = new AgentFeaturedConversationController();
+        ReflectionTestUtils.setField(
+                controller,
+                "featuredConversationPublicQueryApplicationService",
+                service
+        );
+
+        Response<ConversationSnapshot> response = controller.childRows(
+                "featured-demo-001", "sub-demo-001", 20, "full", "3.0");
+
+        Assert.assertEquals(ResponseCode.SUCCESS.getCode(), response.getCode());
+        Assert.assertEquals("sub-demo-001", response.getData().getSessionId());
     }
 
     private static final class StubFeaturedConversationPublicQueryApplicationService
@@ -147,15 +162,16 @@ public class FeaturedConversationPublicControllerTest {
                 .publishedAt(LocalDateTime.of(2026, 7, 6, 10, 0, 0))
                 .contentLastActiveAt(LocalDateTime.of(2026, 7, 6, 11, 0, 0))
                 .contentAvailable(true)
-                .historyDetail(
-                        ConversationHistoryDetail.builder()
+                .historyPage(
+                        ConversationHistoryPage.builder()
                                 .sessionId("session-demo-001")
                                 .title("原会话")
                                 .build()
                 )
                 .build();
 
-        private ConversationRunReplay replay;
+        private ConversationSnapshot snapshot;
+        private ConversationSnapshot childSnapshot;
 
         StubFeaturedConversationPublicQueryApplicationService() {
             super(null, null, null);
@@ -194,8 +210,18 @@ public class FeaturedConversationPublicControllerTest {
         }
 
         @Override
-        public ConversationRunReplay queryRunReplay(String featuredId, String requestId) {
-            return replay;
+        public ConversationSnapshot querySessionRows(String featuredId,
+                                                     Integer tailRuns,
+                                                     String detail) {
+            return snapshot;
+        }
+
+        @Override
+        public ConversationSnapshot queryChildSessionRows(String featuredId,
+                                                          String childSessionId,
+                                                          Integer tailRuns,
+                                                          String detail) {
+            return childSnapshot;
         }
     }
 }

@@ -51,11 +51,11 @@ superseded_by:
 身份候选还必须带上自己的来源作用域：命中某个候选后，
 `sourceSessionId / sourceRequestId` 与 `childSessionId / childRequestId` 必须来自
 同一个候选。只取子身份、却沿用外层主会话的来源，会让嵌套预览去错误的
-`chatList` 扫卡。
+会话扫卡。
 
 `buildAgentPreviewIdentity` 在打开入口统一生成快照：
-工具卡身份来自 `resolveSubAgentDisplay` 与 `resultMap.toolCallId`，
-source 身份来自当前 chat 的 `sessionId` / `requestId`，必要时用 `fallbackSessionId`。
+工具卡身份来自 canonical `subagent` 行的 `toolCallId` / `childSessionId`，
+source 身份来自当前行的 `sessionId` / `runId`，必要时用 `fallbackSessionId`。
 
 从子会话面板继续下钻孙 Agent 时，`fallbackSessionId` 必须优先取当前 tab 解析出的
 `childSessionId`，其次取当前预览的 `sourceSessionId`；
@@ -91,7 +91,7 @@ source 身份来自当前 chat 的 `sessionId` / `requestId`，必要时用 `fal
 - 必带真实 `childSessionId` 作为下钻身份，可用 `toolCallId` / `agentId` 补展示身份；
 - 展示名取 `running.title`，缺失时回退“子 Agent + childSessionId 后缀”；
 - `hostChat` 只用于查找父卡，找不到时仍以名册条目合成只读详情卡，不因父卡不在
-  当前 `chatList` 就判定身份缺失或清空条目；
+  当前行集合就判定身份缺失或清空条目；
 - 展开/收起轨迹、加载更早轮次只补行，不得改变名册数量、顺序或入口可见性。
 
 预览身份解析仍以 `(childSessionId, childRequestId)` 为一对；名册占位只能提供
@@ -104,7 +104,7 @@ source 身份来自当前 chat 的 `sessionId` / `requestId`，必要时用 `fal
 `previewIdentity.sourceSessionId` 读取对应会话时间线；空态判断在 `AgentDetailPanel`，
 宿主不得提前短路：
 
-- `ChatView.renderAgentTab` 不得因为「主会话 `chatList` 里扫不到父卡」就判定历史身份缺失；
+- `ChatView.renderAgentTab` 不得因为「主会话行里扫不到父卡」就判定历史身份缺失；
   孙 Agent 的派发卡只存在于子会话，主会话本来就扫不到。
 - 预览状态由 `resolveAgentPreviewState` 统一给出五态：
 
@@ -141,13 +141,13 @@ source 身份来自当前 chat 的 `sessionId` / `requestId`，必要时用 `fal
 - 核对日期：2026-11-30
 - 主要代码入口：
   - `ui/src/utils/chat/agentPreviewIdentity.ts`
-  - `ui/src/utils/chat/agentPreviewState.ts`
+  - `ui/src/components/Dialogue/AgentDetailPanel.tsx`
   - `ui/src/components/ChatView/index.tsx`（`AgentPreviewTab`）
   - `ui/src/components/ActionView/workspaceFiles.ts`
   - `docs/architecture/session-preview-contract.md`
 - 保护测试：
   - `ui/src/utils/chat/agentPreviewIdentity.test.ts`
-  - `ui/src/utils/chat/agentPreviewState.test.ts`
+  - `ui/src/components/ChatView/AgentPreviewTab.test.tsx`
   - `ui/src/components/Dialogue/AgentDetailPanel.test.tsx`
 - 修改检查清单：
   - 是否仍按 `sourceSessionId` 读取来源会话？

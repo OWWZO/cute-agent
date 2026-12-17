@@ -227,8 +227,8 @@ catalog，也不改变 tab 身份。
   - `ui/src/components/ActionView/WorkspaceFileTree.test.tsx`
   - `ui/src/components/ActionView/workspaceFiles.test.ts`
   - `ui/src/pages/Home/useSessionWorkspaceFiles.test.tsx`
-  - `ui/src/utils/chat.test.ts`
-  - `ui/src/conversation/render/conversationToolTask.test.ts`
+  - `ui/src/components/ActionPanel/dataQueryModel.test.ts`
+  - `ui/src/conversation/render/toolCardModel.test.ts`
 - 修改检查清单：
   - 是否改变 workspace root 或路径守卫？
   - 是否影响 artifact lineage？

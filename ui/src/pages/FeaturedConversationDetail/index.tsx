@@ -1,14 +1,14 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 
 import {
   featuredConversationApi,
   type FeaturedConversationDetail,
 } from "@/services/featuredConversation";
-import type {
-  ConversationHistoryDetail,
-  ConversationRunReplay,
-} from "@/services/agentConversation";
+import { buildReplayProjectionView } from "@/conversation/replay/replayProjection";
+import { useConversationProjectionStore } from "@/conversation/data/conversationProjectionStore";
+import type { ConversationProjectionView } from "@/conversation/data/useConversationProjection";
+import { normalizeConversationSnapshot } from "@/conversation/protocol/snapshot";
 
 import { FeaturedConversationDetailView } from "./view";
 
@@ -23,64 +23,22 @@ export default function FeaturedConversationDetailPage(
 ) {
   const params = useParams();
   const featuredId = props.featuredId || params.featuredId || "";
-  const featuredIdRef = useRef(featuredId);
-  featuredIdRef.current = featuredId;
   const [detail, setDetail] = useState<FeaturedConversationDetail | null>(null);
   const [loading, setLoading] = useState(false);
-  const [replayRuns, setReplayRuns] = useState<Map<string, ConversationRunReplay>>(
-    new Map()
-  );
-  const replayRequestsRef = useRef<
-    Map<string, Promise<ConversationRunReplay | null>>
-  >(new Map());
-
-  const requestRunReplay = useCallback(
-    (requestId: string) => {
-      const key = `${featuredId}::${requestId}`;
-      const inFlight = replayRequestsRef.current.get(key);
-      if (inFlight) {
-        return inFlight;
-      }
-
-      const request = featuredConversationApi
-        .getFeaturedRunReplay(featuredId, requestId)
-        .then((replay) => {
-          if (featuredIdRef.current !== featuredId) {
-            return replay;
-          }
-          setReplayRuns((previous) => {
-            const next = new Map(previous);
-            next.set(requestId, replay);
-            return next;
-          });
-          return replay;
-        })
-        .catch((error) => {
-          console.error("加载精品对话 run 回放失败", error);
-          return null;
-        })
-        .finally(() => {
-          replayRequestsRef.current.delete(key);
-        });
-
-      replayRequestsRef.current.set(key, request);
-      return request;
-    },
-    [featuredId]
-  );
+  const [projection, setProjection] =
+    useState<ConversationProjectionView | null>(null);
+  const [projectionFailed, setProjectionFailed] = useState(false);
 
   useEffect(() => {
     // featuredId 同时支持路由参数和嵌入 props；没有 ID 时清空旧详情。
     if (!featuredId) {
       setDetail(null);
-      setReplayRuns(new Map());
       return;
     }
 
     // 组件卸载或 ID 切换后忽略旧请求，避免详情闪回上一条会话。
     let disposed = false;
     setLoading(true);
-    setReplayRuns(new Map());
 
     featuredConversationApi
       .detail(featuredId)
@@ -108,50 +66,62 @@ export default function FeaturedConversationDetailPage(
     };
   }, [featuredId]);
 
-  const renderedDetail = useMemo(() => {
-    if (!detail?.historyDetail) {
-      return detail;
+  /**
+   * 精品正文只有一份展示事实：服务端 canonical 行快照。
+   *
+   * <p>先写入只读投影 store（Agent 详情面板等仍可复用），再把同一份视图
+   * 交给 view；不建 SSE、不拼旧 replayFrames。</p>
+   */
+  useEffect(() => {
+    setProjection(null);
+    setProjectionFailed(false);
+    const sessionId = detail?.history?.sessionId || "";
+    if (!featuredId || !sessionId) {
+      return;
     }
-    const historyDetail: ConversationHistoryDetail = {
-      ...detail.historyDetail,
-      runs: detail.historyDetail.runs.map((run) => {
-        const replay = replayRuns.get(run.requestId);
-        if (replay) {
-          return replay;
+    let disposed = false;
+    featuredConversationApi
+      .getRows(featuredId)
+      .then((raw) => {
+        if (disposed) {
+          return;
         }
-        return {
-          requestId: run.requestId,
-          status: run.status,
-          queryText:
-            "queryPreview" in run
-              ? run.queryPreview
-              : (run as ConversationRunReplay).queryText,
-          finalSummaryText:
-            "finalSummaryPreview" in run
-              ? run.finalSummaryPreview
-              : (run as ConversationRunReplay).finalSummaryText,
-          startedAt: run.startedAt,
-          finishedAt: run.finishedAt,
-          durationMs: run.durationMs,
-          replayFrames: [],
-        };
-      }),
+        const snapshot = normalizeConversationSnapshot(raw);
+        if (!snapshot) {
+          setProjectionFailed(true);
+          return;
+        }
+        snapshot.sessionId = sessionId;
+        useConversationProjectionStore
+          .getState()
+          .applySnapshot(sessionId, snapshot);
+        const state =
+          useConversationProjectionStore.getState().sessions[sessionId];
+        if (!state) {
+          setProjectionFailed(true);
+          return;
+        }
+        setProjection(buildReplayProjectionView(sessionId, state));
+      })
+      .catch((error) => {
+        console.error("加载精品对话展示行失败", error);
+        if (!disposed) {
+          setProjectionFailed(true);
+        }
+      });
+    return () => {
+      disposed = true;
     };
-    return {
-      ...detail,
-      historyDetail,
-    };
-  }, [detail, replayRuns]);
+  }, [detail?.history?.sessionId, featuredId]);
 
   return (
     <FeaturedConversationDetailView
       embedded={props.embedded}
       loading={loading}
-      detail={renderedDetail}
+      detail={detail}
+      projection={projection}
+      projectionFailed={projectionFailed}
       onBack={props.onBack}
-      onRequestRunReplay={async (requestId) => {
-        await requestRunReplay(requestId);
-      }}
     />
   );
 }

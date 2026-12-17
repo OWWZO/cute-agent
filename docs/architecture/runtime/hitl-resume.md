@@ -36,8 +36,8 @@ superseded_by:
 - 保护测试：
   - `Cute-agent-case/src/test/java/org/wwz/ai/application/agent/askuser/AskUserResumeApplicationServiceTest.java`
   - `Cute-agent-case/src/test/java/org/wwz/ai/application/agent/desktopcontrol/DesktopControlResumeApplicationServiceTest.java`
-  - `ui/src/utils/askUserRestore.test.ts`
-  - `ui/src/utils/planApprovalRestore.test.ts`
+  - `ui/src/utils/hitlResumeIntent.test.ts`
+  - `ui/src/components/ChatView/hitlDockFromRows.test.ts`
 - 已知漂移：旧文档只写“续跑 API”，当前代码已拆成 AskUser / DesktopControl / PlanApproval 三条入口。
 
 ## 结论
@@ -119,8 +119,8 @@ HITL 不是一个按钮，而是一条完整状态机：让出异常 → 原 run
 
 - `Cute-agent-case/src/test/java/org/wwz/ai/application/agent/askuser/AskUserResumeApplicationServiceTest.java`
 - `Cute-agent-case/src/test/java/org/wwz/ai/application/agent/desktopcontrol/DesktopControlResumeApplicationServiceTest.java`
-- `ui/src/utils/askUserRestore.test.ts`
-- `ui/src/utils/planApprovalRestore.test.ts`
+- `ui/src/utils/hitlResumeIntent.test.ts`
+- `ui/src/components/ChatView/hitlDockFromRows.test.ts`
 
 ## 排障入口
 

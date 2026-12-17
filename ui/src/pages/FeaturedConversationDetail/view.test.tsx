@@ -6,39 +6,59 @@ const chatViewMock = vi.fn((props: any) => (
   <div
     data-chat-view="true"
     data-read-only={String(Boolean(props.readOnly))}
-    data-chat-count={String(props.conversation?.chatList?.length ?? 0)}
+    data-turn-count={String(props.readOnlyProjection?.turns?.length ?? 0)}
   >
-    {props.conversation?.chatList?.[0]?.query || "empty"}
+    {props.readOnlyProjection?.turns?.[0]?.userInput?.payload?.text || "empty"}
   </div>
 ));
 
 vi.mock("@/components/ChatView", () => ({default: (props: any) => chatViewMock(props),}));
 
 import { FeaturedConversationDetailView } from "./view";
+import type { ConversationProjectionView } from "@/conversation/data/useConversationProjection";
 
-function createResultReplayFrame(result: string) {
+function featuredProjection(): ConversationProjectionView {
   return {
-    reqId: "req-detail-001",
-    status: "success",
-    finished: true,
-    resultMap: {
-      agentType: "history",
-      multiAgent: {},
-      eventData: {
-        taskId: "task-detail-1",
-        taskOrder: 1,
-        messageType: "result",
-        messageOrder: 1,
-        messageId: "msg-detail-result-1",
-        requestId: "req-detail-001",
-        messageTime: "1714620002000",
-        isFinal: true,
-        finish: true,
-        result,
-        taskSummary: result,
-        fileList: [],
+    sessionId: "session-detail-001",
+    rows: [],
+    turns: [
+      {
+        key: "turn-detail-001",
+        turnId: "turn-detail-001",
+        runId: "req-detail-001",
+        userInput: {
+          protocolVersion: "3.0",
+          rowId: "user:req-detail-001",
+          entityId: "user:req-detail-001",
+          sessionId: "session-detail-001",
+          runId: "req-detail-001",
+          turnId: "turn-detail-001",
+          kind: "userInput",
+          status: "COMPLETED" as const,
+          orderKey: 1,
+          createdAt: "2026-07-06T10:00:00Z",
+          updatedAt: "2026-07-06T10:00:00Z",
+          payload: { text: "请给我一个示例", accepted: true },
+        },
+        rows: [],
+        runStatus: "COMPLETED" as const,
+        status: "COMPLETED" as const,
+        outcome: "success" as const,
       },
-    },
+    ],
+    state: undefined,
+    sessionState: null,
+    ready: true,
+    hasRows: true,
+    streaming: false,
+    connection: "live",
+    error: null,
+    hasOlder: false,
+    loadingOlder: false,
+    reload: () => undefined,
+    loadOlder: () => undefined,
+    loadingTurnIds: new Set<string>(),
+    loadTurnRows: async () => undefined,
   };
 }
 
@@ -52,6 +72,7 @@ describe("FeaturedConversationDetailView", () => {
       <MemoryRouter>
         <FeaturedConversationDetailView
           loading={false}
+          projection={featuredProjection()}
           detail={{
             featuredId: "featured-detail-001",
             sessionId: "session-detail-001",
@@ -63,7 +84,7 @@ describe("FeaturedConversationDetailView", () => {
             contentLastActiveAt: "2026-07-06T11:00:00",
             contentAvailable: true,
             contentUnavailableReason: "",
-            historyDetail: {
+            history: {
               sessionId: "session-detail-001",
               title: "原会话",
               status: "SUCCESS",
@@ -71,17 +92,18 @@ describe("FeaturedConversationDetailView", () => {
               runCount: 1,
               finishedRunCount: 1,
               failedRunCount: 0,
+              latestRequestId: "req-detail-001",
               startedAt: "2026-07-06T10:00:00",
               lastActiveAt: "2026-07-06T11:00:00",
               runs: [
                 {
                   requestId: "req-detail-001",
                   status: "SUCCESS",
-                  queryText: "请给我一个示例",
+                  queryPreview: "请给我一个示例",
                   finalSummaryText: "这是最终结论",
                   startedAt: "2026-07-06T10:00:00",
                   finishedAt: "2026-07-06T11:00:00",
-                  replayFrames: [createResultReplayFrame("这是最终结论")],
+                  hasReplay: true,
                 },
               ],
             },
@@ -96,9 +118,13 @@ describe("FeaturedConversationDetailView", () => {
     expect(html).toContain('data-chat-view="true"');
     expect(html).toContain('data-read-only="true"');
     expect(html).toContain("请给我一个示例");
+    expect(html).toContain('data-turn-count="1"');
     expect(chatViewMock).toHaveBeenCalledTimes(1);
     expect(chatViewMock.mock.calls[0]?.[0]).toMatchObject({
       readOnly: true,
+      readOnlyProjection: expect.objectContaining({
+        sessionId: "session-detail-001",
+      }),
       conversation: expect.objectContaining({
         sessionId: "session-detail-001",
         productType: "task",
@@ -122,7 +148,7 @@ describe("FeaturedConversationDetailView", () => {
             contentLastActiveAt: "",
             contentAvailable: false,
             contentUnavailableReason: "session_history_missing",
-            historyDetail: null,
+            history: null,
           }}
         />
       </MemoryRouter>

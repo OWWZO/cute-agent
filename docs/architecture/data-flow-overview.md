@@ -69,7 +69,7 @@ superseded_by:
 | 工具执行 → Python 工具服务 | `domain`、`cute-tool` | `RemoteHttpPort`、`cute_tool/api/sandbox_routes.py` | 工具请求、沙箱结果、文件产物 | 超时；沙箱不可用；路径越界 | [`../reference/tools-and-subagents.md`](../reference/tools-and-subagents.md) |
 | 工具事实 → Ledger 写入 | `domain`、`infrastructure` | `AgentExecutionRecorderImpl.java`、`ExecutionLedgerWriteRepository.java` | Session / Run / LLM / Tool / Artifact | 终态重复写入；事实表被投影覆盖 | [`runtime/ledger-write.md`](runtime/ledger-write.md)、[`data-model.md`](data-model.md) |
 | Ledger / live 事件 → SSE 帧 | `case`、`trigger` | `AgentStreamProjection.java`、`AgentSessionStreamHub.java`、`SseEmitterAgentSessionStream.java` | `eventSeq`、`eventId`、`packageType` | 重复帧；断线游标越过可回放范围 | [`runtime/sse-stream.md`](runtime/sse-stream.md) |
-| SSE 帧 → Timeline 投影 | `ui` | `ui/src/conversation/render/rowsToChatItems.ts`、`ui/src/conversation/data/useConversationProjection.ts` | `rowId`、`seq`、`status`、`contentMode` | rowId 漂移；终态回退；live/replay 不一致 | [`timeline-render-contract.md`](timeline-render-contract.md) |
+| SSE 帧 → Timeline 投影 | `ui` | `ui/src/conversation/render/buildTurnRenderUnits.ts`、`ui/src/conversation/data/useConversationProjection.ts` | `rowId`、`seq`、`status`、`contentMode` | rowId 漂移；终态回退；live/replay 不一致 | [`timeline-render-contract.md`](timeline-render-contract.md) |
 | Timeline → 前端渲染 | `ui` | `ui/src/components/ChatView/index.tsx`、`ui/src/components/Dialogue/` | timeline selector、HITL 卡片状态 | 刷新只恢复外观未恢复持久化状态 | [`../guides/runbooks/hitl-resume-failed.md`](../guides/runbooks/hitl-resume-failed.md) |
 | 产物 → Artifact 交付 | `domain`、`infrastructure`、`ui` | `FileArtifactUploader.java`、文件预览组件 | artifact 路径、root / parent scope | 子 Agent 产物归属错误；文件未物化 | [`../reference/tools-and-subagents.md`](../reference/tools-and-subagents.md) |
 

@@ -37,8 +37,8 @@ superseded_by:
   - `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/TaskSummaryArtifactProtocolTest.java`
   - `Cute-agent-domain/src/test/java/org/wwz/ai/domain/agent/ledger/replay/SummaryReplayResultResolverTest.java`
   - `ui/src/utils/markdownArtifacts.test.ts`
-  - `ui/src/conversation/render/conversationToolTask.test.ts`
-  - `ui/src/components/ChatView/useSessionFileTasks.test.ts`
+  - `ui/src/conversation/render/toolCardModel.test.ts`
+  - `ui/src/components/ActionView/workspaceFiles.test.ts`
 
 ## 字段 / 契约来源
 

@@ -2,19 +2,21 @@ package org.wwz.ai.application.agent.featured;
 
 import lombok.RequiredArgsConstructor;
 import org.apache.commons.lang3.StringUtils;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.wwz.ai.application.agent.conversation.ConversationSnapshot;
+import org.wwz.ai.application.agent.conversation.SessionProjectionService;
 import org.wwz.ai.domain.agent.ledger.ExecutionLedgerQueryService;
 import org.wwz.ai.domain.agent.ledger.IFeaturedConversationRepository;
 import org.wwz.ai.domain.agent.ledger.entity.FeaturedConversation;
 import org.wwz.ai.domain.agent.ledger.model.DialogueSessionView;
-import org.wwz.ai.domain.agent.ledger.model.ConversationRunReplay;
-import org.wwz.ai.domain.agent.ledger.model.DialogueRunView;
 import org.wwz.ai.domain.agent.ledger.model.FeaturedConversationCardView;
 import org.wwz.ai.domain.agent.ledger.model.FeaturedConversationPageResult;
 import org.wwz.ai.domain.agent.ledger.model.FeaturedConversationPublicDetail;
 import org.wwz.ai.domain.agent.ledger.replay.ConversationHistoryReplayService;
 
 import java.time.LocalDateTime;
+import java.util.LinkedHashSet;
 import java.util.List;
 
 /**
@@ -31,6 +33,13 @@ public class FeaturedConversationPublicQueryApplicationService {
     private final IFeaturedConversationRepository featuredConversationRepository;
     private final ExecutionLedgerQueryService executionLedgerQueryService;
     private final ConversationHistoryReplayService conversationHistoryReplayService;
+
+    /**
+     * 精品详情的 canonical 行与实时会话共用同一份投影；公共入口没有登录态，
+     * 因此只允许读取已上线精品绑定的 session。
+     */
+    @Autowired(required = false)
+    private SessionProjectionService sessionProjectionService;
 
     public List<FeaturedConversationCardView> queryHomeCards(int limit) {
         int normalizedLimit = Math.max(1, limit);
@@ -88,26 +97,78 @@ public class FeaturedConversationPublicQueryApplicationService {
     }
 
     /**
-     * 精品 replay 只允许访问已上线精品绑定的 session run。
-     * 先查轻量 run 归属，再进入完整 projector，避免 requestId 横向读取其它 session。
+     * 读取精品会话的 canonical 展示行。
+     *
+     * <p>只读账本投影，不订阅实时流，也不触发任何执行；前端拿到后按只读
+     * projection 渲染，与真实会话共用同一套行协议。</p>
      */
-    public ConversationRunReplay queryRunReplay(String featuredId, String requestId) {
-        if (StringUtils.isBlank(featuredId) || StringUtils.isBlank(requestId)) {
-            throw new IllegalArgumentException("featuredId 和 requestId 不能为空");
+    public ConversationSnapshot querySessionRows(String featuredId,
+                                                 Integer tailRuns,
+                                                 String detail) {
+        FeaturedConversation featured = requireOnlineFeatured(featuredId);
+        if (sessionProjectionService == null) {
+            return null;
         }
-        FeaturedConversation featured = featuredConversationRepository.queryByFeaturedId(featuredId);
-        if (featured == null || !ONLINE_STATUS.equalsIgnoreCase(StringUtils.trimToEmpty(featured.getStatus()))) {
+        return sessionProjectionService.querySnapshot(
+                featured.getSessionId(),
+                tailRuns,
+                detail
+        );
+    }
+
+    /**
+     * 只读子会话行：先确认父级精选已上线，再确认该子会话确实属于父会话。
+     */
+    public ConversationSnapshot queryChildSessionRows(String featuredId,
+                                                      String childSessionId,
+                                                      Integer tailRuns,
+                                                      String detail) {
+        if (StringUtils.isBlank(childSessionId)) {
+            return null;
+        }
+        ConversationSnapshot rootSnapshot = querySessionRows(featuredId, tailRuns, detail);
+        if (rootSnapshot == null || !resolveChildSessionIds(rootSnapshot).contains(childSessionId)) {
+            return null;
+        }
+        return sessionProjectionService.querySnapshot(childSessionId, tailRuns, detail);
+    }
+
+    private List<String> resolveChildSessionIds(ConversationSnapshot snapshot) {
+        if (snapshot == null) {
+            return List.of();
+        }
+        LinkedHashSet<String> childSessionIds = new LinkedHashSet<>();
+        if (snapshot.getState() != null
+                && snapshot.getState().getSubagents() != null
+                && snapshot.getState().getSubagents().getChildSessionIds() != null) {
+            childSessionIds.addAll(snapshot.getState().getSubagents().getChildSessionIds());
+        }
+        if (snapshot.getRows() != null) {
+            for (var row : snapshot.getRows()) {
+                if (row.getPayload() == null) {
+                    continue;
+                }
+                Object childSessionId = row.getPayload().get("childSessionId");
+                if (childSessionId != null && StringUtils.isNotBlank(String.valueOf(childSessionId))) {
+                    childSessionIds.add(String.valueOf(childSessionId));
+                }
+            }
+        }
+        return List.copyOf(childSessionIds);
+    }
+
+    private FeaturedConversation requireOnlineFeatured(String featuredId) {
+        if (StringUtils.isBlank(featuredId)) {
+            throw new IllegalArgumentException("featuredId 不能为空");
+        }
+        FeaturedConversation featured =
+                featuredConversationRepository.queryByFeaturedId(featuredId);
+        if (featured == null
+                || !ONLINE_STATUS.equalsIgnoreCase(
+                        StringUtils.trimToEmpty(featured.getStatus()))) {
             throw new IllegalArgumentException("精品会话不存在或未上线");
         }
-        DialogueRunView run = executionLedgerQueryService.queryRunSummary(requestId);
-        if (run == null || !StringUtils.equals(featured.getSessionId(), run.getSessionId())) {
-            throw new IllegalArgumentException("requestId 不属于该精品会话");
-        }
-        ConversationRunReplay replay = conversationHistoryReplayService.queryRunReplay(requestId);
-        if (replay == null) {
-            throw new IllegalArgumentException("run replay 不可用");
-        }
-        return replay;
+        return featured;
     }
 
     private FeaturedConversationCardView toCardView(FeaturedConversation featured) {

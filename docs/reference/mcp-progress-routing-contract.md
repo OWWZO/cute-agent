@@ -27,11 +27,11 @@ MCP progress 是工具执行期间的实时展示信号，不写入 ToolInvocati
   - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/tool/mcp/model/McpProgressEvent.java`
   - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/agent/ToolCallEventEmitter.java`
   - `ui/src/components/Dialogue/tools/McpToolCall.tsx`
-  - `ui/src/utils/chat.ts`
+  - `ui/src/conversation/render/toolCardModel.ts`
 - 保护测试：
   - `Cute-agent-domain/src/test/java/org/wwz/ai/domain/agent/runtime/agent/ToolCallEventEmitterProgressTest.java`
   - `ui/src/components/Dialogue/tools/toolRegistry.test.ts`
-  - `ui/src/utils/chat.test.ts`
+  - `ui/src/conversation/render/toolCardModel.test.ts`
 - 已知漂移：
   - `docs/reference/protocol-contracts.md` 只写一行交付边界，不包含字段和生命周期。
 

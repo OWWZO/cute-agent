@@ -22,7 +22,7 @@ superseded_by:
   - `Cute-agent-app/src/main/resources/db/schema.sql`
   - `Cute-agent-case/src/main/java/org/wwz/ai/application/agent/stream/AgentSessionStreamFrame.java`
   - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/ledger/timeline/TimelineItemProjection.java`
-  - `ui/src/conversation/render/rowsToChatItems.ts`
+  - `ui/src/conversation/render/buildTurnRenderUnits.ts`
 - 关键数据表 / 事件字段：`ai_agent_dialogue_session`、`ai_agent_dialogue_run`、
   `ai_agent_llm_invocation`、`eventSeq`、`eventId`、`itemId`
 - 保护测试：
@@ -37,7 +37,7 @@ superseded_by:
 | session / run / llm / tool 表字段 | `Cute-agent-app/src/main/resources/db/schema.sql` 与 `db/migrations/` | Ledger repository、回放服务、评测导出 |
 | 工具模型可见内容 | `ToolResultPayload.modelContent`、`ModelContent`、`ai_agent_tool_invocation.model_content_json`、`ai_agent_working_memory_message.content_blocks_json` | Provider 请求、工作记忆 hydrate、账本审计投影 |
 | SSE 帧字段 | `AgentSessionStreamFrame.java`、`AgentStreamFrameMapper.java` | `AgentSessionStreamHub`、前端 stream hook |
-| Timeline 字段 | `TimelineItemProjection.java`、`rowsToChatItems.ts` | React timeline selector |
+| Timeline 字段 | `TimelineItemProjection.java`、`buildTurnRenderUnits.ts` | React timeline selector |
 | 配置字段 | `application.yml`、`cute-tool/.env_template` | 配置参考文档 |
 
 ## 默认值来源
@@ -61,7 +61,7 @@ superseded_by:
 1. 在 `schema.sql` / migration 中确认字段定义。
 2. 在 domain / case / trigger 找到所有写入点。
 3. 在 `AgentSessionStreamFrame.java` 确认是否进入 SSE。
-4. 在 `ui/src/conversation/render/rowsToChatItems.ts` 确认是否进入 timeline。
+4. 在 `ui/src/conversation/render/buildTurnRenderUnits.ts` 确认是否进入 timeline。
 5. 更新本文、协议契约与 known-drift。
 
 ## 适用范围

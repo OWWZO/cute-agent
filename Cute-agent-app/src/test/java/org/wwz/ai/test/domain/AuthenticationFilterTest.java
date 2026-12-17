@@ -67,6 +67,26 @@ public class AuthenticationFilterTest {
     }
 
     @Test
+    public void featuredConversationDetailAndRowsRemainAnonymousToJwtFilter() throws Exception {
+        IAuthApplicationService authService = Mockito.mock(IAuthApplicationService.class);
+        AuthenticationFilter filter = new AuthenticationFilter(authService, new ObjectMapper());
+
+        for (String path : new String[]{
+                "/api/agent/featured-conversations/featured-demo-001",
+                "/api/agent/featured-conversations/featured-demo-001/rows"}) {
+            MockHttpServletRequest request = request(path);
+            MockHttpServletResponse response = new MockHttpServletResponse();
+            MockHttpServletResponse[] reached = new MockHttpServletResponse[1];
+
+            invokeFilter(filter, request, response, (ignoredRequest, servletResponse) ->
+                    reached[0] = (MockHttpServletResponse) servletResponse);
+
+            Assert.assertSame(response, reached[0]);
+        }
+        Mockito.verifyNoInteractions(authService);
+    }
+
+    @Test
     public void validAccessTokenBindsAndClearsUserContext() throws Exception {
         IAuthApplicationService authService = Mockito.mock(IAuthApplicationService.class);
         Mockito.when(authService.verifyAccessToken("access-token"))

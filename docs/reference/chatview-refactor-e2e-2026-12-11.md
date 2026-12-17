@@ -24,11 +24,11 @@ superseded_by:
 - 核对日期：2026-12-11
 - 主要代码入口：
   - `ui/src/components/ChatView/useConversationStream.ts`
-  - `ui/src/components/ChatView/stream/streamStateHelpers.ts`
+  - `ui/src/components/ChatView/streamState.ts`
   - `ui/src/services/conversationProjection.ts`
 - 关键数据表 / 事件字段：canonical turnHeader.state、control.canStop、requestId
 - 保护测试：
-  - `ui/src/components/ChatView/useConversationStream.test.ts`
+  - `ui/src/components/ChatView/layout.test.tsx`
   - `ui/src/services/conversationProjection.test.ts`
 - 已知漂移：500 行压测使用本地构造的 500 run fixture；页面内可见行仍由虚拟列表按窗口挂载，
   不应把“DOM 中只看到十几行”误判为数据丢失。
@@ -38,14 +38,14 @@ superseded_by:
 | 结论 | 代码入口 | 证据说明 |
 |---|---|---|
 | 旧 RUNNING 壳不再阻断下一轮 | `ui/src/components/ChatView/useConversationStream.ts` | 发送前用 canonical 终态和 requestId 做身份级收口判断 |
-| 残留 follow context 不再把新消息变指导 | `ui/src/components/ChatView/stream/streamStateHelpers.ts` | `isChatSettledByCanonical` 同时检查 canonical requestId 与 follow requestId |
+| 残留 follow context 不再把新消息变指导 | `ui/src/components/ChatView/streamState.ts` | canonical 终态优先；follow 已退役，不再维护第二套 requestId 收口 |
 
 ## 关键分支与失败模式
 
 | 分支 | 结果 | 排障入口 |
 |---|---|---|
 | canonical 已收口且 requestId 匹配 | 正常开新 run | `r49-retest-continuous.mjs` |
-| canonical 未收口或 requestId 不匹配 | 保留旧运行态，不误放行 | `useConversationStream.test.ts` |
+| canonical 未收口或 requestId 不匹配 | 保留旧运行态，不误放行 | `layout.test.tsx` |
 
 本文记录 2026-12-11 在 Ego 任务空间 22、23 中进行的真实浏览器验证。服务为本地后端 `:8100` 与前端 `:3000`。空间 22 为只读验证；空间 23 在长会话复测中发现并修复了一处前端连续发消息收口 bug。
 

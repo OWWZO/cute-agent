@@ -29,8 +29,8 @@ superseded_by:
   - `Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/agent/AgentWorkspaceWatchController.java`
   - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/rag/model/query/DataQueryEventType.java`
 - 保护测试：
-  - `ui/src/components/ChatView/streamState.test.ts`
-  - `ui/src/utils/chat.test.ts`
+  - `ui/src/conversation/data/conversationProjectionStore.test.ts`
+  - `ui/src/conversation/render/buildTurnRenderUnits.test.ts`
   - `ui/src/conversation/protocol/rows.test.ts`
   - `Cute-agent-app/src/test/java/org/wwz/ai/test/domain/SseEmitterAgentSessionStreamTest.java`
 

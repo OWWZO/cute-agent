@@ -4,7 +4,7 @@ type: explanation
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-12-14
+last_reviewed: 2026-12-16
 verified_commit: working-tree
 scope: domain + case + trigger + ui
 source_zread: 2026-11-29-111909
@@ -130,7 +130,7 @@ AgentDispatchTool
 - 后台成功等子会话就绪后返回 `status: "async_launched"`、`isAsync: true`、`agentId`、`backgroundTaskId`、`childSessionId`；模型文本走 ZCode 无文件分支，明确提示“启动后简报并结束本轮”。
 - 不生成 `outputFile` / `canReadOutputFile`，不创建临时目录或 `metadata.json` / `output.txt` / `task.output`；后台状态只由任务表、Session Inbox、SSE 事件与前端投影承载。
 - 后台 ACK 即工具调用完成：父工具调用账本行收口为成功，后台终态不回写或覆盖该行；历史旧协议行只读兼容。
-- `SendMessage` 的 `to` / `summary` / `message` 均必填，返回 `status`、`messageId`、`agentId`、`delivery`（`queued` / `steered` / `resumed_background`）、`message`，续跑附 `taskId`；`TaskStop` 模型面只暴露 `task_id`，不暴露 `recursive`；`AgentList` 保留原能力，仅按需查询，不用于轮询等待。
+- `SendMessage` 的 `to` / `summary` / `message` 均必填，返回 `status`、`messageId`、`agentId`、`delivery`（`queued` / `steered` / `resumed_background`）、`message`，续跑附 `taskId`；`TaskStop` 模型面只暴露 `agent_id`（子 Agent 的 `agentId`），不保留旧 `task_id` 别名，不暴露 `recursive`；`AgentList` 保留原能力，仅按需查询，不用于轮询等待。
 - 未知工具返回 `UNKNOWN_TOOL` 结构化失败，不能返回 `null` 或静默当成功。执行前只做 trim、去末尾问号、大小写不敏感唯一匹配、CamelCase 转 snake_case 唯一匹配的最小归一化；精确名优先，归一化结果必须已注册且通过白名单，才允许执行。
 
 ## 身份生命周期

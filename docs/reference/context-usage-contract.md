@@ -41,7 +41,7 @@ superseded_by:
 - 保护测试：
   - `Cute-agent-app/src/test/java/org/wwz/ai/test/domain/ExecutionLedgerQueryServiceTest.java`
   - `Cute-agent-domain/src/test/java/org/wwz/ai/domain/agent/runtime/llm/ContextUsageEstimatorTest.java`
-  - `ui/src/components/ChatView/useConversationStream.test.ts`
+  - `ui/src/components/GeneralInput/index.test.tsx`
   - `ui/src/components/GeneralInput/contextMeterModel.test.ts`
 
 ## 字段 / 契约来源

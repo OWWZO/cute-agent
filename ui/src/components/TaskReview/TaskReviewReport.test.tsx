@@ -121,6 +121,28 @@ describe("TaskReviewReport timeline", () => {
     expect(html).toContain("已按整棵 Agent 树复盘");
   });
 
+  it("labels a tree-scoped review by sessions and runs, not by a single run", () => {
+    const value = job();
+    value.scope = "tree";
+    value.requestIds = ["root-run", "sub-run-1", "sub-run-2"];
+    value.fast.subject = {
+      ...value.fast.subject,
+      scope: "tree",
+      rootSessionId: "root-session",
+      sessions: [
+        { sessionId: "root-session", isSubAgent: false },
+        { sessionId: "sub-1", parentSessionId: "root-session", isSubAgent: true },
+        { sessionId: "sub-2", parentSessionId: "root-session", isSubAgent: true },
+      ],
+      runCount: 3,
+    };
+
+    const html = renderToStaticMarkup(createElement(TaskReviewReport, { job: value }));
+
+    expect(html).toContain("共 3 个会话 · 3 个 Run");
+    expect(html).toContain("根会话 root-session");
+  });
+
   it("hides empty assistant steps and does not duplicate the final reply", () => {
     const html = renderToStaticMarkup(createElement(TaskReviewReport, { job: job() }));
 

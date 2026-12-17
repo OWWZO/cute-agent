@@ -132,7 +132,7 @@ Agent 重新看字段后再次执行，每次调用都有独立工具卡。
   - `DataAgentQueryServiceRunSqlTest`、`Nl2SqlQueryServiceTest`
   - `Cute-agent-infrastructure/src/test/java/org/wwz/ai/infrastructure/dataquery/DataQueryGoldenCaseTest.java`
   - `ui/src/components/ActionPanel/dataQueryModel.test.ts`
-  - `ui/src/components/ChatView/streamState.test.ts`
+  - `ui/src/components/ActionView/workspaceTabDisplay.test.ts`
   - `ui/src/components/ChatView/workspaceTabSentinel.test.ts`
 - 修改检查清单：
   - 是否把大数据集塞回模型上下文？

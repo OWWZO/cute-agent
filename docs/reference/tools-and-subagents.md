@@ -4,7 +4,7 @@ type: reference
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-12-14
+last_reviewed: 2026-12-16
 verified_commit: working-tree
 scope: domain + case + infrastructure + cute-tool
 source_zread: 2026-11-29-111909
@@ -107,7 +107,7 @@ superseded_by:
 7. 后台 ACK 即父工具调用完成，终态由后台任务表、Session Inbox、`subagent_end` 与完成通知独立承载，不回写原工具调用账本行；历史旧协议只读兼容。
 8. 不创建临时 Agent 产物目录或 `metadata.json` / `output.txt` / `task.output`；模型可见 JSON/文本不含 `outputFile` / `canReadOutputFile` / `output_file`。
 9. `SendMessage` 的 `to` / `summary` / `message` 均必填，输出 `status` / `messageId` / `agentId` / `delivery`（`queued` / `steered` / `resumed_background`）/ `message`，续跑附 `taskId`；对不存在的子会话返回“从未成功创建”，无工作记忆返回“无可恢复工作记忆”，记忆查询异常不得伪装成无记忆。
-10. `TaskStop` 模型面只暴露 `task_id`，不暴露 `recursive`；`AgentList` 保留原参数、执行逻辑与返回结构，仅用于按需查询，不承担轮询等待；后台完成由通知自动回传。
+10. `TaskStop` 模型面只暴露 `agent_id`（子 Agent 的 `agentId`），不保留旧 `task_id` 别名，不暴露 `recursive`；`AgentList` 保留原参数、执行逻辑与返回结构，仅用于按需查询，不承担轮询等待；后台完成由通知自动回传。
 11. `Agent` 同轮并行派发时直接调用多个 `Agent`；直系子节点数量不设配额，同树同时存活限 10、树深限 2。
 12. 未知工具必须返回 `UNKNOWN_TOOL` 结构化失败，不返回 `null`，也不静默当成功；执行前仅对工具名做 trim、去末尾问号、大小写不敏感唯一匹配、CamelCase 转 snake_case 唯一匹配的保守归一化，精确名优先，歧义不猜。
 

@@ -38,7 +38,7 @@ superseded_by:
   `Cute-agent-infrastructure/.../workspace/LocalFsWorkspaceProvider.java`，
   远端/对象存储只需新增实现并注册 `providerId`，预览 URL 契约不变。
 - `ui/src/utils/chat/agentPreviewIdentity.ts`：Agent 预览身份快照与解析优先级。
-- `ui/src/utils/chat/agentPreviewState.ts`：子 Agent 预览五态。
+- `ui/src/components/Dialogue/AgentDetailPanel.tsx`：子 Agent 预览五态与回放对齐。
 - `ui/src/events/sessionEvents.ts`：会话刷新事件。
 - `ui/src/utils/conversationHistory.ts`：历史 hydrate 与回放合并。
 
@@ -73,6 +73,9 @@ superseded_by:
   快照不能覆盖来源会话里的实时事实；详见 `docs/reference/agent-preview-identity-snapshot-contract.md`。
 - Agent tab 先按 `previewIdentity.sourceSessionId` 读取来源会话时间线；只有来源会话读不到时，
   才回退当前主会话与打开快照。从子会话面板下钻孙 Agent 时，主会话本来就扫不到那张卡。
+- 只读入口（精品详情）打开 Agent tab 时，`AgentDetailPanel` 消费传入的
+  `previewProjection`，不再订阅子会话 SSE，也不显示续聊输入框；子会话轨迹与
+  主会话一样只来自 canonical 行快照。
 - 身份候选必须整组绑定：每个候选只提供自己的
   `(childSessionId, childRequestId)` 与 `(sourceSessionId, sourceRequestId)`；
   禁止用 A 候选的子身份配 B 候选的来源会话。
@@ -85,13 +88,12 @@ superseded_by:
   父卡身份必须无条件发出。Agent 终态 `tool_call` / `tool_result` 也带同一对身份字段。
 - 子会话详情订阅「该子会话当前 run」，不能把 spawn 时的 `childRequestId` 钉成订阅键；
   否则孙 Agent 在后续轮次派发时收不到实时帧。
-- 宿主层不得用「当前会话 `chatList` 里扫不到父卡」判定历史身份缺失；
+- 宿主层不得用「当前会话行里扫不到父卡」判定历史身份缺失；
   空态必须由 `AgentDetailPanel` 按五态区分：`READY` / `IDENTITY_PENDING` /
   `NO_CHILD_SESSION` / `IDENTITY_MISSING` / `NO_TRACE`。
 - Run 分组只认显式来源：`resume_` 前缀或 `runKind === "continuation"`。
   空 query 不再默认并入上一轮，宁可多一轮，也不能让后一轮 conclusion 覆盖上一轮终答。
-- `buildSessionTimelineChat` 的 `isolatedSession` 不再默认 `true`：
-  主会话为 `false`，`sub_` 子会话为 `true`，需要特殊隔离时必须显式传参。
+- 会话身份只由 `sessionId` 决定，不再构造 `buildSessionTimelineChat` 一类旧壳。
 - 预览中的追问复用主提交协议，不创建第二套事件语义。
 - `session-run-submitted` 携带 `sessionId`、`requestId`、`source`；`session-run-wake` 额外携带 `sourceRunId`、`triggerSource`、`query`。
 - window 事件是浏览器内刷新通道，不进入账本，也不能替代服务端 replay / SSE。
@@ -112,7 +114,7 @@ superseded_by:
 ```
 
 点孙 Agent 时，如果只带 `childSessionId` 却回主会话找来源，就会去错误的
-`chatList` 扫卡，最后表现成“历史身份缺失”。正确行为是：
+会话里扫卡，最后表现成“历史身份缺失”。正确行为是：
 
 - 新 tab 的宿主优先取当前预览的 `childSessionId`（子会话 A），
   其次取当前预览的 `sourceSessionId`；
@@ -141,16 +143,16 @@ superseded_by:
   - `ui/src/conversation/data/useConversationProjection.ts`
   - `ui/src/conversation/protocol/rows.ts`
   - `ui/src/utils/chat/agentPreviewIdentity.ts`
-  - `ui/src/utils/chat/agentPreviewState.ts`
-  - `ui/src/lib/turnGroups.ts`
+  - `ui/src/components/Dialogue/AgentDetailPanel.tsx`
+  - `ui/src/conversation/render/buildTurnRenderUnits.ts`
   - `ui/src/events/sessionEvents.ts`
 - 保护测试补充：
   - `ui/src/events/sessionEvents.test.ts`
 - 保护测试：
   - `ui/src/conversation/data/conversationProjectionStore.test.ts`
   - `ui/src/conversation/render/ConversationTurnView.test.tsx`
-  - `ui/src/components/ChatView/streamState.test.ts`
-  - `ui/src/utils/chat/agentPreviewState.test.ts`
+  - `ui/src/components/ChatView/SubAgentsPanel.test.tsx`
+  - `ui/src/components/Dialogue/AgentDetailPanel.test.tsx`
 - 修改检查清单：
   - 是否改变事件身份？
   - 是否影响分页合并？

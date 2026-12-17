@@ -36,7 +36,7 @@ superseded_by:
   - `ui/src/lib/webElementPicker/pickerScript.ts`
   - `ui/src/hooks/useHtmlElementPicker.ts`
 - 保护测试：
-  - `ui/src/components/ChatView/streamState.test.ts`
+  - `ui/src/lib/promptContexts/serialize.test.ts`
 
 ## 字段 / 契约来源
 

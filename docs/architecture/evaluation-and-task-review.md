@@ -63,6 +63,11 @@ superseded_by:
 - trace 必须先脱敏再导出或展示。
 - tree review 保持单一全局 Judge 边界，不能把每个子 session 当成完全独立项目。
 - 子 session 可以独立回放，但最终报告要保留父子关系。
+- 前端详情页的轮询必须能跨过瞬时失败：单次 `getTaskReviewJob` 失败不能永久停掉
+  轮询，只退避后继续；超过上限仍无终态时显示“仍在进行，请稍后刷新”，不能永远
+  停在“进行中”。
+- tree 范围的口径以 `fast.subject` 为准：会话数取 `subject.sessions.length`，Run 数
+  取 `subject.runCount`；不能把单次 `requestIds[0]` 或截断后的 `runs` 长度当成整棵树。
 - schema 变更必须同步 Python schema、Java bundle 和前端类型。
 - 评测命令必须记录模型、case、参数和输出目录，便于复现。
 - Task Review 的回合分组把 `resume_` 前缀和无 queryPreview 的后续 run 归并到当前回合；`RUNNING` / `WAITING_INPUT` 未结束的运行不能提交审查。
@@ -93,12 +98,15 @@ superseded_by:
   - `scripts/start-eval.ps1`
   - `evals/agent/README.md`
   - `ui/src/pages/TaskReview/runSelection.ts`
+  - `ui/src/pages/TaskReview/detail.tsx`
+  - `ui/src/components/TaskReview/TaskReviewReport.tsx`
   - `evals/agent/schemas/task-review-evidence.schema.json`
 - 保护测试：
   - `Cute-agent-app/src/test/java/org/wwz/ai/application/agent/review/TaskReviewApplicationServiceTest.java`
   - `evals/agent/tests/test_task_review.py`
   - `evals/agent/tests/test_task_review_evidence.py`
   - `evals/agent/tests/test_semantic_judge_evidence.py`
+  - `ui/src/components/TaskReview/TaskReviewReport.test.tsx`
 - 修改检查清单：
   - 是否影响 trace 脱敏？
   - 是否改变 tree review 的 Judge 边界？
