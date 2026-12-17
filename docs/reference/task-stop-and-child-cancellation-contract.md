@@ -4,7 +4,7 @@ type: reference
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-12-14
+last_reviewed: 2026-12-16
 verified_commit: working-tree
 scope: TaskStop tool + child agent cancellation + settlement
 source_zread:
@@ -16,7 +16,7 @@ superseded_by:
 
 ## 它解决什么问题
 
-`TaskStop` 不是停止 Todo，也不是用户 `/stop`。模型面按 `task_id` 操作 `RuntimeBackgroundTaskRegistry`，只能停止当前 Agent 的直接子 Agent；取消令牌传播和父侧结算都有严格边界。两者最终共用 `RunCanceller.cancel(scope, reason)`，只是 scope 和原因码不同。
+`TaskStop` 不是停止 Todo，也不是用户 `/stop`。模型面按 `agent_id`（子 Agent 的 `agentId`）操作 `RuntimeBackgroundTaskRegistry`，只能停止当前 Agent 的直接子 Agent；取消令牌传播和父侧结算都有严格边界。两者最终共用 `RunCanceller.cancel(scope, reason)`，只是 scope 和原因码不同。
 
 ## 适用范围
 
@@ -28,7 +28,7 @@ superseded_by:
 ## 证据基线
 
 - 代码基线：working tree（未提交改动）
-- 核对日期：2026-12-06
+- 核对日期：2026-12-16
 - 主要代码入口：
   - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/tool/common/planmode/TaskStopTool.java`
   - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/cancel/DefaultRunCanceller.java`
@@ -55,16 +55,16 @@ superseded_by:
 
 参数：
 
-- 模型 schema 只暴露必填 `task_id`。
-- 内部仍兼容旧 `agent_id` 入参，但不再暴露也不解析 `recursive`；历史 `recursive=true` 不会扩大模型面停止范围。
+- 模型 schema 只暴露必填 `agent_id`（子 Agent 的 `agentId`）。
+- 不保留旧 `task_id` 别名，也不暴露、不解析 `recursive`；历史 `recursive=true` 不会扩大模型面停止范围。
 
 执行前校验：
 
-1. 注册表里必须能找到该 `task_id`（或兼容的 `agentId`）对应的后台任务。
+1. 注册表里必须能找到该 `agent_id` 对应的后台任务（按该子 Agent 最近一次运行定位）。
 2. 目标必须是当前 Agent 的直接子 Agent，或兼容 legacy child；孙 Agent 不能由祖先直接停止。
 3. 目标必须处于 `running` 状态。
 
-成功时返回 `message`、`task_id`（实际停止的 agentId）、`task_type`，非 Agent 任务可带 `command`。失败时返回失败 ToolResultPayload：`missing task_id`、`not_found`、`not_owned`、`not_running`。不是直接子 Agent 时提示先联系其直接父 Agent。
+成功时返回 `message`、`agentId`（实际停止的子 Agent ID）、`task_type`。失败时返回失败 ToolResultPayload：`missing agent_id`、`not_found`、`not_owned`、`not_running`。不是直接子 Agent 时提示先联系其直接父 Agent。
 
 ## 停止范围
 
@@ -112,7 +112,7 @@ superseded_by:
 ## 关键不变量
 
 - TaskStop 操作后台任务注册表，不操作 Todo 列表。
-- 只能停止自己的直接子 Agent；模型面只按 `task_id` 点名单个任务。
+- 只能停止自己的直接子 Agent；模型面只按 `agent_id` 点名当前运行中的直接子 Agent。
 - `task_stop` 不杀父 run，`user_stop` 必须传下去。
 - 未真正停止任何任务时不能报告成功。
 - 子 run 和父工具卡必须收口到确定终态。
@@ -124,7 +124,7 @@ superseded_by:
 ## 修改检查清单
 
 - 是否改变直接子 Agent 归属判定？
-- 是否把 `recursive` 或旧 `agent_id` 重新暴露到模型 schema？
+- 是否把 `recursive` 或旧 `task_id` 重新引入 TaskStop 契约？
 - 是否让 `task_stop` 传播到父链？
 - 是否让 `user_stop` 无法杀到孙 Agent？
 - 是否跳过子 run `TASK_STOP` 纠正？

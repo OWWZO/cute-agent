@@ -138,7 +138,7 @@ public class ToolOutputSchemaTest {
                         "startedAtMs", 1, "canMessage", true, "canResume", false)),
                 "message", "list"));
         assertMatches(tools, "TaskStop", map(
-                "message", "stopped", "task_id", "a1", "task_type", "local_agent"));
+                "message", "stopped", "agentId", "a1", "task_type", "local_agent"));
         assertMatches(tools, "SendMessage", map(
                 "status", "success", "messageId", "m1", "agentId", "a1", "delivery", "delivered",
                 "message", "hello"));

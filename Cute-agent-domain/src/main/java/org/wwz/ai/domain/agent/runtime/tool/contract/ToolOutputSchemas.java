@@ -241,10 +241,10 @@ public final class ToolOutputSchemas {
     public static Map<String, Object> taskStop() {
         return obj(props(
                 "message", string(),
-                "task_id", string(),
+                "agentId", string(),
                 "task_type", string(),
                 "command", string()
-        ), List.of("message", "task_id", "task_type"));
+        ), List.of("message", "agentId", "task_type"));
     }
 
     public static Map<String, Object> sendMessage() {

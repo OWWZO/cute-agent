@@ -24,7 +24,7 @@ import java.util.Optional;
 
 /**
  * 停止后台运行任务。操作 RuntimeBackgroundTaskRegistry，不是 Todo 列表。
- * 只能停止自己的直接子 Agent；模型面只使用 task_id。
+ * 只能停止自己的直接子 Agent；模型面按 agent_id（子 Agent 的 agentId）定位。
  */
 @Slf4j
 public class TaskStopTool implements BaseTool {
@@ -37,8 +37,6 @@ public class TaskStopTool implements BaseTool {
     @Override
     public ToolContract contract(AgentContext context) {
         return ToolContracts.mutating(ToolSideEffectScope.SESSION, true, true, true).toBuilder()
-                // 旧调用方仍传 agent_id；模型面只暴露 task_id。
-                .aliases(Map.of("agent_id", "task_id"))
                 .outputSchema(ToolOutputSchemas.taskStop())
                 .build();
     }
@@ -47,26 +45,26 @@ public class TaskStopTool implements BaseTool {
     public String getDescription() {
         return """
 
-                - Stops a running background task by its ID
-                - Takes a task_id parameter identifying the task to stop
+                - Stops a running child Agent by its agentId
+                - Takes an agent_id parameter identifying the child Agent to stop
                 - Returns a success or failure status
-                - Use this tool when you need to terminate a long-running task
+                - Use this tool when you need to terminate a long-running child Agent
                 """;
     }
 
     @Override
     public Map<String, Object> toParams() {
-        Map<String, Object> taskId = new LinkedHashMap<>();
-        taskId.put("type", "string");
-        taskId.put("description", "The ID of the background task to stop");
+        Map<String, Object> agentId = new LinkedHashMap<>();
+        agentId.put("type", "string");
+        agentId.put("description", "The agentId of the child Agent to stop");
 
         Map<String, Object> properties = new LinkedHashMap<>();
-        properties.put("task_id", taskId);
+        properties.put("agent_id", agentId);
 
         Map<String, Object> parameters = new LinkedHashMap<>();
         parameters.put("type", "object");
         parameters.put("properties", properties);
-        parameters.put("required", List.of("task_id"));
+        parameters.put("required", List.of("agent_id"));
         return parameters;
     }
 
@@ -74,24 +72,22 @@ public class TaskStopTool implements BaseTool {
     public Object execute(Object input, AgentContext context) {
         try {
             Map<String, Object> params = ToolArgs.map(input);
-            // 仅内部兼容旧参数；模型 schema 只暴露 task_id。
-            String requestedTaskId = StringUtils.firstNonBlank(
-                    ToolArgs.str(params.get("task_id")),
-                    ToolArgs.str(params.get("agent_id")));
-            if (StringUtils.isBlank(requestedTaskId)) {
+            String requestedAgentId = ToolArgs.str(params.get("agent_id"));
+            if (StringUtils.isBlank(requestedAgentId)) {
                 return ToolResultPayload.failure(
-                        "TaskStop 失败：task_id 必填",
-                        "TaskStop 失败：task_id 必填",
+                        "TaskStop 失败：agent_id 必填",
+                        "TaskStop 失败：agent_id 必填",
                         null,
-                        "missing task_id");
+                        "missing agent_id");
             }
-            Optional<RuntimeBackgroundTask> existing = resolveTask(context, requestedTaskId);
+            Optional<RuntimeBackgroundTask> existing =
+                    context.requireBackgroundTasks().findLatestByAgentId(requestedAgentId);
             if (existing.isEmpty()) {
-                String message = "TaskStop 失败：没有 task_id=" + requestedTaskId + " 的后台子 Agent";
+                String message = "TaskStop 失败：没有 agent_id=" + requestedAgentId + " 的后台子 Agent";
                 return ToolResultPayload.failure(message, message, null, "not_found");
             }
             RuntimeBackgroundTask before = existing.get();
-            String targetAgentId = StringUtils.defaultIfBlank(before.getAgentId(), requestedTaskId);
+            String targetAgentId = StringUtils.defaultIfBlank(before.getAgentId(), requestedAgentId);
             if (!SubAgentOwnershipResolver.ownsDirectChild(context, before, targetAgentId)
                     && !SubAgentOwnershipResolver.ownsLegacyChild(context, before, targetAgentId)) {
                 String owningParent = SubAgentOwnershipResolver.findOwningParentAgentId(
@@ -109,7 +105,7 @@ public class TaskStopTool implements BaseTool {
             Optional<RuntimeBackgroundTask> stopResult =
                     context.requireBackgroundTasks().stop(before.getId());
             if (stopResult.isEmpty()) {
-                String message = "TaskStop 失败：task_id=" + requestedTaskId + " 的任务已不存在（可能已被并发清理）";
+                String message = "TaskStop 失败：agentId=" + targetAgentId + " 的任务已不存在（可能已被并发清理）";
                 return ToolResultPayload.failure(message, message, null, "not_found");
             }
             RuntimeBackgroundTask stopped = stopResult.get();
@@ -134,7 +130,7 @@ public class TaskStopTool implements BaseTool {
                     : StringUtils.trimToNull(stopped.getCommand());
             fields.put("message", "Successfully stopped task: " + targetAgentId
                     + " (" + StringUtils.defaultIfBlank(command, taskType) + ")");
-            fields.put("task_id", targetAgentId);
+            fields.put("agentId", targetAgentId);
             fields.put("task_type", taskType);
             if (command != null) {
                 fields.put("command", command);
@@ -145,14 +141,5 @@ public class TaskStopTool implements BaseTool {
             String msg = "TaskStop 失败：" + (e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage());
             return ToolResultPayload.failureFrom(msg, null);
         }
-    }
-
-    private static Optional<RuntimeBackgroundTask> resolveTask(AgentContext context, String taskId) {
-        Optional<RuntimeBackgroundTask> direct = context.requireBackgroundTasks().get(taskId)
-                .filter(task -> StringUtils.isNotBlank(task.getAgentId()));
-        if (direct.isPresent()) {
-            return direct;
-        }
-        return context.requireBackgroundTasks().findLatestByAgentId(taskId);
     }
 }

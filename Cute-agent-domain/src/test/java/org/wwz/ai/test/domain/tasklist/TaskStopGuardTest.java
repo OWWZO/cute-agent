@@ -29,7 +29,7 @@ public class TaskStopGuardTest {
         registry.bindAgentId(task.getId(), "agent-stop-gone");
 
         ToolResultPayload payload = (ToolResultPayload) new TaskStopTool().execute(
-                Map.of("task_id", "agent-stop-gone"),
+                Map.of("agent_id", "agent-stop-gone"),
                 context(registry));
 
         Assert.assertTrue("没停到任何任务时必须失败", Boolean.TRUE.equals(payload.getFailed()));

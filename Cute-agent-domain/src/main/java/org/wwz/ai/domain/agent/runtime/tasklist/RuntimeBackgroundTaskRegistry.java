@@ -324,8 +324,8 @@ public class RuntimeBackgroundTaskRegistry {
     /**
      * 按 agentId 找该子 Agent 最近一次运行。
      * <p>
-     * 模型侧只认 agentId（task_id 不对模型暴露）：同一个子 Agent 被 SendMessage 唤醒会新建
-     * task，所以「取最新」等价于「取当前/最近一次运行」，正是调用方要的语义。
+     * TaskStop 按 agentId 定位目标；同一个子 Agent 被 SendMessage 唤醒会新建 task，
+     * 所以「取最新」等价于「取当前/最近一次运行」，正是调用方要的语义。
      */
     public Optional<RuntimeBackgroundTask> findLatestByAgentId(String agentId) {
         String target = StringUtils.trimToNull(agentId);

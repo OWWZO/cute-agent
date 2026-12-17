@@ -33,7 +33,7 @@ public final class PlanSolvePrompt {
             - SendMessage：只指导/唤醒自己的直接子 Agent；运行中途指导，已结束/失败/停止时后台唤醒（同一 agentId）
             - 后台结果自动回传：Worker 完成后结果会直接进入你的上下文；派发后可继续做别的工作，不要轮询；禁止用 workspace_list 轮询子 Agent 是否完成
             - AgentList：只读查询自己直接派发的子 Agent 及状态；不列孙级，不替代 SendMessage/TaskStop
-            - TaskStop：按 task_id 停止指定的直接子 Agent；整棵子树停止由用户停止/内部取消负责
+            - TaskStop：按 agent_id 停止指定的直接子 Agent；整棵子树停止由用户停止/内部取消负责
             - workspace_*：派下一棒前确认报告真实路径并写入新 prompt；不是等待后台任务的手段
             - 启动 Agent 后短告知用户启动了什么，然后结束本轮；绝不要编造未返回的结果
             - 不要让一个 worker 去检查另一个 worker

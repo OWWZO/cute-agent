@@ -59,7 +59,7 @@ WebSearch 的 provider 顺序、凭证回退与结果契约见 `docs/reference/w
 |---|---|---|
 | `Agent` | `common/AgentDispatchTool.java` | 派发子 Agent |
 | `TodoWrite` | `common/planmode/TodoWriteTool.java` | 整表替换会话任务清单；详见 `docs/reference/session-todo-contract.md` |
-| `TaskStop` | `common/planmode/TaskStopTool.java` | 按 `task_id` 停止自己的直接子 Agent；模型面不暴露 `recursive` |
+| `TaskStop` | `common/planmode/TaskStopTool.java` | 按 `agent_id`（子 Agent 的 `agentId`）停止自己的直接子 Agent；模型面不暴露 `recursive` |
 | `AgentList` | `common/planmode/AgentListTool.java` | 只读按需查询当前 Agent 的直接子 Agent；保留原参数/返回/逻辑 |
 | `SendMessage` | `common/planmode/SendMessageTool.java` | 给运行中的 Agent 排队/注入消息，或后台续跑已结束 Agent |
 | `EnterPlanMode` / `ExitPlanMode` | `common/planmode/` | 进入/退出计划模式 |
@@ -73,9 +73,9 @@ WebSearch 的 provider 顺序、凭证回退与结果契约见 `docs/reference/w
 - **不写临时产物**：不创建 `cute-agents/<sessionId>/<agentId>/`，不写 `metadata.json` / `output.txt` / `task.output`，模型可见 JSON 与文本都不含 `outputFile` / `canReadOutputFile` / `output_file`；后台状态复用任务表、Session Inbox、SSE 和前端投影。
 - **模型可见文本**：前台对齐 ZCode `completed` 文本（正文、`agentId` 提示和 `<usage>`，空输出用 `(Subagent completed but returned no output.)`）；后台对齐 ZCode 无文件分支，以 `Async agent launched successfully.` 开头并明确要求简报后结束本轮。
 - **SendMessage**：`to` / `summary` / `message` 均必填；输出 `status`、`messageId`、`agentId`、`delivery`（`queued` / `steered` / `resumed_background`）、`message`，续跑时附 `taskId`；失败返回 `status: "failed"` 与 `error`。
-- **TaskStop**：模型 schema 只有必填 `task_id`，不暴露 `recursive`；内部仍兼容旧 `agent_id` 入参
-  （契约 `aliases` 在执行前补写成 `task_id`）。成功返回 `message`、`task_id`、`task_type`，非 Agent 任务可带 `command`。
+- **TaskStop**：模型 schema 只有必填 `agent_id`（子 Agent 的 `agentId`），不暴露 `recursive`，也不保留旧 `task_id` 别名。成功返回 `message`、`agentId`、`task_type`。
 - **AgentList**：保留全部执行逻辑、参数与返回结构，仅在工具描述中说明“按需查询，不要为了等待后台结果反复轮询”；后台完成由通知独立承载。
+- **工具卡展示归类**：只有 `Agent` / `Task` 带真实派发身份（`agentId` 或 `childSessionId`）时才投影为 `display.kind=agent`；`AgentList`、`TaskStop` 走普通文本工具卡；`SendMessage` 仅 `delivery=resumed_background` 的续跑结果进入 Agent 卡，`queued` / `steered` / 失败保持普通回执。
 - **Agent 通知**：完成/失败/停止通知使用无 `output-file` 的 ZCode `task-notification` XML，`<task-id>` 写 agentId，`<usage>` 内嵌 `subagent_tokens` / `tool_uses` / `duration_ms`。
 
 `Agent` 的同轮并行派发、同树存活与树深上限、后台任务结算细节见 `docs/architecture/runtime/subagent-spawn.md`。
@@ -181,6 +181,10 @@ Java 负责只读 SQL 校验、JDBC 执行、CSV 落盘与 artifact 登记。`ru
 - 是否需要进入子 Agent 可见白名单？
 - 是否需要 ToolSearch / ToolDescribe 发现？
 - **必须**补 `ToolObservationFormatter` 投影器：本地工具漏登记时 `ToolObservationCoverageTest` 会失败，工厂启动时也会 `log.warn`。外部 MCP / 动态工具不需要静态投影器，由 L0 信封剥离兜底。
+- **必须**确认工具卡展示走 `ToolDisplayProjector`：新增工具要么落到已有 display kind
+  （`text/command/file_diff/read/browser/deep_search/agent/artifacts/mcp`），要么显式
+  使用 `text`；前端不得再从 `tool_result` 原文猜卡片类型。MCP 工具名必须保持
+  `mcp__{server}__{tool}`。
 - **必须**补 `contract(AgentContext)` 声明；`ToolContractCoverageTest` 会校验契约完整性、预算值与 Plan Mode 一致性。
 - 核心工具需在 `ToolOutputSchemas` 补 `outputSchema`，并在 `ToolOutputSchemaTest` 增加代表性返回样例。
 - 是否补保护测试和本目录？

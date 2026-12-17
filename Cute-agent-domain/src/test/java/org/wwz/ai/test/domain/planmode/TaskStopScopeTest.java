@@ -18,12 +18,13 @@ public class TaskStopScopeTest {
     public void defaultStopDoesNotTouchGrandchild() {
         Fixture fixture = new Fixture();
         ToolResultPayload payload = (ToolResultPayload) new TaskStopTool().execute(
-                Map.of("task_id", "child"), fixture.rootContext);
+                Map.of("agent_id", "child"), fixture.rootContext);
 
         Assert.assertFalse(payload.getFailed());
         Map<?, ?> data = (Map<?, ?>) payload.getLlmData();
         Assert.assertEquals("Successfully stopped task: child (local_agent)", data.get("message"));
-        Assert.assertEquals("child", data.get("task_id"));
+        Assert.assertEquals("child", data.get("agentId"));
+        Assert.assertFalse(data.containsKey("task_id"));
         Assert.assertEquals("local_agent", data.get("task_type"));
         Assert.assertFalse(data.containsKey("recursive"));
         Assert.assertFalse(data.containsKey("stoppedAgentIds"));
@@ -34,10 +35,10 @@ public class TaskStopScopeTest {
     }
 
     @Test
-    public void modelSchemaOnlyExposesTaskIdAndRecursiveIsIgnored() {
+    public void modelSchemaOnlyExposesAgentIdAndRecursiveIsIgnored() {
         Fixture fixture = new Fixture();
         java.util.Map<String, Object> params = new java.util.LinkedHashMap<>();
-        params.put("task_id", "child");
+        params.put("agent_id", "child");
         params.put("recursive", true);
         ToolResultPayload payload = (ToolResultPayload) new TaskStopTool().execute(
                 params, fixture.rootContext);
@@ -50,8 +51,8 @@ public class TaskStopScopeTest {
                 fixture.registry.findLatestByAgentId("grandchild").orElseThrow().getStatus());
 
         Map<String, Object> schema = new TaskStopTool().toParams();
-        Assert.assertEquals(java.util.List.of("task_id"), schema.get("required"));
-        Assert.assertEquals(java.util.Set.of("task_id"),
+        Assert.assertEquals(java.util.List.of("agent_id"), schema.get("required"));
+        Assert.assertEquals(java.util.Set.of("agent_id"),
                 ((Map<?, ?>) schema.get("properties")).keySet());
     }
 
@@ -59,12 +60,24 @@ public class TaskStopScopeTest {
     public void rootCannotStopGrandchild() {
         Fixture fixture = new Fixture();
         ToolResultPayload payload = (ToolResultPayload) new TaskStopTool().execute(
-                Map.of("task_id", "grandchild"), fixture.rootContext);
+                Map.of("agent_id", "grandchild"), fixture.rootContext);
 
         Assert.assertEquals(Boolean.TRUE, payload.getFailed());
         Assert.assertEquals("not_owned", payload.getErrorMsg());
         Assert.assertEquals(RuntimeBackgroundTask.STATUS_RUNNING,
                 fixture.registry.findLatestByAgentId("grandchild").orElseThrow().getStatus());
+    }
+
+    @Test
+    public void taskIdIsNotAcceptedWithoutAgentId() {
+        Fixture fixture = new Fixture();
+        ToolResultPayload payload = (ToolResultPayload) new TaskStopTool().execute(
+                Map.of("task_id", "child"), fixture.rootContext);
+
+        Assert.assertEquals(Boolean.TRUE, payload.getFailed());
+        Assert.assertEquals("missing agent_id", payload.getErrorMsg());
+        Assert.assertEquals(RuntimeBackgroundTask.STATUS_RUNNING,
+                fixture.registry.findLatestByAgentId("child").orElseThrow().getStatus());
     }
 
     private static final class Fixture {
