@@ -1,62 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
   formatToolStreamChip,
-  isToolArgStreaming,
   resolveToolStreamPreview,
-  shouldShowToolArgStream,
 } from "./toolStreamPreview";
 
 describe("toolStreamPreview", () => {
-  it("detects streaming via status or argsStreaming flag", () => {
-    expect(
-      isToolArgStreaming({
-        messageType: "tool_call",
-        status: "streaming",
-      } as CHAT.Task)
-    ).toBe(true);
-    expect(
-      isToolArgStreaming({
-        messageType: "tool_call",
-        status: "running",
-      } as CHAT.Task)
-    ).toBe(false);
-    expect(
-      isToolArgStreaming({
-        messageType: "tool_call",
-        status: "running", argsStreaming: true,
-      } as CHAT.Task)
-    ).toBe(true);
-  });
-
-  it("shows arg panel while running with args and no output", () => {
-    expect(
-      shouldShowToolArgStream({
-        messageType: "tool_call",
-        status: "running",
-          argumentsRaw: '{"code":"print(1)"}',
-      } as CHAT.Task)
-    ).toBe(true);
-    expect(
-      shouldShowToolArgStream({
-        messageType: "tool_call",
-        status: "success",
-          argumentsRaw: '{"code":"print(1)"}',
-          isFinal: true,
-      } as CHAT.Task)
-    ).toBe(false);
-  });
-
-  it("终态后即使还标着 argsStreaming 也不再闪光标", () => {
-    for (const status of ["cancelled", "timeout", "stopped", "failed"]) {
-      expect(
-        isToolArgStreaming({
-          messageType: "tool_call",
-          status, argsStreaming: true,
-        } as CHAT.Task)
-      ).toBe(false);
-    }
-  });
-
   it("streams write content from incomplete JSON", () => {
     const raw =
       '{"path":"demo.py","content":"print(1)\\nprint(2)\\nfor i in range(3):\\n    print(i';

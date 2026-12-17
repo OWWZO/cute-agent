@@ -1,11 +1,7 @@
 import { memo, useEffect, useMemo } from "react";
 import { HelpCircleIcon } from "lucide-react";
 import type { AskUserHitlCardModel } from "@/conversation/render/hitlCardModel";
-import {
-  askUserCardModelFromTask,
-  askUserRowStatus,
-  EMPTY_ASK_USER_VIEW,
-} from "@/conversation/render/askUserCardModel";
+import { askUserRowStatus } from "@/conversation/render/askUserCardModel";
 import { ToolRow, type ToolRowStackPosition } from "./ToolRow";
 import {
   answerFor,
@@ -14,33 +10,30 @@ import {
 import { useToolCardOpen } from "./useToolCardOpen";
 
 type AskUserToolCallProps = {
-  tool?: CHAT.Task;
-  model?: AskUserHitlCardModel;
+  model: AskUserHitlCardModel;
   stackPosition?: ToolRowStackPosition;
   defaultExpanded?: boolean;
 };
 
 export const AskUserToolCall = memo(function AskUserToolCall({
-  tool,
   model,
   stackPosition = "single",
   defaultExpanded,
 }: AskUserToolCallProps) {
-  const view =
-    model ?? (tool ? askUserCardModelFromTask(tool) : EMPTY_ASK_USER_VIEW);
-  const { questions, output, status, rawLines, hasNoAnswer, noAnswerText } = view;
+  const { questions, output, status, rawLines, hasNoAnswer, noAnswerText } = model;
+  const rowStatus = askUserRowStatus(status);
 
   const summary = useMemo(() => {
     // 对齐 ZCode `renderers/ask-question.tsx`：摘要行不放问句 ——
     // 自动继续 → 提示文案；否则 → 「N 个问题」（原版 secondaryText）。
-    if (askUserRowStatus(status) === "running") return "";
+    if (rowStatus === "running") return "";
     if (hasNoAnswer) return noAnswerText;
     return `${questions.length} 个问题`;
-  }, [status, hasNoAnswer, noAnswerText, questions.length]);
+  }, [rowStatus, hasNoAnswer, noAnswerText, questions.length]);
 
   const canExpand = output.recognized || rawLines.length > 0;
   const [open, setOpen] = useToolCardOpen(
-    view.rowId,
+    model.rowId,
     Boolean(defaultExpanded && canExpand)
   );
 
@@ -50,12 +43,12 @@ export const AskUserToolCall = memo(function AskUserToolCall({
 
   return (
     <ToolRow
-      status={askUserRowStatus(status)}
+      status={rowStatus}
       icon={<HelpCircleIcon className="size-4" />}
       // ZCode 的 kindLabel 随运行态切换：正在询问 / 已询问
-      name={askUserRowStatus(status) === "running" ? "正在询问" : "已询问"}
+      name={rowStatus === "running" ? "正在询问" : "已询问"}
       arg={!open ? summary : ""}
-      animateSummary={askUserRowStatus(status) === "running"}
+      animateSummary={rowStatus === "running"}
       open={open}
       expandable={canExpand}
       stacked={stackPosition !== "single"}

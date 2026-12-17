@@ -13,14 +13,12 @@ type ConversationTimelineProps = {
   streaming?: boolean;
   sessionArtifactFiles?: CHAT.TFile[];
   onChangeFile?: CHAT.OpenFileHandler;
-  onOpenTask?: (task: CHAT.Task, chat: CHAT.SessionTurnSummary) => void;
+  onOpenToolCard?: (model: ToolCardModel) => void;
   onOpenAgent?: (
     ref: ToolPreviewRef,
-    chat: CHAT.SessionTurnSummary,
     model: ToolCardModel
   ) => void;
   onOpenToolDiff?: OpenToolPreviewHandler;
-  onChangePlan?: () => void;
   onUndo?: () => void;
   onOpenWorkspaceFiles?: () => void;
   /** summary 首屏之后，展开某一轮时补完整执行轨迹。 */
@@ -43,10 +41,9 @@ export const ConversationTimeline = memo(function ConversationTimeline({
   streaming = false,
   sessionArtifactFiles,
   onChangeFile,
-  onOpenTask,
+  onOpenToolCard,
   onOpenAgent,
   onOpenToolDiff,
-  onChangePlan,
   onUndo,
   onOpenWorkspaceFiles,
   onLoadTrajectory,
@@ -64,10 +61,9 @@ export const ConversationTimeline = memo(function ConversationTimeline({
           streaming={streaming}
           sessionArtifactFiles={sessionArtifactFiles}
           onChangeFile={onChangeFile}
-          onOpenTask={onOpenTask}
+          onOpenToolCard={onOpenToolCard}
           onOpenAgent={onOpenAgent}
           onOpenToolDiff={onOpenToolDiff}
-          onChangePlan={onChangePlan}
           onUndo={onUndo && unit.turnId === undoTurnId ? onUndo : undefined}
           onReview={onReview}
           onOpenWorkspaceFiles={onOpenWorkspaceFiles}
