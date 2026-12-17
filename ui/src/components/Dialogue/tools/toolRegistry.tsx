@@ -19,13 +19,7 @@ import { useToolEntranceAnimation } from "./useToolEntranceAnimation";
 
 export type ToolCallViewProps = {
   model: ToolCardModel;
-  /**
-   * 文件 / 差异预览仍需要原始任务；只允许透传，不得再读展示字段。
-   * Agent 预览已改走 `previewRef`，不再从这里取身份。
-   */
-  legacyTask: CHAT.Task;
   previewRef: ToolPreviewRef;
-  chat: CHAT.SessionTurnSummary;
   stackPosition?: ToolRowStackPosition;
   defaultExpanded?: boolean;
   /**
@@ -33,13 +27,11 @@ export type ToolCallViewProps = {
    * （对齐 ZCode `streamingEntranceActive`）；历史回放 / 完成后重挂不播。
    */
   streaming?: boolean;
-  changeActiveChat: (task: CHAT.Task, chat: CHAT.SessionTurnSummary) => void;
-  changeFile?: CHAT.OpenFileHandler;
-  changePlan?: () => void;
+  /** 通用工具卡上的「打开工作区」入口（canvas / artifacts 预览）。 */
+  onOpenWorkspace?: () => void;
   onOpenToolDiff?: OpenToolPreviewHandler;
   onOpenAgent?: (
     ref: ToolPreviewRef,
-    chat: CHAT.SessionTurnSummary,
     model: ToolCardModel
   ) => void;
 };
@@ -74,14 +66,12 @@ export function ToolCallView(props: ToolCallViewProps) {
 
   let content: ReactNode;
   if (kind === "edit") {
-    content = <EditToolCall {...props} previewTask={props.legacyTask} />;
+    content = <EditToolCall {...props} />;
   } else if (kind === "read") {
     const readModel = toReadToolCardModel(props.model);
     content = readModel ? (
       <ReadToolCall
         model={readModel}
-        previewTask={props.legacyTask}
-        chat={props.chat}
         stackPosition={props.stackPosition}
         onOpenToolDiff={props.onOpenToolDiff}
       />
@@ -94,7 +84,6 @@ export function ToolCallView(props: ToolCallViewProps) {
       <SubAgentToolCall
         model={agentModel}
         previewRef={props.previewRef}
-        chat={props.chat}
         stackPosition={props.stackPosition}
         onOpenAgent={props.onOpenAgent}
       />
@@ -112,7 +101,7 @@ export function ToolCallView(props: ToolCallViewProps) {
   } else if (kind === "browser") {
     content = <BrowserToolCall view={props.model.presentation.view} />;
   } else {
-    content = <GenericToolCall {...props} previewTask={props.legacyTask} />;
+    content = <GenericToolCall {...props} />;
   }
 
   return (

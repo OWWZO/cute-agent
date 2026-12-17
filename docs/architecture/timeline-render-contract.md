@@ -4,7 +4,7 @@ type: reference
 status: active
 owner: wwz
 created: 2026-11-19
-last_reviewed: 2026-12-15
+last_reviewed: 2026-12-16
 verified_commit: working-tree
 scope: trigger + case + domain + ui
 source_zread:
@@ -25,7 +25,7 @@ superseded_by:
 - 代码基线：`86e17304`
 - 核对日期：2026-11-29
 - 主要代码入口：
-  - `ui/src/conversation/render/rowsToChatItems.ts`
+  - `ui/src/conversation/render/buildTurnRenderUnits.ts`
   - `ui/src/components/ChatView/index.tsx`
   - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/ledger/timeline/TimelineItemProjection.java`
   - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/tool/data/RunSqlTool.java`
@@ -33,11 +33,11 @@ superseded_by:
 - 关键数据表 / 事件字段：`eventId`、`itemId`、`seq`、`status`、`contentMode`
 - 保护测试：
   - `ui/src/conversation/render/ConversationTurnView.test.tsx`
-  - `ui/src/components/ChatView/useConversationStream.test.ts`
+  - `ui/src/conversation/data/conversationProjectionStore.test.ts`
   - `ui/src/components/ActionPanel/dataQueryModel.test.ts`
-  - `ui/src/components/ChatView/streamState.test.ts`
-  - `ui/src/utils/chat/subagent.test.ts`
-  - `ui/src/components/Dialogue/tools/toolTaskAdapter.test.ts`
+  - `ui/src/conversation/render/ConversationRowView.test.tsx`
+  - `ui/src/conversation/render/toolCardModel.test.ts`
+  - `ui/src/components/Dialogue/tools/SubAgentToolCall.test.tsx`
 - 已知漂移：前端调试面板只在 `VITE_TIMELINE_DEBUG=1` 或 URL 参数下启用，生产不保留诊断事件。
 
 ## 1. 单一事实源
@@ -59,9 +59,9 @@ React Timeline
 - 实时 SSE 与历史 replay 必须表达同一份 `itemId`、`seq`、`status` 和正文语义。
 - React 身份只能来自 `itemId`（兼容旧数据时来自规范化适配器生成的稳定 ID）。
 - `tasks` 只允许作为由 timeline facts 派生的 selector 结果，不能成为第二套事实源。
-- 名册、工作区文件、任务预览和输入框任务条只读 `CHAT.SessionTurnSummary`
-  （`sessionId / requestId / query / files / tasks / loading / metrics` 等），
-  不再要求一个完整的 `CHAT.ChatItem`；canonical 行投影与历史 `ChatItem` 都满足它。
+- 名册、工作区文件、任务预览和输入框任务条只读 `TurnRenderUnit` /
+  `ToolCardModel`；`CHAT.SessionTurnSummary`、`CHAT.ChatItem` 与 `CHAT.Task`
+  已从展示链路删除，没有兼容壳。
 
 ## 2. 时间线补丁写入规则
 
@@ -124,29 +124,30 @@ React Timeline
 
 ### 2.4 主会话的单一可见列表
 
-主会话的可见事实只允许有一个入口：`buildMainSessionChatList`。
+主会话的可见事实只允许有一个入口：`conversationProjectionStore`。
 
 ```text
-conversation.chatList（控制流快照）
-        + active run canonical source
+Execution Ledger / live SSE
         ↓
-buildMainSessionChatList
+conversationProjectionStore（唯一客户端状态）
         ↓
-visibleChatList
-        ├─ Dialogue / 轮次导航
+buildTurnRenderUnits
+        ↓
+TurnRenderUnit / ToolCardModel
+        ├─ ChatView 对话区 / 轮次导航
         ├─ 子 Agent 名册 / Agent tab
         ├─ 会话文件任务
-        └─ 工作区 taskList
+        └─ 工作区 tab 模型
 ```
 
-- 当前活跃 run 由 canonical source 重投影；已投影过的历史轮保持原对象；
-  投影还没到时用本地“待发送轮”占位，不再回退旧任务树。
-- `chat.tasks` 只由 canonical 行适配生成，供名册、工作区和视觉叶子复用；
-  `multiAgent.tasks` 不再参与重连、后台唤醒、工作区选择或 HITL 判断。
-- 投影后的 chat 带 `timelineProjected=true`；实时增量只按 canonical 行的
-  `seq/watermark` 合并，不再维护第二套任务签名。
-- 主会话的对话区、子 Agent 名册、Agent tab、文件任务和工作区不得各自回到
-  `conversation.chatList` 重新派生；它们必须消费同一个 `visibleChatList`。
+- 当前活跃 run 由 canonical 行实时投影；已投影过的历史轮保持原对象；
+  投影还没到时用本地“待发送轮”占位，不回退任何旧任务树。
+- 运行态只由 `sessionState.control.canStop` + 最后一轮 `turnHeader` 收口，
+  不再读 `activeMainRequestId` 或 `chatList.loading`。
+- 主会话的对话区、子 Agent 名册、Agent tab、文件任务和工作区不得各自重新派生
+  行集合；它们必须消费同一个 `ConversationProjectionView`。
+- 精品详情等只读入口通过 `readOnlyProjection` 注入同一份投影，不建 SSE，
+  也不再从 `replayFrames` 拼第二套展示事实。
 
 ## 3. 深度研究
 
@@ -317,8 +318,10 @@ progress 属于运行态，不是一条新的派发事实。
   - 旧历史：`status=running`、`run_in_background=true`、`key=value` 元数据头与旧回执 JSON 只读兼容，不再由后端生成。
 - `async_launched` / `isAsync` 投影为运行中后台 Agent：`runInBackground=true`，`backgroundTaskId` 缺失时回退为 `agentId`；`totalTokens` 只透传真实数值。
 - 终态单向锁：`subAgentPhase`（`subagent_end` 落成的相位）与顶层取消/失败状态优先于迟到的 `async_launched`、`running` 回执，已完成的子 Agent 卡片不能回到运行态。
-- `conversationToolTask.ts` 把 `subagent` 行映射到旧卡片模型时保留 `agentId`、`backgroundTaskId`、`totalTokens`、`errorMsg`、`subAgentPhase`、`childSessionId` / `childRequestId`；`errorMsg` 优先取工具错误，再回退子 Agent `errorMsg`。
-- `SendMessage` 只有 `delivery: "resumed_background"`（或旧 `resumed` / 后台标记）才生成后台续跑卡；`queued` / `steered` 是普通发送回执，`status: "failed"` 按失败展示。
+- `conversation/render/toolCardModel.ts` 把 `subagent` 行映射成 Agent 卡时保留 `agentId`、`backgroundTaskId`、`totalTokens`、`errorMsg`、`subAgentPhase`、`childSessionId` / `childRequestId`；`errorMsg` 优先取工具错误，再回退子 Agent `errorMsg`。
+- `ToolDisplayProjector` 只有在 `Agent` / `Task` 带真实派发身份（`agentId` 或 `childSessionId`，且非失败/拒绝）时才产出 `display.kind = "agent"`；`AgentList`、`TaskStop` 始终走普通文本工具卡。
+- `SendMessage` 只有 `delivery: "resumed_background"`（或旧 `resumed` / 真正后台续跑标记）且非失败时才生成 Agent 卡；`queued` / `steered` 是普通发送回执，`status: "failed"` 按失败展示。
+- 前端 `toolCardModel.ts` 对 `display.kind = "agent"` 再做一次身份兜底：没有 `agentId` / `childSessionId` 时降级为普通工具卡，避免查询类工具被画成派发卡。
 - 前端不展示也不依赖 `outputFile` / `canReadOutputFile` / `output_file`；后台任务身份与终态来自 canonical 行、会话级 `subagents` / `backgroundWorks` 和结算事件。
 
 ## 6. 观测
@@ -342,7 +345,7 @@ Timeline 调试面板，记录：
 ### 7.1 为什么要有这一层
 
 第 1–5 节的契约把“时间线项”统一到了 `itemId`，但历史上“这一轮有哪些行、行是什么
-类型、从哪个会话取”仍由每个入口自己推导：主会话走 `chatList + handleTaskData`，
+类型、从哪个会话取”仍由每个入口自己推导：主会话走旧任务树 + `handleTaskData`，
 左侧树与右侧面板走 `useSessionTimeline`，Agent tab 再去主会话反查 `toolCallId`。
 同一份账本被解释多次，规则一不同就出现“同一功能两种表现”。2026-12-09 起这些
 派生入口已全部删除。
@@ -381,7 +384,7 @@ GET /api/agent/conversation/sessions/{sessionId}/turns/{turnId}/replay
 | `orderKey = runId × 1e6 + run 内序号`；轮次头/用户输入占用 `runId × 1e6 − 2/− 1` | `ConversationRowMapper`、`SessionProjectionService` | 顺序由事实决定，不由到达顺序决定 |
 | `agent_stream` 的 `isFinal=true` 且 `moreRounds=false` 快照标 `FINAL`；其它正文保持 `INTERMEDIATE` | `TimelineItemProjection#resolvePhase` | 终轮正文没有终答身份，前端只能猜 |
 | assistantText 的渲染入口不按 `phase` 分叉：过程区与结论区都用 `OpenUiMarkdown`，`phase` 只决定位置/外框 | `ConversationRowView`、`ConversationTurnView#ConclusionSection` | 工具轮流式正文退回普通 Markdown，OpenUI 不再渐进渲染 |
-| 判断“本轮是否收口”只读 `turnHeader.state`；前端不再扫描 body 行推断 RUNNING | `buildTurnRenderUnits#isTurnRunSettled`、`ChatView#canonicalRunSettled` | 停止按钮与月球加载动画在每段助手正文结束时闪没 |
+| 判断“本轮是否收口”只读 canonical 最后一轮与 `sessionState.control.canStop`；不读取旧 `chatList.activeMainRequestId` | `buildTurnRenderUnits#resolveCanonicalRunSettled`、`ChatView` | 后台唤醒 notice 丢失时加载球永久转圈；工具轮之间停止按钮闪没 |
 | 同一 run 内 `llm:*` 助手行与 `run:*:final` 同文时，保留 `llm:*` 助手行；`run:*:final` 只作旧数据别名 | `ConversationRowNormalizer`、`SessionProjection` | 实时/冷回放终答身份不一致、重复出现 |
 | 终答身份是轮次级事实：`turnHeader.payload` 下发 `closed` 与 `conclusionRowId`，只有该行保留 `phase=final`，其余终答降级为 `intermediate` | `ConversationRowMapper#resolveTurnConclusionRowId`、`SessionProjectionService#turnHeaderRows`、`ConversationLiveProjector#updateTurnHeader` | 前一段 run 被画成“最终回复”，后一段 run 的工具卡又接在它下面 |
 | 前端只认 `closed` + `conclusionRowId`：`closed=false` 时任何正文都不进结论区；终答不是本轮最后一行时原位渲染 | `ConversationTurnView#finalAssistantRow`、`ConversationTurnView` | 前端把中间回复临时提升到底部、结论与后续 run 互相替换 |
@@ -402,7 +405,7 @@ GET /api/agent/conversation/sessions/{sessionId}/turns/{turnId}/replay
 | 停止 `result` 帧携带 `runStatus=stopped`，不再被协议层统一标成 `success`；STOPPED 账本摘要中的缺终答文案会被规范停止摘要替换 | `AgentRunStopApplicationService`、`ReactTurnCloseSupport`、`BaseAgentStreamEventHandler`、`ConversationRowMapper` | 实时停止后轮次头停在运行中，刷新前后结论不一致 |
 | 工具行缺少 `toolName` 但仍有 `toolCallId` 时显示“工具身份缺失（toolCallId=…）”，不再退化成空壳“工具调用” | `conversationToolTask` | 工具卡只剩一个没有身份的 `tool` 标签 |
 | `heartbeat / follow_idle / stream_settle / context_usage` 等传输与运维事件不生成行 | `ConversationRowMapper` | 每轮多出空行噪音 |
-| `session_tasks` 落成 `systemNotice` 行，`payload.messageType=session_tasks`、快照在扁平 `payload.stage`；前端继续复用旧 `SessionTaskList` | `ConversationRowMapper`、`ConversationRowView` | Todo 变化在行模式下保持旧时间线样式 |
+| `session_tasks` 落成 `systemNotice` 行，`payload.messageType=session_tasks`、快照在扁平 `payload.stage`；`TodoWrite` 自身的 `toolCall` 行在 `ConversationRowView` 直接返回 `null` | `ConversationRowMapper`、`ConversationRowView` | 同一 Todo 调用同时出现 `Todo N todos` 和「开始「…」」两张卡 |
 | 索引型文件事件（`run_sql` / `workspace_write/edit` / `code_interpreter` / `data_analysis` / `browser` / `agent_browser` / `host_cli` / `code_mode*`）的 `fileListOnly` 事件不生成 `artifact` 行；冷回放只剩目录行时按父工具/`toolName` 兜底过滤 | `ConversationRowMapper#dropIndexOnlyFileArtifacts`、`CliArtifactMaterializer#emitFileEvent` | 同一产物在工具卡之外又多画一张文件卡，截图点开报“引用资源不存在” |
 | 保留下来的文档产物 `artifact` 行必须自包含 `previewUrl / downloadUrl / path / title / size`；payload 从 `fileInfo[0]` 读取，再回落到 `artifactRefs` 和顶层字段 | `ConversationRowMapper#payloadOf(ARTIFACT)` | 文件卡只有文件名、没有可读 URL，点击后无法预览 |
 | 续跑 run 共享源 run 的持久化 `turn_id`，不重复生成用户输入；`resume_` 前缀只作为旧数据兜底 | `SessionProjectionService`、`ConversationTurnIdResolver` | 续跑覆盖上一轮终答、轮次边界糊在一起 |
@@ -471,7 +474,7 @@ Accept: text/event-stream
   才回落到行级判断，不能把“没有 state”当成“没有待确认”。
 - `context_usage` 不是一行：行投影会把它当噪音丢弃，但它是会话级状态，
   必须由 `SessionProjection.setContextUsage()` 进入 `updateState`。
-  前端上下文仪表只读 `state.contextUsage`，不要再从旧 chatList 兜底。
+  前端上下文仪表只读 `state.contextUsage`，没有第二套兜底。
 - `SessionProjection.snapshot()` 与 `syncState()` 重新归约 state 时必须带上
   当前 `contextUsage`；漏传会让冷回放和任何状态增量把仪表打回 0。
 - 当前不保留增量历史，因此每次建连都由服务端重新给完整快照，不做“补哪一段”的猜测；
@@ -555,23 +558,22 @@ rows/stream ──hello/snapshot/delta──▶ sessionConnection（per-session 
 - `appendText` 只追加到非终态正文行；`updateStatus` 不允许把终态改回 `RUNNING`。
 - 轮次边界只由服务端 `turnId` 决定；`buildTurnRenderUnits` 不按时间、run 或行数二次切分。
 - 工具卡渲染统一经过 `conversation/render/toolCardModel.ts` 的单一适配器：
-  `ConversationRow → ToolCardModel`。通用 / 编辑 / 读取 / MCP 卡只读命名视图字段，
-  不再从 `resultMap` 取展示事实；`toolRegistry` 只按 `presentation.kind` 分流。
-  Agent 卡也走命名视图：`presentation.view` 是 `SubAgentDisplay`，
-  `childSessionId / prompt / agentType / phase / progressLines / summary` 只解析一次；
-  `legacyTask` 只给打开详情/切换会话的回调。AskUser / Desktop / `session_tasks`
-  也各自有只读模型（`hitlCardModel.ts`、`sessionTaskCardModel.ts`），canonical 行
-  不再构造 `CHAT.Task`。
+  `ConversationRow → ToolCardModel`。卡片类型只由 `payload.output.display.kind`
+  决定，`toolRegistry` 只按 `presentation.kind` 分流；通用 / 命令 / 文件差异 /
+  读取 / MCP / 浏览器 / 深度搜索 / Agent / 产物卡都只读 display 字段。
+  Agent 行仍走独立 `subagent` 行，由同一模型生成 `presentation.view`（`SubAgentDisplay`）；
+  AskUser / Desktop / `session_tasks` 各自有只读模型（`hitlCardModel.ts`、
+  `sessionTaskCardModel.ts`），canonical 行不再为工具卡构造 `CHAT.Task`。
 - 右侧预览面板（`ActionPanel` 一族）统一经过
   `components/ActionPanel/panelTaskModel.ts` 的 `toPanelTaskModel(task)`：
   `useMsgTypes / panelContent / panelResolver / dataQueryModel / ActionPanel`
   只读 `PanelTaskModel` 的扁平字段，不再各自下钻 `resultMap`。
   `status` 取生命周期最靠后的值，迟到的 `running` 帧不会把终态改回运行中。
-- `deep_search` 行也走同一模型：适配器产出 `presentation.view`
-  （`DeepSearchTimelineCardModel`），时间线与主会话只渲染这个视图，
-  不再在组件里调用 `buildDeepSearchTimelineCardModel(task)` 或读 `resultMap`。
+- `deep_search` 行也走同一模型：`display.kind=deep_search` 携带 query/stage/
+  queries/chapters/sources/answer，适配器产出 `presentation.view`
+  （`DeepSearchTimelineCardModel`），时间线与主会话只渲染这个视图。
 - 工具卡/子 Agent 卡复用 `Dialogue/tools/toolRegistry.tsx` 的叶子组件，输入只来自
-  当前行的自包含 `payload`，不再回扫父会话 `chatList` 找身份。
+  当前行的自包含 `payload`，不再回扫父会话行集合找身份。
 - 单轮内部继续复用旧 `Dialogue` 的正式叶子：思考行走 `ThinkingBlock`，过程回复走
   `MarkdownRenderer`，连续工具行按 `buildGroupTitle` 落成 `ToolGroup` 折叠组，
   终答走 `ConclusionSection`（统一处理 `$$$` 文件卡、终答工具栏和全部文件入口）。
@@ -749,8 +751,8 @@ rows/stream ──hello/snapshot/delta──▶ sessionConnection（per-session 
   “阶段”当成“卡片类型”再走通用分发。
 - `hitl` 行由 `hitlCardModel.ts` 一次解析成
   `ask_user / plan_approval / desktop_control` 三种只读模型；主行渲染直接
-  消费模型，不再构造 `CHAT.Task` 交给 `ToolItem`。旧 Timeline 入口仍可传
-  `tool`，但 canonical 行不走 legacy 解析。
+  消费模型，不再构造旧任务对象交给 `ToolItem`；`Dialogue/Timeline.tsx`
+  旧入口已删除，canonical 行是唯一入口。
 - 目录行只有 `tool_call` / `tool_result` 时，`ConversationRowMapper` 仍按
   `toolName=deep_search` 补最小阶段：运行中为 `extend`、终态为 `report`，
   查询方向取自工具入参。阶段帧是瞬时事件，不能因为目录行没有帧就让
@@ -759,9 +761,8 @@ rows/stream ──hello/snapshot/delta──▶ sessionConnection（per-session 
   必须按 `chapterTitle → searchResult.query → query → 默认文案` 回退。
 - `extend` 阶段进入 `cancelled/failed` 终态后必须停止 `loading`，显示
   “已停止”，不能继续显示“正在搜索”。
-- 专用卡适配层把 `payload.stage` 直接摊平进旧组件需要的任务字段
-  （`task.stage` 保留原始载荷）；不再生成 `task.resultMap` 信封，
-  `searchResult.query/docs` 不会丢失。
+- 专用卡适配层只读 `display.kind=deep_search`；`query / queries / chapters /
+  sources / answer` 都是 display 的一等字段，不再生成 `task.resultMap` 信封。
 - `browser` 行复用旧 `ToolItem` 的步骤卡；`session_tasks` 行复用
   `SessionTaskList`，并通过同一轮行派生的 `chat.tasks` 取得上一份 Todo
   快照做差异。
@@ -903,10 +904,14 @@ GET /api/agent/conversation/sessions/{sessionId}/turns/{turnId}/replay?protocolV
   `AgentConversationProjectionController#turnReplay`、
   `ui/src/services/conversationReplay.ts`、`ui/src/conversation/replay/`、
   `ui/src/components/Dialogue/AgentDetailPanel.tsx`、`ui/src/components/ChatView/index.tsx`。
+- 回放控制条位于消息正文上方，必须保持可命中：开始回放时 `ChatView` 把头部智能体
+  面板切回 `mini`；智能体面板自身也支持点击外部与 `Esc` 收起。否则浮层会盖住
+  “暂停 / 重播 / 跳过 / 退出”，用户看到按钮却点不到。
 - 保护测试：`ConversationTurnReplayApplicationServiceTest`、
   `AgentConversationProjectionControllerReplayTest`、`replayScript.test.ts`、
   `replayProjection.test.ts`、`ConversationTurnView.test.tsx`、
-  `AgentDetailPanel.test.tsx`、`MessageToolbar.test.tsx`、`ConclusionSection.test.tsx`。
+  `AgentDetailPanel.test.tsx`、`MessageToolbar.test.tsx`、`ConclusionSection.test.tsx`、
+  `SubAgentsPanel.test.tsx`。
 
 ### 7.19 普通 Agent 执行轨迹懒加载与读路径性能（2026-12-15）
 
@@ -951,3 +956,30 @@ GET /api/agent/conversation/sessions/{sessionId}/turns/{turnId}/replay?protocolV
   `AgentDetailPanel.test.tsx`、`AgentPreviewTab.test.tsx`、
   `useWorkspaceDirectoryBrowser.test.tsx`、`WorkspaceFileTree.test.tsx`、
   `workspaceFiles.test.ts`、`useSessionWorkspaceFiles.test.tsx`。
+
+### 7.20 工具卡 Display 协议（2026-12-16）
+
+工具卡从“字段袋 + 多源解析”切换为“canonical 行 + 独立 display 判别联合”：
+
+- **三层数据面**：模型看 `llmObservation`；账本保留完整 `tool_result` /
+  `structuredOutput` / artifacts；前端工具卡只看 `payload.output.display`。
+- **wire 收窄**：`toolCall.payload` 只保留 `toolCallId / streamToolKey / toolName /
+  status / inputText / input / output{text,display,truncated} / error{code,message} /
+  artifacts / childSessionId / childRequestId`。旧 `messageType / stage /
+  argumentsText / argumentsRaw / argsStreaming / displayName / truncated` 不再出现在
+  工具行上。
+- **display 投影唯一入口**：`ToolDisplayProjector` 由 `ConversationRowMapper`
+  调用，实时与冷回放共用。第一批 `kind`：`text / command / file_diff / read /
+  browser / deep_search / agent / artifacts / mcp`。
+- **Agent 卡判定**：`agent` 只表示真实子 Agent 派发或后台续跑，不表示 Agent 管理工具。
+  `AgentList` / `TaskStop` 落到 `text`；`SendMessage` 仅 `resumed_background` 落到 `agent`，
+  `queued` / `steered` / 失败落到 `text`；`Agent` / `Task` 缺真实身份或派发被拒绝时也落到 `text`。
+- **前端收口**：`normalizeToolDisplay()` 在边界做白名单归一化，未知 `kind`
+  降级为 `text`；`toToolCardModel(row)` 只按 `display.kind` 生成
+  `presentation`，不再读 `stage / messageType / resultMap / rawResult`。
+- **入口唯一**：主会话、子会话预览与精品详情都只消费 `ConversationRow`；
+  精品详情通过只读 projection 注入，没有旧任务适配器。
+- **HITL 独立**：ask-user / desktop / plan-approval 仍是 `hitl` 行，
+  不塞进 tool display；工具行也不再为它们生成旧任务视图。
+- **URL 边界**：文件类 display 只保留 name/path/mime/size，内部文件服务 URL
+  不进入工具卡摘要或模型可见文本。

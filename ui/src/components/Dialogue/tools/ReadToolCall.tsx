@@ -16,9 +16,6 @@ import {
 
 type ReadToolCallProps = {
   model: ReadToolCardModel;
-  /** 仅用于右侧预览回调；不得读取展示字段。Phase 4 删除。 */
-  previewTask: CHAT.Task;
-  chat: CHAT.SessionTurnSummary;
   stackPosition?: ToolRowStackPosition;
   onOpenToolDiff?: OpenToolPreviewHandler;
 };
@@ -38,8 +35,6 @@ type ReadToolCallProps = {
  */
 export const ReadToolCall = memo(function ReadToolCall({
   model,
-  previewTask,
-  chat,
   stackPosition = "single",
   onOpenToolDiff,
 }: ReadToolCallProps) {
@@ -57,7 +52,7 @@ export const ReadToolCall = memo(function ReadToolCall({
   const parentDir = filePath ? pathBreadcrumb(filePath).parents.join("/") : "";
   const snippet =
     showArgStream || status === "error" ? null : model.presentation.snippet;
-  const readError = model.errorMessage.trim() || model.resultText.trim();
+  const readError = model.errorMessage.trim() || model.outputText.trim();
   const notice =
     showArgStream || status === "error" || snippet
       ? null
@@ -85,10 +80,10 @@ export const ReadToolCall = memo(function ReadToolCall({
   }
 
   const openFile = onOpenToolDiff
-    ? () => onOpenToolDiff(previewTask, chat, undefined, "file")
+    ? () => onOpenToolDiff(model, undefined, "file")
     : undefined;
   const openSnippet = onOpenToolDiff
-    ? () => onOpenToolDiff(previewTask, chat, undefined, "detail")
+    ? () => onOpenToolDiff(model, undefined, "detail")
     : undefined;
 
   return (

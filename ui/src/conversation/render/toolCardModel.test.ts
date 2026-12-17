@@ -1,27 +1,16 @@
 import { describe, expect, it } from "vitest";
-import type { ConversationRow, ToolCallPayload } from "../protocol/rows";
-import {
-  toToolCardModel,
-  toToolCardModelFromTask,
-} from "./toolCardModel";
-
-function task(partial: Partial<CHAT.Task>): CHAT.Task {
-  return {
-    id: "t1",
-    messageId: "t1",
-    messageType: "tool_call",
-    messageTime: "1",
-    requestId: "r1",
-    status: "success", isFinal: true,
-    ...partial,
-  } as CHAT.Task;
-}
+import type {
+  ConversationRow,
+  SubagentPayload,
+  ToolCallPayload,
+} from "../protocol/rows";
+import { toToolCardModel } from "./toolCardModel";
 
 function row(
   payload: ToolCallPayload
 ): Extract<ConversationRow, { kind: "toolCall" }> {
   return {
-    protocolVersion: "1.0",
+    protocolVersion: "3.0",
     rowId: "row-1",
     entityId: "entity-1",
     sessionId: "session-1",
@@ -37,226 +26,98 @@ function row(
 }
 
 describe("toolCardModel", () => {
-  it("collects flat display facts once at the boundary", () => {
-    const model = toToolCardModelFromTask(
-      task({
-        toolName: "Bash",
-          input: { command: "ls -la" },
-          argumentsText: '{"command":"ls -la"}',
-          toolResult: "a.txt\nb.txt",
-          status: "success",
-      })
-    );
-
-    expect(model.presentation.kind).toBe("generic");
-    expect(model.toolName).toBe("Bash");
-    expect(model.inputText).toBe('{"command":"ls -la"}');
-    expect(model.status).toBe("ok");
-    expect(model.output).toContain("a.txt");
-    expect(model.output).toContain("b.txt");
-    expect(model.truncated).toBe(false);
-    expect(model.showArgStream).toBe(false);
-  });
-
-  it.each([
-    ["Edit", undefined, "edit"],
-    ["Write", undefined, "edit"],
-    ["MultiEdit", undefined, "edit"],
-    ["Read", undefined, "read"],
-    ["mcp__GitHubServer__listIssues", undefined, "mcp"],
-    ["Agent", undefined, "agent"],
-    ["AskUserQuestion", undefined, "askuser"],
-    ["RequestDesktopControl", undefined, "desktop"],
-    ["Bash", undefined, "generic"],
-    ["Bash", "ask_user_question", "askuser"],
-    ["Bash", "desktop_control", "desktop"],
-  ])("routes %s (%s) to %s", (toolName, messageType, expected) => {
-    const model = toToolCardModelFromTask(
-      task({
-        ...(messageType ? { messageType } : {}),
-        toolName,
-          input:
-            toolName === "Agent"
-              ? { prompt: "x", subagent_type: "Explore" }
-              : {},
-      })
-    );
-    expect(model.presentation.kind).toBe(expected);
-  });
-
-  it("keeps subagent identity and prompt inside the agent presentation", () => {
-    const model = toToolCardModelFromTask(
-      task({
-        toolName: "Agent",
-          toolCallId: "call-agent-1",
-          childSessionId: "sub_agent-1",
-          childRequestId: "req-child-1",
-          subAgentType: "Explore",
-          status: "running",
-          input: { prompt: "research react 19", subagent_type: "Explore" },
-      })
-    );
-
-    if (model.presentation.kind !== "agent") {
-      throw new Error("expected agent card model");
-    }
-    expect(model.presentation.view).toMatchObject({
-      childSessionId: "sub_agent-1",
-      childRequestId: "req-child-1",
-      prompt: "research react 19",
-      subagentType: "Explore",
-      status: "running",
-    });
-  });
-
-  it("keeps read snippet and notice inside the read presentation", () => {
-    const model = toToolCardModelFromTask(
-      task({
-        toolName: "Read",
-          input: { path: "src/app.ts" },
-          toolResult: JSON.stringify({
-            type: "text",
-            content: "const a = 1;",
-            path: "src/app.ts",
-          }),
-      })
-    );
-
-    if (model.presentation.kind !== "read") {
-      throw new Error("expected read model");
-    }
-    expect(model.presentation.snippet?.content).toBe("const a = 1;");
-    expect(model.presentation.snippet?.path).toBe("src/app.ts");
-    expect(model.presentation.notice).toBeNull();
-  });
-
-  it("builds the same display model from a canonical row", () => {
+  it("只按 display.kind 分流，不再读旧 messageType/stage", () => {
     const model = toToolCardModel(
       row({
         toolName: "Bash",
-        input: { command: "ls" },
-        argumentsText: '{"command":"ls"}',
-        output: "ok",
-      })
-    );
-
-    expect(model.presentation.kind).toBe("generic");
-    expect(model.toolName).toBe("Bash");
-    expect(model.status).toBe("ok");
-    expect(model.output).toContain("ok");
-  });
-
-  it("builds ask-user and desktop views inside the presentation", () => {
-    const ask = toToolCardModelFromTask(
-      task({
-        toolName: "AskUserQuestion",
-        messageType: "ask_user_question",
         status: "success",
-        isFinal: true,
-        questions: [{ question: "继续吗？" }],
-        answers: { 继续吗: "继续" },
-      } as Partial<CHAT.Task>)
-    );
-    if (ask.presentation.kind !== "askuser") {
-      throw new Error("expected askuser model");
-    }
-    expect(ask.presentation.view.questions[0]?.question).toBe("继续吗？");
-    expect(ask.presentation.view.settled).toBe(true);
-
-    const desktop = toToolCardModelFromTask(
-      task({
-        toolName: "RequestDesktopControl",
-        messageType: "desktop_control",
-        controlId: "ctrl-1",
-        status: "completed",
-        streamUrl: "https://example.com/desktop",
-        sessionId: "session-1",
-      })
-    );
-    if (desktop.presentation.kind !== "desktop") {
-      throw new Error("expected desktop model");
-    }
-    expect(desktop.presentation.view).toMatchObject({
-      controlId: "ctrl-1",
-      streamUrl: "https://example.com/desktop",
-      done: true,
-    });
-  });
-
-  it("builds the browser card view from steps", () => {
-    const model = toToolCardModelFromTask(
-      task({
-        toolName: "browser",
-        messageType: "browser",
-        steps: [
-          { goal: "打开首页", status: "running" },
-          { goal: "已完成的步骤", status: "completed" },
-        ],
+        inputText: '{"command":"ls"}',
+        input: { command: "ls" },
+        output: {
+          text: "a.txt\nb.txt",
+          display: {
+            kind: "command",
+            command: "ls",
+            summary: "ls",
+            stdoutTail: "a.txt\nb.txt",
+          },
+        },
       })
     );
 
-    if (model.presentation.kind !== "browser") {
-      throw new Error("expected browser model");
-    }
-    expect(model.presentation.view.steps).toHaveLength(2);
-    expect(model.presentation.view.steps[0]?.goal).toBe("打开首页");
-    expect(model.presentation.view.action).toBe("正在调用工具");
+    expect(model.presentation.kind).toBe("generic");
+    expect(model.display.kind).toBe("command");
+    expect(model.status).toBe("ok");
+    expect(model.output).toEqual(["a.txt", "b.txt"]);
   });
 
-  it("maps a canonical read row into the read presentation", () => {
-    const model = toToolCardModel(
+  it("file_diff 走 edit，read 走 read 片段", () => {
+    const edit = toToolCardModel(
       row({
-        toolName: "Read",
-        input: { path: "src/app.ts" },
-        argumentsText: '{"path":"src/app.ts"}',
-        output: JSON.stringify({
-          type: "text",
-          content: "const a = 1;",
-          path: "src/app.ts",
-        }),
+        toolName: "workspace_edit",
+        status: "success",
+        inputText: '{"path":"src/app.ts"}',
+        output: {
+          text: "",
+          display: {
+            kind: "file_diff",
+            path: "src/app.ts",
+            additions: 1,
+            deletions: 1,
+            patch: "--- a/src/app.ts\n+++ b/src/app.ts\n@@ -1 +1 @@\n-a\n+b",
+          },
+        },
       })
     );
+    expect(edit.presentation.kind).toBe("edit");
 
-    if (model.presentation.kind !== "read") {
+    const read = toToolCardModel(
+      row({
+        toolName: "workspace_read",
+        status: "success",
+        inputText: '{"path":"src/app.ts"}',
+        output: {
+          text: "",
+          display: {
+            kind: "read",
+            path: "src/app.ts",
+            snippet: "const a = 1;",
+          },
+        },
+      })
+    );
+    if (read.presentation.kind !== "read") {
       throw new Error("expected read model");
     }
-    expect(model.presentation.snippet?.content).toBe("const a = 1;");
-    expect(model.rawResult).toBe(
-      JSON.stringify({
-        type: "text",
-        content: "const a = 1;",
-        path: "src/app.ts",
-      })
-    );
+    expect(read.presentation.snippet).toEqual({
+      content: "const a = 1;",
+      path: "src/app.ts",
+    });
+    expect(read.presentation.notice).toBeNull();
   });
 
-  it("keeps the raw result for the empty-card fallback", () => {
-    const model = toToolCardModelFromTask(
-      task({
-        toolName: "Fetch",
-          toolResult: { status: 204, message: "no content" },
-      })
-    );
-
-    expect(model.rawResult).toEqual({ status: 204, message: "no content" });
-  });
-
-  it("builds the deep search card view inside the presentation", () => {
-    const model = toToolCardModelFromTask(
-      task({
-        messageType: "deep_search",
-        stage: { messageType: "search" },
-          searchResult: {
-            query: ["AI agent"],
-            docs: [
+  it("deep_search display 直接生成时间线视图", () => {
+    const model = toToolCardModel(
+      row({
+        toolName: "deep_search",
+        status: "success",
+        inputText: '{"query":"AI agent"}',
+        output: {
+          text: "",
+          display: {
+            kind: "deep_search",
+            query: "AI agent",
+            stage: "search",
+            queries: ["AI agent"],
+            sources: [
               {
                 title: "Agent 综述",
                 link: "https://example.com/a",
-                doc_type: "web",
-                content: "agent summary",
+                summary: "agent summary",
               },
             ],
           },
+        },
       })
     );
 
@@ -266,5 +127,105 @@ describe("toolCardModel", () => {
     expect(model.presentation.view?.query).toBe("AI agent");
     expect(model.presentation.view?.statusLabel).toBe("搜索完成");
     expect(model.presentation.view?.resultCount).toBe(1);
+  });
+
+  it("缺少 display 时降级为 text，不铺原始 JSON", () => {
+    const model = toToolCardModel(
+      row({
+        toolName: "Fetch",
+        status: "success",
+        output: { text: "no content" },
+      })
+    );
+    expect(model.display.kind).toBe("text");
+    expect(model.presentation.kind).toBe("generic");
+    expect(model.output).toEqual(["no content"]);
+  });
+
+  it("AgentList 查询结果不得渲染为 Agent 卡", () => {
+    const model = toToolCardModel(
+      row({
+        toolName: "AgentList",
+        status: "success",
+        inputText: "{}",
+        input: {},
+        output: {
+          text: '{"count":0,"agents":[]}',
+          display: {
+            kind: "text",
+            summary: "只列出当前 Agent 直接派发的子 Agent；唤醒用 SendMessage，停止用 TaskStop。",
+            text: '{"count":0,"agents":[]}',
+          },
+        },
+      })
+    );
+    expect(model.presentation.kind).toBe("generic");
+  });
+
+  it("无真实派发身份的 agent display 也降级为普通工具卡", () => {
+    const model = toToolCardModel(
+      row({
+        toolName: "AgentList",
+        status: "success",
+        inputText: "{}",
+        output: {
+          text: '{"count":0,"agents":[]}',
+          display: {
+            kind: "agent",
+            status: "completed",
+            summary: "只列出当前 Agent 直接派发的子 Agent",
+          },
+        },
+      })
+    );
+    expect(model.presentation.kind).toBe("generic");
+  });
+
+  it("SendMessage resumed_background 的 agent display 生成 Agent 卡", () => {
+    const model = toToolCardModel(
+      row({
+        toolName: "SendMessage",
+        status: "success",
+        inputText: '{"to":"agent-1","summary":"续跑","message":"继续"}',
+        output: {
+          text: '{"delivery":"resumed_background","agentId":"agent-1"}',
+          display: {
+            kind: "agent",
+            agentId: "agent-1",
+            status: "completed",
+            summary: "Agent agent-1 resumed in the background.",
+          },
+        },
+      })
+    );
+    if (model.presentation.kind !== "agent") {
+      throw new Error("expected agent model");
+    }
+    expect(model.presentation.view.agentId).toBe("agent-1");
+    expect(model.presentation.view.status).toBe("completed");
+  });
+
+  it("subagent 行直接生成 agent 卡", () => {
+    const payload: SubagentPayload = {
+      toolCallId: "call-1",
+      childSessionId: "sub_1",
+      childRequestId: "sub:req",
+      agentName: "Explore",
+      description: "扫描项目",
+      summary: "完成",
+      subAgentPhase: "completed",
+    };
+    const subagentRow: Extract<ConversationRow, { kind: "subagent" }> = {
+      ...row({}),
+      kind: "subagent",
+      payload,
+    };
+    const model = toToolCardModel(subagentRow);
+    if (model.presentation.kind !== "agent") {
+      throw new Error("expected agent model");
+    }
+    expect(model.presentation.view.childSessionId).toBe("sub_1");
+    expect(model.presentation.view.subagentType).toBe("Explore");
+    expect(model.presentation.view.status).toBe("completed");
   });
 });

@@ -1,7 +1,9 @@
+/**
+ * 问数面板模型：只读 canonical `WorkspaceItem` 的入参/出参与 display。
+ */
+
 import type { DataChatSourceConfig } from "@/components/DataChat/chartConfig";
-import { pickFirstText } from "@/utils/chat/toolCalls";
-import { toPanelTaskModel, type PanelTaskModel } from "./panelTaskModel";
-import type { PanelItemType } from "./type";
+import type { WorkspaceItem } from "@/conversation/render/workspaceItem";
 
 export type DataQueryPhaseStatus = "pending" | "running" | "done" | "failed";
 
@@ -44,100 +46,91 @@ const STAGE_DEFINITIONS: StageDefinition[] = [
   { key: "execute_sql", label: "执行查询", tool: RUN_SQL, dryRun: false },
 ];
 
-const TERMINAL_STATUSES = new Set([
-  "success",
-  "completed",
-  "done",
-  "failed",
-  "error",
-  "cancelled",
-  "canceled",
-  "stopped",
-]);
-
 const NUMERIC_TYPE = /int|decimal|double|float|number|numeric|real|money/i;
 const TIME_TYPE = /date|time/i;
 
-type TaskLike = Partial<CHAT.Task> | Partial<MESSAGE.Task> | Record<string, unknown>;
-
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function pickFirstText(...values: unknown[]): string {
+  for (const value of values) {
+    if (typeof value === "string" && value.trim()) {
+      return value.trim();
+    }
+  }
+  return "";
 }
 
 function readNumber(value: unknown): number {
   return typeof value === "number" && Number.isFinite(value) ? value : 0;
 }
 
-function readTaskRecord(task: TaskLike | undefined): Record<string, unknown> {
-  return isRecord(task) ? (task as Record<string, unknown>) : {};
+/** 入参 JSON 文本 → 对象；问数的 dryRun / sql 都在入参里。 */
+function parseInput(text: string): Record<string, unknown> {
+  const trimmed = text.trim();
+  if (!trimmed.startsWith("{")) {
+    return {};
+  }
+  try {
+    const parsed = JSON.parse(trimmed);
+    return isRecord(parsed) ? parsed : {};
+  } catch {
+    return {};
+  }
 }
 
-function toModel(task?: TaskLike): PanelTaskModel | undefined {
-  return toPanelTaskModel(task as PanelItemType | undefined);
+/** 出参 JSON 文本 → 对象；列/行/路径只从结果读。 */
+function parseOutput(text: string): Record<string, unknown> {
+  const trimmed = text.trim();
+  if (!trimmed.startsWith("{")) {
+    return {};
+  }
+  try {
+    const parsed = JSON.parse(trimmed);
+    return isRecord(parsed) ? parsed : {};
+  } catch {
+    return {};
+  }
 }
 
-function resolveToolName(model: PanelTaskModel): string {
-  return model.toolName || pickFirstText(readTaskRecord(model.task).toolName);
+function isDryRun(item: WorkspaceItem): boolean {
+  return parseInput(item.inputText).dryRun === true;
 }
 
-function resolveTaskPayload(model: PanelTaskModel): Record<string, unknown> {
-  return isRecord(model.parsedToolResult) ? model.parsedToolResult : {};
-}
-
-function isDryRunTask(model: PanelTaskModel): boolean {
-  return resolveTaskPayload(model).dryRun === true;
-}
-
-function matchesStage(model: PanelTaskModel, stage: StageDefinition) {
-  if (resolveToolName(model) !== stage.tool) {
+function matchesStage(item: WorkspaceItem, stage: StageDefinition): boolean {
+  if (item.toolName.toLowerCase() !== stage.tool) {
     return false;
   }
   if (stage.tool !== RUN_SQL) {
     return true;
   }
-  return isDryRunTask(model) === (stage.dryRun === true);
-}
-
-function taskIdentity(model: PanelTaskModel): string {
-  const record = readTaskRecord(model.task);
-  return pickFirstText(
-    model.toolCallId,
-    record.toolCallId,
-    record.messageId,
-    record.taskId,
-    record.id
-  );
+  return isDryRun(item) === (stage.dryRun === true);
 }
 
 function buildPhases(params: {
-  model: PanelTaskModel;
-  peers: PanelTaskModel[];
-  status: string;
-  failed: boolean;
-  settled: boolean;
+  item: WorkspaceItem;
+  peers: WorkspaceItem[];
 }): DataQueryPhaseView[] {
-  const { model, peers, status, failed, settled } = params;
-  const currentKey = taskIdentity(model);
-  const ordered =
-    currentKey && peers.some((peer) => taskIdentity(peer) === currentKey)
-      ? peers.slice(0, peers.findIndex((peer) => taskIdentity(peer) === currentKey) + 1)
-      : peers;
-
+  const { item, peers } = params;
+  const index = peers.indexOf(item);
+  // 没有传同轮 peers（或 peers 里没有当前项）时，至少要把当前项算进去，
+  // 否则阶段条会整段消失。
+  const ordered = index >= 0 ? peers.slice(0, index + 1) : [...peers, item];
   return STAGE_DEFINITIONS.flatMap((stage) => {
-    const matched = ordered.filter((peer) => matchesStage(peer, stage));
-    const current = matchesStage(model, stage);
-    if (!matched.length && !current) {
+    if (!ordered.some((peer) => matchesStage(peer, stage))) {
       return [];
     }
-    let phaseStatus: DataQueryPhaseStatus = "done";
-    if (current && failed) {
-      phaseStatus = "failed";
-    } else if (current && !settled) {
-      phaseStatus = "running";
-    } else if (current && TERMINAL_STATUSES.has(status) && !failed) {
-      phaseStatus = "done";
+    let status: DataQueryPhaseStatus = "done";
+    if (matchesStage(item, stage)) {
+      status =
+        item.status === "error"
+          ? "failed"
+          : item.status === "running"
+            ? "running"
+            : "done";
     }
-    return [{ key: stage.key, label: stage.label, status: phaseStatus }];
+    return [{ key: stage.key, label: stage.label, status }];
   });
 }
 
@@ -147,24 +140,29 @@ function deriveColumns(payload: Record<string, unknown>) {
     : Array.isArray(payload.columnList)
       ? payload.columnList
       : [];
-  return source.filter(isRecord).map((column) => {
-    const name = pickFirstText(column.name, column.guid, column.col);
-    const type = pickFirstText(column.type, column.dataType).toUpperCase();
-    return {
-      name,
-      guid: name,
-      col: name,
-      dataType: TIME_TYPE.test(type) ? "DATE" : type,
-      type,
-    };
-  }).filter((column) => Boolean(column.name));
+  return source
+    .filter(isRecord)
+    .map((column) => {
+      const name = pickFirstText(column.name, column.guid, column.col);
+      const type = pickFirstText(column.type, column.dataType).toUpperCase();
+      return {
+        name,
+        guid: name,
+        col: name,
+        dataType: TIME_TYPE.test(type) ? "DATE" : type,
+        type,
+      };
+    })
+    .filter((column) => Boolean(column.name));
 }
 
 function deriveRows(payload: Record<string, unknown>) {
   if (Array.isArray(payload.rows)) {
     return payload.rows.filter(isRecord);
   }
-  return Array.isArray(payload.dataList) ? payload.dataList.filter(isRecord) : [];
+  return Array.isArray(payload.dataList)
+    ? payload.dataList.filter(isRecord)
+    : [];
 }
 
 function inferAxes(columns: Array<{ guid: string; type: string }>) {
@@ -180,26 +178,17 @@ function inferAxes(columns: Array<{ guid: string; type: string }>) {
   };
 }
 
-function resolveAttempt(model: PanelTaskModel, peers: PanelTaskModel[]) {
+function resolveAttempt(item: WorkspaceItem, peers: WorkspaceItem[]) {
   const executable = peers.filter(
-    (peer) => resolveToolName(peer) === RUN_SQL && !isDryRunTask(peer)
+    (peer) => peer.toolName.toLowerCase() === RUN_SQL && !isDryRun(peer)
   );
-  const key = taskIdentity(model);
-  const index = key
-    ? executable.findIndex((peer) => taskIdentity(peer) === key)
-    : -1;
+  const index = executable.indexOf(item);
   return index >= 0 ? index + 1 : executable.length + 1;
 }
 
-/**
- * 把单次 `run_sql` 工具结果合成面板视图。
- *
- * 阶段条来自同一轮的工具调用记录：目录、召回、表结构、校验、执行各占一格，
- * 只展示发生过的阶段；当前任务决定 running / done / failed。
- */
 export function resolveDataQueryViewModel(
-  task?: TaskLike,
-  peerTasks?: TaskLike[]
+  item?: WorkspaceItem,
+  peerItems?: WorkspaceItem[]
 ): DataQueryViewModel {
   const empty: DataQueryViewModel = {
     phases: [],
@@ -216,44 +205,13 @@ export function resolveDataQueryViewModel(
     attempt: 1,
     dryRun: false,
   };
-  if (!task) {
+  if (!item) {
     return empty;
   }
 
-  const model = toModel(task);
-  if (!model) {
-    return empty;
-  }
-  const peers = (peerTasks || [])
-    .filter(Boolean)
-    .map(toModel)
-    .filter((peer): peer is PanelTaskModel => Boolean(peer));
-  const payload = resolveTaskPayload(model);
-  const status = model.status;
-  const record = readTaskRecord(task);
-  const settled = Boolean(
-    record.finish ||
-      record.isFinal ||
-      model.isFinal ||
-      TERMINAL_STATUSES.has(status) ||
-      typeof payload.status === "string"
-  );
-  const failed = Boolean(
-    payload.ok === false ||
-      payload.status === "failed" ||
-      payload.status === "error" ||
-      status === "failed" ||
-      status === "error" ||
-      status === "cancelled" ||
-      status === "stopped"
-  );
-  const error = pickFirstText(
-    model.errorMsg,
-    payload.errorMsg,
-    payload.message,
-    payload.error
-  ) || (failed ? "取数失败" : "");
-  const dryRun = isDryRunTask(model);
+  const peers = (peerItems || []).filter(Boolean);
+  const payload = parseOutput(item.outputText);
+  const dryRun = isDryRun(item);
   const sql = pickFirstText(payload.sql);
   const columns = deriveColumns(payload);
   const dataList = deriveRows(payload);
@@ -261,13 +219,16 @@ export function resolveDataQueryViewModel(
   const previewRows = dataList.length;
   const path = pickFirstText(payload.csvPath, payload.path);
   const truncated = Boolean(payload.truncated);
-  const previewTruncated = Boolean(payload.previewTruncated) || rows > previewRows;
+  const previewTruncated =
+    Boolean(payload.previewTruncated) || rows > previewRows;
   const hasResult = dataList.length > 0 || columns.length > 0;
-  const loading = !settled && !error && !hasResult;
+  const failed = item.status === "error";
+  const error = failed ? item.errorMessage || "取数失败" : "";
+  const loading = item.status === "running" && !error && !hasResult;
   const axes = inferAxes(columns);
 
   return {
-    phases: buildPhases({ model, peers, status, failed, settled }),
+    phases: buildPhases({ item, peers }),
     sql,
     chartConfig: {
       columnList: columns as unknown as DataChatSourceConfig["columnList"],
@@ -284,7 +245,7 @@ export function resolveDataQueryViewModel(
     error,
     loading,
     hasResult,
-    attempt: resolveAttempt(model, peers),
+    attempt: resolveAttempt(item, peers),
     dryRun,
   };
 }

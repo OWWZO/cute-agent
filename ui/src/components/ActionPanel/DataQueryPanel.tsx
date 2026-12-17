@@ -7,7 +7,6 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import DataChat from "@/components/DataChat";
-import { getPrimaryTaskFile } from "@/utils/taskArtifacts";
 import type { PanelItemType } from "./type";
 import {
   resolveDataQueryViewModel,
@@ -74,15 +73,13 @@ function StatusBadge({ view }: { view: ReturnType<typeof resolveDataQueryViewMod
 }
 
 const DataQueryPanel: CuteType.FC<{
-  taskItem: PanelItemType;
-  peerTasks?: PanelItemType[];
-}> = ({ taskItem, peerTasks }) => {
+  item: PanelItemType;
+  peerItems?: PanelItemType[];
+}> = ({ item, peerItems }) => {
   const view = useMemo(
-    () => resolveDataQueryViewModel(taskItem, peerTasks),
-    [taskItem, peerTasks]
+    () => resolveDataQueryViewModel(item, peerItems),
+    [item, peerItems]
   );
-  const primaryFile = useMemo(() => getPrimaryTaskFile(taskItem), [taskItem]);
-  const downloadUrl = primaryFile?.downloadUrl || primaryFile?.url || "";
 
   return (
     <div className="flex h-full min-h-0 flex-col overflow-auto bg-[var(--chat-surface)]">
@@ -148,24 +145,14 @@ const DataQueryPanel: CuteType.FC<{
             </span>
             {view.previewTruncated ? (
               <span className="text-[var(--color-warning)]">
-                仅预览前 {view.previewRows} 行，完整数据请下载 CSV
+                仅预览前 {view.previewRows} 行
               </span>
             ) : view.truncated ? (
               <span className="text-[var(--color-warning)]">
-                结果已按 maxRows 截断，完整数据请下载 CSV
+                结果已按 maxRows 截断
               </span>
             ) : null}
-            {downloadUrl ? (
-              <a
-                className="ml-auto rounded-md border border-[var(--chat-border)] px-2 py-1 text-[var(--chat-text)] transition-colors hover:bg-[var(--chat-surface-soft)]"
-                href={downloadUrl}
-                download
-              >
-                下载 CSV
-              </a>
-            ) : (
-              <span className="ml-auto font-mono">{view.path}</span>
-            )}
+            <span className="ml-auto font-mono">{view.path}</span>
           </footer>
         ) : null}
       </div>

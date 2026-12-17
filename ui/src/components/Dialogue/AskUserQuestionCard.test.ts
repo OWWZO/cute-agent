@@ -6,6 +6,61 @@ import AskUserQuestionCard, {
   bypassesAskUserEnterShortcut,
 } from "./AskUserQuestionCard";
 import DesktopControlCard from "./DesktopControlCard";
+import type {
+  AskUserHitlCardModel,
+  DesktopHitlCardModel,
+} from "@/conversation/render/hitlCardModel";
+
+function askModel(
+  overrides: Partial<AskUserHitlCardModel> = {}
+): AskUserHitlCardModel {
+  return {
+    kind: "ask_user",
+    rowId: "ask-1",
+    identity: "ask_user_question:ask-1",
+    pending: true,
+    settled: false,
+    questionId: "ask-1",
+    isFinal: false,
+    sessionId: "session-1",
+    questions: [
+      {
+        question: "选择方案",
+        header: "",
+        multiSelect: false,
+        options: [
+          { label: "方案 A", description: "" },
+          { label: "方案 B", description: "" },
+        ],
+      },
+    ],
+    output: { recognized: false, answers: {}, note: "" },
+    rawLines: [],
+    status: "pending",
+    hasNoAnswer: false,
+    noAnswerText: "",
+    ...overrides,
+  };
+}
+
+function desktopModel(
+  overrides: Partial<DesktopHitlCardModel> = {}
+): DesktopHitlCardModel {
+  return {
+    kind: "desktop_control",
+    rowId: "desktop-1",
+    identity: "desktop_control:control-1",
+    pending: true,
+    settled: false,
+    controlId: "control-1",
+    reason: "",
+    streamUrl: "",
+    status: "pending",
+    sessionId: "session-1",
+    done: false,
+    ...overrides,
+  };
+}
 
 describe("AskUserQuestionCard keyboard handling", () => {
   it("leaves Enter to native buttons, links, selects and text fields", () => {
@@ -20,18 +75,7 @@ describe("AskUserQuestionCard visual language", () => {
   it("uses Lucide icons instead of text or emoji glyphs", () => {
     const html = renderToStaticMarkup(
       createElement(AskUserQuestionCard, {
-        tool: {
-          id: "ask-1",
-          messageId: "ask-1",
-          messageType: "ask_user_question",
-          status: "pending",
-            questions: [
-              {
-                question: "选择方案",
-                options: [{ label: "方案 A" }, { label: "方案 B" }],
-              },
-            ],
-        } as unknown as CHAT.Task,
+        model: askModel(),
       })
     );
 
@@ -43,13 +87,7 @@ describe("AskUserQuestionCard visual language", () => {
   it("renders desktop control with a Lucide monitor icon", () => {
     const html = renderToStaticMarkup(
       createElement(DesktopControlCard, {
-        tool: {
-          id: "desktop-1",
-          messageId: "desktop-1",
-          messageType: "desktop_control",
-          status: "pending",
-            controlId: "control-1",
-        } as unknown as CHAT.Task,
+        model: desktopModel(),
       })
     );
 

@@ -93,7 +93,6 @@ export interface AgentUIEventEnvelope {
   responseAll?: string;
   eventData?: MESSAGE.EventData;
   item?: AgentTimelineItem;
-  frame?: import("@/services/agentConversation").ConversationReplayFrame;
 }
 
 export interface AgentTimelineItem {

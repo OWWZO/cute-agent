@@ -2,13 +2,12 @@ import type { AgentPhase } from "@/types/agentRuntime";
 import type { SubAgentDisplay } from "@/utils/chat/subagent";
 
 import type { ToolCardModel, ToolCardStatus } from "./toolCardModel";
-import { toToolCardModelFromTask } from "./toolCardModel";
 
 export type ToolPreviewRef = {
   rowId: string;
   toolCallId: string;
   toolName: string;
-  messageType: string;
+  messageType?: string;
   status: ToolCardStatus;
   displayName?: string;
   childSessionId?: string;
@@ -31,7 +30,7 @@ export function toolPreviewRefFromModel(model: ToolCardModel): ToolPreviewRef {
       rowId: model.rowId,
       toolCallId: model.toolCallId || model.rowId,
       toolName: model.toolName,
-      messageType: model.messageType,
+      messageType: model.display.kind,
       status: model.status,
       displayName: view.description || view.subagentType || model.toolName,
       childSessionId: view.childSessionId || undefined,
@@ -48,13 +47,9 @@ export function toolPreviewRefFromModel(model: ToolCardModel): ToolPreviewRef {
     rowId: model.rowId,
     toolCallId: model.toolCallId || model.rowId,
     toolName: model.toolName,
-    messageType: model.messageType,
+    messageType: model.display.kind,
     status: model.status,
     displayName: model.toolName,
   };
 }
 
-/** 旧任务袋入口（Timeline / Home）走同一模型后再取身份。 */
-export function toolPreviewRefFromTask(task: CHAT.Task): ToolPreviewRef {
-  return toolPreviewRefFromModel(toToolCardModelFromTask(task));
-}

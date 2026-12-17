@@ -26,9 +26,6 @@ import type { OpenToolPreviewHandler, ToolPreviewIntent } from "./toolPreviewSou
 
 type EditToolCallProps = {
   model: ToolCardModel;
-  /** 仅用于右侧预览回调；不得读取展示字段。Phase 4 删除。 */
-  previewTask: CHAT.Task;
-  chat: CHAT.SessionTurnSummary;
   stackPosition?: ToolRowStackPosition;
   defaultExpanded?: boolean;
   onOpenToolDiff?: OpenToolPreviewHandler;
@@ -48,8 +45,6 @@ type EditToolCallProps = {
  */
 export const EditToolCall = memo(function EditToolCall({
   model,
-  previewTask,
-  chat,
   stackPosition = "single",
   defaultExpanded,
   onOpenToolDiff,
@@ -90,7 +85,8 @@ export const EditToolCall = memo(function EditToolCall({
 
   // 后端产出的 unified diff（带真实行号 + 3 行上下文）。拿不到时由 toolDiff 回退到片段 LCS。
   // toolResult 里现在会带整份 patch，JSON.parse 不宜每次渲染都跑，所以按 tool 记忆。
-  const backendPatch = model.patch;
+  const backendPatch =
+    model.display.kind === "file_diff" ? model.display.patch ?? null : null;
 
   // 逐文件摘要。单文件时数组长度为 1，走同一条渲染路径。
   const fileSummaries = useMemo(
@@ -146,7 +142,7 @@ export const EditToolCall = memo(function EditToolCall({
    */
   const openPreview = (intent: ToolPreviewIntent, fileIndex?: number) => {
     if (!onOpenToolDiff) return;
-    onOpenToolDiff(previewTask, chat, fileIndex, intent);
+    onOpenToolDiff(model, fileIndex, intent);
   };
 
   useEffect(() => {

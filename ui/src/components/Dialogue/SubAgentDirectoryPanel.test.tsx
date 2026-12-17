@@ -3,29 +3,14 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
 import { AgentSessionTree } from "./SubAgentDirectoryPanel";
-import { buildSessionAgentTask } from "@/utils/chat/sessionAgentTask";
-import { resolveSubAgentDisplay } from "@/utils/chat/subagent";
 import {
   collectSubAgentRoster,
-  resolveRosterAgentTool,
   selectEndedSubAgents,
   selectRunningSubAgents,
   type SubAgentRosterItem,
 } from "@/utils/chat/subAgentRoster";
 import type { ConversationSessionItem } from "@/services/agentConversation";
-
-function emptyChat(): CHAT.ChatItem {
-  return {
-    sessionId: "s1",
-    requestId: "r1",
-    query: "q",
-    files: [],
-    forceStop: false,
-    loading: false,
-    multiAgent: { tasks: [] },
-    tasks: [],
-  } as CHAT.ChatItem;
-}
+import { rosterItemToAgentCardModel } from "@/components/ChatView/rosterAgentModel";
 
 function sessionRow(
   sessionId: string,
@@ -59,7 +44,8 @@ function rosterItem(
     kind: "subagent",
     state: "run",
     timing: "",
-    hostChat: emptyChat(),
+    toolCallId: overrides.id,
+    hostSessionId: "session-1",
     ...overrides,
   } as SubAgentRosterItem;
 }
@@ -114,36 +100,6 @@ describe("AgentSessionTree", () => {
   });
 });
 
-describe("buildSessionAgentTask", () => {
-  it("把任意会话节点变成可订阅子会话的 Agent 卡", () => {
-    const task = buildSessionAgentTask(
-      sessionRow("sub_chart_01", "绘制渠道转化漏斗图", "RUNNING", "root", "visualizer")
-    );
-    const resultMap = task as unknown as Record<string, unknown>;
-
-    expect(resultMap.toolName).toBe("Agent");
-    expect(resultMap.childSessionId).toBe("sub_chart_01");
-    expect(resultMap.status).toBe("running");
-    expect((resultMap.input as Record<string, unknown>).description).toBe(
-      "绘制渠道转化漏斗图"
-    );
-    expect((resultMap.input as Record<string, unknown>).subagent_type).toBe(
-      "visualizer"
-    );
-  });
-
-  it("终态会话不会在详情面板里继续显示为运行中", () => {
-    const task = buildSessionAgentTask(
-      sessionRow("sub_done", "已完成的子任务", "SUCCESS", "root", "writer")
-    );
-    const resultMap = task as unknown as Record<string, unknown>;
-
-    expect(resultMap.status).toBe("success");
-    expect(resultMap.isFinal).toBe(true);
-    expect(resolveSubAgentDisplay(task).status).toBe("completed");
-  });
-});
-
 describe("sub-agent roster selectors", () => {
   it("运行中 / 已结束分组互斥，已结束按结束时间倒序", () => {
     const items = [
@@ -155,16 +111,13 @@ describe("sub-agent roster selectors", () => {
     expect(selectEndedSubAgents(items).map((i) => i.id)).toEqual(["c", "b"]);
   });
 
-  it("名册跨会话聚合且运行中优先，hostChat 指向条目宿主", () => {
-    const chatA = emptyChat();
-    const chatB = { ...emptyChat(), requestId: "r2" } as CHAT.ChatItem;
-    const roster = collectSubAgentRoster([chatA, chatB], chatB);
-    // 两个空会话都没有子 Agent
-    expect(roster).toHaveLength(0);
+  it("没有 canonical 子 Agent 行时名册为空", () => {
+    expect(collectSubAgentRoster([], "session-1")).toHaveLength(0);
+    expect(collectSubAgentRoster(undefined, "session-1")).toHaveLength(0);
   });
 
-  it("父卡缺失时用名册条目合成可渲染的 Agent 卡（保住子会话订阅键）", () => {
-    const tool = resolveRosterAgentTool(
+  it("父卡缺失时用名册条目直接生成 Agent 卡（保住子会话订阅键）", () => {
+    const model = rosterItemToAgentCardModel(
       rosterItem({
         id: "tc-bg",
         name: "后台探索",
@@ -175,13 +128,10 @@ describe("sub-agent roster selectors", () => {
         childRequestId: "child-req-1",
       })
     );
-    const resultMap = tool as unknown as Record<string, unknown>;
-    expect(resultMap.toolName).toBe("Agent");
-    expect(resultMap.childSessionId).toBe("sub_agent-1");
-    expect(resultMap.childRequestId).toBe("child-req-1");
-    expect(resultMap.runInBackground).toBe(true);
-    expect((resultMap.input as Record<string, unknown>).description).toBe(
-      "后台探索"
-    );
+    expect(model.toolName).toBe("Agent");
+    expect(model.presentation.view.childSessionId).toBe("sub_agent-1");
+    expect(model.presentation.view.childRequestId).toBe("child-req-1");
+    expect(model.presentation.view.runInBackground).toBe(true);
+    expect(model.inputText).toContain("后台探索");
   });
 });

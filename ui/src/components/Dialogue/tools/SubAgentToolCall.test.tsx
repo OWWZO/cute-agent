@@ -1,32 +1,46 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
-import {
-  toAgentToolCardModel,
-  toToolCardModelFromTask,
-} from "@/conversation/render/toolCardModel";
+import { toAgentToolCardModel, toToolCardModel } from "@/conversation/render/toolCardModel";
 import { toolPreviewRefFromModel } from "@/conversation/render/toolPreviewRef";
 import { SubAgentToolCall } from "./SubAgentToolCall";
 
+function subagentRow(payload: Record<string, unknown>) {
+  return {
+    protocolVersion: "1.0",
+    rowId: "row-agent",
+    entityId: "row-agent",
+    sessionId: "session-1",
+    runId: "req-1",
+    turnId: "req-1",
+    kind: "subagent",
+    status: "RUNNING",
+    orderKey: 1,
+    createdAt: "2026-12-17T09:00:00Z",
+    updatedAt: "2026-12-17T09:00:00Z",
+    payload,
+  } as unknown as Parameters<typeof toToolCardModel>[0];
+}
+
 describe("SubAgentToolCall stable identity", () => {
   it("暴露稳定的派发卡测试标识和子会话身份", () => {
-    const task = {
-      id: "agent-1",
-      messageId: "agent-1",
-      messageType: "tool_call",
-      toolName: "Agent",
-      toolCallId: "call-agent-1",
-      childSessionId: "sub_agent-1",
-      status: "running",
-      input: { prompt: "research", subagent_type: "Explore" },
-    } as unknown as CHAT.Task;
-    const model = toAgentToolCardModel(toToolCardModelFromTask(task));
+    const model = toAgentToolCardModel(
+      toToolCardModel(
+        subagentRow({
+          toolCallId: "call-agent-1",
+          agentId: "agent-1",
+          childSessionId: "sub_agent-1",
+          description: "research",
+          agentName: "Explore",
+          subAgentPhase: "running",
+        })
+      )
+    );
     if (!model) throw new Error("expected agent card model");
     const html = renderToStaticMarkup(
       <SubAgentToolCall
         model={model}
         previewRef={toolPreviewRefFromModel(model)}
-        chat={{ sessionId: "s1", requestId: "r1" } as CHAT.ChatItem}
       />
     );
 
@@ -36,32 +50,20 @@ describe("SubAgentToolCall stable identity", () => {
   });
 
   it("异步启动卡保持运行态与后台 chip，且不暴露文件产物字段", () => {
-    const task = {
-      id: "agent-async",
-      messageId: "agent-async",
-      messageType: "tool_result",
-      toolName: "Agent",
-      toolCallId: "call-agent-async",
-      childSessionId: "sub_agent-async",
-      status: "success",
-      isFinal: true,
-      input: {
-        description: "后台扫描",
-        prompt: "scan repo",
-        subagent_type: "Explore",
-        run_in_background: true,
-      },
-      toolResult: JSON.stringify({
-        status: "async_launched",
-        isAsync: true,
-        agentId: "agent-async",
-        agentType: "Explore",
-        description: "后台扫描",
-        backgroundTaskId: "agent-async",
-        totalTokens: 32,
-      }),
-    } as unknown as CHAT.Task;
-    const model = toAgentToolCardModel(toToolCardModelFromTask(task));
+    const model = toAgentToolCardModel(
+      toToolCardModel(
+        subagentRow({
+          toolCallId: "call-agent-async",
+          agentId: "agent-async",
+          childSessionId: "sub_agent-async",
+          description: "后台扫描",
+          agentName: "Explore",
+          subAgentPhase: "async_launched",
+          backgroundTaskId: "agent-async",
+          totalTokens: 32,
+        })
+      )
+    );
     if (!model) throw new Error("expected agent card model");
 
     expect(model.presentation.view.status).toBe("running");
@@ -73,7 +75,6 @@ describe("SubAgentToolCall stable identity", () => {
       <SubAgentToolCall
         model={model}
         previewRef={toolPreviewRefFromModel(model)}
-        chat={{ sessionId: "s1", requestId: "r1" } as CHAT.ChatItem}
       />
     );
 

@@ -3,17 +3,18 @@ import { FileText, TerminalSquare } from "lucide-react";
 
 import { OpenUiMarkdown } from "@/components/openui/OpenUiMarkdown";
 import { ThinkingBlock } from "@/components/Dialogue/ThinkingBlock";
-import { DeepSearchPreviewItem, ToolItem } from "@/components/Dialogue/Timeline";
+import { DeepSearchPreviewItem } from "@/components/Dialogue/DeepSearchPreviewItem";
 import { PlanSection } from "@/components/Dialogue/PlanSection";
 import SessionTaskList from "@/components/Dialogue/SessionTaskList";
 import DesktopControlCard from "@/components/Dialogue/DesktopControlCard";
 import PlanApprovalCard from "@/components/Dialogue/PlanApprovalCard";
 import { AskUserToolCall } from "@/components/Dialogue/tools/AskUserToolCall";
 import { ToolCallView } from "@/components/Dialogue/tools/toolRegistry";
+import { normalizeToolName } from "@/components/Dialogue/tools/toolMeta";
 import { toHitlCardModel } from "./hitlCardModel";
 import { toSessionTaskCardModel } from "./sessionTaskCardModel";
 import {
-  toToolCardModelFromTask,
+  toToolCardModel,
   type ToolCardModel,
 } from "./toolCardModel";
 import {
@@ -27,25 +28,24 @@ import type {
   ConversationRow,
   ConversationSessionState,
 } from "../protocol/rows";
-import { toConversationToolTask } from "./conversationToolTask";
 import { normalizeTaskFile } from "@/utils/taskArtifacts";
 
 type ConversationRowViewProps = {
   row: ConversationRow;
-  chat: CHAT.SessionTurnSummary;
   sessionId: string;
   sessionArtifactFiles?: CHAT.TFile[];
   streaming?: boolean;
   stackPosition?: "single" | "first" | "middle" | "last";
   onChangeFile?: CHAT.OpenFileHandler;
-  onOpenTask?: (task: CHAT.Task, chat: CHAT.SessionTurnSummary) => void;
+  /** 点开工具卡右侧预览（canonical 模型）。 */
+  onOpenToolCard?: (model: ToolCardModel) => void;
   onOpenAgent?: (
     ref: ToolPreviewRef,
-    chat: CHAT.SessionTurnSummary,
     model: ToolCardModel
   ) => void;
   onOpenToolDiff?: OpenToolPreviewHandler;
-  onChangePlan?: () => void;
+  /** 同一批 `session_tasks` 行，用于算 Todo 增量。 */
+  sessionTaskRows?: ConversationRow[];
 };
 
 function text(value: unknown): string {
@@ -58,11 +58,9 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function ArtifactCard({
   row,
-  chat,
   onChangeFile,
 }: {
   row: Extract<ConversationRow, { kind: "artifact" }>;
-  chat: CHAT.SessionTurnSummary;
   onChangeFile?: CHAT.OpenFileHandler;
 }) {
   const payload = row.payload;
@@ -93,7 +91,7 @@ function ArtifactCard({
       data-conversation-row={row.rowId}
       data-conversation-kind="artifact"
       className="flex w-full items-center gap-2 rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] px-3 py-2 text-left transition-colors hover:bg-[var(--color-surface-sunken)]"
-      onClick={() => onChangeFile?.(file, chat)}
+      onClick={() => onChangeFile?.(file)}
       title={path}
     >
       <FileText className="size-4 shrink-0 text-[var(--color-text-muted)]" />
@@ -156,43 +154,37 @@ export function conversationPlanFromState(
 
 export const ConversationRowView = memo(function ConversationRowView({
   row,
-  chat,
   sessionId,
   sessionArtifactFiles,
   streaming = false,
   stackPosition = "single",
   onChangeFile,
-  onOpenTask,
+  onOpenToolCard,
   onOpenAgent,
   onOpenToolDiff,
-  onChangePlan,
+  sessionTaskRows,
 }: ConversationRowViewProps) {
-  const tool = useMemo(
-    () => {
-      if (row.kind === "toolCall" || row.kind === "subagent") {
-        return toConversationToolTask(row);
-      }
-      if (
-        row.kind === "systemNotice" &&
-        row.payload.messageType === "session_tasks"
-      ) {
-        return toConversationToolTask(row);
-      }
-      return null;
-    },
-    [row]
-  );
+  // TodoWrite 的展示唯一来源是紧随其后的 session_tasks 行。
+  // 这里屏蔽工具卡本身，避免同一次调用出现「Todo N todos」和「开始「…」」两张卡。
+  const isTodoWriteRow =
+    row.kind === "toolCall" &&
+    normalizeToolName(text(row.payload?.toolName)) === "todowrite";
+
   const toolCardModel = useMemo(
     () =>
-      tool && (row.kind === "toolCall" || row.kind === "subagent")
-        ? toToolCardModelFromTask(tool)
+      row.kind === "toolCall" || row.kind === "subagent"
+        ? toToolCardModel(row)
         : null,
-    [row, tool]
+    [row]
   );
   const previewRef = useMemo(
     () => (toolCardModel ? toolPreviewRefFromModel(toolCardModel) : null),
     [toolCardModel]
   );
+
+  if (isTodoWriteRow) {
+    return null;
+  }
 
   if (row.kind === "assistantText") {
     const content = text(row.payload?.text);
@@ -264,7 +256,6 @@ export const ConversationRowView = memo(function ConversationRowView({
 
   if (
     (row.kind === "toolCall" || row.kind === "subagent") &&
-    tool &&
     toolCardModel &&
     previewRef
   ) {
@@ -273,12 +264,9 @@ export const ConversationRowView = memo(function ConversationRowView({
         <div className="py-0.5" data-conversation-row={row.rowId}>
           <DeepSearchPreviewItem
             view={toolCardModel.presentation.view}
-            previewTask={tool}
             rowId={toolCardModel.rowId}
-            chat={chat}
-            changeActiveChat={(task, targetChat) =>
-              onOpenTask?.(task, targetChat)
-            }
+            running={streaming}
+            onOpen={() => onOpenToolCard?.(toolCardModel)}
             animateEntrance={false}
           />
         </div>
@@ -288,42 +276,28 @@ export const ConversationRowView = memo(function ConversationRowView({
       <ToolCallView
         model={toolCardModel}
         previewRef={previewRef}
-        legacyTask={tool}
-        chat={chat}
         stackPosition={stackPosition}
         streaming={streaming && row.status === "RUNNING"}
-        changeActiveChat={(task) => onOpenTask?.(task, chat)}
-        changeFile={onChangeFile}
-        changePlan={onChangePlan}
+        onOpenWorkspace={
+          onOpenToolCard ? () => onOpenToolCard(toolCardModel) : undefined
+        }
         onOpenToolDiff={onOpenToolDiff}
         onOpenAgent={onOpenAgent}
       />
     );
   }
 
-  if (row.kind === "systemNotice" && tool) {
-    if (row.payload.messageType === "session_tasks") {
-      const model = toSessionTaskCardModel(row, chat);
-      if (!model) {
-        return null;
-      }
-      return (
-        <div className="py-0.5" data-conversation-row={row.rowId}>
-          <SessionTaskList model={model} />
-        </div>
-      );
+  if (
+    row.kind === "systemNotice" &&
+    row.payload.messageType === "session_tasks"
+  ) {
+    const model = toSessionTaskCardModel(row, sessionTaskRows);
+    if (!model) {
+      return null;
     }
     return (
       <div className="py-0.5" data-conversation-row={row.rowId}>
-        <ToolItem
-          tool={tool}
-          chat={chat}
-          changeActiveChat={(task, targetChat) =>
-            onOpenTask?.(task, targetChat)
-          }
-          changeFile={onChangeFile}
-          changePlan={onChangePlan}
-        />
+        <SessionTaskList model={model} />
       </div>
     );
   }
@@ -332,7 +306,7 @@ export const ConversationRowView = memo(function ConversationRowView({
     if (row.payload?.fileListOnly === true) {
       return null;
     }
-    return <ArtifactCard row={row} chat={chat} onChangeFile={onChangeFile} />;
+    return <ArtifactCard row={row} onChangeFile={onChangeFile} />;
   }
 
   if (row.kind === "plan") {

@@ -1,8 +1,6 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  collectChatArtifactFiles,
-  collectSessionArtifactFiles,
   isAbsoluteOrSpecialMarkdownUrl,
   normalizeMarkdownArtifactRef,
   resolveMarkdownArtifactHref,
@@ -221,63 +219,40 @@ describe("markdownArtifacts", () => {
     expect(resolveMarkdownArtifactHref("gone.png", files)).toBe("gone.png");
   });
 
-  it("collects artifact files from chat tasks and conclusion", () => {
-    const chat = {
-      tasks: [
-        [
-          {
-            messageType: "file",
-            artifactRefs: [
-              {
-                fileName: "chart.png",
-                previewUrl:
-                  "http://127.0.0.1:1601/v1/file_tool/preview/s1/chart.png",
-                downloadUrl:
-                  "http://127.0.0.1:1601/v1/file_tool/download/s1/chart.png",
-              },
-            ],
-          },
-        ],
-      ],
-      conclusion: {
-        messageType: "result",
-        fileInfo: [
-          {
-            fileName: "report.md",
-            domainUrl:
-              "http://127.0.0.1:1601/v1/file_tool/preview/s1/report.md",
-            ossUrl: "http://127.0.0.1:1601/v1/file_tool/download/s1/report.md",
-          },
-        ],
-      },
-      generatedFiles: [
-        sampleFile(
-          "extra.html",
-          "http://127.0.0.1:1601/v1/file_tool/preview/s1/extra.html"
-        ),
-      ],
-      multiAgent: { tasks: [] },
-    } as unknown as CHAT.ChatItem;
+  it("会话产物清单直接作为解析输入（不再从任务树聚合）", () => {
+    const files = [
+      sampleFile(
+        "chart.png",
+        "http://127.0.0.1:1601/v1/file_tool/preview/s1/chart.png"
+      ),
+      sampleFile(
+        "report.md",
+        "http://127.0.0.1:1601/v1/file_tool/preview/s1/report.md"
+      ),
+      sampleFile(
+        "extra.html",
+        "http://127.0.0.1:1601/v1/file_tool/preview/s1/extra.html"
+      ),
+    ];
 
-    const files = collectChatArtifactFiles(chat);
-    const names = files.map((file) => file.name).sort();
-    expect(names).toEqual(["chart.png", "extra.html", "report.md"]);
+    expect(files.map((file) => file.name).sort()).toEqual([
+      "chart.png",
+      "extra.html",
+      "report.md",
+    ]);
+    expect(resolveMarkdownArtifactHref("report.md", files)).toBe(
+      "http://127.0.0.1:1601/v1/file_tool/preview/s1/report.md"
+    );
   });
 
-  it("includes user-uploaded chat.files for markdown resolve", () => {
-    const chat = {
-      files: [
-        sampleFile(
-          "upload-photo.png",
-          "http://127.0.0.1:1601/v1/file_tool/preview/s1/upload-photo.png"
-        ),
-      ],
-      tasks: [],
-      multiAgent: { tasks: [] },
-    } as unknown as CHAT.ChatItem;
+  it("用户上传的文件同样走同一份产物清单", () => {
+    const files = [
+      sampleFile(
+        "upload-photo.png",
+        "http://127.0.0.1:1601/v1/file_tool/preview/s1/upload-photo.png"
+      ),
+    ];
 
-    const files = collectChatArtifactFiles(chat);
-    expect(files.map((file) => file.name)).toEqual(["upload-photo.png"]);
     expect(resolveMarkdownArtifactHref("upload-photo.png", files)).toBe(
       "http://127.0.0.1:1601/v1/file_tool/preview/s1/upload-photo.png"
     );
@@ -438,114 +413,33 @@ describe("markdownArtifacts", () => {
     expect(rewritten).not.toContain("[chart.png](");
   });
 
-  it("collects nested children files under agent timeline containers", () => {
-    const chat = {
-      tasks: [
-        [
-          {
-            messageType: "task",
-            task: "写报告",
-            children: [
-              {
-                messageType: "file",
-                fileInfo: [
-                  {
-                    fileName: "report.md",
-                    domainUrl:
-                      "http://127.0.0.1:1601/v1/file_tool/preview/s1/report.md",
-                    ossUrl:
-                      "http://127.0.0.1:1601/v1/file_tool/download/s1/report.md",
-                  },
-                ],
-              },
-            ],
-          },
-        ],
-      ],
-      multiAgent: { tasks: [] },
-    } as unknown as CHAT.ChatItem;
+  it("会话级清单就是全部产物：多次重写不改变解析结果", () => {
+    const files = [
+      sampleFile(
+        "report.md",
+        "http://127.0.0.1:1601/v1/file_tool/preview/s1/report.md"
+      ),
+      sampleFile(
+        "chart.png",
+        "http://127.0.0.1:1601/v1/file_tool/preview/s1/chart.png"
+      ),
+    ];
 
-    const files = collectChatArtifactFiles(chat);
-    expect(files.map((file) => file.name)).toEqual(["report.md"]);
-    expect(resolveMarkdownArtifactHref("report.md", files)).toBe(
+    const first = rewriteMarkdownArtifactRefs(
+      "见 [报告](report.md) 和 ![](chart.png)",
+      files
+    );
+    const second = rewriteMarkdownArtifactRefs(
+      "见 [报告](report.md) 和 ![](chart.png)",
+      files
+    );
+    expect(second).toBe(first);
+    expect(first).toContain(
       "http://127.0.0.1:1601/v1/file_tool/preview/s1/report.md"
     );
-  });
-
-  it("collects session-level artifacts across chat turns", () => {
-    const chatList = [
-      {
-        tasks: [
-          [
-            {
-              messageType: "file",
-              fileInfo: [
-                {
-                  fileName: "report.md",
-                  domainUrl:
-                    "http://127.0.0.1:1601/v1/file_tool/preview/s1/report.md",
-                  ossUrl:
-                    "http://127.0.0.1:1601/v1/file_tool/download/s1/report.md",
-                },
-              ],
-            },
-          ],
-        ],
-        multiAgent: { tasks: [] },
-      },
-      {
-        tasks: [
-          [
-            {
-              messageType: "file",
-              fileInfo: [
-                {
-                  fileName: "chart.png",
-                  domainUrl:
-                    "http://127.0.0.1:1601/v1/file_tool/preview/s1/chart.png",
-                  ossUrl:
-                    "http://127.0.0.1:1601/v1/file_tool/download/s1/chart.png",
-                },
-              ],
-            },
-          ],
-        ],
-        multiAgent: { tasks: [] },
-      },
-    ] as unknown as CHAT.ChatItem[];
-
-    const files = collectSessionArtifactFiles(chatList);
-    expect(files.map((file) => file.name).sort()).toEqual([
-      "chart.png",
-      "report.md",
-    ]);
-  });
-
-  it("repeat collection reuses historical chat projections", () => {
-    let historicalReads = 0;
-    const historical = {
-      get tasks() {
-        historicalReads += 1;
-        return [];
-      },
-      multiAgent: { tasks: [] },
-      files: [],
-    };
-    const active = {
-      tasks: [],
-      multiAgent: { tasks: [] },
-      files: [],
-    };
-    const cache = new WeakMap<object, CHAT.TFile[]>();
-    const chatList = [historical, active] as unknown as CHAT.ChatItem[];
-
-    const first = collectSessionArtifactFiles(chatList, cache);
-    expect(historicalReads).toBe(1);
-
-    const second = collectSessionArtifactFiles(chatList, cache);
-    // 活动轮每帧重算，历史轮按引用复用；否则流式每帧重扫全部历史产物。
-    expect(historicalReads).toBe(1);
-    expect(second).toEqual(first);
+    expect(first).toContain(
+      "http://127.0.0.1:1601/v1/file_tool/preview/s1/chart.png"
+    );
   });
 });
 

@@ -2,46 +2,9 @@ import { describe, expect, it } from "vitest";
 
 import {
   asSessionTaskSnapshot,
-  findLatestSessionTasks,
-  resolveSessionTaskSnapshot,
+  asSessionTasks,
+  diffSessionTaskTransitions,
 } from "./sessionTaskModel";
-
-describe("findLatestSessionTasks", () => {
-  const task = (messageType: string, id: string) =>
-    ({ messageType, messageId: id }) as unknown as CHAT.Task;
-
-  it("返回最后一个 session_tasks，忽略其他类型", () => {
-    const taskList = [
-      task("tool_call", "t1"),
-      task("session_tasks", "old"),
-      task("tool_result", "t2"),
-      task("session_tasks", "new"),
-    ];
-
-    expect(findLatestSessionTasks(undefined, taskList)?.messageId).toBe("new");
-  });
-
-  it("没有 session_tasks 时返回 undefined", () => {
-    const taskList = [task("tool_call", "t1"), task("tool_result", "t2")];
-    expect(findLatestSessionTasks(undefined, taskList)).toBeUndefined();
-  });
-
-  it("taskList 为空时回退到 chat.tasks 拍平结果", () => {
-    const chat = {
-      tasks: [
-        [task("session_tasks", "from-chat")],
-        [task("tool_call", "t1"), task("session_tasks", "from-chat-2")],
-      ],
-    } as unknown as CHAT.ChatItem;
-
-    expect(findLatestSessionTasks(chat, [])?.messageId).toBe("from-chat-2");
-  });
-
-  it("两者都空时返回 undefined", () => {
-    expect(findLatestSessionTasks(undefined, [])).toBeUndefined();
-    expect(findLatestSessionTasks(undefined, undefined)).toBeUndefined();
-  });
-});
 
 describe("asSessionTaskSnapshot", () => {
   it("恢复 bootstrap 返回的会话当前 Todo 快照", () => {
@@ -92,36 +55,84 @@ describe("asSessionTaskSnapshot", () => {
       })
     ).toBeNull();
   });
-});
 
-describe("resolveSessionTaskSnapshot", () => {
-  it("实时空列表会覆盖刷新时恢复的旧快照", () => {
-    const live = {
-      messageType: "session_tasks",
-      tasks: [],
-      total: 0,
-      completed: 0,
-      inProgress: 0,
-    } as unknown as CHAT.Task;
-
-    expect(
-      resolveSessionTaskSnapshot(live, {
-        tasks: [{ id: "1", subject: "旧任务", status: "pending" }],
-        total: 1,
-        completed: 0,
-        inProgress: 0,
-      })
-    ).toBeNull();
-  });
-
-  it("没有实时事件时使用刷新恢复的快照", () => {
-    const snapshot = resolveSessionTaskSnapshot(null, {
-      tasks: [{ id: "1", subject: "恢复任务", status: "pending" }],
-      total: 1,
-      completed: 0,
-      inProgress: 0,
+  it("缺失计数时按任务状态推导", () => {
+    const snapshot = asSessionTaskSnapshot({
+      tasks: [
+        { id: "1", subject: "A", status: "completed" },
+        { id: "2", subject: "B", status: "in_progress" },
+        { id: "3", subject: "C", status: "pending" },
+      ],
     });
 
-    expect(snapshot?.tasks[0]?.subject).toBe("恢复任务");
+    expect(snapshot).toMatchObject({
+      total: 3,
+      completed: 1,
+      inProgress: 1,
+    });
+  });
+
+  it("没有 id 也没有标题的条目被丢弃", () => {
+    expect(asSessionTasks([{ status: "pending" }, { id: "1" }])).toEqual([
+      {
+        id: "1",
+        subject: undefined,
+        description: undefined,
+        status: "pending",
+        activeForm: undefined,
+        blockedBy: undefined,
+      },
+    ]);
+  });
+});
+
+describe("diffSessionTaskTransitions", () => {
+  it("首份快照只播报进行中的任务", () => {
+    expect(
+      diffSessionTaskTransitions(null, [
+        { id: "1", subject: "已完成", status: "completed" },
+        { id: "2", subject: "进行中", status: "in_progress" },
+      ])
+    ).toEqual([{ id: "2-started", kind: "started", label: "进行中" }]);
+  });
+
+  it("状态变化产出开始 / 完成两条静默行", () => {
+    const previous = [
+      { id: "1", subject: "任务一", status: "in_progress" },
+      { id: "2", subject: "任务二", status: "pending" },
+    ];
+    const current = [
+      { id: "1", subject: "任务一", status: "completed" },
+      { id: "2", subject: "任务二", status: "in_progress" },
+    ];
+
+    expect(diffSessionTaskTransitions(previous, current)).toEqual([
+      { id: "1-completed", kind: "completed", label: "任务一" },
+      { id: "2-started", kind: "started", label: "任务二" },
+    ]);
+  });
+
+  it("状态没变时不产生任何行", () => {
+    const tasks = [{ id: "1", subject: "任务一", status: "in_progress" }];
+    expect(diffSessionTaskTransitions(tasks, tasks)).toEqual([]);
+  });
+
+  it("已完成任务回退到 pending 不算重新开始", () => {
+    expect(
+      diffSessionTaskTransitions(
+        [{ id: "1", subject: "任务一", status: "completed" }],
+        [{ id: "1", subject: "任务一", status: "pending" }]
+      )
+    ).toEqual([]);
+  });
+
+  it("没有标题时用描述 / 进行中文案兜底", () => {
+    expect(
+      diffSessionTaskTransitions(null, [
+        { id: "1", description: "描述", status: "in_progress" },
+        { id: "2", activeForm: "正在跑", status: "in_progress" },
+        { id: "3", status: "in_progress" },
+      ]).map((item) => item.label)
+    ).toEqual(["描述", "正在跑", "未命名任务"]);
   });
 });

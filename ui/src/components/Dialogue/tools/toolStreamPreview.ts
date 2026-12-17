@@ -59,97 +59,6 @@ export type ToolStreamPreviewModel = {
  * 参数是否仍在流式生成（逐字光标）。
  * 与执行 status 解耦：优先看 argsStreaming；兼容 status=streaming/preparing。
  */
-export function isToolArgStreaming(tool?: CHAT.Task | MESSAGE.Task): boolean {
-  if (!tool) {
-    return false;
-  }
-  const top = tool as unknown as Record<string, unknown>;
-  const resultMap = (tool) as Record<string, unknown>;
-  const status = String(
-    resultMap.status || top.status || ""
-  ).toLowerCase();
-  // 终态优先于 argsStreaming：取消/超时/失败后即使上一帧还标着 true，
-  // 也不能继续闪逐字光标。
-  if (
-    status === "success" ||
-    status === "failed" ||
-    status === "error" ||
-    status === "timeout" ||
-    status === "timed_out" ||
-    status === "cancelled" ||
-    status === "canceled" ||
-    status === "stopped" ||
-    status === "lost" ||
-    status === "completed" ||
-    status === "done" ||
-    resultMap.isFinal === true ||
-    tool.isFinal ||
-    tool.finish
-  ) {
-    return false;
-  }
-  if (resultMap.argsStreaming === true) {
-    return true;
-  }
-  if (resultMap.argsStreaming === false) {
-    return false;
-  }
-  return status === "streaming" || status === "preparing";
-}
-
-/**
- * 是否应展示入参流面板（与 status 解耦）。
- * - 参数仍在生成：true
- * - running 且已有累计 args、尚无实质输出：true（避免 delta→running 一闪消失）
- * - success/failed 终态：false
- */
-export function shouldShowToolArgStream(tool?: CHAT.Task | MESSAGE.Task): boolean {
-  if (!tool) {
-    return false;
-  }
-  if (isToolArgStreaming(tool)) {
-    return true;
-  }
-  const resultMap = (tool) as Record<string, unknown>;
-  const status = String(
-    resultMap.status || ""
-  ).toLowerCase();
-  if (
-    status === "success" ||
-    status === "failed" ||
-    status === "error" ||
-    status === "timeout" ||
-    status === "timed_out" ||
-    status === "cancelled" ||
-    status === "canceled" ||
-    status === "stopped" ||
-    status === "lost" ||
-    status === "ok" ||
-    status === "completed" ||
-    status === "done" ||
-    resultMap.isFinal === true ||
-    tool.isFinal ||
-    tool.finish
-  ) {
-    return false;
-  }
-  // running：若有累计入参且还没有工具输出，继续展示完整 args
-  if (status === "running" || status === "") {
-    const args =
-      (typeof resultMap.argumentsRaw === "string" && resultMap.argumentsRaw) ||
-      (typeof resultMap.argumentsText === "string" && resultMap.argumentsText) ||
-      "";
-    if (!args.trim()) {
-      return false;
-    }
-    const hasOutputHint =
-      typeof resultMap.codeOutput === "string" &&
-      (resultMap.codeOutput as string).trim().length > 0;
-    return !hasOutputHint;
-  }
-  return false;
-}
-
 export function resolveToolStreamPath(arg: string): string {
   return pickJsonStringFieldAny(PATH_KEYS, arg || "");
 }
@@ -213,3 +122,4 @@ export function formatToolStreamChip(arg: string, body: string): string {
   }
   return `${(n / 1024).toFixed(n < 10 * 1024 ? 1 : 0)} KB`;
 }
+

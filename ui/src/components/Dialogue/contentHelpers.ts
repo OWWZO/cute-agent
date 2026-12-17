@@ -1,76 +1,17 @@
-import { basenameOfPath, getTaskFiles, normalizeRelativePath } from "@/utils/taskArtifacts";
+import { basenameOfPath, normalizeRelativePath } from "@/utils/taskArtifacts";
 import {
   extractArtifactSection,
-  normalizeArtifactKey,
-  splitArtifactKeys,
   stripArtifactSection,
 } from "@/utils/artifactContent";
 
-function asText(value: unknown): string {
-  return typeof value === "string" ? value : "";
+/** 终答正文去掉 `$$$` 产物段，只留用户可见文本。 */
+export function stripSummaryArtifactSection(text: string): string {
+  return stripArtifactSection(text);
 }
 
-function collectSummaryProtocolTexts(task?: CHAT.Task): string[] {
-  if (!task) {
-    return [];
-  }
-  const fieldsRecord = task as unknown as Record<string, unknown>;
-  return [
-    asText(fieldsRecord.taskSummary),
-    asText(task.result),
-    asText(fieldsRecord.result),
-  ].filter(Boolean);
-}
-
-function resolveTaskSummarySourceText(task?: CHAT.Task) {
-  return collectSummaryProtocolTexts(task)[0] || "";
-}
-
-/**
- * 时间线任务总结和最终结论共用同一套文本回退顺序，
- * 这样可以避免不同展示区各自兜底时出现文案不一致。
- */
-export function resolveTaskSummaryText(task?: CHAT.Task) {
-  const rawText = resolveTaskSummarySourceText(task);
-  return stripArtifactSection(rawText);
-}
-
-function parseArtifactKeys(value: unknown): string[] {
-  if (typeof value === "string") {
-    return splitArtifactKeys(value);
-  }
-  if (!Array.isArray(value)) {
-    return [];
-  }
-  return value
-    .map((item) => normalizeArtifactKey(typeof item === "string" ? item : ""))
-    .filter(Boolean);
-}
-
-function readStoredArtifactKeys(task?: CHAT.Task): string[] {
-  if (!task) {
-    return [];
-  }
-  const taskRecord = task as unknown as Record<string, unknown>;
-  const fromMap = parseArtifactKeys(taskRecord.artifactKeys);
-  if (fromMap.length) {
-    return fromMap;
-  }
-  return parseArtifactKeys(taskRecord.artifactKeys);
-}
-
-function parseProtocolArtifactKeys(text: string): string[] {
+/** 终答正文里 `$$$` 段声明的产物路径。 */
+export function parseSummaryArtifactKeys(text: string): string[] {
   return extractArtifactSection(text)?.artifactKeys ?? [];
-}
-
-export function resolveTaskSummaryArtifactKeys(task?: CHAT.Task): string[] {
-  for (const text of collectSummaryProtocolTexts(task)) {
-    const keys = parseProtocolArtifactKeys(text);
-    if (keys.length) {
-      return keys;
-    }
-  }
-  return readStoredArtifactKeys(task);
 }
 
 function workspacePathOf(file: CHAT.TFile) {
@@ -141,33 +82,24 @@ function pickFilesByArtifactKeys(files: CHAT.TFile[], keys: string[]) {
   return featured;
 }
 
-function mergeDeliveryFiles(task?: CHAT.Task, sessionFiles?: CHAT.TFile[]) {
-  const merged: CHAT.TFile[] = [];
-  for (const file of [...getTaskFiles(task), ...(sessionFiles || [])]) {
-    if (!merged.some((item) => isSameDeliveryFile(item, file))) {
-      merged.push(file);
-    }
-  }
-  return merged;
-}
-
 export function pickFeaturedDeliveryFiles(
-  task?: CHAT.Task,
+  artifactKeys: string[],
   sessionFiles?: CHAT.TFile[]
 ): CHAT.TFile[] {
-  const keys = resolveTaskSummaryArtifactKeys(task);
-  if (!keys.length) {
+  if (!artifactKeys.length) {
     return [];
   }
-  return pickFilesByArtifactKeys(mergeDeliveryFiles(task, sessionFiles), keys);
+  return pickFilesByArtifactKeys(sessionFiles || [], artifactKeys);
 }
 
 export function shouldShowWorkspaceFilesEntry(
   featured: CHAT.TFile[],
-  task?: CHAT.Task,
+  _artifactKeys: string[],
   sessionFiles?: CHAT.TFile[]
 ) {
-  const candidates = [...getTaskFiles(task), ...(sessionFiles || [])];
+  // 会话里还有没被 `$$$` 点名的文件时，终答下方要留一个「全部文件」入口；
+  // 没有点名时同样成立（此时 featured 为空，任何会话文件都算未点名）。
+  const candidates = sessionFiles || [];
   return candidates.some(
     (candidate) =>
       !featured.some((file) => isSameDeliveryFile(file, candidate))

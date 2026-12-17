@@ -79,22 +79,25 @@ public sealed interface ConversationRowPayload {
     }
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
-    record ToolCall(String messageType,
-                    Object stage,
-                    String toolCallId,
+    record ToolCall(String toolCallId,
                     String streamToolKey,
                     String toolName,
-                    String displayName,
+                    String status,
+                    String inputText,
                     Object input,
-                    Object output,
-                    String error,
+                    ToolOutput output,
+                    ToolError error,
                     Object artifacts,
-                    String argumentsText,
-                    String argumentsRaw,
-                    Boolean argsStreaming,
-                    Boolean truncated,
                     String childSessionId,
                     String childRequestId) implements ConversationRowPayload {
+    }
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    record ToolOutput(String text, Object display, Boolean truncated) {
+    }
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    record ToolError(String code, String message) {
     }
 
     @JsonInclude(JsonInclude.Include.NON_NULL)

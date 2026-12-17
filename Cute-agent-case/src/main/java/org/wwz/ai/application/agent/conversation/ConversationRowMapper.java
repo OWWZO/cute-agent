@@ -6,6 +6,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.wwz.ai.domain.agent.conversation.ConversationRow;
 import org.wwz.ai.domain.agent.conversation.ConversationRowKind;
 import org.wwz.ai.domain.agent.conversation.ConversationRowStatus;
+import org.wwz.ai.domain.agent.conversation.display.ToolDisplayProjector;
 import org.wwz.ai.domain.agent.ledger.model.DialogueRunView;
 import org.wwz.ai.domain.agent.ledger.model.ExecutionLedgerConstants;
 import org.wwz.ai.domain.agent.ledger.timeline.StreamPayloadResolver;
@@ -387,6 +388,27 @@ public final class ConversationRowMapper {
         return itemId.startsWith("run:") && itemId.endsWith(":final");
     }
 
+    private static String resolveToolCallStatus(String itemStatus,
+                                                boolean argsStreaming,
+                                                boolean failed) {
+        if (argsStreaming) {
+            return "inputStreaming";
+        }
+        if ("WAITING_INPUT".equalsIgnoreCase(itemStatus)) {
+            return "pendingApproval";
+        }
+        if ("CANCELLED".equalsIgnoreCase(itemStatus)) {
+            return "cancelled";
+        }
+        if (failed || "FAILED".equalsIgnoreCase(itemStatus)) {
+            return "error";
+        }
+        if ("RUNNING".equalsIgnoreCase(itemStatus)) {
+            return "running";
+        }
+        return "success";
+    }
+
     private static String terminalSummary(DialogueRunView run) {
         if (run == null) {
             return null;
@@ -538,39 +560,59 @@ public final class ConversationRowMapper {
                         cardType = "deep_search";
                     }
                 }
-                if (SPECIALIZED_TOOL_TYPES.contains(cardType)) {
-                    // 专用卡需要阶段事实（searchResult / steps / answer），
-                    // 但 wire 上不再带 resultMap 信封：stage 已经把信封链摊平。
-                    payload.put("messageType", cardType);
-                    payload.put("stage", deepSearchStage != null
-                            ? deepSearchStage
-                            : StreamPayloadResolver.stage(eventData));
-                }
                 String toolCallId = firstText(firstValueFrom(toolViews, "toolCallId"));
                 putIfPresent(payload, "toolCallId", toolCallId);
                 putIfPresent(payload, "streamToolKey",
                         firstValueFrom(toolViews, "streamToolKey"));
                 putIfPresent(payload, "toolName",
                         firstValueFrom(toolViews, "toolName", "displayName"));
-                putIfPresent(payload, "displayName",
-                        firstValueFrom(toolViews, "displayName"));
-                putIfPresent(payload, "input",
-                        firstValueFrom(toolViews, "toolParam", "input", "arguments"));
-                putIfPresent(payload, "output",
-                        firstValueFrom(toolViews, "toolResult", "result", "output"));
-                putIfPresent(payload, "error", firstText(
-                        item.getErrorMsg(), firstValueFrom(toolViews, "errorMsg", "error")));
-                putIfPresent(payload, "artifacts",
-                        firstNonNull(firstValueFrom(toolViews, "artifactRefs"),
-                                eventData.get("artifactRefs")));
-                putIfPresent(payload, "argumentsText",
-                        firstValueFrom(toolViews, "argumentsText"));
-                putIfPresent(payload, "argumentsRaw",
-                        firstValueFrom(toolViews, "argumentsRaw"));
-                putIfPresent(payload, "argsStreaming",
+                Object inputValue = firstValueFrom(
+                        toolViews, "toolParam", "input", "arguments");
+                Object outputValue = firstValueFrom(
+                        toolViews, "toolResult", "result", "output");
+                Object artifactsValue = firstNonNull(
+                        firstValueFrom(toolViews, "artifactRefs"),
+                        eventData.get("artifactRefs"));
+                String errorText = firstText(
+                        item.getErrorMsg(), firstValueFrom(toolViews, "errorMsg", "error"));
+                Object argsRaw = firstValueFrom(toolViews, "argumentsRaw", "argumentsText");
+                boolean argsStreaming = Boolean.TRUE.equals(
                         firstValueFrom(toolViews, "argsStreaming"));
-                putIfPresent(payload, "truncated",
-                        firstValueFrom(toolViews, "truncated"));
+                boolean running = "RUNNING".equalsIgnoreCase(item.getStatus());
+                boolean failed = "FAILED".equalsIgnoreCase(item.getStatus())
+                        || StringUtils.isNotBlank(errorText);
+                Map<String, Object> stagePayload = deepSearchStage != null
+                        ? deepSearchStage
+                        : StreamPayloadResolver.stage(eventData);
+                ToolDisplayProjector.Projection projection = ToolDisplayProjector.project(
+                        toolName,
+                        inputValue,
+                        outputValue,
+                        artifactsValue,
+                        stagePayload,
+                        running,
+                        failed
+                );
+
+                payload.put("status", resolveToolCallStatus(
+                        item.getStatus(), argsStreaming, failed));
+                putIfPresent(payload, "inputText", firstText(
+                        argsRaw,
+                        inputValue == null ? null : JSON.toJSONString(inputValue)));
+                putIfPresent(payload, "input", inputValue);
+                Map<String, Object> output = new LinkedHashMap<>();
+                output.put("text", StringUtils.defaultString(projection.text()));
+                output.put("display", projection.display());
+                if (projection.truncated()) {
+                    output.put("truncated", true);
+                }
+                payload.put("output", output);
+                if (StringUtils.isNotBlank(errorText)) {
+                    Map<String, Object> error = new LinkedHashMap<>();
+                    error.put("message", errorText);
+                    payload.put("error", error);
+                }
+                putIfPresent(payload, "artifacts", artifactsValue);
                 copySubAgentIdentity(payload, toolViews, eventData);
             }
             case SUBAGENT -> {

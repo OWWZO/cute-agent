@@ -1,9 +1,8 @@
-import { isHTML } from "@/utils";
 import { useMemo } from "react";
 import { PanelItemType, SearchListItem } from "./type";
-import { getPrimaryTaskFile } from "@/utils/taskArtifacts";
 import { resolveFilePreviewKind } from "@/lib/filePreview/kinds";
-import { toPanelTaskModel, type PanelTaskModel } from "./panelTaskModel";
+import { toPanelItemModel, type PanelItemModel } from "./panelItemModel";
+import { resolvePrimaryFile } from "./panelFiles";
 
 function resolveMediaKind(kind: string | null): "video" | "audio" | null {
   if (kind === "video") return "video";
@@ -14,10 +13,10 @@ function resolveMediaKind(kind: string | null): "video" | "audio" | null {
 /**
  * 面板渲染所需的全部只读事实：数据模型 + 文件类型判定。
  *
- * <p>这里不再下钻 `resultMap`；所有旧字段读取都收口在 `toPanelTaskModel`。</p>
+ * <p>这里不再下钻 `resultMap`；所有展示事实都来自 canonical `WorkspaceItem`。</p>
  */
 export type PanelMessageTypes = {
-  model: PanelTaskModel;
+  model: PanelItemModel;
   useBrowser: boolean;
   useCode: boolean;
   useHtml: boolean;
@@ -38,21 +37,19 @@ export type PanelMessageTypes = {
 };
 
 export const useMsgTypes = (
-  taskItem?: PanelItemType
+  item?: PanelItemType
 ): PanelMessageTypes | undefined => {
   return useMemo(() => {
-    const model = toPanelTaskModel(taskItem);
+    const model = toPanelItemModel(item);
     if (!model) {
       return undefined;
     }
-    const { messageType } = model;
-    const primaryFile = getPrimaryTaskFile(taskItem);
+    const primaryFile = resolvePrimaryFile(item);
     // 类型判定统一走 resolveFilePreviewKind，不再各自维护扩展名表。
     const primaryKind = primaryFile
       ? resolveFilePreviewKind({
           name: primaryFile.name,
-          mimeType: primaryFile.mimeType,
-          url: primaryFile.url,
+          mimeType: primaryFile.mime,
         })
       : null;
     const useExcel = primaryKind === "xlsx" || primaryKind === "csv";
@@ -60,9 +57,8 @@ export const useMsgTypes = (
     const useDocx = primaryKind === "docx";
     const useLegacyDoc = primaryKind === "doc";
     const useWord = useDocx || useLegacyDoc;
-    const isHtml = messageType === "code" && isHTML(model.codeOutput);
-    const useHtml = messageType === "html" || primaryKind === "html";
-    const usePpt = messageType === "ppt" || primaryKind === "pptx";
+    const useHtml = primaryKind === "html";
+    const usePpt = primaryKind === "pptx";
     // 只要主文件是图片就走图片预览（图表/工具产物常见为 tool_result + .png）。
     // 注意 SVG 不算位图：它要「图形 / 源码」双模式，走 useSvg。
     const useImage = primaryKind === "image";
@@ -79,13 +75,10 @@ export const useMsgTypes = (
       !usePpt &&
       !usePdf &&
       !useWord;
-    const useCode = messageType === "code" && !useFile;
-
     return {
       model,
-      useBrowser:
-        messageType === "browser" || messageType === "browser_viewport",
-      useCode,
+      useBrowser: model.display.kind === "browser",
+      useCode: false,
       useHtml,
       useImage,
       useSvg,
@@ -97,15 +90,18 @@ export const useMsgTypes = (
       useLegacyDoc,
       useWord,
       useFile,
-      // Agent 观察值可能是 JSON，但仍走 SubAgent markdown，不能当成空白 Structured data。
-      useJSON:
-        messageType === "tool_result" &&
-        !!model.toolResultText &&
-        model.isToolResultJsonValid &&
-        !model.isAgentParent,
-      isHtml,
-      searchList: model.searchList,
+      // 结构化出参不再直接展示，只有 canonical display 声明的正文才渲染。
+      useJSON: false,
+      isHtml: false,
+      searchList:
+        model.display.kind === "deep_search"
+          ? (model.display.sources ?? []).map((source) => ({
+              name: source.title || "",
+              url: source.link || "",
+              pageContent: source.summary || "",
+            }))
+          : [],
       usePpt,
     };
-  }, [taskItem]);
+  }, [item]);
 };

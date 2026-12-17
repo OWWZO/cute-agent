@@ -5,6 +5,7 @@ import org.junit.Test;
 import org.wwz.ai.domain.agent.conversation.ConversationRow;
 import org.wwz.ai.domain.agent.conversation.ConversationRowKind;
 import org.wwz.ai.domain.agent.conversation.ConversationRowStatus;
+import org.wwz.ai.domain.agent.conversation.display.ToolDisplay;
 import org.wwz.ai.domain.agent.ledger.model.DialogueRunView;
 import org.wwz.ai.domain.agent.ledger.model.ExecutionLedgerConstants;
 import org.wwz.ai.domain.agent.ledger.timeline.TimelineItemView;
@@ -117,7 +118,7 @@ public class ConversationRowMapperTest {
         Assert.assertEquals("WebSearch", row.getPayload().get("toolName"));
         Assert.assertEquals("call-live", row.getPayload().get("toolCallId"));
         Assert.assertEquals(Map.of("query", "腾讯混元"), row.getPayload().get("input"));
-        Assert.assertEquals("{\"ok\":true}", row.getPayload().get("output"));
+        Assert.assertEquals("", outputText(row));
     }
 
     @Test
@@ -268,7 +269,7 @@ public class ConversationRowMapperTest {
                 "turn-1", run(ExecutionLedgerConstants.STATUS_SUCCESS), List.of(item)).get(0);
 
         Assert.assertEquals("workspace_write", row.getPayload().get("toolName"));
-        Assert.assertEquals("written", row.getPayload().get("output"));
+        Assert.assertEquals("written", outputText(row));
         Assert.assertEquals(Map.of("path", "notes/a.md"), row.getPayload().get("input"));
         Assert.assertNull(row.getPayload().get("resultMap"));
     }
@@ -299,11 +300,7 @@ public class ConversationRowMapperTest {
                 "turn-1", run(ExecutionLedgerConstants.STATUS_SUCCESS), List.of(item)).get(0);
 
         Assert.assertEquals(ConversationRowKind.TOOL_CALL, row.getKind());
-        Assert.assertEquals("deep_search", row.getPayload().get("messageType"));
-        @SuppressWarnings("unchecked")
-        Map<String, Object> inner = (Map<String, Object>) row.getPayload().get("stage");
-        Assert.assertEquals("search", inner.get("messageType"));
-        Assert.assertEquals(Map.of("query", List.of("新能源汽车")), inner.get("searchResult"));
+        Assert.assertEquals("deep_search", displayKind(row));
         Assert.assertNull(row.getPayload().get("resultMap"));
     }
 
@@ -394,6 +391,62 @@ public class ConversationRowMapperTest {
     }
 
     @Test
+    public void agentListQueryStaysGenericToolCard() {
+        Map<String, Object> task = resultMap("tool_result", null);
+        task.put("toolName", "AgentList");
+        task.put("toolCallId", "call-agent-list");
+        task.put("toolParam", Map.of());
+        task.put("toolResult",
+                "{\"tool\":\"AgentList\",\"ok\":true,\"callerAgentId\":\"agent-main\","
+                        + "\"count\":0,\"truncated\":false,\"agents\":[],"
+                        + "\"message\":\"只列出当前 Agent 直接派发的子 Agent；唤醒用 SendMessage，停止用 TaskStop。\"}");
+
+        List<ConversationRow> rows = ConversationRowMapper.mapRun(
+                "turn-1",
+                run(ExecutionLedgerConstants.STATUS_SUCCESS),
+                List.of(item("tool:call-agent-list", "TOOL_CALL", "COMPLETED", task, null))
+        );
+
+        Assert.assertEquals(1, rows.size());
+        ConversationRow row = rows.get(0);
+        Assert.assertEquals(ConversationRowKind.TOOL_CALL, row.getKind());
+        Assert.assertEquals("text", displayKind(row));
+        Assert.assertNull(row.getPayload().get("childSessionId"));
+    }
+
+    @Test
+    public void sendMessageOnlyResumedBackgroundProjectsAgentCard() {
+        Map<String, Object> queued = resultMap("tool_result", null);
+        queued.put("toolName", "SendMessage");
+        queued.put("toolCallId", "call-sm-queued");
+        queued.put("toolParam", Map.of("to", "agent-1", "summary", "指导", "message", "继续"));
+        queued.put("toolResult",
+                "{\"status\":\"success\",\"messageId\":\"m-1\",\"agentId\":\"agent-1\","
+                        + "\"delivery\":\"queued\",\"message\":\"Message queued\"}");
+
+        Map<String, Object> resumed = resultMap("tool_result", null);
+        resumed.put("toolName", "SendMessage");
+        resumed.put("toolCallId", "call-sm-resumed");
+        resumed.put("toolParam", Map.of("to", "agent-1", "summary", "续跑", "message", "继续"));
+        resumed.put("toolResult",
+                "{\"status\":\"success\",\"messageId\":\"m-2\",\"agentId\":\"agent-1\","
+                        + "\"delivery\":\"resumed_background\",\"message\":\"resumed\","
+                        + "\"taskId\":\"agent-1\"}");
+
+        List<ConversationRow> rows = ConversationRowMapper.mapRun(
+                "turn-1",
+                run(ExecutionLedgerConstants.STATUS_SUCCESS),
+                List.of(
+                        item("tool:call-sm-queued", "TOOL_CALL", "COMPLETED", queued, null),
+                        item("tool:call-sm-resumed", "TOOL_CALL", "COMPLETED", resumed, null)
+                )
+        );
+
+        Assert.assertEquals("text", displayKind(rows.get(0)));
+        Assert.assertEquals("agent", displayKind(rows.get(1)));
+    }
+
+    @Test
     public void hitlRowCarriesSelfContainedPlanApprovalPayload() {
         Map<String, Object> task = resultMap("plan_approval", null);
         task.put("approvalId", "pa-1");
@@ -473,7 +526,7 @@ public class ConversationRowMapperTest {
         Assert.assertEquals("WebSearch", row.getPayload().get("toolName"));
         Assert.assertEquals("call-9", row.getPayload().get("toolCallId"));
         Assert.assertEquals(Map.of("query", "腾讯混元"), row.getPayload().get("input"));
-        Assert.assertEquals("{\"ok\":true}", row.getPayload().get("output"));
+        Assert.assertEquals("", outputText(row));
     }
 
     @Test
@@ -504,12 +557,7 @@ public class ConversationRowMapperTest {
                 List.of(item("tool:call-ds", "TOOL_CALL", "RUNNING", task, null))
         ).get(0);
 
-        Assert.assertEquals("deep_search", row.getPayload().get("messageType"));
-        @SuppressWarnings("unchecked")
-        Map<String, Object> stage = (Map<String, Object>) row.getPayload().get("stage");
-        Assert.assertEquals("extend", stage.get("messageType"));
-        Assert.assertEquals(Map.of("query", List.of("React 19 的主要新特性")),
-                stage.get("searchResult"));
+        Assert.assertEquals("deep_search", displayKind(row));
     }
 
     @Test
@@ -525,12 +573,7 @@ public class ConversationRowMapperTest {
                 List.of(item("tool:call-ds", "TOOL_CALL", "COMPLETED", task, null))
         ).get(0);
 
-        Assert.assertEquals("deep_search", row.getPayload().get("messageType"));
-        @SuppressWarnings("unchecked")
-        Map<String, Object> stage = (Map<String, Object>) row.getPayload().get("stage");
-        Assert.assertEquals("report", stage.get("messageType"));
-        Assert.assertEquals(Map.of("query", List.of("React 19 的主要新特性")),
-                stage.get("searchResult"));
+        Assert.assertEquals("deep_search", displayKind(row));
     }
 
     @Test
@@ -811,8 +854,8 @@ public class ConversationRowMapperTest {
         Assert.assertEquals(ConversationRowKind.TOOL_CALL, row.getKind());
         Assert.assertEquals("Bash", row.getPayload().get("toolName"));
         Assert.assertEquals("stream:abc", row.getPayload().get("streamToolKey"));
-        Assert.assertEquals("{\"command\":\"ls", row.getPayload().get("argumentsRaw"));
-        Assert.assertEquals(true, row.getPayload().get("argsStreaming"));
+        Assert.assertEquals("{\"command\":\"ls", row.getPayload().get("inputText"));
+        Assert.assertEquals("inputStreaming", row.getPayload().get("status"));
     }
 
     @Test
@@ -844,6 +887,30 @@ public class ConversationRowMapperTest {
 
     private DialogueRunView run(int status) {
         return run(status, null);
+    }
+
+    @SuppressWarnings("unchecked")
+    private String outputText(ConversationRow row) {
+        Map<String, Object> output = (Map<String, Object>) row.getPayload().get("output");
+        return output == null ? null : (String) output.get("text");
+    }
+
+    @SuppressWarnings("unchecked")
+    private Object display(ConversationRow row) {
+        Map<String, Object> output = (Map<String, Object>) row.getPayload().get("output");
+        return output == null ? null : output.get("display");
+    }
+
+    private String displayKind(ConversationRow row) {
+        Object display = display(row);
+        if (display instanceof ToolDisplay toolDisplay) {
+            return toolDisplay.kind();
+        }
+        if (display instanceof Map<?, ?> map) {
+            Object kind = map.get("kind");
+            return kind == null ? null : String.valueOf(kind);
+        }
+        return display == null ? null : display.getClass().getSimpleName();
     }
 
     private DialogueRunView run(int status, String finalSummaryText) {

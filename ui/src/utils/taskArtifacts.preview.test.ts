@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
-  getTaskFiles,
   isBinaryPreviewFileLike,
   isDocxFileLike,
   isLegacyDocFileLike,
@@ -8,6 +7,7 @@ import {
   isPdfFileLike,
   isTextCopyableFileLike,
   normalizeTaskFile,
+  normalizeSessionArtifactFiles,
   normalizeRelativePath,
   isWordFileLike,
 } from "./taskArtifacts";
@@ -83,16 +83,15 @@ describe("taskArtifacts document type helpers", () => {
       },
     });
 
-    const files = getTaskFiles({
-      messageType: "file",
-      sessionId: "session-image-002",
-      fileInfo: [
+    const files = normalizeSessionArtifactFiles(
+      [
         {
-          fileName: "pexels-cat-1931369-fixed.jpg",
-          url: "pexels-cat-1931369-fixed.jpg",
+          displayName: "pexels-cat-1931369-fixed.jpg",
+          previewUrl: "pexels-cat-1931369-fixed.jpg",
         },
       ],
-    });
+      "session-image-002"
+    );
 
     expect(files[0]?.url).toBe(
       "http://localhost:3000/tool/v1/file_tool/preview/session-image-002/pexels-cat-1931369-fixed.jpg"
@@ -100,27 +99,19 @@ describe("taskArtifacts document type helpers", () => {
   });
 
   it("keeps relativePath when history fileInfo only has basename", () => {
-    const files = getTaskFiles({
-      messageType: "tool_result",
-      artifactRefs: [
+    const files = normalizeSessionArtifactFiles(
+      [
         {
           resourceKey: "artifact-style",
-          fileName: "style.css",
+          displayName: "style.css",
           relativePath: "site/css/style.css",
           originFileName: "site/css/style.css",
           downloadUrl: "https://file.example.com/site/css/style.css",
           previewUrl: "https://file.example.com/preview/site/css/style.css",
         },
       ],
-      fileInfo: [
-        {
-          fileName: "style.css",
-          ossUrl: "https://file.example.com/site/css/style.css",
-          domainUrl: "https://file.example.com/preview/site/css/style.css",
-          downloadUrl: "https://file.example.com/site/css/style.css",
-        },
-      ],
-    });
+      "session-1"
+    );
 
     expect(files).toHaveLength(1);
     expect(files[0]?.relativePath).toBe("site/css/style.css");

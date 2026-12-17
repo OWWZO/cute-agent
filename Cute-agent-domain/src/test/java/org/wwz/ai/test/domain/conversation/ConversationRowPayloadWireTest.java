@@ -6,6 +6,7 @@ import org.junit.Test;
 import org.wwz.ai.domain.agent.conversation.ConversationRow;
 import org.wwz.ai.domain.agent.conversation.ConversationRowKind;
 import org.wwz.ai.domain.agent.conversation.ConversationRowStatus;
+import org.wwz.ai.domain.agent.conversation.display.ToolDisplay;
 
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -63,16 +64,23 @@ public class ConversationRowPayloadWireTest {
     }
 
     @Test
-    public void toolCallKeepsIdentityAndOpaqueJsonOnly() throws Exception {
+    public void toolCallKeepsIdentityAndDisplayOnly() throws Exception {
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("toolCallId", "call-1");
         payload.put("streamToolKey", 17);
         payload.put("toolName", "read_file");
-        payload.put("argumentsText", "{\"path\":\"a.txt\"");
-        payload.put("argsStreaming", true);
+        payload.put("status", "inputStreaming");
+        payload.put("inputText", "{\"path\":\"a.txt\"");
         payload.put("input", Map.of("path", "a.txt"));
-        payload.put("output", Map.of("ok", true));
+        payload.put("output", Map.of(
+                "text", "done",
+                "display", Map.of("kind", "text", "summary", "done")
+        ));
+        payload.put("error", Map.of("message", "legacy-alias"));
+        payload.put("messageType", "tool_call");
         payload.put("stage", Map.of("messageType", "deep_search"));
+        payload.put("argumentsText", "legacy");
+        payload.put("argsStreaming", true);
         payload.put("errorMsg", "legacy-alias");
 
         Map<?, ?> wire = wirePayload(ConversationRowKind.TOOL_CALL, payload);
@@ -80,10 +88,16 @@ public class ConversationRowPayloadWireTest {
         Assert.assertEquals("call-1", wire.get("toolCallId"));
         Assert.assertEquals("17", wire.get("streamToolKey"));
         Assert.assertEquals("read_file", wire.get("toolName"));
-        Assert.assertEquals(Boolean.TRUE, wire.get("argsStreaming"));
-        Assert.assertFalse(wire.containsKey("displayName"));
+        Assert.assertEquals("inputStreaming", wire.get("status"));
+        Assert.assertEquals("{\"path\":\"a.txt\"", wire.get("inputText"));
+        Assert.assertFalse(wire.containsKey("messageType"));
+        Assert.assertFalse(wire.containsKey("stage"));
+        Assert.assertFalse(wire.containsKey("argumentsText"));
+        Assert.assertFalse(wire.containsKey("argsStreaming"));
         Assert.assertFalse(wire.containsKey("errorMsg"));
         Assert.assertTrue(wire.get("input") instanceof Map);
+        Assert.assertTrue(wire.get("output") instanceof Map);
+        Assert.assertTrue(wire.get("error") instanceof Map);
     }
 
     @Test
@@ -108,6 +122,27 @@ public class ConversationRowPayloadWireTest {
     }
 
     @Test
+    public void toolDisplaySerialisesItsKindAndBoundedFields() throws Exception {
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("toolCallId", "call-1");
+        payload.put("toolName", "workspace_read");
+        payload.put("status", "success");
+        payload.put("output", Map.of(
+                "text", "",
+                "display", new ToolDisplay.Read("src/app.ts", "const a = 1;", null)
+        ));
+
+        Map<?, ?> wire = wirePayload(ConversationRowKind.TOOL_CALL, payload);
+
+        Map<?, ?> output = (Map<?, ?>) wire.get("output");
+        Map<?, ?> display = (Map<?, ?>) output.get("display");
+        Assert.assertEquals("read", display.get("kind"));
+        Assert.assertEquals("src/app.ts", display.get("path"));
+        Assert.assertEquals("const a = 1;", display.get("snippet"));
+        Assert.assertFalse(display.containsKey("url"));
+    }
+
+    @Test
     public void everyKindSerialisesAnObjectPayload() throws Exception {
         Set<String> allowed = Set.of(
                 "title", "startedAt", "state", "status", "runOutcome", "runKind",
@@ -115,8 +150,7 @@ public class ConversationRowPayloadWireTest {
                 "runIds", "toolCount", "stepCount", "hasTrajectory", "workSegments",
                 "endedAt", "activeMs", "durationMs", "text", "attachments", "accepted",
                 "phase", "format", "messageType", "stage", "toolCallId", "streamToolKey",
-                "toolName", "displayName", "input", "output", "error", "artifacts",
-                "argumentsText", "argumentsRaw", "argsStreaming", "truncated",
+                "toolName", "inputText", "input", "output", "error", "artifacts",
                 "childSessionId", "childRequestId", "agentId", "backgroundTaskId",
                 "totalTokens", "errorMsg", "agentName", "description", "summary",
                 "subAgentPhase", "subAgentElapsedMs", "subAgentLiveText",

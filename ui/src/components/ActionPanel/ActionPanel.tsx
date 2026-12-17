@@ -22,18 +22,18 @@ import DocumentFallback from "./DocumentFallback";
 import { PanelItemType } from "./type";
 import { PanelProvider } from ".";
 import { useMemoizedFn } from "ahooks";
-import { getPrimaryTaskFile } from "@/utils/taskArtifacts";
 import { resolvePanelView } from "./panelResolver";
 
 interface ActionPanelProps {
-  taskItem?: PanelItemType;
-  allowShowToolBar?: boolean;
+  item?: PanelItemType;
   className?: string;
   noPadding?: boolean;
   /** 会话工作区文件清单；文件预览里的 Markdown 相对引用据此解析。 */
   artifactFiles?: CHAT.TFile[];
   /** 同一轮的工具调用记录，供问数面板推导阶段与尝试序号。 */
-  peerTasks?: PanelItemType[];
+  peerItems?: PanelItemType[];
+  /** 主文件真实地址：由宿主从 workspace catalog 解析。 */
+  primaryFile?: CHAT.TFile;
 }
 
 // 内容包装动画组件
@@ -96,37 +96,31 @@ const StreamingMarkdownWrapper = memo(
 StreamingMarkdownWrapper.displayName = "StreamingMarkdownWrapper";
 
 const ActionPanel: CuteType.FC<ActionPanelProps> = React.memo((props) => {
-  const { taskItem, className, allowShowToolBar, noPadding, artifactFiles, peerTasks } = props;
+  const {
+    item,
+    className,
+    noPadding,
+    artifactFiles,
+    peerItems,
+    primaryFile,
+  } = props;
 
-  const msgTypes = useMsgTypes(taskItem);
+  const msgTypes = useMsgTypes(item);
   const model = msgTypes?.model;
   const { markDownContent } = resolvePanelContent(model);
-  const primaryFile = useMemo(() => getPrimaryTaskFile(taskItem), [taskItem]);
-  const htmlUrl = primaryFile?.url;
-  const downloadHtmlUrl = primaryFile?.downloadUrl;
-  const missingReason = primaryFile?.missingReason;
-
   const panelView = useMemo(() => {
     return resolvePanelView({
-      taskItem,
+      item,
       model,
       msgTypes,
       markDownContent,
-      htmlUrl,
-      downloadHtmlUrl,
-      missingReason,
-      allowShowToolBar,
       primaryFile,
     });
   }, [
-    taskItem,
+    item,
     model,
     msgTypes,
     markDownContent,
-    htmlUrl,
-    downloadHtmlUrl,
-    missingReason,
-    allowShowToolBar,
     primaryFile,
   ]);
 
@@ -151,7 +145,7 @@ const ActionPanel: CuteType.FC<ActionPanelProps> = React.memo((props) => {
           </ContentWrapper>
         );
       case "desktop_control": {
-        const { streamUrl, status } = panelView.desktop;
+        const { streamUrl, status } = panelView;
         return (
           <ContentWrapper key="desktop_control">
             <div className={cn("flex h-full flex-col", !noPadding && "px-1 py-1")}>
@@ -193,7 +187,7 @@ const ActionPanel: CuteType.FC<ActionPanelProps> = React.memo((props) => {
       case "data-query":
         return (
           <ContentWrapper key="data-query">
-            <DataQueryPanel taskItem={panelView.tool} peerTasks={peerTasks} />
+            <DataQueryPanel item={panelView.item} peerItems={peerItems} />
           </ContentWrapper>
         );
       case "html":
@@ -343,7 +337,7 @@ const ActionPanel: CuteType.FC<ActionPanelProps> = React.memo((props) => {
       default:
         return null;
     }
-  }, [panelView, noPadding, artifactFiles, peerTasks]);
+  }, [panelView, noPadding, artifactFiles, peerItems]);
 
   const isImmersivePreview =
     panelView.type === "html" ||
@@ -482,14 +476,13 @@ const ActionPanel: CuteType.FC<ActionPanelProps> = React.memo((props) => {
   });
 
   useEffect(() => {
-    if (!taskItem || !shouldAutoFollowRef.current) return;
+    if (!item || !shouldAutoFollowRef.current) return;
     scrollToFollowTarget(true);
   }, [
     scrollToFollowTarget,
-    taskItem,
-    taskItem?.id,
-    taskItem?.messageId,
-    taskItem?.messageTime,
+    item,
+    item?.key,
+    item?.outputText,
   ]);
 
   useEffect(() => {

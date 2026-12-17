@@ -1,53 +1,46 @@
 import { describe, expect, it } from "vitest";
+
+import type { WorkspaceItem } from "@/conversation/render/workspaceItem";
 import { resolveDataQueryViewModel } from "./dataQueryModel";
 
-function toolTask(params: {
+function item(params: {
   id: string;
   toolName: string;
-  messageType?: "tool_call" | "tool_result";
-  status?: string;
-  payload?: Record<string, unknown>;
-}) {
+  status?: WorkspaceItem["status"];
+  input?: Record<string, unknown>;
+  output?: Record<string, unknown>;
+  error?: string;
+}): WorkspaceItem {
   return {
-    messageId: params.id,
-    messageType: params.messageType || "tool_result",
-    finish: params.messageType === "tool_result",
-    isFinal: params.messageType === "tool_result",
+    key: `row-${params.id}`,
+    toolCallId: params.id,
     toolName: params.toolName,
-    status: params.status || "success",
-    ...(params.payload
-      ? {
-          toolResult: {
-            toolName: params.toolName,
-            toolResult: JSON.stringify(params.payload),
-          },
-        }
-      : {}),
-  } as unknown as CHAT.Task;
+    status: params.status ?? "ok",
+    inputText: params.input ? JSON.stringify(params.input) : "",
+    outputText: params.output ? JSON.stringify(params.output) : "",
+    output: [],
+    display: { kind: "text" },
+    errorMessage: params.error ?? "",
+    truncated: false,
+    kind: "generic",
+    files: [],
+  };
 }
 
-function runSqlTask(params: {
+function runSql(params: {
   id: string;
-  status?: string;
-  payload?: Record<string, unknown>;
+  status?: WorkspaceItem["status"];
+  input?: Record<string, unknown>;
+  output?: Record<string, unknown>;
+  error?: string;
 }) {
-  return toolTask({
-    id: params.id,
-    toolName: "run_sql",
-    status: params.status,
-    payload: params.payload,
-  });
+  return item({ ...params, toolName: "run_sql" });
 }
 
 describe("resolveDataQueryViewModel", () => {
   it("运行中只显示正在执行的阶段", () => {
     const view = resolveDataQueryViewModel(
-      toolTask({
-        id: "sql-1",
-        toolName: "run_sql",
-        messageType: "tool_call",
-        status: "running",
-      })
+      runSql({ id: "sql-1", status: "running" })
     );
 
     expect(view.phases).toEqual([
@@ -58,12 +51,9 @@ describe("resolveDataQueryViewModel", () => {
 
   it("成功结果提供表格、行数、CSV 路径与图表轴", () => {
     const view = resolveDataQueryViewModel(
-      runSqlTask({
+      runSql({
         id: "sql-1",
-        payload: {
-          tool: "run_sql",
-          ok: true,
-          status: "ok",
+        output: {
           sql: "SELECT city, SUM(amount) FROM sales GROUP BY city",
           csvPath: "data/out.csv",
           rowCount: 120,
@@ -99,18 +89,15 @@ describe("resolveDataQueryViewModel", () => {
 
   it("阶段条按同一轮工具调用推导，并标出尝试序号", () => {
     const peers = [
-      toolTask({ id: "catalog", toolName: "list_data_sources" }),
-      toolTask({ id: "recall", toolName: "recall_schema" }),
-      toolTask({ id: "schema", toolName: "get_model_schema" }),
-      toolTask({
+      item({ id: "catalog", toolName: "list_data_sources" }),
+      item({ id: "recall", toolName: "recall_schema" }),
+      item({ id: "schema", toolName: "get_model_schema" }),
+      runSql({
         id: "dry",
-        toolName: "run_sql",
-        payload: { ok: true, status: "ok", dryRun: true, sql: "SELECT 1" },
+        input: { dryRun: true },
+        output: { dryRun: true, sql: "SELECT 1" },
       }),
-      runSqlTask({
-        id: "sql-1",
-        payload: { ok: true, status: "ok", sql: "SELECT 1", rowCount: 0 },
-      }),
+      runSql({ id: "sql-1", output: { sql: "SELECT 1", rowCount: 0 } }),
     ];
 
     const view = resolveDataQueryViewModel(peers[4], peers);
@@ -128,27 +115,19 @@ describe("resolveDataQueryViewModel", () => {
 
   it("第二次执行按同一轮里的顺序记为尝试 2", () => {
     const peers = [
-      runSqlTask({
-        id: "sql-1",
-        status: "failed",
-        payload: { ok: false, status: "failed", message: "UNKNOWN_COLUMN" },
-      }),
-      runSqlTask({
-        id: "sql-2",
-        payload: { ok: true, status: "ok", sql: "SELECT 1", rowCount: 0 },
-      }),
+      runSql({ id: "sql-1", status: "error", error: "UNKNOWN_COLUMN" }),
+      runSql({ id: "sql-2", output: { sql: "SELECT 1", rowCount: 0 } }),
     ];
 
-    const view = resolveDataQueryViewModel(peers[1], peers);
-
-    expect(view.attempt).toBe(2);
+    expect(resolveDataQueryViewModel(peers[1], peers).attempt).toBe(2);
   });
 
   it("dry-run 结果不算取数结果", () => {
     const view = resolveDataQueryViewModel(
-      runSqlTask({
+      runSql({
         id: "dry",
-        payload: { ok: true, status: "ok", dryRun: true, sql: "SELECT 1" },
+        input: { dryRun: true },
+        output: { dryRun: true, sql: "SELECT 1" },
       })
     );
 
@@ -161,11 +140,7 @@ describe("resolveDataQueryViewModel", () => {
 
   it("失败但没有错误正文时给出可读兜底，并标红当前阶段", () => {
     const view = resolveDataQueryViewModel(
-      toolTask({
-        id: "sql-1",
-        toolName: "run_sql",
-        status: "failed",
-      })
+      runSql({ id: "sql-1", status: "error" })
     );
 
     expect(view.error).toBe("取数失败");
@@ -173,14 +148,14 @@ describe("resolveDataQueryViewModel", () => {
     expect(view.hasResult).toBe(false);
   });
 
-  it("错误正文优先读取 resultMap.errorMsg", () => {
-    const view = resolveDataQueryViewModel({
-      messageId: "sql-1",
-      messageType: "tool_result",
-      toolName: "run_sql",
-        status: "failed",
-        errorMsg: "查询执行失败：connection reset",
-    } as unknown as CHAT.Task);
+  it("错误正文优先读取 canonical errorMessage", () => {
+    const view = resolveDataQueryViewModel(
+      runSql({
+        id: "sql-1",
+        status: "error",
+        error: "查询执行失败：connection reset",
+      })
+    );
 
     expect(view.error).toContain("connection reset");
     expect(view.hasResult).toBe(false);

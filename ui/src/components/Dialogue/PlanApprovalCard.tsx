@@ -10,16 +10,12 @@ import {
   planApprovalApi,
 } from "@/services/planApproval";
 import MarkdownRenderer from "@/components/ActionPanel/MarkdownRenderer";
-import {
-  isPlanApprovalApproved,
-  pickPlanApprovalFields,
-} from "@/components/ChatView/planComposerModel";
+import { isPlanApprovalApproved } from "@/components/ChatView/planComposerModel";
 import type { PlanApprovalHitlCardModel } from "@/conversation/render/hitlCardModel";
 import { cn } from "@/lib/utils";
 
 type PlanApprovalCardProps = {
-  tool?: CHAT.Task;
-  model?: PlanApprovalHitlCardModel;
+  model: PlanApprovalHitlCardModel;
 };
 
 /**
@@ -63,26 +59,6 @@ export function resolvePlanApprovalSessionId(
   );
 }
 
-/**
- * ExitPlanMode 挂起卡片（对标 Kimi ApprovalCard plan_review）。
- * 用户批准/拒绝后 POST /api/agent/plan-approval/*，唤醒后端 Agent 线程。
- */
-function pickPlanFields(tool: CHAT.Task) {
-  const fields = pickPlanApprovalFields(tool);
-  const resultMap = (tool) as Record<string, unknown>;
-  const editedPlanContent = String(
-    resultMap.editedPlanContent || ""
-  );
-  return {
-    resultMap,
-    approvalId: fields.approvalId,
-    planContent: fields.planContent,
-    status: fields.status,
-    editedPlanContent,
-    approved: fields.approved,
-  };
-}
-
 function resolveDecision(
   status: string,
   approved: boolean | undefined
@@ -96,40 +72,31 @@ function resolveDecision(
   return null;
 }
 
-const PlanApprovalCard: FC<PlanApprovalCardProps> = memo(({ tool, model }) => {
+/**
+ * ExitPlanMode 挂起卡片（对标 Kimi ApprovalCard plan_review）。
+ * 用户批准/拒绝后 POST /api/agent/plan-approval/*，唤醒后端 Agent 线程。
+ */
+const PlanApprovalCard: FC<PlanApprovalCardProps> = memo(({ model }) => {
   const {
-    resultMap,
     approvalId,
     planContent,
     status,
     editedPlanContent,
     approved,
-  } = model
-    ? {
-        resultMap: { isFinal: model.isFinal },
-        approvalId: model.approvalId,
-        planContent: model.planContent,
-        status: model.status,
-        editedPlanContent: model.editedPlanContent,
-        approved: model.approved,
-      }
-    : tool
-      ? pickPlanFields(tool)
-      : {
-          resultMap: {},
-          approvalId: "",
-          planContent: "",
-          status: "",
-          editedPlanContent: "",
-          approved: undefined,
-        };
+  } = {
+    approvalId: model.approvalId,
+    planContent: model.planContent,
+    status: model.status,
+    editedPlanContent: model.editedPlanContent,
+    approved: model.approved,
+  };
   const alreadyDone =
     status === "approved" ||
     status === "rejected" ||
     status === "decided" ||
     status === "cancelled" ||
     status === "timeout" ||
-    Boolean(resultMap.isFinal && status !== "pending");
+    Boolean(model.isFinal && status !== "pending");
 
   const [minimized, setMinimized] = useState(false);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
@@ -178,7 +145,9 @@ const PlanApprovalCard: FC<PlanApprovalCardProps> = memo(({ tool, model }) => {
     if (resumeRequestId) {
       dispatchPlanApprovalResume({
         resumeRequestId,
-        sessionId: resolvePlanApprovalSessionId(res?.sessionId, resultMap),
+        sessionId: resolvePlanApprovalSessionId(res?.sessionId, {
+          sessionId: model.sessionId,
+        }),
         approvalId,
         approved: kind === "approved",
       });

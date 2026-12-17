@@ -106,7 +106,12 @@ export function createReplayRequestGate(): ReplayRequestGate {
 }
 
 type ReplayDisclosureProps = {
-  chat: CHAT.SessionTurnSummary;
+  requestId: string;
+  status: string;
+  durationMs?: number;
+  loading: boolean;
+  replayAvailable?: boolean;
+  replayLoaded?: boolean;
   onRequestReplay: ReplayRequestHandler;
   replayLoading?: boolean;
   /** 过程区当前是否展开（受控） */
@@ -120,7 +125,12 @@ type ReplayDisclosureProps = {
 
 const ReplayDisclosure: FC<ReplayDisclosureProps> = (props) => {
   const {
-    chat,
+    requestId,
+    status: rawStatus,
+    durationMs,
+    loading,
+    replayAvailable,
+    replayLoaded,
     onRequestReplay,
     replayLoading = false,
     open = false,
@@ -135,24 +145,24 @@ const ReplayDisclosure: FC<ReplayDisclosureProps> = (props) => {
   const requestGate = requestGateRef.current;
 
   useEffect(() => {
-    if (!openAfterHydrate || !chat.replayLoaded) {
+    if (!openAfterHydrate || !replayLoaded) {
       return;
     }
     setOpenAfterHydrate(false);
     onToggle?.(true);
-  }, [chat.replayLoaded, onToggle, openAfterHydrate]);
+  }, [onToggle, openAfterHydrate, replayLoaded]);
 
-  // 注意：这里**不再**因 `chat.replayLoaded` 返回 null。
+  // 注意：这里**不再**因 `replayLoaded` 返回 null。
   // 回放补齐后本组件仍要常驻——它同时是该轮过程区的折叠 trigger
   // （对齐 ZCode `AssistantHistoryStatus`：展开后还能再点折叠）。
-  if (!chat.requestId || chat.replayAvailable === false || chat.loading) {
+  if (!requestId || replayAvailable === false || loading) {
     return null;
   }
 
   const collapsible = typeof onToggle === "function";
-  const status = String(chat.metrics?.status || "").trim().toUpperCase();
+  const status = String(rawStatus || "").trim().toUpperCase();
   const statusMeta = STATUS_META[status] || FALLBACK_STATUS_META;
-  const duration = formatWorkDuration(chat.runDurationMs);
+  const duration = formatWorkDuration(durationMs);
   /** ZCode 的写法是一整句 `已工作 {duration}`，而不是「标签 + 独立时长」两段。 */
   const label = duration ? `${statusMeta.label} ${duration}` : statusMeta.label;
   const isLoading = replayLoading || requestPending;
@@ -164,16 +174,16 @@ const ReplayDisclosure: FC<ReplayDisclosureProps> = (props) => {
 
     // 回放只补一次：补完仍保留本组件，供后续折叠/展开。
     const needsHydrate = shouldHydrateRunReplay({
-      requestId: chat.requestId,
-      replayLoaded: chat.replayLoaded,
-      replayAvailable: chat.replayAvailable,
+      requestId,
+      replayLoaded,
+      replayAvailable,
     });
     if (needsHydrate) {
       // 旧 run 可能是 STOPPED/FAILED，过程区默认 open，但此时只有摘要壳、
       // 尚无可渲染内容。首次点击必须先补回放，不能顺手把 open 翻成 false。
       setOpenAfterHydrate(true);
       const started = requestGate.request(
-        chat.requestId,
+        requestId,
         onRequestReplay,
         () => setRequestPending(false)
       );
@@ -200,7 +210,7 @@ const ReplayDisclosure: FC<ReplayDisclosureProps> = (props) => {
       <button
         type="button"
         data-testid="replay-disclosure"
-        data-request-id={chat.requestId}
+        data-request-id={requestId}
         onClick={handleRequest}
         disabled={isLoading}
         aria-busy={isLoading || undefined}

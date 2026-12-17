@@ -10,22 +10,14 @@ const htmlFile: CHAT.TFile = {
   resourceKey: "report.html",
 };
 
-const chatWithLoading = (loading: boolean) =>
-  ({
-    sessionId: "session-1",
-    requestId: "req-1",
-    loading,
-    conclusion: {
-      messageType: "agent_stream",
-      result: "页面已生成。",
-      taskSummary: "页面已生成。",
-    },
-  }) as unknown as CHAT.ChatItem;
-
-const render = (loading: boolean) =>
+const render = (streaming: boolean) =>
   renderToStaticMarkup(
     <ConclusionSection
-      chat={chatWithLoading(loading)}
+      content="页面已生成。"
+      streaming={streaming}
+      sessionId="session-1"
+      messageId="msg-1"
+      artifactKeys={[]}
       sessionArtifactFiles={[htmlFile]}
       onOpenWorkspaceFiles={() => undefined}
     />
@@ -45,7 +37,11 @@ describe("ConclusionSection turn replay entry", () => {
   it("终答收口后在工具栏提供回放本轮入口", () => {
     const html = renderToStaticMarkup(
       <ConclusionSection
-        chat={chatWithLoading(false)}
+        content="页面已生成。"
+        streaming={false}
+        sessionId="session-1"
+        messageId="msg-1"
+        artifactKeys={[]}
         onReplay={() => undefined}
       />
     );

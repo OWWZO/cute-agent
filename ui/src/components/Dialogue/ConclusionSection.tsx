@@ -2,16 +2,21 @@ import { FC, useMemo } from "react";
 import AttachmentList from "@/components/AttachmentList";
 import { Message, MessageContent } from "@/components/ai-elements/message";
 import { OpenUiMarkdown } from "@/components/openui/OpenUiMarkdown";
-import { collectChatArtifactFiles } from "@/utils/markdownArtifacts";
 import { MessageToolbar } from "./MessageToolbar";
 import {
   pickFeaturedDeliveryFiles,
-  resolveTaskSummaryText,
   shouldShowWorkspaceFilesEntry,
 } from "./contentHelpers";
 
 export const ConclusionSection: FC<{
-  chat: CHAT.ChatItem;
+  /** 终答正文（已剥离 $$$ 产物段）。 */
+  content: string;
+  /** 终答是否仍在流式输出。 */
+  streaming?: boolean;
+  sessionId: string;
+  messageId: string;
+  /** 终答行声明的产物路径（`$$$` 段）。 */
+  artifactKeys: string[];
   changeFile?: CHAT.OpenFileHandler;
   sessionArtifactFiles?: CHAT.TFile[];
   onOpenWorkspaceFiles?: () => void;
@@ -19,7 +24,11 @@ export const ConclusionSection: FC<{
   onReplay?: () => void;
   replayActive?: boolean;
 }> = ({
-  chat,
+  content,
+  streaming = false,
+  sessionId,
+  messageId,
+  artifactKeys,
   changeFile,
   sessionArtifactFiles,
   onOpenWorkspaceFiles,
@@ -27,43 +36,22 @@ export const ConclusionSection: FC<{
   onReplay,
   replayActive = false,
 }) => {
-  const summaryText = resolveTaskSummaryText(chat.conclusion);
+  const summaryText = content.trim();
   const summary = summaryText || "任务已完成";
-  const summaryStreaming =
-    !!chat.loading && chat.conclusion?.messageType === "agent_stream";
   const attachmentFiles = useMemo(
-    () =>
-      pickFeaturedDeliveryFiles(
-        chat.conclusion,
-        sessionArtifactFiles
-      ),
-    [chat.conclusion, sessionArtifactFiles]
+    () => pickFeaturedDeliveryFiles(artifactKeys, sessionArtifactFiles),
+    [artifactKeys, sessionArtifactFiles]
   );
   const showWorkspaceFilesEntry = useMemo(
     () =>
       Boolean(onOpenWorkspaceFiles) &&
       shouldShowWorkspaceFilesEntry(
         attachmentFiles,
-        chat.conclusion,
+        artifactKeys,
         sessionArtifactFiles
       ),
-    [attachmentFiles, chat.conclusion, onOpenWorkspaceFiles, sessionArtifactFiles]
+    [artifactKeys, attachmentFiles, onOpenWorkspaceFiles, sessionArtifactFiles]
   );
-  const artifactFiles = useMemo(() => {
-    const localFiles = collectChatArtifactFiles(chat);
-    if (!sessionArtifactFiles?.length) {
-      return localFiles;
-    }
-
-    const files = new Map<string, CHAT.TFile>();
-    for (const file of sessionArtifactFiles) {
-      files.set(file.resourceKey || file.url || file.downloadUrl || file.name, file);
-    }
-    for (const file of localFiles) {
-      files.set(file.resourceKey || file.url || file.downloadUrl || file.name, file);
-    }
-    return [...files.values()];
-  }, [chat, sessionArtifactFiles]);
 
   return (
     <div className="mt-5">
@@ -71,14 +59,14 @@ export const ConclusionSection: FC<{
         <MessageContent>
           <OpenUiMarkdown
             content={summary}
-            streaming={summaryStreaming}
-            artifactFiles={artifactFiles}
+            streaming={streaming}
+            artifactFiles={sessionArtifactFiles}
             className="chat-markdown conclusion-markdown kimi-md"
-            sessionId={chat.sessionId}
-            messageId={chat.requestId}
+            sessionId={sessionId}
+            messageId={messageId}
           />
         </MessageContent>
-        {!summaryStreaming && (summaryText || onReview || onReplay) ? (
+        {!streaming && (summaryText || onReview || onReplay) ? (
           <MessageToolbar
             response={summaryText}
             alwaysVisible
@@ -93,8 +81,8 @@ export const ConclusionSection: FC<{
       <AttachmentList
         files={attachmentFiles}
         preview={true}
-        review={(file) => changeFile?.(file, chat)}
-        showWorkspaceFilesEntry={showWorkspaceFilesEntry && !summaryStreaming}
+        review={(file) => changeFile?.(file)}
+        showWorkspaceFilesEntry={showWorkspaceFilesEntry && !streaming}
         onOpenWorkspaceFiles={onOpenWorkspaceFiles}
       />
     </div>

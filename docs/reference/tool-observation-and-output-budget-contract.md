@@ -121,6 +121,11 @@ superseded_by:
 
 `toolOutputLimit.ts` 默认按 200 行做 head + tail 截断，避免长输出把工具卡撑爆。前端截断只影响展示，不修改账本中的完整结果。
 
+工具卡不再直接消费 `tool_result` 原文。`ConversationRowMapper` 调用
+`ToolDisplayProjector` 生成 `payload.output.display`，前端按 `display.kind`
+渲染；`payload.output.text` 只是受限预览，完整结果仍在账本。文件类 display
+只保留 name/path/mime/size，内部文件服务 URL 不进入工具卡摘要。
+
 ## 关键不变量
 
 - 模型预算不能破坏账本事实。

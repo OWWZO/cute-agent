@@ -1,11 +1,10 @@
-import { memo, useEffect, useMemo, useState, type ReactNode } from "react";
+import { memo, useEffect, useState, type ReactNode } from "react";
 import {
   AppWindowIcon,
   BotIcon,
   FolderIcon,
   GlobeIcon,
   HelpCircleIcon,
-  ListTodoIcon,
   PencilIcon,
   SearchIcon,
   SquareTerminalIcon,
@@ -29,7 +28,6 @@ import {
   resolveToolStreamPath,
 } from "./toolStreamPreview";
 import { parseToolJson } from "./ToolJsonBlock";
-import { safeStringify } from "./safeStringify";
 import { editDiffStats } from "./toolDiff";
 import { ToolDiffCount } from "./ToolDiffCount";
 import { ExecuteOutput } from "./ExecuteOutput";
@@ -58,8 +56,6 @@ function toolGlyph(name: string): ReactNode {
       return <FolderIcon className={cls} />;
     case "web_fetch":
       return <GlobeIcon className={cls} />;
-    case "todo":
-      return <ListTodoIcon className={cls} />;
     case "task":
       return <BotIcon className={cls} />;
     case "askuserquestion":
@@ -74,13 +70,9 @@ function toolGlyph(name: string): ReactNode {
 
 type GenericToolCallProps = {
   model: ToolCardModel;
-  /** 仅用于尚未迁移的打开工作区回调；不得读取展示字段。Phase 4 删除。 */
-  previewTask: CHAT.Task;
-  chat: CHAT.SessionTurnSummary;
   stackPosition?: ToolRowStackPosition;
   defaultExpanded?: boolean;
-  changeActiveChat: (task: CHAT.Task, chat: CHAT.SessionTurnSummary) => void;
-  changeFile?: CHAT.OpenFileHandler;
+  onOpenWorkspace?: () => void;
 };
 
 /**
@@ -91,12 +83,9 @@ type GenericToolCallProps = {
  */
 export const GenericToolCall = memo(function GenericToolCall({
   model,
-  previewTask,
-  chat,
   stackPosition = "single",
   defaultExpanded,
-  changeActiveChat,
-  changeFile,
+  onOpenWorkspace,
 }: GenericToolCallProps) {
   const name = model.toolName;
   const arg = model.inputText;
@@ -118,7 +107,8 @@ export const GenericToolCall = memo(function GenericToolCall({
   // 变更计数走翻页节点（对齐 ZCode）。Edit/Write 正常由 EditToolCall 接管，
   // 这里只是让 registry 分流变化时同一份 diff 语义不会退化成静态字符串。
   // 优先用后端 unified diff（带真实行号 + 上下文），缺失时 toolDiff 自己回退 LCS。
-  const backendPatch = model.patch;
+  const backendPatch =
+    model.display.kind === "file_diff" ? model.display.patch ?? null : null;
   const diffStats = showArgStream
     ? null
     : editDiffStats(name, arg, backendPatch);
@@ -133,7 +123,9 @@ export const GenericToolCall = memo(function GenericToolCall({
   const isExecute = normalizeToolName(name) === "bash";
   const executeCommand = isExecute ? extractExecuteCommand(arg) : "";
   const isError = status === "error";
-  const opensCanvas = model.files.length > 0;
+  const displayFiles =
+    model.display.kind === "artifacts" ? model.display.files ?? [] : [];
+  const opensCanvas = displayFiles.length > 0;
 
   /**
    * 失败态只保留可读错误文本：ZCode `ToolOutput` 在 `errorText` 存在时**不渲染**结构化输出，
@@ -143,33 +135,11 @@ export const GenericToolCall = memo(function GenericToolCall({
   const errorText = isError ? output.join("\n").trim() : "";
   const hasParameters = !isError && Boolean(inputJson || arg.trim());
 
-  /**
-   * 原始 JSON 兜底（对齐 ZCode `renderers/fallback.tsx`）：
-   * 只有在**这张卡既没有结构化入参、也没有任何输出**时才铺原始数据。
-   * ZCode 的判据是「有没有 inlinePreview」—— 那边 Glob/Grep/WebFetch 都有专用 renderer
-   * 不会走到 fallback；Cute 这些工具共用本组件，若照抄字面判据会给每张搜索卡
-   * 都挂一份原始 JSON 转储，所以这里按「卡片是否为空」等价折算。
-   */
-  const showRawFallback = !hasParameters && !hasOutput && !isExecute;
-  const rawFallbackPayload = useMemo(
-    () => ({
-      input: arg,
-      result: model.rawResult,
-    }),
-    [arg, model.rawResult]
-  );
-  // 循环引用 / BigInt 会让 JSON.stringify 抛异常；顺带按依赖缓存，避免每帧序列化整份结果。
-  const rawFallbackJson = useMemo(
-    () => (showRawFallback ? safeStringify(rawFallbackPayload) : ""),
-    [showRawFallback, rawFallbackPayload]
-  );
-
   const canExpand =
     hasParameters ||
     hasOutput ||
     Boolean(errorText) ||
     isRunningBash ||
-    showRawFallback ||
     showArgStream;
 
   /**
@@ -199,7 +169,6 @@ export const GenericToolCall = memo(function GenericToolCall({
   const isContentlessCompletedTool =
     status === "ok" &&
     !showArgStream &&
-    !showRawFallback &&
     !summary.trim() &&
     output.length === 0 &&
     !chipNode &&
@@ -248,15 +217,7 @@ export const GenericToolCall = memo(function GenericToolCall({
         setOpen((v) => !v);
       }}
       onOpenWorkspace={
-        opensCanvas
-          ? () => {
-              if (model.files.length && changeFile) {
-                changeFile(model.files[0], chat);
-                return;
-              }
-              changeActiveChat(previewTask, chat);
-            }
-          : undefined
+        opensCanvas ? onOpenWorkspace : undefined
       }
     >
       {isExecute ? (
@@ -287,14 +248,6 @@ export const GenericToolCall = memo(function GenericToolCall({
               value={inputJson}
               text={inputJson ? undefined : arg}
             />
-          ) : null}
-          {showRawFallback ? (
-            <pre
-              className="kimi-tool-detail kimi-tool-detail-code kimi-tool-raw-json"
-              data-testid="tool-raw-json"
-            >
-              {rawFallbackJson}
-            </pre>
           ) : null}
           <ToolOutputBlock
             lines={output}

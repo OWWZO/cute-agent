@@ -12,11 +12,12 @@ import {
   resolveCurrentTurnIndex,
   type VirtualRowPosition,
 } from "@/lib/conversationNavigator";
+import type { TurnRenderUnit } from "@/conversation/render/buildTurnRenderUnits";
 import { TurnNavigatorMarks } from "./TurnNavigatorMarks";
 import { cn } from "@/lib/utils";
 
 type ConversationTurnNavigatorProps = {
-  chats: CHAT.ChatItem[];
+  turns: readonly TurnRenderUnit[];
   /**
    * 对话区宽度小于该值时不显示。
    *
@@ -65,7 +66,7 @@ function collectAnchorOffsets(area: HTMLElement): number[] {
  * `virtualRows` + `onJumpToIndex`；只有拿不到虚拟位置时才回退到 DOM 测量。
  */
 const ConversationTurnNavigator: FC<ConversationTurnNavigatorProps> = ({
-  chats,
+  turns,
   minWidthPx = DEFAULT_MIN_WIDTH_PX,
   onBeforeJump,
   virtualRows,
@@ -89,7 +90,7 @@ const ConversationTurnNavigator: FC<ConversationTurnNavigatorProps> = ({
    * 只有**读者自己滚动**才解除；程序化跳转产生的 scroll 不算。
    */
   const pinnedIndexRef = useRef<number | null>(null);
-  const items = useMemo(() => buildNavigatorItems(chats), [chats]);
+  const items = useMemo(() => buildNavigatorItems(turns), [turns]);
   /** 会话历史是异步到达的：不足 2 条时 nav 仍要渲染（见下），只是不出刻度。 */
   const hasEnoughItems = items.length >= 2;
 

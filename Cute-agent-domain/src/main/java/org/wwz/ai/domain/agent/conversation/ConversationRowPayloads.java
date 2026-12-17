@@ -131,23 +131,40 @@ public final class ConversationRowPayloads {
 
     private static ConversationRowPayload.ToolCall toolCall(Map<String, Object> source) {
         return new ConversationRowPayload.ToolCall(
-                text(source, "messageType"),
-                source.get("stage"),
                 text(source, "toolCallId"),
                 text(source, "streamToolKey"),
                 text(source, "toolName"),
-                text(source, "displayName"),
+                text(source, "status"),
+                text(source, "inputText"),
                 source.get("input"),
-                source.get("output"),
-                text(source, "error"),
+                toolOutput(source.get("output")),
+                toolError(source.get("error")),
                 source.get("artifacts"),
-                text(source, "argumentsText"),
-                text(source, "argumentsRaw"),
-                bool(source, "argsStreaming"),
-                bool(source, "truncated"),
                 text(source, "childSessionId"),
                 text(source, "childRequestId")
         );
+    }
+
+    private static ConversationRowPayload.ToolOutput toolOutput(Object raw) {
+        if (!(raw instanceof Map<?, ?> map)) {
+            return null;
+        }
+        return new ConversationRowPayload.ToolOutput(
+                mapText(map, "text"),
+                map.get("display"),
+                mapBool(map, "truncated")
+        );
+    }
+
+    private static ConversationRowPayload.ToolError toolError(Object raw) {
+        if (!(raw instanceof Map<?, ?> map)) {
+            return null;
+        }
+        String message = mapText(map, "message");
+        if (message == null) {
+            return null;
+        }
+        return new ConversationRowPayload.ToolError(mapText(map, "code"), message);
     }
 
     private static ConversationRowPayload.Subagent subagent(Map<String, Object> source) {
@@ -302,6 +319,22 @@ public final class ConversationRowPayloads {
                 return Long.parseLong(text.trim());
             } catch (NumberFormatException ignored) {
                 return null;
+            }
+        }
+        return null;
+    }
+
+    private static Boolean mapBool(Map<?, ?> source, String key) {
+        Object value = source.get(key);
+        if (value instanceof Boolean bool) {
+            return bool;
+        }
+        if (value instanceof String text) {
+            if ("true".equalsIgnoreCase(text)) {
+                return Boolean.TRUE;
+            }
+            if ("false".equalsIgnoreCase(text)) {
+                return Boolean.FALSE;
             }
         }
         return null;

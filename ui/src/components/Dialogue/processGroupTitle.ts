@@ -1,14 +1,13 @@
 /**
- * 工具组标题只依赖展示任务和步骤数，不再引入整套旧过程模型。
+ * 工具组标题只依赖步骤数与运行态，不再引入旧过程模型。
  */
 export function buildGroupTitle(
-  container: CHAT.Task | undefined,
   stepCount: number,
   isPlanSolve: boolean,
   active: boolean
 ): string {
-  if (isPlanSolve && container?.task?.trim()) {
-    return container.task.trim();
+  if (isPlanSolve) {
+    return active ? "正在执行计划" : "已执行计划";
   }
   // 只有会话通知（Todo）没有真实工具时，不制造「执行了 0 个步骤」这种空标题。
   if (stepCount === 0) {

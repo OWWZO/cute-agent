@@ -6,25 +6,17 @@ import ReplayDisclosure, {
   shouldHydrateRunReplay,
 } from "./ReplayDisclosure";
 
-function createChat(overrides: Partial<CHAT.ChatItem> = {}): CHAT.ChatItem {
-  return {
-    sessionId: "session-1",
-    requestId: "run-1",
-    query: "问题",
-    files: [],
-    forceStop: false,
-    multiAgent: { tasks: [] },
-    loading: false,
-    tasks: [],
-    replayAvailable: true,
-    replayLoaded: false,
-    metrics: { status: "SUCCESS" },
-    ...overrides,
-  } as CHAT.ChatItem;
-}
+type DisclosureInput = {
+  requestId?: string;
+  status?: string;
+  durationMs?: number;
+  loading?: boolean;
+  replayAvailable?: boolean;
+  replayLoaded?: boolean;
+};
 
 function renderDisclosure(
-  chat: CHAT.ChatItem,
+  input: DisclosureInput = {},
   options: {
     replayLoading?: boolean;
     onRequestReplay?: (requestId: string) => void | PromiseLike<unknown>;
@@ -32,9 +24,22 @@ function renderDisclosure(
     onToggle?: (open: boolean) => void;
   } = {}
 ) {
+  const {
+    requestId = "run-1",
+    status = "SUCCESS",
+    durationMs,
+    loading = false,
+    replayAvailable = true,
+    replayLoaded = false,
+  } = input;
   return renderToStaticMarkup(
     <ReplayDisclosure
-      chat={chat}
+      requestId={requestId}
+      status={status}
+      durationMs={durationMs}
+      loading={loading}
+      replayAvailable={replayAvailable}
+      replayLoaded={replayLoaded}
       replayLoading={options.replayLoading ?? false}
       onRequestReplay={options.onRequestReplay ?? vi.fn()}
       open={options.open}
@@ -45,7 +50,7 @@ function renderDisclosure(
 
 describe("ReplayDisclosure", () => {
   it("renders a full-width status row with the replay affordance", () => {
-    const html = renderDisclosure(createChat(), { onToggle: vi.fn() });
+    const html = renderDisclosure({}, { onToggle: vi.fn() });
 
     expect(html).toContain('data-testid="replay-disclosure"');
     expect(html).toContain('type="button"');
@@ -56,17 +61,14 @@ describe("ReplayDisclosure", () => {
 
   it("formats the run duration from runDurationMs", () => {
     const html = renderDisclosure(
-      createChat({
-        runDurationMs: 283_000,
-        tasks: [[{ durationMs: 599_000 } as unknown as CHAT.Task]],
-      })
+      { durationMs: 283_000 }
     );
 
     expect(html).toContain("4 分 43 秒");
     expect(html).not.toContain("9 分 59 秒");
   });
 
-  const statusCopyCases: Array<[CHAT.RunStatus, string]> = [
+  const statusCopyCases: Array<[string, string]> = [
     ["SUCCESS", "已工作"],
     ["FAILED", "执行失败"],
     ["STOPPED", "已停止"],
@@ -75,15 +77,13 @@ describe("ReplayDisclosure", () => {
   ];
 
   it.each(statusCopyCases)("uses distinct copy for %s", (status, label) => {
-    const html = renderDisclosure(
-      createChat({ metrics: { status } })
-    );
+    const html = renderDisclosure({ status });
 
     expect(html).toContain(label);
   });
 
   it("locks the row while replay is loading and replaces the chevron", () => {
-    const html = renderDisclosure(createChat(), {
+    const html = renderDisclosure({}, {
       replayLoading: true,
       onToggle: vi.fn(),
     });
@@ -94,7 +94,7 @@ describe("ReplayDisclosure", () => {
   });
 
   it("回放补齐后仍然常驻，作为可再次折叠的 trigger", () => {
-    const html = renderDisclosure(createChat({ replayLoaded: true }), {
+    const html = renderDisclosure({ replayLoaded: true }, {
       onToggle: vi.fn(),
     });
 
@@ -103,11 +103,11 @@ describe("ReplayDisclosure", () => {
   });
 
   it("过程展开时 chevron 旋转 90 度，折叠时不旋转", () => {
-    const expanded = renderDisclosure(createChat(), {
+    const expanded = renderDisclosure({}, {
       open: true,
       onToggle: vi.fn(),
     });
-    const collapsed = renderDisclosure(createChat(), {
+    const collapsed = renderDisclosure({}, {
       open: false,
       onToggle: vi.fn(),
     });
@@ -119,7 +119,7 @@ describe("ReplayDisclosure", () => {
   });
 
   it("没有可折叠过程时不显示 chevron（退化为纯回放入口）", () => {
-    const html = renderDisclosure(createChat());
+    const html = renderDisclosure();
 
     expect(html).toContain('data-testid="replay-disclosure"');
     expect(html).not.toContain('data-testid="replay-chevron"');
@@ -127,11 +127,11 @@ describe("ReplayDisclosure", () => {
   });
 
   it("运行中不渲染（由 TurnWorkStatus 接管）", () => {
-    expect(renderDisclosure(createChat({ loading: true }))).toBe("");
+    expect(renderDisclosure({ loading: true })).toBe("");
   });
 
   it("后端不支持回放时不渲染", () => {
-    expect(renderDisclosure(createChat({ replayAvailable: false }))).toBe("");
+    expect(renderDisclosure({ replayAvailable: false })).toBe("");
   });
 
   it("accepts one request at a time and can retry after failure", async () => {
@@ -159,11 +159,10 @@ describe("ReplayDisclosure", () => {
   it("keeps the same disclosure contract for featured conversation runs", () => {
     const request = vi.fn();
     const html = renderDisclosure(
-      createChat({
-        sessionId: "featured-session",
+      {
         requestId: "featured-run-1",
-        metrics: { status: "FAILED" },
-      }),
+        status: "FAILED",
+      },
       { onRequestReplay: request }
     );
 

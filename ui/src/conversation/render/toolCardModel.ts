@@ -1,86 +1,37 @@
-import type { ConversationRow } from "../protocol/rows";
-import { toConversationToolTask } from "./conversationToolTask";
-import {
-  resolveTaskFields,
-  resolveTaskToolResult,
-} from "@/utils/chat/toolCalls";
-import {
-  isSubAgentParentTask,
-  isRejectedDispatch,
-  resolveSubAgentDisplay,
-  type SubAgentDisplay,
-} from "@/utils/chat/subagent";
-import { projectAgentMember } from "@/utils/chat/agentRuntimeProjector";
+import type {
+  ConversationRow,
+  SubagentPayload,
+  ToolCallPayload,
+  ToolDisplay,
+} from "../protocol/rows";
+import type { SubAgentDisplay } from "@/utils/chat/subagent";
 import type { AgentPhase } from "@/types/agentRuntime";
-import { getTaskFiles } from "@/utils/taskArtifacts";
-import {
-  resolveTaskToolArg,
-  resolveTaskToolName,
-  resolveTaskToolOutput,
-  resolveTaskToolPatch,
-  resolveTaskToolStatus,
-  resolveToolKey,
-} from "@/components/Dialogue/tools/toolTaskAdapter";
-import {
-  isToolArgStreaming,
-  shouldShowToolArgStream,
-} from "@/components/Dialogue/tools/toolStreamPreview";
-import { normalizeToolName } from "@/components/Dialogue/tools/toolMeta";
-import { isMcpToolName } from "@/components/Dialogue/tools/mcpToolName";
 import type { DeepSearchTimelineCardModel } from "@/types/deepSearch";
 import { buildDeepSearchTimelineCardModel } from "@/utils/deepSearch";
 import type { AskUserHitlCardModel, DesktopHitlCardModel } from "./hitlCardModel";
-import { askUserCardModelFromTask } from "./askUserCardModel";
-import { desktopCardModelFromTask } from "./desktopCardModel";
-import {
-  browserCardModelFromTask,
-  type BrowserToolCardView,
-} from "./browserCardModel";
-import {
-  extractReadNotice,
-  extractReadSnippet,
-  type ReadSnippet,
-} from "@/components/Dialogue/tools/toolPreviewSource";
+import type { BrowserToolCardView } from "./browserCardModel";
+import type { ReadSnippet } from "@/components/Dialogue/tools/toolPreviewSource";
 
 export type ToolCardStatus = "running" | "ok" | "error" | "suspended";
-
-export type ToolCardKind =
-  | "generic"
-  | "edit"
-  | "read"
-  | "mcp"
-  | "agent"
-  | "askuser"
-  | "desktop"
-  | "deep_search"
-  | "browser";
 
 type ToolCardBase = {
   /** 稳定身份：折叠状态持久化与进场动画去重共用。 */
   rowId: string;
   toolCallId: string;
   toolName: string;
-  messageType: string;
   status: ToolCardStatus;
   /** 原始入参文本（流式期间可能尚未闭合）。 */
   inputText: string;
-  /** 展示用输出行；已去重、已按行拆分。 */
+  /** 展示文本；来自 `output.text`，不是账本原文。 */
+  outputText: string;
+  /** 展示用输出行；已按行拆分。 */
   output: string[];
-  /** 工具结果原文；read 卡片拿它做错误兜底。 */
-  resultText: string;
-  /** 原始结果对象/文本；仅“无参数无输出”时的 raw JSON 兜底使用。 */
-  rawResult: unknown;
-  /** 工具失败正文；不参与“是否失败”的判断，只用于展示。 */
+  /** 工具卡唯一展示事实。 */
+  display: ToolDisplay;
   errorMessage: string;
-  /** 后端 unified diff；拿不到时由卡片自己回退 LCS。 */
-  patch: string | null;
   truncated: boolean;
   argsStreaming: boolean;
   showArgStream: boolean;
-  /** 仅 canvas/html 卡需要的工作区文件列表。 */
-  files: CHAT.TFile[];
-  progressText?: string;
-  progressPercent?: number;
 };
 
 export type ToolCardModel =
@@ -106,12 +57,6 @@ export type ToolCardModel =
       };
     })
   | (ToolCardBase & {
-      presentation: { kind: "askuser"; view: AskUserHitlCardModel };
-    })
-  | (ToolCardBase & {
-      presentation: { kind: "desktop"; view: DesktopHitlCardModel };
-    })
-  | (ToolCardBase & {
       presentation: { kind: "browser"; view: BrowserToolCardView };
     })
   | (ToolCardBase & {
@@ -119,6 +64,13 @@ export type ToolCardModel =
         kind: "deep_search";
         view: DeepSearchTimelineCardModel | undefined;
       };
+    })
+  /** 仅旧 Home/Timeline 适配器产出；canonical toolCall/subagent 行不再产生。 */
+  | (ToolCardBase & {
+      presentation: { kind: "askuser"; view: AskUserHitlCardModel };
+    })
+  | (ToolCardBase & {
+      presentation: { kind: "desktop"; view: DesktopHitlCardModel };
     });
 
 export type ReadToolCardModel = Extract<
@@ -130,7 +82,6 @@ export type AgentToolCardModel = Extract<
   { presentation: { kind: "agent" } }
 >;
 
-/** discriminated union 的嵌套属性无法反向收窄父对象，统一在这里断言一次。 */
 export function toReadToolCardModel(
   model: ToolCardModel
 ): ReadToolCardModel | null {
@@ -147,189 +98,365 @@ export function toAgentToolCardModel(
     : null;
 }
 
-const CANVAS_TOOL_NAMES = new Set(["canvas_publish", "html"]);
-
-function firstString(...values: unknown[]): string {
-  for (const value of values) {
-    if (typeof value === "string" && value.trim()) {
-      return value;
-    }
-  }
-  return "";
+function text(value: unknown): string {
+  return typeof value === "string" ? value : "";
 }
 
-function toFiniteNumber(value: unknown): number | undefined {
-  if (typeof value === "number" && Number.isFinite(value)) {
-    return value;
+function firstLine(value: string): string {
+  const line = value.split("\n", 1)[0]?.trim() ?? "";
+  return line.length > 160 ? line.slice(0, 160) : line;
+}
+
+function stringifyInput(input: unknown): string {
+  if (input == null) {
+    return "";
   }
-  if (typeof value === "string" && value.trim()) {
-    const parsed = Number(value);
-    return Number.isFinite(parsed) ? parsed : undefined;
+  try {
+    return JSON.stringify(input);
+  } catch {
+    return "";
   }
-  return undefined;
+}
+
+function fallbackDisplay(payload: ToolCallPayload): ToolDisplay {
+  const outputText = text(payload.output?.text);
+  const summary = firstLine(outputText);
+  return { kind: "text", summary, text: outputText };
+}
+
+function mapDisplayStatus(
+  payload: ToolCallPayload,
+  rowStatus: ConversationRow["status"]
+): ToolCardStatus {
+  if (payload.status === "error" || rowStatus === "FAILED") {
+    return "error";
+  }
+  if (payload.status === "cancelled" || rowStatus === "CANCELLED") {
+    return "suspended";
+  }
+  if (
+    payload.status === "running" ||
+    payload.status === "inputStreaming" ||
+    payload.status === "pendingApproval" ||
+    rowStatus === "RUNNING" ||
+    rowStatus === "WAITING_INPUT"
+  ) {
+    return "running";
+  }
+  return "ok";
+}
+
+function mapAgentStatus(value: string): SubAgentDisplay["status"] {
+  switch (value) {
+    case "running":
+    case "waiting":
+    case "async_launched":
+      return "running";
+    case "failed":
+      return "failed";
+    case "cancelled":
+      return "cancelled";
+    case "completed":
+    case "success":
+    case "succeeded":
+    case "done":
+      return "completed";
+    default:
+      return "unknown";
+  }
 }
 
 /**
- * 与 `toolRegistry.resolveToolRendererKind` 的历史规则逐条一致。
+ * 派发在子会话创建前就被拒绝。
  *
- * MCP 必须用原始工具名判断：`normalizeToolName` 会小写化，破坏 server/tool 段大小写。
+ * 这类卡永远不会有 `childSessionId`，不能按「历史身份缺失」处理；它的事实是
+ * 「本次派发没有子会话」。判定只看终态错误文本里的启动前失败原因，不把
+ * 子 Agent 自己的业务失败算进来。
  */
-function resolveToolCardKind(
-  task: CHAT.Task,
-  toolName: string,
-  messageType: string
-): ToolCardKind {
-  if (isMcpToolName(toolName)) {
-    return "mcp";
+const REJECTED_DISPATCH_PATTERN =
+  /同时运行的子 Agent|同时存活子 Agent|子 Agent 并发|并发上限|直接子节点已达上限|工具池为空|prompt 不能为空|父 Agent 已停止|父 run 已取消|子 Agent 深度|嵌套深度|启动失败|后台执行器拒绝|就绪前|SubAgentRunner 未注入|子会话身份落库失败/;
+
+function isRejectedDispatch(
+  view: SubAgentDisplay,
+  evidence: string
+): boolean {
+  if (view.childSessionId || view.status === "running") {
+    return false;
   }
-  if (messageType === "deep_search") {
-    return "deep_search";
-  }
-  if (messageType === "browser") {
-    return "browser";
-  }
-  const normalized = normalizeToolName(toolName);
-  if (normalized === "edit" || normalized === "write" || normalized === "multi_edit") {
-    return "edit";
-  }
-  if (normalized === "read") {
-    return "read";
-  }
-  if (isSubAgentParentTask(task)) {
-    return "agent";
-  }
-  if (normalized === "askuserquestion" || messageType === "ask_user_question") {
-    return "askuser";
-  }
-  if (normalized === "requestdesktopcontrol" || messageType === "desktop_control") {
-    return "desktop";
-  }
-  return "generic";
+  return REJECTED_DISPATCH_PATTERN.test(evidence);
 }
 
-/**
- * 唯一适配边界：把工具行解析成渲染器只读的命名视图模型。
- *
- * 这里允许暂时复用旧的解析器；Phase 5 删除 `resultMap` 时只改这一个函数，
- * 渲染器不需要再动。
- */
-export function buildToolCardModel(task: CHAT.Task): ToolCardModel {
-  const toolName = resolveTaskToolName(task);
-  const messageType = String(task.messageType ?? "");
-  const kind = resolveToolCardKind(task, toolName, messageType);
-  const resultMap = resolveTaskFields(task) as Record<string, unknown>;
-  const resolvedResult = resolveTaskToolResult(task);
-  const isMigrated =
-    kind === "generic" ||
-    kind === "edit" ||
-    kind === "read" ||
-    kind === "mcp" ||
-    kind === "deep_search";
-  const needsPatch = kind === "edit" || kind === "generic";
-  const normalizedName = normalizeToolName(toolName);
-  const needsFiles =
-    kind === "generic" &&
-    (CANVAS_TOOL_NAMES.has(normalizedName) || messageType === "html");
-  const base: ToolCardBase = {
-    rowId: resolveToolKey(task),
-    toolCallId: firstString(
-      resultMap.toolCallId,
-      (task as unknown as Record<string, unknown>).toolCallId
+function subAgentStatus(row: Extract<ConversationRow, { kind: "subagent" }>): SubAgentDisplay["status"] {
+  const phase = text(row.payload.subAgentPhase).toLowerCase();
+  if (phase.includes("fail") || phase === "rejected") {
+    return "failed";
+  }
+  if (phase.includes("cancel") || phase.includes("stop")) {
+    return "cancelled";
+  }
+  if (
+    phase === "completed" ||
+    phase === "complete" ||
+    phase === "success" ||
+    phase === "succeeded" ||
+    phase === "done"
+  ) {
+    return "completed";
+  }
+  if (
+    phase === "running" ||
+    phase === "in_progress" ||
+    phase === "working" ||
+    phase === "streaming" ||
+    phase === "async_launched"
+  ) {
+    return "running";
+  }
+  switch (row.status) {
+    case "FAILED":
+      return "failed";
+    case "CANCELLED":
+      return "cancelled";
+    case "RUNNING":
+    case "WAITING_INPUT":
+      return "running";
+    default:
+      return "completed";
+  }
+}
+
+function subAgentView(
+  payload: SubagentPayload,
+  row: Extract<ConversationRow, { kind: "subagent" }>
+): SubAgentDisplay {
+  const status = subAgentStatus(row);
+  return {
+    isAgent: true,
+    description: text(payload.description),
+    subagentType: text(payload.agentName) || "general-purpose",
+    prompt: "",
+    status,
+    agentId: text(payload.agentId),
+    childSessionId: text(payload.childSessionId),
+    childRequestId: text(payload.childRequestId),
+    content: text(payload.summary),
+    totalTokens:
+      typeof payload.totalTokens === "number" ? payload.totalTokens : undefined,
+    errorMsg: text(payload.errorMsg),
+    runInBackground: Boolean(
+      text(payload.backgroundTaskId) ||
+        text(payload.subAgentPhase).toLowerCase() === "async_launched"
     ),
-    toolName,
-    messageType,
-    status: resolveTaskToolStatus(task),
-    inputText: isMigrated ? resolveTaskToolArg(task) : "",
-    output: isMigrated ? resolveTaskToolOutput(task) : [],
-    resultText:
-      typeof resolvedResult?.toolResult === "string"
-        ? resolvedResult.toolResult
-        : "",
-    rawResult:
-      resultMap.toolResult ??
-      resolvedResult?.toolResult ??
-      (task as unknown as Record<string, unknown>).result ??
-      null,
-    errorMessage: isMigrated
-      ? firstString(resultMap.errorMsg, resultMap.error_message)
-      : "",
-    patch: needsPatch ? resolveTaskToolPatch(task) : null,
-    truncated: isMigrated && resultMap.truncated === true,
-    argsStreaming: isMigrated && isToolArgStreaming(task),
-    showArgStream: isMigrated && shouldShowToolArgStream(task),
-    files: needsFiles ? getTaskFiles(task) : [],
-    progressText:
-      kind === "mcp" ? firstString(resultMap.progressText) || undefined : undefined,
-    progressPercent: kind === "mcp" ? toFiniteNumber(resultMap.progressPercent) : undefined,
+    backgroundTaskId: text(payload.backgroundTaskId) || undefined,
+    liveText: text(payload.subAgentLiveText),
+    progressLines: Array.isArray(payload.subAgentProgressLines)
+      ? payload.subAgentProgressLines
+      : [],
+    elapsedMs:
+      typeof payload.subAgentElapsedMs === "number"
+        ? payload.subAgentElapsedMs
+        : undefined,
+    summary: text(payload.summary),
   };
+}
 
-  if (kind === "read") {
-    return {
-      ...base,
-      presentation: {
-        kind,
-        snippet: extractReadSnippet(task),
-        notice: extractReadNotice(task),
-      },
-    };
-  }
-  if (kind === "deep_search") {
-    return {
-      ...base,
-      presentation: {
-        kind,
-        view: buildDeepSearchTimelineCardModel(task),
-      },
-    };
-  }
-  if (kind === "agent") {
-    const member = projectAgentMember(task);
-    return {
-      ...base,
-      presentation: {
-        kind,
-        view: resolveSubAgentDisplay(task),
-        meta: {
-          rejectedDispatch: isRejectedDispatch(task),
-          phase: member?.phase ?? null,
-          nestedCount: (task.children || []).length,
+function agentViewFromDisplay(
+  display: Extract<ToolDisplay, { kind: "agent" }>
+): SubAgentDisplay {
+  return {
+    isAgent: true,
+    description: text(display.summary),
+    subagentType: "general-purpose",
+    prompt: "",
+    status: display.status ? mapAgentStatus(display.status) : "unknown",
+    agentId: text(display.agentId),
+    childSessionId: text(display.childSessionId),
+    childRequestId: "",
+    content: text(display.summary),
+    totalTokens:
+      typeof display.totalTokens === "number" ? display.totalTokens : undefined,
+    errorMsg: "",
+    runInBackground: false,
+    liveText: "",
+    progressLines: Array.isArray(display.activity) ? display.activity : [],
+    summary: text(display.summary),
+  };
+}
+
+function deepSearchViewFromDisplay(
+  display: Extract<ToolDisplay, { kind: "deep_search" }>,
+  status: ToolCardStatus
+): DeepSearchTimelineCardModel | undefined {
+  const stage = display.stage || (status === "running" ? "extend" : "report");
+  return buildDeepSearchTimelineCardModel({
+    messageType: "deep_search",
+    stage: { messageType: stage },
+    query: display.query,
+    answer: display.answer,
+    isFinal: status !== "running",
+    chapterSummary: stage === "chapter_summary" ? display.answer : undefined,
+    searchResult: {
+      query: display.queries ?? (display.query ? [display.query] : []),
+      docs: (display.sources ?? []).map((source) => ({
+        title: source.title,
+        link: source.link,
+        content: source.summary,
+      })),
+    },
+  });
+}
+
+function baseFromToolCall(
+  row: Extract<ConversationRow, { kind: "toolCall" }>
+): ToolCardBase {
+  const payload = row.payload;
+  const display = payload.output?.display ?? fallbackDisplay(payload);
+  const outputText = text(payload.output?.text);
+  const inputText = text(payload.inputText) || stringifyInput(payload.input);
+  const argsStreaming = payload.status === "inputStreaming";
+  return {
+    rowId: row.rowId,
+    toolCallId: text(payload.toolCallId),
+    toolName: text(payload.toolName),
+    status: mapDisplayStatus(payload, row.status),
+    inputText,
+    outputText,
+    output: outputText ? outputText.split("\n") : [],
+    display,
+    errorMessage: text(payload.error?.message),
+    truncated: payload.output?.truncated === true,
+    argsStreaming,
+    showArgStream:
+      argsStreaming ||
+      (row.status === "RUNNING" && !payload.input && inputText.trim().startsWith("{")),
+  };
+}
+
+function fromToolCall(
+  row: Extract<ConversationRow, { kind: "toolCall" }>
+): ToolCardModel {
+  const base = baseFromToolCall(row);
+  const display = base.display;
+  switch (display.kind) {
+    case "file_diff":
+      return { ...base, presentation: { kind: "edit" } };
+    case "read":
+      return {
+        ...base,
+        presentation: {
+          kind: "read",
+          snippet: display.snippet
+            ? { content: display.snippet, path: display.path }
+            : null,
+          notice: display.notice || null,
         },
+      };
+    case "mcp":
+      return { ...base, presentation: { kind: "mcp" } };
+    case "browser":
+      return {
+        ...base,
+        presentation: {
+          kind: "browser",
+          view: {
+            action: display.summary || display.title || display.url || "",
+            steps: (display.steps ?? []).map((step) => ({
+              goal: step.goal ?? "",
+              status: step.status ?? "",
+            })),
+          },
+        },
+      };
+    case "deep_search":
+      return {
+        ...base,
+        presentation: {
+          kind: "deep_search",
+          view: deepSearchViewFromDisplay(display, base.status),
+        },
+      };
+    case "agent": {
+      if (!text(display.agentId).trim() && !text(display.childSessionId).trim()) {
+        return { ...base, presentation: { kind: "generic" } };
+      }
+      const agentView = agentViewFromDisplay(display);
+      return {
+        ...base,
+        presentation: {
+          kind: "agent",
+          view: agentView,
+          meta: {
+            rejectedDispatch: isRejectedDispatch(
+              agentView,
+              [base.errorMessage, text(display.summary)].filter(Boolean).join("\n")
+            ),
+            phase: null,
+            nestedCount: 0,
+          },
+        },
+      };
+    }
+    default:
+      return { ...base, presentation: { kind: "generic" } };
+  }
+}
+
+function fromSubagent(
+  row: Extract<ConversationRow, { kind: "subagent" }>
+): ToolCardModel {
+  const payload = row.payload;
+  const view = subAgentView(payload, row);
+  const display: ToolDisplay = {
+    kind: "agent",
+    agentId: text(payload.agentId),
+    childSessionId: text(payload.childSessionId),
+    status: view.status === "unknown" ? undefined : view.status,
+    summary: text(payload.summary) || text(payload.description),
+    activity: view.progressLines,
+    totalTokens:
+      typeof payload.totalTokens === "number" ? payload.totalTokens : undefined,
+  };
+  const status: ToolCardStatus =
+    view.status === "failed"
+      ? "error"
+      : view.status === "cancelled"
+        ? "suspended"
+        : view.status === "running"
+          ? "running"
+          : row.status === "RUNNING"
+            ? "running"
+            : "ok";
+  return {
+    rowId: row.rowId,
+    toolCallId: text(payload.toolCallId),
+    toolName: "Agent",
+    status,
+    inputText: stringifyInput(payload.input),
+    outputText: "",
+    output: [],
+    display,
+    errorMessage: text(payload.errorMsg),
+    truncated: false,
+    argsStreaming: false,
+    showArgStream: false,
+    presentation: {
+      kind: "agent",
+      view,
+      meta: {
+        rejectedDispatch: isRejectedDispatch(
+          view,
+          [view.errorMsg, text(payload.summary)].filter(Boolean).join("\n")
+        ),
+        phase: null,
+        nestedCount: 0,
       },
-    };
-  }
-  if (kind === "askuser") {
-    return {
-      ...base,
-      presentation: { kind, view: askUserCardModelFromTask(task) },
-    };
-  }
-  if (kind === "desktop") {
-    return {
-      ...base,
-      presentation: { kind, view: desktopCardModelFromTask(task) },
-    };
-  }
-  if (kind === "browser") {
-    return {
-      ...base,
-      presentation: { kind, view: browserCardModelFromTask(task) },
-    };
-  }
-  return { ...base, presentation: { kind } } as ToolCardModel;
+    },
+  };
 }
 
 /** canonical 行 → 工具卡视图模型（新链路唯一入口）。 */
 export function toToolCardModel(
   row: Extract<ConversationRow, { kind: "toolCall" | "subagent" }>
 ): ToolCardModel {
-  return buildToolCardModel(toConversationToolTask(row));
-}
-
-/**
- * 旧 `CHAT.Task` → 视图模型。
- *
- * 只给尚未迁移的 Home/Timeline 入口用；新链路必须走 `toToolCardModel(row)`。
- */
-export function toToolCardModelFromTask(task: CHAT.Task): ToolCardModel {
-  return buildToolCardModel(task);
+  return row.kind === "subagent" ? fromSubagent(row) : fromToolCall(row);
 }

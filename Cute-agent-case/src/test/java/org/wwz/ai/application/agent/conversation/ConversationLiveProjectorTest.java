@@ -590,7 +590,7 @@ public class ConversationLiveProjectorTest {
 
         Assert.assertEquals(1, toolRows(fixture));
         Assert.assertEquals("{\"command\":\"ls\"}",
-                fixture.projection.row("tool:stream:abc").getPayload().get("argumentsRaw"));
+                fixture.projection.row("tool:stream:abc").getPayload().get("inputText"));
 
         fixture.projector.onFrame(toolFrame(
                 "req-1", 3, "tool_call",
@@ -605,7 +605,7 @@ public class ConversationLiveProjectorTest {
         Assert.assertNotNull(fixture.projection.row("tool:call-1"));
         Assert.assertEquals(1, toolRows(fixture));
         Assert.assertEquals("{\"command\":\"ls\"}",
-                fixture.projection.row("tool:call-1").getPayload().get("argumentsRaw"));
+                fixture.projection.row("tool:call-1").getPayload().get("inputText"));
 
         fixture.projector.onFrame(toolFrame(
                 "req-1", 4, "tool_result",

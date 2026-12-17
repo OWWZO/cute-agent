@@ -1,8 +1,7 @@
-import { FC, memo, useMemo, useState } from "react";
+import { FC, memo, useState } from "react";
 import { LoaderCircleIcon, MonitorIcon, PanelRightOpen } from "lucide-react";
 import { toast } from "sonner";
 import type { DesktopHitlCardModel } from "@/conversation/render/hitlCardModel";
-import { desktopCardModelFromTask } from "@/conversation/render/desktopCardModel";
 import {
   desktopControlApi,
   dispatchDesktopControlPreview,
@@ -10,26 +9,11 @@ import {
 } from "@/services/desktopControl";
 
 type DesktopControlCardProps = {
-  tool?: CHAT.Task;
-  model?: DesktopHitlCardModel;
+  model: DesktopHitlCardModel;
 };
 
-const DesktopControlCard: FC<DesktopControlCardProps> = memo(({ tool, model }) => {
-  const fields = useMemo(() => {
-    if (model) return model;
-    return tool
-      ? desktopCardModelFromTask(tool)
-      : {
-          kind: "desktop_control" as const,
-          rowId: "",
-          controlId: "",
-          reason: "",
-          streamUrl: "",
-          status: "pending",
-          sessionId: "",
-          done: false,
-        };
-  }, [model, tool]);
+const DesktopControlCard: FC<DesktopControlCardProps> = memo(({ model }) => {
+  const fields = model;
   const alreadyDone = fields.done;
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(alreadyDone);
@@ -115,8 +99,4 @@ DesktopControlCard.displayName = "DesktopControlCard";
 
 export default DesktopControlCard;
 
-export function readDesktopStreamUrl(tool?: CHAT.Task | null): string {
-  if (!tool) return "";
-  return desktopCardModelFromTask(tool).streamUrl;
-}
 

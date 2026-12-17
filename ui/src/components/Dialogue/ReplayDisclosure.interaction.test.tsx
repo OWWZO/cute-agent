@@ -224,21 +224,13 @@ type FakeDocument = {
   querySelectorAll(): unknown[];
 };
 
-function chat(replayLoaded = false): CHAT.ChatItem {
-  return {
-    sessionId: "sub-1",
-    requestId: "run-1",
-    query: "问题",
-    files: [],
-    forceStop: false,
-    multiAgent: { tasks: [] },
-    loading: false,
-    tasks: [],
-    replayAvailable: true,
-    replayLoaded,
-    metrics: { status: "STOPPED" },
-  } as CHAT.ChatItem;
-}
+const disclosure = (replayLoaded = false) => ({
+  requestId: "run-1",
+  status: "STOPPED",
+  loading: false,
+  replayAvailable: true,
+  replayLoaded,
+});
 
 function findButton(root: FakeElement): FakeElement {
   const visit = (node: FakeNode): FakeElement | undefined => {
@@ -278,7 +270,7 @@ describe("ReplayDisclosure lazy loading", () => {
       await act(async () => {
         root!.render(
           <ReplayDisclosure
-            chat={chat(replayLoaded)}
+            {...disclosure(replayLoaded)}
             onRequestReplay={onRequestReplay}
             open
             onToggle={onToggle}
@@ -302,7 +294,7 @@ describe("ReplayDisclosure lazy loading", () => {
     await act(async () => {
       root!.render(
         <ReplayDisclosure
-          chat={chat(true)}
+          {...disclosure(true)}
           onRequestReplay={onRequestReplay}
           open
           onToggle={onToggle}
@@ -323,7 +315,7 @@ describe("ReplayDisclosure lazy loading", () => {
     await act(async () => {
       root!.render(
         <ReplayDisclosure
-          chat={chat(false)}
+          {...disclosure(false)}
           onRequestReplay={onRequestReplay}
           onToggle={vi.fn()}
         />

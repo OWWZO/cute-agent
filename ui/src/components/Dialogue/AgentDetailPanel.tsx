@@ -30,7 +30,10 @@ import {
   createScrollSnapshot,
   resolveRestoreScrollTop,
 } from "@/components/ActionView/workspaceTabScrollRestore";
-import { useConversationProjection } from "@/conversation/data/useConversationProjection";
+import {
+  type ConversationProjectionView,
+  useConversationProjection,
+} from "@/conversation/data/useConversationProjection";
 import { resyncSessionConnection } from "@/conversation/data/sessionConnection";
 import { SessionPane } from "@/conversation/SessionPane";
 import { useTurnReplayContext } from "@/conversation/replay/TurnReplayContext";
@@ -54,9 +57,14 @@ type AgentDetailPanelProps = {
   model: AgentToolCardModel;
   /** 预览身份；只提供 toolCallId / childSessionId，不携带任务字段袋。 */
   previewRef: ToolPreviewRef;
-  chat: CHAT.ChatItem;
   previewChildSessionId?: string;
   previewChildRequestId?: string;
+  previewProjection?: ConversationProjectionView;
+  readOnly?: boolean;
+  /** 当前面板所属宿主会话；用于判断本面板是否处在回放树内。 */
+  hostSessionId?: string;
+  /** 打开这张卡的那一轮 run/requestId；回放时用它确认命中的是同一轮。 */
+  sourceRequestId?: string;
   /** 当前面板是否真正打开；关闭/后台实例不得订阅子会话轨迹。 */
   panelOpen?: boolean;
   onClose?: () => void;
@@ -67,14 +75,13 @@ type AgentDetailPanelProps = {
    * 避免同一个面板出现两个 X。
    */
   embedded?: boolean;
-  changeActiveChat?: CHAT.OpenTaskHandler;
+  /** 从子会话里继续点开一张工具卡。 */
+  onOpenTaskCard?: (model: ToolCardModel) => void;
   changeFile?: CHAT.OpenFileHandler;
   sessionArtifactFiles?: CHAT.TFile[];
-  changePlan?: () => void;
   onOpenToolDiff?: OpenToolPreviewHandler;
   onOpenAgent?: (
     ref: ToolPreviewRef,
-    chat: CHAT.ChatItem,
     model: ToolCardModel
   ) => void;
   onOpenWorkspaceFiles?: () => void;
@@ -86,13 +93,15 @@ type AgentDetailPanelProps = {
 export const AgentDetailPanel = memo(function AgentDetailPanel({
   model,
   previewRef,
-  chat,
   previewChildSessionId,
+  previewProjection,
+  readOnly = false,
+  hostSessionId,
+  sourceRequestId,
   panelOpen = true,
   onClose,
   embedded = false,
-  changeActiveChat,
-  changePlan,
+  onOpenTaskCard,
   onOpenToolDiff,
   onOpenAgent,
   onOpenWorkspaceFiles,
@@ -124,19 +133,23 @@ export const AgentDetailPanel = memo(function AgentDetailPanel({
     ? previewChildSessionId || previewRef.childSessionId || sub.childSessionId
     : "";
   const replayContext = useTurnReplayContext();
-  const replayHostSessionId = chat?.sessionId || "";
-  const replayHostTurnId =
-    replayContext?.turnIds[replayHostSessionId] ?? "";
-  const replayHostRunIds =
-    replayContext?.turnRunIds[replayHostSessionId] ?? [];
+  const replayHostSessionId = replayContext?.active ? hostSessionId ?? "" : "";
+  const replayHostTurnId = replayHostSessionId
+    ? replayContext?.turnIds[replayHostSessionId] ?? ""
+    : "";
+  const replayHostRunIds = replayHostSessionId
+    ? replayContext?.turnRunIds[replayHostSessionId] ?? []
+    : [];
+  const replayHostTurnMatches =
+    !sourceRequestId ||
+    replayHostTurnId === sourceRequestId ||
+    replayHostRunIds.includes(sourceRequestId);
   const replayHostActive = Boolean(
-    replayContext?.active &&
-      replayHostTurnId &&
-      (replayHostTurnId === chat?.requestId ||
-        replayHostRunIds.includes(chat?.requestId || "")) &&
-      (replayContext.projections[replayHostSessionId] ||
-        replayContext.projections[childSessionId] ||
-        replayContext.missingSessionIds.has(childSessionId))
+    replayHostTurnId &&
+      replayHostTurnMatches &&
+      (replayContext?.projections[replayHostSessionId] ||
+        replayContext?.projections[childSessionId] ||
+        replayContext?.missingSessionIds.has(childSessionId))
   );
   const replayChildProjection =
     replayHostActive && childSessionId
@@ -145,14 +158,14 @@ export const AgentDetailPanel = memo(function AgentDetailPanel({
   const replayChildMissing =
     replayHostActive && Boolean(childSessionId) && !replayChildProjection;
   const liveTraceEnabled =
-    panelOpen && Boolean(childSessionId) && !replayHostActive;
+    panelOpen && Boolean(childSessionId) && !replayHostActive && !previewProjection;
   const liveProjection = useConversationProjection(
     childSessionId,
     liveTraceEnabled
   );
-  const projection = replayChildProjection ?? liveProjection;
+  const projection = replayChildProjection ?? previewProjection ?? liveProjection;
   // 身份只有两种真实状态：还在建立（运行中）或账本里确实没有独立会话。
-  // “主会话 chatList 里找不到卡”不再参与判定，嵌套 tab 因此不会误报。
+  // “主会话行里找不到卡”不再参与判定，嵌套 tab 因此不会误报。
   const childSessionIdentityPending =
     !childSessionId && sub.status === "running" && !rejectedDispatch;
   const childSessionIdentityMissing =
@@ -168,30 +181,28 @@ export const AgentDetailPanel = memo(function AgentDetailPanel({
 
   const handleOpenToolDiff = useCallback(
     (
-      task: CHAT.Task,
-      _chat?: CHAT.ChatItem,
+      card: ToolCardModel,
       fileIndex?: number,
       intent?: "file" | "detail"
     ) => {
-      onOpenToolDiff?.(task, chat, fileIndex, intent);
+      onOpenToolDiff?.(card, fileIndex, intent);
     },
-    [onOpenToolDiff, chat]
+    [onOpenToolDiff]
   );
   const handleOpenAgent = useCallback(
     (
       ref: ToolPreviewRef,
-      turnChat: CHAT.ChatItem,
       model: ToolCardModel
     ) => {
-      onOpenAgent?.(ref, turnChat, model);
+      onOpenAgent?.(ref, model);
     },
     [onOpenAgent]
   );
   const handleChangeFile = useCallback(
     (file: CHAT.TFile) => {
-      changeFile?.(file, chat);
+      changeFile?.(file);
     },
-    [changeFile, chat]
+    [changeFile]
   );
 
   const rememberScroll = useCallback((includeAnchor = true) => {
@@ -426,10 +437,9 @@ export const AgentDetailPanel = memo(function AgentDetailPanel({
             }
             sessionArtifactFiles={sessionArtifactFiles}
             onChangeFile={handleChangeFile}
-            onOpenTask={changeActiveChat}
+            onOpenToolCard={onOpenTaskCard}
             onOpenAgent={handleOpenAgent}
             onOpenToolDiff={handleOpenToolDiff}
-            onChangePlan={changePlan}
             onOpenWorkspaceFiles={onOpenWorkspaceFiles}
             defaultToolGroupsOpen
           />
@@ -460,7 +470,7 @@ export const AgentDetailPanel = memo(function AgentDetailPanel({
 
       {/* 输入框必须在滚动区之外：放进 .kimi-detail-panel-body 会随内容一起滚走，
           且自动滚到底时会被推到消息上方，看起来像叠在一起。 */}
-      {childSessionId && !replayHostActive ? (
+      {childSessionId && !replayHostActive && !readOnly ? (
         <div className="kimi-detail-panel-composer">
           <SessionComposer
             sessionId={childSessionId}

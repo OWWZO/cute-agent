@@ -6,7 +6,7 @@ import type { ConversationRow } from "@/conversation/protocol/rows";
 import type { ConversationProjectionView } from "@/conversation/data/useConversationProjection";
 import {
   toAgentToolCardModel,
-  toToolCardModelFromTask,
+  toToolCardModel,
 } from "@/conversation/render/toolCardModel";
 import { toolPreviewRefFromModel } from "@/conversation/render/toolPreviewRef";
 import { AgentDetailPanel } from "./AgentDetailPanel";
@@ -14,27 +14,42 @@ import { AgentDetailPanel } from "./AgentDetailPanel";
 // 本文件每个用例都会 resetModules + 重新动态导入，全量并行跑时单条会超过默认 5s。
 vi.setConfig({ testTimeout: 20_000 });
 
-const childSessionTool = {
-  id: "agent-1",
-  messageId: "agent-1",
-  messageType: "tool_call",
-  messageTime: "1714041600000",
-  toolName: "Agent",
-    childSessionId: "sub_agent-1",
-    childRequestId: "child-req-1",
-    input: {
-      prompt: "research",
-      subagent_type: "Explore",
-    },
-} as unknown as CHAT.Task;
+type SubagentRow = Extract<ConversationRow, { kind: "subagent" }>;
 
-const childSessionChat = {
-  sessionId: "s1",
-  requestId: "r1",
-} as CHAT.ChatItem;
+const childSessionPayload: SubagentRow["payload"] = {
+  toolCallId: "agent-1",
+  agentId: "agent-1",
+  childSessionId: "sub_agent-1",
+  childRequestId: "child-req-1",
+  description: "research",
+  agentName: "Explore",
+  subAgentPhase: "running",
+  input: { prompt: "research", subagent_type: "Explore" },
+};
 
-function agentProps(task: CHAT.Task) {
-  const model = toAgentToolCardModel(toToolCardModelFromTask(task));
+function subagentRow(
+  payload: SubagentRow["payload"] = childSessionPayload,
+  overrides: Partial<SubagentRow> = {}
+): SubagentRow {
+  return {
+    protocolVersion: "3.0",
+    rowId: "row-agent",
+    entityId: "row-agent",
+    sessionId: "s1",
+    runId: "r1",
+    turnId: "r1",
+    kind: "subagent",
+    status: "RUNNING",
+    orderKey: 2,
+    createdAt: "2026-12-08T10:00:00.000Z",
+    updatedAt: "2026-12-08T10:00:00.000Z",
+    payload,
+    ...overrides,
+  };
+}
+
+function agentProps(payload: SubagentRow["payload"], overrides?: Partial<SubagentRow>) {
+  const model = toAgentToolCardModel(toToolCardModel(subagentRow(payload, overrides)));
   if (!model) {
     throw new Error("expected agent model");
   }
@@ -101,24 +116,18 @@ async function mockProjection(view: ConversationProjectionView) {
 }
 
 describe("AgentDetailPanel shared conversation renderer", () => {
-  it("优先使用行适配器给出的 Agent 模型，不再二次解析 task", async () => {
+  it("卡片内容直接来自 subagent 行，不再二次解析", async () => {
     await mockProjection(rowsView([]));
-    const modelTask = {
-      ...childSessionTool,
-      toolName: "Agent",
-        childSessionId: "sub_model",
-        childRequestId: "child-model",
-        input: { prompt: "model prompt", subagent_type: "ModelType" },
-    } as unknown as CHAT.Task;
-    const model = toAgentToolCardModel(toToolCardModelFromTask(modelTask));
-    if (!model) throw new Error("expected agent model");
+    const props = agentProps({
+      ...childSessionPayload,
+      childSessionId: "sub_model",
+      childRequestId: "child-model",
+      agentName: "ModelType",
+      description: "model prompt",
+    });
 
     const html = renderToStaticMarkup(
-      <AgentDetailPanel
-        {...agentProps(modelTask)}
-        chat={childSessionChat}
-        onClose={vi.fn()}
-      />
+      <AgentDetailPanel {...props} onClose={vi.fn()} />
     );
 
     expect(html).toContain("ModelType");
@@ -129,20 +138,11 @@ describe("AgentDetailPanel shared conversation renderer", () => {
     const html = renderToStaticMarkup(
       <AgentDetailPanel
         {...agentProps({
-            id: "agent-1",
-            messageId: "agent-1",
-            messageType: "tool_call",
-            toolName: "Agent",
-              input: { prompt: "research", subagent_type: "Explore" },
-            children: [
-              {
-                id: "child-1",
-                messageType: "deep_search",
-                stage: { messageType: "search" }, query: ["query"],
-              },
-            ],
-          } as unknown as CHAT.Task)}
-        chat={childSessionChat}
+          ...childSessionPayload,
+          childSessionId: undefined,
+          childRequestId: undefined,
+          subAgentPhase: "running",
+        })}
         onClose={vi.fn()}
       />
     );
@@ -156,14 +156,11 @@ describe("AgentDetailPanel shared conversation renderer", () => {
     const html = renderToStaticMarkup(
       <AgentDetailPanel
         {...agentProps({
-            ...childSessionTool,
-            toolName: "Agent",
-              childSessionId: undefined,
-              status: "success",
-              isFinal: true,
-              input: { prompt: "research", subagent_type: "Explore" },
-          } as unknown as CHAT.Task)}
-        chat={childSessionChat}
+          ...childSessionPayload,
+          childSessionId: undefined,
+          childRequestId: undefined,
+          subAgentPhase: "completed",
+        }, { status: "COMPLETED" })}
         onClose={vi.fn()}
       />
     );
@@ -176,15 +173,12 @@ describe("AgentDetailPanel shared conversation renderer", () => {
     const html = renderToStaticMarkup(
       <AgentDetailPanel
         {...agentProps({
-            ...childSessionTool,
-            toolName: "Agent",
-              childSessionId: undefined,
-              status: "failed",
-              isFinal: true,
-              errorMsg: "同时运行的子 Agent 已超过 10 个",
-              input: { prompt: "research", subagent_type: "Explore" },
-          } as unknown as CHAT.Task)}
-        chat={childSessionChat}
+          ...childSessionPayload,
+          childSessionId: undefined,
+          childRequestId: undefined,
+          subAgentPhase: "failed",
+          errorMsg: "同时运行的子 Agent 已超过 10 个",
+        }, { status: "FAILED" })}
         onClose={vi.fn()}
       />
     );
@@ -208,7 +202,7 @@ describe("AgentDetailPanel conversation projection", () => {
     const { AgentDetailPanel: Panel } = await import("./AgentDetailPanel");
 
     const html = renderToStaticMarkup(
-      <Panel {...agentProps(childSessionTool)} chat={childSessionChat} onClose={vi.fn()} />
+      <Panel {...agentProps(childSessionPayload)} onClose={vi.fn()} />
     );
 
     expect(html).toContain("正在加载会话轨迹");
@@ -223,7 +217,7 @@ describe("AgentDetailPanel conversation projection", () => {
     const { AgentDetailPanel: Panel } = await import("./AgentDetailPanel");
 
     renderToStaticMarkup(
-      <Panel {...agentProps(childSessionTool)} chat={childSessionChat} onClose={vi.fn()} />
+      <Panel {...agentProps(childSessionPayload)} onClose={vi.fn()} />
     );
 
     expect(spy.mock.calls[0]?.[0]).toBe("sub_agent-1");
@@ -238,9 +232,8 @@ describe("AgentDetailPanel conversation projection", () => {
 
     renderToStaticMarkup(
       <Panel
-        {...agentProps(childSessionTool)}
+        {...agentProps(childSessionPayload)}
         panelOpen={false}
-        chat={childSessionChat}
         onClose={vi.fn()}
       />
     );
@@ -257,13 +250,10 @@ describe("AgentDetailPanel conversation projection", () => {
 
     const html = renderToStaticMarkup(
       <Panel
-        {...agentProps({
-          ...childSessionTool,
-          ...childSessionTool,
-            status: "success",
-            isFinal: true,
-        } as unknown as CHAT.Task)}
-        chat={childSessionChat}
+        {...agentProps(
+          { ...childSessionPayload, subAgentPhase: "completed" },
+          { status: "COMPLETED" }
+        )}
         onClose={vi.fn()}
       />
     );
@@ -286,13 +276,10 @@ describe("AgentDetailPanel conversation projection", () => {
 
     const html = renderToStaticMarkup(
       <Panel
-        {...agentProps({
-          ...childSessionTool,
-          ...childSessionTool,
-            status: "success",
-            isFinal: true,
-        } as unknown as CHAT.Task)}
-        chat={childSessionChat}
+        {...agentProps(
+          { ...childSessionPayload, subAgentPhase: "completed" },
+          { status: "COMPLETED" }
+        )}
         onClose={vi.fn()}
       />
     );
@@ -319,7 +306,7 @@ describe("AgentDetailPanel conversation projection", () => {
     const { AgentDetailPanel: Panel } = await import("./AgentDetailPanel");
 
     const html = renderToStaticMarkup(
-      <Panel {...agentProps(childSessionTool)} chat={childSessionChat} onClose={vi.fn()} />
+      <Panel {...agentProps(childSessionPayload)} onClose={vi.fn()} />
     );
 
     expect(html.split("sub agent prompt").length - 1).toBe(1);
@@ -336,14 +323,11 @@ describe("AgentDetailPanel conversation projection", () => {
     const html = renderToStaticMarkup(
       <Panel
         {...agentProps({
-          id: "nested-agent",
-          messageId: "nested-agent",
-          messageType: "tool_call",
-          toolName: "Agent",
-            input: { description: "二级子任务", subagent_type: "Explore" },
-        } as unknown as CHAT.Task)}
+          ...childSessionPayload,
+          description: "二级子任务",
+          childSessionId: undefined,
+        })}
         previewChildSessionId="sub_host_session"
-        chat={childSessionChat}
         onClose={vi.fn()}
       />
     );
@@ -352,12 +336,35 @@ describe("AgentDetailPanel conversation projection", () => {
     expect(html).not.toContain("历史身份缺失");
   });
 
+  it("已有只读投影时不订阅实时子会话，也不显示输入框", async () => {
+    vi.stubEnv("VITE_SUBAGENT_CHILD_SESSION", "1");
+    vi.resetModules();
+    const spy = await mockProjection(projection({ connection: "connecting" }));
+    const { AgentDetailPanel: Panel } = await import("./AgentDetailPanel");
+    const childRows = [row({ rowId: "llm:readonly", orderKey: 2 })];
+    const readOnlyProjection = rowsView(childRows);
+
+    const html = renderToStaticMarkup(
+      <Panel
+        {...agentProps(childSessionPayload)}
+        previewProjection={readOnlyProjection}
+        readOnly
+        onClose={vi.fn()}
+      />
+    );
+
+    expect(spy.mock.calls[0]?.[1]).toBe(false);
+    expect(html).toContain("final answer");
+    expect(html).not.toContain("正在加载会话轨迹");
+    expect(html).not.toContain("在这个会话里继续对话");
+  });
+
   it("flag 关闭时只显示关闭状态，不重新启用合成投影", async () => {
     vi.stubEnv("VITE_SUBAGENT_CHILD_SESSION", "0");
     vi.resetModules();
     const { AgentDetailPanel: Panel } = await import("./AgentDetailPanel");
     const html = renderToStaticMarkup(
-      <Panel {...agentProps(childSessionTool)} chat={childSessionChat} onClose={vi.fn()} />
+      <Panel {...agentProps(childSessionPayload)} onClose={vi.fn()} />
     );
 
     expect(html).toContain("子 Agent 详情已关闭");
@@ -379,7 +386,7 @@ describe("AgentDetailPanel conversation projection", () => {
     const { AgentDetailPanel: Panel } = await import("./AgentDetailPanel");
 
     const html = renderToStaticMarkup(
-      <Panel {...agentProps(childSessionTool)} chat={childSessionChat} onClose={vi.fn()} />
+      <Panel {...agentProps(childSessionPayload)} onClose={vi.fn()} />
     );
 
     expect(html).toContain("kept answer");
@@ -457,8 +464,9 @@ describe("AgentDetailPanel turn replay projection", () => {
         }}
       >
         <Panel
-          {...agentProps(childSessionTool)}
-          chat={childSessionChat}
+          {...agentProps(childSessionPayload)}
+          hostSessionId="s1"
+          sourceRequestId="r1"
           onClose={vi.fn()}
         />
       </TurnReplayContext.Provider>
@@ -493,8 +501,9 @@ describe("AgentDetailPanel turn replay projection", () => {
         }}
       >
         <Panel
-          {...agentProps(childSessionTool)}
-          chat={childSessionChat}
+          {...agentProps(childSessionPayload)}
+          hostSessionId="s1"
+          sourceRequestId="r1"
           onClose={vi.fn()}
         />
       </TurnReplayContext.Provider>
@@ -554,8 +563,9 @@ describe("AgentDetailPanel turn replay projection", () => {
         }}
       >
         <Panel
-          {...agentProps(childSessionTool)}
-          chat={{ ...childSessionChat, requestId: "other-turn" }}
+          {...agentProps(childSessionPayload)}
+          hostSessionId="s1"
+          sourceRequestId="other-turn"
           onClose={vi.fn()}
         />
       </TurnReplayContext.Provider>

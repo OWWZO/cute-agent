@@ -757,12 +757,17 @@ describe("ConversationTurnView", () => {
         kind: "toolCall",
         orderKey: 2,
         payload: {
-          messageType: "deep_search",
           toolName: "deep_search",
           toolCallId: "call-ds",
-          stage: {
-            messageType: "extend",
-            searchResult: { query: ["新能源汽车"] },
+          status: "running",
+          output: {
+            text: "",
+            display: {
+              kind: "deep_search",
+              query: "新能源汽车",
+              stage: "extend",
+              queries: ["新能源汽车"],
+            },
           },
         },
       }),
@@ -783,11 +788,16 @@ describe("ConversationTurnView", () => {
         kind: "toolCall",
         orderKey: 2,
         payload: {
-          messageType: "browser",
           toolName: "browser",
           toolCallId: "call-browser",
-          stage: {
-            steps: [{ status: "running", goal: "打开官网" }],
+          status: "running",
+          output: {
+            text: "",
+            display: {
+              kind: "browser",
+              summary: "打开官网",
+              steps: [{ status: "running", goal: "打开官网" }],
+            },
           },
         },
       }),

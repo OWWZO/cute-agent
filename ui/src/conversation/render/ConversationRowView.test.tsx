@@ -46,7 +46,6 @@ describe("ConversationRowView assistant body", () => {
             phase: "INTERMEDIATE",
           },
         })}
-        chat={{} as CHAT.SessionTurnSummary}
         sessionId="session-1"
         streaming
       />
@@ -63,7 +62,6 @@ describe("ConversationRowView assistant body", () => {
           status: "COMPLETED",
           payload: { text: "完成", phase: "final" },
         })}
-        chat={{} as CHAT.SessionTurnSummary}
         sessionId="session-1"
       />
     );
@@ -83,7 +81,6 @@ describe("ConversationRowView assistant body", () => {
             state: "running",
           },
         })}
-        chat={{} as CHAT.SessionTurnSummary}
         sessionId="session-1"
         streaming
       />
@@ -100,17 +97,19 @@ describe("ConversationRowView assistant body", () => {
           status: "COMPLETED",
           payload: {
             toolName: "Read",
-            messageType: "tool_call",
+            status: "success",
             input: { path: "src/app.ts" },
-            argumentsText: '{"path":"src/app.ts"}',
-            output: JSON.stringify({
-              type: "text",
-              content: "const a = 1;",
-              path: "src/app.ts",
-            }),
+            inputText: '{"path":"src/app.ts"}',
+            output: {
+              text: "",
+              display: {
+                kind: "read",
+                path: "src/app.ts",
+                snippet: "const a = 1;",
+              },
+            },
           },
         })}
-        chat={{} as CHAT.SessionTurnSummary}
         sessionId="session-1"
       />
     );
@@ -128,20 +127,30 @@ describe("ConversationRowView assistant body", () => {
           status: "COMPLETED",
           payload: {
             toolName: "Edit",
-            messageType: "tool_call",
+            status: "success",
             input: {
               path: "src/app.ts",
               old_string: "const a = 1;",
               new_string: "const a = 2;",
             },
-            argumentsText: JSON.stringify({
+            inputText: JSON.stringify({
               path: "src/app.ts",
               old_string: "const a = 1;",
               new_string: "const a = 2;",
             }),
+            output: {
+              text: "",
+              display: {
+                kind: "file_diff",
+                path: "src/app.ts",
+                additions: 1,
+                deletions: 1,
+                patch:
+                  "--- a/src/app.ts\n+++ b/src/app.ts\n@@ -1 +1 @@\n-const a = 1;\n+const a = 2;",
+              },
+            },
           },
         })}
-        chat={{} as CHAT.SessionTurnSummary}
         sessionId="session-1"
       />
     );
@@ -158,13 +167,19 @@ describe("ConversationRowView assistant body", () => {
           status: "COMPLETED",
           payload: {
             toolName: "mcp__filesystem__read_file",
-            messageType: "tool_call",
+            status: "success",
             input: { path: "a.ts" },
-            argumentsText: '{"path":"a.ts"}',
-            output: "ok",
+            inputText: '{"path":"a.ts"}',
+            output: {
+              text: "ok",
+              display: {
+                kind: "mcp",
+                serverName: "filesystem",
+                toolName: "read_file",
+              },
+            },
           },
         })}
-        chat={{} as CHAT.SessionTurnSummary}
         sessionId="session-1"
       />
     );
@@ -180,23 +195,78 @@ describe("ConversationRowView assistant body", () => {
           kind: "toolCall",
           status: "RUNNING",
           payload: {
-            messageType: "deep_search",
-            stage: {
-              messageType: "search",
-              searchResult: {
-                query: ["AI agent"],
-                docs: [[{ title: "Agent 综述", link: "https://example.com/a" }]],
+            toolName: "deep_search",
+            status: "running",
+            output: {
+              text: "",
+              display: {
+                kind: "deep_search",
+                query: "AI agent",
+                stage: "search",
+                queries: ["AI agent"],
+                sources: [
+                  {
+                    title: "Agent 综述",
+                    link: "https://example.com/a",
+                  },
+                ],
               },
             },
           },
         })}
-        chat={{} as CHAT.SessionTurnSummary}
         sessionId="session-1"
       />
     );
 
     expect(html).toContain("AI agent");
     expect(html).toContain("搜索完成");
+  });
+
+  it("drops the TodoWrite tool card and keeps the session_tasks row", () => {
+    const todoToolHtml = renderToStaticMarkup(
+      <ConversationRowView
+        row={row({
+          kind: "toolCall",
+          status: "COMPLETED",
+          payload: {
+            toolName: "TodoWrite",
+            status: "success",
+            input: {
+              todos: [{ id: "1", content: "检索必要的信息或数据" }],
+            },
+            inputText:
+              '{"todos":[{"id":"1","content":"检索必要的信息或数据"}]}',
+            output: { text: "ok" },
+          },
+        })}
+        sessionId="session-1"
+      />
+    );
+    expect(todoToolHtml).toBe("");
+
+    const sessionTasksHtml = renderToStaticMarkup(
+      <ConversationRowView
+        row={row({
+          kind: "systemNotice",
+          status: "COMPLETED",
+          payload: {
+            messageType: "session_tasks",
+            stage: {
+              tasks: [
+                {
+                  id: "1",
+                  subject: "检索必要的信息或数据",
+                  status: "in_progress",
+                },
+              ],
+            },
+          },
+        })}
+        sessionId="session-1"
+      />
+    );
+    expect(sessionTasksHtml).toContain('data-testid="session-task-transitions"');
+    expect(sessionTasksHtml).toContain("检索必要的信息或数据");
   });
 
   it("renders a self-contained artifact row as a file card", () => {
@@ -213,7 +283,6 @@ describe("ConversationRowView assistant body", () => {
             size: 2048,
           },
         })}
-        chat={{} as CHAT.SessionTurnSummary}
         sessionId="session-1"
       />
     );
@@ -233,7 +302,6 @@ describe("ConversationRowView assistant body", () => {
             title: "hw8-detail.png",
           },
         })}
-        chat={{} as CHAT.SessionTurnSummary}
         sessionId="session-1"
       />
     );

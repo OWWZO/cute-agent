@@ -16,11 +16,9 @@ type SubAgentCardModel = Extract<
 type SubAgentToolCallProps = {
   model: SubAgentCardModel;
   previewRef: ToolPreviewRef;
-  chat: CHAT.SessionTurnSummary;
   stackPosition?: ToolRowStackPosition;
   onOpenAgent?: (
     ref: ToolPreviewRef,
-    chat: CHAT.SessionTurnSummary,
     model: SubAgentCardModel
   ) => void;
 };
@@ -53,7 +51,6 @@ function resolveSubAgentRowStatus(
 export const SubAgentToolCall = memo(function SubAgentToolCall({
   model,
   previewRef,
-  chat,
   stackPosition = "single",
   onOpenAgent,
 }: SubAgentToolCallProps) {
@@ -83,7 +80,7 @@ export const SubAgentToolCall = memo(function SubAgentToolCall({
   const backgroundChip = sub.runInBackground ? "后台" : "";
 
   const openDetail = () => {
-    onOpenAgent?.(previewRef, chat, model);
+    onOpenAgent?.(previewRef, model);
   };
 
   return (

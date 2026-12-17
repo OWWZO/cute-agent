@@ -17,6 +17,10 @@ import ReplayDisclosure from "@/components/Dialogue/ReplayDisclosure";
 import TurnWorkStatus from "@/components/Dialogue/TurnWorkStatus";
 import { UserPromptContexts } from "@/components/Dialogue/UserPromptContexts";
 import { buildGroupTitle } from "@/components/Dialogue/processGroupTitle";
+import {
+  parseSummaryArtifactKeys,
+  stripSummaryArtifactSection,
+} from "@/components/Dialogue/contentHelpers";
 import { ToolGroup } from "@/components/Dialogue/tools";
 import type { OpenToolPreviewHandler } from "@/components/Dialogue/tools/toolPreviewSource";
 import {
@@ -29,7 +33,6 @@ import type { ConversationRow } from "../protocol/rows";
 import type { ToolCardModel } from "./toolCardModel";
 import type { ToolPreviewRef } from "./toolPreviewRef";
 import { ConversationRowView } from "./ConversationRowView";
-import { toConversationToolTask } from "./conversationToolTask";
 import { finalAssistantRow, isMissingAnswerText } from "./finalAssistantRow";
 import type { TurnRenderUnit } from "./buildTurnRenderUnits";
 
@@ -39,14 +42,13 @@ type ConversationTurnViewProps = {
   streaming?: boolean;
   sessionArtifactFiles?: CHAT.TFile[];
   onChangeFile?: CHAT.OpenFileHandler;
-  onOpenTask?: (task: CHAT.Task, chat: CHAT.SessionTurnSummary) => void;
+  /** 点开工具卡右侧预览（canonical 模型）。 */
+  onOpenToolCard?: (model: ToolCardModel) => void;
   onOpenAgent?: (
     ref: ToolPreviewRef,
-    chat: CHAT.SessionTurnSummary,
     model: ToolCardModel
   ) => void;
   onOpenToolDiff?: OpenToolPreviewHandler;
-  onChangePlan?: () => void;
   onUndo?: () => void;
   onReview?: (sessionId: string, requestIds: string[]) => void;
   onReplayTurn?: (turnId: string) => void;
@@ -120,11 +122,13 @@ function buildRenderBlocks(rows: ConversationRow[]): RenderBlock[] {
     }
   };
   for (const row of rows) {
-    const messageType =
-      row.kind === "toolCall" ? text(row.payload.messageType) : "";
+    const displayKind =
+      row.kind === "toolCall"
+        ? row.payload.output?.display?.kind ?? ""
+        : "";
     const richInlineTool =
       row.kind === "toolCall" &&
-      (messageType === "deep_search" || messageType === "browser");
+      (displayKind === "deep_search" || displayKind === "browser");
     if (row.kind === "toolCall" && !richInlineTool) {
       tools.push(row);
       continue;
@@ -172,22 +176,6 @@ function attachmentFiles(unit: TurnRenderUnit): CHAT.TFile[] {
     });
   }
   return files;
-}
-
-export function conclusionTask(
-  row: Extract<ConversationRow, { kind: "assistantText" }>
-): CHAT.Task {
-  const content = text(row.payload.text);
-  const running = row.status === "RUNNING";
-  return {
-    id: row.rowId,
-    taskId: row.rowId,
-    messageId: row.rowId,
-    messageType: "agent_stream",
-    status: running ? "streaming" : "success",
-    result: content,
-    isFinal: !running,
-  } as unknown as CHAT.Task;
 }
 
 function reviewRequestIds(unit: TurnRenderUnit): string[] {
@@ -244,10 +232,9 @@ export const ConversationTurnView = memo(function ConversationTurnView({
   streaming = false,
   sessionArtifactFiles,
   onChangeFile,
-  onOpenTask,
+  onOpenToolCard,
   onOpenAgent,
   onOpenToolDiff,
-  onChangePlan,
   onUndo,
   onReview,
   onReplayTurn,
@@ -295,7 +282,7 @@ export const ConversationTurnView = memo(function ConversationTurnView({
     headerPayload(unit)?.originMeta?.workId
       ? headerPayload(unit)?.originMeta?.title
       : undefined;
-  const sessionTaskTools = useMemo(
+  const sessionTaskRows = useMemo(
     () =>
       unit.rows
         .filter(
@@ -304,8 +291,7 @@ export const ConversationTurnView = memo(function ConversationTurnView({
           ): row is Extract<ConversationRow, { kind: "systemNotice" }> =>
             row.kind === "systemNotice" &&
             row.payload.messageType === "session_tasks"
-        )
-        .map(toConversationToolTask),
+        ),
     [unit.rows]
   );
   const [processOpen, setProcessOpen] = useState(
@@ -365,65 +351,19 @@ export const ConversationTurnView = memo(function ConversationTurnView({
     trajectoryRequestedRef.current = true;
     loadTrajectory();
   }, [loadTrajectory, processOpen]);
-  const chat = useMemo(
-    () =>
-      ({
-        sessionId,
-        requestId: unit.turnId,
-        query: String(userInputPayload(unit)?.text ?? ""),
-        files,
-        multiAgent: { tasks: [] },
-        tasks: sessionTaskTools.length ? [sessionTaskTools] : [],
-        forceStop: false,
-        loading: unit.status === "RUNNING",
-      }),
-    [
-      files,
-      sessionId,
-      sessionTaskTools,
-      unit.status,
-      unit.turnId,
-      unit.userInput,
-    ]
-  );
-  const conclusionChat = useMemo(
-    () =>
-      finalRow
-        ? ({
-            ...chat,
-            loading:
-              replayLoading ||
-              (streamingActive && turnRunning && finalRow.status === "RUNNING"),
-            conclusion: conclusionTask(finalRow),
-          })
-        : chat,
-    [chat, finalRow, replayLoading, streamingActive, turnRunning]
-  );
-  const replayChat = useMemo(
-    () =>
-      ({
-        ...chat,
-        requestId: unit.turnId,
-        loading: false,
-        replayAvailable: true,
-        replayLoaded: true,
-        runDurationMs: unit.durationMs,
-        metrics: {
-          status: (
-            unit.status === "FAILED"
-              ? "FAILED"
-              : unit.status === "CANCELLED"
-                ? "STOPPED"
-                : unit.status === "WAITING_INPUT"
-                  ? "WAITING_INPUT"
-                  : unit.status === "RUNNING"
-                    ? "RUNNING"
-                    : "SUCCESS"
-          ) as CHAT.RunStatus,
-        },
-      }),
-    [chat, unit.durationMs, unit.status, unit.turnId]
-  );
+  const turnRunStatus: CHAT.RunStatus =
+    unit.status === "FAILED"
+      ? "FAILED"
+      : unit.status === "CANCELLED"
+        ? "STOPPED"
+        : unit.status === "WAITING_INPUT"
+          ? "WAITING_INPUT"
+          : unit.status === "RUNNING"
+            ? "RUNNING"
+            : "SUCCESS";
+  const conclusionStreaming =
+    replayLoading ||
+    (streamingActive && turnRunning && finalRow?.status === "RUNNING");
   const handleReview = useCallback(() => {
     if (!onReview || !sessionId || !requestIds.length) {
       return;
@@ -448,7 +388,7 @@ export const ConversationTurnView = memo(function ConversationTurnView({
           <AttachmentList
             files={files}
             preview
-            review={(file) => onChangeFile?.(file, chat)}
+            review={(file) => onChangeFile?.(file)}
           />
         </div>
       ) : null}
@@ -481,7 +421,12 @@ export const ConversationTurnView = memo(function ConversationTurnView({
       ) : (
         <div className="mt-2 w-full">
           <ReplayDisclosure
-            chat={replayChat}
+            requestId={unit.turnId}
+            status={turnRunStatus}
+            durationMs={unit.durationMs}
+            loading={false}
+            replayAvailable
+            replayLoaded
             onRequestReplay={() => onRequestReplay?.(unit.runId)}
             open={processOpen}
             onToggle={canToggleProcess ? handleProcessToggle : undefined}
@@ -499,15 +444,14 @@ export const ConversationTurnView = memo(function ConversationTurnView({
                 <ConversationRowView
                   key={block.row.rowId}
                   row={block.row}
-                  chat={chat}
                   sessionId={sessionId}
                   sessionArtifactFiles={sessionArtifactFiles}
                   streaming={streamingActive && turnRunning}
                   onChangeFile={onChangeFile}
-                  onOpenTask={onOpenTask}
+                  onOpenToolCard={onOpenToolCard}
                   onOpenAgent={onOpenAgent}
                   onOpenToolDiff={onOpenToolDiff}
-                  onChangePlan={onChangePlan}
+                  sessionTaskRows={sessionTaskRows}
                 />
               );
             }
@@ -521,15 +465,14 @@ export const ConversationTurnView = memo(function ConversationTurnView({
                 <ConversationRowView
                   key={block.rows[0].rowId}
                   row={block.rows[0]}
-                  chat={chat}
                   sessionId={sessionId}
                   sessionArtifactFiles={sessionArtifactFiles}
                   streaming={streamingActive && turnRunning}
                   onChangeFile={onChangeFile}
-                  onOpenTask={onOpenTask}
+                  onOpenToolCard={onOpenToolCard}
                   onOpenAgent={onOpenAgent}
                   onOpenToolDiff={onOpenToolDiff}
-                  onChangePlan={onChangePlan}
+                  sessionTaskRows={sessionTaskRows}
                 />
               );
             }
@@ -537,7 +480,6 @@ export const ConversationTurnView = memo(function ConversationTurnView({
               <ToolGroup
                 key={`group:${block.rows[0].rowId}`}
                 title={buildGroupTitle(
-                  undefined,
                   block.rows.length,
                   false,
                   groupRunning
@@ -550,7 +492,6 @@ export const ConversationTurnView = memo(function ConversationTurnView({
                   <ConversationRowView
                     key={row.rowId}
                     row={row}
-                    chat={chat}
                     sessionId={sessionId}
                     sessionArtifactFiles={sessionArtifactFiles}
                     streaming={streamingActive && turnRunning}
@@ -564,10 +505,10 @@ export const ConversationTurnView = memo(function ConversationTurnView({
                             : "middle"
                     }
                     onChangeFile={onChangeFile}
-                    onOpenTask={onOpenTask}
+                    onOpenToolCard={onOpenToolCard}
                     onOpenAgent={onOpenAgent}
                     onOpenToolDiff={onOpenToolDiff}
-                    onChangePlan={onChangePlan}
+                    sessionTaskRows={sessionTaskRows}
                   />
                 ))}
               </ToolGroup>
@@ -580,7 +521,15 @@ export const ConversationTurnView = memo(function ConversationTurnView({
       {finalRow && showConclusion ? (
         <div className="timeline-segment-enter mt-3 w-full max-w-[min(960px,100%)]">
           <ConclusionSection
-            chat={conclusionChat}
+            content={stripSummaryArtifactSection(
+              text(finalRow.payload?.text)
+            )}
+            streaming={conclusionStreaming}
+            sessionId={sessionId}
+            messageId={finalRow.assistantResponseId ?? finalRow.rowId}
+            artifactKeys={parseSummaryArtifactKeys(
+              text(finalRow.payload?.text)
+            )}
             changeFile={onChangeFile}
             sessionArtifactFiles={sessionArtifactFiles}
             onOpenWorkspaceFiles={onOpenWorkspaceFiles}

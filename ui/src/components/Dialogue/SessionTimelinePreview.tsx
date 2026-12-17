@@ -24,10 +24,9 @@ type Props = {
   scrollRestoreKey?: string;
   scrollScope?: string;
   onSubmitted?: () => void;
-  onOpenTask?: (task: CHAT.Task, chat: CHAT.SessionTurnSummary) => void;
+  onOpenToolCard?: (model: ToolCardModel) => void;
   onOpenAgent?: (
     ref: ToolPreviewRef,
-    chat: CHAT.SessionTurnSummary,
     model: ToolCardModel
   ) => void;
   onOpenToolDiff?: OpenToolPreviewHandler;
@@ -41,7 +40,7 @@ export const SessionTimelinePreview = memo(function SessionTimelinePreview({
   scrollRestoreKey,
   scrollScope,
   onSubmitted,
-  onOpenTask,
+  onOpenToolCard,
   onOpenAgent,
   onOpenToolDiff,
   onOpenWorkspaceFiles,
@@ -150,7 +149,7 @@ export const SessionTimelinePreview = memo(function SessionTimelinePreview({
         <SessionPane
           sessionId={sessionId}
           projection={projection}
-          onOpenTask={onOpenTask}
+          onOpenToolCard={onOpenToolCard}
           onOpenAgent={onOpenAgent}
           onOpenToolDiff={onOpenToolDiff}
           onOpenWorkspaceFiles={onOpenWorkspaceFiles}

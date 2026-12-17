@@ -1,12 +1,8 @@
 /**
- * 工具卡 → 右侧预览的**内容**判定（Stage 3/4 共用）。
+ * 工具卡 → 右侧预览的**内容**判定。
  *
- * 与 ChatView 传给工具卡的点击载荷区分：那个是「用户点了哪张卡」
- * （task + chat + fileIndex），本模块是「该展示什么内容」的判定结果。
- * 两者配合：点击载荷 → 本模块 → `CodeViewerSource` → 面板 / 侧栏 tab。
- *
- * 之所以独立成模块（而不是留在 `ChatView/index.tsx`）：ChatView 的模块图很重
- * （拉入整条对话渲染链），放这里才能在 node 环境直接单测判定逻辑。
+ * <p>输入只有 canonical 的 `ToolCardModel`：入参、出参、display 都是行自带事实，
+ * 不再回头解析 `toolResult` / `resultMap`。</p>
  */
 
 import type { CodeViewerSource } from "@/lib/codeViewerSource";
@@ -17,7 +13,7 @@ import {
   buildTextCodeViewerSource,
   pathBaseName,
 } from "@/lib/codeViewerSource";
-import { resolveTaskFields, resolveTaskToolResult } from "@/utils/chat/toolCalls";
+import type { ToolCardModel } from "@/conversation/render/toolCardModel";
 import {
   extractToolFilePath,
   normalizeToolName,
@@ -28,14 +24,6 @@ import {
   extractEditFileSummaries,
   extractEditPath,
 } from "./toolDiff";
-import {
-  resolveTaskToolArg,
-  resolveTaskToolName,
-  resolveTaskToolOutput,
-  resolveTaskToolPatch,
-  resolveTaskToolStatus,
-} from "./toolTaskAdapter";
-
 /** 右侧预览的完整描述：内容来源 + 运行时才知道的附加信息。 */
 export type ToolPreviewSource = {
   source: CodeViewerSource;
@@ -68,8 +56,7 @@ export type ToolPreviewIntent = "file" | "detail";
 
 /** 工具卡 → 右侧预览的统一点击载荷。 */
 export type OpenToolPreviewHandler = (
-  task: CHAT.Task,
-  chat: CHAT.SessionTurnSummary,
+  model: ToolCardModel,
   fileIndex?: number,
   intent?: ToolPreviewIntent
 ) => void;
@@ -91,7 +78,7 @@ function extractWriteContent(arg: string): string | undefined {
   }
 }
 
-/** 宽松解析工具结果里的 JSON 对象（读不到就返回 null，不抛）。 */
+/** 宽松解析 JSON 对象（读不到就返回 null，不抛）。 */
 function parseObject(text: string | undefined): Record<string, unknown> | null {
   const trimmed = (text || "").trim();
   if (!trimmed.startsWith("{")) return null;
@@ -113,68 +100,12 @@ function positiveLine(value: unknown): number | undefined {
     : undefined;
 }
 
-/**
- * 从 read 工具的结果里取正文与起始行号。
- *
- * Cute-agent 的 `workspace_read` 返回结构化结果
- * `{ type: "text", path, startLine, endLine, numLines, totalLines, content, truncated? }`
- * —— **正文就在结果里**，不需要再去会话产物清单里找 URL。
- * 这条路径覆盖「读工作区任意文件」，正好绕开决策点 B（前端没有按绝对路径读文件的接口）。
- *
- * `type === "file_unchanged"` 时后端只回一个占位 stub、不带 content，返回 null 让调用方回退。
- */
+/** read 卡片内联展示的片段；由 canonical `display` 提供。 */
 export type ReadSnippet = {
   content: string;
   path?: string;
   startLine?: number;
 };
-
-export function extractReadSnippet(tool: CHAT.Task): ReadSnippet | null {
-  const record = parseObject(resolveTaskToolResult(tool)?.toolResult);
-  if (!record || record.type === "file_unchanged") return null;
-  const content = typeof record.content === "string" ? record.content : "";
-  if (!content) return null;
-  return {
-    content,
-    path: typeof record.path === "string" ? record.path : undefined,
-    startLine: positiveLine(record.startLine),
-  };
-}
-
-/**
- * read 没有正文时的提示文案。
- *
- * 后端去重（`type === "file_unchanged"`）等场景把提示放在 `message` 里，
- * 正文缺席并不代表这次调用没发生 —— 卡片要把它显示出来，而不是留一行空壳。
- *
- * 只认文本读取的两种形态：图片结果的 `message` 是给模型看的技术说明
- * （“以多模态内容加载”），不适合当成卡片正文展示给用户。
- */
-export function extractReadNotice(tool: CHAT.Task): string | null {
-  const resultMap = resolveTaskFields(tool) as Record<string, unknown>;
-  const result = resolveTaskToolResult(tool);
-  const directError =
-    (typeof resultMap.errorMsg === "string" && resultMap.errorMsg.trim()) ||
-    (typeof resultMap.error_message === "string" && resultMap.error_message.trim());
-  if (directError) return directError;
-  const record = parseObject(result?.toolResult);
-  if (!record) return null;
-  const type = typeof record.type === "string" ? record.type : "";
-  // `image_too_large` 是 soft-fail：`failed=false`，但 `message` 是给用户看的
-  // 可执行提示（改用更小的截图范围等），必须像 file_unchanged 一样展示。
-  // 成功读取图片的 `image` 类型仍然排除：那条 message 是给模型的技术说明。
-  if (
-    type !== "file_unchanged" &&
-    type !== "text" &&
-    type !== "image_too_large"
-  ) {
-    return null;
-  }
-  const content = typeof record.content === "string" ? record.content : "";
-  if (content) return null;
-  const message = typeof record.message === "string" ? record.message.trim() : "";
-  return message || null;
-}
 
 /**
  * read 入参里的起始行：`start_line`（旧版叫 `offset`）。
@@ -201,17 +132,17 @@ export function parseReadStartLine(arg: string): number {
  * 3. 其余 → 按 edit 语义构造 patch，无 patch 时退化为 file source。
  */
 export function buildToolPreviewSource(
-  task: CHAT.Task,
+  model: ToolCardModel,
   fileIndex?: number,
   intent: ToolPreviewIntent = "detail"
 ): ToolPreviewSource | null {
-  const name = resolveTaskToolName(task);
-  const arg = resolveTaskToolArg(task);
-  const output = resolveTaskToolOutput(task);
-  const status = resolveTaskToolStatus(task);
-  // 后端 unified diff（带文件真实行号 + 3 行上下文）。历史会话没有该字段时返回 null，
-  // 由 buildEditDiffCode / extractEditFileSummaries 内部回退到片段 LCS。
-  const backendPatch = resolveTaskToolPatch(task);
+  const name = model.toolName;
+  const arg = model.inputText;
+  const output = model.output;
+  const status = model.status;
+  // 后端 unified diff（带文件真实行号 + 3 行上下文），只来自 display。
+  const backendPatch =
+    model.display.kind === "file_diff" ? model.display.patch ?? null : null;
 
   // 1. 多文件 edit：按 fileIndex 取该文件自己的 patch / 路径。
   const summaries = extractEditFileSummaries(name, arg, backendPatch);
@@ -241,7 +172,8 @@ export function buildToolPreviewSource(
   // 2. read：文件名 chip 看整文件，内联展开看本次读到的片段（都不是 diff）。
   if (normalizeToolName(name) === "read") {
     const argPath = extractToolFilePath(arg);
-    const result = extractReadSnippet(task);
+    const result =
+      model.presentation.kind === "read" ? model.presentation.snippet : null;
     const readPath = result?.path || argPath;
 
     // 2c. 点内联展开按钮 → 只展示这次读到的行片段（带真实起始行号）。
