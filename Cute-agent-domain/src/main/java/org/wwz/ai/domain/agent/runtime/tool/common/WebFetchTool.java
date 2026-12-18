@@ -21,6 +21,7 @@ import org.wwz.ai.domain.agent.runtime.tool.contract.ToolSideEffectScope;
 import org.wwz.ai.domain.agent.runtime.tool.contract.ToolTimeoutPolicy;
 import org.wwz.ai.domain.agent.runtime.tool.access.ToolAccessPolicy;
 import org.wwz.ai.domain.agent.cute.config.CuteConfig;
+import org.wwz.ai.types.agent.config.WebFetchProperties;
 
 import javax.net.ssl.SSLException;
 import java.io.IOException;
@@ -39,8 +40,8 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 
 /**
- * WebFetch：调用 Python 抓取正文 → 用 prompt 经小模型提炼。
- * 网页抓取和正文提取委托给 cute-tool /v1/tool/web_fetch；本端只负责 prompt 提取。
+ * WebFetch：调用 Python 抓取正文；智能提炼开启时再用 prompt 经小模型处理。
+ * 网页抓取和正文提取委托给 cute-tool /v1/tool/web_fetch。
  */
 @Slf4j
 public class WebFetchTool implements BaseTool {
@@ -69,6 +70,15 @@ public class WebFetchTool implements BaseTool {
 
     @Override
     public String getDescription() {
+        return isSmartExtractEnabled(null) ? smartExtractDescription() : rawFetchDescription();
+    }
+
+    @Override
+    public String getDescription(AgentContext context) {
+        return isSmartExtractEnabled(context) ? smartExtractDescription() : rawFetchDescription();
+    }
+
+    private static String smartExtractDescription() {
         return """
                 IMPORTANT: WebFetch WILL FAIL for authenticated or private URLs. Prefer specialized MCP tools for GitHub/Confluence/etc.
 
@@ -82,24 +92,52 @@ public class WebFetchTool implements BaseTool {
                 """;
     }
 
+    private static String rawFetchDescription() {
+        return """
+                IMPORTANT: WebFetch WILL FAIL for authenticated or private URLs. Prefer specialized MCP tools for GitHub/Confluence/etc.
+
+                Fetches and returns the extracted page content from a URL through the cute-tool Python service.
+                - Inputs: url (required)
+                - Python handles redirects, HTML body extraction, JSON-as-text, and a Firecrawl/Jina Reader fallback when an HTML page has no extractable body
+                - A 200 response may still be a JS app shell, login page, cookie wall, or navigation-only content; if the result is empty, suspiciously short, or unrelated to the requested page, do not trust it as the full content
+                - In that case, use Bash in the sandbox to open a browser (or use browser/agent_browser) and read the rendered page; do not repeat the same WebFetch URL
+                - The page content is returned as fetched; no secondary model is called
+                - Read-only; does not write files
+                """;
+    }
+
     @Override
     public Map<String, Object> toParams() {
+        return buildParams(WebFetchProperties.builder().build().isSmartExtract());
+    }
+
+    @Override
+    public Map<String, Object> toParams(AgentContext context) {
+        return buildParams(isSmartExtractEnabled(context));
+    }
+
+    private static Map<String, Object> buildParams(boolean includePrompt) {
         Map<String, Object> url = new LinkedHashMap<>();
         url.put("type", "string");
         url.put("description", "The URL to fetch content from (http/https)");
 
-        Map<String, Object> prompt = new LinkedHashMap<>();
-        prompt.put("type", "string");
-        prompt.put("description", "The prompt to run on the fetched content (what to extract or analyze)");
-
         Map<String, Object> properties = new LinkedHashMap<>();
         properties.put("url", url);
-        properties.put("prompt", prompt);
+
+        List<String> required = new java.util.ArrayList<>();
+        required.add("url");
+        if (includePrompt) {
+            Map<String, Object> prompt = new LinkedHashMap<>();
+            prompt.put("type", "string");
+            prompt.put("description", "The prompt to run on the fetched content (what to extract or analyze)");
+            properties.put("prompt", prompt);
+            required.add("prompt");
+        }
 
         Map<String, Object> parameters = new LinkedHashMap<>();
         parameters.put("type", "object");
         parameters.put("properties", properties);
-        parameters.put("required", List.of("url", "prompt"));
+        parameters.put("required", required);
         return parameters;
     }
 
@@ -110,13 +148,14 @@ public class WebFetchTool implements BaseTool {
         String rawUrl = "";
         String prompt = "";
         try {
+            boolean smartExtract = isSmartExtractEnabled(context);
             Map<String, Object> params = ToolArgs.mapStrict(input);
             rawUrl = StringUtils.trimToEmpty(valueAsString(params.get("url")));
             prompt = StringUtils.trimToEmpty(valueAsString(params.get("prompt")));
             if (StringUtils.isBlank(rawUrl)) {
                 return failure("WebFetch 失败：url 不能为空", rawUrl, prompt);
             }
-            if (StringUtils.isBlank(prompt)) {
+            if (smartExtract && StringUtils.isBlank(prompt)) {
                 return failure("WebFetch 失败：prompt 不能为空（需说明要从页面提取/分析什么）", rawUrl, prompt);
             }
 
@@ -127,7 +166,9 @@ public class WebFetchTool implements BaseTool {
             PageLoadResult loadResult = loadPage(rawUrl, prompt, context, accessPolicy);
             FetchedPage fetch = loadResult.page();
             String markdown = truncateContent(fetch.content());
-            ExtractOutcome extracted = applyPromptToContent(prompt, markdown, context);
+            ExtractOutcome extracted = smartExtract
+                    ? applyPromptToContent(prompt, markdown, context)
+                    : ExtractOutcome.raw(markdown);
             long durationMs = System.currentTimeMillis() - start;
 
             Map<String, Object> data = new LinkedHashMap<>();
@@ -140,7 +181,9 @@ public class WebFetchTool implements BaseTool {
             }
             data.put("bytes", fetch.content().getBytes(java.nio.charset.StandardCharsets.UTF_8).length);
             data.put("durationMs", durationMs);
-            data.put("prompt", prompt);
+            if (smartExtract) {
+                data.put("prompt", prompt);
+            }
             data.put("fromCache", loadResult.fromCache());
             data.put("contentFormat", fetch.contentFormat());
             data.put("contentSource", fetch.contentSource());
@@ -615,6 +658,10 @@ public class WebFetchTool implements BaseTool {
     }
 
     private record ExtractOutcome(String content, boolean degraded, String errorSummary) {
+        private static ExtractOutcome raw(String content) {
+            return new ExtractOutcome(content, false, null);
+        }
+
         private static ExtractOutcome success(String content) {
             return new ExtractOutcome(content, false, null);
         }
@@ -682,6 +729,15 @@ public class WebFetchTool implements BaseTool {
 
     private String requestId(AgentContext context) {
         return context == null ? "unknown" : StringUtils.defaultString(context.getRequestId(), "unknown");
+    }
+
+    private boolean isSmartExtractEnabled(AgentContext context) {
+        if (context == null
+                || context.getRuntimeDependencies() == null
+                || context.getRuntimeDependencies().getOptionalWebFetchProperties() == null) {
+            return WebFetchProperties.builder().build().isSmartExtract();
+        }
+        return context.getRuntimeDependencies().getOptionalWebFetchProperties().isSmartExtract();
     }
 
     private static final class FetchHttpException extends IllegalStateException {

@@ -63,6 +63,7 @@ import org.wwz.ai.types.agent.config.HostCliProperties;
 import org.wwz.ai.types.agent.config.ImageGenerationProperties;
 import org.wwz.ai.types.agent.config.OpenCliProperties;
 import org.wwz.ai.types.agent.config.SessionTitleProperties;
+import org.wwz.ai.types.agent.config.WebFetchProperties;
 import org.wwz.ai.types.agent.config.WebSearchProperties;
 
 import java.util.concurrent.Executor;
@@ -77,6 +78,7 @@ import java.util.concurrent.Executor;
         CodeModeProperties.class,
         CompactionProperties.class,
         WebSearchProperties.class,
+        WebFetchProperties.class,
         ImageGenerationProperties.class,
         SessionTitleProperties.class})
 public class CuteRuntimeAutoConfiguration {
@@ -238,6 +240,7 @@ public class CuteRuntimeAutoConfiguration {
                                                                    ObjectProvider<CodeModeProperties> codeModePropertiesProvider,
                                                                    ObjectProvider<CodeModeExecutorPort> codeModeExecutorPortProvider,
                                                                  ObjectProvider<WebSearchProperties> webSearchPropertiesProvider,
+                                                                 ObjectProvider<WebFetchProperties> webFetchPropertiesProvider,
                                                                  ObjectProvider<ImageGenerationProperties> imageGenerationPropertiesProvider,
                                                                   @Qualifier(AgentExecutorNames.LLM_EXECUTOR) Executor llmExecutor,
                                                                   @Qualifier(AgentExecutorNames.TASK_EXECUTOR) Executor taskExecutor,
@@ -290,6 +293,7 @@ public class CuteRuntimeAutoConfiguration {
                 .codeModeProperties(codeModePropertiesProvider.getIfAvailable())
                 .codeModeExecutorPort(codeModeExecutorPortProvider.getIfAvailable())
                 .webSearchProperties(webSearchPropertiesProvider.getIfAvailable())
+                .webFetchProperties(webFetchPropertiesProvider.getIfAvailable())
                 .imageGenerationProperties(imageGenerationPropertiesProvider.getIfAvailable())
                 .llmExecutor(llmExecutor)
                 .taskExecutor(taskExecutor)

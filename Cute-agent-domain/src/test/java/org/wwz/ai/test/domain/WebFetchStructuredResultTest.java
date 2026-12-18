@@ -20,6 +20,7 @@ import org.wwz.ai.domain.agent.runtime.tool.access.ToolAccessPolicy;
 import org.wwz.ai.domain.agent.runtime.tool.common.WebFetchPageCache;
 import org.wwz.ai.domain.agent.runtime.tool.common.WebFetchTool;
 import org.wwz.ai.domain.agent.cute.config.CuteConfig;
+import org.wwz.ai.types.agent.config.WebFetchProperties;
 
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -548,6 +549,7 @@ public class WebFetchStructuredResultTest {
                 .cuteConfig(config)
                 .environment(environment)
                 .llmDependencies(llmDependencies)
+                .webFetchProperties(WebFetchProperties.builder().smartExtract(true).build())
                 .remoteHttpPort(httpPort)
                 .llmExecutor(Runnable::run)
                 .taskExecutor(Runnable::run)

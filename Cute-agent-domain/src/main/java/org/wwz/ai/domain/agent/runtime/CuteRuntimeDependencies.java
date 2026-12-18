@@ -42,6 +42,7 @@ import org.wwz.ai.types.agent.config.CodeModeProperties;
 import org.wwz.ai.types.agent.config.HostCliProperties;
 import org.wwz.ai.types.agent.config.ImageGenerationProperties;
 import org.wwz.ai.types.agent.config.OpenCliProperties;
+import org.wwz.ai.types.agent.config.WebFetchProperties;
 import org.wwz.ai.types.agent.config.WebSearchProperties;
 import org.springframework.scheduling.TaskScheduler;
 
@@ -95,6 +96,9 @@ public class CuteRuntimeDependencies {
 
     /** WebSearch provider 配置；从 CuteConfig 拆出，只被 WebSearchTool 消费。 */
     WebSearchProperties webSearchProperties;
+
+    /** WebFetch 配置；从 CuteConfig 拆出，只被 WebFetchTool 消费。 */
+    WebFetchProperties webFetchProperties;
 
     /** 图片生成上游；从 CuteConfig 拆出，只被 CuteImageGenerationGateway 消费。 */
     ImageGenerationProperties imageGenerationProperties;
@@ -282,6 +286,10 @@ public class CuteRuntimeDependencies {
      */
     public WebSearchProperties getOptionalWebSearchProperties() {
         return webSearchProperties;
+    }
+
+    public WebFetchProperties getOptionalWebFetchProperties() {
+        return webFetchProperties;
     }
 
     public ImageGenerationProperties getOptionalImageGenerationProperties() {

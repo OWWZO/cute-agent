@@ -108,6 +108,9 @@ autobots:
       grok_model: "grok-imagine-image-lite"
 
     web_fetch_url: "http://127.0.0.1:1601"
+    web_fetch:
+      # true：抓正文后再用内部模型按 prompt 提炼；false：直接把抓取正文作为工具结果返回
+      smart-extract: false
     workspace:
       enabled: true
       # 会话 cwd：固定 monorepo 内 cute-tool/skilloutput/{sessionId}
