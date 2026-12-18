@@ -5,6 +5,7 @@ import org.junit.Test;
 import org.wwz.ai.domain.agent.adapter.repository.ISessionCapabilityRepository;
 import org.wwz.ai.domain.agent.runtime.capability.SessionCapabilityService;
 import org.wwz.ai.domain.agent.runtime.tool.mcp.model.McpResourceInfo;
+import org.wwz.ai.domain.agent.runtime.tool.mcp.model.McpResourceTemplateInfo;
 import org.wwz.ai.domain.agent.runtime.tool.mcp.model.McpToolInfo;
 import org.wwz.ai.domain.agent.runtime.tool.mcp.port.McpToolExecutor;
 import org.wwz.ai.domain.agent.runtime.tool.skill.SkillDefinition;
@@ -119,6 +120,16 @@ public class SessionCapabilityServiceMcpTest {
 
         @Override
         public List<McpResourceInfo> listResources(String serverOrMcpId) {
+            return List.of();
+        }
+
+        @Override
+        public List<McpResourceTemplateInfo> listGlobalEnabledResourceTemplates() {
+            return List.of();
+        }
+
+        @Override
+        public List<McpResourceTemplateInfo> listResourceTemplates(String serverOrMcpId) {
             return List.of();
         }
 

@@ -3,6 +3,7 @@ package org.wwz.ai.test.domain.mcp;
 import org.junit.Assert;
 import org.junit.Test;
 import org.wwz.ai.domain.agent.runtime.tool.mcp.model.McpResourceInfo;
+import org.wwz.ai.domain.agent.runtime.tool.mcp.model.McpResourceTemplateInfo;
 import org.wwz.ai.domain.agent.runtime.tool.mcp.model.McpToolInfo;
 import org.wwz.ai.domain.agent.runtime.tool.mcp.port.McpToolExecutor;
 
@@ -37,6 +38,8 @@ public class McpToolExecutorPortContractTest {
         Assert.assertEquals(executor.tools, executor.discoverConfiguredTools());
         Assert.assertEquals(executor.tools, executor.discoverTools(List.of("mcp-1")));
         Assert.assertEquals(executor.resources, executor.listGlobalResources());
+        Assert.assertEquals(executor.templates, executor.listGlobalEnabledResourceTemplates());
+        Assert.assertEquals(executor.templates, executor.listResourceTemplates("mcp-1"));
         Assert.assertEquals("resource:mcp-1:file://demo", executor.readResource("mcp-1", "file://demo"));
         Assert.assertTrue(executor.hasAnyResources());
     }
@@ -55,6 +58,12 @@ public class McpToolExecutorPortContractTest {
                 .serverKey("demo")
                 .uri("file://demo")
                 .name("demo")
+                .build());
+        private final List<McpResourceTemplateInfo> templates = List.of(McpResourceTemplateInfo.builder()
+                .mcpId("mcp-1")
+                .serverKey("demo")
+                .uriTemplate("file:///{path}")
+                .name("demo-template")
                 .build());
         private String lastMcpId;
         private String lastToolName;
@@ -83,6 +92,16 @@ public class McpToolExecutorPortContractTest {
         @Override
         public List<McpResourceInfo> listResources(String serverOrMcpId) {
             return resources;
+        }
+
+        @Override
+        public List<McpResourceTemplateInfo> listGlobalEnabledResourceTemplates() {
+            return templates;
+        }
+
+        @Override
+        public List<McpResourceTemplateInfo> listResourceTemplates(String serverOrMcpId) {
+            return templates;
         }
 
         @Override
