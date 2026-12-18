@@ -187,75 +187,131 @@ export function toRecentSessionItem(
   };
 }
 
+function parseSessionActivityAt(value: string | undefined) {
+  if (!value) {
+    return null;
+  }
+  const parsed = Date.parse(value);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+function pickLatestLastActiveAt(
+  local: CHAT.ConversationSessionItem,
+  remote: CHAT.ConversationSessionItem
+) {
+  const localMs = parseSessionActivityAt(local.lastActiveAt);
+  const remoteMs = parseSessionActivityAt(remote.lastActiveAt);
+  if (localMs == null) {
+    return remote.lastActiveAt;
+  }
+  if (remoteMs == null) {
+    return local.lastActiveAt;
+  }
+  return localMs > remoteMs ? local.lastActiveAt : remote.lastActiveAt;
+}
+
+function compareRecentSessionActivity(
+  left: CHAT.ConversationSessionItem,
+  right: CHAT.ConversationSessionItem
+) {
+  const leftMs = parseSessionActivityAt(left.lastActiveAt);
+  const rightMs = parseSessionActivityAt(right.lastActiveAt);
+  if (leftMs === rightMs) {
+    return 0;
+  }
+  if (leftMs == null) {
+    return 1;
+  }
+  if (rightMs == null) {
+    return -1;
+  }
+  return rightMs - leftMs;
+}
+
+function mergeRemoteSessionWithLocal(
+  local: CHAT.ConversationSessionItem,
+  session: CHAT.ConversationSessionItem
+): CHAT.ConversationSessionItem {
+  // 本地会话对象不携带服务端的树/渠道身份；只补结构字段与服务端标题，
+  // 运行态仍以本地为准。标题按来源优先级决定是否采用远端值。
+  const remoteStructure = {
+    ...(typeof session.subSessionCount === "number"
+      ? { subSessionCount: session.subSessionCount }
+      : {}),
+    ...(session.sessionKind != null
+      ? { sessionKind: session.sessionKind }
+      : {}),
+    ...(session.parentSessionId != null
+      ? { parentSessionId: session.parentSessionId }
+      : {}),
+    ...(session.rootSessionId != null
+      ? { rootSessionId: session.rootSessionId }
+      : {}),
+    ...(session.subAgentType != null
+      ? { subAgentType: session.subAgentType }
+      : {}),
+  };
+  const titleFields = shouldAdoptRemoteTitle(
+    local.title,
+    local.titleSource,
+    session.title,
+    session.titleSource
+  )
+    ? { title: session.title, titleSource: session.titleSource }
+    : {};
+  const lastActiveAt = pickLatestLastActiveAt(local, session);
+  if (session.bindingId != null) {
+    return {
+      ...local,
+      ...remoteStructure,
+      ...titleFields,
+      bindingId: session.bindingId,
+      channelChatType: session.channelChatType,
+      visitorLabel: session.visitorLabel,
+      lastActiveAt,
+    };
+  }
+  return {
+    ...local,
+    ...remoteStructure,
+    ...titleFields,
+    lastActiveAt,
+  };
+}
+
 /**
- * 本地会话优先展示，服务端刷新回来后按 sessionId 去重，避免同一会话出现两个按钮。
+ * 服务端列表是会话顺序的权威来源；本地快照只覆盖会话内容，不因“被打开”
+ * 改变顺序。合并后按最近真实活动时间倒序，发消息产生的本地新时间戳可即时置顶。
  */
 export function mergeRecentSessions(
   remoteSessions: CHAT.ConversationSessionItem[],
   localSessions: CHAT.ConversationSessionItem[]
 ) {
-  const merged = new Map<string, CHAT.ConversationSessionItem>();
-
+  const localById = new Map<string, CHAT.ConversationSessionItem>();
   localSessions.forEach((session) => {
     if (session.sessionId) {
-      merged.set(session.sessionId, session);
-    }
-  });
-  remoteSessions.forEach((session) => {
-    if (!session.sessionId) {
-      return;
-    }
-    const local = merged.get(session.sessionId);
-    if (!local) {
-      merged.set(session.sessionId, session);
-      return;
-    }
-    // 本地会话对象不携带服务端的树/渠道身份；只补结构字段与服务端标题，
-    // 运行态仍以本地为准。标题按来源优先级决定是否采用远端值。
-    const remoteStructure = {
-      ...(typeof session.subSessionCount === "number"
-        ? { subSessionCount: session.subSessionCount }
-        : {}),
-      ...(session.sessionKind != null
-        ? { sessionKind: session.sessionKind }
-        : {}),
-      ...(session.parentSessionId != null
-        ? { parentSessionId: session.parentSessionId }
-        : {}),
-      ...(session.rootSessionId != null
-        ? { rootSessionId: session.rootSessionId }
-        : {}),
-      ...(session.subAgentType != null
-        ? { subAgentType: session.subAgentType }
-        : {}),
-    };
-    const titleFields = shouldAdoptRemoteTitle(
-      local.title,
-      local.titleSource,
-      session.title,
-      session.titleSource
-    )
-      ? { title: session.title, titleSource: session.titleSource }
-      : {};
-    if (session.bindingId != null) {
-      merged.set(session.sessionId, {
-        ...local,
-        ...remoteStructure,
-        ...titleFields,
-        bindingId: session.bindingId,
-        channelChatType: session.channelChatType,
-        visitorLabel: session.visitorLabel,
-      });
-    } else if (Object.keys(remoteStructure).length > 0 || Object.keys(titleFields).length > 0) {
-      merged.set(session.sessionId, {
-        ...local,
-        ...remoteStructure,
-        ...titleFields,
-      });
+      localById.set(session.sessionId, session);
     }
   });
 
-  return Array.from(merged.values());
+  const seen = new Set<string>();
+  const merged: CHAT.ConversationSessionItem[] = [];
+  remoteSessions.forEach((session) => {
+    if (!session.sessionId || seen.has(session.sessionId)) {
+      return;
+    }
+    seen.add(session.sessionId);
+    const local = localById.get(session.sessionId);
+    merged.push(local ? mergeRemoteSessionWithLocal(local, session) : session);
+  });
+  localSessions.forEach((session) => {
+    if (!session.sessionId || seen.has(session.sessionId)) {
+      return;
+    }
+    seen.add(session.sessionId);
+    merged.push(session);
+  });
+  return merged.sort(compareRecentSessionActivity);
 }
 
 const LOCAL_RECENT_SESSION_LIMIT = 20;
@@ -263,10 +319,10 @@ const LOCAL_RECENT_SESSION_LIMIT = 20;
 /**
  * 本地“新聊天”空草稿只保留一个；已有内容的会话不受影响。
  *
- * 置顶策略：
- * - 新会话 / 空草稿替换 → 置顶
- * - 新一轮 run（runCount 增加）→ 置顶
- * - 同轮流式增量 → 原地更新，避免双任务并发时侧边栏来回跳
+ * 缓存策略：
+ * - 首次写入 / 空草稿替换 / 新一轮 run → 放缓存最前
+ * - 同轮流式增量 → 原地更新
+ * 最终展示顺序由 mergeRecentSessions 按 lastActiveAt 统一决定。
  */
 export function mergeLocalRecentConversations(
   currentLocalConversations: CHAT.ConversationHistory[],
