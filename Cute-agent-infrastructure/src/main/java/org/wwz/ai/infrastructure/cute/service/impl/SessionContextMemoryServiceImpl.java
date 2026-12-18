@@ -2,8 +2,6 @@ package org.wwz.ai.infrastructure.cute.service.impl;
 
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.wwz.ai.domain.agent.ledger.ExecutionLedgerQueryService;
 import org.wwz.ai.domain.agent.ledger.entity.ArtifactRecord;
@@ -20,14 +18,12 @@ import org.wwz.ai.domain.agent.runtime.dto.Message;
 import org.wwz.ai.domain.agent.runtime.llm.content.ModelContent;
 import org.wwz.ai.domain.agent.runtime.dto.tool.ToolCall;
 import org.wwz.ai.domain.agent.runtime.enums.RoleType;
-import org.wwz.ai.domain.agent.runtime.llm.TokenCounter;
 import org.wwz.ai.infrastructure.dao.cute.IArtifactLedgerDao;
 import org.wwz.ai.infrastructure.dao.cute.ILlmInvocationLedgerDao;
 import org.wwz.ai.infrastructure.dao.cute.IToolInvocationLedgerDao;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
-import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -39,51 +35,19 @@ import java.util.stream.Collectors;
 @Service
 public class SessionContextMemoryServiceImpl implements SessionContextMemoryService {
 
-    private static final int DEFAULT_MAX_HISTORY_DIALOGUE_TOKENS = 12000;
-    private static final String HISTORY_DIALOGUE_HEADER = "## 单会话历史记忆";
-    private static final String HISTORY_DIALOGUE_HEADER_WITH_SEPARATOR = HISTORY_DIALOGUE_HEADER + "\n\n";
-
     private final ExecutionLedgerQueryService executionLedgerQueryService;
     private final ILlmInvocationLedgerDao llmInvocationLedgerDao;
     private final IToolInvocationLedgerDao toolInvocationLedgerDao;
     private final IArtifactLedgerDao artifactLedgerDao;
-    private final TokenCounter tokenCounter;
-    private final int maxHistoryDialogueTokens;
 
     public SessionContextMemoryServiceImpl(ExecutionLedgerQueryService executionLedgerQueryService,
                                            ILlmInvocationLedgerDao llmInvocationLedgerDao,
                                            IToolInvocationLedgerDao toolInvocationLedgerDao,
                                            IArtifactLedgerDao artifactLedgerDao) {
-        this(
-                executionLedgerQueryService,
-                llmInvocationLedgerDao,
-                toolInvocationLedgerDao,
-                artifactLedgerDao,
-                DEFAULT_MAX_HISTORY_DIALOGUE_TOKENS
-        );
-    }
-
-    @Autowired
-    public SessionContextMemoryServiceImpl(ExecutionLedgerQueryService executionLedgerQueryService,
-                                           ILlmInvocationLedgerDao llmInvocationLedgerDao,
-                                           IToolInvocationLedgerDao toolInvocationLedgerDao,
-                                           IArtifactLedgerDao artifactLedgerDao,
-                                           @Value("${autobots.autoagent.history-dialogue.max-tokens:12000}") int maxHistoryDialogueTokens) {
         this.executionLedgerQueryService = executionLedgerQueryService;
         this.llmInvocationLedgerDao = llmInvocationLedgerDao;
         this.toolInvocationLedgerDao = toolInvocationLedgerDao;
         this.artifactLedgerDao = artifactLedgerDao;
-        this.tokenCounter = new TokenCounter();
-        this.maxHistoryDialogueTokens = normalizeMaxHistoryDialogueTokens(maxHistoryDialogueTokens);
-    }
-
-    @Override
-    public String buildHistoryDialogue(String sessionId, String currentRequestId) {
-        if (StringUtils.isBlank(sessionId)) {
-            return "";
-        }
-        SessionHistoryMemory sessionHistoryMemory = assembleSessionHistoryMemory(sessionId, currentRequestId);
-        return formatHistoryDialogueWithinTokenBudget(sessionHistoryMemory);
     }
 
     @Override
@@ -318,109 +282,6 @@ public class SessionContextMemoryServiceImpl implements SessionContextMemoryServ
             sessionHistoryMemory.getRuns().add(runHistoryMemory);
         }
         return sessionHistoryMemory;
-    }
-
-    private String formatHistoryDialogueWithinTokenBudget(SessionHistoryMemory sessionHistoryMemory) {
-        if (sessionHistoryMemory == null || sessionHistoryMemory.getRuns() == null || sessionHistoryMemory.getRuns().isEmpty()) {
-            return "";
-        }
-        LinkedList<String> keptRunBlocks = new LinkedList<>();
-        int currentChars = HISTORY_DIALOGUE_HEADER.length();
-        for (int index = sessionHistoryMemory.getRuns().size() - 1; index >= 0; index--) {
-            String runBlock = formatRunHistory(sessionHistoryMemory.getRuns().get(index));
-            keptRunBlocks.addFirst(runBlock);
-            currentChars += runBlock.length()
-                    + (keptRunBlocks.size() == 1
-                    ? HISTORY_DIALOGUE_HEADER_WITH_SEPARATOR.length() - HISTORY_DIALOGUE_HEADER.length()
-                    : "\n\n".length());
-            if (currentChars <= maxHistoryDialogueTokens) {
-                continue;
-            }
-
-            keptRunBlocks.removeFirst();
-            if (keptRunBlocks.isEmpty()) {
-                String truncatedLatestRunBlock = truncateRunBlockToFit(runBlock);
-                if (StringUtils.isNotBlank(truncatedLatestRunBlock)) {
-                    keptRunBlocks.add(truncatedLatestRunBlock);
-                }
-            }
-            break;
-        }
-        return buildHistoryDialogueText(keptRunBlocks);
-    }
-
-    private String buildHistoryDialogueText(List<String> runBlocks) {
-        if (runBlocks == null || runBlocks.isEmpty()) {
-            return HISTORY_DIALOGUE_HEADER;
-        }
-        return HISTORY_DIALOGUE_HEADER_WITH_SEPARATOR + String.join("\n\n", runBlocks);
-    }
-
-    private String formatRunHistory(RunHistoryMemory run) {
-        StringBuilder builder = new StringBuilder();
-        builder.append("### Run ").append(valueOrEmpty(run.getRequestId())).append('\n');
-        if (run.getSessionInputFiles() != null && !run.getSessionInputFiles().isEmpty()) {
-            builder.append("[Session Input Files]\n");
-            for (FileArtifactMemory file : run.getSessionInputFiles()) {
-                builder.append("- fileName=").append(valueOrEmpty(file.getFileName()))
-                        .append(", mimeType=").append(valueOrEmpty(file.getMimeType()))
-                        .append(", fileSize=").append(valueOrEmpty(file.getFileSize()))
-                        .append(", storageKey=").append(valueOrEmpty(file.getStorageKey()))
-                        .append(", downloadUrl=").append(valueOrEmpty(file.getDownloadUrl()))
-                        .append(", previewUrl=").append(valueOrEmpty(file.getPreviewUrl()))
-                        .append('\n');
-            }
-            builder.append('\n');
-        }
-        for (ReactCycleMemory cycle : run.getReactCycles()) {
-            builder.append("[ReAct Cycle ").append(valueOrEmpty(cycle.getInvocationSeq())).append("]\n");
-            builder.append("Thought:\n").append(valueOrEmpty(cycle.getThoughtContent())).append("\n\n");
-            builder.append("Tool Calls:\n");
-            if (cycle.getToolCalls() == null || cycle.getToolCalls().isEmpty()) {
-                builder.append("- none\n\n");
-                continue;
-            }
-            int index = 1;
-            for (ToolCallMemory toolCall : cycle.getToolCalls()) {
-                builder.append(index++).append(". toolName=").append(valueOrEmpty(toolCall.getToolName())).append('\n');
-                builder.append("   toolProvider=").append(valueOrEmpty(toolCall.getToolProvider())).append('\n');
-                builder.append("   inputJson=").append(valueOrEmpty(toolCall.getInputJson())).append('\n');
-                builder.append("   modelContent=").append(valueOrEmpty(
-                        toolCall.getModelContent() == null ? null : toolCall.getModelContent().text())).append('\n');
-                builder.append("Files:\n");
-                if (toolCall.getFiles() == null || toolCall.getFiles().isEmpty()) {
-                    builder.append("- none\n");
-                    continue;
-                }
-                for (FileArtifactMemory file : toolCall.getFiles()) {
-                    builder.append("- artifactRole=").append(valueOrEmpty(file.getArtifactRole()))
-                            .append(", fileName=").append(valueOrEmpty(file.getFileName()))
-                            .append(", mimeType=").append(valueOrEmpty(file.getMimeType()))
-                            .append(", fileSize=").append(valueOrEmpty(file.getFileSize()))
-                            .append(", storageKey=").append(valueOrEmpty(file.getStorageKey()))
-                            .append(", downloadUrl=").append(valueOrEmpty(file.getDownloadUrl()))
-                            .append(", previewUrl=").append(valueOrEmpty(file.getPreviewUrl()))
-                            .append('\n');
-                }
-            }
-            builder.append('\n');
-        }
-        return builder.toString().trim();
-    }
-
-    private String truncateRunBlockToFit(String runBlock) {
-        int remainingTokens = maxHistoryDialogueTokens - tokenCounter.countText(HISTORY_DIALOGUE_HEADER_WITH_SEPARATOR);
-        if (remainingTokens <= 0 || StringUtils.isBlank(runBlock)) {
-            return "";
-        }
-        int truncateLength = Math.min(runBlock.length(), remainingTokens);
-
-        // 当前 TokenCounter 仍按字符数近似计算，因此这里按字符裁剪即可稳定满足预算上限。
-        return runBlock.substring(0, truncateLength).trim();
-    }
-
-    private int normalizeMaxHistoryDialogueTokens(int configuredMaxTokens) {
-        return configuredMaxTokens > 0 ? configuredMaxTokens : DEFAULT_MAX_HISTORY_DIALOGUE_TOKENS;
     }
 
     private FileArtifactMemory toFileArtifactMemory(ArtifactRecord artifactRecord) {

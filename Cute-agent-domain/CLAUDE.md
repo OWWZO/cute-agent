@@ -95,7 +95,7 @@ Cute Phase 1 之后，本模块不再承载 legacy HTTP controller，也不再�
 - `SessionContextMemoryService`、`IWorkspaceImageGenerationService` 仍在 `domain` 定义接口，但其基于 DAO 的技术实现已下沉到 `infrastructure`
 - tool-output 读写与 execution ledger 持久化协作统一依赖 `infrastructure.dao.cute.*`
 - **执行事实主路径是 Execution Ledger**；跨轮 LLM 工作记忆默认 hydrate 自 `working_memory_*` 投影表（`SessionWorkingMemoryService`），与本轮 `Memory` 同构，服务 prompt cache
-- `SessionContextMemoryService.buildHistoryDialogue` 仅兼容/调试；history replay 仍只读 ledger
+- `SessionContextMemoryService.hydrateWorkingMessages` 是账本历史 hydrate 入口；history replay 仍只读 ledger
 - 不得再引入 `ai_agent_message*` 或 transcript block 四表作为运行主账本
 
 ### Channel（IM 渠道）

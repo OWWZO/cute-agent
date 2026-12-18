@@ -3,7 +3,6 @@ package org.wwz.ai.test.domain;
 import org.junit.Assert;
 import org.junit.Test;
 import org.wwz.ai.domain.agent.ledger.model.ArtifactRecordCommand;
-import org.wwz.ai.domain.agent.ledger.model.DialogueRunFinishRecord;
 import org.wwz.ai.domain.agent.ledger.model.DialogueRunStartRecord;
 import org.wwz.ai.domain.agent.ledger.model.ExecutionLedgerConstants;
 import org.wwz.ai.domain.agent.ledger.model.LlmInvocationFinishRecord;
@@ -11,8 +10,6 @@ import org.wwz.ai.domain.agent.ledger.model.LlmInvocationStartRecord;
 import org.wwz.ai.domain.agent.ledger.model.ToolInvocationBatchStartRecord;
 import org.wwz.ai.domain.agent.ledger.model.ToolInvocationFinishRecord;
 import org.wwz.ai.domain.agent.runtime.llm.content.ModelContent;
-import org.wwz.ai.domain.agent.runtime.llm.TokenCounter;
-import org.wwz.ai.infrastructure.cute.service.impl.SessionContextMemoryServiceImpl;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -52,157 +49,6 @@ public class SessionContextMemoryServiceTest {
         Assert.assertEquals("tool-call-2", invocations.get(1).getToolCallId());
         Assert.assertEquals(llmInvocationId2, invocations.get(2).getLlmInvocationId());
         Assert.assertEquals("tool-call-3", invocations.get(2).getToolCallId());
-    }
-
-    @Test
-    public void shouldBuildHistoryDialogueFromSessionLedgerFacts() {
-        ExecutionLedgerFixtureFactory.LedgerTestContext ctx = ExecutionLedgerFixtureFactory.newLedgerTestContext();
-        seedHistoryRun(
-                ctx,
-                "req-memory-001",
-                "session-memory-001",
-                LocalDateTime.of(2026, 5, 4, 11, 0),
-                List.of(fileSeed("brief.txt", "text/plain", 12L, "oss://brief.txt", "https://download/brief.txt", "https://preview/brief.txt")),
-                List.of(cycleSeed(
-                        "react",
-                        1,
-                        "第一轮思考",
-                        List.of(toolSeed(
-                                "tool-call-report-001",
-                                1,
-                                "file_tool",
-                                "{\"query\":\"日报\"}",
-                                "已生成日报",
-                                List.of(fileSeed("report.md", "text/markdown", 128L, "oss://report.md", "https://download/report.md", "https://preview/report.md"))
-                        ))
-                ))
-        );
-        seedHistoryRun(
-                ctx,
-                "req-memory-002",
-                "session-memory-001",
-                LocalDateTime.of(2026, 5, 4, 11, 10),
-                List.of(),
-                List.of(
-                        cycleSeed("react", 1, "第二轮先思考无需工具", List.of()),
-                        cycleSeed(
-                                "react",
-                                2,
-                                "第二轮继续思考后调用工具",
-                                List.of(toolSeed(
-                                        "tool-call-search-001",
-                                        1,
-                                        "deep_search_tool",
-                                        "{\"topic\":\"session memory\"}",
-                                        "已完成搜索",
-                                        List.of()
-                                ))
-                        )
-                )
-        );
-        seedHistoryRun(
-                ctx,
-                "req-memory-003-current",
-                "session-memory-001",
-                LocalDateTime.of(2026, 5, 4, 11, 20),
-                List.of(),
-                List.of(cycleSeed("react", 1, "当前请求不应该被注入", List.of()))
-        );
-
-        SessionContextMemoryServiceImpl service = new SessionContextMemoryServiceImpl(
-                ctx.queryService,
-                ctx.llmDao,
-                ctx.toolDao,
-                ctx.artifactDao
-        );
-
-        String historyDialogue = service.buildHistoryDialogue("session-memory-001", "req-memory-003-current");
-
-        Assert.assertTrue(historyDialogue.startsWith("## 单会话历史记忆"));
-        Assert.assertTrue(historyDialogue.contains("### Run req-memory-001"));
-        Assert.assertTrue(historyDialogue.contains("[Session Input Files]"));
-        Assert.assertTrue(historyDialogue.contains("fileName=brief.txt, mimeType=text/plain, fileSize=12, storageKey=oss://brief.txt, downloadUrl=https://download/brief.txt, previewUrl=https://preview/brief.txt"));
-        Assert.assertTrue(historyDialogue.contains("[ReAct Cycle 1]"));
-        Assert.assertTrue(historyDialogue.contains("Thought:\n第一轮思考"));
-        Assert.assertTrue(historyDialogue.contains("1. toolName=file_tool"));
-        Assert.assertTrue(historyDialogue.contains("toolProvider=local"));
-        Assert.assertTrue(historyDialogue.contains("inputJson={\"query\":\"日报\"}"));
-        Assert.assertTrue(historyDialogue.contains("modelContent=已生成日报"));
-        Assert.assertTrue(historyDialogue.contains("artifactRole=output, fileName=report.md, mimeType=text/markdown, fileSize=128, storageKey=oss://report.md, downloadUrl=https://download/report.md, previewUrl=https://preview/report.md"));
-        Assert.assertTrue(historyDialogue.contains("### Run req-memory-002"));
-        Assert.assertTrue(historyDialogue.contains("Thought:\n第二轮先思考无需工具"));
-        Assert.assertTrue(historyDialogue.contains("Tool Calls:\n- none"));
-        Assert.assertTrue(historyDialogue.contains("Thought:\n第二轮继续思考后调用工具"));
-        Assert.assertTrue(historyDialogue.contains("Files:\n- none"));
-        Assert.assertFalse(historyDialogue.contains("req-memory-003-current"));
-        Assert.assertTrue(historyDialogue.indexOf("### Run req-memory-001") < historyDialogue.indexOf("### Run req-memory-002"));
-    }
-
-    @Test
-    public void shouldReturnEmptyHistoryDialogueWhenSessionIdIsBlank() {
-        ExecutionLedgerFixtureFactory.LedgerTestContext ctx = ExecutionLedgerFixtureFactory.newLedgerTestContext();
-        SessionContextMemoryServiceImpl service = new SessionContextMemoryServiceImpl(
-                ctx.queryService,
-                ctx.llmDao,
-                ctx.toolDao,
-                ctx.artifactDao
-        );
-
-        Assert.assertEquals("", service.buildHistoryDialogue("", "req-blank"));
-        Assert.assertEquals("", service.buildHistoryDialogue(null, "req-blank"));
-    }
-
-    @Test
-    public void shouldTruncateHistoryDialogueByMaxTokensKeepingLatestRuns() {
-        ExecutionLedgerFixtureFactory.LedgerTestContext ctx = ExecutionLedgerFixtureFactory.newLedgerTestContext();
-        seedHistoryRun(
-                ctx,
-                "req-memory-truncate-001",
-                "session-memory-truncate-001",
-                LocalDateTime.of(2026, 5, 4, 12, 0),
-                List.of(),
-                List.of(cycleSeed("react", 1, "旧历史".repeat(40), List.of()))
-        );
-        seedHistoryRun(
-                ctx,
-                "req-memory-truncate-002",
-                "session-memory-truncate-001",
-                LocalDateTime.of(2026, 5, 4, 12, 10),
-                List.of(),
-                List.of(cycleSeed("react", 1, "中间历史".repeat(30), List.of()))
-        );
-        seedHistoryRun(
-                ctx,
-                "req-memory-truncate-003",
-                "session-memory-truncate-001",
-                LocalDateTime.of(2026, 5, 4, 12, 20),
-                List.of(),
-                List.of(cycleSeed("react", 1, "最新历史".repeat(40), List.of()))
-        );
-        seedHistoryRun(
-                ctx,
-                "req-memory-truncate-004-current",
-                "session-memory-truncate-001",
-                LocalDateTime.of(2026, 5, 4, 12, 30),
-                List.of(),
-                List.of(cycleSeed("react", 1, "当前请求不应该被注入", List.of()))
-        );
-
-        SessionContextMemoryServiceImpl service = new SessionContextMemoryServiceImpl(
-                ctx.queryService,
-                ctx.llmDao,
-                ctx.toolDao,
-                ctx.artifactDao,
-                260
-        );
-
-        String historyDialogue = service.buildHistoryDialogue("session-memory-truncate-001", "req-memory-truncate-004-current");
-
-        Assert.assertTrue(historyDialogue.startsWith("## 单会话历史记忆"));
-        Assert.assertTrue(historyDialogue.contains("### Run req-memory-truncate-003"));
-        Assert.assertFalse(historyDialogue.contains("### Run req-memory-truncate-001"));
-        Assert.assertFalse(historyDialogue.contains("req-memory-truncate-004-current"));
-        Assert.assertTrue(new TokenCounter().countText(historyDialogue) <= 260);
     }
 
     private Long createRun(ExecutionLedgerFixtureFactory.LedgerTestContext ctx,
@@ -250,71 +96,6 @@ public class SessionContextMemoryServiceTest {
                 .finishedAt(startedAt.plusSeconds(1))
                 .build());
         return llmInvocationId;
-    }
-
-    private void seedHistoryRun(ExecutionLedgerFixtureFactory.LedgerTestContext ctx,
-                                String requestId,
-                                String sessionId,
-                                LocalDateTime startedAt,
-                                List<FileSeed> inputFiles,
-                                List<CycleSeed> cycles) {
-        Long runId = createRun(ctx, requestId, sessionId, startedAt);
-        recordInputFiles(ctx, runId, requestId, inputFiles);
-        int cycleIndex = 0;
-        for (CycleSeed cycle : cycles) {
-            cycleIndex += 1;
-            Long llmInvocationId = createLlmInvocation(
-                    ctx,
-                    runId,
-                    requestId,
-                    cycleIndex,
-                    cycle.thoughtContent,
-                    startedAt.plusMinutes(cycleIndex)
-            );
-            createToolInvocations(
-                    ctx,
-                    runId,
-                    requestId,
-                    sessionId,
-                    llmInvocationId,
-                    cycle.tools,
-                    startedAt.plusMinutes(cycleIndex).plusSeconds(10)
-            );
-        }
-        ctx.recorder.finishRun(DialogueRunFinishRecord.builder()
-                .runId(runId)
-                .requestId(requestId)
-                .status(ExecutionLedgerConstants.STATUS_SUCCESS)
-                .finalSummaryText("summary:" + requestId)
-                .finishedAt(startedAt.plusMinutes(cycles.size() + 1L))
-                .build());
-    }
-
-    private void recordInputFiles(ExecutionLedgerFixtureFactory.LedgerTestContext ctx,
-                                  Long runId,
-                                  String requestId,
-                                  List<FileSeed> inputFiles) {
-        if (inputFiles == null || inputFiles.isEmpty()) {
-            return;
-        }
-        List<ArtifactRecordCommand> records = new ArrayList<>();
-        for (FileSeed file : inputFiles) {
-            records.add(ArtifactRecordCommand.builder()
-                    .runId(runId)
-                    .requestId(requestId)
-                    .artifactRole(ExecutionLedgerConstants.ARTIFACT_ROLE_INPUT)
-                    .visibility(ExecutionLedgerConstants.VISIBILITY_VISIBLE)
-                    .sourceType(ExecutionLedgerConstants.SOURCE_TYPE_USER_UPLOAD)
-                    .sourceName(ExecutionLedgerConstants.SOURCE_TYPE_USER_UPLOAD)
-                    .fileName(file.fileName)
-                    .storageKey(file.storageKey)
-                    .downloadUrl(file.downloadUrl)
-                    .previewUrl(file.previewUrl)
-                    .mimeType(file.mimeType)
-                    .fileSize(file.fileSize)
-                    .build());
-        }
-        ctx.recorder.recordArtifacts(records);
     }
 
     private void createToolInvocations(ExecutionLedgerFixtureFactory.LedgerTestContext ctx,
@@ -385,8 +166,20 @@ public class SessionContextMemoryServiceTest {
         }
     }
 
-    private CycleSeed cycleSeed(String agentName, int invocationSeq, String thoughtContent, List<ToolSeed> tools) {
-        return new CycleSeed(agentName, invocationSeq, thoughtContent, tools);
+    private record ToolSeed(String toolCallId,
+                             int dispatchIndex,
+                             String toolName,
+                             String inputJson,
+                             String modelContentText,
+                             List<FileSeed> files) {
+    }
+
+    private record FileSeed(String fileName,
+                             String mimeType,
+                             Long fileSize,
+                             String storageKey,
+                             String downloadUrl,
+                             String previewUrl) {
     }
 
     private ToolSeed toolSeed(String toolCallId,
@@ -396,33 +189,5 @@ public class SessionContextMemoryServiceTest {
                               String modelContentText,
                               List<FileSeed> files) {
         return new ToolSeed(toolCallId, dispatchIndex, toolName, inputJson, modelContentText, files);
-    }
-
-    private FileSeed fileSeed(String fileName,
-                              String mimeType,
-                              Long fileSize,
-                              String storageKey,
-                              String downloadUrl,
-                              String previewUrl) {
-        return new FileSeed(fileName, mimeType, fileSize, storageKey, downloadUrl, previewUrl);
-    }
-
-    private record CycleSeed(String agentName, int invocationSeq, String thoughtContent, List<ToolSeed> tools) {
-    }
-
-    private record ToolSeed(String toolCallId,
-                            int dispatchIndex,
-                            String toolName,
-                            String inputJson,
-                            String modelContentText,
-                            List<FileSeed> files) {
-    }
-
-    private record FileSeed(String fileName,
-                            String mimeType,
-                            Long fileSize,
-                            String storageKey,
-                            String downloadUrl,
-                            String previewUrl) {
     }
 }
