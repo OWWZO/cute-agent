@@ -112,6 +112,7 @@ public class AgentToolCollectionFactoryTest {
                 .anyMatch(name -> name.endsWith("__remote_tool") || "remote_tool".equals(name)
                         || name.contains("remote_tool")));
         Assert.assertTrue(toolCollection.getToolMap().containsKey("ListMcpResources"));
+        Assert.assertTrue(toolCollection.getToolMap().containsKey("ListMcpResourceTemplates"));
         Assert.assertTrue(toolCollection.getToolMap().containsKey("ReadMcpResource"));
         Assert.assertFalse(toolCollection.getToolMap().containsKey("code_interpreter"));
         Assert.assertFalse(toolCollection.getToolMap().containsKey("multimodalagent_tool"));
@@ -660,6 +661,8 @@ public class AgentToolCollectionFactoryTest {
         String defaults = colon < 0 ? "" : fallback.substring(colon + 1, fallback.length() - 1);
         Assert.assertTrue("@Value 兜底白名单缺少 code_mode",
                 Arrays.asList(defaults.split(",")).contains("code_mode"));
+        Assert.assertTrue("@Value 兜底白名单缺少 ListMcpResourceTemplates",
+                Arrays.asList(defaults.split(",")).contains("ListMcpResourceTemplates"));
     }
 
     private AgentContext buildAgentContextWithCodeMode(boolean enabled, CodeModeExecutorPort executorPort) {

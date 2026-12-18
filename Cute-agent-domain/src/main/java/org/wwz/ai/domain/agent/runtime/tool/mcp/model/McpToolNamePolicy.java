@@ -14,21 +14,28 @@ public final class McpToolNamePolicy {
     private static final Pattern INVALID_SEGMENT_CHARS = Pattern.compile("[^a-zA-Z0-9_-]");
     /** 片段内不允许出现 "__"，否则 FQ 名无法再按首个分隔符还原 server。 */
     private static final Pattern UNDERSCORE_RUN = Pattern.compile("_{2,}");
+    /** 首尾下划线会和 FQ 名的 "__" 分隔符粘连，必须去掉。 */
+    private static final Pattern LEADING_OR_TRAILING_UNDERSCORES = Pattern.compile("^_+|_+$");
 
     private McpToolNamePolicy() {
     }
 
     /**
      * 规范化 server / tool 片段：非 [a-zA-Z0-9_-] 替换为下划线，截断到 64。
+     * <p>片段必须保留可识别字符：纯中文名替换后会只剩 {@code _}，
+     * 与 FQ 名的 {@code __} 分隔符冲突，导致 server/tool 无法还原；
+     * 这种情况回退为稳定的 ASCII 标识。</p>
      */
     public static String normalizeSegment(String raw) {
         if (raw == null || raw.isBlank()) {
             return "unknown";
         }
-        String normalized = INVALID_SEGMENT_CHARS.matcher(raw.trim()).replaceAll("_");
+        String trimmed = raw.trim();
+        String normalized = INVALID_SEGMENT_CHARS.matcher(trimmed).replaceAll("_");
         normalized = UNDERSCORE_RUN.matcher(normalized).replaceAll("_");
+        normalized = LEADING_OR_TRAILING_UNDERSCORES.matcher(normalized).replaceAll("");
         if (normalized.isEmpty()) {
-            return "unknown";
+            return "s" + Integer.toUnsignedString(trimmed.hashCode(), 36);
         }
         return normalized.length() > 64 ? normalized.substring(0, 64) : normalized;
     }

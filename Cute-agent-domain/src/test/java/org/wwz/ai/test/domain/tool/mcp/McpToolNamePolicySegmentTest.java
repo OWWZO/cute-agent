@@ -31,4 +31,20 @@ public class McpToolNamePolicySegmentTest {
         Assert.assertEquals("mcp__server-1__read_file",
                 McpToolNamePolicy.buildQualifiedName("server-1", "read_file"));
     }
+
+    /**
+     * 纯中文服务名替换后只剩 "_"，会和 FQ 名的 "__" 分隔符粘连，
+     * 必须回退成稳定的 ASCII 片段，且首尾不能留下下划线。
+     */
+    @Test
+    public void nonAsciiSegmentFallsBackToStableAscii() {
+        String server = McpToolNamePolicy.normalizeSegment("高德地图");
+        Assert.assertFalse(server.startsWith("_"));
+        Assert.assertFalse(server.endsWith("_"));
+        Assert.assertEquals(server, McpToolNamePolicy.normalizeSegment("高德地图"));
+
+        String qualified = McpToolNamePolicy.buildQualifiedName("高德地图", "maps_weather");
+        Assert.assertEquals(server, McpToolNamePolicy.parseServerKey(qualified));
+        Assert.assertTrue(McpToolNamePolicy.isQualifiedName(qualified));
+    }
 }
