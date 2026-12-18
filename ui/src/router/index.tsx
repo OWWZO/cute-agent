@@ -106,8 +106,9 @@ const router = createBrowserRouter([
             element: <Navigate to={`${ROUTES.HOME}?view=image-generation`} replace />,
           },
           {
-            path: ROUTES.WORKSPACE_SOP,
-            element: <Navigate to={`${ROUTES.HOME}?view=sop`} replace />,
+            // SOP 已下线（2026-12-18）：旧地址回首页，不落 404
+            path: "/workspace/sop",
+            element: <Navigate to={ROUTES.HOME} replace />,
           },
           {
             path: ROUTES.WORKSPACE_SUB_AGENTS,

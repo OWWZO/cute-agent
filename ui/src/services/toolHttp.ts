@@ -1,7 +1,7 @@
 /**
  * cute-tool 管理接口的共享传输层。
  *
- * 只收敛 MRAG / SOP 两个 service 里逐行相同的「地址归一、形状读取、错误文案、响应解析」，
+ * 只收敛 MRAG service 里逐行相同的「地址归一、形状读取、错误文案、响应解析」，
  * 不接管业务码判定：MRAG 要求 `code === 200`，SOP 允许裸 `data`，策略留在各自 service。
  */
 import { normalizeToolBaseUrlForBrowser } from "@/utils/fileUrl";

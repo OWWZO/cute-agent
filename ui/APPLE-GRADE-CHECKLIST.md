@@ -14,7 +14,7 @@
 | 1 | token 唯一真相源 | 已验收 | codemod 99 文件 1623 处任意值直引映射到语义工具类（等值 inline 映射，零视觉变化）；修未定义 token、消同名不同值、命名阴影映射 token 刻度；check:tokens 新增防回潮规则（侧边栏宽度变量豁免，侧边栏不改） |
 | 2 | 品牌蓝 Apple 化 + 主按钮收敛 | 已验收 | --color-action/--primary 同为 #007AFF（暗 #0A84FF），hover/soft/bd 同源派生；链接/ring/dot-pulse 收敛；侧边栏灰未动 |
 | 3 | B 套标题升格 32–36px | 已验收 | WorkspaceAdminHeader 标题 32px/600/-0.02em、去 kicker，六页共用；容器 token 三档；生图标题与侧栏统一并补描述；侧边栏未动 |
-| 4 | 机器人收敛 / SOP 删除 | 待办 | 登录页不改造 |
+| 4 | 机器人收敛 / SOP 删除 | 已验收 | SOP 页面/service/view/路由全删，旧地址回首页；机器人套 admin 骨架+token+EmptyState，扫码改共享 Dialog；Home overflow 反转逻辑修双滚动。登录页未动 |
 | 5 | 工具兜底 + legacy 卡迁移 | 待办 | |
 | 6 | 字体收敛（Inter + mono 中文兜底） | 待办 | |
 | 7 | 圆角/阴影/材质封口 | 待办 | |

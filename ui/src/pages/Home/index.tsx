@@ -120,7 +120,6 @@ const LazyWorkspaceMRag = lazy(() => import("@/pages/WorkspaceMRag"));
 const LazyWorkspaceImageGeneration = lazy(
   () => import("@/pages/WorkspaceImageGeneration")
 );
-const LazyWorkspaceSop = lazy(() => import("@/pages/WorkspaceSop"));
 const LazySubAgentAdmin = lazy(() => import("@/pages/SubAgentAdmin"));
 const LazyModelAdmin = lazy(() => import("@/pages/ModelAdmin"));
 const LazyCapabilityLibrary = lazy(() => import("@/pages/CapabilityLibrary"));
@@ -576,19 +575,12 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
     exit: { opacity: 0, transition: { duration: 0 } },
   };
 
+  // 欢迎态 chat 是唯一需要外层滚动的视图，其余视图（含机器人/复盘）
+  // 都由页面内部滚动，避免枚举漏项造成双滚动。
   const contentContainerClassName =
-    activeView === "chat" && canRenderChatView
-      ? "min-h-0 flex-1 overflow-hidden"
-      : activeView === "mrag" ||
-          activeView === "image-generation" ||
-          activeView === "sop" ||
-          activeView === "sub-agents" ||
-           activeView === "models" ||
-           activeView === "capabilities" ||
-           activeView === "tools" ||
-           activeView === "featured"
-        ? "min-h-0 flex-1 overflow-hidden"
-        : "min-h-0 flex-1 overflow-auto";
+    activeView === "chat" && !canRenderChatView
+      ? "min-h-0 flex-1 overflow-auto"
+      : "min-h-0 flex-1 overflow-hidden";
 
   useEffect(() => {
     // Session data loads after the app has completed its silent cookie refresh.
@@ -1464,10 +1456,6 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
             ) : activeView === "image-generation" ? (
               <WorkspaceContent>
                 <LazyWorkspaceImageGeneration embedded />
-              </WorkspaceContent>
-            ) : activeView === "sop" ? (
-              <WorkspaceContent>
-                <LazyWorkspaceSop embedded />
               </WorkspaceContent>
             ) : activeView === "sub-agents" ? (
               <WorkspaceContent>
