@@ -14,16 +14,15 @@ import java.util.Map;
 /**
  * 锁定 {@link BskRelayWebSocketHandler} 的帧路由：bsk 帧闭环，
  * 绝不进入 {@code BrowserRelayFrameMapper}（会把 bsk 扁平响应帧误读成
- * Cute 命令结果）。旧帧委托给 legacy delegate。
+ * Cute 命令结果）。非 bsk 旧帧只忽略，不转交旧命令处理器。
  */
 public class BskRelayWebSocketHandlerTest {
 
     private final FakeSession session = new FakeSession("sess-1");
     private final BskFrameRelay relay = new BskFrameRelay(
             new BskSessionQueue(), new BskHandshakeResponder(), 0);
-    private final List<String> legacyFrames = new ArrayList<>();
     private final BskRelayWebSocketHandler handler =
-            new BskRelayWebSocketHandler(relay, (wsSession, payload) -> legacyFrames.add(payload));
+            new BskRelayWebSocketHandler(relay);
 
     @Test
     public void handshakeFrameIsAnsweredAndConnectionOnline() {
@@ -33,7 +32,7 @@ public class BskRelayWebSocketHandlerTest {
         Assert.assertEquals(1, session.sent.size());
         Assert.assertTrue(session.sent.get(0).contains("browser-skill-daemon"));
         Assert.assertTrue(relay.isOnline("sess-1"));
-        Assert.assertTrue(legacyFrames.isEmpty());
+        Assert.assertFalse(session.closed);
     }
 
     @Test
@@ -45,7 +44,6 @@ public class BskRelayWebSocketHandlerTest {
         Assert.assertTrue(session.closed);
         Assert.assertEquals(CloseStatus.POLICY_VIOLATION, session.closeStatus);
         Assert.assertFalse(relay.isOnline("sess-1"));
-        Assert.assertTrue(legacyFrames.isEmpty());
     }
 
     @Test
@@ -57,15 +55,7 @@ public class BskRelayWebSocketHandlerTest {
         handler.handleTextMessage(session, new TextMessage("{\"id\":\"rpc-1\",\"result\":{\"ok\":true}}"));
 
         Assert.assertFalse(relay.isPending("rpc-1"));
-        Assert.assertTrue("bsk 响应绝不能落到 Cute 旧路径", legacyFrames.isEmpty());
         Assert.assertFalse(session.closed);
-    }
-
-    @Test
-    public void cuteLegacyFrameIsDelegated() {
-        handler.afterConnectionEstablished(session);
-        handler.handleTextMessage(session, new TextMessage("{\"type\":\"hello\"}"));
-        Assert.assertEquals(List.of("{\"type\":\"hello\"}"), legacyFrames);
     }
 
     @Test
@@ -74,7 +64,14 @@ public class BskRelayWebSocketHandlerTest {
         handler.handleTextMessage(session, new TextMessage(handshakeJson("hs-1")));
         handler.handleTextMessage(session, new TextMessage("{\"event\":\"system.heartbeat\",\"payload\":{}}"));
         Assert.assertFalse(session.closed);
-        Assert.assertTrue(legacyFrames.isEmpty());
+    }
+
+    @Test
+    public void cuteLegacyFrameIsIgnoredWithoutClosing() {
+        handler.afterConnectionEstablished(session);
+        handler.handleTextMessage(session, new TextMessage("{\"type\":\"hello\"}"));
+        Assert.assertFalse(session.closed);
+        Assert.assertEquals(0, session.sent.size());
     }
 
     @Test
@@ -97,14 +94,6 @@ public class BskRelayWebSocketHandlerTest {
         Assert.assertNotNull(pending);
         Assert.assertEquals("protocol_error", pending.join().getString("code"));
         Assert.assertFalse(relay.isOnline("sess-1"));
-    }
-
-    @Test
-    public void noLegacyDelegateIgnoresLegacyFrames() {
-        BskRelayWebSocketHandler solo = new BskRelayWebSocketHandler(relay);
-        solo.afterConnectionEstablished(session);
-        solo.handleTextMessage(session, new TextMessage("{\"type\":\"ping\"}"));
-        Assert.assertFalse(session.closed);
     }
 
     @Test

@@ -25,9 +25,8 @@ import java.util.concurrent.ConcurrentHashMap;
  *   <li>bsk 帧（请求 / 响应 / 事件）在本类内闭环处理，
  *       绝不进入 {@code BrowserRelayFrameMapper}——那个 mapper 会把
  *       bsk 的扁平 {@code {id, result}} 帧误读成 Cute 命令结果。</li>
- *   <li>仅当帧被分类为 {@link BskFrameKind#CUTE_LEGACY} 时才委托给
- *       {@code BrowserRelayHub}。bsk 专用端点下这条路径正常不会命中，
- *       但保留它可以让旧扩展误连本端点时的行为与旧端点一致。</li>
+ *   <li>非 bsk 的旧帧会被分类为 {@link BskFrameKind#CUTE_LEGACY}，本端点只忽略并记录
+ *       debug 日志，不转交任何旧命令处理器。</li>
  * </ul>
  *
  * <p>实现 {@link SubProtocolCapable} 以便 Spring 的握手处理器回显
@@ -40,33 +39,17 @@ import java.util.concurrent.ConcurrentHashMap;
 public class BskRelayWebSocketHandler extends TextWebSocketHandler implements SubProtocolCapable {
 
     private final BskFrameRelay relay;
-    private final LegacyDelegate legacyDelegate;
-
     /** 每条连接的握手前状态缓存：sessionId → attributes 快照（供 SubProtocolCapable）。 */
     private final Map<String, Map<String, Object>> sessionAttributes = new ConcurrentHashMap<>();
-
-    /** Cute 旧帧的委托 seam；默认走 {@code BrowserRelayHub}。 */
-    public interface LegacyDelegate {
-        void onText(WebSocketSession session, String payload);
-    }
 
     /**
      * 类中有两个构造器，必须显式标注由容器使用的这一个；
      * 否则 Spring 会回落到无参构造并抛 No default constructor found
      * （与 {@code BrowserRelayHub} 的同款坑一致）。
-     *
-     * <p>{@code LegacyDelegate} 只在测试里注入
-     * （生产没有 Cute 旧帧会连到 bsk 专用端点的场景），不注册为 bean。
-     * 生产走 {@code legacyDelegate == null} 的分支，旧帧仅记录 debug 日志。</p>
      */
     @Autowired
     public BskRelayWebSocketHandler(BskFrameRelay relay) {
-        this(relay, null);
-    }
-
-    public BskRelayWebSocketHandler(BskFrameRelay relay, LegacyDelegate legacyDelegate) {
         this.relay = relay;
-        this.legacyDelegate = legacyDelegate;
     }
 
     @Override
@@ -102,11 +85,7 @@ public class BskRelayWebSocketHandler extends TextWebSocketHandler implements Su
                 }
             }
             case CUTE_LEGACY -> {
-                if (legacyDelegate != null) {
-                    legacyDelegate.onText(session, payload);
-                } else {
-                    log.debug("bsk endpoint ignoring cute-legacy frame on session {}", session.getId());
-                }
+                log.debug("bsk endpoint ignoring cute-legacy frame on session {}", session.getId());
             }
             case UNKNOWN -> closeQuietly(session, CloseStatus.BAD_DATA);
         }
