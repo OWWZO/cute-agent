@@ -38,7 +38,7 @@ import {
   type OpenToolPreviewHandler,
 } from "@/components/Dialogue/tools/toolPreviewSource";
 import { useWorkspaceTabIntents } from "./workspaceTabIntents";
-import { Spinner } from "@/components/ui/spinner";
+import { MoonSpinner } from "@/components/ui/MoonSpinner";
 import SessionTaskComposerBar from "./SessionTaskComposerBar";
 import SessionQueueBar from "./SessionQueueBar";
 import { VirtualizedTurnList, type VirtualTurnPosition } from "./VirtualizedTurnList";
@@ -2057,8 +2057,7 @@ const ChatView: CuteType.FC<Props> = (props) => {
               role="status"
               aria-live="polite"
             >
-              <Spinner className="size-4" aria-label="正在等待回复" />
-              <span className="text-ui-sm">正在等待回复…</span>
+              <MoonSpinner label="正在等待回复…" />
             </div>
           ) : null}
         </>
@@ -2130,8 +2129,7 @@ const ChatView: CuteType.FC<Props> = (props) => {
             role="status"
             aria-live="polite"
           >
-            <Spinner className="size-4" aria-label="正在等待回复" />
-              <span className="text-ui-sm">正在等待回复…</span>
+            <MoonSpinner label="正在等待回复…" />
           </div>
         ) : null}
       </>

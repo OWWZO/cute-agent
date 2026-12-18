@@ -3404,3 +3404,39 @@
 }
 
 }
+
+/* Kimi MoonSpinner */
+.ui-moon {
+  display: inline-block;
+  position: relative;
+  line-height: 1;
+  user-select: none;
+  flex: none;
+}
+.ui-moon--sm { width: 14px; height: 14px; font-size: 14px; }
+.ui-moon--md { width: 18px; height: 18px; font-size: 18px; }
+.ui-moon--lg { width: 24px; height: 24px; font-size: 24px; }
+.ui-moon__frame {
+  position: absolute;
+  inset: 0;
+  display: block;
+  text-align: center;
+  opacity: 0;
+  animation-name: ui-moon-frame;
+  /* 时长由 MoonSpinner.tsx 按帧数 × 帧时长计算后下发 */
+  animation-duration: var(--moon-duration);
+  animation-timing-function: steps(1, end);
+  animation-iteration-count: infinite;
+  animation-delay: var(--moon-frame-delay);
+}
+.ui-moon--fast .ui-moon__frame {
+  animation-duration: var(--moon-duration-fast);
+  animation-delay: var(--moon-frame-fast-delay);
+}
+@keyframes ui-moon-frame {
+  0%, 12.49% { opacity: 1; }
+  12.5%, 100% { opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ui-moon__frame { animation: none; opacity: 0; }
+  .ui-moon__frame:nth-child(4) { opacity: 1; }
