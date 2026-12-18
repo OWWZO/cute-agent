@@ -82,6 +82,7 @@ superseded_by:
 | `MYSQL_PASSWORD` / `MYSQL_ROOT_PASSWORD` | 数据库凭证 | 不写入文档或 Git |
 | `OPENAI_API_KEY` / `OPENAI_BASE_URL` | 模型调用 | 缺凭证时停止启动，不猜值 |
 | `CUTE_TOOL_BASE_URL` | Java 访问 Python 工具服务 | Compose 内为 `http://cute-tool:1601` |
+| `WEB_FETCH_SMART_EXTRACT` | 生产环境 WebFetch 是否启用二次模型提炼 | 默认 `false`；WebFetch 默认只返回抓取正文且入参只需要 `url`，设为 `true` 才启用模型提炼 |
 | `WEB_PORT` | 前端 / Nginx 暴露端口 | Compose 默认 `3000` |
 | `llm.default.api_mode` | 默认协议模式 | 与 `specs/031` 的 fail-closed 规则一起看 |
 

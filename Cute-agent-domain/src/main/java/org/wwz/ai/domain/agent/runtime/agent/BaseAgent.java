@@ -150,7 +150,9 @@ public abstract class BaseAgent {
 
     protected void ensureQueryMessage() {
         if (getMemory().getLastMessage() == null) {
-            String seed = context.getQuery() == null ? "" : context.getQuery();
+            String seed = StringUtils.isNotBlank(context.getModelQuery())
+                    ? context.getModelQuery()
+                    : context.getQuery() == null ? "" : context.getQuery();
             getMemory().addMessage(Message.userMessage(seed, null));
         }
     }
@@ -285,9 +287,10 @@ public abstract class BaseAgent {
             }
             seedSessionContextMessages();
         }
-        appendTurnFileContextMessage();
         if (query != null && !query.isEmpty()) {
-            String userContent = query;
+            String userContent = StringUtils.isNotBlank(context == null ? null : context.getModelQuery())
+                    ? context.getModelQuery()
+                    : query;
             // 深度记忆 prefetch 挂在 user 侧围栏；skip_memory 不注入
             if (context != null
                     && !Boolean.TRUE.equals(context.getSkipMemory())
@@ -785,28 +788,6 @@ public abstract class BaseAgent {
                     null));
         }
     }
-
-    /**
-     * 本轮上传附件清单只进入模型消息链，位于用户 query 之前。
-     * 必须在 working memory 替换 / session_env 初始化之后调用，否则会被历史替换掉。
-     */
-    protected void appendTurnFileContextMessage() {
-        if (context == null || memory == null) {
-            return;
-        }
-        String fileContext = StringUtils.trimToNull(context.getTurnFileContext());
-        if (fileContext == null) {
-            return;
-        }
-        memory.addMessage(Message.modelOnlyUserMessage(
-                fileContext,
-                Message.MODEL_ONLY_KIND_FILE_CONTEXT
-        ));
-    }
-
-
-
-
 
     protected void initializePromptsWithHistoryOnlyInSystem(Map<String, String> systemPromptMap,
                                                             Map<String, String> nextStepPromptMap,

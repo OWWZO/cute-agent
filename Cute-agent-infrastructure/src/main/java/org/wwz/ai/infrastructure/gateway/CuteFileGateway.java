@@ -9,6 +9,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 import org.springframework.web.multipart.MultipartFile;
 import org.wwz.ai.domain.agent.cute.config.CuteConfig;
+import org.wwz.ai.domain.agent.runtime.artifact.WorkspaceRelativePath;
 import org.wwz.ai.infrastructure.gateway.dto.ConversationUploadFileDTO;
 import okio.BufferedSink;
 
@@ -17,6 +18,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.UUID;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.concurrent.TimeUnit;
@@ -92,11 +94,19 @@ public class CuteFileGateway {
             throw new IllegalStateException("autobots.autoagent.code_interpreter_url 未配置");
         }
 
-            String resolvedName = StringUtils.hasText(originalFileName) ? originalFileName.trim() : "uploaded-file";
+        String resolvedName = StringUtils.hasText(originalFileName) ? originalFileName.trim() : "uploaded-file";
         try {
             MediaType mediaType = resolveMediaType(contentType);
             StreamingInputStreamRequestBody fileBody = new StreamingInputStreamRequestBody(content, mediaType, size);
-            return uploadBinary(sessionId, resolvedName, mediaType, fileBody, size, contentType);
+            return uploadBinary(
+                    sessionId,
+                    resolvedName,
+                    mediaType,
+                    fileBody,
+                    size,
+                    contentType,
+                    buildUploadRelativePath(resolvedName)
+            );
         } catch (IOException e) {
             log.error("对话附件上传异常 sessionId={}, fileName={}", sessionId, resolvedName, e);
             throw new IllegalStateException("文件服务调用失败", e);
@@ -125,7 +135,8 @@ public class CuteFileGateway {
                     mediaType,
                     RequestBody.create(mediaType, content),
                     content.length,
-                    contentType
+                    contentType,
+                    null
             );
         } catch (IOException e) {
             log.error("二进制产物上传异常 sessionId={}, fileName={}", sessionId, originalFileName, e);
@@ -138,19 +149,23 @@ public class CuteFileGateway {
                                                    MediaType mediaType,
                                                    RequestBody fileBody,
                                                    long fileSize,
-                                                   String contentType) throws IOException {
+                                                   String contentType,
+                                                   String relativePath) throws IOException {
         // gateway 只负责把 domain 文件对象翻译成 cute-tool 的 multipart 协议，不在此处持久化文件内容。
         String baseUrl = cuteConfig.getCodeInterpreterUrl();
         if (!StringUtils.hasText(baseUrl)) {
             throw new IllegalStateException("autobots.autoagent.code_interpreter_url 未配置");
         }
         String uploadUrl = trimTrailingSlash(baseUrl) + "/v1/file_tool/upload_file_data";
-        MultipartBody requestBody = new MultipartBody.Builder()
+        MultipartBody.Builder requestBodyBuilder = new MultipartBody.Builder()
                 .setType(MultipartBody.FORM)
                 // 下游用 requestId 作为文件归属范围；这里传 sessionId 以保持会话内附件隔离。
                 .addFormDataPart("requestId", sessionId)
-                .addFormDataPart("file", originalFileName, fileBody)
-                .build();
+                .addFormDataPart("file", originalFileName, fileBody);
+        if (StringUtils.hasText(relativePath)) {
+            requestBodyBuilder.addFormDataPart("relativePath", relativePath);
+        }
+        MultipartBody requestBody = requestBodyBuilder.build();
         Request request = new Request.Builder()
                 .url(uploadUrl)
                 .post(requestBody)
@@ -174,6 +189,13 @@ public class CuteFileGateway {
                     : null;
             String resourceKey = buildStableResourceKey(sessionId, originalFileName, fileSize, sha256Hex);
             Long responseSize = result.getLong("fileSize");
+            String returnedRelativePath = firstText(
+                    result.getString("relativePath"),
+                    relativePath
+            );
+            if (!StringUtils.hasText(returnedRelativePath)) {
+                throw new IllegalStateException("文件服务未返回工作区路径");
+            }
             return ConversationUploadFileDTO.of(
                     originalFileName,
                     previewUrl,
@@ -183,9 +205,31 @@ public class CuteFileGateway {
                     previewUrl,
                     resourceKey,
                     contentType,
-                    originalFileName
+                    originalFileName,
+                    returnedRelativePath
             );
         }
+    }
+
+    static String buildUploadRelativePath(String originalFileName) {
+        String name = StringUtils.hasText(originalFileName)
+                ? originalFileName.trim().replace('\\', '/')
+                : "uploaded-file";
+        int slash = name.lastIndexOf('/');
+        if (slash >= 0) {
+            name = name.substring(slash + 1);
+        }
+        name = name.replaceAll("[\\\\/:*?\"<>|\\p{Cntrl}]", "_").trim();
+        if (!StringUtils.hasText(name) || ".".equals(name) || "..".equals(name)) {
+            name = "uploaded-file";
+        }
+        String token = UUID.randomUUID().toString().replace("-", "").substring(0, 12);
+        String relativePath = WorkspaceRelativePath.sanitize(
+                "attachments/" + token + "/" + name
+        );
+        return StringUtils.hasText(relativePath)
+                ? relativePath
+                : "attachments/" + token + "/uploaded-file";
     }
 
     private String trimTrailingSlash(String value) {

@@ -31,4 +31,6 @@ public class ConversationUploadedFile {
     private String mimeType;
     /** 客户端上传时的原始文件名。 */
     private String originFileName;
+    /** 文件服务落盘后的工作区相对路径。 */
+    private String relativePath;
 }

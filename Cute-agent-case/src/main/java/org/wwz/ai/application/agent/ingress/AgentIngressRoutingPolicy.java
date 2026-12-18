@@ -1,6 +1,8 @@
 package org.wwz.ai.application.agent.ingress;
 
 import org.apache.commons.lang3.StringUtils;
+import org.wwz.ai.application.agent.query.GptQueryCommand;
+import org.wwz.ai.domain.agent.runtime.tool.workspace.AssetPlaceholderExpander;
 import org.wwz.ai.types.agent.exception.AgentConcurrentRunException;
 
 /**
@@ -43,6 +45,15 @@ public final class AgentIngressRoutingPolicy {
 
     public static boolean canConvertConcurrent(AgentIngressCommand command,
                                                AgentConcurrentRunException exception) {
+        GptQueryCommand gptQuery = command.getGptQueryCommand();
+        if (gptQuery != null
+                && gptQuery.getSessionFiles() != null
+                && !gptQuery.getSessionFiles().isEmpty()) {
+            return false;
+        }
+        if (AssetPlaceholderExpander.hasPlaceholder(command.getQuery())) {
+            return false;
+        }
         return isNewProtocol(command)
                 && StringUtils.isNotBlank(exception.getActiveSessionId())
                 && StringUtils.equals(exception.getActiveSessionId(), command.getSessionId());

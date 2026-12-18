@@ -221,10 +221,10 @@ public class AgentContext {
     String basePrompt;
 
     /**
-     * 本轮上传附件清单，仅用于在用户 query 前注入一条模型可见消息。
-     * 由 Prepare 在附件物化后写入，不进入用户 query 或 system prompt。
+     * 本轮模型可见 query：附件占位符在 Prepare 物化后原位展开为 asset token。
+     * 用户可见 query 仍保留简洁占位符，不在这里改写。
      */
-    String turnFileContext;
+    String modelQuery;
 
     /**
      * 装配阶段确定的最终 system 提示词。
@@ -508,9 +508,9 @@ public class AgentContext {
         this.workspaceRoot = workspaceRoot;
     }
 
-    /** Prepare 在附件物化后写入本轮附件清单（无附件时为 null）。 */
-    public void setTurnFileContext(String turnFileContext) {
-        this.turnFileContext = turnFileContext;
+    /** Prepare 在附件物化后写入模型可见 query（无附件时等于用户 query）。 */
+    public void setModelQuery(String modelQuery) {
+        this.modelQuery = modelQuery;
     }
 
     /** Prepare 在工具池绑定后写入最终 system 提示词；Agent 构造时只读取一次。 */
@@ -973,6 +973,7 @@ public class AgentContext {
                 .sessionId(sessionId)
                 .userId(userId)
                 .query(query)
+                .modelQuery(modelQuery)
                 .task(parallelTask)
                 .printer(printer)
                 .runtimeDependencies(runtimeDependencies)

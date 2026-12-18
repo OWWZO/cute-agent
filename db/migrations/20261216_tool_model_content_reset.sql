@@ -22,7 +22,7 @@ CREATE TABLE ai_agent_working_memory_message (
     tool_call_id         VARCHAR(128)  NULL COMMENT 'TOOL 关联 id',
     tool_calls_json      JSON          NULL COMMENT 'ASSISTANT.toolCalls',
     content_blocks_json  LONGTEXT      NULL COMMENT '模型可见内容块 JSON（完整媒体）',
-    message_kind         VARCHAR(32)   NOT NULL COMMENT 'query/assistant/tool_observation/final_summary/system_note/file_context',
+    message_kind         VARCHAR(32)   NOT NULL COMMENT 'query/assistant/tool_observation/final_summary/system_note/background_notification',
     visibility           VARCHAR(32)   NOT NULL DEFAULT 'ALL' COMMENT 'ALL=用户与模型可见；MODEL_ONLY=仅模型可见',
     token_estimate       INT           NOT NULL DEFAULT 0 COMMENT 'token 估算',
     create_time          DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',

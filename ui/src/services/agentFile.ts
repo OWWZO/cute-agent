@@ -14,6 +14,7 @@ export type UploadedConversationFile = {
   resourceKey?: string;
   mimeType?: string | null;
   originFileName?: string;
+  relativePath?: string;
 };
 
 export const agentFileApi = {

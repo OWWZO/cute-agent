@@ -55,6 +55,7 @@ export type {
   PromptInputAddAttachmentsButtonProps,
   PromptInputAttachmentError,
   PromptInputAttachmentItem,
+  PromptInputAttachmentsHandle,
   PromptInputAttachmentProps,
   PromptInputAttachmentsProps,
   PromptInputBodyProps,

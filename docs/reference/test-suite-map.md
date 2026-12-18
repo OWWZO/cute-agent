@@ -91,6 +91,8 @@ FR-033 指标补充：`Cute-agent-app/src/test/java/org/wwz/ai/test/application/
 
 第四十轮补充（2026-12-17）：`ui/src/components/agentTree/agentTreeLayout.test.ts` 追加根到叶的节点顺序断言，保护 Agent 树先展示根再展示子会话；`ui/src/components/TaskReview/TaskReviewReport.test.tsx` 保护 tree 范围按 `subject.sessions` / `subject.runCount` 展示，不再把整树误标成 1 个 Run；`ui/src/components/ChatView/SubAgentsPanel.test.tsx` 与 `ui/src/components/ChatView/layout.test.tsx` 保护智能体浮层收起和回放控制条不被遮挡。
 
+资源模板补充（2026-12-18）：`Cute-agent-infrastructure/src/test/java/org/wwz/ai/infrastructure/mcp/registry/McpRegistryResourceTemplateTest.java` 保护 `resources/templates/list` 分页发现、无 resources 能力跳过、失败降级、刷新替换与禁用清理；`Cute-agent-domain/src/test/java/org/wwz/ai/domain/agent/runtime/tool/common/mcp/ListMcpResourceTemplatesToolTest.java` 保护模型工具全局/单服务过滤、100 条截断、空结果与错误脱敏；`ToolObservationFormatterTest` 与 `ToolDisplayProjectorTest` 保护模板列表的紧凑观察文本和 `list` 卡片投影；`AgentToolCollectionFactoryTest` 保护工具注册和 PlanSolve 兜底白名单。
+
 第二十四轮补充：`Cute-agent-app/src/test/java/org/wwz/ai/test/application/auth/AuthApplicationServiceTest.java` 保护 refresh token 轮换与会话撤销；`evals/agent/tests/test_experiment.py` 与 `test_ab_runner.py` 保护实验指纹和 Cell 重试；`Cute-agent-infrastructure/src/test/java/org/wwz/ai/infrastructure/mcp/registry/McpCooldownProbeSchedulerTest.java` 与 `McpRegistryCooldownProbeTest.java` 保护 MCP 冷却探测与被动预热跳过冷却服务；`Cute-agent-app/src/test/java/org/wwz/ai/test/domain/DigitalEmployeePromptFormattingTest.java` 与 `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/AgentPromptContractStripTest.java` 保护提示词装配；`cute-tool/tests/test_e2b_session_sync_security.py` 与两个 `cute-tool/scripts/verify_e2b_session_context*.py` 保护 E2B 会话隔离。
 
 第二十五轮补充：`Cute-agent-case/src/test/java/org/wwz/ai/application/agent/askuser/AskUserResumeApplicationServiceTest.java` 保护 MCP InputRequired 的隐藏快照、observation 替换和 fail-closed；`Cute-agent-case/src/test/java/org/wwz/ai/application/catalog/model/ModelConfigApplicationServiceTest.java` 保护连接测试与 Responses probe 持久化边界；评测 CI 没有独立单测，验收入口是三个 workflow 运行日志与上传的 `.eval-runs/` 证据。
@@ -189,6 +191,7 @@ FR-033 指标补充：`Cute-agent-app/src/test/java/org/wwz/ai/test/application/
 | `Cute-agent-infrastructure/src/test/java/org/wwz/ai/infrastructure/tasklist/MyBatisTasklistPersistenceBackgroundTaskTest.java` | 后台任务树字段 round-trip 与 `closing_turn_count` 空值兜底 0 | `docs/architecture/run-registry-and-background-task-lifecycle-contract.md` |
 | `Cute-agent-domain/src/test/java/org/wwz/ai/domain/agent/runtime/llm/LlmPromptObservabilityWarningDedupTest.java` | Prompt 缓存 MISS/RISK 告警按会话时间窗降噪且账本状态不变 | `docs/architecture/llm-usage-and-stream-tool-identity.md` |
 | `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/WebFetchStructuredResultTest.java` | WebFetch 结构化失败分类、缓存/熔断与 XML/图片路由提示 | `docs/reference/webfetch-error-taxonomy.md` |
+| `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/WebFetchSmartExtractToggleTest.java` | WebFetch 智能提炼开关：关闭后入参仅 `url`、直接返回原文、零二次模型调用；开启后保持模型提炼 | `docs/reference/webfetch-cache-and-circuit-breaker.md` |
 | `Cute-agent-case/src/test/java/org/wwz/ai/application/agent/conversation/SessionProjectionServiceTest.java` | `workspace.watch` notice 直达 live sink、不进入时间线且不推进增量水位 | `docs/reference/event-catalog.md` |
 | `Cute-agent-app/src/test/java/org/wwz/ai/test/domain/AgentSessionStreamHubTest.java` | 常驻控制流在空闲与 run 终态后保持连接 | `docs/architecture/runtime/sse-stream.md` |
 | `Cute-agent-app/src/test/java/org/wwz/ai/test/trigger/AgentStreamContractTest.java` | Case 帧到 HTTP 响应的 wire 字段保真，含 `contentMode` 不丢失 | `docs/architecture/timeline-render-contract.md` |
@@ -208,7 +211,7 @@ FR-033 指标补充：`Cute-agent-app/src/test/java/org/wwz/ai/test/application/
 | `ui/src/components/ChatView/layout.test.tsx` | canonical 行驱动 HITL dock、只读外壳与运行态 | `docs/architecture/timeline-render-contract.md` |
 | `Cute-agent-domain/src/test/java/org/wwz/ai/domain/agent/runtime/agent/ToolExecutionPipelineSubAgentIdentityTest.java` | Agent observation → 终态 outcome 身份提升 | `docs/reference/database-schema.md` |
 | `Cute-agent-domain/src/test/java/org/wwz/ai/domain/agent/runtime/agent/ToolExecutionTruthfulnessTest.java` | WebSearch / WebFetch 顶层失败边界、Reader 回退 `metadata.originalError` 不误判、失败摘要与 `/tmp` 提示 | `docs/architecture/tool-execution-truthfulness-contract.md` |
-| `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/workspace/SessionFileContextFormatterTest.java`、`Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/agent/BaseAgentTurnFileContextTest.java`、`LlmRequestAssemblerFileContextTest.java`、`FileContextProjectionTest.java`、`Cute-agent-app/src/test/java/org/wwz/ai/test/spring/ai/WorkspaceSessionFileMaterializerTest.java` | 上传附件逐文件物化状态、模型可见清单格式与注入顺序、`file_context` working memory 分类 | `docs/architecture/workspace-and-artifacts.md`、`docs/architecture/runtime/README.md` |
+| `Cute-agent-domain/src/test/java/org/wwz/ai/domain/agent/runtime/tool/workspace/AssetPlaceholderExpanderTest.java`、`Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/execute/PrepareAgentContextAssemblyTest.java`、`Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/agent/BaseAgentModelQueryTest.java`、`Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/memory/WorkingMemoryReplayServiceTest.java`、`Cute-agent-app/src/test/java/org/wwz/ai/test/spring/ai/WorkspaceSessionFileMaterializerTest.java`、`Cute-agent-infrastructure/src/test/java/org/wwz/ai/infrastructure/gateway/CuteFileGatewayUploadPathTest.java` | 占位符校验与展开、模型可见 query、历史回放恢复、附件逐文件物化与上传相对路径 | `docs/architecture/workspace-and-artifacts.md`、`docs/reference/composer-attachment-upload-contract.md` |
 | `Cute-agent-domain/src/test/java/org/wwz/ai/domain/agent/runtime/tool/common/DeepSearchToolSchemaTest.java` | `deep_search.reportFileName` 可选默认契约 | `docs/architecture/deep-research.md` |
 | `Cute-agent-app/src/test/java/org/wwz/ai/test/domain/canvas/CanvasPublishToolTest.java` | Canvas 发布 URL、结构化输出与路径边界 | `docs/reference/canvas-publish-contract.md` |
 | `ui/src/lib/openui/repairIntent.test.ts` | OpenUI SEARCH/REPLACE 块执行约束 | `docs/reference/openui-intent-repair-contract.md` |
@@ -309,12 +312,27 @@ FR-033 指标补充：`Cute-agent-app/src/test/java/org/wwz/ai/test/application/
 - `Cute-agent-app/src/test/java/org/wwz/ai/test/domain/dataagent/DataAgentCapabilityHealthIndicatorTest.java` 保护 Actuator 能力状态输出。
 - `Cute-agent-app/src/test/java/org/wwz/ai/test/application/auth/AuthValidationTest.java` 保护注册/登录 Bean Validation 边界。
 
-第五十五轮补充（上传附件模型可见清单）：
+第五十五轮补充（上传附件模型可见清单，已退役并删除）：
+
+> `SessionFileContextFormatter`、`BaseAgentTurnFileContextTest`、
+> `LlmRequestAssemblerFileContextTest`、`FileContextProjectionTest` 已随 2026-12-18
+> 占位符协议删除；以下条目只作历史记录，不代表当前链路。
 
 - `SessionFileContextFormatterTest.java` 保护清单头部、READY / 失败行、XML 转义、文件名截断与 20 文件上限。
 - `BaseAgentTurnFileContextTest.java` 与 `LlmRequestAssemblerFileContextTest.java` 保护清单位于用户 query 之前且按 USER 消息出站。
-- `FileContextProjectionTest.java`、`BackgroundTaskNotificationTest.java` 与 `MessageCopyOfTest.java` 保护 `file_context` / `background_notification` 分类和字段保真。
+- `BackgroundTaskNotificationTest.java` 与 `MessageCopyOfTest.java` 保护仍在使用的 `background_notification` 分类和字段保真。
 - `WorkspaceSessionFileMaterializerTest.java` 保护逐文件成功、无 URL、下载失败、空内容、超限、非法路径、重复路径、写入失败与工作区不可用状态。
+
+2026-12-18 补充（Composer 附件占位符协议）：
+
+- `ui/src/components/GeneralInput/assetTokens.test.ts` 保护光标插入、多文件编号、占位符解析/删除、
+  类型识别、非法路径、重复引用、上传中/失败门禁与未引用附件。
+- `ui/src/utils/agentRequest.test.ts` 保护 `sessionFiles` 的 `slot` / `kind` / `relativePath` 映射。
+- `AssetPlaceholderExpanderTest.java` 保护正文原位展开、类型一致、缺失附件与非 READY 状态 fail closed。
+- `PrepareAgentContextAssemblyTest.java` 保护物化后回写最终路径、`modelQuery` 展开与旧清单不再注入。
+- `BaseAgentModelQueryTest.java` 保护模型消息使用 `modelQuery`，不额外插入平行附件清单。
+- `WorkingMemoryReplayServiceTest.java` 保护工作记忆缺失时从 input artifact 元数据恢复 asset token。
+- `CuteFileGatewayUploadPathTest.java` 保护上传相对路径固定在会话附件目录并拒绝 `.` / `..`。
 
 第五十六轮补充（多 Agent 停止与取消展示）：
 
@@ -493,6 +511,13 @@ FR-033 指标补充：`Cute-agent-app/src/test/java/org/wwz/ai/test/application/
   `resultMap` 链。
 - `ConversationLiveProjectorTest.streamingToolDeltasKeepOneCardAndMergeIntoCanonicalTool`
   保护连续 delta 只有一张卡、临时行被 `tool:<toolCallId>` 吸收、`tool_result` 不换卡。
+- `ConversationLiveProjectorTest.mcpCardKeepsReadableServerNameAcrossTerminalFrame`
+  保护 MCP 工具行跨 `tool_call` / `tool_result` 帧合并后按合并事实重投影 display：
+  服务可读名 `__mcpServerName` 不会在终态退回归一化片段，且不进入 `parameters`；
+  `ToolLedgerRecorderBlankIdTest.mcpDisplayMetadataSurvivesToolRemoval` 保护元数据按工具名缓存，
+  工具从注册表移除后终态帧仍能取到展示名；
+  `McpToolNamePolicySegmentTest.nonAsciiSegmentFallsBackToStableAscii` 保护纯中文服务名回退为
+  稳定 ASCII 片段而不是纯下划线。
 - `SessionProjectionTest.toolStreamDraftIsAbsorbedIntoCanonicalToolRow`、
   `completedToolKeepsIdentityWhenLateDeltaArrives`、
   `terminalDraftStatusSurvivesCanonicalAbsorption` 保护工具字段级合并与终态不回退。
@@ -1182,8 +1207,17 @@ FR-033 指标补充：`Cute-agent-app/src/test/java/org/wwz/ai/test/application/
   保护 `async_launched / isAsync / backgroundTaskId / totalTokens`、ZCode 文本与旧协议兼容、终态单向锁、`SendMessage` delivery、`errorMsg` 回退与异步卡展示。
 - `Cute-agent-domain/src/test/java/org/wwz/ai/domain/agent/conversation/display/ToolDisplayProjectorTest.java`、
   `Cute-agent-case/src/test/java/org/wwz/ai/application/agent/conversation/ConversationRowMapperTest.java`、
-  `ui/src/conversation/render/toolCardModel.test.ts`
-  保护工具卡展示归类：`AgentList` / `TaskStop` 不得生成 Agent 卡；`Agent` / `Task` 只有带真实派发身份才生成 Agent 卡；`SendMessage` 只有 `resumed_background` 进入 Agent 卡，`queued` / 失败保持普通工具卡，前端对无身份 `display.kind=agent` 兜底降级为 generic。
+  `ui/src/conversation/render/toolCardModel.test.ts`、`ui/src/conversation/protocol/rows.test.ts`、
+  `ui/src/components/Dialogue/tools/toolRegistry.test.ts`
+  保护工具卡展示归类：`AgentList` / `skills_search` / `list_data_sources` / `recall_schema` /
+  `ToolSearch` / `ListMcpResources` / `session_search` / `get_ui_components` 投影为 `list`；
+  `get_model_schema` 投影为 `schema`；`ToolDescribe` 投影为 `describe`；
+  `memory` 投影为 `keyvalue`；`run_sql` 投影为 `table`；`ReadMcpResource` 投影为 `read`；
+  图片生成 / OCR / 画布投影为 `artifacts`；browser 裸 JSON 不生成预览摘要；
+  `TaskStop` 投影为 `task_stop`；`SendMessage` 的所有投递模式投影为 `message`；
+  `Agent` / `Task` 只有带真实派发身份才生成 Agent 卡；Bash / Search / Todo / Message /
+  Plan / AskUser / Skill / MCP / List / Schema / Describe / Artifacts 只读
+  `display.kind` 的封闭字段，未知字段在 wire 边界被丢弃。
 
 ### 执行轨迹懒加载与读路径性能（2026-12-15）
 

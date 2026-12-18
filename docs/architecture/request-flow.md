@@ -4,7 +4,7 @@ type: explanation
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-12-15
+last_reviewed: 2026-12-18
 verified_commit: 86e17304
 scope: ui + trigger + case + domain + infrastructure
 source_zread: 2026-11-29-111909
@@ -45,7 +45,7 @@ superseded_by:
     → 入站应用服务 / GptQueryApplicationService
     → AgentDispatchService.dispatch      (按 AgentType 选策略)
     → AgentExecuteStrategy.execute
-    → PrepareAgentContextAssembly        (装配命令与工作记忆)
+    → PrepareAgentContextAssembly        (装配命令、物化附件、展开 asset token)
     → RunReactLoopNode                   (ReAct 主循环)
     → BaseAgent.run / think / act
     → ToolExecutionPipeline              (工具调用与观测回填)
@@ -61,6 +61,15 @@ GET /api/agent/session/{id}/stream
     → SseEmitterAgentSessionStream
     → React 工作台
 ```
+
+## 输入附件协议
+
+用户正文保留 `[Image #N]` / `[File #N]` 占位符，`sessionFiles` 通过 `slot` 与正文绑定。
+`GptQueryApplicationService` 在准入阶段校验占位符与附件一一对应，
+`PrepareAgentContextAssembly.materializeSessionFiles` 物化附件后调用
+`AssetPlaceholderExpander.expand` 生成 `[asset:N kind=... path=...]`，
+写入 `AgentContext.modelQuery`。`BaseAgent` 直接使用该正文，不再注入平行附件清单，
+也不生成图片多模态块。
 
 ## 三条关键路径
 

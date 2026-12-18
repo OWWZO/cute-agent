@@ -27,7 +27,8 @@ import org.wwz.ai.domain.agent.runtime.tasklist.TasklistPersistencePort;
 import org.wwz.ai.domain.agent.runtime.tool.factory.AgentToolCollectionFactory;
 import org.wwz.ai.domain.agent.runtime.tool.common.openui.OpenUiCatalogLoadStateStore;
 import org.wwz.ai.domain.agent.runtime.tool.state.SkillViewLoadStateStore;
-import org.wwz.ai.domain.agent.runtime.tool.workspace.SessionFileContextFormatter;
+import org.wwz.ai.domain.agent.runtime.tool.workspace.AssetPlaceholderExpander;
+import org.wwz.ai.domain.agent.runtime.tool.workspace.MaterializedSessionFile;
 import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceService;
 import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceSessionFileMaterializer;
 import org.wwz.ai.domain.agent.runtime.tool.workspace.WorkspaceReadStateStore;
@@ -408,16 +409,50 @@ public class PrepareAgentContextAssembly {
     }
 
     private void materializeSessionFiles(AgentContext agentContext, List<AgentExecutionFile> sessionFiles) {
-        if (workspaceSessionFileMaterializer == null) {
+        if (workspaceSessionFileMaterializer == null || sessionFiles == null || sessionFiles.isEmpty()) {
+            agentContext.setModelQuery(AssetPlaceholderExpander.expand(
+                    agentContext.getQuery(), List.of()));
             return;
         }
-        try {
-            // 文件物化是 best-effort：文件服务异常不应阻止纯文本请求继续执行，工具后续仍可
-            // 通过稳定引用或显式错误信息决定是否使用该文件。
-            var materialized = workspaceSessionFileMaterializer.materialize(agentContext, sessionFiles);
-            agentContext.setTurnFileContext(SessionFileContextFormatter.format(materialized));
-        } catch (Exception e) {
-            log.warn("materialize session files failed, requestId={}", agentContext == null ? null : agentContext.getRequestId(), e);
+        List<MaterializedSessionFile> materialized =
+                workspaceSessionFileMaterializer.materialize(agentContext, sessionFiles);
+        applyMaterializedFacts(sessionFiles, materialized);
+        agentContext.setModelQuery(AssetPlaceholderExpander.expand(
+                agentContext.getQuery(), materialized));
+    }
+
+    /**
+     * 最终物化路径可能因批内冲突加上稳定后缀，账本与模型 token 必须以该路径为准。
+     */
+    private void applyMaterializedFacts(List<AgentExecutionFile> sessionFiles,
+                                        List<MaterializedSessionFile> materialized) {
+        if (sessionFiles == null || materialized == null || materialized.isEmpty()) {
+            return;
+        }
+        java.util.Map<Integer, MaterializedSessionFile> bySlot = new java.util.HashMap<>();
+        for (MaterializedSessionFile file : materialized) {
+            if (file != null && file.slot() != null) {
+                bySlot.putIfAbsent(file.slot(), file);
+            }
+        }
+        for (AgentExecutionFile sessionFile : sessionFiles) {
+            if (sessionFile == null || sessionFile.getSlot() == null) {
+                continue;
+            }
+            MaterializedSessionFile finalFile = bySlot.get(sessionFile.getSlot());
+            if (finalFile == null
+                    || finalFile.status() != MaterializedSessionFile.Status.READY
+                    || StringUtils.isBlank(finalFile.relativePath())) {
+                continue;
+            }
+            sessionFile.setRelativePath(finalFile.relativePath());
+            if (finalFile.fileSize() != null) {
+                sessionFile.setFileSize(finalFile.fileSize().intValue());
+            }
+            if (StringUtils.isBlank(sessionFile.getMimeType())
+                    && StringUtils.isNotBlank(finalFile.mimeType())) {
+                sessionFile.setMimeType(finalFile.mimeType());
+            }
         }
     }
 

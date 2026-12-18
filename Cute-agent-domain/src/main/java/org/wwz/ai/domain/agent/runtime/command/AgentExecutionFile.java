@@ -31,6 +31,10 @@ public class AgentExecutionFile {
     private String resourceKey;
     private String mimeType;
     private String originFileName;
+    /** Composer 正文占位符绑定的稳定编号。 */
+    private Integer slot;
+    /** 附件类型：image / file。 */
+    private String assetKind;
     /** 工作区内的逻辑相对路径；与展示用 fileName 分离。 */
     private String relativePath;
     @ToString.Exclude

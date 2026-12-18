@@ -53,6 +53,8 @@ public class GptQueryRequestMapper {
                 .resourceKey(file.getResourceKey())
                 .mimeType(file.getMimeType())
                 .originFileName(file.getOriginFileName())
+                .slot(file.getSlot())
+                .assetKind(file.getKind())
                 .relativePath(file.getRelativePath())
                 .originFileUrl(file.getOriginFileUrl())
                 .originOssUrl(file.getOriginOssUrl())

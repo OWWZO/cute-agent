@@ -42,6 +42,7 @@ public class ConversationFilePortAdapter implements ConversationFilePort {
                 .resourceKey(dto.getResourceKey())
                 .mimeType(dto.getMimeType())
                 .originFileName(dto.getOriginFileName())
+                .relativePath(dto.getRelativePath())
                 .build();
     }
 }

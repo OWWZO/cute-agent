@@ -4,7 +4,7 @@ type: reference
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-11-29
+last_reviewed: 2026-12-18
 verified_commit: 86e17304
 scope: code comment + conversation selection + web element prompt contexts
 source_zread:
@@ -45,6 +45,10 @@ superseded_by:
 事件名由 `promptContexts` 统一导出，包括 add/remove 两类：code comment、conversation selection、web element。hook 将事件汇聚为三组 chip 数组，并按内容键去重。
 
 上下文尾块不参与正文的 `MAX_QUERY_CHARS` 截断，而是独立预算：最多 24 条、24,000 字符。超过预算时拒绝继续追加，不静默截断尾块。
+
+附件不走尾块：图片/文件在正文光标位置留下 `[Image #N]` / `[File #N]` 占位符，
+由后端展开成工作区 asset token；尾块只服务代码评论、会话选段和网页元素。两者不能互相
+替代，也不能把附件路径重复塞进尾块。
 
 网页元素拾取脚本通过 `Function.prototype.toString()` 注入 iframe，因此必须自包含，不能引用模块作用域变量。密码输入框的文本被替换为 `[masked password input]`。
 

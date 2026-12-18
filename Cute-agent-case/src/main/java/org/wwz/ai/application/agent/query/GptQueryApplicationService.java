@@ -29,6 +29,7 @@ import org.wwz.ai.domain.agent.ledger.model.DialogueRunStartRecord;
 import org.wwz.ai.domain.agent.ledger.model.ExecutionLedgerConstants;
 import org.wwz.ai.domain.agent.ledger.model.SessionKind;
 import org.wwz.ai.domain.agent.runtime.command.AgentExecutionCommand;
+import org.wwz.ai.domain.agent.runtime.tool.workspace.AssetPlaceholderExpander;
 import org.wwz.ai.domain.agent.runtime.cancel.ActiveAgentRunRegistry;
 import org.wwz.ai.domain.agent.runtime.enums.AgentType;
 import org.wwz.ai.domain.agent.runtime.enums.CollaborationMode;
@@ -136,6 +137,11 @@ public class GptQueryApplicationService implements IGptQueryApplicationService {
     public AgentQuerySubmitResult submitAgentQuery(GptQueryCommand params) {
         AgentExecutionCommand agentRequest = agentExecutionCommandMapper.toExecutionCommand(
                 params, UserRequestContext.currentUserId());
+        if (agentRequest == null) {
+            throw new IllegalArgumentException("查询参数不能为空");
+        }
+        AssetPlaceholderExpander.validateRequest(
+                agentRequest.getQuery(), agentRequest.getSessionFiles());
         validateRequestedModel(agentRequest);
         Optional<ActiveAgentRunRegistry.ActiveRun> existing = activeAgentRunRegistry.find(
                 agentRequest.getRequestId());
@@ -646,29 +652,6 @@ public class GptQueryApplicationService implements IGptQueryApplicationService {
             throw new IllegalArgumentException("userId不能为空");
         }
         return userId;
-    }
-
-    /**
-     * 仅供测试使用（BackgroundStreamSettleTest）。
-     * 生产代码必须使用带 {@link SessionInboxPort} 的 4 参重载，否则会话收件箱检查被绕过，
-     * 投影可能在仍有待投递消息时被关闭。
-     */
-    @Deprecated
-    public static void completeProjectionUnlessBackgroundRunning(AgentExecutionCommand agentRequest,
-                                                                 AgentStreamProjection projectingStream) {
-        completeProjectionUnlessBackgroundRunning(agentRequest, projectingStream, null);
-    }
-
-    /**
-     * 仅供测试使用（BackgroundStreamSettleTest）。
-     * 生产代码必须使用带 {@link SessionInboxPort} 的 4 参重载，否则会话收件箱检查被绕过，
-     * 投影可能在仍有待投递消息时被关闭。
-     */
-    @Deprecated
-    public static void completeProjectionUnlessBackgroundRunning(AgentExecutionCommand agentRequest,
-                                                                 AgentStreamProjection projectingStream,
-                                                                 ActiveAgentRunRegistry runRegistry) {
-        completeProjectionUnlessBackgroundRunning(agentRequest, projectingStream, runRegistry, null);
     }
 
     public static void completeProjectionUnlessBackgroundRunning(AgentExecutionCommand agentRequest,

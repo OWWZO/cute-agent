@@ -28,7 +28,7 @@ public class MessageCopyOfTest {
                 .role(RoleType.ASSISTANT)
                 .originMessageKey("origin-1")
                 .modelOnly(true)
-                .modelOnlyKind(Message.MODEL_ONLY_KIND_FILE_CONTEXT)
+                .modelOnlyKind(Message.MODEL_ONLY_KIND_BACKGROUND_NOTIFICATION)
                 .content("answer")
                 .reasoningContent("reasoning")
                 .modelContent(ModelContent.of(

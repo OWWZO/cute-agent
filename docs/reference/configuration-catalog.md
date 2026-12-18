@@ -58,6 +58,7 @@ superseded_by:
 | `autobots.agent` | 主 Agent 配置 | 子 Agent session 模式 |
 | `autobots.agent.session-title` | `SessionTitleProperties` | 会话标题 AI 命名开关、专用模型、超时、最短输入与标题长度上限 |
 | `autobots.autoagent` | Agent 运行配置 | workspace、skill、compaction、web fetch |
+| `autobots.autoagent.web-fetch` | `WebFetchProperties` | WebFetch 智能提炼开关；`smart-extract=false` 时直接返回抓取正文，工具入参只需要 `url` |
 | `autobots.autoagent.web-search` | `WebSearchProperties` | WebSearch provider 模式与凭证；见 `docs/reference/websearch-provider-routing-contract.md` |
 | `autobots.autoagent.image-generation` | `ImageGenerationProperties` | 图片生成 OpenAI/Grok 上游；见 `docs/reference/file-and-image-tools.md` |
 | `autobots.autoagent.workspace` | `AiAgentWorkspaceProperties` | workspace root 与写入边界 |
@@ -92,6 +93,7 @@ Agent Window 的窗口/会话行为由浏览器扩展读取 `chrome.storage.loca
 - `background.reconcile-on-start` 单实例默认 true，重启后收敛上一进程留下的 RUNNING 孤儿；多实例/滚动发布必须覆盖为 false。
 - `JdbcConnectionConfig` 的 dataAgent 连接池默认值：connectionTimeout=30s、validationTimeout=5s、idleTimeout=10m、maxLifetime=30m、keepAliveTime=5m；`keepAliveTime` 必须小于 `maxLifetime`，否则 Hikari 会禁用 keepalive 并输出告警。
 - compaction 开关包含 enabled、llm-enabled、micro-enabled、session-memory-enabled、mid-run-enabled 等多个维度。
+- `autobots.autoagent.web_fetch.smart-extract` 默认 `false`；WebFetch 默认不调用二次模型，`prompt` 从工具 schema 移除，结果 `content` 为页面抓取原文，且不再产生 `internalToolExtract` 账本行。生产配置可用 `WEB_FETCH_SMART_EXTRACT=true` 显式恢复模型提炼。
 - auth secret 优先使用环境变量，refresh cookie secure 在开发环境默认 false。
 
 ## 修改检查清单

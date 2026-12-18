@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   PromptInput,
+  type PromptInputAttachmentsHandle,
   type PromptInputAttachmentError,
   type PromptInputAttachmentItem,
   PromptInputAttachments,
@@ -20,6 +21,14 @@ import type { ContextMeterView } from "./ContextMeter";
 import type { ThinkingEffort } from "./ThinkingToggle";
 import { buildSubmitPayload } from "./inputMode";
 import { useAttachmentUploads } from "./useAttachmentUploads";
+import {
+  findFirstFreeSlotRange,
+  insertAssetPlaceholders,
+  parseAssetPlaceholders,
+  removeAssetPlaceholders,
+  resolveAssetKind,
+  validateAssetBindings,
+} from "./assetTokens";
 import PromptContextChips from "./PromptContextChips";
 import { useComposerPromptContexts } from "@/hooks/useComposerPromptContexts";
 import { serializeComposerPromptContexts } from "@/lib/promptContexts";
@@ -127,6 +136,8 @@ const GeneralInput: CuteType.FC<Props> = (props) => {
   const [question, setQuestion] = useState(() =>
     draftValue.slice(0, MAX_QUERY_CHARS)
   );
+  const questionRef = useRef(question);
+  questionRef.current = question;
   // 库值为 null（用户从未在这个会话显式选过）时回退到默认；组件按 sessionId 有 key，
   // 切换会话即重新挂载，初始值读到的就是当前会话的库值。
   const [thinking, setThinking] = useState(() => sessionThinking ?? true);
@@ -141,6 +152,7 @@ const GeneralInput: CuteType.FC<Props> = (props) => {
   const tempData = useRef<{ compositing?: boolean }>({});
   const inputShellRef = useRef<HTMLDivElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const promptAttachmentsRef = useRef<PromptInputAttachmentsHandle | null>(null);
   const appliedPromptRequestRef = useRef<number | null>(null);
   const appliedAutoSubmitRef = useRef<number | null>(null);
   const submitRef = useRef<(text: string) => void>(() => {});
@@ -161,6 +173,32 @@ const GeneralInput: CuteType.FC<Props> = (props) => {
     supportsThinking,
   } = useComposerModelCatalog(sessionId, sessionModel);
 
+  const applyQuestion = useCallback(
+    (nextValue: string) => {
+      const bounded =
+        nextValue.length > MAX_QUERY_CHARS
+          ? nextValue.slice(0, MAX_QUERY_CHARS)
+          : nextValue;
+      questionRef.current = bounded;
+      setQuestion(bounded);
+      onDraftChange?.(bounded);
+    },
+    [onDraftChange]
+  );
+
+  const assetBindings = attachmentOrder.map((id) => {
+    const state = attachmentUploads[id];
+    return {
+      id,
+      slot: state?.slot,
+      kind: state?.kind,
+      status: state?.status,
+      relativePath: state?.uploadedFile?.relativePath,
+    };
+  });
+  const assetValidation = validateAssetBindings(question, assetBindings);
+  const hasAnyAsset =
+    assetValidation.occurrences.length > 0 || attachmentOrder.length > 0;
   const hasUploadingAttachment = attachmentOrder.some((id) => {
     const status = attachmentUploads[id]?.status;
     return status === "pending" || status === "uploading";
@@ -168,23 +206,30 @@ const GeneralInput: CuteType.FC<Props> = (props) => {
   const hasFailedAttachment = attachmentOrder.some(
     (id) => attachmentUploads[id]?.status === "error"
   );
-  const uploadedFiles = attachmentOrder
-    .map((id) => attachmentUploads[id]?.uploadedFile)
-    .filter((file): file is CHAT.TFile => Boolean(file));
   const canInject =
     Boolean(onInject) &&
     Boolean(question.trim()) &&
     !disabled &&
     busy &&
+    !hasAnyAsset &&
     !hasUploadingAttachment &&
-    !hasFailedAttachment;
+    !hasFailedAttachment &&
+    assetValidation.valid;
   const canSend =
     Boolean(question.trim()) &&
     !disabled &&
     !busy &&
     !hasUploadingAttachment &&
-    !hasFailedAttachment;
+    !hasFailedAttachment &&
+    assetValidation.valid;
   const canSubmit = canSend || canInject;
+  const injectAssetBlocked =
+    busy && Boolean(onInject) && hasAnyAsset && assetValidation.valid;
+  const submitBlockMessage =
+    assetValidation.issues[0]?.message ||
+    (injectAssetBlocked
+      ? "任务进行中暂不支持发送附件，请等待本轮结束后发送"
+      : null);
   const showPlanToggle = shouldShowPlanToggle({
     showBtn,
     collaborationMode,
@@ -192,6 +237,7 @@ const GeneralInput: CuteType.FC<Props> = (props) => {
 
   useEffect(() => {
     const nextDraft = draftValue.slice(0, MAX_QUERY_CHARS);
+    questionRef.current = nextDraft;
     setQuestion((previous) => (previous === nextDraft ? previous : nextDraft));
   }, [draftValue]);
 
@@ -224,13 +270,12 @@ const GeneralInput: CuteType.FC<Props> = (props) => {
   useEffect(() => {
     if (!draftMessage) return;
     const nextDraft = draftMessage.slice(0, MAX_QUERY_CHARS);
-    setQuestion(nextDraft);
-    onDraftChange?.(nextDraft);
+    applyQuestion(nextDraft);
     onDraftConsumed?.();
     requestAnimationFrame(() => {
       textareaRef.current?.focus();
     });
-  }, [draftMessage, onDraftChange, onDraftConsumed]);
+  }, [applyQuestion, draftMessage, onDraftConsumed]);
 
   const handleAttachmentError = useCallback((error: PromptInputAttachmentError) => {
     if (error.code === "accept") {
@@ -256,35 +301,153 @@ const GeneralInput: CuteType.FC<Props> = (props) => {
         (attachment): attachment is PromptInputAttachmentItem & { file: File } =>
           Boolean(attachment.file)
       );
+      if (!nextAttachments.length) {
+        return;
+      }
+
+      const currentQuestion = questionRef.current;
+      const textarea = textareaRef.current;
+      const selectionStart = Math.min(
+        textarea?.selectionStart ?? currentQuestion.length,
+        currentQuestion.length
+      );
+      const selectionEnd = Math.min(
+        Math.max(selectionStart, textarea?.selectionEnd ?? currentQuestion.length),
+        currentQuestion.length
+      );
+      const kinds = nextAttachments.map((attachment) =>
+        resolveAssetKind(attachment.file)
+      );
+      const occupiedSlots = new Set<number>([
+        ...Object.values(attachmentUploads)
+          .map((state) => state.slot)
+          .filter((slot): slot is number => slot !== undefined),
+        ...parseAssetPlaceholders(currentQuestion).map((item) => item.slot),
+      ]);
+      const firstSlot = findFirstFreeSlotRange(occupiedSlots, kinds.length);
+      const inserted = insertAssetPlaceholders(
+        currentQuestion,
+        selectionStart,
+        selectionEnd,
+        firstSlot,
+        kinds
+      );
+      if (inserted.text.length > MAX_QUERY_CHARS) {
+        toast.warning("正文已达长度上限，无法插入附件占位符");
+        const ids = nextAttachments.map((attachment) => attachment.id);
+        requestAnimationFrame(() => {
+          ids.forEach((id) => promptAttachmentsRef.current?.remove(id));
+        });
+        return;
+      }
+
+      applyQuestion(inserted.text);
+      requestAnimationFrame(() => {
+        const target = textareaRef.current;
+        if (!target) {
+          return;
+        }
+        target.focus();
+        const caret = Math.min(inserted.caret, inserted.text.length);
+        target.setSelectionRange(caret, caret);
+      });
       addAttachmentUploads(
-        nextAttachments.map((attachment) => ({
+        nextAttachments.map((attachment, index) => ({
           id: attachment.id,
           file: attachment.file,
+          slot: firstSlot + index,
+          kind: kinds[index],
         }))
       );
     },
-    [addAttachmentUploads]
+    [addAttachmentUploads, applyQuestion, attachmentUploads]
   );
 
-  const handleQuestionChange = (value: string) => {
-    const nextQuestion =
-      value.length > MAX_QUERY_CHARS ? value.slice(0, MAX_QUERY_CHARS) : value;
-    setQuestion(nextQuestion);
-    onDraftChange?.(nextQuestion);
-  };
+  const handleQuestionChange = useCallback(
+    (value: string) => {
+      const nextQuestion =
+        value.length > MAX_QUERY_CHARS ? value.slice(0, MAX_QUERY_CHARS) : value;
+      const activeSlots = new Set(
+        parseAssetPlaceholders(nextQuestion).map((item) => item.slot)
+      );
+      const removedIds = attachmentOrder.filter((id) => {
+        const slot = attachmentUploads[id]?.slot;
+        return slot === undefined || !activeSlots.has(slot);
+      });
+      removedIds.forEach((id) => {
+        removeAttachmentUpload(id);
+        promptAttachmentsRef.current?.remove(id);
+      });
+      applyQuestion(nextQuestion);
+    },
+    [
+      applyQuestion,
+      attachmentOrder,
+      attachmentUploads,
+      removeAttachmentUpload,
+    ]
+  );
+
+  const handleRemoveAttachment = useCallback(
+    (id: string) => {
+      const state = attachmentUploads[id];
+      removeAttachmentUpload(id);
+      if (state?.slot !== undefined) {
+        applyQuestion(removeAssetPlaceholders(questionRef.current, state.slot));
+      }
+    },
+    [applyQuestion, attachmentUploads, removeAttachmentUpload]
+  );
 
   const handleSubmit = ({ text }: { text: string; files: unknown[] }) => {
     const trimmed = text.trim().slice(0, MAX_QUERY_CHARS);
-    if (!trimmed || disabled || hasUploadingAttachment || hasFailedAttachment) return;
+    const submittedValidation = validateAssetBindings(trimmed, assetBindings);
+    const submittedAssetSlots = submittedValidation.activeSlots;
+    const submittedFiles = attachmentOrder
+      .map((id): CHAT.TFile | null => {
+        const state = attachmentUploads[id];
+        if (
+          !state?.uploadedFile ||
+          state.slot === undefined ||
+          !state.kind ||
+          !submittedAssetSlots.has(state.slot)
+        ) {
+          return null;
+        }
+        return {
+          ...state.uploadedFile,
+          slot: state.slot,
+          assetKind: state.kind,
+        };
+      })
+      .filter((file): file is CHAT.TFile => Boolean(file));
+    const submittedHasAsset =
+      submittedValidation.occurrences.length > 0 ||
+      submittedFiles.length > 0;
+    if (
+      !trimmed ||
+      disabled ||
+      hasUploadingAttachment ||
+      hasFailedAttachment ||
+      !submittedValidation.valid
+    ) {
+      if (submittedValidation.issues[0]) {
+        toast.warning(submittedValidation.issues[0].message);
+      }
+      return;
+    }
 
     // 预览区上下文（代码评论 / 网页元素 / 选段）拼成 prompt 尾块。
     // **尾块不参与正文的 8000 截断** —— 正文先截断，再拼接（与 ZCode 一致）。
     const messageWithContexts = serializeComposerPromptContexts(trimmed, promptContexts.contexts);
 
     if (busy && onInject) {
+      if (submittedHasAsset) {
+        toast.warning("任务进行中暂不支持发送附件，请等待本轮结束后发送");
+        return;
+      }
       void Promise.resolve(onInject(messageWithContexts));
-      setQuestion("");
-      onDraftChange?.("");
+      applyQuestion("");
       setForcePlanMode(false);
       promptContexts.clear();
       return;
@@ -298,7 +461,7 @@ const GeneralInput: CuteType.FC<Props> = (props) => {
         question: messageWithContexts,
         collaborationMode,
         agentKey,
-        uploadedFiles,
+        uploadedFiles: submittedFiles,
         model: selectedModel || undefined,
         thinking: supportsThinking ? thinking : undefined,
         thinkingEffort: supportsThinking && thinking ? thinkingEffort : undefined,
@@ -306,8 +469,7 @@ const GeneralInput: CuteType.FC<Props> = (props) => {
       })
     );
 
-    setQuestion("");
-    onDraftChange?.("");
+    applyQuestion("");
     setForcePlanMode(false);
     clearAttachmentUploads();
     promptContexts.clear();
@@ -328,14 +490,13 @@ const GeneralInput: CuteType.FC<Props> = (props) => {
       return;
     }
 
-    setQuestion(text);
-    onDraftChange?.(text);
+    applyQuestion(text);
     const frame = requestAnimationFrame(() => {
       submitRef.current(text);
       onAutoSubmitConsumed?.(autoSubmitMessage.id);
     });
     return () => cancelAnimationFrame(frame);
-  }, [autoSubmitMessage, onAutoSubmitConsumed, onDraftChange]);
+  }, [applyQuestion, autoSubmitMessage, onAutoSubmitConsumed]);
 
   const handleKeyDown: React.KeyboardEventHandler<HTMLTextAreaElement> = (event) => {
     if (event.key === "Tab" && promptSelectionRequest?.placeholders.length) {
@@ -393,6 +554,7 @@ const GeneralInput: CuteType.FC<Props> = (props) => {
       <div className="w-full" ref={inputShellRef}>
         <PromptInput
           accept={ATTACHMENT_ACCEPT}
+          attachmentsRef={promptAttachmentsRef}
           className="cute-input-flat w-full"
           convertBlobUrlsOnSubmit={false}
           initialFiles={initialFiles}
@@ -409,7 +571,7 @@ const GeneralInput: CuteType.FC<Props> = (props) => {
                   key={file.id}
                   attachment={file}
                   uploadState={attachmentUploads[file.id]}
-                  onRemoveAttachment={removeAttachmentUpload}
+                  onRemoveAttachment={handleRemoveAttachment}
                   onRetryAttachment={retryAttachmentUpload}
                 />
               )}
@@ -444,6 +606,14 @@ const GeneralInput: CuteType.FC<Props> = (props) => {
               placeholder={placeholder}
               value={question}
             />
+            {submitBlockMessage ? (
+              <div
+                className="px-4 pb-1 text-ui-xs text-[var(--color-danger)]"
+                role="alert"
+              >
+                {submitBlockMessage}
+              </div>
+            ) : null}
             {question.length >= Math.floor(MAX_QUERY_CHARS * 0.8) ? (
               <div
                 className={cn(

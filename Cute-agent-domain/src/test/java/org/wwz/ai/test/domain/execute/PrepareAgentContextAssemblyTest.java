@@ -105,7 +105,7 @@ public class PrepareAgentContextAssemblyTest {
     }
 
     @Test
-    public void prepareWritesMaterializedFilesIntoModelOnlyContext() throws Exception {
+    public void prepareExpandsMaterializedFilesInPlaceForModelQuery() throws Exception {
         PrepareAgentContextAssembly assembly = assembly(
                 DisabledSets.empty(), null, null);
         WorkspaceSessionFileMaterializer materializer = Mockito.mock(
@@ -117,7 +117,9 @@ public class PrepareAgentContextAssemblyTest {
                         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                         1024L,
                         MaterializedSessionFile.Status.READY,
-                        null)));
+                        null,
+                        1,
+                        "file")));
         set(assembly, "workspaceSessionFileMaterializer", materializer);
         org.wwz.ai.domain.agent.service.execute.react.step.PrepareAgentContextNode node =
                 new org.wwz.ai.domain.agent.service.execute.react.step.PrepareAgentContextNode();
@@ -129,17 +131,27 @@ public class PrepareAgentContextAssemblyTest {
                         .printer(noopPrinter())
                         .build();
 
-        node.apply(request("req-file-context-asm", "session-file-context-asm"), ctx);
+        AgentExecutionCommand request = request("req-file-context-asm", "session-file-context-asm");
+        request.setQuery("看看 [File #1] 再汇总");
+        AgentExecutionFile inputFile = request.getSessionFiles().get(0);
+        inputFile.setSlot(1);
+        inputFile.setAssetKind("file");
+        inputFile.setRelativePath("attachments/order/订单.xlsx");
 
-        String fileContext = ctx.getAgentContext().getTurnFileContext();
-        Assert.assertNotNull(fileContext);
-        Assert.assertTrue(fileContext.contains("订单.xlsx"));
-        Assert.assertTrue(fileContext.contains("uploads/订单.xlsx"));
-        Assert.assertTrue(fileContext.contains("可读取"));
+        node.apply(request, ctx);
+
+        AgentContext built = ctx.getAgentContext();
+        Assert.assertEquals("看看 [asset:1 kind=file name=\"订单.xlsx\""
+                        + " path=\"uploads/订单.xlsx\""
+                        + " mime=\"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet\""
+                        + " size=1024] 再汇总",
+                built.getModelQuery());
+        Assert.assertEquals("uploads/订单.xlsx", inputFile.getRelativePath());
+        Assert.assertEquals(Integer.valueOf(1024), inputFile.getFileSize());
     }
 
     @Test
-    public void prepareLeavesFileContextNullWhenNoFilesWereUploaded() throws Exception {
+    public void prepareKeepsUserQueryAsModelQueryWhenNoFilesWereUploaded() throws Exception {
         PrepareAgentContextAssembly assembly = assembly(
                 DisabledSets.empty(), null, null);
         WorkspaceSessionFileMaterializer materializer = Mockito.mock(
@@ -162,7 +174,7 @@ public class PrepareAgentContextAssemblyTest {
 
         node.apply(noFiles, ctx);
 
-        Assert.assertNull(ctx.getAgentContext().getTurnFileContext());
+        Assert.assertEquals("帮我查一下订单", ctx.getAgentContext().getModelQuery());
     }
 
     @Test

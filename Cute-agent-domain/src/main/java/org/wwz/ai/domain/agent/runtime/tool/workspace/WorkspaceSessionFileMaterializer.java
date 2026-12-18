@@ -74,7 +74,7 @@ public class WorkspaceSessionFileMaterializer {
             String displayName = resolveDisplayName(sessionFile);
             PathResolution pathResolution = resolveSafeRelativePath(agentContext, sessionFile, usedPaths);
             if (pathResolution.relativePath() == null) {
-                reports.add(failed(displayName, pathResolution.failureStatus(), pathResolution.reason()));
+                reports.add(failed(sessionFile, pathResolution.failureStatus(), pathResolution.reason()));
                 continue;
             }
             String relativePath = pathResolution.relativePath();
@@ -88,7 +88,7 @@ public class WorkspaceSessionFileMaterializer {
             if (StringUtils.isBlank(sourceUrl)) {
                 log.info("{} skip materialize without url, relativePath={}",
                         agentContext.getRequestId(), relativePath);
-                reports.add(failed(displayName, MaterializedSessionFile.Status.NO_SOURCE_URL,
+                reports.add(failed(sessionFile, MaterializedSessionFile.Status.NO_SOURCE_URL,
                         "missing_source_url"));
                 continue;
             }
@@ -98,7 +98,7 @@ public class WorkspaceSessionFileMaterializer {
             if (declaredSize != null && declaredSize > MAX_FILE_BYTES) {
                 log.warn("{} materialize skip oversized file, relativePath={}, size={}",
                         agentContext.getRequestId(), relativePath, declaredSize);
-                reports.add(new MaterializedSessionFile(displayName, null, resolveMimeType(sessionFile),
+                reports.add(report(sessionFile, displayName, null, resolveMimeType(sessionFile),
                         declaredSize, MaterializedSessionFile.Status.OVERSIZED, "file_too_large"));
                 continue;
             }
@@ -110,21 +110,21 @@ public class WorkspaceSessionFileMaterializer {
             } catch (Exception e) {
                 log.warn("{} materialize session file failed, relativePath={}",
                         agentContext.getRequestId(), relativePath, e);
-                reports.add(new MaterializedSessionFile(displayName, null, resolveMimeType(sessionFile),
+                reports.add(report(sessionFile, displayName, null, resolveMimeType(sessionFile),
                         declaredSize, MaterializedSessionFile.Status.DOWNLOAD_FAILED, "download_failed"));
                 continue;
             }
             if (bytes == null || bytes.length == 0) {
                 log.warn("{} materialize empty content, relativePath={}",
                         agentContext.getRequestId(), relativePath);
-                reports.add(new MaterializedSessionFile(displayName, null, resolveMimeType(sessionFile),
+                reports.add(report(sessionFile, displayName, null, resolveMimeType(sessionFile),
                         declaredSize, MaterializedSessionFile.Status.EMPTY_CONTENT, "empty_content"));
                 continue;
             }
             if (bytes.length > MAX_FILE_BYTES) {
                 log.warn("{} materialize skip oversized file, relativePath={}, size={}",
                         agentContext.getRequestId(), relativePath, bytes.length);
-                reports.add(new MaterializedSessionFile(displayName, null, resolveMimeType(sessionFile),
+                reports.add(report(sessionFile, displayName, null, resolveMimeType(sessionFile),
                         (long) bytes.length, MaterializedSessionFile.Status.OVERSIZED, "file_too_large"));
                 continue;
             }
@@ -133,7 +133,7 @@ public class WorkspaceSessionFileMaterializer {
             if (!target.startsWith(workspaceRoot)) {
                 log.warn("{} reject materialize path outside workspace, relativePath={}",
                         agentContext.getRequestId(), relativePath);
-                reports.add(failed(displayName, MaterializedSessionFile.Status.INVALID_PATH,
+                reports.add(failed(sessionFile, MaterializedSessionFile.Status.INVALID_PATH,
                         "path_outside_workspace"));
                 continue;
             }
@@ -151,13 +151,13 @@ public class WorkspaceSessionFileMaterializer {
                 }
                 log.warn("{} write session file failed, relativePath={}",
                         agentContext.getRequestId(), relativePath, writeFailure);
-                reports.add(new MaterializedSessionFile(displayName, null, resolveMimeType(sessionFile),
+                reports.add(report(sessionFile, displayName, null, resolveMimeType(sessionFile),
                         (long) bytes.length, MaterializedSessionFile.Status.WRITE_FAILED, "write_failed"));
                 continue;
             }
 
             usedPaths.add(relativePath.toLowerCase(Locale.ROOT));
-            reports.add(new MaterializedSessionFile(displayName, relativePath, resolveMimeType(sessionFile),
+            reports.add(report(sessionFile, displayName, relativePath, resolveMimeType(sessionFile),
                     (long) bytes.length, MaterializedSessionFile.Status.READY, null));
             log.info("{} materialize session file ok, relativePath={}, bytes={}, magic={}",
                     agentContext.getRequestId(), relativePath, bytes.length, magicHint(bytes));
@@ -170,39 +170,16 @@ public class WorkspaceSessionFileMaterializer {
                                                    AgentExecutionFile sessionFile,
                                                    Set<String> usedPaths) {
         String explicitRelativePath = StringUtils.trimToNull(sessionFile.getRelativePath());
-        if (explicitRelativePath != null) {
-            String normalized = normalizeRelativePath(explicitRelativePath);
-            if (normalized == null) {
-                log.warn("{} reject invalid relativePath={}",
-                        agentContext.getRequestId(), explicitRelativePath);
-                return invalidPath("invalid_relative_path");
-            }
-            return claimMaterializePath(agentContext, normalized, usedPaths);
+        if (explicitRelativePath == null) {
+            log.warn("{} reject attachment without relativePath, slot={}",
+                    agentContext.getRequestId(), sessionFile.getSlot());
+            return invalidPath("missing_relative_path");
         }
-
-        // 兼容旧数据：originFileName 只有含目录时才优先于展示用 fileName。
-        String originPath = StringUtils.trimToNull(sessionFile.getOriginFileName());
-        if (originPath != null && hasDirectory(originPath)) {
-            String normalized = normalizeRelativePath(originPath);
-            if (normalized != null) {
-                return claimMaterializePath(agentContext, normalized, usedPaths);
-            }
-            // originFileName 是旧协议里的展示元数据，可能含浏览器伪路径；非法时只降级，
-            // 不能让一个仅用于展示的字段阻断 fileName 的兼容物化。
-            log.warn("{} ignore invalid legacy originFileName path={}",
-                    agentContext.getRequestId(), originPath);
-        }
-
-        String fallback = firstNonBlank(sessionFile.getFileName(), originPath, "session-file.txt");
-        String normalized = normalizeRelativePath(fallback);
+        String normalized = normalizeRelativePath(explicitRelativePath);
         if (normalized == null) {
-            log.warn("{} reject invalid fallback file path={}",
-                    agentContext.getRequestId(), fallback);
-            return invalidPath("invalid_file_path");
-        }
-        if (!hasDirectory(normalized)) {
-            log.warn("{} materialize legacy basename without relativePath, fileName={}",
-                    agentContext.getRequestId(), normalized);
+            log.warn("{} reject invalid relativePath={}",
+                    agentContext.getRequestId(), explicitRelativePath);
+            return invalidPath("invalid_relative_path");
         }
         return claimMaterializePath(agentContext, normalized, usedPaths);
     }
@@ -210,14 +187,26 @@ public class WorkspaceSessionFileMaterializer {
     private PathResolution claimMaterializePath(AgentContext agentContext,
                                                 String relativePath,
                                                 Set<String> usedPaths) {
-        String identity = relativePath.toLowerCase(Locale.ROOT);
-        if (usedPaths.contains(identity)) {
-            log.warn("{} duplicate relativePath in one materialize batch, relativePath={}",
-                    agentContext.getRequestId(), relativePath);
-            return new PathResolution(null, MaterializedSessionFile.Status.DUPLICATE_PATH,
-                    "duplicate_path");
+        String candidate = relativePath;
+        int suffix = 2;
+        while (usedPaths.contains(candidate.toLowerCase(Locale.ROOT))) {
+            candidate = appendStableSuffix(relativePath, suffix);
+            suffix++;
         }
-        return new PathResolution(relativePath, null, null);
+        if (!candidate.equals(relativePath)) {
+            log.warn("{} duplicate relativePath in one materialize batch, renamed={}",
+                    agentContext.getRequestId(), candidate);
+        }
+        return new PathResolution(candidate, null, null);
+    }
+
+    private String appendStableSuffix(String relativePath, int suffix) {
+        int slash = relativePath.lastIndexOf('/');
+        int dot = relativePath.lastIndexOf('.');
+        int insertAt = dot > slash + 1 ? dot : relativePath.length();
+        return relativePath.substring(0, insertAt)
+                + "-" + suffix
+                + relativePath.substring(insertAt);
     }
 
     private PathResolution invalidPath(String reason) {
@@ -228,16 +217,37 @@ public class WorkspaceSessionFileMaterializer {
                                                                String reason) {
         List<MaterializedSessionFile> reports = new ArrayList<>(files.size());
         for (AgentExecutionFile file : files) {
-            reports.add(failed(resolveDisplayName(file),
+            reports.add(failed(file,
                     MaterializedSessionFile.Status.WORKSPACE_UNAVAILABLE, reason));
         }
         return reports;
     }
 
-    private MaterializedSessionFile failed(String displayName,
+    private MaterializedSessionFile failed(AgentExecutionFile file,
                                            MaterializedSessionFile.Status status,
                                            String reason) {
-        return new MaterializedSessionFile(displayName, null, null, null, status, reason);
+        return report(file, resolveDisplayName(file), null, resolveMimeType(file),
+                file.getFileSize() == null ? null : file.getFileSize().longValue(),
+                status, reason);
+    }
+
+    private MaterializedSessionFile report(AgentExecutionFile file,
+                                           String displayName,
+                                           String relativePath,
+                                           String mimeType,
+                                           Long fileSize,
+                                           MaterializedSessionFile.Status status,
+                                           String reason) {
+        return new MaterializedSessionFile(
+                displayName,
+                relativePath,
+                mimeType,
+                fileSize,
+                status,
+                reason,
+                file.getSlot(),
+                resolveAssetKind(file)
+        );
     }
 
     private String resolveDisplayName(AgentExecutionFile file) {
@@ -251,6 +261,18 @@ public class WorkspaceSessionFileMaterializer {
         }
         String fileType = StringUtils.trimToNull(file.getFileType());
         return fileType != null && fileType.contains("/") ? fileType : null;
+    }
+
+    private String resolveAssetKind(AgentExecutionFile file) {
+        String explicitKind = AssetPlaceholderExpander.normalizeKind(file.getAssetKind());
+        if (explicitKind != null) {
+            return explicitKind;
+        }
+        String mimeType = resolveMimeType(file);
+        return StringUtils.defaultString(mimeType).toLowerCase(Locale.ROOT)
+                .startsWith("image/")
+                ? AssetPlaceholderExpander.KIND_IMAGE
+                : AssetPlaceholderExpander.KIND_FILE;
     }
 
     private String normalizeRelativePath(String raw) {
@@ -270,10 +292,6 @@ public class WorkspaceSessionFileMaterializer {
             segments.add(segment);
         }
         return segments.isEmpty() ? null : String.join("/", segments);
-    }
-
-    private boolean hasDirectory(String path) {
-        return path.indexOf('/') >= 0 || path.indexOf('\\') >= 0;
     }
 
     private String firstNonBlank(String... values) {

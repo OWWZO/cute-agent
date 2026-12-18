@@ -4,6 +4,7 @@ import org.junit.Assert;
 import org.junit.Test;
 import org.mockito.ArgumentCaptor;
 import org.wwz.ai.domain.agent.ledger.IExecutionLedgerWriteRepository;
+import org.wwz.ai.domain.agent.ledger.entity.ArtifactRecord;
 import org.wwz.ai.domain.agent.ledger.entity.DialogueRun;
 import org.wwz.ai.domain.agent.ledger.entity.LlmInvocation;
 import org.wwz.ai.domain.agent.ledger.entity.ToolInvocation;
@@ -85,6 +86,45 @@ public class WorkingMemoryReplayServiceTest {
         verify(ledger, never()).queryRunById(anyLong());
         verify(workingMemory, never()).appendTurnMessages(
                 anyString(), anyString(), anyString(), anyLong(), anyString(), any());
+    }
+
+    @Test
+    public void replaysExpandedAssetTokensFromInputArtifacts() {
+        IExecutionLedgerWriteRepository ledger = mock(IExecutionLedgerWriteRepository.class);
+        SessionWorkingMemoryService workingMemory = mock(SessionWorkingMemoryService.class);
+        when(workingMemory.hasMessagesForRun(5L)).thenReturn(false);
+        when(ledger.queryRunById(5L)).thenReturn(DialogueRun.builder()
+                .id(5L).requestId("req-5").sessionId("s1")
+                .entryAgent("react")
+                .queryText("首页 [Image #1] 改成苹果风")
+                .build());
+        when(ledger.queryLlmInvocationsByRunId(5L)).thenReturn(List.of(
+                LlmInvocation.builder().id(51L).runId(5L).status(2).responseText("收到").build()));
+        when(ledger.queryArtifactsByRunId(5L)).thenReturn(List.of(
+                ArtifactRecord.builder()
+                        .runId(5L)
+                        .artifactRole("input")
+                        .fileName("home.png")
+                        .mimeType("image/png")
+                        .fileSize(327680L)
+                        .metadataJson("{\"slot\":1,\"assetKind\":\"image\","
+                                + "\"relativePath\":\"attachments/home.png\"}")
+                        .build()));
+        when(workingMemory.appendTurnMessages(
+                eq("s1"), eq("main"), eq("req-5:run:5"), eq(5L), eq("react"), any()))
+                .thenReturn(true);
+
+        WorkingMemoryReplayService service = new WorkingMemoryReplayService(ledger, workingMemory);
+        Assert.assertTrue(service.replayIfMissing("s1", "main", "req-5", 5L, "react"));
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<Message>> captor = ArgumentCaptor.forClass(List.class);
+        verify(workingMemory).appendTurnMessages(
+                eq("s1"), eq("main"), eq("req-5:run:5"), eq(5L), eq("react"), captor.capture());
+        String userContent = captor.getValue().get(0).getContent();
+        Assert.assertEquals("首页 [asset:1 kind=image name=\"home.png\" "
+                + "path=\"attachments/home.png\" mime=\"image/png\" size=327680] 改成苹果风",
+                userContent);
     }
 
     @Test

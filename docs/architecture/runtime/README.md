@@ -95,15 +95,15 @@ JSON 规格与 HTML 同目录，改 JSON 后可重新生成（命令见文末）
 | `turnClosed` | `AtomicBoolean` | `ExecutionLedgerRunSupport.finishRun` `:60`（`markTurnClosed()`） | `AgentRunInjectApplicationService` 判断父 run 是否已收口 | 进程内对象，随 run 丢弃 |
 | `toolArtifactRegistry` | `ToolArtifactRegistry` | builder 默认新建 `:277`；`registerGeneratedArtifact` `:587` | `ToolLedgerRecorder.recordArtifacts` `:195` | run 结束 |
 | `memoryScope` | `String` | builder 默认 `"main"` `:390` | `resolveMemoryScope` `:517` → working_memory 写 scope | run 结束 |
-| `turnFileContext` | `String` | **`PrepareAgentContextAssembly.materializeSessionFiles`**：根据 `MaterializedSessionFile` 报告写入 | `BaseAgent.run` 在 working memory 替换 / `session_env` 之后、用户 query 之前注入 `modelOnly=true`、`kind=file_context` 的 USER 消息 | 请求结束 |
+| `modelQuery` | `String` | **`PrepareAgentContextAssembly.materializeSessionFiles`**：根据 `MaterializedSessionFile` 报告把占位符展开为正文内 asset token | `BaseAgent.run` 直接作为本轮用户消息；不再注入平行附件清单 | 请求结束 |
 | `parentToolUseId` / `subAgentId` / `subAgentChildSessionId` | `String` | 仅 `SubAgentContextFactory` 写 | `ToolLedgerRecorder.preRegister` `:102-105`；SSE 子帧标签 | 子 run 结束 |
 
-**上传附件模型可见清单**：`sessionFiles` 先由 `WorkspaceSessionFileMaterializer` 逐文件物化，
-返回成功 / 无下载地址 / 下载失败 / 空内容 / 超限 / 非法路径 / 路径重复 / 写入失败等报告；
-`SessionFileContextFormatter` 只把事实写入 `AgentContext.turnFileContext`。消息顺序固定为
-「历史或 `session_env` → 附件清单 → 用户 query」。清单使用 `role=USER`、`modelOnly=true`、
-`modelOnlyKind=file_context`；working memory 对应 `visibility=MODEL_ONLY`、
-`message_kind=file_context`。它不进入用户可见 transcript、LTM 或 session_search，也不自动读取文件内容。
+**上传附件正文 asset token**：`sessionFiles` 先由 `WorkspaceSessionFileMaterializer` 按工作区
+相对路径逐文件物化，再由 `AssetPlaceholderExpander.expand` 把正文中的
+`[Image #N]` / `[File #N]` / `[Asset #N]` 原位展开为
+`[asset:N kind=... name=... path=... mime=... size=...]`。
+结果写入 `AgentContext.modelQuery`，`BaseAgent.run` 直接作为本轮用户消息。
+旧 `file_context` 平行清单、`SessionFileContextFormatter` 与 `turnFileContext` 已删除。
 
 **为什么 `DynamicContext` 每轮新建**：它只有 5 个字段（`printer` / `agentContext` / `executor` /
 `finalAnswer` / `waitingUserInput`），是 wrench `StrategyHandler` 泛型参数要求的节点间传递载体。
@@ -248,7 +248,7 @@ bySessionId: ConcurrentHashMap<String sessionId, String requestId>  // :91
   `workspaceRoot` / `basePrompt` / **`workingMemoryMessages`** /
   `agentType` / `isStream` / `executionRecorder` / `runtimeDependencies`
 - 装配期间发生的副作用（顺序不可换）：
-  1. `materializeSessionFiles` —— 文件物化，best-effort；同时生成 `turnFileContext`
+  1. `materializeSessionFiles` —— 文件物化；缺 `relativePath` 等协议字段直接 fail closed，成功后展开 `modelQuery`
   2. `hydrateWorkspaceReadState`（`:128`）
   3. `restoreResumePlanMode`（`:129`）
   4. `LtmRuntimeBootstrap.bootstrap`（`:130`）

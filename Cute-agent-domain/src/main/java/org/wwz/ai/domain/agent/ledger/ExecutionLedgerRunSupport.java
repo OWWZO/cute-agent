@@ -308,6 +308,12 @@ public final class ExecutionLedgerRunSupport {
         if (StringUtils.isNotBlank(sessionFile.getRelativePath())) {
             metadata.put("relativePath", sessionFile.getRelativePath());
         }
+        if (sessionFile.getSlot() != null) {
+            metadata.put("slot", sessionFile.getSlot());
+        }
+        if (StringUtils.isNotBlank(sessionFile.getAssetKind())) {
+            metadata.put("assetKind", sessionFile.getAssetKind());
+        }
         if (StringUtils.isNotBlank(sessionFile.getOriginFileUrl())) {
             metadata.put("originFileUrl", sessionFile.getOriginFileUrl());
         }

@@ -55,7 +55,7 @@ superseded_by:
 | `Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/agent/AgentAskUserController.java` | AskUser 恢复 |
 | `Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/agent/AgentPlanApprovalController.java` | 计划审批 |
 | `Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/agent/AgentDesktopControlController.java` | 桌面控制确认 |
-| `Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/agent/AgentFileController.java` | 文件产物 |
+| `Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/agent/AgentFileController.java` | 文件产物；对话附件上传返回 `resourceKey` 与工作区 `relativePath` |
 | `Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/agent/AgentWorkspaceController.java` | 工作区 |
 
 ## 工作区下载与分页补充

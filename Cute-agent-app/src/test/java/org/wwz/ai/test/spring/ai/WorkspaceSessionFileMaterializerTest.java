@@ -57,6 +57,9 @@ public class WorkspaceSessionFileMaterializerTest {
         List<MaterializedSessionFile> reports = materializer.materialize(agentContext, List.of(
                 AgentExecutionFile.builder()
                         .fileName("notes.md")
+                        .relativePath("notes.md")
+                        .slot(1)
+                        .assetKind("file")
                         .ossUrl("https://file.example.com/notes.md")
                         .build()
         ));
@@ -64,6 +67,8 @@ public class WorkspaceSessionFileMaterializerTest {
         Assert.assertEquals(1, reports.size());
         Assert.assertEquals(Status.READY, reports.get(0).status());
         Assert.assertEquals("notes.md", reports.get(0).relativePath());
+        Assert.assertEquals(Integer.valueOf(1), reports.get(0).slot());
+        Assert.assertEquals("file", reports.get(0).assetKind());
         Assert.assertEquals(Long.valueOf(textBytes.length), reports.get(0).fileSize());
         Path target = workspaceRoot.resolve("notes.md");
         Assert.assertTrue(Files.isRegularFile(target));
@@ -80,6 +85,7 @@ public class WorkspaceSessionFileMaterializerTest {
         List<MaterializedSessionFile> reports = materializer.materialize(agentContext, List.of(
                 AgentExecutionFile.builder()
                         .fileName("data.xlsx")
+                        .relativePath("data.xlsx")
                         .ossUrl("https://file.example.com/data.xlsx")
                         .build()
         ));
@@ -94,9 +100,9 @@ public class WorkspaceSessionFileMaterializerTest {
     }
 
     @Test
-    public void shouldSkipWhenNoUrlAndRejectPathTraversalName() throws Exception {
+    public void shouldRejectPathTraversalName() {
         List<MaterializedSessionFile> reports = materializer.materialize(agentContext, List.of(
-                AgentExecutionFile.builder().fileName("../secret.txt").build()
+                AgentExecutionFile.builder().fileName("../secret.txt").relativePath("../secret.txt").build()
         ));
         Assert.assertEquals(1, reports.size());
         Assert.assertEquals(Status.INVALID_PATH, reports.get(0).status());
@@ -113,7 +119,7 @@ public class WorkspaceSessionFileMaterializerTest {
         List<MaterializedSessionFile> reports = materializer.materialize(agentContext, List.of(
                 AgentExecutionFile.builder()
                         .fileName("desktop.png")
-                        .originFileName("test-page/screens/desktop.png")
+                        .relativePath("test-page/screens/desktop.png")
                         .ossUrl("https://file.example.com/desktop.png")
                         .build()
         ));
@@ -178,29 +184,24 @@ public class WorkspaceSessionFileMaterializerTest {
     }
 
     @Test
-    public void shouldIgnoreInvalidLegacyOriginPathAndUseSafeDisplayName() throws Exception {
-        Mockito.when(fileArtifactPort.readBytes(
-                        "https://file.example.com/legacy", 60L, 32L * 1024 * 1024))
-                .thenReturn("legacy".getBytes(StandardCharsets.UTF_8));
-
+    public void shouldRejectMissingRelativePath() {
         List<MaterializedSessionFile> reports = materializer.materialize(agentContext, List.of(
                 AgentExecutionFile.builder()
                         .fileName("safe.txt")
-                        .originFileName("C:\\fakepath\\safe.txt")
-                        .ossUrl("https://file.example.com/legacy")
+                        .ossUrl("https://file.example.com/safe.txt")
                         .build()
         ));
 
         Assert.assertEquals(1, reports.size());
-        Assert.assertEquals(Status.READY, reports.get(0).status());
-        Assert.assertEquals("safe.txt", reports.get(0).relativePath());
-        Assert.assertTrue(Files.isRegularFile(workspaceRoot.resolve("safe.txt")));
+        Assert.assertEquals(Status.INVALID_PATH, reports.get(0).status());
+        Assert.assertEquals("missing_relative_path", reports.get(0).reason());
+        Mockito.verifyNoInteractions(fileArtifactPort);
     }
 
     @Test
     public void shouldReportMissingSourceUrl() {
         List<MaterializedSessionFile> reports = materializer.materialize(agentContext, List.of(
-                AgentExecutionFile.builder().fileName("notes.md").build()
+                AgentExecutionFile.builder().fileName("notes.md").relativePath("notes.md").build()
         ));
 
         Assert.assertEquals(1, reports.size());
@@ -217,6 +218,7 @@ public class WorkspaceSessionFileMaterializerTest {
         List<MaterializedSessionFile> reports = materializer.materialize(agentContext, List.of(
                 AgentExecutionFile.builder()
                         .fileName("broken.pdf")
+                        .relativePath("broken.pdf")
                         .mimeType("application/pdf")
                         .ossUrl("https://file.example.com/broken.pdf")
                         .build()
@@ -232,6 +234,7 @@ public class WorkspaceSessionFileMaterializerTest {
         List<MaterializedSessionFile> reports = materializer.materialize(agentContext, List.of(
                 AgentExecutionFile.builder()
                         .fileName("huge.zip")
+                        .relativePath("huge.zip")
                         .fileSize(33 * 1024 * 1024)
                         .ossUrl("https://file.example.com/huge.zip")
                         .build()
@@ -251,6 +254,7 @@ public class WorkspaceSessionFileMaterializerTest {
         List<MaterializedSessionFile> reports = materializer.materialize(agentContext, List.of(
                 AgentExecutionFile.builder()
                         .fileName("empty.txt")
+                        .relativePath("empty.txt")
                         .ossUrl("https://file.example.com/empty.txt")
                         .build()
         ));
@@ -260,7 +264,7 @@ public class WorkspaceSessionFileMaterializerTest {
     }
 
     @Test
-    public void shouldReportDuplicateRelativePath() throws Exception {
+    public void shouldAddStableSuffixForDuplicateRelativePathWithinBatch() throws Exception {
         Mockito.when(fileArtifactPort.readBytes(
                         "https://file.example.com/first.txt", 60L, 32L * 1024 * 1024))
                 .thenReturn("first".getBytes(StandardCharsets.UTF_8));
@@ -271,11 +275,15 @@ public class WorkspaceSessionFileMaterializerTest {
         List<MaterializedSessionFile> reports = materializer.materialize(agentContext, List.of(
                 AgentExecutionFile.builder()
                         .fileName("first.txt")
+                        .slot(1)
+                        .assetKind("file")
                         .relativePath("same.txt")
                         .ossUrl("https://file.example.com/first.txt")
                         .build(),
                 AgentExecutionFile.builder()
                         .fileName("second.txt")
+                        .slot(2)
+                        .assetKind("file")
                         .relativePath("same.txt")
                         .ossUrl("https://file.example.com/second.txt")
                         .build()
@@ -283,7 +291,11 @@ public class WorkspaceSessionFileMaterializerTest {
 
         Assert.assertEquals(2, reports.size());
         Assert.assertEquals(Status.READY, reports.get(0).status());
-        Assert.assertEquals(Status.DUPLICATE_PATH, reports.get(1).status());
+        Assert.assertEquals("same.txt", reports.get(0).relativePath());
+        Assert.assertEquals(Status.READY, reports.get(1).status());
+        Assert.assertEquals("same-2.txt", reports.get(1).relativePath());
+        Assert.assertEquals(Integer.valueOf(2), reports.get(1).slot());
+        Assert.assertTrue(Files.isRegularFile(workspaceRoot.resolve("same-2.txt")));
     }
 
     @Test
@@ -296,6 +308,7 @@ public class WorkspaceSessionFileMaterializerTest {
         List<MaterializedSessionFile> reports = materializer.materialize(agentContext, List.of(
                 AgentExecutionFile.builder()
                         .fileName("blocked.txt")
+                        .relativePath("blocked.txt")
                         .ossUrl("https://file.example.com/blocked.txt")
                         .build()
         ));
@@ -312,8 +325,8 @@ public class WorkspaceSessionFileMaterializerTest {
                 .build();
 
         List<MaterializedSessionFile> reports = materializer.materialize(withoutWorkspace, List.of(
-                AgentExecutionFile.builder().fileName("a.txt").build(),
-                AgentExecutionFile.builder().fileName("b.txt").build()
+                AgentExecutionFile.builder().fileName("a.txt").relativePath("a.txt").build(),
+                AgentExecutionFile.builder().fileName("b.txt").relativePath("b.txt").build()
         ));
 
         Assert.assertEquals(2, reports.size());
@@ -330,7 +343,7 @@ public class WorkspaceSessionFileMaterializerTest {
                 .build();
 
         List<MaterializedSessionFile> reports = materializer.materialize(invalidRoot, List.of(
-                AgentExecutionFile.builder().fileName("a.txt").build()
+                AgentExecutionFile.builder().fileName("a.txt").relativePath("a.txt").build()
         ));
 
         Assert.assertEquals(1, reports.size());

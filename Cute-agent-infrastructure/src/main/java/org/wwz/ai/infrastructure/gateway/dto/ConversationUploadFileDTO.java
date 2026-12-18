@@ -39,6 +39,9 @@ public class ConversationUploadFileDTO {
     /** 上传前的原始文件名。 */
     private String originFileName;
 
+    /** 文件服务落盘后的工作区相对路径。 */
+    private String relativePath;
+
     public static ConversationUploadFileDTO of(String name,
                                                String url,
                                                String type,
@@ -47,7 +50,8 @@ public class ConversationUploadFileDTO {
                                                String previewUrl,
                                                String resourceKey,
                                                String mimeType,
-                                               String originFileName) {
+                                               String originFileName,
+                                               String relativePath) {
         ConversationUploadFileDTO dto = new ConversationUploadFileDTO();
         dto.setName(name);
         dto.setUrl(url);
@@ -58,6 +62,7 @@ public class ConversationUploadFileDTO {
         dto.setResourceKey(resourceKey);
         dto.setMimeType(mimeType);
         dto.setOriginFileName(originFileName);
+        dto.setRelativePath(relativePath);
         return dto;
     }
 }

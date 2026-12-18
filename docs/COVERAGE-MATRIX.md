@@ -517,3 +517,11 @@
 | 单一创建者 + `ledgerRunId` 显式交接、派发只绑定不重建 | 已覆盖 | `docs/architecture/runtime/ledger-write.md` |
 | 仓储按 `requestId` 确定性幂等、仅新建累加 `run_count` | 已覆盖 | `docs/architecture/runtime/ledger-write.md` |
 | 准入/派发失败收口与主轮轨迹保留的 MySQL + 投影回归 | 已覆盖 | `docs/reference/test-suite-map.md` |
+
+## Composer 附件占位符协议（2026-12-18）
+
+| 代码/功能区域 | 覆盖 | 主文档 |
+|---|---|---|
+| 输入框粘贴时插入稳定 `[Image #N]` / `[File #N]`、附件绑定工作区相对路径 | 已覆盖 | `docs/reference/composer-attachment-upload-contract.md` |
+| 请求协议携带 `slot` / `kind` / `relativePath`，后端展开机器可读 `[asset:N ...]` | 已覆盖 | `docs/architecture/workspace-and-artifacts.md` |
+| 新 run 不再注入平行 `file_context` 清单，图片不转多模态内容块 | 已覆盖 | `docs/architecture/known-drift.md` |

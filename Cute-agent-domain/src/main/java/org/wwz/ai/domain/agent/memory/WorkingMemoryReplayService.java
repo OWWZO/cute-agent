@@ -1,18 +1,24 @@
 package org.wwz.ai.domain.agent.memory;
 
+import com.alibaba.fastjson.JSON;
+import com.alibaba.fastjson.JSONObject;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Service;
 import org.wwz.ai.domain.agent.ledger.IExecutionLedgerWriteRepository;
+import org.wwz.ai.domain.agent.ledger.entity.ArtifactRecord;
 import org.wwz.ai.domain.agent.ledger.entity.DialogueRun;
 import org.wwz.ai.domain.agent.ledger.entity.LlmInvocation;
 import org.wwz.ai.domain.agent.ledger.entity.ToolInvocation;
+import org.wwz.ai.domain.agent.ledger.model.ExecutionLedgerConstants;
 import org.wwz.ai.domain.agent.ledger.model.DialogueRunView;
 import org.wwz.ai.domain.agent.runtime.dto.Message;
 import org.wwz.ai.domain.agent.runtime.dto.tool.ToolCall;
 import org.wwz.ai.domain.agent.runtime.llm.content.ModelContent;
 import org.wwz.ai.domain.agent.runtime.enums.RoleType;
 import org.wwz.ai.domain.agent.runtime.llm.LlmControlTagSanitizer;
+import org.wwz.ai.domain.agent.runtime.tool.workspace.AssetPlaceholderExpander;
+import org.wwz.ai.domain.agent.runtime.tool.workspace.MaterializedSessionFile;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -87,7 +93,7 @@ public class WorkingMemoryReplayService {
     private List<Message> buildMessages(DialogueRun run) {
         List<Message> messages = new ArrayList<>();
         if (StringUtils.isNotBlank(run.getQueryText())) {
-            messages.add(Message.userMessage(run.getQueryText(), null));
+            messages.add(Message.userMessage(resolveModelVisibleQuery(run), null));
         }
         List<LlmInvocation> invocations = ledger.queryLlmInvocationsByRunId(run.getId());
         if (invocations == null || invocations.isEmpty()) {
@@ -124,6 +130,51 @@ public class WorkingMemoryReplayService {
             }
         }
         return messages;
+    }
+
+    /**
+     * 工作记忆投影缺失时，从本轮 input artifact 元数据还原占位符绑定。
+     * 新协议正文含占位符但账本缺绑定属于数据不完整，向上抛出由重放兜底整体跳过。
+     */
+    private String resolveModelVisibleQuery(DialogueRun run) {
+        String query = run.getQueryText();
+        if (!AssetPlaceholderExpander.hasPlaceholder(query)) {
+            return query;
+        }
+        List<ArtifactRecord> artifacts = ledger.queryArtifactsByRunId(run.getId());
+        List<MaterializedSessionFile> files = artifacts == null
+                ? List.of()
+                : artifacts.stream()
+                        .map(this::toMaterializedInputFile)
+                        .filter(java.util.Objects::nonNull)
+                        .toList();
+        return AssetPlaceholderExpander.expand(query, files);
+    }
+
+    private MaterializedSessionFile toMaterializedInputFile(ArtifactRecord artifact) {
+        if (artifact == null
+                || !ExecutionLedgerConstants.ARTIFACT_ROLE_INPUT.equals(artifact.getArtifactRole())
+                || StringUtils.isBlank(artifact.getMetadataJson())) {
+            return null;
+        }
+        JSONObject metadata = JSON.parseObject(artifact.getMetadataJson());
+        if (metadata == null) {
+            return null;
+        }
+        Integer slot = metadata.getInteger("slot");
+        if (slot == null || slot <= 0) {
+            return null;
+        }
+        return new MaterializedSessionFile(
+                artifact.getFileName(),
+                metadata.getString("relativePath"),
+                artifact.getMimeType(),
+                artifact.getFileSize(),
+                MaterializedSessionFile.Status.READY,
+                null,
+                slot,
+                metadata.getString("assetKind")
+        );
     }
 
     private boolean hasNewerRun(DialogueRun run) {

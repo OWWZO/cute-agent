@@ -77,6 +77,10 @@ declare global {
       mimeType?: string | null;
       originFileName?: string;
       relativePath?: string;
+      /** 本轮 Composer 的稳定附件编号；未发送草稿前由前端分配。 */
+      slot?: number;
+      /** 附件类型：图片或普通文件。 */
+      assetKind?: "image" | "file";
     };
 
     export type TInputInfo = {

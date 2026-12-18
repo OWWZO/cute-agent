@@ -94,6 +94,11 @@ export type AttachmentsContext = {
   fileInputRef: RefObject<HTMLInputElement | null>;
 };
 
+export type PromptInputAttachmentsHandle = Pick<
+  AttachmentsContext,
+  "remove" | "clear"
+>;
+
 export type TextInputContext = {
   value: string;
   setInput: (v: string) => void;
@@ -412,6 +417,8 @@ export type PromptInputProps = Omit<
   convertBlobUrlsOnSubmit?: boolean;
   onError?: (err: PromptInputAttachmentError) => void;
   onAttachmentsAdded?: (attachments: PromptInputAttachmentItem[]) => void;
+  /** 允许外层 Composer 在正文占位符被删除时同步移除内部附件。 */
+  attachmentsRef?: RefObject<PromptInputAttachmentsHandle | null>;
   onSubmit: (
     message: PromptInputMessage,
     event: FormEvent<HTMLFormElement>
@@ -430,6 +437,7 @@ export const PromptInput = ({
   convertBlobUrlsOnSubmit = true,
   onError,
   onAttachmentsAdded,
+  attachmentsRef,
   onSubmit,
   children,
   ...props
@@ -510,6 +518,18 @@ export const PromptInput = ({
     }),
     [files, add, remove, clear, openFileDialog]
   );
+
+  useEffect(() => {
+    if (!attachmentsRef) {
+      return;
+    }
+    attachmentsRef.current = ctx;
+    return () => {
+      if (attachmentsRef.current === ctx) {
+        attachmentsRef.current = null;
+      }
+    };
+  }, [attachmentsRef, ctx]);
 
   const handleSubmit: FormEventHandler<HTMLFormElement> = (event) => {
     event.preventDefault();

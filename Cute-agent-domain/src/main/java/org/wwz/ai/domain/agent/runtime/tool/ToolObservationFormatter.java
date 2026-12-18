@@ -86,6 +86,7 @@ public final class ToolObservationFormatter {
             Map.entry("image_generation", ToolObservationFormatter::projectImageGeneration),
             Map.entry("image_generation_tool", ToolObservationFormatter::projectImageGeneration),
             Map.entry(McpToolNames.LIST_MCP_RESOURCES, ToolObservationFormatter::projectListMcpResources),
+            Map.entry(McpToolNames.LIST_MCP_RESOURCE_TEMPLATES, ToolObservationFormatter::projectListMcpResourceTemplates),
             Map.entry(McpToolNames.READ_MCP_RESOURCE, ToolObservationFormatter::projectReadMcpResource),
             // 取数目录：模型只需要“有哪些表/字段”，不需要分页与内部编码等传输元数据。
             Map.entry(DataQueryToolNames.LIST_DATA_SOURCES, ToolObservationFormatter::projectDataSources),
@@ -106,7 +107,7 @@ public final class ToolObservationFormatter {
             DataQueryToolNames.RUN_SQL,
             "data_analysis", "image_generation",
             "image_generation_tool",
-            McpToolNames.LIST_MCP_RESOURCES, McpToolNames.READ_MCP_RESOURCE,
+            McpToolNames.LIST_MCP_RESOURCES, McpToolNames.LIST_MCP_RESOURCE_TEMPLATES, McpToolNames.READ_MCP_RESOURCE,
             AgentDispatchTool.NAME, TaskToolNames.SEND_MESSAGE, TaskToolNames.TASK_STOP,
             McpToolNames.TOOL_CALL,
             MemoryTool.TOOL_NAME);
@@ -1743,6 +1744,37 @@ public final class ToolObservationFormatter {
         if (Boolean.TRUE.equals(data.get("truncated"))) {
             out.append("\n\n[truncated: showing ").append(intOf(data.get("count"), resources.size()))
                     .append(" of ").append(intOf(data.get("total"), resources.size())).append(']');
+        }
+        return out.toString();
+    }
+
+    private static String projectListMcpResourceTemplates(Map<?, ?> data) {
+        List<?> templates = list(data.get("resourceTemplates"));
+        StringBuilder out = new StringBuilder("resource templates (")
+                .append(intOf(data.get("count"), templates.size())).append("):");
+        for (Object item : templates) {
+            if (!(item instanceof Map<?, ?> row)) {
+                continue;
+            }
+            String uriTemplate = text(row.get("uriTemplate"));
+            if (StringUtils.isBlank(uriTemplate)) {
+                continue;
+            }
+            String name = StringUtils.firstNonBlank(text(row.get("name")), text(row.get("title")));
+            String server = text(row.get("server"));
+            out.append("\n- ");
+            if (StringUtils.isNotBlank(server)) {
+                out.append('[').append(server).append("] ");
+            }
+            out.append(StringUtils.defaultString(name)).append(" — ").append(uriTemplate);
+            String description = text(row.get("description"));
+            if (StringUtils.isNotBlank(description)) {
+                out.append("\n  description: ").append(truncate(description.strip(), 300));
+            }
+        }
+        if (Boolean.TRUE.equals(data.get("truncated"))) {
+            out.append("\n\n[truncated: showing ").append(intOf(data.get("count"), templates.size()))
+                    .append(" of ").append(intOf(data.get("total"), templates.size())).append(']');
         }
         return out.toString();
     }

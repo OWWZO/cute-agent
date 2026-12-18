@@ -4,9 +4,9 @@ type: reference
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-11-29
+last_reviewed: 2026-12-18
 verified_commit: 86e17304
-scope: composer attachment upload queue + file normalization
+scope: composer attachment upload queue + placeholder binding + file normalization
 source_zread:
 supersedes:
 superseded_by:
@@ -16,25 +16,33 @@ superseded_by:
 
 ## 它解决什么问题
 
-输入区附件上传是一个小型但容易出错的状态机：`pending`、`uploading`、`success`、`error` 四个状态要稳定显示，异步回调不能创建幽灵附件，会话切换要清空旧附件，重试必须读取最新 File。
+输入区附件上传是一个小型但容易出错的状态机：`pending`、`uploading`、`success`、`error` 四个状态要稳定显示，异步回调不能创建幽灵附件，会话切换要清空旧附件，重试必须读取最新 File。附件还必须绑定正文中的稳定占位符，保证模型知道图片/文件位于用户 Prompt 的哪一段。
 
 ## 适用范围
 
 - `uploadQueue.ts` 的纯状态更新。
 - `useAttachmentUploads.ts` 的 React hook。
 - `agentFile.ts` 的上传响应归一化。
+- `assetTokens.ts` 的占位符插入、解析、删除与发送门禁。
+- `GeneralInput/index.tsx` 的正文与附件双向同步。
 
 ## 证据基线
 
 - 代码基线：`86e17304`
-- 核对日期：2026-11-29
+- 核对日期：2026-12-18
 - 主要代码入口：
+  - `ui/src/components/GeneralInput/assetTokens.ts`
   - `ui/src/components/GeneralInput/uploadQueue.ts`
   - `ui/src/components/GeneralInput/useAttachmentUploads.ts`
+  - `ui/src/components/GeneralInput/index.tsx`
   - `ui/src/components/GeneralInput/UploadAttachmentChip.tsx`
   - `ui/src/services/agentFile.ts`
+  - `ui/src/utils/agentRequest.ts`
 - 保护测试：
+  - `ui/src/components/GeneralInput/assetTokens.test.ts`
   - `ui/src/components/GeneralInput/uploadQueue.test.ts`
+  - `ui/src/utils/agentRequest.test.ts`
+  - `ui/src/components/GeneralInput/index.test.tsx`
 - 已知漂移：
   - `docs/reference/file-service-artifact-publishing-contract.md` 覆盖文件服务与 URL 归一化，但不覆盖输入区队列状态机。
 
@@ -59,6 +67,28 @@ superseded_by:
 
 `attachmentUploadsRef` 只用于 retry 等异步回调读取最新 File；渲染仍以 React state 为准。
 
+## 占位符与附件绑定
+
+粘贴或选择文件时，前端在 textarea 当前光标位置插入用户可见占位符：
+
+```text
+[Image #1]
+[File #2]
+[Asset #3]
+```
+
+规则：
+
+- 图片按 MIME 或扩展名识别为 `image`，其余为 `file`；编号 `slot` 从 1 开始，同一条消息内唯一。
+- 多文件按剪贴板/选择器顺序连续插入，上传状态仍由上面的四态队列维护。
+- 附件项同时保存 `slot`、`kind`、`relativePath`；`relativePath` 只接受后端上传响应返回值，前端不拼接绝对路径或伪造路径。
+- 删除正文中的占位符会移除对应附件；删除附件 chip 会同步移除正文中同编号占位符。
+- 发送前 `validateAssetBindings` 校验：占位符唯一、附件存在、类型一致、上传成功、工作区相对路径合法。
+- 任一校验失败时 fail closed，不发送半绑定请求；运行中也不允许把附件或占位符文本降级成 guidance 注入。
+
+正文保留用户可见占位符，模型可见展开由后端完成，见
+`docs/architecture/workspace-and-artifacts.md`。
+
 ## 上传与归一化
 
 上传调用 `agentFileApi.uploadConversationFile(sessionId, file)`，POST 到 `/api/agent/file/upload`，form data 带 `sessionId`。
@@ -69,7 +99,9 @@ superseded_by:
 - `downloadUrl`：`downloadUrl || url`，再归一化。
 - `type`：`file.type` 或按文件名扩展名 / mimeType 推断。
 - `size`：`Number(file.size) || 0`。
-- 保留 `resourceKey`、`mimeType`、`originFileName`。
+- 保留 `resourceKey`、`mimeType`、`originFileName`、`relativePath`。
+
+上传响应缺失 `relativePath` 时，附件不能进入可发送状态；前端不做路径兜底。
 
 失败时优先用 Error.message，否则显示“上传失败，请稍后重试”。
 

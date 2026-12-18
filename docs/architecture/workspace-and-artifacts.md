@@ -34,21 +34,30 @@ superseded_by:
 
 产物由 `FileArtifactUploader` 登记，和 request/session/task 建立归属关系。前端 `ActionView` / 工作区标签模型负责把 artifact 映射成 HTML、PDF、PPTX、Word、Excel、代码等预览。
 
-## 上传附件物化与模型可见清单
+## 上传附件物化与正文 asset token
 
 用户本轮随消息上传的 `sessionFiles` 先由 `PrepareAgentContextAssembly.materializeSessionFiles` 交给
-`WorkspaceSessionFileMaterializer` 做 best-effort 物化。物化器对每个非空上传条目返回一条
-`MaterializedSessionFile` 报告，覆盖成功、无下载地址、下载失败、空内容、超限、非法路径、
-路径重复、写入失败和工作区不可用；失败只记稳定原因码，不阻断主请求。
+`WorkspaceSessionFileMaterializer` 物化。每个附件携带 `slot`、`kind`、`relativePath`；
+`GptQueryApplicationService` 在准入阶段调用 `AssetPlaceholderExpander.validateRequest`
+校验 slot 唯一、类型一致、正文引用完整和路径合法，任何一项失败都 fail closed。
 
-`SessionFileContextFormatter` 只根据报告生成事实清单，写入 `AgentContext.turnFileContext`。
-`BaseAgent.run` 在 working memory / `session_env` 初始化之后、用户 query 之前插入一条
-`role=USER`、`modelOnly=true`、`modelOnlyKind=file_context` 的消息。working memory 对应保存为
-`visibility=MODEL_ONLY`、`message_kind=file_context`，下一轮和刷新后续跑可继续 hydrate。
+物化器对每个非空上传条目返回一条 `MaterializedSessionFile` 报告，覆盖成功、无下载地址、
+下载失败、空内容、超限、非法路径、写入失败和工作区不可用。批内重复相对路径会加稳定后缀
+（如 `same-2.txt`），`slot` 保持不变；最终路径和大小回写到 `AgentExecutionFile`。
 
-清单只包含文件数量、展示名、工作区相对路径、MIME、大小和是否可读取；不包含文件内容、
-签名 URL、绝对路径、工具选择建议或“不要猜测”等行为指导。用户可见聊天记录只显示原始 query
-和附件 chip；LTM 与 session_search 不采集该消息。
+物化完成后，`AssetPlaceholderExpander.expand` 把用户正文中的
+`[Image #N]` / `[File #N]` / `[Asset #N]` 在原位置展开为：
+
+```text
+[asset:1 kind=image name="home.png" path="attachments/xxx/home.png" mime="image/png" size=327680]
+```
+
+展开结果写入 `AgentContext.modelQuery`，`BaseAgent` 直接把它作为本轮用户消息。
+不再生成平行 `file_context` 清单，也不再向模型注入图片多模态内容块或 base64。
+用户可见聊天记录只显示原始 query 和附件 chip。
+
+历史回放与续跑从 Execution Ledger 的 input artifact 元数据恢复 `slot` / `kind` /
+`relativePath`，工作记忆缺失时由 `WorkingMemoryReplayService` 重新展开同一份 asset token。
 
 ## 工作区文件新鲜度以文件系统 watcher 为事实源
 
@@ -199,11 +208,13 @@ catalog，也不改变 tab 身份。
 ## 证据基线
 
 - 代码基线：`86e17304`
-- 核对日期：2026-11-29
+- 核对日期：2026-12-18
 - 主要代码入口：
   - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/artifact/FileArtifactUploader.java`
   - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/tool/workspace/WorkspaceSessionFileMaterializer.java`
-  - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/tool/workspace/SessionFileContextFormatter.java`
+  - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/tool/workspace/AssetPlaceholderExpander.java`
+  - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/tool/workspace/MaterializedSessionFile.java`
+  - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/service/execute/support/PrepareAgentContextAssembly.java`
   - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/tool/workspace/WorkspacePaths.java`
   - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/tool/workspace/WorkspaceProvider.java`
   - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/tool/workspace/WorkspaceChangeEvent.java`
@@ -218,8 +229,9 @@ catalog，也不改变 tab 身份。
   - `Cute-agent-app/src/test/java/org/wwz/ai/test/domain/WorkspacePathsTest.java`
   - `Cute-agent-app/src/test/java/org/wwz/ai/test/domain/WorkspaceRootLineageTest.java`
   - `Cute-agent-app/src/test/java/org/wwz/ai/test/spring/ai/WorkspaceSessionFileMaterializerTest.java`
-  - `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/workspace/SessionFileContextFormatterTest.java`
-  - `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/agent/BaseAgentTurnFileContextTest.java`
+  - `Cute-agent-domain/src/test/java/org/wwz/ai/domain/agent/runtime/tool/workspace/AssetPlaceholderExpanderTest.java`
+  - `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/execute/PrepareAgentContextAssemblyTest.java`
+  - `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/agent/BaseAgentModelQueryTest.java`
   - `Cute-agent-app/src/test/java/org/wwz/ai/test/infrastructure/LocalFsWorkspaceProviderTest.java`
   - `Cute-agent-case/src/test/java/org/wwz/ai/application/agent/file/WorkspaceProviderContractTest.java`
   - `Cute-agent-case/src/test/java/org/wwz/ai/application/agent/file/WorkspaceFileApplicationServiceTest.java`
@@ -234,4 +246,5 @@ catalog，也不改变 tab 身份。
   - 是否影响 artifact lineage？
   - 是否影响刷新后的预览恢复？
   - 是否保留无产物工具不打开工作区的规则？
-  - 是否仍把附件清单限制为模型可见，且不改变用户 query / system prompt？
+  - 是否仍由正文占位符承载附件位置，不新增平行附件清单？
+  - 是否保证图片不转多模态块、不写 base64 或签名 URL 到模型 Prompt？

@@ -65,12 +65,12 @@ superseded_by:
 
 | 方法 | 路径 | 作用 | 关键入参 | 关键返回 |
 |---|---|---|---|---|
-| `POST` | `/web/api/v1/gpt/queryAgentStreamIncr` | 提交新一轮 Agent 执行 | `query`、`sessionId`、`requestId`、`model`、`collaborationMode` | `accepted`、`sessionId`、`requestId` |
+| `POST` | `/web/api/v1/gpt/queryAgentStreamIncr` | 提交新一轮 Agent 执行 | `query`、`sessionId`、`requestId`、`model`、`collaborationMode`、`sessionFiles[].slot/kind/relativePath` | `accepted`、`sessionId`、`requestId` |
 | `GET` | `/web/health` | 健康检查 | 无 | `ok` |
 | `GET` | `/api/agent/session/{sessionId}/stream` | 会话级 SSE 观察 | `sessionId`、`lastEventSeq`、`Last-Event-ID` | `text/event-stream` |
 | `POST` | `/api/agent/run/stop` | 停止运行 | `sessionId`、`requestId` | 运行结果 |
 | `POST` | `/api/agent/run/inject` | 向运行中的会话注入消息 | `sessionId`、`requestId`、`text` | 注入结果 |
-| `POST` | `/api/agent/file/upload` | 上传对话附件 | `sessionId`、multipart `file` | 文件元数据 |
+| `POST` | `/api/agent/file/upload` | 上传对话附件 | `sessionId`、multipart `file` | 文件元数据（含 `resourceKey`、`relativePath`、`mimeType`、`size`） |
 | `GET` | `/api/agent/conversation/sessions/{sessionId}/bootstrap` | 会话首屏引导 | `sessionId` | bootstrap 数据 |
 | `GET` | `/api/agent/conversation/sessions` | 会话分页列表；传 `query` 时做侧栏全局搜索 | `limit`、`after` 或 `query` | session 列表；搜索结果 `hasMore=false` |
 | `PATCH` | `/api/agent/conversation/sessions/{sessionId}/title` | 手动重命名会话；写入 `titleSource=custom`，后续自动标题不再覆盖 | `title` | `sessionId`、`title`、`titleSource` |
@@ -85,6 +85,14 @@ superseded_by:
 | `POST` | `/api/agent/sessions/{sessionId}/inbox/{itemId}/edit` | 取消排队消息并返回完整原文，供前端回填输入框 | `sessionId`、`itemId` | `accepted`、`text`、`state`、`message` |
 | `GET` | `/api/agent/diagnostics/sessions/{sessionId}` | 会话投影诊断（连接、队列、行一致性） | `sessionId` | 只读诊断数据，不含正文 |
 | `GET` | `/api/agent/diagnostics/sessions/{sessionId}/diff` | live / cold 逐行差异 | `tailRuns` | 差异摘要；仅管理员或开发环境 |
+
+附件占位符协议：
+
+- `query` 保留用户可见 `[Image #N]` / `[File #N]` / `[Asset #N]`。
+- `sessionFiles[]` 必须带正整数 `slot`、`kind`（`image` / `file`）和合法
+  `relativePath`；正文引用与附件必须一一对应。
+- 后端在 run 准入阶段 fail closed 校验，缺少或重复 `slot`、类型不一致、路径越界
+  都会拒绝请求。
 
 `run` summary 返回 `runKind`：
 

@@ -1,8 +1,12 @@
+import type { AssetKind } from "./assetTokens";
+
 export type UploadStatus = "pending" | "uploading" | "success" | "error";
 
 export type UploadAttachmentState = {
   id: string;
   file: File;
+  slot?: number;
+  kind?: AssetKind;
   status: UploadStatus;
   error?: string;
   uploadedFile?: CHAT.TFile;

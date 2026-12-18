@@ -235,7 +235,7 @@
 - [`reference/skill-script-runtime-contract.md`](reference/skill-script-runtime-contract.md)：Skill 脚本隔离执行与产物上传
 - [`reference/task-stop-and-child-cancellation-contract.md`](reference/task-stop-and-child-cancellation-contract.md)：TaskStop 与子 Agent 递归取消
 - [`reference/workbuddybench-docker-verifier-contract.md`](reference/workbuddybench-docker-verifier-contract.md)：WorkBuddyBench Docker 验证器
-- [`reference/composer-attachment-upload-contract.md`](reference/composer-attachment-upload-contract.md)：Composer 附件上传队列
+- [`reference/composer-attachment-upload-contract.md`](reference/composer-attachment-upload-contract.md)：Composer 附件上传队列与正文占位符绑定
 - [`reference/e2b-desktop-template-startup-contract.md`](reference/e2b-desktop-template-startup-contract.md)：E2B Desktop 模板启动与自检
 - [`reference/mrag-document-parsing-contract.md`](reference/mrag-document-parsing-contract.md)：MRAG 文档解析外部服务契约
 - [`reference/eval-service-api.md`](reference/eval-service-api.md)：评测服务异步作业 API
@@ -314,6 +314,7 @@
 - [`plans/active/2026-12-14-turn-replay-display-plan.md`](plans/active/2026-12-14-turn-replay-display-plan.md)：单轮执行轨迹回放（只读展示）开发计划：复用同一渲染链路与子 Agent 树
 - [`plans/active/2026-12-16-tool-card-display-protocol-and-legacy-removal-plan.md`](plans/active/2026-12-16-tool-card-display-protocol-and-legacy-removal-plan.md)：工具卡 Display 协议与旧前端结构彻底移除计划
 - [`plans/active/2026-12-16-canonical-single-source-legacy-removal-plan.md`](plans/active/2026-12-16-canonical-single-source-legacy-removal-plan.md)：会话展示单一事实源与旧 chatList/CHAT.Task 链路彻底移除计划
+- [`plans/active/2026-12-18-composer-asset-placeholder-protocol-plan.md`](plans/active/2026-12-18-composer-asset-placeholder-protocol-plan.md)：Composer 附件占位符与工作区资产引用协议计划
 - [`plans/archive/`](plans/archive/)
 - [`plans/archive/2026-12/2026-12-07-get-data-streaming-workspace-integration-plan.md`](plans/archive/2026-12/2026-12-07-get-data-streaming-workspace-integration-plan.md)：get_data 流式展示与主对话工作区集成计划（已完成）
 - [`plans/MIGRATION-MAP.md`](plans/MIGRATION-MAP.md)

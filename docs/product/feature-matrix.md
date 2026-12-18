@@ -40,14 +40,15 @@ WebSearch 多 provider 路由见 `docs/reference/websearch-provider-routing-cont
 |---|---|---|---|
 | ReAct Agent | 工具调用循环、多轮执行 | `ReactImplAgent.java`、`ReActAgent.java` | `runtime/re-act-loop.md` |
 | PlanSolve | 计划、任务列表、重规划 | `planmode/`、`SessionTaskListStore.java` | `capability-map.md` |
-| 子 Agent | 派发、树形层级、独立回放；前台完成/后台就绪后返回对齐 ZCode 的结果；后台任务与通知独立承载终态；`SendMessage` 可排队/注入/后台续跑，`TaskStop` 按 `agent_id` 停止，`AgentList` 按需查询；普通执行轨迹只在打开子 Agent/孙 Agent 面板时加载，运行中继续流式，已结束展示落库轨迹；会话级名册与直接子 Agent 目录拆分运行中与已结束分页；空名册仍保留会话树入口；后台结果轮以类型化标题展示、不画用户气泡 | `SubAgentRunner.java`、`AgentOutputFormatter.java`、`SubagentDirectoryApplicationService.java`、`AgentDetailPanel.tsx`、`SubAgentsPanel.tsx`、`SubAgentDirectoryPanel.tsx` | `runtime/subagent-spawn.md`、`reference/tool-catalog.md`、`architecture/timeline-render-contract.md`、`plans/active/2026-12-14-zcode-agent-dispatch-alignment-plan.md` |
+| 子 Agent | 派发、树形层级、独立回放；前台完成/后台就绪后返回对齐 ZCode 的结果；后台任务与通知独立承载终态；`SendMessage` 可排队/注入/后台续跑并以消息卡展示，`TaskStop` 按 `agent_id` 停止并展示停止详情，`AgentList` 按需查询；普通执行轨迹只在打开子 Agent/孙 Agent 面板时加载，运行中继续流式，已结束展示落库轨迹；会话级名册与直接子 Agent 目录拆分运行中与已结束分页；空名册仍保留会话树入口；后台结果轮以类型化标题展示、不画用户气泡 | `SubAgentRunner.java`、`AgentOutputFormatter.java`、`SubagentDirectoryApplicationService.java`、`AgentDetailPanel.tsx`、`SubAgentsPanel.tsx`、`SubAgentDirectoryPanel.tsx` | `runtime/subagent-spawn.md`、`reference/tool-catalog.md`、`architecture/timeline-render-contract.md`、`plans/active/2026-12-14-zcode-agent-dispatch-alignment-plan.md` |
+| 工具卡展示 | 后端 `ToolDisplayProjector` 按工具投影封闭 display；前端按 `display.kind` 分发专用卡片。Bash 只展示命令与输出，Glob/Grep/WebSearch/WebFetch 只展示一行搜索摘要且不可展开，Todo 展示步骤与完成计数，TaskStop/SendMessage 展示业务字段，Enter/ExitPlanMode 展示指引与计划预览，AskUserQuestion 只展示题干与答案，Skill 展示技能名/参数/输出；AgentList/SkillSearch/数据目录/召回/工具搜索/MCP 资源与模板/会话检索/UI 组件走对象列表，表结构走字段与指标表，ToolDescribe 走名称/来源/说明，memory 走字段卡，run_sql 走结果表格 + CSV 文件卡，ReadMcpResource 走资源内容/错误提示卡，图片生成与 OCR 走产物卡（文件 + 文本）；除未知工具兜底外，参数与原始 JSON 一律收进二级「调用详情」并按字段展示；browser 只有带真实 url/title/steps 才自动打开右侧预览；MCP 原始结果只在工具卡内展示，不会自动打开右侧面板 | `ToolDisplayProjector.java`、`toolCardModel.ts`、`toolRegistry.tsx`、`streamState.ts` | `architecture/timeline-render-contract.md`、`architecture/frontend-architecture.md`、`reference/tool-catalog.md` |
 | 工具搜索 | ToolSearch / ToolDescribe / ToolCall | `common/mcp/` | `mcp-tool-runtime.md` |
-| MCP 工具 | 外部工具注册、调用、资源与 prompt | `McpRegistry.java` | `mcp-tool-runtime.md` |
+| MCP 工具 | 外部工具注册、调用、资源/资源模板与 prompt | `McpRegistry.java` | `mcp-tool-runtime.md` |
 | Code Mode | 受限 JS 脚本调用工作区能力 | `GraalJsCodeModeExecutor.java` | `code-mode.md` |
 | Skill | 技能发现、加载、脚本执行 | `runtime/tool/skill/` | `mcp-tool-runtime.md` |
 | 浏览器工具 | 配对、网页操作、BSK relay | `AgentBrowserTool.java`、`bsk/` | `browser-relay.md` |
 | Web 搜索 | Grok、GPT、Exa、AnySearch、LangSearch、Diffbot、Firecrawl、Tavily（Key / keyless）、Brave、DDGS、Exa MCP、Parallel MCP、Firecrawl Public 多 provider 搜索；命中内容含 403 不会误判为搜索失败 | `WebSearchTool.java`、`websearch/provider/`；`cute-tool/.../search_component/core/` | `tool-catalog.md`、`websearch-provider-routing-contract.md` |
-| WebFetch | 抓取网页并读取 JSON；HTML 下载失败或正文提取为空时按搜索优先级回退 Exa → Tavily → Firecrawl → AnySearch → Diffbot → Tavily keyless → Exa MCP → Parallel MCP → Jina Reader；PDF 走完整搜索/Reader 链，Office 为 Exa → Firecrawl → Exa MCP → Jina，CSV 为 Exa → Tavily → Firecrawl → AnySearch → Tavily keyless → Exa MCP → Parallel MCP → Jina；DeepSearch 共用并提供缓存与结构化结果 | `WebFetchTool.java`、`web_fetcher.py`、`document_fetch/` | `reference/webfetch-cache-and-circuit-breaker.md`、`reference/webfetch-error-taxonomy.md` |
+| WebFetch | 抓取网页并读取 JSON；HTML 下载失败或正文提取为空时按搜索优先级回退 Exa → Tavily → Firecrawl → AnySearch → Diffbot → Tavily keyless → Exa MCP → Parallel MCP → Jina Reader；PDF 走完整搜索/Reader 链，Office 为 Exa → Firecrawl → Exa MCP → Jina，CSV 为 Exa → Tavily → Firecrawl → AnySearch → Tavily keyless → Exa MCP → Parallel MCP → Jina；DeepSearch 共用并提供缓存与结构化结果；默认只返回抓取正文且入参只需要 `url`，开启智能提炼后才调用二次模型 | `WebFetchTool.java`、`web_fetcher.py`、`document_fetch/` | `reference/webfetch-cache-and-circuit-breaker.md`、`reference/webfetch-error-taxonomy.md` |
 
 ## HITL 与人工介入
 
@@ -77,7 +78,7 @@ WebSearch 多 provider 路由见 `docs/reference/websearch-provider-routing-cont
 |---|---|---|---|
 | 工作区读写 | workspace_read/write/list/glob/grep/edit | `runtime/tool/workspace/` | `workspace-and-artifacts.md` |
 | 文件产物 | `$$$` 文件卡、artifact 预览 | `FileArtifactUploader.java` | `workspace-and-artifacts.md` |
-| 上传附件模型感知 | 用户上传文件后，模型知道本轮附件名、工作区相对路径和可读取状态；聊天记录不重复展示系统清单 | `WorkspaceSessionFileMaterializer.java`、`SessionFileContextFormatter.java`、`BaseAgent.java` | `workspace-and-artifacts.md` |
+| 上传附件模型感知 | 用户粘贴图片/文件时正文保留占位符，模型在原位置看到附件名、工作区相对路径和可读取状态；聊天记录不重复展示系统清单 | `AssetPlaceholderExpander.java`、`WorkspaceSessionFileMaterializer.java`、`BaseAgent.java` | `workspace-and-artifacts.md` |
 | 图片生成 | 工作台图片生成 | `AgentImageGenerationController.java` | `workspace-image-generation-and-history-contract.md` |
 | OCR | 图片 OCR | `ImageOcrTool.java` | `file-and-image-tools.md` |
 | 文件读取 | PDF/Word/Excel/CSV/HTML 由脚本按需读取；图片由 OCR 工具识别 | `CodeExecutionTool.java`、`runtime/tool/common/docread/ImageOcrTool.java` | `file-and-image-tools.md` |

@@ -4,7 +4,7 @@ type: explanation
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-12-16
+last_reviewed: 2026-12-18
 verified_commit:
 scope: docs + architecture diagrams
 source_zread: 2026-11-29-111909
@@ -43,6 +43,13 @@ superseded_by:
 > `GET /api/agent/featured-conversations/{featuredId}/rows` 的 canonical 行快照；
 > 精品详情响应只有轻量摘要 `history`，不存在 run 级 replay 端点。
 
+> 2026-12-18 补充：`SessionFileContextFormatter` 与 `turnFileContext` 已删除，
+> 新 run 不再向用户正文前插入平行 `file_context` 清单。附件位置改由正文
+> `[Image #N]` / `[File #N]` 占位符承载，后端展开为 `[asset:N ...]` 写入
+> `AgentContext.modelQuery`。任何仍描述“附件清单消息必须存在”的文档都过期，
+> 以 `docs/architecture/workspace-and-artifacts.md` 和
+> `docs/plans/active/2026-12-18-composer-asset-placeholder-protocol-plan.md` 为准。
+
 ## 它解决什么问题
 
 这个项目里有些文档、图表、快照曾经有用，但不能直接当当前事实。本文集中列出它们，避免新人或 Agent 误用。
@@ -66,6 +73,7 @@ superseded_by:
 | 对象 | 状态 | 风险 | 处理方式 |
 |---|---|---|---|
 | `docs/zread/2026-11-29-111909` | 一次性初稿归档 | 内容来自 README 引导和模型理解，未逐条核代码 | 只当能力线索；正式文档需重核并写 `verified_commit` |
+| 旧 `file_context` 清单文档与测试指针 | 已退役 | 仍按 `SessionFileContextFormatter` / `turnFileContext` 描述当前链路会误导模型注入顺序 | 改读正文 asset token 协议；历史测试指针从 `test-suite-map.md` 移除 |
 | 项目内 `.zread/wiki/` | 已删除 | 旧路径已不存在 | 不再读取；正式保留位置为 `docs/zread/` |
 | `docs/architecture/*.html/json` | 冻结在 `45369960b...` | 图表与当前 HEAD 存在差距 | 重新生成前只作历史视图 |
 | `docs/architecture/runtime/*.html/json` | 冻结在 `45369960b...` | 状态所有权和调用链可能已变 | 以 `runtime/README.md` 正文和当前代码为准 |

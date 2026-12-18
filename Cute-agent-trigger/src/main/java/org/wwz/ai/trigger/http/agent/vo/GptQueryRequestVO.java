@@ -52,6 +52,8 @@ public class GptQueryRequestVO {
         private String mimeType;
         private String originFileName;
         private String relativePath;
+        private Integer slot;
+        private String kind;
         private String originFileUrl;
         private String originOssUrl;
         private String originDomainUrl;

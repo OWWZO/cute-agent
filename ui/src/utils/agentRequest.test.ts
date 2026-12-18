@@ -18,6 +18,8 @@ describe("agentRequest", () => {
         resourceKey: "session-1:source-image.png:hash",
         mimeType: "image/png",
         originFileName: "原图.png",
+        slot: 1,
+        assetKind: "image",
         relativePath: "source/source-image.png",
       },
     ];
@@ -25,6 +27,8 @@ describe("agentRequest", () => {
     expect(mapSessionFiles(files)).toEqual([
       {
         fileName: "source-image.png",
+        slot: 1,
+        kind: "image",
         ossUrl: "https://file.example.com/download/source-image.png",
         domainUrl: "https://file.example.com/preview/source-image.png",
         fileSize: 1024,
@@ -51,6 +55,9 @@ describe("agentRequest", () => {
           downloadUrl: "https://file.example.com/download/source-image.png",
           type: "png",
           size: 1024,
+          slot: 1,
+          assetKind: "image",
+          relativePath: "attachments/home.png",
         },
       ],
     });
@@ -63,6 +70,9 @@ describe("agentRequest", () => {
       sessionFiles: [
         {
           fileName: "source-image.png",
+          slot: 1,
+          kind: "image",
+          relativePath: "attachments/home.png",
         },
       ],
     });

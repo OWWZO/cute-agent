@@ -7,6 +7,8 @@ import { normalizeFileUrlForBrowser } from "@/utils/fileUrl";
  * 标识和浏览器可访问 URL，避免组件层重复维护协议字段。</p>
  */
 export type AgentSessionFile = {
+  slot?: number
+  kind?: "image" | "file"
   fileName: string
   ossUrl?: string
   domainUrl?: string
@@ -53,6 +55,8 @@ export const mapSessionFiles = (files?: CHAT.TFile[]): AgentSessionFile[] => {
     .filter((file): file is CHAT.TFile => Boolean(file?.name))
     .map((file) => ({
       fileName: file.name,
+      slot: file.slot,
+      kind: file.assetKind,
       ossUrl: resolveDownloadUrl(file),
       domainUrl: resolvePreviewUrl(file),
       fileSize: file.size,

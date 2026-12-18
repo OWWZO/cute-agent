@@ -13,6 +13,7 @@ import org.wwz.ai.domain.agent.runtime.inbox.SessionInboxItem;
 import org.wwz.ai.domain.agent.runtime.inbox.SessionInboxPayloads;
 import org.wwz.ai.domain.agent.runtime.inbox.SessionInboxPort;
 import org.wwz.ai.domain.agent.runtime.printer.Printer;
+import org.wwz.ai.domain.agent.runtime.tool.workspace.AssetPlaceholderExpander;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -57,6 +58,11 @@ public class AgentRunInjectApplicationService {
         if (StringUtils.isBlank(body)) {
             result.put("accepted", false);
             result.put("message", "text 不能为空");
+            return result;
+        }
+        if (AssetPlaceholderExpander.hasPlaceholder(body)) {
+            result.put("accepted", false);
+            result.put("message", "任务进行中暂不支持发送附件，请等待本轮结束后发送");
             return result;
         }
         if (body.length() > MAX_TEXT_CHARS) {

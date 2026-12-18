@@ -190,14 +190,16 @@ Turn 分组、续跑 / 后台唤醒合并、导航轨和工作时长口径见 `d
 - 后台启动回执投影为运行中 Agent（`runInBackground=true`，`backgroundTaskId` 缺失时取 `agentId`）；只有真实数据才显示 `totalTokens`。
 - `agentRuntimeProjector.ts` 把上述字段透传到 `AgentMember` 与 Dock 子 Agent 项；`conversation/render/toolCardModel.ts` 直接把 `subagent` 行映射成 `presentation.kind=agent`，保留 `agentId` / `backgroundTaskId` / `totalTokens` / `errorMsg` / `subAgentPhase` / 子会话身份。旧 `conversationToolTask.ts` 已删除。
 - `subAgentPhase` 与 `subagent_end` 是终态单向锁：迟到的 `async_launched` / `running` 回执不能把已完成卡片改回运行态。
-- `SendMessage` 仅 `delivery=resumed_background`（或历史续跑标记）进入后台续跑卡；`queued` / `steered` 保持普通回执，失败按错误展示。
-- `AgentList` / `TaskStop` 永远走普通工具卡；`Agent` / `Task` 没有真实派发身份（`agentId` / `childSessionId`）或派发失败/被拒绝时也不生成 Agent 卡。前端 `toolCardModel.ts` 对缺少身份的 `display.kind=agent` 再降级为 generic 兜底。
+- `SendMessage` 的 `queued / steered / resumed_background` 都投影为 `display.kind=message`，由消息卡展示目标、摘要、正文和投递状态；后台续跑不再单独生成 Agent 卡。
+- `TaskStop` 投影为 `display.kind=task_stop`；`AgentList` 走 `text`；`Agent` / `Task` 没有真实派发身份（`agentId` / `childSessionId`）或派发失败/被拒绝时也不生成 Agent 卡。前端 `toolCardModel.ts` 对缺少身份的 `display.kind=agent` 再降级为 generic 兜底。
 - `SubAgentToolCall` 异步启动卡显示运行态与“后台”chip；不渲染文件路径、`outputFile` 或 `canReadOutputFile`。
 
 ### 工具卡 Display 协议（2026-12-16）
 
 - canonical 工具卡只消费 `ToolCallPayload.output.display`。`display.kind` 是唯一卡片类型：
-  `text / command / file_diff / read / browser / deep_search / agent / artifacts / mcp`。
+  `text / list / schema / describe / keyvalue / table / command / bash / search / todo /
+  task_stop / message / plan_guidance / plan / ask_user / skill / file_diff / read / browser /
+  deep_search / agent / artifacts / mcp`。
 - `ui/src/conversation/protocol/rows.ts` 的 `normalizeToolDisplay()` 在 wire 边界做白名单归一化；
   未知 `kind` 降级为 `text`，未知字段丢弃，不再把任意 JSON 传进 renderer。
 - `ui/src/conversation/render/toolCardModel.ts` 的 `toToolCardModel(row)` 只读 row；
@@ -205,8 +207,25 @@ Turn 分组、续跑 / 后台唤醒合并、导航轨和工作时长口径见 `d
 - `ToolCardModel` 不再保留 `messageType / rawResult / resultText / patch / files`；
   文件差异只从 `display.kind=file_diff` 取，读取片段只从 `display.kind=read` 取，
   进度只从 `display.kind=mcp` 取。
-- `toolRegistry` 继续按 `presentation.kind` 分流：`generic / edit / read / mcp / agent /
-  browser / deep_search`；`command / artifacts` 走 generic 渲染器，但语义仍来自 display。
+- `toolRegistry` 按 `presentation.kind` 分流：`generic / edit / read / mcp / bash / search /
+  list / schema / describe / keyvalue / table / artifacts / todo / task_stop / message /
+  plan_guidance / plan / ask_user / skill / agent / browser / deep_search`；`command` 与
+  `bash` 共用终端卡。列表卡只渲染对象列表，结构卡只渲染字段/指标表，说明卡只渲染
+  名称/来源/说明，字段卡只渲染业务字段，表格卡渲染列、预览行与产物文件，产物卡只渲染
+  文件与文本；参数与原始 JSON 一律收进共享的二级「调用详情」，对象参数按字段展示。
+- ZCode 对齐 renderer 只读 display：Bash 不展示 exit_code / duration / produced_files；
+  Search 不可展开；Todo 展示步骤与完成计数；MCP 结果一级、参数二级折叠；
+  ExitPlanMode 用计划预览卡，不摊原始 JSON。
+- 计划审批只有一个交互入口：底部 `PlanComposerBar`（ZCode ElicitationDialog 语义）；
+  时间线 `plan_approval` 行渲染只读 `PlanPreviewCard`，批准后仍保留计划卡，
+  不会出现重复审批界面或批准后空白。
+- 流式自动跟随和任务卡点击共用 `isWorkspacePreviewableTask` 准入：只有文件产物、
+  成功 `run_sql`、`deep_search`、`browser`、`plan` 能打开右侧任务 tab；但自动跟随
+  额外用 `isPlanTask` 排除计划行，计划面板只由“查看完整计划”显式打开，避免流式
+  过程中弹出空白 `ExitPlanMode` tab。MCP 原始 `result` 只在时间线 MCP 工具卡内展示，
+  `panelContent` 不再把它转成右侧 Markdown。
+- `browser` 只有带真实 `url / title / steps` 时才允许自动打开右侧 tab；后端在结果没有
+  结构化页面信息时投影为“浏览器操作完成”文本卡，不把裸 JSON 的 `{` 当摘要。
 - 精品 Conversation 详情与主会话共用 `ConversationSnapshot`：只读入口把行快照
   注入 `ChatView.readOnlyProjection`，不保留任何旧任务适配层。
 
@@ -272,7 +291,8 @@ sequence`，`RESYNC` 表示整目录重拉；后端按物理目录去重，同�
 - 主结论已出但 run 仍在收口时，时间线仍可保持 live，但前台转圈应逐步收敛。
 - RUNNING replay 不能覆盖本地已有实时内容；终态 replay 可以按账本完整替换。
 - 子事件必须按 `parentToolUseId` / `toolCallId` 挂到父卡，不能在并行子 Agent 时串卡。
-- `tool_call` 只作为结构化事件，不应无产物时打开右侧工作区。
+- `tool_call` 只作为结构化事件，不应无产物时打开右侧工作区；MCP 原始结果不进入
+  `ActionPanel`，只在时间线 MCP 工具卡内展示。
 - 历史会话从 summary / replay 重建时，要保留文件卡片、结论文本与 run duration。
 - 单轮展示回放只能复用真实聊天的行归约与组件；回放状态必须与全局 store、真实 SSE 和
   执行链完全隔离。

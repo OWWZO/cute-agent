@@ -16,7 +16,7 @@ superseded_by:
 
 ## 它解决什么问题
 
-本文说明 Java 侧 WebFetch 的进程级页面缓存、按 origin 熔断、PDF/Office/CSV 文档回退链、HTML Reader 回退链和结构化失败语义；Python `web_fetcher.py` 的体积/重定向边界见 `cute-tool-runtime-contracts.md`，稳定错误码全集见 `docs/reference/webfetch-error-taxonomy.md`。
+本文说明 Java 侧 WebFetch 的进程级页面缓存、按 origin 熔断、PDF/Office/CSV 文档回退链、HTML Reader 回退链、结构化失败语义和智能提炼开关；Python `web_fetcher.py` 的体积/重定向边界见 `cute-tool-runtime-contracts.md`，稳定错误码全集见 `docs/reference/webfetch-error-taxonomy.md`。
 
 ## 适用范围
 
@@ -27,6 +27,7 @@ superseded_by:
 - HTML 直连下载失败或正文提取为空时，按搜索优先级回退第三方抓取后端，最后尝试 Jina Reader。
 - DeepSearch 运行级 `UrlFetchCache` 与 WebFetch 共用的文档/Reader 回退链。
 - 403、提取失败、代理失败的差异化语义。
+- `smart-extract` 开启时抓正文后再用内部模型按 prompt 提炼；关闭时直接把抓取正文作为 `content` 返回。
 
 ## 证据基线
 
@@ -45,6 +46,7 @@ superseded_by:
   - `cute-tool/cute_tool/tool/document_fetch/mcp_fetch.py`
 - 保护测试：
   - `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/WebFetchPageCacheTest.java`
+  - `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/WebFetchSmartExtractToggleTest.java`
   - `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/ToolAccessPolicyTest.java`
   - `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/WebFetchStructuredResultTest.java`
   - `Cute-agent-app/src/test/java/org/wwz/ai/test/domain/WebFetchStructuredResultTest.java`
@@ -58,6 +60,17 @@ superseded_by:
 缓存 key 来自归一化后的 URL，fragment 不参与 key。并发同 key 只允许一次加载。失败结果不进入缓存。
 
 熔断按协议、主机和端口组成的 origin 隔离，30 秒起步、300 秒上限，状态机为 CLOSED / OPEN / HALF_OPEN，HALF_OPEN 只允许单探测。
+
+### 智能提炼开关
+
+`autobots.autoagent.web_fetch.smart-extract` 默认 `false`：WebFetch 只要求 `url`，抓到正文后直接返回，`content` 是页面原文，不调用二次模型。
+
+设为 `true` 后恢复智能提炼：
+
+- 工具 schema 包含 `url` 和必填 `prompt`；
+- 抓取正文截断后再交给内部模型处理，`content` 是模型提炼结果；
+- 会写入 `CALL_KIND_INTERNAL_TOOL_EXTRACT` 账本行；
+- 缓存、熔断、Reader/文档 provider 回退和结构化失败语义在两种模式下都不变。
 
 ### 文档路由
 
@@ -107,3 +120,4 @@ DeepSearch 的显式 URL 抓取（初始 URL、候选取证链接和 Reviewer �
 - 是否避免把 `metadata.originalError` 当成整次抓取失败？
 - 是否同步 Python 侧体积/重定向限制说明？
 - 是否改变 PDF/Office 路由规则或 provider 错误语义？
+- 是否保持 `smart-extract=false` 时零二次模型调用、入参只有 `url`？

@@ -90,4 +90,30 @@ describe("inputMode", () => {
       thinkingEffort: "high",
     });
   });
+
+  it("提交载荷保留带 slot 的附件绑定", () => {
+    const payload = buildSubmitPayload({
+      question: "首页 [Image #1] 改成苹果风",
+      collaborationMode: "normal",
+      uploadedFiles: [
+        {
+          name: "home.png",
+          url: "https://example.com/home.png",
+          type: "png",
+          size: 12,
+          slot: 1,
+          assetKind: "image",
+          relativePath: "attachments/a/home.png",
+        },
+      ],
+    });
+
+    expect(payload.files).toEqual([
+      expect.objectContaining({
+        slot: 1,
+        assetKind: "image",
+        relativePath: "attachments/a/home.png",
+      }),
+    ]);
+  });
 });

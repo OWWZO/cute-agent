@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { agentFileApi, type UploadedConversationFile } from "@/services/agentFile";
 import { normalizeFileUrlForBrowser } from "@/utils/fileUrl";
+import type { AssetKind } from "./assetTokens";
 import {
   markUploadError,
   markUploadSuccess,
@@ -22,6 +23,10 @@ function resolveFileExtension(fileName?: string, mimeType?: string | null) {
 
 export function normalizeUploadedFile(file: UploadedConversationFile): CHAT.TFile {
   // 统一 preview/download URL 和扩展名，后续渲染无需判断不同后端返回字段的优先级。
+  const relativePath = file.relativePath?.trim();
+  if (!relativePath) {
+    throw new Error("上传结果缺少工作区路径");
+  }
   const previewUrl = normalizeFileUrlForBrowser(
     file.previewUrl || file.url || file.downloadUrl || ""
   );
@@ -36,6 +41,7 @@ export function normalizeUploadedFile(file: UploadedConversationFile): CHAT.TFil
     resourceKey: file.resourceKey,
     mimeType: file.mimeType ?? null,
     originFileName: file.originFileName,
+    relativePath,
   };
 }
 
@@ -99,7 +105,14 @@ export function useAttachmentUploads(sessionId: string) {
   );
 
   const addAttachmentUploads = useCallback(
-    (attachments: Array<{ id: string; file: File }>) => {
+    (
+      attachments: Array<{
+        id: string;
+        file: File;
+        slot: number;
+        kind: AssetKind;
+      }>
+    ) => {
       if (!attachments.length) {
         return;
       }
@@ -114,6 +127,8 @@ export function useAttachmentUploads(sessionId: string) {
           next[attachment.id] = {
             id: attachment.id,
             file: attachment.file,
+            slot: attachment.slot,
+            kind: attachment.kind,
             status: "pending",
           };
         });

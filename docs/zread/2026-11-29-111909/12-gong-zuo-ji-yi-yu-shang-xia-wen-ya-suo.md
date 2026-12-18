@@ -21,7 +21,7 @@ Sources: [WorkingMemoryProjector.java](Cute-agent-domain/src/main/java/org/wwz/a
 `SessionWorkingMemoryService` 给出了这一抽象的对外契约：`loadReadyMessages` 在下一轮开始前加载 READY 消息链，`persistTurn` 在 run 成功后写入本轮 delta，`replaceReadyProjection` 只在压缩场景下整体替换 READY turns。这个接口还规定了两个高级开发者必须记住的工程约束：读写按 `sessionId + memoryScope` 隔离；压缩替换旧 turns 时必须在同一事务内完成“旧投影失效 + 新投影写入”。  
 Sources: [SessionWorkingMemoryService.java](Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/memory/SessionWorkingMemoryService.java) [SessionWorkingMemoryService.java](Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/memory/SessionWorkingMemoryService.java)
 
-与工作记忆投影相邻的是 `SessionContextMemoryService`：它可以把执行账本 hydrate 为模型可见的 `Message` 链，但 `buildHistoryDialogue` 被标记为仅兼容/调试，不再作为 LLM 主输入。理解这点可以避免把“账本重放”误认为“当前上下文主路径”；前者更适合审计与历史回放，后者服务于下一轮 prompt 续写。  
+与工作记忆投影相邻的是 `SessionContextMemoryService`：它通过 `hydrateWorkingMessages` 把执行账本 hydrate 为模型可见的 `Message` 链。理解这点可以避免把“账本重放”误认为“当前上下文主路径”；前者更适合审计与历史回放，后者服务于下一轮 prompt 续写。
 Sources: [SessionContextMemoryService.java](Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/memory/SessionContextMemoryService.java)
 
 ## 2. 组件关系与模块边界
