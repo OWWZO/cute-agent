@@ -22,7 +22,7 @@ superseded_by:
 
 Java 侧入口是 `DeepSearchTool.java`，负责阶段事件映射、结构化结果构建和文件命名策略。实际深度检索能力在 `cute-tool/cute_tool/tool/deepsearch.py`。前端 `deep_search` 事件由 `utils/chat.ts` 投影成查询分解、搜索、章节总结、报告等卡片，并在工作区展示报告产物。
 
-`deep_search` 的参数契约只把 `query` 设为必填；`reportFileName` 可选，默认 `深度搜索报告.md`，长度上限 20 个字符（含扩展名）。执行入口继续用 `DeepSearchFileNamePolicy` 统一清洗非法名称，Schema、AgentPrompt 和运行时回退保持同一语义。
+`deep_search` 的参数契约只把 `query` 设为必填；`reportFileName` 可选，不传时由 `DeepSearchFileNamePolicy` 生成 `深度搜索报告-<HHmmssSSS>.md` 的唯一默认名，长度上限 20 个字符（含扩展名）。执行入口继续用 `DeepSearchFileNamePolicy` 统一清洗非法名称，Schema、AgentPrompt 和运行时回退保持同一语义。
 
 Python 搜索默认使用 `USE_SEARCH_ENGINE=auto`，按与 Java WebSearch 相同的 provider 顺序回退；显式逗号列表才切换为多引擎并发。搜索 provider 与调度器分别在 `search_component/core/registry.py` 和 `search_component/core/router.py`。
 
@@ -50,7 +50,7 @@ Python 搜索默认使用 `USE_SEARCH_ENGINE=auto`，按与 Java WebSearch 相�
 - 报告阶段不能覆盖已有搜索完成卡片。
 - 历史快照和实时流要产生相同的阶段分工。
 - 文件命名要稳定，便于 artifact 映射。
-- `reportFileName` 的 Schema 必填项与执行回退不能冲突；当前契约是可选并默认 `深度搜索报告.md`。
+- `reportFileName` 的 Schema 必填项与执行回退不能冲突；当前契约是可选并默认带时间戳的唯一名，避免同会话多次研究同名覆盖。
 
 ## 已知偏差
 

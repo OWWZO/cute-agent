@@ -4,7 +4,7 @@ type: explanation
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-12-16
+last_reviewed: 2026-12-18
 verified_commit: working-tree
 scope: ui/src + services + hooks + timeline
 source_zread:
@@ -83,6 +83,13 @@ Turn 分组、续跑 / 后台唤醒合并、导航轨和工作时长口径见 `d
   切换会话时 committed 会话先指向目标、`currentConversation` 异步追上，这段窗口内
   不得把旧会话写回恢复指针，否则刷新子会话后会错误回到主会话；子会话详情加载完成前
   只显示“正在加载会话轨迹…”，侧栏在首屏加载期间不先闪“暂无会话”。
+
+### 侧栏会话排序
+
+- 侧栏按会话最近真实活动时间（服务端 `last_active_at`）倒序；同一时间戳保持服务端返回顺序。
+- 本地会话快照只覆盖标题、运行态、渠道身份等展示字段，不决定列表顺序。
+- 只打开或切换历史会话不会刷新活动时间，因此不改变位置；发送消息时本地先写入最新活动时间即时置顶，随后由服务端列表收敛。
+- 回归保护：`ui/src/pages/Home/homeState.test.ts`。
 
 ### 行连接收口
 

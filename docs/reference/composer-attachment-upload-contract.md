@@ -23,7 +23,7 @@ superseded_by:
 - `uploadQueue.ts` 的纯状态更新。
 - `useAttachmentUploads.ts` 的 React hook。
 - `agentFile.ts` 的上传响应归一化。
-- `assetTokens.ts` 的占位符插入、解析、删除与发送门禁。
+- `assetTokens.ts` 的占位符插入、解析、整块删除与发送门禁。
 - `GeneralInput/index.tsx` 的正文与附件双向同步。
 
 ## 证据基线

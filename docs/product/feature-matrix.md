@@ -70,7 +70,7 @@ WebSearch 多 provider 路由见 `docs/reference/websearch-provider-routing-cont
 | 列值召回 | ES 列值检索 | `ElasticsearchColumnValueAdapter.java` | `dataquery-rag.md` |
 | 工作记忆 | 会话上下文压缩、session search | `WorkingMemoryCompactor.java` | `memory-system.md` |
 | 长期记忆 | 可选 OpenViking / Holographic provider | `memory/openviking/`、`memory/holographic/` | `memory-system.md` |
-| DeepSearch | 搜索、章节总结、报告生成；报告文件名可选，默认 `深度搜索报告.md` | `DeepSearchTool.java` | `deep-research.md` |
+| DeepSearch | 搜索、章节总结、报告生成；报告文件名可选，默认 `深度搜索报告-<时间戳>.md` 唯一名 | `DeepSearchTool.java` | `deep-research.md` |
 
 ## 文件与多模态
 
@@ -78,8 +78,8 @@ WebSearch 多 provider 路由见 `docs/reference/websearch-provider-routing-cont
 |---|---|---|---|
 | 工作区读写 | workspace_read/write/list/glob/grep/edit | `runtime/tool/workspace/` | `workspace-and-artifacts.md` |
 | 文件产物 | `$$$` 文件卡、artifact 预览 | `FileArtifactUploader.java` | `workspace-and-artifacts.md` |
-| 上传附件模型感知 | 用户粘贴图片/文件时正文保留占位符，模型在原位置看到附件名、工作区相对路径和可读取状态；聊天记录不重复展示系统清单 | `AssetPlaceholderExpander.java`、`WorkspaceSessionFileMaterializer.java`、`BaseAgent.java` | `workspace-and-artifacts.md` |
-| 图片生成 | 工作台图片生成 | `AgentImageGenerationController.java` | `workspace-image-generation-and-history-contract.md` |
+| 上传附件模型感知 | 用户粘贴图片/文件时正文保留占位符，退格/Delete 可一次删除整个占位符，模型在原位置看到附件名、工作区相对路径和可读取状态；聊天记录不重复展示系统清单 | `AssetPlaceholderExpander.java`、`WorkspaceSessionFileMaterializer.java`、`BaseAgent.java`、`assetTokens.ts` | `workspace-and-artifacts.md`、`composer-attachment-upload-contract.md` |
+| 图片生成 | 工作台图片生成；Agent 生图工具固定单图，`fileName` 支持工作区相对路径并自动建目录落盘，产物带 `relative_path` | `AgentImageGenerationController.java`、`ImageGenerationTool.java` | `workspace-image-generation-and-history-contract.md`、`file-and-image-tools.md` |
 | OCR | 图片 OCR | `ImageOcrTool.java` | `file-and-image-tools.md` |
 | 文件读取 | PDF/Word/Excel/CSV/HTML 由脚本按需读取；图片由 OCR 工具识别 | `CodeExecutionTool.java`、`runtime/tool/common/docread/ImageOcrTool.java` | `file-and-image-tools.md` |
 | 文档生成 | code_execution / Skill 脚本 | `runtime/tool/common/CodeExecutionTool.java`、Skill Runtime | `skill-script-runtime-contract.md` |
@@ -116,7 +116,7 @@ Code Mode 堆水位熔断见 `docs/code-mode.md`；官方 benchmark evaluator �
 
 渠道二维码绑定轮询见 `docs/reference/channel-integration.md`；SubAgent 管理草稿同步见 `docs/reference/subagent-definition-admin-contract.md`；Task Review 回合分组见 `docs/architecture/evaluation-and-task-review.md`；Benchmark Docker / 子集 / 许可证阻断 / 契约评分模式见 `docs/reference/benchmark-adapter-mode-contract.md`。
 
-“新建任务”现在只创建本地草稿，首条消息发送时才提交会话；空草稿不进入最近会话列表，切换会话会丢弃未发送草稿。
+“新建任务”现在只创建本地草稿，首条消息发送时才提交会话；空草稿不进入最近会话列表，切换会话会丢弃未发送草稿。最近会话按真实消息活动时间排序，只读打开旧会话不会改变位置。
 
 命令执行边界见 `docs/reference/command-execution-boundary-contract.md`；对照评测运行器见 `docs/reference/agent-comparison-runner-contract.md`；HTML 元素拾取见 `docs/reference/html-preview-element-picker-contract.md`；启动装配边界见 `docs/reference/startup-assembly-boundary.md`。
 

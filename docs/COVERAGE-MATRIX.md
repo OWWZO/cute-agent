@@ -248,7 +248,7 @@
 |---|---|---|
 | 前端 window 会话事件 | 已覆盖 | `docs/reference/event-catalog.md`、`docs/architecture/session-preview-contract.md` |
 | WebSearch 多 provider 路由 | 已覆盖 | `docs/reference/websearch-provider-routing-contract.md` |
-| 图片生成 Grok 路由与编辑模式 | 已覆盖 | `docs/reference/file-and-image-tools.md` |
+| 图片生成 Grok 路由、编辑模式、Agent 单图工具与工作区路径落盘 | 已覆盖 | `docs/reference/file-and-image-tools.md` |
 | 本地一键启动脚本编排 | 已覆盖 | `docs/reference/local-dev-script-contract.md` |
 
 ## 子 Agent 第二十二轮审计后补充
@@ -522,6 +522,6 @@
 
 | 代码/功能区域 | 覆盖 | 主文档 |
 |---|---|---|
-| 输入框粘贴时插入稳定 `[Image #N]` / `[File #N]`、附件绑定工作区相对路径 | 已覆盖 | `docs/reference/composer-attachment-upload-contract.md` |
+| 输入框粘贴时插入稳定 `[Image #N]` / `[File #N]`、退格/Delete 整块删除、附件绑定工作区相对路径 | 已覆盖 | `docs/reference/composer-attachment-upload-contract.md` |
 | 请求协议携带 `slot` / `kind` / `relativePath`，后端展开机器可读 `[asset:N ...]` | 已覆盖 | `docs/architecture/workspace-and-artifacts.md` |
 | 新 run 不再注入平行 `file_context` 清单，图片不转多模态内容块 | 已覆盖 | `docs/architecture/known-drift.md` |

@@ -306,7 +306,7 @@ FR-033 指标补充：`Cute-agent-app/src/test/java/org/wwz/ai/test/application/
 第五十四轮补充（会话身份与能力就绪）：
 
 - `ui/src/types/conversation.test.ts` 保护草稿目标快照与回退。
-- `ui/src/pages/Home/homeState.test.ts` 保护空草稿识别与最近会话过滤。
+- `ui/src/pages/Home/homeState.test.ts` 保护最近会话合并顺序：只读打开旧会话不置顶、本地旧快照不覆盖服务端更新时间、发消息后按最新活动时间置顶，以及仅本地新会话参与排序。
 - `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/rag/capability/DataAgentCapabilityRegistryTest.java` 保护 AVAILABLE / DEGRADED / DISABLED 状态迁移、失败分类与退避上界。
 - `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/rag/capability/DataAgentCapabilityRecoveryServiceTest.java` 保护瞬时失败重试、永久失败关闭、恢复与重复上报抑制。
 - `Cute-agent-app/src/test/java/org/wwz/ai/test/domain/dataagent/DataAgentCapabilityHealthIndicatorTest.java` 保护 Actuator 能力状态输出。
@@ -325,7 +325,7 @@ FR-033 指标补充：`Cute-agent-app/src/test/java/org/wwz/ai/test/application/
 
 2026-12-18 补充（Composer 附件占位符协议）：
 
-- `ui/src/components/GeneralInput/assetTokens.test.ts` 保护光标插入、多文件编号、占位符解析/删除、
++
   类型识别、非法路径、重复引用、上传中/失败门禁与未引用附件。
 - `ui/src/utils/agentRequest.test.ts` 保护 `sessionFiles` 的 `slot` / `kind` / `relativePath` 映射。
 - `AssetPlaceholderExpanderTest.java` 保护正文原位展开、类型一致、缺失附件与非 READY 状态 fail closed。
