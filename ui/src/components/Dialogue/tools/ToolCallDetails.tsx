@@ -25,6 +25,8 @@ function formatFieldValue(value: unknown): { text: string; mono: boolean } {
   }
 }
 
+const INTERNAL_FIELD = /(^id$|_id$|Id$|session|request|caller|trace|token$)/i;
+
 export function ToolParametersView({ value }: { value: unknown }) {
   if (
     value &&
@@ -34,7 +36,9 @@ export function ToolParametersView({ value }: { value: unknown }) {
   ) {
     return (
       <dl className="grid max-h-72 grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 overflow-auto rounded-xl border border-border bg-card px-3 py-2">
-        {Object.entries(value as Record<string, unknown>).map(
+        {Object.entries(value as Record<string, unknown>)
+          .filter(([key]) => !INTERNAL_FIELD.test(key))
+          .map(
           ([key, rawValue]) => {
             const field = formatFieldValue(rawValue);
             return (

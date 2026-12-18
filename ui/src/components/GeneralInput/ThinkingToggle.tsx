@@ -85,7 +85,7 @@ const ThinkingToggle: CuteType.FC<Props> = ({
         align="start"
         side="bottom"
         sideOffset={10}
-        className="w-[140px] rounded-2xl border border-black/[0.04] bg-white p-1 shadow-[0_12px_40px_-16px_rgba(15,23,42,0.28)]"
+        className="w-[140px] rounded-2xl border border-line bg-popover text-popover-foreground p-1 shadow-lg"
       >
         <div className="px-2.5 pb-1 pt-1.5 text-ui-xs font-medium text-foreground-subtle">
           深度思考

@@ -125,7 +125,11 @@ export function toolLabel(name: string): string {
   // code_mode 与 code_execution 共用 execute 卡渲染，但两者不是同一个工具：
   // 前者是 JS 编排，后者是 Python 解释器，标签必须区分。
   if (key === "code_mode") return "Code Mode";
-  return TOOL_LABELS[NAME_ALIASES[key] ?? key] ?? (name?.trim() || "Tool");
+  const known = TOOL_LABELS[NAME_ALIASES[key] ?? key];
+  if (known) return known;
+  // 未知工具标签人话化：snake/kebab 转空格分词，不把内部命名原样上行头
+  const human = (name ?? "").trim().replace(/[_-]+/g, " ").trim();
+  return human || "工具";
 }
 
 function clip(s: string, max = SUMMARY_MAX): string {
@@ -232,7 +236,16 @@ export function toolSummary(
   try {
     const d = parseArg(arg);
     if (!full && isEmptyArg(arg, d)) return "";
-    const fallback = () => c(raw.replace(/^·\s*/, ""));
+    const fallback = () => {
+      const text = raw.replace(/^·\s*/, "").trim();
+      if (full) return c(text);
+      // 原始 JSON 永不上摘要行：解析失败/未知形状只报参数规模
+      if (text.startsWith("{") || text.startsWith("[")) {
+        const count = d ? Object.keys(d).length : 0;
+        return count > 0 ? `参数 ${count} 项` : "参数";
+      }
+      return c(text);
+    };
     if (!d) return fallback();
 
     switch (normalizeToolName(name)) {
@@ -378,8 +391,21 @@ export function toolSummary(
       case "get_ui_components": {
         return "查看可用组件";
       }
-      default:
-        return fallback();
+      default: {
+        // 未知工具语义摘要：只答对象是谁——挑第一个人话字段，没有就报参数规模，
+        // 内部 ID 类字段永不进摘要行。
+        const pick =
+          str(d.description) ??
+          str(d.title) ??
+          str(d.name) ??
+          str(d.query) ??
+          str(d.url) ??
+          str(d.path) ??
+          str(d.action);
+        if (pick) return c(pick);
+        const count = Object.keys(d).length;
+        return count > 0 ? `参数 ${count} 项` : "";
+      }
     }
   } catch {
     return raw;

@@ -100,6 +100,7 @@ vi.mock("@/components/ai-elements/conversation", () => ({
 }));
 
 vi.mock("lucide-react", () => ({
+  Loader2Icon: () => <span>spinner</span>,
   Box: () => <span>box</span>,
   ExternalLink: () => <span>external</span>,
   CircleAlert: () => <span>alert</span>,

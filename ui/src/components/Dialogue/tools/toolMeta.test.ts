@@ -120,10 +120,8 @@ describe("toolSummary glob", () => {
     );
   });
 
-  it("pattern 和路径都没有时退回原始入参", () => {
-    expect(toolSummary("glob", JSON.stringify({ limit: 5 }))).toBe(
-      JSON.stringify({ limit: 5 })
-    );
+  it("pattern 和路径都没有时只报参数规模，不露原始入参", () => {
+    expect(toolSummary("glob", '{"limit":5}')).toBe("参数 1 项");
   });
 });
 
@@ -158,5 +156,14 @@ describe("toolSummary grep/search 的回退", () => {
     expect(
       toolSummary("AgentList", '{"limit":20,"includeTerminal":true}')
     ).toBe("列出子智能体");
+  });
+  it("未知工具摘要不露原始 JSON 与内部 ID", () => {
+    expect(
+      toolSummary("some_new_tool", '{"session_id":"abc123","limit":3}')
+    ).toBe("参数 2 项");
+    expect(
+      toolSummary("some_new_tool", '{"title":"整理周报","id":"x1"}')
+    ).toBe("整理周报");
+    expect(toolSummary("some_new_tool", "{broken json")).toBe("参数");
   });
 });
