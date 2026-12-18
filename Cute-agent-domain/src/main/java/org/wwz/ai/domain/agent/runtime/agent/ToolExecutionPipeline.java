@@ -947,7 +947,10 @@ final class ToolExecutionPipeline {
                 return new ToolDispatch(originalName, null, true, ToolCallJson.normalize(originalArgs),
                         ToolExecutionOutcome.failure(message, message, null, "DEFERRED_TOOL_DIRECT_CALL"));
             }
-            return new ToolDispatch(originalName, null, false, ToolCallJson.normalize(originalArgs), null);
+            // 展示元数据在派发解析时固化：running / 终态 / 账本共用同一份入参，
+            // 终态到达时工具可能已从注册表移除，届时再查就只剩归一化片段。
+            return new ToolDispatch(originalName, null, false,
+                    ledger.enrichInput(originalName, ToolCallJson.normalize(originalArgs)), null);
         }
         Object parsed;
         try {
@@ -976,7 +979,8 @@ final class ToolExecutionPipeline {
                             toolResult, modelContent, payload.getStructuredOutput()), payload);
             return new ToolDispatch(originalName, parsed, true, ToolCallJson.normalize(originalArgs), early);
         }
-        return new ToolDispatch(result.name(), result.arguments(), true, ToolCallJson.write(result.arguments()), null);
+        return new ToolDispatch(result.name(), result.arguments(), true,
+                ledger.enrichInput(result.name(), ToolCallJson.write(result.arguments())), null);
     }
 
     private static String typeName(Object value) {

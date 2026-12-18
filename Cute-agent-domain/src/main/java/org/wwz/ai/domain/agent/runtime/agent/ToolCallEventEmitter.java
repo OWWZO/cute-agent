@@ -193,7 +193,10 @@ final class ToolCallEventEmitter {
         }
 
         // 解包后的入参给前端卡片；Memory 仍保留模型发出的 ToolCall。
-        String rawArguments = dispatch == null ? command.getFunction().getArguments() : dispatch.inputJson;
+        // MCP 展示元数据和账本共用同一份注入，实时卡片与刷新后的卡片才能一致。
+        String rawArguments = ledger.enrichInput(
+                toolName,
+                dispatch == null ? command.getFunction().getArguments() : dispatch.inputJson);
         if (StringUtils.isNotBlank(rawArguments)) {
             String preview = ToolArgumentPreviewSanitizer.sanitize(rawArguments);
             payload.put("argumentsText", preview);

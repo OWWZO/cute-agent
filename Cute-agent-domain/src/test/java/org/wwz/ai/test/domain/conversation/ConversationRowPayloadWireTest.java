@@ -143,6 +143,57 @@ public class ConversationRowPayloadWireTest {
     }
 
     @Test
+    public void bashDisplayDoesNotLeakEnvelopeOrProducedFiles() throws Exception {
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("toolCallId", "call-bash");
+        payload.put("toolName", "bash");
+        payload.put("status", "success");
+        payload.put("output", Map.of(
+                "text", "",
+                "display", new ToolDisplay.Bash("echo hi", "hi", null)
+        ));
+
+        Map<?, ?> wire = wirePayload(ConversationRowKind.TOOL_CALL, payload);
+        Map<?, ?> display = (Map<?, ?>) ((Map<?, ?>) wire.get("output")).get("display");
+        Assert.assertEquals("bash", display.get("kind"));
+        Assert.assertEquals("echo hi", display.get("command"));
+        Assert.assertEquals("hi", display.get("output"));
+        Assert.assertFalse(display.containsKey("exitCode"));
+        Assert.assertFalse(display.containsKey("produced_files"));
+        Assert.assertFalse(display.containsKey("url"));
+    }
+
+    @Test
+    public void mcpDisplayCarriesParametersAndResultOnly() throws Exception {
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("toolCallId", "call-mcp");
+        payload.put("toolName", "mcp__filesystem__read_file");
+        payload.put("status", "success");
+        payload.put("output", Map.of(
+                "text", "",
+                "display", new ToolDisplay.Mcp(
+                        "filesystem",
+                        "read_file",
+                        "读取文件",
+                        Map.of("path", "a.ts"),
+                        "contents",
+                        null,
+                        null,
+                        null
+                )
+        ));
+
+        Map<?, ?> wire = wirePayload(ConversationRowKind.TOOL_CALL, payload);
+        Map<?, ?> display = (Map<?, ?>) ((Map<?, ?>) wire.get("output")).get("display");
+        Assert.assertEquals("mcp", display.get("kind"));
+        Assert.assertEquals("filesystem", display.get("serverName"));
+        Assert.assertEquals("read_file", display.get("toolName"));
+        Assert.assertEquals("读取文件", display.get("description"));
+        Assert.assertEquals("contents", display.get("result"));
+        Assert.assertEquals(Map.of("path", "a.ts"), display.get("parameters"));
+    }
+
+    @Test
     public void everyKindSerialisesAnObjectPayload() throws Exception {
         Set<String> allowed = Set.of(
                 "title", "startedAt", "state", "status", "runOutcome", "runKind",
