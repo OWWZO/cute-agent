@@ -3440,3 +3440,4 @@
 @media (prefers-reduced-motion: reduce) {
   .ui-moon__frame { animation: none; opacity: 0; }
   .ui-moon__frame:nth-child(4) { opacity: 1; }
+}
