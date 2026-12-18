@@ -12,7 +12,7 @@
 |------|------|------|------|
 | 0 | 基线对齐 | 已验收 | 2026-12-18 实测：`check:tokens` 初始 2 处违规（SchemaToolCall `text-[10px]`×2，已改 `text-ui-xs`）；`audit:css:check` 通过（unlayered 4.1%，!important 0）；`tsc --noEmit` 通过；`pnpm test` 242 文件 / 1880 测试全过。截图基线待阶段 1 前补（需后端在跑时同机位截） |
 | 1 | token 唯一真相源 | 已验收 | codemod 99 文件 1623 处任意值直引映射到语义工具类（等值 inline 映射，零视觉变化）；修未定义 token、消同名不同值、命名阴影映射 token 刻度；check:tokens 新增防回潮规则（侧边栏宽度变量豁免，侧边栏不改） |
-| 2 | 品牌蓝 Apple 化 + 主按钮收敛 | 待办 | #007AFF 基准派生 |
+| 2 | 品牌蓝 Apple 化 + 主按钮收敛 | 已验收 | --color-action/--primary 同为 #007AFF（暗 #0A84FF），hover/soft/bd 同源派生；链接/ring/dot-pulse 收敛；侧边栏灰未动 |
 | 3 | B 套标题升格 32–36px | 待办 | 侧边栏不改 |
 | 4 | 机器人收敛 / SOP 删除 | 待办 | 登录页不改造 |
 | 5 | 工具兜底 + legacy 卡迁移 | 待办 | |

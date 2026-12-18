@@ -98,6 +98,8 @@ Cute 是一个**工作台**，不是一个橱窗。界面本身就是能力的�
 
 上游的铁律：**一个蓝管所有交互**，禁止第二个强调色。
 
+> 2026-12-18 定版：品牌蓝为 Apple 系统蓝，`--color-action: #007AFF`、hover `#0066CC`、soft `#E5F1FF`、bd `#B3D7FF`；暗色 `#0A84FF` / hover `#409CFF`。`--primary` 与 `--color-action` 同值，主 CTA 只此一种蓝；侧边栏灰色不随品牌蓝调整。
+
 这直接对症"每个模块一个色"的常见病——本项目此前 `WorkspaceSop` 用 sky、`CapabilityLibrary` 用 emerald、
 绘图页用 rose，就是这种病。
 

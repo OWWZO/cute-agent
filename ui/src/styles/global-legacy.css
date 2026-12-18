@@ -2489,8 +2489,8 @@
 }
 
 .kimi-agent-phase-badge.is-running {
-  border-color: color-mix(in srgb, var(--color-action, #1783ff) 35%, var(--color-line));
-  color: var(--color-action, #1783ff);
+  border-color: color-mix(in srgb, var(--color-action, #007aff) 35%, var(--color-line));
+  color: var(--color-action, #007aff);
 }
 
 .kimi-agent-phase-badge.is-ok {

@@ -27,8 +27,8 @@
   --card-foreground: oklch(0.15 0.01 60);
   --popover: #ffffff;
   --popover-foreground: oklch(0.15 0.01 60);
-  --primary: oklch(0.12 0.01 60);
-  --primary-foreground: oklch(0.985 0.002 90);
+  --primary: #007aff; /* Apple 系统蓝，与 --color-action 同源，主 CTA 只此一种 */
+  --primary-foreground: #ffffff;
   --secondary: #f7f7f8;
   --secondary-foreground: oklch(0.25 0.02 60);
   --muted: #f1f1f3;
@@ -42,7 +42,7 @@
   /* Editorial Borders - refined */
   --border: oklch(0.88 0.008 90);
   --input: oklch(0.98 0.002 90);
-  --ring: oklch(0.55 0.18 260 / 0.3);
+  --ring: rgb(0 122 255 / 0.35);
 
   /* Radius - larger, softer */
   --radius: 0.5rem;
@@ -89,10 +89,10 @@
   --color-line-strong: #d4d9e0;
   --color-hover: #f1f3f5;
   /* The single interaction blue. --chat-accent aliases this value. */
-  --color-action: #1783ff;
-  --color-action-hover: #0f6fe0;
-  --color-action-soft: #e8f3ff;
-  --color-action-bd: #cfe6ff;
+  --color-action: #007aff;
+  --color-action-hover: #0066cc;
+  --color-action-soft: #e5f1ff;
+  --color-action-bd: #b3d7ff;
   /* Chat accent → kimi v2（单一真相源） */
   --chat-accent: var(--color-action);
   --chat-accent-soft: var(--color-action-soft);
@@ -169,7 +169,7 @@
   --shadow-md: 0 2px 12px oklch(0 0 0 / 0.045), 0 1px 4px oklch(0 0 0 / 0.025);
   --shadow-lg: 0 6px 24px oklch(0 0 0 / 0.055), 0 2px 8px oklch(0 0 0 / 0.03);
   --shadow-xl: 0 10px 36px oklch(0 0 0 / 0.07), 0 4px 12px oklch(0 0 0 / 0.035);
-  --shadow-glow: 0 0 0 3px oklch(0.55 0.18 260 / 0.15);
+  --shadow-glow: 0 0 0 3px rgb(0 122 255 / 0.18);
   --shadow-elevated: 0 20px 60px oklch(0 0 0 / 0.1), 0 8px 24px oklch(0 0 0 / 0.06);
 
   /* Layout */
@@ -219,8 +219,8 @@
   --card-foreground: oklch(0.95 0.005 90);
   --popover: oklch(0.15 0.01 90 / 0.98);
   --popover-foreground: oklch(0.95 0.005 90);
-  --primary: oklch(0.65 0.15 260);
-  --primary-foreground: oklch(0.1 0 0);
+  --primary: #0a84ff;
+  --primary-foreground: #ffffff;
   --secondary: oklch(0.18 0.01 90);
   --secondary-foreground: oklch(0.95 0.005 90);
   --muted: oklch(0.2 0.01 90);
@@ -230,7 +230,7 @@
   --destructive: oklch(0.55 0.18 25);
   --border: oklch(0.2 0.01 90 / 0.1);
   --input: oklch(0.18 0.01 90 / 0.85);
-  --ring: oklch(0.65 0.15 260 / 0.3);
+  --ring: rgb(10 132 255 / 0.4);
 
   --chat-bg: oklch(0.08 0.005 80);
   --chat-nav: #1f1f1f;
@@ -263,10 +263,10 @@
   --color-line: #2d333b;
   --color-line-strong: #3d444d;
   --color-hover: #20252c;
-  --color-action: #58a6ff;
-  --color-action-hover: #79b8ff;
-  --color-action-soft: rgba(88, 166, 255, 0.14);
-  --color-action-bd: #1f4f7a;
+  --color-action: #0a84ff;
+  --color-action-hover: #409cff;
+  --color-action-soft: rgba(10, 132, 255, 0.14);
+  --color-action-bd: #0a3d66;
   --chat-accent: var(--color-action);
   --chat-accent-soft: var(--color-action-soft);
   --chat-accent-muted: var(--color-action-hover);
@@ -370,17 +370,17 @@
   --zc-popover-border: #e7eaee;
   --zc-input-border: #dfe3e8;
   --zc-input-border-hover: #c9cfd6;
-  --zc-input-border-focused: #1783ff;
+  --zc-input-border-focused: #007aff;
 
   /* --- Brand (sparse and intentional: key emphasis, links, active) --- */
-  --zc-brand: #1783ff;
-  --zc-icon-blue: #1783ff;
+  --zc-brand: #007aff;
+  --zc-icon-blue: #007aff;
   /* ZCode "Accent Surface": weak emphasis blocks, selected highlights */
-  --zc-accent-surface: #e8f3ff;
+  --zc-accent-surface: #e5f1ff;
 
   /* --- Generic interaction state --- */
   --zc-hover: #f1f3f5;
-  --zc-selected: #e8f3ff;
+  --zc-selected: #e5f1ff;
 
   /* --- Semantic feedback --- */
   --zc-success: #0e7a38;
@@ -393,16 +393,16 @@
   --zc-idle-task-surface: #f1f3f5;
 
   /* --- Blocking interaction (waiting badges share one confirmation treatment) --- */
-  --zc-interaction-ask-surface: #e8f3ff;
-  --zc-interaction-ask-foreground: #0f6fe0;
-  --zc-interaction-ask-fill: #1783ff;
+  --zc-interaction-ask-surface: #e5f1ff;
+  --zc-interaction-ask-foreground: #0066cc;
+  --zc-interaction-ask-fill: #007aff;
   --zc-interaction-confirmation-surface: #e7f6ee;
   --zc-interaction-confirmation-foreground: #0e7a38;
 
   /* --- Workflow timeline (feature-scoped) --- */
   --zc-workflow-rule: #ececf0;
   --zc-workflow-trace: #d4d9e0;
-  --zc-workflow-trace-strong: #1783ff;
+  --zc-workflow-trace-strong: #007aff;
 
   /* --- Overlays --- */
   --zc-toast: #ffffff;
@@ -451,14 +451,14 @@
   --zc-popover-border: #2d333b;
   --zc-input-border: #2d333b;
   --zc-input-border-hover: #3d444d;
-  --zc-input-border-focused: #58a6ff;
+  --zc-input-border-focused: #0a84ff;
 
-  --zc-brand: #58a6ff;
-  --zc-icon-blue: #58a6ff;
-  --zc-accent-surface: rgba(88, 166, 255, 0.14);
+  --zc-brand: #0a84ff;
+  --zc-icon-blue: #0a84ff;
+  --zc-accent-surface: rgba(10, 132, 255, 0.14);
 
   --zc-hover: #20252c;
-  --zc-selected: rgba(88, 166, 255, 0.18);
+  --zc-selected: rgba(10, 132, 255, 0.18);
 
   --zc-success: #3fb950;
   --zc-success-foreground: #0d1117;
@@ -469,15 +469,15 @@
   --zc-idle-task: #8b949e;
   --zc-idle-task-surface: #20252c;
 
-  --zc-interaction-ask-surface: rgba(88, 166, 255, 0.14);
-  --zc-interaction-ask-foreground: #79b8ff;
-  --zc-interaction-ask-fill: #58a6ff;
+  --zc-interaction-ask-surface: rgba(10, 132, 255, 0.14);
+  --zc-interaction-ask-foreground: #409cff;
+  --zc-interaction-ask-fill: #0a84ff;
   --zc-interaction-confirmation-surface: rgba(63, 185, 80, 0.15);
   --zc-interaction-confirmation-foreground: #3fb950;
 
   --zc-workflow-rule: #2d333b;
   --zc-workflow-trace: #3d444d;
-  --zc-workflow-trace-strong: #58a6ff;
+  --zc-workflow-trace-strong: #0a84ff;
 
   --zc-toast: #1c2128;
   --zc-tooltip: #2d333b;
@@ -760,11 +760,11 @@
     0%,
     100% {
       transform: scale(1);
-      background-color: #acbdff;
+      background-color: #99c7ff;
     }
     50% {
       transform: scale(1.5); /* 4px * 1.5 = 6px */
-      background-color: #4040ff;
+      background-color: #007aff;
     }
   }
 }
@@ -787,11 +787,11 @@ body {
   }
 
   a {
-    color: #007bff;
+    color: var(--color-action);
     text-decoration: none;
 
     &:hover {
-      color: #0056b3;
+      color: var(--color-action-hover);
     }
   }
 
