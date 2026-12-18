@@ -362,11 +362,11 @@ export const AgentDetailPanel = memo(function AgentDetailPanel({
     <div className="kimi-detail-panel">
       <div className={cn("kimi-detail-panel-head", embedded && "pt-3")}>
         <div className="min-w-0 flex-1">
-          <div className="text-ui-sm text-[var(--color-text-faint)]">子智能体</div>
-          <div className="truncate text-ui-base font-medium text-[var(--color-text)]">
+          <div className="text-ui-sm text-text-faint">子智能体</div>
+          <div className="truncate text-ui-base font-medium text-text">
             {sub.description || sub.subagentType || "Agent"}
           </div>
-          <div className="mt-1 flex min-w-0 flex-wrap items-center gap-2 text-ui-sm text-[var(--color-text-muted)]">
+          <div className="mt-1 flex min-w-0 flex-wrap items-center gap-2 text-ui-sm text-text-muted">
             <span
               className={cn(
                 "kimi-agent-phase-badge",
@@ -382,13 +382,13 @@ export const AgentDetailPanel = memo(function AgentDetailPanel({
             {nestedCount > 0 ? <span>{nestedCount} tools</span> : null}
             {duration ? <span>{duration}</span> : null}
             {sub.runInBackground ? (
-              <span className="rounded border border-[var(--color-line)] px-1.5 py-0.5 text-ui-xs uppercase tracking-wide">
+              <span className="rounded border border-line px-1.5 py-0.5 text-ui-xs uppercase tracking-wide">
                 background
               </span>
             ) : null}
             {childSessionId ? (
               <span
-                className="rounded border border-[var(--color-line)] px-1.5 py-0.5 text-ui-xs uppercase tracking-wide"
+                className="rounded border border-line px-1.5 py-0.5 text-ui-xs uppercase tracking-wide"
                 title={`子会话 ${childSessionId}`}
               >
                 session
@@ -399,7 +399,7 @@ export const AgentDetailPanel = memo(function AgentDetailPanel({
         {embedded ? null : (
           <button
             type="button"
-            className="flex h-7 w-7 items-center justify-center rounded-full text-[var(--color-text-muted)] transition-colors hover:bg-[var(--color-surface-sunken)] hover:text-[var(--color-text)]"
+            className="flex h-7 w-7 items-center justify-center rounded-full text-text-muted transition-colors hover:bg-surface-sunken hover:text-text"
             aria-label="关闭"
             onClick={onClose}
           >
@@ -413,13 +413,13 @@ export const AgentDetailPanel = memo(function AgentDetailPanel({
         className="kimi-detail-panel-body px-3 py-2"
       >
         {sub.errorMsg ? (
-          <div className="mb-2 rounded-lg border border-[var(--color-danger-soft)] bg-[var(--color-danger-soft)] px-3 py-2 text-ui-caption text-[var(--color-danger)]">
+          <div className="mb-2 rounded-lg border border-danger-soft bg-danger-soft px-3 py-2 text-ui-caption text-danger">
             {sub.errorMsg}
           </div>
         ) : null}
 
         {projection.error && projection.hasRows && sub.status !== "running" ? (
-          <div className="mb-2 rounded-lg border border-[var(--color-warning-bd)] bg-[var(--color-warning-soft)] px-3 py-2 text-ui-caption text-[var(--color-warning)]">
+          <div className="mb-2 rounded-lg border border-warning-bd bg-warning-soft px-3 py-2 text-ui-caption text-warning">
             子会话读取失败：{projection.error}
           </div>
         ) : null}

@@ -64,6 +64,7 @@
   --chat-text: oklch(0.15 0.01 60);
   --chat-text-soft: oklch(0.5 0.015 60);
   --chat-text-muted: oklch(0.6 0.012 60);
+  --chat-text-faint: oklch(0.68 0.01 60);
   --chat-border: oklch(0.88 0.008 85);
   --chat-border-strong: oklch(0.8 0.01 80);
   --chat-divider: oklch(0.9 0.006 85);
@@ -96,6 +97,7 @@
   --chat-accent: var(--color-action);
   --chat-accent-soft: var(--color-action-soft);
   --chat-accent-muted: var(--color-action-hover);
+  --chat-accent-hover: var(--color-action-hover);
   --color-success: #0e7a38;
   --color-success-soft: #e7f6ee;
   --color-danger: #c0392b;
@@ -112,15 +114,15 @@
   --p-table-cell-max: 700px;
   --kimi-radius-sm: 6px;
   --kimi-radius-md: 8px;
-  --text-xs: 12px;
-  --text-sm: 13px;
-  --text-base: 14px;
+  --kimi-text-xs: 12px;
+  --kimi-text-sm: 13px;
+  --kimi-text-base: 14px;
   --content-font-size: 15px;
   --leading-tight: 1.25;
   --leading-normal: 1.5;
   --leading-relaxed: 1.7;
   --weight-medium: 500;
-  --weight-semibold: 700;
+  --weight-strong: 700;
   --font-ui:
     "Inter Variable",
     "Inter",
@@ -238,6 +240,7 @@
   --chat-text: oklch(0.95 0.005 80);
   --chat-text-soft: oklch(0.65 0.01 80);
   --chat-text-muted: oklch(0.55 0.012 80);
+  --chat-text-faint: oklch(0.45 0.01 80);
   --chat-border: oklch(0.2 0.01 80 / 0.1);
   --chat-border-strong: oklch(0.25 0.015 80 / 0.15);
   --chat-divider: oklch(0.27 0.012 80 / 0.35);
@@ -629,6 +632,76 @@
   --radius-lg: var(--radius-lg);
   --radius-xl: var(--radius-xl);
   --radius-2xl: var(--radius-2xl);
+}
+
+/* 阶段1（2026-12-18）：语义工具类唯一消费面。
+   业务代码禁止再写 text-[var(--chat-*)] / bg-[var(--color-*)] 任意值直引，
+   一律用下面注册的语义类（text-chat-text / bg-danger-soft / text-action …）。
+   inline 映射保证工具类等值指向原变量，零视觉变化；后续收敛只改这里的指向。
+   侧边栏灰（--chat-nav 等）按产品决策不改值，仅注册类名。 */
+@theme inline {
+  --color-chat-text: var(--chat-text);
+  --color-chat-text-soft: var(--chat-text-soft);
+  --color-chat-text-muted: var(--chat-text-muted);
+  --color-chat-text-faint: var(--chat-text-faint);
+  --color-chat-border: var(--chat-border);
+  --color-chat-border-strong: var(--chat-border-strong);
+  --color-chat-divider: var(--chat-divider);
+  --color-chat-surface: var(--chat-surface);
+  --color-chat-surface-soft: var(--chat-surface-soft);
+  --color-chat-surface-muted: var(--chat-surface-muted);
+  --color-chat-bg: var(--chat-bg);
+  --color-chat-nav: var(--chat-nav);
+  --color-chat-accent: var(--chat-accent);
+  --color-chat-accent-soft: var(--chat-accent-soft);
+  --color-chat-accent-muted: var(--chat-accent-muted);
+  --color-chat-accent-hover: var(--chat-accent-hover);
+  --color-chat-interactive-hover: var(--chat-interactive-hover);
+  --color-chat-tab-active-bg: var(--chat-tab-active-bg);
+  --color-chat-tab-active-border: var(--chat-tab-active-border);
+  --color-danger: var(--color-danger);
+  --color-danger-soft: var(--color-danger-soft);
+  --color-warning: var(--color-warning);
+  --color-warning-soft: var(--color-warning-soft);
+  --color-warning-bd: var(--color-warning-bd);
+  --color-text: var(--color-text);
+  --color-text-muted: var(--color-text-muted);
+  --color-text-faint: var(--color-text-faint);
+  --color-text-on-accent: var(--color-text-on-accent);
+  --color-line: var(--color-line);
+  --color-line-strong: var(--color-line-strong);
+  --color-action: var(--color-action);
+  --color-action-hover: var(--color-action-hover);
+  --color-action-soft: var(--color-action-soft);
+  --color-action-bd: var(--color-action-bd);
+  --color-surface-sunken: var(--color-surface-sunken);
+  --color-surface-raised: var(--color-surface-raised);
+  --color-success-soft: var(--color-success-soft);
+  --color-kimi-bg: var(--color-bg);
+  --color-status-success-bg: var(--status-success-bg);
+  --color-status-success-text: var(--status-success-text);
+  --color-status-failed-bg: var(--status-failed-bg);
+  --color-status-failed-text: var(--status-failed-text);
+  --color-status-running-bg: var(--status-running-bg);
+  --color-status-running-text: var(--status-running-text);
+  --color-status-pending-bg: var(--status-pending-bg);
+  --color-status-pending-text: var(--status-pending-text);
+  --color-status-info-bg: var(--status-info-bg);
+  --color-status-info-text: var(--status-info-text);
+  --color-status-neutral-bg: var(--status-neutral-bg);
+  --color-status-neutral-text: var(--status-neutral-text);
+}
+
+/* 命名阴影映射到自研轻阴影刻度（与 :root --shadow-* 同值；暗色由 .dark 覆盖 --shadow-*，
+   工具类经 inline 指向同一变量）。此前 shadow-sm 等是 Tailwind 默认阴影，与 token 阴影混用。 */
+@theme inline {
+  --shadow-xs: var(--shadow-xs);
+  --shadow-sm: var(--shadow-sm);
+  --shadow-md: var(--shadow-md);
+  --shadow-lg: var(--shadow-lg);
+  --shadow-xl: var(--shadow-xl);
+  --shadow-elevated: var(--shadow-elevated);
+  --shadow-glow: var(--shadow-glow);
 }
 
 @layer base {

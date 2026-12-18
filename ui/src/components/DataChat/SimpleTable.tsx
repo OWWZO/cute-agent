@@ -119,7 +119,7 @@ const SimpleTable: CuteType.FC<SimpleTableProps> = ({ data }) => {
 
   if (!columns.length) {
     return (
-      <div className="flex h-[200px] w-full items-center justify-center text-ui-caption text-[var(--chat-text-soft)]">
+      <div className="flex h-[200px] w-full items-center justify-center text-ui-caption text-chat-text-soft">
         暂无表格数据
       </div>
     );

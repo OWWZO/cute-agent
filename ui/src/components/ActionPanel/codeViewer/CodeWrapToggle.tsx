@@ -28,10 +28,10 @@ export function CodeWrapToggle(props: CodeWrapToggleProps) {
       title={label}
       onClick={onToggle}
       className={cn(
-        "inline-flex h-7 w-7 items-center justify-center rounded-md border border-[var(--chat-border)]/60 shadow-sm backdrop-blur transition-colors",
+        "inline-flex h-7 w-7 items-center justify-center rounded-md border border-chat-border/60 shadow-sm backdrop-blur transition-colors",
         wrap
-          ? "bg-[var(--chat-surface)] text-[var(--chat-text)]"
-          : "bg-[var(--chat-surface)]/90 text-[var(--chat-text-muted)] hover:text-[var(--chat-text)]",
+          ? "bg-chat-surface text-chat-text"
+          : "bg-chat-surface/90 text-chat-text-muted hover:text-chat-text",
         className
       )}
     >

@@ -228,7 +228,7 @@ const AttachmentList: CuteType.FC<Props> = (props) => {
           <>
             <button
               type="button"
-              className="group flex w-full items-center gap-3 rounded-2xl bg-card px-4 py-3.5 text-left shadow-[var(--shadow-sm)] transition-[background-color,box-shadow] duration-200 ease-out hover:bg-surface-hover hover:shadow-[var(--shadow-md)] focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-[var(--color-action-soft)] active:scale-[0.995] motion-reduce:transition-none motion-reduce:active:scale-100"
+              className="group flex w-full items-center gap-3 rounded-2xl bg-card px-4 py-3.5 text-left shadow-sm transition-[background-color,box-shadow] duration-200 ease-out hover:bg-surface-hover hover:shadow-md focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-action-soft active:scale-[0.995] motion-reduce:transition-none motion-reduce:active:scale-100"
               onClick={() => review?.(primary)}
             >
               <FileThumb
@@ -244,7 +244,7 @@ const AttachmentList: CuteType.FC<Props> = (props) => {
                 titleClassName="text-ui-base font-medium text-foreground"
                 subtitleClassName="mt-0.5 text-ui-sm text-foreground-subtle"
               />
-              <span className="inline-flex h-8 shrink-0 items-center gap-1 rounded-full bg-hover px-3 text-ui-sm font-medium text-foreground transition-colors group-hover:bg-selected group-hover:text-[var(--chat-accent)]">
+              <span className="inline-flex h-8 shrink-0 items-center gap-1 rounded-full bg-hover px-3 text-ui-sm font-medium text-foreground transition-colors group-hover:bg-selected group-hover:text-chat-accent">
                 打开
                 <ChevronRight className="size-3.5" strokeWidth={2} />
               </span>

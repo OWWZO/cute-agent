@@ -470,7 +470,7 @@ export const ThinkingBlock = memo(function ThinkingBlock({
             ) : null}
             <ChevronRightIcon
               className={cn(
-                "kimi-think-chevron size-4 shrink-0 text-[var(--chat-text-faint)] transition-[transform,opacity] duration-200",
+                "kimi-think-chevron size-4 shrink-0 text-chat-text-faint transition-[transform,opacity] duration-200",
                 open
                   ? "rotate-90 opacity-100"
                   : "rotate-0 opacity-0 group-hover/thinking:opacity-100"

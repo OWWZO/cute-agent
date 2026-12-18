@@ -653,13 +653,13 @@ const CapabilityLibrary: CuteType.FC<Props> = ({ embedded }) => {
             <DialogTitle>上传技能包</DialogTitle>
           </DialogHeader>
           <div className="space-y-3 py-2">
-            <p className="text-ui-caption text-[var(--chat-text-soft)]">
+            <p className="text-ui-caption text-chat-text-soft">
               zip 内含 <code>SKILL.md</code>（可包在一层目录里），可带
               references/、scripts/。
             </p>
-            <label className="flex cursor-pointer flex-col items-center gap-2 rounded-xl border border-dashed border-[var(--chat-border-strong)] bg-[var(--chat-surface-soft)] px-4 py-8 hover:border-[var(--chat-accent)]">
-              <FileArchive className="h-8 w-8 text-[var(--chat-text-muted)]" />
-              <span className="text-sm text-[var(--chat-text-soft)]">
+            <label className="flex cursor-pointer flex-col items-center gap-2 rounded-xl border border-dashed border-chat-border-strong bg-chat-surface-soft px-4 py-8 hover:border-chat-accent">
+              <FileArchive className="h-8 w-8 text-chat-text-muted" />
+              <span className="text-sm text-chat-text-soft">
                 {zipFile ? zipFile.name : "选择或拖入 .zip"}
               </span>
               <input
@@ -673,18 +673,18 @@ const CapabilityLibrary: CuteType.FC<Props> = ({ embedded }) => {
               />
             </label>
             {parsing ? (
-              <div className="flex items-center gap-2 text-sm text-[var(--chat-text-soft)]">
+              <div className="flex items-center gap-2 text-sm text-chat-text-soft">
                 <Loader2 className="h-4 w-4 animate-spin" />
                 解析中…
               </div>
             ) : null}
             {zipPreview ? (
-              <div className="rounded-lg border border-[var(--chat-border)] bg-[var(--chat-surface)] p-3 text-ui-caption">
+              <div className="rounded-lg border border-chat-border bg-chat-surface p-3 text-ui-caption">
                 <div>
                   <b>名称：</b>
                   {zipPreview.name}
                   {zipPreview.nameTaken ? (
-                    <span className="ml-2 text-[var(--color-warning)]">（将覆盖同名）</span>
+                    <span className="ml-2 text-warning">（将覆盖同名）</span>
                   ) : null}
                 </div>
                 <div className="mt-1">
@@ -692,7 +692,7 @@ const CapabilityLibrary: CuteType.FC<Props> = ({ embedded }) => {
                   {zipPreview.description || "—"}
                 </div>
                 {zipPreview.extraFiles?.length ? (
-                  <div className="mt-1 text-[var(--chat-text-soft)]">
+                  <div className="mt-1 text-chat-text-soft">
                     附带文件：{zipPreview.extraFiles.slice(0, 8).join(", ")}
                     {zipPreview.extraFiles.length > 8 ? "…" : ""}
                   </div>
@@ -782,7 +782,7 @@ const CapabilityLibrary: CuteType.FC<Props> = ({ embedded }) => {
           <DialogHeader>
             <DialogTitle>在线导入</DialogTitle>
           </DialogHeader>
-          <p className="text-ui-caption text-[var(--chat-text-soft)]">
+          <p className="text-ui-caption text-chat-text-soft">
             支持 zip 直链，或 raw SKILL.md 文本 URL。
           </p>
           <Input
@@ -817,9 +817,9 @@ const CapabilityLibrary: CuteType.FC<Props> = ({ embedded }) => {
             <DialogTitle>MCP Prompts</DialogTitle>
           </DialogHeader>
           <div className="space-y-4 py-2">
-            <div className="rounded-lg border border-[var(--chat-border)] bg-[var(--chat-surface-soft)] p-3 text-ui-caption">
+            <div className="rounded-lg border border-chat-border bg-chat-surface-soft p-3 text-ui-caption">
               <div className="font-medium">{promptMcpId}</div>
-              <div className="mt-1 text-[var(--chat-text-soft)]">
+              <div className="mt-1 text-chat-text-soft">
                 状态：{promptRuntime?.state || "UNKNOWN"}
                 {promptRuntime?.negotiatedProtocol
                   ? ` · ${promptRuntime.negotiatedProtocol}`
@@ -829,7 +829,7 @@ const CapabilityLibrary: CuteType.FC<Props> = ({ embedded }) => {
                   : ""}
               </div>
               {promptRuntime?.cooldownRetryAt ? (
-                <div className="mt-1 text-[var(--color-warning)]">
+                <div className="mt-1 text-warning">
                   冷却至 {promptRuntime.cooldownRetryAt}
                 </div>
               ) : null}
@@ -878,18 +878,18 @@ const CapabilityLibrary: CuteType.FC<Props> = ({ embedded }) => {
                 )}
                 使用参数预览
               </Button>
-              <span className="text-ui-caption text-[var(--chat-text-soft)]">
+              <span className="text-ui-caption text-chat-text-soft">
                 只做显式预览，不会自动拼入系统提示词
               </span>
             </div>
 
             {promptResult ? (
-              <div className="rounded-lg border border-[var(--chat-border)] bg-[var(--chat-surface)] p-3">
+              <div className="rounded-lg border border-chat-border bg-chat-surface p-3">
                 <div className="text-ui-caption font-medium">
                   {promptResult.promptName}
                 </div>
                 {promptResult.description ? (
-                  <div className="mt-1 text-ui-caption text-[var(--chat-text-soft)]">
+                  <div className="mt-1 text-ui-caption text-chat-text-soft">
                     {promptResult.description}
                   </div>
                 ) : null}
@@ -899,7 +899,7 @@ const CapabilityLibrary: CuteType.FC<Props> = ({ embedded }) => {
               </div>
             ) : null}
 
-            <div className="rounded-lg border border-dashed border-[var(--chat-border)] p-3">
+            <div className="rounded-lg border border-dashed border-chat-border p-3">
               <div className="mb-2 text-ui-caption font-medium">
                 Completion 参数建议
               </div>
@@ -931,7 +931,7 @@ const CapabilityLibrary: CuteType.FC<Props> = ({ embedded }) => {
                     <button
                       key={value}
                       type="button"
-                      className="rounded-full border border-[var(--chat-border)] px-2 py-1 font-mono text-ui-xs"
+                      className="rounded-full border border-chat-border px-2 py-1 font-mono text-ui-xs"
                       onClick={() => setCompletionValue(value)}
                     >
                       {value}
@@ -994,7 +994,7 @@ const CapabilityLibrary: CuteType.FC<Props> = ({ embedded }) => {
             <label className="text-ui-caption">
               传输类型
               <select
-                className="mt-1 flex h-9 w-full rounded-md border border-[var(--chat-border)] px-3 text-ui-caption"
+                className="mt-1 flex h-9 w-full rounded-md border border-chat-border px-3 text-ui-caption"
                 value={mcpForm.transportType}
                 disabled={mcpFormLocked}
                 onChange={(e) =>
@@ -1027,7 +1027,7 @@ const CapabilityLibrary: CuteType.FC<Props> = ({ embedded }) => {
               <label className="text-ui-caption">
                 客户端作用域
                 <select
-                  className="mt-1 flex h-9 w-full rounded-md border border-[var(--chat-border)] px-3 text-ui-caption"
+                  className="mt-1 flex h-9 w-full rounded-md border border-chat-border px-3 text-ui-caption"
                   value={mcpForm.clientScope || "SHARED"}
                   disabled={mcpFormLocked}
                   onChange={(e) =>

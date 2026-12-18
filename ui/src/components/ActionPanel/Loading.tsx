@@ -12,7 +12,7 @@ interface LoadingProps {
 }
 
 const LOADING_CONTAINER_CLASS = 'flex flex-col items-center justify-center w-full';
-const TEXT_CLASS = 'mt-6 text-lg text-[var(--chat-text-soft)]';
+const TEXT_CLASS = 'mt-6 text-lg text-chat-text-soft';
 
 /**
  * Loading 组件

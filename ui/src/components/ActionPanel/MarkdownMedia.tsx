@@ -87,15 +87,15 @@ export const MarkdownFileCard: CuteType.FC<{
   const Icon = FILE_CARD_ICON_BY_KIND[kind] || FileText;
   return (
     <a
-      className="markdown-file-card my-1 inline-flex max-w-full items-center gap-2 rounded-lg border border-[var(--chat-border)] bg-[var(--chat-surface-muted)] px-3 py-2 text-ui-sm text-[var(--chat-text)] transition-colors hover:bg-[var(--chat-surface)]"
+      className="markdown-file-card my-1 inline-flex max-w-full items-center gap-2 rounded-lg border border-chat-border bg-chat-surface-muted px-3 py-2 text-ui-sm text-chat-text transition-colors hover:bg-chat-surface"
       href={href}
       target="_blank"
       rel="noreferrer"
       title={name}
     >
-      <Icon className="h-4 w-4 shrink-0 text-[var(--chat-text-muted)]" />
+      <Icon className="h-4 w-4 shrink-0 text-chat-text-muted" />
       <span className="min-w-0 flex-1 truncate">{name}</span>
-      <ExternalLink className="h-3.5 w-3.5 shrink-0 text-[var(--chat-text-muted)]" />
+      <ExternalLink className="h-3.5 w-3.5 shrink-0 text-chat-text-muted" />
     </a>
   );
 };
@@ -112,12 +112,12 @@ export const MarkdownMediaError: CuteType.FC<{
 }> = ({ kind, src }) => (
   <div
     role="status"
-    className="my-1 flex max-w-full items-center gap-2 rounded-lg border border-[var(--chat-border)] bg-[var(--chat-surface-muted)] px-3 py-2 text-ui-sm text-[var(--chat-text-muted)]"
+    className="my-1 flex max-w-full items-center gap-2 rounded-lg border border-chat-border bg-chat-surface-muted px-3 py-2 text-ui-sm text-chat-text-muted"
   >
     <CircleAlert className="h-4 w-4 shrink-0" />
     <span className="min-w-0 flex-1">{resolveMediaErrorCopy(kind)}</span>
     <a
-      className="shrink-0 underline hover:text-[var(--chat-text)]"
+      className="shrink-0 underline hover:text-chat-text"
       href={src}
       target="_blank"
       rel="noreferrer"

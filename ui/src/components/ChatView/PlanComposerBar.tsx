@@ -292,7 +292,7 @@ const PlanComposerBarInner: FC<{
         onClick={() => setMinimized((v) => !v)}
         className="flex w-full items-center gap-2 px-3.5 py-2.5 text-left"
       >
-        <span className="flex size-6 shrink-0 items-center justify-center text-[var(--color-action)]">
+        <span className="flex size-6 shrink-0 items-center justify-center text-action">
           {loading && status === "planning" ? (
             <LoaderCircleIcon className="size-4 animate-spin" />
           ) : (

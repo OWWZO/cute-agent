@@ -41,14 +41,14 @@ export function TurnReplayControls({
   const completed = status === "completed";
   return (
     <div
-      className="flex flex-wrap items-center gap-2 rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] px-3 py-2 text-ui-sm text-[var(--color-text-muted)]"
+      className="flex flex-wrap items-center gap-2 rounded-xl border border-line bg-surface px-3 py-2 text-ui-sm text-text-muted"
       data-testid="turn-replay-controls"
       data-replay-status={status}
     >
       {status === "loading" ? (
         <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />
       ) : completed ? (
-        <CheckCircle2 className="size-4 text-[var(--color-success)]" aria-hidden="true" />
+        <CheckCircle2 className="size-4 text-success" aria-hidden="true" />
       ) : null}
       <span className="min-w-0 flex-1 truncate">
         {status === "loading"

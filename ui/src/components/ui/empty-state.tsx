@@ -67,7 +67,7 @@ function EmptyState({
       {title && (
         <TitleTag
           className={cn(
-            "font-semibold text-[var(--chat-text)]",
+            "font-semibold text-chat-text",
             styles.title
           )}
         >
@@ -77,7 +77,7 @@ function EmptyState({
       {description && (
         <p
           className={cn(
-            "mt-1 text-[var(--chat-text-muted)]",
+            "mt-1 text-chat-text-muted",
             styles.description
           )}
         >

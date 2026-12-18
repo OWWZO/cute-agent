@@ -42,7 +42,7 @@ export function FeaturedConversationDetailView(
 
   if (props.loading) {
     return (
-      <div className="flex h-full w-full items-center justify-center bg-[var(--chat-bg)] px-6">
+      <div className="flex h-full w-full items-center justify-center bg-chat-bg px-6">
         <Spinner className="size-8" />
       </div>
     );
@@ -50,7 +50,7 @@ export function FeaturedConversationDetailView(
 
   if (!props.detail) {
     return (
-      <div className="flex h-full w-full items-center justify-center bg-[var(--chat-bg)] px-6">
+      <div className="flex h-full w-full items-center justify-center bg-chat-bg px-6">
         <EmptyState title="未找到对应的精品对话" />
       </div>
     );
@@ -58,7 +58,7 @@ export function FeaturedConversationDetailView(
 
   const detail = props.detail;
   const backClassName =
-    "inline-flex h-9 items-center gap-2 rounded-full border border-[var(--chat-border)] bg-[var(--chat-surface)] px-3.5 text-ui-caption font-medium text-[var(--chat-text-soft)] shadow-[var(--shadow-sm)] transition hover:text-[var(--chat-text)]";
+    "inline-flex h-9 items-center gap-2 rounded-full border border-chat-border bg-chat-surface px-3.5 text-ui-caption font-medium text-chat-text-soft shadow-sm transition hover:text-chat-text";
 
   const backControl =
     props.embedded && props.onBack ? (
@@ -79,23 +79,23 @@ export function FeaturedConversationDetailView(
     );
 
   return (
-    <div className="relative flex h-full w-full flex-col overflow-hidden bg-[var(--chat-bg)] text-[var(--chat-text)]">
+    <div className="relative flex h-full w-full flex-col overflow-hidden bg-chat-bg text-chat-text">
       <div className="pointer-events-none absolute left-4 top-4 z-20 sm:left-5 sm:top-5">
         <div className="pointer-events-auto">{backControl}</div>
       </div>
 
       {!detail.contentAvailable || !hasRenderableContent || failed ? (
         <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-8 pt-16 sm:px-6">
-          <div className="mx-auto max-w-[720px] rounded-3xl border border-dashed border-[var(--chat-border)] bg-[var(--chat-surface)] px-6 py-10 sm:px-8">
-            <div className="text-ui-xl font-semibold tracking-[-0.02em] text-[var(--chat-text)]">
+          <div className="mx-auto max-w-[720px] rounded-3xl border border-dashed border-chat-border bg-chat-surface px-6 py-10 sm:px-8">
+            <div className="text-ui-xl font-semibold tracking-[-0.02em] text-chat-text">
               正文暂不可用
             </div>
             {detail.summary ? (
-              <p className="mt-3 text-ui-base leading-7 text-[var(--chat-text-soft)]">
+              <p className="mt-3 text-ui-base leading-7 text-chat-text-soft">
                 {detail.summary}
               </p>
             ) : null}
-            <p className="mt-4 text-ui-caption leading-6 text-[var(--chat-text-muted)]">
+            <p className="mt-4 text-ui-caption leading-6 text-chat-text-muted">
               {resolveUnavailableReason(detail)}
             </p>
           </div>

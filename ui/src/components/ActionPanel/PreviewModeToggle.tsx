@@ -33,7 +33,7 @@ export function PreviewModeToggle(props: PreviewModeToggleProps) {
       role="group"
       aria-label="预览模式"
       className={cn(
-        "inline-flex shrink-0 items-center gap-0.5 rounded-lg border border-[var(--chat-border)]/60 bg-[var(--chat-surface-muted)] p-0.5",
+        "inline-flex shrink-0 items-center gap-0.5 rounded-lg border border-chat-border/60 bg-chat-surface-muted p-0.5",
         className
       )}
     >
@@ -52,8 +52,8 @@ export function PreviewModeToggle(props: PreviewModeToggleProps) {
             className={cn(
               "inline-flex items-center gap-1 rounded-md px-2 py-1 text-ui-sm transition-colors",
               active
-                ? "bg-[var(--chat-surface)] text-[var(--chat-text)] shadow-sm"
-                : "text-[var(--chat-text-muted)] hover:text-[var(--chat-text)]"
+                ? "bg-chat-surface text-chat-text shadow-sm"
+                : "text-chat-text-muted hover:text-chat-text"
             )}
           >
             <Icon className="h-3.5 w-3.5" />

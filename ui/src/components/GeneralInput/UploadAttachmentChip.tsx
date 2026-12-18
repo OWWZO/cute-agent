@@ -79,8 +79,8 @@ const UploadAttachmentChip = React.memo(function UploadAttachmentChip(props: {
   };
 
   return (
-    <div className="cute-composer-attachment-chip group flex min-w-0 max-w-full items-center gap-1.5 rounded-full border border-[var(--color-line)] bg-[var(--color-surface-raised)] px-1.5 py-1 text-ui-sm shadow-none transition-colors hover:border-[var(--color-line-strong)]">
-      <div className="flex size-5 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[var(--color-surface-sunken)]">
+    <div className="cute-composer-attachment-chip group flex min-w-0 max-w-full items-center gap-1.5 rounded-full border border-line bg-surface-raised px-1.5 py-1 text-ui-sm shadow-none transition-colors hover:border-line-strong">
+      <div className="flex size-5 shrink-0 items-center justify-center overflow-hidden rounded-full bg-surface-sunken">
         {isImage ? (
           <img
             alt={props.attachment.filename || "attachment"}
@@ -88,23 +88,23 @@ const UploadAttachmentChip = React.memo(function UploadAttachmentChip(props: {
             src={props.attachment.url}
           />
         ) : (
-          <FileIcon className="size-3.5 text-[var(--color-text-muted)]" />
+          <FileIcon className="size-3.5 text-text-muted" />
         )}
       </div>
       <div className="min-w-0 flex-1">
-        <div className="truncate text-ui-sm font-medium text-[var(--color-text)]">
+        <div className="truncate text-ui-sm font-medium text-text">
           {props.attachment.filename || "未命名文件"}
         </div>
         <div
           className={cn(
             "flex items-center gap-1 text-ui-xs leading-3.5",
-            isError ? "text-[var(--color-danger)]" : "text-[var(--color-text-muted)]"
+            isError ? "text-danger" : "text-text-muted"
           )}
         >
           {isUploading ? (
             <LoaderCircleIcon className="size-2.5 animate-spin" />
           ) : null}
-          {isSuccess ? <CheckIcon className="size-3 text-[var(--color-action)]" /> : null}
+          {isSuccess ? <CheckIcon className="size-3 text-action" /> : null}
           {isError ? <AlertCircleIcon className="size-3" /> : null}
           <span className="truncate">
             {resolveUploadStatusLabel(props.uploadState)}
@@ -116,7 +116,7 @@ const UploadAttachmentChip = React.memo(function UploadAttachmentChip(props: {
           type="button"
           aria-label="重试上传"
           title="重试上传"
-          className="flex size-5 shrink-0 items-center justify-center rounded-full text-[var(--color-text-muted)] transition-colors hover:bg-[var(--color-hover)] hover:text-[var(--color-text)]"
+          className="flex size-5 shrink-0 items-center justify-center rounded-full text-text-muted transition-colors hover:bg-hover hover:text-text"
           onClick={retryAttachment}
         >
           <RefreshCwIcon className="size-3" />
@@ -126,7 +126,7 @@ const UploadAttachmentChip = React.memo(function UploadAttachmentChip(props: {
         type="button"
         aria-label="移除附件"
         title="移除附件"
-        className="flex size-5 shrink-0 items-center justify-center rounded-full text-[var(--color-text-muted)] transition-colors hover:bg-[var(--color-hover)] hover:text-[var(--color-text)]"
+        className="flex size-5 shrink-0 items-center justify-center rounded-full text-text-muted transition-colors hover:bg-hover hover:text-text"
         onClick={removeAttachment}
       >
         <XIcon className="size-3" />

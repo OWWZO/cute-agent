@@ -99,14 +99,14 @@ function DirectoryEntryRow({
   const openable = Boolean(entry.childSessionId && onOpenSession);
   const statusColor =
     entry.status === "success"
-      ? "bg-[var(--status-success-text)]"
+      ? "bg-status-success-text"
       : entry.status === "failed" || entry.status === "lost"
-        ? "bg-[var(--status-failed-text)]"
+        ? "bg-status-failed-text"
         : entry.status === "cancelled"
-          ? "bg-[var(--status-neutral-text)]"
+          ? "bg-status-neutral-text"
           : entry.status === "waiting" || entry.status === "blocked"
-            ? "bg-[var(--status-pending-text)]"
-            : "bg-[var(--status-running-text)]";
+            ? "bg-status-pending-text"
+            : "bg-status-running-text";
   return (
     <button
       type="button"
@@ -308,7 +308,7 @@ export const SubAgentDirectoryPanel = memo(function SubAgentDirectoryPanel({
                 <button
                   type="button"
                   onClick={() => setReloadToken((token) => token + 1)}
-                  className="mt-2 text-[var(--color-action)]"
+                  className="mt-2 text-action"
                 >
                   重新加载
                 </button>
@@ -333,7 +333,7 @@ export const SubAgentDirectoryPanel = memo(function SubAgentDirectoryPanel({
             data-testid="subagent-directory"
           >
             {directory.error ? (
-              <div className="mx-3 mt-2 flex items-center justify-between gap-2 rounded-lg bg-[var(--status-failed-bg)] px-2.5 py-2 text-ui-xs text-[var(--status-failed-text)]">
+              <div className="mx-3 mt-2 flex items-center justify-between gap-2 rounded-lg bg-status-failed-bg px-2.5 py-2 text-ui-xs text-status-failed-text">
                 <span>{directory.error}</span>
                 <button
                   type="button"
@@ -345,7 +345,7 @@ export const SubAgentDirectoryPanel = memo(function SubAgentDirectoryPanel({
               </div>
             ) : null}
             {directory.data?.degraded ? (
-              <div className="mx-3 mt-2 rounded-lg bg-[var(--status-pending-bg)] px-2.5 py-2 text-ui-xs text-[var(--status-pending-text)]">
+              <div className="mx-3 mt-2 rounded-lg bg-status-pending-bg px-2.5 py-2 text-ui-xs text-status-pending-text">
                 名册刷新失败，当前显示上次结果
               </div>
             ) : null}
@@ -401,7 +401,7 @@ export const SubAgentDirectoryPanel = memo(function SubAgentDirectoryPanel({
                     type="button"
                     onClick={directory.loadMore}
                     disabled={directory.loadingMore}
-                    className="mx-3 my-2 rounded-lg py-2 text-ui-sm text-[var(--color-action)] transition-colors hover:bg-hover disabled:opacity-50"
+                    className="mx-3 my-2 rounded-lg py-2 text-ui-sm text-action transition-colors hover:bg-hover disabled:opacity-50"
                     data-testid="subagent-directory-load-more"
                   >
                     {directory.loadingMore ? "加载中..." : "加载更多"}

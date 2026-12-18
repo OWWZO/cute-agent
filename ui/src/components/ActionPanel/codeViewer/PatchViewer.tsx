@@ -114,7 +114,7 @@ export const PatchViewer = memo(function PatchViewer({ patch, className }: Patch
   return (
     <div
       className={cn(
-        "relative h-full w-full overflow-hidden bg-[var(--chat-surface)]",
+        "relative h-full w-full overflow-hidden bg-chat-surface",
         className
       )}
       data-patch-viewer="diffs"
@@ -171,7 +171,7 @@ const PatchPlainTextFallback = memo(function PatchPlainTextFallback({
   return (
     <div
       className={cn(
-        "h-full w-full overflow-auto bg-[var(--chat-surface)]",
+        "h-full w-full overflow-auto bg-chat-surface",
         className
       )}
       data-patch-viewer="plain"

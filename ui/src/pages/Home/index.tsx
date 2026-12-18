@@ -1413,16 +1413,16 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
 
         <div className="relative flex min-w-0 flex-1 flex-col overflow-hidden">
           {!workspaceImmersive ? (
-            <div className="flex h-12 shrink-0 items-center gap-2 border-b border-[var(--chat-border)] bg-[var(--chat-nav)]/90 px-3 lg:hidden">
+            <div className="flex h-12 shrink-0 items-center gap-2 border-b border-chat-border bg-chat-nav/90 px-3 lg:hidden">
               <button
                 type="button"
                 onClick={() => setMobileSidebarOpen(true)}
-                className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-[var(--chat-text-soft)] transition-colors hover:bg-black/5 hover:text-[var(--chat-text)]"
+                className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-chat-text-soft transition-colors hover:bg-black/5 hover:text-chat-text"
                 aria-label="打开侧边栏"
               >
                 <Menu className="h-5 w-5" />
               </button>
-              <div className="min-w-0 flex-1 truncate text-[length:var(--content-font-size)] font-semibold tracking-[-0.01em] text-[var(--chat-text)]">
+              <div className="min-w-0 flex-1 truncate text-[length:var(--content-font-size)] font-semibold tracking-[-0.01em] text-chat-text">
                 Cute
               </div>
               <button
@@ -1433,7 +1433,7 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
                   setWorkspaceImmersive(false);
                   createNewChat();
                 }}
-                className="rounded-lg px-2.5 py-1.5 text-ui-caption font-medium text-[var(--chat-text-soft)] transition-colors hover:bg-black/5 hover:text-[var(--chat-text)]"
+                className="rounded-lg px-2.5 py-1.5 text-ui-caption font-medium text-chat-text-soft transition-colors hover:bg-black/5 hover:text-chat-text"
               >
                 新建
               </button>
@@ -1534,7 +1534,7 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
                       <Loading
                         loading
                         branded
-                        className="absolute inset-0 z-30 h-full bg-[var(--color-bg)]"
+                        className="absolute inset-0 z-30 h-full bg-kimi-bg"
                       >
                         正在切换会话…
                       </Loading>

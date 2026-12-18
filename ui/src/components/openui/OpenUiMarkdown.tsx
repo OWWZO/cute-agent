@@ -471,15 +471,15 @@ function OpenUiSegment({
   if (!display) {
     return (
       <div
-        className="my-3 rounded-lg border border-[var(--color-warning-bd)] bg-[var(--color-warning-soft)] p-3"
+        className="my-3 rounded-lg border border-warning-bd bg-warning-soft p-3"
         aria-live="polite"
       >
-        <div className="mb-2 flex items-center gap-2 text-xs font-medium text-[var(--color-warning)]">
+        <div className="mb-2 flex items-center gap-2 text-xs font-medium text-warning">
           <span>{state === 'failed' ? '界面暂时无法显示' : '正在准备界面…'}</span>
         </div>
         <details>
-          <summary className="cursor-pointer text-xs text-[var(--chat-text-soft)]">查看原始内容</summary>
-          <pre className="mt-2 overflow-auto whitespace-pre-wrap break-words font-mono text-xs leading-relaxed text-[var(--chat-text-soft)]">
+          <summary className="cursor-pointer text-xs text-chat-text-soft">查看原始内容</summary>
+          <pre className="mt-2 overflow-auto whitespace-pre-wrap break-words font-mono text-xs leading-relaxed text-chat-text-soft">
             {repaired ?? program}
           </pre>
         </details>
@@ -503,7 +503,7 @@ function OpenUiSegment({
         onParseResult={handleParseResult}
       />
       {display.frozen ? (
-        <details className="mt-2 px-1 text-xs text-[var(--chat-text-soft)]">
+        <details className="mt-2 px-1 text-xs text-chat-text-soft">
           <summary className="cursor-pointer select-none">
             界面可能不完整 · 查看原始内容
           </summary>

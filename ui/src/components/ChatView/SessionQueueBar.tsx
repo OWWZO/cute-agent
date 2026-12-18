@@ -132,28 +132,28 @@ const SessionQueueBar: FC<SessionQueueBarProps> = memo(({ sessionId, queue, onEd
   };
 
   return (
-    <div className="mb-2 overflow-hidden rounded-2xl bg-[var(--chat-surface)]/95 shadow-[var(--shadow-sm)]">
+    <div className="mb-2 overflow-hidden rounded-2xl bg-chat-surface/95 shadow-sm">
       <button
         type="button"
         onClick={() => setOpen((value) => !value)}
         aria-expanded={open}
         aria-controls={listId}
-        className="flex w-full items-center gap-2.5 px-3 py-2.5 text-left transition-colors hover:bg-[var(--chat-surface-soft)]/60"
+        className="flex w-full items-center gap-2.5 px-3 py-2.5 text-left transition-colors hover:bg-chat-surface-soft/60"
       >
-        <div className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-[var(--chat-surface-muted)] text-[var(--chat-text-muted)]">
+        <div className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-chat-surface-muted text-chat-text-muted">
           <Rows3Icon className="size-4" />
         </div>
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
-            <span className="truncate text-ui-caption font-semibold text-[var(--chat-text)]">
+            <span className="truncate text-ui-caption font-semibold text-chat-text">
               待处理消息
             </span>
-            <span className="shrink-0 rounded-full bg-[var(--chat-surface-muted)] px-2 py-0.5 text-ui-xs font-medium text-[var(--chat-text-soft)]">
+            <span className="shrink-0 rounded-full bg-chat-surface-muted px-2 py-0.5 text-ui-xs font-medium text-chat-text-soft">
               {summary}
             </span>
           </div>
           <div
-            className="mt-0.5 line-clamp-2 text-ui-xs text-[var(--chat-text-soft)]"
+            className="mt-0.5 line-clamp-2 text-ui-xs text-chat-text-soft"
             title={previewText || undefined}
             data-testid="session-queue-summary-preview"
           >
@@ -161,25 +161,25 @@ const SessionQueueBar: FC<SessionQueueBarProps> = memo(({ sessionId, queue, onEd
           </div>
         </div>
         <ChevronDownIcon
-          className={`size-4 shrink-0 text-[var(--chat-text-soft)] transition-transform ${
+          className={`size-4 shrink-0 text-chat-text-soft transition-transform ${
             open ? "rotate-180" : ""
           }`}
         />
       </button>
       {open ? (
-        <div id={listId} className="border-t border-[var(--chat-border)]/60">
+        <div id={listId} className="border-t border-chat-border/60">
           {items.map((item) => (
             <div
               key={item.itemId}
               className="flex items-start gap-2 px-3 py-2 text-ui-xs"
             >
-              <span className="mt-0.5 shrink-0 rounded-full bg-[var(--chat-surface-muted)] px-1.5 py-0.5 font-medium text-[var(--chat-text-soft)]">
+              <span className="mt-0.5 shrink-0 rounded-full bg-chat-surface-muted px-1.5 py-0.5 font-medium text-chat-text-soft">
                 {STATE_LABEL[item.state] || item.state}
               </span>
-              <span className="min-w-0 flex-1 break-words text-[var(--chat-text)]">
+              <span className="min-w-0 flex-1 break-words text-chat-text">
                 {item.preview || "（空消息）"}
                 {item.state === "FAILED" && item.lastErrorMsg ? (
-                  <span className="mt-0.5 block text-[var(--chat-text-soft)]">
+                  <span className="mt-0.5 block text-chat-text-soft">
                     {item.lastErrorMsg}
                   </span>
                 ) : null}
@@ -189,7 +189,7 @@ const SessionQueueBar: FC<SessionQueueBarProps> = memo(({ sessionId, queue, onEd
                   type="button"
                   onClick={() => void retry(item.itemId)}
                   disabled={busyItemId === item.itemId}
-                  className="flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[var(--chat-text-soft)] transition-colors hover:bg-[var(--chat-surface-soft)] disabled:opacity-50"
+                  className="flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-chat-text-soft transition-colors hover:bg-chat-surface-soft disabled:opacity-50"
                 >
                   {busyItemId === item.itemId ? (
                     <Loader2Icon className="size-3 animate-spin" />
@@ -204,7 +204,7 @@ const SessionQueueBar: FC<SessionQueueBarProps> = memo(({ sessionId, queue, onEd
                   type="button"
                   onClick={() => void resume()}
                   disabled={resuming}
-                  className="flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[var(--chat-text-soft)] transition-colors hover:bg-[var(--chat-surface-soft)] disabled:opacity-50"
+                  className="flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-chat-text-soft transition-colors hover:bg-chat-surface-soft disabled:opacity-50"
                 >
                   {resuming ? (
                     <Loader2Icon className="size-3 animate-spin" />
@@ -219,7 +219,7 @@ const SessionQueueBar: FC<SessionQueueBarProps> = memo(({ sessionId, queue, onEd
                   type="button"
                   onClick={() => void edit(item.itemId)}
                   disabled={busyItemId === item.itemId}
-                  className="flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[var(--chat-text-soft)] transition-colors hover:bg-[var(--chat-surface-soft)] disabled:opacity-50"
+                  className="flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-chat-text-soft transition-colors hover:bg-chat-surface-soft disabled:opacity-50"
                 >
                   {busyItemId === item.itemId ? (
                     <Loader2Icon className="size-3 animate-spin" />
@@ -234,7 +234,7 @@ const SessionQueueBar: FC<SessionQueueBarProps> = memo(({ sessionId, queue, onEd
                   type="button"
                   onClick={() => void cancel(item.itemId)}
                   disabled={busyItemId === item.itemId}
-                  className="flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[var(--chat-text-soft)] transition-colors hover:bg-[var(--chat-surface-soft)] disabled:opacity-50"
+                  className="flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-chat-text-soft transition-colors hover:bg-chat-surface-soft disabled:opacity-50"
                 >
                   {busyItemId === item.itemId ? (
                     <Loader2Icon className="size-3 animate-spin" />

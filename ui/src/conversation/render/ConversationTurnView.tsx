@@ -547,7 +547,7 @@ export const ConversationTurnView = memo(function ConversationTurnView({
       ) : null}
       {notice ? (
         <div
-          className="timeline-segment-enter mt-3 w-full max-w-[min(960px,100%)] rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] px-4 py-3 text-sm text-muted-foreground"
+          className="timeline-segment-enter mt-3 w-full max-w-[min(960px,100%)] rounded-xl border border-line bg-surface px-4 py-3 text-sm text-muted-foreground"
           data-turn-outcome={unit.outcome}
         >
           {notice}

@@ -1,4 +1,4 @@
-import { renderToStaticMarkup } from "react-dom/server";
+﻿import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
 import type { TaskReviewNarrative } from "@/services/taskReview";
@@ -24,8 +24,8 @@ describe("NarrativeReportPanel report skin", () => {
     );
 
     expect(html).toContain("text-display-sm");
-    expect(html).toContain("var(--chat-surface)");
-    expect(html).toContain("var(--color-success)");
+    expect(html).toContain("bg-chat-surface");
+    expect(html).toContain("text-success");
     expect(html).not.toContain("[&_");
     expect(html).not.toContain("leading-7");
     expect(html).not.toMatch(/text-\[\d+px\]/);

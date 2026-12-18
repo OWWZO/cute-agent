@@ -33,7 +33,7 @@ function ToolbarButton({ label, onClick, disabled, children }: ToolbarButtonProp
   return (
     <button
       type="button"
-      className="inline-flex h-7 w-7 items-center justify-center rounded-md text-[var(--chat-text-muted)] transition-colors hover:bg-black/[0.05] hover:text-[var(--chat-text)] disabled:opacity-40"
+      className="inline-flex h-7 w-7 items-center justify-center rounded-md text-chat-text-muted transition-colors hover:bg-black/[0.05] hover:text-chat-text disabled:opacity-40"
       title={label}
       aria-label={label}
       disabled={disabled}
@@ -159,7 +159,7 @@ const TaskFileSidebar = memo(function TaskFileSidebar(props: TaskFileSidebarProp
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex shrink-0 items-center justify-between gap-2 px-3 pb-2 pt-1">
-        <div className="text-ui-caption font-medium text-[var(--chat-text)]">全部文件</div>
+        <div className="text-ui-caption font-medium text-chat-text">全部文件</div>
         <div className="flex items-center gap-0.5">
           <ToolbarButton
             label="下载全部"
@@ -203,7 +203,7 @@ const TaskFileSidebar = memo(function TaskFileSidebar(props: TaskFileSidebarProp
             </span>
             <button
               type="button"
-              className="rounded-lg border border-[var(--color-line)] px-3 py-1.5 text-ui-sm text-foreground transition-colors hover:bg-surface-hover"
+              className="rounded-lg border border-line px-3 py-1.5 text-ui-sm text-foreground transition-colors hover:bg-surface-hover"
               onClick={() => void browser.refreshDirectory("")}
             >
               重试
@@ -212,7 +212,7 @@ const TaskFileSidebar = memo(function TaskFileSidebar(props: TaskFileSidebarProp
         ) : (
           <>
             {useBrowser && browser.rootError ? (
-              <div className="mb-2 rounded-lg border border-[var(--color-warning-bd)] bg-[var(--color-warning-soft)] px-2.5 py-1.5 text-ui-xs text-[var(--color-warning)]">
+              <div className="mb-2 rounded-lg border border-warning-bd bg-warning-soft px-2.5 py-1.5 text-ui-xs text-warning">
                 目录刷新失败：{browser.rootError}
               </div>
             ) : null}
@@ -240,13 +240,13 @@ const TaskFileSidebar = memo(function TaskFileSidebar(props: TaskFileSidebarProp
         )}
       </div>
 
-      <div className="shrink-0 border-t border-[var(--chat-border)]/50 px-2 py-2">
+      <div className="shrink-0 border-t border-chat-border/50 px-2 py-2">
         <button
           type="button"
           onClick={onBack}
-          className="flex h-9 w-full items-center gap-2 rounded-lg px-2.5 text-ui-base font-medium text-[var(--chat-text)] transition-colors hover:bg-black/[0.04]"
+          className="flex h-9 w-full items-center gap-2 rounded-lg px-2.5 text-ui-base font-medium text-chat-text transition-colors hover:bg-black/[0.04]"
         >
-          <ArrowLeft className="h-4 w-4 text-[var(--chat-text-muted)]" />
+          <ArrowLeft className="h-4 w-4 text-chat-text-muted" />
           返回
         </button>
       </div>

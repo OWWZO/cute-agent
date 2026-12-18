@@ -376,7 +376,7 @@ const GenUiModel3D: FC<Props> = memo(
 
     return (
       <figure className="space-y-1">
-        <div className="relative overflow-hidden rounded-lg border border-[var(--chat-border)] bg-[var(--chat-surface)]">
+        <div className="relative overflow-hidden rounded-lg border border-chat-border bg-chat-surface">
           <div
             ref={hostRef}
             role="img"
@@ -402,7 +402,7 @@ const GenUiModel3D: FC<Props> = memo(
           )}
         </div>
         {captionText ? (
-          <figcaption className="text-center text-xs text-[var(--chat-text-soft)]">
+          <figcaption className="text-center text-xs text-chat-text-soft">
             {captionText}
           </figcaption>
         ) : null}

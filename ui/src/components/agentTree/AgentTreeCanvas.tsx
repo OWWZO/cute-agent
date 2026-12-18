@@ -58,13 +58,13 @@ function AgentTreeNode({
       className={cn(
         "absolute flex flex-col justify-center rounded-2xl border px-2.5 text-left",
         "transition-[background-color,border-color,box-shadow,opacity] duration-150",
-        "border-[var(--chat-border)] bg-[var(--chat-surface)] shadow-sm",
-        "hover:border-[var(--chat-text-muted)] hover:shadow-md",
+        "border-chat-border bg-chat-surface shadow-sm",
+        "hover:border-chat-text-muted hover:shadow-md",
         isRoot && "bg-white dark:bg-white/[0.08]",
         active &&
-          "border-[var(--chat-accent)] shadow-[0_0_0_3px_color-mix(in_srgb,var(--chat-accent)_12%,transparent)]",
+          "border-chat-accent shadow-[0_0_0_3px_color-mix(in_srgb,var(--chat-accent)_12%,transparent)]",
         selected &&
-          "border-[var(--chat-accent)] ring-2 ring-[var(--chat-accent-soft)]",
+          "border-chat-accent ring-2 ring-chat-accent-soft",
         dimmed && "opacity-50 hover:opacity-100 focus-visible:opacity-100"
       )}
       style={{
@@ -75,7 +75,7 @@ function AgentTreeNode({
       }}
     >
       {current ? (
-        <span className="absolute -top-2 right-2 rounded-full border border-[var(--chat-accent-soft)] bg-[var(--chat-accent-soft)] px-1.5 py-0.5 text-ui-xs font-medium text-[var(--chat-accent)]">
+        <span className="absolute -top-2 right-2 rounded-full border border-chat-accent-soft bg-chat-accent-soft px-1.5 py-0.5 text-ui-xs font-medium text-chat-accent">
           当前
         </span>
       ) : null}
@@ -85,18 +85,18 @@ function AgentTreeNode({
           className={cn(
             "flex size-5 shrink-0 items-center justify-center rounded-full",
             isRoot
-              ? "bg-[var(--chat-accent-soft)] text-[var(--chat-accent)]"
-              : "bg-[var(--chat-surface-muted)] text-[var(--chat-text-muted)]"
+              ? "bg-chat-accent-soft text-chat-accent"
+              : "bg-chat-surface-muted text-chat-text-muted"
           )}
         >
           {isRoot ? <GitBranch className="size-3" /> : <Bot className="size-3" />}
         </span>
-        <span className="min-w-0 flex-1 truncate text-ui-caption font-medium text-[var(--chat-text)]">
+        <span className="min-w-0 flex-1 truncate text-ui-caption font-medium text-chat-text">
           {session.title || session.sessionId}
         </span>
       </span>
 
-      <span className="mt-1 flex min-w-0 items-center gap-1.5 text-ui-xs text-[var(--chat-text-muted)]">
+      <span className="mt-1 flex min-w-0 items-center gap-1.5 text-ui-xs text-chat-text-muted">
         <span className={cn("inline-flex shrink-0 items-center gap-1", tone.text)}>
           <span className={cn("size-1.5 rounded-full", tone.dot)} />
           {runDisplayStatus(
@@ -244,7 +244,7 @@ export function AgentTreeCanvas({
     <div className={cn("relative flex h-full min-h-0 flex-col", className)}>
       <div
         ref={viewportRef}
-        className="min-h-0 flex-1 overflow-auto scrollbar-thin bg-[var(--chat-surface-soft)] p-4"
+        className="min-h-0 flex-1 overflow-auto scrollbar-thin bg-chat-surface-soft p-4"
       >
         <div
           className="mx-auto"
@@ -281,7 +281,7 @@ export function AgentTreeCanvas({
           type="button"
           title="适应宽度"
           onClick={() => setAutoFit(true)}
-          className="min-w-11 rounded-full px-1 text-ui-xs tabular-nums text-[var(--chat-text-soft)] transition-colors hover:bg-black/[0.05] dark:hover:bg-white/[0.08]"
+          className="min-w-11 rounded-full px-1 text-ui-xs tabular-nums text-chat-text-soft transition-colors hover:bg-black/[0.05] dark:hover:bg-white/[0.08]"
         >
           {Math.round(zoom * 100)}%
         </button>

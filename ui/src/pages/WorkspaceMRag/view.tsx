@@ -130,15 +130,15 @@ function ActionButton(props: {
   } = props;
 
   const className = cn(
-    "inline-flex min-h-8 items-center gap-1.5 rounded-md border px-3 text-ui-caption font-medium transition-[background-color,border-color,color,box-shadow,transform] duration-[var(--duration-base)] ease-[var(--ease-out)] focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-[var(--color-action-soft)] active:scale-[0.97]",
+    "inline-flex min-h-8 items-center gap-1.5 rounded-md border px-3 text-ui-caption font-medium transition-[background-color,border-color,color,box-shadow,transform] duration-[var(--duration-base)] ease-[var(--ease-out)] focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-action-soft active:scale-[0.97]",
     variant === "primary" &&
-      "border-[var(--color-action)] bg-[var(--color-action)] text-[var(--color-text-on-accent)] hover:border-[var(--color-action-hover)] hover:bg-[var(--color-action-hover)] disabled:opacity-40",
+      "border-action bg-action text-text-on-accent hover:border-action-hover hover:bg-action-hover disabled:opacity-40",
     variant === "secondary" &&
-      "border-[var(--color-line-strong)] bg-[var(--color-surface-raised)] text-[var(--color-text)] [box-shadow:var(--shadow-xs)] hover:bg-[var(--color-surface-sunken)] disabled:opacity-40",
+      "border-line-strong bg-surface-raised text-text [box-shadow:var(--shadow-xs)] hover:bg-surface-sunken disabled:opacity-40",
     variant === "danger" &&
-      "border-[var(--color-danger-soft)] bg-[var(--color-danger-soft)] text-[var(--color-danger)] hover:border-[var(--color-danger)] disabled:opacity-40",
+      "border-danger-soft bg-danger-soft text-danger hover:border-danger disabled:opacity-40",
     variant === "ghost" &&
-      "border-transparent text-[var(--color-text-muted)] hover:bg-[var(--color-surface-sunken)] hover:text-[var(--color-text)] disabled:opacity-40",
+      "border-transparent text-text-muted hover:bg-surface-sunken hover:text-text disabled:opacity-40",
   );
 
   const content = (
@@ -179,7 +179,7 @@ function ActionButton(props: {
 
 function CenteredLoading(props: { label: string }) {
   return (
-    <div className="flex min-h-[48vh] items-center justify-center text-ui-caption text-[var(--chat-text-muted)]">
+    <div className="flex min-h-[48vh] items-center justify-center text-ui-caption text-chat-text-muted">
       <LoaderCircle className="mr-2 h-4 w-4 animate-spin" />
       {props.label}
     </div>
@@ -205,20 +205,20 @@ function KnowledgeBaseItem(props: {
       className={cn(
         "workspace-admin-list-item group relative w-full px-3.5 py-3",
         selected
-          ? "border-[var(--color-line)] bg-[var(--color-hover)]"
+          ? "border-line bg-hover"
           : "border-transparent",
       )}
     >
       <div>
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
-            <div className="truncate text-ui-base font-medium text-[var(--color-text)]">
+            <div className="truncate text-ui-base font-medium text-text">
               {knowledgeBase.name}
             </div>
-            <div className="mt-0.5 text-ui-sm text-[var(--color-text-muted)]">
+            <div className="mt-0.5 text-ui-sm text-text-muted">
               {knowledgeBase.description || "暂无描述"}
             </div>
-            <div className="mt-1 font-mono text-ui-sm text-[var(--color-text-faint)]">
+            <div className="mt-1 font-mono text-ui-sm text-text-faint">
               ID: {knowledgeBase.id}
             </div>
           </div>
@@ -226,14 +226,14 @@ function KnowledgeBaseItem(props: {
             className={cn(
               "shrink-0 rounded px-2 py-0.5 text-ui-sm font-medium",
               selected
-                ? "bg-[var(--color-action-soft)] text-[var(--color-action)]"
-                : "bg-[var(--color-surface-sunken)] text-[var(--color-text-muted)]",
+                ? "bg-action-soft text-action"
+                : "bg-surface-sunken text-text-muted",
             )}
           >
             {knowledgeBase.chunkType}
           </span>
         </div>
-        <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-ui-sm text-[var(--color-text-faint)]">
+        <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-ui-sm text-text-faint">
           <span>创建于 {formatWorkspaceDateTime(knowledgeBase.createdAt)}</span>
           <span>更新于 {formatWorkspaceDateTime(knowledgeBase.updatedAt)}</span>
         </div>
@@ -257,14 +257,14 @@ function FileRecordRow(props: {
   const isWebSource = file.sourceType === "url";
 
   return (
-    <div className="group border-b border-[var(--chat-border)] py-2.5 transition-colors hover:bg-[var(--chat-surface-soft)]/40 last:border-b-0">
+    <div className="group border-b border-chat-border py-2.5 transition-colors hover:bg-chat-surface-soft/40 last:border-b-0">
       <div className="flex items-center gap-3">
         <div
           className={cn(
             "flex h-7 w-7 shrink-0 items-center justify-center rounded-md",
             isWebSource
-              ? "bg-[var(--status-info-bg)] text-[var(--status-info-text)]"
-              : "bg-[var(--chat-surface-soft)] text-[var(--chat-text-muted)]",
+              ? "bg-status-info-bg text-status-info-text"
+              : "bg-chat-surface-soft text-chat-text-muted",
           )}
         >
           {isWebSource ? (
@@ -276,7 +276,7 @@ function FileRecordRow(props: {
 
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5">
-            <span className="truncate text-ui-caption font-medium text-[var(--chat-text)]">
+            <span className="truncate text-ui-caption font-medium text-chat-text">
               {file.title}
             </span>
             <span
@@ -289,20 +289,20 @@ function FileRecordRow(props: {
             </span>
             {file.errorMessage ? (
               <span
-                className="shrink-0 text-[var(--color-danger)]"
+                className="shrink-0 text-danger"
                 title={file.errorMessage}
               >
                 <CircleAlert className="h-3.5 w-3.5" aria-hidden="true" />
               </span>
             ) : null}
           </div>
-          <div className="mt-0.5 flex items-center gap-1.5 truncate text-ui-sm text-[var(--chat-text-muted)]">
+          <div className="mt-0.5 flex items-center gap-1.5 truncate text-ui-sm text-chat-text-muted">
             <span>
               {isWebSource ? "网页" : file.fileExt?.toUpperCase() || "文件"}
             </span>
-            <span className="text-[var(--chat-border-strong)]">·</span>
+            <span className="text-chat-border-strong">·</span>
             <span>{formatFileDocCount(file)}</span>
-            <span className="text-[var(--chat-border-strong)]">·</span>
+            <span className="text-chat-border-strong">·</span>
             <span>{formatWorkspaceDateTime(file.updatedAt)}</span>
           </div>
         </div>
@@ -313,7 +313,7 @@ function FileRecordRow(props: {
               href={file.sourceUrl}
               target="_blank"
               rel="noreferrer"
-              className="flex h-7 w-7 items-center justify-center rounded-md text-[var(--chat-text-muted)] transition-colors hover:bg-[var(--chat-surface-soft)] hover:text-[var(--chat-text)]"
+              className="flex h-7 w-7 items-center justify-center rounded-md text-chat-text-muted transition-colors hover:bg-chat-surface-soft hover:text-chat-text"
               title="打开原链接"
             >
               <ExternalLink className="h-3.5 w-3.5" />
@@ -325,7 +325,7 @@ function FileRecordRow(props: {
                   href={file.previewUrl}
                   target="_blank"
                   rel="noreferrer"
-                  className="flex h-7 w-7 items-center justify-center rounded-md text-[var(--chat-text-muted)] transition-colors hover:bg-[var(--chat-surface-soft)] hover:text-[var(--chat-text)]"
+                  className="flex h-7 w-7 items-center justify-center rounded-md text-chat-text-muted transition-colors hover:bg-chat-surface-soft hover:text-chat-text"
                   title="预览"
                 >
                   <ExternalLink className="h-3.5 w-3.5" />
@@ -336,7 +336,7 @@ function FileRecordRow(props: {
                   href={file.downloadUrl}
                   target="_blank"
                   rel="noreferrer"
-                  className="flex h-7 w-7 items-center justify-center rounded-md text-[var(--chat-text-muted)] transition-colors hover:bg-[var(--chat-surface-soft)] hover:text-[var(--chat-text)]"
+                  className="flex h-7 w-7 items-center justify-center rounded-md text-chat-text-muted transition-colors hover:bg-chat-surface-soft hover:text-chat-text"
                   title="下载"
                 >
                   <Download className="h-3.5 w-3.5" />
@@ -347,15 +347,15 @@ function FileRecordRow(props: {
           <button
             type="button"
             onClick={() => onDelete(file.id)}
-            className="flex h-7 w-7 items-center justify-center rounded-md text-[var(--chat-text-muted)] transition-colors hover:bg-[var(--color-danger-soft)] hover:text-[var(--color-danger)]"
+            className="flex h-7 w-7 items-center justify-center rounded-md text-chat-text-muted transition-colors hover:bg-danger-soft hover:text-danger"
             title="删除"
           >
             <Trash2 className="h-3.5 w-3.5" />
           </button>
         </div>
       </div>
-      <div className="mt-2 flex flex-wrap items-center gap-2 pl-10 text-ui-sm text-[var(--chat-text-muted)]">
-        <span className="font-medium text-[var(--chat-text-soft)]">
+      <div className="mt-2 flex flex-wrap items-center gap-2 pl-10 text-ui-sm text-chat-text-muted">
+        <span className="font-medium text-chat-text-soft">
           原始资料
         </span>
         <ActionButton
@@ -404,10 +404,10 @@ function FullContentPanel(props: {
       <div className="flex h-full flex-col">
         <div className="mrag-drawer-header flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <div className="text-ui-sm font-semibold uppercase tracking-wider text-[var(--chat-text-muted)]">
+            <div className="text-ui-sm font-semibold uppercase tracking-wider text-chat-text-muted">
               整篇正文
             </div>
-            <div className="mt-1 truncate text-[length:var(--content-font-size)] font-semibold text-[var(--chat-text)]">
+            <div className="mt-1 truncate text-[length:var(--content-font-size)] font-semibold text-chat-text">
               {title || "未命名资料"}
             </div>
           </div>
@@ -421,7 +421,7 @@ function FullContentPanel(props: {
 
         {file ? (
           <div className="mrag-drawer-section">
-            <div className="text-ui-sm font-semibold text-[var(--chat-text-soft)]">
+            <div className="text-ui-sm font-semibold text-chat-text-soft">
               原始资料
             </div>
             <div className="mt-2 flex flex-wrap gap-2">
@@ -458,7 +458,7 @@ function FullContentPanel(props: {
 
         <div className="mrag-drawer-body min-h-0 flex-1 overflow-auto px-5 py-4">
           {loading ? (
-            <div className="flex items-center justify-center py-16 text-ui-caption text-[var(--chat-text-muted)]">
+            <div className="flex items-center justify-center py-16 text-ui-caption text-chat-text-muted">
               <LoaderCircle className="mr-2 h-4 w-4 animate-spin" />
               正在加载正文...
             </div>
@@ -543,11 +543,11 @@ function SideDrawer(props: {
       >
         <div className="mrag-drawer-header flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <div className="text-ui-caption font-semibold text-[var(--chat-text)]">
+            <div className="text-ui-caption font-semibold text-chat-text">
               {title}
             </div>
             {subtitle ? (
-              <div className="mt-0.5 text-ui-sm text-[var(--chat-text-muted)]">
+              <div className="mt-0.5 text-ui-sm text-chat-text-muted">
                 {subtitle}
               </div>
             ) : null}
@@ -557,7 +557,7 @@ function SideDrawer(props: {
             <button
               type="button"
               onClick={onClose}
-              className="flex h-8 w-8 items-center justify-center rounded-lg text-[var(--chat-text-muted)] transition hover:bg-[var(--chat-surface-soft)] hover:text-[var(--chat-text)]"
+              className="flex h-8 w-8 items-center justify-center rounded-lg text-chat-text-muted transition hover:bg-chat-surface-soft hover:text-chat-text"
             >
               <X className="h-4 w-4" />
             </button>
@@ -788,25 +788,25 @@ export function WorkspaceMRagView(props: WorkspaceMRagViewProps) {
                       isStreaming={querying}
                     />
                     {!querying ? (
-                      <div className="mt-8 flex items-center gap-1 text-[var(--chat-text-muted)]">
+                      <div className="mt-8 flex items-center gap-1 text-chat-text-muted">
                         <button
                           type="button"
                           onClick={handleCopyAnswer}
-                          className="flex h-8 w-8 items-center justify-center rounded-lg transition hover:bg-[var(--chat-surface-soft)] hover:text-[var(--chat-text)]"
+                          className="flex h-8 w-8 items-center justify-center rounded-lg transition hover:bg-chat-surface-soft hover:text-chat-text"
                           title={copied ? "已复制" : "复制"}
                         >
                           <Copy className="h-4 w-4" />
                         </button>
                         <button
                           type="button"
-                          className="flex h-8 w-8 items-center justify-center rounded-lg transition hover:bg-[var(--chat-surface-soft)] hover:text-[var(--chat-text)]"
+                          className="flex h-8 w-8 items-center justify-center rounded-lg transition hover:bg-chat-surface-soft hover:text-chat-text"
                           title="有用"
                         >
                           <ThumbsUp className="h-4 w-4" />
                         </button>
                         <button
                           type="button"
-                          className="flex h-8 w-8 items-center justify-center rounded-lg transition hover:bg-[var(--chat-surface-soft)] hover:text-[var(--chat-text)]"
+                          className="flex h-8 w-8 items-center justify-center rounded-lg transition hover:bg-chat-surface-soft hover:text-chat-text"
                           title="无用"
                         >
                           <ThumbsDown className="h-4 w-4" />
@@ -815,7 +815,7 @@ export function WorkspaceMRagView(props: WorkspaceMRagViewProps) {
                     ) : null}
                   </article>
                 ) : (
-                  <div className="flex items-center justify-center py-20 text-ui-caption text-[var(--chat-text-muted)]">
+                  <div className="flex items-center justify-center py-20 text-ui-caption text-chat-text-muted">
                     <LoaderCircle className="mr-2 h-4 w-4 animate-spin" />
                     正在检索资料并组织回答...
                   </div>
@@ -835,18 +835,18 @@ export function WorkspaceMRagView(props: WorkspaceMRagViewProps) {
                       duration: 0.22,
                       ease: [0.16, 1, 0.3, 1],
                     }}
-                    className="mt-8 overflow-hidden rounded-2xl border border-[var(--chat-border)] bg-[var(--chat-surface)]"
+                    className="mt-8 overflow-hidden rounded-2xl border border-chat-border bg-chat-surface"
                   >
-                    <div className="flex items-center justify-between border-b border-[var(--chat-border)] px-4 py-2.5">
-                      <span className="inline-flex items-center gap-2 text-ui-sm font-medium text-[var(--chat-text-soft)]">
+                    <div className="flex items-center justify-between border-b border-chat-border px-4 py-2.5">
+                      <span className="inline-flex items-center gap-2 text-ui-sm font-medium text-chat-text-soft">
                         <DatabaseZap className="h-3.5 w-3.5" />
                         原始 SSE Chunk
                       </span>
-                      <span className="rounded-md bg-[var(--chat-surface-soft)] px-2 py-0.5 text-ui-sm text-[var(--chat-text-muted)]">
+                      <span className="rounded-md bg-chat-surface-soft px-2 py-0.5 text-ui-sm text-chat-text-muted">
                         {queryRawChunks.length} 条
                       </span>
                     </div>
-                    <pre className="max-h-[220px] overflow-auto whitespace-pre-wrap px-4 py-3 font-mono text-ui-sm leading-5 text-[var(--chat-text-muted)]">
+                    <pre className="max-h-[220px] overflow-auto whitespace-pre-wrap px-4 py-3 font-mono text-ui-sm leading-5 text-chat-text-muted">
                       {toPrettyJson(queryRawChunks)}
                     </pre>
                   </motion.div>
@@ -859,10 +859,10 @@ export function WorkspaceMRagView(props: WorkspaceMRagViewProps) {
                     key={turn.turnId || `${turn.createdAt}-${index}`}
                     className="mrag-session-item border px-5 py-4"
                   >
-                    <div className="mb-3 text-ui-xs uppercase tracking-wider text-[var(--chat-text-muted)]">
+                    <div className="mb-3 text-ui-xs uppercase tracking-wider text-chat-text-muted">
                       第 {index + 1} 轮
                     </div>
-                    <div className="rounded-2xl bg-[var(--chat-surface-soft)] px-4 py-3 text-ui-base leading-7 text-[var(--chat-text)]">
+                    <div className="rounded-2xl bg-chat-surface-soft px-4 py-3 text-ui-base leading-7 text-chat-text">
                       {turn.question}
                     </div>
                     {turn.errorMessage ? (
@@ -884,13 +884,13 @@ export function WorkspaceMRagView(props: WorkspaceMRagViewProps) {
               <CenteredLoading label="正在加载资料..." />
             ) : files.length ? (
               <div className="flex min-h-[48vh] flex-col items-center justify-center text-center">
-                <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--chat-surface-soft)] text-[var(--chat-text-muted)]">
+                <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-chat-surface-soft text-chat-text-muted">
                   <Search className="h-5 w-5" />
                 </div>
-                <h2 className="mt-5 text-display-sm font-semibold tracking-[-0.02em] text-[var(--chat-text)]">
+                <h2 className="mt-5 text-display-sm font-semibold tracking-[-0.02em] text-chat-text">
                   输入问题，开始检索
                 </h2>
-                <p className="mt-2 max-w-[42ch] text-ui-base leading-7 text-[var(--chat-text-muted)]">
+                <p className="mt-2 max-w-[42ch] text-ui-base leading-7 text-chat-text-muted">
                   回答会以文档形式居中展示，知识源与证据从顶部打开。
                 </p>
               </div>
@@ -916,14 +916,14 @@ export function WorkspaceMRagView(props: WorkspaceMRagViewProps) {
                 onKeyDown={handleKeyDown}
                 rows={2}
                 placeholder="输入你的问题..."
-                className="w-full resize-none border-none bg-transparent px-2 py-1.5 text-[length:var(--content-font-size)] leading-7 text-[var(--chat-text)] outline-none placeholder:text-[var(--chat-text-muted)]"
+                className="w-full resize-none border-none bg-transparent px-2 py-1.5 text-[length:var(--content-font-size)] leading-7 text-chat-text outline-none placeholder:text-chat-text-muted"
               />
               <div className="mt-1 flex items-center justify-between gap-2 px-1">
                 <div className="flex min-w-0 items-center gap-1.5">
                   <button
                     type="button"
                     onClick={() => setIsEvidenceOpen(true)}
-                    className="inline-flex h-8 max-w-[180px] items-center gap-1.5 truncate rounded-full bg-[var(--chat-surface-soft)] px-2.5 text-ui-sm text-[var(--chat-text-muted)] transition hover:text-[var(--chat-text)]"
+                    className="inline-flex h-8 max-w-[180px] items-center gap-1.5 truncate rounded-full bg-chat-surface-soft px-2.5 text-ui-sm text-chat-text-muted transition hover:text-chat-text"
                     title={
                       selectedKnowledgeBase
                         ? selectedKnowledgeBase.name
@@ -944,8 +944,8 @@ export function WorkspaceMRagView(props: WorkspaceMRagViewProps) {
                       className={cn(
                         "inline-flex h-8 items-center gap-1 rounded-full px-2.5 text-ui-sm font-medium transition",
                         showDebug
-                          ? "bg-[var(--chat-accent-soft)] text-[var(--chat-accent)]"
-                          : "text-[var(--chat-text-muted)] hover:bg-[var(--chat-surface-soft)] hover:text-[var(--chat-text)]",
+                          ? "bg-chat-accent-soft text-chat-accent"
+                          : "text-chat-text-muted hover:bg-chat-surface-soft hover:text-chat-text",
                       )}
                     >
                       <DatabaseZap className="h-3 w-3" />
@@ -958,7 +958,7 @@ export function WorkspaceMRagView(props: WorkspaceMRagViewProps) {
                     <button
                       type="button"
                       onClick={onStopQuery}
-                      className="inline-flex h-9 items-center gap-1.5 rounded-full border border-[var(--chat-border)] px-3.5 text-ui-caption font-medium text-[var(--chat-text-soft)] transition hover:bg-[var(--chat-surface-soft)]"
+                      className="inline-flex h-9 items-center gap-1.5 rounded-full border border-chat-border px-3.5 text-ui-caption font-medium text-chat-text-soft transition hover:bg-chat-surface-soft"
                     >
                       <Square className="h-3.5 w-3.5" />
                       停止
@@ -968,7 +968,7 @@ export function WorkspaceMRagView(props: WorkspaceMRagViewProps) {
                       type="button"
                       onClick={handleSubmit}
                       disabled={!selectedKnowledgeBase || !question.trim()}
-                      className="mrag-send-button flex h-9 w-9 items-center justify-center rounded-full border-[var(--color-action)] bg-[var(--color-action)] text-[var(--color-text-on-accent)] transition hover:bg-[var(--color-action-hover)] disabled:cursor-not-allowed disabled:opacity-35"
+                      className="mrag-send-button flex h-9 w-9 items-center justify-center rounded-full border-action bg-action text-text-on-accent transition hover:bg-action-hover disabled:cursor-not-allowed disabled:opacity-35"
                       title="开始提问"
                       aria-label="开始提问"
                     >
@@ -979,7 +979,7 @@ export function WorkspaceMRagView(props: WorkspaceMRagViewProps) {
               </div>
             </div>
             {!selectedKnowledgeBase ? (
-              <p className="mt-2 text-center text-ui-sm text-[var(--chat-text-muted)]">
+              <p className="mt-2 text-center text-ui-sm text-chat-text-muted">
                 请先从顶部打开知识源，再开始提问
               </p>
             ) : null}
@@ -1009,11 +1009,11 @@ export function WorkspaceMRagView(props: WorkspaceMRagViewProps) {
           </div>
         ) : null}
         {sessionsLoading ? (
-          <div className="py-6 text-center text-ui-sm text-[var(--chat-text-muted)]">
+          <div className="py-6 text-center text-ui-sm text-chat-text-muted">
             加载中...
           </div>
         ) : sessions.length === 0 ? (
-          <div className="py-6 text-center text-ui-sm text-[var(--chat-text-muted)]">
+          <div className="py-6 text-center text-ui-sm text-chat-text-muted">
             暂无历史对话
           </div>
         ) : (
@@ -1029,10 +1029,10 @@ export function WorkspaceMRagView(props: WorkspaceMRagViewProps) {
                 )}
                 data-active={session.sessionId === activeSessionId}
               >
-                <div className="truncate text-ui-caption font-semibold text-[var(--chat-text)]">
+                <div className="truncate text-ui-caption font-semibold text-chat-text">
                   {session.title}
                 </div>
-                <div className="mt-1 line-clamp-2 text-ui-sm leading-5 text-[var(--chat-text-muted)]">
+                <div className="mt-1 line-clamp-2 text-ui-sm leading-5 text-chat-text-muted">
                   {session.latestQuestion || "暂无问题"}
                 </div>
               </button>
@@ -1061,14 +1061,14 @@ export function WorkspaceMRagView(props: WorkspaceMRagViewProps) {
             <button
               type="button"
               onClick={() => setIsCreateFormOpen(true)}
-              className="flex w-full items-center justify-center gap-2 rounded-2xl border border-dashed border-[var(--chat-border)] py-3 text-ui-caption font-medium text-[var(--chat-text-muted)] transition hover:border-[var(--chat-border-strong)] hover:bg-[var(--chat-surface-soft)] hover:text-[var(--chat-text)]"
+              className="flex w-full items-center justify-center gap-2 rounded-2xl border border-dashed border-chat-border py-3 text-ui-caption font-medium text-chat-text-muted transition hover:border-chat-border-strong hover:bg-chat-surface-soft hover:text-chat-text"
             >
               <DatabaseZap className="h-4 w-4" />
               新建知识库
             </button>
           ) : (
-            <div className="space-y-2 rounded-2xl bg-[var(--chat-surface-soft)] p-3">
-              <div className="text-ui-sm font-semibold text-[var(--chat-text-soft)]">
+            <div className="space-y-2 rounded-2xl bg-chat-surface-soft p-3">
+              <div className="text-ui-sm font-semibold text-chat-text-soft">
                 新建知识库
               </div>
               <input
@@ -1077,7 +1077,7 @@ export function WorkspaceMRagView(props: WorkspaceMRagViewProps) {
                   onCreateKnowledgeBaseNameChange(e.target.value)
                 }
                 placeholder="名称，如：产品知识源"
-                className="w-full rounded-xl border border-[var(--chat-border)] bg-[var(--chat-surface)] px-3 py-2 text-ui-caption text-[var(--chat-text)] outline-none transition placeholder:text-[var(--chat-text-muted)] focus:border-[var(--chat-accent)]/30"
+                className="w-full rounded-xl border border-chat-border bg-chat-surface px-3 py-2 text-ui-caption text-chat-text outline-none transition placeholder:text-chat-text-muted focus:border-chat-accent/30"
               />
               <textarea
                 value={createKnowledgeBaseDesc}
@@ -1086,7 +1086,7 @@ export function WorkspaceMRagView(props: WorkspaceMRagViewProps) {
                 }
                 rows={2}
                 placeholder="用途描述，可选"
-                className="w-full resize-none rounded-xl border border-[var(--chat-border)] bg-[var(--chat-surface)] px-3 py-2 text-ui-caption text-[var(--chat-text)] outline-none transition placeholder:text-[var(--chat-text-muted)] focus:border-[var(--chat-accent)]/30"
+                className="w-full resize-none rounded-xl border border-chat-border bg-chat-surface px-3 py-2 text-ui-caption text-chat-text outline-none transition placeholder:text-chat-text-muted focus:border-chat-accent/30"
               />
               <div className="flex gap-2">
                 <ActionButton
@@ -1136,7 +1136,7 @@ export function WorkspaceMRagView(props: WorkspaceMRagViewProps) {
               ))}
             </StaggerContainer>
           ) : knowledgeBasesLoading ? (
-            <div className="flex items-center justify-center py-8 text-ui-caption text-[var(--chat-text-muted)]">
+            <div className="flex items-center justify-center py-8 text-ui-caption text-chat-text-muted">
               <LoaderCircle className="mr-2 h-4 w-4 animate-spin" />
               正在加载...
             </div>
@@ -1182,7 +1182,7 @@ export function WorkspaceMRagView(props: WorkspaceMRagViewProps) {
           </div>
         }
       >
-        <div className="border-b border-[var(--chat-border)] px-4 py-3">
+        <div className="border-b border-chat-border px-4 py-3">
           <div className="space-y-2">
             <div className="flex flex-wrap gap-2">
               <ActionButton
@@ -1194,13 +1194,13 @@ export function WorkspaceMRagView(props: WorkspaceMRagViewProps) {
                 variant="secondary"
               />
             </div>
-            <div className="flex min-w-0 items-center gap-2 rounded-2xl border border-[var(--chat-border)] bg-[var(--chat-surface-soft)] px-3 py-2">
-              <Globe className="h-3.5 w-3.5 shrink-0 text-[var(--chat-text-muted)]" />
+            <div className="flex min-w-0 items-center gap-2 rounded-2xl border border-chat-border bg-chat-surface-soft px-3 py-2">
+              <Globe className="h-3.5 w-3.5 shrink-0 text-chat-text-muted" />
               <input
                 value={webUrl}
                 onChange={(e) => onWebUrlChange(e.target.value)}
                 placeholder="粘贴网页链接"
-                className="min-w-0 flex-1 border-none bg-transparent text-ui-caption text-[var(--chat-text)] outline-none placeholder:text-[var(--chat-text-muted)]"
+                className="min-w-0 flex-1 border-none bg-transparent text-ui-caption text-chat-text outline-none placeholder:text-chat-text-muted"
                 disabled={!selectedKnowledgeBase}
               />
               <ActionButton
@@ -1249,7 +1249,7 @@ export function WorkspaceMRagView(props: WorkspaceMRagViewProps) {
               ))}
             </StaggerContainer>
           ) : filesLoading ? (
-            <div className="flex items-center justify-center py-12 text-ui-caption text-[var(--chat-text-muted)]">
+            <div className="flex items-center justify-center py-12 text-ui-caption text-chat-text-muted">
               <LoaderCircle className="mr-2 h-4 w-4 animate-spin" />
               正在刷新文件...
             </div>

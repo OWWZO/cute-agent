@@ -3,9 +3,9 @@ import { MessageSquareTextIcon, MousePointer2Icon, QuoteIcon } from "lucide-reac
 import type { SerializedPromptContexts } from "@/lib/promptContexts";
 
 const CARD_CLASS =
-  "flex max-w-[320px] min-w-0 items-center gap-1.5 rounded-full border border-[var(--chat-border)] bg-[var(--chat-surface-muted)] px-2.5 py-1 text-ui-xs text-[var(--chat-text-soft)]";
+  "flex max-w-[320px] min-w-0 items-center gap-1.5 rounded-full border border-chat-border bg-chat-surface-muted px-2.5 py-1 text-ui-xs text-chat-text-soft";
 
-const CONTEXT_ICON_CLASS = "size-3.5 shrink-0 text-[var(--chat-text-muted)]";
+const CONTEXT_ICON_CLASS = "size-3.5 shrink-0 text-chat-text-muted";
 
 function truncate(text: string, max = 48): string {
   const normalized = text.replace(/\s+/g, " ").trim();
@@ -57,7 +57,7 @@ export function UserPromptContexts({ contexts }: { contexts: SerializedPromptCon
           icon: <MessageSquareTextIcon className={CONTEXT_ICON_CLASS} />,
           label: (
             <>
-              <span className="shrink-0 font-medium text-[var(--chat-text)]">
+              <span className="shrink-0 font-medium text-chat-text">
                 {comment.sourceTitle}
               </span>
               <span className="shrink-0 font-mono">{lineLabel}</span>
@@ -80,7 +80,7 @@ export function UserPromptContexts({ contexts }: { contexts: SerializedPromptCon
             .join("\n"),
           icon: <MousePointer2Icon className={CONTEXT_ICON_CLASS} />,
           label: (
-            <span className="shrink-0 font-medium text-[var(--chat-text)]">
+            <span className="shrink-0 font-medium text-chat-text">
               {element.tagName.toLowerCase()}
             </span>
           ),
@@ -94,7 +94,7 @@ export function UserPromptContexts({ contexts }: { contexts: SerializedPromptCon
           title: selection.text,
           icon: <QuoteIcon className={CONTEXT_ICON_CLASS} />,
           label: selection.path ? (
-            <span className="shrink-0 font-medium text-[var(--chat-text)]">
+            <span className="shrink-0 font-medium text-chat-text">
               {selection.path.split(/[\\/]/).pop() || selection.path}
             </span>
           ) : undefined,

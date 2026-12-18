@@ -128,7 +128,7 @@ function SessionTreeBranch({
     <div className="relative">
       <span
         aria-hidden
-        className="pointer-events-none absolute left-0 top-1/2 h-px w-2 bg-[var(--chat-border)]"
+        className="pointer-events-none absolute left-0 top-1/2 h-px w-2 bg-chat-border"
       />
       <div className="relative flex h-8 w-full items-center gap-1 rounded-lg pl-1 pr-0.5">
         {canExpand ? (
@@ -148,7 +148,7 @@ function SessionTreeBranch({
                 sessionTree.toggle(child.sessionId);
               }
             }}
-            className="flex size-4 shrink-0 items-center justify-center rounded text-[var(--chat-text-muted)] transition-colors hover:text-[var(--chat-text)]"
+            className="flex size-4 shrink-0 items-center justify-center rounded text-chat-text-muted transition-colors hover:text-chat-text"
           >
             <ChevronRight
               className={cn(
@@ -166,8 +166,8 @@ function SessionTreeBranch({
           className={cn(
             "flex h-8 min-w-0 flex-1 items-center gap-2 rounded-lg px-1 text-left transition-colors",
             childActive
-              ? "bg-black/[0.06] text-[var(--chat-text)]"
-              : "text-[var(--chat-text-soft)] hover:bg-black/[0.04] hover:text-[var(--chat-text)]"
+              ? "bg-black/[0.06] text-chat-text"
+              : "text-chat-text-soft hover:bg-black/[0.04] hover:text-chat-text"
           )}
           title={child.title || child.sessionId}
         >
@@ -176,7 +176,7 @@ function SessionTreeBranch({
             {child.title || "子会话"}
           </span>
           {child.subAgentType ? (
-            <span className="shrink-0 text-ui-xs text-[var(--chat-text-muted)]">
+            <span className="shrink-0 text-ui-xs text-chat-text-muted">
               {child.subAgentType}
             </span>
           ) : null}
@@ -185,15 +185,15 @@ function SessionTreeBranch({
 
       {childOpen && canExpand ? (
         <div
-          className="relative border-l border-[var(--chat-border)] pl-2"
+          className="relative border-l border-chat-border pl-2"
           style={{ marginLeft: 6 + depth * 2 }}
         >
           {childLoading ? (
-            <div className="px-2 py-1.5 text-ui-sm text-[var(--chat-text-muted)]">
+            <div className="px-2 py-1.5 text-ui-sm text-chat-text-muted">
               加载子会话...
             </div>
           ) : children.length === 0 ? (
-            <div className="px-2 py-1.5 text-ui-sm text-[var(--chat-text-muted)]">
+            <div className="px-2 py-1.5 text-ui-sm text-chat-text-muted">
               无子会话
             </div>
           ) : (
@@ -223,7 +223,7 @@ function AccountSummary(props: {
     return (
       <Link
         to={ROUTES.LOGIN}
-        className="flex h-9 items-center px-2.5 text-ui-caption font-medium text-[var(--chat-text-soft)] hover:text-[var(--chat-text)]"
+        className="flex h-9 items-center px-2.5 text-ui-caption font-medium text-chat-text-soft hover:text-chat-text"
       >
         登录 / 注册
       </Link>
@@ -236,15 +236,15 @@ function AccountSummary(props: {
 
   return (
     <div className="flex min-w-0 items-center gap-2.5 px-2.5 py-1.5">
-      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--chat-accent)] text-ui-sm font-semibold text-white">
+      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-chat-accent text-ui-sm font-semibold text-white">
         {displayName.slice(0, 1).toUpperCase()}
       </div>
       <div className="min-w-0 flex-1">
-        <div className="truncate text-ui-caption font-medium text-[var(--chat-text)]">
+        <div className="truncate text-ui-caption font-medium text-chat-text">
           {displayName}
         </div>
         {account && account !== displayName ? (
-          <div className="truncate text-ui-sm text-[var(--chat-text-muted)]">
+          <div className="truncate text-ui-sm text-chat-text-muted">
             {account}
           </div>
         ) : null}
@@ -252,7 +252,7 @@ function AccountSummary(props: {
       <button
         type="button"
         onClick={onLogout}
-        className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[var(--chat-text-muted)] transition-colors hover:bg-black/5 hover:text-[var(--chat-text)]"
+        className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-chat-text-muted transition-colors hover:bg-black/5 hover:text-chat-text"
         aria-label="退出登录"
       >
         <LogOut className="h-4 w-4" />
@@ -506,10 +506,10 @@ const ConversationSidebar = memo(function ConversationSidebar(
     // 侧栏用 --chat-nav 实色：它是与内容区并列的结构面，不是浮层。
     // 半透明 + 模糊只在真正浮起的层（移动端抽屉遮罩）上才有意义；
     // 侧栏套材质会因 --page-gradient 是纯白而糊成一片，丢掉与主区的层次。
-    <div className="flex h-full w-full min-w-0 flex-col bg-[var(--chat-nav)]">
+    <div className="flex h-full w-full min-w-0 flex-col bg-chat-nav">
       {/* 顶部操作区 — Manus 侧栏风格 */}
       <div className="flex h-14 shrink-0 items-center justify-between px-3.5">
-        <div className="text-ui-xl font-semibold tracking-[-0.02em] text-[var(--chat-text)]">
+        <div className="text-ui-xl font-semibold tracking-[-0.02em] text-chat-text">
           Cute
         </div>
         <div className="flex items-center gap-0.5">
@@ -518,7 +518,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
               <button
                 type="button"
                 onClick={handleSearchToggle}
-                className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[var(--chat-text-soft)] transition-colors hover:bg-black/5 hover:text-[var(--chat-text)]"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-chat-text-soft transition-colors hover:bg-black/5 hover:text-chat-text"
                 aria-label="搜索"
               >
                 <Search className="h-[18px] w-[18px]" />
@@ -526,7 +526,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
               <button
                 type="button"
                 onClick={onNewChat}
-                className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[var(--chat-text-soft)] transition-colors hover:bg-black/5 hover:text-[var(--chat-text)]"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-chat-text-soft transition-colors hover:bg-black/5 hover:text-chat-text"
                 aria-label="新建任务"
               >
                 <SquarePen className="h-[18px] w-[18px]" />
@@ -537,7 +537,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
             <button
               type="button"
               onClick={onRequestClose}
-              className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[var(--chat-text-soft)] transition-colors hover:bg-black/5 hover:text-[var(--chat-text)] lg:hidden"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-chat-text-soft transition-colors hover:bg-black/5 hover:text-chat-text lg:hidden"
               aria-label="关闭侧边栏"
             >
               <X className="h-[18px] w-[18px]" />
@@ -551,7 +551,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
           <button
             type="button"
             onClick={onNewChat}
-            className="flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-ui-base font-medium text-[var(--chat-text)] transition-colors hover:bg-black/[0.04]"
+            className="flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-ui-base font-medium text-chat-text transition-colors hover:bg-black/[0.04]"
           >
             <SquarePen className="h-[18px] w-[18px]" />
             <span>新建任务</span>
@@ -572,13 +572,13 @@ const ConversationSidebar = memo(function ConversationSidebar(
                   placeholder="搜索会话..."
                   autoFocus={searchOpen}
                   tabIndex={searchOpen ? 0 : -1}
-                  className="w-full rounded-lg border border-[var(--chat-border)] bg-[var(--chat-surface)] px-3 py-2 pr-8 text-ui-caption text-[var(--chat-text)] outline-none transition-colors placeholder:text-[var(--chat-text-muted)] focus:border-[var(--chat-border-strong)]"
+                  className="w-full rounded-lg border border-chat-border bg-chat-surface px-3 py-2 pr-8 text-ui-caption text-chat-text outline-none transition-colors placeholder:text-chat-text-muted focus:border-chat-border-strong"
                 />
                 {searchQuery ? (
                   <button
                     type="button"
                     onClick={clearSearch}
-                    className="absolute right-2 top-1/2 -translate-y-1/2 text-[var(--chat-text-muted)] hover:text-[var(--chat-text)]"
+                    className="absolute right-2 top-1/2 -translate-y-1/2 text-chat-text-muted hover:text-chat-text"
                   >
                     <X className="h-3.5 w-3.5" />
                   </button>
@@ -618,8 +618,8 @@ const ConversationSidebar = memo(function ConversationSidebar(
                   className={cn(
                     "flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-ui-base font-medium transition-colors",
                     isActive
-                      ? "bg-black/[0.08] text-[var(--chat-text)]"
-                      : "text-[var(--chat-text)] hover:bg-black/[0.04]"
+                      ? "bg-black/[0.08] text-chat-text"
+                      : "text-chat-text hover:bg-black/[0.04]"
                   )}
                 >
                   <Icon className="h-[18px] w-[18px] shrink-0" />
@@ -629,7 +629,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
             })}
             <Link
               to={ROUTES.TASK_REVIEW}
-              className="flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-ui-base font-medium text-[var(--chat-text)] transition-colors hover:bg-black/[0.04]"
+              className="flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-ui-base font-medium text-chat-text transition-colors hover:bg-black/[0.04]"
             >
               <ClipboardCheck className="h-[18px] w-[18px] shrink-0" />
               <span>任务复盘</span>
@@ -639,11 +639,11 @@ const ConversationSidebar = memo(function ConversationSidebar(
           {/* 最近会话 */}
           <div className="flex min-h-0 flex-1 flex-col px-2 pt-3">
             <div className="mb-1.5 flex items-center justify-between px-2.5">
-              <span className="text-ui-sm font-medium text-[var(--chat-text-muted)]">
+              <span className="text-ui-sm font-medium text-chat-text-muted">
                 任务
               </span>
               {(recentSessionsLoading || (searching && searchLoading)) && (
-                <span className="text-ui-sm text-[var(--chat-text-muted)]">
+                <span className="text-ui-sm text-chat-text-muted">
                   加载中...
                 </span>
               )}
@@ -656,7 +656,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
               className="flex-1 overflow-y-auto scrollbar-thin"
             >
               {filteredSessions.length === 0 && !recentSessionsLoading ? (
-                <div className="px-2.5 py-4 text-center text-ui-sm text-[var(--chat-text-muted)]">
+                <div className="px-2.5 py-4 text-center text-ui-sm text-chat-text-muted">
                   {searching && !searchLoading ? "未找到匹配的会话" : "暂无会话"}
                 </div>
               ) : filteredSessions.length ? (
@@ -707,8 +707,8 @@ const ConversationSidebar = memo(function ConversationSidebar(
                           className={cn(
                             "group relative z-[1] flex h-9 w-full cursor-pointer items-center gap-2.5 rounded-lg px-2.5 text-left transition-colors",
                             isActive
-                              ? "pr-9 text-[var(--chat-text)]"
-                              : "pr-9 text-[var(--chat-text)] hover:bg-black/[0.04] active:bg-black/[0.07]"
+                              ? "pr-9 text-chat-text"
+                              : "pr-9 text-chat-text hover:bg-black/[0.04] active:bg-black/[0.07]"
                           )}
                         >
                           {/* 展开箭头：点它拉子会话，点行本身仍是切换会话。
@@ -730,7 +730,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
                                   sessionTree.toggle(session.sessionId);
                                 }
                               }}
-                              className="flex size-4 shrink-0 items-center justify-center rounded text-[var(--chat-text-muted)] transition-colors hover:text-[var(--chat-text)]"
+                              className="flex size-4 shrink-0 items-center justify-center rounded text-chat-text-muted transition-colors hover:text-chat-text"
                             >
                               <ChevronRight
                                 className={cn(
@@ -746,13 +746,13 @@ const ConversationSidebar = memo(function ConversationSidebar(
                             className={cn(
                               "size-3.5 shrink-0 rounded-full border-[1.5px]",
                               isActive
-                                ? "border-[var(--chat-accent)] shadow-[inset_0_0_0_3px_var(--chat-accent)]"
-                                : "border-[var(--chat-text-muted)]"
+                                ? "border-chat-accent shadow-[inset_0_0_0_3px_var(--chat-accent)]"
+                                : "border-chat-text-muted"
                             )}
                             aria-hidden
                           />
                           {session.bindingId ? (
-                            <span className="shrink-0 rounded bg-[var(--chat-surface-muted)] px-1.5 py-0.5 text-ui-xs font-medium text-[var(--chat-text-muted)]">
+                            <span className="shrink-0 rounded bg-chat-surface-muted px-1.5 py-0.5 text-ui-xs font-medium text-chat-text-muted">
                               {channelBadgeLabel(session)}
                             </span>
                           ) : null}
@@ -787,7 +787,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
                                   cancelRename();
                                 }
                               }}
-                              className="min-w-0 flex-1 rounded border border-[var(--chat-border)] bg-[var(--chat-surface)] px-1.5 py-0.5 text-ui-base font-medium text-[var(--chat-text)] outline-none focus:border-[var(--chat-accent)]"
+                              className="min-w-0 flex-1 rounded border border-chat-border bg-chat-surface px-1.5 py-0.5 text-ui-base font-medium text-chat-text outline-none focus:border-chat-accent"
                             />
                           ) : (
                             <span className="min-w-0 flex-1 truncate text-ui-base font-medium">
@@ -811,13 +811,13 @@ const ConversationSidebar = memo(function ConversationSidebar(
                                   onOpenAgentTree?.(session);
                                 }
                               }}
-                              className="absolute right-8 top-1/2 z-[2] flex size-5 -translate-y-1/2 items-center justify-center rounded text-[var(--chat-text-muted)] transition-colors hover:bg-[var(--chat-surface-muted)] hover:text-[var(--chat-text)]"
+                              className="absolute right-8 top-1/2 z-[2] flex size-5 -translate-y-1/2 items-center justify-center rounded text-chat-text-muted transition-colors hover:bg-chat-surface-muted hover:text-chat-text"
                             >
                               <Network className="h-3.5 w-3.5" />
                             </span>
                           ) : null}
                           {session.bindingId && session.visitorLabel ? (
-                            <span className="shrink-0 text-ui-xs text-[var(--chat-text-muted)]">
+                            <span className="shrink-0 text-ui-xs text-chat-text-muted">
                               {session.visitorLabel}
                             </span>
                           ) : null}
@@ -834,7 +834,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
                               onClick={(e) =>
                                 handleMoreClick(e, session.sessionId)
                               }
-                              className="rounded p-0.5 text-[var(--chat-text-muted)] transition-colors hover:bg-[var(--chat-surface-muted)] hover:text-[var(--chat-text)]"
+                              className="rounded p-0.5 text-chat-text-muted transition-colors hover:bg-chat-surface-muted hover:text-chat-text"
                             >
                               <MoreHorizontal className="h-3.5 w-3.5" />
                             </button>
@@ -844,13 +844,13 @@ const ConversationSidebar = memo(function ConversationSidebar(
                         {/* 子会话分支：一条竖线 + 每个子节点一根横线连到父行，
                             与「主会话延伸出子会话」的树形直觉一致。 */}
                         {treeOpen && canExpand ? (
-                          <div className="relative ml-[18px] border-l border-[var(--chat-border)] pl-2">
+                          <div className="relative ml-[18px] border-l border-chat-border pl-2">
                             {treeLoading ? (
-                              <div className="px-2 py-1.5 text-ui-sm text-[var(--chat-text-muted)]">
+                              <div className="px-2 py-1.5 text-ui-sm text-chat-text-muted">
                                 加载子会话...
                               </div>
                             ) : children.length === 0 ? (
-                              <div className="px-2 py-1.5 text-ui-sm text-[var(--chat-text-muted)]">
+                              <div className="px-2 py-1.5 text-ui-sm text-chat-text-muted">
                                 无子会话
                               </div>
                             ) : (
@@ -892,7 +892,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
               {!searching && recentSessionsLoadingMore ? (
                 <div
                   role="status"
-                  className="px-2.5 py-2 text-center text-ui-sm text-[var(--chat-text-muted)]"
+                  className="px-2.5 py-2 text-center text-ui-sm text-chat-text-muted"
                 >
                   加载中...
                 </div>
@@ -909,11 +909,11 @@ const ConversationSidebar = memo(function ConversationSidebar(
                 className={cn(
                   "flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-ui-base font-medium transition-colors",
                   activeView === "chat"
-                    ? "text-[var(--chat-text)] hover:bg-black/[0.04]"
-                    : "cursor-not-allowed text-[var(--chat-text-muted)] opacity-50"
+                    ? "text-chat-text hover:bg-black/[0.04]"
+                    : "cursor-not-allowed text-chat-text-muted opacity-50"
                 )}
               >
-                <FolderOpen className="h-4 w-4 shrink-0 text-[var(--chat-text-muted)]" />
+                <FolderOpen className="h-4 w-4 shrink-0 text-chat-text-muted" />
                 <span>查看当前会话的文件</span>
               </button>
             ) : null}

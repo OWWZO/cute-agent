@@ -47,10 +47,10 @@ export default function FeaturedConversationAdminPanel(
   if (loading) {
     return (
       <div className="space-y-2 py-10 text-center">
-        <div className="text-ui-lg font-medium text-[var(--chat-text)]">
+        <div className="text-ui-lg font-medium text-chat-text">
           正在加载精品配置...
         </div>
-        <div className="text-ui-caption text-[var(--chat-text-soft)]">
+        <div className="text-ui-caption text-chat-text-soft">
           会根据当前 sessionId 自动回填已有发布信息
         </div>
       </div>
@@ -60,23 +60,23 @@ export default function FeaturedConversationAdminPanel(
   return (
     <div className="space-y-5">
       <div className="space-y-1">
-        <div className="text-ui-xl font-semibold text-[var(--chat-text)]">
+        <div className="text-ui-xl font-semibold text-chat-text">
           设为精品
         </div>
-        <div className="text-ui-caption text-[var(--chat-text-soft)]">
+        <div className="text-ui-caption text-chat-text-soft">
           为当前会话补充公开展示信息，并按需上线到精品对话列表。
         </div>
       </div>
 
-      <div className="rounded-xl bg-[var(--chat-surface)]/70 p-4 text-ui-caption text-[var(--chat-text-soft)]">
-        <div className="font-medium text-[var(--chat-text)]">{session.title}</div>
+      <div className="rounded-xl bg-chat-surface/70 p-4 text-ui-caption text-chat-text-soft">
+        <div className="font-medium text-chat-text">{session.title}</div>
         <div className="mt-2 break-all">sessionId：{session.sessionId}</div>
         {record ? (
           <div className="mt-2 flex flex-wrap items-center gap-3">
             <span>featuredId：{record.featuredId}</span>
             <span>
               当前状态：
-              <span className="ml-1 font-medium text-[var(--chat-text)]">
+              <span className="ml-1 font-medium text-chat-text">
                 {getFeaturedConversationStatusLabel(record.status)}
               </span>
             </span>
@@ -86,7 +86,7 @@ export default function FeaturedConversationAdminPanel(
 
       <div className="grid gap-4">
         <label className="grid gap-2">
-          <span className="text-ui-caption font-medium text-[var(--chat-text)]">
+          <span className="text-ui-caption font-medium text-chat-text">
             精品标题
           </span>
           <Input
@@ -98,7 +98,7 @@ export default function FeaturedConversationAdminPanel(
         </label>
 
         <label className="grid gap-2">
-          <span className="text-ui-caption font-medium text-[var(--chat-text)]">
+          <span className="text-ui-caption font-medium text-chat-text">
             精品摘要
           </span>
           <Textarea
@@ -112,7 +112,7 @@ export default function FeaturedConversationAdminPanel(
 
         <div className="grid gap-4 md:grid-cols-2">
           <label className="grid gap-2">
-            <span className="text-ui-caption font-medium text-[var(--chat-text)]">
+            <span className="text-ui-caption font-medium text-chat-text">
               封面图 URL
             </span>
             <Input
@@ -124,7 +124,7 @@ export default function FeaturedConversationAdminPanel(
           </label>
 
           <label className="grid gap-2">
-            <span className="text-ui-caption font-medium text-[var(--chat-text)]">
+            <span className="text-ui-caption font-medium text-chat-text">
               标签
             </span>
             <Input
@@ -138,7 +138,7 @@ export default function FeaturedConversationAdminPanel(
 
         <div className="grid gap-4 md:grid-cols-2">
           <label className="grid gap-2">
-            <span className="text-ui-caption font-medium text-[var(--chat-text)]">
+            <span className="text-ui-caption font-medium text-chat-text">
               排序值
             </span>
             <Input
@@ -150,7 +150,7 @@ export default function FeaturedConversationAdminPanel(
           </label>
 
           <label className="grid gap-2">
-            <span className="text-ui-caption font-medium text-[var(--chat-text)]">
+            <span className="text-ui-caption font-medium text-chat-text">
               操作人
             </span>
             <Input
@@ -163,7 +163,7 @@ export default function FeaturedConversationAdminPanel(
         </div>
       </div>
 
-      <div className="flex flex-col-reverse gap-2 border-t border-[var(--chat-border)] pt-4 sm:flex-row sm:justify-end">
+      <div className="flex flex-col-reverse gap-2 border-t border-chat-border pt-4 sm:flex-row sm:justify-end">
         <Button variant="outline" disabled={submitting} onClick={onClose}>
           取消
         </Button>

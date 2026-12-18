@@ -224,6 +224,15 @@ const scanFile = async (file) => {
     collect(CN_IMPORT.re, CN_IMPORT.hint);
     for (const rule of MOTION_HARDCODED) collect(rule.re, rule.hint);
     for (const rule of TYPO_HARDCODED) collect(rule.re, rule.hint);
+    // 阶段1：业务代码禁止任意值直引 chat/color/status 变量，必须用语义工具类
+    // （text-chat-text / bg-danger-soft / text-action …，注册在 global.css @theme inline）。
+    // 登录页按产品决策不改造，豁免。
+    if (name.endsWith(".tsx") && !name.startsWith("pages/Auth/")) {
+      collect(
+        /-\[var\(--(?:chat|color|status)-(?!sidebar-width)[a-z0-9-]+\)\]/g,
+        "任意值直引变量 → 语义工具类（text-chat-text / bg-chat-surface / text-action 等）"
+      );
+    }
   });
   return violations;
 };

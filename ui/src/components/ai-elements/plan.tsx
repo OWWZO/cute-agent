@@ -61,7 +61,7 @@ export const Plan = ({
     <Collapsible asChild data-slot="plan" {...props}>
       <Card
         className={cn(
-          "gap-0 rounded-2xl border-0 bg-[var(--chat-surface-soft)]/92 py-0 text-[var(--chat-text)] shadow-[var(--shadow-sm)] ring-0",
+          "gap-0 rounded-2xl border-0 bg-chat-surface-soft/92 py-0 text-chat-text shadow-sm ring-0",
           className
         )}
       >
@@ -98,7 +98,7 @@ export const PlanTitle = ({ children, className, ...props }: PlanTitleProps) => 
   return (
     <CardTitle
       className={cn(
-        "text-[length:var(--content-font-size)] font-semibold leading-snug tracking-[-0.02em] text-[var(--chat-text)]",
+        "text-[length:var(--content-font-size)] font-semibold leading-snug tracking-[-0.02em] text-chat-text",
         className
       )}
       data-slot="plan-title"
@@ -133,7 +133,7 @@ export const PlanTrigger = ({ className, ...props }: PlanTriggerProps) => (
   <CollapsibleTrigger asChild>
     <Button
       className={cn(
-        "size-9 shrink-0 rounded-full text-[var(--chat-text-soft)] transition-colors hover:bg-[var(--chat-surface-muted)] data-[state=open]:bg-[var(--chat-surface-muted)]/80 [&_svg]:transition-transform data-[state=open]:[&_svg]:rotate-180",
+        "size-9 shrink-0 rounded-full text-chat-text-soft transition-colors hover:bg-chat-surface-muted data-[state=open]:bg-chat-surface-muted/80 [&_svg]:transition-transform data-[state=open]:[&_svg]:rotate-180",
         className
       )}
       data-slot="plan-trigger"

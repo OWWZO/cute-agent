@@ -332,12 +332,12 @@ const MarkdownRenderer: CuteType.FC<{
       {hasMath && mathLoadFailed ? (
         <div
           role="status"
-          className="mb-3 flex items-center gap-2 rounded-lg border border-[var(--chat-border)] bg-[var(--chat-surface-muted)] px-3 py-2 text-ui-sm text-[var(--chat-text-muted)]"
+          className="mb-3 flex items-center gap-2 rounded-lg border border-chat-border bg-chat-surface-muted px-3 py-2 text-ui-sm text-chat-text-muted"
         >
           <span className="min-w-0 flex-1">公式渲染组件加载失败，当前按原始文本显示。</span>
           <button
             type="button"
-            className="shrink-0 underline hover:text-[var(--chat-text)]"
+            className="shrink-0 underline hover:text-chat-text"
             onClick={() => {
               setMathLoadFailed(false);
               setMathLoadAttempt((attempt) => attempt + 1);

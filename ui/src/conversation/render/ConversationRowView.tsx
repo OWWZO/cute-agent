@@ -93,16 +93,16 @@ function ArtifactCard({
       type="button"
       data-conversation-row={row.rowId}
       data-conversation-kind="artifact"
-      className="flex w-full items-center gap-2 rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] px-3 py-2 text-left transition-colors hover:bg-[var(--color-surface-sunken)]"
+      className="flex w-full items-center gap-2 rounded-xl border border-line bg-surface px-3 py-2 text-left transition-colors hover:bg-surface-sunken"
       onClick={() => onChangeFile?.(file)}
       title={path}
     >
-      <FileText className="size-4 shrink-0 text-[var(--color-text-muted)]" />
-      <span className="min-w-0 flex-1 truncate text-ui-sm text-[var(--color-text)]">
+      <FileText className="size-4 shrink-0 text-text-muted" />
+      <span className="min-w-0 flex-1 truncate text-ui-sm text-text">
         {file.name}
       </span>
       {path ? (
-        <span className="max-w-[45%] truncate text-ui-xs text-[var(--color-text-faint)]">
+        <span className="max-w-[45%] truncate text-ui-xs text-text-faint">
           {path}
         </span>
       ) : null}
@@ -227,7 +227,7 @@ export const ConversationRowView = memo(function ConversationRowView({
         className={cn(
           "w-full",
           final &&
-            "rounded-2xl border border-[var(--color-line)] bg-[var(--color-surface)] px-4 py-3"
+            "rounded-2xl border border-line bg-surface px-4 py-3"
         )}
         data-conversation-row={row.rowId}
       >
@@ -354,7 +354,7 @@ export const ConversationRowView = memo(function ConversationRowView({
 
   if (row.kind === "systemNotice") {
     return (
-      <div className="flex items-start gap-2 text-ui-sm text-[var(--color-text-faint)]">
+      <div className="flex items-start gap-2 text-ui-sm text-text-faint">
         <TerminalSquare className="mt-0.5 size-3.5 shrink-0" />
         <span className="whitespace-pre-wrap">
           {text(row.payload?.message) || "系统提示"}

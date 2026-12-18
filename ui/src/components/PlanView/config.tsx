@@ -15,14 +15,14 @@ export const getStatusIcon = (status?: CHAT.PlanStatus) => {
     case "not_started":
       return wrap(
         <Circle
-          className="h-4 w-4 text-[var(--chat-text-muted)] opacity-55"
+          className="h-4 w-4 text-chat-text-muted opacity-55"
           strokeWidth={1.75}
         />
       );
     case "in_progress":
       return wrap(
         <Loader2
-          className="h-4 w-4 animate-spin text-[var(--chat-accent)]"
+          className="h-4 w-4 animate-spin text-chat-accent"
           strokeWidth={2}
         />
       );

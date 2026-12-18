@@ -66,20 +66,20 @@ function AgentRow({
       <span
         className={cn(
           "mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full",
-          running && "bg-[var(--status-running-bg)]",
-          item.state === "done" && "bg-[var(--status-success-bg)]",
-          failed && "bg-[var(--status-failed-bg)]",
-          stopped && "bg-[var(--status-neutral-bg)]"
+          running && "bg-status-running-bg",
+          item.state === "done" && "bg-status-success-bg",
+          failed && "bg-status-failed-bg",
+          stopped && "bg-status-neutral-bg"
         )}
         aria-hidden="true"
       >
         <span
           className={cn(
             "size-1.5 rounded-full",
-            running && "bg-[var(--status-running-text)]",
-            item.state === "done" && "bg-[var(--status-success-text)]",
-            failed && "bg-[var(--status-failed-text)]",
-            stopped && "bg-[var(--status-neutral-text)]"
+            running && "bg-status-running-text",
+            item.state === "done" && "bg-status-success-text",
+            failed && "bg-status-failed-text",
+            stopped && "bg-status-neutral-text"
           )}
         />
       </span>
@@ -88,9 +88,9 @@ function AgentRow({
           className={cn(
             "line-clamp-2 text-ui-base leading-5",
             item.state === "done"
-              ? "text-[var(--status-success-text)]"
+              ? "text-status-success-text"
               : failed
-                ? "text-[var(--status-failed-text)]"
+                ? "text-status-failed-text"
                 : stopped
                   ? "text-foreground-subtle"
                   : "text-foreground"
@@ -278,7 +278,7 @@ const SubAgentsPanel = memo(function SubAgentsPanel({
           <div className="flex max-h-[min(50vh,360px)] flex-col gap-0.5 overflow-y-auto px-1.5 pb-2">
             {subagents?.degraded ? (
               <div
-                className="mx-1.5 flex items-center justify-between gap-2 rounded-lg bg-[var(--status-failed-bg)] px-2 py-1.5 text-ui-xs text-[var(--status-failed-text)]"
+                className="mx-1.5 flex items-center justify-between gap-2 rounded-lg bg-status-failed-bg px-2 py-1.5 text-ui-xs text-status-failed-text"
                 data-testid="sub-agents-roster-degraded"
               >
                 <span>名册刷新失败，当前显示上次结果</span>

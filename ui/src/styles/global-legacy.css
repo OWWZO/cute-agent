@@ -71,7 +71,7 @@
 }
 .kimi-md h4,
 .chat-dialogue .chat-markdown h4 {
-  font-size: max(var(--text-base), calc(var(--content-font-size) + 1px));
+  font-size: max(var(--kimi-text-base), calc(var(--content-font-size) + 1px));
   color: var(--color-text-muted);
 }
 
@@ -96,7 +96,7 @@
 .kimi-md strong,
 .chat-dialogue .chat-markdown strong {
   color: color-mix(in srgb, var(--color-text) 86%, var(--color-text-muted));
-  font-weight: var(--weight-semibold);
+  font-weight: var(--weight-strong);
 }
 
 .kimi-md a,
@@ -172,7 +172,7 @@
 .kimi-md table,
 .chat-dialogue .chat-markdown table {
   border-collapse: collapse;
-  font-size: var(--text-base);
+  font-size: var(--kimi-text-base);
   margin: 0.5em 0;
   display: block;
   width: max-content;
@@ -228,7 +228,7 @@
   background: var(--color-surface);
   border-bottom: 1px solid var(--color-line);
   color: var(--color-text-muted);
-  font: var(--text-xs) var(--font-mono);
+  font: var(--kimi-text-xs) var(--font-mono);
 }
 
 .kimi-code-fence-lang {
@@ -274,7 +274,7 @@
   padding: 12px 14px;
   overflow-x: auto;
   background: var(--color-surface-sunken);
-  font: var(--text-sm) / 1.65 var(--font-mono);
+  font: var(--kimi-text-sm) / 1.65 var(--font-mono);
   color: var(--color-text);
   line-height: 1.65;
 }
@@ -318,7 +318,7 @@
   display: block;
   width: max-content;
   min-width: 100%;
-  font: var(--text-sm) / 1.65 var(--font-mono);
+  font: var(--kimi-text-sm) / 1.65 var(--font-mono);
   color: var(--color-text);
 }
 .kimi-diff-line {
@@ -2336,7 +2336,7 @@
 }
 
 .kimi-think-label {
-  font: var(--text-base) / var(--leading-relaxed) var(--font-ui);
+  font: var(--kimi-text-base) / var(--leading-relaxed) var(--font-ui);
   font-weight: 500;
   color: var(--chat-text-muted);
   flex: none;
@@ -2371,7 +2371,7 @@
   overflow: hidden;
   white-space: nowrap;
   color: var(--color-text-faint);
-  font: var(--text-base) / var(--leading-relaxed) var(--font-ui);
+  font: var(--kimi-text-base) / var(--leading-relaxed) var(--font-ui);
   font-weight: 425;
   -webkit-mask-image: linear-gradient(to right, transparent 0, #000 24px);
   mask-image: linear-gradient(to right, transparent 0, #000 24px);
@@ -2406,7 +2406,7 @@
   text-align: left;
   cursor: pointer;
   color: var(--color-text-faint);
-  font: var(--text-base) / var(--leading-relaxed) var(--font-ui);
+  font: var(--kimi-text-base) / var(--leading-relaxed) var(--font-ui);
   font-weight: 425;
   white-space: pre-wrap;
   word-break: break-word;
@@ -2419,7 +2419,7 @@
 }
 
 .kimi-think-live {
-  font: var(--text-base) / var(--leading-relaxed) var(--font-ui);
+  font: var(--kimi-text-base) / var(--leading-relaxed) var(--font-ui);
   font-weight: 425;
   color: var(--color-text-muted);
   white-space: pre-wrap;
@@ -2557,7 +2557,7 @@
   border: 1px solid var(--color-line);
   background: var(--color-surface-raised, #fff);
   color: var(--color-text);
-  font: 500 var(--text-sm) / 1 var(--font-ui);
+  font: 500 var(--kimi-text-sm) / 1 var(--font-ui);
   box-shadow: var(--shadow-sm);
   cursor: pointer;
   transition:
@@ -2585,7 +2585,7 @@
   border-bottom: 1px solid var(--color-line);
   background: var(--color-surface);
   font-family: var(--font-ui);
-  font-size: var(--text-sm);
+  font-size: var(--kimi-text-sm);
   font-weight: var(--weight-medium);
   color: var(--color-text);
 }
@@ -2663,7 +2663,7 @@
 }
 .kimi-qcard-step {
   color: var(--color-text-muted);
-  font: var(--text-xs) var(--font-ui);
+  font: var(--kimi-text-xs) var(--font-ui);
   margin-left: var(--space-1);
 }
 .kimi-qcard-min {
@@ -2690,7 +2690,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--color-text-muted);
-  font: var(--text-xs) var(--font-ui);
+  font: var(--kimi-text-xs) var(--font-ui);
 }
 .kimi-qcard-steps {
   display: flex;
@@ -2708,7 +2708,7 @@
   border: 1px solid var(--color-line);
   background: var(--color-surface);
   color: var(--color-text-muted);
-  font: var(--text-xs) var(--font-ui);
+  font: var(--kimi-text-xs) var(--font-ui);
   cursor: pointer;
   padding: 0;
 }
@@ -2733,7 +2733,7 @@
   color: var(--color-text-muted);
 }
 .kimi-qcard-text {
-  font-size: var(--text-base);
+  font-size: var(--kimi-text-base);
   color: var(--color-text);
   font-weight: var(--weight-medium);
   margin-bottom: var(--space-2);
@@ -2754,7 +2754,7 @@
   border: 1px solid color-mix(in srgb, var(--color-line) 78%, transparent);
   border-radius: 10px;
   cursor: pointer;
-  font: var(--text-sm) / var(--leading-normal) var(--font-ui);
+  font: var(--kimi-text-sm) / var(--leading-normal) var(--font-ui);
   color: var(--color-text);
   background: transparent;
   text-align: left;
@@ -2778,7 +2778,7 @@
 }
 .kimi-qcard-opt-key {
   color: var(--color-text-muted);
-  font: var(--weight-medium) var(--text-xs) var(--font-ui);
+  font: var(--weight-medium) var(--kimi-text-xs) var(--font-ui);
   width: 12px;
   flex: none;
   text-align: center;
@@ -2804,17 +2804,17 @@
 }
 .kimi-qcard-opt-label {
   color: var(--color-text);
-  font-size: var(--text-base);
+  font-size: var(--kimi-text-base);
   font-weight: var(--weight-medium);
 }
 .kimi-qcard-opt-desc {
   color: var(--color-text-muted);
-  font: var(--weight-medium) var(--text-xs) / var(--leading-normal) var(--font-ui);
+  font: var(--weight-medium) var(--kimi-text-xs) / var(--leading-normal) var(--font-ui);
 }
 .kimi-qcard-other {
   flex: 1;
   min-width: 0;
-  font: var(--text-base) var(--font-ui);
+  font: var(--kimi-text-base) var(--font-ui);
   border: none;
   border-bottom: 1px solid var(--color-line);
   outline: none;
@@ -2848,7 +2848,7 @@
     transparent
   );
   color: var(--color-text);
-  font: var(--weight-medium) var(--text-sm) / 1 var(--font-ui);
+  font: var(--weight-medium) var(--kimi-text-sm) / 1 var(--font-ui);
   cursor: pointer;
 }
 .kimi-qcard-btn:disabled {
@@ -2884,15 +2884,15 @@
   align-items: center;
   justify-content: center;
   color: var(--color-warning);
-  font-weight: var(--weight-semibold);
+  font-weight: var(--weight-strong);
   font-size: 15px;
   line-height: 1;
   flex: none;
 }
 .kimi-appr-title {
   color: var(--color-warning);
-  font-size: var(--text-base);
-  font-weight: var(--weight-semibold);
+  font-size: var(--kimi-text-base);
+  font-weight: var(--weight-strong);
   white-space: nowrap;
   flex: none;
 }
@@ -2906,7 +2906,7 @@
   color: var(--color-warning);
   padding: 0 8px;
   height: 22px;
-  font: var(--weight-medium) var(--text-xs) / 1 var(--font-ui);
+  font: var(--weight-medium) var(--kimi-text-xs) / 1 var(--font-ui);
 }
 .kimi-appr-min {
   display: inline-flex;
@@ -2927,7 +2927,7 @@
 .kimi-appr-label {
   margin-bottom: var(--space-2);
   color: var(--color-text-muted);
-  font: var(--weight-medium) var(--text-xs) / var(--leading-normal) var(--font-ui);
+  font: var(--weight-medium) var(--kimi-text-xs) / var(--leading-normal) var(--font-ui);
 }
 .kimi-appr-plan {
   max-height: 50vh;
@@ -2942,7 +2942,7 @@
   border-radius: var(--kimi-radius-md);
   background: var(--color-surface-sunken);
   color: var(--color-text);
-  font: var(--text-sm) / 1.65 var(--font-ui);
+  font: var(--kimi-text-sm) / 1.65 var(--font-ui);
   padding: var(--space-2) var(--space-3);
   outline: none;
 }
@@ -2956,7 +2956,7 @@
 .kimi-appr-feedback textarea {
   width: 100%;
   box-sizing: border-box;
-  font: var(--text-sm) var(--font-ui);
+  font: var(--kimi-text-sm) var(--font-ui);
   padding: var(--space-2);
   border: 1px solid var(--color-line);
   border-radius: var(--kimi-radius-sm);
@@ -2970,7 +2970,7 @@
   box-shadow: var(--p-focus-ring);
 }
 .kimi-appr-hint {
-  font: var(--text-xs) var(--font-ui);
+  font: var(--kimi-text-xs) var(--font-ui);
   color: var(--color-text-muted);
   margin-top: var(--space-1);
 }
@@ -2992,7 +2992,7 @@
   border: 1px solid var(--color-line);
   background: var(--color-surface-raised);
   color: var(--color-text);
-  font: var(--weight-medium) var(--text-sm) / 1 var(--font-ui);
+  font: var(--weight-medium) var(--kimi-text-sm) / 1 var(--font-ui);
   cursor: pointer;
 }
 .kimi-appr-btn:disabled {
@@ -3012,7 +3012,7 @@
 .kimi-appr-kbd {
   opacity: 0.75;
   margin-left: 4px;
-  font: var(--text-xs) var(--font-mono);
+  font: var(--kimi-text-xs) var(--font-mono);
 }
 
 @media (max-width: 640px) {

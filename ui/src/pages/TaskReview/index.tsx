@@ -68,15 +68,15 @@ function formatTime(value?: string | null) {
 function statusTone(status?: string | null) {
   const normalized = String(status || "").toUpperCase();
   if (normalized === "SUCCESS") {
-    return "bg-[var(--color-success)]/10 text-[var(--color-success)]";
+    return "bg-success/10 text-success";
   }
   if (ACTIVE_STATUSES.has(normalized)) {
-    return "bg-[var(--chat-accent)]/10 text-[var(--chat-accent)]";
+    return "bg-chat-accent/10 text-chat-accent";
   }
   if (normalized === "FAILED" || normalized === "TIMEOUT") {
-    return "bg-[var(--color-danger)]/10 text-[var(--color-danger)]";
+    return "bg-danger/10 text-danger";
   }
-  return "bg-[var(--chat-surface-muted)] text-[var(--chat-text-muted)]";
+  return "bg-chat-surface-muted text-chat-text-muted";
 }
 
 function Panel({
@@ -88,7 +88,7 @@ function Panel({
 }) {
   return (
     <section
-      className={`rounded-[28px] border border-[var(--chat-border)] bg-[var(--chat-surface)]/85 shadow-[var(--shadow-lg)] backdrop-blur-xl ${className}`}
+      className={`rounded-[28px] border border-chat-border bg-chat-surface/85 shadow-lg backdrop-blur-xl ${className}`}
     >
       {children}
     </section>
@@ -114,23 +114,23 @@ function ReviewTurnRow({
       onClick={onSelect}
       className={`w-full rounded-[20px] border px-3.5 py-3.5 text-left transition ${
         selected
-          ? "border-[var(--chat-accent)]/20 bg-[var(--chat-accent-soft)]/70"
-          : "border-transparent bg-[var(--chat-surface-soft)]/75 hover:border-[var(--chat-border)] hover:bg-[var(--chat-surface)]"
+          ? "border-chat-accent/20 bg-chat-accent-soft/70"
+          : "border-transparent bg-chat-surface-soft/75 hover:border-chat-border hover:bg-chat-surface"
       } ${reviewable ? "" : "cursor-not-allowed opacity-55"}`}
     >
       <div className="flex items-start gap-3">
         <span
           className={`mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-full text-ui-sm font-semibold ${
             selected
-              ? "bg-[var(--chat-accent)] text-[var(--color-text-on-accent)]"
-              : "bg-[var(--chat-surface)] text-[var(--chat-text-soft)] ring-1 ring-[var(--chat-border)]"
+              ? "bg-chat-accent text-text-on-accent"
+              : "bg-chat-surface text-chat-text-soft ring-1 ring-chat-border"
           }`}
         >
           {selected ? <Check className="size-3.5" /> : index + 1}
         </span>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-ui-sm font-semibold text-[var(--chat-text-muted)]">
+            <span className="text-ui-sm font-semibold text-chat-text-muted">
               {index === 0 ? "第 1 个请求" : `第 ${index + 1} 个请求`}
             </span>
             <span
@@ -141,15 +141,15 @@ function ReviewTurnRow({
               {turn.status || "UNKNOWN"}
             </span>
             {turn.requestIds.length > 1 ? (
-              <span className="rounded-full bg-[var(--chat-surface)]/80 px-2 py-0.5 text-ui-xs text-[var(--chat-text-muted)] ring-1 ring-[var(--chat-border)]">
+              <span className="rounded-full bg-chat-surface/80 px-2 py-0.5 text-ui-xs text-chat-text-muted ring-1 ring-chat-border">
                 含 {turn.requestIds.length} 个执行 Run
               </span>
             ) : null}
           </div>
-          <p className="mt-1 line-clamp-2 text-ui-caption font-medium leading-5 text-[var(--chat-text)]">
+          <p className="mt-1 line-clamp-2 text-ui-caption font-medium leading-5 text-chat-text">
             {turn.queryPreview || turn.requestIds[0]}
           </p>
-          <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-ui-xs text-[var(--chat-text-muted)]">
+          <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-ui-xs text-chat-text-muted">
             <span className="inline-flex items-center gap-1">
               <Clock3 className="size-3" />
               {formatMs(turn.durationMs)}
@@ -377,7 +377,7 @@ export default function TaskReviewPage() {
   };
 
   return (
-    <main className="relative min-h-screen overflow-hidden bg-[var(--chat-nav)] text-[var(--chat-text)]">
+    <main className="relative min-h-screen overflow-hidden bg-chat-nav text-chat-text">
       <div className="pointer-events-none fixed inset-0 bg-[radial-gradient(circle_at_50%_-10%,var(--chat-surface),transparent_48%)]" />
       <div className="relative mx-auto w-full max-w-6xl px-4 pb-16 pt-7 sm:px-6 sm:pt-10">
         <header className="mb-7 flex flex-wrap items-start justify-between gap-4 px-1">
@@ -385,32 +385,32 @@ export default function TaskReviewPage() {
             <button
               type="button"
               onClick={() => navigate(ROUTES.HOME)}
-              className="mb-5 inline-flex h-9 items-center gap-1.5 rounded-full bg-[var(--chat-surface)]/65 px-3 text-ui-caption font-medium text-[var(--chat-text-soft)] shadow-[var(--shadow-xs)] ring-1 ring-[var(--chat-border)] transition hover:bg-[var(--chat-surface)] hover:text-[var(--chat-text)]"
+              className="mb-5 inline-flex h-9 items-center gap-1.5 rounded-full bg-chat-surface/65 px-3 text-ui-caption font-medium text-chat-text-soft shadow-xs ring-1 ring-chat-border transition hover:bg-chat-surface hover:text-chat-text"
             >
               <ArrowLeft className="size-4" />
               返回对话
             </button>
-            <div className="flex items-center gap-2 text-ui-sm font-medium text-[var(--chat-text-muted)]">
+            <div className="flex items-center gap-2 text-ui-sm font-medium text-chat-text-muted">
               <ClipboardCheck className="size-4" />
               任务复盘
             </div>
             <h1 className="mt-2 text-display-md font-semibold leading-none tracking-[-0.02em]">
               {isSessionFlow ? "选择要复盘的请求" : "复盘记录"}
             </h1>
-            <p className="mt-3 max-w-2xl text-ui-base leading-6 text-[var(--chat-text-soft)]">
+            <p className="mt-3 max-w-2xl text-ui-base leading-6 text-chat-text-soft">
               {isSessionFlow
                 ? "先选择会话中的一个用户请求，再检查这一轮对应的全部执行 Run。"
                 : "查看已经生成的任务体检和 AI 深度复盘。"}
             </p>
           </div>
-          <div className="hidden items-center gap-2 rounded-full bg-[var(--chat-surface)]/60 px-3 py-1.5 text-ui-sm font-medium text-[var(--chat-text-muted)] ring-1 ring-[var(--chat-border)] sm:flex">
-            <Sparkles className="size-3.5 text-[var(--chat-accent)]" />
+          <div className="hidden items-center gap-2 rounded-full bg-chat-surface/60 px-3 py-1.5 text-ui-sm font-medium text-chat-text-muted ring-1 ring-chat-border sm:flex">
+            <Sparkles className="size-3.5 text-chat-accent" />
             确定性事实 + AI 建议
           </div>
         </header>
 
         {error ? (
-          <div className="mb-4 rounded-[18px] bg-[var(--color-danger)]/10 px-4 py-3 text-ui-caption leading-5 text-[var(--color-danger)] ring-1 ring-[var(--color-danger)]/15">
+          <div className="mb-4 rounded-[18px] bg-danger/10 px-4 py-3 text-ui-caption leading-5 text-danger ring-1 ring-danger/15">
             {error}
           </div>
         ) : null}
@@ -418,7 +418,7 @@ export default function TaskReviewPage() {
         {!isSessionFlow ? (
           <Panel>
             {historyLoading ? (
-              <div className="flex items-center gap-2.5 px-6 py-7 text-ui-caption text-[var(--chat-text-muted)]">
+              <div className="flex items-center gap-2.5 px-6 py-7 text-ui-caption text-chat-text-muted">
                 <LoaderCircle className="size-4 animate-spin" />
                 正在读取复盘记录
               </div>
@@ -433,14 +433,14 @@ export default function TaskReviewPage() {
                     <button
                       key={jobId}
                       type="button"
-                      className={`group flex w-full items-center gap-3 rounded-[20px] px-3.5 py-3.5 text-left transition hover:bg-[var(--chat-surface-soft)] ${
+                      className={`group flex w-full items-center gap-3 rounded-[20px] px-3.5 py-3.5 text-left transition hover:bg-chat-surface-soft ${
                         index ? "mt-0.5" : ""
                       }`}
                       onClick={() =>
                         navigate(`${ROUTES.TASK_REVIEW}/${encodeURIComponent(jobId)}`)
                       }
                     >
-                      <span className="flex size-10 shrink-0 items-center justify-center rounded-[14px] bg-[var(--chat-surface-soft)] text-[var(--chat-text-soft)] group-hover:bg-[var(--chat-surface)]">
+                      <span className="flex size-10 shrink-0 items-center justify-center rounded-[14px] bg-chat-surface-soft text-chat-text-soft group-hover:bg-chat-surface">
                         <ClipboardCheck className="size-[18px]" />
                       </span>
                       <div className="min-w-0 flex-1">
@@ -448,26 +448,26 @@ export default function TaskReviewPage() {
                           <span className="truncate text-ui-base font-medium">
                             {String(item.title || jobId)}
                           </span>
-                          <span className="rounded-full bg-[var(--chat-surface-muted)] px-2 py-0.5 text-ui-xs text-[var(--chat-text-muted)]">
+                          <span className="rounded-full bg-chat-surface-muted px-2 py-0.5 text-ui-xs text-chat-text-muted">
                             {String(item.status || "unknown")}
                           </span>
                         </div>
-                        <div className="mt-1 line-clamp-1 text-ui-sm text-[var(--chat-text-muted)]">
+                        <div className="mt-1 line-clamp-1 text-ui-sm text-chat-text-muted">
                           {completion?.summary || "查看本次任务复盘"}
                         </div>
                       </div>
-                      <ChevronRight className="size-4 shrink-0 text-[var(--chat-text-muted)] transition-transform group-hover:translate-x-0.5" />
+                      <ChevronRight className="size-4 shrink-0 text-chat-text-muted transition-transform group-hover:translate-x-0.5" />
                     </button>
                   );
                 })}
               </div>
             ) : (
               <div className="px-6 py-16 text-center">
-                <div className="mx-auto flex size-12 items-center justify-center rounded-[18px] bg-[var(--chat-surface-soft)] text-[var(--chat-text-muted)]">
+                <div className="mx-auto flex size-12 items-center justify-center rounded-[18px] bg-chat-surface-soft text-chat-text-muted">
                   <ClipboardCheck className="size-5" />
                 </div>
                 <div className="mt-4 text-[length:var(--content-font-size)] font-medium">还没有复盘记录</div>
-                <p className="mx-auto mt-1.5 max-w-sm text-ui-sm leading-5 text-[var(--chat-text-muted)]">
+                <p className="mx-auto mt-1.5 max-w-sm text-ui-sm leading-5 text-chat-text-muted">
                   完成一轮任务后，从消息工具栏点击“复盘这次任务”。
                 </p>
               </div>
@@ -477,23 +477,23 @@ export default function TaskReviewPage() {
           <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
             <Panel>
               <div className="px-5 pb-4 pt-6 sm:px-7">
-                <div className="text-ui-xs font-semibold uppercase tracking-[0.08em] text-[var(--chat-text-muted)]">
+                <div className="text-ui-xs font-semibold uppercase tracking-[0.08em] text-chat-text-muted">
                   会话请求
                 </div>
                 <h2 className="mt-2 text-display-sm font-semibold tracking-[-0.02em]">
                   {sessionTitle || preflight?.title || "当前会话"}
                 </h2>
                 <div className="mt-3 flex flex-wrap gap-2">
-                  <span className="rounded-full bg-[var(--chat-surface-soft)] px-2.5 py-1 text-ui-sm text-[var(--chat-text-soft)]">
+                  <span className="rounded-full bg-chat-surface-soft px-2.5 py-1 text-ui-sm text-chat-text-soft">
                     {formatNumber(sessionRunCount || sessionRuns.length)} 个执行 Run
                   </span>
-                  <span className="rounded-full bg-[var(--chat-surface-soft)] px-2.5 py-1 text-ui-sm text-[var(--chat-text-soft)]">
+                  <span className="rounded-full bg-chat-surface-soft px-2.5 py-1 text-ui-sm text-chat-text-soft">
                     {hasMore
                       ? `已加载 ${formatNumber(turns.length)} 个请求`
                       : `${formatNumber(turns.length)} 个用户请求`}
                   </span>
                   {sessionModel || preflight?.model ? (
-                    <span className="rounded-full bg-[var(--chat-surface-soft)] px-2.5 py-1 text-ui-sm text-[var(--chat-text-soft)]">
+                    <span className="rounded-full bg-chat-surface-soft px-2.5 py-1 text-ui-sm text-chat-text-soft">
                       {sessionModel || preflight?.model}
                     </span>
                   ) : null}
@@ -501,7 +501,7 @@ export default function TaskReviewPage() {
               </div>
               <div className="mx-3 mb-3 space-y-2 sm:mx-4 sm:mb-4">
                 {sessionLoading ? (
-                  <div className="flex items-center gap-2.5 rounded-[20px] bg-[var(--chat-surface-soft)]/70 px-4 py-6 text-ui-caption text-[var(--chat-text-muted)]">
+                  <div className="flex items-center gap-2.5 rounded-[20px] bg-chat-surface-soft/70 px-4 py-6 text-ui-caption text-chat-text-muted">
                     <LoaderCircle className="size-4 animate-spin" />
                     正在读取会话中的请求
                   </div>
@@ -521,7 +521,7 @@ export default function TaskReviewPage() {
                     />
                   ))
                 ) : (
-                  <div className="rounded-[20px] bg-[var(--chat-surface-soft)]/70 px-4 py-6 text-ui-caption text-[var(--chat-text-muted)]">
+                  <div className="rounded-[20px] bg-chat-surface-soft/70 px-4 py-6 text-ui-caption text-chat-text-muted">
                     当前会话还没有可复盘的执行请求。
                   </div>
                 )}
@@ -529,7 +529,7 @@ export default function TaskReviewPage() {
                   <Button
                     type="button"
                     variant="outline"
-                    className="h-10 w-full rounded-full border-[var(--chat-border)] bg-[var(--chat-surface)]/70 text-ui-sm shadow-none"
+                    className="h-10 w-full rounded-full border-chat-border bg-chat-surface/70 text-ui-sm shadow-none"
                     onClick={() => void loadMore()}
                     disabled={loadingMore}
                   >
@@ -548,18 +548,18 @@ export default function TaskReviewPage() {
               <div className="p-5 sm:p-6">
                 {!selectedRequestIds.length ? (
                   <div className="py-8 text-center">
-                    <div className="mx-auto flex size-12 items-center justify-center rounded-[18px] bg-[var(--chat-surface-soft)] text-[var(--chat-text-muted)]">
+                    <div className="mx-auto flex size-12 items-center justify-center rounded-[18px] bg-chat-surface-soft text-chat-text-muted">
                       <ClipboardCheck className="size-5" />
                     </div>
                     <div className="mt-4 text-[length:var(--content-font-size)] font-medium">
                       先选择一个用户请求
                     </div>
-                    <p className="mt-1.5 text-ui-sm leading-5 text-[var(--chat-text-muted)]">
+                    <p className="mt-1.5 text-ui-sm leading-5 text-chat-text-muted">
                       支持复盘当前会话中的任意一轮，不只是最近一轮。
                     </p>
                   </div>
                 ) : preflightLoading ? (
-                  <div className="flex items-center gap-2.5 py-8 text-ui-caption text-[var(--chat-text-muted)]">
+                  <div className="flex items-center gap-2.5 py-8 text-ui-caption text-chat-text-muted">
                     <LoaderCircle className="size-4 animate-spin" />
                     正在读取所选请求
                   </div>
@@ -572,23 +572,23 @@ export default function TaskReviewPage() {
                       <span
                         className={`rounded-full px-2.5 py-1 text-ui-sm font-medium ${
                           preflight.canReview
-                            ? "bg-[var(--color-success)]/10 text-[var(--color-success)]"
-                            : "bg-[var(--color-danger)]/10 text-[var(--color-danger)]"
+                            ? "bg-success/10 text-success"
+                            : "bg-danger/10 text-danger"
                         }`}
                       >
                         {preflight.canReview ? "可以复盘" : "暂不可复盘"}
                       </span>
                     </div>
-                    <p className="mt-2 line-clamp-3 text-ui-caption leading-5 text-[var(--chat-text-soft)]">
+                    <p className="mt-2 line-clamp-3 text-ui-caption leading-5 text-chat-text-soft">
                       {selectedTurn?.queryPreview ||
                         `已选择 ${preflight.requestIds.length} 个执行 Run`}
                     </p>
                     <div className="mt-3 flex flex-wrap gap-2">
-                      <span className="rounded-full bg-[var(--chat-surface-soft)] px-2.5 py-1 text-ui-sm text-[var(--chat-text-soft)]">
+                      <span className="rounded-full bg-chat-surface-soft px-2.5 py-1 text-ui-sm text-chat-text-soft">
                         {preflight.requestIds.length} 个 Run
                       </span>
                       {preflight.model ? (
-                        <span className="rounded-full bg-[var(--chat-surface-soft)] px-2.5 py-1 text-ui-sm text-[var(--chat-text-soft)]">
+                        <span className="rounded-full bg-chat-surface-soft px-2.5 py-1 text-ui-sm text-chat-text-soft">
                           {preflight.model}
                         </span>
                       ) : null}
@@ -597,10 +597,10 @@ export default function TaskReviewPage() {
                       {preflight.runs.map((run) => (
                         <div
                           key={run.requestId}
-                          className="rounded-[16px] bg-[var(--chat-surface-soft)]/75 px-3 py-2.5"
+                          className="rounded-[16px] bg-chat-surface-soft/75 px-3 py-2.5"
                         >
                           <div className="flex items-center justify-between gap-2">
-                            <span className="truncate text-ui-sm font-medium text-[var(--chat-text)]">
+                            <span className="truncate text-ui-sm font-medium text-chat-text">
                               {run.requestId}
                             </span>
                             <span
@@ -611,7 +611,7 @@ export default function TaskReviewPage() {
                               {run.status}
                             </span>
                           </div>
-                          <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-ui-xs text-[var(--chat-text-muted)]">
+                          <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-ui-xs text-chat-text-muted">
                             <span>{formatMs(run.durationMs)}</span>
                             <span>{formatNumber(run.totalTokens)} Token</span>
                             <span>{formatNumber(run.toolCount)} 工具</span>
@@ -620,7 +620,7 @@ export default function TaskReviewPage() {
                       ))}
                     </div>
                     {preflight.blockers.length ? (
-                      <div className="mt-3 rounded-[16px] bg-[var(--color-warning)]/10 px-3.5 py-3 text-ui-sm leading-5 text-[var(--color-warning)]">
+                      <div className="mt-3 rounded-[16px] bg-warning/10 px-3.5 py-3 text-ui-sm leading-5 text-warning">
                         {preflight.blockers.join("；")}
                       </div>
                     ) : null}
@@ -632,8 +632,8 @@ export default function TaskReviewPage() {
                           onClick={() => setReviewScope("run")}
                           className={`rounded-[14px] border px-3 py-2.5 text-left text-ui-sm transition ${
                             reviewScope === "run"
-                              ? "border-[var(--chat-accent)]/30 bg-[var(--chat-accent-soft)] text-[var(--chat-text)]"
-                              : "border-[var(--chat-border)] bg-[var(--chat-surface)]/75 text-[var(--chat-text-soft)]"
+                              ? "border-chat-accent/30 bg-chat-accent-soft text-chat-text"
+                              : "border-chat-border bg-chat-surface/75 text-chat-text-soft"
                           }`}
                         >
                           复盘这一轮
@@ -646,8 +646,8 @@ export default function TaskReviewPage() {
                           onClick={() => setReviewScope("tree")}
                           className={`inline-flex items-start gap-1.5 rounded-[14px] border px-3 py-2.5 text-left text-ui-sm transition ${
                             reviewScope === "tree"
-                              ? "border-[var(--chat-accent)]/30 bg-[var(--chat-accent-soft)] text-[var(--chat-text)]"
-                              : "border-[var(--chat-border)] bg-[var(--chat-surface)]/75 text-[var(--chat-text-soft)]"
+                              ? "border-chat-accent/30 bg-chat-accent-soft text-chat-text"
+                              : "border-chat-border bg-chat-surface/75 text-chat-text-soft"
                           }`}
                         >
                           <GitBranch className="mt-0.5 size-3.5 shrink-0" />
@@ -666,11 +666,11 @@ export default function TaskReviewPage() {
                         value={criteria}
                         onChange={(event) => setCriteria(event.target.value)}
                         placeholder="例如：生成 report.md；报告中包含 3 条结论；不要修改原始文件。"
-                        className="min-h-28 rounded-[18px] border-[var(--chat-border)] bg-[var(--chat-surface-soft)]/70 text-ui-caption leading-5 shadow-none focus-visible:ring-[var(--chat-accent)]/20"
+                        className="min-h-28 rounded-[18px] border-chat-border bg-chat-surface-soft/70 text-ui-caption leading-5 shadow-none focus-visible:ring-chat-accent/20"
                       />
                     </label>
                     <Button
-                      className="mt-4 h-11 w-full rounded-full bg-[var(--chat-accent)] text-ui-caption font-semibold text-[var(--color-text-on-accent)] shadow-none hover:bg-[var(--chat-accent-hover)]"
+                      className="mt-4 h-11 w-full rounded-full bg-chat-accent text-ui-caption font-semibold text-text-on-accent shadow-none hover:bg-chat-accent-hover"
                       onClick={() => void start()}
                       disabled={!preflight.canReview || starting}
                     >
@@ -681,12 +681,12 @@ export default function TaskReviewPage() {
                       )}
                       {starting ? "正在开始复盘" : "开始复盘"}
                     </Button>
-                    <p className="mt-3 text-ui-xs leading-4 text-[var(--chat-text-muted)]">
+                    <p className="mt-3 text-ui-xs leading-4 text-chat-text-muted">
                       Judge 直接复用当前会话所用模型，密钥不会进入前端或 Trace。
                     </p>
                   </>
                 ) : (
-                  <div className="py-8 text-center text-ui-caption text-[var(--chat-text-muted)]">
+                  <div className="py-8 text-center text-ui-caption text-chat-text-muted">
                     无法读取所选请求的复盘信息。
                   </div>
                 )}

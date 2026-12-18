@@ -144,7 +144,7 @@ const LegacyDocCanvas: CuteType.FC<LegacyDocCanvasProps> = (props) => {
     <div
       aria-busy={state === "loading" ? "true" : undefined}
       className={cn(
-        "relative h-full min-h-0 w-full min-w-0 bg-[var(--chat-surface-muted)]",
+        "relative h-full min-h-0 w-full min-w-0 bg-chat-surface-muted",
         className
       )}
       data-office-preview-kind="doc"

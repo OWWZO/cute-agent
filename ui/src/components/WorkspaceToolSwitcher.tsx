@@ -51,7 +51,7 @@ const WorkspaceToolSwitcher: CuteType.FC = ({ className }) => {
   return (
     <div
       className={cn(
-        "workspace-tool-switcher inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-lg border border-[var(--color-line)] bg-[var(--color-surface-sunken)] p-1",
+        "workspace-tool-switcher inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-lg border border-line bg-surface-sunken p-1",
         className,
       )}
       role="navigation"
@@ -68,8 +68,8 @@ const WorkspaceToolSwitcher: CuteType.FC = ({ className }) => {
             className={cn(
               "group inline-flex min-h-[30px] shrink-0 items-center gap-1.5 rounded-md border border-transparent px-2.5 text-ui-caption font-medium transition-[background-color,border-color,color] duration-[var(--duration-base)] ease-[var(--ease-out)]",
               active
-                ? "border-[var(--color-action-bd)] bg-[var(--color-action-soft)] text-[var(--color-action)]"
-                : "text-[var(--color-text-muted)] hover:bg-[var(--color-hover)] hover:text-[var(--color-text)]",
+                ? "border-action-bd bg-action-soft text-action"
+                : "text-text-muted hover:bg-hover hover:text-text",
             )}
           >
             <item.icon className="h-4 w-4 shrink-0" aria-hidden="true" />

@@ -153,7 +153,7 @@ export default function WelcomeView(props: {
             <div className="orb-intro mx-auto mb-5 flex justify-center">
               <AnimatedOrb size={88} />
             </div>
-            <h1 className="text-blur-intro mb-3 font-sans text-display-md font-medium leading-[1.08] tracking-[-0.02em] text-[var(--chat-text)] md:text-display-2xl lg:text-display-4xl">
+            <h1 className="text-blur-intro mb-3 font-sans text-display-md font-medium leading-[1.08] tracking-[-0.02em] text-chat-text md:text-display-2xl lg:text-display-4xl">
               <KeyboardTypewriter
                 texts={HERO_TYPEWRITER_TEXTS}
                 speed={80}
@@ -192,17 +192,17 @@ export default function WelcomeView(props: {
                       type="button"
                       aria-pressed={active}
                       className={cn(
-                        "relative shrink-0 rounded-full px-4 py-1.5 text-ui-caption font-medium transition-colors duration-200 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-[var(--color-action-soft)]",
+                        "relative shrink-0 rounded-full px-4 py-1.5 text-ui-caption font-medium transition-colors duration-200 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-action-soft",
                         active
-                          ? "text-[var(--chat-text)]"
-                          : "text-[var(--chat-text-soft)] hover:text-[var(--chat-text)]"
+                          ? "text-chat-text"
+                          : "text-chat-text-soft hover:text-chat-text"
                       )}
                       onClick={() => setSelectedCategory(category)}
                     >
                       {active ? (
                         <motion.span
                           layoutId="welcome-suggestion-category-thumb"
-                          className="absolute inset-0 rounded-full bg-[var(--chat-surface)] shadow-[var(--shadow-sm)]"
+                          className="absolute inset-0 rounded-full bg-chat-surface shadow-sm"
                           transition={softTransition}
                           aria-hidden="true"
                         />
@@ -231,7 +231,7 @@ export default function WelcomeView(props: {
                   <button
                     key={item.id}
                     type="button"
-                    className="group flex min-h-[40px] w-full min-w-0 items-center gap-2.5 rounded-lg bg-[var(--chat-surface-soft)] px-3 py-2 text-left text-ui-caption font-medium leading-5 text-[var(--chat-text)] transition-[background-color,transform] duration-100 ease-out hover:bg-black/[0.06] active:scale-[0.98] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-[var(--color-action-soft)]"
+                    className="group flex min-h-[40px] w-full min-w-0 items-center gap-2.5 rounded-lg bg-chat-surface-soft px-3 py-2 text-left text-ui-caption font-medium leading-5 text-chat-text transition-[background-color,transform] duration-100 ease-out hover:bg-black/[0.06] active:scale-[0.98] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-action-soft"
                     onClick={() => props.onSendQuestion(item)}
                   >
                     {brandIcon ? (
@@ -243,14 +243,14 @@ export default function WelcomeView(props: {
                       />
                     ) : (
                       <Icon
-                        className="size-[15px] shrink-0 text-[var(--chat-accent)]"
+                        className="size-[15px] shrink-0 text-chat-accent"
                         strokeWidth={1.8}
                         aria-hidden="true"
                       />
                     )}
                     <span className="min-w-0 flex-1 truncate">{item.label}</span>
                     <ArrowUpRight
-                      className="size-3.5 shrink-0 text-[var(--chat-text-soft)] opacity-0 transition-opacity duration-100 ease-out group-hover:opacity-100 group-focus-visible:opacity-100"
+                      className="size-3.5 shrink-0 text-chat-text-soft opacity-0 transition-opacity duration-100 ease-out group-hover:opacity-100 group-focus-visible:opacity-100"
                       aria-hidden="true"
                     />
                   </button>
@@ -337,17 +337,17 @@ export default function WelcomeView(props: {
           >
             <div className="mb-5 flex items-end justify-between gap-4">
               <div>
-                <h2 className="text-display-sm font-semibold tracking-[-0.02em] text-[var(--chat-text)]">
+                <h2 className="text-display-sm font-semibold tracking-[-0.02em] text-chat-text">
                   精品对话
                 </h2>
-                <p className="mt-1 text-ui-caption text-[var(--chat-text-muted)]">
+                <p className="mt-1 text-ui-caption text-chat-text-muted">
                   精选公开案例，点击查看完整回放
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => props.onOpenFeaturedConversations?.()}
-                className="inline-flex h-9 items-center gap-1.5 rounded-full bg-[var(--chat-surface-soft)] px-3.5 text-ui-caption font-medium text-[var(--chat-text-soft)] transition-colors hover:text-[var(--chat-text)]"
+                className="inline-flex h-9 items-center gap-1.5 rounded-full bg-chat-surface-soft px-3.5 text-ui-caption font-medium text-chat-text-soft transition-colors hover:text-chat-text"
               >
                 <span>查看全部</span>
                 <ArrowUpRight className="size-3" aria-hidden="true" />

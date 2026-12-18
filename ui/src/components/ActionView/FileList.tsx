@@ -236,7 +236,7 @@ const FileList: React.FC<{
               value={searchText}
               onChange={(event) => setSearchText(event.target.value)}
               placeholder="搜索文件名或路径"
-              className="h-8 w-full rounded-lg border border-[var(--chat-border)] bg-[var(--chat-surface)] pl-8 pr-2.5 text-ui-caption text-[var(--chat-text)] outline-none transition-colors placeholder:text-[var(--chat-text-muted)] focus:border-[var(--chat-border-strong)]"
+              className="h-8 w-full rounded-lg border border-chat-border bg-chat-surface pl-8 pr-2.5 text-ui-caption text-chat-text outline-none transition-colors placeholder:text-chat-text-muted focus:border-chat-border-strong"
             />
           </div>
           <div className="flex flex-wrap gap-1">
@@ -250,8 +250,8 @@ const FileList: React.FC<{
                   className={cn(
                     "shrink-0 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors",
                     active
-                      ? "border-[var(--chat-tab-active-border)] bg-[var(--chat-tab-active-bg)] text-[var(--chat-text)]"
-                      : "border-[var(--chat-border)] bg-[var(--chat-surface)] text-[var(--chat-text-soft)] hover:border-[var(--chat-border-strong)] hover:text-[var(--chat-text)]"
+                      ? "border-chat-tab-active-border bg-chat-tab-active-bg text-chat-text"
+                      : "border-chat-border bg-chat-surface text-chat-text-soft hover:border-chat-border-strong hover:text-chat-text"
                   )}
                   onClick={() => setTypeFilter(filter.key)}
                 >

@@ -2053,7 +2053,7 @@ const ChatView: CuteType.FC<Props> = (props) => {
           )}
           {streamLoading ? (
             <div
-              className="mt-3 flex items-center gap-2 pl-1 text-[var(--color-text-muted)]"
+              className="mt-3 flex items-center gap-2 pl-1 text-text-muted"
               role="status"
               aria-live="polite"
             >
@@ -2125,7 +2125,7 @@ const ChatView: CuteType.FC<Props> = (props) => {
         />
         {streamLoading ? (
           <div
-            className="mt-3 flex items-center gap-2 pl-1 text-[var(--color-text-muted)]"
+            className="mt-3 flex items-center gap-2 pl-1 text-text-muted"
             role="status"
             aria-live="polite"
           >
@@ -2355,7 +2355,7 @@ const ChatView: CuteType.FC<Props> = (props) => {
                   }}
                   transition={SPRING_GENTLE}
                   className={cn(
-                    "shrink-0 bg-[var(--color-bg)] motion-reduce:translate-none",
+                    "shrink-0 bg-kimi-bg motion-reduce:translate-none",
                     composerDockClassName(hasWorkspaceLayout, isFocusMode)
                   )}
                   data-composer-dock="true"

@@ -132,7 +132,7 @@ const ImageRenderer: CuteType.FC<ImageRendererProps> = React.memo((props) => {
       )}
     >
       <div
-        className="ws-doc-media mx-auto w-full max-w-[720px] overflow-hidden rounded-2xl border border-[var(--chat-border)]/70 p-3 shadow-[0_1px_2px_oklch(0%_0_0_/_0.03)] sm:p-4"
+        className="ws-doc-media mx-auto w-full max-w-[720px] overflow-hidden rounded-2xl border border-chat-border/70 p-3 shadow-[0_1px_2px_oklch(0%_0_0_/_0.03)] sm:p-4"
         style={CHECKERBOARD_STYLE}
       >
         <ZoomableImage

@@ -59,13 +59,13 @@ const MermaidBlock: CuteType.FC<MermaidBlockProps> = (props) => {
       <div className={cn("flex flex-col gap-2", className)}>
         <div
           role="status"
-          className="flex items-center gap-2 rounded-lg border border-[var(--chat-border)] bg-[var(--chat-surface-muted)] px-3 py-2 text-ui-sm text-[var(--chat-text-muted)]"
+          className="flex items-center gap-2 rounded-lg border border-chat-border bg-chat-surface-muted px-3 py-2 text-ui-sm text-chat-text-muted"
         >
           <TriangleAlert className="h-3.5 w-3.5 shrink-0" />
           <span className="min-w-0 flex-1">图形渲染失败，已回退为 Mermaid 源码。</span>
           <button
             type="button"
-            className="shrink-0 underline hover:text-[var(--chat-text)]"
+            className="shrink-0 underline hover:text-chat-text"
             onClick={() => setRetryToken((token) => token + 1)}
           >
             重试

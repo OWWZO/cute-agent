@@ -42,12 +42,12 @@ const SessionTaskList: FC<SessionTaskListProps> = memo(({ model }) => {
       {transitions.map((item) => (
         <div
           key={item.id}
-          className="flex min-w-0 items-center gap-2 text-ui-base leading-6 text-[var(--chat-text-muted)]"
+          className="flex min-w-0 items-center gap-2 text-ui-base leading-6 text-chat-text-muted"
         >
           <ListIcon className="size-3.5 shrink-0 opacity-70" strokeWidth={1.75} />
           <span className="min-w-0 truncate">
             {KIND_LABELS[item.kind] ?? item.kind}
-            <span className="text-[var(--chat-text-soft)]">「{item.label}」</span>
+            <span className="text-chat-text-soft">「{item.label}」</span>
           </span>
         </div>
       ))}

@@ -214,7 +214,7 @@ const SessionComposer = ({
     <div className="flex flex-col gap-2">
       <div
         className={cn(
-          "flex items-end gap-2 rounded-2xl border border-[var(--chat-border)] bg-[var(--chat-surface)] px-2.5 py-2",
+          "flex items-end gap-2 rounded-2xl border border-chat-border bg-chat-surface px-2.5 py-2",
           disabled && "opacity-60"
         )}
       >
@@ -230,7 +230,7 @@ const SessionComposer = ({
           }}
           rows={1}
           placeholder="在这个会话里继续对话…"
-          className="max-h-32 min-h-8 flex-1 resize-none bg-transparent px-1 py-1 text-ui-base text-[var(--chat-text)] outline-none placeholder:text-[var(--chat-text-muted)]"
+          className="max-h-32 min-h-8 flex-1 resize-none bg-transparent px-1 py-1 text-ui-base text-chat-text outline-none placeholder:text-chat-text-muted"
         />
         <ModelPicker
           models={models}
@@ -242,10 +242,10 @@ const SessionComposer = ({
           triggerClassName={(active, isDisabled) =>
             cn(
               "inline-flex h-8 max-w-[150px] items-center gap-1 rounded-md px-2 text-ui-sm transition-colors",
-              "text-[var(--chat-text-soft)] hover:bg-[var(--chat-surface-muted)] hover:text-[var(--chat-text)]",
-              active && "text-[var(--chat-text)]",
+              "text-chat-text-soft hover:bg-chat-surface-muted hover:text-chat-text",
+              active && "text-chat-text",
               isDisabled &&
-                "cursor-not-allowed opacity-45 hover:bg-transparent hover:text-[var(--chat-text-soft)]"
+                "cursor-not-allowed opacity-45 hover:bg-transparent hover:text-chat-text-soft"
             )
           }
         />
@@ -254,7 +254,7 @@ const SessionComposer = ({
           disabled={!canSubmit}
           onClick={submit}
           aria-label="发送"
-          className="inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-[var(--chat-text)] text-[var(--chat-surface)] transition-opacity disabled:opacity-30"
+          className="inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-chat-text text-chat-surface transition-opacity disabled:opacity-30"
         >
           {submitting ? (
             <LoaderCircle className="size-4 animate-spin" />
@@ -264,12 +264,12 @@ const SessionComposer = ({
         </button>
       </div>
       {error ? (
-        <div className="px-1 text-ui-caption text-[var(--color-danger)]">
+        <div className="px-1 text-ui-caption text-danger">
           {error}
         </div>
       ) : null}
       {notice ? (
-        <div className="px-1 text-ui-caption text-[var(--color-warning)]">
+        <div className="px-1 text-ui-caption text-warning">
           {notice}
         </div>
       ) : null}

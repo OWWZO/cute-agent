@@ -134,7 +134,7 @@ export default function ComposerFooter({
           size="icon-sm"
           variant="ghost"
           disabled={disabled}
-          className="cute-composer-icon-button h-8 w-8 rounded-md border-0 bg-transparent text-foreground-subtle shadow-none ring-0 hover:bg-hover hover:text-foreground focus-visible:ring-3 focus-visible:ring-[var(--color-action-soft)]"
+          className="cute-composer-icon-button h-8 w-8 rounded-md border-0 bg-transparent text-foreground-subtle shadow-none ring-0 hover:bg-hover hover:text-foreground focus-visible:ring-3 focus-visible:ring-action-soft"
         />
 
         <BrowserRelayChip disabled={disabled} />

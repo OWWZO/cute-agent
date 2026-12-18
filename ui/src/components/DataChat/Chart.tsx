@@ -102,12 +102,12 @@ const Chart: CuteType.FC<ChartProps> = memo(({ data }) => {
     <div className="relative min-h-[400px] w-full" aria-label="数据可视化图表">
       <div ref={chartRef} className="h-full min-h-[400px] w-full" />
       {chartStatus === "loading" ? (
-        <div className="pointer-events-none absolute inset-0 flex items-center justify-center text-sm text-[var(--chat-text-soft)]">
+        <div className="pointer-events-none absolute inset-0 flex items-center justify-center text-sm text-chat-text-soft">
           加载图表中
         </div>
       ) : null}
       {chartStatus === "error" ? (
-        <div className="pointer-events-none absolute inset-0 flex items-center justify-center text-sm text-[var(--chat-text-soft)]">
+        <div className="pointer-events-none absolute inset-0 flex items-center justify-center text-sm text-chat-text-soft">
           图表加载失败
         </div>
       ) : null}

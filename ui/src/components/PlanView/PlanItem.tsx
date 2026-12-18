@@ -47,16 +47,16 @@ const PlanItem: CuteType.FC<{
   return (
     <div
       className={cn(
-        "mt-2 flex w-full items-center gap-3 rounded-xl bg-[var(--chat-surface-soft)]/80 px-3 py-2.5",
+        "mt-2 flex w-full items-center gap-3 rounded-xl bg-chat-surface-soft/80 px-3 py-2.5",
         className
       )}
     >
       {getStatusIcon(status)}
       <div className="min-w-0 flex-1">{title}</div>
       {typeof runTime === "number" && status === "in_progress" ? (
-        <span className="shrink-0 text-ui-sm tabular-nums text-[var(--chat-text-muted)]">
+        <span className="shrink-0 text-ui-sm tabular-nums text-chat-text-muted">
           {formatSecondsToMinutes(runTime)}
-          <span className="ml-2 text-[var(--chat-text-soft)]">执行中</span>
+          <span className="ml-2 text-chat-text-soft">执行中</span>
         </span>
       ) : null}
     </div>

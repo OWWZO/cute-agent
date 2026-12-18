@@ -37,7 +37,7 @@ const HEADER_ICON_BTN_CLASS =
 
 /** 没有头部插槽时（对话区文件卡）浮在预览右上角的胶囊按钮样式 */
 const PILL_ICON_BTN_CLASS =
-  "h-7 w-7 shrink-0 rounded-full text-[var(--chat-text-soft)] hover:bg-[var(--chat-surface-muted)] hover:text-[var(--chat-text)]";
+  "h-7 w-7 shrink-0 rounded-full text-chat-text-soft hover:bg-chat-surface-muted hover:text-chat-text";
 
 /** 流式 HTML 的尾部节流间隔：避免每个 token 都重建 iframe srcDoc。 */
 const HTML_STREAM_FLUSH_INTERVAL_MS = 220;
@@ -265,7 +265,7 @@ const HTMLRenderer: CuteType.FC<HTMLRendererProps> = memo((props) => {
   const renderMessage = (message: string) => (
     <div
       className={cn(
-        "flex h-full min-h-[320px] items-center justify-center p-6 text-[var(--color-danger)]",
+        "flex h-full min-h-[320px] items-center justify-center p-6 text-danger",
         className
       )}
     >

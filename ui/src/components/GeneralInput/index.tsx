@@ -643,7 +643,7 @@ const GeneralInput: CuteType.FC<Props> = (props) => {
             />
             {submitBlockMessage ? (
               <div
-                className="px-4 pb-1 text-ui-xs text-[var(--color-danger)]"
+                className="px-4 pb-1 text-ui-xs text-danger"
                 role="alert"
               >
                 {submitBlockMessage}

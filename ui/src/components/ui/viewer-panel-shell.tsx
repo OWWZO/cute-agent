@@ -27,20 +27,20 @@ export function ViewerPanelShell({
       role="region"
       aria-label={label}
       className={cn(
-        "relative flex w-full min-h-0 flex-col overflow-hidden rounded-xl bg-[var(--chat-surface)] shadow-[var(--shadow-md)]",
+        "relative flex w-full min-h-0 flex-col overflow-hidden rounded-xl bg-chat-surface shadow-md",
         hideHeader && "rounded-none shadow-none",
         className
       )}
       {...props}
     >
       {hideHeader ? null : (
-        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-[var(--chat-border)]/40 bg-[var(--chat-surface)] px-3 py-2">
+        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-chat-border/40 bg-chat-surface px-3 py-2">
           <div className="flex min-w-0 items-center gap-2">
-            <span className="inline-flex items-center rounded-md bg-[var(--chat-surface-muted)] px-2 py-0.5 font-mono text-ui-xs font-semibold uppercase tracking-[0.14em] text-[var(--chat-text-soft)]">
+            <span className="inline-flex items-center rounded-md bg-chat-surface-muted px-2 py-0.5 font-mono text-ui-xs font-semibold uppercase tracking-[0.14em] text-chat-text-soft">
               {label}
             </span>
             {subtitle ? (
-              <span className="hidden truncate text-ui-sm text-[var(--chat-text-muted)] sm:inline">
+              <span className="hidden truncate text-ui-sm text-chat-text-muted sm:inline">
                 {subtitle}
               </span>
             ) : null}
@@ -52,7 +52,7 @@ export function ViewerPanelShell({
       )}
       <div
         className={cn(
-          "relative min-h-0 flex-1 bg-[var(--chat-surface)] px-3 py-3 sm:px-4 sm:py-4",
+          "relative min-h-0 flex-1 bg-chat-surface px-3 py-3 sm:px-4 sm:py-4",
           bodyClassName
         )}
       >

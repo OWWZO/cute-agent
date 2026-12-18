@@ -57,7 +57,7 @@ export const DeepSearchPreviewItem = memo(function DeepSearchPreviewItem({
       }}
       transition={DEEP_SEARCH_PREVIEW_ENTER}
       className={[
-        "mt-2 overflow-hidden rounded-2xl border border-[var(--chat-border)]/50",
+        "mt-2 overflow-hidden rounded-2xl border border-chat-border/50",
         "bg-white px-4 py-3 ring-0",
         clickable
           ? "cursor-pointer transition-colors duration-200 hover:bg-surface"
@@ -77,7 +77,7 @@ export const DeepSearchPreviewItem = memo(function DeepSearchPreviewItem({
       tabIndex={clickable ? 0 : undefined}
     >
       <div className="flex items-start gap-3">
-        <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[var(--chat-border)]/40 bg-hover text-[var(--chat-text-muted)]">
+        <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-chat-border/40 bg-hover text-chat-text-muted">
           {view.loading ? (
             <LoaderCircleIcon className="size-4 animate-spin" />
           ) : view.stage === "report" ? (
@@ -88,14 +88,14 @@ export const DeepSearchPreviewItem = memo(function DeepSearchPreviewItem({
         </div>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="truncate text-ui-base font-medium leading-snug tracking-[-0.01em] text-[var(--chat-text)]">
+            <span className="truncate text-ui-base font-medium leading-snug tracking-[-0.01em] text-chat-text">
               {view.query}
             </span>
-            <span className="inline-flex shrink-0 items-center rounded-full border border-[var(--chat-border)]/40 bg-hover px-2 py-0.5 text-ui-xs font-medium text-[var(--chat-text-muted)]">
+            <span className="inline-flex shrink-0 items-center rounded-full border border-chat-border/40 bg-hover px-2 py-0.5 text-ui-xs font-medium text-chat-text-muted">
               {view.statusLabel}
             </span>
           </div>
-          <p className="mt-1 text-ui-sm leading-relaxed text-[var(--chat-text-soft)]">
+          <p className="mt-1 text-ui-sm leading-relaxed text-chat-text-soft">
             {view.description}
           </p>
         </div>
