@@ -64,4 +64,48 @@ public class AgentImageGenerationToolAvailabilityTest {
 
         Assert.assertFalse(tools.getToolMap().containsKey("image_generation_tool"));
     }
+
+    @Test
+    public void imageGenerationToolIsNotRegisteredWhenWorkspaceIsDisabled() {
+        CuteConfig cuteConfig = new CuteConfig();
+        cuteConfig.setMultiAgentToolList("{\"default\":\"image_generation\"}");
+
+        AgentContext context = AgentContext.builder()
+                .requestId("req-image-ws-disabled")
+                .sessionId("session-image-ws-disabled")
+                .query("tool availability")
+                .runtimeDependencies(CuteRuntimeDependencies.builder()
+                        .imageGenerationProperties(ImageGenerationProperties.builder()
+                                .baseUrl("https://image-provider.example")
+                                .apiKey("test-key")
+                                .build())
+                        .subAgentRegistry(new SubAgentRegistry())
+                        .build())
+                .build();
+        AgentExecutionCommand request = AgentExecutionCommand.builder()
+                .requestId("req-image-ws-disabled")
+                .sessionId("session-image-ws-disabled")
+                .query("tool availability")
+                .build();
+
+        ToolCollection tools = new AgentToolCollectionFactory(
+                cuteConfig, Mockito.mock(McpToolExecutor.class),
+                new DefaultSkillRegistry(
+                        SkillRuntimeOptions.builder().enabled(false).build(),
+                        new SkillMarkdownParser(),
+                        new SkillScriptDiscoverer(new SkillPathGuard()),
+                        new SkillPathGuard()),
+                null, null,
+                SkillRuntimeOptions.builder().enabled(false).build(), null, null,
+                new WorkspaceService(
+                        WorkspaceRuntimeOptions.builder().enabled(false).build(),
+                        new WorkspacePathGuard(),
+                        null,
+                        new SkillVirtualPaths(SkillRuntimeOptions.builder().enabled(false).build())),
+                WorkspaceRuntimeOptions.builder().enabled(false).build(),
+                null)
+                .buildForReact(context, request);
+
+        Assert.assertFalse(tools.getToolMap().containsKey("image_generation_tool"));
+    }
 }

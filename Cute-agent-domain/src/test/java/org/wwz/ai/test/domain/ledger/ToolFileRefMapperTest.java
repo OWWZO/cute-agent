@@ -50,6 +50,7 @@ public class ToolFileRefMapperTest {
         List<ToolFileRef> refs = ToolFileRefMapper.fromWorkspaceImageFiles(Arrays.asList(
                 WorkspaceImageFile.builder()
                         .fileName("cat.png")
+                        .relativePath("output/cat.png")
                         .ossUrl("https://oss.example/cat.png")
                         .domainUrl("https://cdn.example/cat.png")
                         .downloadUrl("https://download.example/cat.png")
@@ -63,6 +64,7 @@ public class ToolFileRefMapperTest {
         Assert.assertEquals(1, refs.size());
         ToolFileRef ref = refs.get(0);
         Assert.assertEquals("cat.png", ref.getFileName());
+        Assert.assertEquals("output/cat.png", ref.getRelativePath());
         Assert.assertEquals("https://oss.example/cat.png", ref.getOssUrl());
         Assert.assertEquals("https://cdn.example/cat.png", ref.getDomainUrl());
         Assert.assertEquals("https://download.example/cat.png", ref.getDownloadUrl());

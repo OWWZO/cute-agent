@@ -80,6 +80,7 @@ public final class ToolFileRefMapper {
             }
             result.add(ToolFileRef.builder()
                     .fileName(file.getFileName())
+                    .relativePath(file.getRelativePath())
                     .ossUrl(file.getOssUrl())
                     .domainUrl(file.getDomainUrl())
                     .downloadUrl(file.getDownloadUrl())

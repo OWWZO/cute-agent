@@ -19,6 +19,8 @@ import lombok.NoArgsConstructor;
 @AllArgsConstructor
 public class WorkspaceImageFile {
     private String fileName;
+    /** 图片写入工作区后的相对路径；仅 Agent 工具按 fileName 落盘时填写。 */
+    private String relativePath;
     private String ossUrl;
     private String domainUrl;
     private String downloadUrl;

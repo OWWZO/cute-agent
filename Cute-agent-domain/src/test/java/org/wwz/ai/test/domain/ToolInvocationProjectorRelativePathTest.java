@@ -7,10 +7,12 @@ import org.wwz.ai.domain.agent.ledger.model.ToolInvocationView;
 import org.wwz.ai.domain.agent.runtime.llm.content.ModelContent;
 import org.wwz.ai.domain.agent.ledger.model.replay.ProjectedReplayEvent;
 import org.wwz.ai.domain.agent.ledger.model.tooloutput.CanvasPublishToolOutput;
+import org.wwz.ai.domain.agent.ledger.model.tooloutput.ImageGenerationToolOutput;
 import org.wwz.ai.domain.agent.ledger.model.tooloutput.ToolFileRef;
 import org.wwz.ai.domain.agent.ledger.model.tooloutput.ToolFileRefMapper;
 import org.wwz.ai.domain.agent.ledger.replay.projector.impl.CanvasPublishToolInvocationProjector;
 import org.wwz.ai.domain.agent.ledger.replay.projector.impl.DefaultToolInvocationProjector;
+import org.wwz.ai.domain.agent.ledger.replay.projector.impl.ImageGenerationToolInvocationProjector;
 import org.wwz.ai.domain.agent.runtime.stream.AgentStreamAccumulator;
 import org.wwz.ai.domain.agent.runtime.dto.CodeInterpreterResponse;
 
@@ -90,6 +92,41 @@ public class ToolInvocationProjectorRelativePathTest {
         ));
         Assert.assertEquals(1, refs.size());
         Assert.assertEquals("site/css/style.css", refs.get(0).getRelativePath());
+    }
+
+    @Test
+    public void imageGenerationReplayEnrichesFileInfoWithWorkspaceRelativePath() {
+        ArtifactView image = ArtifactView.builder()
+                .fileName("poster.png")
+                .storageKey("artifact-poster")
+                .downloadUrl("https://file.example.com/download/poster.png")
+                .previewUrl("https://file.example.com/preview/poster.png")
+                .metadataJson("{\"relativePath\":\"output/design/poster.png\"}")
+                .build();
+        ImageGenerationToolOutput output = ImageGenerationToolOutput.builder()
+                .prompt("生成海报")
+                .mode("images")
+                .summary("已生成图片文件：poster.png")
+                .batchCount(1)
+                .fileRefs(List.of(ToolFileRef.builder()
+                        .fileName("poster.png")
+                        .downloadUrl(image.getDownloadUrl())
+                        .previewUrl(image.getPreviewUrl())
+                        .build()))
+                .build();
+        ToolInvocationView invocation = ToolInvocationView.builder()
+                .toolCallId("call-image-001")
+                .toolName("image_generation_tool")
+                .structuredOutput(output)
+                .build();
+
+        List<ProjectedReplayEvent> events = new ImageGenerationToolInvocationProjector()
+                .project(invocation, List.of(image), new AgentStreamAccumulator());
+
+        Map<String, Object> response = castMap(events.get(0).getResultMap());
+        List<?> fileInfo = (List<?>) response.get("fileInfo");
+        Assert.assertEquals("output/design/poster.png", castMap(fileInfo.get(0)).get("relativePath"));
+        Assert.assertEquals("output/design/poster.png", events.get(0).getArtifactRefs().get(0).get("relativePath"));
     }
 
     @SuppressWarnings("unchecked")

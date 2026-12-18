@@ -6,6 +6,7 @@ import org.junit.Assert;
 import org.junit.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
+import org.wwz.ai.domain.agent.adapter.port.FileArtifactPort;
 import org.wwz.ai.domain.agent.runtime.agent.AgentContext;
 import org.wwz.ai.domain.agent.runtime.artifact.ToolArtifactSource;
 import org.wwz.ai.domain.agent.runtime.llm.content.ResourceLinkBlock;
@@ -37,7 +38,14 @@ import java.util.concurrent.atomic.AtomicReference;
 public class ImageGenerationToolTest {
 
     @Test
-    public void shouldUseSharedKernelAndReturnRichStructuredOutput() {
+    public void shouldUseSharedKernelAndReturnRichStructuredOutput() throws Exception {
+        Path workspace = Files.createTempDirectory("cute-image-structured-ws");
+        FileArtifactPort fileArtifactPort = Mockito.mock(FileArtifactPort.class);
+        Mockito.when(fileArtifactPort.readBytes(
+                        Mockito.eq("https://file.example.com/poster.png"),
+                        Mockito.eq(60L),
+                        Mockito.eq(32L * 1024 * 1024)))
+                .thenReturn(new byte[]{1, 2, 3});
         IImageGenerationExecutionKernel kernel = Mockito.mock(IImageGenerationExecutionKernel.class);
         ArgumentCaptor<ImageGenerationExecuteCommand> commandCaptor = ArgumentCaptor.forClass(ImageGenerationExecuteCommand.class);
         Mockito.when(kernel.execute(commandCaptor.capture())).thenReturn(ImageGenerationExecutionResult.builder()
@@ -46,7 +54,7 @@ public class ImageGenerationToolTest {
                 .mode("images")
                 .summary("已生成图片文件：poster.png")
                 .size("1536x1024")
-                .batchCount(2)
+                .batchCount(1)
                 .sourceImageCount(0)
                 .maskImageCount(0)
                 .usedFallback(true)
@@ -71,12 +79,20 @@ public class ImageGenerationToolTest {
                 .isStream(true)
                 .printer(printer)
                 .toolCollection(toolCollection)
-                .runtimeDependencies(CuteRuntimeTestSupport.runtimeDependencies(cuteConfig, kernel, new org.springframework.mock.env.MockEnvironment(), null, null, buildImageGenerationProperties()))
+                .workspaceRoot(workspace.toString())
+                .runtimeDependencies(CuteRuntimeTestSupport.runtimeDependencies(cuteConfig, kernel, new org.springframework.mock.env.MockEnvironment(), null, null, buildImageGenerationProperties())
+                        .toBuilder()
+                        .fileArtifactPort(fileArtifactPort)
+                        .build())
                 .build();
         toolCollection.setAgentContext(context);
 
         ImageGenerationTool tool = new ImageGenerationTool();
-        Assert.assertFalse(tool.toParams().containsKey("model"));
+        Map<?, ?> schemaProperties = (Map<?, ?>) tool.toParams().get("properties");
+        Assert.assertFalse(schemaProperties.containsKey("model"));
+        Assert.assertFalse(schemaProperties.containsKey("n"));
+        Assert.assertTrue(schemaProperties.containsKey("fileName"));
+        Assert.assertEquals(List.of("prompt", "fileName"), tool.toParams().get("required"));
         ToolArtifactSource artifactSource = ToolArtifactSource.builder()
                 .sessionId(context.getSessionId())
                 .requestId(context.getRequestId())
@@ -88,7 +104,7 @@ public class ImageGenerationToolTest {
         context.bindCurrentToolArtifactSource(artifactSource);
         try {
             payload = (ToolResultPayload) tool.execute(JSONObject.parseObject("""
-                    {"prompt":"生成活动海报","n":2,"size":"1536x1024"}
+                    {"prompt":"生成活动海报","n":2,"size":"1536x1024","fileName":"output/poster.png"}
                     """), context);
         } finally {
             context.clearCurrentToolArtifactSource();
@@ -107,7 +123,7 @@ public class ImageGenerationToolTest {
         Assert.assertFalse(payload.getFailed());
         Assert.assertEquals("生成活动海报", structuredOutput.getPrompt());
         Assert.assertEquals("1536x1024", structuredOutput.getSize());
-        Assert.assertEquals(Integer.valueOf(2), structuredOutput.getBatchCount());
+        Assert.assertEquals(Integer.valueOf(1), structuredOutput.getBatchCount());
         Assert.assertTrue(structuredOutput.getUsedFallback());
         Assert.assertFalse(structuredOutput.getFileRefs().isEmpty());
         Assert.assertEquals(List.of("file"), printer.messageTypes());
@@ -117,12 +133,180 @@ public class ImageGenerationToolTest {
         Assert.assertEquals("image_generation_tool", fileMessage.get("toolName"));
         Assert.assertEquals(1, context.getVisibleArtifactFiles().size());
         Assert.assertEquals("poster.png", context.getVisibleArtifactFiles().get(0).getFileName());
+        Assert.assertEquals("output/poster.png", context.getVisibleArtifactFiles().get(0).getRelativePath());
+        Assert.assertTrue(Files.isRegularFile(workspace.resolve("output/poster.png")));
 
         ImageGenerationExecuteCommand command = commandCaptor.getValue();
         Assert.assertEquals("session-image-001", command.getRequestId());
         Assert.assertNull(command.getModel());
         Assert.assertEquals(Integer.valueOf(900), command.getTimeoutSeconds());
-        Assert.assertEquals(Integer.valueOf(2), command.getN());
+        Assert.assertEquals(Integer.valueOf(1), command.getN());
+    }
+
+    @Test
+    public void shouldWriteGeneratedImageToRequestedWorkspacePathAndExposeRelativePath() throws Exception {
+        Path workspace = Files.createTempDirectory("cute-image-write-ws");
+        byte[] imageBytes = new byte[]{1, 2, 3, 4};
+        FileArtifactPort fileArtifactPort = Mockito.mock(FileArtifactPort.class);
+        Mockito.when(fileArtifactPort.readBytes(
+                        Mockito.eq("https://file.example.com/download/poster.png"),
+                        Mockito.eq(60L),
+                        Mockito.eq(32L * 1024 * 1024)))
+                .thenReturn(imageBytes);
+        IImageGenerationExecutionKernel kernel = Mockito.mock(IImageGenerationExecutionKernel.class);
+        ArgumentCaptor<ImageGenerationExecuteCommand> commandCaptor = ArgumentCaptor.forClass(ImageGenerationExecuteCommand.class);
+        List<WorkspaceImageFile> files = List.of(WorkspaceImageFile.builder()
+                .fileName("poster.png")
+                .ossUrl("https://file.example.com/poster.png")
+                .domainUrl("https://file.example.com/preview/poster.png")
+                .downloadUrl("https://file.example.com/download/poster.png")
+                .previewUrl("https://file.example.com/preview/poster.png")
+                .fileSize(256L)
+                .mimeType("image/png")
+                .build());
+        Mockito.when(kernel.execute(commandCaptor.capture())).thenReturn(ImageGenerationExecutionResult.builder()
+                .requestId("session-image-write-001")
+                .prompt("生成海报")
+                .mode("images")
+                .summary("已生成图片文件：poster.png")
+                .size("1024x1024")
+                .batchCount(1)
+                .sourceImageCount(0)
+                .maskImageCount(0)
+                .usedFallback(false)
+                .files(files)
+                .build());
+
+        JSONObject params = new JSONObject();
+        params.put("prompt", "生成海报");
+        params.put("fileName", "output/design/poster.png");
+        ExecutionOutcome outcome = executeWithFileArtifactPort(workspace, kernel, fileArtifactPort, params);
+
+        Assert.assertFalse(outcome.payload().getFailed());
+        Path written = workspace.resolve("output/design/poster.png");
+        Assert.assertTrue(Files.isRegularFile(written));
+        Assert.assertArrayEquals(imageBytes, Files.readAllBytes(written));
+        Assert.assertEquals("poster.png", commandCaptor.getValue().getFileName());
+        Assert.assertEquals(Integer.valueOf(1), commandCaptor.getValue().getN());
+
+        Assert.assertEquals("output/design/poster.png", files.get(0).getRelativePath());
+        Assert.assertEquals(Long.valueOf(imageBytes.length), files.get(0).getFileSize());
+        Map<String, Object> llmData = (Map<String, Object>) outcome.payload().getLlmData();
+        List<Map<String, Object>> produced = (List<Map<String, Object>>) llmData.get("produced_files");
+        Assert.assertEquals("output/design/poster.png", produced.get(0).get("relative_path"));
+        Assert.assertEquals("poster.png", produced.get(0).get("file_name"));
+        Assert.assertTrue(String.valueOf(llmData.get("hint")).contains("relative_path"));
+        Assert.assertTrue(outcome.payload().getModelContent().text().contains("output/design/poster.png"));
+
+        ImageGenerationToolOutput structuredOutput = (ImageGenerationToolOutput) outcome.payload().getStructuredOutput();
+        Assert.assertEquals("output/design/poster.png", structuredOutput.getFileRefs().get(0).getRelativePath());
+        Assert.assertEquals("output/design/poster.png",
+                outcome.context().getVisibleArtifactFiles().get(0).getRelativePath());
+    }
+
+    @Test
+    public void shouldAppendGeneratedExtensionWhenRequestedFileNameHasNoExtension() throws Exception {
+        Path workspace = Files.createTempDirectory("cute-image-write-ext-ws");
+        byte[] imageBytes = new byte[]{9, 8, 7};
+        FileArtifactPort fileArtifactPort = Mockito.mock(FileArtifactPort.class);
+        Mockito.when(fileArtifactPort.readBytes(
+                        Mockito.eq("https://file.example.com/download/cat.png"),
+                        Mockito.eq(60L),
+                        Mockito.eq(32L * 1024 * 1024)))
+                .thenReturn(imageBytes);
+        IImageGenerationExecutionKernel kernel = Mockito.mock(IImageGenerationExecutionKernel.class);
+        ArgumentCaptor<ImageGenerationExecuteCommand> commandCaptor = ArgumentCaptor.forClass(ImageGenerationExecuteCommand.class);
+        List<WorkspaceImageFile> files = List.of(WorkspaceImageFile.builder()
+                .fileName("cat.png")
+                .downloadUrl("https://file.example.com/download/cat.png")
+                .previewUrl("https://file.example.com/preview/cat.png")
+                .mimeType("image/png")
+                .build());
+        Mockito.when(kernel.execute(commandCaptor.capture())).thenReturn(ImageGenerationExecutionResult.builder()
+                .requestId("session-image-write-ext-001")
+                .prompt("画一只猫")
+                .mode("images")
+                .summary("已生成图片文件：cat.png")
+                .batchCount(1)
+                .files(files)
+                .build());
+
+        JSONObject params = new JSONObject();
+        params.put("prompt", "画一只猫");
+        params.put("fileName", "output/cat");
+        ExecutionOutcome outcome = executeWithFileArtifactPort(workspace, kernel, fileArtifactPort, params);
+
+        Assert.assertFalse(outcome.payload().getFailed());
+        Assert.assertEquals("cat", commandCaptor.getValue().getFileName());
+        Assert.assertTrue(Files.isRegularFile(workspace.resolve("output/cat.png")));
+        Assert.assertEquals("output/cat.png", files.get(0).getRelativePath());
+    }
+
+    @Test
+    public void shouldRejectInvalidOutputPathsBeforeGeneration() throws Exception {
+        Path workspace = Files.createTempDirectory("cute-image-invalid-ws");
+        for (String fileName : List.of("../escape.png", "/tmp/escape.png", "C:/escape.png",
+                "output/", "skills/foo.png", "bad|name.png")) {
+            IImageGenerationExecutionKernel kernel = Mockito.mock(IImageGenerationExecutionKernel.class);
+            FileArtifactPort fileArtifactPort = Mockito.mock(FileArtifactPort.class);
+            JSONObject params = new JSONObject();
+            params.put("prompt", "画一只猫");
+            params.put("fileName", fileName);
+
+            ExecutionOutcome outcome = executeWithFileArtifactPort(workspace, kernel, fileArtifactPort, params);
+
+            Assert.assertTrue("expected failure for " + fileName, outcome.payload().getFailed());
+            Mockito.verifyNoInteractions(kernel);
+            Mockito.verifyNoInteractions(fileArtifactPort);
+        }
+        Assert.assertTrue(Files.notExists(workspace.resolve("escape.png")));
+        Assert.assertTrue(Files.notExists(workspace.resolve("output")));
+        Assert.assertTrue(Files.notExists(workspace.resolve("skills")));
+    }
+
+    @Test
+    public void shouldFailClosedWhenFileNameRequestedWithoutWorkspace() {
+        IImageGenerationExecutionKernel kernel = Mockito.mock(IImageGenerationExecutionKernel.class);
+        Mockito.when(kernel.execute(Mockito.any(ImageGenerationExecuteCommand.class)))
+                .thenReturn(ImageGenerationExecutionResult.builder()
+                        .requestId("session-image-no-ws")
+                        .prompt("画一只猫")
+                        .mode("images")
+                        .summary("已生成图片文件：cat.png")
+                        .batchCount(1)
+                        .files(List.of(WorkspaceImageFile.builder()
+                                .fileName("cat.png")
+                                .downloadUrl("https://file.example.com/download/cat.png")
+                                .mimeType("image/png")
+                                .build()))
+                        .build());
+        FileArtifactPort fileArtifactPort = Mockito.mock(FileArtifactPort.class);
+        JSONObject params = new JSONObject();
+        params.put("prompt", "画一只猫");
+        params.put("fileName", "output/cat.png");
+
+        ExecutionOutcome outcome = executeWithFileArtifactPort(null, kernel, fileArtifactPort, params);
+
+        Assert.assertTrue(outcome.payload().getFailed());
+        Assert.assertTrue(String.valueOf(outcome.payload().getErrorMsg()).contains("工作区"));
+        Mockito.verifyNoInteractions(fileArtifactPort);
+        Assert.assertTrue(outcome.context().getVisibleArtifactFiles().isEmpty());
+        Assert.assertTrue(outcome.printer().messageTypes().isEmpty());
+    }
+
+    @Test
+    public void shouldRejectMissingFileNameBeforeCallingKernel() throws Exception {
+        Path workspace = Files.createTempDirectory("cute-image-missing-name-ws");
+        IImageGenerationExecutionKernel kernel = Mockito.mock(IImageGenerationExecutionKernel.class);
+        FileArtifactPort fileArtifactPort = Mockito.mock(FileArtifactPort.class);
+        JSONObject params = new JSONObject();
+        params.put("prompt", "画一只猫");
+
+        ExecutionOutcome outcome = executeWithFileArtifactPort(workspace, kernel, fileArtifactPort, params);
+
+        Assert.assertTrue(outcome.payload().getFailed());
+        Assert.assertTrue(String.valueOf(outcome.payload().getErrorMsg()).contains("fileName"));
+        Mockito.verifyNoInteractions(kernel, fileArtifactPort);
     }
 
     @Test
@@ -211,6 +395,12 @@ public class ImageGenerationToolTest {
         CuteConfig cuteConfig = buildConfig();
         RecordingPrinter printer = new RecordingPrinter();
         ToolCollection toolCollection = new ToolCollection();
+        FileArtifactPort fileArtifactPort = Mockito.mock(FileArtifactPort.class);
+        Mockito.when(fileArtifactPort.readBytes(
+                        Mockito.eq("https://file.example.com/download/edited.png"),
+                        Mockito.eq(60L),
+                        Mockito.eq(32L * 1024 * 1024)))
+                .thenReturn(new byte[]{9, 9, 9});
         String workspaceRoot = workspaceRootOverride == null
                 ? Files.createTempDirectory("cute-image-ws").toString()
                 : workspaceRootOverride;
@@ -222,7 +412,10 @@ public class ImageGenerationToolTest {
                 .printer(printer)
                 .toolCollection(toolCollection)
                 .workspaceRoot(workspaceRoot)
-                .runtimeDependencies(CuteRuntimeTestSupport.runtimeDependencies(cuteConfig, kernel, new org.springframework.mock.env.MockEnvironment(), null, null, buildImageGenerationProperties()))
+                .runtimeDependencies(CuteRuntimeTestSupport.runtimeDependencies(cuteConfig, kernel, new org.springframework.mock.env.MockEnvironment(), null, null, buildImageGenerationProperties())
+                        .toBuilder()
+                        .fileArtifactPort(fileArtifactPort)
+                        .build())
                 .build();
         toolCollection.setAgentContext(context);
 
@@ -236,11 +429,53 @@ public class ImageGenerationToolTest {
             JSONObject params = new JSONObject();
             params.put("prompt", "图片编辑");
             params.put("fileNames", references);
+            params.put("fileName", "output/edited.png");
             Assert.assertFalse(((ToolResultPayload) new ImageGenerationTool().execute(params, context)).getFailed());
         } finally {
             context.clearCurrentToolArtifactSource();
         }
         return commandCaptor.getValue();
+    }
+
+    private ExecutionOutcome executeWithFileArtifactPort(Path workspaceRoot,
+                                                         IImageGenerationExecutionKernel kernel,
+                                                         FileArtifactPort fileArtifactPort,
+                                                         JSONObject params) {
+        CuteConfig cuteConfig = buildConfig();
+        RecordingPrinter printer = new RecordingPrinter();
+        ToolCollection toolCollection = new ToolCollection();
+        org.wwz.ai.domain.agent.runtime.CuteRuntimeDependencies dependencies = CuteRuntimeTestSupport
+                .runtimeDependencies(cuteConfig, kernel, new org.springframework.mock.env.MockEnvironment(), null, null,
+                        buildImageGenerationProperties())
+                .toBuilder()
+                .fileArtifactPort(fileArtifactPort)
+                .build();
+        AgentContext context = AgentContext.builder()
+                .requestId("req-image-write")
+                .sessionId("session-image-write")
+                .query("生成图片")
+                .isStream(true)
+                .printer(printer)
+                .toolCollection(toolCollection)
+                .workspaceRoot(workspaceRoot == null ? null : workspaceRoot.toString())
+                .runtimeDependencies(dependencies)
+                .build();
+        toolCollection.setAgentContext(context);
+        context.bindCurrentToolArtifactSource(ToolArtifactSource.builder()
+                .sessionId(context.getSessionId())
+                .requestId(context.getRequestId())
+                .toolCallId("call-image-write")
+                .toolName("image_generation_tool")
+                .build());
+        try {
+            ToolResultPayload payload = (ToolResultPayload) new ImageGenerationTool().execute(params, context);
+            return new ExecutionOutcome(payload, context, printer);
+        } finally {
+            context.clearCurrentToolArtifactSource();
+        }
+    }
+
+    private record ExecutionOutcome(ToolResultPayload payload, AgentContext context, RecordingPrinter printer) {
     }
 
     private CuteConfig buildConfig() {

@@ -23,6 +23,7 @@ import org.wwz.ai.domain.agent.ledger.model.tooloutput.ToolFileRef;
 import org.wwz.ai.domain.agent.ledger.model.tooloutput.ToolOutputNames;
 import org.wwz.ai.domain.agent.ledger.model.tooloutput.ToolOutputView;
 import org.wwz.ai.domain.agent.ledger.model.tooloutput.ToolStructuredOutput;
+import org.wwz.ai.domain.agent.ledger.replay.ArtifactRelativePath;
 import org.wwz.ai.domain.agent.ledger.tooloutput.ToolOutputReader;
 import org.wwz.ai.infrastructure.dao.cute.IArtifactLedgerDao;
 import org.wwz.ai.infrastructure.dao.cute.IToolOutputCanvasPublishDao;
@@ -426,6 +427,7 @@ public class ToolOutputReaderImpl implements ToolOutputReader {
             }
             fileRefs.add(ToolFileRef.builder()
                     .fileName(artifact.getFileName())
+                    .relativePath(ArtifactRelativePath.resolve(artifact))
                     .downloadUrl(artifact.getDownloadUrl())
                     .previewUrl(artifact.getPreviewUrl())
                     .ossUrl(artifact.getDownloadUrl())

@@ -256,7 +256,7 @@ public class AgentToolCollectionFactory {
                 toolCollection.addTool(codeExecutionTool);
             }
             if (matchesAny(agentToolList, "image_generation", "image_generation_tool")) {
-                // 未配置上游地址/密钥时不要暴露工具，否则模型只会拿到一个必然失败的能力入口。
+                // 未配置上游地址/密钥或工作区关闭时不要暴露工具，否则模型只会拿到一个必然失败的能力入口。
                 ImageGenerationProperties imageGeneration = runtimeDependencies.getOptionalImageGenerationProperties();
                 boolean configured = imageGeneration != null
                         && (StringUtils.isNotBlank(imageGeneration.getBaseUrl())
@@ -264,7 +264,7 @@ public class AgentToolCollectionFactory {
                         || StringUtils.isNotBlank(imageGeneration.getUrl()))
                         && (StringUtils.isNotBlank(imageGeneration.getApiKey())
                         || StringUtils.isNotBlank(imageGeneration.getGrokApiKey()));
-                if (configured) {
+                if (configured && workspaceService.isEnabled()) {
                     ImageGenerationTool imageGenerationTool = new ImageGenerationTool();
                     toolCollection.addTool(imageGenerationTool);
                 }

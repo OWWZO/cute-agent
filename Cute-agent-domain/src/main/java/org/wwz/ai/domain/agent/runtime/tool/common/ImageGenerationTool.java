@@ -7,6 +7,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.springframework.util.CollectionUtils;
 import org.wwz.ai.domain.agent.runtime.agent.AgentContext;
 import org.wwz.ai.domain.agent.runtime.artifact.ToolArtifactSource;
+import org.wwz.ai.domain.agent.runtime.artifact.WorkspaceRelativePath;
 import org.wwz.ai.domain.agent.runtime.dto.File;
 import org.wwz.ai.domain.agent.runtime.llm.content.ModelContent;
 import org.wwz.ai.domain.agent.runtime.llm.content.ModelContentBlock;
@@ -26,10 +27,12 @@ import org.wwz.ai.domain.agent.image.model.WorkspaceImageFile;
 import org.wwz.ai.domain.agent.ledger.model.tooloutput.ImageGenerationToolOutput;
 import org.wwz.ai.domain.agent.ledger.model.tooloutput.ToolFileRefMapper;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.*;
 import java.util.Base64;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 /**
@@ -38,14 +41,17 @@ import java.util.stream.Collectors;
 @Slf4j
 public class ImageGenerationTool implements BaseTool {
 
-    private static final String DESCRIPTION = "本工具用于文生图和图生图。用户要求基于已有图片修改、换风格、扩图时应优先调用它；此时必须显式传 fileNames 指定参考图（工作区相对路径或 http(s) URL）。未传 fileNames 时按文生图处理，不会自动复用上传图片。输出图片会自动保存为当前会话产物。";
+    private static final String DESCRIPTION = "本工具用于文生图和图生图，每次调用只生成 1 张图片。用户要求基于已有图片修改、换风格、扩图时应优先调用它；此时必须显式传 fileNames 指定参考图（工作区相对路径或 http(s) URL）。未传 fileNames 时按文生图处理，不会自动复用上传图片。必须传 fileName 指定输出图片的工作区相对路径（如 output/cat.png，可省略扩展名），工具会自动创建目录并把图片写入工作区。";
     private static final String PARAMS = """
-            {"type":"object","properties":{"prompt":{"type":"string","description":"图片生成或编辑指令，需要明确主体、风格、构图、质感及修改要求。"},"mode":{"type":"string","enum":["images","edits"],"description":"生成模式，images 表示文生图，edits 表示图生图。用户明确要求忽略已有图片时传 images。"},"fileNames":{"type":"array","items":{"type":"string"},"description":"图生图参考图片列表，可填工作区相对路径（如 cat.png、output/cat.png）或 http(s) URL；不传则不做图生图。"},"maskFileNames":{"type":"array","items":{"type":"string"},"description":"可选的涂抹参考图列表，与 fileNames 一一对应。"},"size":{"type":"string","description":"输出尺寸，例如 1024x1024、1536x1024。"},"n":{"type":"integer","description":"期望生成的图片数量。"}},"required":["prompt"]}
+            {"type":"object","properties":{"prompt":{"type":"string","description":"图片生成或编辑指令，需要明确主体、风格、构图、质感及修改要求。"},"mode":{"type":"string","enum":["images","edits"],"description":"生成模式，images 表示文生图，edits 表示图生图。用户明确要求忽略已有图片时传 images。"},"fileNames":{"type":"array","items":{"type":"string"},"description":"图生图参考图片列表，可填工作区相对路径（如 cat.png、output/cat.png）或 http(s) URL；不传则不做图生图。"},"maskFileNames":{"type":"array","items":{"type":"string"},"description":"可选的涂抹参考图列表，与 fileNames 一一对应。"},"size":{"type":"string","description":"输出尺寸，例如 1024x1024、1536x1024。"},"fileName":{"type":"string","description":"必填，输出图片的工作区相对路径（含文件名，如 output/cat.png 或 output/cat）；会自动创建目录并把图片写入工作区。不能使用绝对路径、.. 或 skills/。"}},"required":["prompt","fileName"]}
             """;
 
     private static final String MODE_IMAGES = "images";
     private static final String MODE_EDITS = "edits";
     private static final int DEFAULT_TIMEOUT_SECONDS = 900;
+    private static final long WORKSPACE_WRITE_TIMEOUT_SECONDS = 60L;
+    private static final long MAX_IMAGE_BYTES = 32L * 1024 * 1024;
+    private static final Pattern INVALID_FILE_NAME_CHARS = Pattern.compile("[<>:\"|?*\\x00-\\x1F]");
 
     @Override
     public String getName() {
@@ -84,6 +90,10 @@ public class ImageGenerationTool implements BaseTool {
                 return buildFailurePayload("image_generation_tool 执行失败：prompt 不能为空。");
             }
 
+            String requestedOutputPath = resolveRequestedOutputPath(params.get("fileName"));
+            if (requestedOutputPath == null) {
+                return buildFailurePayload("image_generation_tool 执行失败：fileName 不能为空。");
+            }
             String mode = StringUtils.trimToEmpty(valueAsString(params.get("mode")));
             List<String> fileNames = resolveImageReferences(toStringList(params.get("fileNames")), context);
             List<String> maskFileNames = resolveImageReferences(toStringList(params.get("maskFileNames")), context);
@@ -95,12 +105,13 @@ public class ImageGenerationTool implements BaseTool {
                     .mode(StringUtils.isBlank(mode) ? null : mode)
                     .fileNames(fileNames)
                     .maskFileNames(maskFileNames)
-                    .fileName(resolveOutputFileName(params.get("fileName")))
+                    .fileName(resolveOutputFileName(requestedOutputPath))
                     .fileDescription(resolveOutputDescription(params.get("fileDescription"), prompt))
                     .size(StringUtils.trimToNull(valueAsString(params.get("size"))))
-                    .n(resolveInteger(params.get("n"), 1))
+                    .n(1)
                     .timeoutSeconds(DEFAULT_TIMEOUT_SECONDS)
                     .build());
+            writeGeneratedImageToWorkspace(result, requestedOutputPath, context);
             appendGeneratedArtifacts(result, artifactSource, context);
             emitFileMessage(result, artifactSource, context);
             return buildSuccessPayload(result);
@@ -121,6 +132,7 @@ public class ImageGenerationTool implements BaseTool {
         for (WorkspaceImageFile fileInfo : result.getFiles()) {
             File file = File.builder()
                     .fileName(fileInfo.getFileName())
+                    .relativePath(fileInfo.getRelativePath())
                     .fileSize(fileInfo.getFileSize() == null ? null : Math.toIntExact(fileInfo.getFileSize()))
                     .ossUrl(fileInfo.getOssUrl())
                     .domainUrl(fileInfo.getDomainUrl())
@@ -228,12 +240,134 @@ public class ImageGenerationTool implements BaseTool {
                 || lower.contains("/download/");
     }
 
-    private String resolveOutputFileName(Object rawValue) {
-        String fileName = StringUtil.removeSpecialChars(StringUtils.trimToEmpty(valueAsString(rawValue)));
-        if (StringUtils.isBlank(fileName)) {
-            return "图片生成结果";
+    private String resolveRequestedOutputPath(Object rawValue) {
+        String raw = StringUtils.trimToEmpty(valueAsString(rawValue));
+        if (StringUtils.isBlank(raw)) {
+            return null;
         }
-        return fileName;
+        if (raw.endsWith("/") || raw.endsWith("\\")) {
+            throw new IllegalArgumentException("fileName 必须包含文件名，不能以路径分隔符结尾。");
+        }
+        String safe = WorkspaceRelativePath.sanitize(raw);
+        if (StringUtils.isBlank(safe)) {
+            throw new IllegalArgumentException("fileName 必须是合法的工作区相对路径，不能是绝对路径、盘符、.. 或包含非法字符。");
+        }
+        List<String> segments = new ArrayList<>();
+        for (String segment : safe.split("/")) {
+            if (segment.isEmpty() || ".".equals(segment)) {
+                continue;
+            }
+            if ("..".equals(segment)) {
+                throw new IllegalArgumentException("fileName 必须是工作区内的相对路径，不能使用 ..。");
+            }
+            if (INVALID_FILE_NAME_CHARS.matcher(segment).find()
+                    || segment.endsWith(".")
+                    || segment.endsWith(" ")) {
+                throw new IllegalArgumentException("fileName 包含非法文件名字符：" + raw);
+            }
+            segments.add(segment);
+        }
+        if (segments.isEmpty()) {
+            throw new IllegalArgumentException("fileName 必须包含文件名。");
+        }
+        if ("skills".equalsIgnoreCase(segments.get(0))) {
+            throw new IllegalArgumentException("fileName 不能写入 skills/ 虚拟技能目录，请使用普通工作区路径。");
+        }
+        return String.join("/", segments);
+    }
+
+    private String resolveOutputFileName(String requestedOutputPath) {
+        int slash = requestedOutputPath.lastIndexOf('/');
+        return slash >= 0 ? requestedOutputPath.substring(slash + 1) : requestedOutputPath;
+    }
+
+    private void writeGeneratedImageToWorkspace(ImageGenerationExecutionResult result,
+                                                String requestedOutputPath,
+                                                AgentContext context) {
+        WorkspaceImageFile generatedFile = firstGeneratedFile(result);
+        if (generatedFile == null) {
+            throw new IllegalStateException("图片生成未返回文件，无法写入工作区路径：" + requestedOutputPath);
+        }
+        Path workspaceRoot = resolveWritableWorkspaceRoot(context);
+        if (workspaceRoot == null) {
+            throw new IllegalStateException("当前会话未配置工作区，无法写入 fileName：" + requestedOutputPath);
+        }
+        String resultFileName = requireResultFileName(generatedFile);
+        int slash = requestedOutputPath.lastIndexOf('/');
+        String relativePath = slash >= 0
+                ? requestedOutputPath.substring(0, slash + 1) + resultFileName
+                : resultFileName;
+        Path target = workspaceRoot.resolve(relativePath).normalize();
+        if (!target.startsWith(workspaceRoot) || target.equals(workspaceRoot)) {
+            throw new IllegalArgumentException("fileName 解析后超出工作区：" + requestedOutputPath);
+        }
+        String downloadUrl = StringUtil.firstNonBlank(
+                generatedFile.getDownloadUrl(),
+                generatedFile.getOssUrl(),
+                generatedFile.getPreviewUrl(),
+                generatedFile.getDomainUrl());
+        if (StringUtils.isBlank(downloadUrl)) {
+            throw new IllegalStateException("图片生成结果缺少可下载地址，无法写入工作区：" + relativePath);
+        }
+        byte[] bytes;
+        try {
+            bytes = context.requireRuntimeDependencies().requireFileArtifactPort()
+                    .readBytes(downloadUrl, WORKSPACE_WRITE_TIMEOUT_SECONDS, MAX_IMAGE_BYTES);
+        } catch (IOException e) {
+            throw new IllegalStateException("下载生成图片失败，无法写入工作区：" + relativePath, e);
+        }
+        if (bytes == null || bytes.length == 0) {
+            throw new IllegalStateException("生成图片内容为空，无法写入工作区：" + relativePath);
+        }
+        try {
+            Path parent = target.getParent();
+            if (parent != null) {
+                Files.createDirectories(parent);
+            }
+            Files.write(target, bytes);
+        } catch (IOException e) {
+            throw new IllegalStateException("写入工作区图片失败：" + relativePath, e);
+        }
+        generatedFile.setFileName(resultFileName);
+        generatedFile.setRelativePath(relativePath);
+        generatedFile.setFileSize((long) bytes.length);
+    }
+
+    private WorkspaceImageFile firstGeneratedFile(ImageGenerationExecutionResult result) {
+        if (result == null || CollectionUtils.isEmpty(result.getFiles())) {
+            return null;
+        }
+        for (WorkspaceImageFile file : result.getFiles()) {
+            if (file != null) {
+                return file;
+            }
+        }
+        return null;
+    }
+
+    private String requireResultFileName(WorkspaceImageFile file) {
+        String value = StringUtils.trimToEmpty(file.getFileName()).replace('\\', '/');
+        int slash = value.lastIndexOf('/');
+        if (slash >= 0) {
+            value = value.substring(slash + 1);
+        }
+        if (StringUtils.isBlank(value)) {
+            throw new IllegalStateException("图片生成结果缺少文件名，无法写入工作区");
+        }
+        return value;
+    }
+
+    private Path resolveWritableWorkspaceRoot(AgentContext context) {
+        if (context == null || StringUtils.isBlank(context.getWorkspaceRoot())) {
+            return null;
+        }
+        try {
+            Path root = Path.of(context.getWorkspaceRoot().trim()).toAbsolutePath().normalize();
+            Files.createDirectories(root);
+            return root;
+        } catch (Exception e) {
+            throw new IllegalStateException("无法准备当前会话工作区：" + context.getWorkspaceRoot(), e);
+        }
     }
 
     private String resolveOutputDescription(Object rawValue, String prompt) {
@@ -263,21 +397,6 @@ public class ImageGenerationTool implements BaseTool {
                 .map(StringUtils::trim)
                 .filter(StringUtils::isNotBlank)
                 .collect(Collectors.toCollection(ArrayList::new));
-    }
-
-    private Integer resolveInteger(Object rawValue, int defaultValue) {
-        if (rawValue instanceof Number number) {
-            return number.intValue();
-        }
-        String text = valueAsString(rawValue);
-        if (StringUtils.isBlank(text)) {
-            return defaultValue;
-        }
-        try {
-            return Integer.parseInt(text.trim());
-        } catch (NumberFormatException ignored) {
-            return defaultValue;
-        }
     }
 
     private String valueAsString(Object rawValue) {
@@ -320,6 +439,9 @@ public class ImageGenerationTool implements BaseTool {
                 }
                 Map<String, Object> row = new LinkedHashMap<>();
                 row.put("file_name", file.getFileName());
+                if (StringUtils.isNotBlank(file.getRelativePath())) {
+                    row.put("relative_path", file.getRelativePath());
+                }
                 row.put("mimeType", file.getMimeType());
                 String url = StringUtil.firstNonBlank(
                         file.getPreviewUrl(), file.getDomainUrl(), file.getDownloadUrl(), file.getOssUrl());
@@ -329,7 +451,11 @@ public class ImageGenerationTool implements BaseTool {
                 produced.add(row);
             }
             data.put("produced_files", produced);
-            data.put("hint", "Use produced_files.url when the generated image is needed downstream.");
+            boolean hasWorkspacePath = result.getFiles().stream()
+                    .anyMatch(file -> file != null && StringUtils.isNotBlank(file.getRelativePath()));
+            data.put("hint", hasWorkspacePath
+                    ? "Use produced_files.relative_path (workspace path) with workspace_read or fileNames when the generated image is needed downstream."
+                    : "Use produced_files.url when the generated image is needed downstream.");
         }
         ToolResultPayload payload = ToolResultPayload.fromData(data, structuredOutput);
         ModelContent base = ToolObservationFormatter.formatContent(getName(), data, false);
