@@ -4,8 +4,8 @@ type: explanation
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-11-29
-verified_commit: 86e17304
+last_reviewed: 2026-12-18
+verified_commit: 09e1229c2
 scope: ui + product
 source_zread:
 supersedes:
@@ -351,6 +351,17 @@ bg-[var(--status-running-bg)] text-[var(--status-running-text)]
 
 ### 剩余缺口
 
+> 2026-12-18 全量审计（master 09e1229c2）新增，改造在 worktree `apple-ui-align`（分支 `feat/apple-ui-align`）分阶段推进，不直接改主仓库：
+>
+> - 多套 token 并行：`--chat-*` / `--color-*` / `--zc-*` / shadcn 别名同义不同值，业务代码任意值直引约 1500 处，待收敛到语义工具类唯一消费面（阶段 1）。
+> - 主按钮双轨：近黑 `bg-primary` 与蓝色 `action` 并存；链接色仍有 Bootstrap 蓝残留（阶段 2）。
+> - B 套工作台页标题 18px，违反 §1.1 工作区标题 32–36px（阶段 3）。
+> - 工具 generic 兜底会露原始 JSON / 内部 ID；Browser 工具无专用渲染（阶段 5）。
+> - 等宽字体栈无中文兜底，Windows 代码/JSON 中文可能落宋体（阶段 6）。
+> - 暗色 token 为 GitHub 色且无运行时开关，三套触发机制并存（阶段 9 做完整暗色）。
+>
+> 2026-12-18 产品决策（覆盖旧口径）：品牌蓝换 Apple 风格（见 §12 修订）；侧边栏及其灰色不改；SOP 下线删除；登录页不改造；任务复盘并入侧栏壳；暗色做。
+
 - 深色模式下部分工作区卡片缺少独立表层 token（复用浅色值）
 - 表格的密集排版（`--p-table-cell-max`）未建立完整规范
 - 图表配色属于数据编码，不在本规范范围（见 §11 豁免）
@@ -404,7 +415,7 @@ bg-[var(--status-running-bg)] text-[var(--status-running-text)]
 | **SF Pro 专有字体栈** | 跨平台项目，用 system-ui + Inter + 中文字体回退 |
 | **17px 正文 / weight 300** | 营销页的"阅读节奏"设定；工作台 14px 界面字体是信息密度的选择 |
 | **`-0.374px` 字距照搬** | 针对 SF Pro 的调校，不适用于我们的字体 |
-| **Action Blue `#0066cc` 原值** | 我们有既定的 `--chat-accent` 品牌色，不因引入规范而改变用户已认知的配色 |
+| ~~**Action Blue 原值**~~ | ~~我们有既定的 `--chat-accent` 品牌色~~ **2026-12-18 已推翻**：品牌蓝换 Apple 风格，以系统蓝 `#007AFF` 为基准派生 `--color-action*`（hover/soft/bd 同源），暗色对应 `#0A84FF` 方向；实施在阶段 2，届时同步改 §2 数值 |
 
 ### ⚠️ 保留但调整
 
