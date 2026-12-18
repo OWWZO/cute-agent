@@ -9,7 +9,6 @@ import { ROUTES } from "@/router/routes";
 import "@/styles/workspace-admin.css";
 
 const BACK_LABEL = "返回首页";
-const HEADER_KICKER = "Cute / 工作台";
 
 type WorkspaceAdminHeaderProps = {
   title: string;
@@ -51,7 +50,6 @@ export default function WorkspaceAdminHeader({
             <Icon />
           </span>
           <div className="workspace-admin-heading-copy">
-            <span className="workspace-admin-kicker">{HEADER_KICKER}</span>
             <h1 className="workspace-admin-title">{title}</h1>
             <p className="workspace-admin-description">{description}</p>
           </div>

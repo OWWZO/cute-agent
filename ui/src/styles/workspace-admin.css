@@ -1,4 +1,4 @@
-@layer components {
+﻿@layer components {
 .workspace-admin-shell {
   display: flex;
   min-height: 0;
@@ -16,13 +16,13 @@
 
 .workspace-admin-header-inner {
   display: flex;
-  width: min(100%, 1440px);
+  width: min(100%, var(--container-workbench));
   min-height: 72px;
   margin: 0 auto;
   align-items: center;
   justify-content: space-between;
   gap: 20px;
-  padding: 14px 24px;
+  padding: 24px 24px 16px;
 }
 
 .workspace-admin-header-inner-embedded {
@@ -39,8 +39,9 @@
 .workspace-admin-back,
 .workspace-admin-mark {
   display: inline-flex;
-  width: 32px;
-  height: 32px;
+  width: 40px;
+  height: 40px;
+  margin-top: 4px;
   flex: 0 0 auto;
   align-items: center;
   justify-content: center;
@@ -69,8 +70,8 @@
 
 .workspace-admin-back svg,
 .workspace-admin-mark svg {
-  width: 16px;
-  height: 16px;
+  width: 20px;
+  height: 20px;
 }
 
 .workspace-admin-mark {
@@ -83,18 +84,13 @@
   min-width: 0;
 }
 
-.workspace-admin-kicker {
-  display: block;
-  color: var(--color-text-faint);
-  font: 500 11px/1.25 var(--font-mono);
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
+/* 阶段3：kicker 等宽小字已移除，标题直接进 Display 轨（DESIGN §1.1） */
 
 .workspace-admin-title {
-  margin: 2px 0 0;
+  margin: 0;
   color: var(--color-text);
-  font: 500 18px/1.25 var(--font-ui);
+  font: 600 32px/1.15 var(--font-ui);
+  letter-spacing: -0.02em;
 }
 
 .workspace-admin-description {
@@ -122,7 +118,7 @@
 
 .workspace-admin-body-inner {
   display: flex;
-  width: min(100%, 1400px);
+  width: min(100%, var(--container-workbench));
   min-height: 100%;
   margin: 0 auto;
   flex-direction: column;

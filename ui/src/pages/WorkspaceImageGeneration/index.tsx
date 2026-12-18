@@ -251,10 +251,13 @@ const WorkspaceImageGeneration: CuteType.FC<WorkspaceImageGenerationProps> = ({e
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto w-full max-w-[980px] px-5 pb-16 pt-14 sm:px-8 sm:pt-16">
+        <div className="mx-auto w-full max-w-[var(--container-content)] px-5 pb-16 pt-14 sm:px-8 sm:pt-16">
           <h1 className="text-display-xl font-semibold tracking-[-0.02em] text-text sm:text-display-3xl">
-            图片
+            生图
           </h1>
+          <p className="mt-2 text-ui-caption text-text-muted">
+            描述你想生成的图片，或上传参考图继续修改。
+          </p>
 
           {/* capsule composer */}
           <div className="mt-6">
