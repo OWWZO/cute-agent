@@ -118,7 +118,7 @@ public class McpRegistryResourceTemplateTest {
                 .thenReturn(new McpSchema.ListResourceTemplatesResult(
                         List.of(template("docs://{id}", "New")), null));
 
-        harness.registry.refreshService("target");
+        harness.registry.refreshService("mcp-target");
         List<McpResourceTemplateInfo> refreshed = harness.registry.listGlobalEnabledResourceTemplates();
         Assert.assertEquals(1, refreshed.size());
         Assert.assertEquals("docs://{id}", refreshed.get(0).getUriTemplate());
