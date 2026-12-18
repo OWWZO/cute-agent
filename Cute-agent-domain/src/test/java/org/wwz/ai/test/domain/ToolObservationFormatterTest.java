@@ -883,6 +883,32 @@ public class ToolObservationFormatterTest {
     }
 
     @Test
+    public void mcpResourceTemplateListUsesOneCompactRowPerTemplate() {
+        Map<String, Object> template = new LinkedHashMap<>();
+        template.put("uriTemplate", "docs://{path}");
+        template.put("name", "DocTemplate");
+        template.put("title", "Doc template");
+        template.put("description", "Read a document by path");
+        template.put("mimeType", "text/markdown");
+        template.put("server", "docs");
+        template.put("mcpId", "mcp-1");
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("ok", Boolean.TRUE);
+        data.put("resourceTemplates", List.of(template));
+        data.put("count", 1);
+        data.put("total", 3);
+        data.put("truncated", Boolean.TRUE);
+
+        String projected = ToolObservationFormatter.format("ListMcpResourceTemplates", data);
+
+        Assert.assertTrue(projected.contains("[docs] DocTemplate — docs://{path}"));
+        Assert.assertTrue(projected.contains("description: Read a document by path"));
+        Assert.assertTrue(projected.contains("showing 1 of 3"));
+        Assert.assertFalse(projected.contains("text/markdown"));
+        Assert.assertFalse(projected.contains("mcp-1"));
+    }
+
+    @Test
     public void mcpResourceReadKeepsContentAndTruncationButDropsEcho() {
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("ok", Boolean.TRUE);

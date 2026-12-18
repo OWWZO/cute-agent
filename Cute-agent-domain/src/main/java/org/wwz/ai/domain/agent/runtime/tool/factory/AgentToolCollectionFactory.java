@@ -46,6 +46,7 @@ import org.wwz.ai.domain.agent.runtime.tool.browser.AgentBrowserTool;
 import org.wwz.ai.domain.agent.runtime.tool.common.WebFetchTool;
 import org.wwz.ai.domain.agent.runtime.tool.common.WebSearchTool;
 import org.wwz.ai.domain.agent.runtime.tool.common.mcp.ListMcpResourcesTool;
+import org.wwz.ai.domain.agent.runtime.tool.common.mcp.ListMcpResourceTemplatesTool;
 import org.wwz.ai.domain.agent.runtime.tool.common.mcp.McpToolNames;
 import org.wwz.ai.domain.agent.runtime.tool.common.mcp.ReadMcpResourceTool;
 import org.wwz.ai.domain.agent.runtime.tool.common.mcp.ToolCallTool;
@@ -422,12 +423,15 @@ public class AgentToolCollectionFactory {
         } catch (Exception e) {
             log.debug("{} probe mcp resources failed: {}", agentContext.getRequestId(), e.getMessage());
         }
-        // 始终注册 list/read：无资源时返回空列表，避免能力探测抖动导致工具集签名抖动。
+        // 始终注册 list/read/templates：无资源时返回空列表，避免能力探测抖动导致工具集签名抖动。
         ListMcpResourcesTool listMcpResourcesTool = new ListMcpResourcesTool();
         toolCollection.addTool(listMcpResourcesTool);
 
         ReadMcpResourceTool readMcpResourceTool = new ReadMcpResourceTool();
         toolCollection.addTool(readMcpResourceTool);
+
+        ListMcpResourceTemplatesTool listMcpResourceTemplatesTool = new ListMcpResourceTemplatesTool();
+        toolCollection.addTool(listMcpResourceTemplatesTool);
 
         if (hasResources) {
             log.info("{} MCP resource tools registered (resources present)", agentContext.getRequestId());

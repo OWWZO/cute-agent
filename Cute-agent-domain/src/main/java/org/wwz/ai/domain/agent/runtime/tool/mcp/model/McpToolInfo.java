@@ -57,6 +57,11 @@ public class McpToolInfo {
     private String serverKey;
 
     /**
+     * 服务可读名称（配置里的 mcpName），只用于展示。
+     */
+    private String serverName;
+
+    /**
      * 是否始终加载（不走 ToolSearch 延迟）。
      */
     private Boolean alwaysLoad;

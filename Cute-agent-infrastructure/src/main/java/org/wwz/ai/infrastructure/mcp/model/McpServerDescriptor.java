@@ -51,6 +51,11 @@ public class McpServerDescriptor {
     private String serverKey;
 
     /**
+     * 服务可读名称（配置里的 mcpName），只用于展示，不参与工具名解析。
+     */
+    private String serverName;
+
+    /**
      * HTTP 类协议的基础地址。
      */
     private String baseUri;

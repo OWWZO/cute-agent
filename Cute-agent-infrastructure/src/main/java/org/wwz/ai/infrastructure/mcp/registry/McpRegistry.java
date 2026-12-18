@@ -12,6 +12,7 @@ import org.springframework.ai.tool.ToolCallback;
 import org.springframework.stereotype.Service;
 import org.wwz.ai.domain.agent.model.valobj.AiClientToolMcpVO;
 import org.wwz.ai.domain.agent.runtime.tool.mcp.model.McpResourceInfo;
+import org.wwz.ai.domain.agent.runtime.tool.mcp.model.McpResourceTemplateInfo;
 import org.wwz.ai.domain.agent.runtime.tool.mcp.model.McpCapability;
 import org.wwz.ai.domain.agent.runtime.tool.mcp.model.McpClientScope;
 import org.wwz.ai.domain.agent.runtime.tool.mcp.model.McpCompletionResult;
@@ -98,6 +99,11 @@ public class McpRegistry implements McpToolExecutor, McpPromptCatalog {
      * Resource 发现结果缓存：key 为 mcpId。
      */
     private final Map<String, List<McpResourceInfo>> resourceCache = new ConcurrentHashMap<>();
+
+    /**
+     * Resource Template 发现结果缓存：key 为 mcpId。
+     */
+    private final Map<String, List<McpResourceTemplateInfo>> resourceTemplateCache = new ConcurrentHashMap<>();
 
     /**
      * 是否具备 resources 能力：key 为 mcpId。
@@ -248,6 +254,40 @@ public class McpRegistry implements McpToolExecutor, McpPromptCatalog {
         }
         ensureMcpsLoaded(Collections.singletonList(mcpId));
         List<McpResourceInfo> cached = resourceCache.get(mcpId);
+        return cached == null ? Collections.emptyList() : List.copyOf(cached);
+    }
+
+    /**
+     * 全局启用 MCP 的 resource templates 列表。
+     */
+    @Override
+    public List<McpResourceTemplateInfo> listGlobalEnabledResourceTemplates() {
+        ensureGlobalMcpsLoaded();
+        List<McpResourceTemplateInfo> templates = new ArrayList<>();
+        for (String mcpId : globalEnabledMcpIds) {
+            List<McpResourceTemplateInfo> one = resourceTemplateCache.get(mcpId);
+            if (one != null && !one.isEmpty()) {
+                templates.addAll(one);
+            }
+        }
+        return templates;
+    }
+
+    /**
+     * 按 mcpId 或 serverKey 过滤 resource templates；blank 时返回全局。
+     */
+    @Override
+    public List<McpResourceTemplateInfo> listResourceTemplates(String serverOrMcpId) {
+        ensureGlobalMcpsLoaded();
+        if (StringUtils.isBlank(serverOrMcpId)) {
+            return listGlobalEnabledResourceTemplates();
+        }
+        String mcpId = resolveMcpId(serverOrMcpId);
+        if (StringUtils.isBlank(mcpId)) {
+            return Collections.emptyList();
+        }
+        ensureMcpsLoaded(Collections.singletonList(mcpId));
+        List<McpResourceTemplateInfo> cached = resourceTemplateCache.get(mcpId);
         return cached == null ? Collections.emptyList() : List.copyOf(cached);
     }
 
@@ -918,6 +958,7 @@ public class McpRegistry implements McpToolExecutor, McpPromptCatalog {
                 McpClientRuntime runtime = runtimeFactory.createRuntime(descriptor);
                 List<McpToolInfo> tools = discoverTools(runtime);
                 ResourceDiscovery resourceDiscovery = discoverResources(runtime);
+                List<McpResourceTemplateInfo> resourceTemplates = discoverResourceTemplates(runtime);
                 McpCapabilitySnapshot capabilitySnapshot = inspectCapabilities(runtime, tools, resourceDiscovery);
                 if (!capabilitySnapshot.active()) {
                     closeRuntimeQuietly(runtime);
@@ -928,6 +969,7 @@ public class McpRegistry implements McpToolExecutor, McpPromptCatalog {
                 McpClientRuntime oldRuntime = runtimeCache.put(mcpVO.getMcpId(), runtime);
                 toolCache.put(mcpVO.getMcpId(), tools);
                 resourceCache.put(mcpVO.getMcpId(), resourceDiscovery.resources());
+                resourceTemplateCache.put(mcpVO.getMcpId(), resourceTemplates);
                 resourceCapabilityCache.put(mcpVO.getMcpId(), resourceDiscovery.supported());
                 capabilitySnapshots.put(mcpVO.getMcpId(), capabilitySnapshot);
                 toolCallbackCache.remove(mcpVO.getMcpId());
@@ -935,8 +977,9 @@ public class McpRegistry implements McpToolExecutor, McpPromptCatalog {
                 cancelCooldownProbe(mcpVO.getMcpId());
 
                 closeQuietly(oldRuntime, runtime);
-                log.info("MCP 预热成功: mcpId={}, toolCount={}, resourceCount={}, resourcesSupported={}",
-                        mcpVO.getMcpId(), tools.size(), resourceDiscovery.resources().size(), resourceDiscovery.supported());
+                log.info("MCP 预热成功: mcpId={}, toolCount={}, resourceCount={}, resourceTemplateCount={}, resourcesSupported={}",
+                        mcpVO.getMcpId(), tools.size(), resourceDiscovery.resources().size(),
+                        resourceTemplates.size(), resourceDiscovery.supported());
             } catch (Exception e) {
                 enterCooldown(mcpVO.getMcpId(), "CONNECT_FAILED", e.getMessage(), mcpVO.getCooldownSeconds());
                 log.error("MCP 预热失败: mcpId={}, reason={}", mcpVO.getMcpId(), e.getMessage(), e);
@@ -984,6 +1027,7 @@ public class McpRegistry implements McpToolExecutor, McpPromptCatalog {
         McpServerDescriptor.McpServerDescriptorBuilder builder = McpServerDescriptor.builder()
                 .mcpId(mcpVO.getMcpId())
                 .serverKey(serverKey)
+                .serverName(mcpVO.getMcpName())
                 .transportType(mcpVO.getTransportType())
                 .requestTimeout(mcpVO.getRequestTimeout())
                 .clientScope(McpClientScope.fromValue(mcpVO.getClientScope()))
@@ -1083,6 +1127,7 @@ public class McpRegistry implements McpToolExecutor, McpPromptCatalog {
         McpClientRuntime staleRuntime = runtimeCache.remove(mcpId);
         toolCache.remove(mcpId);
         resourceCache.remove(mcpId);
+        resourceTemplateCache.remove(mcpId);
         resourceCapabilityCache.remove(mcpId);
         capabilitySnapshots.remove(mcpId);
         toolCallbackCache.remove(mcpId);
@@ -1201,6 +1246,7 @@ public class McpRegistry implements McpToolExecutor, McpPromptCatalog {
                 .parameters(parameters)
                 .transportType(descriptor.getTransportType())
                 .serverKey(serverKey)
+                .serverName(StringUtils.defaultIfBlank(descriptor.getServerName(), serverKey))
                 .alwaysLoad(alwaysLoad)
                 .searchHint(searchHint)
                 .readOnlyHint(readOnly)
@@ -1247,6 +1293,63 @@ public class McpRegistry implements McpToolExecutor, McpPromptCatalog {
             runtime.getLock().unlock();
         }
         return new ResourceDiscovery(supported, List.copyOf(resources));
+    }
+
+    /**
+     * 发现 resource URI 模板；服务未声明 resources 或未实现模板方法时降级为空列表。
+     */
+    private List<McpResourceTemplateInfo> discoverResourceTemplates(McpClientRuntime runtime) {
+        String mcpId = runtime.getDescriptor() != null ? runtime.getDescriptor().getMcpId() : "unknown";
+        try {
+            McpSchema.ServerCapabilities capabilities = runtime.getSyncClient().getServerCapabilities();
+            if (capabilities == null || capabilities.resources() == null) {
+                return List.of();
+            }
+        } catch (Exception e) {
+            log.debug("读取 MCP resources 能力失败，跳过 templates 发现: mcpId={}, reason={}", mcpId, e.getMessage());
+            return List.of();
+        }
+
+        Set<McpResourceTemplateInfo> templates = new LinkedHashSet<>();
+        Set<String> seenCursors = new LinkedHashSet<>();
+        int pages = 0;
+        runtime.getLock().lock();
+        try {
+            String cursor = null;
+            do {
+                if (++pages > 100) {
+                    log.debug("MCP resources/templates/list 分页超过保护上限，停止拉取: mcpId={}", mcpId);
+                    break;
+                }
+                McpSchema.ListResourceTemplatesResult result = StringUtils.isBlank(cursor)
+                        ? runtime.getSyncClient().listResourceTemplates()
+                        : runtime.getSyncClient().listResourceTemplates(cursor);
+                if (result == null || result.resourceTemplates() == null || result.resourceTemplates().isEmpty()) {
+                    break;
+                }
+                for (McpSchema.ResourceTemplate template : result.resourceTemplates()) {
+                    if (template != null) {
+                        templates.add(toResourceTemplateInfo(runtime.getDescriptor(), template));
+                    }
+                }
+                String nextCursor = result.nextCursor();
+                if (StringUtils.isBlank(nextCursor)) {
+                    break;
+                }
+                if (!seenCursors.add(nextCursor)) {
+                    log.debug("MCP resources/templates/list 返回重复 cursor，停止拉取: mcpId={}, cursor={}",
+                            mcpId, nextCursor);
+                    break;
+                }
+                cursor = nextCursor;
+            } while (true);
+        } catch (Exception e) {
+            log.debug("MCP resources/templates/list 失败（已忽略）: mcpId={}, reason={}", mcpId, e.getMessage());
+            return List.of();
+        } finally {
+            runtime.getLock().unlock();
+        }
+        return List.copyOf(templates);
     }
 
     private McpCapabilitySnapshot inspectCapabilities(McpClientRuntime runtime,
@@ -1318,6 +1421,19 @@ public class McpRegistry implements McpToolExecutor, McpPromptCatalog {
                 .description(resource.description())
                 .mimeType(resource.mimeType())
                 .size(resource.size())
+                .build();
+    }
+
+    private McpResourceTemplateInfo toResourceTemplateInfo(McpServerDescriptor descriptor,
+                                                           McpSchema.ResourceTemplate template) {
+        return McpResourceTemplateInfo.builder()
+                .mcpId(descriptor.getMcpId())
+                .serverKey(descriptor.resolveServerKey())
+                .uriTemplate(template.uriTemplate())
+                .name(template.name())
+                .title(template.title())
+                .description(template.description())
+                .mimeType(template.mimeType())
                 .build();
     }
 
@@ -1556,6 +1672,7 @@ public class McpRegistry implements McpToolExecutor, McpPromptCatalog {
                 .serverUrl(descriptor.getServerUrl())
                 .transportType(descriptor.getTransportType())
                 .serverKey(descriptor.getServerKey())
+                .serverName(descriptor.getServerName())
                 .baseUri(descriptor.getBaseUri())
                 .endpoint(descriptor.getEndpoint())
                 .requestTimeout(descriptor.getRequestTimeout())

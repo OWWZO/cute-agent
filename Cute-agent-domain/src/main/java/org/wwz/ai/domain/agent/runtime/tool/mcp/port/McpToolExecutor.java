@@ -1,6 +1,7 @@
 package org.wwz.ai.domain.agent.runtime.tool.mcp.port;
 
 import org.wwz.ai.domain.agent.runtime.tool.mcp.model.McpResourceInfo;
+import org.wwz.ai.domain.agent.runtime.tool.mcp.model.McpResourceTemplateInfo;
 import org.wwz.ai.domain.agent.runtime.tool.mcp.model.McpToolInfo;
 import org.wwz.ai.domain.agent.runtime.agent.AgentContext;
 import org.wwz.ai.domain.agent.runtime.askuser.McpInput;
@@ -25,6 +26,10 @@ public interface McpToolExecutor {
     List<McpResourceInfo> listResourcesByMcpIds(List<String> mcpIds);
 
     List<McpResourceInfo> listResources(String serverOrMcpId);
+
+    List<McpResourceTemplateInfo> listGlobalEnabledResourceTemplates();
+
+    List<McpResourceTemplateInfo> listResourceTemplates(String serverOrMcpId);
 
     boolean hasAnyResources();
 

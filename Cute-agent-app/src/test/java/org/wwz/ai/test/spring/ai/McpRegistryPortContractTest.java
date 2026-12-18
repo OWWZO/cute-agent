@@ -29,6 +29,7 @@ public class McpRegistryPortContractTest {
 
         Assert.assertTrue(executor.listGlobalEnabledTools().isEmpty());
         Assert.assertTrue(executor.listGlobalEnabledResources().isEmpty());
+        Assert.assertTrue(executor.listGlobalEnabledResourceTemplates().isEmpty());
         Assert.assertFalse(executor.hasAnyResources());
         Mockito.verify(configRepository, Mockito.times(1)).findEnabled();
     }

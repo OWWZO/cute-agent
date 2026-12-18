@@ -24,6 +24,10 @@ superseded_by:
 
 MCP 的核心在 `McpRegistry`：它加载配置、刷新单个服务、列出全局或指定 mcpIds 的工具/资源/prompt，并把工具转成 Spring AI `ToolCallback`。`McpClientFactory` 负责创建 SSE、stdio、streamable HTTP 三类 runtime。
 
+MCP 预热按服务分别发现 `tools/list`、`resources/list` 和 `resources/templates/list`，结果按 `mcpId` 缓存在 `toolCache` / `resourceCache` / `resourceTemplateCache`。资源模板只在服务声明 `resources` 能力时拉取，支持 cursor 分页和重复 cursor / 页数保护；服务未实现模板方法或调用失败时降级为空列表，不影响工具预热和静态资源列表。模型侧通过 `ListMcpResourceTemplates` 查看 `uriTemplate`，填入参数生成具体 URI 后再调用 `ReadMcpResource` 读取内容；模板本身不承载内容，也不新增执行型 MCP 方法。
+
+工具名是 `mcp__{serverKey}__{tool}`，其中 `serverKey` 经 `McpToolNamePolicy.normalizeSegment` 归一化为 ASCII 片段：非 `[a-zA-Z0-9_-]` 替换为下划线、折叠连续下划线、去掉首尾下划线；纯中文名这类归一化后为空的片段回退成稳定哈希（如 `sjxj4dp`）。因此 FQ 名只用于路由，不能反解展示名。可读服务名（配置里的 `mcpName`）随 `McpToolInfo.serverName` / `McpServerDescriptor.serverName` 传递，并写入工具行 `input.__mcpServerName`；工具说明写入 `input.__toolDescription`，两者都只用于前端卡片，不进入模型参数。
+
 工具结果通过 `ToolObservationFormatter` 统一格式化。它的重要性不在“拼字符串”，而在于控制模型看到什么：成功/失败、结构化结果、截断、敏感信息、预算占用都在这里收敛。
 
 Code Mode 由 `GraalJsCodeModeExecutor` 执行，`WorkspaceCodeCapability` 暴露受限的 workspace 读写能力。它不是任意 JS 沙箱逃逸通道，而是受 properties、workspace root、intent 记录约束的受控执行面。
@@ -97,6 +101,8 @@ Code Mode 由 `GraalJsCodeModeExecutor` 执行，`WorkspaceCodeCapability` 暴�
   - `Cute-agent-infrastructure/src/main/java/org/wwz/ai/infrastructure/codemode/GraalJsCodeModeExecutor.java`
 - 保护测试：
   - `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/ToolObservationFormatterTest.java`
+  - `Cute-agent-domain/src/test/java/org/wwz/ai/domain/agent/runtime/tool/common/mcp/ListMcpResourceTemplatesToolTest.java`
+  - `Cute-agent-infrastructure/src/test/java/org/wwz/ai/infrastructure/mcp/registry/McpRegistryResourceTemplateTest.java`
   - `Cute-agent-app/src/test/java/org/wwz/ai/test/spring/ai/AgentToolCollectionFactoryTest.java`
   - `Cute-agent-domain/src/test/java/org/wwz/ai/domain/agent/runtime/agent/ToolExecutionPipelineMcpCooldownTest.java`
   - `Cute-agent-app/src/test/java/org/wwz/ai/test/domain/GraalJsCodeModeExecutorTest.java`
