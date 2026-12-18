@@ -14,9 +14,11 @@ import org.wwz.ai.domain.agent.runtime.dto.tool.ToolCall;
 import org.wwz.ai.domain.agent.runtime.tool.ToolCollection;
 import org.wwz.ai.domain.agent.runtime.tool.deferred.DeferredToolCatalog;
 import org.wwz.ai.domain.agent.runtime.tool.deferred.DeferredToolSource;
+import org.wwz.ai.domain.agent.runtime.tool.mcp.model.McpToolInfo;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -31,9 +33,19 @@ import java.util.Map;
 final class ToolLedgerRecorder {
 
     private static final ObjectMapper JSON = new ObjectMapper();
+    private static final String TOOL_DESCRIPTION_KEY = "__toolDescription";
+    private static final String MCP_SERVER_NAME_KEY = "__mcpServerName";
 
     private final BaseAgent agent;
     private final ToolTimingTracker timings;
+    /**
+     * MCP 展示元数据按工具名缓存。
+     *
+     * <p>终态帧到达时工具可能已从运行时注册表移除（冷却、刷新、ToolSearch 回收），
+     * 若每次都回查注册表，同一行会从“高德地图”退化成归一化片段。元数据只随工具名变化，
+     * 用工具名缓存既稳定又不需要按行保存。</p>
+     */
+    private final Map<String, McpToolInfo> mcpInfoCache = new ConcurrentHashMap<>();
 
     ToolLedgerRecorder(BaseAgent agent, ToolTimingTracker timings) {
         this.agent = agent;
@@ -102,6 +114,10 @@ final class ToolLedgerRecorder {
             }
             ToolDispatch dispatch = dispatches == null ? null : dispatches.get(command.getId());
             String toolName = dispatch == null ? command.getFunction().getName() : dispatch.toolName;
+            String rawInputJson = dispatch == null
+                    ? ToolCallJson.normalize(command.getFunction().getArguments())
+                    : dispatch.inputJson;
+            String inputJson = enrichInput(toolName, rawInputJson);
             items.add(ToolInvocationBatchStartRecord.Item.builder()
                     .toolCallId(command.getId())
                     .parentToolCallId(context.getParentToolUseId())
@@ -111,8 +127,7 @@ final class ToolLedgerRecorder {
                     .dispatchIndex(dispatchIndex++)
                     .toolName(toolName)
                     .toolProvider(providerOf(toolName))
-                    .inputJson(dispatch == null ? ToolCallJson.normalize(command.getFunction().getArguments())
-                            : dispatch.inputJson)
+                    .inputJson(inputJson)
                     .startedAt(timings.resolve(command).getStartedAt())
                     .build());
         }
@@ -261,6 +276,68 @@ final class ToolLedgerRecorder {
             }
         }
         return ExecutionLedgerConstants.TOOL_PROVIDER_LOCAL;
+    }
+
+    /**
+     * MCP 工具说明和服务可读名只存在于运行时注册表，账本行本身只保存工具名。
+     * 预登记时把这两项写进 input 元数据，冷回放才能重建“调用详情”和正确的服务名，
+     * 同时不让前端为了展示字段回头请求 MCP 注册表。
+     */
+    String enrichInput(String toolName, String inputJson) {
+        McpToolInfo info = mcpToolInfo(toolName);
+        if (info == null) {
+            return inputJson;
+        }
+        try {
+            Map<String, Object> input = StringUtils.isBlank(inputJson)
+                    ? new LinkedHashMap<>()
+                    : JSON.readValue(inputJson, Map.class);
+            boolean changed = false;
+            if (StringUtils.isNotBlank(info.getDesc())
+                    && !input.containsKey(TOOL_DESCRIPTION_KEY)) {
+                input.put(TOOL_DESCRIPTION_KEY, info.getDesc());
+                changed = true;
+            }
+            if (StringUtils.isNotBlank(info.getServerName())
+                    && !input.containsKey(MCP_SERVER_NAME_KEY)) {
+                input.put(MCP_SERVER_NAME_KEY, info.getServerName());
+                changed = true;
+            }
+            return changed ? JSON.writeValueAsString(input) : inputJson;
+        } catch (Exception e) {
+            log.debug("mcp tool display metadata skipped, tool={}, reason={}",
+                    toolName, e.getMessage());
+            return inputJson;
+        }
+    }
+
+    private McpToolInfo mcpToolInfo(String toolName) {
+        McpToolInfo cached = mcpInfoCache.get(toolName);
+        if (cached != null) {
+            return cached;
+        }
+        ToolCollection availableTools = agent.getAvailableTools();
+        if (availableTools == null || StringUtils.isBlank(toolName)) {
+            return null;
+        }
+        McpToolInfo info = availableTools.getMcpTool(toolName);
+        if (info != null) {
+            mcpInfoCache.put(toolName, info);
+            return info;
+        }
+        DeferredToolCatalog catalog = availableTools.getDeferredToolCatalog();
+        if (catalog == null) {
+            return null;
+        }
+        var entry = catalog.get(toolName);
+        if (entry == null || entry.getSource() != DeferredToolSource.MCP) {
+            return null;
+        }
+        McpToolInfo resolved = entry.getMcpToolInfo();
+        if (resolved != null) {
+            mcpInfoCache.put(toolName, resolved);
+        }
+        return resolved;
     }
 
     private static String resolveStorageKey(File file) {

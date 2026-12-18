@@ -1,9 +1,11 @@
 package org.wwz.ai.application.agent.conversation;
 
+import com.alibaba.fastjson.JSON;
 import org.apache.commons.lang3.StringUtils;
 import org.wwz.ai.domain.agent.conversation.ConversationRow;
 import org.wwz.ai.domain.agent.conversation.ConversationRowKind;
 import org.wwz.ai.domain.agent.conversation.ConversationRowStatus;
+import org.wwz.ai.domain.agent.conversation.display.ToolDisplayProjector;
 import org.wwz.ai.domain.agent.ledger.model.SubagentDirectoryEntry;
 
 import java.util.ArrayList;
@@ -934,6 +936,9 @@ public final class SessionProjection {
 
     private ConversationRow merge(ConversationRow existing, ConversationRow incoming) {
         Map<String, Object> payload = mergePayload(existing, incoming);
+        ConversationRowKind kind = mergeKind(existing.getKind(), incoming.getKind());
+        ConversationRowStatus status = mergeStatus(existing.getStatus(), incoming.getStatus());
+        payload = reprojectMcpDisplay(payload, status);
         return ConversationRow.builder()
                 .protocolVersion(incoming.getProtocolVersion())
                 .rowId(existing.getRowId())
@@ -943,8 +948,8 @@ public final class SessionProjection {
                 .turnId(incoming.getTurnId())
                 .assistantResponseId(StringUtils.defaultIfBlank(
                         incoming.getAssistantResponseId(), existing.getAssistantResponseId()))
-                .kind(mergeKind(existing.getKind(), incoming.getKind()))
-                .status(mergeStatus(existing.getStatus(), incoming.getStatus()))
+                .kind(kind)
+                .status(status)
                 .orderKey(existing.getOrderKey() > 0 ? existing.getOrderKey() : incoming.getOrderKey())
                 .parentRowId(StringUtils.defaultIfBlank(
                         incoming.getParentRowId(), existing.getParentRowId()))
@@ -952,6 +957,50 @@ public final class SessionProjection {
                 .updatedAt(StringUtils.defaultIfBlank(incoming.getUpdatedAt(), existing.getUpdatedAt()))
                 .payload(payload)
                 .build();
+    }
+
+    /**
+     * MCP 工具行由多帧拼成（ToolCall 包装帧 + 解包后的真实工具帧），
+     * 每帧各自算出的 display 只对当帧事实成立。合并后按合并事实重投影一次，
+     * 否则卡片会停在“先到的那一帧”上，服务名退化成归一化片段。
+     */
+    private Map<String, Object> reprojectMcpDisplay(Map<String, Object> payload,
+                                                    ConversationRowStatus status) {
+        if (payload == null) {
+            return payload;
+        }
+        String toolName = String.valueOf(payload.get("toolName"));
+        if (StringUtils.isBlank(toolName) || !toolName.startsWith("mcp__")) {
+            return payload;
+        }
+        Object outputRaw = payload.get("output");
+        Map<String, Object> output = new LinkedHashMap<>();
+        if (outputRaw instanceof Map<?, ?> map) {
+            map.forEach((key, value) -> output.put(String.valueOf(key), value));
+        }
+        String text = StringUtils.defaultString(String.valueOf(output.get("text")));
+        if ("null".equals(text)) {
+            text = "";
+        }
+        ToolDisplayProjector.Projection projection = ToolDisplayProjector.project(
+                toolName,
+                payload.get("input"),
+                text,
+                null,
+                Map.of(),
+                status == ConversationRowStatus.RUNNING,
+                status == ConversationRowStatus.FAILED
+        );
+        output.put("text", StringUtils.defaultString(projection.text()));
+        output.put("display", projection.display());
+        if (projection.truncated()) {
+            output.put("truncated", true);
+        } else {
+            output.remove("truncated");
+        }
+        Map<String, Object> updated = new LinkedHashMap<>(payload);
+        updated.put("output", output);
+        return updated;
     }
 
     /**
@@ -973,7 +1022,49 @@ public final class SessionProjection {
                 merged.put(key, value);
             }
         });
+        preserveToolDisplayMetadata(existing.getPayload(), merged);
         return merged;
+    }
+
+    /**
+     * 展示元数据是行级事实：首帧注入后，后续只带原始参数的帧不能把它覆盖掉，
+     * 否则实时卡片会在终态从“高德地图”退回归一化片段。
+     */
+    private void preserveToolDisplayMetadata(Map<String, Object> existingPayload,
+                                             Map<String, Object> merged) {
+        // 只处理结构化 input；inputText 必须保持原始字符串，卡片摘要依赖它。
+        Map<String, Object> source = asMetadataMap(existingPayload.get("input"));
+        if (source == null || source.isEmpty()) {
+            return;
+        }
+        Map<String, Object> target = asMetadataMap(merged.get("input"));
+        if (target == null) {
+            return;
+        }
+        source.forEach(target::putIfAbsent);
+        merged.put("input", target);
+    }
+
+    private Map<String, Object> asMetadataMap(Object value) {
+        if (value instanceof Map<?, ?> map) {
+            Map<String, Object> copy = new LinkedHashMap<>();
+            map.forEach((key, item) -> copy.put(String.valueOf(key), item));
+            return copy;
+        }
+        if (!(value instanceof String text) || StringUtils.isBlank(text)) {
+            return null;
+        }
+        try {
+            Map<?, ?> parsed = JSON.parseObject(text, Map.class);
+            if (parsed == null) {
+                return null;
+            }
+            Map<String, Object> copy = new LinkedHashMap<>();
+            parsed.forEach((key, item) -> copy.put(String.valueOf(key), item));
+            return copy;
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     private boolean isMeaningful(Object value) {

@@ -19,6 +19,8 @@ public class AgentStreamContractTest {
                 .sessionId("session-1")
                 .query("hello")
                 .sessionFiles(List.of(GptQueryRequestVO.FileReferenceVO.builder()
+                        .slot(1)
+                        .kind("image")
                         .fileName("input.txt")
                         .relativePath("nested/input.txt")
                         .resourceKey("resource-1")
@@ -29,6 +31,8 @@ public class AgentStreamContractTest {
 
         Assert.assertEquals("req-1", command.getRequestId());
         Assert.assertEquals("hello", command.getQuery());
+        Assert.assertEquals(Integer.valueOf(1), command.getSessionFiles().get(0).getSlot());
+        Assert.assertEquals("image", command.getSessionFiles().get(0).getAssetKind());
         Assert.assertEquals("resource-1", command.getSessionFiles().get(0).getResourceKey());
         Assert.assertEquals("nested/input.txt", command.getSessionFiles().get(0).getRelativePath());
         Assert.assertEquals("org.wwz.ai.application.agent.query.GptQueryCommand",

@@ -6,6 +6,7 @@ import org.wwz.ai.application.agent.stream.AgentSessionStreamFrame;
 import org.wwz.ai.domain.agent.conversation.ConversationRow;
 import org.wwz.ai.domain.agent.conversation.ConversationRowKind;
 import org.wwz.ai.domain.agent.conversation.ConversationRowStatus;
+import org.wwz.ai.domain.agent.conversation.display.ToolDisplay;
 import org.wwz.ai.domain.agent.ledger.model.DialogueRunView;
 import org.wwz.ai.domain.agent.ledger.model.ExecutionLedgerConstants;
 import org.wwz.ai.domain.agent.ledger.timeline.TimelineItemView;
@@ -621,6 +622,85 @@ public class ConversationLiveProjectorTest {
                 fixture.projection.row("tool:call-1").getStatus());
         Assert.assertEquals("Bash",
                 fixture.projection.row("tool:call-1").getPayload().get("toolName"));
+    }
+
+    /**
+     * MCP 卡片由 ToolCall 包装帧和真实 MCP 帧拼成：服务可读名只在首帧的 input 元数据里，
+     * 终态帧只带原始参数。合并后必须按合并事实重投影 display，否则卡片头会退回归一化片段。
+     */
+    @Test
+    public void mcpCardKeepsReadableServerNameAcrossTerminalFrame() {
+        Fixture fixture = new Fixture();
+
+        fixture.projector.onFrame(toolFrame(
+                "req-1", 1, "tool_call",
+                Map.of(
+                        "toolCallId", "call-1",
+                        "streamToolKey", "stream:mcp",
+                        "toolName", "mcp__sjxj4dp__maps_weather",
+                        "input", Map.of(
+                                "city", "北京",
+                                "__mcpServerName", "高德地图",
+                                "__toolDescription", "查询城市天气"
+                        )
+                ),
+                "running", "查天气"));
+
+        fixture.projector.onFrame(toolFrame(
+                "req-1", 2, "tool_result",
+                Map.of(
+                        "toolCallId", "call-1",
+                        "toolName", "mcp__sjxj4dp__maps_weather",
+                        "input", Map.of("city", "北京"),
+                        "toolResult", "晴"
+                ),
+                "success", "查天气"));
+
+        Map<String, Object> payload = fixture.projection.row("tool:call-1").getPayload();
+        Map<?, ?> input = (Map<?, ?>) payload.get("input");
+        Assert.assertEquals("北京", input.get("city"));
+        Map<?, ?> output = (Map<?, ?>) payload.get("output");
+        ToolDisplay.Mcp display = (ToolDisplay.Mcp) output.get("display");
+        Assert.assertEquals("高德地图", display.serverName());
+        Assert.assertEquals("maps_weather", display.toolName());
+        Assert.assertEquals(Map.of("city", "北京"), display.parameters());
+    }
+
+    @Test
+    public void planApprovalHitlReplacesRunningExitPlanModeToolRow() {
+        Fixture fixture = new Fixture();
+
+        fixture.projector.onFrame(toolFrame(
+                "req-1", 1, "tool_call",
+                Map.of(
+                        "toolCallId", "call-plan-1",
+                        "streamToolKey", "call-plan-1",
+                        "toolName", "ExitPlanMode",
+                        "input", Map.of("plan", "## Plan A")
+                ),
+                "running", "写个计划"));
+
+        Assert.assertEquals(1, toolRows(fixture));
+        Assert.assertNotNull(fixture.projection.row("tool:call-plan-1"));
+
+        fixture.projector.onFrame(toolFrame(
+                "req-1", 2, "plan_approval",
+                Map.of(
+                        "approvalId", "pa-1",
+                        "toolCallId", "call-plan-1",
+                        "planContent", "## Plan A",
+                        "planFilePath", ".cute/plan.md",
+                        "status", "pending"
+                ),
+                "waiting_input", "写个计划"));
+
+        Assert.assertEquals(0, toolRows(fixture));
+        Assert.assertNull(fixture.projection.row("tool:call-plan-1"));
+        ConversationRow hitl = fixture.projection.row("hitl:pa-1");
+        Assert.assertNotNull(hitl);
+        Assert.assertEquals("plan_approval", hitl.getPayload().get("interactionType"));
+        Assert.assertEquals("call-plan-1", hitl.getPayload().get("toolCallId"));
+        Assert.assertEquals("## Plan A", hitl.getPayload().get("planContent"));
     }
 
     private long toolRows(Fixture fixture) {

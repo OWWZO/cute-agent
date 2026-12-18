@@ -415,7 +415,7 @@ public class ConversationRowMapperTest {
     }
 
     @Test
-    public void sendMessageOnlyResumedBackgroundProjectsAgentCard() {
+    public void sendMessageProjectsMessageCardForQueuedAndResumed() {
         Map<String, Object> queued = resultMap("tool_result", null);
         queued.put("toolName", "SendMessage");
         queued.put("toolCallId", "call-sm-queued");
@@ -442,15 +442,22 @@ public class ConversationRowMapperTest {
                 )
         );
 
-        Assert.assertEquals("text", displayKind(rows.get(0)));
-        Assert.assertEquals("agent", displayKind(rows.get(1)));
+        Assert.assertEquals("message", displayKind(rows.get(0)));
+        Assert.assertEquals("message", displayKind(rows.get(1)));
+        ToolDisplay.Message queuedDisplay = (ToolDisplay.Message) display(rows.get(0));
+        ToolDisplay.Message resumedDisplay = (ToolDisplay.Message) display(rows.get(1));
+        Assert.assertEquals("queued", queuedDisplay.status());
+        Assert.assertEquals("resumed_background", resumedDisplay.status());
+        Assert.assertEquals("agent-1", resumedDisplay.to());
     }
 
     @Test
     public void hitlRowCarriesSelfContainedPlanApprovalPayload() {
         Map<String, Object> task = resultMap("plan_approval", null);
         task.put("approvalId", "pa-1");
+        task.put("toolCallId", "call-plan-1");
         task.put("planContent", "## Plan");
+        task.put("editedPlanContent", "## Plan edited");
         task.put("planFilePath", "/tmp/plan.md");
         task.put("status", "pending");
 
@@ -463,7 +470,9 @@ public class ConversationRowMapperTest {
         Assert.assertEquals(ConversationRowKind.HITL, row.getKind());
         Assert.assertEquals("plan_approval", row.getPayload().get("interactionType"));
         Assert.assertEquals("pa-1", row.getPayload().get("approvalId"));
+        Assert.assertEquals("call-plan-1", row.getPayload().get("toolCallId"));
         Assert.assertEquals("## Plan", row.getPayload().get("planContent"));
+        Assert.assertEquals("## Plan edited", row.getPayload().get("editedPlanContent"));
         Assert.assertEquals("/tmp/plan.md", row.getPayload().get("planFilePath"));
         Assert.assertEquals("pending", row.getPayload().get("hitlStatus"));
         Assert.assertEquals(false, row.getPayload().get("resolved"));

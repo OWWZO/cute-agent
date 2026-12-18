@@ -23,6 +23,7 @@ import org.wwz.ai.domain.agent.ledger.model.DialogueRunView;
 import org.wwz.ai.domain.agent.ledger.model.DialogueSessionView;
 import org.wwz.ai.domain.agent.ledger.model.ExecutionLedgerConstants;
 import org.wwz.ai.domain.agent.ledger.model.RunCursor;
+import org.wwz.ai.domain.agent.ledger.replay.ArtifactRelativePath;
 import org.wwz.ai.domain.agent.ledger.replay.ConversationHistoryReplayService;
 import org.wwz.ai.domain.agent.ledger.timeline.StreamPayloadResolver;
 import org.wwz.ai.domain.agent.ledger.timeline.TimelineItemView;
@@ -1445,7 +1446,9 @@ public class SessionProjectionService {
             attachment.put("downloadUrl", StringUtils.defaultString(artifact.getDownloadUrl()));
             attachment.put("type", StringUtils.defaultString(artifact.getMimeType()));
             attachment.put("size", artifact.getFileSize() == null ? 0L : artifact.getFileSize());
-            attachment.put("relativePath", StringUtils.defaultString(artifact.getStorageKey()));
+            attachment.put("relativePath", StringUtils.defaultIfBlank(
+                    ArtifactRelativePath.resolve(artifact),
+                    StringUtils.defaultString(artifact.getStorageKey())));
             attachments.add(attachment);
         }
         return attachments;

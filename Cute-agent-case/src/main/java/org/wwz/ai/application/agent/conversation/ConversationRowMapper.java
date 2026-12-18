@@ -34,6 +34,13 @@ public final class ConversationRowMapper {
     private static final String UNKNOWN_LOGICAL_TYPE = "unknown";
 
     /**
+     * 展示元数据由外层工具帧注入；实时帧的 {@code toolResult} 内层会覆盖同名字段，
+     * 这里显式回填，保证实时卡片与刷新后的账本投影一致。
+     */
+    private static final List<String> DISPLAY_METADATA_KEYS = List.of(
+            "__toolDescription", "__mcpServerName");
+
+    /**
      * 索引型文件事件：只同步 workspace 文件树，不再单独成卡。
      *
      * <p>CLI / browser / code_mode 的产物是“工具执行过程中的文件”，
@@ -568,6 +575,7 @@ public final class ConversationRowMapper {
                         firstValueFrom(toolViews, "toolName", "displayName"));
                 Object inputValue = firstValueFrom(
                         toolViews, "toolParam", "input", "arguments");
+                inputValue = withDisplayMetadata(inputValue, toolViews);
                 Object outputValue = firstValueFrom(
                         toolViews, "toolResult", "result", "output");
                 Object artifactsValue = firstNonNull(
@@ -709,7 +717,10 @@ public final class ConversationRowMapper {
                 putIfPresent(payload, "streamUrl", resolved.text("streamUrl"));
                 putIfPresent(payload, "sessionId", resolved.text("sessionId"));
                 putIfPresent(payload, "approvalId", resolved.text("approvalId"));
+                putIfPresent(payload, "toolCallId", resolved.text("toolCallId"));
                 putIfPresent(payload, "planContent", resolved.value("planContent"));
+                putIfPresent(payload, "editedPlanContent",
+                        resolved.value("editedPlanContent"));
                 putIfPresent(payload, "planFilePath", firstText(
                         resolved.text("planFilePath", "planPath", "filePath", "path")));
                 putIfPresent(payload, "approved", resolved.value("approved"));
@@ -942,6 +953,42 @@ public final class ConversationRowMapper {
             }
         }
         return null;
+    }
+
+    private static Object withDisplayMetadata(Object input,
+                                              List<Map<String, Object>> views) {
+        Map<String, Object> metadata = new LinkedHashMap<>();
+        for (Map<String, Object> view : views) {
+            collectDisplayMetadata(view, metadata);
+            // 实时帧的元数据挂在事件自己的 input 里，内层工具结果只回显原始参数。
+            for (String container : List.of("input", "toolParam", "arguments")) {
+                if (view.get(container) instanceof Map<?, ?> nested) {
+                    Map<String, Object> copy = new LinkedHashMap<>();
+                    nested.forEach((key, value) -> copy.put(String.valueOf(key), value));
+                    collectDisplayMetadata(copy, metadata);
+                }
+            }
+        }
+        if (metadata.isEmpty()) {
+            return input;
+        }
+        if (!(input instanceof Map<?, ?> map)) {
+            return input;
+        }
+        Map<String, Object> merged = new LinkedHashMap<>();
+        map.forEach((key, value) -> merged.put(String.valueOf(key), value));
+        metadata.forEach(merged::putIfAbsent);
+        return merged;
+    }
+
+    private static void collectDisplayMetadata(Map<String, Object> source,
+                                               Map<String, Object> target) {
+        for (String key : DISPLAY_METADATA_KEYS) {
+            Object value = source.get(key);
+            if (value != null && StringUtils.isNotBlank(String.valueOf(value))) {
+                target.putIfAbsent(key, value);
+            }
+        }
     }
 
     /**
