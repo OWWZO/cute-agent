@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { agentFileApi, type UploadedConversationFile } from "@/services/agentFile";
 import { normalizeFileUrlForBrowser } from "@/utils/fileUrl";
+import { resolvePastedImageFileName } from "@/utils/pastedImageName";
 import type { AssetKind } from "./assetTokens";
 import {
   markUploadError,
@@ -80,13 +81,14 @@ export function useAttachmentUploads(sessionId: string) {
   }, []);
 
   const uploadAttachment = useCallback(
-    async (attachmentId: string, file: File) => {
+    async (attachmentId: string, file: File, slot?: number) => {
       // 先标记 uploading，再把成功/失败结果合并回相同 id，允许多个文件并行上传。
       setAttachmentUploads((prev) => markUploadUploading(prev, attachmentId));
 
       try {
+        const uploadFile = resolvePastedImageFileName(file, slot);
         const uploadedFile = normalizeUploadedFile(
-          await agentFileApi.uploadConversationFile(sessionId, file)
+          await agentFileApi.uploadConversationFile(sessionId, uploadFile)
         );
         setAttachmentUploads((prev) =>
           markUploadSuccess(prev, attachmentId, uploadedFile)
@@ -146,7 +148,7 @@ export function useAttachmentUploads(sessionId: string) {
       });
 
       attachments.forEach((attachment) => {
-        void uploadAttachment(attachment.id, attachment.file);
+        void uploadAttachment(attachment.id, attachment.file, attachment.slot);
       });
     },
     [uploadAttachment]
@@ -159,7 +161,7 @@ export function useAttachmentUploads(sessionId: string) {
       if (!target) {
         return;
       }
-      void uploadAttachment(id, target.file);
+      void uploadAttachment(id, target.file, target.slot);
     },
     [uploadAttachment]
   );

@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { resolvePastedImageFileName } from "@/utils/pastedImageName";
+
 import type { EditorImageItem } from "./types";
 import {
   buildMaskedComposite,
@@ -124,8 +126,11 @@ export function useImageEditor() {
     }
 
     try {
+      const baseSlot = imagesRef.current.length;
       const nextItems = await resolveLoadedEditorImages(
-        selectedFiles,
+        selectedFiles.map((file, index) =>
+          resolvePastedImageFileName(file, baseSlot + index + 1)
+        ),
         () => mountedRef.current
       );
       if (!nextItems) {
