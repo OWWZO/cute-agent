@@ -51,11 +51,14 @@ public final class BrowserViewportPublisher {
             byte[] bytes = Base64.getDecoder().decode(imageBase64.replaceAll("\\s", ""));
             tmp = Files.createTempFile("browser-viewport-", ".png");
             Files.write(tmp, bytes);
+            ToolArtifactSource source = agentContext.getCurrentToolArtifactSource();
+            // 每次视口截图必须是独立产物：同一会话多次截图共用固定文件名会让前端和回放串图。
+            String fileName = "browser-viewport-" + viewportFileNameSuffix(source) + ".png";
             FileArtifactPort fileArtifactPort = agentContext.getRuntimeDependencies().requireFileArtifactPort();
             String serviceUrl = agentContext.getRuntimeDependencies().requireCuteConfig().getCodeInterpreterUrl();
             FileRequest request = FileRequest.builder()
                     .requestId(agentContext.fileScopeId())
-                    .fileName("browser-viewport.png")
+                    .fileName(fileName)
                     .description("browser viewport")
                     .localPath(tmp.toAbsolutePath().toString())
                     .build();
@@ -63,10 +66,9 @@ public final class BrowserViewportPublisher {
             if (response == null) {
                 return null;
             }
-            ToolArtifactSource source = agentContext.getCurrentToolArtifactSource();
             if (source != null) {
                 agentContext.registerGeneratedArtifact(source, File.builder()
-                        .fileName("browser-viewport.png")
+                        .fileName(fileName)
                         .ossUrl(response.getOssUrl())
                         .domainUrl(response.getDomainUrl())
                         .fileSize(response.getFileSize())
@@ -77,13 +79,13 @@ public final class BrowserViewportPublisher {
             Map<String, Object> payload = new LinkedHashMap<>();
             payload.put("url", null);
             payload.put("title", "viewport");
-            payload.put("fileName", "browser-viewport.png");
+            payload.put("fileName", fileName);
             payload.put("domainUrl", response.getDomainUrl());
             payload.put("ossUrl", response.getOssUrl());
             if (agentContext.getPrinter() != null) {
                 Map<String, Object> extra = new LinkedHashMap<>();
                 extra.put("artifactRefs", List.of(Map.of(
-                        "fileName", "browser-viewport.png",
+                        "fileName", fileName,
                         "domainUrl", StringUtils.defaultString(response.getDomainUrl()),
                         "ossUrl", StringUtils.defaultString(response.getOssUrl()),
                         "previewUrl", StringUtils.defaultString(response.getDomainUrl(), response.getOssUrl())
@@ -103,5 +105,13 @@ public final class BrowserViewportPublisher {
                 }
             }
         }
+    }
+
+    private static String viewportFileNameSuffix(ToolArtifactSource source) {
+        String toolCallId = source == null ? null : StringUtils.trimToNull(source.getToolCallId());
+        if (toolCallId != null) {
+            return toolCallId.replaceAll("[^A-Za-z0-9._-]", "_");
+        }
+        return String.valueOf(System.currentTimeMillis());
     }
 }

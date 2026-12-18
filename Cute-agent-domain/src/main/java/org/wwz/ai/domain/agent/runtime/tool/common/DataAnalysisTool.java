@@ -94,7 +94,7 @@ public class DataAnalysisTool implements BaseTool {
                     ? null
                     : String.valueOf(params.get("reportFileName"));
             String reportFileName = DeepSearchFileNamePolicy.resolveReportFileName(
-                    requestedReportFileName, "数据分析报告.md");
+                    requestedReportFileName, DeepSearchFileNamePolicy.uniqueReportFileName("数据分析报告"));
 
             DataAnalysisRequest request = DataAnalysisRequest.builder()
                     .request_id(ctx.getSessionId())

@@ -57,7 +57,9 @@ public class CodeExecutionTool implements BaseTool {
                 + "沙箱 cwd 为当前会话工作区（与 bash 相同）；skills/ 在该目录下。"
                 + "用 Path / open / savefig 等相对路径读写即可，"
                 + "例如 Path('chinagt-shanghai-fire-report/index.html').read_text(encoding='utf-8')；"
-                + "plt.savefig('chart.png')；df.to_excel('结果.xlsx')。\n"
+                + "plt.savefig('chart_上海火灾.png')；df.to_excel('结果_上海火灾.xlsx')。\n"
+                + "生成文件不要反复使用 chart.png、结果.xlsx 这类通用名：同名文件会覆盖前一次产物，"
+                + "请按任务内容取唯一文件名（如 chart_月度销售.png）。\n"
                 + "本次新增或修改的工作区文件会自动采集上传，前端可预览/下载。\n"
                 + "同一会话会复用同一个 Jupyter 沙箱，短间隔内上一次的变量、import 通常会保留，但不保证："
                 + "空闲约 20 分钟、沙箱回收或会话切换都会丢内存。"
@@ -80,8 +82,9 @@ public class CodeExecutionTool implements BaseTool {
         properties.put(ToolCallIntentSchema.FIELD, ToolCallIntentSchema.property());
         properties.put("source", Map.of(
                 "type", "string",
-                "description", "完整 Python 源码。cwd 为会话工作区；生成文件用相对路径，例如 Path('chart.png')、"
-                        + "plt.savefig('chart.png')。禁止硬编码 skilloutput/盘符绝对路径。"
+                "description", "完整 Python 源码。cwd 为会话工作区；生成文件用相对路径，例如 Path('chart_月度销售.png')、"
+                        + "plt.savefig('chart_月度销售.png')。同名文件会覆盖前一次产物，不要反复用 chart.png、结果.xlsx 这类通用名。"
+                        + "禁止硬编码 skilloutput/盘符绝对路径。"
                         + "诊断脚本不要假设是干净 Python 进程；Jupyter 会话会保留上一次执行的变量和 import，"
                         + "重复 settings.configure(...) 会失败，需要干净进程时请在脚本内部用 subprocess。"
                         + "与 workspaceFile 二选一：至少提供一个。"

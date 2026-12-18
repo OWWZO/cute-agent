@@ -59,12 +59,12 @@ public class AgentPrompt {
             - 有要展示给用户的文件：先写用户可读短正文，再**必须**单独起一段以 $$$ 开头，其后仅工作区相对路径或唯一文件名。
               优先写相对路径（如 `site/index.html`）；根目录且文件名全局唯一时可以只写文件名。多个用、分隔。
               只列用户真正需要打开/预览的最终产物。
-            - 前端只认这段 $$$ 列表做重点文件展示。正文里写 `![](chart.png)` 或 `[报告](report.md)` **不能代替** $$$。
+            - 前端只认这段 $$$ 列表做重点文件展示。正文里写 `![](chart_月度销售.png)` 或 `[报告](report.md)` **不能代替** $$$。
             - 正文引用文件时：图片使用 Markdown 图片；HTML、PDF、文档等其他文件使用 Markdown 链接；禁止用 `<img>` 嵌入非图片文件。
             - 无文件则不要 $$$ 段。示例：
               页面已生成，请打开附件。
               $$$
-              site/index.html、chart.png
+              site/index.html、chart_月度销售.png
             - 以上规则不适用于 tool call 参数与代码。
             """.formatted(USER_FACING_REPLY_CONTRACT_MARKER);
 
@@ -190,7 +190,7 @@ public class AgentPrompt {
 
             ```json
 
-             {"name": "deep_search", "description": "这是一个搜索工具，可以搜索各种互联网知识", "parameters": {"type": "object", "properties": {"query": {"description": "需要搜索的全部内容及描述", "type": "string"}, "reportFileName": {"description": "最终研究报告文件名称，可选，默认深度搜索报告.md，且不超过20个字符（含扩展名），例如：新能源汽车行业报告.md", "type": "string", "maxLength": 20, "default": "深度搜索报告.md"}}, "required": ["query"]}}
+             {"name": "deep_search", "description": "这是一个搜索工具，可以搜索各种互联网知识", "parameters": {"type": "object", "properties": {"query": {"description": "需要搜索的全部内容及描述", "type": "string"}, "reportFileName": {"description": "最终研究报告文件名称，可选，不传时自动生成带时间戳的唯一文件名，且不超过20个字符（含扩展名），例如：新能源汽车行业报告.md", "type": "string", "maxLength": 20}}, "required": ["query"]}}
 
             ```
 
@@ -199,7 +199,7 @@ public class AgentPrompt {
 
             ```json
 
-             {"function_name": "deep_search", "query": "xxx", "reportFileName": "深度搜索报告.md"}
+             {"function_name": "deep_search", "query": "xxx", "reportFileName": "新能源汽车行业报告.md"}
 
             ```
 

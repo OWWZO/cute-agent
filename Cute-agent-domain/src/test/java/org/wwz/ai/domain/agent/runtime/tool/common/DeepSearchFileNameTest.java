@@ -25,6 +25,9 @@ public class DeepSearchFileNameTest {
     public void shouldAcceptReportNameUpToTwentyCharacters() {
         Assert.assertNull(DeepSearchFileNamePolicy.validateReportFileName("一一一一一一一一一一一一一一一一一.md"));
         Assert.assertNotNull(DeepSearchFileNamePolicy.validateReportFileName("一一一一一一一一一一一一一一一一一一.md"));
+        Assert.assertTrue(DeepSearchFileNamePolicy.defaultReportFileName()
+                .matches("深度搜索报告-\\d{9}\\.md"));
+        Assert.assertTrue(DeepSearchFileNamePolicy.defaultReportFileName().length() <= 20);
     }
 
     @Test
@@ -38,9 +41,12 @@ public class DeepSearchFileNameTest {
         String reportFileName = DeepSearchFileNamePolicy.resolveReportFileName(longName);
 
         Assert.assertNotNull(DeepSearchFileNamePolicy.validateReportFileName(longName));
-        Assert.assertEquals("深度搜索报告.md", reportFileName);
-        Assert.assertEquals("深度搜索报告_search_result.txt",
-                DeepSearchFileNamePolicy.buildSearchResultFileName(reportFileName));
+        Assert.assertTrue(reportFileName.startsWith("深度搜索报告-"));
+        Assert.assertTrue(reportFileName.endsWith(".md"));
+        Assert.assertTrue(DeepSearchFileNamePolicy.buildSearchResultFileName(reportFileName)
+                .endsWith("_search_result.txt"));
+        Assert.assertTrue(DeepSearchFileNamePolicy.buildSearchResultFileName(reportFileName)
+                .startsWith("深度搜索报告-"));
     }
 
     @Test
@@ -51,10 +57,10 @@ public class DeepSearchFileNameTest {
 
     @Test
     public void searchResultFileNameShouldNormalizeBlankAndPathSeparators() {
-        Assert.assertEquals("深度搜索报告_search_result.txt",
-                DeepSearchFileNamePolicy.buildSearchResultFileName(null));
-        Assert.assertEquals("深度搜索报告_search_result.txt",
-                DeepSearchFileNamePolicy.buildSearchResultFileName("   "));
+        Assert.assertTrue(DeepSearchFileNamePolicy.buildSearchResultFileName(null)
+                .startsWith("深度搜索报告-"));
+        Assert.assertTrue(DeepSearchFileNamePolicy.buildSearchResultFileName("   ")
+                .startsWith("深度搜索报告-"));
         Assert.assertEquals("dir_report_search_result.txt",
                 DeepSearchFileNamePolicy.buildSearchResultFileName("dir/report.md"));
         Assert.assertEquals("dir_report_search_result.txt",

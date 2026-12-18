@@ -99,10 +99,11 @@ public class DeepSearchTool implements BaseTool {
         Map<String, Object> reportFileNameParam = new HashMap<>();
         reportFileNameParam.put("type", "string");
         reportFileNameParam.put("maxLength", DeepSearchFileNamePolicy.MAX_REPORT_FILE_NAME_LENGTH);
-        reportFileNameParam.put("default", DeepSearchFileNamePolicy.DEFAULT_REPORT_FILE_NAME);
+        String defaultReportFileName = DeepSearchFileNamePolicy.defaultReportFileName();
+        reportFileNameParam.put("default", defaultReportFileName);
         reportFileNameParam.put(
                 "description",
-                "最终研究报告文件名称，可选，默认" + DeepSearchFileNamePolicy.DEFAULT_REPORT_FILE_NAME
+                "最终研究报告文件名称，可选，默认" + defaultReportFileName
                         + "，且不超过20个字符（含扩展名），例如：新能源汽车行业报告.md");
         Map<String, Object> parameters = new HashMap<>();
         parameters.put("type", "object");

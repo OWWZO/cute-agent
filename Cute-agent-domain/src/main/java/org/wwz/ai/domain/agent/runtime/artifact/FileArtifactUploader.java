@@ -11,9 +11,12 @@ import org.wwz.ai.domain.agent.runtime.dto.FileResponse;
 import org.wwz.ai.domain.agent.runtime.tool.ToolResultPayload;
 import org.wwz.ai.domain.agent.runtime.util.StringUtil;
 
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
+import java.util.UUID;
 
 /**
  * 内部文件产物上传适配器。
@@ -25,6 +28,9 @@ import java.util.Objects;
 public final class FileArtifactUploader {
 
     private final AgentContext agentContext;
+
+    private static final DateTimeFormatter AUTOGEN_TIMESTAMP =
+            DateTimeFormatter.ofPattern("yyyyMMddHHmmss");
 
     public FileArtifactUploader(AgentContext agentContext) {
         this.agentContext = Objects.requireNonNull(agentContext, "agentContext must not be null");
@@ -45,7 +51,7 @@ public final class FileArtifactUploader {
                     StringUtils.defaultIfBlank(agentContext.fileScopeId(), agentContext.getRequestId())));
             String fileName = StringUtil.removeSpecialChars(request.getFileName()).trim();
             if (fileName.isEmpty()) {
-                fileName = "autogen_file";
+                fileName = defaultAutogenFileName();
             }
             if (!fileName.contains(".")) {
                 fileName = fileName + ".md";
@@ -89,6 +95,14 @@ public final class FileArtifactUploader {
             String detail = StringUtils.defaultIfBlank(e.getMessage(), e.getClass().getSimpleName());
             return ToolResultPayload.failureFrom("文件上传失败: " + detail, null);
         }
+    }
+
+    /**
+     * 兜底名也必须唯一，否则多次自动产物的展示名和按名回查会互相覆盖。
+     */
+    static String defaultAutogenFileName() {
+        return "autogen_" + LocalDateTime.now().format(AUTOGEN_TIMESTAMP)
+                + "_" + UUID.randomUUID().toString().replace("-", "").substring(0, 4);
     }
 
 }
