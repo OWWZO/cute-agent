@@ -1348,7 +1348,7 @@
 
 .kimi-tool-detail {
   border: 1px solid var(--tool-detail-border);
-  border-radius: 14px;
+  border-radius: 12px;
   background: var(--tool-detail-bg);
   box-shadow: var(--tool-detail-shadow);
 }
@@ -1374,7 +1374,7 @@
   margin: 2px 0 10px;
   padding: 8px;
   border: 1px solid var(--tool-detail-border);
-  border-radius: 14px;
+  border-radius: 12px;
   background: var(--tool-detail-bg);
   box-shadow: var(--tool-detail-shadow);
 }
@@ -1523,7 +1523,7 @@
   margin: 2px 0 10px;
   padding: 10px 12px;
   border: 1px solid color-mix(in srgb, #ff3b30 17%, transparent);
-  border-radius: 14px;
+  border-radius: 12px;
   background: linear-gradient(
     180deg,
     color-mix(in srgb, #ff3b30 7%, var(--color-surface-raised)),
@@ -1616,7 +1616,7 @@
   margin: 2px 0 10px;
   padding: 8px 10px;
   border: 1px solid color-mix(in srgb, #ff3b30 17%, transparent);
-  border-radius: 14px;
+  border-radius: 12px;
   background: linear-gradient(
     180deg,
     color-mix(in srgb, #ff3b30 7%, var(--color-surface-raised)),
@@ -2576,7 +2576,7 @@
 .kimi-qcard {
   overflow: hidden;
   border-color: var(--tool-detail-border);
-  border-radius: 14px;
+  border-radius: 12px;
   background: var(--tool-detail-bg);
   box-shadow: var(--tool-detail-shadow);
 }

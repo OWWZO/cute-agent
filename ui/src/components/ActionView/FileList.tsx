@@ -342,12 +342,12 @@ const FileList: React.FC<{
     // `rounded-2xl border + shadow` 会在已经带边框的面板里再画一圈线，
     // 属于「卡里套卡」的另一种形态。
     const contentShellClass = isSpreadsheet
-      ? "min-h-0 flex-1 overflow-hidden bg-white"
+      ? "min-h-0 flex-1 overflow-hidden bg-chat-surface"
       : isSelfScrollingPreview
         ? "min-h-0 flex-1 overflow-hidden"
         : isMedia || isSourceCode
-          ? "min-h-0 flex-1 overflow-auto bg-white"
-          : "mx-auto min-h-0 w-full max-w-[720px] flex-1 overflow-auto bg-white p-6 sm:p-8";
+          ? "min-h-0 flex-1 overflow-auto bg-chat-surface"
+          : "mx-auto min-h-0 w-full max-w-[720px] flex-1 overflow-auto bg-chat-surface p-6 sm:p-8";
 
     return (
       <div className="flex h-full min-h-0 flex-col">
@@ -372,7 +372,7 @@ const FileList: React.FC<{
 
   return (
     <ActionViewFrame
-      contentClassName={isImmersiveDetail ? "flex min-h-0 flex-col overflow-hidden bg-white/50" : "bg-white/50"}
+      contentClassName={isImmersiveDetail ? "flex min-h-0 flex-col overflow-hidden bg-chat-surface/50" : "bg-chat-surface/50"}
       titleNode={
         <div className="flex min-w-0 items-center gap-2">
           {getFileIcon(fileItem.type)}

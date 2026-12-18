@@ -61,7 +61,7 @@ export default function AgentProfilePicker({
           <button
             type="button"
             disabled={disabled || isCluster || loading || agents.length === 0}
-            className="group inline-flex h-9 min-w-0 max-w-[280px] select-none items-center gap-2 rounded-full border border-black/[0.07] bg-white/70 py-1 pl-1 pr-3 text-ui-caption font-medium text-chat-text shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_1px_2px_rgba(0,0,0,0.04),0_12px_32px_-14px_rgba(0,0,0,0.28)] backdrop-blur-2xl backdrop-saturate-150 transition-[background-color,box-shadow,transform] duration-200 ease-out hover:bg-white/85 hover:shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_1px_3px_rgba(0,0,0,0.05),0_16px_38px_-14px_rgba(0,0,0,0.3)] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-action-soft disabled:pointer-events-none disabled:opacity-60 motion-reduce:transition-none motion-reduce:active:scale-100 dark:border-white/10 dark:bg-white/[0.07] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_1px_2px_rgba(0,0,0,0.4),0_16px_40px_-16px_rgba(0,0,0,0.8)] dark:hover:bg-white/[0.1] dark:hover:shadow-[inset_0_1px_0_rgba(255,255,255,0.1),0_1px_3px_rgba(0,0,0,0.45),0_18px_44px_-16px_rgba(0,0,0,0.85)]"
+            className="group inline-flex h-9 min-w-0 max-w-[280px] select-none items-center gap-2 rounded-full border border-black/[0.07] bg-white/70 py-1 pl-1 pr-3 text-ui-caption font-medium text-chat-text shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_1px_2px_rgba(0,0,0,0.04),0_12px_32px_-14px_rgba(0,0,0,0.28)] backdrop-blur-xl backdrop-saturate-150 backdrop-saturate-150 transition-[background-color,box-shadow,transform] duration-200 ease-out hover:bg-white/85 hover:shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_1px_3px_rgba(0,0,0,0.05),0_16px_38px_-14px_rgba(0,0,0,0.3)] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-action-soft disabled:pointer-events-none disabled:opacity-60 motion-reduce:transition-none motion-reduce:active:scale-100 dark:border-white/10 dark:bg-white/[0.07] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_1px_2px_rgba(0,0,0,0.4),0_16px_40px_-16px_rgba(0,0,0,0.8)] dark:hover:bg-white/[0.1] dark:hover:shadow-[inset_0_1px_0_rgba(255,255,255,0.1),0_1px_3px_rgba(0,0,0,0.45),0_18px_44px_-16px_rgba(0,0,0,0.85)]"
             data-testid="agent-profile-picker"
             title={isCluster ? "集群模式由通用协调者执行" : selected?.whenToUse}
             aria-label={`当前智能体：${triggerText}`}
@@ -86,7 +86,7 @@ export default function AgentProfilePicker({
         <DropdownMenuContent
           align="start"
           sideOffset={8}
-          className="w-[300px] rounded-2xl border border-black/[0.06] bg-chat-surface/95 p-1.5 shadow-[0_24px_60px_-18px_rgba(0,0,0,0.3),0_2px_8px_rgba(0,0,0,0.06)] ring-0 backdrop-blur-2xl dark:border-white/10"
+          className="w-[300px] rounded-2xl border border-black/[0.06] bg-chat-surface/95 p-1.5 shadow-[0_24px_60px_-18px_rgba(0,0,0,0.3),0_2px_8px_rgba(0,0,0,0.06)] ring-0 backdrop-blur-xl backdrop-saturate-150 dark:border-white/10"
         >
           <DropdownMenuLabel className="px-2.5 pb-1.5 pt-2 text-ui-sm font-medium text-chat-text-muted">
             选择智能体

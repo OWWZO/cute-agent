@@ -182,7 +182,7 @@ export function KeyboardTypewriter({
           <span
             aria-hidden="true"
             className={cn(
-              "inline-block ml-1 rounded-[1px]",
+              "inline-block ml-1 rounded-xs",
               caretWidthClassName,
               caretHeightClassName,
               caretClassName,

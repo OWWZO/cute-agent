@@ -126,13 +126,13 @@ export default function TaskReviewDetailPage() {
         </header>
 
         {error ? (
-          <div className="mb-4 rounded-[18px] bg-danger/10 px-4 py-3 text-ui-caption leading-5 text-danger ring-1 ring-danger/15">
+          <div className="mb-4 rounded-2xl bg-danger/10 px-4 py-3 text-ui-caption leading-5 text-danger ring-1 ring-danger/15">
             {error}
           </div>
         ) : null}
 
         {!job && !error ? (
-          <section className="rounded-[28px] border border-chat-border bg-chat-surface/85 shadow-lg backdrop-blur-xl">
+          <section className="rounded-3xl border border-chat-border bg-chat-surface/85 shadow-lg backdrop-blur-xl">
             <div className="flex items-center gap-2.5 px-6 py-7 text-ui-caption text-chat-text-muted">
               <LoaderCircle className="size-4 animate-spin" />
               正在读取复盘结果
@@ -141,7 +141,7 @@ export default function TaskReviewDetailPage() {
         ) : null}
 
         {job && !TERMINAL.has(job.status) ? (
-          <section className="mb-4 rounded-[24px] border border-chat-border bg-chat-surface/75 px-4 py-4 shadow-md backdrop-blur-xl sm:px-5">
+          <section className="mb-4 rounded-3xl border border-chat-border bg-chat-surface/75 px-4 py-4 shadow-md backdrop-blur-xl sm:px-5">
             <div className="flex items-center gap-2 text-ui-caption font-medium">
               <LoaderCircle className="size-4 animate-spin text-chat-accent" />
               {job.status === "deep_running"

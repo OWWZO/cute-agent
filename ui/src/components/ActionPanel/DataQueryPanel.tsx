@@ -98,13 +98,13 @@ const DataQueryPanel: CuteType.FC<{
 
       <div className="flex min-h-0 flex-1 flex-col gap-4 p-4">
         {view.phases.length ? (
-          <section className="rounded-xl border border-chat-border/60 bg-white p-3">
+          <section className="rounded-xl border border-chat-border/60 bg-surface-raised p-3">
             <PhaseTimeline phases={view.phases} />
           </section>
         ) : null}
 
         {view.sql ? (
-          <section className="rounded-xl border border-chat-border/60 bg-white p-3">
+          <section className="rounded-xl border border-chat-border/60 bg-surface-raised p-3">
             <div className="mb-2 text-ui-sm font-medium text-chat-text">
               生成的 SQL
             </div>
@@ -120,7 +120,7 @@ const DataQueryPanel: CuteType.FC<{
             <div className="mt-1 whitespace-pre-wrap break-words">{view.error}</div>
           </section>
         ) : view.dryRun ? (
-          <div className="flex min-h-24 items-center justify-center rounded-xl border border-chat-border bg-white px-4 text-center text-ui-sm text-chat-text-soft">
+          <div className="flex min-h-24 items-center justify-center rounded-xl border border-chat-border bg-surface-raised px-4 text-center text-ui-sm text-chat-text-soft">
             静态校验通过，未连接数据库
           </div>
         ) : view.hasResult ? (
@@ -128,11 +128,11 @@ const DataQueryPanel: CuteType.FC<{
             <DataChat data={view.chartConfig} compact />
           </section>
         ) : view.loading ? (
-          <div className="flex min-h-40 items-center justify-center rounded-xl border border-dashed border-chat-border bg-white text-ui-sm text-chat-text-soft">
+          <div className="flex min-h-40 items-center justify-center rounded-xl border border-dashed border-chat-border bg-surface-raised text-ui-sm text-chat-text-soft">
             正在准备结果…
           </div>
         ) : (
-          <div className="flex min-h-40 items-center justify-center rounded-xl border border-dashed border-chat-border bg-white text-ui-sm text-chat-text-soft">
+          <div className="flex min-h-40 items-center justify-center rounded-xl border border-dashed border-chat-border bg-surface-raised text-ui-sm text-chat-text-soft">
             本次查询没有可展示的数据
           </div>
         )}

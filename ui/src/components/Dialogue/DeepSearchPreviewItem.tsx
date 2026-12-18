@@ -58,7 +58,7 @@ export const DeepSearchPreviewItem = memo(function DeepSearchPreviewItem({
       transition={DEEP_SEARCH_PREVIEW_ENTER}
       className={[
         "mt-2 overflow-hidden rounded-2xl border border-chat-border/50",
-        "bg-white px-4 py-3 ring-0",
+        "bg-surface-raised px-4 py-3 ring-0",
         clickable
           ? "cursor-pointer transition-colors duration-200 hover:bg-surface"
           : "",

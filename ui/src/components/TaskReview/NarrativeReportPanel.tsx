@@ -55,7 +55,7 @@ export function NarrativeReportPanel({
   const displayMarkdown = withoutDeveloperActionsSection(narrative.markdown);
 
   return (
-    <section className="overflow-hidden rounded-[28px] border border-chat-border bg-chat-surface/88 shadow-lg backdrop-blur-xl">
+    <section className="overflow-hidden rounded-3xl border border-chat-border bg-chat-surface/88 shadow-lg backdrop-blur-xl">
       <div className="border-b border-chat-border bg-[linear-gradient(135deg,var(--chat-surface),var(--chat-surface-soft))] px-5 py-5 sm:px-7 sm:py-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="max-w-3xl">
@@ -86,7 +86,7 @@ export function NarrativeReportPanel({
             {narrative.executiveSummary.map((item, index) => (
               <div
                 key={`${item}-${index}`}
-                className="flex items-start gap-2.5 rounded-[18px] bg-chat-surface/75 px-3.5 py-3 text-ui-caption leading-5 text-chat-text-soft ring-1 ring-chat-border"
+                className="flex items-start gap-2.5 rounded-2xl bg-chat-surface/75 px-3.5 py-3 text-ui-caption leading-5 text-chat-text-soft ring-1 ring-chat-border"
               >
                 {index === 0 ? (
                   <Route className="mt-0.5 size-4 shrink-0 text-chat-accent" />
@@ -132,12 +132,12 @@ export function NarrativeReportPanel({
         />
 
         {narrative.status === "fact_only" ? (
-          <div className="mt-6 flex items-start gap-2 rounded-[18px] bg-warning/10 px-3.5 py-3 text-ui-sm leading-5 text-warning">
+          <div className="mt-6 flex items-start gap-2 rounded-2xl bg-warning/10 px-3.5 py-3 text-ui-sm leading-5 text-warning">
             <CircleHelp className="mt-0.5 size-4 shrink-0" />
             当前报告只使用确定性事实生成；AI 质量评分或叙事校验未完成。
           </div>
         ) : (
-          <div className="mt-6 flex items-start gap-2 rounded-[18px] bg-success/10 px-3.5 py-3 text-ui-sm leading-5 text-success">
+          <div className="mt-6 flex items-start gap-2 rounded-2xl bg-success/10 px-3.5 py-3 text-ui-sm leading-5 text-success">
             <CheckCircle2 className="mt-0.5 size-4 shrink-0" />
             报告叙事基于已验证评分与确定性归因生成，不进入官方评分。
           </div>

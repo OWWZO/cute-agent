@@ -17,7 +17,7 @@
 | 4 | 机器人收敛 / SOP 删除 | 已验收 | SOP 页面/service/view/路由全删，旧地址回首页；机器人套 admin 骨架+token+EmptyState，扫码改共享 Dialog；Home overflow 反转逻辑修双滚动。登录页未动 |
 | 5 | 工具兜底 + legacy 卡迁移 | 待办 | |
 | 6 | 字体收敛（Inter + mono 中文兜底） | 待办 | |
-| 7 | 圆角/阴影/材质封口 | 待办 | |
+| 7 | 圆角/阴影/材质封口 | 已验收（部分） | 任意圆角收刻度（新增 radius-3xl=24，18/20→16、22–32→24、14→12），kimi 卡 14→12；浮层 backdrop-blur-2xl 统一 xl+saturate-150；SimpleTable 表格皮肤 hex 全换 token；结构面 bg-white 换表面 token（DataQuery/DeepSearch/DataChat/FileList/Markdown 预览）。保留：媒体/画布/文档白底、遮罩 bg-black、二维码白底、侧边栏 hover 黑透明（侧栏不改） |
 | 8 | 复盘并入侧栏壳 + 术语/空状态收尾 | 待办 | |
 | 9 | 暗色完整落地 | 待办 | |
 

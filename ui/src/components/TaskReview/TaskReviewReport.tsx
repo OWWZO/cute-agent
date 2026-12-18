@@ -115,7 +115,7 @@ function Panel({
   return (
     <section
       className={cn(
-        "overflow-hidden rounded-[28px] border border-chat-border bg-chat-surface/85 shadow-lg backdrop-blur-xl",
+        "overflow-hidden rounded-3xl border border-chat-border bg-chat-surface/85 shadow-lg backdrop-blur-xl",
         className
       )}
     >
@@ -148,7 +148,7 @@ function Metric({
   value: string;
 }) {
   return (
-    <div className="min-w-0 rounded-[18px] bg-chat-surface-soft px-3.5 py-3">
+    <div className="min-w-0 rounded-2xl bg-chat-surface-soft px-3.5 py-3">
       <div className="flex items-center gap-1.5 text-ui-sm font-medium text-chat-text-muted">
         {icon}
         {label}
@@ -196,7 +196,7 @@ function FindingCard({
 }) {
   const evidence = finding.evidence || [];
   return (
-    <div className="rounded-[18px] bg-chat-surface-soft/80 p-3.5">
+    <div className="rounded-2xl bg-chat-surface-soft/80 p-3.5">
       <div className="flex items-start gap-2.5">
         <AlertTriangle className="mt-0.5 size-4 shrink-0 text-warning" />
         <div className="min-w-0 flex-1">
@@ -332,7 +332,7 @@ function FailureAttributionSection({
             {attributions.map((attribution) => (
               <div
                 key={attribution.attributionId}
-                className="rounded-[20px] bg-chat-surface-soft/75 p-4 ring-1 ring-chat-border/60"
+                className="rounded-2xl bg-chat-surface-soft/75 p-4 ring-1 ring-chat-border/60"
               >
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="text-ui-base font-semibold text-chat-text">
@@ -409,7 +409,7 @@ function FailureAttributionSection({
             ))}
           </div>
         ) : (
-          <div className="flex items-center gap-2 rounded-[18px] bg-success/10 p-3.5 text-ui-caption text-success">
+          <div className="flex items-center gap-2 rounded-2xl bg-success/10 p-3.5 text-ui-caption text-success">
             <CheckCircle2 className="size-4" />
             没有记录失败工具调用，因此没有生成责任归因。
           </div>
@@ -457,7 +457,7 @@ function QualitySection({
             {quality.dimensions.map((dimension) => (
               <div
                 key={dimension.id}
-                className="rounded-[20px] bg-chat-surface-soft/75 p-4"
+                className="rounded-2xl bg-chat-surface-soft/75 p-4"
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-ui-base font-medium text-chat-text">
@@ -521,7 +521,7 @@ function QualitySection({
           </div>
         ) : null}
         {quality.suggestions?.length ? (
-          <div className="rounded-[20px] bg-chat-surface-soft/75 p-4">
+          <div className="rounded-2xl bg-chat-surface-soft/75 p-4">
             <div className="flex items-center gap-2 text-ui-caption font-semibold text-chat-text">
               <ListChecks className="size-4" />
               改进建议
@@ -539,7 +539,7 @@ function QualitySection({
           </div>
         ) : null}
         {quality.error?.message ? (
-          <div className="flex items-start gap-2 rounded-[18px] bg-warning/10 p-3.5 text-ui-caption leading-5 text-warning">
+          <div className="flex items-start gap-2 rounded-2xl bg-warning/10 p-3.5 text-ui-caption leading-5 text-warning">
             <CircleHelp className="mt-0.5 size-4 shrink-0" />
             <span>{quality.error.message}</span>
           </div>
@@ -562,7 +562,7 @@ type TaskReviewTool = NonNullable<
 
 function AssistantTimelineRow({ step }: { step: TaskReviewStep }) {
   return (
-    <div className="flex gap-3 rounded-[18px] bg-chat-surface/70 px-3.5 py-3 ring-1 ring-chat-border">
+    <div className="flex gap-3 rounded-2xl bg-chat-surface/70 px-3.5 py-3 ring-1 ring-chat-border">
       <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-chat-accent-soft text-chat-accent">
         <Sparkles className="size-3.5" />
       </span>
@@ -596,7 +596,7 @@ function ToolTimelineRow({
     <div
       id={`tool-${tool.toolCallId || tool.id}`}
       className={cn(
-        "rounded-[18px] p-3.5 ring-1",
+        "rounded-2xl p-3.5 ring-1",
         tool.failed
           ? "bg-danger/10 ring-danger/10"
           : "bg-chat-surface-soft/80 ring-chat-border/60"
@@ -733,7 +733,7 @@ export function TaskReviewReport({ job }: { job: TaskReviewJob }) {
   return (
     <div className="space-y-4">
       {job.scope === "tree" ? (
-        <section className="rounded-[22px] border border-chat-border bg-chat-surface/75 px-4 py-3.5">
+        <section className="rounded-3xl border border-chat-border bg-chat-surface/75 px-4 py-3.5">
           <div className="flex items-center gap-2 text-ui-sm font-semibold text-chat-text">
             <GitBranch className="size-4" />
             已按整棵 Agent 树复盘
@@ -743,7 +743,7 @@ export function TaskReviewReport({ job }: { job: TaskReviewJob }) {
           </p>
         </section>
       ) : null}
-      <section className="overflow-hidden rounded-[32px] border border-chat-border bg-chat-surface/90 shadow-xl backdrop-blur-xl">
+      <section className="overflow-hidden rounded-3xl border border-chat-border bg-chat-surface/90 shadow-xl backdrop-blur-xl">
         <div className="px-5 pb-5 pt-6 sm:px-8 sm:pb-8 sm:pt-8">
           <div className="flex flex-wrap items-center gap-2.5">
             <span
@@ -811,13 +811,13 @@ export function TaskReviewReport({ job }: { job: TaskReviewJob }) {
               ))}
             </div>
           ) : (
-            <div className="flex items-center gap-2 rounded-[18px] bg-success/10 p-3.5 text-ui-caption text-success">
+            <div className="flex items-center gap-2 rounded-2xl bg-success/10 p-3.5 text-ui-caption text-success">
               <CheckCircle2 className="size-4" />
               没有发现确定性异常。
             </div>
           )}
           {fast.limitations.length ? (
-            <div className="rounded-[18px] bg-chat-surface-soft/75 p-3.5 text-ui-caption leading-5 text-chat-text-soft">
+            <div className="rounded-2xl bg-chat-surface-soft/75 p-3.5 text-ui-caption leading-5 text-chat-text-soft">
               <div className="font-medium text-chat-text">证据限制</div>
               <ul className="mt-1.5 list-disc space-y-1 pl-5">
                 {fast.limitations.map((item) => <li key={item}>{item}</li>)}

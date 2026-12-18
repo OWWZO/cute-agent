@@ -136,10 +136,10 @@ export default function AgentTreeDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="flex h-[min(88vh,860px)] w-[calc(100vw-2rem)] max-w-[min(96vw,1500px)] flex-col gap-0 overflow-hidden rounded-3xl p-0 shadow-xl sm:max-w-[min(96vw,1500px)]">
-        <DialogHeader className="shrink-0 border-b border-black/[0.06] bg-white/70 px-5 py-3.5 backdrop-blur-2xl backdrop-saturate-150 dark:border-white/10 dark:bg-white/[0.05]">
+        <DialogHeader className="shrink-0 border-b border-black/[0.06] bg-white/70 px-5 py-3.5 backdrop-blur-xl backdrop-saturate-150 backdrop-saturate-150 dark:border-white/10 dark:bg-white/[0.05]">
           <div className="flex items-center justify-between gap-4 pr-9">
             <div className="flex min-w-0 items-center gap-3">
-              <span className="flex size-8 shrink-0 items-center justify-center rounded-[10px] bg-chat-accent-soft text-chat-accent">
+              <span className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-chat-accent-soft text-chat-accent">
                 <GitBranch className="size-4" />
               </span>
               <div className="min-w-0">

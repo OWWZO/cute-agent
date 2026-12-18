@@ -68,7 +68,7 @@ export function DeveloperActionCard({
   return (
     <article
       className={cn(
-        "overflow-hidden rounded-[22px] border bg-chat-surface/78 ring-1",
+        "overflow-hidden rounded-3xl border bg-chat-surface/78 ring-1",
         needsEvidence
           ? "border-warning/15 ring-warning/5"
           : "border-chat-border ring-chat-border/60"
@@ -136,7 +136,7 @@ export function DeveloperActionCard({
         <div className="border-t border-chat-border px-4 pb-4 pt-4">
           {problem ? (
             <div className="grid gap-2 md:grid-cols-3">
-              <div className="rounded-[16px] bg-chat-surface-soft px-3.5 py-3">
+              <div className="rounded-2xl bg-chat-surface-soft px-3.5 py-3">
                 <div className="text-ui-xs font-medium text-chat-text-muted">
                   观测现象
                 </div>
@@ -144,7 +144,7 @@ export function DeveloperActionCard({
                   {problem.observed}
                 </p>
               </div>
-              <div className="rounded-[16px] bg-chat-surface-soft px-3.5 py-3">
+              <div className="rounded-2xl bg-chat-surface-soft px-3.5 py-3">
                 <div className="text-ui-xs font-medium text-chat-text-muted">
                   期望行为
                 </div>
@@ -152,7 +152,7 @@ export function DeveloperActionCard({
                   {problem.expected}
                 </p>
               </div>
-              <div className="rounded-[16px] bg-chat-surface-soft px-3.5 py-3">
+              <div className="rounded-2xl bg-chat-surface-soft px-3.5 py-3">
                 <div className="text-ui-xs font-medium text-chat-text-muted">
                   影响
                 </div>
@@ -164,7 +164,7 @@ export function DeveloperActionCard({
           ) : null}
 
           <div className="mt-4 grid gap-3 lg:grid-cols-2">
-            <section className="rounded-[18px] bg-chat-surface-soft/75 p-3.5">
+            <section className="rounded-2xl bg-chat-surface-soft/75 p-3.5">
               <h4 className="flex items-center gap-1.5 text-ui-sm font-semibold text-chat-text">
                 <FlaskConical className="size-3.5" />
                 最小复现
@@ -181,7 +181,7 @@ export function DeveloperActionCard({
               ) : null}
             </section>
 
-            <section className="rounded-[18px] bg-chat-surface-soft/75 p-3.5">
+            <section className="rounded-2xl bg-chat-surface-soft/75 p-3.5">
               <h4 className="flex items-center gap-1.5 text-ui-sm font-semibold text-chat-text">
                 <Code2 className="size-3.5" />
                 根因假设
@@ -195,7 +195,7 @@ export function DeveloperActionCard({
             </section>
           </div>
 
-          <section className="mt-3 rounded-[18px] bg-chat-surface-soft/75 p-3.5">
+          <section className="mt-3 rounded-2xl bg-chat-surface-soft/75 p-3.5">
             <h4 className="flex items-center gap-1.5 text-ui-sm font-semibold text-chat-text">
               <Wrench className="size-3.5" />
               修复步骤
@@ -218,7 +218,7 @@ export function DeveloperActionCard({
           </section>
 
           <div className="mt-3 grid gap-3 md:grid-cols-2">
-            <section className="rounded-[18px] bg-chat-surface-soft/75 p-3.5">
+            <section className="rounded-2xl bg-chat-surface-soft/75 p-3.5">
               <h4 className="flex items-center gap-1.5 text-ui-sm font-semibold text-chat-text">
                 <ListChecks className="size-3.5" />
                 测试与验收
@@ -247,7 +247,7 @@ export function DeveloperActionCard({
               </div>
             </section>
 
-            <section className="rounded-[18px] bg-chat-surface-soft/75 p-3.5">
+            <section className="rounded-2xl bg-chat-surface-soft/75 p-3.5">
               <h4 className="text-ui-sm font-semibold text-chat-text">
                 关联证据
               </h4>
@@ -291,7 +291,7 @@ export function DeveloperActionCard({
           </div>
 
           {promptOpen ? (
-            <pre className="mt-3 max-h-[48vh] overflow-auto whitespace-pre-wrap break-words rounded-[18px] bg-[var(--code-block-bg)] p-4 font-mono text-ui-xs leading-5 text-[var(--code-block-fg)]">
+            <pre className="mt-3 max-h-[48vh] overflow-auto whitespace-pre-wrap break-words rounded-2xl bg-[var(--code-block-bg)] p-4 font-mono text-ui-xs leading-5 text-[var(--code-block-fg)]">
               {action.agentPrompt || "当前没有生成可复制的修复任务。"}
             </pre>
           ) : null}

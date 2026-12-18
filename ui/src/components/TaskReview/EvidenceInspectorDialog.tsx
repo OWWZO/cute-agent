@@ -80,7 +80,7 @@ function EvidencePanel({
   };
 
   return (
-    <section className="min-w-0 overflow-hidden rounded-[20px] border border-chat-border bg-chat-surface/80">
+    <section className="min-w-0 overflow-hidden rounded-2xl border border-chat-border bg-chat-surface/80">
       <div className="flex items-center justify-between gap-3 border-b border-chat-border px-4 py-3">
         <div className="flex items-center gap-2 text-ui-sm font-semibold text-chat-text">
           <FileJson className="size-3.5 text-chat-text-muted" />
@@ -109,11 +109,11 @@ function EvidencePanel({
       </div>
       <div className="p-3">
         {text ? (
-          <pre className="max-h-[46vh] overflow-auto whitespace-pre-wrap break-words rounded-[14px] bg-[var(--code-block-bg)] p-3.5 font-mono text-ui-sm leading-5 text-[var(--code-block-fg)]">
+          <pre className="max-h-[46vh] overflow-auto whitespace-pre-wrap break-words rounded-xl bg-[var(--code-block-bg)] p-3.5 font-mono text-ui-sm leading-5 text-[var(--code-block-fg)]">
             {text}
           </pre>
         ) : (
-          <div className="flex min-h-28 items-center justify-center rounded-[14px] bg-chat-surface-soft px-4 text-center text-ui-sm text-chat-text-muted">
+          <div className="flex min-h-28 items-center justify-center rounded-xl bg-chat-surface-soft px-4 text-center text-ui-sm text-chat-text-muted">
             {emptyText}
           </div>
         )}
@@ -204,7 +204,7 @@ export function EvidenceInspectorDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         showCloseButton={false}
-        className="left-auto right-3 top-3 grid h-[calc(100dvh-1.5rem)] w-[calc(100vw-1.5rem)] max-w-[760px] translate-x-0 translate-y-0 gap-0 overflow-hidden rounded-[28px] border border-chat-border bg-chat-surface/95 p-0 shadow-elevated backdrop-blur-2xl sm:right-4 sm:top-4 sm:h-[calc(100dvh-2rem)] sm:max-w-[760px]"
+        className="left-auto right-3 top-3 grid h-[calc(100dvh-1.5rem)] w-[calc(100vw-1.5rem)] max-w-[760px] translate-x-0 translate-y-0 gap-0 overflow-hidden rounded-3xl border border-chat-border bg-chat-surface/95 p-0 shadow-elevated backdrop-blur-xl backdrop-saturate-150 sm:right-4 sm:top-4 sm:h-[calc(100dvh-2rem)] sm:max-w-[760px]"
       >
         <div className="flex items-start justify-between gap-4 border-b border-chat-border bg-[linear-gradient(135deg,var(--chat-surface),var(--chat-surface-soft))] px-5 py-4 sm:px-6">
           <div className="min-w-0">
@@ -268,20 +268,20 @@ export function EvidenceInspectorDialog({
         <div className="min-h-0 overflow-y-auto px-4 py-4 sm:px-6">
           {loading ? (
             <div className="space-y-3">
-              <div className="flex items-center gap-2 rounded-[18px] bg-chat-surface-soft px-3.5 py-3 text-ui-sm text-chat-text-muted">
+              <div className="flex items-center gap-2 rounded-2xl bg-chat-surface-soft px-3.5 py-3 text-ui-sm text-chat-text-muted">
                 <LoaderCircle className="size-4 animate-spin" />
                 正在从已保存的 Trace 读取完整入参和出参…
               </div>
               <div className="grid gap-3 lg:grid-cols-2">
-                <div className="h-64 animate-pulse rounded-[20px] bg-chat-surface-soft" />
-                <div className="h-64 animate-pulse rounded-[20px] bg-chat-surface-soft" />
+                <div className="h-64 animate-pulse rounded-2xl bg-chat-surface-soft" />
+                <div className="h-64 animate-pulse rounded-2xl bg-chat-surface-soft" />
               </div>
             </div>
           ) : null}
 
           {!loading && error ? (
             <div className="space-y-3">
-              <div className="flex items-start gap-2.5 rounded-[18px] bg-warning/10 px-3.5 py-3 text-ui-sm leading-5 text-warning">
+              <div className="flex items-start gap-2.5 rounded-2xl bg-warning/10 px-3.5 py-3 text-ui-sm leading-5 text-warning">
                 <AlertTriangle className="mt-0.5 size-4 shrink-0" />
                 <div>
                   <div className="font-medium">完整证据读取失败</div>
@@ -335,7 +335,7 @@ export function EvidenceInspectorDialog({
           {!loading && !error && detail ? (
             <div className="space-y-3">
               <div className="grid gap-2 sm:grid-cols-3">
-                <div className="rounded-[16px] bg-chat-surface-soft px-3 py-2.5">
+                <div className="rounded-2xl bg-chat-surface-soft px-3 py-2.5">
                   <div className="flex items-center gap-1.5 text-ui-xs text-chat-text-muted">
                     <Wrench className="size-3" />
                     调用状态
@@ -349,7 +349,7 @@ export function EvidenceInspectorDialog({
                     {detail.status}
                   </div>
                 </div>
-                <div className="rounded-[16px] bg-chat-surface-soft px-3 py-2.5">
+                <div className="rounded-2xl bg-chat-surface-soft px-3 py-2.5">
                   <div className="flex items-center gap-1.5 text-ui-xs text-chat-text-muted">
                     <Clock3 className="size-3" />
                     调用耗时
@@ -358,7 +358,7 @@ export function EvidenceInspectorDialog({
                     {formatDurationCompact(detail.timing.durationMs) || "—"}
                   </div>
                 </div>
-                <div className="rounded-[16px] bg-chat-surface-soft px-3 py-2.5">
+                <div className="rounded-2xl bg-chat-surface-soft px-3 py-2.5">
                   <div className="flex items-center gap-1.5 text-ui-xs text-chat-text-muted">
                     <RotateCcw className="size-3" />
                     是否恢复
@@ -374,7 +374,7 @@ export function EvidenceInspectorDialog({
               </div>
 
               {detail.error.message ? (
-                <div className="rounded-[16px] bg-danger/10 px-3.5 py-3 text-ui-sm leading-5 text-danger ring-1 ring-danger/10">
+                <div className="rounded-2xl bg-danger/10 px-3.5 py-3 text-ui-sm leading-5 text-danger ring-1 ring-danger/10">
                   <span className="font-medium">{detail.error.class}</span>
                   <span className="mx-1.5 text-danger/50">·</span>
                   {detail.error.message}
@@ -382,7 +382,7 @@ export function EvidenceInspectorDialog({
               ) : null}
 
               {detail.recovery.refs.length ? (
-                <div className="flex flex-wrap items-center gap-2 rounded-[16px] bg-chat-surface/75 px-3 py-2.5 ring-1 ring-chat-border">
+                <div className="flex flex-wrap items-center gap-2 rounded-2xl bg-chat-surface/75 px-3 py-2.5 ring-1 ring-chat-border">
                   <RotateCcw className="size-3.5 text-chat-text-muted" />
                   <span className="text-ui-sm text-chat-text-muted">
                     恢复调用
@@ -424,7 +424,7 @@ export function EvidenceInspectorDialog({
               </div>
 
               {detail.artifacts.length ? (
-                <div className="rounded-[16px] bg-chat-surface-soft px-3.5 py-3">
+                <div className="rounded-2xl bg-chat-surface-soft px-3.5 py-3">
                   <div className="text-ui-sm font-semibold text-chat-text">
                     关联产物
                   </div>
@@ -445,7 +445,7 @@ export function EvidenceInspectorDialog({
               ) : null}
 
               {detail.limitations.length ? (
-                <div className="rounded-[16px] border border-warning/10 bg-warning/10 px-3.5 py-3 text-ui-sm leading-5 text-warning">
+                <div className="rounded-2xl border border-warning/10 bg-warning/10 px-3.5 py-3 text-ui-sm leading-5 text-warning">
                   {detail.limitations.map((item) => (
                     <p key={item}>· {item}</p>
                   ))}
