@@ -1,6 +1,7 @@
-import { FC, memo, useEffect, useMemo, useState } from "react";
+import { FC, memo, useEffect, useMemo, useState, type KeyboardEvent } from "react";
 import {
   ChevronUpIcon,
+  InfoIcon,
   LoaderCircleIcon,
   MinusIcon,
 } from "lucide-react";
@@ -10,15 +11,14 @@ import {
   planApprovalApi,
   type PlanApprovalDecideResult,
 } from "@/services/planApproval";
-import MarkdownRenderer from "@/components/ActionPanel/MarkdownRenderer";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import {
   buildComposerPlanModel,
-  isPlanApprovalApproved,
   type ComposerPlanModel,
   type StructuredPlan,
 } from "./planComposerModel";
 import type { PlanApprovalHitlCardModel } from "@/conversation/render/hitlCardModel";
-import { cn } from "@/lib/utils";
 
 type PlanComposerBarProps = {
   /** canonical 行算出的待审批计划。 */
@@ -32,8 +32,10 @@ export function hasApprovablePlan(editedPlan: string): boolean {
 }
 
 /**
- * 依附在输入框上方的计划条（ExitPlanMode / PlanSolve stages）。
- * plan_approval 源对齐 ApprovalCard plan_review 视觉。
+ * 依附在输入框上方的计划审批条（ExitPlanMode / PlanSolve stages）。
+ *
+ * <p>plan_approval 源对齐 ZCode `ElicitationDialog`：只承载审批交互，
+ * 计划正文由时间线的只读 `PlanPreviewCard` 展示，避免同一份计划出现两份。</p>
  */
 const PlanComposerBar: FC<PlanComposerBarProps> = memo(
   ({ approval, structuredPlan, loading }) => {
@@ -59,54 +61,24 @@ const PlanComposerBarInner: FC<{
   loading?: boolean;
 }> = memo(({ model, loading }) => {
   const [minimized, setMinimized] = useState(false);
-  const [feedbackOpen, setFeedbackOpen] = useState(false);
-  const [feedback, setFeedback] = useState("");
-  const [editedPlan, setEditedPlan] = useState(model.planContent);
+  const [customAnswer, setCustomAnswer] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [pendingAction, setPendingAction] = useState<string | null>(null);
   const [localStatus, setLocalStatus] = useState(model.status);
 
   useEffect(() => {
-    setEditedPlan(model.planContent);
     setLocalStatus(model.status);
-    setFeedback("");
-    setFeedbackOpen(false);
-    if (model.planContent.trim() && model.source === "plan_approval") {
-      setMinimized(false);
-    }
+    setCustomAnswer("");
   }, [model.approvalId, model.planContent, model.source, model.status]);
 
   const status = localStatus || model.status || "pending";
-  const isDecided =
-    status === "approved" ||
-    status === "rejected" ||
-    status === "decided" ||
-    status === "cancelled" ||
-    status === "timeout";
-  const canApprove =
-    model.source === "plan_approval" &&
-    Boolean(model.approvalId) &&
-    status === "pending" &&
-    hasApprovablePlan(editedPlan);
-  const showActions =
-    model.source === "plan_approval" &&
-    status === "pending" &&
-    Boolean(model.approvalId) &&
-    !isDecided;
   const isApprovalSkin = model.source === "plan_approval";
+  const canApprove =
+    isApprovalSkin &&
+    Boolean(model.approvalId) &&
+    status === "pending" &&
+    hasApprovablePlan(model.planContent);
 
-  let title = isApprovalSkin ? "按这份计划开始执行？" : model.title;
-  if (status === "approved" || (status === "decided" && model.approved !== false)) {
-    title = "计划已批准";
-  } else if (status === "rejected" || (status === "decided" && model.approved === false)) {
-    title = "计划已拒绝";
-  }
-
-  if (isApprovalSkin && isPlanApprovalApproved(status, model.approved)) {
-    return null;
-  }
-
-  /** 批准 / 拒绝共用的提交生命周期：守卫、pending 状态、失败提示与收尾只写一处。 */
   const runDecision = async (
     action: string,
     execute: () => Promise<PlanApprovalDecideResult>,
@@ -136,13 +108,7 @@ const PlanComposerBarInner: FC<{
     const approvalId = model.approvalId;
     await runDecision(
       "approvePlan",
-      () =>
-        planApprovalApi.approve({
-          approvalId,
-          editedPlanContent:
-            editedPlan !== model.planContent ? editedPlan : undefined,
-          feedback: feedback.trim() || undefined,
-        }),
+      () => planApprovalApi.approve({ approvalId }),
       (res) => {
         setLocalStatus("approved");
         const resumeRequestId = String(res?.resumeRequestId || "");
@@ -162,7 +128,7 @@ const PlanComposerBarInner: FC<{
     );
   };
 
-  const reject = async (label: string, fb?: string) => {
+  const reject = async (label: string, feedback?: string) => {
     if (!model.approvalId || submitting || status !== "pending") return;
     const approvalId = model.approvalId;
     await runDecision(
@@ -170,11 +136,10 @@ const PlanComposerBarInner: FC<{
       () =>
         planApprovalApi.reject({
           approvalId,
-          feedback: (fb ?? feedback).trim() || label,
+          feedback: (feedback ?? label).trim() || label,
         }),
       (res) => {
         setLocalStatus("rejected");
-        setFeedbackOpen(false);
         const resumeRequestId = String(res?.resumeRequestId || "");
         if (resumeRequestId) {
           dispatchPlanApprovalResume({
@@ -192,163 +157,164 @@ const PlanComposerBarInner: FC<{
     );
   };
 
+  const submit = async () => {
+    const feedback = customAnswer.trim();
+    if (feedback) {
+      await reject(feedback, feedback);
+    } else {
+      await reject("Reject and Exit");
+    }
+  };
+
+  const handleAnswerKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (event.nativeEvent.isComposing) return;
+    if (event.key === "Enter" && !event.shiftKey) {
+      event.preventDefault();
+      void submit();
+    } else if (event.key === "Escape") {
+      event.preventDefault();
+      void reject("Reject and Exit");
+    }
+  };
+
   if (isApprovalSkin) {
+    if (status !== "pending") {
+      return null;
+    }
     return (
-      <div
-        className={cn(
-          "kimi-ui-card kimi-appr mb-2",
-          minimized && "is-minimized"
-        )}
-      >
-        <div className="kimi-ui-card__head">
-          <span className="kimi-appr-ic">!</span>
-          <span className="kimi-appr-title">{title}</span>
-          {!minimized && showActions ? (
-            <span className="kimi-appr-badge">需要确认</span>
-          ) : null}
-          {isDecided ? (
-            <span className="kimi-appr-badge">
-              {status === "rejected" || model.approved === false
-                ? "只读 · 已拒绝"
-                : "只读 · 已批准"}
-            </span>
-          ) : null}
-          <button
-            type="button"
-            className="kimi-appr-min"
-            aria-label={minimized ? "展开" : "收起"}
-            onClick={() => setMinimized((v) => !v)}
-          >
-            {minimized ? (
-              <ChevronUpIcon className="size-4" />
-            ) : (
-              <MinusIcon className="size-4" />
-            )}
-          </button>
-        </div>
-
-        {!minimized ? (
-          <>
-            <div className="kimi-ui-card__body">
-              <div className="kimi-appr-plan">
-                {showActions ? (
-                  <>
-                    <div className="kimi-appr-label">计划内容</div>
-                    <textarea
-                      value={editedPlan}
-                      onChange={(event) => setEditedPlan(event.target.value)}
-                      disabled={submitting}
-                      rows={10}
-                      placeholder="计划 Markdown 正文"
-                    />
-                  </>
-                ) : (
-                  <MarkdownRenderer
-                    markDownContent={hasApprovablePlan(editedPlan) ? editedPlan : "(空计划)"}
-                  />
-                )}
+      <div className="w-full shrink-0">
+        <div className="relative z-1 flex w-full flex-col overflow-hidden rounded-2xl border border-border bg-popover shadow-xs">
+          <div className="flex min-h-0 flex-1 flex-col gap-3 p-3">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0 flex-1 text-ui-base font-medium leading-5">
+                <Badge
+                  variant="outline"
+                  className="mr-2 max-w-40 truncate align-baseline text-ui-base"
+                >
+                  需要权限
+                </Badge>
+                <span className="whitespace-pre-wrap break-words leading-6 text-foreground">
+                  实施计划
+                </span>
               </div>
-
-              {feedbackOpen && showActions ? (
-                <div className="kimi-appr-feedback">
-                  <textarea
-                    value={feedback}
-                    onChange={(event) => setFeedback(event.target.value)}
-                    rows={2}
-                    placeholder="说明需要如何修订计划…"
-                    disabled={submitting}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter" && !e.shiftKey) {
-                        e.preventDefault();
-                        void reject("Revise", feedback);
-                      } else if (e.key === "Escape") {
-                        e.preventDefault();
-                        setFeedbackOpen(false);
-                        setFeedback("");
-                      }
-                    }}
-                  />
-                  <div className="kimi-appr-hint">Enter 提交修订 · Esc 取消</div>
-                </div>
-              ) : null}
             </div>
 
-            {showActions ? (
-              <div className="kimi-ui-card__foot">
-                <div className="kimi-appr-actions">
-                  <button
-                    type="button"
-                    className="kimi-appr-btn is-primary"
-                    disabled={submitting || !canApprove}
-                    onClick={() => void approve()}
-                  >
-                    {pendingAction === "approvePlan" ? (
-                      <LoaderCircleIcon className="size-3.5 animate-spin" />
-                    ) : null}
-                    执行计划
-                    <span className="kimi-appr-kbd">1</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="kimi-appr-btn"
-                    disabled={submitting}
-                    onClick={() => setFeedbackOpen(true)}
-                  >
-                    修改计划
-                    <span className="kimi-appr-kbd">2</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="kimi-appr-btn is-danger"
-                    disabled={submitting}
-                    onClick={() => void reject("Reject and Exit")}
-                  >
-                    {pendingAction === "Reject and Exit" ? (
-                      <LoaderCircleIcon className="size-3.5 animate-spin" />
-                    ) : null}
-                    拒绝并退出
-                    <span className="kimi-appr-kbd">3</span>
-                  </button>
-                </div>
+            <div
+              role="listbox"
+              aria-label="实施计划"
+              className="space-y-1"
+            >
+              <button
+                type="button"
+                role="option"
+                aria-selected={false}
+                disabled={submitting || !canApprove}
+                onClick={() => void approve()}
+                className="flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left outline-none transition-colors hover:bg-hover focus-visible:bg-hover disabled:pointer-events-none disabled:opacity-50"
+              >
+                <span className="w-5 shrink-0 self-center text-ui-base font-medium text-foreground-subtlest">
+                  1.
+                </span>
+                <span className="min-w-0 flex-1 text-ui-base leading-normal">
+                  <span className="text-ui-base font-medium leading-normal text-foreground">
+                    批准
+                  </span>
+                  <span className="ml-2 text-ui-base leading-normal text-foreground-subtle">
+                    退出计划模式并开始实施。
+                  </span>
+                </span>
+                {pendingAction === "approvePlan" ? (
+                  <LoaderCircleIcon className="size-4 shrink-0 animate-spin text-foreground-subtle" />
+                ) : null}
+              </button>
+
+              <div className="flex w-full cursor-text items-center gap-3 rounded-xl px-3 py-2 transition-colors hover:bg-hover focus-within:bg-hover">
+                <span className="mt-px w-5 shrink-0 self-start text-ui-base font-medium leading-normal text-foreground-subtlest">
+                  2.
+                </span>
+                <textarea
+                  rows={1}
+                  value={customAnswer}
+                  onChange={(event) => setCustomAnswer(event.target.value)}
+                  onKeyDown={handleAnswerKeyDown}
+                  disabled={submitting}
+                  placeholder="输入你的回答..."
+                  className="max-h-[5lh] min-h-5 w-full min-w-0 resize-none overflow-y-auto rounded-none border-transparent bg-transparent px-0 py-0 text-ui-base font-medium leading-normal text-foreground outline-none placeholder:text-foreground-subtlest focus-visible:ring-0"
+                />
               </div>
-            ) : null}
-          </>
-        ) : null}
+            </div>
+
+            <div className="flex shrink-0 items-center justify-between gap-2 px-1 max-sm:flex-wrap">
+              <p className="flex min-w-0 flex-1 items-center gap-2 text-ui-base text-foreground-subtle max-sm:basis-full">
+                <InfoIcon className="size-4 shrink-0 text-foreground" />
+                <span className="min-w-0">
+                  选择“批准”开始实施，或输入修改意见后提交
+                </span>
+              </p>
+              <div className="flex shrink-0 items-center gap-2">
+                <Button
+                  type="button"
+                  size="lg"
+                  variant="outline"
+                  disabled={submitting}
+                  onClick={() => void reject("Reject and Exit")}
+                >
+                  {pendingAction === "Reject and Exit" ? (
+                    <LoaderCircleIcon className="size-3.5 animate-spin" />
+                  ) : null}
+                  忽略
+                </Button>
+                <Button
+                  type="button"
+                  size="lg"
+                  disabled={submitting}
+                  onClick={() => void submit()}
+                  className="bg-brand text-foreground-inverse hover:bg-brand/80"
+                >
+                  {submitting && pendingAction !== "approvePlan" ? (
+                    <LoaderCircleIcon className="size-3.5 animate-spin" />
+                  ) : null}
+                  提交
+                </Button>
+              </div>
+            </div>
+          </div>
+        </div>
       </div>
     );
   }
 
   // structured_plan：轻量折叠条，不伪装审批卡
   return (
-    <div className="kimi-ui-card mb-2">
+    <div className="mb-2 overflow-hidden rounded-xl border border-card-border bg-card">
       <button
         type="button"
         onClick={() => setMinimized((v) => !v)}
         className="flex w-full items-center gap-2 px-3.5 py-2.5 text-left"
       >
-        <span className="kimi-appr-ic text-[var(--color-action)]">
+        <span className="flex size-6 shrink-0 items-center justify-center text-[var(--color-action)]">
           {loading && status === "planning" ? (
             <LoaderCircleIcon className="size-4 animate-spin" />
           ) : (
             "≡"
           )}
         </span>
-        <span className="min-w-0 flex-1 truncate text-ui-caption font-semibold text-[var(--color-text)]">
+        <span className="min-w-0 flex-1 truncate text-ui-caption font-semibold text-foreground">
           {model.title}
         </span>
-        <span className="shrink-0 rounded-full border border-[var(--color-line)] px-2 py-0.5 text-ui-xs text-[var(--color-text-muted)]">
+        <span className="shrink-0 rounded-full border border-border px-2 py-0.5 text-ui-xs text-foreground-subtle">
           {status === "planning" ? "规划中" : "进行中"}
         </span>
         {minimized ? (
-          <ChevronUpIcon className="size-4 text-[var(--color-text-muted)]" />
+          <ChevronUpIcon className="size-4 text-foreground-subtle" />
         ) : (
-          <MinusIcon className="size-4 text-[var(--color-text-muted)]" />
+          <MinusIcon className="size-4 text-foreground-subtle" />
         )}
       </button>
       {!minimized ? (
-        <div className="kimi-ui-card__body border-t border-[var(--color-line)]">
-          <pre className="max-h-[200px] overflow-auto whitespace-pre-wrap break-words font-sans text-ui-sm leading-5 text-[var(--color-text)]">
-            {editedPlan || model.planContent || "(空计划)"}
+        <div className="border-t border-border px-3.5 py-3">
+          <pre className="max-h-[200px] overflow-auto whitespace-pre-wrap break-words font-sans text-ui-sm leading-5 text-foreground">
+            {model.planContent || "(空计划)"}
           </pre>
         </div>
       ) : null}

@@ -7,13 +7,16 @@ import { DeepSearchPreviewItem } from "@/components/Dialogue/DeepSearchPreviewIt
 import { PlanSection } from "@/components/Dialogue/PlanSection";
 import SessionTaskList from "@/components/Dialogue/SessionTaskList";
 import DesktopControlCard from "@/components/Dialogue/DesktopControlCard";
-import PlanApprovalCard from "@/components/Dialogue/PlanApprovalCard";
 import { AskUserToolCall } from "@/components/Dialogue/tools/AskUserToolCall";
+import { PlanPreviewCard } from "@/components/Dialogue/tools/PlanPreviewCard";
 import { ToolCallView } from "@/components/Dialogue/tools/toolRegistry";
-import { normalizeToolName } from "@/components/Dialogue/tools/toolMeta";
-import { toHitlCardModel } from "./hitlCardModel";
+import {
+  toHitlCardModel,
+  type PlanApprovalHitlCardModel,
+} from "./hitlCardModel";
 import { toSessionTaskCardModel } from "./sessionTaskCardModel";
 import {
+  planToolCardModelFromHitl,
   toToolCardModel,
   type ToolCardModel,
 } from "./toolCardModel";
@@ -114,6 +117,27 @@ function planStepText(step: unknown): string {
   return typeof step === "string" ? step : String(step ?? "");
 }
 
+function PlanApprovalTimelineCard({
+  hitl,
+  onOpenToolCard,
+}: {
+  hitl: PlanApprovalHitlCardModel;
+  onOpenToolCard?: (model: ToolCardModel) => void;
+}) {
+  const markdown = (hitl.editedPlanContent || hitl.planContent).trim();
+  if (!markdown) {
+    return null;
+  }
+  const planModel = planToolCardModelFromHitl(hitl);
+  return (
+    <PlanPreviewCard
+      markdown={markdown}
+      planFilePath={hitl.planFilePath || undefined}
+      onOpenFull={onOpenToolCard ? () => onOpenToolCard(planModel) : undefined}
+    />
+  );
+}
+
 export function conversationPlanFromRow(
   row: Extract<ConversationRow, { kind: "plan" }>
 ): CHAT.Plan {
@@ -164,12 +188,6 @@ export const ConversationRowView = memo(function ConversationRowView({
   onOpenToolDiff,
   sessionTaskRows,
 }: ConversationRowViewProps) {
-  // TodoWrite 的展示唯一来源是紧随其后的 session_tasks 行。
-  // 这里屏蔽工具卡本身，避免同一次调用出现「Todo N todos」和「开始「…」」两张卡。
-  const isTodoWriteRow =
-    row.kind === "toolCall" &&
-    normalizeToolName(text(row.payload?.toolName)) === "todowrite";
-
   const toolCardModel = useMemo(
     () =>
       row.kind === "toolCall" || row.kind === "subagent"
@@ -181,10 +199,6 @@ export const ConversationRowView = memo(function ConversationRowView({
     () => (toolCardModel ? toolPreviewRefFromModel(toolCardModel) : null),
     [toolCardModel]
   );
-
-  if (isTodoWriteRow) {
-    return null;
-  }
 
   if (row.kind === "assistantText") {
     const content = text(row.payload?.text);
@@ -325,7 +339,10 @@ export const ConversationRowView = memo(function ConversationRowView({
     return (
       <div className="py-0.5" data-conversation-row={row.rowId}>
         {hitl.kind === "plan_approval" ? (
-          <PlanApprovalCard model={hitl} />
+          <PlanApprovalTimelineCard
+            hitl={hitl}
+            onOpenToolCard={onOpenToolCard}
+          />
         ) : hitl.kind === "desktop_control" ? (
           <DesktopControlCard model={hitl} />
         ) : (

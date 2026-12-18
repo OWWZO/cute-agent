@@ -75,7 +75,9 @@ WebSearch 的 provider 顺序、凭证回退与结果契约见 `docs/reference/w
 - **SendMessage**：`to` / `summary` / `message` 均必填；输出 `status`、`messageId`、`agentId`、`delivery`（`queued` / `steered` / `resumed_background`）、`message`，续跑时附 `taskId`；失败返回 `status: "failed"` 与 `error`。
 - **TaskStop**：模型 schema 只有必填 `agent_id`（子 Agent 的 `agentId`），不暴露 `recursive`，也不保留旧 `task_id` 别名。成功返回 `message`、`agentId`、`task_type`。
 - **AgentList**：保留全部执行逻辑、参数与返回结构，仅在工具描述中说明“按需查询，不要为了等待后台结果反复轮询”；后台完成由通知独立承载。
-- **工具卡展示归类**：只有 `Agent` / `Task` 带真实派发身份（`agentId` 或 `childSessionId`）时才投影为 `display.kind=agent`；`AgentList`、`TaskStop` 走普通文本工具卡；`SendMessage` 仅 `delivery=resumed_background` 的续跑结果进入 Agent 卡，`queued` / `steered` / 失败保持普通回执。
+- **工具卡展示归类**：只有 `Agent` / `Task` 带真实派发身份（`agentId` 或 `childSessionId`）时才投影为 `display.kind=agent`；`AgentList` 走 `list`，`TaskStop` 走 `task_stop`；`SendMessage` 的 `queued` / `steered` / `resumed_background` / 失败统一投影为 `message`，由消息卡展示目标、摘要、正文与投递状态。
+- `skills_search` / `list_data_sources` / `recall_schema` / `ToolSearch` / `ListMcpResources` / `ListMcpResourceTemplates` / `session_search` / `get_ui_components` 投影为 `list`；`get_model_schema` 投影为 `schema`；`ToolDescribe` 投影为 `describe`；`memory` 投影为 `keyvalue`；`run_sql` 投影为 `table`；`ReadMcpResource` 投影为 `read`；`image_generation` / `image_generation_tool` / `image_ocr` / `canvas_publish` 投影为 `artifacts`。参数与原始 JSON 只进二级「调用详情」，对象参数按字段展示。
+- `TodoWrite` 投影为 `todo`，`EnterPlanMode` 投影为 `plan_guidance`，`ExitPlanMode` 投影为 `plan`，`skill_view` 投影为 `skill`；`workspace_glob / workspace_grep / workspace_list / WebSearch / WebFetch` 统一投影为不可展开的 `search`。
 - **Agent 通知**：完成/失败/停止通知使用无 `output-file` 的 ZCode `task-notification` XML，`<task-id>` 写 agentId，`<usage>` 内嵌 `subagent_tokens` / `tool_uses` / `duration_ms`。
 
 `Agent` 的同轮并行派发、同树存活与树深上限、后台任务结算细节见 `docs/architecture/runtime/subagent-spawn.md`。
@@ -88,7 +90,7 @@ WebSearch 的 provider 顺序、凭证回退与结果契约见 `docs/reference/w
 | `ToolDescribe` | `common/mcp/ToolDescribeTool.java` | 描述工具 schema |
 | `ToolCall` | `common/mcp/ToolCallTool.java` | 调用延迟工具；直连工具自动转发，账本/时间线用真实工具名 |
 | MCP 工具 | `mcp/model/`、`McpRegistry.java` | 外部 MCP server 工具 |
-| MCP resources | `common/mcp/ListMcpResourcesTool.java`、`ReadMcpResourceTool.java` | 资源列表与读取 |
+| MCP resources | `common/mcp/ListMcpResourcesTool.java`、`ListMcpResourceTemplatesTool.java`、`ReadMcpResourceTool.java` | 资源列表、资源模板列表与读取；模板只提供 `uriTemplate`，模型填入参数生成具体 URI 后调用 `ReadMcpResource` |
 
 ### 工作区与代码
 
@@ -118,7 +120,7 @@ WebSearch 的 provider 顺序、凭证回退与结果契约见 `docs/reference/w
 | `WebSearchTool` | `common/WebSearchTool.java` | 多 provider 搜索 |
 | Web providers | `common/websearch/provider/` | AnySearch/Exa/LangSearch/Diffbot/Firecrawl/Brave/GPT/Grok/Tavily（Key / keyless）/DDGS/Exa MCP/Parallel MCP/Firecrawl Public |
 | Python search backend | `cute-tool/.../search_component/core/` | `/web_search` 与 DeepSearch 共用 Java 同序 provider；默认 auto 顺序回退 |
-| `WebFetchTool` | `common/WebFetchTool.java` | 网页抓取；JSON 按文本读取，HTML 下载失败或提取为空时按搜索优先级走 Exa/Tavily/Firecrawl/AnySearch/Diffbot/Tavily keyless/MCP/Jina 回退，PDF/Office/CSV 按对应格式子链回退 |
+| `WebFetchTool` | `common/WebFetchTool.java` | 网页抓取；JSON 按文本读取，HTML 下载失败或提取为空时按搜索优先级走 Exa/Tavily/Firecrawl/AnySearch/Diffbot/Tavily keyless/MCP/Jina 回退，PDF/Office/CSV 按对应格式子链回退；`autobots.autoagent.web_fetch.smart-extract=false` 时直接返回抓取正文，不再调用内部模型，工具入参只需要 `url` |
 | `OutboundUrlGuard` | `domain/agent/security/OutboundUrlGuard.java` | SSRF 防护 |
 
 ### 文档与多模态
@@ -182,7 +184,7 @@ Java 负责只读 SQL 校验、JDBC 执行、CSV 落盘与 artifact 登记。`ru
 - 是否需要 ToolSearch / ToolDescribe 发现？
 - **必须**补 `ToolObservationFormatter` 投影器：本地工具漏登记时 `ToolObservationCoverageTest` 会失败，工厂启动时也会 `log.warn`。外部 MCP / 动态工具不需要静态投影器，由 L0 信封剥离兜底。
 - **必须**确认工具卡展示走 `ToolDisplayProjector`：新增工具要么落到已有 display kind
-  （`text/command/file_diff/read/browser/deep_search/agent/artifacts/mcp`），要么显式
+  （`text/list/schema/describe/keyvalue/table/command/bash/file_diff/read/browser/deep_search/agent/artifacts/mcp`），要么显式
   使用 `text`；前端不得再从 `tool_result` 原文猜卡片类型。MCP 工具名必须保持
   `mcp__{server}__{tool}`。
 - **必须**补 `contract(AgentContext)` 声明；`ToolContractCoverageTest` 会校验契约完整性、预算值与 Plan Mode 一致性。

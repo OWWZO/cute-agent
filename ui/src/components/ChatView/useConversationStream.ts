@@ -4,6 +4,7 @@ import { useMemoizedFn } from "ahooks";
 import { toast } from "sonner";
 import { getUniqId } from "@/utils";
 import { buildAgentStreamRequest } from "@/utils/agentRequest";
+import { parseAssetPlaceholders } from "@/components/GeneralInput/assetTokens";
 import {
   clearActiveRun,
   saveActiveRun,
@@ -579,6 +580,10 @@ export function useConversationStream(
     if (!requestId || !trimmed) {
       return false;
     }
+    if (parseAssetPlaceholders(trimmed).length > 0) {
+      toast.warning("任务进行中暂不支持发送附件，请等待本轮结束后发送");
+      return false;
+    }
     const idempotencyKey = clientMessageId || getUniqId();
     const commandId = getUniqId();
     const issuedAt = pendingCommandRegistry.add({
@@ -912,6 +917,8 @@ export function useConversationStream(
           concurrent &&
           injectRetryDepth === 0 &&
           !!activeRequestId &&
+          !inputInfo.files?.length &&
+          parseAssetPlaceholders(message).length === 0 &&
           (!submitError?.activeSessionId ||
             submitError.activeSessionId === baseConversation.sessionId);
         if (canInjectFallback && activeRequestId) {

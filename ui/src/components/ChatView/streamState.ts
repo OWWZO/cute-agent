@@ -23,6 +23,38 @@ export function isRunSqlPanelWorthy(item?: WorkspaceItem): boolean {
   return item?.status === "ok";
 }
 
+const WORKSPACE_PREVIEW_KINDS = new Set<WorkspaceItem["kind"]>([
+  "deep_search",
+  "plan",
+]);
+
+/**
+ * 当前工具项是否有资格自动占用右侧工作区。
+ *
+ * MCP、Bash、Search、Todo 等工具卡的正文已经在时间线里展示，结果可能包含
+ * 原始 JSON；它们不是右侧预览的产物，不能在流式过程中被自动打开成任务 tab。
+ */
+export function isWorkspacePreviewableTask(item?: WorkspaceItem): boolean {
+  if (!item) {
+    return false;
+  }
+  if (item.files.length > 0) {
+    return true;
+  }
+  if (isRunSqlTask(item)) {
+    return isRunSqlPanelWorthy(item);
+  }
+  if (item.display.kind === "browser") {
+    const display = item.display;
+    return Boolean(
+      display.url ||
+        display.title ||
+        (display.steps?.length ?? 0) > 0
+    );
+  }
+  return WORKSPACE_PREVIEW_KINDS.has(item.kind);
+}
+
 /** canvas_publish 的产物由 canonical `display.artifacts` 声明。 */
 export function isCanvasPublishPreviewTask(item?: WorkspaceItem): boolean {
   if (!item) {
@@ -32,4 +64,17 @@ export function isCanvasPublishPreviewTask(item?: WorkspaceItem): boolean {
     return false;
   }
   return item.display.kind === "artifacts" && (item.display.files?.length ?? 0) > 0;
+}
+
+/**
+ * 计划类工具行是否需要占据右侧工作区。
+ *
+ * 计划正文已经由时间线里的只读计划卡承载，右侧面板应由用户点「查看完整计划」
+ * 显式打开，而不是在流式过程中自动弹出一个空白 tab。
+ */
+export function isPlanTask(item?: WorkspaceItem): boolean {
+  if (!item) {
+    return false;
+  }
+  return item.display.kind === "plan" || resolveTaskToolName(item) === "exitplanmode";
 }

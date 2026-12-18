@@ -1,4 +1,4 @@
-import { FC, memo, useMemo } from "react";
+import { FC, memo } from "react";
 import { motion } from "motion/react";
 import { Layers } from "lucide-react";
 
@@ -12,30 +12,8 @@ export type PlanSectionProps = {
   staticSnapshot?: boolean;
 };
 
-const normalizePlanForDisplay = (plan?: CHAT.Plan) => {
-  if (!plan) {
-    return null;
-  }
-
-  // 兼容旧协议：没有 stages 时用 steps 作为展示标题，没有状态时按历史完成快照处理。
-  const steps = Array.isArray(plan.steps) ? plan.steps : [];
-  const stages =
-    Array.isArray(plan.stages) && plan.stages.length ? plan.stages : steps;
-  const stepStatus =
-    Array.isArray(plan.stepStatus) && plan.stepStatus.length
-      ? plan.stepStatus
-      : Array.from({ length: stages.length }, () => "completed");
-
-  return {
-    title: plan.title || "执行计划",
-    stages,
-    steps,
-    stepStatus,
-  };
-};
-
 const resolvePlanStepDetail = (
-  plan: ReturnType<typeof normalizePlanForDisplay>,
+  plan: CHAT.Plan,
   index: number
 ) => {
   if (!plan) {
@@ -91,13 +69,11 @@ export const PlanSection: FC<PlanSectionProps> = memo(({
   canNext,
   staticSnapshot = false,
 }) => {
-  const normalizedPlan = useMemo(() => normalizePlanForDisplay(plan), [plan]);
-
-  if (!normalizedPlan || !normalizedPlan.stages.length) {
+  if (!plan || !plan.stages.length) {
     return null;
   }
 
-  const completedCount = normalizedPlan.stepStatus.filter(
+  const completedCount = plan.stepStatus.filter(
     (status) => status === "completed"
   ).length;
 
@@ -127,7 +103,7 @@ export const PlanSection: FC<PlanSectionProps> = memo(({
               研究路线
             </p>
             <p className="font-sans text-ui-lg font-semibold leading-snug tracking-[-0.02em] text-[var(--chat-text)]">
-              {normalizedPlan.title}
+              {plan.title}
             </p>
           </div>
         </div>
@@ -155,16 +131,16 @@ export const PlanSection: FC<PlanSectionProps> = memo(({
           ) : null}
           <div className={PLAN_PROGRESS_BADGE_CLASS}>
             {!staticSnapshot
-              ? `${completedCount}/${normalizedPlan.stages.length}`
+              ? `${completedCount}/${plan.stages.length}`
               : "历史快照"}
           </div>
         </div>
       </div>
       <div className="space-y-2.5">
-        {normalizedPlan.stages.map((stage, index) => {
-          const status = normalizedPlan.stepStatus[index];
+        {plan.stages.map((stage, index) => {
+          const status = plan.stepStatus[index];
           const tone = resolvePlanStepTone(status);
-          const stepDetail = resolvePlanStepDetail(normalizedPlan, index);
+          const stepDetail = resolvePlanStepDetail(plan, index);
 
           return (
             <motion.div

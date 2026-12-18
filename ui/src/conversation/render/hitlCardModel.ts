@@ -31,6 +31,7 @@ export type PlanApprovalHitlCardModel = {
   settled: boolean;
   approvalId: string;
   planContent: string;
+  planFilePath: string;
   status: string;
   approved?: boolean;
   feedback: string;
@@ -117,11 +118,13 @@ export function toHitlCardModel(row: HitlRow): HitlCardModel {
       settled,
       approvalId,
       planContent: text(payload.planContent),
+      planFilePath: text(payload.planFilePath),
       status,
       approved:
         typeof payload.approved === "boolean" ? payload.approved : undefined,
       feedback: text(payload.feedback),
-      editedPlanContent: text(payload.planContent),
+      editedPlanContent:
+        text(payload.editedPlanContent) || text(payload.planContent),
       sessionId: text(payload.sessionId),
       isFinal: payload.resolved === true,
     };

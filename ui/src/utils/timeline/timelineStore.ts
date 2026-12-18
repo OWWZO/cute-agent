@@ -565,28 +565,3 @@ export function isRunFinalStatus(status?: string): boolean {
     String(status || "").toUpperCase()
   );
 }
-
-/**
- * live SSE 的兼容判定：
- * - 已带 canonical itemId 时，只允许 run-final 成为终答；
- * - 旧后端帧没有 itemId 时返回 true，继续由 legacy 链路判定。
- */
-export function isConclusionEligibleLiveFrame(frame: unknown): boolean {
-  if (!frame || typeof frame !== "object") {
-    return true;
-  }
-  const source = frame as Record<string, unknown>;
-  const itemId = String(source.itemId || "");
-  if (!itemId) {
-    return true;
-  }
-  return isRunFinalTimelineItem({
-    itemId,
-    kind: typeof source.kind === "string"
-      ? source.kind as AgentTimelineItem["kind"]
-      : undefined,
-    phase: typeof source.phase === "string"
-      ? source.phase as AgentTimelineItem["phase"]
-      : undefined,
-  });
-}

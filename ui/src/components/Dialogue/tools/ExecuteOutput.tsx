@@ -20,10 +20,12 @@ const AT_BOTTOM_THRESHOLD = 8;
 export function ExecuteOutput({
   text,
   running,
+  error = false,
   className,
 }: {
   text: string;
   running: boolean;
+  error?: boolean;
   className?: string;
 }) {
   const scroll = useRef<HTMLDivElement>(null);
@@ -85,7 +87,10 @@ export function ExecuteOutput({
     >
       <pre
         data-testid={running ? "bash-output-preview-full" : "bash-result-output"}
-        className="whitespace-pre-wrap break-words font-mono text-ui-base leading-5 text-foreground-subtle"
+        className={cn(
+          "whitespace-pre-wrap break-words font-mono text-ui-base leading-5",
+          error ? "text-destructive" : "text-foreground-subtle"
+        )}
       >
         {display}
       </pre>

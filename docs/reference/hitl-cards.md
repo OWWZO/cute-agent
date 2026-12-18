@@ -4,7 +4,7 @@ type: reference
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-11-29
+last_reviewed: 2026-12-17
 verified_commit: 86e17304
 scope: ask user + plan approval + desktop control cards
 source_zread:
@@ -32,7 +32,8 @@ superseded_by:
 - 主要代码入口：
   - `Cute-agent-case/src/main/java/org/wwz/ai/application/agent/stream/AgentSessionPrinter.java`
   - `ui/src/components/Dialogue/AskUserQuestionCard.tsx`
-  - `ui/src/components/Dialogue/PlanApprovalCard.tsx`
+  - `ui/src/components/ChatView/PlanComposerBar.tsx`
+  - `ui/src/components/Dialogue/tools/PlanPreviewCard.tsx`
 - 保护测试：
   - `ui/src/components/ChatView/hitlDockFromRows.test.ts`
   - `ui/src/utils/hitlResumeIntent.test.ts`
@@ -48,10 +49,15 @@ superseded_by:
 
 ### PlanApproval
 
+- 审批入口只有底部 `PlanComposerBar` 一处；时间线中的 `plan_approval` HITL 行只渲染只读
+  `PlanPreviewCard`，不再重复渲染交互审批卡。
 - 批准 payload 只在用户修改计划时附带 `editedPlanContent`。
 - 审批字段从多层 `resultMap` 中取。
 - 状态兼容 `approved` / `rejected` / `decided` 多种写法。
 - 提交后本地标记 decided，并记录是否 approved。
+- 批准后时间线计划卡仍然保留，优先展示 `editedPlanContent`，不会因审批卡消失而留白。
+- `ExitPlanMode` 工具行被 `plan_approval` 行取代；右侧计划面板只由用户点击
+  “查看完整计划”显式打开，流式自动跟随不会弹出空白 tab。
 
 ### DesktopControl
 

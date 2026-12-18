@@ -176,6 +176,7 @@ describe("ConversationRowView assistant body", () => {
                 kind: "mcp",
                 serverName: "filesystem",
                 toolName: "read_file",
+                result: "ok",
               },
             },
           },
@@ -185,7 +186,64 @@ describe("ConversationRowView assistant body", () => {
     );
 
     expect(html).toContain("MCP");
-    expect(html).toContain("filesystem");
+    expect(html).toContain("Filesystem");
+  });
+
+  it("renders plan_approval HITL rows as a read-only plan card without approval buttons", () => {
+    const html = renderToStaticMarkup(
+      <ConversationRowView
+        row={row({
+          kind: "hitl",
+          rowId: "hitl:pa-1",
+          status: "WAITING_INPUT",
+          payload: {
+            interactionType: "plan_approval",
+            approvalId: "pa-1",
+            planContent: "## 计划正文\n\n- 第一步",
+            planFilePath: ".cute/plan.md",
+            hitlStatus: "pending",
+            resolved: false,
+          },
+        })}
+        sessionId="session-1"
+        onOpenToolCard={() => undefined}
+      />
+    );
+
+    expect(html).toContain("计划");
+    expect(html).toContain("plan.md");
+    expect(html).toContain("## 计划正文");
+    expect(html).toContain("查看完整计划");
+    expect(html).not.toContain("需要权限");
+    expect(html).not.toContain("执行计划");
+    expect(html).not.toContain("拒绝并退出");
+  });
+
+  it("keeps the plan card after approval and prefers edited plan content", () => {
+    const html = renderToStaticMarkup(
+      <ConversationRowView
+        row={row({
+          kind: "hitl",
+          rowId: "hitl:pa-2",
+          status: "COMPLETED",
+          payload: {
+            interactionType: "plan_approval",
+            approvalId: "pa-2",
+            planContent: "## 原计划",
+            editedPlanContent: "## 修订后的计划",
+            planFilePath: ".cute/plan.md",
+            hitlStatus: "decided",
+            approved: true,
+            resolved: true,
+          },
+        })}
+        sessionId="session-1"
+      />
+    );
+
+    expect(html).toContain("## 修订后的计划");
+    expect(html).not.toContain("## 原计划");
+    expect(html).not.toContain("需要权限");
   });
 
   it("renders a canonical deep search row from its typed presentation", () => {
@@ -222,7 +280,7 @@ describe("ConversationRowView assistant body", () => {
     expect(html).toContain("搜索完成");
   });
 
-  it("drops the TodoWrite tool card and keeps the session_tasks row", () => {
+  it("renders the TodoWrite tool card and keeps the session_tasks row", () => {
     const todoToolHtml = renderToStaticMarkup(
       <ConversationRowView
         row={row({
@@ -236,13 +294,27 @@ describe("ConversationRowView assistant body", () => {
             },
             inputText:
               '{"todos":[{"id":"1","content":"检索必要的信息或数据"}]}',
-            output: { text: "ok" },
+            output: {
+              text: "ok",
+              display: {
+                kind: "todo",
+                steps: [
+                  {
+                    id: "1",
+                    title: "检索必要的信息或数据",
+                    status: "in_progress",
+                  },
+                ],
+              },
+            },
           },
         })}
         sessionId="session-1"
       />
     );
-    expect(todoToolHtml).toBe("");
+    expect(todoToolHtml).toContain("待办");
+    expect(todoToolHtml).toContain("检索必要的信息或数据");
+    expect(todoToolHtml).toContain("0/1");
 
     const sessionTasksHtml = renderToStaticMarkup(
       <ConversationRowView

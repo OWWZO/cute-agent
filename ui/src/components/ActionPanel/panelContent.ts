@@ -18,12 +18,18 @@ export const resolveMarkdownContent = (model?: PanelItemModel) => {
     case "read":
       return display.snippet || display.notice || "";
     case "browser":
-      return display.summary || "";
+      return display.summary && !/^\s*[{[]/.test(display.summary)
+        ? display.summary
+        : "";
+    case "plan":
+      return display.markdown || "";
+    case "plan_guidance":
+      return display.markdown || "";
     case "agent":
       return display.summary || "";
     case "artifacts":
       return display.summary || "";
-    case "mcp":
+    case "table":
       return display.summary || "";
     default:
       return "";

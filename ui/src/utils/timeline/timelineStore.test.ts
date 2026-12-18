@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import {
   TimelineStore,
-  isConclusionEligibleLiveFrame,
   isRunFinalTimelineItem,
 } from "./timelineStore";
 import type { TimelinePatch } from "@/types/timeline";
@@ -102,15 +101,6 @@ describe("TimelineStore", () => {
 
     expect(store.values()[0].delta).toBe("完整正文已经到达");
     expect(store.values()[0].responseAll).toBe("完整正文已经到达");
-  });
-
-  it("带 canonical itemId 的非终答 result 不获得结论资格", () => {
-    expect(isConclusionEligibleLiveFrame({
-      itemId: "llm:15636",
-      kind: "ASSISTANT_MESSAGE",
-      phase: "INTERMEDIATE",
-      resultMap: { eventData: { messageType: "result" } },
-    })).toBe(false);
   });
 
   it("没有稳定 itemId 的项不能伪造时间线身份", () => {

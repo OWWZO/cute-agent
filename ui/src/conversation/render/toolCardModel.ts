@@ -8,7 +8,11 @@ import type { SubAgentDisplay } from "@/utils/chat/subagent";
 import type { AgentPhase } from "@/types/agentRuntime";
 import type { DeepSearchTimelineCardModel } from "@/types/deepSearch";
 import { buildDeepSearchTimelineCardModel } from "@/utils/deepSearch";
-import type { AskUserHitlCardModel, DesktopHitlCardModel } from "./hitlCardModel";
+import type {
+  AskUserHitlCardModel,
+  DesktopHitlCardModel,
+  PlanApprovalHitlCardModel,
+} from "./hitlCardModel";
 import type { BrowserToolCardView } from "./browserCardModel";
 import type { ReadSnippet } from "@/components/Dialogue/tools/toolPreviewSource";
 
@@ -38,6 +42,21 @@ export type ToolCardModel =
   | (ToolCardBase & { presentation: { kind: "generic" } })
   | (ToolCardBase & { presentation: { kind: "edit" } })
   | (ToolCardBase & { presentation: { kind: "mcp" } })
+  | (ToolCardBase & { presentation: { kind: "bash" } })
+  | (ToolCardBase & { presentation: { kind: "list" } })
+  | (ToolCardBase & { presentation: { kind: "schema" } })
+  | (ToolCardBase & { presentation: { kind: "describe" } })
+  | (ToolCardBase & { presentation: { kind: "keyvalue" } })
+  | (ToolCardBase & { presentation: { kind: "table" } })
+  | (ToolCardBase & { presentation: { kind: "artifacts" } })
+  | (ToolCardBase & { presentation: { kind: "search" } })
+  | (ToolCardBase & { presentation: { kind: "todo" } })
+  | (ToolCardBase & { presentation: { kind: "task_stop" } })
+  | (ToolCardBase & { presentation: { kind: "message" } })
+  | (ToolCardBase & { presentation: { kind: "plan_guidance" } })
+  | (ToolCardBase & { presentation: { kind: "plan" } })
+  | (ToolCardBase & { presentation: { kind: "ask_user" } })
+  | (ToolCardBase & { presentation: { kind: "skill" } })
   | (ToolCardBase & {
       presentation: {
         kind: "read";
@@ -353,6 +372,37 @@ function fromToolCall(
       };
     case "mcp":
       return { ...base, presentation: { kind: "mcp" } };
+    case "command":
+    case "bash":
+      return { ...base, presentation: { kind: "bash" } };
+    case "list":
+      return { ...base, presentation: { kind: "list" } };
+    case "schema":
+      return { ...base, presentation: { kind: "schema" } };
+    case "describe":
+      return { ...base, presentation: { kind: "describe" } };
+    case "keyvalue":
+      return { ...base, presentation: { kind: "keyvalue" } };
+    case "table":
+      return { ...base, presentation: { kind: "table" } };
+    case "artifacts":
+      return { ...base, presentation: { kind: "artifacts" } };
+    case "search":
+      return { ...base, presentation: { kind: "search" } };
+    case "todo":
+      return { ...base, presentation: { kind: "todo" } };
+    case "task_stop":
+      return { ...base, presentation: { kind: "task_stop" } };
+    case "message":
+      return { ...base, presentation: { kind: "message" } };
+    case "plan_guidance":
+      return { ...base, presentation: { kind: "plan_guidance" } };
+    case "plan":
+      return { ...base, presentation: { kind: "plan" } };
+    case "ask_user":
+      return { ...base, presentation: { kind: "ask_user" } };
+    case "skill":
+      return { ...base, presentation: { kind: "skill" } };
     case "browser":
       return {
         ...base,
@@ -459,4 +509,35 @@ export function toToolCardModel(
   row: Extract<ConversationRow, { kind: "toolCall" | "subagent" }>
 ): ToolCardModel {
   return row.kind === "subagent" ? fromSubagent(row) : fromToolCall(row);
+}
+
+/**
+ * plan_approval HITL 行 → 只读计划卡模型。
+ *
+ * <p>时间线用同一张 ZCode 风格计划卡承接 ExitPlanMode，批准/拒绝后仍然保留，
+ * 不再依赖审批卡是否隐藏。</p>
+ */
+export function planToolCardModelFromHitl(
+  model: PlanApprovalHitlCardModel
+): ToolCardModel {
+  const markdown = model.editedPlanContent || model.planContent;
+  return {
+    rowId: model.rowId,
+    toolCallId: model.approvalId || model.rowId,
+    toolName: "计划",
+    status: "ok",
+    inputText: "",
+    outputText: markdown,
+    output: [],
+    display: {
+      kind: "plan",
+      markdown,
+      planFilePath: model.planFilePath || undefined,
+    },
+    errorMessage: "",
+    truncated: false,
+    argsStreaming: false,
+    showArgStream: false,
+    presentation: { kind: "plan" },
+  };
 }

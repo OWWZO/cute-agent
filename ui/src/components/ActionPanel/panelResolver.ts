@@ -182,10 +182,14 @@ export function resolvePanelView(params: ResolvePanelViewParams): PanelView {
   }
 
   if (display.kind === "browser") {
+    const summary =
+      display.summary && !/^\s*[{[]/.test(display.summary)
+        ? display.summary
+        : undefined;
     const lines = [
       display.title,
       display.url,
-      display.summary,
+      summary,
       ...(display.steps ?? []).map((step) =>
         [step.status, step.goal].filter(Boolean).join(" ")
       ),
@@ -194,6 +198,14 @@ export function resolvePanelView(params: ResolvePanelViewParams): PanelView {
       type: "markdown",
       content: lines.join("\n\n"),
       isStreaming: !isFinal,
+    };
+  }
+
+  if (display.kind === "plan" && display.markdown) {
+    return {
+      type: "markdown",
+      content: display.markdown,
+      isStreaming: false,
     };
   }
 

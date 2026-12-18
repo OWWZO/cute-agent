@@ -1,5 +1,5 @@
 import { memo } from "react";
-import { SearchIcon } from "lucide-react";
+import { FileTextIcon, SearchIcon } from "lucide-react";
 import { pathBreadcrumb } from "@/lib/codeViewerSource";
 import type { ReadToolCardModel } from "@/conversation/render/toolCardModel";
 import { ToolRow, type ToolRowStackPosition } from "./ToolRow";
@@ -7,7 +7,12 @@ import { ToolFileChip } from "./ToolFileChip";
 import { ToolOutputBlock } from "./ToolOutputBlock";
 import { ToolArgStreamCard } from "./ToolArgStreamCard";
 import { ReadInlineContent } from "./ReadInlineContent";
-import { extractToolFilePath, toolLabel, toolSummary } from "./toolMeta";
+import {
+  extractToolFilePath,
+  normalizeToolName,
+  toolLabel,
+  toolSummary,
+} from "./toolMeta";
 import { useToolCardOpen } from "./useToolCardOpen";
 import {
   parseReadStartLine,
@@ -43,15 +48,17 @@ export const ReadToolCall = memo(function ReadToolCall({
   const status = model.status;
   const argStreaming = model.argsStreaming;
   const showArgStream = model.showArgStream;
-  const summary = toolSummary(name, arg);
-  const filePath = extractToolFilePath(arg);
+  const isMcpResource = normalizeToolName(name) === "readmcpresource";
+  const snippet =
+    showArgStream || status === "error" ? null : model.presentation.snippet;
+  const filePath = snippet?.path || extractToolFilePath(arg);
+  const summary =
+    toolSummary(name, arg) || (isMcpResource ? filePath || "" : "");
   // ZCode `renderFilePath`：文件名之后补一段**父目录**路径。
   // chip 已经显示 basename（`ToolFileChip` 内部取 `pathBaseName`），这里再渲染全文
   // 会让 `src/a/bar.ts` 显示成 `bar.ts src/a/bar.ts` —— 文件名重复两遍。
   // 裸文件名时 `parents` 为空，同样不重复渲染。
   const parentDir = filePath ? pathBreadcrumb(filePath).parents.join("/") : "";
-  const snippet =
-    showArgStream || status === "error" ? null : model.presentation.snippet;
   const readError = model.errorMessage.trim() || model.outputText.trim();
   const notice =
     showArgStream || status === "error" || snippet
@@ -89,17 +96,23 @@ export const ReadToolCall = memo(function ReadToolCall({
   return (
     <ToolRow
       status={status}
-      icon={<SearchIcon className="size-4" />}
+      icon={
+        isMcpResource ? (
+          <FileTextIcon className="size-4 shrink-0" />
+        ) : (
+          <SearchIcon className="size-4" />
+        )
+      }
       name={toolLabel(name)}
       arg={summary}
       animateSummary={status === "running"}
       argNode={
-        filePath ? (
+        filePath && !isMcpResource ? (
           <ToolFileChip path={filePath} onOpen={openFile} />
         ) : undefined
       }
       secondary={
-        parentDir ? (
+        parentDir && !isMcpResource ? (
           <span className="kimi-tool-row-secondary" title={filePath}>
             {parentDir}
           </span>
@@ -118,7 +131,7 @@ export const ReadToolCall = memo(function ReadToolCall({
           path={filePath}
           startLine={snippet.startLine ?? parseReadStartLine(arg)}
           streaming={status === "running"}
-          onExpand={openSnippet}
+          onExpand={isMcpResource ? undefined : openSnippet}
         />
       ) : notice ? (
         <div className="kimi-tool-detail kimi-tool-section-body">

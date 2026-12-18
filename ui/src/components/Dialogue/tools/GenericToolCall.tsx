@@ -1,26 +1,11 @@
 import { memo, useEffect, useState, type ReactNode } from "react";
-import {
-  AppWindowIcon,
-  BotIcon,
-  FolderIcon,
-  GlobeIcon,
-  HelpCircleIcon,
-  PencilIcon,
-  SearchIcon,
-  SquareTerminalIcon,
-  WrenchIcon,
-} from "lucide-react";
+import { AppWindowIcon, SquareTerminalIcon, WrenchIcon } from "lucide-react";
 import type { ToolCardModel } from "@/conversation/render/toolCardModel";
 import { ToolRow, type ToolRowStackPosition } from "./ToolRow";
+import { ToolCallDetails } from "./ToolCallDetails";
 import { ToolOutputBlock } from "./ToolOutputBlock";
-import { ToolParametersBlock } from "./ToolParametersBlock";
 import { ToolArgStreamCard } from "./ToolArgStreamCard";
-import {
-  extractExecuteCommand,
-  normalizeToolName,
-  toolLabel,
-  toolSummary,
-} from "./toolMeta";
+import { normalizeToolName, toolLabel, toolSummary } from "./toolMeta";
 import { useToolCardOpen } from "./useToolCardOpen";
 import {
   formatToolStreamChip,
@@ -28,9 +13,6 @@ import {
   resolveToolStreamPath,
 } from "./toolStreamPreview";
 import { parseToolJson } from "./ToolJsonBlock";
-import { editDiffStats } from "./toolDiff";
-import { ToolDiffCount } from "./ToolDiffCount";
-import { ExecuteOutput } from "./ExecuteOutput";
 
 /**
  * 工具图标：与 ZCode `ToolCallBlocks/renderers/*` 逐一对齐
@@ -41,25 +23,11 @@ function toolGlyph(name: string): ReactNode {
   const key = normalizeToolName(name);
   const cls = "size-4";
   switch (key) {
-    case "read":
-    case "grep":
-    case "search":
-    case "glob":
-      return <SearchIcon className={cls} />;
     case "bash":
+    case "code_execution":
+    case "code_mode":
+    case "host_cli":
       return <SquareTerminalIcon className={cls} />;
-    case "edit":
-    case "multi_edit":
-    case "write":
-      return <PencilIcon className={cls} />;
-    case "ls":
-      return <FolderIcon className={cls} />;
-    case "web_fetch":
-      return <GlobeIcon className={cls} />;
-    case "task":
-      return <BotIcon className={cls} />;
-    case "askuserquestion":
-      return <HelpCircleIcon className={cls} />;
     case "canvas_publish":
     case "html":
       return <AppWindowIcon className={cls} />;
@@ -79,13 +47,13 @@ type GenericToolCallProps = {
  * 默认工具卡（对齐 kimi GenericTool）。
  * Edit / Read / Agent / AskUser / MCP 由 toolRegistry 分流，不走进这里。
  *
- * 展开体顺序对齐 ZCode `ToolCallBody.tsx`：Parameters → Result → 原始 JSON 兜底。
+ * 展开体是「结果优先」：先展示本次调用产出的可读结果，参数与调试信息收进
+ * 二级「调用详情」，默认不铺开。
  */
 export const GenericToolCall = memo(function GenericToolCall({
   model,
   stackPosition = "single",
   defaultExpanded,
-  onOpenWorkspace,
 }: GenericToolCallProps) {
   const name = model.toolName;
   const arg = model.inputText;
@@ -104,29 +72,8 @@ export const GenericToolCall = memo(function GenericToolCall({
     ? formatToolStreamChip(arg, resolveToolStreamBody(name, arg))
     : "";
 
-  // 变更计数走翻页节点（对齐 ZCode）。Edit/Write 正常由 EditToolCall 接管，
-  // 这里只是让 registry 分流变化时同一份 diff 语义不会退化成静态字符串。
-  // 优先用后端 unified diff（带真实行号 + 上下文），缺失时 toolDiff 自己回退 LCS。
-  const backendPatch =
-    model.display.kind === "file_diff" ? model.display.patch ?? null : null;
-  const diffStats = showArgStream
-    ? null
-    : editDiffStats(name, arg, backendPatch);
-  const chipNode = diffStats ? (
-    <ToolDiffCount added={diffStats.added} removed={diffStats.removed} />
-  ) : undefined;
-
-  const isRunningBash =
-    status === "running" && normalizeToolName(name) === "bash";
   const hasOutput = output.length > 0;
-  /** execute/bash 卡：展开区走 `$ 命令` + 吸底输出（对齐 ZCode execute.tsx）。 */
-  const isExecute = normalizeToolName(name) === "bash";
-  const executeCommand = isExecute ? extractExecuteCommand(arg) : "";
   const isError = status === "error";
-  const displayFiles =
-    model.display.kind === "artifacts" ? model.display.files ?? [] : [];
-  const opensCanvas = displayFiles.length > 0;
-
   /**
    * 失败态只保留可读错误文本：ZCode `ToolOutput` 在 `errorText` 存在时**不渲染**结构化输出，
    * `showInput` 也会被策略层强制关掉 —— 否则 `old_string`/`new_string` 整坨 JSON 会把报错顶下去。
@@ -139,7 +86,6 @@ export const GenericToolCall = memo(function GenericToolCall({
     hasParameters ||
     hasOutput ||
     Boolean(errorText) ||
-    isRunningBash ||
     showArgStream;
 
   /**
@@ -170,9 +116,7 @@ export const GenericToolCall = memo(function GenericToolCall({
     status === "ok" &&
     !showArgStream &&
     !summary.trim() &&
-    output.length === 0 &&
-    !chipNode &&
-    !opensCanvas;
+    output.length === 0;
   if (isContentlessCompletedTool) {
     return null;
   }
@@ -207,7 +151,6 @@ export const GenericToolCall = memo(function GenericToolCall({
       statusTitle={isError && output.length > 0 ? output.join("\n") : undefined}
       // 运行期间摘要文案随入参流式刷新，走上滚而不是硬切（对齐 ZCode animateSummaryContent）。
       animateSummary={status === "running"}
-      chipNode={chipNode}
       open={open}
       expandable={expandable}
       stacked={stacked}
@@ -216,45 +159,12 @@ export const GenericToolCall = memo(function GenericToolCall({
         setUserToggled(true);
         setOpen((v) => !v);
       }}
-      onOpenWorkspace={
-        opensCanvas ? onOpenWorkspace : undefined
-      }
     >
-      {isExecute ? (
-        // execute：展开区 = 等宽完整命令 + 吸底输出。
-        // 命令用 `$` 前缀保持终端观感；输出交给 ExecuteOutput 做程序吸底 / 上滚冻结。
-        <div className="kimi-tool-detail kimi-tool-execute">
-          {executeCommand ? (
-            <div className="kimi-tool-execute-command">
-              <span className="kimi-tool-execute-prompt">$</span>
-              <pre className="kimi-tool-execute-script">{executeCommand}</pre>
-            </div>
-          ) : null}
-          {output.length > 0 || isRunningBash ? (
-            <ExecuteOutput
-              text={output.join("\n")}
-              running={isRunningBash}
-              className={isError ? "is-error" : undefined}
-            />
-          ) : (
-            // ZCode execute 的无输出态：一行等宽次浅色文本，**不套卡片**。
-            <p className="kimi-tool-execute-no-output">暂无输出</p>
-          )}
-        </div>
-      ) : (
-        <>
-          {hasParameters ? (
-            <ToolParametersBlock
-              value={inputJson}
-              text={inputJson ? undefined : arg}
-            />
-          ) : null}
-          <ToolOutputBlock
-            lines={output}
-            errorText={errorText || undefined}
-          />
-        </>
-      )}
+      <ToolOutputBlock lines={output} errorText={errorText || undefined} />
+      <ToolCallDetails
+        inputText={isError ? undefined : arg}
+        parameters={isError ? undefined : inputJson}
+      />
     </ToolRow>
   );
 });

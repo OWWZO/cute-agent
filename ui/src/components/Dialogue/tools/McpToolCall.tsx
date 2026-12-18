@@ -1,5 +1,11 @@
 import { memo, useMemo, useState } from "react";
-import { CheckIcon, ChevronRightIcon, CopyIcon, PlugIcon, WrapTextIcon } from "lucide-react";
+import {
+  CheckIcon,
+  ChevronRightIcon,
+  CopyIcon,
+  PlugIcon,
+  WrapTextIcon,
+} from "lucide-react";
 import { cn } from "@/lib/utils";
 import { copyText } from "@/utils";
 import { useCodePreviewWrap } from "@/hooks/useCodePreviewWrap";
@@ -10,13 +16,13 @@ import {
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
 import { ToolRow, type ToolRowStackPosition } from "./ToolRow";
-import { ToolArgStreamCard } from "./ToolArgStreamCard";
 import { ToolJsonBlock, parseToolJson } from "./ToolJsonBlock";
-import { isCompactMcpResult, parseMcpToolName } from "./mcpToolName";
-import { useToolCardOpen } from "./useToolCardOpen";
 import {
-  formatToolStreamChip,
-} from "./toolStreamPreview";
+  formatMcpServerLabel,
+  formatMcpToolLabel,
+  isCompactMcpResult,
+} from "./mcpToolName";
+import { useToolCardOpen } from "./useToolCardOpen";
 
 type McpToolCallProps = {
   model: ToolCardModel;
@@ -25,62 +31,52 @@ type McpToolCallProps = {
 };
 
 const iconBtn =
-  "inline-flex size-6 shrink-0 items-center justify-center rounded-md text-[var(--color-foreground-subtle)] transition-colors hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text)]";
+  "inline-flex size-6 shrink-0 items-center justify-center rounded-md text-foreground-subtle transition-colors hover:bg-surface hover:text-foreground";
 
-/**
- * MCP 工具卡（对齐 ZCode `renderers/mcp.tsx`）。
- *
- * 信息层级是 ZCode 的核心设计：**结果是一级内容，调用元数据收进二级折叠**。
- * 展开后先看到结果（或错误），参数要点一下「调用详情」才出现 —— 调用 MCP 时
- * 用户关心的是返回了什么，不是传了什么。
- *
- * 另外两点与 ZCode 一致：
- * - 结果段头部带**复制**与**自动换行**两个动作；换行偏好复用全局
- *   `useCodePreviewWrap`（不要另起 useState，否则和代码查看器的偏好会分叉）。
- * - 短结果（单行、≤160 字符、非 JSON）不套代码块、也不给标题与动作按钮。
- *
- * 这个 renderer **不打开右侧面板**（TASKS.md §2.1：ZCode 的 mcp 不开侧栏）。
- */
 export const McpToolCall = memo(function McpToolCall({
   model,
   stackPosition = "single",
   defaultExpanded,
 }: McpToolCallProps) {
-  const rawName = model.toolName;
-  const identity = parseMcpToolName(rawName);
-  const arg = model.inputText;
-  const status = model.status;
-  const output = model.output;
-  const argStreaming = model.argsStreaming;
-  const showArgStream = model.showArgStream;
+  const display = model.display.kind === "mcp" ? model.display : null;
+  const serverLabel = display?.serverName
+    ? formatMcpServerLabel(display.serverName)
+    : "";
+  const toolLabel = display?.toolName
+    ? formatMcpToolLabel(display.toolName, serverLabel)
+    : model.toolName || "";
+  const resultText = display?.result?.trim() ?? "";
+  const progressText = display?.progressText ?? "";
+  const progressPercent = display?.progressPercent;
+  const parameters = display?.parameters;
+  const hasParameters = parameters !== undefined && parameters !== null;
+  const hasCallDetails = Boolean(display?.description || hasParameters);
+  const isError = model.status === "error";
+  const errorText = isError
+    ? model.errorMessage || resultText || "调用失败"
+    : "";
+  const isSummaryOnlyLifecycle = model.status === "suspended";
+  const hasProgress = Boolean(progressText) || progressPercent != null;
+  const expandable =
+    !isSummaryOnlyLifecycle &&
+    (Boolean(resultText) || isError || hasProgress || hasCallDetails);
+  const isContentlessCompleted =
+    model.status === "ok" && !resultText && !hasProgress && !hasCallDetails;
+  const compactResult = isCompactMcpResult(resultText);
 
-  const [open, setOpen] = useToolCardOpen(model.rowId, Boolean(defaultExpanded));
+  const [open, setOpen] = useToolCardOpen(
+    model.rowId,
+    Boolean(defaultExpanded && expandable)
+  );
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [copied, setCopied] = useState(false);
   const [wrap, , toggleWrap] = useCodePreviewWrap();
 
-  const inputJson = useMemo(() => parseToolJson(arg), [arg]);
-  const resultText = useMemo(() => output.join("\n").trim(), [output]);
+  const parametersJson = useMemo(
+    () => parseToolJson(parameters),
+    [parameters]
+  );
   const resultJson = useMemo(() => parseToolJson(resultText), [resultText]);
-  const progressText =
-    model.display.kind === "mcp" ? model.display.progressText || "" : "";
-  const progressPercent =
-    model.display.kind === "mcp" ? model.display.progressPercent : undefined;
-
-  // 对齐 ZCode `renderers/mcp.tsx`：类别标签固定 "MCP"，server 名走 kindDetail，
-  // 两者之间用 `·` 分隔，工具名才是主文本。拆不出 server/tool 时退回原始工具名，
-  // 避免出现 "MCP MCP" 这种自我重复。
-  const server = identity?.serverKey || "";
-  const toolName = identity?.toolName || "";
-  const fallbackLabel = rawName || "MCP";
-  // ZCode：单行、≤160 字符且不是 JSON 的结果走「一行文本」形态，不套代码块。
-  const compactResult = isCompactMcpResult(resultText);
-  const isError = status === "error";
-  const hasOutput = output.length > 0;
-  const hasCallDetails = Boolean(inputJson) || Boolean(arg.trim());
-  const expandable = hasOutput || hasCallDetails;
-  const isContentlessCompleted =
-    status === "ok" && !showArgStream && !hasOutput && !hasCallDetails;
 
   const handleCopy = () => {
     copyText(resultText);
@@ -88,79 +84,66 @@ export const McpToolCall = memo(function McpToolCall({
     window.setTimeout(() => setCopied(false), 1200);
   };
 
-  if (isContentlessCompleted) {
+  if (!display || isContentlessCompleted) {
     return null;
-  }
-
-  if (showArgStream) {
-    return (
-      <ToolArgStreamCard
-        icon={<PlugIcon className="size-4" />}
-        name={identity ? "MCP" : fallbackLabel}
-        summary={
-          identity
-            ? [server, toolName].filter(Boolean).join(" · ")
-            : rawName
-        }
-        chip={formatToolStreamChip(arg, arg)}
-        text={arg}
-        streaming={argStreaming}
-        truncated={model.truncated}
-        testId="mcp-tool-arg-stream"
-      />
-    );
   }
 
   return (
     <ToolRow
-      status={status}
-      icon={<PlugIcon className="size-4" />}
-      name={identity ? "MCP" : fallbackLabel}
-      kindDetail={server ? server : undefined}
-      separator={server ? "·" : undefined}
-      arg={identity ? toolName : ""}
-      animateSummary={status === "running"}
+      status={model.status}
+      icon={<PlugIcon className="size-4 shrink-0" />}
+      name="MCP"
+      kindDetail={
+        serverLabel ? (
+          <span className="text-foreground-subtle">{serverLabel}</span>
+        ) : undefined
+      }
+      separator={serverLabel ? "·" : undefined}
+      arg={toolLabel}
+      animateSummary={model.status === "running"}
+      statusTitle={isError ? errorText : undefined}
       open={open}
       expandable={expandable}
       stacked={stackPosition !== "single"}
       stackPosition={stackPosition}
-      onToggle={() => setOpen((v) => !v)}
+      onToggle={() => {
+        if (expandable) setOpen((value) => !value);
+      }}
     >
-      <div className="kimi-tool-mcp-expanded" data-testid="mcp-expanded-content">
-        {progressText || progressPercent != null ? (
+      <div className="mb-2 space-y-3 py-1" data-testid="mcp-expanded-content">
+        {hasProgress ? (
           <p
-            className="kimi-tool-detail kimi-tool-mcp-compact"
+            className="break-words rounded-xl border border-border bg-card px-3 py-2 text-ui-base text-foreground-subtle"
             data-testid="mcp-progress-surface"
           >
             {progressText || "处理中"}
-            {progressPercent != null ? ` · ${Math.round(progressPercent)}%` : ""}
+            {progressPercent != null
+              ? ` · ${Math.round(progressPercent)}%`
+              : ""}
           </p>
         ) : null}
-        {/* ---- 一级：结果 ---- */}
+
         {isError ? (
-          <section className="kimi-tool-mcp-section">
-            <h4 className="kimi-tool-detail-title kimi-tool-mcp-title is-error">
-              错误
-            </h4>
+          <section className="space-y-1.5">
+            <h4 className="text-ui-base font-medium text-destructive">错误</h4>
             <p
-              className="kimi-tool-detail kimi-tool-mcp-error-box"
+              className="whitespace-pre-wrap break-words rounded-lg bg-destructive/10 px-3 py-2 text-ui-base text-destructive"
               data-testid="mcp-result-surface"
             >
-              {resultText || "调用失败"}
+              {errorText}
             </p>
           </section>
         ) : compactResult ? (
-          // 短结果：一行文本，不给标题、不给动作按钮（ZCode 的 compact 分支）
           <p
-            className="kimi-tool-detail kimi-tool-mcp-compact"
+            className="break-words rounded-xl border border-border bg-card px-3 py-2 text-ui-base text-foreground-subtle"
             data-testid="mcp-result-surface"
           >
             {resultText}
           </p>
         ) : resultText ? (
-          <section className="kimi-tool-mcp-section">
-            <div className="kimi-tool-mcp-head">
-              <h4 className="kimi-tool-detail-title kimi-tool-mcp-title">
+          <section className="space-y-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <h4 className="text-ui-base font-medium text-foreground-subtle">
                 结果
               </h4>
               <div className="flex shrink-0 items-center gap-0.5">
@@ -190,53 +173,58 @@ export const McpToolCall = memo(function McpToolCall({
                 </button>
               </div>
             </div>
-
-            {resultJson ? (
-              <div
-                className="kimi-tool-detail kimi-tool-mcp-text"
-                data-testid="mcp-result-surface"
-              >
-                <ToolJsonBlock data={resultJson} />
-              </div>
-            ) : (
-              <pre
-                className={cn(
-                  "kimi-tool-detail kimi-tool-mcp-text",
-                  wrap ? "is-wrap" : "is-nowrap"
-                )}
-                data-testid="mcp-result-surface"
-              >
-                {resultText}
-              </pre>
-            )}
+            <div
+              className="max-h-72 overflow-auto rounded-xl border border-border bg-card"
+              data-testid="mcp-result-surface"
+            >
+              {resultJson ? (
+                <div className="px-3 py-2">
+                  <ToolJsonBlock data={resultJson} />
+                </div>
+              ) : (
+                <pre
+                  className={cn(
+                    "px-3 py-2 font-mono text-ui-base text-foreground-subtle",
+                    wrap
+                      ? "whitespace-pre-wrap break-words"
+                      : "whitespace-pre"
+                  )}
+                >
+                  {resultText}
+                </pre>
+              )}
+            </div>
           </section>
-        ) : status === "running" ? (
-          // 运行中且暂无结果（对齐 ZCode 的 pending 分支）：套一个浅色描边卡，
-          // 让「还没结果」和「结果为空」在视觉上区分开。
+        ) : model.status === "running" ? (
           <p
-            className="kimi-tool-detail kimi-tool-mcp-compact"
+            className="break-words rounded-xl border border-border bg-card px-3 py-2 text-ui-base text-foreground-subtle"
             data-testid="mcp-pending-surface"
           >
             调用中…
           </p>
         ) : (
-          // 无结果且已结束：一行浅色文本，不套卡片（ZCode 的 else 分支）。
-          <p className="kimi-tool-mcp-empty" data-testid="mcp-result-surface">
+          <p
+            className="text-ui-base text-foreground-subtle"
+            data-testid="mcp-result-surface"
+          >
             暂无结果
           </p>
         )}
 
-        {/* ---- 二级：调用详情（参数） ---- */}
+        {display.truncated ? (
+          <p className="text-ui-xs text-foreground-subtle">结果已截断。</p>
+        ) : null}
+
         {hasCallDetails ? (
           <Collapsible
-            className="kimi-tool-mcp-details"
+            className="group/details"
             open={detailsOpen}
             onOpenChange={setDetailsOpen}
           >
             <CollapsibleTrigger asChild>
               <button
                 type="button"
-                className="kimi-tool-mcp-details-trigger"
+                className="-ml-2 inline-flex items-center gap-1 rounded-md px-2 py-1 text-ui-sm text-foreground-subtlest transition-colors hover:text-foreground"
                 data-testid="mcp-call-details-trigger"
               >
                 <ChevronRightIcon
@@ -249,19 +237,35 @@ export const McpToolCall = memo(function McpToolCall({
               </button>
             </CollapsibleTrigger>
             <CollapsibleContent>
-              <div className="kimi-tool-mcp-details-body">
-                <h4 className="kimi-tool-detail-title kimi-tool-mcp-detail-title">
-                  参数
-                </h4>
-                {inputJson ? (
-                  <div className="kimi-tool-detail kimi-tool-mcp-text">
-                    <ToolJsonBlock data={inputJson} />
-                  </div>
-                ) : (
-                  <pre className="kimi-tool-detail kimi-tool-mcp-text is-wrap">
-                    {arg}
-                  </pre>
-                )}
+              <div className="space-y-3 pt-2">
+                {display.description ? (
+                  <section className="space-y-1.5">
+                    <h4 className="text-ui-sm font-medium text-foreground-subtlest">
+                      说明
+                    </h4>
+                    <p className="whitespace-pre-wrap break-words text-ui-base text-foreground-subtle">
+                      {display.description}
+                    </p>
+                  </section>
+                ) : null}
+                {hasParameters ? (
+                  <section className="space-y-1.5">
+                    <h4 className="text-ui-sm font-medium text-foreground-subtlest">
+                      参数
+                    </h4>
+                    <div className="max-h-72 overflow-auto rounded-xl border border-border bg-card px-3 py-2">
+                      {parametersJson ? (
+                        <ToolJsonBlock data={parametersJson} />
+                      ) : (
+                        <pre className="whitespace-pre-wrap break-words font-mono text-ui-base text-foreground-subtle">
+                          {typeof parameters === "string"
+                            ? parameters
+                            : JSON.stringify(parameters, null, 2)}
+                        </pre>
+                      )}
+                    </div>
+                  </section>
+                ) : null}
               </div>
             </CollapsibleContent>
           </Collapsible>

@@ -5,6 +5,7 @@ import {
   isConversationRowKind,
   normalizeConversationRow,
   normalizeConversationSessionState,
+  normalizeToolDisplay,
   sortConversationRows,
   type ConversationRow,
 } from "./rows";
@@ -381,6 +382,142 @@ describe("conversation row protocol", () => {
       kind: "text",
       summary: "future",
       text: "future",
+    });
+  });
+
+  it("normalizes new tool display kinds and drops unknown fields", () => {
+    const normalized = normalizeConversationRow(
+      row({
+        kind: "toolCall",
+        payload: {
+          toolName: "mcp__filesystem__read_file",
+          status: "success",
+          output: {
+            text: "ok",
+            display: {
+              kind: "mcp",
+              serverName: "filesystem",
+              toolName: "read_file",
+              description: "读取文件",
+              parameters: { path: "a.ts" },
+              result: "ok",
+              truncated: false,
+              leaked: "drop-me",
+            },
+          },
+        },
+      })
+    );
+
+    if (normalized?.kind !== "toolCall") {
+      throw new Error("expected toolCall");
+    }
+    expect(normalized.payload.output?.display).toEqual({
+      kind: "mcp",
+      serverName: "filesystem",
+      toolName: "read_file",
+      description: "读取文件",
+      parameters: { path: "a.ts" },
+      result: "ok",
+      progressText: undefined,
+      progressPercent: undefined,
+      truncated: false,
+    });
+
+    const todo = normalizeConversationRow(
+      row({
+        kind: "toolCall",
+        payload: {
+          toolName: "TodoWrite",
+          status: "success",
+          output: {
+            display: {
+              kind: "todo",
+              steps: [
+                { id: "1", title: "完成改造", status: "in_progress" },
+                { id: "2", title: "坏步骤", status: "unknown" },
+              ],
+              extra: "drop-me",
+            },
+          },
+        },
+      })
+    );
+    if (todo?.kind !== "toolCall") {
+      throw new Error("expected toolCall");
+    }
+    expect(todo.payload.output?.display).toEqual({
+      kind: "todo",
+      steps: [{ id: "1", title: "完成改造", status: "in_progress" }],
+    });
+  });
+
+  it("keeps plan approval toolCallId and editedPlanContent on hitl rows", () => {
+    const normalized = normalizeConversationRow(
+      row({
+        kind: "hitl",
+        payload: {
+          interactionType: "plan_approval",
+          approvalId: "pa-1",
+          toolCallId: "call-plan-1",
+          planContent: "## 原计划",
+          editedPlanContent: "## 修订计划",
+          planFilePath: ".cute/plan.md",
+          hitlStatus: "decided",
+        },
+      })
+    );
+
+    if (normalized?.kind !== "hitl") {
+      throw new Error("expected hitl");
+    }
+    expect(normalized.payload.toolCallId).toBe("call-plan-1");
+    expect(normalized.payload.planContent).toBe("## 原计划");
+    expect(normalized.payload.editedPlanContent).toBe("## 修订计划");
+    expect(normalized.payload.planFilePath).toBe(".cute/plan.md");
+  });
+
+  it("normalizes keyvalue and table tool displays with closed fields", () => {
+    expect(
+      normalizeToolDisplay({
+        kind: "keyvalue",
+        summary: "新增记忆",
+        fields: [
+          { label: "操作", value: "新增记忆", tone: "warning" },
+          { label: "坏字段", value: "x", tone: "unknown" },
+        ],
+        extra: "drop",
+      })
+    ).toEqual({
+      kind: "keyvalue",
+      summary: "新增记忆",
+      fields: [
+        { label: "操作", value: "新增记忆", tone: "warning" },
+        { label: "坏字段", value: "x", tone: undefined },
+      ],
+      note: undefined,
+    });
+
+    expect(
+      normalizeToolDisplay({
+        kind: "table",
+        summary: "查询成功",
+        columns: [{ name: "金额", type: "DECIMAL" }],
+        rows: [["12.5"], [3]],
+        rowCount: 2,
+        file: { name: "a.csv", path: "data/a.csv", url: "https://drop" },
+        extra: "drop",
+      })
+    ).toEqual({
+      kind: "table",
+      summary: "查询成功",
+      columns: [{ name: "金额", type: "DECIMAL" }],
+      rows: [["12.5"], ["3"]],
+      rowCount: 2,
+      truncated: undefined,
+      file: { name: "a.csv", path: "data/a.csv", mime: undefined, size: undefined },
+      hint: undefined,
+      planRows: undefined,
     });
   });
 });

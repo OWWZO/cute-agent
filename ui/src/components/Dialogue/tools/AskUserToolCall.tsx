@@ -60,14 +60,18 @@ export const AskUserToolCall = memo(function AskUserToolCall({
       {output.recognized ? (
         // 对齐 ZCode `renderContent`：**只渲染题干 + 答案文本**，不铺选项列表。
         // 容器是 `ml-2 space-y-2 border-l pl-3.5` 的左侧导轨，每题 `space-y-1`。
-        <div className="kimi-au-list">
+        <div className="ml-2 flex flex-col gap-2 border-l border-border pl-3.5 text-ui-base">
           {questions.length === 0 ? (
-            <p className="kimi-au-answer">{noAnswerText}</p>
+            <p className="text-ui-base leading-5 text-foreground-subtle">
+              {noAnswerText}
+            </p>
           ) : (
             questions.map((q, qi) => (
-              <div key={`${q.question}-${qi}`} className="kimi-au-block">
-                <p className="kimi-au-qtext">{q.question}</p>
-                <p className="kimi-au-answer">
+              <div key={`${q.question}-${qi}`} className="flex flex-col gap-1">
+                <p className="text-ui-base font-medium leading-5 text-foreground">
+                  {q.question}
+                </p>
+                <p className="text-ui-base leading-5 text-foreground-subtle">
                   {askAnswerText(
                     q,
                     answerFor(output.answers, q.question, qi),
@@ -79,7 +83,7 @@ export const AskUserToolCall = memo(function AskUserToolCall({
           )}
         </div>
       ) : (
-        <div className="kimi-tool-detail kimi-tool-detail-code kimi-au-raw">
+        <div className="rounded-[10px] border border-border bg-surface px-3 py-2 font-mono text-ui-base whitespace-pre-wrap break-words">
           {rawLines.map((line, i) => (
             <div key={`${i}-${line.slice(0, 12)}`}>{line}</div>
           ))}

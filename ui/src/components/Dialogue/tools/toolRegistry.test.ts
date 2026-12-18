@@ -15,11 +15,15 @@ import {
 import { toolPreviewRefFromModel } from "@/conversation/render/toolPreviewRef";
 import { buildEditDiffCode, editDiffStats, formatEditDiffChip } from "./toolDiff";
 import { normalizeToolName } from "./toolMeta";
-import { resetToolCardOpenState } from "./toolCardOpenState";
+import {
+  resetToolCardOpenState,
+  setToolCardOpen,
+} from "./toolCardOpenState";
 import { GenericToolCall } from "./GenericToolCall";
 import { EditToolCall } from "./EditToolCall";
 import { ReadToolCall } from "./ReadToolCall";
 import { McpToolCall } from "./McpToolCall";
+import { ToolParametersView } from "./ToolCallDetails";
 
 type ToolRow = Extract<ConversationRow, { kind: "toolCall" }>;
 
@@ -63,6 +67,18 @@ function viewOf(model: ToolCardModel) {
   });
 }
 
+function expandedViewOf(
+  model: ToolCardModel,
+  props: Partial<Parameters<typeof ToolCallView>[0]> = {}
+) {
+  return createElement(ToolCallView, {
+    model,
+    previewRef: toolPreviewRefFromModel(model),
+    defaultExpanded: true,
+    ...props,
+  });
+}
+
 // 折叠状态是模块级持久表（对齐 ZCode toolLayoutOpenState）。
 // 用例里所有工具都复用同一个 id，必须逐条清空，否则前一条的展开态会漏进下一条。
 beforeEach(() => {
@@ -103,7 +119,15 @@ describe("toolRegistry", () => {
         modelOf({
           toolName: "mcp__filesystem__read_file",
           status: "success",
-          output: { text: "ok", display: { kind: "mcp", summary: "ok" } },
+          output: {
+            text: "ok",
+            display: {
+              kind: "mcp",
+              serverName: "filesystem",
+              toolName: "read_file",
+              result: "ok",
+            },
+          },
         })
       )
     ).toBe("mcp");
@@ -218,7 +242,7 @@ describe("toolRegistry", () => {
     );
 
     expect(html).toContain('aria-expanded="true"');
-    expect(html).toContain("参数");
+    expect(html).toContain("调用详情");
     expect(html).toContain("kimi-tool-detail");
     expect(html).toContain("found Controller");
   });
@@ -263,8 +287,8 @@ describe("toolRegistry", () => {
 
   it("renders canvas_publish as a previewable tool card", () => {
     const html = renderToStaticMarkup(
-      createElement(GenericToolCall, {
-        model: modelOf({
+      expandedViewOf(
+        modelOf({
           toolName: "canvas_publish",
           status: "success",
           inputText: '{"html_path":"pages/index.html"}',
@@ -276,12 +300,12 @@ describe("toolRegistry", () => {
               files: [{ name: "index.html", path: "pages/index.html" }],
             },
           },
-        }),
-        onOpenWorkspace: () => undefined,
-      })
+        })
+      )
     );
 
     expect(html).toContain("发布画布");
+    expect(html).toContain("Canvas published.");
     expect(html).toContain("pages/index.html");
   });
 
@@ -382,7 +406,9 @@ describe("toolRegistry", () => {
       })
     );
 
-    expect(html.match(/data-testid="tool-json-block"/g)).toHaveLength(2);
+    // 结果区先展示出参 JSON；入参收进默认收起的「调用详情」，不再同时铺开。
+    expect(html.match(/data-testid="tool-json-block"/g)).toHaveLength(1);
+    expect(html).toContain("调用详情");
     expect(html).toContain("files");
     expect(html).toContain("a.ts");
   });
@@ -410,29 +436,32 @@ describe("editDiffStats chip", () => {
 });
 
 describe("Stage 5 · 卡内展开区", () => {
-  it("execute 卡渲染 `$ 命令` 与吸底输出容器", () => {
+  it("bash 卡渲染 `$ 命令` 与吸底输出容器", () => {
     const html = renderToStaticMarkup(
-      createElement(GenericToolCall, {
-        model: modelOf({
+      expandedViewOf(
+        modelOf({
           toolName: "Bash",
           status: "success",
           inputText: '{"command":"npm run build"}',
           output: {
             text: "build ok",
-            display: { kind: "command", command: "npm run build", exitCode: 0 },
+            display: {
+              kind: "bash",
+              command: "npm run build",
+              output: "build ok",
+            },
           },
-        }),
-        defaultExpanded: true,
-      })
+        })
+      )
     );
 
-    expect(html).toContain("kimi-tool-execute");
-    expect(html).toContain("kimi-tool-detail");
-    expect(html).toContain("kimi-tool-execute-prompt");
+    expect(html).toContain("终端");
     expect(html).toContain("npm run build");
-    // 吸底容器与 following 标记由 ExecuteOutput 提供
+    expect(html).toContain("build ok");
     expect(html).toContain('data-testid="bash-output-scroll"');
     expect(html).toContain('data-following="true"');
+    expect(html).not.toContain("exit_code");
+    expect(html).not.toContain("produced_files");
   });
 
   it("mcp 卡以「结果」为一级内容，参数收进「调用详情」二级折叠", () => {
@@ -442,29 +471,30 @@ describe("Stage 5 · 卡内展开区", () => {
           toolName: "mcp__filesystem__read_file",
           status: "success",
           inputText: '{"path":"src/a.ts"}',
-          // 多行结果走完整代码块分支（单行短结果会走 compact 分支，见下一个用例）
           output: {
             text: "line one\nline two\nline three",
-            display: { kind: "mcp", serverName: "filesystem" },
+            display: {
+              kind: "mcp",
+              serverName: "filesystem",
+              toolName: "read_file",
+              result: "line one\nline two\nline three",
+              parameters: { path: "src/a.ts" },
+            },
           },
         }),
         defaultExpanded: true,
       })
     );
 
-    // 一级：结果 + 头部动作
     expect(html).toContain("结果");
-    expect(html).toContain("kimi-tool-detail");
     expect(html).toContain("自动换行");
     expect(html).toContain("复制结果");
     expect(html).toContain('data-testid="mcp-result-surface"');
-    // 二级：调用详情折叠（默认收起，参数不在一级平铺）
     expect(html).toContain("调用详情");
     expect(html).toContain('data-testid="mcp-call-details-trigger"');
     expect(html).toContain('aria-expanded="false"');
-    // 摘要行展示 server 段，工具段作主标题
-    expect(html).toContain("read_file");
-    expect(html).toContain("filesystem");
+    expect(html).toContain("Read file");
+    expect(html).toContain("Filesystem");
   });
 
   it("mcp 短结果走 compact 分支：不套代码块、不给结果标题", () => {
@@ -476,17 +506,21 @@ describe("Stage 5 · 卡内展开区", () => {
           inputText: '{"path":"src/a.ts"}',
           output: {
             text: "file contents",
-            display: { kind: "mcp", serverName: "filesystem" },
+            display: {
+              kind: "mcp",
+              serverName: "filesystem",
+              toolName: "read_file",
+              result: "file contents",
+            },
           },
         }),
         defaultExpanded: true,
       })
     );
 
-    expect(html).toContain("kimi-tool-mcp-compact");
-    expect(html).toContain("kimi-tool-detail");
     expect(html).toContain("file contents");
-    expect(html).not.toContain("kimi-tool-mcp-head");
+    expect(html).toContain('data-testid="mcp-result-surface"');
+    expect(html).not.toContain("自动换行");
   });
 
   it("空卡不再回退到原始 JSON", () => {
@@ -501,7 +535,7 @@ describe("Stage 5 · 卡内展开区", () => {
     expect(html).not.toContain('data-testid="tool-raw-json"');
   });
 
-  it("mcp 运行中复用统一的入参流卡", () => {
+  it("mcp 运行中只展示摘要，不读取 inputText", () => {
     const html = renderToStaticMarkup(
       createElement(McpToolCall, {
         model: modelOf(
@@ -509,16 +543,22 @@ describe("Stage 5 · 卡内展开区", () => {
             toolName: "mcp__filesystem__read_file",
             status: "inputStreaming",
             inputText: '{"path":"src/a.ts"}',
-            output: { display: { kind: "mcp", serverName: "filesystem" } },
+            output: {
+              display: {
+                kind: "mcp",
+                serverName: "filesystem",
+                toolName: "read_file",
+              },
+            },
           },
           { status: "RUNNING" }
         ),
       })
     );
 
-    expect(html).toContain('data-testid="mcp-tool-arg-stream"');
+    expect(html).not.toContain('data-testid="mcp-tool-arg-stream"');
     expect(html).toContain("MCP");
-    expect(html).toContain("filesystem · read_file");
+    expect(html).toContain("Read file");
     expect(html).not.toContain('data-testid="mcp-expanded-content"');
   });
 
@@ -533,6 +573,7 @@ describe("Stage 5 · 卡内展开区", () => {
               display: {
                 kind: "mcp",
                 serverName: "filesystem",
+                toolName: "read_file",
                 progressText: "已处理 3/10",
                 progressPercent: 30,
               },
@@ -553,7 +594,13 @@ describe("Stage 5 · 卡内展开区", () => {
           {
             toolName: "mcp__filesystem__read_file",
             status: "running",
-            output: { display: { kind: "mcp", serverName: "filesystem" } },
+            output: {
+              display: {
+                kind: "mcp",
+                serverName: "filesystem",
+                toolName: "read_file",
+              },
+            },
           },
           { status: "RUNNING" }
         ),
@@ -660,21 +707,558 @@ describe("Cute-agent 真实工具名（workspace_* 前缀）", () => {
   it("code_execution 归一为 bash，走 execute 卡", () => {
     expect(normalizeToolName("code_execution")).toBe("bash");
     const html = renderToStaticMarkup(
-      createElement(GenericToolCall, {
-        model: modelOf({
+      expandedViewOf(
+        modelOf({
           toolName: "code_execution",
           status: "success",
           inputText: '{"source":"print(1)"}',
           output: {
             text: "1",
-            display: { kind: "command", stdoutTail: "1" },
+            display: {
+              kind: "command",
+              command: "print(1)",
+              stdoutTail: "1",
+            },
+          },
+        })
+      )
+    );
+    expect(html).toContain("终端");
+    expect(html).toContain("print(1)");
+    expect(html).toContain("1");
+  });
+});
+
+describe("ZCode 对齐 · 专用工具卡", () => {
+  it("search 只显示查找/列出摘要，不可展开", () => {
+    const findHtml = renderToStaticMarkup(
+      expandedViewOf(
+        modelOf({
+          toolName: "workspace_grep",
+          status: "success",
+          output: {
+            text: "found Controller",
+            display: {
+              kind: "search",
+              mode: "find",
+              query: "Controller",
+              path: "src",
+            },
+          },
+        })
+      )
+    );
+    expect(findHtml).toContain("搜索");
+    expect(findHtml).toContain("查找 Controller");
+    expect(findHtml).not.toContain("kimi-tool-row-toggle");
+    expect(findHtml).not.toContain("found Controller");
+
+    const listHtml = renderToStaticMarkup(
+      viewOf(
+        modelOf({
+          toolName: "workspace_list",
+          status: "success",
+          output: {
+            text: "",
+            display: { kind: "search", mode: "list", path: "src/components" },
+          },
+        })
+      )
+    );
+    expect(listHtml).toContain("列出 src/components");
+    expect(listHtml).not.toContain("kimi-tool-row-toggle");
+  });
+
+  it("todo 展示当前步骤、完成计数和步骤列表", () => {
+    const html = renderToStaticMarkup(
+      expandedViewOf(
+        modelOf({
+          toolName: "TodoWrite",
+          status: "success",
+          inputText: '{"todos":[{"content":"旧数据"}]}',
+          output: {
+            text: '{"todos":[{"content":"旧数据"}]}',
+            display: {
+              kind: "todo",
+              steps: [
+                { id: "1", title: "检索资料", status: "completed" },
+                { id: "2", title: "整理结论", status: "in_progress" },
+                { id: "3", title: "输出报告", status: "pending" },
+              ],
+            },
+          },
+        })
+      )
+    );
+    expect(html).toContain("待办");
+    expect(html).toContain("整理结论");
+    expect(html).toContain("1/3");
+    expect(html).toContain("检索资料");
+    expect(html).toContain("输出报告");
+    expect(html).not.toContain("旧数据");
+  });
+
+  it("task_stop 展示任务类型、命令和结果", () => {
+    const html = renderToStaticMarkup(
+      expandedViewOf(
+        modelOf({
+          toolName: "TaskStop",
+          status: "success",
+          output: {
+            text: "stopped",
+            display: {
+              kind: "task_stop",
+              taskId: "task-42",
+              taskType: "shell",
+              command: "npm run dev",
+              message: "Successfully stopped task: task-42",
+            },
+          },
+        })
+      )
+    );
+    expect(html).toContain("停止任务");
+    expect(html).toContain("task-42");
+    expect(html).toContain("任务类型");
+    expect(html).toContain("shell");
+    expect(html).toContain("命令");
+    expect(html).toContain("npm run dev");
+    expect(html).toContain("Successfully stopped task: task-42");
+  });
+
+  it("SendMessage 展示摘要、目标和正文", () => {
+    const model = modelOf({
+      toolName: "SendMessage",
+      status: "success",
+      output: {
+        text: "queued",
+        display: {
+          kind: "message",
+          to: "agent-1",
+          summary: "继续排查",
+          message: "请继续检查配置",
+          status: "queued",
+        },
+      },
+    });
+    const collapsed = renderToStaticMarkup(viewOf(model));
+    expect(collapsed).toContain("给");
+    expect(collapsed).toContain("agent-1");
+
+    const html = renderToStaticMarkup(
+      expandedViewOf(
+        model
+      )
+    );
+    expect(html).toContain("消息");
+    expect(html).toContain("继续排查");
+    expect(html).toContain("agent-1");
+    expect(html).toContain("目标子智能体");
+    expect(html).toContain("请继续检查配置");
+  });
+
+  it("EnterPlanMode 展示 markdown 指引", () => {
+    const html = renderToStaticMarkup(
+      expandedViewOf(
+        modelOf({
+          toolName: "EnterPlanMode",
+          status: "success",
+          output: {
+            text: "",
+            display: {
+              kind: "plan_guidance",
+              markdown: "先调研，再给出实施步骤。",
+            },
+          },
+        })
+      )
+    );
+    expect(html).toContain("已开启 Plan Mode");
+    expect(html).toContain("先调研，再给出实施步骤。");
+  });
+
+  it("ExitPlanMode 展示计划预览卡并支持打开完整计划", () => {
+    const html = renderToStaticMarkup(
+      expandedViewOf(
+        modelOf({
+          toolName: "ExitPlanMode",
+          status: "success",
+          output: {
+            text: "",
+            display: {
+              kind: "plan",
+              planFilePath: ".cute/plans/tool-card.md",
+              markdown: "## 步骤\n\n- 完成协议改造",
+            },
           },
         }),
-        defaultExpanded: true,
-      })
+        { onOpenWorkspace: () => undefined }
+      )
     );
-    expect(html).toContain("kimi-tool-execute");
-    expect(html).toContain("print(1)");
+    expect(html).toContain("计划");
+    expect(html).toContain("tool-card.md");
+    expect(html).toContain("查看完整计划");
+    expect(html).toContain("完成协议改造");
+  });
+
+  it("AskUserQuestion 只展示题干和答案，不展示选项列表", () => {
+    const html = renderToStaticMarkup(
+      expandedViewOf(
+        modelOf({
+          toolName: "AskUserQuestion",
+          status: "success",
+          output: {
+            text: "",
+            display: {
+              kind: "ask_user",
+              questions: [
+                {
+                  id: "q1",
+                  question: "选择哪个方案？",
+                  answer: "方案 A",
+                },
+              ],
+            },
+          },
+        })
+      )
+    );
+    expect(html).toContain("已询问");
+    expect(html).toContain("1 个问题");
+    expect(html).toContain("选择哪个方案？");
+    expect(html).toContain("方案 A");
+  });
+
+  it("AskUserQuestion 自动继续时显示提示文案", () => {
+    const html = renderToStaticMarkup(
+      viewOf(
+        modelOf({
+          toolName: "AskUserQuestion",
+          status: "success",
+          output: {
+            text: "",
+            display: {
+              kind: "ask_user",
+              questions: [{ id: "q1", question: "是否继续？" }],
+              autoContinued: true,
+            },
+          },
+        })
+      )
+    );
+    expect(html).toContain("未回答，已自动继续");
+  });
+
+  it("skill_view 展示技能名、参数和输出", () => {
+    const html = renderToStaticMarkup(
+      expandedViewOf(
+        modelOf({
+          toolName: "skill_view",
+          status: "success",
+          output: {
+            text: "",
+            display: {
+              kind: "skill",
+              name: "x-reply-style",
+              args: "--draft",
+              output: "技能已加载",
+            },
+          },
+        })
+      )
+    );
+    expect(html).toContain("技能");
+    expect(html).toContain("x-reply-style");
+    expect(html).toContain("--draft");
+    expect(html).toContain("技能已加载");
+  });
+
+  it("Bash 失败时显示错误文案而不是 exit_code", () => {
+    const html = renderToStaticMarkup(
+      expandedViewOf(
+        modelOf(
+          {
+            toolName: "bash",
+            status: "error",
+            output: {
+              text: "permission denied",
+              display: {
+                kind: "bash",
+                command: "rm -rf /tmp/x",
+                output: "permission denied",
+              },
+            },
+            error: { message: "permission denied" },
+          },
+          { status: "FAILED" }
+        )
+      )
+    );
+    expect(html).toContain("执行失败");
+    expect(html).toContain("permission denied");
+    expect(html).not.toContain("exit_code");
+  });
+
+  it("AgentList 渲染为对象列表，参数收进调用详情", () => {
+    const html = renderToStaticMarkup(
+      expandedViewOf(
+        modelOf({
+          toolName: "AgentList",
+          status: "success",
+          inputText: '{"query":"explore"}',
+          output: {
+            text: "",
+            display: {
+              kind: "list",
+              summary: "2 个子智能体",
+              items: [
+                {
+                  title: "扫描登录模块",
+                  subtitle: "Explore",
+                  status: "running",
+                },
+                {
+                  title: "整理接口文档",
+                  subtitle: "general-purpose",
+                  status: "completed",
+                },
+              ],
+            },
+          },
+        })
+      )
+    );
+    expect(html).toContain("子智能体");
+    expect(html).toContain("扫描登录模块");
+    expect(html).toContain("整理接口文档");
+    expect(html).toContain("调用详情");
+    expect(html).not.toContain("explore");
+  });
+
+  it("AgentList 无子智能体时展示空态", () => {
+    const html = renderToStaticMarkup(
+      viewOf(
+        modelOf({
+          toolName: "AgentList",
+          status: "success",
+          output: {
+            text: "",
+            display: {
+              kind: "list",
+              summary: "暂无子智能体",
+              emptyText: "暂无子智能体",
+            },
+          },
+        })
+      )
+    );
+    expect(html).toContain("暂无子智能体");
+  });
+
+  it("get_model_schema 渲染字段表与指标", () => {
+    const html = renderToStaticMarkup(
+      expandedViewOf(
+        modelOf({
+          toolName: "get_model_schema",
+          status: "success",
+          output: {
+            text: "",
+            display: {
+              kind: "schema",
+              summary: "表结构 · 销售",
+              models: [
+                {
+                  code: "sales",
+                  name: "销售",
+                  columns: [
+                    { id: "amount", name: "金额", type: "decimal", metric: true },
+                    { id: "dt", name: "日期", type: "date", timeField: true },
+                  ],
+                  metrics: [
+                    { code: "amount_sum", name: "销售额", formula: "sum(amount)" },
+                  ],
+                },
+              ],
+            },
+          },
+        })
+      )
+    );
+    expect(html).toContain("表结构");
+    expect(html).toContain("销售");
+    expect(html).toContain("金额");
+    expect(html).toContain("sum(amount)");
+    expect(html).toContain("时间");
+  });
+
+  it("ToolDescribe 主内容展示说明，参数折叠在调用详情", () => {
+    const html = renderToStaticMarkup(
+      expandedViewOf(
+        modelOf({
+          toolName: "ToolDescribe",
+          status: "success",
+          inputText: '{"name":"send_message"}',
+          output: {
+            text: "",
+            display: {
+              kind: "describe",
+              name: "send_message",
+              sourceName: "内置",
+              description: "向子 Agent 发送一条消息",
+              parameters: { to: "string", message: "string" },
+            },
+          },
+        })
+      )
+    );
+    expect(html).toContain("工具说明");
+    expect(html).toContain("send_message");
+    expect(html).toContain("向子 Agent 发送一条消息");
+    expect(html).toContain("调用详情");
+    expect(html).not.toContain("message: string");
+  });
+
+  it("产物卡展示文件与 OCR 文本，不展示 URL", () => {
+    const html = renderToStaticMarkup(
+      expandedViewOf(
+        modelOf({
+          toolName: "image_ocr",
+          status: "success",
+          output: {
+            text: "",
+            display: {
+              kind: "artifacts",
+              summary: "识别完成",
+              files: [
+                {
+                  name: "invoice.png",
+                  path: "data/invoice.png",
+                  mime: "image/png",
+                },
+              ],
+              text: "发票金额：￥1250",
+            },
+          },
+        })
+      )
+    );
+    expect(html).toContain("识别图片");
+    expect(html).toContain("识别完成");
+    expect(html).toContain("invoice.png");
+    expect(html).toContain("发票金额：￥1250");
+    expect(html).not.toContain("https://");
+  });
+
+  it("memory 渲染为字段卡，不铺开内部存储字段", () => {
+    const html = renderToStaticMarkup(
+      expandedViewOf(
+        modelOf({
+          toolName: "memory",
+          status: "success",
+          inputText: '{"action":"add","target":"user","content":"喜欢简洁"}',
+          output: {
+            text: "",
+            display: {
+              kind: "keyvalue",
+              summary: "新增记忆 · 用户画像 · 已新增",
+              fields: [
+                { label: "操作", value: "新增记忆" },
+                { label: "目标", value: "用户画像" },
+                { label: "结果", value: "已新增" },
+                { label: "用量", value: "1301 / 1375 字符" },
+              ],
+            },
+          },
+        })
+      )
+    );
+    expect(html).toContain("记忆");
+    expect(html).toContain("新增记忆 · 用户画像 · 已新增");
+    expect(html).toContain("1301 / 1375 字符");
+    expect(html).toContain("调用详情");
+    expect(html).not.toContain("owner_id");
+    expect(html).not.toContain("MyBatisCuratedMemoryStore");
+  });
+
+  it("run_sql 渲染结果表格与 CSV 文件卡，不展示原始 JSON", () => {
+    const html = renderToStaticMarkup(
+      expandedViewOf(
+        modelOf({
+          toolName: "run_sql",
+          status: "success",
+          inputText: '{"sql":"select amount from sales"}',
+          output: {
+            text: "",
+            display: {
+              kind: "table",
+              summary: "查询成功 · 1 行",
+              columns: [
+                { name: "采购总价格", type: "DECIMAL" },
+                { name: "采购量", type: "DECIMAL" },
+              ],
+              rows: [["1250.5", "3"]],
+              rowCount: 1,
+              file: {
+                name: "sql_probe.csv",
+                path: "test-tools/sql_probe.csv",
+                mime: "text/csv",
+              },
+            },
+          },
+        })
+      )
+    );
+    expect(html).toContain("问数");
+    expect(html).toContain("查询成功 · 1 行");
+    expect(html).toContain("采购总价格");
+    expect(html).toContain("1250.5");
+    expect(html).toContain("sql_probe.csv");
+    expect(html).toContain("调用详情");
+    expect(html).not.toContain("csvPath");
+  });
+
+  it("ReadMcpResource 渲染资源内容或错误提示，不展示 JSON 外壳", () => {
+    const okModel = modelOf({
+      toolName: "ReadMcpResource",
+      status: "success",
+      inputText: '{"server":"docs","uri":"file:///README.md"}',
+      output: {
+        text: "",
+        display: {
+          kind: "read",
+          path: "file:///README.md",
+          snippet: "# 标题\n正文",
+        },
+      },
+    });
+    const failedModel = modelOf({
+      toolName: "ReadMcpResource",
+      status: "success",
+      inputText: '{"server":"docs","uri":"file:///README.md"}',
+      output: {
+        text: "",
+        display: {
+          kind: "read",
+          path: "file:///README.md",
+          notice:
+            "Resource read Error. Server does not provide the resources capability",
+        },
+      },
+    });
+    setToolCardOpen(okModel.rowId, true);
+    setToolCardOpen(failedModel.rowId, true);
+    const ok = renderToStaticMarkup(
+      expandedViewOf(okModel)
+    );
+    const failed = renderToStaticMarkup(
+      expandedViewOf(failedModel)
+    );
+    expect(ok).toContain("读取资源");
+    expect(ok).toContain("docs · file:///README.md");
+    expect(ok).toContain("正文");
+    expect(ok).not.toContain('"server"');
+    expect(failed).toContain("does not provide the resources capability");
+    expect(failed).not.toContain('"content"');
   });
 });
 
@@ -953,5 +1537,21 @@ describe("agent 行", () => {
     }
     expect(model.presentation.view.childSessionId).toBe("sub_1");
     expect(model.presentation.view.status).toBe("completed");
+  });
+});
+
+describe("调用详情参数渲染", () => {
+  it("对象参数按字段展示，不再铺原始 JSON", () => {
+    const html = renderToStaticMarkup(
+      createElement(ToolParametersView, {
+        value: { server: "mcp", limit: 10, nested: { a: 1 } },
+      })
+    );
+    expect(html).toContain("server");
+    expect(html).toContain("mcp");
+    expect(html).toContain("limit");
+    expect(html).toContain("10");
+    expect(html).toContain("nested");
+    expect(html).not.toContain("&quot;server&quot;");
   });
 });

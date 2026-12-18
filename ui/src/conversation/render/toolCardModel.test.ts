@@ -45,7 +45,7 @@ describe("toolCardModel", () => {
       })
     );
 
-    expect(model.presentation.kind).toBe("generic");
+    expect(model.presentation.kind).toBe("bash");
     expect(model.display.kind).toBe("command");
     expect(model.status).toBe("ok");
     expect(model.output).toEqual(["a.txt", "b.txt"]);

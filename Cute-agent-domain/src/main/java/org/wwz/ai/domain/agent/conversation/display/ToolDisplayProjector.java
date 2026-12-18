@@ -29,23 +29,82 @@ public final class ToolDisplayProjector {
     private static final int MAX_QUERIES = 20;
     private static final int MAX_CHAPTERS = 40;
     private static final int MAX_SOURCES = 30;
+    private static final int MAX_LIST_ITEMS = 50;
+    private static final int MAX_SCHEMA_COLUMNS = 120;
+    private static final int MAX_SCHEMA_METRICS = 30;
+    private static final int MAX_SCHEMA_HINTS = 20;
+    private static final String TOOL_DESCRIPTION_KEY = "__toolDescription";
+    private static final String MCP_SERVER_NAME_KEY = "__mcpServerName";
 
     private static final Set<String> READ_TOOLS = Set.of("workspace_read", "read");
     private static final Set<String> WRITE_TOOLS = Set.of(
             "workspace_edit", "workspace_write", "edit", "write", "multi_edit"
     );
+    private static final String BASH_TOOL = "bash";
+    private static final Set<String> SEARCH_TOOLS = Set.of(
+            "workspace_glob", "workspace_grep", "workspace_list",
+            "glob", "grep", "list", "ls",
+            "websearch", "web_search", "webfetch", "web_fetch"
+    );
+    private static final Set<String> TODO_TOOLS = Set.of(
+            "todowrite", "todo_write", "update_plan"
+    );
+    private static final Set<String> TASK_STOP_TOOLS = Set.of("taskstop", "task_stop");
+    private static final Set<String> SEND_MESSAGE_TOOLS = Set.of("sendmessage", "send_message");
+    private static final Set<String> ENTER_PLAN_MODE_TOOLS = Set.of(
+            "enterplanmode", "enter_plan_mode"
+    );
+    private static final Set<String> EXIT_PLAN_MODE_TOOLS = Set.of(
+            "exitplanmode", "exit_plan_mode"
+    );
+    private static final Set<String> ASK_USER_TOOLS = Set.of(
+            "askuserquestion", "ask_user_question"
+    );
+    private static final Set<String> SKILL_TOOLS = Set.of("skill_view", "skillview", "skill");
     private static final Set<String> COMMAND_TOOLS = Set.of(
-            "bash", "host_cli", "code_execution", "code_mode", "execute", "shell"
+            "host_cli", "code_execution", "code_mode", "execute", "shell"
     );
     private static final Set<String> ARTIFACT_TOOLS = Set.of(
             "image_generation", "image_generation_tool", "image_ocr", "canvas_publish",
-            "run_sql", "code_interpreter", "data_analysis", "document_generate"
+            "code_interpreter", "data_analysis", "document_generate"
     );
     private static final Set<String> AGENT_DISPATCH_TOOLS = Set.of("agent", "task");
-    private static final String SEND_MESSAGE_TOOL = "sendmessage";
-    private static final String RESUMED_BACKGROUND = "resumed_background";
     private static final Set<String> BROWSER_TOOLS = Set.of(
             "browser", "agent_browser", "code_mode.browser"
+    );
+    private static final Set<String> AGENT_LIST_TOOLS = Set.of("agentlist");
+    private static final Set<String> SKILL_SEARCH_TOOLS = Set.of("skills_search", "skillssearch");
+    private static final Set<String> DATA_SOURCE_TOOLS = Set.of(
+            "list_data_sources", "listdatasources"
+    );
+    private static final Set<String> RECALL_SCHEMA_TOOLS = Set.of(
+            "recall_schema", "recallschema"
+    );
+    private static final Set<String> MODEL_SCHEMA_TOOLS = Set.of(
+            "get_model_schema", "getmodelschema"
+    );
+    private static final Set<String> TOOL_SEARCH_TOOLS = Set.of(
+            "toolsearch", "tool_search"
+    );
+    private static final Set<String> TOOL_DESCRIBE_TOOLS = Set.of(
+            "tooldescribe", "tool_describe"
+    );
+    private static final Set<String> MCP_RESOURCE_LIST_TOOLS = Set.of(
+            "listmcpresources", "list_mcp_resources"
+    );
+    private static final Set<String> MCP_RESOURCE_TEMPLATE_LIST_TOOLS = Set.of(
+            "listmcpresourcetemplates", "list_mcp_resource_templates"
+    );
+    private static final Set<String> READ_MCP_RESOURCE_TOOLS = Set.of(
+            "readmcpresource", "read_mcp_resource"
+    );
+    private static final Set<String> MEMORY_TOOLS = Set.of("memory");
+    private static final Set<String> SESSION_SEARCH_TOOLS = Set.of(
+            "session_search", "sessionsearch"
+    );
+    private static final Set<String> RUN_SQL_TOOLS = Set.of("run_sql", "runsql");
+    private static final Set<String> UI_COMPONENTS_TOOLS = Set.of(
+            "get_ui_components", "getuicomponents"
     );
     private static final Set<String> ENVELOPE_KEYS = Set.of(
             "ok", "tool", "requestId", "sessionId", "toolCallId", "duration", "duration_ms"
@@ -86,12 +145,40 @@ public final class ToolDisplayProjector {
         if (StringUtils.isBlank(name)) {
             display = new ToolDisplay.Text("", text);
         } else if (name.startsWith("mcp__")) {
-            display = mcp(name, resultMap, text);
+            display = mcp(name, input, inputMap, resultMap, text, truncated);
         } else if ("deep_search".equals(normalized)) {
             display = deepSearch(inputMap, resultMap, stageMap, running, text);
         } else if (BROWSER_TOOLS.contains(normalized)
                 || normalized.startsWith("code_mode.browser")) {
             display = browser(resultMap, stageMap, text);
+        } else if (AGENT_LIST_TOOLS.contains(normalized)) {
+            display = agentList(resultMap);
+        } else if (SKILL_SEARCH_TOOLS.contains(normalized)) {
+            display = skillSearch(inputMap, resultMap);
+        } else if (DATA_SOURCE_TOOLS.contains(normalized)) {
+            display = dataSources(inputMap, resultMap);
+        } else if (RECALL_SCHEMA_TOOLS.contains(normalized)) {
+            display = recallSchema(resultMap);
+        } else if (MODEL_SCHEMA_TOOLS.contains(normalized)) {
+            display = modelSchema(resultMap);
+        } else if (TOOL_SEARCH_TOOLS.contains(normalized)) {
+            display = toolSearch(inputMap, resultMap);
+        } else if (TOOL_DESCRIBE_TOOLS.contains(normalized)) {
+            display = toolDescribe(inputMap, resultMap);
+        } else if (MCP_RESOURCE_LIST_TOOLS.contains(normalized)) {
+            display = mcpResourceList(resultMap);
+        } else if (MCP_RESOURCE_TEMPLATE_LIST_TOOLS.contains(normalized)) {
+            display = mcpResourceTemplateList(resultMap);
+        } else if (READ_MCP_RESOURCE_TOOLS.contains(normalized)) {
+            display = readMcpResource(inputMap, resultMap);
+        } else if (MEMORY_TOOLS.contains(normalized)) {
+            display = memory(inputMap, resultMap, text);
+        } else if (SESSION_SEARCH_TOOLS.contains(normalized)) {
+            display = sessionSearch(inputMap, resultMap, text);
+        } else if (RUN_SQL_TOOLS.contains(normalized)) {
+            display = runSql(inputMap, resultMap, text, artifacts, failed);
+        } else if (UI_COMPONENTS_TOOLS.contains(normalized)) {
+            display = uiComponents(resultMap, text);
         } else if (READ_TOOLS.contains(normalized)) {
             ToolDisplay.Read read = read(inputMap, resultMap, text);
             display = read == null
@@ -99,6 +186,24 @@ public final class ToolDisplayProjector {
                     : read;
         } else if (WRITE_TOOLS.contains(normalized)) {
             display = fileDiff(inputMap, resultMap, text, truncated);
+        } else if (BASH_TOOL.equals(normalized)) {
+            display = bash(inputMap, resultMap, text, failed);
+        } else if (SEARCH_TOOLS.contains(normalized)) {
+            display = search(normalized, inputMap, resultMap);
+        } else if (TODO_TOOLS.contains(normalized)) {
+            display = todo(inputMap, resultMap);
+        } else if (TASK_STOP_TOOLS.contains(normalized)) {
+            display = taskStop(inputMap, resultMap);
+        } else if (SEND_MESSAGE_TOOLS.contains(normalized)) {
+            display = message(inputMap, resultMap, running, failed);
+        } else if (ENTER_PLAN_MODE_TOOLS.contains(normalized)) {
+            display = planGuidance(resultMap, text);
+        } else if (EXIT_PLAN_MODE_TOOLS.contains(normalized)) {
+            display = plan(inputMap, resultMap, text);
+        } else if (ASK_USER_TOOLS.contains(normalized)) {
+            display = askUser(inputMap, resultMap, running, failed);
+        } else if (SKILL_TOOLS.contains(normalized)) {
+            display = skill(inputMap, resultMap, text);
         } else if (COMMAND_TOOLS.contains(normalized)) {
             display = command(inputMap, resultMap, text);
         } else if (AGENT_DISPATCH_TOOLS.contains(normalized)) {
@@ -107,16 +212,15 @@ public final class ToolDisplayProjector {
             display = agent == null
                     ? new ToolDisplay.Text(summary(resultMap, text), text)
                     : agent;
-        } else if (SEND_MESSAGE_TOOL.equals(normalized)) {
-            ToolDisplay agent = sendMessageResume(
-                    inputMap, resultMap, statusValue(resultMap, running, failed), failed);
-            display = agent == null
-                    ? new ToolDisplay.Text(summary(resultMap, text), text)
-                    : agent;
         } else if (ARTIFACT_TOOLS.contains(normalized)) {
             display = artifacts(artifacts, resultMap, text);
         } else {
             display = new ToolDisplay.Text(summary(resultMap, text), text);
+        }
+        if (BROWSER_TOOLS.contains(normalized)
+                && display instanceof ToolDisplay.Text
+                && text.stripLeading().startsWith("{")) {
+            text = "";
         }
         return new Projection(display, text, truncated);
     }
@@ -127,6 +231,756 @@ public final class ToolDisplayProjector {
 
     private static ToolDisplay.Text text(String summary, String text) {
         return new ToolDisplay.Text(summary, text);
+    }
+
+    private static ToolDisplay agentList(Map<String, Object> result) {
+        List<Map<String, Object>> rawAgents = listOfMaps(result.get("agents"));
+        boolean truncated = bool(result.get("truncated"))
+                || rawAgents.size() > MAX_LIST_ITEMS;
+        List<ToolDisplay.ListItem> items = new ArrayList<>();
+        for (int i = 0; i < Math.min(rawAgents.size(), MAX_LIST_ITEMS); i++) {
+            Map<String, Object> agent = rawAgents.get(i);
+            String title = firstText(
+                    agent.get("description"),
+                    agent.get("agentType"),
+                    agent.get("agentId"),
+                    "子智能体"
+            );
+            String type = firstText(agent.get("agentType"));
+            String phase = firstText(agent.get("phase"));
+            String status = firstText(agent.get("status"), phase);
+            String meta = bool(agent.get("canResume"))
+                    ? "可恢复"
+                    : bool(agent.get("canMessage")) ? "可继续对话" : null;
+            items.add(new ToolDisplay.ListItem(
+                    title,
+                    type != null && !type.equals(title) ? type : phase,
+                    firstText(agent.get("errorMsg")),
+                    status,
+                    meta
+            ));
+        }
+        String summary = items.isEmpty() ? "暂无子智能体" : items.size() + " 个子智能体";
+        return new ToolDisplay.ListView(
+                summary,
+                "暂无子智能体",
+                items.isEmpty() ? "当前 Agent 还没有直接派发的子智能体。" : null,
+                items,
+                truncated ? Boolean.TRUE : null
+        );
+    }
+
+    private static ToolDisplay skillSearch(Map<String, Object> input,
+                                           Map<String, Object> result) {
+        String query = firstText(input.get("query"), result.get("query"));
+        List<Map<String, Object>> rawItems = listOfMaps(result.get("items"));
+        boolean truncated = rawItems.size() > MAX_LIST_ITEMS;
+        List<ToolDisplay.ListItem> items = new ArrayList<>();
+        for (int i = 0; i < Math.min(rawItems.size(), MAX_LIST_ITEMS); i++) {
+            Map<String, Object> hit = rawItems.get(i);
+            String name = firstText(hit.get("name"), hit.get("id"), "技能");
+            String category = firstText(hit.get("category"));
+            String tags = joinValues(hit.get("tags"), 6);
+            items.add(new ToolDisplay.ListItem(
+                    name,
+                    category,
+                    capText(firstText(hit.get("description")), MAX_SNIPPET),
+                    null,
+                    tags
+            ));
+        }
+        Integer totalRaw = integer(result.get("total"));
+        int total = totalRaw == null ? items.size() : totalRaw;
+        String summary = "搜索技能"
+                + (query == null ? "" : " · " + capText(query, 80))
+                + " · " + total + " 个结果";
+        return new ToolDisplay.ListView(
+                summary,
+                "未找到匹配技能",
+                items.isEmpty() ? "换个关键词，或先查看全部技能。" : null,
+                items,
+                truncated ? Boolean.TRUE : null
+        );
+    }
+
+    private static ToolDisplay dataSources(Map<String, Object> input,
+                                           Map<String, Object> result) {
+        Object raw = result.get("dataSources");
+        if (raw == null) {
+            raw = result.get("data_sources");
+        }
+        List<Map<String, Object>> rawModels = listOfMaps(raw);
+        boolean truncated = bool(result.get("hasMore"))
+                || rawModels.size() > MAX_LIST_ITEMS;
+        List<ToolDisplay.ListItem> items = new ArrayList<>();
+        for (int i = 0; i < Math.min(rawModels.size(), MAX_LIST_ITEMS); i++) {
+            Map<String, Object> model = rawModels.get(i);
+            String code = firstText(model.get("modelCode"), model.get("code"));
+            String name = firstText(model.get("modelName"), model.get("name"), code);
+            int columnCount = number(model.get("columnCount"));
+            List<Map<String, Object>> columns = listOfMaps(model.get("columns"));
+            String columnNames = joinValues(columnIds(columns), 5);
+            String description = firstText(model.get("description"));
+            if (columnNames != null) {
+                description = description == null
+                        ? "字段：" + columnNames
+                        : description + " · 字段：" + columnNames;
+            }
+            String meta = columnCount > 0
+                    ? columnCount + " 列"
+                    : columns.isEmpty() ? null : columns.size() + " 列";
+            items.add(new ToolDisplay.ListItem(
+                    name,
+                    code,
+                    capText(description, 240),
+                    null,
+                    meta
+            ));
+        }
+        Integer totalRaw = integer(result.get("total"));
+        int total = totalRaw == null ? items.size() : totalRaw;
+        String query = firstText(input.get("query"));
+        String summary = "数据目录"
+                + (query == null ? "" : " · " + capText(query, 80))
+                + " · " + total + " 个模型";
+        return new ToolDisplay.ListView(
+                summary,
+                "没有匹配的数据模型",
+                items.isEmpty() ? "换个关键词，或直接查看表结构。" : null,
+                items,
+                truncated ? Boolean.TRUE : null
+        );
+    }
+
+    private static ToolDisplay recallSchema(Map<String, Object> result) {
+        List<Map<String, Object>> rawModels = listOfMaps(result.get("models"));
+        boolean truncated = bool(result.get("truncated"))
+                || rawModels.size() > MAX_LIST_ITEMS;
+        List<ToolDisplay.ListItem> items = new ArrayList<>();
+        for (int i = 0; i < Math.min(rawModels.size(), MAX_LIST_ITEMS); i++) {
+            Map<String, Object> model = rawModels.get(i);
+            String code = firstText(model.get("modelCode"), model.get("code"));
+            String name = firstText(model.get("modelName"), model.get("name"), code);
+            List<Map<String, Object>> columns = listOfMaps(model.get("columns"));
+            String columnNames = joinValues(columnIds(columns), 6);
+            items.add(new ToolDisplay.ListItem(
+                    name,
+                    code,
+                    columnNames == null ? null : "字段：" + columnNames,
+                    null,
+                    columns.isEmpty() ? null : columns.size() + " 列"
+            ));
+        }
+        String summary = items.isEmpty()
+                ? "没有召回匹配的数据模型"
+                : "召回表结构 · " + items.size() + " 张表";
+        return new ToolDisplay.ListView(
+                summary,
+                "没有召回匹配的数据模型",
+                items.isEmpty() ? "换一种更具体的问法，或改用数据目录找表。" : null,
+                items,
+                truncated ? Boolean.TRUE : null
+        );
+    }
+
+    private static ToolDisplay modelSchema(Map<String, Object> result) {
+        List<Map<String, Object>> rawModels = listOfMaps(result.get("models"));
+        List<ToolDisplay.SchemaModel> models = new ArrayList<>();
+        for (int i = 0; i < Math.min(rawModels.size(), 8); i++) {
+            Map<String, Object> model = rawModels.get(i);
+            String code = firstText(model.get("modelCode"), model.get("code"));
+            String name = firstText(model.get("modelName"), model.get("name"), code);
+            List<ToolDisplay.SchemaColumn> columns = new ArrayList<>();
+            List<Map<String, Object>> rawColumns = listOfMaps(model.get("columns"));
+            for (int j = 0; j < Math.min(rawColumns.size(), MAX_SCHEMA_COLUMNS); j++) {
+                Map<String, Object> column = rawColumns.get(j);
+                String id = firstText(column.get("id"), column.get("columnId"));
+                columns.add(new ToolDisplay.SchemaColumn(
+                        id,
+                        firstText(column.get("name"), column.get("columnName"), id),
+                        firstText(column.get("type"), column.get("dataType")),
+                        bool(column.get("metric")) ? Boolean.TRUE : null,
+                        firstText(column.get("formula")),
+                        bool(column.get("timeField")) ? Boolean.TRUE : null,
+                        firstText(column.get("comment"), column.get("description"))
+                ));
+            }
+            List<ToolDisplay.SchemaMetric> metrics = new ArrayList<>();
+            List<Map<String, Object>> rawMetrics = listOfMaps(model.get("metrics"));
+            for (int j = 0; j < Math.min(rawMetrics.size(), MAX_SCHEMA_METRICS); j++) {
+                Map<String, Object> metric = rawMetrics.get(j);
+                metrics.add(new ToolDisplay.SchemaMetric(
+                        firstText(metric.get("code"), metric.get("metricCode")),
+                        firstText(metric.get("name"), metric.get("displayName")),
+                        firstText(metric.get("formula"))
+                ));
+            }
+            models.add(new ToolDisplay.SchemaModel(
+                    code,
+                    name,
+                    columns,
+                    metrics,
+                    cappedStrings(model.get("joinHints"), MAX_SCHEMA_HINTS),
+                    cappedStrings(model.get("defaultFilters"), MAX_SCHEMA_HINTS)
+            ));
+        }
+        List<String> missing = cappedStrings(result.get("missing"), MAX_SCHEMA_HINTS);
+        String summary;
+        if (models.isEmpty()) {
+            summary = "未找到表结构";
+        } else if (models.size() == 1) {
+            ToolDisplay.SchemaModel only = models.get(0);
+            summary = "表结构 · " + firstText(only.name(), only.code(), "1 个模型");
+        } else {
+            summary = "表结构 · " + models.size() + " 个模型";
+        }
+        String hint = missing.isEmpty()
+                ? firstText(result.get("hint"))
+                : "未找到模型：" + String.join("、", missing);
+        return new ToolDisplay.Schema(summary, models, missing, hint);
+    }
+
+    private static ToolDisplay toolSearch(Map<String, Object> input,
+                                          Map<String, Object> result) {
+        String query = firstText(input.get("query"), result.get("query"));
+        List<Map<String, Object>> rawMatches = listOfMaps(result.get("matches"));
+        boolean truncated = rawMatches.size() > MAX_LIST_ITEMS;
+        List<ToolDisplay.ListItem> items = new ArrayList<>();
+        for (int i = 0; i < Math.min(rawMatches.size(), MAX_LIST_ITEMS); i++) {
+            Map<String, Object> match = rawMatches.get(i);
+            String source = firstText(match.get("source"));
+            items.add(new ToolDisplay.ListItem(
+                    firstText(match.get("name"), "工具"),
+                    firstText(match.get("source_name"), source),
+                    capText(firstText(match.get("description")), MAX_SNIPPET),
+                    null,
+                    source
+            ));
+        }
+        String summary = "搜索工具"
+                + (query == null ? "" : " · " + capText(query, 80))
+                + " · " + items.size() + " 个匹配";
+        return new ToolDisplay.ListView(
+                summary,
+                "没有找到匹配工具",
+                items.isEmpty() ? "可以换一个更具体的工具名或服务名。" : null,
+                items,
+                truncated ? Boolean.TRUE : null
+        );
+    }
+
+    private static ToolDisplay toolDescribe(Map<String, Object> input,
+                                            Map<String, Object> result) {
+        String name = firstText(result.get("name"), input.get("name"), "工具");
+        Object parameters = result.get("parameters");
+        return new ToolDisplay.Describe(
+                name,
+                firstText(result.get("source")),
+                firstText(result.get("source_name")),
+                capText(firstText(result.get("description")), MAX_TEXT),
+                parameters
+        );
+    }
+
+    private static ToolDisplay mcpResourceList(Map<String, Object> result) {
+        List<Map<String, Object>> rawResources = listOfMaps(result.get("resources"));
+        boolean truncated = bool(result.get("truncated"))
+                || rawResources.size() > MAX_LIST_ITEMS;
+        List<ToolDisplay.ListItem> items = new ArrayList<>();
+        for (int i = 0; i < Math.min(rawResources.size(), MAX_LIST_ITEMS); i++) {
+            Map<String, Object> resource = rawResources.get(i);
+            items.add(new ToolDisplay.ListItem(
+                    firstText(resource.get("title"), resource.get("name"), resource.get("uri")),
+                    firstText(resource.get("server")),
+                    capText(firstText(resource.get("description")), MAX_SNIPPET),
+                    null,
+                    firstText(resource.get("mimeType"))
+            ));
+        }
+        String summary = items.isEmpty()
+                ? "没有可用的 MCP 资源"
+                : "MCP 资源 · " + items.size() + " 个";
+        return new ToolDisplay.ListView(
+                summary,
+                "没有可用的 MCP 资源",
+                items.isEmpty() ? "确认 MCP 服务已连接，或换一个服务再试。" : null,
+                items,
+                truncated ? Boolean.TRUE : null
+        );
+    }
+
+    private static ToolDisplay mcpResourceTemplateList(Map<String, Object> result) {
+        List<Map<String, Object>> rawTemplates = listOfMaps(result.get("resourceTemplates"));
+        boolean truncated = bool(result.get("truncated"))
+                || rawTemplates.size() > MAX_LIST_ITEMS;
+        List<ToolDisplay.ListItem> items = new ArrayList<>();
+        for (int i = 0; i < Math.min(rawTemplates.size(), MAX_LIST_ITEMS); i++) {
+            Map<String, Object> template = rawTemplates.get(i);
+            String uriTemplate = firstText(template.get("uriTemplate"));
+            String description = firstText(template.get("description"));
+            String detail = uriTemplate == null
+                    ? description
+                    : (description == null ? uriTemplate : uriTemplate + " · " + description);
+            items.add(new ToolDisplay.ListItem(
+                    firstText(template.get("title"), template.get("name"), uriTemplate),
+                    firstText(template.get("server")),
+                    capText(detail, MAX_SNIPPET),
+                    null,
+                    firstText(template.get("mimeType"))
+            ));
+        }
+        String summary = items.isEmpty()
+                ? "没有可用的 MCP 资源模板"
+                : "MCP 资源模板 · " + items.size() + " 个";
+        return new ToolDisplay.ListView(
+                summary,
+                "没有可用的 MCP 资源模板",
+                items.isEmpty() ? "确认 MCP 服务已连接并开放 resources，或换一个服务再试。" : null,
+                items,
+                truncated ? Boolean.TRUE : null
+        );
+    }
+
+    private static ToolDisplay readMcpResource(Map<String, Object> input,
+                                               Map<String, Object> result) {
+        String uri = firstText(result.get("uri"), input.get("uri"));
+        String content = firstText(result.get("content"), result.get("text"));
+        if (content == null) {
+            content = firstText(result.get("message"), result.get("error"));
+        }
+        if (content == null) {
+            return new ToolDisplay.Read(uri, null, "资源内容为空");
+        }
+        if (looksLikeResourceError(content)) {
+            return new ToolDisplay.Read(uri, null, capText(content, MAX_SNIPPET));
+        }
+        return new ToolDisplay.Read(uri, capText(content, MAX_TEXT), null);
+    }
+
+    private static boolean looksLikeResourceError(String content) {
+        String lower = content.trim().toLowerCase(Locale.ROOT);
+        return lower.startsWith("resource read error")
+                || lower.startsWith("error:")
+                || lower.contains("does not provide the resources capability")
+                || lower.contains("resource not found");
+    }
+
+    private static ToolDisplay memory(Map<String, Object> input,
+                                      Map<String, Object> result,
+                                      String text) {
+        List<Map<String, Object>> batch = listOfMaps(result.get("results"));
+        List<Map<String, Object>> operations = listOfMaps(input.get("operations"));
+        if (!batch.isEmpty()) {
+            List<ToolDisplay.ListItem> items = new ArrayList<>();
+            boolean allOk = true;
+            for (int i = 0; i < Math.min(batch.size(), MAX_LIST_ITEMS); i++) {
+                Map<String, Object> one = batch.get(i);
+                Map<String, Object> op = i < operations.size() ? operations.get(i) : Map.of();
+                boolean ok = bool(one.get("success"));
+                allOk &= ok;
+                String action = memoryAction(firstText(op.get("action")));
+                String target = memoryTarget(firstText(op.get("target")));
+                String message = memoryMessage(firstText(one.get("message")));
+                items.add(new ToolDisplay.ListItem(
+                        action == null ? "记忆操作" : action,
+                        target,
+                        message,
+                        ok ? "success" : "failed",
+                        memoryUsage(one)
+                ));
+            }
+            return new ToolDisplay.ListView(
+                    (allOk ? "批量记忆" : "批量记忆 · 部分失败") + " · " + items.size() + " 项",
+                    "没有执行任何记忆操作",
+                    null,
+                    items,
+                    batch.size() > MAX_LIST_ITEMS ? Boolean.TRUE : null
+            );
+        }
+        String action = memoryAction(firstText(input.get("action")));
+        String target = memoryTarget(firstText(input.get("target")));
+        boolean success = result.containsKey("success")
+                ? bool(result.get("success"))
+                : (!result.containsKey("ok") || bool(result.get("ok")));
+        String rawMessage = firstText(result.get("message"));
+        String message = memoryMessage(rawMessage);
+        String summary;
+        if (!success) {
+            summary = "记忆操作失败" + (rawMessage == null ? "" : " · " + capText(rawMessage, 120));
+        } else {
+            summary = joinSummary(action, target, message);
+            if (summary == null) {
+                summary = "记忆已更新";
+            }
+        }
+        List<ToolDisplay.KeyValueField> fields = new ArrayList<>();
+        if (action != null) {
+            fields.add(new ToolDisplay.KeyValueField("操作", action, null, null));
+        }
+        if (target != null) {
+            fields.add(new ToolDisplay.KeyValueField("目标", target, null, null));
+        }
+        if (message != null) {
+            fields.add(new ToolDisplay.KeyValueField(
+                    "结果", message, null, success ? null : "danger"));
+        }
+        String usage = memoryUsage(result);
+        if (usage != null) {
+            fields.add(new ToolDisplay.KeyValueField("用量", usage, null, null));
+        }
+        if (bool(result.get("staged"))) {
+            fields.add(new ToolDisplay.KeyValueField("状态", "已暂存，等待确认后生效", null, "warning"));
+        } else if (bool(result.get("no_change"))) {
+            fields.add(new ToolDisplay.KeyValueField("状态", "内容无变化", null, null));
+        }
+        if (fields.isEmpty()) {
+            return text(summary(result, text), text);
+        }
+        return new ToolDisplay.KeyValue(summary, fields, null);
+    }
+
+    private static String memoryAction(String action) {
+        if (action == null) {
+            return null;
+        }
+        return switch (action.toLowerCase(Locale.ROOT)) {
+            case "add" -> "新增记忆";
+            case "replace" -> "替换记忆";
+            case "remove" -> "删除记忆";
+            default -> action;
+        };
+    }
+
+    private static String memoryTarget(String target) {
+        if (target == null) {
+            return null;
+        }
+        return switch (target.toLowerCase(Locale.ROOT)) {
+            case "user" -> "用户画像";
+            case "curated" -> "Agent 笔记";
+            default -> target;
+        };
+    }
+
+    private static String memoryMessage(String message) {
+        if (message == null) {
+            return null;
+        }
+        return switch (message.toLowerCase(Locale.ROOT)) {
+            case "added" -> "已新增";
+            case "replaced" -> "已替换";
+            case "removed" -> "已删除";
+            case "no_change" -> "内容无变化";
+            default -> capText(message, 200);
+        };
+    }
+
+    private static String memoryUsage(Map<String, Object> result) {
+        Integer used = integer(result.get("used_chars"));
+        Integer limit = integer(result.get("limit_chars"));
+        if (used == null) {
+            return null;
+        }
+        return limit == null ? used + " 字符" : used + " / " + limit + " 字符";
+    }
+
+    private static String joinSummary(String... parts) {
+        List<String> values = new ArrayList<>();
+        for (String part : parts) {
+            if (part != null && !part.isBlank()) {
+                values.add(part);
+            }
+        }
+        return values.isEmpty() ? null : String.join(" · ", values);
+    }
+
+    private static ToolDisplay sessionSearch(Map<String, Object> input,
+                                             Map<String, Object> result,
+                                             String text) {
+        String query = firstText(result.get("query"), input.get("query"));
+        List<Map<String, Object>> messages = listOfMaps(result.get("messages"));
+        if (!messages.isEmpty()) {
+            List<ToolDisplay.ListItem> items = new ArrayList<>();
+            for (int i = 0; i < Math.min(messages.size(), MAX_LIST_ITEMS); i++) {
+                Map<String, Object> message = messages.get(i);
+                String role = sessionRole(firstText(message.get("role")));
+                String id = firstText(message.get("id"));
+                boolean anchor = bool(message.get("anchor"));
+                items.add(new ToolDisplay.ListItem(
+                        role == null ? "消息" : role,
+                        id == null ? null : "#" + id + (anchor ? " · 定位点" : ""),
+                        capText(firstText(message.get("content")), MAX_SNIPPET),
+                        anchor ? "in_progress" : null,
+                        null
+                ));
+            }
+            return new ToolDisplay.ListView(
+                    "会话消息 · " + items.size() + " 条",
+                    "没有可展示的消息",
+                    null,
+                    items,
+                    messages.size() > MAX_LIST_ITEMS ? Boolean.TRUE : null
+            );
+        }
+        List<Map<String, Object>> results = listOfMaps(result.get("results"));
+        if (!results.isEmpty()) {
+            String mode = firstText(result.get("mode"));
+            List<ToolDisplay.ListItem> items = new ArrayList<>();
+            for (int i = 0; i < Math.min(results.size(), MAX_LIST_ITEMS); i++) {
+                Map<String, Object> hit = results.get(i);
+                String title = firstText(hit.get("title"), hit.get("session_id"), "会话");
+                String sessionId = firstText(hit.get("session_id"));
+                String snippet = firstText(
+                        hit.get("snippet"),
+                        hit.get("preview"),
+                        hit.get("content")
+                );
+                String meta = firstText(
+                        hit.get("last_active_at"),
+                        hit.get("search_score") == null ? null : "相关度 " + hit.get("search_score")
+                );
+                items.add(new ToolDisplay.ListItem(
+                        title,
+                        sessionId != null && !sessionId.equals(title) ? sessionId : null,
+                        capText(snippet, MAX_SNIPPET),
+                        null,
+                        meta
+                ));
+            }
+            boolean browse = "browse".equalsIgnoreCase(mode);
+            String summary;
+            if (browse) {
+                summary = "最近会话 · " + items.size() + " 个";
+            } else {
+                summary = "搜索会话"
+                        + (query == null ? "" : " · " + capText(query, 80))
+                        + " · " + items.size() + " 条";
+            }
+            return new ToolDisplay.ListView(
+                    summary,
+                    browse ? "没有历史会话" : "没有找到匹配的会话记录",
+                    items.isEmpty() ? (browse ? "开始新对话后这里会出现历史记录。" : "换一个更短或更具体的关键词再试。") : null,
+                    items,
+                    results.size() > MAX_LIST_ITEMS ? Boolean.TRUE : null
+            );
+        }
+        String message = firstText(result.get("message"), result.get("error"));
+        if (message != null) {
+            return new ToolDisplay.ListView(
+                    "会话检索 · 未完成",
+                    message,
+                    null,
+                    List.of(),
+                    null
+            );
+        }
+        if (result.isEmpty() && !text.isBlank()) {
+            return text(firstLine(text), text);
+        }
+        return new ToolDisplay.ListView(
+                query == null ? "会话检索 · 0 条" : "搜索会话 · " + capText(query, 80) + " · 0 条",
+                "没有找到匹配的会话记录",
+                "换一个更短或更具体的关键词再试。",
+                List.of(),
+                null
+        );
+    }
+
+    private static String sessionRole(String role) {
+        if (role == null) {
+            return null;
+        }
+        return switch (role.toLowerCase(Locale.ROOT)) {
+            case "user" -> "用户";
+            case "assistant" -> "助手";
+            case "tool" -> "工具";
+            case "system" -> "系统";
+            default -> role;
+        };
+    }
+
+    private static ToolDisplay runSql(Map<String, Object> input,
+                                      Map<String, Object> result,
+                                      String text,
+                                      Object artifacts,
+                                      boolean failed) {
+        String sql = firstText(result.get("sql"), input.get("sql"));
+        boolean dryRun = bool(result.get("dryRun"));
+        String hint = firstText(result.get("hint"));
+        if (failed && !dryRun && listOfMaps(result.get("columns")).isEmpty()) {
+            String message = firstText(result.get("message"), result.get("error"));
+            return text(message == null ? summary(result, text) : firstLine(message), text);
+        }
+        if (dryRun) {
+            List<String> planRows = cappedStrings(result.get("planRows"), 20);
+            String summary = hint == null ? "执行计划已生成" : capText(hint, 160);
+            return new ToolDisplay.Table(
+                    summary,
+                    List.of(),
+                    List.of(),
+                    planRows.size(),
+                    bool(result.get("planTruncated")) ? Boolean.TRUE : null,
+                    null,
+                    hint,
+                    planRows.isEmpty() ? null : planRows
+            );
+        }
+        List<Map<String, Object>> rawColumns = listOfMaps(result.get("columns"));
+        List<ToolDisplay.TableColumn> columns = new ArrayList<>();
+        List<String> columnNames = new ArrayList<>();
+        for (int i = 0; i < Math.min(rawColumns.size(), 12); i++) {
+            Map<String, Object> column = rawColumns.get(i);
+            String name = firstText(column.get("name"), column.get("id"), "列" + (i + 1));
+            columns.add(new ToolDisplay.TableColumn(
+                    name,
+                    firstText(column.get("type"), column.get("dataType"))
+            ));
+            columnNames.add(name);
+        }
+        List<Map<String, Object>> rawRows = listOfMaps(result.get("rows"));
+        List<List<String>> rows = new ArrayList<>();
+        for (int i = 0; i < Math.min(rawRows.size(), 8); i++) {
+            Map<String, Object> row = rawRows.get(i);
+            List<String> cells = new ArrayList<>(columnNames.size());
+            for (String name : columnNames) {
+                cells.add(cellText(row.get(name)));
+            }
+            rows.add(cells);
+        }
+        Integer rowCount = integer(result.get("rowCount"));
+        if (rowCount == null) {
+            rowCount = rawRows.size();
+        }
+        boolean truncated = bool(result.get("truncated"));
+        String csvPath = firstText(result.get("csvPath"), result.get("csv_path"));
+        ToolDisplay.FileRef file = null;
+        if (csvPath != null) {
+            file = new ToolDisplay.FileRef(baseName(csvPath), csvPath, "text/csv", null);
+        } else if (artifacts != null) {
+            List<ToolDisplay.FileRef> refs = fileRefs(artifacts);
+            if (!refs.isEmpty()) {
+                file = refs.get(0);
+            }
+        }
+        if (columns.isEmpty() && file == null && hint == null && sql == null) {
+            return text(summary(result, text), text);
+        }
+        String summary;
+        if (rowCount == 0) {
+            summary = "查询成功 · 没有数据";
+        } else {
+            summary = "查询成功 · " + rowCount + " 行"
+                    + (truncated ? " · 已截断" : "");
+        }
+        return new ToolDisplay.Table(
+                summary,
+                columns,
+                rows,
+                rowCount,
+                truncated ? Boolean.TRUE : null,
+                file,
+                hint,
+                null
+        );
+    }
+
+    private static String cellText(Object value) {
+        if (value == null) {
+            return "—";
+        }
+        String text;
+        if (value instanceof CharSequence chars) {
+            text = chars.toString();
+        } else if (value instanceof Number || value instanceof Boolean) {
+            text = String.valueOf(value);
+        } else {
+            try {
+                text = JSON.toJSONString(value);
+            } catch (RuntimeException ignored) {
+                text = String.valueOf(value);
+            }
+        }
+        text = text.replace('\n', ' ').trim();
+        return text.length() > 80 ? text.substring(0, 79) + "…" : text;
+    }
+
+    private static ToolDisplay uiComponents(Map<String, Object> result, String text) {
+        List<ToolDisplay.ListItem> items = new ArrayList<>();
+        String category = null;
+        for (String rawLine : text.split("\n")) {
+            String line = rawLine.trim();
+            if (line.isEmpty()) {
+                continue;
+            }
+            if (line.startsWith("#")) {
+                category = line.replaceFirst("^#+\\s*", "").trim();
+                continue;
+            }
+            if (!line.contains("(")) {
+                continue;
+            }
+            String name = line.substring(0, line.indexOf('(')).trim();
+            if (name.isEmpty()) {
+                continue;
+            }
+            items.add(new ToolDisplay.ListItem(
+                    name,
+                    category,
+                    capText(line, MAX_SNIPPET),
+                    null,
+                    null
+            ));
+            if (items.size() >= MAX_LIST_ITEMS) {
+                break;
+            }
+        }
+        if (items.isEmpty()) {
+            return text(summary(result, text), text);
+        }
+        return new ToolDisplay.ListView(
+                "UI 组件目录 · " + items.size() + " 个组件",
+                "暂无可用组件",
+                null,
+                items,
+                null
+        );
+    }
+
+    private static List<String> columnIds(List<Map<String, Object>> columns) {
+        List<String> ids = new ArrayList<>();
+        for (Map<String, Object> column : columns) {
+            String id = firstText(column.get("id"), column.get("name"), column.get("columnId"));
+            if (id != null) {
+                ids.add(id);
+            }
+        }
+        return ids;
+    }
+
+    private static String joinValues(Object raw, int limit) {
+        List<String> values = cappedStrings(raw, limit);
+        return values.isEmpty() ? null : String.join("、", values);
+    }
+
+    private static List<String> cappedStrings(Object raw, int limit) {
+        List<String> values = new ArrayList<>();
+        if (raw == null) {
+            return values;
+        }
+        Iterable<?> iterable = raw instanceof Iterable<?> items ? items : List.of(raw);
+        for (Object item : iterable) {
+            if (item == null) {
+                continue;
+            }
+            String value = String.valueOf(item).trim();
+            if (!value.isEmpty()) {
+                values.add(value);
+            }
+            if (values.size() >= limit) {
+                break;
+            }
+        }
+        return values;
     }
 
     private static ToolDisplay.Read read(Map<String, Object> input,
@@ -231,15 +1085,422 @@ public final class ToolDisplayProjector {
         );
     }
 
+    private static ToolDisplay bash(Map<String, Object> input,
+                                    Map<String, Object> result,
+                                    String text,
+                                    boolean failed) {
+        String command = firstText(
+                input.get("command"), input.get("cmd"), input.get("script")
+        );
+        String stdout = firstText(result.get("stdout"), result.get("output"));
+        String output = failed
+                ? firstText(
+                        result.get("stderr"),
+                        result.get("error"),
+                        result.get("message"),
+                        stdout,
+                        text
+                )
+                : firstText(stdout, result.get("stderr"));
+        boolean truncated = bool(result.get("truncated")) || bool(result.get("timed_out"));
+        if (output != null && output.length() > MAX_TEXT) {
+            output = output.substring(0, MAX_TEXT);
+            truncated = true;
+        }
+        return new ToolDisplay.Bash(command, output, truncated ? Boolean.TRUE : null);
+    }
+
+    private static ToolDisplay search(String normalized,
+                                      Map<String, Object> input,
+                                      Map<String, Object> result) {
+        String path = firstText(input.get("path"), input.get("cwd"), result.get("path"));
+        if ("workspace_list".equals(normalized)
+                || "list".equals(normalized)
+                || "ls".equals(normalized)) {
+            return new ToolDisplay.Search("list", null, path);
+        }
+        if ("webfetch".equals(normalized) || "web_fetch".equals(normalized)) {
+            String url = firstText(
+                    input.get("url"), input.get("uri"), input.get("prompt"),
+                    input.get("target"), result.get("url")
+            );
+            return new ToolDisplay.Search("find", url, null);
+        }
+        if ("workspace_glob".equals(normalized) || "glob".equals(normalized)) {
+            String pattern = firstText(input.get("pattern"), input.get("glob"), input.get("query"));
+            if (pattern != null) {
+                return new ToolDisplay.Search("find", pattern, path);
+            }
+            return new ToolDisplay.Search("list", null, path);
+        }
+        if ("workspace_grep".equals(normalized) || "grep".equals(normalized)) {
+            String pattern = firstText(input.get("pattern"), input.get("query"), input.get("regex"));
+            return new ToolDisplay.Search("find", pattern, path);
+        }
+        String query = firstText(
+                input.get("search_query"),
+                input.get("searchQuery"),
+                input.get("query"),
+                input.get("pattern"),
+                input.get("path"),
+                input.get("url"),
+                input.get("prompt"),
+                input.get("target"),
+                input.get("name"),
+                result.get("query"),
+                result.get("url")
+        );
+        return new ToolDisplay.Search("find", query, null);
+    }
+
+    private static ToolDisplay todo(Map<String, Object> input,
+                                    Map<String, Object> result) {
+        List<ToolDisplay.TodoStep> steps = todoSteps(result);
+        if (steps.isEmpty()) {
+            steps = todoSteps(input);
+        }
+        return new ToolDisplay.Todo(steps);
+    }
+
+    private static List<ToolDisplay.TodoStep> todoSteps(Map<String, Object> source) {
+        if (source == null || source.isEmpty()) {
+            return List.of();
+        }
+        List<?> collection = null;
+        for (String key : List.of("todos", "tasks", "plan", "steps", "items")) {
+            collection = asList(source.get(key));
+            if (collection != null) {
+                break;
+            }
+        }
+        if (collection == null || collection.isEmpty()) {
+            return List.of();
+        }
+        List<ToolDisplay.TodoStep> steps = new ArrayList<>();
+        for (int index = 0; index < collection.size() && steps.size() < MAX_STEPS; index++) {
+            Object raw = collection.get(index);
+            if (raw instanceof CharSequence text) {
+                String title = text.toString().trim();
+                if (!title.isEmpty()) {
+                    steps.add(new ToolDisplay.TodoStep(
+                            title,
+                            title,
+                            index == 0 ? "in_progress" : "pending"
+                    ));
+                }
+                continue;
+            }
+            Map<String, Object> item = asMap(raw);
+            if (item == null) {
+                continue;
+            }
+            String title = firstText(
+                    item.get("content"),
+                    item.get("subject"),
+                    item.get("step"),
+                    item.get("title"),
+                    item.get("text"),
+                    item.get("activeForm")
+            );
+            String status = normalizeTodoStatus(item.get("status"));
+            if (title == null || status == null) {
+                continue;
+            }
+            String id = firstText(item.get("id"), title);
+            steps.add(new ToolDisplay.TodoStep(id, title, status));
+        }
+        return steps;
+    }
+
+    private static String normalizeTodoStatus(Object raw) {
+        if (raw == null) {
+            return null;
+        }
+        String status = String.valueOf(raw).trim().toLowerCase(Locale.ROOT).replace('-', '_');
+        return switch (status) {
+            case "pending", "in_progress", "completed" -> status;
+            case "inprogress" -> "in_progress";
+            case "done" -> "completed";
+            default -> null;
+        };
+    }
+
+    private static ToolDisplay taskStop(Map<String, Object> input,
+                                        Map<String, Object> result) {
+        String taskId = firstText(
+                input.get("agent_id"),
+                input.get("task_id"),
+                input.get("shell_id"),
+                result.get("task_id"),
+                result.get("agentId"),
+                result.get("taskId")
+        );
+        String taskType = firstText(result.get("task_type"), result.get("taskType"));
+        String command = firstText(result.get("command"));
+        String message = firstText(result.get("message"), result.get("error"));
+        if (message != null && taskId != null) {
+            String target = StringUtils.defaultIfBlank(command, taskType);
+            if (target != null
+                    && message.equals("Successfully stopped task: " + taskId + " (" + target + ")")) {
+                message = "Successfully stopped task: " + taskId;
+            }
+        }
+        boolean truncated = false;
+        if (message != null && message.length() > MAX_TEXT) {
+            message = message.substring(0, MAX_TEXT);
+            truncated = true;
+        }
+        return new ToolDisplay.TaskStop(
+                taskId,
+                taskType,
+                command,
+                message,
+                truncated ? Boolean.TRUE : null
+        );
+    }
+
+    private static ToolDisplay message(Map<String, Object> input,
+                                       Map<String, Object> result,
+                                       boolean running,
+                                       boolean failed) {
+        String to = capText(firstText(
+                input.get("to"), input.get("target"), input.get("agent_id")
+        ), 200);
+        String summary = capText(firstText(
+                input.get("summary"), input.get("title")
+        ), MAX_SNIPPET);
+        String message = capText(firstText(
+                input.get("message"), input.get("content"), input.get("text")
+        ), MAX_SNIPPET);
+        String resultStatus = firstText(result.get("status"));
+        String delivery = firstText(result.get("delivery"));
+        String status;
+        if (failed
+                || "failed".equalsIgnoreCase(resultStatus)
+                || "error".equalsIgnoreCase(resultStatus)) {
+            status = "failed";
+        } else if (delivery != null) {
+            status = delivery;
+        } else if (resultStatus != null) {
+            status = resultStatus;
+        } else {
+            status = running ? "running" : null;
+        }
+        String error = firstText(result.get("error"));
+        if (error == null && failed) {
+            error = firstText(result.get("message"));
+        }
+        String resultMessage = capText(firstText(result.get("message")), MAX_SNIPPET);
+        return new ToolDisplay.Message(
+                to,
+                summary,
+                message,
+                capText(status, 120),
+                capText(error, MAX_SNIPPET),
+                resultMessage
+        );
+    }
+
+    private static ToolDisplay planGuidance(Map<String, Object> result, String text) {
+        String markdown = firstText(
+                result.get("instructions"),
+                result.get("markdown"),
+                result.get("text"),
+                result.get("content"),
+                result.get("output"),
+                result.get("message")
+        );
+        if (markdown == null && result.isEmpty() && StringUtils.isNotBlank(text)) {
+            markdown = text;
+        }
+        return new ToolDisplay.PlanGuidance(capText(markdown, MAX_TEXT));
+    }
+
+    private static ToolDisplay plan(Map<String, Object> input,
+                                    Map<String, Object> result,
+                                    String text) {
+        String markdown = firstText(
+                input.get("plan"),
+                input.get("markdown"),
+                input.get("text"),
+                input.get("content")
+        );
+        String planFilePath = firstText(
+                input.get("planFilePath"),
+                input.get("plan_path"),
+                input.get("filePath")
+        );
+        if (markdown == null) {
+            markdown = firstText(
+                    result.get("plan"),
+                    result.get("markdown"),
+                    result.get("text"),
+                    result.get("content"),
+                    result.get("planContent")
+            );
+        }
+        if (planFilePath == null) {
+            planFilePath = firstText(
+                    result.get("planFilePath"),
+                    result.get("plan_path"),
+                    result.get("filePath")
+            );
+        }
+        if (markdown == null && result.isEmpty() && StringUtils.isNotBlank(text)) {
+            markdown = text;
+        }
+        return new ToolDisplay.Plan(
+                capText(markdown, MAX_TEXT),
+                capText(planFilePath, 400)
+        );
+    }
+
+    private static ToolDisplay askUser(Map<String, Object> input,
+                                       Map<String, Object> result,
+                                       boolean running,
+                                       boolean failed) {
+        List<?> rawQuestions = asList(input.get("questions"));
+        if (rawQuestions == null) {
+            rawQuestions = asList(result.get("questions"));
+        }
+        Object answers = result.get("answers");
+        List<ToolDisplay.AskQuestion> questions = new ArrayList<>();
+        if (rawQuestions != null) {
+            for (int index = 0; index < rawQuestions.size() && questions.size() < MAX_STEPS; index++) {
+                Map<String, Object> item = asMap(rawQuestions.get(index));
+                if (item == null) {
+                    continue;
+                }
+                String question = firstText(
+                        item.get("question"), item.get("text"), item.get("prompt")
+                );
+                if (question == null) {
+                    continue;
+                }
+                String id = firstText(item.get("id"), item.get("header"), question);
+                String answer = answerFor(answers, result, question, id, index);
+                questions.add(new ToolDisplay.AskQuestion(id, capText(question, MAX_SNIPPET), answer));
+            }
+        }
+        boolean autoContinued = bool(result.get("autoContinued"));
+        if (!autoContinued && !running && !failed && answers instanceof Map<?, ?> map && map.isEmpty()) {
+            autoContinued = true;
+        }
+        return new ToolDisplay.AskUser(questions, autoContinued ? Boolean.TRUE : null);
+    }
+
+    private static String answerFor(Object answers,
+                                    Map<String, Object> result,
+                                    String question,
+                                    String id,
+                                    int index) {
+        Object value = null;
+        if (answers instanceof Map<?, ?> map) {
+            value = map.get(question);
+            if (value == null) {
+                value = map.get("q_" + index);
+            }
+            if (value == null && id != null) {
+                value = map.get(id);
+            }
+            if (value == null) {
+                value = map.get(String.valueOf(index));
+            }
+        } else if (answers instanceof List<?> list && index < list.size()) {
+            value = list.get(index);
+        } else if (answers == null) {
+            value = result.get("answer");
+        }
+        if (value instanceof Map<?, ?> map) {
+            value = firstText(map.get("answer"), map.get("label"), map.get("value"));
+        }
+        if (value instanceof List<?> list) {
+            List<String> parts = new ArrayList<>();
+            for (Object item : list) {
+                if (item != null && StringUtils.isNotBlank(String.valueOf(item))) {
+                    parts.add(String.valueOf(item).trim());
+                }
+            }
+            return parts.isEmpty() ? null : capText(String.join("，", parts), MAX_SNIPPET);
+        }
+        if (Boolean.TRUE.equals(value)) {
+            return "已回答";
+        }
+        return capText(firstText(value), MAX_SNIPPET);
+    }
+
+    private static ToolDisplay skill(Map<String, Object> input,
+                                     Map<String, Object> result,
+                                     String text) {
+        String name = firstText(
+                input.get("name"), input.get("skill"), result.get("name")
+        );
+        String args = firstText(
+                input.get("args"),
+                input.get("arg"),
+                input.get("file_path"),
+                input.get("path"),
+                input.get("prompt"),
+                input.get("input")
+        );
+        String output = firstText(
+                result.get("content"),
+                result.get("output"),
+                result.get("text"),
+                result.get("message"),
+                result.get("rawOutput"),
+                result.get("result")
+        );
+        if (output == null && result.isEmpty() && StringUtils.isNotBlank(text)) {
+            output = text;
+        }
+        boolean truncated = bool(result.get("truncated"));
+        if (output != null && output.length() > MAX_TEXT) {
+            output = output.substring(0, MAX_TEXT);
+            truncated = true;
+        }
+        return new ToolDisplay.Skill(
+                capText(name, 200),
+                capText(args, MAX_SNIPPET),
+                output,
+                truncated ? Boolean.TRUE : null
+        );
+    }
+
     private static ToolDisplay browser(Map<String, Object> result,
                                        Map<String, Object> stage,
                                        String text) {
         Map<String, Object> source = stage.isEmpty() ? result : merge(result, stage);
+        if (firstText(
+                source.get("url"), source.get("currentUrl"), source.get("pageUrl"),
+                source.get("title"), source.get("pageTitle"), source.get("tree")
+        ) == null) {
+            Map<String, Object> stdoutMap = asMap(source.get("stdout"));
+            if (stdoutMap != null && !stdoutMap.isEmpty()) {
+                source = merge(stdoutMap, source);
+            }
+        }
         String url = firstText(source.get("url"), source.get("currentUrl"), source.get("pageUrl"));
         String title = firstText(source.get("title"), source.get("pageTitle"));
-        String summary = firstText(source.get("summary"), source.get("action"), source.get("message"));
+        String tree = firstText(source.get("tree"));
+        String summary = firstText(
+                source.get("summary"),
+                source.get("action"),
+                source.get("message"),
+                source.get("intent"),
+                source.get("description")
+        );
+        if (summary == null && tree != null) {
+            summary = firstLine(tree);
+        }
         if (summary == null) {
-            summary = summary(result, text);
+            String stdout = firstText(source.get("stdout"));
+            if (stdout != null && !looksLikeJson(stdout)) {
+                summary = firstLine(stdout);
+            }
+        }
+        if (summary != null && looksLikeJson(summary)) {
+            summary = null;
         }
         List<ToolDisplay.Step> steps = new ArrayList<>();
         for (Map<String, Object> item : listOfMaps(source.get("steps"))) {
@@ -253,9 +1514,17 @@ public final class ToolDisplayProjector {
             }
         }
         if (url == null && title == null && summary == null && steps.isEmpty()) {
-            return text(text.isEmpty() ? "浏览器操作" : firstLine(text), text);
+            return new ToolDisplay.Text("浏览器操作完成", "");
         }
         return new ToolDisplay.Browser(url, title, summary, steps.isEmpty() ? null : steps);
+    }
+
+    private static boolean looksLikeJson(String value) {
+        if (value == null) {
+            return false;
+        }
+        String trimmed = value.trim();
+        return trimmed.startsWith("{") || trimmed.startsWith("[");
     }
 
     private static ToolDisplay deepSearch(Map<String, Object> input,
@@ -395,22 +1664,6 @@ public final class ToolDisplayProjector {
         return agent(input, result, status);
     }
 
-    private static ToolDisplay sendMessageResume(Map<String, Object> input,
-                                                 Map<String, Object> result,
-                                                 String status,
-                                                 boolean failed) {
-        if (failed || failedResult(result) || firstText(result.get("agentId")) == null) {
-            return null;
-        }
-        String delivery = firstText(result.get("delivery"));
-        boolean resumed = delivery != null
-                ? RESUMED_BACKGROUND.equalsIgnoreCase(delivery)
-                : bool(result.get("resumed"))
-                        || bool(result.get("isAsync"))
-                        || "async_launched".equalsIgnoreCase(firstText(result.get("status")));
-        return resumed ? agent(input, result, status) : null;
-    }
-
     private static boolean failedResult(Map<String, Object> result) {
         String status = firstText(result.get("status"));
         return "failed".equalsIgnoreCase(status)
@@ -429,29 +1682,93 @@ public final class ToolDisplayProjector {
                 result.get("fileInfo"),
                 result.get("fileRefs")
         );
+        String detail = artifactText(result.get("data"));
+        String explicitSummary = firstText(
+                result.get("summary"),
+                result.get("title"),
+                result.get("message")
+        );
         if (files.isEmpty()) {
+            if (detail != null) {
+                return new ToolDisplay.Artifacts(
+                        capText(firstText(explicitSummary, summary(result, text)), 240),
+                        List.of(),
+                        detail
+                );
+            }
             return text(summary(result, text), text);
         }
-        String summary = files.size() == 1
+        String fileSummary = files.size() == 1
                 ? StringUtils.defaultIfBlank(files.get(0).name(), "1 个文件")
                 : files.size() + " 个文件";
-        return new ToolDisplay.Artifacts(summary, files);
+        return new ToolDisplay.Artifacts(
+                capText(firstText(explicitSummary, fileSummary), 240),
+                files,
+                detail
+        );
     }
 
-    private static ToolDisplay mcp(String name, Map<String, Object> result, String text) {
+    private static String artifactText(Object data) {
+        if (data == null) {
+            return null;
+        }
+        if (data instanceof CharSequence text) {
+            return capText(text.toString(), MAX_TEXT);
+        }
+        try {
+            return capText(JSON.toJSONString(data), MAX_TEXT);
+        } catch (RuntimeException ignored) {
+            return null;
+        }
+    }
+
+    private static ToolDisplay mcp(String name,
+                                   Object rawInput,
+                                   Map<String, Object> input,
+                                   Map<String, Object> result,
+                                   String text,
+                                   boolean truncated) {
         String body = name.substring("mcp__".length());
         int index = body.indexOf("__");
-        String server = index > 0 ? body.substring(0, index) : body;
-        String tool = index > 0 ? body.substring(index + 2) : "";
+        // 无法切分的 FQ 名（历史数据里服务段被归一化成纯下划线）退化为只显示工具段，
+        // 避免把整段名字当成服务名塞进卡片头部。
+        String server = index > 0 ? body.substring(0, index) : "";
+        String tool = index > 0 ? body.substring(index + 2) : body.replaceFirst("^_+", "");
+        String serverName = firstText(input.get(MCP_SERVER_NAME_KEY));
+        if (serverName != null) {
+            server = serverName;
+        }
         String progressText = firstText(result.get("progressText"), result.get("progress"));
         Double percent = decimal(result.get("progressPercent"), result.get("percent"));
+        String description = firstText(
+                result.get("description"),
+                result.get("toolDescription"),
+                input.get(TOOL_DESCRIPTION_KEY)
+        );
+        Object parameters = input.isEmpty()
+                ? rawInput
+                : withoutKeys(input, TOOL_DESCRIPTION_KEY, MCP_SERVER_NAME_KEY);
+        String resultText = capText(text, MAX_TEXT);
         return new ToolDisplay.Mcp(
                 server,
                 tool,
-                summary(result, text),
+                capText(description, MAX_SNIPPET),
+                parameters,
+                resultText,
                 progressText,
-                percent
+                percent,
+                truncated || (text != null && text.length() > MAX_TEXT)
+                        ? Boolean.TRUE
+                        : null
         );
+    }
+
+    private static Map<String, Object> withoutKeys(Map<String, Object> source, String... keys) {
+        Map<String, Object> copy = new LinkedHashMap<>(source);
+        for (String key : keys) {
+            copy.remove(key);
+        }
+        return copy;
     }
 
     private static List<ToolDisplay.FileRef> fileRefs(Object... rawValues) {
@@ -660,6 +1977,26 @@ public final class ToolDisplayProjector {
         return items;
     }
 
+    private static List<?> asList(Object raw) {
+        if (raw instanceof List<?> list) {
+            return list;
+        }
+        if (raw instanceof CharSequence text) {
+            String trimmed = text.toString().trim();
+            if (trimmed.startsWith("[") || trimmed.startsWith("{")) {
+                try {
+                    Object parsed = JSON.parse(trimmed);
+                    if (parsed instanceof List<?> list) {
+                        return list;
+                    }
+                } catch (RuntimeException ignored) {
+                    return null;
+                }
+            }
+        }
+        return null;
+    }
+
     private static List<String> stringList(Object... rawValues) {
         List<String> values = new ArrayList<>();
         Set<String> seen = new LinkedHashSet<>();
@@ -746,6 +2083,13 @@ public final class ToolDisplayProjector {
     }
 
     private static String cap(String value, int max) {
+        return capText(value, max);
+    }
+
+    private static String capText(String value, int max) {
+        if (value == null) {
+            return null;
+        }
         return value.length() <= max ? value : value.substring(0, max);
     }
 

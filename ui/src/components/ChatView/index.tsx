@@ -96,7 +96,9 @@ import {
 import { useConversationStream } from "./useConversationStream";
 import {
   isCanvasPublishPreviewTask,
+  isPlanTask,
   isRunSqlPanelWorthy,
+  isWorkspacePreviewableTask,
   resolveTaskToolName,
 } from "./streamState";
 import { useWorkspacePanels } from "./useWorkspacePanels";
@@ -629,7 +631,7 @@ const ChatView: CuteType.FC<Props> = (props) => {
     () => conversationPlanFromState(mainProjection.sessionState?.plan),
     [mainProjection.sessionState?.plan]
   );
-  const showAction = workspaceItems.length > 0;
+  const showAction = workspaceItems.some(isWorkspacePreviewableTask);
   const workspaceCaption =
     workspaceStreamTask?.display.kind === "text"
       ? workspaceStreamTask.display.summary || ""
@@ -1027,8 +1029,8 @@ const ChatView: CuteType.FC<Props> = (props) => {
    */
   const changeTask = useMemoizedFn((model: ToolCardModel) => {
     const item = toWorkspaceItem(model);
-    // 结构化观察值当前不渲染，禁止打开空白右侧面板。
-    if (item.kind === "generic" || item.kind === "mcp") {
+    // 只允许有真实右侧预览内容的工具打开任务 tab；MCP 原始结果留在工具卡里。
+    if (!isWorkspacePreviewableTask(item)) {
       return;
     }
     openWorkspaceIntent({
@@ -1634,6 +1636,13 @@ const ChatView: CuteType.FC<Props> = (props) => {
     }
     const taskKey = workspaceStreamTask.key;
     if (!taskKey || lastAutoFollowTaskKeyRef.current === taskKey) {
+      return;
+    }
+    // 计划正文由时间线计划卡承载，右侧面板只在用户显式点「查看完整计划」时打开。
+    if (isPlanTask(workspaceStreamTask)) {
+      return;
+    }
+    if (!isWorkspacePreviewableTask(workspaceStreamTask)) {
       return;
     }
     const isDataQuery = resolveTaskToolName(workspaceStreamTask) === "run_sql";

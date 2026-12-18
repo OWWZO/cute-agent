@@ -5,14 +5,29 @@ import {
   type ToolCardModel,
 } from "@/conversation/render/toolCardModel";
 import type { ToolPreviewRef } from "@/conversation/render/toolPreviewRef";
+import { AskUserToolCard } from "./AskUserToolCard";
 import { AskUserToolCall } from "./AskUserToolCall";
+import { ArtifactsToolCall } from "./ArtifactsToolCall";
+import { BashToolCall } from "./BashToolCall";
 import { BrowserToolCall } from "./BrowserToolCall";
 import DesktopControlCard from "../DesktopControlCard";
+import { DescribeToolCall } from "./DescribeToolCall";
 import { EditToolCall } from "./EditToolCall";
+import { EnterPlanModeToolCall } from "./EnterPlanModeToolCall";
+import { ExitPlanModeToolCall } from "./ExitPlanModeToolCall";
 import { GenericToolCall } from "./GenericToolCall";
+import { KeyValueToolCall } from "./KeyValueToolCall";
+import { ListToolCall } from "./ListToolCall";
 import { McpToolCall } from "./McpToolCall";
 import { ReadToolCall } from "./ReadToolCall";
+import { SchemaToolCall } from "./SchemaToolCall";
+import { SearchToolCall } from "./SearchToolCall";
+import { SendMessageToolCall } from "./SendMessageToolCall";
+import { SkillToolCall } from "./SkillToolCall";
 import { SubAgentToolCall } from "./SubAgentToolCall";
+import { TaskStopToolCall } from "./TaskStopToolCall";
+import { TableToolCall } from "./TableToolCall";
+import { TodoToolCall } from "./TodoToolCall";
 import type { OpenToolPreviewHandler } from "./toolPreviewSource";
 import type { ToolRowStackPosition } from "./ToolRow";
 import { useToolEntranceAnimation } from "./useToolEntranceAnimation";
@@ -41,8 +56,23 @@ export type ToolRendererKind =
   | "read"
   | "agent"
   | "askuser"
+  | "ask_user"
   | "desktop"
   | "mcp"
+  | "bash"
+  | "search"
+  | "list"
+  | "schema"
+  | "describe"
+  | "keyvalue"
+  | "table"
+  | "artifacts"
+  | "todo"
+  | "task_stop"
+  | "message"
+  | "plan_guidance"
+  | "plan"
+  | "skill"
   | "deep_search"
   | "browser"
   | "generic";
@@ -78,6 +108,41 @@ export function ToolCallView(props: ToolCallViewProps) {
     ) : null;
   } else if (kind === "mcp") {
     content = <McpToolCall {...props} />;
+  } else if (kind === "bash") {
+    content = <BashToolCall {...props} />;
+  } else if (kind === "list") {
+    content = <ListToolCall {...props} />;
+  } else if (kind === "schema") {
+    content = <SchemaToolCall {...props} />;
+  } else if (kind === "describe") {
+    content = <DescribeToolCall {...props} />;
+  } else if (kind === "keyvalue") {
+    content = <KeyValueToolCall {...props} />;
+  } else if (kind === "table") {
+    content = <TableToolCall {...props} />;
+  } else if (kind === "artifacts") {
+    content = <ArtifactsToolCall {...props} />;
+  } else if (kind === "search") {
+    content = <SearchToolCall {...props} />;
+  } else if (kind === "todo") {
+    content = <TodoToolCall {...props} />;
+  } else if (kind === "task_stop") {
+    content = <TaskStopToolCall {...props} />;
+  } else if (kind === "message") {
+    content = <SendMessageToolCall {...props} />;
+  } else if (kind === "plan_guidance") {
+    content = <EnterPlanModeToolCall {...props} />;
+  } else if (kind === "plan") {
+    content = (
+      <ExitPlanModeToolCall
+        model={props.model}
+        onOpenWorkspace={props.onOpenWorkspace}
+      />
+    );
+  } else if (kind === "ask_user") {
+    content = <AskUserToolCard {...props} />;
+  } else if (kind === "skill") {
+    content = <SkillToolCall {...props} />;
   } else if (kind === "agent") {
     const agentModel = toAgentToolCardModel(props.model);
     content = agentModel ? (

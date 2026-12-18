@@ -50,6 +50,8 @@ describe("hitlCardModel", () => {
         interactionType: "plan_approval",
         approvalId: "pa-1",
         planContent: "## Plan",
+        editedPlanContent: "## Plan edited",
+        planFilePath: ".cute/plan.md",
         hitlStatus: "pending",
         resolved: false,
         sessionId: "session-1",
@@ -60,6 +62,8 @@ describe("hitlCardModel", () => {
       kind: "plan_approval",
       approvalId: "pa-1",
       planContent: "## Plan",
+      editedPlanContent: "## Plan edited",
+      planFilePath: ".cute/plan.md",
       status: "pending",
       isFinal: false,
     });

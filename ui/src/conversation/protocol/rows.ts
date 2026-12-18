@@ -193,6 +193,63 @@ export type DeepSearchSource = {
   summary?: string;
 };
 
+export type TodoStepDisplay = {
+  id?: string;
+  title?: string;
+  status: "pending" | "in_progress" | "completed";
+};
+
+export type AskQuestionDisplay = {
+  id?: string;
+  question?: string;
+  answer?: string;
+};
+
+export type ToolListItemDisplay = {
+  title?: string;
+  subtitle?: string;
+  description?: string;
+  status?: string;
+  meta?: string;
+};
+
+export type SchemaColumnDisplay = {
+  id?: string;
+  name?: string;
+  type?: string;
+  metric?: boolean;
+  formula?: string;
+  timeField?: boolean;
+  comment?: string;
+};
+
+export type SchemaMetricDisplay = {
+  code?: string;
+  name?: string;
+  formula?: string;
+};
+
+export type KeyValueFieldDisplay = {
+  label?: string;
+  value?: string;
+  mono?: boolean;
+  tone?: "success" | "warning" | "danger";
+};
+
+export type TableColumnDisplay = {
+  name?: string;
+  type?: string;
+};
+
+export type SchemaModelDisplay = {
+  code?: string;
+  name?: string;
+  columns?: SchemaColumnDisplay[];
+  metrics?: SchemaMetricDisplay[];
+  joinHints?: string[];
+  defaultFilters?: string[];
+};
+
 /**
  * 工具卡展示事实的唯一判别联合。
  *
@@ -206,12 +263,106 @@ export type ToolDisplay =
       text?: string;
     }
   | {
+      kind: "list";
+      summary?: string;
+      emptyText?: string;
+      hint?: string;
+      items?: ToolListItemDisplay[];
+      truncated?: boolean;
+    }
+  | {
+      kind: "schema";
+      summary?: string;
+      models?: SchemaModelDisplay[];
+      missing?: string[];
+      hint?: string;
+    }
+  | {
+      kind: "describe";
+      name?: string;
+      source?: string;
+      sourceName?: string;
+      description?: string;
+      parameters?: unknown;
+    }
+  | {
+      kind: "keyvalue";
+      summary?: string;
+      fields?: KeyValueFieldDisplay[];
+      note?: string;
+    }
+  | {
+      kind: "table";
+      summary?: string;
+      columns?: TableColumnDisplay[];
+      rows?: string[][];
+      rowCount?: number;
+      truncated?: boolean;
+      file?: ToolDisplayFile;
+      hint?: string;
+      planRows?: string[];
+    }
+  | {
       kind: "command";
       command?: string;
       exitCode?: number;
       summary?: string;
       stdoutTail?: string;
       stderrTail?: string;
+      truncated?: boolean;
+    }
+  | {
+      kind: "bash";
+      command?: string;
+      output?: string;
+      truncated?: boolean;
+    }
+  | {
+      kind: "search";
+      mode: "list" | "find";
+      query?: string;
+      path?: string;
+    }
+  | {
+      kind: "todo";
+      steps: TodoStepDisplay[];
+    }
+  | {
+      kind: "task_stop";
+      taskId?: string;
+      taskType?: string;
+      command?: string;
+      message?: string;
+      truncated?: boolean;
+    }
+  | {
+      kind: "message";
+      to?: string;
+      summary?: string;
+      message?: string;
+      status?: string;
+      error?: string;
+      resultMessage?: string;
+    }
+  | {
+      kind: "plan_guidance";
+      markdown?: string;
+    }
+  | {
+      kind: "plan";
+      markdown?: string;
+      planFilePath?: string;
+    }
+  | {
+      kind: "ask_user";
+      questions: AskQuestionDisplay[];
+      autoContinued?: boolean;
+    }
+  | {
+      kind: "skill";
+      name?: string;
+      args?: string;
+      output?: string;
       truncated?: boolean;
     }
   | {
@@ -257,14 +408,18 @@ export type ToolDisplay =
       kind: "artifacts";
       summary?: string;
       files?: ToolDisplayFile[];
+      text?: string;
     }
   | {
       kind: "mcp";
       serverName?: string;
       toolName?: string;
-      summary?: string;
+      description?: string;
+      parameters?: unknown;
+      result?: string;
       progressText?: string;
       progressPercent?: number;
+      truncated?: boolean;
     };
 
 export type ToolCallPayload = {
@@ -319,7 +474,9 @@ export type HitlPayload = {
   streamUrl?: string;
   sessionId?: string;
   approvalId?: string;
+  toolCallId?: string;
   planContent?: string;
+  editedPlanContent?: string;
   planFilePath?: string;
   approved?: boolean;
   feedback?: string;
@@ -758,7 +915,21 @@ function attachments(value: unknown): UserInputAttachment[] | undefined {
 
 const TOOL_DISPLAY_KINDS = new Set<string>([
   "text",
+  "list",
+  "schema",
+  "describe",
+  "keyvalue",
+  "table",
   "command",
+  "bash",
+  "search",
+  "todo",
+  "task_stop",
+  "message",
+  "plan_guidance",
+  "plan",
+  "ask_user",
+  "skill",
   "file_diff",
   "read",
   "browser",
@@ -837,6 +1008,147 @@ export function normalizeToolDisplay(value: unknown): ToolDisplay | undefined {
         summary: optionalString(source.summary),
         text: optionalString(source.text),
       };
+    case "list":
+      return {
+        kind,
+        summary: optionalString(source.summary),
+        emptyText: optionalString(source.emptyText),
+        hint: optionalString(source.hint),
+        items: displayRecords(source.items, (item) => {
+          const title = optionalString(item.title);
+          const subtitle = optionalString(item.subtitle);
+          const description = optionalString(item.description);
+          const status = optionalString(item.status);
+          const meta = optionalString(item.meta);
+          if (!title && !subtitle && !description) {
+            return null;
+          }
+          return { title, subtitle, description, status, meta };
+        }),
+        truncated: optionalBoolean(source.truncated),
+      };
+    case "schema":
+      return {
+        kind,
+        summary: optionalString(source.summary),
+        models: displayRecords(source.models, (model) => {
+          const code = optionalString(model.code);
+          const name = optionalString(model.name);
+          const columns = displayRecords(model.columns, (column) => {
+            const id = optionalString(column.id);
+            const columnName = optionalString(column.name);
+            const type = optionalString(column.type);
+            const formula = optionalString(column.formula);
+            const comment = optionalString(column.comment);
+            if (!id && !columnName && !type) {
+              return null;
+            }
+            return {
+              id,
+              name: columnName,
+              type,
+              metric: optionalBoolean(column.metric),
+              formula,
+              timeField: optionalBoolean(column.timeField),
+              comment,
+            };
+          });
+          const metrics = displayRecords(model.metrics, (metric) => {
+            const metricCode = optionalString(metric.code);
+            const metricName = optionalString(metric.name);
+            const formula = optionalString(metric.formula);
+            if (!metricCode && !metricName && !formula) {
+              return null;
+            }
+            return { code: metricCode, name: metricName, formula };
+          });
+          const joinHints = Array.isArray(model.joinHints)
+            ? asStringList(model.joinHints)
+            : undefined;
+          const defaultFilters = Array.isArray(model.defaultFilters)
+            ? asStringList(model.defaultFilters)
+            : undefined;
+          if (!code && !name && !columns?.length && !metrics?.length) {
+            return null;
+          }
+          return {
+            code,
+            name,
+            columns,
+            metrics,
+            joinHints,
+            defaultFilters,
+          };
+        }),
+        missing: Array.isArray(source.missing)
+          ? asStringList(source.missing)
+          : undefined,
+        hint: optionalString(source.hint),
+      };
+    case "describe":
+      return {
+        kind,
+        name: optionalString(source.name),
+        source: optionalString(source.source),
+        sourceName: optionalString(source.sourceName),
+        description: optionalString(source.description),
+        parameters:
+          source.parameters === undefined || source.parameters === null
+            ? undefined
+            : source.parameters,
+      };
+    case "keyvalue":
+      return {
+        kind,
+        summary: optionalString(source.summary),
+        fields: displayRecords(source.fields, (field) => {
+          const label = optionalString(field.label);
+          const value = optionalString(field.value);
+          if (!label && !value) {
+            return null;
+          }
+          const tone = optionalString(field.tone);
+          return {
+            label,
+            value,
+            mono: optionalBoolean(field.mono),
+            tone:
+              tone === "success" || tone === "warning" || tone === "danger"
+                ? tone
+                : undefined,
+          };
+        }),
+        note: optionalString(source.note),
+      };
+    case "table": {
+      const columns = displayRecords(source.columns, (column) => {
+        const name = optionalString(column.name);
+        const type = optionalString(column.type);
+        return name || type ? { name, type } : null;
+      });
+      const rows = Array.isArray(source.rows)
+        ? source.rows
+            .filter((row): row is unknown[] => Array.isArray(row))
+            .map((row) =>
+              row.map((cell) =>
+                cell === null || cell === undefined ? "" : String(cell)
+              )
+            )
+        : undefined;
+      return {
+        kind,
+        summary: optionalString(source.summary),
+        columns,
+        rows: rows && rows.length > 0 ? rows : undefined,
+        rowCount: optionalNumber(source.rowCount),
+        truncated: optionalBoolean(source.truncated),
+        file: displayFile(source.file) ?? undefined,
+        hint: optionalString(source.hint),
+        planRows: Array.isArray(source.planRows)
+          ? asStringList(source.planRows)
+          : undefined,
+      };
+    }
     case "command":
       return {
         kind,
@@ -845,6 +1157,94 @@ export function normalizeToolDisplay(value: unknown): ToolDisplay | undefined {
         summary: optionalString(source.summary),
         stdoutTail: optionalString(source.stdoutTail),
         stderrTail: optionalString(source.stderrTail),
+        truncated: optionalBoolean(source.truncated),
+      };
+    case "bash":
+      return {
+        kind,
+        command: optionalString(source.command),
+        output: optionalString(source.output),
+        truncated: optionalBoolean(source.truncated),
+      };
+    case "search": {
+      const mode = optionalString(source.mode);
+      return {
+        kind,
+        mode: mode === "list" ? "list" : "find",
+        query: optionalString(source.query),
+        path: optionalString(source.path),
+      };
+    }
+    case "todo":
+      return {
+        kind,
+        steps: displayRecords(source.steps, (step) => {
+          const title = optionalString(step.title);
+          const status = optionalString(step.status);
+          if (
+            !title ||
+            (status !== "pending" &&
+              status !== "in_progress" &&
+              status !== "completed")
+          ) {
+            return null;
+          }
+          return { id: optionalString(step.id), title, status };
+        }) ?? [],
+      };
+    case "task_stop":
+      return {
+        kind,
+        taskId: optionalString(source.taskId),
+        taskType: optionalString(source.taskType),
+        command: optionalString(source.command),
+        message: optionalString(source.message),
+        truncated: optionalBoolean(source.truncated),
+      };
+    case "message":
+      return {
+        kind,
+        to: optionalString(source.to),
+        summary: optionalString(source.summary),
+        message: optionalString(source.message),
+        status: optionalString(source.status),
+        error: optionalString(source.error),
+        resultMessage: optionalString(source.resultMessage),
+      };
+    case "plan_guidance":
+      return {
+        kind,
+        markdown: optionalString(source.markdown),
+      };
+    case "plan":
+      return {
+        kind,
+        markdown: optionalString(source.markdown),
+        planFilePath: optionalString(source.planFilePath),
+      };
+    case "ask_user":
+      return {
+        kind,
+        questions:
+          displayRecords(source.questions, (question) => {
+            const text = optionalString(question.question);
+            if (!text) {
+              return null;
+            }
+            return {
+              id: optionalString(question.id),
+              question: text,
+              answer: optionalString(question.answer),
+            };
+          }) ?? [],
+        autoContinued: optionalBoolean(source.autoContinued),
+      };
+    case "skill":
+      return {
+        kind,
+        name: optionalString(source.name),
+        args: optionalString(source.args),
+        output: optionalString(source.output),
         truncated: optionalBoolean(source.truncated),
       };
     case "file_diff":
@@ -941,15 +1341,28 @@ export function normalizeToolDisplay(value: unknown): ToolDisplay | undefined {
         kind,
         summary: optionalString(source.summary),
         files: displayFiles(source.files),
+        text: optionalString(source.text),
+      };
+    case "mcp":
+      return {
+        kind,
+        serverName: optionalString(source.serverName),
+        toolName: optionalString(source.toolName),
+        description: optionalString(source.description),
+        parameters:
+          source.parameters === undefined || source.parameters === null
+            ? undefined
+            : source.parameters,
+        result: optionalString(source.result),
+        progressText: optionalString(source.progressText),
+        progressPercent: optionalNumber(source.progressPercent),
+        truncated: optionalBoolean(source.truncated),
       };
     default:
       return {
-        kind: "mcp",
-        serverName: optionalString(source.serverName),
-        toolName: optionalString(source.toolName),
+        kind: "text",
         summary: optionalString(source.summary),
-        progressText: optionalString(source.progressText),
-        progressPercent: optionalNumber(source.progressPercent),
+        text: optionalString(source.text),
       };
   }
 }
@@ -1082,7 +1495,9 @@ function normalizeRowPayload<K extends ConversationRowKind>(
         streamUrl: optionalString(source.streamUrl),
         sessionId: optionalString(source.sessionId),
         approvalId: optionalString(source.approvalId),
+        toolCallId: optionalString(source.toolCallId),
         planContent: optionalString(source.planContent),
+        editedPlanContent: optionalString(source.editedPlanContent),
         planFilePath: optionalString(source.planFilePath),
         approved: optionalBoolean(source.approved),
         feedback: optionalString(source.feedback),

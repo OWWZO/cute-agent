@@ -82,11 +82,24 @@ const TOOL_LABELS: Record<string, string> = {
   todo: "Todo",
   task: "Agent",
   askuserquestion: "提问",
+  agentlist: "子智能体",
   canvas_publish: "发布画布",
   html: "发布画布",
   list_data_sources: "数据目录",
   recall_schema: "召回数据",
   get_model_schema: "表结构",
+  skills_search: "技能搜索",
+  toolsearch: "搜索工具",
+  tooldescribe: "工具说明",
+  listmcpresources: "MCP 资源",
+  readmcpresource: "读取资源",
+  memory: "记忆",
+  session_search: "会话检索",
+  get_ui_components: "UI 组件",
+  host_cli: "主机命令",
+  image_generation: "生成图片",
+  image_generation_tool: "生成图片",
+  image_ocr: "识别图片",
   run_sql: "问数",
 };
 
@@ -208,42 +221,6 @@ function commandText(d: Record<string, unknown>): string | undefined {
   );
 }
 
-/**
- * 抽「要执行的命令」全文（不截断），供 execute 卡展开区的 `$ 命令` 行使用。
- *
- * 与 `toolSummary` 的区别：summary 会 clip 到 72 字符用于摘要行，这里要完整命令，
- * 且要认 ZCode 的几种入参形态（字符串命令 / `["bash","-lc","<cmd>"]` 数组 / 对象字段）。
- */
-export function extractExecuteCommand(arg?: string | null): string {
-  const raw = (arg ?? "").trim();
-  if (!raw) return "";
-
-  // 数组形态：`["bash", "-lc", "<cmd>"]` —— 取 -lc 之后那一段。
-  if (raw.startsWith("[")) {
-    try {
-      const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed) && parsed.every((item) => typeof item === "string")) {
-        const parts = parsed.map((item: string) => item.trim()).filter(Boolean);
-        const lcIndex = parts.indexOf("-lc");
-        if (lcIndex >= 0 && parts[lcIndex + 1]) return parts[lcIndex + 1];
-        return parts.join(" ");
-      }
-    } catch {
-      // 落到下面按对象 / 原文处理
-    }
-  }
-
-  const d = parseArg(raw);
-  if (d) {
-    const cmd = commandText(d);
-    if (cmd) return cmd;
-  }
-
-  // 纯字符串命令：剥掉 `bash -lc ` 之类的包装前缀。
-  const shellMatch = raw.match(/^(?:\/bin\/)?(?:zsh|bash|sh)\s+-lc\s+([\s\S]+)$/i);
-  return (shellMatch ? shellMatch[1] : raw).replace(/^·\s*/, "").trim();
-}
-
 export function toolSummary(
   name: string,
   arg?: string | null,
@@ -345,6 +322,61 @@ export function toolSummary(
           str(d.subAgentType);
         if (label) return c(label);
         return fallback();
+      }
+      case "agentlist": {
+        // 管理类工具的参数是查询条件，不是用户可读摘要；摘要行只保留动作。
+        return "列出子智能体";
+      }
+      case "readmcpresource": {
+        const server = str(d.server)?.trim();
+        const uri = str(d.uri)?.trim();
+        if (server && uri) return c(`${server} · ${uri}`);
+        return uri ? c(uri) : fallback();
+      }
+      case "listmcpresources": {
+        const server = str(d.server)?.trim();
+        return server ? c(`服务 ${server}`) : "列出全部 MCP 资源";
+      }
+      case "memory": {
+        const operations = Array.isArray(d.operations) ? d.operations : null;
+        if (operations && operations.length > 0) {
+          return c(`批量记忆 · ${operations.length} 项`);
+        }
+        const action = str(d.action)?.trim().toLowerCase();
+        const target = str(d.target)?.trim().toLowerCase();
+        const actionLabel =
+          action === "add"
+            ? "新增记忆"
+            : action === "replace"
+              ? "替换记忆"
+              : action === "remove"
+                ? "删除记忆"
+                : "记忆操作";
+        const targetLabel =
+          target === "user"
+            ? "用户画像"
+            : target === "curated"
+              ? "Agent 笔记"
+              : "";
+        return targetLabel ? c(`${actionLabel} · ${targetLabel}`) : actionLabel;
+      }
+      case "session_search": {
+        const query = str(d.query)?.trim();
+        const sessionId = str(d.session_id)?.trim();
+        const around = num(d.around_message_id);
+        if (around !== undefined) {
+          return c(`定位会话消息 #${around}`);
+        }
+        if (query && sessionId) return c(`在会话内搜索 ${query}`);
+        if (query) return c(`搜索 ${query}`);
+        if (sessionId) return c(`读取会话 ${sessionId}`);
+        return "浏览最近会话";
+      }
+      case "run_sql": {
+        return d.dryRun === true ? "校验 SQL 执行计划" : "执行只读查询";
+      }
+      case "get_ui_components": {
+        return "查看可用组件";
       }
       default:
         return fallback();

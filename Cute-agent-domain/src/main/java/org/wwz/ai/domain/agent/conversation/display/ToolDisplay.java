@@ -26,6 +26,113 @@ public sealed interface ToolDisplay {
     }
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
+    record ListView(String summary,
+                    String emptyText,
+                    String hint,
+                    List<ListItem> items,
+                    Boolean truncated) implements ToolDisplay {
+        @Override
+        @JsonProperty("kind")
+        public String kind() {
+            return "list";
+        }
+    }
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    record ListItem(String title,
+                    String subtitle,
+                    String description,
+                    String status,
+                    String meta) {
+    }
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    record Schema(String summary,
+                  List<SchemaModel> models,
+                  List<String> missing,
+                  String hint) implements ToolDisplay {
+        @Override
+        @JsonProperty("kind")
+        public String kind() {
+            return "schema";
+        }
+    }
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    record SchemaModel(String code,
+                       String name,
+                       List<SchemaColumn> columns,
+                       List<SchemaMetric> metrics,
+                       List<String> joinHints,
+                       List<String> defaultFilters) {
+    }
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    record SchemaColumn(String id,
+                        String name,
+                        String type,
+                        Boolean metric,
+                        String formula,
+                        Boolean timeField,
+                        String comment) {
+    }
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    record SchemaMetric(String code, String name, String formula) {
+    }
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    record Describe(String name,
+                    String source,
+                    String sourceName,
+                    String description,
+                    Object parameters) implements ToolDisplay {
+        @Override
+        @JsonProperty("kind")
+        public String kind() {
+            return "describe";
+        }
+    }
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    record KeyValue(String summary,
+                    List<KeyValueField> fields,
+                    String note) implements ToolDisplay {
+        @Override
+        @JsonProperty("kind")
+        public String kind() {
+            return "keyvalue";
+        }
+    }
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    record KeyValueField(String label,
+                         String value,
+                         Boolean mono,
+                         String tone) {
+    }
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    record Table(String summary,
+                 List<TableColumn> columns,
+                 List<List<String>> rows,
+                 Integer rowCount,
+                 Boolean truncated,
+                 FileRef file,
+                 String hint,
+                 List<String> planRows) implements ToolDisplay {
+        @Override
+        @JsonProperty("kind")
+        public String kind() {
+            return "table";
+        }
+    }
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    record TableColumn(String name, String type) {
+    }
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
     record Command(String command,
                    Integer exitCode,
                    String summary,
@@ -36,6 +143,107 @@ public sealed interface ToolDisplay {
         @JsonProperty("kind")
         public String kind() {
             return "command";
+        }
+    }
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    record Bash(String command, String output, Boolean truncated) implements ToolDisplay {
+        @Override
+        @JsonProperty("kind")
+        public String kind() {
+            return "bash";
+        }
+    }
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    record Search(String mode, String query, String path) implements ToolDisplay {
+        @Override
+        @JsonProperty("kind")
+        public String kind() {
+            return "search";
+        }
+    }
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    record Todo(List<TodoStep> steps) implements ToolDisplay {
+        @Override
+        @JsonProperty("kind")
+        public String kind() {
+            return "todo";
+        }
+    }
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    record TodoStep(String id, String title, String status) {
+    }
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    record TaskStop(String taskId,
+                    String taskType,
+                    String command,
+                    String message,
+                    Boolean truncated) implements ToolDisplay {
+        @Override
+        @JsonProperty("kind")
+        public String kind() {
+            return "task_stop";
+        }
+    }
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    record Message(String to,
+                   String summary,
+                   String message,
+                   String status,
+                   String error,
+                   String resultMessage) implements ToolDisplay {
+        @Override
+        @JsonProperty("kind")
+        public String kind() {
+            return "message";
+        }
+    }
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    record PlanGuidance(String markdown) implements ToolDisplay {
+        @Override
+        @JsonProperty("kind")
+        public String kind() {
+            return "plan_guidance";
+        }
+    }
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    record Plan(String markdown, String planFilePath) implements ToolDisplay {
+        @Override
+        @JsonProperty("kind")
+        public String kind() {
+            return "plan";
+        }
+    }
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    record AskUser(List<AskQuestion> questions, Boolean autoContinued) implements ToolDisplay {
+        @Override
+        @JsonProperty("kind")
+        public String kind() {
+            return "ask_user";
+        }
+    }
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    record AskQuestion(String id, String question, String answer) {
+    }
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    record Skill(String name,
+                 String args,
+                 String output,
+                 Boolean truncated) implements ToolDisplay {
+        @Override
+        @JsonProperty("kind")
+        public String kind() {
+            return "skill";
         }
     }
 
@@ -114,7 +322,7 @@ public sealed interface ToolDisplay {
     }
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
-    record Artifacts(String summary, List<FileRef> files) implements ToolDisplay {
+    record Artifacts(String summary, List<FileRef> files, String text) implements ToolDisplay {
         @Override
         @JsonProperty("kind")
         public String kind() {
@@ -129,9 +337,12 @@ public sealed interface ToolDisplay {
     @JsonInclude(JsonInclude.Include.NON_NULL)
     record Mcp(String serverName,
                String toolName,
-               String summary,
+               String description,
+               Object parameters,
+               String result,
                String progressText,
-               Double progressPercent) implements ToolDisplay {
+               Double progressPercent,
+               Boolean truncated) implements ToolDisplay {
         @Override
         @JsonProperty("kind")
         public String kind() {
