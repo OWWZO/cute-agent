@@ -128,6 +128,7 @@ const LazyFeaturedConversations = lazy(
   () => import("@/pages/FeaturedConversations")
 );
 const LazyChannelAdmin = lazy(() => import("@/pages/ChannelAdmin"));
+const LazyTaskReview = lazy(() => import("@/pages/TaskReview"));
 
 const WorkspaceLoading: CuteType.FC = () => (
   <Loading loading branded className="h-full min-h-[240px]" />
@@ -1482,6 +1483,10 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
                   embedded
                   initialFeaturedId={featuredEntryId}
                 />
+              </WorkspaceContent>
+            ) : activeView === "task-review" ? (
+              <WorkspaceContent>
+                <LazyTaskReview embedded />
               </WorkspaceContent>
             ) : activeView === "channels" ? (
               <WorkspaceContent>

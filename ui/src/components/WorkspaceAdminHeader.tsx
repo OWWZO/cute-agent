@@ -3,7 +3,6 @@ import { ArrowLeft, type LucideIcon } from "lucide-react";
 import { Link } from "react-router-dom";
 import { cn } from "@/lib/utils";
 
-import WorkspaceToolSwitcher from "@/components/WorkspaceToolSwitcher";
 import { ROUTES } from "@/router/routes";
 
 import "@/styles/workspace-admin.css";
@@ -56,8 +55,7 @@ export default function WorkspaceAdminHeader({
         </div>
 
         <div className="workspace-admin-header-actions">
-          {!embedded ? <WorkspaceToolSwitcher /> : null}
-          {actions}
+                    {actions}
         </div>
       </div>
     </header>

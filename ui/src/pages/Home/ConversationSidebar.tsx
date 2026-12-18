@@ -98,6 +98,11 @@ const navItems: NavItem[] = [
     label: "精品对话",
     icon: Star,
   },
+  {
+    key: "task-review",
+    label: "任务复盘",
+    icon: ClipboardCheck,
+  },
 ];
 
 type SidebarPanel = "sessions" | "task-files";
@@ -627,20 +632,13 @@ const ConversationSidebar = memo(function ConversationSidebar(
                 </button>
               );
             })}
-            <Link
-              to={ROUTES.TASK_REVIEW}
-              className="flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-ui-base font-medium text-chat-text transition-colors hover:bg-black/[0.04]"
-            >
-              <ClipboardCheck className="h-[18px] w-[18px] shrink-0" />
-              <span>任务复盘</span>
-            </Link>
           </div>
 
           {/* 最近会话 */}
           <div className="flex min-h-0 flex-1 flex-col px-2 pt-3">
             <div className="mb-1.5 flex items-center justify-between px-2.5">
               <span className="text-ui-sm font-medium text-chat-text-muted">
-                任务
+                会话
               </span>
               {(recentSessionsLoading || (searching && searchLoading)) && (
                 <span className="text-ui-sm text-chat-text-muted">

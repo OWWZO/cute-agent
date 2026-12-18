@@ -17,7 +17,6 @@ import {
   X,
 } from "lucide-react";
 
-import WorkspaceToolSwitcher from "@/components/WorkspaceToolSwitcher";
 
 import {
   checkerboardStyle,
@@ -243,11 +242,6 @@ const WorkspaceImageGeneration: CuteType.FC<WorkspaceImageGenerationProps> = ({e
         >
           <Settings className="h-4 w-4" />
         </button>
-        {!embedded ? (
-          <div className="hidden lg:block">
-            <WorkspaceToolSwitcher />
-          </div>
-        ) : null}
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto">

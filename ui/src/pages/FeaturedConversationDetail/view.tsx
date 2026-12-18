@@ -22,11 +22,14 @@ type FeaturedConversationDetailViewProps = {
   onBack?: () => void;
 };
 
+const UNAVAILABLE_REASON_LABELS: Record<string, string> = {
+  session_history_missing: "这条精品对话的历史记录已不存在",
+  session_history_empty: "这条精品对话暂时没有可展示的内容",
+};
+
 function resolveUnavailableReason(detail: FeaturedConversationDetail) {
-  if (detail.contentUnavailableReason) {
-    return detail.contentUnavailableReason;
-  }
-  return "session_history_empty";
+  const code = detail.contentUnavailableReason || "session_history_empty";
+  return UNAVAILABLE_REASON_LABELS[code] ?? "这条精品对话暂时无法展示";
 }
 
 export function FeaturedConversationDetailView(

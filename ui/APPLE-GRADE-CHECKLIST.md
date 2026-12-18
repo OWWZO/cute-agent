@@ -18,7 +18,7 @@
 | 5 | 工具兜底 + legacy 卡迁移 | 待办 | |
 | 6 | 字体收敛（Inter + mono 中文兜底） | 待办 | |
 | 7 | 圆角/阴影/材质封口 | 已验收（部分） | 任意圆角收刻度（新增 radius-3xl=24，18/20→16、22–32→24、14→12），kimi 卡 14→12；浮层 backdrop-blur-2xl 统一 xl+saturate-150；SimpleTable 表格皮肤 hex 全换 token；结构面 bg-white 换表面 token（DataQuery/DeepSearch/DataChat/FileList/Markdown 预览）。保留：媒体/画布/文档白底、遮罩 bg-black、二维码白底、侧边栏 hover 黑透明（侧栏不改） |
-| 8 | 复盘并入侧栏壳 + 术语/空状态收尾 | 待办 | |
+| 8 | 产品感收尾 | 已验收（部分） | 任务复盘列表并入侧栏壳（?view=task-review、侧栏激活态、旧 /task-review 带参重定向、ChatView 入口改壳内地址；详情仍独立路由、返回回壳）；删死代码 WorkspaceToolSwitcher；侧栏列表头「任务」统一为「会话」；精品详情 reason 中文化；404「您」改「你」。未做：Composer 两套并一、终答外壳二选一、Tooltip 全量收 Radix（原生 title 仍多处）、能力库补搜索——风险/规模原因留待后续单界面轮次 |
 | 9 | 暗色完整落地 | 待办 | |
 
 ## Phase 0 — 一致性清账（风格升级的前置条件）

@@ -17,6 +17,7 @@ export const SIDEBAR_VIEWS = [
   "tools",
   "featured",
   "channels",
+  "task-review",
 ] as const;
 
 export type SidebarView = (typeof SIDEBAR_VIEWS)[number];

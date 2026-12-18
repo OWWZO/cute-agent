@@ -3,7 +3,6 @@ import { useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft, LoaderCircle, RefreshCw } from "lucide-react";
 import { TaskReviewReport } from "@/components/TaskReview/TaskReviewReport";
 import { getTaskReviewJob, type TaskReviewJob } from "@/services/taskReview";
-import { ROUTES } from "@/router/routes";
 
 const TERMINAL = new Set(["completed", "partial", "failed", "cancelled"]);
 const POLL_INTERVAL_MS = 1000;
@@ -97,7 +96,7 @@ export default function TaskReviewDetailPage() {
           <div className="min-w-0">
             <button
               type="button"
-              onClick={() => navigate(ROUTES.TASK_REVIEW)}
+              onClick={() => navigate('/?view=task-review')}
               className="mb-5 inline-flex h-9 items-center gap-1.5 rounded-full bg-chat-surface/65 px-3 text-ui-caption font-medium text-chat-text-soft shadow-xs ring-1 ring-chat-border transition hover:bg-chat-surface hover:text-chat-text"
             >
               <ArrowLeft className="size-4" />

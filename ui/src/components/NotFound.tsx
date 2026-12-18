@@ -10,7 +10,7 @@ const NotFound: CuteType.FC = () => {
       <Empty>
         <EmptyHeader>
           <EmptyTitle className="text-4xl font-semibold">404</EmptyTitle>
-          <EmptyDescription>抱歉，您访问的页面不存在。</EmptyDescription>
+          <EmptyDescription>抱歉，你访问的页面不存在。</EmptyDescription>
         </EmptyHeader>
         <EmptyContent>
           <Button onClick={() => jumpUrl(ROUTES.HOME)}>返回首页</Button>

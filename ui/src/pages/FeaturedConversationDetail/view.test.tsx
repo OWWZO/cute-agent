@@ -155,7 +155,8 @@ describe("FeaturedConversationDetailView", () => {
     );
 
     expect(html).toContain("正文暂不可用");
-    expect(html).toContain("session_history_missing");
+    expect(html).toContain("历史记录已不存在");
+    expect(html).not.toContain("session_history_missing");
     expect(chatViewMock).not.toHaveBeenCalled();
   });
 });

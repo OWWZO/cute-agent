@@ -731,7 +731,7 @@ const ChatView: CuteType.FC<Props> = (props) => {
         params.set("requestIds", requestIds.join(","));
       }
       if (typeof window !== "undefined") {
-        window.location.assign(`/task-review?${params.toString()}`);
+        window.location.assign(`/?view=task-review&${params.toString()}`);
       }
     }
   );
