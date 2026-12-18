@@ -204,11 +204,12 @@
 }
 
 .dark {
-  --background: oklch(0.08 0.005 90);
+  color-scheme: dark;
+  --background: #000000;
   --foreground: oklch(0.95 0.005 90);
-  --card: oklch(0.12 0.01 90 / 0.72);
+  --card: #1c1c1e;
   --card-foreground: oklch(0.95 0.005 90);
-  --popover: oklch(0.15 0.01 90 / 0.98);
+  --popover: #2c2c2e;
   --popover-foreground: oklch(0.95 0.005 90);
   --primary: #0a84ff;
   --primary-foreground: #ffffff;
@@ -223,11 +224,11 @@
   --input: oklch(0.18 0.01 90 / 0.85);
   --ring: rgb(10 132 255 / 0.4);
 
-  --chat-bg: oklch(0.08 0.005 80);
+  --chat-bg: #000000;
   --chat-nav: #1f1f1f;
-  --chat-surface: oklch(0.15 0.012 75);
-  --chat-surface-soft: oklch(0.2 0.014 75);
-  --chat-surface-muted: oklch(0.25 0.016 75);
+  --chat-surface: #1c1c1e;
+  --chat-surface-soft: #2c2c2e;
+  --chat-surface-muted: #3a3a3c;
   --chat-text: oklch(0.95 0.005 80);
   --chat-text-soft: oklch(0.65 0.01 80);
   --chat-text-muted: oklch(0.55 0.012 80);
@@ -240,20 +241,20 @@
   --chat-tab-active-bg: oklch(0.25 0.016 75);
   --chat-tab-active-border: oklch(0.35 0.02 80);
 
-  --color-bg: #0d1117;
-  --color-surface: #161b22;
-  --color-surface-raised: #1c2128;
-  --color-surface-sunken: #0d1117;
-  --color-text: #c9cdd4;
-  --color-text-muted: #9aa0a8;
-  --color-text-faint: #6b7280;
+  --color-bg: #000000;
+  --color-surface: #1c1c1e;
+  --color-surface-raised: #2c2c2e;
+  --color-surface-sunken: #000000;
+  --color-text: #f5f5f7;
+  --color-text-muted: #98989f;
+  --color-text-faint: #636366;
   /* 工具卡运行态扫光：暗色下 strong 必须够亮，soft 用同色低透明，
      否则 background-clip:text 会把整段文字压成不可读的深灰。 */
-  --tool-sweep-strong: #c9cdd4;
+  --tool-sweep-strong: #f5f5f7;
   --tool-sweep-soft: rgba(201, 205, 212, 0.2);
-  --color-line: #2d333b;
-  --color-line-strong: #3d444d;
-  --color-hover: #20252c;
+  --color-line: #38383a;
+  --color-line-strong: #48484a;
+  --color-hover: #2c2c2e;
   --color-action: #0a84ff;
   --color-action-hover: #409cff;
   --color-action-soft: rgba(10, 132, 255, 0.14);
@@ -261,14 +262,14 @@
   --chat-accent: var(--color-action);
   --chat-accent-soft: var(--color-action-soft);
   --chat-accent-muted: var(--color-action-hover);
-  --color-success: #3fb950;
+  --color-success: #30d158;
   --color-success-soft: rgba(63, 185, 80, 0.15);
-  --color-danger: #f85149;
+  --color-danger: #ff453a;
   --color-danger-soft: rgba(248, 81, 73, 0.15);
-  --color-warning: #d29922;
+  --color-warning: #ffd60a;
   --color-warning-soft: rgba(210, 153, 34, 0.14);
   --color-warning-bd: rgba(210, 153, 34, 0.28);
-  --color-text-on-accent: #0d1117;
+  --color-text-on-accent: #ffffff;
 
   /* Status Colors - dark mode */
   --status-success-bg: oklch(0.2 0.06 155);

@@ -18,6 +18,7 @@ import {
   rewriteMarkdownArtifactRefs,
 } from '@/utils/markdownArtifacts';
 import { resolveFilePreviewKind } from '@/lib/filePreview/kinds';
+import { useIsDarkTheme } from "@/hooks/useIsDarkTheme";
 import {
   buildMarkdownBlockContents,
   LinkDefinitionCache,
@@ -194,6 +195,7 @@ const MarkdownRenderer: CuteType.FC<{
   /** 视觉密度；compact 供思考块等次要内容使用 */
   density?: "default" | "compact";
 }> = (props) => {
+  const isDark = useIsDarkTheme();
   const {
     markDownContent,
     className,
@@ -327,7 +329,7 @@ const MarkdownRenderer: CuteType.FC<{
         density === 'compact' && 'kimi-md-compact',
         className
       )}
-      data-theme="light"
+      data-theme={isDark ? "dark" : "light"}
     >
       {hasMath && mathLoadFailed ? (
         <div

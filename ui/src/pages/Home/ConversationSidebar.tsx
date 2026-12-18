@@ -21,7 +21,11 @@ import {
   ChevronRight,
   ClipboardCheck,
   Network,
+  Monitor,
+  Moon,
+  Sun,
 } from "lucide-react";
+import { cycleThemePreference, useThemePreference } from "@/lib/theme";
 import { Link } from "react-router-dom";
 import type { ConversationSessionItem } from "@/services/agentConversation";
 import type { SessionTreeNode } from "@/utils/sessionTree";
@@ -219,6 +223,23 @@ function SessionTreeBranch({
   );
 }
 
+function ThemeToggleButton() {
+  const pref = useThemePreference();
+  const Icon = pref === "dark" ? Moon : pref === "light" ? Sun : Monitor;
+  const label = pref === "dark" ? "暗色" : pref === "light" ? "亮色" : "跟随系统";
+  return (
+    <button
+      type="button"
+      onClick={cycleThemePreference}
+      className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-chat-text-muted transition-colors hover:bg-black/5 hover:text-chat-text dark:hover:bg-white/10"
+      aria-label={`主题：${label}，点击切换`}
+      title={`主题：${label}`}
+    >
+      <Icon className="h-4 w-4" />
+    </button>
+  );
+}
+
 function AccountSummary(props: {
   user: AuthUser | null;
   onLogout: () => void;
@@ -226,12 +247,15 @@ function AccountSummary(props: {
   const { user, onLogout } = props;
   if (!user) {
     return (
+      <div className="flex items-center justify-between px-2.5">
       <Link
         to={ROUTES.LOGIN}
         className="flex h-9 items-center px-2.5 text-ui-caption font-medium text-chat-text-soft hover:text-chat-text"
       >
         登录 / 注册
       </Link>
+      <ThemeToggleButton />
+      </div>
     );
   }
 
@@ -254,6 +278,7 @@ function AccountSummary(props: {
           </div>
         ) : null}
       </div>
+      <ThemeToggleButton />
       <button
         type="button"
         onClick={onLogout}

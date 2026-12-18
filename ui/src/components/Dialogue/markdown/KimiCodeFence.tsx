@@ -12,6 +12,7 @@ import type { ThemedToken } from "shiki";
 import { tokenizeCode, tokenStyle } from "@/lib/shikiTokens";
 import { shouldTokenizeCode } from "./codeHighlightPolicy";
 import { copyToClipboard } from "@/utils";
+import { useIsDarkTheme } from "@/hooks/useIsDarkTheme";
 
 type DiffRow = {
   type: "add" | "del" | "hunk" | "ctx";
@@ -145,6 +146,7 @@ export const KimiCodeFence = memo(function KimiCodeFence({
   const [lines, setLines] = useState<ThemedToken[][] | null>(null);
   const lang = language || "text";
 
+  const isDark = useIsDarkTheme();
   useEffect(() => {
     let alive = true;
     // 流式期间不做高亮：等落定后 effect 会因 streaming 变化重新执行。
@@ -154,7 +156,7 @@ export const KimiCodeFence = memo(function KimiCodeFence({
         alive = false;
       };
     }
-    const preferDark = document.documentElement.classList.contains("dark");
+    const preferDark = isDark;
     tokenizeCode(code, lang, preferDark)
       .then((tokenized) => {
         if (alive) setLines(tokenized.tokens);
@@ -165,7 +167,7 @@ export const KimiCodeFence = memo(function KimiCodeFence({
     return () => {
       alive = false;
     };
-  }, [code, lang, streaming]);
+  }, [code, lang, streaming, isDark]);
 
   return (
     <FenceChrome lang={String(language || "text")} code={code}>
