@@ -31,7 +31,7 @@
 ### 配置属性（`config/`）
 各能力的 `@ConfigurationProperties` 类集中在这里：`AgentBrowserProperties`、`BrowserRelayProperties`、
 `CodeModeProperties`、`HostCliProperties`、`ImageGenerationProperties`、`OpenCliProperties`、
-`WebSearchProperties`、`AgentExecutorProperties`、`ChannelProperties`（`cute.channel.*`）。
+`WebFetchProperties`、`WebSearchProperties`、`AgentExecutorProperties`、`ChannelProperties`（`cute.channel.*`）。
 
 ---
 

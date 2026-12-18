@@ -42,7 +42,6 @@ import java.util.List;
 public class Message {
 
     public static final String MODEL_ONLY_KIND_BACKGROUND_NOTIFICATION = "background_notification";
-    public static final String MODEL_ONLY_KIND_FILE_CONTEXT = "file_context";
 
     /**
      * 消息角色（核心标识）

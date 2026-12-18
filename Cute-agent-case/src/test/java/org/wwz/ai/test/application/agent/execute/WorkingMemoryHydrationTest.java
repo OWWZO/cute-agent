@@ -201,11 +201,6 @@ public class WorkingMemoryHydrationTest {
             calls.add(sessionId);
             return messages;
         }
-
-        @Override
-        public String buildHistoryDialogue(String sessionId, String currentRequestId) {
-            return "";
-        }
     }
 
     private static final class StubUserQuestionRepository

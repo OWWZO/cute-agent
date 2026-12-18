@@ -16,6 +16,7 @@ public class AgentContextForkPropagationTest {
                 .requestId("req-fork")
                 .sessionId("session-fork")
                 .query("父任务")
+                .modelQuery("父任务 [asset:1 kind=image name=\"home.png\" path=\"attachments/a/home.png\"]")
                 .toolCollection(tools)
                 .model("claude-sonnet")
                 .thinking(Boolean.TRUE)
@@ -26,6 +27,7 @@ public class AgentContextForkPropagationTest {
 
         Assert.assertSame(tools, fork.getToolCollection());
         Assert.assertEquals("claude-sonnet", fork.getModel());
+        Assert.assertEquals(parent.getModelQuery(), fork.getModelQuery());
         Assert.assertEquals(Boolean.TRUE, fork.getThinking());
         Assert.assertEquals("high", fork.getThinkingEffort());
     }
