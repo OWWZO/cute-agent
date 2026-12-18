@@ -198,7 +198,7 @@ public class BackgroundStreamSettleTest {
             AgentStreamProjection projecting =
                     new AgentStreamProjection(downstream, request, Map.of());
 
-            GptQueryApplicationService.completeProjectionUnlessBackgroundRunning(request, projecting);
+            GptQueryApplicationService.completeProjectionUnlessBackgroundRunning(request, projecting, null, null);
 
             Assert.assertTrue("后台结束后应关闭投影流", downstream.completed.get());
         } finally {
@@ -222,7 +222,7 @@ public class BackgroundStreamSettleTest {
                 AgentStreamProjection projecting =
                         new AgentStreamProjection(downstream, request, Map.of());
 
-                GptQueryApplicationService.completeProjectionUnlessBackgroundRunning(request, projecting);
+                GptQueryApplicationService.completeProjectionUnlessBackgroundRunning(request, projecting, null, null);
 
                 // 全解耦：后台在飞也直接关闭投影流，父卡走前端冷路径
                 Assert.assertTrue(downstream.completed.get());
@@ -261,7 +261,7 @@ public class BackgroundStreamSettleTest {
                     new AgentStreamProjection(downstream, request, Map.of());
 
             GptQueryApplicationService.completeProjectionUnlessBackgroundRunning(
-                    request, projecting, registry);
+                    request, projecting, registry, null);
 
             Assert.assertTrue(downstream.completed.get());
             Assert.assertFalse("关流后才释放 ActiveRun", registry.find("req-end-run").isPresent());
@@ -287,7 +287,7 @@ public class BackgroundStreamSettleTest {
                     new AgentStreamProjection(downstream, request, Map.of());
 
             GptQueryApplicationService.completeProjectionUnlessBackgroundRunning(
-                    request, projecting, registry);
+                    request, projecting, registry, null);
 
             Assert.assertTrue(downstream.completed.get());
             Assert.assertFalse(registry.find("req-keep-run").isPresent());
@@ -314,7 +314,7 @@ public class BackgroundStreamSettleTest {
                         new AgentStreamProjection(downstream, request, Map.of());
 
                 GptQueryApplicationService.completeProjectionUnlessBackgroundRunning(
-                        request, projecting, registry);
+                        request, projecting, registry, null);
 
                 Assert.assertTrue(downstream.completed.get());
                 Assert.assertFalse(registry.find("req-keep-run-nodefer").isPresent());
@@ -340,7 +340,7 @@ public class BackgroundStreamSettleTest {
                     new AgentStreamProjection(new CapturingStream(), request, Map.of());
 
             GptQueryApplicationService.completeProjectionUnlessBackgroundRunning(
-                    request, projecting, registry);
+                    request, projecting, registry, null);
 
             Assert.assertTrue(projecting.isClosed());
             Assert.assertFalse(registry.find("req-parent").isPresent());
@@ -368,7 +368,7 @@ public class BackgroundStreamSettleTest {
                         new AgentStreamProjection(new CapturingStream(), request, Map.of());
 
                 GptQueryApplicationService.completeProjectionUnlessBackgroundRunning(
-                        request, projecting, registry);
+                        request, projecting, registry, null);
 
                 Assert.assertTrue(projecting.isClosed());
                 Assert.assertFalse(registry.find("req-parent-nodefer").isPresent());
@@ -395,7 +395,7 @@ public class BackgroundStreamSettleTest {
                     new AgentStreamProjection(new CapturingStream(), request, Map.of())
                             .bindRegistry(projections);
 
-            GptQueryApplicationService.completeProjectionUnlessBackgroundRunning(request, projecting);
+            GptQueryApplicationService.completeProjectionUnlessBackgroundRunning(request, projecting, null, null);
 
             Assert.assertFalse(projections.hasLive(sessionId));
             Assert.assertTrue(projecting.isClosed());
@@ -420,7 +420,7 @@ public class BackgroundStreamSettleTest {
                         new AgentStreamProjection(new CapturingStream(), request, Map.of())
                                 .bindRegistry(projections);
 
-                GptQueryApplicationService.completeProjectionUnlessBackgroundRunning(request, projecting);
+                GptQueryApplicationService.completeProjectionUnlessBackgroundRunning(request, projecting, null, null);
 
                 Assert.assertFalse(projections.hasLive(sessionId));
                 Assert.assertTrue(projecting.isClosed());
