@@ -6,6 +6,7 @@ import {
   insertAssetPlaceholders,
   parseAssetPlaceholders,
   removeAssetPlaceholders,
+  resolveAssetPlaceholderDeletion,
   resolveAssetKind,
   validateAssetBindings,
 } from "./assetTokens";
@@ -53,6 +54,60 @@ describe("assetTokens", () => {
     expect(removeAssetPlaceholders("看 [Image #1] 和 [Image #2]", 1)).toBe(
       "看  和 [Image #2]"
     );
+  });
+
+  it("退格在占位符末尾或内部时整块删除", () => {
+    const text = "你好[Image #1]";
+    expect(resolveAssetPlaceholderDeletion(text, text.length, text.length, "Backspace")).toEqual({
+      start: 2,
+      end: 12,
+      caret: 2,
+    });
+    expect(resolveAssetPlaceholderDeletion(text, 5, 5, "Backspace")).toEqual({
+      start: 2,
+      end: 12,
+      caret: 2,
+    });
+    expect(resolveAssetPlaceholderDeletion(text, 2, 2, "Backspace")).toBeNull();
+  });
+
+  it("Delete 在占位符开头或内部时整块删除，在末尾时不拦截", () => {
+    const text = "a [File #2] b";
+    expect(resolveAssetPlaceholderDeletion(text, 2, 2, "Delete")).toEqual({
+      start: 2,
+      end: 11,
+      caret: 2,
+    });
+    expect(resolveAssetPlaceholderDeletion(text, 6, 6, "Delete")).toEqual({
+      start: 2,
+      end: 11,
+      caret: 2,
+    });
+    expect(resolveAssetPlaceholderDeletion(text, 11, 11, "Delete")).toBeNull();
+  });
+
+  it("选区部分覆盖占位符时扩展到整个占位符，多个占位符一并删除", () => {
+    const text = "看 [Image #1] 和 [File #2] 完";
+    expect(resolveAssetPlaceholderDeletion(text, 5, 8, "Backspace")).toEqual({
+      start: 2,
+      end: 12,
+      caret: 2,
+    });
+    expect(resolveAssetPlaceholderDeletion(text, 5, 20, "Backspace")).toEqual({
+      start: 2,
+      end: 24,
+      caret: 2,
+    });
+    expect(resolveAssetPlaceholderDeletion(text, 0, 2, "Backspace")).toBeNull();
+  });
+
+  it("只删除光标紧邻的那个占位符", () => {
+    const text = "看 [Image #1] 和 [Image #2]";
+    expect(resolveAssetPlaceholderDeletion(text, text.length, text.length, "Backspace")).toEqual({
+      start: 15,
+      end: 25,
+      caret: 15,
+    });
   });
 
   it("按 MIME 或扩展名识别图片附件", () => {

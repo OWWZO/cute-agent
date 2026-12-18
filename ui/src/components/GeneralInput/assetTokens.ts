@@ -98,6 +98,50 @@ export function parseAssetPlaceholders(
   return occurrences;
 }
 
+export type AssetPlaceholderDeletion = {
+  start: number;
+  end: number;
+  caret: number;
+};
+
+export function resolveAssetPlaceholderDeletion(
+  text: string,
+  selectionStart: number,
+  selectionEnd: number,
+  key: "Backspace" | "Delete"
+): AssetPlaceholderDeletion | null {
+  if (!text) {
+    return null;
+  }
+  const start = Math.max(0, Math.min(selectionStart, text.length));
+  const end = Math.max(start, Math.min(selectionEnd, text.length));
+  const occurrences = parseAssetPlaceholders(text);
+  if (!occurrences.length) {
+    return null;
+  }
+
+  if (start === end) {
+    const target =
+      key === "Backspace"
+        ? occurrences.find((item) => item.start < start && start <= item.end)
+        : occurrences.find((item) => item.start <= start && start < item.end);
+    if (!target) {
+      return null;
+    }
+    return { start: target.start, end: target.end, caret: target.start };
+  }
+
+  const overlapping = occurrences.filter(
+    (item) => item.start < end && item.end > start
+  );
+  if (!overlapping.length) {
+    return null;
+  }
+  const from = Math.min(start, ...overlapping.map((item) => item.start));
+  const to = Math.max(end, ...overlapping.map((item) => item.end));
+  return { start: from, end: to, caret: from };
+}
+
 export function insertAssetPlaceholders(
   text: string,
   selectionStart: number,

@@ -26,6 +26,7 @@ import {
   insertAssetPlaceholders,
   parseAssetPlaceholders,
   removeAssetPlaceholders,
+  resolveAssetPlaceholderDeletion,
   resolveAssetKind,
   validateAssetBindings,
 } from "./assetTokens";
@@ -513,6 +514,40 @@ const GeneralInput: CuteType.FC<Props> = (props) => {
         event.preventDefault();
         textarea.focus();
         textarea.setSelectionRange(nextPlaceholder.start, nextPlaceholder.end);
+        return;
+      }
+    }
+
+    if (
+      (event.key === "Backspace" || event.key === "Delete") &&
+      !event.metaKey &&
+      !event.ctrlKey &&
+      !event.altKey &&
+      !tempData.current.compositing &&
+      !event.nativeEvent.isComposing
+    ) {
+      const textarea = event.currentTarget;
+      const deletion = resolveAssetPlaceholderDeletion(
+        questionRef.current,
+        textarea.selectionStart,
+        textarea.selectionEnd,
+        event.key
+      );
+      if (deletion) {
+        event.preventDefault();
+        const current = questionRef.current;
+        const nextQuestion =
+          current.slice(0, deletion.start) + current.slice(deletion.end);
+        handleQuestionChange(nextQuestion);
+        const caret = Math.min(deletion.caret, nextQuestion.length);
+        requestAnimationFrame(() => {
+          const target = textareaRef.current;
+          if (!target) {
+            return;
+          }
+          target.focus();
+          target.setSelectionRange(caret, caret);
+        });
         return;
       }
     }
