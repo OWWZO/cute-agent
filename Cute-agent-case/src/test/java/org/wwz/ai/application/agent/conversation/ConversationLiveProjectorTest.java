@@ -703,6 +703,43 @@ public class ConversationLiveProjectorTest {
         Assert.assertEquals("## Plan A", hitl.getPayload().get("planContent"));
     }
 
+    @Test
+    public void desktopControlHitlReplacesRunningRequestDesktopControlToolRow() {
+        Fixture fixture = new Fixture();
+
+        fixture.projector.onFrame(toolFrame(
+                "req-1", 1, "tool_call",
+                Map.of(
+                        "toolCallId", "call-desktop-1",
+                        "streamToolKey", "call-desktop-1",
+                        "toolName", "RequestDesktopControl",
+                        "input", Map.of("reason", "请登录桌面")
+                ),
+                "running", "需要我操作桌面"));
+
+        Assert.assertEquals(1, toolRows(fixture));
+        Assert.assertNotNull(fixture.projection.row("tool:call-desktop-1"));
+
+        fixture.projector.onFrame(toolFrame(
+                "req-1", 2, "desktop_control",
+                Map.of(
+                        "controlId", "dc-1",
+                        "toolCallId", "call-desktop-1",
+                        "reason", "请登录桌面",
+                        "streamUrl", "https://desktop.test/vnc.html",
+                        "status", "pending"
+                ),
+                "waiting_input", "需要我操作桌面"));
+
+        Assert.assertEquals(0, toolRows(fixture));
+        Assert.assertNull(fixture.projection.row("tool:call-desktop-1"));
+        ConversationRow hitl = fixture.projection.row("hitl:dc-1");
+        Assert.assertNotNull(hitl);
+        Assert.assertEquals("desktop_control", hitl.getPayload().get("interactionType"));
+        Assert.assertEquals("call-desktop-1", hitl.getPayload().get("toolCallId"));
+        Assert.assertEquals("请登录桌面", hitl.getPayload().get("reason"));
+    }
+
     private long toolRows(Fixture fixture) {
         return fixture.projection.rows().stream()
                 .filter(row -> row.getKind() == ConversationRowKind.TOOL_CALL)

@@ -1,89 +1,11 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  decideWorkspaceTabCountChange,
   hasWorkspaceSurface,
   resolveAutoFollowTabKind,
   resolveTaskWorkspaceTarget,
   shouldAutoFollowWorkspaceTask,
 } from "./workspaceTabSentinel";
-
-describe("decideWorkspaceTabCountChange", () => {
-  it("首次挂载上报 0 不触发收起（哨兵还是 false）", () => {
-    // 关键回归：ActionView 挂载时 pending tab 的消费 effect 与上报 effect
-    // 同批执行，上报读到的是旧 state（0）。把它当关闭命令 → 工作区刚打开就自己收起。
-    expect(
-      decideWorkspaceTabCountChange({
-        hadTabs: false,
-        count: 0,
-        hasPendingOpenIntent: false,
-      })
-    ).toEqual({
-      hadTabs: false,
-      collapse: false
-    });
-  });
-
-  it("一直空着再上报 0 也不触发收起", () => {
-    expect(
-      decideWorkspaceTabCountChange({
-        hadTabs: false,
-        count: 0,
-        hasPendingOpenIntent: false,
-      }).collapse
-    ).toBe(false);
-  });
-
-  it("出现 tab 后置哨兵，此时不收起", () => {
-    expect(
-      decideWorkspaceTabCountChange({
-        hadTabs: false,
-        count: 1,
-        hasPendingOpenIntent: false,
-      })
-    ).toEqual({
-      hadTabs: true,
-      collapse: false
-    });
-  });
-
-  it("真的关掉最后一个 tab（>0 → 0）才收起", () => {
-    expect(
-      decideWorkspaceTabCountChange({
-        hadTabs: true,
-        count: 0,
-        hasPendingOpenIntent: false,
-      })
-    ).toEqual({
-      hadTabs: false,
-      collapse: true
-    });
-  });
-
-  it("「关最后一个 tab」与「开新 tab」并发时不收起，且保留哨兵", () => {
-    // 否则刚点开的 tab 会被连带关掉（pending 意图已经被设上）。
-    expect(
-      decideWorkspaceTabCountChange({
-        hadTabs: true,
-        count: 0,
-        hasPendingOpenIntent: true,
-      })
-    ).toEqual({
-      hadTabs: true,
-      collapse: false
-    });
-  });
-
-  it("多个 tab 一起关到 0 也走同一条收起路径", () => {
-    expect(
-      decideWorkspaceTabCountChange({
-        hadTabs: true,
-        count: 0,
-        hasPendingOpenIntent: false,
-      }).collapse
-    ).toBe(true);
-  });
-});
 
 describe("hasWorkspaceSurface", () => {
   it("collapses when there is neither a tab nor an open request", () => {

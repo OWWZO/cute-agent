@@ -10,9 +10,6 @@ const NAME_ALIASES: Record<string, string> = {
   execute: "bash",
   execute_command: "bash",
   code_interpreter: "bash",
-  // Cute-agent 的代码执行工具注册名是 code_execution（Python 解释器），
-  // 与 code_interpreter 同义，一并按 execute 卡渲染。
-  code_execution: "bash",
   ripgrep: "grep",
   rg: "grep",
   find: "glob",
@@ -60,17 +57,16 @@ const NAME_ALIASES: Record<string, string> = {
    */
   ask_user_question: "askuserquestion",
   request_desktop_control: "requestdesktopcontrol",
-  /**
-   * Code Mode（GraalJS 同 JVM 执行 JS）入参是 `source` / `workspaceFile` / `inputs` /
-   * `timeoutMs`，与 `code_execution` 同族，按 execute 卡渲染源码。
-   * 缺这条别名会一路落到 generic，表现为没有源码预览、点不开右侧面板。
-   */
-  code_mode: "bash",
 };
 
 const TOOL_LABELS: Record<string, string> = {
   read: "Read",
-  bash: "Bash",
+  bash: "执行命令",
+  exec_command: "执行命令",
+  write_stdin: "终端写入",
+  code_execution: "运行 Python",
+  code_mode: "运行 JS",
+  host_cli: "主机 CLI",
   edit: "Edit",
   multi_edit: "Edit",
   write: "Write",
@@ -96,7 +92,6 @@ const TOOL_LABELS: Record<string, string> = {
   memory: "记忆",
   session_search: "会话检索",
   get_ui_components: "UI 组件",
-  host_cli: "主机命令",
   image_generation: "生成图片",
   image_generation_tool: "生成图片",
   image_ocr: "识别图片",
@@ -122,9 +117,6 @@ export function normalizeToolName(name: string): string {
 
 export function toolLabel(name: string): string {
   const key = rawKey(name);
-  // code_mode 与 code_execution 共用 execute 卡渲染，但两者不是同一个工具：
-  // 前者是 JS 编排，后者是 Python 解释器，标签必须区分。
-  if (key === "code_mode") return "Code Mode";
   return TOOL_LABELS[NAME_ALIASES[key] ?? key] ?? (name?.trim() || "Tool");
 }
 
@@ -269,15 +261,44 @@ export function toolSummary(
         const path = filePath(d);
         return path ? c(path) : fallback();
       }
-      case "bash": {
+      case "bash":
+      case "exec_command": {
         const intent = str(d.intent)?.trim();
         if (intent) return c(intent);
         const cmd = commandText(d);
         return cmd ? c(cmd, BASH_MAX) : fallback();
       }
-      case "browser":
-      case "agent_browser":
+      case "write_stdin": {
+        const chars = str(d.chars);
+        return chars && chars.trim()
+          ? c(`→ ${chars}`, BASH_MAX)
+          : "轮询输出";
+      }
+      case "code_execution":
+      case "code_mode": {
+        const intent = str(d.intent)?.trim();
+        if (intent) return c(intent);
+        const file = str(d.workspaceFile) ?? str(d.workspace_file);
+        if (file) return c(file);
+        const source = str(d.source)?.trim();
+        if (source) {
+          const firstLine = source.split("\n").find((line) => line.trim());
+          return c(firstLine?.trim() ?? source);
+        }
+        return fallback();
+      }
       case "host_cli": {
+        const intent = str(d.intent)?.trim();
+        if (intent) return c(intent);
+        const cli = str(d.tool)?.trim();
+        if (!cli) return fallback();
+        const args = Array.isArray(d.args)
+          ? d.args.filter((item): item is string => typeof item === "string")
+          : [];
+        return c([cli, ...args].join(" "));
+      }
+      case "browser":
+      case "agent_browser": {
         const intent = str(d.intent)?.trim();
         return intent ? c(intent) : fallback();
       }
@@ -390,6 +411,11 @@ export function toolChip(tool: ToolChipInput): string {
   try {
     switch (normalizeToolName(tool.name)) {
       case "bash":
+      case "exec_command":
+      case "write_stdin":
+      case "code_execution":
+      case "code_mode":
+      case "host_cli":
         return tool.timing || "";
       case "read":
         if (tool.output && tool.output.length > 0) {

@@ -1,64 +1,4 @@
 /**
- * 工作区「最后一个真实 tab 被关掉 → 收起整个工作区」的判定。
- *
- * 抽成纯函数的原因：这段逻辑有**两个必须同时满足的时序约束**，写在组件 effect 里
- * 只能靠肉眼看，测不了 —— 而它一旦写错，表现是「工作区刚打开就自己收起」或
- * 「关光了还留一个空面板」，都属于用户一眼可见的回归。
- *
- * 约束一：**首次上报的 0 不是关闭命令**。ActionView 挂载时会立刻上报一次 tab 数，
- * 而 pending tab 的消费 effect 与上报 effect 在同一次提交里执行，上报读到的仍是
- * 旧 state（0）。只有真的经历过 `>0` 之后再回到 0，才算「关光了」。
- *
- * 约束二：**并发打开意图优先**。「关最后一个 tab」与「点工具卡开新 tab」可能落在
- * 同一次提交里，此时不能收起，否则刚点开的 tab 会被连带关掉。
- */
-
-export type WorkspaceTabCountDecision = {
-  /** 更新后的「是否经历过有 tab」哨兵，调用方必须写回 */
-  hadTabs: boolean;
-  /** 是否应当收起整个工作区 */
-  collapse: boolean;
-};
-
-export function decideWorkspaceTabCountChange(params: {
-  /** 上一次判定留下的哨兵（初始必须是 false） */
-  hadTabs: boolean;
-  /** ActionView 上报的当前 tab 数 */
-  count: number;
-  /** 此刻是否还有 pending 打开意图（待开文件 / source / 子智能体 / 目录 / 任务 / 桌面 tab） */
-  hasPendingOpenIntent: boolean;
-}): WorkspaceTabCountDecision {
-  const { hadTabs, count, hasPendingOpenIntent } = params;
-
-  if (count > 0) {
-    return {
-      hadTabs: true,
-      collapse: false
-    };
-  }
-
-  // 还没经历过「有 tab」的 0：初次挂载 / 刚打开工作区，pending 稍后才会建 tab。
-  if (!hadTabs) {
-    return {
-      hadTabs: false,
-      collapse: false
-    };
-  }
-
-  if (hasPendingOpenIntent) {
-    return {
-      hadTabs,
-      collapse: false
-    };
-  }
-
-  return {
-    hadTabs: false,
-    collapse: true
-  };
-}
-
-/**
  * 工作区是否可以安全占位。
  *
  * `workspaceOpenRequested` 不能丢：用户点击文件后，父级会先清掉 pending，
@@ -82,8 +22,8 @@ export function hasWorkspaceSurface(params: {
 /**
  * 流式「自动跟随」（原「动态」模式）是否应当展开工作区并开一个真实任务 tab。
  *
- * 工作区现在「有 tab 才有内容」，所以旧的 `showAction`（流里出现了值得看的任务）
- * 不能再单独当展开条件 —— 那会得到一张空白面板。自动跟随必须**同时**开一个 tab，
+ * 工作区没有预览 tab 时展示工作区首页兜底，但旧的 `showAction`（流里出现了值得
+ * 看的任务）仍不能单独当展开条件 —— 自动跟随必须**同时**开一个真实 tab。
  * 而开 tab 有代价（抢焦点、堆 tab），所以闸门要写清楚：
  *
  * - `workspaceVisible`：工作区已经可见 → 不动（不抢用户正在看的 tab，也不堆 tab）；

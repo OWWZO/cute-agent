@@ -31,9 +31,9 @@ describe("isWorkspacePreviewableTask", () => {
     expect(
       isWorkspacePreviewableTask(
         item({
-          toolName: "bash",
-          display: { kind: "bash", command: "ls", output: "a.txt" },
-          kind: "bash",
+          toolName: "exec_command",
+          display: { kind: "exec_command", command: "ls", output: "a.txt" },
+          kind: "exec_command",
         })
       )
     ).toBe(false);

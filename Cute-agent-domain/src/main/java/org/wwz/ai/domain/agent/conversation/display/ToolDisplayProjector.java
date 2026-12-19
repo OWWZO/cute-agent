@@ -40,7 +40,11 @@ public final class ToolDisplayProjector {
     private static final Set<String> WRITE_TOOLS = Set.of(
             "workspace_edit", "workspace_write", "edit", "write", "multi_edit"
     );
-    private static final String BASH_TOOL = "bash";
+    private static final String EXEC_COMMAND_TOOL = "exec_command";
+    private static final String WRITE_STDIN_TOOL = "write_stdin";
+    private static final String CODE_EXECUTION_TOOL = "code_execution";
+    private static final String CODE_MODE_TOOL = "code_mode";
+    private static final String HOST_CLI_TOOL = "host_cli";
     private static final Set<String> SEARCH_TOOLS = Set.of(
             "workspace_glob", "workspace_grep", "workspace_list",
             "glob", "grep", "list", "ls",
@@ -61,9 +65,6 @@ public final class ToolDisplayProjector {
             "askuserquestion", "ask_user_question"
     );
     private static final Set<String> SKILL_TOOLS = Set.of("skill_view", "skillview", "skill");
-    private static final Set<String> COMMAND_TOOLS = Set.of(
-            "host_cli", "code_execution", "code_mode", "execute", "shell"
-    );
     private static final Set<String> ARTIFACT_TOOLS = Set.of(
             "image_generation", "image_generation_tool", "image_ocr", "canvas_publish",
             "code_interpreter", "data_analysis", "document_generate"
@@ -186,8 +187,16 @@ public final class ToolDisplayProjector {
                     : read;
         } else if (WRITE_TOOLS.contains(normalized)) {
             display = fileDiff(inputMap, resultMap, text, truncated);
-        } else if (BASH_TOOL.equals(normalized)) {
-            display = bash(inputMap, resultMap, text, failed);
+        } else if (EXEC_COMMAND_TOOL.equals(normalized)) {
+            display = execCommand(inputMap, resultMap, text, failed);
+        } else if (WRITE_STDIN_TOOL.equals(normalized)) {
+            display = writeStdin(inputMap, resultMap, text, failed);
+        } else if (CODE_EXECUTION_TOOL.equals(normalized)) {
+            display = codeExecution(inputMap, resultMap, text, failed);
+        } else if (CODE_MODE_TOOL.equals(normalized)) {
+            display = codeMode(inputMap, resultMap, text, failed);
+        } else if (HOST_CLI_TOOL.equals(normalized)) {
+            display = hostCli(inputMap, resultMap, text, failed);
         } else if (SEARCH_TOOLS.contains(normalized)) {
             display = search(normalized, inputMap, resultMap);
         } else if (TODO_TOOLS.contains(normalized)) {
@@ -204,8 +213,6 @@ public final class ToolDisplayProjector {
             display = askUser(inputMap, resultMap, running, failed);
         } else if (SKILL_TOOLS.contains(normalized)) {
             display = skill(inputMap, resultMap, text);
-        } else if (COMMAND_TOOLS.contains(normalized)) {
-            display = command(inputMap, resultMap, text);
         } else if (AGENT_DISPATCH_TOOLS.contains(normalized)) {
             ToolDisplay agent = agentDispatch(
                     inputMap, resultMap, statusValue(resultMap, running, failed), failed);
@@ -1061,53 +1068,209 @@ public final class ToolDisplayProjector {
         return patch.toString();
     }
 
-    private static ToolDisplay command(Map<String, Object> input,
-                                       Map<String, Object> result,
-                                       String text) {
+    private static ToolDisplay execCommand(Map<String, Object> input,
+                                           Map<String, Object> result,
+                                           String text,
+                                           boolean failed) {
         String command = firstText(
                 input.get("command"), input.get("cmd"), input.get("script"), result.get("command")
         );
-        String stdout = firstText(result.get("stdout"), result.get("output"));
-        String stderr = firstText(result.get("stderr"), result.get("error"));
-        Integer exitCode = integer(result.get("exit_code"), result.get("exitCode"));
-        boolean truncated = bool(result.get("truncated")) || bool(result.get("timed_out"));
-        String summary = command == null ? summary(result, text) : firstLine(command);
-        if (summary == null) {
-            summary = "命令执行";
-        }
-        return new ToolDisplay.Command(
+        String output = shellOutput(result, text, failed);
+        boolean truncated = shellTruncated(result, output);
+        output = capOutput(output);
+        return new ToolDisplay.ExecCommand(
                 command,
-                exitCode,
-                summary,
-                tail(stdout),
-                tail(stderr),
+                output,
+                firstText(result.get("session_id"), result.get("sessionId")),
+                firstText(result.get("status")),
+                exitCode(result),
+                firstText(input.get("cwd"), result.get("cwd")),
+                bool(result.get("pty")) || bool(input.get("tty")) ? Boolean.TRUE : null,
                 truncated ? Boolean.TRUE : null
         );
     }
 
-    private static ToolDisplay bash(Map<String, Object> input,
-                                    Map<String, Object> result,
-                                    String text,
-                                    boolean failed) {
-        String command = firstText(
-                input.get("command"), input.get("cmd"), input.get("script")
+    private static ToolDisplay writeStdin(Map<String, Object> input,
+                                          Map<String, Object> result,
+                                          String text,
+                                          boolean failed) {
+        String output = shellOutput(result, text, failed);
+        boolean truncated = shellTruncated(result, output);
+        output = capOutput(output);
+        return new ToolDisplay.WriteStdin(
+                firstText(input.get("session_id"), result.get("session_id"), result.get("sessionId")),
+                firstText(input.get("command_id"), result.get("command_id"), result.get("commandId")),
+                rawText(input.get("chars")),
+                output,
+                firstText(result.get("status")),
+                exitCode(result),
+                truncated ? Boolean.TRUE : null
         );
+    }
+
+    private static ToolDisplay codeExecution(Map<String, Object> input,
+                                             Map<String, Object> result,
+                                             String text,
+                                             boolean failed) {
         String stdout = firstText(result.get("stdout"), result.get("output"));
-        String output = failed
-                ? firstText(
-                        result.get("stderr"),
-                        result.get("error"),
-                        result.get("message"),
-                        stdout,
-                        text
-                )
-                : firstText(stdout, result.get("stderr"));
-        boolean truncated = bool(result.get("truncated")) || bool(result.get("timed_out"));
-        if (output != null && output.length() > MAX_TEXT) {
-            output = output.substring(0, MAX_TEXT);
-            truncated = true;
+        String stderr = firstText(result.get("stderr"), result.get("error"));
+        if (stderr == null && failed) {
+            stderr = firstText(result.get("message"), text);
         }
-        return new ToolDisplay.Bash(command, output, truncated ? Boolean.TRUE : null);
+        String resultText = artifactText(result.get("result"));
+        boolean truncated = bool(result.get("truncated"))
+                || bool(result.get("timed_out"))
+                || anyLong(rawText(input.get("source")), stdout, stderr, resultText);
+        return new ToolDisplay.CodeExecution(
+                sourceText(input.get("source")),
+                firstText(input.get("workspaceFile"), input.get("workspace_file")),
+                tail(stdout),
+                tail(stderr),
+                resultText,
+                firstText(result.get("status"), failed ? "failed" : "completed"),
+                truncated ? Boolean.TRUE : null
+        );
+    }
+
+    private static ToolDisplay codeMode(Map<String, Object> input,
+                                        Map<String, Object> result,
+                                        String text,
+                                        boolean failed) {
+        String resultText = artifactText(result.get("result"));
+        String logs = joinLines(result.get("logs"));
+        boolean truncated = bool(result.get("truncated"))
+                || anyLong(rawText(input.get("source")), logs, resultText);
+        int failureCount = listOfMaps(result.get("failures")).size();
+        Integer failedCalls = integer(result.get("failed_calls"), result.get("failedCalls"));
+        if (failedCalls == null && failureCount > 0) {
+            failedCalls = failureCount;
+        }
+        return new ToolDisplay.CodeMode(
+                sourceText(input.get("source")),
+                firstText(input.get("workspaceFile"), input.get("workspace_file")),
+                resultText,
+                capOutput(logs),
+                integer(result.get("tool_calls"), result.get("toolCalls")),
+                failedCalls,
+                failed ? "failed" : firstText(result.get("status"), "completed"),
+                truncated ? Boolean.TRUE : null
+        );
+    }
+
+    private static ToolDisplay hostCli(Map<String, Object> input,
+                                       Map<String, Object> result,
+                                       String text,
+                                       boolean failed) {
+        String stdout = firstText(result.get("stdout"), result.get("output"));
+        String stderr = firstText(result.get("stderr"), result.get("error"));
+        if (stderr == null && failed) {
+            stderr = firstText(result.get("message"), text);
+        }
+        boolean truncated = bool(result.get("truncated"))
+                || bool(result.get("timed_out"))
+                || anyLong(stdout, stderr);
+        String status = failed
+                ? "failed"
+                : bool(result.get("timed_out")) ? "timed_out" : "completed";
+        return new ToolDisplay.HostCli(
+                firstText(input.get("tool"), result.get("tool")),
+                stringItems(input.get("args")),
+                tail(stdout),
+                tail(stderr),
+                exitCode(result),
+                status,
+                truncated ? Boolean.TRUE : null
+        );
+    }
+
+    private static String shellOutput(Map<String, Object> result,
+                                      String text,
+                                      boolean failed) {
+        String output = firstText(
+                result.get("output"),
+                result.get("stdout"),
+                result.get("stderr")
+        );
+        if (failed) {
+            return firstText(
+                    result.get("stderr"),
+                    result.get("error"),
+                    result.get("message"),
+                    output,
+                    text
+            );
+        }
+        return output;
+    }
+
+    private static boolean shellTruncated(Map<String, Object> result, String output) {
+        return bool(result.get("truncated"))
+                || bool(result.get("timed_out"))
+                || (output != null && output.length() > MAX_TEXT);
+    }
+
+    private static Integer exitCode(Map<String, Object> result) {
+        return integer(
+                result.get("exit_code"),
+                result.get("command_exit_code"),
+                result.get("exitCode")
+        );
+    }
+
+    private static String rawText(Object value) {
+        return value == null ? null : String.valueOf(value);
+    }
+
+    private static String sourceText(Object value) {
+        String source = rawText(value);
+        if (source == null || source.isBlank()) {
+            return null;
+        }
+        return source.length() > MAX_TEXT ? source.substring(0, MAX_TEXT) : source;
+    }
+
+    private static String capOutput(String value) {
+        if (value == null || value.length() <= MAX_TEXT) {
+            return value;
+        }
+        return value.substring(0, MAX_TEXT);
+    }
+
+    private static boolean anyLong(String... values) {
+        for (String value : values) {
+            if (value != null && value.length() > MAX_TEXT) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static String joinLines(Object raw) {
+        List<String> lines = new ArrayList<>();
+        if (raw instanceof List<?> list) {
+            for (Object item : list) {
+                if (item != null) {
+                    lines.add(String.valueOf(item));
+                }
+            }
+        } else if (raw != null) {
+            lines.add(String.valueOf(raw));
+        }
+        String joined = String.join("\n", lines);
+        return joined.isBlank() ? null : joined;
+    }
+
+    private static List<String> stringItems(Object raw) {
+        if (!(raw instanceof List<?> list)) {
+            return null;
+        }
+        List<String> items = new ArrayList<>();
+        for (Object item : list) {
+            if (item != null) {
+                items.add(String.valueOf(item));
+            }
+        }
+        return items.isEmpty() ? null : items;
     }
 
     private static ToolDisplay search(String normalized,
@@ -1229,10 +1392,12 @@ public final class ToolDisplayProjector {
                                         Map<String, Object> result) {
         String taskId = firstText(
                 input.get("agent_id"),
+                input.get("session_id"),
                 input.get("task_id"),
                 input.get("shell_id"),
                 result.get("task_id"),
                 result.get("agentId"),
+                result.get("sessionId"),
                 result.get("taskId")
         );
         String taskType = firstText(result.get("task_type"), result.get("taskType"));

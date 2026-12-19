@@ -246,6 +246,34 @@ describe("ConversationRowView assistant body", () => {
     expect(html).not.toContain("需要权限");
   });
 
+  it("renders desktop_control HITL rows as a read-only tool row, not an interactive card", () => {
+    const html = renderToStaticMarkup(
+      <ConversationRowView
+        row={row({
+          kind: "hitl",
+          rowId: "hitl:dc-1",
+          status: "WAITING_INPUT",
+          payload: {
+            interactionType: "desktop_control",
+            controlId: "dc-1",
+            reason: "请登录桌面后继续",
+            streamUrl: "https://desktop.test/vnc.html",
+            hitlStatus: "pending",
+            resolved: false,
+          },
+        })}
+        sessionId="session-1"
+      />
+    );
+
+    expect(html).toContain('data-testid="desktop-control-tool-row"');
+    expect(html).toContain("正在等待桌面操作");
+    expect(html).toContain("请登录桌面后继续");
+    expect(html).not.toContain("在工作区查看");
+    expect(html).not.toContain("我已完成");
+    expect(html).not.toContain('data-testid="desktop-control-card"');
+  });
+
   it("renders a canonical deep search row from its typed presentation", () => {
     const html = renderToStaticMarkup(
       <ConversationRowView

@@ -85,8 +85,11 @@ describe("toolMeta", () => {
 
   it("labels and chips", () => {
     expect(toolLabel("web_search")).toBe("Search");
-    expect(toolLabel("code_mode")).toBe("Code Mode");
-    expect(toolLabel("code_execution")).toBe("Bash");
+    expect(toolLabel("exec_command")).toBe("执行命令");
+    expect(toolLabel("write_stdin")).toBe("终端写入");
+    expect(toolLabel("code_execution")).toBe("运行 Python");
+    expect(toolLabel("code_mode")).toBe("运行 JS");
+    expect(toolLabel("host_cli")).toBe("主机 CLI");
     expect(
       toolChip({
         name: "read",

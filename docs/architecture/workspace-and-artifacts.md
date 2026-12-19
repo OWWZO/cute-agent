@@ -20,6 +20,8 @@ superseded_by:
 
 `ui/src/components/ActionView/workspaceTabStateCache.ts` 以 20 个会话为上限做 LRU 缓存，只保存 tabs、selectedKey 和 viewMode 的轻量快照；关闭工作区再展开时恢复。`workspaceTabScrollRestore.ts` 优先按 `data-scroll-anchor-id` 恢复锚点偏移，找不到锚点时回退到比例滚动；接近底部 32px 时记为 atBottom。`workspaceTabHistory.ts` 只记录前台主动切换，关闭 tab 的落点不污染返回栈。
 
+右侧预览区可见时始终至少有一个标签：关闭最后一个预览标签或执行「关闭全部标签」会自动回落到单例「工作区」首页，展示空状态或文件树，不再因标签数归零变成空白；只有用户显式关闭工作区时才收起面板。
+
 ## Office 预览链接安全
 
 `ui/src/lib/office/documentLinkSafety.ts` 是 docx / xlsx / pptx 预览共用的唯一链接净化实现。它只允许 http(s) 外链和文档内锚点，拒绝控制字符与非 http(s) 协议；renderer 写入 DOM 后再通过 MutationObserver 收口，外链点击统一交给受控浏览器入口，不在预览容器内直接导航。

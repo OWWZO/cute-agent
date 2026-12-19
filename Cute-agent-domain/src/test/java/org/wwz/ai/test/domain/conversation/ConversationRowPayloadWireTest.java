@@ -143,22 +143,32 @@ public class ConversationRowPayloadWireTest {
     }
 
     @Test
-    public void bashDisplayDoesNotLeakEnvelopeOrProducedFiles() throws Exception {
+    public void execCommandDisplayDoesNotLeakEnvelopeOrProducedFiles() throws Exception {
         Map<String, Object> payload = new LinkedHashMap<>();
-        payload.put("toolCallId", "call-bash");
-        payload.put("toolName", "bash");
+        payload.put("toolCallId", "call-exec");
+        payload.put("toolName", "exec_command");
         payload.put("status", "success");
         payload.put("output", Map.of(
                 "text", "",
-                "display", new ToolDisplay.Bash("echo hi", "hi", null)
+                "display", new ToolDisplay.ExecCommand(
+                        "echo hi",
+                        "hi",
+                        "sess-1",
+                        "exited",
+                        0,
+                        ".",
+                        null,
+                        null
+                )
         ));
 
         Map<?, ?> wire = wirePayload(ConversationRowKind.TOOL_CALL, payload);
         Map<?, ?> display = (Map<?, ?>) ((Map<?, ?>) wire.get("output")).get("display");
-        Assert.assertEquals("bash", display.get("kind"));
+        Assert.assertEquals("exec_command", display.get("kind"));
         Assert.assertEquals("echo hi", display.get("command"));
         Assert.assertEquals("hi", display.get("output"));
-        Assert.assertFalse(display.containsKey("exitCode"));
+        Assert.assertEquals("sess-1", display.get("sessionId"));
+        Assert.assertEquals(0, display.get("exitCode"));
         Assert.assertFalse(display.containsKey("produced_files"));
         Assert.assertFalse(display.containsKey("url"));
     }

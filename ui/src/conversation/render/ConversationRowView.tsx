@@ -6,7 +6,7 @@ import { ThinkingBlock } from "@/components/Dialogue/ThinkingBlock";
 import { DeepSearchPreviewItem } from "@/components/Dialogue/DeepSearchPreviewItem";
 import { PlanSection } from "@/components/Dialogue/PlanSection";
 import SessionTaskList from "@/components/Dialogue/SessionTaskList";
-import DesktopControlCard from "@/components/Dialogue/DesktopControlCard";
+import { DesktopControlToolCall } from "@/components/Dialogue/tools/DesktopControlToolCall";
 import { AskUserToolCall } from "@/components/Dialogue/tools/AskUserToolCall";
 import { PlanPreviewCard } from "@/components/Dialogue/tools/PlanPreviewCard";
 import { ToolCallView } from "@/components/Dialogue/tools/toolRegistry";
@@ -344,7 +344,10 @@ export const ConversationRowView = memo(function ConversationRowView({
             onOpenToolCard={onOpenToolCard}
           />
         ) : hitl.kind === "desktop_control" ? (
-          <DesktopControlCard model={hitl} />
+          <DesktopControlToolCall
+            model={hitl}
+            stackPosition={stackPosition}
+          />
         ) : (
           <AskUserToolCall model={hitl} />
         )}

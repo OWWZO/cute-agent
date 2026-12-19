@@ -8,7 +8,6 @@ import type { ToolPreviewRef } from "@/conversation/render/toolPreviewRef";
 import { AskUserToolCard } from "./AskUserToolCard";
 import { AskUserToolCall } from "./AskUserToolCall";
 import { ArtifactsToolCall } from "./ArtifactsToolCall";
-import { BashToolCall } from "./BashToolCall";
 import { BrowserToolCall } from "./BrowserToolCall";
 import DesktopControlCard from "../DesktopControlCard";
 import { DescribeToolCall } from "./DescribeToolCall";
@@ -27,6 +26,7 @@ import { SkillToolCall } from "./SkillToolCall";
 import { SubAgentToolCall } from "./SubAgentToolCall";
 import { TaskStopToolCall } from "./TaskStopToolCall";
 import { TableToolCall } from "./TableToolCall";
+import { TerminalToolCall } from "./TerminalToolCall";
 import { TodoToolCall } from "./TodoToolCall";
 import type { OpenToolPreviewHandler } from "./toolPreviewSource";
 import type { ToolRowStackPosition } from "./ToolRow";
@@ -59,7 +59,11 @@ export type ToolRendererKind =
   | "ask_user"
   | "desktop"
   | "mcp"
-  | "bash"
+  | "exec_command"
+  | "write_stdin"
+  | "code_execution"
+  | "code_mode"
+  | "host_cli"
   | "search"
   | "list"
   | "schema"
@@ -108,8 +112,14 @@ export function ToolCallView(props: ToolCallViewProps) {
     ) : null;
   } else if (kind === "mcp") {
     content = <McpToolCall {...props} />;
-  } else if (kind === "bash") {
-    content = <BashToolCall {...props} />;
+  } else if (
+    kind === "exec_command" ||
+    kind === "write_stdin" ||
+    kind === "code_execution" ||
+    kind === "code_mode" ||
+    kind === "host_cli"
+  ) {
+    content = <TerminalToolCall {...props} />;
   } else if (kind === "list") {
     content = <ListToolCall {...props} />;
   } else if (kind === "schema") {

@@ -20,8 +20,11 @@ const BODY_KEYS_BY_TOOL: Record<string, string[]> = {
   write: ["content", "contents", "text", "body", "code", "html", "markdown"],
   edit: ["new_string", "newString", "replacement", "content", "text"],
   multi_edit: ["new_string", "newString", "replacement", "content", "text"],
+  exec_command: ["command", "cmd", "script"],
+  write_stdin: ["chars"],
+  code_execution: ["source", "workspaceFile", "workspace_file"],
+  code_mode: ["source", "workspaceFile", "workspace_file"],
   bash: ["command", "cmd", "script", "code", "source"],
-  // code_interpreter / code_execution 已被 normalizeToolName 归一到 bash，这里不要重复登记。
   code_execute: ["code", "script", "command", "source"],
   search: ["query", "q", "pattern", "regex"],
   grep: ["pattern", "query", "regex", "q"],
@@ -84,7 +87,14 @@ export function resolveToolStreamPreview(
   let header = "";
   if (path) {
     header = path;
-  } else if (key === "bash" || key === "code_execute") {
+  } else if (
+    key === "exec_command" ||
+    key === "write_stdin" ||
+    key === "code_execution" ||
+    key === "code_mode" ||
+    key === "bash" ||
+    key === "code_execute"
+  ) {
     header = body ? body.split("\n")[0] || body : "";
   } else if (body) {
     const firstLine = body.split("\n")[0] || body;

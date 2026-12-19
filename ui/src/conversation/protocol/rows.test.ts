@@ -520,4 +520,121 @@ describe("conversation row protocol", () => {
       planRows: undefined,
     });
   });
+
+  it("normalizes each terminal tool display independently", () => {
+    expect(
+      normalizeToolDisplay({
+        kind: "exec_command",
+        command: "ls",
+        output: "a.txt",
+        sessionId: "sess-1",
+        status: "exited",
+        exitCode: 0,
+        cwd: ".",
+        tty: true,
+        truncated: false,
+        extra: "drop",
+      })
+    ).toEqual({
+      kind: "exec_command",
+      command: "ls",
+      output: "a.txt",
+      sessionId: "sess-1",
+      status: "exited",
+      exitCode: 0,
+      cwd: ".",
+      tty: true,
+      truncated: false,
+    });
+
+    expect(
+      normalizeToolDisplay({
+        kind: "write_stdin",
+        sessionId: "sess-1",
+        commandId: "cmd-2",
+        chars: "ls\n",
+        output: "a.txt",
+        status: "idle",
+        exitCode: 0,
+        extra: "drop",
+      })
+    ).toEqual({
+      kind: "write_stdin",
+      sessionId: "sess-1",
+      commandId: "cmd-2",
+      chars: "ls\n",
+      output: "a.txt",
+      status: "idle",
+      exitCode: 0,
+      truncated: undefined,
+    });
+
+    expect(
+      normalizeToolDisplay({
+        kind: "code_execution",
+        source: "print(1)",
+        workspaceFile: "scripts/a.py",
+        stdout: "1\n",
+        stderr: "",
+        result: "1",
+        status: "ok",
+        extra: "drop",
+      })
+    ).toEqual({
+      kind: "code_execution",
+      source: "print(1)",
+      workspaceFile: "scripts/a.py",
+      stdout: "1\n",
+      stderr: "",
+      result: "1",
+      status: "ok",
+      truncated: undefined,
+    });
+
+    expect(
+      normalizeToolDisplay({
+        kind: "code_mode",
+        source: "async function main() {}",
+        workspaceFile: "scripts/a.js",
+        result: "ok",
+        logs: "started\ndone",
+        toolCalls: 2,
+        failedCalls: 1,
+        status: "completed",
+        extra: "drop",
+      })
+    ).toEqual({
+      kind: "code_mode",
+      source: "async function main() {}",
+      workspaceFile: "scripts/a.js",
+      result: "ok",
+      logs: "started\ndone",
+      toolCalls: 2,
+      failedCalls: 1,
+      status: "completed",
+      truncated: undefined,
+    });
+
+    expect(
+      normalizeToolDisplay({
+        kind: "host_cli",
+        tool: "git",
+        args: ["status", "--short", 3],
+        stdout: "M a.ts",
+        stderr: "",
+        exitCode: 0,
+        status: "completed",
+        extra: "drop",
+      })
+    ).toEqual({
+      kind: "host_cli",
+      tool: "git",
+      args: ["status", "--short"],
+      stdout: "M a.ts",
+      stderr: "",
+      exitCode: 0,
+      status: "completed",
+      truncated: undefined,
+    });
+  });
 });

@@ -106,6 +106,7 @@
 - [`reference/subagent-definition-seed-migration-contract.md`](reference/subagent-definition-seed-migration-contract.md)：子 Agent 种子与前向迁移
 - [`reference/agent-preview-identity-snapshot-contract.md`](reference/agent-preview-identity-snapshot-contract.md)：Agent 预览身份快照
 - [`reference/cute-tool-sandbox-error-taxonomy.md`](reference/cute-tool-sandbox-error-taxonomy.md)：有状态沙箱错误分类
+- [`reference/shell-session-contract.md`](reference/shell-session-contract.md)：exec_command / write_stdin / TaskStop 会话契约
 - [`reference/genui-3d-preview-contract.md`](reference/genui-3d-preview-contract.md)：GenUI 3D 预览生命周期
 - [`architecture/tool-preview-source-contract.md`](architecture/tool-preview-source-contract.md)：工具预览源与轮次排序
 - [`architecture/tool-execution-truthfulness-contract.md`](architecture/tool-execution-truthfulness-contract.md)：工具执行事实真实性判定
@@ -315,6 +316,9 @@
 - [`plans/active/2026-12-16-tool-card-display-protocol-and-legacy-removal-plan.md`](plans/active/2026-12-16-tool-card-display-protocol-and-legacy-removal-plan.md)：工具卡 Display 协议与旧前端结构彻底移除计划
 - [`plans/active/2026-12-16-canonical-single-source-legacy-removal-plan.md`](plans/active/2026-12-16-canonical-single-source-legacy-removal-plan.md)：会话展示单一事实源与旧 chatList/CHAT.Task 链路彻底移除计划
 - [`plans/active/2026-12-18-composer-asset-placeholder-protocol-plan.md`](plans/active/2026-12-18-composer-asset-placeholder-protocol-plan.md)：Composer 附件占位符与工作区资产引用协议计划
+- [`plans/active/2026-12-18-e2b-pty-exec-session-plan.md`](plans/active/2026-12-18-e2b-pty-exec-session-plan.md)：E2B PTY Exec Session 与 Codex 式 exec_command 改造计划
+- [`plans/active/2026-12-19-e2b-shell-recovery-and-file-streaming-plan.md`](plans/active/2026-12-19-e2b-shell-recovery-and-file-streaming-plan.md)：E2B Shell 会话收尾与文件流式传输开发计划
+- [`plans/active/2026-12-19-outbox-callback-and-external-event-gateway-plan.md`](plans/active/2026-12-19-outbox-callback-and-external-event-gateway-plan.md)：Shell 完成事件回调 Outbox 与 Java 通用外部事件入口开发计划
 - [`plans/archive/`](plans/archive/)
 - [`plans/archive/2026-12/2026-12-07-get-data-streaming-workspace-integration-plan.md`](plans/archive/2026-12/2026-12-07-get-data-streaming-workspace-integration-plan.md)：get_data 流式展示与主对话工作区集成计划（已完成）
 - [`plans/MIGRATION-MAP.md`](plans/MIGRATION-MAP.md)

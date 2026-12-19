@@ -757,6 +757,11 @@ rows/stream ──hello/snapshot/delta──▶ sessionConnection（per-session 
 - `plan_approval` 行只渲染只读 `PlanPreviewCard`；交互审批唯一入口是底部
   `PlanComposerBar`。批准后计划卡保留并优先展示 `editedPlanContent`，
   被取代的 `tool:<toolCallId>` 运行行由 `ConversationLiveProjector` 收掉。
+- `desktop_control` 行在时间线只渲染只读 `DesktopControlToolCall` 紧凑工具行；
+  可操作的 `DesktopControlCard` 只由底部 HITL dock 渲染，避免同一请求出现两张
+  完整卡片。桌面控制完成并关闭预览后，前端按 `desktopTabKey(identity)` 关闭
+  右侧桌面预览 tab；被取代的 `tool:<toolCallId>` 运行行同样由
+  `ConversationLiveProjector` 收掉（三条 HITL 链路共用收口规则）。
 - 目录行只有 `tool_call` / `tool_result` 时，`ConversationRowMapper` 仍按
   `toolName=deep_search` 补最小阶段：运行中为 `extend`、终态为 `report`，
   查询方向取自工具入参。阶段帧是瞬时事件，不能因为目录行没有帧就让
@@ -973,23 +978,25 @@ GET /api/agent/conversation/sessions/{sessionId}/turns/{turnId}/replay?protocolV
   argumentsText / argumentsRaw / argsStreaming / displayName / truncated` 不再出现在
   工具行上。
 - **display 投影唯一入口**：`ToolDisplayProjector` 由 `ConversationRowMapper`
-  调用，实时与冷回放共用。当前 `kind`：`text / command / bash / search / todo /
+  调用，实时与冷回放共用。当前 `kind`：`text / exec_command / write_stdin /
+  code_execution / code_mode / host_cli / search / todo /
   task_stop / message / plan_guidance / plan / ask_user / skill / file_diff / read /
-  browser / deep_search / agent / artifacts / mcp`。`command` 只服务
-  `host_cli / code_execution / code_mode`；`bash` 单独投影命令与输出，不再复用
-  `command` 的 exitCode / stderrTail。
+  browser / deep_search / agent / artifacts / mcp`。五个终端族工具各自使用同名
+  `display.kind`，由 `ToolDisplayProjector` 的独立方法投影，不再共用旧的
+  `command / bash` 展示类型。
 - **Agent 卡判定**：`agent` 只表示真实子 Agent 派发或后台续跑，不表示 Agent 管理工具。
   `AgentList` 落到 `text`；`TaskStop` 落到 `task_stop`；`SendMessage` 所有投递模式
   都落到 `message`，`resumed_background` 不再伪装成 Agent 卡；`Agent` / `Task`
   缺真实身份或派发被拒绝时落到 `text`。
-- **ZCode 对齐卡片**：`bash / search / todo / task_stop / message / plan_guidance /
+- **ZCode 对齐卡片**：`exec_command / write_stdin / code_execution / code_mode / host_cli /
+  search / todo / task_stop / message / plan_guidance /
   plan / ask_user / skill / mcp` 各自只投影 ZCode renderer 真正展示的字段。
-  `search` 不可展开；`bash` 不展示 exit_code / duration / produced_files；
+  `search` 不可展开；终端族不展示 exit_code / duration / produced_files；
   `todo` 展示步骤与完成计数；`mcp` 结果是一级内容，说明和参数收进二级“调用详情”。
 - **右侧自动跟随边界**：`isWorkspacePreviewableTask` 只放行文件产物、成功 `run_sql`、`deep_search`、`browser`、
-  `plan` 这类有实际右侧预览内容的工具项才会自动打开任务 tab。MCP、Bash、Search、
-  Todo、TaskStop、SendMessage 等工具只在时间线工具卡内展示；MCP 原始 `result`
-  不进入 `ActionPanel`，也不会因流式自动跟随生成右侧原始 JSON 面板。
+  `plan` 这类有实际右侧预览内容的工具项才会自动打开任务 tab。MCP、Search、
+  Todo、TaskStop、SendMessage 等工具只在时间线工具卡内展示；终端族不打开右侧预览；
+  MCP 原始 `result` 不进入 `ActionPanel`，也不会因流式自动跟随生成右侧原始 JSON 面板。
 - **MCP 服务名事实**：服务可读名（配置里的 `mcpName`）随工具元数据写入
   `input.__mcpServerName`，说明写入 `input.__toolDescription`，投影时两者都不进入
   `parameters`。FQ 名里的服务段只用于路由，不能反解展示名：中文名归一化后会退化成
@@ -1002,6 +1009,7 @@ GET /api/agent/conversation/sessions/{sessionId}/turns/{turnId}/replay?protocolV
   精品详情通过只读 projection 注入，没有旧任务适配器。
 - **HITL 独立**：ask-user / desktop / plan-approval 的交互仍由 `hitl` 行承载；
   `AskUserQuestion` 同时有一条 `display.kind=ask_user` 的工具卡，只展示题干与答案，
-  不复制选项列表，也不接管作答交互。
+  不复制选项列表，也不接管作答交互；`desktop_control` 时间线只读、dock 可操作，
+  完成后关闭对应桌面预览 tab。
 - **URL 边界**：文件类 display 只保留 name/path/mime/size，内部文件服务 URL
   不进入工具卡摘要或模型可见文本。

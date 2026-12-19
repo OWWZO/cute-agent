@@ -436,17 +436,17 @@ describe("editDiffStats chip", () => {
 });
 
 describe("Stage 5 · 卡内展开区", () => {
-  it("bash 卡渲染 `$ 命令` 与吸底输出容器", () => {
+  it("exec_command 卡渲染执行命令与吸底输出容器", () => {
     const html = renderToStaticMarkup(
       expandedViewOf(
         modelOf({
-          toolName: "Bash",
+          toolName: "exec_command",
           status: "success",
           inputText: '{"command":"npm run build"}',
           output: {
             text: "build ok",
             display: {
-              kind: "bash",
+              kind: "exec_command",
               command: "npm run build",
               output: "build ok",
             },
@@ -455,7 +455,7 @@ describe("Stage 5 · 卡内展开区", () => {
       )
     );
 
-    expect(html).toContain("终端");
+    expect(html).toContain("执行命令");
     expect(html).toContain("npm run build");
     expect(html).toContain("build ok");
     expect(html).toContain('data-testid="bash-output-scroll"');
@@ -704,8 +704,8 @@ describe("Cute-agent 真实工具名（workspace_* 前缀）", () => {
     expect(normalizeToolName("workspace_list")).toBe("ls");
   });
 
-  it("code_execution 归一为 bash，走 execute 卡", () => {
-    expect(normalizeToolName("code_execution")).toBe("bash");
+  it("code_execution 走运行 Python 卡", () => {
+    expect(normalizeToolName("code_execution")).toBe("code_execution");
     const html = renderToStaticMarkup(
       expandedViewOf(
         modelOf({
@@ -715,17 +715,91 @@ describe("Cute-agent 真实工具名（workspace_* 前缀）", () => {
           output: {
             text: "1",
             display: {
-              kind: "command",
-              command: "print(1)",
-              stdoutTail: "1",
+              kind: "code_execution",
+              source: "print(1)",
+              stdout: "1",
             },
           },
         })
       )
     );
-    expect(html).toContain("终端");
+    expect(html).toContain("运行 Python");
     expect(html).toContain("print(1)");
     expect(html).toContain("1");
+  });
+
+  it("write_stdin 走终端写入卡并显示会话", () => {
+    const html = renderToStaticMarkup(
+      expandedViewOf(
+        modelOf({
+          toolName: "write_stdin",
+          status: "success",
+          inputText: '{"session_id":"sess-12345678","chars":"ls\\n"}',
+          output: {
+            text: "a.txt",
+            display: {
+              kind: "write_stdin",
+              sessionId: "sess-12345678",
+              chars: "ls\n",
+              output: "a.txt",
+            },
+          },
+        })
+      )
+    );
+    expect(html).toContain("终端写入");
+    expect(html).toContain("会话 sess-123");
+    expect(html).toContain("ls");
+    expect(html).toContain("a.txt");
+  });
+
+  it("code_mode 走运行 JS 卡", () => {
+    const html = renderToStaticMarkup(
+      expandedViewOf(
+        modelOf({
+          toolName: "code_mode",
+          status: "success",
+          inputText: '{"source":"async function main() { return 1; }"}',
+          output: {
+            text: "1",
+            display: {
+              kind: "code_mode",
+              source: "async function main() { return 1; }",
+              result: "1",
+              toolCalls: 2,
+            },
+          },
+        })
+      )
+    );
+    expect(html).toContain("运行 JS");
+    expect(html).toContain("async function main()");
+    expect(html).toContain("2 次工具调用");
+    expect(html).toContain("1");
+  });
+
+  it("host_cli 走主机 CLI 卡并展示 argv", () => {
+    const html = renderToStaticMarkup(
+      expandedViewOf(
+        modelOf({
+          toolName: "host_cli",
+          status: "success",
+          inputText: '{"tool":"git","args":["status","--short"]}',
+          output: {
+            text: "M a.ts",
+            display: {
+              kind: "host_cli",
+              tool: "git",
+              args: ["status", "--short"],
+              stdout: "M a.ts",
+            },
+          },
+        })
+      )
+    );
+    expect(html).toContain("主机 CLI");
+    expect(html).toContain("git status --short");
+    expect(html).toContain("M a.ts");
   });
 });
 
@@ -973,17 +1047,17 @@ describe("ZCode 对齐 · 专用工具卡", () => {
     expect(html).toContain("技能已加载");
   });
 
-  it("Bash 失败时显示错误文案而不是 exit_code", () => {
+  it("exec_command 失败时显示错误文案而不是 exit_code", () => {
     const html = renderToStaticMarkup(
       expandedViewOf(
         modelOf(
           {
-            toolName: "bash",
+            toolName: "exec_command",
             status: "error",
             output: {
               text: "permission denied",
               display: {
-                kind: "bash",
+                kind: "exec_command",
                 command: "rm -rf /tmp/x",
                 output: "permission denied",
               },

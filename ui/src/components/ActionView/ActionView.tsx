@@ -37,6 +37,7 @@ import {
   WORKSPACE_HOME_TAB_KEY,
   agentTabKey,
   collectWorkspaceFiles,
+  createWorkspaceHomeTab,
   desktopTabKey,
   findWorkspaceFileByPath,
   isAgentTab,
@@ -46,6 +47,7 @@ import {
   isSourceTab,
   isTaskTab,
   isWorkspaceHomeTab,
+  removeWorkspaceTab,
   resolveWorkspacePaneMode,
   sessionTabKey,
   taskTabKey,
@@ -291,8 +293,8 @@ type ActionViewProps = {
   /** 任务预览 tab 的内容（原「动态」），同样由宿主按 taskKey 回找最新任务 */
   renderTaskTab?: (tab: WorkspaceTaskTab) => React.ReactNode;
   /**
-   * tab 数量变化（含初始挂载）。宿主据此在**最后一个 tab 被关掉时收起整个工作区** ——
-   * 旧的「动态」空态卡已删掉，没有 tab 就不该有工作区。
+   * tab 数量变化（含初始挂载）。宿主只用来同步恢复/自动跟随状态；可见工作区
+   * 不会因这个数量变成 0 而收起。
    */
   onTabsChange?: (count: number) => void;
   workspaceCaption?: string;
@@ -567,14 +569,7 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
       if (existing >= 0) {
         return prev;
       }
-      return [
-        {
-          kind: "workspace-home",
-          key: WORKSPACE_HOME_TAB_KEY,
-          openedAt: Date.now(),
-        },
-        ...prev,
-      ];
+      return [createWorkspaceHomeTab(), ...prev];
     });
     selectTab(WORKSPACE_HOME_TAB_KEY);
   });
@@ -637,18 +632,18 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
   });
 
   const closeTab = useMemoizedFn((key: string) => {
-    setOpenTabs((prev) => {
-      const idx = prev.findIndex((item) => workspaceTabKey(item) === key);
-      if (idx < 0) return prev;
-      const next = prev.filter((item) => workspaceTabKey(item) !== key);
-      // 关掉当前选中项时，把选区挪到右邻（没有则左邻），保持面板不空白。
-      setSelectedKey((current) => {
-        if (current !== key) return current;
-        const fallback = next[idx] || next[idx - 1];
-        return fallback ? workspaceTabKey(fallback) : "";
-      });
-      return next;
-    });
+    if (key === WORKSPACE_HOME_TAB_KEY && openTabs.length === 1) {
+      onClose?.();
+      return;
+    }
+    const result = removeWorkspaceTab(
+      openTabs,
+      currentTabKey || selectedKey,
+      key
+    );
+    if (!result) return;
+    setOpenTabs(result.tabs);
+    setSelectedKey(result.selectedKey);
     clearWorkspaceTabScroll(workspaceStateKey, key);
   });
 
@@ -671,10 +666,15 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
     setBackStack([]);
   });
 
-  /** 关闭全部 tab。全关光之后由宿主（`onTabsChange` → 0）收起整个工作区。 */
+  /** 关闭全部标签后保留工作区首页；只有首页本身是唯一标签时才收起整个工作区。 */
   const closeAllTabs = useMemoizedFn(() => {
-    setOpenTabs([]);
-    setSelectedKey("");
+    if (openTabs.length === 0) return;
+    if (openTabs.length === 1 && isWorkspaceHomeTab(openTabs[0])) {
+      onClose?.();
+      return;
+    }
+    setOpenTabs([createWorkspaceHomeTab()]);
+    setSelectedKey(WORKSPACE_HOME_TAB_KEY);
     setBackStack([]);
     clearWorkspaceTabScroll(workspaceStateKey);
   });
@@ -834,7 +834,27 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
     onPendingDesktopTabConsumed?.();
   }, [pendingDesktopTab, openDesktopInTab, onPendingDesktopTabConsumed]);
 
-  // tab 数量上报宿主：最后一个 tab 被关掉时由宿主收起整个工作区。
+  const hasPendingWorkspaceTab = Boolean(
+    pendingPreviewFile ||
+      pendingSourceTab ||
+      pendingAgentTab ||
+      pendingAgentDirectoryTab ||
+      pendingSessionTab ||
+      pendingWorkspaceHome ||
+      pendingTaskTab ||
+      pendingDesktopTab
+  );
+  useEffect(() => {
+    if (!active || openTabs.length > 0 || hasPendingWorkspaceTab) return;
+    openWorkspaceHomeInTab();
+  }, [
+    active,
+    hasPendingWorkspaceTab,
+    openTabs.length,
+    openWorkspaceHomeInTab,
+  ]);
+
+  // tab 数量上报宿主：只同步快照，不再用归零自动收起工作区。
   //
   // 宿主可能每轮渲染都传新的回调，所以用 ref 固定住，让这个 effect 只在
   // **数量真的变化**时触发（否则每次父级重渲染都会重复上报同一个数字）。
@@ -991,8 +1011,8 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
   /**
    * 内容区分派：**只看选中的 tab**。
    *
-   * 没有第二套「模式」了 —— 旧的 `panelMode: "follow"`（动态跟随）已删掉，
-   * 空态卡随之消失；`empty` 的含义是「宿主该把整个工作区收起」。
+   * 没有第二套「模式」了 —— 旧的 `panelMode: "follow"`（动态跟随）已删掉；
+   * 没有 tab 时由工作区首页兜底，不再产生空白面板。
    */
   const paneMode = resolveWorkspacePaneMode(selectedTab);
   const rawPreviewUrl = toFilePreviewUrl(
@@ -1362,7 +1382,7 @@ const ActionViewInner = forwardRef<ActionViewRef, ActionViewProps>((props, ref) 
       {/* 工作区内容：工具条 + 预览。
           ZCode PreviewPane.tsx:1729 —— 内容区不套内缩卡片，直接 min-h-0 flex-1 铺满面板。 */}
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-background">
-        {paneMode === "workspace-home" ? (
+        {paneMode === "workspace-home" || paneMode === "empty" ? (
           <WorkspaceHomePanel
             files={catalog}
             sessionId={workspaceSessionId || workspaceStateKey}

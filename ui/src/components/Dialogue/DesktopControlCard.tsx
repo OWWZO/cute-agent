@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import type { DesktopHitlCardModel } from "@/conversation/render/hitlCardModel";
 import {
   desktopControlApi,
+  dispatchDesktopControlClose,
   dispatchDesktopControlPreview,
   dispatchDesktopControlResume,
 } from "@/services/desktopControl";
@@ -38,6 +39,10 @@ const DesktopControlCard: FC<DesktopControlCardProps> = memo(({ model }) => {
         return;
       }
       setSubmitted(true);
+      dispatchDesktopControlClose({
+        taskKey: fields.identity,
+        controlId: fields.controlId,
+      });
       const resumeRequestId = String(res?.resumeRequestId || "");
       if (resumeRequestId) {
         dispatchDesktopControlResume({

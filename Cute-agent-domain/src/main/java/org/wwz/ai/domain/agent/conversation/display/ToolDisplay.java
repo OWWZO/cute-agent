@@ -133,25 +133,79 @@ public sealed interface ToolDisplay {
     }
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
-    record Command(String command,
-                   Integer exitCode,
-                   String summary,
-                   String stdoutTail,
-                   String stderrTail,
-                   Boolean truncated) implements ToolDisplay {
+    record ExecCommand(String command,
+                       String output,
+                       String sessionId,
+                       String status,
+                       Integer exitCode,
+                       String cwd,
+                       Boolean tty,
+                       Boolean truncated) implements ToolDisplay {
         @Override
         @JsonProperty("kind")
         public String kind() {
-            return "command";
+            return "exec_command";
         }
     }
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
-    record Bash(String command, String output, Boolean truncated) implements ToolDisplay {
+    record WriteStdin(String sessionId,
+                      String commandId,
+                      String chars,
+                      String output,
+                      String status,
+                      Integer exitCode,
+                      Boolean truncated) implements ToolDisplay {
         @Override
         @JsonProperty("kind")
         public String kind() {
-            return "bash";
+            return "write_stdin";
+        }
+    }
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    record CodeExecution(String source,
+                         String workspaceFile,
+                         String stdout,
+                         String stderr,
+                         String result,
+                         String status,
+                         Boolean truncated) implements ToolDisplay {
+        @Override
+        @JsonProperty("kind")
+        public String kind() {
+            return "code_execution";
+        }
+    }
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    record CodeMode(String source,
+                    String workspaceFile,
+                    String result,
+                    String logs,
+                    Integer toolCalls,
+                    Integer failedCalls,
+                    String status,
+                    Boolean truncated) implements ToolDisplay {
+        @Override
+        @JsonProperty("kind")
+        public String kind() {
+            return "code_mode";
+        }
+    }
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    record HostCli(String tool,
+                   List<String> args,
+                   String stdout,
+                   String stderr,
+                   Integer exitCode,
+                   String status,
+                   Boolean truncated) implements ToolDisplay {
+        @Override
+        @JsonProperty("kind")
+        public String kind() {
+            return "host_cli";
         }
     }
 

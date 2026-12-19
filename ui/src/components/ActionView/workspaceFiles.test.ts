@@ -7,6 +7,7 @@ import {
   buildWorkspaceTree,
   collectWorkspaceFiles,
   collectWorkspaceTreeFiles,
+  createWorkspaceHomeTab,
   desktopTabKey,
   findWorkspaceFileByPath,
   isAgentTab,
@@ -15,6 +16,7 @@ import {
   isSourceTab,
   isTaskTab,
   isWorkspaceHomeTab,
+  removeWorkspaceTab,
   resolveWorkspaceFileByPathWithStat,
   resolveWorkspacePaneMode,
   tabPreviewFileKey,
@@ -291,7 +293,7 @@ describe("workspace tab 身份", () => {
 });
 
 describe("resolveWorkspacePaneMode", () => {
-  it("没有选中的 tab 时是 empty —— 宿主据此收起整个工作区", () => {
+  it("没有选中的 tab 时是 empty —— 仅作瞬时态，由工作区首页兜底", () => {
     expect(resolveWorkspacePaneMode(undefined)).toBe("empty");
   });
 
@@ -395,6 +397,81 @@ describe("各类 tab 身份互不撞键", () => {
     expect(isWorkspaceHomeTab(home)).toBe(true);
     expect(workspaceTabKey(home)).toBe(WORKSPACE_HOME_TAB_KEY);
     expect(tabPreviewFileKey(home)).toBe("");
+  });
+});
+
+describe("removeWorkspaceTab：关掉预览标签后的兜底", () => {
+  it("关掉最后一个预览标签后补上工作区首页，而不是变成空列表", () => {
+    const preview = fileTab(1);
+    const result = removeWorkspaceTab(
+      [preview],
+      workspaceTabKey(preview),
+      workspaceTabKey(preview),
+      123
+    );
+
+    expect(result).not.toBeNull();
+    expect(result?.tabs).toHaveLength(1);
+    expect(isWorkspaceHomeTab(result!.tabs[0]!)).toBe(true);
+    expect(result?.selectedKey).toBe(WORKSPACE_HOME_TAB_KEY);
+    expect((result?.tabs[0] as { openedAt?: number }).openedAt).toBe(123);
+  });
+
+  it("已有工作区首页时，关掉最后一个预览标签只选中首页，不重复补一个", () => {
+    const home = createWorkspaceHomeTab(10);
+    const preview = fileTab(20);
+    const result = removeWorkspaceTab(
+      [home, preview],
+      workspaceTabKey(preview),
+      workspaceTabKey(preview),
+      123
+    );
+
+    expect(result?.tabs).toHaveLength(1);
+    expect(result?.tabs[0]).toBe(home);
+    expect(result?.selectedKey).toBe(WORKSPACE_HOME_TAB_KEY);
+  });
+
+  it("关闭当前标签时优先选中右邻，没有右邻再选左邻", () => {
+    const first = {
+      ...fileTab(1),
+      relativePath: "a.txt",
+      name: "a.txt",
+    } as WorkspaceTab;
+    const second = {
+      ...fileTab(2),
+      relativePath: "b.txt",
+      name: "b.txt",
+    } as WorkspaceTab;
+    const third = {
+      ...fileTab(3),
+      relativePath: "c.txt",
+      name: "c.txt",
+    } as WorkspaceTab;
+
+    expect(
+      removeWorkspaceTab([first, second, third], "b.txt", "b.txt")?.selectedKey
+    ).toBe("c.txt");
+    expect(
+      removeWorkspaceTab([first, second, third], "c.txt", "c.txt")?.selectedKey
+    ).toBe("b.txt");
+  });
+
+  it("关闭非当前标签时保持当前选中项不变", () => {
+    const first = {
+      ...fileTab(1),
+      relativePath: "a.txt",
+      name: "a.txt",
+    } as WorkspaceTab;
+    const second = {
+      ...fileTab(2),
+      relativePath: "b.txt",
+      name: "b.txt",
+    } as WorkspaceTab;
+    const result = removeWorkspaceTab([first, second], "b.txt", "a.txt");
+
+    expect(result?.tabs).toEqual([second]);
+    expect(result?.selectedKey).toBe("b.txt");
   });
 });
 

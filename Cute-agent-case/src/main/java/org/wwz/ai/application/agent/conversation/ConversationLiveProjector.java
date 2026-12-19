@@ -250,7 +250,7 @@ public final class ConversationLiveProjector {
             }
 
             deltas.addAll(removeDispatchToolRow(row, eventData));
-            deltas.addAll(removeSupersededPlanApprovalToolRow(row));
+            deltas.addAll(removeSupersededHitlToolRow(row));
             if (isAppend(eventData) && projection.row(row.getRowId()) != null) {
                 deltas.addAll(projection.appendText(row.getRowId(), text(row)));
             } else {
@@ -697,16 +697,14 @@ public final class ConversationLiveProjector {
     }
 
     /**
-     * plan_approval HITL 行出现后，它已经承接 ExitPlanMode 的计划正文；
-     * 被让出信号打断的运行工具行不能继续留在时间线里变成第二张卡。
+     * HITL 行出现后，它已经承接对应工具调用的完整事实；被让出信号打断的
+     * 运行工具行不能继续留在时间线里变成第二张卡。
      */
-    private List<ConversationDelta> removeSupersededPlanApprovalToolRow(
+    private List<ConversationDelta> removeSupersededHitlToolRow(
             ConversationRow row) {
         if (row == null
                 || row.getKind() != ConversationRowKind.HITL
-                || row.getPayload() == null
-                || !"plan_approval".equals(
-                        String.valueOf(row.getPayload().get("interactionType")))) {
+                || row.getPayload() == null) {
             return List.of();
         }
         String toolCallId = String.valueOf(row.getPayload().get("toolCallId"));

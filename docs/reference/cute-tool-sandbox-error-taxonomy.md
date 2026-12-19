@@ -6,7 +6,7 @@ owner: wwz
 created: 2026-11-29
 last_reviewed: 2026-12-02
 verified_commit: 86e17304
-scope: code_execution + bash + desktop session sandbox routes
+scope: code_execution + shell session + desktop session sandbox routes
 source_zread:
 supersedes:
 superseded_by:
@@ -46,11 +46,12 @@ superseded_by:
 | `/code_execution` | 已绑定沙箱暂时不可连接 | 503 | `SANDBOX_BINDING_UNAVAILABLE` |
 | `/code_execution` | 执行中沙箱被暂停 | 503（可重试，保留绑定） | `SANDBOX_BINDING_UNAVAILABLE` |
 | `/code_execution` | 未归类异常 | 500 | `CODE_EXECUTION_FAILED` |
-| `/bash` | 已绑定沙箱 gone | 410 | `SANDBOX_BINDING_LOST` |
-| `/bash` | 已绑定沙箱暂时不可连接 | 503 | `SANDBOX_BINDING_UNAVAILABLE` |
-| `/bash` | 执行中沙箱被暂停 | 503（可重试，保留绑定） | `SANDBOX_BINDING_UNAVAILABLE` |
-| `/bash` | 沙箱执行超时 | 504 | `SANDBOX_EXEC_TIMEOUT` |
-| `/bash` | 未归类异常 | 500 | `BASH_SANDBOX_FAILED` |
+| `/v1/shell/sessions*` | 会话不存在 | 404 | `SHELL_SESSION_NOT_FOUND` |
+| `/v1/shell/sessions*` | command_id 已不是当前逻辑命令 | 404 | `SHELL_COMMAND_NOT_FOUND` |
+| `/v1/shell/sessions*` | owner/scope 不匹配 | 403 | `SHELL_SESSION_NOT_OWNED` |
+| `/v1/shell/sessions*` | 已绑定沙箱 gone / 不可连接 | 410 / 503 | `SANDBOX_BINDING_LOST` / `SANDBOX_BINDING_UNAVAILABLE` |
+| `/v1/shell/sessions*` | 活跃会话超限 | 429 | `SHELL_SESSION_LIMIT` |
+| `/v1/shell/sessions*` | stdin 已关闭 | 409 | `SHELL_STDIN_CLOSED` |
 | `/desktop_session/open` | 已绑定沙箱 gone / 不可连接 | 410 / 503 | `SANDBOX_BINDING_LOST` / `SANDBOX_BINDING_UNAVAILABLE` |
 | `/desktop_session/open` | DesktopSessionError | 异常自带 | 无稳定 errorCode |
 | `/desktop_session/close` | DesktopSessionError | 异常自带 | 无稳定 errorCode |
@@ -66,7 +67,7 @@ superseded_by:
 - `SandboxNotRunningException` 不等于 gone：它可能只是 paused。必须先探测 `get_info`；暂停时清 stale handle 并按同一 ID 重连。
 - 已绑定沙箱短时间内连不上、探测失败或执行中暂停都是 `503 SANDBOX_BINDING_UNAVAILABLE`，同样不能换新沙箱。
 - readiness 第一次因暂停失败时，只允许同一 `sandbox_id` 重连并重试一次；第二次失败仍只能 410/503。
-- `/bash` 超时单独报 504；未归类普通失败仍报 500，并返回稳定 `BASH_SANDBOX_FAILED` 与 `requestId`；绑定丢失/不可用分别有稳定 errorCode。
+- shell 会话命令超时作为业务结果返回 `timed_out`；绑定丢失/不可用分别有稳定 errorCode；`syncing` 期间新命令排队，不返回 `SESSION_BUSY`。
 - `UserSandboxManager` 的 `SessionBusyError` 表示同一会话并行命令被拒绝，不能重试成并发执行。
 
 ## 默认值与不变量
@@ -76,7 +77,7 @@ superseded_by:
 | errorCode 是稳定排障键 | message 和堆栈文案可变 |
 | requestId 贯穿日志 | 跨 Java / Python / 沙箱链路要用它串联 |
 | 参数错误与工具故障分开 | 400/403 不能报成 500 |
-| 超时是独立错误类 | `/bash` 504 不等于执行失败 500 |
+| 超时是业务结果 | shell 命令超时不伪装成通道 500 |
 | session busy 是拒绝不是崩溃 | 客户端应等待或串行化 |
 | 绑定丢失是拒绝不是自愈 | 410 后只能人工重置，不能自动创建替代沙箱 |
 | 连接失败不改变绑定 | 503 只表示暂时不可用，原 sandbox_id 必须保留 |

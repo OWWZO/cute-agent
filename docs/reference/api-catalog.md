@@ -66,6 +66,34 @@ superseded_by:
 | `Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/agent/AgentWorkspaceWatchController.java` | /api/agent/workspace/watch、/api/agent/workspace/watch/{watchId} | `docs/architecture/workspace-and-artifacts.md`、`docs/reference/event-catalog.md` |
 | `Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/agent/AgentConversationHistoryController.java` | 会话列表、详情、偏好与 bootstrap | `docs/reference/history-pagination-cursor-contract.md`、`docs/reference/session-preferences-contract.md`、`docs/architecture/session-bootstrap-recovery-contract.md` |
 
+### cute-tool shell 会话控制面
+
+| HTTP 入口 | 职责 |
+|---|---|
+| POST /v1/shell/sessions | 启动 `exec_command` 会话；窗口内结束直接返回 `exited`，否则返回 `session_id` |
+| POST /v1/shell/sessions/{id}/input | 轮询输出、写 stdin、向 idle PTY 发送新命令 |
+| POST /v1/shell/sessions/{id}/terminate | 停止 shell 会话（`TaskStop` 使用） |
+| GET /v1/shell/sessions/{id} 与 GET /v1/shell/sessions | 查询/列表，用于 UI、孤儿清理和 Java 重启认领 |
+| GET /v1/shell/completions?since= | 历史 completion 查询（按 seq 游标） |
+| GET /v1/shell/completions/pending | 待投递 completion（返回 `{seq, envelope}`，供 Java 30 秒低频补投） |
+| POST /v1/shell/completions/{seq}/ack | Java 补投成功后标记 `delivered` |
+| POST /v1/shell/completions/{seq}/requeue | 手动把 `dead` completion 重置为 `pending` 并触发一次投递 |
+
+代码入口：`cute-tool/cute_tool/api/shell_routes.py`、`cute-tool/cute_tool/tool/shell_session.py`。契约见 `docs/reference/shell-session-contract.md`。
+
+### 事件网关接口（Java）
+
+| HTTP 入口 | 鉴权 | 职责 |
+|---|---|---|
+| POST /internal/events/ingest | `X-Cute-Timestamp` + `X-Cute-Nonce` + `X-Cute-Signature`（HMAC-SHA256，±300s，nonce 去重） | 接收 Python Shell 完成事件等内部事件；验签 → 幂等 → 事务落库 → 提交后唤醒 |
+| POST /internal/events/{eventId}/replay | 同上 | 重放已记录的 `FAILED` / `IGNORED` / `RECEIVED` 外部事件，Inbox 幂等键追加 `:r{replayCount}`；`ROUTED` / `REJECTED` 拒绝重放 |
+| POST /external/webhooks/github | `X-Hub-Signature-256` | GitHub WebHook 适配器（push / pull_request / issues / workflow_run） |
+| POST /external/webhooks/generic | 同内部 HMAC 头（`cute.events.generic-secret`） | 通用 HMAC WebHook；`type` 必须命中注册订阅 |
+
+代码入口：`Cute-agent-trigger/src/main/java/org/wwz/ai/trigger/http/events/**`、`Cute-agent-case/src/main/java/org/wwz/ai/application/agent/events/EventIngestApplicationService.java`。`/internal/**` 与 `/external/webhooks/**` 绕过用户登录过滤器，由自身签名校验保护。
+
+`FAILED` 事件再次投递时会重新认领并重试，不会误判成 `DUPLICATE`；`ROUTED` / `IGNORED` 重复投递返回 `DUPLICATE`，`REJECTED` 保持拒绝。
+
 ### Workspace 内容版本与缓存
 
 GET /api/agent/workspace/files/tree 与 GET /api/agent/workspace/files/stat

@@ -11,8 +11,15 @@ export const resolveMarkdownContent = (model?: PanelItemModel) => {
       return display.text || display.summary || "";
     case "deep_search":
       return display.answer || "";
-    case "command":
-      return display.stdoutTail || display.summary || "";
+    case "exec_command":
+    case "write_stdin":
+      return display.output || "";
+    case "code_execution":
+      return display.stdout || display.stderr || display.result || "";
+    case "code_mode":
+      return display.logs || display.result || "";
+    case "host_cli":
+      return display.stdout || display.stderr || "";
     case "file_diff":
       return display.patch || "";
     case "read":

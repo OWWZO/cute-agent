@@ -23,10 +23,16 @@ export type DesktopControlCompleteResult = {
 
 export const DESKTOP_CONTROL_RESUME_EVENT = "cute-desktop-control-resume";
 export const DESKTOP_CONTROL_PREVIEW_EVENT = "cute-desktop-control-preview";
+export const DESKTOP_CONTROL_CLOSE_EVENT = "cute-desktop-control-close";
 
 export type DesktopControlResumeEventDetail = {
   resumeRequestId: string;
   sessionId?: string;
+  controlId?: string;
+};
+
+export type DesktopControlCloseEventDetail = {
+  taskKey?: string;
   controlId?: string;
 };
 
@@ -60,4 +66,15 @@ export function dispatchDesktopControlPreview() {
     return;
   }
   window.dispatchEvent(new Event(DESKTOP_CONTROL_PREVIEW_EVENT));
+}
+
+export function dispatchDesktopControlClose(
+  detail: DesktopControlCloseEventDetail = {}
+) {
+  if (typeof window === "undefined") {
+    return;
+  }
+  window.dispatchEvent(
+    new CustomEvent(DESKTOP_CONTROL_CLOSE_EVENT, { detail })
+  );
 }

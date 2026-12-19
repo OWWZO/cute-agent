@@ -29,24 +29,23 @@ describe("toolCardModel", () => {
   it("只按 display.kind 分流，不再读旧 messageType/stage", () => {
     const model = toToolCardModel(
       row({
-        toolName: "Bash",
+        toolName: "exec_command",
         status: "success",
         inputText: '{"command":"ls"}',
         input: { command: "ls" },
         output: {
           text: "a.txt\nb.txt",
           display: {
-            kind: "command",
+            kind: "exec_command",
             command: "ls",
-            summary: "ls",
-            stdoutTail: "a.txt\nb.txt",
+            output: "a.txt\nb.txt",
           },
         },
       })
     );
 
-    expect(model.presentation.kind).toBe("bash");
-    expect(model.display.kind).toBe("command");
+    expect(model.presentation.kind).toBe("exec_command");
+    expect(model.display.kind).toBe("exec_command");
     expect(model.status).toBe("ok");
     expect(model.output).toEqual(["a.txt", "b.txt"]);
   });

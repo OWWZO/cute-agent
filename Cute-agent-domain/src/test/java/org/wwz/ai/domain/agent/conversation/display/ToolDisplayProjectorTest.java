@@ -9,28 +9,40 @@ import java.util.Map;
 public class ToolDisplayProjectorTest {
 
     @Test
-    public void projectsBashFromStructuredResult() {
+    public void projectsExecCommandFromStructuredResult() {
         ToolDisplayProjector.Projection projection = ToolDisplayProjector.project(
-                "bash",
-                Map.of("command", "ls -la"),
-                Map.of("exit_code", 0, "stdout", "a.txt\nb.txt", "stderr", ""),
+                "exec_command",
+                Map.of("command", "ls -la", "cwd", "src", "tty", true),
+                Map.of(
+                        "exit_code", 0,
+                        "output", "a.txt\nb.txt",
+                        "session_id", "sess-1",
+                        "status", "exited",
+                        "cwd", "src",
+                        "pty", true
+                ),
                 null,
                 Map.of(),
                 false,
                 false
         );
 
-        Assert.assertEquals("bash", projection.display().kind());
-        ToolDisplay.Bash bash = (ToolDisplay.Bash) projection.display();
-        Assert.assertEquals("ls -la", bash.command());
-        Assert.assertEquals("a.txt\nb.txt", bash.output());
-        Assert.assertNull(bash.truncated());
+        Assert.assertEquals("exec_command", projection.display().kind());
+        ToolDisplay.ExecCommand exec = (ToolDisplay.ExecCommand) projection.display();
+        Assert.assertEquals("ls -la", exec.command());
+        Assert.assertEquals("a.txt\nb.txt", exec.output());
+        Assert.assertEquals("sess-1", exec.sessionId());
+        Assert.assertEquals("exited", exec.status());
+        Assert.assertEquals(Integer.valueOf(0), exec.exitCode());
+        Assert.assertEquals("src", exec.cwd());
+        Assert.assertEquals(Boolean.TRUE, exec.tty());
+        Assert.assertNull(exec.truncated());
     }
 
     @Test
-    public void bashFailureUsesErrorTextAndTruncationFlag() {
+    public void execCommandFailureUsesErrorTextAndTruncationFlag() {
         ToolDisplayProjector.Projection projection = ToolDisplayProjector.project(
-                "bash",
+                "exec_command",
                 Map.of("command", "exit 1"),
                 Map.of("exit_code", 1, "stderr", "permission denied", "timed_out", true),
                 null,
@@ -39,17 +51,116 @@ public class ToolDisplayProjectorTest {
                 true
         );
 
-        ToolDisplay.Bash bash = (ToolDisplay.Bash) projection.display();
-        Assert.assertEquals("exit 1", bash.command());
-        Assert.assertEquals("permission denied", bash.output());
-        Assert.assertEquals(Boolean.TRUE, bash.truncated());
+        ToolDisplay.ExecCommand exec = (ToolDisplay.ExecCommand) projection.display();
+        Assert.assertEquals("exit 1", exec.command());
+        Assert.assertEquals("permission denied", exec.output());
+        Assert.assertEquals(Boolean.TRUE, exec.truncated());
+    }
+
+    @Test
+    public void projectsWriteStdinWithSessionAndChars() {
+        ToolDisplayProjector.Projection projection = ToolDisplayProjector.project(
+                "write_stdin",
+                Map.of("session_id", "sess-1", "chars", "echo hi\n"),
+                Map.of(
+                        "session_id", "sess-1",
+                        "command_id", "cmd-2",
+                        "output", "hi\n",
+                        "status", "idle",
+                        "exit_code", 0
+                ),
+                null,
+                Map.of(),
+                false,
+                false
+        );
+
+        Assert.assertEquals("write_stdin", projection.display().kind());
+        ToolDisplay.WriteStdin write = (ToolDisplay.WriteStdin) projection.display();
+        Assert.assertEquals("sess-1", write.sessionId());
+        Assert.assertEquals("cmd-2", write.commandId());
+        Assert.assertEquals("echo hi\n", write.chars());
+        Assert.assertEquals("hi", write.output());
+        Assert.assertEquals("idle", write.status());
+        Assert.assertEquals(Integer.valueOf(0), write.exitCode());
+    }
+
+    @Test
+    public void projectsCodeExecutionSourceAndOutput() {
+        ToolDisplayProjector.Projection projection = ToolDisplayProjector.project(
+                "code_execution",
+                Map.of("source", "print(1)"),
+                Map.of("status", "ok", "stdout", "1\n", "stderr", ""),
+                null,
+                Map.of(),
+                false,
+                false
+        );
+
+        Assert.assertEquals("code_execution", projection.display().kind());
+        ToolDisplay.CodeExecution display = (ToolDisplay.CodeExecution) projection.display();
+        Assert.assertEquals("print(1)", display.source());
+        Assert.assertEquals("1", display.stdout());
+        Assert.assertEquals("ok", display.status());
+    }
+
+    @Test
+    public void projectsCodeModeSourceResultAndLogs() {
+        ToolDisplayProjector.Projection projection = ToolDisplayProjector.project(
+                "code_mode",
+                Map.of("source", "async function main() { return 1; }"),
+                Map.of(
+                        "ok", true,
+                        "tool_calls", 2,
+                        "logs", List.of("started", "done"),
+                        "result", "ok"
+                ),
+                null,
+                Map.of(),
+                false,
+                false
+        );
+
+        Assert.assertEquals("code_mode", projection.display().kind());
+        ToolDisplay.CodeMode display = (ToolDisplay.CodeMode) projection.display();
+        Assert.assertEquals("async function main() { return 1; }", display.source());
+        Assert.assertEquals("ok", display.result());
+        Assert.assertEquals("started\ndone", display.logs());
+        Assert.assertEquals(Integer.valueOf(2), display.toolCalls());
+        Assert.assertNull(display.failedCalls());
+    }
+
+    @Test
+    public void projectsHostCliArgsAndOutput() {
+        ToolDisplayProjector.Projection projection = ToolDisplayProjector.project(
+                "host_cli",
+                Map.of("tool", "git", "args", List.of("status", "--short")),
+                Map.of(
+                        "tool", "git",
+                        "exit_code", 0,
+                        "stdout", "M a.ts",
+                        "stderr", ""
+                ),
+                null,
+                Map.of(),
+                false,
+                false
+        );
+
+        Assert.assertEquals("host_cli", projection.display().kind());
+        ToolDisplay.HostCli display = (ToolDisplay.HostCli) projection.display();
+        Assert.assertEquals("git", display.tool());
+        Assert.assertEquals(List.of("status", "--short"), display.args());
+        Assert.assertEquals("M a.ts", display.stdout());
+        Assert.assertEquals(Integer.valueOf(0), display.exitCode());
+        Assert.assertEquals("completed", display.status());
     }
 
     @Test
     public void stripsFileServiceUrlsFromArtifactText() {
         ToolDisplayProjector.Projection projection = ToolDisplayProjector.project(
                 "code_execution",
-                Map.of("command", "generate"),
+                Map.of("source", "print('generate')"),
                 Map.of(
                         "stdout", "done",
                         "produced_files", List.of(Map.of(

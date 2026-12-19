@@ -23,7 +23,8 @@ function toolGlyph(name: string): ReactNode {
   const key = normalizeToolName(name);
   const cls = "size-4";
   switch (key) {
-    case "bash":
+    case "exec_command":
+    case "write_stdin":
     case "code_execution":
     case "code_mode":
     case "host_cli":

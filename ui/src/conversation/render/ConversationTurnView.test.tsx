@@ -218,7 +218,7 @@ describe("ConversationTurnView", () => {
     );
     expect(expanded).toContain("执行了 2 个步骤");
     expect(expanded).toContain("Write");
-    expect(expanded).toContain("Bash");
+    expect(expanded).toContain("执行命令");
   });
 
   it("检查视图使用独立工具组状态，不被聊天区折叠态影响", () => {

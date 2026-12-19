@@ -181,6 +181,14 @@ export function workspaceTabKey(tab: WorkspaceTab): string {
   return workspaceFileKey(tab as WorkspaceFileItem);
 }
 
+export function createWorkspaceHomeTab(openedAt = Date.now()): WorkspaceHomeTab {
+  return {
+    kind: "workspace-home",
+    key: WORKSPACE_HOME_TAB_KEY,
+    openedAt,
+  };
+}
+
 export function isSourceTab(tab: WorkspaceTab): tab is WorkspaceSourceTab {
   return (tab as WorkspaceSourceTab).kind === "source";
 }
@@ -294,10 +302,49 @@ export function upsertWorkspaceTab(
 }
 
 /**
+ * 关闭一个 tab，并给出相邻落点。
+ *
+ * 最后一个普通 tab 被关掉时直接补上单例「工作区」首页，保证面板不会因为 0 个
+ * tab 变成空白；这也是宿主不再用「tab 数归零」收起整个工作区的根因修复。
+ * 如果当前 tab 没被关闭且仍存在，则保持当前选区不变。
+ */
+export function removeWorkspaceTab(
+  tabs: WorkspaceTab[],
+  currentKey: string,
+  closingKey: string,
+  openedAt = Date.now()
+): { tabs: WorkspaceTab[]; selectedKey: string } | null {
+  const index = tabs.findIndex((tab) => workspaceTabKey(tab) === closingKey);
+  if (index < 0) {
+    return null;
+  }
+
+  const remaining = tabs.filter((tab) => workspaceTabKey(tab) !== closingKey);
+  if (remaining.length === 0) {
+    return {
+      tabs: [createWorkspaceHomeTab(openedAt)],
+      selectedKey: WORKSPACE_HOME_TAB_KEY,
+    };
+  }
+
+  const remainingKeys = new Set(remaining.map((tab) => workspaceTabKey(tab)));
+  if (currentKey && currentKey !== closingKey && remainingKeys.has(currentKey)) {
+    return { tabs: remaining, selectedKey: currentKey };
+  }
+
+  const fallback =
+    remaining[index] || remaining[index - 1] || remaining[remaining.length - 1];
+  return {
+    tabs: remaining,
+    selectedKey: workspaceTabKey(fallback),
+  };
+}
+
+/**
  * 工作区内容区渲染哪一屏 —— **由选中的 tab 决定，没有第二套模式**。
  *
- * `empty` 表示「没有选中任何 tab」，宿主（ChatView）据此**收起整个工作区**：
- * 旧的「动态」空态卡已被删掉，不再是「打开工作区但里面什么都没有」。
+ * `empty` 只表示「没有选中任何 tab」这个瞬时状态；ActionView 会在没有 tab 时
+ * 回退到工作区首页，不再把它交给宿主解释成「收起整个工作区」。
  *
  * 分派优先级：目录 > 子智能体 > 任务 > source > file。各 tab 身份互斥，
  * 正常不会同时命中，这里的顺序只是给「状态未及时同步」一个确定性结果。

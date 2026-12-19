@@ -42,7 +42,11 @@ export type ToolCardModel =
   | (ToolCardBase & { presentation: { kind: "generic" } })
   | (ToolCardBase & { presentation: { kind: "edit" } })
   | (ToolCardBase & { presentation: { kind: "mcp" } })
-  | (ToolCardBase & { presentation: { kind: "bash" } })
+  | (ToolCardBase & { presentation: { kind: "exec_command" } })
+  | (ToolCardBase & { presentation: { kind: "write_stdin" } })
+  | (ToolCardBase & { presentation: { kind: "code_execution" } })
+  | (ToolCardBase & { presentation: { kind: "code_mode" } })
+  | (ToolCardBase & { presentation: { kind: "host_cli" } })
   | (ToolCardBase & { presentation: { kind: "list" } })
   | (ToolCardBase & { presentation: { kind: "schema" } })
   | (ToolCardBase & { presentation: { kind: "describe" } })
@@ -372,9 +376,16 @@ function fromToolCall(
       };
     case "mcp":
       return { ...base, presentation: { kind: "mcp" } };
-    case "command":
-    case "bash":
-      return { ...base, presentation: { kind: "bash" } };
+    case "exec_command":
+      return { ...base, presentation: { kind: "exec_command" } };
+    case "write_stdin":
+      return { ...base, presentation: { kind: "write_stdin" } };
+    case "code_execution":
+      return { ...base, presentation: { kind: "code_execution" } };
+    case "code_mode":
+      return { ...base, presentation: { kind: "code_mode" } };
+    case "host_cli":
+      return { ...base, presentation: { kind: "host_cli" } };
     case "list":
       return { ...base, presentation: { kind: "list" } };
     case "schema":

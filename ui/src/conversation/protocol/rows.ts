@@ -303,18 +303,55 @@ export type ToolDisplay =
       planRows?: string[];
     }
   | {
-      kind: "command";
+      kind: "exec_command";
       command?: string;
+      output?: string;
+      sessionId?: string;
+      status?: string;
       exitCode?: number;
-      summary?: string;
-      stdoutTail?: string;
-      stderrTail?: string;
+      cwd?: string;
+      tty?: boolean;
       truncated?: boolean;
     }
   | {
-      kind: "bash";
-      command?: string;
+      kind: "write_stdin";
+      sessionId?: string;
+      commandId?: string;
+      chars?: string;
       output?: string;
+      status?: string;
+      exitCode?: number;
+      truncated?: boolean;
+    }
+  | {
+      kind: "code_execution";
+      source?: string;
+      workspaceFile?: string;
+      stdout?: string;
+      stderr?: string;
+      result?: string;
+      status?: string;
+      truncated?: boolean;
+    }
+  | {
+      kind: "code_mode";
+      source?: string;
+      workspaceFile?: string;
+      result?: string;
+      logs?: string;
+      toolCalls?: number;
+      failedCalls?: number;
+      status?: string;
+      truncated?: boolean;
+    }
+  | {
+      kind: "host_cli";
+      tool?: string;
+      args?: string[];
+      stdout?: string;
+      stderr?: string;
+      exitCode?: number;
+      status?: string;
       truncated?: boolean;
     }
   | {
@@ -920,8 +957,11 @@ const TOOL_DISPLAY_KINDS = new Set<string>([
   "describe",
   "keyvalue",
   "table",
-  "command",
-  "bash",
+  "exec_command",
+  "write_stdin",
+  "code_execution",
+  "code_mode",
+  "host_cli",
   "search",
   "todo",
   "task_stop",
@@ -1149,21 +1189,63 @@ export function normalizeToolDisplay(value: unknown): ToolDisplay | undefined {
           : undefined,
       };
     }
-    case "command":
-      return {
-        kind,
-        command: optionalString(source.command),
-        exitCode: optionalNumber(source.exitCode),
-        summary: optionalString(source.summary),
-        stdoutTail: optionalString(source.stdoutTail),
-        stderrTail: optionalString(source.stderrTail),
-        truncated: optionalBoolean(source.truncated),
-      };
-    case "bash":
+    case "exec_command":
       return {
         kind,
         command: optionalString(source.command),
         output: optionalString(source.output),
+        sessionId: optionalString(source.sessionId),
+        status: optionalString(source.status),
+        exitCode: optionalNumber(source.exitCode),
+        cwd: optionalString(source.cwd),
+        tty: optionalBoolean(source.tty),
+        truncated: optionalBoolean(source.truncated),
+      };
+    case "write_stdin":
+      return {
+        kind,
+        sessionId: optionalString(source.sessionId),
+        commandId: optionalString(source.commandId),
+        chars: optionalString(source.chars),
+        output: optionalString(source.output),
+        status: optionalString(source.status),
+        exitCode: optionalNumber(source.exitCode),
+        truncated: optionalBoolean(source.truncated),
+      };
+    case "code_execution":
+      return {
+        kind,
+        source: optionalString(source.source),
+        workspaceFile: optionalString(source.workspaceFile),
+        stdout: optionalString(source.stdout),
+        stderr: optionalString(source.stderr),
+        result: optionalString(source.result),
+        status: optionalString(source.status),
+        truncated: optionalBoolean(source.truncated),
+      };
+    case "code_mode":
+      return {
+        kind,
+        source: optionalString(source.source),
+        workspaceFile: optionalString(source.workspaceFile),
+        result: optionalString(source.result),
+        logs: optionalString(source.logs),
+        toolCalls: optionalNumber(source.toolCalls),
+        failedCalls: optionalNumber(source.failedCalls),
+        status: optionalString(source.status),
+        truncated: optionalBoolean(source.truncated),
+      };
+    case "host_cli":
+      return {
+        kind,
+        tool: optionalString(source.tool),
+        args: Array.isArray(source.args)
+          ? asStringList(source.args)
+          : undefined,
+        stdout: optionalString(source.stdout),
+        stderr: optionalString(source.stderr),
+        exitCode: optionalNumber(source.exitCode),
+        status: optionalString(source.status),
         truncated: optionalBoolean(source.truncated),
       };
     case "search": {

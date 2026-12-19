@@ -64,7 +64,11 @@ import type {
 import PlanComposerBar from "./PlanComposerBar";
 import AskUserQuestionCard from "@/components/Dialogue/AskUserQuestionCard";
 import DesktopControlCard from "@/components/Dialogue/DesktopControlCard";
-import { DESKTOP_CONTROL_PREVIEW_EVENT } from "@/services/desktopControl";
+import {
+  DESKTOP_CONTROL_CLOSE_EVENT,
+  DESKTOP_CONTROL_PREVIEW_EVENT,
+  type DesktopControlCloseEventDetail,
+} from "@/services/desktopControl";
 import {
   resolveHitlDockFromRows,
 } from "./hitlDockFromRows";
@@ -103,11 +107,11 @@ import {
 } from "./streamState";
 import { useWorkspacePanels } from "./useWorkspacePanels";
 import {
-  decideWorkspaceTabCountChange,
   hasWorkspaceSurface,
   shouldAutoFollowWorkspaceTask,
 } from "./workspaceTabSentinel";
 import {
+  desktopTabKey,
   resolveWorkspaceFileByPathWithStat,
 } from "@/components/ActionView/workspaceFiles";
 import {
@@ -655,14 +659,6 @@ const ChatView: CuteType.FC<Props> = (props) => {
     new Map()
   );
   /**
-   * 工作区「最后一个真实 tab 被关掉」的哨兵。
-   *
-   * ActionView 挂载后会立刻上报一次 tab 数，首次必然是 0 —— 因为 pending tab 的
-   * 消费 effect 与上报 effect 在同一次提交里，上报读到的还是旧 state。所以
-   * **首次 0 不能当关闭命令**，只有真的经历过 `>0` 之后再回到 0 才算「关光了」。
-   */
-  const hadWorkspaceTabsRef = useRef(false);
-  /**
    * 每个会话最后一次上报的真实 tab 数。会话切换时直接读对应的 key，
    * 避免沿用上一会话的 true/false 状态，也能在 ActionView 恢复缓存前就决定布局。
    */
@@ -817,15 +813,12 @@ const ChatView: CuteType.FC<Props> = (props) => {
   useEffect(() => {
     // 会话 ID 变化意味着旧的流式草稿、数据加载状态和工作区展开状态都不再
     // 属于当前会话；这里只重置本组件持有的瞬时状态，历史内容由父状态提供。
-    const cachedHasTabs =
-      readWorkspaceTabState(workspaceSessionKey).tabs.length > 0;
     setWorkspaceOpenRequested(false);
     setIsRightCollapsed(false);
     // 「待打开」意图都是**瞬时**的，不跨会话 —— 流式自动跟随会写文件意图，
     // 不清掉的话切会话时可能把上一个会话的文件带过来。
     resetWorkspaceIntents();
     // ActionView 实例会保活；切回已有工作区的会话时，从 tab 缓存恢复面板状态。
-    hadWorkspaceTabsRef.current = cachedHasTabs;
     userClosedWorkspaceRef.current = false;
     lastAutoFollowTaskKeyRef.current = "";
     lastAutoOpenedCanvasPreviewKeyRef.current = "";
@@ -869,15 +862,12 @@ const ChatView: CuteType.FC<Props> = (props) => {
   });
 
   /**
-   * 收起整个工作区（最后一个真实 tab 被关掉 / 用户点关闭）。
+   * 收起整个工作区（用户点关闭 / 工作区首页成为唯一 tab 后被关闭）。
    *
-   * 必须同时复位 `hadWorkspaceTabsRef`：ActionView 会随工作区卸载，下次打开时
-   * 是全新的空 tab 列表，首次上报的 0 不能被当成「又关光了」。
-   *
-   * 并记下「用户手动关过」：本轮内流式自动跟随不再把工作区弹回来。
+   * 收起保留已打开的 tab 缓存，重新展开时恢复；同时记下「用户手动关过」，
+   * 本轮内流式自动跟随不再把工作区弹回来。
    */
   const collapseWorkspace = useMemoizedFn(() => {
-    hadWorkspaceTabsRef.current = false;
     userClosedWorkspaceRef.current = true;
     setWorkspaceOpenRequested(false);
     collapseRightPanel();
@@ -1568,6 +1558,15 @@ const ChatView: CuteType.FC<Props> = (props) => {
     openRightWorkspace();
   });
 
+  const closeDesktopPreview = useMemoizedFn((event?: Event) => {
+    const detail = (
+      event as CustomEvent<DesktopControlCloseEventDetail> | undefined
+    )?.detail;
+    const taskKey = detail?.taskKey || pendingDesktopPreviewKey;
+    if (!taskKey) return;
+    actionViewRef.current?.closeWorkspaceTab(desktopTabKey(taskKey));
+  });
+
   useEffect(() => {
     if (!pendingDesktopPreviewKey) {
       lastAutoOpenedDesktopControlRef.current = "";
@@ -1589,6 +1588,18 @@ const ChatView: CuteType.FC<Props> = (props) => {
         openDesktopPreview
       );
   }, [openDesktopPreview, pendingDesktopStreamUrl]);
+
+  useEffect(() => {
+    window.addEventListener(
+      DESKTOP_CONTROL_CLOSE_EVENT,
+      closeDesktopPreview as EventListener
+    );
+    return () =>
+      window.removeEventListener(
+        DESKTOP_CONTROL_CLOSE_EVENT,
+        closeDesktopPreview as EventListener
+      );
+  }, [closeDesktopPreview]);
 
   /**
    * 工作区何时占位。
@@ -1714,11 +1725,10 @@ const ChatView: CuteType.FC<Props> = (props) => {
   ]);
 
   /**
-   * ActionView 上报 tab 数量：**只在 `>0 → 0`** 时收起工作区。
+   * ActionView 上报 tab 数量：只同步会话快照。
    *
-   * 首次挂载必然是 0（pending tab 的消费 effect 与上报 effect 同批提交），
-   * 必须忽略；同时如果此刻正有 pending 打开意图（「关最后一个 tab」与「开新 tab」
-   * 并发），也不能收起 —— 否则刚点开的 tab 会被立刻连带关掉。
+   * 最后一个预览标签被关闭时 ActionView 会补上工作区首页并保持面板展开，
+   * 不再用 `>0 → 0` 自动收起整个工作区；收起只由用户显式关闭触发。
    */
   const handleWorkspaceTabsChange = useMemoizedFn((count: number) => {
     setWorkspaceTabCounts((previous) =>
@@ -1726,15 +1736,6 @@ const ChatView: CuteType.FC<Props> = (props) => {
         ? previous
         : { ...previous, [workspaceSessionKey]: count }
     );
-    const decision = decideWorkspaceTabCountChange({
-      hadTabs: hadWorkspaceTabsRef.current,
-      count,
-      hasPendingOpenIntent: hasWorkspaceOpenIntent,
-    });
-    hadWorkspaceTabsRef.current = decision.hadTabs;
-    if (decision.collapse) {
-      collapseWorkspace();
-    }
   });
 
   const renderWorkspaceReopenTrigger = () =>

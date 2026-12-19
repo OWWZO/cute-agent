@@ -143,7 +143,7 @@ Turn 分组、续跑 / 后台唤醒合并、导航轨和工作时长口径见 `d
   （含 `$$$` 文件卡与全部文件入口），避免行模式出现“简化版”视觉。
   单轮外壳同样保持旧结构：附件独立在用户消息上方，完成后用“已工作 X”折叠过程，
   不再额外插入时间分割线或轮次边框；计划行走 `PlanSection`，HITL 行走
-  `Timeline.ToolItem`。
+  `ConversationRowView` 的只读卡片 / 工具行，不再经过旧 `Timeline.ToolItem`。
 - 轮次动作：撤销只对最后一轮显示；撤销走服务端 `POST /api/agent/sessions/{id}/rewind`，
   软删除该轮时间线与 run 行并重算会话汇总，前端只重新拉投影快照，不再维护
   `undoneTurnId` 本地过滤。刷新、另一个标签页和任务复盘看到的是同一份事实。
@@ -165,7 +165,9 @@ Turn 分组、续跑 / 后台唤醒合并、导航轨和工作时长口径见 `d
 - HITL dock：`hitlDockFromRows` 只认 `kind=hitl` 的行，按 desktop > ask >
   approval 选最新 pending；旧任务树只在投影首帧未到（新会话）或集群模式兜底。
   用户提交后由服务端把同一行原地刷新成终态并推送，前端只读行状态，不再保留
-  本地“已决”桥。
+  本地“已决”桥。`desktop_control` 在时间线只渲染只读 `DesktopControlToolCall`
+  紧凑行，带按钮的 `DesktopControlCard` 只出现在底部 dock；点击「我已完成」
+  成功后派发关闭事件，按 `desktopTabKey(identity)` 关闭对应的桌面预览 tab。
 
 ### 子 Agent 名册与目录数据流（2026-12-14）
 
@@ -204,7 +206,8 @@ Turn 分组、续跑 / 后台唤醒合并、导航轨和工作时长口径见 `d
 ### 工具卡 Display 协议（2026-12-16）
 
 - canonical 工具卡只消费 `ToolCallPayload.output.display`。`display.kind` 是唯一卡片类型：
-  `text / list / schema / describe / keyvalue / table / command / bash / search / todo /
+  `text / list / schema / describe / keyvalue / table / exec_command / write_stdin /
+  code_execution / code_mode / host_cli / search / todo /
   task_stop / message / plan_guidance / plan / ask_user / skill / file_diff / read / browser /
   deep_search / agent / artifacts / mcp`。
 - `ui/src/conversation/protocol/rows.ts` 的 `normalizeToolDisplay()` 在 wire 边界做白名单归一化；
@@ -214,13 +217,17 @@ Turn 分组、续跑 / 后台唤醒合并、导航轨和工作时长口径见 `d
 - `ToolCardModel` 不再保留 `messageType / rawResult / resultText / patch / files`；
   文件差异只从 `display.kind=file_diff` 取，读取片段只从 `display.kind=read` 取，
   进度只从 `display.kind=mcp` 取。
-- `toolRegistry` 按 `presentation.kind` 分流：`generic / edit / read / mcp / bash / search /
+- `toolRegistry` 按 `presentation.kind` 分流：`generic / edit / read / mcp / exec_command /
+  write_stdin / code_execution / code_mode / host_cli / search /
   list / schema / describe / keyvalue / table / artifacts / todo / task_stop / message /
-  plan_guidance / plan / ask_user / skill / agent / browser / deep_search`；`command` 与
-  `bash` 共用终端卡。列表卡只渲染对象列表，结构卡只渲染字段/指标表，说明卡只渲染
+  plan_guidance / plan / ask_user / skill / agent / browser / deep_search`。五个终端族
+  kind 共用 `TerminalToolCall` 外壳，但按 `display.kind` 使用独立标签、摘要和输出区：
+  `exec_command` 显示「执行命令」、`write_stdin` 显示「终端写入」、`code_execution`
+  显示「运行 Python」、`code_mode` 显示「运行 JS」、`host_cli` 显示「主机 CLI」。
+  列表卡只渲染对象列表，结构卡只渲染字段/指标表，说明卡只渲染
   名称/来源/说明，字段卡只渲染业务字段，表格卡渲染列、预览行与产物文件，产物卡只渲染
   文件与文本；参数与原始 JSON 一律收进共享的二级「调用详情」，对象参数按字段展示。
-- ZCode 对齐 renderer 只读 display：Bash 不展示 exit_code / duration / produced_files；
+- ZCode 对齐 renderer 只读 display：终端族不展示 exit_code / duration / produced_files；
   Search 不可展开；Todo 展示步骤与完成计数；MCP 结果一级、参数二级折叠；
   ExitPlanMode 用计划预览卡，不摊原始 JSON。
 - 计划审批只有一个交互入口：底部 `PlanComposerBar`（ZCode ElicitationDialog 语义）；

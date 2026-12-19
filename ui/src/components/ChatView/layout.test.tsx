@@ -11,7 +11,10 @@ const controlState = vi.hoisted(() => ({
 }));
 
 vi.mock("motion/react", () => ({
-  motion: {div: ({ children, ...props }: any) => <div {...props}>{children}</div>,},
+  motion: {
+    div: ({ children, ...props }: any) => <div {...props}>{children}</div>,
+    span: ({ children, ...props }: any) => <span {...props}>{children}</span>,
+  },
   AnimatePresence: ({ children }: any) => <>{children}</>,
 }));
 
@@ -130,6 +133,7 @@ vi.mock("lucide-react", () => ({
   ChartPie: () => <span>chart-pie</span>,
   ChevronDown: () => <span>chevron-down</span>,
   ChevronRight: () => <span>chevron-right</span>,
+  ChevronRightIcon: () => <span>chevron-right-icon</span>,
   ChevronUp: () => <span>chevron-up</span>,
   Table2: () => <span>table</span>,
   CheckCircle2: () => <span>check-circle</span>,
@@ -546,6 +550,8 @@ describe("ChatView layout", () => {
     expect(actionsIndex).toBeGreaterThanOrEqual(0);
     expect(html).toContain("在工作区查看");
     expect(html).toContain("我已完成");
+    expect(html.match(/data-testid="desktop-control-card"/g)).toHaveLength(1);
+    expect(html).toContain('data-testid="desktop-control-tool-row"');
     // 桌面预览不再由 ChatView 以绝对定位 iframe 覆盖 ActionView；
     // 真正的预览由 ActionView 的 desktop tab 承载。
     expect(html).not.toContain('data-testid="desktop-preview-panel"');
