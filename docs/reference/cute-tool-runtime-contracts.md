@@ -4,7 +4,7 @@ type: reference
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-12-14
+last_reviewed: 2026-12-19
 verified_commit: 86e17304
 scope: fastapi sandbox + e2b sessions + workspace mirror + web fetch limits
 source_zread:
@@ -22,7 +22,7 @@ superseded_by:
 
 ## 它解决什么问题
 
-本文说明 Java Agent 调用的 Python 工具服务内部边界：sandbox 路由、bash、E2B 会话复用、workspace 双向镜像、WebFetch 限制和统一错误中间件。
+本文说明 Java Agent 调用的 Python 工具服务内部边界：sandbox 路由、shell session、E2B 会话复用、workspace 双向镜像、WebFetch 限制和统一错误中间件。
 
 ## 适用范围
 
@@ -37,8 +37,12 @@ superseded_by:
 - 核对日期：2026-11-29
 - 主要代码入口：
   - `cute-tool/cute_tool/api/sandbox_routes.py`
-  - `cute-tool/cute_tool/tool/bash_sandbox.py`
+  - `cute-tool/cute_tool/tool/shell_session.py`
+  - `cute-tool/cute_tool/tool/shell_session_ledger.py`
+  - `cute-tool/cute_tool/tool/shell_process_cleanup.py`
+  - `cute-tool/cute_tool/api/shell_routes.py`
   - `cute-tool/cute_tool/tool/e2b_session_sync.py`
+  - `cute-tool/cute_tool/tool/e2b_file_upload.py`
   - `cute-tool/cute_tool/tool/user_sandbox_manager.py`
   - `cute-tool/cute_tool/tool/web_fetcher.py`
   - `cute-tool/cute_tool/tool/document_fetch/`
@@ -49,9 +53,9 @@ superseded_by:
 
 ## 字段 / 契约来源
 
-- `/code_execution`、`/bash`、desktop session 路由来自 `sandbox_routes.py`。
-- `/code_execution`、`/bash`、desktop session 的 HTTP status、`errorCode` 与 `requestId` 边界见 `docs/reference/cute-tool-sandbox-error-taxonomy.md`。
-- bash 超时与本地 skill symlink 规则来自 `bash_sandbox.py`。
+- `/code_execution`、desktop session 路由来自 `sandbox_routes.py`；shell 会话控制面来自 `shell_routes.py`。
+- `/code_execution`、shell session、desktop session 的 HTTP status、`errorCode` 与 `requestId` 边界见 `docs/reference/cute-tool-sandbox-error-taxonomy.md`。
+- shell 会话状态机、pipe/PTY 后端、观察窗口、跨进程恢复与命令级同步来自 `shell_session.py`；会话薄元数据账本来自 `shell_session_ledger.py`；进程树核对与保守清理来自 `shell_process_cleanup.py`；skill 推送/回写辅助函数仍复用 `bash_sandbox.py`。
 - `WorkspaceSyncError`、`SessionWorkspaceMirror`、reconcile、远端变更回写来自 `e2b_session_sync.py`。
 - 沙箱按 owner 复用、session context gate、reaper 来自 `user_sandbox_manager.py`。
 - WebFetch 默认 2MB、5 次重定向、HTML/Markdown/plain text 限制来自 `web_fetcher.py`；分块响应会循环读到 EOF 后再校验 2MB 上限，不能只读一次 `content.read()`。
@@ -71,8 +75,11 @@ superseded_by:
 - `/tmp` 是 tmpfs，不保证跨 pause/resume；持久中间文件写 `/home/user/workspace`。
 - 本地模式下 skills 通过 symlink 进入 workspace，仍受 workspace root 约束。
 - E2B workspace 镜像是双向的，但冲突和失败必须显式 reconcile。
-- 回传写本地统一走 `_write_local_atomic`（临时文件 + `os.replace`）；Windows 上
-  目标文件被读取时按 `50/150/400/1000ms` 退避重试，而不是一次失败就放弃。
+- 回传写本地统一走 `download_remote_file_to_path`：`files.read(format="stream")` 逐块写入目标目录临时文件，同时统计大小和 SHA-256，校验 `expected_size` / `expected_hash` 后原子 `os.replace`；失败清理临时文件且不覆盖旧文件。Windows 上目标文件被读取时按 `50/150/400/1000ms` 退避重试，而不是一次失败就放弃。
+- 大文件上传不再整文件 `read_bytes()`：超过 `E2B_FILE_UPLOAD_MAX_BYTES` 的文件单独成批，使用可重复迭代的 `FileChunkStream` 交给 E2B SDK 流式上传；小文件仍批量走 `write_files`。
+- shell 的 `yield_time_ms` 是观察窗口而不是完成判据：有输出但仍在运行时会继续观察到窗口到期，只有进程/命令终态或窗口到期才返回；Java `ok` 只在终态成功时为 true。窗口内完成的前台会话不写 completion，只有转后台的会话结束才写 completion 并回调 Java。
+- shell 会话重启后按账本尝试 `pty.connect` / `commands.connect` 恢复，校验 owner/scope/sandbox/generation；失败标记 `lost` 并返回 `SHELL_SESSION_LOST`。
+- 孤儿进程清理以环境标记、owner、scope、cwd 和进程树关系共同确认；无法确认时只记录 `orphan_unconfirmed`，不自动 kill；确认后按最深后代优先执行 TERM → 等待 → 复查 → KILL。
 - 恢复下载、远端删除回写的瞬时 I/O 失败记为 `warnings` + `pending_retry`，
   `workspace_sync.status=partial`，不进入 `conflicts`，也不改变命令退出码。
   真正双向冲突（`WORKSPACE_WRITE_CONFLICT`、`WORKSPACE_DELETE_CONFLICT`、

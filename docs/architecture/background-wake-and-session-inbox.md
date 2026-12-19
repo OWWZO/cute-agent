@@ -22,6 +22,12 @@ superseded_by:
 
 `BackgroundTaskWakeAdapter` 判断 A/B/C 三态和是否暂停唤醒，`BackgroundTaskAutoContinuationApplicationService` 构造 continuation。`MyBatisSessionInboxPersistence` 和 `session_inbox_mapper.xml` 提供 claim / ack / retry / lease 语义，保证同一消息不会无限重复投递。
 
+事件入口统一收口到 `EventIngestApplicationService`（case 层）：
+
+- 内部链路：只有真正转入后台的 E2B shell 会话结束后，`cute-tool` 才先把 completion 写入本地 SQLite Outbox（`pending`），再主动回调 Java `POST /internal/events/ingest`（HMAC 签名）；在 `yield_time_ms` 观察窗口内完成的前台会话直接返回终态，不写 completion。Java 在同一事务里写 `ai_agent_external_event`、写 Session Inbox（`BACKGROUND_NOTIFICATION`）并更新 `ai_agent_background_task`，提交后才返回 2xx、之后才调用 `BackgroundTaskWakePort`。Python 收到 2xx 标 `delivered`，失败按退避重试，超过上限进入 `dead`。
+- 兜底：`ShellCompletionWatcher` 保留 30 秒低频补投，拉取 `/v1/shell/completions/pending` 后调用同一个 `EventIngestApplicationService.ingest`，成功后调 `/ack`；不再依赖内存 `ShellSessionWatchRegistry`。
+- 外部链路：`/external/webhooks/{source}` 经适配器（GitHub 用 `X-Hub-Signature-256`，通用来源复用内部 HMAC 协议）翻译成统一事件信封，按 `ai_agent_event_subscription.filter_json` 路由到会话，写 `EXTERNAL_EVENT` Inbox；`WAKE_NOW` 调 `onInboxChanged`，`INBOX_ONLY` 只入箱。外部内容一律标记 `UNTRUSTED_EXTERNAL`，模型提示中显式隔离为不可信数据。
+
 会话展示层把同一张 Inbox 表投影成 `ConversationSessionState.queue`：只取
 `USER_MESSAGE` 中尚未被当前 run 接管的 `PENDING / HELD / FAILED`，按 `id ASC` 展示。
 `CLAIMED` 表示消息已经进入正在执行的 run，不再属于“待处理”，因此消费后立即从
@@ -61,6 +67,9 @@ Inbox 写操作发布 `SessionInboxChangedEvent`，`SessionProjectionService` �
 
 - `case/.../agent/run/BackgroundTaskWakeAdapter.java`：唤醒判活与暂停。
 - `case/.../agent/run/BackgroundTaskAutoContinuationApplicationService.java`：续跑构造。
+- `case/.../agent/events/EventIngestApplicationService.java`：内部/外部事件幂等、事务落库与唤醒。
+- `trigger/.../http/events/**`：HMAC 验签、GitHub/通用 WebHook 适配器与入口控制器。
+- `cute-tool/cute_tool/tool/shell_completion_outbox.py`：Python Outbox 投递、重试与死信。
 - `infrastructure/.../inbox/MyBatisSessionInboxPersistence.java`：行级投递。
 - `app/src/main/resources/mybatis/mapper/session_inbox_mapper.xml`：SQL。
 - `ui/src/components/ChatView/useConversationStream.ts`：前端事件消费。
@@ -86,6 +95,9 @@ Inbox 写操作发布 `SessionInboxChangedEvent`，`SessionProjectionService` �
 - `run_wake_failed` 必须在时间线可见，不能静默吞掉。
 - 前端追加 wake turn 时不能覆盖已加载历史。
 - 只有到期的 `PENDING` 或租约过期的 `CLAIMED` 才算可投递；有效 `CLAIMED`、`FAILED`、`HELD` 都不能触发自动唤醒。
+- 事件必须先落库（`ai_agent_external_event` + Inbox + 后台任务）并提交事务，之后才能返回 2xx 和触发唤醒；重复回调只能返回 `DUPLICATE`，不能重复入箱或重复唤醒。
+- 前台 shell 会话不产生 completion；旧版或无 `background=true` 标记的未知 completion 只记 `IGNORED`，只有明确标记为后台但查不到任务的 completion 才返回 `FAILED` 以触发补投。
+- 外部请求不能直接指定目标 `sessionId`；只能由内部信封或订阅规则路由，且外部内容必须标记 `UNTRUSTED_EXTERNAL`。
 
 ## 已知偏差
 
@@ -110,6 +122,9 @@ Inbox 写操作发布 `SessionInboxChangedEvent`，`SessionProjectionService` �
   - `Cute-agent-app/src/test/java/org/wwz/ai/test/application/agent/run/BackgroundTaskAutoContinuationSettlementTest.java`
   - `Cute-agent-app/src/test/java/org/wwz/ai/test/stream/SessionInboxStreamSettleTest.java`
   - `Cute-agent-app/src/test/java/org/wwz/ai/test/application/agent/run/SessionInboxWakeAdapterTest.java`
+  - `Cute-agent-app/src/test/java/org/wwz/ai/test/application/agent/events/EventIngestApplicationServiceTest.java`
+  - `Cute-agent-app/src/test/java/org/wwz/ai/test/trigger/events/EventGatewayAdaptersTest.java`
+  - `cute-tool/tests/test_shell_completion_outbox.py`
 - 修改检查清单：
   - 是否改变 debounce 或 STOPPED 暂停规则？
   - 是否破坏 inbox lease 幂等？

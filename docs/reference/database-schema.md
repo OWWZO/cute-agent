@@ -77,6 +77,7 @@ superseded_by:
 | 投影 | `ai_agent_working_memory_*` | 下一轮 prompt 投影，不是历史事实源 |
 | 长期记忆 | `ai_agent_ltm_curated_entry`、`ai_agent_ltm_fork_execution` | 跨会话稳定事实与 fork 执行记录 |
 | 后台协作 | `ai_agent_background_task`、`ai_agent_session_inbox` | 后台任务与跨 run 结果投递 |
+| 事件网关 | `ai_agent_external_event`、`ai_agent_event_subscription` | 内部/外部事件审计、幂等与订阅路由 |
 | 浏览器与渠道 | `ai_agent_kernel_browser_session`、`ai_agent_channel_binding`、`ai_agent_channel_identity` | 浏览器映射与 IM 渠道身份 |
 | 问数元数据 | `chat_model_info`、`chat_model_schema`、`chat_model_relation`、`chat_metric` | 模型目录、字段口径、JOIN 关系与指标字典 |
 
@@ -158,6 +159,13 @@ superseded_by:
 增加（`INT NULL`），记录子 Agent 真实 token 用量（来自子 run 的 LLM 账本累计）。
 没有真实数据时保持 `NULL`，不填 0；迁移不回填历史行。
 
+`ai_agent_background_task.task_id` 由
+`db/migrations/20261219_background_task_shell_id.sql`
+从 `VARCHAR(32)` 扩到 `VARCHAR(64)`，并同步更新 `schema.sql`。Codex 式 shell
+session_id 形如 `sh_` + 32 位十六进制（共 35 字符），原 32 长度会导致
+`MysqlDataTruncation: Data too long for column 'task_id'`；扩宽后 shell session
+可以直接作为后台任务 ID 落库，不需要截断或另建映射。
+
 `client_command_id` 由
 `Cute-agent-app/src/main/resources/db/migrations/20261209_dialogue_run_client_command_id.sql`
 增加，唯一键为 `(session_id, client_command_id)`。同一 commandId 重复提交时，
@@ -230,7 +238,7 @@ superseded_by:
 | 字段 | 含义 |
 |---|---|
 | `session_id` | 所属会话 |
-| `kind` | `USER_MESSAGE` / `BACKGROUND_NOTIFICATION` |
+| `kind` | `USER_MESSAGE` / `BACKGROUND_NOTIFICATION` / `EXTERNAL_EVENT` |
 | `state` | `PENDING` / `CLAIMED` / `DELIVERED` / `HELD` / `FAILED` / `CANCELLED` |
 | `idempotency_key` | 幂等键 |
 | `payload_json` | 原始载荷 |
@@ -252,6 +260,36 @@ superseded_by:
 `3s / 10s / 30s` 退避，超过上限进入 `FAILED`，不再自动唤醒。用户显式重试
 `FAILED` 或对 `HELD` 点“继续”时，会清零 `attempt_count`、清空
 `next_attempt_at_ms` 与错误摘要后重新排队。
+
+### `ai_agent_external_event`
+
+内部回调与外部 WebHook 的统一审计/幂等表，迁移文件
+`db/migrations/20261219_01_outbox_callback_external_events.sql`。
+
+| 字段 | 含义 |
+|---|---|
+| `event_id` | 事件唯一 ID（重放定位），`uk_external_event_id` |
+| `source` | `shell` / `github` / `generic` |
+| `event_type` | 如 `shell.completed`、`github.push`、`ci.failed` |
+| `idempotency_key` | 幂等键，`uk_external_event_idem(source, idempotency_key, deleted)` |
+| `target_session_id` | 路由到的首个目标会话 |
+| `delivery_mode` | `WAKE_NOW` / `INBOX_ONLY` |
+| `trust_level` | `INTERNAL` / `UNTRUSTED_EXTERNAL`（`VARCHAR(32)`） |
+| `summary` / `payload_json` | 摘要与字段白名单载荷（内部上限 1 MiB，外部上限 64 KiB） |
+| `status` | `RECEIVED` / `ROUTED` / `IGNORED` / `FAILED` / `REJECTED` |
+| `replay_count` | 手动重放次数，用于生成 `:r{n}` 幂等后缀 |
+
+### `ai_agent_event_subscription`
+
+外部事件订阅路由表：
+
+| 字段 | 含义 |
+|---|---|
+| `source` | `github` / `generic` |
+| `filter_json` | 扁平 JSON 过滤条件，按 key=value 匹配 `eventType` 与 payload 字段；空表示匹配该来源全部事件 |
+| `target_session_id` | 目标会话 ID |
+| `delivery_mode` | 订阅级唤醒策略 `WAKE_NOW` / `INBOX_ONLY`（默认 `INBOX_ONLY`） |
+| `enabled` | 1 启用 / 0 停用 |
 
 ### `chat_metric`
 

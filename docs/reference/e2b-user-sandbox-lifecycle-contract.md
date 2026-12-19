@@ -4,7 +4,7 @@ type: reference
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-12-02
+last_reviewed: 2026-12-19
 verified_commit: 86e17304
 scope: user sandbox acquire/release/pause/reaper + session workspace sync
 source_zread:
@@ -67,7 +67,14 @@ effective_timeout = max(300, exec_timeout + 120, timeout_floor, E2B_TIMEOUT_SEC)
 
 `e2b_session_context` 以 `(owner_key, session_id)` 为主键绑定 sandbox 与 context。reaper 周期扫描 idle，startup scan 延迟执行进程重启恢复。
 
-同步状态存到 workspace 内的 e2b-sync sidecar，版本 2。本地 workspace 是用户可见真相源，远端 sessions 目录是执行镜像。普通文件和 output 目录双向同步，input 目录只上传，skills 目录由 bash 专用流程处理。指纹使用 size + mtime，必要时可用 hash 复核；状态缺失或损坏时不推导删除。
+同步状态存到 workspace 内的 e2b-sync sidecar，版本 2。本地 workspace 是用户可见真相源，远端 sessions 目录是执行镜像。普通文件和 output 目录双向同步，input 目录只上传，skills 目录由 shell session 专用流程处理。指纹使用 size + mtime，必要时可用 hash 复核；状态缺失或损坏时不推导删除。
+
+文件传输必须流式化，不能把整文件读入内存：
+
+- **上传分类**：大小不超过 `E2B_FILE_UPLOAD_MAX_BYTES`（默认 512 KiB，最小 64 KiB）的文件继续按体积聚合成批走 `files.write_files`；超过阈值的文件单独成批，使用可重复迭代的 `FileChunkStream` 按 `E2B_FILE_UPLOAD_CHUNK_BYTES`（默认 64 KiB，范围 16 KiB–4 MiB）分块交给 E2B SDK 的 octet-stream 流式上传。重试时重新打开本地文件，不能复用已耗尽的生成器。
+- **下载落盘**：统一使用 `files.read(remote_path, format="stream", request_timeout=...)` 逐块读取，在目标目录创建临时文件边写边统计字节数和增量 SHA-256；没有流式 API 时明确失败，不退回 `format="bytes"` 或 `BytesIO` 汇总。
+- **校验与原子替换**：有 `expected_size` 时必须校验实际字节数，有 `expected_hash` 时必须校验 SHA-256；校验通过后 `os.replace` 原子替换目标文件，失败或中途异常删除临时文件且保留旧文件。Windows 目标被占用时按既有退避重试。
+- **统一调用点**：`apply_remote_changes`、`_recover_remote_changes`、`download_changed_files`、skill 下载和 manifest 缺失时的远端/本地比较都走流式下载或流式摘要，不再整文件读取；skill 下载同时校验远端 `size` 与 `sha256`。
 
 上传完成后必须重新快照远端，确认本次上传的普通业务文件确实可见；如果上传接口成功但快照仍为空，同步必须以 `WORKSPACE_SYNC_FAILED` 失败关闭，不能保存“本地有 baseline、远端为空”的完整状态。远端快照从多个受管理文件突然整体变空时，视为挂载或沙箱故障信号，不得据此回删整个本地 baseline；单文件的正常远端删除仍按原语义执行。verifier 侧只接受 workspace 内 e2b-sync.json 清单登记过的文件作为删除证明，清单缺失、损坏或未覆盖的文件必须保留 baseline，并记录到 `baseline-deletion-guard.txt`。
 
@@ -88,6 +95,9 @@ effective_timeout = max(300, exec_timeout + 120, timeout_floor, E2B_TIMEOUT_SEC)
 - 沙箱暂停/压缩期间恢复必须重新连接并校验 generation。
 - workspace 删除同步默认开启，可用 `E2B_WORKSPACE_DELETE_SYNC_ENABLED` 关闭。
 - hash 复核默认关闭，可用 `E2B_SYNC_HASH_ON_MISMATCH` 开启。
+- 单文件同步大小上限由 `E2B_SYNC_MAX_FILE_BYTES` 控制，默认 400 MiB；超过上限的本地文件拒绝上传，远端文件只记录 warning 并跳过下载。
+- 大文件上传不与其他文件混批，重试必须能重新打开流；上传完成后仍以远端快照确认文件真实存在。
+- 下载校验失败或流中途异常时，目标文件保持旧内容，临时文件必须清理。
 - 同步状态损坏时只报 warning，不做删除推断。
 - 上传后的 baseline 必须在远端快照可见；不可见时同步失败关闭，不写入不完整 baseline。
 - `workspaceSync.uploaded` 必须覆盖 reconcile 与 apply 两阶段，不能只显示后一次增量。
@@ -104,4 +114,4 @@ effective_timeout = max(300, exec_timeout + 120, timeout_floor, E2B_TIMEOUT_SEC)
 - 是否改变 `(owner, sessionId)` 锁粒度？
 - 是否让不同 session 共用 context 绑定？
 - 是否改变同步状态版本或删除推断规则？
-- 是否同步 workspace mirror 与 bash sandbox 测试？
+- 是否同步 workspace mirror 与 shell session 测试？
