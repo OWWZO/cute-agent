@@ -25,11 +25,11 @@ import java.util.regex.Pattern;
  * <p><b>信任边界：</b>命令以宿主用户的完整权限运行，{@code workspaceRoot} 只是初始工作目录，
  * 不是安全边界；进程可以读写工作区之外的任意路径、访问网络并修改系统状态。因此只能用于
  * 受信任的本地命令，不能把模型/用户输入直接交给它。需要真正隔离时应切换到远端沙箱
- * （{@code BashTool}）或后续的 Docker 实现。</p>
+ * （{@code exec_command}）或后续的 Docker 实现。</p>
  *
  * <p>当前最小护栏：内置高危命令拒绝列表 + 可配置追加模式，执行前记录审计日志。
  * 对齐参考项目 bash 工具语义：非零退出码 / 超时是业务结果（exit_code / timed_out），
- * 不是工具通道错误。真正的隔离（Docker）可在后续替换本实现而不改 BashTool 契约。</p>
+ * 不是工具通道错误。真正的隔离（Docker）可在后续替换本实现而不改 shell 会话契约。</p>
  */
 @Slf4j
 @Component

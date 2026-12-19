@@ -16,7 +16,6 @@ import org.wwz.ai.domain.agent.runtime.tool.common.openui.OpenUiToolNames;
 import org.wwz.ai.domain.agent.runtime.tool.common.planmode.AskUserQuestionTool;
 import org.wwz.ai.domain.agent.runtime.tool.common.planmode.RequestDesktopControlTool;
 import org.wwz.ai.domain.agent.runtime.tool.common.planmode.TaskToolNames;
-import org.wwz.ai.domain.agent.runtime.tool.common.shell.BashTool;
 import org.wwz.ai.domain.agent.runtime.tool.common.skill.SkillViewTool;
 import org.wwz.ai.domain.agent.runtime.tool.common.skill.SkillsSearchTool;
 import org.wwz.ai.domain.agent.runtime.tool.data.DataQueryToolNames;
@@ -79,6 +78,8 @@ public final class ToolObservationFormatter {
             Map.entry(MemoryTool.TOOL_NAME, ToolObservationFormatter::projectMemory),
             Map.entry("code_execution", ToolObservationFormatter::projectCodeExecution),
             Map.entry("bash", ToolObservationFormatter::projectBash),
+            Map.entry("exec_command", ToolObservationFormatter::projectShellSession),
+            Map.entry("write_stdin", ToolObservationFormatter::projectShellSession),
             Map.entry("code_mode", ToolObservationFormatter::projectCodeMode),
             // 文档读取 / 数据处理：data 是正文，必须保留；外层 JSON 元数据丢弃。
             Map.entry("image_ocr", ToolObservationFormatter::projectDocRead),
@@ -101,7 +102,8 @@ public final class ToolObservationFormatter {
      * 其他工具保持原有契约：ok=false 或 failed=true 时回退完整 JSON。
      */
     private static final Set<String> STATE_AWARE_TOOLS = Set.of(
-            "bash", "code_execution", "host_cli", "browser", "agent_browser",
+            "bash", "exec_command", "write_stdin",
+            "code_execution", "host_cli", "browser", "agent_browser",
             "code_mode",
             "image_ocr",
             DataQueryToolNames.RUN_SQL,
@@ -1514,6 +1516,47 @@ public final class ToolObservationFormatter {
         appendWorkspaceSyncIssues(out, data.get("workspace_sync"));
         appendPaths(out, data.get("produced_files"), "files");
         return out.length() == 0 ? "(no output)" : out.toString();
+    }
+
+    private static String projectShellSession(Map<?, ?> data) {
+        StringBuilder out = new StringBuilder();
+        String output = text(data.get("output"));
+        if (StringUtils.isNotBlank(output)) {
+            out.append(output.stripTrailing());
+        }
+        String status = text(data.get("status"));
+        String sessionId = text(data.get("session_id"));
+        if (sessionId != null && isShellRunningStatus(status)) {
+            if (out.length() > 0) {
+                out.append('\n');
+            }
+            out.append("[session ").append(sessionId).append(" is still running; poll with write_stdin]");
+        } else if (sessionId != null && ("lost".equals(status) || "terminated".equals(status))) {
+            if (out.length() > 0) {
+                out.append('\n');
+            }
+            out.append("[session ").append(sessionId).append(" status: ").append(status).append(']');
+        }
+        appendIfNotZero(out, data, "exit_code", "exit_code");
+        appendIfNotZero(out, data, "command_exit_code", "command_exit_code");
+        if (Boolean.TRUE.equals(data.get("timed_out"))) {
+            out.append("\n[timed out]");
+        }
+        if (Boolean.TRUE.equals(data.get("truncated"))) {
+            out.append("\n[output truncated]");
+        }
+        String syncWarning = text(data.get("sync_warning"));
+        if (StringUtils.isNotBlank(syncWarning)) {
+            out.append("\nworkspace sync warning: ").append(syncWarning);
+        }
+        return out.length() == 0 ? "(no output)" : out.toString();
+    }
+
+    private static boolean isShellRunningStatus(String status) {
+        return "starting".equals(status)
+                || "running_command".equals(status)
+                || "syncing".equals(status)
+                || "exiting".equals(status);
     }
 
     // ---- code_mode ----

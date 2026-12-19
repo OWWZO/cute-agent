@@ -120,6 +120,15 @@
         LIMIT 1
     </select>
 
+    <select id="selectByTaskId" resultMap="BackgroundTaskMap">
+        SELECT *
+        FROM ai_agent_background_task
+        WHERE task_id = #{taskId}
+          AND deleted = 0
+        ORDER BY id DESC
+        LIMIT 1
+    </select>
+
     <select id="selectActiveByChildSessionId" resultMap="BackgroundTaskMap">
         SELECT *
         FROM ai_agent_background_task

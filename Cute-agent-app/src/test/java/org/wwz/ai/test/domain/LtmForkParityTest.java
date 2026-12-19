@@ -21,7 +21,7 @@ public class LtmForkParityTest {
     public void flushParityIsMemoryOnly() {
         ToolCollection tools = new ToolCollection();
         tools.addTool(new MemoryTool());
-        tools.addTool(new StubTool("bash"));
+        tools.addTool(new StubTool("exec_command"));
         tools.addTool(new StubTool("workspace_write"));
         LtmForkParity parity = LtmForkParity.forFlush(
                 "frozen-system",
@@ -35,13 +35,13 @@ public class LtmForkParityTest {
     public void reviewWhitelistIntersectsParentTools() {
         ToolCollection tools = new ToolCollection();
         tools.addTool(new MemoryTool());
-        tools.addTool(new StubTool("bash"));
+        tools.addTool(new StubTool("exec_command"));
         tools.addTool(new StubTool("workspace_write"));
         tools.addTool(new StubTool("WebSearch"));
         tools.addTool(new StubTool("skill_view"));
         Set<String> wl = LtmForkParity.resolveCuratorWhitelist(tools);
         Assert.assertTrue(wl.contains("memory"));
-        Assert.assertTrue(wl.contains("bash"));
+        Assert.assertTrue(wl.contains("exec_command"));
         Assert.assertTrue(wl.contains("workspace_write"));
         Assert.assertTrue(wl.contains("skill_view"));
         Assert.assertFalse(wl.contains("WebSearch"));
@@ -61,7 +61,7 @@ public class LtmForkParityTest {
         ToolCollection tools = new ToolCollection();
         tools.addTool(new MemoryTool());
         tools.addTool(new StubTool("WebSearch"));
-        tools.addTool(new StubTool("bash"));
+        tools.addTool(new StubTool("exec_command"));
         AgentContext ctx = AgentContext.builder()
                 .requestId("t1")
                 .toolDispatchWhitelist(LtmForkParity.resolveCuratorWhitelist(tools))
@@ -72,7 +72,7 @@ public class LtmForkParityTest {
         Object denied = tools.execute("WebSearch", Map.of(), ctx);
         Assert.assertTrue(String.valueOf(denied).contains("denied non-whitelisted tool"));
 
-        Object bashOk = tools.execute("bash", Map.of("command", "echo hi"), ctx);
+        Object bashOk = tools.execute("exec_command", Map.of("command", "echo hi"), ctx);
         Assert.assertFalse(String.valueOf(bashOk).contains("denied non-whitelisted tool"));
 
         Object memoryResult = tools.execute(MemoryTool.TOOL_NAME, Map.of(

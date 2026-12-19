@@ -67,6 +67,39 @@ public class ToolExecutionPipelineObservationTest {
     }
 
     @Test
+    public void runningShellSessionIsNotMarkedFailed() {
+        AgentContext context = AgentContext.builder().build();
+        Map<String, Object> running = new LinkedHashMap<>();
+        running.put("tool", "exec_command");
+        running.put("ok", Boolean.FALSE);
+        running.put("status", "running_command");
+        running.put("command_status", "running");
+        running.put("session_id", "sh_1");
+        running.put("output", "building");
+
+        ToolResultPayload normalized = ToolExecutionPipeline.normalizeToolResultPayload(
+                context,
+                "exec_command",
+                ToolResultPayload.fromData(running));
+
+        Assert.assertFalse(Boolean.TRUE.equals(normalized.getFailed()));
+
+        Map<String, Object> exited = new LinkedHashMap<>();
+        exited.put("tool", "exec_command");
+        exited.put("ok", Boolean.FALSE);
+        exited.put("status", "exited");
+        exited.put("exit_code", 2);
+        exited.put("output", "boom");
+
+        ToolResultPayload failed = ToolExecutionPipeline.normalizeToolResultPayload(
+                context,
+                "exec_command",
+                ToolResultPayload.fromData(exited));
+
+        Assert.assertTrue(Boolean.TRUE.equals(failed.getFailed()));
+    }
+
+    @Test
     public void unregisteredFailureKeepsLegacyJsonFallback() {
         AgentContext context = AgentContext.builder().build();
         Map<String, Object> detail = Map.of("type", "tool_error", "message", "boom");

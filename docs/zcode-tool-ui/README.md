@@ -175,6 +175,11 @@ MCP compact 结果在 ZCode 那边都是 UI sans，必须显式 `font-family: va
 | —（复合 `kind: executeGroup`） | `execute-group.tsx` | SquareTerminalIcon +「终端」+「N 个命令 / N 个失败 / N 个已停止」 | 列各条命令 | — |
 | —（复合 `kind: changesGroup`） | `changes-group.tsx` | PencilIcon +「更改」+「N 个文件 / N 个工具」 | 列各文件变更（`QueuedSummaryContent` 摘要滚动的主用例） | — |
 
+本项目终端族适配（2026-12-19）：`exec_command` / `write_stdin` / `code_execution` /
+`code_mode` / `host_cli` 各自拥有独立 `display.kind`，前端共用 `TerminalToolCall`
+但分别显示「执行命令 / 终端写入 / 运行 Python / 运行 JS / 主机 CLI」，不再共用旧的
+`bash / command` 展示类型。
+
 ### 3.2 待办 / 提问 / 计划 / 模式 / 上下文 / 技能
 
 | 触发工具 | renderer | 摘要行形态 | 展开区 | 本次 |
@@ -720,7 +725,8 @@ border-radius 9999px · min-height/min-width 32px · 色 var(--chat-border)
   / tab 条最左的动态按钮 / 内容区的 `FilePreview` 兜底分支全部删除；
   `ActionViewItemEnum`（含 `follow`）与 `actionViewOptions`、`defaultActiveActionView`
   一并删除（全仓已无消费者）。内容区现在**只由选中的 tab 决定**：
-  `resolveWorkspacePaneMode(tab?)` 返回 `empty` 即「宿主该收起工作区」。
+  `resolveWorkspacePaneMode(tab?)` 返回 `empty` 只表示瞬时没有选中 tab，
+  ActionView 会渲染工作区首页兜底，不再交给宿主据此收起工作区。
 - **点工具卡 → 开一个真实的任务预览 tab**（`kind: "task"`）：与文件 / source /
   子智能体详情**同一套挂载机制**，身份键 `taskTabKey(getStableTaskIdentity(task))`，
   重复点同一个任务只激活原 tab（复用 `openedAt`）。
@@ -730,9 +736,10 @@ border-radius 9999px · min-height/min-width 32px · 色 var(--chat-border)
   当渲染数据 —— 流式任务的 `resultMap`/`artifactRefs` 每秒都在补全。
 - **内容复用既有 `FilePreview`**（carousel + `ActionPanel` 路由），没有另写一套
   工具预览。`FilePreview` 的空任务分支改为 `return null`：空态卡必须不存在。
-- **无 tab 就收起工作区**：ActionView 每次 tab 数变化上报 `onTabsChange(count)`，
-  宿主只在 **`>0 → 0`** 时收起（`ChatView/workspaceTabSentinel.ts` 的
-  `decideWorkspaceTabCountChange`）。
+- **最后一个预览标签关闭 → 工作区首页兜底**：`removeWorkspaceTab()` 在列表将被
+  清空时补上单例 `workspace-home`（标题「工作区」）并选中它；`closeAllTabs()`
+  同样保留首页。只有用户点右上角「关闭工作区」、或首页本身作为唯一标签被关闭时
+  才收起面板；`onTabsChange(count)` 只同步宿主快照，不再有 `>0 → 0` 自动收起。
 - **原来的「自动跟随」保留下来，但落成真实 tab**：`showAction`（流里出现了值得看的
   任务）不再单独展开工作区 —— 工作区「有 tab 才有内容」，只展开不给 tab 就是空白面板。
   改由 `shouldAutoFollowWorkspaceTask()` 决定：**收起状态 + 有流式可渲染任务 + 本轮
@@ -751,16 +758,17 @@ border-radius 9999px · min-height/min-width 32px · 色 var(--chat-border)
   另一个 kind 的 tab 正预览同一文件就**就地顶替**它（位置不变），否则追加。
   source tab（补丁 / 内联文本）不参与去重，它是另一种视图，允许与文件 tab 并存。
 
-### 12.2 三个必须记住的时序约束（`workspaceTabSentinel.ts`）
+### 12.2 状态不变量（`workspaceFiles.ts` / `ActionView.tsx`）
 
-1. **首次上报的 0 不是关闭命令**：ActionView 挂载时 pending tab 的消费 effect 与
-   上报 effect 在同一次提交里，上报读到的是旧 state（0）。用 `hadTabs` 哨兵只认
-   `>0 → 0`。
-2. **并发打开意图优先**：「关最后一个 tab」与「点工具卡开新 tab」可能落在同一批
-   更新里，此时有 pending（task / agent / 目录 / source / 文件 / 覆盖层）就不收起。
-3. **收起时必须复位哨兵**：工作区收起 → ActionView 卸载，下次打开是全新的空 tab
-   列表，首次 0 不能被当成「又关光了」。`collapseWorkspace()` 统一复位
-   （`hadWorkspaceTabsRef` / `workspaceHasTabs` / `userClosedWorkspaceRef`）。
+1. **可见工作区不允许空白**：`active && openTabs.length === 0` 且没有 pending tab
+   时补上工作区首页；关闭最后一个预览 tab 也在同一批状态更新里补首页，不经过空白
+   渲染帧。
+2. **`empty` 不是收起信号**：`resolveWorkspacePaneMode(undefined)` 仍返回 `empty`
+   作为瞬时模型值，ActionView 用 `WorkspaceHomePanel` 兜底；ChatView 不再根据
+   tab 计数归零调用 `collapseWorkspace()`。
+3. **收起只由显式关闭触发**：右上角「关闭工作区」调用 `onClose()`；工作区首页是
+   唯一 tab 时关闭标签（或关闭全部）同样走 `onClose()`。收起保留 tab 缓存，
+   再次展开时恢复。
 
 `hasWorkspaceContent` 只认「有内容」的信号：`workspaceOpenRequested` /
 `workspaceHasTabs` / 覆盖层（thinking、桌面预览）/ 各种 pending 意图。

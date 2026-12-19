@@ -127,6 +127,35 @@ public final class ToolOutputSchemas {
         ), List.of("tool", "ok", "exit_code", "stdout", "stderr", "truncated", "timed_out", "duration_ms", "cwd"));
     }
 
+    public static Map<String, Object> execCommand() {
+        return shellSessionSchema();
+    }
+
+    public static Map<String, Object> writeStdin() {
+        return shellSessionSchema();
+    }
+
+    private static Map<String, Object> shellSessionSchema() {
+        return obj(props(
+                "tool", string(),
+                "ok", bool(),
+                "status", string(),
+                "command_status", string(),
+                "session_id", string(),
+                "command_id", string(),
+                "output", string(),
+                "cursor", integer(),
+                "exit_code", nullableInteger(),
+                "command_exit_code", nullableInteger(),
+                "truncated", bool(),
+                "timed_out", bool(),
+                "backend", string(),
+                "pty", bool(),
+                "cwd", string(),
+                "sync_warning", string()
+        ), List.of("tool", "ok", "status", "output", "cursor", "truncated", "timed_out", "cwd"));
+    }
+
     public static Map<String, Object> webSearch() {
         Map<String, Object> hit = obj(props(
                 "title", string(),

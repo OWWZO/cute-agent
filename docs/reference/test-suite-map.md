@@ -91,6 +91,8 @@ FR-033 指标补充：`Cute-agent-app/src/test/java/org/wwz/ai/test/application/
 
 第四十轮补充（2026-12-17）：`ui/src/components/agentTree/agentTreeLayout.test.ts` 追加根到叶的节点顺序断言，保护 Agent 树先展示根再展示子会话；`ui/src/components/TaskReview/TaskReviewReport.test.tsx` 保护 tree 范围按 `subject.sessions` / `subject.runCount` 展示，不再把整树误标成 1 个 Run；`ui/src/components/ChatView/SubAgentsPanel.test.tsx` 与 `ui/src/components/ChatView/layout.test.tsx` 保护智能体浮层收起和回放控制条不被遮挡。
 
+桌面控制去重补充（2026-12-19）：`Cute-agent-case/src/test/java/org/wwz/ai/application/agent/conversation/ConversationLiveProjectorTest.java` 的 `desktopControlHitlReplacesRunningRequestDesktopControlToolRow` 保护 HITL 让出后移除被取代的运行工具行；`ui/src/conversation/render/ConversationRowView.test.tsx` 保护时间线桌面控制行只渲染只读紧凑工具行、不出现操作按钮；`ui/src/components/ChatView/layout.test.tsx` 保护桌面控制完整卡片只在 dock 出现一次，并保留关闭桌面预览 tab 的事件链路。
+
 资源模板补充（2026-12-18）：`Cute-agent-infrastructure/src/test/java/org/wwz/ai/infrastructure/mcp/registry/McpRegistryResourceTemplateTest.java` 保护 `resources/templates/list` 分页发现、无 resources 能力跳过、失败降级、刷新替换与禁用清理；`Cute-agent-domain/src/test/java/org/wwz/ai/domain/agent/runtime/tool/common/mcp/ListMcpResourceTemplatesToolTest.java` 保护模型工具全局/单服务过滤、100 条截断、空结果与错误脱敏；`ToolObservationFormatterTest` 与 `ToolDisplayProjectorTest` 保护模板列表的紧凑观察文本和 `list` 卡片投影；`AgentToolCollectionFactoryTest` 保护工具注册和 PlanSolve 兜底白名单。
 
 第二十四轮补充：`Cute-agent-app/src/test/java/org/wwz/ai/test/application/auth/AuthApplicationServiceTest.java` 保护 refresh token 轮换与会话撤销；`evals/agent/tests/test_experiment.py` 与 `test_ab_runner.py` 保护实验指纹和 Cell 重试；`Cute-agent-infrastructure/src/test/java/org/wwz/ai/infrastructure/mcp/registry/McpCooldownProbeSchedulerTest.java` 与 `McpRegistryCooldownProbeTest.java` 保护 MCP 冷却探测与被动预热跳过冷却服务；`Cute-agent-app/src/test/java/org/wwz/ai/test/domain/DigitalEmployeePromptFormattingTest.java` 与 `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/AgentPromptContractStripTest.java` 保护提示词装配；`cute-tool/tests/test_e2b_session_sync_security.py` 与两个 `cute-tool/scripts/verify_e2b_session_context*.py` 保护 E2B 会话隔离。
@@ -99,7 +101,7 @@ FR-033 指标补充：`Cute-agent-app/src/test/java/org/wwz/ai/test/application/
 
 第二十六轮补充：`Cute-agent-app/src/test/java/org/wwz/ai/test/domain/RunBudgetFinalizationTest.java` 保护共享预算、工具硬门禁与最终答案预留；`evals/agent/tests/test_cache_efficiency_metrics.py` 保护 Trace 1.1 缓存效率口径；`Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/yield/PendingYieldToolCallsTest.java` 保护 HITL 让出 tool_call 配对；`Cute-agent-trigger/src/test/java/org/wwz/ai/trigger/http/browser/bsk/BskAuthSubProtocolInterceptorTest.java` 与 `BskHandshakeGatewayTest.java` 保护浏览器配对凭证链路。
 
-第二十七轮补充：`Cute-agent-app/src/test/java/org/wwz/ai/test/domain/HostCliPolicyTest.java` 与 `ShellAndWebSearchToolTest.java` 保护宿主 CLI 白名单、社交只读与远端 bash 边界；`evals/agent/tests/test_codex_adapter.py` 与 `test_compare_runner.py` 保护对照评测运行器；`ui/src/lib/webElementPicker/pickerScript.test.ts` 保护网页元素拾取脚本；启动装配没有独立单测，验收入口是启动日志与部署配置。
+第二十七轮补充：`Cute-agent-app/src/test/java/org/wwz/ai/test/domain/HostCliPolicyTest.java` 与 `ShellAndWebSearchToolTest.java` 保护宿主 CLI 白名单、社交只读与远端 WebSearch 边界；`evals/agent/tests/test_codex_adapter.py` 与 `test_compare_runner.py` 保护对照评测运行器；`ui/src/lib/webElementPicker/pickerScript.test.ts` 保护网页元素拾取脚本；启动装配没有独立单测，验收入口是启动日志与部署配置。
 
 第二十八轮补充：`Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/tasklist/SessionNotificationHubCleanupTest.java` 保护后台通知队列清理；`LlmModelFallbackChainTest.java`、`LlmRequestRetryTest.java`、`LlmRequestRetryCancellationTest.java` 与 `LlmFailureClassifierTest.java` 保护 LLM 三层恢复链；`test_compactbench_adapter.py`、`test_longmemeval_adapter.py` 与 `test_memoryagentbench_adapter.py` 保护连续性与记忆评测适配器。
 
@@ -116,6 +118,8 @@ FR-033 指标补充：`Cute-agent-app/src/test/java/org/wwz/ai/test/application/
 第三十四轮补充：工作区浏览工具由 `AbstractWorkspacePathToolTest.java`、`WorkspaceFileAccessToolTest.java`、`WorkspaceListDepthBoundaryTest.java`、`WorkspaceReadToolRelativePathTest.java`、`WorkspacePathsTest.java` 与 `WorkspaceRootLineageTest.java` 保护；活跃 Run 与后台任务由 `ActiveAgentRunRegistryTest.java`、`RunCancellationAbortTest.java`、`AgentRunInjectDegradeTest.java` 与 `SubAgentTreeQuotaTest.java` 保护；会话行投影由 `SessionProjectionServiceTest.java`、`ConversationLiveProjectorTest.java` 与 `conversationProjectionStore.test.ts` 保护；出站 URL 由 `OutboundUrlGuardTest.java` 与 `OutboundUrlGuardPinnedFetchTest.java` 保护；SSE 生命周期由 `SseEmitterAgentSessionStreamTest.java` 保护；工具入参由 `ToolArgsSecurityTest.java` 保护；评测来源与预算由 `test_benchmark_source.py` 与 `test_budget_policy.py` 保护。
 
 第三十五轮补充：`MemoryContextFenceTest.java`、`MemoryContextFenceSanitizeTest.java` 与 `LtmExtractionApplierTest.java` 保护长期记忆围栏与抽取；`AgentImageGenerationControllerTest.java`、`WorkspaceImageGenerationServiceTest.java`、`ImageGenerationBatchPersistenceServiceImplTest.java` 与 `utils.test.ts` 保护工作台图片生成与历史；`ToolArtifactRegistryTest.java` 与 `ToolArtifactRegistryDedupeTest.java` 保护产物去重身份；`DesktopPreviewPanel.test.tsx` 保护桌面预览 URL 安全。
+
+事件网关补充（2026-12-19）：`Cute-agent-app/src/test/java/org/wwz/ai/test/application/agent/events/EventIngestApplicationServiceTest.java` 保护 shell 完成事件的幂等入箱与提交后唤醒、非零退出码转失败、未知前台 completion 记 `IGNORED`、明确后台但任务缺失的 completion 保留 `FAILED` 重试、外部订阅 `INBOX_ONLY`/`WAKE_NOW` 路由、外部不可指定任意 `sessionId`、通用 WebHook 未注册类型拒绝与不可信内容包装；`Cute-agent-app/src/test/java/org/wwz/ai/test/trigger/events/EventGatewayAdaptersTest.java` 保护 HMAC 验签/防重放、GitHub 推送字段白名单与签名拒绝、通用 WebHook 验签；`cute-tool/tests/test_shell_completion_outbox.py` 保护历史 completion 迁移为 `delivered`、Outbox 回调成功/退避重试/4xx 死信/次数上限/requeue。
 
 第三十六轮补充：会话跟随与活投影由 `AgentStreamProjectionCompletionTest.java`、`AgentSessionStreamHubTest.java`、`SessionEventClockTest.java` 与前端 hooks 保护；工具 observation 由 `ToolObservationFormatterTest.java`、`ToolObservationBudgetTest.java`、`ToolObservationSerializerTest.java`、`ToolLlmObservationRuntimeTest.java`、`ReactTruncatedToolCallTest.java` 与 `toolOutputLimit.ts` 保护；HITL 三条链路由三组 ResumeApplicationServiceTest 和前端 services 保护；延迟启动由 `AgentRunLaunchGateTest.java` 保护；密码策略由 `AuthApplicationServiceTest.java` 保护；Inbox payload 由 `SessionInboxInjectReliabilityTest.java` 与 `SessionInboxWakeAdapterTest.java` 保护；Message 字段保真由 `MessageCopyOfTest.java` 保护。
 
@@ -143,7 +147,9 @@ FR-033 指标补充：`Cute-agent-app/src/test/java/org/wwz/ai/test/application/
 
 第四十六轮补充：`Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/agent/ReactEmptyCompletionTest.java` 保护空补全重试、连续空响应显式失败、无工具空终答失败和恢复调用上限；`Cute-agent-app/src/test/java/org/wwz/ai/test/domain/EvalBenchmarkBudgetTest.java` 保护无 `answerContract` 时空终答也必须进入恢复；`cute-tool/tests/test_workspace_mirror.py` 保护 baseline 上传可见性与远端空快照失败关闭；`evals/agent/tests/test_workbuddybench_docker_runner.py` 保护 verifier 删除证明与二进制补丁生成。
 
-第四十七轮补充：`Cute-agent-domain/src/test/java/org/wwz/ai/domain/agent/runtime/agent/ToolExecutionTruthfulnessTest.java` 增加 WebSearch 命中内容含 403 不误判、顶层 403 仍失败、失败摘要保留 stderr 与 `/tmp` 持久化提示；`DeepSearchToolSchemaTest.java` 保护 `reportFileName` 可选默认契约；`cute-tool/tests/test_sandbox_routes.py` 保护 `/bash` 未归类异常返回 `BASH_SANDBOX_FAILED`；`cute-tool/tests/test_bash_sandbox.py` 保护 reconcile 上传计入 `workspaceSync.uploaded`。
+第四十七轮补充：`Cute-agent-domain/src/test/java/org/wwz/ai/domain/agent/runtime/agent/ToolExecutionTruthfulnessTest.java` 增加 WebSearch 命中内容含 403 不误判、顶层 403 仍失败、失败摘要保留 stderr 与 `/tmp` 持久化提示；`DeepSearchToolSchemaTest.java` 保护 `reportFileName` 可选默认契约；`cute-tool/tests/test_sandbox_routes.py` 保护 `/code_execution` 结构化错误；`cute-tool/tests/test_bash_sandbox.py` 保护 reconcile 上传计入 `workspaceSync.uploaded`。
+
+第六十轮补充（shell session）：`cute-tool/tests/test_shell_session.py` 保护 pipe/PTY 启动、轮询、stdin、命令级同步、owner 校验、幂等终止与“前台完成不写 completion / 真后台完成才写 completion”；`Cute-agent-app/src/test/java/org/wwz/ai/test/domain/ExecCommandToolTest.java` 保护 `exec_command` 启动登记、前台终态不登记后台任务、`write_stdin` 终态收口与 `TaskStop(session_id)`；`ExecCommandToolIntentTest.java` 保护 `intent` 不进入沙箱请求体。
 
 第四十八轮补充（`get_data` 已退役）：`GetDataToolTest.java` 曾保护 `get_data` 阶段帧、跨线程 `toolCallId`、200 行预览截断与模型 observation 不含行数据，已随工具下线删除；`Nl2SqlQueryServiceTest.java` 继续保护 `execute_sql` 回调；`ToolObservationFormatterTest.java` 现保护 `run_sql` 的紧凑 CSV 元数据；`ui/src/components/ActionPanel/dataQueryModel.test.ts` 与 `streamState.test.ts` / `workspaceTabSentinel.test.ts` 已改按 `run_sql` 结果与工作区注意力断言。
 
@@ -1215,7 +1221,7 @@ FR-033 指标补充：`Cute-agent-app/src/test/java/org/wwz/ai/test/application/
   `memory` 投影为 `keyvalue`；`run_sql` 投影为 `table`；`ReadMcpResource` 投影为 `read`；
   图片生成 / OCR / 画布投影为 `artifacts`；browser 裸 JSON 不生成预览摘要；
   `TaskStop` 投影为 `task_stop`；`SendMessage` 的所有投递模式投影为 `message`；
-  `Agent` / `Task` 只有带真实派发身份才生成 Agent 卡；Bash / Search / Todo / Message /
+  `Agent` / `Task` 只有带真实派发身份才生成 Agent 卡；终端族五工具 / Search / Todo / Message /
   Plan / AskUser / Skill / MCP / List / Schema / Describe / Artifacts 只读
   `display.kind` 的封闭字段，未知字段在 wire 边界被丢弃。
 
@@ -1253,3 +1259,29 @@ FR-033 指标补充：`Cute-agent-app/src/test/java/org/wwz/ai/test/application/
   `ToolInvocationLedgerToolResultTest.java` 保护账本 `withoutBinary()` 审计投影；
   `evals/agent/src/cute_evals/tool_content.py` 及 task review / process view 测试保护
   Python 侧 `modelContent` 回退。
+
+### E2B Shell 会话恢复与文件流式传输（2026-12-19）
+
+- `cute-tool/tests/test_e2b_session_sync_resilience.py` 保护小文件批量/大文件独立成批、
+  `FileChunkStream` 重试可重复打开、`files.read(format="stream")` 流式落盘、size/hash
+  校验失败保留旧文件、异常清理临时文件和禁止 `format="bytes"` 回退。
+- `cute-tool/tests/test_bash_sandbox.py` 保护 skill 下载走流式并校验远端 `size` 与 `sha256`，
+  以及上传入口统一使用流式分类。
+- `cute-tool/tests/test_shell_session.py` 保护 `yield_time_ms` 观察窗口不因输出提前结束、
+  PTY sentinel 终态、前台完成不写 completion、后台完成/终止才写 completion、截断
+  cursor 只推进已返回字节、账本跨进程恢复（含后台标记）、恢复失败标记
+  `SHELL_SESSION_LOST`、owner 不匹配拒绝接管和重连 reader 代际竞态。
+- `cute-tool/tests/test_shell_process_cleanup.py` 保护进程归属五条件确认、PID 复用/缺标记/
+  cwd 越界/非后代转 `orphan_unconfirmed`、最深后代优先、只清理 confirmed 进程和
+  `commands.list` 仅作候选发现。
+- `Cute-agent-app/src/test/java/org/wwz/ai/test/domain/ExecCommandToolTest.java` 保护
+  运行中 `ok=false`、前台终态不登记后台任务、非零退出码后台任务转 `failed`、PTY 命令失败 `ok=false`；
+  `Cute-agent-domain/src/test/java/org/wwz/ai/domain/agent/runtime/tool/factory/ToolOutputSchemaTest.java`
+  保护 `exec_command` / `write_stdin` 输出 schema。
+- `cute-tool/tests/test_shell_session.py` 保护 PTY 输出过滤器：分段 OSC/CSI、shell 提示符、内部
+  wrapper 回显和 stdin echo 不进入 `output`，命令结果本身保持完整。
+- `Cute-agent-domain/src/test/java/org/wwz/ai/domain/agent/runtime/agent/ToolExecutionPipelineObservationTest.java`
+  保护 shell 会话运行中状态（`running_command`）不被 `ok=false` 误判失败；
+  `ToolDisplayProjectorTest` / `ui/src/components/Dialogue/tools/toolRegistry.test.ts`
+  保护 `exec_command` / `write_stdin` / `code_execution` / `code_mode` / `host_cli`
+  五个终端族 display kind 的独立投影与渲染。

@@ -96,10 +96,10 @@ public final class LtmPromptGuidance {
             "You can only call the memory tool. Other tools remain listed for request parity "
                     + "but will be denied at runtime — do not attempt them.";
 
-    /** Review fork：memory + skill 策展工具（workspace_*、skill_view、bash）。 */
+    /** Review fork：memory + skill 策展工具（workspace_*、skill_view、exec_command/write_stdin）。 */
     public static final String FORK_RUNTIME_TOOL_NOTE_CURATOR =
             "You may only call curator tools that succeed at runtime: memory, workspace_*, "
-                    + "skill_view, skills_search, and bash (Skill Creator / skill scripts). "
+                    + "skill_view, skills_search, and exec_command/write_stdin (Skill Creator / skill scripts). "
                     + "Other tools remain listed for request parity but will be denied — do not attempt them.";
 
     public static final String REVIEW_SKILL_GUIDANCE =
@@ -109,7 +109,7 @@ public final class LtmPromptGuidance {
                     + "  • Inspect with skill_view / skills_search / workspace_list|glob|grep|read under skills/\n"
                     + "  • Create or patch via workspace_write|edit on skills/<name>/SKILL.md "
                     + "(and scripts/, references/, templates/ as needed)\n"
-                    + "  • Or run Skill Creator via bash when that is the established workflow\n"
+                    + "  • Or run Skill Creator via exec_command when that is the established workflow\n"
                     + "Prefer: (1) patch a skill already used this session, (2) extend an existing "
                     + "class-level skill, (3) add support files, (4) create a new class-level skill.\n"
                     + "Skill names must be class-level — not one-off PR/error/session artifacts.\n"

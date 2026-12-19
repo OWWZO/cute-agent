@@ -42,6 +42,13 @@ cute:
   file-artifact:
     local-file-mode: register
     allowed-root: "{repoRoot}/cute-tool/skilloutput"
+  events:
+    # Python -> Java 内部事件回调共享密钥；留空时拒绝所有 /internal/events 请求
+    internal-secret: "${CUTE_INTERNAL_EVENT_SECRET:}"
+    # 外部 WebHook 各来源独立密钥
+    github-secret: "${CUTE_GITHUB_WEBHOOK_SECRET:}"
+    generic-secret: "${CUTE_GENERIC_WEBHOOK_SECRET:}"
+    timestamp-window-seconds: 300
 
 autobots:
   http:
@@ -133,7 +140,7 @@ autobots:
       max-list-entries: 200
       max-glob-results: 100
       max-grep-matches: 100
-      # 会话工作区 materialize + bash 执行 skill 脚本（需 workspace.enabled=true）
+      # 会话工作区 materialize + exec_command 执行 skill 脚本（需 workspace.enabled=true）
       sandbox-bash-enabled: true
       runtime-python: python
       bash-timeout-sec: 120

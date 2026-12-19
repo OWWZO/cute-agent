@@ -16,11 +16,11 @@ superseded_by:
 
 ## 它解决什么问题
 
-项目里有两类命令执行：远端 `bash` 在沙箱里跑整段 shell，`host_cli` 在宿主机 workspace 中调用白名单 CLI。两者的工作目录、权限、产物捕获和失败语义完全不同，混用会带来越权或误判。本文固化边界。
+项目里有两类命令执行：远端 `exec_command` / `write_stdin` 在沙箱里管理 shell 会话，`host_cli` 在宿主机 workspace 中调用白名单 CLI。两者的工作目录、权限、产物捕获和失败语义完全不同，混用会带来越权或误判。本文固化边界。
 
 ## 适用范围
 
-- `BashTool`：调用 cute-tool 的 bash 工具路径，在 local / e2b 远端沙箱执行。
+- `ExecCommandTool` / `WriteStdinTool`：调用 cute-tool 的 shell sessions 控制面，在 e2b 远端沙箱执行。
 - `HostCliTool`：调用宿主机已安装 CLI，不经过 shell。
 - `HostCliPolicy`：两类宿主入口共用的白名单、只读约束、超时和代理环境策略。
 
@@ -29,26 +29,29 @@ superseded_by:
 - 代码基线：`86e17304`
 - 核对日期：2026-11-29
 - 主要代码入口：
-  - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/tool/common/shell/BashTool.java`
+  - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/tool/common/shell/ExecCommandTool.java`
+  - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/tool/common/shell/WriteStdinTool.java`
   - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/tool/cli/HostCliTool.java`
   - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/tool/cli/HostCliPolicy.java`
 - 保护测试：
   - `Cute-agent-app/src/test/java/org/wwz/ai/test/domain/HostCliPolicyTest.java`
-  - `Cute-agent-app/src/test/java/org/wwz/ai/test/domain/ShellAndWebSearchToolTest.java`
+  - `Cute-agent-app/src/test/java/org/wwz/ai/test/domain/ExecCommandToolTest.java`
 
 ## 远端 Bash
 
-`BashTool` 不在 Java 本机执行命令。它把 `command`、`timeoutSeconds`、`workspaceRoot`、`ownerKey`、`disabledSkillNames`、`skillLibraryRoot` 和 `maxOutputChars` 发给 cute-tool 的远端 bash 路径；沙箱 cwd 是当前会话工作区，命令路径应使用相对路径，不能使用宿主绝对路径。
+`ExecCommandTool` 不在 Java 本机执行命令。它把 `command`、`cwd`、`workspaceRoot`、`ownerKey`、`scopeId`、`disabledSkillNames`、`skillLibraryRoot`、`tty`、`yieldTimeMs` 和 `timeoutSec` 发给 cute-tool 的 shell sessions 控制面；沙箱 cwd 是当前会话工作区，命令路径应使用相对路径，不能使用宿主绝对路径。
 
 身份来自 `SandboxOwnerResolver.resolve(context)`，缺少用户身份直接失败。workspace root 由 `WorkspacePaths.resolveSandboxRoot` 计算。若启用虚拟 skill 路径，还会带上 skill library root，并让脚本可调用 `skills/<name>/scripts/...`。
 
-默认超时和配置上限来自 `SkillRuntimeOptions`：描述里显示缺省 `120s`、上限 `600s`。HTTP 读 / call timeout 为 `660s`，连接 / 写超时 `60s`。
+默认超时和配置上限来自 `SkillRuntimeOptions`：缺省 `120s`、上限 `600s`。启动/轮询 HTTP 读超时为 `yieldTimeMs + 30s`，连接 / 写超时 `60s`。
 
 结果判定：
 
-- 有 FastAPI 风格 `message` 且没有 exitCode 字段时，视为通道错误。
-- `ok = !timedOut && exitCode == 0`；非零退出和超时是命令业务结果，但绝不能标记成功。
-- 返回字段包含 `exit_code`、`stdout`、`stderr`、`truncated`、`timed_out`、`duration_ms`、`cwd` 和可选的 `workspace_sync`。
+- 有 FastAPI 风格 `errorCode` 时，视为通道错误。
+- 快命令返回 `status=exited`、`exit_code`（PTY 快命令为 `status=idle` + `command_status=done`）；长命令返回 `status=running`、`session_id`，后续用 `write_stdin` 轮询/写入。
+- 只有长命令/真后台会话登记为后台任务并接收 completion；观察窗口内完成的前台结果不登记后台任务，也不产生 completion 回调。
+- 返回字段包含 `status`、`command_status`、`session_id`、`command_id`、`output`、`cursor`、`exit_code`、`command_exit_code`、`truncated`、`timed_out`、`backend`、`pty`、`cwd` 和可选 `sync_warning`。
+- PTY 的 `output` 只保留命令结果：会完整剥掉 OSC/CSI/控制序列、shell 提示符、命令回显和内部 wrapper 回显；PTY 包装命令启动时关闭终端 echo，因此 `write_stdin` 写入的输入不会重复出现在结果里。
 
 ## 宿主 CLI
 
@@ -71,7 +74,9 @@ superseded_by:
 
 ## 关键不变量
 
-- `bash` 只走远端沙箱，不在 Java 宿主机执行。
+- `exec_command` / `write_stdin` 只走远端沙箱，不在 Java 宿主机执行。
+- `exec_command` 总是新建会话；复用会话必须走 `write_stdin`。
+- 前台完成与后台任务的边界必须一致：观察窗口内完成不写 completion，真后台完成后才通过 Outbox 回调 Java。
 - `host_cli` 不经 shell，只允许白名单二进制。
 - 社交 CLI 写操作必须拒绝。
 - 超时 / 非零退出不能标记为成功。

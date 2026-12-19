@@ -13,11 +13,11 @@ public class LtmForkParityWhitelistTest {
     @Test
     public void mcpExposedCuratorToolIsIncludedInWhitelist() {
         ToolCollection parent = new ToolCollection();
-        parent.addMcpTool(McpToolInfo.builder().name("bash").build());
+        parent.addMcpTool(McpToolInfo.builder().name("exec_command").build());
         parent.addMcpTool(McpToolInfo.builder().name("unrelated_tool").build());
 
         Assert.assertTrue(LtmForkParity.forReview("sys", parent, java.util.List.of()).hasParentTools());
-        Assert.assertTrue(LtmForkParity.resolveCuratorWhitelist(parent).contains("bash"));
+        Assert.assertTrue(LtmForkParity.resolveCuratorWhitelist(parent).contains("exec_command"));
     }
 
     @Test

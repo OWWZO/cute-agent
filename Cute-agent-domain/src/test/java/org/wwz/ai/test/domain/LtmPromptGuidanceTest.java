@@ -50,7 +50,7 @@ public class LtmPromptGuidanceTest {
         Assert.assertTrue(LtmPromptGuidance.REVIEW_DIRECTIVE.contains(LtmPromptGuidance.REVIEW_SKILL_GUIDANCE));
         Assert.assertTrue(LtmPromptGuidance.REVIEW_DIRECTIVE.contains("skills/"));
         Assert.assertTrue(LtmPromptGuidance.REVIEW_DIRECTIVE.contains("Skill Creator")
-                || LtmPromptGuidance.REVIEW_DIRECTIVE.contains("bash"));
+                || LtmPromptGuidance.REVIEW_DIRECTIVE.contains("exec_command"));
         Assert.assertTrue(LtmPromptGuidance.REVIEW_DIRECTIVE.contains(LtmPromptGuidance.FORK_RUNTIME_TOOL_NOTE_CURATOR));
         Assert.assertTrue(LtmPromptGuidance.FLUSH_DIRECTIVE.contains("about to be compacted"));
         Assert.assertTrue(LtmPromptGuidance.FLUSH_DIRECTIVE.contains(LtmPromptGuidance.PRIORITY));

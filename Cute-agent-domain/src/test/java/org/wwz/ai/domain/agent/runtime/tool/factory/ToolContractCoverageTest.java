@@ -11,7 +11,7 @@ import org.wwz.ai.domain.agent.runtime.tool.BaseTool;
 import org.wwz.ai.domain.agent.runtime.tool.ToolCollection;
 import org.wwz.ai.domain.agent.runtime.tool.ToolObservationBudget;
 import org.wwz.ai.domain.agent.runtime.tool.ToolObservationSerializer;
-import org.wwz.ai.domain.agent.runtime.tool.common.shell.BashTool;
+import org.wwz.ai.domain.agent.runtime.tool.common.shell.ExecCommandTool;
 import org.wwz.ai.domain.agent.runtime.tool.contract.ToolContract;
 import org.wwz.ai.domain.agent.runtime.tool.contract.ToolContractRegistry;
 import org.wwz.ai.domain.agent.runtime.tool.contract.ToolResultBudgetPolicy;
@@ -86,7 +86,7 @@ public class ToolContractCoverageTest {
         Assert.assertEquals(30_000,
                 contractOf(tools, context, "workspace_read").getResultBudget().getMaxModelBytes());
         Assert.assertEquals(30_000,
-                ToolContractRegistry.resolve(newBashTool(), context)
+                ToolContractRegistry.resolve(newExecCommandTool(), context)
                         .getResultBudget().getMaxModelBytes());
     }
 
@@ -109,8 +109,8 @@ public class ToolContractCoverageTest {
     }
 
     @Test
-    public void bashDeclaresSystemScopeTimeoutAndCancellation() {
-        ToolContract bash = ToolContractRegistry.resolve(newBashTool(), null);
+    public void execCommandDeclaresSystemScopeTimeoutAndCancellation() {
+        ToolContract bash = ToolContractRegistry.resolve(newExecCommandTool(), null);
 
         Assert.assertTrue(bash.destructive());
         Assert.assertFalse(bash.readOnly());
@@ -255,9 +255,9 @@ public class ToolContractCoverageTest {
         return ToolContractRegistry.resolve(tool, context);
     }
 
-    private static BashTool newBashTool() {
+    private static ExecCommandTool newExecCommandTool() {
         SkillRuntimeOptions options = SkillRuntimeOptions.builder().build();
-        return new BashTool(options, new SkillVirtualPaths(options));
+        return new ExecCommandTool(options, new SkillVirtualPaths(options));
     }
 
     private static String sha256(String text) throws Exception {

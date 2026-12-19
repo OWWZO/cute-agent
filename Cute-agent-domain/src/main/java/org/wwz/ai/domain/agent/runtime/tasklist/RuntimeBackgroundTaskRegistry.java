@@ -100,6 +100,32 @@ public class RuntimeBackgroundTaskRegistry {
         return task;
     }
 
+    /**
+     * 用调用方指定的 id 登记后台 shell 会话，使 session_id 与任务 id 保持一致。
+     */
+    public RuntimeBackgroundTask registerShellSession(String sessionId,
+                                                      String command,
+                                                      String parentSessionId,
+                                                      String parentRequestId,
+                                                      String parentToolUseId) {
+        RuntimeBackgroundTask task = RuntimeBackgroundTask.builder()
+                .id(sessionId)
+                .type(RuntimeBackgroundTask.TYPE_LOCAL_SHELL)
+                .status(RuntimeBackgroundTask.STATUS_RUNNING)
+                .description(command)
+                .command(command)
+                .startedAtMs(System.currentTimeMillis())
+                .parentSessionId(parentSessionId)
+                .parentRequestId(parentRequestId)
+                .parentToolUseId(parentToolUseId)
+                .cancellation(new RunCancellation())
+                .build();
+        tasks.put(sessionId, task);
+        registrationOrder.put(sessionId, orderCounter.incrementAndGet());
+        persist(task);
+        return task;
+    }
+
     public RuntimeBackgroundTask registerLocalAgent(String description,
                                                     String agentType,
                                                     String prompt) {

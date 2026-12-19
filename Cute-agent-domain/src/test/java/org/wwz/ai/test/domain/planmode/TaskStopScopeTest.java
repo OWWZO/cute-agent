@@ -51,8 +51,8 @@ public class TaskStopScopeTest {
                 fixture.registry.findLatestByAgentId("grandchild").orElseThrow().getStatus());
 
         Map<String, Object> schema = new TaskStopTool().toParams();
-        Assert.assertEquals(java.util.List.of("agent_id"), schema.get("required"));
-        Assert.assertEquals(java.util.Set.of("agent_id"),
+        Assert.assertEquals(java.util.List.of(), schema.get("required"));
+        Assert.assertEquals(java.util.Set.of("agent_id", "session_id"),
                 ((Map<?, ?>) schema.get("properties")).keySet());
     }
 
@@ -75,7 +75,7 @@ public class TaskStopScopeTest {
                 Map.of("task_id", "child"), fixture.rootContext);
 
         Assert.assertEquals(Boolean.TRUE, payload.getFailed());
-        Assert.assertEquals("missing agent_id", payload.getErrorMsg());
+        Assert.assertEquals("invalid arguments", payload.getErrorMsg());
         Assert.assertEquals(RuntimeBackgroundTask.STATUS_RUNNING,
                 fixture.registry.findLatestByAgentId("child").orElseThrow().getStatus());
     }

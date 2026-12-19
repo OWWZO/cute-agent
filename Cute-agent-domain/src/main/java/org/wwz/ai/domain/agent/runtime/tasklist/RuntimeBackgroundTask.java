@@ -16,7 +16,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * 与 SessionTaskItem（Todo 列表）分离。
  */
 @Data
-@Builder
+@Builder(toBuilder = true)
 @NoArgsConstructor
 @AllArgsConstructor
 public class RuntimeBackgroundTask {

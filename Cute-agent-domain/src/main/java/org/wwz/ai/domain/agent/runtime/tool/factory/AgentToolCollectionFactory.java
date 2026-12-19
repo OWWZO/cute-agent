@@ -52,7 +52,8 @@ import org.wwz.ai.domain.agent.runtime.tool.common.mcp.ReadMcpResourceTool;
 import org.wwz.ai.domain.agent.runtime.tool.common.mcp.ToolCallTool;
 import org.wwz.ai.domain.agent.runtime.tool.common.mcp.ToolDescribeTool;
 import org.wwz.ai.domain.agent.runtime.tool.common.mcp.ToolSearchTool;
-import org.wwz.ai.domain.agent.runtime.tool.common.shell.BashTool;
+import org.wwz.ai.domain.agent.runtime.tool.common.shell.ExecCommandTool;
+import org.wwz.ai.domain.agent.runtime.tool.common.shell.WriteStdinTool;
 import org.wwz.ai.domain.agent.runtime.tool.common.skill.SkillViewTool;
 import org.wwz.ai.domain.agent.runtime.tool.common.skill.SkillsSearchTool;
 import org.wwz.ai.domain.agent.runtime.tool.deferred.DeferredToolCatalog;
@@ -709,9 +710,9 @@ public class AgentToolCollectionFactory {
         toolCollection.addTool(skillsSearchTool);
 
         if (skillRuntimeOptions.isSandboxBashEnabled() && workspaceService.isEnabled()) {
-            // 只发 HTTP 到 cute-tool /v1/tool/bash；本机不执行
-            BashTool bashTool = new BashTool(skillRuntimeOptions, skillVirtualPaths);
-            toolCollection.addTool(bashTool);
+            // 只发 HTTP 到 cute-tool /v1/shell；本机不执行，也不持有 E2B 句柄。
+            toolCollection.addTool(new ExecCommandTool(skillRuntimeOptions, skillVirtualPaths));
+            toolCollection.addTool(new WriteStdinTool(skillRuntimeOptions));
         }
     }
 

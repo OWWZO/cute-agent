@@ -25,6 +25,11 @@ public interface TasklistPersistencePort {
 
     Optional<RuntimeBackgroundTask> findBackgroundTask(String sessionId, String taskId);
 
+    /** 按 taskId 反查后台任务（shell session_id 即 taskId），不依赖内存 watch 表。 */
+    default Optional<RuntimeBackgroundTask> findBackgroundTaskById(String taskId) {
+        return Optional.empty();
+    }
+
     /** 直聊/唤醒按子会话反查仍在运行或等待的逻辑任务。 */
     default Optional<RuntimeBackgroundTask> findActiveBackgroundTaskByChildSessionId(String childSessionId) {
         return Optional.empty();

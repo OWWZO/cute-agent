@@ -189,14 +189,14 @@ public final class WorkBuddyToolPreflightCli {
                     workspace.resolve("test_preflight_target.py"));
             ledgerCheck(checks, context, "preflight-workspace_write");
 
-            if (tools.getToolMap().containsKey("bash")) {
-                invoke(checks, tools, context, "bash", Map.of(
+            if (tools.getToolMap().containsKey("exec_command")) {
+                invoke(checks, tools, context, "exec_command", Map.of(
                         "command", "python -c \"print('BASH_OK')\"",
                         "timeout_sec", 120));
             } else {
                 JSONObject skipped = new JSONObject(true);
-                skipped.put("name", "bash");
-                skipped.put("tool", "bash");
+                skipped.put("name", "exec_command");
+                skipped.put("tool", "exec_command");
                 skipped.put("status", "unavailable");
                 skipped.put("required", Boolean.FALSE);
                 checks.add(skipped);

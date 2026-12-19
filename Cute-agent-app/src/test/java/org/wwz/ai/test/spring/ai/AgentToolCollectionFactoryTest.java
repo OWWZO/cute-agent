@@ -103,8 +103,10 @@ public class AgentToolCollectionFactoryTest {
         Assert.assertTrue(toolCollection.getToolMap().containsKey("Agent"));
         Assert.assertFalse(toolCollection.getToolMap().containsKey("SendUserMessage"));
         Assert.assertFalse(toolCollection.getToolMap().containsKey("Brief"));
-        // workspace 未启用时不挂 bash；启用 workspace + sandboxBash 时见 shouldRegisterBashWhenWorkspaceEnabled
+        // workspace 未启用时不挂 shell 会话；启用 workspace + sandboxBash 时见 shouldRegisterBashWhenWorkspaceEnabled
         Assert.assertFalse(toolCollection.getToolMap().containsKey("bash"));
+        Assert.assertFalse(toolCollection.getToolMap().containsKey("exec_command"));
+        Assert.assertFalse(toolCollection.getToolMap().containsKey("write_stdin"));
         Assert.assertFalse(toolCollection.getToolMap().containsKey("PowerShell"));
         Assert.assertFalse(toolCollection.getToolMap().containsKey("WebSearch"));
         // standard 模式 + FQ 命名：mcp__{server}__{tool}
@@ -414,7 +416,9 @@ public class AgentToolCollectionFactoryTest {
 
          Assert.assertTrue(toolCollection.getToolMap().containsKey("skill_view"));
          Assert.assertTrue(toolCollection.getToolMap().containsKey("skills_search"));
-        Assert.assertTrue(toolCollection.getToolMap().containsKey("bash"));
+        Assert.assertTrue(toolCollection.getToolMap().containsKey("exec_command"));
+        Assert.assertTrue(toolCollection.getToolMap().containsKey("write_stdin"));
+        Assert.assertFalse(toolCollection.getToolMap().containsKey("bash"));
     }
 
     @Test

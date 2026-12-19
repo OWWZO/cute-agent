@@ -59,7 +59,7 @@ WebSearch 的 provider 顺序、凭证回退与结果契约见 `docs/reference/w
 |---|---|---|
 | `Agent` | `common/AgentDispatchTool.java` | 派发子 Agent |
 | `TodoWrite` | `common/planmode/TodoWriteTool.java` | 整表替换会话任务清单；详见 `docs/reference/session-todo-contract.md` |
-| `TaskStop` | `common/planmode/TaskStopTool.java` | 按 `agent_id`（子 Agent 的 `agentId`）停止自己的直接子 Agent；模型面不暴露 `recursive` |
+| `TaskStop` | `common/planmode/TaskStopTool.java` | `agent_id` 停止自己的直接子 Agent；`session_id` 停止 shell 会话；两者二选一 |
 | `AgentList` | `common/planmode/AgentListTool.java` | 只读按需查询当前 Agent 的直接子 Agent；保留原参数/返回/逻辑 |
 | `SendMessage` | `common/planmode/SendMessageTool.java` | 给运行中的 Agent 排队/注入消息，或后台续跑已结束 Agent |
 | `EnterPlanMode` / `ExitPlanMode` | `common/planmode/` | 进入/退出计划模式 |
@@ -73,7 +73,7 @@ WebSearch 的 provider 顺序、凭证回退与结果契约见 `docs/reference/w
 - **不写临时产物**：不创建 `cute-agents/<sessionId>/<agentId>/`，不写 `metadata.json` / `output.txt` / `task.output`，模型可见 JSON 与文本都不含 `outputFile` / `canReadOutputFile` / `output_file`；后台状态复用任务表、Session Inbox、SSE 和前端投影。
 - **模型可见文本**：前台对齐 ZCode `completed` 文本（正文、`agentId` 提示和 `<usage>`，空输出用 `(Subagent completed but returned no output.)`）；后台对齐 ZCode 无文件分支，以 `Async agent launched successfully.` 开头并明确要求简报后结束本轮。
 - **SendMessage**：`to` / `summary` / `message` 均必填；输出 `status`、`messageId`、`agentId`、`delivery`（`queued` / `steered` / `resumed_background`）、`message`，续跑时附 `taskId`；失败返回 `status: "failed"` 与 `error`。
-- **TaskStop**：模型 schema 只有必填 `agent_id`（子 Agent 的 `agentId`），不暴露 `recursive`，也不保留旧 `task_id` 别名。成功返回 `message`、`agentId`、`task_type`。
+- **TaskStop**：模型 schema 接受 `agent_id` 或 `session_id`，两者必须二选一；不暴露 `recursive`，也不保留旧 `task_id` 别名。停止子 Agent 返回 `message`、`agentId`、`task_type`；停止 shell 返回 `message`、`sessionId`、`task_type=local_shell`。
 - **AgentList**：保留全部执行逻辑、参数与返回结构，仅在工具描述中说明“按需查询，不要为了等待后台结果反复轮询”；后台完成由通知独立承载。
 - **工具卡展示归类**：只有 `Agent` / `Task` 带真实派发身份（`agentId` 或 `childSessionId`）时才投影为 `display.kind=agent`；`AgentList` 走 `list`，`TaskStop` 走 `task_stop`；`SendMessage` 的 `queued` / `steered` / `resumed_background` / 失败统一投影为 `message`，由消息卡展示目标、摘要、正文与投递状态。
 - `skills_search` / `list_data_sources` / `recall_schema` / `ToolSearch` / `ListMcpResources` / `ListMcpResourceTemplates` / `session_search` / `get_ui_components` 投影为 `list`；`get_model_schema` 投影为 `schema`；`ToolDescribe` 投影为 `describe`；`memory` 投影为 `keyvalue`；`run_sql` 投影为 `table`；`ReadMcpResource` 投影为 `read`；`image_generation` / `image_generation_tool` / `image_ocr` / `canvas_publish` 投影为 `artifacts`。参数与原始 JSON 只进二级「调用详情」，对象参数按字段展示。
@@ -103,7 +103,13 @@ WebSearch 的 provider 顺序、凭证回退与结果契约见 `docs/reference/w
 | `workspace_glob` | `workspace/WorkspaceGlobTool.java` | glob 匹配 |
 | `workspace_grep` | `workspace/WorkspaceGrepTool.java` | 文本搜索 |
 | `code_mode` | `codemode/CodeModeTool.java` | JavaScript 编排（仅 JS；内部命令失败只记录，不改外层状态） |
-| `bash` | `common/shell/BashTool.java` | shell 执行 |
+| `exec_command` | `common/shell/ExecCommandTool.java` | 启动 shell 会话；最多观察 `yield_time_ms`，未结束返回 `session_id` |
+| `write_stdin` | `common/shell/WriteStdinTool.java` | 轮询增量输出、写 stdin 或向 idle PTY 继续发命令 |
+
+终端族工具卡展示：`exec_command` 投影为 `display.kind=exec_command`（执行命令）、
+`write_stdin` 为 `write_stdin`（终端写入）、`code_execution` 为 `code_execution`
+（运行 Python）、`code_mode` 为 `code_mode`（运行 JS）、`host_cli` 为 `host_cli`
+（主机 CLI）。每个工具使用独立投影器和独立 kind，不再共用旧 `bash / command` 展示类型。
 
 ### Skill
 
@@ -184,7 +190,7 @@ Java 负责只读 SQL 校验、JDBC 执行、CSV 落盘与 artifact 登记。`ru
 - 是否需要 ToolSearch / ToolDescribe 发现？
 - **必须**补 `ToolObservationFormatter` 投影器：本地工具漏登记时 `ToolObservationCoverageTest` 会失败，工厂启动时也会 `log.warn`。外部 MCP / 动态工具不需要静态投影器，由 L0 信封剥离兜底。
 - **必须**确认工具卡展示走 `ToolDisplayProjector`：新增工具要么落到已有 display kind
-  （`text/list/schema/describe/keyvalue/table/command/bash/file_diff/read/browser/deep_search/agent/artifacts/mcp`），要么显式
+  （`text/list/schema/describe/keyvalue/table/exec_command/write_stdin/code_execution/code_mode/host_cli/file_diff/read/browser/deep_search/agent/artifacts/mcp`），要么显式
   使用 `text`；前端不得再从 `tool_result` 原文猜卡片类型。MCP 工具名必须保持
   `mcp__{server}__{tool}`。
 - **必须**补 `contract(AgentContext)` 声明；`ToolContractCoverageTest` 会校验契约完整性、预算值与 Plan Mode 一致性。

@@ -17,7 +17,7 @@ public final class LtmForkParity {
 
     /**
      * Background review 策展候选工具（再与父会话实际 tools 取交集）。
-     * skill 创作路径：workspace_* / skill_view / skills_search / bash（Skill Creator）。
+     * skill 创作路径：workspace_* / skill_view / skills_search / exec_command / write_stdin（Skill Creator）。
      */
     public static final Set<String> CURATOR_CANDIDATE_TOOLS = Set.of(
             "memory",
@@ -29,7 +29,8 @@ public final class LtmForkParity {
             "workspace_grep",
             "skill_view",
             "skills_search",
-            "bash"
+            "exec_command",
+            "write_stdin"
     );
 
     private final String frozenSystemPrompt;

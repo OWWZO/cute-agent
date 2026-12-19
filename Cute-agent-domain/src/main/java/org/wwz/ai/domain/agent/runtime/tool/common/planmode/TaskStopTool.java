@@ -12,6 +12,11 @@ import org.wwz.ai.domain.agent.runtime.tasklist.RuntimeBackgroundTask;
 import org.wwz.ai.domain.agent.runtime.tool.BaseTool;
 import org.wwz.ai.domain.agent.runtime.tool.ToolArgs;
 import org.wwz.ai.domain.agent.runtime.tool.ToolResultPayload;
+import org.wwz.ai.domain.agent.runtime.tool.common.shell.session.RemoteHttpShellSessionBackend;
+import org.wwz.ai.domain.agent.runtime.tool.common.shell.session.ShellInputRequest;
+import org.wwz.ai.domain.agent.runtime.tool.common.shell.session.ShellSessionBackend;
+import org.wwz.ai.domain.agent.runtime.tool.common.shell.session.ShellSessionException;
+import org.wwz.ai.domain.agent.runtime.tool.common.shell.session.ShellToolSupport;
 import org.wwz.ai.domain.agent.runtime.tool.contract.ToolContract;
 import org.wwz.ai.domain.agent.runtime.tool.contract.ToolContracts;
 import org.wwz.ai.domain.agent.runtime.tool.contract.ToolOutputSchemas;
@@ -29,6 +34,8 @@ import java.util.Optional;
 @Slf4j
 public class TaskStopTool implements BaseTool {
 
+    private final ShellSessionBackend shellSessionBackend = new RemoteHttpShellSessionBackend();
+
     @Override
     public String getName() {
         return TaskToolNames.TASK_STOP;
@@ -45,10 +52,10 @@ public class TaskStopTool implements BaseTool {
     public String getDescription() {
         return """
 
-                - Stops a running child Agent by its agentId
-                - Takes an agent_id parameter identifying the child Agent to stop
+                - Stops a running child Agent by its agentId, or a running shell session by its session_id
+                - Provide exactly one of agent_id / session_id
                 - Returns a success or failure status
-                - Use this tool when you need to terminate a long-running child Agent
+                - Use this tool when you need to terminate a long-running child Agent or exec_command session
                 """;
     }
 
@@ -58,13 +65,18 @@ public class TaskStopTool implements BaseTool {
         agentId.put("type", "string");
         agentId.put("description", "The agentId of the child Agent to stop");
 
+        Map<String, Object> sessionId = new LinkedHashMap<>();
+        sessionId.put("type", "string");
+        sessionId.put("description", "The session_id returned by exec_command");
+
         Map<String, Object> properties = new LinkedHashMap<>();
         properties.put("agent_id", agentId);
+        properties.put("session_id", sessionId);
 
         Map<String, Object> parameters = new LinkedHashMap<>();
         parameters.put("type", "object");
         parameters.put("properties", properties);
-        parameters.put("required", List.of("agent_id"));
+        parameters.put("required", List.of());
         return parameters;
     }
 
@@ -73,12 +85,18 @@ public class TaskStopTool implements BaseTool {
         try {
             Map<String, Object> params = ToolArgs.map(input);
             String requestedAgentId = ToolArgs.str(params.get("agent_id"));
-            if (StringUtils.isBlank(requestedAgentId)) {
+            String requestedSessionId = ToolArgs.str(params.get("session_id"));
+            boolean hasAgent = StringUtils.isNotBlank(requestedAgentId);
+            boolean hasSession = StringUtils.isNotBlank(requestedSessionId);
+            if (hasAgent == hasSession) {
                 return ToolResultPayload.failure(
-                        "TaskStop 失败：agent_id 必填",
-                        "TaskStop 失败：agent_id 必填",
+                        "TaskStop 失败：agent_id 与 session_id 必须二选一",
+                        "TaskStop 失败：agent_id 与 session_id 必须二选一",
                         null,
-                        "missing agent_id");
+                        "invalid arguments");
+            }
+            if (hasSession) {
+                return stopShellSession(requestedSessionId, context);
             }
             Optional<RuntimeBackgroundTask> existing =
                     context.requireBackgroundTasks().findLatestByAgentId(requestedAgentId);
@@ -141,5 +159,50 @@ public class TaskStopTool implements BaseTool {
             String msg = "TaskStop 失败：" + (e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage());
             return ToolResultPayload.failureFrom(msg, null);
         }
+    }
+
+    private Object stopShellSession(String sessionId, AgentContext context) {
+        Optional<RuntimeBackgroundTask> existing =
+                context.requireBackgroundTasks().get(sessionId);
+        if (existing.isEmpty()) {
+            String message = "TaskStop 失败：没有 session_id=" + sessionId + " 的 shell 会话";
+            return ToolResultPayload.failure(message, message, null, "not_found");
+        }
+        RuntimeBackgroundTask task = existing.get();
+        if (!RuntimeBackgroundTask.TYPE_LOCAL_SHELL.equalsIgnoreCase(task.getType())) {
+            String message = "TaskStop 失败：session_id=" + sessionId + " 不是 shell 会话";
+            return ToolResultPayload.failure(message, message, null, "not_shell");
+        }
+        if (StringUtils.isNotBlank(task.getParentSessionId())
+                && !StringUtils.equals(task.getParentSessionId(), context.getSessionId())) {
+            String message = "TaskStop 失败：该 shell 会话不属于当前会话";
+            return ToolResultPayload.failure(message, message, null, "not_owned");
+        }
+        if (!RuntimeBackgroundTask.STATUS_RUNNING.equals(task.getStatus())) {
+            String message = "TaskStop 失败：该 shell 会话非 running 状态（"
+                    + task.getStatus() + "）";
+            return ToolResultPayload.failure(message, message, null, "not_running");
+        }
+        try {
+            shellSessionBackend.terminate(ShellInputRequest.builder()
+                    .sessionId(sessionId)
+                    .ownerKey(ShellToolSupport.requireOwner(context))
+                    .scopeId(context.fileScopeId())
+                    .reason("task_stop")
+                    .build(), context);
+        } catch (ShellSessionException e) {
+            String message = "TaskStop 失败：无法停止 shell 会话: " + e.getMessage();
+            return ToolResultPayload.failure(message, message, null, e.getErrorCode());
+        }
+        context.requireBackgroundTasks().stop(sessionId);
+        Map<String, Object> fields = new LinkedHashMap<>();
+        fields.put("message", "Successfully stopped shell session: " + sessionId);
+        fields.put("sessionId", sessionId);
+        fields.put("task_type", RuntimeBackgroundTask.TYPE_LOCAL_SHELL);
+        String command = StringUtils.trimToNull(task.getCommand());
+        if (command != null) {
+            fields.put("command", command);
+        }
+        return ToolResultPayload.fromData(fields);
     }
 }

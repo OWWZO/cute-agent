@@ -6,7 +6,7 @@ owner: wwz
 created: 2026-11-29
 last_reviewed: 2026-11-29
 verified_commit: 86e17304
-scope: bash + code_execution + code_mode + browser + agent_browser + host_cli
+scope: exec_command + write_stdin + code_execution + code_mode + browser + agent_browser + host_cli
 source_zread:
 supersedes:
 superseded_by:
@@ -20,7 +20,7 @@ superseded_by:
 
 ## 适用范围
 
-- `bash`
+- `exec_command` / `write_stdin`
 - `code_execution`
 - `code_mode`
 - `browser`
@@ -33,7 +33,8 @@ superseded_by:
 - 核对日期：2026-11-29
 - 主要代码入口：
   - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/tool/ToolCallIntentSchema.java`
-  - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/tool/common/shell/BashTool.java`
+  - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/tool/common/shell/ExecCommandTool.java`
+  - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/tool/common/shell/WriteStdinTool.java`
   - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/tool/codemode/CodeModeTool.java`
   - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/tool/cli/HostCliTool.java`
   - `ui/src/components/Dialogue/tools/toolMeta.ts`

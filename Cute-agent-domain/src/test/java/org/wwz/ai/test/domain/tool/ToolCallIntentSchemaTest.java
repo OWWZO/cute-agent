@@ -9,7 +9,7 @@ import org.wwz.ai.domain.agent.runtime.tool.browser.BrowserTool;
 import org.wwz.ai.domain.agent.runtime.tool.cli.HostCliTool;
 import org.wwz.ai.domain.agent.runtime.tool.codemode.CodeModeTool;
 import org.wwz.ai.domain.agent.runtime.tool.common.CodeExecutionTool;
-import org.wwz.ai.domain.agent.runtime.tool.common.shell.BashTool;
+import org.wwz.ai.domain.agent.runtime.tool.common.shell.ExecCommandTool;
 
 import java.util.List;
 import java.util.Map;
@@ -20,7 +20,7 @@ public class ToolCallIntentSchemaTest {
     @SuppressWarnings("unchecked")
     public void codeToolsExposeRequiredIntent() {
         List<BaseTool> tools = List.of(
-                new BashTool(null, null),
+                new ExecCommandTool(null, null),
                 new CodeExecutionTool(),
                 new CodeModeTool(null),
                 new BrowserTool(),
@@ -44,7 +44,7 @@ public class ToolCallIntentSchemaTest {
 
     @Test
     public void toolDescriptionsExplainIntent() {
-        Assert.assertTrue(new BashTool(null, null).getDescription()
+        Assert.assertTrue(new ExecCommandTool(null, null).getDescription()
                 .contains(ToolCallIntentSchema.FIELD));
         Assert.assertTrue(new CodeExecutionTool().getDescription()
                 .contains(ToolCallIntentSchema.FIELD));

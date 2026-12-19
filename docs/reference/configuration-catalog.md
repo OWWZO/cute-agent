@@ -4,7 +4,7 @@ type: reference
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-12-14
+last_reviewed: 2026-12-19
 verified_commit: 86e17304
 scope: application yml + configuration properties
 source_zread:
@@ -46,6 +46,7 @@ superseded_by:
 | `spring.*` | Spring Boot | Web、AI none、multipart、profile |
 | `management.*` | Spring Boot Actuator | health/info/metrics/prometheus |
 | `cute.file-artifact` | artifact 配置 | 本地文件模式与 allowed root |
+| `cute.events` | `EventGatewayProperties` | 内部事件回调与外部 WebHook 共享密钥、时间窗 |
 | `cute.opencli` | `OpenCliProperties` | OpenCLI 工具 |
 | `cute.host-cli` | `HostCliProperties` | host CLI |
 | `cute.code-mode` | `CodeModeProperties` | Code Mode 执行 |
@@ -83,6 +84,25 @@ Agent Window 的窗口/会话行为由浏览器扩展读取 `chrome.storage.loca
 | `maxWindows` | `5` | 每个用户最多允许的 Agent Window 数量；超过返回 `window_limit_reached` |
 
 扩展代码入口：`Cute-BrowserStack/BrowserSkill/apps/extension/src/lib/agent-window-preferences.ts`、`session-manager/window-manager.ts`。当前没有独立设置 UI，写入 storage 后由 `entrypoints/background.ts` 的 storage 监听即时生效。
+
+### cute-tool E2B 同步与 Shell 环境变量
+
+| 环境变量 | 默认值 | 作用 |
+|---|---|---|
+| `E2B_FILE_UPLOAD_MAX_BYTES` | `524288`（512 KiB，最小 64 KiB） | 小文件批量上传体积阈值；超过该值的单文件独立成批走流式上传 |
+| `E2B_FILE_UPLOAD_CHUNK_BYTES` | `65536`（64 KiB，范围 16 KiB–4 MiB） | 大文件流式上传的本地分块大小 |
+| `E2B_FILE_UPLOAD_TIMEOUT_SEC` | `300`（最小 60） | 单次上传请求超时 |
+| `E2B_SYNC_MAX_FILE_BYTES` | `419430400`（400 MiB） | workspace 单文件同步上限；超大本地文件拒绝上传，超大远端文件只告警并跳过下载 |
+| `E2B_WORKSPACE_DELETE_SYNC_ENABLED` | `true` | 是否在 workspace reconcile 中传播删除 |
+| `E2B_SYNC_HASH_ON_MISMATCH` | `false` | 同 size + mtime 时是否额外做全量 SHA-256 复核 |
+| `E2B_SANDBOX_DB_PATH` | 回退 `SQLITE_DB_PATH` 或 `autobots.db` | SQLite 账本位置；同时保存 `e2b_shell_session` / `e2b_shell_completion` |
+| `CUTE_JAVA_INGEST_URL` | 空（关闭主动回调） | Python 回调 Java 的基地址，如 `http://127.0.0.1:8100`；留空时只靠 Java 30 秒低频补投 |
+| `CUTE_INTERNAL_EVENT_SECRET` | 空（拒绝所有内部事件） | Python 与 Java 共享的内部事件 HMAC 密钥；Java 读 `cute.events.internal-secret` |
+| `CUTE_GITHUB_WEBHOOK_SECRET` | 空（拒绝 GitHub WebHook） | GitHub WebHook 验签密钥，对应 `cute.events.github-secret` |
+| `CUTE_GENERIC_WEBHOOK_SECRET` | 空（拒绝通用 WebHook） | 通用 HMAC WebHook 密钥，对应 `cute.events.generic-secret` |
+| `CUTE_COMPLETION_MAX_ATTEMPTS` | `10` | Python completion Outbox 最大投递次数，超过进入 `dead` |
+
+Shell 会话的 `yield_time_ms` 是观察窗口，不是完成判据；`E2B_FILE_UPLOAD_*` 只影响文件传输，不改变沙箱 TTL 或暂停策略。
 
 ## 关键默认与不变量
 

@@ -761,10 +761,32 @@ final class ToolExecutionPipeline {
     }
 
     static String toolFailureSignal(String toolName, Object data, String rawText) {
+        if (isShellSessionInProgress(toolName, data)) {
+            return null;
+        }
         if (isWebSearchTool(toolName) || isWebFetchTool(toolName)) {
             return topLevelFailureSignal(data, rawText);
         }
         return toolFailureSignal(data, rawText, true);
+    }
+
+    private static boolean isShellSessionInProgress(String toolName, Object data) {
+        if (!"exec_command".equalsIgnoreCase(toolName)
+                && !"write_stdin".equalsIgnoreCase(toolName)) {
+            return false;
+        }
+        if (!(data instanceof Map<?, ?> map)) {
+            return false;
+        }
+        String status = map.get("status") == null
+                ? "" : String.valueOf(map.get("status")).toLowerCase();
+        String commandStatus = map.get("command_status") == null
+                ? "" : String.valueOf(map.get("command_status")).toLowerCase();
+        return switch (status) {
+            case "starting", "running", "running_command", "queued", "syncing", "exiting" -> true;
+            case "idle" -> !"done".equals(commandStatus);
+            default -> false;
+        };
     }
 
     /**

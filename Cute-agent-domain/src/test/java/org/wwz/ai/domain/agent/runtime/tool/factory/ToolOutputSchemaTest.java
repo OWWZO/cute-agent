@@ -7,7 +7,8 @@ import org.junit.rules.TemporaryFolder;
 import org.wwz.ai.domain.agent.runtime.agent.AgentContext;
 import org.wwz.ai.domain.agent.runtime.tool.ToolCollection;
 import org.wwz.ai.domain.agent.runtime.tool.ToolResultPayload;
-import org.wwz.ai.domain.agent.runtime.tool.common.shell.BashTool;
+import org.wwz.ai.domain.agent.runtime.tool.common.shell.ExecCommandTool;
+import org.wwz.ai.domain.agent.runtime.tool.common.shell.WriteStdinTool;
 import org.wwz.ai.domain.agent.runtime.tool.common.skill.SkillViewTool;
 import org.wwz.ai.domain.agent.runtime.tool.common.skill.SkillsSearchTool;
 import org.wwz.ai.domain.agent.runtime.tool.contract.ToolContract;
@@ -53,7 +54,8 @@ public class ToolOutputSchemaTest {
             "workspace_list",
             "workspace_glob",
             "workspace_grep",
-            "bash",
+            "exec_command",
+            "write_stdin",
             "WebSearch",
             "WebFetch",
             "TodoWrite",
@@ -107,10 +109,17 @@ public class ToolOutputSchemaTest {
                 "tool", "workspace_grep", "ok", true, "path", "src", "pattern", "abc",
                 "matches", List.of(map("path", "a.txt", "line", 1, "text", "abc"))));
 
-        assertMatches(tools, "bash", map(
-                "tool", "bash", "ok", true, "exit_code", 0, "stdout", "hi", "stderr", "",
-                "truncated", false, "timed_out", false, "duration_ms", 12, "cwd", ".",
-                "produced_files", List.of(map("file_name", "a.txt", "relative_path", "a.txt", "file_size", 2))));
+        assertMatches(tools, "exec_command", map(
+                "tool", "exec_command", "ok", false, "status", "running",
+                "command_status", "running", "session_id", "sh_1", "command_id", "cmd_1",
+                "output", "hi", "cursor", 2, "truncated", false, "timed_out", false,
+                "backend", "e2b-pipe", "pty", false, "cwd", "."));
+        assertMatches(tools, "write_stdin", map(
+                "tool", "write_stdin", "ok", true, "status", "exited",
+                "command_status", "done", "session_id", "sh_1", "command_id", "cmd_1",
+                "output", "done", "cursor", 4, "exit_code", 0,
+                "truncated", false, "timed_out", false, "backend", "e2b-pipe",
+                "pty", false, "cwd", "."));
         assertMatches(tools, "WebSearch", map(
                 "tool", "web_search", "ok", true, "query", "q", "provider", "exa", "durationSec", 0.5,
                 "hits", List.of(map("title", "t", "url", "https://example.com", "snippet", "s")),
@@ -245,7 +254,8 @@ public class ToolOutputSchemaTest {
     private static ToolCollection coreToolCollection() {
         ToolCollection tools = MaximalToolCollectionFixture.build();
         SkillRuntimeOptions options = SkillRuntimeOptions.builder().build();
-        tools.addTool(new BashTool(options, new SkillVirtualPaths(options)));
+        tools.addTool(new ExecCommandTool(options, new SkillVirtualPaths(options)));
+        tools.addTool(new WriteStdinTool(options));
         tools.addTool(new SkillViewTool(null, null, null, null, options));
         tools.addTool(new SkillsSearchTool(null));
         return tools;

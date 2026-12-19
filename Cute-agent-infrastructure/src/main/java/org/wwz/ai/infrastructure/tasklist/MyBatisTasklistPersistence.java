@@ -97,6 +97,15 @@ public class MyBatisTasklistPersistence implements TasklistPersistencePort {
     }
 
     @Override
+    public Optional<RuntimeBackgroundTask> findBackgroundTaskById(String taskId) {
+        if (StringUtils.isBlank(taskId)) {
+            return Optional.empty();
+        }
+        BackgroundTaskPO row = backgroundTaskDao.selectByTaskId(taskId.trim());
+        return Optional.ofNullable(toBackgroundTask(row));
+    }
+
+    @Override
     public Optional<RuntimeBackgroundTask> findActiveBackgroundTaskByChildSessionId(String childSessionId) {
         if (StringUtils.isBlank(childSessionId)) {
             return Optional.empty();
