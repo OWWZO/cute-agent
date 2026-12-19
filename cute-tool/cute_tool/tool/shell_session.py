@@ -1,0 +1,1834 @@
+# -*- coding: utf-8 -*-
+"""Codex 式 shell 会话：pipe / PTY 两种后端，Java 只持有 session_id。
+
+Java 侧只做控制面，真正的 E2B CommandHandle、reader 线程、输出缓冲和
+工作区同步都留在这个进程内。
+"""
+
+from __future__ import annotations
+
+import codecs
+import re
+import secrets
+import threading
+import time
+import uuid
+from collections import deque
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, Deque, Dict, List, Optional, Tuple
+
+from loguru import logger
+
+from cute_tool.model.protocal import (
+    ShellInputRequest,
+    ShellSessionResponse,
+    ShellStartRequest,
+    ShellTerminateRequest,
+)
+from cute_tool.tool.bash_sandbox import (
+    _e2b_incremental_sync_skills,
+    _e2b_push_skills_incremental,
+    _iter_skill_files,
+    _resolve_skills_to_push,
+)
+from cute_tool.tool.e2b_session_sync import (
+    SKILLS_DIR,
+    SessionWorkspaceMirror,
+    SyncResult,
+    mkdir_remote,
+    record_uploaded,
+    session_remote_root,
+)
+from cute_tool.tool.shell_process_cleanup import (
+    classify_session_processes,
+    cleanup_confirmed_processes,
+    inspect_remote_processes,
+    reconcile_orphan_sessions,
+    shell_process_env,
+)
+from cute_tool.tool.shell_completion_outbox import (
+    build_envelope,
+    get_shell_completion_outbox,
+)
+from cute_tool.tool.shell_session_ledger import (
+    ShellSessionLedger,
+    ShellSessionRecord,
+)
+from cute_tool.tool.user_sandbox_manager import (
+    SandboxLease,
+    get_user_sandbox_manager,
+)
+
+STATUS_STARTING = "starting"
+STATUS_IDLE = "idle"
+STATUS_RUNNING_COMMAND = "running_command"
+STATUS_SYNCING = "syncing"
+STATUS_EXITING = "exiting"
+STATUS_EXITED = "exited"
+STATUS_TERMINATED = "terminated"
+STATUS_LOST = "lost"
+STATUS_QUEUED = "queued"
+
+COMMAND_QUEUED = "queued"
+COMMAND_RUNNING = "running"
+COMMAND_SYNCING = "syncing"
+COMMAND_DONE = "done"
+
+_CTRL_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+_PROMPT_RE = re.compile(
+    r"^[A-Za-z0-9_.-]+@[A-Za-z0-9_.-]+:[^\r\n]*[#$][ \t]*$"
+)
+_WRAPPER_START_RE = re.compile(
+    r"^[A-Za-z0-9_.-]+@[A-Za-z0-9_.-]+:[^\r\n]*[#$][ \t]*\{[ \t]*$"
+)
+_PROMPT_HOST_PREFIX_RE = re.compile(
+    r"^[A-Za-z0-9_.-]+@[A-Za-z0-9_.-]+:"
+)
+_PROMPT_PREFIXES = ("user@e2b:", "root@e2b:")
+_PTY_STARTUP_COMMAND = "stty -echo 2>/dev/null || true"
+_MAX_TRANSCRIPT_BYTES = 1024 * 1024
+_SENTINEL_PREFIX = "__CUTE_CMD_DONE__"
+
+
+class ShellSessionError(RuntimeError):
+    status_code = 400
+
+    def __init__(self, message: str, *, error_code: str, status_code: int = 400):
+        super().__init__(message)
+        self.error_code = error_code
+        self.status_code = status_code
+
+
+def _strip_terminal_escapes(text: str) -> Tuple[str, str]:
+    out: List[str] = []
+    index = 0
+    length = len(text)
+    while index < length:
+        escape = text.find("\x1b", index)
+        if escape < 0:
+            out.append(text[index:])
+            return "".join(out), ""
+        out.append(text[index:escape])
+        cursor = escape + 1
+        if cursor >= length:
+            return "".join(out), text[escape:]
+        kind = text[cursor]
+        if kind == "[":
+            cursor += 1
+            while cursor < length and 0x20 <= ord(text[cursor]) <= 0x3f:
+                cursor += 1
+            if cursor >= length:
+                return "".join(out), text[escape:]
+            if 0x40 <= ord(text[cursor]) <= 0x7e:
+                index = cursor + 1
+                continue
+            index = escape + 1
+            continue
+        if kind == "]":
+            cursor += 1
+            while cursor < length:
+                if text[cursor] == "\x07":
+                    index = cursor + 1
+                    break
+                if text[cursor] == "\x1b":
+                    if cursor + 1 >= length:
+                        return "".join(out), text[escape:]
+                    if text[cursor + 1] == "\\":
+                        index = cursor + 2
+                        break
+                cursor += 1
+            else:
+                return "".join(out), text[escape:]
+            continue
+        if 0x20 <= ord(kind) <= 0x2f:
+            cursor += 1
+            while cursor < length and 0x20 <= ord(text[cursor]) <= 0x2f:
+                cursor += 1
+            if cursor >= length:
+                return "".join(out), text[escape:]
+            if 0x30 <= ord(text[cursor]) <= 0x7e:
+                index = cursor + 1
+                continue
+            index = escape + 1
+            continue
+        if 0x30 <= ord(kind) <= 0x7e:
+            index = cursor + 1
+            continue
+        index = escape + 1
+    return "".join(out), ""
+
+
+def _could_be_prompt_prefix(line: str) -> bool:
+    if not line:
+        return False
+    if _PROMPT_RE.match(line) or _WRAPPER_START_RE.match(line):
+        return True
+    if _PROMPT_HOST_PREFIX_RE.match(line):
+        return True
+    if "@" in line and re.match(r"^[A-Za-z0-9_.-]+@[A-Za-z0-9_.-]*$", line):
+        return True
+    return any(prefix.startswith(line) for prefix in _PROMPT_PREFIXES)
+
+
+class _TerminalOutputFilter:
+    """把 PTY 输出收敛成命令结果：去掉终端控制序列、提示符和内部回显。"""
+
+    def __init__(self) -> None:
+        self._escape_carry = ""
+        self._pending_cr = False
+        self._line = ""
+        self._line_emitted = False
+        self._at_output_start = True
+        self._wrapper_expected = False
+        self._wrapper_active = False
+        self._wrapper_nonce = ""
+        self._wrapper_nonce_seen = False
+        self._wrapper_tail_seen = False
+
+    def reset(self, command: str, nonce: str) -> None:
+        del command
+        self._escape_carry = ""
+        self._pending_cr = False
+        self._line = ""
+        self._line_emitted = False
+        self._at_output_start = True
+        self._wrapper_expected = True
+        self._wrapper_active = False
+        self._wrapper_nonce = nonce or ""
+        self._wrapper_nonce_seen = False
+        self._wrapper_tail_seen = False
+
+    def feed(self, text: str) -> str:
+        if not text:
+            return ""
+        raw = self._escape_carry + text
+        clean, self._escape_carry = _strip_terminal_escapes(raw)
+        if not clean:
+            return ""
+        clean = _CTRL_RE.sub("", clean)
+        clean = self._normalize_newlines(clean)
+        if not clean:
+            return ""
+        out: List[str] = []
+        parts = clean.split("\n")
+        for index, segment in enumerate(parts):
+            has_newline = index < len(parts) - 1
+            if has_newline:
+                if self._line_emitted:
+                    out.append(segment + "\n")
+                    self._line = ""
+                    self._line_emitted = False
+                    continue
+                self._line += segment
+                line = self._line
+                self._line = ""
+                emitted = self._classify_line(line)
+                if emitted is not None:
+                    out.append(emitted + "\n")
+                continue
+            if not segment:
+                continue
+            if self._line_emitted:
+                out.append(segment)
+                self._line += segment
+                continue
+            self._line += segment
+            if self._should_hold_partial(self._line):
+                continue
+            out.append(self._line)
+            self._line_emitted = True
+            self._at_output_start = False
+            if self._wrapper_expected and not _could_be_prompt_prefix(self._line):
+                self._wrapper_expected = False
+        return "".join(out)
+
+    def finish_command(self) -> str:
+        out = ""
+        if (
+            self._line
+            and not self._line_emitted
+            and not _could_be_prompt_prefix(self._line)
+        ):
+            out = self._line
+        self._escape_carry = ""
+        self._pending_cr = False
+        self._line = ""
+        self._line_emitted = False
+        self._at_output_start = True
+        self._wrapper_expected = False
+        self._wrapper_active = False
+        self._wrapper_nonce = ""
+        self._wrapper_nonce_seen = False
+        self._wrapper_tail_seen = False
+        return out
+
+    def _normalize_newlines(self, text: str) -> str:
+        text = text.replace("\r\n", "\n")
+        if self._pending_cr:
+            self._pending_cr = False
+            if text.startswith("\n"):
+                text = text[1:]
+            text = "\n" + text
+        if text.endswith("\r"):
+            text = text[:-1]
+            self._pending_cr = True
+        return text.replace("\r", "\n")
+
+    def _should_hold_partial(self, line: str) -> bool:
+        if self._wrapper_active:
+            return True
+        return _could_be_prompt_prefix(line)
+
+    def _classify_line(self, line: str) -> Optional[str]:
+        if self._wrapper_active:
+            if self._wrapper_nonce and f"{_SENTINEL_PREFIX}{self._wrapper_nonce}" in line:
+                self._wrapper_nonce_seen = True
+            if "$__cute_rc" in line:
+                self._wrapper_tail_seen = True
+            if self._wrapper_nonce_seen and self._wrapper_tail_seen:
+                self._wrapper_active = False
+                self._wrapper_expected = False
+            return None
+        if not line and self._at_output_start:
+            return None
+        if self._wrapper_expected and (
+            _WRAPPER_START_RE.match(line) or line.strip() == "{"
+        ):
+            self._wrapper_active = True
+            self._wrapper_nonce_seen = False
+            self._wrapper_tail_seen = False
+            return None
+        if _PROMPT_RE.match(line):
+            return None
+        self._wrapper_expected = False
+        self._at_output_start = False
+        return line
+
+
+@dataclass
+class PendingCommand:
+    command_id: str
+    text: str
+    submitted_at: float
+    started: bool = False
+
+
+@dataclass
+class ShellSession:
+    session_id: str
+    client_request_id: str
+    owner_key: str
+    scope_id: str
+    backend: str
+    sandbox_id: str
+    generation: int
+    remote_pid: int
+    tty: bool
+    cwd: str
+    workspace_root: Path
+    skill_library_root: Optional[Path]
+    disabled_skill_names: set[str]
+    timeout_sec: int
+    created_at: float
+    last_used_at: float
+    status: str = STATUS_STARTING
+    active_command_id: Optional[str] = None
+    command_status: Optional[str] = None
+    command_text: str = ""
+    command_exit_code: Optional[int] = None
+    exit_code: Optional[int] = None
+    cursor: int = 0
+    buffer: bytearray = field(default_factory=bytearray)
+    transcript: bytearray = field(default_factory=bytearray)
+    truncated: bool = False
+    timed_out: bool = False
+    sync_warning: Optional[str] = None
+    handle: Any = None
+    reader: Optional[threading.Thread] = None
+    lease: Optional[SandboxLease] = None
+    lease_held: bool = True
+    workspace: Optional["_SessionWorkspace"] = None
+    queue: Deque[PendingCommand] = field(default_factory=deque)
+    background: bool = False
+    completion_written: bool = False
+    finishing: bool = False
+    stop_requested: bool = False
+    lock: threading.RLock = field(default_factory=threading.RLock)
+    cond: threading.Condition = field(init=False)
+    raw_command_output: str = ""
+    sentinel_nonce: str = ""
+    sentinel_seen: threading.Event = field(default_factory=threading.Event)
+    output_filter: _TerminalOutputFilter = field(
+        init=False, repr=False
+    )
+    decoder: Any = None
+    timeout_timer: Optional[threading.Timer] = None
+    reader_generation: int = 0
+
+    def __post_init__(self) -> None:
+        self.cond = threading.Condition(self.lock)
+        self.output_filter = _TerminalOutputFilter()
+
+    def start_command(self, command_id: str, text: str) -> None:
+        self.active_command_id = command_id
+        self.command_text = text
+        self.command_status = COMMAND_RUNNING
+        self.command_exit_code = None
+        self.buffer.clear()
+        self.cursor = 0
+        self.raw_command_output = ""
+        self.sentinel_seen.clear()
+        self.last_used_at = time.time()
+
+    def append_output(self, data: bytes) -> None:
+        if not data:
+            return
+        self.buffer.extend(data)
+        self.transcript.extend(data)
+        if len(self.transcript) > _MAX_TRANSCRIPT_BYTES:
+            keep = _MAX_TRANSCRIPT_BYTES // 2
+            self.transcript = bytearray(
+                self.transcript[:keep]
+                + b"\n...[truncated]...\n"
+                + self.transcript[-keep:]
+            )
+            self.truncated = True
+
+    def append_text(self, text: str) -> None:
+        cleaned = self.output_filter.feed(text)
+        if cleaned:
+            self.append_output(cleaned.encode("utf-8", errors="replace"))
+
+    def finish_text(self) -> None:
+        cleaned = self.output_filter.finish_command()
+        if cleaned:
+            self.append_output(cleaned.encode("utf-8", errors="replace"))
+
+
+class _SessionWorkspace:
+    """单会话工作区同步；所有命令级同步串行执行。"""
+
+    def __init__(
+        self,
+        lease: SandboxLease,
+        session_id: str,
+        owner_key: str,
+        workspace_root: Path,
+        skill_library_root: Optional[Path],
+        disabled: set[str],
+        command: str,
+    ):
+        self.lease = lease
+        self.sandbox = lease.sandbox
+        self.session_id = session_id
+        self.owner_key = owner_key
+        self.workspace_root = workspace_root
+        self.skill_library_root = skill_library_root
+        self.disabled = disabled
+        self.remote_root = session_remote_root(session_id)
+        self.lock = threading.Lock()
+        self.sync_result = SyncResult(backend="e2b", state_version=2)
+        self.produced_paths: List[Path] = []
+        self.mirror: Optional[SessionWorkspaceMirror] = None
+        self.uploaded: Dict[str, Tuple[int, int]] = {}
+        self.skill_names: List[str] = []
+        self._before: Any = None
+        self._prepare(command)
+
+    def _prepare(self, command: str) -> None:
+        mkdir_remote(self.sandbox, self.remote_root)
+        self.mirror = SessionWorkspaceMirror(
+            self.sandbox,
+            self.workspace_root,
+            self.session_id,
+            owner_key=self.owner_key,
+            sandbox_id=self.lease.sandbox_id,
+            generation=self.lease.generation,
+        )
+        self.mirror.reconcile(deletion_sync=True)
+        self.uploaded = {
+            f"{self.remote_root}/{rel}": (fingerprint.size, fingerprint.mtime_ns)
+            for rel, fingerprint in self.mirror.local_state().items()
+        }
+        if self.skill_library_root is not None and self.skill_library_root.is_dir():
+            self.skill_names = _resolve_skills_to_push(
+                command, self.skill_library_root, self.disabled
+            )
+            _e2b_push_skills_incremental(
+                self.sandbox,
+                self.skill_library_root,
+                self.remote_root,
+                self.disabled,
+                self.uploaded,
+                only_names=set(self.skill_names),
+            )
+            for skill_name in self.skill_names:
+                skill_dir = self.skill_library_root / skill_name
+                if not skill_dir.is_dir():
+                    continue
+                for rel, path in _iter_skill_files(skill_dir):
+                    record_uploaded(
+                        self.workspace_root,
+                        f"{SKILLS_DIR}/{skill_name}/{rel.as_posix()}",
+                        path,
+                        owner_key=self.owner_key,
+                        sandbox_id=self.lease.sandbox_id,
+                        generation=self.lease.generation,
+                    )
+
+    def begin_command(self) -> None:
+        if self.mirror is None:
+            return
+        self._before = self.mirror.snapshot_remote()
+
+    def settle_command(self) -> Optional[str]:
+        with self.lock:
+            try:
+                if self.mirror is not None and self._before is not None:
+                    applied = self.mirror.apply_remote_changes(
+                        self._before,
+                        produced_paths=self.produced_paths,
+                        deletion_sync=True,
+                    )
+                    self.sync_result.merge(applied)
+                self._sync_skills_back()
+            except Exception as exc:
+                logger.warning(
+                    "[shell_session] settle failed session={} err={}: {}",
+                    self.session_id,
+                    type(exc).__name__,
+                    exc,
+                )
+                return f"{type(exc).__name__}: {exc}"
+            finally:
+                self._before = None
+            return None
+
+    def settle_final(self) -> Optional[str]:
+        with self.lock:
+            try:
+                if self.mirror is not None:
+                    result = self.mirror.reconcile(deletion_sync=True)
+                    self.sync_result.merge(result)
+                self._sync_skills_back()
+            except Exception as exc:
+                logger.warning(
+                    "[shell_session] final settle failed session={} err={}: {}",
+                    self.session_id,
+                    type(exc).__name__,
+                    exc,
+                )
+                return f"{type(exc).__name__}: {exc}"
+            return None
+
+    def _sync_skills_back(self) -> None:
+        if self.skill_library_root is None or not self.skill_names:
+            return
+        _e2b_incremental_sync_skills(
+            self.sandbox,
+            self.remote_root,
+            self.skill_library_root,
+            self.uploaded,
+        )
+
+
+def _record_from_session(session: ShellSession) -> ShellSessionRecord:
+    remote_root = getattr(session.workspace, "remote_root", "") if session.workspace else ""
+    if not remote_root:
+        remote_root = session_remote_root(session.session_id)
+    return ShellSessionRecord(
+        session_id=session.session_id,
+        client_request_id=session.client_request_id,
+        owner_key=session.owner_key,
+        scope_id=session.scope_id,
+        backend=session.backend,
+        sandbox_id=session.sandbox_id,
+        generation=session.generation,
+        remote_pid=session.remote_pid,
+        tty=session.tty,
+        cwd=session.cwd,
+        remote_root=remote_root,
+        workspace_root=str(session.workspace_root),
+        skill_library_root=(
+            str(session.skill_library_root)
+            if session.skill_library_root is not None
+            else None
+        ),
+        disabled_skill_names=sorted(session.disabled_skill_names),
+        timeout_sec=session.timeout_sec,
+        status=session.status,
+        active_command_id=session.active_command_id,
+        command_status=session.command_status,
+        command_text=session.command_text,
+        command_exit_code=session.command_exit_code,
+        exit_code=session.exit_code,
+        cursor=session.cursor,
+        truncated=session.truncated,
+        timed_out=session.timed_out,
+        sync_warning=session.sync_warning,
+        sentinel_nonce=session.sentinel_nonce,
+        created_at=session.created_at,
+        last_used_at=session.last_used_at,
+        background=session.background,
+    )
+
+
+class ShellSessionRegistry:
+    _ACTIVE_LIMIT = 16
+    _TERMINAL_TTL_SEC = 600.0
+
+    def __init__(self, ledger: Optional[ShellSessionLedger] = None) -> None:
+        self._sessions: Dict[str, ShellSession] = {}
+        self._by_client_request: Dict[Tuple[str, str, str], str] = {}
+        self._completions: Deque[Dict[str, Any]] = deque(maxlen=1000)
+        self._completion_seq = 0
+        self._lock = threading.RLock()
+        self._ledger = ledger or ShellSessionLedger()
+
+    def put(self, session: ShellSession) -> None:
+        with self._lock:
+            self._sessions[session.session_id] = session
+            self._by_client_request[
+                (session.owner_key, session.scope_id, session.client_request_id)
+            ] = session.session_id
+        self.save(session)
+
+    def save(self, session: ShellSession) -> None:
+        try:
+            self._ledger.save(_record_from_session(session))
+        except Exception as exc:
+            logger.warning(
+                "[shell_session] persist failed session={} err={}: {}",
+                session.session_id,
+                type(exc).__name__,
+                exc,
+            )
+
+    def record(self, session_id: str) -> Optional[ShellSessionRecord]:
+        try:
+            return self._ledger.get(session_id)
+        except Exception as exc:
+            logger.warning(
+                "[shell_session] ledger read failed session={} err={}: {}",
+                session_id,
+                type(exc).__name__,
+                exc,
+            )
+            return None
+
+    def find_record_by_client_request(
+        self, owner_key: str, scope_id: str, client_request_id: str
+    ) -> Optional[ShellSessionRecord]:
+        try:
+            return self._ledger.find_by_client_request(
+                owner_key, scope_id, client_request_id
+            )
+        except Exception as exc:
+            logger.warning(
+                "[shell_session] ledger request lookup failed err={}: {}",
+                type(exc).__name__,
+                exc,
+            )
+            return None
+
+    def list_records(
+        self, owner_key: str, scope_id: str
+    ) -> List[ShellSessionRecord]:
+        try:
+            return self._ledger.list_for_owner(owner_key, scope_id)
+        except Exception as exc:
+            logger.warning(
+                "[shell_session] ledger list failed err={}: {}",
+                type(exc).__name__,
+                exc,
+            )
+            return []
+
+    def list_terminal_records(
+        self, owner_key: str, sandbox_id: str
+    ) -> List[ShellSessionRecord]:
+        try:
+            return self._ledger.list_terminal_for_sandbox(owner_key, sandbox_id)
+        except Exception as exc:
+            logger.warning(
+                "[shell_session] ledger terminal list failed err={}: {}",
+                type(exc).__name__,
+                exc,
+            )
+            return []
+
+    def mark_orphan_unconfirmed(
+        self, session_id: str, evidence: List[Dict[str, Any]]
+    ) -> None:
+        try:
+            self._ledger.mark_orphan_unconfirmed(session_id, evidence)
+        except Exception as exc:
+            logger.warning(
+                "[shell_session] orphan evidence persist failed session={} err={}: {}",
+                session_id,
+                type(exc).__name__,
+                exc,
+            )
+
+    def get(self, session_id: str) -> Optional[ShellSession]:
+        with self._lock:
+            return self._sessions.get(session_id)
+
+    def find_by_client_request(
+        self, owner_key: str, scope_id: str, client_request_id: str
+    ) -> Optional[ShellSession]:
+        with self._lock:
+            sid = self._by_client_request.get(
+                (owner_key, scope_id, client_request_id)
+            )
+            return self._sessions.get(sid) if sid else None
+
+    def list(self, owner_key: str, scope_id: str) -> List[ShellSession]:
+        with self._lock:
+            self._gc_locked()
+            return [
+                s
+                for s in self._sessions.values()
+                if s.owner_key == owner_key and s.scope_id == scope_id
+            ]
+
+    def _gc_locked(self) -> None:
+        now = time.time()
+        expired = [
+            sid
+            for sid, session in self._sessions.items()
+            if session.status
+            in {STATUS_EXITED, STATUS_TERMINATED, STATUS_LOST}
+            and now - session.last_used_at > self._TERMINAL_TTL_SEC
+        ]
+        for sid in expired:
+            session = self._sessions.pop(sid, None)
+            if session is None:
+                continue
+            key = (
+                session.owner_key,
+                session.scope_id,
+                session.client_request_id,
+            )
+            if self._by_client_request.get(key) == sid:
+                self._by_client_request.pop(key, None)
+
+    def active_count(self, owner_key: str) -> int:
+        with self._lock:
+            self._gc_locked()
+            return sum(
+                1
+                for s in self._sessions.values()
+                if s.owner_key == owner_key
+                and s.status
+                not in {STATUS_EXITED, STATUS_TERMINATED, STATUS_LOST}
+            )
+
+    def completion(self, session: ShellSession, exit_code: Optional[int]) -> None:
+        output = bytes(session.transcript[-256 * 1024:]).decode(
+            "utf-8", errors="replace"
+        )
+        completed_at = time.time()
+        item = {
+            "seq": 0,
+            "sessionId": session.session_id,
+            "commandId": session.active_command_id,
+            "ownerKey": session.owner_key,
+            "scopeId": session.scope_id,
+            "status": session.status,
+            "exitCode": exit_code,
+            "output": output,
+            "syncWarning": session.sync_warning,
+            "completedAt": completed_at,
+            "background": session.background,
+        }
+        try:
+            item["seq"] = self._ledger.append_completion(
+                session_id=session.session_id,
+                command_id=session.active_command_id,
+                owner_key=session.owner_key,
+                scope_id=session.scope_id,
+                status=session.status,
+                exit_code=exit_code,
+                output=output,
+                sync_warning=session.sync_warning,
+                completed_at=completed_at,
+                background=session.background,
+            )
+        except Exception as exc:
+            logger.warning(
+                "[shell_session] completion persist failed session={} err={}: {}",
+                session.session_id,
+                type(exc).__name__,
+                exc,
+            )
+        with self._lock:
+            if not item["seq"]:
+                self._completion_seq += 1
+                item["seq"] = self._completion_seq
+            self._completions.append(item)
+        outbox = get_shell_completion_outbox()
+        outbox.bind(self._ledger)
+        outbox.notify(int(item["seq"]))
+
+    def completions(self, since: int = 0) -> List[Dict[str, Any]]:
+        try:
+            return self._ledger.completions(since)
+        except Exception as exc:
+            logger.warning(
+                "[shell_session] completion read failed err={}: {}",
+                type(exc).__name__,
+                exc,
+            )
+        with self._lock:
+            return [item for item in self._completions if item["seq"] > since]
+
+    def pending_completions(self, limit: int = 100) -> List[Dict[str, Any]]:
+        try:
+            rows = self._ledger.pending_completions(limit=limit)
+        except Exception as exc:
+            logger.warning(
+                "[shell_session] pending completion read failed err={}: {}",
+                type(exc).__name__,
+                exc,
+            )
+            return []
+        return [
+            {"seq": int(row["seq"]), "envelope": build_envelope(row)}
+            for row in rows
+        ]
+
+    def ack_completion(self, seq: int) -> bool:
+        row = self._ledger.get_completion(seq)
+        if row is None:
+            return False
+        self._ledger.mark_completion_delivered(seq)
+        return True
+
+    def requeue_completion(self, seq: int) -> bool:
+        requeued = self._ledger.requeue_completion(seq)
+        if requeued:
+            outbox = get_shell_completion_outbox()
+            outbox.bind(self._ledger)
+            outbox.notify(seq)
+        return requeued
+
+
+_registry = ShellSessionRegistry()
+get_shell_completion_outbox().bind(_registry._ledger)
+if _registry._ledger.pending_completions(limit=1):
+    get_shell_completion_outbox().notify()
+
+
+def get_shell_session_registry() -> ShellSessionRegistry:
+    return _registry
+
+
+class ShellSessionService:
+    def __init__(self, registry: Optional[ShellSessionRegistry] = None):
+        self.registry = registry or get_shell_session_registry()
+        self.manager = get_user_sandbox_manager()
+
+    # ── start ──────────────────────────────────────────────────────────
+    def start(self, body: ShellStartRequest) -> ShellSessionResponse:
+        existing = self.registry.find_by_client_request(
+            body.owner_key, body.scope_id, body.client_request_id
+        )
+        if existing is not None:
+            response = self._response(existing, wait_ms=body.yield_time_ms)
+            self._persist(existing)
+            return response
+        record = self.registry.find_record_by_client_request(
+            body.owner_key, body.scope_id, body.client_request_id
+        )
+        if record is not None:
+            restored = self._restore_session(record)
+            response = self._response(restored, wait_ms=body.yield_time_ms)
+            self._persist(restored)
+            return response
+        if self.registry.active_count(body.owner_key) >= self.registry._ACTIVE_LIMIT:
+            raise ShellSessionError(
+                "active shell session limit reached",
+                error_code="SHELL_SESSION_LIMIT",
+                status_code=429,
+            )
+
+        workspace_root = Path(body.workspace_root).expanduser().resolve()
+        workspace_root.mkdir(parents=True, exist_ok=True)
+        lib_root = (
+            Path(body.skill_library_root).expanduser().resolve()
+            if body.skill_library_root and body.skill_library_root.strip()
+            else None
+        )
+        lease = self.manager.acquire(
+            body.owner_key,
+            timeout_sec=max(1, body.timeout_sec),
+            ensure_desktop=False,
+        )
+        try:
+            self._reconcile_terminal_orphans(lease, body.owner_key)
+        except Exception as exc:
+            logger.warning(
+                "[shell_session] startup orphan reconcile failed owner={} err={}: {}",
+                body.owner_key,
+                type(exc).__name__,
+                exc,
+            )
+        session = ShellSession(
+            session_id="sh_" + uuid.uuid4().hex,
+            client_request_id=body.client_request_id,
+            owner_key=body.owner_key,
+            scope_id=body.scope_id,
+            backend="e2b-pty" if body.tty else "e2b-pipe",
+            sandbox_id=lease.sandbox_id,
+            generation=lease.generation,
+            remote_pid=-1,
+            tty=body.tty,
+            cwd=body.cwd or ".",
+            workspace_root=workspace_root,
+            skill_library_root=lib_root,
+            disabled_skill_names={
+                n.strip() for n in body.disabled_skill_names if n and n.strip()
+            },
+            timeout_sec=max(1, body.timeout_sec),
+            created_at=time.time(),
+            last_used_at=time.time(),
+            lease=lease,
+            decoder=codecs.getincrementaldecoder("utf-8")(errors="replace"),
+        )
+        try:
+            session.workspace = _SessionWorkspace(
+                lease,
+                session.session_id,
+                body.owner_key,
+                workspace_root,
+                lib_root,
+                session.disabled_skill_names,
+                body.command,
+            )
+            remote_root = session_remote_root(session.session_id)
+            if body.tty:
+                self._start_pty(session, body, remote_root)
+            else:
+                self._start_pipe(session, body, remote_root)
+        except Exception:
+            self._kill_quietly(session)
+            self.manager.release(body.owner_key)
+            raise
+
+        self.registry.put(session)
+        self._start_reader(session)
+        self._start_timeout_timer(session)
+        self._wait_for_start(session, body.yield_time_ms)
+        with session.cond:
+            if not self._command_finished(session):
+                session.background = True
+            response = self._response(
+                session, wait_ms=0, max_output_tokens=body.max_output_tokens
+            )
+        self._persist(session)
+        return response
+
+    def _persist(self, session: ShellSession) -> None:
+        self.registry.save(session)
+
+    def _start_timeout_timer(self, session: ShellSession) -> None:
+        if session.timeout_timer is not None:
+            return
+        remaining = session.created_at + session.timeout_sec - time.time()
+        session.timeout_timer = threading.Timer(
+            max(0.05, remaining), self._timeout_session, args=(session,)
+        )
+        session.timeout_timer.daemon = True
+        session.timeout_timer.start()
+
+    def _build_session_from_record(
+        self, record: ShellSessionRecord
+    ) -> ShellSession:
+        workspace_root = Path(record.workspace_root).expanduser().resolve()
+        lib_root = (
+            Path(record.skill_library_root).expanduser().resolve()
+            if record.skill_library_root
+            else None
+        )
+        return ShellSession(
+            session_id=record.session_id,
+            client_request_id=record.client_request_id,
+            owner_key=record.owner_key,
+            scope_id=record.scope_id,
+            backend=record.backend,
+            sandbox_id=record.sandbox_id,
+            generation=record.generation,
+            remote_pid=record.remote_pid,
+            tty=record.tty,
+            cwd=record.cwd,
+            workspace_root=workspace_root,
+            skill_library_root=lib_root,
+            disabled_skill_names=set(record.disabled_skill_names),
+            timeout_sec=record.timeout_sec,
+            created_at=record.created_at,
+            last_used_at=time.time(),
+            status=record.status,
+            active_command_id=record.active_command_id,
+            command_status=record.command_status,
+            command_text=record.command_text,
+            command_exit_code=record.command_exit_code,
+            exit_code=record.exit_code,
+            cursor=0,
+            truncated=record.truncated,
+            timed_out=record.timed_out,
+            sync_warning=record.sync_warning,
+            sentinel_nonce=record.sentinel_nonce,
+            decoder=codecs.getincrementaldecoder("utf-8")(errors="replace"),
+            lease_held=False,
+            background=record.background,
+        )
+
+    def _restore_session(self, record: ShellSessionRecord) -> ShellSession:
+        session = self._build_session_from_record(record)
+        if session.status in {STATUS_EXITED, STATUS_TERMINATED, STATUS_LOST}:
+            self.registry.put(session)
+            return session
+        acquired: Optional[SandboxLease] = None
+        try:
+            acquired = self.manager.acquire(
+                session.owner_key,
+                timeout_sec=max(1, session.timeout_sec),
+                ensure_desktop=False,
+            )
+            if (
+                acquired.sandbox_id != session.sandbox_id
+                or acquired.generation != session.generation
+            ):
+                raise RuntimeError(
+                    "sandbox binding changed while shell session was offline"
+                )
+            if session.tty and session.status == STATUS_IDLE:
+                self.manager.release(session.owner_key)
+                acquired = None
+                session.lease_held = False
+                session.sync_warning = (
+                    "restored after restart; earlier in-memory output is unavailable"
+                )
+                self.registry.put(session)
+                self._start_timeout_timer(session)
+                return session
+            if session.tty:
+                pty = getattr(acquired.sandbox, "pty", None)
+                connect = getattr(pty, "connect", None)
+                if not callable(connect):
+                    raise RuntimeError("E2B pty.connect is unavailable")
+                try:
+                    handle = connect(session.remote_pid, timeout=0)
+                except TypeError:
+                    handle = connect(session.remote_pid)
+            else:
+                commands = getattr(acquired.sandbox, "commands", None)
+                connect = getattr(commands, "connect", None)
+                if not callable(connect):
+                    raise RuntimeError("E2B commands.connect is unavailable")
+                try:
+                    handle = connect(
+                        session.remote_pid, timeout=0, retain_output=False
+                    )
+                except TypeError:
+                    try:
+                        handle = connect(session.remote_pid, timeout=0)
+                    except TypeError:
+                        handle = connect(session.remote_pid)
+            session.lease = acquired
+            session.lease_held = True
+            session.handle = handle
+            acquired = None
+            session.workspace = _SessionWorkspace(
+                session.lease,
+                session.session_id,
+                session.owner_key,
+                session.workspace_root,
+                session.skill_library_root,
+                session.disabled_skill_names,
+                session.command_text or "bash",
+            )
+            if session.tty:
+                if session.status == STATUS_SYNCING:
+                    session.status = STATUS_IDLE
+                    session.command_status = COMMAND_DONE
+                else:
+                    session.status = STATUS_RUNNING_COMMAND
+            else:
+                session.status = (
+                    STATUS_EXITING
+                    if session.status == STATUS_EXITING
+                    else STATUS_RUNNING_COMMAND
+                )
+                session.command_status = COMMAND_RUNNING
+            session.sync_warning = (
+                "restored after restart; earlier in-memory output is unavailable"
+            )
+            self.registry.put(session)
+            self._start_reader(session)
+            self._start_timeout_timer(session)
+            return session
+        except Exception as exc:
+            if acquired is not None:
+                try:
+                    self._reconcile_records(acquired.sandbox, [record])
+                except Exception:
+                    pass
+                try:
+                    self.manager.release(session.owner_key)
+                except Exception:
+                    pass
+            elif session.lease_held:
+                self._release(session)
+            session.status = STATUS_LOST
+            session.lease_held = False
+            session.sync_warning = f"shell session restore failed: {exc}"
+            self.registry.put(session)
+            raise ShellSessionError(
+                session.sync_warning,
+                error_code="SHELL_SESSION_LOST",
+                status_code=410,
+            ) from exc
+
+    def _require_owned_session(
+        self, session_id: str, owner_key: str, scope_id: str
+    ) -> ShellSession:
+        session = self.registry.get(session_id)
+        if session is None:
+            record = self.registry.record(session_id)
+            if record is None:
+                raise ShellSessionError(
+                    "shell session not found",
+                    error_code="SHELL_SESSION_NOT_FOUND",
+                    status_code=404,
+                )
+            if record.owner_key != owner_key or record.scope_id != scope_id:
+                raise ShellSessionError(
+                    "shell session is not owned by this caller",
+                    error_code="SHELL_SESSION_NOT_OWNED",
+                    status_code=403,
+                )
+            return self._restore_session(record)
+        if session.owner_key != owner_key or session.scope_id != scope_id:
+            raise ShellSessionError(
+                "shell session is not owned by this caller",
+                error_code="SHELL_SESSION_NOT_OWNED",
+                status_code=403,
+            )
+        return session
+
+    def _reconcile_records(
+        self, sandbox: Any, records: List[ShellSessionRecord]
+    ) -> None:
+        if not records:
+            return
+        results = reconcile_orphan_sessions(sandbox, records)
+        for item in results:
+            if item.get("status") != "orphan_unconfirmed":
+                continue
+            session_id = str(item.get("session_id") or "")
+            evidence = list(item.get("evidence") or [])
+            self.registry.mark_orphan_unconfirmed(session_id, evidence)
+            logger.warning(
+                "[shell_session] orphan_unconfirmed session={} pids={}",
+                session_id,
+                [entry.get("pid") for entry in evidence],
+            )
+
+    def _reconcile_terminal_orphans(
+        self, lease: SandboxLease, owner_key: str
+    ) -> None:
+        records = self.registry.list_terminal_records(
+            owner_key, lease.sandbox_id
+        )
+        self._reconcile_records(lease.sandbox, records)
+
+    def _wait_for_start(self, session: ShellSession, yield_ms: int) -> None:
+        deadline = time.monotonic() + max(0.25, yield_ms / 1000.0)
+        with session.cond:
+            while time.monotonic() < deadline:
+                if self._command_finished(session):
+                    break
+                session.cond.wait(min(0.25, max(0.01, deadline - time.monotonic())))
+
+    @staticmethod
+    def _command_finished(session: ShellSession) -> bool:
+        if session.status in {STATUS_EXITED, STATUS_TERMINATED, STATUS_LOST}:
+            return True
+        if session.tty:
+            return session.status == STATUS_IDLE and (
+                session.command_status != COMMAND_QUEUED
+            )
+        return False
+
+    def _start_pipe(
+        self, session: ShellSession, body: ShellStartRequest, remote_root: str
+    ) -> None:
+        session.start_command(
+            "cmd_" + uuid.uuid4().hex, body.command
+        )
+        if session.workspace is not None:
+            session.workspace.begin_command()
+        handle = session.lease.sandbox.commands.run(
+            body.command,
+            background=True,
+            stdin=True,
+            cwd=remote_root,
+            envs={
+                "DISPLAY": ":0",
+                **shell_process_env(
+                    session.owner_key,
+                    session.scope_id,
+                    session.session_id,
+                    session.created_at,
+                ),
+            },
+            timeout=0,
+            retain_output=False,
+        )
+        session.handle = handle
+        session.remote_pid = int(handle.pid)
+        session.status = STATUS_RUNNING_COMMAND
+
+    def _start_pty(
+        self, session: ShellSession, body: ShellStartRequest, remote_root: str
+    ) -> None:
+        from e2b.sandbox.commands.command_handle import PtySize
+
+        handle = session.lease.sandbox.pty.create(
+            PtySize(rows=40, cols=120),
+            cwd=remote_root,
+            envs={
+                "DISPLAY": ":0",
+                **shell_process_env(
+                    session.owner_key,
+                    session.scope_id,
+                    session.session_id,
+                    session.created_at,
+                ),
+            },
+            timeout=0,
+        )
+        session.handle = handle
+        session.remote_pid = int(handle.pid)
+        session.status = STATUS_IDLE
+        command = (body.command or "").strip()
+        if command and command != "bash":
+            self._send_pty_command(session, command)
+
+    # ── input ──────────────────────────────────────────────────────────
+    def input(
+        self, session_id: str, body: ShellInputRequest
+    ) -> ShellSessionResponse:
+        session = self._require_owned_session(
+            session_id, body.owner_key, body.scope_id
+        )
+        with session.cond:
+            session.last_used_at = time.time()
+            if session.status in {STATUS_EXITED, STATUS_TERMINATED, STATUS_LOST}:
+                response = self._response(
+                    session,
+                    wait_ms=0,
+                    cursor=body.cursor,
+                    max_output_tokens=body.max_output_tokens,
+                )
+                self._persist(session)
+                return response
+            if body.command_id and body.command_id != session.active_command_id:
+                if any(item.command_id == body.command_id for item in session.queue):
+                    response = self._response(
+                        session,
+                        wait_ms=0,
+                        cursor=body.cursor,
+                        max_output_tokens=body.max_output_tokens,
+                    )
+                    self._persist(session)
+                    return response
+                raise ShellSessionError(
+                    "command is no longer active",
+                    error_code="SHELL_COMMAND_NOT_FOUND",
+                    status_code=404,
+                )
+
+            if session.tty:
+                if session.status == STATUS_IDLE and not session.lease_held:
+                    self._reacquire_for_input(
+                        session, body.chars.rstrip("\r\n")
+                    )
+                if session.status == STATUS_IDLE and body.chars:
+                    self._send_pty_command(session, body.chars.rstrip("\r\n"))
+                elif session.status == STATUS_SYNCING and body.chars:
+                    pending = PendingCommand(
+                        command_id="cmd_" + uuid.uuid4().hex,
+                        text=body.chars.rstrip("\r\n"),
+                        submitted_at=time.monotonic(),
+                    )
+                    session.queue.append(pending)
+                    session.active_command_id = pending.command_id
+                    session.command_status = COMMAND_QUEUED
+                elif body.chars:
+                    self._write_stdin(session, body.chars)
+            else:
+                if body.chars:
+                    self._write_stdin(session, body.chars)
+
+            if session.command_status == COMMAND_QUEUED:
+                response = self._response(
+                    session,
+                    wait_ms=0,
+                    cursor=body.cursor,
+                    max_output_tokens=body.max_output_tokens,
+                )
+                self._persist(session)
+                return response
+            deadline = time.monotonic() + max(0.25, body.yield_time_ms / 1000.0)
+            while (
+                time.monotonic() < deadline
+                and not self._command_finished(session)
+            ):
+                session.cond.wait(min(0.25, max(0.01, deadline - time.monotonic())))
+            response = self._response(
+                session,
+                wait_ms=0,
+                cursor=body.cursor,
+                max_output_tokens=body.max_output_tokens,
+            )
+            self._persist(session)
+            return response
+
+    def _write_stdin(self, session: ShellSession, chars: str) -> None:
+        data = chars.encode("utf-8")
+        try:
+            if session.tty:
+                session.lease.sandbox.pty.send_stdin(session.remote_pid, data)
+            else:
+                session.handle.send_stdin(data)
+        except Exception as exc:
+            if session.status in {STATUS_EXITED, STATUS_TERMINATED}:
+                return
+            raise ShellSessionError(
+                f"stdin write failed: {exc}",
+                error_code="SHELL_STDIN_CLOSED",
+                status_code=409,
+            ) from exc
+
+    def _reacquire_for_input(
+        self, session: ShellSession, command_text: str = ""
+    ) -> None:
+        lease = self.manager.acquire(
+            session.owner_key,
+            timeout_sec=max(1, session.timeout_sec),
+            ensure_desktop=False,
+        )
+        if (
+            lease.sandbox_id != session.sandbox_id
+            or lease.generation != session.generation
+        ):
+            self.manager.release(session.owner_key)
+            session.status = STATUS_LOST
+            session.sync_warning = "sandbox binding changed while shell was idle"
+            session.cond.notify_all()
+            self._persist(session)
+            raise ShellSessionError(
+                session.sync_warning,
+                error_code="SHELL_SESSION_LOST",
+                status_code=410,
+            )
+        try:
+            handle = lease.sandbox.pty.connect(session.remote_pid, timeout=0)
+        except Exception as exc:
+            self.manager.release(session.owner_key)
+            session.status = STATUS_LOST
+            session.sync_warning = f"pty reconnect failed: {exc}"
+            session.cond.notify_all()
+            self._persist(session)
+            raise ShellSessionError(
+                session.sync_warning,
+                error_code="SHELL_SESSION_LOST",
+                status_code=410,
+            ) from exc
+        session.lease = lease
+        session.lease_held = True
+        session.handle = handle
+        session.decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
+        session.raw_command_output = ""
+        try:
+            if session.workspace is None:
+                session.workspace = _SessionWorkspace(
+                    lease,
+                    session.session_id,
+                    session.owner_key,
+                    session.workspace_root,
+                    session.skill_library_root,
+                    session.disabled_skill_names,
+                    command_text or "bash",
+                )
+            else:
+                session.workspace.lease = lease
+        except Exception as exc:
+            self._release(session)
+            session.status = STATUS_LOST
+            session.sync_warning = f"workspace restore failed: {exc}"
+            self._persist(session)
+            raise ShellSessionError(
+                session.sync_warning,
+                error_code="SHELL_SESSION_LOST",
+                status_code=410,
+            ) from exc
+        self._persist(session)
+        self._start_reader(session)
+
+    def _send_pty_command(
+        self, session: ShellSession, command: str, *, raw: bool = False
+    ) -> str:
+        command_id = "cmd_" + uuid.uuid4().hex
+        if raw:
+            # 只写原始输入，不建立新的逻辑命令（running_command 的 stdin 语义）。
+            self._write_stdin(session, command)
+            return session.active_command_id or command_id
+        session.start_command(command_id, command)
+        session.status = STATUS_RUNNING_COMMAND
+        session.command_status = COMMAND_RUNNING
+        if session.workspace is not None:
+            session.workspace.begin_command()
+        nonce = secrets.token_hex(8)
+        session.sentinel_nonce = nonce
+        session.output_filter.reset(command, nonce)
+        self._persist(session)
+        marker = f"{_SENTINEL_PREFIX}{nonce}"
+        wrapped = (
+            "{ \n"
+            + _PTY_STARTUP_COMMAND
+            + "\n"
+            + command
+            + "\n}; __cute_rc=$?; printf '\\036"
+            + marker
+            + ":%s\\036\\n' \"$__cute_rc\"\n"
+        )
+        self._write_stdin(session, wrapped)
+        return command_id
+
+    # ── terminate / get ────────────────────────────────────────────────
+    def terminate(
+        self, session_id: str, body: ShellTerminateRequest
+    ) -> ShellSessionResponse:
+        session = self._require_owned_session(
+            session_id, body.owner_key, body.scope_id
+        )
+        with session.cond:
+            if session.status in {STATUS_EXITED, STATUS_TERMINATED}:
+                return self._response(session, wait_ms=0)
+            if not session.lease_held:
+                self._ensure_lease_for_terminate(session)
+            session.stop_requested = True
+            session.status = STATUS_EXITING
+            self._kill_quietly(session)
+            session.cond.notify_all()
+        self._finish_session(session, STATUS_TERMINATED)
+        response = self._response(session, wait_ms=0)
+        self._persist(session)
+        return response
+
+    def describe(
+        self, session_id: str, owner_key: str, scope_id: str
+    ) -> ShellSessionResponse:
+        session = self._require_owned_session(session_id, owner_key, scope_id)
+        response = self._response(session, wait_ms=0)
+        self._persist(session)
+        return response
+
+    def list(
+        self, owner_key: str, scope_id: str
+    ) -> List[ShellSessionResponse]:
+        sessions = self.registry.list(owner_key, scope_id)
+        known = {session.session_id for session in sessions}
+        for record in self.registry.list_records(owner_key, scope_id):
+            if record.session_id in known:
+                continue
+            sessions.append(self._build_session_from_record(record))
+        return [self._response(session, wait_ms=0) for session in sessions]
+
+    def _ensure_lease_for_terminate(self, session: ShellSession) -> None:
+        lease = self.manager.acquire(
+            session.owner_key,
+            timeout_sec=max(1, session.timeout_sec),
+            ensure_desktop=False,
+        )
+        if (
+            lease.sandbox_id != session.sandbox_id
+            or lease.generation != session.generation
+        ):
+            self.manager.release(session.owner_key)
+            session.status = STATUS_LOST
+            session.sync_warning = "sandbox binding changed before terminate"
+            self._persist(session)
+            raise ShellSessionError(
+                session.sync_warning,
+                error_code="SHELL_SESSION_LOST",
+                status_code=410,
+            )
+        session.lease = lease
+        session.lease_held = True
+
+    # ── reader ─────────────────────────────────────────────────────────
+    def _start_reader(self, session: ShellSession) -> None:
+        with session.cond:
+            session.reader_generation += 1
+            generation = session.reader_generation
+        target = self._read_pty if session.tty else self._read_pipe
+        session.reader = threading.Thread(
+            target=target,
+            args=(session, generation),
+            name=f"shell-{session.session_id[-8:]}",
+            daemon=True,
+        )
+        session.reader.start()
+
+    def _read_pipe(self, session: ShellSession, generation: int) -> None:
+        try:
+            for stdout, stderr, _pty in session.handle:
+                with session.cond:
+                    if generation != session.reader_generation:
+                        return
+                    if stdout:
+                        session.append_output(stdout.encode("utf-8"))
+                    if stderr:
+                        session.append_output(stderr.encode("utf-8"))
+                    session.cond.notify_all()
+            result = getattr(session.handle, "_result", None)
+            exit_code = getattr(result, "exit_code", 0) if result is not None else 0
+            if session.stop_requested:
+                return
+            with session.cond:
+                if generation != session.reader_generation:
+                    return
+                session.exit_code = int(exit_code)
+                session.status = STATUS_EXITING
+                session.command_status = COMMAND_DONE
+                session.cond.notify_all()
+            self._persist(session)
+            self._finish_session(session, STATUS_EXITED)
+        except Exception as exc:
+            if session.stop_requested:
+                return
+            with session.cond:
+                if generation != session.reader_generation:
+                    return
+            logger.warning(
+                "[shell_session] pipe reader failed session={} err={}: {}",
+                session.session_id,
+                type(exc).__name__,
+                exc,
+            )
+            with session.cond:
+                if generation != session.reader_generation:
+                    return
+                session.status = STATUS_LOST
+                session.sync_warning = f"{type(exc).__name__}: {exc}"
+                session.cond.notify_all()
+            self._persist(session)
+            self._release(session)
+
+    def _read_pty(self, session: ShellSession, generation: int) -> None:
+        try:
+            for _stdout, _stderr, pty in session.handle:
+                with session.cond:
+                    if generation != session.reader_generation:
+                        return
+                if not pty:
+                    continue
+                text = session.decoder.decode(pty)
+                self._consume_pty_text(session, text, generation)
+            if not session.stop_requested:
+                with session.cond:
+                    if generation != session.reader_generation:
+                        return
+                    if session.status == STATUS_IDLE and not session.lease_held:
+                        return
+                    if session.status not in {
+                        STATUS_EXITED,
+                        STATUS_TERMINATED,
+                        STATUS_LOST,
+                    }:
+                        session.finish_text()
+                        session.status = STATUS_EXITING
+                        session.cond.notify_all()
+                self._finish_session(session, STATUS_EXITED)
+        except Exception as exc:
+            if not session.stop_requested:
+                with session.cond:
+                    if generation != session.reader_generation:
+                        return
+                    if session.status == STATUS_IDLE and not session.lease_held:
+                        return
+                logger.warning(
+                    "[shell_session] pty reader failed session={} err={}: {}",
+                    session.session_id,
+                    type(exc).__name__,
+                    exc,
+                )
+                with session.cond:
+                    if generation != session.reader_generation:
+                        return
+                    session.status = STATUS_LOST
+                    session.sync_warning = f"{type(exc).__name__}: {exc}"
+                    session.cond.notify_all()
+                self._persist(session)
+                self._release(session)
+
+    def _consume_pty_text(
+        self, session: ShellSession, text: str, generation: int
+    ) -> None:
+        if not text:
+            return
+        with session.cond:
+            if (
+                session.stop_requested
+                or generation != session.reader_generation
+            ):
+                return
+            session.raw_command_output += text
+            marker = f"\x1e{_SENTINEL_PREFIX}{session.sentinel_nonce}:"
+            idx = session.raw_command_output.find(marker)
+            if idx < 0:
+                # 只保留可能属于被切开 marker 的尾部前缀，普通输出立即透出。
+                raw = session.raw_command_output
+                hold = 0
+                max_hold = min(len(raw), len(marker) - 1)
+                for size in range(max_hold, 0, -1):
+                    if raw.endswith(marker[:size]):
+                        hold = size
+                        break
+                emit = raw[: len(raw) - hold]
+                if emit:
+                    session.raw_command_output = raw[len(raw) - hold:]
+                    session.append_text(emit)
+                session.cond.notify_all()
+                return
+
+            emit = session.raw_command_output[:idx]
+            tail = session.raw_command_output[idx + len(marker):]
+            match = re.match(r"(-?\d+)\x1e", tail)
+            if match is None:
+                if emit:
+                    session.raw_command_output = session.raw_command_output[idx:]
+                    session.append_text(emit)
+                session.cond.notify_all()
+                return
+            exit_code = int(match.group(1))
+            session.raw_command_output = ""
+            session.append_text(emit)
+            session.finish_text()
+            session.command_exit_code = exit_code
+            session.command_status = COMMAND_DONE
+            session.status = STATUS_SYNCING
+            session.sentinel_seen.set()
+            session.cond.notify_all()
+            self._persist(session)
+
+        # 同步期间不再读 PTY，命令级同步完成后回到 idle。
+        warning = session.workspace.settle_command() if session.workspace else None
+        with session.cond:
+            if (
+                generation != session.reader_generation
+                or session.stop_requested
+                or session.status in {STATUS_EXITED, STATUS_TERMINATED, STATUS_LOST}
+            ):
+                return
+            if warning:
+                session.sync_warning = warning
+            session.status = STATUS_IDLE
+            self._release(session)
+            session.cond.notify_all()
+            self._persist(session)
+        self._process_queue(session)
+
+    def _process_queue(self, session: ShellSession) -> None:
+        with session.cond:
+            if (
+                session.status != STATUS_IDLE
+                or not session.queue
+                or session.stop_requested
+            ):
+                return
+            pending = session.queue.popleft()
+        self._send_pty_command(session, pending.text)
+
+    # ── finish / response ──────────────────────────────────────────────
+    def _finish_session(self, session: ShellSession, final_status: str) -> None:
+        with session.cond:
+            if (
+                session.finishing
+                or session.status in {STATUS_EXITED, STATUS_TERMINATED, STATUS_LOST}
+            ):
+                return
+            session.finishing = True
+            if session.timeout_timer is not None:
+                session.timeout_timer.cancel()
+            session.status = STATUS_EXITING
+            session.cond.notify_all()
+        warning = session.workspace.settle_final() if session.workspace else None
+        should_complete = False
+        with session.cond:
+            if warning:
+                session.sync_warning = warning
+            session.status = final_status
+            if session.background and not session.completion_written:
+                session.completion_written = True
+                should_complete = True
+            session.cond.notify_all()
+        self._persist(session)
+        self._release(session)
+        if should_complete:
+            self.registry.completion(session, session.exit_code)
+
+    def _timeout_session(self, session: ShellSession) -> None:
+        with session.cond:
+            if session.status in {STATUS_EXITED, STATUS_TERMINATED, STATUS_LOST}:
+                return
+            session.timed_out = True
+            session.stop_requested = True
+            session.status = STATUS_EXITING
+            self._kill_quietly(session)
+            session.cond.notify_all()
+        self._finish_session(session, STATUS_TERMINATED)
+
+    def _release(self, session: ShellSession) -> None:
+        if not session.lease_held:
+            return
+        session.lease_held = False
+        try:
+            self.manager.release(session.owner_key)
+        except Exception as exc:
+            logger.debug(
+                "[shell_session] release failed session={}: {}",
+                session.session_id,
+                exc,
+            )
+
+    def _kill_quietly(self, session: ShellSession) -> None:
+        self._cleanup_process_tree(session)
+        if session.handle is not None:
+            try:
+                session.handle.kill()
+                return
+            except Exception:
+                pass
+        if session.lease is None or session.remote_pid <= 0:
+            return
+        try:
+            if session.tty:
+                session.lease.sandbox.pty.kill(session.remote_pid)
+            else:
+                session.lease.sandbox.commands.kill(session.remote_pid)
+        except Exception:
+            pass
+
+    def _cleanup_process_tree(self, session: ShellSession) -> None:
+        sandbox = session.lease.sandbox if session.lease is not None else None
+        if sandbox is None or session.remote_pid <= 0:
+            return
+        try:
+            processes, listed = inspect_remote_processes(sandbox)
+            record = _record_from_session(session)
+            confirmed, unconfirmed = classify_session_processes(
+                record, processes, listed
+            )
+            if unconfirmed:
+                self.registry.mark_orphan_unconfirmed(
+                    session.session_id, unconfirmed
+                )
+                evidence_pids = [item.get("pid") for item in unconfirmed]
+                warning = f"orphan_unconfirmed pids={evidence_pids}"
+                session.sync_warning = (
+                    f"{session.sync_warning}; {warning}"
+                    if session.sync_warning
+                    else warning
+                )
+            if confirmed:
+                cleanup_confirmed_processes(
+                    sandbox,
+                    confirmed,
+                    remote_root=record.remote_root,
+                    session_id=session.session_id,
+                    owner_key=session.owner_key,
+                    scope_id=session.scope_id,
+                )
+        except Exception as exc:
+            logger.debug(
+                "[shell_session] process tree cleanup skipped session={} err={}: {}",
+                session.session_id,
+                type(exc).__name__,
+                exc,
+            )
+
+    def _response(
+        self,
+        session: ShellSession,
+        *,
+        wait_ms: int,
+        cursor: Optional[int] = None,
+        max_output_tokens: int = 10000,
+    ) -> ShellSessionResponse:
+        with session.cond:
+            if session.status == STATUS_STARTING:
+                deadline = time.monotonic() + max(0.25, wait_ms / 1000.0)
+                while (
+                    session.status == STATUS_STARTING
+                    and time.monotonic() < deadline
+                ):
+                    session.cond.wait(0.05)
+            output, new_cursor = _take_output(
+                session, cursor, max_output_tokens
+            )
+            return ShellSessionResponse(
+                sessionId=session.session_id,
+                commandId=session.active_command_id,
+                status=session.status,
+                commandStatus=session.command_status,
+                output=output,
+                cursor=new_cursor,
+                exitCode=session.exit_code,
+                commandExitCode=session.command_exit_code,
+                truncated=session.truncated,
+                timedOut=session.timed_out,
+                backend=session.backend,
+                pty=session.tty,
+                cwd=session.cwd,
+                syncWarning=session.sync_warning,
+            )
+
+
+def _take_output(
+    session: ShellSession, cursor: Optional[int], max_output_tokens: int
+) -> Tuple[str, int]:
+    start = session.cursor
+    if cursor is not None and 0 <= cursor <= len(session.buffer):
+        start = cursor
+    data = bytes(session.buffer[start:])
+    if not data:
+        session.cursor = start
+        return "", start
+    max_bytes = max(256, int(max_output_tokens) * 4)
+    truncated = len(data) > max_bytes
+    chunk = data[:max_bytes] if truncated else data
+    text = chunk.decode("utf-8", errors="replace")
+    new_cursor = start + len(chunk)
+    session.cursor = new_cursor
+    if truncated:
+        session.truncated = True
+    return text, new_cursor
+
+
+_service: Optional[ShellSessionService] = None
+_service_lock = threading.Lock()
+
+
+def get_shell_session_service() -> ShellSessionService:
+    global _service
+    with _service_lock:
+        if _service is None:
+            _service = ShellSessionService()
+        return _service

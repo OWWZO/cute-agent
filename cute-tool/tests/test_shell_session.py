@@ -1,0 +1,671 @@
+# -*- coding: utf-8 -*-
+"""Shell session state machine tests with a fake E2B sandbox."""
+
+from __future__ import annotations
+
+import queue
+import re
+import threading
+import time
+from types import SimpleNamespace
+
+import pytest
+
+from cute_tool.model.protocal import (
+    ShellInputRequest,
+    ShellStartRequest,
+    ShellTerminateRequest,
+)
+from cute_tool.tool import shell_session as module
+from cute_tool.tool.shell_session_ledger import ShellSessionLedger
+from cute_tool.api import shell_proxy, shell_routes
+
+
+class _FakeWorkspace:
+    def __init__(self, *args, **kwargs):
+        self.settled = 0
+        self.final = 0
+
+    def begin_command(self):
+        return None
+
+    def settle_command(self):
+        self.settled += 1
+        return None
+
+    def settle_final(self):
+        self.final += 1
+        return None
+
+
+class _FakePipeHandle:
+    def __init__(self, chunks, exit_code=0, block=False):
+        self.pid = 100
+        self._chunks = list(chunks)
+        self._exit_code = exit_code
+        self._block = block
+        self._released = threading.Event()
+        self.stdin = []
+        self._result = None
+
+    def __iter__(self):
+        for chunk in self._chunks:
+            yield chunk, None, None
+        if self._block:
+            self._released.wait(5)
+            yield "late\n", None, None
+        self._result = SimpleNamespace(exit_code=self._exit_code)
+
+    def send_stdin(self, data):
+        self.stdin.append(data)
+        if self._block:
+            self._released.set()
+
+    def kill(self):
+        self._released.set()
+
+
+class _FakePtyHandle:
+    def __init__(self):
+        self.pid = 200
+        self._queue = queue.Queue()
+        self._closed = False
+        self._sentinel = None
+        self._reader_generation = 0
+
+    def __iter__(self):
+        generation = self._reader_generation
+        while not self._closed:
+            if generation != self._reader_generation:
+                return
+            item = self._queue.get(timeout=5)
+            if item is None:
+                break
+            if generation != self._reader_generation:
+                self._queue.put(item)
+                return
+            yield None, None, item
+
+    def kill(self):
+        self._closed = True
+        self._queue.put(None)
+
+    def feed(self, text: str):
+        self._queue.put(text.encode("utf-8"))
+
+    def reconnect_reader(self):
+        self._reader_generation += 1
+        return self
+
+
+class _FakePty:
+    def __init__(self):
+        self.handle = _FakePtyHandle()
+        self.connect_calls = []
+
+    def create(self, size, cwd=None, envs=None, timeout=0):
+        return self.handle
+
+    def connect(self, pid, timeout=0):
+        self.connect_calls.append((pid, timeout))
+        return self.handle.reconnect_reader()
+
+    def send_stdin(self, pid, data):
+        text = data.decode("utf-8")
+        match = re.search(r"__CUTE_CMD_DONE__([0-9a-f]+):%s", text)
+        command = ""
+        if "{ \n" in text and "\n};" in text:
+            body = text.split("{ \n", 1)[1].split("\n};", 1)[0]
+            lines = body.splitlines()
+            if lines and lines[0].strip() == module._PTY_STARTUP_COMMAND:
+                lines = lines[1:]
+            command = "\n".join(lines).strip()
+        output = f"ran:{command}\n"
+        if command.strip() == "false":
+            code = 1
+        elif command.strip().startswith("echo "):
+            output += command.strip()[5:] + "\n"
+            code = 0
+        else:
+            code = 0
+        if match:
+            output += f"\x1e__CUTE_CMD_DONE__{match.group(1)}:{code}\x1e\n"
+        self.handle.feed(output)
+
+    def kill(self, pid):
+        self.handle.kill()
+        return True
+
+
+class _FakeCommands:
+    def __init__(self, handle):
+        self.handle = handle
+
+    def run(self, *args, **kwargs):
+        return self.handle
+
+
+class _FakeSandbox:
+    def __init__(self, handle, pty=None):
+        self.commands = _FakeCommands(handle)
+        self.pty = pty or _FakePty()
+
+
+class _FakeLease:
+    def __init__(self, sandbox):
+        self.sandbox = sandbox
+        self.sandbox_id = "sbx-1"
+        self.generation = 1
+        self.owner_key = "visitor:test"
+
+
+class _FakeManager:
+    def __init__(self, sandbox):
+        self.sandbox = sandbox
+        self.released = 0
+
+    def acquire(self, owner_key, timeout_sec=120, ensure_desktop=False):
+        return _FakeLease(self.sandbox)
+
+    def release(self, owner_key):
+        self.released += 1
+
+
+def _request(**overrides):
+    values = dict(
+        clientRequestId="client-1",
+        ownerKey="visitor:test",
+        scopeId="scope-1",
+        command="echo hi",
+        cwd=".",
+        workspaceRoot="C:/tmp/shell-ws",
+        tty=False,
+        yieldTimeMs=1000,
+        maxOutputTokens=1000,
+        timeoutSec=30,
+    )
+    values.update(overrides)
+    return ShellStartRequest(**values)
+
+
+def _service(monkeypatch, handle, pty=None, ledger=None):
+    monkeypatch.setattr(module, "_SessionWorkspace", _FakeWorkspace)
+    monkeypatch.setattr(
+        module,
+        "get_shell_completion_outbox",
+        lambda: SimpleNamespace(bind=lambda ledger: None, notify=lambda seq=None: None),
+    )
+    registry = module.ShellSessionRegistry(
+        ledger or ShellSessionLedger(":memory:")
+    )
+    service = module.ShellSessionService(registry)
+    service.manager = _FakeManager(_FakeSandbox(handle, pty))
+    return service
+
+
+def _wait_for_completions(service, expected=1, timeout=2.0):
+    deadline = time.monotonic() + timeout
+    rows = []
+    while time.monotonic() < deadline:
+        rows = service.registry.completions(0)
+        if len(rows) >= expected:
+            return rows
+        time.sleep(0.01)
+    return rows
+
+
+def test_fast_pipe_command_returns_exit_code(monkeypatch):
+    service = _service(monkeypatch, _FakePipeHandle(["hi\n"]))
+    result = service.start(_request())
+
+    assert result.status == "exited"
+    assert result.exit_code == 0
+    assert "hi" in result.output
+    assert service.manager.released >= 1
+    assert service.registry.completions(0) == []
+
+
+def test_background_pipe_command_writes_completion_when_finished(monkeypatch):
+    handle = _FakePipeHandle(["started\n"], block=True)
+    service = _service(monkeypatch, handle)
+    started = service.start(_request(command="sleep 10", yieldTimeMs=250))
+
+    assert started.session_id
+    assert started.status == "running_command"
+    assert service.registry.completions(0) == []
+
+    handle.send_stdin("continue\n")
+    finished = service.input(started.session_id, ShellInputRequest(
+        ownerKey="visitor:test", scopeId="scope-1", chars="", yieldTimeMs=2000,
+    ))
+
+    assert finished.status == "exited"
+    rows = _wait_for_completions(service)
+    assert len(rows) == 1
+    assert rows[0]["sessionId"] == started.session_id
+    assert rows[0]["status"] == "exited"
+    assert rows[0]["background"] is True
+
+
+def test_long_pipe_command_returns_session_and_polls(monkeypatch):
+    handle = _FakePipeHandle(["started\n"], block=True)
+    service = _service(monkeypatch, handle)
+    started = service.start(_request(command="sleep 10", yieldTimeMs=300))
+
+    assert started.status in {"running_command", "exiting"}
+    assert started.session_id
+    assert "started" in started.output
+
+    polled = service.input(started.session_id, ShellInputRequest(
+        ownerKey="visitor:test", scopeId="scope-1", chars="", yieldTimeMs=500,
+    ))
+    assert polled.status in {"running_command", "exiting"}
+
+    handle.send_stdin("y\n")
+    finished = service.input(started.session_id, ShellInputRequest(
+        ownerKey="visitor:test", scopeId="scope-1", chars="", yieldTimeMs=1000,
+    ))
+    assert finished.status in {"exited", "running_command", "exiting"}
+
+
+def test_owner_mismatch_is_rejected(monkeypatch):
+    service = _service(monkeypatch, _FakePipeHandle(["hi\n"], block=True))
+    started = service.start(_request(command="sleep 10", yieldTimeMs=250))
+
+    with pytest.raises(module.ShellSessionError) as error:
+        service.describe(started.session_id, "visitor:other", "scope-1")
+    assert error.value.error_code == "SHELL_SESSION_NOT_OWNED"
+
+
+def test_pty_command_and_continuation(monkeypatch):
+    pty = _FakePty()
+    service = _service(monkeypatch, _FakePipeHandle([]), pty=pty)
+    started = service.start(_request(command="echo hi", tty=True, yieldTimeMs=2000))
+
+    assert started.status == "idle"
+    assert started.pty is True
+    assert "hi" in started.output
+    assert started.command_exit_code == 0
+    assert service.registry.completions(0) == []
+
+    second = service.input(started.session_id, ShellInputRequest(
+        ownerKey="visitor:test", scopeId="scope-1", chars="echo next\n", yieldTimeMs=2000,
+    ))
+    assert second.status == "idle"
+    assert "next" in second.output
+    assert service.manager.released >= 1
+
+
+def test_terminal_output_filter_strips_ansi_prompt_and_wrapper_echo():
+    cleaner = module._TerminalOutputFilter()
+    cleaner.reset("read -p \"waiting \" x", "9cfe196f418db9a6")
+    chunks = [
+        "\x1b]0;user@e2b: ~/workspace/ses",
+        "sions/sh_1\x07user@e2b:~/workspace/sessions/sh_1$ { \r\n\r\n",
+        "> stty -echo 2>/dev/null || true\r\n\r\n",
+        "> read -p \"waiting \" x\r\n\r\n",
+        "> }; __cute_rc=$?; printf '\\036__CUTE_CMD_DONE__9cfe196f418db9a6:%s\\036\\n' \"$__cute_rc\"\r\n\r\n",
+        "waiting ",
+    ]
+
+    output = "".join(cleaner.feed(chunk) for chunk in chunks)
+
+    assert output == "waiting "
+
+
+def test_pty_echoed_wrapper_is_not_exposed(monkeypatch):
+    class EchoingPty(_FakePty):
+        def send_stdin(self, pid, data):
+            text = data.decode("utf-8")
+            match = re.search(r"__CUTE_CMD_DONE__([0-9a-f]+):%s", text)
+            self.handle.feed(
+                "\x1b]0;user@e2b: ~/workspace/sessions/sh_test\x07"
+                "user@e2b:~/workspace/sessions/sh_test$ "
+                + text.replace("\n", "\r\n")
+                + "\r\n"
+            )
+            command = ""
+            if "{ \n" in text and "\n};" in text:
+                body = text.split("{ \n", 1)[1].split("\n};", 1)[0]
+                lines = body.splitlines()
+                if lines and lines[0].strip().startswith("stty -echo"):
+                    lines = lines[1:]
+                command = "\n".join(lines).strip()
+            output = command[5:] + "\n" if command.startswith("echo ") else ""
+            if match:
+                output += f"\x1e__CUTE_CMD_DONE__{match.group(1)}:0\x1e\n"
+            self.handle.feed(output)
+
+    pty = EchoingPty()
+    service = _service(monkeypatch, _FakePipeHandle([]), pty=pty)
+
+    started = service.start(_request(command="echo hi", tty=True, yieldTimeMs=2000))
+
+    assert started.output.strip() == "hi"
+    assert "user@e2b" not in started.output
+    assert "__cute_rc" not in started.output
+    assert "__CUTE_CMD_DONE__" not in started.output
+    assert "]0;" not in started.output
+
+
+def test_pty_input_echo_is_suppressed_after_startup(monkeypatch):
+    class InteractivePty(_FakePty):
+        def __init__(self):
+            super().__init__()
+            self._nonce = ""
+
+        def _prompt(self):
+            self.handle.feed(
+                "\x1b]0;user@e2b: ~/workspace/sessions/sh_test\x07"
+                "user@e2b:~/workspace/sessions/sh_test$ "
+            )
+
+        def send_stdin(self, pid, data):
+            text = data.decode("utf-8")
+            match = re.search(r"__CUTE_CMD_DONE__([0-9a-f]+):%s", text)
+            if match:
+                self._nonce = match.group(1)
+                self._prompt()
+                self.handle.feed(text.replace("\n", "\r\n") + "\r\n")
+                if "read -p" in text:
+                    self.handle.feed("waiting ")
+                else:
+                    self.handle.feed(
+                        f"\x1e__CUTE_CMD_DONE__{self._nonce}:0\x1e\n"
+                    )
+                return
+            self.handle.feed("WRITE_STDIN_OK\n")
+            self.handle.feed(f"\x1e__CUTE_CMD_DONE__{self._nonce}:0\x1e\n")
+
+    pty = InteractivePty()
+    service = _service(monkeypatch, _FakePipeHandle([]), pty=pty)
+
+    started = service.start(_request(
+        command="read -p \"waiting \" x; echo WRITE_STDIN_OK",
+        tty=True,
+        yieldTimeMs=250,
+    ))
+    assert started.status == "running_command"
+    assert started.output == "waiting "
+
+    finished = service.input(started.session_id, ShellInputRequest(
+        ownerKey="visitor:test",
+        scopeId="scope-1",
+        chars="hello\n",
+        yieldTimeMs=2000,
+    ))
+    assert finished.status == "idle"
+    assert finished.output.strip() == "WRITE_STDIN_OK"
+    assert "hello" not in finished.output
+    assert "user@e2b" not in finished.output
+
+
+def test_pty_failure_keeps_shell_alive(monkeypatch):
+    pty = _FakePty()
+    service = _service(monkeypatch, _FakePipeHandle([]), pty=pty)
+    started = service.start(_request(command="false", tty=True, yieldTimeMs=2000))
+
+    assert started.status == "idle"
+    assert started.command_exit_code == 1
+
+
+def test_terminate_is_idempotent(monkeypatch):
+    service = _service(monkeypatch, _FakePipeHandle([], block=True))
+    started = service.start(_request(command="sleep 10", yieldTimeMs=250))
+    body = ShellTerminateRequest(ownerKey="visitor:test", scopeId="scope-1")
+
+    first = service.terminate(started.session_id, body)
+    second = service.terminate(started.session_id, body)
+    assert first.status == "terminated"
+    assert second.status == "terminated"
+    rows = service.registry.completions(0)
+    assert len(rows) == 1
+    assert rows[0]["status"] == "terminated"
+    assert rows[0]["background"] is True
+
+
+def test_terminated_foreground_pty_session_does_not_write_completion(monkeypatch):
+    pty = _FakePty()
+    service = _service(monkeypatch, _FakePipeHandle([]), pty=pty)
+    started = service.start(_request(command="echo hi", tty=True, yieldTimeMs=2000))
+
+    service.terminate(started.session_id, ShellTerminateRequest(
+        ownerKey="visitor:test", scopeId="scope-1",
+    ))
+
+    assert service.registry.completions(0) == []
+
+
+def test_stale_command_id_is_rejected(monkeypatch):
+    service = _service(monkeypatch, _FakePipeHandle(["hi\n"], block=True))
+    started = service.start(_request(command="sleep 10", yieldTimeMs=250))
+
+    with pytest.raises(module.ShellSessionError) as error:
+        service.input(started.session_id, ShellInputRequest(
+            ownerKey="visitor:test",
+            scopeId="scope-1",
+            commandId="cmd_stale",
+            chars="",
+            yieldTimeMs=250,
+        ))
+    assert error.value.error_code == "SHELL_COMMAND_NOT_FOUND"
+
+
+def test_shell_proxy_read_timeout_covers_sandbox_cold_start():
+    assert shell_proxy._TIMEOUT.connect == 60.0
+    assert shell_proxy._TIMEOUT.read == 660.0
+    assert shell_proxy._TIMEOUT.write == 60.0
+    assert shell_proxy._TIMEOUT.pool == 60.0
+
+
+def test_shell_routes_offload_blocking_session_calls(monkeypatch):
+    import asyncio
+
+    called = []
+
+    class _BlockingService:
+        def start(self, body):
+            called.append("start")
+            return type("Response", (), {"model_dump": lambda self, **kwargs: {"ok": True}})()
+
+    monkeypatch.setattr(shell_routes, "get_shell_session_service", lambda: _BlockingService())
+    body = _request(command="echo hi", yieldTimeMs=250)
+    result = asyncio.run(shell_routes.start_session(body))
+
+    assert called == ["start"]
+    assert result == {"ok": True}
+
+
+def test_pipe_output_does_not_end_observation_window_early(monkeypatch):
+    handle = _FakePipeHandle(["started\n"], block=True)
+    service = _service(monkeypatch, handle)
+    started_at = time.monotonic()
+
+    started = service.start(_request(command="sleep 10", yieldTimeMs=300))
+    elapsed = time.monotonic() - started_at
+
+    assert started.status == "running_command"
+    assert "started" in started.output
+    assert started.session_id
+    assert elapsed >= 0.2
+    handle.kill()
+
+
+def test_pty_output_before_sentinel_is_not_treated_as_finished(monkeypatch):
+    class DelayedSentinelPty(_FakePty):
+        def send_stdin(self, pid, data):
+            text = data.decode("utf-8")
+            match = re.search(r"__CUTE_CMD_DONE__([0-9a-f]+):%s", text)
+            self.handle.feed("partial\n")
+            if not match:
+                return
+            nonce = match.group(1)
+
+            def finish():
+                time.sleep(0.45)
+                self.handle.feed(
+                    f"\x1e__CUTE_CMD_DONE__{nonce}:0\x1e\n"
+                )
+
+            threading.Thread(target=finish, daemon=True).start()
+
+    pty = DelayedSentinelPty()
+    service = _service(monkeypatch, _FakePipeHandle([]), pty=pty)
+
+    started = service.start(_request(command="sleep 1", tty=True, yieldTimeMs=250))
+
+    assert started.status == "running_command"
+    assert "partial" in started.output
+
+    finished = service.input(started.session_id, ShellInputRequest(
+        ownerKey="visitor:test",
+        scopeId="scope-1",
+        chars="",
+        yieldTimeMs=1500,
+    ))
+    assert finished.status == "idle"
+    assert finished.command_exit_code == 0
+
+
+def test_output_truncation_advances_cursor_only_for_returned_bytes(monkeypatch):
+    payload = "x" * 5000
+    service = _service(monkeypatch, _FakePipeHandle([payload], exit_code=0))
+
+    first = service.start(_request(
+        command="emit-large",
+        yieldTimeMs=1000,
+        maxOutputTokens=256,
+    ))
+
+    assert first.status == "exited"
+    assert first.truncated is True
+    assert first.cursor == len(first.output.encode("utf-8"))
+    assert first.cursor < len(payload)
+
+    second = service.input(first.session_id, ShellInputRequest(
+        ownerKey="visitor:test",
+        scopeId="scope-1",
+        chars="",
+        yieldTimeMs=250,
+        maxOutputTokens=256,
+        cursor=first.cursor,
+    ))
+    assert second.output
+    assert second.cursor == first.cursor + len(second.output.encode("utf-8"))
+
+
+def test_pipe_session_recovers_across_process_restart(tmp_path, monkeypatch):
+    class ConnectCommands:
+        def __init__(self, first_handle, second_handle):
+            self.first_handle = first_handle
+            self.second_handle = second_handle
+            self.connect_calls = []
+
+        def run(self, *args, **kwargs):
+            return self.first_handle
+
+        def connect(self, pid, timeout=0, retain_output=True):
+            self.connect_calls.append((pid, timeout, retain_output))
+            return self.second_handle
+
+    first_handle = _FakePipeHandle(["started\n"], block=True)
+    second_handle = _FakePipeHandle(["reconnected\n"], exit_code=0)
+    sandbox = _FakeSandbox(first_handle)
+    sandbox.commands = ConnectCommands(first_handle, second_handle)
+    ledger = ShellSessionLedger(str(tmp_path / "shell.db"))
+    monkeypatch.setattr(module, "_SessionWorkspace", _FakeWorkspace)
+
+    service1 = module.ShellSessionService(module.ShellSessionRegistry(ledger))
+    service1.manager = _FakeManager(sandbox)
+    started = service1.start(_request(command="sleep 10", yieldTimeMs=250))
+    assert started.status == "running_command"
+
+    service2 = module.ShellSessionService(module.ShellSessionRegistry(ledger))
+    service2.manager = _FakeManager(sandbox)
+    restored = service2.input(started.session_id, ShellInputRequest(
+        ownerKey="visitor:test",
+        scopeId="scope-1",
+        chars="",
+        yieldTimeMs=1000,
+    ))
+
+    assert restored.status == "exited"
+    assert "reconnected" in restored.output
+    assert sandbox.commands.connect_calls == [(100, 0, False)]
+    rows = _wait_for_completions(service2)
+    assert len(rows) == 1
+    assert rows[0]["background"] is True
+    first_handle.kill()
+
+
+def test_idle_pty_session_recovers_and_accepts_new_command(tmp_path, monkeypatch):
+    pty = _FakePty()
+    sandbox = _FakeSandbox(_FakePipeHandle([]), pty)
+    ledger = ShellSessionLedger(str(tmp_path / "shell.db"))
+    monkeypatch.setattr(module, "_SessionWorkspace", _FakeWorkspace)
+
+    service1 = module.ShellSessionService(module.ShellSessionRegistry(ledger))
+    service1.manager = _FakeManager(sandbox)
+    started = service1.start(_request(command="echo hi", tty=True, yieldTimeMs=2000))
+    assert started.status == "idle"
+
+    service2 = module.ShellSessionService(module.ShellSessionRegistry(ledger))
+    service2.manager = _FakeManager(sandbox)
+    second = service2.input(started.session_id, ShellInputRequest(
+        ownerKey="visitor:test",
+        scopeId="scope-1",
+        chars="echo next\n",
+        yieldTimeMs=2000,
+    ))
+
+    assert second.status == "idle"
+    assert "next" in second.output
+    assert pty.connect_calls == [(200, 0)]
+
+
+def test_restore_failure_marks_session_lost(tmp_path, monkeypatch):
+    class FailingConnectCommands:
+        def __init__(self, handle):
+            self.handle = handle
+
+        def run(self, *args, **kwargs):
+            return self.handle
+
+        def connect(self, *args, **kwargs):
+            raise RuntimeError("process is gone")
+
+    first_handle = _FakePipeHandle(["started\n"], block=True)
+    sandbox = _FakeSandbox(first_handle)
+    sandbox.commands = FailingConnectCommands(first_handle)
+    ledger = ShellSessionLedger(str(tmp_path / "shell.db"))
+    monkeypatch.setattr(module, "_SessionWorkspace", _FakeWorkspace)
+
+    service1 = module.ShellSessionService(module.ShellSessionRegistry(ledger))
+    service1.manager = _FakeManager(sandbox)
+    started = service1.start(_request(command="sleep 10", yieldTimeMs=250))
+
+    service2 = module.ShellSessionService(module.ShellSessionRegistry(ledger))
+    service2.manager = _FakeManager(sandbox)
+    with pytest.raises(module.ShellSessionError) as error:
+        service2.describe(started.session_id, "visitor:test", "scope-1")
+
+    assert error.value.error_code == "SHELL_SESSION_LOST"
+    assert ledger.get(started.session_id).status == "lost"
+    first_handle.kill()
+
+
+def test_persisted_session_owner_mismatch_is_rejected(tmp_path, monkeypatch):
+    ledger = ShellSessionLedger(str(tmp_path / "shell.db"))
+    sandbox = _FakeSandbox(_FakePipeHandle(["started\n"], block=True))
+    monkeypatch.setattr(module, "_SessionWorkspace", _FakeWorkspace)
+    service1 = module.ShellSessionService(module.ShellSessionRegistry(ledger))
+    service1.manager = _FakeManager(sandbox)
+    started = service1.start(_request(command="sleep 10", yieldTimeMs=250))
+
+    service2 = module.ShellSessionService(module.ShellSessionRegistry(ledger))
+    service2.manager = _FakeManager(sandbox)
+    with pytest.raises(module.ShellSessionError) as error:
+        service2.describe(started.session_id, "visitor:other", "scope-1")
+
+    assert error.value.error_code == "SHELL_SESSION_NOT_OWNED"
+    sandbox.commands.handle.kill()

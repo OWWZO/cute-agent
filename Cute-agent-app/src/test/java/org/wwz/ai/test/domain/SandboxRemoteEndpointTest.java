@@ -20,8 +20,8 @@ public class SandboxRemoteEndpointTest {
     @Test
     public void trailingSlashIsNormalized() {
         assertEquals(
-                "http://cute-tool/v1/tool/bash",
-                SandboxRemoteEndpoint.toolUrl("http://cute-tool/", "/v1/tool/bash")
+                "http://cute-tool/v1/shell/sessions",
+                SandboxRemoteEndpoint.toolUrl("http://cute-tool/", "/v1/shell/sessions")
         );
     }
 }

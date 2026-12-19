@@ -31,6 +31,8 @@ public interface IBackgroundTaskDao {
     BackgroundTaskPO selectBySessionAndTaskId(@Param("sessionId") String sessionId,
                                               @Param("taskId") String taskId);
 
+    BackgroundTaskPO selectByTaskId(@Param("taskId") String taskId);
+
     BackgroundTaskPO selectActiveByChildSessionId(@Param("childSessionId") String childSessionId);
 
     List<BackgroundTaskPO> selectRunningByOwnerAgentId(@Param("rootSessionId") String rootSessionId,
