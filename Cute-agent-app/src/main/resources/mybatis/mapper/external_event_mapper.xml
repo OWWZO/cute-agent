@@ -1,0 +1,95 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.wwz.ai.infrastructure.dao.cute.IExternalEventDao">
+
+    <resultMap id="ExternalEventMap" type="org.wwz.ai.infrastructure.dao.cute.po.ExternalEventPO">
+        <id column="id" property="id"/>
+        <result column="event_id" property="eventId"/>
+        <result column="source" property="source"/>
+        <result column="event_type" property="eventType"/>
+        <result column="idempotency_key" property="idempotencyKey"/>
+        <result column="target_session_id" property="targetSessionId"/>
+        <result column="delivery_mode" property="deliveryMode"/>
+        <result column="trust_level" property="trustLevel"/>
+        <result column="summary" property="summary"/>
+        <result column="payload_json" property="payloadJson"/>
+        <result column="occurred_at_ms" property="occurredAtMs"/>
+        <result column="received_at_ms" property="receivedAtMs"/>
+        <result column="status" property="status"/>
+        <result column="error_msg" property="errorMsg"/>
+        <result column="replay_count" property="replayCount"/>
+        <result column="deleted" property="deleted"/>
+    </resultMap>
+
+    <sql id="columns">
+        id, event_id, source, event_type, idempotency_key, target_session_id,
+        delivery_mode, trust_level, summary, payload_json, occurred_at_ms,
+        received_at_ms, status, error_msg, replay_count, deleted
+    </sql>
+
+    <insert id="insertIfAbsent" parameterType="org.wwz.ai.infrastructure.dao.cute.po.ExternalEventPO">
+        INSERT IGNORE INTO ai_agent_external_event (
+            event_id, source, event_type, idempotency_key, target_session_id,
+            delivery_mode, trust_level, summary, payload_json, occurred_at_ms,
+            received_at_ms, status, error_msg, replay_count, deleted
+        ) VALUES (
+            #{eventId}, #{source}, #{eventType}, #{idempotencyKey}, #{targetSessionId},
+            #{deliveryMode}, #{trustLevel}, #{summary}, #{payloadJson}, #{occurredAtMs},
+            #{receivedAtMs}, #{status}, #{errorMsg}, 0, 0
+        )
+    </insert>
+
+    <select id="selectByEventId" resultMap="ExternalEventMap">
+        SELECT <include refid="columns"/>
+        FROM ai_agent_external_event
+        WHERE event_id = #{eventId}
+          AND deleted = 0
+        LIMIT 1
+    </select>
+
+    <select id="selectBySourceAndKey" resultMap="ExternalEventMap">
+        SELECT <include refid="columns"/>
+        FROM ai_agent_external_event
+        WHERE source = #{source}
+          AND idempotency_key = #{idempotencyKey}
+          AND deleted = 0
+        LIMIT 1
+    </select>
+
+    <update id="updateStatus">
+        UPDATE ai_agent_external_event
+        SET status = #{status},
+            target_session_id = COALESCE(#{targetSessionId}, target_session_id),
+            error_msg = #{errorMsg}
+        WHERE event_id = #{eventId}
+          AND deleted = 0
+    </update>
+
+    <update id="reopenForRetry">
+        UPDATE ai_agent_external_event
+        SET status = 'RECEIVED',
+            error_msg = NULL
+        WHERE event_id = #{eventId}
+          AND deleted = 0
+          AND status IN ('FAILED', 'RECEIVED')
+    </update>
+
+    <update id="markFailureIfPending">
+        UPDATE ai_agent_external_event
+        SET status = #{status},
+            error_msg = #{errorMsg}
+        WHERE event_id = #{eventId}
+          AND deleted = 0
+          AND status IN ('RECEIVED', 'FAILED')
+    </update>
+
+    <update id="incrementReplayCount">
+        UPDATE ai_agent_external_event
+        SET replay_count = replay_count + 1,
+            status = 'RECEIVED',
+            error_msg = NULL
+        WHERE event_id = #{eventId}
+          AND deleted = 0
+    </update>
+
+</mapper>

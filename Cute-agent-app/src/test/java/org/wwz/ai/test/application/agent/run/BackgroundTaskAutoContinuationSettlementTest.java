@@ -249,8 +249,11 @@ public class BackgroundTaskAutoContinuationSettlementTest {
                 }));
         Assert.assertNotNull(dispatched.get());
         Assert.assertEquals(List.of(item), dispatched.get().getClaimedInboxItems());
-        Mockito.verify(inbox, Mockito.times(2)).claimPending(
+        Mockito.verify(inbox, Mockito.times(3)).claimPending(
                 Mockito.eq(sessionId), Mockito.anyString(), Mockito.anyString(), Mockito.eq(100));
+        Mockito.verify(inbox).claimPending(
+                Mockito.eq(sessionId), Mockito.anyString(),
+                Mockito.eq(SessionInboxItem.KIND_EXTERNAL_EVENT), Mockito.eq(100));
     }
 
     @Test

@@ -52,7 +52,7 @@ def sent_event(
 def sse_response(stream: Any) -> EventSourceResponse:
     """带统一心跳的 SSE 响应。
 
-    ``ping=15`` 是既有的空闲判定间隔，Java BashTool / 长任务客户端都按它设置
+    ``ping=15`` 是既有的空闲判定间隔，Java shell 会话 / 长任务客户端都按它设置
     readTimeout；调大之前先确认调用方不会提前断开。
     """
     return EventSourceResponse(

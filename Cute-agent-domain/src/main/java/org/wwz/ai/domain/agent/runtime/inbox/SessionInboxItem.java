@@ -13,6 +13,7 @@ public class SessionInboxItem {
 
     public static final String KIND_USER_MESSAGE = "USER_MESSAGE";
     public static final String KIND_BACKGROUND_NOTIFICATION = "BACKGROUND_NOTIFICATION";
+    public static final String KIND_EXTERNAL_EVENT = "EXTERNAL_EVENT";
 
     public static final String VISIBILITY_ALL = "ALL";
     public static final String VISIBILITY_MODEL_ONLY = "MODEL_ONLY";
@@ -83,7 +84,7 @@ public class SessionInboxItem {
     }
 
     public static int maxAttempts(String kind) {
-        return KIND_BACKGROUND_NOTIFICATION.equals(kind)
+        return KIND_BACKGROUND_NOTIFICATION.equals(kind) || KIND_EXTERNAL_EVENT.equals(kind)
                 ? BACKGROUND_NOTIFICATION_MAX_ATTEMPTS
                 : USER_MESSAGE_MAX_ATTEMPTS;
     }

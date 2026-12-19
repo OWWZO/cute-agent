@@ -611,6 +611,11 @@ public class BackgroundTaskAutoContinuationApplicationService {
         if (backgroundItems != null && !backgroundItems.isEmpty()) {
             claimed.addAll(backgroundItems);
         }
+        List<SessionInboxItem> externalItems = sessionInboxPort.claimPending(
+                sessionId, runId, SessionInboxItem.KIND_EXTERNAL_EVENT, 100);
+        if (externalItems != null && !externalItems.isEmpty()) {
+            claimed.addAll(externalItems);
+        }
         return claimed;
     }
 

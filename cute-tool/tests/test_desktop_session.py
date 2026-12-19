@@ -95,7 +95,7 @@ def _make_desktop_manager(db_path, sandbox, clock, connect_calls):
 
 
 def test_proxy_path_name_nested_desktop_routes():
-    assert proxy_path_name("/v1/tool/bash") == "bash"
+    assert proxy_path_name("/v1/tool/code_execution") == "code_execution"
     assert proxy_path_name("/v1/tool/desktop_session/open") == "desktop_session/open"
     assert proxy_path_name("/v1/tool/desktop_session/close") == "desktop_session/close"
 

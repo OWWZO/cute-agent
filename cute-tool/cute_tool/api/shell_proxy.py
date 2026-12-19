@@ -1,0 +1,41 @@
+# -*- coding: utf-8 -*-
+"""API 角色：把 shell session 控制面反代到 sandbox 单进程。"""
+
+from __future__ import annotations
+
+import httpx
+from fastapi import APIRouter, Request, Response
+from loguru import logger
+
+from cute_tool.service_role import get_sandbox_base_url
+from cute_tool.util.middleware_util import RequestHandlerRoute
+
+router = APIRouter(route_class=RequestHandlerRoute)
+_TIMEOUT = httpx.Timeout(connect=60.0, read=660.0, write=60.0, pool=60.0)
+
+
+@router.api_route("/{path:path}", methods=["GET", "POST"])
+async def proxy_shell(path: str, request: Request) -> Response:
+    target = f"{get_sandbox_base_url()}/v1/shell/{path}"
+    body = await request.body()
+    headers = {
+        "content-type": request.headers.get("content-type") or "application/json"
+    }
+    try:
+        async with httpx.AsyncClient(timeout=_TIMEOUT, trust_env=False) as client:
+            upstream = await client.request(
+                request.method, target, content=body, headers=headers,
+                params=dict(request.query_params),
+            )
+    except httpx.RequestError:
+        logger.exception("[shell-proxy] {} -> {} failed", path, target)
+        return Response(
+            status_code=502,
+            media_type="application/json",
+            content=b'{"code":502,"message":"shell proxy failed"}',
+        )
+    return Response(
+        content=upstream.content,
+        status_code=upstream.status_code,
+        media_type=upstream.headers.get("content-type") or "application/json",
+    )

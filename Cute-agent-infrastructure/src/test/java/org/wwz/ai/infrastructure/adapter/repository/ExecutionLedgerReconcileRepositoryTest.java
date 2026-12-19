@@ -58,6 +58,11 @@ public class ExecutionLedgerReconcileRepositoryTest {
             }
 
             @Override
+            public BackgroundTaskPO selectByTaskId(String taskId) {
+                return null;
+            }
+
+            @Override
             public BackgroundTaskPO selectActiveByChildSessionId(String childSessionId) {
                 return null;
             }

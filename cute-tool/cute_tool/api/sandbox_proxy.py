@@ -13,7 +13,7 @@ from cute_tool.util.middleware_util import RequestHandlerRoute
 router = APIRouter(route_class=RequestHandlerRoute)
 
 _PROXY_PATHS = frozenset(
-    {"bash", "code_execution", "desktop_session/open", "desktop_session/close"}
+    {"code_execution", "desktop_session/open", "desktop_session/close"}
 )
 # 覆盖冷启动 + 长命令；与 Java BashTool readTimeout 同量级
 _TIMEOUT = httpx.Timeout(connect=60.0, read=660.0, write=60.0, pool=60.0)
@@ -28,7 +28,6 @@ def proxy_path_name(path: str) -> str:
     return path[idx + len(marker) :].rstrip("/")
 
 
-@router.post("/bash")
 @router.post("/code_execution")
 @router.post("/desktop_session/open")
 @router.post("/desktop_session/close")

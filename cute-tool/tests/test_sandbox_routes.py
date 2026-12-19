@@ -28,16 +28,6 @@ class SandboxRoutesTest(unittest.TestCase):
             },
         )
 
-    def _post_bash(self, request_id: str):
-        return self.client.post(
-            "/v1/tool/bash",
-            json={
-                "requestId": request_id,
-                "command": "pwd",
-                "workspaceRoot": "D:/tmp/workspace",
-            },
-        )
-
     def _post_desktop_open(self, request_id: str):
         return self.client.post(
             "/v1/tool/desktop_session/open",
@@ -116,36 +106,6 @@ class SandboxRoutesTest(unittest.TestCase):
         body = response.json()
         self.assertEqual("SANDBOX_BINDING_LOST", body["errorCode"])
         self.assertEqual("req-sandbox-lost", body["requestId"])
-
-    def test_should_return_unavailable_when_sandbox_connect_fails(self):
-        with patch(
-            "cute_tool.tool.bash_sandbox.run_bash_sandbox",
-            new=AsyncMock(
-                side_effect=SandboxBindingUnavailableError(
-                    "user:one", "sandbox-1", "network down"
-                )
-            ),
-        ):
-            response = self._post_bash("req-sandbox-unavailable")
-
-        self.assertEqual(503, response.status_code)
-        body = response.json()
-        self.assertEqual("SANDBOX_BINDING_UNAVAILABLE", body["errorCode"])
-        self.assertEqual("req-sandbox-unavailable", body["requestId"])
-
-    def test_should_return_structured_500_for_unexpected_bash_error(self):
-        with patch(
-            "cute_tool.tool.bash_sandbox.run_bash_sandbox",
-            new=AsyncMock(side_effect=RuntimeError("internal secret")),
-        ):
-            response = self._post_bash("req-bash-internal-error")
-
-        self.assertEqual(500, response.status_code)
-        body = response.json()
-        self.assertEqual("BASH_SANDBOX_FAILED", body["errorCode"])
-        self.assertEqual("req-bash-internal-error", body["requestId"])
-        self.assertEqual("bash sandbox failed", body["message"])
-        self.assertNotIn("internal secret", body["message"])
 
     def test_should_return_gone_for_desktop_binding_lost(self):
         with patch(

@@ -300,7 +300,8 @@ public class BackgroundTaskWakeAdapter implements BackgroundTaskWakePort {
             return true;
         }
         return cuteConfig.isBackgroundAutoContinuation()
-                && hasPendingKind(sessionId, SessionInboxItem.KIND_BACKGROUND_NOTIFICATION);
+                && (hasPendingKind(sessionId, SessionInboxItem.KIND_BACKGROUND_NOTIFICATION)
+                || hasPendingKind(sessionId, SessionInboxItem.KIND_EXTERNAL_EVENT));
     }
 
     private boolean hasPendingKind(String sessionId, String kind) {
@@ -322,6 +323,12 @@ public class BackgroundTaskWakeAdapter implements BackgroundTaskWakePort {
                 ? sessionInboxPort.nextDeliverableAtMs(
                         sessionId, SessionInboxItem.KIND_BACKGROUND_NOTIFICATION)
                 : 0L;
+        long externalNext = cuteConfig.isBackgroundAutoContinuation()
+                ? sessionInboxPort.nextDeliverableAtMs(
+                        sessionId, SessionInboxItem.KIND_EXTERNAL_EVENT)
+                : 0L;
+        backgroundNext = backgroundNext <= 0 ? externalNext
+                : (externalNext <= 0 ? backgroundNext : Math.min(backgroundNext, externalNext));
         if (userNext <= 0) {
             return backgroundNext;
         }

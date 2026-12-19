@@ -15,16 +15,18 @@ def build_api_router() -> APIRouter:
     """按进程角色组装 /v1 路由。
 
     - all：单进程全量（默认，兼容旧启动方式）
-    - sandbox：仅 bash + code_execution + desktop_session（应 workers=1）
-    - api：其余工具 + 把 bash/code_execution/desktop_session 反代到 CUTE_SANDBOX_URL
+    - sandbox：仅 shell session + code_execution + desktop_session（应 workers=1）
+    - api：其余工具 + 把 shell/code_execution/desktop_session 反代到 CUTE_SANDBOX_URL
     """
     role = get_service_role()
     api_router = APIRouter(prefix="/v1")
 
     if role == "sandbox":
         from .sandbox_routes import router as sandbox_router
+        from .shell_routes import router as shell_router
 
         api_router.include_router(sandbox_router, prefix="/tool", tags=["sandbox"])
+        api_router.include_router(shell_router, prefix="/shell", tags=["shell"])
         return api_router
 
     from .tool import router as tool_router
@@ -41,14 +43,20 @@ def build_api_router() -> APIRouter:
 
     if role == "api":
         from .sandbox_proxy import router as sandbox_proxy_router
+        from .shell_proxy import router as shell_proxy_router
 
         api_router.include_router(
             sandbox_proxy_router, prefix="/tool", tags=["sandbox-proxy"]
         )
+        api_router.include_router(
+            shell_proxy_router, prefix="/shell", tags=["shell-proxy"]
+        )
     else:
         from .sandbox_routes import router as sandbox_router
+        from .shell_routes import router as shell_router
 
         api_router.include_router(sandbox_router, prefix="/tool", tags=["sandbox"])
+        api_router.include_router(shell_router, prefix="/shell", tags=["shell"])
 
     return api_router
 

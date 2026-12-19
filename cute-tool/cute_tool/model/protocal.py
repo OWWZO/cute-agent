@@ -389,6 +389,77 @@ class BashSandboxResponse(BaseModel):
     cwd: str = Field(default=".", description="对 Agent 只暴露相对语义")
 
 
+class ShellStartRequest(BaseModel):
+    """Codex 式 shell 会话启动请求。"""
+
+    model_config = ConfigDict(populate_by_name=True)
+
+    client_request_id: str = Field(alias="clientRequestId", min_length=1)
+    owner_key: str = Field(alias="ownerKey", min_length=1)
+    scope_id: str = Field(alias="scopeId", min_length=1)
+    command: str = Field(min_length=1)
+    cwd: str = Field(alias="cwd", default=".")
+    workspace_root: str = Field(alias="workspaceRoot", min_length=1)
+    skill_library_root: Optional[str] = Field(default=None, alias="skillLibraryRoot")
+    disabled_skill_names: List[str] = Field(
+        default_factory=list, alias="disabledSkillNames"
+    )
+    tty: bool = False
+    yield_time_ms: int = Field(default=10000, alias="yieldTimeMs", ge=250, le=30000)
+    max_output_tokens: int = Field(
+        default=10000, alias="maxOutputTokens", ge=256, le=500000
+    )
+    timeout_sec: int = Field(default=600, alias="timeoutSec", ge=1, le=3600)
+
+
+class ShellInputRequest(BaseModel):
+    """对已有 shell 会话轮询或写入。"""
+
+    model_config = ConfigDict(populate_by_name=True)
+
+    owner_key: str = Field(alias="ownerKey", min_length=1)
+    scope_id: str = Field(alias="scopeId", min_length=1)
+    command_id: Optional[str] = Field(default=None, alias="commandId")
+    chars: str = Field(default="")
+    yield_time_ms: int = Field(default=30000, alias="yieldTimeMs", ge=250, le=30000)
+    max_output_tokens: int = Field(
+        default=10000, alias="maxOutputTokens", ge=256, le=500000
+    )
+    cursor: Optional[int] = None
+
+
+class ShellTerminateRequest(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    owner_key: str = Field(alias="ownerKey", min_length=1)
+    scope_id: str = Field(alias="scopeId", min_length=1)
+    reason: str = "task_stop"
+
+
+class ShellSessionResponse(BaseModel):
+    """启动 / 轮询 / 终止的统一响应。"""
+
+    model_config = ConfigDict(populate_by_name=True)
+
+    session_id: Optional[str] = Field(default=None, alias="sessionId")
+    command_id: Optional[str] = Field(default=None, alias="commandId")
+    status: str
+    command_status: Optional[str] = Field(default=None, alias="commandStatus")
+    output: str = ""
+    cursor: int = 0
+    exit_code: Optional[int] = Field(default=None, alias="exitCode")
+    command_exit_code: Optional[int] = Field(
+        default=None, alias="commandExitCode"
+    )
+    truncated: bool = False
+    timed_out: bool = Field(default=False, alias="timedOut")
+    backend: str = ""
+    pty: bool = False
+    cwd: str = "."
+    error_code: Optional[str] = Field(default=None, alias="errorCode")
+    sync_warning: Optional[str] = Field(default=None, alias="syncWarning")
+
+
 class DesktopSessionOpenRequest(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 

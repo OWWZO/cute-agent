@@ -450,30 +450,51 @@ def test_skill_library_root_must_match_configured_root(tmp_path, monkeypatch):
         resolve_configured_skill_root(configured / ".." / "arbitrary-skills")
 
 
-def test_incremental_write_skill_file_skips_same_content():
-    tmp = Path(tempfile.mkdtemp())
-    lib = tmp / "runtime_skills"
-    skill = lib / "demo" / "scripts"
-    skill.mkdir(parents=True)
-    target = skill / "run.py"
-    target.write_bytes(b"print(2)\n")
+def test_skill_download_streams_and_validates_remote_size_and_hash(tmp_path):
+    lib = tmp_path / "runtime_skills"
+    lib.mkdir()
+    payload = b"print(3)\n"
+    remote_root = "/home/user/workspace/sessions/skill-stream"
+    remote_path = f"{remote_root}/skills/demo/scripts/run.py"
+    metadata = [
+        {
+            "rel": "demo/scripts/run.py",
+            "size": len(payload),
+            "sha256": hashlib.sha256(payload).hexdigest(),
+        }
+    ]
 
-    changed = bash_sandbox._incremental_write_skill_file(
-        lib, "demo/scripts/run.py", b"print(2)\n"
-    )
-    assert changed is False
+    class _SkillFiles:
+        def __init__(self):
+            self.calls = []
 
-    changed = bash_sandbox._incremental_write_skill_file(
-        lib, "demo/scripts/run.py", b"print(3)\n"
-    )
-    assert changed is True
-    assert target.read_bytes() == b"print(3)\n"
+        def read(self, path, format=None, **kwargs):
+            self.calls.append((path, format, kwargs))
+            return iter([payload[:4], payload[4:]])
 
-    changed = bash_sandbox._incremental_write_skill_file(
-        lib, "new-skill/SKILL.md", b"# new\n"
+    class _SkillCommands:
+        def run(self, command, cwd=None, timeout=None):
+            assert "__SKILLS_META__" in command
+            return SimpleNamespace(
+                exit_code=0,
+                stdout="__SKILLS_META__" + json.dumps(metadata) + "\n",
+                stderr="",
+            )
+
+    sandbox = SimpleNamespace(
+        files=_SkillFiles(),
+        commands=_SkillCommands(),
     )
-    assert changed is True
-    assert (lib / "new-skill" / "SKILL.md").read_text(encoding="utf-8") == "# new\n"
+
+    synced = bash_sandbox._e2b_incremental_sync_skills(
+        sandbox, remote_root, lib
+    )
+
+    assert synced == ["demo"]
+    assert (lib / "demo/scripts/run.py").read_bytes() == payload
+    assert sandbox.files.calls == [
+        (remote_path, "stream", {"request_timeout": 300.0})
+    ]
 
 
 def test_upload_tree_skips_skills_dir():

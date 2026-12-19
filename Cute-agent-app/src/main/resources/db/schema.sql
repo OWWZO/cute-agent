@@ -888,7 +888,7 @@ CREATE TABLE IF NOT EXISTS ai_agent_session_todo (
 CREATE TABLE IF NOT EXISTS ai_agent_background_task (
     id                     BIGINT         NOT NULL AUTO_INCREMENT COMMENT '主键ID',
     session_id             VARCHAR(128)   NOT NULL COMMENT '会话ID',
-    task_id                VARCHAR(32)    NOT NULL COMMENT '后台任务ID',
+    task_id                VARCHAR(64)    NOT NULL COMMENT '后台任务ID',
     type                   VARCHAR(32)    NOT NULL DEFAULT 'generic' COMMENT 'local_agent|local_shell|generic',
     status                 VARCHAR(32)    NOT NULL DEFAULT 'running' COMMENT 'running|completed|stopped|failed',
     description            VARCHAR(512)   NULL COMMENT '任务描述',
@@ -935,7 +935,7 @@ CREATE TABLE IF NOT EXISTS ai_agent_background_task (
 CREATE TABLE IF NOT EXISTS ai_agent_session_inbox (
     id                 BIGINT         NOT NULL AUTO_INCREMENT COMMENT '主键ID（同时作为会话内投递顺序）',
     session_id         VARCHAR(128)   NOT NULL COMMENT '会话ID',
-    kind               VARCHAR(32)    NOT NULL COMMENT 'USER_MESSAGE|BACKGROUND_NOTIFICATION',
+    kind               VARCHAR(32)    NOT NULL COMMENT 'USER_MESSAGE|BACKGROUND_NOTIFICATION|EXTERNAL_EVENT',
     visibility         VARCHAR(16)    NOT NULL COMMENT 'ALL|MODEL_ONLY',
     state              VARCHAR(16)    NOT NULL DEFAULT 'PENDING' COMMENT 'PENDING|CLAIMED|DELIVERED|HELD|FAILED|CANCELLED',
     idempotency_key    VARCHAR(160)   NOT NULL COMMENT '幂等键：用户 clientMessageId / background taskId',
@@ -959,6 +959,45 @@ CREATE TABLE IF NOT EXISTS ai_agent_session_inbox (
     KEY idx_session_inbox_state (session_id, state, id, deleted),
     KEY idx_session_inbox_retry (session_id, kind, state, next_attempt_at_ms, id, deleted)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='会话级用户输入/后台通知统一投递队列';
+
+CREATE TABLE IF NOT EXISTS ai_agent_external_event (
+    id                 BIGINT         NOT NULL AUTO_INCREMENT COMMENT '主键ID',
+    event_id           VARCHAR(64)    NOT NULL COMMENT '事件唯一ID（幂等/重放定位）',
+    source             VARCHAR(32)    NOT NULL COMMENT '来源：shell|github|generic',
+    event_type         VARCHAR(64)    NOT NULL COMMENT '事件类型：shell.completed|github.push|...',
+    idempotency_key    VARCHAR(160)   NOT NULL COMMENT '幂等键',
+    target_session_id  VARCHAR(128)   NULL COMMENT '路由到的目标会话',
+    delivery_mode      VARCHAR(16)    NOT NULL COMMENT 'WAKE_NOW|INBOX_ONLY',
+    trust_level        VARCHAR(32)    NOT NULL COMMENT 'INTERNAL|UNTRUSTED_EXTERNAL',
+    summary            VARCHAR(1024)  NULL COMMENT '给模型/审计看的摘要',
+    payload_json       MEDIUMTEXT     NULL COMMENT '受限字段载荷',
+    occurred_at_ms     BIGINT         NOT NULL COMMENT '事件发生时间 epoch ms',
+    received_at_ms     BIGINT         NOT NULL COMMENT 'Java 接收时间 epoch ms',
+    status             VARCHAR(16)    NOT NULL COMMENT 'RECEIVED|ROUTED|IGNORED|FAILED|REJECTED',
+    error_msg          VARCHAR(512)   NULL COMMENT '失败/忽略原因',
+    replay_count       INT            NOT NULL DEFAULT 0 COMMENT '手动重放次数',
+    create_time        DATETIME       NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    update_time        DATETIME       NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    deleted            TINYINT(1)     NOT NULL DEFAULT 0,
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_external_event_idem (source, idempotency_key, deleted),
+    UNIQUE KEY uk_external_event_id (event_id, deleted),
+    KEY idx_external_event_session (target_session_id, received_at_ms)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='内部/外部事件审计与路由记录';
+
+CREATE TABLE IF NOT EXISTS ai_agent_event_subscription (
+    id                 BIGINT         NOT NULL AUTO_INCREMENT COMMENT '主键ID',
+    source             VARCHAR(32)    NOT NULL COMMENT '来源：github|generic',
+    filter_json        VARCHAR(1024)  NULL COMMENT '扁平 JSON 过滤条件，按 key=value 匹配',
+    target_session_id  VARCHAR(128)   NOT NULL COMMENT '目标会话ID',
+    delivery_mode      VARCHAR(16)    NOT NULL DEFAULT 'INBOX_ONLY' COMMENT 'WAKE_NOW|INBOX_ONLY',
+    enabled            TINYINT(1)     NOT NULL DEFAULT 1,
+    create_time        DATETIME       NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    update_time        DATETIME       NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    deleted            TINYINT(1)     NOT NULL DEFAULT 0,
+    PRIMARY KEY (id),
+    KEY idx_event_sub_source (source, enabled, deleted)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='外部事件订阅规则';
 
 CREATE TABLE IF NOT EXISTS ai_agent_kernel_browser_session (
     id BIGINT NOT NULL AUTO_INCREMENT,

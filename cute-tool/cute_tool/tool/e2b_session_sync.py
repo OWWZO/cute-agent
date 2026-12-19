@@ -13,6 +13,7 @@ import json
 import os
 import re
 import shlex
+import shutil
 import tempfile
 import threading
 import time
@@ -23,7 +24,7 @@ from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 from loguru import logger
 
-from cute_tool.tool.e2b_file_upload import write_e2b_files
+from cute_tool.tool.e2b_file_upload import local_upload_data, write_e2b_files
 from cute_tool.tool.sandbox_backend_config import get_e2b_workdir
 from cute_tool.util.path_safety import safe_path_segment
 
@@ -757,15 +758,129 @@ def _safe_local_path(workspace: Path, rel: str) -> Path:
     return target
 
 
-def _read_remote_file(sandbox: Any, remote_path: str) -> bytes:
+def _open_remote_file_stream(
+    sandbox: Any, remote_path: str, *, timeout: float = 300.0
+) -> Any:
     files_api = getattr(sandbox, "files", None)
     if files_api is None:
         raise RuntimeError("E2B sandbox has no files API")
     try:
-        content = files_api.read(remote_path, format="bytes")
+        stream = files_api.read(remote_path, format="stream", request_timeout=timeout)
     except TypeError:
-        content = files_api.read(remote_path)
-    return content.encode("utf-8") if isinstance(content, str) else bytes(content)
+        try:
+            stream = files_api.read(remote_path, format="stream")
+        except TypeError as exc:
+            raise RuntimeError(
+                "E2B files.read(format='stream') is required for workspace sync"
+            ) from exc
+    if stream is None:
+        raise RuntimeError("E2B files.read(format='stream') returned no stream")
+    return stream
+
+
+def _iter_remote_stream(stream: Any):
+    try:
+        if isinstance(stream, (bytes, bytearray, memoryview)):
+            yield bytes(stream)
+            return
+        if isinstance(stream, str):
+            yield stream.encode("utf-8")
+            return
+        for chunk in stream:
+            if not chunk:
+                continue
+            if isinstance(chunk, str):
+                chunk = chunk.encode("utf-8")
+            yield bytes(chunk)
+    finally:
+        close = getattr(stream, "close", None)
+        if callable(close):
+            close()
+
+
+def _stream_remote_digest(
+    sandbox: Any, remote_path: str, *, timeout: float = 300.0
+) -> Tuple[int, str]:
+    stream = _open_remote_file_stream(sandbox, remote_path, timeout=timeout)
+    digest = hashlib.sha256()
+    size = 0
+    for chunk in _iter_remote_stream(stream):
+        digest.update(chunk)
+        size += len(chunk)
+    return size, digest.hexdigest()
+
+
+def download_remote_file_to_path(
+    sandbox: Any,
+    remote_path: str,
+    target: Path,
+    *,
+    expected_size: Optional[int] = None,
+    expected_hash: Optional[str] = None,
+    timeout: float = 300.0,
+) -> Tuple[Path, int, str]:
+    """把远端文件流式写入目标目录临时文件，校验通过后再原子替换。"""
+    target = Path(target)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    fd, temp_name = tempfile.mkstemp(prefix=".cute-sync-", dir=str(target.parent))
+    handle = None
+    try:
+        stream = _open_remote_file_stream(sandbox, remote_path, timeout=timeout)
+        handle = os.fdopen(fd, "wb")
+        fd = -1
+        digest = hashlib.sha256()
+        size = 0
+        for chunk in _iter_remote_stream(stream):
+            handle.write(chunk)
+            digest.update(chunk)
+            size += len(chunk)
+        handle.close()
+        handle = None
+        if expected_size is not None and size != int(expected_size):
+            raise RuntimeError(
+                f"remote file size mismatch for {remote_path}: "
+                f"expected {expected_size}, got {size}"
+            )
+        actual_hash = digest.hexdigest()
+        if expected_hash and actual_hash.lower() != str(expected_hash).lower():
+            raise RuntimeError(
+                f"remote file sha256 mismatch for {remote_path}"
+            )
+        _replace_with_retry(temp_name, target)
+        return target, size, actual_hash
+    finally:
+        if handle is not None:
+            handle.close()
+        if fd >= 0:
+            try:
+                os.close(fd)
+            except OSError:
+                pass
+        if os.path.exists(temp_name):
+            try:
+                os.unlink(temp_name)
+            except OSError:
+                pass
+
+
+def _download_remote_file_to_workspace(
+    sandbox: Any,
+    remote_root: str,
+    rel: str,
+    workspace: Path,
+    *,
+    expected_size: Optional[int] = None,
+    expected_hash: Optional[str] = None,
+) -> Path:
+    target = _safe_local_path(workspace, rel)
+    path, _, _ = download_remote_file_to_path(
+        sandbox,
+        f"{remote_root}/{rel}",
+        target,
+        expected_size=expected_size,
+        expected_hash=expected_hash,
+    )
+    return path
 
 
 def _remote_matches_local(
@@ -781,31 +896,17 @@ def _remote_matches_local(
         local_path = _safe_local_path(workspace, rel)
         if not local_path.is_file():
             return False
+        local_size, _ = file_sig(local_path)
         local_hash = file_sha256(local_path)
     except (OSError, WorkspaceSyncError):
         return False
     try:
-        data = _read_remote_file(sandbox, f"{remote_root}/{rel}")
+        remote_size, remote_hash = _stream_remote_digest(
+            sandbox, f"{remote_root}/{rel}"
+        )
     except Exception:
         return False
-    return (
-        len(data) == fingerprint.size
-        and hashlib.sha256(data).hexdigest() == local_hash
-    )
-
-
-def _write_local_atomic(workspace: Path, rel: str, data: bytes) -> Path:
-    target = _safe_local_path(workspace, rel)
-    target.parent.mkdir(parents=True, exist_ok=True)
-    fd, temp_name = tempfile.mkstemp(prefix=".cute-sync-", dir=str(target.parent))
-    try:
-        with os.fdopen(fd, "wb") as handle:
-            handle.write(data)
-        _replace_with_retry(temp_name, target)
-    finally:
-        if os.path.exists(temp_name):
-            os.unlink(temp_name)
-    return target
+    return local_size == remote_size == fingerprint.size and local_hash == remote_hash
 
 
 def _remove_local_file(workspace: Path, rel: str) -> bool:
@@ -1097,8 +1198,13 @@ class SessionWorkspaceMirror:
             if _skip_oversized_remote(rel, signature[0], result):
                 continue
             try:
-                data = _read_remote_file(self.sandbox, f"{self.remote_root}/{rel}")
-                local_path = _write_local_atomic(self.workspace, rel, data)
+                local_path = _download_remote_file_to_workspace(
+                    self.sandbox,
+                    self.remote_root,
+                    rel,
+                    self.workspace,
+                    expected_size=signature[0],
+                )
                 result.downloaded.append(rel)
                 if produced_paths is not None:
                     produced_paths.append(local_path)
@@ -1214,10 +1320,13 @@ class SessionWorkspaceMirror:
                 if _skip_oversized_remote(rel, signature[0], result):
                     continue
                 try:
-                    data = _read_remote_file(
-                        self.sandbox, f"{self.remote_root}/{rel}"
+                    _download_remote_file_to_workspace(
+                        self.sandbox,
+                        self.remote_root,
+                        rel,
+                        self.workspace,
+                        expected_size=signature[0],
                     )
-                    _write_local_atomic(self.workspace, rel, data)
                     result.downloaded.append(rel)
                 except WorkspaceSyncError as exc:
                     result.conflicts.append(_conflict(rel, exc.code, str(exc)))
@@ -1258,10 +1367,13 @@ class SessionWorkspaceMirror:
             if _skip_oversized_remote(rel, signature[0], result):
                 continue
             try:
-                data = _read_remote_file(
-                    self.sandbox, f"{self.remote_root}/{rel}"
+                _download_remote_file_to_workspace(
+                    self.sandbox,
+                    self.remote_root,
+                    rel,
+                    self.workspace,
+                    expected_size=signature[0],
                 )
-                _write_local_atomic(self.workspace, rel, data)
                 result.downloaded.append(rel)
             except WorkspaceSyncError as exc:
                 result.conflicts.append(_conflict(rel, exc.code, str(exc)))
@@ -1365,9 +1477,12 @@ class SessionWorkspaceMirror:
             if rel not in state.local and rel in remote:
                 # manifest 不可用时不能全量回推：远端已有且内容不同，说明本地可能是旧版本。
                 try:
-                    same = path.read_bytes() == _read_remote_file(
+                    local_size, _ = file_sig(path)
+                    local_hash = file_sha256(path)
+                    remote_size, remote_hash = _stream_remote_digest(
                         self.sandbox, remote_path
                     )
+                    same = local_size == remote_size and local_hash == remote_hash
                 except Exception as exc:
                     result.warnings.append(
                         f"skip upload {rel}: compare failed: {exc}"
@@ -1378,7 +1493,7 @@ class SessionWorkspaceMirror:
                         f"skip upload {rel}: remote differs and manifest has no baseline"
                     )
                     continue
-            batch.append({"path": remote_path, "data": path.read_bytes()})
+            batch.append({"path": remote_path, "data": local_upload_data(path)})
             staged[rel] = fingerprint
             result.uploaded.append(rel)
             if len(batch) >= 32:
@@ -1411,7 +1526,7 @@ def push_workspace(
         for rel, source in extra_files.items():
             target = workspace / rel
             target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_bytes(source.read_bytes())
+            shutil.copyfile(source, target)
     mirror = SessionWorkspaceMirror(
         sandbox,
         workspace,
@@ -1465,8 +1580,13 @@ def download_changed_files(
         if before.get(rel) == signature:
             continue
         try:
-            data = _read_remote_file(sandbox, f"{remote_root}/{rel}")
-            local_path = _write_local_atomic(workspace, rel, data)
+            local_path = _download_remote_file_to_workspace(
+                sandbox,
+                remote_root,
+                rel,
+                workspace,
+                expected_size=signature[0],
+            )
             if produced_paths is not None:
                 produced_paths.append(local_path)
             changed_rels.append(rel)

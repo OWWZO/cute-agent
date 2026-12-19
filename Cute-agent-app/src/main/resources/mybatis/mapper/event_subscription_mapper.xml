@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="org.wwz.ai.infrastructure.dao.cute.IEventSubscriptionDao">
+
+    <resultMap id="EventSubscriptionMap" type="org.wwz.ai.infrastructure.dao.cute.po.EventSubscriptionPO">
+        <id column="id" property="id"/>
+        <result column="source" property="source"/>
+        <result column="filter_json" property="filterJson"/>
+        <result column="target_session_id" property="targetSessionId"/>
+        <result column="delivery_mode" property="deliveryMode"/>
+        <result column="enabled" property="enabled"/>
+        <result column="deleted" property="deleted"/>
+    </resultMap>
+
+    <select id="selectEnabledBySource" resultMap="EventSubscriptionMap">
+        SELECT id, source, filter_json, target_session_id, delivery_mode, enabled, deleted
+        FROM ai_agent_event_subscription
+        WHERE source = #{source}
+          AND enabled = 1
+          AND deleted = 0
+        ORDER BY id ASC
+    </select>
+
+</mapper>

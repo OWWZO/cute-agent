@@ -54,7 +54,8 @@ public class MyBatisSessionInboxPersistence implements SessionInboxPort {
         String kind = StringUtils.trim(item.getKind());
         String visibility = StringUtils.trim(item.getVisibility());
         boolean invalidKind = !SessionInboxItem.KIND_USER_MESSAGE.equals(kind)
-                && !SessionInboxItem.KIND_BACKGROUND_NOTIFICATION.equals(kind);
+                && !SessionInboxItem.KIND_BACKGROUND_NOTIFICATION.equals(kind)
+                && !SessionInboxItem.KIND_EXTERNAL_EVENT.equals(kind);
         boolean invalidVisibility = !SessionInboxItem.VISIBILITY_ALL.equals(visibility)
                 && !SessionInboxItem.VISIBILITY_MODEL_ONLY.equals(visibility);
         if (invalidKind || invalidVisibility) {
