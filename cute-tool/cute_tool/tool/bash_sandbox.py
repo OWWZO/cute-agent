@@ -34,6 +34,7 @@ from cute_tool.tool.e2b_session_sync import (
     SessionWorkspaceMirror,
     SyncResult,
     WorkspaceSyncError,
+    download_remote_file_to_path,
     e2b_path_component_ok as _e2b_path_component_ok,
     e2b_remote_path_ok as _e2b_remote_path_ok,
     file_sha256 as _file_sha256,
@@ -46,6 +47,7 @@ from cute_tool.tool.e2b_session_sync import (
     utf8_len as _utf8_len,
     write_files as _sync_write_files,
 )
+from cute_tool.tool.e2b_file_upload import local_upload_data
 from cute_tool.tool.user_sandbox_manager import (
     SessionBusyError,
     get_user_sandbox_manager,
@@ -423,27 +425,18 @@ def _detect_new_or_changed_skills(lib_root: Path, before_names: List[str]) -> Li
     return sorted(after - before)
 
 
-def _incremental_write_skill_file(lib_root: Path, rel: str, data: bytes) -> bool:
-    """写入 runtime/skills 下单文件；内容相同则跳过。返回是否发生写入。"""
+def _skill_target_path(lib_root: Path, rel: str) -> Optional[Path]:
     rel_path = Path(rel.replace("\\", "/"))
     if not rel_path.parts or any(p in (".", "..") for p in rel_path.parts):
-        return False
+        return None
     if any(part.startswith(".") for part in rel_path.parts):
-        return False
+        return None
     target = (lib_root / rel_path).resolve()
     try:
         target.relative_to(lib_root.resolve())
     except ValueError:
-        return False
-    if target.exists() and target.is_file():
-        try:
-            if target.read_bytes() == data:
-                return False
-        except OSError:
-            pass
-    target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_bytes(data)
-    return True
+        return None
+    return target
 
 
 # ── local backend ───────────────────────────────────────────────────────────
@@ -871,7 +864,7 @@ def _e2b_upload_tree(
                 path.name[:120],
             )
             continue
-        batch.append({"path": remote_path, "data": path.read_bytes()})
+        batch.append({"path": remote_path, "data": local_upload_data(path)})
         count += 1
         if len(batch) >= 32:
             _e2b_write_files(sandbox, batch)
@@ -990,7 +983,9 @@ print("__SKILLS_META__" + json.dumps(files, ensure_ascii=True))
         skill_name = rel.split("/", 1)[0]
         if not skill_name or skill_name.startswith("."):
             continue
-        local_path = lib_root / rel
+        local_path = _skill_target_path(lib_root, rel)
+        if local_path is None:
+            continue
         remote_hash = str(item.get("sha256") or "").strip().lower()
         if remote_hash and local_path.is_file():
             try:
@@ -1002,21 +997,22 @@ print("__SKILLS_META__" + json.dumps(files, ensure_ascii=True))
 
         remote_path = f"{remote_skills}/{rel}"
         try:
-            try:
-                content = files_api.read(remote_path, format="bytes")
-            except TypeError:
-                content = files_api.read(remote_path)
-            if isinstance(content, str):
-                data = content.encode("utf-8")
-            else:
-                data = bytes(content)
-            if _incremental_write_skill_file(lib_root, rel, data):
-                synced_skills.add(skill_name)
-                downloaded += 1
-                if uploaded is not None:
-                    uploaded[remote_path] = _file_sig(lib_root / rel)
-            else:
-                skipped += 1
+            expected_size = (
+                int(item.get("size"))
+                if item.get("size") is not None
+                else None
+            )
+            download_remote_file_to_path(
+                sandbox,
+                remote_path,
+                local_path,
+                expected_size=expected_size,
+                expected_hash=remote_hash or None,
+            )
+            synced_skills.add(skill_name)
+            downloaded += 1
+            if uploaded is not None:
+                uploaded[remote_path] = _file_sig(local_path)
         except Exception as exc:
             logger.warning(
                 "[bash_sandbox] e2b incremental download {} failed: {}",

@@ -15,6 +15,7 @@ from typing import Any, Dict, Iterable, List, Optional, Set, Tuple
 
 from loguru import logger
 
+from cute_tool.tool.e2b_file_upload import local_upload_data
 from cute_tool.tool.e2b_session_sync import (
     SKILLS_DIR,
     e2b_remote_path_ok,
@@ -181,7 +182,7 @@ def push_skills_incremental(
             if uploaded.get(remote_path) == sig:
                 skipped_n += 1
                 continue
-            batch.append({"path": remote_path, "data": path.read_bytes()})
+            batch.append({"path": remote_path, "data": local_upload_data(path)})
             pending_sigs[remote_path] = sig
             uploaded_n += 1
             if len(batch) >= 32:
