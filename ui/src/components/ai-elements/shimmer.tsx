@@ -46,7 +46,7 @@ const ShimmerComponent = ({
       style={
         {
           backgroundImage:
-            "linear-gradient(90deg, var(--color-muted-foreground) 0%, var(--color-muted-foreground) 36%, var(--chat-text) 49.5%, var(--chat-text) 50.5%, var(--color-muted-foreground) 64%, var(--color-muted-foreground) 100%)",
+            "linear-gradient(90deg, var(--apple-label-2) 0%, var(--apple-label-2) 36%, var(--apple-label) 49.5%, var(--apple-label) 50.5%, var(--apple-label-2) 64%, var(--apple-label-2) 100%)",
           backgroundSize: bgSize,
           backgroundRepeat: "no-repeat",
           WebkitBackgroundClip: "text",

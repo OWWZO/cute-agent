@@ -521,7 +521,7 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
                       {active ? (
                         <motion.div
                           layoutId={reduce ? undefined : "model-admin-active"}
-                          className="pointer-events-none absolute inset-0 rounded-[var(--kimi-radius-sm)] border border-line bg-surface-raised"
+                          className="pointer-events-none absolute inset-0 rounded-[var(--apple-radius-sm)] border border-line bg-surface-raised"
                           transition={reduce ? { duration: 0 } : SPRING_SOFT}
                           aria-hidden="true"
                         />

@@ -5,15 +5,15 @@
 @layer components {
   .ctx-shell,
   .ctx {
-    --fill-on: var(--chat-text);
-    --fill-slab: var(--chat-surface);
-    --pane-edge: var(--chat-border);
-    --signal: var(--color-action);
+    --fill-on: var(--apple-label);
+    --fill-slab: var(--apple-bg-elevated);
+    --pane-edge: var(--apple-separator);
+    --signal: var(--apple-accent);
     --ctx-empty: color-mix(in srgb, var(--fill-on) 8%, var(--fill-slab));
-    --k-chat: var(--color-action);
-    --k-tools: var(--color-success);
-    --k-sys: var(--color-warning);
-    --k-other: var(--chat-text-muted);
+    --k-chat: var(--apple-accent);
+    --k-tools: var(--apple-success);
+    --k-sys: var(--apple-warning);
+    --k-other: var(--apple-label-3);
     --k-skills: color-mix(in srgb, var(--k-chat) 62%, var(--fill-slab));
     --k-openui: color-mix(in srgb, var(--k-chat) 78%, var(--fill-slab));
     --k-ltm: color-mix(in srgb, var(--k-sys) 72%, var(--fill-slab));
@@ -152,7 +152,7 @@
 
   .ctx-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
-  .ctx-of { font-size: 13px; color: var(--chat-text-muted); }
+  .ctx-of { font-size: 13px; color: var(--apple-label-3); }
 
   .ctx-bar { display: flex; gap: 3px; height: 40px; }
 
@@ -210,7 +210,7 @@
 
   .ctx-chip:focus-visible { outline: 2px solid var(--signal); outline-offset: 1px; }
 
-  .ctx-chip-value { margin-left: -4px; color: var(--chat-text-muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+  .ctx-chip-value { margin-left: -4px; color: var(--apple-label-3); font-size: 11px; font-variant-numeric: tabular-nums; }
 
   .ctx-swatch { display: block; width: 8px; height: 8px; border-radius: 2px; }
 

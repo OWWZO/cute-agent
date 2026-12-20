@@ -1375,13 +1375,13 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
   );
 
   return (
-    <div className="h-full w-full bg-[var(--page-gradient)] text-foreground">
+    <div className="h-full w-full bg-[var(--apple-bg)] text-foreground">
       <div className="flex h-full w-full">
         <div
           className={
             workspaceImmersive
               ? "w-0 min-w-0 overflow-hidden opacity-0 pointer-events-none transition-[width,opacity] duration-300"
-              : "hidden h-full w-[var(--chat-sidebar-width)] shrink-0 transition-[width,opacity] duration-300 lg:block"
+              : "hidden h-full w-[var(--apple-sidebar-width)] shrink-0 transition-[width,opacity] duration-300 lg:block"
           }
         >
           <ConversationSidebar {...sidebarSharedProps} />
@@ -1395,7 +1395,7 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
               aria-label="关闭侧边栏遮罩"
               onClick={closeMobileSidebar}
             />
-            <div className="absolute inset-y-0 left-0 flex w-[min(86vw,var(--chat-sidebar-width))] max-w-full shadow-2xl">
+            <div className="absolute inset-y-0 left-0 flex w-[min(86vw,var(--apple-sidebar-width))] max-w-full shadow-2xl">
               <ConversationSidebar
                 {...sidebarSharedProps}
                 onRequestClose={closeMobileSidebar}

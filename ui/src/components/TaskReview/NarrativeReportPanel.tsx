@@ -56,7 +56,7 @@ export function NarrativeReportPanel({
 
   return (
     <section className="overflow-hidden rounded-3xl border border-chat-border bg-chat-surface/88 shadow-lg backdrop-blur-xl">
-      <div className="border-b border-chat-border bg-[linear-gradient(135deg,var(--chat-surface),var(--chat-surface-soft))] px-5 py-5 sm:px-7 sm:py-6">
+      <div className="border-b border-chat-border bg-[linear-gradient(135deg,var(--apple-bg-elevated),var(--apple-bg-grouped))] px-5 py-5 sm:px-7 sm:py-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="max-w-3xl">
             <div className="flex items-center gap-2 text-ui-sm font-medium text-chat-text-muted">

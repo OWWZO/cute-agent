@@ -16,7 +16,7 @@ const sizeMap = {
 const LoadingSpinner: React.FC<LoadingSpinnerProps> = ({
   className,
   children,
-  color = "var(--color-action)",
+  color = "var(--apple-accent)",
   size = "md",
 }) => {
   return (

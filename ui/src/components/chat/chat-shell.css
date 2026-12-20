@@ -2,8 +2,8 @@
 
 :root {
   /* ZCode：用户气泡是中性表面块（bg-surface + border-border），不是品牌色块。 */
-  --chat-user-bubble: var(--zc-surface);
-  --chat-user-bubble-border: var(--zc-border);
+  --chat-user-bubble: var(--apple-bg-pearl);
+  --chat-user-bubble-border: var(--apple-separator);
 }
 
 @keyframes user-message-enter {
@@ -29,13 +29,13 @@
   max-width: min(36rem, 100%);
   margin-left: auto;
   border-radius: var(--radius-xl, 0.75rem) var(--radius-xs, 2px) var(--radius-xl, 0.75rem) var(--radius-xl, 0.75rem);
-  border: 1px solid var(--chat-user-bubble-border, currentColor);
-  background: var(--chat-user-bubble, var(--zc-surface, transparent));
+  border: 1px solid var(--apple-separator, currentColor);
+  background: var(--apple-bg-pearl, var(--apple-bg-pearl, transparent));
   padding: 0.857em 1.143em;
   font-size: var(--ui-font-size, 14px);
   font-weight: 400;
   line-height: 1.5;
-  color: var(--zc-foreground, inherit);
+  color: var(--apple-label, inherit);
   white-space: pre-wrap;
   overflow-wrap: break-word;
   word-break: normal;

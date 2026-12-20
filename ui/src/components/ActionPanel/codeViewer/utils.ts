@@ -54,7 +54,7 @@ export const CODE_VIEWER_UNSAFE_CSS = [
   "[data-gutter-utility-slot]{left:auto;right:4px;justify-content:flex-end;align-items:center;}",
   "[data-utility-button]{margin-left:0;margin-right:0;}",
   "@media (hover:hover) and (pointer:fine){",
-  "[data-utility-button]::after{content:var(--code-comment-add-tooltip);position:absolute;left:calc(100% + 6px);top:50%;transform:translateY(-50%);max-width:16rem;white-space:nowrap;pointer-events:none;opacity:0;z-index:5;border:1px solid var(--chat-border);border-radius:8px;background:var(--chat-text);color:var(--chat-surface);padding:4px 8px;font-family:var(--font-mono);font-size:12px;line-height:16px;box-shadow:0 4px 12px rgb(0 0 0 / 0.14);}",
+  "[data-utility-button]::after{content:var(--code-comment-add-tooltip);position:absolute;left:calc(100% + 6px);top:50%;transform:translateY(-50%);max-width:16rem;white-space:nowrap;pointer-events:none;opacity:0;z-index:5;border:1px solid var(--apple-separator);border-radius:8px;background:var(--apple-label);color:var(--apple-bg-elevated);padding:4px 8px;font-family:var(--font-mono);font-size:12px;line-height:16px;box-shadow:0 4px 12px rgb(0 0 0 / 0.14);}",
   "[data-utility-button]:hover::after,[data-utility-button]:focus-visible::after{opacity:1;}",
   "}",
   // 横向滚动条：仅在「非换行」模式出现，观感对齐 global.css 的全局滚动条
@@ -76,7 +76,7 @@ export function codeViewerMarkedLinesCss(lines: readonly number[] | undefined): 
   const unique = [...new Set(lines ?? [])].filter((line) => Number.isInteger(line) && line > 0);
   if (unique.length === 0) return "";
   const selector = unique.map((line) => `[data-column-number="${line}"]`).join(",");
-  return `${selector}{color:var(--color-warning);}`;
+  return `${selector}{color:var(--apple-warning);}`;
 }
 
 export function toCssString(value: string): string {
@@ -104,9 +104,9 @@ export function buildDiffViewerStyle(params: {
 }): CodeViewerStyle {
   return {
     colorScheme: params.isDark ? "dark" : "light",
-    "--diffs-bg": "var(--chat-surface)",
-    "--diffs-light-bg": "var(--chat-surface)",
-    "--diffs-dark-bg": "var(--chat-surface)",
+    "--diffs-bg": "var(--apple-bg-elevated)",
+    "--diffs-light-bg": "var(--apple-bg-elevated)",
+    "--diffs-dark-bg": "var(--apple-bg-elevated)",
     "--diffs-font-family": "var(--font-mono)",
     "--diffs-font-size": `${params.fontSizePx}px`,
   };

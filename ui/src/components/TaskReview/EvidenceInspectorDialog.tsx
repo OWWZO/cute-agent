@@ -109,7 +109,7 @@ function EvidencePanel({
       </div>
       <div className="p-3">
         {text ? (
-          <pre className="max-h-[46vh] overflow-auto whitespace-pre-wrap break-words rounded-xl bg-[var(--code-block-bg)] p-3.5 font-mono text-ui-sm leading-5 text-[var(--code-block-fg)]">
+          <pre className="max-h-[46vh] overflow-auto whitespace-pre-wrap break-words rounded-xl bg-[var(--apple-code-bg)] p-3.5 font-mono text-ui-sm leading-5 text-[var(--apple-code-fg)]">
             {text}
           </pre>
         ) : (
@@ -206,7 +206,7 @@ export function EvidenceInspectorDialog({
         showCloseButton={false}
         className="left-auto right-3 top-3 grid h-[calc(100dvh-1.5rem)] w-[calc(100vw-1.5rem)] max-w-[760px] translate-x-0 translate-y-0 gap-0 overflow-hidden rounded-3xl border border-chat-border bg-chat-surface/95 p-0 shadow-elevated backdrop-blur-xl backdrop-saturate-150 sm:right-4 sm:top-4 sm:h-[calc(100dvh-2rem)] sm:max-w-[760px]"
       >
-        <div className="flex items-start justify-between gap-4 border-b border-chat-border bg-[linear-gradient(135deg,var(--chat-surface),var(--chat-surface-soft))] px-5 py-4 sm:px-6">
+        <div className="flex items-start justify-between gap-4 border-b border-chat-border bg-[linear-gradient(135deg,var(--apple-bg-elevated),var(--apple-bg-grouped))] px-5 py-4 sm:px-6">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               <span className="flex size-8 items-center justify-center rounded-full bg-chat-accent-soft text-chat-accent">

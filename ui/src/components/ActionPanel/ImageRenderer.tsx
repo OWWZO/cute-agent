@@ -14,12 +14,12 @@ const ERROR_CLASS =
  * 棋盘格是图片编辑器的通行做法。颜色取本项目的主题变量，暗色下自动跟随。
  */
 const CHECKERBOARD_STYLE: CSSProperties = {
-  backgroundColor: "var(--chat-surface)",
+  backgroundColor: "var(--apple-bg-elevated)",
   backgroundImage: [
-    "linear-gradient(45deg, var(--chat-surface-muted) 25%, transparent 25%)",
-    "linear-gradient(-45deg, var(--chat-surface-muted) 25%, transparent 25%)",
-    "linear-gradient(45deg, transparent 75%, var(--chat-surface-muted) 75%)",
-    "linear-gradient(-45deg, transparent 75%, var(--chat-surface-muted) 75%)",
+    "linear-gradient(45deg, var(--apple-surface-muted) 25%, transparent 25%)",
+    "linear-gradient(-45deg, var(--apple-surface-muted) 25%, transparent 25%)",
+    "linear-gradient(45deg, transparent 75%, var(--apple-surface-muted) 75%)",
+    "linear-gradient(-45deg, transparent 75%, var(--apple-surface-muted) 75%)",
   ].join(","),
   backgroundPosition: "0 0, 0 4px, 4px -4px, -4px 0",
   backgroundSize: "8px 8px",

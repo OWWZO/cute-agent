@@ -291,7 +291,7 @@ export function DeveloperActionCard({
           </div>
 
           {promptOpen ? (
-            <pre className="mt-3 max-h-[48vh] overflow-auto whitespace-pre-wrap break-words rounded-2xl bg-[var(--code-block-bg)] p-4 font-mono text-ui-xs leading-5 text-[var(--code-block-fg)]">
+            <pre className="mt-3 max-h-[48vh] overflow-auto whitespace-pre-wrap break-words rounded-2xl bg-[var(--apple-code-bg)] p-4 font-mono text-ui-xs leading-5 text-[var(--apple-code-fg)]">
               {action.agentPrompt || "当前没有生成可复制的修复任务。"}
             </pre>
           ) : null}

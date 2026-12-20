@@ -769,7 +769,7 @@ const ConversationSidebar = memo(function ConversationSidebar(
                             className={cn(
                               "size-3.5 shrink-0 rounded-full border-[1.5px]",
                               isActive
-                                ? "border-chat-accent shadow-[inset_0_0_0_3px_var(--chat-accent)]"
+                                ? "border-chat-accent shadow-[inset_0_0_0_3px_var(--apple-accent)]"
                                 : "border-chat-text-muted"
                             )}
                             aria-hidden

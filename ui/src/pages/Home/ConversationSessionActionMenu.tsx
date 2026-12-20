@@ -70,7 +70,7 @@ export default function ConversationSessionActionMenu(
       <button
         type="button"
         onClick={() => onDelete(session)}
-        className={`${menuItemClassName} text-chat-text-soft hover:bg-chat-surface-soft hover:text-[var(--destructive)]`}
+        className={`${menuItemClassName} text-chat-text-soft hover:bg-chat-surface-soft hover:text-[var(--apple-danger)]`}
       >
         <Trash2 className="h-3.5 w-3.5" />
         <span>{DELETE_ACTION_LABEL}</span>

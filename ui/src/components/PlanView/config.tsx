@@ -29,7 +29,7 @@ export const getStatusIcon = (status?: CHAT.PlanStatus) => {
     case "completed":
       return wrap(
         <CheckCircle2
-          className="h-4 w-4 text-[var(--success)]"
+          className="h-4 w-4 text-[var(--apple-success)]"
           strokeWidth={2}
         />
       );

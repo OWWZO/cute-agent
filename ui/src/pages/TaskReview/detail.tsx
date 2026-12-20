@@ -90,7 +90,7 @@ export default function TaskReviewDetailPage() {
 
   return (
     <main className="relative min-h-screen overflow-hidden bg-chat-nav text-chat-text">
-      <div className="pointer-events-none fixed inset-0 bg-[radial-gradient(circle_at_50%_-10%,var(--chat-surface),transparent_48%)]" />
+      <div className="pointer-events-none fixed inset-0 bg-[radial-gradient(circle_at_50%_-10%,var(--apple-bg-elevated),transparent_48%)]" />
       <div className="relative mx-auto w-full max-w-5xl px-4 pb-16 pt-7 sm:px-6 sm:pt-10">
         <header className="mb-7 flex flex-wrap items-start justify-between gap-4 px-1">
           <div className="min-w-0">

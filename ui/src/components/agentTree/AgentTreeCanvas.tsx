@@ -62,7 +62,7 @@ function AgentTreeNode({
         "hover:border-chat-text-muted hover:shadow-md",
         isRoot && "bg-white dark:bg-white/[0.08]",
         active &&
-          "border-chat-accent shadow-[0_0_0_3px_color-mix(in_srgb,var(--chat-accent)_12%,transparent)]",
+          "border-chat-accent shadow-[0_0_0_3px_color-mix(in_srgb,var(--apple-accent)_12%,transparent)]",
         selected &&
           "border-chat-accent ring-2 ring-chat-accent-soft",
         dimmed && "opacity-50 hover:opacity-100 focus-visible:opacity-100"
@@ -153,7 +153,7 @@ export function AgentTreeGraph({
               key={edge.id}
               d={`M ${edge.x1} ${edge.y1} C ${edge.x1} ${bendY}, ${edge.x2} ${bendY}, ${edge.x2} ${edge.y2}`}
               fill="none"
-              stroke="var(--chat-border)"
+              stroke="var(--apple-separator)"
               strokeWidth="1.5"
               strokeLinecap="round"
               strokeOpacity={focused ? 1 : 0.35}

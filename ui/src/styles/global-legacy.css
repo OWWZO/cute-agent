@@ -3,7 +3,7 @@
 
 @layer legacy {
 .chat-dialogue {
-  color: var(--color-text);
+  color: var(--apple-label);
   font-family: var(--font-ui);
   font-size: var(--content-font-size);
   line-height: 1.6;
@@ -16,7 +16,7 @@
 .chat-dialogue .chat-markdown,
 .chat-dialogue .kimi-md {
   font: 400 var(--content-font-size) / 1.6 var(--font-ui);
-  color: var(--color-text);
+  color: var(--apple-label);
   word-break: break-word;
   max-width: 74ch;
   background: transparent;
@@ -45,7 +45,7 @@
 .chat-dialogue .chat-markdown h2,
 .chat-dialogue .chat-markdown h3,
 .chat-dialogue .chat-markdown h4 {
-  color: var(--color-text);
+  color: var(--apple-label);
   font-optical-sizing: auto;
   font-weight: 600;
   margin: 0.85em 0 0.35em;
@@ -58,7 +58,7 @@
 .kimi-md h1,
 .chat-dialogue .chat-markdown h1 {
   font-size: max(var(--text-xl), calc(var(--content-font-size) + 3px));
-  border-bottom: 1px solid var(--color-line);
+  border-bottom: 1px solid var(--apple-separator);
   padding-bottom: 4px;
 }
 .kimi-md h2,
@@ -71,8 +71,8 @@
 }
 .kimi-md h4,
 .chat-dialogue .chat-markdown h4 {
-  font-size: max(var(--kimi-text-base), calc(var(--content-font-size) + 1px));
-  color: var(--color-text-muted);
+  font-size: max(var(--apple-text-base), calc(var(--content-font-size) + 1px));
+  color: var(--apple-label-2);
 }
 
 .kimi-md p,
@@ -95,13 +95,13 @@
 
 .kimi-md strong,
 .chat-dialogue .chat-markdown strong {
-  color: color-mix(in srgb, var(--color-text) 86%, var(--color-text-muted));
+  color: color-mix(in srgb, var(--apple-label) 86%, var(--apple-label-2));
   font-weight: var(--weight-strong);
 }
 
 .kimi-md a,
 .chat-dialogue .chat-markdown a {
-  color: var(--color-action);
+  color: var(--apple-accent);
   text-decoration: none;
 }
 .kimi-md a:hover,
@@ -113,8 +113,8 @@
 .chat-dialogue .chat-markdown blockquote {
   margin: 0.5em 0;
   padding: 4px 12px;
-  border-left: 3px solid var(--color-line);
-  color: var(--color-text-muted);
+  border-left: 3px solid var(--apple-separator);
+  color: var(--apple-label-2);
 }
 
 /* 紧凑密度：思考块等次要内容。字号仍由全局 markdown 皮肤统一管理。 */
@@ -122,7 +122,7 @@
   font-size: var(--text-ui-caption);
   line-height: 1.85;
   letter-spacing: -0.01em;
-  color: color-mix(in oklab, var(--foreground) 68%, transparent);
+  color: color-mix(in oklab, var(--apple-label) 68%, transparent);
 }
 .kimi-md.kimi-md-compact h1 {
   font-size: var(--text-ui-base);
@@ -140,7 +140,7 @@
   line-height: 1.85;
 }
 .kimi-md.kimi-md-compact blockquote {
-  color: color-mix(in oklab, var(--foreground) 56%, transparent);
+  color: color-mix(in oklab, var(--apple-label) 56%, transparent);
 }
 .kimi-md.kimi-md-compact code:not(pre code) {
   font-size: var(--text-ui-sm);
@@ -149,7 +149,7 @@
 .kimi-md hr,
 .chat-dialogue .chat-markdown hr {
   border: none;
-  border-top: 1px solid var(--color-line);
+  border-top: 1px solid var(--apple-separator);
   margin: 0.8em 0;
 }
 
@@ -158,11 +158,11 @@
 .kimi-md .kimi-inline-code,
 .chat-dialogue .chat-markdown code:not(pre code) {
   font: 0.9em var(--font-mono);
-  background: var(--color-surface-sunken);
-  color: var(--color-text);
+  background: var(--apple-bg-grouped);
+  color: var(--apple-label);
   padding: 0 4px;
   border: 0;
-  border-radius: var(--kimi-radius-sm);
+  border-radius: var(--apple-radius-sm);
   font-weight: 500;
   box-decoration-break: clone;
   -webkit-box-decoration-break: clone;
@@ -172,7 +172,7 @@
 .kimi-md table,
 .chat-dialogue .chat-markdown table {
   border-collapse: collapse;
-  font-size: var(--kimi-text-base);
+  font-size: var(--apple-text-base);
   margin: 0.5em 0;
   display: block;
   width: max-content;
@@ -185,7 +185,7 @@
 .kimi-md td,
 .chat-dialogue .chat-markdown th,
 .chat-dialogue .chat-markdown td {
-  border: 1px solid var(--color-line);
+  border: 1px solid var(--apple-separator);
   padding: 4px 10px;
   text-align: left;
   max-width: var(--p-table-cell-max);
@@ -193,8 +193,8 @@
 }
 .kimi-md th,
 .chat-dialogue .chat-markdown th {
-  background: var(--color-surface);
-  color: var(--color-text);
+  background: var(--apple-bg-pearl);
+  color: var(--apple-label);
   font-weight: var(--weight-medium);
 }
 .kimi-md tbody tr:hover,
@@ -213,9 +213,9 @@
 .kimi-code-fence,
 .kimi-diff-wrap {
   margin: 0.6em 0;
-  border: 1px solid var(--color-line);
-  border-radius: var(--kimi-radius-md);
-  background: var(--color-surface-sunken);
+  border: 1px solid var(--apple-separator);
+  border-radius: var(--apple-radius-md);
+  background: var(--apple-bg-grouped);
   box-shadow: var(--shadow-xs);
   overflow: hidden;
 }
@@ -225,10 +225,10 @@
   align-items: center;
   gap: 6px;
   padding: 4px 12px;
-  background: var(--color-surface);
-  border-bottom: 1px solid var(--color-line);
-  color: var(--color-text-muted);
-  font: var(--kimi-text-xs) var(--font-mono);
+  background: var(--apple-bg-pearl);
+  border-bottom: 1px solid var(--apple-separator);
+  color: var(--apple-label-2);
+  font: var(--apple-text-xs) var(--font-mono);
 }
 
 .kimi-code-fence-lang {
@@ -241,10 +241,10 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  color: var(--color-text-muted);
+  color: var(--apple-label-2);
   background: transparent;
   border: none;
-  border-radius: var(--kimi-radius-sm);
+  border-radius: var(--apple-radius-sm);
   cursor: pointer;
   padding: 2px 6px;
   transition:
@@ -253,8 +253,8 @@
 }
 .kimi-code-fence-copy:hover,
 .kimi-code-fence-wrap:hover {
-  background: var(--color-surface-sunken);
-  color: var(--color-text);
+  background: var(--apple-bg-grouped);
+  color: var(--apple-label);
 }
 .kimi-code-fence-copy:focus-visible,
 .kimi-code-fence-wrap:focus-visible {
@@ -263,8 +263,8 @@
 }
 /* 自动换行开启时按钮保持「已激活」观感 */
 .kimi-code-fence-wrap[aria-pressed="true"] {
-  background: var(--color-surface-sunken);
-  color: var(--color-text);
+  background: var(--apple-bg-grouped);
+  color: var(--apple-label);
 }
 
 /* tokens 渲染：body 本身就是 pre，不再注入 Shiki HTML 字符串 */
@@ -273,9 +273,9 @@
   margin: 0;
   padding: 12px 14px;
   overflow-x: auto;
-  background: var(--color-surface-sunken);
-  font: var(--kimi-text-sm) / 1.65 var(--font-mono);
-  color: var(--color-text);
+  background: var(--apple-bg-grouped);
+  font: var(--apple-text-sm) / 1.65 var(--font-mono);
+  color: var(--apple-label);
   line-height: 1.65;
 }
 .kimi-code-fence-body > code,
@@ -312,14 +312,14 @@
   margin: 0;
   padding: 12px 0;
   overflow-x: auto;
-  background: var(--color-surface-sunken);
+  background: var(--apple-bg-grouped);
 }
 .kimi-diff-pre code {
   display: block;
   width: max-content;
   min-width: 100%;
-  font: var(--kimi-text-sm) / 1.65 var(--font-mono);
-  color: var(--color-text);
+  font: var(--apple-text-sm) / 1.65 var(--font-mono);
+  color: var(--apple-label);
 }
 .kimi-diff-line {
   display: block;
@@ -330,11 +330,11 @@
   display: inline-block;
   width: 14px;
   text-align: center;
-  color: var(--color-text-muted);
+  color: var(--apple-label-2);
   user-select: none;
 }
 .kimi-diff-text {
-  color: var(--color-text);
+  color: var(--apple-label);
 }
 
 /* diff 围栏的自动换行变体：去掉 max-content 撑宽，让长行在行内折行 */
@@ -351,18 +351,18 @@
   overflow-wrap: anywhere;
 }
 .kimi-diff-add {
-  background: var(--color-success-soft);
-  box-shadow: inset 2px 0 0 color-mix(in srgb, var(--color-success) 55%, transparent);
+  background: var(--apple-success-soft);
+  box-shadow: inset 2px 0 0 color-mix(in srgb, var(--apple-success) 55%, transparent);
 }
 .kimi-diff-add .kimi-diff-sign {
-  color: var(--color-success);
+  color: var(--apple-success);
 }
 .kimi-diff-del {
-  background: var(--color-danger-soft);
-  box-shadow: inset 2px 0 0 color-mix(in srgb, var(--color-danger) 55%, transparent);
+  background: var(--apple-danger-soft);
+  box-shadow: inset 2px 0 0 color-mix(in srgb, var(--apple-danger) 55%, transparent);
 }
 .kimi-diff-del .kimi-diff-sign {
-  color: var(--color-danger);
+  color: var(--apple-danger);
 }
 /* 终答/对话 Markdown 内嵌图：限制尺寸，避免占满整列 */
 .chat-dialogue .chat-markdown img,
@@ -375,9 +375,9 @@
   height: auto;
   margin: 0.6em 0;
   border-radius: 0.65rem;
-  border: 1px solid var(--chat-border);
+  border: 1px solid var(--apple-separator);
   object-fit: contain;
-  background: var(--chat-surface, transparent);
+  background: var(--apple-bg-elevated, transparent);
   cursor: zoom-in;
 }
 
@@ -398,8 +398,8 @@
 .markdown-body.chat-markdown .markdown-media-image {
   display: block;
   margin: 0.6em 0;
-  border: 1px solid var(--chat-border);
-  background: var(--chat-surface, transparent);
+  border: 1px solid var(--apple-separator);
+  background: var(--apple-bg-elevated, transparent);
 }
 
 .chat-dialogue .chat-markdown .markdown-media-image-root,
@@ -429,7 +429,7 @@
   max-height: 320px;
   width: 100%;
   border-radius: 0.65rem;
-  border: 1px solid var(--chat-border);
+  border: 1px solid var(--apple-separator);
   background: #0a0a0a;
 }
 
@@ -487,7 +487,7 @@
   height: 1.1em;
   margin-top: 0.1rem;
   border-radius: 999px;
-  background: var(--primary);
+  background: var(--apple-accent);
   animation: ai-stream-caret 0.8s ease-in-out infinite;
   vertical-align: middle;
   will-change: opacity;
@@ -574,8 +574,8 @@
    rounded-2xl（已批准的 main composer 例外）+ bg-surface + 轻阴影。
    焦点态走语义 input 边框 token，不再直接吃品牌蓝。 */
 .cute-input-flat {
-  background: var(--zc-surface);
-  border: 1px solid var(--zc-border);
+  background: var(--apple-bg-pearl);
+  border: 1px solid var(--apple-separator);
   border-radius: var(--radius-2xl);
   box-shadow: var(--shadow-md);
   padding: 0;
@@ -583,7 +583,7 @@
 }
 
 .cute-input-flat:focus-within {
-  border-color: var(--zc-input-border-focused);
+  border-color: var(--apple-accent);
   box-shadow: var(--shadow-md), var(--p-focus-ring);
 }
 
@@ -611,18 +611,18 @@
   width: 7px;
   height: 7px;
   border-radius: 999px;
-  background: var(--zc-border-hover);
+  background: var(--apple-separator-strong);
 }
 
 .cute-status-dot.is-running {
-  background: var(--zc-warning);
+  background: var(--apple-warning);
   animation: cuteStatusPulse 1.5s var(--ease-out) infinite;
 }
 
 @keyframes cuteStatusPulse {
   0%,
   100% {
-    box-shadow: 0 0 0 0 color-mix(in srgb, var(--zc-warning) 34%, transparent);
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--apple-warning) 34%, transparent);
   }
   60% {
     box-shadow: 0 0 0 4px transparent;
@@ -659,8 +659,8 @@
   margin-left: 2px;
   background: linear-gradient(
     180deg,
-    var(--chat-accent) 0%,
-    var(--color-action-hover) 100%
+    var(--apple-accent) 0%,
+    var(--apple-accent-hover) 100%
   );
   border-radius: 1px;
   vertical-align: middle;
@@ -685,8 +685,8 @@
 
 /* Cursor-style agent timeline (ClawsGO quiet tool rows) */
 .agent-step-timeline {
-  --timeline-meta: color-mix(in oklab, var(--chat-text-muted) 92%, transparent);
-  --timeline-soft: color-mix(in oklab, var(--chat-text-soft) 88%, transparent);
+  --timeline-meta: color-mix(in oklab, var(--apple-label-3) 92%, transparent);
+  --timeline-soft: color-mix(in oklab, var(--apple-label-2) 88%, transparent);
   font-feature-settings: "tnum" 1;
 }
 
@@ -769,7 +769,7 @@
   letter-spacing: 0;
   font-variant-numeric: tabular-nums;
   font-weight: 400;
-  color: var(--chat-text-muted);
+  color: var(--apple-label-3);
 }
 
 /* Kimi-style tool cards — 对齐 ZCode ToolLayout / ToolSummaryRow
@@ -821,7 +821,7 @@
   font: var(--text-ui-base) / 1.5 var(--font-ui);
   /* ZCode 整行统一 `text-foreground-subtlest`（含类别标签与主文本），
      让工具卡整体后退，把注意力留给助手正文。 */
-  color: var(--color-foreground-subtlest);
+  color: var(--apple-label-3);
   text-align: left;
 }
 
@@ -852,7 +852,7 @@
   border: none;
   background: transparent;
   cursor: pointer;
-  color: var(--color-foreground-subtlest);
+  color: var(--apple-label-3);
   /* 对齐 ZCode：折叠箭头默认隐形，hover / 键盘聚焦 / 已展开时才浮出 */
   opacity: 0;
   transition: opacity var(--duration-base) var(--ease-out);
@@ -872,7 +872,7 @@
   align-items: center;
   justify-content: center;
   flex: none;
-  color: var(--color-foreground-subtlest);
+  color: var(--apple-label-3);
 }
 
 /* ZCode 图标是 size-4（16px）；JSX 里写死 size-3.5，这里统一抬到 16px */
@@ -884,7 +884,7 @@
 
 .kimi-tool-row-name {
   /* ZCode：类别标签与主文本同为最浅一档文本色 */
-  color: var(--color-foreground-subtlest);
+  color: var(--apple-label-3);
   font-weight: var(--weight-medium);
   white-space: nowrap;
   flex: none;
@@ -894,13 +894,13 @@
 .kimi-tool-row-kind-detail {
   min-width: 0;
   flex: none;
-  color: var(--color-foreground-subtle);
+  color: var(--apple-label-2);
 }
 
 /* 主文本前的分隔符（ZCode `summaryContentSeparator`），如 MCP 的 `·` */
 .kimi-tool-row-separator {
   flex: none;
-  color: var(--color-foreground-subtlest);
+  color: var(--apple-label-3);
 }
 
 /* 次级文本（ZCode `renderFilePath`）：父目录路径，最浅一档；窄屏可整段隐藏 */
@@ -910,7 +910,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   flex: 0 1 auto;
-  color: var(--color-foreground-subtlest);
+  color: var(--apple-label-3);
 }
 
 @media (max-width: 360px) {
@@ -923,11 +923,11 @@
 .kimi-tool-row.is-running .kimi-tool-row-name {
   background-image: linear-gradient(
     90deg,
-    var(--tool-sweep-strong) 0%,
-    var(--tool-sweep-strong) 34%,
-    var(--tool-sweep-soft) 50%,
-    var(--tool-sweep-strong) 66%,
-    var(--tool-sweep-strong) 100%
+    var(--apple-sweep-strong) 0%,
+    var(--apple-sweep-strong) 34%,
+    var(--apple-sweep-soft) 50%,
+    var(--apple-sweep-strong) 66%,
+    var(--apple-sweep-strong) 100%
   );
   background-size: 300% 100%;
   background-clip: text;
@@ -954,13 +954,13 @@
   .kimi-tool-row.is-running .kimi-tool-row-name {
     animation: none;
     background-image: none;
-    color: var(--color-text-faint);
+    color: var(--apple-label-3);
     -webkit-text-fill-color: currentColor;
   }
 }
 
 .kimi-tool-row-arg {
-  color: var(--color-foreground-subtlest);
+  color: var(--apple-label-3);
   /* 与类别标签同字号同色：ZCode 摘要行是一行同号的文本 */
   font-size: inherit;
   overflow: hidden;
@@ -970,7 +970,7 @@
 }
 
 .kimi-tool-row-chip {
-  color: var(--color-foreground-subtlest);
+  color: var(--apple-label-3);
   font-family: var(--font-ui);
   font-size: inherit;
   flex: none;
@@ -992,7 +992,7 @@
 .kimi-tool-row-chip-sep {
   /* ZCode `mx-1` = 4px */
   margin: 0 4px;
-  color: var(--color-foreground-subtlest);
+  color: var(--apple-label-3);
 }
 
 /* 工具卡里的文件 chip（ZCode renderFileChip）：文件名本身是打开右侧预览的入口。
@@ -1019,7 +1019,7 @@
   gap: 8px;
   margin-left: 8px;
   padding-left: 14px;
-  border-left: 1px solid var(--color-line);
+  border-left: 1px solid var(--apple-separator);
 }
 
 /* 变更计数 +A −B（ZCode renderDiffCount）：等宽 + 表格数字，翻页时行宽不抖 */
@@ -1040,11 +1040,11 @@
 }
 
 .kimi-tool-diff-added {
-  color: var(--color-success);
+  color: var(--apple-success);
 }
 
 .kimi-tool-diff-removed {
-  color: var(--color-danger);
+  color: var(--apple-danger);
 }
 
 /* ---- 工具卡内联 diff -------------------------------------------------------
@@ -1068,28 +1068,28 @@
   justify-content: center;
   width: 24px;
   height: 24px;
-  border: 1px solid var(--color-line);
+  border: 1px solid var(--apple-separator);
   border-radius: 6px;
-  background: var(--color-surface-raised);
-  color: var(--color-text-muted);
+  background: var(--apple-bg-elevated-2);
+  color: var(--apple-label-2);
   cursor: pointer;
 }
 
 .kimi-inline-diff-expand:hover {
-  color: var(--color-text);
+  color: var(--apple-label);
 }
 
 .kimi-inline-diff-expand:focus-visible {
-  outline: 2px solid var(--color-action);
+  outline: 2px solid var(--apple-accent);
   outline-offset: 1px;
 }
 
 .kimi-inline-diff {
   max-height: 240px;
   overflow: auto;
-  border: 1px solid var(--color-line);
+  border: 1px solid var(--apple-separator);
   border-radius: 12px;
-  background: var(--color-surface-raised);
+  background: var(--apple-bg-elevated-2);
   scrollbar-gutter: stable;
   -webkit-overflow-scrolling: touch;
 }
@@ -1097,14 +1097,14 @@
 .kimi-diff-view {
   width: 100%;
   min-width: 0;
-  background: var(--color-surface);
+  background: var(--apple-bg-pearl);
 }
 
 .kimi-diff-scroll {
   min-width: 100%;
   font-family: var(--font-mono);
   line-height: 1.65;
-  color: var(--color-text);
+  color: var(--apple-label);
 }
 
 /* 非换行时由内层滚动面统一算 max-content 宽度：如果每行各自 w-max，
@@ -1120,13 +1120,13 @@
 }
 
 .kimi-diff-row.is-added {
-  background: color-mix(in srgb, var(--color-diff-added) 14%, transparent);
-  box-shadow: inset 3px 0 0 var(--color-diff-added);
+  background: color-mix(in srgb, var(--apple-success-soft) 14%, transparent);
+  box-shadow: inset 3px 0 0 var(--apple-success-soft);
 }
 
 .kimi-diff-row.is-removed {
-  background: color-mix(in srgb, var(--color-diff-removed) 14%, transparent);
-  box-shadow: inset 3px 0 0 var(--color-diff-removed);
+  background: color-mix(in srgb, var(--apple-danger-soft) 14%, transparent);
+  box-shadow: inset 3px 0 0 var(--apple-danger-soft);
 }
 
 .kimi-diff-gutter {
@@ -1136,24 +1136,24 @@
   width: 48px;
   flex: none;
   padding: 0 8px;
-  border-right: 1px solid var(--color-line);
-  background: var(--color-surface);
+  border-right: 1px solid var(--apple-separator);
+  background: var(--apple-bg-pearl);
   text-align: right;
   user-select: none;
   font-variant-numeric: tabular-nums;
-  color: var(--color-foreground-subtlest);
+  color: var(--apple-label-3);
 }
 
 .kimi-diff-row.is-added .kimi-diff-gutter {
-  background: color-mix(in srgb, var(--color-diff-added) 18%, var(--color-surface));
-  box-shadow: inset 3px 0 0 var(--color-diff-added);
-  color: var(--color-diff-added);
+  background: color-mix(in srgb, var(--apple-success-soft) 18%, var(--apple-bg-pearl));
+  box-shadow: inset 3px 0 0 var(--apple-success-soft);
+  color: var(--apple-success-soft);
 }
 
 .kimi-diff-row.is-removed .kimi-diff-gutter {
-  background: color-mix(in srgb, var(--color-diff-removed) 18%, var(--color-surface));
-  box-shadow: inset 3px 0 0 var(--color-diff-removed);
-  color: var(--color-diff-removed);
+  background: color-mix(in srgb, var(--apple-danger-soft) 18%, var(--apple-bg-pearl));
+  box-shadow: inset 3px 0 0 var(--apple-danger-soft);
+  color: var(--apple-danger-soft);
 }
 
 .kimi-diff-code {
@@ -1170,7 +1170,7 @@
 
 .kimi-diff-omitted {
   padding: 4px 12px;
-  color: var(--color-foreground-subtle);
+  color: var(--apple-label-2);
 }
 
 /* 失败 / 停止状态词（ZCode `ToolLayout` 的 statusWordNode）：
@@ -1207,10 +1207,10 @@
   align-items: flex-start;
   gap: 8px;
   padding: 10px 12px;
-  border: 1px solid var(--color-line);
+  border: 1px solid var(--apple-separator);
   border-radius: 10px;
-  background: var(--color-surface-raised);
-  color: var(--color-text);
+  background: var(--apple-bg-elevated-2);
+  color: var(--apple-label);
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
 }
 
@@ -1244,14 +1244,14 @@
   border: 0;
   border-radius: 6px;
   background: transparent;
-  color: var(--color-foreground-subtle);
+  color: var(--apple-label-2);
   cursor: pointer;
   transition: background-color var(--duration-fast) var(--ease-out);
 }
 
 .kimi-tool-fail-tip-copy:hover {
-  background: var(--color-surface);
-  color: var(--color-text);
+  background: var(--apple-bg-pearl);
+  color: var(--apple-label);
 }
 
 /* 摘要文案上滚（对齐 ZCode `QueuedSummaryContent`）：
@@ -1318,7 +1318,7 @@
   padding: 6px 0 2px;
   background: transparent;
   border-top: none;
-  color: var(--color-text);
+  color: var(--apple-label);
   /* 与摘要行同号（对齐 ZCode `ToolCallBody.tsx:82,184` 的 `text-ui-base`），
      避免展开后正文比标题还小 */
   font: var(--text-ui-base) / 1.65 var(--font-mono);
@@ -1330,16 +1330,16 @@
 .kimi-tool-arg-stream,
 .kimi-tool-detail,
 .kimi-qcard {
-  --tool-detail-border: color-mix(in srgb, var(--color-line) 72%, transparent);
+  --tool-detail-border: color-mix(in srgb, var(--apple-separator) 72%, transparent);
   --tool-detail-bg: color-mix(
     in srgb,
-    var(--color-surface-raised, var(--color-surface)) 92%,
+    var(--apple-bg-elevated-2, var(--apple-bg-pearl)) 92%,
     transparent
   );
   --tool-detail-code-bg: color-mix(
     in srgb,
-    var(--color-surface-sunken, var(--color-surface-raised)) 66%,
-    var(--color-surface-raised, var(--color-surface))
+    var(--apple-bg-grouped, var(--apple-bg-elevated-2)) 66%,
+    var(--apple-bg-elevated-2, var(--apple-bg-pearl))
   );
   --tool-detail-shadow:
     0 1px 2px rgba(0, 0, 0, 0.04),
@@ -1347,22 +1347,22 @@
 }
 
 .kimi-tool-detail {
-  border: 1px solid var(--tool-detail-border);
+  border: 1px solid var(--apple-separator);
   border-radius: 12px;
-  background: var(--tool-detail-bg);
-  box-shadow: var(--tool-detail-shadow);
+  background: var(--apple-bg-pearl);
+  box-shadow: var(--apple-shadow-card);
 }
 
 .kimi-tool-detail-code {
-  border: 1px solid var(--tool-detail-border);
+  border: 1px solid var(--apple-separator);
   border-radius: 10px;
-  background: var(--tool-detail-code-bg);
+  background: var(--apple-code-bg);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.52);
 }
 
 .kimi-tool-detail-title {
   margin: 0;
-  color: var(--color-text-muted);
+  color: var(--apple-label-2);
   font: 500 12px / 1.35 var(--font-ui, inherit);
   letter-spacing: 0;
   text-transform: none;
@@ -1373,10 +1373,10 @@
   width: 100%;
   margin: 2px 0 10px;
   padding: 8px;
-  border: 1px solid var(--tool-detail-border);
+  border: 1px solid var(--apple-separator);
   border-radius: 12px;
-  background: var(--tool-detail-bg);
-  box-shadow: var(--tool-detail-shadow);
+  background: var(--apple-bg-pearl);
+  box-shadow: var(--apple-shadow-card);
 }
 
 .kimi-tool-arg-stream-head {
@@ -1390,7 +1390,7 @@
   padding: 2px 3px;
   border: none;
   background: none;
-  color: var(--color-text);
+  color: var(--apple-label);
   font: 500 13px / 1.35 var(--font-sans);
   text-align: left;
   cursor: pointer;
@@ -1404,7 +1404,7 @@
 .kimi-tool-arg-stream-chevron {
   flex: none;
   margin-left: auto;
-  color: var(--color-text-faint);
+  color: var(--apple-label-3);
 }
 
 .kimi-tool-arg-stream-glyph {
@@ -1415,8 +1415,8 @@
   height: 24px;
   flex: none;
   border-radius: 7px;
-  background: color-mix(in srgb, var(--color-surface-sunken) 78%, transparent);
-  color: var(--color-text-muted);
+  background: color-mix(in srgb, var(--apple-bg-grouped) 78%, transparent);
+  color: var(--apple-label-2);
 }
 
 .kimi-tool-arg-stream-glyph svg {
@@ -1426,7 +1426,7 @@
 
 .kimi-tool-arg-stream-name {
   flex: none;
-  color: var(--color-text);
+  color: var(--apple-label);
   font-weight: 590;
   letter-spacing: -0.01em;
 }
@@ -1435,7 +1435,7 @@
   min-width: 0;
   flex: 1 1 auto;
   overflow: hidden;
-  color: var(--color-text-muted);
+  color: var(--apple-label-2);
   font-weight: 400;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1445,8 +1445,8 @@
   flex: none;
   padding: 3px 7px;
   border-radius: 999px;
-  background: color-mix(in srgb, var(--color-surface-sunken) 76%, transparent);
-  color: var(--color-text-muted);
+  background: color-mix(in srgb, var(--apple-bg-grouped) 76%, transparent);
+  color: var(--apple-label-2);
   font: 500 11px / 1 var(--font-ui, inherit);
   font-variant-numeric: tabular-nums;
 }
@@ -1465,14 +1465,14 @@
   align-items: center;
   gap: 6px;
   margin: 0 2px 6px;
-  color: var(--color-text-muted);
+  color: var(--apple-label-2);
   font: 500 11px / 1.3 var(--font-ui, inherit);
   letter-spacing: 0;
   text-transform: none;
 }
 
 .kimi-tool-stream-preview-pulse {
-  color: var(--color-text-muted);
+  color: var(--apple-label-2);
   font-size: 8px;
   animation: kimi-tool-stream-pulse 1.1s ease-in-out infinite;
 }
@@ -1482,14 +1482,14 @@
   max-height: min(320px, 42vh);
   overflow: auto;
   padding: 11px 12px;
-  border: 1px solid color-mix(in srgb, var(--color-line) 72%, transparent);
+  border: 1px solid color-mix(in srgb, var(--apple-separator) 72%, transparent);
   border-radius: 10px;
   background: color-mix(
     in srgb,
-    var(--color-surface-sunken, var(--color-surface-raised)) 66%,
-    var(--color-surface-raised, var(--color-surface))
+    var(--apple-bg-grouped, var(--apple-bg-elevated-2)) 66%,
+    var(--apple-bg-elevated-2, var(--apple-bg-pearl))
   );
-  color: var(--color-text);
+  color: var(--apple-label);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.52);
   font: 12.5px / 1.65 var(--font-mono);
   white-space: pre-wrap;
@@ -1498,23 +1498,23 @@
 }
 
 .kimi-tool-stream-preview.is-prominent .kimi-tool-stream-preview-body {
-  border-color: color-mix(in srgb, var(--color-line) 72%, transparent);
+  border-color: color-mix(in srgb, var(--apple-separator) 72%, transparent);
 }
 
 .kimi-tool-stream-preview-cursor {
   display: inline-block;
   margin-left: 1px;
-  color: var(--color-text-muted);
+  color: var(--apple-label-2);
   animation: kimi-tool-stream-blink 1s step-end infinite;
 }
 
 .kimi-tool-stream-preview-truncated {
   margin-top: 6px;
   padding: 6px 9px;
-  border: 1px solid var(--color-warning-bd);
+  border: 1px solid var(--apple-warning-bd);
   border-radius: 8px;
-  background: var(--color-warning-soft);
-  color: var(--color-warning);
+  background: var(--apple-warning-soft);
+  color: var(--apple-warning);
   font: 500 11px / 1.45 var(--font-ui, inherit);
 }
 
@@ -1526,8 +1526,8 @@
   border-radius: 12px;
   background: linear-gradient(
     180deg,
-    color-mix(in srgb, #ff3b30 7%, var(--color-surface-raised)),
-    color-mix(in srgb, #ff3b30 4%, var(--color-surface-raised))
+    color-mix(in srgb, #ff3b30 7%, var(--apple-bg-elevated-2)),
+    color-mix(in srgb, #ff3b30 4%, var(--apple-bg-elevated-2))
   );
   box-shadow: 0 1px 2px rgba(180, 30, 24, 0.035);
 }
@@ -1548,7 +1548,7 @@
   flex: none;
   border-radius: 7px;
   background: color-mix(in srgb, #ff3b30 11%, transparent);
-  color: color-mix(in srgb, #ff3b30 84%, var(--color-text));
+  color: color-mix(in srgb, #ff3b30 84%, var(--apple-label));
 }
 
 .kimi-tool-failure-glyph svg {
@@ -1559,7 +1559,7 @@
 .kimi-tool-failure-name {
   min-width: 0;
   overflow: hidden;
-  color: var(--color-text);
+  color: var(--apple-label);
   font: 590 13px / 1.35 var(--font-sans);
   letter-spacing: -0.01em;
   text-overflow: ellipsis;
@@ -1568,7 +1568,7 @@
 
 .kimi-tool-failure-status {
   flex: none;
-  color: color-mix(in srgb, #ff3b30 84%, var(--color-text));
+  color: color-mix(in srgb, #ff3b30 84%, var(--apple-label));
   font: 500 12px / 1.3 var(--font-ui, inherit);
 }
 
@@ -1583,7 +1583,7 @@
   border: 0;
   border-radius: 8px;
   background: transparent;
-  color: color-mix(in srgb, #ff3b30 72%, var(--color-text-muted));
+  color: color-mix(in srgb, #ff3b30 72%, var(--apple-label-2));
   cursor: pointer;
   transition: background-color var(--duration-fast) var(--ease-out);
 }
@@ -1603,8 +1603,8 @@
   margin: 8px 0 0;
   padding: 9px 10px;
   border-radius: 10px;
-  background: color-mix(in srgb, var(--color-surface-raised) 76%, transparent);
-  color: color-mix(in srgb, #c62828 70%, var(--color-text));
+  background: color-mix(in srgb, var(--apple-bg-elevated-2) 76%, transparent);
+  color: color-mix(in srgb, #c62828 70%, var(--apple-label));
   font: 12.5px / 1.65 var(--font-ui, inherit);
   white-space: pre-wrap;
   word-break: break-word;
@@ -1619,8 +1619,8 @@
   border-radius: 12px;
   background: linear-gradient(
     180deg,
-    color-mix(in srgb, #ff3b30 7%, var(--color-surface-raised)),
-    color-mix(in srgb, #ff3b30 4%, var(--color-surface-raised))
+    color-mix(in srgb, #ff3b30 7%, var(--apple-bg-elevated-2)),
+    color-mix(in srgb, #ff3b30 4%, var(--apple-bg-elevated-2))
   );
 }
 
@@ -1628,7 +1628,7 @@
 .kimi-tool-row.is-error .kimi-tool-row-name,
 .kimi-tool-row.is-error .kimi-tool-row-arg,
 .kimi-tool-row.is-error .kimi-tool-row-status {
-  color: color-mix(in srgb, #ff3b30 84%, var(--color-text));
+  color: color-mix(in srgb, #ff3b30 84%, var(--apple-label));
 }
 
 @keyframes kimi-tool-stream-blink {
@@ -1728,7 +1728,7 @@
 
 .kimi-tool-section-title {
   margin: 0;
-  color: var(--color-text-muted);
+  color: var(--apple-label-2);
   font: 500 12px / 1.35 var(--font-ui, inherit);
   letter-spacing: 0;
   text-transform: none;
@@ -1738,20 +1738,20 @@
   max-height: 240px;
   overflow: auto;
   padding: 12px;
-  color: var(--color-text);
+  color: var(--apple-label);
   font-size: var(--text-ui-base);
   scrollbar-gutter: stable;
   -webkit-overflow-scrolling: touch;
 }
 
 .kimi-tool-section-body.is-error {
-  border-color: color-mix(in srgb, var(--color-destructive) 18%, transparent);
+  border-color: color-mix(in srgb, var(--apple-danger) 18%, transparent);
   background: color-mix(
     in srgb,
-    var(--color-destructive) 8%,
-    var(--tool-detail-bg)
+    var(--apple-danger) 8%,
+    var(--apple-bg-pearl)
   );
-  color: var(--color-destructive);
+  color: var(--apple-danger);
 }
 
 /* 失败态只保留可读错误文本（ZCode 明确不渲染结构化输出），所以这里用 pre-wrap 展示原文。
@@ -1779,7 +1779,7 @@
   padding: 0;
   border: 0;
   background: transparent;
-  color: var(--color-brand);
+  color: var(--apple-accent);
   font-family: var(--font-ui);
   font-size: var(--text-ui-base);
   line-height: 1.65;
@@ -1875,7 +1875,7 @@
   padding: 1px 0;
   border: none;
   background: transparent;
-  color: var(--color-text-muted);
+  color: var(--apple-label-2);
   font-family: var(--font-ui);
   /* 与工具行摘要同号（ZCode `ToolLayout` 组头同为 `text-ui-base`），历史值 `--text-sm` 已弃用 */
   font-size: var(--text-ui-base);
@@ -1887,23 +1887,23 @@
 
 /* 摘要行不铺底色：悬停只提亮文字，否则又回到卡片观感 */
 .kimi-tool-group-head:hover {
-  color: var(--color-text);
+  color: var(--apple-label);
 }
 
 .kimi-tool-group-title {
   font-weight: var(--weight-medium);
-  color: var(--color-text-muted);
+  color: var(--apple-label-2);
   white-space: nowrap;
   flex: none;
 }
 
 .kimi-tool-group-meta {
-  color: var(--color-text-faint);
+  color: var(--apple-label-3);
 }
 
 /* 箭头紧跟尾部文字（不加 margin-left:auto），默认隐形 —— 与 .kimi-tool-row-toggle 同规格 */
 .kimi-tool-group-chevron {
-  color: var(--color-text-faint);
+  color: var(--apple-label-3);
   flex: none;
   opacity: 0;
   transition:
@@ -2058,13 +2058,13 @@
     z-index: 10;
     margin-inline: -12px;
     padding: 8px 12px calc(8px + env(safe-area-inset-bottom));
-    border-top: 1px solid var(--color-line);
-    background: var(--color-surface-sunken);
+    border-top: 1px solid var(--apple-separator);
+    background: var(--apple-bg-grouped);
   }
 
   .cute-single-chat-shell [data-composer-dock],
   .cute-chat-panel-left [data-composer-dock] {
-    background: var(--color-bg);
+    background: var(--apple-bg);
   }
 
   .cute-chat-workspace-layout[data-workspace-open="true"]
@@ -2170,7 +2170,7 @@
     width: 36px;
     height: 4px;
     border-radius: 999px;
-    background: var(--color-line-strong);
+    background: var(--apple-separator-strong);
     content: "";
     pointer-events: none;
     transform: translateX(-50%);
@@ -2259,30 +2259,30 @@
   width: 7px;
   height: 7px;
   border-radius: 999px;
-  background: var(--color-text-faint);
+  background: var(--apple-label-3);
   flex: none;
 }
 
 .kw-dot--ok {
-  background: var(--color-success);
+  background: var(--apple-success);
 }
 
 .kw-dot--error {
-  background: var(--color-danger);
+  background: var(--apple-danger);
 }
 
 .kw-dot--suspended {
-  background: var(--color-warning);
+  background: var(--apple-warning);
 }
 
 .kw-dot--running {
-  background: var(--color-action);
+  background: var(--apple-accent);
   animation: kw-dot-pulse 1.4s var(--ease-out) infinite;
 }
 
 @keyframes kw-dot-pulse {
   0% {
-    box-shadow: 0 0 0 0 color-mix(in srgb, var(--color-action) 40%, transparent);
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--apple-accent) 40%, transparent);
   }
   100% {
     box-shadow: 0 0 0 6px transparent;
@@ -2332,13 +2332,13 @@
  */
 
 .kimi-think-brain {
-  color: var(--chat-text-faint);
+  color: var(--apple-label-4);
 }
 
 .kimi-think-label {
-  font: var(--kimi-text-base) / var(--leading-relaxed) var(--font-ui);
+  font: var(--apple-text-base) / var(--leading-relaxed) var(--font-ui);
   font-weight: 500;
-  color: var(--chat-text-muted);
+  color: var(--apple-label-3);
   flex: none;
   white-space: nowrap;
 }
@@ -2346,14 +2346,14 @@
 .kimi-think-duration {
   font-size: 12px;
   line-height: 1;
-  color: var(--chat-text-faint);
+  color: var(--apple-label-4);
   flex: none;
   white-space: nowrap;
 }
 
 .kimi-think-dot {
   flex: none;
-  color: var(--chat-text-faint);
+  color: var(--apple-label-4);
   white-space: nowrap;
 }
 
@@ -2370,8 +2370,8 @@
   justify-content: flex-end;
   overflow: hidden;
   white-space: nowrap;
-  color: var(--color-text-faint);
-  font: var(--kimi-text-base) / var(--leading-relaxed) var(--font-ui);
+  color: var(--apple-label-3);
+  font: var(--apple-text-base) / var(--leading-relaxed) var(--font-ui);
   font-weight: 425;
   -webkit-mask-image: linear-gradient(to right, transparent 0, #000 24px);
   mask-image: linear-gradient(to right, transparent 0, #000 24px);
@@ -2384,7 +2384,7 @@
 /* 正文缩进 + 左侧竖线（图3 里那根），与 ZCode `ml-2 border-l pl-3.5` 一致 */
 .kimi-think-indent {
   margin-left: 8px;
-  border-left: 1px solid var(--chat-border);
+  border-left: 1px solid var(--apple-separator);
   padding-left: 14px;
 }
 
@@ -2405,8 +2405,8 @@
   background: transparent;
   text-align: left;
   cursor: pointer;
-  color: var(--color-text-faint);
-  font: var(--kimi-text-base) / var(--leading-relaxed) var(--font-ui);
+  color: var(--apple-label-3);
+  font: var(--apple-text-base) / var(--leading-relaxed) var(--font-ui);
   font-weight: 425;
   white-space: pre-wrap;
   word-break: break-word;
@@ -2415,13 +2415,13 @@
 }
 
 .kimi-think-teaser:hover {
-  color: var(--color-text);
+  color: var(--apple-label);
 }
 
 .kimi-think-live {
-  font: var(--kimi-text-base) / var(--leading-relaxed) var(--font-ui);
+  font: var(--apple-text-base) / var(--leading-relaxed) var(--font-ui);
   font-weight: 425;
-  color: var(--color-text-muted);
+  color: var(--apple-label-2);
   white-space: pre-wrap;
   word-break: break-word;
   margin: 0;
@@ -2437,7 +2437,7 @@
   display: flex;
   flex-direction: column;
   min-height: 0;
-  background: var(--color-bg);
+  background: var(--apple-bg);
   animation: detailPanelEnter var(--duration-message) var(--ease-out) both;
 }
 
@@ -2471,41 +2471,41 @@
 .kimi-detail-panel-composer {
   flex: none;
   padding: 8px 12px 12px;
-  border-top: 1px solid var(--color-line);
-  background: var(--color-bg);
+  border-top: 1px solid var(--apple-separator);
+  background: var(--apple-bg);
 }
 
 .kimi-agent-phase-badge {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  border: 1px solid var(--color-line);
+  border: 1px solid var(--apple-separator);
   border-radius: 999px;
   padding: 1px 8px;
   font-size: 11px;
   line-height: 1.4;
-  color: var(--color-text-muted);
-  background: var(--color-surface);
+  color: var(--apple-label-2);
+  background: var(--apple-bg-pearl);
 }
 
 .kimi-agent-phase-badge.is-running {
-  border-color: color-mix(in srgb, var(--color-action, #007aff) 35%, var(--color-line));
-  color: var(--color-action, #007aff);
+  border-color: color-mix(in srgb, var(--apple-accent, #007aff) 35%, var(--apple-separator));
+  color: var(--apple-accent, #007aff);
 }
 
 .kimi-agent-phase-badge.is-ok {
-  border-color: color-mix(in srgb, var(--color-success, #0e7a38) 35%, var(--color-line));
-  color: var(--color-success, #0e7a38);
+  border-color: color-mix(in srgb, var(--apple-success, #0e7a38) 35%, var(--apple-separator));
+  color: var(--apple-success, #0e7a38);
 }
 
 .kimi-agent-phase-badge.is-error {
-  border-color: color-mix(in srgb, var(--color-danger, #c0392b) 35%, var(--color-line));
-  color: var(--color-danger, #c0392b);
+  border-color: color-mix(in srgb, var(--apple-danger, #c0392b) 35%, var(--apple-separator));
+  color: var(--apple-danger, #c0392b);
 }
 
 .kimi-detail-panel-empty {
   padding: 32px 20px;
-  color: var(--color-text-faint);
+  color: var(--apple-label-3);
   font-size: var(--ui-font-size, 13px);
   text-align: center;
 }
@@ -2517,10 +2517,10 @@
   height: 32px;
   padding: 0 12px;
   border-radius: 999px;
-  border: 1px solid var(--color-line);
-  background: var(--color-surface-raised, #fff);
-  color: var(--color-text);
-  font: 500 var(--kimi-text-sm) / 1 var(--font-ui);
+  border: 1px solid var(--apple-separator);
+  background: var(--apple-bg-elevated-2, #fff);
+  color: var(--apple-label);
+  font: 500 var(--apple-text-sm) / 1 var(--font-ui);
   box-shadow: var(--shadow-sm);
   cursor: pointer;
   transition:
@@ -2528,15 +2528,15 @@
     border-color var(--duration-base) var(--ease-out);
 }
 .kimi-newmsg-pill:hover {
-  background: var(--color-surface-sunken);
-  border-color: var(--color-line-strong);
+  background: var(--apple-bg-grouped);
+  border-color: var(--apple-separator-strong);
 }
 
 /* Kimi attention cards (AskUser / PlanApproval) */
 .kimi-ui-card {
-  background: var(--color-surface);
-  border: 1px solid var(--color-line);
-  border-radius: var(--kimi-radius-md);
+  background: var(--apple-bg-pearl);
+  border: 1px solid var(--apple-separator);
+  border-radius: var(--apple-radius-md);
   overflow: hidden;
   margin: var(--space-2) 0;
 }
@@ -2545,16 +2545,16 @@
   align-items: center;
   gap: var(--space-2);
   padding: 10px 14px;
-  border-bottom: 1px solid var(--color-line);
-  background: var(--color-surface);
+  border-bottom: 1px solid var(--apple-separator);
+  background: var(--apple-bg-pearl);
   font-family: var(--font-ui);
-  font-size: var(--kimi-text-sm);
+  font-size: var(--apple-text-sm);
   font-weight: var(--weight-medium);
-  color: var(--color-text);
+  color: var(--apple-label);
 }
 .kimi-ui-card__body {
   padding: 14px;
-  color: var(--color-text-muted);
+  color: var(--apple-label-2);
 }
 .kimi-ui-card__foot {
   display: flex;
@@ -2562,8 +2562,8 @@
   justify-content: flex-end;
   gap: var(--space-2);
   padding: 10px 14px;
-  border-top: 1px solid var(--color-line);
-  background: var(--color-surface);
+  border-top: 1px solid var(--apple-separator);
+  background: var(--apple-bg-pearl);
 }
 .kimi-ui-card.is-minimized .kimi-ui-card__body,
 .kimi-ui-card.is-minimized .kimi-ui-card__foot {
@@ -2575,14 +2575,14 @@
 
 .kimi-qcard {
   overflow: hidden;
-  border-color: var(--tool-detail-border);
+  border-color: var(--apple-separator);
   border-radius: 12px;
-  background: var(--tool-detail-bg);
-  box-shadow: var(--tool-detail-shadow);
+  background: var(--apple-bg-pearl);
+  box-shadow: var(--apple-shadow-card);
 }
 .kimi-qcard .kimi-ui-card__head {
   padding: 10px 12px;
-  border-bottom-color: var(--tool-detail-border);
+  border-bottom-color: var(--apple-separator);
   background: transparent;
 }
 .kimi-qcard .kimi-ui-card__body {
@@ -2591,17 +2591,17 @@
 }
 .kimi-qcard .kimi-ui-card__foot {
   padding: 10px 12px;
-  border-top-color: var(--tool-detail-border);
+  border-top-color: var(--apple-separator);
   background: transparent;
 }
 .kimi-qcard .kimi-appr-badge {
-  border-color: var(--tool-detail-border);
+  border-color: var(--apple-separator);
   background: color-mix(
     in srgb,
-    var(--color-surface-sunken) 78%,
+    var(--apple-bg-grouped) 78%,
     transparent
   );
-  color: var(--color-text-muted);
+  color: var(--apple-label-2);
 }
 .kimi-qcard-ic {
   width: 28px;
@@ -2610,8 +2610,8 @@
   align-items: center;
   justify-content: center;
   border-radius: 8px;
-  background: color-mix(in srgb, var(--color-surface-sunken) 78%, transparent);
-  color: var(--color-text-muted);
+  background: color-mix(in srgb, var(--apple-bg-grouped) 78%, transparent);
+  color: var(--apple-label-2);
   flex: none;
 }
 .kimi-qcard-ic svg {
@@ -2619,14 +2619,14 @@
   height: 16px;
 }
 .kimi-qcard-title {
-  color: var(--color-text);
+  color: var(--apple-label);
   font-size: 13px;
   font-weight: 590;
   letter-spacing: -0.01em;
 }
 .kimi-qcard-step {
-  color: var(--color-text-muted);
-  font: var(--kimi-text-xs) var(--font-ui);
+  color: var(--apple-label-2);
+  font: var(--apple-text-xs) var(--font-ui);
   margin-left: var(--space-1);
 }
 .kimi-qcard-min {
@@ -2639,12 +2639,12 @@
   border: none;
   border-radius: 8px;
   background: transparent;
-  color: var(--color-text-muted);
+  color: var(--apple-label-2);
   cursor: pointer;
 }
 .kimi-qcard-min:hover {
-  background: color-mix(in srgb, var(--color-surface-sunken) 82%, transparent);
-  color: var(--color-text);
+  background: color-mix(in srgb, var(--apple-bg-grouped) 82%, transparent);
+  color: var(--apple-label);
 }
 .kimi-qcard-peek {
   flex: 1;
@@ -2652,8 +2652,8 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: var(--color-text-muted);
-  font: var(--kimi-text-xs) var(--font-ui);
+  color: var(--apple-label-2);
+  font: var(--apple-text-xs) var(--font-ui);
 }
 .kimi-qcard-steps {
   display: flex;
@@ -2668,36 +2668,36 @@
   width: 24px;
   height: 24px;
   border-radius: var(--radius-full);
-  border: 1px solid var(--color-line);
-  background: var(--color-surface);
-  color: var(--color-text-muted);
-  font: var(--kimi-text-xs) var(--font-ui);
+  border: 1px solid var(--apple-separator);
+  background: var(--apple-bg-pearl);
+  color: var(--apple-label-2);
+  font: var(--apple-text-xs) var(--font-ui);
   cursor: pointer;
   padding: 0;
 }
 .kimi-qcard-dot.is-active {
-  border-color: var(--color-action);
-  background: var(--color-action);
-  color: var(--color-text-on-accent);
+  border-color: var(--apple-accent);
+  background: var(--apple-accent);
+  color: var(--apple-on-accent);
   font-weight: var(--weight-medium);
 }
 .kimi-qcard-dot.is-answered:not(.is-active) {
-  border-color: var(--color-action);
-  color: var(--color-action);
+  border-color: var(--apple-accent);
+  color: var(--apple-accent);
 }
 .kimi-qcard-chip {
   display: inline-flex;
   margin-bottom: var(--space-2);
-  border: 1px solid var(--tool-detail-border);
+  border: 1px solid var(--apple-separator);
   border-radius: 999px;
-  background: color-mix(in srgb, var(--color-surface-sunken) 70%, transparent);
+  background: color-mix(in srgb, var(--apple-bg-grouped) 70%, transparent);
   padding: 3px 8px;
   font: 500 11px / 1.2 var(--font-ui);
-  color: var(--color-text-muted);
+  color: var(--apple-label-2);
 }
 .kimi-qcard-text {
-  font-size: var(--kimi-text-base);
-  color: var(--color-text);
+  font-size: var(--apple-text-base);
+  color: var(--apple-label);
   font-weight: var(--weight-medium);
   margin-bottom: var(--space-2);
   line-height: var(--leading-normal);
@@ -2714,11 +2714,11 @@
   gap: var(--space-2);
   min-height: 36px;
   padding: 8px 10px;
-  border: 1px solid color-mix(in srgb, var(--color-line) 78%, transparent);
+  border: 1px solid color-mix(in srgb, var(--apple-separator) 78%, transparent);
   border-radius: 10px;
   cursor: pointer;
-  font: var(--kimi-text-sm) / var(--leading-normal) var(--font-ui);
-  color: var(--color-text);
+  font: var(--apple-text-sm) / var(--leading-normal) var(--font-ui);
+  color: var(--apple-label);
   background: transparent;
   text-align: left;
   width: 100%;
@@ -2728,20 +2728,20 @@
   user-select: none;
 }
 .kimi-qcard-opt:hover:not(:disabled) {
-  border-color: var(--color-line-strong);
-  background: color-mix(in srgb, var(--color-surface-sunken) 58%, transparent);
+  border-color: var(--apple-separator-strong);
+  background: color-mix(in srgb, var(--apple-bg-grouped) 58%, transparent);
 }
 .kimi-qcard-opt.is-selected {
-  border-color: color-mix(in srgb, var(--color-action) 34%, var(--color-line));
-  background: color-mix(in srgb, var(--color-action) 8%, transparent);
+  border-color: color-mix(in srgb, var(--apple-accent) 34%, var(--apple-separator));
+  background: color-mix(in srgb, var(--apple-accent) 8%, transparent);
 }
 .kimi-qcard-opt:disabled {
   cursor: default;
   opacity: 0.85;
 }
 .kimi-qcard-opt-key {
-  color: var(--color-text-muted);
-  font: var(--weight-medium) var(--kimi-text-xs) var(--font-ui);
+  color: var(--apple-label-2);
+  font: var(--weight-medium) var(--apple-text-xs) var(--font-ui);
   width: 12px;
   flex: none;
   text-align: center;
@@ -2750,13 +2750,13 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  color: var(--color-text-faint);
+  color: var(--apple-label-3);
   flex: none;
   width: 14px;
   text-align: center;
 }
 .kimi-qcard-opt.is-selected .kimi-qcard-opt-glyph {
-  color: color-mix(in srgb, var(--color-action) 76%, var(--color-text));
+  color: color-mix(in srgb, var(--apple-accent) 76%, var(--apple-label));
 }
 .kimi-qcard-opt-text {
   flex: 1;
@@ -2766,28 +2766,28 @@
   gap: 2px;
 }
 .kimi-qcard-opt-label {
-  color: var(--color-text);
-  font-size: var(--kimi-text-base);
+  color: var(--apple-label);
+  font-size: var(--apple-text-base);
   font-weight: var(--weight-medium);
 }
 .kimi-qcard-opt-desc {
-  color: var(--color-text-muted);
-  font: var(--weight-medium) var(--kimi-text-xs) / var(--leading-normal) var(--font-ui);
+  color: var(--apple-label-2);
+  font: var(--weight-medium) var(--apple-text-xs) / var(--leading-normal) var(--font-ui);
 }
 .kimi-qcard-other {
   flex: 1;
   min-width: 0;
-  font: var(--kimi-text-base) var(--font-ui);
+  font: var(--apple-text-base) var(--font-ui);
   border: none;
-  border-bottom: 1px solid var(--color-line);
+  border-bottom: 1px solid var(--apple-separator);
   outline: none;
   padding: 2px var(--space-1);
-  color: var(--color-text);
+  color: var(--apple-label);
   background: transparent;
 }
 .kimi-qcard-other:focus-visible {
-  border-bottom-color: var(--color-action);
-  box-shadow: 0 1px 0 0 var(--color-action);
+  border-bottom-color: var(--apple-accent);
+  box-shadow: 0 1px 0 0 var(--apple-accent);
 }
 .kimi-qcard-foot {
   display: flex;
@@ -2804,14 +2804,14 @@
   height: 32px;
   padding: 0 12px;
   border-radius: 8px;
-  border: 1px solid var(--tool-detail-border);
+  border: 1px solid var(--apple-separator);
   background: color-mix(
     in srgb,
-    var(--color-surface-raised) 82%,
+    var(--apple-bg-elevated-2) 82%,
     transparent
   );
-  color: var(--color-text);
-  font: var(--weight-medium) var(--kimi-text-sm) / 1 var(--font-ui);
+  color: var(--apple-label);
+  font: var(--weight-medium) var(--apple-text-sm) / 1 var(--font-ui);
   cursor: pointer;
 }
 .kimi-qcard-btn:disabled {
@@ -2819,26 +2819,26 @@
   opacity: 0.55;
 }
 .kimi-qcard-btn.is-primary {
-  border-color: var(--color-action);
-  background: var(--color-action);
-  color: var(--color-text-on-accent);
+  border-color: var(--apple-accent);
+  background: var(--apple-accent);
+  color: var(--apple-on-accent);
 }
 .kimi-qcard-btn.is-ghost {
   border-color: transparent;
   background: transparent;
-  color: var(--color-text-muted);
+  color: var(--apple-label-2);
 }
 .kimi-qcard-btn.is-ghost:hover:not(:disabled) {
-  color: var(--color-text);
-  background: var(--color-surface-sunken);
+  color: var(--apple-label);
+  background: var(--apple-bg-grouped);
 }
 
 .kimi-appr {
-  border-color: var(--color-warning-bd);
+  border-color: var(--apple-warning-bd);
 }
 .kimi-appr .kimi-ui-card__head {
-  background: var(--color-warning-soft);
-  border-bottom-color: var(--color-warning-bd);
+  background: var(--apple-warning-soft);
+  border-bottom-color: var(--apple-warning-bd);
 }
 .kimi-appr-ic {
   width: var(--p-ic-md);
@@ -2846,15 +2846,15 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  color: var(--color-warning);
+  color: var(--apple-warning);
   font-weight: var(--weight-strong);
   font-size: 15px;
   line-height: 1;
   flex: none;
 }
 .kimi-appr-title {
-  color: var(--color-warning);
-  font-size: var(--kimi-text-base);
+  color: var(--apple-warning);
+  font-size: var(--apple-text-base);
   font-weight: var(--weight-strong);
   white-space: nowrap;
   flex: none;
@@ -2864,12 +2864,12 @@
   display: inline-flex;
   align-items: center;
   border-radius: var(--radius-full);
-  border: 1px solid var(--color-warning-bd);
-  background: color-mix(in oklab, var(--color-warning) 12%, transparent);
-  color: var(--color-warning);
+  border: 1px solid var(--apple-warning-bd);
+  background: color-mix(in oklab, var(--apple-warning) 12%, transparent);
+  color: var(--apple-warning);
   padding: 0 8px;
   height: 22px;
-  font: var(--weight-medium) var(--kimi-text-xs) / 1 var(--font-ui);
+  font: var(--weight-medium) var(--apple-text-xs) / 1 var(--font-ui);
 }
 .kimi-appr-min {
   display: inline-flex;
@@ -2878,39 +2878,39 @@
   width: 28px;
   height: 28px;
   border: none;
-  border-radius: var(--kimi-radius-sm);
+  border-radius: var(--apple-radius-sm);
   background: transparent;
-  color: var(--color-text-muted);
+  color: var(--apple-label-2);
   cursor: pointer;
 }
 .kimi-appr-min:hover {
-  background: color-mix(in oklab, var(--color-warning) 12%, transparent);
-  color: var(--color-text);
+  background: color-mix(in oklab, var(--apple-warning) 12%, transparent);
+  color: var(--apple-label);
 }
 .kimi-appr-label {
   margin-bottom: var(--space-2);
-  color: var(--color-text-muted);
-  font: var(--weight-medium) var(--kimi-text-xs) / var(--leading-normal) var(--font-ui);
+  color: var(--apple-label-2);
+  font: var(--weight-medium) var(--apple-text-xs) / var(--leading-normal) var(--font-ui);
 }
 .kimi-appr-plan {
   max-height: 50vh;
   overflow-y: auto;
-  color: var(--color-text);
+  color: var(--apple-label);
 }
 .kimi-appr-plan textarea {
   width: 100%;
   min-height: 180px;
   resize: vertical;
-  border: 1px solid var(--color-line);
-  border-radius: var(--kimi-radius-md);
-  background: var(--color-surface-sunken);
-  color: var(--color-text);
-  font: var(--kimi-text-sm) / 1.65 var(--font-ui);
+  border: 1px solid var(--apple-separator);
+  border-radius: var(--apple-radius-md);
+  background: var(--apple-bg-grouped);
+  color: var(--apple-label);
+  font: var(--apple-text-sm) / 1.65 var(--font-ui);
   padding: var(--space-2) var(--space-3);
   outline: none;
 }
 .kimi-appr-plan textarea:focus-visible {
-  border-color: var(--color-action);
+  border-color: var(--apple-accent);
   box-shadow: var(--p-focus-ring);
 }
 .kimi-appr-feedback {
@@ -2919,22 +2919,22 @@
 .kimi-appr-feedback textarea {
   width: 100%;
   box-sizing: border-box;
-  font: var(--kimi-text-sm) var(--font-ui);
+  font: var(--apple-text-sm) var(--font-ui);
   padding: var(--space-2);
-  border: 1px solid var(--color-line);
-  border-radius: var(--kimi-radius-sm);
+  border: 1px solid var(--apple-separator);
+  border-radius: var(--apple-radius-sm);
   resize: none;
   outline: none;
-  color: var(--color-text);
-  background: var(--color-surface-raised);
+  color: var(--apple-label);
+  background: var(--apple-bg-elevated-2);
 }
 .kimi-appr-feedback textarea:focus-visible {
-  border-color: var(--color-action);
+  border-color: var(--apple-accent);
   box-shadow: var(--p-focus-ring);
 }
 .kimi-appr-hint {
-  font: var(--kimi-text-xs) var(--font-ui);
-  color: var(--color-text-muted);
+  font: var(--apple-text-xs) var(--font-ui);
+  color: var(--apple-label-2);
   margin-top: var(--space-1);
 }
 .kimi-appr-actions {
@@ -2951,11 +2951,11 @@
   gap: 6px;
   height: 30px;
   padding: 0 12px;
-  border-radius: var(--kimi-radius-sm);
-  border: 1px solid var(--color-line);
-  background: var(--color-surface-raised);
-  color: var(--color-text);
-  font: var(--weight-medium) var(--kimi-text-sm) / 1 var(--font-ui);
+  border-radius: var(--apple-radius-sm);
+  border: 1px solid var(--apple-separator);
+  background: var(--apple-bg-elevated-2);
+  color: var(--apple-label);
+  font: var(--weight-medium) var(--apple-text-sm) / 1 var(--font-ui);
   cursor: pointer;
 }
 .kimi-appr-btn:disabled {
@@ -2963,19 +2963,19 @@
   opacity: 0.55;
 }
 .kimi-appr-btn.is-primary {
-  border-color: var(--color-action);
-  background: var(--color-action);
-  color: var(--color-text-on-accent);
+  border-color: var(--apple-accent);
+  background: var(--apple-accent);
+  color: var(--apple-on-accent);
 }
 .kimi-appr-btn.is-danger {
-  border-color: color-mix(in oklab, var(--color-danger) 35%, var(--color-line));
-  background: var(--color-danger-soft);
-  color: var(--color-danger);
+  border-color: color-mix(in oklab, var(--apple-danger) 35%, var(--apple-separator));
+  background: var(--apple-danger-soft);
+  color: var(--apple-danger);
 }
 .kimi-appr-kbd {
   opacity: 0.75;
   margin-left: 4px;
-  font: var(--kimi-text-xs) var(--font-mono);
+  font: var(--apple-text-xs) var(--font-mono);
 }
 
 @media (max-width: 640px) {
@@ -3018,7 +3018,7 @@
 }
 
 .timeline-assistant-reply {
-  color: var(--chat-text);
+  color: var(--apple-label);
   font-size: 14.5px;
   line-height: 1.65;
   letter-spacing: 0;
@@ -3027,7 +3027,7 @@
 .timeline-group-title {
   font-weight: 500;
   letter-spacing: 0;
-  color: var(--chat-text-muted);
+  color: var(--apple-label-3);
 }
 
 /*
@@ -3045,7 +3045,7 @@
 /* Stable shimmer for process / thinking text — shared by 深度思考 & 步骤执行 */
 .thinking-shimmer {
   display: inline-block;
-  color: var(--chat-text-muted, #6b7280);
+  color: var(--apple-label-3, #6b7280);
   background-image:
     linear-gradient(
       90deg,
@@ -3054,8 +3054,8 @@
       rgba(255, 255, 255, 0) 62%
     ),
     linear-gradient(
-      var(--chat-text-muted, #6b7280),
-      var(--chat-text-muted, #6b7280)
+      var(--apple-label-3, #6b7280),
+      var(--apple-label-3, #6b7280)
     );
   background-size: 220% 100%, 100% 100%;
   background-position: 120% 50%, 0 0;
@@ -3070,9 +3070,9 @@
 @media (prefers-reduced-motion: reduce) {
   .thinking-shimmer {
     animation: none;
-    -webkit-text-fill-color: var(--chat-text-muted, #6b7280);
+    -webkit-text-fill-color: var(--apple-label-3, #6b7280);
     background: none;
-    color: var(--chat-text-muted, #6b7280);
+    color: var(--apple-label-3, #6b7280);
   }
 }
 
@@ -3115,9 +3115,9 @@
 .markdown-body:not(.kimi-md) pre {
   margin: 0.75rem 0;
   padding: 0.9rem 1rem;
-  border: 1px solid var(--chat-border);
+  border: 1px solid var(--apple-separator);
   border-radius: 0.75rem;
-  background: color-mix(in oklab, var(--chat-surface-soft) 78%, white 22%);
+  background: color-mix(in oklab, var(--apple-bg-grouped) 78%, white 22%);
   box-shadow: 0 1px 2px rgba(16, 24, 40, 0.03);
   overflow: auto;
 }
@@ -3129,7 +3129,7 @@
   white-space: pre-wrap;
   word-break: break-word;
   overflow-wrap: anywhere;
-  color: var(--chat-text);
+  color: var(--apple-label);
   background: transparent;
   padding: 0;
   border: none;
@@ -3190,8 +3190,8 @@
   border: 0;
   border-radius: 0;
   background: transparent;
-  color: var(--color-text-faint);
-  caret-color: var(--color-text);
+  color: var(--apple-label-3);
+  caret-color: var(--apple-label);
   font-family: var(--font-ui);
   font-size: 15px;
   line-height: 1.5;
@@ -3209,11 +3209,11 @@
 }
 
 .cute-input-flat textarea.cute-composer-textarea:not(:placeholder-shown) {
-  color: var(--color-text);
+  color: var(--apple-label);
 }
 
 .cute-input-flat textarea.cute-composer-textarea::placeholder {
-  color: var(--color-text-muted);
+  color: var(--apple-label-2);
   opacity: 1;
 }
 
@@ -3256,7 +3256,7 @@
   border-radius: 6px;
   border-color: transparent;
   background: transparent;
-  color: var(--color-text);
+  color: var(--apple-label);
   box-shadow: none;
 }
 
@@ -3264,8 +3264,8 @@
 .cute-input-flat .cute-composer-tool[aria-expanded="true"],
 .cute-input-flat .cute-composer-icon-button:hover:not(:disabled),
 .cute-input-flat .cute-composer-icon-button[aria-expanded="true"] {
-  background: var(--color-surface-sunken);
-  color: var(--color-text);
+  background: var(--apple-bg-grouped);
+  color: var(--apple-label);
 }
 
 .cute-input-flat .cute-composer-stop,
@@ -3283,8 +3283,8 @@
 }
 
 .cute-input-flat .cute-send-btn {
-  background: var(--color-action);
-  color: var(--color-text-on-accent);
+  background: var(--apple-accent);
+  color: var(--apple-on-accent);
   box-shadow: var(--shadow-xs);
   transition:
     background-color 150ms var(--ease-out),
@@ -3293,13 +3293,13 @@
 }
 
 .cute-input-flat .cute-send-btn:hover:not(:disabled) {
-  background: var(--color-action-hover);
+  background: var(--apple-accent-hover);
   opacity: 1;
 }
 
 .cute-input-flat .cute-send-btn:disabled {
-  background: var(--color-action);
-  color: var(--color-text-on-accent);
+  background: var(--apple-accent);
+  color: var(--apple-on-accent);
   opacity: 0.42;
 }
 
@@ -3389,7 +3389,7 @@
     "SF Pro Display",
     "Segoe UI",
     sans-serif;
-  color: var(--foreground);
+  color: var(--apple-label);
 }
 
 /* Sonner 的配色来自自身 CSS 变量；在全局表里桥接语义 token，
@@ -3397,9 +3397,9 @@
    选择器叠加 data-sonner-theme 是为了压过 sonner 注入的
    [data-sonner-toaster][data-sonner-theme=…] 默认值。 */
 [data-sonner-toaster][data-sonner-theme].toaster {
-  --normal-bg: var(--popover);
-  --normal-text: var(--popover-foreground);
-  --normal-border: var(--border);
+  --normal-bg: var(--apple-bg-elevated-2);
+  --normal-text: var(--apple-label);
+  --normal-border: var(--apple-separator);
   --border-radius: var(--radius);
 }
 
