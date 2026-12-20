@@ -457,3 +457,23 @@ bg-[var(--status-running-bg)] text-[var(--status-running-text)]
 2. **设计原则** 以本文件为准
 3. **历史理由** 查 `plans/017` 的「关键工程决策」章节
 
+
+## 15. Apple Design unified layer (2026-12-20)
+
+- Single source of truth: `--apple-*` semantic tokens at the end of
+  `ui/src/global.css`. `--chat-*` / `--color-*` (Kimi) / `--zc-*` (ZCode) /
+  shadcn aliases only re-point at `--apple-*`; do not add new raw values to
+  those families.
+- Skeleton = Apple HIG semantic colors; surface = apple.com language
+  (#1d1d1f label, #6e6e73 secondary, #86868b tertiary, #f5f5f7 grouped bg,
+  hairline separators). Dark ladder #000 / #1c1c1e / #2c2c2e.
+- One blue only: HIG #007aff (dark #0a84ff); #0066cc is hover derivation only.
+- Radius tiers 5/8/11/14/18/22/26; two-layer shadows; material frost
+  saturate(180%) blur(20px) only where layers overlap (popover/menu/dialog/
+  toast/sidebar/composer).
+- Motion: --ease-spring cubic-bezier(0.32,0.72,0,1) for summoned layers,
+  --ease-out-quart for small moves, press scale(0.97) at 100ms.
+  Reduced-motion / reduced-transparency / increased-contrast all handled.
+- Exempt, unchanged: OpenUI --iui-*, DataChat chart colors, github-markdown.
+- MoonSpinner moon-phase emoji waiting state is a protected brand element:
+  never delete or replace with a generic spinner.

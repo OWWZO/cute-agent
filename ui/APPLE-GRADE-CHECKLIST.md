@@ -112,3 +112,11 @@
 - [ ] 逐界面清单在浅色 + 深色下全部勾选
 - [ ] 门禁全部接入且零违规
 - [ ] 未参与项目者只看操作录屏，评价「像苹果做的」
+
+## 2026-12-20 Apple Design unification
+
+- [x] Stage A: --apple-* semantic token source; four families re-pointed
+- [x] Stage B: material frost + spring motion + press feedback + a11y signals
+- [x] Stage C: controls (pill primary, filled input, iOS switch, card, empty)
+- [x] Stage D: sidebar material + composer glass
+- [ ] Visual screenshot baseline (needs logged-in preview by owner)
