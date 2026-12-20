@@ -1278,3 +1278,137 @@ body {
   --zc-foreground-subtle: var(--apple-label-2);
   --zc-foreground-subtlest: var(--apple-label-3);
 }
+
+/* ==========================================================================
+   Apple material + motion layer (2026-12-20)
+   Liquid-glass frost only where layers overlap: popover / menu / dialog /
+   toast / sidebar. Motion: spring-like enter, instant pointer-down press,
+   gentle reduced-motion / reduced-transparency / increased-contrast.
+   ========================================================================== */
+:root {
+  --ease-out: var(--ease-out-quart);
+  --ease-in-out: cubic-bezier(0.42, 0, 0.58, 1);
+  --ease-drawer: var(--ease-spring);
+  --duration-press: 100ms;
+  --duration-tooltip: 160ms;
+  --duration-dropdown: 220ms;
+  --duration-panel: 320ms;
+  --duration-modal: 380ms;
+  --duration-message: 260ms;
+  --duration-fast: 140ms;
+  --duration-base: 200ms;
+  --duration-slow: 320ms;
+}
+body [data-slot="popover-content"],
+body [data-slot="dropdown-menu-content"],
+body [data-slot="select-content"],
+body [data-slot="hover-card-content"],
+body [data-slot="command"] {
+  background: var(--apple-material-menu);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+  backdrop-filter: saturate(180%) blur(20px);
+  border: 1px solid var(--apple-separator);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--apple-rim), var(--apple-shadow-panel);
+}
+body [data-slot="dialog-content"],
+body [data-slot="alert-dialog-content"] {
+  background: var(--apple-material-popover);
+  -webkit-backdrop-filter: saturate(180%) blur(24px);
+  backdrop-filter: saturate(180%) blur(24px);
+  border: 1px solid var(--apple-separator);
+  border-radius: var(--radius-2xl);
+  box-shadow: var(--apple-rim), var(--apple-shadow-overlay);
+}
+body [data-slot="dialog-overlay"],
+body [data-slot="alert-dialog-overlay"] {
+  background: rgba(0, 0, 0, 0.28);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+}
+body [data-slot="tooltip-content"] {
+  background: var(--zc-tooltip);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--apple-shadow-card);
+}
+body [data-sonner-toast] {
+  background: var(--apple-material-popover);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+  backdrop-filter: saturate(180%) blur(20px);
+  border: 1px solid var(--apple-separator);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--apple-rim), var(--apple-shadow-panel);
+  color: var(--apple-label);
+}
+.apple-material {
+  background: var(--apple-material);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+  backdrop-filter: saturate(180%) blur(20px);
+  box-shadow: var(--apple-rim);
+}
+::selection {
+  background: rgba(0, 122, 255, 0.24);
+}
+.dark ::selection {
+  background: rgba(10, 132, 255, 0.36);
+}
+:focus-visible {
+  outline: none;
+  box-shadow: var(--p-focus-ring);
+}
+button:not(:disabled),
+[role="button"],
+[role="menuitem"],
+[role="option"],
+[role="tab"] {
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color 160ms var(--ease-out-quart),
+    color 160ms var(--ease-out-quart), border-color 160ms var(--ease-out-quart),
+    opacity 160ms var(--ease-out-quart), transform 100ms ease-out;
+}
+button:not(:disabled):active,
+[role="button"]:active,
+[role="tab"]:active {
+  transform: scale(0.97);
+}
+h1, h2, h3 {
+  letter-spacing: -0.02em;
+  font-weight: 600;
+}
+@media (prefers-reduced-motion: reduce) {
+  button:not(:disabled):active,
+  [role="button"]:active,
+  [role="tab"]:active {
+    transform: none;
+  }
+  body [data-slot="popover-content"],
+  body [data-slot="dropdown-menu-content"],
+  body [data-slot="dialog-content"],
+  body [data-slot="alert-dialog-content"] {
+    animation-duration: 200ms;
+  }
+}
+@media (prefers-reduced-transparency: reduce) {
+  body [data-slot="popover-content"],
+  body [data-slot="dropdown-menu-content"],
+  body [data-slot="select-content"],
+  body [data-slot="hover-card-content"],
+  body [data-slot="dialog-content"],
+  body [data-slot="alert-dialog-content"],
+  body [data-sonner-toast],
+  .apple-material {
+    background: var(--apple-bg-elevated);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+@media (prefers-contrast: more) {
+  :root {
+    --apple-separator: rgba(0, 0, 0, 0.28);
+    --apple-separator-strong: rgba(0, 0, 0, 0.48);
+  }
+  .dark {
+    --apple-separator: rgba(255, 255, 255, 0.34);
+    --apple-separator-strong: rgba(255, 255, 255, 0.55);
+  }
+}
