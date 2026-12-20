@@ -1,9 +1,9 @@
 // 三套坐标轴预设共用同一套轴线 / 刻度 / 标签样式，避免单个预设改色后视觉漂移。
-const AXIS_LINE_STYLE = { lineStyle: { color: "#E1E3E6" } } as const;
+const AXIS_LINE_STYLE = { lineStyle: { color: "#d1d1d6" } } as const;
 
-const AXIS_TICK_STYLE = { lineStyle: { color: "#E1E3E6" } } as const;
+const AXIS_TICK_STYLE = { lineStyle: { color: "#d1d1d6" } } as const;
 
-const AXIS_LABEL_STYLE = { color: "#898E99" } as const;
+const AXIS_LABEL_STYLE = { color: "#86868b" } as const;
 
 const CATEGORY_AXIS_LABEL_STYLE = {
   ...AXIS_LABEL_STYLE,
@@ -15,7 +15,7 @@ const CATEGORY_AXIS_LABEL_STYLE = {
 const SPLIT_LINE_STYLE = {
   lineStyle: {
     type: "dashed",
-    color: "#E1E3E6",
+    color: "#d1d1d6",
   },
 } as const;
 
@@ -116,17 +116,17 @@ export const defaultChartPresets = {
   },
   templateCommon: {
     color: [
-      "#4687F7",
-      "#48D7F1",
-      "#53B2EE",
-      "#82D78F",
-      "#FCC55A",
-      "#B383F9",
-      "#FA86B9",
-      "#6E7FED",
-      "#CD64E2",
-      "#F57546",
-      "#898E99",
+      "#007aff",
+      "#5ac8fa",
+      "#64d2ff",
+      "#34c759",
+      "#ffcc00",
+      "#af52de",
+      "#ff2d55",
+      "#5856d6",
+      "#bf5af2",
+      "#ff9500",
+      "#86868b",
     ],
     grid: {
       top: "20",
