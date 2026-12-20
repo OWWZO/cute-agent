@@ -862,11 +862,9 @@ body {
   --duration-base: 200ms;
   --duration-slow: 320ms;
 }
-body [data-slot="popover-content"],
-body [data-slot="dropdown-menu-content"],
-body [data-slot="select-content"],
-body [data-slot="hover-card-content"],
-body [data-slot="command"] {
+/* Material classes owned by ui components (no data-slot patch selectors).
+   Radius ladder: dialog 22 / card 18 / popover-menu 14 / input 11 / chip 8 / pill. */
+.apple-material-menu {
   background: var(--apple-material-menu);
   -webkit-backdrop-filter: saturate(180%) blur(20px);
   backdrop-filter: saturate(180%) blur(20px);
@@ -874,8 +872,7 @@ body [data-slot="command"] {
   border-radius: var(--radius-lg);
   box-shadow: var(--apple-rim), var(--apple-shadow-panel);
 }
-body [data-slot="dialog-content"],
-body [data-slot="alert-dialog-content"] {
+.apple-material-popover {
   background: var(--apple-material-popover);
   -webkit-backdrop-filter: saturate(180%) blur(24px);
   backdrop-filter: saturate(180%) blur(24px);
@@ -883,18 +880,12 @@ body [data-slot="alert-dialog-content"] {
   border-radius: var(--radius-2xl);
   box-shadow: var(--apple-rim), var(--apple-shadow-overlay);
 }
-body [data-slot="dialog-overlay"],
-body [data-slot="alert-dialog-overlay"] {
+.apple-overlay-scrim {
   background: rgba(0, 0, 0, 0.28);
   -webkit-backdrop-filter: blur(6px);
   backdrop-filter: blur(6px);
 }
-body [data-slot="tooltip-content"] {
-  background: var(--apple-tooltip);
-  border-radius: var(--radius-sm);
-  box-shadow: var(--apple-shadow-card);
-}
-body [data-sonner-toast] {
+.apple-material-toast {
   background: var(--apple-material-popover);
   -webkit-backdrop-filter: saturate(180%) blur(20px);
   backdrop-filter: saturate(180%) blur(20px);
@@ -902,6 +893,22 @@ body [data-sonner-toast] {
   border-radius: var(--radius-lg);
   box-shadow: var(--apple-rim), var(--apple-shadow-panel);
   color: var(--apple-label);
+}
+/* Interruptible spring enter for summoned layers (transition, not keyframes);
+   exit keeps a short animate-out so Radix Presence can finish it. */
+.apple-layer-enter {
+  transition: opacity var(--duration-dropdown) var(--ease-spring),
+    transform var(--duration-dropdown) var(--ease-spring);
+}
+@starting-style {
+  .apple-layer-enter { opacity: 0; transform: scale(0.97) translateY(4px); }
+}
+.apple-dialog-enter {
+  transition: opacity var(--duration-modal) var(--ease-spring),
+    transform var(--duration-modal) var(--ease-spring);
+}
+@starting-style {
+  .apple-dialog-enter { opacity: 0; transform: translate(-50%, -50%) scale(0.97); }
 }
 .apple-material {
   background: var(--apple-material);
@@ -944,28 +951,24 @@ h1, h2, h3 {
   [role="tab"]:active {
     transform: none;
   }
-  body [data-slot="popover-content"],
-  body [data-slot="dropdown-menu-content"],
-  body [data-slot="dialog-content"],
-  body [data-slot="alert-dialog-content"] {
-    animation-duration: 200ms;
+  .apple-layer-enter, .apple-dialog-enter {
+    transition: opacity 200ms ease;
+    transform: none;
   }
 }
 @media (prefers-reduced-transparency: reduce) {
-  body [data-slot="popover-content"],
-  body [data-slot="dropdown-menu-content"],
-  body [data-slot="select-content"],
-  body [data-slot="hover-card-content"],
-  body [data-slot="dialog-content"],
-  body [data-slot="alert-dialog-content"],
-  body [data-sonner-toast],
-  .apple-material {
+  .apple-material-menu, .apple-material-popover, .apple-material-toast,
+  .apple-material, .mrag-composer {
     background: var(--apple-bg-elevated);
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }
 }
 @media (prefers-contrast: more) {
+  .apple-material-menu, .apple-material-popover, .apple-material-toast {
+    border-color: var(--apple-separator-strong);
+  }
+  [data-slot="card"] { border: 1px solid var(--apple-separator-strong); }
   :root {
     --apple-separator: rgba(0, 0, 0, 0.28);
     --apple-separator-strong: rgba(0, 0, 0, 0.48);
