@@ -1416,3 +1416,45 @@ h1, h2, h3 {
     --apple-separator-strong: rgba(255, 255, 255, 0.55);
   }
 }
+
+/* Apple shell layer (2026-12-20): sidebar material, composer, chat surface */
+.cute-composer-icon-button {
+  border-radius: 9999px;
+  color: var(--apple-label-2);
+  transition: background-color 160ms var(--ease-out-quart), color 160ms var(--ease-out-quart),
+    transform 100ms ease-out;
+}
+.cute-composer-icon-button:hover {
+  background: var(--apple-fill-2);
+  color: var(--apple-label);
+}
+.cute-composer-icon-button:active {
+  transform: scale(0.94);
+}
+.mrag-composer {
+  border: 1px solid var(--apple-separator);
+  border-radius: var(--radius-2xl);
+  background: var(--apple-material-popover);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+  backdrop-filter: saturate(180%) blur(20px);
+  box-shadow: var(--apple-rim), var(--apple-shadow-panel);
+  transition: border-color 200ms var(--ease-out-quart), box-shadow 200ms var(--ease-out-quart);
+}
+.mrag-composer:focus-within {
+  border-color: var(--apple-accent-bd);
+  box-shadow: var(--apple-rim), var(--apple-shadow-panel), var(--p-focus-ring);
+}
+.kimi-detail-panel-composer {
+  border-top: 1px solid var(--apple-separator);
+  background: var(--apple-material);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+  backdrop-filter: saturate(180%) blur(20px);
+}
+@media (prefers-reduced-transparency: reduce) {
+  .mrag-composer,
+  .kimi-detail-panel-composer {
+    background: var(--apple-bg-elevated);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
