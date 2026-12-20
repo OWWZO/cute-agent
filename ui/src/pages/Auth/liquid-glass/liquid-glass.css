@@ -12,11 +12,7 @@
   /* ---- 源项目 :root token（amber 主色 + 玻璃质感），仅本作用域生效 ---- */
   --destructive-foreground: oklch(1 0 0);
 
-  --radius: 1rem;
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
+  /* radius ladder comes from global --radius-* (Apple shape layer) */
 
   /* 源页面字体为 next/font/google 的 Inter；
      此处复用项目已打包的 @fontsource-variable/inter，避免运行时网络请求。 */
