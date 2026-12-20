@@ -138,7 +138,7 @@ export default function WelcomeView(props: {
     <div className="h-full w-full overflow-y-auto px-6 md:px-12 lg:px-16">
       <div
         className={cn(
-          "mx-auto flex min-h-full w-full max-w-[1280px] flex-col items-center py-8 lg:py-10",
+          "mx-auto flex min-h-full w-full max-w-[var(--container-content)] flex-col items-center py-8 lg:py-10",
           hasFeaturedCards ? "justify-start" : "justify-center"
         )}
       >
@@ -173,7 +173,7 @@ export default function WelcomeView(props: {
             // 切换分类时推荐问题整块「让位」：弹簧让收起/展开跟手且可中断。
             transition={softTransition}
             className={cn(
-              "mx-auto w-full max-w-[960px] overflow-visible",
+              "mx-auto w-full max-w-[var(--container-composer)] overflow-visible",
               hasSuggestedQuestions
                 ? "mb-8 pointer-events-auto lg:mb-10"
                 : "mb-0 max-h-0 pointer-events-none"
@@ -283,7 +283,7 @@ export default function WelcomeView(props: {
                   delay: 0.08,
                 }
             }
-            className="mb-8 w-full max-w-[920px] lg:mb-10"
+            className="mb-8 w-full max-w-[var(--container-composer)] lg:mb-10"
           >
             <div className="w-full">
               <GeneralInput
@@ -333,7 +333,7 @@ export default function WelcomeView(props: {
                   delay: 0.12,
                 }
             }
-            className="mx-auto mt-4 w-full max-w-[1180px] pb-20"
+            className="mx-auto mt-4 w-full max-w-[var(--container-content)] pb-20"
           >
             <div className="mb-5 flex items-end justify-between gap-4">
               <div>

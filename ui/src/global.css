@@ -88,6 +88,7 @@
   /* 内容宽度容器三档（阶段3）：工作台 / 内容 / 阅读 */
   --container-workbench: 1400px;
   --container-content: 1180px;
+  --container-composer: 920px;
   --container-reading: 760px;
 
   /* Typography - Editorial */
@@ -629,7 +630,7 @@ body {
 :root {
   --apple-label: #1d1d1f;
   --apple-label-2: #6e6e73;
-  --apple-label-3: #86868b;
+  --apple-label-3: #86868b; /* >=14px or decorative only; small text uses label-2 (contrast) */
   --apple-label-4: #aeaeb2;
   --apple-bg: #ffffff;
   --apple-bg-grouped: #f5f5f7;
@@ -1016,3 +1017,8 @@ h1, h2, h3 {
     backdrop-filter: none;
   }
 }
+
+/* Apple typography layer (2026-12-20 shape/layout): optical sizing + lang leading */
+html { font-optical-sizing: auto; }
+body:lang(zh), :lang(zh) body { line-height: 1.7; }
+:lang(en) body { line-height: 1.55; }

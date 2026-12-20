@@ -749,7 +749,7 @@ export function WorkspaceMRagView(props: WorkspaceMRagViewProps) {
         {/* 中央文档区只消费 queryAnswer/queryError/querying；MRAG 原始 chunk 留给调试/证据抽屉，
           避免流式过程文本和最终 Markdown 在主视图重复渲染。 */}
         <div className="relative min-h-0 flex-1 overflow-y-auto">
-          <div className="mx-auto w-full max-w-[760px] px-5 pb-44 pt-8 sm:px-8 sm:pt-10">
+          <div className="mx-auto w-full max-w-[var(--container-reading)] px-5 pb-44 pt-8 sm:px-8 sm:pt-10">
             {!selectedKnowledgeBase ? (
               knowledgeBasesLoading ? (
                 <CenteredLoading label="正在加载知识源..." />
@@ -908,7 +908,7 @@ export function WorkspaceMRagView(props: WorkspaceMRagViewProps) {
 
         {/* ── Floating composer ── */}
         <div className="mrag-composer-dock pointer-events-none absolute inset-x-0 bottom-0 z-20 px-4 pb-5 pt-10 sm:px-6">
-          <div className="pointer-events-auto mx-auto w-full max-w-[720px]">
+          <div className="pointer-events-auto mx-auto w-full max-w-[var(--container-reading)]">
             <div className="mrag-composer">
               <textarea
                 value={question}

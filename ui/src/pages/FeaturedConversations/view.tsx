@@ -40,7 +40,7 @@ export function FeaturedConversationsView(
 
   return (
     <div className="h-full w-full overflow-y-auto bg-chat-surface-soft text-chat-text">
-      <div className="mx-auto w-full max-w-[1180px] px-5 pb-20 pt-10 sm:px-8 sm:pt-16">
+      <div className="mx-auto w-full max-w-[var(--container-content)] px-5 pb-20 pt-10 sm:px-8 sm:pt-16">
         <div className="mb-10 flex items-start justify-between gap-4">
           <div className="min-w-0">
             <div className="mb-3 inline-flex items-center gap-1.5 rounded-full bg-chat-surface-soft px-2.5 py-1 text-ui-sm text-chat-text-muted">
