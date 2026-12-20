@@ -459,11 +459,11 @@
     0%,
     100% {
       transform: scale(1);
-      background-color: #99c7ff;
+      background-color: var(--apple-accent-bd);
     }
     50% {
       transform: scale(1.5); /* 4px * 1.5 = 6px */
-      background-color: #007aff;
+      background-color: var(--apple-accent);
     }
   }
 }

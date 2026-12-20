@@ -205,10 +205,10 @@ const SimpleTable: CuteType.FC<SimpleTableProps> = ({ data }) => {
                         key={`${rowIndex}-${col.key}`}
                         onClick={() => setSelected({ row: rowIndex, col: colIndex })}
                         className={cn(
-                          "h-7 max-w-[240px] min-w-[96px] cursor-default truncate border-b border-r border-[#ececec] px-2 text-ui-sm leading-[26px] text-[#1f1f1f]",
+                          "h-7 max-w-[240px] min-w-[96px] cursor-default truncate border-b border-r border-[var(--apple-separator)] px-2 text-ui-sm leading-[26px] text-[var(--apple-label)]",
                           numeric && "text-right tabular-nums",
                           isSelected &&
-                            "relative z-[1] bg-[#e8f5e9] outline outline-2 outline-[#107c41] -outline-offset-1"
+                            "relative z-[1] bg-[var(--apple-success-soft)] outline outline-2 outline-[var(--apple-success)] -outline-offset-1"
                         )}
                         title={value || undefined}
                       >

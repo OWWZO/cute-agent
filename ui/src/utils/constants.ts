@@ -457,7 +457,7 @@ export const GENERIC_TASK_PRODUCT: CHAT.Product = {
   img: "icon-aichat",
   type: PRODUCT_TYPE_TASK,
   placeholder: "Cute 会先完成你的任务，再根据内容给出合适的回答",
-  color: "text-[#4040FF]",
+  color: "text-[var(--apple-system-indigo)]",
 };
 
 export const defaultProduct = GENERIC_TASK_PRODUCT;

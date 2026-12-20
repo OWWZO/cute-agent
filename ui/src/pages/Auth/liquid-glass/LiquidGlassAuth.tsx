@@ -248,8 +248,8 @@ export default function LiquidGlassAuth({ mode }: LiquidGlassAuthProps) {
 
             <Button
               type="submit"
-              className="w-full ripple-effect hover-lift font-sans font-bold py-5 transition-all duration-300 bg-[#0C115B] hover:bg-[#0A0E4A] text-white"
-              style={{ backgroundColor: "#0C115B", color: "white" }}
+              className="w-full ripple-effect hover-lift font-sans font-bold py-5 transition-all duration-300 bg-[var(--apple-accent)] hover:bg-[var(--apple-accent-hover)] text-white"
+              style={{ backgroundColor: "var(--apple-accent)", color: "white" }}
               disabled={isLoading}
             >
               {isLoading

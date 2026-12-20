@@ -124,13 +124,13 @@ const TypeBar: CuteType.FC<{
       </div>
       {showQueryArgs ? (
         <div className="mb-3 flex w-full flex-col gap-2 text-ui-sm leading-6 text-chat-text-soft">
-          {renderChips("维度", summary.dims, "bg-[#edeffd] text-[#4a5fe8]")}
-          {renderChips("指标", summary.measures, "bg-[#eaf8ec] text-[#2fbc44]")}
-          {renderChips("筛选", summary.filters, "bg-[#f2eafe] text-[#8031f5]")}
+          {renderChips("维度", summary.dims, "bg-[var(--apple-accent-soft)] text-[var(--apple-accent-hover)]")}
+          {renderChips("指标", summary.measures, "bg-[var(--apple-success-soft)] text-[var(--apple-success)]")}
+          {renderChips("筛选", summary.filters, "bg-[var(--apple-fill-2)] text-[var(--apple-system-purple)]")}
           {summary.formula ? (
             <div className="flex items-baseline gap-2">
               <span className="w-8 shrink-0 whitespace-nowrap">公式</span>
-              <span className="rounded-md bg-[#f9ecfb] px-2 py-0.5 text-[#c13ddb]">
+              <span className="rounded-md bg-[var(--apple-fill-2)] px-2 py-0.5 text-[var(--apple-system-pink)]">
                 {summary.formula}
               </span>
             </div>

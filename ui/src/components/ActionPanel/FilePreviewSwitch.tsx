@@ -109,7 +109,7 @@ export function FilePreviewSwitch(props: FilePreviewSwitchProps): ReactNode {
 
     case "model3d":
       return (
-        <div className="flex h-full min-h-[360px] items-stretch bg-[#0f172a] p-3">
+        <div className="flex h-full min-h-[360px] items-stretch bg-[var(--apple-code-bg)] p-3">
           <div className="min-h-[360px] w-full">
             <GenUiModel3D src={fileUrl} caption={fileName} height={520} />
           </div>

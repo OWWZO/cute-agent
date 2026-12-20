@@ -10,12 +10,12 @@ export async function loadMapLibre(): Promise<MapLibre> {
 }
 
 const LIGHT = {
-  background: "#f4f2f0", green: "#bce9b0", park: "#b7e7aa", campus: "#ede8d7", water: "#a2dff5", waterway: "#91d6ef",
+  background: "#f5f5f7", green: "#bce9b0", park: "#b7e7aa", campus: "#ede8d7", water: "#a2dff5", waterway: "#91d6ef",
   building: "#e9e6e2", street: "#cdd1d9", road: "#b1b9c8", ferry: "#89cfe9", label: "#50545a", minor: "#687078", halo: "#ffffff",
 };
 const DARK = {
-  background: "#1c1d1f", green: "#1f2b22", park: "#20301f", campus: "#26241f", water: "#1d3540", waterway: "#23414d",
-  building: "#28292b", street: "#36393e", road: "#4b5058", ferry: "#2b5566", label: "#b4b9bf", minor: "#8d939a", halo: "#1c1d1f",
+  background: "#1d1d1f", green: "#1f2b22", park: "#20301f", campus: "#26241f", water: "#1d3540", waterway: "#23414d",
+  building: "#28292b", street: "#36393e", road: "#4b5058", ferry: "#2b5566", label: "#b4b9bf", minor: "#8d939a", halo: "#1d1d1f",
 };
 
 const OPENFREEMAP_BASE_URL = "https://tiles.openfreemap.org";

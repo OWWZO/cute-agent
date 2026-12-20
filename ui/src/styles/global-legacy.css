@@ -430,7 +430,7 @@
   width: 100%;
   border-radius: 0.65rem;
   border: 1px solid var(--apple-separator);
-  background: #0a0a0a;
+  background: var(--apple-code-bg);
 }
 
 .chat-dialogue .chat-markdown .markdown-media-audio,
@@ -455,7 +455,7 @@
   border: 1px solid oklch(100% 0 0 / 0.18);
   border-radius: 0.45rem;
   background: oklch(0% 0 0 / 0.55);
-  color: #fff;
+  color: var(--apple-on-accent);
   cursor: pointer;
   transition: background 0.15s ease, transform 0.15s ease;
 }
@@ -472,7 +472,7 @@
   width: 100%;
   max-height: min(78vh, 720px);
   border-radius: 0.65rem;
-  background: #0a0a0a;
+  background: var(--apple-code-bg);
 }
 
 .markdown-media-audio-preview {
@@ -1522,12 +1522,12 @@
 .kimi-tool-failure {
   margin: 2px 0 10px;
   padding: 10px 12px;
-  border: 1px solid color-mix(in srgb, #ff3b30 17%, transparent);
+  border: 1px solid color-mix(in srgb, var(--apple-system-red) 17%, transparent);
   border-radius: 12px;
   background: linear-gradient(
     180deg,
-    color-mix(in srgb, #ff3b30 7%, var(--apple-bg-elevated-2)),
-    color-mix(in srgb, #ff3b30 4%, var(--apple-bg-elevated-2))
+    color-mix(in srgb, var(--apple-system-red) 7%, var(--apple-bg-elevated-2)),
+    color-mix(in srgb, var(--apple-system-red) 4%, var(--apple-bg-elevated-2))
   );
   box-shadow: 0 1px 2px rgba(180, 30, 24, 0.035);
 }
@@ -1547,8 +1547,8 @@
   height: 24px;
   flex: none;
   border-radius: 7px;
-  background: color-mix(in srgb, #ff3b30 11%, transparent);
-  color: color-mix(in srgb, #ff3b30 84%, var(--apple-label));
+  background: color-mix(in srgb, var(--apple-system-red) 11%, transparent);
+  color: color-mix(in srgb, var(--apple-system-red) 84%, var(--apple-label));
 }
 
 .kimi-tool-failure-glyph svg {
@@ -1568,7 +1568,7 @@
 
 .kimi-tool-failure-status {
   flex: none;
-  color: color-mix(in srgb, #ff3b30 84%, var(--apple-label));
+  color: color-mix(in srgb, var(--apple-system-red) 84%, var(--apple-label));
   font: 500 12px / 1.3 var(--font-ui, inherit);
 }
 
@@ -1583,13 +1583,13 @@
   border: 0;
   border-radius: 8px;
   background: transparent;
-  color: color-mix(in srgb, #ff3b30 72%, var(--apple-label-2));
+  color: color-mix(in srgb, var(--apple-system-red) 72%, var(--apple-label-2));
   cursor: pointer;
   transition: background-color var(--duration-fast) var(--ease-out);
 }
 
 .kimi-tool-failure-copy:hover {
-  background: color-mix(in srgb, #ff3b30 9%, transparent);
+  background: color-mix(in srgb, var(--apple-system-red) 9%, transparent);
 }
 
 .kimi-tool-failure-copy svg {
@@ -1604,7 +1604,7 @@
   padding: 9px 10px;
   border-radius: 10px;
   background: color-mix(in srgb, var(--apple-bg-elevated-2) 76%, transparent);
-  color: color-mix(in srgb, #c62828 70%, var(--apple-label));
+  color: color-mix(in srgb, var(--apple-danger) 70%, var(--apple-label));
   font: 12.5px / 1.65 var(--font-ui, inherit);
   white-space: pre-wrap;
   word-break: break-word;
@@ -1615,12 +1615,12 @@
 .kimi-tool-row.is-error {
   margin: 2px 0 10px;
   padding: 8px 10px;
-  border: 1px solid color-mix(in srgb, #ff3b30 17%, transparent);
+  border: 1px solid color-mix(in srgb, var(--apple-system-red) 17%, transparent);
   border-radius: 12px;
   background: linear-gradient(
     180deg,
-    color-mix(in srgb, #ff3b30 7%, var(--apple-bg-elevated-2)),
-    color-mix(in srgb, #ff3b30 4%, var(--apple-bg-elevated-2))
+    color-mix(in srgb, var(--apple-system-red) 7%, var(--apple-bg-elevated-2)),
+    color-mix(in srgb, var(--apple-system-red) 4%, var(--apple-bg-elevated-2))
   );
 }
 
@@ -1628,7 +1628,7 @@
 .kimi-tool-row.is-error .kimi-tool-row-name,
 .kimi-tool-row.is-error .kimi-tool-row-arg,
 .kimi-tool-row.is-error .kimi-tool-row-status {
-  color: color-mix(in srgb, #ff3b30 84%, var(--apple-label));
+  color: color-mix(in srgb, var(--apple-system-red) 84%, var(--apple-label));
 }
 
 @keyframes kimi-tool-stream-blink {
@@ -1665,53 +1665,53 @@
 }
 
 .kimi-agent-name.is-blue {
-  color: #0369a1;
+  color: var(--apple-accent-hover);
 }
 .kimi-agent-name.is-cyan {
-  color: #0e7490;
+  color: var(--apple-system-teal);
 }
 .kimi-agent-name.is-green {
-  color: #047857;
+  color: var(--apple-success);
 }
 .kimi-agent-name.is-orange {
-  color: #c2410c;
+  color: var(--apple-system-orange);
 }
 .kimi-agent-name.is-pink {
-  color: #be185d;
+  color: var(--apple-system-pink);
 }
 .kimi-agent-name.is-purple {
-  color: #6d28d9;
+  color: var(--apple-system-purple);
 }
 .kimi-agent-name.is-red {
-  color: #be123c;
+  color: var(--apple-system-red);
 }
 .kimi-agent-name.is-yellow {
-  color: #b45309;
+  color: var(--apple-warning);
 }
 
 .dark .kimi-agent-name.is-blue {
-  color: #7dd3fc;
+  color: var(--apple-system-teal);
 }
 .dark .kimi-agent-name.is-cyan {
-  color: #67e8f9;
+  color: var(--apple-system-mint);
 }
 .dark .kimi-agent-name.is-green {
-  color: #6ee7b7;
+  color: var(--apple-system-green);
 }
 .dark .kimi-agent-name.is-orange {
-  color: #fdba74;
+  color: var(--apple-system-orange);
 }
 .dark .kimi-agent-name.is-pink {
-  color: #f9a8d4;
+  color: var(--apple-system-pink);
 }
 .dark .kimi-agent-name.is-purple {
-  color: #c4b5fd;
+  color: var(--apple-system-purple);
 }
 .dark .kimi-agent-name.is-red {
-  color: #fda4af;
+  color: var(--apple-system-red);
 }
 .dark .kimi-agent-name.is-yellow {
-  color: #fcd34d;
+  color: var(--apple-system-yellow);
 }
 
 /* ---- 参数 / 结果 / 错误段 ---- */
@@ -1811,28 +1811,28 @@
   mask-image: linear-gradient(
     to bottom,
     transparent 0,
-    #000 var(--scroll-fade-size, 24px),
-    #000 100%
+    black var(--scroll-fade-size, 24px),
+    black 100%
   );
   -webkit-mask-image: linear-gradient(
     to bottom,
     transparent 0,
-    #000 var(--scroll-fade-size, 24px),
-    #000 100%
+    black var(--scroll-fade-size, 24px),
+    black 100%
   );
 }
 
 [data-scroll-mask="bottom"] {
   mask-image: linear-gradient(
     to bottom,
-    #000 0,
-    #000 calc(100% - var(--scroll-fade-size, 24px)),
+    black 0,
+    black calc(100% - var(--scroll-fade-size, 24px)),
     transparent 100%
   );
   -webkit-mask-image: linear-gradient(
     to bottom,
-    #000 0,
-    #000 calc(100% - var(--scroll-fade-size, 24px)),
+    black 0,
+    black calc(100% - var(--scroll-fade-size, 24px)),
     transparent 100%
   );
 }
@@ -1841,15 +1841,15 @@
   mask-image: linear-gradient(
     to bottom,
     transparent 0,
-    #000 var(--scroll-fade-size, 24px),
-    #000 calc(100% - var(--scroll-fade-size, 24px)),
+    black var(--scroll-fade-size, 24px),
+    black calc(100% - var(--scroll-fade-size, 24px)),
     transparent 100%
   );
   -webkit-mask-image: linear-gradient(
     to bottom,
     transparent 0,
-    #000 var(--scroll-fade-size, 24px),
-    #000 calc(100% - var(--scroll-fade-size, 24px)),
+    black var(--scroll-fade-size, 24px),
+    black calc(100% - var(--scroll-fade-size, 24px)),
     transparent 100%
   );
 }
@@ -1945,19 +1945,19 @@
 /* 滚动边缘渐隐：只在**真的有溢出**的那一侧做 mask，避免两端同时糊掉。
    有了它就可以隐藏滚动条（mask 本身就是「还能滚」的提示）。 */
 .cute-workspace-tabs.mask-left {
-  mask-image: linear-gradient(to right, transparent 0, #000 16px);
-  -webkit-mask-image: linear-gradient(to right, transparent 0, #000 16px);
+  mask-image: linear-gradient(to right, transparent 0, black 16px);
+  -webkit-mask-image: linear-gradient(to right, transparent 0, black 16px);
 }
 
 .cute-workspace-tabs.mask-right {
   mask-image: linear-gradient(
     to right,
-    #000 calc(100% - 16px),
+    black calc(100% - 16px),
     transparent 100%
   );
   -webkit-mask-image: linear-gradient(
     to right,
-    #000 calc(100% - 16px),
+    black calc(100% - 16px),
     transparent 100%
   );
 }
@@ -1966,15 +1966,15 @@
   mask-image: linear-gradient(
     to right,
     transparent 0,
-    #000 16px,
-    #000 calc(100% - 16px),
+    black 16px,
+    black calc(100% - 16px),
     transparent 100%
   );
   -webkit-mask-image: linear-gradient(
     to right,
     transparent 0,
-    #000 16px,
-    #000 calc(100% - 16px),
+    black 16px,
+    black calc(100% - 16px),
     transparent 100%
   );
 }
@@ -2373,8 +2373,8 @@
   color: var(--apple-label-3);
   font: var(--apple-text-base) / var(--leading-relaxed) var(--font-ui);
   font-weight: 425;
-  -webkit-mask-image: linear-gradient(to right, transparent 0, #000 24px);
-  mask-image: linear-gradient(to right, transparent 0, #000 24px);
+  -webkit-mask-image: linear-gradient(to right, transparent 0, black 24px);
+  mask-image: linear-gradient(to right, transparent 0, black 24px);
 }
 
 .kimi-think-summary > span {
@@ -2489,18 +2489,18 @@
 }
 
 .kimi-agent-phase-badge.is-running {
-  border-color: color-mix(in srgb, var(--apple-accent, #007aff) 35%, var(--apple-separator));
-  color: var(--apple-accent, #007aff);
+  border-color: color-mix(in srgb, var(--apple-accent) 35%, var(--apple-separator));
+  color: var(--apple-accent);
 }
 
 .kimi-agent-phase-badge.is-ok {
-  border-color: color-mix(in srgb, var(--apple-success, #0e7a38) 35%, var(--apple-separator));
-  color: var(--apple-success, #0e7a38);
+  border-color: color-mix(in srgb, var(--apple-success) 35%, var(--apple-separator));
+  color: var(--apple-success);
 }
 
 .kimi-agent-phase-badge.is-error {
-  border-color: color-mix(in srgb, var(--apple-danger, #c0392b) 35%, var(--apple-separator));
-  color: var(--apple-danger, #c0392b);
+  border-color: color-mix(in srgb, var(--apple-danger) 35%, var(--apple-separator));
+  color: var(--apple-danger);
 }
 
 .kimi-detail-panel-empty {
@@ -2518,7 +2518,7 @@
   padding: 0 12px;
   border-radius: 999px;
   border: 1px solid var(--apple-separator);
-  background: var(--apple-bg-elevated-2, #fff);
+  background: var(--apple-bg-elevated-2);
   color: var(--apple-label);
   font: 500 var(--apple-text-sm) / 1 var(--font-ui);
   box-shadow: var(--shadow-sm);
@@ -3045,7 +3045,7 @@
 /* Stable shimmer for process / thinking text — shared by 深度思考 & 步骤执行 */
 .thinking-shimmer {
   display: inline-block;
-  color: var(--apple-label-3, #6b7280);
+  color: var(--apple-label-3);
   background-image:
     linear-gradient(
       90deg,
@@ -3054,8 +3054,8 @@
       rgba(255, 255, 255, 0) 62%
     ),
     linear-gradient(
-      var(--apple-label-3, #6b7280),
-      var(--apple-label-3, #6b7280)
+      var(--apple-label-3),
+      var(--apple-label-3)
     );
   background-size: 220% 100%, 100% 100%;
   background-position: 120% 50%, 0 0;
@@ -3070,9 +3070,9 @@
 @media (prefers-reduced-motion: reduce) {
   .thinking-shimmer {
     animation: none;
-    -webkit-text-fill-color: var(--apple-label-3, #6b7280);
+    -webkit-text-fill-color: var(--apple-label-3);
     background: none;
-    color: var(--apple-label-3, #6b7280);
+    color: var(--apple-label-3);
   }
 }
 
@@ -3139,11 +3139,11 @@
   font-family: var(--font-mono);
   font-size: 0.875em;
   font-weight: 500;
-  background: #f3f4f6;
+  background: var(--apple-bg-grouped);
   border: 0;
   border-radius: 6px;
   padding: 0.15em 0.45em;
-  color: #111827;
+  color: var(--apple-label);
   box-decoration-break: clone;
   -webkit-box-decoration-break: clone;
 }

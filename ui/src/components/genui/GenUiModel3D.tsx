@@ -44,7 +44,7 @@ function parseBackground(value: unknown): string {
       return v;
     }
   }
-  return "#0f172a";
+  return "#1c1c1e";
 }
 
 function parseNumber(value: unknown, fallback: number, min: number, max: number): number {

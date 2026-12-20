@@ -339,7 +339,7 @@ function webElementPickerScript(options: WebElementPickerScriptOptions) {
   overlay.setAttribute("data-cute-web-element-picker", "overlay");
   Object.assign(overlay.style, {
     background: "rgba(37, 99, 235, 0.12)",
-    border: "2px solid #2563eb",
+    border: "2px solid #007aff",
     borderRadius: "4px",
     boxShadow: "0 0 0 9999px rgba(15, 23, 42, 0.10)",
     boxSizing: "border-box",
@@ -359,7 +359,7 @@ function webElementPickerScript(options: WebElementPickerScriptOptions) {
     borderRadius: "18px",
     boxShadow: "0 18px 38px rgba(15, 23, 42, 0.28)",
     boxSizing: "border-box",
-    color: "#f9fafb",
+    color: "#f5f5f7",
     display: "none",
     font: "12px/1.4 -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif",
     left: "0",
