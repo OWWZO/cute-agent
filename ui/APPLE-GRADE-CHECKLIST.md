@@ -125,3 +125,11 @@
 - [x] Stage I: OpenUI/DataChat/github-markdown unified to Apple (7aa263c)
 - [x] Stage H: hardcoded hex cleanup, residual documented (89cc0e2)
 - [x] Stage J: DESIGN.md section 11/15 + this checklist synced
+
+## 2026-12-20 shape/layout finish (stages K-N)
+
+- [x] K admin open canvas + container ladder + typography/label-3 rule
+- [x] L material in components, radius ladder, control sizes, spring enter, 3 signals
+- [x] M legacy shape convergence, dead rules removed, chart colors read tokens
+- [x] N auth components merged into main ui
+- [ ] Login-state screenshot baseline (needs Wang preview; localhost unreachable from agent browser)

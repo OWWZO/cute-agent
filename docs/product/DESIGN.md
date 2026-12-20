@@ -484,3 +484,34 @@ bg-[var(--status-running-bg)] text-[var(--status-running-text)]
   (HIG system colors), github-markdown grays/syntax all resolve to --apple-*.
 - MoonSpinner moon-phase emoji waiting state is a protected brand element:
   never delete or replace with a generic spinner.
+
+## 16. Shape & layout layer (2026-12-20, stages K-N)
+
+- Container ladder (only these): reading 760 / composer 920 / content 1180 /
+  workbench 1400 (`--container-*`). Page containers must use the ladder.
+- Admin/management pages are open canvas: white ground, hairline-separated
+  sections and list rows, grouped-gray rail; no card walls, no shadowed
+  section boxes. Segmented tabs are pill track + white thumb.
+- Radius ladder by role: dialog 22 / card 18 / popover-menu 14 / input 11 /
+  chip 8 / pill 999. Nested corners concentric: inner = max(6, outer - padding).
+  Shadowed cards carry no extra ring/border (contrast-more excepted).
+- Material lives in the ui components (`.apple-material-menu/popover/toast`
+  classes in global.css), never in data-slot patch selectors.
+- Control sizes: button/input/select default 40px, sm 32, xs 28, lg 44;
+  all pill buttons. Menu rows 8px radius, 6px vertical padding.
+- Summoned layers enter with interruptible spring transition
+  (`@starting-style` + `.apple-layer-enter`/`.apple-dialog-enter`), anchored
+  transform-origin; exit is a short animate-out for Radix Presence.
+  Three signals cover all material surfaces: reduced-motion keeps 200ms
+  opacity, reduced-transparency falls back to solid elevated bg,
+  contrast-more deepens separators and borders cards.
+- Typography: font-optical-sizing auto; zh line-height 1.7 / en 1.55;
+  page title 32/600/-0.02em, section title 17/600.
+- `--apple-label-3` (#86868b, ~3.5:1 on white) is for >=14px or decorative
+  text only; small meta/hint text uses `--apple-label-2`.
+- Auth page uses main `components/ui` button/input/label; Liquid Glass is
+  background material only, radius ladder is global.
+- `global-legacy.css` remains the tool/dialogue skin pipe (kimi/zcode class
+  names), but its shape values follow the ladders above; dead rules were
+  removed 2026-12-20 (3443 -> ~3150 lines). Chart/canvas colors read
+  `--apple-*` via `lib/appleTokens.ts`.
