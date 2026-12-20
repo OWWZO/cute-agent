@@ -1,7 +1,8 @@
 /** Read an --apple-* token at runtime (canvas/chart code cannot use var()).
  *  Fallback is the light-mode token value for non-DOM/test environments. */
 export function readAppleToken(name: string, fallback: string): string {
-  if (typeof document === "undefined") return fallback;
+  if (typeof document === "undefined" || typeof getComputedStyle === "undefined")
+    return fallback;
   const value = getComputedStyle(document.documentElement)
     .getPropertyValue(name)
     .trim();
