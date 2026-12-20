@@ -946,6 +946,8 @@ body {
   --apple-danger: #d70015;
   --apple-danger-soft: rgba(255, 59, 48, 0.1);
   --apple-sidebar: #f2f2f2;
+  --apple-switch-on: #34c759;
+  --apple-switch-off: #e9e9ea;
   --apple-material: rgba(246, 246, 248, 0.72);
   --apple-material-popover: rgba(255, 255, 255, 0.78);
   --apple-material-menu: rgba(255, 255, 255, 0.82);
@@ -1133,6 +1135,8 @@ body {
   --apple-danger: #ff453a;
   --apple-danger-soft: rgba(255, 69, 58, 0.16);
   --apple-sidebar: #161618;
+  --apple-switch-on: #30d158;
+  --apple-switch-off: #39393d;
   --apple-material: rgba(28, 28, 30, 0.72);
   --apple-material-popover: rgba(44, 44, 46, 0.78);
   --apple-material-menu: rgba(44, 44, 46, 0.84);

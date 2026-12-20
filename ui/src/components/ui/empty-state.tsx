@@ -57,7 +57,7 @@ function EmptyState({
       {Icon && (
         <div
           className={cn(
-            "flex items-center justify-center rounded-xl bg-[var(--primary)]/10 text-[var(--primary)]",
+            "flex items-center justify-center rounded-full bg-[var(--apple-fill-2)] text-[var(--apple-label-3)]",
             styles.icon
           )}
         >
