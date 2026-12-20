@@ -2,8 +2,6 @@
 
 :root {
   /* ZCode：用户气泡是中性表面块（bg-surface + border-border），不是品牌色块。 */
-  --chat-user-bubble: var(--apple-bg-pearl);
-  --chat-user-bubble-border: var(--apple-separator);
 }
 
 @keyframes user-message-enter {

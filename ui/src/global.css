@@ -17,28 +17,9 @@
  */
 :root {
   /* Editorial Tech Color System - neutral white surfaces */
-  --background: #ffffff;
-  --foreground: oklch(0.12 0.01 60);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.15 0.01 60);
-  --popover: #ffffff;
-  --popover-foreground: oklch(0.15 0.01 60);
-  --primary: #007aff; /* Apple 系统蓝，与 --color-action 同源，主 CTA 只此一种 */
-  --primary-foreground: #ffffff;
-  --secondary: #f7f7f8;
-  --secondary-foreground: oklch(0.25 0.02 60);
-  --muted: #f1f1f3;
-  --muted-foreground: oklch(0.5 0.015 60);
   /* shadcn neutral hover surface, not the brand accent. Use --chat-accent for interaction. */
-  --accent: #f1f1f3;
-  --accent-foreground: oklch(0.12 0.01 60);
-  --destructive: oklch(0.6 0.2 25);
-  --success: oklch(0.65 0.15 145);
 
   /* Editorial Borders - refined */
-  --border: oklch(0.88 0.008 90);
-  --input: oklch(0.98 0.002 90);
-  --ring: rgb(0 122 255 / 0.35);
 
   /* Radius - larger, softer */
   --radius: 0.5rem;
@@ -51,69 +32,21 @@
   --radius-full: 9999px;
 
   /* Chat System Colors - oklch with warm tint */
-  --chat-bg: #ffffff;
-  --chat-nav: #f2f2f2;
   /* 表面色分三层：--zc-* 原始色板（私有）→ --color-* 应用语义 → --chat-* 聊天皮肤。
      chat-surface 是白卡，color-surface 是应用画布，值不同是有意的。 */
-  --chat-surface: #ffffff;
-  --chat-surface-soft: #f7f7f8;
-  --chat-surface-muted: #f1f1f3;
-  --chat-text: oklch(0.15 0.01 60);
-  --chat-text-soft: oklch(0.5 0.015 60);
-  --chat-text-muted: oklch(0.6 0.012 60);
-  --chat-text-faint: oklch(0.68 0.01 60);
-  --chat-border: oklch(0.88 0.008 85);
-  --chat-border-strong: oklch(0.8 0.01 80);
-  --chat-divider: oklch(0.9 0.006 85);
-  --chat-interactive-hover: #f5f5f7;
   /* Category tab active state (warm accent pair) */
-  --chat-tab-active-bg: oklch(0.94 0.03 90);
-  --chat-tab-active-border: oklch(0.83 0.03 90);
 
   /* Kimi design-tokens v2 (additive; tool cards / markdown skin consume these) */
-  --color-bg: #ffffff;
-  --color-surface: #fafbfc;
-  --color-surface-raised: #ffffff;
-  --color-surface-sunken: #f3f5f8;
-  --color-text: rgba(0, 0, 0, 0.9);
-  --color-text-muted: #6b7280;
-  --color-text-faint: #9aa3af;
   /* 工具卡运行态扫光（对齐 ZCode --animated-gradient-text-*）：strong 为常态字色，
      soft 是掠过时被“擦淡”的那一段。两色必须同源，否则 background-clip:text 会出现色偏。 */
-  --tool-sweep-strong: rgba(0, 0, 0, 0.9);
-  --tool-sweep-soft: rgba(0, 0, 0, 0.22);
-  --color-line: #e7eaee;
-  --color-line-strong: #d4d9e0;
-  --color-hover: #f1f3f5;
   /* The single interaction blue. --chat-accent aliases this value. */
-  --color-action: #007aff;
-  --color-action-hover: #0066cc;
-  --color-action-soft: #e5f1ff;
-  --color-action-bd: #b3d7ff;
   /* Chat accent → kimi v2（单一真相源） */
-  --chat-accent: var(--apple-accent);
-  --chat-accent-soft: var(--apple-accent-soft);
-  --chat-accent-muted: var(--apple-accent-hover);
-  --chat-accent-hover: var(--apple-accent-hover);
-  --color-success: #0e7a38;
-  --color-success-soft: #e7f6ee;
-  --color-danger: #c0392b;
-  --color-danger-soft: #fbeaea;
-  --color-warning: #a9610a;
-  --color-warning-soft: #fbf1e0;
-  --color-warning-bd: #f0d9b8;
-  --color-text-on-accent: #ffffff;
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
   --p-ic-md: 18px;
   --p-focus-ring: 0 0 0 3px var(--apple-accent-soft);
   --p-table-cell-max: 700px;
-  --kimi-radius-sm: 6px;
-  --kimi-radius-md: 8px;
-  --kimi-text-xs: 12px;
-  --kimi-text-sm: 13px;
-  --kimi-text-base: 14px;
   --content-font-size: 15px;
   --leading-tight: 1.25;
   --leading-normal: 1.5;
@@ -137,29 +70,10 @@
   --duration-slow: 260ms;
 
   /* Status Colors - semantic, theme-aware */
-  --status-success-bg: oklch(0.95 0.03 155);
-  --status-success-text: oklch(0.4 0.12 155);
-  --status-failed-bg: oklch(0.95 0.03 25);
-  --status-failed-text: oklch(0.5 0.15 25);
-  --status-running-bg: oklch(0.95 0.03 220);
-  --status-running-text: oklch(0.4 0.12 220);
-  --status-pending-bg: #f1f1f3;
-  --status-pending-text: oklch(0.5 0.015 260);
-  --status-info-bg: oklch(0.95 0.03 240);
-  --status-info-text: oklch(0.4 0.12 240);
-  --status-neutral-bg: #f1f1f3;
-  --status-neutral-text: oklch(0.5 0.015 260);
 
   /* JSON viewer — flat chat surface, no warm nested frame */
-  --json-syntax-fg: var(--apple-label);
-  --json-syntax-key: var(--apple-accent);
-  --json-syntax-string: oklch(0.42 0.1 155);
-  --json-syntax-number: oklch(0.48 0.12 55);
-  --json-syntax-boolean: var(--apple-accent-hover);
 
   /* 固定深色代码块（工具出入参 / Prompt 原文），不随主题翻转 */
-  --code-block-bg: #171717;
-  --code-block-fg: rgba(255, 255, 255, 0.9);
 
   /* Editorial Shadows - refined depth */
   --shadow-xs: 0 1px 2px oklch(0 0 0 / 0.02);
@@ -171,7 +85,6 @@
   --shadow-elevated: 0 20px 60px oklch(0 0 0 / 0.1), 0 8px 24px oklch(0 0 0 / 0.06);
 
   /* Layout */
-  --chat-sidebar-width: 280px;
   /* 内容宽度容器三档（阶段3）：工作台 / 内容 / 阅读 */
   --container-workbench: 1400px;
   --container-content: 1180px;
@@ -189,7 +102,6 @@
     "Noto Sans CJK SC",
     monospace;
   /* 全局画布：保留 Manus 灰底 */
-  --page-gradient: #ffffff;
 
   /* Motion tokens (Kimi ease-out) */
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
@@ -205,92 +117,15 @@
 
 .dark {
   color-scheme: dark;
-  --background: #000000;
-  --foreground: oklch(0.95 0.005 90);
-  --card: #1c1c1e;
-  --card-foreground: oklch(0.95 0.005 90);
-  --popover: #2c2c2e;
-  --popover-foreground: oklch(0.95 0.005 90);
-  --primary: #0a84ff;
-  --primary-foreground: #ffffff;
-  --secondary: oklch(0.18 0.01 90);
-  --secondary-foreground: oklch(0.95 0.005 90);
-  --muted: oklch(0.2 0.01 90);
-  --muted-foreground: oklch(0.6 0.01 90);
-  --accent: oklch(0.7 0.12 200);
-  --accent-foreground: oklch(0.1 0 0);
-  --destructive: oklch(0.55 0.18 25);
-  --border: oklch(0.2 0.01 90 / 0.1);
-  --input: oklch(0.18 0.01 90 / 0.85);
-  --ring: rgb(10 132 255 / 0.4);
 
-  --chat-bg: #000000;
-  --chat-nav: #1f1f1f;
-  --chat-surface: #1c1c1e;
-  --chat-surface-soft: #2c2c2e;
-  --chat-surface-muted: #3a3a3c;
-  --chat-text: oklch(0.95 0.005 80);
-  --chat-text-soft: oklch(0.65 0.01 80);
-  --chat-text-muted: oklch(0.55 0.012 80);
-  --chat-text-faint: oklch(0.45 0.01 80);
-  --chat-border: oklch(0.2 0.01 80 / 0.1);
-  --chat-border-strong: oklch(0.25 0.015 80 / 0.15);
-  --chat-divider: oklch(0.27 0.012 80 / 0.35);
-  --chat-interactive-hover: oklch(0.22 0.014 75);
   /* Category tab active state: dark uses surface level + warm border */
-  --chat-tab-active-bg: oklch(0.25 0.016 75);
-  --chat-tab-active-border: oklch(0.35 0.02 80);
 
-  --color-bg: #000000;
-  --color-surface: #1c1c1e;
-  --color-surface-raised: #2c2c2e;
-  --color-surface-sunken: #000000;
-  --color-text: #f5f5f7;
-  --color-text-muted: #98989f;
-  --color-text-faint: #636366;
   /* 工具卡运行态扫光：暗色下 strong 必须够亮，soft 用同色低透明，
      否则 background-clip:text 会把整段文字压成不可读的深灰。 */
-  --tool-sweep-strong: #f5f5f7;
-  --tool-sweep-soft: rgba(201, 205, 212, 0.2);
-  --color-line: #38383a;
-  --color-line-strong: #48484a;
-  --color-hover: #2c2c2e;
-  --color-action: #0a84ff;
-  --color-action-hover: #409cff;
-  --color-action-soft: rgba(10, 132, 255, 0.14);
-  --color-action-bd: #0a3d66;
-  --chat-accent: var(--apple-accent);
-  --chat-accent-soft: var(--apple-accent-soft);
-  --chat-accent-muted: var(--apple-accent-hover);
-  --color-success: #30d158;
-  --color-success-soft: rgba(63, 185, 80, 0.15);
-  --color-danger: #ff453a;
-  --color-danger-soft: rgba(248, 81, 73, 0.15);
-  --color-warning: #ffd60a;
-  --color-warning-soft: rgba(210, 153, 34, 0.14);
-  --color-warning-bd: rgba(210, 153, 34, 0.28);
-  --color-text-on-accent: #ffffff;
 
   /* Status Colors - dark mode */
-  --status-success-bg: oklch(0.2 0.06 155);
-  --status-success-text: oklch(0.75 0.1 155);
-  --status-failed-bg: oklch(0.2 0.06 25);
-  --status-failed-text: oklch(0.8 0.1 25);
-  --status-running-bg: oklch(0.2 0.06 220);
-  --status-running-text: oklch(0.75 0.1 220);
-  --status-pending-bg: oklch(0.2 0.06 85);
-  --status-pending-text: oklch(0.8 0.1 85);
-  --status-info-bg: oklch(0.2 0.06 240);
-  --status-info-text: oklch(0.75 0.1 240);
-  --status-neutral-bg: oklch(0.2 0.015 80);
-  --status-neutral-text: oklch(0.6 0.02 80);
 
   /* JSON viewer — flat chat surface, no warm nested frame */
-  --json-syntax-fg: var(--apple-label);
-  --json-syntax-key: var(--apple-accent);
-  --json-syntax-string: oklch(0.72 0.1 160);
-  --json-syntax-number: oklch(0.78 0.1 75);
-  --json-syntax-boolean: var(--apple-accent-hover);
 
   --shadow-xs: 0 1px 2px oklch(0 0 0 / 0.3);
   --shadow-sm: 0 2px 8px oklch(0 0 0 / 0.4), 0 1px 2px oklch(0 0 0 / 0.2);
@@ -298,10 +133,6 @@
   --shadow-lg: 0 8px 32px oklch(0 0 0 / 0.6), 0 4px 12px oklch(0 0 0 / 0.3);
   --shadow-xl: 0 12px 48px oklch(0 0 0 / 0.7), 0 6px 20px oklch(0 0 0 / 0.4);
 
-  --page-gradient:
-    radial-gradient(ellipse 80% 50% at 50% -15%, oklch(0.5 0.08 260 / 0.08), transparent),
-    radial-gradient(ellipse 60% 40% at 80% 100%, oklch(0.4 0.06 200 / 0.05), transparent),
-    linear-gradient(180deg, oklch(0.08 0.005 90) 0%, oklch(0.1 0.008 90) 50%, oklch(0.12 0.01 90) 100%);
 }
 
 /* ==========================================================================
@@ -331,176 +162,51 @@
   --workspace-panel-radius: 12px;
 
   /* --- Structural layout surfaces --- */
-  --zc-background-alt: #f7f7f8;
-  --zc-header: #f2f2f2;
-  --zc-panel: #fafafa;
-  --zc-sidebar: #f2f2f2;
 
   /* --- Content surfaces --- */
-  --zc-surface: #fafbfc;
-  --zc-surface-hover: #f1f1f3;
-  --zc-card: #ffffff;
-  --zc-card-selected: #f1f1f3;
-  --zc-popover: #ffffff;
-  --zc-menu: #ffffff;
-  --zc-menu-hover: #f1f1f3;
 
   /* --- Editable fields --- */
-  --zc-input: #fafbfc;
-  --zc-input-focused: #ffffff;
 
   /* --- Text hierarchy (independent from size) --- */
-  --zc-foreground: oklch(0.15 0.01 60);
-  --zc-foreground-subtle: oklch(0.5 0.015 60);
-  --zc-foreground-subtlest: oklch(0.62 0.012 60);
-  --zc-foreground-inverse: #ffffff;
 
   /* --- Borders --- */
-  --zc-border: #e7eaee;
-  --zc-border-hover: #d4d9e0;
-  --zc-card-border: #e7eaee;
-  --zc-popover-border: #e7eaee;
-  --zc-input-border: #dfe3e8;
-  --zc-input-border-hover: #c9cfd6;
-  --zc-input-border-focused: #007aff;
 
   /* --- Brand (sparse and intentional: key emphasis, links, active) --- */
-  --zc-brand: #007aff;
-  --zc-icon-blue: #007aff;
   /* ZCode "Accent Surface": weak emphasis blocks, selected highlights */
-  --zc-accent-surface: #e5f1ff;
 
   /* --- Generic interaction state --- */
-  --zc-hover: #f1f3f5;
-  --zc-selected: #e5f1ff;
 
   /* --- Semantic feedback --- */
-  --zc-success: #0e7a38;
-  --zc-success-foreground: #ffffff;
-  --zc-warning: #a9610a;
-  --zc-warning-foreground: #ffffff;
-  --zc-destructive: #c0392b;
-  --zc-destructive-foreground: #ffffff;
-  --zc-idle-task: #6b7280;
-  --zc-idle-task-surface: #f1f3f5;
 
   /* --- Blocking interaction (waiting badges share one confirmation treatment) --- */
-  --zc-interaction-ask-surface: #e5f1ff;
-  --zc-interaction-ask-foreground: #0066cc;
-  --zc-interaction-ask-fill: #007aff;
-  --zc-interaction-confirmation-surface: #e7f6ee;
-  --zc-interaction-confirmation-foreground: #0e7a38;
 
   /* --- Workflow timeline (feature-scoped) --- */
-  --zc-workflow-rule: #ececf0;
-  --zc-workflow-trace: #d4d9e0;
-  --zc-workflow-trace-strong: #007aff;
 
   /* --- Overlays --- */
-  --zc-toast: #ffffff;
-  --zc-tooltip: oklch(0.2 0.01 60);
-  --zc-tooltip-foreground: #ffffff;
-  --zc-tooltip-tag: oklch(0.32 0.01 60);
-  --zc-tooltip-tag-foreground: #ffffff;
-  --zc-tag: #f1f3f5;
 
   /* --- Text search highlight (never for decoration) --- */
-  --zc-find-highlight: oklch(0.85 0.12 85);
-  --zc-find-highlight-active: oklch(0.75 0.15 70);
 
   /* --- Diff (must not borrow generic success/destructive) --- */
-  --zc-diff-added: #e7f6ee;
-  --zc-diff-added-foreground: #0e7a38;
-  --zc-diff-removed: #fbeaea;
-  --zc-diff-removed-foreground: #c0392b;
 }
 
 .dark {
-  --zc-background-alt: #161b22;
-  --zc-header: #161b22;
-  --zc-panel: #161b22;
-  --zc-sidebar: #0d1117;
 
-  --zc-surface: #161b22;
-  --zc-surface-hover: #20252c;
-  --zc-card: #1c2128;
-  --zc-card-selected: #20252c;
-  --zc-popover: #1c2128;
-  --zc-menu: #1c2128;
-  --zc-menu-hover: #20252c;
 
-  --zc-input: #161b22;
-  --zc-input-focused: #1c2128;
 
-  --zc-foreground: #c9cdd4;
-  --zc-foreground-subtle: #9aa0a8;
-  --zc-foreground-subtlest: #6b7280;
-  --zc-foreground-inverse: #0d1117;
 
-  --zc-border: #2d333b;
-  --zc-border-hover: #3d444d;
-  --zc-card-border: #2d333b;
-  --zc-popover-border: #2d333b;
-  --zc-input-border: #2d333b;
-  --zc-input-border-hover: #3d444d;
-  --zc-input-border-focused: #0a84ff;
 
-  --zc-brand: #0a84ff;
-  --zc-icon-blue: #0a84ff;
-  --zc-accent-surface: rgba(10, 132, 255, 0.14);
 
-  --zc-hover: #20252c;
-  --zc-selected: rgba(10, 132, 255, 0.18);
 
-  --zc-success: #3fb950;
-  --zc-success-foreground: #0d1117;
-  --zc-warning: #d29922;
-  --zc-warning-foreground: #0d1117;
-  --zc-destructive: #f85149;
-  --zc-destructive-foreground: #0d1117;
-  --zc-idle-task: #8b949e;
-  --zc-idle-task-surface: #20252c;
 
-  --zc-interaction-ask-surface: rgba(10, 132, 255, 0.14);
-  --zc-interaction-ask-foreground: #409cff;
-  --zc-interaction-ask-fill: #0a84ff;
-  --zc-interaction-confirmation-surface: rgba(63, 185, 80, 0.15);
-  --zc-interaction-confirmation-foreground: #3fb950;
 
-  --zc-workflow-rule: #2d333b;
-  --zc-workflow-trace: #3d444d;
-  --zc-workflow-trace-strong: #0a84ff;
 
-  --zc-toast: #1c2128;
-  --zc-tooltip: #2d333b;
-  --zc-tooltip-foreground: #c9cdd4;
-  --zc-tooltip-tag: #3d444d;
-  --zc-tooltip-tag-foreground: #c9cdd4;
-  --zc-tag: #20252c;
 
-  --zc-find-highlight: rgba(210, 153, 34, 0.35);
-  --zc-find-highlight-active: rgba(210, 153, 34, 0.6);
 
-  --zc-diff-added: rgba(63, 185, 80, 0.15);
-  --zc-diff-added-foreground: #3fb950;
-  --zc-diff-removed: rgba(248, 81, 73, 0.15);
-  --zc-diff-removed-foreground: #f85149;
 }
 
 /* Zai variants — active light/dark experiences. They only re-point the
    `--zc-*` raw values, so every semantic utility follows automatically. */
 .zai-light {
-  --zc-background-alt: #f6f7f9;
-  --zc-surface: #f7f8fa;
-  --zc-surface-hover: #eef0f3;
-  --zc-card: #ffffff;
-  --zc-card-border: #e4e7ec;
-  --zc-border: #e4e7ec;
-  --zc-hover: #eef0f3;
-  --zc-input: #f7f8fa;
-  --zc-foreground: oklch(0.18 0.012 260);
-  --zc-foreground-subtle: oklch(0.52 0.014 260);
-  --zc-foreground-subtlest: oklch(0.64 0.012 260);
 }
 
 /* Semantic utilities. `inline` keeps the generated utility pointing at the
@@ -1027,8 +733,6 @@ body {
   --radius-3xl: 26px;
   --radius: var(--radius-md);
   --workspace-panel-radius: 18px;
-  --kimi-radius-sm: 8px;
-  --kimi-radius-md: 11px;
 
   /* shadows: two-layer contact + spread, never one hard shadow */
   --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.04);
@@ -1047,126 +751,12 @@ body {
   --leading-normal: 1.55;
 
   /* shadcn aliases */
-  --background: var(--apple-bg);
-  --foreground: var(--apple-label);
-  --card: var(--apple-bg-elevated);
-  --card-foreground: var(--apple-label);
-  --popover: var(--apple-bg-elevated);
-  --popover-foreground: var(--apple-label);
-  --primary: var(--apple-accent);
-  --primary-foreground: #ffffff;
-  --secondary: var(--apple-fill-2);
-  --secondary-foreground: var(--apple-label);
-  --muted: var(--apple-bg-grouped);
-  --muted-foreground: var(--apple-label-2);
-  --accent: var(--apple-fill-2);
-  --accent-foreground: var(--apple-label);
-  --destructive: var(--apple-danger);
-  --success: var(--apple-success);
-  --border: var(--apple-separator);
-  --input: var(--apple-fill-3);
-  --ring: rgba(0, 122, 255, 0.4);
 
   /* chat skin family */
-  --chat-bg: var(--apple-bg);
-  --chat-nav: var(--apple-sidebar);
-  --chat-surface: var(--apple-bg-elevated);
-  --chat-surface-soft: var(--apple-bg-grouped);
-  --chat-surface-muted: #ececf0;
-  --chat-text: var(--apple-label);
-  --chat-text-soft: var(--apple-label-2);
-  --chat-text-muted: var(--apple-label-3);
-  --chat-text-faint: var(--apple-label-4);
-  --chat-border: var(--apple-separator);
-  --chat-border-strong: var(--apple-separator-strong);
-  --chat-divider: rgba(0, 0, 0, 0.06);
-  --chat-interactive-hover: rgba(0, 0, 0, 0.045);
-  --chat-tab-active-bg: var(--apple-fill);
-  --chat-tab-active-border: var(--apple-separator-strong);
-  --chat-accent: var(--apple-accent);
-  --chat-accent-soft: var(--apple-accent-soft);
-  --chat-accent-muted: var(--apple-accent-hover);
-  --chat-accent-hover: var(--apple-accent-hover);
 
   /* Kimi content family */
-  --color-bg: var(--apple-bg);
-  --color-surface: var(--apple-bg-pearl);
-  --color-surface-raised: var(--apple-bg-elevated);
-  --color-surface-sunken: var(--apple-bg-grouped);
-  --color-text: var(--apple-label);
-  --color-text-muted: var(--apple-label-2);
-  --color-text-faint: var(--apple-label-3);
-  --color-line: var(--apple-separator);
-  --color-line-strong: var(--apple-separator-strong);
-  --color-hover: rgba(0, 0, 0, 0.045);
-  --color-action: var(--apple-accent);
-  --color-action-hover: var(--apple-accent-hover);
-  --color-action-soft: var(--apple-accent-soft);
-  --color-action-bd: var(--apple-accent-bd);
-  --color-success: var(--apple-success);
-  --color-success-soft: var(--apple-success-soft);
-  --color-danger: var(--apple-danger);
-  --color-danger-soft: var(--apple-danger-soft);
-  --color-warning: var(--apple-warning);
-  --color-warning-soft: var(--apple-warning-soft);
-  --color-warning-bd: var(--apple-warning-bd);
-  --tool-sweep-strong: var(--apple-label);
-  --tool-sweep-soft: rgba(29, 29, 31, 0.22);
 
   /* ZCode family */
-  --zc-background-alt: var(--apple-bg-grouped);
-  --zc-header: var(--apple-sidebar);
-  --zc-panel: var(--apple-bg-pearl);
-  --zc-sidebar: var(--apple-sidebar);
-  --zc-surface: var(--apple-bg-pearl);
-  --zc-surface-hover: #f0f0f3;
-  --zc-card: var(--apple-bg-elevated);
-  --zc-card-selected: var(--apple-fill-2);
-  --zc-popover: var(--apple-bg-elevated);
-  --zc-menu: var(--apple-bg-elevated);
-  --zc-menu-hover: var(--apple-fill-2);
-  --zc-input: var(--apple-fill-3);
-  --zc-input-focused: var(--apple-bg-elevated);
-  --zc-foreground: var(--apple-label);
-  --zc-foreground-subtle: var(--apple-label-2);
-  --zc-foreground-subtlest: var(--apple-label-3);
-  --zc-foreground-inverse: #ffffff;
-  --zc-border: var(--apple-separator);
-  --zc-border-hover: var(--apple-separator-strong);
-  --zc-card-border: var(--apple-separator);
-  --zc-popover-border: var(--apple-separator);
-  --zc-input-border: rgba(0, 0, 0, 0.12);
-  --zc-input-border-hover: rgba(0, 0, 0, 0.2);
-  --zc-input-border-focused: var(--apple-accent);
-  --zc-brand: var(--apple-accent);
-  --zc-icon-blue: var(--apple-accent);
-  --zc-accent-surface: var(--apple-accent-soft);
-  --zc-hover: rgba(0, 0, 0, 0.045);
-  --zc-selected: var(--apple-accent-soft);
-  --zc-success: var(--apple-success);
-  --zc-warning: var(--apple-warning);
-  --zc-destructive: var(--apple-danger);
-  --zc-idle-task: var(--apple-label-3);
-  --zc-idle-task-surface: var(--apple-fill-2);
-  --zc-interaction-ask-surface: var(--apple-accent-soft);
-  --zc-interaction-ask-foreground: var(--apple-accent-hover);
-  --zc-interaction-ask-fill: var(--apple-accent);
-  --zc-interaction-confirmation-surface: var(--apple-success-soft);
-  --zc-interaction-confirmation-foreground: var(--apple-success);
-  --zc-workflow-rule: rgba(0, 0, 0, 0.07);
-  --zc-workflow-trace: rgba(0, 0, 0, 0.16);
-  --zc-workflow-trace-strong: var(--apple-accent);
-  --zc-toast: var(--apple-bg-elevated);
-  --zc-tooltip: rgba(29, 29, 31, 0.92);
-  --zc-tooltip-foreground: #f5f5f7;
-  --zc-tooltip-tag: rgba(66, 66, 69, 0.92);
-  --zc-tooltip-tag-foreground: #f5f5f7;
-  --zc-tag: var(--apple-fill-2);
-  --zc-diff-added: var(--apple-success-soft);
-  --zc-diff-added-foreground: var(--apple-success);
-  --zc-diff-removed: var(--apple-danger-soft);
-  --zc-diff-removed-foreground: var(--apple-danger);
-  --page-gradient: var(--apple-bg);
 }
 .dark {
   --apple-label: #f5f5f7;
@@ -1247,135 +837,8 @@ body {
   --shadow-elevated: var(--apple-shadow-overlay);
   --shadow-glow: 0 0 0 4px rgba(10, 132, 255, 0.24);
   --p-focus-ring: 0 0 0 4px rgba(10, 132, 255, 0.24);
-  --background: var(--apple-bg);
-  --foreground: var(--apple-label);
-  --card: var(--apple-bg-elevated);
-  --card-foreground: var(--apple-label);
-  --popover: #2c2c2e;
-  --popover-foreground: var(--apple-label);
-  --primary: var(--apple-accent);
-  --secondary: var(--apple-fill-2);
-  --secondary-foreground: var(--apple-label);
-  --muted: var(--apple-bg-grouped);
-  --muted-foreground: var(--apple-label-2);
-  --accent: var(--apple-fill-2);
-  --accent-foreground: var(--apple-label);
-  --destructive: var(--apple-danger);
-  --success: var(--apple-success);
-  --border: var(--apple-separator);
-  --input: var(--apple-fill-3);
-  --ring: rgba(10, 132, 255, 0.45);
-  --chat-bg: var(--apple-bg);
-  --chat-nav: var(--apple-sidebar);
-  --chat-surface: var(--apple-bg-elevated);
-  --chat-surface-soft: #2c2c2e;
-  --chat-surface-muted: #3a3a3c;
-  --chat-text: var(--apple-label);
-  --chat-text-soft: var(--apple-label-2);
-  --chat-text-muted: var(--apple-label-3);
-  --chat-text-faint: var(--apple-label-4);
-  --chat-border: var(--apple-separator);
-  --chat-border-strong: var(--apple-separator-strong);
-  --chat-divider: rgba(255, 255, 255, 0.08);
-  --chat-interactive-hover: rgba(255, 255, 255, 0.07);
-  --chat-tab-active-bg: var(--apple-fill);
-  --chat-tab-active-border: var(--apple-separator-strong);
-  --chat-accent: var(--apple-accent);
-  --chat-accent-soft: var(--apple-accent-soft);
-  --chat-accent-muted: var(--apple-accent-hover);
-  --chat-accent-hover: var(--apple-accent-hover);
-  --color-bg: var(--apple-bg);
-  --color-surface: var(--apple-bg-elevated);
-  --color-surface-raised: #2c2c2e;
-  --color-surface-sunken: var(--apple-bg);
-  --color-text: var(--apple-label);
-  --color-text-muted: var(--apple-label-2);
-  --color-text-faint: var(--apple-label-3);
-  --color-line: var(--apple-separator);
-  --color-line-strong: var(--apple-separator-strong);
-  --color-hover: rgba(255, 255, 255, 0.07);
-  --color-action: var(--apple-accent);
-  --color-action-hover: var(--apple-accent-hover);
-  --color-action-soft: var(--apple-accent-soft);
-  --color-action-bd: var(--apple-accent-bd);
-  --color-success: var(--apple-success);
-  --color-success-soft: var(--apple-success-soft);
-  --color-danger: var(--apple-danger);
-  --color-danger-soft: var(--apple-danger-soft);
-  --color-warning: var(--apple-warning);
-  --color-warning-soft: var(--apple-warning-soft);
-  --color-warning-bd: var(--apple-warning-bd);
-  --tool-sweep-strong: var(--apple-label);
-  --tool-sweep-soft: rgba(245, 245, 247, 0.22);
-  --zc-background-alt: var(--apple-bg-grouped);
-  --zc-header: var(--apple-sidebar);
-  --zc-panel: var(--apple-bg-pearl);
-  --zc-sidebar: var(--apple-sidebar);
-  --zc-surface: var(--apple-bg-elevated);
-  --zc-surface-hover: #2c2c2e;
-  --zc-card: var(--apple-bg-elevated);
-  --zc-card-selected: var(--apple-fill-2);
-  --zc-popover: #2c2c2e;
-  --zc-menu: #2c2c2e;
-  --zc-menu-hover: var(--apple-fill-2);
-  --zc-input: var(--apple-fill-3);
-  --zc-input-focused: #2c2c2e;
-  --zc-foreground: var(--apple-label);
-  --zc-foreground-subtle: var(--apple-label-2);
-  --zc-foreground-subtlest: var(--apple-label-3);
-  --zc-foreground-inverse: #000000;
-  --zc-border: var(--apple-separator);
-  --zc-border-hover: var(--apple-separator-strong);
-  --zc-card-border: var(--apple-separator);
-  --zc-popover-border: var(--apple-separator);
-  --zc-input-border: rgba(255, 255, 255, 0.16);
-  --zc-input-border-hover: rgba(255, 255, 255, 0.26);
-  --zc-input-border-focused: var(--apple-accent);
-  --zc-brand: var(--apple-accent);
-  --zc-icon-blue: var(--apple-accent);
-  --zc-accent-surface: var(--apple-accent-soft);
-  --zc-hover: rgba(255, 255, 255, 0.07);
-  --zc-selected: var(--apple-accent-soft);
-  --zc-success: var(--apple-success);
-  --zc-success-foreground: #000000;
-  --zc-warning: var(--apple-warning);
-  --zc-warning-foreground: #000000;
-  --zc-destructive: var(--apple-danger);
-  --zc-destructive-foreground: #ffffff;
-  --zc-idle-task: var(--apple-label-3);
-  --zc-idle-task-surface: var(--apple-fill-2);
-  --zc-interaction-ask-surface: var(--apple-accent-soft);
-  --zc-interaction-ask-foreground: var(--apple-accent-hover);
-  --zc-interaction-ask-fill: var(--apple-accent);
-  --zc-interaction-confirmation-surface: var(--apple-success-soft);
-  --zc-interaction-confirmation-foreground: var(--apple-success);
-  --zc-workflow-rule: rgba(255, 255, 255, 0.1);
-  --zc-workflow-trace: rgba(255, 255, 255, 0.22);
-  --zc-workflow-trace-strong: var(--apple-accent);
-  --zc-toast: #2c2c2e;
-  --zc-tooltip: rgba(58, 58, 60, 0.94);
-  --zc-tooltip-foreground: #f5f5f7;
-  --zc-tooltip-tag: rgba(72, 72, 74, 0.94);
-  --zc-tooltip-tag-foreground: #f5f5f7;
-  --zc-tag: var(--apple-fill-2);
-  --zc-diff-added: var(--apple-success-soft);
-  --zc-diff-added-foreground: var(--apple-success);
-  --zc-diff-removed: var(--apple-danger-soft);
-  --zc-diff-removed-foreground: var(--apple-danger);
-  --page-gradient: var(--apple-bg);
 }
 .zai-light {
-  --zc-background-alt: var(--apple-bg-grouped);
-  --zc-surface: var(--apple-bg-pearl);
-  --zc-surface-hover: #f0f0f3;
-  --zc-card: var(--apple-bg-elevated);
-  --zc-card-border: var(--apple-separator);
-  --zc-border: var(--apple-separator);
-  --zc-hover: rgba(0, 0, 0, 0.045);
-  --zc-input: var(--apple-fill-3);
-  --zc-foreground: var(--apple-label);
-  --zc-foreground-subtle: var(--apple-label-2);
-  --zc-foreground-subtlest: var(--apple-label-3);
 }
 
 /* ==========================================================================

@@ -10,25 +10,7 @@
 
 .liquid-glass-scope {
   /* ---- 源项目 :root token（amber 主色 + 玻璃质感），仅本作用域生效 ---- */
-  --background: oklch(0.98 0.02 85);
-  --foreground: oklch(0.35 0.02 220);
-  --card: oklch(1 0 0 / 0.7);
-  --card-foreground: oklch(0.35 0.02 220);
-  --popover: oklch(1 0 0 / 0.9);
-  --popover-foreground: oklch(0.35 0.02 220);
-  --primary: oklch(0.65 0.15 45);
-  --primary-foreground: oklch(1 0 0);
-  --secondary: oklch(0.75 0.12 50);
-  --secondary-foreground: oklch(0.35 0.02 220);
-  --muted: oklch(0.98 0.02 85);
-  --muted-foreground: oklch(0.35 0.02 220);
-  --accent: oklch(0.75 0.12 50);
-  --accent-foreground: oklch(1 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
   --destructive-foreground: oklch(1 0 0);
-  --border: oklch(0.9 0.01 85);
-  --input: oklch(1 0 0);
-  --ring: oklch(0.65 0.15 45 / 0.5);
 
   --radius: 1rem;
   --radius-sm: calc(var(--radius) - 4px);
