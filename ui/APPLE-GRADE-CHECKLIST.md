@@ -120,3 +120,8 @@
 - [x] Stage C: controls (pill primary, filled input, iOS switch, card, empty)
 - [x] Stage D: sidebar material + composer glass
 - [ ] Visual screenshot baseline (needs logged-in preview by owner)
+- [x] Stage F: 715 old-family references migrated to --apple-* (a807a7d)
+- [x] Stage G: old token family definitions deleted, 557 lines (565cffc)
+- [x] Stage I: OpenUI/DataChat/github-markdown unified to Apple (7aa263c)
+- [x] Stage H: hardcoded hex cleanup, residual documented (89cc0e2)
+- [x] Stage J: DESIGN.md section 11/15 + this checklist synced

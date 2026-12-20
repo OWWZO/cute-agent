@@ -377,9 +377,9 @@ bg-[var(--status-running-bg)] text-[var(--status-running-text)]
 
 | 范围 | 理由 |
 |---|---|
-| `assets/styles/github-markdown.css` | GitHub 官方 markdown 主题，整份第三方色板 |
-| `lib/openui/` | OpenUI 组件自带渲染主题与地图底图 |
-| `components/DataChat/` | 图表色板是数据编码，不是界面语义 |
+| `assets/styles/github-markdown.css` | 已归化（2026-12-20 大一统）：变量名保留，值全指 `--apple-*`；上游主题升级时复核变量清单 |
+| `lib/openui/` | 已归化：`--iui-*` 为组件 API 名保留，值全指 `--apple-*`；仅地图底图制图色为 JS 字面量，上游升级复核 theme.css |
+| `components/DataChat/` | 已归化：色板改 HIG system colors，JS 字面量镜像 `--apple-system-*`，改色须两处同步 |
 | `components/genui/GenUiModel3D.tsx` | 3D 查看器场景底色 |
 | `lib/webElementPicker/` | 注入宿主页的脚本，不能依赖本应用 token |
 | `lib/promptContexts/` | 发往 LLM 的提示词内容 |
@@ -460,10 +460,16 @@ bg-[var(--status-running-bg)] text-[var(--status-running-text)]
 
 ## 15. Apple Design unified layer (2026-12-20)
 
-- Single source of truth: `--apple-*` semantic tokens at the end of
-  `ui/src/global.css`. `--chat-*` / `--color-*` (Kimi) / `--zc-*` (ZCode) /
-  shadcn aliases only re-point at `--apple-*`; do not add new raw values to
-  those families.
+- Single source of truth: `--apple-*` semantic tokens in `ui/src/global.css`
+  (da-yi-tong F-J, 2026-12-20). The `--chat-*` / `--zc-*` / Kimi `--color-*`
+  value families and shadcn aliases are DELETED; all references resolve to
+  `--apple-*` directly. Only Tailwind `@theme` `--color-*` utility
+  registrations remain (framework namespace; values point at `--apple-*`),
+  plus OpenUI `--iui-*` / github-markdown variable names as component APIs
+  whose values likewise resolve to `--apple-*`.
+- Hardcoded hex residual (174): token definitions themselves (79), JS palette
+  mirrors of HIG system colors (chart/orb/picker), map cartography colors,
+  test fixtures, comment examples. No component-level hex remains.
 - Skeleton = Apple HIG semantic colors; surface = apple.com language
   (#1d1d1f label, #6e6e73 secondary, #86868b tertiary, #f5f5f7 grouped bg,
   hairline separators). Dark ladder #000 / #1c1c1e / #2c2c2e.
@@ -474,6 +480,7 @@ bg-[var(--status-running-bg)] text-[var(--status-running-text)]
 - Motion: --ease-spring cubic-bezier(0.32,0.72,0,1) for summoned layers,
   --ease-out-quart for small moves, press scale(0.97) at 100ms.
   Reduced-motion / reduced-transparency / increased-contrast all handled.
-- Exempt, unchanged: OpenUI --iui-*, DataChat chart colors, github-markdown.
+- Former exemptions unified 2026-12-20: OpenUI values, DataChat palette
+  (HIG system colors), github-markdown grays/syntax all resolve to --apple-*.
 - MoonSpinner moon-phase emoji waiting state is a protected brand element:
   never delete or replace with a generic spinner.
