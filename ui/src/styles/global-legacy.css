@@ -374,7 +374,7 @@
   width: auto;
   height: auto;
   margin: 0.6em 0;
-  border-radius: 0.65rem;
+  border-radius: var(--apple-radius-md);
   border: 1px solid var(--apple-separator);
   object-fit: contain;
   background: var(--apple-bg-elevated, transparent);
@@ -387,7 +387,7 @@
   max-height: 280px;
   width: auto;
   height: auto;
-  border-radius: 0.65rem;
+  border-radius: var(--apple-radius-md);
   object-fit: contain;
   cursor: zoom-in;
 }
@@ -428,7 +428,7 @@
   max-width: min(480px, 100%);
   max-height: 320px;
   width: 100%;
-  border-radius: 0.65rem;
+  border-radius: var(--apple-radius-md);
   border: 1px solid var(--apple-separator);
   background: var(--apple-code-bg);
 }
@@ -453,7 +453,7 @@
   align-items: center;
   justify-content: center;
   border: 1px solid oklch(100% 0 0 / 0.18);
-  border-radius: 0.45rem;
+  border-radius: var(--radius-sm);
   background: oklch(0% 0 0 / 0.55);
   color: var(--apple-on-accent);
   cursor: pointer;
@@ -471,7 +471,7 @@
   display: block;
   width: 100%;
   max-height: min(78vh, 720px);
-  border-radius: 0.65rem;
+  border-radius: var(--apple-radius-md);
   background: var(--apple-code-bg);
 }
 
@@ -763,13 +763,6 @@
     opacity: 1;
     transform: translateY(0);
   }
-}
-
-.timeline-duration {
-  letter-spacing: 0;
-  font-variant-numeric: tabular-nums;
-  font-weight: 400;
-  color: var(--apple-label-3);
 }
 
 /* Kimi-style tool cards — 对齐 ZCode ToolLayout / ToolSummaryRow
@@ -1069,7 +1062,7 @@
   width: 24px;
   height: 24px;
   border: 1px solid var(--apple-separator);
-  border-radius: 6px;
+  border-radius: var(--radius-xs);
   background: var(--apple-bg-elevated-2);
   color: var(--apple-label-2);
   cursor: pointer;
@@ -1088,7 +1081,7 @@
   max-height: 240px;
   overflow: auto;
   border: 1px solid var(--apple-separator);
-  border-radius: 12px;
+  border-radius: var(--radius-lg);
   background: var(--apple-bg-elevated-2);
   scrollbar-gutter: stable;
   -webkit-overflow-scrolling: touch;
@@ -1208,10 +1201,10 @@
   gap: 8px;
   padding: 10px 12px;
   border: 1px solid var(--apple-separator);
-  border-radius: 10px;
+  border-radius: var(--apple-radius-md);
   background: var(--apple-bg-elevated-2);
   color: var(--apple-label);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+  box-shadow: var(--apple-shadow-panel);
 }
 
 /* Arrow 是 Content 的直接子 svg，直接隐藏 */
@@ -1242,7 +1235,7 @@
   height: 24px;
   padding: 0;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--radius-xs);
   background: transparent;
   color: var(--apple-label-2);
   cursor: pointer;
@@ -1348,24 +1341,9 @@
 
 .kimi-tool-detail {
   border: 1px solid var(--apple-separator);
-  border-radius: 12px;
+  border-radius: var(--radius-lg);
   background: var(--apple-bg-pearl);
   box-shadow: var(--apple-shadow-card);
-}
-
-.kimi-tool-detail-code {
-  border: 1px solid var(--apple-separator);
-  border-radius: 10px;
-  background: var(--apple-code-bg);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.52);
-}
-
-.kimi-tool-detail-title {
-  margin: 0;
-  color: var(--apple-label-2);
-  font: 500 12px / 1.35 var(--font-ui, inherit);
-  letter-spacing: 0;
-  text-transform: none;
 }
 
 /* 工具入参流：Apple 风格的轻量玻璃卡。入参默认折叠，点头部才展开。 */
@@ -1374,7 +1352,7 @@
   margin: 2px 0 10px;
   padding: 8px;
   border: 1px solid var(--apple-separator);
-  border-radius: 12px;
+  border-radius: var(--radius-lg);
   background: var(--apple-bg-pearl);
   box-shadow: var(--apple-shadow-card);
 }
@@ -1414,7 +1392,7 @@
   width: 24px;
   height: 24px;
   flex: none;
-  border-radius: 7px;
+  border-radius: var(--radius-sm);
   background: color-mix(in srgb, var(--apple-bg-grouped) 78%, transparent);
   color: var(--apple-label-2);
 }
@@ -1483,7 +1461,7 @@
   overflow: auto;
   padding: 11px 12px;
   border: 1px solid color-mix(in srgb, var(--apple-separator) 72%, transparent);
-  border-radius: 10px;
+  border-radius: var(--apple-radius-md);
   background: color-mix(
     in srgb,
     var(--apple-bg-grouped, var(--apple-bg-elevated-2)) 66%,
@@ -1518,105 +1496,12 @@
   font: 500 11px / 1.45 var(--font-ui, inherit);
 }
 
-/* 统一工具失败卡：失败后只保留可复制的错误原文。 */
-.kimi-tool-failure {
-  margin: 2px 0 10px;
-  padding: 10px 12px;
-  border: 1px solid color-mix(in srgb, var(--apple-system-red) 17%, transparent);
-  border-radius: 12px;
-  background: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--apple-system-red) 7%, var(--apple-bg-elevated-2)),
-    color-mix(in srgb, var(--apple-system-red) 4%, var(--apple-bg-elevated-2))
-  );
-  box-shadow: 0 1px 2px rgba(180, 30, 24, 0.035);
-}
-
-.kimi-tool-failure-head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-
-.kimi-tool-failure-glyph {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 24px;
-  height: 24px;
-  flex: none;
-  border-radius: 7px;
-  background: color-mix(in srgb, var(--apple-system-red) 11%, transparent);
-  color: color-mix(in srgb, var(--apple-system-red) 84%, var(--apple-label));
-}
-
-.kimi-tool-failure-glyph svg {
-  width: 15px;
-  height: 15px;
-}
-
-.kimi-tool-failure-name {
-  min-width: 0;
-  overflow: hidden;
-  color: var(--apple-label);
-  font: 590 13px / 1.35 var(--font-sans);
-  letter-spacing: -0.01em;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.kimi-tool-failure-status {
-  flex: none;
-  color: color-mix(in srgb, var(--apple-system-red) 84%, var(--apple-label));
-  font: 500 12px / 1.3 var(--font-ui, inherit);
-}
-
-.kimi-tool-failure-copy {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 26px;
-  height: 26px;
-  margin-left: auto;
-  padding: 0;
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
-  color: color-mix(in srgb, var(--apple-system-red) 72%, var(--apple-label-2));
-  cursor: pointer;
-  transition: background-color var(--duration-fast) var(--ease-out);
-}
-
-.kimi-tool-failure-copy:hover {
-  background: color-mix(in srgb, var(--apple-system-red) 9%, transparent);
-}
-
-.kimi-tool-failure-copy svg {
-  width: 14px;
-  height: 14px;
-}
-
-.kimi-tool-failure-text {
-  max-height: min(180px, 30vh);
-  overflow: auto;
-  margin: 8px 0 0;
-  padding: 9px 10px;
-  border-radius: 10px;
-  background: color-mix(in srgb, var(--apple-bg-elevated-2) 76%, transparent);
-  color: color-mix(in srgb, var(--apple-danger) 70%, var(--apple-label));
-  font: 12.5px / 1.65 var(--font-ui, inherit);
-  white-space: pre-wrap;
-  word-break: break-word;
-  scrollbar-gutter: stable;
-}
-
 /* 失败行沿用普通工具行的尺寸和折叠结构，只把外表格调成红色。 */
 .kimi-tool-row.is-error {
   margin: 2px 0 10px;
   padding: 8px 10px;
   border: 1px solid color-mix(in srgb, var(--apple-system-red) 17%, transparent);
-  border-radius: 12px;
+  border-radius: var(--radius-lg);
   background: linear-gradient(
     180deg,
     color-mix(in srgb, var(--apple-system-red) 7%, var(--apple-bg-elevated-2)),
@@ -2045,14 +1930,12 @@
 }
 
 @media (max-width: 1023px) {
-  .cute-single-chat-shell,
-  .cute-data-chat-shell {
+  .cute-single-chat-shell {
     padding: 8px 12px 0;
   }
 
   .cute-single-chat-shell [data-composer-dock],
-  .cute-data-chat-shell [data-composer-dock],
-  .cute-chat-panel-left [data-composer-dock] {
+.cute-chat-panel-left [data-composer-dock] {
     position: sticky;
     bottom: 0;
     z-index: 10;
@@ -2078,8 +1961,7 @@
   }
 
   .cute-single-chat-shell [data-composer-dock] > div,
-  .cute-data-chat-shell [data-composer-dock] > div,
-  .cute-chat-panel-left [data-composer-dock] > div {
+.cute-chat-panel-left [data-composer-dock] > div {
     max-width: none;
   }
 
@@ -2096,8 +1978,7 @@
   }
 
   .cute-single-chat-shell [data-slot="prompt-input-textarea"],
-  .cute-data-chat-shell [data-slot="prompt-input-textarea"],
-  .cute-chat-panel-left [data-slot="prompt-input-textarea"] {
+.cute-chat-panel-left [data-slot="prompt-input-textarea"] {
     min-height: 52px;
     font-size: 16px;
   }
@@ -2151,7 +2032,7 @@
     min-height: min(300px, calc(100dvh - 152px - env(safe-area-inset-bottom)));
     max-height: calc(100dvh - 152px - env(safe-area-inset-bottom));
     padding-bottom: env(safe-area-inset-bottom);
-    border-radius: 18px 18px 0 0 !important;
+    border-radius: var(--radius-xl) var(--radius-xl) 0 0 !important;
     border-bottom: 0;
     box-shadow: 0 -12px 36px rgb(15 23 42 / 0.16);
     opacity: 1;
@@ -2211,9 +2092,8 @@
     min-height: 44px;
   }
 
-  .kimi-task-row,
   .kimi-tool-group-head,
-  .kimi-tool-row-head {
+.kimi-tool-row-head {
     min-height: 44px;
   }
 
@@ -2237,11 +2117,9 @@
   }
 
   .cute-chat-panel-left [data-slot="prompt-input-submit"],
-  .cute-single-chat-shell [data-slot="prompt-input-submit"],
-  .cute-data-chat-shell [data-slot="prompt-input-submit"],
-  .cute-chat-panel-left button[aria-label="停止"],
-  .cute-single-chat-shell button[aria-label="停止"],
-  .cute-data-chat-shell button[aria-label="停止"] {
+.cute-single-chat-shell [data-slot="prompt-input-submit"],
+.cute-chat-panel-left button[aria-label="停止"],
+.cute-single-chat-shell button[aria-label="停止"] {
     width: 44px;
     min-width: 44px;
     height: 44px;
@@ -2576,7 +2454,7 @@
 .kimi-qcard {
   overflow: hidden;
   border-color: var(--apple-separator);
-  border-radius: 12px;
+  border-radius: var(--radius-lg);
   background: var(--apple-bg-pearl);
   box-shadow: var(--apple-shadow-card);
 }
@@ -2715,7 +2593,7 @@
   min-height: 36px;
   padding: 8px 10px;
   border: 1px solid color-mix(in srgb, var(--apple-separator) 78%, transparent);
-  border-radius: 10px;
+  border-radius: var(--apple-radius-md);
   cursor: pointer;
   font: var(--apple-text-sm) / var(--leading-normal) var(--font-ui);
   color: var(--apple-label);
@@ -2840,25 +2718,6 @@
   background: var(--apple-warning-soft);
   border-bottom-color: var(--apple-warning-bd);
 }
-.kimi-appr-ic {
-  width: var(--p-ic-md);
-  height: var(--p-ic-md);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--apple-warning);
-  font-weight: var(--weight-strong);
-  font-size: 15px;
-  line-height: 1;
-  flex: none;
-}
-.kimi-appr-title {
-  color: var(--apple-warning);
-  font-size: var(--apple-text-base);
-  font-weight: var(--weight-strong);
-  white-space: nowrap;
-  flex: none;
-}
 .kimi-appr-badge {
   margin-left: auto;
   display: inline-flex;
@@ -2871,136 +2730,10 @@
   height: 22px;
   font: var(--weight-medium) var(--apple-text-xs) / 1 var(--font-ui);
 }
-.kimi-appr-min {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  border: none;
-  border-radius: var(--apple-radius-sm);
-  background: transparent;
-  color: var(--apple-label-2);
-  cursor: pointer;
-}
-.kimi-appr-min:hover {
-  background: color-mix(in oklab, var(--apple-warning) 12%, transparent);
-  color: var(--apple-label);
-}
-.kimi-appr-label {
-  margin-bottom: var(--space-2);
-  color: var(--apple-label-2);
-  font: var(--weight-medium) var(--apple-text-xs) / var(--leading-normal) var(--font-ui);
-}
-.kimi-appr-plan {
-  max-height: 50vh;
-  overflow-y: auto;
-  color: var(--apple-label);
-}
-.kimi-appr-plan textarea {
-  width: 100%;
-  min-height: 180px;
-  resize: vertical;
-  border: 1px solid var(--apple-separator);
-  border-radius: var(--apple-radius-md);
-  background: var(--apple-bg-grouped);
-  color: var(--apple-label);
-  font: var(--apple-text-sm) / 1.65 var(--font-ui);
-  padding: var(--space-2) var(--space-3);
-  outline: none;
-}
-.kimi-appr-plan textarea:focus-visible {
-  border-color: var(--apple-accent);
-  box-shadow: var(--p-focus-ring);
-}
-.kimi-appr-feedback {
-  margin-top: var(--space-3);
-}
-.kimi-appr-feedback textarea {
-  width: 100%;
-  box-sizing: border-box;
-  font: var(--apple-text-sm) var(--font-ui);
-  padding: var(--space-2);
-  border: 1px solid var(--apple-separator);
-  border-radius: var(--apple-radius-sm);
-  resize: none;
-  outline: none;
-  color: var(--apple-label);
-  background: var(--apple-bg-elevated-2);
-}
-.kimi-appr-feedback textarea:focus-visible {
-  border-color: var(--apple-accent);
-  box-shadow: var(--p-focus-ring);
-}
-.kimi-appr-hint {
-  font: var(--apple-text-xs) var(--font-ui);
-  color: var(--apple-label-2);
-  margin-top: var(--space-1);
-}
-.kimi-appr-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: var(--space-2);
-  width: 100%;
-  flex-wrap: wrap;
-}
-.kimi-appr-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  height: 30px;
-  padding: 0 12px;
-  border-radius: var(--apple-radius-sm);
-  border: 1px solid var(--apple-separator);
-  background: var(--apple-bg-elevated-2);
-  color: var(--apple-label);
-  font: var(--weight-medium) var(--apple-text-sm) / 1 var(--font-ui);
-  cursor: pointer;
-}
-.kimi-appr-btn:disabled {
-  cursor: not-allowed;
-  opacity: 0.55;
-}
-.kimi-appr-btn.is-primary {
-  border-color: var(--apple-accent);
-  background: var(--apple-accent);
-  color: var(--apple-on-accent);
-}
-.kimi-appr-btn.is-danger {
-  border-color: color-mix(in oklab, var(--apple-danger) 35%, var(--apple-separator));
-  background: var(--apple-danger-soft);
-  color: var(--apple-danger);
-}
-.kimi-appr-kbd {
-  opacity: 0.75;
-  margin-left: 4px;
-  font: var(--apple-text-xs) var(--font-mono);
-}
 
 @media (max-width: 640px) {
   .kimi-appr .kimi-ui-card__head {
     padding: 10px 12px;
-  }
-
-  .kimi-appr-title {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
-  .kimi-appr-actions {
-    flex-direction: column;
-  }
-
-  .kimi-appr-btn {
-    width: 100%;
-    min-height: 44px;
-    height: 44px;
-  }
-
-  .kimi-appr-plan textarea {
-    min-height: 220px;
   }
 
   .kimi-qcard .kimi-ui-card__head {
@@ -3022,24 +2755,6 @@
   font-size: 14.5px;
   line-height: 1.65;
   letter-spacing: 0;
-}
-
-.timeline-group-title {
-  font-weight: 500;
-  letter-spacing: 0;
-  color: var(--apple-label-3);
-}
-
-/*
- * 步骤列表的左侧导轨。历史上这里有一条 `border-left` 竖线，与 ZCode 的
- * 「纯缩进、无连线」观感不符，已去掉 —— 层级靠 `ml-[7px] pl-3.5` 的缩进表达。
- * 保留 margin/padding 以维持折叠组标题与步骤之间的呼吸感。
- */
-.timeline-rail {
-  margin-top: 2px;
-  margin-bottom: 8px;
-  padding-top: 2px;
-  padding-bottom: 4px;
 }
 
 /* Stable shimmer for process / thinking text — shared by 深度思考 & 步骤执行 */
@@ -3116,7 +2831,7 @@
   margin: 0.75rem 0;
   padding: 0.9rem 1rem;
   border: 1px solid var(--apple-separator);
-  border-radius: 0.75rem;
+  border-radius: var(--radius-lg);
   background: color-mix(in oklab, var(--apple-bg-grouped) 78%, white 22%);
   box-shadow: 0 1px 2px rgba(16, 24, 40, 0.03);
   overflow: auto;
@@ -3141,7 +2856,7 @@
   font-weight: 500;
   background: var(--apple-bg-grouped);
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--radius-xs);
   padding: 0.15em 0.45em;
   color: var(--apple-label);
   box-decoration-break: clone;
@@ -3253,7 +2968,7 @@
   box-sizing: border-box;
   min-height: 32px;
   height: 32px;
-  border-radius: 6px;
+  border-radius: var(--radius-xs);
   border-color: transparent;
   background: transparent;
   color: var(--apple-label);
@@ -3309,7 +3024,7 @@
 
 @media (max-width: 640px) {
   .cute-input-flat {
-    border-radius: 16px;
+    border-radius: var(--radius-xl);
   }
 
   .cute-input-flat textarea.cute-composer-textarea {
@@ -3347,9 +3062,6 @@
 
 }
 
-/* Apple-grade 交互层补强（2026-10-25）：HITL 审批/提问卡片的按压反馈与焦点环。
-   对齐 DESIGN.md §7.1 与 §9；仅追加不改既有规则，颜色复用现有 token。 */
-.kimi-appr-btn,
 .kimi-qcard-btn {
   transition:
     transform var(--duration-fast) var(--ease-out),
@@ -3357,25 +3069,20 @@
     border-color var(--duration-fast) var(--ease-out),
     color var(--duration-fast) var(--ease-out);
 }
-.kimi-appr-btn:active:not(:disabled),
 .kimi-qcard-btn:active:not(:disabled) {
   transform: scale(0.97);
 }
-.kimi-appr-btn:focus-visible,
 .kimi-qcard-btn:focus-visible,
 .kimi-qcard-min:focus-visible,
-.kimi-appr-min:focus-visible,
 .kimi-qcard-dot:focus-visible,
 .kimi-qcard-opt:focus-visible {
   outline: none;
   box-shadow: var(--p-focus-ring);
 }
 @media (prefers-reduced-motion: reduce) {
-  .kimi-appr-btn,
   .kimi-qcard-btn {
     transition: none;
   }
-  .kimi-appr-btn:active:not(:disabled),
   .kimi-qcard-btn:active:not(:disabled) {
     transform: none;
   }

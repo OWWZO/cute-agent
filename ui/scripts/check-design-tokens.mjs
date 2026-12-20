@@ -1,4 +1,4 @@
-#!/usr/bin/env node
+﻿#!/usr/bin/env node
 /**
  * Apple-grade 门禁：禁止语义 token 之外的硬编码颜色与散写动效。
  *
@@ -115,6 +115,11 @@ const SKIP_PATH = [
  * 品牌色是设计资产的一部分，不是随手硬编码。
  */
 const ALLOW = [
+  {
+    file: "lib/appleTokens.ts",
+    reason: "canvas/chart 代码读 --apple-* token 的非 DOM 回退值，与 global.css 明色 token 同值",
+    match: /#[0-9a-fA-F]{6}/,
+  },
   {
     file: "components/ActionPanel/Loading.tsx",
     reason: "text-[32px] 控制的是 spinner 图标的字号（svg 继承 currentFontSize），不是文字排版",
