@@ -1,7 +1,7 @@
 /* Liquid Glass 登录页样式
  * 来源：liquid-glass-login-page/app/globals.css（原样迁移）
  * 关键约束：所有设计 token 限定在 .liquid-glass-scope 作用域内，
- * 不写入全局 :root，避免污染项目既有的 Editorial Tech / chat-* / kimi-* 体系。
+ * 不写入全局 :root，避免污染项目既有的 Editorial Tech / chat-* / cute-* 体系。
  *
  * 对 Card / Button / Input 的"换皮"通过 JSX className 里的同组工具类实现：
  * 项目的 cn 使用 clsx + tailwind-merge，会替换 cva 基类里的冲突属性。

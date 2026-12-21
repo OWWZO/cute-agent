@@ -4,7 +4,7 @@
 @import 'tailwindcss';
 @import 'tw-animate-css';
 
-@layer legacy;
+@layer skin;
 
 @custom-variant dark (&:is(.dark *));
 
@@ -777,7 +777,7 @@ body {
 }
 @layer base {
   /* Native <button> fallback: zero-specificity :where() inside the base
-     layer, so Tailwind utilities, component CSS and legacy classes that a
+     layer, so Tailwind utilities, component CSS and skin classes that a
      button already carries always win over this floor. */
   :where(button) {
     font: inherit;

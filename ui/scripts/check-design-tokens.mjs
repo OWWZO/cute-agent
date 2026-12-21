@@ -106,8 +106,6 @@ const SKIP_PATH = [
   "lib/webElementPicker/",
   // 发往 LLM 的提示词上下文
   "lib/promptContexts/",
-  // global.css 拆出的历史组件皮肤：仍是旧硬编码色板，迁移前不作为新增违规
-  "styles/global-legacy.css",
 ];
 
 /**

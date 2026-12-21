@@ -536,7 +536,9 @@ bg-[var(--status-running-bg)] text-[var(--status-running-text)]
   text only; small meta/hint text uses `--apple-label-2`.
 - Auth page uses main `components/ui` button/input/label; Liquid Glass is
   background material only, radius ladder is global.
-- `global-legacy.css` remains the tool/dialogue skin pipe (kimi/zcode class
-  names), but its shape values follow the ladders above; dead rules were
-  removed 2026-12-20 (3443 -> ~3150 lines). Chart/canvas colors read
+- Component skins are co-located per cluster (Dialogue markdown/thinking/
+  attention-cards/tool-rows, ChatView workspace-composer, motion-utilities)
+  in `@layer skin` with `cute-*` class names (migrated 2026-12-21 from the
+  former `global-legacy.css` kimi/zcode pipe, now deleted); shape values
+  follow the ladders above. Chart/canvas colors read
   `--apple-*` via `lib/appleTokens.ts`.

@@ -1,10 +1,10 @@
 /*
  * 对话 Markdown 皮肤：正文排版 / 代码与 diff fence / 内嵌媒体 / 流式光标。
  * 由 global-legacy.css 按簇迁出（原 kimi md/code/diff 类名改 cute 语义名），
- * 仍在 @layer legacy 内、main.tsx 按原相对顺序 import，优先级与迁移前等价。
+ * 仍在 @layer skin 内、main.tsx 按原相对顺序 import，优先级与迁移前等价。
  */
 
-@layer legacy {
+@layer skin {
 .chat-dialogue {
   color: var(--apple-label);
   font-family: var(--font-ui);

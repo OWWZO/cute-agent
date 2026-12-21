@@ -1,10 +1,10 @@
 /*
  * 注意力卡片皮肤：AskUser 提问卡 / PlanApproval 审批卡 / 通用 UI 卡。
  * 由 global-legacy.css 按簇迁出（原 kimi qcard/appr/ui-card 类名改 cute 语义名），
- * 仍在 @layer legacy 内、main.tsx 按原相对顺序 import，优先级与迁移前等价。
+ * 仍在 @layer skin 内、main.tsx 按原相对顺序 import，优先级与迁移前等价。
  */
 
-@layer legacy {
+@layer skin {
 /* 工具详情面：摘要行保持无卡片，展开内容统一使用中性轻玻璃表面。 */
 .cute-question-card {
   --tool-detail-border: color-mix(in srgb, var(--apple-separator) 72%, transparent);

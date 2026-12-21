@@ -78,7 +78,7 @@ superseded_by:
 1. `@openuidev/react-ui/layered/styles/index.css` 必须在 `global.css`（Tailwind）**之后**导入。
    排到前面时 `openui` 层会先声明，Preflight 的 `button { padding: 0; background: transparent }`
    会盖掉所有官方组件样式 —— 表现为卡片没有底色、按钮退化成纯文字。当前在 `ui/src/main.tsx`
-   里排在 `global.css`、`global-legacy.css` 之后导入。
+   里排在 `global.css` 与各组件皮肤 CSS 之后导入。
 2. 自研组件（`.iui-*`）的 CSS 不分层，天然优先于任何 `@layer`，不受这条影响。
 3. Preflight 会清空 `ol/ul` 的 marker，OpenUI 正文里的 `"1. xxx"` 会只剩文字；
    `.openui-markdown-renderer` 内的 `decimal/disc` 由 `components.css` 恢复。

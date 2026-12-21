@@ -1,10 +1,10 @@
 /*
  * 全局动效与浮层杂项：reduced-motion 兜底 / tab 进入动画 / 浮层字体 / Sonner 变量。
- * 由 global-legacy.css 按簇迁出，仍在 @layer legacy 内、main.tsx 按原相对顺序 import。
+ * 由 global-legacy.css 按簇迁出，仍在 @layer skin 内、main.tsx 按原相对顺序 import。
  * 与 Tailwind 工具类等值的 .text-balance/.font-sans/.font-mono 及无引用规则已删。
  */
 
-@layer legacy {
+@layer skin {
 .delay-500 { animation-delay: 500ms; }
 
 @media (prefers-reduced-motion: reduce) {

@@ -27,8 +27,10 @@
    不要直接 `import "./x.css"` 引入未分层样式。未分层规则会无条件压过 Tailwind utilities，
    这正是历史上“改样式没反应”的根源。OpenUI 是智能体独立的渲染面，保持自己的样式作用域，
    不并入本应用的层级体系。
-   历史组件皮肤统一放在 `src/styles/global-legacy.css` 的 `@layer legacy`
-   （最后声明，等价于原来的未分层优先级），不要再回填到 `global.css`。
+   组件皮肤按簇共置在各组件目录的 CSS 里（Dialogue 的 markdown/thinking-detail/
+   attention-cards/tool-rows、ChatView 的 workspace-composer、styles/motion-utilities），
+   统一落在最后声明的 `@layer skin`（等价于原来的未分层优先级），
+   main.tsx 按原相对顺序 import，不要再回填到 `global.css`，也不要新建 global 皮肤文件。
 
 进度以 [`APPLE-GRADE-CHECKLIST.md`](./APPLE-GRADE-CHECKLIST.md) 为准：每轮只推进一个界面，
 改完即更新状态（待办 / 进行中 / 已验收）。

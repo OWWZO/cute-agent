@@ -67,7 +67,7 @@
 | 3.5 | 后台按钮语义化 | 新增 `action` / `action-outline` / `danger-ghost` 三个 Button 变体，替换 22 处 `workspace-admin-*`，删除 10 个 `!important` | 已验收 |
 | 3.6 | 死类清理 | 删除 `glass-dark` / `glass-editorial` / `noise-overlay` / `workspace-fade-enter` / `workspace-fade-in` / `genui-root` / `genui-patch-flash` | 已验收 |
 | 3.7 | token 收敛 | `--color-brand` 改为 `var(--color-action)`；surface 三层（`--zc-*` → `--color-*` → `--chat-*`）在源码中注明职责 | 已验收 |
-| 3.8 | global.css 拆分 | 4,932 → 885 行；历史皮肤迁到 `styles/global-legacy.css` 并放入最后声明的 `@layer legacy`。应用 CSS 未分层从 89.8%→3.4%，未分层 `!important` 从 68→0 | 已验收 |
+| 3.8 | global.css 拆分 | 4,932 → 885 行；历史皮肤迁到 `styles/global-legacy.css` 并放入最后声明的 `@layer legacy`。应用 CSS 未分层从 89.8%→3.4%，未分层 `!important` 从 68→0；2026-12-21 legacy 已按簇迁到组件共置 CSS 并改 `@layer skin`，global-legacy.css 删除 | 已验收 |
 
 ## 逐界面验收清单（Phase 0 全绿后逐项跑）
 
