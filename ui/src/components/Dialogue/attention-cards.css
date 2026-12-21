@@ -431,4 +431,50 @@
     transform: none;
   }
 }
+
+/* 审批 dock：替换 composer 的重叠层，materialize 进场（blur+scale+opacity） */
+.cute-approval-dock {
+  box-shadow: var(--apple-rim), var(--apple-shadow-panel);
+  transition:
+    opacity var(--duration-dropdown) var(--ease-spring),
+    transform var(--duration-dropdown) var(--ease-spring);
+  transform-origin: 50% 100%;
+}
+
+@starting-style {
+  .cute-approval-dock {
+    opacity: 0;
+    transform: translateY(8px) scale(0.99);
+  }
+}
+
+.cute-approval-index {
+  background: var(--apple-accent-soft);
+  color: var(--apple-accent-hover);
+  font-variant-numeric: tabular-nums;
+}
+
+.cute-approval-option:active:not(:disabled) {
+  transform: scale(0.99);
+}
+
+.cute-approval-option:focus-visible {
+  box-shadow: var(--p-focus-ring);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cute-approval-dock {
+    transition: opacity 200ms ease;
+  }
+
+  .cute-approval-option:active:not(:disabled) {
+    transform: none;
+  }
+}
+
+@media (prefers-contrast: more) {
+  .cute-approval-dock {
+    border-color: var(--apple-separator-strong);
+  }
+}
 }

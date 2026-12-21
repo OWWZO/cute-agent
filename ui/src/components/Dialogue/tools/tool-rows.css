@@ -1302,15 +1302,39 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-.cute-tool-row-status {
+  /* gentle：只去位移/循环，保留 200ms opacity 状态反馈 */
+  .cute-tool-row-status,
+  .cute-tool-row-mark.is-running {
     animation: none;
   }
 
-.cute-tool-row-body,
-.cute-tool-group-body,
-.cute-tool-group-chevron {
-    transition: none !important;
-    animation: none !important;
+  .cute-tool-row-head-main:active,
+  .cute-tool-row-toggle:active,
+  .cute-tool-group-head:active,
+  .cute-tool-copy:active {
+    transform: none;
+  }
+
+  .cute-tool-row-body,
+  .cute-tool-group-body {
+    transition: opacity 200ms ease;
+  }
+
+  .cute-tool-row-chevron,
+  .cute-tool-group-chevron {
+    transition: opacity 200ms ease;
+  }
+}
+
+@media (prefers-contrast: more) {
+  .cute-tool-row-toggle,
+  .cute-tool-group-chevron {
+    opacity: 1;
+  }
+
+  .cute-tool-detail,
+  .cute-tool-arg-stream {
+    border-color: var(--apple-separator-strong);
   }
 }
 }

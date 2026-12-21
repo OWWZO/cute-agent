@@ -142,3 +142,12 @@
 - [x] 字体包与字体栈对齐：SF 优先、Inter 承接非苹果平台，`@fontsource-variable/inter` 保留加载（DESIGN.md §1.5）
 - [x] global.css 文件头与各段过时注释（--chat-*/--zc-*/Kimi 家族）更新为空壳清理
 - [ ] 登录态截图基线（需王预览；同上）
+
+## 2026-12-21 ChatView running-state Apple redesign
+
+- [x] Stage 1 tool rows: approval split, triple-coded marks, contrast,
+  visible chevrons, spring expand
+- [x] Stage 2 expanded IO: de-carded surface, copy, human param labels
+- [x] Stage 3 thinking: selectable, sweep shimmer, streaming rail
+- [x] Stage 4 overall: cursor dedupe, glass pill, stop/approval, signals
+- [ ] Login-state streaming + dark visual check (needs Wang preview)

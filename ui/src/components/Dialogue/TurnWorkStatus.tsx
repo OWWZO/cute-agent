@@ -53,14 +53,14 @@ const TurnWorkStatus: FC<TurnWorkStatusProps> = ({ startedAt, className }) => {
         .filter(Boolean)
         .join(" ")}
       role="status"
-      aria-live="polite"
+      aria-live="off"
       data-testid="turn-work-status"
     >
       <span className="inline-flex max-w-full items-center gap-2 text-ui-lg text-foreground-subtle">
         <span data-testid="turn-work-status-orb" aria-hidden="true">
           <AnimatedOrb size={24} />
         </span>
-        <span className="truncate">工作中 {duration}</span>
+        <span className="truncate tabular-nums">工作中 {duration}</span>
       </span>
     </div>
   );

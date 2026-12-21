@@ -179,7 +179,7 @@ const PlanComposerBarInner: FC<{
     }
     return (
       <div className="w-full shrink-0">
-        <div className="relative z-1 flex w-full flex-col overflow-hidden rounded-2xl border border-border bg-popover shadow-xs">
+        <div className="cute-approval-dock relative z-1 flex w-full flex-col overflow-hidden rounded-[18px] border border-border bg-popover">
           <div className="flex min-h-0 flex-1 flex-col gap-3 p-3">
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0 flex-1 text-ui-base font-medium leading-5">
@@ -206,10 +206,10 @@ const PlanComposerBarInner: FC<{
                 aria-selected={false}
                 disabled={submitting || !canApprove}
                 onClick={() => void approve()}
-                className="flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left outline-none transition-colors hover:bg-hover focus-visible:bg-hover disabled:pointer-events-none disabled:opacity-50"
+                className="cute-approval-option flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left outline-none transition-colors hover:bg-hover focus-visible:bg-hover disabled:pointer-events-none disabled:opacity-50"
               >
-                <span className="w-5 shrink-0 self-center text-ui-base font-medium text-foreground-subtlest">
-                  1.
+                <span className="cute-approval-index flex size-6 shrink-0 items-center justify-center self-center rounded-full text-ui-sm font-semibold">
+                  1
                 </span>
                 <span className="min-w-0 flex-1 text-ui-base leading-normal">
                   <span className="text-ui-base font-medium leading-normal text-foreground">
@@ -282,7 +282,7 @@ const PlanComposerBarInner: FC<{
 
   // structured_plan：轻量折叠条，不伪装审批卡
   return (
-    <div className="mb-2 overflow-hidden rounded-xl border border-card-border bg-card">
+    <div className="mb-2 overflow-hidden rounded-[18px] border border-card-border bg-card">
       <button
         type="button"
         onClick={() => setMinimized((v) => !v)}

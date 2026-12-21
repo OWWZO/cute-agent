@@ -220,7 +220,7 @@ const ReplayDisclosure: FC<ReplayDisclosureProps> = (props) => {
         data-process-open={collapsible ? String(open) : undefined}
         className="group/history-message inline-flex max-w-full items-center gap-2 text-left text-ui-lg text-foreground-subtle focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-action-soft disabled:cursor-wait disabled:opacity-60"
       >
-        <span className="truncate">{label}</span>
+        <span className="truncate tabular-nums">{label}</span>
         {isLoading ? (
           <Spinner
             className="size-[18px] shrink-0 text-foreground-subtlest opacity-70"
@@ -230,7 +230,7 @@ const ReplayDisclosure: FC<ReplayDisclosureProps> = (props) => {
         ) : collapsible ? (
           <ChevronRight
             className={cn(
-              "size-[18px] shrink-0 text-foreground-subtlest opacity-70 transition-transform",
+              "cute-replay-chevron size-[18px] shrink-0",
               open ? "rotate-90" : "rotate-0"
             )}
             data-testid="replay-chevron"

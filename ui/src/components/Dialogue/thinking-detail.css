@@ -255,27 +255,61 @@
   text-align: center;
 }
 
+/* 终答收束箭头：常显弱、spring 旋转 */
+.cute-replay-chevron {
+  color: var(--apple-label-2);
+  opacity: 0.6;
+  transition:
+    transform var(--duration-dropdown) var(--ease-spring),
+    opacity var(--duration-base) var(--ease-out);
+}
+
+button:hover .cute-replay-chevron,
+button:focus-visible .cute-replay-chevron {
+  opacity: 1;
+}
+
 .cute-new-message-pill {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 32px;
-  padding: 0 var(--space-3);
+  height: 36px;
+  padding: 0 14px;
   border-radius: var(--radius-full);
   border: 1px solid var(--apple-separator);
-  background: var(--apple-bg-elevated-2);
+  /* 浮在内容之上是真重叠层：玻璃材质只用在这里 */
+  background: color-mix(in srgb, var(--apple-bg-elevated-2) 72%, transparent);
+  backdrop-filter: saturate(180%) blur(20px);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
   color: var(--apple-label);
   font: 500 var(--apple-text-sm) / 1 var(--font-ui);
-  box-shadow: var(--shadow-sm);
+  box-shadow: var(--apple-rim), var(--apple-shadow-panel);
   cursor: pointer;
   transition:
-    background var(--duration-base) var(--ease-out),
+    opacity var(--duration-dropdown) var(--ease-spring),
+    transform var(--duration-dropdown) var(--ease-spring),
     border-color var(--duration-base) var(--ease-out);
 }
 
+@starting-style {
+  .cute-new-message-pill {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
 .cute-new-message-pill:hover {
-  background: var(--apple-bg-grouped);
   border-color: var(--apple-separator-strong);
+}
+
+.cute-new-message-pill:active {
+  transform: scale(0.97);
+  transition-duration: var(--duration-press);
+}
+
+.cute-new-message-pill:focus-visible {
+  outline: none;
+  box-shadow: var(--p-focus-ring), var(--apple-shadow-panel);
 }
 
 /* Stable shimmer for process / thinking text — shared by 深度思考 & 步骤执行 */
@@ -319,6 +353,38 @@
   }
   100% {
     background-position: -120% 50%, 0 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cute-new-message-pill,
+  .cute-replay-chevron,
+  .cute-thinking-chevron {
+    transition: opacity 200ms ease;
+  }
+
+  .cute-new-message-pill:active,
+  .cute-thinking-trigger:active {
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .cute-new-message-pill {
+    background: var(--apple-bg-elevated-2);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}
+
+@media (prefers-contrast: more) {
+  .cute-thinking-chevron,
+  .cute-replay-chevron {
+    opacity: 1;
+  }
+
+  .cute-new-message-pill {
+    border-color: var(--apple-separator-strong);
   }
 }
 }

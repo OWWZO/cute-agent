@@ -542,3 +542,26 @@ bg-[var(--status-running-bg)] text-[var(--status-running-text)]
   former `global-legacy.css` kimi/zcode pipe, now deleted); shape values
   follow the ladders above. Chart/canvas colors read
   `--apple-*` via `lib/appleTokens.ts`.
+
+## 17. ChatView running state (2026-12-21)
+
+- Tool rows are a hairline list layer, never cards: status is triple-coded
+  (shape + color + human word) — running accent dot pulse, approval
+  (`pendingApproval`, frontend-mapped, protocol unchanged) orange pause,
+  ok green check, error red triangle + word, suspended gray minus.
+  Summary name is `--apple-label` 500, object `--apple-label-2`;
+  label-3 is decorative only (section 16 contrast rule).
+- Disclosure chevrons always visible at 45% (hover/focus/open 100%);
+  press scale(0.97) + focus ring. Expand uses interruptible grid-row
+  spring transition; entrance is spring translateY(4px)+fade, deduped.
+- Expanded IO is a code surface, not a card: hairline, grouped weak
+  fill, 11px radius, no shadow, inner code 8px concentric. Params /
+  result / error / raw sections have copy buttons; param keys use human
+  labels with raw key demoted; error red mixes danger with label.
+- Thinking sits below body, above background (label/label-2 mix, 400);
+  shimmer uses `--apple-sweep-*`; streaming rail takes accent border;
+  body selectable, click does not collapse; auto-collapse unchanged.
+  MoonSpinner unchanged.
+- Glass only where layers overlap: back-to-bottom pill, approval dock.
+  Stop is 36px danger-soft, press 0.97. Three signals cover running
+  surfaces (gentle reduced-motion, solid pill, contrast borders).
