@@ -1,4 +1,5 @@
 import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
 import { copyToClipboard } from "@/utils";
 import {
   BookOpenText,
@@ -344,14 +345,14 @@ function FileRecordRow(props: {
               )}
             </>
           )}
-          <button
+          <Button variant="danger-ghost" size="icon-xs"
             type="button"
             onClick={() => onDelete(file.id)}
             className="flex h-7 w-7 items-center justify-center rounded-md text-chat-text-muted transition-colors hover:bg-danger-soft hover:text-danger"
             title="删除"
           >
             <Trash2 className="h-3.5 w-3.5" />
-          </button>
+          </Button>
         </div>
       </div>
       <div className="mt-2 flex flex-wrap items-center gap-2 pl-10 text-ui-sm text-chat-text-muted">
@@ -554,13 +555,13 @@ function SideDrawer(props: {
           </div>
           <div className="flex shrink-0 items-center gap-1">
             {headerExtra}
-            <button
+            <Button variant="ghost" size="icon-sm"
               type="button"
               onClick={onClose}
               className="flex h-8 w-8 items-center justify-center rounded-lg text-chat-text-muted transition hover:bg-chat-surface-soft hover:text-chat-text"
             >
               <X className="h-4 w-4" />
-            </button>
+            </Button>
           </div>
         </div>
         <div className="mrag-drawer-body min-h-0 flex-1 overflow-y-auto">
@@ -789,28 +790,28 @@ export function WorkspaceMRagView(props: WorkspaceMRagViewProps) {
                     />
                     {!querying ? (
                       <div className="mt-8 flex items-center gap-1 text-chat-text-muted">
-                        <button
+                        <Button variant="ghost" size="icon-sm"
                           type="button"
                           onClick={handleCopyAnswer}
                           className="flex h-8 w-8 items-center justify-center rounded-lg transition hover:bg-chat-surface-soft hover:text-chat-text"
                           title={copied ? "已复制" : "复制"}
                         >
                           <Copy className="h-4 w-4" />
-                        </button>
-                        <button
+                        </Button>
+                        <Button variant="ghost" size="icon-sm"
                           type="button"
                           className="flex h-8 w-8 items-center justify-center rounded-lg transition hover:bg-chat-surface-soft hover:text-chat-text"
                           title="有用"
                         >
                           <ThumbsUp className="h-4 w-4" />
-                        </button>
-                        <button
+                        </Button>
+                        <Button variant="ghost" size="icon-sm"
                           type="button"
                           className="flex h-8 w-8 items-center justify-center rounded-lg transition hover:bg-chat-surface-soft hover:text-chat-text"
                           title="无用"
                         >
                           <ThumbsDown className="h-4 w-4" />
-                        </button>
+                        </Button>
                       </div>
                     ) : null}
                   </article>
@@ -920,7 +921,7 @@ export function WorkspaceMRagView(props: WorkspaceMRagViewProps) {
               />
               <div className="mt-1 flex items-center justify-between gap-2 px-1">
                 <div className="flex min-w-0 items-center gap-1.5">
-                  <button
+                  <Button variant="ghost" size="sm"
                     type="button"
                     onClick={() => setIsEvidenceOpen(true)}
                     className="inline-flex h-8 max-w-[180px] items-center gap-1.5 truncate rounded-full bg-chat-surface-soft px-2.5 text-ui-sm text-chat-text-muted transition hover:text-chat-text"
@@ -936,9 +937,9 @@ export function WorkspaceMRagView(props: WorkspaceMRagViewProps) {
                         ? `${files.length} 份资料`
                         : "未选知识源"}
                     </span>
-                  </button>
+                  </Button>
                   {queryRawChunks.length > 0 ? (
-                    <button
+                    <Button variant="ghost" size="sm"
                       type="button"
                       onClick={() => setShowDebug((value) => !value)}
                       className={cn(
@@ -950,21 +951,21 @@ export function WorkspaceMRagView(props: WorkspaceMRagViewProps) {
                     >
                       <DatabaseZap className="h-3 w-3" />
                       调试
-                    </button>
+                    </Button>
                   ) : null}
                 </div>
                 <div className="flex items-center gap-2">
                   {querying ? (
-                    <button
+                    <Button variant="ghost" size="sm"
                       type="button"
                       onClick={onStopQuery}
                       className="inline-flex h-9 items-center gap-1.5 rounded-full border border-chat-border px-3.5 text-ui-caption font-medium text-chat-text-soft transition hover:bg-chat-surface-soft"
                     >
                       <Square className="h-3.5 w-3.5" />
                       停止
-                    </button>
+                    </Button>
                   ) : (
-                    <button
+                    <Button variant="plain" size="icon"
                       type="button"
                       onClick={handleSubmit}
                       disabled={!selectedKnowledgeBase || !question.trim()}
@@ -973,7 +974,7 @@ export function WorkspaceMRagView(props: WorkspaceMRagViewProps) {
                       aria-label="开始提问"
                     >
                       <SendHorizontal className="h-4 w-4" />
-                    </button>
+                    </Button>
                   )}
                 </div>
               </div>

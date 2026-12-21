@@ -25,6 +25,8 @@ const buttonVariants = cva(
           "border-action bg-action text-text-on-accent shadow-[0_1px_2px_rgba(0,122,255,0.24)] hover:border-action-hover hover:bg-action-hover",
         "action-outline":
           "border-line-strong bg-surface-raised text-text [box-shadow:var(--shadow-xs)] hover:bg-surface-sunken hover:text-text",
+        plain:
+          "hover:shadow-[inset_0_0_0_999px_var(--apple-fill-2)]",
         "danger-ghost":
           "text-danger hover:bg-muted hover:text-danger",
       },

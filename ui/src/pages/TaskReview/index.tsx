@@ -382,14 +382,14 @@ export default function TaskReviewPage({ embedded = false }: { embedded?: boolea
       <div className="relative mx-auto w-full max-w-[var(--container-content)] px-4 pb-16 pt-7 sm:px-6 sm:pt-10">
         <header className="mb-7 flex flex-wrap items-start justify-between gap-4 px-1">
           <div>
-            {embedded ? null : (<button
+            {embedded ? null : (<Button variant="plain" size="sm"
               type="button"
               onClick={() => navigate(ROUTES.HOME)}
               className="mb-5 inline-flex h-9 items-center gap-1.5 rounded-full bg-chat-surface/65 px-3 text-ui-caption font-medium text-chat-text-soft shadow-xs ring-1 ring-chat-border transition hover:bg-chat-surface hover:text-chat-text"
             >
               <ArrowLeft className="size-4" />
               返回对话
-            </button>)}
+            </Button>)}
             <div className="flex items-center gap-2 text-ui-sm font-medium text-chat-text-muted">
               <ClipboardCheck className="size-4" />
               任务复盘

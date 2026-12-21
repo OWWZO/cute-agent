@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from "react";
+import { Button } from "@/components/ui/button";
 import type { KeyboardEvent } from "react";
 import { Link } from "react-router-dom";
 import { cn } from "@/lib/utils";
@@ -229,7 +230,7 @@ const WorkspaceImageGeneration: CuteType.FC<WorkspaceImageGenerationProps> = ({e
             <ArrowLeft className="h-4 w-4" />
           </Link>
         ) : null}
-        <button
+        <Button variant="plain" size="icon"
           type="button"
           onClick={() => setShowSettings((v) => !v)}
           className={cn(
@@ -241,7 +242,7 @@ const WorkspaceImageGeneration: CuteType.FC<WorkspaceImageGenerationProps> = ({e
           title="设置"
         >
           <Settings className="h-4 w-4" />
-        </button>
+        </Button>
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto">
@@ -256,14 +257,14 @@ const WorkspaceImageGeneration: CuteType.FC<WorkspaceImageGenerationProps> = ({e
           {/* capsule composer */}
           <div className="mt-6">
             <div className="flex items-center gap-2 rounded-full border border-line bg-surface-raised px-2 py-1.5 shadow-md">
-              <button
+              <Button variant="ghost" size="icon"
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
                 className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-text-muted transition hover:bg-surface-sunken hover:text-text"
                 title="上传参考图"
               >
                 <Paperclip className="h-4.5 w-4.5" />
-              </button>
+              </Button>
               <input
                 ref={fileInputRef}
                 type="file"
@@ -288,16 +289,16 @@ const WorkspaceImageGeneration: CuteType.FC<WorkspaceImageGenerationProps> = ({e
               />
               <div className="flex shrink-0 items-center gap-1.5 pr-0.5">
                 {messages.length > 0 ? (
-                  <button
+                  <Button variant="ghost" size="sm"
                     type="button"
                     onClick={clearMessages}
                     className="hidden h-9 items-center gap-1 rounded-full px-2.5 text-ui-sm text-text-muted transition hover:bg-surface-sunken hover:text-text sm:inline-flex"
                     title="清空会话"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
-                  </button>
+                  </Button>
                 ) : null}
-                <button
+                <Button variant="plain" size="icon"
                   type="button"
                   onClick={() => void handleSend()}
                   disabled={!prompt.trim() || isGenerating}
@@ -310,7 +311,7 @@ const WorkspaceImageGeneration: CuteType.FC<WorkspaceImageGenerationProps> = ({e
                   ) : (
                     <ArrowUp className="h-4 w-4" />
                   )}
-                </button>
+                </Button>
               </div>
             </div>
 
@@ -372,20 +373,20 @@ const WorkspaceImageGeneration: CuteType.FC<WorkspaceImageGenerationProps> = ({e
                       </div>
                     ) : null}
                     <div className="absolute inset-0 flex flex-col items-center justify-center gap-1 bg-black/50 opacity-0 transition group-hover:opacity-100">
-                      <button
+                      <Button variant="plain" size="xs"
                         type="button"
                         onClick={() => openEditor(item.id)}
                         className="rounded-full bg-white px-2 py-0.5 text-ui-xs font-medium text-text"
                       >
                         涂抹
-                      </button>
-                      <button
+                      </Button>
+                      <Button variant="plain" size="xs"
                         type="button"
                         onClick={() => removeImage(item.id)}
                         className="rounded-full bg-danger px-2 py-0.5 text-ui-xs font-medium text-text-on-accent"
                       >
                         移除
-                      </button>
+                      </Button>
                     </div>
                   </div>
                 ))}
@@ -408,7 +409,7 @@ const WorkspaceImageGeneration: CuteType.FC<WorkspaceImageGenerationProps> = ({e
                 <h2 className="text-ui-xl font-semibold tracking-[-0.02em] text-text">
                   我的图片
                 </h2>
-                <button
+                <Button variant="plain" size="sm"
                   type="button"
                   onClick={() => void loadHistory(1, true)}
                   className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface-raised px-3 py-1.5 text-ui-sm font-medium text-text-muted transition hover:text-text"
@@ -417,7 +418,7 @@ const WorkspaceImageGeneration: CuteType.FC<WorkspaceImageGenerationProps> = ({e
                     className={cn("h-3.5 w-3.5", historyLoading && "animate-spin")}
                   />
                   刷新
-                </button>
+                </Button>
               </div>
 
               {isGenerating ? (
@@ -447,7 +448,7 @@ const WorkspaceImageGeneration: CuteType.FC<WorkspaceImageGenerationProps> = ({e
                     ))}
                   </div>
                   {historyBatches.length < historyTotal ? (
-                    <button
+                    <Button variant="plain" size="sm"
                       type="button"
                       onClick={() => void loadHistory(historyPageNo + 1, false)}
                       disabled={historyLoadingMore}
@@ -460,7 +461,7 @@ const WorkspaceImageGeneration: CuteType.FC<WorkspaceImageGenerationProps> = ({e
                         )}
                       />
                       {historyLoadingMore ? "加载中..." : "加载更多"}
-                    </button>
+                    </Button>
                   ) : null}
                 </>
               ) : null}
@@ -486,13 +487,13 @@ const WorkspaceImageGeneration: CuteType.FC<WorkspaceImageGenerationProps> = ({e
                   模型与输出参数
                 </div>
               </div>
-              <button
+              <Button variant="ghost" size="icon-sm"
                 type="button"
                 onClick={() => setShowSettings(false)}
                 className="flex h-8 w-8 items-center justify-center rounded-md text-text-muted hover:bg-surface-sunken"
               >
                 <X className="h-4 w-4" />
-              </button>
+              </Button>
             </div>
             <div className="space-y-4 overflow-y-auto p-4">
               <label className="block">
@@ -547,22 +548,22 @@ const WorkspaceImageGeneration: CuteType.FC<WorkspaceImageGenerationProps> = ({e
               </span>
             </div>
             <div className="flex items-center gap-2">
-              <button
+              <Button variant="plain" size="sm"
                 type="button"
                 onClick={clearCurrentMask}
                 className="inline-flex items-center gap-1.5 rounded-md bg-white/10 px-3 py-1.5 text-ui-caption text-white/80 transition hover:bg-white/20"
               >
                 <Trash2 className="h-3.5 w-3.5" />
                 清除涂抹
-              </button>
-              <button
+              </Button>
+              <Button variant="plain" size="sm"
                 type="button"
                 onClick={closeEditor}
                 className="inline-flex items-center gap-1.5 rounded-md bg-action px-4 py-1.5 text-ui-caption font-medium text-text-on-accent transition hover:bg-action/90"
               >
                 <Sparkles className="h-3.5 w-3.5" />
                 完成编辑
-              </button>
+              </Button>
             </div>
           </div>
 

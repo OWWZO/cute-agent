@@ -775,6 +775,30 @@ body {
 .dark ::selection {
   background: rgba(10, 132, 255, 0.36);
 }
+@layer base {
+  /* Native <button> fallback: zero-specificity :where() inside the base
+     layer, so Tailwind utilities, component CSS and legacy classes that a
+     button already carries always win over this floor. */
+  :where(button) {
+    font: inherit;
+    letter-spacing: inherit;
+  }
+  :where(button:not(:disabled)) {
+    cursor: pointer;
+  }
+  :where(button:disabled) {
+    cursor: not-allowed;
+  }
+  @media (hover: hover) {
+    /* Inset overlay instead of background-color: tints transparent,
+       filled and image buttons alike without replacing their own bg.
+       Buttons rendered by ui/Button carry data-slot and have their own
+       variant hover, so they are excluded to avoid double feedback. */
+    :where(button:not(:disabled):not([data-slot="button"])):hover {
+      box-shadow: inset 0 0 0 999px var(--apple-fill-2);
+    }
+  }
+}
 :focus-visible {
   outline: none;
   box-shadow: var(--p-focus-ring);
@@ -787,7 +811,8 @@ button:not(:disabled),
   -webkit-tap-highlight-color: transparent;
   transition: background-color 160ms var(--ease-out-quart),
     color 160ms var(--ease-out-quart), border-color 160ms var(--ease-out-quart),
-    opacity 160ms var(--ease-out-quart), transform 100ms ease-out;
+    opacity 160ms var(--ease-out-quart), box-shadow 160ms var(--ease-out-quart),
+    transform 100ms ease-out;
 }
 button:not(:disabled):active,
 [role="button"]:active,

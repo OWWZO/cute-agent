@@ -928,14 +928,14 @@ const CapabilityLibrary: CuteType.FC<Props> = ({ embedded }) => {
               {completionValues.length ? (
                 <div className="mt-2 flex flex-wrap gap-1.5">
                   {completionValues.map((value) => (
-                    <button
+                    <Button variant="outline" size="xs"
                       key={value}
                       type="button"
                       className="rounded-full border border-chat-border px-2 py-1 font-mono text-ui-xs"
                       onClick={() => setCompletionValue(value)}
                     >
                       {value}
-                    </button>
+                    </Button>
                   ))}
                 </div>
               ) : null}
