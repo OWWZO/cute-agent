@@ -15,7 +15,7 @@ import java.util.Map;
  * <p>账本终态与子行关闭由 {@code 20261206_cleanup_orphan_runs_3054_3055.sql} 负责。
  * 本工具在结算前调用，规则与 {@code WorkingMemoryReplayService} 一致：</p>
  * <ul>
- *   <li>该 run 已有投影行 → 跳过；</li>
+ *   <li>该 run 已有完整投影行 → 跳过；残缺投影 → 在同一事务内清掉重建；</li>
  *   <li>同一会话已有更新的 run → 跳过（避免把过期内容追加到新 run 之后）；</li>
  *   <li>否则按 llm/tool invocation 重建 user / assistant / tool 消息。</li>
  * </ul>
@@ -56,15 +56,24 @@ public final class RepairHistoricalRuns {
     }
 
     private static void repair(Connection connection, long runId) throws SQLException {
+        // 每个 run 独立事务：turn 与 messages 要么一起落库，要么一起回滚；
+        // 中途失败不会留下残缺投影，重跑也不会因为“已有投影”而跳过。
+        connection.setAutoCommit(false);
+        try {
+            repairInTransaction(connection, runId);
+            connection.commit();
+        } catch (SQLException | RuntimeException e) {
+            connection.rollback();
+            throw e;
+        } finally {
+            connection.setAutoCommit(true);
+        }
+    }
+
+    private static void repairInTransaction(Connection connection, long runId) throws SQLException {
         RunRow run = loadRun(connection, runId);
         if (run == null) {
             System.out.println("run " + runId + ": not found, skip");
-            return;
-        }
-        if (count(connection,
-                "SELECT COUNT(*) FROM ai_agent_working_memory_message WHERE run_id = ? AND deleted = 0",
-                runId) > 0) {
-            System.out.println("run " + runId + ": working memory already exists, skip replay");
             return;
         }
         if (count(connection,
@@ -79,10 +88,51 @@ public final class RepairHistoricalRuns {
             System.out.println("run " + runId + ": ledger has no messages, skip replay");
             return;
         }
+        Long existingTurnId = findTurnId(connection, runId);
+        int existingMessages = count(connection,
+                "SELECT COUNT(*) FROM ai_agent_working_memory_message "
+                        + "WHERE run_id = ? AND memory_scope = 'main' AND deleted = 0",
+                runId);
+        if (existingTurnId != null && existingMessages == messages.size()) {
+            System.out.println("run " + runId + ": working memory already complete, skip replay");
+            return;
+        }
+        if (existingTurnId != null || existingMessages > 0) {
+            // 旧版本非事务写入留下的残缺投影：清掉重建，而不是因为“存在行”就跳过。
+            deletePartialProjection(connection, runId);
+            System.out.println("run " + runId + ": repairing partial working memory projection");
+        }
         long turnId = insertTurn(connection, run, messages.size());
         insertMessages(connection, run, turnId, messages);
         System.out.println("run " + runId + ": replayed " + messages.size()
                 + " messages into turn " + turnId);
+    }
+
+    private static Long findTurnId(Connection connection, long runId) throws SQLException {
+        try (PreparedStatement statement = connection.prepareStatement(
+                "SELECT id FROM ai_agent_working_memory_turn "
+                        + "WHERE run_id = ? AND memory_scope = 'main' AND deleted = 0 "
+                        + "ORDER BY id DESC LIMIT 1")) {
+            statement.setLong(1, runId);
+            try (ResultSet rs = statement.executeQuery()) {
+                return rs.next() ? rs.getLong(1) : null;
+            }
+        }
+    }
+
+    private static void deletePartialProjection(Connection connection, long runId) throws SQLException {
+        try (PreparedStatement statement = connection.prepareStatement(
+                "DELETE FROM ai_agent_working_memory_message "
+                        + "WHERE run_id = ? AND memory_scope = 'main'")) {
+            statement.setLong(1, runId);
+            statement.executeUpdate();
+        }
+        try (PreparedStatement statement = connection.prepareStatement(
+                "DELETE FROM ai_agent_working_memory_turn "
+                        + "WHERE run_id = ? AND memory_scope = 'main'")) {
+            statement.setLong(1, runId);
+            statement.executeUpdate();
+        }
     }
 
     private static RunRow loadRun(Connection connection, long runId) throws SQLException {

@@ -90,7 +90,7 @@ HTML 直连下载优先；下载阶段失败（403/404/401/402/5xx、超时、�
 
 全部 Reader 失败时，下载类失败保留原始 HTTP/传输错误码、状态码、`stage=download` 和 `upstreamStatus`，仅在 `details` 中增加 `readerFallback`、`readerProvidersTried` 和 `readerFallbackAttempts`；正文提取为空仍返回 `422 CONTENT_EXTRACTION_FAILED`，并带提取诊断和 Reader 尝试记录。成功结果在 metadata 中记录 `readerFallback=true` 和实际 `readerProvider`；下载失败后由 Reader 兜底成功时还记录 `originalError`（原状态码、`errorCode`、`stage`、`upstreamStatus`、`message`），正文提取为空后兜底成功时保留 `originalExtractor`。
 
-Java 侧对 `CONTENT_EXTRACTION_FAILED` 的 `hint` 会明确提示：页面可能是 JavaScript 动态渲染，不要重复 WebFetch 同一地址；应使用 Bash 在沙箱内打开浏览器，或改用 `browser`/`agent_browser` 工具，仍失败再换信息源。
+Java 侧对 `CONTENT_EXTRACTION_FAILED` 的 `hint` 会明确提示：页面可能是 JavaScript 动态渲染，不要重复 WebFetch 同一地址；应使用 `exec_command` 在沙箱内打开浏览器，或改用 `browser`/`agent_browser` 工具，仍失败再换信息源。
 
 ## 文档读取 provider 错误码
 
@@ -129,7 +129,7 @@ Java 侧对 `CONTENT_EXTRACTION_FAILED` 的 `hint` 会明确提示：页面可�
 
 `provider` 是该路由的首选 provider；`providersTried` 按实际尝试顺序列出链上的 provider，`attempts` 与之一一对应。全部 provider 都未配置时，顶层 `errorCode` 为 `DOCUMENT_PROVIDER_NOT_CONFIGURED`。
 
-Java 侧把这两个错误统一映射为 `document_provider_failed`，`retryable=false`，并给出一句“用 Bash 下载到 workspace，再用对应 reader 阅读”的提示。provider 失败不写目标 Origin 的熔断状态。
+Java 侧把这两个错误统一映射为 `document_provider_failed`，`retryable=false`，并给出一句“用 `exec_command` 下载到 workspace，再用对应 reader 阅读”的提示。provider 失败不写目标 Origin 的熔断状态。
 
 ## 响应体契约
 

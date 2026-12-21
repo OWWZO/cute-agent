@@ -19,6 +19,7 @@ from cute_tool.util.prompt_util import get_prompt
 from cute_tool.model.context import RequestIdCtx
 from cute_tool.model.research import ResearchAction
 from cute_tool.tool.search_component.source_ledger import normalize_url
+from cute_tool.tool.search_component.time_filter import current_date_context
 from cute_tool.util.log_util import timer
 
 
@@ -33,10 +34,11 @@ async def query_decompose(query: str, **kwargs):
     model = (
         os.getenv("QUERY_DECOMPOSE_MODEL") or os.getenv("DEFAULT_MODEL") or "gpt-4.1"
     )
-    current_date = time.strftime("%Y-%m-%d", time.localtime())
+    current_date, current_timezone = current_date_context()
     prompt = get_prompt("deepsearch")["chapter_structure_prompt"].format(
         query=query,
         current_date=current_date,
+        current_timezone=current_timezone,
         max_queries=os.getenv("QUERY_DECOMPOSE_MAX_SIZE", 5),
         max_search_queries=os.getenv("CHAPTER_SEARCH_QUERY_MAX_SIZE", 3),
     )

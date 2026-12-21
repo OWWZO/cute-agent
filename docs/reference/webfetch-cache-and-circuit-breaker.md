@@ -96,7 +96,7 @@ PDF/Office/CSV 成功结果和其他网页一样写入 Java 页面缓存；缓�
 
 ### DeepSearch 运行级缓存
 
-DeepSearch 的显式 URL 抓取（初始 URL、候选取证链接和 Reviewer 的 `fetch_url`）通过 `UrlFetchCache` 调用同一个 `WebFetcher(url_validator=UrlSafetyValidator())`：PDF/Office 路由和 HTML 失败后的 Reader 链与普通 WebFetch 共用，但初始 URL 在交给第三方 provider 前必须通过公网地址校验；第三方 provider 自行跟随重定向，无法沿用直连的逐跳校验，这是已知残余风险。`UrlFetchCache` 在单次 DeepSearch 运行内按规范化 URL 缓存成功与失败结果，并用 per-URL `asyncio.Lock` 合并并发章节的同一 URL 抓取；每次 `DeepSearch.run()` 重新创建，不跨运行持久化，也不与 Java 进程级 `WebFetchPageCache` 共享。搜索结果正文解析路径 `SearchBase.parser` 是另一条批量轻量路径，不走 `UrlFetchCache`。
+DeepSearch 的搜索结果补抓与显式 URL 抓取（初始 URL、候选取证链接和 Reviewer 的 `fetch_url`）都通过 `UrlFetchCache` 调用同一个 `WebFetcher(url_validator=UrlSafetyValidator())`：provider 正文足够且无截断标记时直接复用；正文为空、过短或带截断标记时，所有对应搜索结果 URL 都经这条链补抓。PDF/Office 路由和 HTML 失败后的 Reader 链与普通 WebFetch 共用，但初始 URL 在交给第三方 provider 前必须通过公网地址校验；第三方 provider 自行跟随重定向，无法沿用直连的逐跳校验，这是已知残余风险。`UrlFetchCache` 在单次 DeepSearch 运行内按规范化 URL 缓存成功与失败结果，并用 per-URL `asyncio.Lock` 合并并发章节的同一 URL 抓取；每次 `DeepSearch.run()` 重新创建，不跨运行持久化，也不与 Java 进程级 `WebFetchPageCache` 共享。
 
 ## 默认值与不变量
 
@@ -106,7 +106,7 @@ DeepSearch 的显式 URL 抓取（初始 URL、候选取证链接和 Reviewer �
 - 文档 provider 路由失败与 HTML 提取失败（422）不写目标 Origin 的熔断状态；Reader 兜底成功按成功重置，全部失败且保留原始网络类下载错误时沿用原有网络失败计数。
 - Reader 回退成功时 `metadata.originalError` 只保留直连失败诊断，不参与 Java 侧工具失败判定；顶层 `ok=true`、`status=200` 且正文非空的结果保持成功，不被其中的 403 / 连接失败文案染红。
 - 403、内容提取失败、代理失败有不同用户可见语义。
-- 200 但只返回 JS 空壳、登录页、Cookie 墙或导航内容时不做自动判定；由 WebFetch 工具描述引导模型用 Bash 沙箱浏览器复核。
+- 200 但只返回 JS 空壳、登录页、Cookie 墙或导航内容时不做自动判定；由 WebFetch 工具描述引导模型用 `exec_command` 沙箱浏览器复核。
 - 熔断状态不能跨 origin 串扰。
 - 进程重启后缓存和熔断状态重置。
 - 本版不校验文档 provider 返回内容是否为登录页，也不做文件头探测。

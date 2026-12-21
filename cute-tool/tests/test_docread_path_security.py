@@ -3,7 +3,7 @@ import unittest
 import tempfile
 from pathlib import Path
 
-from cute_tool.tool.docread.paths import (
+from cute_tool.tool.docread.service import (
     _safe_segment,
     resolve_input_path,
 )

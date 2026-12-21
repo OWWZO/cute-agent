@@ -11,6 +11,9 @@ from urllib.parse import urlsplit
 from cute_tool.model.document import Doc
 from cute_tool.model.protocal import WebFetchRequest
 from cute_tool.tool.search_component.source_ledger import normalize_url
+from cute_tool.tool.search_component.time_filter import (
+    normalize_published_date,
+)
 from cute_tool.tool.web_fetcher import WebFetcher
 
 
@@ -114,6 +117,7 @@ class UrlFetchCache:
                 raise UrlSafetyError(str(exc)) from exc
 
             final_url = normalize_url(result.final_url)
+            metadata = result.metadata if isinstance(result.metadata, dict) else {}
             doc = Doc(
                 doc_type="web_page",
                 content=result.content,
@@ -125,6 +129,18 @@ class UrlFetchCache:
                     "original_url": normalized,
                     "final_url": final_url,
                     "parent_url": normalize_url(parent_url),
+                    "content_source": result.content_source,
+                    "content_format": result.content_format,
+                    "word_count": result.word_count,
+                    "status_code": result.status_code,
+                    "publishedDate": normalize_published_date(
+                        metadata.get("publishedDate")
+                        or metadata.get("published_date")
+                    ),
+                    "author": str(metadata.get("author") or "").strip() or "unknown",
+                    "faviconUrl": metadata.get("faviconUrl")
+                    or metadata.get("favicon")
+                    or None,
                     "link_candidates": [
                         candidate.to_dict()
                         for candidate in result.link_candidates

@@ -8,9 +8,9 @@
 
 import json
 import os
-import time
 from json_repair import repair_json
 
+from cute_tool.tool.search_component.time_filter import current_date_context
 from cute_tool.util.llm_util import ask_llm
 from cute_tool.util.llm_util import resolve_openai_compat_env
 from cute_tool.util.prompt_util import get_prompt
@@ -23,6 +23,7 @@ async def search_reasoning(
     query: str,
     content: str,
     history_query_list: list = [],
+    date_scope: dict | None = None,
 ):
     """基于已检索内容推理：是否足够回答 / 还需搜什么。返回结构化 dict。"""
     if not request_id or not query or not content:
@@ -30,12 +31,15 @@ async def search_reasoning(
 
     llm_config = resolve_openai_compat_env("DEEPSEARCH")
     model = os.getenv("SEARCH_REASONING_MODEL", "gpt-4.1")
+    current_date, current_timezone = current_date_context()
     prompt = get_prompt("deepsearch")["reasoning_prompt"]
     prompt_content = prompt.format(
         query=query,
         sub_queries=history_query_list,
         content=content,
-        date=time.strftime("%Y年%m月%d日 %H时%M分%S秒", time.localtime()),
+        date=current_date,
+        timezone=current_timezone,
+        date_scope=json.dumps(date_scope or {}, ensure_ascii=False),
     )
     content = ""
     async for chunk in ask_llm(

@@ -33,7 +33,7 @@ def test_image_ocr_validates_extension_and_empty():
 def test_docread_finds_persistent_file_store_after_release_switch(
     monkeypatch, tmp_path
 ):
-    from cute_tool.tool.docread.paths import resolve_input_path
+    from cute_tool.tool.docread.service import resolve_input_path
 
     persistent_root = tmp_path / "data" / "file_db_dir"
     session_root = persistent_root / "session-release-switch"

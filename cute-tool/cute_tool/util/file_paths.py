@@ -18,9 +18,3 @@ UPLOAD_DIR = Path(
 KNOWLEDGE_DIR = Path(
     os.getenv("CUTE_DOCGEN_KNOWLEDGE_DIR") or (CUTE_DOCGEN_HOME / "knowledge")
 )
-
-for _p in (UPLOAD_DIR, KNOWLEDGE_DIR):
-    try:
-        _p.mkdir(parents=True, exist_ok=True)
-    except OSError:
-        pass
