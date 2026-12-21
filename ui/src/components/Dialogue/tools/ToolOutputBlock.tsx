@@ -1,4 +1,6 @@
 import { useMemo, useState } from "react";
+import { InlineError } from "@/components/ui/alert";
+import { ToolCopyButton } from "./ToolCopyButton";
 import { ToolJsonBlock, parseToolJson } from "./ToolJsonBlock";
 import { clampOutputLines } from "./toolOutputLimit";
 
@@ -57,13 +59,16 @@ export function ToolOutputBlock({
 
   if (trimmedError) {
     return (
-      <section className="kimi-tool-section">
-        <h4 className="kimi-tool-section-title">错误</h4>
+      <section className="cute-tool-section">
+        <div className="cute-tool-section-head">
+          <h4 className="cute-tool-section-title">错误</h4>
+          <ToolCopyButton text={trimmedError} label="错误" />
+        </div>
         <div
-          className="kimi-tool-detail kimi-tool-section-body is-error"
+          className="cute-tool-detail cute-tool-section-body is-error"
           data-testid="tool-output-error"
         >
-          <div className="kimi-tool-section-error">{trimmedError}</div>
+          <InlineError className="whitespace-pre-wrap break-words text-ui-base leading-[1.65] text-inherit">{trimmedError}</InlineError>
         </div>
       </section>
     );
@@ -74,21 +79,24 @@ export function ToolOutputBlock({
   }
 
   return (
-    <section className="kimi-tool-section">
-      <h4 className="kimi-tool-section-title">结果</h4>
+    <section className="cute-tool-section">
+      <div className="cute-tool-section-head">
+        <h4 className="cute-tool-section-title">结果</h4>
+        <ToolCopyButton text={outputText} label="结果" />
+      </div>
       <div
-        className="kimi-tool-detail kimi-tool-section-body"
+        className="cute-tool-detail cute-tool-section-body"
         data-testid="tool-output"
       >
         {jsonOutput ? (
           <ToolJsonBlock data={jsonOutput} />
         ) : (
-          <div className="kimi-tool-section-text">{windowed.text}</div>
+          <div className="cute-tool-section-text">{windowed.text}</div>
         )}
         {expanded || windowed.hiddenCount > 0 ? (
           <button
             type="button"
-            className="kimi-tool-section-more"
+            className="cute-tool-section-more"
             data-testid="tool-output-expand"
             onClick={() => setExpanded((value) => !value)}
           >

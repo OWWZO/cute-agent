@@ -1,4 +1,5 @@
 import { toast } from "sonner";
+import { InlineError } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { useBoolean } from "ahooks";
 import { MousePointerClick } from "lucide-react";
@@ -8,7 +9,7 @@ import { useHtmlElementPicker } from "@/hooks/useHtmlElementPicker";
 import { cn } from "@/lib/utils";
 import { useFilePreviewHeaderSlot } from "./filePreviewHeaderSlot";
 import Loading from "./Loading";
-import { Empty, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
+import { EmptyState } from "@/components/ui/empty-state";
 import MarkdownRenderer from "./MarkdownRenderer";
 
 interface HTMLRendererProps {
@@ -37,7 +38,7 @@ const HEADER_ICON_BTN_CLASS =
 
 /** 没有头部插槽时（对话区文件卡）浮在预览右上角的胶囊按钮样式 */
 const PILL_ICON_BTN_CLASS =
-  "h-7 w-7 shrink-0 rounded-full text-[var(--chat-text-soft)] hover:bg-[var(--chat-surface-muted)] hover:text-[var(--chat-text)]";
+  "h-7 w-7 shrink-0 rounded-full text-chat-text-soft hover:bg-chat-surface-muted hover:text-chat-text";
 
 /** 流式 HTML 的尾部节流间隔：避免每个 token 都重建 iframe srcDoc。 */
 const HTML_STREAM_FLUSH_INTERVAL_MS = 220;
@@ -263,14 +264,9 @@ const HTMLRenderer: CuteType.FC<HTMLRendererProps> = memo((props) => {
   }
 
   const renderMessage = (message: string) => (
-    <div
-      className={cn(
-        "flex h-full min-h-[320px] items-center justify-center p-6 text-[var(--color-danger)]",
-        className
-      )}
-    >
+    <InlineError className={cn("flex h-full min-h-[320px] items-center justify-center p-6 text-danger", className)}>
       {message}
-    </div>
+    </InlineError>
   );
 
   if (error) {
@@ -319,11 +315,7 @@ const HTMLRenderer: CuteType.FC<HTMLRendererProps> = memo((props) => {
 
   return (
     <div className={cn(className, "relative min-h-[240px]")}>
-      <Empty className="mt-32">
-        <EmptyHeader>
-          <EmptyTitle>暂无内容</EmptyTitle>
-        </EmptyHeader>
-      </Empty>
+      <EmptyState variant="compact" className="mt-32" title="暂无内容" />
     </div>
   );
 });

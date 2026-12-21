@@ -100,27 +100,27 @@ export function resolveFileStatusMeta(status: MRagFileStatus): FileStatusMeta {
     case "SUCCESS":
       return {
         label: "已完成",
-        className: "bg-[var(--status-success-bg)] text-[var(--status-success-text)]",
+        className: "bg-[var(--apple-status-success-bg)] text-[var(--apple-status-success-text)]",
       };
     case "FAILED":
       return {
         label: "失败",
-        className: "bg-[var(--status-failed-bg)] text-[var(--status-failed-text)]",
+        className: "bg-[var(--apple-status-failed-bg)] text-[var(--apple-status-failed-text)]",
       };
     case "RUNNING":
       return {
         label: "处理中",
-        className: "bg-[var(--status-running-bg)] text-[var(--status-running-text)]",
+        className: "bg-[var(--apple-status-running-bg)] text-[var(--apple-status-running-text)]",
       };
     case "PENDING":
       return {
         label: "排队中",
-        className: "bg-[var(--status-pending-bg)] text-[var(--status-pending-text)]",
+        className: "bg-[var(--apple-status-pending-bg)] text-[var(--apple-status-pending-text)]",
       };
     default:
       return {
         label: "未知",
-        className: "bg-[var(--status-neutral-bg)] text-[var(--status-neutral-text)]",
+        className: "bg-[var(--apple-status-neutral-bg)] text-[var(--apple-status-neutral-text)]",
       };
   }
 }

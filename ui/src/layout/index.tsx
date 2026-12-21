@@ -42,8 +42,8 @@ const Layout: CuteType.FC = memo(() => {
 
   return (
     <>
-      {/* antd message 自带 success 绿 / error 红；richColors 保住同等的信息辨识度 */}
-      <Toaster position="top-center" richColors />
+      {/* 中性浮层：状态靠图标与文案区分，不再整块染色 */}
+      <Toaster position="top-center" />
       <ConfirmDialogHost />
       {/* 暂时只有静态的 */}
       <ConstantProvider value={constants}>

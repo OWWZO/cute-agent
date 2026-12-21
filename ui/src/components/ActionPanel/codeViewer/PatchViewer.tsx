@@ -114,7 +114,7 @@ export const PatchViewer = memo(function PatchViewer({ patch, className }: Patch
   return (
     <div
       className={cn(
-        "relative h-full w-full overflow-hidden bg-[var(--chat-surface)]",
+        "relative h-full w-full overflow-hidden bg-chat-surface",
         className
       )}
       data-patch-viewer="diffs"
@@ -171,7 +171,7 @@ const PatchPlainTextFallback = memo(function PatchPlainTextFallback({
   return (
     <div
       className={cn(
-        "h-full w-full overflow-auto bg-[var(--chat-surface)]",
+        "h-full w-full overflow-auto bg-chat-surface",
         className
       )}
       data-patch-viewer="plain"
@@ -186,22 +186,22 @@ const PatchPlainTextFallback = memo(function PatchPlainTextFallback({
         <code>
           {rows.map((row, index) =>
             row.kind === "omitted" ? (
-              <span className="kimi-diff-omitted block" key={index}>
+              <span className="cute-diff-omitted block" key={index}>
                 已省略 {row.omittedLineCount} 行
               </span>
             ) : (
               <span
                 key={index}
                 className={cn(
-                  "kimi-diff-line",
-                  row.parts.kind === "added" && "kimi-diff-add",
-                  row.parts.kind === "removed" && "kimi-diff-del"
+                  "cute-diff-line",
+                  row.parts.kind === "added" && "cute-diff-add",
+                  row.parts.kind === "removed" && "cute-diff-del"
                 )}
               >
                 {row.parts.marker ? (
-                  <span className="kimi-diff-sign">{row.parts.marker}</span>
+                  <span className="cute-diff-sign">{row.parts.marker}</span>
                 ) : null}
-                <span className="kimi-diff-text">{row.parts.content}</span>
+                <span className="cute-diff-text">{row.parts.content}</span>
               </span>
             )
           )}

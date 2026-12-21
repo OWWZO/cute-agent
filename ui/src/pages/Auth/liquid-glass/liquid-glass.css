@@ -1,7 +1,7 @@
 /* Liquid Glass 登录页样式
  * 来源：liquid-glass-login-page/app/globals.css（原样迁移）
  * 关键约束：所有设计 token 限定在 .liquid-glass-scope 作用域内，
- * 不写入全局 :root，避免污染项目既有的 Editorial Tech / chat-* / kimi-* 体系。
+ * 不写入全局 :root，避免污染项目既有的 Editorial Tech / chat-* / cute-* 体系。
  *
  * 对 Card / Button / Input 的"换皮"通过 JSX className 里的同组工具类实现：
  * 项目的 cn 使用 clsx + tailwind-merge，会替换 cva 基类里的冲突属性。
@@ -10,31 +10,9 @@
 
 .liquid-glass-scope {
   /* ---- 源项目 :root token（amber 主色 + 玻璃质感），仅本作用域生效 ---- */
-  --background: oklch(0.98 0.02 85);
-  --foreground: oklch(0.35 0.02 220);
-  --card: oklch(1 0 0 / 0.7);
-  --card-foreground: oklch(0.35 0.02 220);
-  --popover: oklch(1 0 0 / 0.9);
-  --popover-foreground: oklch(0.35 0.02 220);
-  --primary: oklch(0.65 0.15 45);
-  --primary-foreground: oklch(1 0 0);
-  --secondary: oklch(0.75 0.12 50);
-  --secondary-foreground: oklch(0.35 0.02 220);
-  --muted: oklch(0.98 0.02 85);
-  --muted-foreground: oklch(0.35 0.02 220);
-  --accent: oklch(0.75 0.12 50);
-  --accent-foreground: oklch(1 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
   --destructive-foreground: oklch(1 0 0);
-  --border: oklch(0.9 0.01 85);
-  --input: oklch(1 0 0);
-  --ring: oklch(0.65 0.15 45 / 0.5);
 
-  --radius: 1rem;
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
+  /* radius ladder comes from global --radius-* (Apple shape layer) */
 
   /* 源页面字体为 next/font/google 的 Inter；
      此处复用项目已打包的 @fontsource-variable/inter，避免运行时网络请求。 */

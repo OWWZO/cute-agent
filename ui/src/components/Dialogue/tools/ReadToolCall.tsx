@@ -113,7 +113,7 @@ export const ReadToolCall = memo(function ReadToolCall({
       }
       secondary={
         parentDir && !isMcpResource ? (
-          <span className="kimi-tool-row-secondary" title={filePath}>
+          <span className="cute-tool-row-secondary" title={filePath}>
             {parentDir}
           </span>
         ) : undefined
@@ -134,8 +134,8 @@ export const ReadToolCall = memo(function ReadToolCall({
           onExpand={isMcpResource ? undefined : openSnippet}
         />
       ) : notice ? (
-        <div className="kimi-tool-detail kimi-tool-section-body">
-          <div className="kimi-tool-section-text" data-testid="read-inline-notice">
+        <div className="cute-tool-detail cute-tool-section-body">
+          <div className="cute-tool-section-text" data-testid="read-inline-notice">
             {notice}
           </div>
         </div>

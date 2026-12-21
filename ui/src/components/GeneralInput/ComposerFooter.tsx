@@ -134,7 +134,7 @@ export default function ComposerFooter({
           size="icon-sm"
           variant="ghost"
           disabled={disabled}
-          className="cute-composer-icon-button h-8 w-8 rounded-md border-0 bg-transparent text-foreground-subtle shadow-none ring-0 hover:bg-hover hover:text-foreground focus-visible:ring-3 focus-visible:ring-[var(--color-action-soft)]"
+          className="cute-composer-icon-button h-8 w-8 rounded-md border-0 bg-transparent text-foreground-subtle shadow-none ring-0 hover:bg-hover hover:text-foreground focus-visible:ring-3 focus-visible:ring-action-soft"
         />
 
         <BrowserRelayChip disabled={disabled} />
@@ -229,20 +229,20 @@ export default function ComposerFooter({
             <TooltipTrigger asChild>
               <button
                 type="button"
-                className="cute-composer-stop group relative flex size-8 max-sm:size-9 items-center justify-center rounded-full border border-destructive bg-surface p-0 text-destructive transition-[background-color,border-color,color,transform] duration-150 hover:bg-destructive hover:text-destructive-foreground active:scale-[0.92]"
+                className="cute-composer-stop group relative flex size-9 items-center justify-center rounded-full border border-destructive/40 bg-destructive/10 p-0 text-destructive transition-[background-color,border-color,color,transform] duration-150 hover:bg-destructive hover:text-destructive-foreground focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-destructive/30 active:scale-[0.97]"
                 onClick={(event) => {
                   event.preventDefault();
                   event.stopPropagation();
                   onStop();
                 }}
-                aria-label="停止"
+                aria-label="停止生成"
                 data-testid="composer-stop"
               >
                 <span className="block size-2.5 rounded-xs bg-current" />
               </button>
             </TooltipTrigger>
             <TooltipContent className={AI_CHAT_FLOATING_CLASS} side="top">
-              停止
+              停止生成
             </TooltipContent>
           </Tooltip>
         ) : null}

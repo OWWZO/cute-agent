@@ -24,7 +24,7 @@ export type KeyboardTypewriterProps = {
   className?: string;
   /**
    * Caret color class (Tailwind). Should be compatible with the surrounding text theme.
-   * Example: "bg-[var(--chat-text)]/60"
+   * Example: "bg-chat-text/60"
    */
   caretClassName?: string;
   caretWidthClassName?: string;
@@ -56,7 +56,7 @@ export function KeyboardTypewriter({
   text,
   texts,
   className,
-  caretClassName = "bg-[var(--chat-text)]/60",
+  caretClassName = "bg-chat-text/60",
   caretWidthClassName = "w-[3px]",
   caretHeightClassName = "h-[0.9em]",
   typingCaretAnimationClassName = "animate-pulse",
@@ -182,7 +182,7 @@ export function KeyboardTypewriter({
           <span
             aria-hidden="true"
             className={cn(
-              "inline-block ml-1 rounded-[1px]",
+              "inline-block ml-1 rounded-xs",
               caretWidthClassName,
               caretHeightClassName,
               caretClassName,

@@ -120,7 +120,6 @@ const LazyWorkspaceMRag = lazy(() => import("@/pages/WorkspaceMRag"));
 const LazyWorkspaceImageGeneration = lazy(
   () => import("@/pages/WorkspaceImageGeneration")
 );
-const LazyWorkspaceSop = lazy(() => import("@/pages/WorkspaceSop"));
 const LazySubAgentAdmin = lazy(() => import("@/pages/SubAgentAdmin"));
 const LazyModelAdmin = lazy(() => import("@/pages/ModelAdmin"));
 const LazyCapabilityLibrary = lazy(() => import("@/pages/CapabilityLibrary"));
@@ -129,6 +128,7 @@ const LazyFeaturedConversations = lazy(
   () => import("@/pages/FeaturedConversations")
 );
 const LazyChannelAdmin = lazy(() => import("@/pages/ChannelAdmin"));
+const LazyTaskReview = lazy(() => import("@/pages/TaskReview"));
 
 const WorkspaceLoading: CuteType.FC = () => (
   <Loading loading branded className="h-full min-h-[240px]" />
@@ -578,19 +578,12 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
     exit: { opacity: 0, transition: { duration: 0 } },
   };
 
+  // 欢迎态 chat 是唯一需要外层滚动的视图，其余视图（含机器人/复盘）
+  // 都由页面内部滚动，避免枚举漏项造成双滚动。
   const contentContainerClassName =
-    activeView === "chat" && canRenderChatView
-      ? "min-h-0 flex-1 overflow-hidden"
-      : activeView === "mrag" ||
-          activeView === "image-generation" ||
-          activeView === "sop" ||
-          activeView === "sub-agents" ||
-           activeView === "models" ||
-           activeView === "capabilities" ||
-           activeView === "tools" ||
-           activeView === "featured"
-        ? "min-h-0 flex-1 overflow-hidden"
-        : "min-h-0 flex-1 overflow-auto";
+    activeView === "chat" && !canRenderChatView
+      ? "min-h-0 flex-1 overflow-auto"
+      : "min-h-0 flex-1 overflow-hidden";
 
   useEffect(() => {
     // Session data loads after the app has completed its silent cookie refresh.
@@ -1384,13 +1377,13 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
   );
 
   return (
-    <div className="h-full w-full bg-[var(--page-gradient)] text-foreground">
+    <div className="h-full w-full bg-[var(--apple-bg)] text-foreground">
       <div className="flex h-full w-full">
         <div
           className={
             workspaceImmersive
               ? "w-0 min-w-0 overflow-hidden opacity-0 pointer-events-none transition-[width,opacity] duration-300"
-              : "hidden h-full w-[var(--chat-sidebar-width)] shrink-0 transition-[width,opacity] duration-300 lg:block"
+              : "hidden h-full w-[var(--apple-sidebar-width)] shrink-0 transition-[width,opacity] duration-300 lg:block"
           }
         >
           <ConversationSidebar {...sidebarSharedProps} />
@@ -1404,7 +1397,7 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
               aria-label="关闭侧边栏遮罩"
               onClick={closeMobileSidebar}
             />
-            <div className="absolute inset-y-0 left-0 flex w-[min(86vw,var(--chat-sidebar-width))] max-w-full shadow-2xl">
+            <div className="absolute inset-y-0 left-0 flex w-[min(86vw,var(--apple-sidebar-width))] max-w-full shadow-2xl">
               <ConversationSidebar
                 {...sidebarSharedProps}
                 onRequestClose={closeMobileSidebar}
@@ -1415,16 +1408,16 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
 
         <div className="relative flex min-w-0 flex-1 flex-col overflow-hidden">
           {!workspaceImmersive ? (
-            <div className="flex h-12 shrink-0 items-center gap-2 border-b border-[var(--chat-border)] bg-[var(--chat-nav)]/90 px-3 lg:hidden">
+            <div className="flex h-12 shrink-0 items-center gap-2 border-b border-chat-border bg-chat-nav/90 px-3 lg:hidden">
               <button
                 type="button"
                 onClick={() => setMobileSidebarOpen(true)}
-                className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-[var(--chat-text-soft)] transition-colors hover:bg-black/5 hover:text-[var(--chat-text)]"
+                className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-chat-text-soft transition-colors hover:bg-black/5 hover:text-chat-text"
                 aria-label="打开侧边栏"
               >
                 <Menu className="h-5 w-5" />
               </button>
-              <div className="min-w-0 flex-1 truncate text-[length:var(--content-font-size)] font-semibold tracking-[-0.01em] text-[var(--chat-text)]">
+              <div className="min-w-0 flex-1 truncate text-[length:var(--content-font-size)] font-semibold tracking-[-0.01em] text-chat-text">
                 Cute
               </div>
               <button
@@ -1435,7 +1428,7 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
                   setWorkspaceImmersive(false);
                   createNewChat();
                 }}
-                className="rounded-lg px-2.5 py-1.5 text-ui-caption font-medium text-[var(--chat-text-soft)] transition-colors hover:bg-black/5 hover:text-[var(--chat-text)]"
+                className="rounded-lg px-2.5 py-1.5 text-ui-caption font-medium text-chat-text-soft transition-colors hover:bg-black/5 hover:text-chat-text"
               >
                 新建
               </button>
@@ -1467,10 +1460,6 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
               <WorkspaceContent>
                 <LazyWorkspaceImageGeneration embedded />
               </WorkspaceContent>
-            ) : activeView === "sop" ? (
-              <WorkspaceContent>
-                <LazyWorkspaceSop embedded />
-              </WorkspaceContent>
             ) : activeView === "sub-agents" ? (
               <WorkspaceContent>
                 <LazySubAgentAdmin embedded />
@@ -1496,6 +1485,10 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
                   embedded
                   initialFeaturedId={featuredEntryId}
                 />
+              </WorkspaceContent>
+            ) : activeView === "task-review" ? (
+              <WorkspaceContent>
+                <LazyTaskReview embedded />
               </WorkspaceContent>
             ) : activeView === "channels" ? (
               <WorkspaceContent>
@@ -1538,7 +1531,7 @@ const Home: CuteType.FC<HomeProps> = memo(() => {
                       <Loading
                         loading
                         branded
-                        className="absolute inset-0 z-30 h-full bg-[var(--color-bg)]"
+                        className="absolute inset-0 z-30 h-full bg-cute-bg"
                       >
                         正在切换会话…
                       </Loading>

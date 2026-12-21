@@ -50,7 +50,7 @@ describe("ToolPreviewPanel navigation", () => {
       />
     );
 
-    expect(html).toContain("kimi-diff-wrap");
+    expect(html).toContain("cute-diff-wrap");
     expect(html).toContain("src/a.ts");
   });
 

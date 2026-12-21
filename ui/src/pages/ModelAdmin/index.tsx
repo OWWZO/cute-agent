@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
-import { Check, Cpu, Info, Loader2, Plus, Trash2, Zap } from "lucide-react";
+import { Check, Cpu, Info, Plus, Trash2, Zap } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
 import { Checkbox } from "@/components/ui/checkbox";
 import { confirm } from "@/components/ui/confirm-dialog";
@@ -140,7 +141,7 @@ function Field({
       <span className="workspace-admin-field-label mb-1.5">
         {label}
         {required ? (
-          <span className="text-[var(--color-danger)]"> *</span>
+          <span className="text-danger"> *</span>
         ) : null}
       </span>
       {children}
@@ -504,7 +505,7 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
               <div className="workspace-admin-list">
                 {loading && models.length === 0 ? (
                   <div className="workspace-admin-empty">
-                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    <Spinner className="mr-2 h-4 w-4" />
                     加载中…
                   </div>
                 ) : null}
@@ -521,7 +522,7 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
                       {active ? (
                         <motion.div
                           layoutId={reduce ? undefined : "model-admin-active"}
-                          className="pointer-events-none absolute inset-0 rounded-[var(--kimi-radius-sm)] border border-[var(--color-line)] bg-[var(--color-surface-raised)]"
+                          className="pointer-events-none absolute inset-0 rounded-[var(--apple-radius-sm)] border border-line bg-surface-raised"
                           transition={reduce ? { duration: 0 } : SPRING_SOFT}
                           aria-hidden="true"
                         />
@@ -539,8 +540,8 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
                             className={cn(
                               "workspace-admin-status-dot",
                               enabled
-                                ? "bg-[var(--color-success)]"
-                                : "bg-[var(--color-text-faint)]",
+                                ? "bg-success"
+                                : "bg-text-faint",
                             )}
                           />
                           <span className="workspace-admin-list-item-title">
@@ -590,8 +591,8 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
 
             {editor && selected ? (
               <div className="min-w-0 flex-1">
-                <Card className="gap-0 overflow-hidden rounded-[var(--radius-xl)] bg-[var(--color-surface-raised)] py-0 shadow-[var(--shadow-sm)] ring-0">
-                  <CardHeader className="flex flex-row items-center justify-between gap-2.5 border-b border-[var(--color-line)] px-5 py-3.5">
+                <Card className="gap-0 overflow-hidden rounded-xl bg-surface-raised py-0 shadow-sm ring-0">
+                  <CardHeader className="flex flex-row items-center justify-between gap-2.5 border-b border-line px-5 py-3.5">
                     <div>
                       <div className="workspace-admin-panel-title tracking-[-0.01em]">
                         连接配置
@@ -699,7 +700,7 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
                           className={cn(
                             "h-10 font-mono text-ui-caption",
                             editor.providerId !== "custom" &&
-                              "bg-[var(--color-surface-sunken)] text-[var(--color-text-muted)]",
+                              "bg-surface-sunken text-text-muted",
                           )}
                           onChange={(e) =>
                             patchEditor({ baseUrl: e.target.value })
@@ -731,7 +732,7 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
                         <Input
                           value={editor.modelId}
                           disabled
-                          className="h-10 bg-[var(--color-surface-sunken)] font-mono text-ui-caption text-[var(--color-text-muted)]"
+                          className="h-10 bg-surface-sunken font-mono text-ui-caption text-text-muted"
                         />
                       </Field>
                       <Field
@@ -778,7 +779,7 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
                             patchEditor({ supportsThinking: checked ? 1 : 0 })
                           }
                         />
-                        <span className="text-ui-caption text-[var(--color-text)]">
+                        <span className="text-ui-caption text-text">
                           支持深度思考
                         </span>
                       </div>
@@ -812,7 +813,7 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
                     </div>
                   </CardContent>
 
-                  <CardFooter className="flex flex-wrap items-center gap-3 border-t border-[var(--color-line)] bg-[var(--color-surface-sunken)] px-5 py-3.5">
+                  <CardFooter className="flex flex-wrap items-center gap-3 border-t border-line bg-surface-sunken px-5 py-3.5">
                     {editor.apiMode === "responses" ? (
                       <Button
                         type="button"
@@ -821,7 +822,7 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
                         onClick={() => void onProbeResponses()}
                       >
                         {probing ? (
-                          <Loader2 className="mr-1 size-[15px] animate-spin" />
+                          <Spinner className="mr-1 size-[15px]" />
                         ) : (
                           <Zap className="mr-1 size-[15px]" />
                         )}
@@ -835,7 +836,7 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
                       onClick={() => void onTest()}
                     >
                       {testing ? (
-                        <Loader2 className="mr-1 size-[15px] animate-spin" />
+                        <Spinner className="mr-1 size-[15px]" />
                       ) : (
                         <Zap className="mr-1 size-[15px]" />
                       )}
@@ -848,7 +849,7 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
                       </span>
                     ) : null}
                     {testResult && !testResult.ok ? (
-                      <span className="max-w-md truncate text-ui-caption font-medium text-[var(--color-danger)]">
+                      <span className="max-w-md truncate text-ui-caption font-medium text-danger">
                         {testResult.message ?? "连接失败"}
                       </span>
                     ) : null}
@@ -864,7 +865,7 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
                 </Card>
               </div>
             ) : (
-              <div className="workspace-admin-panel flex min-h-[280px] items-center justify-center border-dashed bg-[var(--color-surface)] p-12 text-center">
+              <div className="workspace-admin-panel flex min-h-[280px] items-center justify-center border-dashed bg-surface p-12 text-center">
                 选择左侧模型，或点击「新增模型」
               </div>
             )}
@@ -917,7 +918,7 @@ const ModelAdmin: CuteType.FC<ModelAdminProps> = ({ embedded }) => {
                 className={cn(
                   "font-mono text-ui-caption",
                   addForm.providerId !== "custom" &&
-                    "bg-[var(--color-surface-sunken)]",
+                    "bg-surface-sunken",
                 )}
                 onChange={(e) =>
                   setAddForm((f) => ({

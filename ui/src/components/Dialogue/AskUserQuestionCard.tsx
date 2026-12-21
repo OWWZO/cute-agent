@@ -6,17 +6,9 @@ import {
   useRef,
   useState,
 } from "react";
-import {
-  ChevronUpIcon,
-  CircleDotIcon,
-  CircleHelpIcon,
-  CircleIcon,
-  LoaderCircleIcon,
-  MinusIcon,
-  SquareCheckIcon,
-  SquareIcon,
-} from "lucide-react";
+import { ChevronUpIcon, CircleDotIcon, CircleHelpIcon, CircleIcon, MinusIcon, SquareCheckIcon, SquareIcon } from "lucide-react";
 import { toast } from "sonner";
+import { Spinner } from "@/components/ui/spinner";
 import { askUserApi, dispatchAskUserResume } from "@/services/askUser";
 import type { AskUserHitlCardModel } from "@/conversation/render/hitlCardModel";
 import { type AskQuestion } from "./tools/askUserToolParse";
@@ -223,28 +215,28 @@ const AskUserQuestionCard: FC<AskUserQuestionCardProps> = memo(({ model }) => {
 
   if (!questions.length) {
     return (
-      <div className="kimi-ui-card kimi-qcard">
-        <div className="kimi-ui-card__head">
-          <span className="kimi-qcard-ic" aria-hidden>
+      <div className="cute-ui-card cute-question-card">
+        <div className="cute-ui-card__head">
+          <span className="cute-question-card-ic" aria-hidden>
             <CircleHelpIcon />
           </span>
-          <span className="kimi-qcard-title">提问</span>
+          <span className="cute-question-card-title">提问</span>
         </div>
-        <div className="kimi-ui-card__body">等待用户回答（题目解析失败）</div>
+        <div className="cute-ui-card__body">等待用户回答（题目解析失败）</div>
       </div>
     );
   }
 
   if (submitted) {
     return (
-      <div className="kimi-ui-card kimi-qcard">
-        <div className="kimi-ui-card__head">
-          <span className="kimi-qcard-ic" aria-hidden>
+      <div className="cute-ui-card cute-question-card">
+        <div className="cute-ui-card__head">
+          <span className="cute-question-card-ic" aria-hidden>
             <CircleHelpIcon />
           </span>
-          <span className="kimi-qcard-title">已回答</span>
+          <span className="cute-question-card-title">已回答</span>
         </div>
-        <div className="kimi-ui-card__body">答案已回传，Agent 继续中…</div>
+        <div className="cute-ui-card__body">答案已回传，Agent 继续中…</div>
       </div>
     );
   }
@@ -252,25 +244,25 @@ const AskUserQuestionCard: FC<AskUserQuestionCardProps> = memo(({ model }) => {
   return (
     <div
       ref={rootRef}
-      className={cn("kimi-ui-card kimi-qcard", minimized && "is-minimized")}
+      className={cn("cute-ui-card cute-question-card", minimized && "is-minimized")}
       tabIndex={-1}
     >
-      <div className="kimi-ui-card__head">
-        <span className="kimi-qcard-ic" aria-hidden>
+      <div className="cute-ui-card__head">
+        <span className="cute-question-card-ic" aria-hidden>
           <CircleHelpIcon />
         </span>
-        <span className="kimi-qcard-title">提问</span>
+        <span className="cute-question-card-title">提问</span>
         {total > 1 && !minimized ? (
-          <span className="kimi-qcard-step">
+          <span className="cute-question-card-step">
             {step + 1}/{total}
           </span>
         ) : null}
         {minimized && current ? (
-          <span className="kimi-qcard-peek">{current.question}</span>
+          <span className="cute-question-card-peek">{current.question}</span>
         ) : null}
         <button
           type="button"
-          className="kimi-qcard-min"
+          className="cute-question-card-min"
           aria-label={minimized ? "展开" : "收起"}
           onClick={() => setMinimized((v) => !v)}
         >
@@ -284,15 +276,15 @@ const AskUserQuestionCard: FC<AskUserQuestionCardProps> = memo(({ model }) => {
 
       {!minimized && current ? (
         <>
-          <div className="kimi-ui-card__body">
+          <div className="cute-ui-card__body">
             {total > 1 ? (
-              <div className="kimi-qcard-steps" role="tablist">
+              <div className="cute-question-card-steps" role="tablist">
                 {questions.map((q, i) => (
                   <button
                     key={`${q.question}-${i}`}
                     type="button"
                     className={cn(
-                      "kimi-qcard-dot",
+                      "cute-question-card-dot",
                       i === step && "is-active",
                       isQuestionAnswered(q) && "is-answered"
                     )}
@@ -306,11 +298,11 @@ const AskUserQuestionCard: FC<AskUserQuestionCardProps> = memo(({ model }) => {
             ) : null}
 
             {current.header ? (
-              <div className="kimi-qcard-chip">{current.header}</div>
+              <div className="cute-question-card-chip">{current.header}</div>
             ) : null}
-            <div className="kimi-qcard-text">{current.question}</div>
+            <div className="cute-question-card-text">{current.question}</div>
 
-            <div className="kimi-qcard-opts">
+            <div className="cute-question-card-opts">
               {current.options.map((opt, oi) => {
                 const selected = isSelected(current, opt.label);
                 return (
@@ -318,17 +310,17 @@ const AskUserQuestionCard: FC<AskUserQuestionCardProps> = memo(({ model }) => {
                     key={`${opt.label}-${oi}`}
                     type="button"
                     disabled={busy}
-                    className={cn("kimi-qcard-opt", selected && "is-selected")}
+                    className={cn("cute-question-card-opt", selected && "is-selected")}
                     onClick={() => selectOption(current, opt.label)}
                   >
-                    <span className="kimi-qcard-opt-key">{oi + 1}</span>
-                    <span className="kimi-qcard-opt-glyph">
+                    <span className="cute-question-card-opt-key">{oi + 1}</span>
+                    <span className="cute-question-card-opt-glyph">
                       {glyphFor(current.multiSelect, selected)}
                     </span>
-                    <span className="kimi-qcard-opt-text">
-                      <span className="kimi-qcard-opt-label">{opt.label}</span>
+                    <span className="cute-question-card-opt-text">
+                      <span className="cute-question-card-opt-label">{opt.label}</span>
                       {opt.description ? (
-                        <span className="kimi-qcard-opt-desc">
+                        <span className="cute-question-card-opt-desc">
                           {opt.description}
                         </span>
                       ) : null}
@@ -341,23 +333,23 @@ const AskUserQuestionCard: FC<AskUserQuestionCardProps> = memo(({ model }) => {
                 type="button"
                 disabled={busy}
                 className={cn(
-                  "kimi-qcard-opt",
+                  "cute-question-card-opt",
                   isOtherSelected(current) && "is-selected"
                 )}
                 onClick={() => {
                   otherInputRef.current?.focus();
                 }}
               >
-                <span className="kimi-qcard-opt-key" />
-                <span className="kimi-qcard-opt-glyph">
+                <span className="cute-question-card-opt-key" />
+                <span className="cute-question-card-opt-glyph">
                   {glyphFor(current.multiSelect, isOtherSelected(current))}
                 </span>
-                <span className="kimi-qcard-opt-label">其他</span>
+                <span className="cute-question-card-opt-label">其他</span>
                 <input
                   ref={otherInputRef}
                   type="text"
                   disabled={busy}
-                  className="kimi-qcard-other"
+                  className="cute-question-card-other"
                   placeholder="其他"
                   value={customText[current.question] || ""}
                   onChange={(event) => {
@@ -380,12 +372,12 @@ const AskUserQuestionCard: FC<AskUserQuestionCardProps> = memo(({ model }) => {
             </div>
           </div>
 
-          <div className="kimi-ui-card__foot">
-            <div className="kimi-qcard-foot">
+          <div className="cute-ui-card__foot">
+            <div className="cute-question-card-foot">
               {step < total - 1 ? (
                 <button
                   type="button"
-                  className="kimi-qcard-btn is-primary"
+                  className="cute-question-card-btn is-primary"
                   disabled={!currentAnswered || busy}
                   onClick={() => setStep((s) => s + 1)}
                 >
@@ -394,12 +386,12 @@ const AskUserQuestionCard: FC<AskUserQuestionCardProps> = memo(({ model }) => {
               ) : (
                 <button
                   type="button"
-                  className="kimi-qcard-btn is-primary"
+                  className="cute-question-card-btn is-primary"
                   disabled={!allAnswered || busy}
                   onClick={() => void submit()}
                 >
                   {submitting ? (
-                    <LoaderCircleIcon className="size-3.5 animate-spin" />
+                    <Spinner className="size-3.5" />
                   ) : null}
                   {submitting ? "提交中…" : "提交"}
                 </button>
@@ -407,7 +399,7 @@ const AskUserQuestionCard: FC<AskUserQuestionCardProps> = memo(({ model }) => {
               {total > 1 ? (
                 <button
                   type="button"
-                  className="kimi-qcard-btn"
+                  className="cute-question-card-btn"
                   disabled={step === 0 || busy}
                   onClick={() => setStep((s) => Math.max(0, s - 1))}
                 >

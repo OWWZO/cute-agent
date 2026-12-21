@@ -159,7 +159,7 @@ export const MapView = defineComponent({
       let fellBack = false;
       // Re-adds the route line whenever a style (vector, dark or fallback) finishes loading.
       instance.on("style.load", () => {
-        const ink = getComputedStyle(container.current ?? document.body).getPropertyValue("--iui-ink").trim() || "#272727";
+        const ink = getComputedStyle(container.current ?? document.body).getPropertyValue("--iui-ink").trim() || "#1d1d1f";
         if (!instance.getSource(ROUTE)) instance.addSource(ROUTE, { type: "geojson", data: { type: "FeatureCollection", features: [] } });
         if (!instance.getLayer(ROUTE)) instance.addLayer({ id: ROUTE, type: "line", source: ROUTE, layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": ink, "line-width": 3.2 } });
         setLine(instance, linePoints.current);

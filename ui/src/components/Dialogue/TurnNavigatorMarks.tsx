@@ -450,8 +450,8 @@ export const TurnNavigatorMarks: FC<{
       className={cn(
         "pointer-events-auto absolute right-0 top-1/2 max-h-[calc(100%-2rem)] -translate-y-1/2 overflow-y-auto rounded-2xl border border-transparent",
         expanded
-          ? "w-[280px] border-[var(--chat-border)] bg-[var(--chat-surface)]/98 shadow-[var(--shadow-lg)] backdrop-blur-xl"
-          : "w-9 bg-[var(--chat-surface)]/72"
+          ? "w-[280px] border-chat-border bg-chat-surface/98 shadow-lg backdrop-blur-xl"
+          : "w-9 bg-chat-surface/72"
       )}
     >
       <div className="relative w-full" style={{ height: railContentHeight }}>
@@ -493,7 +493,7 @@ export const TurnNavigatorMarks: FC<{
               onClick={(event) => handleActivate(event, index)}
               onFocus={handleFocus}
               className={cn(
-                "absolute left-0 top-0 flex items-center gap-2 rounded-lg pr-2 text-right text-[var(--chat-text-muted)] [-webkit-tap-highlight-color:transparent] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--chat-accent)]",
+                "absolute left-0 top-0 flex items-center gap-2 rounded-lg pr-2 text-right text-chat-text-muted [-webkit-tap-highlight-color:transparent] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-chat-accent",
                 expanded ? "w-full gap-3 px-3" : "w-9 justify-end"
               )}
             >
@@ -501,7 +501,7 @@ export const TurnNavigatorMarks: FC<{
                 className={cn(
                   "min-w-0 flex-1 truncate text-ui-xs",
                   isCurrent && "font-medium",
-                  isLit && "text-[var(--chat-accent)]"
+                  isLit && "text-chat-accent"
                 )}
               >
                 {expanded ? item.userPreview : ""}
@@ -510,7 +510,7 @@ export const TurnNavigatorMarks: FC<{
                 aria-hidden="true"
                 className={cn(
                   "block h-0.5 w-6 shrink-0 origin-right rounded-full",
-                  isLit ? "bg-[var(--chat-accent)]" : "bg-[var(--chat-text-soft)]"
+                  isLit ? "bg-chat-accent" : "bg-chat-text-soft"
                 )}
                 style={{
                   transform: `scaleX(${scale})`,

@@ -1,0 +1,1355 @@
+/*
+ * 工具行皮肤：ToolRow 外壳 / 工具详情与内容块 / inline diff / agent 时间线。
+ * 由 global-legacy.css 按簇迁出（原 kimi tool/inline-diff/agent-name 与 zcode 类名改 cute 语义名），
+ * 仍在 @layer skin 内、main.tsx 按原相对顺序 import，优先级与迁移前等价。
+ */
+
+@layer skin {
+@media (prefers-reduced-motion: reduce) {
+.timeline-segment-enter {
+    animation: none !important;
+    transition-property: opacity, color, background-color, border-color, box-shadow !important;
+    transition-duration: 120ms !important;
+    transform: none !important;
+    filter: none !important;
+  }
+}
+
+/* Cursor-style agent timeline (ClawsGO quiet tool rows) */
+.agent-step-timeline {
+  --timeline-meta: color-mix(in oklab, var(--apple-label-3) 92%, transparent);
+  --timeline-soft: color-mix(in oklab, var(--apple-label-2) 88%, transparent);
+  font-feature-settings: "tnum" 1;
+}
+
+/*
+ * Collapsible open/close must NOT permanently lock height to
+ * --radix-collapsible-content-height: streaming reasoning/tool rows grow after open.
+ * Keyframes without animation-fill-mode:forwards so open state ends as height:auto.
+ */
+.agent-step-timeline [data-slot="collapsible-content"] {
+  overflow: hidden;
+}
+
+.agent-step-timeline [data-slot="collapsible-content"][data-state="open"] {
+  animation: timelineCollapseOpen var(--duration-dropdown) var(--ease-spring);
+}
+
+.agent-step-timeline [data-slot="collapsible-content"][data-state="closed"] {
+  height: 0;
+  opacity: 0;
+  animation: timelineCollapseClose var(--duration-base) var(--ease-spring) forwards;
+}
+
+@keyframes timelineCollapseOpen {
+  from {
+    height: 0;
+    opacity: 0;
+  }
+  to {
+    height: var(--radix-collapsible-content-height);
+    opacity: 1;
+  }
+}
+
+@keyframes timelineCollapseClose {
+  from {
+    height: var(--radix-collapsible-content-height);
+    opacity: 1;
+  }
+  to {
+    height: 0;
+    opacity: 0;
+  }
+}
+
+/*
+ * 轮次过程区（`AgentStepTimeline`）的展开/折叠，由「已工作 X」状态条控制。
+ * 复用上面那套 keyframes，但作用域**不能**挂在 `.agent-step-timeline` 下 ——
+ * 本容器是它的**父级**，不在那个后代选择器的范围内。
+ */
+.chat-process-collapse {
+  overflow: hidden;
+}
+
+.chat-process-collapse[data-state="open"] {
+  animation: timelineCollapseOpen var(--duration-dropdown) var(--ease-spring);
+}
+
+.chat-process-collapse[data-state="closed"] {
+  height: 0;
+  opacity: 0;
+  animation: timelineCollapseClose var(--duration-base) var(--ease-spring) forwards;
+}
+
+.timeline-segment-enter {
+  animation: timelineSegmentEnter var(--duration-dropdown) var(--ease-spring) both;
+}
+
+@keyframes timelineSegmentEnter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Kimi-style tool cards — 对齐 ZCode ToolLayout / ToolSummaryRow
+   摘要行是**无边框、无底色**的一行内联文本：图标 + 类别标签 + 主文本 + 变更计数 + 状态
+   紧贴排列，折叠箭头只在 hover / 聚焦 / 已展开时浮出。
+   展开区自带容器（.cute-tool-section-body / .cute-inline-diff），所以这里必须去卡片化，
+   否则会出现「卡里套卡」的双层边框。 */
+.cute-tool-row {
+  margin: 0;
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  overflow: visible;
+  transition: color var(--duration-fast) var(--ease-out);
+}
+
+/* 失败态不再染类别标签：ZCode 的 kindLabel 只有「运行中扫光 / 常态最浅」两态，
+   失败信息由行尾的状态词（.cute-tool-row-status）单独表达。 */
+.cute-tool-row.is-stacked {
+  border: none;
+  border-radius: 0;
+}
+
+/* 同一工具组内的行之间只留间距、不画分隔线。
+   ZCode 的组体容器一律是 `ml-2 space-y-2 border-border border-l pl-3.5`
+   （ToolCallBlocks.tsx:25 / changes-group.tsx:266 / cua-group.tsx:113），
+   同级关系用 **space-y 间距** 表达，从不加 divide-y / border-top。
+   这里只取 space-y-2 的 8px；竖线导轨按用户要求不引入。 */
+.cute-tool-row.is-stack-middle,
+.cute-tool-row.is-stack-last {
+  margin-top: var(--space-2);
+}
+
+.cute-tool-row-head {
+  display: flex;
+  align-items: center;
+  /* ZCode 摘要行是**单一** `gap-2`：图标 / 类别 / 主文本 / 计数 / 状态词 / 箭头
+     一律 8px 等距，没有分段的次级 gap。 */
+  gap: var(--space-2);
+  min-height: 28px;
+  width: 100%;
+  padding: 1px 0;
+  border: none;
+  background: transparent;
+  /* ZCode 摘要行是 UI sans，不是 mono；mono 只属于展开后的命令 / 输出 */
+  /* 字号对齐 ZCode `ToolSummaryRow.tsx:182,209,229` 的 `text-ui-base`（14px）。
+     历史值 `--text-sm`(13px) 比 ZCode 小一档，已弃用。 */
+  font: var(--text-ui-base) / 1.5 var(--font-ui);
+  /* 工具行后退于正文，但摘要是内容不是装饰：整行 label-2，
+     工具名再提一档（label-3 在 14px 只有约 3.5:1，见 DESIGN 16）。 */
+  color: var(--apple-label-2);
+  text-align: left;
+}
+
+.cute-tool-row-head-main {
+  display: flex;
+  border-radius: var(--apple-radius-sm);
+  transition: transform var(--duration-press) var(--ease-out);
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  /* 按内容宽度而非撑满：让 +N −M 紧跟文件名，形成 ZCode 那样一整段左对齐摘要，
+     而不是把计数推到容器右边缘 */
+  flex: 0 1 auto;
+  padding: 0;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+}
+
+.cute-tool-row-toggle {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 28px;
+  margin-left: -4px;
+  padding: 0;
+  border-radius: var(--apple-radius-sm);
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  color: var(--apple-label-2);
+  /* disclosure 必须可发现（HIG）：常显 45%，hover / 聚焦 / 展开时全显 */
+  opacity: 0.45;
+  transition:
+    opacity var(--duration-base) var(--ease-out),
+    transform var(--duration-press) var(--ease-out);
+}
+
+.cute-tool-row:hover .cute-tool-row-toggle,
+.cute-tool-row:focus-within .cute-tool-row-toggle,
+.cute-tool-row.is-open .cute-tool-row-toggle {
+  opacity: 1;
+}
+
+/* 行尾尾随信息（web_search 耗时）：贴右、表格数字防抖（master 合并迁入） */
+.cute-tool-row-trailing {
+  margin-left: auto;
+  flex: none;
+  color: var(--apple-label-3);
+  font-size: var(--text-ui-caption);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* web_search 行的展开箭头常显：结果列表是主要内容，入口必须可发现 */
+.cute-tool-row[data-tool-kind="web_search"] .cute-tool-row-toggle {
+  opacity: 1;
+}
+
+/* 摘要行不再铺底色、也不再提亮文字：ZCode 的 trigger 只有 `transition-colors`，
+   没有任何 hover 色变，悬停反馈完全交给箭头浮出。 */
+.cute-tool-row-glyph {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  color: var(--apple-label-2);
+}
+
+/* 按压即时反馈（pointer-down）+ 键盘焦点环：行头 / 箭头 / 组头共用 */
+.cute-tool-row-head-main:active,
+.cute-tool-row-toggle:active,
+.cute-tool-group-head:active {
+  transform: scale(0.97);
+}
+
+.cute-tool-row-head-main:focus-visible,
+.cute-tool-row-toggle:focus-visible,
+.cute-tool-group-head:focus-visible {
+  outline: none;
+  box-shadow: var(--p-focus-ring);
+}
+
+.cute-tool-row-chevron {
+  transition: transform var(--duration-dropdown) var(--ease-spring);
+}
+
+/* ZCode 图标是 size-4（16px）；JSX 里写死 size-3.5，这里统一抬到 16px */
+.cute-tool-row-glyph svg,
+.cute-tool-row-toggle svg {
+  width: 16px;
+  height: 16px;
+}
+
+.cute-tool-row-name {
+  /* 类别名是扫描锚点：label + 500，对象退到 label-2 */
+  color: var(--apple-label);
+  font-weight: var(--weight-medium);
+  white-space: nowrap;
+  flex: none;
+}
+
+/* 类别标签后的补充说明（ZCode `kindDetail`）：比类别标签实一档，仍不可抢主文本 */
+.cute-tool-row-kind-detail {
+  min-width: 0;
+  flex: none;
+  color: var(--apple-label-2);
+}
+
+/* 主文本前的分隔符（ZCode `summaryContentSeparator`），如 MCP 的 `·` */
+.cute-tool-row-separator {
+  flex: none;
+  color: var(--apple-label-3);
+}
+
+/* 次级文本（ZCode `renderFilePath`）：父目录路径，最浅一档；窄屏可整段隐藏 */
+.cute-tool-row-secondary {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 0 1 auto;
+  color: var(--apple-label-2);
+}
+
+@media (max-width: 360px) {
+.cute-tool-row-secondary {
+    display: none;
+  }
+}
+
+/* 运行态扫光 = ZCode .animated-gradient-text（300% 渐变 + 4s 线性循环） */
+.cute-tool-row.is-running .cute-tool-row-name {
+  background-image: linear-gradient(
+    90deg,
+    var(--apple-sweep-strong) 0%,
+    var(--apple-sweep-strong) 34%,
+    var(--apple-sweep-soft) 50%,
+    var(--apple-sweep-strong) 66%,
+    var(--apple-sweep-strong) 100%
+  );
+  background-size: 300% 100%;
+  background-clip: text;
+  -webkit-background-clip: text;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+  animation: toolKindSweep 4s linear infinite;
+  will-change: background-position;
+}
+
+@keyframes toolKindSweep {
+  0% {
+    background-position: 100% 0;
+  }
+  50% {
+    background-position: 0% 0;
+  }
+  100% {
+    background-position: 0% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+.cute-tool-row.is-running .cute-tool-row-name {
+    animation: none;
+    background-image: none;
+    color: var(--apple-label-3);
+    -webkit-text-fill-color: currentColor;
+  }
+}
+
+.cute-tool-row-arg {
+  color: var(--apple-label-2);
+  /* 与类别标签同字号同色：ZCode 摘要行是一行同号的文本 */
+  font-size: inherit;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.cute-tool-row-chip {
+  color: var(--apple-label-2);
+  font-variant-numeric: tabular-nums;
+  font-family: var(--font-ui);
+  font-size: inherit;
+  flex: none;
+}
+
+/* 多文件 edit 的主文本（ZCode `renderJoinedFileChips`）：多个文件名 chip 用 `,` 连接 */
+.cute-tool-row-chips {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+}
+
+.cute-tool-row-chips-item {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+}
+
+.cute-tool-row-chip-sep {
+  /* ZCode `mx-1` = 4px */
+  margin: 0 var(--space-1);
+  color: var(--apple-label-3);
+}
+
+/* 工具卡里的文件 chip（ZCode renderFileChip）：文件名本身是打开右侧预览的入口。
+   行头主按钮可能承载折叠，因此 chip 自带 hover:underline 以表达可点击。 */
+.cute-tool-row-arg button {
+  cursor: pointer;
+  font: inherit;
+  background: transparent;
+  border: none;
+  padding: 0;
+}
+
+/* 多文件 edit（ZCode edit.tsx:216 的 `ml-2 space-y-2 border-l pl-3.5`）：
+   主行只做总览，逐文件子卡挂在左侧竖线导轨下，子卡本身仍然无边框。 */
+.cute-tool-multi-edit {
+  display: flex;
+  flex-direction: column;
+}
+
+.cute-tool-multi-edit-list {
+  display: flex;
+  flex-direction: column;
+  /* space-y-2：子卡之间靠间距分层，不画分隔线 */
+  gap: var(--space-2);
+  margin-left: var(--space-2);
+  padding-left: 14px;
+  border-left: 1px solid var(--apple-separator);
+}
+
+/* 变更计数 +A −B（ZCode renderDiffCount）：等宽 + 表格数字，翻页时行宽不抖 */
+.cute-tool-diff {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  flex: none;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.cute-tool-diff-added,
+.cute-tool-diff-removed {
+  display: inline-flex;
+  align-items: center;
+}
+
+.cute-tool-diff-added {
+  color: var(--apple-success);
+}
+
+.cute-tool-diff-removed {
+  color: var(--apple-danger);
+}
+
+/* ---- 工具卡内联 diff -------------------------------------------------------
+   对齐 ZCode `EditInlineDiffContent` + `LightweightDiffPreview`：
+   外层是描边卡 + 内层滚动面（两层底色差），行级增删只用
+   ① 行底色 ② 左侧 3px 状态条 ③ 行号着色 三种手段表达，
+   **不渲染 `+/-` 协议 marker**，也不给行加边框。 */
+/* 内联 diff 外壳：展开按钮落在右上角，不占正文宽度。 */
+.cute-inline-diff-shell {
+  position: relative;
+  min-width: 0;
+}
+
+.cute-inline-diff-expand {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border: 1px solid var(--apple-separator);
+  border-radius: var(--radius-xs);
+  background: var(--apple-bg-elevated-2);
+  color: var(--apple-label-2);
+  cursor: pointer;
+}
+
+.cute-inline-diff-expand:hover {
+  color: var(--apple-label);
+}
+
+.cute-inline-diff-expand:focus-visible {
+  outline: 2px solid var(--apple-accent);
+  outline-offset: 1px;
+}
+
+.cute-inline-diff {
+  max-height: 240px;
+  overflow: auto;
+  border: 1px solid var(--apple-separator);
+  border-radius: var(--radius-lg);
+  background: var(--apple-bg-elevated-2);
+  scrollbar-gutter: stable;
+  -webkit-overflow-scrolling: touch;
+}
+
+.cute-diff-view {
+  width: 100%;
+  min-width: 0;
+  background: var(--apple-bg-pearl);
+}
+
+.cute-diff-scroll {
+  min-width: 100%;
+  font-family: var(--font-mono);
+  line-height: 1.65;
+  color: var(--apple-label);
+}
+
+/* 非换行时由内层滚动面统一算 max-content 宽度：如果每行各自 w-max，
+   横向滚到右侧时短行的行底色会提前结束，出现断层。 */
+.cute-diff-view.is-nowrap .cute-diff-scroll {
+  width: max-content;
+}
+
+.cute-diff-row {
+  display: flex;
+  min-width: 100%;
+  width: 100%;
+}
+
+.cute-diff-row.is-added {
+  background: color-mix(in srgb, var(--apple-success-soft) 14%, transparent);
+  box-shadow: inset 3px 0 0 var(--apple-success-soft);
+}
+
+.cute-diff-row.is-removed {
+  background: color-mix(in srgb, var(--apple-danger-soft) 14%, transparent);
+  box-shadow: inset 3px 0 0 var(--apple-danger-soft);
+}
+
+.cute-diff-gutter {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  width: 48px;
+  flex: none;
+  padding: 0 var(--space-2);
+  border-right: 1px solid var(--apple-separator);
+  background: var(--apple-bg-pearl);
+  text-align: right;
+  user-select: none;
+  font-variant-numeric: tabular-nums;
+  color: var(--apple-label-3);
+}
+
+.cute-diff-row.is-added .cute-diff-gutter {
+  background: color-mix(in srgb, var(--apple-success-soft) 18%, var(--apple-bg-pearl));
+  box-shadow: inset 3px 0 0 var(--apple-success-soft);
+  color: var(--apple-success-soft);
+}
+
+.cute-diff-row.is-removed .cute-diff-gutter {
+  background: color-mix(in srgb, var(--apple-danger-soft) 18%, var(--apple-bg-pearl));
+  box-shadow: inset 3px 0 0 var(--apple-danger-soft);
+  color: var(--apple-danger-soft);
+}
+
+.cute-diff-code {
+  display: block;
+  flex: 1;
+  padding: 0 var(--space-3);
+  white-space: pre;
+}
+
+.cute-diff-view.is-wrap .cute-diff-code {
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.cute-diff-omitted {
+  padding: var(--space-1) var(--space-3);
+  color: var(--apple-label-2);
+}
+
+/* 失败 / 停止状态词（ZCode `ToolLayout` 的 statusWordNode）：
+   只在失败时出现，虚线下划线 + cursor:help 提示可悬停看报错原文。
+   颜色**继承摘要行**（最浅一档），不做红/绿着色 —— ZCode 原版同样不染色。 */
+/* 状态形状标记：形状先行，颜色第二信号；成功勾弱显不抢正文 */
+.cute-tool-row-mark {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+}
+
+.cute-tool-row-mark svg {
+  width: 14px;
+  height: 14px;
+}
+
+.cute-tool-row-mark.is-running {
+  width: 7px;
+  height: 7px;
+  margin: 0 4px;
+  border-radius: var(--radius-full);
+  background: var(--apple-accent);
+  animation: cute-tool-mark-pulse 1.4s var(--ease-out) infinite;
+}
+
+.cute-tool-row-mark.is-approval {
+  color: var(--apple-warning);
+}
+
+.cute-tool-row-mark.is-ok {
+  color: color-mix(in srgb, var(--apple-success) 72%, transparent);
+}
+
+.cute-tool-row-mark.is-error {
+  color: var(--apple-danger);
+}
+
+.cute-tool-row-mark.is-suspended {
+  color: var(--apple-label-3);
+}
+
+@keyframes cute-tool-mark-pulse {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.45;
+    transform: scale(0.82);
+  }
+}
+
+.cute-tool-row-status {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  white-space: nowrap;
+  text-decoration: underline dotted;
+  text-underline-offset: 2px;
+  cursor: help;
+  /* 状态词只在失败/停止时挂载，挂载瞬间即迁移瞬间：一次性淡入（仅透明度） */
+  animation: cute-tool-row-status-in var(--duration-press) var(--ease-out);
+}
+
+@keyframes cute-tool-row-status-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* 失败原因富提示卡（对齐 ZCode `ToolLayout.tsx:240-293` 的 statusTooltip）：
+   触发词是虚线状态词，悬停后弹出 384px 浮层，错误原文最多 3 行 + 一个复制按钮。
+   Cute 的 TooltipContent 默认是深色气泡（bg-foreground/text-background），
+   这里整块覆写成浅色内容卡，并隐藏默认箭头（ZCode 的 tooltip 也没有箭头）。 */
+.cute-tool-fail-tip {
+  display: flex;
+  max-width: 24rem;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: 10px var(--space-3);
+  border: 1px solid var(--apple-separator);
+  border-radius: var(--apple-radius-md);
+  background: var(--apple-bg-elevated-2);
+  color: var(--apple-label);
+  box-shadow: var(--apple-shadow-panel);
+}
+
+/* Arrow 是 Content 的直接子 svg，直接隐藏 */
+.cute-tool-fail-tip > svg {
+  display: none;
+}
+
+.cute-tool-fail-tip-text {
+  display: -webkit-box;
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-family: var(--font-ui);
+  font-size: var(--text-ui-sm);
+  line-height: 1.6;
+}
+
+.cute-tool-fail-tip-copy {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--apple-label-2);
+  cursor: pointer;
+  transition: background-color var(--duration-fast) var(--ease-out);
+}
+
+.cute-tool-fail-tip-copy:hover {
+  background: var(--apple-bg-pearl);
+  color: var(--apple-label);
+}
+
+/* 摘要文案上滚（对齐 ZCode `QueuedSummaryContent`）：
+   内容变化时旧文案上移 0.8em 淡出、新文案自下方 0.8em 升起，300ms 过渡 + 500ms 停留。
+   容器固定 overflow:hidden，滚动过程中不改变摘要行高度。 */
+.cute-tool-row-roll {
+  position: relative;
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--space-2);
+  overflow: hidden;
+  vertical-align: middle;
+}
+
+.cute-tool-row-roll-item {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* 流式期间新出现的工具卡进场淡入（对齐 ZCode styles.css:900-988）：
+   挂 `data-cute-tool-stream-animate="true"` 播一次 900ms cubic-bezier(0.16, 1, 0.3, 1)
+   的纯 opacity 淡入。去重由 JS 侧 toolEntranceAnimationKeys 负责（上限 800 条），
+   避免历史消息重放 / 虚拟列表重挂时整屏闪。 */
+@keyframes cute-stream-text-in {
+  0% {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+[data-cute-tool-stream-animate="true"] {
+  animation: cute-stream-text-in var(--duration-slow) var(--ease-spring) both;
+  will-change: opacity, transform;
+}
+
+@media (prefers-reduced-motion: reduce) {
+[data-cute-tool-stream-animate="true"] {
+    animation: none;
+  }
+}
+
+.cute-tool-row-body {
+  display: grid;
+  grid-template-rows: minmax(0, 0fr);
+  overflow: hidden;
+  transition: grid-template-rows var(--duration-dropdown) var(--ease-spring);
+}
+
+.cute-tool-row-body.is-open {
+  grid-template-rows: minmax(0, 1fr);
+}
+
+.cute-tool-row-body-pad {
+  min-height: 0;
+  overflow: hidden;
+  /* 摘要行已经去卡片化，展开区也不铺底色 / 不再画顶部分隔线：
+     内部内容（.cute-tool-section-body / .cute-inline-diff）各自带容器，
+     这里再加一层就是 ZCode 明确避免的「卡里套卡」。 */
+  padding: 6px 0 2px;
+  background: transparent;
+  border-top: none;
+  color: var(--apple-label);
+  /* 与摘要行同号（对齐 ZCode `ToolCallBody.tsx:82,184` 的 `text-ui-base`），
+     避免展开后正文比标题还小 */
+  font: var(--text-ui-base) / 1.65 var(--font-mono);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.cute-tool-arg-stream,
+.cute-tool-detail {
+  --tool-detail-border: color-mix(in srgb, var(--apple-separator) 72%, transparent);
+  --tool-detail-bg: color-mix(
+    in srgb,
+    var(--apple-bg-elevated-2, var(--apple-bg-pearl)) 92%,
+    transparent
+  );
+  --tool-detail-code-bg: color-mix(
+    in srgb,
+    var(--apple-bg-grouped, var(--apple-bg-elevated-2)) 66%,
+    var(--apple-bg-elevated-2, var(--apple-bg-pearl))
+  );
+  --tool-detail-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.04),
+    0 8px 24px rgba(0, 0, 0, 0.025);
+}
+
+/* 详情面去卡：hairline + grouped 弱底 + 11px 同心圆角，无阴影。
+   容器预算：展开区是代码面，不是卡片（liquid-glass anti-card）。 */
+.cute-tool-detail {
+  border: 1px solid var(--apple-separator);
+  border-radius: var(--apple-radius-md);
+  background: color-mix(in srgb, var(--apple-bg-grouped) 55%, transparent);
+  box-shadow: none;
+  overscroll-behavior: contain;
+}
+
+.cute-tool-detail-empty {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border: 1px dashed var(--apple-separator);
+  border-radius: var(--apple-radius-md);
+  color: var(--apple-label-2);
+  font-family: var(--font-ui);
+  font-size: var(--text-ui-sm);
+  line-height: 1.6;
+}
+
+/* 工具入参流：Apple 风格的轻量玻璃卡。入参默认折叠，点头部才展开。 */
+.cute-tool-arg-stream {
+  width: 100%;
+  margin: 2px 0 8px;
+  padding: var(--space-2);
+  border: 1px solid var(--apple-separator);
+  border-radius: var(--apple-radius-md);
+  background: color-mix(in srgb, var(--apple-bg-grouped) 55%, transparent);
+  box-shadow: none;
+}
+
+.cute-tool-arg-stream-head {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  min-width: 0;
+  min-height: 28px;
+  margin-bottom: 0;
+  padding: 2px 3px;
+  border: none;
+  background: none;
+  color: var(--apple-label);
+  font: 500 13px / 1.35 var(--font-sans);
+  text-align: left;
+  cursor: pointer;
+}
+
+/* 收起态：头部就是整张卡，不留底部空白 */
+.cute-tool-arg-stream.is-open .cute-tool-arg-stream-head {
+  margin-bottom: var(--space-2);
+}
+
+.cute-tool-arg-stream-chevron {
+  flex: none;
+  margin-left: auto;
+  color: var(--apple-label-3);
+}
+
+.cute-tool-arg-stream-glyph {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  flex: none;
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--apple-bg-grouped) 78%, transparent);
+  color: var(--apple-label-2);
+}
+
+.cute-tool-arg-stream-glyph svg {
+  width: 14px;
+  height: 14px;
+}
+
+.cute-tool-arg-stream-name {
+  flex: none;
+  color: var(--apple-label);
+  font-weight: 590;
+  letter-spacing: -0.01em;
+}
+
+.cute-tool-arg-stream-meta {
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+  color: var(--apple-label-2);
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cute-tool-arg-stream-chip {
+  flex: none;
+  padding: 3px 7px;
+  border-radius: var(--radius-full);
+  background: color-mix(in srgb, var(--apple-bg-grouped) 76%, transparent);
+  color: var(--apple-label-2);
+  font: 500 11px / 1 var(--font-ui, inherit);
+  font-variant-numeric: tabular-nums;
+}
+
+.cute-tool-stream-preview {
+  margin-top: 2px;
+  margin-bottom: 6px;
+}
+
+.cute-tool-stream-preview.is-prominent {
+  margin: 0;
+}
+
+.cute-tool-stream-preview-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 2px 6px;
+  color: var(--apple-label-2);
+  font: 500 11px / 1.3 var(--font-ui, inherit);
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.cute-tool-stream-preview-pulse {
+  color: var(--apple-label-2);
+  font-size: 8px;
+  animation: cute-tool-stream-pulse 1.1s ease-in-out infinite;
+}
+
+.cute-tool-stream-preview-body {
+  margin: 0;
+  max-height: min(320px, 42vh);
+  overflow: auto;
+  padding: 11px var(--space-3);
+  border: 1px solid color-mix(in srgb, var(--apple-separator) 72%, transparent);
+  /* 同心圆角：外层 11px - padding 8px，内层取 8px 阶梯 */
+  border-radius: var(--apple-radius-sm);
+  background: color-mix(
+    in srgb,
+    var(--apple-bg-grouped, var(--apple-bg-elevated-2)) 66%,
+    var(--apple-bg-elevated-2, var(--apple-bg-pearl))
+  );
+  color: var(--apple-label);
+  font: 12.5px / 1.65 var(--font-mono);
+  white-space: pre-wrap;
+  word-break: break-word;
+  scrollbar-gutter: stable;
+}
+
+.cute-tool-stream-preview.is-prominent .cute-tool-stream-preview-body {
+  border-color: color-mix(in srgb, var(--apple-separator) 72%, transparent);
+}
+
+.cute-tool-stream-preview-cursor {
+  display: inline-block;
+  margin-left: 1px;
+  color: var(--apple-label-2);
+  animation: cute-tool-stream-blink 1s step-end infinite;
+}
+
+.cute-tool-stream-preview-truncated {
+  margin-top: 6px;
+  padding: 6px 9px;
+  border: 1px solid var(--apple-warning-bd);
+  border-radius: var(--apple-radius-sm);
+  background: var(--apple-warning-soft);
+  color: var(--apple-warning);
+  font: 500 11px / 1.45 var(--font-ui, inherit);
+}
+
+/* 失败行沿用普通工具行的尺寸和折叠结构，只把外表格调成红色。 */
+.cute-tool-row.is-error {
+  margin: 2px 0 6px;
+  padding: 2px 10px;
+  border: 1px solid color-mix(in srgb, var(--apple-danger) 18%, transparent);
+  border-radius: var(--apple-radius-md);
+  background: color-mix(in srgb, var(--apple-danger-soft) 55%, transparent);
+}
+
+.cute-tool-row.is-approval {
+  margin: 2px 0 6px;
+  padding: 2px 10px;
+  border: 1px solid color-mix(in srgb, var(--apple-warning) 22%, transparent);
+  border-radius: var(--apple-radius-md);
+  background: color-mix(in srgb, var(--apple-warning-soft) 55%, transparent);
+}
+
+/* 失败只染状态词与标记，工具名/对象保持常态可读，不整行变红 */
+.cute-tool-row.is-error .cute-tool-row-status {
+  color: color-mix(in srgb, var(--apple-danger) 88%, var(--apple-label));
+  font-weight: var(--weight-medium);
+}
+
+.cute-tool-row.is-approval .cute-tool-row-status {
+  color: color-mix(in srgb, var(--apple-warning) 88%, var(--apple-label));
+  font-weight: var(--weight-medium);
+  text-decoration: none;
+  cursor: default;
+}
+
+.cute-tool-row.is-suspended .cute-tool-row-status {
+  color: var(--apple-label-2);
+}
+
+@keyframes cute-tool-stream-blink {
+  50% {
+    opacity: 0;
+  }
+}
+
+@keyframes cute-tool-stream-pulse {
+  0%,
+  100% {
+    opacity: 0.35;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+/* 子智能体名（对齐 ZCode `AgentNameText`）：等宽 + 中粗 + 名字散列着色。
+   色值取 ZCode `SUBAGENT_TEXT_COLOR_CLASS` 的 Tailwind 调色板（*-700 / 暗色 *-300），
+   直接写死在这里 —— 避免依赖 Tailwind 默认色板是否被保留，也免得再引一层 arbitrary class。
+   ⚠️ 散列算法必须与 ZCode 一致（见 `lib/subagentColors.ts`），否则同名 Agent 两边颜色不同。 */
+.cute-agent-name {
+  display: inline-flex;
+  align-items: center;
+  max-width: 9rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  font-size: var(--text-ui-base);
+  font-weight: 500;
+  line-height: 1.5;
+}
+
+.cute-agent-name.is-blue {
+  color: var(--apple-accent-hover);
+}
+
+.cute-agent-name.is-cyan {
+  color: var(--apple-system-teal);
+}
+
+.cute-agent-name.is-green {
+  color: var(--apple-success);
+}
+
+.cute-agent-name.is-orange {
+  color: var(--apple-system-orange);
+}
+
+.cute-agent-name.is-pink {
+  color: var(--apple-system-pink);
+}
+
+.cute-agent-name.is-purple {
+  color: var(--apple-system-purple);
+}
+
+.cute-agent-name.is-red {
+  color: var(--apple-system-red);
+}
+
+.cute-agent-name.is-yellow {
+  color: var(--apple-warning);
+}
+
+.dark .cute-agent-name.is-blue {
+  color: var(--apple-system-teal);
+}
+
+.dark .cute-agent-name.is-cyan {
+  color: var(--apple-system-mint);
+}
+
+.dark .cute-agent-name.is-green {
+  color: var(--apple-system-green);
+}
+
+.dark .cute-agent-name.is-orange {
+  color: var(--apple-system-orange);
+}
+
+.dark .cute-agent-name.is-pink {
+  color: var(--apple-system-pink);
+}
+
+.dark .cute-agent-name.is-purple {
+  color: var(--apple-system-purple);
+}
+
+.dark .cute-agent-name.is-red {
+  color: var(--apple-system-red);
+}
+
+.dark .cute-agent-name.is-yellow {
+  color: var(--apple-system-yellow);
+}
+
+/* ---- 参数 / 结果 / 错误段 ---- */
+.cute-tool-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  overflow: hidden;
+}
+
+.cute-tool-section + .cute-tool-section {
+  margin-top: 16px;
+}
+
+.cute-tool-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-height: 24px;
+}
+
+.cute-tool-section-title {
+  margin: 0;
+  color: var(--apple-label-2);
+  font: 600 12px / 1.35 var(--font-ui, inherit);
+  letter-spacing: 0.01em;
+  text-transform: none;
+}
+
+/* 段头复制：弱显，hover/聚焦提亮，按压 .97，成功变绿勾 */
+.cute-tool-copy {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  min-height: 24px;
+  padding: 2px 8px;
+  border: none;
+  border-radius: var(--radius-full);
+  background: transparent;
+  color: var(--apple-label-2);
+  font: 500 12px / 1 var(--font-ui, inherit);
+  cursor: pointer;
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out),
+    transform var(--duration-press) var(--ease-out);
+}
+
+.cute-tool-copy svg {
+  width: 13px;
+  height: 13px;
+}
+
+.cute-tool-copy:hover {
+  background: var(--apple-bg-grouped);
+  color: var(--apple-label);
+}
+
+.cute-tool-copy:active {
+  transform: scale(0.97);
+}
+
+.cute-tool-copy:focus-visible {
+  outline: none;
+  box-shadow: var(--p-focus-ring);
+}
+
+.cute-tool-copy.is-copied {
+  color: var(--apple-success);
+}
+
+.cute-tool-section-body {
+  max-height: 240px;
+  overflow: auto;
+  padding: var(--space-3);
+  color: var(--apple-label);
+  font-size: var(--text-ui-base);
+  scrollbar-gutter: stable;
+  -webkit-overflow-scrolling: touch;
+}
+
+.cute-tool-section-body.is-error {
+  border-color: color-mix(in srgb, var(--apple-danger) 18%, transparent);
+  background: color-mix(in srgb, var(--apple-danger-soft) 45%, transparent);
+  /* 错误红降饱和混 label：语义在，暗色不刺眼 */
+  color: color-mix(in srgb, var(--apple-danger) 82%, var(--apple-label));
+}
+
+/* 失败态只保留可读错误文本（ZCode 明确不渲染结构化输出），所以这里用 pre-wrap 展示原文。
+   ZCode 的错误文本挂在 `text-ui-base` 容器里，是 UI sans 而不是等宽。 */
+.cute-tool-section-text {
+  margin: 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-family: var(--font-mono);
+  font-size: var(--text-ui-base);
+  line-height: 1.65;
+}
+
+/* 超长输出的「展开剩余 N 行」：贴着内容尾部，UI 字号（内容区是等宽，按钮不是操作区）。 */
+.cute-tool-section-more {
+  margin-top: var(--space-2);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--apple-accent);
+  font-family: var(--font-ui);
+  font-size: var(--text-ui-base);
+  line-height: 1.65;
+  cursor: pointer;
+}
+
+.cute-tool-section-more:hover {
+  text-decoration: underline;
+}
+
+.cute-tool-section-more:active {
+  transform: scale(0.97);
+}
+
+.cute-tool-section-more:focus-visible,
+.cute-tool-details-trigger:focus-visible {
+  outline: none;
+  box-shadow: var(--p-focus-ring);
+}
+
+.cute-tool-details-trigger:active {
+  transform: scale(0.97);
+}
+
+.cute-tool-details-trigger {
+  transition:
+    color var(--duration-fast) var(--ease-out),
+    transform var(--duration-press) var(--ease-out);
+}
+
+.cute-tool-json {
+  margin: 0;
+  scrollbar-gutter: stable;
+}
+
+/* 段落容器已经负责上限与内边距，内层 JSON 不再重复画卡片。 */
+.cute-tool-section-body .cute-tool-json {
+  max-height: none;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+/* 工具组：对齐 ZCode `ToolCallBlocks/ToolLayout.tsx:306` 的外壳 —— 只有
+   `w-full flex flex-col`，**不带边框 / 底色 / 圆角**。
+   展开区里的内容各自带容器（.cute-tool-section-body / .cute-inline-diff），组本身再套一层就是
+   「卡里套卡」。需要表达层级时用 `border-left` 缩进导轨（见 .cute-tool-multi-edit-list）。 */
+.cute-tool-group {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+/* 组头 = ZCode `ToolSummaryRow` 的摘要行：无边框 / 无底色 / 无圆角的一行内联文本，
+   图标 + 标题 + 状态紧贴排列，箭头只在 hover / 聚焦 / 已展开时浮出。 */
+.cute-tool-group-head {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  width: 100%;
+  min-height: 28px;
+  padding: 1px 0;
+  border: none;
+  border-radius: var(--apple-radius-sm);
+  background: transparent;
+  color: var(--apple-label-2);
+  transition: transform var(--duration-press) var(--ease-out);
+  font-family: var(--font-ui);
+  /* 与工具行摘要同号（ZCode `ToolLayout` 组头同为 `text-ui-base`），历史值 `--text-sm` 已弃用 */
+  font-size: var(--text-ui-base);
+  line-height: 1.5;
+  text-align: left;
+  cursor: pointer;
+  user-select: none;
+}
+
+/* 摘要行不铺底色：悬停只提亮文字，否则又回到卡片观感 */
+.cute-tool-group-head:hover {
+  color: var(--apple-label);
+}
+
+.cute-tool-group-title {
+  font-weight: var(--weight-medium);
+  color: var(--apple-label-2);
+  white-space: nowrap;
+  flex: none;
+}
+
+/* 箭头紧跟尾部文字（不加 margin-left:auto），默认隐形 —— 与 .cute-tool-row-toggle 同规格 */
+.cute-tool-group-chevron {
+  color: var(--apple-label-2);
+  flex: none;
+  opacity: 0.45;
+  transition:
+    transform var(--duration-dropdown) var(--ease-spring),
+    opacity var(--duration-base) var(--ease-out);
+}
+
+.cute-tool-group:hover .cute-tool-group-chevron,
+.cute-tool-group:focus-within .cute-tool-group-chevron,
+.cute-tool-group.is-open .cute-tool-group-chevron {
+  opacity: 1;
+}
+
+.cute-tool-group.is-open .cute-tool-group-chevron {
+  transform: rotate(90deg);
+}
+
+.cute-tool-group-body {
+  display: grid;
+  grid-template-rows: minmax(0, 0fr);
+  overflow: hidden;
+  transition: grid-template-rows var(--duration-dropdown) var(--ease-spring);
+}
+
+.cute-tool-group-body.is-open {
+  grid-template-rows: minmax(0, 1fr);
+}
+
+.cute-tool-group-body-inner {
+  min-height: 0;
+  overflow: hidden;
+}
+
+@media (max-width: 1023px) {
+.cute-tool-group-head,
+.cute-tool-row-head {
+    min-height: 44px;
+  }
+
+/* 工具行 / 工具组摘要都已改成左对齐内联（对齐 ZCode），不能再加 inline padding：
+     聊天容器本身已有 12px 内边距，这里再加会双重缩进。 */
+/* 这里曾把工具行单独压到 13px；现在摘要行与组头同为 `var(--text-ui-base)`，
+     再压就会让「组头 14px + 组内行 13px」在同一组里对不齐，故删掉。 */
+.cute-tool-row-body-pad {
+    max-height: 42dvh;
+    overflow: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+.cute-tool-section-body {
+    max-height: 34dvh;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* gentle：只去位移/循环，保留 200ms opacity 状态反馈 */
+  .cute-tool-row-status,
+  .cute-tool-row-mark.is-running {
+    animation: none;
+  }
+
+  .cute-tool-row-head-main:active,
+  .cute-tool-row-toggle:active,
+  .cute-tool-group-head:active,
+  .cute-tool-copy:active {
+    transform: none;
+  }
+
+  .cute-tool-row-body,
+  .cute-tool-group-body {
+    transition: opacity 200ms ease;
+  }
+
+  .cute-tool-row-chevron,
+  .cute-tool-group-chevron {
+    transition: opacity 200ms ease;
+  }
+}
+
+@media (prefers-contrast: more) {
+  .cute-tool-row-toggle,
+  .cute-tool-group-chevron {
+    opacity: 1;
+  }
+
+  .cute-tool-detail,
+  .cute-tool-arg-stream {
+    border-color: var(--apple-separator-strong);
+  }
+}
+}

@@ -2,7 +2,7 @@ import ReactMarkdown from 'react-markdown';
 import type { ExtraProps } from 'react-markdown';
 import gfm from 'remark-gfm';
 import { cloneElement, isValidElement, memo, useEffect, useMemo, useRef, useState, type ComponentProps, type ReactElement, type ReactNode } from 'react';
-import { Empty, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
+import { EmptyState } from '@/components/ui/empty-state';
 import { cn } from '@/lib/utils';
 import { usePanelContext } from './PanelProvider';
 import { containsMath, loadMathPlugins, type MathPlugins } from '@/lib/lazy/math';
@@ -18,6 +18,7 @@ import {
   rewriteMarkdownArtifactRefs,
 } from '@/utils/markdownArtifacts';
 import { resolveFilePreviewKind } from '@/lib/filePreview/kinds';
+import { useIsDarkTheme } from "@/hooks/useIsDarkTheme";
 import {
   buildMarkdownBlockContents,
   LinkDefinitionCache,
@@ -194,6 +195,7 @@ const MarkdownRenderer: CuteType.FC<{
   /** 视觉密度；compact 供思考块等次要内容使用 */
   density?: "default" | "compact";
 }> = (props) => {
+  const isDark = useIsDarkTheme();
   const {
     markDownContent,
     className,
@@ -311,11 +313,7 @@ const MarkdownRenderer: CuteType.FC<{
   if (!normalizedContent) {
     return (
       <div className="mx-auto mt-32">
-        <Empty>
-          <EmptyHeader>
-            <EmptyTitle>暂无内容</EmptyTitle>
-          </EmptyHeader>
-        </Empty>
+        <EmptyState variant="compact" title="暂无内容" />
       </div>
     );
   }
@@ -323,21 +321,21 @@ const MarkdownRenderer: CuteType.FC<{
   return (
     <div
       className={cn(
-        'w-full markdown-body kimi-md',
-        density === 'compact' && 'kimi-md-compact',
+        'w-full markdown-body cute-markdown',
+        density === 'compact' && 'cute-markdown-compact',
         className
       )}
-      data-theme="light"
+      data-theme={isDark ? "dark" : "light"}
     >
       {hasMath && mathLoadFailed ? (
         <div
           role="status"
-          className="mb-3 flex items-center gap-2 rounded-lg border border-[var(--chat-border)] bg-[var(--chat-surface-muted)] px-3 py-2 text-ui-sm text-[var(--chat-text-muted)]"
+          className="mb-3 flex items-center gap-2 rounded-lg border border-chat-border bg-chat-surface-muted px-3 py-2 text-ui-sm text-chat-text-muted"
         >
           <span className="min-w-0 flex-1">公式渲染组件加载失败，当前按原始文本显示。</span>
           <button
             type="button"
-            className="shrink-0 underline hover:text-[var(--chat-text)]"
+            className="shrink-0 underline hover:text-chat-text"
             onClick={() => {
               setMathLoadFailed(false);
               setMathLoadAttempt((attempt) => attempt + 1);

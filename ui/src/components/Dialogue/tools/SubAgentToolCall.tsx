@@ -91,7 +91,7 @@ export const SubAgentToolCall = memo(function SubAgentToolCall({
       kindDetail={
         agentName && agentColor ? (
           <span
-            className={cn("kimi-agent-name", `is-${agentColor}`)}
+            className={cn("cute-agent-name", `is-${agentColor}`)}
             title={agentName}
           >
             {agentName}

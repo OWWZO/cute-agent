@@ -1,5 +1,7 @@
 import { useState, type ChangeEvent, type FormEvent, type ReactNode } from "react";
-import { ArrowLeft, LoaderCircle } from "lucide-react";
+import { Spinner } from "@/components/ui/spinner";
+import { InlineError } from "@/components/ui/alert";
+import { ArrowLeft } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 
@@ -29,12 +31,12 @@ function fileNames(value: unknown): string[] {
 }
 
 function inputClassName(hasError = false): string {
-  const base = "mt-1 h-9 w-full min-w-0 rounded-md border bg-[var(--color-surface-raised)] px-3 text-ui-caption text-[var(--color-text)] outline-none focus-visible:ring-3";
+  const base = "mt-1 h-9 w-full min-w-0 rounded-md border bg-surface-raised px-3 text-ui-caption text-text outline-none focus-visible:ring-3";
   // 错误态：边框与聚焦环都转危险色，让用户直接定位到出错的字段，
   // 而不是只看到下方一行红字却不知道对应哪个输入框（DESIGN.md §9）。
   return hasError
-    ? `${base} border-[var(--color-danger)] focus-visible:border-[var(--color-danger)] focus-visible:ring-[var(--color-danger-soft)]`
-    : `${base} border-[var(--color-line)] focus-visible:border-[var(--color-action)] focus-visible:ring-[var(--color-action-soft)]`;
+    ? `${base} border-danger focus-visible:border-danger focus-visible:ring-danger-soft`
+    : `${base} border-line focus-visible:border-action focus-visible:ring-action-soft`;
 }
 
 function renderFieldControl(
@@ -117,7 +119,7 @@ function renderFieldControl(
           type="checkbox"
           checked={value === true}
           onChange={(event) => onChange(event.currentTarget.checked)}
-          className="h-4 w-4 accent-[var(--color-action)]"
+          className="h-4 w-4 accent-action"
         />
       );
     case "file":
@@ -136,10 +138,10 @@ function renderFieldControl(
               onChange(field.type === "file" ? selected[0] ?? [] : selected);
               event.currentTarget.value = "";
             }}
-            className="block w-full min-w-0 cursor-pointer text-ui-sm text-[var(--color-text-muted)] file:mr-3 file:rounded-sm file:border file:border-[var(--color-line)] file:bg-[var(--color-surface-raised)] file:px-2.5 file:py-1.5 file:text-ui-sm file:text-[var(--color-text)]"
+            className="block w-full min-w-0 cursor-pointer text-ui-sm text-text-muted file:mr-3 file:rounded-sm file:border file:border-line file:bg-surface-raised file:px-2.5 file:py-1.5 file:text-ui-sm file:text-text"
           />
           {names.length ? (
-            <span className="block break-all text-ui-sm text-[var(--color-text-muted)]">
+            <span className="block break-all text-ui-sm text-text-muted">
               {names.join("、")}
             </span>
           ) : null}
@@ -238,7 +240,7 @@ export default function ToolTaskDialog({
       <Button
         type="button"
         variant="ghost"
-        className="-ml-2 mb-4 text-[var(--color-text-muted)]"
+        className="-ml-2 mb-4 text-text-muted"
         onClick={onClose}
         disabled={submitting}
       >
@@ -246,18 +248,18 @@ export default function ToolTaskDialog({
         返回 {tool.title}
       </Button>
 
-      <div className="border-b border-[var(--color-line)] pb-4">
-        <p className="text-ui-sm text-[var(--color-text-faint)]">{tool.title}</p>
-        <h2 id="tool-task-title" className="mt-1 text-base font-semibold text-[var(--color-text)]">
+      <div className="border-b border-line pb-4">
+        <p className="text-ui-sm text-text-faint">{tool.title}</p>
+        <h2 id="tool-task-title" className="mt-1 text-base font-semibold text-text">
           {toolFunction.title}
         </h2>
-        <p className="mt-1 text-ui-caption leading-5 text-[var(--color-text-muted)]">
+        <p className="mt-1 text-ui-caption leading-5 text-text-muted">
           {toolFunction.description}
         </p>
       </div>
 
       {toolFunction.access === "write" ? (
-        <div className="mt-4 border-l-4 border-[var(--color-danger)] bg-[var(--color-danger-soft)] px-3 py-2.5 text-ui-caption font-semibold text-[var(--color-danger)]" role="note">
+        <div className="mt-4 border-l-4 border-danger bg-danger-soft px-3 py-2.5 text-ui-caption font-semibold text-danger" role="note">
           {tool.kind === "opencli-site" && toolFunction.browser === false
             ? "此任务会对目标站点执行写入操作。"
             : "此任务会操作用户本机浏览器。"}
@@ -275,40 +277,40 @@ export default function ToolTaskDialog({
                 {field.type === "boolean" ? (
                   <div className="flex min-h-9 items-center gap-2">
                     {renderFieldControl(field, values[field.name], (value) => setFieldValue(field.name, value), Boolean(errors[field.name]))}
-                    <label htmlFor={`tool-field-${field.name}`} className="text-ui-caption font-medium text-[var(--color-text)]">
+                    <label htmlFor={`tool-field-${field.name}`} className="text-ui-caption font-medium text-text">
                       {field.label}
                     </label>
                   </div>
                 ) : (
-                  <label htmlFor={`tool-field-${field.name}`} className="block min-w-0 text-ui-caption font-medium text-[var(--color-text)]">
+                  <label htmlFor={`tool-field-${field.name}`} className="block min-w-0 text-ui-caption font-medium text-text">
                     <span className="flex flex-wrap items-center gap-2">
                       {field.label}
-                      {field.required ? <span className="text-ui-sm font-normal text-[var(--color-danger)]">必填</span> : null}
+                      {field.required ? <span className="text-ui-sm font-normal text-danger">必填</span> : null}
                     </span>
                     {renderFieldControl(field, values[field.name], (value) => setFieldValue(field.name, value), Boolean(errors[field.name]))}
                   </label>
                 )}
                 {field.description ? (
-                  <p id={`tool-field-description-${field.name}`} className="mt-1 text-ui-sm leading-4 text-[var(--color-text-faint)]">
+                  <p id={`tool-field-description-${field.name}`} className="mt-1 text-ui-sm leading-4 text-text-faint">
                     {field.description}
                   </p>
                 ) : null}
                 {errors[field.name] ? (
-                  <p id={`tool-field-error-${field.name}`} className="mt-1 text-ui-sm text-[var(--color-danger)]" role="alert">{errors[field.name]}</p>
+                  <InlineError id={`tool-field-error-${field.name}`} className="mt-1 text-ui-sm text-danger">{errors[field.name]}</InlineError>
                 ) : null}
               </div>
             ))}
           </div>
         ) : (
-          <p className="text-ui-caption text-[var(--color-text-muted)]">此功能无需额外参数。</p>
+          <p className="text-ui-caption text-text-muted">此功能无需额外参数。</p>
         )}
 
         {submitError ? (
-          <p className="text-ui-caption text-[var(--color-danger)]" role="alert">{submitError}</p>
+          <InlineError className="text-ui-caption text-danger">{submitError}</InlineError>
         ) : null}
-        <div className="flex justify-end border-t border-[var(--color-line)] pt-4">
+        <div className="flex justify-end border-t border-line pt-4">
           <Button type="submit" variant="action" disabled={submitting}>
-            {submitting ? <LoaderCircle aria-hidden="true" className="h-4 w-4 animate-spin" /> : null}
+            {submitting ? <Spinner aria-hidden="true" className="h-4 w-4" /> : null}
             {submitting ? "正在填入…" : "开始任务"}
           </Button>
         </div>

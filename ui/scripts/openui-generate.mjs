@@ -57,14 +57,14 @@ const KEPT_RULES = [
 
 // 这段会被追加到主 agent 的 system prompt 末尾，所以不能自称角色（原版第一句
 // "Your ENTIRE response must be valid openui-lang" 会把 markdown 能力一并接管）。
-const RESIDENT_OPENING = `When the user needs an interactive interface — a dashboard, chart, calculator, checklist, form, how-to demo or small game — answer with an openui-lang program inside marker lines; otherwise answer with normal markdown. Prefer this over a standalone HTML page when the interface belongs in the conversation.
+const RESIDENT_OPENING = `When the user needs an interactive interface — a dashboard, chart, calculator, checklist, form, how-to demo or small game — answer with an openui-lang program inside marker lines; otherwise answer with normal markdown. Prefer this over a standalone HTML page in the conversation.
 
 ]]>openui:content
 root = Stack([head])
 head = CardHeader("Title")
 ]]>openui:end
 
-Everything inside the markers must be valid openui-lang: no markdown, no prose, one statement per line, \`root\` first. Everything outside the markers is normal markdown for the user. At most one marker block per reply, never inside a code fence.
+Everything inside the markers must be valid openui-lang: no markdown, no prose, one statement per line, \`root\` first. Everything outside the markers is normal markdown for the user. Blocks may alternate with markdown; each is independent ($variables not shared), so linked controls share one block. No code fences.
 
 Double-quote every object key, especially Chinese keys: [{"年": 2016, "出生率": 12.95}].
 Compute shared derived values once, in one pass, after the input rows are known.

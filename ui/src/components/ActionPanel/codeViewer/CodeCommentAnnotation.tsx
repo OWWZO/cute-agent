@@ -18,15 +18,15 @@ export function CodeCommentAnnotation({
   return (
     <div
       data-code-comment-id={comment.id}
-      className="m-2 rounded-lg border border-[var(--chat-border)] bg-[var(--chat-surface)] p-3 font-sans shadow-sm"
+      className="m-2 rounded-lg border border-chat-border bg-chat-surface p-3 font-sans shadow-sm"
     >
       {showRange ? (
-        <div className="mb-2 text-ui-base text-[var(--chat-text-soft)]">
+        <div className="mb-2 text-ui-base text-chat-text-soft">
           {formatCommentRange(labels, comment)}
         </div>
       ) : null}
       {comment.comment.trim() ? (
-        <div className="whitespace-pre-wrap text-ui-base leading-relaxed text-[var(--chat-text)]">
+        <div className="whitespace-pre-wrap text-ui-base leading-relaxed text-chat-text">
           {comment.comment}
         </div>
       ) : null}
@@ -36,7 +36,7 @@ export function CodeCommentAnnotation({
             type="button"
             variant="ghost"
             size="sm"
-            className="text-[var(--chat-text-soft)] hover:text-[var(--chat-text)]"
+            className="text-chat-text-soft hover:text-chat-text"
             title={labels.deleteComment}
             aria-label={labels.deleteComment}
             onClick={() => onDelete(comment.id)}

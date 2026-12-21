@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
 const layoutCss = readFileSync(
-  resolve(import.meta.dirname, "../../styles/global-legacy.css"),
+  resolve(import.meta.dirname, "./workspace-composer.css"),
   "utf8"
 );
 

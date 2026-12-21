@@ -65,11 +65,11 @@ export const EditInlineDiffContent = memo(function EditInlineDiffContent({
   );
 
   return (
-    <div className="kimi-inline-diff-shell">
+    <div className="cute-inline-diff-shell">
       {onExpand ? (
         <button
           type="button"
-          className="kimi-inline-diff-expand"
+          className="cute-inline-diff-expand"
           title="在右侧展开差异"
           aria-label="在右侧展开差异"
           onClick={(event) => {
@@ -80,7 +80,7 @@ export const EditInlineDiffContent = memo(function EditInlineDiffContent({
           <Maximize2 className="size-3.5" />
         </button>
       ) : null}
-      <div className="kimi-inline-diff" data-testid="edit-inline-diff">
+      <div className="cute-inline-diff" data-testid="edit-inline-diff">
         <LightweightDiffPreview
           lines={lines}
           showLineNumbers={DEFAULT_CODE_PREVIEW_SETTINGS.showLineNumbers}

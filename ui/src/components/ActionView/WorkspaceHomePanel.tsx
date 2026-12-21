@@ -1,5 +1,6 @@
 import { memo, useMemo } from "react";
-import { FolderTree, LoaderCircle } from "lucide-react";
+import { Spinner } from "@/components/ui/spinner";
+import { FolderTree } from "lucide-react";
 
 import WorkspaceFileTree from "./WorkspaceFileTree";
 import { useWorkspaceDirectoryBrowser } from "./useWorkspaceDirectoryBrowser";
@@ -59,7 +60,7 @@ const WorkspaceHomePanel = memo(function WorkspaceHomePanel({
             </span>
           </div>
           {useDirectoryBrowser && browser.rootError ? (
-            <div className="mx-2 mb-2 flex items-center justify-between gap-2 rounded-lg border border-[var(--color-warning-bd)] bg-[var(--color-warning-soft)] px-2.5 py-1.5 text-ui-xs text-[var(--color-warning)]">
+            <div className="mx-2 mb-2 flex items-center justify-between gap-2 rounded-lg border border-warning-bd bg-warning-soft px-2.5 py-1.5 text-ui-xs text-warning">
               <span className="min-w-0 truncate">
                 目录刷新失败：{browser.rootError}
               </span>
@@ -99,8 +100,8 @@ const WorkspaceHomePanel = memo(function WorkspaceHomePanel({
       ) : showLoading ? (
         <div className="flex min-h-0 flex-1 items-center justify-center px-8 pb-12">
           <div className="max-w-[300px] text-center">
-            <div className="mx-auto mb-4 flex size-12 items-center justify-center rounded-2xl border border-[var(--color-line)] bg-surface-sunken text-foreground-subtle shadow-sm">
-              <LoaderCircle className="size-5 animate-spin" />
+            <div className="mx-auto mb-4 flex size-12 items-center justify-center rounded-2xl border border-line bg-surface-sunken text-foreground-subtle shadow-sm">
+              <Spinner className="size-5" />
             </div>
             <p className="text-ui-base font-medium text-foreground">
               正在加载工作区文件…
@@ -110,7 +111,7 @@ const WorkspaceHomePanel = memo(function WorkspaceHomePanel({
       ) : showError ? (
         <div className="flex min-h-0 flex-1 items-center justify-center px-8 pb-12">
           <div className="max-w-[300px] text-center">
-            <div className="mx-auto mb-4 flex size-12 items-center justify-center rounded-2xl border border-[var(--color-line)] bg-surface-sunken text-foreground-subtle shadow-sm">
+            <div className="mx-auto mb-4 flex size-12 items-center justify-center rounded-2xl border border-line bg-surface-sunken text-foreground-subtle shadow-sm">
               <FolderTree className="size-5" />
             </div>
             <p className="text-ui-base font-medium text-foreground">
@@ -121,7 +122,7 @@ const WorkspaceHomePanel = memo(function WorkspaceHomePanel({
             </p>
             <button
               type="button"
-              className="mt-3 rounded-lg border border-[var(--color-line)] px-3 py-1.5 text-ui-sm text-foreground transition-colors hover:bg-surface-hover"
+              className="mt-3 rounded-lg border border-line px-3 py-1.5 text-ui-sm text-foreground transition-colors hover:bg-surface-hover"
               onClick={() => void browser.refreshDirectory("")}
             >
               重试
@@ -131,7 +132,7 @@ const WorkspaceHomePanel = memo(function WorkspaceHomePanel({
       ) : (
         <div className="flex min-h-0 flex-1 items-center justify-center px-8 pb-12">
           <div className="max-w-[300px] text-center">
-            <div className="mx-auto mb-4 flex size-12 items-center justify-center rounded-2xl border border-[var(--color-line)] bg-surface-sunken text-foreground-subtle shadow-sm">
+            <div className="mx-auto mb-4 flex size-12 items-center justify-center rounded-2xl border border-line bg-surface-sunken text-foreground-subtle shadow-sm">
               <FolderTree className="size-5" />
             </div>
             <p className="text-ui-base font-medium text-foreground">

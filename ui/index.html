@@ -15,9 +15,24 @@
       - 由 src/App.tsx 的 useLayoutEffect 在 React 首次提交后同步移除（DOM 变更后、
         浏览器绘制前），因此不会闪一下空白。
       - 颜色对齐 global.css 的亮色令牌（--chat-bg / --muted / --muted-foreground / --border），
-        项目是 color-scheme: light 的纯 CSS 主题，无运行时深色切换。
+        主题由 lib/theme.ts 驱动（系统跟随+手动覆盖），首帧脚本防闪烁。
     -->
+    <script>
+      // 首帧主题：与 src/lib/theme.ts 同口径，防暗色闪白
+      (function () {
+        try {
+          var pref = localStorage.getItem("cute:theme");
+          var dark = pref === "dark" || (pref !== "light" && matchMedia("(prefers-color-scheme: dark)").matches);
+          var root = document.documentElement;
+          root.classList.toggle("dark", dark);
+          root.dataset.theme = dark ? "dark" : "light";
+          root.style.colorScheme = dark ? "dark" : "light";
+        } catch (e) {}
+      })();
+    </script>
     <style>
+      html.dark { color-scheme: dark; background: #000000; }
+      html.dark #boot-skeleton { background: #000000; color: #98989f; }
       html {
         color-scheme: light;
         background: var(--chat-bg, #ffffff);

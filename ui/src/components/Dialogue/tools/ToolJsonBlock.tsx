@@ -6,12 +6,12 @@ export type ToolJsonValue = Record<string, unknown> | unknown[];
 
 const jsonTheme = {
   main:
-    "margin:0;padding:0;background:transparent;color:var(--json-syntax-fg);font-family:var(--font-mono);font-size:12px;line-height:1.65;letter-spacing:0;white-space:pre-wrap;word-break:break-word;overflow-wrap:anywhere;tab-size:2",
-  key: "color:var(--json-syntax-key);font-weight:500",
-  string: "color:var(--json-syntax-string)",
-  value: "color:var(--json-syntax-number)",
-  boolean: "color:var(--json-syntax-boolean);font-weight:500",
-  error: "color:var(--status-failed-text)",
+    "margin:0;padding:0;background:transparent;color:var(--apple-syntax-fg);font-family:var(--font-mono);font-size:12.5px;line-height:1.6;letter-spacing:0;white-space:pre-wrap;word-break:break-word;overflow-wrap:anywhere;tab-size:2",
+  key: "color:var(--apple-syntax-key);font-weight:500",
+  string: "color:var(--apple-syntax-string)",
+  value: "color:var(--apple-syntax-number)",
+  boolean: "color:var(--apple-syntax-boolean);font-weight:500",
+  error: "color:var(--apple-status-failed-text)",
 };
 
 /**
@@ -59,7 +59,7 @@ export const ToolJsonBlock: CuteType.FC<{
   data: ToolJsonValue;
   className?: string;
 }> = memo(({ data, className }) => (
-  <div className={cn("kimi-tool-json", className)} data-testid="tool-json-block">
+  <div className={cn("cute-tool-json", className)} data-testid="tool-json-block">
     <ReactJsonPretty
       data={data as object}
       space={2}

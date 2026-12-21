@@ -1,6 +1,7 @@
 import type { EChartsOption } from "echarts";
 
 import { defaultChartPresets } from "./chartPresets";
+import { readAppleToken } from "@/lib/appleTokens";
 
 // 数据对话先在这里把后端列/行契约转换成表格、KPI 或 ECharts option，组件只负责渲染。
 
@@ -134,10 +135,10 @@ function createTooltipRow(color: string, seriesName: unknown, showValue: unknown
     borderRadius: "50%",
     backgroundColor: color,
   });
-  const name = createTooltipElement({ color: "#6a6a6a" });
+  const name = createTooltipElement({ color: readAppleToken("--apple-label-2", "#6e6e73") });
   name.textContent = String(seriesName);
   const value = createTooltipElement({
-    color: "#181818",
+    color: readAppleToken("--apple-label", "#1d1d1f"),
     flex: "1",
     textAlign: "end",
   });
@@ -282,7 +283,7 @@ function initChartOption(
       showSymbol: false,
       itemStyle: {
         borderWidth: 2,
-        borderColor: "#fff",
+        borderColor: "#fffffffff",
       },
       columnId: measureKey,
       label: {},
@@ -307,7 +308,7 @@ function initChartOption(
       name: findColumnName(columnList, measureKey),
       label: {
         fontWeight: "bold",
-        color: "#1b1b1b",
+        color: readAppleToken("--apple-label", "#1d1d1f"),
         fontSize: "12px",
       },
       data: formatSeriesData(dataList, measureKey),
@@ -335,7 +336,7 @@ function initChartOption(
       data: formatSeriesData(dataList, measureKey),
       label: {
         fontWeight: "bold",
-        color: "#1b1b1b",
+        color: readAppleToken("--apple-label", "#1d1d1f"),
         fontSize: "12px",
       },
       type: "bar",

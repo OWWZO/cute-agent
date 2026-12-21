@@ -41,8 +41,8 @@ describe("ReadInlineContent", () => {
       <ReadInlineContent content={"x"} path="a.ts" />
     );
 
-    expect(withButton).toContain("kimi-inline-diff-expand");
+    expect(withButton).toContain("cute-inline-diff-expand");
     expect(withButton).toContain('aria-label="在右侧展开这段内容"');
-    expect(withoutButton).not.toContain("kimi-inline-diff-expand");
+    expect(withoutButton).not.toContain("cute-inline-diff-expand");
   });
 });

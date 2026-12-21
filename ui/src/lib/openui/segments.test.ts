@@ -106,14 +106,75 @@ describe("splitOpenUiSegments", () => {
     expect(JSON.stringify(segments)).not.toContain("revision");
   });
 
-  it("keeps a second block verbatim as markdown instead of dropping it", () => {
-    const raw = `]]>openui:content\nroot = Col([])\n]]>openui:end\n]]>openui:content\nroot = Col([x])\n]]>openui:end`;
+  it("alternates markdown and multiple blocks in one reply", () => {
+    const raw = [
+      "先看总量",
+      "]]>openui:content",
+      "root = Col([])",
+      "]]>openui:end",
+      "再看明细",
+      "]]>openui:content",
+      "root = Col([x])",
+      "]]>openui:end",
+      "最后总结",
+    ].join("\n");
     const segments = splitOpenUiSegments(raw);
-    expect(segments).toHaveLength(2);
+    expect(segments.map((segment) => segment.type)).toEqual([
+      "markdown",
+      "openui",
+      "markdown",
+      "openui",
+      "markdown",
+    ]);
+    expect(segments[0].text.trim()).toBe("先看总量");
+    expect(segments[1]).toEqual({ type: "openui", text: "root = Col([])", closed: true });
+    expect(segments[2].text.trim()).toBe("再看明细");
+    expect(segments[3]).toEqual({ type: "openui", text: "root = Col([x])", closed: true });
+    expect(segments[4].text.trim()).toBe("最后总结");
+  });
+
+  it("keeps only the last block open while a second block streams", () => {
+    const raw = [
+      "]]>openui:content",
+      "root = Col([])",
+      "]]>openui:end",
+      "中间说明",
+      "]]>openui:content",
+      "root = Col([x])",
+    ].join("\n");
+    const segments = splitOpenUiSegments(raw);
+    expect(segments).toHaveLength(3);
     expect(segments[0]).toEqual({ type: "openui", text: "root = Col([])", closed: true });
-    expect(segments[1].type).toBe("markdown");
-    expect(segments[1].text).toContain("root = Col([x])");
-    expect(segments[1].text).toContain("]]>openui:content");
+    expect(segments[1].text.trim()).toBe("中间说明");
+    expect(segments[2]).toEqual({ type: "openui", text: "root = Col([x])", closed: false });
+  });
+
+  it("skips context sections between blocks without losing later blocks", () => {
+    const raw = [
+      "]]>openui:content",
+      "root = Col([])",
+      "]]>openui:end",
+      "]]>openui:context",
+      '{"revision":1}',
+      "]]>openui:end",
+      "]]>openui:content",
+      "root = Col([x])",
+      "]]>openui:end",
+    ].join("\n");
+    const segments = splitOpenUiSegments(raw);
+    expect(segments).toEqual([
+      { type: "openui", text: "root = Col([])", closed: true },
+      { type: "openui", text: "root = Col([x])", closed: true },
+    ]);
+    expect(JSON.stringify(segments)).not.toContain("revision");
+  });
+
+  it("starts a new block when the previous block is missing its end marker", () => {
+    const raw = "]]>openui:content\nroot = Col([])\n]]>openui:content\nroot = Col([x])\n]]>openui:end";
+    expect(splitOpenUiSegments(raw)).toEqual([
+      { type: "openui", text: "root = Col([])", closed: true },
+      { type: "openui", text: "root = Col([x])", closed: true },
+    ]);
   });
 
   it("accepts attributes on the content marker", () => {
@@ -162,12 +223,26 @@ describe("normalizeOpenUiFences", () => {
     expect(normalizeOpenUiFences(raw)).toBe(raw);
   });
 
-  it("converts only the first fenced block", () => {
-    const raw = `\`\`\`openui\nroot = Col([])\n\`\`\`\n\n\`\`\`openui\nroot = Row([])\n\`\`\``;
+  it("converts every fenced block, alternating with markdown", () => {
+    const raw = `先说明\n\n\`\`\`openui\nroot = Col([])\n\`\`\`\n\n中间说明\n\n\`\`\`openui\nroot = Row([])\n\`\`\`\n\n后说明`;
     const segments = splitOpenUiSegments(raw);
+    expect(segments.map((segment) => segment.type)).toEqual([
+      "markdown",
+      "openui",
+      "markdown",
+      "openui",
+      "markdown",
+    ]);
+    expect(segments[1]).toEqual({ type: "openui", text: "root = Col([])", closed: true });
+    expect(segments[3]).toEqual({ type: "openui", text: "root = Row([])", closed: true });
+  });
+
+  it("keeps a second fenced block open while it streams", () => {
+    const raw = `\`\`\`openui\nroot = Col([])\n\`\`\`\n\n说明\n\n\`\`\`openui\nroot = Row([])`;
+    const segments = splitOpenUiSegments(raw);
+    expect(segments).toHaveLength(3);
     expect(segments[0]).toEqual({ type: "openui", text: "root = Col([])", closed: true });
-    expect(segments[1].type).toBe("markdown");
-    expect(segments[1].text).toContain("root = Row([])");
+    expect(segments[2]).toEqual({ type: "openui", text: "root = Row([])", closed: false });
   });
 });
 

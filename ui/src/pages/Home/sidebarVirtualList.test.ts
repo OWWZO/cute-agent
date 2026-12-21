@@ -1,0 +1,81 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  estimateSidebarRowSize,
+  mergePinnedIndexes,
+  sessionIndexById,
+  shouldVirtualizeSidebarList,
+  SIDEBAR_CHILD_ROW_HEIGHT_PX,
+  SIDEBAR_ROW_PITCH_PX,
+  SIDEBAR_VIRTUALIZE_THRESHOLD,
+} from "./sidebarVirtualList";
+
+describe("shouldVirtualizeSidebarList", () => {
+  it("阈值及以下全量渲染（行为与改造前一致），超过才虚拟化", () => {
+    expect(shouldVirtualizeSidebarList(0)).toBe(false);
+    expect(shouldVirtualizeSidebarList(1)).toBe(false);
+    expect(shouldVirtualizeSidebarList(SIDEBAR_VIRTUALIZE_THRESHOLD)).toBe(
+      false
+    );
+    expect(
+      shouldVirtualizeSidebarList(SIDEBAR_VIRTUALIZE_THRESHOLD + 1)
+    ).toBe(true);
+    expect(shouldVirtualizeSidebarList(500)).toBe(true);
+  });
+});
+
+describe("estimateSidebarRowSize", () => {
+  it("折叠行是固定 pitch（行高 + 行间距）", () => {
+    expect(estimateSidebarRowSize({ treeOpen: false, childCount: 0 })).toBe(
+      SIDEBAR_ROW_PITCH_PX
+    );
+    // 没展开时子会话数量不影响估高
+    expect(estimateSidebarRowSize({ treeOpen: false, childCount: 5 })).toBe(
+      SIDEBAR_ROW_PITCH_PX
+    );
+  });
+
+  it("展开行按子行数加高，未加载完按一行占位", () => {
+    expect(estimateSidebarRowSize({ treeOpen: true, childCount: 0 })).toBe(
+      SIDEBAR_ROW_PITCH_PX + SIDEBAR_CHILD_ROW_HEIGHT_PX
+    );
+    expect(estimateSidebarRowSize({ treeOpen: true, childCount: 3 })).toBe(
+      SIDEBAR_ROW_PITCH_PX + 3 * SIDEBAR_CHILD_ROW_HEIGHT_PX
+    );
+  });
+});
+
+describe("mergePinnedIndexes", () => {
+  it("窗口外钉住行并入结果，升序去重", () => {
+    expect(mergePinnedIndexes([10, 11, 12], [0, 12, 99], 100)).toEqual([
+      0, 10, 11, 12, 99,
+    ]);
+  });
+
+  it("null/undefined 与越界 index 被过滤", () => {
+    expect(
+      mergePinnedIndexes([0, 1], [null, undefined, -1, 2, 100], 2)
+    ).toEqual([0, 1]);
+    expect(mergePinnedIndexes([], [null], 0)).toEqual([]);
+  });
+
+  it("没有钉住行时原样返回窗口", () => {
+    expect(mergePinnedIndexes([3, 4, 5], [], 10)).toEqual([3, 4, 5]);
+  });
+});
+
+describe("sessionIndexById", () => {
+  const sessions = [
+    { sessionId: "a" },
+    { sessionId: "b" },
+    { sessionId: "c" },
+  ];
+
+  it("找到返回 index，找不到/空 id 返回 null", () => {
+    expect(sessionIndexById(sessions, "b")).toBe(1);
+    expect(sessionIndexById(sessions, "missing")).toBeNull();
+    expect(sessionIndexById(sessions, null)).toBeNull();
+    expect(sessionIndexById(sessions, undefined)).toBeNull();
+    expect(sessionIndexById([], "a")).toBeNull();
+  });
+});

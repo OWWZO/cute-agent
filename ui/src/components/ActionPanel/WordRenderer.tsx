@@ -255,7 +255,7 @@ const DocxCanvas: CuteType.FC<DocxCanvasProps> = (props) => {
     <div
       aria-busy={renderState === "loading" ? "true" : undefined}
       className={cn(
-        "relative h-full min-h-0 w-full min-w-0 bg-[var(--chat-surface-muted)]",
+        "relative h-full min-h-0 w-full min-w-0 bg-chat-surface-muted",
         className
       )}
       data-office-preview-kind="docx"
@@ -412,7 +412,7 @@ const WordRenderer: CuteType.FC<WordRendererProps> = React.memo((props) => {
       bodyClassName={cn("p-0", hideChrome ? "h-full min-h-0 flex-1" : "h-[min(72vh,960px)]")}
     >
       {loading || !buffer || loadedUrl !== resolvedUrl ? (
-        <div className="flex h-full min-h-[200px] flex-col items-center justify-center gap-2 bg-[var(--chat-surface-muted)]">
+        <div className="flex h-full min-h-[200px] flex-col items-center justify-center gap-2 bg-chat-surface-muted">
           <Loading className={LOADING_CLASS} />
           {legacyDoc ? (
             <span className="text-xs text-muted-foreground">正在解析旧版 Word 文档…</span>

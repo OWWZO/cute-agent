@@ -85,7 +85,7 @@ const TypeBar: CuteType.FC<{
     <>
       <div className="mb-3 flex w-full flex-wrap items-center justify-start gap-2">
         {summary.showTypeSwitch ? (
-          <div className="flex items-center gap-0.5 rounded-lg border border-[var(--chat-border)]/70 bg-[var(--chat-surface-soft)]/60 p-0.5">
+          <div className="flex items-center gap-0.5 rounded-lg border border-chat-border/70 bg-chat-surface-soft/60 p-0.5">
             {CHART_TYPES.map((item) => {
               const Icon = item.icon;
               const active = currentType === item.type;
@@ -97,8 +97,8 @@ const TypeBar: CuteType.FC<{
                   className={cn(
                     "inline-flex h-8 items-center gap-1 rounded-md px-2.5 text-ui-sm transition-colors",
                     active
-                      ? "bg-white font-medium text-[var(--chat-text)] shadow-sm"
-                      : "text-[var(--chat-text-soft)] hover:bg-white/70 hover:text-[var(--chat-text)]"
+                      ? "bg-surface-raised font-medium text-chat-text shadow-sm"
+                      : "text-chat-text-soft hover:bg-surface-raised/70 hover:text-chat-text"
                   )}
                   onClick={() => onChange?.(item.type)}
                 >
@@ -111,7 +111,7 @@ const TypeBar: CuteType.FC<{
         ) : null}
         <button
           type="button"
-          className="inline-flex h-8 items-center gap-1 rounded-lg border border-[var(--chat-border)]/70 px-3 text-ui-sm text-[var(--chat-text-soft)] transition-colors hover:bg-[var(--chat-surface-soft)] hover:text-[var(--chat-text)]"
+          className="inline-flex h-8 items-center gap-1 rounded-lg border border-chat-border/70 px-3 text-ui-sm text-chat-text-soft transition-colors hover:bg-chat-surface-soft hover:text-chat-text"
           onClick={() => setShowQueryArgs(!showQueryArgs)}
         >
           <span>分析参数</span>
@@ -123,14 +123,14 @@ const TypeBar: CuteType.FC<{
         </button>
       </div>
       {showQueryArgs ? (
-        <div className="mb-3 flex w-full flex-col gap-2 text-ui-sm leading-6 text-[var(--chat-text-soft)]">
-          {renderChips("维度", summary.dims, "bg-[#edeffd] text-[#4a5fe8]")}
-          {renderChips("指标", summary.measures, "bg-[#eaf8ec] text-[#2fbc44]")}
-          {renderChips("筛选", summary.filters, "bg-[#f2eafe] text-[#8031f5]")}
+        <div className="mb-3 flex w-full flex-col gap-2 text-ui-sm leading-6 text-chat-text-soft">
+          {renderChips("维度", summary.dims, "bg-[var(--apple-accent-soft)] text-[var(--apple-accent-hover)]")}
+          {renderChips("指标", summary.measures, "bg-[var(--apple-success-soft)] text-[var(--apple-success)]")}
+          {renderChips("筛选", summary.filters, "bg-[var(--apple-fill-2)] text-[var(--apple-system-purple)]")}
           {summary.formula ? (
             <div className="flex items-baseline gap-2">
               <span className="w-8 shrink-0 whitespace-nowrap">公式</span>
-              <span className="rounded-md bg-[#f9ecfb] px-2 py-0.5 text-[#c13ddb]">
+              <span className="rounded-md bg-[var(--apple-fill-2)] px-2 py-0.5 text-[var(--apple-system-pink)]">
                 {summary.formula}
               </span>
             </div>
@@ -166,7 +166,7 @@ const DataChat: CuteType.FC<{
   return (
     <div
       className={cn(
-        "flex w-full flex-col items-center rounded-2xl border border-[var(--chat-border)]/50 bg-white shadow-[var(--shadow-xs)]",
+        "flex w-full flex-col items-center rounded-2xl border border-chat-border/50 bg-surface-raised shadow-xs",
         compact ? "mt-0 max-w-none p-0 shadow-none" : "mt-6 max-w-[1200px] p-4 sm:p-5",
         className
       )}
@@ -178,7 +178,7 @@ const DataChat: CuteType.FC<{
       />
       <div
         className={cn(
-          "w-full rounded-xl border border-[var(--chat-border)]/50 bg-[var(--chat-surface)]",
+          "w-full rounded-xl border border-chat-border/50 bg-chat-surface",
           compact ? "p-0" : "p-3 sm:p-4"
         )}
       >

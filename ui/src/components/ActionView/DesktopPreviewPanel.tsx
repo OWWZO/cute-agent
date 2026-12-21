@@ -7,7 +7,7 @@ type DesktopPreviewPanelProps = {
 };
 
 const iconButtonClass =
-  "cute-action-icon flex h-8 w-8 items-center justify-center rounded-full text-[var(--color-text-muted)] transition-colors hover:bg-[var(--color-hover)] hover:text-[var(--color-text)]";
+  "cute-action-icon flex h-8 w-8 items-center justify-center rounded-full text-text-muted transition-colors hover:bg-hover hover:text-text";
 
 const DesktopPreviewPanel: CuteType.FC<DesktopPreviewPanelProps> = ({
   streamUrl,
@@ -19,16 +19,16 @@ const DesktopPreviewPanel: CuteType.FC<DesktopPreviewPanelProps> = ({
   }
   return (
     <section
-      className="flex h-full min-h-0 w-full flex-col overflow-hidden bg-[var(--color-bg)]"
+      className="flex h-full min-h-0 w-full flex-col overflow-hidden bg-cute-bg"
       data-testid="desktop-preview-panel"
     >
-      <header className="flex shrink-0 items-center justify-between gap-3 border-b border-[var(--color-line)] px-3 py-2.5">
+      <header className="flex shrink-0 items-center justify-between gap-3 border-b border-line px-3 py-2.5">
         <div className="flex min-w-0 items-center gap-2">
           <Monitor
-            className="h-4 w-4 shrink-0 text-[var(--color-text-muted)]"
+            className="h-4 w-4 shrink-0 text-text-muted"
             aria-hidden="true"
           />
-          <h2 className="truncate text-ui-caption font-medium text-[var(--color-text)]">
+          <h2 className="truncate text-ui-caption font-medium text-text">
             桌面预览
           </h2>
         </div>

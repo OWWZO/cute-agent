@@ -30,7 +30,7 @@ export const IMAGE_GENERATION_STORAGE_KEY = "workspace-image-generation:config";
 
 export const checkerboardStyle = {
   backgroundImage:
-    "linear-gradient(45deg, #f1f5f9 25%, transparent 25%), linear-gradient(-45deg, #f1f5f9 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #f1f5f9 75%), linear-gradient(-45deg, transparent 75%, #f1f5f9 75%)",
+    "linear-gradient(45deg, #f5f5f7 25%, transparent 25%), linear-gradient(-45deg, #f5f5f7 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #f5f5f7 75%), linear-gradient(-45deg, transparent 75%, #f5f5f7 75%)",
   backgroundSize: "16px 16px",
   backgroundPosition: "0 0, 0 8px, 8px -8px, -8px 0",
   backgroundColor: "#ffffff",

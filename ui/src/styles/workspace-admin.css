@@ -5,24 +5,24 @@
   height: 100%;
   flex-direction: column;
   overflow: hidden;
-  background: var(--color-bg);
-  color: var(--color-text);
+  background: var(--apple-bg);
+  color: var(--apple-label);
 }
 
 .workspace-admin-header {
   flex: 0 0 auto;
-  background: var(--color-surface-raised);
+  background: var(--apple-bg);
 }
 
 .workspace-admin-header-inner {
   display: flex;
-  width: min(100%, 1440px);
+  width: min(100%, var(--container-workbench));
   min-height: 72px;
   margin: 0 auto;
   align-items: center;
   justify-content: space-between;
   gap: 20px;
-  padding: 14px 24px;
+  padding: 24px 24px 16px;
 }
 
 .workspace-admin-header-inner-embedded {
@@ -39,17 +39,18 @@
 .workspace-admin-back,
 .workspace-admin-mark {
   display: inline-flex;
-  width: 32px;
-  height: 32px;
+  width: 40px;
+  height: 40px;
+  margin-top: 4px;
   flex: 0 0 auto;
   align-items: center;
   justify-content: center;
-  border-radius: var(--kimi-radius-md);
+  border-radius: var(--apple-radius-md);
 }
 
 .workspace-admin-back {
   border: 1px solid transparent;
-  color: var(--color-text-muted);
+  color: var(--apple-label-2);
   transition:
     background-color var(--duration-base) var(--ease-out),
     color var(--duration-base) var(--ease-out),
@@ -57,9 +58,9 @@
 }
 
 .workspace-admin-back:hover {
-  border-color: var(--color-line);
-  background: var(--color-surface-sunken);
-  color: var(--color-text);
+  border-color: var(--apple-separator);
+  background: var(--apple-bg-grouped);
+  color: var(--apple-label);
 }
 
 .workspace-admin-back:focus-visible {
@@ -69,39 +70,34 @@
 
 .workspace-admin-back svg,
 .workspace-admin-mark svg {
-  width: 16px;
-  height: 16px;
+  width: 20px;
+  height: 20px;
 }
 
 .workspace-admin-mark {
-  border: 1px solid var(--color-action-bd);
-  background: var(--color-action-soft);
-  color: var(--color-action);
+  border: 1px solid var(--apple-accent-bd);
+  background: var(--apple-accent-soft);
+  color: var(--apple-accent);
 }
 
 .workspace-admin-heading-copy {
   min-width: 0;
 }
 
-.workspace-admin-kicker {
-  display: block;
-  color: var(--color-text-faint);
-  font: 500 11px/1.25 var(--font-mono);
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
+/* 阶段3：kicker 等宽小字已移除，标题直接进 Display 轨（DESIGN §1.1） */
 
 .workspace-admin-title {
-  margin: 2px 0 0;
-  color: var(--color-text);
-  font: 500 18px/1.25 var(--font-ui);
+  margin: 0;
+  color: var(--apple-label);
+  font: 600 32px/1.15 var(--font-ui);
+  letter-spacing: -0.02em;
 }
 
 .workspace-admin-description {
   max-width: 68ch;
   margin: 4px 0 0;
-  color: var(--color-text-muted);
-  font: 400 13px/1.5 var(--font-ui);
+  color: var(--apple-label-2);
+  font: 400 14px/1.55 var(--font-ui);
 }
 
 .workspace-admin-header-actions {
@@ -116,13 +112,13 @@
   min-height: 0;
   flex: 1 1 auto;
   overflow-y: auto;
-  background: var(--color-surface);
-  padding: 24px;
+  background: var(--apple-bg);
+  padding: 8px 24px 40px;
 }
 
 .workspace-admin-body-inner {
   display: flex;
-  width: min(100%, 1400px);
+  width: min(100%, var(--container-workbench));
   min-height: 100%;
   margin: 0 auto;
   flex-direction: column;
@@ -135,11 +131,10 @@
   gap: 16px;
 }
 
-.workspace-admin-rail,
+/* open canvas: sections separate by hairline + whitespace, not card boxes */
 .workspace-admin-panel,
 .workspace-admin-section {
-  border-radius: var(--radius-xl);
-  background: var(--color-surface);
+  background: transparent;
 }
 
 .workspace-admin-rail {
@@ -149,7 +144,8 @@
   flex: 0 0 288px;
   flex-direction: column;
   overflow: hidden;
-  background: var(--color-surface-sunken);
+  border-radius: var(--radius-xl);
+  background: var(--apple-bg-grouped);
 }
 
 .workspace-admin-panel {
@@ -157,13 +153,13 @@
   min-height: 0;
   flex: 1 1 auto;
   overflow-y: auto;
-  background: var(--color-surface-raised);
-  box-shadow: var(--shadow-sm);
 }
 
 .workspace-admin-section {
-  overflow: hidden;
+  border-top: 1px solid var(--apple-separator);
+  padding-top: 8px;
 }
+.workspace-admin-section:first-child { border-top: 0; padding-top: 0; }
 
 .workspace-admin-section-head {
   display: flex;
@@ -171,17 +167,17 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  border-bottom: 1px solid var(--color-line);
-  padding: 10px 14px;
+  padding: 14px 2px 10px;
 }
 
 .workspace-admin-section-title {
-  color: var(--color-text);
-  font: 500 14px/1.5 var(--font-ui);
+  color: var(--apple-label);
+  font: 600 17px/1.35 var(--font-ui);
+  letter-spacing: -0.01em;
 }
 
 .workspace-admin-section-meta {
-  color: var(--color-text-muted);
+  color: var(--apple-label-2);
   font: 400 12px/1.5 var(--font-ui);
 }
 
@@ -198,10 +194,10 @@
   cursor: pointer;
   margin: 0 0 2px;
   border: 1px solid transparent;
-  border-radius: var(--kimi-radius-sm);
+  border-radius: var(--apple-radius-sm);
   background: transparent;
   padding: 10px 11px;
-  color: var(--color-text);
+  color: var(--apple-label);
   text-align: left;
   transition:
     background-color var(--duration-base) var(--ease-out),
@@ -239,8 +235,8 @@
 
 .workspace-admin-list-item:hover,
 .workspace-admin-list-item[data-active="true"] {
-  border-color: var(--color-line);
-  background: var(--color-surface-raised);
+  border-color: var(--apple-separator);
+  background: var(--apple-bg-elevated-2);
 }
 
 .workspace-admin-list-item:focus-visible {
@@ -263,14 +259,14 @@
   align-items: center;
   gap: 6px;
   margin-top: 4px;
-  color: var(--color-text-muted);
+  color: var(--apple-label-2);
   font: 400 12px/1.4 var(--font-ui);
 }
 
 .workspace-admin-list-item-code,
 .workspace-admin-code {
   overflow: hidden;
-  color: var(--color-text-faint);
+  color: var(--apple-label-2);
   font: 400 12px/1.5 var(--font-mono);
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -280,13 +276,13 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  color: var(--color-success);
+  color: var(--apple-success);
   font: 500 12px/1.25 var(--font-ui);
   white-space: nowrap;
 }
 
 .workspace-admin-status[data-disabled="true"] {
-  color: var(--color-text-faint);
+  color: var(--apple-label-3);
 }
 
 .workspace-admin-status-dot {
@@ -302,7 +298,7 @@
   min-height: 160px;
   place-items: center;
   padding: 24px 16px;
-  color: var(--color-text-muted);
+  color: var(--apple-label-2);
   text-align: center;
   font: 400 13px/1.6 var(--font-ui);
 }
@@ -313,23 +309,23 @@
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  border-bottom: 1px solid var(--color-line);
-  padding: 12px 18px;
+  padding: 16px 2px 12px;
 }
 
 .workspace-admin-panel-title {
-  color: var(--color-text);
-  font: 500 16px/1.35 var(--font-ui);
+  color: var(--apple-label);
+  font: 600 17px/1.35 var(--font-ui);
+  letter-spacing: -0.01em;
 }
 
 .workspace-admin-panel-subtitle {
   margin-top: 3px;
-  color: var(--color-text-muted);
+  color: var(--apple-label-2);
   font: 400 12px/1.5 var(--font-ui);
 }
 
 .workspace-admin-panel-body {
-  padding: 20px;
+  padding: 8px 2px 24px;
 }
 
 .workspace-admin-form-section + .workspace-admin-form-section {
@@ -338,32 +334,32 @@
 
 .workspace-admin-form-section-title {
   margin-bottom: 12px;
-  color: var(--color-text);
+  color: var(--apple-label);
   font: 600 13px/1.5 var(--font-ui);
 }
 
 .workspace-admin-field-label {
   display: block;
   margin-bottom: 6px;
-  color: var(--color-text);
+  color: var(--apple-label);
   font: 500 12px/1.25 var(--font-ui);
 }
 
 .workspace-admin-field-hint {
   display: block;
   margin-top: 5px;
-  color: var(--color-text-faint);
+  color: var(--apple-label-2);
   font: 400 12px/1.45 var(--font-ui);
 }
 
 .workspace-admin-select {
   height: 40px;
   width: 100%;
-  border: 1px solid var(--color-line);
-  border-radius: var(--radius-xl);
-  background: var(--color-surface);
+  border: 1px solid var(--apple-separator);
+  border-radius: var(--apple-radius-md);
+  background: var(--apple-fill-3);
   padding: 0 12px;
-  color: var(--color-text);
+  color: var(--apple-label);
   font: 400 14px/1.5 var(--font-ui);
   outline: none;
   transition:
@@ -373,7 +369,7 @@
 }
 
 .workspace-admin-select:focus {
-  border-color: var(--color-action);
+  border-color: var(--apple-accent);
   box-shadow: var(--p-focus-ring);
 }
 
@@ -386,11 +382,11 @@
   display: flex;
   align-items: flex-start;
   gap: 10px;
-  border: 1px solid var(--color-action-bd);
-  border-radius: var(--kimi-radius-md);
-  background: var(--color-action-soft);
+  border: 1px solid var(--apple-accent-bd);
+  border-radius: var(--apple-radius-md);
+  background: var(--apple-accent-soft);
   padding: 12px 14px;
-  color: var(--color-text-muted);
+  color: var(--apple-label-2);
   font: 400 12px/1.6 var(--font-ui);
 }
 
@@ -399,7 +395,7 @@
   height: 16px;
   flex: 0 0 auto;
   margin-top: 1px;
-  color: var(--color-action);
+  color: var(--apple-accent);
 }
 
 .workspace-admin-toolbar {
@@ -414,23 +410,22 @@
   max-width: 100%;
   align-items: center;
   gap: 2px;
-  border: 1px solid var(--color-line);
-  border-radius: var(--kimi-radius-md);
-  background: var(--color-surface-sunken);
+  border-radius: 999px;
+  background: var(--apple-fill-2);
   padding: 3px;
 }
 
 .workspace-admin-tab {
   display: inline-flex;
-  min-height: 30px;
+  min-height: 32px;
   cursor: pointer;
   align-items: center;
   gap: 6px;
   border: 1px solid transparent;
-  border-radius: var(--kimi-radius-sm);
+  border-radius: 999px;
   background: transparent;
-  padding: 0 10px;
-  color: var(--color-text-muted);
+  padding: 0 14px;
+  color: var(--apple-label-2);
   font: 500 13px/1 var(--font-ui);
   transition:
     background-color var(--duration-base) var(--ease-out),
@@ -444,13 +439,12 @@
 }
 
 .workspace-admin-tab:hover {
-  color: var(--color-text);
+  color: var(--apple-label);
 }
 
 .workspace-admin-tab[data-active="true"] {
-  border-color: var(--color-line);
-  background: var(--color-surface-raised);
-  color: var(--color-action);
+  background: var(--apple-bg-elevated-2);
+  color: var(--apple-label);
   box-shadow: var(--shadow-xs);
 }
 
@@ -462,7 +456,7 @@
 .workspace-admin-resource-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
+  column-gap: 32px;
 }
 
 .workspace-admin-resource-row {
@@ -471,18 +465,16 @@
   align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
-  border: 1px solid var(--color-line);
-  border-radius: var(--kimi-radius-md);
-  background: var(--color-surface);
-  padding: 12px 14px;
+  border-bottom: 1px solid var(--apple-divider);
+  border-radius: var(--apple-radius-md);
+  padding: 14px 10px;
   transition:
     border-color var(--duration-base) var(--ease-out),
     background-color var(--duration-base) var(--ease-out);
 }
 
 .workspace-admin-resource-row:hover {
-  border-color: var(--color-line-strong);
-  background: var(--color-surface-raised);
+  background: var(--apple-hover);
 }
 
 .workspace-admin-resource-main {
@@ -499,10 +491,10 @@
   flex: 0 0 auto;
   align-items: center;
   justify-content: center;
-  border: 1px solid var(--color-line);
-  border-radius: var(--kimi-radius-sm);
-  background: var(--color-surface-sunken);
-  color: var(--color-text-muted);
+  border: 1px solid var(--apple-separator);
+  border-radius: var(--apple-radius-sm);
+  background: var(--apple-bg-grouped);
+  color: var(--apple-label-2);
 }
 
 .workspace-admin-resource-icon svg {
@@ -512,7 +504,7 @@
 
 .workspace-admin-resource-title {
   overflow: hidden;
-  color: var(--color-text);
+  color: var(--apple-label);
   font: 500 14px/1.35 var(--font-ui);
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -522,7 +514,7 @@
   display: -webkit-box;
   overflow: hidden;
   margin-top: 4px;
-  color: var(--color-text-muted);
+  color: var(--apple-label-2);
   font: 400 12px/1.5 var(--font-ui);
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
@@ -531,7 +523,7 @@
 .workspace-admin-resource-detail {
   overflow: hidden;
   margin-top: 6px;
-  color: var(--color-text-faint);
+  color: var(--apple-label-2);
   font: 400 11px/1.45 var(--font-mono);
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -546,10 +538,10 @@
 
 .workspace-admin-dashed-empty {
   grid-column: 1 / -1;
-  border: 1px dashed var(--color-line-strong);
-  border-radius: var(--kimi-radius-md);
+  border: 1px dashed var(--apple-separator-strong);
+  border-radius: var(--apple-radius-md);
   padding: 32px 20px;
-  color: var(--color-text-muted);
+  color: var(--apple-label-2);
   text-align: center;
   font: 400 13px/1.6 var(--font-ui);
 }
@@ -559,7 +551,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  border-top: 1px solid var(--color-line);
+  border-top: 1px solid var(--apple-separator);
   padding: 12px 14px;
 }
 

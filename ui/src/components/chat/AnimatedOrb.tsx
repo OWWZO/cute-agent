@@ -14,20 +14,20 @@ export function AnimatedOrb({
   const colors =
     variant === "red"
       ? {
-        bg: "#fef2f2",
-        circle1: "#ef4444",
-        circle2: "#f87171",
-        circle3: "#dc2626",
-        circle4: "#fca5a5",
-        circle5: "#fb7185",
+        bg: "#fff0ee",
+        circle1: "#ff3b30",
+        circle2: "#ff6961",
+        circle3: "#d70015",
+        circle4: "#ffb3ab",
+        circle5: "#ff375f",
       }
       : {
-        bg: "#cff1f4",
-        circle1: "#9e9fef",
-        circle2: "#c471ec",
-        circle3: "#9bc761",
-        circle4: "#ccd4f2",
-        circle5: "#f472b6",
+        bg: "#e5f6fd",
+        circle1: "#5e5ce6",
+        circle2: "#bf5af2",
+        circle3: "#30d158",
+        circle4: "#d6d6f5",
+        circle5: "#ff2d55",
       };
 
   const blurAmount = Math.max(6, size * 0.15);

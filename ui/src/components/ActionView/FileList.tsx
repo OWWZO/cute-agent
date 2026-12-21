@@ -5,7 +5,7 @@ import React, { memo, useMemo, useState } from "react";
 import ActionViewFrame from "./ActionViewFrame";
 import { FilePreviewSwitch } from "../ActionPanel";
 import { useBoolean, useMemoizedFn } from "ahooks";
-import LoadingSpinner from "../LoadingSpinner";
+import { Spinner } from "@/components/ui/spinner";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
@@ -236,7 +236,7 @@ const FileList: React.FC<{
               value={searchText}
               onChange={(event) => setSearchText(event.target.value)}
               placeholder="搜索文件名或路径"
-              className="h-8 w-full rounded-lg border border-[var(--chat-border)] bg-[var(--chat-surface)] pl-8 pr-2.5 text-ui-caption text-[var(--chat-text)] outline-none transition-colors placeholder:text-[var(--chat-text-muted)] focus:border-[var(--chat-border-strong)]"
+              className="h-8 w-full rounded-lg border border-chat-border bg-chat-surface pl-8 pr-2.5 text-ui-caption text-chat-text outline-none transition-colors placeholder:text-chat-text-muted focus:border-chat-border-strong"
             />
           </div>
           <div className="flex flex-wrap gap-1">
@@ -250,8 +250,8 @@ const FileList: React.FC<{
                   className={cn(
                     "shrink-0 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors",
                     active
-                      ? "border-[var(--chat-tab-active-border)] bg-[var(--chat-tab-active-bg)] text-[var(--chat-text)]"
-                      : "border-[var(--chat-border)] bg-[var(--chat-surface)] text-[var(--chat-text-soft)] hover:border-[var(--chat-border-strong)] hover:text-[var(--chat-text)]"
+                      ? "border-chat-tab-active-border bg-chat-tab-active-bg text-chat-text"
+                      : "border-chat-border bg-chat-surface text-chat-text-soft hover:border-chat-border-strong hover:text-chat-text"
                   )}
                   onClick={() => setTypeFilter(filter.key)}
                 >
@@ -342,12 +342,12 @@ const FileList: React.FC<{
     // `rounded-2xl border + shadow` 会在已经带边框的面板里再画一圈线，
     // 属于「卡里套卡」的另一种形态。
     const contentShellClass = isSpreadsheet
-      ? "min-h-0 flex-1 overflow-hidden bg-white"
+      ? "min-h-0 flex-1 overflow-hidden bg-chat-surface"
       : isSelfScrollingPreview
         ? "min-h-0 flex-1 overflow-hidden"
         : isMedia || isSourceCode
-          ? "min-h-0 flex-1 overflow-auto bg-white"
-          : "mx-auto min-h-0 w-full max-w-[720px] flex-1 overflow-auto bg-white p-6 sm:p-8";
+          ? "min-h-0 flex-1 overflow-auto bg-chat-surface"
+          : "mx-auto min-h-0 w-full max-w-[720px] flex-1 overflow-auto bg-chat-surface p-6 sm:p-8";
 
     return (
       <div className="flex h-full min-h-0 flex-col">
@@ -372,7 +372,7 @@ const FileList: React.FC<{
 
   return (
     <ActionViewFrame
-      contentClassName={isImmersiveDetail ? "flex min-h-0 flex-col overflow-hidden bg-white/50" : "bg-white/50"}
+      contentClassName={isImmersiveDetail ? "flex min-h-0 flex-col overflow-hidden bg-chat-surface/50" : "bg-chat-surface/50"}
       titleNode={
         <div className="flex min-w-0 items-center gap-2">
           {getFileIcon(fileItem.type)}
@@ -416,7 +416,7 @@ const FileList: React.FC<{
                     disabled={copying}
                   >
                     {copying ? (
-                      <LoadingSpinner className="h-4 w-4" />
+                      <Spinner className="h-4 w-4 text-action" />
                     ) : (
                       <Copy className="h-4 w-4" />
                     )}

@@ -30,7 +30,7 @@ describe("MarkdownFileRenderer", () => {
     expect(html).toContain('data-theme="light"');
     expect(html).toContain("chat-markdown");
     expect(html).toContain("conclusion-markdown");
-    expect(html).toContain("kimi-md");
+    expect(html).toContain("cute-markdown");
     expect(html).toContain("<h1>深度研究报告</h1>");
     expect(html).toContain("正文内容");
   });

@@ -1,9 +1,12 @@
+import { appleChartPalette, readAppleToken } from "@/lib/appleTokens";
+
 // 三套坐标轴预设共用同一套轴线 / 刻度 / 标签样式，避免单个预设改色后视觉漂移。
-const AXIS_LINE_STYLE = { lineStyle: { color: "#E1E3E6" } } as const;
+const axisLineColor = () => readAppleToken("--apple-separator-strong", "#d1d1d6");
+const AXIS_LINE_STYLE = { lineStyle: { color: axisLineColor() } } as const;
 
-const AXIS_TICK_STYLE = { lineStyle: { color: "#E1E3E6" } } as const;
+const AXIS_TICK_STYLE = { lineStyle: { color: axisLineColor() } } as const;
 
-const AXIS_LABEL_STYLE = { color: "#898E99" } as const;
+const AXIS_LABEL_STYLE = { color: readAppleToken("--apple-label-2", "#6e6e73") } as const;
 
 const CATEGORY_AXIS_LABEL_STYLE = {
   ...AXIS_LABEL_STYLE,
@@ -15,7 +18,7 @@ const CATEGORY_AXIS_LABEL_STYLE = {
 const SPLIT_LINE_STYLE = {
   lineStyle: {
     type: "dashed",
-    color: "#E1E3E6",
+    color: axisLineColor(),
   },
 } as const;
 
@@ -115,19 +118,7 @@ export const defaultChartPresets = {
     },
   },
   templateCommon: {
-    color: [
-      "#4687F7",
-      "#48D7F1",
-      "#53B2EE",
-      "#82D78F",
-      "#FCC55A",
-      "#B383F9",
-      "#FA86B9",
-      "#6E7FED",
-      "#CD64E2",
-      "#F57546",
-      "#898E99",
-    ],
+    color: appleChartPalette(),
     grid: {
       top: "20",
       right: "4%",

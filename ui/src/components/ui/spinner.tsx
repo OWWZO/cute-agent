@@ -1,9 +1,27 @@
-import { cn } from "@/lib/utils"
-import { Loader2Icon } from "lucide-react"
+import { LoaderCircleIcon } from "lucide-react"
 
-function Spinner({ className, ...props }: React.ComponentProps<"svg">) {
+import { cn } from "@/lib/utils"
+
+/**
+ * The one inline/page loading spinner (MoonSpinner is the branded
+ * exception in ChatView and stays untouched). Size and colour come
+ * from className; pass aria-label when it is the only loading signal,
+ * otherwise it stays aria-hidden like the hand-written icons it replaces.
+ */
+function Spinner({
+  className,
+  "aria-label": ariaLabel,
+  ...props
+}: React.ComponentProps<"svg">) {
   return (
-    <Loader2Icon data-slot="spinner" role="status" aria-label="Loading" className={cn("size-4 animate-spin", className)} {...props} />
+    <LoaderCircleIcon
+      data-slot="spinner"
+      role={ariaLabel ? "status" : undefined}
+      aria-label={ariaLabel}
+      aria-hidden={ariaLabel ? undefined : true}
+      className={cn("size-4 animate-spin", className)}
+      {...props}
+    />
   )
 }
 

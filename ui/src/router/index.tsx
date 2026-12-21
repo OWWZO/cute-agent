@@ -1,5 +1,5 @@
 import React, { Suspense } from 'react';
-import { createBrowserRouter, Navigate } from 'react-router-dom';
+import { createBrowserRouter, Navigate, useLocation } from 'react-router-dom';
 import Layout from '@/layout/index';
 // ⚠️ 必须直接 import，不要经 barrel 中转。
 // 曾经的 `@/components` barrel 会 `export * from './ActionPanel'`，而 ActionPanel/index.ts
@@ -23,7 +23,12 @@ const FeaturedConversationDetail = React.lazy(
 const NotFound = React.lazy(() => import('@/components/NotFound'));
 const AuthPage = React.lazy(() => import('@/pages/Auth'));
 const OpenUiDemo = React.lazy(() => import('@/pages/OpenUiDemo'));
-const TaskReview = React.lazy(() => import('@/pages/TaskReview'));
+function TaskReviewRedirect() {
+  const location = useLocation();
+  const params = new URLSearchParams(location.search);
+  params.set("view", "task-review");
+  return <Navigate to={`${ROUTES.HOME}?${params.toString()}`} replace />;
+}
 const TaskReviewDetail = React.lazy(
   () => import('@/pages/TaskReview/detail')
 );
@@ -106,8 +111,9 @@ const router = createBrowserRouter([
             element: <Navigate to={`${ROUTES.HOME}?view=image-generation`} replace />,
           },
           {
-            path: ROUTES.WORKSPACE_SOP,
-            element: <Navigate to={`${ROUTES.HOME}?view=sop`} replace />,
+            // SOP 已下线（2026-12-18）：旧地址回首页，不落 404
+            path: "/workspace/sop",
+            element: <Navigate to={ROUTES.HOME} replace />,
           },
           {
             path: ROUTES.WORKSPACE_SUB_AGENTS,
@@ -123,11 +129,7 @@ const router = createBrowserRouter([
           },
           {
             path: ROUTES.TASK_REVIEW,
-            element: (
-              <Suspense fallback={<Loading loading={true} branded className="h-full" />}>
-                <TaskReview />
-              </Suspense>
-            ),
+            element: <TaskReviewRedirect />,
           },
           {
             path: ROUTES.TASK_REVIEW_DETAIL,

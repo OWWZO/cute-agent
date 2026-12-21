@@ -23,10 +23,10 @@ const EMPTY_STATE_VARIANTS = {
   },
 } as const;
 
-export interface EmptyStateProps extends ComponentProps<"div"> {
+export interface EmptyStateProps extends Omit<ComponentProps<"div">, "title"> {
   icon?: LucideIcon;
-  title?: string;
-  description?: string;
+  title?: ReactNode;
+  description?: ReactNode;
   action?: ReactNode;
   variant?: keyof typeof EMPTY_STATE_VARIANTS;
   /** 标题标签，默认 h3；调用方可按页面标题层级覆盖 */
@@ -47,6 +47,7 @@ function EmptyState({
 
   return (
     <div
+      data-slot="empty-state"
       className={cn(
         "flex flex-col items-center justify-center text-center",
         styles.root,
@@ -57,7 +58,7 @@ function EmptyState({
       {Icon && (
         <div
           className={cn(
-            "flex items-center justify-center rounded-xl bg-[var(--primary)]/10 text-[var(--primary)]",
+            "flex items-center justify-center rounded-full bg-[var(--apple-fill-2)] text-[var(--apple-label-3)]",
             styles.icon
           )}
         >
@@ -67,7 +68,7 @@ function EmptyState({
       {title && (
         <TitleTag
           className={cn(
-            "font-semibold text-[var(--chat-text)]",
+            "font-semibold text-chat-text",
             styles.title
           )}
         >
@@ -77,7 +78,7 @@ function EmptyState({
       {description && (
         <p
           className={cn(
-            "mt-1 text-[var(--chat-text-muted)]",
+            "mt-1 text-chat-text-muted",
             styles.description
           )}
         >

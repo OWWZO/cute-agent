@@ -29,7 +29,7 @@ export function ToolGroup({
    * 关闭时先保留 children 走完 grid 收起动画，再真正卸载。
    *
    * 常驻挂载会让收起组继续参与 React 协调；立刻卸载又会吃掉
-   * `.kimi-tool-group-body` 的 grid-template-rows 过渡。这里两者都保留。
+   * `.cute-tool-group-body` 的 grid-template-rows 过渡。这里两者都保留。
    */
   const [contentMounted, setContentMounted] = useState(open);
   const [headRef, pinScroll] = usePinScrollOnToggle<HTMLButtonElement>();
@@ -40,16 +40,16 @@ export function ToolGroup({
       return;
     }
     // --duration-base 是 160ms；多留一帧，避免卸载抢在过渡结束前。
-    const timer = setTimeout(() => setContentMounted(false), 180);
+    const timer = setTimeout(() => setContentMounted(false), 240);
     return () => clearTimeout(timer);
   }, [open]);
 
   return (
-    <div className={cn("kimi-tool-group", open && "is-open")}>
+    <div className={cn("cute-tool-group", open && "is-open")}>
       <button
         ref={headRef}
         type="button"
-        className="kimi-tool-group-head"
+        className="cute-tool-group-head"
         aria-expanded={open}
         aria-label={`${title}（${count} 个工具）`}
         onClick={() => {
@@ -57,14 +57,14 @@ export function ToolGroup({
           pinScroll();
         }}
       >
-        <span className="kimi-tool-group-title">{title}</span>
-        <ChevronRightIcon className="kimi-tool-group-chevron size-3.5" />
+        <span className="cute-tool-group-title">{title}</span>
+        <ChevronRightIcon className="cute-tool-group-chevron size-3.5" />
       </button>
       <div
-        className={cn("kimi-tool-group-body", open && "is-open")}
+        className={cn("cute-tool-group-body", open && "is-open")}
         inert={!open ? true : undefined}
       >
-        <div className="kimi-tool-group-body-inner">
+        <div className="cute-tool-group-body-inner">
           {contentMounted ? children : null}
         </div>
       </div>

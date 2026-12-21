@@ -4,7 +4,7 @@ import { cn } from "@/lib/utils";
 import type { ComposerPromptContextState } from "@/hooks/useComposerPromptContexts";
 
 const CHIP_CLASS =
-  "cute-composer-context-chip group flex min-w-0 max-w-[min(100%,300px)] items-center gap-1.5 rounded-full border border-[var(--color-line)] bg-[var(--color-surface-raised)] px-1.5 py-1 text-ui-sm shadow-none transition-colors hover:border-[var(--color-line-strong)]";
+  "cute-composer-context-chip group flex min-w-0 max-w-[min(100%,300px)] items-center gap-1.5 rounded-full border border-line bg-surface-raised px-1.5 py-1 text-ui-sm shadow-none transition-colors hover:border-line-strong";
 
 function ChipShell({
   icon,
@@ -21,13 +21,13 @@ function ChipShell({
 }) {
   return (
     <div className={CHIP_CLASS} title={subtitle ? `${title}\n${subtitle}` : title}>
-      <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-[var(--color-surface-sunken)]">
+      <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-surface-sunken">
         {icon}
       </span>
       <div className="min-w-0 flex-1">
-        <div className="truncate text-ui-sm font-medium text-[var(--color-text)]">{title}</div>
+        <div className="truncate text-ui-sm font-medium text-text">{title}</div>
         {subtitle ? (
-          <div className="truncate text-ui-xs leading-3.5 text-[var(--color-text-muted)]">
+          <div className="truncate text-ui-xs leading-3.5 text-text-muted">
             {subtitle}
           </div>
         ) : null}
@@ -36,7 +36,7 @@ function ChipShell({
         type="button"
         aria-label={removeLabel}
         title={removeLabel}
-        className="flex size-5 shrink-0 items-center justify-center rounded-full text-[var(--color-text-muted)] transition-colors hover:bg-[var(--color-hover)] hover:text-[var(--color-text)]"
+        className="flex size-5 shrink-0 items-center justify-center rounded-full text-text-muted transition-colors hover:bg-hover hover:text-text"
         onClick={(event) => {
           event.stopPropagation();
           onRemove();
@@ -89,7 +89,7 @@ export function PromptContextChips({
         return (
           <ChipShell
             key={comment.id}
-            icon={<MessageSquareTextIcon className="size-3.5 text-[var(--color-text-muted)]" />}
+            icon={<MessageSquareTextIcon className="size-3.5 text-text-muted" />}
             title={`${comment.sourceTitle} ${lineLabel}`}
             subtitle={comment.comment.trim() ? truncate(comment.comment) : comment.sourcePath}
             removeLabel="移除代码评论"
@@ -107,7 +107,7 @@ export function PromptContextChips({
         return (
           <ChipShell
             key={element.id}
-            icon={<MousePointer2Icon className="size-3.5 text-[var(--color-text-muted)]" />}
+            icon={<MousePointer2Icon className="size-3.5 text-text-muted" />}
             title={truncate(title, 40)}
             subtitle={element.selector ? `${meta} · ${element.selector}` : meta}
             removeLabel="移除网页元素"
@@ -119,7 +119,7 @@ export function PromptContextChips({
       {contexts.conversationSelections.map((selection) => (
         <ChipShell
           key={selection.id}
-          icon={<QuoteIcon className="size-3.5 text-[var(--color-text-muted)]" />}
+          icon={<QuoteIcon className="size-3.5 text-text-muted" />}
           title={selection.path ? selection.path.split(/[\\/]/).pop() || selection.path : "选中的正文"}
           subtitle={truncate(selection.text)}
           removeLabel="移除选中文本"

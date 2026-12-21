@@ -39,18 +39,18 @@ export function FeaturedConversationsView(
   const totalPages = Math.ceil(props.page.total / props.pageSize);
 
   return (
-    <div className="h-full w-full overflow-y-auto bg-[var(--chat-surface-soft)] text-[var(--chat-text)]">
-      <div className="mx-auto w-full max-w-[1180px] px-5 pb-20 pt-10 sm:px-8 sm:pt-16">
+    <div className="h-full w-full overflow-y-auto bg-chat-surface-soft text-chat-text">
+      <div className="mx-auto w-full max-w-[var(--container-content)] px-5 pb-20 pt-10 sm:px-8 sm:pt-16">
         <div className="mb-10 flex items-start justify-between gap-4">
           <div className="min-w-0">
-            <div className="mb-3 inline-flex items-center gap-1.5 rounded-full bg-[var(--chat-surface-soft)] px-2.5 py-1 text-ui-sm text-[var(--chat-text-muted)]">
+            <div className="mb-3 inline-flex items-center gap-1.5 rounded-full bg-chat-surface-soft px-2.5 py-1 text-ui-sm text-chat-text-muted">
               <Sparkles className="h-3.5 w-3.5" />
               {PUBLIC_CASES_LABEL}
             </div>
-            <h1 className="text-display-lg font-semibold tracking-[-0.02em] text-[var(--chat-text)] sm:text-display-2xl">
+            <h1 className="text-display-lg font-semibold tracking-[-0.02em] text-chat-text sm:text-display-2xl">
               {FEATURED_CONVERSATIONS_TITLE}
             </h1>
-            <p className="mt-2 max-w-[48ch] text-ui-base leading-7 text-[var(--chat-text-muted)]">
+            <p className="mt-2 max-w-[48ch] text-ui-base leading-7 text-chat-text-muted">
               {FEATURED_CONVERSATIONS_DESCRIPTION}
             </p>
           </div>
@@ -60,7 +60,7 @@ export function FeaturedConversationsView(
               to={ROUTES.HOME}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex h-9 shrink-0 items-center gap-2 rounded-full bg-[var(--chat-surface-soft)] px-3.5 text-ui-caption font-medium text-[var(--chat-text-soft)] transition-colors hover:text-[var(--chat-text)]"
+              className="inline-flex h-9 shrink-0 items-center gap-2 rounded-full bg-chat-surface-soft px-3.5 text-ui-caption font-medium text-chat-text-soft transition-colors hover:text-chat-text"
             >
               <ArrowLeft className="h-4 w-4" />
               <span>{BACK_TO_HOME_LABEL}</span>
@@ -69,15 +69,15 @@ export function FeaturedConversationsView(
         </div>
 
         {hasCards && !props.loading ? (
-          <div className="mb-5 flex items-center justify-between gap-3 text-ui-sm text-[var(--chat-text-muted)]">
+          <div className="mb-5 flex items-center justify-between gap-3 text-ui-sm text-chat-text-muted">
             <span className="tabular-nums">共 {totalFeaturedCount} 个案例</span>
             <span>点击卡片查看完整回放</span>
           </div>
         ) : null}
 
         {props.loading ? (
-          <div className="flex min-h-[360px] items-center justify-center rounded-2xl bg-[var(--chat-surface)]">
-            <Spinner className="size-8" />
+          <div className="flex min-h-[360px] items-center justify-center rounded-2xl bg-chat-surface">
+            <Spinner className="size-8" aria-label="加载中" />
           </div>
         ) : hasCards ? (
           <>
@@ -141,7 +141,7 @@ export function FeaturedConversationsView(
             ) : null}
           </>
         ) : (
-          <div className="rounded-2xl bg-[var(--chat-surface)]/70 py-20">
+          <div className="rounded-2xl bg-chat-surface/70 py-20">
             <EmptyState title="暂无已发布的精品对话" />
           </div>
         )}

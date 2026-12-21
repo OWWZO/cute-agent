@@ -10,9 +10,9 @@ import {
 import { setAuthSession } from "@/stores/auth";
 import { normalizeReturnUrl, ROUTES } from "@/router/routes";
 
-import { Button } from "./ui/button";
-import { Input } from "./ui/input";
-import { Label } from "./ui/label";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import "./liquid-glass.css";
 
 type LiquidGlassAuthProps = {
@@ -45,7 +45,7 @@ export default function LiquidGlassAuth({ mode }: LiquidGlassAuthProps) {
   const returnUrl = normalizeReturnUrl(searchParams.get("returnUrl"));
 
   const inputClassName =
-    "border-white/40 bg-white/10 placeholder:text-card-foreground/50 text-card-foreground py-3 focus:ring-2 focus:ring-[var(--chat-accent)]/40 focus:border-[var(--chat-accent)] focus:bg-white/15 transition-all duration-200";
+    "h-11 border-white/40 bg-white/10 placeholder:text-card-foreground/50 text-card-foreground focus-visible:bg-white/15";
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -119,7 +119,7 @@ export default function LiquidGlassAuth({ mode }: LiquidGlassAuthProps) {
       </div>
 
       <div
-        className="relative z-10 w-full max-w-md flex flex-col gap-6 rounded-xl py-6 hover-lift"
+        className="relative z-10 w-full max-w-md flex flex-col gap-6 rounded-[22px] py-6"
         style={{
           background: "rgba(255, 255, 255, 0.25)",
           backdropFilter: "blur(40px) saturate(250%)",
@@ -248,8 +248,8 @@ export default function LiquidGlassAuth({ mode }: LiquidGlassAuthProps) {
 
             <Button
               type="submit"
-              className="w-full ripple-effect hover-lift font-sans font-bold py-5 transition-all duration-300 bg-[#0C115B] hover:bg-[#0A0E4A] text-white"
-              style={{ backgroundColor: "#0C115B", color: "white" }}
+              size="lg"
+              className="w-full font-semibold"
               disabled={isLoading}
             >
               {isLoading

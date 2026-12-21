@@ -26,6 +26,13 @@ function row(
 }
 
 describe("toolCardModel", () => {
+  it("pendingApproval 独立为 approval，不并入 running", () => {
+    const model = toToolCardModel(
+      row({ toolName: "Bash", status: "pendingApproval" })
+    );
+    expect(model.status).toBe("approval");
+  });
+
   it("只按 display.kind 分流，不再读旧 messageType/stage", () => {
     const model = toToolCardModel(
       row({

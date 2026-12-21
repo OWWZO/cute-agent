@@ -35,7 +35,7 @@ function childrenToText(children: unknown): string {
 }
 
 function cnInlineCode(className?: string) {
-  return cn("kimi-inline-code", className);
+  return cn("cute-inline-code", className);
 }
 
 /**

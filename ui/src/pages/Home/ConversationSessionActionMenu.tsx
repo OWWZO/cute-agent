@@ -35,7 +35,7 @@ export default function ConversationSessionActionMenu(
     : "请先让该会话至少产生一轮内容，再设为精品";
 
   return (
-    <div className="absolute right-2 top-full z-10 mt-1 w-36 rounded-lg border border-[var(--chat-border)] bg-[var(--chat-surface)] py-1 shadow-[var(--shadow-md)]">
+    <div className="absolute right-2 top-full z-10 mt-1 w-36 rounded-lg border border-chat-border bg-chat-surface py-1 shadow-md">
       <button
         type="button"
         disabled={!canManageFeatured}
@@ -44,8 +44,8 @@ export default function ConversationSessionActionMenu(
         className={cn(
           menuItemClassName,
           canManageFeatured
-            ? "text-[var(--chat-text-soft)] hover:bg-[var(--chat-surface-soft)] hover:text-[var(--chat-text)]"
-            : "cursor-not-allowed text-[var(--chat-text-muted)] opacity-60"
+            ? "text-chat-text-soft hover:bg-chat-surface-soft hover:text-chat-text"
+            : "cursor-not-allowed text-chat-text-muted opacity-60"
         )}
       >
         <Star className="h-3.5 w-3.5" />
@@ -54,7 +54,7 @@ export default function ConversationSessionActionMenu(
       <button
         type="button"
         onClick={() => onRename(session)}
-        className={`${menuItemClassName} text-[var(--chat-text-soft)] hover:bg-[var(--chat-surface-soft)] hover:text-[var(--chat-text)]`}
+        className={`${menuItemClassName} text-chat-text-soft hover:bg-chat-surface-soft hover:text-chat-text`}
       >
         <Pencil className="h-3.5 w-3.5" />
         <span>{RENAME_ACTION_LABEL}</span>
@@ -62,7 +62,7 @@ export default function ConversationSessionActionMenu(
       <button
         type="button"
         onClick={() => onPin(session)}
-        className={`${menuItemClassName} text-[var(--chat-text-soft)] hover:bg-[var(--chat-surface-soft)] hover:text-[var(--chat-text)]`}
+        className={`${menuItemClassName} text-chat-text-soft hover:bg-chat-surface-soft hover:text-chat-text`}
       >
         <Pin className="h-3.5 w-3.5" />
         <span>{PIN_ACTION_LABEL}</span>
@@ -70,7 +70,7 @@ export default function ConversationSessionActionMenu(
       <button
         type="button"
         onClick={() => onDelete(session)}
-        className={`${menuItemClassName} text-[var(--chat-text-soft)] hover:bg-[var(--chat-surface-soft)] hover:text-[var(--destructive)]`}
+        className={`${menuItemClassName} text-chat-text-soft hover:bg-chat-surface-soft hover:text-[var(--apple-danger)]`}
       >
         <Trash2 className="h-3.5 w-3.5" />
         <span>{DELETE_ACTION_LABEL}</span>

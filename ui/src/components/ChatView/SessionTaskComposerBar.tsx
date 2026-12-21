@@ -22,12 +22,12 @@ type SessionTaskComposerBarProps = {
 function StatusIcon({ status }: { status?: string }) {
   // 任务状态映射为固定尺寸图标，避免文本变化导致摘要栏布局抖动。
   if (status === "completed") {
-    return <CheckCircle2Icon className="size-3.5 shrink-0 text-[var(--chat-text-muted)]" />;
+    return <CheckCircle2Icon className="size-3.5 shrink-0 text-chat-text-muted" />;
   }
   if (status === "in_progress") {
-    return <CircleDotIcon className="size-3.5 shrink-0 text-[var(--chat-accent)]" />;
+    return <CircleDotIcon className="size-3.5 shrink-0 text-chat-accent" />;
   }
-  return <CircleIcon className="size-3.5 shrink-0 text-[var(--chat-text-soft)]" />;
+  return <CircleIcon className="size-3.5 shrink-0 text-chat-text-soft" />;
 }
 
 /** 从 canonical `session_tasks` 行里取最后一份快照。 */
@@ -72,39 +72,39 @@ const SessionTaskComposerBar: FC<SessionTaskComposerBarProps> = memo(
     }`;
 
     return (
-      <div className="mb-2 overflow-hidden rounded-2xl bg-[var(--chat-surface)]/95 shadow-[var(--shadow-sm)]">
+      <div className="mb-2 overflow-hidden rounded-2xl bg-chat-surface/95 shadow-sm">
         <button
           type="button"
           onClick={() => setOpen((value) => !value)}
           aria-expanded={open}
           aria-controls={listId}
-          className="flex w-full items-center gap-2.5 px-3 py-2.5 text-left transition-colors hover:bg-[var(--chat-surface-soft)]/60"
+          className="flex w-full items-center gap-2.5 px-3 py-2.5 text-left transition-colors hover:bg-chat-surface-soft/60"
         >
-          <div className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-[var(--chat-surface-muted)] text-[var(--chat-text-muted)]">
+          <div className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-chat-surface-muted text-chat-text-muted">
             <ListTodoIcon className="size-4" />
           </div>
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2">
-              <span className="truncate text-ui-caption font-semibold text-[var(--chat-text)]">
+              <span className="truncate text-ui-caption font-semibold text-chat-text">
                 实现任务
               </span>
-              <span className="shrink-0 rounded-full bg-[var(--chat-surface-muted)] px-2 py-0.5 text-ui-xs font-medium text-[var(--chat-text-soft)]">
+              <span className="shrink-0 rounded-full bg-chat-surface-muted px-2 py-0.5 text-ui-xs font-medium text-chat-text-soft">
                 {summary}
               </span>
             </div>
             {inProgress > 0 ? (
-              <div className="mt-0.5 line-clamp-1 text-ui-xs text-[var(--chat-text-soft)]">
+              <div className="mt-0.5 line-clamp-1 text-ui-xs text-chat-text-soft">
                 {activeTask?.activeForm || activeTask?.subject || "任务进行中"}
               </div>
             ) : (
-              <div className="mt-0.5 line-clamp-1 text-ui-xs text-[var(--chat-text-soft)]">
+              <div className="mt-0.5 line-clamp-1 text-ui-xs text-chat-text-soft">
                 {completed >= total && total > 0 ? "全部完成" : "待执行"}
               </div>
             )}
           </div>
           <ChevronDownIcon
             className={[
-              "size-4 shrink-0 text-[var(--chat-text-soft)] transition-transform duration-150",
+              "size-4 shrink-0 text-chat-text-soft transition-transform duration-150",
               open ? "rotate-180" : "",
             ].join(" ")}
           />
@@ -113,12 +113,12 @@ const SessionTaskComposerBar: FC<SessionTaskComposerBarProps> = memo(
         {open ? (
           <ul
             id={listId}
-            className="flex flex-col gap-1 border-t border-[var(--chat-border)]/30 px-3 py-2.5"
+            className="flex flex-col gap-1 border-t border-chat-border/30 px-3 py-2.5"
           >
             {tasks.map((task: SessionTask) => (
               <li
                 key={task.id}
-                className="flex items-start gap-2 rounded-xl bg-[var(--chat-surface-soft)]/50 px-2.5 py-1.5"
+                className="flex items-start gap-2 rounded-xl bg-chat-surface-soft/50 px-2.5 py-1.5"
               >
                 <StatusIcon status={task.status} />
                 <div className="min-w-0 flex-1">
@@ -126,14 +126,14 @@ const SessionTaskComposerBar: FC<SessionTaskComposerBarProps> = memo(
                     className={[
                       "text-ui-sm font-medium leading-5",
                       task.status === "completed"
-                        ? "text-[var(--chat-text-soft)] line-through"
-                        : "text-[var(--chat-text)]",
+                        ? "text-chat-text-soft line-through"
+                        : "text-chat-text",
                     ].join(" ")}
                   >
                     {task.subject || task.description || "未命名"}
                   </div>
                   {task.status === "in_progress" && task.activeForm ? (
-                    <div className="text-ui-xs text-[var(--chat-text-muted)]">
+                    <div className="text-ui-xs text-chat-text-muted">
                       {task.activeForm}
                     </div>
                   ) : null}

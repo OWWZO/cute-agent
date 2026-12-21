@@ -52,7 +52,7 @@ export const SnippetCodeView = memo(function SnippetCodeView({
   const tokens = useTokenizedCodeLines(code, language, isDark, streaming);
 
   return (
-    <div className="h-full w-full overflow-auto bg-[var(--chat-surface)]">
+    <div className="h-full w-full overflow-auto bg-chat-surface">
       <LightweightDiffPreview
         lines={lines}
         firstLineNumber={startLine}

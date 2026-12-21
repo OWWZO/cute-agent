@@ -48,7 +48,7 @@ function hasDistinctSummary(title: string, summary: string) {
  * 占位底色是「缺省材质」，不是内容，不该抢标题的注意力。收敛成单一中性渐变。
  */
 const PLACEHOLDER_GRADIENT =
-  "bg-gradient-to-br from-[var(--chat-surface-soft)] to-[var(--chat-surface-muted)]";
+  "bg-gradient-to-br from-chat-surface-soft to-chat-surface-muted";
 
 function CardShell(props: {
   href: string;
@@ -103,8 +103,8 @@ function CardMeta(props: {
           key={tag}
           className={
             props.compact
-              ? "rounded-full bg-[var(--chat-surface-soft)] px-2 py-0.5 text-ui-sm text-[var(--chat-text-soft)]"
-              : "rounded-full bg-[var(--chat-surface-soft)] px-2.5 py-1 text-ui-sm text-[var(--chat-text-soft)]"
+              ? "rounded-full bg-chat-surface-soft px-2 py-0.5 text-ui-sm text-chat-text-soft"
+              : "rounded-full bg-chat-surface-soft px-2.5 py-1 text-ui-sm text-chat-text-soft"
           }
         >
           {tag}
@@ -114,8 +114,8 @@ function CardMeta(props: {
         <span
           className={
             props.compact
-              ? "text-ui-sm text-[var(--chat-text-muted)]"
-              : "ml-auto text-ui-sm tabular-nums text-[var(--chat-text-muted)]"
+              ? "text-ui-sm text-chat-text-muted"
+              : "ml-auto text-ui-sm tabular-nums text-chat-text-muted"
           }
         >
           {props.publishedLabel}
@@ -143,7 +143,7 @@ export default function FeaturedConversationCard(
       <CardShell
         href={href}
         onSelect={handleSelect}
-        className="group flex w-full items-stretch gap-4 rounded-2xl bg-[var(--chat-surface)] p-3 text-left shadow-[var(--shadow-sm)] transition-[box-shadow,transform,background-color] duration-200 ease-out hover:bg-[var(--chat-surface-soft)]/50 hover:shadow-[var(--shadow-md)] hover:-translate-y-0.5 active:scale-[0.99] motion-reduce:translate-none motion-reduce:active:scale-100 sm:gap-5 sm:p-4"
+        className="group flex w-full items-stretch gap-4 rounded-2xl bg-chat-surface p-3 text-left shadow-sm transition-[box-shadow,transform,background-color] duration-200 ease-out hover:bg-chat-surface-soft/50 hover:shadow-md hover:-translate-y-0.5 active:scale-[0.99] motion-reduce:translate-none motion-reduce:active:scale-100 sm:gap-5 sm:p-4"
       >
         <div
           className={`relative h-20 w-20 shrink-0 overflow-hidden rounded-xl sm:h-24 sm:w-28 ${PLACEHOLDER_GRADIENT}`}
@@ -156,7 +156,7 @@ export default function FeaturedConversationCard(
             />
           ) : (
             <div className="flex h-full items-end p-3">
-              <span className="text-ui-sm font-medium text-[var(--chat-text-soft)]">
+              <span className="text-ui-sm font-medium text-chat-text-soft">
                 案例
               </span>
             </div>
@@ -165,13 +165,13 @@ export default function FeaturedConversationCard(
 
         <div className="min-w-0 flex-1 py-0.5">
           <div className="flex items-start justify-between gap-3">
-            <h3 className="line-clamp-1 text-ui-lg font-semibold tracking-[-0.02em] text-[var(--chat-text)]">
+            <h3 className="line-clamp-1 text-ui-lg font-semibold tracking-[-0.02em] text-chat-text">
               {card.title}
             </h3>
-            <ArrowUpRight className="mt-0.5 h-4 w-4 shrink-0 text-[var(--chat-text-muted)] opacity-0 transition group-hover:opacity-100" />
+            <ArrowUpRight className="mt-0.5 h-4 w-4 shrink-0 text-chat-text-muted opacity-0 transition group-hover:opacity-100" />
           </div>
           {showSummary ? (
-            <p className="mt-1.5 line-clamp-2 text-ui-caption leading-6 text-[var(--chat-text-muted)]">
+            <p className="mt-1.5 line-clamp-2 text-ui-caption leading-6 text-chat-text-muted">
               {card.summary}
             </p>
           ) : null}
@@ -184,14 +184,14 @@ export default function FeaturedConversationCard(
   // 纯白页面上白卡片只能靠细边框立住；浅灰页面上白卡片靠阴影浮起，加边框反而显脏。
   const surfaceClass =
     surface === "plain"
-      ? "border border-[var(--chat-border)]"
-      : "shadow-[var(--shadow-sm)] hover:shadow-[var(--shadow-md)]";
+      ? "border border-chat-border"
+      : "shadow-sm hover:shadow-md";
 
   return (
     <CardShell
       href={href}
       onSelect={handleSelect}
-      className={`group flex h-full w-full flex-col overflow-hidden rounded-2xl bg-[var(--chat-surface)] text-left transition-[box-shadow,transform] duration-200 ease-out hover:-translate-y-0.5 active:scale-[0.99] motion-reduce:translate-none motion-reduce:active:scale-100 ${surfaceClass}`}
+      className={`group flex h-full w-full flex-col overflow-hidden rounded-2xl bg-chat-surface text-left transition-[box-shadow,transform] duration-200 ease-out hover:-translate-y-0.5 active:scale-[0.99] motion-reduce:translate-none motion-reduce:active:scale-100 ${surfaceClass}`}
     >
       <div className={`relative aspect-[16/5] overflow-hidden ${PLACEHOLDER_GRADIENT}`}>
         {card.coverUrl ? (
@@ -206,13 +206,13 @@ export default function FeaturedConversationCard(
       <div className="flex flex-1 flex-col gap-3 p-5">
         <div className="space-y-2">
           <div className="flex items-start justify-between gap-2">
-            <h3 className="line-clamp-2 text-ui-lg font-semibold leading-snug tracking-[-0.02em] text-[var(--chat-text)]">
+            <h3 className="line-clamp-2 text-ui-lg font-semibold leading-snug tracking-[-0.02em] text-chat-text">
               {card.title}
             </h3>
-            <ArrowUpRight className="mt-0.5 h-4 w-4 shrink-0 text-[var(--chat-text-muted)] opacity-0 transition group-hover:opacity-100" />
+            <ArrowUpRight className="mt-0.5 h-4 w-4 shrink-0 text-chat-text-muted opacity-0 transition group-hover:opacity-100" />
           </div>
           {showSummary ? (
-            <p className="line-clamp-3 text-ui-caption leading-6 text-[var(--chat-text-muted)]">
+            <p className="line-clamp-3 text-ui-caption leading-6 text-chat-text-muted">
               {card.summary}
             </p>
           ) : null}

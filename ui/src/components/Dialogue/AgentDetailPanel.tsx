@@ -7,6 +7,7 @@ import {
   useState,
 } from "react";
 import { X } from "lucide-react";
+import { Alert } from "@/components/ui/alert";
 import {
   type AgentToolCardModel,
   type ToolCardOpenOptions,
@@ -363,17 +364,17 @@ export const AgentDetailPanel = memo(function AgentDetailPanel({
   ]);
 
   return (
-    <div className="kimi-detail-panel">
-      <div className={cn("kimi-detail-panel-head", embedded && "pt-3")}>
+    <div className="cute-detail-panel">
+      <div className={cn("cute-detail-panel-head", embedded && "pt-3")}>
         <div className="min-w-0 flex-1">
-          <div className="text-ui-sm text-[var(--color-text-faint)]">子智能体</div>
-          <div className="truncate text-ui-base font-medium text-[var(--color-text)]">
+          <div className="text-ui-sm text-text-faint">子智能体</div>
+          <div className="truncate text-ui-base font-medium text-text">
             {sub.description || sub.subagentType || "Agent"}
           </div>
-          <div className="mt-1 flex min-w-0 flex-wrap items-center gap-2 text-ui-sm text-[var(--color-text-muted)]">
+          <div className="mt-1 flex min-w-0 flex-wrap items-center gap-2 text-ui-sm text-text-muted">
             <span
               className={cn(
-                "kimi-agent-phase-badge",
+                "cute-agent-phase-badge",
                 phaseTone === "running" && "is-running",
                 phaseTone === "ok" && "is-ok",
                 phaseTone === "error" && "is-error"
@@ -386,13 +387,13 @@ export const AgentDetailPanel = memo(function AgentDetailPanel({
             {nestedCount > 0 ? <span>{nestedCount} tools</span> : null}
             {duration ? <span>{duration}</span> : null}
             {sub.runInBackground ? (
-              <span className="rounded border border-[var(--color-line)] px-1.5 py-0.5 text-ui-xs uppercase tracking-wide">
+              <span className="rounded border border-line px-1.5 py-0.5 text-ui-xs uppercase tracking-wide">
                 background
               </span>
             ) : null}
             {childSessionId ? (
               <span
-                className="rounded border border-[var(--color-line)] px-1.5 py-0.5 text-ui-xs uppercase tracking-wide"
+                className="rounded border border-line px-1.5 py-0.5 text-ui-xs uppercase tracking-wide"
                 title={`子会话 ${childSessionId}`}
               >
                 session
@@ -403,7 +404,7 @@ export const AgentDetailPanel = memo(function AgentDetailPanel({
         {embedded ? null : (
           <button
             type="button"
-            className="flex h-7 w-7 items-center justify-center rounded-full text-[var(--color-text-muted)] transition-colors hover:bg-[var(--color-surface-sunken)] hover:text-[var(--color-text)]"
+            className="flex h-7 w-7 items-center justify-center rounded-full text-text-muted transition-colors hover:bg-surface-sunken hover:text-text"
             aria-label="关闭"
             onClick={onClose}
           >
@@ -414,18 +415,18 @@ export const AgentDetailPanel = memo(function AgentDetailPanel({
       <div
         ref={bodyRef}
         onScroll={handleScroll}
-        className="kimi-detail-panel-body px-3 py-2"
+        className="cute-detail-panel-body px-3 py-2"
       >
         {sub.errorMsg ? (
-          <div className="mb-2 rounded-lg border border-[var(--color-danger-soft)] bg-[var(--color-danger-soft)] px-3 py-2 text-ui-caption text-[var(--color-danger)]">
+          <Alert variant="destructive" className="mb-2 rounded-lg border border-danger-soft bg-danger-soft px-3 py-2 text-ui-caption text-danger">
             {sub.errorMsg}
-          </div>
+          </Alert>
         ) : null}
 
         {projection.error && projection.hasRows && sub.status !== "running" ? (
-          <div className="mb-2 rounded-lg border border-[var(--color-warning-bd)] bg-[var(--color-warning-soft)] px-3 py-2 text-ui-caption text-[var(--color-warning)]">
+          <Alert variant="warning" className="mb-2 rounded-lg border border-warning-bd bg-warning-soft px-3 py-2 text-ui-caption text-warning">
             子会话读取失败：{projection.error}
-          </div>
+          </Alert>
         ) : null}
 
         {childSessionId && !replayChildMissing ? (
@@ -450,32 +451,32 @@ export const AgentDetailPanel = memo(function AgentDetailPanel({
         ) : null}
 
         {replayChildMissing ? (
-          <div className="kimi-detail-panel-empty">
+          <div className="cute-detail-panel-empty">
             子会话回放数据不可用
           </div>
         ) : null}
 
         {SUBAGENT_CHILD_SESSION_ENABLED && childSessionIdentityPending ? (
-          <div className="kimi-detail-panel-empty">正在建立子会话…</div>
+          <div className="cute-detail-panel-empty">正在建立子会话…</div>
         ) : null}
 
         {SUBAGENT_CHILD_SESSION_ENABLED && childSessionIdentityMissing ? (
-          <div className="kimi-detail-panel-empty">历史轨迹不可用</div>
+          <div className="cute-detail-panel-empty">历史轨迹不可用</div>
         ) : null}
 
         {SUBAGENT_CHILD_SESSION_ENABLED && childSessionNotCreated ? (
-          <div className="kimi-detail-panel-empty">本次派发未创建子会话</div>
+          <div className="cute-detail-panel-empty">本次派发未创建子会话</div>
         ) : null}
 
         {!SUBAGENT_CHILD_SESSION_ENABLED ? (
-          <div className="kimi-detail-panel-empty">子 Agent 详情已关闭</div>
+          <div className="cute-detail-panel-empty">子 Agent 详情已关闭</div>
         ) : null}
       </div>
 
-      {/* 输入框必须在滚动区之外：放进 .kimi-detail-panel-body 会随内容一起滚走，
+      {/* 输入框必须在滚动区之外：放进 .cute-detail-panel-body 会随内容一起滚走，
           且自动滚到底时会被推到消息上方，看起来像叠在一起。 */}
       {childSessionId && !replayHostActive && !readOnly ? (
-        <div className="kimi-detail-panel-composer">
+        <div className="cute-detail-panel-composer">
           <SessionComposer
             sessionId={childSessionId}
             sessionModel={null}

@@ -1,0 +1,568 @@
+/*
+ * 聊天壳皮肤：工作区布局 / composer / 状态点 / tab 遮罩。
+ * 由 global-legacy.css 按簇迁出（cute-* 类名本已语义化，kw dot 改 cute-dot），
+ * 仍在 @layer skin（及原 @layer components 段）内、main.tsx 按原相对顺序 import。
+ */
+
+@layer skin {
+.cute-send-btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+/* Composer shell — ZCode v4/ConversationComposer.tsx:2232 规格：
+   rounded-2xl（已批准的 main composer 例外）+ bg-surface + 轻阴影。
+   焦点态走语义 input 边框 token，不再直接吃品牌蓝。 */
+.cute-input-flat {
+  background: var(--apple-bg-pearl);
+  border: 1px solid var(--apple-separator);
+  border-radius: var(--radius-2xl);
+  box-shadow: var(--shadow-md);
+  padding: 0;
+  transition: border-color 150ms var(--ease-out), box-shadow 150ms var(--ease-out);
+}
+
+.cute-input-flat:focus-within {
+  border-color: var(--apple-accent);
+  box-shadow: var(--shadow-md), var(--p-focus-ring);
+}
+}
+
+@layer components {
+.cute-input-flat [data-slot="input-group"],
+  .cute-input-flat [data-slot="input-group"]:hover,
+  .cute-input-flat [data-slot="input-group"]:focus-within {
+    background: transparent;
+    background-color: transparent;
+    border: none;
+    box-shadow: none;
+    border-radius: inherit;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}
+
+@layer skin {
+/* 状态灯走语义状态色（DESIGN.md：running 用 --color-warning，不用品牌蓝）。 */
+.cute-status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: var(--radius-full);
+  background: var(--apple-separator-strong);
+}
+
+.cute-status-dot.is-running {
+  background: var(--apple-warning);
+  animation: cuteStatusPulse 1.5s var(--ease-out) infinite;
+}
+
+@keyframes cuteStatusPulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--apple-warning) 34%, transparent);
+  }
+  60% {
+    box-shadow: 0 0 0 4px transparent;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+.cute-status-dot.is-running {
+    animation: none;
+  }
+}
+
+/* ==========================================================================
+   工作区 tab 条（对齐 ZCode `app-shell/SidePaneTabTrigger.tsx` +
+   `AnimatedSidePanePanel.tsx:971-984`）
+   ========================================================================== */
+/* 滚动边缘渐隐：只在**真的有溢出**的那一侧做 mask，避免两端同时糊掉。
+   有了它就可以隐藏滚动条（mask 本身就是「还能滚」的提示）。 */
+.cute-workspace-tabs.mask-left {
+  mask-image: linear-gradient(to right, transparent 0, black 16px);
+  -webkit-mask-image: linear-gradient(to right, transparent 0, black 16px);
+}
+
+.cute-workspace-tabs.mask-right {
+  mask-image: linear-gradient(
+    to right,
+    black calc(100% - 16px),
+    transparent 100%
+  );
+  -webkit-mask-image: linear-gradient(
+    to right,
+    black calc(100% - 16px),
+    transparent 100%
+  );
+}
+
+.cute-workspace-tabs.mask-both {
+  mask-image: linear-gradient(
+    to right,
+    transparent 0,
+    black 16px,
+    black calc(100% - 16px),
+    transparent 100%
+  );
+  -webkit-mask-image: linear-gradient(
+    to right,
+    transparent 0,
+    black 16px,
+    black calc(100% - 16px),
+    transparent 100%
+  );
+}
+
+/* tab 标题溢出用**省略号**。
+   早期照搬 ZCode 的渐隐裁切（`SidePaneTabTrigger.tsx:230-237` 的 `--tab-fade-offset`），
+   但渐隐会把最后一个字符削掉一半（`个人主页.h` 后面的 `t` 只剩个影子），读起来像渲染
+   坏了。改成常规 `text-overflow: ellipsis`：截断点稳定、不随 hover 变化。
+   关闭按钮始终占位（tab 容器 `pr-5`），所以省略号不会压到 X 上。 */
+.cute-workspace-tab-title {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+@media (min-width: 1024px) {
+/* Keep split-pane layout and paint work local to each side of the workspace. */
+.cute-chat-workspace-layout {
+    contain: layout style;
+    isolation: isolate;
+  }
+
+.cute-chat-panel-left,
+  .cute-workspace-panel {
+    contain: layout paint;
+  }
+
+.cute-chat-panel-left .chat-fade-bottom,
+  .cute-workspace-panel .cute-workspace-content {
+    contain: layout paint;
+  }
+
+.cute-chat-panel-left .chat-dialogue {
+    content-visibility: auto;
+    contain-intrinsic-size: 320px;
+  }
+}
+
+.cute-chat-workspace-layout[data-workspace-resizing="true"] {
+  cursor: col-resize;
+  user-select: none;
+}
+
+.cute-chat-workspace-layout[data-workspace-resizing="true"]
+  .cute-chat-panel-left,
+.cute-chat-workspace-layout[data-workspace-resizing="true"]
+  .cute-workspace-panel {
+  transition: none !important;
+}
+
+/*
+ * react-resizable-panels 在收起时仍会保留上一次的 flex 比例（56/44），
+ * 即使把布局写成 100/0 也会被它的约束重新夹回去。收起态直接由外层
+ * 决定可见性：对话栏占满，工作区节点保留但不占空间，展开后由 Group 恢复。
+ */
+.cute-chat-workspace-layout[data-workspace-open="false"] > #chat {
+  flex: 1 1 100% !important;
+  max-width: 100% !important;
+}
+
+.cute-chat-workspace-layout[data-workspace-open="false"] > #workspace {
+  display: none;
+}
+
+/* Mobile chat adaptation: the workspace becomes a thumb-reachable bottom sheet. */
+.cute-workspace-scrim {
+  display: none;
+}
+
+@media (max-width: 1023px) {
+.cute-single-chat-shell {
+    padding: var(--space-2) var(--space-3) 0;
+  }
+
+.cute-single-chat-shell [data-composer-dock],
+.cute-chat-panel-left [data-composer-dock] {
+    position: sticky;
+    bottom: 0;
+    z-index: 10;
+    margin-inline: -var(--space-3);
+    padding: 8px 12px calc(8px + env(safe-area-inset-bottom));
+    border-top: 1px solid var(--apple-separator);
+    background: var(--apple-bg-grouped);
+  }
+
+.cute-single-chat-shell [data-composer-dock],
+  .cute-chat-panel-left [data-composer-dock] {
+    background: var(--apple-bg);
+  }
+
+.cute-chat-workspace-layout[data-workspace-open="true"]
+    .cute-chat-panel-left [data-composer-dock] {
+    position: fixed;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 70;
+    margin-inline: 0;
+  }
+
+.cute-single-chat-shell [data-composer-dock] > div,
+.cute-chat-panel-left [data-composer-dock] > div {
+    max-width: none;
+  }
+
+.cute-single-chat-shell .cute-chat-header,
+.cute-chat-panel-left .cute-chat-header {
+    padding-inline: 0;
+  }
+
+.cute-single-chat-shell .chat-fade-bottom,
+.cute-chat-panel-left .chat-fade-bottom {
+    padding-inline: 0;
+  }
+
+.cute-single-chat-shell [data-slot="prompt-input-textarea"],
+.cute-chat-panel-left [data-slot="prompt-input-textarea"] {
+    min-height: 52px;
+    font-size: 16px;
+  }
+
+.cute-chat-workspace-layout {
+    gap: 0;
+    padding: 0;
+  }
+
+.cute-chat-panel-left {
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: none !important;
+    flex: 1 1 auto;
+    border-radius: 0 !important;
+    border-right: 0;
+    border-left: 0;
+  }
+
+.cute-chat-panel-left .chat-fade-bottom {
+    padding-top: var(--space-3);
+  }
+
+.cute-workspace-resizer {
+    display: none;
+  }
+
+.cute-workspace-scrim {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 60;
+    width: 100%;
+    height: 100%;
+    padding: 0;
+    border: 0;
+    background: rgb(15 23 42 / 0.34);
+    cursor: default;
+    touch-action: none;
+  }
+
+.cute-workspace-panel {
+    position: fixed;
+    inset-inline: 0;
+    bottom: calc(104px + env(safe-area-inset-bottom));
+    z-index: 61;
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: none !important;
+    height: min(82dvh, 720px);
+    min-height: min(300px, calc(100dvh - 152px - env(safe-area-inset-bottom)));
+    max-height: calc(100dvh - 152px - env(safe-area-inset-bottom));
+    padding-bottom: env(safe-area-inset-bottom);
+    border-radius: var(--radius-xl) var(--radius-xl) 0 0 !important;
+    border-bottom: 0;
+    box-shadow: 0 -12px 36px rgb(15 23 42 / 0.16);
+    opacity: 1;
+    transform: translateY(0);
+    transition:
+      opacity var(--duration-panel) var(--ease-out),
+      transform var(--duration-panel) var(--ease-drawer),
+      visibility var(--duration-panel) var(--ease-out);
+  }
+
+.cute-workspace-panel::before {
+    position: absolute;
+    top: 6px;
+    left: 50%;
+    z-index: 2;
+    width: 36px;
+    height: 4px;
+    border-radius: var(--radius-full);
+    background: var(--apple-separator-strong);
+    content: "";
+    pointer-events: none;
+    transform: translateX(-50%);
+  }
+
+.cute-workspace-panel[data-workspace-collapsed="true"] {
+    visibility: hidden;
+    opacity: 0;
+    pointer-events: none;
+    transform: translateY(100%);
+  }
+
+.cute-chat-workspace-layout[data-chat-read-only="true"]
+    .cute-workspace-panel {
+    bottom: 0;
+    max-height: calc(100dvh - 48px);
+  }
+
+.cute-workspace-toolbar {
+    padding-top: 14px;
+  }
+
+.cute-workspace-tabs {
+    scrollbar-width: none;
+  }
+
+.cute-workspace-tabs::-webkit-scrollbar {
+    display: none;
+  }
+
+.cute-action-icon {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+.cute-chat-panel-left [data-slot="prompt-input-submit"],
+.cute-single-chat-shell [data-slot="prompt-input-submit"],
+.cute-chat-panel-left button[aria-label="停止"],
+.cute-single-chat-shell button[aria-label="停止"] {
+    width: 44px;
+    min-width: 44px;
+    height: 44px;
+    min-height: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+.cute-workspace-panel {
+    transition: none;
+  }
+}
+
+.cute-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: var(--radius-full);
+  background: var(--apple-label-3);
+  flex: none;
+}
+
+.cute-dot--ok {
+  background: var(--apple-success);
+}
+
+.cute-dot--error {
+  background: var(--apple-danger);
+}
+
+.cute-dot--suspended {
+  background: var(--apple-warning);
+}
+
+.cute-dot--running {
+  background: var(--apple-accent);
+  animation: cute-dot-pulse 1.4s var(--ease-out) infinite;
+}
+
+@keyframes cute-dot-pulse {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--apple-accent) 40%, transparent);
+  }
+  100% {
+    box-shadow: 0 0 0 6px transparent;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+.cute-dot--running {
+    animation: none;
+  }
+}
+}
+
+@layer components {
+/* Kimi composer adaptation: keep the existing React input state machine while
+   matching the source composer's raised card, quiet toolbar, and compact controls. */
+.cute-input-flat [data-slot="input-group"] {
+    min-width: 0;
+    overflow: visible;
+  }
+}
+
+@layer skin {
+.cute-input-flat textarea.cute-composer-textarea {
+  box-sizing: border-box;
+  width: 100%;
+  max-height: 25vh;
+  margin: 0 0 6px;
+  padding: 14px 16px 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--apple-label-3);
+  caret-color: var(--apple-label);
+  font-family: var(--font-ui);
+  font-size: 15px;
+  line-height: 1.5;
+  outline: none;
+  resize: none;
+  box-shadow: none;
+}
+
+.cute-input-flat textarea.cute-composer-textarea-medium {
+  min-height: 54px;
+}
+
+.cute-input-flat textarea.cute-composer-textarea-big {
+  min-height: 76px;
+}
+
+.cute-input-flat textarea.cute-composer-textarea:not(:placeholder-shown) {
+  color: var(--apple-label);
+}
+
+.cute-input-flat textarea.cute-composer-textarea::placeholder {
+  color: var(--apple-label-2);
+  opacity: 1;
+}
+
+.cute-input-flat [data-slot="input-group-addon"][data-align="block-end"].cute-composer-footer {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  padding: 6px var(--space-2) var(--space-2);
+  border: 0;
+  background: transparent;
+  gap: var(--space-1);
+}
+
+.cute-composer-attachments {
+  box-sizing: border-box;
+  gap: 6px;
+  width: 100%;
+}
+
+.cute-composer-tools {
+  min-width: 0;
+  gap: 2px;
+}
+
+.cute-composer-tools-left {
+  overflow: hidden;
+}
+
+.cute-composer-tools-right {
+  flex-shrink: 0;
+  gap: var(--space-2);
+}
+
+.cute-input-flat .cute-composer-tool,
+.cute-input-flat .cute-composer-icon-button {
+  box-sizing: border-box;
+  min-height: 32px;
+  height: 32px;
+  border-radius: var(--radius-xs);
+  border-color: transparent;
+  background: transparent;
+  color: var(--apple-label);
+  box-shadow: none;
+}
+
+.cute-input-flat .cute-composer-tool:hover:not(:disabled),
+.cute-input-flat .cute-composer-tool[aria-expanded="true"],
+.cute-input-flat .cute-composer-icon-button:hover:not(:disabled),
+.cute-input-flat .cute-composer-icon-button[aria-expanded="true"] {
+  background: var(--apple-bg-grouped);
+  color: var(--apple-label);
+}
+
+.cute-input-flat .cute-composer-stop,
+.cute-input-flat .cute-send-btn {
+  flex: none;
+  box-sizing: border-box;
+  width: 32px;
+  min-width: 32px;
+  height: 32px;
+  min-height: 32px;
+}
+
+.cute-input-flat .cute-composer-stop {
+  box-shadow: var(--shadow-xs);
+}
+
+.cute-input-flat .cute-send-btn {
+  background: var(--apple-accent);
+  color: var(--apple-on-accent);
+  box-shadow: var(--shadow-xs);
+  transition:
+    background-color 150ms var(--ease-out),
+    opacity 150ms var(--ease-out),
+    transform 120ms var(--ease-out);
+}
+
+.cute-input-flat .cute-send-btn:hover:not(:disabled) {
+  background: var(--apple-accent-hover);
+  opacity: 1;
+}
+
+.cute-input-flat .cute-send-btn:disabled {
+  background: var(--apple-accent);
+  color: var(--apple-on-accent);
+  opacity: 0.42;
+}
+
+.cute-composer-attachment-chip {
+  min-height: 30px;
+}
+
+@media (max-width: 640px) {
+.cute-input-flat {
+    border-radius: var(--radius-xl);
+  }
+
+.cute-input-flat textarea.cute-composer-textarea {
+    font-size: 16px;
+  }
+
+.cute-input-flat [data-slot="input-group-addon"][data-align="block-end"].cute-composer-footer {
+    flex-wrap: wrap;
+    row-gap: var(--space-1);
+  }
+
+.cute-composer-tools-left {
+    flex: 1 1 100%;
+    max-width: 100%;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: none;
+  }
+
+.cute-composer-tools-left::-webkit-scrollbar {
+    display: none;
+  }
+
+.cute-composer-tools-right {
+    margin-left: auto;
+  }
+
+.cute-input-flat .cute-composer-stop,
+  .cute-input-flat .cute-send-btn {
+    width: 36px;
+    min-width: 36px;
+    height: 36px;
+    min-height: 36px;
+  }
+}
+}

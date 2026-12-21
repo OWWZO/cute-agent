@@ -5,7 +5,13 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from "react";
-import { ChevronRightIcon } from "lucide-react";
+import {
+  CheckIcon,
+  ChevronRightIcon,
+  CirclePauseIcon,
+  MinusIcon,
+  TriangleAlertIcon,
+} from "lucide-react";
 import { cn } from "@/lib/utils";
 import { usePinScrollOnToggle } from "@/hooks/usePinScrollOnToggle";
 import { QueuedSummaryContent } from "./QueuedSummaryContent";
@@ -13,21 +19,70 @@ import { ToolFailureTip } from "./ToolFailureTip";
 
 export type ToolRowStackPosition = "single" | "first" | "middle" | "last";
 
-export type ToolRowStatus = "running" | "ok" | "error" | "suspended" | "unknown";
+export type ToolRowStatus =
+  | "running"
+  | "approval"
+  | "ok"
+  | "error"
+  | "suspended"
+  | "unknown";
 
 /**
  * 失败 / 停止时追加在摘要行尾的状态词。
  *
- * 对齐 ZCode `ToolLayout`：**成功态与运行中都不显示任何状态标记**，
- * 运行中的活跃感来自类别标签的扫光；只有失败才出现一个带虚线下划线的词，
- * 悬停时弹出富提示卡展示报错原文（ZCode `statusTooltip`）。
- * 文案取自 ZCode `chat.toolCall.status.*`。
+ * Apple 化后状态三重编码（形状 + 颜色 + 人话词，见 ToolStatusMark）：
+ * 等待确认 / 失败 / 停止带词，运行中与成功只给形状标记；
+ * 失败词悬停仍弹出富提示卡展示报错原文。
  */
 const STATUS_WORD: Partial<Record<ToolRowStatus, string>> = {
+  approval: "等待确认",
   error: "执行失败",
   suspended: "已停止",
   unknown: "结果未知",
 };
+
+const STATUS_LABEL: Record<ToolRowStatus, string> = {
+  running: "运行中",
+  approval: "等待确认",
+  ok: "已完成",
+  error: "执行失败",
+  suspended: "已停止",
+  unknown: "结果未知",
+};
+
+/**
+ * 状态形状标记：运行中蓝点脉冲 / 等待确认橙色暂停 / 成功绿勾 /
+ * 失败红三角 / 停止灰减号。形状先行，颜色只做第二信号（HIG feedback）。
+ */
+function ToolStatusMark({ status }: { status: ToolRowStatus }) {
+  const label = STATUS_LABEL[status];
+  if (status === "running") {
+    return (
+      <span
+        className="cute-tool-row-mark is-running"
+        role="img"
+        aria-label={label}
+      />
+    );
+  }
+  const Icon =
+    status === "approval"
+      ? CirclePauseIcon
+      : status === "ok"
+        ? CheckIcon
+        : status === "error"
+          ? TriangleAlertIcon
+          : MinusIcon;
+  return (
+    <span
+      className={`cute-tool-row-mark is-${status}`}
+      role="img"
+      aria-label={label}
+    >
+      <Icon aria-hidden />
+    </span>
+  );
+}
 
 /**
  * 收起详情时的延迟卸载窗口（对齐 ZCode `ToolLayout.TOOL_CONTENT_COLLAPSE_UNMOUNT_DELAY_MS`）。
@@ -176,19 +231,22 @@ export function ToolRow({
   return (
     <div
       className={cn(
-        "kimi-tool-row",
+        "cute-tool-row",
         open && "is-open",
         stacked && "is-stacked",
-        // 运行态：类别标签走 ZCode 的扫光渐变（见 global.css .kimi-tool-row.is-running）
+        // 运行态：类别标签走 ZCode 的扫光渐变（见 global.css .cute-tool-row.is-running）
         status === "running" && "is-running",
         status === "error" && "is-error",
+        status === "approval" && "is-approval",
+        status === "ok" && "is-ok",
+        status === "suspended" && "is-suspended",
         stackPosition === "first" && "is-stack-first",
         stackPosition === "middle" && "is-stack-middle",
         stackPosition === "last" && "is-stack-last"
       )}
       {...rootData}
     >
-      <div className="kimi-tool-row-head">
+      <div className="cute-tool-row-head">
         {headInteractive ? (
           <button
             // 与 div 分支共用 `HTMLElement` 宽的 ref，靠回调收窄类型（不能强转）。
@@ -196,7 +254,7 @@ export function ToolRow({
               headRef.current = el;
             }}
             type="button"
-            className="kimi-tool-row-head-main"
+            className="cute-tool-row-head-main"
             onClick={handleHeadClick}
           >
             <ToolRowHeadContent
@@ -209,6 +267,7 @@ export function ToolRow({
               secondary={secondary}
               chip={chip}
               chipNode={chipNode}
+              status={status}
               statusWord={statusWord}
               statusTitle={statusTitle}
               animateSummary={animateSummary}
@@ -222,7 +281,7 @@ export function ToolRow({
             }}
             role={onOpenWorkspace ? "button" : undefined}
             tabIndex={onOpenWorkspace ? 0 : undefined}
-            className="kimi-tool-row-head-main"
+            className="cute-tool-row-head-main"
             onClick={handleHeadClick}
             onKeyDown={
               onOpenWorkspace
@@ -245,6 +304,7 @@ export function ToolRow({
               secondary={secondary}
               chip={chip}
               chipNode={chipNode}
+              status={status}
               statusWord={statusWord}
               statusTitle={statusTitle}
               animateSummary={animateSummary}
@@ -255,7 +315,7 @@ export function ToolRow({
         {expandable ? (
           <button
             type="button"
-            className="kimi-tool-row-toggle"
+            className="cute-tool-row-toggle"
             aria-expanded={open}
             aria-label={open ? "收起工具详情" : "展开工具详情"}
             onClick={handleToggleClick}
@@ -263,21 +323,21 @@ export function ToolRow({
             {/* 单一右箭头，展开时旋转 90° —— 与 ZCode 的 ChevronRight + rotate-90 一致 */}
             <ChevronRightIcon
               className={cn(
-                "size-4 shrink-0 transition-transform duration-200 ease-out",
+                "cute-tool-row-chevron size-4 shrink-0",
                 open ? "rotate-90" : "rotate-0"
               )}
             />
           </button>
         ) : null}
         {trailing ? (
-          <span className="kimi-tool-row-trailing">{trailing}</span>
+          <span className="cute-tool-row-trailing">{trailing}</span>
         ) : null}
       </div>
       <div
-        className={cn("kimi-tool-row-body", open && "is-open")}
+        className={cn("cute-tool-row-body", open && "is-open")}
         inert={!open ? true : undefined}
       >
-        <div className="kimi-tool-row-body-pad">
+        <div className="cute-tool-row-body-pad">
           {/* 展开当帧就必须挂载 children（对齐 ZCode `isExpanded || shouldRenderContent`），
               否则 0fr → 1fr 动画首帧是空白，下一帧内容才弹出来，视觉上会闪一下。 */}
           {open || shouldRenderContent ? children : null}
@@ -301,6 +361,7 @@ function ToolRowHeadContent({
   secondary,
   chip,
   chipNode,
+  status,
   statusWord,
   statusTitle,
   animateSummary,
@@ -315,23 +376,24 @@ function ToolRowHeadContent({
   secondary?: ReactNode;
   chip: string;
   chipNode?: ReactNode;
+  status: ToolRowStatus;
   statusWord?: string;
   statusTitle?: string;
   animateSummary: boolean;
   open: boolean;
 }) {
   const primaryContent =
-    argNode ?? (arg ? <span className="kimi-tool-row-arg" title={arg}>{arg}</span> : null);
+    argNode ?? (arg ? <span className="cute-tool-row-arg" title={arg}>{arg}</span> : null);
 
   return (
     <>
-      {icon ? <span className="kimi-tool-row-glyph">{icon}</span> : null}
-      {name ? <span className="kimi-tool-row-name">{name}</span> : null}
+      {icon ? <span className="cute-tool-row-glyph">{icon}</span> : null}
+      {name ? <span className="cute-tool-row-name">{name}</span> : null}
       {kindDetail ? (
-        <span className="kimi-tool-row-kind-detail">{kindDetail}</span>
+        <span className="cute-tool-row-kind-detail">{kindDetail}</span>
       ) : null}
       {separator ? (
-        <span className="kimi-tool-row-separator">{separator}</span>
+        <span className="cute-tool-row-separator">{separator}</span>
       ) : null}
       {/* 摘要文案上滚：主文本是滚动的部分，次级文本与计数留在快照外（ZCode 同构）。 */}
       <QueuedSummaryContent
@@ -340,12 +402,13 @@ function ToolRowHeadContent({
         enabled={animateSummary && !open}
       />
       {secondary}
-      {chipNode ?? (chip ? <span className="kimi-tool-row-chip">{chip}</span> : null)}
+      {chipNode ?? (chip ? <span className="cute-tool-row-chip">{chip}</span> : null)}
+      <ToolStatusMark status={status} />
       {statusWord ? (
         statusTitle ? (
           <ToolFailureTip label={statusWord} text={statusTitle} />
         ) : (
-          <span className="kimi-tool-row-status">{statusWord}</span>
+          <span className="cute-tool-row-status">{statusWord}</span>
         )
       ) : null}
     </>

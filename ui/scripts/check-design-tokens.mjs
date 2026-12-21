@@ -1,4 +1,4 @@
-#!/usr/bin/env node
+﻿#!/usr/bin/env node
 /**
  * Apple-grade 门禁：禁止语义 token 之外的硬编码颜色与散写动效。
  *
@@ -106,8 +106,6 @@ const SKIP_PATH = [
   "lib/webElementPicker/",
   // 发往 LLM 的提示词上下文
   "lib/promptContexts/",
-  // global.css 拆出的历史组件皮肤：仍是旧硬编码色板，迁移前不作为新增违规
-  "styles/global-legacy.css",
 ];
 
 /**
@@ -115,6 +113,11 @@ const SKIP_PATH = [
  * 品牌色是设计资产的一部分，不是随手硬编码。
  */
 const ALLOW = [
+  {
+    file: "lib/appleTokens.ts",
+    reason: "canvas/chart 代码读 --apple-* token 的非 DOM 回退值，与 global.css 明色 token 同值",
+    match: /#[0-9a-fA-F]{6}/,
+  },
   {
     file: "components/ActionPanel/Loading.tsx",
     reason: "text-[32px] 控制的是 spinner 图标的字号（svg 继承 currentFontSize），不是文字排版",
@@ -224,6 +227,15 @@ const scanFile = async (file) => {
     collect(CN_IMPORT.re, CN_IMPORT.hint);
     for (const rule of MOTION_HARDCODED) collect(rule.re, rule.hint);
     for (const rule of TYPO_HARDCODED) collect(rule.re, rule.hint);
+    // 阶段1：业务代码禁止任意值直引 chat/color/status 变量，必须用语义工具类
+    // （text-chat-text / bg-danger-soft / text-action …，注册在 global.css @theme inline）。
+    // 登录页按产品决策不改造，豁免。
+    if (name.endsWith(".tsx") && !name.startsWith("pages/Auth/")) {
+      collect(
+        /-\[var\(--(?:chat|color|status)-(?!sidebar-width)[a-z0-9-]+\)\]/g,
+        "任意值直引变量 → 语义工具类（text-chat-text / bg-chat-surface / text-action 等）"
+      );
+    }
   });
   return violations;
 };

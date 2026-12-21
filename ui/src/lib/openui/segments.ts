@@ -10,11 +10,11 @@
  *
  * `parseMessage` from lang-core cannot be reused here: it keeps only the last
  * content section and drops everything outside the markers, while a mixed reply
- * is exactly "markdown, one program block, markdown".
+ * alternates markdown runs and program blocks.
  *
- * v1 rules (see plans/036-openui-integration-execution.md §T2):
- *  - at most one program block per reply; a second block is kept verbatim as
- *    markdown so nothing the model wrote is silently lost
+ * Rules (see plans/036-openui-integration-execution.md §T2):
+ *  - any number of program blocks per reply, alternating with markdown; each
+ *    block is an independent program, so `$variables` never cross blocks
  *  - a `context` section is skipped entirely (reserved for a later phase)
  *  - while streaming, a trailing line that is a prefix of a marker is held back
  *    so the half-typed marker never flashes as text
@@ -53,9 +53,9 @@ const FENCE_CLOSE = /^\s*`{3,}\s*$/;
  * segment: `isRenderableProgram` never runs, so backend Autofix never fires and
  * the user just sees syntax-highlighted source.
  *
- * Only the FIRST fenced block is converted — the protocol allows at most one
- * program per reply, and a second one stays verbatim rather than being lost.
- * A fence with no closing line yet (still streaming) is emitted unclosed.
+ * Every fenced block is converted, so a reply may alternate markdown and
+ * several fenced programs. A fence with no closing line yet (still streaming)
+ * is emitted unclosed.
  */
 export function normalizeOpenUiFences(raw: string): string {
   // Already speaking the marker protocol: nothing to rewrite.
@@ -67,23 +67,22 @@ export function normalizeOpenUiFences(raw: string): string {
   let converted = false;
 
   for (const line of lines) {
-    if (!converted && !inBlock && FENCE_OPEN.test(line)) {
+    if (!inBlock && FENCE_OPEN.test(line)) {
       out.push(`${MARKER_PREFIX}content`);
       inBlock = true;
+      converted = true;
       continue;
     }
     if (inBlock && FENCE_CLOSE.test(line)) {
       out.push(`${MARKER_PREFIX}end`);
       inBlock = false;
-      converted = true;
       continue;
     }
     out.push(line);
   }
 
-  // Stream cut off before the closing fence: keep the block open so the
+  // Stream cut off before the closing fence: the block stays open, so the
   // segmenter reports `closed: false` instead of swallowing it as markdown.
-  if (inBlock) converted = true;
   if (!converted) return raw;
 
   return out.join("\n") + (trailingNewline ? "\n" : "");
@@ -191,9 +190,7 @@ export function splitOpenUiSegments(raw: string): Segment[] {
 
   let markdown: string[] = [];
   let program: string[] = [];
-  let extra: string[] = [];
-  let mode: "markdown" | "program" | "context" | "extra" = "markdown";
-  let sawProgram = false;
+  let mode: "markdown" | "program" | "context" = "markdown";
 
   const flushMarkdown = () => {
     if (!markdown.length) return;
@@ -202,11 +199,10 @@ export function splitOpenUiSegments(raw: string): Segment[] {
     if (text.trim()) out.push({ type: "markdown", text });
   };
 
-  const flushExtra = () => {
-    if (!extra.length) return;
-    const text = extra.join("\n");
-    extra = [];
-    if (text.trim()) out.push({ type: "markdown", text });
+  const flushProgram = (closed: boolean, keepEmpty = false) => {
+    const text = program.join("\n");
+    program = [];
+    if (keepEmpty || text.trim()) out.push({ type: "openui", text, closed });
   };
 
   for (let i = 0; i < lines.length; i++) {
@@ -226,24 +222,19 @@ export function splitOpenUiSegments(raw: string): Segment[] {
     if (marker) {
       const kind = marker[1];
       if (kind === "content") {
-        if (!sawProgram) {
-          sawProgram = true;
-          flushMarkdown();
-          mode = "program";
-        } else {
-          // Second block in one reply: keep it verbatim as markdown.
-          flushMarkdown();
-          extra.push(line);
-          mode = "extra";
-        }
+        // A new block may follow markdown, a context section, or even a
+        // previous block whose `end` the model forgot: close whatever was
+        // open and start the next independent program.
+        if (mode === "program") flushProgram(true);
+        else flushMarkdown();
+        mode = "program";
         continue;
       }
       if (kind === "context") {
         // Not rendered; reserved for program state in a later phase.
         if (mode === "program") {
           flushMarkdown();
-          out.push({ type: "openui", text: program.join("\n"), closed: true });
-          program = [];
+          flushProgram(true, true);
         }
         mode = "context";
         continue;
@@ -251,15 +242,9 @@ export function splitOpenUiSegments(raw: string): Segment[] {
       if (kind === "end") {
         if (mode === "program") {
           flushMarkdown();
-          const text = program.join("\n");
-          program = [];
-          if (text.trim()) out.push({ type: "openui", text, closed: true });
+          flushProgram(true);
           mode = "markdown";
         } else if (mode === "context") {
-          mode = "markdown";
-        } else if (mode === "extra") {
-          extra.push(line);
-          flushExtra();
           mode = "markdown";
         }
         // An `end` with nothing open is a stray marker: ignore it.
@@ -268,14 +253,12 @@ export function splitOpenUiSegments(raw: string): Segment[] {
     }
 
     if (mode === "program") program.push(line);
-    else if (mode === "extra") extra.push(line);
     else if (mode === "markdown") markdown.push(line);
     // mode === "context": dropped on purpose
   }
 
-  flushExtra();
   if (mode === "program") {
-    out.push({ type: "openui", text: program.join("\n"), closed: false });
+    flushProgram(false, true);
   } else {
     flushMarkdown();
   }

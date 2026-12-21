@@ -1,5 +1,6 @@
 import { memo } from "react";
-import { ChevronUp, LoaderCircle } from "lucide-react";
+import { Spinner } from "@/components/ui/spinner";
+import { ChevronUp } from "lucide-react";
 
 import type { OpenToolPreviewHandler } from "@/components/Dialogue/tools/toolPreviewSource";
 
@@ -55,24 +56,24 @@ export const SessionPane = memo(function SessionPane({
   defaultToolGroupsOpen,
 }: SessionPaneProps) {
   if (!sessionId) {
-    return <div className="kimi-detail-panel-empty">历史轨迹不可用</div>;
+    return <div className="cute-detail-panel-empty">历史轨迹不可用</div>;
   }
 
   if (!projection.hasRows) {
     if (!projection.ready || projection.connection === "connecting") {
-      return <div className="kimi-detail-panel-empty">正在加载会话轨迹…</div>;
+      return <div className="cute-detail-panel-empty">正在加载会话轨迹…</div>;
     }
     if (projection.connection === "reconnecting") {
-      return <div className="kimi-detail-panel-empty">正在重新连接会话轨迹…</div>;
+      return <div className="cute-detail-panel-empty">正在重新连接会话轨迹…</div>;
     }
     if (projection.error) {
       return (
-        <div className="kimi-detail-panel-empty">
+        <div className="cute-detail-panel-empty">
           会话轨迹读取失败：{projection.error}
         </div>
       );
     }
-    return <div className="kimi-detail-panel-empty">{emptyHint}</div>;
+    return <div className="cute-detail-panel-empty">{emptyHint}</div>;
   }
 
   return (
@@ -87,7 +88,7 @@ export const SessionPane = memo(function SessionPane({
             data-testid="load-older-projection"
           >
             {projection.loadingOlder ? (
-              <LoaderCircle className="h-3.5 w-3.5 animate-spin" />
+              <Spinner className="h-3.5 w-3.5" />
             ) : (
               <ChevronUp className="h-3.5 w-3.5" />
             )}

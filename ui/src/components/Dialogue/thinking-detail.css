@@ -1,0 +1,390 @@
+/*
+ * 思考块与详情面板皮肤：ThinkingBlock / AgentDetailPanel / 新消息 pill / thinking shimmer。
+ * 由 global-legacy.css 按簇迁出（原 kimi think/detail-panel 类名改 cute 语义名），
+ * 仍在 @layer skin 内、main.tsx 按原相对顺序 import，优先级与迁移前等价。
+ */
+
+@layer skin {
+@media (prefers-reduced-motion: reduce) {
+.thinking-shimmer {
+    animation: none !important;
+  }
+}
+
+@media (max-width: 1023px) {
+.cute-workspace-panel .cute-detail-panel-head button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+.cute-detail-panel-head {
+    padding-inline: var(--space-3);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+.cute-detail-panel {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+
+/* Kimi thinking block / panel — 标题点击折叠，不用 0fr grid（易被内容 min-size 顶开） */
+.cute-thinking {
+  margin: 0;
+}
+
+.cute-thinking-trigger {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  min-height: 28px;
+  align-items: center;
+  gap: var(--space-2);
+  margin-inline: -6px;
+  padding: 2px 6px;
+  border: none;
+  border-radius: var(--apple-radius-sm);
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    transform var(--duration-press) var(--ease-out);
+}
+
+.cute-thinking-trigger:hover {
+  background: color-mix(in srgb, var(--apple-bg-grouped) 65%, transparent);
+}
+
+.cute-thinking-trigger:active {
+  transform: scale(0.99);
+}
+
+.cute-thinking-trigger:focus-visible {
+  outline: none;
+  box-shadow: var(--p-focus-ring);
+}
+
+/*
+ * 收起态不再用 `display:none` 硬切：改由 Radix CollapsibleContent 的
+ * `[data-state="closed"]{height:0;opacity:0}` 接管（见 `.agent-step-timeline` 段），
+ * 这样才有高度过渡动画。
+ */
+.cute-thinking-brain {
+  color: var(--apple-label-2);
+}
+
+.cute-thinking-label {
+  font: var(--apple-text-base) / var(--leading-relaxed) var(--font-ui);
+  font-weight: 500;
+  color: var(--apple-label-2);
+  flex: none;
+  white-space: nowrap;
+}
+
+.cute-thinking-duration {
+  font-size: var(--text-ui-sm);
+  line-height: 1;
+  color: var(--apple-label-2);
+  font-variant-numeric: tabular-nums;
+  flex: none;
+  white-space: nowrap;
+}
+
+.cute-thinking-dot {
+  flex: none;
+  color: var(--apple-label-3);
+  white-space: nowrap;
+}
+
+/*
+ * 收起 + 流式时，标题右侧显示思考的最后一行。
+ * `justify-content: flex-end` + 子元素 `flex: none` + 父级 `overflow: hidden`：
+ * 内容超出宽度时右侧对齐、左侧被裁掉，于是永远露出**最新**的 token，
+ * 不需要 JS 维护 scrollLeft（ZCode 那边是 ResizeObserver + 手动滚到末尾）。
+ */
+.cute-thinking-summary {
+  display: flex;
+  flex: 1 1 0;
+  min-width: 0;
+  justify-content: flex-end;
+  overflow: hidden;
+  white-space: nowrap;
+  color: var(--apple-label-2);
+  font: var(--apple-text-base) / var(--leading-relaxed) var(--font-ui);
+  font-weight: 400;
+  -webkit-mask-image: linear-gradient(to right, transparent 0, black 24px);
+  mask-image: linear-gradient(to right, transparent 0, black 24px);
+}
+
+.cute-thinking-summary > span {
+  flex: none;
+}
+
+/* 正文缩进 + 左侧竖线（图3 里那根），与 ZCode `ml-2 border-l pl-3.5` 一致 */
+.cute-thinking-indent {
+  margin-left: var(--space-2);
+  border-left: 1px solid var(--apple-separator);
+  padding-left: 14px;
+  transition: border-color var(--duration-base) var(--ease-out);
+}
+
+/* 流式中导轨染 accent 边框色：正在想不只靠标题扫光 */
+.cute-thinking[data-streaming="true"] .cute-thinking-indent {
+  border-left-color: var(--apple-accent-bd);
+}
+
+.cute-thinking-extra {
+  display: inline-flex;
+  align-items: center;
+}
+
+.cute-thinking-chevron {
+  flex: none;
+  color: var(--apple-label-2);
+  opacity: 0.45;
+  transition:
+    transform var(--duration-dropdown) var(--ease-spring),
+    opacity var(--duration-base) var(--ease-out);
+}
+
+.cute-thinking:hover .cute-thinking-chevron,
+.cute-thinking:focus-within .cute-thinking-chevron,
+.cute-thinking[data-open="true"] .cute-thinking-chevron {
+  opacity: 1;
+}
+
+.cute-thinking-teaser:hover {
+  color: var(--apple-label);
+}
+
+.cute-thinking-live {
+  font: var(--apple-text-base) / var(--leading-relaxed) var(--font-ui);
+  font-weight: 400;
+  /* 弱于正文强于背景：label 与 label-2 混色 */
+  color: color-mix(in srgb, var(--apple-label) 78%, var(--apple-label-2));
+  white-space: pre-wrap;
+  word-break: break-word;
+  margin: 0;
+  max-height: 240px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  /* 正文可选中复制，点击不再折叠（agency） */
+  cursor: text;
+  user-select: text;
+}
+
+/* Kimi exclusive detail panels (diff / agent) */
+.cute-detail-panel {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--apple-bg);
+  animation: detailPanelEnter var(--duration-message) var(--ease-out) both;
+}
+
+@keyframes detailPanelEnter {
+  from {
+    opacity: 0;
+    transform: translateX(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.cute-detail-panel-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-3) 14px;
+  /* 不画头部横线：面板头部与内容同属一个平面，分隔靠间距表达。 */
+  flex: none;
+}
+
+.cute-detail-panel-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+/* 子会话续聊输入框：固定在面板底部，不参与内容滚动。 */
+.cute-detail-panel-composer {
+  flex: none;
+  padding: var(--space-2) var(--space-3) var(--space-3);
+  border-top: 1px solid var(--apple-separator);
+  background: var(--apple-bg);
+}
+
+.cute-agent-phase-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: 1px solid var(--apple-separator);
+  border-radius: var(--radius-full);
+  padding: 1px var(--space-2);
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--apple-label-2);
+  background: var(--apple-bg-pearl);
+}
+
+.cute-agent-phase-badge.is-running {
+  border-color: color-mix(in srgb, var(--apple-accent) 35%, var(--apple-separator));
+  color: var(--apple-accent);
+}
+
+.cute-agent-phase-badge.is-ok {
+  border-color: color-mix(in srgb, var(--apple-success) 35%, var(--apple-separator));
+  color: var(--apple-success);
+}
+
+.cute-agent-phase-badge.is-error {
+  border-color: color-mix(in srgb, var(--apple-danger) 35%, var(--apple-separator));
+  color: var(--apple-danger);
+}
+
+.cute-detail-panel-empty {
+  padding: 32px 20px;
+  color: var(--apple-label-3);
+  font-size: var(--ui-font-size, 13px);
+  text-align: center;
+}
+
+/* 终答收束箭头：常显弱、spring 旋转 */
+.cute-replay-chevron {
+  color: var(--apple-label-2);
+  opacity: 0.6;
+  transition:
+    transform var(--duration-dropdown) var(--ease-spring),
+    opacity var(--duration-base) var(--ease-out);
+}
+
+button:hover .cute-replay-chevron,
+button:focus-visible .cute-replay-chevron {
+  opacity: 1;
+}
+
+.cute-new-message-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 14px;
+  border-radius: var(--radius-full);
+  border: 1px solid var(--apple-separator);
+  /* 浮在内容之上是真重叠层：玻璃材质只用在这里 */
+  background: color-mix(in srgb, var(--apple-bg-elevated-2) 72%, transparent);
+  backdrop-filter: saturate(180%) blur(20px);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+  color: var(--apple-label);
+  font: 500 var(--apple-text-sm) / 1 var(--font-ui);
+  box-shadow: var(--apple-rim), var(--apple-shadow-panel);
+  cursor: pointer;
+  transition:
+    opacity var(--duration-dropdown) var(--ease-spring),
+    transform var(--duration-dropdown) var(--ease-spring),
+    border-color var(--duration-base) var(--ease-out);
+}
+
+@starting-style {
+  .cute-new-message-pill {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+.cute-new-message-pill:hover {
+  border-color: var(--apple-separator-strong);
+}
+
+.cute-new-message-pill:active {
+  transform: scale(0.97);
+  transition-duration: var(--duration-press);
+}
+
+.cute-new-message-pill:focus-visible {
+  outline: none;
+  box-shadow: var(--p-focus-ring), var(--apple-shadow-panel);
+}
+
+/* Stable shimmer for process / thinking text — shared by 深度思考 & 步骤执行 */
+.thinking-shimmer {
+  display: inline-block;
+  color: var(--apple-label-2);
+  /* sweep token 扫光：浅色扫深、暗色扫亮，白色扫光在浅色会消失 */
+  background-image:
+    linear-gradient(
+      90deg,
+      var(--apple-sweep-soft) 38%,
+      var(--apple-sweep-strong) 50%,
+      var(--apple-sweep-soft) 62%
+    ),
+    linear-gradient(
+      var(--apple-label-2),
+      var(--apple-label-2)
+    );
+  background-size: 220% 100%, 100% 100%;
+  background-position: 120% 50%, 0 0;
+  background-repeat: no-repeat, no-repeat;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  animation: thinkingShimmer 2.2s linear infinite;
+  will-change: background-position;
+}
+
+@media (prefers-reduced-motion: reduce) {
+.thinking-shimmer {
+    animation: none;
+    -webkit-text-fill-color: var(--apple-label-2);
+    background: none;
+    color: var(--apple-label-2);
+  }
+}
+
+@keyframes thinkingShimmer {
+  0% {
+    background-position: 120% 50%, 0 0;
+  }
+  100% {
+    background-position: -120% 50%, 0 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cute-new-message-pill,
+  .cute-replay-chevron,
+  .cute-thinking-chevron {
+    transition: opacity 200ms ease;
+  }
+
+  .cute-new-message-pill:active,
+  .cute-thinking-trigger:active {
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .cute-new-message-pill {
+    background: var(--apple-bg-elevated-2);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}
+
+@media (prefers-contrast: more) {
+  .cute-thinking-chevron,
+  .cute-replay-chevron {
+    opacity: 1;
+  }
+
+  .cute-new-message-pill {
+    border-color: var(--apple-separator-strong);
+  }
+}
+}

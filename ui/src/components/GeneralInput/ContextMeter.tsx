@@ -136,7 +136,7 @@ export default function ContextMeter({ usage, contextWindow }: Props) {
           side="top"
           sideOffset={16}
           collisionPadding={24}
-          className="ctx-popover w-auto overflow-visible border-0 bg-[var(--chat-surface)] p-0 shadow-none ring-0"
+          className="ctx-popover w-auto overflow-visible border-0 bg-chat-surface p-0 shadow-none ring-0"
         >
           <div
             className="ctx"

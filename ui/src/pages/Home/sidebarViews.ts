@@ -3,7 +3,7 @@ import { ROUTES } from "@/router/routes";
 /**
  * 侧栏视图的唯一定义处。
  *
- * 工作台模块（mrag / sop / …）只有一套导航：Home 页内切换。
+ * 工作台模块（mrag / …）只有一套导航：Home 页内切换。
  * `/workspace/*` 旧路由保留为重定向入口，落到 `/?view=<key>`，
  * 因此 view 与 URL 必须由这里统一换算，避免两套模型各写一份枚举。
  */
@@ -11,13 +11,13 @@ export const SIDEBAR_VIEWS = [
   "chat",
   "mrag",
   "image-generation",
-  "sop",
   "sub-agents",
   "models",
   "capabilities",
   "tools",
   "featured",
   "channels",
+  "task-review",
 ] as const;
 
 export type SidebarView = (typeof SIDEBAR_VIEWS)[number];

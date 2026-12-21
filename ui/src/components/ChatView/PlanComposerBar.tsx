@@ -1,10 +1,6 @@
 import { FC, memo, useEffect, useMemo, useState, type KeyboardEvent } from "react";
-import {
-  ChevronUpIcon,
-  InfoIcon,
-  LoaderCircleIcon,
-  MinusIcon,
-} from "lucide-react";
+import { Spinner } from "@/components/ui/spinner";
+import { ChevronUpIcon, InfoIcon, MinusIcon } from "lucide-react";
 import { toast } from "sonner";
 import {
   dispatchPlanApprovalResume,
@@ -183,7 +179,7 @@ const PlanComposerBarInner: FC<{
     }
     return (
       <div className="w-full shrink-0">
-        <div className="relative z-1 flex w-full flex-col overflow-hidden rounded-2xl border border-border bg-popover shadow-xs">
+        <div className="cute-approval-dock relative z-1 flex w-full flex-col overflow-hidden rounded-[18px] border border-border bg-popover">
           <div className="flex min-h-0 flex-1 flex-col gap-3 p-3">
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0 flex-1 text-ui-base font-medium leading-5">
@@ -210,10 +206,10 @@ const PlanComposerBarInner: FC<{
                 aria-selected={false}
                 disabled={submitting || !canApprove}
                 onClick={() => void approve()}
-                className="flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left outline-none transition-colors hover:bg-hover focus-visible:bg-hover disabled:pointer-events-none disabled:opacity-50"
+                className="cute-approval-option flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left outline-none transition-colors hover:bg-hover focus-visible:bg-hover disabled:pointer-events-none disabled:opacity-50"
               >
-                <span className="w-5 shrink-0 self-center text-ui-base font-medium text-foreground-subtlest">
-                  1.
+                <span className="cute-approval-index flex size-6 shrink-0 items-center justify-center self-center rounded-full text-ui-sm font-semibold">
+                  1
                 </span>
                 <span className="min-w-0 flex-1 text-ui-base leading-normal">
                   <span className="text-ui-base font-medium leading-normal text-foreground">
@@ -224,7 +220,7 @@ const PlanComposerBarInner: FC<{
                   </span>
                 </span>
                 {pendingAction === "approvePlan" ? (
-                  <LoaderCircleIcon className="size-4 shrink-0 animate-spin text-foreground-subtle" />
+                  <Spinner className="size-4 shrink-0 text-foreground-subtle" />
                 ) : null}
               </button>
 
@@ -260,7 +256,7 @@ const PlanComposerBarInner: FC<{
                   onClick={() => void reject("Reject and Exit")}
                 >
                   {pendingAction === "Reject and Exit" ? (
-                    <LoaderCircleIcon className="size-3.5 animate-spin" />
+                    <Spinner className="size-3.5" />
                   ) : null}
                   忽略
                 </Button>
@@ -272,7 +268,7 @@ const PlanComposerBarInner: FC<{
                   className="bg-brand text-foreground-inverse hover:bg-brand/80"
                 >
                   {submitting && pendingAction !== "approvePlan" ? (
-                    <LoaderCircleIcon className="size-3.5 animate-spin" />
+                    <Spinner className="size-3.5" />
                   ) : null}
                   提交
                 </Button>
@@ -286,15 +282,15 @@ const PlanComposerBarInner: FC<{
 
   // structured_plan：轻量折叠条，不伪装审批卡
   return (
-    <div className="mb-2 overflow-hidden rounded-xl border border-card-border bg-card">
+    <div className="mb-2 overflow-hidden rounded-[18px] border border-card-border bg-card">
       <button
         type="button"
         onClick={() => setMinimized((v) => !v)}
         className="flex w-full items-center gap-2 px-3.5 py-2.5 text-left"
       >
-        <span className="flex size-6 shrink-0 items-center justify-center text-[var(--color-action)]">
+        <span className="flex size-6 shrink-0 items-center justify-center text-action">
           {loading && status === "planning" ? (
-            <LoaderCircleIcon className="size-4 animate-spin" />
+            <Spinner className="size-4" />
           ) : (
             "≡"
           )}

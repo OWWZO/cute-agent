@@ -357,7 +357,7 @@ const CodeViewerComponent: CuteType.FC<CodeViewerProps> = (props) => {
 
   return (
     <div
-      className={cn("relative h-full w-full overflow-hidden bg-[var(--chat-surface)]", className)}
+      className={cn("relative h-full w-full overflow-hidden bg-chat-surface", className)}
       data-language={language}
       data-code-viewer="diffs"
       style={viewerStyle}

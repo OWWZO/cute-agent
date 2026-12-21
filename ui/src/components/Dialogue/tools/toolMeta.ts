@@ -73,8 +73,8 @@ const NAME_ALIASES: Record<string, string> = {
 };
 
 const TOOL_LABELS: Record<string, string> = {
-  read: "Read",
-  bash: "执行命令",
+  read: "读取",
+  bash: "命令",
   exec_command: "执行命令",
   write_stdin: "终端写入",
   code_execution: "运行 Python",
@@ -82,16 +82,16 @@ const TOOL_LABELS: Record<string, string> = {
   host_cli: "主机 CLI",
   browser: "浏览器",
   agent_browser: "浏览器",
-  edit: "Edit",
-  multi_edit: "Edit",
-  write: "Write",
-  grep: "Grep",
-  glob: "Glob",
-  ls: "LS",
-  web_fetch: "Fetch",
-  search: "Search",
-  todo: "Todo",
-  task: "Agent",
+  edit: "编辑",
+  multi_edit: "编辑",
+  write: "写入",
+  grep: "搜索",
+  glob: "查找文件",
+  ls: "列目录",
+  web_fetch: "抓取网页",
+  search: "搜索",
+  todo: "待办",
+  task: "子智能体",
   askuserquestion: "提问",
   agentlist: "子智能体",
   canvas_publish: "发布画布",
@@ -132,7 +132,11 @@ export function normalizeToolName(name: string): string {
 
 export function toolLabel(name: string): string {
   const key = rawKey(name);
-  return TOOL_LABELS[NAME_ALIASES[key] ?? key] ?? (name?.trim() || "Tool");
+  const known = TOOL_LABELS[NAME_ALIASES[key] ?? key];
+  if (known) return known;
+  // 未知工具标签人话化：snake/kebab 转空格分词，不把内部命名原样上行头
+  const human = (name ?? "").trim().replace(/[_-]+/g, " ").trim();
+  return human || "工具";
 }
 
 function clip(s: string, max = SUMMARY_MAX): string {
@@ -256,7 +260,16 @@ export function toolSummary(
     if (!full && isEmptyArg(arg, d)) return "";
     const intent = toolCallIntent(name, arg);
     if (intent) return c(intent);
-    const fallback = () => c(raw.replace(/^·\s*/, ""));
+    const fallback = () => {
+      const text = raw.replace(/^·\s*/, "").trim();
+      if (full) return c(text);
+      // 原始 JSON 永不上摘要行：解析失败/未知形状只报参数规模
+      if (text.startsWith("{") || text.startsWith("[")) {
+        const count = d ? Object.keys(d).length : 0;
+        return count > 0 ? `参数 ${count} 项` : "参数";
+      }
+      return c(text);
+    };
     if (!d) return fallback();
 
     switch (normalizeToolName(name)) {
@@ -420,8 +433,21 @@ export function toolSummary(
       case "get_ui_components": {
         return "查看可用组件";
       }
-      default:
-        return fallback();
+      default: {
+        // 未知工具语义摘要：只答对象是谁——挑第一个人话字段，没有就报参数规模，
+        // 内部 ID 类字段永不进摘要行。
+        const pick =
+          str(d.description) ??
+          str(d.title) ??
+          str(d.name) ??
+          str(d.query) ??
+          str(d.url) ??
+          str(d.path) ??
+          str(d.action);
+        if (pick) return c(pick);
+        const count = Object.keys(d).length;
+        return count > 0 ? `参数 ${count} 项` : "";
+      }
     }
   } catch {
     return raw;

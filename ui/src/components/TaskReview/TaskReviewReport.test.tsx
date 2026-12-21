@@ -1,4 +1,4 @@
-import { createElement } from "react";
+﻿import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
@@ -332,8 +332,8 @@ describe("TaskReviewReport timeline", () => {
     const html = renderToStaticMarkup(createElement(TaskReviewReport, { job: value }));
 
     expect(html).toContain("text-ui-caption");
-    expect(html).toContain("var(--chat-surface)");
-    expect(html).toContain("var(--color-warning)");
+    expect(html).toContain("bg-chat-surface");
+    expect(html).toContain("text-warning");
     expect(html).not.toMatch(/text-\[\d+px\]/);
     expect(html).not.toMatch(/(?:bg|text|ring)-(?:emerald|amber|red|blue|orange)-/);
   });

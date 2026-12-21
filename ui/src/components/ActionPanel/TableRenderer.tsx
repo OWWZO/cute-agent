@@ -228,7 +228,7 @@ const TableRenderer: CuteType.FC<TableRendererProps> = memo((props) => {
           loadingState={
             <div
               aria-busy="true"
-              className="flex h-full min-h-[200px] w-full items-center justify-center bg-[var(--chat-surface)]"
+              className="flex h-full min-h-[200px] w-full items-center justify-center bg-chat-surface"
             >
               <Loading className={LOADING_CLASS} />
             </div>

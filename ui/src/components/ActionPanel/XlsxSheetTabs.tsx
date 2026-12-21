@@ -93,7 +93,7 @@ export function XlsxSheetTabs({ controller, label, panelId }: XlsxSheetTabsProps
   return (
     <div
       aria-label={label}
-      className="flex min-h-0 shrink-0 gap-1 overflow-x-auto border-b border-[var(--chat-border)] bg-[var(--chat-surface-soft)] px-2 py-1"
+      className="flex min-h-0 shrink-0 gap-1 overflow-x-auto border-b border-chat-border bg-chat-surface-soft px-2 py-1"
       role="tablist"
     >
       {tabs.map((tab, tabIndex) => {
@@ -105,8 +105,8 @@ export function XlsxSheetTabs({ controller, label, panelId }: XlsxSheetTabsProps
             className={cn(
               "h-7 max-w-48 shrink-0 truncate rounded-md px-2 text-ui-sm transition-colors",
               isActive
-                ? "bg-[var(--chat-surface-muted)] font-medium text-[var(--chat-text)]"
-                : "text-[var(--chat-text-soft)] hover:bg-[var(--chat-surface-muted)] hover:text-[var(--chat-text)]"
+                ? "bg-chat-surface-muted font-medium text-chat-text"
+                : "text-chat-text-soft hover:bg-chat-surface-muted hover:text-chat-text"
             )}
             id={`${idPrefix}-tab-${tabIndex}`}
             key={tab.id}

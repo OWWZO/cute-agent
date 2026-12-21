@@ -1,10 +1,14 @@
 import { memo } from "react";
-import { GlobeIcon } from "lucide-react";
+import { ToolIcon } from "@/lib/toolIcon";
 import type { ToolCardModel } from "@/conversation/render/toolCardModel";
 import type { ToolDisplay } from "@/conversation/protocol/rows";
 import { ExecuteOutput } from "./ExecuteOutput";
 import { toolCallIntent } from "./toolMeta";
-import { ToolRow, type ToolRowStackPosition } from "./ToolRow";
+import {
+  ToolRow,
+  type ToolRowStackPosition,
+  type ToolRowStatus,
+} from "./ToolRow";
 import { useToolCardOpen } from "./useToolCardOpen";
 
 type BrowserDisplay = Extract<ToolDisplay, { kind: "browser" }>;
@@ -57,6 +61,18 @@ function browserMeta(model: ToolCardModel, display: BrowserDisplay | null) {
   return { command, summary, output, errorText };
 }
 
+function stepStatus(status: string): ToolRowStatus {
+  if (status === "completed" || status === "ok" || status === "done") {
+    return "ok";
+  }
+  if (status === "failed" || status === "error") return "error";
+  return "running";
+}
+
+/**
+ * 浏览器工具卡：主行是 intent 摘要，展开看命令 / 输出 / 步骤。
+ * 步骤与其它工具共用 ToolRow 行形态，完成步骤不消失、只变状态标记。
+ */
 export const BrowserToolCall = memo(function BrowserToolCall({
   model,
   stackPosition = "single",
@@ -81,7 +97,7 @@ export const BrowserToolCall = memo(function BrowserToolCall({
   return (
     <ToolRow
       status={model.status}
-      icon={<GlobeIcon className="size-4 shrink-0" />}
+      icon={<ToolIcon type="browser" className="size-4 shrink-0" />}
       name="浏览器"
       arg={meta.summary}
       animateSummary={isRunning}
@@ -111,17 +127,26 @@ export const BrowserToolCall = memo(function BrowserToolCall({
           </p>
         )}
         {steps.length > 0 ? (
-          <div className="space-y-1 border-t border-border pt-2">
+          <div className="border-t border-border pt-2">
             {steps.map((step, index) => (
-              <div
+              <ToolRow
                 key={`${step.goal ?? ""}-${index}`}
-                className="flex items-center justify-between gap-2 text-ui-sm text-foreground-subtle"
-              >
-                <span className="min-w-0 truncate">{step.goal}</span>
-                {step.status ? (
-                  <span className="shrink-0 text-ui-xs">{step.status}</span>
-                ) : null}
-              </div>
+                status={stepStatus(step.status ?? "")}
+                icon={<ToolIcon type="browser" className="size-4" />}
+                name=""
+                arg={step.goal}
+                expandable={false}
+                stacked={steps.length > 1}
+                stackPosition={
+                  steps.length <= 1
+                    ? "single"
+                    : index === 0
+                      ? "first"
+                      : index === steps.length - 1
+                        ? "last"
+                        : "middle"
+                }
+              />
             ))}
           </div>
         ) : null}

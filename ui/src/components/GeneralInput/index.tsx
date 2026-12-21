@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import { InlineError } from "@/components/ui/alert";
 import {
   PromptInput,
   type PromptInputAttachmentsHandle,
@@ -642,12 +643,9 @@ const GeneralInput: CuteType.FC<Props> = (props) => {
               value={question}
             />
             {submitBlockMessage ? (
-              <div
-                className="px-4 pb-1 text-ui-xs text-[var(--color-danger)]"
-                role="alert"
-              >
+              <InlineError className="px-4 pb-1 text-ui-xs text-danger">
                 {submitBlockMessage}
-              </div>
+              </InlineError>
             ) : null}
             {question.length >= Math.floor(MAX_QUERY_CHARS * 0.8) ? (
               <div

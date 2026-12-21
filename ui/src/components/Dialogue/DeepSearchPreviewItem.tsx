@@ -1,10 +1,10 @@
 import { memo } from "react";
+import { Spinner } from "@/components/ui/spinner";
 import { motion } from "motion/react";
 import {
   BookOpenText,
   ChevronRightIcon,
   FileTextIcon,
-  LoaderCircleIcon,
   SearchIcon,
 } from "lucide-react";
 
@@ -63,8 +63,8 @@ export const DeepSearchPreviewItem = memo(function DeepSearchPreviewItem({
         animate={{ opacity: 1, y: 0 }}
         transition={DEEP_SEARCH_PREVIEW_ENTER}
         className={[
-          "mt-2 overflow-hidden rounded-2xl border border-[var(--chat-border)]/50",
-          "bg-white px-4 py-3 ring-0",
+          "mt-2 overflow-hidden rounded-2xl border border-chat-border/50",
+          "bg-surface-raised px-4 py-3 ring-0",
           clickable
             ? "cursor-pointer transition-colors duration-200 hover:bg-surface"
             : "",
@@ -83,10 +83,10 @@ export const DeepSearchPreviewItem = memo(function DeepSearchPreviewItem({
         tabIndex={clickable ? 0 : undefined}
         data-testid="deep-search-tool-card"
       >
-        <div className="flex items-center gap-3">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[var(--chat-border)]/40 bg-hover text-[var(--chat-text-muted)]">
+        <div className="flex items-start gap-3">
+          <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-chat-border/40 bg-hover text-chat-text-muted">
             {view.loading ? (
-              <LoaderCircleIcon className="size-4 animate-spin" />
+              <Spinner className="size-4" />
             ) : view.stage === "report" ? (
               <FileTextIcon className="size-4" />
             ) : (
@@ -95,19 +95,19 @@ export const DeepSearchPreviewItem = memo(function DeepSearchPreviewItem({
           </div>
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="truncate text-ui-base font-medium leading-snug tracking-[-0.01em] text-[var(--chat-text)]">
+              <span className="truncate text-ui-base font-medium leading-snug tracking-[-0.01em] text-chat-text">
                 {view.query}
               </span>
-              <span className="inline-flex shrink-0 items-center rounded-full border border-[var(--chat-border)]/40 bg-hover px-2 py-0.5 text-ui-xs font-medium text-[var(--chat-text-muted)]">
+              <span className="inline-flex shrink-0 items-center rounded-full border border-chat-border/40 bg-hover px-2 py-0.5 text-ui-xs font-medium text-chat-text-muted">
                 {view.statusLabel}
               </span>
             </div>
-            <p className="mt-1 text-ui-sm leading-relaxed text-[var(--chat-text-soft)]">
+            <p className="mt-1 text-ui-sm leading-relaxed text-chat-text-soft">
               {view.description}
             </p>
           </div>
           {clickable ? (
-            <ChevronRightIcon className="size-4 shrink-0 text-[var(--chat-text-muted)]" />
+            <ChevronRightIcon className="size-4 shrink-0 text-chat-text-muted" />
           ) : null}
         </div>
         </motion.div>
@@ -129,23 +129,23 @@ export const DeepSearchPreviewItem = memo(function DeepSearchPreviewItem({
             transition={DEEP_SEARCH_PREVIEW_ENTER}
             className={[
               showMainCard ? "ml-6" : "",
-              "flex min-w-0 items-center gap-3 rounded-2xl border border-[var(--chat-border)]/50 bg-white px-4 py-3 text-left transition-colors duration-200 hover:bg-surface",
+              "flex min-w-0 items-center gap-3 rounded-2xl border border-chat-border/50 bg-surface-raised px-4 py-3 text-left transition-colors duration-200 hover:bg-surface",
             ].join(" ")}
             onClick={() => onOpenChapter?.(chapterId, chapter.title || "章节")}
             data-testid="deep-search-chapter-card"
           >
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-[var(--chat-border)]/40 bg-hover text-[var(--chat-text-muted)]">
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-chat-border/40 bg-hover text-chat-text-muted">
               {view.loading && !chapterDone ? (
-                <LoaderCircleIcon className="size-3.5 animate-spin" />
+                <Spinner className="size-3.5" />
               ) : (
                 <BookOpenText className="size-3.5" />
               )}
             </div>
             <div className="min-w-0 flex-1">
-              <p className="truncate text-ui-sm font-medium text-[var(--chat-text)]">
+              <p className="truncate text-ui-sm font-medium text-chat-text">
                 {chapter.title}
               </p>
-              <p className="mt-0.5 truncate text-ui-xs text-[var(--chat-text-soft)]">
+              <p className="mt-0.5 truncate text-ui-xs text-chat-text-soft">
                 {chapterDone
                   ? stopLabel || "章节总结已完成，点击在右侧查看。"
                   : view.loading
@@ -154,14 +154,14 @@ export const DeepSearchPreviewItem = memo(function DeepSearchPreviewItem({
               </p>
             </div>
             {iterationCount > 0 ? (
-              <span className="shrink-0 rounded-full border border-[var(--chat-border)]/40 bg-hover px-2 py-0.5 text-ui-xs font-medium text-[var(--chat-text-muted)]">
+              <span className="shrink-0 rounded-full border border-chat-border/40 bg-hover px-2 py-0.5 text-ui-xs font-medium text-chat-text-muted">
                 已迭代 {iterationCount} 轮
               </span>
             ) : null}
-            <span className="shrink-0 rounded-full border border-[var(--chat-border)]/40 bg-hover px-2 py-0.5 text-ui-xs font-medium text-[var(--chat-text-muted)]">
+            <span className="shrink-0 rounded-full border border-chat-border/40 bg-hover px-2 py-0.5 text-ui-xs font-medium text-chat-text-muted">
               {chapterDone ? "已完成" : chapterPendingLabel}
             </span>
-            <ChevronRightIcon className="size-4 shrink-0 text-[var(--chat-text-muted)]" />
+            <ChevronRightIcon className="size-4 shrink-0 text-chat-text-muted" />
           </motion.button>
         );
       })}

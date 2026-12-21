@@ -71,7 +71,7 @@ export default function ChatWorkspaceLayout({
         // 双栏：外壳铺一层浅底（与左侧会话栏同色），两个面板保持纯白圆角、**不描边**。
         // 分栏靠这层底色差表达，而不是靠 border —— 这样「面板边框」这条线就不存在了。
         hasWorkspaceLayout
-          ? "gap-0 bg-[var(--chat-nav)] p-1"
+          ? "gap-0 bg-chat-nav p-1"
           : "gap-0 bg-background"
       )}
       data-workspace-open={hasWorkspaceLayout ? "true" : "false"}

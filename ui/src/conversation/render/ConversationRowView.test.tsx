@@ -115,7 +115,7 @@ describe("ConversationRowView assistant body", () => {
     );
 
     expect(html).toContain("app.ts");
-    expect(html).toContain("kimi-tool-row");
+    expect(html).toContain("cute-tool-row");
     expect(html).not.toContain("历史身份缺失");
   });
 
@@ -156,7 +156,7 @@ describe("ConversationRowView assistant body", () => {
     );
 
     expect(html).toContain("app.ts");
-    expect(html).toContain("kimi-tool-row");
+    expect(html).toContain("cute-tool-row");
   });
 
   it("renders a canonical MCP tool row with the MCP label", () => {

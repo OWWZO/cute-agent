@@ -34,15 +34,15 @@ const resolvePlanStepDetail = (
 
 /** 进度徽标与历史快照共用同一套容器样式。 */
 const PLAN_PROGRESS_BADGE_CLASS =
-  "shrink-0 rounded-full bg-[var(--chat-surface)] px-3 py-1 text-ui-sm font-medium text-[var(--chat-text-soft)]";
+  "shrink-0 rounded-full bg-chat-surface px-3 py-1 text-ui-sm font-medium text-chat-text-soft";
 
 const resolvePlanStepTone = (status?: string) => {
   // 状态只决定颜色、圆点和文案，未知值按未开始处理以保持安全默认值。
   switch (status) {
     case "completed":
       return {
-        badgeClass: "bg-[var(--chat-accent)]/10 text-[var(--chat-accent)]",
-        dotClass: "bg-[var(--chat-accent)]",
+        badgeClass: "bg-chat-accent/10 text-chat-accent",
+        dotClass: "bg-chat-accent",
         label: "已完成",
       };
     case "in_progress":
@@ -53,8 +53,8 @@ const resolvePlanStepTone = (status?: string) => {
       };
     default:
       return {
-        badgeClass: "bg-[var(--chat-surface-muted)] text-[var(--chat-text-muted)]",
-        dotClass: "bg-[var(--chat-text-muted)]",
+        badgeClass: "bg-chat-surface-muted text-chat-text-muted",
+        dotClass: "bg-chat-text-muted",
         label: "未开始",
       };
   }
@@ -91,25 +91,25 @@ export const PlanSection: FC<PlanSectionProps> = memo(({
         duration: 0.24,
         ease: [0.25, 0.46, 0.45, 0.94]
       }}
-      className="overflow-hidden rounded-2xl bg-[var(--chat-surface-soft)]/90 px-4 py-4 shadow-[var(--shadow-sm)] ring-0"
+      className="overflow-hidden rounded-2xl bg-chat-surface-soft/90 px-4 py-4 shadow-sm ring-0"
     >
       <div className="mb-4 flex items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--chat-surface)]/95 text-[var(--chat-text-soft)] shadow-[var(--shadow-xs)]">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-chat-surface/95 text-chat-text-soft shadow-xs">
             <Layers className="h-5 w-5" strokeWidth={1.75} />
           </div>
           <div className="min-w-0">
-            <p className="text-ui-xs font-semibold uppercase tracking-[0.12em] text-[var(--chat-text-muted)]">
+            <p className="text-ui-xs font-semibold uppercase tracking-[0.12em] text-chat-text-muted">
               研究路线
             </p>
-            <p className="font-sans text-ui-lg font-semibold leading-snug tracking-[-0.02em] text-[var(--chat-text)]">
+            <p className="font-sans text-ui-lg font-semibold leading-snug tracking-[-0.02em] text-chat-text">
               {plan.title}
             </p>
           </div>
         </div>
         <div className="flex items-center gap-2">
           {versionLabel ? (
-            <div className="inline-flex items-center gap-1 rounded-full bg-[var(--chat-surface)] px-2 py-1 text-ui-xs font-medium text-[var(--chat-text-soft)]">
+            <div className="inline-flex items-center gap-1 rounded-full bg-chat-surface px-2 py-1 text-ui-xs font-medium text-chat-text-soft">
               <button
                 type="button"
                 className="rounded px-1 disabled:opacity-40"
@@ -158,15 +158,15 @@ export const PlanSection: FC<PlanSectionProps> = memo(({
                 duration: 0.22,
                 ease: [0.25, 0.46, 0.45, 0.94],
               }}
-              className="rounded-xl bg-[var(--chat-surface)]/75 px-3 py-3 shadow-[var(--shadow-xs)]"
+              className="rounded-xl bg-chat-surface/75 px-3 py-3 shadow-xs"
             >
               <div className="flex items-start gap-3">
-                <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[var(--chat-surface-muted)] text-ui-sm font-semibold tabular-nums text-[var(--chat-text-soft)]">
+                <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-chat-surface-muted text-ui-sm font-semibold tabular-nums text-chat-text-soft">
                   {index + 1}
                 </span>
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2">
-                    <span className="text-ui-base font-medium leading-snug tracking-[-0.01em] text-[var(--chat-text)]">
+                    <span className="text-ui-base font-medium leading-snug tracking-[-0.01em] text-chat-text">
                       {stage}
                     </span>
                     {!staticSnapshot ? (
@@ -179,7 +179,7 @@ export const PlanSection: FC<PlanSectionProps> = memo(({
                     ) : null}
                   </div>
                   {stepDetail ? (
-                    <p className="mt-2 text-ui-caption leading-relaxed text-[var(--chat-text-soft)]">
+                    <p className="mt-2 text-ui-caption leading-relaxed text-chat-text-soft">
                       {stepDetail}
                     </p>
                   ) : null}

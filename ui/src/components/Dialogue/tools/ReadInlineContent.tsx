@@ -45,11 +45,11 @@ export const ReadInlineContent = memo(function ReadInlineContent({
   const tokens = useTokenizedCodeLines(code, language, isDark, streaming);
 
   return (
-    <div className="kimi-inline-diff-shell">
+    <div className="cute-inline-diff-shell">
       {onExpand ? (
         <button
           type="button"
-          className="kimi-inline-diff-expand"
+          className="cute-inline-diff-expand"
           title="在右侧展开这段内容"
           aria-label="在右侧展开这段内容"
           onClick={(event) => {
@@ -60,7 +60,7 @@ export const ReadInlineContent = memo(function ReadInlineContent({
           <Maximize2 className="size-3.5" />
         </button>
       ) : null}
-      <div className="kimi-inline-diff" data-testid="read-inline-content">
+      <div className="cute-inline-diff" data-testid="read-inline-content">
         <LightweightDiffPreview
           // 每一行都当上下文行处理：补一个空格前缀即「无增删」的 diff 行。
           lines={code.split("\n").map((line) => ` ${line}`)}

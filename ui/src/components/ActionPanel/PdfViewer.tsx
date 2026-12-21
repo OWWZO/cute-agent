@@ -18,6 +18,7 @@ import {
   Scaling,
 } from "lucide-react";
 import { Document, Page, pdfjs } from "react-pdf";
+import { InlineError } from "@/components/ui/alert";
 import "react-pdf/dist/Page/TextLayer.css";
 import pdfWorkerSrc from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 
@@ -896,7 +897,7 @@ export function PdfViewer({
             </div>
           }
           error={
-            <div className="w-full p-3 text-ui-base text-destructive">{mergedLabels.loadError}</div>
+            <InlineError className="w-full p-3 text-ui-base">{mergedLabels.loadError}</InlineError>
           }
           noData={
             <div className="w-full p-3 text-ui-base text-foreground-subtle">

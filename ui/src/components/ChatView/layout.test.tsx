@@ -103,6 +103,7 @@ vi.mock("@/components/ai-elements/conversation", () => ({
 }));
 
 vi.mock("lucide-react", () => ({
+  Loader2Icon: () => <span>spinner</span>,
   Box: () => <span>box</span>,
   ExternalLink: () => <span>external</span>,
   CircleAlert: () => <span>alert</span>,
@@ -386,7 +387,7 @@ describe("ChatView layout", () => {
       'class="flex h-full min-h-0 w-full max-w-[980px] flex-col overflow-hidden" id="chat-view"'
     );
     expect(html).toContain(
-      'class="shrink-0 bg-[var(--color-bg)] motion-reduce:translate-none pb-5 pt-4"'
+      'class="shrink-0 bg-cute-bg motion-reduce:translate-none pb-5 pt-4"'
     );
     expect(html).toContain('data-general-input="true"');
     expect(html).toContain('aria-label="展开工作区"');

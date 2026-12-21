@@ -71,13 +71,13 @@ const PlanView: CuteType.FC<{
                   ? PULSE_LOOP
                   : { duration: DURATION.dropdown }
               }
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--chat-surface)]/95 text-[var(--chat-text-soft)] shadow-[var(--shadow-xs)]"
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-chat-surface/95 text-chat-text-soft shadow-xs"
             >
               <ListOrdered className="h-5 w-5" strokeWidth={1.75} />
             </motion.div>
             <div className="min-w-0 flex-1">
               <PlanTitle>任务进度</PlanTitle>
-              <p className="mt-0.5 text-ui-xs font-semibold uppercase tracking-[0.12em] text-[var(--chat-text-muted)]">
+              <p className="mt-0.5 text-ui-xs font-semibold uppercase tracking-[0.12em] text-chat-text-muted">
                 深度研究
               </p>
             </div>
@@ -95,13 +95,13 @@ const PlanView: CuteType.FC<{
         <PlanContent>
           {total > 0 ? (
             <div className="mb-1">
-              <div className="mb-1.5 flex items-center justify-between text-ui-sm text-[var(--chat-text-muted)]">
+              <div className="mb-1.5 flex items-center justify-between text-ui-sm text-chat-text-muted">
                 <span className="font-medium uppercase tracking-[0.06em]">整体进度</span>
-                <span className="tabular-nums text-[var(--chat-text-soft)]">{pct}%</span>
+                <span className="tabular-nums text-chat-text-soft">{pct}%</span>
               </div>
-              <div className="h-1.5 overflow-hidden rounded-full bg-[var(--chat-surface-muted)]">
+              <div className="h-1.5 overflow-hidden rounded-full bg-chat-surface-muted">
                 <motion.div
-                  className="h-full w-full origin-left rounded-full bg-[var(--chat-accent)]/90"
+                  className="h-full w-full origin-left rounded-full bg-chat-accent/90"
                   initial={false}
                   animate={{ transform: `scaleX(${pct / 100})` }}
                   transition={
@@ -133,7 +133,7 @@ const PlanView: CuteType.FC<{
                   className={cn(
                     "flex gap-1 rounded-xl px-2 py-2.5 transition-[background-color,box-shadow] duration-200 md:gap-2 md:px-3",
                     active &&
-                      "bg-[var(--chat-surface)]/90 shadow-[var(--shadow-xs)] ring-0",
+                      "bg-chat-surface/90 shadow-xs ring-0",
                     done && !active && "opacity-[0.92]",
                     status === "not_started" && "bg-transparent"
                   )}
@@ -154,11 +154,11 @@ const PlanView: CuteType.FC<{
                     )}
                   </div>
                   <div className="min-w-0 flex-1 pt-0.5">
-                    <div className="text-ui-base font-medium leading-snug tracking-[-0.01em] text-[var(--chat-text)]">
+                    <div className="text-ui-base font-medium leading-snug tracking-[-0.01em] text-chat-text">
                       {name}
                     </div>
                     {steps?.[index] ? (
-                      <p className="mt-1 text-ui-caption leading-relaxed text-[var(--chat-text-soft)]">
+                      <p className="mt-1 text-ui-caption leading-relaxed text-chat-text-soft">
                         {steps[index]}
                       </p>
                     ) : null}

@@ -106,21 +106,21 @@ export const SessionTimelinePreview = memo(function SessionTimelinePreview({
         : "";
 
   return (
-    <div className="kimi-detail-panel">
-      <div className={cn("kimi-detail-panel-head", "pt-3")}>
+    <div className="cute-detail-panel">
+      <div className={cn("cute-detail-panel-head", "pt-3")}>
         <div className="min-w-0 flex-1">
-          <div className="text-ui-sm text-[var(--color-text-faint)]">会话轨迹</div>
-          <div className="truncate text-ui-base font-medium text-[var(--color-text)]">
+          <div className="text-ui-sm text-text-faint">会话轨迹</div>
+          <div className="truncate text-ui-base font-medium text-text">
             {sessionTitle || "主会话"}
           </div>
-          <div className="mt-1 flex min-w-0 flex-wrap items-center gap-2 text-ui-sm text-[var(--color-text-muted)]">
+          <div className="mt-1 flex min-w-0 flex-wrap items-center gap-2 text-ui-sm text-text-muted">
             {statusLabel ? (
-              <span className="rounded border border-[var(--color-line)] px-1.5 py-0.5 text-ui-xs">
+              <span className="rounded border border-line px-1.5 py-0.5 text-ui-xs">
                 {statusLabel}
               </span>
             ) : null}
             <span
-              className="rounded border border-[var(--color-line)] px-1.5 py-0.5 text-ui-xs"
+              className="rounded border border-line px-1.5 py-0.5 text-ui-xs"
               title={`会话 ${sessionId}`}
             >
               session
@@ -129,7 +129,7 @@ export const SessionTimelinePreview = memo(function SessionTimelinePreview({
         </div>
         <button
           type="button"
-          className="flex size-7 items-center justify-center rounded-full text-[var(--color-text-muted)] transition-colors hover:bg-[var(--color-surface-sunken)] hover:text-[var(--color-text)]"
+          className="flex size-7 items-center justify-center rounded-full text-text-muted transition-colors hover:bg-surface-sunken hover:text-text"
           aria-label="刷新会话轨迹"
           title="刷新会话轨迹"
           onClick={() => projection.reload()}
@@ -150,7 +150,7 @@ export const SessionTimelinePreview = memo(function SessionTimelinePreview({
           }
         }}
         onScroll={rememberScroll}
-        className="kimi-detail-panel-body px-3 py-2"
+        className="cute-detail-panel-body px-3 py-2"
       >
         <SessionPane
           sessionId={sessionId}
@@ -163,7 +163,7 @@ export const SessionTimelinePreview = memo(function SessionTimelinePreview({
         />
       </div>
 
-      <div className="kimi-detail-panel-composer">
+      <div className="cute-detail-panel-composer">
         <SessionComposer
           sessionId={sessionId}
           sessionModel={null}

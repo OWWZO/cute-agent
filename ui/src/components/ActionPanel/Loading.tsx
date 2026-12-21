@@ -1,6 +1,6 @@
 import React from 'react';
 import { cn } from "@/lib/utils";
-import LoadingSpinner from '../LoadingSpinner';
+import { Spinner } from "@/components/ui/spinner";
 import { AnimatedOrb } from '../chat/AnimatedOrb';
 
 interface LoadingProps {
@@ -12,7 +12,7 @@ interface LoadingProps {
 }
 
 const LOADING_CONTAINER_CLASS = 'flex flex-col items-center justify-center w-full';
-const TEXT_CLASS = 'mt-6 text-lg text-[var(--chat-text-soft)]';
+const TEXT_CLASS = 'mt-6 text-lg text-chat-text-soft';
 
 /**
  * Loading 组件
@@ -40,9 +40,10 @@ const Loading: CuteType.FC<LoadingProps> = React.memo(({ loading, className, chi
           <p className={TEXT_CLASS}>{label}</p>
         </>
       ) : (
-        <LoadingSpinner className='text-[32px]'>
+        <div className="flex items-center gap-2">
+          <Spinner className="size-5 text-action" />
           <p className={TEXT_CLASS}>{label}</p>
-        </LoadingSpinner>
+        </div>
       )}
     </div>
   );

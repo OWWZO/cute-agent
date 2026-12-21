@@ -390,12 +390,12 @@ export const ThinkingBlock = memo(function ThinkingBlock({
 
   if (!isFoldable) {
     return (
-      <div className={cn("kimi-think", className)}>
-        <div className="kimi-think-trigger" aria-hidden>
-          <BrainIcon className="kimi-think-brain size-4 shrink-0" />
+      <div className={cn("cute-thinking", className)}>
+        <div className="cute-thinking-trigger" aria-hidden>
+          <BrainIcon className="cute-thinking-brain size-4 shrink-0" />
           <span
             className={cn(
-              "kimi-think-label",
+              "cute-thinking-label",
               streaming && "thinking-shimmer"
             )}
           >
@@ -403,15 +403,15 @@ export const ThinkingBlock = memo(function ThinkingBlock({
           </span>
           {durationText ? (
             <>
-              <span className="kimi-think-dot" aria-hidden>
+              <span className="cute-thinking-dot" aria-hidden>
                 ·
               </span>
-              <span className="kimi-think-duration">{durationText}</span>
+              <span className="cute-thinking-duration">{durationText}</span>
             </>
           ) : null}
         </div>
-        <div className="kimi-think-indent">
-          <pre ref={bodyRef} className="kimi-think-live">
+        <div className="cute-thinking-indent">
+          <pre ref={bodyRef} className="cute-thinking-live">
             {text}
           </pre>
         </div>
@@ -421,7 +421,7 @@ export const ThinkingBlock = memo(function ThinkingBlock({
 
   return (
     <div
-      className={cn("kimi-think", className)}
+      className={cn("cute-thinking", className)}
       data-open={open ? "true" : "false"}
       data-streaming={streaming ? "true" : "false"}
     >
@@ -429,15 +429,15 @@ export const ThinkingBlock = memo(function ThinkingBlock({
         <CollapsibleTrigger asChild>
           <button
             type="button"
-            className="kimi-think-trigger group/thinking"
+            className="cute-thinking-trigger group/thinking"
             onClick={handleTriggerClick}
             aria-expanded={open}
             aria-label={open ? "折叠思考" : "展开思考"}
           >
-            <BrainIcon className="kimi-think-brain size-4 shrink-0" />
+            <BrainIcon className="cute-thinking-brain size-4 shrink-0" />
             <span
               className={cn(
-                "kimi-think-label",
+                "cute-thinking-label",
                 streaming && open && "thinking-shimmer"
               )}
             >
@@ -445,15 +445,15 @@ export const ThinkingBlock = memo(function ThinkingBlock({
             </span>
             {durationText ? (
               <>
-                <span className="kimi-think-dot" aria-hidden>
+                <span className="cute-thinking-dot" aria-hidden>
                   ·
                 </span>
-                <span className="kimi-think-duration">{durationText}</span>
+                <span className="cute-thinking-duration">{durationText}</span>
               </>
             ) : null}
             {streamingSummary ? (
               <span
-                className="kimi-think-summary"
+                className="cute-thinking-summary"
                 data-testid="thinking-streaming-summary"
               >
                 <span>{streamingSummary}</span>
@@ -461,7 +461,7 @@ export const ThinkingBlock = memo(function ThinkingBlock({
             ) : null}
             {headerExtra ? (
               <span
-                className="kimi-think-extra"
+                className="cute-thinking-extra"
                 onClick={(event) => event.stopPropagation()}
                 onKeyDown={(event) => event.stopPropagation()}
               >
@@ -470,26 +470,22 @@ export const ThinkingBlock = memo(function ThinkingBlock({
             ) : null}
             <ChevronRightIcon
               className={cn(
-                "kimi-think-chevron size-4 shrink-0 text-[var(--chat-text-faint)] transition-[transform,opacity] duration-200",
-                open
-                  ? "rotate-90 opacity-100"
-                  : "rotate-0 opacity-0 group-hover/thinking:opacity-100"
+                "cute-thinking-chevron cute-tool-row-chevron size-4 shrink-0",
+                open ? "rotate-90" : "rotate-0"
               )}
+              aria-hidden
             />
           </button>
         </CollapsibleTrigger>
 
         <CollapsibleContent forceMount={shouldRenderContent ? true : undefined}>
           {shouldRenderContent ? (
-            <div className="kimi-think-indent pt-1">
+            <div className="cute-thinking-indent pt-1">
               <pre
                 ref={bodyRef}
-                className="kimi-think-live"
+                className="cute-thinking-live"
                 onScroll={handleBodyScroll}
                 onWheel={(event) => handleBodyWheel(event.deltaY)}
-                onClick={() => {
-                  handleOpenChange(false);
-                }}
               >
                 {text}
               </pre>

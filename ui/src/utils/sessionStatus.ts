@@ -48,14 +48,14 @@ export function sessionStatusTone(status?: string | null) {
   const value = (status || "").toUpperCase();
   if (isActiveSessionStatus(value)) {
     return {
-      text: "text-[var(--chat-accent)]",
-      dot: "bg-[var(--chat-accent)]",
+      text: "text-[var(--apple-accent)]",
+      dot: "bg-[var(--apple-accent)]",
     };
   }
   if (value === "FAILED" || value === "ERROR") {
     return {
-      text: "text-[var(--color-danger)]",
-      dot: "bg-[var(--color-danger)]",
+      text: "text-[var(--apple-danger)]",
+      dot: "bg-[var(--apple-danger)]",
     };
   }
   if (
@@ -65,18 +65,18 @@ export function sessionStatusTone(status?: string | null) {
     value === "CANCELLED"
   ) {
     return {
-      text: "text-[var(--color-warning)]",
-      dot: "bg-[var(--color-warning)]",
+      text: "text-[var(--apple-warning)]",
+      dot: "bg-[var(--apple-warning)]",
     };
   }
   if (value === "SUCCESS" || value === "COMPLETED") {
     return {
-      text: "text-[var(--status-success-text)]",
-      dot: "bg-[var(--status-success-text)]",
+      text: "text-[var(--apple-status-success-text)]",
+      dot: "bg-[var(--apple-status-success-text)]",
     };
   }
   return {
-    text: "text-[var(--chat-text-muted)]",
-    dot: "bg-[var(--chat-text-muted)]",
+    text: "text-[var(--apple-label-3)]",
+    dot: "bg-[var(--apple-label-3)]",
   };
 }

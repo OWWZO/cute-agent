@@ -207,7 +207,7 @@ describe("ConversationTurnView", () => {
       <ConversationTurnView unit={toolGroupUnit()} sessionId="session-1" />
     );
     expect(collapsed).toContain("执行了 2 个步骤");
-    expect(collapsed).not.toContain("Write");
+    expect(collapsed).not.toContain("写入");
 
     const expanded = renderToStaticMarkup(
       <ConversationTurnView
@@ -217,8 +217,8 @@ describe("ConversationTurnView", () => {
       />
     );
     expect(expanded).toContain("执行了 2 个步骤");
-    expect(expanded).toContain("Write");
-    expect(expanded).toContain("执行命令");
+    expect(expanded).toContain("写入");
+    expect(expanded).toContain("命令");
   });
 
   it("检查视图使用独立工具组状态，不被聊天区折叠态影响", () => {
@@ -228,7 +228,7 @@ describe("ConversationTurnView", () => {
     const chatCollapsed = renderToStaticMarkup(
       <ConversationTurnView unit={toolGroupUnit()} sessionId="session-1" />
     );
-    expect(chatCollapsed).not.toContain("Write");
+    expect(chatCollapsed).not.toContain("写入");
 
     const inspectExpanded = renderToStaticMarkup(
       <ConversationTurnView
@@ -237,7 +237,7 @@ describe("ConversationTurnView", () => {
         defaultToolGroupsOpen
       />
     );
-    expect(inspectExpanded).toContain("Write");
+    expect(inspectExpanded).toContain("写入");
     resetToolCardOpenState();
   });
 
@@ -671,7 +671,7 @@ describe("ConversationTurnView", () => {
       <ConversationTurnView unit={turn} sessionId="session-1" />
     );
 
-    expect(html).toContain("kimi-think");
+    expect(html).toContain("cute-thinking");
     expect(html).not.toContain("思考过程");
   });
 

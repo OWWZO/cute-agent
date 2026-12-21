@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FC } from "react";
-import { ChevronRight, LoaderCircle } from "lucide-react";
+import { Spinner } from "@/components/ui/spinner";
+import { ChevronRight } from "lucide-react";
 import { formatWorkDuration } from "@/lib/workDuration";
 import { cn } from "@/lib/utils";
 
@@ -217,19 +218,19 @@ const ReplayDisclosure: FC<ReplayDisclosureProps> = (props) => {
         aria-label={`${label}，${ariaAction}`}
         title={title}
         data-process-open={collapsible ? String(open) : undefined}
-        className="group/history-message inline-flex max-w-full items-center gap-2 text-left text-ui-lg text-foreground-subtle focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-[var(--color-action-soft)] disabled:cursor-wait disabled:opacity-60"
+        className="group/history-message inline-flex max-w-full items-center gap-2 text-left text-ui-lg text-foreground-subtle focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-action-soft disabled:cursor-wait disabled:opacity-60"
       >
-        <span className="truncate">{label}</span>
+        <span className="truncate tabular-nums">{label}</span>
         {isLoading ? (
-          <LoaderCircle
-            className="size-[18px] shrink-0 animate-spin text-foreground-subtlest opacity-70"
+          <Spinner
+            className="size-[18px] shrink-0 text-foreground-subtlest opacity-70"
             data-testid="replay-loading"
             aria-hidden="true"
           />
         ) : collapsible ? (
           <ChevronRight
             className={cn(
-              "size-[18px] shrink-0 text-foreground-subtlest opacity-70 transition-transform",
+              "cute-replay-chevron size-[18px] shrink-0",
               open ? "rotate-90" : "rotate-0"
             )}
             data-testid="replay-chevron"

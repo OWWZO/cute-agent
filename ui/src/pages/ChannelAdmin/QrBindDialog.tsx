@@ -1,5 +1,14 @@
-import { Loader2, RefreshCw, X } from "lucide-react";
+import { RefreshCw } from "lucide-react";
+import { Spinner } from "@/components/ui/spinner";
+import { InlineError } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import type { QrPhase } from "./useChannelBindings";
 
 const QR_RENDER_BASE_URL =
@@ -22,13 +31,13 @@ function renderQrContent(
   onRetry: () => void
 ) {
   if (phase === "loading" || phase === "idle") {
-    return <Loader2 className="size-6 animate-spin text-muted-foreground" />;
+    return <Spinner className="size-6 text-muted-foreground" />;
   }
 
   if (phase === "expired") {
     return (
       <div className="text-center">
-        <p className="text-sm text-destructive">{error || "二维码已失效"}</p>
+        <InlineError>{error || "二维码已失效"}</InlineError>
         <Button
           variant="outline"
           size="sm"
@@ -71,56 +80,35 @@ export default function QrBindDialog({
   onClose,
   onRetry,
 }: QrBindDialogProps) {
-  if (!open) {
-    return null;
-  }
-
   const qrImage = qrUrl
     ? `${QR_RENDER_BASE_URL}/?size=240x240&margin=8&data=${encodeURIComponent(qrUrl)}`
     : null;
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-label="扫码绑定机器人"
-    >
-      <div className="w-full max-w-sm rounded-xl bg-background p-6 shadow-xl">
-        <div className="mb-4 flex items-start justify-between">
-          <div>
-            <h2 className="text-base font-semibold">扫码绑定</h2>
-            <p className="mt-1 text-xs text-muted-foreground">
-              用手机 QQ 扫描下方二维码并确认
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="关闭"
-            className="rounded p-1 text-muted-foreground hover:bg-muted"
-          >
-            <X className="size-4" />
-          </button>
-        </div>
+    <Dialog open={open} onOpenChange={(next) => { if (!next) onClose(); }}>
+      <DialogContent className="max-w-sm" aria-label="扫码绑定机器人">
+        <DialogHeader>
+          <DialogTitle>扫码绑定</DialogTitle>
+          <DialogDescription>用手机 QQ 扫描下方二维码并确认</DialogDescription>
+        </DialogHeader>
 
         <div className="flex min-h-[240px] items-center justify-center">
           {renderQrContent(phase, error, qrImage, onRetry)}
         </div>
 
         {phase === "waiting" ? (
-          <p className="mt-4 flex items-center justify-center gap-2 text-xs text-muted-foreground">
-            <Loader2 className="size-3.5 animate-spin" />
+          <p className="flex items-center justify-center gap-2 text-ui-sm text-text-muted">
+            <Spinner className="size-3.5" />
             等待扫码确认…
           </p>
         ) : null}
 
         {qrUrl ? (
-          <p className="mt-3 break-all text-center text-ui-sm text-muted-foreground">
+          <p className="break-all text-center text-ui-sm text-text-muted">
             扫码失败可复制链接在手机 QQ 打开：{qrUrl}
           </p>
         ) : null}
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }

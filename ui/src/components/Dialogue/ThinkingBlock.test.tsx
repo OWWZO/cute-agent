@@ -17,8 +17,8 @@ describe("ThinkingBlock", () => {
     expect(html).toContain('data-open="true"');
     expect(html).toContain('aria-expanded="true"');
     expect(html).toContain(">思考<");
-    expect(html).toContain("kimi-think-live");
-    expect(html).not.toContain("kimi-think-teaser");
+    expect(html).toContain("cute-thinking-live");
+    expect(html).not.toContain("cute-thinking-teaser");
   });
 
   it("流式结束后默认只留标题，正文收起", () => {
@@ -29,8 +29,8 @@ describe("ThinkingBlock", () => {
     expect(html).toContain('data-open="false"');
     expect(html).toContain('aria-expanded="false"');
     expect(html).toContain(">思考<");
-    expect(html).not.toContain("kimi-think-live");
-    expect(html).not.toContain("kimi-think-teaser");
+    expect(html).not.toContain("cute-thinking-live");
+    expect(html).not.toContain("cute-thinking-teaser");
     expect(html).not.toContain("完整思考内容");
   });
 
@@ -65,7 +65,7 @@ describe("ThinkingBlock", () => {
     );
 
     expect(html).toContain("持续了 6 秒");
-    expect(html).toContain("kimi-think-duration");
+    expect(html).toContain("cute-thinking-duration");
   });
 
   it("无时长且已结束时显示「持续了几秒」", () => {

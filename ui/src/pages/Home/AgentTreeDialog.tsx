@@ -136,17 +136,17 @@ export default function AgentTreeDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="flex h-[min(88vh,860px)] w-[calc(100vw-2rem)] max-w-[min(96vw,1500px)] flex-col gap-0 overflow-hidden rounded-3xl p-0 shadow-xl sm:max-w-[min(96vw,1500px)]">
-        <DialogHeader className="shrink-0 border-b border-black/[0.06] bg-white/70 px-5 py-3.5 backdrop-blur-2xl backdrop-saturate-150 dark:border-white/10 dark:bg-white/[0.05]">
+        <DialogHeader className="shrink-0 border-b border-black/[0.06] bg-white/70 px-5 py-3.5 backdrop-blur-xl backdrop-saturate-150 backdrop-saturate-150 dark:border-white/10 dark:bg-white/[0.05]">
           <div className="flex items-center justify-between gap-4 pr-9">
             <div className="flex min-w-0 items-center gap-3">
-              <span className="flex size-8 shrink-0 items-center justify-center rounded-[10px] bg-[var(--chat-accent-soft)] text-[var(--chat-accent)]">
+              <span className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-chat-accent-soft text-chat-accent">
                 <GitBranch className="size-4" />
               </span>
               <div className="min-w-0">
                 <DialogTitle className="text-ui-base font-semibold tracking-[-0.01em]">
                   Agent 树
                 </DialogTitle>
-                <DialogDescription className="mt-0.5 truncate text-ui-sm text-[var(--chat-text-muted)]">
+                <DialogDescription className="mt-0.5 truncate text-ui-sm text-chat-text-muted">
                   {session?.title || session?.sessionId || "未选择会话"}
                   {summaryText ? ` · ${summaryText}` : ""}
                 </DialogDescription>
@@ -155,7 +155,7 @@ export default function AgentTreeDialog({
             <Button
               variant="ghost"
               size="sm"
-              className="shrink-0 rounded-full text-[var(--chat-text-soft)] hover:bg-black/[0.05] dark:hover:bg-white/[0.08]"
+              className="shrink-0 rounded-full text-chat-text-soft hover:bg-black/[0.05] dark:hover:bg-white/[0.08]"
               onClick={retry}
               disabled={!sessionId}
             >
@@ -167,7 +167,7 @@ export default function AgentTreeDialog({
 
         <div className="relative min-h-0 flex-1">
           {treeState.error ? (
-            <div className="flex h-full flex-col items-center justify-center gap-3 text-ui-sm text-[var(--chat-text-muted)]">
+            <div className="flex h-full flex-col items-center justify-center gap-3 text-ui-sm text-chat-text-muted">
               <span>{treeState.error}</span>
               <Button variant="outline" size="sm" onClick={retry}>
                 重新加载
@@ -176,7 +176,7 @@ export default function AgentTreeDialog({
           ) : null}
 
           {!treeState.error && treeState.loading ? (
-            <div className="flex h-full items-center justify-center gap-2 text-ui-sm text-[var(--chat-text-muted)]">
+            <div className="flex h-full items-center justify-center gap-2 text-ui-sm text-chat-text-muted">
               <RefreshCw className="size-3.5 animate-spin" />
               正在加载 Agent 树...
             </div>
@@ -184,7 +184,7 @@ export default function AgentTreeDialog({
 
           {!treeState.error && !treeState.loading && layout ? (
             <>
-              <div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex items-center gap-2 px-4 py-2 text-ui-xs text-[var(--chat-text-muted)]">
+              <div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex items-center gap-2 px-4 py-2 text-ui-xs text-chat-text-muted">
                 <GitBranch className="size-3" />
                 根会话在上，子 Agent 向下展开
               </div>

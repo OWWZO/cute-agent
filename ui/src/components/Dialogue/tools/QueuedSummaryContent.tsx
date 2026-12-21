@@ -193,11 +193,11 @@ export function QueuedSummaryContent({
   }
 
   return (
-    <span className="kimi-tool-row-roll">
+    <span className="cute-tool-row-roll">
       <AnimatePresence initial={false} mode="popLayout">
         <motion.span
           key={displayedContent.key}
-          className="kimi-tool-row-roll-item"
+          className="cute-tool-row-roll-item"
           initial={{
             y: "0.8em",
             opacity: 0,

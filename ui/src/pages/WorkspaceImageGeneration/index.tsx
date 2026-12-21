@@ -1,4 +1,6 @@
 import { useMemo, useRef, useState } from "react";
+import { Alert } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
 import type { KeyboardEvent } from "react";
 import { Link } from "react-router-dom";
 import { cn } from "@/lib/utils";
@@ -17,7 +19,6 @@ import {
   X,
 } from "lucide-react";
 
-import WorkspaceToolSwitcher from "@/components/WorkspaceToolSwitcher";
 
 import {
   checkerboardStyle,
@@ -45,7 +46,7 @@ function ResultImageCard({
   onPreview: (url: string) => void;
 }) {
   return (
-    <div className="group relative aspect-square overflow-hidden rounded-[var(--radius-xl)] bg-[var(--color-surface-sunken)] shadow-[var(--shadow-sm)]">
+    <div className="group relative aspect-square overflow-hidden rounded-xl bg-surface-sunken shadow-sm">
       <button
         type="button"
         onClick={() => onPreview(url)}
@@ -67,7 +68,7 @@ function ResultImageCard({
             target="_blank"
             rel="noreferrer"
             onClick={(event) => event.stopPropagation()}
-            className="pointer-events-auto inline-flex h-8 w-8 items-center justify-center rounded-full bg-[var(--color-surface-raised)]/95 text-[var(--color-text)] shadow-[var(--shadow-sm)]"
+            className="pointer-events-auto inline-flex h-8 w-8 items-center justify-center rounded-full bg-surface-raised/95 text-text shadow-sm"
             title="下载"
           >
             <Download className="h-3.5 w-3.5" />
@@ -95,7 +96,7 @@ function ImagePreviewModal({
       <img
         src={src}
         alt="预览"
-        className="max-h-[90vh] max-w-[90vw] rounded-[var(--radius-md)] object-contain shadow-[var(--shadow-xl)]"
+        className="max-h-[90vh] max-w-[90vw] rounded-md object-contain shadow-xl"
         onClick={(e) => e.stopPropagation()}
       />
     </div>
@@ -216,7 +217,7 @@ const WorkspaceImageGeneration: CuteType.FC<WorkspaceImageGenerationProps> = ({e
   };
 
   return (
-    <div className="relative flex h-full flex-col bg-[var(--color-bg)] text-[var(--color-text)]">
+    <div className="relative flex h-full flex-col bg-cute-bg text-text">
       {/* top actions */}
       <div className="absolute right-4 top-4 z-20 flex items-center gap-2 sm:right-6 sm:top-5">
         {!embedded ? (
@@ -224,49 +225,47 @@ const WorkspaceImageGeneration: CuteType.FC<WorkspaceImageGenerationProps> = ({e
             to="/"
             target="_blank"
             rel="noreferrer"
-            className="flex h-9 w-9 items-center justify-center rounded-full border border-[var(--color-line)] bg-[var(--color-surface-raised)] text-[var(--color-text-muted)] shadow-[var(--shadow-xs)] transition hover:text-[var(--color-text)]"
+            className="flex h-9 w-9 items-center justify-center rounded-full border border-line bg-surface-raised text-text-muted shadow-xs transition hover:text-text"
             title="返回"
           >
             <ArrowLeft className="h-4 w-4" />
           </Link>
         ) : null}
-        <button
+        <Button variant="plain" size="icon"
           type="button"
           onClick={() => setShowSettings((v) => !v)}
           className={cn(
-            "flex h-9 w-9 items-center justify-center rounded-full border bg-[var(--color-surface-raised)] shadow-[var(--shadow-xs)] transition",
+            "flex h-9 w-9 items-center justify-center rounded-full border bg-surface-raised shadow-xs transition",
             showSettings
-              ? "border-[var(--color-action)]/30 text-[var(--color-action)]"
-              : "border-[var(--color-line)] text-[var(--color-text-muted)] hover:text-[var(--color-text)]"
+              ? "border-action/30 text-action"
+              : "border-line text-text-muted hover:text-text"
           )}
           title="设置"
         >
           <Settings className="h-4 w-4" />
-        </button>
-        {!embedded ? (
-          <div className="hidden lg:block">
-            <WorkspaceToolSwitcher />
-          </div>
-        ) : null}
+        </Button>
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto w-full max-w-[980px] px-5 pb-16 pt-14 sm:px-8 sm:pt-16">
-          <h1 className="text-display-xl font-semibold tracking-[-0.02em] text-[var(--color-text)] sm:text-display-3xl">
-            图片
+        <div className="mx-auto w-full max-w-[var(--container-content)] px-5 pb-16 pt-14 sm:px-8 sm:pt-16">
+          <h1 className="text-display-xl font-semibold tracking-[-0.02em] text-text sm:text-display-3xl">
+            生图
           </h1>
+          <p className="mt-2 text-ui-caption text-text-muted">
+            描述你想生成的图片，或上传参考图继续修改。
+          </p>
 
           {/* capsule composer */}
           <div className="mt-6">
-            <div className="flex items-center gap-2 rounded-full border border-[var(--color-line)] bg-[var(--color-surface-raised)] px-2 py-1.5 shadow-[var(--shadow-md)]">
-              <button
+            <div className="flex items-center gap-2 rounded-full border border-line bg-surface-raised px-2 py-1.5 shadow-md">
+              <Button variant="ghost" size="icon"
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
-                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[var(--color-text-muted)] transition hover:bg-[var(--color-surface-sunken)] hover:text-[var(--color-text)]"
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-text-muted transition hover:bg-surface-sunken hover:text-text"
                 title="上传参考图"
               >
                 <Paperclip className="h-4.5 w-4.5" />
-              </button>
+              </Button>
               <input
                 ref={fileInputRef}
                 type="file"
@@ -287,24 +286,24 @@ const WorkspaceImageGeneration: CuteType.FC<WorkspaceImageGenerationProps> = ({e
                 placeholder={
                   images.length > 0 ? "描述如何修改这些图片..." : "描述新图片"
                 }
-                className="min-w-0 flex-1 border-none bg-transparent py-2.5 text-[length:var(--content-font-size)] text-[var(--color-text)] outline-none placeholder:text-[var(--color-text-muted)]"
+                className="min-w-0 flex-1 border-none bg-transparent py-2.5 text-[length:var(--content-font-size)] text-text outline-none placeholder:text-text-muted"
               />
               <div className="flex shrink-0 items-center gap-1.5 pr-0.5">
                 {messages.length > 0 ? (
-                  <button
+                  <Button variant="ghost" size="sm"
                     type="button"
                     onClick={clearMessages}
-                    className="hidden h-9 items-center gap-1 rounded-full px-2.5 text-ui-sm text-[var(--color-text-muted)] transition hover:bg-[var(--color-surface-sunken)] hover:text-[var(--color-text)] sm:inline-flex"
+                    className="hidden h-9 items-center gap-1 rounded-full px-2.5 text-ui-sm text-text-muted transition hover:bg-surface-sunken hover:text-text sm:inline-flex"
                     title="清空会话"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
-                  </button>
+                  </Button>
                 ) : null}
-                <button
+                <Button variant="plain" size="icon"
                   type="button"
                   onClick={() => void handleSend()}
                   disabled={!prompt.trim() || isGenerating}
-                  className="flex h-10 w-10 items-center justify-center rounded-full bg-[var(--color-action)] text-[var(--color-text-on-accent)] transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-35"
+                  className="flex h-10 w-10 items-center justify-center rounded-full bg-action text-text-on-accent transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-35"
                   title="生成"
                   aria-label="生成"
                 >
@@ -313,27 +312,27 @@ const WorkspaceImageGeneration: CuteType.FC<WorkspaceImageGenerationProps> = ({e
                   ) : (
                     <ArrowUp className="h-4 w-4" />
                   )}
-                </button>
+                </Button>
               </div>
             </div>
 
             {images.length > 0 ? (
               <div className="mt-3 flex flex-wrap items-center gap-2 px-1">
-                <span className="rounded-full bg-[var(--color-surface-sunken)] px-2.5 py-1 text-ui-sm font-medium text-[var(--color-text-muted)]">
+                <span className="rounded-full bg-surface-sunken px-2.5 py-1 text-ui-sm font-medium text-text-muted">
                   图生图
                 </span>
-                <span className="text-ui-sm text-[var(--color-text-muted)]">
+                <span className="text-ui-sm text-text-muted">
                   已上传 {images.length} 张参考图，将基于它们修改生成
                 </span>
                 {images.length > 1 ? (
-                  <label className="ml-auto inline-flex items-center gap-1.5 text-ui-sm text-[var(--color-text-muted)]">
+                  <label className="ml-auto inline-flex items-center gap-1.5 text-ui-sm text-text-muted">
                     <input
                       type="checkbox"
                       checked={config.batchMode}
                       onChange={(event) =>
                         updateConfig("batchMode", event.target.checked)
                       }
-                      className="h-3.5 w-3.5 rounded-[var(--radius-md)] border-[var(--color-line)]"
+                      className="h-3.5 w-3.5 rounded-md border-line"
                     />
                     多图批处理
                   </label>
@@ -344,13 +343,13 @@ const WorkspaceImageGeneration: CuteType.FC<WorkspaceImageGenerationProps> = ({e
             {statusText ? (
               <div
                 className={cn(
-                  "mt-3 rounded-[var(--radius-xl)] px-3.5 py-2.5 text-ui-sm font-medium",
+                  "mt-3 rounded-xl px-3.5 py-2.5 text-ui-sm font-medium",
                   statusTone === "success" &&
-                    "bg-[var(--status-success-bg)] text-[var(--status-success-text)]",
+                    "bg-status-success-bg text-status-success-text",
                   statusTone === "error" &&
-                    "bg-[var(--status-failed-bg)] text-[var(--status-failed-text)]",
+                    "bg-status-failed-bg text-status-failed-text",
                   statusTone === "default" &&
-                    "bg-[var(--color-surface-sunken)] text-[var(--color-text-muted)]"
+                    "bg-surface-sunken text-text-muted"
                 )}
               >
                 {statusText}
@@ -362,7 +361,7 @@ const WorkspaceImageGeneration: CuteType.FC<WorkspaceImageGenerationProps> = ({e
                 {images.map((item, index) => (
                   <div
                     key={item.id}
-                    className="group relative h-16 w-16 overflow-hidden rounded-[var(--radius-xl)] border border-[var(--color-line)] bg-[var(--color-surface-raised)] shadow-[var(--shadow-xs)]"
+                    className="group relative h-16 w-16 overflow-hidden rounded-xl border border-line bg-surface-raised shadow-xs"
                   >
                     <img
                       src={item.objectUrl}
@@ -370,32 +369,32 @@ const WorkspaceImageGeneration: CuteType.FC<WorkspaceImageGenerationProps> = ({e
                       className="h-full w-full object-cover"
                     />
                     {item.maskDataUrl ? (
-                      <div className="absolute left-1 top-1 rounded-[var(--radius-md)] bg-[var(--color-danger)] px-1 text-ui-xs text-[var(--color-text-on-accent)]">
+                      <div className="absolute left-1 top-1 rounded-md bg-danger px-1 text-ui-xs text-text-on-accent">
                         已涂抹
                       </div>
                     ) : null}
                     <div className="absolute inset-0 flex flex-col items-center justify-center gap-1 bg-black/50 opacity-0 transition group-hover:opacity-100">
-                      <button
+                      <Button variant="plain" size="xs"
                         type="button"
                         onClick={() => openEditor(item.id)}
-                        className="rounded-full bg-white px-2 py-0.5 text-ui-xs font-medium text-[var(--color-text)]"
+                        className="rounded-full bg-white px-2 py-0.5 text-ui-xs font-medium text-text"
                       >
                         涂抹
-                      </button>
-                      <button
+                      </Button>
+                      <Button variant="plain" size="xs"
                         type="button"
                         onClick={() => removeImage(item.id)}
-                        className="rounded-full bg-[var(--color-danger)] px-2 py-0.5 text-ui-xs font-medium text-[var(--color-text-on-accent)]"
+                        className="rounded-full bg-danger px-2 py-0.5 text-ui-xs font-medium text-text-on-accent"
                       >
                         移除
-                      </button>
+                      </Button>
                     </div>
                   </div>
                 ))}
                 <button
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
-                  className="flex h-16 w-16 flex-col items-center justify-center gap-1 rounded-[var(--radius-xl)] border border-dashed border-[var(--color-line)] text-[var(--color-text-muted)] transition hover:border-[var(--color-line-strong)] hover:bg-[var(--color-surface-sunken)]"
+                  className="flex h-16 w-16 flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-line text-text-muted transition hover:border-line-strong hover:bg-surface-sunken"
                 >
                   <UploadCloud className="h-4 w-4" />
                   <span className="text-ui-xs">添加</span>
@@ -408,32 +407,32 @@ const WorkspaceImageGeneration: CuteType.FC<WorkspaceImageGenerationProps> = ({e
           {myImages.length > 0 || isGenerating ? (
             <section className="mt-12">
               <div className="mb-4 flex items-center justify-between gap-3">
-                <h2 className="text-ui-xl font-semibold tracking-[-0.02em] text-[var(--color-text)]">
+                <h2 className="text-ui-xl font-semibold tracking-[-0.02em] text-text">
                   我的图片
                 </h2>
-                <button
+                <Button variant="plain" size="sm"
                   type="button"
                   onClick={() => void loadHistory(1, true)}
-                  className="inline-flex items-center gap-1.5 rounded-full border border-[var(--color-line)] bg-[var(--color-surface-raised)] px-3 py-1.5 text-ui-sm font-medium text-[var(--color-text-muted)] transition hover:text-[var(--color-text)]"
+                  className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface-raised px-3 py-1.5 text-ui-sm font-medium text-text-muted transition hover:text-text"
                 >
                   <RefreshCcw
                     className={cn("h-3.5 w-3.5", historyLoading && "animate-spin")}
                   />
                   刷新
-                </button>
+                </Button>
               </div>
 
               {isGenerating ? (
-                <div className="mb-4 flex items-center gap-2 rounded-[var(--radius-xl)] border border-[var(--color-line)] bg-[var(--color-surface-raised)] px-4 py-4 text-ui-caption text-[var(--color-text-muted)]">
-                  <Sparkles className="h-4 w-4 animate-pulse text-[var(--color-action)]" />
+                <div className="mb-4 flex items-center gap-2 rounded-xl border border-line bg-surface-raised px-4 py-4 text-ui-caption text-text-muted">
+                  <Sparkles className="h-4 w-4 animate-pulse text-action" />
                   正在生成图像...
                 </div>
               ) : null}
 
               {historyError ? (
-                <div className="mb-4 rounded-[var(--radius-xl)] border border-[var(--color-danger-soft)] bg-[var(--color-danger-soft)] px-4 py-3 text-ui-caption text-[var(--color-danger)]">
+                <Alert variant="destructive" className="mb-4 rounded-xl border border-danger-soft bg-danger-soft px-4 py-3 text-ui-caption text-danger">
                   {historyError}
-                </div>
+                </Alert>
               ) : null}
 
               {myImages.length > 0 ? (
@@ -450,11 +449,11 @@ const WorkspaceImageGeneration: CuteType.FC<WorkspaceImageGenerationProps> = ({e
                     ))}
                   </div>
                   {historyBatches.length < historyTotal ? (
-                    <button
+                    <Button variant="plain" size="sm"
                       type="button"
                       onClick={() => void loadHistory(historyPageNo + 1, false)}
                       disabled={historyLoadingMore}
-                      className="mt-5 inline-flex w-full items-center justify-center gap-1.5 rounded-[var(--radius-xl)] border border-[var(--color-line)] bg-[var(--color-surface-raised)] px-3 py-2.5 text-ui-caption font-medium text-[var(--color-text-muted)] transition hover:text-[var(--color-text)] disabled:opacity-60"
+                      className="mt-5 inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-line bg-surface-raised px-3 py-2.5 text-ui-caption font-medium text-text-muted transition hover:text-text disabled:opacity-60"
                     >
                       <RefreshCcw
                         className={cn(
@@ -463,7 +462,7 @@ const WorkspaceImageGeneration: CuteType.FC<WorkspaceImageGenerationProps> = ({e
                         )}
                       />
                       {historyLoadingMore ? "加载中..." : "加载更多"}
-                    </button>
+                    </Button>
                   ) : null}
                 </>
               ) : null}
@@ -481,46 +480,46 @@ const WorkspaceImageGeneration: CuteType.FC<WorkspaceImageGenerationProps> = ({e
             className="fixed inset-0 z-30 bg-[oklch(0.2_0.01_60/0.14)]"
             onClick={() => setShowSettings(false)}
           />
-          <aside className="fixed right-0 top-0 z-40 flex h-full w-full max-w-[340px] flex-col border-l border-[var(--color-line)] bg-[var(--color-surface-raised)] shadow-[var(--shadow-xl)]">
-            <div className="flex items-center justify-between border-b border-[var(--color-line)] px-4 py-4">
+          <aside className="fixed right-0 top-0 z-40 flex h-full w-full max-w-[340px] flex-col border-l border-line bg-surface-raised shadow-xl">
+            <div className="flex items-center justify-between border-b border-line px-4 py-4">
               <div>
-                <div className="text-ui-base font-semibold text-[var(--color-text)]">生成设置</div>
-                <div className="mt-0.5 text-ui-sm text-[var(--color-text-muted)]">
+                <div className="text-ui-base font-semibold text-text">生成设置</div>
+                <div className="mt-0.5 text-ui-sm text-text-muted">
                   模型与输出参数
                 </div>
               </div>
-              <button
+              <Button variant="ghost" size="icon-sm"
                 type="button"
                 onClick={() => setShowSettings(false)}
-                className="flex h-8 w-8 items-center justify-center rounded-[var(--radius-md)] text-[var(--color-text-muted)] hover:bg-[var(--color-surface-sunken)]"
+                className="flex h-8 w-8 items-center justify-center rounded-md text-text-muted hover:bg-surface-sunken"
               >
                 <X className="h-4 w-4" />
-              </button>
+              </Button>
             </div>
             <div className="space-y-4 overflow-y-auto p-4">
               <label className="block">
-                <span className="mb-1 block text-ui-sm font-medium text-[var(--color-text-muted)]">
+                <span className="mb-1 block text-ui-sm font-medium text-text-muted">
                   Model
                 </span>
                 <input
                   value={config.model}
                   onChange={(event) => updateConfig("model", event.target.value)}
-                  className="w-full rounded-[var(--radius-md)] border border-[var(--color-line)] bg-[var(--color-surface-sunken)] px-3 py-2 font-mono text-sm text-[var(--color-text)] outline-none focus:border-[var(--color-action)]/30"
+                  className="w-full rounded-md border border-line bg-surface-sunken px-3 py-2 font-mono text-sm text-text outline-none focus:border-action/30"
                 />
               </label>
               <label className="block">
-                <span className="mb-1 block text-ui-sm font-medium text-[var(--color-text-muted)]">
+                <span className="mb-1 block text-ui-sm font-medium text-text-muted">
                   Size
                 </span>
                 <input
                   value={config.size}
                   onChange={(event) => updateConfig("size", event.target.value)}
                   placeholder="1024x1024"
-                  className="w-full rounded-[var(--radius-md)] border border-[var(--color-line)] bg-[var(--color-surface-sunken)] px-3 py-2 text-sm text-[var(--color-text)] outline-none focus:border-[var(--color-action)]/30"
+                  className="w-full rounded-md border border-line bg-surface-sunken px-3 py-2 text-sm text-text outline-none focus:border-action/30"
                 />
               </label>
               <label className="block">
-                <span className="mb-1 block text-ui-sm font-medium text-[var(--color-text-muted)]">
+                <span className="mb-1 block text-ui-sm font-medium text-text-muted">
                   数量 n
                 </span>
                 <input
@@ -529,7 +528,7 @@ const WorkspaceImageGeneration: CuteType.FC<WorkspaceImageGenerationProps> = ({e
                   max={8}
                   value={config.n}
                   onChange={(event) => updateConfig("n", Number(event.target.value) || 1)}
-                  className="w-full rounded-[var(--radius-md)] border border-[var(--color-line)] bg-[var(--color-surface-sunken)] px-3 py-2 text-sm text-[var(--color-text)] outline-none focus:border-[var(--color-action)]/30"
+                  className="w-full rounded-md border border-line bg-surface-sunken px-3 py-2 text-sm text-text outline-none focus:border-action/30"
                 />
               </label>
             </div>
@@ -550,22 +549,22 @@ const WorkspaceImageGeneration: CuteType.FC<WorkspaceImageGenerationProps> = ({e
               </span>
             </div>
             <div className="flex items-center gap-2">
-              <button
+              <Button variant="plain" size="sm"
                 type="button"
                 onClick={clearCurrentMask}
-                className="inline-flex items-center gap-1.5 rounded-[var(--radius-md)] bg-white/10 px-3 py-1.5 text-ui-caption text-white/80 transition hover:bg-white/20"
+                className="inline-flex items-center gap-1.5 rounded-md bg-white/10 px-3 py-1.5 text-ui-caption text-white/80 transition hover:bg-white/20"
               >
                 <Trash2 className="h-3.5 w-3.5" />
                 清除涂抹
-              </button>
-              <button
+              </Button>
+              <Button variant="plain" size="sm"
                 type="button"
                 onClick={closeEditor}
-                className="inline-flex items-center gap-1.5 rounded-[var(--radius-md)] bg-[var(--color-action)] px-4 py-1.5 text-ui-caption font-medium text-[var(--color-text-on-accent)] transition hover:bg-[var(--color-action)]/90"
+                className="inline-flex items-center gap-1.5 rounded-md bg-action px-4 py-1.5 text-ui-caption font-medium text-text-on-accent transition hover:bg-action/90"
               >
                 <Sparkles className="h-3.5 w-3.5" />
                 完成编辑
-              </button>
+              </Button>
             </div>
           </div>
 
@@ -577,11 +576,11 @@ const WorkspaceImageGeneration: CuteType.FC<WorkspaceImageGenerationProps> = ({e
                 alt="编辑中"
                 draggable={false}
                 onLoad={refreshEditorLayout}
-                className="block max-h-[70vh] max-w-full select-none rounded-[var(--radius-md)] shadow-[var(--shadow-xl)]"
+                className="block max-h-[70vh] max-w-full select-none rounded-md shadow-xl"
               />
               <canvas
                 ref={maskCanvasRef}
-                className="absolute inset-0 cursor-crosshair rounded-[var(--radius-md)] touch-none"
+                className="absolute inset-0 cursor-crosshair rounded-md touch-none"
               />
             </div>
           </div>
@@ -594,7 +593,7 @@ const WorkspaceImageGeneration: CuteType.FC<WorkspaceImageGenerationProps> = ({e
                 className={cn(
                   "inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-ui-caption font-medium transition",
                   toolMode === "brush"
-                    ? "bg-white/20 text-white shadow-[var(--shadow-sm)]"
+                    ? "bg-white/20 text-white shadow-sm"
                     : "text-white/60 hover:text-white/90"
                 )}
               >
@@ -607,7 +606,7 @@ const WorkspaceImageGeneration: CuteType.FC<WorkspaceImageGenerationProps> = ({e
                 className={cn(
                   "inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-ui-caption font-medium transition",
                   toolMode === "eraser"
-                    ? "bg-white/20 text-white shadow-[var(--shadow-sm)]"
+                    ? "bg-white/20 text-white shadow-sm"
                     : "text-white/60 hover:text-white/90"
                 )}
               >

@@ -25,9 +25,9 @@ describe("buildDiffViewerStyle", () => {
       isDark: false,
       fontSizePx: 12
     });
-    expect(style["--diffs-bg"]).toBe("var(--chat-surface)");
-    expect(style["--diffs-light-bg"]).toBe("var(--chat-surface)");
-    expect(style["--diffs-dark-bg"]).toBe("var(--chat-surface)");
+    expect(style["--diffs-bg"]).toBe("var(--apple-bg-elevated)");
+    expect(style["--diffs-light-bg"]).toBe("var(--apple-bg-elevated)");
+    expect(style["--diffs-dark-bg"]).toBe("var(--apple-bg-elevated)");
   });
 
   it("字体走项目的 mono token，避免 Shadow DOM 落到宋体", () => {

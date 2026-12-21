@@ -1,5 +1,6 @@
 import { FC, memo, useState } from "react";
-import { LoaderCircleIcon, MonitorIcon, PanelRightOpen } from "lucide-react";
+import { Spinner } from "@/components/ui/spinner";
+import { MonitorIcon, PanelRightOpen } from "lucide-react";
 import { toast } from "sonner";
 import type { DesktopHitlCardModel } from "@/conversation/render/hitlCardModel";
 import {
@@ -62,23 +63,23 @@ const DesktopControlCard: FC<DesktopControlCardProps> = memo(({ model }) => {
   };
 
   return (
-    <div className="kimi-ui-card kimi-qcard" data-testid="desktop-control-card">
-      <div className="kimi-ui-card__head">
-        <span className="kimi-qcard-ic" aria-hidden>
+    <div className="cute-ui-card cute-question-card" data-testid="desktop-control-card">
+      <div className="cute-ui-card__head">
+        <span className="cute-question-card-ic" aria-hidden>
           <MonitorIcon />
         </span>
-        <span className="kimi-qcard-title">桌面控制</span>
-        <span className="kimi-appr-badge ml-auto">
+        <span className="cute-question-card-title">桌面控制</span>
+        <span className="cute-approval-badge ml-auto">
           {done ? "已完成" : "待操作"}
         </span>
       </div>
-      <div className="kimi-ui-card__body flex flex-col gap-2">
+      <div className="cute-ui-card__body flex flex-col gap-2">
         {fields.reason ? <div className="text-ui-caption leading-6">{fields.reason}</div> : null}
         <div className="flex flex-wrap gap-2">
           {fields.streamUrl && !done ? (
             <button
               type="button"
-              className="kimi-qcard-btn"
+              className="cute-question-card-btn"
               onClick={openDesktop}
             >
               <PanelRightOpen className="h-3.5 w-3.5" aria-hidden="true" />
@@ -87,11 +88,11 @@ const DesktopControlCard: FC<DesktopControlCardProps> = memo(({ model }) => {
           ) : null}
           <button
             type="button"
-            className="kimi-qcard-btn is-primary"
+            className="cute-question-card-btn is-primary"
             disabled={!fields.controlId || busy || done}
             onClick={() => void complete()}
           >
-            {busy ? <LoaderCircleIcon className="h-3.5 w-3.5 animate-spin" /> : null}
+            {busy ? <Spinner className="h-3.5 w-3.5" /> : null}
             {done ? "已完成" : "我已完成"}
           </button>
         </div>

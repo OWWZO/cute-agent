@@ -4,8 +4,8 @@ type: explanation
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-11-29
-verified_commit: 86e17304
+last_reviewed: 2026-12-18
+verified_commit: 09e1229c2
 scope: ui + product
 source_zread:
 supersedes:
@@ -88,15 +88,26 @@ Cute 是一个**工作台**，不是一个橱窗。界面本身就是能力的�
 上游指出：非苹果平台用 Inter 近似 SF Pro，且需 `-0.01em` 修正。
 我们有额外约束——**中文回退字体必须显式声明**，否则不同系统下渲染差异极大。
 
+实际字体栈（`global.css` 中 `--font-ui` 唯一定义，`--font-sans` 别名指向它）：
+
 ```
---font-sans: <Inter / system-ui>, "PingFang SC", "Microsoft YaHei", sans-serif
+--font-ui: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display",
+  "Inter Variable", Inter, "PingFang SC", "Hiragino Sans GB",
+  "Microsoft YaHei UI", "Noto Sans CJK SC", "Segoe UI", system-ui, sans-serif
 ```
+
+即苹果平台 SF 优先、其余平台 Inter 承接拉丁字形、中文显式回退。因此
+`@fontsource-variable/inter` 不是死加载：Windows/Linux 上它就是界面拉丁字体，
+登录页 `--font-inter` 也直接读它。删字体包必须先改字体栈，反之亦然
+（2026-12-21 重复定义清理时核定）。
 
 ---
 
 ## 2. 强调色：单色纪律（采纳）
 
 上游的铁律：**一个蓝管所有交互**，禁止第二个强调色。
+
+> 2026-12-18 定版：品牌蓝为 Apple 系统蓝，`--color-action: #007AFF`、hover `#0066CC`、soft `#E5F1FF`、bd `#B3D7FF`；暗色 `#0A84FF` / hover `#409CFF`。`--primary` 与 `--color-action` 同值，主 CTA 只此一种蓝；侧边栏灰色不随品牌蓝调整。
 
 这直接对症"每个模块一个色"的常见病——本项目此前 `WorkspaceSop` 用 sky、`CapabilityLibrary` 用 emerald、
 绘图页用 rose，就是这种病。
@@ -351,6 +362,17 @@ bg-[var(--status-running-bg)] text-[var(--status-running-text)]
 
 ### 剩余缺口
 
+> 2026-12-18 全量审计（master 09e1229c2）新增，改造在 worktree `apple-ui-align`（分支 `feat/apple-ui-align`）分阶段推进，不直接改主仓库：
+>
+> - 多套 token 并行：`--chat-*` / `--color-*` / `--zc-*` / shadcn 别名同义不同值，业务代码任意值直引约 1500 处，待收敛到语义工具类唯一消费面（阶段 1）。
+> - 主按钮双轨：近黑 `bg-primary` 与蓝色 `action` 并存；链接色仍有 Bootstrap 蓝残留（阶段 2）。
+> - B 套工作台页标题 18px，违反 §1.1 工作区标题 32–36px（阶段 3）。
+> - 工具 generic 兜底会露原始 JSON / 内部 ID；Browser 工具无专用渲染（阶段 5）。
+> - 等宽字体栈无中文兜底，Windows 代码/JSON 中文可能落宋体（阶段 6）。
+> - 暗色 token 为 GitHub 色且无运行时开关，三套触发机制并存（阶段 9 做完整暗色）。
+>
+> 2026-12-18 产品决策（覆盖旧口径）：品牌蓝换 Apple 风格（见 §12 修订）；侧边栏及其灰色不改；SOP 下线删除；登录页不改造；任务复盘并入侧栏壳；暗色做。
+
 - 深色模式下部分工作区卡片缺少独立表层 token（复用浅色值）
 - 表格的密集排版（`--p-table-cell-max`）未建立完整规范
 - 图表配色属于数据编码，不在本规范范围（见 §11 豁免）
@@ -364,9 +386,9 @@ bg-[var(--status-running-bg)] text-[var(--status-running-text)]
 
 | 范围 | 理由 |
 |---|---|
-| `assets/styles/github-markdown.css` | GitHub 官方 markdown 主题，整份第三方色板 |
-| `lib/openui/` | OpenUI 组件自带渲染主题与地图底图 |
-| `components/DataChat/` | 图表色板是数据编码，不是界面语义 |
+| `assets/styles/github-markdown.css` | 已归化（2026-12-20 大一统）：变量名保留，值全指 `--apple-*`；上游主题升级时复核变量清单 |
+| `lib/openui/` | 已归化：`--iui-*` 为组件 API 名保留，值全指 `--apple-*`；仅地图底图制图色为 JS 字面量，上游升级复核 theme.css |
+| `components/DataChat/` | 已归化：色板改 HIG system colors，JS 字面量镜像 `--apple-system-*`，改色须两处同步 |
 | `components/genui/GenUiModel3D.tsx` | 3D 查看器场景底色 |
 | `lib/webElementPicker/` | 注入宿主页的脚本，不能依赖本应用 token |
 | `lib/promptContexts/` | 发往 LLM 的提示词内容 |
@@ -401,10 +423,10 @@ bg-[var(--status-running-bg)] text-[var(--status-running-text)]
 | **零阴影** | 会直接降低可用性——卡片、下拉、模态都需要层级提示 |
 | **锁 1440px 内容宽** | 工作台要全宽，对话流要最大化阅读区 |
 | **Never document hover** | **必须反着做**。工作台的核心就是状态可辨：hover 是"这可点"的主要信号，必须显式规范 |
-| **SF Pro 专有字体栈** | 跨平台项目，用 system-ui + Inter + 中文字体回退 |
+| **SF Pro 专有字体栈** | 跨平台项目：SF 优先（苹果平台），Inter 承接非苹果平台拉丁字形，中文显式回退（见 §1.5） |
 | **17px 正文 / weight 300** | 营销页的"阅读节奏"设定；工作台 14px 界面字体是信息密度的选择 |
 | **`-0.374px` 字距照搬** | 针对 SF Pro 的调校，不适用于我们的字体 |
-| **Action Blue `#0066cc` 原值** | 我们有既定的 `--chat-accent` 品牌色，不因引入规范而改变用户已认知的配色 |
+| ~~**Action Blue 原值**~~ | ~~我们有既定的 `--chat-accent` 品牌色~~ **2026-12-18 已推翻**：品牌蓝换 Apple 风格，以系统蓝 `#007AFF` 为基准派生 `--color-action*`（hover/soft/bd 同源），暗色对应 `#0A84FF` 方向；实施在阶段 2，届时同步改 §2 数值 |
 
 ### ⚠️ 保留但调整
 
@@ -425,7 +447,10 @@ bg-[var(--status-running-bg)] text-[var(--status-running-text)]
 3. 改动效只能加/改 `src/lib/motion.ts` 的预设
 4. 跑 `pnpm check:tokens` 确认没有引入硬编码
 5. 侧栏、主内容区等**结构面不要加半透明**（§4.2 有实测教训）
-6. 用户已认可的配色不要单独"优化"——除非你能说清解决了什么具体问题
+6. token 同作用域只定义一次：改值改原定义处，不要在文件尾再定义一遍靠顺序覆盖；
+   `pnpm audit:css:check` 拦截同作用域重复定义（.dark / @media / @layer /
+   @theme inline 是不同作用域，属有意覆盖）
+7. 用户已认可的配色不要单独"优化"——除非你能说清解决了什么具体问题
 
 ---
 
@@ -444,3 +469,99 @@ bg-[var(--status-running-bg)] text-[var(--status-running-text)]
 2. **设计原则** 以本文件为准
 3. **历史理由** 查 `plans/017` 的「关键工程决策」章节
 
+
+## 15. Apple Design unified layer (2026-12-20)
+
+- Single source of truth: `--apple-*` semantic tokens in `ui/src/global.css`
+  (da-yi-tong F-J, 2026-12-20). The `--chat-*` / `--zc-*` / Kimi `--color-*`
+  value families and shadcn aliases are DELETED; all references resolve to
+  `--apple-*` directly. Only Tailwind `@theme` `--color-*` utility
+  registrations remain (framework namespace; values point at `--apple-*`),
+  plus OpenUI `--iui-*` / github-markdown variable names as component APIs
+  whose values likewise resolve to `--apple-*`.
+- Hardcoded hex residual (174): token definitions themselves (79), JS palette
+  mirrors of HIG system colors (chart/orb/picker), map cartography colors,
+  test fixtures, comment examples. No component-level hex remains.
+- Skeleton = Apple HIG semantic colors; surface = apple.com language
+  (#1d1d1f label, #6e6e73 secondary, #86868b tertiary, #f5f5f7 grouped bg,
+  hairline separators). Dark ladder #000 / #1c1c1e / #2c2c2e.
+- One blue only: HIG #007aff (dark #0a84ff); #0066cc is hover derivation only.
+- Radius tiers 5/8/11/14/18/22/26; two-layer shadows; material frost
+  saturate(180%) blur(20px) only where layers overlap (popover/menu/dialog/
+  toast/sidebar/composer).
+- Motion: --ease-spring cubic-bezier(0.32,0.72,0,1) for summoned layers,
+  --ease-out-quart for small moves, press scale(0.97) at 100ms.
+  Reduced-motion / reduced-transparency / increased-contrast all handled.
+- Former exemptions unified 2026-12-20: OpenUI values, DataChat palette
+  (HIG system colors), github-markdown grays/syntax all resolve to --apple-*.
+- MoonSpinner moon-phase emoji waiting state is a protected brand element:
+  never delete or replace with a generic spinner.
+- Duplicate token definitions cleaned 2026-12-21: global.css had 37
+  same-scope re-definitions (radius/shadow/duration/ease/font-ui etc.
+  defined in an old layer and again in the Apple layer, later value
+  winning by order), plus 1 same-value redundancy in github-markdown.css
+  (.markdown-body --fgColor-accent). Old definitions deleted, effective
+  values unchanged;
+  .dark / @media / @theme inline overrides kept as distinct scopes.
+  audit-css-cascade.mjs now fails --check on any same-scope duplicate
+  custom property across ui/src CSS, and on CSS parse errors (a comment
+  containing "--chat-*/" used to close early, making global.css
+  unparseable by PostCSS and silently dropping the light
+  --apple-bg-elevated-2 definition; fixing it restores #ffffff). Font stack/package aligned per
+  section 1.5 (Inter stays loaded for non-Apple platforms).
+
+## 16. Shape & layout layer (2026-12-20, stages K-N)
+
+- Container ladder (only these): reading 760 / composer 920 / content 1180 /
+  workbench 1400 (`--container-*`). Page containers must use the ladder.
+- Admin/management pages are open canvas: white ground, hairline-separated
+  sections and list rows, grouped-gray rail; no card walls, no shadowed
+  section boxes. Segmented tabs are pill track + white thumb.
+- Radius ladder by role: dialog 22 / card 18 / popover-menu 14 / input 11 /
+  chip 8 / pill 999. Nested corners concentric: inner = max(6, outer - padding).
+  Shadowed cards carry no extra ring/border (contrast-more excepted).
+- Material lives in the ui components (`.apple-material-menu/popover/toast`
+  classes in global.css), never in data-slot patch selectors.
+- Control sizes: button/input/select default 40px, sm 32, xs 28, lg 44;
+  all pill buttons. Menu rows 8px radius, 6px vertical padding.
+- Summoned layers enter with interruptible spring transition
+  (`@starting-style` + `.apple-layer-enter`/`.apple-dialog-enter`), anchored
+  transform-origin; exit is a short animate-out for Radix Presence.
+  Three signals cover all material surfaces: reduced-motion keeps 200ms
+  opacity, reduced-transparency falls back to solid elevated bg,
+  contrast-more deepens separators and borders cards.
+- Typography: font-optical-sizing auto; zh line-height 1.7 / en 1.55;
+  page title 32/600/-0.02em, section title 17/600.
+- `--apple-label-3` (#86868b, ~3.5:1 on white) is for >=14px or decorative
+  text only; small meta/hint text uses `--apple-label-2`.
+- Auth page uses main `components/ui` button/input/label; Liquid Glass is
+  background material only, radius ladder is global.
+- Component skins are co-located per cluster (Dialogue markdown/thinking/
+  attention-cards/tool-rows, ChatView workspace-composer, motion-utilities)
+  in `@layer skin` with `cute-*` class names (migrated 2026-12-21 from the
+  former `global-legacy.css` kimi/zcode pipe, now deleted); shape values
+  follow the ladders above. Chart/canvas colors read
+  `--apple-*` via `lib/appleTokens.ts`.
+
+## 17. ChatView running state (2026-12-21)
+
+- Tool rows are a hairline list layer, never cards: status is triple-coded
+  (shape + color + human word) — running accent dot pulse, approval
+  (`pendingApproval`, frontend-mapped, protocol unchanged) orange pause,
+  ok green check, error red triangle + word, suspended gray minus.
+  Summary name is `--apple-label` 500, object `--apple-label-2`;
+  label-3 is decorative only (section 16 contrast rule).
+- Disclosure chevrons always visible at 45% (hover/focus/open 100%);
+  press scale(0.97) + focus ring. Expand uses interruptible grid-row
+  spring transition; entrance is spring translateY(4px)+fade, deduped.
+- Expanded IO is a code surface, not a card: hairline, grouped weak
+  fill, 11px radius, no shadow, inner code 8px concentric. Params /
+  result / error / raw sections have copy buttons; param keys use human
+  labels with raw key demoted; error red mixes danger with label.
+- Thinking sits below body, above background (label/label-2 mix, 400);
+  shimmer uses `--apple-sweep-*`; streaming rail takes accent border;
+  body selectable, click does not collapse; auto-collapse unchanged.
+  MoonSpinner unchanged.
+- Glass only where layers overlap: back-to-bottom pill, approval dock.
+  Stop is 36px danger-soft, press 0.97. Three signals cover running
+  surfaces (gentle reduced-motion, solid pill, contrast borders).

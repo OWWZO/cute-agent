@@ -172,7 +172,7 @@ const MarkdownFileRenderer: CuteType.FC<MarkdownFileRendererProps> = React.memo(
       ) : (
         <div
           ref={markdownRootRef}
-          className="chat-dialogue h-full min-h-0 overflow-auto bg-white"
+          className="chat-dialogue h-full min-h-0 overflow-auto bg-chat-surface"
         >
           <div className="mx-auto max-w-[720px] px-6 py-6 sm:px-8">
             <MarkdownRenderer

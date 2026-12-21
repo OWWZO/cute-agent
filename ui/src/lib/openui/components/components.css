@@ -132,9 +132,9 @@
 .iui-button-ghost { background: transparent; color: var(--iui-ink); padding-inline: 10px; }
 :is(.iui-button-outline, .iui-button-ghost):not(:disabled):hover { background: var(--iui-hover); }
 .iui-button-soft:not(:disabled):hover, :is(.iui-button-outline, .iui-button-ghost):not(:disabled):active { background: var(--iui-pressed); }
-.iui-button-solid.iui-button-danger { background: var(--iui-danger); color: #fff; }
-.iui-button-solid.iui-button-success { background: var(--iui-success); color: #fff; }
-:is(:root[data-openui-theme="dark"], [data-theme="dark"]) .iui-button-solid:is(.iui-button-danger, .iui-button-success) { color: #121212; }
+.iui-button-solid.iui-button-danger { background: var(--iui-danger); color: var(--apple-on-accent); }
+.iui-button-solid.iui-button-success { background: var(--iui-success); color: var(--apple-on-accent); }
+:is(:root[data-openui-theme="dark"], [data-theme="dark"]) .iui-button-solid:is(.iui-button-danger, .iui-button-success) { color: var(--apple-inverse); }
 .iui-button-solid:is(.iui-button-danger, .iui-button-success):not(:disabled):hover { filter: brightness(1.08); }
 :is(.iui-button-outline, .iui-button-soft, .iui-button-ghost).iui-button-danger { color: var(--iui-danger); }
 :is(.iui-button-outline, .iui-button-soft, .iui-button-ghost).iui-button-success { color: var(--iui-success); }
@@ -306,7 +306,7 @@
 .iui-math .katex { font-size: 1.12em; }
 .iui-math.is-block .katex-display { margin: 0; }
 
-.iui-video { position: relative; width: 100%; aspect-ratio: 16 / 9; overflow: hidden; border-radius: var(--iui-radius-lg); background: #000; }
+.iui-video { position: relative; width: 100%; aspect-ratio: 16 / 9; overflow: hidden; border-radius: var(--iui-radius-lg); background: black; }
 .iui-video > iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
 
 .iui-flashcard { display: block; width: 100%; min-height: 168px; padding: 0; border: 0; background: none; color: var(--iui-ink); font: inherit; text-align: center; cursor: pointer; perspective: 900px; }

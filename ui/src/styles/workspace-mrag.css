@@ -1,6 +1,6 @@
 @layer components {
 .mrag-workspace-shell {
-  background: var(--color-bg);
+  background: var(--apple-bg);
 }
 
 .mrag-header-controls {
@@ -14,11 +14,11 @@
   align-items: center;
   justify-content: center;
   gap: 6px;
-  border: 1px solid var(--color-line);
-  border-radius: var(--kimi-radius-md);
-  background: var(--color-surface-raised);
+  border: 1px solid var(--apple-separator);
+  border-radius: var(--apple-radius-md);
+  background: var(--apple-bg-elevated-2);
   padding: 0 10px;
-  color: var(--color-text-muted);
+  color: var(--apple-label-2);
   font: 500 12px/1 var(--font-ui);
   transition:
     background-color var(--duration-base) var(--ease-out),
@@ -30,9 +30,9 @@
 
 .mrag-header-control:hover,
 .mrag-header-icon-button:hover {
-  border-color: var(--color-line-strong);
-  background: var(--color-surface-sunken);
-  color: var(--color-text);
+  border-color: var(--apple-separator-strong);
+  background: var(--apple-bg-grouped);
+  color: var(--apple-label);
 }
 
 .mrag-header-control:focus-visible,
@@ -47,9 +47,9 @@
 }
 
 .mrag-header-control-active {
-  border-color: var(--color-action-bd);
-  background: var(--color-action-soft);
-  color: var(--color-action);
+  border-color: var(--apple-accent-bd);
+  background: var(--apple-accent-soft);
+  color: var(--apple-accent);
 }
 
 .mrag-header-icon-button {
@@ -60,7 +60,7 @@
 .mrag-header-count {
   min-width: 16px;
   border-radius: 999px;
-  background: var(--color-surface-sunken);
+  background: var(--apple-bg-grouped);
   padding: 2px 5px;
   color: inherit;
   font: 400 11px/1 var(--font-mono);
@@ -74,7 +74,7 @@
   flex: 1 1 auto;
   flex-direction: column;
   overflow: hidden;
-  background: var(--color-bg);
+  background: var(--apple-bg);
 }
 
 .mrag-workspace-body > .relative {
@@ -86,9 +86,9 @@
 }
 
 .mrag-composer {
-  border: 1px solid var(--color-line-strong);
+  border: 1px solid var(--apple-separator-strong);
   border-radius: var(--radius-xl);
-  background: var(--color-surface-raised);
+  background: var(--apple-bg-elevated-2);
   padding: 12px;
   box-shadow: var(--shadow-md);
   transition:
@@ -97,7 +97,7 @@
 }
 
 .mrag-composer:focus-within {
-  border-color: var(--color-action);
+  border-color: var(--apple-accent);
   box-shadow: var(--p-focus-ring), var(--shadow-md);
 }
 
@@ -107,14 +107,14 @@
 }
 
 .mrag-drawer-scrim {
-  background: color-mix(in srgb, var(--color-bg) 24%, transparent);
+  background: color-mix(in srgb, var(--apple-bg) 24%, transparent);
   backdrop-filter: blur(2px);
 }
 
 .mrag-drawer,
 .mrag-full-content-panel {
-  border-color: var(--color-line);
-  background: var(--color-surface-raised);
+  border-color: var(--apple-separator);
+  background: var(--apple-bg-elevated-2);
   box-shadow: var(--shadow-xl);
 }
 
@@ -125,53 +125,40 @@
 
 .mrag-drawer-header {
   min-height: 58px;
-  border-bottom: 1px solid var(--color-line);
+  border-bottom: 1px solid var(--apple-separator);
   padding: 12px 16px;
 }
 
 .mrag-drawer-header > div:first-child > div:first-child {
-  color: var(--color-text);
+  color: var(--apple-label);
   font: 500 14px/1.35 var(--font-ui);
 }
 
 .mrag-drawer-header > div:first-child > div:last-child {
   margin-top: 3px;
-  color: var(--color-text-muted);
+  color: var(--apple-label-2);
   font: 400 12px/1.4 var(--font-ui);
 }
 
 .mrag-drawer-body {
-  background: var(--color-surface-raised);
+  background: var(--apple-bg-elevated-2);
 }
 
 .mrag-drawer-footer,
 .mrag-drawer-section {
-  border-top: 1px solid var(--color-line);
-  background: var(--color-surface);
+  border-top: 1px solid var(--apple-separator);
+  background: var(--apple-bg-pearl);
 }
 
 .mrag-drawer-section {
   border-top: 0;
-  border-bottom: 1px solid var(--color-line);
+  border-bottom: 1px solid var(--apple-separator);
 }
 
 .mrag-inline-callout,
-.mrag-error {
-  border: 1px solid var(--color-line);
-  border-radius: var(--kimi-radius-md);
-  background: var(--color-surface-sunken);
-  color: var(--color-text-muted);
-}
-
-.mrag-error {
-  border-color: var(--color-danger-soft);
-  background: var(--color-danger-soft);
-  color: var(--color-danger);
-}
-
 .mrag-session-item {
   border: 1px solid transparent;
-  border-radius: var(--kimi-radius-md);
+  border-radius: var(--apple-radius-md);
   background: transparent;
   transition:
     background-color var(--duration-base) var(--ease-out),
@@ -180,8 +167,8 @@
 
 .mrag-session-item:hover,
 .mrag-session-item[data-active="true"] {
-  border-color: var(--color-line);
-  background: var(--color-hover);
+  border-color: var(--apple-separator);
+  background: var(--apple-hover);
 }
 
 @media (max-width: 520px) {

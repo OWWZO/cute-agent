@@ -97,7 +97,7 @@ function contrastOn(background: unknown): string | undefined {
   });
   // Deliberately biased above the WCAG midpoint so mid-tone brand colors stay readable.
   return 0.2126 * r + 0.7152 * g + 0.0722 * b > DARK_TEXT_LUMINANCE_THRESHOLD
-    ? "#0d0d0d"
+    ? "#1d1d1f"
     : "#ffffff";
 }
 

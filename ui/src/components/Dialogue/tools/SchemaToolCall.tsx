@@ -97,12 +97,12 @@ export const SchemaToolCall = memo(function SchemaToolCall({
                       </span>
                     ) : null}
                     {column.metric ? (
-                      <span className="shrink-0 rounded-full bg-surface px-1.5 py-0.5 text-[10px] text-foreground-subtle">
+                      <span className="shrink-0 rounded-full bg-surface px-1.5 py-0.5 text-ui-xs text-foreground-subtle">
                         指标
                       </span>
                     ) : null}
                     {column.timeField ? (
-                      <span className="shrink-0 rounded-full bg-surface px-1.5 py-0.5 text-[10px] text-foreground-subtle">
+                      <span className="shrink-0 rounded-full bg-surface px-1.5 py-0.5 text-ui-xs text-foreground-subtle">
                         时间
                       </span>
                     ) : null}

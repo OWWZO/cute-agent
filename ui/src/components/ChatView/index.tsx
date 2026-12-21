@@ -9,6 +9,7 @@ import {
   useState,
 } from "react";
 import { motion } from "motion/react";
+import { Spinner } from "@/components/ui/spinner";
 import { SPRING_GENTLE } from "@/lib/motion";
 import GeneralInput from "@/components/GeneralInput";
 import { registerOpenUiSendMessageHandler } from "@/components/openui/openUiActionBridge";
@@ -89,16 +90,7 @@ import {
 } from "@/components/ai-elements/conversation";
 import ConversationTurnNavigator from "@/components/Dialogue/ConversationTurnNavigator";
 import type { StickToBottomContext } from "use-stick-to-bottom";
-import {
-  Bot,
-  ChartColumn,
-  ClipboardCheck,
-  ChevronUp,
-  FolderOpen,
-  LoaderCircle,
-  PanelRightClose,
-  PanelRightOpen,
-} from "lucide-react";
+import { Bot, ChartColumn, ClipboardCheck, ChevronUp, FolderOpen, PanelRightClose, PanelRightOpen } from "lucide-react";
 import { useConversationStream } from "./useConversationStream";
 import {
   isCanvasPublishPreviewTask,
@@ -745,7 +737,7 @@ const ChatView: CuteType.FC<Props> = (props) => {
         params.set("requestIds", requestIds.join(","));
       }
       if (typeof window !== "undefined") {
-        window.location.assign(`/task-review?${params.toString()}`);
+        window.location.assign(`/?view=task-review&${params.toString()}`);
       }
     }
   );
@@ -2206,7 +2198,7 @@ const ChatView: CuteType.FC<Props> = (props) => {
           )}
           {streamLoading ? (
             <div
-              className="mt-3 flex items-center gap-2 pl-1 text-[var(--color-text-muted)]"
+              className="mt-3 flex items-center gap-2 pl-1 text-text-muted"
               role="status"
               aria-live="polite"
             >
@@ -2231,7 +2223,7 @@ const ChatView: CuteType.FC<Props> = (props) => {
             data-testid="load-older-projection"
           >
             {mainProjection.loadingOlder ? (
-              <LoaderCircle className="h-3.5 w-3.5 animate-spin" />
+              <Spinner className="h-3.5 w-3.5" />
             ) : (
               <ChevronUp className="h-3.5 w-3.5" />
             )}
@@ -2278,7 +2270,7 @@ const ChatView: CuteType.FC<Props> = (props) => {
         />
         {streamLoading ? (
           <div
-            className="mt-3 flex items-center gap-2 pl-1 text-[var(--color-text-muted)]"
+            className="mt-3 flex items-center gap-2 pl-1 text-text-muted"
             role="status"
             aria-live="polite"
           >
@@ -2508,7 +2500,7 @@ const ChatView: CuteType.FC<Props> = (props) => {
                   }}
                   transition={SPRING_GENTLE}
                   className={cn(
-                    "shrink-0 bg-[var(--color-bg)] motion-reduce:translate-none",
+                    "shrink-0 bg-cute-bg motion-reduce:translate-none",
                     composerDockClassName(hasWorkspaceLayout, isFocusMode)
                   )}
                   data-composer-dock="true"

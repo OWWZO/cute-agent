@@ -54,17 +54,17 @@ function SelectionMenuPortal({
       ref={ref}
       data-markdown-selection-tooltip="true"
       style={{ width: "max-content", left: 12, top: 12 }}
-      className="fixed z-50 flex overflow-hidden rounded-lg border border-[var(--chat-border)] bg-[var(--chat-surface)] text-ui-sm text-[var(--chat-text)] shadow-md"
+      className="fixed z-50 flex overflow-hidden rounded-lg border border-chat-border bg-chat-surface text-ui-sm text-chat-text shadow-md"
       onPointerDown={(event) => event.preventDefault()}
     >
       {tooLong ? (
-        <div className="px-2.5 py-1.5 text-[var(--color-warning)]">
+        <div className="px-2.5 py-1.5 text-warning">
           选中的内容过长，请缩短后再试
         </div>
       ) : (
         <button
           type="button"
-          className="min-w-0 px-2.5 py-1.5 hover:bg-[var(--chat-interactive-hover)]"
+          className="min-w-0 px-2.5 py-1.5 hover:bg-chat-interactive-hover"
           onClick={onAdd}
         >
           加入聊天

@@ -41,8 +41,8 @@ export function CommentDraft({
   }, []);
 
   return (
-    <div className="m-2 rounded-lg border border-[var(--chat-border)] bg-[var(--chat-surface)] p-3 font-sans shadow-[var(--shadow-sm)]">
-      <div className="mb-2 text-ui-base text-[var(--chat-text-soft)]">
+    <div className="m-2 rounded-lg border border-chat-border bg-chat-surface p-3 font-sans shadow-sm">
+      <div className="mb-2 text-ui-base text-chat-text-soft">
         {formatCommentRange(labels, range)}
       </div>
       <Textarea
@@ -62,7 +62,7 @@ export function CommentDraft({
           onCancel();
         }}
         placeholder={labels.commentPlaceholder}
-        className="min-h-16 w-full resize-none rounded-lg border-[var(--chat-border)] bg-[var(--chat-surface-soft)] text-ui-base text-[var(--chat-text)] placeholder:text-[var(--chat-text-muted)] focus-visible:ring-0"
+        className="min-h-16 w-full resize-none rounded-lg border-chat-border bg-chat-surface-soft text-ui-base text-chat-text placeholder:text-chat-text-muted focus-visible:ring-0"
         rows={3}
       />
       <div className="mt-2 flex items-center justify-end gap-2">

@@ -198,7 +198,7 @@ export function ToolCallView(props: ToolCallViewProps) {
   return (
     <div
       className="w-full"
-      data-zcode-tool-stream-animate={shouldAnimateEntrance ? "true" : undefined}
+      data-cute-tool-stream-animate={shouldAnimateEntrance ? "true" : undefined}
     >
       {content}
     </div>
