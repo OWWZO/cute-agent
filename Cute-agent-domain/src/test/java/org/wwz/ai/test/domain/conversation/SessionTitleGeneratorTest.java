@@ -24,7 +24,7 @@ public class SessionTitleGeneratorTest {
             new SessionTitleGenerator(completionPort, modelCatalog);
 
     @Test
-    public void usesLowBudgetAndZeroTemperature() {
+    public void usesReasoningSafeBudgetAndZeroTemperature() {
         Mockito.when(modelCatalog.resolve("default")).thenReturn(Optional.of(settings("title-model")));
         Mockito.when(completionPort.complete(Mockito.any())).thenReturn(
                 LlmResponse.builder().content("{\"title\":\"订单接口超时排查\"}").build());
@@ -37,7 +37,7 @@ public class SessionTitleGeneratorTest {
         Mockito.verify(completionPort).complete(captor.capture());
         LlmRequest request = captor.getValue();
         Assert.assertEquals("title-model", request.getModel());
-        Assert.assertEquals(128, request.getSettings().getMaxTokens());
+        Assert.assertEquals(8192, request.getSettings().getMaxTokens());
         Assert.assertNull(request.getSettings().getReasoningEffort());
         Assert.assertEquals(Double.valueOf(0.0), request.getTemperature());
         Assert.assertTrue(request.getTools() == null || request.getTools().isEmpty());
@@ -71,6 +71,30 @@ public class SessionTitleGeneratorTest {
     }
 
     @Test
+    public void returnsEmptyOnBlankResponse() {
+        Mockito.when(modelCatalog.resolve("default")).thenReturn(Optional.of(settings("title-model")));
+        Mockito.when(completionPort.complete(Mockito.any())).thenReturn(
+                LlmResponse.builder().content(" ").finishReason("incomplete").build());
+
+        Assert.assertTrue(generator.generate(
+                "帮我分析一下这个订单接口为什么超时", null, "", 1200, 40, 2000).isEmpty());
+    }
+
+    @Test
+    public void respectsSmallerModelOutputLimit() {
+        Mockito.when(modelCatalog.resolve("default")).thenReturn(
+                Optional.of(settings("title-model").toBuilder().maxTokens(2048).build()));
+        Mockito.when(completionPort.complete(Mockito.any())).thenReturn(
+                LlmResponse.builder().content("{\"title\":\"订单接口排查\"}").build());
+
+        generator.generate("帮我分析一下这个订单接口为什么超时", null, "", 1200, 40, 2000);
+
+        ArgumentCaptor<LlmRequest> captor = ArgumentCaptor.forClass(LlmRequest.class);
+        Mockito.verify(completionPort).complete(captor.capture());
+        Assert.assertEquals(2048, captor.getValue().getSettings().getMaxTokens());
+    }
+
+    @Test
     public void skipsBlankQueryWithoutCallingModel() {
         Assert.assertTrue(generator.generate("   ", null, "", 1200, 40, 2000).isEmpty());
         Mockito.verifyNoInteractions(completionPort);
@@ -79,7 +103,7 @@ public class SessionTitleGeneratorTest {
     private LLMSettings settings(String model) {
         return LLMSettings.builder()
                 .model(model)
-                .maxTokens(4096)
+                .maxTokens(100_000)
                 .reasoningEffort("high")
                 .build();
     }

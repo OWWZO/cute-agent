@@ -30,7 +30,7 @@ public final class FileArtifactUploader {
     private final AgentContext agentContext;
 
     private static final DateTimeFormatter AUTOGEN_TIMESTAMP =
-            DateTimeFormatter.ofPattern("yyyyMMddHHmmss");
+            DateTimeFormatter.ofPattern("yyyyMMddHHmmssSSS");
 
     public FileArtifactUploader(AgentContext agentContext) {
         this.agentContext = Objects.requireNonNull(agentContext, "agentContext must not be null");
@@ -101,8 +101,9 @@ public final class FileArtifactUploader {
      * 兜底名也必须唯一，否则多次自动产物的展示名和按名回查会互相覆盖。
      */
     static String defaultAutogenFileName() {
+        // 4 位 hex 在同一毫秒批量产物下有实际碰撞概率；8 位 + 毫秒时间戳把概率降到可忽略。
         return "autogen_" + LocalDateTime.now().format(AUTOGEN_TIMESTAMP)
-                + "_" + UUID.randomUUID().toString().replace("-", "").substring(0, 4);
+                + "_" + UUID.randomUUID().toString().replace("-", "").substring(0, 8);
     }
 
 }

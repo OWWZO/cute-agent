@@ -76,7 +76,8 @@ public class ToolInvocationView {
     }
 
     public ModelContent resolveModelContent() {
-        return StringUtils.isBlank(modelContentJson) ? null : ModelContent.fromJson(modelContentJson);
+        // 回放链路必须容忍历史脏数据：一条坏记录不能打断整会话重放。
+        return StringUtils.isBlank(modelContentJson) ? null : ModelContent.fromJsonLenient(modelContentJson);
     }
 
     public String resolveModelContentText() {

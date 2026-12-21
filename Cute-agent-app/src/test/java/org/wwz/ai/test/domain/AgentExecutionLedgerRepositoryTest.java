@@ -406,6 +406,63 @@ public class AgentExecutionLedgerRepositoryTest {
     }
 
     @Test
+    public void shouldNotLetLateUpsertOverwriteCustomOrNewerTitle() {
+        ExecutionLedgerFixtureFactory.LedgerTestContext ctx = ExecutionLedgerFixtureFactory.newLedgerTestContext();
+        LocalDateTime now = LocalDateTime.now();
+
+        String customSessionId = "session-title-custom-guard";
+        ctx.sessionDao.upsertSession(DialogueSessionUpsertRecord.builder()
+                .sessionId(customSessionId)
+                .userId("user-1")
+                .title("首轮问题")
+                .titleSource("first_input")
+                .status(ExecutionLedgerConstants.STATUS_SUCCESS)
+                .runCount(1)
+                .lastActiveAt(now)
+                .build());
+        ctx.sessionDao.updateSessionCustomTitle(customSessionId, "我起的名字");
+        ctx.sessionDao.upsertSession(DialogueSessionUpsertRecord.builder()
+                .sessionId(customSessionId)
+                .userId("user-1")
+                .title("迟到覆盖")
+                .titleSource("custom")
+                .status(ExecutionLedgerConstants.STATUS_SUCCESS)
+                .runCount(1)
+                .lastActiveAt(now.minusMinutes(5))
+                .build());
+
+        Assert.assertEquals("我起的名字",
+                ctx.sessionDao.queryBySessionId(customSessionId).getTitle());
+
+        String generatedSessionId = "session-title-generated-guard";
+        ctx.sessionDao.upsertSession(DialogueSessionUpsertRecord.builder()
+                .sessionId(generatedSessionId)
+                .userId("user-1")
+                .title("首轮问题")
+                .titleSource("first_input")
+                .latestRequestId("req-1")
+                .status(ExecutionLedgerConstants.STATUS_SUCCESS)
+                .runCount(1)
+                .lastActiveAt(now)
+                .build());
+        Assert.assertEquals(1, ctx.sessionDao.updateSessionGeneratedTitle(
+                generatedSessionId, "req-1", "AI 标题", now));
+        ctx.sessionDao.upsertSession(DialogueSessionUpsertRecord.builder()
+                .sessionId(generatedSessionId)
+                .userId("user-1")
+                .title("迟到的旧标题")
+                .titleSource("generated")
+                .latestRequestId("req-1")
+                .status(ExecutionLedgerConstants.STATUS_SUCCESS)
+                .runCount(1)
+                .lastActiveAt(now.minusMinutes(5))
+                .build());
+
+        Assert.assertEquals("AI 标题",
+                ctx.sessionDao.queryBySessionId(generatedSessionId).getTitle());
+    }
+
+    @Test
     public void shouldKeepInputArtifactWithoutToolInvocationWhenRunFails() {
         ExecutionLedgerFixtureFactory.LedgerTestContext ctx = ExecutionLedgerFixtureFactory.newLedgerTestContext();
         Long runId = ctx.recorder.createRun(DialogueRunStartRecord.builder()

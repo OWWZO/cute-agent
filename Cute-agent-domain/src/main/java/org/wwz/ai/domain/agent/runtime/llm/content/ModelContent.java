@@ -125,17 +125,46 @@ public final class ModelContent {
     }
 
     public static ModelContent fromJson(String json) {
+        return fromJson(json, false);
+    }
+
+    /**
+     * 重放链路使用的宽松解析：历史脏数据（非数组、元素非对象、缺字段、未知 type）
+     * 只降级该块，不能让整条会话重放中断。
+     */
+    public static ModelContent fromJsonLenient(String json) {
+        return fromJson(json, true);
+    }
+
+    private static ModelContent fromJson(String json, boolean lenient) {
         if (StringUtils.isBlank(json)) {
             return new ModelContent(List.of());
         }
-        JSONArray array = JSON.parseArray(json);
+        JSONArray array;
+        try {
+            array = JSON.parseArray(json);
+        } catch (RuntimeException e) {
+            if (!lenient) {
+                throw e;
+            }
+            // 非数组 / 截断 JSON：整条降级为空内容，会话仍能继续重放。
+            return new ModelContent(List.of(new TextBlock("[legacy content omitted]")));
+        }
         if (array == null || array.isEmpty()) {
             return new ModelContent(List.of());
         }
         List<ModelContentBlock> blocks = new ArrayList<>(array.size());
         for (int index = 0; index < array.size(); index++) {
-            JSONObject object = array.getJSONObject(index);
-            ModelContentBlock block = fromJsonObject(object);
+            JSONObject object;
+            try {
+                object = array.getJSONObject(index);
+            } catch (RuntimeException e) {
+                if (!lenient) {
+                    throw e;
+                }
+                continue;
+            }
+            ModelContentBlock block = fromJsonObject(object, lenient);
             if (block != null) {
                 blocks.add(block);
             }
@@ -171,7 +200,7 @@ public final class ModelContent {
         return map;
     }
 
-    private static ModelContentBlock fromJsonObject(JSONObject object) {
+    private static ModelContentBlock fromJsonObject(JSONObject object, boolean lenient) {
         if (object == null) {
             return null;
         }
@@ -179,7 +208,7 @@ public final class ModelContent {
         if (StringUtils.isBlank(type)) {
             return null;
         }
-        return switch (type) {
+        ModelContentBlock block = switch (type) {
             case "text" -> new TextBlock(object.getString("text"));
             case "image" -> new ImageBlock(
                     object.getString("mediaType"),
@@ -198,6 +227,17 @@ public final class ModelContent {
                     object.getString("title"));
             default -> null;
         };
+        if (lenient && block == null) {
+            // 未知 type 不能丢正文：保留成文本占位，重放时仍能看出这里原本有内容。
+            return new TextBlock("[legacy content omitted: " + type + "]");
+        }
+        if (lenient && block instanceof ImageBlock image && StringUtils.isBlank(image.getDataUrl())) {
+            return new TextBlock("[image omitted: legacy record]");
+        }
+        if (lenient && block instanceof VideoBlock video && StringUtils.isBlank(video.getDataUrl())) {
+            return new TextBlock("[video omitted: legacy record]");
+        }
+        return block;
     }
 
     private static void putIfNotNull(Map<String, Object> target, String key, String value) {

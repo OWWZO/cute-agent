@@ -110,4 +110,41 @@ public class LlmControlTagSanitizerTest {
 
         Assert.assertEquals(raw, LlmControlTagSanitizer.sanitize(raw));
     }
+
+    @Test
+    public void streamingFilterReleasesBodyWhenUnclosedBlockGrowsPastLimit() {
+        LlmControlTagSanitizer.StreamingFilter filter = new LlmControlTagSanitizer.StreamingFilter();
+        StringBuilder visible = new StringBuilder();
+
+        visible.append(filter.append("<tool_calls:6124c78e>"));
+        for (int index = 0; index < 400; index++) {
+            visible.append(filter.append("正文".repeat(100)));
+        }
+
+        // 模型一直不闭合：正文必须被放出来，不能永远停在缓冲区。
+        Assert.assertTrue(visible.length() > 0);
+        Assert.assertFalse(visible.toString().contains("<tool_calls"));
+
+        // 未闭合块整体丢弃，不能把参数垃圾当正文。
+        visible.append(filter.finish());
+        Assert.assertFalse(visible.toString().contains("<tool_calls"));
+    }
+
+    @Test
+    public void streamingFilterHandlesManySmallChunksWithoutQuadraticGrowth() {
+        LlmControlTagSanitizer.StreamingFilter filter = new LlmControlTagSanitizer.StreamingFilter();
+        String chunk = "普通正文，没有控制标记。";
+        StringBuilder visible = new StringBuilder();
+        long startedAt = System.nanoTime();
+
+        for (int index = 0; index < 20_000; index++) {
+            visible.append(filter.append(chunk));
+        }
+        visible.append(filter.finish());
+
+        long elapsedMs = (System.nanoTime() - startedAt) / 1_000_000L;
+        Assert.assertEquals(chunk.repeat(20_000), visible.toString());
+        Assert.assertTrue("长输出流式清洗不应退化成 O(n^2)，实际耗时 " + elapsedMs + "ms",
+                elapsedMs < 5_000L);
+    }
 }

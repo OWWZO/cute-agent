@@ -148,14 +148,19 @@
             title = IF(
                 VALUES(title_source) IS NOT NULL
                     AND FIELD(VALUES(title_source), 'default', 'first_input', 'generated', 'delegated', 'custom')
-                        >= FIELD(title_source, 'default', 'first_input', 'generated', 'delegated', 'custom'),
+                        >= FIELD(title_source, 'default', 'first_input', 'generated', 'delegated', 'custom')
+                    <!-- 迟到的旧写入不能盖掉更新的标题：只有不早于当前 last_active_at 的写入才生效。 -->
+                    AND (last_active_at IS NULL OR VALUES(last_active_at) IS NULL
+                         OR VALUES(last_active_at) >= last_active_at),
                 VALUES(title),
                 title
             ),
             title_source = IF(
                 VALUES(title_source) IS NOT NULL
                     AND FIELD(VALUES(title_source), 'default', 'first_input', 'generated', 'delegated', 'custom')
-                        >= FIELD(title_source, 'default', 'first_input', 'generated', 'delegated', 'custom'),
+                        >= FIELD(title_source, 'default', 'first_input', 'generated', 'delegated', 'custom')
+                    AND (last_active_at IS NULL OR VALUES(last_active_at) IS NULL
+                         OR VALUES(last_active_at) >= last_active_at),
                 VALUES(title_source),
                 title_source
             ),

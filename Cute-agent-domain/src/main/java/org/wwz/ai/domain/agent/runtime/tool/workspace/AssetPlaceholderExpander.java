@@ -55,6 +55,11 @@ public final class AssetPlaceholderExpander {
         List<AgentExecutionFile> nonNullFiles = files == null
                 ? List.of()
                 : files.stream().filter(Objects::nonNull).toList();
+        if (nonNullFiles.isEmpty()) {
+            // 没有附件时，正文里的 [Image #1] 是在讨论协议写法，不是附件引用。
+            // 旧实现无条件扫描正文，会把正常提问判成非法请求。
+            return;
+        }
         Map<Integer, AgentExecutionFile> filesBySlot = new LinkedHashMap<>();
         for (AgentExecutionFile file : nonNullFiles) {
             Integer slot = file.getSlot();
@@ -82,7 +87,8 @@ public final class AssetPlaceholderExpander {
             }
             AgentExecutionFile file = filesBySlot.get(slot);
             if (file == null) {
-                throw new IllegalArgumentException("正文引用的附件 #" + slot + " 不存在");
+                throw new IllegalArgumentException("正文引用的附件 #" + slot
+                        + " 不存在；如果你只是在讨论协议写法，请用反引号包裹");
             }
             String expectedKind = tokenKind(matcher.group(1));
             if (expectedKind != null
@@ -112,6 +118,10 @@ public final class AssetPlaceholderExpander {
                 }
             }
         }
+        if (filesBySlot.isEmpty()) {
+            // 无附件时占位符只是正文：保持原样，不能因为“引用不存在”拒绝整条消息。
+            return userQuery;
+        }
 
         Matcher matcher = USER_PLACEHOLDER.matcher(userQuery);
         StringBuffer expanded = new StringBuffer(userQuery.length() + 64);
@@ -123,7 +133,8 @@ public final class AssetPlaceholderExpander {
             }
             MaterializedSessionFile file = filesBySlot.get(slot);
             if (file == null) {
-                throw new IllegalArgumentException("正文引用的附件 #" + slot + " 不存在");
+                throw new IllegalArgumentException("正文引用的附件 #" + slot
+                        + " 不存在；如果你只是在讨论协议写法，请用反引号包裹");
             }
             String token = renderAssetToken(slot, file, matcher.group(1));
             matcher.appendReplacement(expanded, Matcher.quoteReplacement(token));

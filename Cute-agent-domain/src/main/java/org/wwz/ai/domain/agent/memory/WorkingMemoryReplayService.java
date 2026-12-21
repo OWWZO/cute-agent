@@ -223,7 +223,7 @@ public class WorkingMemoryReplayService {
                 tool.getToolResult(),
                 tool.getModelContentJson() == null
                         ? null
-                        : ModelContent.fromJson(tool.getModelContentJson()).text(),
+                        : ModelContent.fromJsonLenient(tool.getModelContentJson()).text(),
                 UNFINISHED_TOOL_RESULT);
     }
 }

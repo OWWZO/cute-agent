@@ -144,7 +144,7 @@ public class WorkingMemoryProjector {
     }
 
     private ModelContent parseModelContent(String json) {
-        return StringUtils.isBlank(json) ? null : ModelContent.fromJson(json);
+        return StringUtils.isBlank(json) ? null : ModelContent.fromJsonLenient(json);
     }
 
     private String resolveMessageKind(Message message) {

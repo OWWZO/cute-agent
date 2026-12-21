@@ -25,8 +25,11 @@ import java.util.concurrent.TimeoutException;
 @Component
 public class SessionTitleGenerator {
 
-    /** 标题只需要很短输出，避免模型把预算花在解释上。 */
-    private static final int MAX_TITLE_TOKENS = 128;
+    /**
+     * 标题正文只需要很短输出，但推理模型的思考 token 也计入 maxTokens；
+     * 预算过小会在正文产出前耗尽，因此为推理 + JSON 预留足够空间。
+     */
+    private static final int MAX_TITLE_TOKENS = 8192;
 
     private final LlmCompletionPort completionPort;
     private final LlmModelCatalog modelCatalog;
@@ -72,7 +75,12 @@ public class SessionTitleGenerator {
             log.warn("session title generation failed: {}", e.getMessage());
             return Optional.empty();
         }
-        return GeneratedTitleParser.parse(response == null ? null : response.getContent(), maxTitleChars);
+        if (response == null || StringUtils.isBlank(response.getContent())) {
+            log.warn("session title generation returned empty content: model={}, finishReason={}",
+                    settings.getModel(), response == null ? null : response.getFinishReason());
+            return Optional.empty();
+        }
+        return GeneratedTitleParser.parse(response.getContent(), maxTitleChars);
     }
 
     private LLMSettings withTitleBudget(LLMSettings settings) {

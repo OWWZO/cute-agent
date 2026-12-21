@@ -567,8 +567,14 @@ public final class ExecutionLedgerFixtureFactory {
         }
 
         @Override
-        public List<org.wwz.ai.domain.agent.ledger.reconcile.RunTaskMismatch> queryRunsWithTerminalTask(int limit) {
+        public List<org.wwz.ai.domain.agent.ledger.reconcile.RunTaskMismatch> queryRunsWithTerminalTask(
+                String currentBootId, LocalDateTime staleBefore, int limit) {
             return List.of();
+        }
+
+        @Override
+        public int touchRunningRunHeartbeats(String bootId, LocalDateTime now) {
+            return 0;
         }
 
         @Override
@@ -949,7 +955,10 @@ public final class ExecutionLedgerFixtureFactory {
             String incomingSource = record.getTitleSource() == null
                     ? "first_input" : record.getTitleSource();
             if (incomingSource != null
-                    && titleSourceRank(incomingSource) >= titleSourceRank(session.getTitleSource())) {
+                    && titleSourceRank(incomingSource) >= titleSourceRank(session.getTitleSource())
+                    && (session.getLastActiveAt() == null
+                    || record.getLastActiveAt() == null
+                    || !record.getLastActiveAt().isBefore(session.getLastActiveAt()))) {
                 session.setTitle(record.getTitle());
                 session.setTitleSource(incomingSource);
             }
