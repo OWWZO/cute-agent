@@ -360,8 +360,8 @@ export const AgentDetailPanel = memo(function AgentDetailPanel({
   ]);
 
   return (
-    <div className="kimi-detail-panel">
-      <div className={cn("kimi-detail-panel-head", embedded && "pt-3")}>
+    <div className="cute-detail-panel">
+      <div className={cn("cute-detail-panel-head", embedded && "pt-3")}>
         <div className="min-w-0 flex-1">
           <div className="text-ui-sm text-text-faint">子智能体</div>
           <div className="truncate text-ui-base font-medium text-text">
@@ -370,7 +370,7 @@ export const AgentDetailPanel = memo(function AgentDetailPanel({
           <div className="mt-1 flex min-w-0 flex-wrap items-center gap-2 text-ui-sm text-text-muted">
             <span
               className={cn(
-                "kimi-agent-phase-badge",
+                "cute-agent-phase-badge",
                 phaseTone === "running" && "is-running",
                 phaseTone === "ok" && "is-ok",
                 phaseTone === "error" && "is-error"
@@ -411,7 +411,7 @@ export const AgentDetailPanel = memo(function AgentDetailPanel({
       <div
         ref={bodyRef}
         onScroll={handleScroll}
-        className="kimi-detail-panel-body px-3 py-2"
+        className="cute-detail-panel-body px-3 py-2"
       >
         {sub.errorMsg ? (
           <Alert variant="destructive" className="mb-2 rounded-lg border border-danger-soft bg-danger-soft px-3 py-2 text-ui-caption text-danger">
@@ -447,32 +447,32 @@ export const AgentDetailPanel = memo(function AgentDetailPanel({
         ) : null}
 
         {replayChildMissing ? (
-          <div className="kimi-detail-panel-empty">
+          <div className="cute-detail-panel-empty">
             子会话回放数据不可用
           </div>
         ) : null}
 
         {SUBAGENT_CHILD_SESSION_ENABLED && childSessionIdentityPending ? (
-          <div className="kimi-detail-panel-empty">正在建立子会话…</div>
+          <div className="cute-detail-panel-empty">正在建立子会话…</div>
         ) : null}
 
         {SUBAGENT_CHILD_SESSION_ENABLED && childSessionIdentityMissing ? (
-          <div className="kimi-detail-panel-empty">历史轨迹不可用</div>
+          <div className="cute-detail-panel-empty">历史轨迹不可用</div>
         ) : null}
 
         {SUBAGENT_CHILD_SESSION_ENABLED && childSessionNotCreated ? (
-          <div className="kimi-detail-panel-empty">本次派发未创建子会话</div>
+          <div className="cute-detail-panel-empty">本次派发未创建子会话</div>
         ) : null}
 
         {!SUBAGENT_CHILD_SESSION_ENABLED ? (
-          <div className="kimi-detail-panel-empty">子 Agent 详情已关闭</div>
+          <div className="cute-detail-panel-empty">子 Agent 详情已关闭</div>
         ) : null}
       </div>
 
-      {/* 输入框必须在滚动区之外：放进 .kimi-detail-panel-body 会随内容一起滚走，
+      {/* 输入框必须在滚动区之外：放进 .cute-detail-panel-body 会随内容一起滚走，
           且自动滚到底时会被推到消息上方，看起来像叠在一起。 */}
       {childSessionId && !replayHostActive && !readOnly ? (
-        <div className="kimi-detail-panel-composer">
+        <div className="cute-detail-panel-composer">
           <SessionComposer
             sessionId={childSessionId}
             sessionModel={null}

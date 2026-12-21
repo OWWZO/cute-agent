@@ -524,9 +524,11 @@
     filter: none !important;
   }
 
-  .ai-stream-cursor,
-  .thinking-shimmer,
-  .animate-blink {
+  .ai-stream-cursor {
+    animation: none !important;
+  }
+
+.animate-blink {
     animation: none !important;
   }
 
@@ -2067,12 +2069,7 @@
     min-height: 44px;
   }
 
-  .cute-workspace-panel .kimi-detail-panel-head button {
-    min-width: 44px;
-    min-height: 44px;
-  }
-
-  .kimi-tool-group-head,
+    .kimi-tool-group-head,
 .kimi-tool-row-head {
     min-height: 44px;
   }
@@ -2092,11 +2089,7 @@
     max-height: 34dvh;
   }
 
-  .kimi-detail-panel-head {
-    padding-inline: 12px;
-  }
-
-  .cute-chat-panel-left [data-slot="prompt-input-submit"],
+    .cute-chat-panel-left [data-slot="prompt-input-submit"],
 .cute-single-chat-shell [data-slot="prompt-input-submit"],
 .cute-chat-panel-left button[aria-label="停止"],
 .cute-single-chat-shell button[aria-label="停止"] {
@@ -2157,237 +2150,11 @@
   }
 
   .kimi-tool-row-body,
-  .kimi-tool-group-body,
-  .kimi-tool-group-chevron,
-  .kimi-detail-panel {
+.kimi-tool-group-body,
+.kimi-tool-group-chevron {
     transition: none !important;
     animation: none !important;
   }
-}
-
-/* Kimi thinking block / panel — 标题点击折叠，不用 0fr grid（易被内容 min-size 顶开） */
-.kimi-think {
-  margin: 0;
-}
-
-.kimi-think-trigger {
-  display: flex;
-  width: 100%;
-  min-width: 0;
-  align-items: center;
-  gap: 8px;
-  padding: 2px 0;
-  border: none;
-  background: transparent;
-  text-align: left;
-  cursor: pointer;
-}
-
-/*
- * 收起态不再用 `display:none` 硬切：改由 Radix CollapsibleContent 的
- * `[data-state="closed"]{height:0;opacity:0}` 接管（见 `.agent-step-timeline` 段），
- * 这样才有高度过渡动画。
- */
-
-.kimi-think-brain {
-  color: var(--apple-label-4);
-}
-
-.kimi-think-label {
-  font: var(--apple-text-base) / var(--leading-relaxed) var(--font-ui);
-  font-weight: 500;
-  color: var(--apple-label-3);
-  flex: none;
-  white-space: nowrap;
-}
-
-.kimi-think-duration {
-  font-size: 12px;
-  line-height: 1;
-  color: var(--apple-label-4);
-  flex: none;
-  white-space: nowrap;
-}
-
-.kimi-think-dot {
-  flex: none;
-  color: var(--apple-label-4);
-  white-space: nowrap;
-}
-
-/*
- * 收起 + 流式时，标题右侧显示思考的最后一行。
- * `justify-content: flex-end` + 子元素 `flex: none` + 父级 `overflow: hidden`：
- * 内容超出宽度时右侧对齐、左侧被裁掉，于是永远露出**最新**的 token，
- * 不需要 JS 维护 scrollLeft（ZCode 那边是 ResizeObserver + 手动滚到末尾）。
- */
-.kimi-think-summary {
-  display: flex;
-  flex: 1 1 0;
-  min-width: 0;
-  justify-content: flex-end;
-  overflow: hidden;
-  white-space: nowrap;
-  color: var(--apple-label-3);
-  font: var(--apple-text-base) / var(--leading-relaxed) var(--font-ui);
-  font-weight: 425;
-  -webkit-mask-image: linear-gradient(to right, transparent 0, black 24px);
-  mask-image: linear-gradient(to right, transparent 0, black 24px);
-}
-
-.kimi-think-summary > span {
-  flex: none;
-}
-
-/* 正文缩进 + 左侧竖线（图3 里那根），与 ZCode `ml-2 border-l pl-3.5` 一致 */
-.kimi-think-indent {
-  margin-left: 8px;
-  border-left: 1px solid var(--apple-separator);
-  padding-left: 14px;
-}
-
-.kimi-think-extra {
-  display: inline-flex;
-  align-items: center;
-}
-
-.kimi-think-chevron {
-  flex: none;
-}
-
-.kimi-think-teaser {
-  display: block;
-  width: 100%;
-  padding: 0;
-  border: none;
-  background: transparent;
-  text-align: left;
-  cursor: pointer;
-  color: var(--apple-label-3);
-  font: var(--apple-text-base) / var(--leading-relaxed) var(--font-ui);
-  font-weight: 425;
-  white-space: pre-wrap;
-  word-break: break-word;
-  max-height: calc(var(--leading-relaxed) * 1em * 2);
-  overflow: hidden;
-}
-
-.kimi-think-teaser:hover {
-  color: var(--apple-label);
-}
-
-.kimi-think-live {
-  font: var(--apple-text-base) / var(--leading-relaxed) var(--font-ui);
-  font-weight: 425;
-  color: var(--apple-label-2);
-  white-space: pre-wrap;
-  word-break: break-word;
-  margin: 0;
-  /* 对齐 ZCode `max-h-60`：长思考滚动查看，不再按 5 行硬裁 */
-  max-height: 240px;
-  overflow-y: auto;
-  cursor: pointer;
-}
-
-/* Kimi exclusive detail panels (diff / agent) */
-.kimi-detail-panel {
-  height: 100%;
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  background: var(--apple-bg);
-  animation: detailPanelEnter var(--duration-message) var(--ease-out) both;
-}
-
-@keyframes detailPanelEnter {
-  from {
-    opacity: 0;
-    transform: translateX(4px);
-  }
-  to {
-    opacity: 1;
-    transform: translateX(0);
-  }
-}
-
-.kimi-detail-panel-head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 12px 14px;
-  /* 不画头部横线：面板头部与内容同属一个平面，分隔靠间距表达。 */
-  flex: none;
-}
-
-.kimi-detail-panel-body {
-  flex: 1;
-  min-height: 0;
-  overflow: auto;
-}
-
-/* 子会话续聊输入框：固定在面板底部，不参与内容滚动。 */
-.kimi-detail-panel-composer {
-  flex: none;
-  padding: 8px 12px 12px;
-  border-top: 1px solid var(--apple-separator);
-  background: var(--apple-bg);
-}
-
-.kimi-agent-phase-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  border: 1px solid var(--apple-separator);
-  border-radius: 999px;
-  padding: 1px 8px;
-  font-size: 11px;
-  line-height: 1.4;
-  color: var(--apple-label-2);
-  background: var(--apple-bg-pearl);
-}
-
-.kimi-agent-phase-badge.is-running {
-  border-color: color-mix(in srgb, var(--apple-accent) 35%, var(--apple-separator));
-  color: var(--apple-accent);
-}
-
-.kimi-agent-phase-badge.is-ok {
-  border-color: color-mix(in srgb, var(--apple-success) 35%, var(--apple-separator));
-  color: var(--apple-success);
-}
-
-.kimi-agent-phase-badge.is-error {
-  border-color: color-mix(in srgb, var(--apple-danger) 35%, var(--apple-separator));
-  color: var(--apple-danger);
-}
-
-.kimi-detail-panel-empty {
-  padding: 32px 20px;
-  color: var(--apple-label-3);
-  font-size: var(--ui-font-size, 13px);
-  text-align: center;
-}
-
-.kimi-newmsg-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 32px;
-  padding: 0 12px;
-  border-radius: 999px;
-  border: 1px solid var(--apple-separator);
-  background: var(--apple-bg-elevated-2);
-  color: var(--apple-label);
-  font: 500 var(--apple-text-sm) / 1 var(--font-ui);
-  box-shadow: var(--shadow-sm);
-  cursor: pointer;
-  transition:
-    background var(--duration-base) var(--ease-out),
-    border-color var(--duration-base) var(--ease-out);
-}
-.kimi-newmsg-pill:hover {
-  background: var(--apple-bg-grouped);
-  border-color: var(--apple-separator-strong);
 }
 
 
@@ -2399,48 +2166,7 @@
   letter-spacing: 0;
 }
 
-/* Stable shimmer for process / thinking text — shared by 深度思考 & 步骤执行 */
-.thinking-shimmer {
-  display: inline-block;
-  color: var(--apple-label-3);
-  background-image:
-    linear-gradient(
-      90deg,
-      rgba(255, 255, 255, 0) 38%,
-      rgba(255, 255, 255, 0.92) 50%,
-      rgba(255, 255, 255, 0) 62%
-    ),
-    linear-gradient(
-      var(--apple-label-3),
-      var(--apple-label-3)
-    );
-  background-size: 220% 100%, 100% 100%;
-  background-position: 120% 50%, 0 0;
-  background-repeat: no-repeat, no-repeat;
-  -webkit-background-clip: text;
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
-  animation: thinkingShimmer 2.2s linear infinite;
-  will-change: background-position;
-}
 
-@media (prefers-reduced-motion: reduce) {
-  .thinking-shimmer {
-    animation: none;
-    -webkit-text-fill-color: var(--apple-label-3);
-    background: none;
-    color: var(--apple-label-3);
-  }
-}
-
-@keyframes thinkingShimmer {
-  0% {
-    background-position: 120% 50%, 0 0;
-  }
-  100% {
-    background-position: -120% 50%, 0 0;
-  }
-}
 
 /* Tab switch animation */
 .tab-content-enter {

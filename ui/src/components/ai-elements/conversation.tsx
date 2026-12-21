@@ -72,7 +72,7 @@ export const ConversationScrollButton = ({
       {...props}
       type="button"
       className={cn(
-        "kimi-newmsg-pill absolute bottom-4 left-1/2 z-10 -translate-x-1/2",
+        "cute-new-message-pill absolute bottom-4 left-1/2 z-10 -translate-x-1/2",
         className
       )}
       onClick={(event) =>

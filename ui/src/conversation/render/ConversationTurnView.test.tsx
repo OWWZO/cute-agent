@@ -671,7 +671,7 @@ describe("ConversationTurnView", () => {
       <ConversationTurnView unit={turn} sessionId="session-1" />
     );
 
-    expect(html).toContain("kimi-think");
+    expect(html).toContain("cute-thinking");
     expect(html).not.toContain("思考过程");
   });
 

@@ -175,7 +175,7 @@ export const AgentSessionTree = memo(function AgentSessionTree({
   );
 
   if (!tree || !layout) {
-    return <div className="kimi-detail-panel-empty">暂无会话</div>;
+    return <div className="cute-detail-panel-empty">暂无会话</div>;
   }
 
   return (
@@ -316,7 +316,7 @@ export const SubAgentDirectoryPanel = memo(function SubAgentDirectoryPanel({
             ) : null}
 
             {!state.error && state.loading ? (
-              <div className="kimi-detail-panel-empty">正在加载会话树...</div>
+              <div className="cute-detail-panel-empty">正在加载会话树...</div>
             ) : null}
 
             {!state.error && !state.loading ? (
@@ -350,7 +350,7 @@ export const SubAgentDirectoryPanel = memo(function SubAgentDirectoryPanel({
               </div>
             ) : null}
             {directory.loading && !directory.data ? (
-              <div className="kimi-detail-panel-empty">
+              <div className="cute-detail-panel-empty">
                 正在加载子 Agent 目录...
               </div>
             ) : null}

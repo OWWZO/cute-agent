@@ -100,8 +100,8 @@ export const SessionTimelinePreview = memo(function SessionTimelinePreview({
         : "";
 
   return (
-    <div className="kimi-detail-panel">
-      <div className={cn("kimi-detail-panel-head", "pt-3")}>
+    <div className="cute-detail-panel">
+      <div className={cn("cute-detail-panel-head", "pt-3")}>
         <div className="min-w-0 flex-1">
           <div className="text-ui-sm text-text-faint">会话轨迹</div>
           <div className="truncate text-ui-base font-medium text-text">
@@ -144,7 +144,7 @@ export const SessionTimelinePreview = memo(function SessionTimelinePreview({
           }
         }}
         onScroll={rememberScroll}
-        className="kimi-detail-panel-body px-3 py-2"
+        className="cute-detail-panel-body px-3 py-2"
       >
         <SessionPane
           sessionId={sessionId}
@@ -157,7 +157,7 @@ export const SessionTimelinePreview = memo(function SessionTimelinePreview({
         />
       </div>
 
-      <div className="kimi-detail-panel-composer">
+      <div className="cute-detail-panel-composer">
         <SessionComposer
           sessionId={sessionId}
           sessionModel={null}

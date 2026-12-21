@@ -884,7 +884,7 @@ h1, h2, h3 {
   border-color: var(--apple-accent-bd);
   box-shadow: var(--apple-rim), var(--apple-shadow-panel), var(--p-focus-ring);
 }
-.kimi-detail-panel-composer {
+.cute-detail-panel-composer {
   border-top: 1px solid var(--apple-separator);
   background: var(--apple-material);
   -webkit-backdrop-filter: saturate(180%) blur(20px);
@@ -892,7 +892,7 @@ h1, h2, h3 {
 }
 @media (prefers-reduced-transparency: reduce) {
   .mrag-composer,
-  .kimi-detail-panel-composer {
+  .cute-detail-panel-composer {
     background: var(--apple-bg-elevated);
     -webkit-backdrop-filter: none;
     backdrop-filter: none;

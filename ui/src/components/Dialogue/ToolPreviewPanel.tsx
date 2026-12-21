@@ -186,7 +186,7 @@ export const ToolPreviewPanel = memo(function ToolPreviewPanel({
         );
       }
       return (
-        <div className="kimi-detail-panel-empty">
+        <div className="cute-detail-panel-empty">
           {status === "error" ? "工具执行失败，无可用 diff" : "暂无 diff"}
         </div>
       );
@@ -284,7 +284,7 @@ export const ToolPreviewPanel = memo(function ToolPreviewPanel({
   ]);
 
   return (
-    <div className="kimi-detail-panel" data-testid="tool-preview-panel">
+    <div className="cute-detail-panel" data-testid="tool-preview-panel">
       {/* 头部：单行 h-10 面包屑（对齐 ZCode PreviewPane.tsx:1531-1570）。
           底部线条件渲染 —— 见 shouldShowPreviewHeaderDivider()。 */}
       <div
@@ -338,7 +338,7 @@ export const ToolPreviewPanel = memo(function ToolPreviewPanel({
           </button>
         </div>
       </div>
-      <div className="kimi-detail-panel-body">{body}</div>
+      <div className="cute-detail-panel-body">{body}</div>
     </div>
   );
 });
