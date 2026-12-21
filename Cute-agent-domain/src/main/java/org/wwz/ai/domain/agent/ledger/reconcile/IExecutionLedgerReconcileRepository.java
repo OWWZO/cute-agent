@@ -53,8 +53,19 @@ public interface IExecutionLedgerReconcileRepository {
     /**
      * 窄看门狗：只扫「后台任务已终态、对应 run 仍 RUNNING」的不变式违例。
      * <p>不做全量启动扫描，避免把正常在跑的 run 误判成孤儿。</p>
+     * <p>多实例安全：只返回本实例、历史无归属、或心跳早于 {@code staleBefore} 的行。
+     * 其它实例心跳仍新鲜时说明对端活着，本轮必须跳过，否则会把对端即将写入的
+     * 真实终态覆盖成 {@code SERVER_RESTART}。</p>
      */
-    List<RunTaskMismatch> queryRunsWithTerminalTask(int limit);
+    List<RunTaskMismatch> queryRunsWithTerminalTask(String currentBootId,
+                                                    java.time.LocalDateTime staleBefore,
+                                                    int limit);
+
+    /**
+     * 给本实例名下仍在运行的 run 续约心跳，返回续约行数。
+     * <p>单条 UPDATE，按 {@code boot_id} 限定，不会触碰其它实例的行。</p>
+     */
+    int touchRunningRunHeartbeats(String bootId, java.time.LocalDateTime now);
 
     /**
      * 写 run 终态。返回受影响行数，0 表示已是终态（并发/重复回调），调用方不应再累加会话计数。

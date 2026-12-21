@@ -48,6 +48,9 @@ public class DialogueRun {
     /** 写入该 run 的进程启动标识（看门狗区分本进程漏结算 / 跨重启孤儿） */
     private String bootId;
 
+    /** 所属实例最近一次心跳；看门狗据此判断实例是否仍存活（多实例安全） */
+    private LocalDateTime heartbeatAt;
+
     /** run 触发来源：background_task / user_inbox / NULL */
     private String triggerSource;
 

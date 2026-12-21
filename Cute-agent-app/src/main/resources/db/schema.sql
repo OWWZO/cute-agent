@@ -248,6 +248,7 @@ CREATE TABLE IF NOT EXISTS ai_agent_dialogue_run (
     user_id                 VARCHAR(64)    NULL COMMENT '用户ID',
     entry_agent             VARCHAR(32)    NOT NULL COMMENT '入口执行链 react /\r\n  plan_solve',
     boot_id                 VARCHAR(64)    NULL COMMENT '创建该 run 的进程启动标识；看门狗区分同进程漏结算与跨进程死亡',
+    heartbeat_at            DATETIME(3)    NULL COMMENT '所属实例最近一次心跳；看门狗据此判断实例是否仍存活',
     trigger_source          VARCHAR(64)    NULL COMMENT 'run 触发来源：background_task / user_inbox / NULL',
     turn_origin             VARCHAR(32)    NULL COMMENT '轮次产品语义来源：userInput / backgroundResult',
     turn_origin_meta_json   JSON           NULL COMMENT '后台结果轮的有界来源元数据',
@@ -278,6 +279,7 @@ CREATE TABLE IF NOT EXISTS ai_agent_dialogue_run (
     KEY idx_dialogue_run_turn_origin (session_id, deleted, turn_origin),
     KEY idx_dialogue_run_user_create (user_id, deleted, create_time DESC),
     KEY idx_dialogue_entry_status (entry_agent, status, deleted, create_time DESC),
+    KEY idx_dialogue_run_status_heartbeat (status, deleted, heartbeat_at),
     KEY idx_dialogue_run_create_cursor (deleted, create_time, id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='对话执行\r\n  总账表';
 

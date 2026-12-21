@@ -28,7 +28,8 @@ public class RunSettlementWatchdogTest {
     public void sameBootUsesTaskStatusAndCrossBootMarksServerRestart() {
         IExecutionLedgerReconcileRepository repository = mock(IExecutionLedgerReconcileRepository.class);
         RunSettlementService settlement = mock(RunSettlementService.class);
-        when(repository.queryRunsWithTerminalTask(200)).thenReturn(List.of(
+        when(repository.queryRunsWithTerminalTask(org.mockito.ArgumentMatchers.anyString(),
+                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.eq(200))).thenReturn(List.of(
                 row(1L, "boot-a", "completed"),
                 row(2L, "boot-a", "stopped"),
                 row(3L, "boot-old", "completed")));
@@ -58,6 +59,43 @@ public class RunSettlementWatchdogTest {
                 Integer.valueOf(crossBoot.status()));
         Assert.assertEquals("SERVER_RESTART", crossBoot.errorCode());
         Assert.assertTrue(crossBoot.replayWorkingMemory());
+    }
+
+    @Test
+    public void staleHeartbeatFromOtherInstanceIsRecovered() {
+        IExecutionLedgerReconcileRepository repository = mock(IExecutionLedgerReconcileRepository.class);
+        RunSettlementService settlement = mock(RunSettlementService.class);
+        when(repository.queryRunsWithTerminalTask(org.mockito.ArgumentMatchers.anyString(),
+                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.eq(200))).thenReturn(List.of(
+                row(1L, "boot-other", "completed")));
+
+        RunSettlementWatchdog watchdog = new RunSettlementWatchdog(
+                repository, settlement, () -> "boot-a",
+                CuteRuntimeDependencies.builder().build(), mock(TaskScheduler.class));
+        ReflectionTestUtils.setField(watchdog, "batchSize", 200);
+        watchdog.scan();
+
+        ArgumentCaptor<SettlementRequest> captor = ArgumentCaptor.forClass(SettlementRequest.class);
+        verify(settlement).settleNow(captor.capture());
+        Assert.assertEquals("SERVER_RESTART", captor.getValue().errorCode());
+    }
+
+    @Test
+    public void freshHeartbeatFromOtherInstanceIsLeftAlone() {
+        IExecutionLedgerReconcileRepository repository = mock(IExecutionLedgerReconcileRepository.class);
+        RunSettlementService settlement = mock(RunSettlementService.class);
+        // 生产 SQL 已经过滤掉「其它实例 + 心跳新鲜」的行；这里锁定看门狗不会补写任何东西。
+        when(repository.queryRunsWithTerminalTask(org.mockito.ArgumentMatchers.anyString(),
+                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.eq(200)))
+                .thenReturn(List.of());
+
+        RunSettlementWatchdog watchdog = new RunSettlementWatchdog(
+                repository, settlement, () -> "boot-a",
+                CuteRuntimeDependencies.builder().build(), mock(TaskScheduler.class));
+        ReflectionTestUtils.setField(watchdog, "batchSize", 200);
+        watchdog.scan();
+
+        verify(settlement, times(0)).settleNow(org.mockito.ArgumentMatchers.any());
     }
 
     private static RunTaskMismatch row(long runId, String bootId, String taskStatus) {

@@ -12,6 +12,8 @@ public class RunTaskMismatch {
     private String requestId;
     private String sessionId;
     private String bootId;
+    /** 该 run 所属实例最近一次心跳；NULL 表示历史行或从未上报。 */
+    private java.time.LocalDateTime heartbeatAt;
     private String taskId;
     private String taskStatus;
     private String taskOutput;

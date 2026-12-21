@@ -12,6 +12,7 @@
         <result column="user_id" property="userId"/>
         <result column="entry_agent" property="entryAgent"/>
         <result column="boot_id" property="bootId"/>
+        <result column="heartbeat_at" property="heartbeatAt"/>
         <result column="trigger_source" property="triggerSource"/>
         <result column="turn_origin" property="turnOrigin"/>
         <result column="turn_origin_meta_json" property="turnOriginMetaJson"/>
@@ -64,7 +65,7 @@
     </resultMap>
 
     <sql id="dialogueRunColumns">
-        id, run_uid, request_id, turn_id, client_command_id, session_id, user_id, entry_agent, boot_id, trigger_source, turn_origin, turn_origin_meta_json, status, query_text, final_summary_text,
+        id, run_uid, request_id, turn_id, client_command_id, session_id, user_id, entry_agent, boot_id, heartbeat_at, trigger_source, turn_origin, turn_origin_meta_json, status, query_text, final_summary_text,
         llm_call_count, tool_call_count, artifact_count,
         prompt_tokens_total, completion_tokens_total, total_tokens_total,
         error_code, error_msg, started_at, finished_at, duration_ms,
@@ -88,13 +89,13 @@
 
     <insert id="insertRun" parameterType="org.wwz.ai.domain.agent.ledger.entity.DialogueRun" useGeneratedKeys="true" keyProperty="id">
         INSERT INTO ai_agent_dialogue_run (
-            run_uid, request_id, turn_id, client_command_id, session_id, user_id, entry_agent, boot_id, trigger_source, turn_origin, turn_origin_meta_json, status, query_text, final_summary_text,
+            run_uid, request_id, turn_id, client_command_id, session_id, user_id, entry_agent, boot_id, heartbeat_at, trigger_source, turn_origin, turn_origin_meta_json, status, query_text, final_summary_text,
             llm_call_count, tool_call_count, artifact_count,
             prompt_tokens_total, completion_tokens_total, total_tokens_total,
             error_code, error_msg, started_at, finished_at, duration_ms,
             create_time, update_time, deleted
         ) VALUES (
-            #{runUid}, #{requestId}, #{turnId}, #{clientCommandId}, #{sessionId}, #{userId}, #{entryAgent}, #{bootId}, #{triggerSource}, #{turnOrigin}, #{turnOriginMetaJson}, #{status}, #{queryText}, #{finalSummaryText},
+            #{runUid}, #{requestId}, #{turnId}, #{clientCommandId}, #{sessionId}, #{userId}, #{entryAgent}, #{bootId}, NOW(3), #{triggerSource}, #{turnOrigin}, #{turnOriginMetaJson}, #{status}, #{queryText}, #{finalSummaryText},
             #{llmCallCount}, #{toolCallCount}, #{artifactCount},
             #{promptTokensTotal}, #{completionTokensTotal}, #{totalTokensTotal},
             #{errorCode}, #{errorMsg}, #{startedAt}, #{finishedAt}, #{durationMs},
@@ -243,6 +244,7 @@
         <result column="request_id" property="requestId"/>
         <result column="session_id" property="sessionId"/>
         <result column="boot_id" property="bootId"/>
+        <result column="heartbeat_at" property="heartbeatAt"/>
         <result column="task_id" property="taskId"/>
         <result column="task_status" property="taskStatus"/>
         <result column="task_output" property="taskOutput"/>
@@ -260,6 +262,7 @@
                r.request_id,
                r.session_id,
                r.boot_id,
+               r.heartbeat_at,
                t.task_id,
                t.status AS task_status,
                t.output AS task_output,
@@ -276,9 +279,23 @@
           AND r.deleted = 0
           AND t.deleted = 0
           AND t.status IN ('completed', 'failed', 'stopped', 'lost')
+          <!-- 多实例：只处理本实例、历史无归属、或心跳已过期的行。
+               其它实例心跳仍新鲜时说明它活着，交给它自己结算。 -->
+          AND (r.boot_id = #{currentBootId}
+               OR r.boot_id IS NULL
+               OR r.heartbeat_at IS NULL
+               OR r.heartbeat_at &lt; #{staleBefore})
         ORDER BY r.id ASC
         LIMIT #{limit}
     </select>
+
+    <update id="touchRunningRunHeartbeats">
+        UPDATE ai_agent_dialogue_run
+        SET heartbeat_at = #{now}
+        WHERE boot_id = #{bootId}
+          AND status = 0
+          AND deleted = 0
+    </update>
 
     <select id="queryFirstNonBlankQueriesBySessionIds" resultMap="DialogueRunViewMap">
         SELECT r.session_id, r.query_text

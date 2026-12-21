@@ -95,8 +95,15 @@ public interface IDialogueRunLedgerDao {
 
     /**
      * 窄看门狗：只扫「后台任务已终态、对应 run 仍 RUNNING」的行。
+     * <p>只返回本实例、历史无归属或心跳过期的行；心跳仍新鲜的其它实例行跳过。</p>
      */
-    List<RunTaskMismatch> queryRunsWithTerminalTask(@Param("limit") int limit);
+    List<RunTaskMismatch> queryRunsWithTerminalTask(@Param("currentBootId") String currentBootId,
+                                                    @Param("staleBefore") LocalDateTime staleBefore,
+                                                    @Param("limit") int limit);
+
+    /** 本实例心跳续约：只更新自己名下仍在运行的 run。 */
+    int touchRunningRunHeartbeats(@Param("bootId") String bootId,
+                                  @Param("now") LocalDateTime now);
 
     /**
      * 撤销一轮：软删除该 turn 的时间线、run 行，并重算会话汇总。

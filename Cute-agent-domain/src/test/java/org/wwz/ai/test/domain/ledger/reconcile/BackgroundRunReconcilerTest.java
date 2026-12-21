@@ -537,8 +537,14 @@ public class BackgroundRunReconcilerTest {
         }
 
         @Override
-        public List<org.wwz.ai.domain.agent.ledger.reconcile.RunTaskMismatch> queryRunsWithTerminalTask(int limit) {
+        public List<org.wwz.ai.domain.agent.ledger.reconcile.RunTaskMismatch> queryRunsWithTerminalTask(
+                String currentBootId, LocalDateTime staleBefore, int limit) {
             return List.of();
+        }
+
+        @Override
+        public int touchRunningRunHeartbeats(String bootId, LocalDateTime now) {
+            return 0;
         }
 
         @Override

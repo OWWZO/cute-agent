@@ -78,8 +78,16 @@ public class ExecutionLedgerReconcileRepository implements IExecutionLedgerRecon
     }
 
     @Override
-    public List<RunTaskMismatch> queryRunsWithTerminalTask(int limit) {
-        return nullToEmpty(dialogueRunLedgerDao.queryRunsWithTerminalTask(limit));
+    public List<RunTaskMismatch> queryRunsWithTerminalTask(String currentBootId,
+                                                          LocalDateTime staleBefore,
+                                                          int limit) {
+        return nullToEmpty(dialogueRunLedgerDao.queryRunsWithTerminalTask(
+                currentBootId, staleBefore, limit));
+    }
+
+    @Override
+    public int touchRunningRunHeartbeats(String bootId, LocalDateTime now) {
+        return dialogueRunLedgerDao.touchRunningRunHeartbeats(bootId, now);
     }
 
     @Override

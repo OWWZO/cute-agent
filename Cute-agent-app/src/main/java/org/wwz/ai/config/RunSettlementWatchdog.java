@@ -18,13 +18,19 @@ import org.wwz.ai.domain.agent.runtime.tasklist.RuntimeBackgroundTask;
 import org.wwz.ai.types.agent.config.AgentExecutorNames;
 
 import java.time.Duration;
+import java.time.LocalDateTime;
 import java.util.List;
 
 /**
  * 窄看门狗：只扫「后台任务已终态、run 还 RUNNING」这一条不变式。
  *
- * <p>同一 bootId 说明是本进程漏结算，按任务终态补一次；跨 bootId 说明进程死过，
- * 标 {@code SERVER_RESTART}，不再把所有孤儿一律写成服务重启。</p>
+ * <p>多实例安全依赖心跳租约，而不是只看 bootId：</p>
+ * <ul>
+ *   <li>本实例（bootId 相同）：按任务终态补一次；</li>
+ *   <li>历史行（bootId / heartbeat 为 NULL）：按跨进程死亡处理；</li>
+ *   <li>其它实例但心跳已过期：说明对端已死，允许写成 {@code SERVER_RESTART}；</li>
+ *   <li>其它实例且心跳仍新鲜：跳过，交给对端自己结算。</li>
+ * </ul>
  */
 @Slf4j
 @Component
@@ -44,6 +50,13 @@ public class RunSettlementWatchdog {
 
     @Value("${autobots.autoagent.run-settlement.watchdog-batch-size:200}")
     private int batchSize;
+
+    /**
+     * 心跳租约长度。超过该窗口没有心跳，才认为所属实例已死。
+     * <p>必须显著大于心跳写入间隔，避免一次 GC / 慢查询就把活实例判死。</p>
+     */
+    @Value("${autobots.autoagent.run-settlement.heartbeat-stale-ms:180000}")
+    private long heartbeatStaleMs;
 
     public RunSettlementWatchdog(IExecutionLedgerReconcileRepository reconcileRepository,
                                  RunSettlementService settlementService,
@@ -78,19 +91,23 @@ public class RunSettlementWatchdog {
     }
 
     void scan() {
+        String currentBootId = bootIdProvider.currentBootId();
+        LocalDateTime now = LocalDateTime.now();
         List<RunTaskMismatch> rows = reconcileRepository.queryRunsWithTerminalTask(
+                currentBootId,
+                now.minusNanos(Math.max(1L, heartbeatStaleMs) * 1_000_000L),
                 Math.max(1, batchSize));
         if (rows == null || rows.isEmpty()) {
             return;
         }
-        String currentBootId = bootIdProvider.currentBootId();
         for (RunTaskMismatch row : rows) {
             SettlementRequest request = toSettlement(row, currentBootId);
             if (request == null) {
                 continue;
             }
-            log.info("run settlement watchdog converging runId={} requestId={} taskStatus={} bootId={}",
-                    row.getRunId(), row.getRequestId(), row.getTaskStatus(), row.getBootId());
+            log.info("run settlement watchdog converging runId={} requestId={} taskStatus={} bootId={} heartbeatAt={}",
+                    row.getRunId(), row.getRequestId(), row.getTaskStatus(), row.getBootId(),
+                    row.getHeartbeatAt());
             settlementService.settleNow(request);
         }
     }
