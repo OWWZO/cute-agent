@@ -35,7 +35,7 @@ public class ToolObservationBudgetTest {
         Assert.assertTrue(result.contains(".cute/observations/"));
         Assert.assertTrue(result.contains("workspace_grep-"));
         Assert.assertTrue(result.contains("workspace_read({ path:"));
-        Assert.assertTrue(result.contains("bash/E2B cannot see .cute/"));
+        Assert.assertTrue(result.contains("exec_command/E2B cannot see .cute/"));
         Assert.assertTrue("信封长度应远小于原文", result.length() < 3_000);
 
         try (Stream<Path> files = Files.list(root.resolve(".cute/observations"))) {
@@ -51,6 +51,68 @@ public class ToolObservationBudgetTest {
         String body = "y".repeat(100);
 
         Assert.assertEquals(body, apply(context, "workspace_grep", body));
+    }
+
+    @Test
+    public void chineseTextIsMeasuredInUtf8BytesNotChars() throws Exception {
+        Path root = folder.newFolder("ws-cjk").toPath();
+        AgentContext context = AgentContext.builder().workspaceRoot(root.toString()).build();
+        // 30,000 个汉字 = 90,000 字节，名义上限 30,000 字节必须落盘。
+        String body = "中".repeat(30_000);
+
+        String result = apply(context, "workspace_grep", body);
+
+        Assert.assertTrue("中文按字符计量会漏判", result.contains("<persisted-output>"));
+        try (Stream<Path> files = Files.list(root.resolve(".cute/observations"))) {
+            Path saved = files.findFirst().orElseThrow();
+            Assert.assertEquals(90_000, Files.size(saved));
+        }
+    }
+
+    @Test
+    public void envelopeReportsActualByteSize() throws Exception {
+        Path root = folder.newFolder("ws-cjk-kb").toPath();
+        AgentContext context = AgentContext.builder().workspaceRoot(root.toString()).build();
+        String body = "中".repeat(20_000);
+
+        String result = apply(context, "workspace_grep", body);
+
+        Assert.assertTrue("信封 KB 必须来自字节数，而不是字符数", result.contains("(58 KB)"));
+    }
+
+    @Test
+    public void truncationNeverSplitsMultiByteCharacter() {
+        String text = "中".repeat(20_000);
+
+        String truncated = ToolObservationBudget.truncateToUtf8Bytes(text, 1_000);
+
+        Assert.assertTrue(ToolObservationBudget.utf8Length(truncated) <= 1_000);
+        Assert.assertFalse("不得出现替换字符", truncated.contains("\uFFFD"));
+    }
+
+    @Test
+    public void mediaTotalBudgetOmitsOverflowBlocks() {
+        AgentContext context = AgentContext.builder().build();
+        // 每块 8MB（单块合规），8 块合计 64MB，超过默认 40MB 总预算。
+        java.util.List<org.wwz.ai.domain.agent.runtime.llm.content.ModelContentBlock> blocks =
+                new java.util.ArrayList<>();
+        blocks.add(new org.wwz.ai.domain.agent.runtime.llm.content.TextBlock("caption"));
+        for (int i = 0; i < 8; i++) {
+            blocks.add(new org.wwz.ai.domain.agent.runtime.llm.content.ImageBlock(
+                    "image/png", dataUrlOfBytes(8 * 1024 * 1024), null));
+        }
+
+        String text = ToolObservationBudget.apply(
+                context, "some_tool",
+                org.wwz.ai.domain.agent.runtime.llm.content.ModelContent.of(blocks)).text();
+
+        Assert.assertTrue(text.contains("caption"));
+        Assert.assertTrue("超出总量的块必须留下占位说明", text.contains("total media budget"));
+    }
+
+    private static String dataUrlOfBytes(int bytes) {
+        int base64Chars = ((bytes + 2) / 3) * 4;
+        return "data:image/png;base64," + "A".repeat(base64Chars);
     }
 
     @Test

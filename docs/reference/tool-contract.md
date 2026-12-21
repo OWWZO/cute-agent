@@ -4,7 +4,7 @@ type: reference
 status: active
 owner: wwz
 created: 2026-12-15
-last_reviewed: 2026-12-16
+last_reviewed: 2026-12-21
 verified_commit: working-tree
 scope: domain tool contract + registry + budget + plan-mode gate
 source_zread:
@@ -60,7 +60,7 @@ superseded_by:
 | `inputValidator` | `ToolInputValidator` | 工具级语义校验（数量、长度、互斥参数）；null 表示只做结构校验 |
 | `strict` | `boolean` | 是否有资格走 provider 严格模式；默认 false |
 | `permission` | `ToolPermissionPolicy` | `permission`、`reason`、`riskLevel`、`sideEffectScope`、`needsApproval`、`alwaysAsk` |
-| `resultBudget` | `ToolResultBudgetPolicy` | `maxInlineBytes`、`maxModelBytes`、`strategy`、`previewChars`、`artifactEnabled` |
+| `resultBudget` | `ToolResultBudgetPolicy` | `maxInlineBytes`、`maxModelBytes`（UTF-8 字节）、`maxMediaBytes`、`strategy`、`previewChars`、`artifactEnabled` |
 | `timeout` | `ToolTimeoutPolicy` | `none` 或 `timed(defaultMs, maxMs, allowCallOverride, cleanupGraceMs)` |
 | `cancellation` | `ToolCancellationPolicy` | `supported`、`cleanup`（none/bestEffort/required）、`userVisibleMessage` |
 | `trace` | `ToolTracePolicy` | `required`、`propagateToAdapters`、`recordInput`、`recordOutput` |
@@ -85,7 +85,8 @@ superseded_by:
 
 - `readOnly=false`、`destructive=false`、`concurrentSafe=false`、`allowedInPlanMode=null`（交给既有门禁兜底）。
 - `sideEffectScope`：只读工具为 `NONE`，其余默认 `WORKSPACE`；`riskLevel` 按 destructive/readOnly 推导为 HIGH/LOW/MEDIUM。
-- 结果预算默认 30,000 字符、预览 2,000 字符、`strategy=ARTIFACT`、`artifactEnabled=true`。
+- 结果预算默认 30,000 **UTF-8 字节**、预览 2,000 字符、`strategy=ARTIFACT`、`artifactEnabled=true`；
+  二进制媒体总量默认上限 `maxMediaBytes=40MB`。
 - 超时默认 `none`；取消默认 `supported=false`；trace 默认开启且记录摘要。
 - 只有工具名、拿不到工具实例的旧调用方（如预算单测）仍按 `workspace_grep/workspace_glob/workspace_list/WebSearch=20,000` 的兼容表取预算。
 
@@ -93,7 +94,7 @@ superseded_by:
 
 | 消费方 | 行为 |
 |---|---|
-| `ToolObservationBudget` | 通过 `resolveResultBudget` 读取 `maxModelBytes`、`previewChars`、`strategy`、`artifactEnabled`；`CAPS_BY_TOOL` 硬编码表已移除 |
+| `ToolObservationBudget` | 通过 `resolveResultBudget` 读取 `maxModelBytes`（按 UTF-8 字节）、`maxMediaBytes`、`previewChars`、`strategy`、`artifactEnabled`；`CAPS_BY_TOOL` 硬编码表已移除 |
 | `PlanModeToolPolicy` | 当 `AgentContext` 带工具集合且契约显式声明 `allowedInPlanMode` 时优先采信契约；`null` 时回退既有规则（如 `workspace_write/edit` 仅放行 `.cute/plan.md`、`ToolCall` 递归复检） |
 | `ToolExecutionPipeline` | 执行前按 `inputSchema` + `inputValidator` 校验入参并归一旧别名，非法入参返回结构化 `invalid_arguments`；成功载荷按 `outputSchema` 校验，结果写入 `ToolResultPayload.outputSchemaValidated`；不匹配只记告警，不改写 `llmData` 与模型可见文本 |
 | `ToolBatchRunner` | `concurrentSafe` 已声明，调度器当前仍按既有并行策略执行，未引入新的串行化行为 |
@@ -104,7 +105,8 @@ superseded_by:
 - 只读工具（`workspace_read/list/glob/grep`、`WebSearch`、`WebFetch`、`deep_search`、`skill_view`、`skills_search`、`AgentList`、数据目录工具、MCP 资源工具等）：`readOnly=true`、`riskLevel=LOW`。
 - 写入/执行工具：`workspace_write/edit` 为 `WORKSPACE` 且 destructive；`bash`、`code_execution`、`host_cli`、`code_mode`、浏览器工具为 `SYSTEM` 且 destructive；`run_sql`、`canvas_publish`、`image_generation_tool` 为 `WORKSPACE` 非破坏性。
 - 会话/协议工具：`Agent`、`SendMessage`、`TaskStop`、`TodoWrite`、`EnterPlanMode`、`ExitPlanMode`、`AgentList` 为 `SESSION`；`AskUserQuestion`、`RequestDesktopControl` 为 `USER_INTERACTION`；`ToolCall` 为 `SESSION` 且 Plan Mode 交给递归规则。
-- 预算：`workspace_grep`、`workspace_glob`、`workspace_list`、`WebSearch` 为 20,000；`workspace_read` 等其余工具为默认 30,000。
+- 预算：`workspace_grep`、`workspace_glob`、`workspace_list`、`WebSearch` 为 20,000 字节；`workspace_read` 等其余工具为默认 30,000 字节；媒体总量上限 40MB。
+- `TaskStop`：模型 schema 只暴露 `agent_id` / `session_id`；旧参数 `task_id` 通过 `aliases` 兼容并记录 deprecation 日志，停止操作在同一锁内完成「查行 + 校验 + 落终态」。
 - 超时：`bash`（默认/上限取 `SkillRuntimeOptions`）、`code_execution`（120s/600s）、`host_cli`（120s/300s）、浏览器工具（取 `OpenCliProperties`）、`WebFetch`（120s）、`deep_search`（20min）、`image_ocr`（320s）、`image_generation_tool`（15min）。
 - 取消：上述长任务声明 `supported=true`，清理级别为 `BEST_EFFORT`；`Agent` 为 `REQUIRED`。
 
@@ -150,6 +152,7 @@ superseded_by:
 | `workspace_read` | `file_path`/`filePath` → `path`；`offset` → `start_line`；`limit` → `line_count` |
 | `workspace_write/edit/list/glob/grep` | `file_path`/`filePath` → `path` |
 | `bash` | `timeout` → `timeout_sec` |
+| `TaskStop` | `task_id` → `agent_id`（deprecated 兼容别名，schema 不暴露） |
 
 ## 兼容边界与未完成阶段
 

@@ -4,7 +4,7 @@ type: reference
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-12-16
+last_reviewed: 2026-12-21
 verified_commit: working-tree
 scope: tool observation formatter budget serializer
 source_zread:
@@ -28,6 +28,7 @@ superseded_by:
   - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/tool/ToolObservationSerializer.java`
   - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/llm/content/ModelContent.java`
   - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/tool/ToolResultPayload.java`
+  - `Cute-agent-infrastructure/src/main/java/org/wwz/ai/infrastructure/mcp/registry/McpToolResultFormatter.java`
   - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/tool/contract/ToolResultBudgetPolicy.java`
   - `Cute-agent-domain/src/main/java/org/wwz/ai/domain/agent/runtime/tool/contract/ToolContractRegistry.java`
 - 保护测试：
@@ -41,10 +42,11 @@ superseded_by:
   - `Cute-agent-app/src/test/java/org/wwz/ai/test/domain/ToolLlmObservationRuntimeTest.java`
   - `Cute-agent-app/src/test/java/org/wwz/ai/test/domain/ReactTruncatedToolCallTest.java`
   - `Cute-agent-app/src/test/java/org/wwz/ai/test/spring/ai/SpringAiMessageMapperMediaTest.java`
+  - `Cute-agent-infrastructure/src/test/java/org/wwz/ai/infrastructure/mcp/registry/McpToolResultFormatterTest.java`
   - `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/memory/WorkingMemoryContentBlocksTest.java`
   - `ui/src/components/Dialogue/tools/toolOutputLimit.ts`
 - 已知漂移：
-  - `docs/architecture/mcp-tool-runtime.md` 只写统一格式化的总原则。
+  - 无（MCP 内容块与展示文本分工见 `docs/architecture/mcp-tool-runtime.md`）。
 
 ## 三通道
 
@@ -68,11 +70,16 @@ superseded_by:
 也可以在 `ToolResultPayload.modelContent` 中显式构造多块结果。
 `workspace_read`、`browser` / `agent_browser`、`image_generation_tool`、
 `get_ui_components`、`skill_view` 属于显式构造内容块的路径。
+外部 MCP 工具由 `McpToolResultFormatter` 在调用返回处显式构造 `ToolResultPayload.modelContent`：
+文本、图片、音频占位、嵌入资源、`ResourceLink` 与 `structuredContent` 都进入内容块，
+`toolResult` 只保留展示文本。
 
 ### 媒体预算
 
 - 最多 8 个二进制媒体块。
 - 单个二进制媒体最大 10MB。
+- 单次工具结果的二进制媒体总量上限 `maxMediaBytes=40MB`（`ToolResultBudgetPolicy`）；
+  超出后剩余媒体转 `[image omitted: ... total media budget]` 文本占位，模型知道有图但不会撑爆上下文。
 - 只接受常见图片 / 视频 / 文件 MIME；不支持或超限时转明确文本占位。
 - 资源链接不占二进制媒体配额。
 - 失败结果禁止携带二进制媒体，统一转文本失败投影。
@@ -80,7 +87,9 @@ superseded_by:
   图片/视频以 `[image omitted: ...]` / `[video omitted: ...]` 文本代替。
 
 预算不再写在 `ToolObservationBudget` 的硬编码表里，而是由 `ToolContract.resultBudget` 声明：
-默认 30,000 字符；`workspace_grep`、`workspace_glob`、`workspace_list`、`WebSearch` 声明 20,000。
+默认 30,000 **UTF-8 字节**；`workspace_grep`、`workspace_glob`、`workspace_list`、`WebSearch` 声明 20,000 字节。
+`maxModelBytes` 按 UTF-8 编码后的真实字节数计量（中文 3 字节/字，约 10,000 字），
+截断不会切碎多字节字符，续读信封里的 KB 也按真实字节计算。
 超过 `maxModelBytes` 且 `strategy=ARTIFACT`、`artifactEnabled=true` 时，序列化器先把文本落盘，
 再返回续读信封；落盘失败或工具声明截断策略时退回普通截断，不能让工具执行整体失败。
 预览长度取 `previewChars`（默认 2,000）。
@@ -110,10 +119,12 @@ superseded_by:
 1. 每个本地工具必须登记模型可见投影器（`ToolObservationFormatter.PROJECTORS`）。
 2. 投影器只影响模型文本，不得修改 `llmData` 与 `tool_result`。
 3. 新增工具时，“注册工具”与“登记投影器”必须在同一次提交完成。
-4. 外部 MCP / Python / 动态注入工具不受第 1 条约束：它们的名字与结构在运行时才确定，由 L0 信封剥离兜底；其原始 JSON 保留是已知边界，不算遗漏。
+4. 外部 MCP 工具由 `McpToolResultFormatter` 显式构造 `ModelContent`，不要求登记静态投影器；Python / 动态注入工具不受第 1 条约束：它们由 L0 信封剥离兜底，其原始 JSON 保留是已知边界，不算遗漏。
 5. `AgentToolCollectionFactory` 装配结束只做非致命自检（`log.warn`）；强制约束由 `ToolObservationCoverageTest` 承担：它从真实装配结果枚举 `ToolCollection.toolNames()`，任何本地工具没有投影器即测试失败。
 
 字段裁剪标准：保留失败原因、正文、路径、计数、分页游标、行号与可执行下一步；丢弃 `tool`、`ok`、`duration_ms`、`requestId`、`sessionId`、`toolCallId`、毫秒时间戳、恒为 `false` 的标记、空数组与空对象。
+
+WebSearch 投影（`ToolObservationFormatter.projectWebSearch`）：整次搜索开头最多出现一次 `Time filter: <start>..<end> (<applied by provider | query hint only | not applied>)` 与 `Image results: returned as URLs | not supported by provider`；每条 hit 只输出标题、URL、截断到 300 字符的 snippet、`Published`（缺失写 `unknown`）、有值时的 `Author`、最多 6 条图片 URL；`timeFilter` / `imageResult` 不在每条 hit 重复，`faviconUrl` / `canonicalUrl` / `normalizedUrl` 不进入模型文本。DeepSearch observation 的 `## Sources` 在来源标题后只附有效短年份（`unknown` 不附）；报告正文后若存在 `reportFileName`，追加 `## Output File`：`reportSaved=true`（报告已写入当前会话工作区并完成产物登记）时提示“报告已保存到工作区：<name>。直接引用该文件，无需重复写入。”，否则提示“报告文件：<name>（上传状态未确认，请勿声称已落盘）。”，避免模型在已落盘后重复写入或把未确认上传说成已保存。
 
 产物类工具（`code_execution` / `data_analysis` / `image_generation` / `image_generation_tool`）的 `files:` 只保留相对路径；`produced_files[].url` 仍保留在 `tool_result` 给前端/账本使用，不再进入模型观察文本，避免把文件服务 URL 塞回上下文。
 
@@ -129,6 +140,7 @@ superseded_by:
 ## 关键不变量
 
 - 模型预算不能破坏账本事实。
+- `maxModelBytes` / `maxInlineBytes` 是 UTF-8 字节，不是字符数；媒体还有 `maxMediaBytes` 总量上限。
 - 大输出落盘失败要有截断兜底。
 - 路径必须由工具名安全构造。
 - 状态感知失败要保留结构。
@@ -144,3 +156,5 @@ superseded_by:
 - 2026-12-15：新增信封剥离（L0）、投影器全覆盖契约与覆盖测试说明。
 - 2026-12-16：产物类工具模型观察文本不再输出 `produced_files[].url`。
 - 2026-12-16：模型可见结果切换为 `ModelContent` 有序内容块，删除 `llmObservation` / `base64Image` / `imageMimeType`。
+- 2026-12-20：MCP 结果由 `McpToolResultFormatter` 显式构造内容块，保留文本/图片/资源与 `structuredContent`，展示文本不含图片 base64。
+- 2026-12-21：预算改为 UTF-8 字节语义，新增 40MB 媒体总量上限与超限占位；截断不再切碎多字节字符。

@@ -69,14 +69,14 @@ public class TaskStopScopeTest {
     }
 
     @Test
-    public void taskIdIsNotAcceptedWithoutAgentId() {
+    public void taskIdStillWorksAsDeprecatedAlias() {
         Fixture fixture = new Fixture();
         ToolResultPayload payload = (ToolResultPayload) new TaskStopTool().execute(
                 Map.of("task_id", "child"), fixture.rootContext);
 
-        Assert.assertEquals(Boolean.TRUE, payload.getFailed());
-        Assert.assertEquals("invalid arguments", payload.getErrorMsg());
-        Assert.assertEquals(RuntimeBackgroundTask.STATUS_RUNNING,
+        // 旧会话里模型学到的参数名必须继续可用，否则升级即坏。
+        Assert.assertFalse(payload.getFailed());
+        Assert.assertEquals(RuntimeBackgroundTask.STATUS_STOPPED,
                 fixture.registry.findLatestByAgentId("child").orElseThrow().getStatus());
     }
 

@@ -16,6 +16,7 @@ import org.wwz.ai.domain.agent.adapter.port.RemoteStreamPort;
 import org.wwz.ai.domain.agent.adapter.port.SubAgentSessionPort;
 import org.wwz.ai.domain.agent.adapter.port.SubAgentSessionStreamPort;
 import org.wwz.ai.domain.agent.runtime.llm.LLMSettings;
+import org.wwz.ai.domain.agent.runtime.budget.RunBudgetSettings;
 import org.wwz.ai.domain.agent.runtime.cancel.ActiveAgentRunRegistry;
 import org.wwz.ai.domain.agent.runtime.cancel.RunCanceller;
 import org.wwz.ai.domain.agent.runtime.inbox.SessionInboxPort;
@@ -63,6 +64,9 @@ public class CuteRuntimeDependencies {
     CuteConfig cuteConfig;
 
     Environment environment;
+
+    /** run 级预算装配参数；null 表示未配置，按不挂载预算处理。 */
+    RunBudgetSettings runBudgetSettings;
 
     CuteLlmDependencies llmDependencies;
 

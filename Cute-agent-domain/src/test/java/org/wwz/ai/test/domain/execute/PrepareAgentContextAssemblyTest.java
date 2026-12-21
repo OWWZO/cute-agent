@@ -88,6 +88,48 @@ public class PrepareAgentContextAssemblyTest {
     }
 
     @Test
+    public void reactAttachesRunBudgetWhenConfigured() throws Exception {
+        PrepareAgentContextAssembly assembly = assembly(DisabledSets.empty(), null, null);
+        set(assembly, "cuteRuntimeDependencies", CuteRuntimeDependencies.builder()
+                .runBudgetSettings(org.wwz.ai.domain.agent.runtime.budget.RunBudgetSettings.builder()
+                        .enabled(true)
+                        .maxTotalTokens(100_000)
+                        .maxToolCalls(40)
+                        .spawnReservationTokens(20_000)
+                        .build())
+                .build());
+        org.wwz.ai.domain.agent.service.execute.react.step.PrepareAgentContextNode node =
+                new org.wwz.ai.domain.agent.service.execute.react.step.PrepareAgentContextNode();
+        set(node, "prepareAgentContextAssembly", assembly);
+        set(node, "runReactLoopNode", Mockito.mock(
+                org.wwz.ai.domain.agent.service.execute.react.step.RunReactLoopNode.class));
+        DefaultReactAgentExecuteStrategyFactory.DynamicContext ctx =
+                DefaultReactAgentExecuteStrategyFactory.DynamicContext.builder()
+                        .printer(noopPrinter())
+                        .build();
+
+        node.apply(request("req-react-budget", "session-react-budget"), ctx);
+
+        Assert.assertNotNull("启用配置后 run 必须挂载预算", ctx.getAgentContext().getRunBudget());
+        Assert.assertEquals(20_000,
+                ctx.getAgentContext().getRunBudget().getSpawnReservationTokens());
+    }
+
+    @Test
+    public void reactLeavesBudgetUnsetWhenDisabled() throws Exception {
+        org.wwz.ai.domain.agent.service.execute.react.step.PrepareAgentContextNode node =
+                newReactNode(DisabledSets.empty(), null, null);
+        DefaultReactAgentExecuteStrategyFactory.DynamicContext ctx =
+                DefaultReactAgentExecuteStrategyFactory.DynamicContext.builder()
+                        .printer(noopPrinter())
+                        .build();
+
+        node.apply(request("req-react-no-budget", "session-react-no-budget"), ctx);
+
+        Assert.assertNull("默认不改变既有行为", ctx.getAgentContext().getRunBudget());
+    }
+
+    @Test
     public void planSolveBuildsContextWithPlanSolveEntryAndFiltersMainTools() throws Exception {
         PrepareAgentContextNode node = newPlanSolveNode(DisabledSets.empty(), null, null);
         DynamicContext ctx = DynamicContext.builder()

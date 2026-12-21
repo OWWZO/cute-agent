@@ -9,6 +9,8 @@ import org.wwz.ai.domain.agent.runtime.CuteRuntimeDependencies;
 import org.wwz.ai.domain.agent.runtime.cancel.ActiveAgentRunRegistry;
 import org.wwz.ai.domain.agent.runtime.cancel.SessionControl;
 import org.wwz.ai.domain.agent.runtime.capability.SessionCapabilityService;
+import org.wwz.ai.domain.agent.runtime.budget.RunBudget;
+import org.wwz.ai.domain.agent.runtime.budget.RunBudgetSettings;
 import org.wwz.ai.domain.agent.runtime.command.AgentExecutionCommand;
 import org.wwz.ai.domain.agent.runtime.command.AgentExecutionFile;
 import org.wwz.ai.domain.agent.runtime.agent.AgentContext;
@@ -156,6 +158,7 @@ public class PrepareAgentContextAssembly {
                 .runtimeDependencies(cuteRuntimeDependencies)
                 .build();
 
+        attachRunBudget(agentContext);
         hydrateActiveSubAgentTask(agentContext);
         materializeSessionFiles(agentContext, request.getSessionFiles());
         hydrateWorkspaceReadState(agentContext);
@@ -177,6 +180,26 @@ public class PrepareAgentContextAssembly {
         bindResolvedSystemPrompt(agentContext, request);
         bindActiveRunIfPresent(agentContext);
         return new Assembled(agentContext, resumedApprovedPlan);
+    }
+
+    /**
+     * 挂载 run 级预算。
+     *
+     * <p>这里必须早于 {@code bindTools} 与 {@code hydrateActiveSubAgentTask}：
+     * 工具执行前要看预算门禁，直聊子会话绑定逻辑也可能立刻开始收尾轮。</p>
+     *
+     * <p>预算实例只在这里创建一次；子 Agent 由
+     * {@code SubAgentContextFactory} 直接继承父实例，不再各自创建。</p>
+     */
+    private void attachRunBudget(AgentContext agentContext) {
+        if (agentContext == null || cuteRuntimeDependencies == null) {
+            return;
+        }
+        RunBudgetSettings settings = cuteRuntimeDependencies.getRunBudgetSettings();
+        RunBudget budget = settings == null ? null : settings.toRunBudget();
+        if (budget != null) {
+            agentContext.setRunBudget(budget);
+        }
     }
 
     /**

@@ -80,7 +80,8 @@ import java.util.concurrent.Executor;
         WebSearchProperties.class,
         WebFetchProperties.class,
         ImageGenerationProperties.class,
-        SessionTitleProperties.class})
+        SessionTitleProperties.class,
+        RunBudgetProperties.class})
 public class CuteRuntimeAutoConfiguration {
 
     /**
@@ -272,12 +273,14 @@ public class CuteRuntimeAutoConfiguration {
                                                                    @Qualifier("backgroundTaskWakePort") BackgroundTaskWakePort backgroundTaskWakePort,
                                                                    @Qualifier("backgroundTaskUiSettlementPort")
                                                                    BackgroundTaskUiSettlementPort backgroundTaskUiSettlementPort,
-                                                                   AgentExecutorProperties agentExecutorProperties) {
+                                                                   AgentExecutorProperties agentExecutorProperties,
+                                                                   RunBudgetProperties runBudgetProperties) {
         // SessionContextCompactionService 是接口，@Lazy 可走 JDK 代理；
         // 反向依赖用 ObjectProvider，避免对 final 的 CuteRuntimeDependencies 做 CGLIB 代理。
         return CuteRuntimeDependencies.builder()
                 .cuteConfig(cuteConfig)
                 .environment(environment)
+                .runBudgetSettings(toRunBudgetSettings(runBudgetProperties))
                 .llmDependencies(cuteLlmDependencies)
                 .mcpToolExecutor(mcpToolExecutor)
                 .imageGenerationExecutionKernel(imageGenerationExecutionKernel)
@@ -326,6 +329,21 @@ public class CuteRuntimeAutoConfiguration {
                 .ltmFlushMinTurns(ltmPropertiesProvider.getIfAvailable() == null
                         ? 6
                         : ltmPropertiesProvider.getIfAvailable().getFlushMinTurns())
+                .build();
+    }
+
+    private static org.wwz.ai.domain.agent.runtime.budget.RunBudgetSettings toRunBudgetSettings(
+            RunBudgetProperties properties) {
+        if (properties == null) {
+            return org.wwz.ai.domain.agent.runtime.budget.RunBudgetSettings.disabled();
+        }
+        return org.wwz.ai.domain.agent.runtime.budget.RunBudgetSettings.builder()
+                .enabled(properties.isEnabled())
+                .maxTotalTokens(properties.getMaxTotalTokens())
+                .maxToolCalls(properties.getMaxToolCalls())
+                .maxWallSeconds(properties.getMaxWallSeconds())
+                .softRatio(properties.getSoftRatio())
+                .spawnReservationTokens(properties.getSpawnReservationTokens())
                 .build();
     }
 

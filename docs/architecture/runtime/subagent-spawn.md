@@ -4,7 +4,7 @@ type: explanation
 status: active
 owner: wwz
 created: 2026-11-29
-last_reviewed: 2026-12-16
+last_reviewed: 2026-12-21
 verified_commit: working-tree
 scope: domain + case + trigger + ui
 source_zread: 2026-11-29-111909
@@ -44,6 +44,7 @@ superseded_by:
   - `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/subagent/AgentDispatchContractTest.java`
   - `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/subagent/SubAgentReadyGateTest.java`
   - `Cute-agent-domain/src/test/java/org/wwz/ai/domain/agent/runtime/agent/BackgroundAgentLedgerStatusTest.java`
+  - `Cute-agent-domain/src/test/java/org/wwz/ai/test/domain/budget/RunBudgetWiringTest.java`
 - 已知漂移：UI 结算与账本结算是两条路径；旧文档容易把二者当同一状态。
 
 ## 结论
@@ -125,12 +126,13 @@ AgentDispatchTool
 ## 派发契约
 
 - 同轮并行派发时，直接在同一次回复中调用多个 `Agent`；每个调用只负责一个边界清晰、可独立交付的子任务。
-- 不再限制单个父 Agent 的直系子节点数量；同树同时存活上限为 10，树深上限为 2。超过上限、父 run 已取消、执行器拒绝或子会话落库失败时，`Agent` 返回 `status: "failed"` + `error`（必要时带 `errorCode`），不返回 `async_launched`，也不留下 running 任务或候选身份。
+- 不再限制单个父 Agent 的直系子节点数量，也不限制每棵树累计子 Agent 数量（旧的「每棵树最多 20 个 / 直属子级最多 5 个」配额已移除）；仍保留同树同时存活上限 10 与树深上限 2。超过上限、父 run 已取消、执行器拒绝或子会话落库失败时，`Agent` 返回 `status: "failed"` + `error`（必要时带 `errorCode`），不返回 `async_launched`，也不留下 running 任务或候选身份。
+- 累计配额改由 run 级预算兜底：`autobots.autoagent.run-budget.enabled=true` 时，父子共享同一个 `RunBudget` 实例；每次派发子 Agent 先预扣 `spawn-reservation-tokens`（默认 20,000），子任务结束在 `finally` 归还剩余预扣，预算不足返回 `TREE_BUDGET_EXHAUSTED`。预算耗尽属于「收尾」而非失败：已产出结论的 run 以 `STATUS_SUCCESS` 收口并记录 `errorCode=BUDGET_EXHAUSTED`。默认 `enabled=false`，不改变既有长任务行为。
 - 前台成功返回 `status: "completed"`、`agentId`、`agentType`、`description`、`prompt`、`content: [{ type: "text", text }]`、`totalToolUseCount`、`totalDurationMs`，有真实数据时附 `totalTokens`。
 - 后台成功等子会话就绪后返回 `status: "async_launched"`、`isAsync: true`、`agentId`、`backgroundTaskId`、`childSessionId`；模型文本走 ZCode 无文件分支，明确提示“启动后简报并结束本轮”。
 - 不生成 `outputFile` / `canReadOutputFile`，不创建临时目录或 `metadata.json` / `output.txt` / `task.output`；后台状态只由任务表、Session Inbox、SSE 事件与前端投影承载。
 - 后台 ACK 即工具调用完成：父工具调用账本行收口为成功，后台终态不回写或覆盖该行；历史旧协议行只读兼容。
-- `SendMessage` 的 `to` / `summary` / `message` 均必填，返回 `status`、`messageId`、`agentId`、`delivery`（`queued` / `steered` / `resumed_background`）、`message`，续跑附 `taskId`；`TaskStop` 模型面只暴露 `agent_id`（子 Agent 的 `agentId`），不保留旧 `task_id` 别名，不暴露 `recursive`；`AgentList` 保留原能力，仅按需查询，不用于轮询等待。
+- `SendMessage` 的 `to` / `summary` / `message` 均必填，返回 `status`、`messageId`、`agentId`、`delivery`（`queued` / `steered` / `resumed_background`）、`message`，续跑附 `taskId`；`TaskStop` 模型面只暴露 `agent_id`（子 Agent 的 `agentId`）或 `session_id`，不暴露 `recursive`；旧会话学到的 `task_id` 仍作为 deprecated 兼容别名接受并记录 WARN 日志，schema 不再暴露；按 `agent_id` 查找与停止在同一锁内完成（`stopIfRunning`），避免查到旧 task 却停了新 run；`AgentList` 保留原能力，仅按需查询，不用于轮询等待。
 - 未知工具返回 `UNKNOWN_TOOL` 结构化失败，不能返回 `null` 或静默当成功。执行前只做 trim、去末尾问号、大小写不敏感唯一匹配、CamelCase 转 snake_case 唯一匹配的最小归一化；精确名优先，归一化结果必须已注册且通过白名单，才允许执行。
 
 ## 身份生命周期
@@ -151,6 +153,7 @@ AgentDispatchTool
 | UI 与账本不一致 | 前端已完成但历史缺终态 | 分别检查 UI 结算适配器与账本结算 |
 | 假后台启动 | 子会话尚未落库就返回 ACK | 检查 `SubAgentReadyGate` 是否在落库/绑定/`subagent_start` 后才放行 |
 | 模型误判后台完成 | 后台 ACK 后自称完成或轮询 `AgentList` | 检查 `AgentOutputFormatter` 文本与 `BACKGROUND_TASK_GUIDANCE`；等待完成由通知承载 |
+| 串行 spawn 烧穿预算 | 子 Agent 循环派发导致费用失控 | 开启 `run-budget`，检查预扣 `spawn-reservation-tokens` 与 `TREE_BUDGET_EXHAUSTED`；预算耗尽以 `BUDGET_EXHAUSTED` 收口 |
 
 ## 保护测试
 

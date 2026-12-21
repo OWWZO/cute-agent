@@ -83,14 +83,20 @@ public final class ToolObservationBudget {
         if (content == null) {
             return null;
         }
-        ModelContent boundedMedia = boundMedia(content);
+        ToolResultBudgetPolicy budget = context == null || toolName == null
+                ? null
+                : ToolContractRegistry.resolveResultBudget(toolName, context);
+        ModelContent boundedMedia = boundMedia(content, budget);
         if (context == null || toolName == null) {
             return boundedMedia;
         }
         String observation = boundedMedia.text();
-        ToolResultBudgetPolicy budget = ToolContractRegistry.resolveResultBudget(toolName, context);
+        if (budget == null) {
+            return boundedMedia;
+        }
         int cap = budget.getMaxModelBytes();
-        if (observation.length() <= cap) {
+        // 按 UTF-8 字节判定：中文正文 3 字节/字符，用 length() 会让实际入模量翻三倍。
+        if (utf8Length(observation) <= cap) {
             return boundedMedia;
         }
         boolean artifactEnabled = budget.isArtifactEnabled()
@@ -104,12 +110,16 @@ public final class ToolObservationBudget {
         int previewChars = Math.min(budget.getPreviewChars(), observation.length());
         return replaceTextWithEnvelope(
                 boundedMedia,
-                envelope(observation.length(), relative, observation.substring(0, previewChars)));
+                envelope(utf8Length(observation), relative, observation.substring(0, previewChars)));
     }
 
-    private static ModelContent boundMedia(ModelContent content) {
+    private static ModelContent boundMedia(ModelContent content, ToolResultBudgetPolicy budget) {
         List<ModelContentBlock> blocks = new ArrayList<>(content.blocks().size());
         int binaryMediaCount = 0;
+        long totalMediaBytes = 0;
+        long mediaBudget = budget == null
+                ? ToolResultBudgetPolicy.DEFAULT_MAX_MEDIA_BYTES
+                : budget.getMaxMediaBytes();
         for (ModelContentBlock block : content.blocks()) {
             if (!isBinaryMedia(block)) {
                 blocks.add(block);
@@ -126,7 +136,12 @@ public final class ToolObservationBudget {
             } else if (!isAllowedMediaType(block)) {
                 blocks.add(new TextBlock(mediaOmitted(block, bytes,
                         "unsupported media type " + mediaTypeOf(block))));
+            } else if (totalMediaBytes + bytes > mediaBudget) {
+                // 单块都合规，但合计会撑爆请求体：只给文本占位，让模型知道有媒体但不会带入。
+                blocks.add(new TextBlock(mediaOmitted(block, bytes,
+                        "total media budget " + mediaBudget + " bytes")));
             } else {
+                totalMediaBytes += bytes;
                 blocks.add(block);
             }
         }
@@ -183,15 +198,44 @@ public final class ToolObservationBudget {
             if (remaining <= 0) {
                 continue;
             }
-            if (text.length() <= remaining) {
+            int bytes = utf8Length(text);
+            if (bytes <= remaining) {
                 blocks.add(new TextBlock(text));
-                remaining -= text.length();
+                remaining -= bytes;
             } else {
-                blocks.add(new TextBlock(ToolObservationSerializer.truncateForLlm(text, remaining)));
+                blocks.add(new TextBlock(truncateToUtf8Bytes(text, remaining)));
                 remaining = 0;
             }
         }
         return ModelContent.of(blocks);
+    }
+
+    /** 按字节上限截断，且不切断多字节字符。 */
+    public static String truncateToUtf8Bytes(String text, int maxBytes) {
+        if (text == null || maxBytes <= 0) {
+            return "";
+        }
+        if (utf8Length(text) <= maxBytes) {
+            return text;
+        }
+        int noticeBytes = utf8Length(ToolObservationSerializer.TRUNCATION_NOTICE);
+        int bodyBudget = Math.max(0, maxBytes - noticeBytes);
+        int used = 0;
+        int index = 0;
+        while (index < text.length()) {
+            int codePoint = text.codePointAt(index);
+            int bytes = utf8Length(new String(Character.toChars(codePoint)));
+            if (used + bytes > bodyBudget) {
+                break;
+            }
+            used += bytes;
+            index += Character.charCount(codePoint);
+        }
+        return text.substring(0, index) + ToolObservationSerializer.TRUNCATION_NOTICE;
+    }
+
+    public static int utf8Length(String text) {
+        return text == null ? 0 : text.getBytes(StandardCharsets.UTF_8).length;
     }
 
     private static ModelContent replaceTextWithEnvelope(ModelContent content, String envelope) {
@@ -306,11 +350,11 @@ public final class ToolObservationBudget {
         }
     }
 
-    private static String envelope(int length, String path, String preview) {
+    private static String envelope(int bytes, String path, String preview) {
         return "<persisted-output>\n"
-                + "Output too large (" + (length / 1024) + " KB). Full output saved to: " + path + "\n\n"
+                + "Output too large (" + (bytes / 1024) + " KB). Full output saved to: " + path + "\n\n"
                 + "Read it with workspace_read({ path: \"" + path + "\" }).\n"
-                + "bash/E2B cannot see .cute/ because the sandbox sync skips dot-directories.\n\n"
+                + "exec_command/E2B cannot see .cute/ because the sandbox sync skips dot-directories.\n\n"
                 + "Preview (first 2 KB):\n"
                 + preview + "\n"
                 + "</persisted-output>";

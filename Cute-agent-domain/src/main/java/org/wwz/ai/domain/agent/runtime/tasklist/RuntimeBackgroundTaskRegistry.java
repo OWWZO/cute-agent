@@ -565,6 +565,15 @@ public class RuntimeBackgroundTaskRegistry {
     }
 
     public Optional<RuntimeBackgroundTask> stop(String taskId) {
+        return stopIfRunning(taskId);
+    }
+
+    /**
+     * 按调用方已经判定过的那一条 taskId 停止，返回空表示该行已不存在。
+     * <p>停止动作本身必须在同一把锁内完成「查行 → 校验 running → 落终态」，
+     * 否则「查到旧 task、停了新 run」的竞态仍然存在。</p>
+     */
+    public Optional<RuntimeBackgroundTask> stopIfRunning(String taskId) {
         RuntimeBackgroundTask task;
         synchronized (this) {
             task = tasks.get(StringUtils.trimToEmpty(taskId));

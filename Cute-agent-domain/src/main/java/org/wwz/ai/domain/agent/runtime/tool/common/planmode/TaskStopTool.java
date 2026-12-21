@@ -45,6 +45,9 @@ public class TaskStopTool implements BaseTool {
     public ToolContract contract(AgentContext context) {
         return ToolContracts.mutating(ToolSideEffectScope.SESSION, true, true, true).toBuilder()
                 .outputSchema(ToolOutputSchemas.taskStop())
+                // 旧会话里模型学到的参数名是 task_id；别名归一化让它继续可用，
+                // 新 schema 仍只暴露 agent_id / session_id。
+                .aliases(Map.of("task_id", "agent_id"))
                 .build();
     }
 
@@ -84,7 +87,12 @@ public class TaskStopTool implements BaseTool {
     public Object execute(Object input, AgentContext context) {
         try {
             Map<String, Object> params = ToolArgs.map(input);
-            String requestedAgentId = ToolArgs.str(params.get("agent_id"));
+            String legacyTaskId = ToolArgs.str(params.get("task_id"));
+            if (StringUtils.isNotBlank(legacyTaskId)) {
+                log.warn("TaskStop task_id is deprecated; use agent_id instead. task_id={}", legacyTaskId);
+            }
+            String requestedAgentId = StringUtils.firstNonBlank(
+                    ToolArgs.str(params.get("agent_id")), legacyTaskId);
             String requestedSessionId = ToolArgs.str(params.get("session_id"));
             boolean hasAgent = StringUtils.isNotBlank(requestedAgentId);
             boolean hasSession = StringUtils.isNotBlank(requestedSessionId);
@@ -121,7 +129,7 @@ public class TaskStopTool implements BaseTool {
                 return ToolResultPayload.failure(message, message, null, "not_running");
             }
             Optional<RuntimeBackgroundTask> stopResult =
-                    context.requireBackgroundTasks().stop(before.getId());
+                    context.requireBackgroundTasks().stopIfRunning(before.getId());
             if (stopResult.isEmpty()) {
                 String message = "TaskStop 失败：agentId=" + targetAgentId + " 的任务已不存在（可能已被并发清理）";
                 return ToolResultPayload.failure(message, message, null, "not_found");

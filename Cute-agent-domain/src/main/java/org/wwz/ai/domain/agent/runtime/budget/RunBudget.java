@@ -29,9 +29,12 @@ public final class RunBudget {
     private final Integer maxWallMs;
     private final Integer maxToolCalls;
     private final Integer maxSteps;
+    /** 每次派发子 Agent 的 token 预扣额；0 表示不做预扣。 */
+    private final int spawnReservationTokens;
     private final double softRatio;
     private final long startedNanos;
     private final AtomicInteger totalTokens = new AtomicInteger();
+    private final AtomicInteger reservedTokens = new AtomicInteger();
     private final AtomicInteger toolCalls = new AtomicInteger();
     private final AtomicReference<String> hardExceededReason = new AtomicReference<>();
     private final AtomicReference<String> softStopReason = new AtomicReference<>();
@@ -47,12 +50,14 @@ public final class RunBudget {
                       Integer maxWallMs,
                       Integer maxToolCalls,
                       Integer maxSteps,
-                      double softRatio) {
+                      double softRatio,
+                      int spawnReservationTokens) {
         this.maxTotalTokens = positiveOrNull(maxTotalTokens);
         this.maxWallMs = positiveOrNull(maxWallMs);
         this.maxToolCalls = positiveOrNull(maxToolCalls);
         this.maxSteps = positiveOrNull(maxSteps);
         this.softRatio = softRatio <= 0.0 || softRatio >= 1.0 ? 0.8 : softRatio;
+        this.spawnReservationTokens = Math.max(0, spawnReservationTokens);
         this.startedNanos = System.nanoTime();
     }
 
@@ -60,7 +65,7 @@ public final class RunBudget {
                                    Integer maxWallMs,
                                    Integer maxToolCalls,
                                    Integer maxSteps) {
-        return new RunBudget(maxTotalTokens, maxWallMs, maxToolCalls, maxSteps, 0.8);
+        return new RunBudget(maxTotalTokens, maxWallMs, maxToolCalls, maxSteps, 0.8, 0);
     }
 
     public static RunBudget create(Integer maxTotalTokens,
@@ -68,7 +73,63 @@ public final class RunBudget {
                                    Integer maxToolCalls,
                                    Integer maxSteps,
                                    double softRatio) {
-        return new RunBudget(maxTotalTokens, maxWallMs, maxToolCalls, maxSteps, softRatio);
+        return new RunBudget(maxTotalTokens, maxWallMs, maxToolCalls, maxSteps, softRatio, 0);
+    }
+
+    public static RunBudget create(Integer maxTotalTokens,
+                                   Integer maxWallMs,
+                                   Integer maxToolCalls,
+                                   Integer maxSteps,
+                                   double softRatio,
+                                   int spawnReservationTokens) {
+        return new RunBudget(maxTotalTokens, maxWallMs, maxToolCalls, maxSteps,
+                softRatio, spawnReservationTokens);
+    }
+
+    /**
+     * 派发前预扣一笔 token：真实用量在子 Agent 结算时已经通过 {@link #recordTokens} 累计，
+     * 所以预扣只负责「不让并发派发把剩余额度卖超」，结算后必须由调用方释放。
+     *
+     * @return false 表示剩余额度不足以支撑一次派发
+     */
+    public boolean tryReserveTokens(int tokens) {
+        int amount = Math.max(0, tokens);
+        if (amount == 0 || maxTotalTokens == null) {
+            return true;
+        }
+        while (true) {
+            int used = totalTokens.get();
+            int reserved = reservedTokens.get();
+            if (used + reserved + amount > maxTotalTokens) {
+                return false;
+            }
+            if (reservedTokens.compareAndSet(reserved, reserved + amount)) {
+                return true;
+            }
+        }
+    }
+
+    /** 派发结束（成功、失败或创建前回滚）后归还预扣额，可重复调用。 */
+    public void releaseReservation(int tokens) {
+        int amount = Math.max(0, tokens);
+        if (amount == 0) {
+            return;
+        }
+        while (true) {
+            int reserved = reservedTokens.get();
+            int next = Math.max(0, reserved - amount);
+            if (reservedTokens.compareAndSet(reserved, next)) {
+                return;
+            }
+        }
+    }
+
+    public int getReservedTokens() {
+        return reservedTokens.get();
+    }
+
+    public int getSpawnReservationTokens() {
+        return spawnReservationTokens;
     }
 
     /**
@@ -184,6 +245,7 @@ public final class RunBudget {
         snapshot.put("softToolCallLimit", maxToolCalls == null ? null : softToolLimit());
         snapshot.put("softWallMs", maxWallMs == null ? null : softWallLimit());
         snapshot.put("totalTokens", totalTokens.get());
+        snapshot.put("reservedTokens", reservedTokens.get());
         snapshot.put("toolCalls", toolCalls.get());
         snapshot.put("wallMs", elapsedMs());
         snapshot.put("finalizationTriggered", finalizationStarted.get());

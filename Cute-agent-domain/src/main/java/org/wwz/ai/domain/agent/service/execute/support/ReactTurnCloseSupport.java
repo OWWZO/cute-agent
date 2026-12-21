@@ -10,6 +10,7 @@ import org.wwz.ai.domain.agent.memory.ltm.LtmTurnSyncSupport;
 import org.wwz.ai.domain.agent.runtime.agent.AgentContext;
 import org.wwz.ai.domain.agent.runtime.agent.ReActAgent;
 import org.wwz.ai.domain.agent.runtime.artifact.TaskSummaryArtifactProtocol;
+import org.wwz.ai.domain.agent.runtime.budget.RunBudget;
 import org.wwz.ai.domain.agent.runtime.cancel.RunCancellation;
 import org.wwz.ai.domain.agent.runtime.dto.Message;
 import org.wwz.ai.domain.agent.runtime.dto.TaskSummaryResult;
@@ -109,12 +110,16 @@ public class ReactTurnCloseSupport {
         );
 
         agentContext.getPrinter().send("result", taskResult);
+        // 预算耗尽是「收尾」不是「失败」：答案照常交付，但必须在账本上留下
+        // 可检索的原因，否则成本失控在事后无法归因。
+        RunBudget budget = agentContext.getRunBudget();
+        String budgetExceeded = budget == null ? null : budget.exceededReason();
         ExecutionLedgerRunSupport.finishRun(
                 agentContext,
                 ExecutionLedgerConstants.STATUS_SUCCESS,
                 taskSummary,
-                null,
-                null
+                budgetExceeded == null ? null : "BUDGET_EXHAUSTED",
+                budgetExceeded == null ? null : "run 预算已耗尽: " + budgetExceeded
         );
         persistWorkingMemory(agentContext, executor, entryAgent);
         if (executor != null) {

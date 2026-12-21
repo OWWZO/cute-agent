@@ -4,6 +4,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
+import org.wwz.ai.domain.agent.runtime.budget.RunBudget;
 import org.wwz.ai.domain.agent.adapter.port.SubAgentSessionIdentity;
 import org.wwz.ai.domain.agent.adapter.port.SubAgentSessionPort;
 import org.wwz.ai.domain.agent.adapter.port.SubAgentSessionStreamPort;
@@ -392,18 +393,25 @@ public class SubAgentRunner {
         }
 
         String rootSessionId = SubAgentContextFactory.rootSessionId(parentContext);
-        if (!background) {
-            RuntimeBackgroundTaskRegistry.TreeQuotaDecision quota =
-                    parentContext.requireBackgroundTasks().reserveTreeAgent(
-                            rootSessionId,
-                            SubAgentContextFactory.currentAgentId(parentContext),
-                            agentId);
-            if (!quota.allowed()) {
-                return failedBeforeAgentCreated(definition, description, prompt, start,
-                        quota.reason(), "TREE_QUOTA_EXCEEDED", true);
-            }
+        RunBudget runBudget = parentContext.getRunBudget();
+        int reservedTokens = runBudget == null ? 0 : runBudget.getSpawnReservationTokens();
+        if (runBudget != null && !runBudget.tryReserveTokens(reservedTokens)) {
+            return failedBeforeAgentCreated(definition, description, prompt, start,
+                    "本 run 的 token 预算不足以再派发子 Agent，请基于已有结果收尾",
+                    "TREE_BUDGET_EXHAUSTED", false);
         }
         try {
+            if (!background) {
+                RuntimeBackgroundTaskRegistry.TreeQuotaDecision quota =
+                        parentContext.requireBackgroundTasks().reserveTreeAgent(
+                                rootSessionId,
+                                SubAgentContextFactory.currentAgentId(parentContext),
+                                agentId);
+                if (!quota.allowed()) {
+                    return failedBeforeAgentCreated(definition, description, prompt, start,
+                            quota.reason(), "TREE_QUOTA_EXCEEDED", true);
+                }
+            }
             SubAgentResult gated;
             if (SubAgentExecutionScope.isInline()) {
                 // task 池已拒绝并 CallerRuns：当前线程没有 gate permit，也不能再抢第二把。
@@ -434,6 +442,9 @@ public class SubAgentRunner {
             return failedBeforeAgentCreated(definition, description, prompt, start,
                     "子 Agent 等待并发许可被中断", SubAgentResult.ERROR_INTERRUPTED, true);
         } finally {
+            if (runBudget != null) {
+                runBudget.releaseReservation(reservedTokens);
+            }
             if (!background) {
                 parentContext.requireBackgroundTasks().releaseTreeAgent(rootSessionId, agentId);
             }
